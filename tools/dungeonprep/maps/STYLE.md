@@ -1,81 +1,72 @@
-# Dungeon map style: the prompt for a new floor
+# Dungeon Journal map style: the reusable prompt and recipe
 
-This is the one prompt to give Codex for every new dungeon floor of the Dungeon Journal's Map tab, so
-all maps look like the Deadmines (`DM1.jpg`, `DM2.jpg`). The owner approved this look on 2026-11-28.
-`PROMPTS.md` keeps the history of each attempt; this file is what to use next time.
+This is how the Deadmines floor pictures were made (owner-approved look of 2026-11-28: dark parchment, light lines, sketches around the dungeon washed into the sheet). Use it as is for any other dungeon or floor. Replace `<…>` with the floor's details.
 
-## What the owner asked for (keep all of it)
+Approved results to compare against: `DM1.jpg` and `DM2.jpg` here. The step outputs, per-run prompts and the two PowerShell tools named below live on the branch `claude/project-thread-wkiegm` under `design-scratch/dungeon-map/` (scratch, never merged).
 
-- A map, not a scheme: hand-drawn World of Warcraft cartography that fills the whole sheet. No empty
-  parchment anywhere.
-- Dark parchment: a deep warm dark-brown sheet (#1e150d to #2b1f14, like dark leather or old dark
-  paper) with a faint grain. Every line is light ink: cream and soft gold (#e8d6ad, #c9a25a).
-- The walkable floor of rooms and corridors is a slightly lighter brown than the sheet. Water is dark
-  muted teal with light wave lines. Wooden walkways, bridges and ships are light lines over dark wood.
-- The geometry is the game's own: every wall, bend, alcove, room, corridor, walkway, pool and ship
-  traced exactly in place over the game's map of that floor, nothing moved, simplified or invented.
-- Around the dungeon: faint sketches of the place (for the Deadmines a goblin mine and a pirate cove:
-  mine carts on rails, pickaxes, lanterns, crates, barrels, gears, a cannon, an anchor and rope, a
-  compass rose, rocks and stalagmites, sea waves). They never touch or cross the dungeon's walls.
-- Afterwards the sketches are washed into the sheet in code, 30% of their contrast left, so the eye
-  goes to the route. Only the sketches: the dungeon, its water (also a pool at the edge of the sheet),
-  the torn frame, the gold corners, the curled corner of the sheet and the name scroll keep full light.
-- An empty name scroll at the top (the code writes the floor's name on it). A floor whose top centre is
-  busy keeps a plain spot at the top right for a scroll that `maps.py` copies there (`BANNER`).
-- NO text, letters or numbers. NO route line, arrows, chevrons, slope marks or markers: the route,
-  bosses, stairs and the entrance are drawn by the addon's code over the picture in every state
-  (owner's decision of 2026-11-28).
-- The same frame as the input, 1503x1002, so the route points of MapData.lua land on it 1:1.
+## The look in one paragraph
+
+Hand-drawn World of Warcraft cartography on a deep warm dark-brown sheet (around #1e150d to #2b1f14, like dark leather or old dark paper, faint paper grain, slightly darker torn edges, gold corners). Every line is light ink: cream and soft gold (around #e8d6ad and #c9a25a). Walkable floors are a slightly lighter brown than the sheet; water is a dark muted teal with light wave lines; wooden walkways and ships are light lines over dark wood. The whole sheet is filled, with no empty parchment: around the dungeon are sketches of the place (for Deadmines: mine carts on rails, pickaxes, lanterns, crates, barrels, gears, a goblin cannon, an anchor and rope, a compass rose, rocks, stalagmites, faint sea waves). These sketches are quiet: about 30% of their contrast, as if seen through the sheet, so the eye goes to the dungeon and the route. The dungeon itself, the frame (gold corners, torn edge, page curl) and the title scroll stay at full strength. No text, letters, numbers, route line, arrows, chevrons or markers.
 
 ## Steps
 
-1. Take the game's map of the floor (1503x1002 with its frame; ForeverDungeonRoutes ships the tiles of
-   every dungeon, MIT, `Data/Minimaps.lua`). This is the only geometry input.
-2. Run the prompt below with Codex CLI's image tool, from a folder holding that picture:
+Input: the game's own map of the floor, 1503x1002, light parchment with the frame (for Deadmines: `tools/dungeonprep/maps/parchment/DM1.jpg`, `DM2.jpg` on feature/dungeon-map; the very first light versions were the old `DM1/DM2.jpg`). The route points in MapData.lua are 0..1 of this frame, so the geometry must not move.
 
-       codex exec --skip-git-repo-check --sandbox workspace-write -C . -i <floor>.png -   (prompt on stdin)
+1. **Fill the empty parchment** (light, Codex): prompt A below, 2 attempts per floor.
+2. **Make it dark** (Codex): prompt B below, with the picked result of step 1 as the only input, 2 attempts per floor.
+3. **Check and pick**: scale each output to 1503x1002, run `tools/align.cs` against the step's input (it must report best shift 0,0), and look at it (no text, arrows, chevrons, nothing moved).
+4. **Dim the sketches** (exact, no Codex): `tools/dim.cs`, 30% (see below). Codex does not make sketches faint enough when asked, and every extra pass risks moving walls, so the dimming is done in code.
+5. Copy the result to `tools/dungeonprep/maps/<KEY><floor>.jpg` and `parchment/<KEY><floor>.jpg`, the dungeon-only mask to `mask/<KEY><floor>.png`, add the floor's `EMPTY` boxes in `maps.py` and build with `python3 tools/dungeonprep/maps.py`.
 
-   Make two attempts per floor and keep the one that overlays best.
-3. Check: scale the result to 1503x1002 (Codex returns about 1536x1024) and blend it 50% over the
-   game's map. Walls must not show doubled (best shift 0,0). Reject an attempt with text, arrows or
-   markers, or with sketches over the walls.
-4. Make the mask of the dungeon (white = dungeon with its water, walkways and ship, black = the rest),
-   from the plain traced floor: dark ink splits the sheet, the largest light area is the empty
-   parchment, the big shapes not joined to it are the dungeon. Grow it by 3 px, feather about 8 px.
-   Save it as `mask/<KEY><floor>.png`.
-5. Wash the sketches: outside the mask and outside the frame, gold corners, curled corner and scroll,
-   pull every pixel toward the local sheet colour (40 px box blur), 30% of the contrast left. Save the
-   result as `<KEY><floor>.jpg` (quality 92) and copy it into `parchment/`.
-6. Add the floor's `EMPTY` boxes (plain sheet areas, at least 110 px square) and, if needed, `BANNER`
-   in `maps.py`, run `python3 tools/dungeonprep/maps.py`, and look at the TGA and the preview.
+Codex command, one run per file, from a folder holding only the input picture:
 
-## The prompt (fill in the parts in <>)
+    codex exec --skip-git-repo-check --sandbox workspace-write -C . -i <INPUT>.jpg -   (prompt on stdin)
 
-> Use your image generation tool to create exactly one image, then copy the resulting PNG into the
-> current directory as <file>.png. Do not create or modify any other file. Do not draw it with code;
-> use the image generation tool. Make one attempt only.
->
-> The attached picture is the game's own map of one floor of the dungeon <name> (<what it is: e.g. a
-> goblin mine and a pirate cove>). Redraw it as a finished hand-drawn World of Warcraft cartography map
-> on DARK parchment: a deep warm dark-brown sheet (around #1e150d to #2b1f14, the colour of dark
-> leather or old dark paper, with a faint paper grain, slightly darker torn edges and gold corners),
-> with every line drawn in light ink: pale parchment, cream and soft gold lines (around #e8d6ad and
-> #c9a25a). Trace EVERY wall, bend, alcove, room, corridor, walkway, stair, pool and ship of the input
-> exactly in place: same pixel positions and sizes, nothing simplified, straightened, moved or added.
-> Give it depth like the game's own dungeon maps: soft shadows along the walls, the walkable floor of
-> rooms and corridors a slightly lighter brown than the sheet so the map reads clearly, stairs drawn as
-> steps, wooden walkways and bridges drawn as planks in light lines over dark wood, water a dark muted
-> teal with light wave lines. Then fill every empty part of the sheet around the map (the corners, the
-> sides, the bottom, the gaps between rooms) with decorative pencil-and-ink sketches in light lines at
-> low contrast: things of <the place: e.g. a goblin mine and a pirate cove, such as mine carts on
-> rails, pickaxes and lanterns, crates and barrels, gears and a goblin cannon, an anchor and coiled
-> rope, a compass rose, rocks and stalagmites, faint sea waves>. The sketches stay faint so the map
-> stands out, and never touch or cross the map's walls. <Either: Keep an empty title scroll at the top
-> centre, drawn in light lines. Or: Keep the top right corner plain and simple.> NO text, NO letters,
-> NO numbers, NO route line, NO arrows or chevrons, NO markers. Output size 1503x1002, the same framing
-> as the input, so it overlays it 1:1.
+Codex CLI 0.167.0-alpha.4.1 (on the owner's PC: `%LOCALAPPDATA%\OpenAI\Codex\bin\<hash>\codex.exe`, not on PATH). About 1-1.5 minutes per image.
 
-If one pass loses the geometry, do it in two, as for the Deadmines: first the trace on light
-parchment (v3 in `PROMPTS.md`), then the filled margins (v4), then the dark redraw with the last
-paragraph of the prompt above (the dark section of `PROMPTS.md`), each time with the previous picture
-as the only input and "keep every wall ... and every decorative sketch EXACTLY in place".
+## Prompt A: fill the empty parchment (light)
+
+> Use your image generation tool to create exactly one image, then copy the resulting PNG into the current directory as `<FILE>`. Do not create or modify any other file. Do not draw it with code; use the image generation tool. Make one attempt only.
+> The attached picture is one floor of a dungeon map for a game window. We are drawing a MAP: the whole sheet must look rich and finished, with no empty parchment. Redraw it in exactly the same style (warm parchment, dark brown ink, hand-drawn World of Warcraft cartography, the torn edge and gold corners of the frame) and keep every wall, room, corridor, walkway, the water and the ship of the map EXACTLY in place, same pixel positions and sizes, nothing moved, simplified or added inside them. Then fill every empty part of the parchment around the map (the corners, the left side, the bottom, the gaps between rooms) with decorative pencil-and-ink sketches in the same faded style as the existing ship and lantern drawings: things of `<THE PLACE, e.g. a goblin mine and a pirate cove>`, such as `<6-10 THEMED OBJECTS>`. The sketches stay pale and light so the map stands out, and never touch or cross the map's walls. Keep the existing `<EXISTING SKETCHES>` drawings. `<FLOOR LINE>` NO text, NO letters, NO numbers, NO route line, NO arrows or chevrons, NO markers. Output size 1503x1002, the same framing as the input, so it overlays it 1:1.
+
+FLOOR LINE examples:
+- floor with a title scroll drawn on it: "Keep the empty title scroll at the top centre exactly as it is, empty."
+- floor without one (the build lays a scroll on it later): "Keep a plain area at the top right corner (about the right sixth of the width, the top third of the height) light and simple, since a title scroll is laid there later."
+- if the game map has slope chevrons or other marks, name them to remove: "Remove the small ink chevrons in the tunnel and on the walkways."
+
+## Prompt B: dark parchment
+
+> Use your image generation tool to create exactly one image, then copy the resulting PNG into the current directory as `<FILE>`. Do not create or modify any other file. Do not draw it with code; use the image generation tool. Make one attempt only.
+> The attached picture is one floor of a dungeon map for a game window. Redraw it as the same hand-drawn World of Warcraft cartography, but on DARK parchment: a deep warm dark-brown sheet (around #1e150d to #2b1f14, the colour of dark leather or old dark paper, with a faint paper grain and slightly darker torn edges and the same gold corners), with every line and sketch drawn in light ink: pale parchment, cream and soft gold lines (around #e8d6ad and #c9a25a) instead of dark brown ink. The walkable floors of the rooms and corridors are a slightly lighter brown than the sheet so the map reads clearly, the water is a dark muted teal with light wave lines, the wooden walkways and the ship are light lines over dark wood. Keep every wall, room, corridor, walkway, the water, the ship and every decorative sketch EXACTLY in place, same pixel positions and sizes, nothing moved, simplified or added. The decorative sketches around the map stay faint (light lines at low contrast) so the map stands out. `<FLOOR LINE>` NO text, NO letters, NO numbers, NO route line, NO arrows or chevrons, NO markers. Output size 1503x1002, the same framing as the input, so it overlays it 1:1.
+
+FLOOR LINE: "Keep the title scroll at the top centre, drawn in light lines and empty." or "Keep the top right corner plain and simple."
+Adapt the water/wood/ship words to what the floor has (lava, stone bridges, …).
+
+## Step 4: dimming the sketches (tools/dim.cs)
+
+`[DimX]::Run(orig, dark, scroll, 0.3, 150, 130, 150, 110, out.png, mask.png)` with `orig` = the floor's ORIGINAL light map without sketches (the mask source) and `dark` = the picked dark picture.
+
+What it keeps at full strength:
+- the dungeon: on the original light map, pixels darker than luminance 140 split the sheet; the biggest light area is the empty parchment, and the big shapes not connected to it are the dungeon (walls, floors, water, ship, walkways), whatever touches the edge included (Deadmines floor 2's water circle);
+- the title scroll (`scroll = true`; on Deadmines floor 1 it is the 2nd biggest shape, kept only in its box x<1072, y<140, because the hanging ship sketch is joined to it; check this per map);
+- the sheet's frame taken from the dark picture itself, because Codex redraws it a little differently: torn edge band (34 px left/right, 30 px top/bottom), the page curl at the top right (150x110), and the gold in the corner boxes (150x130; R>150, G>105, R-B>110, R+G+B>360).
+The mask is grown by 4 px and feathered by about 8 px. Everything else is pulled toward the local sheet colour (40 px box blur) to 30% of its contrast. Use `frame = false` to get the dungeon-only mask for the build (dungeon-mask-<KEY>.png).
+
+Owner's notes behind these rules: only the extra drawings are dimmed. The gold frame, the page curl, the water circle where you come in from the floor below, and everything that is part of the map stay bright.
+
+## Known Codex pitfalls
+
+- Output size is never 1503x1002 (1536x1024, 1535x1025, 1519x1035 seen). Scale to 1503x1002 before anything else.
+- About 1 in 4 dark redraws drifted (dm1-dark-1: about 8 px down). Always run 2 attempts and the alignment check.
+- "Faint sketches" in the prompt is not enough; do the dimming in step 4.
+- Ink chevrons and other game marks stay unless the prompt names them for removal.
+- Asked to fill empty parchment, Codex fills gaps between rooms too; the sketches stayed off the walls in all runs, but check.
+
+## Build note (tools/dungeonprep/maps.py)
+
+The build cuts 56 px of frame off each side and pastes the drawing with a 56 px soft edge (FEATHER). Anything of the dungeon within about 110 px of the frame's edge fades into the quilted parchment (Deadmines floor 2's water circle at frame x 64..296). `maps.py` pastes with max(soft edge, `mask/<KEY><floor>.png`), so it stays bright; a new floor needs its mask there.
+
+## Files
+
+- Step outputs and per-run prompts: `PROMPTS.md` here; on the scratch branch `v4/PROMPTS.md` (fill), `dark/PROMPTS.md` (dark and dimming).
+- Tools: `tools/dim.cs` (dimming and masks), `tools/align.cs` (shift check). Both are C# for PowerShell `Add-Type -Path <file> -ReferencedAssemblies System.Drawing`, so no Python or Pillow is needed.
