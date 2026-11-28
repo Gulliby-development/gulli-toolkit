@@ -1837,6 +1837,22 @@ test("the map: the run's kills cut the route into done, skipped, next and later 
     assert(v[1].label and v[2].label, "each floor has a spot for its name")
     -- A floor's name is the game's own (here unknown to the fake client), else "Floor n".
     eq(ns.FloorName(v, 2), ns.L.MAP_FLOOR:format(2))
+    -- A way's icon under the floor tabs moves out from under them, and its plate takes the
+    -- side that covers nothing: here the floor's name holds the right, so the plate goes left.
+    if ns.MapPlaceLink then
+        local taken = { { 2, 2, 200, 34, fixed = true }, { 240, 40, 400, 70 } }
+        local y, side = ns.MapPlaceLink(60, 20, 90, taken, 800, 400)
+        assert(y - 13 >= 34, "the icon leaves the floor tabs")
+        eq(ns.MapOverlap(side[5], { taken[1], taken[2] }, 800, 400), 0)
+        eq(#taken, 4) -- its icon and plate are taken now
+        local more = { { 2, 2, 200, 34, fixed = true }, { 240, 40, 400, 70 } }
+        y, side = ns.MapPlaceLink(220, 55, 90, more, 800, 400)
+        eq(y, 55); eq(side[1], "RIGHT")
+        eq(ns.MapOverlap(side[5], { more[1], more[2] }, 800, 400), 0)
+        -- at the right edge the plate never leaves the map
+        _, side = ns.MapPlaceLink(790, 300, 90, {}, 800, 400)
+        eq(side[1], "RIGHT")
+    end
     eq(v[1].start[1], ns.Data.map.DM.paths[1][3][1])
     local p1 = ns.Data.map.DM.paths[1][3]
     eq(v[1].finish[1], p1[#p1 - 1]); eq(v[2].start[2], ns.Data.map.DM.paths[2][3][2])

@@ -631,6 +631,12 @@ local function texHtml(t, rect, prect)
         return string.format('<div class="tx" style="%sbackground:url(\'file://%s/tools/preview/fishing-mouse.png\') 0 0/100%% 100%% no-repeat"></div>',
             box(rect, prect), os.getenv("PWD") or ".")
     end
+    -- Dungeon Journal's own pictures (tools/dungeonprep/art.py writes their PNG copies).
+    local djArt = tostring(tex):match("Gulli%-DungeonPrep\\Art\\(%w+)$")
+    if djArt then
+        return string.format('<div class="tx" style="%s%sbackground:url(\'file://%s/tools/preview/.cache/art/%s.png\') center/118%% no-repeat"></div>',
+            box(rect, prect), round, os.getenv("PWD") or ".", djArt)
+    end
     if tostring(tex):find("WHITE8X8") or tostring(tex):find("WHITE8x8") then
         return string.format('<div class="tx" style="%s%sbackground:%s"></div>', box(rect, prect), round, css(c))
     end

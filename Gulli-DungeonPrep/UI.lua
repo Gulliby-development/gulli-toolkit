@@ -2320,18 +2320,30 @@ local MAP_EDGE = 6 -- the floor tabs and New run lie on the map, this far in fro
 local MAP_PIN, MAP_PIN_SIDE, MAP_LINK = 26, 22, 26
 local MAP_ARROW = 80 -- pixels between the arrows that show the way
 local MAP_LABEL_INK = { 0.27, 0.16, 0.07 }
--- { r, g, b, a, thickness, dash, gap } per state. The ink stands out from the brown walls: red
--- where the group went, blue where it goes, grey where it left a boss behind. A light halo
--- under every part keeps it off the walls.
+-- { r, g, b, a, thickness, dash, gap } per state: red where the group went, blue where it
+-- goes, grey where it left a boss behind. Each part is a glowing trail: a soft glow of its
+-- colour (GLOW, never dashed, so a dashed way still reads as one trail), the ink on it and,
+-- on the walked and the next part, a light thread in the middle.
 local INK = {
-    done = { 0.72, 0.15, 0.10, 1, 4 },
-    next = { 0.10, 0.38, 0.76, 1, 4 },
-    ahead = { 0.10, 0.38, 0.76, 0.9, 3, 9, 6 },
-    skip = { 0.36, 0.34, 0.32, 0.9, 3, 6, 6 },
-    side = { 0.24, 0.46, 0.66, 0.9, 2.5, 3, 5 },
+    done = { 0.78, 0.18, 0.04, 1, 4 },
+    next = { 0.06, 0.42, 0.96, 1, 4 },
+    ahead = { 0.06, 0.42, 0.96, 0.95, 3, 9, 6 },
+    skip = { 0.38, 0.35, 0.32, 0.85, 3, 6, 6 },
+    side = { 0.20, 0.46, 0.74, 0.9, 2.5, 3, 5 },
 }
-local HALO = { 0.99, 0.95, 0.84, 0.75 }
-local HALO_W = 5
+-- { r, g, b, strength } of the glow; the thread's { r, g, b, a } when it has one.
+local GLOW = {
+    done = { 1.00, 0.44, 0.14, 1 },
+    next = { 0.30, 0.70, 1.00, 1 },
+    ahead = { 0.30, 0.70, 1.00, 0.7 },
+    skip = { 0.40, 0.38, 0.36, 0.35 },
+    side = { 0.36, 0.66, 0.96, 0.55 },
+}
+local THREAD = {
+    done = { 1.00, 0.80, 0.56, 0.9 },
+    next = { 0.86, 0.96, 1.00, 0.95 },
+}
+local GLOW_STEPS = { { 18, 0.10 }, { 11, 0.16 }, { 5, 0.32 } } -- width over the ink, alpha
 local MAP_STATE_TEXT = { done = "MAP_DONE", skip = "MAP_SKIP", next = "MAP_NEXT", ahead = "MAP_AHEAD", side = "MAP_SIDE" }
 local mapPage
 
@@ -2383,9 +2395,10 @@ local function drawPath(canvas, px, c, sub)
     end
 end
 
--- Arrows (a small ">" every MAP_ARROW pixels) along a part, so the way reads at a glance.
-local function drawArrows(canvas, px, c, sub)
-    local ink = { c[1], c[2], c[3], 1, 2.5 }
+-- Arrows (a small light ">" every MAP_ARROW pixels) along a part, so the way reads at a glance.
+local function drawArrows(canvas, px, sub)
+    local t = THREAD.next
+    local ink = { t[1], t[2], t[3], 1, 2 }
     local need = MAP_ARROW / 2
     for i = 1, #px - 3, 2 do
         local x1, y1, x2, y2 = px[i], px[i + 1], px[i + 2], px[i + 3]
@@ -2521,7 +2534,8 @@ end
 -- A way to another floor (the stairs at the end of a floor, the way back up at the start of
 -- the next) and the entrance: a round icon with its words on a plate beside it. A click on a
 -- way shows that floor.
-local LINK_ICON = { down = "Interface\\Icons\\misc_arrowdown", up = "Interface\\Icons\\misc_arrowlup" }
+local LINK_ICON = { down = "Interface\\AddOns\\Gulli-DungeonPrep\\Art\\StairsDown",
+    up = "Interface\\AddOns\\Gulli-DungeonPrep\\Art\\StairsUp" } -- tools/dungeonprep/art.py
 local function mapLink(canvas)
     local b = CreateFrame("Button", nil, canvas)
     b:SetSize(MAP_LINK, MAP_LINK)
@@ -2549,20 +2563,70 @@ local function mapLink(canvas)
     return b
 end
 
-local function fillLink(b, x, y, icon, text, floor, w, ring)
+-- Room on the map: rectangles { x0, y0, x1, y1 } in canvas pixels that something already holds.
+local function overlap(r, taken, w, h)
+    local o = 0
+    for _, t in ipairs(taken) do
+        local ox = math.min(r[3], t[3]) - math.max(r[1], t[1])
+        local oy = math.min(r[4], t[4]) - math.max(r[2], t[2])
+        if ox > 0 and oy > 0 then o = o + ox * oy end
+    end
+    -- past the canvas counts as taken
+    local out = 0
+    if r[1] < 0 then out = out - r[1] end
+    if r[2] < 0 then out = out - r[2] end
+    if r[3] > w then out = out + r[3] - w end
+    if r[4] > h then out = out + r[4] - h end
+    return o + out * 40
+end
+ns.MapOverlap = overlap
+
+-- A way's icon at x, y and its plate on the side where it covers nothing: right, left, below
+-- or above. An icon under the floor tabs or New run moves down, out from under them. What it
+-- takes joins `taken`, so the next way keeps clear of it.
+local function placeLink(x, y, tw, taken, w, h)
+    local r, ph, gap = MAP_LINK / 2, 22, 4
+    local icon = { x - r, y - r, x + r, y + r }
+    for _ = 1, 3 do
+        local moved = false
+        for _, t in ipairs(taken) do
+            if t.fixed and icon[3] > t[1] and icon[1] < t[3] and icon[4] > t[2] and icon[2] < t[4] then
+                y = t[4] + r + gap
+                icon = { x - r, y - r, x + r, y + r }
+                moved = true
+            end
+        end
+        if not moved then break end
+    end
+    local sides = {
+        { "LEFT", "RIGHT", gap, 0, { x + r + gap, y - ph / 2, x + r + gap + tw, y + ph / 2 } },
+        { "RIGHT", "LEFT", -gap, 0, { x - r - gap - tw, y - ph / 2, x - r - gap, y + ph / 2 } },
+        { "TOP", "BOTTOM", 0, -gap, { x - tw / 2, y + r + gap, x + tw / 2, y + r + gap + ph } },
+        { "BOTTOM", "TOP", 0, gap, { x - tw / 2, y - r - gap - ph, x + tw / 2, y - r - gap } },
+    }
+    local best, cost
+    for _, sd in ipairs(sides) do
+        local c = overlap(sd[5], taken, w, h)
+        if not cost or c < cost then best, cost = sd, c end
+        if c == 0 then break end
+    end
+    taken[#taken + 1] = icon
+    taken[#taken + 1] = best[5]
+    return y, best
+end
+ns.MapPlaceLink = placeLink
+
+local function fillLink(b, x, y, icon, text, floor, ring, taken, w, h)
     b.floor = floor
     b.icon:SetIcon(icon)
     b.icon:SetGlow(ring)
     b.text:SetText(text)
     local tw = math.ceil((tonumber((b.text:GetStringWidth())) or 0) + 16)
     b.plate:SetSize(tw, 22)
+    local side
+    y, side = placeLink(x, y, tw, taken, w, h)
     b.plate:ClearAllPoints()
-    -- The words go to the side with more room.
-    if x > w * 0.6 then
-        b.plate:SetPoint("RIGHT", b, "LEFT", -4, 0)
-    else
-        b.plate:SetPoint("LEFT", b, "RIGHT", 4, 0)
-    end
+    b.plate:SetPoint(side[1], b, side[2], side[3], side[4])
     b:ClearAllPoints()
     b:SetPoint("CENTER", b:GetParent(), "TOPLEFT", x, -y)
     b:Show()
@@ -2683,9 +2747,14 @@ fillMapPage = function()
     table.sort(segs, function(a, c) return order[a.state] < order[c.state] end)
     for _, s in ipairs(segs) do
         local c = INK[s.state] or INK.ahead
-        drawPath(canvas, s.px, { HALO[1], HALO[2], HALO[3], HALO[4], c[5] + HALO_W }, 1)
+        local g = GLOW[s.state] or GLOW.ahead
+        for _, st in ipairs(GLOW_STEPS) do
+            drawPath(canvas, s.px, { g[1], g[2], g[3], st[2] * g[4], c[5] + st[1] }, 1)
+        end
         drawPath(canvas, s.px, c, 2)
-        if not s.side and (s.state == "next" or s.state == "ahead") then drawArrows(canvas, s.px, c, 3) end
+        local t = THREAD[s.state]
+        if t then drawPath(canvas, s.px, { t[1], t[2], t[3], t[4], math.max(1, c[5] * 0.4) }, 3) end
+        if not s.side and (s.state == "next" or s.state == "ahead") then drawArrows(canvas, s.px, 4) end
     end
     local bosses = {}
     for _, b in ipairs(ns.Bosses(key)) do bosses[b.npc] = b end
@@ -2698,22 +2767,40 @@ fillMapPage = function()
         fillPin(pin, s, bosses[s.npc], key)
     end
     for i = #v.stops + 1, #canvas.pins do canvas.pins[i]:Hide() end
+    -- What the ways' icons and plates keep clear of: the floor tabs and New run (an icon
+    -- moves out from under them), the floor's name and the bosses.
+    local function size(f) return tonumber((f:GetWidth())) or 0, tonumber((f:GetHeight())) or 0 end
+    local taken = {}
+    local tw, th = size(ft.frame)
+    taken[#taken + 1] = { MAP_EDGE - 4, MAP_EDGE - 4, MAP_EDGE + tw + 4, MAP_EDGE + th + 4, fixed = true }
+    local nw, nh = size(p.newRun)
+    taken[#taken + 1] = { w - MAP_EDGE - nw - 4, MAP_EDGE - 4, w - MAP_EDGE + 4, MAP_EDGE + nh + 4, fixed = true }
+    if canvas.label:IsShown() then
+        local lx, ly = at(v.label[1], v.label[2])
+        local half = ((tonumber((canvas.label:GetStringWidth())) or 0) + 8) / 2
+        taken[#taken + 1] = { lx - half, ly - 12, lx + half, ly + 12 }
+    end
+    for _, s in ipairs(v.stops) do
+        local x, y = at(s.x, s.y)
+        local r = (s.kind == "boss" and MAP_PIN or MAP_PIN_SIDE) / 2
+        taken[#taken + 1] = { x - r, y - r, x + r, y + r }
+    end
     -- The entrance or the way up at the start, the way down at the end.
     canvas.up:Hide(); canvas.door:Hide(); canvas.down:Hide()
     if v.start then
         local x, y = at(v.start[1], v.start[2])
         if v.up then
-            fillLink(canvas.up, x, y, LINK_ICON.up, L.MAP_UP:format(ns.FloorName(view, v.up)), v.up, w, S.Accent())
+            fillLink(canvas.up, x, y, LINK_ICON.up, L.MAP_UP:format(ns.FloorName(view, v.up)), v.up, S.Accent(), taken, w, h)
         else
-            fillLink(canvas.door, x, y, ns.Icon(key), L.PIN_ENTRANCE, nil, w, S.GOLD)
+            fillLink(canvas.door, x, y, ns.Icon(key), L.PIN_ENTRANCE, nil, S.GOLD, taken, w, h)
         end
     end
     if v.finish and v.down then
         local x, y = at(v.finish[1], v.finish[2])
         local done = false
         for _, sg in ipairs(v.segs) do if not sg.side then done = sg.state == "done" end end
-        fillLink(canvas.down, x, y, LINK_ICON.down, L.MAP_DOWN:format(ns.FloorName(view, v.down)), v.down, w,
-            done and S.GOOD or S.Accent())
+        fillLink(canvas.down, x, y, LINK_ICON.down, L.MAP_DOWN:format(ns.FloorName(view, v.down)), v.down,
+            done and S.GOOD or S.Accent(), taken, w, h)
     end
 end
 
