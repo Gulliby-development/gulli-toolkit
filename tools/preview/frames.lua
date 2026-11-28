@@ -601,8 +601,12 @@ local function texHtml(t, rect, prect)
     -- A Dungeon Journal map: its source picture is the part of the texture the window shows.
     local mapArt = tostring(tex):match("Gulli%-DungeonPrep\\Maps\\(%w+)$")
     if mapArt then
-        return string.format('<div class="tx" style="%sbackground:url(\'file://%s/tools/dungeonprep/maps/%s.jpg\') 0 0/100%% 100%% no-repeat"></div>',
-            box(rect, prect), os.getenv("PWD") or ".", mapArt)
+        -- the PNG copy of Maps/<KEY><floor>.tga (icons.sh), with the texture's cut
+        local tc = t.__tc or { 0, 1, 0, 1 }
+        local sw, sh = 1 / math.max(0.01, tc[2] - tc[1]), 1 / math.max(0.01, tc[4] - tc[3])
+        local function pos(lo, scale) return scale > 1.0001 and lo * scale / (scale - 1) * 100 or 0 end
+        return string.format('<div class="tx" style="%sbackground:url(\'file://%s/tools/preview/.cache/maps/%s.png\') %.3f%% %.3f%%/%.3f%% %.3f%% no-repeat"></div>',
+            box(rect, prect), os.getenv("PWD") or ".", mapArt, pos(tc[1], sw), pos(tc[3], sh), sw * 100, sh * 100)
     end
     -- One mark of the Ready ring: a short piece of a ring, turned around the centre.
     if tostring(tex):find("\\Art\\Arc$") then

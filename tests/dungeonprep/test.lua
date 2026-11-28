@@ -1830,6 +1830,16 @@ test("the map: the run's kills cut the route into done, skipped, next and later 
     for f = 1, 2 do for _, s in ipairs(v[f].stops) do st[s.npc] = s.state end end
     eq(st[644], "next"); eq(st[642], "ahead"); eq(st[639], "ahead"); eq(st[3586], "side"); eq(st[645], "side")
     eq(ns.MapFloor(v), 1)
+    -- The floors lead to each other: floor 1 begins at the entrance and goes down at its end,
+    -- floor 2 begins where floor 1 comes down; each knows its game map and its name's spot.
+    eq(v[1].up, nil); eq(v[1].down, 2); eq(v[2].up, 1); eq(v[2].down, nil)
+    eq(v[1].map, 291); eq(v[2].map, 292)
+    assert(v[1].label and v[2].label, "each floor has a spot for its name")
+    -- A floor's name is the game's own (here unknown to the fake client), else "Floor n".
+    eq(ns.FloorName(v, 2), ns.L.MAP_FLOOR:format(2))
+    eq(v[1].start[1], ns.Data.map.DM.paths[1][3][1])
+    local p1 = ns.Data.map.DM.paths[1][3]
+    eq(v[1].finish[1], p1[#p1 - 1]); eq(v[2].start[2], ns.Data.map.DM.paths[2][3][2])
     -- Rhahk'Zor and Gilnid dead, Sneed's Shredder left behind: skipped, Mr. Smite on floor 2 is next.
     v = ns.MapView("DM", { [644] = true, [1763] = true })
     st = {}

@@ -114,7 +114,11 @@ function ns.MapView(key, killed)
     if not m then return nil end
     killed = killed or ns.Run(key).killed
     local view = {}
-    for f = 1, m.floors or 1 do view[f] = { segs = {}, stops = {} } end
+    local n = m.floors or 1
+    for f = 1, n do
+        view[f] = { segs = {}, stops = {}, map = (m.maps or {})[f], label = (m.labels or {})[f],
+            up = f > 1 and f - 1 or nil, down = f < n and f + 1 or nil }
+    end
     local stops = stopsOf(m)
     local bosses = {}
     for _, s in ipairs(stops) do if s.kind == "boss" then bosses[#bosses + 1] = s end end
@@ -132,6 +136,10 @@ function ns.MapView(key, killed)
             local pts, floor = p[3], p[2]
             local n = #pts / 2
             local from = 1
+            -- where the floor's way begins (the entrance, or the way up) and ends (the way down)
+            local fv = view[floor]
+            fv.start = fv.start or { pts[1], pts[2] }
+            fv.finish = { pts[#pts - 1], pts[#pts] }
             while bosses[b] and bosses[b].floor == floor do
                 local at = nearest(pts, bosses[b].x, bosses[b].y)
                 if at < from then at = from end
@@ -164,10 +172,23 @@ function ns.MapView(key, killed)
     return view
 end
 
+-- view[floor] also has start and finish (where its main way begins and ends, 0..1), up and down
+-- (the floor its start and finish lead to, nil on the first and last), map (the game's uiMapID
+-- of the floor) and label (where its name goes on the drawing).
+
 -- The floor to show first: the one with the next boss, else the first.
 function ns.MapFloor(view)
     for f, v in ipairs(view or {}) do
         for _, s in ipairs(v.stops) do if s.state == "next" then return f end end
     end
     return 1
+end
+
+-- A floor's name in the client's language (the game's own map name), else "Floor n".
+function ns.FloorName(view, f)
+    local v = view and view[f]
+    local info = v and v.map and C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(v.map)
+    local name = info and info.name
+    if type(name) == "string" and name ~= "" then return name end
+    return (ns.L and ns.L.MAP_FLOOR or "Floor %d"):format(f)
 end
