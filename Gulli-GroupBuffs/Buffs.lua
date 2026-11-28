@@ -6,7 +6,9 @@ local _, ns = ...
 --   who:   "all" (everyone), "mana" (classes with mana), "self", "thorns" (a setting),
 --          "blessing" (a setting per class and role)
 --   also:  other spells whose buff counts as this one (the group versions, Greater Blessings)
---   group: the spell that buffs a whole party at once
+--   group: the spell that buffs a whole party at once (its rank 1). Its buff counts as the
+--          single one on everybody, also when you cannot cast it yourself (another player gave it)
+--   groupRanks: the group spell's higher rank ids, cast when you know one
 --   race:  a racial spell, shown only for that race
 --   ranks: the higher rank ids, for a client that knows only the rank it taught
 --   anyOf: one at a time and each a choice of the moment (paladin auras, shields): any one of
@@ -16,7 +18,7 @@ ns.Buffs = B
 
 B.CLASS = {
     PRIEST = {
-        { key = "fort", id = 1243, group = 21562, who = "all" },
+        { key = "fort", id = 1243, group = 21562, groupRanks = { 21564 }, who = "all" },
         { key = "spirit", id = 14752, group = 27681, who = "mana" },
         { key = "shadow", id = 976, group = 27683, who = "all", off = true },
         { key = "innerfire", id = 588, who = "self" },
@@ -31,7 +33,7 @@ B.CLASS = {
         { key = "armor", who = "self", choice = "magearmor" },
     },
     DRUID = {
-        { key = "motw", id = 1126, group = 21849, who = "all" },
+        { key = "motw", id = 1126, group = 21849, groupRanks = { 21850 }, who = "all" },
         { key = "thorns", id = 467, who = "thorns" },
         { key = "omen", id = 16864, who = "self" },
     },
@@ -56,10 +58,10 @@ B.CLASS = {
 }
 
 -- Blessings: the plain spell and its Greater version, which counts as the same buff.
--- Forever has no Blessing of Salvation or Light.
+-- alsoRanks: the Greater version's higher rank ids. Forever has no Blessing of Salvation or Light.
 B.BLESSINGS = {
-    { key = "might", id = 19740, also = { 25782 } },
-    { key = "wisdom", id = 19742, also = { 25894 } },
+    { key = "might", id = 19740, also = { 25782 }, alsoRanks = { 25916 } },
+    { key = "wisdom", id = 19742, also = { 25894 }, alsoRanks = { 25918 } },
     { key = "kings", id = 20217, also = { 25898 } },
     { key = "sanctuary", id = 20911, also = { 25899 } },
 }
