@@ -6,7 +6,8 @@ local W = {}
 W.SECRET = setmetatable({}, { __tostring = function() return "secret" end })
 
 W.SPELLS = {
-    [1243] = "Power Word: Fortitude", [21562] = "Prayer of Fortitude",
+    [1243] = "Power Word: Fortitude", [21562] = "Prayer of Fortitude", [21564] = "Prayer of Fortitude",
+    [21850] = "Gift of the Wild", [25916] = "Greater Blessing of Might", [25918] = "Greater Blessing of Wisdom",
     [14752] = "Divine Spirit", [27681] = "Prayer of Spirit",
     [976] = "Shadow Protection", [27683] = "Prayer of Shadow Protection",
     [588] = "Inner Fire", [2652] = "Touch of Weakness", [19262] = "Touch of Weakness",

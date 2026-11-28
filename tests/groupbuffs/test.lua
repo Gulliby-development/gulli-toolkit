@@ -96,6 +96,47 @@ test("no group spell without its reagent, below the threshold, or when not learn
     eq(ns.Plan()[1].spell, "Power Word: Fortitude", "not learned")
 end)
 
+test("a group buff another player gave counts, also when you cannot cast it", function()
+    -- Prayer of Fortitude rank 2 (from another priest) on everybody; you know only the single spell.
+    local units = party()
+    for _, x in pairs(units) do x.auras = { ["Prayer of Fortitude"] = 3000 } end
+    Fake { known = { [1243] = true, [14752] = true }, units = units, db = { groupMin = 3 } }
+    local ns = Load()
+    eq(show(ns.Plan()), "Divine Spirit@player,Divine Spirit@party2", "no Fortitude for anybody")
+    -- Gift of the Wild and Arcane Brilliance count the same way for a druid and a mage.
+    for _, x in pairs(units) do x.auras = { ["Gift of the Wild"] = 3000, ["Arcane Brilliance"] = 3000 } end
+    Fake { class = "DRUID", known = { [1126] = true }, units = units, db = { groupMin = 3 } }
+    eq(show(Load().Plan()), "", "druid")
+    Fake { class = "MAGE", known = { [1459] = true }, units = units, db = { groupMin = 3 } }
+    eq(show(Load().Plan()), "", "mage")
+end)
+
+test("a group buff hidden by the game is asked for by name too", function()
+    local units = party()
+    for _, x in pairs(units) do x.auras = { ["Prayer of Fortitude"] = 3000 }; x.hidden = true end
+    Fake { known = { [1243] = true }, units = units, byName = true, db = { groupMin = 3 } }
+    eq(show(Load().Plan()), "")
+end)
+
+test("a higher rank of the group spell is enough to cast it; one group cast, no single ones", function()
+    Fake { known = { [1243] = true, [21564] = true }, units = party(), db = { groupMin = 3 } }
+    local ns = Load()
+    local plan = ns.Plan()
+    eq(show(plan), "Prayer of Fortitude@player")
+    eq(plan[1].id, 21564)
+    eq(plan[1].covers, 4)
+end)
+
+test("group casts go before every single cast", function()
+    local units = party()
+    units.player.auras = { ["Power Word: Fortitude"] = 3000 }
+    Fake { known = PRIEST, units = units, db = { groupMin = 3 } }
+    local plan = Load().Plan()
+    eq(plan[1].spell, "Prayer of Fortitude")
+    eq(plan[1].covers, 3)
+    eq(show(plan), "Prayer of Fortitude@party1,Divine Spirit@player,Inner Fire@player,Divine Spirit@party2")
+end)
+
 test("dead and offline members are skipped, those out of range go to the second list", function()
     local units = party()
     units.party1.dead = true
