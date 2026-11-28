@@ -39,3 +39,9 @@ Output sizes: dm1-dark-1 1519x1035, dm1-dark-2 1536x1024, dm2-dark-1 and dm2-dar
 - **dm1-dark-2.png**: overlays 1:1 (best shift 0,0). Dark brown sheet with gold lines and a slightly lighter brown floor, dark teal pool, title scroll in light lines and empty. Sketches are gold and a bit dimmer than in -1, but still fairly strong. No text, arrows or markers. Best of floor 1.
 - **dm2-dark-1.png**: overlays 1:1. Dark brown sheet, dark teal cove and foundry water with light wave lines, ship and walkways as light lines over dark wood. Top-right corner plain. Sketches medium contrast. No chevrons, text or markers.
 - **dm2-dark-2.png**: overlays 1:1 (closest match of all four). Almost the same as -1, with slightly crisper light outlines on the cove walls, ship and walkways, so the map reads a little more clearly. Top-right corner plain. No chevrons, text or markers. Best of floor 2.
+
+## Dimmed margins: dm1-dark-dim50/30.png, dm2-dark-dim50/30.png (no Codex, exact edit)
+
+Made from dm1-dark-2.png and dm2-dark-2.png, so the eye goes to the dungeon and the route instead of the drawings around it. This is not a new generation: the map pixels are untouched, so the geometry stays exactly as in -2, and the output is 1503x1002.
+
+How: the map mask comes from the original unfilled floor jpg (pre-v4 DM1/DM2.jpg). Dark ink pixels (luminance < 140) split the sheet; the largest light area is the empty parchment, and the large shapes not connected to it are the dungeon (walls, floors, water, ship, walkways) and the frame. On floor 1, the title scroll is kept too, and the hanging ship and lantern drawing counts as decoration. The mask is grown by 3 px and feathered by about 8 px. Outside the mask, every pixel is pulled toward the local sheet colour (40 px box blur): dim50 keeps 50% of the drawings' contrast, dim30 keeps 30%. The frame, gold corners, map and scroll stay at full strength.
