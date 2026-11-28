@@ -12,6 +12,9 @@ The drawings are light lines on dark parchment (owner's request of 2026-11-28) a
 whole sheet: the sketches of the place around the dungeon are washed into the sheet (30% of their
 contrast left, outside a mask of the dungeon), so the eye goes to the route. The parchment
 around a drawing is quilted from parts of it (EMPTY) kept in maps/parchment/<KEY><floor>.jpg.
+The frame, its gold corners and the curled corner of the sheet keep their full light; only the
+sketches are washed. maps/mask/<KEY><floor>.png is the dungeon's mask (white): it is laid in whole,
+past the soft edge, so a room at the edge of the sheet (the pool of floor 2) never fades.
 
 FIX lists marks of a drawing to paint over (a spot and where to copy the parchment from);
 BANNER copies the name scroll of one floor onto another at its label spot (build_maps.LABELS).
@@ -22,7 +25,7 @@ import pathlib
 import random
 import sys
 
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from build_maps import LABELS  # noqa: E402
@@ -121,7 +124,13 @@ def compose(key):
     pic = vignette(quilt(plain, EMPTY[key], key))
     inner = img.crop((CUT, CUT, FRAME[0] - CUT, FRAME[1] - CUT))
     inner = inner.resize((round(inner.width * SCALE), round(inner.height * SCALE)), Image.LANCZOS)
-    pic.paste(inner, (round(LEFT), EDGE), soft_mask(inner.width, inner.height, FEATHER))
+    keep = soft_mask(inner.width, inner.height, FEATHER)
+    dungeon = SRC / "mask" / (key + ".png")
+    if dungeon.exists():
+        # the dungeon stays whole up to the cut, also where it reaches the edge (the pool of floor 2)
+        m = Image.open(dungeon).convert("L").crop((CUT, CUT, FRAME[0] - CUT, FRAME[1] - CUT))
+        keep = ImageChops.lighter(keep, m.resize(inner.size, Image.LANCZOS))
+    pic.paste(inner, (round(LEFT), EDGE), keep)
     if key in BANNER:
         src_key, box = BANNER[key]
         src = Image.open(SRC / (src_key + ".jpg")).convert("RGB").crop(box)

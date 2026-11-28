@@ -94,3 +94,7 @@ Output sizes: dm1-dark-1 1519x1035, dm1-dark-2 1536x1024, dm2-dark-1 and dm2-dar
 Made from dm1-dark-2.png and dm2-dark-2.png, so the eye goes to the dungeon and the route instead of the drawings around it. This is not a new generation: the map pixels are untouched, so the geometry stays exactly as in -2, and the output is 1503x1002.
 
 How: the map mask comes from the original unfilled floor jpg (pre-v4 DM1/DM2.jpg). Dark ink pixels (luminance < 140) split the sheet; the largest light area is the empty parchment, and the large shapes not connected to it are the dungeon (walls, floors, water, ship, walkways) and the frame. On floor 1, the title scroll is kept too, and the hanging ship and lantern drawing counts as decoration. The mask is grown by 3 px and feathered by about 8 px. Outside the mask, every pixel is pulled toward the local sheet colour (40 px box blur): dim50 keeps 50% of the drawings' contrast, dim30 keeps 30%. The frame, gold corners, map and scroll stay at full strength.
+
+## Washed sketches v2 (used since 2026-11-29)
+
+The frame of the wash mask is now taken from the dark picture itself, so its torn edge, gold corners and the curled corner at the top right keep full light (Codex drew them a little off the old frame). `mask/DM1.png` and `mask/DM2.png` are the dungeon masks; `maps.py` lays the dungeon in whole past its soft edge, so the pool of floor 2 at the left edge no longer fades. The reusable prompt and steps for a new floor are in `STYLE.md`.
