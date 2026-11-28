@@ -110,6 +110,14 @@ local function known(id)
 end
 ns.Known = known
 
+-- The highest rank you know of a spell (rank 1 id, then its higher ranks), nil when none.
+local function bestKnown(id, ranks)
+    local best = id and known(id) and id or nil
+    for _, r in ipairs(ranks or {}) do if known(r) then best = r end end
+    return best
+end
+ns.BestKnown = bestKnown
+
 -- Usable now, or only short of mana (worth waiting for). False without the reagent.
 -- A game answer, or nil when it is a secret value (the game hides it in some places).
 local function val(v)
@@ -402,8 +410,8 @@ function ns.Families()
                         local names = { spellName(b.id) }
                         for _, a in ipairs(b.also) do names[#names + 1] = spellName(a) end
                         local o = { name = spellName(b.id), id = b.id, names = names }
-                        local g = b.also[1]
-                        if g and known(g) and spellName(g) then o.group, o.groupId = spellName(g), g end
+                        local g = bestKnown(b.also[1], b.alsoRanks)
+                        if g and spellName(g) then o.group, o.groupId = spellName(g), g end
                         fam.options[b.key] = o
                     end
                 end
@@ -422,10 +430,12 @@ function ns.Families()
                 if id and known(id) and spellName(id) then
                     fam.id, fam.name = id, spellName(id)
                     fam.names = { fam.name }
-                    if f.group and known(f.group) and spellName(f.group) then
-                        fam.group, fam.groupId = spellName(f.group), f.group
-                        fam.names[2] = fam.group
-                    end
+                    -- The group version counts as this buff whoever gave it, so its name is
+                    -- watched even when you cannot cast it; it is cast only when you know it.
+                    local gname = f.group and spellName(f.group)
+                    if gname and gname ~= fam.name then fam.names[2] = gname end
+                    local g = bestKnown(f.group, f.groupRanks)
+                    if g and spellName(g) then fam.group, fam.groupId = spellName(g), g end
                     if f.anyOf then
                         for _, c in ipairs(B.CHOICES[f.choice]) do
                             local n = known(c.id) and spellName(c.id)
@@ -845,6 +855,14 @@ function ns.Plan()
             end
         end
     end
+
+    -- A group spell covers several people at once, so it goes before every single cast.
+    local groups, singles = {}, {}
+    for _, e in ipairs(need) do
+        if e.group then groups[#groups + 1] = e else singles[#singles + 1] = e end
+    end
+    for _, e in ipairs(singles) do groups[#groups + 1] = e end
+    need = groups
 
     -- Low on mana: only what goes on you.
     local share = d.mana and d.mana > 0 and manaShare()
