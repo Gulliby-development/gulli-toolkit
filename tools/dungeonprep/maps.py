@@ -4,9 +4,13 @@ Gulli-DungeonPrep/Maps/<KEY><floor>.tga, 2048 x 1024, 24-bit uncompressed.
 A drawing has the frame of the game's own map of that floor (1503 x 1002), so the route points
 of MapData.lua (0..1 of that frame) land on it. Its torn edge and gold corners are cut away
 (CUT pixels each side), the rest is scaled to the picture's height less EDGE and laid in the
-middle of new parchment quilted from its own empty parts, so the window can fill a card of
+middle of new parchment, so the window can fill a card of
 any width from 1.5:1 to 2:1 with no frame showing. ART (printed, and the same numbers as
 MAP_ART in UI.lua) is where the frame's 0..1 lands in the picture's 0..1.
+
+The drawings fill their whole sheet (the empty parts hold faded sketches), so the parchment
+around them is quilted from the empty parts (EMPTY) of the plain drawing of that floor in
+maps/parchment/<KEY><floor>.jpg, the same style without sketches.
 
 FIX lists marks of a drawing to paint over (a spot and where to copy the parchment from);
 BANNER copies the name scroll of one floor onto another at its label spot (build_maps.LABELS).
@@ -33,15 +37,13 @@ FEATHER = 56
 SCALE = (SIZE[1] - 2 * EDGE) / (FRAME[1] - 2 * CUT)
 LEFT = (SIZE[0] - (FRAME[0] - 2 * CUT) * SCALE) / 2
 
-# empty parchment of each drawing (frame pixels), the stuff the new edges are quilted from
+# empty parchment of each plain drawing (frame pixels), the stuff the new edges are quilted from
 EMPTY = {
     "DM1": [(60, 560, 240, 800), (1120, 640, 1400, 880), (260, 820, 560, 940)],
     "DM2": [(50, 170, 380, 420), (320, 840, 520, 950)],
 }
 # marks to paint over: (x, y, radius, dx, dy), the parchment comes from (x + dx, y + dy)
-FIX = {
-    "DM2": [(462, 482, 22, -38, 2), (610, 472, 22, 0, -34), (326, 571, 22, 34, -14), (185, 630, 22, 0, -36)],
-}
+FIX = {}
 # the name scroll of a floor without one: (drawing it comes from, its box in frame pixels)
 BANNER = {
     "DM2": ("DM1", (508, 30, 1068, 132)),
@@ -114,7 +116,8 @@ def compose(key):
     if img.size != FRAME:
         sys.exit("%s is %s, not %s" % (key, img.size, FRAME))
     paint_over(img, FIX.get(key, []))
-    pic = vignette(quilt(img, EMPTY[key], key))
+    plain = Image.open(SRC / "parchment" / (key + ".jpg")).convert("RGB")
+    pic = vignette(quilt(plain, EMPTY[key], key))
     inner = img.crop((CUT, CUT, FRAME[0] - CUT, FRAME[1] - CUT))
     inner = inner.resize((round(inner.width * SCALE), round(inner.height * SCALE)), Image.LANCZOS)
     pic.paste(inner, (round(LEFT), EDGE), soft_mask(inner.width, inner.height, FEATHER))
