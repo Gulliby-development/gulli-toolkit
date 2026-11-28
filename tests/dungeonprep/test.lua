@@ -1859,6 +1859,26 @@ test("the map: the run's kills cut the route into done, skipped, next and later 
     for _, s in ipairs(v[1].segs) do if not s.side then seen[#seen + 1] = s.state end end
     eq(table.concat(seen, ","), "done,skip,done,next")
     eq(v[2].segs[1].state, "next")
+    -- Forks: each side way leaves a main part at one of its points (never the last one, where
+    -- the next part starts), so the map puts an arrow there.
+    for f = 1, 2 do
+        local forks = 0
+        for _, s in ipairs(v[f].segs) do
+            for _, at in ipairs(s.forks or {}) do
+                assert(not s.side, "only a main part forks")
+                assert(at >= 1 and at < #s.pts / 2, "a fork is not the part's last point")
+                forks = forks + 1
+            end
+        end
+        eq(forks, 1) -- Miner Johnson on floor 1, Cookie on floor 2
+    end
+    -- The route list: the entrance (or the way up), the stops in route order, the way down.
+    local rail = ns.MapRail(v, 1)
+    eq(rail[1].kind, "door"); eq(rail[#rail].kind, "down"); eq(rail[#rail].floor, 2)
+    eq(rail[2].stop.npc, 644); eq(rail[3].kind, "rare")
+    rail = ns.MapRail(v, 2)
+    eq(rail[1].kind, "up"); eq(rail[1].floor, 1); assert(rail[#rail].kind ~= "down", "the last floor has no way down")
+    eq(rail[2].stop.state, "next")
     for f = 1, 2 do
         for _, s in ipairs(v[f].segs) do assert(#s.pts >= 4 and #s.pts % 2 == 0, "a part has whole points") end
     end

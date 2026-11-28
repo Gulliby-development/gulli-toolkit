@@ -26,7 +26,7 @@ MAPS = {
 # name, 0..1 of the frame; maps.py draws a scroll there when the drawing has none. Keep it clear
 # of the floor tabs (top left) and New run (top right).
 LABELS = {
-    "DM": [(0.5243, 0.0808, 0.19), (0.956, 0.165, 0.17)],
+    "DM": [(0.5243, 0.0808, 0.19), (0.87, 0.9, 0.17)],
 }
 
 

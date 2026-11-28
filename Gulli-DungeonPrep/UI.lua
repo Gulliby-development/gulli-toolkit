@@ -2310,40 +2310,35 @@ function fillChainPage(level)
 end
 
 -- The Map tab: the dungeon's floor drawn as a parchment map (Maps/<KEY><floor>.tga), the route
--- on it cut at each boss (ns.MapView: the way to a killed boss red, the way still to go blue
--- with arrows, a skipped one grey) and the bosses as their pictures. The picture fills the card:
--- its edges are parchment only (tools/dungeonprep/maps.py), so the card may cut them.
+-- on it as a trail of dots cut at each boss (ns.MapView: the walked way cream, the way to the
+-- next boss bright blue, the rest pale blue, side ways and skipped ones grey), arrows only
+-- where a side way forks off, and the bosses as their pictures in a ring of their state
+-- (owner's pick of 2026-11-28: no glow, no soap). The picture fills the card: its edges are
+-- the plain sheet (tools/dungeonprep/maps.py), so the card may cut them.
 local MAP_DIR = "Interface\\AddOns\\Gulli-DungeonPrep\\Maps\\"
 local MAP_ART = { 0.1009, 0.8991, -0.0321, 1.0321 } -- the game map's frame in the picture (maps.py prints it)
 local MAP_PIC = 2048 / 1024
 local MAP_EDGE = 6 -- the floor tabs and New run lie on the map, this far in from its corners
-local MAP_PIN, MAP_PIN_SIDE, MAP_LINK = 26, 22, 26
-local MAP_ARROW = 80 -- pixels between the arrows that show the way
+local MAP_PIN, MAP_PIN_NEXT, MAP_PIN_SIDE, MAP_LINK = 26, 32, 20, 24
 local MAP_LABEL_INK = { 0.93, 0.84, 0.64 }
--- { r, g, b, a, thickness, dash, gap } per state: red where the group went, blue where it
--- goes, grey where it left a boss behind. Each part is a glowing trail: a soft glow of its
--- colour (GLOW, never dashed, so a dashed way still reads as one trail), the ink on it and,
--- on the walked and the next part, a light thread in the middle.
+-- The trail of each state: { r, g, b, a, dot size, spacing }; every dot sits on a dark one
+-- (CASING) so the trail reads on the floors and on the water alike.
 local INK = {
-    done = { 0.78, 0.18, 0.04, 1, 4 },
-    next = { 0.06, 0.42, 0.96, 1, 4 },
-    ahead = { 0.06, 0.42, 0.96, 0.95, 3, 9, 6 },
-    skip = { 0.38, 0.35, 0.32, 0.85, 3, 6, 6 },
-    side = { 0.20, 0.46, 0.74, 0.9, 2.5, 3, 5 },
+    done = { 0.86, 0.78, 0.60, 0.80, 4, 9 },
+    next = { 0.38, 0.74, 1.00, 1, 6, 10 },
+    ahead = { 0.55, 0.72, 0.92, 0.80, 4.5, 11 },
+    skip = { 0.52, 0.49, 0.46, 0.65, 3.5, 10 },
+    side = { 0.66, 0.63, 0.58, 0.75, 3.5, 9 },
 }
--- { r, g, b, strength } of the glow; the thread's { r, g, b, a } when it has one.
-local GLOW = {
-    done = { 1.00, 0.44, 0.14, 1 },
-    next = { 0.30, 0.70, 1.00, 1 },
-    ahead = { 0.30, 0.70, 1.00, 0.7 },
-    skip = { 0.40, 0.38, 0.36, 0.35 },
-    side = { 0.36, 0.66, 0.96, 0.55 },
+local CASING = { 0.09, 0.06, 0.03, 0.85 }
+-- The ring of a pin by state: killed green, the next one blue, later ones pale, rare grey.
+local PIN_RING = {
+    done = { 0.36, 0.78, 0.40, 1 },
+    next = { 0.38, 0.74, 1.00, 1 },
+    ahead = { 0.86, 0.80, 0.66, 0.75 },
+    skip = { 0.50, 0.47, 0.44, 0.8 },
+    side = { 0.60, 0.57, 0.52, 0.85 },
 }
-local THREAD = {
-    done = { 1.00, 0.80, 0.56, 0.9 },
-    next = { 0.86, 0.96, 1.00, 0.95 },
-}
-local GLOW_STEPS = { { 18, 0.10 }, { 11, 0.16 }, { 5, 0.32 } } -- width over the ink, alpha
 local MAP_STATE_TEXT = { done = "MAP_DONE", skip = "MAP_SKIP", next = "MAP_NEXT", ahead = "MAP_AHEAD", side = "MAP_SIDE" }
 local mapPage
 
@@ -2368,52 +2363,65 @@ local function drawLine(canvas, x1, y1, x2, y2, c, sub)
     l:SetEndPoint("TOPLEFT", canvas, x2, -y2)
 end
 
--- A route part in pixels (px = { x1, y1, ... }): whole, or in dashes of c[6] with gaps of c[7].
-local function drawPath(canvas, px, c, sub)
-    local on, off = c[6], c[7]
-    local left, drawing = on, true
-    for i = 1, #px - 3, 2 do
-        local x1, y1, x2, y2 = px[i], px[i + 1], px[i + 2], px[i + 3]
-        if not on then
-            drawLine(canvas, x1, y1, x2, y2, c, sub)
-        else
-            local len = math.sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2)
-            local t = 0
-            while t < len do
-                local step = math.min(left, len - t)
-                if drawing and step > 0.5 then
-                    local a, b = t / len, (t + step) / len
-                    drawLine(canvas, x1 + (x2 - x1) * a, y1 + (y2 - y1) * a, x1 + (x2 - x1) * b, y1 + (y2 - y1) * b, c, sub)
-                end
-                t, left = t + step, left - step
-                if left <= 0 then
-                    drawing = not drawing
-                    left = drawing and on or off
-                end
-            end
-        end
+local function mapDot(canvas, x, y, size, c, sub)
+    canvas.dotsUsed = canvas.dotsUsed + 1
+    local d = canvas.dots[canvas.dotsUsed]
+    if not d then
+        d = canvas:CreateTexture(nil, "ARTWORK")
+        d:SetTexture(S.ROUND)
+        canvas.dots[canvas.dotsUsed] = d
     end
+    if d.SetDrawLayer then d:SetDrawLayer("ARTWORK", sub) end
+    d:SetSize(size, size)
+    d:SetVertexColor(c[1], c[2], c[3], c[4])
+    d:ClearAllPoints()
+    d:SetPoint("CENTER", canvas, "TOPLEFT", x, -y)
+    d:Show()
 end
 
--- Arrows (a small light ">" every MAP_ARROW pixels) along a part, so the way reads at a glance.
-local function drawArrows(canvas, px, sub)
-    local t = THREAD.next
-    local ink = { t[1], t[2], t[3], 1, 2 }
-    local need = MAP_ARROW / 2
+-- A route part in pixels (px = { x1, y1, ... }) as a trail of round dots, each on a dark one.
+local function drawDots(canvas, px, c)
+    local gap = c[6]
+    local need = gap / 2
     for i = 1, #px - 3, 2 do
         local x1, y1, x2, y2 = px[i], px[i + 1], px[i + 2], px[i + 3]
         local len = math.sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2)
         local t = 0
         while len > 0 and t + need <= len do
             t = t + need
-            need = MAP_ARROW
-            local dx, dy = (x2 - x1) / len, (y2 - y1) / len
-            local x, y = x1 + dx * t + dx * 3, y1 + dy * t + dy * 3
-            local bx, by = x - dx * 7, y - dy * 7
-            drawLine(canvas, bx - dy * 6, by + dx * 6, x, y, ink, sub)
-            drawLine(canvas, bx + dy * 6, by - dx * 6, x, y, ink, sub)
+            need = gap
+            local x, y = x1 + (x2 - x1) * t / len, y1 + (y2 - y1) * t / len
+            mapDot(canvas, x, y, c[5] + 3, CASING, 1)
+            mapDot(canvas, x, y, c[5], c, 2)
         end
         need = need - (len - t)
+    end
+end
+
+-- The point `dist` pixels along a part from its point number `at`, and the way it runs there.
+local function along(px, at, dist)
+    for i = at * 2 - 1, #px - 3, 2 do
+        local x1, y1, x2, y2 = px[i], px[i + 1], px[i + 2], px[i + 3]
+        local len = math.sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2)
+        if len > 0 and dist <= len then
+            local dx, dy = (x2 - x1) / len, (y2 - y1) / len
+            return x1 + dx * dist, y1 + dy * dist, dx, dy
+        end
+        dist = dist - len
+    end
+end
+
+-- A large arrow head at a fork, on a dark casing, pointing the way the route goes on.
+local function drawArrow(canvas, px, at, c)
+    local x, y, dx, dy = along(px, at, 24)
+    if not x then return end
+    local bx, by = x - dx * 9, y - dy * 9
+    local case = { CASING[1], CASING[2], CASING[3], CASING[4], 6 }
+    local ink = { c[1], c[2], c[3], 1, 3 }
+    for _, k in ipairs({ case, ink }) do
+        local sub = k == case and 3 or 4
+        drawLine(canvas, bx - dy * 8, by + dx * 8, x, y, k, sub)
+        drawLine(canvas, bx + dy * 8, by - dx * 8, x, y, k, sub)
     end
 end
 
@@ -2486,14 +2494,37 @@ end
 
 local function mapPin(canvas)
     local pin = CreateFrame("Button", nil, canvas)
+    pin:SetFrameLevel((tonumber(canvas:GetFrameLevel()) or 1) + 4)
+    pin.halo = S.Circle(pin, MAP_PIN + 6, PIN_RING.ahead, "BACKGROUND", -8)
+    pin.halo:SetPoint("CENTER")
+    pin.casing = S.Circle(pin, MAP_PIN + 9, CASING, "BACKGROUND", -8)
+    pin.casing:SetPoint("CENTER")
+    pin.casing:SetDrawLayer("BACKGROUND", -8)
+    pin.halo:SetDrawLayer("BACKGROUND", -7)
+    -- lit while the mouse is on its row of the route list
+    pin.focus = S.Circle(pin, MAP_PIN + 22, { 1, 0.95, 0.80, 0.30 }, "BACKGROUND", -8)
+    pin.focus:SetPoint("CENTER")
+    pin.focus:Hide()
     pin.icon = S.IconBox(pin, MAP_PIN)
     pin.icon:SetPoint("CENTER")
-    pin.done = pin:CreateTexture(nil, "OVERLAY")
+    -- on the icon's own frame, which lies over the pin's textures
+    pin.done = pin.icon:CreateTexture(nil, "OVERLAY")
     pin.done:SetSize(16, 16)
-    pin.done:SetPoint("BOTTOMRIGHT", 4, -4)
+    pin.done:SetPoint("BOTTOMRIGHT", pin, "BOTTOMRIGHT", 5, -5)
     pin.done:SetTexture(ICON_OK)
-    pin.num = S.Text(pin, 13, nil, nil, "bold")
-    pin.num:SetPoint("CENTER")
+    pin.num = S.Text(pin.icon, 13, nil, nil, "bold")
+    pin.num:SetPoint("CENTER", pin, "CENTER")
+    -- the boss's place in the order, a small disc at the top right
+    pin.badge = CreateFrame("Frame", nil, pin)
+    pin.badge:SetSize(16, 16)
+    pin.badge:SetPoint("CENTER", pin, "TOPRIGHT", -1, -1)
+    pin.badge:SetFrameLevel((tonumber(pin:GetFrameLevel()) or 1) + 3)
+    pin.badge.ring = S.Circle(pin.badge, 16, PIN_RING.ahead, "BACKGROUND", 1)
+    pin.badge.ring:SetPoint("CENTER")
+    pin.badge.fill = S.Circle(pin.badge, 14, S.SOLID, "BACKGROUND", 2)
+    pin.badge.fill:SetPoint("CENTER")
+    pin.badge.text = S.Text(pin.badge, 12, S.TEXT, nil, "bold")
+    pin.badge.text:SetPoint("CENTER", 0, 0)
     pin:SetScript("OnEnter", mapTip)
     pin:SetScript("OnLeave", function() GameTooltip:Hide() end)
     pin:SetScript("OnClick", function(self)
@@ -2507,9 +2538,18 @@ end
 
 local function fillPin(pin, s, b, key)
     pin.stop, pin.boss = s, b
-    local size = s.kind == "boss" and MAP_PIN or MAP_PIN_SIDE
+    local size = s.kind ~= "boss" and MAP_PIN_SIDE or (s.state == "next" and MAP_PIN_NEXT or MAP_PIN)
     pin:SetSize(size, size)
     pin.icon:SetSize(size, size)
+    pin.icon.ring:SetSize(size, size)
+    pin.icon.bg:SetSize(size - 2, size - 2)
+    pin.icon.tex:SetSize(size - 2, size - 2)
+    local ring = PIN_RING[s.kind ~= "boss" and s.state ~= "done" and "side" or s.state] or PIN_RING.ahead
+    local thick = s.state == "next" and 4 or 3
+    pin.halo:SetSize(size + thick * 2, size + thick * 2)
+    pin.halo:SetVertexColor(ring[1], ring[2], ring[3], ring[4])
+    pin.casing:SetSize(size + thick * 2 + 3, size + thick * 2 + 3)
+    pin.focus:SetSize(size + 22, size + 22)
     local icon = b and ns.BossIcon(key, b)
     local portrait = not icon and b and (b.display or 0) > 0 and SetPortraitTextureFromCreatureDisplayID
     if icon then
@@ -2521,14 +2561,28 @@ local function fillPin(pin, s, b, key)
         pin.icon.tex:SetTexture(nil)
     end
     pin.num:SetText((icon or portrait) and "" or (s.n and tostring(s.n) or "R"))
-    local skip = s.state == "skip"
-    if pin.icon.tex.SetDesaturated then pin.icon.tex:SetDesaturated(skip) end
-    pin:SetAlpha(skip and 0.75 or 1)
-    local ring = s.state == "done" and S.GOOD or (s.state == "next" and S.Accent())
-        or (s.kind ~= "boss" and S.WARN) or (skip and S.FAINT) or S.RING
-    pin.icon:SetGlow(ring)
+    local dim = s.state == "skip" or (s.kind ~= "boss" and s.state ~= "done")
+    if pin.icon.tex.SetDesaturated then pin.icon.tex:SetDesaturated(s.state == "skip") end
+    pin:SetAlpha(dim and 0.85 or 1)
+    pin.icon:SetGlow({ 0.12, 0.09, 0.06, 1 })
     pin.done:SetShown(s.state == "done")
+    pin.badge:SetShown(s.kind == "boss" and s.n ~= nil and (icon or portrait) and true or false)
+    if s.n then
+        pin.badge.text:SetText(tostring(s.n))
+        pin.badge.ring:SetVertexColor(ring[1], ring[2], ring[3], 1)
+    end
     pin:Show()
+end
+
+-- The next boss's name stays on the map under its pin: a small dark label.
+local function mapName(canvas)
+    local f = CreateFrame("Frame", nil, canvas)
+    S.Box(f, S.SOLID, S.EDGE, S.R_MD)
+    f:SetFrameLevel((tonumber(canvas:GetFrameLevel()) or 1) + 5)
+    f.text = S.Text(f, 12, S.TEXT, nil, "bold")
+    f.text:SetPoint("CENTER")
+    f.text:SetWordWrap(false)
+    return f
 end
 
 -- A way to another floor (the stairs at the end of a floor, the way back up at the start of
@@ -2590,6 +2644,177 @@ local function fillLink(b, x, y, icon, text, floor, ring, taken)
     b:Show()
 end
 
+-- The route list at the right of the map (owner's pick of 2026-11-28): where the floor's way
+-- begins, its bosses in order with their state, the way down. The next boss is lit; a row
+-- lights its pin while the mouse is on it and opens the boss's page. It folds away, for a
+-- wide floor (GulliDungeonPrepDB.mapRail false).
+local RAIL_W, RAIL_ROW, RAIL_DISC = 214, 44, 24
+local RAIL_SUB = { done = "MAP_R_DONE", skip = "MAP_R_SKIP", next = "MAP_R_NEXT", ahead = "MAP_R_AHEAD", side = "MAP_R_SIDE" }
+
+local function railOpen() return not (ns.db and ns.db.mapRail == false) end
+local function setRail(on)
+    if ns.db then ns.db.mapRail = on and true or false end
+    ns.Refresh()
+end
+
+local function pinFocus(pin, on)
+    if pin and pin.focus then pin.focus:SetShown(on) end
+end
+
+local function railRow(rail)
+    local r = CreateFrame("Button", nil, rail.rows)
+    r:SetHeight(RAIL_ROW)
+    r.hl = CreateFrame("Frame", nil, r)
+    r.hl:SetPoint("TOPLEFT", 2, -2)
+    r.hl:SetPoint("BOTTOMRIGHT", -2, 2)
+    S.Box(r.hl, { S.FILL[1], S.FILL[2], S.FILL[3], 0.34 }, { PIN_RING.next[1], PIN_RING.next[2], PIN_RING.next[3], 0.9 }, S.R_MD)
+    r.ring = S.Circle(r, RAIL_DISC, PIN_RING.ahead, "ARTWORK", 1)
+    r.ring:SetPoint("CENTER", r, "LEFT", 22, 0)
+    r.fill = S.Circle(r, RAIL_DISC - 4, S.SOLID, "ARTWORK", 2)
+    r.fill:SetPoint("CENTER", r.ring, "CENTER")
+    r.icon = r:CreateTexture(nil, "ARTWORK", nil, 3)
+    r.icon:SetSize(RAIL_DISC - 6, RAIL_DISC - 6)
+    r.icon:SetPoint("CENTER", r.ring, "CENTER")
+    r.num = S.Text(r, 12, S.TEXT, nil, "bold")
+    r.num:SetPoint("CENTER", r.ring, "CENTER", 0, 0)
+    r.name = S.Text(r, 13, S.TEXT, nil, "bold")
+    r.name:SetPoint("TOPLEFT", r, "TOPLEFT", 42, -6)
+    r.name:SetPoint("RIGHT", r, "RIGHT", -8, 0)
+    r.name:SetWordWrap(false)
+    r.sub = S.Text(r, 12, S.MUTED)
+    r.sub:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 0, -2)
+    r.sub:SetPoint("RIGHT", r, "RIGHT", -8, 0)
+    r.sub:SetWordWrap(false)
+    r:SetScript("OnEnter", function(self)
+        pinFocus(self.pin, true)
+        if self.stop then mapTip(self)
+        elseif self.tip then
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine(self.tip, S.GOLD[1], S.GOLD[2], S.GOLD[3])
+            for _, n in ipairs(self.tipMore or {}) do GameTooltip:AddLine(n, S.TEXT[1], S.TEXT[2], S.TEXT[3]) end
+            if self.floor then GameTooltip:AddLine(L.MAP_GO_FLOOR, S.FAINT[1], S.FAINT[2], S.FAINT[3]) end
+            GameTooltip:Show()
+        end
+    end)
+    r:SetScript("OnLeave", function(self)
+        pinFocus(self.pin, false)
+        GameTooltip:Hide()
+    end)
+    r:SetScript("OnClick", function(self)
+        GameTooltip:Hide()
+        if self.stop then
+            ns.boss, ns.modelBoss = self.stop.npc, self.stop.npc
+            ns.ShowTab(1)
+        elseif self.floor then
+            ns.mapFloor = self.floor
+            ns.Refresh()
+        end
+    end)
+    return r
+end
+
+local function buildRail(p, body)
+    local rail = CreateFrame("Frame", nil, body)
+    S.Box(rail, S.SIDE, S.EDGE, S.R_LG)
+    rail:SetPoint("TOPRIGHT", body, "TOPRIGHT", 0, 0)
+    rail:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 0, 0)
+    rail:SetWidth(RAIL_W)
+    rail.head = S.Text(rail, 12, S.GOLD_DIM, nil, "bold")
+    rail.head:SetPoint("TOPLEFT", rail, "TOPLEFT", 14, -14)
+    rail.head:SetText(S.Upper(L.MAP_ROUTE))
+    rail.hide = S.Button(rail, 28, 28)
+    rail.hide:SetText("\194\187")
+    rail.hide:SetPoint("TOPRIGHT", rail, "TOPRIGHT", -8, -7)
+    rail.hide:SetScript("OnClick", function() setRail(false) end)
+    rail.hide:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine(L.MAP_RAIL_HIDE, 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    rail.hide:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    rail.rows = CreateFrame("Frame", nil, rail)
+    rail.rows:SetPoint("TOPLEFT", rail, "TOPLEFT", 6, -44)
+    rail.rows:SetPoint("BOTTOMRIGHT", rail, "BOTTOMRIGHT", -6, 46)
+    -- the thread that joins the discs
+    rail.thread = rail.rows:CreateTexture(nil, "BORDER")
+    rail.thread:SetColorTexture(S.FAINT[1], S.FAINT[2], S.FAINT[3], 0.45)
+    rail.thread:SetWidth(2)
+    rail.list = {}
+    p.rail = rail
+    return rail
+end
+
+local function fillRail(rail, view, floor, bosses, key, pinOf)
+    local rows = ns.MapRail(view, floor)
+    local n = 0
+    for i, row in ipairs(rows) do
+        local r = rail.list[i] or railRow(rail)
+        rail.list[i] = r
+        r:ClearAllPoints()
+        r:SetPoint("TOPLEFT", rail.rows, "TOPLEFT", 0, -(i - 1) * RAIL_ROW)
+        r:SetPoint("RIGHT", rail.rows, "RIGHT", 0, 0)
+        local s = row.stop
+        r.stop, r.boss, r.floor, r.tip, r.pin = s, s and bosses[s.npc] or false, row.floor, nil, s and pinOf[s] or nil
+        r.icon:Hide(); r.num:SetText("")
+        local state = s and (s.kind ~= "boss" and s.state ~= "done" and "side" or s.state) or nil
+        local ring = state and PIN_RING[state] or S.GOLD
+        r.ring:SetVertexColor(ring[1], ring[2], ring[3], ring[4] or 1)
+        r.hl:SetShown(state == "next")
+        local nameC, subC = S.TEXT, S.MUTED
+        if s then
+            r.name:SetText(r.boss and r.boss.name or "?")
+            local sub = L[RAIL_SUB[state] or "MAP_R_AHEAD"]
+            if s.kind ~= "boss" and r.boss and r.boss.tag ~= "" then sub = r.boss.tag .. ", " .. sub end
+            r.sub:SetText(sub)
+            if state == "done" then
+                r.icon:SetTexture(ICON_OK); r.icon:Show()
+                nameC, subC = S.FAINT, PIN_RING.done
+            elseif state == "next" then
+                subC = PIN_RING.next
+            elseif state == "skip" or state == "side" then
+                nameC = S.MUTED
+            end
+            if state ~= "done" and s.kind == "boss" and s.n then r.num:SetText(tostring(s.n)) end
+        else
+            local text
+            if row.kind == "door" then
+                text = L.PIN_ENTRANCE
+                r.icon:SetTexture(ns.Icon(key))
+            elseif row.kind == "up" then
+                text = L.MAP_UP:format(ns.FloorName(view, row.floor))
+                r.icon:SetTexture(LINK_ICON.up)
+            else
+                text = L.MAP_DOWN:format(ns.FloorName(view, row.floor))
+                r.icon:SetTexture(LINK_ICON.down)
+            end
+            r.icon:Show()
+            r.name:SetText(text)
+            -- the bosses of the floor it leads to (the whole list in its tooltip)
+            local names = {}
+            for _, o in ipairs(row.floor and view[row.floor].stops or {}) do
+                local ob = bosses[o.npc]
+                if ob and o.kind == "boss" then names[#names + 1] = ob.name end
+            end
+            r.sub:SetText(table.concat(names, ", "))
+            r.tip, r.tipMore = text, names
+            nameC, subC = S.GOLD, S.FAINT
+        end
+        r.name:SetTextColor(nameC[1], nameC[2], nameC[3], 1)
+        r.sub:SetTextColor(subC[1], subC[2], subC[3], 1)
+        r:Show()
+        n = i
+    end
+    for i = n + 1, #rail.list do rail.list[i]:Hide() end
+    rail.thread:ClearAllPoints()
+    if n > 1 then
+        rail.thread:SetPoint("TOP", rail.rows, "TOPLEFT", 22, -RAIL_ROW / 2)
+        rail.thread:SetHeight((n - 1) * RAIL_ROW)
+        rail.thread:Show()
+    else
+        rail.thread:Hide()
+    end
+end
+
 local function buildMapPage(parent)
     local p = CreateFrame("Frame", nil, parent)
     mapPage = p
@@ -2613,6 +2838,8 @@ local function buildMapPage(parent)
     p.newRun:SetScript("OnLeave", function() GameTooltip:Hide() end)
     local canvas = CreateFrame("Frame", nil, body)
     canvas.lines, canvas.used, canvas.pins = {}, 0, {}
+    canvas.dots, canvas.dotsUsed = {}, 0
+    canvas.name = mapName(canvas)
     canvas.art = canvas:CreateTexture(nil, "BACKGROUND")
     canvas.art:SetAllPoints()
     canvas.label = canvas:CreateFontString(nil, "OVERLAY")
@@ -2630,6 +2857,18 @@ local function buildMapPage(parent)
     plate:SetPoint("TOPLEFT", p.newRun, "TOPLEFT")
     plate:SetPoint("BOTTOMRIGHT", p.newRun, "BOTTOMRIGHT")
     p.plate = plate
+    buildRail(p, body)
+    p.showRail = S.Button(body, 26, 26)
+    p.showRail:SetText("\194\171")
+    p.showRail:SetFrameLevel((tonumber(canvas:GetFrameLevel()) or 1) + 20)
+    p.showRail:SetPoint("RIGHT", p.newRun, "LEFT", -6, 0)
+    p.showRail:SetScript("OnClick", function() setRail(true) end)
+    p.showRail:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine(L.MAP_RAIL_SHOW, 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    p.showRail:SetScript("OnLeave", function() GameTooltip:Hide() end)
     return p
 end
 
@@ -2642,7 +2881,7 @@ local function floorTabs(n)
         local t = S.Tabs(p.card.body, labels, nil, function(i)
             ns.mapFloor = i
             ns.Refresh()
-        end, 26)
+        end, 22)
         t.frame:ClearAllPoints()
         t.frame:SetPoint("TOPLEFT", p.canvas, "TOPLEFT", MAP_EDGE, -MAP_EDGE)
         t.frame:SetFrameLevel((tonumber(p.canvas:GetFrameLevel()) or 1) + 20)
@@ -2663,11 +2902,25 @@ fillMapPage = function()
     local ft = floorTabs(#view)
     if ft.selected ~= floor then ft:Select(floor, true) end
     local bw, bh = p.card.body:GetWidth() or 0, p.card.body:GetHeight() or 0
-    local w, h, tc, at = mapLayout(bw, bh)
+    local open = railOpen()
+    local room = open and (RAIL_W + S.GAP) or 0
+    local w, h, tc, at = mapLayout(bw - room, bh)
     local canvas = p.canvas
     canvas:ClearAllPoints()
-    canvas:SetPoint("CENTER", p.card.body, "CENTER")
+    canvas:SetPoint("CENTER", p.card.body, "CENTER", -room / 2, 0)
     canvas:SetSize(w, h)
+    -- New run stands under the route list while it shows, else on the map beside the button
+    -- that brings the list back.
+    p.rail:SetShown(open)
+    p.showRail:SetShown(not open)
+    p.newRun:ClearAllPoints()
+    if open then
+        p.newRun:SetPoint("BOTTOMLEFT", p.rail, "BOTTOMLEFT", 10, 10)
+        p.newRun:SetPoint("BOTTOMRIGHT", p.rail, "BOTTOMRIGHT", -10, 10)
+    else
+        p.newRun:SetPoint("TOPRIGHT", canvas, "TOPRIGHT", -MAP_EDGE, -MAP_EDGE)
+    end
+    p.plate:SetShown(not open)
     canvas.art:SetTexture(MAP_DIR .. key .. floor)
     canvas.art:SetTexCoord(tc[1], tc[2], tc[3], tc[4])
     for i = 1, canvas.used do canvas.lines[i]:Hide() end
@@ -2691,64 +2944,98 @@ fillMapPage = function()
     else
         canvas.label:Hide()
     end
-    -- Ahead and side ways first, the walked way over them; a halo under each, arrows on the
-    -- way still to go.
-    local order = { side = 1, ahead = 2, skip = 3, next = 4, done = 5 }
+    -- Side and ahead ways first, the walked way over them; an arrow where a side way forks off
+    -- the way still to go, and one where the way to the next boss begins.
+    for i = 1, canvas.dotsUsed do canvas.dots[i]:Hide() end
+    canvas.dotsUsed = 0
+    local order = { side = 1, skip = 2, ahead = 3, done = 4, next = 5 }
     local segs = {}
     for _, s in ipairs(v.segs) do
         local px = {}
         for i = 1, #s.pts - 1, 2 do
             px[i], px[i + 1] = at(s.pts[i], s.pts[i + 1])
         end
-        segs[#segs + 1] = { px = px, state = s.state, side = s.side }
+        segs[#segs + 1] = { px = px, state = s.state, side = s.side, forks = s.forks }
     end
     table.sort(segs, function(a, c) return order[a.state] < order[c.state] end)
+    for _, s in ipairs(segs) do drawDots(canvas, s.px, INK[s.state] or INK.ahead) end
     for _, s in ipairs(segs) do
-        local c = INK[s.state] or INK.ahead
-        local g = GLOW[s.state] or GLOW.ahead
-        for _, st in ipairs(GLOW_STEPS) do
-            drawPath(canvas, s.px, { g[1], g[2], g[3], st[2] * g[4], c[5] + st[1] }, 1)
+        if not s.side and (s.state == "next" or s.state == "ahead") then
+            local c = INK[s.state]
+            if s.state == "next" then drawArrow(canvas, s.px, 1, c) end
+            for _, f in ipairs(s.forks or {}) do drawArrow(canvas, s.px, f, c) end
         end
-        drawPath(canvas, s.px, c, 2)
-        local t = THREAD[s.state]
-        if t then drawPath(canvas, s.px, { t[1], t[2], t[3], t[4], math.max(1, c[5] * 0.4) }, 3) end
-        if not s.side and (s.state == "next" or s.state == "ahead") then drawArrows(canvas, s.px, 4) end
     end
     local bosses = {}
     for _, b in ipairs(ns.Bosses(key)) do bosses[b.npc] = b end
+    canvas.name:Hide()
+    local named
     for i, s in ipairs(v.stops) do
         local pin = canvas.pins[i] or mapPin(canvas)
         canvas.pins[i] = pin
         pin:ClearAllPoints()
         local x, y = at(s.x, s.y)
         pin:SetPoint("CENTER", canvas, "TOPLEFT", x, -y)
-        fillPin(pin, s, bosses[s.npc], key)
+        local b = bosses[s.npc]
+        fillPin(pin, s, b, key)
+        if s.state == "next" and b then named = { x = x, y = y, name = b.name } end
     end
     for i = #v.stops + 1, #canvas.pins do canvas.pins[i]:Hide() end
+    -- The next boss's name under its pin, else above, right or left of it: where it covers no
+    -- other pin.
+    if named then
+        canvas.name.text:SetText(named.name)
+        local nw, nh = (tonumber((canvas.name.text:GetStringWidth())) or 60) + 14, 22
+        canvas.name:SetSize(nw, nh)
+        local r = MAP_PIN_NEXT / 2 + 6
+        local spots = { { 0, r + nh / 2 }, { 0, -r - nh / 2 }, { r + nw / 2, 0 }, { -r - nw / 2, 0 } }
+        local cx, cy = named.x, named.y + spots[1][2]
+        for _, sp in ipairs(spots) do
+            local x, y = named.x + sp[1], named.y + sp[2]
+            local free = x - nw / 2 > 0 and x + nw / 2 < w and y - nh / 2 > 0 and y + nh / 2 < h
+            for _, s in ipairs(v.stops) do
+                local px, py = at(s.x, s.y)
+                if free and not (px == named.x and py == named.y)
+                    and math.abs(px - x) < nw / 2 + MAP_PIN / 2 and math.abs(py - y) < nh / 2 + MAP_PIN / 2 then
+                    free = false
+                end
+            end
+            if free then cx, cy = x, y; break end
+        end
+        canvas.name:ClearAllPoints()
+        canvas.name:SetPoint("CENTER", canvas, "TOPLEFT", cx, -cy)
+        canvas.name:Show()
+    end
+    if open then
+        local pinOf = {}
+        for i, s in ipairs(v.stops) do pinOf[s] = canvas.pins[i] end
+        fillRail(p.rail, view, floor, bosses, key, pinOf)
+    end
     -- What the ways' icons keep clear of: the floor tabs and New run (an icon moves out from
     -- under them).
     local function size(f) return tonumber((f:GetWidth())) or 0, tonumber((f:GetHeight())) or 0 end
     local taken = {}
     local tw, th = size(ft.frame)
     taken[#taken + 1] = { MAP_EDGE - 4, MAP_EDGE - 4, MAP_EDGE + tw + 4, MAP_EDGE + th + 4, fixed = true }
-    local nw, nh = size(p.newRun)
-    taken[#taken + 1] = { w - MAP_EDGE - nw - 4, MAP_EDGE - 4, w - MAP_EDGE + 4, MAP_EDGE + nh + 4, fixed = true }
+    if not open then
+        local nw, nh = size(p.newRun)
+        nw = nw + 6 + size(p.showRail)
+        taken[#taken + 1] = { w - MAP_EDGE - nw - 4, MAP_EDGE - 4, w - MAP_EDGE + 4, MAP_EDGE + nh + 4, fixed = true }
+    end
     -- The entrance or the way up at the start, the way down at the end.
     canvas.up:Hide(); canvas.door:Hide(); canvas.down:Hide()
     if v.start then
         local x, y = at(v.start[1], v.start[2])
         if v.up then
-            fillLink(canvas.up, x, y, LINK_ICON.up, L.MAP_UP:format(ns.FloorName(view, v.up)), v.up, S.Accent(), taken)
+            fillLink(canvas.up, x, y, LINK_ICON.up, L.MAP_UP:format(ns.FloorName(view, v.up)), v.up, S.GOLD, taken)
         else
             fillLink(canvas.door, x, y, ns.Icon(key), L.PIN_ENTRANCE, nil, S.GOLD, taken)
         end
     end
     if v.finish and v.down then
         local x, y = at(v.finish[1], v.finish[2])
-        local done = false
-        for _, sg in ipairs(v.segs) do if not sg.side then done = sg.state == "done" end end
         fillLink(canvas.down, x, y, LINK_ICON.down, L.MAP_DOWN:format(ns.FloorName(view, v.down)), v.down,
-            done and S.GOOD or S.Accent(), taken)
+            S.GOLD, taken)
     end
 end
 

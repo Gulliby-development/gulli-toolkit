@@ -169,9 +169,32 @@ function ns.MapView(key, killed)
             segs[#segs + 1] = { pts = pts, state = state, side = true }
         end
     end
+    -- Forks: where a side way leaves the main way, that main part gets the point's number in
+    -- `forks`, so the map shows which way the route goes on (an arrow there).
+    for _, v in ipairs(view) do
+        for _, sd in ipairs(v.segs) do
+            if sd.side then
+                local x, y = sd.pts[1], sd.pts[2]
+                local best, seg, at = 0.03 ^ 2, nil, nil
+                for _, mg in ipairs(v.segs) do
+                    if not mg.side then
+                        for i = 1, #mg.pts - 3, 2 do -- never its last point: the next part starts there
+                            local d = (mg.pts[i] - x) ^ 2 + (mg.pts[i + 1] - y) ^ 2
+                            if d < best then best, seg, at = d, mg, (i + 1) / 2 end
+                        end
+                    end
+                end
+                if seg then
+                    seg.forks = seg.forks or {}
+                    seg.forks[#seg.forks + 1] = at
+                end
+            end
+        end
+    end
     return view
 end
 
+-- A main part may have forks (point numbers where a side way leaves it).
 -- view[floor] also has start and finish (where its main way begins and ends, 0..1), up and down
 -- (the floor its start and finish lead to, nil on the first and last), map (the game's uiMapID
 -- of the floor) and label (where its name goes on the drawing).
@@ -191,4 +214,18 @@ function ns.FloorName(view, f)
     local name = info and info.name
     if type(name) == "string" and name ~= "" then return name end
     return (ns.L and ns.L.MAP_FLOOR or "Floor %d"):format(f)
+end
+
+-- The route list beside the map (one floor): where the floor's way begins (the entrance or
+-- the way up), its bosses and side stops in route order with their state, and the way down.
+-- Each row: { kind = "door" | "up" | "down" | "boss" | "rare" | "optional", floor, stop }.
+function ns.MapRail(view, f)
+    local v = view and view[f]
+    if not v then return {} end
+    local rows = {}
+    if v.up then rows[#rows + 1] = { kind = "up", floor = v.up }
+    elseif v.start then rows[#rows + 1] = { kind = "door" } end
+    for _, s in ipairs(v.stops) do rows[#rows + 1] = { kind = s.kind, stop = s } end
+    if v.down then rows[#rows + 1] = { kind = "down", floor = v.down } end
+    return rows
 end
