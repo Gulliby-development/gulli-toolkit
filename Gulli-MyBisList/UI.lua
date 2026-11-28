@@ -68,6 +68,26 @@ local function itemTip(self)
 end
 local function hideTip() if GameTooltip then GameTooltip:Hide() end end
 
+-- A tooltip of the window: the item (its Gulli block without the enchant), the lines of `extra`
+-- ({ text, colour }), then the enchant of the shown list as its own block at the very end.
+local function itemTipWith(self, extra, e, worn)
+    if not GameTooltip then return end
+    ns.tipNoEnch = e ~= nil
+    if self.itemId then
+        itemTip(self)
+    else
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(self.slot and L["SLOT_" .. self.slot] or "")
+    end
+    ns.tipNoEnch = nil
+    for _, line in ipairs(extra or {}) do
+        local c = line[2]
+        GameTooltip:AddLine(line[1], c[1], c[2], c[3])
+    end
+    if e and S.TipDraw then S.TipDraw(GameTooltip, ns.EnchantTipLines(e, worn)) end
+    GameTooltip:Show()
+end
+
 -- The list shown --------------------------------------------------------------------------------------
 
 function ns.ViewRef() return ns.view or ns.MainRef() end
@@ -114,36 +134,30 @@ local function slotButton(parent, slot)
     b.state:SetPoint("RIGHT", -8, 0)
     b.state:SetJustifyH("LEFT")
     b.state:SetWordWrap(false)
-    -- the list's enchant of the slot: its icon in the corner, bright in a green ring when the worn
-    -- item has an enchant, grey in a red ring when it has none (the words are in the tooltip)
-    b.ench = S.IconBox(b, 16)
-    b.ench:SetPoint("BOTTOMRIGHT", b.icon, "BOTTOMRIGHT", 5, -3)
-    b.ench:SetFrameLevel((tonumber(b.icon:GetFrameLevel()) or 1) + 2)
-    b.ench:Hide()
+    -- whether the worn item has the list's enchant: a red tag "No enchant" at the right of the
+    -- slot's name, a small green tick when it has one (the enchant itself is in the tooltip)
+    b.noEnch = CreateFrame("Frame", nil, b)
+    b.noEnch:SetHeight(16)
+    b.noEnch:SetPoint("TOPRIGHT", -7, -5)
+    S.Box(b.noEnch, { S.BAD[1], S.BAD[2], S.BAD[3], 0.16 }, { S.BAD[1], S.BAD[2], S.BAD[3], 0.55 }, 8)
+    b.noEnch.mark = b.noEnch:CreateTexture(nil, "OVERLAY")
+    b.noEnch.mark:SetSize(12, 12)
+    b.noEnch.mark:SetPoint("LEFT", 4, 0)
+    b.noEnch.mark:SetTexture(ns.ENCH_MARK.none)
+    b.noEnch.text = S.Text(b.noEnch, 12, S.BAD, nil, "bold")
+    b.noEnch.text:SetPoint("LEFT", b.noEnch.mark, "RIGHT", 3, 0)
+    b.noEnch.text:SetWordWrap(false)
+    b.noEnch:Hide()
+    b.okEnch = b:CreateTexture(nil, "OVERLAY")
+    b.okEnch:SetSize(14, 14)
+    b.okEnch:SetPoint("TOPRIGHT", -8, -6)
+    b.okEnch:SetTexture(ns.ENCH_MARK.on)
+    b.okEnch:Hide()
     b:SetScript("OnClick", function(self) ns.slot = self.slot; ns.Refresh() end)
     b:SetScript("OnEnter", function(self)
-        local e = self.enchant
-        if self.itemId then
-            itemTip(self)
-            if GameTooltip then
-                for _, line in ipairs(ns.AtLines(self.row)) do
-                    local c = line[2]
-                    GameTooltip:AddLine(line[1], c[1], c[2], c[3])
-                end
-            end
-        elseif e and GameTooltip then
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:SetText(L["SLOT_" .. self.slot])
+        if self.itemId or self.enchant then
+            itemTipWith(self, self.itemId and ns.AtLines(self.row) or nil, self.enchant, true)
         end
-        if e and GameTooltip then
-            -- the Gulli block names the enchant itself for an item of the main list
-            if not (self.itemId and ns.EnchantInTip()) then
-                GameTooltip:AddLine(S.Cap(L.TIP_ENCH) .. ": " .. colour(e.name, S.TEXT), S.MUTED[1], S.MUTED[2], S.MUTED[3])
-            end
-            local c = ns.ENCH_COLOR[e.state or "empty"]
-            GameTooltip:AddLine(L["ENCH_" .. (e.state or "empty"):upper()], c[1], c[2], c[3])
-        end
-        if GameTooltip and (self.itemId or e) then GameTooltip:Show() end
         if not self.selected then S.Fill(self, S.RAISED) end
     end)
     b:SetScript("OnLeave", function(self)
@@ -153,26 +167,34 @@ local function slotButton(parent, slot)
     return b
 end
 
--- The badge and the row of an enchant: its icon, bright or grey, in a ring of its state's colour.
 ns.ENCH_COLOR = { on = S.GOOD, none = S.BAD, empty = S.MUTED }
-local function paintEnchant(box, e)
-    box:SetIcon(e.icon)
-    if box.tex.SetDesaturated then box.tex:SetDesaturated(e.state ~= "on") end
-    box.tex:SetAlpha(e.state == "on" and 1 or 0.7)
-    box:SetGlow(e.state and ns.ENCH_COLOR[e.state] or nil)
-end
 
--- Whether the Gulli block of an item's tooltip already names the shown list's enchants.
-function ns.EnchantInTip()
-    return ns.db ~= nil and ns.db.tooltip == true and not ns.paused and ns.ShownRef() == ns.RefOf(ns.Main())
+-- The enchant tag of a slot button; it keeps only its mark when the word would cut the slot's name.
+local function paintEnchantTag(b, e)
+    local state = e and e.state
+    b.noEnch:SetShown(state == "none")
+    b.okEnch:SetShown(state == "on")
+    local right = -8
+    if state == "none" then
+        local t = b.noEnch.text
+        t:SetText(L.SLOT_NO_ENCH)
+        local room = (tonumber(b:GetWidth()) or SLOT_W) - 58 - 6
+        local name = tonumber(b.name:GetStringWidth()) or 0
+        local word = (tonumber(t:GetStringWidth()) or 0) + 23
+        t:SetShown(name + word <= room)
+        b.noEnch:SetWidth(t:IsShown() and word or 20)
+        right = -(b.noEnch:GetWidth() + 7 + 4)
+    elseif state == "on" then
+        right = -(14 + 8 + 4)
+    end
+    b.name:SetPoint("RIGHT", right, 0)
 end
 
 local function paintSlot(b, r, list)
     b.row = r
     local e = r.state ~= "covered" and ns.Enchant(list, r.slot) or nil
     b.enchant = e
-    b.ench:SetShown(e ~= nil)
-    if e then paintEnchant(b.ench, e) end
+    paintEnchantTag(b, e)
     local top = r.state ~= "covered" and r.top or nil
     b.itemId = top
     b.icon:SetIcon(top and ns.ItemIcon(top) or (PD .. SLOT_ART[r.slot]))
@@ -270,12 +292,10 @@ local function makeRow(r)
     r.tools:SetFrameLevel((tonumber(r:GetFrameLevel()) or 1) + 2)
     r.hit:SetScript("OnEnter", function(self)
         S.Fill(r, S.HOVER)
-        itemTip(self)
         local c = self.at and ns.AT_COLOR[self.at]
-        if c and GameTooltip then
-            GameTooltip:AddLine(L["AT_" .. self.at:upper()], c[1], c[2], c[3])
-            GameTooltip:Show()
-        end
+        local list = ns.Shown()
+        local e = list and self.slot and ns.Enchant(list, self.slot) or nil
+        itemTipWith(self, c and { { L["AT_" .. self.at:upper()], c } } or nil, e, self.at == "worn")
     end)
     r.hit:SetScript("OnLeave", function() S.Fill(r, S.CLEAR); hideTip() end)
     r.hit:SetScript("OnClick", function(self)
@@ -318,6 +338,7 @@ local function fillRow(r, it)
     local c = ns.AT_COLOR[r.at]
     r.dot:SetVertexColor(c[1], c[2], c[3], 1)
     r.hit.at = r.at
+    r.hit.slot = it.slot
     r.tag:SetText(need and colour(L.TAG_LEVEL:format(need), S.MUTED) or "")
 end
 
@@ -330,9 +351,35 @@ local function buildCard(parent)
     c.countLabel:SetPoint("RIGHT", 0, 0)
     c.countLabel:SetJustifyH("LEFT")
     c.countLabel:SetWordWrap(false)
+    -- how many slots of the list with an enchant have one on the worn item; the tooltip names the rest
+    -- (at the right end of the progress bar)
+    local ec = CreateFrame("Button", nil, c.body)
+    ec:SetHeight(18)
+    ec:SetPoint("TOPRIGHT", 0, -22)
+    ec.icon = S.IconBox(ec, 16)
+    ec.icon:SetPoint("LEFT", 0, 0)
+    ec.icon:SetIcon(ns.ENCH_ICON.ench)
+    ec.count = S.Text(ec, 12, S.TEXT, nil, "bold")
+    ec.count:SetPoint("LEFT", ec.icon, "RIGHT", 5, 0)
+    ec.label = S.Text(ec, 12, S.MUTED)
+    ec.label:SetPoint("LEFT", ec.count, "RIGHT", 4, 0)
+    ec.label:SetWordWrap(false)
+    ec:SetScript("OnEnter", function(self)
+        if not (GameTooltip and self.missing) then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(S.Cap(L.TIP_ENCH))
+        if #self.missing > 0 then
+            GameTooltip:AddLine(L.ENCH_LEFT, S.MUTED[1], S.MUTED[2], S.MUTED[3])
+            for _, slot in ipairs(self.missing) do GameTooltip:AddLine(L["SLOT_" .. slot], S.BAD[1], S.BAD[2], S.BAD[3]) end
+        end
+        GameTooltip:Show()
+    end)
+    ec:SetScript("OnLeave", hideTip)
+    c.enchCount = ec
     c.bar = S.Progress(c.body, 6)
     c.bar:SetPoint("TOPLEFT", 0, -28)
     c.bar:SetPoint("TOPRIGHT", 0, -28)
+    c.barEnd = function(on) c.bar:SetPoint("TOPRIGHT", on and -(ec:GetWidth() + 10) or 0, -28) end
     c.list = S.List(c.body, ROW_H, makeRow, fillRow)
     c.list.heightOf = function(it) return it.sep and ROW_H + SEP_H or ROW_H end
     c.list:SetPoint("TOPLEFT", 0, -44)
@@ -944,6 +991,14 @@ local function paintGear()
     c:SetTitle(L["SLOT_" .. r.slot], ns.ListName(list))
     c.count:SetText(have .. "/" .. of)
     c.countLabel:SetText(L.BIS_WORN)
+    local eh, eof = ns.EnchantProgress(list)
+    local ec = c.enchCount
+    ec:SetShown(eof > 0)
+    ec.count:SetText(eh .. "/" .. eof)
+    local col = eh == eof and S.GOOD or S.BAD
+    ec.count:SetTextColor(col[1], col[2], col[3], 1)
+    ec.label:SetText(L.ENCH_DONE)
+    ec.missing = ns.EnchantMissing(list)
     c.bar:Set(of > 0 and have / of or 0, have == of and of > 0 and S.GOOD or nil)
     local items = ns.CardItems(list, r)
     c.list:SetData(items)
@@ -968,6 +1023,11 @@ local function paintGear()
     c.list:SetPoint("BOTTOMRIGHT", 0, ench and ROW_H + 4 or 0)
     c.add:SetShown(r.state ~= "covered" and (not own or #r.ids < ns.OWN_MAX))
     c.countLabel:SetPoint("RIGHT", c.add:IsShown() and -(c.add:GetWidth() + 8) or 0, 0)
+    do
+        local ec = c.enchCount
+        ec:SetWidth(16 + 5 + (tonumber(ec.count:GetStringWidth()) or 0) + 4 + (tonumber(ec.label:GetStringWidth()) or 0))
+        c.barEnd(ec:IsShown())
+    end
     local news = own and ns.SiteNews(ns.RefOf(list)) or {}
     if #news > 0 then
         local names = {}

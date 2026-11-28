@@ -98,9 +98,16 @@ test("a slot's enchant: the client's name, else English, and whether the worn it
     ns.Window():Show()
     ns.ViewList("WARRIOR_ARMS", "L40")
     local gear = ns.Parts()
-    eq(gear.slots.head.ench:IsShown(), true, "the badge")
+    eq(gear.slots.head.noEnch:IsShown(), true, "the red tag on a slot whose worn item has no enchant")
+    eq(gear.slots.head.okEnch:IsShown(), false, "and no tick there")
     eq(gear.slots.head.enchant.state, "none", "its state")
-    eq(gear.slots.off.ench:IsShown(), false, "no badge without an enchant")
+    eq(gear.slots.main.okEnch:IsShown(), true, "a tick where the worn item is enchanted")
+    eq(gear.slots.main.noEnch:IsShown(), false, "and no tag there")
+    eq(gear.slots.finger1.noEnch:IsShown() or gear.slots.finger1.okEnch:IsShown(), false, "no mark with nothing worn")
+    eq(gear.slots.off.noEnch:IsShown() or gear.slots.off.okEnch:IsShown(), false, "no mark without an enchant")
+    eq(gear.card.enchCount:IsShown(), true, "the enchant counter")
+    eq(gear.card.enchCount.count:GetText(), "1/3", "one of three slots enchanted")
+    eq(#gear.card.enchCount.missing, 2, "the tooltip names the two others")
     ns.slot = "main"; ns.Refresh()
     eq(gear.card.ench:IsShown(), true, "the row")
     eq(gear.card.ench.enchant.id, 20034, "of the chosen slot")
@@ -119,12 +126,20 @@ test("the tooltip names the best enchant of a list item and what the worn one ha
     local L = ns.L
     local lines = ns.TipLines(101)
     assert(find(lines, "Lesser Arcanum of Voracity"), "a list item names the enchant")
-    eq(find(lines, L.ENCH_ON), nil, "no state for an item that is not worn")
-    eq(find(lines, L.ENCH_NONE), nil, "no state for an item that is not worn")
-    assert(find(ns.TipLines(103), L.ENCH_ON), "the worn item is enchanted")
+    local function state(ls) for _, l in ipairs(ls or {}) do if l.state then return l.state end end end
+    local head = find(lines, "Lesser Arcanum of Voracity")
+    eq(head.group, "enchant", "in the enchant's own block")
+    eq(state(lines), nil, "no state for an item that is not worn")
+    eq(state(ns.TipLines(103)), "on", "the worn item is enchanted")
+    for _, l in ipairs(ns.TipLines(103)) do
+        if l.state then assert(l.big and l.right:find(L.ENCH_HAS, 1, true), "a big icon and a word for the state") end
+    end
     lines = ns.TipLines(999)
     assert(find(lines, "Enchant Weapon - Crusader"), "what is worn and not on the list gets the enchant too")
-    assert(find(lines, L.ENCH_NONE), "and that it has none")
+    eq(state(lines), "none", "and that it has none")
+    ns.tipNoEnch = true
+    eq(find(ns.TipLines(101) or {}, "Lesser Arcanum of Voracity"), nil, "the window draws the enchant itself")
+    ns.tipNoEnch = nil
     eq(ns.TipLines(888), nil, "an item that is neither listed nor worn")
     ns.SetPref("tooltip", false)
     eq(ns.TipLines(101), nil, "switch off")
