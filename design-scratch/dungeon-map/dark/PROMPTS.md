@@ -45,3 +45,13 @@ Output sizes: dm1-dark-1 1519x1035, dm1-dark-2 1536x1024, dm2-dark-1 and dm2-dar
 Made from dm1-dark-2.png and dm2-dark-2.png, so the eye goes to the dungeon and the route instead of the drawings around it. This is not a new generation: the map pixels are untouched, so the geometry stays exactly as in -2, and the output is 1503x1002.
 
 How: the map mask comes from the original unfilled floor jpg (pre-v4 DM1/DM2.jpg). Dark ink pixels (luminance < 140) split the sheet; the largest light area is the empty parchment, and the large shapes not connected to it are the dungeon (walls, floors, water, ship, walkways) and the frame. On floor 1, the title scroll is kept too, and the hanging ship and lantern drawing counts as decoration. The mask is grown by 3 px and feathered by about 8 px. Outside the mask, every pixel is pulled toward the local sheet colour (40 px box blur): dim50 keeps 50% of the drawings' contrast, dim30 keeps 30%. The frame, gold corners, map and scroll stay at full strength.
+
+## v2 of dim30: dm1-dark-dim30-v2.png, dm2-dark-dim30-v2.png (owner's note of 2026-11-28)
+
+Only the drawings around the map are dimmed; the sheet itself stays at full strength. In the first dim30, the gold corners and the curled page corner at the top right were partly dimmed, because Codex drew them a little differently from the original frame and the frame mask came from the original. v2 also keeps, taken from the dark picture itself:
+- the torn edge (34 px band left/right, 30 px top/bottom);
+- the page curl at the top right (150 x 110 px);
+- the gold of the corners (strongly gold pixels, R>150, G>105, R-B>110, R+G+B>360, inside 150 x 130 px corner boxes).
+The dungeon (floor 2's water circle included) and floor 1's title scroll were already kept.
+
+dungeon-mask-DM1.png / dungeon-mask-DM2.png: the dungeon alone (plus the title scroll on floor 1), white = dungeon, grown by 4 px and feathered, 1503 x 1002 in the frame of DM1/DM2.jpg. They are for tools/dungeonprep/maps.py: its soft paste mask (FEATHER 56) fades the outer 56 px of the cropped drawing into the quilted parchment, and floor 2's water circle (frame x 64..296) lies in that band, so in the game its left side fades. Pasting with max(soft mask, this dungeon mask, cropped and scaled like the drawing) keeps the dungeon at full strength.
