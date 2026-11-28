@@ -942,6 +942,51 @@ test("tools: no way to get the tool leaves the recipe out; another recipe levels
     for _, r in ipairs(rows) do if r.recipe == "boots" then assert(r.can > 0); eq(r.tool, nil) end end
 end)
 
+test("tools: a rod no one sells is learned at the trainer and made first, never a reason to skip its enchants", function()
+    local c = core()
+    -- the enchants of the trainer need the rod; the only other way costs a fortune (a vendor pattern)
+    local dear = { name = "Enchant Chest - Absorption", skill = { 150, 160, 200 }, r = { dust = 40 }, learned = true }
+    local makeRod = { name = "Runed Golden Rod", skill = { 120, 130, 150 }, r = { rodBase = 1, dust = 2 }, out = "rod",
+                      src = { t = "trainer", cost = 1500 } }
+    local st = rodState({ bop = true }, { dear = dear, makeRod = makeRod })
+    st.items.rod.ah = nil
+    st.recipes.boots.learned, st.recipes.boots.src = false, { t = "trainer", cost = 1000 }
+    local plan = c.Plan(st, prefs())
+    eq(plan.reached, 175)
+    for _, sg in ipairs(plan.segs) do assert(sg.rid ~= "dear", "the cheap trainer enchant wins once the rod can be made") end
+    eq(plan.prep.makeRod, 1, "the rod is made once")
+    assert(plan.buyRecipes.makeRod, "the rod's recipe is learned")
+    -- the route: learn (the rod with the enchant), make the rod, then the enchant
+    local route = c.Route(st, plan)
+    local kinds = {}
+    for _, n in ipairs(route) do kinds[#kinds + 1] = n.kind .. (n.prep and "-prep" or "") end
+    local tr, pr, cr
+    for i, n in ipairs(route) do
+        if n.kind == "trainer" and not tr then tr = i end
+        if n.prep and not pr then pr = i end
+        if n.kind == "craft" and not n.prep and not cr then cr = i end
+    end
+    assert(tr and pr and cr and tr < pr and pr < cr, "trainer, then the rod, then the enchant: " .. table.concat(kinds, " "))
+    local taught = {}
+    for _, l in ipairs(route[tr].lines) do if l.recipe then taught[l.recipe] = true end end
+    assert(taught.makeRod and taught.boots, "one trainer visit teaches the rod and the enchant")
+    -- a rod recipe the skill cannot learn yet is no way to the rod
+    st = rodState({ bop = true }, { dear = dear, makeRod = makeRod })
+    st.items.rod.ah = nil
+    st.recipes.makeRod.skill = { 160, 165, 175 }
+    st.recipes.boots.learned, st.recipes.boots.src = false, { t = "trainer", cost = 1000 }
+    plan = c.Plan(st, prefs())
+    eq(plan.prep.makeRod, nil)
+    for _, sg in ipairs(plan.segs) do if sg.from < 160 then assert(sg.rid ~= "boots", "no rod before 160") end end
+    -- without trainer recipes the rod cannot be learned
+    st = rodState({ bop = true }, { dear = dear, makeRod = makeRod })
+    st.items.rod.ah = nil
+    st.recipes.boots.learned = true
+    plan = c.Plan(st, prefs({ trainer = false }))
+    eq(plan.prep.makeRod, nil)
+    for _, sg in ipairs(plan.segs) do assert(sg.rid ~= "boots") end
+end)
+
 test("tools: a later run has the rod the first run got", function()
     local c = core()
     local st = rodState(nil, { boots2 = { name = "Enchant Boots - Stamina", skill = { 165, 175, 195 }, r = { dust = 2 }, learned = true, tools = { "rod" } } })
