@@ -2532,8 +2532,8 @@ local function fillPin(pin, s, b, key)
 end
 
 -- A way to another floor (the stairs at the end of a floor, the way back up at the start of
--- the next) and the entrance: a round icon with its words on a plate beside it. A click on a
--- way shows that floor.
+-- the next) and the entrance: a round icon alone, its words only in its tooltip (owner's
+-- request of 2026-11-28). A click on a way shows that floor.
 local LINK_ICON = { down = "Interface\\AddOns\\Gulli-DungeonPrep\\Art\\StairsDown",
     up = "Interface\\AddOns\\Gulli-DungeonPrep\\Art\\StairsUp" } -- tools/dungeonprep/art.py
 local function mapLink(canvas)
@@ -2542,14 +2542,9 @@ local function mapLink(canvas)
     b:SetFrameLevel((tonumber(canvas:GetFrameLevel()) or 1) + 6)
     b.icon = S.IconBox(b, MAP_LINK)
     b.icon:SetPoint("CENTER")
-    b.plate = CreateFrame("Frame", nil, b)
-    S.Box(b.plate, S.SOLID, S.EDGE, S.R_MD)
-    b.text = S.Text(b.plate, 12, nil, nil, "bold")
-    b.text:SetPoint("CENTER")
-    b.text:SetWordWrap(false)
     b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine(self.text:GetText() or "", S.GOLD[1], S.GOLD[2], S.GOLD[3])
+        GameTooltip:AddLine(self.tip or "", S.GOLD[1], S.GOLD[2], S.GOLD[3])
         if self.floor then GameTooltip:AddLine(L.MAP_GO_FLOOR, S.FAINT[1], S.FAINT[2], S.FAINT[3]) end
         GameTooltip:Show()
     end)
@@ -2563,29 +2558,10 @@ local function mapLink(canvas)
     return b
 end
 
--- Room on the map: rectangles { x0, y0, x1, y1 } in canvas pixels that something already holds.
-local function overlap(r, taken, w, h)
-    local o = 0
-    for _, t in ipairs(taken) do
-        local ox = math.min(r[3], t[3]) - math.max(r[1], t[1])
-        local oy = math.min(r[4], t[4]) - math.max(r[2], t[2])
-        if ox > 0 and oy > 0 then o = o + ox * oy end
-    end
-    -- past the canvas counts as taken
-    local out = 0
-    if r[1] < 0 then out = out - r[1] end
-    if r[2] < 0 then out = out - r[2] end
-    if r[3] > w then out = out + r[3] - w end
-    if r[4] > h then out = out + r[4] - h end
-    return o + out * 40
-end
-ns.MapOverlap = overlap
-
--- A way's icon at x, y and its plate on the side where it covers nothing: right, left, below
--- or above. An icon under the floor tabs or New run moves down, out from under them. What it
--- takes joins `taken`, so the next way keeps clear of it.
-local function placeLink(x, y, tw, taken, w, h)
-    local r, ph, gap = MAP_LINK / 2, 22, 4
+-- A way's icon at x, y: under the floor tabs or New run it moves down, out from under them.
+-- Its place joins `taken`. Returns the y it stands at.
+local function placeLink(x, y, taken)
+    local r, gap = MAP_LINK / 2, 4
     local icon = { x - r, y - r, x + r, y + r }
     for _ = 1, 3 do
         local moved = false
@@ -2598,35 +2574,17 @@ local function placeLink(x, y, tw, taken, w, h)
         end
         if not moved then break end
     end
-    local sides = {
-        { "LEFT", "RIGHT", gap, 0, { x + r + gap, y - ph / 2, x + r + gap + tw, y + ph / 2 } },
-        { "RIGHT", "LEFT", -gap, 0, { x - r - gap - tw, y - ph / 2, x - r - gap, y + ph / 2 } },
-        { "TOP", "BOTTOM", 0, -gap, { x - tw / 2, y + r + gap, x + tw / 2, y + r + gap + ph } },
-        { "BOTTOM", "TOP", 0, gap, { x - tw / 2, y - r - gap - ph, x + tw / 2, y - r - gap } },
-    }
-    local best, cost
-    for _, sd in ipairs(sides) do
-        local c = overlap(sd[5], taken, w, h)
-        if not cost or c < cost then best, cost = sd, c end
-        if c == 0 then break end
-    end
     taken[#taken + 1] = icon
-    taken[#taken + 1] = best[5]
-    return y, best
+    return y
 end
 ns.MapPlaceLink = placeLink
 
-local function fillLink(b, x, y, icon, text, floor, ring, taken, w, h)
+local function fillLink(b, x, y, icon, text, floor, ring, taken)
     b.floor = floor
+    b.tip = text
     b.icon:SetIcon(icon)
     b.icon:SetGlow(ring)
-    b.text:SetText(text)
-    local tw = math.ceil((tonumber((b.text:GetStringWidth())) or 0) + 16)
-    b.plate:SetSize(tw, 22)
-    local side
-    y, side = placeLink(x, y, tw, taken, w, h)
-    b.plate:ClearAllPoints()
-    b.plate:SetPoint(side[1], b, side[2], side[3], side[4])
+    y = placeLink(x, y, taken)
     b:ClearAllPoints()
     b:SetPoint("CENTER", b:GetParent(), "TOPLEFT", x, -y)
     b:Show()
@@ -2767,32 +2725,22 @@ fillMapPage = function()
         fillPin(pin, s, bosses[s.npc], key)
     end
     for i = #v.stops + 1, #canvas.pins do canvas.pins[i]:Hide() end
-    -- What the ways' icons and plates keep clear of: the floor tabs and New run (an icon
-    -- moves out from under them), the floor's name and the bosses.
+    -- What the ways' icons keep clear of: the floor tabs and New run (an icon moves out from
+    -- under them).
     local function size(f) return tonumber((f:GetWidth())) or 0, tonumber((f:GetHeight())) or 0 end
     local taken = {}
     local tw, th = size(ft.frame)
     taken[#taken + 1] = { MAP_EDGE - 4, MAP_EDGE - 4, MAP_EDGE + tw + 4, MAP_EDGE + th + 4, fixed = true }
     local nw, nh = size(p.newRun)
     taken[#taken + 1] = { w - MAP_EDGE - nw - 4, MAP_EDGE - 4, w - MAP_EDGE + 4, MAP_EDGE + nh + 4, fixed = true }
-    if canvas.label:IsShown() then
-        local lx, ly = at(v.label[1], v.label[2])
-        local half = ((tonumber((canvas.label:GetStringWidth())) or 0) + 8) / 2
-        taken[#taken + 1] = { lx - half, ly - 12, lx + half, ly + 12 }
-    end
-    for _, s in ipairs(v.stops) do
-        local x, y = at(s.x, s.y)
-        local r = (s.kind == "boss" and MAP_PIN or MAP_PIN_SIDE) / 2
-        taken[#taken + 1] = { x - r, y - r, x + r, y + r }
-    end
     -- The entrance or the way up at the start, the way down at the end.
     canvas.up:Hide(); canvas.door:Hide(); canvas.down:Hide()
     if v.start then
         local x, y = at(v.start[1], v.start[2])
         if v.up then
-            fillLink(canvas.up, x, y, LINK_ICON.up, L.MAP_UP:format(ns.FloorName(view, v.up)), v.up, S.Accent(), taken, w, h)
+            fillLink(canvas.up, x, y, LINK_ICON.up, L.MAP_UP:format(ns.FloorName(view, v.up)), v.up, S.Accent(), taken)
         else
-            fillLink(canvas.door, x, y, ns.Icon(key), L.PIN_ENTRANCE, nil, S.GOLD, taken, w, h)
+            fillLink(canvas.door, x, y, ns.Icon(key), L.PIN_ENTRANCE, nil, S.GOLD, taken)
         end
     end
     if v.finish and v.down then
@@ -2800,7 +2748,7 @@ fillMapPage = function()
         local done = false
         for _, sg in ipairs(v.segs) do if not sg.side then done = sg.state == "done" end end
         fillLink(canvas.down, x, y, LINK_ICON.down, L.MAP_DOWN:format(ns.FloorName(view, v.down)), v.down,
-            done and S.GOOD or S.Accent(), taken, w, h)
+            done and S.GOOD or S.Accent(), taken)
     end
 end
 

@@ -1841,17 +1841,10 @@ test("the map: the run's kills cut the route into done, skipped, next and later 
     -- side that covers nothing: here the floor's name holds the right, so the plate goes left.
     if ns.MapPlaceLink then
         local taken = { { 2, 2, 200, 34, fixed = true }, { 240, 40, 400, 70 } }
-        local y, side = ns.MapPlaceLink(60, 20, 90, taken, 800, 400)
+        local y = ns.MapPlaceLink(60, 20, taken)
         assert(y - 13 >= 34, "the icon leaves the floor tabs")
-        eq(ns.MapOverlap(side[5], { taken[1], taken[2] }, 800, 400), 0)
-        eq(#taken, 4) -- its icon and plate are taken now
-        local more = { { 2, 2, 200, 34, fixed = true }, { 240, 40, 400, 70 } }
-        y, side = ns.MapPlaceLink(220, 55, 90, more, 800, 400)
-        eq(y, 55); eq(side[1], "RIGHT")
-        eq(ns.MapOverlap(side[5], { more[1], more[2] }, 800, 400), 0)
-        -- at the right edge the plate never leaves the map
-        _, side = ns.MapPlaceLink(790, 300, 90, {}, 800, 400)
-        eq(side[1], "RIGHT")
+        eq(#taken, 3) -- its icon is taken now
+        eq(ns.MapPlaceLink(300, 55, { { 2, 2, 200, 34, fixed = true } }), 55) -- free: it stays
     end
     eq(v[1].start[1], ns.Data.map.DM.paths[1][3][1])
     local p1 = ns.Data.map.DM.paths[1][3]
