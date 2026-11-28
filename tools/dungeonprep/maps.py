@@ -8,9 +8,10 @@ middle of new parchment, so the window can fill a card of
 any width from 1.5:1 to 2:1 with no frame showing. ART (printed, and the same numbers as
 MAP_ART in UI.lua) is where the frame's 0..1 lands in the picture's 0..1.
 
-The drawings fill their whole sheet (the empty parts hold faded sketches), so the parchment
-around them is quilted from the empty parts (EMPTY) of the plain drawing of that floor in
-maps/parchment/<KEY><floor>.jpg, the same style without sketches.
+The drawings are light lines on dark parchment (owner's request of 2026-11-28) and fill their
+whole sheet: the sketches of the place around the dungeon are washed into the sheet (30% of their
+contrast left, outside a mask of the dungeon), so the eye goes to the route. The parchment
+around a drawing is quilted from parts of it (EMPTY) kept in maps/parchment/<KEY><floor>.jpg.
 
 FIX lists marks of a drawing to paint over (a spot and where to copy the parchment from);
 BANNER copies the name scroll of one floor onto another at its label spot (build_maps.LABELS).
@@ -98,7 +99,7 @@ def vignette(img):
     m = Image.new("L", (w, h), 0)
     ImageDraw.Draw(m).rectangle((60, 50, w - 61, h - 51), fill=255)
     m = m.filter(ImageFilter.GaussianBlur(70))
-    dark = Image.new("RGB", (w, h), (120, 84, 46))
+    dark = Image.new("RGB", (w, h), (40, 27, 16))
     return Image.composite(img, Image.blend(img, dark, 0.45), m)
 
 

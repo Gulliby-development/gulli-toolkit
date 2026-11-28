@@ -2319,7 +2319,7 @@ local MAP_PIC = 2048 / 1024
 local MAP_EDGE = 6 -- the floor tabs and New run lie on the map, this far in from its corners
 local MAP_PIN, MAP_PIN_SIDE, MAP_LINK = 26, 22, 26
 local MAP_ARROW = 80 -- pixels between the arrows that show the way
-local MAP_LABEL_INK = { 0.27, 0.16, 0.07 }
+local MAP_LABEL_INK = { 0.93, 0.84, 0.64 }
 -- { r, g, b, a, thickness, dash, gap } per state: red where the group went, blue where it
 -- goes, grey where it left a boss behind. Each part is a glowing trail: a soft glow of its
 -- colour (GLOW, never dashed, so a dashed way still reads as one trail), the ink on it and,
