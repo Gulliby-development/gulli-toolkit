@@ -598,6 +598,12 @@ local function texHtml(t, rect, prect)
             return string.format('<div class="tx" style="%s%sbackground:%s"></div>', box(rect, prect), rad, css(c))
         end
     end
+    -- A Dungeon Journal map: its source picture is the part of the texture the window shows.
+    local mapArt = tostring(tex):match("Gulli%-DungeonPrep\\Maps\\(%w+)$")
+    if mapArt then
+        return string.format('<div class="tx" style="%sbackground:url(\'file://%s/tools/dungeonprep/maps/%s.jpg\') 0 0/100%% 100%% no-repeat"></div>',
+            box(rect, prect), os.getenv("PWD") or ".", mapArt)
+    end
     -- One mark of the Ready ring: a short piece of a ring, turned around the centre.
     if tostring(tex):find("\\Art\\Arc$") then
         local at = -math.deg(t.__rot or 0)

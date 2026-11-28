@@ -862,7 +862,7 @@ test("the journal window: every tab with and without boss data", function()
     local ns = Load()
     journal(ns)
     SlashCmdList.GULLIDUNGEONPREP("dm")
-    for i = 1, 5 do ns.ShowTab(i); ns.Refresh() end
+    for i = 1, 6 do ns.ShowTab(i); ns.Refresh() end
     ns.boss = 644
     ns.ShowTab(1); ns.Refresh()
     ns.selected = "RFC"
@@ -1816,6 +1816,62 @@ test("a quest's way: guide tips per stage, quest items, the boss a quest needs, 
     assert(sum:find("More Valuable Than Gold", 1, true), sum)
     d.bossRows[1]:GetScript("OnClick")(d.bossRows[1])
     eq(ns.boss, 256236, "the boss page shows The Questioner")
+end)
+
+test("the map: the run's kills cut the route into done, skipped, next and later parts", function()
+    Fake({ level = 20, areas = AREAS, map = { best = 1454, maps = MAPS, pos = { 0.5, 0.5 } } })
+    local ns = Load()
+    assert(ns.MapOf("DM"), "Deadmines has a map")
+    eq(ns.MapOf("RFC"), nil)
+    -- Nothing killed: the first boss is next, the rest later, the side ways off the route.
+    local v = ns.MapView("DM", {})
+    eq(#v, 2)
+    local st = {}
+    for f = 1, 2 do for _, s in ipairs(v[f].stops) do st[s.npc] = s.state end end
+    eq(st[644], "next"); eq(st[642], "ahead"); eq(st[639], "ahead"); eq(st[3586], "side"); eq(st[645], "side")
+    eq(ns.MapFloor(v), 1)
+    -- Rhahk'Zor and Gilnid dead, Sneed's Shredder left behind: skipped, Mr. Smite on floor 2 is next.
+    v = ns.MapView("DM", { [644] = true, [1763] = true })
+    st = {}
+    for f = 1, 2 do for _, s in ipairs(v[f].stops) do st[s.npc] = s.state end end
+    eq(st[644], "done"); eq(st[642], "skip"); eq(st[1763], "done"); eq(st[646], "next"); eq(st[639], "ahead")
+    eq(ns.MapFloor(v), 2)
+    local seen = {}
+    for _, s in ipairs(v[1].segs) do if not s.side then seen[#seen + 1] = s.state end end
+    eq(table.concat(seen, ","), "done,skip,done,next")
+    eq(v[2].segs[1].state, "next")
+    for f = 1, 2 do
+        for _, s in ipairs(v[f].segs) do assert(#s.pts >= 4 and #s.pts % 2 == 0, "a part has whole points") end
+    end
+    -- Everyone dead: the whole route is ink, the way past the last boss too.
+    local all = {}
+    for _, s in ipairs(ns.Data.map.DM.stops) do all[s[5]] = true end
+    v = ns.MapView("DM", all)
+    for f = 1, 2 do for _, s in ipairs(v[f].segs) do eq(s.state, "done") end end
+end)
+
+test("the map's run: a won encounter or a looted boss marks it, an old run or New run clears it", function()
+    Fake({ level = 20, areas = AREAS, map = { best = 1454, maps = MAPS, pos = { 0.5, 0.5 } } })
+    local ns = Load()
+    assert(not ns.OnEncounterEnd(2741, 0), "a wipe marks nothing")
+    W.Fire("ENCOUNTER_END", 2741, "Rhahk'Zor", 1, 5, 1)
+    assert(ns.Run("DM").killed[644], "Rhahk'Zor in the run")
+    assert(ns.NoteRunKill(643), "Sneed counts for his Shredder")
+    assert(ns.Run("DM").killed[642])
+    assert(not ns.NoteRunKill(12345), "a mob of no map")
+    eq(next(ns.Run("RFC").killed), nil, "the run belongs to its dungeon")
+    W.now = W.now + ns.RUN_GAP + 1
+    eq(next(ns.Run("DM").killed), nil, "an old run is over")
+    ns.NoteRunKill(1763)
+    assert(ns.Run("DM").killed[1763] and not ns.Run("DM").killed[644], "a kill after the gap starts a new run")
+    ns.NewRun("DM")
+    eq(next(ns.Run("DM").killed), nil, "New run clears it")
+    -- The window: the Map tab draws the route and a pin per boss; a dungeon without a map says so.
+    journal(ns)
+    ns.home, ns.selected = false, "DM"
+    ns.Toggle(); ns.ShowTab(5); ns.Refresh()
+    ns.selected = "RFC"; ns.Refresh()
+    ns.selected = "DM"; ns.mapFloor = 2; ns.Refresh()
 end)
 
 W.finish()

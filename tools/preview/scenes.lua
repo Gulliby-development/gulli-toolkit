@@ -1203,7 +1203,16 @@ S.dungeonprep = {
     loot = { spec = dpSpec, open = function(ns) dpBosses(ns); ns.home = false; ns.selected = "GNOMER"; ns.Toggle(); ns.ShowTab(2) end },
     lootmine = { spec = dpSpec, open = function(ns) dpBosses(ns); ns.home = false; ns.selected = "GNOMER"; ns.lootFilter = "mine"; ns.Toggle(); ns.ShowTab(2) end },
     quests = { spec = dpSpec, open = function(ns) ns.home = false; ns.selected = "GNOMER"; ns.Toggle(); ns.ShowTab(3) end },
-    settings = { spec = dpSpec, open = function(ns) ns.home = false; ns.selected = "GNOMER"; ns.Toggle(); ns.ShowTab(5) end },
+    settings = { spec = dpSpec, open = function(ns) ns.home = false; ns.selected = "GNOMER"; ns.Toggle(); ns.ShowTab(6) end },
+    -- The Deadmines map: Rhahk'Zor killed, Sneed's Shredder skipped, Gilnid killed, Mr. Smite next.
+    map = { spec = dpSpec, open = function(ns)
+        ns.NoteRunKill(644); ns.NoteRunKill(1763)
+        ns.home = false; ns.selected = "DM"; ns.Toggle(); ns.ShowTab(5); ns.mapFloor = 1; ns.Refresh()
+    end },
+    map2 = { spec = dpSpec, open = function(ns)
+        ns.NoteRunKill(644); ns.NoteRunKill(1763)
+        ns.home = false; ns.selected = "DM"; ns.Toggle(); ns.ShowTab(5); ns.mapFloor = 2; ns.Refresh()
+    end },
     chains = { spec = { level = 54, raceID = 2, faction = "Horde", className = "WARRIOR",
                         done = { [3906] = true, [3981] = true }, active = { [3982] = true, [3907] = true, [4134] = true } },
                open = function(ns) ns.home = false; ns.selected = "BRD"; ns.Toggle(); ns.ShowTab(4) end },

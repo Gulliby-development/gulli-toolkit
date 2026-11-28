@@ -1307,7 +1307,7 @@ end
 ns.ITEM_REFRESH = 0.5
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
-f:SetScript("OnEvent", function(self, event, a1)
+f:SetScript("OnEvent", function(self, event, a1, ...)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
         GulliDungeonPrepDB = GulliDungeonPrepDB or {}
@@ -1327,6 +1327,7 @@ f:SetScript("OnEvent", function(self, event, a1)
         self:RegisterEvent("UPDATE_MOUSEOVER_UNIT")
         self:RegisterEvent("NAME_PLATE_UNIT_ADDED")
         self:RegisterEvent("ENCOUNTER_START")
+        self:RegisterEvent("ENCOUNTER_END")
         self:RegisterEvent("QUEST_ACCEPTED")
         self:RegisterEvent("QUEST_TURNED_IN")
         return
@@ -1337,6 +1338,12 @@ f:SetScript("OnEvent", function(self, event, a1)
     end
     if event == "LOOT_READY" then
         if ns.OnLoot then ns.OnLoot() end
+        if ns.RefreshMap then ns.RefreshMap() end
+        return
+    end
+    -- A won encounter marks its boss on the map's run.
+    if event == "ENCOUNTER_END" then
+        if ns.OnEncounterEnd and ns.OnEncounterEnd(a1, select(4, ...)) and ns.RefreshMap then ns.RefreshMap() end
         return
     end
     -- A boss the data has no model for: its model is noted the first time it is seen.

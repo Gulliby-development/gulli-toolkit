@@ -12,6 +12,7 @@ local S = ns.Skin
 local frame, list, tabs, search, entranceBtn, settings, questPage, listCard
 local detail, head, filterRow, guideBtn, mainSwitch, bossPage, lootPage
 local grid, areaFrame, homeBtn
+local fillMapPage -- the Map tab, below
 local EDGE_SHADE = 3 -- the height of one step of the shadow under the grid's title
 local filters, lootFilters = {}, {}
 local counts = {}
@@ -1237,9 +1238,10 @@ function ns.Refresh()
     bossCache = tabs.selected == 1 and ns.Bosses(ns.selected) or {}
     if settings then for _, x in ipairs(settings) do x.row:SetChecked(x.get()) end end
     local tab = tabs.selected
-    head:SetShown(tab ~= 5)
-    if tab == 5 then return end
+    head:SetShown(tab ~= 6)
+    if tab == 6 then return end
     fillHead(current, level)
+    if tab == 5 then return fillMapPage() end
     if tab == 4 then return fillChainPage(level) end
     if tab == 1 then return fillBossPage() end
     if tab == 2 then return fillLootPage() end
@@ -2307,14 +2309,278 @@ function fillChainPage(level)
     p.page:SetContent(y)
 end
 
+-- The Map tab: the dungeon's floor drawn as a parchment map (Maps/<KEY><floor>.tga, the frame
+-- of the game's own map), the route on it cut at each boss (ns.MapView: the way to a killed
+-- boss in ink, to a skipped one grey, the rest dotted) and the bosses as their pictures.
+local MAP_DIR = "Interface\\AddOns\\Gulli-DungeonPrep\\Maps\\"
+local MAP_V = 683 / 1024 -- the part of the 1024 square texture the map fills (tools/dungeonprep/maps.py)
+local MAP_ASPECT = 1503 / 1002
+local MAP_EDGE = 6 -- the floor tabs and New run lie on the map, this far in from its corners
+local MAP_PIN, MAP_PIN_SIDE = 26, 22
+-- Ink on parchment: the route belongs to the picture, so it takes the map's own colours.
+-- { r, g, b, a, thickness, dash, gap } per state; a halo goes under the done ink.
+local INK = {
+    done = { 0.36, 0.20, 0.09, 1, 4 },
+    next = { 0.69, 0.47, 0.16, 0.95, 3 },
+    ahead = { 0.47, 0.33, 0.20, 0.8, 2.5, 3, 6 },
+    skip = { 0.50, 0.46, 0.41, 0.9, 3, 9, 6 },
+    side = { 0.50, 0.46, 0.41, 0.6, 2, 5, 6 },
+}
+local HALO = { 0.91, 0.77, 0.47, 0.5, 10 }
+local MAP_STATE_TEXT = { done = "MAP_DONE", skip = "MAP_SKIP", next = "MAP_NEXT", ahead = "MAP_AHEAD", side = "MAP_SIDE" }
+local mapPage
+
+local function mapLine(canvas)
+    local pool = canvas.lines
+    canvas.used = canvas.used + 1
+    local l = pool[canvas.used]
+    if not l then
+        l = canvas:CreateLine(nil, "ARTWORK")
+        pool[canvas.used] = l
+    end
+    l:Show()
+    return l
+end
+
+local function drawLine(canvas, x1, y1, x2, y2, c, sub)
+    local l = mapLine(canvas)
+    if l.SetDrawLayer then l:SetDrawLayer("ARTWORK", sub or 1) end
+    l:SetThickness(c[5])
+    l:SetColorTexture(c[1], c[2], c[3], c[4])
+    l:SetStartPoint("TOPLEFT", canvas, x1, -y1)
+    l:SetEndPoint("TOPLEFT", canvas, x2, -y2)
+end
+
+-- A route part in pixels: whole, or in dashes of c[6] with gaps of c[7].
+local function drawPath(canvas, pts, c, w, h, sub)
+    local on, off = c[6], c[7]
+    local left, drawing = on, true
+    for i = 1, #pts - 3, 2 do
+        local x1, y1, x2, y2 = pts[i] * w, pts[i + 1] * h, pts[i + 2] * w, pts[i + 3] * h
+        if not on then
+            drawLine(canvas, x1, y1, x2, y2, c, sub)
+        else
+            local len = math.sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2)
+            local t = 0
+            while t < len do
+                local step = math.min(left, len - t)
+                if drawing and step > 0.5 then
+                    local a, b = t / len, (t + step) / len
+                    drawLine(canvas, x1 + (x2 - x1) * a, y1 + (y2 - y1) * a, x1 + (x2 - x1) * b, y1 + (y2 - y1) * b, c, sub)
+                end
+                t, left = t + step, left - step
+                if left <= 0 then
+                    drawing = not drawing
+                    left = drawing and on or off
+                end
+            end
+        end
+    end
+end
+
+local function mapTip(self)
+    local s, b = self.stop, self.boss
+    if not s then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:AddLine(b and b.name or "?", S.GOLD[1], S.GOLD[2], S.GOLD[3])
+    if b and b.tag ~= "" then GameTooltip:AddLine(b.tag, S.MUTED[1], S.MUTED[2], S.MUTED[3]) end
+    if b then
+        local lv = b.min <= 0 and "??" or (b.min == b.max and tostring(b.min) or (b.min .. "-" .. b.max))
+        local line = L.LEVEL:format(lv)
+        if s.n and b.of then line = line .. S.DOT .. L.BOSS_N:format(s.n, b.of) end
+        GameTooltip:AddLine(line, S.TEXT[1], S.TEXT[2], S.TEXT[3])
+    end
+    local st = MAP_STATE_TEXT[s.state]
+    local sc = s.state == "done" and S.GOOD or (s.state == "skip" and S.FAINT or S.MUTED)
+    if st then GameTooltip:AddLine(L[st], sc[1], sc[2], sc[3]) end
+    if b and #b.spells > 0 then
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine(L.ABILITIES, S.GOLD_DIM[1], S.GOLD_DIM[2], S.GOLD_DIM[3])
+        for i = 1, math.min(4, #b.spells) do
+            GameTooltip:AddLine(b.spells[i].name, S.TEXT[1], S.TEXT[2], S.TEXT[3])
+        end
+    end
+    if b and #b.loot > 0 then
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine(L.TAB_LOOT, S.GOLD_DIM[1], S.GOLD_DIM[2], S.GOLD_DIM[3])
+        for i = 1, math.min(4, #b.loot) do
+            local l = b.loot[i]
+            local name = l.name and (S.QualityHex(l.quality) .. l.name .. "|r") or "..."
+            if (l.pct or 0) > 0 then
+                GameTooltip:AddDoubleLine(name, l.pct .. "%", 1, 1, 1, S.FAINT[1], S.FAINT[2], S.FAINT[3])
+            else
+                GameTooltip:AddLine(name)
+            end
+        end
+    end
+    GameTooltip:AddLine(" ")
+    GameTooltip:AddLine(L.MAP_OPEN, S.FAINT[1], S.FAINT[2], S.FAINT[3])
+    GameTooltip:Show()
+end
+
+local function mapPin(canvas)
+    local pin = CreateFrame("Button", nil, canvas)
+    pin.icon = S.IconBox(pin, MAP_PIN)
+    pin.icon:SetPoint("CENTER")
+    pin.done = pin:CreateTexture(nil, "OVERLAY")
+    pin.done:SetSize(16, 16)
+    pin.done:SetPoint("BOTTOMRIGHT", 4, -4)
+    pin.done:SetTexture(ICON_OK)
+    pin.num = S.Text(pin, 13, nil, nil, "bold")
+    pin.num:SetPoint("CENTER")
+    pin:SetScript("OnEnter", mapTip)
+    pin:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    pin:SetScript("OnClick", function(self)
+        if not self.stop then return end
+        GameTooltip:Hide()
+        ns.boss, ns.modelBoss = self.stop.npc, self.stop.npc
+        ns.ShowTab(1)
+    end)
+    return pin
+end
+
+local function fillPin(pin, s, b, key)
+    pin.stop, pin.boss = s, b
+    local size = s.kind == "boss" and MAP_PIN or MAP_PIN_SIDE
+    pin:SetSize(size, size)
+    pin.icon:SetSize(size, size)
+    local icon = b and ns.BossIcon(key, b)
+    local portrait = not icon and b and (b.display or 0) > 0 and SetPortraitTextureFromCreatureDisplayID
+    if icon then
+        pin.icon.tex:SetTexture(icon)
+    elseif portrait then
+        pin.icon.tex:SetTexture(nil)
+        portrait(pin.icon.tex, b.display)
+    else
+        pin.icon.tex:SetTexture(nil)
+    end
+    pin.num:SetText((icon or portrait) and "" or (s.n and tostring(s.n) or "R"))
+    local skip = s.state == "skip"
+    if pin.icon.tex.SetDesaturated then pin.icon.tex:SetDesaturated(skip) end
+    pin:SetAlpha(skip and 0.75 or 1)
+    local ring = s.state == "done" and S.GOOD or (s.state == "next" and S.Accent())
+        or (s.kind ~= "boss" and S.WARN) or (skip and S.FAINT) or S.RING
+    pin.icon:SetGlow(ring)
+    pin.done:SetShown(s.state == "done")
+    pin:Show()
+end
+
+local function buildMapPage(parent)
+    local p = CreateFrame("Frame", nil, parent)
+    mapPage = p
+    p.empty = S.Empty(p)
+    p.empty:Set(L.MAP_NONE, L.MAP_NONE_D)
+    p.card = S.Card(p)
+    p.card:SetAllPoints()
+    local body = p.card.body
+    body:SetPoint("TOPLEFT", S.INSET, -S.INSET)
+    p.floorTabs = {}
+    p.newRun = S.FitButton(body, L.MAP_NEW_RUN, 26, 80)
+    p.newRun:SetScript("OnClick", function()
+        if ns.selected then ns.NewRun(ns.selected) end
+        ns.Refresh()
+    end)
+    p.newRun:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine(L.MAP_NEW_RUN_D, 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    p.newRun:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    local canvas = CreateFrame("Frame", nil, body)
+    canvas.lines, canvas.used, canvas.pins = {}, 0, {}
+    canvas.art = canvas:CreateTexture(nil, "BACKGROUND")
+    canvas.art:SetAllPoints()
+    canvas.art:SetTexCoord(0, 1, 0, MAP_V)
+    p.canvas = canvas
+    -- On the light parchment the button stands on a dark plate, like the floor tabs.
+    local plate = CreateFrame("Frame", nil, body)
+    S.Box(plate, S.SOLID, S.EDGE, S.R_MD)
+    plate:SetFrameLevel((tonumber(canvas:GetFrameLevel()) or 1) + 19)
+    p.newRun:SetPoint("TOPRIGHT", canvas, "TOPRIGHT", -MAP_EDGE, -MAP_EDGE)
+    p.newRun:SetFrameLevel((tonumber(canvas:GetFrameLevel()) or 1) + 20)
+    plate:SetPoint("TOPLEFT", p.newRun, "TOPLEFT")
+    plate:SetPoint("BOTTOMRIGHT", p.newRun, "BOTTOMRIGHT")
+    p.plate = plate
+    return p
+end
+
+-- The floor switch for a map of n floors (built once per number of floors).
+local function floorTabs(n)
+    local p = mapPage
+    if not p.floorTabs[n] then
+        local labels = {}
+        for i = 1, n do labels[i] = L.MAP_FLOOR:format(i) end
+        local t = S.Tabs(p.card.body, labels, nil, function(i)
+            ns.mapFloor = i
+            ns.Refresh()
+        end, 26)
+        t.frame:ClearAllPoints()
+        t.frame:SetPoint("TOPLEFT", p.canvas, "TOPLEFT", MAP_EDGE, -MAP_EDGE)
+        t.frame:SetFrameLevel((tonumber(p.canvas:GetFrameLevel()) or 1) + 20)
+        p.floorTabs[n] = t
+    end
+    for k, t in pairs(p.floorTabs) do t.frame:SetShown(k == n) end
+    return p.floorTabs[n]
+end
+
+fillMapPage = function()
+    local p, key = mapPage, ns.selected
+    local view = ns.MapView(key)
+    p.empty:SetShown(view == nil)
+    p.card:SetShown(view ~= nil)
+    if not view then return end
+    if ns.mapKey ~= key then ns.mapKey, ns.mapFloor = key, ns.MapFloor(view) end
+    local floor = math.min(ns.mapFloor or 1, #view)
+    local ft = floorTabs(#view)
+    if ft.selected ~= floor then ft:Select(floor, true) end
+    -- The map keeps its shape: as big as the card allows under the top row.
+    local bw, bh = p.card.body:GetWidth() or 0, p.card.body:GetHeight() or 0
+    local w, h = bw, bw / MAP_ASPECT
+    if h > bh then h, w = bh, bh * MAP_ASPECT end
+    w, h = math.max(1, math.floor(w)), math.max(1, math.floor(h))
+    local canvas = p.canvas
+    canvas:ClearAllPoints()
+    canvas:SetPoint("CENTER", p.card.body, "CENTER")
+    canvas:SetSize(w, h)
+    canvas.art:SetTexture(MAP_DIR .. key .. floor)
+    for i = 1, canvas.used do canvas.lines[i]:Hide() end
+    canvas.used = 0
+    local v = view[floor]
+    -- Ahead and side ways first, the walked way over them.
+    local order = { side = 1, ahead = 2, skip = 3, next = 4, done = 5 }
+    local segs = {}
+    for _, s in ipairs(v.segs) do segs[#segs + 1] = s end
+    table.sort(segs, function(a, c) return order[a.state] < order[c.state] end)
+    for _, s in ipairs(segs) do
+        if s.state == "done" then drawPath(canvas, s.pts, HALO, w, h, 1) end
+        drawPath(canvas, s.pts, INK[s.state] or INK.ahead, w, h, s.state == "done" and 3 or 2)
+    end
+    local bosses = {}
+    for _, b in ipairs(ns.Bosses(key)) do bosses[b.npc] = b end
+    for i, s in ipairs(v.stops) do
+        local pin = canvas.pins[i] or mapPin(canvas)
+        canvas.pins[i] = pin
+        pin:ClearAllPoints()
+        pin:SetPoint("CENTER", canvas, "TOPLEFT", s.x * w, -s.y * h)
+        fillPin(pin, s, bosses[s.npc], key)
+    end
+    for i = #v.stops + 1, #canvas.pins do canvas.pins[i]:Hide() end
+end
+
+-- After a kill: the map redraws when it shows.
+function ns.RefreshMap()
+    if frame and frame:IsShown() and tabs and tabs.selected == 5 and not ns.home then ns.Refresh() end
+end
+
 local PAGES
 local function showTab(i)
     for n, p in ipairs(PAGES) do p:SetShown(n == i) end
     search:SetShown(i < 4)
+    if i == 5 then ns.mapKey = nil end
     ns.Refresh()
 end
 
--- Opens a tab: 1 bosses, 2 loot, 3 quests, 4 chains, 5 settings.
+-- Opens a tab: 1 bosses, 2 loot, 3 quests, 4 chains, 5 map, 6 settings.
 function ns.ShowTab(i)
     ns.Window()
     tabs:Select(i)
@@ -2617,9 +2883,20 @@ local function build()
     homeBtn = S.Return(S.FitButton(area, "« " .. L.ALL_DUNGEONS, 30, 96))
     homeBtn:SetPoint("TOPLEFT")
     homeBtn:SetScript("OnClick", function() ns.home, ns.openQuest = true, nil; ns.Refresh() end)
-    tabs = S.PageTabs(area, { L.TAB_BOSSES, L.TAB_LOOT, L.TAB_QUESTS, L.TAB_CHAINS, L.TAB_SETTINGS },
+    -- Settings is the gear alone (its name in a tooltip), so the search keeps its room.
+    tabs = S.PageTabs(area, { L.TAB_BOSSES, L.TAB_LOOT, L.TAB_QUESTS, L.TAB_CHAINS, L.TAB_MAP, "" },
         nil, showTab, nil,
-        { TI .. "INV_Misc_Head_Dragon_01", TI .. "INV_Misc_Bag_10", S.TAB.quests, TI .. "Ability_Hunter_Pathfinding", S.TAB.settings })
+        { TI .. "INV_Misc_Head_Dragon_01", TI .. "INV_Misc_Bag_10", S.TAB.quests, TI .. "Ability_Hunter_Pathfinding",
+          TI .. "INV_Misc_Map_01", S.TAB.settings })
+    local gear = tabs.buttons[6]
+    if gear and gear.HookScript then
+        gear:HookScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+            GameTooltip:AddLine(L.TAB_SETTINGS, 1, 1, 1)
+            GameTooltip:Show()
+        end)
+        gear:HookScript("OnLeave", function() GameTooltip:Hide() end)
+    end
     tabs.frame:ClearAllPoints()
     tabs.frame:SetPoint("TOPLEFT", homeBtn, "TOPRIGHT", S.GAP, 0)
     -- beside the page tabs: lower than them and lifted, clear of the hairline under the tabs
@@ -2660,10 +2937,10 @@ local function build()
         return p
     end
     PAGES = { page(buildBossPage(area)), page(buildLootPage(area)), page(buildQuestPage(area)),
-              page(buildChainPage(area)), buildSettings(area) }
-    PAGES[5]:SetPoint("TOPLEFT", 0, -30 - S.GAP)
-    PAGES[5]:SetPoint("BOTTOMRIGHT")
-    PAGES[5]:Hide()
+              page(buildChainPage(area)), page(buildMapPage(area)), buildSettings(area) }
+    PAGES[6]:SetPoint("TOPLEFT", 0, -30 - S.GAP)
+    PAGES[6]:SetPoint("BOTTOMRIGHT")
+    PAGES[6]:Hide()
     PAGES[1]:Show()
     frame:SetScript("OnShow", ns.Refresh)
 end
