@@ -11,6 +11,7 @@
     "VendorFlip": { "id": 1821814 },
     "MyBisList": { "id": 1821807 },
     "CraftsmansWrit": { "id": 1830727, "optional": ["auctionator"] },
-    "SimpleMacros": { "id": null }
+    "SimpleMacros": { "id": null },
+    "Treasury": { "id": null }
   }
 }

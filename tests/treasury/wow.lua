@@ -1,0 +1,192 @@
+-- A fake WoW client for the Gulli-Treasury tests: the shared basics plus the professions, the
+-- recipes the character knows, reputations, a currency, items and the map.
+local W = {}
+
+local function stub()
+    return setmetatable({}, { __index = function(t, k)
+        if k == "GetWidth" then return function() return 400 end end
+        if k == "GetHeight" then return function() return 300 end end
+        if k == "GetStringWidth" or k == "GetValue" then return function() return 0 end end
+        if k == "IsShown" then return function() return rawget(t, "_shown") == true end end
+        if k == "Show" then return function() rawset(t, "_shown", true) end end
+        if k == "Hide" then return function() rawset(t, "_shown", false) end end
+        if k == "SetShown" then return function(_, v) rawset(t, "_shown", v and true or false) end end
+        if k == "IsEnabled" then return function() return rawget(t, "_enabled") ~= false end end
+        if k == "SetEnabled" then return function(_, v) rawset(t, "_enabled", v and true or false) end end
+        if k == "GetText" then return function() return rawget(t, "_text") end end
+        if k == "SetText" then return function(_, v) rawset(t, "_text", v) end end
+        if k == "GetNumber" then return function() return tonumber(rawget(t, "_text")) or 0 end end
+        if k == "SetScript" then return function(_, n, f) rawset(t, "_" .. n, f) end end
+        if k == "HookScript" then return function(_, n, f) rawset(t, "_" .. n, f) end end
+        if k == "GetScript" then return function(_, n) return rawget(t, "_" .. n) end end
+        if k == "SetAttribute" then return function(_, n, v) rawget(t, "_attr")[n] = v end end
+        if k == "GetAttribute" then return function(_, n) return rawget(t, "_attr")[n] end end
+        if k == "GetName" then return function() return rawget(t, "_name") end end
+        if k == "RegisterEvent" then return function(_, e) rawget(t, "_events")[e] = true end end
+        if k == "UnregisterEvent" then return function(_, e) rawget(t, "_events")[e] = nil end end
+        return function() return stub() end
+    end })
+end
+W.stub = stub
+
+-- The globals every Gulli module uses. spec: locale, level, class, now, combat.
+function W.Base(spec)
+    W.frames, W.printed, W.timers, W.sent = {}, {}, {}, {}
+    W.now = spec.now or 100000
+    W.combat = spec.combat or false
+    W.level = spec.level or 60
+    GetLocale = function() return spec.locale or "enUS" end
+    UnitName = function(u) if u == "player" then return spec.name or "Tester" end end
+    UnitClass = function() return "Priest", spec.class or "PRIEST" end
+    UnitLevel = function(u) if u == "player" then return W.level end return 60 end
+    UnitRace = function() return "Human", spec.race or "Human" end
+    UnitFactionGroup = function() return spec.faction or "Alliance" end
+    GetRealmName = function() if spec.realm ~= nil then return spec.realm end return "Realm" end
+    InCombatLockdown = function() return W.combat end
+    time = function() return W.now end
+    GetTime = function() return W.now end
+    SlashCmdList = {}
+    CreateFrame = function(_, name)
+        local f = stub()
+        rawset(f, "_events", {})
+        rawset(f, "_attr", {})
+        rawset(f, "_name", name)
+        W.frames[#W.frames + 1] = f
+        return f
+    end
+    UIParent, GameTooltip, UISpecialFrames = stub(), stub(), {}
+    tinsert, tremove, wipe = table.insert, table.remove, function(t) for k in pairs(t) do t[k] = nil end return t end
+    strtrim = function(s) return (s or ""):match("^%s*(.-)%s*$") end
+    C_Timer = { After = function(d, fn) W.timers[#W.timers + 1] = { at = W.now + (d or 0), fn = fn } end,
+                NewTicker = function(_, fn) return stub() end }
+    hooksecurefunc = function() end
+    PlaySound = function() end
+    SOUNDKIT = {}
+    RAID_CLASS_COLORS = nil
+    issecretvalue = nil
+    ChatFrame_OpenChat = function() end
+    print = function(...) W.printed[#W.printed + 1] = table.concat({ ... }, " ") end
+    GulliToolkit = nil
+end
+
+-- Runs the addon files in TOC order with one shared addon table, then ADDON_LOADED.
+function W.Load(addon, files)
+    local ns = {}
+    for _, f in ipairs(files) do
+        assert(loadfile(addon .. "/" .. f))(addon, ns)
+    end
+    W.Fire("ADDON_LOADED", addon)
+    return ns
+end
+
+-- Sends an event to every frame that registered it (ADDON_LOADED always).
+function W.Fire(event, ...)
+    for _, f in ipairs(W.frames) do
+        local on = rawget(f, "_OnEvent")
+        if on and (event == "ADDON_LOADED" or rawget(f, "_events")[event]) then on(f, event, ...) end
+    end
+end
+
+-- Runs the timers that are due by now.
+function W.RunTimers()
+    local t = W.timers
+    W.timers = {}
+    for _, x in ipairs(t) do
+        if x.at <= W.now then x.fn() else W.timers[#W.timers + 1] = x end
+    end
+end
+
+-- Every language has every English key, with the same placeholders, and no extra key.
+function W.CheckLocales(ns)
+    for _, tag in ipairs(ns.TAGS) do
+        local t = ns.T[tag]
+        assert(t, "no table for " .. tag)
+        for key, text in pairs(ns.T.en) do
+            assert(t[key], tag .. " misses " .. key)
+            for _, p in ipairs({ "%%d", "%%s" }) do
+                local _, a = text:gsub(p, "")
+                local _, b = t[key]:gsub(p, "")
+                assert(a == b, tag .. "." .. key .. " placeholders differ")
+            end
+        end
+        for key in pairs(t) do assert(ns.T.en[key], tag .. " has an extra key " .. key) end
+    end
+end
+
+-- A tiny test runner: W.test(name, fn), W.eq(a, b, what), W.finish().
+local failed, count = 0, 0
+function W.test(name, fn)
+    count = count + 1
+    local ok, err = pcall(fn)
+    if ok then io.write("ok   ", name, "\n")
+    else failed = failed + 1; io.write("FAIL ", name, "\n     ", tostring(err), "\n") end
+end
+function W.eq(a, b, what)
+    if a ~= b then error((what or "value") .. ": expected " .. tostring(b) .. ", got " .. tostring(a), 2) end
+end
+function W.finish()
+    io.write(string.format("%d/%d passed\n", count - failed, count))
+    os.exit(failed == 0 and 0 or 1)
+end
+
+-- spec: profs (skill line -> rank), known (recipe spell -> true), rep (faction id -> { reaction, earned }),
+-- currency (id -> amount), items (item id -> count), faction, realm, hub, db, cdb.
+function Fake(spec)
+    spec = spec or {}
+    W.Base(spec)
+    W.profs, W.known, W.rep = spec.profs or {}, spec.known or {}, spec.rep or {}
+    W.currency, W.items = spec.currency or {}, spec.items or {}
+    W.pins, W.maps, W.notes, W.asked = {}, {}, {}, {}
+    local order = {}
+    for line in pairs(W.profs) do order[#order + 1] = line end
+    table.sort(order)
+    GetProfessions = function() return order[1], order[2], nil, order[3], order[4] end
+    GetProfessionInfo = function(line) return "Prof" .. line, "icon", W.profs[line], 300, 0, 0, line end
+    C_TradeSkillUI = {
+        GetRecipeInfo = function(spell) return { learned = W.known[spell] == true } end,
+    }
+    C_Reputation = { GetFactionDataByID = function(id)
+        local r = W.rep[id]
+        if not r then return nil end
+        return { reaction = r[1], currentStanding = r[2], name = "Faction" .. id }
+    end }
+    C_CurrencyInfo = { GetCurrencyInfo = function(id) return { quantity = W.currency[id] or 0, name = "Currency" .. id } end }
+    C_Spell = { GetSpellName = function(id) return "Spell" .. id end, GetSpellTexture = function(id) return "spell" .. id end }
+    C_Item = {
+        GetItemNameByID = function(id) return "Item" .. id end,
+        GetItemIconByID = function(id) return "icon" .. id end,
+        GetItemQualityByID = function() return 1 end,
+        RequestLoadItemDataByID = function(id) W.asked[#W.asked + 1] = id end,
+        GetItemCount = function(id) return W.items[id] or 0 end,
+    }
+    C_Map = {
+        GetAreaInfo = function(id) return "Area" .. id end,
+        GetMapInfo = function(id) return { mapType = 3, name = "Map" .. id } end,
+        GetMapChildrenInfo = function(c)
+            if c == 1415 and W.zoneName then return { { name = W.zoneName, mapID = 10033 } } end
+            return {}
+        end,
+        SetUserWaypoint = function(p) W.pins[#W.pins + 1] = p end,
+        OpenWorldMap = function(id) W.maps[#W.maps + 1] = id end,
+    }
+    UiMapPoint = { CreateFromCoordinates = function(id, x, y) return { map = id, x = x, y = y } end }
+    C_SuperTrack = { SetSuperTrackedUserWaypoint = function() end }
+    -- the addon's own call taints the map's pins
+    OpenWorldMap = function(id) W.tainted = id end
+    WorldMapFrame = nil
+    TomTom = nil
+    GulliHUD = nil
+    GulliTreasuryDB = spec.db
+    GulliTreasuryCharDB = spec.cdb
+    if spec.hub then
+        GulliToolkit = { Register = function(t) W.registered = t end,
+                         Notify = function(key, text) W.notes[#W.notes + 1] = { key, text } end }
+    end
+    return W
+end
+
+function Load()
+    return W.Load("Gulli-Treasury", { "Locales.lua", "Data.lua", "Core.lua", "Skin.lua", "UI.lua" })
+end
+
+return W
