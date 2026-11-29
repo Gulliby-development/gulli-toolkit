@@ -2642,18 +2642,40 @@ test("train all: everything the money covers, cheapest first, bought from the la
     local services = { { "A", "available", 500 }, { "B", "used", 0 }, { "C", "available", 100 },
         { "D", "available", 2000 }, { "E", "unavailable", 10 } }
     GetNumTrainerServices = function() return #services end
-    GetTrainerServiceInfo = function(i) return services[i][1], "", services[i][2] end
-    GetTrainerServiceCost = function(i) return services[i][3] end
-    local plan, total = ns.TrainPlan(1000)
+    -- The retail client: name, type, texture, required level.
+    GetTrainerServiceInfo = function(i) return services[i][1], services[i][2], 136243, 10 end
+    GetTrainerServiceCost = function(i) return services[i][3], false end
+    local plan, total, short = ns.TrainPlan(1000)
     eq(#plan, 2)
     eq(plan[1].index, 3, "cheapest first")
     eq(total, 600)
+    eq(short, 1, "one more is available that the money does not cover")
     local bought = {}
     BuyTrainerService = function(i) bought[#bought + 1] = i end
     GetMoney = function() return 1000 end
     eq(ns.TrainAll(), 2)
     eq(bought[1], 3)
     eq(bought[2], 1, "the highest index first, so the others keep their place")
+    -- A classic client: name, subText, type.
+    GetTrainerServiceInfo = function(i) return services[i][1], "Rank 2", services[i][2] end
+    eq(#ns.TrainPlan(1000), 2, "the classic order of values works too")
+    -- A profession trainer: recipes go, the next rank (the step) waits for the game's own button.
+    services = { { "Expert Enchanting", "available", 1000 }, { "Enchant Bracer", "available", 360 },
+        { "Runed Rod", "available", 360 }, { "Enchant Cloak", "unavailable", 3780 } }
+    GetTrainerServiceInfo = function(i) return services[i][1], services[i][2], 1, 0 end
+    GetTrainerServiceCost = function(i) return services[i][3], i == 1 end
+    GetTrainerServiceStepIndex = function() return 1 end
+    plan, total = ns.TrainPlan(100000)
+    eq(#plan, 2, "both recipes")
+    eq(total, 720)
+    -- A pet trainer costs training points: nothing to buy with money.
+    C_Trainer = { GetTrainerType = function() return 3 end }
+    Enum = Enum or {}
+    local oldType = Enum.TrainerType
+    Enum.TrainerType = { Pet = 3 }
+    eq(#ns.TrainPlan(100000), 0, "no pet skills")
+    Enum.TrainerType = oldType
+    C_Trainer, GetTrainerServiceStepIndex = nil, nil
     GetNumTrainerServices, GetTrainerServiceInfo, GetTrainerServiceCost, BuyTrainerService, GetMoney = nil, nil, nil, nil, nil
 end)
 
