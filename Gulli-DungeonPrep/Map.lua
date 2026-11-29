@@ -117,6 +117,7 @@ function ns.MapView(key, killed)
     local n = m.floors or 1
     for f = 1, n do
         view[f] = { segs = {}, stops = {}, map = (m.maps or {})[f], label = (m.labels or {})[f],
+            extent = (ns.MAP_EXTENT[key] or {})[f],
             up = f > 1 and f - 1 or nil, down = f < n and f + 1 or nil }
     end
     local stops = stopsOf(m)
@@ -220,6 +221,12 @@ end
 -- shares of the picture, and the picture's size.
 ns.MAP_ART = { 0.1009, 0.8991, -0.0321, 1.0321 }
 ns.MAP_PIC_W, ns.MAP_PIC_H = 2048, 1024
+-- The drawn dungeon of each floor (its mask, which maps.py prints) as { x0, y0, x1, y1 } of the
+-- game map's frame: the whole-floor view shows all of it (owner's request of 2026-11-29: the
+-- whole picture, not only the way).
+ns.MAP_EXTENT = {
+    DM = { { 0.1783, 0.0359, 0.7152, 0.9341 }, { 0.0406, 0.0609, 0.8902, 0.9182 } },
+}
 -- How much closer the map comes to a boss picked in the strip or on the map.
 ns.MAP_ZOOM = 1.7
 -- The space kept free around a floor's way in the whole-floor view, in pixels.
@@ -230,8 +237,8 @@ local function pic(fx, fy)
     return a[1] + fx * (a[2] - a[1]), a[3] + fy * (a[4] - a[3])
 end
 
--- The part of a floor that holds something (its way, its stops, the ways off it and its
--- name), as { x0, y0, x1, y1 } of the game map's frame.
+-- The part of a floor that holds something (the drawn dungeon, its way, its stops, the ways off
+-- it and its name), as { x0, y0, x1, y1 } of the game map's frame.
 function ns.MapBox(v)
     local x0, y0, x1, y1 = 1, 1, 0, 0
     local function add(x, y)
@@ -244,6 +251,7 @@ function ns.MapBox(v)
         for i = 1, #s.pts - 1, 2 do add(s.pts[i], s.pts[i + 1]) end
     end
     for _, s in ipairs(v.stops or {}) do add(s.x, s.y) end
+    if v.extent then add(v.extent[1], v.extent[2]); add(v.extent[3], v.extent[4]) end
     if v.start then add(v.start[1], v.start[2]) end
     if v.finish then add(v.finish[1], v.finish[2]) end
     if v.label then

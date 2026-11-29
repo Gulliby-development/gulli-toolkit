@@ -6,7 +6,9 @@ of MapData.lua (0..1 of that frame) land on it. Its torn edge and gold corners a
 (CUT pixels each side), the rest is scaled to the picture's height less EDGE and laid in the
 middle of new parchment, so the window can fill a card of
 any width from 1.5:1 to 2:1 with no frame showing. ART (printed, and the same numbers as
-MAP_ART in Map.lua) is where the frame's 0..1 lands in the picture's 0..1.
+MAP_ART in Map.lua) is where the frame's 0..1 lands in the picture's 0..1. EXTENT (printed, the
+same numbers as ns.MAP_EXTENT in Map.lua) is the mask's box per floor, which the whole-floor view
+shows whole.
 
 The drawings are light lines on dark parchment (owner's request of 2026-11-28). The picture is
 one flat dark sheet with a fine grain (SHEET); maps/mask/<KEY><floor>.png, the dungeon's mask
@@ -158,6 +160,13 @@ def compose(key):
     return pic
 
 
+def extent(key):
+    """the dungeon's drawn part (its mask) as frame 0..1: x0, y0, x1, y1"""
+    m = np.asarray(Image.open(SRC / "mask" / (key + ".png")).convert("L")) > 150
+    ys, xs = np.nonzero(m)
+    return xs.min() / FRAME[0], ys.min() / FRAME[1], (xs.max() + 1) / FRAME[0], (ys.max() + 1) / FRAME[1]
+
+
 def main():
     pictures = sorted(SRC.glob("*.jpg"))
     if not pictures:
@@ -170,6 +179,12 @@ def main():
     sheet_tile().save(OUT / "Sheet.tga", format="TGA", rle=False)
     print((OUT / "Sheet.tga").relative_to(ROOT))
     print("ART (MAP_ART in Map.lua): { %.4f, %.4f, %.4f, %.4f }" % art())
+    keys = {}
+    for src in pictures:
+        keys.setdefault(src.stem[:-1], []).append(src.stem)
+    print("EXTENT (ns.MAP_EXTENT in Map.lua):")
+    for k, floors in keys.items():
+        print("    %s = { %s }," % (k, ", ".join("{ %.4f, %.4f, %.4f, %.4f }" % extent(f) for f in sorted(floors))))
 
 
 if __name__ == "__main__":

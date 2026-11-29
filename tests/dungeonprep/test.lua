@@ -1974,6 +1974,10 @@ test("the map's boss strip and camera: two clicks on a boss, many floors and bos
         local x1, y1 = ns.MapAt(cam, box[3], box[4])
         x0, x1, y0, y1 = x0 + cam.x, x1 + cam.x, y0 + cam.y, y1 + cam.y
         assert(x0 >= 0 and x1 <= bw and y0 >= 0 and y1 <= ah, "floor " .. f .. " lies above the strip")
+        -- the whole drawn dungeon shows, not only its way (owner's request of 2026-11-29)
+        local e = ns.MAP_EXTENT.DM[f]
+        assert(v[f].extent == e and box[1] <= e[1] and box[2] <= e[2] and box[3] >= e[3] and box[4] >= e[4],
+            "floor " .. f .. ": the box holds the drawing")
         local s = v[f].stops[1]
         local near = ns.MapCamera(bw, bh, ah, box, { s.x, s.y })
         assert(math.abs(near.s / cam.s - ns.MAP_ZOOM) < 1e-6, "closer by MAP_ZOOM")
