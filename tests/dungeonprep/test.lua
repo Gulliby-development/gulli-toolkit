@@ -1999,7 +1999,17 @@ test("the map's boss strip and camera: two clicks on a boss, many floors and bos
         local x0, y0 = ns.MapAt(cam, box[1], box[2])
         local x1, y1 = ns.MapAt(cam, box[3], box[4])
         x0, x1, y0, y1 = x0 + cam.x, x1 + cam.x, y0 + cam.y, y1 + cam.y
-        assert(x0 >= 0 and x1 <= bw and y0 >= 0 and y1 <= ah, "floor " .. f .. " lies above the strip")
+        -- only what the picture shows of the box counts: the build cuts the frame away
+        local _, e0, _, e1 = ns.MapDrawn(box)
+        y0, y1 = math.max(y0, cam.y + e0 * cam.s), math.min(y1, cam.y + e1 * cam.s)
+        assert(x0 >= -1e-6 and x1 <= bw + 1e-6 and y0 >= -1e-6 and y1 <= ah + 1e-6, "floor " .. f .. " lies above the strip")
+        -- and the card shows nothing past the look where the drawing is big enough: no plain
+        -- sheet round the floor (Deadmines has its side drawings; its height is the picture's)
+        local l0, m0, l1, m1 = ns.MapLook(box, bw, ah)
+        assert(cam.x + l0 * cam.s <= 1e-6 and cam.x + l1 * cam.s >= bw - 1e-6, "floor " .. f .. ": only the drawing shows")
+        if (m1 - m0) * cam.s >= ah then
+            assert(cam.y + m0 * cam.s <= 1e-6 and cam.y + m1 * cam.s >= ah - 1e-6, "floor " .. f .. ": nor above or under it")
+        end
         -- the whole drawn dungeon shows, not only its way (owner's request of 2026-11-29)
         local e = ns.MAP_EXTENT.DM[f]
         assert(v[f].extent == e and box[1] <= e[1] and box[2] <= e[2] and box[3] >= e[3] and box[4] >= e[4],
@@ -2032,23 +2042,32 @@ test("the map's free look: the wheel zooms round the cursor, a drag moves it, bo
     for _ = 1, 40 do cam = ns.MapZoomAt(cam, 1, px, py, base.s, bw, ah, box) end
     assert(math.abs(cam.s / base.s - ns.MAP_ZOOM_MAX) < 1e-6, "at most MAP_ZOOM_MAX")
     eq(ns.MapZoomAt(near, -1, px, py, base.s, bw, ah, box), nil, "back to the whole floor")
-    -- a drag moves the map along the floor's contour: closer, the view never leaves the box,
-    -- and at the whole floor the box stays whole in view
+    -- a drag moves the map along the floor's contour: closer, the view never leaves the look
+    -- (the box and MAP_LOOK round it, as far as the drawing goes), and at the whole floor the
+    -- box stays whole in view
     for _ = 1, 4 do near = ns.MapZoomAt(near, 1, px, py, base.s, bw, ah, box) end
     local moved = ns.MapPan(near, 10, -6, bw, ah, box)
     assert(math.abs(moved.x - near.x - 10) < 1e-6 and math.abs(moved.y - near.y + 6) < 1e-6, "it moves")
     local K = ns.MAP_KEEP
+    local l0, m0, l1, m1 = ns.MapLook(box, bw, ah)
+    local u0 = ns.MapAt(near, box[1], box[2]) / near.s
+    assert(l0 < u0 - 100, "the look reaches past the box")
     local far = ns.MapPan(near, 99999, 99999, bw, ah, box)
-    local x0, y0 = ns.MapAt(far, box[1], box[2])
-    assert(math.abs(x0 + far.x) < 1e-6 and math.abs(y0 + far.y) < 1e-6, "it stops at the contour")
+    assert(math.abs(l0 * far.s + far.x) < 1e-6 and math.abs(m0 * far.s + far.y) < 1e-6, "it stops at the look's edge")
     far = ns.MapPan(near, -99999, -99999, bw, ah, box)
-    local x1, y1 = ns.MapAt(far, box[3], box[4])
-    assert(math.abs(x1 + far.x - bw) < 1e-6 and math.abs(y1 + far.y - ah) < 1e-6, "on both sides")
+    assert(math.abs(l1 * far.s + far.x - bw) < 1e-6 and math.abs(m1 * far.s + far.y - ah) < 1e-6, "on both sides")
+    -- a floor without its side drawings looks only as far as its picture goes
+    local narrow = ns.MapBox({ segs = v[1].segs, stops = v[1].stops, extent = v[1].extent })
+    local n0, _, n1 = ns.MapLook(narrow, bw, ah)
+    local d0, _, d1 = ns.MapDrawn(narrow)
+    assert(n0 >= d0 - 1e-6 and n1 <= d1 + 1e-6 and d0 > 0, "within the picture")
     local whole = ns.MapPan(base, 99999, -99999, bw, ah, box)
     local a0, b0 = ns.MapAt(whole, box[1], box[2])
     local a1, b1 = ns.MapAt(whole, box[3], box[4])
-    assert(a0 + whole.x >= K - 1e-6 and a1 + whole.x <= bw - K + 1e-6 and b0 + whole.y >= K - 1e-6
-        and b1 + whole.y <= ah - K + 1e-6, "the whole floor stays whole in view")
+    local _, e0, _, e1 = ns.MapDrawn(box)
+    b0, b1 = math.max(b0, e0 * whole.s), math.min(b1, e1 * whole.s)
+    assert(a0 + whole.x >= K - 1e-6 and a1 + whole.x <= bw - K + 1e-6 and b0 + whole.y >= -1e-6
+        and b1 + whole.y <= ah + 1e-6, "the whole floor stays whole in view")
     -- an outdoor floor (drawn to the frame's edges) fills the free part, never a cut rectangle
     local ob = ns.MapBox({ segs = {}, stops = {}, extent = { 0.003, 0.004, 0.997, 0.996 } })
     eq(ob[1], ns.MAP_CUT[1]) -- the build cuts the frame away: the box is what the picture shows

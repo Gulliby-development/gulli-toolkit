@@ -127,7 +127,7 @@ function ns.MapView(key, killed)
     local n = m.floors or 1
     for f = 1, n do
         view[f] = { segs = {}, stops = {}, map = (m.maps or {})[f], name = (m.names or {})[f], title = m.title, label = (m.labels or {})[f],
-            extent = (ns.MAP_EXTENT[key] or {})[f], links = {} }
+            extent = (ns.MAP_EXTENT[key] or {})[f], wide = (ns.MAP_WIDE[key] or {})[f], links = {} }
     end
     local stops = stopsOf(m)
     local bosses = {}
@@ -276,6 +276,14 @@ ns.MAP_EXTENT = {
     LORDAERON = { { 0.0027, 0.0040, 0.9973, 0.9960 } },
     BLACKMAW = { { 0.0027, 0.0040, 0.9973, 0.9960 }, { 0.1244, 0.1627, 0.8370, 0.8074 }, { 0.0732, 0.1637, 0.4790, 0.9421 }, { 0.3267, 0.1257, 0.8164, 0.9082 }, { 0.3273, 0.1946, 0.6926, 0.9960 }, { 0.3200, 0.1667, 0.7844, 0.7675 } },
 }
+-- The floors whose surroundings Codex drew on to the texture's left and right edges
+-- (tools/dungeonprep/maps/side/, which maps.py lays beside the picture).
+ns.MAP_WIDE = {
+    DM = { true, true },
+}
+-- How far past what a floor holds the player may look, in the texture's pixels (owner's idea
+-- of 2026-11-29: zoomed out or dragged, he sees more of the place, never the plain sheet).
+ns.MAP_LOOK = 200
 -- How much closer the map comes to a boss picked in the strip or on the map.
 ns.MAP_ZOOM = 1.7
 -- The space kept free around a floor's way in the whole-floor view, in pixels.
@@ -309,12 +317,80 @@ function ns.MapBox(v)
         add(v.label[1] - half, v.label[2] - 0.03)
         add(v.label[1] + half, v.label[2] + 0.03)
     end
-    if x1 < x0 then return { 0, 0, 1, 1 } end
+    if x1 < x0 then return { 0, 0, 1, 1, wide = v.wide } end
     local e, c = v.extent, ns.MAP_CUT
     if e and e[1] <= 0.02 and e[2] <= 0.02 and e[3] >= 0.98 and e[4] >= 0.98 then
-        return { c[1], c[2], 1 - c[1], 1 - c[2], route = route[3] >= route[1] and route or nil }
+        return { c[1], c[2], 1 - c[1], 1 - c[2], route = route[3] >= route[1] and route or nil, wide = v.wide }
     end
-    return { x0, y0, x1, y1 }
+    return { x0, y0, x1, y1, wide = v.wide }
+end
+
+-- The part of the texture the player may see of a floor, in its pixels: the box and
+-- ns.MAP_LOOK round it, within what is drawn (the picture without its cut frame, and on a
+-- floor of ns.MAP_WIDE the texture's whole width). For a card of bw x room it grows, as far as
+-- the drawing goes, until the whole box fits the card at the whole-floor scale.
+-- What the texture of a floor shows drawn, in its pixels: x0, y0, x1, y1.
+function ns.MapDrawn(box)
+    local W, H, c = ns.MAP_PIC_W, ns.MAP_PIC_H, ns.MAP_CUT
+    local d0, e0 = pic(c[1], c[2])
+    local d1, e1 = pic(1 - c[1], 1 - c[2])
+    if box.wide then d0, d1 = 0, 1 end
+    return math.max(0, d0) * W, math.max(0, e0) * H, math.min(1, d1) * W, math.min(1, e1) * H
+end
+
+function ns.MapLook(box, bw, room)
+    local W, H, pad = ns.MAP_PIC_W, ns.MAP_PIC_H, ns.MAP_PAD
+    local u0, v0 = pic(box[1], box[2])
+    local u1, v1 = pic(box[3], box[4])
+    local d0, e0, d1, e1 = ns.MapDrawn(box)
+    -- the whole-floor scale, as ns.MapCamera takes it
+    local fit = math.min((bw or 0) - 2 * pad, (room or 0) - 2 * pad) > 0
+        and math.min((bw - 2 * pad) / math.max(1, (u1 - u0) * W), (room - 2 * pad) / math.max(1, (v1 - v0) * H))
+    -- only the part of the box the picture shows counts (the build cuts the frame away)
+    u0, u1 = math.max(d0, u0 * W), math.min(d1, u1 * W)
+    v0, v1 = math.max(e0, v0 * H), math.min(e1, v1 * H)
+    u1, v1 = math.max(u1, u0 + 1), math.max(v1, v0 + 1)
+    local M = ns.MAP_LOOK
+    local function span(a0, a1, lo, hi, need)
+        local l0, l1 = math.max(lo, a0 - M), math.min(hi, a1 + M)
+        local more = (need or 0) - (l1 - l0)
+        if more > 0 then
+            l0, l1 = l0 - more / 2, l1 + more / 2
+            if l0 < lo then l1, l0 = math.min(hi, l1 + lo - l0), lo end
+            if l1 > hi then l0, l1 = math.max(lo, l0 - (l1 - hi)), hi end
+        end
+        return l0, l1
+    end
+    local nw, nh
+    if fit then nw, nh = bw / fit, room / fit end
+    local l0, l1 = span(u0, u1, d0, d1, nw)
+    local m0, m1 = span(v0, v1, e0, e1, nh)
+    return l0, m0, l1, m1
+end
+
+-- x and y of a camera of scale s, moved as little as it takes for the card to show only the
+-- look (and, while `keepBox`, the box whole in the free part).
+local function within(x, y, s, bw, bh, ah, box, keepBox)
+    local room = ns.MapOutdoor(box) and bh or ah
+    local l0, m0, l1, m1 = ns.MapLook(box, bw, room)
+    local function clamp(at, a0, a1, room, b0, b1, broom)
+        local lo, hi = room - a1 * s, -a0 * s
+        if lo > hi then return (lo + hi) / 2 end
+        if keepBox then
+            local k = math.min(ns.MAP_KEEP, broom / 4)
+            local blo, bhi = k - b0 * s, broom - k - b1 * s
+            if blo <= bhi and math.max(lo, blo) <= math.min(hi, bhi) then
+                lo, hi = math.max(lo, blo), math.min(hi, bhi)
+            end
+        end
+        return math.min(hi, math.max(lo, at))
+    end
+    local W, H = ns.MAP_PIC_W, ns.MAP_PIC_H
+    local u0, v0 = pic(box[1], box[2])
+    local u1, v1 = pic(box[3], box[4])
+    -- the strip lies over the card's bottom: under it the sheet may show, but for an outdoor
+    -- floor, which covers the whole card
+    return clamp(x, l0, l1, bw, u0 * W, u1 * W, bw), clamp(y, m0, m1, room, v0 * H, v1 * H, room)
 end
 
 -- Room for a stop's pin under the way's lowest point, in pixels.
@@ -360,7 +436,8 @@ function ns.MapCamera(bw, bh, ah, box, focus)
             local need = rb * H * s + y - (ah - pad - MAP_STOP_ROOM)
             if need > 0 then y = math.max(bh - v1 * H * s, y - need) end
         end
-        return { s = s, w = W * s, h = H * s, x = bw / 2 - cx * s, y = y }
+        local ox, oy = within(bw / 2 - cx * s, y, s, bw, bh, ah, box)
+        return { s = s, w = W * s, h = H * s, x = ox, y = oy }
     end
     if focus then
         s = s * ns.MAP_ZOOM
@@ -368,23 +445,7 @@ function ns.MapCamera(bw, bh, ah, box, focus)
         cx, cy = fu * W, fv * H
     end
     local cam = { s = s, w = W * s, h = H * s }
-    local x, y = bw / 2 - cx * s, ah / 2 - cy * s
-    local cxk, cyk = x, y
-    if cam.w >= bw then cxk = math.min(0, math.max(bw - cam.w, x)) end
-    if cam.h >= bh then cyk = math.min(0, math.max(bh - cam.h, y)) end
-    -- keep the cover only while what must show stays in the free part
-    local function inside(px, py)
-        if focus then
-            local fu, fv = pic(focus[1], focus[2])
-            local ax, ay = px + fu * W * s, py + fv * H * s
-            return ax >= pad and ax <= bw - pad and ay >= pad and ay <= ah - pad
-        end
-        return px + u0 * W * s >= pad / 2 - 0.5 and px + u1 * W * s <= bw - pad / 2 + 0.5
-            and py + v0 * H * s >= pad / 2 - 0.5 and py + v1 * H * s <= ah - pad / 2 + 0.5
-    end
-    if inside(cxk, y) then x = cxk end
-    if inside(x, cyk) then y = cyk end
-    cam.x, cam.y = x, y
+    cam.x, cam.y = within(bw / 2 - cx * s, ah / 2 - cy * s, s, bw, bh, ah, box, not focus)
     return cam
 end
 
@@ -409,18 +470,8 @@ ns.MAP_KEEP = 16
 
 function ns.MapKeep(cam, bw, ah, box, bh)
     local W, H = ns.MAP_PIC_W, ns.MAP_PIC_H
-    local u0, v0 = pic(box[1], box[2])
-    local u1, v1 = pic(box[3], box[4])
-    local keep = math.min(ns.MAP_KEEP, bw / 4, ah / 4)
-    local function clamp(at, a0, a1, room)
-        local lo, hi = keep - a0, room - keep - a1
-        -- bigger than the room: the view stays inside it, so its edge never shows
-        if lo > hi then lo, hi = room - a1, -a0 end
-        return math.min(hi, math.max(lo, at))
-    end
-    local x = clamp(cam.x, u0 * W * cam.s, u1 * W * cam.s, bw)
-    -- an outdoor floor lies under the strip too, so it covers the whole card
-    local y = clamp(cam.y, v0 * H * cam.s, v1 * H * cam.s, ns.MapOutdoor(box) and bh or ah)
+    bh = bh or ah
+    local x, y = within(cam.x, cam.y, cam.s, bw, bh, ah, box, true)
     return { s = cam.s, w = W * cam.s, h = H * cam.s, x = x, y = y }
 end
 
