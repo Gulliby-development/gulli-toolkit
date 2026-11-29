@@ -3055,24 +3055,26 @@ test("consumable macros: mage food first, and buff food by class and talents", f
     assert(M.body(ns.L.TWM_FOOD):find("item:8075"), "the switch is on by default")
     ns.SetTweakOpt("macros", "conjured", false)
     assert(M.body(ns.L.TWM_FOOD):find("item:8952"), "off: the highest level again")
-    -- Buff food: squid (agi), tuber (int), omelet (sta/spi), dumplings (str).
-    bags[13928], bags[18254], bags[12218], bags[20452] = 1, 1, 1, 1
-    eq(ns.BestBuffFood(50), 18254, "a mage eats for intellect")
+    -- Buff food: steak (agi), tuber (int), omelet (sta), dumplings (str), soup (spell damage).
+    bags[250072], bags[18254], bags[12218], bags[20452], bags[13931] = 1, 1, 1, 1, 1
+    eq(ns.BestBuffFood(50), 13931, "a mage eats for spell damage")
     class = "ROGUE"
-    eq(ns.BestBuffFood(50), 13928, "a rogue for agility")
+    eq(ns.BestBuffFood(50), 250072, "a rogue for agility")
     class, tabs = "WARRIOR", { 0, 0, 31 }
     eq(ns.BestBuffFood(50), 12218, "a protection warrior for stamina")
     tabs = { 31, 0, 0 }
     eq(ns.BestBuffFood(50), 20452, "an arms warrior for strength")
-    eq(ns.BestBuffFood(40), 13928, "dumplings need 45: agility next")
-    class, tabs = "PALADIN", { 0, 0, 0 }
+    eq(ns.BestBuffFood(40), 12218, "dumplings and the steak need 45: stamina next")
+    class, tabs = "PALADIN", { 31, 0, 0 }
+    eq(ns.BestBuffFood(50), 18254, "a holy paladin without healing food: intellect")
     bags[18254] = nil
-    eq(ns.BestBuffFood(50), 12218, "no caster food: stamina and spirit")
+    eq(ns.BestBuffFood(50), 12218, "then stamina")
     class = "DRUID"
     GetSpecialization = function() return 3 end
     GetSpecializationInfo = function() return 104 end
-    eq(ns.BestBuffFood(50), 13928, "a guardian druid (the game's specialization) eats for agility")
+    eq(ns.BestBuffFood(50), 250072, "a guardian druid (the game's specialization) eats for agility")
     GetSpecialization, GetSpecializationInfo = nil, nil
+    class, tabs = "PALADIN", { 31, 0, 0 }
     bags = {}
     eq(ns.BestBuffFood(50), nil)
     bags[2680] = 1
