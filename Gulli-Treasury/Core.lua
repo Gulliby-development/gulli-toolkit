@@ -243,15 +243,66 @@ end
 
 -- What the game says now, kept until an event says it changed -------------------------------------
 
-ns.cache = {}
-function ns.Invalidate() ns.cache = {} end
-function ns.Cached(key, fn)
+-- Each value names the topics that change it (ns.TOPICS: the events of that kind), so a bag
+-- update never throws away what was read about recipes. ns.version counts the changes: the
+-- window keeps what it built while the number stands.
+ns.TOPICS = { "skills", "rep", "currency", "bags", "names" }
+ns.cache, ns.version = {}, 0
+local topicKeys = {}   -- topic -> the cached keys it changes
+-- topic: one of ns.TOPICS, or nil for everything (a setting, a wish, a reset).
+function ns.Invalidate(topic)
+    ns.version = ns.version + 1
+    if not topic then
+        ns.cache, topicKeys = {}, {}
+        return
+    end
+    for _, t in ipairs({ topic, "any" }) do
+        local keys = topicKeys[t]
+        if keys then
+            for key in pairs(keys) do ns.cache[key] = nil end
+            topicKeys[t] = nil
+        end
+    end
+end
+-- The value of key, read by fn once and kept until one of its topics changes (no topic: any).
+function ns.Cached(key, fn, ...)
+    if ns.unsure then ns.Settle() end
     local v = ns.cache[key]
     if v == nil then
         v = fn()
         ns.cache[key] = v
+        local n = select("#", ...)
+        for i = 1, math.max(1, n) do
+            local t = n > 0 and select(i, ...) or "any"
+            topicKeys[t] = topicKeys[t] or {}
+            topicKeys[t][key] = true
+        end
     end
     return v
+end
+
+-- The game says "reputations changed" and "currencies changed" far more often than ours do
+-- (every kill with a faction, every token of any kind). Such an event only sets ns.unsure; the
+-- next read compares what was kept with what the game says now and throws away only what moved.
+function ns.Settle()
+    local unsure = ns.unsure
+    ns.unsure = nil
+    if not unsure then return end
+    local moved = {}
+    for key, was in pairs(ns.cache) do
+        local kind, id = tostring(key):match("^([fc])(%d+)$")
+        id = tonumber(id)
+        if kind == "f" and unsure.rep and not moved.rep then
+            local reaction, earned = faction(id)
+            if (reaction or 4) ~= was.reaction or (earned or 0) ~= was.earned or (reaction ~= nil) ~= was.met then
+                moved.rep = true
+            end
+        elseif kind == "c" and unsure.currency and not moved.currency then
+            if currency(id) ~= was.have then moved.currency = true end
+        end
+    end
+    for topic in pairs(moved) do ns.Invalidate(topic) end
+    return moved.rep or moved.currency or false
 end
 
 function ns.Professions()
@@ -263,7 +314,7 @@ function ns.Professions()
             for line, v in pairs(p) do me.skills[line] = v[1] end
         end
         return p
-    end)
+    end, "skills")
 end
 function ns.Rank(line)
     local p = ns.Professions()[line]
@@ -272,12 +323,13 @@ end
 function ns.LineName(line) return lineName(line) end
 
 function ns.Learned(spell)
-    local known = ns.Cached("known", function() return {} end)
+    local known = ns.Cached("known", function() return {} end, "skills")
     local v = known[spell]
     if v == nil then
-        -- what the game said once stays: it answers only after the profession window was open
+        -- what the game said once stays (it answers only after the profession window was open),
+        -- so a recipe noted as known is not asked for again
         local me = ns.db and ns.Me()
-        v = recipeLearned(spell) or (me ~= nil and me.known[spell] == true)
+        v = (me ~= nil and me.known[spell] == true) or recipeLearned(spell)
         known[spell] = v
         if v and me then me.known[spell] = true end
     end
@@ -300,7 +352,7 @@ function ns.Standing(id)
         local row = ns.factionRow[id]
         return { reaction = reaction or 4, earned = earned or 0, met = reaction ~= nil,
                  name = name or (row and row[2]) or ("#" .. id) }
-    end)
+    end, "rep")
 end
 function ns.StandingName(n)
     local g = _G["FACTION_STANDING_LABEL" .. n]
@@ -310,7 +362,7 @@ function ns.Currency(id)
     return ns.Cached("c" .. id, function()
         local have, name, icon = currency(id)
         return { have = have, name = name, icon = icon }
-    end)
+    end, "currency")
 end
 
 -- Items -----------------------------------------------------------------------------------------
@@ -347,50 +399,96 @@ end
 
 -- The data, indexed -------------------------------------------------------------------------------
 
--- r = { spell, item, count, learn, yellow, grey, slot, kind, ref, line, reagents = { { id, n } } }
-local function index()
+-- Nothing is indexed when the addon loads: each table below makes an entry the first time it is
+-- asked for (a recipe, a profession's list, the factions), so a player who never opens the
+-- window pays nothing for the 2000 recipes, and one who opens a profession only for its rows.
+local function lazy(make)
+    return setmetatable({}, { __index = function(t, k)
+        local v = make(k)
+        if v ~= nil then rawset(t, k, v) end
+        return v
+    end })
+end
+local function bySkill(a, b)
+    if a.learn ~= b.learn then return a.learn > b.learn end
+    return a.spell < b.spell
+end
+-- recipe spell -> its raw row and its profession: one cheap pass, no tables made
+local rawOf, lineOf
+local function where()
+    rawOf, lineOf = {}, {}
     local D = ns.Data
-    ns.bySpell, ns.repAll, ns.repRows, ns.factionRow, ns.lineRows = {}, {}, {}, {}, {}
     for _, line in ipairs(D.lines) do
-        local rows = {}
         for _, raw in ipairs(D.recipes[line] or {}) do
-            local r = { spell = raw[1], item = raw[2], count = raw[3], learn = raw[4], yellow = raw[5],
-                        grey = raw[6], slot = D.slots[raw[7]], kind = ns.KINDS[raw[8]], ref = raw[9],
-                        line = line, reagents = {} }
-            for i = 10, #raw, 2 do r.reagents[#r.reagents + 1] = { raw[i], raw[i + 1] } end
-            rows[#rows + 1] = r
-            ns.bySpell[r.spell] = r
+            rawOf[raw[1]], lineOf[raw[1]] = raw, line
         end
-        table.sort(rows, function(a, b)
-            if a.learn ~= b.learn then return a.learn > b.learn end
-            return a.spell < b.spell
-        end)
-        ns.lineRows[line] = rows
     end
-    -- line 0: every profession at once, for looking a thing up without knowing who makes it
-    local all = {}
-    for _, line in ipairs(D.lines) do
-        for _, r in ipairs(ns.lineRows[line]) do all[#all + 1] = r end
+end
+-- r = { spell, item, count, learn, yellow, grey, slot, kind, ref, line, reagents = { { id, n } } }
+ns.bySpell = lazy(function(spell)
+    if not rawOf then where() end
+    local raw = rawOf[spell]
+    if not raw then return nil end
+    local D = ns.Data
+    local r = { spell = raw[1], item = raw[2], count = raw[3], learn = raw[4], yellow = raw[5],
+                grey = raw[6], slot = D.slots[raw[7]], kind = ns.KINDS[raw[8]], ref = raw[9],
+                line = lineOf[spell], reagents = {} }
+    for i = 10, #raw, 2 do r.reagents[#r.reagents + 1] = { raw[i], raw[i + 1] } end
+    return r
+end)
+-- A profession's recipes, the highest skill first. Line 0: every profession at once, for
+-- looking a thing up without knowing who makes it.
+ns.lineRows = lazy(function(line)
+    local D = ns.Data
+    local rows = {}
+    if line == 0 then
+        -- every list is sorted already: they are merged, not sorted again
+        local lists, at = {}, {}
+        for i, l in ipairs(D.lines) do lists[i], at[i] = ns.lineRows[l], 1 end
+        while true do
+            local best, from
+            for i, list in ipairs(lists) do
+                local r = list[at[i]]
+                if r and (not best or bySkill(r, best)) then best, from = r, i end
+            end
+            if not best then break end
+            rows[#rows + 1] = best
+            at[from] = at[from] + 1
+        end
+        return rows
+    elseif D.recipes[line] then
+        for _, raw in ipairs(D.recipes[line]) do rows[#rows + 1] = ns.bySpell[raw[1]] end
+    else
+        return nil
     end
-    table.sort(all, function(a, b)
-        if a.learn ~= b.learn then return a.learn > b.learn end
-        return a.spell < b.spell
-    end)
-    ns.lineRows[0] = all
+    table.sort(rows, bySkill)
+    return rows
+end)
+-- The factions: their rows of the data, what each gives, and every entry of an item.
+local function factions()
+    local D = ns.Data
+    local row, rows, all = {}, {}, {}
     for _, f in ipairs(D.factions) do
-        ns.factionRow[f[1]] = f
-        local rows = {}
+        row[f[1]] = f
+        local list = {}
         for _, raw in ipairs(D.rep[f[1]] or {}) do
             local e = { item = raw[1], standing = raw[2], cost = raw[3], cur = raw[4], npc = raw[5],
                         kind = ns.ITEM_KIND[raw[6]] or "other", slot = D.slots[raw[7]], line = raw[8],
                         spell = raw[9], faction = f[1], side = f[3] }
-            rows[#rows + 1] = e
-            ns.repAll[e.item] = ns.repAll[e.item] or {}
-            table.insert(ns.repAll[e.item], e)
+            list[#list + 1] = e
+            all[e.item] = all[e.item] or {}
+            table.insert(all[e.item], e)
         end
-        ns.repRows[f[1]] = rows
+        rows[f[1]] = list
     end
+    -- the three tables are whole now: plain tables take the place of the lazy ones
+    ns.factionRow, ns.repRows, ns.repAll = row, rows, all
 end
+ns.factionRow = lazy(function(id) factions(); return ns.factionRow[id] end)
+ns.repRows = lazy(function(id) factions(); return ns.repRows[id] end)
+ns.repAll = lazy(function(item) factions(); return ns.repAll[item] end)
+-- Has anything of the data been indexed yet (the load check reads it).
+function ns.Indexed() return rawOf ~= nil or getmetatable(ns.repRows) == nil end
 
 -- The faction entry of an item for this character: a faction of its side, the lowest standing
 -- first (the two trade camps sell the same patterns, each to its side).
@@ -404,11 +502,26 @@ function ns.Entry(item)
     return best
 end
 
+-- A recipe's name. The client's own name never changes, so it is asked for once; a name that
+-- is still loading (the data's English one stands in) is asked for again.
 function ns.RecipeName(r)
-    local name = spellName(r.spell)
+    local name = r.name
     if name then return name end
-    if r.item > 0 then return ns.ItemName(r.item) end
-    return "#" .. r.spell
+    name = spellName(r.spell)
+    if not name and r.item > 0 then
+        name = CI.GetItemNameByID and CI.GetItemNameByID(r.item)
+        if not name then return ns.ItemName(r.item) end
+    end
+    if not name then return "#" .. r.spell end
+    r.name = name
+    return name
+end
+-- The name as a search reads it (ns.Fold), kept with the name.
+function ns.RecipeFold(r)
+    if r.fold then return r.fold end
+    local fold = ns.Fold(ns.RecipeName(r))
+    if r.name then r.fold = fold end
+    return fold
 end
 function ns.RecipeIcon(r)
     if r.item > 0 then return ns.ItemIcon(r.item) end
@@ -493,14 +606,25 @@ function ns.Fold(s)
     s = s:gsub("\208([\160-\175])", function(c) return "\209" .. string.char(c:byte() - 32) end)
     return s
 end
--- Every word of the search is somewhere in the text.
-function ns.Matches(text, find)
-    if not find or find == "" then return true end
-    text = ns.Fold(text)
-    for word in ns.Fold(find):gmatch("%S+") do
-        if not text:find(word, 1, true) then return false end
+-- The words of a search, folded: nil for an empty one.
+function ns.Words(find)
+    if not find or find == "" then return nil end
+    local out = {}
+    for word in ns.Fold(find):gmatch("%S+") do out[#out + 1] = word end
+    return out[1] and out or nil
+end
+-- Every word (ns.Words) is somewhere in the folded text.
+function ns.HasWords(fold, words)
+    if not words then return true end
+    for _, word in ipairs(words) do
+        if not fold:find(word, 1, true) then return false end
     end
     return true
+end
+-- Every word of the search is somewhere in the text.
+function ns.Matches(text, find)
+    local words = ns.Words(find)
+    return words == nil or ns.HasWords(ns.Fold(text), words)
 end
 
 -- Recipes ---------------------------------------------------------------------------------------
@@ -514,6 +638,16 @@ end
 -- it), noprof, skill (learn), rep (the entry), can (a trainer or a vendor has it now) or hunt
 -- (a drop, a quest or unknown: nothing to wait for).
 function ns.RecipeState(r)
+    -- read once per recipe and kept until a skill or a standing changes
+    local states = ns.Cached("states", function() return {} end, "skills", "rep")
+    local s = states[r.spell]
+    if not s then
+        s = { ns.ReadState(r) }
+        states[r.spell] = s
+    end
+    return s[1], s[2], s[3]
+end
+function ns.ReadState(r)
     local rank = ns.Rank(r.line)
     if rank <= 0 then
         local who, class = ns.AltKnows(r.spell)
@@ -539,12 +673,17 @@ end
 
 -- The recipes of a profession (line 0: of every profession). opts: slot (a key of Data.slots), filter (ns.FILTERS), find.
 -- Returns the rows (each with state, arg) and the count of each slot before the slot filter.
+-- The last list asked for is kept (a click on a row asks for the same one again).
 function ns.Recipes(line, opts)
     opts = opts or {}
+    local memo = ns.Cached("recipes", function() return {} end, "skills", "rep", "names")
+    local sig = table.concat({ line, opts.slot or "", opts.filter or "", opts.find or "" }, "|")
+    if memo.sig == sig then return memo.out, memo.slots, memo.total end
     local out, slots, total = {}, {}, 0
-    for _, r in ipairs(ns.lineRows[line] or {}) do
+    local words = ns.Words(opts.find)
+    for i, r in ipairs(ns.lineRows[line] or {}) do
         local state, arg, arg2 = ns.RecipeState(r)
-        if passes(state, opts.filter) and ns.Matches(ns.RecipeName(r), opts.find) then
+        if passes(state, opts.filter) and (not words or ns.HasWords(ns.RecipeFold(r), words)) then
             slots[r.slot] = (slots[r.slot] or 0) + 1
             total = total + 1
             if not opts.slot or opts.slot == r.slot then
@@ -553,7 +692,33 @@ function ns.Recipes(line, opts)
             end
         end
     end
+    memo.sig, memo.out, memo.slots, memo.total = sig, out, slots, total
     return out, slots, total
+end
+
+-- Once the window showed, the rest of the book is read in the background, a slice a frame
+-- (S.Job): every profession's list, each recipe's state and its name as a search reads it. A
+-- search or "All professions" then finds it done; asked for before that, they read the rest at
+-- once. Nothing of this runs before the window was opened.
+function ns.Warm()
+    local S = ns.Skin
+    local states = ns.Cached("states", function() return {} end, "skills", "rep")
+    if states.warm or not (S and S.Job) or S.JobRunning("treasuryWarm") then return end
+    S.Job("treasuryWarm", function()
+        local lines = ns.Data.lines
+        for i, line in ipairs(lines) do
+            for j, r in ipairs(ns.lineRows[line]) do
+                ns.RecipeState(r)
+                ns.RecipeFold(r)
+                if j % 20 == 0 then S.JobTick((i - 1 + j / #ns.lineRows[line]) / (#lines + 1)) end
+            end
+            S.JobTick(i / (#lines + 1))
+        end
+        local all = ns.lineRows[0]
+        return all and ns.cache.states
+    end, function(done)
+        if done then done.warm = true end
+    end)
 end
 
 -- How a list of recipes is cut into blocks (owner's OK of 2026-11-29): by slot while every slot
@@ -664,6 +829,15 @@ end
 -- rep (the standing is short), noprof (a pattern of a profession the character lacks),
 -- cost (the currency is short) or can.
 function ns.RepState(e)
+    local states = ns.Cached("repStates", function() return {} end, "skills", "rep", "currency", "bags")
+    local s = states[e]
+    if not s then
+        s = ns.ReadRepState(e)
+        states[e] = s
+    end
+    return s
+end
+function ns.ReadRepState(e)
     if e.spell > 0 then
         local r = ns.bySpell[e.spell]
         if ns.Rank(e.line) > 0 and (ns.Learned(e.spell) or (r and r.kind == "starter")) then return "known" end
@@ -688,7 +862,33 @@ ns.PVP_FACTIONS = { [729] = true, [730] = true, [509] = true, [510] = true, [889
 ns.CRAFT_MIN = 3                                          -- recipes that make a faction a crafting one
 -- The level a faction is worked on at, where the data cannot tell (an estimate, only for the order).
 ns.FACTION_LEVEL = { [609] = 60, [529] = 60, [576] = 60, [589] = 60, [2765] = 60, [2747] = 60,
-                     [87] = 45, [21] = 45, [92] = 35, [93] = 35, [470] = 25 }
+                     [729] = 60, [730] = 60, [509] = 60, [510] = 60, [889] = 60, [890] = 60,
+                     [2827] = 45, [87] = 45, [21] = 45, [92] = 35, [93] = 35, [470] = 25 }
+-- A faction's picture. The game has none per faction, so each one gets a game icon that shows
+-- who they are: a city its crest, Timbermaw a furbolg, Booty Bay a goblin. Every icon is in the
+-- WoW Forever client (checked against the `forever` branch of wow-ui-textures). A new faction of
+-- the data gets its icon here; the test fails on a faction without one.
+local FI = "Interface\\Icons\\"
+ns.FACTION_ICON = {
+    [72] = FI .. "Inv_Misc_Tournaments_Symbol_Human", [47] = FI .. "Inv_Misc_Tournaments_Symbol_Dwarf",
+    [54] = FI .. "Inv_Misc_Tournaments_Symbol_Gnome", [69] = FI .. "Inv_Misc_Tournaments_Symbol_NightElf",
+    [76] = FI .. "Inv_Misc_Tournaments_Symbol_Orc", [81] = FI .. "Inv_Misc_Tournaments_Symbol_Tauren",
+    [530] = FI .. "Inv_Misc_Tournaments_Symbol_Troll", [68] = FI .. "Inv_Misc_Tournaments_Symbol_Scourge",
+    [576] = FI .. "Achievement_Reputation_timbermaw", [21] = FI .. "achievement_Goblinhead",
+    [470] = FI .. "achievement_FemaleGoblinhead", [87] = FI .. "INV_Helmet_66",
+    [92] = FI .. "INV_Misc_Head_Centaur_01", [93] = FI .. "INV_Misc_Foot_Centaur",
+    [589] = FI .. "Ability_Mount_PinkTiger", [529] = FI .. "INV_Misc_Token_ArgentDawn",
+    [609] = FI .. "INV_Misc_Tabard_GuardiansofHyjal", [2765] = FI .. "Achievement_Reputation_GuardiansofCenarius",
+    [2740] = FI .. "Achievement_Reputation_KirinTor", [2787] = FI .. "INV_Misc_Tabard_EarthenRing",
+    [2758] = FI .. "Ability_Druid_CatForm", [2747] = FI .. "INV_10_Misc_WinterpeltFurbolg_Totem",
+    [2827] = FI .. "INV_Misc_Bomb_05", [2586] = FI .. "Achievement_Faction_Craftsman",
+    [2587] = FI .. "Achievement_Faction_Craftsman", [729] = FI .. "INV_Jewelry_FrostwolfTrinket_05",
+    [730] = FI .. "INV_Jewelry_StormPikeTrinket_05", [509] = FI .. "Achievement_BG_winAB",
+    [510] = FI .. "Achievement_BG_winAB", [889] = FI .. "Achievement_BG_winWSG",
+    [890] = FI .. "Achievement_BG_winWSG", [2798] = FI .. "INV_BannerPVP_01", [2799] = FI .. "INV_BannerPVP_02",
+}
+ns.FACTION_ICON_OTHER = FI .. "INV_Misc_Note_02"
+function ns.FactionIcon(id) return ns.FACTION_ICON[id] or ns.FACTION_ICON_OTHER end
 
 -- A faction's level for the order: the table's, else from the skill of the recipes it sells
 -- (300 is level 60), else the top level of the zone its vendor stands in.
@@ -750,7 +950,8 @@ function ns.Factions()
                 end
                 out[#out + 1] = { id = f[1], name = st.name, group = ns.FactionGroup(f[1]), reaction = st.reaction,
                                   earned = st.earned, met = st.met, count = n, can = can,
-                                  level = ns.FactionLevel(f[1]), fav = ns.IsFav(f[1]), at = i }
+                                  level = ns.FactionLevel(f[1]), fav = ns.IsFav(f[1]), at = i,
+                                  icon = ns.FactionIcon(f[1]) }
             end
         end
         table.sort(out, function(a, b)
@@ -760,7 +961,7 @@ function ns.Factions()
             return a.at < b.at
         end)
         return out
-    end)
+    end, "skills", "rep", "currency", "bags")
 end
 
 -- How far a standing's bar is filled, 0..1.
@@ -815,6 +1016,75 @@ function ns.Ladder(id, opts)
     end
     if lines[0] and #profs > 0 then profs[#profs + 1] = { line = 0, count = lines[0] } end
     return out, profs, shown
+end
+
+-- Prices ----------------------------------------------------------------------------------------
+-- What a craft costs and what the auction asks (owner's request of 2026-11-29). Prices come only
+-- through the skin's reader (S.AuctionPrice), and nothing here shows without a price addon.
+
+function ns.HasPrices()
+    local S = ns.Skin
+    return (S and S.HasPrices and S.HasPrices()) and true or false
+end
+local function auction(id)
+    local S = ns.Skin
+    if not (id and id > 0 and S and S.AuctionPrice) then return nil end
+    local price = S.AuctionPrice(id)
+    return (type(price) == "number" and price > 0) and price or nil
+end
+ns.AuctionPrice = auction
+-- What a vendor asks for a trade supply (Data.vend): four times what he pays for it.
+local function vendorBuy(id)
+    if not (ns.Data.vend and ns.Data.vend[id]) then return nil end
+    local f = CI.GetItemInfo or GetItemInfo
+    if not f then return nil end
+    local sell = select(11, f(id))
+    return (type(sell) == "number" and sell > 0) and sell * 4 or nil
+end
+-- One reagent's price in copper and where it is from ("vendor" or "auction"); nil without one.
+function ns.ReagentPrice(id)
+    local v = vendorBuy(id)
+    if v then return v, "vendor" end
+    local a = auction(id)
+    if a then return a, "auction" end
+    return nil
+end
+-- What one craft of a recipe costs in reagents: { total, priced, missing, rows = { { id, n,
+-- unit, how } } }. `missing` counts the reagents nobody has a price for, which the total leaves
+-- out. nil without a price addon or for a recipe without reagents.
+function ns.CraftCost(r)
+    if not (r and r.reagents and r.reagents[1]) or not ns.HasPrices() then return nil end
+    local out = { total = 0, priced = 0, missing = 0, rows = {} }
+    for i, m in ipairs(r.reagents) do
+        local unit, how = ns.ReagentPrice(m[1])
+        out.rows[i] = { id = m[1], n = m[2], unit = unit, how = how }
+        if unit then
+            out.total = out.total + unit * m[2]
+            out.priced = out.priced + 1
+        else
+            out.missing = out.missing + 1
+        end
+    end
+    return out
+end
+-- What the auction asks for the thing itself: `item` the made item (or the reputation item),
+-- `recipe` the pattern that teaches it. nil when the auction has neither, or without a price addon.
+function ns.AuctionOf(x)
+    if not x or not ns.HasPrices() then return nil end
+    local out = {}
+    if x.reagents then
+        out.item = auction(x.item)
+        if x.kind ~= "trainer" and x.kind ~= "starter" and type(x.ref) == "number" then out.recipe = auction(x.ref) end
+    elseif x.spell > 0 then
+        -- a pattern a faction sells: the pattern, and what its recipe makes
+        local r = ns.bySpell[x.spell]
+        out.recipe = auction(x.item)
+        out.item = r and auction(r.item) or nil
+    else
+        out.item = auction(x.item)
+    end
+    if not (out.item or out.recipe) then return nil end
+    return out
 end
 
 -- Places ----------------------------------------------------------------------------------------
@@ -975,14 +1245,31 @@ end
 
 -- Events ----------------------------------------------------------------------------------------
 
--- Events come in bursts: one redraw, a moment after the last one.
-local function later()
-    ns.Invalidate()
+-- What each event changes (ns.TOPICS). Events come in bursts: one redraw, a moment after the
+-- last one, and only while the window shows; a closed window reads again when it opens.
+local TOPIC = { SKILL_LINES_CHANGED = "skills", NEW_RECIPE_LEARNED = "skills", TRADE_SKILL_LIST_UPDATE = "skills",
+                BAG_UPDATE_DELAYED = "bags", GET_ITEM_INFO_RECEIVED = "names" }
+local UNSURE = { UPDATE_FACTION = "rep", CURRENCY_DISPLAY_UPDATE = "currency" }
+local function later(event)
+    if UNSURE[event] then
+        ns.unsure = ns.unsure or {}
+        ns.unsure[UNSURE[event]] = true
+    else
+        ns.Invalidate(TOPIC[event])
+        ns.redraw = true
+    end
+    if not (ns.Shown and ns.Shown()) then
+        ns.redraw = nil
+        return
+    end
     if ns.pending then return end
     ns.pending = true
     C_Timer.After(0.5, function()
         ns.pending = nil
-        ns.Invalidate()
+        -- a reputation or a currency we do not show moved: nothing to draw
+        local moved = ns.Settle()
+        if not (moved or ns.redraw) then return end
+        ns.redraw = nil
         if ns.Refresh then ns.Refresh() end
     end)
 end
@@ -1014,13 +1301,11 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
         ns.MergeRealmless()
         later()
     elseif event == "GET_ITEM_INFO_RECEIVED" then
-        if ns.OnItemInfo(a1, a2) then later() end
+        if ns.OnItemInfo(a1, a2) then later(event) end
     else
-        later()
+        later(event)
     end
 end)
-
-index()
 
 SLASH_GULLITREASURY1 = "/gtr"
 SLASH_GULLITREASURY2 = "/treasury"
