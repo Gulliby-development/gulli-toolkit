@@ -35,6 +35,7 @@ one that is dead. Links are where releases or changelogs are read.
 | WorthIt | BagQuests Forever (github.com/pmgower/bagquests-forever), Questie (reward filters), news of new bag, quiver and other lasting quest rewards in WoW Forever (forums, Reddit, Wowhead news) |
 | VendorFlip | Auctionator (vendor price in tooltips), TSM (sniper and vendor sell price), Vendor Price |
 | CraftsmansWrit | Craftman's Helper (github.com/emsw0rth/craftmanshelper, curseforge), Polestar guides (Merchant's Favor) |
+| SimpleMacros | MacroKit (curseforge, WoW Forever), kami-labs.fr and rankedboost.com macro guides, Icy Veins class macros |
 
 ## Runeloader
 
