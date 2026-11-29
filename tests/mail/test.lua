@@ -114,6 +114,35 @@ test("names: a character with a surname is saved and offered by its whole name",
     eq(W.to, "Bullet Rainy")
 end)
 
+test("names: an alt saved by its first name takes its whole name from a known name", function()
+    Fake({ name = "Hero", faction = "Horde", db = {
+        alts = { Realm = { Horde = { Hero = true, Bullet = true, Dali = true, Sam = true } } },
+        chars = { Realm = { Bullet = { seen = 7, ends = {} } } },
+        recent = { Realm = { "bullet rainy", "Sam One", "Sam Two" } },
+        log = { { kind = "player", sender = "Bullet Rainy", t = 1, items = 1, money = 0 } } } })
+    local ns = Load()
+    W.Fire("PLAYER_LOGIN")
+    W.Fire("MAIL_SHOW")
+    local names = ns.Names()
+    eq(names[1].name, "Bullet Rainy", "the game's spelling wins"); eq(names[1].alt, true)
+    eq(names[2].name, "Dali"); eq(names[3].name, "Sam", "two Sams: no guess")
+    eq(ns.db.alts.Realm.Horde.Bullet, nil); eq(ns.db.alts.Realm.Horde["Bullet Rainy"], true)
+    eq(ns.db.chars.Realm["Bullet Rainy"].seen, 7)
+    for _, n in ipairs(names) do assert(n.name:lower() ~= "bullet rainy" or n.alt, "listed once") end
+    ns.Pick(names[1].name)
+    eq(W.to, "Bullet Rainy")
+end)
+
+test("names: a client with surnames gives the surname as UnitName's second value", function()
+    Fake({ name = "Bullet", faction = "Horde" })
+    UnitName = function(u) if u == "player" then return "Bullet", "Rainy" end end
+    Constants = { CharacterNameSeparatorConsts = { CHARACTERNAME_SURNAME_SEPARATOR = " " } }
+    local ns = Load()
+    W.Fire("PLAYER_LOGIN")
+    Constants = nil
+    eq(ns.db.alts.Realm.Horde["Bullet Rainy"], true)
+end)
+
 test("names: a player whose letter was taken is someone to write back to", function()
     Fake({ inbox = { { sender = "Pen Pal", items = { 1 } } } })
     local ns = Load()

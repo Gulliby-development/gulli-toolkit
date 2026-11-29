@@ -154,11 +154,17 @@ ns.Realm = realm
 -- joins the surname on such a client and leaves the name alone elsewhere.
 local function me()
     local first = UnitName("player")
+    local function readable(v) return type(v) == "string" and not (issecretvalue and issecretvalue(v)) and v ~= "" end
     if NameUtil and NameUtil.GetUnmodifiedUnitFullName then
         local ok, full = pcall(NameUtil.GetUnmodifiedUnitFullName, "player")
-        if ok and type(full) == "string" and not (issecretvalue and issecretvalue(full)) and full ~= "" then
-            return full
-        end
+        if ok and readable(full) and (not readable(first) or full ~= first) then return full end
+    end
+    -- a client with surnames names the separator, and its UnitName gives the surname second
+    local consts = Constants and Constants.CharacterNameSeparatorConsts
+    local sep = consts and consts.CHARACTERNAME_SURNAME_SEPARATOR
+    if readable(first) and type(sep) == "string" then
+        local _, surname = UnitName("player")
+        if readable(surname) then return first .. sep .. surname end
     end
     return first or "?"
 end
@@ -537,6 +543,58 @@ end
 
 local function short(name) return name and (name:match("^([^%-]+)") or name) end
 
+-- The whole names the game showed somewhere: senders of taken letters, friends and guild
+-- (as the game spells them), then the names the player wrote to.
+local function knownNames()
+    local out = {}
+    for _, e in ipairs(ns.db.log or {}) do
+        if e.kind == "player" and type(e.sender) == "string" then out[#out + 1] = short(e.sender) end
+    end
+    if C_FriendList and C_FriendList.GetNumFriends then
+        for i = 1, C_FriendList.GetNumFriends() or 0 do
+            local f = C_FriendList.GetFriendInfoByIndex(i)
+            if f and type(f.name) == "string" then out[#out + 1] = short(f.name) end
+        end
+    end
+    if IsInGuild and IsInGuild() and GetNumGuildMembers and GetGuildRosterInfo then
+        for i = 1, GetNumGuildMembers() or 0 do
+            local name = GetGuildRosterInfo(i)
+            if type(name) == "string" then out[#out + 1] = short(name) end
+        end
+    end
+    for _, name in ipairs(ns.db.recent[realm()] or {}) do out[#out + 1] = short(name) end
+    return out
+end
+
+-- A character saved by its first name alone (an older version, or one not logged in since)
+-- takes its whole name when exactly one known name is that first name and a surname. The first
+-- such spelling wins, so the game's own spelling beats a name the player typed in lower case.
+function ns.FixAltNames(alts)
+    local single = {}
+    for name in pairs(alts) do
+        if type(name) == "string" and not name:find(" ", 1, true) then single[name:lower()] = name end
+    end
+    if not next(single) then return end
+    local found, many = {}, {}
+    for _, full in ipairs(knownNames()) do
+        local first = full and full:match("^(%S+) %S")
+        local alt = first and single[first:lower()]
+        if alt then
+            local prev = found[alt]
+            if not prev then found[alt] = full
+            elseif prev:lower() ~= full:lower() then many[alt] = true end
+        end
+    end
+    for alt, full in pairs(found) do
+        if not many[alt] then
+            alts[alt] = nil
+            alts[full] = true
+            local chars = ns.db.chars[realm()]
+            if chars and chars[alt] and not chars[full] then chars[full], chars[alt] = chars[alt], nil end
+        end
+    end
+end
+
 -- Names for a new letter: the player's other characters on this realm and faction, then the
 -- recent recipients, friends and guild members. `filter` keeps the names that contain it.
 function ns.Names(filter)
@@ -551,6 +609,7 @@ function ns.Names(filter)
         out[#out + 1] = { name = name, alt = group == "alt", group = group }
     end
     local alts = ns.db.alts[realm()] and ns.db.alts[realm()][UnitFactionGroup("player")] or {}
+    ns.FixAltNames(alts)
     local sorted = {}
     for name in pairs(alts) do sorted[#sorted + 1] = name end
     table.sort(sorted)

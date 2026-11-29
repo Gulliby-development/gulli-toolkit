@@ -51,7 +51,7 @@ Ten letters from the auction house mean ten taps per letter. Gulli Mail takes th
 <details>
 <summary><b>The list of names is empty</b></summary>
 
-It fills by itself. Your other characters on the realm show up after you log in with each of them once, with the addon on. Players you send mail to, and players whose letters you take, show up too. Until then the list says **No names yet**. A character with a surname shows by its whole name (such as Bullet Rainy) once you log in with it after the update.
+It fills by itself. Your other characters on the realm show up after you log in with each of them once, with the addon on. Players you send mail to, and players whose letters you take, show up too. Until then the list says **No names yet**. A character with a surname shows by its whole name (such as Bullet Rainy) once you log in with it, or as soon as the addon has seen that whole name once (a letter from it, your guild, your friends, or a name you wrote to).
 </details>
 
 <details>
