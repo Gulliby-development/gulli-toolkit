@@ -637,7 +637,7 @@ D.quest = {
 [97914]={"Expanding Horizons",17,13,4294967373,0,"A","Thundris Windweaver",148,37.4,40.1,"Baros Alexston",1519,57.7,47.9,0,0,0},
 [97926]={"Making Do",17,13,4294967373,0,"A","Baros Alexston",1519,57.7,47.9,"Thundris Windweaver",148,37.4,40.1,0,0,0},
 [99053]={"Escaping Ban'ethil",10,4,4294967373,0,"A","Sentinel Lynessa Duskblossom",141,44.7,58.9,"Sentinel Kyra Starsong",141,56,59.5,0,0,0},
-[99187]={"The Reliquary of Tyr",58,50,8589934770,2,"H","Knight of Mourning",85,17.6,67.6,"Knight of Mourning",85,17.6,67.6,0,0,0},
+[99187]={"The Reliquary of Tyr",58,50,8589934770,2,"H","Knight of Mourning",85,17.6,67.6,"Knight of Mourning",85,17.6,67.6,16554,0,0},
 }
 
 -- Reward quest -> its chain, first step first (only chains of two steps or more).
