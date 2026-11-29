@@ -1842,6 +1842,10 @@ test("the map: the run's kills cut the route into done, skipped, next and later 
     for _, l in ipairs(bm[1].links) do door = door or l.door end
     assert(door, "Blackmaw's first floor has its door")
     eq(ns.MapView("BLACKMAW", {})[2].title, nil)
+    -- a boss's fight zone comes with its stop (Varrox's purple magic circle)
+    local varrox
+    for _, st in ipairs(bm[6].stops) do if st.npc == 247234 then varrox = st end end
+    assert(varrox and varrox.zone and varrox.zone.kind == "arcane", "Varrox has his circle")
     -- Nothing killed: the first boss is next, the rest later, the side ways off the route.
     local v = ns.MapView("DM", {})
     eq(#v, 2)

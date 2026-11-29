@@ -14,10 +14,20 @@ function ns.MapOf(key)
     return key and (data().map or {})[key] or nil
 end
 
+-- A boss's fight zone drawn round its pin (owner's request of 2026-11-29): npc -> r, its radius
+-- in shares of the frame's width, and kind, a key of MAP_ZONE_INK in UI.lua. Set by hand from
+-- where the fight is: the ground the boss fights on, as ForeverDungeonRoutes' notes and the game
+-- show it.
+ns.MAP_ZONES = {
+    [247231] = { r = 0.075, kind = "fire" }, -- Unbound Spirit, the red circle at the wooden hut
+    [247234] = { r = 0.06, kind = "arcane" }, -- Varrox Bleakhoof, the purple magic circle
+}
+
 local function stopsOf(m)
     local out = {}
     for _, s in ipairs(m.stops or {}) do
-        out[#out + 1] = { kind = s[1], floor = s[2], x = s[3], y = s[4], npc = s[5], enc = s[6] }
+        out[#out + 1] = { kind = s[1], floor = s[2], x = s[3], y = s[4], npc = s[5], enc = s[6],
+            zone = ns.MAP_ZONES[s[5]] }
     end
     return out
 end

@@ -48,6 +48,7 @@ LINE_FADE = 70
 DENSE_RADIUS = 36  # lines this close together are a big sketch, drawn fainter
 DENSE_AT = 9.0
 INSIDE_GAIN = 1.08
+SURROUND = 0.5  # the drawing round the dungeon (forest, sketches) at this share of its contrast to the sheet
 SCALE = (SIZE[1] - 2 * EDGE) / (FRAME[1] - 2 * CUT)
 LEFT = (SIZE[0] - (FRAME[0] - 2 * CUT) * SCALE) / 2
 
@@ -153,6 +154,15 @@ def compose(key):
     x0, y0 = round(LEFT), EDGE
     sub = out[y0:y0 + room.height, x0:x0 + room.width, :]
     lit = sub + (np.asarray(lines, np.float32) / 4)[..., None] * np.array(LINE, np.float32)[None, None, :] / 255
+    # the place round the dungeon as it is drawn, quieter: the sheet plus a share of the drawing's
+    # difference to it, fading out toward the cut edge so no rectangle shows
+    h, w = room.height, room.width
+    yy, xx = np.mgrid[0:h, 0:w]
+    edge = np.minimum.reduce([xx, w - 1 - xx, yy, h - 1 - yy]).astype(np.float32)
+    fade = np.clip(edge / (LINE_FADE * SCALE), 0, 1)[..., None]
+    base = np.asarray(Image.fromarray(np.clip(np.asarray(room, np.float32), 0, 255).astype(np.uint8)).filter(
+        ImageFilter.GaussianBlur(40)), np.float32)
+    lit = lit + (np.asarray(room, np.float32) - base) * SURROUND * fade + (base - sub) * SURROUND * 0.35 * fade
     m = np.asarray(keep, np.float32)[..., None] / 255
     inside = np.clip(np.asarray(room, np.float32) * INSIDE_GAIN, 0, 255)
     out[y0:y0 + room.height, x0:x0 + room.width, :] = inside * m + lit * (1 - m)

@@ -2384,6 +2384,12 @@ local function mapDot(canvas, x, y, size, c, sub)
 end
 
 -- A route part in pixels (px = { x1, y1, ... }) as a trail of round dots, each on a dark one.
+-- The colours of the bosses' fight zones (ns.MAP_ZONES).
+local MAP_ZONE_INK = {
+    fire = { 0.86, 0.26, 0.18 },
+    arcane = { 0.66, 0.38, 0.92 },
+}
+
 local function drawDots(canvas, px, c)
     local gap = c[6]
     local need = gap / 2
@@ -2973,6 +2979,7 @@ local function buildMapPage(parent)
     local canvas = CreateFrame("Frame", nil, view)
     canvas.lines, canvas.used, canvas.pins = {}, 0, {}
     canvas.dots, canvas.dotsUsed = {}, 0
+    canvas.zones = {}
     canvas.art = canvas:CreateTexture(nil, "BACKGROUND")
     canvas.art:SetAllPoints()
     canvas.label = canvas:CreateFontString(nil, "OVERLAY")
@@ -3086,6 +3093,29 @@ local function drawMap(cam)
             local c = INK[s.state]
             if s.state == "next" then drawArrow(canvas, s.px, 1, c) end
             for _, f in ipairs(s.forks or {}) do drawArrow(canvas, s.px, f, c) end
+        end
+    end
+    -- A boss's fight zone: a faint disc of its colour edged by a ring of dots, like the way.
+    for _, z in ipairs(canvas.zones) do z:Hide() end
+    local nz = 0
+    for _, s in ipairs(v.stops) do
+        local ink = s.zone and MAP_ZONE_INK[s.zone.kind]
+        if ink then
+            nz = nz + 1
+            local z = canvas.zones[nz] or S.Circle(canvas, 10, ink, "BORDER", 1)
+            canvas.zones[nz] = z
+            local x, y = at(s.x, s.y)
+            local r = s.zone.r * (ns.MAP_ART[2] - ns.MAP_ART[1]) * cam.w
+            z:SetVertexColor(ink[1], ink[2], ink[3], 0.2)
+            z:SetSize(2 * r, 2 * r)
+            z:ClearAllPoints(); z:SetPoint("CENTER", canvas, "TOPLEFT", x, -y); z:Show()
+            local n = math.max(14, math.floor(2 * math.pi * r / 9))
+            for k = 1, n do
+                local a = 2 * math.pi * k / n
+                local dx, dy = x + r * math.cos(a), y + r * math.sin(a)
+                mapDot(canvas, dx, dy, 7, CASING, 0)
+                mapDot(canvas, dx, dy, 4, { ink[1], ink[2], ink[3], 1 }, 1)
+            end
         end
     end
     for i, s in ipairs(v.stops) do
