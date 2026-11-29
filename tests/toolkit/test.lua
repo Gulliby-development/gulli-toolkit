@@ -3075,5 +3075,59 @@ test("right-click guild invite: only for another readable player, only when the 
     Menu, ChatFrameUtil, IsInGuild, CanGuildInvite, UnitIsPlayer = nil, nil, nil, nil, nil
 end)
 
+test("bag item links in chat: [ and letters list bag items, Tab puts the first in as a link", function()
+    local bags = {
+        [0] = { { link = "|cffffffff|Hitem:4306::|h[Silk Cloth]|h|r", id = 4306, count = 10, q = 1 },
+                { link = "|cffffffff|Hitem:4306::|h[Silk Cloth]|h|r", id = 4306, count = 5, q = 1 },
+                { link = "|cff1eff00|Hitem:2|h[Fine Silken Robe]|h|r", id = 2, count = 1, q = 2 } },
+        [5] = { { link = "|cffffffff|Hitem:3|h[Шёлк]|h|r", id = 3, count = 2, q = 1 } },
+    }
+    NUM_TOTAL_EQUIPPED_BAG_SLOTS = 5
+    C_Container = {
+        GetContainerNumSlots = function(b) return bags[b] and #bags[b] or 0 end,
+        GetContainerItemInfo = function(b, s)
+            local e = bags[b] and bags[b][s]
+            if e then return { hyperlink = e.link, itemID = e.id, stackCount = e.count, quality = e.q, iconFileID = 1 } end
+        end,
+    }
+    local ns = tweakNs()
+    eq(ns.ChatItemQuery("need [si"), "si")
+    eq(select(2, ns.ChatItemQuery("need [si")), 6, "where the [ stands")
+    eq(ns.ChatItemQuery("need [s"), nil, "two letters first")
+    eq(ns.ChatItemQuery("need [silk]"), nil, "a closed bracket is no query")
+    eq(ns.ChatItemQuery("|Hitem:1|h[Silk"), nil, "inside a link is no query")
+    eq(ns.ChatItemQuery("[Шё"), "Шё", "letters, not bytes")
+    local m = ns.ChatItemMatches("silk")
+    eq(#m, 2)
+    eq(m[1].name, "Silk Cloth", "a name that starts with it comes first")
+    eq(m[1].count, 15, "stacks add up")
+    eq(m[2].name, "Fine Silken Robe")
+    eq(ns.ChatItemMatches("шЁЛ")[1].id, 3, "Cyrillic in any case, the reagent bag too")
+    local txt, pos = ns.ChatItemInsert("need [si please", 6, 8, "<link>")
+    eq(txt, "need <link> please")
+    eq(pos, 11)
+    -- the chat box: only hooks, never a script of ours
+    local box = { text = "", cur = 0, hooks = {} }
+    function box:HookScript(name, fn) self.hooks[name] = fn end
+    function box:SetScript() error("a chat box script must never be replaced") end
+    function box:GetText() return self.text end
+    function box:SetText(t) self.text = t; self.cur = #t end
+    function box:GetCursorPosition() return self.cur end
+    function box:SetCursorPosition(p) self.cur = p end
+    ChatFrame1EditBox = box
+    ns.SetTweak("chatItems", true)
+    assert(box.hooks.OnTextChanged and box.hooks.OnTabPressed, "the box is hooked")
+    box.text, box.cur = "wts [sil", 8
+    box.hooks.OnTextChanged(box)
+    box.hooks.OnTabPressed(box)
+    eq(box.text, "wts |cffffffff|Hitem:4306::|h[Silk Cloth]|h|r", "Tab put the first one in")
+    box.text, box.cur = "wts [sil", 8
+    ns.SetTweak("chatItems", false)
+    box.hooks.OnTextChanged(box)
+    box.hooks.OnTabPressed(box)
+    eq(box.text, "wts [sil", "nothing while the tweak is off")
+    ChatFrame1EditBox, C_Container, NUM_TOTAL_EQUIPPED_BAG_SLOTS = nil, nil, nil
+end)
+
 io.write(string.format("%d/%d passed\n", count - failed, count))
 os.exit(failed == 0 and 0 or 1)
