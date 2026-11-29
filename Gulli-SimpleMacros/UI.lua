@@ -17,7 +17,8 @@ local function hideTip() if GameTooltip and GameTooltip.Hide then GameTooltip:Hi
 
 -- The macro's text in its tooltip, and why it is dim.
 local function showTip(owner, info)
-    if not (GameTooltip and GameTooltip.SetOwner) then return end
+    -- Kind heads and option rows have no label: they show no macro tooltip.
+    if not (info and info.label and GameTooltip and GameTooltip.SetOwner) then return end
     GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
     GameTooltip:SetText(info.label)
     if info.body then
@@ -28,6 +29,7 @@ local function showTip(owner, info)
     if info.made then GameTooltip:AddLine(L.PICK_TIP, S.FAINT[1], S.FAINT[2], S.FAINT[3], true) end
     GameTooltip:Show()
 end
+ns.ShowTip = showTip
 
 -- The line under a macro's name: its spells, or what keeps it from being made.
 function ns.SubLine(info)
