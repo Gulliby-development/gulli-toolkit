@@ -285,4 +285,16 @@ W.test("the missing check names spells the client lacks", function()
     assert(m:find("PRI_PAIN:589", 1, true), m)
 end)
 
+W.test("a head row shows no macro tooltip", function()
+    Fake({ class = "PRIEST", known = { 589, 15407 }, points = { 0, 0, 21 } })
+    local ns = Load()
+    local said = {}
+    GameTooltip = { SetOwner = function() end, Show = function() end, AddLine = function() end,
+                    SetText = function(_, t) assert(type(t) == "string", "SetText needs a text"); said[#said + 1] = t end }
+    for tab = 1, 2 do
+        for _, r in ipairs(ns.Rows(tab)) do ns.ShowTip({}, r) end
+    end
+    assert(#said > 0, "macro rows still show their tooltip")
+end)
+
 W.finish()
