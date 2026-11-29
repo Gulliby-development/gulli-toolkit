@@ -3063,6 +3063,25 @@ test("Make N shows a bar of the batch: the crafts made, then it ends; the game s
     n.Craft(rid, 2)
     W.now = W.now + 60
     eq(n.Batch(), nil)
+    -- the profession window closes before the last craft: the last craft still counts
+    n.Craft(rid, 2)
+    W.Fire("UNIT_SPELLCAST_START", "player", "guid", rid)
+    W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", rid)
+    W.Fire("TRADE_SKILL_CLOSE")
+    W.now = W.now + 0.5
+    assert(n.Batch(), "the batch waits a moment for its next craft")
+    W.Fire("UNIT_SPELLCAST_START", "player", "guid", rid)
+    W.now = W.now + 5
+    assert(n.Batch(), "a cast that runs keeps it")
+    W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", rid)
+    eq(n.batch, nil, "both made")
+    -- closed with no next craft: it ends soon
+    n.Craft(rid, 2)
+    W.Fire("UNIT_SPELLCAST_START", "player", "guid", rid)
+    W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", rid)
+    W.Fire("TRADE_SKILL_CLOSE")
+    W.now = W.now + n.BAR_GAP + 0.1
+    eq(n.Batch(), nil)
 end)
 
 test("an item the client had not loaded gets its name once the game sends it", function()
@@ -4597,6 +4616,54 @@ test("craft bar: a cut cast, a cast that never comes and the game's stop end the
     W.Fire("UPDATE_TRADESKILL_CAST_STOPPED", false)
     W.now = W.now + n.BAR_HALT + 0.1
     eq(n.BarState(), "stop")
+end)
+
+test("craft bar: the game's stop before the last craft never loses it", function()
+    local n = barGame()
+    -- the game says its batch stopped once its queue is empty (or the profession window was
+    -- closed) while the last craft is still to come: that craft is part of the batch
+    barCast(101, 3, 3)
+    for left = 2, 1, -1 do barMade(101, 3); W.now = W.now + 0.5; barCast(101, 3, left) end
+    eq(n.run.made, 2)
+    n.run.cast = nil; n.run.made = 1; n.run.leftAt = 2 -- back to after the first craft
+    W.Fire("UPDATE_TRADESKILL_CAST_STOPPED", false)
+    W.now = W.now + n.BAR_HALT + 0.1
+    eq(n.BarState(), "stop", "it looks stopped for a moment")
+    W.now = W.now + 0.1
+    barCast(101, 3, 2)
+    eq(n.BarState(), "run", "the next craft of the batch goes on with it")
+    eq(n.run.made, 1); eq(n.run.of, 3)
+    barMade(101, 3); W.now = W.now + 0.4
+    W.Fire("UPDATE_TRADESKILL_CAST_STOPPED", false)
+    W.now = W.now + n.BAR_HALT + 0.1
+    barCast(101, 3, 1)
+    eq(n.BarState(), "run")
+    barMade(101, 3)
+    eq(n.BarState(), "done"); eq(n.run.made, 3)
+    -- a craft the game never reports, after the stop: counted once, not twice
+    n.run = nil
+    barCast(101, 3, 2); W.Fire("UPDATE_TRADESKILL_CAST_STOPPED", false)
+    W.now = W.now + 3 + n.BAR_GAP + 0.1
+    eq(n.BarState(), "stop"); eq(n.run.made, 1)
+    barCast(101, 3, 1)
+    eq(n.run.made, 1, "the craft before is not counted again")
+    barMade(101, 3)
+    eq(n.BarState(), "done"); eq(n.run.made, 2)
+    -- a cut cast stays stopped: a press after it is a craft of its own
+    n.run = nil
+    local id = barCast(101, 3, 3); barMade(101, 3); W.now = W.now + 0.5
+    id = barCast(101, 3, 2)
+    W.Fire("UNIT_SPELLCAST_INTERRUPTED", "player", id, 101)
+    W.now = W.now + 0.5
+    barCast(101, 3, 2)
+    eq(n.run.made, 0, "a new batch")
+    -- and a stop long ago does not come back
+    n.run = nil
+    barCast(101, 3, 3); barMade(101, 3); W.Fire("UPDATE_TRADESKILL_CAST_STOPPED", false)
+    W.now = W.now + n.BAR_GAP + 1
+    eq(n.BarState(), "stop")
+    barCast(101, 3, 2)
+    eq(n.run.made, 0)
 end)
 
 test("craft bar: crafts pressed one by one never add up to a batch", function()
