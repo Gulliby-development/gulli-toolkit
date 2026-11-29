@@ -20,12 +20,14 @@ Atlas Treasury is a catalog for WoW Forever. It shows what the game gives outsid
 
 - **A lot on one screen.** One line per recipe, in three columns: about sixty recipes without scrolling. The list is cut into blocks with a head: a slot, a skill tier, a profession or a standing.
 - **Every profession.** All nine professions, also the ones you do not have, one by one or **All professions** at once: Alchemy, Blacksmithing, Enchanting, Engineering, Leatherworking, Tailoring, Cooking, First Aid and Mining. More than 2000 recipes, with WoW Forever's own ones.
-- **Slots as chips.** A row of slots is over the list: head, shoulders, weapon, bag and so on, each with its count. One click shows only that slot, sorted by skill tier. For Enchanting the slot is where the enchant goes.
+- **Slots as chips.** The slots are over the list: head, shoulders, weapon, bag and so on, each with its name and its count. One click shows only that slot, sorted by skill tier. For Enchanting the slot is where the enchant goes.
 - **Short names.** A block's head says "Wrists", so its rows say only "Spell Power" or "Greater Stamina", not "Enchant Bracer - ..." thirty times. A pattern that a faction sells shows as the thing it teaches.
 - **An icon for each enchant.** The game shows every enchant with the same picture. Here an enchant has the picture of what it gives: stamina, fire resistance, spell power and so on.
 - **Marks you can read.** A green tick is what you have, a yellow dot is what you can get now, a red ring is what needs more skill or reputation. A line under the list names the marks and the source icons.
 - **A panel for the chosen row.** Click a row: under the list you see its full name, the four skill levels, the source, the price, what stands in your way and the reagents with what your bags hold. Click the row again to close the panel.
+- **What a craft costs.** With a price addon (Auctionator and others), the panel adds up the reagents: auction prices, and the vendor's price for what a vendor sells. It also shows what the auction asks for the finished item and for the recipe that teaches it.
 - **Reputations as a ladder.** Pick a faction and see a block for each standing: open, next (with a bar and how much is left) or closed with a padlock.
+- **A picture for each faction.** A city has its crest, Timbermaw Hold a furbolg, Booty Bay a goblin, so you find a faction at a glance.
 - **Factions in order.** The trade camp is on top with a star. Then come the factions that sell recipes, the other ones, the battleground factions and the cities, each group from the highest level down. Right-click a faction in the list to give it a star of your own.
 - **The trade camp by profession.** The Azeroth Commerce Authority and Durotar Supply and Logistics sell hundreds of patterns for Merchant's Favor. Chips over the list show only the patterns of one profession.
 - **Three states.** **All**, **Missing** (what you do not have) and **Can get now**. The search finds a recipe by its name in every profession at once.
@@ -34,7 +36,7 @@ Atlas Treasury is a catalog for WoW Forever. It shows what the game gives outsid
 - **Show on map.** For a vendor with a known place, **Map** in the panel puts a pin on the world map.
 - **Wowhead.** A button shows the link to the Wowhead page, ready to copy.
 
-Atlas Treasury only reads the game. It never buys, learns or crafts anything.
+Atlas Treasury only reads the game. It never buys, learns or crafts anything. It also does nothing until you open its window, so it does not slow down your login.
 
 ## Install
 
@@ -53,6 +55,12 @@ Atlas Treasury works on its own. With the Gulli Toolkit hub it also shows in `/g
 `/gtr rep` opens the reputations, `/gtr want` the wish list, `/gtr reset` clears the wish list and the filter.
 
 ## FAQ
+
+<details>
+<summary><b>Why do I see no prices?</b></summary>
+
+Atlas Treasury takes prices from a price addon: Auctionator, auxForever, Naowh Forever, TradeSkillMaster, Hammerprice or Gulli Vendor Flip. Without one it shows no prices at all. When the sum starts with "from", one of the reagents has no price yet, so the real cost is higher.
+</details>
 
 <details>
 <summary><b>Why does a recipe I know show as not learned?</b></summary>

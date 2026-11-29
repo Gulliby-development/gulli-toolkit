@@ -341,17 +341,149 @@ test("an item name: the client's, else the data's while it loads, else its id on
     eq(ns.OnItemInfo(5, true), false, "not ours")
 end)
 
-test("events come in bursts: one redraw", function()
+test("events come in bursts: one redraw, and none while the window is closed", function()
     Fake({ profs = { [TAILORING] = 10 } })
     local ns = Load()
     local n = 0
     ns.Refresh = function() n = n + 1 end
     for _ = 1, 5 do W.Fire("BAG_UPDATE_DELAYED") end
     W.Fire("UPDATE_FACTION")
+    eq(#W.timers, 0, "a closed window sets no timer")
+    W.now = W.now + 1
+    W.RunTimers()
+    eq(n, 0, "and draws nothing")
+    ns.Shown = function() return true end
+    for _ = 1, 5 do W.Fire("BAG_UPDATE_DELAYED") end
+    W.Fire("UPDATE_FACTION")
+    eq(#W.timers, 1, "one timer for the burst")
     eq(n, 0, "nothing yet")
     W.now = W.now + 1
     W.RunTimers()
     eq(n, 1, "one redraw")
+end)
+
+-- Counts the game calls that cost something when they are made for a whole book.
+local function countCalls()
+    local n = { recipe = 0, spell = 0, item = 0, frames = 0 }
+    local function wrap(t, name, key)
+        local fn = t[name]
+        t[name] = function(...) n[key] = n[key] + 1; return fn(...) end
+    end
+    wrap(C_TradeSkillUI, "GetRecipeInfo", "recipe")
+    wrap(C_Spell, "GetSpellName", "spell")
+    wrap(C_Item, "GetItemNameByID", "item")
+    wrap(C_Item, "GetItemCount", "item")
+    local create = CreateFrame
+    CreateFrame = function(...) n.frames = n.frames + 1; return create(...) end
+    return n
+end
+
+test("loading and entering the game cost nothing: no index, no game calls, no window, no timer", function()
+    Fake({ faction = "Alliance", profs = { [TAILORING] = 200, [ENCHANTING] = 150 }, rep = { [CAMP_A] = { 5, 4000 } },
+           hub = true })
+    local n = countCalls()
+    local ns = Load()
+    local atLoad = n.frames
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    for _ = 1, 20 do
+        W.Fire("BAG_UPDATE_DELAYED")
+        W.Fire("UPDATE_FACTION")
+        W.Fire("CURRENCY_DISPLAY_UPDATE")
+        W.Fire("SKILL_LINES_CHANGED")
+        W.Fire("GET_ITEM_INFO_RECEIVED", 2589, true)
+    end
+    W.now = W.now + 5
+    W.RunTimers()
+    eq(W.registered.summary(), nil, "the hub's line with no wish")
+    eq(ns.Indexed(), false, "nothing of the data is indexed")
+    eq(n.recipe + n.spell + n.item, 0, "no game call about a recipe or an item")
+    eq(n.frames, atLoad, "no frame made after the files ran")
+    eq(#W.timers, 0, "no timer waits")
+    eq((ns.Parts()), nil, "the window is not built")
+    -- the first open builds one page, and the row panel only when a row is chosen
+    ns.Toggle()
+    assert(ns.Indexed(), "the first open reads the data")
+    local _, P, _, _, _, panel = ns.Parts()
+    assert(#P.views > 0, "the list shows")
+    eq(panel, nil, "no row panel yet")
+end)
+
+test("a wish reads only its own recipe when the game starts", function()
+    Fake({ faction = "Alliance", profs = { [TAILORING] = 200 }, hub = true })
+    local ns = Load()
+    local r = ns.lineRows[TAILORING][1]
+    local key = ns.WishKey(r)
+    Fake({ faction = "Alliance", profs = { [TAILORING] = 200 }, hub = true, cdb = { want = { [key] = 1 } } })
+    local n = countCalls()
+    ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    assert(W.registered.summary(), "the hub's line of the wish")
+    assert(n.recipe + n.spell + n.item <= 4, "a few calls for one wish: " .. (n.recipe + n.spell + n.item))
+    eq(rawget(ns.lineRows, TAILORING), nil, "no list of a whole profession is built for it")
+end)
+
+test("events that change nothing we show draw nothing; a clicked row builds nothing", function()
+    Fake({ faction = "Alliance", profs = { [TAILORING] = 200 }, rep = { [CAMP_A] = { 5, 4000 } } })
+    local ns = Load()
+    ns.Toggle()
+    ns.Shown = function() return true end
+    local drawn = 0
+    local refresh = ns.Refresh
+    ns.Refresh = function() drawn = drawn + 1; return refresh() end
+    local n = countCalls()
+    -- a reputation and a currency of somebody else: the game says "changed", ours did not
+    W.Fire("UPDATE_FACTION")
+    W.Fire("CURRENCY_DISPLAY_UPDATE")
+    W.now = W.now + 1
+    W.RunTimers()
+    eq(drawn, 0, "nothing moved, nothing drawn")
+    eq(n.recipe, 0, "and no recipe asked for again")
+    -- ours moved: one redraw with the new standing
+    W.rep[CAMP_A] = { 6, 9500 }
+    W.Fire("UPDATE_FACTION")
+    W.now = W.now + 1
+    W.RunTimers()
+    eq(drawn, 1, "the standing moved: one redraw")
+    eq(ns.Standing(CAMP_A).reaction, 6, "the new standing is read")
+    -- bags never throw away what was read about recipes
+    W.Fire("BAG_UPDATE_DELAYED")
+    W.now = W.now + 1
+    W.RunTimers()
+    eq(n.recipe, 0, "a bag update asks for no recipe")
+    -- a click on a row keeps the blocks that stand
+    local _, P = ns.Parts()
+    local blocks = P.blocks
+    ns.ClickRow(P, P.views[1], "LeftButton")
+    eq(P.blocks, blocks, "the same blocks after a click")
+    eq(n.recipe + n.spell, 0, "and no game call for the list")
+end)
+
+test("the rest of the book is read in the background over several frames", function()
+    Fake({ faction = "Alliance", profs = { [TAILORING] = 200 } })
+    local ns = Load()
+    local ms = 0
+    debugprofilestop = function() ms = ms + 3; return ms end
+    ns.Toggle()
+    local _, P = ns.Parts()
+    assert(#P.views > 0, "the window shows its list at once")
+    local S = ns.Skin
+    assert(S.JobRunning("treasuryWarm"), "the rest is a job")
+    local frames = 0
+    while S.JobRunning("treasuryWarm") and frames < 5000 do
+        for _, g in ipairs(W.frames) do
+            local fn = rawget(g, "_OnUpdate")
+            if fn then fn(g, 0.016) end
+        end
+        frames = frames + 1
+    end
+    debugprofilestop = nil
+    assert(frames > 1, "it took more than one frame: " .. frames)
+    local n = countCalls()
+    local all = ns.Recipes(0, { find = "spell" })
+    assert(#all > 1000, "every profession is searched")
+    eq(n.recipe + n.spell, 0, "all of it was read already")
+    ns.Refresh()
+    assert(not S.JobRunning("treasuryWarm"), "and it is not read twice")
 end)
 
 test("the window: builds, has one of the two widths, its pages and filters switch", function()
@@ -406,7 +538,8 @@ test("the list: blocks of three cells a line, frames only for what is in sight, 
     local ns = Load()
     ns.Toggle()
     ns.PickLine(0)
-    local _, P, _, drops, _, insp = ns.Parts()
+    local _, P, _, drops, _, none = ns.Parts()
+    eq(none, nil, "the panel under the list is not built before a row is chosen")
     local g = P.list
     assert(#P.views > 1000, "the whole book is listed")
     assert(#P.blocks > 5, "in blocks by slot")
@@ -433,6 +566,7 @@ test("the list: blocks of three cells a line, frames only for what is in sight, 
     local view, before = cell.view, g:ViewH()
     cell:GetScript("OnClick")(cell, "LeftButton")
     eq(P.selected, view.key, "chosen")
+    local insp = select(6, ns.Parts())
     eq(insp.shown.key, view.key, "the panel shows it")
     assert(#ns.InspectFacts(insp.shown) >= 2, "its facts")
     assert(g:ViewH() < before, "the panel takes room from the list")
@@ -582,9 +716,10 @@ test("short names: an enchant drops the words its block's head says", function()
     ns.Toggle()
     ns.PickLine(ENCHANTING)
     ns.PickSlot("wrist")
-    local _, P, _, _, _, insp = ns.Parts()
+    local _, P = ns.Parts()
     local v = find(P.views, function(x) return x.recipe.spell == 7418 end)
     ns.ClickRow(P, v, "LeftButton")
+    local insp = select(6, ns.Parts())
     assert(not v.label:find("Enchant Bracer", 1, true), "the row: " .. v.label)
     assert(v.label:find("Minor Health", 1, true), "what it gives")
     assert(v.full:find("Enchant Bracer", 1, true), "the panel keeps the whole name")
@@ -724,6 +859,228 @@ test("the factions: the trade camp first with a star, crafting, world, PvP and c
     for _, f in ipairs(list) do if f.id == CAMP_A then eq(f.group, "craft", "the camp goes to its group") end end
     ns.Reset()
     eq(ns.Factions()[1].id, CAMP_A, "a reset gives the star back")
+end)
+
+test("a skill level is never cut: no fixed width, and the row keeps the font's room for it", function()
+    Fake({ faction = "Alliance", profs = { [ENCHANTING] = 150 } })
+    -- a font wider than the one the sizes were drawn for
+    W.textWidth = function(text) return #text * 10 end
+    local ns = Load()
+    ns.Toggle()
+    ns.PickLine(ENCHANTING)
+    local _, P = ns.Parts()
+    eq(ns.SkillW(), 38, "three of the widest digits and the gap")
+    local seen = 0
+    for _, c in ipairs(P.list.cells) do
+        if c.view and c.view.recipe then
+            seen = seen + 1
+            eq(rawget(c.num, "_width"), nil, "the number has no width that could cut it")
+            eq(rawget(c.num, "_text"), tostring(c.view.recipe.learn), "the whole skill level")
+            local at = rawget(c.name, "_point")
+            assert(at[1] == "RIGHT" and at[2] <= -(20 + ns.SkillW()), "the name ends before the number: " .. tostring(at[2]))
+        end
+    end
+    assert(seen > 10, "rows were checked")
+end)
+
+test("the chips keep their names: one row, else two, and only a list too long for two loses them", function()
+    Fake({ faction = "Alliance", profs = { [ENCHANTING] = 150 }, rep = { [CAMP_A] = { 5, 4000 } } })
+    local ns = Load()
+    ns.Toggle()
+    ns.PickLine(ENCHANTING)
+    local _, P = ns.Parts()
+    local chips = P.chips
+    eq(chips.level, 1, "every chip has its name")
+    eq(chips.rows, 2, "the slots of enchanting take two rows")
+    local two = P.list:ViewH()
+    eq(chips:Room(), 2 * 24 + 4 + 8, "the room of two rows")
+    -- a slot of few tiers has no chips to lose; a short list of chips stays in one row
+    ns.ShowPage(2)
+    local short = 0
+    for _, f in ipairs(ns.Factions()) do
+        ns.PickFaction(f.id)
+        local _, R = ns.Parts()
+        if R.chipsOn and #R.chips.items <= 4 then
+            short = short + 1
+            eq(R.chips.rows, 1, "a few professions fit in one row")
+            eq(R.chips.level, 1, "with their names")
+        end
+    end
+    assert(short > 0, "a faction with a few professions was checked")
+    -- a font so wide that two rows are not enough: one row, names only where they must be
+    Fake({ faction = "Alliance", profs = { [ENCHANTING] = 150 } })
+    W.textWidth = function(text) return #text * 30 end
+    ns = Load()
+    ns.Toggle()
+    ns.PickLine(ENCHANTING)
+    _, P = ns.Parts()
+    eq(P.chips.rows, 1, "back to one row")
+    assert(P.chips.level >= 2, "without the names")
+    assert(P.list:ViewH() > two, "and the list has the room of the second row")
+end)
+
+test("the list fades where it goes on, and a chosen row is not under the fade", function()
+    Fake({ faction = "Alliance", profs = { [TAILORING] = 200 } })
+    local ns = Load()
+    ns.Toggle()
+    ns.PickLine(0)
+    local _, P = ns.Parts()
+    local g = P.list
+    assert(g.fadeBottom:IsShown(), "more below")
+    assert(not g.fadeTop:IsShown(), "nothing above yet")
+    g:Scroll(300)
+    assert(g.fadeTop:IsShown() and g.fadeBottom:IsShown(), "in the middle both show")
+    g:Scroll(1e9)
+    assert(not g.fadeBottom:IsShown(), "at the end nothing is below")
+    -- a short list has neither
+    ns.SetFind("zzzz nothing")
+    _, P = ns.Parts()
+    assert(not P.list.fadeBottom:IsShown() and not P.list.fadeTop:IsShown(), "an empty list does not fade")
+end)
+
+test("every faction has a picture and, where it is known, a level; the menu covers the list", function()
+    Fake({ faction = "Horde" })
+    local ns = Load()
+    for _, f in ipairs(ns.Data.factions) do
+        assert(ns.FACTION_ICON[f[1]], "a picture for " .. f[2] .. " (" .. f[1] .. ")")
+        assert(ns.FactionIcon(f[1]):find("^Interface\\Icons\\"), "a game icon")
+    end
+    eq(ns.FactionIcon(-1), ns.FACTION_ICON_OTHER, "an unknown faction still has one")
+    local by = {}
+    for _, f in ipairs(ns.Factions()) do
+        by[f.id] = f
+        assert(f.icon, "the row carries it: " .. f.id)
+    end
+    eq(by[2827].level, 45, "Powderfuse is worked on in Riverglades")
+    eq(by[729].level, 60, "a battleground's faction is for the top level")
+    assert(by[576].icon:find("timbermaw"), "Timbermaw Hold shows a furbolg")
+    assert(by[21].icon:lower():find("goblin"), "Booty Bay a goblin")
+    assert(by[76].icon:find("Symbol_Orc"), "Orgrimmar its crest")
+    -- the menu: a picture in every row, as wide as the list, with a veil over the window
+    ns.Toggle()
+    ns.ShowPage(2)
+    local _, _, _, drops = ns.Parts()
+    local items = drops[1].items()
+    local rows = 0
+    for _, it in ipairs(items) do
+        if not it.head then
+            rows = rows + 1
+            assert(it.icon, "a picture in the row of " .. tostring(it.text))
+        end
+    end
+    assert(rows > 15, "the factions of the side")
+    local S = ns.Skin
+    local m = ns.OpenMenu(drops[1], items)
+    eq(rawget(m, "_width"), S.WIDE_W - 2 * S.PAD, "the menu is as wide as the list under it")
+    assert(m.veil:IsShown(), "the window behind it is veiled")
+    ns.CloseMenu()
+    -- the button shows the chosen faction's picture
+    ns.PickFaction(576)
+    eq(drops[1].tip2 ~= nil, true, "the button names the faction")
+end)
+
+test("what a craft costs: vendor supplies at the vendor's price, the rest at the auction's", function()
+    Fake({ faction = "Alliance", profs = { [TAILORING] = 300 } })
+    local ns = Load()
+    local r = find(ns.lineRows[TAILORING], function(x)
+        local vend, other = false, false
+        for _, m in ipairs(x.reagents) do
+            if ns.Data.vend[m[1]] then vend = true else other = true end
+        end
+        return vend and other and x.item > 0 and x.kind == "trainer"
+    end)
+    assert(r, "a trainer recipe with a vendor supply and another reagent")
+    -- no price addon: nothing about prices
+    eq(ns.HasPrices(), false, "no price addon")
+    eq(ns.CraftCost(r), nil, "no sum")
+    eq(ns.AuctionOf(r), nil, "no auction price")
+    eq(ns.ReagentPriceText(r.reagents[1][1]), nil, "no reagent price")
+    ns.Toggle()
+    ns.PickLine(TAILORING)
+    local _, P = ns.Parts()
+    ns.ClickRow(P, find(P.views, function(v) return v.recipe == r end), "LeftButton")
+    local insp = select(6, ns.Parts())
+    eq(rawget(insp.mats.sum, "_text"), "", "the panel shows no sum")
+    eq(find(ns.InspectFacts(insp.shown), function(f) return f.label == ns.L.F_AUCTION end), nil, "and no auction row")
+
+    local spell, prices, sell, want, plain = r.spell, {}, {}, 0, nil
+    for i, m in ipairs(r.reagents) do
+        if ns.Data.vend[m[1]] then
+            sell[m[1]], prices[m[1]] = 25, 99999
+            want = want + 100 * m[2]
+        else
+            prices[m[1]] = 300 + i
+            want = want + (300 + i) * m[2]
+            plain = plain or m[1]
+        end
+    end
+    prices[r.item] = 5000
+    prices[r.ref] = 777     -- a trainer's price is no item: it must not be read as a pattern
+    Fake({ faction = "Alliance", profs = { [TAILORING] = 300 }, prices = prices, sell = sell })
+    ns = Load()
+    r = ns.bySpell[spell]
+    eq(ns.HasPrices(), true, "a price addon")
+    local c = ns.CraftCost(r)
+    eq(c.total, want, "the sum of the reagents")
+    eq(c.missing, 0, "every reagent has a price")
+    for _, row in ipairs(c.rows) do
+        if ns.Data.vend[row.id] then
+            eq(row.how, "vendor", "a trade supply comes from the vendor")
+            eq(row.unit, 100, "at four times what he pays, not at the auction's price")
+        else
+            eq(row.how, "auction", "the rest from the auction")
+        end
+    end
+    local text = ns.CraftCostText(c)
+    assert(text and not text:find("~", 1, true), "a price carries no ~")
+    local ah = ns.AuctionOf(r)
+    eq(ah.item, 5000, "what the made item costs at the auction")
+    eq(ah.recipe, nil, "a trainer's recipe has no pattern there")
+    -- the panel: the sum beside the reagents' title, the auction as a fact
+    ns.Toggle()
+    ns.PickLine(TAILORING)
+    _, P = ns.Parts()
+    ns.ClickRow(P, find(P.views, function(v) return v.recipe == r end), "LeftButton")
+    insp = select(6, ns.Parts())
+    eq(rawget(insp.mats.sum, "_text"), text, "the sum shows in the panel")
+    eq(insp.mats.head.tip, ns.L.COST_SUM, "with what it is on the mouse")
+    assert(find(ns.InspectFacts(insp.shown), function(f) return f.label == ns.L.F_AUCTION end), "the auction row")
+    assert(#ns.InspectFacts(insp.shown) <= #insp.rows, "every fact has a row")
+    -- a reagent nobody has a price for is left out and said so; a price addon that breaks is the same
+    for _, bad in ipairs({ false, "error" }) do
+        W.prices[plain] = bad or nil
+        c = ns.CraftCost(r)
+        eq(c.missing, 1, "one reagent without a price")
+        assert(c.total < want, "left out of the sum")
+        assert(ns.CraftCostText(c) == ns.L.COST_FROM:format(select(2, ns.CraftCostText(c))), "the sum says from")
+        eq(ns.ReagentPriceText(plain), ns.L.NO_PRICE, "and its row says so")
+    end
+    -- a vendor supply the client has not loaded yet falls back to the auction
+    for id in pairs(sell) do W.sell[id] = nil end
+    for _, row in ipairs(ns.CraftCost(r).rows) do
+        if ns.Data.vend[row.id] then eq(row.how, "auction", "no vendor price yet") end
+    end
+end)
+
+test("the auction's price of a pattern: for its recipe, and for the pattern a faction sells", function()
+    Fake({ faction = "Alliance", profs = { [TAILORING] = 300 }, rep = { [CAMP_A] = { 5, 4000 } } })
+    local ns = Load()
+    local e, r = campRecipe(ns, CAMP_A, 5)
+    local prices = { [e.item] = 4200 }
+    if r.item > 0 then prices[r.item] = 9000 end
+    local espell = r.spell
+    Fake({ faction = "Alliance", profs = { [TAILORING] = 300 }, rep = { [CAMP_A] = { 5, 4000 } }, prices = prices })
+    ns = Load()
+    e, r = nil, ns.bySpell[espell]
+    for _, x in ipairs(ns.repRows[CAMP_A]) do if x.spell == espell then e = x end end
+    eq(ns.AuctionOf(r).recipe, 4200, "the recipe's row knows its pattern's price")
+    eq(ns.AuctionOf(e).recipe, 4200, "and so does the pattern's row at its faction")
+    if r.item > 0 then eq(ns.AuctionOf(e).item, 9000, "with what its recipe makes") end
+    local text = ns.AuctionText(ns.AuctionOf(e))
+    assert(text:find(ns.L.AH_RECIPE:gsub("%%s", ""), 1, true), "named as the recipe: " .. text)
+    -- an item the auction does not have gives no row at all
+    local other = find(ns.repRows[CAMP_A], function(x) return x.spell == 0 end)
+    eq(ns.AuctionOf(other), nil, "nothing for what is not sold there")
 end)
 
 test("it registers with the hub, and alone keeps its own entry", function()

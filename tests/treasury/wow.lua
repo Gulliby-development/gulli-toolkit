@@ -6,7 +6,14 @@ local function stub()
     return setmetatable({}, { __index = function(t, k)
         if k == "GetWidth" then return function() return 400 end end
         if k == "GetHeight" then return function() return 300 end end
-        if k == "GetStringWidth" or k == "GetValue" then return function() return 0 end end
+        if k == "GetValue" then return function() return 0 end end
+        -- W.textWidth(text) stands in for a font (a wide one cuts what a fixed width holds)
+        if k == "GetStringWidth" then
+            return function() return W.textWidth and W.textWidth(rawget(t, "_text") or "") or 0 end
+        end
+        if k == "SetWidth" then return function(_, v) rawset(t, "_width", v) end end
+        if k == "SetSize" then return function(_, w, h) rawset(t, "_width", w); rawset(t, "_height", h) end end
+        if k == "SetPoint" then return function(_, ...) rawset(t, "_point", { ... }) end end
         if k == "IsShown" then return function() return rawget(t, "_shown") == true end end
         if k == "Show" then return function() rawset(t, "_shown", true) end end
         if k == "Hide" then return function() rawset(t, "_shown", false) end end
@@ -32,6 +39,7 @@ W.stub = stub
 -- The globals every Gulli module uses. spec: locale, level, class, now, combat.
 function W.Base(spec)
     W.frames, W.printed, W.timers, W.sent = {}, {}, {}, {}
+    W.textWidth = nil
     W.now = spec.now or 100000
     W.combat = spec.combat or false
     W.level = spec.level or 60
@@ -183,6 +191,22 @@ function Fake(spec)
     WorldMapFrame = nil
     TomTom = nil
     GulliHUD = nil
+    -- a price addon only when the test asks for one: spec.prices (item -> copper) through
+    -- Auctionator's public call, spec.sell (item -> what a vendor pays) through the item info
+    Auctionator, GulliAuction, AuxForeverAPI, NaowhForever, TSM_API, Hammerprice = nil, nil, nil, nil, nil, nil
+    W.prices, W.sell = spec.prices, spec.sell or {}
+    if spec.prices then
+        Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function(_, id)
+            local v = W.prices[id]
+            if v == "error" then error("the price addon broke") end
+            return v
+        end } } }
+    end
+    local info = C_Item.GetItemInfo
+    C_Item.GetItemInfo = function(id)
+        local name, link = info(id)
+        return name, link, 1, 1, 1, "", "", 20, "", 1, W.sell[id] or 0
+    end
     GulliTreasuryDB = spec.db
     GulliTreasuryCharDB = spec.cdb
     if spec.hub then

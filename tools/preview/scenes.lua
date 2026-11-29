@@ -2305,6 +2305,16 @@ local function trOpen(page, more)
         end
         C_CurrencyInfo.GetCurrencyInfo = function(id) return { quantity = W.currency[id] or 0, name = "Merchant's Favor" } end
         C_Map.GetMapInfo = function(id) return { mapType = 3, name = id == 1433 and "Redridge Mountains" or ("Map" .. id) } end
+        -- a price addon with a price for most items, and what a vendor pays, so the panel shows its sums
+        Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function(_, id)
+            if id % 11 == 0 then return nil end
+            return (id % 97 + 3) * 137
+        end } } }
+        local info = C_Item.GetItemInfo
+        C_Item.GetItemInfo = function(id)
+            local name, link = info(id)
+            return name, link, 1, 1, 1, "", "", 20, "", 1, (id % 40 + 1) * 25
+        end
         for i, r in ipairs(ns.lineRows[197]) do
             if r.learn <= 225 and i % 3 ~= 0 then W.known[r.spell] = true end
         end
