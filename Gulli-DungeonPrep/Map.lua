@@ -262,6 +262,9 @@ ns.MAP_PIC_W, ns.MAP_PIC_H = 2048, 1024
 ns.MAP_EXTENT = {
     DM = { { 0.1783, 0.0359, 0.7152, 0.9341 }, { 0.0406, 0.0609, 0.8902, 0.9182 } },
     RFC = { { 0.0466, 0.0379, 0.7691, 0.9401 } },
+    THANES = { { 0.2402, 0.0040, 0.8031, 0.9441 } },
+    LORDAERON = { { 0.0027, 0.0040, 0.9973, 0.9960 } },
+    BLACKMAW = { { 0.0027, 0.0040, 0.9973, 0.9960 } },
 }
 -- How much closer the map comes to a boss picked in the strip or on the map.
 ns.MAP_ZOOM = 1.7

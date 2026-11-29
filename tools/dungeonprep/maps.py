@@ -53,9 +53,18 @@ LEFT = (SIZE[0] - (FRAME[0] - 2 * CUT) * SCALE) / 2
 
 # marks to paint over: (x, y, radius, dx, dy), the parchment comes from (x + dx, y + dy)
 FIX = {}
-# the name scroll of a floor without one: (drawing it comes from, its box in frame pixels)
+# the name scroll of a floor without one: (drawing it comes from, its box in frame pixels[, how much
+# wider it is drawn, for long floor names])
 BANNER = {
     "DM2": ("DM1", (508, 30, 1068, 132)),
+    "THANES1": ("RFC1", (66, 55, 896, 166), 1.6),
+    "LORDAERON1": ("RFC1", (66, 55, 896, 166), 1.6),
+    "BLACKMAW1": ("RFC1", (66, 55, 896, 166), 1.6),
+    "BLACKMAW2": ("RFC1", (66, 55, 896, 166), 1.6),
+    "BLACKMAW3": ("RFC1", (66, 55, 896, 166), 1.6),
+    "BLACKMAW4": ("RFC1", (66, 55, 896, 166), 1.6),
+    "BLACKMAW5": ("RFC1", (66, 55, 896, 166), 1.6),
+    "BLACKMAW6": ("RFC1", (66, 55, 896, 166), 1.6),
 }
 BANNER_SCALE = 0.65
 
@@ -149,10 +158,10 @@ def compose(key):
     out[y0:y0 + room.height, x0:x0 + room.width, :] = inside * m + lit * (1 - m)
     pic = Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
     if key in BANNER:
-        src_key, box = BANNER[key]
+        src_key, box, wide = (BANNER[key] + (1,))[:3]
         src = Image.open(SRC / (src_key + ".jpg")).convert("RGB").crop(box)
         alpha = hard(Image.open(SRC / "mask" / (src_key + ".png")).convert("L")).crop(box)
-        size = (round(src.width * SCALE * BANNER_SCALE), round(src.height * SCALE * BANNER_SCALE))
+        size = (round(src.width * SCALE * BANNER_SCALE * wide), round(src.height * SCALE * BANNER_SCALE))
         src, alpha = src.resize(size, Image.LANCZOS), alpha.resize(size, Image.LANCZOS)
         fx, fy = LABELS[key[:-1]][int(key[-1]) - 1][:2]
         cx, cy = frame_to_pic(fx, fy)
