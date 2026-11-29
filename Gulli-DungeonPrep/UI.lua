@@ -2501,11 +2501,16 @@ end
 local function placeLink(x, y, taken)
     local r, gap = MAP_LINK / 2, 4
     local icon = { x - r, y - r, x + r, y + r }
-    for _ = 1, 3 do
+    for _ = 1, 4 do
         local moved = false
         for _, t in ipairs(taken) do
-            if t.fixed and icon[3] > t[1] and icon[1] < t[3] and icon[4] > t[2] and icon[2] < t[4] then
-                y = t[4] + r + gap
+            if (t.fixed or t.pin) and icon[3] > t[1] and icon[1] < t[3] and icon[4] > t[2] and icon[2] < t[4] then
+                if t.pin then
+                    -- a boss stands on the way's end: the icon steps aside, never over the boss
+                    if x < (t[1] + t[3]) / 2 then x = t[1] - r - gap else x = t[3] + r + gap end
+                else
+                    y = t[4] + r + gap
+                end
                 icon = { x - r, y - r, x + r, y + r }
                 moved = true
             end
@@ -2513,7 +2518,7 @@ local function placeLink(x, y, taken)
         if not moved then break end
     end
     taken[#taken + 1] = icon
-    return y
+    return y, x
 end
 ns.MapPlaceLink = placeLink
 
@@ -2522,7 +2527,7 @@ local function fillLink(b, x, y, icon, text, floor, ring, taken)
     b.tip = text
     b.icon:SetIcon(icon)
     b.icon:SetGlow(ring)
-    y = placeLink(x, y, taken)
+    y, x = placeLink(x, y, taken)
     b:ClearAllPoints()
     b:SetPoint("CENTER", b:GetParent(), "TOPLEFT", x, -y)
     b:Show()
@@ -3089,10 +3094,15 @@ local function drawMap(cam)
         local x, y = at(s.x, s.y)
         pin:SetPoint("CENTER", canvas, "TOPLEFT", x, -y)
     end
-    -- What the ways' icons keep clear of: New run and Whole floor (an icon moves out from
-    -- under them), in the canvas's own pixels.
+    -- What the ways' icons keep clear of, in the canvas's own pixels: the boss pins (an icon
+    -- steps aside) and New run and Whole floor (an icon moves out from under them).
     local function size(f) return tonumber((f:GetWidth())) or 0, tonumber((f:GetHeight())) or 0 end
     local taken = {}
+    for _, s in ipairs(v.stops) do
+        local x, y = at(s.x, s.y)
+        local r = (s.kind ~= "boss" and MAP_PIN_SIDE or MAP_PIN_NEXT) / 2 + 6
+        taken[#taken + 1] = { x - r, y - r, x + r, y + r, pin = true }
+    end
     local nw, nh = size(p.newRun)
     taken[#taken + 1] = { d.bw - MAP_EDGE - nw - 4 - cam.x, MAP_EDGE - 4 - cam.y, d.bw - MAP_EDGE + 4 - cam.x,
         MAP_EDGE + nh + 4 - cam.y, fixed = true }

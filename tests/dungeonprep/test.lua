@@ -1864,6 +1864,9 @@ test("the map: the run's kills cut the route into done, skipped, next and later 
         assert(y - 13 >= 34, "the icon leaves the floor tabs")
         eq(#taken, 3) -- its icon is taken now
         eq(ns.MapPlaceLink(300, 55, { { 2, 2, 200, 34, fixed = true } }), 55) -- free: it stays
+        -- a boss at the way's end keeps its pin: the stairs step aside (Blackmaw's sixth floor)
+        local ly, lx = ns.MapPlaceLink(100, 100, { { 84, 84, 116, 116, pin = true } })
+        eq(ly, 100); assert(lx - 12 >= 116, "the icon leaves the boss pin")
     end
     eq(v[1].start[1], ns.Data.map.DM.paths[1][3][1])
     local p1 = ns.Data.map.DM.paths[1][3]
@@ -2025,15 +2028,23 @@ test("the map's free look: the wheel zooms round the cursor, a drag moves it, bo
     for _ = 1, 40 do cam = ns.MapZoomAt(cam, 1, px, py, base.s, bw, ah, box) end
     assert(math.abs(cam.s / base.s - ns.MAP_ZOOM_MAX) < 1e-6, "at most MAP_ZOOM_MAX")
     eq(ns.MapZoomAt(near, -1, px, py, base.s, bw, ah, box), nil, "back to the whole floor")
-    -- a drag moves the map, but the floor never leaves the card
-    local moved = ns.MapPan(near, 40, -25, bw, ah, box)
-    assert(math.abs(moved.x - near.x - 40) < 1e-6 and math.abs(moved.y - near.y + 25) < 1e-6, "it moves")
+    -- a drag moves the map along the floor's contour: closer, the view never leaves the box,
+    -- and at the whole floor the box stays whole in view
+    for _ = 1, 4 do near = ns.MapZoomAt(near, 1, px, py, base.s, bw, ah, box) end
+    local moved = ns.MapPan(near, 10, -6, bw, ah, box)
+    assert(math.abs(moved.x - near.x - 10) < 1e-6 and math.abs(moved.y - near.y + 6) < 1e-6, "it moves")
+    local K = ns.MAP_KEEP
     local far = ns.MapPan(near, 99999, 99999, bw, ah, box)
     local x0, y0 = ns.MapAt(far, box[1], box[2])
-    assert(x0 + far.x <= bw - ns.MAP_KEEP + 1e-6 and y0 + far.y <= ah - ns.MAP_KEEP + 1e-6, "a part stays in view")
+    assert(math.abs(x0 + far.x - K) < 1e-6 and math.abs(y0 + far.y - K) < 1e-6, "it stops at the contour")
     far = ns.MapPan(near, -99999, -99999, bw, ah, box)
     local x1, y1 = ns.MapAt(far, box[3], box[4])
-    assert(x1 + far.x >= ns.MAP_KEEP - 1e-6 and y1 + far.y >= ns.MAP_KEEP - 1e-6, "on both sides")
+    assert(math.abs(x1 + far.x - (bw - K)) < 1e-6 and math.abs(y1 + far.y - (ah - K)) < 1e-6, "on both sides")
+    local whole = ns.MapPan(base, 99999, -99999, bw, ah, box)
+    local a0, b0 = ns.MapAt(whole, box[1], box[2])
+    local a1, b1 = ns.MapAt(whole, box[3], box[4])
+    assert(a0 + whole.x >= K - 1e-6 and a1 + whole.x <= bw - K + 1e-6 and b0 + whole.y >= K - 1e-6
+        and b1 + whole.y <= ah - K + 1e-6, "the whole floor stays whole in view")
     -- the window: the wheel keeps a free camera, a click on a boss or Whole floor lets it go
     journal(ns)
     ns.home, ns.selected = false, "DM"

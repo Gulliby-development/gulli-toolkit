@@ -352,23 +352,28 @@ end
 
 -- Free looking (owner's request of 2026-11-29): the mouse wheel brings the map closer or
 -- farther round the point under the cursor, a drag moves it. The scale stays between the whole
--- floor (`base`, the camera without a focus) and ns.MAP_ZOOM_MAX times that, and the floor's
--- box never leaves the free part of the card by more than ns.MAP_KEEP pixels from each side.
+-- floor (`base`, the camera without a focus) and ns.MAP_ZOOM_MAX times that, and a drag moves
+-- only along the floor's own contour (owner's request of the same night: the empty sheet round
+-- the dungeon looked ugly once pushed into view): a box that fits stays whole in the free part,
+-- ns.MAP_KEEP pixels from its sides, and the view of a bigger one never leaves it by more.
 -- ns.mapFree holds such a camera for one dungeon, floor and card size; a click on a boss, a
 -- floor tab or Whole floor lets it go.
 ns.MAP_ZOOM_MAX = 4
 ns.MAP_WHEEL = 1.2
-ns.MAP_KEEP = 60
+ns.MAP_KEEP = 16
 
 function ns.MapKeep(cam, bw, ah, box)
     local W, H = ns.MAP_PIC_W, ns.MAP_PIC_H
     local u0, v0 = pic(box[1], box[2])
     local u1, v1 = pic(box[3], box[4])
-    local keep = math.min(ns.MAP_KEEP, bw / 3, ah / 3)
-    local x0, x1 = u0 * W * cam.s, u1 * W * cam.s
-    local y0, y1 = v0 * H * cam.s, v1 * H * cam.s
-    local x = math.min(bw - keep - x0, math.max(keep - x1, cam.x))
-    local y = math.min(ah - keep - y0, math.max(keep - y1, cam.y))
+    local keep = math.min(ns.MAP_KEEP, bw / 4, ah / 4)
+    local function clamp(at, a0, a1, room)
+        local lo, hi = keep - a0, room - keep - a1
+        if lo > hi then lo, hi = hi, lo end
+        return math.min(hi, math.max(lo, at))
+    end
+    local x = clamp(cam.x, u0 * W * cam.s, u1 * W * cam.s, bw)
+    local y = clamp(cam.y, v0 * H * cam.s, v1 * H * cam.s, ah)
     return { s = cam.s, w = W * cam.s, h = H * cam.s, x = x, y = y }
 end
 

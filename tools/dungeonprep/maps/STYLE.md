@@ -6,7 +6,7 @@ Approved results to compare against: `DM1.jpg` and `DM2.jpg` here. The step outp
 
 ## The look in one paragraph
 
-Hand-drawn World of Warcraft cartography on a deep warm dark-brown sheet (around #1e150d to #2b1f14, like dark leather or old dark paper, faint paper grain, slightly darker torn edges, gold corners). Every line is light ink: cream and soft gold (around #e8d6ad and #c9a25a). Walkable floors are a slightly lighter brown than the sheet; water is a dark muted teal with light wave lines; wooden walkways and ships are light lines over dark wood. The whole sheet is filled, with no empty parchment: around the dungeon are sketches of the place (for Deadmines: mine carts on rails, pickaxes, lanterns, crates, barrels, gears, a goblin cannon, an anchor and rope, a compass rose, rocks, stalagmites, faint sea waves). In the game picture these sketches are only thin light linework on one flat dark sheet with a fine grain (no blur, no halo, no quilted parchment, no vignette): the build (`maps.py`) keeps a positive high-pass of their light at 75%, fainter where the lines are dense (a big sketch such as the ship) and fading out near the cut edge, so the eye goes to the dungeon and the route. The dungeon itself and the title scroll stay at full strength, with a hard edge. The frame (torn edge, gold corners, page curl) is cut away by the build. No text, letters, numbers, route line, arrows, chevrons or markers.
+Hand-drawn World of Warcraft cartography on a deep warm dark-brown sheet (around #1e150d to #2b1f14, like dark leather or old dark paper, faint paper grain, slightly darker torn edges, gold corners). Every line is light ink: cream and soft gold (around #e8d6ad and #c9a25a). Walkable floors are a slightly lighter brown than the sheet; water is a dark muted teal with light wave lines; wooden walkways and ships are light lines over dark wood. The whole sheet is filled, with no empty parchment: around the dungeon are sketches of the place (for Deadmines: mine carts on rails, pickaxes, lanterns, crates, barrels, gears, a goblin cannon, an anchor and rope, a compass rose, rocks, stalagmites, faint sea waves). In the game picture these sketches do not show (2026-11-29): around the dungeon is only the flat dark sheet with a fine grain, so the eye goes to the dungeon and the route. The dungeon itself and the title scroll stay at full strength, with a hard edge. The frame (torn edge, gold corners, page curl) is cut away by the build. No text, letters, numbers, route line, arrows, chevrons or markers.
 
 ## Steps
 
@@ -54,6 +54,10 @@ The mask is grown by 4 px and feathered by about 8 px. Everything else is pulled
 
 Owner's notes behind these rules: only the extra drawings are quieted. The water circle where you come in from the floor below, the title scroll and everything that is part of the map stay bright. Nothing may look soft or smeared ("мыльный"): the sheet is flat, the sketches are lines, the dungeon's edge is hard.
 
+## An outdoor floor (whole frame, no walls)
+
+An outdoor floor such as Blackmaw Hold's first is all ground and rocks, so its mask is the whole frame. A faithful redraw shows thousands of single rocks (the owner's word of 2026-11-29: "миллиарды камней"). Draw it as a schematic instead: the lake, the paths and clearings kept in place, the rocks as a few calm outlined masses, no pebbles (prompt in `PROMPTS.md`).
+
 ## Known Codex pitfalls
 
 - Output size is never 1503x1002 (1536x1024, 1535x1025, 1519x1035 seen). Scale to 1503x1002 before anything else.
@@ -64,7 +68,7 @@ Owner's notes behind these rules: only the extra drawings are quieted. The water
 
 ## Build note (tools/dungeonprep/maps.py)
 
-The build cuts 56 px of frame off each side, scales the rest to the picture's height and lays it in the middle of a 2048x1024 flat sheet (`SHEET` #261b11 with grain). Outside the mask it keeps the sketches' linework (`LINE_K` 0.75, `LINE_RADIUS` 7, `DENSE_RADIUS`/`DENSE_AT` for big sketches, `LINE_FADE` 70 px to the cut); inside the mask the drawing at 108%. There is no soft edge and no vignette. A floor without its own name scroll gets one copied from another floor (`BANNER`), at its spot in `build_maps.LABELS`; keep that spot clear of Whole floor and New run at the top corners, and the floor's way off the bottom strip as far as the drawing lets it. The build also writes `Maps/Sheet.tga`, a 256 px tile of the same sheet that repeats without a seam: the addon lays it round the picture wherever the picture ends, at the picture's scale.
+The build cuts 56 px of frame off each side, scales the rest to the picture's height and lays it in the middle of a 2048x1024 flat sheet (`SHEET` #261b11 with grain). Outside the mask nothing but the flat sheet (`LINE_K` 0 since 2026-11-29: the owner found the faint sketches round the dungeon grey clutter, so Codex's sketches only help the dark redraw and never show; the linework code stays for a later pick, `LINE_RADIUS` 7, `DENSE_RADIUS`/`DENSE_AT` for big sketches, `LINE_FADE` 70 px to the cut); inside the mask the drawing at 108%. There is no soft edge and no vignette. A floor without its own name scroll gets one copied from another floor (`BANNER`), at its spot in `build_maps.LABELS`; keep that spot clear of Whole floor and New run at the top corners, and the floor's way off the bottom strip as far as the drawing lets it. The build also writes `Maps/Sheet.tga`, a 256 px tile of the same sheet that repeats without a seam: the addon lays it round the picture wherever the picture ends, at the picture's scale.
 
 ## The route on the map (drawn by the addon, never in the picture)
 
