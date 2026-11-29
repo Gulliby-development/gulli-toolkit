@@ -30,7 +30,7 @@ grep -ohE 'Interface\\\\+Buttons\\\\+UI-(GroupLoot-[A-Za-z-]+|RefreshButton)' Gu
     { rm -f "$dir/buttons/$low.png"; echo "no button: $n" >&2; }
 done
 { grep -ohE 'Interface\\\\+Icons\\\\+[A-Za-z0-9_]+' Gulli-*/*.lua tools/preview/scenes.lua | sed -E 's/.*\\//'
-  grep -ohE '"(INV|Spell|Ability|Trade|Racial)_[A-Za-z0-9_]+"' Gulli-*/*.lua | tr -d '"'; } | sort -u | while read -r n; do
+  grep -ohE '"(INV|Spell|Ability|Trade|Racial)_[A-Za-z0-9_]+"' Gulli-*/*.lua tools/preview/simplemacros.lua | tr -d '"'; } | sort -u | while read -r n; do
   low=$(echo "$n" | tr 'A-Z' 'a-z')
   [ -s "$dir/icons/$low.png" ] && continue
   curl -fsS -o "$dir/icons/$low.png" "https://raw.githubusercontent.com/Gethe/wow-ui-textures/classic/ICONS/$n.PNG" ||
