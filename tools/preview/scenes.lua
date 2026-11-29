@@ -2323,8 +2323,14 @@ S.treasury = { default = { spec = trSpec(), open = trOpen(1) },
     picked_de = { spec = trSpec("deDE"), open = trOpen(1, trPick) },
     menu = { spec = trSpec(), open = trOpen(1, function(ns)
         local _, _, _, drops = ns.Parts()
-        ns.OpenMenu(drops[2], drops[2].items())
+        ns.OpenMenu(drops[1], drops[1].items())
     end) },
+    enchant = { spec = trSpec(), open = trOpen(1, function(ns) ns.PickLine(333) end) },
+    enchant_ru = { spec = trSpec("ruRU"), open = trOpen(1, function(ns) ns.PickLine(333) end) },
+    enchant_de = { spec = trSpec("deDE"), open = trOpen(1, function(ns) ns.PickLine(333) end) },
+    enchant_picked = { spec = trSpec(), open = trOpen(1, function(ns) ns.PickLine(333); ns.PickSlot("wrist"); trPick(ns) end) },
+    search = { spec = trSpec(), open = trOpen(1, function(ns) ns.SetFind("silk") end) },
+    all_slot = { spec = trSpec(), open = trOpen(1, function(ns) ns.PickLine(0); ns.PickSlot("chest") end) },
     rep_menu = { spec = trSpec(), open = trOpen(2, function(ns)
         ns.PickFaction(2586)
         local _, _, _, drops = ns.Parts()
@@ -2333,6 +2339,8 @@ S.treasury = { default = { spec = trSpec(), open = trOpen(1) },
     rep_picked = { spec = trSpec(), open = trOpen(2, function(ns) ns.PickFaction(2586); trPick(ns) end) },
     rep_picked_ru = { spec = trSpec("ruRU"), open = trOpen(2, function(ns) ns.PickFaction(2586); trPick(ns) end) },
     slot = { spec = trSpec(), open = trOpen(1, function(ns) ns.PickLine(333); ns.PickSlot("weapon") end) },
+    slot_ru = { spec = trSpec("ruRU"), open = trOpen(1, function(ns) ns.PickLine(333); ns.PickSlot("weapon") end) },
+    slot_de = { spec = trSpec("deDE"), open = trOpen(1, function(ns) ns.PickLine(197); ns.PickSlot("chest") end) },
     missing = { spec = trSpec(), open = trOpen(1, function(ns) ns.SetPref("filter", "miss") end) },
     noprof = { spec = trSpec(), open = trOpen(1, function(ns) ns.PickLine(164) end) },
     rep = { spec = trSpec(), open = trOpen(2, function(ns) ns.PickFaction(2586) end) },
@@ -2342,6 +2350,9 @@ S.treasury = { default = { spec = trSpec(), open = trOpen(1) },
     rep_small = { spec = trSpec(), open = trOpen(2, function(ns) ns.PickFaction(609) end) },
     wish = { spec = trSpec(), open = trOpen(3, trWish) },
     wish_ru = { spec = trSpec("ruRU"), open = trOpen(3, trWish) },
+    wish_de = { spec = trSpec("deDE"), open = trOpen(3, trWish) },
+    wish_picked = { spec = trSpec(), open = trOpen(3, function(ns) trWish(ns); trPick(ns) end) },
+    wish_empty_ru = { spec = trSpec("ruRU"), open = trOpen(3) },
     wish_empty = { spec = trSpec(), open = trOpen(3) } }
 
 return S

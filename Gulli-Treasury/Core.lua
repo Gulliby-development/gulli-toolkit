@@ -32,6 +32,35 @@ ns.SLOT_ICON = {
     shirt = TI .. "INV_Shirt_White_01", use = TI .. "INV_Potion_54", mat = TI .. "INV_Fabric_Linen_01",
     misc = TI .. "INV_Misc_Gear_01",
 }
+-- What an enchant gives (Data.fx, written by the generator from its English name): the game
+-- shows every enchant with the same picture, so each effect has one here.
+ns.ENCHANTING = 333
+ns.FX_ICON = {
+    agility = TI .. "Spell_Holy_BlessingOfAgility", stamina = TI .. "Spell_Holy_WordFortitude",
+    strength = TI .. "Spell_Holy_BlessingOfStrength", intellect = TI .. "Spell_Holy_MagicalSentry",
+    spirit = TI .. "Spell_Holy_DivineSpirit", stats = TI .. "Spell_Nature_Regeneration",
+    mana = TI .. "Spell_Frost_ManaRecharge", fire_res = TI .. "Spell_Fire_FireArmor",
+    frost_res = TI .. "Spell_Frost_FrostWard", nature_res = TI .. "Spell_Nature_ResistNature",
+    shadow_res = TI .. "Spell_Shadow_AntiShadow", resist = TI .. "Spell_Frost_WizardMark",
+    fire = TI .. "Spell_Fire_FlameBolt", frost = TI .. "Spell_Frost_FrostBolt02",
+    shadow = TI .. "Spell_Shadow_ShadowBolt", holy = TI .. "Spell_Holy_HolyBolt",
+    arcane = TI .. "Spell_Nature_WispSplode", nature = TI .. "Spell_Nature_Lightning",
+    healing = TI .. "Spell_Holy_FlashHeal", spell = TI .. "Spell_Holy_MindVision",
+    crusader = TI .. "Spell_Holy_HolySmite", fiery = TI .. "Spell_Fire_Immolation",
+    icy = TI .. "Spell_Frost_FrostShock", lifesteal = TI .. "Spell_Shadow_LifeDrain",
+    unholy = TI .. "Spell_Shadow_CurseOfMannoroth", slay = TI .. "Ability_Hunter_BeastSoothe",
+    crit = TI .. "Ability_CriticalStrike", speed = TI .. "Ability_Rogue_Sprint",
+    haste = TI .. "Spell_Nature_BloodLust", skinning = TI .. "INV_Misc_Pelt_Wolf_01",
+    mining = TI .. "Trade_Mining", herbalism = TI .. "Trade_Herbalism", fishing = TI .. "Trade_Fishing",
+    riding = TI .. "Spell_Nature_Swiftness", threat = TI .. "Spell_Nature_Reincarnation",
+    stealth = TI .. "Ability_Stealth", subtlety = TI .. "Ability_Rogue_Feint",
+    dodge = TI .. "Spell_Nature_Invisibilty", absorb = TI .. "Spell_Shadow_AntiMagicShell",
+    deflect = TI .. "Ability_Parry", block = TI .. "Ability_Defend", armor = TI .. "Ability_Warrior_DefensiveStance",
+    strike = TI .. "Ability_Warrior_SavageBlow",
+}
+-- The skill tiers a slot's recipes are shown in, highest first: { key, the first skill of it }.
+ns.TIERS = { { key = "master", from = 301 }, { key = "artisan", from = 226 }, { key = "expert", from = 151 },
+             { key = "journeyman", from = 76 }, { key = "apprentice", from = 1 } }
 -- What a reputation item is (Data.lua's letters).
 ns.ITEM_KIND = { r = "recipe", m = "mount", p = "pet", t = "toy", g = "gear", b = "bag", o = "other" }
 -- Reputation earned at the start of each standing, counted from Neutral.
@@ -126,6 +155,18 @@ local function currency(id)
         if ok and type(i) == "table" then return i.quantity or 0, i.name, i.iconFileID end
     end
     return 0
+end
+local function itemLink(id)
+    local _, link
+    if CI.GetItemInfo then _, link = CI.GetItemInfo(id)
+    elseif GetItemInfo then _, link = GetItemInfo(id) end
+    return type(link) == "string" and link or nil
+end
+local function spellLink(id)
+    local link
+    if C_Spell and C_Spell.GetSpellLink then link = C_Spell.GetSpellLink(id)
+    elseif GetSpellLink then link = GetSpellLink(id) end
+    return type(link) == "string" and link or nil
 end
 local function side()
     local f = UnitFactionGroup and UnitFactionGroup("player")
@@ -371,7 +412,78 @@ function ns.RecipeName(r)
 end
 function ns.RecipeIcon(r)
     if r.item > 0 then return ns.ItemIcon(r.item) end
-    return spellIcon(r.spell) or ns.LINE_ICON[r.line]
+    local fx = ns.Data.fx and ns.Data.fx[r.spell]
+    return (fx and ns.FX_ICON[fx]) or spellIcon(r.spell) or ns.LINE_ICON[r.line]
+end
+
+-- An enchant: a recipe of Enchanting that makes no item.
+function ns.IsEnchant(r) return r.item == 0 and r.line == ns.ENCHANTING end
+
+-- "Enchant Bracer - Minor Health" in two parts: what it gives and the words before it, which
+-- every enchant of a slot repeats. The client's languages part them with a dash, a colon or
+-- brackets; a name with none of them comes back whole.
+function ns.NameParts(name)
+    name = tostring(name or "")
+    local a, b = name:match("^(.-)%s+%-%s+(.+)$")
+    if not a then a, b = name:match("^(.-):%s+(.+)$") end
+    if not a then a, b = name:match("^(.-)%s*%((.+)%)%s*$") end
+    if a and a ~= "" and b ~= "" then return b, a end
+    return name, nil
+end
+
+-- The beginning most enchants of a list share ("Enchant Bracer"): the list's head says it already.
+function ns.MainPrefix(rows)
+    local n, best, top = {}, nil, 0
+    for _, r in ipairs(rows) do
+        if ns.IsEnchant(r) then
+            local _, prefix = ns.NameParts(ns.RecipeName(r))
+            if prefix then
+                n[prefix] = (n[prefix] or 0) + 1
+                if n[prefix] > top then best, top = prefix, n[prefix] end
+            end
+        end
+    end
+    return best
+end
+
+-- A recipe's name for a row: an enchant without the repeated beginning. `main` is the
+-- beginning its list shares (ns.MainPrefix): an enchant that begins another way keeps the words
+-- that differ as the second value ("Off-Hand" among the shield enchants). Without a list of
+-- one slot (main == false) the second value is the slot's name.
+function ns.ShortName(r, main)
+    local name = ns.RecipeName(r)
+    if not ns.IsEnchant(r) then return name, nil end
+    local rest, prefix = ns.NameParts(name)
+    if not prefix then return name, nil end
+    if main == false or main == nil then return rest, L["SLOT_" .. r.slot:upper()] end
+    if prefix == main then return rest, nil end
+    -- the words of this beginning that the shared one does not start with
+    local own, shared = {}, {}
+    for w in main:gmatch("%S+") do shared[#shared + 1] = w end
+    local i, same = 0, true
+    for w in prefix:gmatch("%S+") do
+        i = i + 1
+        if same and shared[i] == w then else same = false; own[#own + 1] = w end
+    end
+    return rest, (#own > 0) and table.concat(own, " ") or prefix
+end
+
+-- A link for the chat: the made item's, an enchant's spell, a reputation item's own.
+function ns.LinkOf(x)
+    if x.reagents then
+        if x.item > 0 then return itemLink(x.item) end
+        return spellLink(x.spell)
+    end
+    return itemLink(x.item)
+end
+-- Puts the link into the open chat box (Shift-click on a row). The retail client links through
+-- ChatFrameUtil.InsertLink, an older one through ChatEdit_InsertLink.
+function ns.LinkToChat(x)
+    local link = ns.LinkOf(x)
+    if not link then return false end
+    if ChatFrameUtil and ChatFrameUtil.InsertLink then return ChatFrameUtil.InsertLink(link) ~= false end
+    if ChatEdit_InsertLink then return ChatEdit_InsertLink(link) ~= false end
+    return false
 end
 
 -- Lowercase for a search, Cyrillic too (string.lower knows only Latin).
@@ -442,6 +554,56 @@ function ns.Recipes(line, opts)
         end
     end
     return out, slots, total
+end
+
+-- How a list of recipes is cut into blocks (owner's OK of 2026-11-29): by slot while every slot
+-- shows; one slot of one profession by skill tier; one slot of every profession, and a search
+-- (it looks through every profession), by profession.
+function ns.BlockMode(line, slot, find)
+    if find and find ~= "" then return "line" end
+    if not slot then return "slot" end
+    return line == 0 and "line" or "tier"
+end
+function ns.TierOf(learn)
+    for _, t in ipairs(ns.TIERS) do
+        if learn >= t.from then return t.key end
+    end
+    return ns.TIERS[#ns.TIERS].key
+end
+-- The rows in blocks: { { kind (the mode), key, rows, known, from, to (a tier's skills) }, ... }
+-- in window order; `first` (a profession) leads the blocks by profession. The rows keep their
+-- order inside a block.
+function ns.RecipeBlocks(rows, mode, first)
+    local by, order = {}, {}
+    if mode == "slot" then
+        for _, key in ipairs(ns.Data.slots) do order[#order + 1] = key end
+    elseif mode == "line" then
+        if first and first ~= 0 then order[1] = first end
+        for _, line in ipairs(ns.Data.lines) do
+            if line ~= first then order[#order + 1] = line end
+        end
+    else
+        for i, t in ipairs(ns.TIERS) do
+            order[i] = t.key
+            by[t.key] = { kind = mode, key = t.key, rows = {}, known = 0, from = t.from,
+                          to = ns.TIERS[i - 1] and ns.TIERS[i - 1].from - 1 or nil }
+        end
+    end
+    for _, r in ipairs(rows) do
+        local key = (mode == "slot" and r.slot) or (mode == "line" and r.line) or ns.TierOf(r.learn)
+        local b = by[key]
+        if not b then
+            b = { kind = mode, key = key, rows = {}, known = 0 }
+            by[key] = b
+        end
+        b.rows[#b.rows + 1] = r
+        if ns.GOT[r.state] then b.known = b.known + 1 end
+    end
+    local out = {}
+    for _, key in ipairs(order) do
+        if by[key] and #by[key].rows > 0 then out[#out + 1] = by[key] end
+    end
+    return out
 end
 
 -- The slots a profession's list has, in window order: { { key, count }, ... }.

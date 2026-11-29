@@ -1,32 +1,48 @@
 -- The window: a database to look things up in, so as much as fits shows on one screen (owner's
--- request of 2026-11-29): the filters are drop-down lists on one row, the list is one-line rows
--- in two columns, everything else about a row is on the mouse and, for the chosen one, in the
--- strip under the list. It only shows what Core.lua worked out.
+-- request of 2026-11-29). The list is cut into blocks (a slot, a skill tier, a profession, a
+-- standing) of one-line rows in three columns: a block's head says what its rows share, so a
+-- row keeps only its own words. A slot is a row of chips, the other filters are drop-down
+-- lists, the marks are named in the line under the list, and a click opens the chosen row in a
+-- panel of three zones there. It only shows what Core.lua worked out.
 
 local _, ns = ...
 local L = ns.L
 local S = ns.Skin
 local TI = "Interface\\Icons\\"
 
-local frame, tabs, search, countText
+local frame, tabs, search, countText, insp
 local drops = {}
 local pages = {}
 local current = 1
 local find = ""
 
-local LINE_H, STRIP_H = 20, 66           -- a line of the list; the chosen row's strip
-local SRC_W = 104                         -- the source column of a cell
+-- Sizes, in units of the window (S.WIDE_W by S.DOCK_H).
+local D = { LINE = 20, HEAD = 22, GAP = 5, BAR = 10, CHIP = 24, CHIPS = 32, LEGEND = 20, INSPECT = 112,
+            ROW_GAP = 8, ZONE_A = 276, ZONE_C = 214, ZONE_C2 = 250, PAD = 6, TOP = 74, WHEEL = 60 }
+local LIST_W = S.WIDE_W - 2 * S.PAD - 2 * D.PAD                    -- the inside of the list's card
+local BOX_W = LIST_W - D.BAR - 2                                    -- a block
+local PAGE_H = S.DOCK_H - S.HEADER_H - 2 * S.PAD - D.TOP            -- a page under the filters
 local MENU_ROW, MENU_ROWS = 24, 16        -- a drop-down list: a row's height, rows in a column
 local MARK = { good = S.GOOD, wait = S.WARN, bad = S.BAD }
 local WISH_ICON = TI .. "INV_Misc_Note_01"
-local ACT_ICON = { map = TI .. "INV_Misc_Map_01", link = TI .. "INV_Misc_Book_09", wish = WISH_ICON }
+local ACT_ICON = { map = TI .. "INV_Misc_Map_01", wish = WISH_ICON, other = TI .. "INV_Misc_Bag_10",
+                   price = TI .. "INV_Misc_Coin_02" }
 local PAGE_ICON = { TI .. "INV_Scroll_03", TI .. "INV_BannerPVP_02", WISH_ICON }
 local FILTER_ICON = { all = S.TAB.list, miss = TI .. "INV_Misc_QuestionMark", can = TI .. "INV_Misc_Coin_02" }
-local BAND_COLOR = { open = S.GOOD, next = S.WARN, closed = S.FAINT }
+local WHITE = "Interface\\Buttons\\WHITE8X8"
+local RING, BOW = (S.ROUND:gsub("Round$", "Ring4")), (S.ROUND:gsub("Round$", "Ring2"))
+local WISH_STAR = "Interface\\AddOns\\Gulli-Treasury\\Art\\Star"    -- our own star, tinted gold: a wish
+local FAV_STAR = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1" -- the game's star mark: a favourite
+local SELECTED = { S.FILL[1], S.FILL[2], S.FILL[3], 0.36 }
+-- A standing's own colour, for the disc at its block.
+local STANDING_COLOR = { [4] = { 0.85, 0.75, 0.25, 1 }, [5] = { 0.50, 0.79, 0.29, 1 }, [6] = { 0.25, 0.72, 0.54, 1 },
+                         [7] = { 0.25, 0.62, 0.85, 1 }, [8] = { 0.69, 0.44, 0.91, 1 } }
+-- The colours a recipe has in the profession window, for its four skill levels.
+local SKILL_COLOR = { { 1, 0.5, 0.25, 1 }, { 1, 1, 0, 1 }, { 0.25, 0.75, 0.25, 1 }, { 0.56, 0.56, 0.56, 1 } }
 
-local profP = {}        -- line, slot, selected (a recipe's spell)
-local repP = {}         -- faction, line, selected (an item)
-local wishP = {}        -- selected (a wish key)
+local profP = { cols = 3 }      -- line, slot, selected (a wish key)
+local repP = { cols = 3 }       -- faction, line, selected
+local wishP = { cols = 2 }      -- selected
 
 local function colour(text, c) return S.Hex(c) .. text .. "|r" end
 local function number(n)
@@ -145,42 +161,134 @@ function ns.BehindMap()
     end
 end
 
+-- A text's width; the fake clients of the tests measure nothing, so a guess stands in.
+local ruler
+local widths, widthsN = {}, 0
+local function measure(text, size, face)
+    text = tostring(text or "")
+    if text == "" then return 0 end
+    local key = (size or 12) .. (face or "") .. text
+    if widths[key] then return widths[key] end
+    if not ruler then
+        ruler = S.Text(frame or UIParent, 12)
+        ruler:Hide()
+    end
+    S.SetFont(ruler, size or 12, nil, face or "body")
+    ruler:SetText(text)
+    local w = tonumber((ruler:GetStringWidth())) or 0
+    if w <= 0 then
+        local plain = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", "xx")
+        w = #plain * 6.5
+    end
+    w = math.ceil(w)
+    -- names that are still loading change, so the cache is thrown away when it grows
+    if widthsN > 4000 then widths, widthsN = {}, 0 end
+    widths[key], widthsN = w, widthsN + 1
+    return w
+end
+
+-- Marks ---------------------------------------------------------------------------------------------
+-- A state shows by its shape, so it reads without its colour: a tick is "learned" or "you have
+-- it", a dot "can get now", a ring "locked" (skill, reputation or currency short), a padlock a
+-- standing that is still closed.
+
+local MARK_OF = { known = "check", have = "check", alt = "check", can = "dot", skill = "ring", rep = "ring",
+                  cost = "ring" }
+local MARK_COLOR = { check = S.GOOD, dot = S.WARN, ring = S.BAD, lock = S.FAINT }
+function ns.MarkOf(state)
+    local kind = MARK_OF[state]
+    return kind, kind and MARK_COLOR[kind] or nil
+end
+
+local function newMark(parent)
+    local m = CreateFrame("Frame", nil, parent)
+    m:SetSize(12, 12)
+    local function line(x1, y1, x2, y2)
+        local l = m:CreateLine(nil, "OVERLAY")
+        l:SetThickness(1.6)
+        l:SetStartPoint("TOPLEFT", m, x1, y1)
+        l:SetEndPoint("TOPLEFT", m, x2, y2)
+        return l
+    end
+    local function shape(file, w, h)
+        local t = m:CreateTexture(nil, "OVERLAY")
+        t:SetTexture(file)
+        t:SetSize(w, h)
+        return t
+    end
+    m.tick = { line(1.5, -6.5, 4.5, -9.5), line(4.5, -9.5, 10.5, -3) }
+    m.dot = shape(S.ROUND, 8, 8)
+    m.dot:SetPoint("CENTER")
+    m.ring = shape(RING, 10, 10)
+    m.ring:SetPoint("CENTER")
+    m.body = shape(WHITE, 8, 6)
+    m.body:SetPoint("BOTTOM", 0, 1)
+    m.bow = shape(BOW, 6, 4)
+    m.bow:SetTexCoord(0, 1, 0, 0.5)
+    m.bow:SetPoint("BOTTOM", m.body, "TOP", 0, 0)
+    function m:Set(kind, c)
+        c = c or MARK_COLOR[kind] or S.MUTED
+        self.kind = kind
+        for _, l in ipairs(self.tick) do
+            l:SetShown(kind == "check")
+            l:SetColorTexture(c[1], c[2], c[3], 1)
+        end
+        self.dot:SetShown(kind == "dot")
+        self.ring:SetShown(kind == "ring")
+        self.body:SetShown(kind == "lock")
+        self.bow:SetShown(kind == "lock")
+        for _, t in ipairs({ self.dot, self.ring, self.body, self.bow }) do t:SetVertexColor(c[1], c[2], c[3], 1) end
+    end
+    m:Set(nil)
+    return m
+end
 
 -- What a row is --------------------------------------------------------------------------------------
--- A view is one cell of the list: { recipe or entry, name, icon, src, num, numColor, dot, dim,
--- lineIcon, key, state, arg }.
+-- A view is one cell of the list: { recipe or entry, key (its wish key), state, arg } and, once
+-- it is drawn, what the cell shows (label, icon, num, price, mark...). The list holds every
+-- recipe of the game, so a view is worked out only when its cell comes into sight.
 
-local function recipeView(r, state, arg)
-    state, arg = state or r.state, arg or r.arg
-    local _, c, m = ns.StateText(state, arg)
-    local src = ns.Source(r)
-    local name = ns.RecipeName(r)
-    if r.item > 0 then name = S.QualityHex(ns.ItemQuality(r.item)) .. name .. "|r" end
-    local rank = ns.Rank(r.line)
-    return { recipe = r, name = name, icon = ns.RecipeIcon(r),
-             -- a cell has room for the faction alone; its standing is in the tooltip
-             src = S.IconTag(ns.KIND_ICON[r.kind], 12) .. " "
-                 .. ((src.kind == "rep" and src.faction) and ns.Standing(src.faction).name or ns.SourceText(src)),
-             num = tostring(r.learn), numColor = rank > 0 and (rank >= r.learn and S.GOOD or S.BAD) or S.MUTED,
-             dot = m and c or nil, dim = ns.GOT[state], lineIcon = ns.LINE_ICON[r.line],
-             key = ns.WishKey(r), state = state, arg = arg }
+local function newView(x, state, arg)
+    if x.reagents then return { recipe = x, key = ns.WishKey(x), state = state or x.state, arg = arg or x.arg } end
+    return { entry = x, key = ns.WishKey(x), state = state or x.state }
 end
-local function entryView(e, state)
-    state = state or e.state
-    local _, c, m = ns.StateText(state, e)
-    local r = e.spell > 0 and ns.bySpell[e.spell] or nil
-    local src
+
+-- v.main: the beginning the enchants of the view's block share (ns.MainPrefix), false for none.
+local function decorate(v)
+    if v.ready then return v end
+    v.ready = true
+    local e = v.entry
+    -- a pattern a faction sells shows as what it teaches to make, not as "Schematic: ..."
+    local r = v.recipe or (e and e.spell > 0 and ns.bySpell[e.spell]) or nil
+    local name, extra, quality
     if r then
-        src = ns.LineName(e.line) .. " " .. r.learn
+        name, extra = ns.ShortName(r, v.main)
+        if ns.IsEnchant(r) then name = S.Cap(name) end
+        v.icon = ns.RecipeIcon(r)
+        v.full = ns.RecipeName(r)
+        if r.item > 0 then quality = ns.ItemQuality(r.item) end
+        local rank = ns.Rank(r.line)
+        v.num = tostring(r.learn)
+        v.numBad = rank > 0 and rank < r.learn
+        v.lineIcon = ns.LINE_ICON[r.line]
     else
-        src = L["KIND_" .. e.kind:upper()]
-        if e.kind == "gear" and e.slot then src = L["SLOT_" .. e.slot:upper()] end
+        name = ns.ItemName(e.item)
+        v.icon, v.full, quality = ns.ItemIcon(e.item), name, ns.ItemQuality(e.item)
     end
-    return { entry = e, name = S.QualityHex(ns.ItemQuality(e.item)) .. ns.ItemName(e.item) .. "|r",
-             icon = ns.ItemIcon(e.item), src = src, num = ns.CostText(e.cost, e.cur) or "", numColor = S.TEXT,
-             dot = m and c or nil, dim = ns.GOT[state], lineIcon = r and ns.LINE_ICON[e.line] or nil,
-             key = ns.WishKey(e), state = state }
+    v.made = r
+    v.label = (quality and (S.QualityHex(quality) .. name .. "|r") or name)
+        .. (extra and ("  " .. colour(extra, S.FAINT)) or "")
+    v.name = quality and (S.QualityHex(quality) .. v.full .. "|r") or v.full
+    if v.recipe then v.kindIcon = ns.KIND_ICON[r.kind] end
+    if e and e.cost > 0 then
+        v.price = e.cur > 0 and number(e.cost) or S.MoneyText(e.cost, true)
+        v.priceBad = v.state == "cost"
+    end
+    v.mark, v.markColor = ns.MarkOf(v.state)
+    v.dim = ns.GOT[v.state]
+    return v
 end
+
 
 -- Everything about a view, as lines { label, value, colour }, its place on the map and its reagents.
 local function recipeFacts(r, state, arg)
@@ -296,6 +404,10 @@ local function showTip(self)
                 have .. "/" .. mat[2], 1, 1, 1, c[1], c[2], c[3])
         end
     end
+    if rawget(self, "tipClicks") then
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine(L.TIP_CLICKS, S.FAINT[1], S.FAINT[2], S.FAINT[3], true)
+    end
     GameTooltip:Show()
 end
 local function tipOn(f, v, anchor)
@@ -322,7 +434,7 @@ end
 -- Drop-down lists -------------------------------------------------------------------------------------
 -- One menu for every filter: a frame of UIParent over everything (the hub is a toplevel window
 -- whose level climbs, so a child of the window would end up under its cards). A long list
--- (the slots, the factions) breaks into columns, so it never scrolls.
+-- (the factions) breaks into columns, so it never scrolls.
 
 local menu, openMenu
 local function closeMenu() if menu and menu:IsShown() then menu:Hide() end end
@@ -454,9 +566,14 @@ local function dropdown(parent, width, tip, items)
         t:SetSize(width, 1)
         t:SetPoint("TOP", 0, 1 - i)
     end
+    -- at the right: the skill of the chosen profession, the standing with the chosen faction
+    b.right = S.Text(b, 12, S.GOLD_DIM)
+    b.right:SetPoint("RIGHT", b.arrow, "LEFT", -6, 0)
+    b.right:SetJustifyH("RIGHT")
+    b.right:SetWordWrap(false)
     b.text = S.Text(b, 12)
     b.text:SetPoint("LEFT", b.icon, "RIGHT", 6, 0)
-    b.text:SetPoint("RIGHT", b.arrow, "LEFT", -5, 0)
+    b.text:SetPoint("RIGHT", b.right, "LEFT", -5, 0)
     b.text:SetJustifyH("LEFT")
     b.text:SetWordWrap(false)
     b.items = items
@@ -465,45 +582,136 @@ local function dropdown(parent, width, tip, items)
     b:SetScript("OnEnter", function(self) S.SetBorder(self, S.Accent()) end)
     b:SetScript("OnLeave", function(self) S.SetBorder(self, S.LINE) end)
     textTip(b)
-    function b:Set(text, icon)
+    function b:Set(text, icon, right, color)
         self.text:SetText(text)
         self.icon:SetIcon(icon)
-        self.tip2 = text
+        self.right:SetText(right or "")
+        self.right:SetTextColor(unpack(color or S.GOLD_DIM))
+        self.tip2 = (right and right ~= "") and (text .. ", " .. right) or text
     end
     return b
 end
 
--- The list ------------------------------------------------------------------------------------------
--- One-line rows in two columns, like a loot table. Only the lines in view have frames: the list
--- holds hundreds of recipes, and the wheel or the bar moves which of them those frames show.
 
-local function buildCell(line, P)
-    local c = CreateFrame("Button", nil, line)
+-- Chips --------------------------------------------------------------------------------------------
+-- The slots of a profession (on Reputations: the professions of a faction's patterns) as one row
+-- of round chips with their counts. When they do not fit with their names, only the chosen chip
+-- and "All" keep a name, then the chips move closer, then the chosen one loses its name too:
+-- an icon alone still says its slot on the mouse.
+
+local function buildChips(parent)
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetSize(LIST_W, D.CHIP)
+    f.pool = {}
+    local function chip(i)
+        local b = f.pool[i]
+        if b then return b end
+        b = CreateFrame("Button", nil, f)
+        b:SetHeight(D.CHIP)
+        -- the row is higher than the chip, so a finger finds it
+        if b.SetHitRectInsets then b:SetHitRectInsets(0, 0, -4, -4) end
+        S.Box(b, S.CLEAR, S.CLEAR, 11)
+        b.icon = S.IconBox(b, 16)
+        b.label = S.Text(b, 12)
+        b.label:SetWordWrap(false)
+        b.count = S.Text(b, 12, S.FAINT)
+        b.count:SetWordWrap(false)
+        b:SetScript("OnEnter", function(self)
+            if self.it and not self.it.on then S.Fill(self, S.RAISED_HOVER) end
+        end)
+        b:SetScript("OnLeave", function(self)
+            if self.it and not self.it.on then S.Fill(self, { 1, 1, 1, 0.03 }) end
+        end)
+        b:SetScript("OnClick", function(self)
+            hideTip()
+            if self.it and self.it.pick then self.it.pick() end
+        end)
+        textTip(b)
+        f.pool[i] = b
+        return b
+    end
+    -- items: { { key, label, icon, count, on, all (the "All" chip), pick } }.
+    function f:Set(items)
+        self.items = items
+        local function lay(level, apply)
+            local pad, gap = level >= 3 and 4 or 6, level >= 3 and 3 or 4
+            local x = 0
+            for i, it in ipairs(items) do
+                local label = level == 1 or it.all or (it.on and level < 4)
+                local count = it.count ~= nil and (level <= 2 or it.all or it.on)
+                local lw = label and measure(it.label) or 0
+                local cw = count and measure(tostring(it.count)) or 0
+                local w = pad + 16 + (label and 5 + lw or 0) + (count and 4 + cw or 0) + pad + ((label or count) and 2 or 0)
+                if apply then
+                    local b = chip(i)
+                    b.it, b.tip, b.tip2 = it, it.label, it.count and L.COUNT:format(it.count) or nil
+                    b:SetWidth(w)
+                    b:ClearAllPoints()
+                    b:SetPoint("LEFT", x, 0)
+                    b.icon:ClearAllPoints()
+                    b.icon:SetPoint("LEFT", pad, 0)
+                    b.icon:SetIcon(it.icon)
+                    b.label:SetShown(label)
+                    b.label:ClearAllPoints()
+                    b.label:SetPoint("LEFT", b.icon, "RIGHT", 5, 0)
+                    b.label:SetText(it.label)
+                    b.label:SetTextColor(unpack(it.on and S.TEXT or S.MUTED))
+                    b.count:SetShown(count)
+                    b.count:ClearAllPoints()
+                    b.count:SetPoint("LEFT", b.icon, "RIGHT", (label and 5 + lw or 0) + 4, 0)
+                    b.count:SetText(it.count and tostring(it.count) or "")
+                    S.Fill(b, it.on and SELECTED or { 1, 1, 1, 0.03 })
+                    S.SetBorder(b, it.on and S.FILL_EDGE or S.CLEAR)
+                    b:Show()
+                end
+                x = x + w + gap
+            end
+            return x - gap
+        end
+        local level = 1
+        while level < 4 and lay(level) > LIST_W do level = level + 1 end
+        self.level = level
+        lay(level, true)
+        for i = #items + 1, #self.pool do self.pool[i]:Hide() end
+    end
+    return f
+end
+
+-- The list ------------------------------------------------------------------------------------------
+-- Blocks under each other on one sheet behind a clipping window; the wheel and the bar move the
+-- sheet by pixels. A block is a box with a head and its rows in columns. Only the cells in sight
+-- have frames: the list holds hundreds of recipes.
+
+local function newCell(g, P)
+    local c = CreateFrame("Button", nil, g.sheet)
+    c:SetFrameLevel((tonumber(g.sheet:GetFrameLevel()) or 0) + 3)
+    c:SetHeight(D.LINE)
     S.Box(c, S.CLEAR, S.CLEAR, S.R_SM)
     c.icon = S.IconBox(c, 16)
     c.icon:SetPoint("LEFT", 3, 0)
-    c.wish = c:CreateTexture(nil, "OVERLAY")
-    c.wish:SetTexture(WISH_ICON)
-    c.wish:SetSize(10, 10)
-    c.wish:SetPoint("BOTTOMRIGHT", c.icon, "BOTTOMRIGHT", 4, -2)
-    c.dot = c:CreateTexture(nil, "OVERLAY")
-    c.dot:SetTexture(S.ROUND)
-    c.dot:SetSize(8, 8)
-    c.dot:SetPoint("RIGHT", -5, 0)
-    c.num = S.Text(c, 12, S.MUTED)
-    c.num:SetPoint("RIGHT", -18, 0)
-    c.num:SetWidth(P.numW)
-    c.num:SetJustifyH("RIGHT")
-    c.num:SetWordWrap(false)
-    c.src = S.Text(c, 12, S.MUTED)
-    c.src:SetPoint("RIGHT", c.num, "LEFT", -6, 0)
-    c.src:SetWidth(P.srcW or SRC_W)
-    c.src:SetJustifyH("LEFT")
-    c.src:SetWordWrap(false)
-    c.prof = c:CreateTexture(nil, "ARTWORK")
-    c.prof:SetSize(14, 14)
-    c.prof:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    c.prof:SetPoint("RIGHT", c.src, "LEFT", -4, 0)
+    c.star = c.icon:CreateTexture(nil, "OVERLAY")
+    c.star:SetTexture(WISH_STAR)
+    c.star:SetVertexColor(S.GOLD[1], S.GOLD[2], S.GOLD[3], 1)
+    c.star:SetSize(11, 11)
+    c.star:SetPoint("CENTER", c.icon, "TOPLEFT", 2, -2)
+    c.mark = newMark(c)
+    c.mark:SetPoint("RIGHT", -4, 0)
+    local function right(color)
+        local t = S.Text(c, 12, color)
+        t:SetJustifyH("RIGHT")
+        t:SetWordWrap(false)
+        return t
+    end
+    c.price, c.num, c.note = right(S.GOLD_DIM), right(S.FAINT), right(S.MUTED)
+    c.num:SetWidth(24)
+    local function small()
+        local t = c:CreateTexture(nil, "ARTWORK")
+        t:SetSize(14, 14)
+        t:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        S.RoundMask(c, t)
+        return t
+    end
+    c.kind, c.prof = small(), small()
     c.name = S.Text(c, 12)
     c.name:SetPoint("LEFT", c.icon, "RIGHT", 5, 0)
     c.name:SetJustifyH("LEFT")
@@ -514,199 +722,497 @@ local function buildCell(line, P)
     c:SetScript("OnLeave", function(self)
         if self.view and self.view.key ~= P.selected then S.Fill(self, S.CLEAR) end
     end)
-    c:SetScript("OnClick", function(self)
-        if self.view then P.selected = self.view.key; ns.Refresh() end
-    end)
+    if c.RegisterForClicks then c:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+    c:SetScript("OnClick", function(self, button) ns.ClickRow(P, self.view, button) end)
+    rawset(c, "tipClicks", true)
     return c
 end
 
-local function fillCell(c, v, P)
+local function fillCell(c, v, P, b)
+    decorate(v)
     c.view = v
-    c:SetShown(v ~= nil)
-    if not v then return end
-    S.Fill(c, v.key == P.selected and { S.FILL[1], S.FILL[2], S.FILL[3], 0.34 } or S.CLEAR)
+    local on = v.key == P.selected
+    S.Fill(c, on and SELECTED or S.CLEAR)
+    S.SetBorder(c, on and S.FILL_EDGE or S.CLEAR)
     tipOn(c, v)
     c.icon:SetIcon(v.icon)
-    c.icon:SetAlpha(v.dim and 0.55 or 1)
-    c.wish:SetShown(ns.Wished(v.recipe or v.entry))
-    c.dot:SetShown(v.dot ~= nil)
-    if v.dot then c.dot:SetVertexColor(v.dot[1], v.dot[2], v.dot[3], 1) end
-    c.num:SetText(v.num)
-    c.num:SetTextColor(unpack(v.numColor or S.MUTED))
-    c.src:SetText(v.src)
+    c.icon:SetAlpha(v.dim and 0.6 or 1)
+    c.star:SetShown(ns.Wished(v.recipe or v.entry))
+    c.mark:Set(v.mark, v.markColor)
+    -- from the right edge: the mark, the price, the skill, the note, the source and the profession
+    local x = -20
+    c.price:SetShown(P.priceW ~= nil)
+    if P.priceW then
+        c.price:SetPoint("RIGHT", x, 0)
+        c.price:SetWidth(P.priceW)
+        c.price:SetText(v.price or "")
+        c.price:SetTextColor(unpack(v.priceBad and S.BAD or S.GOLD_DIM))
+        x = x - P.priceW - 6
+    end
+    c.num:SetShown(P.skill == true)
+    if P.skill then
+        c.num:SetPoint("RIGHT", x, 0)
+        c.num:SetText(v.num or "")
+        c.num:SetTextColor(unpack(v.numBad and S.BAD or S.FAINT))
+        x = x - 28
+    end
+    c.note:SetShown(P.noteW ~= nil)
+    if P.noteW then
+        c.note:SetPoint("RIGHT", x, 0)
+        c.note:SetWidth(P.noteW)
+        c.note:SetText(v.note or "")
+        x = x - P.noteW - 6
+    end
+    local kind = P.showKind and v.kindIcon or nil
+    c.kind:SetShown(kind ~= nil)
+    if kind then
+        c.kind:SetTexture(kind)
+        c.kind:SetPoint("RIGHT", x, 0)
+        x = x - 18
+    end
     local prof = P.showProf and v.lineIcon or nil
     c.prof:SetShown(prof ~= nil)
-    if prof then c.prof:SetTexture(prof) end
-    c.name:SetPoint("RIGHT", prof and c.prof or c.src, "LEFT", -5, 0)
-    c.name:SetText(v.name)
-    c.name:SetAlpha(v.dim and 0.7 or 1)
+    if prof then
+        c.prof:SetTexture(prof)
+        c.prof:SetPoint("RIGHT", x, 0)
+        x = x - 18
+    end
+    c.name:SetPoint("RIGHT", x - 2, 0)
+    c.name:SetText(v.label)
+    c.name:SetAlpha(v.dim and 0.6 or 1)
+    c:SetAlpha(b.dimmed and 0.5 or 1)
+    c:Show()
 end
 
-local function buildLine(g, P, i)
-    local f = CreateFrame("Frame", nil, g)
-    f:SetHeight(LINE_H)
-    f:SetPoint("TOPLEFT", 0, -(i - 1) * LINE_H)
-    f:SetPoint("TOPRIGHT", -10, -(i - 1) * LINE_H)
+local function newBox(g)
+    local f = CreateFrame("Frame", nil, g.sheet)
+    f:SetFrameLevel((tonumber(g.sheet:GetFrameLevel()) or 0) + 1)
+    S.Box(f, { 1, 1, 1, 0.02 }, S.LINE, S.R_MD)
+    local h = CreateFrame("Frame", nil, f)
+    h:SetPoint("TOPLEFT", 1, -1)
+    h:SetPoint("TOPRIGHT", -1, -1)
+    h:SetHeight(D.HEAD - 1)
+    S.Box(h, { 1, 0.925, 0.784, 0.05 }, S.CLEAR, S.R_SM, "top")
+    f.head = h
     f.rule = S.Divider(f)
-    f.rule:SetPoint("BOTTOMLEFT")
-    f.rule:SetPoint("BOTTOMRIGHT")
     f.rule:SetHeight(1)
-    f.head = S.Text(f, 12, S.GOLD_DIM, nil, "bold")
-    f.head:SetPoint("LEFT", 6, 0)
-    f.head:SetJustifyH("LEFT")
-    f.head:SetWordWrap(false)
-    f.band = S.Text(f, 12, S.MUTED)
-    f.band:SetPoint("RIGHT", -8, 0)
-    f.band:SetJustifyH("RIGHT")
-    f.band:SetWordWrap(false)
-    f.head:SetPoint("RIGHT", f.band, "LEFT", -8, 0)
-    f.cells = { buildCell(f, P), buildCell(f, P) }
-    f.cells[1]:SetPoint("TOPLEFT", 0, 0)
-    f.cells[1]:SetPoint("BOTTOMRIGHT", f, "BOTTOM", -4, 1)
-    f.cells[2]:SetPoint("TOPLEFT", f, "TOP", 4, 0)
-    f.cells[2]:SetPoint("BOTTOMRIGHT", 0, 1)
+    f.rule:SetPoint("TOPLEFT", 1, -D.HEAD)
+    f.rule:SetPoint("TOPRIGHT", -1, -D.HEAD)
+    f.cuts = {}
+    for i = 1, 2 do
+        f.cuts[i] = S.Divider(f)
+        f.cuts[i]:SetWidth(1)
+    end
+    f.icon = S.IconBox(h, 16)
+    f.icon:SetPoint("LEFT", 5, 0)
+    f.disc = S.Circle(h, 10, S.MUTED, "ARTWORK")
+    f.disc:SetPoint("LEFT", 8, 0)
+    f.sign = newMark(h)
+    f.sign:SetPoint("LEFT", 7, 0)
+    f.title = S.Text(h, 12, S.GOLD_DIM, nil, "bold")
+    f.title:SetPoint("LEFT", 27, 0)
+    f.title:SetWordWrap(false)
+    f.right = S.Text(h, 12, S.MUTED)
+    f.right:SetPoint("RIGHT", -8, 0)
+    f.right:SetJustifyH("RIGHT")
+    f.right:SetWordWrap(false)
+    f.rmark = newMark(h)
+    f.rmark:SetPoint("RIGHT", f.right, "LEFT", -4, 0)
+    f.bar = S.Progress(h, 6)
+    f.bar:SetWidth(110)
+    f.bar:SetPoint("RIGHT", f.right, "LEFT", -8, 0)
     return f
 end
 
-local function buildGrid(parent, P)
-    local g = CreateFrame("Frame", nil, parent)
-    g.lines, g.slots, g.offset = {}, {}, 0
-    g.mid = S.Divider(g)
-    g.mid:SetWidth(1)
-    g.mid:SetPoint("TOP", -5, 0)
-    g.mid:SetPoint("BOTTOM", -5, 0)
-    local bar = CreateFrame("Slider", nil, g)
+-- b: { title, count, icon | disc (a colour) | sign (a mark), right, rightColor, rmark, share
+-- (a bar, 0..1), accent, dimmed, main, views }.
+local function fillBox(f, b, g)
+    for i, t in ipairs(f.cuts) do
+        t:SetShown(i < g.cols)
+        t:ClearAllPoints()
+        t:SetPoint("TOPLEFT", math.floor(g.colW * i), -D.HEAD - 1)
+        t:SetPoint("BOTTOMLEFT", math.floor(g.colW * i), 1)
+    end
+    f.icon:SetShown(b.icon ~= nil)
+    if b.icon then f.icon:SetIcon(b.icon) end
+    f.disc:SetShown(b.disc ~= nil)
+    if b.disc then f.disc:SetVertexColor(b.disc[1], b.disc[2], b.disc[3], b.dimmed and 0.6 or 1) end
+    f.sign:Set(b.sign, b.signColor)
+    -- one text, so the count never sits on the title whatever the font measures
+    f.title:SetText(S.Upper(b.title or "") .. (b.count and ("  " .. colour(b.count, S.FAINT)) or ""))
+    f.title:SetTextColor(unpack(b.dimmed and S.FAINT or S.GOLD_DIM))
+    f.right:SetText(b.right or "")
+    f.right:SetTextColor(unpack(b.rightColor or S.MUTED))
+    f.rmark:Set(b.rmark, b.rmarkColor)
+    f.bar:SetShown(b.share ~= nil)
+    if b.share then f.bar:Set(b.share, S.GOOD) end
+    S.SetBorder(f, b.accent and S.EDGE or S.LINE)
+    f:Show()
+end
+
+local function buildList(card, P)
+    local g = CreateFrame("Frame", nil, card)
+    if g.SetClipsChildren then g:SetClipsChildren(true) end
+    g.blocks, g.cells, g.boxes = {}, {}, {}
+    g.offset, g.total, g.shown = 0, 0, 0
+    g.cols, g.colW = P.cols, BOX_W / P.cols
+    g.sheet = CreateFrame("Frame", nil, g)
+    g.sheet:SetSize(BOX_W, 1)
+    g.sheet:SetPoint("TOPLEFT")
+    local bar = CreateFrame("Slider", nil, card)
     bar:SetWidth(6)
-    bar:SetPoint("TOPRIGHT")
-    bar:SetPoint("BOTTOMRIGHT")
     bar:SetOrientation("VERTICAL")
     S.Box(bar, { 1, 1, 1, 0.03 }, S.CLEAR, 3)
     local thumb = bar:CreateTexture(nil, "OVERLAY")
-    thumb:SetTexture("Interface\\Buttons\\WHITE8X8")
+    thumb:SetTexture(WHITE)
     thumb:SetVertexColor(1, 1, 1, 0.22)
     thumb:SetSize(6, 40)
     bar:SetThumbTexture(thumb)
     bar:SetMinMaxValues(0, 0)
     bar:SetValueStep(1)
     g.bar = bar
-    -- how many lines fit
-    function g:Rows()
-        local h = self:GetHeight()
-        if type(h) ~= "number" or h < LINE_H then h = 400 end
-        return math.max(1, math.floor(h / LINE_H))
+    -- The list's place in its card: under the chips when they show.
+    function g:Place()
+        local top = P.chipsOn and (D.CHIPS + 4) or 5
+        self:ClearAllPoints()
+        self:SetPoint("TOPLEFT", card, "TOPLEFT", D.PAD, -top)
+        self:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -(D.PAD + D.BAR + 2), 5)
+        bar:ClearAllPoints()
+        bar:SetPoint("TOPRIGHT", card, "TOPRIGHT", -D.PAD, -top)
+        bar:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -D.PAD, 5)
+    end
+    -- How high the window on the sheet is. Counted from the page's fixed sizes, not asked of the
+    -- frame, which answers only once the game laid it out.
+    function g:ViewH()
+        return PAGE_H - (P.bottom or D.LEGEND) - D.ROW_GAP - (P.chipsOn and (D.CHIPS + 4) or 5) - 5
     end
     function g:Paint()
-        local n = self:Rows()
-        for i = 1, n do
-            local f = self.slots[i]
+        -- two lines more than counted, should the game give the list a little more room
+        local top, bottom = self.offset, self.offset + self:ViewH() + 2 * D.LINE
+        self.sheet:ClearAllPoints()
+        self.sheet:SetPoint("TOPLEFT", self, "TOPLEFT", 0, self.offset)
+        self.sheet:SetHeight(math.max(1, self.total))
+        local k = 0
+        for i, b in ipairs(self.blocks) do
+            local f = self.boxes[i]
             if not f then
-                f = buildLine(self, P, i)
-                self.slots[i] = f
+                f = newBox(self)
+                self.boxes[i] = f
             end
-            local line = self.lines[self.offset + i]
-            f:SetShown(line ~= nil)
-            if line then
-                local plain = line.head == nil
-                f.head:SetShown(not plain)
-                f.band:SetShown(not plain)
-                fillCell(f.cells[1], plain and line[1] or nil, P)
-                fillCell(f.cells[2], plain and line[2] or nil, P)
-                if not plain then
-                    f.head:SetText(line.head)
-                    f.head:SetTextColor(unpack(line.here and S.Accent() or S.GOLD_DIM))
-                    f.band:SetText(line.band or "")
-                    f.band:SetTextColor(unpack(line.bandColor or S.MUTED))
+            f:ClearAllPoints()
+            f:SetPoint("TOPLEFT", 0, -b.y)
+            f:SetSize(BOX_W, b.h)
+            fillBox(f, b, self)
+            if b.y + b.h > top and b.y < bottom then
+                local first = math.max(1, math.floor((top - b.y - D.HEAD) / D.LINE) + 1)
+                local last = math.min(b.lines, math.ceil((bottom - b.y - D.HEAD) / D.LINE))
+                for line = first, last do
+                    for col = 1, self.cols do
+                        local v = b.views[(line - 1) * self.cols + col]
+                        if v then
+                            k = k + 1
+                            local c = self.cells[k]
+                            if not c then
+                                c = newCell(self, P)
+                                self.cells[k] = c
+                            end
+                            local x = math.floor(self.colW * (col - 1)) + 1
+                            c:ClearAllPoints()
+                            c:SetPoint("TOPLEFT", x, -(b.y + D.HEAD + (line - 1) * D.LINE))
+                            c:SetWidth(math.floor(self.colW * col) - x)
+                            fillCell(c, v, P, b)
+                        end
+                    end
                 end
             end
         end
-        for i = n + 1, #self.slots do self.slots[i]:Hide() end
+        self.shown = k
+        for i = k + 1, #self.cells do
+            self.cells[i]:Hide()
+            self.cells[i].view = nil
+        end
+        for i = #self.blocks + 1, #self.boxes do self.boxes[i]:Hide() end
     end
     function g:Scroll(to)
-        local max = math.max(0, #self.lines - self:Rows())
+        local view = self:ViewH()
+        local max = math.max(0, self.total - view)
         to = math.max(0, math.min(max, math.floor(to + 0.5)))
         bar:SetMinMaxValues(0, max)
         bar:SetShown(max > 0)
-        if max > 0 then thumb:SetHeight(math.max(24, math.floor(self:Rows() * LINE_H * self:Rows() / #self.lines))) end
+        if max > 0 then thumb:SetHeight(math.max(24, math.floor(view * view / self.total))) end
         if to ~= self.offset or self.dirty then
             self.offset, self.dirty = to, nil
             self:Paint()
         end
         if bar:GetValue() ~= to then bar:SetValue(to) end
     end
-    -- views: the cells in order, with { head = text, band, bandColor, here } lines between them.
-    function g:SetData(views, keep)
-        local lines, open = {}, nil
-        for _, v in ipairs(views) do
-            if v.head then
-                lines[#lines + 1] = v
-                open = nil
-            elseif open then
-                open[2] = v
-                open = nil
-            else
-                open = { v }
-                lines[#lines + 1] = open
+    -- keep: the list stays where it was scrolled to. cols: the columns of this data (a page
+    -- whose names are long shows two).
+    function g:SetData(blocks, keep, cols)
+        self.cols = cols or P.cols
+        self.colW = BOX_W / self.cols
+        local y = 0
+        for _, b in ipairs(blocks) do
+            b.y, b.lines = y, math.ceil(#b.views / self.cols)
+            b.h = D.HEAD + b.lines * D.LINE + 2
+            y = y + b.h + D.GAP
+        end
+        self.blocks, self.total, self.dirty = blocks, math.max(0, y - D.GAP), true
+        self:Scroll(keep and self.offset or 0)
+    end
+    -- Brings the row of a key into sight (the panel under the list just took some of its room).
+    function g:Reveal(key)
+        for _, b in ipairs(self.blocks) do
+            for i, v in ipairs(b.views) do
+                if v.key == key then
+                    local y = b.y + D.HEAD + (math.ceil(i / self.cols) - 1) * D.LINE
+                    if y + D.LINE > self.offset + self:ViewH() then self:Scroll(y + D.LINE + 4 - self:ViewH())
+                    elseif y - D.HEAD < self.offset then self:Scroll(y - D.HEAD) end
+                    return
+                end
             end
         end
-        self.lines, self.dirty = lines, true
-        self:Scroll(keep and self.offset or 0)
     end
     bar:SetScript("OnValueChanged", function(_, v)
         if type(v) == "number" and math.floor(v + 0.5) ~= g.offset then g:Scroll(v) end
     end)
     g:EnableMouseWheel(true)
-    g:SetScript("OnMouseWheel", function(self, delta) self:Scroll(self.offset - delta * 3) end)
-    g:SetScript("OnSizeChanged", function(self)
-        if #self.lines > 0 then self.dirty = true; self:Scroll(self.offset) end
-    end)
+    g:SetScript("OnMouseWheel", function(self, delta) self:Scroll(self.offset - delta * D.WHEEL) end)
     return g
 end
 
--- The chosen row's strip ---------------------------------------------------------------------------
-
-local function iconButton(parent, text, icon, width)
-    local b = S.Button(parent, width, 28)
-    S.SetButtonIcon(b, icon)
-    b:SetText(text)
-    return b
+-- Three columns, or two when more than an eighth of the names would be cut in three: two rows
+-- that end in "..." at the same place cannot be told apart.
+local function fitCols(P, views)
+    local room = math.floor(BOX_W / 3) - 1 - 24 - 22 - (P.priceW and (P.priceW + 6) or 0) - (P.skill and 28 or 0)
+        - (P.showProf and 18 or 0) - (P.showKind and 18 or 0)
+    local cut = 0
+    for _, v in ipairs(views) do
+        decorate(v)
+        if measure(v.label) > room then cut = cut + 1 end
+    end
+    return (cut * 8 > #views) and 2 or 3
 end
 
-local function buildStrip(parent, P)
-    local d = S.Card(parent)
-    d:SetHeight(STRIP_H)
-    d.icon = S.IconBox(d, 36)
-    d.icon:SetPoint("TOPLEFT", 10, -7)
+-- A click on a row: the left button opens it in the panel under the list (again closes it),
+-- with Shift it goes into the chat as a link; the right button puts it on the wish list or
+-- takes it off.
+function ns.ClickRow(P, v, button)
+    if not v then return end
+    local x = v.recipe or v.entry
+    if button == "RightButton" then
+        ns.SetWish(x, not ns.Wished(x))
+        return
+    end
+    if IsShiftKeyDown and IsShiftKeyDown() then
+        ns.LinkToChat(x)
+        return
+    end
+    P.selected = (P.selected ~= v.key) and v.key or nil
+    ns.Refresh()
+end
+
+-- The legend ----------------------------------------------------------------------------------------
+-- One line under the list that names the marks of its rows. What does not fit goes from the
+-- end: first the gaps shrink, then the entries marked `opt` leave.
+
+local function buildLegend(parent)
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetHeight(D.LEGEND)
+    f.pool = {}
+    local function item(i)
+        local it = f.pool[i]
+        if it then return it end
+        it = CreateFrame("Frame", nil, f)
+        it:SetHeight(D.LEGEND)
+        it.icon = it:CreateTexture(nil, "ARTWORK")
+        it.icon:SetSize(14, 14)
+        it.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        it.icon:SetPoint("LEFT")
+        S.RoundMask(it, it.icon)
+        it.mark = newMark(it)
+        it.mark:SetPoint("LEFT")
+        it.sample = S.Text(it, 12, S.FAINT)
+        it.sample:SetPoint("LEFT")
+        it.text = S.Text(it, 12, S.MUTED)
+        it.text:SetWordWrap(false)
+        it.sep = S.Divider(it, S.EDGE)
+        it.sep:SetSize(1, 12)
+        it.sep:SetPoint("LEFT")
+        f.pool[i] = it
+        return it
+    end
+    -- entries: { icon = path | mark = kind | sample = text (color) | sep = true, text, opt }.
+    function f:Set(entries)
+        local list, w = {}, {}
+        for i, e in ipairs(entries) do list[i] = e end
+        local function width(e)
+            if e.sep then return 1 end
+            local lead = (e.icon and 18) or (e.mark and 16) or (e.sample and measure(e.sample) + 5) or 0
+            return lead + measure(e.text)
+        end
+        local function total(gap)
+            local x = 0
+            for i, e in ipairs(list) do
+                w[i] = width(e)
+                x = x + w[i] + gap
+            end
+            return x - gap
+        end
+        local avail, gap = S.WIDE_W - 2 * S.PAD - 6, 14
+        while total(gap) > avail do
+            if gap > 9 then
+                gap = 9
+            else
+                local at
+                for i = #list, 1, -1 do
+                    if list[i].opt then at = i; break end
+                end
+                if not at then break end
+                table.remove(list, at)
+            end
+        end
+        total(gap)
+        self.entries = list
+        local x = 3
+        for i, e in ipairs(list) do
+            local it = item(i)
+            it:ClearAllPoints()
+            it:SetPoint("LEFT", x, 0)
+            it:SetWidth(math.max(1, w[i]))
+            it.icon:SetShown(e.icon ~= nil)
+            if e.icon then it.icon:SetTexture(e.icon) end
+            it.mark:Set(e.mark)
+            it.sample:SetShown(e.sample ~= nil)
+            it.sample:SetText(e.sample or "")
+            it.sample:SetTextColor(unpack(e.color or S.FAINT))
+            it.sep:SetShown(e.sep == true)
+            it.text:SetShown(not e.sep)
+            it.text:ClearAllPoints()
+            it.text:SetPoint("LEFT", w[i] - measure(e.text or ""), 0)
+            it.text:SetText(e.text or "")
+            it:Show()
+            x = x + w[i] + gap
+        end
+        for i = #list + 1, #self.pool do self.pool[i]:Hide() end
+    end
+    return f
+end
+
+-- The chosen row's panel -----------------------------------------------------------------------------
+-- Three zones that never share room, so nothing overlaps in any language: what it is with the
+-- buttons under it, the facts as rows, the reagents with what the bags hold.
+
+-- The rows of the middle zone: { icon | mark, label, value, short (shown when the value does not
+-- fit; the row's tooltip keeps the whole) }, and the place on the map.
+local function inspectFacts(v)
+    local rows = {}
+    local e, r = v.entry, v.made
+    local src = v.recipe and ns.Source(v.recipe) or nil
+    local spot
+    if r then
+        local rank = ns.Rank(r.line)
+        local parts = { colour(r.learn, SKILL_COLOR[1]) }
+        if r.yellow > 0 and r.grey > 0 then
+            parts[2] = colour(r.yellow, SKILL_COLOR[2])
+            parts[3] = colour(math.floor((r.yellow + r.grey) / 2), SKILL_COLOR[3])
+            parts[4] = colour(r.grey, SKILL_COLOR[4])
+        end
+        local levels = table.concat(parts, " ")
+        local text = levels
+        if rank > 0 then text = text .. "   " .. colour(L.YOURS:format(rank), rank >= r.learn and S.MUTED or S.BAD) end
+        rows[#rows + 1] = { icon = ns.LINE_ICON[r.line], label = L.F_LEARN, value = text, short = levels }
+    end
+    if src then
+        local text
+        if src.who then
+            spot = ns.Spot(src.npc)
+            text = colour(src.who, S.GOLD)
+            if spot and spot.zone then text = text .. ", " .. spot.zone end
+            if (src.more or 0) > 0 then text = text .. " " .. L.AND_MORE:format(src.more) end
+        else
+            text = L["SRC_" .. src.kind:upper()]
+            if src.kind == "trainer" and (src.cost or 0) > 0 then text = text .. ", " .. S.MoneyText(src.cost, true) end
+        end
+        rows[#rows + 1] = { icon = ns.KIND_ICON[src.kind], label = L.F_SOURCE, value = text }
+    else
+        spot = ns.Spot(e.npc)
+        if spot and spot.who ~= "" then
+            rows[#rows + 1] = { icon = ns.KIND_ICON.vendor, label = L.F_SOURCE,
+                                value = colour(spot.who, S.GOLD) .. (spot.zone and (", " .. spot.zone) or "") }
+        end
+    end
+    local faction, standing = (e and e.faction) or (src and src.faction), (e and e.standing) or (src and src.standing)
+    if faction then
+        local st = ns.Standing(faction)
+        local c = st.reaction >= standing and S.GOOD or S.BAD
+        rows[#rows + 1] = { icon = PAGE_ICON[2], label = L.F_NEEDS,
+                            value = colour(ns.StandingName(standing) .. ", " .. st.name, c),
+                            short = colour(ns.StandingName(standing), c) }
+    end
+    local cost, cur = (e and e.cost) or (src and src.kind == "rep" and src.cost), (e and e.cur) or (src and src.cur) or 0
+    if cost and cost > 0 then
+        local text = ns.CostText(cost, cur)
+        local icon = ACT_ICON.price
+        if cur > 0 then
+            local c = ns.Currency(cur)
+            icon = c.icon or icon
+            text = colour(L.F_OF_YOURS:format(number(cost), number(c.have)), c.have >= cost and S.GOOD or S.BAD)
+        end
+        rows[#rows + 1] = { icon = icon, label = L.F_COST, value = text }
+    end
+    local text, c = ns.StateText(v.state, v.entry or v.arg)
+    rows[#rows + 1] = { mark = v.mark or "none", markColor = v.markColor, label = L.F_STATE, value = colour(text, c) }
+    return rows, spot
+end
+ns.InspectFacts = inspectFacts
+
+local function buildInspector(body)
+    local d = S.Card(body)
+    d:SetHeight(D.INSPECT)
+    d:SetPoint("BOTTOMLEFT")
+    d:SetPoint("BOTTOMRIGHT")
+    d:Hide()
+    -- what it is
+    d.icon = S.IconBox(d, 40)
+    d.icon:SetPoint("TOPLEFT", 10, -10)
     d.tip = CreateFrame("Frame", nil, d)
     d.tip:SetPoint("TOPLEFT", d.icon)
     d.tip:SetPoint("BOTTOMRIGHT", d.icon)
     d.tip:EnableMouse(true)
-    d.link = iconButton(d, L.WOWHEAD, ACT_ICON.link, 112)
-    d.link:SetPoint("TOPRIGHT", -8, -5)
-    d.want = iconButton(d, L.WANT, ACT_ICON.wish, 112)
-    d.want:SetPoint("RIGHT", d.link, "LEFT", -6, 0)
-    d.map = iconButton(d, L.SHOW_MAP, ACT_ICON.map, 150)
-    d.map:SetPoint("RIGHT", d.want, "LEFT", -6, 0)
-    d.name = S.Text(d, 13, S.GOLD)
-    d.name:SetPoint("TOPLEFT", d.icon, "TOPRIGHT", 10, -1)
-    d.name:SetPoint("RIGHT", d.map, "LEFT", -10, 0)
+    d.name = S.Text(d, 14, S.TEXT, nil, "bold")
+    d.name:SetPoint("TOPLEFT", d.icon, "TOPRIGHT", 8, -2)
+    d.name:SetSize(D.ZONE_A - 74, 36)
     d.name:SetJustifyH("LEFT")
-    d.name:SetWordWrap(false)
-    -- the facts and the reagents: one line each, whole in the tooltip when they are cut
-    d.factsBox = CreateFrame("Frame", nil, d)
-    d.factsBox:SetPoint("TOPLEFT", d.icon, "TOPRIGHT", 10, -22)
-    d.factsBox:SetPoint("RIGHT", -10, 0)
-    d.factsBox:SetHeight(34)
-    d.factsBox:EnableMouse(true)
-    d.facts = S.Text(d.factsBox, 12, S.MUTED)
-    d.facts:SetPoint("TOPLEFT")
-    d.facts:SetPoint("RIGHT")
-    d.facts:SetJustifyH("LEFT")
-    d.facts:SetWordWrap(false)
-    d.mats = S.Text(d.factsBox, 12, S.TEXT)
-    d.mats:SetPoint("TOPLEFT", 0, -17)
-    d.mats:SetPoint("RIGHT")
-    d.mats:SetJustifyH("LEFT")
-    d.mats:SetWordWrap(false)
+    d.name:SetJustifyV("MIDDLE")
+    d.name:SetWordWrap(true)
+    if d.name.SetMaxLines then d.name:SetMaxLines(2) end
+    d.sub = S.Text(d, 12, S.MUTED)
+    d.sub:SetPoint("TOPLEFT", 10, -56)
+    d.sub:SetWidth(D.ZONE_A - 18)
+    d.sub:SetJustifyH("LEFT")
+    d.sub:SetWordWrap(false)
+    d.want = S.Button(d, 96, 28)
+    d.want:SetPoint("BOTTOMLEFT", 10, 9)
+    d.want.star = d.want:CreateTexture(nil, "ARTWORK")
+    d.want.star:SetTexture(WISH_STAR)
+    d.want.star:SetSize(14, 14)
+    d.want.star:SetPoint("LEFT", 8, 0)
+    d.want.textPad = 26
+    d.want.text:SetPoint("LEFT", 26, 0)
+    d.map = S.Button(d, 80, 28)
+    d.map:SetPoint("LEFT", d.want, "RIGHT", 4, 0)
+    S.SetButtonIcon(d.map, ACT_ICON.map)
+    d.link = S.Button(d, 30, 28)
+    d.link:SetPoint("LEFT", d.map, "RIGHT", 4, 0)
+    d.link.tip = L.WOWHEAD
+    d.close = S.Close(d, function()
+        if d.page then d.page.selected = nil end
+        ns.Refresh()
+    end)
+    d.close:SetPoint("BOTTOMLEFT", D.ZONE_A - 36, 9)
+    textTip(d.map)
+    textTip(d.link)
     d.map:SetScript("OnClick", function()
         if d.spot then ns.SetPin(d.spot, true) end
     end)
@@ -720,80 +1226,209 @@ local function buildStrip(parent, P)
         if v.entry then ns.ShowLink(ns.WowheadURL("item", v.entry.item), ns.ItemName(v.entry.item))
         else ns.ShowLink(ns.WowheadURL("spell", v.recipe.spell), ns.RecipeName(v.recipe)) end
     end)
-    d.pick = S.Text(d, 12, S.MUTED)
-    d.pick:SetPoint("LEFT", 14, 0)
-    d.pick:SetPoint("RIGHT", -14, 0)
-    d.pick:SetJustifyH("LEFT")
-    d.pick:SetText(colour(L.PICK, S.TEXT) .. S.DOT .. L.PICK_SUB)
-    P.strip = d
+    local function rule()
+        local t = S.Divider(d)
+        t:SetWidth(1)
+        return t
+    end
+    d.rule1, d.rule2 = rule(), rule()
+    d.rule1:SetPoint("TOPLEFT", D.ZONE_A, -10)
+    d.rule1:SetPoint("BOTTOMLEFT", D.ZONE_A, 10)
+    -- the facts
+    d.rows = {}
+    for i = 1, 5 do
+        local r = CreateFrame("Frame", nil, d)
+        r:SetHeight(18)
+        r:EnableMouse(true)
+        r.icon = S.IconBox(r, 14)
+        r.icon:SetPoint("LEFT", 0, 0)
+        r.mark = newMark(r)
+        r.mark:SetPoint("LEFT", 1, 0)
+        r.label = S.Text(r, 12, S.FAINT)
+        r.label:SetPoint("LEFT", 22, 0)
+        r.label:SetJustifyH("LEFT")
+        r.label:SetWordWrap(false)
+        r.value = S.Text(r, 12)
+        r.value:SetPoint("RIGHT")
+        r.value:SetJustifyH("LEFT")
+        r.value:SetWordWrap(false)
+        textTip(r)
+        d.rows[i] = r
+    end
+    -- the reagents
+    d.mats = CreateFrame("Frame", nil, d)
+    d.mats:SetPoint("TOPRIGHT")
+    d.mats:SetPoint("BOTTOMRIGHT")
+    d.mats.title = S.Text(d.mats, 12, S.GOLD_DIM, nil, "bold")
+    d.mats.title:SetPoint("TOPLEFT", 12, -10)
+    d.mats.title:SetText(S.Upper(L.REAGENTS))
+    d.mats.rows = {}
+    for i = 1, 10 do
+        local r = CreateFrame("Frame", nil, d.mats)
+        r:SetHeight(16)
+        r:EnableMouse(true)
+        r.icon = S.IconBox(r, 14)
+        r.icon:SetPoint("LEFT")
+        r.have = S.Text(r, 12, S.MUTED)
+        r.have:SetPoint("RIGHT")
+        r.have:SetJustifyH("RIGHT")
+        r.name = S.Text(r, 12)
+        r.name:SetPoint("LEFT", 19, 0)
+        r.name:SetPoint("RIGHT", r.have, "LEFT", -6, 0)
+        r.name:SetJustifyH("LEFT")
+        r.name:SetWordWrap(false)
+        textTip(r)
+        d.mats.rows[i] = r
+    end
+    d.rule2:SetPoint("TOPLEFT", d.mats, "TOPLEFT", 0, -10)
+    d.rule2:SetPoint("BOTTOMLEFT", d.mats, "BOTTOMLEFT", 0, 10)
     return d
 end
 
-local function paintStrip(P, v)
-    local d = P.strip
-    d.shown = v
-    local on = v ~= nil
-    d.pick:SetShown(not on)
-    for _, x in ipairs({ d.icon, d.name, d.map, d.want, d.link, d.tip, d.factsBox }) do x:SetShown(on) end
-    if not on then return end
+local function paintInspector(v, P)
+    local d = insp
+    d.shown, d.page = v, P
+    d:SetShown(v ~= nil)
+    if not v then return end
+    decorate(v)
+    local x = v.recipe or v.entry
+    local r = v.made
     d.icon:SetIcon(v.icon)
-    d.name:SetText(v.name)
     tipOn(d.tip, v, "ANCHOR_TOPLEFT")
-    tipOn(d.factsBox, v, "ANCHOR_TOPLEFT")
-    local facts, spot, reagents = factsOf(v)
-    local parts = {}
-    for i, f in ipairs(facts) do
-        parts[i] = f[1] .. ": " .. colour(f[2], f[3] or S.TEXT)
+    d.name:SetText(v.name)
+    local sub = {}
+    if r then
+        sub[1] = S.IconTag(ns.LINE_ICON[r.line], 14) .. " " .. ns.LineName(r.line)
+        sub[2] = S.IconTag(ns.SLOT_ICON[r.slot], 14) .. " " .. L["SLOT_" .. r.slot:upper()]
+    else
+        sub[1] = L["KIND_" .. x.kind:upper()]
+        if x.kind == "gear" and x.slot then
+            sub[2] = S.IconTag(ns.SLOT_ICON[x.slot], 14) .. " " .. L["SLOT_" .. x.slot:upper()]
+        end
     end
-    d.facts:SetText(table.concat(parts, S.DOT))
-    local mats = {}
-    for i, m in ipairs(reagents) do
-        local have = C_Item.GetItemCount and C_Item.GetItemCount(m[1], true) or 0
-        mats[i] = S.IconTag(ns.ItemIcon(m[1]), 14) .. " " .. ns.ItemName(m[1]) .. " "
-            .. colour(have .. "/" .. m[2], have >= m[2] and S.GOOD or S.MUTED)
-    end
-    d.mats:SetText(table.concat(mats, "   "))
+    d.sub:SetText(table.concat(sub, "    "))
+    -- the buttons: Want with its star, the map (its word goes when the row is too narrow), Wowhead
+    local wished = ns.Wished(x)
+    local c = wished and S.GOLD or S.MUTED
+    d.want:SetText(wished and L.WANTED or L.WANT)
+    d.want.star:SetVertexColor(c[1], c[2], c[3], 1)
+    d.want.kind = wished and "primary" or "normal"
+    d.want:SetEnabled(true)
+    local ww = math.max(72, math.min(128, 26 + measure(d.want:GetText(), 13) + 12))
+    d.want:SetWidth(ww)
+    -- what is left for the map and the Wowhead button beside Want and the cross
+    local room = D.ZONE_A - 10 - ww - 4 - 4 - 4 - 28 - 8
+    local mw = 27 + measure(L.MAP, 13) + 10
+    local lw = measure("Wowhead", 13) + 28
+    local word = mw + 30 <= room
+    local both = mw + lw <= room
+    d.map:SetText(word and L.MAP or "")
+    d.map:SetWidth(word and mw or 30)
+    d.link:SetText(both and "Wowhead" or "W")
+    d.link:SetWidth(both and lw or 30)
+    local rows, spot = inspectFacts(v)
     d.spot = spot
     d.map:SetEnabled(spot ~= nil)
     d.map.tip = spot and L.SHOW_MAP_TIP:format(spot.who) or L.NO_PLACE
-    d.want:SetText(ns.Wished(v.recipe or v.entry) and L.WANTED or L.WANT)
+    d.map.tip2 = word and nil or L.MAP
+    -- the reagents: one column up to five, two above
+    local mats = r and r.reagents or {}
+    local n = math.min(#mats, 10)
+    local zone = n == 0 and 0 or (n > 5 and D.ZONE_C2 or D.ZONE_C)
+    d.mats:SetShown(n > 0)
+    d.rule2:SetShown(n > 0)
+    d.mats:SetWidth(math.max(1, zone))
+    local colW = n > 5 and math.floor((zone - 24 - 10) / 2) or (zone - 24)
+    for i, row in ipairs(d.mats.rows) do
+        local m = mats[i]
+        row:SetShown(i <= n)
+        if i <= n then
+            local col, line = (i > 5) and 1 or 0, (i - 1) % 5
+            row:ClearAllPoints()
+            row:SetPoint("TOPLEFT", 12 + col * (colW + 10), -29 - line * 16)
+            row:SetWidth(colW)
+            local have = C_Item.GetItemCount and C_Item.GetItemCount(m[1], true) or 0
+            row.icon:SetIcon(ns.ItemIcon(m[1]))
+            row.name:SetText(ns.ItemName(m[1]))
+            row.have:SetText(colour(have .. "/" .. m[2], have >= m[2] and S.GOOD or S.BAD))
+            row.tip, row.tip2 = ns.ItemName(m[1]), have .. "/" .. m[2]
+        end
+    end
+    -- the facts between the two, as a column in the middle of the panel's height
+    local labelW = 0
+    for _, f in ipairs(rows) do labelW = math.max(labelW, measure(f.label)) end
+    labelW = math.min(labelW + 4, 100)
+    local width = S.WIDE_W - 2 * S.PAD - D.ZONE_A - zone - 24
+    local top = math.floor((D.INSPECT - #rows * 18) / 2)
+    for i, row in ipairs(d.rows) do
+        local f = rows[i]
+        row:SetShown(f ~= nil)
+        if f then
+            row:ClearAllPoints()
+            row:SetPoint("TOPLEFT", D.ZONE_A + 12, -top - (i - 1) * 18)
+            row:SetWidth(width)
+            row.icon:SetShown(f.icon ~= nil)
+            if f.icon then row.icon:SetIcon(f.icon) end
+            row.mark:Set(f.mark ~= "none" and f.mark or nil, f.markColor)
+            row.label:SetText(f.label)
+            row.label:SetWidth(labelW)
+            row.value:ClearAllPoints()
+            row.value:SetPoint("LEFT", 22 + labelW + 10, 0)
+            row.value:SetPoint("RIGHT")
+            local room = width - 22 - labelW - 10
+            row.value:SetText((f.short and measure(f.value) > room) and f.short or f.value)
+            row.tip, row.tip2 = f.label, f.value
+        end
+    end
 end
 
--- Shows the cells and the strip of the chosen one. keep: the list stays where it was scrolled to.
-local function paintList(P, views)
-    local byKey, any = {}, false
-    for _, v in ipairs(views) do
-        if v.key then
+-- A page: the list in a card, and under it the legend or, for a chosen row, the panel.
+local function listPage(body, P)
+    local p = CreateFrame("Frame", nil, body)
+    p:SetPoint("TOPLEFT", 0, -D.TOP)
+    p:SetPoint("BOTTOMRIGHT")
+    local c = S.Card(p)
+    c:SetPoint("TOPLEFT")
+    c:SetPoint("BOTTOMRIGHT", 0, D.LEGEND + D.ROW_GAP)
+    P.card = c
+    P.chips = buildChips(c)
+    P.chips:SetPoint("TOPLEFT", D.PAD, -5)
+    P.list = buildList(c, P)
+    P.legend = buildLegend(p)
+    P.legend:SetPoint("BOTTOMLEFT")
+    P.legend:SetPoint("BOTTOMRIGHT")
+    P.empty = S.Empty(c)
+    P.empty:Set(L.EMPTY, L.EMPTY_SUB)
+    return p
+end
+
+-- Shows the blocks of a page, its chips and the panel of the chosen row.
+local function paintList(P, blocks, chips)
+    local byKey, views = {}, {}
+    for _, b in ipairs(blocks) do
+        for _, v in ipairs(b.views) do
             byKey[v.key] = v
-            any = true
+            views[#views + 1] = v
+            v.main = b.main or false
         end
     end
     if not byKey[P.selected] then P.selected = nil end
-    local sig = P.sig and P.sig() or ""
-    P.views = views
-    P.grid:SetData(views, sig == P.lastSig)
+    local chosen = byKey[P.selected]
+    P.views, P.blocks = views, blocks
+    P.bottom = chosen and D.INSPECT or D.LEGEND
+    P.card:SetPoint("BOTTOMRIGHT", 0, P.bottom + D.ROW_GAP)
+    P.chipsOn = chips ~= nil and #chips > 2
+    P.chips:SetShown(P.chipsOn)
+    if P.chipsOn then P.chips:Set(chips) end
+    P.list:Place()
+    local sig = P.sig()
+    P.list:SetData(blocks, sig == P.lastSig, P.colsNow)
     P.lastSig = sig
-    P.empty:SetShown(not any)
-    paintStrip(P, byKey[P.selected])
-end
-
--- A page: the list in a card and the strip under it.
-local function listPage(body, P, numW, srcW, emptyTitle, emptySub)
-    local p = CreateFrame("Frame", nil, body)
-    P.numW, P.srcW = numW, srcW
-    local d = buildStrip(p, P)
-    d:SetPoint("BOTTOMLEFT")
-    d:SetPoint("BOTTOMRIGHT")
-    local c = S.Card(p)
-    c:SetPoint("TOPLEFT")
-    c:SetPoint("BOTTOMRIGHT", d, "TOPRIGHT", 0, S.GAP)
-    P.grid = buildGrid(c, P)
-    P.grid:SetPoint("TOPLEFT", 4, -4)
-    P.grid:SetPoint("BOTTOMRIGHT", -4, 4)
-    P.empty = S.Empty(c)
-    P.empty:Set(emptyTitle, emptySub)
-    P.card = c
-    return p
+    if chosen and P.lastSel ~= P.selected then P.list:Reveal(P.selected) end
+    P.lastSel = P.selected
+    P.empty:SetShown(#views == 0)
+    P.legend:SetShown(chosen == nil and #views > 0)
+    paintInspector(chosen, P)
 end
 
 -- The professions ---------------------------------------------------------------------------------
@@ -805,6 +1440,19 @@ local function lineLabel(line)
     return ns.LineName(line), ns.LINE_ICON[line]
 end
 
+local function professionLegend()
+    local out = {}
+    for _, kind in ipairs({ "trainer", "vendor", "rep", "drop", "quest", "other" }) do
+        out[#out + 1] = { icon = ns.KIND_ICON[kind], text = kind == "other" and L.LEG_OTHER or L["SRC_" .. kind:upper()],
+                          opt = true }
+    end
+    out[#out + 1] = { sep = true }
+    out[#out + 1] = { mark = "check", text = L.S_KNOWN }
+    out[#out + 1] = { mark = "dot", text = L.S_CAN }
+    out[#out + 1] = { mark = "ring", text = L.LEG_LOCKED }
+    return out
+end
+
 local function paintProfessions()
     local profs = ns.Professions()
     if not profP.line then
@@ -813,25 +1461,55 @@ local function paintProfessions()
         end
         profP.line = profP.line or ALL
     end
-    profP.showProf = profP.line == ALL
+    -- a search looks through every profession: the name is what the player knows
+    local line = find ~= "" and ALL or profP.line
     local opts = { slot = profP.slot, filter = ns.db.filter, find = find }
-    local rows, slots, total = ns.Recipes(profP.line, opts)
+    local rows, slots, total = ns.Recipes(line, opts)
     if profP.slot and not slots[profP.slot] then
         -- the chosen slot has nothing under this filter: back to every slot
         profP.slot = nil
         opts.slot = nil
-        rows, slots, total = ns.Recipes(profP.line, opts)
+        rows, slots, total = ns.Recipes(line, opts)
     end
-    profP.slots, profP.total = ns.SlotList(slots), total
-    local views = {}
-    for i, r in ipairs(rows) do views[i] = recipeView(r) end
-    paintList(profP, views)
-    drops[1]:Set(lineLabel(profP.line))
+    local mode = ns.BlockMode(line, profP.slot, find)
+    local whole = mode == "tier" and (ns.MainPrefix(rows) or false) or false
+    local blocks, known = {}, 0
+    for _, b in ipairs(ns.RecipeBlocks(rows, mode, profP.line)) do
+        local blk = { views = {}, count = #b.rows, main = whole }
+        for i, r in ipairs(b.rows) do blk.views[i] = newView(r) end
+        known = known + b.known
+        if mode == "slot" then
+            blk.icon, blk.title = ns.SLOT_ICON[b.key], L["SLOT_" .. b.key:upper()]
+            blk.main = ns.MainPrefix(b.rows) or false
+            if b.known > 0 then blk.right, blk.rmark = tostring(b.known), "check" end
+        elseif mode == "tier" then
+            blk.icon, blk.title = ns.LINE_ICON[line], L["TIER_" .. b.key:upper()]
+            blk.right = b.to and L.TIER_RANGE:format(b.from, b.to) or L.TIER_FROM:format(b.from)
+            blk.rightColor = S.FAINT
+        else
+            local rank = ns.Rank(b.key)
+            blk.icon, blk.title = ns.LINE_ICON[b.key], ns.LineName(b.key)
+            blk.right = rank > 0 and L.YOUR_SKILL:format(rank) or L.S_NOPROF
+            blk.rightColor = rank > 0 and S.MUTED or S.FAINT
+            if profP.slot then blk.main = ns.MainPrefix(b.rows) or false end
+        end
+        blocks[#blocks + 1] = blk
+    end
+    profP.showKind, profP.skill = true, true
+    profP.showProf = line == ALL and mode ~= "line"
+    local chips = { { label = L.SLOT_ALL, icon = S.TAB.list, count = total, on = profP.slot == nil, all = true,
+                      pick = function() ns.PickSlot(nil) end } }
+    for _, s in ipairs(ns.SlotList(slots)) do
+        chips[#chips + 1] = { key = s.key, label = L["SLOT_" .. s.key:upper()], icon = ns.SLOT_ICON[s.key],
+                              count = s.count, on = profP.slot == s.key, pick = function() ns.PickSlot(s.key) end }
+    end
+    paintList(profP, blocks, chips)
+    profP.legend:Set(professionLegend())
+    local text, icon = lineLabel(profP.line)
+    local own = profs[profP.line]
+    drops[1]:Set(text, icon, own and tostring(own[1]) or nil)
     drops[1].menuW = nil
-    drops[2]:Set(profP.slot and L["SLOT_" .. profP.slot:upper()] or L.SLOT_ALL,
-                 profP.slot and ns.SLOT_ICON[profP.slot] or S.TAB.list)
-    drops[2]:Show()
-    countText:SetText(L.COUNT:format(#rows))
+    countText:SetText(S.Emph(L.COUNT_RECIPES:format(#rows) .. ", " .. L.COUNT_KNOWN:format(known)))
 end
 profP.sig = function() return table.concat({ profP.line or "", profP.slot or "", ns.db.filter, find }, "|") end
 
@@ -849,16 +1527,6 @@ local function professionItems()
     return items
 end
 
-local function slotItems()
-    local items = { { text = L.SLOT_ALL, icon = S.TAB.list, on = profP.slot == nil, right = tostring(profP.total or 0),
-                      pick = function() ns.PickSlot(nil) end } }
-    for _, s in ipairs(profP.slots or {}) do
-        items[#items + 1] = { text = L["SLOT_" .. s.key:upper()], icon = ns.SLOT_ICON[s.key], on = profP.slot == s.key,
-                              right = tostring(s.count), pick = function() ns.PickSlot(s.key) end }
-    end
-    return items
-end
-
 local function filterItems()
     local items = {}
     for i, key in ipairs(ns.FILTERS) do
@@ -870,12 +1538,17 @@ end
 
 -- The reputations -----------------------------------------------------------------------------------
 
-local OTHER_ICON = TI .. "INV_Misc_Bag_10"
-local STAR = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1"   -- the game's star mark: a favourite
 local function repLineLabel(line)
     if line == nil then return L.STRIP_ALL, S.TAB.list end
-    if line == 0 then return L.STRIP_OTHER, OTHER_ICON end
+    if line == 0 then return L.STRIP_OTHER, ACT_ICON.other end
     return ns.LineName(line), ns.LINE_ICON[line]
+end
+
+-- The currency a faction's items cost, or nil.
+local function factionCurrency(id)
+    for _, e in ipairs(ns.repRows[id] or {}) do
+        if e.cur > 0 and e.cost > 0 then return e.cur end
+    end
 end
 
 local function paintReputations()
@@ -885,8 +1558,9 @@ local function paintReputations()
     if not has then
         repP.faction, repP.line = factions[1] and factions[1].id or nil, nil
     end
-    local views, shown = {}, 0
-    local profs = {}
+    local blocks, shown, profs = {}, 0, {}
+    local st = repP.faction and ns.Standing(repP.faction)
+    local longest, skill = "", false
     if repP.faction then
         local rows
         rows, profs, shown = ns.Ladder(repP.faction, { filter = ns.db.filter, find = find, line = repP.line })
@@ -894,33 +1568,79 @@ local function paintReputations()
             repP.line = nil
             rows, profs, shown = ns.Ladder(repP.faction, { filter = ns.db.filter, find = find })
         end
-        local st = ns.Standing(repP.faction)
+        local cur
         for _, it in ipairs(rows) do
             if it.head then
-                local band = (it.band == "open" and L.BAND_OPEN) or (it.band == "next" and L.BAND_NEXT:format(number(it.need)))
-                    or L.BAND_CLOSED:format(number(it.need))
-                views[#views + 1] = { head = S.Upper(ns.StandingName(it.head)) .. "  " .. colour(it.count, S.FAINT),
-                                      band = band, bandColor = BAND_COLOR[it.band] }
-            elseif it.here then
-                local to = ns.REP_AT[st.reaction + 1]
-                local text = st.met and ns.StandingName(st.reaction) or L.NOT_MET
-                if st.met and to then text = text .. ", " .. number(st.earned) .. " / " .. number(to) end
-                views[#views + 1] = { head = L.HERE:format(text), here = true }
-            else
-                views[#views + 1] = entryView(it)
+                cur = { views = {}, count = it.count, disc = STANDING_COLOR[it.head] or S.MUTED,
+                        title = ns.StandingName(it.head), main = false }
+                if it.band == "open" then
+                    cur.right, cur.rightColor, cur.rmark = L.BAND_OPEN, S.GOOD, "check"
+                elseif it.band == "next" then
+                    cur.right, cur.rightColor = L.BAND_NEXT:format(number(it.need)), S.TEXT
+                    cur.share, cur.accent = ns.StandingShare(st.reaction, st.earned), true
+                else
+                    cur.right, cur.rightColor = L.BAND_NEXT:format(number(it.need)), S.FAINT
+                    cur.rmark, cur.dimmed = "lock", true
+                end
+                blocks[#blocks + 1] = cur
+            elseif cur and not it.here then
+                cur.views[#cur.views + 1] = newView(it)
+                if it.spell > 0 then skill = true end
+                if it.cost > 0 then
+                    local text = it.cur > 0 and number(it.cost) or S.MoneyText(it.cost, true)
+                    if #text > #longest then longest = text end
+                end
             end
         end
     end
-    repP.profs = profs
-    paintList(repP, views)
-    local f = repP.faction and ns.Standing(repP.faction)
-    drops[1]:Set(f and f.name or "", (repP.faction and ns.IsFav(repP.faction)) and STAR or PAGE_ICON[2])
-    drops[1].tip2 = f and (f.name .. ", " .. (f.met and ns.StandingName(f.reaction) or L.NOT_MET)) or nil
+    repP.skill = skill
+    repP.priceW = longest ~= "" and math.max(24, measure(longest) + 2) or nil
+    repP.showProf = repP.line == nil and #profs > 1
+    local every = {}
+    for _, b in ipairs(blocks) do
+        for _, v in ipairs(b.views) do
+            v.main = false
+            every[#every + 1] = v
+        end
+    end
+    repP.colsNow = fitCols(repP, every)
+    local chips
+    if #profs > 1 then
+        chips = { { label = L.STRIP_ALL, icon = S.TAB.list, count = nil, on = repP.line == nil, all = true,
+                    pick = function() ns.PickRepLine(nil) end } }
+        local all = 0
+        for _, pr in ipairs(profs) do
+            local text, icon = repLineLabel(pr.line)
+            all = all + pr.count
+            chips[#chips + 1] = { key = pr.line, label = text, icon = icon, count = pr.count, on = repP.line == pr.line,
+                                  pick = function() ns.PickRepLine(pr.line) end }
+        end
+        chips[1].count = all
+    end
+    paintList(repP, blocks, chips)
+    local cur = repP.faction and factionCurrency(repP.faction)
+    local c = cur and ns.Currency(cur)
+    local legend = {}
+    if skill then legend[#legend + 1] = { sample = "200", text = L.LEG_SKILL } end
+    if repP.priceW then
+        legend[#legend + 1] = { sample = "45", color = S.GOLD_DIM,
+                                text = L.LEG_PRICE:format(c and c.name or L.CURRENCY), opt = true }
+    end
+    legend[#legend + 1] = { sep = true }
+    legend[#legend + 1] = { mark = "check", text = L.S_KNOWN }
+    legend[#legend + 1] = { mark = "dot", text = L.S_CAN }
+    legend[#legend + 1] = { mark = "ring", text = L.LEG_LOCKED }
+    repP.legend:Set(legend)
+    drops[1]:Set(st and st.name or "", (repP.faction and ns.IsFav(repP.faction)) and FAV_STAR or PAGE_ICON[2],
+                 st and (st.met and ns.StandingName(st.reaction) or L.NOT_MET) or nil,
+                 st and st.met and STANDING_COLOR[st.reaction] or S.FAINT)
     drops[1].menuW = 290
-    -- the profession list shows only when the patterns are of more than one profession
-    drops[2]:SetShown(#profs > 1)
-    drops[2]:Set(repLineLabel(repP.line))
-    countText:SetText(L.COUNT:format(shown))
+    if c then
+        countText:SetText((c.icon and (S.IconTag(c.icon, 14) .. " ") or "")
+            .. colour(number(c.have), S.TEXT) .. " " .. (c.name or L.CURRENCY))
+    else
+        countText:SetText(S.Emph(L.COUNT:format(shown)))
+    end
 end
 repP.sig = function() return table.concat({ repP.faction or "", tostring(repP.line), ns.db.filter, find }, "|") end
 
@@ -935,7 +1655,7 @@ local function factionItems()
         local tip = f.can > 0 and L.TIP_CAN:format(f.can) or L.TIP_ITEMS:format(f.count)
         if f.level > 0 then tip = tip .. "\n" .. L.TIP_LEVEL:format(f.level) end
         items[#items + 1] = { text = f.level > 0 and (f.name .. "  " .. colour(f.level, S.FAINT)) or f.name,
-                              icon = f.fav and STAR or nil, on = f.id == repP.faction,
+                              icon = f.fav and FAV_STAR or nil, on = f.id == repP.faction,
                               right = f.can > 0 and (standing .. "  " .. colour(f.can, S.WARN)) or standing,
                               tip = tip .. "\n" .. colour(f.fav and L.TIP_UNFAV or L.TIP_FAV, S.MUTED),
                               pick = function() ns.PickFaction(f.id) end,
@@ -944,38 +1664,62 @@ local function factionItems()
     return items
 end
 
-local function repLineItems()
-    local items = { { text = L.STRIP_ALL, icon = S.TAB.list, on = repP.line == nil,
-                      pick = function() ns.PickRepLine(nil) end } }
-    for _, pr in ipairs(repP.profs or {}) do
-        local text, icon = repLineLabel(pr.line)
-        items[#items + 1] = { text = text, icon = icon, on = repP.line == pr.line, right = tostring(pr.count),
-                              pick = function() ns.PickRepLine(pr.line) end }
-    end
-    return items
-end
-
 -- The wish list -------------------------------------------------------------------------------------
 
-local function paintWishes()
-    local list, _, total = ns.Wishes()
-    local views, n = {}, 0
-    for _, w in ipairs(list) do
-        if w.head then
-            views[#views + 1] = { head = S.Upper(L["WISH_" .. w.head:upper()]) .. "  " .. colour(w.count, S.FAINT) }
-        elseif ns.Matches(w.name, find) then
-            views[#views + 1] = w.recipe and recipeView(w.recipe, w.state, w.arg) or entryView(w.entry, w.state)
-            n = n + 1
+-- What a wish waits for, in a few words: who has it and where, the skill or the reputation
+-- still to go, or where it comes from.
+function ns.WishNote(w)
+    local state = w.state
+    local r, e = w.recipe, w.entry
+    if state == "can" then
+        local src = r and ns.Source(r)
+        local spot = ns.Spot((src and src.npc) or (e and e.npc))
+        local who = (src and src.who) or (spot and spot.who ~= "" and spot.who) or nil
+        if who then return (spot and spot.zone) and (who .. ", " .. spot.zone) or who end
+        return src and L["SRC_" .. src.kind:upper()] or L.S_CAN
+    end
+    if state == "skill" and r then return L.NOTE_SKILL:format(r.learn, ns.Rank(r.line)) end
+    if state == "rep" then
+        local entry = e or (type(w.arg) == "table" and w.arg) or nil
+        if entry then
+            local st = ns.Standing(entry.faction)
+            local need = math.max(0, (ns.REP_AT[entry.standing] or 0) - st.earned)
+            return L.NOTE_REP:format(ns.StandingName(entry.standing), number(need))
         end
     end
-    -- a head with nothing under it (the search) goes
-    local out = {}
-    for i, v in ipairs(views) do
-        if not (v.head and (views[i + 1] == nil or views[i + 1].head)) then out[#out + 1] = v end
+    if state == "hunt" and r then return L["SRC_" .. r.kind:upper()] end
+    return (ns.StateText(state, e or w.arg))
+end
+
+local WISH_SIGN = { can = "dot", grow = "ring", got = "check" }
+
+local function paintWishes()
+    local list, counts, total = ns.Wishes()
+    local blocks, cur = {}, nil
+    local longest, width = "", 0
+    for _, w in ipairs(list) do
+        if w.head then
+            cur = { views = {}, title = L["WISH_" .. w.head:upper()], sign = WISH_SIGN[w.head], main = false,
+                    icon = w.head == "hunt" and ns.KIND_ICON.drop or nil }
+        elseif cur and ns.Matches(w.name, find) then
+            local v = newView(w.recipe or w.entry, w.state, w.arg)
+            v.note = ns.WishNote(w)
+            if #v.note > #longest then longest = v.note end
+            cur.views[#cur.views + 1] = v
+            cur.count = #cur.views
+            -- a head with nothing under it (the search) never shows
+            if #cur.views == 1 then blocks[#blocks + 1] = cur end
+        end
     end
-    wishP.showProf = true
-    paintList(wishP, out)
-    countText:SetText(L.COUNT:format(total > 0 and n or 0))
+    if longest ~= "" then width = math.max(60, math.min(170, measure(longest) + 4)) end
+    wishP.showProf, wishP.noteW = true, width > 0 and width or nil
+    paintList(wishP, blocks)
+    local none = total == 0
+    wishP.empty:Set(none and L.WISH_EMPTY or L.EMPTY, none and L.WISH_EMPTY_SUB or L.EMPTY_SUB)
+    wishP.empty.icon:SetShown(none)
+    wishP.empty.go:SetShown(none)
+    wishP.legend:Set({ { text = L.LEG_WISH } })
+    countText:SetText(S.Emph(L.COUNT_WISHES:format(total) .. ", " .. L.COUNT_CAN:format(counts.can or 0)))
 end
 wishP.sig = function() return find end
 
@@ -984,10 +1728,15 @@ wishP.sig = function() return find end
 function ns.Refresh()
     if not ns.db then return end
     if not (frame and frame:IsShown()) then return end
-    for _, b in ipairs(drops) do b:SetShown(current ~= 3) end
-    if current ~= 3 then
-        drops[3]:Set(L["FILTER_" .. ns.db.filter:upper()], FILTER_ICON[ns.db.filter])
-    end
+    local wish = current == 3
+    drops[1]:SetShown(not wish)
+    drops[2]:SetShown(not wish)
+    drops[1]:SetWidth(current == 2 and 320 or 196)
+    drops[2]:SetWidth(current == 2 and 132 or 150)
+    search:ClearAllPoints()
+    if wish then search:SetPoint("LEFT") else search:SetPoint("LEFT", drops[2], "RIGHT", 6, 0) end
+    search:SetPoint("RIGHT", countText, "LEFT", -10, 0)
+    if not wish then drops[2]:Set(L["FILTER_" .. ns.db.filter:upper()], FILTER_ICON[ns.db.filter]) end
     if current == 1 then paintProfessions() elseif current == 2 then paintReputations() else paintWishes() end
 end
 
@@ -1016,7 +1765,6 @@ end
 local function build()
     frame = S.Window("GulliTreasuryFrame", L.TITLE, S.WIDE_W, S.DOCK_H)
     local body = frame.body
-    local st = S.Stack(body)
     tabs = S.PageTabs(body, { L.TAB_PROFESSIONS, L.TAB_REPUTATIONS, L.TAB_WISHES }, nil, function(i)
         current = i
         closeMenu()
@@ -1024,39 +1772,41 @@ local function build()
         ns.Refresh()
     end, nil, PAGE_ICON)
     tabs.frame:ClearAllPoints()
-    tabs.frame:SetPoint("TOPLEFT", 0, -st.y)
-    st:Space(30 + S.GAP)
+    tabs.frame:SetPoint("TOPLEFT", 0, 0)
     local row = CreateFrame("Frame", nil, body)
-    row:SetPoint("TOPLEFT", 0, -st.y)
+    row:SetPoint("TOPLEFT", 0, -38)
     row:SetPoint("RIGHT")
     row:SetHeight(28)
-    search = S.Edit(row, 160, 28)
-    search:SetPoint("LEFT")
-    search:SetJustifyH("LEFT")
-    S.Placeholder(search, L.SEARCH)
-    search:HookScript("OnTextChanged", function(self) ns.SetFind(self:GetText()) end)
-    -- the three lists: what (a profession or a faction), its part (a slot or the patterns'
-    -- profession) and the state
-    drops[1] = dropdown(row, 214, nil, function() return current == 2 and factionItems() or professionItems() end)
-    drops[2] = dropdown(row, 160, nil, function() return current == 2 and repLineItems() or slotItems() end)
-    drops[3] = dropdown(row, 146, L.F_STATE, filterItems)
-    drops[1]:SetPoint("LEFT", search, "RIGHT", 6, 0)
+    -- what (a profession or a faction) with the skill or the standing at its right, then the state
+    drops[1] = dropdown(row, 196, nil, function() return current == 2 and factionItems() or professionItems() end)
+    drops[2] = dropdown(row, 150, L.F_STATE, filterItems)
+    drops[1]:SetPoint("LEFT")
     drops[2]:SetPoint("LEFT", drops[1], "RIGHT", 6, 0)
-    drops[3]:SetPoint("LEFT", drops[2], "RIGHT", 6, 0)
     drops[1]:HookScript("OnEnter", function(self) self.tip = current == 2 and L.F_FACTION or L.F_PROF end)
-    drops[2]:HookScript("OnEnter", function(self) self.tip = current == 2 and L.F_PROF or L.F_SLOT end)
     countText = S.Text(row, 12, S.MUTED)
     countText:SetPoint("RIGHT", -2, 0)
     countText:SetJustifyH("RIGHT")
-    st:Space(28 + S.GAP)
-    pages[1] = listPage(body, profP, 30, SRC_W, L.EMPTY, L.EMPTY_SUB)
-    pages[2] = listPage(body, repP, 70, 116, L.EMPTY, L.EMPTY_SUB)
-    pages[3] = listPage(body, wishP, 70, SRC_W, L.WISH_EMPTY, L.WISH_EMPTY_SUB)
-    for i, p in ipairs(pages) do
-        p:SetPoint("TOPLEFT", 0, -st.y)
-        p:SetPoint("BOTTOMRIGHT")
-        p:SetShown(i == 1)
+    countText:SetWordWrap(false)
+    search = S.Edit(row, 160, 28)
+    search:SetPoint("LEFT", drops[2], "RIGHT", 6, 0)
+    search:SetPoint("RIGHT", countText, "LEFT", -10, 0)
+    search:SetJustifyH("LEFT")
+    S.Placeholder(search, L.SEARCH)
+    search:HookScript("OnTextChanged", function(self) ns.SetFind(self:GetText()) end)
+    for i, P in ipairs({ profP, repP, wishP }) do
+        pages[i] = listPage(body, P)
+        pages[i]:SetShown(i == 1)
     end
+    -- the empty wish list says how a wish gets there, with a way to the professions
+    local e = wishP.empty
+    e.icon = S.IconBox(e, 40, WISH_ICON)
+    e.icon:SetPoint("BOTTOM", e.title, "TOP", 0, 10)
+    e.go = S.Button(e, 190, 28)
+    e.go:SetText(L.OPEN_PROFESSIONS)
+    e.go:SetWidth(math.max(150, measure(L.OPEN_PROFESSIONS, 13) + 32))
+    e.go:SetPoint("TOP", e.sub, "BOTTOM", 0, -14)
+    e.go:SetScript("OnClick", function() ns.ShowPage(1) end)
+    insp = buildInspector(body)
     frame:HookScript("OnShow", function() ns.Refresh() end)
     frame:HookScript("OnHide", closeMenu)
 end
@@ -1078,9 +1828,9 @@ function ns.Window()
     return frame
 end
 
--- For the tests and the previews: the window, the page's state (its grid, strip and views), the
--- tabs, the drop-down buttons and the search box.
+-- For the tests and the previews: the window, the page's state (its list, chips, legend, blocks
+-- and views), the tabs, the drop-down buttons, the search box and the chosen row's panel.
 function ns.Parts()
     local P = (current == 2 and repP) or (current == 3 and wishP) or profP
-    return frame, P, tabs, drops, search
+    return frame, P, tabs, drops, search, insp
 end

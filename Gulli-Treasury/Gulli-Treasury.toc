@@ -10,7 +10,7 @@
 ## Notes-zhCN: 地下城之外的收藏目录：按部位列出每个专业配方及其来源，每个声望在各等级提供的奖励，以及心愿单。 /gtr
 ## Notes-zhTW: 地下城之外的收藏目录：按部位列出每个专业配方及其来源，每个声望在各等级提供的奖励，以及心愿单。 /gtr
 ## Author: Gulliby
-## Version: 1.1.1
+## Version: 1.2.0
 ## IconTexture: Interface\AddOns\Gulli-Treasury\icon
 ## OptionalDeps: Gulli-Toolkit
 ## X-Gulli-Module: Treasury

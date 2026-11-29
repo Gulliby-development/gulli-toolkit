@@ -18,17 +18,20 @@ Treasury is a catalog for WoW Forever. It shows what the game gives outside the 
 
 ## Features
 
-- **A lot on one screen.** One line per recipe, in two columns: about forty recipes without scrolling. The rest is on the mouse: point at a row and the tooltip shows the skill, the source, the price and the reagents.
+- **A lot on one screen.** One line per recipe, in three columns: about sixty recipes without scrolling. The list is cut into blocks with a head: a slot, a skill tier, a profession or a standing.
 - **Every profession.** All nine professions, also the ones you do not have, one by one or **All professions** at once: Alchemy, Blacksmithing, Enchanting, Engineering, Leatherworking, Tailoring, Cooking, First Aid and Mining. More than 2000 recipes, with WoW Forever's own ones.
-- **Filter by slot.** Pick a slot in the list on top: head, shoulders, weapon, bag and so on. You see only the recipes for that slot. For Enchanting the slot is where the enchant goes. With **All professions** you see everything any profession makes for that slot.
-- **Where a recipe comes from.** Each row names its source and the skill it needs. The tooltip adds the trainer's price, the vendor's place or the standing a faction asks for.
-- **What stands in your way.** A dot marks each row: green for what you have, yellow for what you can get now, red for what needs more skill or reputation. The tooltip says it in words. Another character of yours that knows the recipe is named too.
-- **Reputations as a ladder.** Pick a faction and see what it gives at Neutral, Friendly, Honored, Revered and Exalted. A line marks where you are now and how much is left to the next standing.
+- **Slots as chips.** A row of slots is over the list: head, shoulders, weapon, bag and so on, each with its count. One click shows only that slot, sorted by skill tier. For Enchanting the slot is where the enchant goes.
+- **Short names.** A block's head says "Wrists", so its rows say only "Spell Power" or "Greater Stamina", not "Enchant Bracer - ..." thirty times. A pattern that a faction sells shows as the thing it teaches.
+- **An icon for each enchant.** The game shows every enchant with the same picture. Here an enchant has the picture of what it gives: stamina, fire resistance, spell power and so on.
+- **Marks you can read.** A green tick is what you have, a yellow dot is what you can get now, a red ring is what needs more skill or reputation. A line under the list names the marks and the source icons.
+- **A panel for the chosen row.** Click a row: under the list you see its full name, the four skill levels, the source, the price, what stands in your way and the reagents with what your bags hold. Click the row again to close the panel.
+- **Reputations as a ladder.** Pick a faction and see a block for each standing: open, next (with a bar and how much is left) or closed with a padlock.
 - **Factions in order.** The trade camp is on top with a star. Then come the factions that sell recipes, the other ones, the battleground factions and the cities, each group from the highest level down. Right-click a faction in the list to give it a star of your own.
-- **The trade camp by profession.** The Azeroth Commerce Authority and Durotar Supply and Logistics sell hundreds of patterns for Merchant's Favor. A list on top shows only the patterns of one profession.
-- **Three states.** **All**, **Missing** (what you do not have) and **Can get now**. The search finds a recipe or a reward by its name.
-- **Wish list.** Click a row and press **Want**. The **Wish list** page sorts your wishes: can get now, needs skill or reputation, to find, and what you have by now.
-- **Show on map.** Click a row: for a vendor with a known place, **Show on map** puts a pin on the world map.
+- **The trade camp by profession.** The Azeroth Commerce Authority and Durotar Supply and Logistics sell hundreds of patterns for Merchant's Favor. Chips over the list show only the patterns of one profession.
+- **Three states.** **All**, **Missing** (what you do not have) and **Can get now**. The search finds a recipe by its name in every profession at once.
+- **Wish list.** Right-click a row, or press **Want** in the panel. A gold star marks a wish. The **Wish list** page sorts your wishes: can get now, needs skill or reputation, to find, and what you have by now. Each wish says in a few words what it waits for.
+- **Link in chat.** Shift-click a row to put its link into the chat box.
+- **Show on map.** For a vendor with a known place, **Map** in the panel puts a pin on the world map.
 - **Wowhead.** A button shows the link to the Wowhead page, ready to copy.
 
 Treasury only reads the game. It never buys, learns or crafts anything.
@@ -42,10 +45,10 @@ Treasury works on its own. With the Gulli Toolkit hub it also shows in `/gulli`.
 ## How to use it
 
 1. Type `/gtr`.
-2. On **Professions**, pick a profession (or **All professions**) and a slot in the lists on top.
-3. Point at a row to read everything about it. Click it for **Show on map**, **Want** and **Wowhead**.
+2. On **Professions**, pick a profession (or **All professions**) in the list on top, then a slot in the row of chips.
+3. Click a row to open its panel under the list. Right-click a row to wish it. Shift-click links it in chat.
 4. On **Reputations**, pick a faction to see its ladder.
-5. Press **Want** on what you are after, and look at the **Wish list** from time to time.
+5. Look at the **Wish list** from time to time.
 
 `/gtr rep` opens the reputations, `/gtr want` the wish list, `/gtr reset` clears the wish list and the filter.
 
