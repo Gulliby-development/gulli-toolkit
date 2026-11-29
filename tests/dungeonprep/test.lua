@@ -1984,4 +1984,49 @@ test("the map's boss strip and camera: two clicks on a boss, many floors and bos
     end
 end)
 
+test("the map's free look: the wheel zooms round the cursor, a drag moves it, both within bounds", function()
+    Fake({ level = 20, areas = AREAS, map = { best = 1454, maps = MAPS, pos = { 0.5, 0.5 } } })
+    local ns = Load()
+    local v = ns.MapView("DM")
+    local bw, ah = 800, 448
+    local box = ns.MapBox(v[1])
+    local base = ns.MapCamera(bw, 520, ah, box)
+    -- a notch closer keeps the point under the cursor where it was
+    local px, py = 300, 200
+    local u = (px - base.x) / base.s
+    local near = ns.MapZoomAt(base, 1, px, py, base.s, bw, ah, box)
+    assert(math.abs(near.s / base.s - ns.MAP_WHEEL) < 1e-6, "one notch is MAP_WHEEL closer")
+    assert(math.abs(near.x + u * near.s - px) < 1e-6, "the point under the cursor stays")
+    -- never closer than MAP_ZOOM_MAX, and a notch back to the whole floor gives the normal camera
+    local cam = base
+    for _ = 1, 40 do cam = ns.MapZoomAt(cam, 1, px, py, base.s, bw, ah, box) end
+    assert(math.abs(cam.s / base.s - ns.MAP_ZOOM_MAX) < 1e-6, "at most MAP_ZOOM_MAX")
+    eq(ns.MapZoomAt(near, -1, px, py, base.s, bw, ah, box), nil, "back to the whole floor")
+    -- a drag moves the map, but the floor never leaves the card
+    local moved = ns.MapPan(near, 40, -25, bw, ah, box)
+    assert(math.abs(moved.x - near.x - 40) < 1e-6 and math.abs(moved.y - near.y + 25) < 1e-6, "it moves")
+    local far = ns.MapPan(near, 99999, 99999, bw, ah, box)
+    local x0, y0 = ns.MapAt(far, box[1], box[2])
+    assert(x0 + far.x <= bw - ns.MAP_KEEP + 1e-6 and y0 + far.y <= ah - ns.MAP_KEEP + 1e-6, "a part stays in view")
+    far = ns.MapPan(near, -99999, -99999, bw, ah, box)
+    local x1, y1 = ns.MapAt(far, box[3], box[4])
+    assert(x1 + far.x >= ns.MAP_KEEP - 1e-6 and y1 + far.y >= ns.MAP_KEEP - 1e-6, "on both sides")
+    -- the window: the wheel keeps a free camera, a click on a boss or Whole floor lets it go
+    journal(ns)
+    ns.home, ns.selected = false, "DM"
+    ns.Toggle(); ns.ShowTab(5); ns.Refresh()
+    local page = ns.MapPage()
+    page.Zoom(1)
+    assert(ns.mapFree and ns.mapFree.key == "DM" and ns.mapFree.floor == ns.mapFloor, "a free camera")
+    assert(page.whole:IsShown(), "Whole floor shows while looking around")
+    page.Zoom(-1)
+    eq(ns.mapFree, nil, "zoomed out to the whole floor")
+    page.Zoom(1)
+    ns.MapClick(ns.MapView("DM"), 642)
+    eq(ns.mapFree, nil, "a boss click lets it go")
+    page.Zoom(2)
+    ns.MapShowFloor()
+    eq(ns.mapFree, nil, "so does Whole floor")
+end)
+
 W.finish()

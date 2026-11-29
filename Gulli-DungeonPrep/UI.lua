@@ -2344,6 +2344,7 @@ local PIN_RING = {
 local PICKED = { S.GOLD[1], S.GOLD[2], S.GOLD[3], 1 }
 local MAP_STATE_TEXT = { done = "MAP_DONE", skip = "MAP_SKIP", next = "MAP_NEXT", ahead = "MAP_AHEAD", side = "MAP_SIDE" }
 local mapPage
+local placeCanvas -- below: moves the map under a camera
 
 local function mapLine(canvas)
     local pool = canvas.lines
@@ -2558,6 +2559,9 @@ end
 
 -- A boss picked on the map or in the strip: the first click shows it, the second opens its page.
 local function pickBoss(npc)
+    -- the release of a drag that began on a pin is no click
+    local t = mapPage and mapPage.dragEnd
+    if t and GetTime and GetTime() - t < 0.2 then return end
     GameTooltip:Hide()
     if ns.MapClick(ns.MapView(ns.selected), npc) == "page" then
         ns.mapSel = nil
@@ -2571,6 +2575,10 @@ end
 local function mapPin(canvas)
     local pin = CreateFrame("Button", nil, canvas)
     pin:SetFrameLevel((tonumber(canvas:GetFrameLevel()) or 1) + 4)
+    -- a drag that starts on a pin moves the map too
+    if pin.RegisterForDrag then pin:RegisterForDrag("LeftButton") end
+    pin:SetScript("OnDragStart", function() if mapPage.dragStart then mapPage.dragStart() end end)
+    pin:SetScript("OnDragStop", function() if mapPage.dragStop then mapPage.dragStop() end end)
     -- the gold ring of the picked boss, and a light while the mouse is on its face
     pin.focus = S.Circle(pin, MAP_PIN + 22, { 1, 0.95, 0.80, 0.30 }, "BACKGROUND", -8)
     pin.focus:SetPoint("CENTER")
@@ -2899,6 +2907,64 @@ local function buildMapPage(parent)
     view.bg:SetTexture(MAP_DIR .. "Sheet", "REPEAT", "REPEAT")
     if view.bg.SetHorizTile then view.bg:SetHorizTile(true); view.bg:SetVertTile(true) end
     p.view = view
+    -- the wheel brings the map closer round the cursor, a drag moves it (ns.MapZoomAt, ns.MapPan)
+    local function cursor()
+        if not GetCursorPosition then return end
+        local x, y = GetCursorPosition()
+        local sc = tonumber((view:GetEffectiveScale())) or 1
+        local l, t = tonumber((view:GetLeft())), tonumber((view:GetTop()))
+        if not (x and y and l and t) then return end
+        return x / sc - l, t - y / sc
+    end
+    local function keepFree(cam)
+        local d = p.drawn
+        if cam then
+            ns.mapFree = { key = d.key, floor = d.floor, bw = d.bw, bh = d.bh, s = cam.s, x = cam.x, y = cam.y }
+        else
+            ns.mapFree = nil
+        end
+    end
+    p.Zoom = function(steps, px, py)
+        local d = p.drawn
+        if not (d and p.cam) then return end
+        if not px then px, py = d.bw / 2, d.ah / 2 end
+        keepFree(ns.MapZoomAt(p.cam, steps, px, py, d.base, d.bw, d.ah, d.box))
+        if not ns.mapFree then ns.mapSel = nil end
+        fillMapPage()
+    end
+    if view.EnableMouseWheel then view:EnableMouseWheel(true) end
+    view:SetScript("OnMouseWheel", function(_, delta)
+        local px, py = cursor()
+        p.Zoom((delta or 0) > 0 and 1 or -1, px, py)
+    end)
+    local function dragStart()
+        local x, y = cursor()
+        if not (x and p.cam) then return end
+        p.drag = { x = x, y = y, cam = p.cam }
+        if SetCursor then SetCursor("UI_MOVE_CURSOR") end
+        view:SetScript("OnUpdate", function()
+            local cx, cy = cursor()
+            local d, g = p.drawn, p.drag
+            if not (cx and d and g) then return end
+            p.cam = ns.MapPan(g.cam, cx - g.x, cy - g.y, d.bw, d.ah, d.box)
+            placeCanvas(p.cam)
+        end)
+    end
+    local function dragStop()
+        view:SetScript("OnUpdate", nil)
+        if ResetCursor then ResetCursor() end
+        if not p.drag then return end
+        p.drag = nil
+        p.dragEnd = GetTime and GetTime() or nil
+        keepFree(p.cam)
+        fillMapPage()
+    end
+    p.dragStart, p.dragStop = dragStart, dragStop
+    view:EnableMouse(true)
+    if view.RegisterForDrag then view:RegisterForDrag("LeftButton") end
+    view:SetScript("OnDragStart", dragStart)
+    view:SetScript("OnDragStop", dragStop)
+    view:SetScript("OnHide", dragStop)
     local canvas = CreateFrame("Frame", nil, view)
     canvas.lines, canvas.used, canvas.pins = {}, 0, {}
     canvas.dots, canvas.dotsUsed = {}, 0
@@ -2945,19 +3011,27 @@ local function buildMapPage(parent)
     return p
 end
 
+-- Puts the picture and the sheet round it under a camera; all a drag needs to move.
+placeCanvas = function(cam)
+    local p, d = mapPage, mapPage.drawn
+    local canvas = p.canvas
+    canvas:ClearAllPoints()
+    canvas:SetPoint("TOPLEFT", p.view, "TOPLEFT", cam.x, -cam.y)
+    canvas:SetSize(math.max(1, cam.w), math.max(1, cam.h))
+    local tile = MAP_SHEET_TILE * cam.s
+    local u0, v0 = -cam.x / tile, -cam.y / tile
+    p.view.bg:SetTexCoord(u0, u0 + d.bw / tile, v0, v0 + d.bh / tile)
+end
+
 -- Draws the floor under a camera (ns.MapCamera); p.drawn holds what fillMapPage read.
 local function drawMap(cam)
     local p = mapPage
     local d = p.drawn
     if not d then return end
     local canvas, v, view, key = p.canvas, d.v, d.view, d.key
-    canvas:ClearAllPoints()
-    canvas:SetPoint("TOPLEFT", p.view, "TOPLEFT", cam.x, -cam.y)
-    canvas:SetSize(math.max(1, cam.w), math.max(1, cam.h))
     canvas.art:SetTexture(MAP_DIR .. key .. d.floor)
     canvas.art:SetTexCoord(0, 1, 0, 1)
-    local tile = MAP_SHEET_TILE * cam.s
-    p.view.bg:SetTexCoord(0, d.bw / tile, 0, d.bh / tile)
+    placeCanvas(cam)
     local function at(fx, fy) return ns.MapAt(cam, fx, fy) end
     for i = 1, canvas.used do canvas.lines[i]:Hide() end
     canvas.used = 0
@@ -3019,7 +3093,7 @@ local function drawMap(cam)
     local nw, nh = size(p.newRun)
     taken[#taken + 1] = { d.bw - MAP_EDGE - nw - 4 - cam.x, MAP_EDGE - 4 - cam.y, d.bw - MAP_EDGE + 4 - cam.x,
         MAP_EDGE + nh + 4 - cam.y, fixed = true }
-    if ns.mapSel then
+    if ns.mapSel or ns.mapFree then
         local ww, wh = size(p.whole)
         taken[#taken + 1] = { MAP_EDGE - 4 - cam.x, MAP_EDGE - 4 - cam.y, MAP_EDGE + ww + 4 - cam.x,
             MAP_EDGE + wh + 4 - cam.y, fixed = true }
@@ -3072,8 +3146,11 @@ fillMapPage = function()
         local f = faceOf[s]
         if f then f.pin = canvas.pins[i] end
     end
-    p.whole:SetShown(ns.mapSel ~= nil)
-    p.whole.plate:SetShown(ns.mapSel ~= nil)
+    -- a free camera holds only for the dungeon, floor and card size it was made on
+    local fr = ns.mapFree
+    if fr and (fr.key ~= key or fr.floor ~= floor or fr.bw ~= bw or fr.bh ~= bh) then ns.mapFree, fr = nil, nil end
+    p.whole:SetShown(ns.mapSel ~= nil or fr ~= nil)
+    p.whole.plate:SetShown(ns.mapSel ~= nil or fr ~= nil)
     -- The camera: the whole floor in the part above the strip, or closer on the picked boss.
     local ah = bh - ns.STRIP.h - 16
     local box = ns.MapBox(v)
@@ -3083,8 +3160,10 @@ fillMapPage = function()
     end
     local cam = ns.MapCamera(bw, bh, ah, box, focus)
     local base = ns.MapCamera(bw, bh, ah, box).s
-    p.drawn = { v = v, view = view, key = key, floor = floor, bw = bw, bh = bh, base = base }
+    if fr then cam = ns.MapKeep(fr, bw, ah, box) end
+    p.drawn = { v = v, view = view, key = key, floor = floor, bw = bw, bh = bh, ah = ah, box = box, base = base }
     local camKey = tostring(key) .. ":" .. floor .. ":" .. tostring(ns.mapSel) .. ":" .. bw .. "x" .. bh
+    if fr then camKey = "free" end
     local from = p.cam
     local glide = from and p.camKey ~= camKey and p.camFloor == (tostring(key) .. ":" .. floor)
     p.cam, p.camKey, p.camFloor = cam, camKey, tostring(key) .. ":" .. floor
@@ -3101,6 +3180,9 @@ fillMapPage = function()
         drawMap(cam)
     end
 end
+
+-- The Map tab's page, for the tests.
+function ns.MapPage() return mapPage end
 
 -- After a kill: the map redraws when it shows.
 function ns.RefreshMap()

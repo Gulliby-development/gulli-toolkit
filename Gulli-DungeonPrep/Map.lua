@@ -303,12 +303,48 @@ function ns.MapAt(cam, fx, fy)
     return u * ns.MAP_PIC_W * cam.s, v * ns.MAP_PIC_H * cam.s
 end
 
+-- Free looking (owner's request of 2026-11-29): the mouse wheel brings the map closer or
+-- farther round the point under the cursor, a drag moves it. The scale stays between the whole
+-- floor (`base`, the camera without a focus) and ns.MAP_ZOOM_MAX times that, and the floor's
+-- box never leaves the free part of the card by more than ns.MAP_KEEP pixels from each side.
+-- ns.mapFree holds such a camera for one dungeon, floor and card size; a click on a boss, a
+-- floor tab or Whole floor lets it go.
+ns.MAP_ZOOM_MAX = 4
+ns.MAP_WHEEL = 1.2
+ns.MAP_KEEP = 60
+
+function ns.MapKeep(cam, bw, ah, box)
+    local W, H = ns.MAP_PIC_W, ns.MAP_PIC_H
+    local u0, v0 = pic(box[1], box[2])
+    local u1, v1 = pic(box[3], box[4])
+    local keep = math.min(ns.MAP_KEEP, bw / 3, ah / 3)
+    local x0, x1 = u0 * W * cam.s, u1 * W * cam.s
+    local y0, y1 = v0 * H * cam.s, v1 * H * cam.s
+    local x = math.min(bw - keep - x0, math.max(keep - x1, cam.x))
+    local y = math.min(ah - keep - y0, math.max(keep - y1, cam.y))
+    return { s = cam.s, w = W * cam.s, h = H * cam.s, x = x, y = y }
+end
+
+-- One notch of the wheel (`steps` > 0 closer) round px, py of the card. Returns the new camera,
+-- or nil when it came back to the whole floor (the normal camera then takes over).
+function ns.MapZoomAt(cam, steps, px, py, base, bw, ah, box)
+    local s = cam.s * ns.MAP_WHEEL ^ steps
+    s = math.max(base, math.min(base * ns.MAP_ZOOM_MAX, s))
+    if s <= base * 1.001 and steps < 0 then return nil end
+    local f = s / cam.s
+    return ns.MapKeep({ s = s, x = px - (px - cam.x) * f, y = py - (py - cam.y) * f }, bw, ah, box)
+end
+
+function ns.MapPan(cam, dx, dy, bw, ah, box)
+    return ns.MapKeep({ s = cam.s, x = cam.x + dx, y = cam.y + dy }, bw, ah, box)
+end
+
 -- The two clicks on a boss, on its face in the strip or its pin (owner's pick of 2026-11-29):
 -- the first shows it on the map (its floor, the map closer, a gold ring), the second on the
 -- same boss opens its page. Returns "show" or "page".
 function ns.MapClick(view, npc)
     if ns.mapSel and ns.mapSel == npc then return "page" end
-    ns.mapSel = npc
+    ns.mapSel, ns.mapFree = npc, nil
     for f, v in ipairs(view or {}) do
         for _, s in ipairs(v.stops) do if s.npc == npc then ns.mapFloor = f end end
     end
@@ -318,7 +354,7 @@ end
 -- A floor tab of the strip, or "Whole floor": the whole floor again, nothing picked.
 function ns.MapShowFloor(f)
     if f then ns.mapFloor = f end
-    ns.mapSel = nil
+    ns.mapSel, ns.mapFree = nil, nil
 end
 
 -- The boss strip over the bottom of the map: one pill per floor, its tab first, then the
