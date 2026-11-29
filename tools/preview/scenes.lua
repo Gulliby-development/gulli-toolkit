@@ -1855,6 +1855,32 @@ S.fishing = { default = { spec = { interact = "F", skill = { 187, 225 } },
     steps = { spec = { interact = "F", skill = { 187, 225 } },
               open = function(ns, W) ns.Toggle(); fiPlay(ns, W); ns.howto = true; ns.Refresh() end } }
 
+-- Simple Macros: a level 40 shadow priest; the made macros, the whole list with one macro's
+-- options open, and the settings.
+local smNames = { [589] = "Shadow Word: Pain", [2944] = "Devouring Plague", [15407] = "Mind Flay", [8092] = "Mind Blast",
+    [2061] = "Flash Heal", [2050] = "Lesser Heal", [2054] = "Heal", [139] = "Renew", [17] = "Power Word: Shield",
+    [1243] = "Power Word: Fortitude", [15487] = "Silence", [9484] = "Shackle Undead", [5019] = "Shoot", [586] = "Fade",
+    [8122] = "Psychic Scream", [14914] = "Holy Fire", [527] = "Dispel Magic", [528] = "Cure Disease", [2006] = "Resurrection",
+    [588] = "Inner Fire", [976] = "Shadow Protection", [1706] = "Levitate", [8129] = "Mana Burn", [15286] = "Vampiric Embrace" }
+local smI = "Interface\\Icons\\"
+local smIcons = { [589] = smI .. "Spell_Shadow_ShadowWordPain", [2944] = smI .. "Spell_Shadow_BlackPlague",
+    [15407] = smI .. "Spell_Shadow_SiphonMana", [8092] = smI .. "Spell_Shadow_UnholyFrenzy", [2061] = smI .. "Spell_Holy_FlashHeal",
+    [2050] = smI .. "Spell_Holy_LesserHeal", [2054] = smI .. "Spell_Holy_Heal", [139] = smI .. "Spell_Holy_Renew",
+    [17] = smI .. "Spell_Holy_PowerWordShield", [1243] = smI .. "Spell_Holy_WordFortitude", [15487] = smI .. "Spell_Shadow_ImpPhaseShift",
+    [9484] = smI .. "Spell_Nature_Slow", [5019] = smI .. "Ability_ShootWand", [586] = smI .. "Spell_Magic_LesserInvisibilty",
+    [8122] = smI .. "Spell_Shadow_PsychicScream", [14914] = smI .. "Spell_Holy_SearingLight", [527] = smI .. "Spell_Holy_DispelMagic",
+    [528] = smI .. "Spell_Holy_NullifyDisease", [2006] = smI .. "Spell_Holy_Resurrection", [588] = smI .. "Spell_Holy_InnerFire",
+    [976] = smI .. "Spell_Shadow_AntiShadow", [1706] = smI .. "Spell_Holy_LayOnHands", [8129] = smI .. "Spell_Shadow_ManaBurn",
+    [15286] = smI .. "Spell_Shadow_UnsummonBuilding" }
+local smSpec = { class = "PRIEST", level = 40, points = { 5, 0, 26 }, names = smNames, icons = smIcons,
+    known = { 589, 2944, 15407, 8092, 2061, 2050, 2054, 139, 17, 1243, 15487, 9484, 5019, 586, 8122, 14914, 527, 528, 2006,
+              588, 976, 1706, 8129, 15286 } }
+S.simplemacros = {
+    default = { spec = smSpec, open = function(ns) ns.tab = 1; ns.Toggle() end },
+    all = { spec = smSpec, open = function(ns) ns.tab = 2; ns.open.PRI_FLASH = true; ns.open.PRI_LEVITATE = true; ns.Toggle() end },
+    settings = { spec = smSpec, open = function(ns) ns.tab = 3; ns.Toggle() end },
+}
+
 -- Worth It: a level 20 hunter in Westfall with small bags, one chain in the log.
 local wiNames = { [1537] = "Old Blanchy's Feed Pouch", [3343] = "Captain Sander's Booty Bag", [1729] = "Gunnysack of the Night Watch",
     [3604] = "Bandolier of the Night Watch", [3605] = "Quiver of the Night Watch", [918] = "Deviate Hide Pack",
