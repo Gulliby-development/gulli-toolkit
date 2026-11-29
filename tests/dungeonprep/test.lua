@@ -91,6 +91,16 @@ test("Gnomeregan for a Horde tauren: no Alliance quests, no repeatable or machin
     end
 end)
 
+test("a quest for every Horde race of the data is open to a race WoW Forever added", function()
+    Fake({ level = 15, raceID = 10, faction = "Horde", className = "HUNTER" })
+    local ns = Load()
+    local q = ns.Quests("RFC", 15)
+    assert(#q.take + #q.later + #q.log > 0, "Ragefire Chasm has quests for a blood elf hunter")
+    ns.Data.byDungeon.TEST = { 1 }
+    ns.Data.quest[1] = { "Orcs only", 20, 15, 2, 0, "Someone", 1637, {}, {}, {}, "H", 50, 50 }
+    eq(#ns.Quests("TEST", 20).take, 0, "a quest for one race stays that race's")
+end)
+
 test("a quest for one faction only is left out for the other, even with an open race mask", function()
     Fake({ raceID = 1, faction = "Alliance" })
     local ns = Load()
