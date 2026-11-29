@@ -447,6 +447,38 @@ test("the list: only the lines in view have frames, two cells a line, and it scr
     assert(heads >= 2, "the factions in groups")
 end)
 
+test("the factions: the trade camp first with a star, crafting, world, PvP and cities, high level first", function()
+    Fake({ faction = "Alliance" })
+    local ns = Load()
+    local list = ns.Factions()
+    eq(list[1].id, CAMP_A, "the trade camp is on top")
+    assert(list[1].fav and list[1].group == "fav", "with the star")
+    local place, by = {}, {}
+    for i, g in ipairs(ns.FACTION_GROUPS) do place[g] = i end
+    for i, f in ipairs(list) do
+        by[f.id] = f
+        if i > 1 then
+            local p = list[i - 1]
+            assert(place[p.group] <= place[f.group], "groups in order")
+            if p.group == f.group then assert(p.level >= f.level, "the higher level first: " .. f.name) end
+        end
+    end
+    eq(by[730].group, "pvp", "Stormpike Guard is a battleground's")
+    eq(by[509].group, "pvp", "the League of Arathor too")
+    eq(by[72].group, "city", "Stormwind is a city")
+    eq(by[576].group, "craft", "Timbermaw Hold sells recipes")
+    eq(by[529].group, "world", "the Argent Dawn does not live on recipes")
+    assert(by[609].level > by[93].level, "Cenarion Circle is for a higher level than the Magram")
+    -- the star is the player's: off the trade camp, onto another faction
+    ns.SetFav(CAMP_A, false)
+    ns.SetFav(576, true)
+    list = ns.Factions()
+    eq(list[1].id, 576, "the starred faction is on top")
+    for _, f in ipairs(list) do if f.id == CAMP_A then eq(f.group, "craft", "the camp goes to its group") end end
+    ns.Reset()
+    eq(ns.Factions()[1].id, CAMP_A, "a reset gives the star back")
+end)
+
 test("it registers with the hub, and alone keeps its own entry", function()
     Fake({ hub = true })
     local ns = Load()

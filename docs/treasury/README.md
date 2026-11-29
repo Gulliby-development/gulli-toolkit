@@ -24,6 +24,7 @@ Treasury is a catalog for WoW Forever. It shows what the game gives outside the 
 - **Where a recipe comes from.** Each row names its source and the skill it needs. The tooltip adds the trainer's price, the vendor's place or the standing a faction asks for.
 - **What stands in your way.** A dot marks each row: green for what you have, yellow for what you can get now, red for what needs more skill or reputation. The tooltip says it in words. Another character of yours that knows the recipe is named too.
 - **Reputations as a ladder.** Pick a faction and see what it gives at Neutral, Friendly, Honored, Revered and Exalted. A line marks where you are now and how much is left to the next standing.
+- **Factions in order.** The trade camp is on top with a star. Then come the factions that sell recipes, the other ones, the battleground factions and the cities, each group from the highest level down. Right-click a faction in the list to give it a star of your own.
 - **The trade camp by profession.** The Azeroth Commerce Authority and Durotar Supply and Logistics sell hundreds of patterns for Merchant's Favor. A list on top shows only the patterns of one profession.
 - **Three states.** **All**, **Missing** (what you do not have) and **Can get now**. The search finds a recipe or a reward by its name.
 - **Wish list.** Click a row and press **Want**. The **Wish list** page sorts your wishes: can get now, needs skill or reputation, to find, and what you have by now.

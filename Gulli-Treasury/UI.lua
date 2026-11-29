@@ -324,7 +324,7 @@ end
 -- whose level climbs, so a child of the window would end up under its cards). A long list
 -- (the slots, the factions) breaks into columns, so it never scrolls.
 
-local menu
+local menu, openMenu
 local function closeMenu() if menu and menu:IsShown() then menu:Hide() end end
 
 local function menuRow(m)
@@ -356,9 +356,19 @@ local function menuRow(m)
         hideTip()
         if self.it and not self.it.head and not self.it.on then S.Fill(self, S.CLEAR) end
     end)
-    r:SetScript("OnClick", function(self)
+    if r.RegisterForClicks then r:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+    -- a right-click does the row's second thing (a faction's star) and keeps the list open
+    r:SetScript("OnClick", function(self, button)
         local it = self.it
         if not it or it.head then return end
+        if button == "RightButton" then
+            if it.alt then
+                local owner = m.owner
+                it.alt()
+                if owner and m:IsShown() then m.owner = nil; openMenu(owner, owner.items()) end
+            end
+            return
+        end
         m:Hide()
         if it.pick then it.pick() end
     end)
@@ -366,7 +376,7 @@ local function menuRow(m)
 end
 
 -- items: { { text, right, icon, on, tip, pick } or { head = text } }.
-local function openMenu(owner, items)
+function openMenu(owner, items)
     if menu and menu:IsShown() and menu.owner == owner then menu:Hide(); return end
     local m = menu
     if not m then
@@ -861,6 +871,7 @@ end
 -- The reputations -----------------------------------------------------------------------------------
 
 local OTHER_ICON = TI .. "INV_Misc_Bag_10"
+local STAR = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1"   -- the game's star mark: a favourite
 local function repLineLabel(line)
     if line == nil then return L.STRIP_ALL, S.TAB.list end
     if line == 0 then return L.STRIP_OTHER, OTHER_ICON end
@@ -903,9 +914,9 @@ local function paintReputations()
     repP.profs = profs
     paintList(repP, views)
     local f = repP.faction and ns.Standing(repP.faction)
-    drops[1]:Set(f and f.name or "", PAGE_ICON[2])
+    drops[1]:Set(f and f.name or "", (repP.faction and ns.IsFav(repP.faction)) and STAR or PAGE_ICON[2])
     drops[1].tip2 = f and (f.name .. ", " .. (f.met and ns.StandingName(f.reaction) or L.NOT_MET)) or nil
-    drops[1].menuW = 260
+    drops[1].menuW = 290
     -- the profession list shows only when the patterns are of more than one profession
     drops[2]:SetShown(#profs > 1)
     drops[2]:Set(repLineLabel(repP.line))
@@ -921,10 +932,14 @@ local function factionItems()
             items[#items + 1] = { head = L["GROUP_" .. group:upper()] }
         end
         local standing = f.met and ns.StandingName(f.reaction) or L.NOT_MET
-        items[#items + 1] = { text = f.name, on = f.id == repP.faction,
+        local tip = f.can > 0 and L.TIP_CAN:format(f.can) or L.TIP_ITEMS:format(f.count)
+        if f.level > 0 then tip = tip .. "\n" .. L.TIP_LEVEL:format(f.level) end
+        items[#items + 1] = { text = f.level > 0 and (f.name .. "  " .. colour(f.level, S.FAINT)) or f.name,
+                              icon = f.fav and STAR or nil, on = f.id == repP.faction,
                               right = f.can > 0 and (standing .. "  " .. colour(f.can, S.WARN)) or standing,
-                              tip = f.can > 0 and L.TIP_CAN:format(f.can) or L.TIP_ITEMS:format(f.count),
-                              pick = function() ns.PickFaction(f.id) end }
+                              tip = tip .. "\n" .. colour(f.fav and L.TIP_UNFAV or L.TIP_FAV, S.MUTED),
+                              pick = function() ns.PickFaction(f.id) end,
+                              alt = function() ns.SetFav(f.id, not f.fav) end }
     end
     return items
 end
