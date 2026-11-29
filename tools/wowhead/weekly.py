@@ -12,8 +12,10 @@ page its name, objective, description, experience and best comments; for an NPC 
 model, abilities and drops). Only what is missing is read, so a week costs a few minutes:
 
 - Dungeon Journal: comments of quests tools/dungeonprep/wowhead-comments.json lacks, the experience
-  of quests neither QuestieDB nor tools/dungeonprep/wowhead-questxp.json has, and the NPC page of
-  each boss or rare of build_journal.LEVELS whose model or drops the snapshot lacks.
+  of quests neither QuestieDB nor tools/dungeonprep/wowhead-questxp.json has, the NPC page of
+  each boss or rare of the journal whose model the snapshot lacks, and then, at most NPC_REREAD a
+  week, the bosses read longest ago (never, or over REREAD_DAYS days), so new WoW Forever drops
+  and better drop chances come in (merge_npcs.py).
 - Worth It: every quest of its reward chains (tools/worthit/wowhead-comments.json), since its
   steps follow what players find (COMMENT_DAYS there).
 
@@ -71,6 +73,10 @@ def journal_npcs():
     return out
 
 
+REREAD_DAYS = 28   # a boss's drops are read again after this many days
+NPC_REREAD = 25    # at most this many such pages a week, the oldest first (Wowhead asks for a Human Verification after about 30 NPC pages)
+
+
 def npcs_to_read(m):
     snap = json.load(open(m["mn"].SNAPSHOT, encoding="utf-8")).get("dungeons", {})
     have = {}
@@ -78,15 +84,22 @@ def npcs_to_read(m):
         for b in (d.get("bosses") or []) + (d.get("rares") or []):
             have[m["bj"].as_int(b.get("id"))] = b
     where = journal_npcs()
-    out = []
-    for npc in sorted(m["bj"].LEVELS):
-        npc = m["mn"].PARTS.get(npc, npc)
-        b = have.get(npc)
-        if b and b.get("displayId"):
+    out, old = [], []
+    today = datetime.date.today()
+    for npc, key in sorted(where.items()):
+        page = m["mn"].PARTS.get(npc, npc)
+        b = have.get(page)
+        if not (b and b.get("displayId")):
+            out.append((key, page))
             continue
-        key = where.get(npc)
-        if key:
-            out.append((key, npc))
+        try:
+            age = (today - datetime.date.fromisoformat(b.get("read") or "")).days
+        except ValueError:
+            age = None
+        if age is None or age >= REREAD_DAYS:
+            old.append((b.get("read") or "", key, page))
+    old.sort()
+    out += [(key, page) for _, key, page in old[:NPC_REREAD]]
     return out
 
 
