@@ -37,6 +37,9 @@ jobs:
           for t in tests/*/test.lua; do echo "== $t"; lua5.1 "$t" || rc=1; done
           exit $rc
 
+      - name: Nothing heavy before the player opens anything (file load, login)
+        run: lua5.1 tools/ci/load_cost.lua
+
       - name: Windows use their whole height (no empty footer, lists reach the bottom)
         run: sh tools/preview/check_empty.sh
 
