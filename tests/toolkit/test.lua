@@ -2927,17 +2927,44 @@ test("error filter: hides the ticked kinds, always or only in a fight, and gives
     InCombatLockdown, C_CVar = nil, nil
 end)
 
-test("consumable macros: the best item the level allows, made, changed and deleted out of combat", function()
+-- A macro list like the game's: general macros at 1..120, per-character ones from 121.
+local function fakeMacros()
+    local general, chars = {}, {}
+    local M = { general = general, chars = chars, bars = {} }
+    local function at(i) if i > 120 then return chars[i - 120] end return general[i] end
+    GetNumMacros = function() return #general, #chars end
+    GetMacroInfo = function(i) local m = at(i); if m then return m.name, m.icon, m.body end end
+    GetMacroIndexByName = function(n)
+        for i, m in ipairs(general) do if m.name == n then return i end end
+        for i, m in ipairs(chars) do if m.name == n then return 120 + i end end
+        return 0
+    end
+    CreateMacro = function(n, icon, body, perChar)
+        local list = perChar and chars or general
+        list[#list + 1] = { name = n, icon = icon, body = body }
+        return (perChar and 120 or 0) + #list
+    end
+    EditMacro = function(i, n, icon, body) local m = at(i); m.name, m.icon, m.body = n, icon, body end
+    DeleteMacro = function(i) if i > 120 then table.remove(chars, i - 120) else table.remove(general, i) end end
+    local cursor
+    GetActionInfo = function(slot) local id = M.bars[slot]; if id then return "macro", id end end
+    PickupMacro = function(i) cursor = i end
+    PlaceAction = function(slot) M.bars[slot] = cursor end
+    ClearCursor = function() cursor = nil end
+    function M.body(name) local i = GetMacroIndexByName(name); local m = i > 0 and at(i); return m and m.body end
+    function M.clear()
+        GetNumMacros, GetMacroInfo, GetMacroIndexByName, CreateMacro, EditMacro, DeleteMacro = nil, nil, nil, nil, nil, nil
+        GetActionInfo, PickupMacro, PlaceAction, ClearCursor = nil, nil, nil, nil
+    end
+    return M
+end
+
+test("consumable macros: general macros with the best item the level allows, out of combat", function()
     local bags = {}
-    local macros, fight, level = {}, false, 30
+    local fight, level = false, 30
     InCombatLockdown = function() return fight end
     UnitLevel = function() return level end
-    GetNumMacros = function() return 0, #macros end
-    GetMacroIndexByName = function(n) for i, m in ipairs(macros) do if m.name == n then return i end end return 0 end
-    GetMacroInfo = function(i) local m = macros[i]; return m.name, m.icon, m.body end
-    CreateMacro = function(n, icon, body, perChar) assert(perChar, "per character"); macros[#macros + 1] = { name = n, icon = icon, body = body } end
-    EditMacro = function(i, n, icon, body) macros[i] = { name = n, icon = icon, body = body } end
-    DeleteMacro = function(i) table.remove(macros, i) end
+    local M = fakeMacros()
     local ns = tweakNs()
     C_Item.GetItemCount = function(id) return bags[id] or 0 end
     local F = ns.MACRO_LISTS
@@ -2947,37 +2974,115 @@ test("consumable macros: the best item the level allows, made, changed and delet
     eq(ns.BestConsumable(F.FOOD, 50), 8952)
     eq(ns.BestConsumable(F.DRINK, 50), nil)
     ns.SetTweak("macros", true)
-    eq(#macros, 3, "food, drink and health by default")
-    local food = macros[GetMacroIndexByName(ns.L.TWM_FOOD)]
-    eq(food.body, "#showtooltip item:4544\n/use item:4544")
-    local drink = macros[GetMacroIndexByName(ns.L.TWM_DRINK)]
-    assert(drink.body:find("item:19301"), "without a drink: the first of the list, greyed out on the bar")
+    eq(#M.general, 3, "food, drink and health by default, as general macros")
+    eq(#M.chars, 0, "no character macro")
+    eq(M.body(ns.L.TWM_FOOD), "#showtooltip item:4544\n/use item:4544")
+    assert(M.body(ns.L.TWM_DRINK):find("item:19301"), "without a drink: the first of the list, greyed out on the bar")
     level = 40
     fight = true
     ns.UpdateMacros()
-    eq(macros[GetMacroIndexByName(ns.L.TWM_FOOD)].body:find("4599"), nil, "no change in a fight")
+    eq(M.body(ns.L.TWM_FOOD):find("4599"), nil, "no change in a fight")
     fight = false
     ns.MacrosEvent(nil, "PLAYER_REGEN_ENABLED")
-    assert(macros[GetMacroIndexByName(ns.L.TWM_FOOD)].body:find("item:4599"), "after the fight")
+    assert(M.body(ns.L.TWM_FOOD):find("item:4599"), "after the fight")
     bags[4599], bags[4544], bags[8952] = nil, nil, nil
     ns.UpdateMacros()
-    assert(macros[GetMacroIndexByName(ns.L.TWM_FOOD)].body:find("item:4599"), "the last item stays, greyed out")
+    assert(M.body(ns.L.TWM_FOOD):find("item:4599"), "the last item stays, greyed out")
     ns.SetTweakOpt("macros", "rest", true)
     bags[8075], bags[1645] = 1, 1
     ns.UpdateMacros()
-    eq(macros[GetMacroIndexByName(ns.L.TWM_REST)].body, "#showtooltip item:8075\n/use item:8075\n/use item:1645")
+    eq(M.body(ns.L.TWM_REST), "#showtooltip item:8075\n/use item:8075\n/use item:1645")
     ns.SetTweakOpt("macros", "food", false)
     eq(GetMacroIndexByName(ns.L.TWM_FOOD), 0, "unticked: deleted")
     ns.SetTweak("macros", false)
-    eq(#macros, 3, "switching the tweak off leaves the macros on the bars")
+    eq(#M.general, 3, "switching the tweak off leaves the macros on the bars")
     for _, lang in ipairs({ "en", "de", "es", "fr", "pl", "pt", "ru", "zh" }) do
         for _, m in ipairs(ns.MACROS) do
             local name = ns.T[lang]["TWM_" .. m.key:upper()]
             assert(name and #name <= 16, lang .. " " .. m.key .. " macro name fits 16 bytes")
         end
+        assert(ns.T[lang].TWP_MAC_CONJURED and ns.T[lang].TWP_MAC_BUFF, lang .. " texts")
     end
-    C_Item.GetItemCount, InCombatLockdown, UnitLevel, GetNumMacros, GetMacroIndexByName = nil, nil, nil, nil, nil
-    GetMacroInfo, CreateMacro, EditMacro, DeleteMacro = nil, nil, nil, nil
+    C_Item.GetItemCount, InCombatLockdown, UnitLevel = nil, nil, nil
+    M.clear()
+end)
+
+test("consumable macros: an old character macro becomes the general one on the same buttons", function()
+    InCombatLockdown = function() return false end
+    UnitLevel = function() return 30 end
+    local M = fakeMacros()
+    local ns = tweakNs()
+    C_Item.GetItemCount = function(id) return id == 4544 and 1 or 0 end
+    CreateMacro(ns.L.TWM_FOOD, 1, "#showtooltip item:117\n/use item:117", true)
+    M.bars[7], M.bars[30] = 121, 121
+    ns.SetTweak("macros", true)
+    eq(#M.chars, 0, "the character copy is gone")
+    local i = GetMacroIndexByName(ns.L.TWM_FOOD)
+    assert(i > 0 and i <= 120, "a general macro")
+    eq(M.bars[7], i, "the bar button holds the general macro")
+    eq(M.bars[30], i)
+    eq(M.body(ns.L.TWM_FOOD), "#showtooltip item:4544\n/use item:4544")
+    -- General macros full: a character macro instead.
+    ns.SetTweak("macros", false)
+    for _ = #M.general + 1, 120 do M.general[#M.general + 1] = { name = "x", body = "" } end
+    ns.SetTweakOpt("macros", "mana", true)
+    ns.SetTweak("macros", true)
+    assert(GetMacroIndexByName(ns.L.TWM_MANA) > 120, "full general list: per character")
+    ns.SetTweak("macros", false)
+    C_Item.GetItemCount, InCombatLockdown, UnitLevel = nil, nil, nil
+    M.clear()
+end)
+
+test("consumable macros: mage food first, and buff food by class and talents", function()
+    InCombatLockdown = function() return false end
+    UnitLevel = function() return 50 end
+    local bags = {}
+    local M = fakeMacros()
+    local ns = tweakNs()
+    local class, tabs = "MAGE", { 0, 0, 0 }
+    local unitClass = UnitClass
+    UnitClass = function() return "x", class end
+    GetNumTalentTabs = function() return 3 end
+    GetTalentTabInfo = function(i) return i, "tab", "", "", tabs[i], "", tabs[i] end
+    C_Item.GetItemCount = function(id) return bags[id] or 0 end
+    local F = ns.MACRO_LISTS
+    bags[8952], bags[8075] = 3, 4 -- bought level 45 food, conjured level 35
+    eq(ns.BestConsumable(F.FOOD, 50, nil, true), 8075, "mage food first")
+    eq(ns.BestConsumable(F.FOOD, 50, nil, false), 8952, "switch off: the highest level")
+    bags[8766], bags[3772] = 1, 1 -- bought level 45 water, conjured level 25
+    eq(ns.BestConsumable(F.DRINK, 50, nil, true), 3772)
+    ns.SetTweak("macros", true)
+    assert(M.body(ns.L.TWM_FOOD):find("item:8075"), "the switch is on by default")
+    ns.SetTweakOpt("macros", "conjured", false)
+    assert(M.body(ns.L.TWM_FOOD):find("item:8952"), "off: the highest level again")
+    -- Buff food: squid (agi), tuber (int), omelet (sta/spi), dumplings (str).
+    bags[13928], bags[18254], bags[12218], bags[20452] = 1, 1, 1, 1
+    eq(ns.BestBuffFood(50), 18254, "a mage eats for intellect")
+    class = "ROGUE"
+    eq(ns.BestBuffFood(50), 13928, "a rogue for agility")
+    class, tabs = "WARRIOR", { 0, 0, 31 }
+    eq(ns.BestBuffFood(50), 12218, "a protection warrior for stamina")
+    tabs = { 31, 0, 0 }
+    eq(ns.BestBuffFood(50), 20452, "an arms warrior for strength")
+    eq(ns.BestBuffFood(40), 13928, "dumplings need 45: agility next")
+    class, tabs = "PALADIN", { 0, 0, 0 }
+    bags[18254] = nil
+    eq(ns.BestBuffFood(50), 12218, "no caster food: stamina and spirit")
+    class = "DRUID"
+    GetSpecialization = function() return 3 end
+    GetSpecializationInfo = function() return 104 end
+    eq(ns.BestBuffFood(50), 13928, "a guardian druid (the game's specialization) eats for agility")
+    GetSpecialization, GetSpecializationInfo = nil, nil
+    bags = {}
+    eq(ns.BestBuffFood(50), nil)
+    bags[2680] = 1
+    eq(ns.BestBuffFood(50), 2680, "any buff food when none gives the class's stats")
+    ns.SetTweakOpt("macros", "buff", true)
+    eq(M.body(ns.L.TWM_BUFF), "#showtooltip item:2680\n/use item:2680")
+    ns.SetTweak("macros", false)
+    C_Item.GetItemCount, InCombatLockdown, UnitLevel, UnitClass = nil, nil, nil, unitClass
+    GetNumTalentTabs, GetTalentTabInfo = nil, nil
+    M.clear()
 end)
 
 test("quieter game: mutes the ticked kinds and gives every sound back", function()
