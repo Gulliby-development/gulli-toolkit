@@ -2238,4 +2238,61 @@ S.craftsmanswrit = { default = { spec = wrSpec(), open = wrOpen(1) },
     settings = { spec = wrSpec(), open = wrOpen(5) },
     settings_ru = { spec = wrSpec("ruRU"), open = wrOpen(5) } }
 
+-- Treasury: a tailor and enchanter, Friendly with the trade camp. The fake client names a recipe
+-- "Spell<id>"; the names of tools/preview/.cache/treasury-names.lua show when that file is there.
+local function trSpec(locale)
+    return { locale = locale, level = 48, class = "MAGE", faction = "Alliance",
+             profs = { [197] = 225, [333] = 180 }, rep = { [2586] = { 5, 4200 }, [609] = { 4, 1200 }, [529] = { 6, 9800 } },
+             currency = { [3402] = 640 }, items = { [2589] = 40, [2592] = 12 } }
+end
+local function trOpen(page, more)
+    return function(ns, W)
+        local ok, names = pcall(dofile, "tools/preview/.cache/treasury-names.lua")
+        if ok and type(names) == "table" then
+            C_Spell.GetSpellName = function(id) return names[id] or ("Spell" .. id) end
+        end
+        -- the data's own English names in place of the fake client's "Item<id>" and "Faction<id>"
+        C_Item.GetItemNameByID = function(id) return ns.Data.names[id] or (ok and names["i" .. id]) or ("Item" .. id) end
+        local real = C_Reputation.GetFactionDataByID
+        C_Reputation.GetFactionDataByID = function(id)
+            local d = real(id)
+            if d and ns.factionRow[id] then d.name = ns.factionRow[id][2] end
+            return d
+        end
+        C_CurrencyInfo.GetCurrencyInfo = function(id) return { quantity = W.currency[id] or 0, name = "Merchant's Favor" } end
+        C_Map.GetMapInfo = function(id) return { mapType = 3, name = id == 1433 and "Redridge Mountains" or ("Map" .. id) } end
+        for i, r in ipairs(ns.lineRows[197]) do
+            if r.learn <= 225 and i % 3 ~= 0 then W.known[r.spell] = true end
+        end
+        ns.Toggle()
+        ns.ShowPage(page)
+        if more then more(ns) end
+    end
+end
+local function trWish(ns)
+    local n = 0
+    for _, r in ipairs(ns.lineRows[197]) do
+        if n < 9 and r.learn > 150 and r.learn < 290 then
+            ns.cdb.want[ns.WishKey(r)] = 1
+            n = n + 1
+        end
+    end
+    ns.Invalidate()
+    ns.Refresh()
+end
+S.treasury = { default = { spec = trSpec(), open = trOpen(1) },
+    ru = { spec = trSpec("ruRU"), open = trOpen(1) },
+    de = { spec = trSpec("deDE"), open = trOpen(1) },
+    slot = { spec = trSpec(), open = trOpen(1, function(ns) ns.PickLine(333); ns.PickSlot("weapon") end) },
+    missing = { spec = trSpec(), open = trOpen(1, function(ns) ns.SetPref("filter", "miss") end) },
+    noprof = { spec = trSpec(), open = trOpen(1, function(ns) ns.PickLine(164) end) },
+    rep = { spec = trSpec(), open = trOpen(2, function(ns) ns.PickFaction(2586) end) },
+    rep_ru = { spec = trSpec("ruRU"), open = trOpen(2, function(ns) ns.PickFaction(2586) end) },
+    rep_de = { spec = trSpec("deDE"), open = trOpen(2, function(ns) ns.PickFaction(2586) end) },
+    rep_line = { spec = trSpec(), open = trOpen(2, function(ns) ns.PickFaction(2586); ns.PickRepLine(197) end) },
+    rep_small = { spec = trSpec(), open = trOpen(2, function(ns) ns.PickFaction(609) end) },
+    wish = { spec = trSpec(), open = trOpen(3, trWish) },
+    wish_ru = { spec = trSpec("ruRU"), open = trOpen(3, trWish) },
+    wish_empty = { spec = trSpec(), open = trOpen(3) } }
+
 return S

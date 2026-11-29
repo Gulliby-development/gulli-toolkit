@@ -1,0 +1,600 @@
+"""Builds Gulli-Treasury/Data.lua: every profession recipe of WoW Forever with where it comes from
+and the slot of what it makes, and what each reputation gives at each standing.
+
+    python3 tools/treasury/build_data.py <AllTheThings checkout>
+
+Inputs, all read as text and never run:
+
+- Gulli-CraftProfit/Book.lua and Data.lua (written by tools/craftprofit/build_data.py, so run that
+  first): the recipes WoW Forever gives with their skill levels and reagents, the trainer prices
+  (`train`), the pattern sources (`src`) and where their vendors stand (`npc`);
+- tools/craftprofit/wowhead-professions.json: the English recipe names (an enchant's slot is in its
+  name) and the source codes of a recipe CraftProfit has no pattern source for;
+- AllTheThings' WoW Forever data (MIT, https://github.com/ATTWoWAddon/AllTheThings,
+  .contrib/.db/forever and .contrib/.db/shared/constants): the reputation a vendor item or a quest
+  asks for (`minReputation`, `bubbleDownClassicRep`), its cost in a currency, the vendor and where
+  it stands, and the client's Item table (.config/.wago/Item.*.csv) for an item's class and slot.
+
+Out comes ns.Data:
+
+- slots: the slot keys, in window order; a row names its slot by its index there;
+- lines: the professions (skill lines), in window order;
+- recipes[skill line] = rows { spell, made item or 0, count, learn, yellow, grey, slot, kind, ref,
+  reagent, n, ... }. kind is one of KINDS below; ref is the trainer's price in copper (trainer) or
+  the pattern item (0 when there is none);
+- pat[pattern item] = { "Vendor|side", ... }: who sells a pattern (side A, H or AH);
+- factions = { { id, English name, side, group }, ... } in window order (group forever, classic
+  or city);
+- rep[faction id] = rows { item, standing 4..8, cost, currency id, npc key, kind, slot,
+  skill line, recipe spell }, lowest standing first. kind is one of ITEM_KINDS; the last two are 0
+  unless the item is a pattern of a recipe above;
+- npc[key] = { name, map, x, y, side }: where a vendor stands. key is ATT's npc id, or the name for
+  a CraftProfit vendor; map is a uiMapID, or minus an area id for a CraftProfit vendor;
+- names[item] = English name of a reputation item.
+
+A new faction needs nothing here when ATT lists it with a FACTION_ constant; one ATT names by a
+bare id gets its name in NAMES. A new slot gets its key in SLOTS (and its SLOT_<KEY> text in the
+addon), a new kind of reputation item its letter in ITEM_KINDS.
+"""
+import csv
+import glob
+import json
+import os
+import re
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.join(HERE, "..", "..")
+OUT = os.path.join(ROOT, "Gulli-Treasury", "Data.lua")
+BOOK = os.path.join(ROOT, "Gulli-CraftProfit", "Book.lua")
+CP_DATA = os.path.join(ROOT, "Gulli-CraftProfit", "Data.lua")
+WOWHEAD = os.path.join(HERE, "..", "craftprofit", "wowhead-professions.json")
+
+LINES = (171, 164, 333, 202, 165, 197, 185, 129, 186)
+SLOTS = ("head", "neck", "shoulder", "back", "chest", "wrist", "hands", "waist", "legs", "feet",
+         "finger", "trinket", "weapon", "twohand", "offhand", "ranged", "ammo", "bag", "shirt",
+         "use", "mat", "misc")
+# Item.csv InventoryType -> slot key
+INV = {1: "head", 2: "neck", 3: "shoulder", 4: "shirt", 5: "chest", 20: "chest", 6: "waist", 7: "legs",
+       8: "feet", 9: "wrist", 10: "hands", 11: "finger", 12: "trinket", 16: "back", 13: "weapon",
+       21: "weapon", 22: "weapon", 17: "twohand", 14: "offhand", 23: "offhand", 15: "ranged",
+       25: "ranged", 26: "ranged", 28: "ranged", 18: "bag", 27: "bag", 24: "ammo", 19: "misc"}
+# item class -> slot key, for what is not worn
+CLASS_SLOT = {0: "use", 1: "bag", 5: "mat", 6: "ammo", 7: "mat", 11: "bag"}
+# "Enchant <what> - ..." -> slot key
+ENCHANT = (("2H Weapon", "twohand"), ("Two-Handed", "twohand"), ("Weapon", "weapon"), ("Chest", "chest"),
+           ("Bracer", "wrist"), ("Gloves", "hands"), ("Boots", "feet"), ("Cloak", "back"),
+           ("Shield", "offhand"), ("Necklace", "neck"), ("Ring", "finger"), ("Helm", "head"),
+           ("Shoulder", "shoulder"), ("Legs", "legs"), ("Belt", "waist"))
+KINDS = {"starter": 1, "trainer": 2, "vendor": 3, "rep": 4, "quest": 5, "drop": 6, "other": 7}
+# what a reputation item is: recipe, mount, pet, toy, gear, bag, other
+ITEM_KINDS = ("r", "m", "p", "t", "g", "b", "o")
+WH_DROP, WH_QUEST, WH_VENDOR = 2, 4, 5
+STANDING = {"NEUTRAL": 4, "FRIENDLY": 5, "HONORED": 6, "REVERED": 7, "EXALTED": 8}
+# Factions ATT names by a bare id, and names its comments lack.
+NAMES = {2586: "Azeroth Commerce Authority", 2587: "Durotar Supply and Logistics"}
+FOREVER = {2586, 2587}
+CITY = {72, 47, 69, 54, 76, 81, 68, 530, 509, 510, 889, 890, 729, 730}
+# Faction ids from 2700 are WoW Forever's own.
+FOREVER_FROM = 2700
+SIDE = {2586: "A", 2587: "H", 72: "A", 47: "A", 69: "A", 54: "A", 509: "A", 890: "A", 730: "A",
+        76: "H", 81: "H", 68: "H", 530: "H", 510: "H", 889: "H", 729: "H"}
+
+TOKEN = re.compile(r'--\[(=*)\[.*?\]\1\]|--[^\n]*|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|'
+                   r'\[(=*)\[.*?\]\2\]|[A-Za-z_][A-Za-z_0-9.]*|-?\d+\.?\d*|\.\.|[(){}=,;\[\]]', re.S)
+OPENERS = {"function", "if", "do"}
+
+
+def tokens(text):
+    out = []
+    for m in TOKEN.finditer(text):
+        t = m.group(0)
+        if not t.startswith("--"):
+            out.append(t)
+    return out
+
+
+class Parser:
+    """A reader of the part of Lua the ATT data files use: calls, tables, names, numbers."""
+
+    def __init__(self, toks):
+        self.t, self.i = toks, 0
+
+    def peek(self, k=0):
+        return self.t[self.i + k] if self.i + k < len(self.t) else None
+
+    def skip_function(self):
+        depth = 0
+        while self.i < len(self.t):
+            t = self.t[self.i]
+            self.i += 1
+            if t in OPENERS:
+                depth += 1
+            elif t == "end":
+                depth -= 1
+                if depth == 0:
+                    return
+
+    def value(self):
+        t = self.peek()
+        if t is None:
+            return None
+        if t == "{":
+            return self.table()
+        if t == "function":
+            self.skip_function()
+            return None
+        self.i += 1
+        if t[0] in "\"'":
+            v = t[1:-1]
+        elif re.match(r"-?\d", t):
+            v = float(t) if "." in t else int(t)
+        elif t == "(":
+            v = self.value()
+            if self.peek() == ")":
+                self.i += 1
+        elif re.match(r"[A-Za-z_]", t):
+            v = t
+            if self.peek() == "(":
+                self.i += 1
+                args = []
+                while self.peek() not in (")", None):
+                    if self.peek() in (",", ";"):
+                        self.i += 1
+                        continue
+                    args.append(self.value())
+                self.i += 1
+                v = {"fn": t, "args": args}
+        else:
+            v = None
+        # a.b[c], x .. y: the rest of the expression is not needed
+        while self.peek() in ("..", "["):
+            if self.peek() == "[":
+                while self.peek() not in ("]", None):
+                    self.i += 1
+                self.i += 1
+            else:
+                self.i += 1
+                self.value()
+        return v
+
+    def table(self):
+        self.i += 1
+        out = {"_": []}
+        while self.peek() not in ("}", None):
+            t = self.peek()
+            if t in (",", ";"):
+                self.i += 1
+            elif t == "[":
+                self.i += 1
+                key = self.value()
+                while self.peek() not in ("=", None):
+                    self.i += 1
+                self.i += 1
+                out[key] = self.value()
+            elif re.match(r"[A-Za-z_]", t) and self.peek(1) == "=":
+                self.i += 2
+                out[t] = self.value()
+            else:
+                before = self.i
+                out["_"].append(self.value())
+                if self.i == before:
+                    self.i += 1
+        self.i += 1
+        return out
+
+
+def roots(text):
+    """Every root(...) call of a file, parsed."""
+    toks = tokens(text)
+    out = []
+    for i, t in enumerate(toks):
+        if t in ("root", "maproot", "battleground") and i + 1 < len(toks) and toks[i + 1] == "(":
+            if i and toks[i - 1] in ("function", "."):
+                continue
+            p = Parser(toks)
+            p.i = i
+            out.append(p.value())
+    return out
+
+
+COMMENT_ITEM = re.compile(r"\bi\((\d+)[^\n]*?--\s*([^\n]+)")
+COMMENT_NPC = re.compile(r"\bn\((\d+),\s*\{\s*--\s*([^\n]+)")
+COMMENT_FACTION = re.compile(r"\bfaction\((\d+),\s*\{\s*--\s*([^\n]+)")
+TAG = re.compile(r"\s*\(([A-Z ]+!?)\)\s*$")
+
+
+def comment_names(text, items, npcs, tags, faction_names):
+    for m in COMMENT_ITEM.finditer(text):
+        name = m.group(2).strip()
+        t = TAG.search(name)
+        while t:
+            tags.setdefault(int(m.group(1)), t.group(1))
+            name = name[:t.start()]
+            t = TAG.search(name)
+        items.setdefault(int(m.group(1)), name.strip())
+    for m in COMMENT_NPC.finditer(text):
+        npcs.setdefault(int(m.group(1)), re.sub(r"\s*<.*$", "", m.group(2)).strip())
+    for m in COMMENT_FACTION.finditer(text):
+        faction_names.setdefault(int(m.group(1)), TAG.sub("", m.group(2)).strip())
+
+
+def constants(att):
+    """FACTION_X = id and MAP.X = uiMapID, from ATT's constant files."""
+    out = {}
+    path = os.path.join(att, ".contrib", ".db", "shared", "constants", "factionIDs.lua")
+    with open(path, encoding="utf-8") as f:
+        for m in re.finditer(r"^([A-Z_0-9]+)\s*=\s*(\d+);", f.read(), re.M):
+            out[m.group(1)] = int(m.group(2))
+    maps = {}
+    path = os.path.join(att, ".contrib", ".db", "forever", ".config", "constants", "maps.lua")
+    with open(path, encoding="utf-8") as f:
+        for m in re.finditer(r"^\s*([A-Z_0-9]+)\s*=\s*(\d+)[;,]", f.read(), re.M):
+            maps.setdefault(m.group(1), int(m.group(2)))
+    cur = {}
+    path = os.path.join(att, ".contrib", ".db", "forever", ".config", "constants", "currencies.lua")
+    with open(path, encoding="utf-8") as f:
+        for m in re.finditer(r"^([A-Z_0-9]+)\s*=\s*(\d+);", f.read(), re.M):
+            cur[m.group(1)] = int(m.group(2))
+    return out, maps, cur
+
+
+def side_of(value):
+    s = json.dumps(value) if not isinstance(value, str) else value
+    if "ALLIANCE" in s:
+        return "A"
+    if "HORDE" in s:
+        return "H"
+    return ""
+
+
+class Walk:
+    def __init__(self, factions, maps, currencies):
+        self.factions, self.maps, self.cur = factions, maps, currencies
+        self.rows = {}   # faction -> item -> row
+        self.npcs = {}   # npc id -> (map, x, y, side)
+
+    def num(self, v, table):
+        if isinstance(v, (int, float)):
+            return int(v)
+        if isinstance(v, str):
+            return table.get(v.split(".")[-1])
+        return None
+
+    def props(self, node, ctx):
+        """The context under a node with these fields."""
+        ctx = dict(ctx)
+        rep = node.get("minReputation")
+        if isinstance(rep, dict) and len(rep["_"]) >= 2:
+            f = self.num(rep["_"][0], self.factions)
+            raw = rep["_"][1]
+            s = STANDING.get(raw) if isinstance(raw, str) else None
+            if f and s:
+                ctx["faction"], ctx["standing"] = f, s
+        if "races" in node:
+            ctx["side"] = side_of(node["races"])
+        c = node.get("coord")
+        if isinstance(c, dict) and len(c["_"]) >= 3:
+            m = self.num(c["_"][2], self.maps)
+            if m:
+                ctx["coord"] = (m, c["_"][0], c["_"][1])
+        cost = node.get("cost")
+        if isinstance(cost, dict):
+            ctx["cost"] = None
+            for e in cost["_"]:
+                if isinstance(e, dict) and len(e["_"]) >= 3 and e["_"][0] == "c":
+                    cid = self.num(e["_"][1], self.cur)
+                    if cid:
+                        ctx["cost"] = (cid, int(e["_"][2]))
+        return ctx
+
+    def children(self, node, ctx):
+        for key in ("groups", "g"):
+            if key in node:
+                self.walk(node[key], ctx)
+        for v in node["_"]:
+            self.walk(v, ctx)
+
+    def walk(self, v, ctx):
+        if isinstance(v, dict) and "fn" in v:
+            self.call(v, ctx)
+        elif isinstance(v, dict):
+            self.children(v, self.props(v, ctx))
+
+    def call(self, v, ctx):
+        fn, args = v["fn"], v["args"]
+        if fn == "bubbleDownClassicRep" and len(args) >= 2 and isinstance(args[1], dict):
+            f = self.num(args[0], self.factions)
+            for k, tier in enumerate(args[1]["_"]):
+                if f and k < 5:
+                    c = dict(ctx)
+                    c["faction"], c["standing"] = f, 4 + k
+                    self.walk(tier, c)
+            return
+        first = args[0] if args else None
+        table = next((a for a in args[1:] if isinstance(a, dict) and "fn" not in a), None)
+        if fn in ("bubbleDown", "bubbleDownSelf", "sharedData", "sharedDataSelf") and isinstance(first, dict):
+            ctx = self.props(first, ctx)
+            for a in args[1:]:
+                self.walk(a, ctx)
+            return
+        if table is not None:
+            ctx = self.props(table, ctx)
+        if fn == "n" and isinstance(first, int):
+            ctx = dict(ctx)
+            ctx["npc"] = first
+            if ctx.get("coord") and table is not None and "coord" in table:
+                self.npcs.setdefault(first, ctx["coord"] + (ctx.get("side", ""),))
+        elif fn == "q" and isinstance(first, int):
+            ctx = dict(ctx)
+            ctx["quest"] = first
+            # a quest's cost is what it asks for, not the price of its reward
+            ctx["cost"] = None
+        elif fn == "i" and isinstance(first, int) and ctx.get("faction"):
+            row = self.rows.setdefault(ctx["faction"], {})
+            cost = ctx.get("cost") or (0, 0)
+            new = [first, ctx["standing"], cost[1], cost[0], ctx.get("npc") or 0, ctx.get("side", "")]
+            old = row.get(first)
+            # the lowest standing wins; at the same one, the entry with a price
+            if not old or new[1] < old[1] or (new[1] == old[1] and new[2] and not old[2]):
+                row[first] = new
+        for a in args:
+            self.walk(a, ctx)
+
+
+def read_att(att):
+    factions, maps, cur = constants(att)
+    walk = Walk(factions, maps, cur)
+    items, npcs, tags, faction_names = {}, {}, {}, {}
+    base = os.path.join(att, ".contrib", ".db", "forever")
+    for path in sorted(glob.glob(os.path.join(base, "**", "*.lua"), recursive=True)):
+        rel = os.path.relpath(path, base)
+        if rel.startswith(".") or rel.startswith("00"):
+            continue
+        with open(path, encoding="utf-8", errors="replace") as f:
+            text = f.read()
+        comment_names(text, items, npcs, tags, faction_names)
+        if "minReputation" not in text and "bubbleDownClassicRep" not in text:
+            continue
+        for r in roots(text):
+            walk.walk(r, {})
+    for const, fid in factions.items():
+        if const.startswith("FACTION_"):
+            pretty = const[8:].replace("FOREVER_", "").replace("_", " ").title().replace(" Of ", " of ")
+            faction_names.setdefault(fid, pretty)
+    return walk, items, npcs, tags, faction_names
+
+
+def item_table(att):
+    """item id -> (class, subclass, inventory type), from the client's Item table."""
+    out = {}
+    pattern = os.path.join(att, ".contrib", ".db", "forever", ".config", ".wago", "Item.*.csv")
+    for path in sorted(glob.glob(pattern)):
+        with open(path, encoding="utf-8") as f:
+            for row in csv.DictReader(f):
+                out[int(row["ID"])] = (int(row["ClassID"]), int(row["SubclassID"]), int(row["InventoryType"]))
+    return out
+
+
+def slot_of(item, table):
+    c = table.get(item)
+    if not c:
+        return "misc"
+    if c[2] in INV:
+        return INV[c[2]]
+    return CLASS_SLOT.get(c[0], "misc")
+
+
+def enchant_slot(name):
+    m = re.match(r"Enchant (.+?) - ", name or "")
+    if m:
+        for word, slot in ENCHANT:
+            if word in m.group(1):
+                return slot
+    return "misc"
+
+
+def read_book():
+    out = {}
+    line = None
+    with open(BOOK, encoding="utf-8") as f:
+        for raw in f:
+            m = re.match(r"\[(\d+)\]=\{$", raw.strip())
+            if m:
+                line = int(m.group(1))
+                out[line] = []
+            elif raw.startswith("{") and line:
+                out[line].append([int(x) for x in raw.strip().strip("{},").split(",")])
+    return out
+
+
+def read_craftprofit():
+    """train, src and npc of CraftProfit's Data.lua."""
+    train, src, npc = {}, {}, {}
+    part = None
+    with open(CP_DATA, encoding="utf-8") as f:
+        for raw in f:
+            m = re.match(r"\}, (\w+) = \{", raw)
+            if m:
+                part = m.group(1)
+                continue
+            if part == "train":
+                m = re.match(r"\[(\d+)\]=(\d+),", raw)
+                if m:
+                    train[int(m.group(1))] = int(m.group(2))
+            elif part == "src":
+                m = re.match(r'\[(\d+)\]=\{"(\w)",(\d+)(.*)\},', raw)
+                if m:
+                    src[int(m.group(1))] = (m.group(2), int(m.group(3)), re.findall(r'"([^"]+)"', m.group(4)))
+            elif part == "npc":
+                m = re.match(r'\["(.+)"\]=\{(\d+),([\d.]+),([\d.]+)\},', raw)
+                if m:
+                    npc[m.group(1)] = (int(m.group(2)), float(m.group(3)), float(m.group(4)))
+    return train, src, npc
+
+
+def quote(s):
+    return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def num(v):
+    return "%g" % v
+
+
+def build(att):
+    book = read_book()
+    train, src, cp_npc = read_craftprofit()
+    with open(WOWHEAD, encoding="utf-8") as f:
+        wh = {r["spell"]: r for s in json.load(f)["skills"].values() for r in s["recipes"]}
+    walk, att_items, att_npcs, tags, faction_names = read_att(att)
+    table = item_table(att)
+    faction_names.update(NAMES)
+
+    # a pattern's reputation: pattern item -> (faction, standing)
+    rep_of = {}
+    for fid, rows in walk.rows.items():
+        for item, row in rows.items():
+            old = rep_of.get(item)
+            if not old or row[1] < old[1]:
+                rep_of[item] = (fid, row[1])
+
+    recipes, pat, by_pattern, npcs = {}, {}, {}, {}
+    for line in LINES:
+        rows = []
+        for b in book.get(line, []):
+            spell, item, count, learn, yellow, grey, free, has_pattern = b[:8]
+            w = wh.get(spell) or {}
+            s = src.get(spell)
+            pattern = (s[1] if s else 0) or (w.get("pattern") or 0)
+            if free:
+                kind, ref = "starter", 0
+            elif not has_pattern:
+                kind, ref = "trainer", train.get(spell) or w.get("trainingcost") or 0
+            else:
+                codes = w.get("source") or []
+                ref = pattern
+                if pattern in rep_of:
+                    kind = "rep"
+                elif s and s[0] == "v":
+                    kind = "vendor"
+                    pat[pattern] = s[2]
+                    for who in s[2]:
+                        name = who.rsplit("|", 1)[0]
+                        if name in cp_npc:
+                            npcs[name] = (name, -cp_npc[name][0]) + cp_npc[name][1:] + (who.rsplit("|", 1)[1],)
+                elif (s and s[0] == "q") or WH_QUEST in codes:
+                    kind = "quest"
+                elif (s and s[0] == "d") or WH_DROP in codes:
+                    kind = "drop"
+                elif WH_VENDOR in codes:
+                    kind = "vendor"
+                else:
+                    kind = "other"
+                if pattern:
+                    by_pattern[pattern] = (line, spell)
+            slot = slot_of(item, table) if item else enchant_slot(w.get("name"))
+            rows.append([spell, item, count, learn, yellow, grey, SLOTS.index(slot) + 1, KINDS[kind], ref] + b[8:])
+        recipes[line] = rows
+
+    rep, names = {}, {}
+    for fid, rows in walk.rows.items():
+        out = []
+        for item, (_, standing, cost, cur, npc, side) in rows.items():
+            c = table.get(item)
+            tag = tags.get(item, "")
+            if item in by_pattern or (c and c[0] == 9) or tag == "RECIPE!":
+                kind = "r"
+            elif tag == "MOUNT!":
+                kind = "m"
+            elif tag == "PET!":
+                kind = "p"
+            elif tag == "TOY!":
+                kind = "t"
+            elif c and c[2] in INV and c[2] not in (18, 27):
+                kind = "g"
+            elif c and (c[0] == 1 or c[2] in (18, 27)):
+                kind = "b"
+            else:
+                kind = "o"
+            line, spell = by_pattern.get(item, (0, 0))
+            out.append([item, standing, cost, cur, npc, kind, SLOTS.index(slot_of(item, table)) + 1, line, spell])
+            if item in att_items:
+                names[item] = att_items[item]
+            if npc and npc in walk.npcs:
+                m, x, y, s = walk.npcs[npc]
+                npcs[npc] = (att_npcs.get(npc, ""), m, x, y, s or side)
+        rep[fid] = sorted(out, key=lambda r: (r[1], r[5], r[7], names.get(r[0], ""), r[0]))
+
+    def group(fid):
+        if fid in FOREVER or fid >= FOREVER_FROM:
+            return "forever"
+        return "city" if fid in CITY else "classic"
+
+    order = {"forever": 0, "classic": 1, "city": 2}
+    factions = []
+    for fid in rep:
+        sides = {r[5] for r in walk.rows[fid].values()}
+        side = SIDE.get(fid) or (sides.pop() if len(sides) == 1 else "")
+        factions.append((fid, faction_names.get(fid, "Faction %d" % fid), side, group(fid)))
+    factions.sort(key=lambda f: (order[f[3]], -len(rep[f[0]]), f[1]))
+    return recipes, pat, factions, rep, npcs, names
+
+
+def lua(recipes, pat, factions, rep, npcs, names):
+    out = [
+        "-- Generated by tools/treasury/build_data.py from the WoW Forever profession pages of Wowhead,",
+        "-- the QuestieDB Forever data (GPLv3, https://github.com/Questie/QuestieDB) as Craft Profit",
+        "-- reads them, and AllTheThings' WoW Forever data (MIT,",
+        "-- https://github.com/ATTWoWAddon/AllTheThings). Do not edit by hand.",
+        "local _, ns = ...",
+        "ns.Data = {",
+        "slots = {%s}," % ",".join(quote(s) for s in SLOTS),
+        "lines = {%s}," % ",".join(str(x) for x in LINES),
+        "recipes = {",
+    ]
+    for line in LINES:
+        out.append("[%d]={" % line)
+        for row in recipes[line]:
+            out.append("{%s}," % ",".join(str(v) for v in row))
+        out.append("},")
+    out.append("}, pat = {")
+    for k in sorted(pat):
+        out.append("[%d]={%s}," % (k, ",".join(quote(v) for v in pat[k])))
+    out.append("}, factions = {")
+    for fid, name, side, grp in factions:
+        out.append("{%d,%s,%s,%s}," % (fid, quote(name), quote(side), quote(grp)))
+    out.append("}, rep = {")
+    for fid, _, _, _ in factions:
+        out.append("[%d]={" % fid)
+        for r in rep[fid]:
+            npc = quote(r[4]) if isinstance(r[4], str) else str(r[4])
+            out.append("{%d,%d,%d,%d,%s,%s,%d,%d,%d}," % (r[0], r[1], r[2], r[3], npc, quote(r[5]), r[6], r[7], r[8]))
+        out.append("},")
+    out.append("}, npc = {")
+    for k in sorted(npcs, key=str):
+        name, m, x, y, side = npcs[k]
+        key = "[%d]" % k if isinstance(k, int) else "[%s]" % quote(k)
+        out.append("%s={%s,%d,%s,%s,%s}," % (key, quote(name), m, num(x), num(y), quote(side)))
+    out.append("}, names = {")
+    for k in sorted(names):
+        out.append("[%d]=%s," % (k, quote(names[k])))
+    out.append("} }")
+    return "\n".join(out) + "\n"
+
+
+def main():
+    if len(sys.argv) != 2:
+        sys.exit(__doc__)
+    recipes, pat, factions, rep, npcs, names = build(sys.argv[1])
+    total = sum(len(v) for v in recipes.values())
+    items = sum(len(v) for v in rep.values())
+    if total < 1500 or len(factions) < 20 or items < 300:
+        sys.exit("too little data (%d recipes, %d factions, %d reputation items): are the inputs right?"
+                 % (total, len(factions), items))
+    with open(OUT, "w", encoding="utf-8", newline="\n") as f:
+        f.write(lua(recipes, pat, factions, rep, npcs, names))
+    print("%d recipes, %d factions with %d items, %d places -> %s" % (total, len(factions), items, len(npcs), OUT))
+
+
+if __name__ == "__main__":
+    main()

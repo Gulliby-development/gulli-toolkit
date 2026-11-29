@@ -50,6 +50,7 @@
 | [Vendor Flip](docs/vendorflip/README.md) | Lots on the auction house that cost less than a vendor pays, found by a scan every minute (or as often as you set) while it is open, bought with a click and sold at the next vendor. For enchanters also gear that is cheaper than what disenchanting it gives. It keeps its own auction prices, which the other modules use. | `/gvf` |
 | [My BiS List](docs/mybislist/README.md) | The best gear for your class, spec and level, ten items for each slot from level 20 to the raids, against what you wear and carry, and where each one drops. Also the best enchants and the item sets of your class. | `/gbis` |
 | [Craftsman's Writ](docs/craftsmanswrit/README.md) | The Craftsman's Writs for the trade camp: what you can hand in today, the cheapest writs to the standing you want in the days you choose (every Coin Pouch taken off), buying at the auction house and a guide to the customers. | `/gcw` |
+| [Treasury](docs/treasury/README.md) | A catalog of what the game gives outside the dungeons: every recipe of every profession, filtered by the slot it is for (also where an enchant goes), with where it comes from; what each reputation gives at each standing, the trade camp's patterns by profession; and a wish list of both. | `/gtr` |
 
 ## Features
 

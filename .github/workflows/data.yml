@@ -26,7 +26,7 @@ jobs:
         run: |
           git clone -q --depth 1 https://github.com/Questie/QuestieDB /tmp/questiedb
           git clone -q --depth 1 --filter=blob:none --sparse https://github.com/ATTWoWAddon/AllTheThings /tmp/att
-          git -C /tmp/att sparse-checkout set .contrib/.db/forever
+          git -C /tmp/att sparse-checkout set .contrib/.db/forever .contrib/.db/shared/constants
           git clone -q --depth 1 https://github.com/JanRK/Guidelime_DungeonQuests /tmp/gdq
           curl -sSfL -o /tmp/SkillLevelData1.lua https://raw.githubusercontent.com/b-morgan/Skillet-Classic/master/SkillLevelData1.lua
           echo "QUESTIEDB=$(git -C /tmp/questiedb log -1 --format='%h %cs')" >> "$GITHUB_ENV"
@@ -42,6 +42,8 @@ jobs:
           python3 tools/partyquests/build_events.py /tmp/questiedb
           python3 tools/autoquest/build_drops.py /tmp/questiedb
           python3 tools/craftsmanswrit/build_data.py /tmp/att
+          # after craftprofit: it reads Craft Profit's Book.lua and Data.lua
+          python3 tools/treasury/build_data.py /tmp/att
 
       - name: BiS lists from wowtbc.gg
         # the site may refuse a server: then the last snapshot stays and forever_content tells its age
