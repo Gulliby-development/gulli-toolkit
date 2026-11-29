@@ -210,6 +210,10 @@ test("categories: known modules have one, others name one, the rest are Other", 
     local groups = ns.Groups(ns.List())
     eq(groups[1].key, "Quests", "sidebar order")
     eq(groups[#groups].key, "Other", "Other last")
+    for _, k in ipairs({ "CraftProfit", "CraftsmansWrit", "Treasury", "Fishing" }) do
+        eq(ns.CATEGORY_OF[k], "Crafts", k .. " is in Professions")
+    end
+    for _, lang in pairs(ns.T) do assert(lang.CAT_Crafts, "CAT_Crafts in every language") end
 end)
 
 test("counts, the On/Off filter and the search", function()

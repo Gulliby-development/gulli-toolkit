@@ -16,11 +16,12 @@ ns.KNOWN = { "QuestCleaner", "MobFinder", "Attune", "GroupBuffs", "Bulletin", "P
 
 -- The hub's categories in sidebar order. A known module has its category here; another module
 -- names one of these keys in Register (category = "Items") or in its TOC (## X-Gulli-Category).
-ns.CATEGORIES = { "Quests", "Group", "Items", "Social", "Info" }
+ns.CATEGORIES = { "Quests", "Group", "Items", "Crafts", "Social", "Info" }
 ns.CATEGORY_OF = {
     QuestCleaner = "Quests", AutoQuest = "Quests", PartyQuests = "Quests", WorthIt = "Quests",
     GroupBuffs = "Group", DungeonPrep = "Group", InstanceLimit = "Group", Attune = "Group", Loot = "Group", MyBisList = "Group",
-    BagSpace = "Items", Restock = "Items", Merchant = "Items", Mail = "Items", CraftProfit = "Items", Crates = "Items", FarmTrack = "Items", Fishing = "Items", VendorFlip = "Items", CraftsmansWrit = "Items", Treasury = "Items",
+    BagSpace = "Items", Restock = "Items", Merchant = "Items", Mail = "Items", Crates = "Items", FarmTrack = "Items", VendorFlip = "Items",
+    CraftProfit = "Crafts", CraftsmansWrit = "Crafts", Treasury = "Crafts", Fishing = "Crafts",
     Bulletin = "Social", QuickChat = "Social", Social = "Social",
     XP = "Info", Legacy = "Info", Tooltip = "Info", MobFinder = "Info", Reminders = "Info", Chores = "Info", SimpleMacros = "Info",
 }
