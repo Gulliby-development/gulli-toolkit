@@ -572,7 +572,8 @@ test("the journal data: bosses in the order of the way, the skull boss at level 
             seen[b[2]] = true
             for _, l in ipairs(b[9]) do
                 assert(l[1] ~= 1210 and l[1] ~= 7909, key .. ": " .. b[2] .. " has a world drop")
-                assert((l[3] >= 1 or (l[2] == 0 and l[3] == 0)) and l[3] <= 100, key .. ": a chance out of range")
+                -- 0 is no known chance (the window shows a dash); an item AllTheThings lists may be rarer than 1%.
+                assert(l[3] >= 0 and l[3] <= 100, key .. ": a chance out of range")
             end
             for _, s in ipairs(b[8]) do assert(s ~= 1604, "Dazed is no boss spell") end
         end
@@ -626,6 +627,7 @@ test("a boss without a model in the data: the model the game shows is noted once
     local W = Fake({})
     local ns = Load()
     journal(ns)
+    table.insert(ns.Data.boss.DM, { 599, "Marisa du'Paige", "", 18, 18, 0, 1, {}, {} })
     local units = { target = "Creature-0-1-2-3-596-7", mouseover = "Creature-0-1-2-3-639-1", nameplate1 = "Player-1-2" }
     UnitGUID = function(u) return units[u] end
     local reads, shows = 0, 4321
@@ -660,6 +662,21 @@ test("a boss without a model in the data: the model the game shows is noted once
     ns.Set("learn", false)
     W.Fire("PLAYER_TARGET_CHANGED")
     eq(ns.db.models and ns.db.models[596], nil, "the learn switch stops it")
+    ns.Set("learn", true)
+    W.RunTimers()   -- the read that waited for a model ends
+    -- The game loads the model a moment after SetUnit: asked again until it shows.
+    W.timers = {}
+    units.target = "Creature-0-1-2-3-599-9"
+    shows = 0
+    W.Fire("PLAYER_TARGET_CHANGED")
+    eq(ns.db.models and ns.db.models[599], nil, "not loaded yet")
+    eq(#W.timers, 1, "asked again later")
+    W.RunTimers()
+    eq(ns.db.models and ns.db.models[599], nil, "still loading")
+    shows = 5555
+    W.RunTimers()
+    eq(ns.db.models[599], 5555, "kept once the model loaded")
+    eq(#W.timers, 0, "and no more reads")
     CreateFrame, UnitGUID = make, nil
 end)
 
