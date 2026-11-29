@@ -2036,15 +2036,27 @@ test("the map's free look: the wheel zooms round the cursor, a drag moves it, bo
     local K = ns.MAP_KEEP
     local far = ns.MapPan(near, 99999, 99999, bw, ah, box)
     local x0, y0 = ns.MapAt(far, box[1], box[2])
-    assert(math.abs(x0 + far.x - K) < 1e-6 and math.abs(y0 + far.y - K) < 1e-6, "it stops at the contour")
+    assert(math.abs(x0 + far.x) < 1e-6 and math.abs(y0 + far.y) < 1e-6, "it stops at the contour")
     far = ns.MapPan(near, -99999, -99999, bw, ah, box)
     local x1, y1 = ns.MapAt(far, box[3], box[4])
-    assert(math.abs(x1 + far.x - (bw - K)) < 1e-6 and math.abs(y1 + far.y - (ah - K)) < 1e-6, "on both sides")
+    assert(math.abs(x1 + far.x - bw) < 1e-6 and math.abs(y1 + far.y - ah) < 1e-6, "on both sides")
     local whole = ns.MapPan(base, 99999, -99999, bw, ah, box)
     local a0, b0 = ns.MapAt(whole, box[1], box[2])
     local a1, b1 = ns.MapAt(whole, box[3], box[4])
     assert(a0 + whole.x >= K - 1e-6 and a1 + whole.x <= bw - K + 1e-6 and b0 + whole.y >= K - 1e-6
         and b1 + whole.y <= ah - K + 1e-6, "the whole floor stays whole in view")
+    -- an outdoor floor (drawn to the frame's edges) fills the free part, never a cut rectangle
+    local ob = ns.MapBox({ segs = {}, stops = {}, extent = { 0.003, 0.004, 0.997, 0.996 } })
+    eq(ob[1], ns.MAP_CUT[1]) -- the build cuts the frame away: the box is what the picture shows
+    assert(ns.MapOutdoor(ob) and not ns.MapOutdoor(box), "only a floor drawn to the edges is outdoor")
+    local oc = ns.MapCamera(bw, 520, ah, ob)
+    local p0, q0 = ns.MapAt(oc, ob[1], ob[2])
+    local p1, q1 = ns.MapAt(oc, ob[3], ob[4])
+    assert(p0 + oc.x <= 1e-6 and p1 + oc.x >= bw - 1e-6 and math.abs(q0 + oc.y) < 1e-6 and q1 + oc.y >= 520 - 1e-6,
+        "it covers the whole card, its top at the card's top")
+    local od = ns.MapPan(ns.MapZoomAt(oc, 2, 100, 100, oc.s, bw, ah, ob, 520), 0, -99999, bw, ah, ob, 520)
+    local _, q2 = ns.MapAt(od, ob[3], ob[4])
+    assert(math.abs(q2 + od.y - 520) < 1e-6, "dragged up, its bottom stops at the card's bottom, under the strip")
     -- the window: the wheel keeps a free camera, a click on a boss or Whole floor lets it go
     journal(ns)
     ns.home, ns.selected = false, "DM"

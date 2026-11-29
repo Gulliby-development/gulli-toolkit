@@ -2933,7 +2933,7 @@ local function buildMapPage(parent)
         local d = p.drawn
         if not (d and p.cam) then return end
         if not px then px, py = d.bw / 2, d.ah / 2 end
-        keepFree(ns.MapZoomAt(p.cam, steps, px, py, d.base, d.bw, d.ah, d.box))
+        keepFree(ns.MapZoomAt(p.cam, steps, px, py, d.base, d.bw, d.ah, d.box, d.bh))
         if not ns.mapFree then ns.mapSel = nil end
         fillMapPage()
     end
@@ -2951,7 +2951,7 @@ local function buildMapPage(parent)
             local cx, cy = cursor()
             local d, g = p.drawn, p.drag
             if not (cx and d and g) then return end
-            p.cam = ns.MapPan(g.cam, cx - g.x, cy - g.y, d.bw, d.ah, d.box)
+            p.cam = ns.MapPan(g.cam, cx - g.x, cy - g.y, d.bw, d.ah, d.box, d.bh)
             placeCanvas(p.cam)
         end)
     end
@@ -3172,7 +3172,7 @@ fillMapPage = function()
     end
     local cam = ns.MapCamera(bw, bh, ah, box, focus)
     local base = ns.MapCamera(bw, bh, ah, box).s
-    if fr then cam = ns.MapKeep(fr, bw, ah, box) end
+    if fr then cam = ns.MapKeep(fr, bw, ah, box, bh) end
     p.drawn = { v = v, view = view, key = key, floor = floor, bw = bw, bh = bh, ah = ah, box = box, base = base }
     local camKey = tostring(key) .. ":" .. floor .. ":" .. tostring(ns.mapSel) .. ":" .. bw .. "x" .. bh
     if fr then camKey = "free" end

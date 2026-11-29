@@ -33,8 +33,8 @@ LABELS = {
     "DM": [(0.5243, 0.0808, 0.19), (0.87, 0.9, 0.17)],
     "RFC": [(0.32, 0.098, 0.24)],
     "THANES": [(0.79, 0.9, 0.27)],
-    "LORDAERON": [(0.79, 0.9, 0.27)],
-    "BLACKMAW": [(0.79, 0.9, 0.27)] * 4 + [(0.84, 0.9, 0.27), (0.79, 0.9, 0.27)],
+    "LORDAERON": [(0.5, 0.11, 0.27)],  # outdoor: the top, clear of the strip
+    "BLACKMAW": [(0.5, 0.11, 0.27)] + [(0.79, 0.9, 0.27)] * 3 + [(0.84, 0.9, 0.27), (0.79, 0.9, 0.27)],
 }
 # a boss ForeverDungeonRoutes names otherwise than the game (its note says "Called X in the game")
 ALIASES = {"Infurnus": "Magmatus", "The Butcher": "The Baron"}

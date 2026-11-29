@@ -290,16 +290,33 @@ function ns.MapBox(v)
         for i = 1, #s.pts - 1, 2 do add(s.pts[i], s.pts[i + 1]) end
     end
     for _, s in ipairs(v.stops or {}) do add(s.x, s.y) end
-    if v.extent then add(v.extent[1], v.extent[2]); add(v.extent[3], v.extent[4]) end
     if v.start then add(v.start[1], v.start[2]) end
     if v.finish then add(v.finish[1], v.finish[2]) end
+    local route = { x0, y0, x1, y1 }
+    if v.extent then add(v.extent[1], v.extent[2]); add(v.extent[3], v.extent[4]) end
     if v.label then
         local half = (v.label[3] or 0.15) / 2
         add(v.label[1] - half, v.label[2] - 0.03)
         add(v.label[1] + half, v.label[2] + 0.03)
     end
     if x1 < x0 then return { 0, 0, 1, 1 } end
+    local e, c = v.extent, ns.MAP_CUT
+    if e and e[1] <= 0.02 and e[2] <= 0.02 and e[3] >= 0.98 and e[4] >= 0.98 then
+        return { c[1], c[2], 1 - c[1], 1 - c[2], route = route[3] >= route[1] and route or nil }
+    end
     return { x0, y0, x1, y1 }
+end
+
+-- Room for a stop's pin under the way's lowest point, in pixels.
+local MAP_STOP_ROOM = 18
+
+-- A floor whose drawing reaches the frame's edges (outdoor ground, no walls round it).
+-- Its box is the part the picture really shows: the build cuts ns.MAP_CUT of the frame away.
+ns.MAP_CUT = { 56 / 1503, 56 / 1002 }
+function ns.MapOutdoor(box)
+    local c = ns.MAP_CUT
+    return box[1] <= c[1] + 0.001 and box[2] <= c[2] + 0.001 and box[3] >= 1 - c[1] - 0.001
+        and box[4] >= 1 - c[2] - 0.001
 end
 
 -- The camera over the drawing for a card of bw x bh whose top ah pixels are free (the boss
@@ -315,8 +332,26 @@ function ns.MapCamera(bw, bh, ah, box, focus)
     local u1, v1 = pic(box[3], box[4])
     local s = math.min((bw - 2 * pad) / math.max(1, (u1 - u0) * W), (ah - 2 * pad) / math.max(1, (v1 - v0) * H),
         cover * 2.5)
+    -- An outdoor floor is drawn to the frame's edges: fitted whole it was a small cut rectangle
+    -- on the sheet (owner, 2026-11-29), so it fills the free part and a drag shows the rest.
+    local outdoor = ns.MapOutdoor(box)
+    if outdoor then
+        s = math.max(bw / math.max(1, (u1 - u0) * W), bh / math.max(1, (v1 - v0) * H))
+    end
     s = math.max(s, 0.05)
     local cx, cy = (u0 + u1) / 2 * W, (v0 + v1) / 2 * H
+    if outdoor and not focus then
+        -- its top edge at the card's top (the name stands there), raised as far as the way and
+        -- its stops need to clear the strip, never so far that its bottom edge shows
+        local y = -v0 * H * s
+        local r = box.route
+        if r then
+            local _, rb = pic(r[3], r[4])
+            local need = rb * H * s + y - (ah - pad - MAP_STOP_ROOM)
+            if need > 0 then y = math.max(bh - v1 * H * s, y - need) end
+        end
+        return { s = s, w = W * s, h = H * s, x = bw / 2 - cx * s, y = y }
+    end
     if focus then
         s = s * ns.MAP_ZOOM
         local fu, fv = pic(focus[1], focus[2])
@@ -362,33 +397,35 @@ ns.MAP_ZOOM_MAX = 4
 ns.MAP_WHEEL = 1.2
 ns.MAP_KEEP = 16
 
-function ns.MapKeep(cam, bw, ah, box)
+function ns.MapKeep(cam, bw, ah, box, bh)
     local W, H = ns.MAP_PIC_W, ns.MAP_PIC_H
     local u0, v0 = pic(box[1], box[2])
     local u1, v1 = pic(box[3], box[4])
     local keep = math.min(ns.MAP_KEEP, bw / 4, ah / 4)
     local function clamp(at, a0, a1, room)
         local lo, hi = keep - a0, room - keep - a1
-        if lo > hi then lo, hi = hi, lo end
+        -- bigger than the room: the view stays inside it, so its edge never shows
+        if lo > hi then lo, hi = room - a1, -a0 end
         return math.min(hi, math.max(lo, at))
     end
     local x = clamp(cam.x, u0 * W * cam.s, u1 * W * cam.s, bw)
-    local y = clamp(cam.y, v0 * H * cam.s, v1 * H * cam.s, ah)
+    -- an outdoor floor lies under the strip too, so it covers the whole card
+    local y = clamp(cam.y, v0 * H * cam.s, v1 * H * cam.s, ns.MapOutdoor(box) and bh or ah)
     return { s = cam.s, w = W * cam.s, h = H * cam.s, x = x, y = y }
 end
 
 -- One notch of the wheel (`steps` > 0 closer) round px, py of the card. Returns the new camera,
 -- or nil when it came back to the whole floor (the normal camera then takes over).
-function ns.MapZoomAt(cam, steps, px, py, base, bw, ah, box)
+function ns.MapZoomAt(cam, steps, px, py, base, bw, ah, box, bh)
     local s = cam.s * ns.MAP_WHEEL ^ steps
     s = math.max(base, math.min(base * ns.MAP_ZOOM_MAX, s))
     if s <= base * 1.001 and steps < 0 then return nil end
     local f = s / cam.s
-    return ns.MapKeep({ s = s, x = px - (px - cam.x) * f, y = py - (py - cam.y) * f }, bw, ah, box)
+    return ns.MapKeep({ s = s, x = px - (px - cam.x) * f, y = py - (py - cam.y) * f }, bw, ah, box, bh)
 end
 
-function ns.MapPan(cam, dx, dy, bw, ah, box)
-    return ns.MapKeep({ s = cam.s, x = cam.x + dx, y = cam.y + dy }, bw, ah, box)
+function ns.MapPan(cam, dx, dy, bw, ah, box, bh)
+    return ns.MapKeep({ s = cam.s, x = cam.x + dx, y = cam.y + dy }, bw, ah, box, bh)
 end
 
 -- The two clicks on a boss, on its face in the strip or its pin (owner's pick of 2026-11-29):

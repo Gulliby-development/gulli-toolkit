@@ -64,7 +64,7 @@ THANES = {
 LORDAERON = {
   floors = 1,
   maps = {0},
-  labels = { {0.79,0.9,0.27} },
+  labels = { {0.5,0.11,0.27} },
   title = "Ruins of Lordaeron",
   names = { { en = "Ruins of Lordaeron", de = "Ruinen von Lordaeron", fr = "Ruines de Lordaeron", es = "Ruinas de Lordaeron", pt = "Ruínas de Lordaeron", ru = "Руины Лордерона", zh = "洛丹伦废墟" } },
   paths = {
@@ -83,7 +83,7 @@ LORDAERON = {
 BLACKMAW = {
   floors = 6,
   maps = {0,0,0,0,0,0},
-  labels = { {0.79,0.9,0.27}, {0.79,0.9,0.27}, {0.79,0.9,0.27}, {0.79,0.9,0.27}, {0.84,0.9,0.27}, {0.79,0.9,0.27} },
+  labels = { {0.5,0.11,0.27}, {0.79,0.9,0.27}, {0.79,0.9,0.27}, {0.79,0.9,0.27}, {0.84,0.9,0.27}, {0.79,0.9,0.27} },
   names = { { en = "Blackmaw Hold", de = "Die Schwarzschlundfeste", fr = "Repaire des Noiregueules", es = "Bastión Faucenegra", pt = "Gruta Bocanera", ru = "Крепость Черночревов", zh = "黑喉要塞" }, { en = "Festering Grotto", de = "Die Eitergrotte", fr = "Grotte Putride", es = "Gruta Purulenta", pt = "Gruta Purulenta", ru = "Гнойный грот", zh = "溃烂石窟" }, { en = "Depths of the Fallen Grove", de = "Tiefen des Gefallenen Hains", fr = "Profondeurs du Bosquet déchu", es = "Profundidades de la Arboleda Caída", pt = "Abismo do Bosque Caído", ru = "Глубины Павшей рощи", zh = "陨落林地深渊" }, { en = "Depths of the Elders", de = "Tiefen der Ältesten", fr = "Profondeurs des Anciens", es = "Profundidades de los Ancestros", pt = "Abismo dos Anciãos", ru = "Глубины Старейшин", zh = "长者深渊" }, { en = "Depths of the Burrow", de = "Tiefen des Baus", fr = "Profondeurs du Terrier", es = "Profundidades de la Madriguera", pt = "Abismo da Toca", ru = "Глубины Логова", zh = "巢穴深渊" }, { en = "Depths of Forbidden Magic", de = "Tiefen der Verbotenen Magie", fr = "Profondeurs de la Magie interdite", es = "Profundidades de la Magia Prohibida", pt = "Abismo da Magia Proibida", ru = "Глубины Запретной магии", zh = "禁忌魔法深渊" } },
   paths = {
     { true, 1, {0.207,0.6706,0.2423,0.6118,0.2661,0.5623,0.2723,0.5515,0.2871,0.5307,0.2972,0.5214,0.3097,0.513,0.369,0.4863,0.3873,0.4744,0.3985,0.4608,0.4128,0.4396,0.4302,0.4107,0.4814,0.3192} },
