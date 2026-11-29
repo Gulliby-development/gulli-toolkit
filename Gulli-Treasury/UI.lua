@@ -1,22 +1,23 @@
--- The window: the professions (a profession, the slots of what it makes, its recipes and one
--- recipe's card), the reputations (the factions, one faction's rewards standing by standing)
--- and the wish list. It only shows what Core.lua worked out.
+-- The window: a database to look things up in, so as much as fits shows on one screen (owner's
+-- request of 2026-11-29): the filters are drop-down lists on one row, the list is one-line rows
+-- in two columns, everything else about a row is on the mouse and, for the chosen one, in the
+-- strip under the list. It only shows what Core.lua worked out.
 
 local _, ns = ...
 local L = ns.L
 local S = ns.Skin
 local TI = "Interface\\Icons\\"
 
-local frame, tabs, search, filterTabs, countText
+local frame, tabs, search, countText
+local drops = {}
 local pages = {}
 local current = 1
 local find = ""
 
-local RAIL_W, DETAIL_W = 184, 240
-local ROW_H, HEAD_H, HERE_H, NAV_H, FACTION_H = 44, 30, 26, 30, 48
-local FACTS, REAGENTS = 7, 6
-local MARK = { good = "Interface\\RaidFrame\\ReadyCheck-Ready", wait = "Interface\\RaidFrame\\ReadyCheck-Waiting",
-               bad = "Interface\\RaidFrame\\ReadyCheck-NotReady" }
+local LINE_H, STRIP_H = 20, 66           -- a line of the list; the chosen row's strip
+local SRC_W = 104                         -- the source column of a cell
+local MENU_ROW, MENU_ROWS = 24, 16        -- a drop-down list: a row's height, rows in a column
+local MARK = { good = S.GOOD, wait = S.WARN, bad = S.BAD }
 local WISH_ICON = TI .. "INV_Misc_Note_01"
 local ACT_ICON = { map = TI .. "INV_Misc_Map_01", link = TI .. "INV_Misc_Book_09", wish = WISH_ICON }
 local PAGE_ICON = { TI .. "INV_Scroll_03", TI .. "INV_BannerPVP_02", WISH_ICON }
@@ -28,7 +29,6 @@ local repP = {}         -- faction, line, selected (an item)
 local wishP = {}        -- selected (a wish key)
 
 local function colour(text, c) return S.Hex(c) .. text .. "|r" end
-local function mark(path) return "|T" .. path .. ":13|t " end
 local function number(n)
     local s = tostring(math.floor(n))
     local out = s:reverse():gsub("(%d%d%d)", "%1 "):reverse()
@@ -145,279 +145,58 @@ function ns.BehindMap()
     end
 end
 
--- Tooltips ----------------------------------------------------------------------------------------
--- A row shows the game's own tooltip of its item (an enchant: of its spell), and under it the
--- recipe's skill levels.
 
-local function hideTip() if GameTooltip then GameTooltip:Hide() end end
-local function showTip(self)
-    local it = rawget(self, "tipOf")
-    if not (GameTooltip and it) then return end
-    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    local r, e = it.recipe, it.entry
-    local item = (e and e.item) or (r and r.item > 0 and r.item) or nil
-    if item and GameTooltip.SetItemByID and C_Item.GetItemNameByID and C_Item.GetItemNameByID(item) then
-        GameTooltip:SetItemByID(item)
-    elseif r and item == nil and GameTooltip.SetSpellByID then
-        GameTooltip:SetSpellByID(r.spell)
-    else
-        GameTooltip:AddLine(it.name or "...", 1, 1, 1)
-    end
-    r = r or (e and e.spell > 0 and ns.bySpell[e.spell]) or nil
-    if r then
-        GameTooltip:AddLine(" ")
-        for _, line in ipairs(ns.SkillLines(r)) do
-            GameTooltip:AddDoubleLine(line[1], line[2], S.MUTED[1], S.MUTED[2], S.MUTED[3], 1, 1, 1)
-        end
-    end
-    GameTooltip:Show()
-end
-local function tipOn(f, it)
-    rawset(f, "tipOf", it)
-    if not rawget(f, "tipSet") then
-        rawset(f, "tipSet", true)
-        f:SetScript("OnEnter", showTip)
-        f:SetScript("OnLeave", hideTip)
-    end
-end
-local function textTip(f)
-    f:SetScript("OnEnter", function(self)
-        local t = rawget(self, "tip")
-        if not (GameTooltip and t) then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine(t, 1, 1, 1, true)
-        if rawget(self, "tip2") then GameTooltip:AddLine(self.tip2, S.MUTED[1], S.MUTED[2], S.MUTED[3], true) end
-        GameTooltip:Show()
-    end)
-    f:SetScript("OnLeave", hideTip)
-end
-
--- Rows ------------------------------------------------------------------------------------------
--- One kind of row for every list: a head (a group or a standing), the "you are here" line of a
--- ladder, a recipe or a faction's item.
+-- What a row is --------------------------------------------------------------------------------------
+-- A view is one cell of the list: { recipe or entry, name, icon, src, num, numColor, dot, dim,
+-- lineIcon, key, state, arg }.
 
 local function recipeView(r, state, arg)
-    local text, c, m = ns.StateText(state or r.state, arg or r.arg)
+    state, arg = state or r.state, arg or r.arg
+    local _, c, m = ns.StateText(state, arg)
     local src = ns.Source(r)
     local name = ns.RecipeName(r)
     if r.item > 0 then name = S.QualityHex(ns.ItemQuality(r.item)) .. name .. "|r" end
+    local rank = ns.Rank(r.line)
     return { recipe = r, name = name, icon = ns.RecipeIcon(r),
-             sub = S.IconTag(ns.KIND_ICON[r.kind], 13) .. " " .. ns.SourceText(src),
-             right = ns.CostText(src.cost, src.cur) or "", state = (m and mark(m) or "") .. text, stateColor = c,
-             dim = ns.GOT[state or r.state], key = ns.WishKey(r) }
+             -- a cell has room for the faction alone; its standing is in the tooltip
+             src = S.IconTag(ns.KIND_ICON[r.kind], 12) .. " "
+                 .. ((src.kind == "rep" and src.faction) and ns.Standing(src.faction).name or ns.SourceText(src)),
+             num = tostring(r.learn), numColor = rank > 0 and (rank >= r.learn and S.GOOD or S.BAD) or S.MUTED,
+             dot = m and c or nil, dim = ns.GOT[state], lineIcon = ns.LINE_ICON[r.line],
+             key = ns.WishKey(r), state = state, arg = arg }
 end
 local function entryView(e, state)
     state = state or e.state
-    local text, c, m = ns.StateText(state, e)
+    local _, c, m = ns.StateText(state, e)
     local r = e.spell > 0 and ns.bySpell[e.spell] or nil
-    local sub
+    local src
     if r then
-        sub = S.IconTag(ns.LINE_ICON[e.line], 13) .. " " .. L.E_RECIPE:format(ns.LineName(e.line), r.learn)
+        src = ns.LineName(e.line) .. " " .. r.learn
     else
-        sub = L["KIND_" .. e.kind:upper()]
-        if e.kind == "gear" and e.slot then sub = L["SLOT_" .. e.slot:upper()] end
+        src = L["KIND_" .. e.kind:upper()]
+        if e.kind == "gear" and e.slot then src = L["SLOT_" .. e.slot:upper()] end
     end
     return { entry = e, name = S.QualityHex(ns.ItemQuality(e.item)) .. ns.ItemName(e.item) .. "|r",
-             icon = ns.ItemIcon(e.item), sub = sub, right = ns.CostText(e.cost, e.cur) or "",
-             state = (m and mark(m) or "") .. text, stateColor = c, dim = ns.GOT[state], key = ns.WishKey(e) }
+             icon = ns.ItemIcon(e.item), src = src, num = ns.CostText(e.cost, e.cur) or "", numColor = S.TEXT,
+             dot = m and c or nil, dim = ns.GOT[state], lineIcon = r and ns.LINE_ICON[e.line] or nil,
+             key = ns.WishKey(e), state = state }
 end
 
-local function makeRow(P)
-    return function(r)
-        S.NavRow(r)
-        r.head = S.Text(r, 12, S.GOLD_DIM, nil, "bold")
-        r.head:SetPoint("BOTTOMLEFT", 8, 7)
-        r.head:SetJustifyH("LEFT")
-        r.head:SetWordWrap(false)
-        r.band = S.Text(r, 12, S.MUTED)
-        r.band:SetPoint("BOTTOMRIGHT", -10, 7)
-        r.band:SetJustifyH("RIGHT")
-        r.band:SetWordWrap(false)
-        r.head:SetPoint("RIGHT", r.band, "LEFT", -8, 0)
-        r.icon = S.IconBox(r, 32)
-        r.icon:SetPoint("LEFT", 8, 0)
-        r.wish = S.IconBox(r, 14, WISH_ICON)
-        r.wish:SetPoint("BOTTOMRIGHT", r.icon, "BOTTOMRIGHT", 4, -3)
-        r.right = S.Text(r, 12, S.TEXT)
-        r.right:SetPoint("TOPRIGHT", -10, -7)
-        r.right:SetJustifyH("RIGHT")
-        r.right:SetWordWrap(false)
-        r.state = S.Text(r, 12, S.MUTED)
-        r.state:SetPoint("BOTTOMRIGHT", -10, 7)
-        r.state:SetJustifyH("RIGHT")
-        r.state:SetWordWrap(false)
-        r.name = S.Text(r, 13)
-        r.name:SetPoint("TOPLEFT", r.icon, "TOPRIGHT", 9, 1)
-        r.name:SetPoint("RIGHT", r.right, "LEFT", -6, 0)
-        r.name:SetJustifyH("LEFT")
-        r.name:SetWordWrap(false)
-        r.sub = S.Text(r, 12, S.MUTED)
-        r.sub:SetPoint("BOTTOMLEFT", r.icon, "BOTTOMRIGHT", 9, -1)
-        r.sub:SetPoint("RIGHT", r.state, "LEFT", -6, 0)
-        r.sub:SetJustifyH("LEFT")
-        r.sub:SetWordWrap(false)
-        r.click = CreateFrame("Button", nil, r)
-        r.click:SetAllPoints()
-        r.click:SetScript("OnClick", function(self)
-            local v = self:GetParent().view
-            if v then P.selected = v.key; ns.Refresh() end
-        end)
-    end
-end
-
-local function fillRow(P)
-    return function(r, v)
-        local plain = v.head == nil and v.here == nil
-        r.view = plain and v or nil
-        r.head:SetShown(not plain)
-        r.band:SetShown(v.head ~= nil)
-        r.click:SetShown(plain)
-        r.icon:SetShown(plain)
-        for _, t in ipairs({ r.right, r.state, r.name, r.sub }) do t:SetShown(plain) end
-        r.line:SetShown(plain)
-        if not plain then
-            r.wish:SetShown(false)
-            r:SetSelected(false)
-            r.head:SetText(v.head or v.here)
-            r.head:SetTextColor(unpack(v.here and S.Accent() or S.GOLD_DIM))
-            r.band:SetText(v.band or "")
-            r.band:SetTextColor(unpack(v.bandColor or S.MUTED))
-            return
-        end
-        r:SetSelected(v.key == P.selected)
-        tipOn(r.click, v)
-        r.icon:SetIcon(v.icon)
-        r.icon:SetAlpha(v.dim and 0.55 or 1)
-        r.wish:SetShown(ns.Wished(v.recipe or v.entry))
-        r.name:SetText(v.name)
-        r.sub:SetText(v.sub)
-        r.right:SetText(v.right)
-        r.state:SetText(v.state)
-        r.state:SetTextColor(unpack(v.stateColor))
-    end
-end
-
--- One thing's card -----------------------------------------------------------------------------------
-
-local function iconButton(parent, text, icon, width)
-    local b = S.Button(parent, width, 28)
-    S.SetButtonIcon(b, icon)
-    b:SetText(text)
-    return b
-end
-
-local function buildDetail(parent, P)
-    local d = S.Card(parent)
-    d:SetWidth(DETAIL_W)
-    d.icon = S.IconBox(d, 40)
-    d.icon:SetPoint("TOPLEFT", S.INSET, -S.INSET)
-    d.name = S.Text(d, 13, S.GOLD)
-    d.name:SetPoint("TOPLEFT", d.icon, "TOPRIGHT", 10, 2)
-    d.name:SetPoint("RIGHT", -S.INSET, 0)
-    d.name:SetHeight(32)
-    d.name:SetJustifyH("LEFT")
-    d.name:SetJustifyV("TOP")
-    d.kind = S.Text(d, 12, S.MUTED)
-    d.kind:SetPoint("BOTTOMLEFT", d.icon, "BOTTOMRIGHT", 10, -4)
-    d.kind:SetPoint("RIGHT", -S.INSET, 0)
-    d.kind:SetJustifyH("LEFT")
-    d.kind:SetWordWrap(false)
-    d.tip = CreateFrame("Frame", nil, d)
-    d.tip:SetPoint("TOPLEFT", d.icon)
-    d.tip:SetPoint("BOTTOMRIGHT", d.icon)
-    d.tip:EnableMouse(true)
-    d.facts = {}
-    local y = S.INSET + 52
-    for i = 1, FACTS do
-        local f = CreateFrame("Frame", nil, d)
-        f:SetPoint("TOPLEFT", S.INSET, -y)
-        f:SetPoint("RIGHT", -S.INSET, 0)
-        f:SetHeight(20)
-        f:EnableMouse(true)
-        f.label = S.Text(f, 12, S.MUTED)
-        f.label:SetPoint("LEFT")
-        f.label:SetWordWrap(false)
-        f.value = S.Text(f, 12, S.TEXT)
-        f.value:SetPoint("RIGHT")
-        f.value:SetPoint("LEFT", f.label, "RIGHT", 8, 0)
-        f.value:SetJustifyH("RIGHT")
-        f.value:SetWordWrap(false)
-        textTip(f)
-        d.facts[i] = f
-        y = y + 20
-    end
-    d.factsEnd = y
-    d.mats = S.Text(d, 12, S.GOLD_DIM, nil, "bold")
-    d.mats:SetJustifyH("LEFT")
-    d.mats:SetText(S.Upper(L.REAGENTS))
-    d.reagents = {}
-    for i = 1, REAGENTS do
-        local f = CreateFrame("Frame", nil, d)
-        f:SetHeight(20)
-        f:EnableMouse(true)
-        f.icon = S.IconBox(f, 16)
-        f.icon:SetPoint("LEFT")
-        f.count = S.Text(f, 12, S.TEXT)
-        f.count:SetPoint("RIGHT")
-        f.count:SetJustifyH("RIGHT")
-        f.name = S.Text(f, 12, S.TEXT)
-        f.name:SetPoint("LEFT", f.icon, "RIGHT", 6, 0)
-        f.name:SetPoint("RIGHT", f.count, "LEFT", -6, 0)
-        f.name:SetJustifyH("LEFT")
-        f.name:SetWordWrap(false)
-        f:SetScript("OnEnter", function(self)
-            local id = rawget(self, "item")
-            if not (GameTooltip and id and GameTooltip.SetItemByID) then return end
-            GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-            GameTooltip:SetItemByID(id)
-            GameTooltip:Show()
-        end)
-        f:SetScript("OnLeave", hideTip)
-        d.reagents[i] = f
-    end
-    d.more = S.Text(d, 12, S.FAINT)
-    d.more:SetJustifyH("LEFT")
-    local half = math.floor((DETAIL_W - 2 * S.INSET - 6) / 2)
-    d.map = iconButton(d, L.SHOW_MAP, ACT_ICON.map, DETAIL_W - 2 * S.INSET)
-    d.map:SetPoint("BOTTOMLEFT", S.INSET, S.INSET + 34)
-    d.want = iconButton(d, L.WANT, ACT_ICON.wish, half)
-    d.want:SetPoint("BOTTOMLEFT", S.INSET, S.INSET)
-    d.link = iconButton(d, L.WOWHEAD, ACT_ICON.link, half)
-    d.link:SetPoint("BOTTOMRIGHT", -S.INSET, S.INSET)
-    d.map:SetScript("OnClick", function()
-        if d.spot then ns.SetPin(d.spot, true) end
-    end)
-    d.want:SetScript("OnClick", function()
-        local x = d.shown and (d.shown.recipe or d.shown.entry)
-        if x then ns.SetWish(x, not ns.Wished(x)) end
-    end)
-    d.link:SetScript("OnClick", function()
-        local v = d.shown
-        if not v then return end
-        if v.entry then ns.ShowLink(ns.WowheadURL("item", v.entry.item), ns.ItemName(v.entry.item))
-        else ns.ShowLink(ns.WowheadURL("spell", v.recipe.spell), ns.RecipeName(v.recipe)) end
-    end)
-    d.pick = S.Empty(d)
-    d.pick:Set(L.PICK, L.PICK_SUB)
-    P.detail = d
-    return d
-end
-
--- The lines of a card: { label, value, colour, tip }.
+-- Everything about a view, as lines { label, value, colour }, its place on the map and its reagents.
 local function recipeFacts(r, state, arg)
     local src = ns.Source(r)
     local rank = ns.Rank(r.line)
     local out = {
-        { L.F_SLOT, L["SLOT_" .. r.slot:upper()] },
+        { L.F_PROF, ns.LineName(r.line) },
         { L.F_LEARN, rank > 0 and L.F_OF_YOURS:format(r.learn, rank) or tostring(r.learn),
           rank > 0 and (rank >= r.learn and S.GOOD or S.BAD) or nil },
+        { L.F_SLOT, L["SLOT_" .. r.slot:upper()] },
         { L.F_SOURCE, L["SRC_" .. r.kind:upper()] },
     }
     local spot
     if src.kind == "rep" and src.faction then
         local st = ns.Standing(src.faction)
-        out[#out + 1] = { L.F_FACTION, st.name }
-        out[#out + 1] = { L.F_STANDING, ns.StandingName(src.standing),
+        out[#out + 1] = { L.F_FACTION, st.name .. ", " .. ns.StandingName(src.standing),
                           st.reaction >= src.standing and S.GOOD or S.BAD }
     end
     if src.who then
@@ -438,14 +217,13 @@ local function recipeFacts(r, state, arg)
     end
     local text, c = ns.StateText(state, arg)
     out[#out + 1] = { L.F_STATE, text, c }
-    return out, spot
+    return out, spot, r.reagents
 end
 
 local function entryFacts(e, state)
     local st = ns.Standing(e.faction)
     local out = {
-        { L.F_FACTION, st.name },
-        { L.F_STANDING, ns.StandingName(e.standing),
+        { L.F_FACTION, st.name .. ", " .. ns.StandingName(e.standing),
           st.reaction >= e.standing and S.GOOD or S.BAD },
     }
     local cost = ns.CostText(e.cost, e.cur)
@@ -464,183 +242,567 @@ local function entryFacts(e, state)
         out[#out + 1] = { L.F_TEACHES, ns.RecipeName(r) }
         out[#out + 1] = { ns.LineName(r.line), rank > 0 and L.F_OF_YOURS:format(r.learn, rank) or tostring(r.learn),
                           rank > 0 and (rank >= r.learn and S.GOOD or S.BAD) or nil }
+    else
+        out[#out + 1] = { L.F_SOURCE, L["KIND_" .. e.kind:upper()] }
     end
     local text, c = ns.StateText(state, e)
     out[#out + 1] = { L.F_STATE, text, c }
-    return out, spot
+    return out, spot, r and r.reagents or {}
 end
 
-local function paintDetail(P, v)
-    local d = P.detail
-    d.shown = v
-    local on = v ~= nil
-    d.pick:SetShown(not on)
-    for _, x in ipairs({ d.icon, d.name, d.kind, d.map, d.want, d.link, d.tip }) do x:SetShown(on) end
-    if not on then
-        for _, f in ipairs(d.facts) do f:Hide() end
-        for _, f in ipairs(d.reagents) do f:Hide() end
-        d.mats:Hide(); d.more:Hide()
-        return
-    end
+local function factsOf(v)
+    if v.recipe then return recipeFacts(v.recipe, v.state, v.arg) end
+    return entryFacts(v.entry, v.state)
+end
+ns.FactsOf = factsOf
+
+-- Tooltips ----------------------------------------------------------------------------------------
+-- A row shows the game's own tooltip of its item (an enchant: of its spell) and under it all we
+-- know: the profession and its skill levels, where it comes from, the price and the reagents.
+
+local function hideTip() if GameTooltip then GameTooltip:Hide() end end
+local function showTip(self)
+    local v = rawget(self, "tipOf")
+    if not (GameTooltip and v) then return end
+    GameTooltip:SetOwner(self, rawget(self, "tipAnchor") or "ANCHOR_RIGHT")
     local r, e = v.recipe, v.entry
-    d.icon:SetIcon(v.icon)
-    d.name:SetText(v.name)
-    tipOn(d.tip, v)
-    local facts, spot
-    if r then
-        d.kind:SetText(ns.LineName(r.line))
-        facts, spot = recipeFacts(r, v.rawState, v.rawArg)
+    local item = (e and e.item) or (r and r.item > 0 and r.item) or nil
+    if item and GameTooltip.SetItemByID and C_Item.GetItemNameByID and C_Item.GetItemNameByID(item) then
+        GameTooltip:SetItemByID(item)
+    elseif r and item == nil and GameTooltip.SetSpellByID then
+        GameTooltip:SetSpellByID(r.spell)
     else
-        d.kind:SetText(L["KIND_" .. e.kind:upper()])
-        facts, spot = entryFacts(e, v.rawState)
+        GameTooltip:AddLine(v.name or "...", 1, 1, 1)
     end
-    for i, f in ipairs(d.facts) do
-        local fact = facts[i]
-        f:SetShown(fact ~= nil)
-        if fact then
-            f.label:SetText(fact[1])
-            f.value:SetText(fact[2])
-            f.value:SetTextColor(unpack(fact[3] or S.TEXT))
-            f.tip, f.tip2 = fact[1], fact[2]
+    local m = S.MUTED
+    GameTooltip:AddLine(" ")
+    local facts, _, reagents = factsOf(v)
+    for _, f in ipairs(facts) do
+        local c = f[3] or S.TEXT
+        GameTooltip:AddDoubleLine(f[1], f[2], m[1], m[2], m[3], c[1], c[2], c[3])
+    end
+    r = r or (e and e.spell > 0 and ns.bySpell[e.spell]) or nil
+    if r and r.yellow > 0 and r.grey > 0 then
+        local line = ns.SkillLines(r)[2]
+        if line then GameTooltip:AddDoubleLine(line[1], line[2], m[1], m[2], m[3], 1, 1, 1) end
+    end
+    if #reagents > 0 then
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine(L.REAGENTS, S.GOLD_DIM[1], S.GOLD_DIM[2], S.GOLD_DIM[3])
+        for _, mat in ipairs(reagents) do
+            local have = C_Item.GetItemCount and C_Item.GetItemCount(mat[1], true) or 0
+            local c = have >= mat[2] and S.GOOD or S.TEXT
+            GameTooltip:AddDoubleLine(S.IconTag(ns.ItemIcon(mat[1]), 14) .. " " .. ns.ItemName(mat[1]),
+                have .. "/" .. mat[2], 1, 1, 1, c[1], c[2], c[3])
         end
     end
-    local y = d.factsEnd - (FACTS - math.min(#facts, FACTS)) * 20 + 8
-    local reagents = r and r.reagents or (e.spell > 0 and ns.bySpell[e.spell] and ns.bySpell[e.spell].reagents) or {}
-    d.mats:SetShown(#reagents > 0)
-    d.mats:ClearAllPoints()
-    d.mats:SetPoint("TOPLEFT", S.INSET, -y)
-    if #reagents > 0 then y = y + 20 end
-    for i, f in ipairs(d.reagents) do
-        local m = reagents[i]
-        f:SetShown(m ~= nil)
-        if m then
-            f:ClearAllPoints()
-            f:SetPoint("TOPLEFT", S.INSET, -y)
-            f:SetPoint("RIGHT", -S.INSET, 0)
-            y = y + 20
-            f.item = m[1]
-            f.icon:SetIcon(ns.ItemIcon(m[1]))
-            f.name:SetText(ns.ItemName(m[1]))
-            local have = C_Item.GetItemCount and C_Item.GetItemCount(m[1], true) or 0
-            f.count:SetText(have .. "/" .. m[2])
-            f.count:SetTextColor(unpack(have >= m[2] and S.GOOD or S.MUTED))
-        end
+    GameTooltip:Show()
+end
+local function tipOn(f, v, anchor)
+    rawset(f, "tipOf", v)
+    rawset(f, "tipAnchor", anchor)
+    if not rawget(f, "tipSet") then
+        rawset(f, "tipSet", true)
+        f:HookScript("OnEnter", showTip)
+        f:HookScript("OnLeave", hideTip)
     end
-    local rest = #reagents - REAGENTS
-    d.more:SetShown(rest > 0)
-    d.more:ClearAllPoints()
-    d.more:SetPoint("TOPLEFT", S.INSET, -y - 2)
-    if rest > 0 then d.more:SetText(L.AND_MORE:format(rest)) end
-    d.spot = spot
-    d.map:SetEnabled(spot ~= nil)
-    d.map.tip = spot and L.SHOW_MAP_TIP:format(spot.who) or L.NO_PLACE
-    local wished = ns.Wished(r or e)
-    d.want:SetText(wished and L.WANTED or L.WANT)
+end
+local function textTip(f)
+    f:HookScript("OnEnter", function(self)
+        local t = rawget(self, "tip")
+        if not (GameTooltip and t) then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine(t, 1, 1, 1, true)
+        if rawget(self, "tip2") then GameTooltip:AddLine(self.tip2, S.MUTED[1], S.MUTED[2], S.MUTED[3], true) end
+        GameTooltip:Show()
+    end)
+    f:HookScript("OnLeave", hideTip)
 end
 
--- Shows the rows and the card of the chosen one. views: the list with heads; byKey: the plain rows.
-local function paintList(P, views)
-    local byKey, first = {}, nil
-    for _, v in ipairs(views) do
-        if v.key then
-            byKey[v.key] = v
-            first = first or v.key
+-- Drop-down lists -------------------------------------------------------------------------------------
+-- One menu for every filter: a frame of UIParent over everything (the hub is a toplevel window
+-- whose level climbs, so a child of the window would end up under its cards). A long list
+-- (the slots, the factions) breaks into columns, so it never scrolls.
+
+local menu, openMenu
+local function closeMenu() if menu and menu:IsShown() then menu:Hide() end end
+
+local function menuRow(m)
+    local r = CreateFrame("Button", nil, m)
+    r:SetHeight(MENU_ROW)
+    S.Box(r, S.CLEAR, S.CLEAR, S.R_MD)
+    r.icon = S.IconBox(r, 16)
+    r.icon:SetPoint("LEFT", 6, 0)
+    r.right = S.Text(r, 12, S.FAINT)
+    r.right:SetPoint("RIGHT", -8, 0)
+    r.right:SetJustifyH("RIGHT")
+    r.right:SetWordWrap(false)
+    r.text = S.Text(r, 12)
+    r.text:SetPoint("RIGHT", r.right, "LEFT", -6, 0)
+    r.text:SetJustifyH("LEFT")
+    r.text:SetWordWrap(false)
+    r:SetScript("OnEnter", function(self)
+        if not self.it or self.it.head then return end
+        if not self.it.on then S.Fill(self, S.RAISED_HOVER) end
+        if self.it.tip and GameTooltip then
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine(self.it.tip, 1, 1, 1, true)
+            GameTooltip:Show()
+            if GameTooltip.SetFrameStrata then GameTooltip:SetFrameStrata("TOOLTIP") end
+            if GameTooltip.Raise then GameTooltip:Raise() end
         end
-    end
-    if not byKey[P.selected] then P.selected = first end
-    P.views = views
-    P.list:SetData(views)
-    P.empty:SetShown(first == nil)
-    paintDetail(P, byKey[P.selected])
+    end)
+    r:SetScript("OnLeave", function(self)
+        hideTip()
+        if self.it and not self.it.head and not self.it.on then S.Fill(self, S.CLEAR) end
+    end)
+    if r.RegisterForClicks then r:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+    -- a right-click does the row's second thing (a faction's star) and keeps the list open
+    r:SetScript("OnClick", function(self, button)
+        local it = self.it
+        if not it or it.head then return end
+        if button == "RightButton" then
+            if it.alt then
+                local owner = m.owner
+                it.alt()
+                if owner and m:IsShown() then m.owner = nil; openMenu(owner, owner.items()) end
+            end
+            return
+        end
+        m:Hide()
+        if it.pick then it.pick() end
+    end)
+    return r
 end
 
--- A small square button with a game icon and a short text (a profession and its skill).
-local function tile(parent, w, h, onClick)
+-- items: { { text, right, icon, on, tip, pick } or { head = text } }.
+function openMenu(owner, items)
+    if menu and menu:IsShown() and menu.owner == owner then menu:Hide(); return end
+    local m = menu
+    if not m then
+        m = CreateFrame("Frame", nil, UIParent)
+        menu = m
+        m:SetFrameStrata("TOOLTIP")
+        m:EnableMouse(true)
+        S.Box(m, S.SOLID, S.EDGE, S.R_MD)
+        m.catch = CreateFrame("Button", nil, UIParent)
+        m.catch:SetFrameStrata("TOOLTIP")
+        m.catch:SetAllPoints(UIParent)
+        m.catch:SetScript("OnClick", function() m:Hide() end)
+        m.catch:Hide()
+        m:SetScript("OnHide", function(self) self.catch:Hide(); self.owner = nil end)
+        m.rows = {}
+    end
+    m.owner = owner
+    local a, b = owner:GetEffectiveScale(), UIParent:GetEffectiveScale()
+    if type(a) == "number" and type(b) == "number" and b > 0 then m:SetScale(a / b) end
+    m.catch:SetFrameLevel(1)
+    m:SetFrameLevel(10)
+    local cols = math.max(1, math.ceil(#items / MENU_ROWS))
+    local per = math.ceil(#items / cols)
+    local w = math.max(owner:GetWidth(), rawget(owner, "menuW") or 180)
+    for i, it in ipairs(items) do
+        local r = m.rows[i]
+        if not r then
+            r = menuRow(m)
+            m.rows[i] = r
+        end
+        local col, row = math.floor((i - 1) / per), (i - 1) % per
+        r.it = it
+        r:SetWidth(w - 6)
+        r:ClearAllPoints()
+        r:SetPoint("TOPLEFT", 3 + col * w, -3 - row * MENU_ROW)
+        local head = it.head ~= nil
+        r.icon:SetShown(not head and it.icon ~= nil)
+        if it.icon then r.icon:SetIcon(it.icon) end
+        r.text:ClearAllPoints()
+        r.text:SetPoint("LEFT", (head or not it.icon) and 8 or 28, 0)
+        r.text:SetPoint("RIGHT", r.right, "LEFT", -6, 0)
+        S.SetFont(r.text, 12, nil, head and "bold" or "body")
+        r.text:SetText(head and S.Upper(it.head) or it.text)
+        r.text:SetTextColor(unpack((head and S.GOLD_DIM) or (it.on and S.Accent()) or S.TEXT))
+        r.right:SetText(it.right or "")
+        S.Fill(r, it.on and { S.FILL[1], S.FILL[2], S.FILL[3], 0.34 } or S.CLEAR)
+        r:Show()
+    end
+    for i = #items + 1, #m.rows do m.rows[i]:Hide() end
+    m:SetSize(cols * w, math.min(per, #items) * MENU_ROW + 6)
+    m:ClearAllPoints()
+    m:SetPoint("TOPLEFT", owner, "BOTTOMLEFT", 0, -3)
+    m.catch:Show()
+    m:Show()
+    return m
+end
+ns.OpenMenu, ns.CloseMenu = openMenu, closeMenu
+
+-- The button of a drop-down list: an icon, the chosen value and a small arrow drawn from bars
+-- (the game's fonts have no arrow sign). items() gives the list when it opens.
+local function dropdown(parent, width, tip, items)
     local b = CreateFrame("Button", nil, parent)
-    b:SetSize(w, h)
+    b:SetSize(width, 28)
     S.Box(b, S.INPUT, S.LINE, S.R_MD)
-    b.icon = S.IconBox(b, 22)
-    b.icon:SetPoint("LEFT", 5, 0)
-    b.text = S.Text(b, 12, S.MUTED)
-    b.text:SetPoint("RIGHT", -5, 0)
-    b.text:SetJustifyH("RIGHT")
-    function b:SetSelected(on)
-        S.Fill(self, on and { S.FILL[1], S.FILL[2], S.FILL[3], 0.34 } or S.INPUT)
-        S.SetBorder(self, on and S.Accent() or S.LINE)
+    b.icon = S.IconBox(b, 18)
+    b.icon:SetPoint("LEFT", 6, 0)
+    b.arrow = CreateFrame("Frame", nil, b)
+    b.arrow:SetSize(9, 5)
+    b.arrow:SetPoint("RIGHT", -8, -1)
+    local c = S.MUTED
+    for i, width in ipairs({ 9, 7, 5, 3, 1 }) do
+        local t = b.arrow:CreateTexture(nil, "OVERLAY")
+        t:SetTexture("Interface\\Buttons\\WHITE8X8")
+        t:SetVertexColor(c[1], c[2], c[3], 1)
+        t:SetSize(width, 1)
+        t:SetPoint("TOP", 0, 1 - i)
     end
-    b:SetScript("OnClick", onClick)
+    b.text = S.Text(b, 12)
+    b.text:SetPoint("LEFT", b.icon, "RIGHT", 6, 0)
+    b.text:SetPoint("RIGHT", b.arrow, "LEFT", -5, 0)
+    b.text:SetJustifyH("LEFT")
+    b.text:SetWordWrap(false)
+    b.items = items
+    b.tip = tip
+    b:SetScript("OnClick", function(self) hideTip(); openMenu(self, self.items()) end)
+    b:SetScript("OnEnter", function(self) S.SetBorder(self, S.Accent()) end)
+    b:SetScript("OnLeave", function(self) S.SetBorder(self, S.LINE) end)
     textTip(b)
+    function b:Set(text, icon)
+        self.text:SetText(text)
+        self.icon:SetIcon(icon)
+        self.tip2 = text
+    end
     return b
 end
 
-local function listCard(p, P, left, right)
-    local c = S.Card(p)
-    c:SetPoint("TOPLEFT", left, "TOPRIGHT", S.GAP, 0)
-    c:SetPoint("BOTTOMRIGHT", right, "BOTTOMLEFT", -S.GAP, 0)
-    local box = CreateFrame("Frame", nil, c)
-    box:SetPoint("TOPLEFT", 4, -(P.top or 6))
-    box:SetPoint("BOTTOMRIGHT", -4, 6)
-    P.list = S.List(box, ROW_H, makeRow(P), fillRow(P))
-    P.list:SetAllPoints()
-    P.list.heightOf = function(v) return (v.head and HEAD_H) or (v.here and HERE_H) or ROW_H end
-    P.empty = S.Empty(box)
-    P.empty:Set(L.EMPTY, L.EMPTY_SUB)
-    P.card = c
+-- The list ------------------------------------------------------------------------------------------
+-- One-line rows in two columns, like a loot table. Only the lines in view have frames: the list
+-- holds hundreds of recipes, and the wheel or the bar moves which of them those frames show.
+
+local function buildCell(line, P)
+    local c = CreateFrame("Button", nil, line)
+    S.Box(c, S.CLEAR, S.CLEAR, S.R_SM)
+    c.icon = S.IconBox(c, 16)
+    c.icon:SetPoint("LEFT", 3, 0)
+    c.wish = c:CreateTexture(nil, "OVERLAY")
+    c.wish:SetTexture(WISH_ICON)
+    c.wish:SetSize(10, 10)
+    c.wish:SetPoint("BOTTOMRIGHT", c.icon, "BOTTOMRIGHT", 4, -2)
+    c.dot = c:CreateTexture(nil, "OVERLAY")
+    c.dot:SetTexture(S.ROUND)
+    c.dot:SetSize(8, 8)
+    c.dot:SetPoint("RIGHT", -5, 0)
+    c.num = S.Text(c, 12, S.MUTED)
+    c.num:SetPoint("RIGHT", -18, 0)
+    c.num:SetWidth(P.numW)
+    c.num:SetJustifyH("RIGHT")
+    c.num:SetWordWrap(false)
+    c.src = S.Text(c, 12, S.MUTED)
+    c.src:SetPoint("RIGHT", c.num, "LEFT", -6, 0)
+    c.src:SetWidth(P.srcW or SRC_W)
+    c.src:SetJustifyH("LEFT")
+    c.src:SetWordWrap(false)
+    c.prof = c:CreateTexture(nil, "ARTWORK")
+    c.prof:SetSize(14, 14)
+    c.prof:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    c.prof:SetPoint("RIGHT", c.src, "LEFT", -4, 0)
+    c.name = S.Text(c, 12)
+    c.name:SetPoint("LEFT", c.icon, "RIGHT", 5, 0)
+    c.name:SetJustifyH("LEFT")
+    c.name:SetWordWrap(false)
+    c:SetScript("OnEnter", function(self)
+        if self.view and self.view.key ~= P.selected then S.Fill(self, S.RAISED_HOVER) end
+    end)
+    c:SetScript("OnLeave", function(self)
+        if self.view and self.view.key ~= P.selected then S.Fill(self, S.CLEAR) end
+    end)
+    c:SetScript("OnClick", function(self)
+        if self.view then P.selected = self.view.key; ns.Refresh() end
+    end)
     return c
+end
+
+local function fillCell(c, v, P)
+    c.view = v
+    c:SetShown(v ~= nil)
+    if not v then return end
+    S.Fill(c, v.key == P.selected and { S.FILL[1], S.FILL[2], S.FILL[3], 0.34 } or S.CLEAR)
+    tipOn(c, v)
+    c.icon:SetIcon(v.icon)
+    c.icon:SetAlpha(v.dim and 0.55 or 1)
+    c.wish:SetShown(ns.Wished(v.recipe or v.entry))
+    c.dot:SetShown(v.dot ~= nil)
+    if v.dot then c.dot:SetVertexColor(v.dot[1], v.dot[2], v.dot[3], 1) end
+    c.num:SetText(v.num)
+    c.num:SetTextColor(unpack(v.numColor or S.MUTED))
+    c.src:SetText(v.src)
+    local prof = P.showProf and v.lineIcon or nil
+    c.prof:SetShown(prof ~= nil)
+    if prof then c.prof:SetTexture(prof) end
+    c.name:SetPoint("RIGHT", prof and c.prof or c.src, "LEFT", -5, 0)
+    c.name:SetText(v.name)
+    c.name:SetAlpha(v.dim and 0.7 or 1)
+end
+
+local function buildLine(g, P, i)
+    local f = CreateFrame("Frame", nil, g)
+    f:SetHeight(LINE_H)
+    f:SetPoint("TOPLEFT", 0, -(i - 1) * LINE_H)
+    f:SetPoint("TOPRIGHT", -10, -(i - 1) * LINE_H)
+    f.rule = S.Divider(f)
+    f.rule:SetPoint("BOTTOMLEFT")
+    f.rule:SetPoint("BOTTOMRIGHT")
+    f.rule:SetHeight(1)
+    f.head = S.Text(f, 12, S.GOLD_DIM, nil, "bold")
+    f.head:SetPoint("LEFT", 6, 0)
+    f.head:SetJustifyH("LEFT")
+    f.head:SetWordWrap(false)
+    f.band = S.Text(f, 12, S.MUTED)
+    f.band:SetPoint("RIGHT", -8, 0)
+    f.band:SetJustifyH("RIGHT")
+    f.band:SetWordWrap(false)
+    f.head:SetPoint("RIGHT", f.band, "LEFT", -8, 0)
+    f.cells = { buildCell(f, P), buildCell(f, P) }
+    f.cells[1]:SetPoint("TOPLEFT", 0, 0)
+    f.cells[1]:SetPoint("BOTTOMRIGHT", f, "BOTTOM", -4, 1)
+    f.cells[2]:SetPoint("TOPLEFT", f, "TOP", 4, 0)
+    f.cells[2]:SetPoint("BOTTOMRIGHT", 0, 1)
+    return f
+end
+
+local function buildGrid(parent, P)
+    local g = CreateFrame("Frame", nil, parent)
+    g.lines, g.slots, g.offset = {}, {}, 0
+    g.mid = S.Divider(g)
+    g.mid:SetWidth(1)
+    g.mid:SetPoint("TOP", -5, 0)
+    g.mid:SetPoint("BOTTOM", -5, 0)
+    local bar = CreateFrame("Slider", nil, g)
+    bar:SetWidth(6)
+    bar:SetPoint("TOPRIGHT")
+    bar:SetPoint("BOTTOMRIGHT")
+    bar:SetOrientation("VERTICAL")
+    S.Box(bar, { 1, 1, 1, 0.03 }, S.CLEAR, 3)
+    local thumb = bar:CreateTexture(nil, "OVERLAY")
+    thumb:SetTexture("Interface\\Buttons\\WHITE8X8")
+    thumb:SetVertexColor(1, 1, 1, 0.22)
+    thumb:SetSize(6, 40)
+    bar:SetThumbTexture(thumb)
+    bar:SetMinMaxValues(0, 0)
+    bar:SetValueStep(1)
+    g.bar = bar
+    -- how many lines fit
+    function g:Rows()
+        local h = self:GetHeight()
+        if type(h) ~= "number" or h < LINE_H then h = 400 end
+        return math.max(1, math.floor(h / LINE_H))
+    end
+    function g:Paint()
+        local n = self:Rows()
+        for i = 1, n do
+            local f = self.slots[i]
+            if not f then
+                f = buildLine(self, P, i)
+                self.slots[i] = f
+            end
+            local line = self.lines[self.offset + i]
+            f:SetShown(line ~= nil)
+            if line then
+                local plain = line.head == nil
+                f.head:SetShown(not plain)
+                f.band:SetShown(not plain)
+                fillCell(f.cells[1], plain and line[1] or nil, P)
+                fillCell(f.cells[2], plain and line[2] or nil, P)
+                if not plain then
+                    f.head:SetText(line.head)
+                    f.head:SetTextColor(unpack(line.here and S.Accent() or S.GOLD_DIM))
+                    f.band:SetText(line.band or "")
+                    f.band:SetTextColor(unpack(line.bandColor or S.MUTED))
+                end
+            end
+        end
+        for i = n + 1, #self.slots do self.slots[i]:Hide() end
+    end
+    function g:Scroll(to)
+        local max = math.max(0, #self.lines - self:Rows())
+        to = math.max(0, math.min(max, math.floor(to + 0.5)))
+        bar:SetMinMaxValues(0, max)
+        bar:SetShown(max > 0)
+        if max > 0 then thumb:SetHeight(math.max(24, math.floor(self:Rows() * LINE_H * self:Rows() / #self.lines))) end
+        if to ~= self.offset or self.dirty then
+            self.offset, self.dirty = to, nil
+            self:Paint()
+        end
+        if bar:GetValue() ~= to then bar:SetValue(to) end
+    end
+    -- views: the cells in order, with { head = text, band, bandColor, here } lines between them.
+    function g:SetData(views, keep)
+        local lines, open = {}, nil
+        for _, v in ipairs(views) do
+            if v.head then
+                lines[#lines + 1] = v
+                open = nil
+            elseif open then
+                open[2] = v
+                open = nil
+            else
+                open = { v }
+                lines[#lines + 1] = open
+            end
+        end
+        self.lines, self.dirty = lines, true
+        self:Scroll(keep and self.offset or 0)
+    end
+    bar:SetScript("OnValueChanged", function(_, v)
+        if type(v) == "number" and math.floor(v + 0.5) ~= g.offset then g:Scroll(v) end
+    end)
+    g:EnableMouseWheel(true)
+    g:SetScript("OnMouseWheel", function(self, delta) self:Scroll(self.offset - delta * 3) end)
+    g:SetScript("OnSizeChanged", function(self)
+        if #self.lines > 0 then self.dirty = true; self:Scroll(self.offset) end
+    end)
+    return g
+end
+
+-- The chosen row's strip ---------------------------------------------------------------------------
+
+local function iconButton(parent, text, icon, width)
+    local b = S.Button(parent, width, 28)
+    S.SetButtonIcon(b, icon)
+    b:SetText(text)
+    return b
+end
+
+local function buildStrip(parent, P)
+    local d = S.Card(parent)
+    d:SetHeight(STRIP_H)
+    d.icon = S.IconBox(d, 36)
+    d.icon:SetPoint("TOPLEFT", 10, -7)
+    d.tip = CreateFrame("Frame", nil, d)
+    d.tip:SetPoint("TOPLEFT", d.icon)
+    d.tip:SetPoint("BOTTOMRIGHT", d.icon)
+    d.tip:EnableMouse(true)
+    d.link = iconButton(d, L.WOWHEAD, ACT_ICON.link, 112)
+    d.link:SetPoint("TOPRIGHT", -8, -5)
+    d.want = iconButton(d, L.WANT, ACT_ICON.wish, 112)
+    d.want:SetPoint("RIGHT", d.link, "LEFT", -6, 0)
+    d.map = iconButton(d, L.SHOW_MAP, ACT_ICON.map, 150)
+    d.map:SetPoint("RIGHT", d.want, "LEFT", -6, 0)
+    d.name = S.Text(d, 13, S.GOLD)
+    d.name:SetPoint("TOPLEFT", d.icon, "TOPRIGHT", 10, -1)
+    d.name:SetPoint("RIGHT", d.map, "LEFT", -10, 0)
+    d.name:SetJustifyH("LEFT")
+    d.name:SetWordWrap(false)
+    -- the facts and the reagents: one line each, whole in the tooltip when they are cut
+    d.factsBox = CreateFrame("Frame", nil, d)
+    d.factsBox:SetPoint("TOPLEFT", d.icon, "TOPRIGHT", 10, -22)
+    d.factsBox:SetPoint("RIGHT", -10, 0)
+    d.factsBox:SetHeight(34)
+    d.factsBox:EnableMouse(true)
+    d.facts = S.Text(d.factsBox, 12, S.MUTED)
+    d.facts:SetPoint("TOPLEFT")
+    d.facts:SetPoint("RIGHT")
+    d.facts:SetJustifyH("LEFT")
+    d.facts:SetWordWrap(false)
+    d.mats = S.Text(d.factsBox, 12, S.TEXT)
+    d.mats:SetPoint("TOPLEFT", 0, -17)
+    d.mats:SetPoint("RIGHT")
+    d.mats:SetJustifyH("LEFT")
+    d.mats:SetWordWrap(false)
+    d.map:SetScript("OnClick", function()
+        if d.spot then ns.SetPin(d.spot, true) end
+    end)
+    d.want:SetScript("OnClick", function()
+        local x = d.shown and (d.shown.recipe or d.shown.entry)
+        if x then ns.SetWish(x, not ns.Wished(x)) end
+    end)
+    d.link:SetScript("OnClick", function()
+        local v = d.shown
+        if not v then return end
+        if v.entry then ns.ShowLink(ns.WowheadURL("item", v.entry.item), ns.ItemName(v.entry.item))
+        else ns.ShowLink(ns.WowheadURL("spell", v.recipe.spell), ns.RecipeName(v.recipe)) end
+    end)
+    d.pick = S.Text(d, 12, S.MUTED)
+    d.pick:SetPoint("LEFT", 14, 0)
+    d.pick:SetPoint("RIGHT", -14, 0)
+    d.pick:SetJustifyH("LEFT")
+    d.pick:SetText(colour(L.PICK, S.TEXT) .. S.DOT .. L.PICK_SUB)
+    P.strip = d
+    return d
+end
+
+local function paintStrip(P, v)
+    local d = P.strip
+    d.shown = v
+    local on = v ~= nil
+    d.pick:SetShown(not on)
+    for _, x in ipairs({ d.icon, d.name, d.map, d.want, d.link, d.tip, d.factsBox }) do x:SetShown(on) end
+    if not on then return end
+    d.icon:SetIcon(v.icon)
+    d.name:SetText(v.name)
+    tipOn(d.tip, v, "ANCHOR_TOPLEFT")
+    tipOn(d.factsBox, v, "ANCHOR_TOPLEFT")
+    local facts, spot, reagents = factsOf(v)
+    local parts = {}
+    for i, f in ipairs(facts) do
+        parts[i] = f[1] .. ": " .. colour(f[2], f[3] or S.TEXT)
+    end
+    d.facts:SetText(table.concat(parts, S.DOT))
+    local mats = {}
+    for i, m in ipairs(reagents) do
+        local have = C_Item.GetItemCount and C_Item.GetItemCount(m[1], true) or 0
+        mats[i] = S.IconTag(ns.ItemIcon(m[1]), 14) .. " " .. ns.ItemName(m[1]) .. " "
+            .. colour(have .. "/" .. m[2], have >= m[2] and S.GOOD or S.MUTED)
+    end
+    d.mats:SetText(table.concat(mats, "   "))
+    d.spot = spot
+    d.map:SetEnabled(spot ~= nil)
+    d.map.tip = spot and L.SHOW_MAP_TIP:format(spot.who) or L.NO_PLACE
+    d.want:SetText(ns.Wished(v.recipe or v.entry) and L.WANTED or L.WANT)
+end
+
+-- Shows the cells and the strip of the chosen one. keep: the list stays where it was scrolled to.
+local function paintList(P, views)
+    local byKey, any = {}, false
+    for _, v in ipairs(views) do
+        if v.key then
+            byKey[v.key] = v
+            any = true
+        end
+    end
+    if not byKey[P.selected] then P.selected = nil end
+    local sig = P.sig and P.sig() or ""
+    P.views = views
+    P.grid:SetData(views, sig == P.lastSig)
+    P.lastSig = sig
+    P.empty:SetShown(not any)
+    paintStrip(P, byKey[P.selected])
+end
+
+-- A page: the list in a card and the strip under it.
+local function listPage(body, P, numW, srcW, emptyTitle, emptySub)
+    local p = CreateFrame("Frame", nil, body)
+    P.numW, P.srcW = numW, srcW
+    local d = buildStrip(p, P)
+    d:SetPoint("BOTTOMLEFT")
+    d:SetPoint("BOTTOMRIGHT")
+    local c = S.Card(p)
+    c:SetPoint("TOPLEFT")
+    c:SetPoint("BOTTOMRIGHT", d, "TOPRIGHT", 0, S.GAP)
+    P.grid = buildGrid(c, P)
+    P.grid:SetPoint("TOPLEFT", 4, -4)
+    P.grid:SetPoint("BOTTOMRIGHT", -4, 4)
+    P.empty = S.Empty(c)
+    P.empty:Set(emptyTitle, emptySub)
+    P.card = c
+    return p
 end
 
 -- The professions ---------------------------------------------------------------------------------
 
-local function professionsPage(body)
-    local p = CreateFrame("Frame", nil, body)
-    local rail = S.Card(p)
-    rail:SetPoint("TOPLEFT")
-    rail:SetPoint("BOTTOMLEFT")
-    rail:SetWidth(RAIL_W)
-    profP.tiles = {}
-    local tw = math.floor((RAIL_W - 12 - 8) / 3)
-    for i, line in ipairs(ns.Data.lines) do
-        local b = tile(rail, tw, 32, function() ns.PickLine(line) end)
-        b:SetPoint("TOPLEFT", 6 + ((i - 1) % 3) * (tw + 4), -6 - math.floor((i - 1) / 3) * 36)
-        b.icon:SetIcon(ns.LINE_ICON[line])
-        b.line = line
-        profP.tiles[i] = b
-    end
-    local top = 6 + 3 * 36 + 4
-    profP.slotHead = S.Text(rail, 12, S.GOLD_DIM, nil, "bold")
-    profP.slotHead:SetPoint("TOPLEFT", 10, -top)
-    profP.slotHead:SetText(S.Upper(L.SLOTS))
-    local box = CreateFrame("Frame", nil, rail)
-    box:SetPoint("TOPLEFT", 4, -top - 20)
-    box:SetPoint("BOTTOMRIGHT", -4, 6)
-    profP.slots = S.List(box, NAV_H, function(r)
-        S.NavRow(r)
-        r.icon = S.IconBox(r, 20)
-        r.icon:SetPoint("LEFT", 6, 0)
-        r.count = S.Text(r, 12, S.FAINT)
-        r.count:SetPoint("RIGHT", -8, 0)
-        r.count:SetJustifyH("RIGHT")
-        r.name = S.Text(r, 12)
-        r.name:SetPoint("LEFT", r.icon, "RIGHT", 7, 0)
-        r.name:SetPoint("RIGHT", r.count, "LEFT", -4, 0)
-        r.name:SetJustifyH("LEFT")
-        r.name:SetWordWrap(false)
-        r.click = CreateFrame("Button", nil, r)
-        r.click:SetAllPoints()
-        r.click:SetScript("OnClick", function(self) ns.PickSlot(self:GetParent().key) end)
-    end, function(r, it)
-        r.key = it.key
-        r:SetSelected(it.key == profP.slot)
-        r.icon:SetIcon(it.key and ns.SLOT_ICON[it.key] or S.TAB.list)
-        r.name:SetText(it.key and L["SLOT_" .. it.key:upper()] or L.SLOT_ALL)
-        r.count:SetText(tostring(it.count))
-    end)
-    profP.slots:SetAllPoints()
-    local d = buildDetail(p, profP)
-    d:SetPoint("TOPRIGHT")
-    d:SetPoint("BOTTOMRIGHT")
-    listCard(p, profP, rail, d)
-    return p
+local ALL = 0   -- every profession at once
+
+local function lineLabel(line)
+    if line == ALL then return L.PROF_ALL, S.TAB.list end
+    return ns.LineName(line), ns.LINE_ICON[line]
 end
 
 local function paintProfessions()
@@ -649,118 +811,71 @@ local function paintProfessions()
         for _, line in ipairs(ns.Data.lines) do
             if profs[line] then profP.line = profP.line or line end
         end
-        profP.line = profP.line or ns.Data.lines[1]
+        profP.line = profP.line or ALL
     end
-    for _, b in ipairs(profP.tiles) do
-        local own = profs[b.line]
-        b:SetSelected(b.line == profP.line)
-        b.text:SetText(own and tostring(own[1]) or "")
-        b.text:SetTextColor(unpack(own and S.TEXT or S.FAINT))
-        b.icon:SetAlpha(own and 1 or 0.6)
-        b.tip = ns.LineName(b.line)
-        b.tip2 = own and L.TIP_SKILL:format(own[1], own[2]) or L.S_NOPROF
-    end
-    local rows, slots, total = ns.Recipes(profP.line, { slot = profP.slot, filter = ns.db.filter, find = find })
+    profP.showProf = profP.line == ALL
+    local opts = { slot = profP.slot, filter = ns.db.filter, find = find }
+    local rows, slots, total = ns.Recipes(profP.line, opts)
     if profP.slot and not slots[profP.slot] then
         -- the chosen slot has nothing under this filter: back to every slot
         profP.slot = nil
-        rows, slots, total = ns.Recipes(profP.line, { filter = ns.db.filter, find = find })
+        opts.slot = nil
+        rows, slots, total = ns.Recipes(profP.line, opts)
     end
-    local nav = { { count = total } }
-    for _, s in ipairs(ns.SlotList(slots)) do nav[#nav + 1] = s end
-    profP.slots:SetData(nav)
+    profP.slots, profP.total = ns.SlotList(slots), total
     local views = {}
-    for i, r in ipairs(rows) do
-        local v = recipeView(r)
-        v.rawState, v.rawArg = r.state, r.arg
-        views[i] = v
-    end
+    for i, r in ipairs(rows) do views[i] = recipeView(r) end
     paintList(profP, views)
+    drops[1]:Set(lineLabel(profP.line))
+    drops[1].menuW = nil
+    drops[2]:Set(profP.slot and L["SLOT_" .. profP.slot:upper()] or L.SLOT_ALL,
+                 profP.slot and ns.SLOT_ICON[profP.slot] or S.TAB.list)
+    drops[2]:Show()
     countText:SetText(L.COUNT:format(#rows))
+end
+profP.sig = function() return table.concat({ profP.line or "", profP.slot or "", ns.db.filter, find }, "|") end
+
+local function professionItems()
+    local profs = ns.Professions()
+    local items = { { text = L.PROF_ALL, icon = S.TAB.list, on = profP.line == ALL,
+                      pick = function() ns.PickLine(ALL) end } }
+    for _, line in ipairs(ns.Data.lines) do
+        local own = profs[line]
+        items[#items + 1] = { text = ns.LineName(line), icon = ns.LINE_ICON[line], on = profP.line == line,
+                              right = own and colour(tostring(own[1]), S.TEXT) or tostring(#(ns.lineRows[line] or {})),
+                              tip = own and L.TIP_SKILL:format(own[1], own[2]) or L.S_NOPROF,
+                              pick = function() ns.PickLine(line) end }
+    end
+    return items
+end
+
+local function slotItems()
+    local items = { { text = L.SLOT_ALL, icon = S.TAB.list, on = profP.slot == nil, right = tostring(profP.total or 0),
+                      pick = function() ns.PickSlot(nil) end } }
+    for _, s in ipairs(profP.slots or {}) do
+        items[#items + 1] = { text = L["SLOT_" .. s.key:upper()], icon = ns.SLOT_ICON[s.key], on = profP.slot == s.key,
+                              right = tostring(s.count), pick = function() ns.PickSlot(s.key) end }
+    end
+    return items
+end
+
+local function filterItems()
+    local items = {}
+    for i, key in ipairs(ns.FILTERS) do
+        items[i] = { text = L["FILTER_" .. key:upper()], icon = FILTER_ICON[key], on = ns.db.filter == key,
+                     tip = L["FILTER_" .. key:upper() .. "_TIP"], pick = function() ns.SetPref("filter", key) end }
+    end
+    return items
 end
 
 -- The reputations -----------------------------------------------------------------------------------
 
-local function reputationsPage(body)
-    local p = CreateFrame("Frame", nil, body)
-    local rail = S.Card(p)
-    rail:SetPoint("TOPLEFT")
-    rail:SetPoint("BOTTOMLEFT")
-    rail:SetWidth(RAIL_W)
-    local box = CreateFrame("Frame", nil, rail)
-    box:SetPoint("TOPLEFT", 4, -6)
-    box:SetPoint("BOTTOMRIGHT", -4, 6)
-    repP.factions = S.List(box, FACTION_H, function(r)
-        S.NavRow(r)
-        r.head = S.Text(r, 12, S.GOLD_DIM, nil, "bold")
-        r.head:SetPoint("BOTTOMLEFT", 8, 6)
-        r.head:SetPoint("RIGHT", -8, 0)
-        r.head:SetJustifyH("LEFT")
-        r.head:SetWordWrap(false)
-        r.can = S.Text(r, 12, S.WARN)
-        r.can:SetPoint("TOPRIGHT", -8, -6)
-        r.can:SetJustifyH("RIGHT")
-        r.name = S.Text(r, 12)
-        r.name:SetPoint("TOPLEFT", 8, -6)
-        r.name:SetPoint("RIGHT", r.can, "LEFT", -4, 0)
-        r.name:SetJustifyH("LEFT")
-        r.name:SetWordWrap(false)
-        r.standing = S.Text(r, 12, S.MUTED)
-        r.standing:SetPoint("TOPLEFT", 8, -22)
-        r.standing:SetPoint("RIGHT", -8, 0)
-        r.standing:SetJustifyH("LEFT")
-        r.standing:SetWordWrap(false)
-        r.bar = S.Progress(r, 4)
-        r.bar:SetPoint("BOTTOMLEFT", 8, 5)
-        r.bar:SetPoint("BOTTOMRIGHT", -8, 5)
-        r.click = CreateFrame("Button", nil, r)
-        r.click:SetAllPoints()
-        r.click:SetScript("OnClick", function(self) ns.PickFaction(self:GetParent().id) end)
-        textTip(r.click)
-    end, function(r, f)
-        local head = f.head ~= nil
-        r.id = not head and f.id or nil
-        r.head:SetShown(head)
-        r.click:SetShown(not head)
-        r.line:SetShown(not head)
-        for _, x in ipairs({ r.can, r.name, r.standing, r.bar }) do x:SetShown(not head) end
-        if head then
-            r:SetSelected(false)
-            r.head:SetText(S.Upper(L["GROUP_" .. f.head:upper()]))
-            return
-        end
-        r:SetSelected(f.id == repP.faction)
-        r.name:SetText(f.name)
-        r.name:SetTextColor(unpack(f.id == repP.faction and S.GOLD or S.TEXT))
-        r.can:SetText(f.can > 0 and tostring(f.can) or "")
-        r.standing:SetText(f.met and ns.StandingName(f.reaction) or L.NOT_MET)
-        r.bar:Set(ns.StandingShare(f.reaction, f.earned), f.reaction >= 8 and S.GOOD or nil)
-        r.click.tip = f.name
-        r.click.tip2 = f.can > 0 and L.TIP_CAN:format(f.can) or L.TIP_ITEMS:format(f.count)
-    end)
-    repP.factions:SetAllPoints()
-    repP.factions.heightOf = function(f) return f.head and HEAD_H or FACTION_H end
-    local d = buildDetail(p, repP)
-    d:SetPoint("TOPRIGHT")
-    d:SetPoint("BOTTOMRIGHT")
-    repP.top = 42
-    local c = listCard(p, repP, rail, d)
-    -- the professions a faction's patterns are of: a strip over the ladder
-    repP.strip = {}
-    for i = 1, #ns.Data.lines + 2 do
-        local b = tile(c, 30, 30, function(self) ns.PickRepLine(self.line) end)
-        b.text:Hide()
-        b.icon:ClearAllPoints()
-        b.icon:SetPoint("CENTER")
-        b:SetPoint("TOPLEFT", 8 + (i - 1) * 33, -7)
-        repP.strip[i] = b
-    end
-    repP.title = S.Text(c, 12, S.MUTED)
-    repP.title:SetPoint("TOPLEFT", 10, -14)
-    repP.title:SetPoint("RIGHT", -10, 0)
-    repP.title:SetJustifyH("LEFT")
-    repP.title:SetWordWrap(false)
-    return p
+local OTHER_ICON = TI .. "INV_Misc_Bag_10"
+local STAR = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1"   -- the game's star mark: a favourite
+local function repLineLabel(line)
+    if line == nil then return L.STRIP_ALL, S.TAB.list end
+    if line == 0 then return L.STRIP_OTHER, OTHER_ICON end
+    return ns.LineName(line), ns.LINE_ICON[line]
 end
 
 local function paintReputations()
@@ -770,15 +885,6 @@ local function paintReputations()
     if not has then
         repP.faction, repP.line = factions[1] and factions[1].id or nil, nil
     end
-    local nav, group = {}, nil
-    for _, f in ipairs(factions) do
-        if f.group ~= group then
-            group = f.group
-            nav[#nav + 1] = { head = group }
-        end
-        nav[#nav + 1] = f
-    end
-    repP.factions:SetData(nav)
     local views, shown = {}, 0
     local profs = {}
     if repP.faction then
@@ -799,54 +905,57 @@ local function paintReputations()
                 local to = ns.REP_AT[st.reaction + 1]
                 local text = st.met and ns.StandingName(st.reaction) or L.NOT_MET
                 if st.met and to then text = text .. ", " .. number(st.earned) .. " / " .. number(to) end
-                views[#views + 1] = { here = L.HERE:format(text) }
+                views[#views + 1] = { head = L.HERE:format(text), here = true }
             else
-                local v = entryView(it)
-                v.rawState = it.state
-                views[#views + 1] = v
+                views[#views + 1] = entryView(it)
             end
         end
     end
-    -- the strip shows only when the patterns are of more than one profession
-    local strip = #profs > 1
-    for i, b in ipairs(repP.strip) do
-        local pr = strip and (i == 1 and { all = true } or profs[i - 1]) or nil
-        b:SetShown(pr ~= nil)
-        if pr then
-            b.line = pr.line
-            b:SetSelected(repP.line == pr.line)
-            b.icon:SetIcon((pr.all and S.TAB.list) or (pr.line == 0 and TI .. "INV_Misc_Bag_10") or ns.LINE_ICON[pr.line])
-            b.tip = (pr.all and L.STRIP_ALL) or (pr.line == 0 and L.STRIP_OTHER) or ns.LineName(pr.line)
-            b.tip2 = pr.count and L.TIP_ITEMS:format(pr.count) or nil
-        end
-    end
-    repP.title:SetShown(not strip)
-    local f = repP.faction and ns.Standing(repP.faction)
-    repP.title:SetText(f and (colour(f.name, S.GOLD) .. "  " .. (f.met and ns.StandingName(f.reaction) or L.NOT_MET)) or "")
+    repP.profs = profs
     paintList(repP, views)
+    local f = repP.faction and ns.Standing(repP.faction)
+    drops[1]:Set(f and f.name or "", (repP.faction and ns.IsFav(repP.faction)) and STAR or PAGE_ICON[2])
+    drops[1].tip2 = f and (f.name .. ", " .. (f.met and ns.StandingName(f.reaction) or L.NOT_MET)) or nil
+    drops[1].menuW = 290
+    -- the profession list shows only when the patterns are of more than one profession
+    drops[2]:SetShown(#profs > 1)
+    drops[2]:Set(repLineLabel(repP.line))
     countText:SetText(L.COUNT:format(shown))
+end
+repP.sig = function() return table.concat({ repP.faction or "", tostring(repP.line), ns.db.filter, find }, "|") end
+
+local function factionItems()
+    local items, group = {}, nil
+    for _, f in ipairs(ns.Factions()) do
+        if f.group ~= group then
+            group = f.group
+            items[#items + 1] = { head = L["GROUP_" .. group:upper()] }
+        end
+        local standing = f.met and ns.StandingName(f.reaction) or L.NOT_MET
+        local tip = f.can > 0 and L.TIP_CAN:format(f.can) or L.TIP_ITEMS:format(f.count)
+        if f.level > 0 then tip = tip .. "\n" .. L.TIP_LEVEL:format(f.level) end
+        items[#items + 1] = { text = f.level > 0 and (f.name .. "  " .. colour(f.level, S.FAINT)) or f.name,
+                              icon = f.fav and STAR or nil, on = f.id == repP.faction,
+                              right = f.can > 0 and (standing .. "  " .. colour(f.can, S.WARN)) or standing,
+                              tip = tip .. "\n" .. colour(f.fav and L.TIP_UNFAV or L.TIP_FAV, S.MUTED),
+                              pick = function() ns.PickFaction(f.id) end,
+                              alt = function() ns.SetFav(f.id, not f.fav) end }
+    end
+    return items
+end
+
+local function repLineItems()
+    local items = { { text = L.STRIP_ALL, icon = S.TAB.list, on = repP.line == nil,
+                      pick = function() ns.PickRepLine(nil) end } }
+    for _, pr in ipairs(repP.profs or {}) do
+        local text, icon = repLineLabel(pr.line)
+        items[#items + 1] = { text = text, icon = icon, on = repP.line == pr.line, right = tostring(pr.count),
+                              pick = function() ns.PickRepLine(pr.line) end }
+    end
+    return items
 end
 
 -- The wish list -------------------------------------------------------------------------------------
-
-local function wishPage(body)
-    local p = CreateFrame("Frame", nil, body)
-    local d = buildDetail(p, wishP)
-    d:SetPoint("TOPRIGHT")
-    d:SetPoint("BOTTOMRIGHT")
-    local c = S.Card(p)
-    c:SetPoint("TOPLEFT")
-    c:SetPoint("BOTTOMRIGHT", d, "BOTTOMLEFT", -S.GAP, 0)
-    local box = CreateFrame("Frame", nil, c)
-    box:SetPoint("TOPLEFT", 4, -6)
-    box:SetPoint("BOTTOMRIGHT", -4, 6)
-    wishP.list = S.List(box, ROW_H, makeRow(wishP), fillRow(wishP))
-    wishP.list:SetAllPoints()
-    wishP.list.heightOf = function(v) return v.head and HEAD_H or ROW_H end
-    wishP.empty = S.Empty(box)
-    wishP.empty:Set(L.WISH_EMPTY, L.WISH_EMPTY_SUB)
-    return p
-end
 
 local function paintWishes()
     local list, _, total = ns.Wishes()
@@ -855,9 +964,7 @@ local function paintWishes()
         if w.head then
             views[#views + 1] = { head = S.Upper(L["WISH_" .. w.head:upper()]) .. "  " .. colour(w.count, S.FAINT) }
         elseif ns.Matches(w.name, find) then
-            local v = w.recipe and recipeView(w.recipe, w.state, w.arg) or entryView(w.entry, w.state)
-            v.rawState, v.rawArg = w.state, w.arg
-            views[#views + 1] = v
+            views[#views + 1] = w.recipe and recipeView(w.recipe, w.state, w.arg) or entryView(w.entry, w.state)
             n = n + 1
         end
     end
@@ -866,22 +973,25 @@ local function paintWishes()
     for i, v in ipairs(views) do
         if not (v.head and (views[i + 1] == nil or views[i + 1].head)) then out[#out + 1] = v end
     end
+    wishP.showProf = true
     paintList(wishP, out)
     countText:SetText(L.COUNT:format(total > 0 and n or 0))
 end
+wishP.sig = function() return find end
 
 -- The window ----------------------------------------------------------------------------------------
 
 function ns.Refresh()
     if not ns.db then return end
     if not (frame and frame:IsShown()) then return end
-    for i, key in ipairs(ns.FILTERS) do
-        if key == ns.db.filter and filterTabs.selected ~= i then filterTabs:Select(i, true) end
+    for _, b in ipairs(drops) do b:SetShown(current ~= 3) end
+    if current ~= 3 then
+        drops[3]:Set(L["FILTER_" .. ns.db.filter:upper()], FILTER_ICON[ns.db.filter])
     end
-    filterTabs.frame:SetShown(current ~= 3)
     if current == 1 then paintProfessions() elseif current == 2 then paintReputations() else paintWishes() end
 end
 
+-- line: a profession's skill line, or 0 for every profession.
 function ns.PickLine(line)
     profP.line, profP.slot, profP.selected = line, nil, nil
     ns.Refresh()
@@ -909,6 +1019,7 @@ local function build()
     local st = S.Stack(body)
     tabs = S.PageTabs(body, { L.TAB_PROFESSIONS, L.TAB_REPUTATIONS, L.TAB_WISHES }, nil, function(i)
         current = i
+        closeMenu()
         for j, p in ipairs(pages) do p:SetShown(j == i) end
         ns.Refresh()
     end, nil, PAGE_ICON)
@@ -918,31 +1029,36 @@ local function build()
     local row = CreateFrame("Frame", nil, body)
     row:SetPoint("TOPLEFT", 0, -st.y)
     row:SetPoint("RIGHT")
-    row:SetHeight(30)
-    search = S.Edit(row, RAIL_W, 28)
+    row:SetHeight(28)
+    search = S.Edit(row, 160, 28)
     search:SetPoint("LEFT")
     search:SetJustifyH("LEFT")
     S.Placeholder(search, L.SEARCH)
     search:HookScript("OnTextChanged", function(self) ns.SetFind(self:GetText()) end)
-    local labels, icons = {}, {}
-    for i, key in ipairs(ns.FILTERS) do labels[i], icons[i] = L["FILTER_" .. key:upper()], FILTER_ICON[key] end
-    filterTabs = S.Tabs(row, labels, 128, function(i) ns.SetPref("filter", ns.FILTERS[i]) end, 28, icons)
-    filterTabs.frame:ClearAllPoints()
-    filterTabs.frame:SetPoint("LEFT", search, "RIGHT", S.GAP, 0)
-    for i, b in ipairs(filterTabs.buttons) do b.tip = L["FILTER_" .. ns.FILTERS[i]:upper() .. "_TIP"] end
+    -- the three lists: what (a profession or a faction), its part (a slot or the patterns'
+    -- profession) and the state
+    drops[1] = dropdown(row, 214, nil, function() return current == 2 and factionItems() or professionItems() end)
+    drops[2] = dropdown(row, 160, nil, function() return current == 2 and repLineItems() or slotItems() end)
+    drops[3] = dropdown(row, 146, L.F_STATE, filterItems)
+    drops[1]:SetPoint("LEFT", search, "RIGHT", 6, 0)
+    drops[2]:SetPoint("LEFT", drops[1], "RIGHT", 6, 0)
+    drops[3]:SetPoint("LEFT", drops[2], "RIGHT", 6, 0)
+    drops[1]:HookScript("OnEnter", function(self) self.tip = current == 2 and L.F_FACTION or L.F_PROF end)
+    drops[2]:HookScript("OnEnter", function(self) self.tip = current == 2 and L.F_PROF or L.F_SLOT end)
     countText = S.Text(row, 12, S.MUTED)
     countText:SetPoint("RIGHT", -2, 0)
     countText:SetJustifyH("RIGHT")
-    st:Space(30 + S.GAP)
-    pages[1] = professionsPage(body)
-    pages[2] = reputationsPage(body)
-    pages[3] = wishPage(body)
+    st:Space(28 + S.GAP)
+    pages[1] = listPage(body, profP, 30, SRC_W, L.EMPTY, L.EMPTY_SUB)
+    pages[2] = listPage(body, repP, 70, 116, L.EMPTY, L.EMPTY_SUB)
+    pages[3] = listPage(body, wishP, 70, SRC_W, L.WISH_EMPTY, L.WISH_EMPTY_SUB)
     for i, p in ipairs(pages) do
         p:SetPoint("TOPLEFT", 0, -st.y)
         p:SetPoint("BOTTOMRIGHT")
         p:SetShown(i == 1)
     end
     frame:HookScript("OnShow", function() ns.Refresh() end)
+    frame:HookScript("OnHide", closeMenu)
 end
 
 function ns.Toggle()
@@ -962,8 +1078,9 @@ function ns.Window()
     return frame
 end
 
--- For the tests and the previews.
+-- For the tests and the previews: the window, the page's state (its grid, strip and views), the
+-- tabs, the drop-down buttons and the search box.
 function ns.Parts()
     local P = (current == 2 and repP) or (current == 3 and wishP) or profP
-    return frame, P, tabs, filterTabs, search
+    return frame, P, tabs, drops, search
 end

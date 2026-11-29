@@ -326,6 +326,16 @@ local function index()
         end)
         ns.lineRows[line] = rows
     end
+    -- line 0: every profession at once, for looking a thing up without knowing who makes it
+    local all = {}
+    for _, line in ipairs(D.lines) do
+        for _, r in ipairs(ns.lineRows[line]) do all[#all + 1] = r end
+    end
+    table.sort(all, function(a, b)
+        if a.learn ~= b.learn then return a.learn > b.learn end
+        return a.spell < b.spell
+    end)
+    ns.lineRows[0] = all
     for _, f in ipairs(D.factions) do
         ns.factionRow[f[1]] = f
         local rows = {}
@@ -415,7 +425,7 @@ local function passes(state, filter)
     return true
 end
 
--- The recipes of a profession. opts: slot (a key of Data.slots), filter (ns.FILTERS), find.
+-- The recipes of a profession (line 0: of every profession). opts: slot (a key of Data.slots), filter (ns.FILTERS), find.
 -- Returns the rows (each with state, arg) and the count of each slot before the slot filter.
 function ns.Recipes(line, opts)
     opts = opts or {}
@@ -505,12 +515,70 @@ function ns.RepState(e)
     return "can"
 end
 
--- The factions of the player's side, in window order, each with its standing and how many of
--- its items can be taken now.
+-- How the factions are grouped and ordered (owner's request of 2026-11-29): the favourites on
+-- top with a star (the trade camp is one until the player takes the star away), then the
+-- factions that sell recipes, the other ones of the world, the battlegrounds' and the cities';
+-- inside a group the one for the highest level first.
+ns.FACTION_GROUPS = { "fav", "craft", "world", "pvp", "city" }
+ns.MAIN_FACTIONS = { [2586] = true, [2587] = true }       -- the trade camps (Craftsman's Writs)
+ns.PVP_FACTIONS = { [729] = true, [730] = true, [509] = true, [510] = true, [889] = true, [890] = true,
+                    [2798] = true, [2799] = true }        -- Alterac, Arathi, Warsong, Darkspear Islands
+ns.CRAFT_MIN = 3                                          -- recipes that make a faction a crafting one
+-- The level a faction is worked on at, where the data cannot tell (an estimate, only for the order).
+ns.FACTION_LEVEL = { [609] = 60, [529] = 60, [576] = 60, [589] = 60, [2765] = 60, [2747] = 60,
+                     [87] = 45, [21] = 45, [92] = 35, [93] = 35, [470] = 25 }
+
+-- A faction's level for the order: the table's, else from the skill of the recipes it sells
+-- (300 is level 60), else the top level of the zone its vendor stands in.
+function ns.FactionLevel(id)
+    if ns.FACTION_LEVEL[id] then return ns.FACTION_LEVEL[id] end
+    local top, zone = 0, 0
+    for _, e in ipairs(ns.repRows[id] or {}) do
+        local r = e.spell > 0 and ns.bySpell[e.spell]
+        if r and r.learn > top then top = r.learn end
+        local n = ns.Data.npc[e.npc]
+        if zone == 0 and n and n[2] > 0 and MAP.GetMapLevels then
+            local _, _, _, max = MAP.GetMapLevels(n[2])
+            if type(max) == "number" then zone = max end
+        end
+    end
+    if top > 0 then return math.min(60, math.ceil(top / 5)) end
+    return zone
+end
+
+function ns.FactionGroup(id)
+    if ns.IsFav(id) then return "fav" end
+    if ns.PVP_FACTIONS[id] then return "pvp" end
+    local row = ns.factionRow[id]
+    if row and row[4] == "city" then return "city" end
+    local recipes = 0
+    for _, e in ipairs(ns.repRows[id] or {}) do
+        if e.spell > 0 then recipes = recipes + 1 end
+    end
+    return (ns.MAIN_FACTIONS[id] or recipes >= ns.CRAFT_MIN) and "craft" or "world"
+end
+
+-- The star: the player's own choice, else the trade camp.
+function ns.IsFav(id)
+    local v = ns.db and ns.db.fav and ns.db.fav[id]
+    if v ~= nil then return v end
+    return ns.MAIN_FACTIONS[id] == true
+end
+function ns.SetFav(id, on)
+    ns.db.fav = ns.db.fav or {}
+    ns.db.fav[id] = on and true or false
+    ns.Invalidate()
+    if ns.Refresh then ns.Refresh() end
+end
+
+-- The factions of the player's side, in window order (ns.FACTION_GROUPS, the highest level
+-- first), each with its standing and how many of its items can be taken now.
 function ns.Factions()
     return ns.Cached("factions", function()
         local out, mine = {}, side()
-        for _, f in ipairs(ns.Data.factions) do
+        local place = {}
+        for i, g in ipairs(ns.FACTION_GROUPS) do place[g] = i end
+        for i, f in ipairs(ns.Data.factions) do
             if f[3] == "" or mine == "" or f[3] == mine then
                 local st = ns.Standing(f[1])
                 local can, n = 0, 0
@@ -518,10 +586,17 @@ function ns.Factions()
                     n = n + 1
                     if ns.RepState(e) == "can" then can = can + 1 end
                 end
-                out[#out + 1] = { id = f[1], name = st.name, group = f[4], reaction = st.reaction,
-                                  earned = st.earned, met = st.met, count = n, can = can }
+                out[#out + 1] = { id = f[1], name = st.name, group = ns.FactionGroup(f[1]), reaction = st.reaction,
+                                  earned = st.earned, met = st.met, count = n, can = can,
+                                  level = ns.FactionLevel(f[1]), fav = ns.IsFav(f[1]), at = i }
             end
         end
+        table.sort(out, function(a, b)
+            if a.group ~= b.group then return place[a.group] < place[b.group] end
+            if a.level ~= b.level then return a.level > b.level end
+            if a.count ~= b.count then return a.count > b.count end
+            return a.at < b.at
+        end)
         return out
     end)
 end
@@ -719,6 +794,7 @@ end
 function ns.Reset()
     for k, v in pairs(ns.DEFAULTS) do ns.db[k] = v end
     ns.cdb.want = {}
+    ns.db.fav = nil
     ns.Invalidate()
     if ns.Refresh then ns.Refresh() end
 end

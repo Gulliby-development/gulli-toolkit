@@ -382,6 +382,103 @@ test("the window: builds, has one of the two widths, its pages and filters switc
     eq(ns.db.filter, "all", "reset puts the filter back")
 end)
 
+test("every profession at once: one list, the same filters, sorted by skill", function()
+    Fake({ faction = "Alliance", profs = { [TAILORING] = 200 } })
+    local ns = Load()
+    local all, slots, total = ns.Recipes(0, {})
+    local sum = 0
+    for _, line in ipairs(ns.Data.lines) do sum = sum + #ns.lineRows[line] end
+    eq(#all, sum, "every recipe of every profession")
+    eq(total, sum, "the total")
+    for i = 2, #all do assert(all[i - 1].learn >= all[i].learn, "highest skill first") end
+    local wrists = ns.Recipes(0, { slot = "wrist" })
+    eq(#wrists, slots.wrist, "the slot's count")
+    local lines = {}
+    for _, r in ipairs(wrists) do
+        eq(r.slot, "wrist", "only that slot")
+        lines[r.line] = true
+    end
+    assert(lines[ENCHANTING] and lines[TAILORING], "bracers and their enchants from several professions")
+end)
+
+test("the list: only the lines in view have frames, two cells a line, and it scrolls", function()
+    Fake({ faction = "Alliance", profs = { [TAILORING] = 200 }, rep = { [CAMP_A] = { 5, 4000 } } })
+    local ns = Load()
+    ns.Toggle()
+    ns.PickLine(0)
+    local _, P, _, drops = ns.Parts()
+    local g = P.grid
+    assert(#P.views > 1000, "the whole book is listed")
+    eq(#g.lines, math.ceil(#P.views / 2), "two cells a line")
+    eq(#g.slots, g:Rows(), "frames only for the lines in view")
+    assert(#g.slots < 60, "a screen of frames, not one per recipe")
+    eq(g.slots[1].cells[1].view, P.views[1], "the first cell")
+    eq(g.slots[1].cells[2].view, P.views[2], "the second cell beside it")
+    g:Scroll(5)
+    eq(g.offset, 5, "scrolled")
+    eq(g.slots[1].cells[1].view, P.views[11], "the same frames show later lines")
+    g:Scroll(1e9)
+    eq(g.offset, #g.lines - g:Rows(), "never past the end")
+    -- a click chooses the row for the strip
+    local cell = g.slots[1].cells[1]
+    cell:GetScript("OnClick")(cell)
+    eq(P.selected, cell.view.key, "chosen")
+    eq(P.strip.shown.key, P.selected, "the strip shows it")
+    local facts = ns.FactsOf(P.strip.shown)
+    assert(#facts >= 4, "its facts")
+    -- the drop-down lists: every profession, the slots with their counts, the states
+    local items = drops[1].items()
+    eq(#items, #ns.Data.lines + 1, "all professions and each one")
+    assert(items[1].on, "all professions is chosen")
+    items[1 + 3].pick()
+    local _, P2 = ns.Parts()
+    eq(P2.line, ns.Data.lines[3], "a pick changes the profession")
+    assert(#drops[2].items() > 2, "the slots")
+    eq(#drops[3].items(), #ns.FILTERS, "the states")
+    ns.OpenMenu(drops[2], drops[2].items())
+    ns.CloseMenu()
+    -- a faction's ladder: heads take a whole line
+    ns.ShowPage(2)
+    ns.PickFaction(CAMP_A)
+    local _, R, _, d2 = ns.Parts()
+    assert(R.grid.lines[1].head, "a standing's head on its own line")
+    local heads = 0
+    for _, it in ipairs(d2[1].items()) do if it.head then heads = heads + 1 end end
+    assert(heads >= 2, "the factions in groups")
+end)
+
+test("the factions: the trade camp first with a star, crafting, world, PvP and cities, high level first", function()
+    Fake({ faction = "Alliance" })
+    local ns = Load()
+    local list = ns.Factions()
+    eq(list[1].id, CAMP_A, "the trade camp is on top")
+    assert(list[1].fav and list[1].group == "fav", "with the star")
+    local place, by = {}, {}
+    for i, g in ipairs(ns.FACTION_GROUPS) do place[g] = i end
+    for i, f in ipairs(list) do
+        by[f.id] = f
+        if i > 1 then
+            local p = list[i - 1]
+            assert(place[p.group] <= place[f.group], "groups in order")
+            if p.group == f.group then assert(p.level >= f.level, "the higher level first: " .. f.name) end
+        end
+    end
+    eq(by[730].group, "pvp", "Stormpike Guard is a battleground's")
+    eq(by[509].group, "pvp", "the League of Arathor too")
+    eq(by[72].group, "city", "Stormwind is a city")
+    eq(by[576].group, "craft", "Timbermaw Hold sells recipes")
+    eq(by[529].group, "world", "the Argent Dawn does not live on recipes")
+    assert(by[609].level > by[93].level, "Cenarion Circle is for a higher level than the Magram")
+    -- the star is the player's: off the trade camp, onto another faction
+    ns.SetFav(CAMP_A, false)
+    ns.SetFav(576, true)
+    list = ns.Factions()
+    eq(list[1].id, 576, "the starred faction is on top")
+    for _, f in ipairs(list) do if f.id == CAMP_A then eq(f.group, "craft", "the camp goes to its group") end end
+    ns.Reset()
+    eq(ns.Factions()[1].id, CAMP_A, "a reset gives the star back")
+end)
+
 test("it registers with the hub, and alone keeps its own entry", function()
     Fake({ hub = true })
     local ns = Load()
