@@ -44,55 +44,133 @@ local CONJURED = {
 }
 ns.CONJURED = CONJURED
 
--- Buff food (Well Fed): { item id, level it needs, stats }. The game's own required level wins
--- when the client has the item. Stats: str, agi, sta, int, spi, mp5. A new food goes here.
+-- Buff food (Well Fed): { item id, level it needs, stats }, read from Wowhead's WoW Forever
+-- item pages (Forever changed many of the classic bonuses: Grilled Squid gives crit there). The
+-- game's own required level wins when the client has the item. Stats: str, agi, sta, int, spi,
+-- ap (attack power), sp (spell damage), heal (healing power), crit (percent). A new food goes
+-- here; foods for movement, fishing, herbalism or armour are left out.
 local BUFF = {
-    { 21023, 55, { sta = 25 } },                 -- Dirge's Kickin' Chimaerok Chops
-    { 20452, 45, { str = 20 } },                 -- Smoked Desert Dumplings
-    { 13810, 45, { str = 10 } },                 -- Blessed Sunfruit
-    { 18254, 45, { int = 10 } },                 -- Runn Tum Tuber Surprise
-    { 13813, 45, { spi = 10 } },                 -- Blessed Sunfruit Juice
-    { 12218, 40, { sta = 12, spi = 12 } },       -- Monster Omelet
-    { 18045, 40, { sta = 12, spi = 12 } },       -- Tender Wolf Steak
-    { 13928, 35, { agi = 10 } },                 -- Grilled Squid
-    { 13931, 35, { mp5 = 8 } },                  -- Nightfin Soup
-    { 13929, 35, { spi = 10 } },                 -- Hot Smoked Bass
-    { 12216, 35, { sta = 12, spi = 12 } },       -- Spiced Chili Crab
-    { 12215, 35, { sta = 12, spi = 12 } },       -- Heavy Kodo Stew
-    { 12214, 35, { sta = 12, spi = 12 } },       -- Mystery Stew
-    { 12213, 35, { sta = 12, spi = 12 } },       -- Carrion Surprise
-    { 21217, 30, { mp5 = 6 } },                  -- Sagefish Delight
-    { 3728, 25, { sta = 8, spi = 8 } },          -- Tasty Lion Steak
-    { 3729, 25, { sta = 8, spi = 8 } },          -- Soothing Turtle Bisque
-    { 4457, 25, { sta = 8, spi = 8 } },          -- Barbecued Buzzard Wing
-    { 3726, 15, { sta = 6, spi = 6 } },          -- Big Bear Steak
-    { 3727, 15, { sta = 6, spi = 6 } },          -- Hot Lion Chops
-    { 3664, 15, { sta = 6, spi = 6 } },          -- Crocolisk Gumbo
-    { 3665, 15, { sta = 6, spi = 6 } },          -- Curiously Tasty Omelet
-    { 3663, 15, { sta = 6, spi = 6 } },          -- Murloc Fin Soup
-    { 1082, 15, { sta = 6, spi = 6 } },          -- Redridge Goulash
-    { 1017, 15, { sta = 6, spi = 6 } },          -- Seasoned Wolf Kabob
-    { 21072, 10, { mp5 = 3 } },                  -- Smoked Sagefish
-    { 724, 5, { sta = 4, spi = 4 } },            -- Goretusk Liver Pie
-    { 2687, 5, { sta = 4, spi = 4 } },           -- Dry Pork Ribs
-    { 3662, 5, { sta = 4, spi = 4 } },           -- Crocolisk Steak
-    { 3220, 5, { sta = 4, spi = 4 } },           -- Blood Sausage
-    { 2680, 1, { sta = 2, spi = 2 } },           -- Spiced Wolf Meat
-    { 6888, 1, { sta = 2, spi = 2 } },           -- Herb Baked Egg
+    { 238637, 55, { str = 25, sta = 10 } }, -- Prowler Steak
+    { 238638, 55, { agi = 25, sta = 10 } }, -- Filet o' Flank
+    { 238639, 55, { sp = 25, heal = 55, sta = 10 } }, -- Sunrise Omelette
+    { 238641, 55, { ap = 20, sp = 23, heal = 44, sta = 10 } }, -- Specklefin Feast
+    { 238642, 55, { ap = 20, sp = 23, heal = 44, sta = 10 } }, -- Grand Lobster Banquet
+    { 13933, 45, { sp = 28 } }, -- Lobster Stew
+    { 13934, 45, { ap = 40 } }, -- Mightfish Steak
+    { 13935, 45, { sp = 28 } }, -- Baked Salmon
+    { 20452, 45, { str = 20 } }, -- Smoked Desert Dumplings
+    { 21023, 45, { sta = 25 } }, -- Dirge's Kickin' Chimaerok Chops
+    { 249870, 45, { heal = 44 } }, -- Sage's Tea
+    { 249876, 45, { spi = 20 } }, -- Wicked Smoothie
+    { 250066, 45, { int = 20 } }, -- Soaring Pamplona
+    { 250067, 45, { int = 20 } }, -- Bat Hachee
+    { 250068, 45, { sta = 20 } }, -- Savory Turtle Stew
+    { 250069, 45, { agi = 20 } }, -- Flank au Poivre
+    { 250070, 45, { str = 20 } }, -- Bear Bruscitti
+    { 250071, 45, { str = 20 } }, -- Steaming Stag Steak
+    { 250072, 45, { agi = 20 } }, -- Swiftstrike Steak
+    { 250075, 45, { int = 20 } }, -- Prehistoric Pulled Raptor
+    { 16971, 40, { sta = 12, spi = 12 } }, -- Clamlette Surprise
+    { 6887, 35, { sp = 22 } }, -- Spotted Yellowtail
+    { 12212, 35, { agi = 15 } }, -- Jungle Stew
+    { 12218, 35, { sta = 15 } }, -- Monster Omelet
+    { 13927, 35, { ap = 30 } }, -- Cooked Glossy Mightfish
+    { 13928, 35, { crit = 1 } }, -- Grilled Squid
+    { 13929, 35, { crit = 1 } }, -- Hot Smoked Bass
+    { 13931, 35, { sp = 22 } }, -- Nightfin Soup
+    { 13932, 35, { ap = 40 } }, -- Poached Sunscale Salmon
+    { 16766, 35, { sta = 15 } }, -- Undermine Clam Chowder
+    { 17222, 35, { sta = 15 } }, -- Spider Sausage
+    { 18045, 35, { agi = 15 } }, -- Tender Wolf Steak
+    { 18254, 35, { int = 15 } }, -- Runn Tum Tuber Surprise
+    { 249869, 35, { heal = 33 } }, -- Sunny Tea
+    { 249875, 35, { spi = 15 } }, -- Spicy Smoothie
+    { 250065, 35, { str = 15 } }, -- Savory Stag Sliders
+    { 250076, 35, { int = 15 } }, -- Raptor Rouladen
+    { 21217, 30, { sp = 7 } }, -- Sagefish Delight
+    { 3728, 25, { agi = 10 } }, -- Tasty Lion Steak
+    { 4457, 25, { int = 10 } }, -- Barbecued Buzzard Wing
+    { 6038, 25, { sta = 10 } }, -- Giant Clam Scorcho
+    { 8364, 25, { ap = 20 } }, -- Mithril Head Trout
+    { 12215, 25, { sta = 10 } }, -- Heavy Kodo Stew
+    { 12216, 25, { int = 10 } }, -- Spiced Chili Crab
+    { 13851, 25, { agi = 10 } }, -- Hot Wolf Ribs
+    { 20074, 25, { agi = 10 } }, -- Heavy Crocolisk Stew
+    { 249868, 25, { heal = 22 } }, -- Triage Tea
+    { 249874, 25, { spi = 10 } }, -- Calcified Smoothie
+    { 250073, 25, { int = 10 } }, -- Raging Raptor Ribs
+    { 250074, 25, { str = 10 } }, -- Bear Brisket
+    { 250078, 25, { sta = 10 } }, -- Giant Scrambled Eggs
+    { 274971, 25, { sp = 14 } }, -- Briny Seafood Stew
+    { 274976, 25, { str = 10 } }, -- Plain Ol' Paletusk
+    { 3663, 16, { sta = 3 } }, -- Murloc Fin Soup
+    { 1017, 15, { agi = 5 } }, -- Seasoned Wolf Kabob
+    { 2685, 15, { str = 5 } }, -- Succulent Pork Ribs
+    { 3664, 15, { agi = 5 } }, -- Crocolisk Gumbo
+    { 3665, 15, { sta = 5 } }, -- Curiously Tasty Omelet
+    { 3666, 15, { sta = 5 } }, -- Gooey Spider Cake
+    { 3727, 15, { agi = 5 } }, -- Hot Lion Chops
+    { 3729, 15, { sta = 5 } }, -- Soothing Turtle Bisque
+    { 5480, 15, { str = 5 } }, -- Lean Venison
+    { 5527, 15, { sta = 5 } }, -- Goblin Deviled Clams
+    { 12209, 15, { agi = 5 } }, -- Lean Wolf Steak
+    { 12210, 15, { int = 5 } }, -- Roast Raptor
+    { 12214, 15, { sta = 5 } }, -- Mystery Stew
+    { 249867, 15, { heal = 11 } }, -- Root Tea
+    { 249873, 15, { spi = 5 } }, -- Mrrggl Smrrthle
+    { 21072, 10, { sp = 4 } }, -- Smoked Sagefish
+    { 5477, 9, { int = 1 } }, -- Strider Stew
+    { 6290, 7, { ap = 2 } }, -- Brilliant Smallfish
+    { 724, 5, { str = 3 } }, -- Goretusk Liver Pie
+    { 1082, 5, { int = 3 } }, -- Redridge Goulash
+    { 2683, 5, { int = 3 } }, -- Crab Cake
+    { 2684, 5, { agi = 3 } }, -- Coyote Steak
+    { 2687, 5, { str = 3 } }, -- Dry Pork Ribs
+    { 2888, 5, { str = 1 } }, -- Beer Basted Boar Ribs
+    { 3220, 5, { str = 3 } }, -- Blood Sausage
+    { 3662, 5, { agi = 3 } }, -- Crocolisk Steak
+    { 3726, 5, { str = 3 } }, -- Big Bear Steak
+    { 4592, 5, { ap = 10 } }, -- Longjaw Mud Snapper
+    { 5095, 5, { sp = 1 } }, -- Rainbow Fin Albacore
+    { 5479, 5, { sta = 3 } }, -- Crispy Lizard Tail
+    { 5526, 5, { sta = 3 } }, -- Clam Chowder
+    { 12213, 5, { sta = 3 } }, -- Carrion Surprise
+    { 249866, 5, { heal = 7 } }, -- Royal Tea
+    { 249872, 5, { spi = 3 } }, -- Slimy Smoothie
+    { 250077, 5, { int = 3 } }, -- Twice-Spiced Raptor Slice
+    { 250080, 5, { sta = 3 } }, -- Breakfast Omelette
+    { 263509, 5, { sta = 1 } }, -- Skywall Souffle
+    { 263512, 5, { int = 1 } }, -- Pincer Bites
+    { 787, 1, { ap = 6 } }, -- Slitherskin Mackerel
+    { 2680, 1, { agi = 1 } }, -- Spiced Wolf Meat
+    { 2681, 1, { str = 1 } }, -- Roasted Boar Meat
+    { 2682, 1, { int = 1 } }, -- Cooked Crab Claw
+    { 5472, 1, { sta = 1 } }, -- Kaldorei Spider Kabob
+    { 5474, 1, { sta = 1 } }, -- Roasted Kodo Meat
+    { 5525, 1, { sta = 1 } }, -- Boiled Clams
+    { 6888, 1, { sta = 1 } }, -- Herb Baked Egg
+    { 6890, 1, { str = 1 } }, -- Smoked Bear Meat
+    { 11584, 1, { sta = 2, spi = 2 } }, -- Cactus Apple Surprise
+    { 12224, 1, { int = 1 } }, -- Crispy Bat Wing
+    { 17197, 1, { sta = 2, spi = 2 } }, -- Gingerbread Cookie
+    { 17198, 1, { sta = 2, spi = 2 } }, -- Egg Nog
+    { 249865, 1, { heal = 2 } }, -- Peace Tea
+    { 249871, 1, { spi = 1 } }, -- Venomous Smoothie
+    { 250079, 1, { int = 1 } }, -- Tasty Raptor Bites
 }
 
 -- The stats a buff food should give, best first, by class and the talent tab with the most
 -- points (a class with one list has it for every tab).
 ns.BUFF_STATS = {
-    WARRIOR = { { "str", "agi", "sta" }, { "str", "agi", "sta" }, { "sta", "str", "agi" } },
-    ROGUE = { { "agi", "str", "sta" } },
-    HUNTER = { { "agi", "sta" } },
-    PALADIN = { { "int", "mp5", "spi", "sta" }, { "sta", "str", "agi" }, { "str", "agi", "sta" } },
-    DRUID = { { "int", "mp5", "spi", "sta" }, { "agi", "str", "sta" }, { "mp5", "int", "spi", "sta" } },
-    SHAMAN = { { "int", "mp5", "sta" }, { "str", "agi", "sta" }, { "mp5", "int", "sta" } },
-    PRIEST = { { "mp5", "spi", "int", "sta" }, { "mp5", "spi", "int", "sta" }, { "int", "spi", "sta" } },
-    MAGE = { { "int", "spi", "mp5", "sta" } },
-    WARLOCK = { { "sta", "int", "spi" } },
+    WARRIOR = { { "str", "ap", "crit", "agi", "sta" }, { "str", "ap", "crit", "agi", "sta" }, { "sta", "str", "agi" } },
+    ROGUE = { { "agi", "ap", "crit", "str", "sta" } },
+    HUNTER = { { "agi", "ap", "crit", "sta" } },
+    PALADIN = { { "heal", "int", "spi", "sta" }, { "sta", "str", "agi" }, { "str", "ap", "crit", "agi", "sta" } },
+    DRUID = { { "sp", "int", "spi", "sta" }, { "agi", "str", "ap", "crit", "sta" }, { "heal", "int", "spi", "sta" } },
+    SHAMAN = { { "sp", "int", "crit", "sta" }, { "str", "ap", "agi", "crit", "sta" }, { "heal", "int", "spi", "sta" } },
+    PRIEST = { { "heal", "spi", "int", "sta" }, { "heal", "spi", "int", "sta" }, { "sp", "int", "spi", "sta" } },
+    MAGE = { { "sp", "int", "crit", "spi", "sta" } },
+    WARLOCK = { { "sp", "sta", "int", "spi" } },
 }
 
 local MANA = {
