@@ -51,6 +51,11 @@ INSIDE_GAIN = 1.08
 SURROUND = 0.5  # the drawing round the dungeon (forest, sketches) at this share of its contrast to the sheet
 SCALE = (SIZE[1] - 2 * EDGE) / (FRAME[1] - 2 * CUT)
 LEFT = (SIZE[0] - (FRAME[0] - 2 * CUT) * SCALE) / 2
+# a floor with its ring (maps/ring/<KEY><floor>.jpg, see ring.py) is laid this much smaller, in the
+# middle, and the ring Codex drew round it fills the rest of the texture
+RING_K = 0.75
+RING_OUT = (1536, 1024)  # Codex's answer
+BLEND = 40  # texture pixels where the drawing fades into the ring
 
 # marks to paint over: (x, y, radius, dx, dy), the parchment comes from (x + dx, y + dy)
 FIX = {}
@@ -70,14 +75,27 @@ BANNER = {
 BANNER_SCALE = 0.65
 
 
-def frame_to_pic(fx, fy):
+def geom(ring):
+    """scale, left and top of the drawing (inside its cut) in the picture"""
+    if not ring:
+        return SCALE, LEFT, EDGE
+    s = SCALE * RING_K
+    return s, (SIZE[0] - (FRAME[0] - 2 * CUT) * s) / 2, (SIZE[1] - (FRAME[1] - 2 * CUT) * s) / 2
+
+
+def has_ring(key):
+    return (SRC / "ring" / (key + ".jpg")).exists()
+
+
+def frame_to_pic(fx, fy, ring=False):
     """frame 0..1 -> picture pixels"""
-    return LEFT + (fx * FRAME[0] - CUT) * SCALE, EDGE + (fy * FRAME[1] - CUT) * SCALE
+    s, x0, y0 = geom(ring)
+    return x0 + (fx * FRAME[0] - CUT) * s, y0 + (fy * FRAME[1] - CUT) * s
 
 
-def art():
-    x0, y0 = frame_to_pic(0, 0)
-    x1, y1 = frame_to_pic(1, 1)
+def art(ring=False):
+    x0, y0 = frame_to_pic(0, 0, ring)
+    x1, y1 = frame_to_pic(1, 1, ring)
     return x0 / SIZE[0], x1 / SIZE[0], y0 / SIZE[1], y1 / SIZE[1]
 
 
@@ -132,10 +150,31 @@ def hard(mask):
     return mask.point(lambda v: 255 if v > 150 else 0).filter(ImageFilter.MinFilter(7)).filter(ImageFilter.GaussianBlur(0.8))
 
 
-def inner(img):
+def inner(img, scale=SCALE):
     """frame pixels inside the cut -> picture pixels"""
     img = img.crop((CUT, CUT, FRAME[0] - CUT, FRAME[1] - CUT))
-    return img.resize((round(img.width * SCALE), round(img.height * SCALE)), Image.LANCZOS)
+    return img.resize((round(img.width * scale), round(img.height * scale)), Image.LANCZOS)
+
+
+def ringed(key, img, mask):
+    """the whole picture of a floor with its ring: the ring as Codex drew it, the drawing itself
+    back over its middle, fading into the ring at its edge; and the dungeon's mask in place"""
+    s, x0, y0 = geom(True)
+    x0, y0 = round(x0), round(y0)
+    ring = Image.open(SRC / "ring" / (key + ".jpg")).convert("RGB").resize(RING_OUT, Image.LANCZOS)
+    h = round(RING_OUT[1] * SIZE[0] / RING_OUT[0])
+    ring = ring.resize((SIZE[0], h), Image.LANCZOS)
+    top = (h - SIZE[1]) // 2
+    room = ring.crop((0, top, SIZE[0], top + SIZE[1]))
+    pic = inner(img, s)
+    w, hh = pic.size
+    yy, xx = np.mgrid[0:hh, 0:w]
+    d = np.minimum.reduce([xx, w - 1 - xx, yy, hh - 1 - yy]).astype(np.float32)
+    alpha = Image.fromarray((np.clip(d / BLEND, 0, 1) * 255).astype(np.uint8))
+    room.paste(pic, (x0, y0), alpha)
+    keep = Image.new("L", SIZE, 0)
+    keep.paste(inner(hard(mask), s), (x0, y0))
+    return room, keep
 
 
 # frame pixels a side extension adds on each side: enough to reach the picture's own edges
@@ -186,6 +225,16 @@ def compose(key):
     if mask.size != FRAME:
         sys.exit("mask of %s is %s, not %s" % (key, mask.size, FRAME))
     out = sheet(sum(map(ord, key)))
+    ring = has_ring(key)
+    if ring:
+        room, keep = ringed(key, img, mask)
+        sub = out
+        base = np.asarray(room.filter(ImageFilter.GaussianBlur(40)), np.float32)
+        lit = sub + (np.asarray(room, np.float32) - base) * SURROUND + (base - sub) * SURROUND * 0.35
+        m = np.asarray(keep, np.float32)[..., None] / 255
+        inside = np.clip(np.asarray(room, np.float32) * INSIDE_GAIN, 0, 255)
+        pic = Image.fromarray(np.clip(inside * m + lit * (1 - m), 0, 255).astype(np.uint8))
+        return banner(key, pic, True)
     lines = linework(img)
     lines = inner(Image.fromarray(np.clip(lines * 4, 0, 255).astype(np.uint8)))
     room = inner(img)
@@ -217,14 +266,19 @@ def compose(key):
     inside = np.clip(np.asarray(room, np.float32) * INSIDE_GAIN, 0, 255)
     out[y0:y0 + room.height, x0:x0 + room.width, :] = inside * m + lit * (1 - m)
     pic = Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
+    return banner(key, pic, False)
+
+
+def banner(key, pic, ring):
     if key in BANNER:
+        s = geom(ring)[0]
         src_key, box, wide = (BANNER[key] + (1,))[:3]
         src = Image.open(SRC / (src_key + ".jpg")).convert("RGB").crop(box)
         alpha = hard(Image.open(SRC / "mask" / (src_key + ".png")).convert("L")).crop(box)
-        size = (round(src.width * SCALE * BANNER_SCALE * wide), round(src.height * SCALE * BANNER_SCALE))
+        size = (round(src.width * s * BANNER_SCALE * wide), round(src.height * s * BANNER_SCALE))
         src, alpha = src.resize(size, Image.LANCZOS), alpha.resize(size, Image.LANCZOS)
         fx, fy = LABELS[key[:-1]][int(key[-1]) - 1][:2]
-        cx, cy = frame_to_pic(fx, fy)
+        cx, cy = frame_to_pic(fx, fy, ring)
         pic.paste(src, (round(cx - src.width / 2), round(cy - src.height / 2)), alpha)
     return pic
 
@@ -247,7 +301,10 @@ def main():
         print(out.relative_to(ROOT))
     sheet_tile().save(OUT / "Sheet.tga", format="TGA", rle=False)
     print((OUT / "Sheet.tga").relative_to(ROOT))
-    print("ART (MAP_ART in Map.lua): { %.4f, %.4f, %.4f, %.4f }" % art())
+    rings = {src.stem for src in pictures if has_ring(src.stem)}
+    if rings and len(rings) < len(pictures):
+        print("WARNING: only some floors have a ring: " + ", ".join(sorted(rings)))
+    print("ART (MAP_ART in Map.lua): { %.4f, %.4f, %.4f, %.4f }" % art(bool(rings)))
     keys = {}
     for src in pictures:
         keys.setdefault(src.stem[:-1], []).append(src.stem)
