@@ -607,6 +607,7 @@ text[84204]="Отдайте Mokvar свои Beaststalker's Cap и Beaststalker's
 text[84208]="Отдайте Mokvar ваши Coif of Elements и Vest of Elements."
 text[84210]="Отдайте Mokvar ваши Helm of Valor и Breastplate of Valor."
 text[84330]="Добудьте Necrotic Runestone у Maleki the Pallid в Stratholme, затем найдите Rotting Dwarf Corpse у Undercroft на юго-западе Eastern Plaguelands."
+text[84377]="Отнесите Head of Rend Blackhand Master Mathias Shaw в Stormwind."
 text[84555]="Верните Nostro's Compendium of Dragon Slaying в Athenaeum."
 text[92065]="Принесите Varrox Bleakhoof's Head Gatekeeper Rageroar в Ursolan."
 text[92066]="Найдите Totem of Ursoc и Totem of Ursol в Blackmaw Hold и верните их Lorekeeper Nok в Ursolan."

@@ -3944,6 +3944,15 @@
   ],
   "pl": "Zanieś Head of Balnazzar do Duke Nicholas Zverenhoff w Eastern Plaguelands."
  },
+ "Take the Head of Rend Blackhand to Master Mathias Shaw in Stormwind.": {
+  "de": "Bringt den Head of Rend Blackhand zu Master Mathias Shaw in Stormwind.",
+  "es": "Lleva la Head of Rend Blackhand a Master Mathias Shaw en Stormwind.",
+  "fr": "Apportez la Head of Rend Blackhand à Master Mathias Shaw à Stormwind.",
+  "pl": "Zanieś Head of Rend Blackhand do Master Mathias Shaw w Stormwind.",
+  "pt": "Leve a Head of Rend Blackhand para Master Mathias Shaw em Stormwind.",
+  "ru": "Отнесите Head of Rend Blackhand Master Mathias Shaw в Stormwind.",
+  "zh": "把 Head of Rend Blackhand 交给 Stormwind 的 Master Mathias Shaw。"
+ },
  "Take the Lieutenant's Insignia to Neeru Fireblade and speak to him. Gauge if he believes you are a member of the Burning Blade and then return to Thrall in Orgrimmar.": {
   "_need": [
    "pl"
