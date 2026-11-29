@@ -3035,13 +3035,14 @@ local function drawMap(cam)
     local function at(fx, fy) return ns.MapAt(cam, fx, fy) end
     for i = 1, canvas.used do canvas.lines[i]:Hide() end
     canvas.used = 0
-    -- The floor's name on its scroll, as large as the scroll takes.
+    -- The floor's name on its scroll, as large as the scroll takes; a dungeon of one floor shows
+    -- its own name there, in English.
     if v.label then
         local lx, ly = at(v.label[1], v.label[2])
         local room = (v.label[3] or 0.15) * (ns.MAP_ART[2] - ns.MAP_ART[1]) * cam.w
         canvas.label:ClearAllPoints()
         canvas.label:SetPoint("CENTER", canvas, "TOPLEFT", lx, -ly)
-        canvas.label:SetText(ns.FloorName(view, d.floor))
+        canvas.label:SetText(v.title or ns.FloorName(view, d.floor))
         local size = 20
         S.SetFont(canvas.label, size, nil, "title")
         while size > S.MIN_TEXT and (tonumber((canvas.label:GetStringWidth())) or 0) > room do

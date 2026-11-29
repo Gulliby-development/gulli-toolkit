@@ -116,7 +116,7 @@ function ns.MapView(key, killed)
     local view = {}
     local n = m.floors or 1
     for f = 1, n do
-        view[f] = { segs = {}, stops = {}, map = (m.maps or {})[f], name = (m.names or {})[f], label = (m.labels or {})[f],
+        view[f] = { segs = {}, stops = {}, map = (m.maps or {})[f], name = (m.names or {})[f], title = m.title, label = (m.labels or {})[f],
             extent = (ns.MAP_EXTENT[key] or {})[f], links = {} }
     end
     local stops = stopsOf(m)

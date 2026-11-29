@@ -1823,6 +1823,10 @@ test("the map: the run's kills cut the route into done, skipped, next and later 
     local ns = Load()
     assert(ns.MapOf("DM"), "Deadmines has a map")
     eq(ns.MapOf("WC"), nil)
+    -- A dungeon of one floor names itself on its scroll in English; one of more floors names none.
+    eq(ns.MapView("RFC", {})[1].title, "Ragefire Chasm")
+    eq(ns.MapView("THANES", {})[1].title, "The Hall of Thanes")
+    eq(ns.MapView("DM", {})[1].title, nil)
     -- Nothing killed: the first boss is next, the rest later, the side ways off the route.
     local v = ns.MapView("DM", {})
     eq(#v, 2)
