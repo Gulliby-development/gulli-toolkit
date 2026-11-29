@@ -32,7 +32,7 @@ LATER = {"BLACKMAW": ("blackmawhold", [1029741, 1029742, 1029743, 1029744, 10297
 # of the floor tabs (top left) and New run (top right).
 LABELS = {
     "DM": [(0.5243, 0.0808, 0.19), (0.87, 0.9, 0.17)],
-    "RFC": [(0.32, 0.098, 0.19)],
+    "RFC": [(0.32, 0.098, 0.24)],
     "THANES": [(0.79, 0.9, 0.27)],
     "LORDAERON": [(0.79, 0.9, 0.27)],
     "BLACKMAW": [(0.79, 0.9, 0.27)] * 6,

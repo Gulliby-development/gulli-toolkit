@@ -3049,7 +3049,9 @@ local function drawMap(cam)
             size = size - 1
             S.SetFont(canvas.label, size, nil, "title")
         end
-        canvas.label:SetWidth(room)
+        -- No fixed width: the game measures its own font, and a width from a card not yet laid
+        -- out cut the name short ("Ragefire Cha...").
+        canvas.label:SetWidth(0)
         canvas.label:Show()
     else
         canvas.label:Hide()
