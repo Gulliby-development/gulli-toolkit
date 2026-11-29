@@ -1319,7 +1319,8 @@ function ns.BatchStart(rid, n)
 end
 function ns.Batch()
     local b = ns.batch
-    if b and not b.cast and GetTime and GetTime() - b.at > BATCH_QUIET then ns.batch, b = nil, nil end
+    local t = GetTime and GetTime()
+    if b and not b.cast and t and (t - b.at > BATCH_QUIET or (b.closedAt and t - b.closedAt > ns.BAR_GAP)) then ns.batch, b = nil, nil end
     return b
 end
 -- A cast started or stopped: `event` UNIT_SPELLCAST_START, _INTERRUPTED or _FAILED.
@@ -1331,6 +1332,7 @@ function ns.OnBatchCast(event, spell)
         local from, to
         if UnitCastingInfo then from, to = select(4, UnitCastingInfo("player")) end
         b.cast = (from and to and to > from) and { from = from, to = to } or nil
+        b.closedAt, b.started = nil, true
     else
         ns.batch = nil
     end
@@ -1875,8 +1877,13 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3)
     if event == "TRAINER_SHOW" then learnTrainer(); return end
     if event == "TRADE_SKILL_CLOSE" then
         ns.profOpen, ns.pendingRecipe, ns.helperOpen = false, nil, nil
-        -- a batch with no cast running stops with the window; a cast that runs goes on and tells
-        if ns.batch and not ns.batch.cast then ns.batch = nil end
+        -- the window closed between two crafts: the next one may still start (the game goes on
+        -- with its batch, or closed the window at the last craft), so the batch waits a moment
+        -- for it before it ends; a cast that runs goes on and tells
+        local b = ns.batch
+        if b and not b.cast then
+            if b.started then b.closedAt = GetTime and GetTime() or 0 else ns.batch = nil end
+        end
         if ns.Refresh then ns.Refresh() end
         return
     end
