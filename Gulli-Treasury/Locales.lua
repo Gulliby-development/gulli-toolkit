@@ -10,7 +10,7 @@ local CLIENT = { enUS = "en", enGB = "en", deDE = "de", esES = "es", esMX = "es"
 local T = {}
 
 T.en = {
-    TITLE = "Treasury",
+    TITLE = "Atlas Treasury",
     TAB_PROFESSIONS = "Professions",
     TAB_REPUTATIONS = "Reputations",
     TAB_WISHES = "Wish list",
@@ -137,7 +137,7 @@ T.en = {
     SUM_CAN = "%d from your wish list can be taken now",
     SUM_CAN_LABEL = "wishes ready",
     SUM_WANT = "Wish list: %d",
-    CHAT_RESET = "Treasury: settings and wish list reset.",
+    CHAT_RESET = "Atlas Treasury: settings and wish list reset.",
     ITEM_ID = "Item %d",
     CURRENCY = "currency",
     COUNT_RECIPES = "Recipes: %d",
@@ -167,7 +167,7 @@ T.en = {
 }
 
 T.de = {
-    TITLE = "Schatzkammer",
+    TITLE = "Schatzatlas",
     TAB_PROFESSIONS = "Berufe",
     TAB_REPUTATIONS = "Ruf",
     TAB_WISHES = "Wunschliste",
@@ -294,7 +294,7 @@ T.de = {
     SUM_CAN = "%d von deiner Wunschliste jetzt möglich",
     SUM_CAN_LABEL = "Wünsche möglich",
     SUM_WANT = "Wunschliste: %d",
-    CHAT_RESET = "Treasury: Einstellungen und Wunschliste zurückgesetzt.",
+    CHAT_RESET = "Schatzatlas: Einstellungen und Wunschliste zurückgesetzt.",
     ITEM_ID = "Gegenstand %d",
     CURRENCY = "Währung",
     COUNT_RECIPES = "Rezepte: %d",
@@ -324,7 +324,7 @@ T.de = {
 }
 
 T.es = {
-    TITLE = "Tesoro",
+    TITLE = "Atlas de tesoros",
     TAB_PROFESSIONS = "Profesiones",
     TAB_REPUTATIONS = "Reputaciones",
     TAB_WISHES = "Deseos",
@@ -451,7 +451,7 @@ T.es = {
     SUM_CAN = "%d de tu lista ya disponibles",
     SUM_CAN_LABEL = "deseos listos",
     SUM_WANT = "Lista de deseos: %d",
-    CHAT_RESET = "Treasury: ajustes y lista de deseos restablecidos.",
+    CHAT_RESET = "Atlas de tesoros: ajustes y lista de deseos restablecidos.",
     ITEM_ID = "Objeto %d",
     CURRENCY = "moneda",
     COUNT_RECIPES = "Recetas: %d",
@@ -481,7 +481,7 @@ T.es = {
 }
 
 T.fr = {
-    TITLE = "Trésor",
+    TITLE = "Atlas des trésors",
     TAB_PROFESSIONS = "Métiers",
     TAB_REPUTATIONS = "Réputations",
     TAB_WISHES = "Souhaits",
@@ -608,7 +608,7 @@ T.fr = {
     SUM_CAN = "%d de vos souhaits disponibles",
     SUM_CAN_LABEL = "souhaits prêts",
     SUM_WANT = "Souhaits : %d",
-    CHAT_RESET = "Treasury : réglages et liste de souhaits réinitialisés.",
+    CHAT_RESET = "Atlas des trésors : réglages et liste de souhaits réinitialisés.",
     ITEM_ID = "Objet %d",
     CURRENCY = "monnaie",
     COUNT_RECIPES = "Recettes : %d",
@@ -638,7 +638,7 @@ T.fr = {
 }
 
 T.pl = {
-    TITLE = "Skarbiec",
+    TITLE = "Atlas skarbów",
     TAB_PROFESSIONS = "Profesje",
     TAB_REPUTATIONS = "Reputacje",
     TAB_WISHES = "Lista życzeń",
@@ -765,7 +765,7 @@ T.pl = {
     SUM_CAN = "%d z listy życzeń do wzięcia",
     SUM_CAN_LABEL = "życzenia gotowe",
     SUM_WANT = "Lista życzeń: %d",
-    CHAT_RESET = "Treasury: ustawienia i lista życzeń zresetowane.",
+    CHAT_RESET = "Atlas skarbów: ustawienia i lista życzeń zresetowane.",
     ITEM_ID = "Przedmiot %d",
     CURRENCY = "waluta",
     COUNT_RECIPES = "Przepisy: %d",
@@ -795,7 +795,7 @@ T.pl = {
 }
 
 T.pt = {
-    TITLE = "Tesouro",
+    TITLE = "Atlas de tesouros",
     TAB_PROFESSIONS = "Profissões",
     TAB_REPUTATIONS = "Reputações",
     TAB_WISHES = "Desejos",
@@ -922,7 +922,7 @@ T.pt = {
     SUM_CAN = "%d da sua lista disponíveis",
     SUM_CAN_LABEL = "desejos prontos",
     SUM_WANT = "Lista de desejos: %d",
-    CHAT_RESET = "Treasury: configurações e lista de desejos redefinidas.",
+    CHAT_RESET = "Atlas de tesouros: configurações e lista de desejos redefinidas.",
     ITEM_ID = "Item %d",
     CURRENCY = "moeda",
     COUNT_RECIPES = "Receitas: %d",
@@ -952,7 +952,7 @@ T.pt = {
 }
 
 T.ru = {
-    TITLE = "Сокровищница",
+    TITLE = "Атлас сокровищ",
     TAB_PROFESSIONS = "Профессии",
     TAB_REPUTATIONS = "Репутации",
     TAB_WISHES = "Хочу",
@@ -1079,7 +1079,7 @@ T.ru = {
     SUM_CAN = "%d из списка желаний можно взять",
     SUM_CAN_LABEL = "желаний готово",
     SUM_WANT = "Список желаний: %d",
-    CHAT_RESET = "Сокровищница: настройки и список желаний сброшены.",
+    CHAT_RESET = "Атлас сокровищ: настройки и список желаний сброшены.",
     ITEM_ID = "Предмет %d",
     CURRENCY = "валюта",
     COUNT_RECIPES = "Рецептов: %d",
@@ -1109,7 +1109,7 @@ T.ru = {
 }
 
 T.zh = {
-    TITLE = "宝库",
+    TITLE = "宝藏图鉴",
     TAB_PROFESSIONS = "专业",
     TAB_REPUTATIONS = "声望",
     TAB_WISHES = "心愿单",
@@ -1236,7 +1236,7 @@ T.zh = {
     SUM_CAN = "心愿单中有 %d 项现在可得",
     SUM_CAN_LABEL = "心愿可得",
     SUM_WANT = "心愿单：%d",
-    CHAT_RESET = "宝库：设置和心愿单已重置。",
+    CHAT_RESET = "宝藏图鉴：设置和心愿单已重置。",
     ITEM_ID = "物品 %d",
     CURRENCY = "货币",
     COUNT_RECIPES = "配方：%d",

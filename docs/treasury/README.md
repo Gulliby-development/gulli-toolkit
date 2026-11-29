@@ -1,6 +1,6 @@
 <p align="center"><img src="icon.png" alt="" width="96"></p>
 
-<h1 align="center">Gulli-Treasury</h1>
+<h1 align="center">Atlas Treasury</h1>
 
 <p align="center"><b>Every recipe and every reputation reward outside the dungeons, in one window.</b></p>
 
@@ -14,7 +14,7 @@
 
 ---
 
-Treasury is a catalog for WoW Forever. It shows what the game gives outside the dungeons: the recipes of every profession and the rewards of every reputation. It knows your character, so it also says what you already have, what you can get now and what you still need for the rest.
+Atlas Treasury is a catalog for WoW Forever. It shows what the game gives outside the dungeons: the recipes of every profession and the rewards of every reputation. It knows your character, so it also says what you already have, what you can get now and what you still need for the rest.
 
 ## Features
 
@@ -34,13 +34,13 @@ Treasury is a catalog for WoW Forever. It shows what the game gives outside the 
 - **Show on map.** For a vendor with a known place, **Map** in the panel puts a pin on the world map.
 - **Wowhead.** A button shows the link to the Wowhead page, ready to copy.
 
-Treasury only reads the game. It never buys, learns or crafts anything.
+Atlas Treasury only reads the game. It never buys, learns or crafts anything.
 
 ## Install
 
 Download `Gulli-Treasury-<version>-forever.zip` from the [releases](https://github.com/Gulliby-development/gulli-toolkit/releases) and unpack it into `Interface/AddOns`. Then type `/reload`.
 
-Treasury works on its own. With the Gulli Toolkit hub it also shows in `/gulli`.
+Atlas Treasury works on its own. With the Gulli Toolkit hub it also shows in `/gulli`.
 
 ## How to use it
 
@@ -57,13 +57,13 @@ Treasury works on its own. With the Gulli Toolkit hub it also shows in `/gulli`.
 <details>
 <summary><b>Why does a recipe I know show as not learned?</b></summary>
 
-The game tells an addon about your recipes only after you opened that profession's window. Open it once, and Treasury remembers.
+The game tells an addon about your recipes only after you opened that profession's window. Open it once, and Atlas Treasury remembers.
 </details>
 
 <details>
 <summary><b>Where are the dungeon drops?</b></summary>
 
-Not here. Treasury is for what you get outside the dungeons. For bosses and their loot use Dungeon Journal.
+Not here. Atlas Treasury is for what you get outside the dungeons. For bosses and their loot use Dungeon Journal.
 </details>
 
 <details>
