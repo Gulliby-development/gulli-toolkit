@@ -607,6 +607,7 @@ text[84204]="Donnez à Mokvar votre Beaststalker's Cap et votre Beaststalker's T
 text[84208]="Donnez à Mokvar votre Coif of Elements et votre Vest of Elements."
 text[84210]="Donnez à Mokvar votre Helm of Valor et votre Breastplate of Valor."
 text[84330]="Procurez-vous une Necrotic Runestone auprès de Maleki the Pallid à Stratholme, puis trouvez le Rotting Dwarf Corpse près de l'Undercroft, au sud-ouest des Eastern Plaguelands."
+text[84377]="Apportez la Head of Rend Blackhand à Master Mathias Shaw à Stormwind."
 text[84555]="Rapportez Nostro's Compendium of Dragon Slaying à l'Athenaeum."
 text[92065]="Apportez Varrox Bleakhoof's Head à Gatekeeper Rageroar à Ursolan."
 text[92066]="Trouvez le Totem of Ursoc et le Totem of Ursol dans Blackmaw Hold, puis rapportez-les à Lorekeeper Nok à Ursolan."
