@@ -1855,30 +1855,48 @@ S.fishing = { default = { spec = { interact = "F", skill = { 187, 225 } },
     steps = { spec = { interact = "F", skill = { 187, 225 } },
               open = function(ns, W) ns.Toggle(); fiPlay(ns, W); ns.howto = true; ns.Refresh() end } }
 
--- Simple Macros: a level 40 shadow priest; the made macros, the whole list with one macro's
--- options open, and the settings.
-local smNames = { [589] = "Shadow Word: Pain", [2944] = "Devouring Plague", [15407] = "Mind Flay", [8092] = "Mind Blast",
-    [2061] = "Flash Heal", [2050] = "Lesser Heal", [2054] = "Heal", [139] = "Renew", [17] = "Power Word: Shield",
-    [1243] = "Power Word: Fortitude", [15487] = "Silence", [9484] = "Shackle Undead", [5019] = "Shoot", [586] = "Fade",
-    [8122] = "Psychic Scream", [14914] = "Holy Fire", [527] = "Dispel Magic", [528] = "Cure Disease", [2006] = "Resurrection",
-    [588] = "Inner Fire", [976] = "Shadow Protection", [1706] = "Levitate", [8129] = "Mana Burn", [15286] = "Vampiric Embrace" }
-local smI = "Interface\\Icons\\"
-local smIcons = { [589] = smI .. "Spell_Shadow_ShadowWordPain", [2944] = smI .. "Spell_Shadow_BlackPlague",
-    [15407] = smI .. "Spell_Shadow_SiphonMana", [8092] = smI .. "Spell_Shadow_UnholyFrenzy", [2061] = smI .. "Spell_Holy_FlashHeal",
-    [2050] = smI .. "Spell_Holy_LesserHeal", [2054] = smI .. "Spell_Holy_Heal", [139] = smI .. "Spell_Holy_Renew",
-    [17] = smI .. "Spell_Holy_PowerWordShield", [1243] = smI .. "Spell_Holy_WordFortitude", [15487] = smI .. "Spell_Shadow_ImpPhaseShift",
-    [9484] = smI .. "Spell_Nature_Slow", [5019] = smI .. "Ability_ShootWand", [586] = smI .. "Spell_Magic_LesserInvisibilty",
-    [8122] = smI .. "Spell_Shadow_PsychicScream", [14914] = smI .. "Spell_Holy_SearingLight", [527] = smI .. "Spell_Holy_DispelMagic",
-    [528] = smI .. "Spell_Holy_NullifyDisease", [2006] = smI .. "Spell_Holy_Resurrection", [588] = smI .. "Spell_Holy_InnerFire",
-    [976] = smI .. "Spell_Shadow_AntiShadow", [1706] = smI .. "Spell_Holy_LayOnHands", [8129] = smI .. "Spell_Shadow_ManaBurn",
-    [15286] = smI .. "Spell_Shadow_UnsummonBuilding" }
-local smSpec = { class = "PRIEST", level = 40, points = { 5, 0, 26 }, names = smNames, icons = smIcons,
-    known = { 589, 2944, 15407, 8092, 2061, 2050, 2054, 139, 17, 1243, 15487, 9484, 5019, 586, 8122, 14914, 527, 528, 2006,
-              588, 976, 1706, 8129, 15286 } }
+-- Simple Macros: the one panel. Every spell of the templates has a name and an icon from
+-- tools/preview/simplemacros.lua, in the preview's language. A shadow priest who lacks a few
+-- spells and changed one macro; another class to look at; one kind, one state, the text of a
+-- macro, a sequence, a search with no hit, and the classes with the longest lists.
+local smData = dofile("tools/preview/simplemacros.lua")
+local smNames = smData.names[os.getenv("LOCALE") or "enUS"] or smData.names.enUS
+local SM_FORMS = { WARRIOR = { 2457, 71, 2458 }, DRUID = { 9634, 1066, 768, 783 }, ROGUE = { 1784 }, PRIEST = { 15473 } }
+local function smSpec(class, points, lacks)
+    local skip, known = {}, {}
+    for _, id in ipairs(lacks or {}) do skip[id] = true end
+    for id in pairs(smData.icons) do if not skip[id] then known[#known + 1] = id end end
+    return { class = class, level = 60, points = points, names = smNames, icons = smData.icons, known = known,
+             forms = SM_FORMS[class] }
+end
+local smPriest = smSpec("PRIEST", { 5, 0, 46 }, { 47540, 10060, 6346, 32379 })
+-- the player rewrote one macro and turned a few more on
+local function smOpen(change)
+    return function(ns, W, R)
+        local m = W.Macro(ns.cdb.made.PRI_PAIN and ns.cdb.made.PRI_PAIN.name or "")
+        if m then m.body = m.body .. "\n/petattack" end
+        for _, key in ipairs({ "PRI_SHIELD", "PRI_SILENCE", "PRI_OPENER" }) do ns.SetOn(key, true) end
+        ns.Toggle()
+        if change then change(ns, W, R) end
+        ns.Refresh()
+    end
+end
+local function smPage(i) return function(ns) local _, ui = ns.Parts(); ui.page = i end end
 S.simplemacros = {
-    default = { spec = smSpec, open = function(ns) ns.tab = 1; ns.Toggle() end },
-    all = { spec = smSpec, open = function(ns) ns.tab = 2; ns.open.PRI_FLASH = true; ns.open.PRI_LEVITATE = true; ns.Toggle() end },
-    settings = { spec = smSpec, open = function(ns) ns.tab = 3; ns.Toggle() end },
+    default = { spec = smPriest, open = smOpen(function(ns) ns.Select("PRI_FLAY") end) },
+    other = { spec = smPriest, open = smOpen(function(ns) ns.SetView("DRUID"); ns.Select("DRU_NS") end) },
+    kind = { spec = smPriest, open = smOpen(function(ns) ns.SetFilter("kind", "h"); ns.Select("PRI_HEAL") end) },
+    state = { spec = smPriest, open = smOpen(function(ns) ns.SetFilter("state", "on") end) },
+    role = { spec = smPriest, open = smOpen(function(ns) ns.SetFilter("role", "h"); ns.Select("PRI_FORT") end) },
+    text = { spec = smPriest, open = smOpen(function(ns) ns.Select("PRI_SILENCE"); smPage(2)(ns) end) },
+    sequence = { spec = smPriest, open = smOpen(function(ns) ns.Select("PRI_OPENER") end) },
+    lock = { spec = smPriest, open = smOpen(function(ns) ns.Select("PRI_FEARWARD") end) },
+    edited = { spec = smPriest, open = smOpen(function(ns) ns.Select("PRI_PAIN") end) },
+    empty = { spec = smPriest, open = smOpen(function(ns) ns.SetFilter("find", "zzz") end) },
+    druid = { spec = smSpec("DRUID", { 0, 46, 5 }), open = function(ns) ns.Toggle(); ns.Select("DRU_CLEANSE"); ns.Refresh() end },
+    warrior = { spec = smSpec("WARRIOR", { 0, 5, 46 }), open = function(ns) ns.Toggle(); ns.Select("WAR_CHARGE"); ns.Refresh() end },
+    pick = { spec = smSpec("WARLOCK", { 30, 0, 21 }), open = function(ns) ns.Toggle(); ns.Select("WLK_CURSE"); ns.Refresh() end },
+    paladin = { spec = smSpec("PALADIN", { 31, 20, 0 }), open = function(ns) ns.Toggle(); ns.Select("PAL_BLESS"); ns.Refresh() end },
 }
 
 -- Worth It: a level 20 hunter in Westfall with small bags, one chain in the log.

@@ -10,7 +10,7 @@
   <img src="https://img.shields.io/badge/languages-8-17302d?style=for-the-badge" alt="8 languages">
 </p>
 
-<p align="center"><img src="window.png" alt="My macros" width="380"> <img src="options.png" alt="All for my class, with the options of two macros open" width="380"></p>
+<p align="center"><img src="window.png" alt="The window: the macros of a priest by kind, and the card of the chosen macro" width="760"></p>
 
 ---
 
@@ -18,12 +18,16 @@ Simple Macros has about two hundred macros for the nine classes of WoW Forever: 
 
 ## Features
 
-- **Made for you.** Turn a macro on and it appears in the game's macro list (the character tab). Click its icon in the window to put it on a bar.
+- **Everything on one panel.** The macros of your class stand in blocks by kind, each row with its own switch. Beside them is the card of the macro you chose and the settings for all macros. Nothing is hidden behind tabs.
+- **Made for you.** Turn a macro on and it appears in the game's macro list (the character tab). Press **To a bar**, or drag its row, to put it on a bar.
+- **See what each key does.** The card of a macro shows what a plain press casts, what the modifier key casts, and the steps of a sequence. The **Text** tab shows the macro itself and its length.
+- **Find it fast.** Search by the name of a macro or of any spell inside it. Filter by kind, by role (tank, healer, damage) and by state: on, off, not learned yet, changed by you.
+- **Look at other classes.** Click a class icon at the top to see its macros. They are only shown: nothing is made for a class you do not play.
 - **Always up to date.** A macro is built from the spells you know. A part whose spell you have not learned yet stays out and comes in when you learn it. The macro casts the highest rank you know.
 - **Mouseover.** Heals and buffs go to the friend under the mouse, then your target, then you. Damage over time (Shadow Word: Pain, Devouring Plague, Corruption and others) goes to the enemy under the mouse, then your target.
 - **Focus.** Kicks and crowd control (Counterspell, Kick, Polymorph, Shackle Undead, Fear and others) go to your focus; with the modifier key held they go to your target.
 - **Do not clip the channel.** Mind Flay, Arcane Missiles, Drain Life and other channels are not cut by a second press. The "Blast and Flay" macro casts Mind Blast when it is ready and Mind Flay between, without cutting it.
-- **Options for each macro.** The gear on a row opens its options: mouseover, focus, Alt casts on yourself, start the auto attack, send the pet in, leave the form first, do not clip the channel, and for a blessing or a curse which one it casts.
+- **Options for each macro.** The card of a macro has its options: mouseover, focus, Alt casts on yourself, start the auto attack, send the pet in, leave the form first, do not clip the channel, and for a blessing or a curse which one it casts.
 - **One modifier key.** Shift, Ctrl or Alt casts the second spell of a macro (Greater Heal instead of Heal, Prayer of Fortitude instead of Power Word: Fortitude).
 - **New macros by themselves.** When you learn a spell for your role (damage, tank or healer, from your talents), its macro is added, and a note offers to put it on a bar. It never takes your last two macro slots.
 - **Your changes stay yours.** If you change a macro in the game's macro window, Simple Macros never writes it again. If you delete it, it stays off.
@@ -41,9 +45,11 @@ Simple Macros works on its own. With the Gulli Toolkit hub it also shows in `/gu
 
 ## How to use it
 
-1. Type `/gsm`. The **All for my class** tab lists every macro of your class by kind.
-2. Turn on the ones you want. They show in **My macros**.
-3. Click a macro's icon and drop it on an action bar.
+1. Type `/gsm`. The window lists every macro of your class by kind.
+2. Turn on the ones you want with the switch on their row. Pick **On** in the list at the top to see only those.
+3. Click a macro to see what it does. Press **To a bar** and drop it on an action bar.
+
+<p align="center"><img src="class.png" alt="The macros of another class, only to look at" width="760"></p>
 
 Type `/gsm` to open the window, `/gsm update` to write the macros again now, `/gsm missing` to list the spells of the macros your client does not know.
 
@@ -52,7 +58,7 @@ Type `/gsm` to open the window, `/gsm update` to write the macros again now, `/g
 <details>
 <summary><b>How many macros can I have?</b></summary>
 
-WoW Forever gives each character 30 macros of its own. The window's footer shows how many you use. Simple Macros only writes character macros, never the account ones.
+WoW Forever gives each character 30 macros of its own. The counter at the top right of the window shows how many you use. Simple Macros only writes character macros, never the account ones.
 </details>
 
 <details>
@@ -64,7 +70,7 @@ That is on purpose: a macro you changed is yours. Delete it in the game's macro 
 <details>
 <summary><b>The window says a macro is too long.</b></summary>
 
-A macro can hold 255 letters. With long spell names in some languages a macro first drops Alt on yourself, then the mouseover. If it is still too long, turn an option off with the gear.
+A macro can hold 255 letters. With long spell names in some languages a macro first drops Alt on yourself, then the mouseover. If it is still too long, turn one of its options off on its card.
 </details>
 
 <details>

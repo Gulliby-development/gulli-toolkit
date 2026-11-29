@@ -69,8 +69,21 @@ function ns.SpellIcon(id)
     if GetSpellTexture then return GetSpellTexture(id) end
 end
 
+-- While another class is looked at, or a macro that is not learned yet, every spell the client
+-- can name counts as known: the window shows what the macro would be.
+local pretend = false
+function ns.Pretend(fn, ...)
+    local was = pretend
+    pretend = true
+    local r = { pcall(fn, ...) }
+    pretend = was
+    if not r[1] then error(r[2], 0) end
+    return r[2], r[3], r[4]
+end
+
 -- Known by its id, or another rank of it known by name (Forever keeps the ranks apart).
 function ns.Known(id)
+    if pretend then return ns.SpellName(id) ~= nil end
     if C_SpellBook and C_SpellBook.IsSpellKnownOrInSpellBook then
         if C_SpellBook.IsSpellKnownOrInSpellBook(id) then return true end
     elseif C_SpellBook and C_SpellBook.IsSpellKnown then
@@ -207,27 +220,35 @@ function ns.Main(def)
     if type(m) == "table" then return firstKnown(m) end
 end
 
+-- The spell a name in a macro stands for, so the window can show its icon.
+ns.spellOf = {}
+local function named(id, text)
+    local name = text or ns.SpellName(id)
+    if name then ns.spellOf[name] = id end
+    return name
+end
+
 -- One token of an argument: its text, or nil when its spell or item is not there.
 local function token(kind, num, def, pick)
     local n = tonumber(num)
     if kind == "" then
-        if n and ns.Known(n) then return ns.SpellName(n) end
+        if n and ns.Known(n) then return named(n) end
     elseif kind == "p" then
-        return n and ns.SpellName(n)
+        return n and named(n)
     elseif kind == "r" then
         if n and ns.Known(n) then
             local name = ns.SpellName(n)
             local sub = C_Spell and C_Spell.GetSpellSubtext and C_Spell.GetSpellSubtext(n)
-            if name and sub and sub ~= "" then return name .. "(" .. sub .. ")" end
-            return name
+            if name and sub and sub ~= "" then return named(n, name .. "(" .. sub .. ")") end
+            return named(n)
         end
     elseif kind == "a" then
         local id = firstKnown(def.alts and def.alts[n or 1])
-        return id and ns.SpellName(id)
+        return id and named(id)
     elseif kind == "P" then
         local p = pick and def.picks[pick]
         local id = p and p[num == "2" and 2 or 1]
-        if id and ns.Known(id) then return ns.SpellName(id) end
+        if id and ns.Known(id) then return named(id) end
     end
 end
 
@@ -289,7 +310,7 @@ local function partOf(groups, name)
         local m = g:match("mod:(%a+)")
         if m and g ~= "[mod:alt,@player]" then mod = m end
     end
-    return mod and (L[MOD_LABEL[mod]] .. ": " .. name) or name
+    return mod and (L[MOD_LABEL[mod]] .. ": " .. name) or name, mod
 end
 
 local LINE_TOKENS = {
@@ -314,14 +335,21 @@ function ns.Applies(def)
 end
 
 -- The body of a template for this character: body, parts (the spells for the window) or nil
--- and why ("unknown", "long", "empty"). opt(name) says whether an option is on.
+-- and why ("unknown", "long", "empty"). opt(name) says whether an option is on. parts.rows has
+-- the same spells apart: { name, mod } for a cast, { seq = { names } } for a sequence.
 function ns.Build(def, opt, mod, pick)
     if not ns.Main(def) then return nil, "unknown" end
     mod = mod or "shift"
     local order = ns.ModOrder(mod)
     local chanName = def.chan and opt("chan") and ns.Known(def.chan) and ns.SpellName(def.chan)
-    local lines, parts, seen = {}, {}, {}
-    local function part(p) if p and p ~= "" and not seen[p] then seen[p] = true; parts[#parts + 1] = p end end
+    local lines, parts, seen = {}, { rows = {} }, {}
+    local function part(p, row)
+        if p and p ~= "" and not seen[p] then
+            seen[p] = true
+            parts[#parts + 1] = p
+            parts.rows[#parts.rows + 1] = row
+        end
+    end
     for raw in (def.text .. "|"):gmatch("([^|]*)|") do
         local lt = LINE_TOKENS[raw]
         if lt then
@@ -350,7 +378,11 @@ function ns.Build(def, opt, mod, pick)
                     if text and text ~= "" then
                         if chanName and cmd == "/cast" then groups = addCondition(groups, "nochanneling:" .. chanName) end
                         kept[#kept + 1] = table.concat(groups) .. (#groups > 0 and " " or "") .. text
-                        if cmd == "/cast" then part(partOf(groups, (text:gsub("^!", "")))) end
+                        if cmd == "/cast" then
+                            local name = text:gsub("^!", "")
+                            local p, m = partOf(groups, name)
+                            part(p, { name = name, mod = m })
+                        end
                     end
                 end
                 if #kept > 0 then lines[#lines + 1] = cmd .. " " .. table.concat(kept, "; ") end
@@ -368,7 +400,7 @@ function ns.Build(def, opt, mod, pick)
                         .. (reset and (reset .. " ") or "") .. table.concat(kept, ", ")
                     local names = {}
                     for i, k in ipairs(kept) do names[i] = (k:gsub("^!", "")) end
-                    part(table.concat(names, " > "))
+                    part(table.concat(names, " > "), { seq = names })
                 end
             elseif line ~= "" then
                 local text = resolve(line, def, pick)
@@ -434,13 +466,22 @@ function ns.Opt(key, o)
     return true
 end
 
+-- Is this a template of the character's own class? Another class's macros are only looked at:
+-- nothing of them is saved or made.
+function ns.Mine(key)
+    for _, d in ipairs(ns.Defs()) do if d.key == key then return true end end
+    return false
+end
+
 function ns.SetOpt(key, o, value)
+    if not ns.Mine(key) then return end
     ns.cdb.opts[key] = ns.cdb.opts[key] or {}
     ns.cdb.opts[key][o] = value and true or false
     ns.Sync()
 end
 
 function ns.SetPick(key, i)
+    if not ns.Mine(key) then return end
     ns.cdb.picks[key] = i
     ns.Sync()
 end
@@ -451,9 +492,11 @@ function ns.SetPref(key, value)
     if ns.Refresh then ns.Refresh() end
 end
 
--- The templates of this character's class and every class, on its side.
-function ns.Defs()
-    local class, side = ns.Class(), ns.Faction()
+-- The templates of a class (the character's own when none is named) and of every class, on
+-- the character's side.
+function ns.Defs(class)
+    local side = ns.Faction()
+    class = class or ns.Class()
     local out = {}
     for _, d in ipairs(ns.MACROS) do
         if (d.class == class or d.class == "ALL") and (not d.faction or d.faction == side) then out[#out + 1] = d end
@@ -548,6 +591,7 @@ end
 
 -- Turns a macro on or off by the player's hand.
 function ns.SetOn(key, on)
+    if not ns.Mine(key) then return end
     ns.cdb.on[key] = on and true or false
     ns.cdb.seen[key] = true
     if not on then
@@ -653,6 +697,272 @@ function ns.Info(def)
         parts = parts or {}, on = ns.cdb.on[def.key] == true, made = idx ~= nil, edited = edited,
         applies = ns.Applies(def),
     }
+end
+
+-- The window ------------------------------------------------------------------------------------
+-- One panel: the classes, the filters, the kinds as blocks and the chosen macro's card. These
+-- are its rules; UI.lua only draws them.
+
+ns.CLASSES = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
+ns.ROLE_ORDER = { "t", "h", "d" }
+-- The states the list can be cut down to.
+ns.STATES = { "all", "on", "off", "lock", "edit" }
+ns.filter = { find = "", state = "all" }  -- and role (t, h, d), kind (a key of ns.KINDS)
+ns.sel = {}                               -- class -> the macro its card shows
+
+-- The class the window shows: the character's own, or another one to look at only.
+function ns.ViewClass()
+    return ns.view or ns.Class()
+end
+
+function ns.Foreign()
+    return ns.ViewClass() ~= ns.Class()
+end
+
+function ns.SetView(class)
+    ns.view = (class and class ~= ns.Class()) and class or nil
+    -- the kinds and the role sets are the class's own
+    ns.filter.kind, ns.filter.role = nil, nil
+    if ns.Refresh then ns.Refresh() end
+end
+
+function ns.SetFilter(key, value)
+    if key == "find" then value = tostring(value or "") end
+    if ns.filter[key] == value then return end
+    ns.filter[key] = value
+    if ns.Refresh then ns.Refresh() end
+end
+
+function ns.Select(key)
+    ns.sel[ns.ViewClass()] = key
+    if ns.Refresh then ns.Refresh() end
+end
+
+-- The roles a class has a starter set for, tank first; one role alone needs no filter.
+function ns.ClassRoles(class)
+    local has = {}
+    for _, tab in ipairs(ns.TAB_ROLES[class] or {}) do
+        for r in tab:gmatch(".") do has[r] = true end
+    end
+    local out = {}
+    for _, r in ipairs(ns.ROLE_ORDER) do if has[r] then out[#out + 1] = r end end
+    return out
+end
+
+-- Lower case, Cyrillic too (string.lower knows only Latin letters).
+function ns.Fold(text)
+    local s = tostring(text or ""):lower()
+    s = s:gsub("\208([\144-\159])", function(c) return "\208" .. string.char(c:byte() + 32) end)
+    s = s:gsub("\208([\160-\175])", function(c) return "\209" .. string.char(c:byte() - 32) end)
+    s = s:gsub("\208\129", "\209\145")
+    return s
+end
+
+-- What the window shows of another class's template: what the macro would be, to look at.
+function ns.ViewInfo(def)
+    local body, why, parts = ns.Pretend(ns.BodyOf, def)
+    if body then parts = why; why = nil end
+    return {
+        def = def, key = def.key, label = ns.Pretend(ns.Label, def), icon = ns.Pretend(ns.Icon, def), body = body,
+        why = why, parts = parts or {}, on = false, made = false, edited = false, applies = ns.Applies(def),
+        foreign = true,
+    }
+end
+
+-- Every macro of a class, in catalogue order.
+function ns.Infos(class)
+    class = class or ns.ViewClass()
+    local own = class == ns.Class()
+    local out = {}
+    for _, d in ipairs(ns.Defs(class)) do out[#out + 1] = own and ns.Info(d) or ns.ViewInfo(d) end
+    return out
+end
+
+-- One word for a macro's state: view (another class), lock (not learned), edit (the player
+-- changed it), long (does not fit), on, off.
+function ns.StateOf(info)
+    if info.foreign then return "view" end
+    if info.why == "unknown" then return "lock" end
+    if info.edited then return "edit" end
+    if info.why == "long" then return "long" end
+    return info.on and "on" or "off"
+end
+
+-- What each key of a macro casts, for its card: { cap, name, icon, spell } with cap "press",
+-- a modifier or "" (one more spell of the row above), { step, name, icon, spell } for a
+-- sequence, { hint } for a line of words. Second value: the macro is a sequence.
+function ns.KeyRows(info, parts)
+    parts = parts or info.parts or {}
+    local plain, mods, seqs = {}, {}, {}
+    for _, r in ipairs(parts.rows or {}) do
+        if r.seq then seqs[#seqs + 1] = r elseif r.mod then mods[#mods + 1] = r else plain[#plain + 1] = r end
+    end
+    local rows = {}
+    local function add(cap, name, step)
+        local id = ns.spellOf[name]
+        rows[#rows + 1] = { cap = cap, step = step, name = name, spell = id, icon = (id and ns.SpellIcon(id)) or info.icon }
+    end
+    local function steps(list) for i, name in ipairs(list) do add(nil, name, i) end end
+    if #seqs > 0 and #plain == 0 and #mods == 0 then
+        steps(seqs[1].seq)
+        return rows, true
+    end
+    if #plain == 0 then
+        -- a focus macro: the press goes to the focus, the same key with the modifier to the target
+        local one = info.def.kind == "f" and #mods > 0
+        for _, r in ipairs(mods) do if r.mod ~= mods[1].mod then one = false end end
+        if one then
+            for i, r in ipairs(mods) do add(i == 1 and "press" or "", r.name) end
+            rows[#rows + 1] = { hint = L.FOCUS_HINT:format(L["MOD_" .. mods[1].mod]) }
+            for _, r in ipairs(seqs) do steps(r.seq) end
+            return rows, false
+        end
+        rows[#rows + 1] = { cap = "press", name = info.label, icon = info.icon }
+    end
+    for i, r in ipairs(plain) do add(i == 1 and "press" or "", r.name) end
+    for _, r in ipairs(mods) do add(r.mod, r.name) end
+    for _, r in ipairs(seqs) do steps(r.seq) end
+    return rows, false
+end
+
+-- What the card shows of a macro: its text, its length and its keys. A macro that is not
+-- learned yet shows what it will be; one the player changed shows the player's text.
+function ns.CardOf(info)
+    if info.card then return info.card end
+    local body, parts = info.body, info.parts
+    if not body and info.why == "unknown" then
+        local b, why, p = ns.Pretend(ns.BodyOf, info.def)
+        if b then body, parts = b, why else parts = p or parts end
+    end
+    if info.edited then
+        local idx = ns.Find(info.key)
+        local own = idx and GetMacroBody and GetMacroBody(idx)
+        if own and own ~= "" then body = own end
+    end
+    local rows, seq = ns.KeyRows(info, parts)
+    info.card = { body = body, len = body and #body or 0, rows = rows, seq = seq }
+    return info.card
+end
+
+-- The icons of the other spells of a macro, for its row: at most three, each once.
+function ns.Extras(info)
+    local seen, out = { [tostring(info.icon)] = true }, {}
+    for _, r in ipairs(ns.CardOf(info).rows) do
+        local icon = r.icon and tostring(r.icon)
+        if icon and not seen[icon] and #out < 3 then
+            seen[icon] = true
+            out[#out + 1] = r.icon
+        end
+    end
+    return out
+end
+
+-- The options a macro has, in window order, plus its spell choice.
+function ns.OptionsOf(info)
+    local out = {}
+    for _, o in ipairs(ns.OPTS) do if info.applies[o] then out[#out + 1] = o end end
+    if info.def.picks then out[#out + 1] = "pick" end
+    return out
+end
+
+-- Does the list show a macro under these filters (its kind aside)? The search also finds a
+-- macro by a spell inside it.
+function ns.Shows(info, f)
+    f = f or ns.filter
+    if f.role and not hasRole(info.def, f.role) then return false end
+    local state = f.state or "all"
+    if not info.foreign and state ~= "all" then
+        if state == "on" and not info.on then return false end
+        if state == "off" and (info.on or info.why == "unknown") then return false end
+        if state == "lock" and info.why ~= "unknown" then return false end
+        if state == "edit" and not info.edited then return false end
+    end
+    local find = ns.Fold((tostring(f.find or ""):match("^%s*(.-)%s*$")))
+    if find == "" then return true end
+    if ns.Fold(info.label):find(find, 1, true) then return true end
+    for _, r in ipairs(ns.CardOf(info).rows) do
+        if r.name and ns.Fold(r.name):find(find, 1, true) then return true end
+    end
+    return false
+end
+
+-- The list of the window: the kinds as blocks { kind, items } (a learned macro before one that
+-- is not), the same macros in a row (list), the count of each kind and of all before the kind
+-- filter, and every macro of the class (all).
+function ns.View(f)
+    f = f or ns.filter
+    local all = ns.Infos()
+    local byKind, counts, total = {}, {}, 0
+    for _, info in ipairs(all) do
+        if ns.Shows(info, f) then
+            local kind = info.def.kind
+            counts[kind], total = (counts[kind] or 0) + 1, total + 1
+            if not f.kind or f.kind == kind then
+                byKind[kind] = byKind[kind] or { {}, {} }
+                local part = byKind[kind][info.why == "unknown" and 2 or 1]
+                part[#part + 1] = info
+            end
+        end
+    end
+    local blocks, list = {}, {}
+    for _, kind in ipairs(ns.KINDS) do
+        local b = byKind[kind]
+        if b then
+            local items = b[1]
+            for _, info in ipairs(b[2]) do items[#items + 1] = info end
+            for _, info in ipairs(items) do list[#list + 1] = info end
+            blocks[#blocks + 1] = { kind = kind, items = items }
+        end
+    end
+    return { blocks = blocks, list = list, counts = counts, total = total, all = all }
+end
+
+-- The macro the card shows: the chosen one while the list has it, else the list's first that
+-- is on (else its first); with an empty list the chosen one stays. The card is never empty.
+function ns.Chosen(view)
+    local class = ns.ViewClass()
+    local key = ns.sel[class]
+    for _, info in ipairs(view.list) do if info.key == key then return info end end
+    if #view.list > 0 then
+        local pick = view.list[1]
+        for _, info in ipairs(view.list) do if info.on then pick = info break end end
+        ns.sel[class] = pick.key
+        return pick
+    end
+    for _, info in ipairs(view.all) do if info.key == key then return info end end
+    return view.all[1]
+end
+
+-- Two columns of blocks with these heights: the indexes of the left and of the right one. The
+-- taller column is as low as it can be; while both fit under `limit`, a split that keeps the
+-- blocks in their order wins.
+function ns.SplitColumns(heights, gap, limit)
+    local n = #heights
+    local best, bestKey
+    for mask = 0, 2 ^ n - 1 do
+        local a, b, ha, hb = {}, {}, 0, 0
+        local m = mask
+        for i = 1, n do
+            if m % 2 == 0 then a[#a + 1] = i; ha = ha + heights[i] else b[#b + 1] = i; hb = hb + heights[i] end
+            m = math.floor(m / 2)
+        end
+        if #a > 0 then
+            ha, hb = ha + gap * (#a - 1), hb + gap * math.max(0, #b - 1)
+            local top = math.max(ha, hb)
+            local fits = top <= limit
+            local ordered = (#b == 0 or a[#a] < b[1]) and 0 or 1
+            local key = { fits and 0 or 1, fits and ordered or 0, top, a[1] == 1 and 0 or 1 }
+            local less = bestKey == nil
+            if bestKey then
+                for i = 1, 4 do
+                    if key[i] ~= bestKey[i] then less = key[i] < bestKey[i] break end
+                end
+            end
+            if less then best, bestKey = { a, b }, key end
+        end
+    end
+    if not best then return {}, {}, 0 end
+    return best[1], best[2], bestKey[3]
 end
 
 -- Template spells this client has no name for (a check of Data.lua against the game).

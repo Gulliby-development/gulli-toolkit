@@ -257,27 +257,6 @@ W.test("the faction's teleports only", function()
     for _, d in ipairs(ns.Defs()) do assert(d.faction ~= "A", d.key) end
 end)
 
-W.test("the window lists the class and the gear opens options", function()
-    Fake({ class = "PRIEST", known = { 589, 15407 }, points = { 0, 0, 21 } })
-    local ns = Load()
-    ns.Toggle()
-    ns.tab = 2
-    local rows = ns.Rows(2)
-    assert(rows[1].head, "a head first")
-    local n = #rows
-    ns.open.PRI_FLAY = true
-    rows = ns.Rows(2)
-    local opt
-    for _, r in ipairs(rows) do if r.opt == "chan" then opt = r end end
-    assert(opt, "the channel option shows")
-    W.eq(#rows, n + 2, "mouse and chan")
-    ns.Refresh()
-    local mine = ns.Rows(1)
-    local any
-    for _, r in ipairs(mine) do if r.key == "PRI_PAIN" then any = r end end
-    assert(any and any.on, "my macros has it")
-end)
-
 W.test("the missing check names spells the client lacks", function()
     Fake({ class = "PRIEST", unknownNames = { [589] = true } })
     local ns = Load()
@@ -285,16 +264,293 @@ W.test("the missing check names spells the client lacks", function()
     assert(m:find("PRI_PAIN:589", 1, true), m)
 end)
 
-W.test("a head row shows no macro tooltip", function()
+-- The window --------------------------------------------------------------------------------
+
+-- A character who knows every spell of the templates.
+local FORMS = { WARRIOR = { 2457, 71, 2458 }, DRUID = { 9634, 1066, 768, 783 }, ROGUE = { 1784 }, PRIEST = { 15473 } }
+local function knowAll(class, spec)
+    spec = spec or {}
+    spec.class, spec.forms = class, FORMS[class]
+    Fake(spec)
+    local ns = Load()
+    for _, id in ipairs(allIds(ns)) do W.known[id] = true end
+    ns.Sync()
+    return ns
+end
+local function keysOf(list)
+    local set = {}
+    for _, info in ipairs(list) do set[info.key] = info end
+    return set
+end
+
+W.test("the list: the kinds as blocks in their order, a learned macro before one that is not", function()
+    Fake({ class = "PRIEST", known = { 589, 15407, 2061, 139, 17 }, points = { 0, 0, 21 } })
+    local ns = Load()
+    local view = ns.View()
+    local at, last = {}, 0
+    for i, kind in ipairs(ns.KINDS) do at[kind] = i end
+    local n = 0
+    for _, b in ipairs(view.blocks) do
+        assert(at[b.kind] > last, "kinds in order")
+        last = at[b.kind]
+        local locked
+        for _, info in ipairs(b.items) do
+            W.eq(info.def.kind, b.kind, "kind of " .. info.key)
+            if info.why == "unknown" then locked = true else assert(not locked, info.key .. " after a locked one") end
+            n = n + 1
+        end
+    end
+    W.eq(n, #view.list, "the list is the blocks in a row")
+    W.eq(n, #ns.Defs(), "every macro of the class")
+    W.eq(view.total, n, "total")
+    local sum = 0
+    for _, c in pairs(view.counts) do sum = sum + c end
+    W.eq(sum, view.total, "the kind counts add up")
+end)
+
+W.test("the state filter: on, off, not learned, changed by the player", function()
+    Fake({ class = "PRIEST", known = { 589, 15407, 2061, 139, 17 }, points = { 0, 0, 21 } })
+    local ns = Load()
+    assert(ns.cdb.made.PRI_PAIN, "auto-add made it")
+    W.Macro(ns.cdb.made.PRI_PAIN.name).body = "/dance"
+    local total = #ns.View({ state = "all" }).list
+    local seen = 0
+    for _, state in ipairs({ "on", "off", "lock" }) do
+        local list = ns.View({ state = state }).list
+        assert(#list > 0, state .. " has macros")
+        for _, info in ipairs(list) do
+            if state == "on" then assert(info.on, info.key .. " is on") end
+            if state == "off" then assert(not info.on and info.why ~= "unknown", info.key .. " is off and learned") end
+            if state == "lock" then W.eq(ns.StateOf(info), "lock", info.key) end
+        end
+        seen = seen + #list
+    end
+    W.eq(seen, total, "on, off and not learned are the whole list")
+    local edit = ns.View({ state = "edit" }).list
+    W.eq(#edit, 1, "one changed macro")
+    W.eq(edit[1].key, "PRI_PAIN", "the changed one")
+    W.eq(ns.StateOf(edit[1]), "edit", "its state")
+    W.eq(ns.CardOf(edit[1]).body, "/dance", "the card shows the player's text")
+end)
+
+W.test("the role filter keeps the role's macros, and a class has only its own roles", function()
+    local ns = knowAll("PRIEST")
+    W.eq(table.concat(ns.ClassRoles("PRIEST"), ""), "hd", "priest roles")
+    W.eq(table.concat(ns.ClassRoles("DRUID"), ""), "thd", "druid roles")
+    W.eq(#ns.ClassRoles("ROGUE"), 1, "a rogue has one role")
+    local heal = keysOf(ns.View({ role = "h" }).list)
+    assert(heal.PRI_FLASH and heal.ALL_FOCUS, "healing macros and the ones for every role")
+    assert(not heal.PRI_PAIN, "no damage macro")
+    local dmg = keysOf(ns.View({ role = "d" }).list)
+    assert(dmg.PRI_PAIN and not dmg.PRI_FLASH, "damage only")
+end)
+
+W.test("a kind is chosen from the chips: the counts keep every kind", function()
+    local ns = knowAll("PRIEST")
+    local all = ns.View({})
+    local one = ns.View({ kind = "h" })
+    W.eq(#one.blocks, 1, "one block")
+    W.eq(one.blocks[1].kind, "h", "the chosen kind")
+    W.eq(one.total, all.total, "All keeps its number")
+    for kind, c in pairs(all.counts) do W.eq(one.counts[kind], c, "count of " .. kind) end
+end)
+
+W.test("the search finds a macro by a spell inside it, Cyrillic in any case", function()
+    Fake({ class = "PRIEST", known = { 8092, 15407, 589 },
+           names = { [8092] = "Взрыв разума", [15407] = "Пытка разума", [589] = "Слово Тьмы: Боль" } })
+    local ns = Load()
+    local hit = keysOf(ns.View({ find = "  ВЗРЫВ " }).list)
+    assert(hit.PRI_BLAST, "by its own name")
+    assert(hit.PRI_BLASTFLAY, "by a spell inside a macro with a title")
+    assert(not hit.PRI_PAIN, "another macro stays out")
+    W.eq(#ns.View({ find = "no such spell" }).list, 0, "no hit")
+    W.eq(ns.Fold("ЁЖ Мана"), "ёж мана", "Cyrillic to lower case")
+end)
+
+W.test("another class is only looked at: nothing is saved or made", function()
+    local ns = knowAll("PRIEST")
+    local writes, macros = W.writes, #W.macros
+    ns.SetFilter("kind", "h")
+    ns.SetView("DRUID")
+    assert(ns.Foreign(), "looking at another class")
+    W.eq(ns.filter.kind, nil, "the kind filter is the class's own")
+    local view = ns.View()
+    assert(#view.list > 20, "the druid's macros")
+    for _, info in ipairs(view.list) do
+        W.eq(ns.StateOf(info), "view", info.key)
+        assert(info.body, info.key .. " shows what it would be")
+        assert(not info.on and not info.made, info.key)
+    end
+    -- a state filter never hides another class's macros
+    W.eq(#ns.View({ state = "on" }).list, #view.list, "the state filter is for the own class")
+    ns.SetOn("DRU_REJUV", true)
+    ns.SetOpt("DRU_REJUV", "mouse", false)
+    ns.SetPick("DRU_REJUV", 2)
+    W.eq(ns.cdb.on.DRU_REJUV, nil, "not turned on")
+    W.eq(ns.cdb.opts.DRU_REJUV, nil, "no option saved")
+    W.eq(ns.cdb.picks.DRU_REJUV, nil, "no pick saved")
+    W.eq(W.writes, writes, "no macro written")
+    W.eq(#W.macros, macros, "no macro made")
+    ns.SetView("PRIEST")
+    assert(not ns.Foreign(), "back to the own class")
+    W.eq(ns.StateOf(ns.View().list[1]) ~= "view", true, "own macros again")
+end)
+
+W.test("the card's keys: a press, a modifier, a focus macro and a sequence", function()
+    local ns = knowAll("PRIEST", { names = { [8092] = "Mind Blast", [15407] = "Mind Flay", [15487] = "Silence", [589] = "Pain" } })
+    local function card(key)
+        for _, info in ipairs(ns.Infos()) do if info.key == key then return ns.CardOf(info), info end end
+    end
+    local flay = card("PRI_FLAY")
+    W.eq(#flay.rows, 1, "one key")
+    W.eq(flay.rows[1].cap, "press", "a plain press")
+    W.eq(flay.rows[1].name, "Mind Flay", "its spell")
+    assert(flay.len > 0 and flay.len <= ns.MAX_BODY, "the length")
+    local both = card("PRI_BLASTFLAY")
+    W.eq(both.rows[1].cap, "press", "the press first")
+    W.eq(both.rows[2].cap, "", "one more spell of the same press")
+    local blast = card("PRI_BLAST")
+    W.eq(blast.rows[1].cap, "press", "the press")
+    W.eq(blast.rows[2].cap, ns.db.mod, "then the modifier")
+    local sil = card("PRI_SILENCE")
+    W.eq(sil.rows[1].cap, "press", "a focus macro is one press")
+    assert(sil.rows[#sil.rows].hint, "with the line about the focus")
+    assert(sil.rows[#sil.rows].hint:find(ns.L["MOD_" .. ns.db.mod], 1, true), "that names the modifier")
+    local seq, info = card("PRI_OPENER")
+    assert(seq.seq, "a sequence")
+    for i, r in ipairs(seq.rows) do W.eq(r.step, i, "step " .. i) end
+    assert(#ns.Extras(info) <= 3, "at most three more icons on its row")
+end)
+
+W.test("a macro that is not learned shows what it will be", function()
+    Fake({ class = "PRIEST", known = { 589 }, names = { [15407] = "Mind Flay" } })
+    local ns = Load()
+    local info
+    for _, i in ipairs(ns.Infos()) do if i.key == "PRI_FLAY" then info = i end end
+    W.eq(ns.StateOf(info), "lock", "not learned")
+    assert(not info.body, "no macro to make")
+    local card = ns.CardOf(info)
+    assert(card.body and card.body:find("Mind Flay", 1, true), "the card shows its text")
+    W.eq(card.rows[1].name, "Mind Flay", "and its key")
+end)
+
+W.test("the chosen macro: never empty, and it follows the list", function()
+    local ns = knowAll("PRIEST")
+    local view = ns.View()
+    local first = ns.Chosen(view)
+    assert(first and first.on, "the first macro that is on")
+    ns.Select("PRI_LEVITATE")
+    W.eq(ns.Chosen(ns.View()).key, "PRI_LEVITATE", "the chosen one")
+    -- a filter that hides it picks from what shows
+    local dmg = ns.View({ kind = "x" })
+    W.eq(ns.Chosen(dmg).def.kind, "x", "one of the list")
+    -- an empty list keeps the last one
+    local key = ns.sel.PRIEST
+    W.eq(ns.Chosen(ns.View({ find = "no such spell" })).key, key, "the card stays")
+    ns.SetView("MAGE")
+    assert(ns.Chosen(ns.View()), "another class has its own choice")
+    W.eq(ns.sel.PRIEST, key, "and the own one is kept")
+end)
+
+W.test("two columns of blocks: as low as they can be, in order while they fit", function()
+    Fake({})
+    local ns = Load()
+    local a, b, top = ns.SplitColumns({ 100, 100, 100, 100 }, 5, 472)
+    W.eq(table.concat(a, ","), "1,2", "left")
+    W.eq(table.concat(b, ","), "3,4", "right")
+    W.eq(top, 205, "height")
+    a, b, top = ns.SplitColumns({ 300, 60, 60, 60, 60 }, 5, 472)
+    W.eq(table.concat(a, ","), "1", "the tall block alone")
+    W.eq(top, 300, "height")
+    a, b = ns.SplitColumns({ 50 }, 5, 472)
+    W.eq(#a, 1, "one block left")
+    W.eq(#b, 0, "nothing right")
+    -- out of order only when order does not fit
+    a, b, top = ns.SplitColumns({ 300, 300, 100, 100 }, 5, 472)
+    W.eq(#a, 2, "a tall and a low block left")
+    W.eq(#b, 2, "and right")
+    W.eq(top, 405, "height")
+end)
+
+W.test("every class's list fits the window, and every macro's keys and options its card", function()
+    for _, class in ipairs(CLASSES) do
+        local ns = knowAll(class)
+        for _, look in ipairs(CLASSES) do
+            ns.SetView(look)
+            local view = ns.View()
+            local places, height = ns.Place(view.blocks)
+            W.eq(#places, #view.blocks, "a place per block")
+            assert(height <= ns.ROWS_H, look .. " needs " .. height)
+            for _, p in ipairs(places) do
+                assert(p.y + p.h <= ns.ROWS_H, look .. " " .. p.block.kind .. " ends at " .. (p.y + p.h))
+            end
+            for _, info in ipairs(view.list) do
+                assert(ns.CardNeed(info) <= ns.ZONE_H, info.key .. " needs " .. ns.CardNeed(info))
+            end
+            -- one kind alone: its rows in two columns
+            for _, b in ipairs(view.blocks) do
+                local one, h = ns.Place({ b })
+                W.eq(one[1].cols, 2, "two columns")
+                assert(one[1].per * 2 >= #b.items and h <= ns.ROWS_H, b.kind)
+            end
+        end
+    end
+end)
+
+W.test("the window builds and repaints in every state", function()
+    for _, class in ipairs({ "PRIEST", "DRUID", "ROGUE" }) do
+        local ns = knowAll(class)
+        ns.Toggle()
+        local frame, ui = ns.Parts()
+        assert(frame and ui.list and ui.card and ui.global and ui.chips, "the parts")
+        for _, look in ipairs(CLASSES) do ns.SetView(look) end
+        ns.SetView(class)
+        for _, state in ipairs(ns.STATES) do ns.SetFilter("state", state) end
+        ns.SetFilter("state", "all")
+        for _, kind in ipairs(ns.KINDS) do ns.SetFilter("kind", kind) end
+        ns.SetFilter("kind", nil)
+        for _, info in ipairs(ns.View().list) do
+            ns.Select(info.key)
+            W.eq(ui.chosen, info.key, "the card follows")
+        end
+        ui.page = 2
+        ns.Refresh()
+        ns.SetFilter("find", "no such spell")
+        W.eq(#ui.view.list, 0, "an empty list")
+        assert(ui.chosen, "the card keeps a macro")
+        ns.SetFilter("find", "")
+        W.combat = true
+        ns.Refresh()
+        W.combat = false
+    end
+end)
+
+W.test("the row's switch makes and removes the macro", function()
+    local ns = knowAll("PRIEST")
+    ns.Toggle()
+    assert(not ns.cdb.on.PRI_LEVITATE, "off at first")
+    ns.SetOn("PRI_LEVITATE", true)
+    local name = ns.cdb.made.PRI_LEVITATE.name
+    assert(W.Macro(name), "made")
+    W.eq(ns.StateOf(keysOf(ns.View().list).PRI_LEVITATE), "on", "on")
+    ns.SetOn("PRI_LEVITATE", false)
+    assert(not W.Macro(name), "removed")
+end)
+
+W.test("only a macro shows the macro tooltip", function()
     Fake({ class = "PRIEST", known = { 589, 15407 }, points = { 0, 0, 21 } })
     local ns = Load()
-    local said = {}
-    GameTooltip = { SetOwner = function() end, Show = function() end, AddLine = function() end,
+    local said, lines = {}, {}
+    GameTooltip = { SetOwner = function() end, Show = function() end, AddLine = function(_, t) lines[#lines + 1] = t end,
                     SetText = function(_, t) assert(type(t) == "string", "SetText needs a text"); said[#said + 1] = t end }
-    for tab = 1, 2 do
-        for _, r in ipairs(ns.Rows(tab)) do ns.ShowTip({}, r) end
-    end
-    assert(#said > 0, "macro rows still show their tooltip")
+    local view = ns.View()
+    for _, b in ipairs(view.blocks) do ns.ShowTip({}, b) end
+    W.eq(#said, 0, "a block's head is no macro")
+    for _, info in ipairs(view.list) do ns.ShowTip({}, info) end
+    W.eq(#said, #view.list, "every macro row shows its tooltip")
+    local text = table.concat(lines, "\n")
+    assert(text:find(ns.L.NOT_LEARNED:sub(2), 1, true), "a macro that is not learned says so")
+    assert(text:find(ns.L.DRAG_TIP, 1, true), "a made macro can be dragged")
 end)
 
 W.finish()
