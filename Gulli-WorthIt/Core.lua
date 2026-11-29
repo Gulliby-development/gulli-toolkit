@@ -156,6 +156,18 @@ local function hasBit(mask, id)
     return math.floor(mask / 2 ^ (id - 1)) % 2 == 1
 end
 
+-- A race mask with every original race of the player's side is a quest for that whole side:
+-- the new races WoW Forever added (none of the data's bits) take it too.
+local SIDE_RACES = { Horde = { 2, 5, 6, 8 }, Alliance = { 1, 3, 4, 7 } }
+local function raceFits(mask)
+    local race = select(3, UnitRace("player"))
+    if hasBit(mask, race) then return true end
+    local all = SIDE_RACES[UnitFactionGroup and UnitFactionGroup("player") or ""]
+    if not all then return false end
+    for _, r in ipairs(all) do if not hasBit(mask, r) then return false end end
+    return true
+end
+
 local FACTION = { Alliance = "A", Horde = "H" }
 -- While another class's quests are looked at: { class (id), side ("A", "H" or nil for both) };
 -- any race of that class counts then.
@@ -168,7 +180,7 @@ local function forMe(q)
     end
     local mine = FACTION[UnitFactionGroup("player") or ""]
     if side ~= "" and mine and side ~= mine then return false end
-    return hasBit(q[4], select(3, UnitRace("player"))) and hasBit(q[5], select(3, UnitClass("player")))
+    return raceFits(q[4]) and hasBit(q[5], select(3, UnitClass("player")))
 end
 
 -- Bags ------------------------------------------------------------------------------------------
