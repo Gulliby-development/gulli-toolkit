@@ -2306,9 +2306,32 @@ local function trWish(ns)
     ns.Invalidate()
     ns.Refresh()
 end
+local function trPick(ns)
+    local _, P = ns.Parts()
+    for _, v in ipairs(P.views) do
+        if v.key and (v.recipe and #v.recipe.reagents > 2 or v.entry) then P.selected = v.key; break end
+    end
+    ns.Refresh()
+end
 S.treasury = { default = { spec = trSpec(), open = trOpen(1) },
     ru = { spec = trSpec("ruRU"), open = trOpen(1) },
     de = { spec = trSpec("deDE"), open = trOpen(1) },
+    all = { spec = trSpec(), open = trOpen(1, function(ns) ns.PickLine(0) end) },
+    all_ru = { spec = trSpec("ruRU"), open = trOpen(1, function(ns) ns.PickLine(0) end) },
+    picked = { spec = trSpec(), open = trOpen(1, trPick) },
+    picked_ru = { spec = trSpec("ruRU"), open = trOpen(1, trPick) },
+    picked_de = { spec = trSpec("deDE"), open = trOpen(1, trPick) },
+    menu = { spec = trSpec(), open = trOpen(1, function(ns)
+        local _, _, _, drops = ns.Parts()
+        ns.OpenMenu(drops[2], drops[2].items())
+    end) },
+    rep_menu = { spec = trSpec(), open = trOpen(2, function(ns)
+        ns.PickFaction(2586)
+        local _, _, _, drops = ns.Parts()
+        ns.OpenMenu(drops[1], drops[1].items())
+    end) },
+    rep_picked = { spec = trSpec(), open = trOpen(2, function(ns) ns.PickFaction(2586); trPick(ns) end) },
+    rep_picked_ru = { spec = trSpec("ruRU"), open = trOpen(2, function(ns) ns.PickFaction(2586); trPick(ns) end) },
     slot = { spec = trSpec(), open = trOpen(1, function(ns) ns.PickLine(333); ns.PickSlot("weapon") end) },
     missing = { spec = trSpec(), open = trOpen(1, function(ns) ns.SetPref("filter", "miss") end) },
     noprof = { spec = trSpec(), open = trOpen(1, function(ns) ns.PickLine(164) end) },

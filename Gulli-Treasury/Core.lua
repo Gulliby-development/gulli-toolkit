@@ -326,6 +326,16 @@ local function index()
         end)
         ns.lineRows[line] = rows
     end
+    -- line 0: every profession at once, for looking a thing up without knowing who makes it
+    local all = {}
+    for _, line in ipairs(D.lines) do
+        for _, r in ipairs(ns.lineRows[line]) do all[#all + 1] = r end
+    end
+    table.sort(all, function(a, b)
+        if a.learn ~= b.learn then return a.learn > b.learn end
+        return a.spell < b.spell
+    end)
+    ns.lineRows[0] = all
     for _, f in ipairs(D.factions) do
         ns.factionRow[f[1]] = f
         local rows = {}
@@ -415,7 +425,7 @@ local function passes(state, filter)
     return true
 end
 
--- The recipes of a profession. opts: slot (a key of Data.slots), filter (ns.FILTERS), find.
+-- The recipes of a profession (line 0: of every profession). opts: slot (a key of Data.slots), filter (ns.FILTERS), find.
 -- Returns the rows (each with state, arg) and the count of each slot before the slot filter.
 function ns.Recipes(line, opts)
     opts = opts or {}
