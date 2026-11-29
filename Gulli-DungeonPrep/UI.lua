@@ -2974,7 +2974,7 @@ local function buildMapPage(parent)
     S.SetFont(canvas.label, 18, nil, "title")
     canvas.label:SetTextColor(MAP_LABEL_INK[1], MAP_LABEL_INK[2], MAP_LABEL_INK[3])
     canvas.label:SetWordWrap(false)
-    canvas.down, canvas.up, canvas.door = mapLink(canvas), mapLink(canvas), mapLink(canvas)
+    canvas.links = {}
     p.canvas = canvas
     -- New run at the top right, Whole floor at the top left while a boss is picked; each on a
     -- dark plate, so it reads on the parchment.
@@ -3098,20 +3098,19 @@ local function drawMap(cam)
         taken[#taken + 1] = { MAP_EDGE - 4 - cam.x, MAP_EDGE - 4 - cam.y, MAP_EDGE + ww + 4 - cam.x,
             MAP_EDGE + wh + 4 - cam.y, fixed = true }
     end
-    -- The entrance or the way up at the start, the way down at the end.
-    canvas.up:Hide(); canvas.door:Hide(); canvas.down:Hide()
-    if v.start then
-        local x, y = at(v.start[1], v.start[2])
-        if v.up then
-            fillLink(canvas.up, x, y, LINK_ICON.up, L.MAP_UP:format(ns.FloorName(view, v.up)), v.up, S.GOLD, taken)
+    -- The entrance, and each way to another floor: up to a floor before it, down to one after.
+    for _, b in ipairs(canvas.links) do b:Hide() end
+    for i, l in ipairs(v.links or {}) do
+        local b = canvas.links[i]
+        if not b then b = mapLink(canvas); canvas.links[i] = b end
+        local x, y = at(l.x, l.y)
+        if l.door then
+            fillLink(b, x, y, ns.Icon(key), L.PIN_ENTRANCE, nil, S.GOLD, taken)
+        elseif l.to < d.floor then
+            fillLink(b, x, y, LINK_ICON.up, L.MAP_UP:format(ns.FloorName(view, l.to)), l.to, S.GOLD, taken)
         else
-            fillLink(canvas.door, x, y, ns.Icon(key), L.PIN_ENTRANCE, nil, S.GOLD, taken)
+            fillLink(b, x, y, LINK_ICON.down, L.MAP_DOWN:format(ns.FloorName(view, l.to)), l.to, S.GOLD, taken)
         end
-    end
-    if v.finish and v.down then
-        local x, y = at(v.finish[1], v.finish[2])
-        fillLink(canvas.down, x, y, LINK_ICON.down, L.MAP_DOWN:format(ns.FloorName(view, v.down)), v.down,
-            S.GOLD, taken)
     end
 end
 

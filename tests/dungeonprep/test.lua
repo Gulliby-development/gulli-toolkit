@@ -1822,7 +1822,7 @@ test("the map: the run's kills cut the route into done, skipped, next and later 
     Fake({ level = 20, areas = AREAS, map = { best = 1454, maps = MAPS, pos = { 0.5, 0.5 } } })
     local ns = Load()
     assert(ns.MapOf("DM"), "Deadmines has a map")
-    eq(ns.MapOf("RFC"), nil)
+    eq(ns.MapOf("WC"), nil)
     -- Nothing killed: the first boss is next, the rest later, the side ways off the route.
     local v = ns.MapView("DM", {})
     eq(#v, 2)

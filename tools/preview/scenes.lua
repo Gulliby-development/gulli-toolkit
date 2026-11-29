@@ -1220,6 +1220,12 @@ S.dungeonprep = {
         ns.home = false; ns.selected = "DM"; ns.Toggle(); ns.ShowTab(5); ns.mapFloor = 1; ns.Refresh()
         ns.MapClick(ns.MapView("DM"), 646); ns.Refresh()
     end },
+    -- Any dungeon's map, nothing killed: MAPKEY=RFC MAPFLOOR=1 (the Deadmines' floor 1 without them).
+    mapof = { spec = dpSpec, open = function(ns)
+        local key = os.getenv("MAPKEY") or "DM"
+        ns.home = false; ns.selected = key; ns.Toggle(); ns.ShowTab(5)
+        ns.mapFloor = tonumber(os.getenv("MAPFLOOR") or "1"); ns.Refresh()
+    end },
     map2 = { spec = dpSpec, open = function(ns)
         ns.NoteRunKill(644); ns.NoteRunKill(1763)
         ns.home = false; ns.selected = "DM"; ns.Toggle(); ns.ShowTab(5); ns.mapFloor = 2; ns.Refresh()

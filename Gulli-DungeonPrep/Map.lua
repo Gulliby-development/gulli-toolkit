@@ -116,9 +116,8 @@ function ns.MapView(key, killed)
     local view = {}
     local n = m.floors or 1
     for f = 1, n do
-        view[f] = { segs = {}, stops = {}, map = (m.maps or {})[f], label = (m.labels or {})[f],
-            extent = (ns.MAP_EXTENT[key] or {})[f],
-            up = f > 1 and f - 1 or nil, down = f < n and f + 1 or nil }
+        view[f] = { segs = {}, stops = {}, map = (m.maps or {})[f], name = (m.names or {})[f], label = (m.labels or {})[f],
+            extent = (ns.MAP_EXTENT[key] or {})[f], links = {} }
     end
     local stops = stopsOf(m)
     local bosses = {}
@@ -132,14 +131,43 @@ function ns.MapView(key, killed)
     local tail = #bosses > 0 and (states[#bosses] == "done" and "done" or "ahead") or "ahead"
     -- The main route in order, floor after floor; each piece goes to the next boss on the way.
     local b = 1
-    for _, p in ipairs(m.paths or {}) do
+    local main = {}
+    for _, p in ipairs(m.paths or {}) do if p[1] then main[#main + 1] = p end end
+    -- Where the way changes floor: the start of a main piece leads back to the floor before it
+    -- (the entrance on the first), its end on to the next piece's floor. A route may leave a
+    -- floor and come back (Blackmaw Hold), so a floor can have several of these.
+    local function link(fv, x, y, to)
+        for _, l in ipairs(fv.links) do
+            if l.to == to and math.abs(l.x - x) < 0.02 and math.abs(l.y - y) < 0.02 then return l end
+        end
+        local l = { x = x, y = y, to = to }
+        fv.links[#fv.links + 1] = l
+        return l
+    end
+    for i, p in ipairs(main) do
+        local pts, fv = p[3], view[p[2]]
+        local before, after = main[i - 1], main[i + 1]
+        if not before then
+            link(fv, pts[1], pts[2], nil).door = true
+        elseif before[2] ~= p[2] then
+            link(fv, pts[1], pts[2], before[2])
+        end
+        if after and after[2] ~= p[2] then link(fv, pts[#pts - 1], pts[#pts], after[2]) end
+    end
+    for _, p in ipairs(main) do
         if p[1] then
             local pts, floor = p[3], p[2]
             local n = #pts / 2
             local from = 1
-            -- where the floor's way begins (the entrance, or the way up) and ends (the way down)
+            -- where the floor's way begins (the entrance, or the way from the floor before) and
+            -- ends (the way on)
             local fv = view[floor]
-            fv.start = fv.start or { pts[1], pts[2] }
+            if not fv.start then
+                fv.start = { pts[1], pts[2] }
+                for _, l in ipairs(fv.links) do
+                    if l.x == pts[1] and l.y == pts[2] and l.to then fv.up = l.to end
+                end
+            end
             fv.finish = { pts[#pts - 1], pts[#pts] }
             while bosses[b] and bosses[b].floor == floor do
                 local at = nearest(pts, bosses[b].x, bosses[b].y)
@@ -154,6 +182,11 @@ function ns.MapView(key, killed)
                 local segs = view[floor].segs
                 segs[#segs + 1] = { pts = slice(pts, from, n), state = bosses[b] and states[b] or tail }
             end
+        end
+    end
+    for _, v in ipairs(view) do
+        for _, l in ipairs(v.links) do
+            if v.finish and l.to and l.x == v.finish[1] and l.y == v.finish[2] then v.down = l.to end
         end
     end
     for _, p in ipairs(m.paths or {}) do
@@ -197,7 +230,8 @@ end
 
 -- A main part may have forks (point numbers where a side way leaves it).
 -- view[floor] also has start and finish (where its main way begins and ends, 0..1), up and down
--- (the floor its start and finish lead to, nil on the first and last), map (the game's uiMapID
+-- (the floor its start and finish lead to, nil on the first and last), links (every place the
+-- way changes floor: { x, y, to }, `door` for the entrance, `to` nil there), map (the game's uiMapID
 -- of the floor) and label (where its name goes on the drawing).
 
 -- The floor to show first: the one with the next boss, else the first.
@@ -211,7 +245,8 @@ end
 -- A floor's name in the client's language (the game's own map name), else "Floor n".
 function ns.FloorName(view, f)
     local v = view and view[f]
-    local info = v and v.map and C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(v.map)
+    if v and v.name then return v.name[ns.lang or "en"] or v.name.en end
+    local info = v and v.map and v.map ~= 0 and C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(v.map)
     local name = info and info.name
     if type(name) == "string" and name ~= "" then return name end
     return (ns.L and ns.L.MAP_FLOOR or "Floor %d"):format(f)
@@ -226,6 +261,7 @@ ns.MAP_PIC_W, ns.MAP_PIC_H = 2048, 1024
 -- whole picture, not only the way).
 ns.MAP_EXTENT = {
     DM = { { 0.1783, 0.0359, 0.7152, 0.9341 }, { 0.0406, 0.0609, 0.8902, 0.9182 } },
+    RFC = { { 0.0466, 0.0379, 0.7691, 0.9401 } },
 }
 -- How much closer the map comes to a boss picked in the strip or on the map.
 ns.MAP_ZOOM = 1.7
