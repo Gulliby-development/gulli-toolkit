@@ -6,7 +6,7 @@ of MapData.lua (0..1 of that frame) land on it. Its torn edge and gold corners a
 (CUT pixels each side), the rest is scaled to the picture's height less EDGE and laid in the
 middle of new parchment, so the window can fill a card of
 any width from 1.5:1 to 2:1 with no frame showing. ART (printed, and the same numbers as
-MAP_ART in UI.lua) is where the frame's 0..1 lands in the picture's 0..1.
+MAP_ART in Map.lua) is where the frame's 0..1 lands in the picture's 0..1.
 
 The drawings are light lines on dark parchment (owner's request of 2026-11-28). The picture is
 one flat dark sheet with a fine grain (SHEET); maps/mask/<KEY><floor>.png, the dungeon's mask
@@ -89,6 +89,18 @@ def sheet(seed):
     return np.array(SHEET, np.float32)[None, None, :] + grain[..., None]
 
 
+def sheet_tile(seed=7, size=256):
+    """the plain sheet as a tile that repeats without a seam (the map's room round the picture)"""
+    rnd = np.random.default_rng(seed)
+    noise = rnd.normal(0, GRAIN * 8, (size, size)) + 128
+    pad = 8
+    wrapped = np.pad(noise, pad, mode="wrap")
+    blur = Image.fromarray(np.clip(wrapped, 0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(0.7))
+    grain = (np.asarray(blur, np.float32)[pad:-pad, pad:-pad] - 128) * 0.35
+    rgb = np.array(SHEET, np.float32)[None, None, :] + grain[..., None]
+    return Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB")
+
+
 def linework(img):
     """the sketches' light lines, 0.. (frame pixels): a positive high-pass of the light"""
     lum = np.asarray(img.convert("L"), np.float32)
@@ -155,7 +167,9 @@ def main():
         out = OUT / (src.stem + ".tga")
         compose(src.stem).save(out, format="TGA", rle=False)
         print(out.relative_to(ROOT))
-    print("ART (MAP_ART in UI.lua): { %.4f, %.4f, %.4f, %.4f }" % art())
+    sheet_tile().save(OUT / "Sheet.tga", format="TGA", rle=False)
+    print((OUT / "Sheet.tga").relative_to(ROOT))
+    print("ART (MAP_ART in Map.lua): { %.4f, %.4f, %.4f, %.4f }" % art())
 
 
 if __name__ == "__main__":

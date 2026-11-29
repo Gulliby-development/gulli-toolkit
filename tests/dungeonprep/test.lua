@@ -1872,13 +1872,6 @@ test("the map: the run's kills cut the route into done, skipped, next and later 
         end
         eq(forks, 1) -- Miner Johnson on floor 1, Cookie on floor 2
     end
-    -- The route list: the entrance (or the way up), the stops in route order, the way down.
-    local rail = ns.MapRail(v, 1)
-    eq(rail[1].kind, "door"); eq(rail[#rail].kind, "down"); eq(rail[#rail].floor, 2)
-    eq(rail[2].stop.npc, 644); eq(rail[3].kind, "rare")
-    rail = ns.MapRail(v, 2)
-    eq(rail[1].kind, "up"); eq(rail[1].floor, 1); assert(rail[#rail].kind ~= "down", "the last floor has no way down")
-    eq(rail[2].stop.state, "next")
     for f = 1, 2 do
         for _, s in ipairs(v[f].segs) do assert(#s.pts >= 4 and #s.pts % 2 == 0, "a part has whole points") end
     end
@@ -1911,6 +1904,84 @@ test("the map's run: a won encounter or a looted boss marks it, an old run or Ne
     ns.Toggle(); ns.ShowTab(5); ns.Refresh()
     ns.selected = "RFC"; ns.Refresh()
     ns.selected = "DM"; ns.mapFloor = 2; ns.Refresh()
+end)
+
+test("the map's boss strip and camera: two clicks on a boss, many floors and bosses still fit", function()
+    Fake({ level = 20, areas = AREAS, map = { best = 1454, maps = MAPS, pos = { 0.5, 0.5 } } })
+    local ns = Load()
+    local v = ns.MapView("DM", { [644] = true, [1763] = true }) -- Mr. Smite on floor 2 is next
+    -- Two clicks: the first shows the boss (its floor, picked), the second opens its page.
+    ns.mapSel, ns.mapFloor = nil, 1
+    eq(ns.MapClick(v, 646), "show")
+    eq(ns.mapSel, 646); eq(ns.mapFloor, 2)
+    eq(ns.MapClick(v, 646), "page")
+    eq(ns.MapClick(v, 644), "show") -- another boss: shown first
+    eq(ns.mapSel, 644); eq(ns.mapFloor, 1)
+    ns.MapShowFloor(2)
+    eq(ns.mapSel, nil); eq(ns.mapFloor, 2)
+    -- The window: a pin or a face clicked twice opens the boss page.
+    journal(ns)
+    ns.home, ns.selected = false, "DM"
+    ns.Toggle(); ns.ShowTab(5); ns.Refresh()
+    eq(ns.mapSel, nil, "the tab opens on the whole floor")
+    ns.MapClick(ns.MapView("DM"), 642); ns.Refresh()
+    eq(ns.mapFloor, 1)
+    -- Deadmines (two floors, eight faces) fits whole: both pills open.
+    local groups, width = ns.MapStrip(v, 2, 780)
+    eq(#groups, 2); assert(groups[1].open and groups[2].open, "both floors open")
+    assert(width <= 780, "it fits")
+    eq(#groups[1].faces + #groups[2].faces, #v[1].stops + #v[2].stops)
+    -- the next boss is bigger, a rare smaller
+    for _, g in ipairs(groups) do
+        for _, f in ipairs(g.faces) do
+            if f.stop.state == "next" then eq(f.size, ns.STRIP.next) end
+            if f.stop.kind ~= "boss" then eq(f.size, ns.STRIP.side) end
+        end
+    end
+    -- In a narrow card only the shown floor stays open, the other folds to its tab and count.
+    groups = ns.MapStrip(v, 2, 300)
+    assert(not groups[1].open and groups[2].open, "floor 1 folds")
+    eq(#groups[1].faces, 0); eq(groups[1].killed, 2); eq(groups[1].bosses, 3)
+    -- Five floors, twenty bosses on the third: the others fold, the row scrolls, and the next
+    -- boss stays in view.
+    local big = {}
+    for f = 1, 5 do
+        big[f] = { stops = {}, segs = {} }
+        local n = f == 3 and 20 or 2
+        for i = 1, n do
+            big[f].stops[i] = { kind = "boss", npc = f * 100 + i, x = i / (n + 1), y = 0.5,
+                state = (f < 3 or (f == 3 and i < 15)) and "done" or ((f == 3 and i == 15) and "next" or "ahead") }
+        end
+    end
+    local room = 700
+    groups, width = ns.MapStrip(big, 3, room)
+    for _, g in ipairs(groups) do eq(g.open, g.floor == 3) end
+    assert(width > room, "twenty faces do not fit")
+    local at = ns.MapStripFocus(groups, 3, nil)
+    local off = ns.MapStripOffset(width, room, at, 0)
+    assert(off > 0 and off <= width - room, "the row scrolls, never past its end")
+    assert(at - off >= 0 and at - off <= room, "the next boss is in view")
+    eq(ns.MapStripOffset(width, room, nil, -50), 0)
+    eq(ns.MapStripOffset(width, room, nil, 99999), width - room)
+    eq(ns.MapStripOffset(400, room, at, 120), 0) -- a row that fits never scrolls
+    -- The camera: the whole floor lies in the part above the strip; a picked boss comes 1.7
+    -- times closer and stands in the middle of that part.
+    local bw, bh, ah = 800, 520, 448
+    for f = 1, 2 do
+        local box = ns.MapBox(v[f])
+        local cam = ns.MapCamera(bw, bh, ah, box)
+        local x0, y0 = ns.MapAt(cam, box[1], box[2])
+        local x1, y1 = ns.MapAt(cam, box[3], box[4])
+        x0, x1, y0, y1 = x0 + cam.x, x1 + cam.x, y0 + cam.y, y1 + cam.y
+        assert(x0 >= 0 and x1 <= bw and y0 >= 0 and y1 <= ah, "floor " .. f .. " lies above the strip")
+        local s = v[f].stops[1]
+        local near = ns.MapCamera(bw, bh, ah, box, { s.x, s.y })
+        assert(math.abs(near.s / cam.s - ns.MAP_ZOOM) < 1e-6, "closer by MAP_ZOOM")
+        local fx, fy = ns.MapAt(near, s.x, s.y)
+        fx, fy = fx + near.x, fy + near.y
+        assert(fx >= ns.MAP_PAD and fx <= bw - ns.MAP_PAD and fy >= ns.MAP_PAD and fy <= ah - ns.MAP_PAD,
+            "the picked boss is in view above the strip")
+    end
 end)
 
 W.finish()

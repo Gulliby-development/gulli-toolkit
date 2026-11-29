@@ -2313,14 +2313,15 @@ end
 -- on it as a trail of dots cut at each boss (ns.MapView: the walked way cream, the way to the
 -- next boss bright blue, the rest pale blue, side ways and skipped ones grey), arrows only
 -- where a side way forks off, and the bosses as their pictures in a ring of their state
--- (owner's pick of 2026-11-28: no glow, no soap). The picture fills the card: its edges are
--- the plain sheet (tools/dungeonprep/maps.py), so the card may cut them.
+-- (owner's pick of 2026-11-28: no glow, no soap). The map takes the whole card; over its
+-- bottom edge lies the boss strip, the faces of the bosses in run order, a pill per floor
+-- (owner's pick of 2026-11-29). A first click on a face or a pin shows that boss closer
+-- (ns.MapCamera with a focus), a second one opens its page (ns.MapClick).
 local MAP_DIR = "Interface\\AddOns\\Gulli-DungeonPrep\\Maps\\"
-local MAP_ART = { 0.1009, 0.8991, -0.0321, 1.0321 } -- the game map's frame in the picture (maps.py prints it)
-local MAP_PIC = 2048 / 1024
-local MAP_EDGE = 6 -- the floor tabs and New run lie on the map, this far in from its corners
+local MAP_EDGE = 8 -- New run and Whole floor lie on the map, this far in from its corners
 local MAP_PIN, MAP_PIN_NEXT, MAP_PIN_SIDE, MAP_LINK = 26, 32, 20, 24
 local MAP_LABEL_INK = { 0.93, 0.84, 0.64 }
+local MAP_SHEET_TILE = 256 -- Maps/Sheet's size; it grows with the picture, so its grain matches
 -- The trail of each state: { r, g, b, a, dot size, spacing }; every dot sits on a dark one
 -- (CASING) so the trail reads on the floors and on the water alike.
 local INK = {
@@ -2331,7 +2332,8 @@ local INK = {
     side = { 0.66, 0.63, 0.58, 0.75, 3.5, 9 },
 }
 local CASING = { 0.09, 0.06, 0.03, 0.85 }
--- The ring of a pin by state: killed green, the next one blue, later ones pale, rare grey.
+-- The ring of a pin or a face by state: killed green, the next one blue, later ones pale,
+-- rare grey; the picked one gets a gold ring round it.
 local PIN_RING = {
     done = { 0.36, 0.78, 0.40, 1 },
     next = { 0.38, 0.74, 1.00, 1 },
@@ -2339,6 +2341,7 @@ local PIN_RING = {
     skip = { 0.50, 0.47, 0.44, 0.8 },
     side = { 0.60, 0.57, 0.52, 0.85 },
 }
+local PICKED = { S.GOLD[1], S.GOLD[2], S.GOLD[3], 1 }
 local MAP_STATE_TEXT = { done = "MAP_DONE", skip = "MAP_SKIP", next = "MAP_NEXT", ahead = "MAP_AHEAD", side = "MAP_SIDE" }
 local mapPage
 
@@ -2425,37 +2428,10 @@ local function drawArrow(canvas, px, at, c)
     end
 end
 
--- Where the picture lies in a card of bw x bh: the canvas size, the part of the texture it
--- shows and the frame point -> canvas pixels. The picture covers the card; only a card
--- narrower than the drawn part leaves room above and below.
-local function mapLayout(bw, bh)
-    local cw = MAP_ART[2] - MAP_ART[1]
-    local a = bw / math.max(1, bh)
-    local w, h, u0, u1, v0, v1 = bw, bh, 0, 1, 0, 1
-    if a >= MAP_PIC then
-        local vh = MAP_PIC / a
-        v0, v1 = 0.5 - vh / 2, 0.5 + vh / 2
-    elseif a >= cw * MAP_PIC then
-        local uw = a / MAP_PIC
-        u0, u1 = 0.5 - uw / 2, 0.5 + uw / 2
-    else
-        u0, u1 = 0.5 - cw / 2, 0.5 + cw / 2
-        h = bw / (cw * MAP_PIC)
-    end
-    w, h = math.max(1, math.floor(w)), math.max(1, math.floor(h))
-    local function at(fx, fy)
-        local u = MAP_ART[1] + fx * (MAP_ART[2] - MAP_ART[1])
-        local v = MAP_ART[3] + fy * (MAP_ART[4] - MAP_ART[3])
-        return (u - u0) / (u1 - u0) * w, (v - v0) / (v1 - v0) * h
-    end
-    return w, h, { u0, u1, v0, v1 }, at
-end
-ns.MapLayout = mapLayout
-
 local function mapTip(self)
     local s, b = self.stop, self.boss
     if not s then return end
-    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetOwner(self, self.tipAnchor or "ANCHOR_RIGHT")
     GameTooltip:AddLine(b and b.name or "?", S.GOLD[1], S.GOLD[2], S.GOLD[3])
     if b and b.tag ~= "" then GameTooltip:AddLine(b.tag, S.MUTED[1], S.MUTED[2], S.MUTED[3]) end
     if b then
@@ -2488,101 +2464,8 @@ local function mapTip(self)
         end
     end
     GameTooltip:AddLine(" ")
-    GameTooltip:AddLine(L.MAP_OPEN, S.FAINT[1], S.FAINT[2], S.FAINT[3])
+    GameTooltip:AddLine(ns.mapSel == s.npc and L.MAP_OPEN or L.MAP_SHOW, S.FAINT[1], S.FAINT[2], S.FAINT[3])
     GameTooltip:Show()
-end
-
-local function mapPin(canvas)
-    local pin = CreateFrame("Button", nil, canvas)
-    pin:SetFrameLevel((tonumber(canvas:GetFrameLevel()) or 1) + 4)
-    pin.halo = S.Circle(pin, MAP_PIN + 6, PIN_RING.ahead, "BACKGROUND", -8)
-    pin.halo:SetPoint("CENTER")
-    pin.casing = S.Circle(pin, MAP_PIN + 9, CASING, "BACKGROUND", -8)
-    pin.casing:SetPoint("CENTER")
-    pin.casing:SetDrawLayer("BACKGROUND", -8)
-    pin.halo:SetDrawLayer("BACKGROUND", -7)
-    -- lit while the mouse is on its row of the route list
-    pin.focus = S.Circle(pin, MAP_PIN + 22, { 1, 0.95, 0.80, 0.30 }, "BACKGROUND", -8)
-    pin.focus:SetPoint("CENTER")
-    pin.focus:Hide()
-    pin.icon = S.IconBox(pin, MAP_PIN)
-    pin.icon:SetPoint("CENTER")
-    -- on the icon's own frame, which lies over the pin's textures
-    pin.done = pin.icon:CreateTexture(nil, "OVERLAY")
-    pin.done:SetSize(16, 16)
-    pin.done:SetPoint("BOTTOMRIGHT", pin, "BOTTOMRIGHT", 5, -5)
-    pin.done:SetTexture(ICON_OK)
-    pin.num = S.Text(pin.icon, 13, nil, nil, "bold")
-    pin.num:SetPoint("CENTER", pin, "CENTER")
-    -- the boss's place in the order, a small disc at the top right
-    pin.badge = CreateFrame("Frame", nil, pin)
-    pin.badge:SetSize(16, 16)
-    pin.badge:SetPoint("CENTER", pin, "TOPRIGHT", -1, -1)
-    pin.badge:SetFrameLevel((tonumber(pin:GetFrameLevel()) or 1) + 3)
-    pin.badge.ring = S.Circle(pin.badge, 16, PIN_RING.ahead, "BACKGROUND", 1)
-    pin.badge.ring:SetPoint("CENTER")
-    pin.badge.fill = S.Circle(pin.badge, 14, S.SOLID, "BACKGROUND", 2)
-    pin.badge.fill:SetPoint("CENTER")
-    pin.badge.text = S.Text(pin.badge, 12, S.TEXT, nil, "bold")
-    pin.badge.text:SetPoint("CENTER", 0, 0)
-    pin:SetScript("OnEnter", mapTip)
-    pin:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    pin:SetScript("OnClick", function(self)
-        if not self.stop then return end
-        GameTooltip:Hide()
-        ns.boss, ns.modelBoss = self.stop.npc, self.stop.npc
-        ns.ShowTab(1)
-    end)
-    return pin
-end
-
-local function fillPin(pin, s, b, key)
-    pin.stop, pin.boss = s, b
-    local size = s.kind ~= "boss" and MAP_PIN_SIDE or (s.state == "next" and MAP_PIN_NEXT or MAP_PIN)
-    pin:SetSize(size, size)
-    pin.icon:SetSize(size, size)
-    pin.icon.ring:SetSize(size, size)
-    pin.icon.bg:SetSize(size - 2, size - 2)
-    pin.icon.tex:SetSize(size - 2, size - 2)
-    local ring = PIN_RING[s.kind ~= "boss" and s.state ~= "done" and "side" or s.state] or PIN_RING.ahead
-    local thick = s.state == "next" and 4 or 3
-    pin.halo:SetSize(size + thick * 2, size + thick * 2)
-    pin.halo:SetVertexColor(ring[1], ring[2], ring[3], ring[4])
-    pin.casing:SetSize(size + thick * 2 + 3, size + thick * 2 + 3)
-    pin.focus:SetSize(size + 22, size + 22)
-    local icon = b and ns.BossIcon(key, b)
-    local portrait = not icon and b and (b.display or 0) > 0 and SetPortraitTextureFromCreatureDisplayID
-    if icon then
-        pin.icon.tex:SetTexture(icon)
-    elseif portrait then
-        pin.icon.tex:SetTexture(nil)
-        portrait(pin.icon.tex, b.display)
-    else
-        pin.icon.tex:SetTexture(nil)
-    end
-    pin.num:SetText((icon or portrait) and "" or (s.n and tostring(s.n) or "R"))
-    local dim = s.state == "skip" or (s.kind ~= "boss" and s.state ~= "done")
-    if pin.icon.tex.SetDesaturated then pin.icon.tex:SetDesaturated(s.state == "skip") end
-    pin:SetAlpha(dim and 0.85 or 1)
-    pin.icon:SetGlow({ 0.12, 0.09, 0.06, 1 })
-    pin.done:SetShown(s.state == "done")
-    pin.badge:SetShown(s.kind == "boss" and s.n ~= nil and (icon or portrait) and true or false)
-    if s.n then
-        pin.badge.text:SetText(tostring(s.n))
-        pin.badge.ring:SetVertexColor(ring[1], ring[2], ring[3], 1)
-    end
-    pin:Show()
-end
-
--- The next boss's name stays on the map under its pin: a small dark label.
-local function mapName(canvas)
-    local f = CreateFrame("Frame", nil, canvas)
-    S.Box(f, S.SOLID, S.EDGE, S.R_MD)
-    f:SetFrameLevel((tonumber(canvas:GetFrameLevel()) or 1) + 5)
-    f.text = S.Text(f, 12, S.TEXT, nil, "bold")
-    f.text:SetPoint("CENTER")
-    f.text:SetWordWrap(false)
-    return f
 end
 
 -- A way to another floor (the stairs at the end of a floor, the way back up at the start of
@@ -2644,175 +2527,357 @@ local function fillLink(b, x, y, icon, text, floor, ring, taken)
     b:Show()
 end
 
--- The route list at the right of the map (owner's pick of 2026-11-28): where the floor's way
--- begins, its bosses in order with their state, the way down. The next boss is lit; a row
--- lights its pin while the mouse is on it and opens the boss's page. It folds away, for a
--- wide floor (GulliDungeonPrepDB.mapRail false).
-local RAIL_W, RAIL_ROW, RAIL_DISC = 214, 44, 24
-local RAIL_SUB = { done = "MAP_R_DONE", skip = "MAP_R_SKIP", next = "MAP_R_NEXT", ahead = "MAP_R_AHEAD", side = "MAP_R_SIDE" }
 
-local function railOpen() return not (ns.db and ns.db.mapRail == false) end
-local function setRail(on)
-    if ns.db then ns.db.mapRail = on and true or false end
-    ns.Refresh()
+local function ringOf(s)
+    return PIN_RING[s.kind ~= "boss" and s.state ~= "done" and "side" or s.state] or PIN_RING.ahead
+end
+
+-- The boss's picture in an S.IconBox of `size`: the journal's, else its portrait, else the first
+-- letter of its name. Returns whether a picture shows.
+local function paintFace(box, letter, size, b, key, s)
+    box:SetSize(size, size)
+    box.ring:SetSize(size, size)
+    box.bg:SetSize(size - 2, size - 2)
+    box.tex:SetSize(size - 2, size - 2)
+    local icon = b and ns.BossIcon(key, b)
+    local portrait = not icon and b and (b.display or 0) > 0 and SetPortraitTextureFromCreatureDisplayID
+    if icon then
+        box.tex:SetTexture(icon)
+    elseif portrait then
+        box.tex:SetTexture(nil)
+        portrait(box.tex, b.display)
+    else
+        box.tex:SetTexture(nil)
+    end
+    local first = b and b.name and b.name:match("^[%z\1-\127\194-\244][\128-\191]*") or (s.n and tostring(s.n)) or "?"
+    letter:SetText((icon or portrait) and "" or first)
+    if box.tex.SetDesaturated then box.tex:SetDesaturated(s.state == "skip") end
+    box:SetGlow({ 0.12, 0.09, 0.06, 1 })
+    return (icon or portrait) and true or false
+end
+
+-- A boss picked on the map or in the strip: the first click shows it, the second opens its page.
+local function pickBoss(npc)
+    GameTooltip:Hide()
+    if ns.MapClick(ns.MapView(ns.selected), npc) == "page" then
+        ns.mapSel = nil
+        ns.boss, ns.modelBoss = npc, npc
+        ns.ShowTab(1)
+    else
+        ns.Refresh()
+    end
+end
+
+local function mapPin(canvas)
+    local pin = CreateFrame("Button", nil, canvas)
+    pin:SetFrameLevel((tonumber(canvas:GetFrameLevel()) or 1) + 4)
+    -- the gold ring of the picked boss, and a light while the mouse is on its face
+    pin.focus = S.Circle(pin, MAP_PIN + 22, { 1, 0.95, 0.80, 0.30 }, "BACKGROUND", -8)
+    pin.focus:SetPoint("CENTER")
+    pin.focus:Hide()
+    pin.sel = S.Circle(pin, MAP_PIN + 14, PICKED, "BACKGROUND", -8)
+    pin.sel:SetPoint("CENTER")
+    pin.sel:Hide()
+    pin.casing = S.Circle(pin, MAP_PIN + 9, CASING, "BACKGROUND", -7)
+    pin.casing:SetPoint("CENTER")
+    pin.halo = S.Circle(pin, MAP_PIN + 6, PIN_RING.ahead, "BACKGROUND", -6)
+    pin.halo:SetPoint("CENTER")
+    pin.icon = S.IconBox(pin, MAP_PIN)
+    pin.icon:SetPoint("CENTER")
+    -- on the icon's own frame, which lies over the pin's textures
+    pin.done = pin.icon:CreateTexture(nil, "OVERLAY")
+    pin.done:SetSize(16, 16)
+    pin.done:SetPoint("BOTTOMRIGHT", pin, "BOTTOMRIGHT", 5, -5)
+    pin.done:SetTexture(ICON_OK)
+    pin.num = S.Text(pin.icon, 13, nil, nil, "bold")
+    pin.num:SetPoint("CENTER", pin, "CENTER")
+    -- the boss's place in the order, a small disc at the top right
+    pin.badge = CreateFrame("Frame", nil, pin)
+    pin.badge:SetSize(16, 16)
+    pin.badge:SetPoint("CENTER", pin, "TOPRIGHT", -1, -1)
+    pin.badge:SetFrameLevel((tonumber(pin:GetFrameLevel()) or 1) + 3)
+    pin.badge.ring = S.Circle(pin.badge, 16, PIN_RING.ahead, "BACKGROUND", 1)
+    pin.badge.ring:SetPoint("CENTER")
+    pin.badge.fill = S.Circle(pin.badge, 14, S.SOLID, "BACKGROUND", 2)
+    pin.badge.fill:SetPoint("CENTER")
+    pin.badge.text = S.Text(pin.badge, 12, S.TEXT, nil, "bold")
+    pin.badge.text:SetPoint("CENTER", 0, 0)
+    pin:SetScript("OnEnter", mapTip)
+    pin:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    pin:SetScript("OnClick", function(self) if self.stop then pickBoss(self.stop.npc) end end)
+    return pin
+end
+
+local function fillPin(pin, s, b, key)
+    pin.stop, pin.boss = s, b
+    local size = s.kind ~= "boss" and MAP_PIN_SIDE or (s.state == "next" and MAP_PIN_NEXT or MAP_PIN)
+    pin:SetSize(size, size)
+    local ring = ringOf(s)
+    local thick = s.state == "next" and 4 or 3
+    pin.halo:SetSize(size + thick * 2, size + thick * 2)
+    pin.halo:SetVertexColor(ring[1], ring[2], ring[3], ring[4])
+    pin.casing:SetSize(size + thick * 2 + 3, size + thick * 2 + 3)
+    pin.focus:SetSize(size + 22, size + 22)
+    pin.sel:SetSize(size + thick * 2 + 9, size + thick * 2 + 9)
+    pin.sel:SetShown(ns.mapSel == s.npc)
+    local pic = paintFace(pin.icon, pin.num, size, b, key, s)
+    local dim = s.state == "skip" or (s.kind ~= "boss" and s.state ~= "done")
+    pin:SetAlpha(dim and 0.85 or 1)
+    pin.done:SetShown(s.state == "done")
+    pin.badge:SetShown(s.kind == "boss" and s.n ~= nil and pic)
+    if s.n then
+        pin.badge.text:SetText(tostring(s.n))
+        pin.badge.ring:SetVertexColor(ring[1], ring[2], ring[3], 1)
+    end
+    pin:Show()
 end
 
 local function pinFocus(pin, on)
     if pin and pin.focus then pin.focus:SetShown(on) end
 end
 
-local function railRow(rail)
-    local r = CreateFrame("Button", nil, rail.rows)
-    r:SetHeight(RAIL_ROW)
-    r.hl = CreateFrame("Frame", nil, r)
-    r.hl:SetPoint("TOPLEFT", 2, -2)
-    r.hl:SetPoint("BOTTOMRIGHT", -2, 2)
-    S.Box(r.hl, { S.FILL[1], S.FILL[2], S.FILL[3], 0.34 }, { PIN_RING.next[1], PIN_RING.next[2], PIN_RING.next[3], 0.9 }, S.R_MD)
-    r.ring = S.Circle(r, RAIL_DISC, PIN_RING.ahead, "ARTWORK", 1)
-    r.ring:SetPoint("CENTER", r, "LEFT", 22, 0)
-    r.fill = S.Circle(r, RAIL_DISC - 4, S.SOLID, "ARTWORK", 2)
-    r.fill:SetPoint("CENTER", r.ring, "CENTER")
-    r.icon = r:CreateTexture(nil, "ARTWORK", nil, 3)
-    r.icon:SetSize(RAIL_DISC - 6, RAIL_DISC - 6)
-    r.icon:SetPoint("CENTER", r.ring, "CENTER")
-    r.num = S.Text(r, 12, S.TEXT, nil, "bold")
-    r.num:SetPoint("CENTER", r.ring, "CENTER", 0, 0)
-    r.name = S.Text(r, 13, S.TEXT, nil, "bold")
-    r.name:SetPoint("TOPLEFT", r, "TOPLEFT", 42, -6)
-    r.name:SetPoint("RIGHT", r, "RIGHT", -8, 0)
-    r.name:SetWordWrap(false)
-    r.sub = S.Text(r, 12, S.MUTED)
-    r.sub:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 0, -2)
-    r.sub:SetPoint("RIGHT", r, "RIGHT", -8, 0)
-    r.sub:SetWordWrap(false)
-    r:SetScript("OnEnter", function(self)
+-- The boss strip: a pill per floor (ns.MapStrip), its tab first (a click shows that floor
+-- whole), then the faces. A face's ring is its state, never colour alone: killed has a check,
+-- the next one is bigger, rares and optional bosses smaller and grey; the picked one has a
+-- gold ring. Over the picked face (else the next boss) stands its name.
+local function stripFace(row)
+    local b = CreateFrame("Button", nil, row)
+    b.sel = S.Circle(b, 52, PICKED, "BACKGROUND", -8)
+    b.sel:SetPoint("CENTER")
+    b.casing = S.Circle(b, 46, CASING, "BACKGROUND", -7)
+    b.casing:SetPoint("CENTER")
+    b.halo = S.Circle(b, 44, PIN_RING.ahead, "BACKGROUND", -6)
+    b.halo:SetPoint("CENTER")
+    b.icon = S.IconBox(b, 34)
+    b.icon:SetPoint("CENTER")
+    b.done = b.icon:CreateTexture(nil, "OVERLAY")
+    b.done:SetSize(16, 16)
+    b.done:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 4, -4)
+    b.done:SetTexture(ICON_OK)
+    b.letter = S.Text(b.icon, 14, S.TEXT, nil, "bold")
+    b.letter:SetPoint("CENTER", b, "CENTER")
+    b.tipAnchor = "ANCHOR_TOP"
+    b:SetScript("OnEnter", function(self)
         pinFocus(self.pin, true)
-        if self.stop then mapTip(self)
-        elseif self.tip then
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:AddLine(self.tip, S.GOLD[1], S.GOLD[2], S.GOLD[3])
-            for _, n in ipairs(self.tipMore or {}) do GameTooltip:AddLine(n, S.TEXT[1], S.TEXT[2], S.TEXT[3]) end
-            if self.floor then GameTooltip:AddLine(L.MAP_GO_FLOOR, S.FAINT[1], S.FAINT[2], S.FAINT[3]) end
-            GameTooltip:Show()
-        end
+        mapTip(self)
     end)
-    r:SetScript("OnLeave", function(self)
+    b:SetScript("OnLeave", function(self)
         pinFocus(self.pin, false)
         GameTooltip:Hide()
     end)
-    r:SetScript("OnClick", function(self)
-        GameTooltip:Hide()
-        if self.stop then
-            ns.boss, ns.modelBoss = self.stop.npc, self.stop.npc
-            ns.ShowTab(1)
-        elseif self.floor then
-            ns.mapFloor = self.floor
-            ns.Refresh()
-        end
-    end)
-    return r
+    b:SetScript("OnClick", function(self) if self.stop then pickBoss(self.stop.npc) end end)
+    return b
 end
 
-local function buildRail(p, body)
-    local rail = CreateFrame("Frame", nil, body)
-    S.Box(rail, S.SIDE, S.EDGE, S.R_LG)
-    rail:SetPoint("TOPRIGHT", body, "TOPRIGHT", 0, 0)
-    rail:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 0, 0)
-    rail:SetWidth(RAIL_W)
-    rail.head = S.Text(rail, 12, S.GOLD_DIM, nil, "bold")
-    rail.head:SetPoint("TOPLEFT", rail, "TOPLEFT", 14, -14)
-    rail.head:SetText(S.Upper(L.MAP_ROUTE))
-    rail.hide = S.Button(rail, 28, 28)
-    rail.hide:SetText("\194\187")
-    rail.hide:SetPoint("TOPRIGHT", rail, "TOPRIGHT", -8, -7)
-    rail.hide:SetScript("OnClick", function() setRail(false) end)
-    rail.hide:SetScript("OnEnter", function(self)
+local function fillFace(f, face, b, key)
+    local s = face.stop
+    f.stop, f.boss = s, b
+    local size = face.size
+    f:SetSize(size, size)
+    local ring = ringOf(s)
+    local thick = s.state == "next" and 4 or 3
+    f.halo:SetSize(size + thick * 2, size + thick * 2)
+    f.halo:SetVertexColor(ring[1], ring[2], ring[3], ring[4])
+    f.casing:SetSize(size + thick * 2 + 3, size + thick * 2 + 3)
+    f.sel:SetSize(size + thick * 2 + 9, size + thick * 2 + 9)
+    f.sel:SetShown(ns.mapSel == s.npc)
+    paintFace(f.icon, f.letter, size, b, key, s)
+    f.done:SetShown(s.state == "done")
+    f:SetAlpha((s.state == "skip" or (s.kind ~= "boss" and s.state ~= "done")) and 0.8 or 1)
+    f:Show()
+end
+
+local function stripPill(row)
+    local g = CreateFrame("Frame", nil, row)
+    S.Box(g, { S.SOLID[1], S.SOLID[2], S.SOLID[3], 0.94 }, S.EDGE, 14)
+    g.line = g:CreateTexture(nil, "BORDER")
+    g.line:SetColorTexture(S.FAINT[1], S.FAINT[2], S.FAINT[3], 0.5)
+    g.line:SetHeight(2)
+    g.tab = CreateFrame("Button", nil, g)
+    g.tab.hl = CreateFrame("Frame", nil, g.tab)
+    g.tab.hl:SetAllPoints()
+    S.Box(g.tab.hl, { S.FILL[1], S.FILL[2], S.FILL[3], 0.55 }, S.CLEAR, 10)
+    g.tab.label = S.Text(g.tab, 12, S.GOLD_DIM, nil, "bold")
+    g.tab.label:SetPoint("TOP", g.tab, "TOP", 0, -4)
+    g.tab.num = S.Text(g.tab, 16, S.GOLD, nil, "title")
+    g.tab.num:SetPoint("BOTTOM", g.tab, "BOTTOM", 0, 4)
+    g.count = S.Text(g, 12, S.MUTED, nil, "bold")
+    g.check = g:CreateTexture(nil, "OVERLAY")
+    g.check:SetSize(18, 18)
+    g.check:SetTexture(ICON_OK)
+    g.tab:SetScript("OnClick", function(self)
+        GameTooltip:Hide()
+        ns.MapShowFloor(self.floor)
+        ns.Refresh()
+    end)
+    g.tab:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:AddLine(L.MAP_RAIL_HIDE, 1, 1, 1)
+        GameTooltip:AddLine(self.name or "", S.GOLD[1], S.GOLD[2], S.GOLD[3])
+        if self.bosses > 0 then
+            GameTooltip:AddLine(L.MAP_KILLED:format(self.killed, self.bosses), S.TEXT[1], S.TEXT[2], S.TEXT[3])
+        end
+        GameTooltip:AddLine(L.MAP_GO_FLOOR, S.FAINT[1], S.FAINT[2], S.FAINT[3])
         GameTooltip:Show()
     end)
-    rail.hide:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    rail.rows = CreateFrame("Frame", nil, rail)
-    rail.rows:SetPoint("TOPLEFT", rail, "TOPLEFT", 6, -44)
-    rail.rows:SetPoint("BOTTOMRIGHT", rail, "BOTTOMRIGHT", -6, 46)
-    -- the thread that joins the discs
-    rail.thread = rail.rows:CreateTexture(nil, "BORDER")
-    rail.thread:SetColorTexture(S.FAINT[1], S.FAINT[2], S.FAINT[3], 0.45)
-    rail.thread:SetWidth(2)
-    rail.list = {}
-    p.rail = rail
-    return rail
+    g.tab:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return g
 end
 
-local function fillRail(rail, view, floor, bosses, key, pinOf)
-    local rows = ns.MapRail(view, floor)
-    local n = 0
-    for i, row in ipairs(rows) do
-        local r = rail.list[i] or railRow(rail)
-        rail.list[i] = r
-        r:ClearAllPoints()
-        r:SetPoint("TOPLEFT", rail.rows, "TOPLEFT", 0, -(i - 1) * RAIL_ROW)
-        r:SetPoint("RIGHT", rail.rows, "RIGHT", 0, 0)
-        local s = row.stop
-        r.stop, r.boss, r.floor, r.tip, r.pin = s, s and bosses[s.npc] or false, row.floor, nil, s and pinOf[s] or nil
-        r.icon:Hide(); r.num:SetText("")
-        local state = s and (s.kind ~= "boss" and s.state ~= "done" and "side" or s.state) or nil
-        local ring = state and PIN_RING[state] or S.GOLD
-        r.ring:SetVertexColor(ring[1], ring[2], ring[3], ring[4] or 1)
-        r.hl:SetShown(state == "next")
-        local nameC, subC = S.TEXT, S.MUTED
-        if s then
-            r.name:SetText(r.boss and r.boss.name or "?")
-            local sub = L[RAIL_SUB[state] or "MAP_R_AHEAD"]
-            if s.kind ~= "boss" and r.boss and r.boss.tag ~= "" then sub = r.boss.tag .. ", " .. sub end
-            r.sub:SetText(sub)
-            if state == "done" then
-                r.icon:SetTexture(ICON_OK); r.icon:Show()
-                nameC, subC = S.FAINT, PIN_RING.done
-            elseif state == "next" then
-                subC = PIN_RING.next
-            elseif state == "skip" or state == "side" then
-                nameC = S.MUTED
-            end
-            if state ~= "done" and s.kind == "boss" and s.n then r.num:SetText(tostring(s.n)) end
-        else
-            local text
-            if row.kind == "door" then
-                text = L.PIN_ENTRANCE
-                r.icon:SetTexture(ns.Icon(key))
-            elseif row.kind == "up" then
-                text = L.MAP_UP:format(ns.FloorName(view, row.floor))
-                r.icon:SetTexture(LINK_ICON.up)
-            else
-                text = L.MAP_DOWN:format(ns.FloorName(view, row.floor))
-                r.icon:SetTexture(LINK_ICON.down)
-            end
-            r.icon:Show()
-            r.name:SetText(text)
-            -- the bosses of the floor it leads to (the whole list in its tooltip)
-            local names = {}
-            for _, o in ipairs(row.floor and view[row.floor].stops or {}) do
-                local ob = bosses[o.npc]
-                if ob and o.kind == "boss" then names[#names + 1] = ob.name end
-            end
-            r.sub:SetText(table.concat(names, ", "))
-            r.tip, r.tipMore = text, names
-            nameC, subC = S.GOLD, S.FAINT
-        end
-        r.name:SetTextColor(nameC[1], nameC[2], nameC[3], 1)
-        r.sub:SetTextColor(subC[1], subC[2], subC[3], 1)
-        r:Show()
-        n = i
+local function placeRow(p)
+    local row = p.strip.row
+    row:ClearAllPoints()
+    row:SetPoint("TOPLEFT", p.strip, "TOPLEFT", -(p.stripOff or 0), 0)
+    local max = math.max(0, (p.stripW or 0) - (p.stripRoom or 0))
+    p.stripL:SetShown(max > 0 and (p.stripOff or 0) > 0)
+    p.stripR:SetShown(max > 0 and (p.stripOff or 0) < max)
+end
+
+local function scrollStrip(p, by)
+    p.stripOff = ns.MapStripOffset(p.stripW or 0, p.stripRoom or 0, nil, (p.stripOff or 0) + by)
+    placeRow(p)
+    if p.placeBubble then p.placeBubble() end
+end
+
+local function buildStrip(p, body)
+    local st = ns.STRIP
+    local strip = CreateFrame("Frame", nil, body)
+    strip:SetHeight(st.h)
+    strip:SetFrameLevel((tonumber(body:GetFrameLevel()) or 1) + 30)
+    if strip.SetClipsChildren then strip:SetClipsChildren(true) end
+    if strip.EnableMouseWheel then strip:EnableMouseWheel(true) end
+    strip:SetScript("OnMouseWheel", function(_, delta) scrollStrip(p, (delta or 0) > 0 and -80 or 80) end)
+    strip.row = CreateFrame("Frame", nil, strip)
+    strip.row:SetHeight(st.h)
+    strip.pills, strip.faces = {}, {}
+    p.strip = strip
+    local function arrow(text, by)
+        local a = S.Button(body, st.arrow, st.arrow)
+        a:SetText(text)
+        a:SetFrameLevel((tonumber(body:GetFrameLevel()) or 1) + 31)
+        a:SetScript("OnClick", function() scrollStrip(p, by) end)
+        a:Hide()
+        return a
     end
-    for i = n + 1, #rail.list do rail.list[i]:Hide() end
-    rail.thread:ClearAllPoints()
-    if n > 1 then
-        rail.thread:SetPoint("TOP", rail.rows, "TOPLEFT", 22, -RAIL_ROW / 2)
-        rail.thread:SetHeight((n - 1) * RAIL_ROW)
-        rail.thread:Show()
+    p.stripL = arrow("\194\171", -160)
+    p.stripL:SetPoint("RIGHT", strip, "LEFT", -6, 0)
+    p.stripR = arrow("\194\187", 160)
+    p.stripR:SetPoint("LEFT", strip, "RIGHT", 6, 0)
+    -- the name over the picked face (else over the next boss)
+    local bub = CreateFrame("Frame", nil, body)
+    S.Box(bub, S.SOLID, S.EDGE, S.R_MD)
+    bub:SetFrameLevel((tonumber(body:GetFrameLevel()) or 1) + 32)
+    bub.name = S.Text(bub, 13, S.TEXT, nil, "bold")
+    bub.name:SetPoint("TOP", bub, "TOP", 0, -6)
+    bub.name:SetWordWrap(false)
+    bub.sub = S.Text(bub, 12, S.MUTED)
+    bub.sub:SetPoint("TOP", bub.name, "BOTTOM", 0, -2)
+    bub.sub:SetWordWrap(false)
+    bub:Hide()
+    p.bubble = bub
+end
+
+-- Lays the strip out for the floor shown; returns the face of each stop (to light its pin).
+local function fillStrip(p, view, floor, bosses, key, bw)
+    local st = ns.STRIP
+    local strip = p.strip
+    local room = math.max(120, bw - 24)
+    local groups, width = ns.MapStrip(view, floor, room)
+    if width > room then room = math.max(120, room - 2 * (st.arrow + 8)) end
+    local shown = math.min(width, room)
+    strip:SetWidth(shown)
+    strip:ClearAllPoints()
+    strip:SetPoint("BOTTOM", p.card.body, "BOTTOM", 0, 8)
+    strip.row:SetWidth(math.max(1, width))
+    p.stripW, p.stripRoom = width, room
+    -- keep the picked or next boss in view when the floor or the pick changes
+    local focusKey = tostring(key) .. ":" .. floor .. ":" .. tostring(ns.mapSel) .. ":" .. room
+    local at = ns.MapStripFocus(groups, floor, ns.mapSel)
+    if p.stripKey ~= focusKey then
+        p.stripKey = focusKey
+        p.stripOff = ns.MapStripOffset(width, room, at, 0)
     else
-        rail.thread:Hide()
+        p.stripOff = ns.MapStripOffset(width, room, nil, p.stripOff)
     end
+    local nf, faceOf, bubbleFace = 0, {}, nil
+    for i, g in ipairs(groups) do
+        local pill = strip.pills[i] or stripPill(strip.row)
+        strip.pills[i] = pill
+        pill:ClearAllPoints()
+        pill:SetPoint("TOPLEFT", strip.row, "TOPLEFT", g.x, 0)
+        pill:SetSize(g.w, st.h)
+        local tab = pill.tab
+        tab.floor, tab.killed, tab.bosses, tab.name = g.floor, g.killed, g.bosses, ns.FloorName(view, g.floor)
+        tab:ClearAllPoints()
+        tab:SetPoint("TOPLEFT", pill, "TOPLEFT", st.pad, -6)
+        tab:SetSize(st.tab, st.h - 12)
+        tab.hl:SetShown(g.floor == floor)
+        tab.label:SetText(S.Upper(L.MAP_FLOOR_TAB))
+        tab.num:SetText(tostring(g.floor))
+        local c = g.floor == floor and S.TEXT or S.GOLD_DIM
+        tab.label:SetTextColor(c[1], c[2], c[3], 1)
+        pill.count:Hide(); pill.check:Hide()
+        if not g.open then
+            local all = g.bosses > 0 and g.killed == g.bosses
+            local mid = st.pad + st.tab + st.count / 2
+            if all then
+                pill.check:ClearAllPoints()
+                pill.check:SetPoint("CENTER", pill, "LEFT", mid, 0)
+                pill.check:Show()
+            elseif g.bosses > 0 then
+                pill.count:ClearAllPoints()
+                pill.count:SetPoint("CENTER", pill, "LEFT", mid, 0)
+                pill.count:SetText(g.killed .. "/" .. g.bosses)
+                pill.count:Show()
+            end
+        end
+        local first, last = g.faces[1], g.faces[#g.faces]
+        if first and last ~= first then
+            pill.line:ClearAllPoints()
+            pill.line:SetPoint("LEFT", pill, "LEFT", first.x - g.x, 0)
+            pill.line:SetWidth(last.x - first.x)
+            pill.line:Show()
+        else
+            pill.line:Hide()
+        end
+        pill:Show()
+        for _, face in ipairs(g.faces) do
+            nf = nf + 1
+            local f = strip.faces[nf] or stripFace(strip.row)
+            strip.faces[nf] = f
+            f:SetFrameLevel((tonumber(pill:GetFrameLevel()) or 1) + 2)
+            f:ClearAllPoints()
+            f:SetPoint("CENTER", strip.row, "TOPLEFT", face.x, -st.h / 2)
+            fillFace(f, face, bosses[face.stop.npc], key)
+            faceOf[face.stop] = f
+            if ns.mapSel and face.stop.npc == ns.mapSel then
+                bubbleFace = { face = face, picked = true }
+            elseif not ns.mapSel and face.stop.state == "next" then
+                bubbleFace = { face = face }
+            end
+        end
+    end
+    for i = #groups + 1, #strip.pills do strip.pills[i]:Hide() end
+    for i = nf + 1, #strip.faces do strip.faces[i]:Hide() end
+    placeRow(p)
+    -- the name over its face, kept inside the card; hidden while that face is scrolled away
+    local bub = p.bubble
+    p.placeBubble = function()
+        local bf = bubbleFace
+        local x = bf and bf.face.x - (p.stripOff or 0)
+        if not bf or x < 0 or x > room then bub:Hide() return end
+        local b = bosses[bf.face.stop.npc]
+        bub.name:SetText(b and b.name or "?")
+        bub.sub:SetText(bf.picked and L.MAP_AGAIN or L.MAP_NEXT_BOSS)
+        local bwid = math.max(tonumber((bub.name:GetStringWidth())) or 0, tonumber((bub.sub:GetStringWidth())) or 0) + 20
+        bub:SetSize(bwid, 40)
+        local left = (bw - shown) / 2 + x - bwid / 2
+        left = math.max(4, math.min(bw - bwid - 4, left))
+        bub:ClearAllPoints()
+        bub:SetPoint("BOTTOMLEFT", p.card.body, "BOTTOMLEFT", left, 8 + st.h + 6)
+        bub:Show()
+    end
+    p.placeBubble()
+    return faceOf
 end
 
 local function buildMapPage(parent)
@@ -2824,8 +2889,42 @@ local function buildMapPage(parent)
     p.card:SetAllPoints()
     local body = p.card.body
     body:SetPoint("TOPLEFT", S.INSET, -S.INSET)
-    p.floorTabs = {}
-    p.newRun = S.FitButton(body, L.MAP_NEW_RUN, 26, 80)
+    -- the map lies in a window of its own, so a closer map never spills over the card
+    local view = CreateFrame("Frame", nil, body)
+    view:SetAllPoints()
+    if view.SetClipsChildren then view:SetClipsChildren(true) end
+    -- round the picture the plain sheet goes on (Maps/Sheet, a tile of maps.py)
+    view.bg = view:CreateTexture(nil, "BACKGROUND")
+    view.bg:SetAllPoints()
+    view.bg:SetTexture(MAP_DIR .. "Sheet", "REPEAT", "REPEAT")
+    if view.bg.SetHorizTile then view.bg:SetHorizTile(true); view.bg:SetVertTile(true) end
+    p.view = view
+    local canvas = CreateFrame("Frame", nil, view)
+    canvas.lines, canvas.used, canvas.pins = {}, 0, {}
+    canvas.dots, canvas.dotsUsed = {}, 0
+    canvas.art = canvas:CreateTexture(nil, "BACKGROUND")
+    canvas.art:SetAllPoints()
+    canvas.label = canvas:CreateFontString(nil, "OVERLAY")
+    S.SetFont(canvas.label, 18, nil, "title")
+    canvas.label:SetTextColor(MAP_LABEL_INK[1], MAP_LABEL_INK[2], MAP_LABEL_INK[3])
+    canvas.label:SetWordWrap(false)
+    canvas.down, canvas.up, canvas.door = mapLink(canvas), mapLink(canvas), mapLink(canvas)
+    p.canvas = canvas
+    -- New run at the top right, Whole floor at the top left while a boss is picked; each on a
+    -- dark plate, so it reads on the parchment.
+    local function plated(text, height, minW)
+        local b = S.FitButton(body, text, height, minW)
+        b:SetFrameLevel((tonumber(body:GetFrameLevel()) or 1) + 31)
+        local plate = CreateFrame("Frame", nil, body)
+        S.Box(plate, S.SOLID, S.EDGE, S.R_MD)
+        plate:SetFrameLevel((tonumber(body:GetFrameLevel()) or 1) + 30)
+        plate:SetPoint("TOPLEFT", b, "TOPLEFT")
+        plate:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT")
+        b.plate = plate
+        return b
+    end
+    p.newRun = plated(L.MAP_NEW_RUN, 26, 80)
+    p.newRun:SetPoint("TOPRIGHT", body, "TOPRIGHT", -MAP_EDGE, -MAP_EDGE)
     p.newRun:SetScript("OnClick", function()
         if ns.selected then ns.NewRun(ns.selected) end
         ns.Refresh()
@@ -2836,104 +2935,40 @@ local function buildMapPage(parent)
         GameTooltip:Show()
     end)
     p.newRun:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    local canvas = CreateFrame("Frame", nil, body)
-    canvas.lines, canvas.used, canvas.pins = {}, 0, {}
-    canvas.dots, canvas.dotsUsed = {}, 0
-    canvas.name = mapName(canvas)
-    canvas.art = canvas:CreateTexture(nil, "BACKGROUND")
-    canvas.art:SetAllPoints()
-    canvas.label = canvas:CreateFontString(nil, "OVERLAY")
-    S.SetFont(canvas.label, 18, nil, "title")
-    canvas.label:SetTextColor(MAP_LABEL_INK[1], MAP_LABEL_INK[2], MAP_LABEL_INK[3])
-    canvas.label:SetWordWrap(false)
-    canvas.down, canvas.up, canvas.door = mapLink(canvas), mapLink(canvas), mapLink(canvas)
-    p.canvas = canvas
-    -- On the light parchment the button stands on a dark plate, like the floor tabs.
-    local plate = CreateFrame("Frame", nil, body)
-    S.Box(plate, S.SOLID, S.EDGE, S.R_MD)
-    plate:SetFrameLevel((tonumber(canvas:GetFrameLevel()) or 1) + 19)
-    p.newRun:SetPoint("TOPRIGHT", canvas, "TOPRIGHT", -MAP_EDGE, -MAP_EDGE)
-    p.newRun:SetFrameLevel((tonumber(canvas:GetFrameLevel()) or 1) + 20)
-    plate:SetPoint("TOPLEFT", p.newRun, "TOPLEFT")
-    plate:SetPoint("BOTTOMRIGHT", p.newRun, "BOTTOMRIGHT")
-    p.plate = plate
-    buildRail(p, body)
-    p.showRail = S.Button(body, 26, 26)
-    p.showRail:SetText("\194\171")
-    p.showRail:SetFrameLevel((tonumber(canvas:GetFrameLevel()) or 1) + 20)
-    p.showRail:SetPoint("RIGHT", p.newRun, "LEFT", -6, 0)
-    p.showRail:SetScript("OnClick", function() setRail(true) end)
-    p.showRail:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:AddLine(L.MAP_RAIL_SHOW, 1, 1, 1)
-        GameTooltip:Show()
+    p.whole = plated(L.MAP_WHOLE, 26, 80)
+    p.whole:SetPoint("TOPLEFT", body, "TOPLEFT", MAP_EDGE, -MAP_EDGE)
+    p.whole:SetScript("OnClick", function()
+        ns.MapShowFloor()
+        ns.Refresh()
     end)
-    p.showRail:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    buildStrip(p, body)
     return p
 end
 
--- The floor switch for a map of n floors (built once per number of floors).
-local function floorTabs(n)
+-- Draws the floor under a camera (ns.MapCamera); p.drawn holds what fillMapPage read.
+local function drawMap(cam)
     local p = mapPage
-    if not p.floorTabs[n] then
-        local labels = {}
-        for i = 1, n do labels[i] = L.MAP_FLOOR:format(i) end
-        local t = S.Tabs(p.card.body, labels, nil, function(i)
-            ns.mapFloor = i
-            ns.Refresh()
-        end, 22)
-        t.frame:ClearAllPoints()
-        t.frame:SetPoint("TOPLEFT", p.canvas, "TOPLEFT", MAP_EDGE, -MAP_EDGE)
-        t.frame:SetFrameLevel((tonumber(p.canvas:GetFrameLevel()) or 1) + 20)
-        p.floorTabs[n] = t
-    end
-    for k, t in pairs(p.floorTabs) do t.frame:SetShown(k == n) end
-    return p.floorTabs[n]
-end
-
-fillMapPage = function()
-    local p, key = mapPage, ns.selected
-    local view = ns.MapView(key)
-    p.empty:SetShown(view == nil)
-    p.card:SetShown(view ~= nil)
-    if not view then return end
-    if ns.mapKey ~= key then ns.mapKey, ns.mapFloor = key, ns.MapFloor(view) end
-    local floor = math.min(ns.mapFloor or 1, #view)
-    local ft = floorTabs(#view)
-    if ft.selected ~= floor then ft:Select(floor, true) end
-    local bw, bh = p.card.body:GetWidth() or 0, p.card.body:GetHeight() or 0
-    local open = railOpen()
-    local room = open and (RAIL_W + S.GAP) or 0
-    local w, h, tc, at = mapLayout(bw - room, bh)
-    local canvas = p.canvas
+    local d = p.drawn
+    if not d then return end
+    local canvas, v, view, key = p.canvas, d.v, d.view, d.key
     canvas:ClearAllPoints()
-    canvas:SetPoint("CENTER", p.card.body, "CENTER", -room / 2, 0)
-    canvas:SetSize(w, h)
-    -- New run stands under the route list while it shows, else on the map beside the button
-    -- that brings the list back.
-    p.rail:SetShown(open)
-    p.showRail:SetShown(not open)
-    p.newRun:ClearAllPoints()
-    if open then
-        p.newRun:SetPoint("BOTTOMLEFT", p.rail, "BOTTOMLEFT", 10, 10)
-        p.newRun:SetPoint("BOTTOMRIGHT", p.rail, "BOTTOMRIGHT", -10, 10)
-    else
-        p.newRun:SetPoint("TOPRIGHT", canvas, "TOPRIGHT", -MAP_EDGE, -MAP_EDGE)
-    end
-    p.plate:SetShown(not open)
-    canvas.art:SetTexture(MAP_DIR .. key .. floor)
-    canvas.art:SetTexCoord(tc[1], tc[2], tc[3], tc[4])
+    canvas:SetPoint("TOPLEFT", p.view, "TOPLEFT", cam.x, -cam.y)
+    canvas:SetSize(math.max(1, cam.w), math.max(1, cam.h))
+    canvas.art:SetTexture(MAP_DIR .. key .. d.floor)
+    canvas.art:SetTexCoord(0, 1, 0, 1)
+    local tile = MAP_SHEET_TILE * cam.s
+    p.view.bg:SetTexCoord(0, d.bw / tile, 0, d.bh / tile)
+    local function at(fx, fy) return ns.MapAt(cam, fx, fy) end
     for i = 1, canvas.used do canvas.lines[i]:Hide() end
     canvas.used = 0
-    local v = view[floor]
     -- The floor's name on its scroll, as large as the scroll takes.
-    canvas.label:ClearAllPoints()
     if v.label then
         local lx, ly = at(v.label[1], v.label[2])
-        local room = (v.label[3] or 0.15) * (MAP_ART[2] - MAP_ART[1]) / (tc[2] - tc[1]) * w
+        local room = (v.label[3] or 0.15) * (ns.MAP_ART[2] - ns.MAP_ART[1]) * cam.w
+        canvas.label:ClearAllPoints()
         canvas.label:SetPoint("CENTER", canvas, "TOPLEFT", lx, -ly)
-        canvas.label:SetText(ns.FloorName(view, floor))
-        local size = 18
+        canvas.label:SetText(ns.FloorName(view, d.floor))
+        local size = 20
         S.SetFont(canvas.label, size, nil, "title")
         while size > S.MIN_TEXT and (tonumber((canvas.label:GetStringWidth())) or 0) > room do
             size = size - 1
@@ -2945,7 +2980,9 @@ fillMapPage = function()
         canvas.label:Hide()
     end
     -- Side and ahead ways first, the walked way over them; an arrow where a side way forks off
-    -- the way still to go, and one where the way to the next boss begins.
+    -- the way still to go, and one where the way to the next boss begins. Closer, the dots grow
+    -- a little; the pins keep their size.
+    local k = 1 + 0.35 * math.max(0, math.min(1, (cam.s / d.base - 1) / (ns.MAP_ZOOM - 1)))
     for i = 1, canvas.dotsUsed do canvas.dots[i]:Hide() end
     canvas.dotsUsed = 0
     local order = { side = 1, skip = 2, ahead = 3, done = 4, next = 5 }
@@ -2958,7 +2995,10 @@ fillMapPage = function()
         segs[#segs + 1] = { px = px, state = s.state, side = s.side, forks = s.forks }
     end
     table.sort(segs, function(a, c) return order[a.state] < order[c.state] end)
-    for _, s in ipairs(segs) do drawDots(canvas, s.px, INK[s.state] or INK.ahead) end
+    for _, s in ipairs(segs) do
+        local c = INK[s.state] or INK.ahead
+        drawDots(canvas, s.px, { c[1], c[2], c[3], c[4], c[5] * k, c[6] * k })
+    end
     for _, s in ipairs(segs) do
         if not s.side and (s.state == "next" or s.state == "ahead") then
             local c = INK[s.state]
@@ -2966,61 +3006,23 @@ fillMapPage = function()
             for _, f in ipairs(s.forks or {}) do drawArrow(canvas, s.px, f, c) end
         end
     end
-    local bosses = {}
-    for _, b in ipairs(ns.Bosses(key)) do bosses[b.npc] = b end
-    canvas.name:Hide()
-    local named
     for i, s in ipairs(v.stops) do
-        local pin = canvas.pins[i] or mapPin(canvas)
-        canvas.pins[i] = pin
+        local pin = canvas.pins[i]
         pin:ClearAllPoints()
         local x, y = at(s.x, s.y)
         pin:SetPoint("CENTER", canvas, "TOPLEFT", x, -y)
-        local b = bosses[s.npc]
-        fillPin(pin, s, b, key)
-        if s.state == "next" and b then named = { x = x, y = y, name = b.name } end
     end
-    for i = #v.stops + 1, #canvas.pins do canvas.pins[i]:Hide() end
-    -- The next boss's name under its pin, else above, right or left of it: where it covers no
-    -- other pin.
-    if named then
-        canvas.name.text:SetText(named.name)
-        local nw, nh = (tonumber((canvas.name.text:GetStringWidth())) or 60) + 14, 22
-        canvas.name:SetSize(nw, nh)
-        local r = MAP_PIN_NEXT / 2 + 6
-        local spots = { { 0, r + nh / 2 }, { 0, -r - nh / 2 }, { r + nw / 2, 0 }, { -r - nw / 2, 0 } }
-        local cx, cy = named.x, named.y + spots[1][2]
-        for _, sp in ipairs(spots) do
-            local x, y = named.x + sp[1], named.y + sp[2]
-            local free = x - nw / 2 > 0 and x + nw / 2 < w and y - nh / 2 > 0 and y + nh / 2 < h
-            for _, s in ipairs(v.stops) do
-                local px, py = at(s.x, s.y)
-                if free and not (px == named.x and py == named.y)
-                    and math.abs(px - x) < nw / 2 + MAP_PIN / 2 and math.abs(py - y) < nh / 2 + MAP_PIN / 2 then
-                    free = false
-                end
-            end
-            if free then cx, cy = x, y; break end
-        end
-        canvas.name:ClearAllPoints()
-        canvas.name:SetPoint("CENTER", canvas, "TOPLEFT", cx, -cy)
-        canvas.name:Show()
-    end
-    if open then
-        local pinOf = {}
-        for i, s in ipairs(v.stops) do pinOf[s] = canvas.pins[i] end
-        fillRail(p.rail, view, floor, bosses, key, pinOf)
-    end
-    -- What the ways' icons keep clear of: the floor tabs and New run (an icon moves out from
-    -- under them).
+    -- What the ways' icons keep clear of: New run and Whole floor (an icon moves out from
+    -- under them), in the canvas's own pixels.
     local function size(f) return tonumber((f:GetWidth())) or 0, tonumber((f:GetHeight())) or 0 end
     local taken = {}
-    local tw, th = size(ft.frame)
-    taken[#taken + 1] = { MAP_EDGE - 4, MAP_EDGE - 4, MAP_EDGE + tw + 4, MAP_EDGE + th + 4, fixed = true }
-    if not open then
-        local nw, nh = size(p.newRun)
-        nw = nw + 6 + size(p.showRail)
-        taken[#taken + 1] = { w - MAP_EDGE - nw - 4, MAP_EDGE - 4, w - MAP_EDGE + 4, MAP_EDGE + nh + 4, fixed = true }
+    local nw, nh = size(p.newRun)
+    taken[#taken + 1] = { d.bw - MAP_EDGE - nw - 4 - cam.x, MAP_EDGE - 4 - cam.y, d.bw - MAP_EDGE + 4 - cam.x,
+        MAP_EDGE + nh + 4 - cam.y, fixed = true }
+    if ns.mapSel then
+        local ww, wh = size(p.whole)
+        taken[#taken + 1] = { MAP_EDGE - 4 - cam.x, MAP_EDGE - 4 - cam.y, MAP_EDGE + ww + 4 - cam.x,
+            MAP_EDGE + wh + 4 - cam.y, fixed = true }
     end
     -- The entrance or the way up at the start, the way down at the end.
     canvas.up:Hide(); canvas.door:Hide(); canvas.down:Hide()
@@ -3036,6 +3038,67 @@ fillMapPage = function()
         local x, y = at(v.finish[1], v.finish[2])
         fillLink(canvas.down, x, y, LINK_ICON.down, L.MAP_DOWN:format(ns.FloorName(view, v.down)), v.down,
             S.GOLD, taken)
+    end
+end
+
+fillMapPage = function()
+    local p, key = mapPage, ns.selected
+    local view = ns.MapView(key)
+    p.empty:SetShown(view == nil)
+    p.card:SetShown(view ~= nil)
+    if not view then return end
+    if ns.mapKey ~= key then ns.mapKey, ns.mapFloor, ns.mapSel = key, ns.MapFloor(view), nil end
+    local floor = math.min(ns.mapFloor or 1, #view)
+    local v = view[floor]
+    -- a picked boss of another floor (the floor was switched by its tab) is let go
+    if ns.mapSel then
+        local here
+        for _, s in ipairs(v.stops) do if s.npc == ns.mapSel then here = s end end
+        if not here then ns.mapSel = nil end
+    end
+    local bw, bh = tonumber((p.card.body:GetWidth())) or 0, tonumber((p.card.body:GetHeight())) or 0
+    bw, bh = math.max(bw, 200), math.max(bh, 160)
+    local bosses = {}
+    for _, b in ipairs(ns.Bosses(key)) do bosses[b.npc] = b end
+    local canvas = p.canvas
+    for i, s in ipairs(v.stops) do
+        local pin = canvas.pins[i] or mapPin(canvas)
+        canvas.pins[i] = pin
+        fillPin(pin, s, bosses[s.npc], key)
+    end
+    for i = #v.stops + 1, #canvas.pins do canvas.pins[i]:Hide() end
+    local faceOf = fillStrip(p, view, floor, bosses, key, bw)
+    for i, s in ipairs(v.stops) do
+        local f = faceOf[s]
+        if f then f.pin = canvas.pins[i] end
+    end
+    p.whole:SetShown(ns.mapSel ~= nil)
+    p.whole.plate:SetShown(ns.mapSel ~= nil)
+    -- The camera: the whole floor in the part above the strip, or closer on the picked boss.
+    local ah = bh - ns.STRIP.h - 16
+    local box = ns.MapBox(v)
+    local focus
+    if ns.mapSel then
+        for _, s in ipairs(v.stops) do if s.npc == ns.mapSel then focus = { s.x, s.y } end end
+    end
+    local cam = ns.MapCamera(bw, bh, ah, box, focus)
+    local base = ns.MapCamera(bw, bh, ah, box).s
+    p.drawn = { v = v, view = view, key = key, floor = floor, bw = bw, bh = bh, base = base }
+    local camKey = tostring(key) .. ":" .. floor .. ":" .. tostring(ns.mapSel) .. ":" .. bw .. "x" .. bh
+    local from = p.cam
+    local glide = from and p.camKey ~= camKey and p.camFloor == (tostring(key) .. ":" .. floor)
+    p.cam, p.camKey, p.camFloor = cam, camKey, tostring(key) .. ":" .. floor
+    if glide then
+        -- the map glides to the boss and back (calm: it stands there at once)
+        S.Tween(p, "camera", 0, 1, S.SLOW, function(t)
+            drawMap({ s = from.s + (cam.s - from.s) * t, x = from.x + (cam.x - from.x) * t,
+                y = from.y + (cam.y - from.y) * t, w = from.w + (cam.w - from.w) * t,
+                h = from.h + (cam.h - from.h) * t })
+        end)
+    else
+        local tw = rawget(p, "gulliTweens")
+        if type(tw) == "table" and tw.camera then tw.camera:SetScript("OnUpdate", nil) end
+        drawMap(cam)
     end
 end
 

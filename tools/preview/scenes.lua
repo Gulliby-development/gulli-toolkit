@@ -1214,10 +1214,11 @@ S.dungeonprep = {
         ns.NoteRunKill(644)
         ns.home = false; ns.selected = "DM"; ns.Toggle(); ns.ShowTab(5); ns.mapFloor = 1; ns.Refresh()
     end },
-    -- Floor 2 with the route list folded away.
-    mapwide = { spec = dpSpec, open = function(ns)
+    -- Mr. Smite picked in the strip: floor 2, the map closer on him.
+    mappick = { spec = dpSpec, open = function(ns)
         ns.NoteRunKill(644); ns.NoteRunKill(1763)
-        ns.home = false; ns.selected = "DM"; ns.Toggle(); ns.ShowTab(5); ns.db.mapRail = false; ns.mapFloor = 2; ns.Refresh()
+        ns.home = false; ns.selected = "DM"; ns.Toggle(); ns.ShowTab(5); ns.mapFloor = 1; ns.Refresh()
+        ns.MapClick(ns.MapView("DM"), 646); ns.Refresh()
     end },
     map2 = { spec = dpSpec, open = function(ns)
         ns.NoteRunKill(644); ns.NoteRunKill(1763)

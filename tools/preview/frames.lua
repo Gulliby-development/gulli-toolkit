@@ -600,6 +600,12 @@ local function texHtml(t, rect, prect)
     end
     -- A Dungeon Journal map: its source picture is the part of the texture the window shows.
     local mapArt = tostring(tex):match("Gulli%-DungeonPrep\\Maps\\(%w+)$")
+    if mapArt == "Sheet" then
+        -- the plain sheet round a map: a tile repeated as often as the texture's cut says
+        local tc = t.__tc or { 0, 1, 0, 1 }
+        return string.format('<div class="tx" style="%sbackground:url(\'file://%s/tools/preview/.cache/maps/Sheet.png\') 0 0/%.3f%% %.3f%% repeat"></div>',
+            box(rect, prect), os.getenv("PWD") or ".", 100 / math.max(0.01, tc[2] - tc[1]), 100 / math.max(0.01, tc[4] - tc[3]))
+    end
     if mapArt then
         -- the PNG copy of Maps/<KEY><floor>.tga (icons.sh), with the texture's cut
         local tc = t.__tc or { 0, 1, 0, 1 }

@@ -64,15 +64,16 @@ Owner's notes behind these rules: only the extra drawings are quieted. The water
 
 ## Build note (tools/dungeonprep/maps.py)
 
-The build cuts 56 px of frame off each side, scales the rest to the picture's height and lays it in the middle of a 2048x1024 flat sheet (`SHEET` #261b11 with grain). Outside the mask it keeps the sketches' linework (`LINE_K` 0.75, `LINE_RADIUS` 7, `DENSE_RADIUS`/`DENSE_AT` for big sketches, `LINE_FADE` 70 px to the cut); inside the mask the drawing at 108%. There is no soft edge and no vignette. A floor without its own name scroll gets one copied from another floor (`BANNER`), at its spot in `build_maps.LABELS`; keep that spot clear of the floor tabs and of New run at the top corners.
+The build cuts 56 px of frame off each side, scales the rest to the picture's height and lays it in the middle of a 2048x1024 flat sheet (`SHEET` #261b11 with grain). Outside the mask it keeps the sketches' linework (`LINE_K` 0.75, `LINE_RADIUS` 7, `DENSE_RADIUS`/`DENSE_AT` for big sketches, `LINE_FADE` 70 px to the cut); inside the mask the drawing at 108%. There is no soft edge and no vignette. A floor without its own name scroll gets one copied from another floor (`BANNER`), at its spot in `build_maps.LABELS`; keep that spot clear of Whole floor and New run at the top corners, and the floor's way off the bottom strip as far as the drawing lets it. The build also writes `Maps/Sheet.tga`, a 256 px tile of the same sheet that repeats without a seam: the addon lays it round the picture wherever the picture ends, at the picture's scale.
 
 ## The route on the map (drawn by the addon, never in the picture)
 
 - The route is a trail of round dots on a dark casing, never a glowing line: the walked way muted cream and thin, the way to the next boss the brightest blue and biggest, the rest pale blue, side ways and skipped ones grey (`INK` in `UI.lua`).
 - Large arrows only where a side way forks off the way still to go, and one where the way to the next boss begins (`forks` of `ns.MapView`, found from where each side way starts).
-- A boss is its picture in a ring of its state: killed green with a check, the next one blue and bigger, later ones pale, a rare or side boss grey and smaller; a boss of the order has its number in a small disc. The next boss's name stays on the map beside its pin, where it covers no other pin.
+- A boss is its picture in a ring of its state: killed green with a check, the next one blue and bigger, later ones pale, a rare or side boss grey and smaller; a boss of the order has its number in a small disc; the picked boss has a gold ring. No name stands on the map: it goes in the bubble over the strip.
 - The entrance and the stairs are round gold icons; their words only in the tooltip. The floor's name only on its scroll.
-- At the right, the route list: where the floor begins, the bosses in order with their state, the way down with the next floor's bosses; the next boss lit, a row lights its pin, a click opens the boss page; it folds away for a wide floor.
+- The map takes the whole card (2026-11-29: the route list beside it went, the map looked small). The tab opens on the whole floor, fitted into the part above the strip; a picked boss brings the map 1.7 times closer, the pins keep their size, the dots grow a little.
+- Over the bottom edge lies the boss strip: a dark pill per floor (the floor tab first, then round faces in route order joined by a thin line), the same rings as the pins; a floor that does not fit folds to its tab and killed/total. One name bubble over the picked face, else over the next boss. A row that is too long scrolls sideways with round arrows at its ends, never a fade at the edges.
 
 ## Files
 

@@ -216,16 +216,183 @@ function ns.FloorName(view, f)
     return (ns.L and ns.L.MAP_FLOOR or "Floor %d"):format(f)
 end
 
--- The route list beside the map (one floor): where the floor's way begins (the entrance or
--- the way up), its bosses and side stops in route order with their state, and the way down.
--- Each row: { kind = "door" | "up" | "down" | "boss" | "rare" | "optional", floor, stop }.
-function ns.MapRail(view, f)
-    local v = view and view[f]
-    if not v then return {} end
-    local rows = {}
-    if v.up then rows[#rows + 1] = { kind = "up", floor = v.up }
-    elseif v.start then rows[#rows + 1] = { kind = "door" } end
-    for _, s in ipairs(v.stops) do rows[#rows + 1] = { kind = s.kind, stop = s } end
-    if v.down then rows[#rows + 1] = { kind = "down", floor = v.down } end
-    return rows
+-- Where the game map's frame lies in the drawing (tools/dungeonprep/maps.py prints it), as
+-- shares of the picture, and the picture's size.
+ns.MAP_ART = { 0.1009, 0.8991, -0.0321, 1.0321 }
+ns.MAP_PIC_W, ns.MAP_PIC_H = 2048, 1024
+-- How much closer the map comes to a boss picked in the strip or on the map.
+ns.MAP_ZOOM = 1.7
+-- The space kept free around a floor's way in the whole-floor view, in pixels.
+ns.MAP_PAD = 22
+
+local function pic(fx, fy)
+    local a = ns.MAP_ART
+    return a[1] + fx * (a[2] - a[1]), a[3] + fy * (a[4] - a[3])
+end
+
+-- The part of a floor that holds something (its way, its stops, the ways off it and its
+-- name), as { x0, y0, x1, y1 } of the game map's frame.
+function ns.MapBox(v)
+    local x0, y0, x1, y1 = 1, 1, 0, 0
+    local function add(x, y)
+        if x < x0 then x0 = x end
+        if x > x1 then x1 = x end
+        if y < y0 then y0 = y end
+        if y > y1 then y1 = y end
+    end
+    for _, s in ipairs(v.segs or {}) do
+        for i = 1, #s.pts - 1, 2 do add(s.pts[i], s.pts[i + 1]) end
+    end
+    for _, s in ipairs(v.stops or {}) do add(s.x, s.y) end
+    if v.start then add(v.start[1], v.start[2]) end
+    if v.finish then add(v.finish[1], v.finish[2]) end
+    if v.label then
+        local half = (v.label[3] or 0.15) / 2
+        add(v.label[1] - half, v.label[2] - 0.03)
+        add(v.label[1] + half, v.label[2] + 0.03)
+    end
+    if x1 < x0 then return { 0, 0, 1, 1 } end
+    return { x0, y0, x1, y1 }
+end
+
+-- The camera over the drawing for a card of bw x bh whose top ah pixels are free (the boss
+-- strip lies over the rest): { s = scale, x, y = where the picture's corner lies, w, h }.
+-- Without a focus the floor's box fills the free part (owner's choice: the tab opens on the
+-- whole floor); with one ({ x, y } of the frame) the map is ns.MAP_ZOOM times closer and that
+-- point stands in the middle of the free part. The picture keeps covering the card wherever
+-- that leaves the box (or the focus) in view.
+function ns.MapCamera(bw, bh, ah, box, focus)
+    local W, H, pad = ns.MAP_PIC_W, ns.MAP_PIC_H, ns.MAP_PAD
+    local cover = math.max(bw / W, bh / H)
+    local u0, v0 = pic(box[1], box[2])
+    local u1, v1 = pic(box[3], box[4])
+    local s = math.min((bw - 2 * pad) / math.max(1, (u1 - u0) * W), (ah - 2 * pad) / math.max(1, (v1 - v0) * H),
+        cover * 2.5)
+    s = math.max(s, 0.05)
+    local cx, cy = (u0 + u1) / 2 * W, (v0 + v1) / 2 * H
+    if focus then
+        s = s * ns.MAP_ZOOM
+        local fu, fv = pic(focus[1], focus[2])
+        cx, cy = fu * W, fv * H
+    end
+    local cam = { s = s, w = W * s, h = H * s }
+    local x, y = bw / 2 - cx * s, ah / 2 - cy * s
+    local cxk, cyk = x, y
+    if cam.w >= bw then cxk = math.min(0, math.max(bw - cam.w, x)) end
+    if cam.h >= bh then cyk = math.min(0, math.max(bh - cam.h, y)) end
+    -- keep the cover only while what must show stays in the free part
+    local function inside(px, py)
+        if focus then
+            local fu, fv = pic(focus[1], focus[2])
+            local ax, ay = px + fu * W * s, py + fv * H * s
+            return ax >= pad and ax <= bw - pad and ay >= pad and ay <= ah - pad
+        end
+        return px + u0 * W * s >= pad / 2 - 0.5 and px + u1 * W * s <= bw - pad / 2 + 0.5
+            and py + v0 * H * s >= pad / 2 - 0.5 and py + v1 * H * s <= ah - pad / 2 + 0.5
+    end
+    if inside(cxk, y) then x = cxk end
+    if inside(x, cyk) then y = cyk end
+    cam.x, cam.y = x, y
+    return cam
+end
+
+-- A point of the frame in the picture's own pixels at the camera's scale (add cam.x, cam.y for
+-- the card).
+function ns.MapAt(cam, fx, fy)
+    local u, v = pic(fx, fy)
+    return u * ns.MAP_PIC_W * cam.s, v * ns.MAP_PIC_H * cam.s
+end
+
+-- The two clicks on a boss, on its face in the strip or its pin (owner's pick of 2026-11-29):
+-- the first shows it on the map (its floor, the map closer, a gold ring), the second on the
+-- same boss opens its page. Returns "show" or "page".
+function ns.MapClick(view, npc)
+    if ns.mapSel and ns.mapSel == npc then return "page" end
+    ns.mapSel = npc
+    for f, v in ipairs(view or {}) do
+        for _, s in ipairs(v.stops) do if s.npc == npc then ns.mapFloor = f end end
+    end
+    return "show"
+end
+
+-- A floor tab of the strip, or "Whole floor": the whole floor again, nothing picked.
+function ns.MapShowFloor(f)
+    if f then ns.mapFloor = f end
+    ns.mapSel = nil
+end
+
+-- The boss strip over the bottom of the map: one pill per floor, its tab first, then the
+-- faces of its stops in route order. All floors are open while they fit `room`; else only the
+-- shown floor's pill is, and the others fold to their tab and its count (owner's request of
+-- 2026-11-29: plan for five floors and twenty bosses). Sizes in pixels; a face's x is its
+-- middle in the row. Returns the groups and the row's width.
+ns.STRIP = { face = 34, next = 40, side = 26, gap = 12, tab = 52, count = 34, pad = 6, between = 10, arrow = 26, h = 56 }
+
+local function faceSize(s)
+    local st = ns.STRIP
+    if s.kind ~= "boss" then return st.side end
+    return s.state == "next" and st.next or st.face
+end
+ns.MapFaceSize = faceSize
+
+function ns.MapStrip(view, floor, room)
+    local st = ns.STRIP
+    local function build(all)
+        local groups, x = {}, 0
+        for f, v in ipairs(view or {}) do
+            local g = { floor = f, open = all or f == floor, faces = {}, killed = 0, bosses = 0, x = x }
+            for _, s in ipairs(v.stops) do
+                if s.kind == "boss" then
+                    g.bosses = g.bosses + 1
+                    if s.state == "done" then g.killed = g.killed + 1 end
+                end
+            end
+            local w = st.pad + st.tab
+            if g.open then
+                for _, s in ipairs(v.stops) do
+                    local size = faceSize(s)
+                    g.faces[#g.faces + 1] = { stop = s, size = size, x = x + w + st.gap + size / 2 }
+                    w = w + st.gap + size
+                end
+                w = w + st.gap
+            else
+                w = w + st.count
+            end
+            g.w = w + st.pad
+            groups[#groups + 1] = g
+            x = x + g.w + st.between
+        end
+        return groups, math.max(0, x - st.between)
+    end
+    local groups, width = build(true)
+    if width > room then groups, width = build(false) end
+    return groups, width
+end
+
+-- How far the strip's row is scrolled when it is wider than `room`: as `cur`, moved just
+-- enough to keep `at` (an x of the row) clear of the edges and their arrows.
+function ns.MapStripOffset(width, room, at, cur)
+    if width <= room then return 0 end
+    local off = cur or 0
+    if at then
+        local m = ns.STRIP.next + ns.STRIP.arrow
+        if at - off < m then off = at - m elseif at - off > room - m then off = at - room + m end
+    end
+    return math.max(0, math.min(width - room, off))
+end
+
+-- The x of the row the strip keeps in view: the picked boss, else the next one on the shown
+-- floor, else the shown floor's tab.
+function ns.MapStripFocus(groups, floor, sel)
+    local tab
+    for _, g in ipairs(groups) do
+        for _, f in ipairs(g.faces) do
+            if sel and f.stop.npc == sel then return f.x end
+        end
+        if g.floor == floor then
+            tab = g.x + ns.STRIP.pad + ns.STRIP.tab / 2
+            for _, f in ipairs(g.faces) do if f.stop.state == "next" then tab = f.x end end
+        end
+    end
+    return tab
 end
