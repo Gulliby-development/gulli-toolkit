@@ -134,9 +134,13 @@ end
 function Fake(spec)
     spec = spec or {}
     W.Base(spec)
+    W.spellNames = spec.spellNames
     W.profs, W.known, W.rep = spec.profs or {}, spec.known or {}, spec.rep or {}
     W.currency, W.items = spec.currency or {}, spec.items or {}
     W.pins, W.maps, W.notes, W.asked = {}, {}, {}, {}
+    W.shift, W.linked = false, {}
+    IsShiftKeyDown = function() return W.shift end
+    ChatFrameUtil = { InsertLink = function(link) W.linked[#W.linked + 1] = link; return true end }
     local order = {}
     for line in pairs(W.profs) do order[#order + 1] = line end
     table.sort(order)
@@ -151,9 +155,12 @@ function Fake(spec)
         return { reaction = r[1], currentStanding = r[2], name = "Faction" .. id }
     end }
     C_CurrencyInfo = { GetCurrencyInfo = function(id) return { quantity = W.currency[id] or 0, name = "Currency" .. id } end }
-    C_Spell = { GetSpellName = function(id) return "Spell" .. id end, GetSpellTexture = function(id) return "spell" .. id end }
+    C_Spell = { GetSpellName = function(id) return (W.spellNames and W.spellNames[id]) or ("Spell" .. id) end,
+                GetSpellTexture = function(id) return "spell" .. id end,
+                GetSpellLink = function(id) return "|Henchant:" .. id .. "|h[Spell" .. id .. "]|h" end }
     C_Item = {
         GetItemNameByID = function(id) return "Item" .. id end,
+        GetItemInfo = function(id) return "Item" .. id, "|Hitem:" .. id .. "|h[Item" .. id .. "]|h" end,
         GetItemIconByID = function(id) return "icon" .. id end,
         GetItemQualityByID = function() return 1 end,
         RequestLoadItemDataByID = function(id) W.asked[#W.asked + 1] = id end,

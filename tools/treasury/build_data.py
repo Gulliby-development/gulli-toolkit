@@ -30,11 +30,13 @@ Out comes ns.Data:
   unless the item is a pattern of a recipe above;
 - npc[key] = { name, map, x, y, side }: where a vendor stands. key is ATT's npc id, or the name for
   a CraftProfit vendor; map is a uiMapID, or minus an area id for a CraftProfit vendor;
-- names[item] = English name of a reputation item.
+- names[item] = English name of a reputation item;
+- fx[recipe spell] = the key of what an enchant gives (EFFECTS below), for its picture.
 
 A new faction needs nothing here when ATT lists it with a FACTION_ constant; one ATT names by a
 bare id gets its name in NAMES. A new slot gets its key in SLOTS (and its SLOT_<KEY> text in the
-addon), a new kind of reputation item its letter in ITEM_KINDS.
+addon), a new kind of reputation item its letter in ITEM_KINDS, a new effect of an enchant its
+words in EFFECTS (and its picture in the addon's ns.FX_ICON).
 """
 import csv
 import glob
@@ -64,8 +66,24 @@ CLASS_SLOT = {0: "use", 1: "bag", 5: "mat", 6: "ammo", 7: "mat", 11: "bag"}
 # "Enchant <what> - ..." -> slot key
 ENCHANT = (("2H Weapon", "twohand"), ("Two-Handed", "twohand"), ("Weapon", "weapon"), ("Chest", "chest"),
            ("Bracer", "wrist"), ("Gloves", "hands"), ("Boots", "feet"), ("Cloak", "back"),
-           ("Shield", "offhand"), ("Necklace", "neck"), ("Ring", "finger"), ("Helm", "head"),
-           ("Shoulder", "shoulder"), ("Legs", "legs"), ("Belt", "waist"))
+           ("Shield", "offhand"), ("Off-Hand", "offhand"), ("Off Hand", "offhand"), ("Necklace", "neck"),
+           ("Ring", "finger"), ("Helm", "head"), ("Shoulder", "shoulder"), ("Legs", "legs"), ("Belt", "waist"))
+# "Enchant <what> - <effect>": words of the effect -> its key (the addon's ns.FX_ICON has a
+# picture per key, since the game shows every enchant with the same one). The first match wins,
+# so the longer words stand before the shorter ones; an effect no row knows has no key.
+EFFECTS = (("winter", "frost"), ("fire resist", "fire_res"), ("frost resist", "frost_res"),
+           ("nature resist", "nature_res"), ("shadow resist", "shadow_res"), ("resist", "resist"),
+           ("fire power", "fire"), ("frost power", "frost"), ("shadow power", "shadow"), ("holy power", "holy"),
+           ("arcane power", "arcane"), ("natural power", "nature"), ("healing", "healing"),
+           ("spell power", "spell"), ("spellpower", "spell"), ("spellblast", "spell"), ("sorcerer", "spell"),
+           ("mana", "mana"), ("wisdom", "mana"), ("agility", "agility"), ("stamina", "stamina"),
+           ("strength", "strength"), ("intellect", "intellect"), ("spirit", "spirit"), ("stats", "stats"),
+           ("crusader", "crusader"), ("fiery", "fiery"), ("icy", "icy"), ("lifesteal", "lifesteal"),
+           ("unholy", "unholy"), ("slay", "slay"), ("critical", "crit"), ("speed", "speed"), ("haste", "haste"),
+           ("skinning", "skinning"), ("mining", "mining"), ("herbalism", "herbalism"), ("fishing", "fishing"),
+           ("riding", "riding"), ("threat", "threat"), ("stealth", "stealth"), ("subtlety", "subtlety"),
+           ("dodge", "dodge"), ("absorption", "absorb"), ("deflect", "deflect"), ("block", "block"),
+           ("defense", "armor"), ("protection", "armor"), ("striking", "strike"), ("impact", "strike"))
 KINDS = {"starter": 1, "trainer": 2, "vendor": 3, "rep": 4, "quest": 5, "drop": 6, "other": 7}
 # what a reputation item is: recipe, mount, pet, toy, gear, bag, other
 ITEM_KINDS = ("r", "m", "p", "t", "g", "b", "o")
@@ -394,6 +412,17 @@ def enchant_slot(name):
     return "misc"
 
 
+def enchant_effect(name):
+    """The key of what an enchant gives, from its English name; None for anything else."""
+    m = re.match(r"Enchant .+? - (.+)$", name or "")
+    if m:
+        effect = m.group(1).lower()
+        for word, key in EFFECTS:
+            if word in effect:
+                return key
+    return None
+
+
 def read_book():
     out = {}
     line = None
@@ -458,7 +487,7 @@ def build(att):
             if not old or row[1] < old[1]:
                 rep_of[item] = (fid, row[1])
 
-    recipes, pat, by_pattern, npcs = {}, {}, {}, {}
+    recipes, pat, by_pattern, npcs, fx = {}, {}, {}, {}, {}
     for line in LINES:
         rows = []
         for b in book.get(line, []):
@@ -493,6 +522,8 @@ def build(att):
                 if pattern:
                     by_pattern[pattern] = (line, spell)
             slot = slot_of(item, table) if item else enchant_slot(w.get("name"))
+            if not item and enchant_effect(w.get("name")):
+                fx[spell] = enchant_effect(w.get("name"))
             rows.append([spell, item, count, learn, yellow, grey, SLOTS.index(slot) + 1, KINDS[kind], ref] + b[8:])
         recipes[line] = rows
 
@@ -537,10 +568,10 @@ def build(att):
         side = SIDE.get(fid) or (sides.pop() if len(sides) == 1 else "")
         factions.append((fid, faction_names.get(fid, "Faction %d" % fid), side, group(fid)))
     factions.sort(key=lambda f: (order[f[3]], -len(rep[f[0]]), f[1]))
-    return recipes, pat, factions, rep, npcs, names
+    return recipes, pat, factions, rep, npcs, names, fx
 
 
-def lua(recipes, pat, factions, rep, npcs, names):
+def lua(recipes, pat, factions, rep, npcs, names, fx):
     out = [
         "-- Generated by tools/treasury/build_data.py from the WoW Forever profession pages of Wowhead,",
         "-- the QuestieDB Forever data (GPLv3, https://github.com/Questie/QuestieDB) as Craft Profit",
@@ -578,6 +609,9 @@ def lua(recipes, pat, factions, rep, npcs, names):
     out.append("}, names = {")
     for k in sorted(names):
         out.append("[%d]=%s," % (k, quote(names[k])))
+    out.append("}, fx = {")
+    for k in sorted(fx):
+        out.append("[%d]=%s," % (k, quote(fx[k])))
     out.append("} }")
     return "\n".join(out) + "\n"
 
@@ -585,14 +619,14 @@ def lua(recipes, pat, factions, rep, npcs, names):
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
-    recipes, pat, factions, rep, npcs, names = build(sys.argv[1])
+    recipes, pat, factions, rep, npcs, names, fx = build(sys.argv[1])
     total = sum(len(v) for v in recipes.values())
     items = sum(len(v) for v in rep.values())
     if total < 1500 or len(factions) < 20 or items < 300:
         sys.exit("too little data (%d recipes, %d factions, %d reputation items): are the inputs right?"
                  % (total, len(factions), items))
     with open(OUT, "w", encoding="utf-8", newline="\n") as f:
-        f.write(lua(recipes, pat, factions, rep, npcs, names))
+        f.write(lua(recipes, pat, factions, rep, npcs, names, fx))
     print("%d recipes, %d factions with %d items, %d places -> %s" % (total, len(factions), items, len(npcs), OUT))
 
 

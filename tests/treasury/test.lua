@@ -401,50 +401,297 @@ test("every profession at once: one list, the same filters, sorted by skill", fu
     assert(lines[ENCHANTING] and lines[TAILORING], "bracers and their enchants from several professions")
 end)
 
-test("the list: only the lines in view have frames, two cells a line, and it scrolls", function()
+test("the list: blocks of three cells a line, frames only for what is in sight, and it scrolls", function()
     Fake({ faction = "Alliance", profs = { [TAILORING] = 200 }, rep = { [CAMP_A] = { 5, 4000 } } })
     local ns = Load()
     ns.Toggle()
     ns.PickLine(0)
-    local _, P, _, drops = ns.Parts()
-    local g = P.grid
+    local _, P, _, drops, _, insp = ns.Parts()
+    local g = P.list
     assert(#P.views > 1000, "the whole book is listed")
-    eq(#g.lines, math.ceil(#P.views / 2), "two cells a line")
-    eq(#g.slots, g:Rows(), "frames only for the lines in view")
-    assert(#g.slots < 60, "a screen of frames, not one per recipe")
-    eq(g.slots[1].cells[1].view, P.views[1], "the first cell")
-    eq(g.slots[1].cells[2].view, P.views[2], "the second cell beside it")
-    g:Scroll(5)
-    eq(g.offset, 5, "scrolled")
-    eq(g.slots[1].cells[1].view, P.views[11], "the same frames show later lines")
+    assert(#P.blocks > 5, "in blocks by slot")
+    local n = 0
+    for _, b in ipairs(P.blocks) do
+        n = n + #b.views
+        eq(b.lines, math.ceil(#b.views / 3), "three cells a line")
+        assert(b.title and b.title ~= "", "a block has a head")
+    end
+    eq(n, #P.views, "every row is in one block")
+    assert(g.shown > 0 and g.shown < 120, "a screen of cells, not one per recipe: " .. g.shown)
+    assert(#g.cells < 120, "the pool stays small")
+    eq(g.cells[1].view, P.views[1], "the first cell")
+    eq(g.cells[2].view, P.views[2], "the second cell beside it")
+    g:Scroll(300)
+    eq(g.offset, 300, "scrolled by pixels")
+    assert(g.cells[1].view ~= P.views[1], "the same frames show later rows")
     g:Scroll(1e9)
-    eq(g.offset, #g.lines - g:Rows(), "never past the end")
-    -- a click chooses the row for the strip
-    local cell = g.slots[1].cells[1]
-    cell:GetScript("OnClick")(cell)
-    eq(P.selected, cell.view.key, "chosen")
-    eq(P.strip.shown.key, P.selected, "the strip shows it")
-    local facts = ns.FactsOf(P.strip.shown)
-    assert(#facts >= 4, "its facts")
-    -- the drop-down lists: every profession, the slots with their counts, the states
+    eq(g.offset, g.total - g:ViewH(), "never past the end")
+    assert(#g.cells < 120, "still a small pool")
+    g:Scroll(0)
+    -- a click opens the row in the panel under the list, a second one closes it
+    local cell = g.cells[1]
+    local view, before = cell.view, g:ViewH()
+    cell:GetScript("OnClick")(cell, "LeftButton")
+    eq(P.selected, view.key, "chosen")
+    eq(insp.shown.key, view.key, "the panel shows it")
+    assert(#ns.InspectFacts(insp.shown) >= 2, "its facts")
+    assert(g:ViewH() < before, "the panel takes room from the list")
+    ns.ClickRow(P, view, "LeftButton")
+    eq(P.selected, nil, "a second click closes it")
+    eq(rawget(insp, "shown"), nil, "the panel is gone")
+    -- the right button is the wish, Shift sends a link to the chat
+    ns.ClickRow(P, view, "RightButton")
+    assert(ns.Wished(view.recipe), "a right-click wishes it")
+    eq(P.selected, nil, "and chooses nothing")
+    ns.ClickRow(P, view, "RightButton")
+    assert(not ns.Wished(view.recipe), "again takes the wish away")
+    W.shift = true
+    ns.ClickRow(P, view, "LeftButton")
+    W.shift = false
+    eq(#W.linked, 1, "a Shift-click links it")
+    eq(P.selected, nil, "and chooses nothing")
+    -- the drop-down lists: every profession, the states
     local items = drops[1].items()
     eq(#items, #ns.Data.lines + 1, "all professions and each one")
     assert(items[1].on, "all professions is chosen")
     items[1 + 3].pick()
     local _, P2 = ns.Parts()
     eq(P2.line, ns.Data.lines[3], "a pick changes the profession")
-    assert(#drops[2].items() > 2, "the slots")
-    eq(#drops[3].items(), #ns.FILTERS, "the states")
+    eq(#drops[2].items(), #ns.FILTERS, "the states")
+    eq(drops[3], nil, "the slot is no drop-down list any more")
     ns.OpenMenu(drops[2], drops[2].items())
     ns.CloseMenu()
-    -- a faction's ladder: heads take a whole line
+end)
+
+test("the slot chips: all and each slot with its count, a pick cuts the list into tiers", function()
+    Fake({ faction = "Alliance", profs = { [ENCHANTING] = 150 } })
+    local ns = Load()
+    ns.Toggle()
+    ns.PickLine(ENCHANTING)
+    local _, P = ns.Parts()
+    local chips = P.chips.items
+    assert(P.chipsOn and #chips > 3, "the chips show")
+    assert(chips[1].all and chips[1].on, "All is chosen at first")
+    eq(chips[1].count, #P.views, "with the count of the whole list")
+    assert(P.chips.level >= 1 and P.chips.level <= 4, "a fit level")
+    local wrist = find(chips, function(c) return c.key == "wrist" end)
+    assert(wrist and wrist.count > 3, "the bracer enchants")
+    wrist.pick()
+    eq(P.slot, "wrist", "picked")
+    eq(#P.views, wrist.count, "only that slot")
+    local tiers = {}
+    for _, b in ipairs(P.blocks) do
+        tiers[#tiers + 1] = b.title
+        for _, v in ipairs(b.views) do eq(v.recipe.slot, "wrist", "a bracer enchant") end
+    end
+    assert(#tiers >= 2, "by skill tier: " .. table.concat(tiers, ", "))
+    assert(find(P.chips.items, function(c) return c.key == "wrist" end).on, "the chip is lit")
+    P.chips.items[1].pick()
+    eq(P.slot, nil, "All goes back")
+    -- a state filter that leaves the slot empty goes back to every slot
+    ns.PickSlot("wrist")
+    ns.SetPref("filter", "can")
+    local _, P2 = ns.Parts()
+    assert(P2.slot == nil or #P2.views > 0, "never an empty slot")
+    ns.SetPref("filter", "all")
+end)
+
+test("blocks: by slot, by tier for one slot, by profession for a search or every profession", function()
+    Fake({ faction = "Alliance", profs = { [TAILORING] = 200 } })
+    local ns = Load()
+    eq(ns.BlockMode(TAILORING, nil, ""), "slot", "a profession: by slot")
+    eq(ns.BlockMode(TAILORING, "chest", ""), "tier", "one slot: by tier")
+    eq(ns.BlockMode(0, "chest", ""), "line", "every profession and a slot: by profession")
+    eq(ns.BlockMode(TAILORING, nil, "silk"), "line", "a search: by profession")
+    eq(ns.TierOf(1), "apprentice")
+    eq(ns.TierOf(75), "apprentice")
+    eq(ns.TierOf(76), "journeyman")
+    eq(ns.TierOf(225), "expert")
+    eq(ns.TierOf(300), "artisan")
+    eq(ns.TierOf(301), "master")
+    local rows = ns.Recipes(TAILORING, {})
+    local n, last = 0, 0
+    for _, b in ipairs(ns.RecipeBlocks(rows, "slot")) do
+        eq(b.kind, "slot")
+        local at = find(ns.Data.slots, function(k) return k == b.key end)
+        assert(at, "a known slot")
+        for _, r in ipairs(b.rows) do eq(r.slot, b.key, "its rows") end
+        n = n + #b.rows
+        local i = 0
+        for j, k in ipairs(ns.Data.slots) do if k == b.key then i = j end end
+        assert(i > last, "in window order")
+        last = i
+    end
+    eq(n, #rows, "no row is lost")
+    local tiers = ns.RecipeBlocks(rows, "tier")
+    assert(#tiers >= 3, "tiers")
+    local top = 1e9
+    for _, b in ipairs(tiers) do
+        assert(b.from < top, "the highest tier first")
+        top = b.from
+        for _, r in ipairs(b.rows) do
+            assert(r.learn >= b.from or b.key == "apprentice", "above the tier's start")
+            if b.to then assert(r.learn <= b.to, "under the next tier") end
+        end
+    end
+    local all = ns.Recipes(0, { slot = "chest" })
+    local lines = ns.RecipeBlocks(all, "line", TAILORING)
+    eq(lines[1].key, TAILORING, "the chosen profession leads")
+    assert(#lines > 1, "then the others")
+    -- known recipes are counted per block
+    local trained = find(rows, function(r) return r.state == "known" end)
+    if trained then
+        local b = find(ns.RecipeBlocks(rows, "slot"), function(x) return x.key == trained.slot end)
+        assert(b.known > 0, "the block counts what is known")
+    end
+end)
+
+test("short names: an enchant drops the words its block's head says", function()
+    Fake({ faction = "Alliance", profs = { [ENCHANTING] = 300 },
+           spellNames = { [7418] = "Enchant Bracer - Minor Health", [7420] = "Enchant Chest - Minor Health",
+                          [1219577] = "Enchant Off-Hand - Intellect" } })
+    local ns = Load()
+    local rest, prefix = ns.NameParts("Enchant Bracer - Minor Health")
+    eq(rest, "Minor Health")
+    eq(prefix, "Enchant Bracer")
+    rest, prefix = ns.NameParts("Chant de bracelets : Vie mineure")
+    eq(rest, "Vie mineure", "a colon")
+    rest, prefix = ns.NameParts("Чары для наручей (Здоровье)")
+    eq(rest, "Здоровье", "brackets")
+    rest, prefix = ns.NameParts("Runecloth Bag")
+    eq(rest, "Runecloth Bag", "a plain name stays whole")
+    eq(prefix, nil)
+    local r = ns.bySpell[7418]
+    assert(ns.IsEnchant(r), "an enchant")
+    local name, extra = ns.ShortName(r, "Enchant Bracer")
+    eq(name, "Minor Health", "the shared beginning is gone")
+    eq(extra, nil)
+    name, extra = ns.ShortName(r, false)
+    eq(name, "Minor Health")
+    eq(extra, ns.L.SLOT_WRIST, "without a slot's list the slot is named")
+    name, extra = ns.ShortName(ns.bySpell[1219577], "Enchant Shield")
+    eq(name, "Intellect")
+    eq(extra, "Off-Hand", "the words that differ stay")
+    eq(ns.MainPrefix({ r }), "Enchant Bracer", "the beginning most rows share")
+    -- an item recipe keeps its name
+    local bag = find(ns.lineRows[TAILORING], function(x) return x.item > 0 end)
+    name, extra = ns.ShortName(bag, "Enchant Bracer")
+    eq(name, ns.RecipeName(bag))
+    eq(extra, nil)
+    -- the window shows the short name, the panel the full one
+    ns.Toggle()
+    ns.PickLine(ENCHANTING)
+    ns.PickSlot("wrist")
+    local _, P, _, _, _, insp = ns.Parts()
+    local v = find(P.views, function(x) return x.recipe.spell == 7418 end)
+    ns.ClickRow(P, v, "LeftButton")
+    assert(not v.label:find("Enchant Bracer", 1, true), "the row: " .. v.label)
+    assert(v.label:find("Minor Health", 1, true), "what it gives")
+    assert(v.full:find("Enchant Bracer", 1, true), "the panel keeps the whole name")
+    eq(insp.shown.key, v.key)
+    assert(insp.shown.full:find("Enchant Bracer", 1, true), "the whole name in the panel")
+end)
+
+test("enchants: an icon by what they give, the off hand a slot of its own", function()
+    Fake({ faction = "Alliance" })
+    local ns = Load()
+    local n = 0
+    for spell, fx in pairs(ns.Data.fx) do
+        n = n + 1
+        assert(ns.FX_ICON[fx], "an icon for " .. fx)
+        local r = ns.bySpell[spell]
+        assert(r and ns.IsEnchant(r), "an enchant: " .. spell)
+        eq(ns.RecipeIcon(r), ns.FX_ICON[fx], "its icon")
+    end
+    assert(n > 100, "most enchants have one: " .. n)
+    for _, spell in ipairs({ 1219577, 1219578, 1219579 }) do
+        eq(ns.bySpell[spell].slot, "offhand", "an off-hand enchant")
+    end
+    assert(ns.SLOT_ICON.offhand and ns.L.SLOT_OFFHAND, "the slot has its icon and name")
+    for _, t in ipairs(ns.TIERS) do assert(ns.L["TIER_" .. t.key:upper()], "a tier's name") end
+end)
+
+test("marks: a state shows by its shape, and the legend names what the rows show", function()
+    Fake({ faction = "Alliance", profs = { [TAILORING] = 200 }, rep = { [CAMP_A] = { 5, 4000 } } })
+    local ns = Load()
+    eq(ns.MarkOf("known"), "check")
+    eq(ns.MarkOf("have"), "check")
+    eq(ns.MarkOf("alt"), "check")
+    eq(ns.MarkOf("can"), "dot")
+    eq(ns.MarkOf("skill"), "ring")
+    eq(ns.MarkOf("rep"), "ring")
+    eq(ns.MarkOf("cost"), "ring")
+    eq(ns.MarkOf("hunt"), nil, "nothing to say about a drop")
+    eq(ns.MarkOf("noprof"), nil)
+    ns.Toggle()
+    ns.PickLine(TAILORING)
+    local _, P = ns.Parts()
+    local texts = {}
+    for _, e in ipairs(P.legend.entries) do if e.text then texts[e.text] = true end end
+    assert(texts[ns.L.S_KNOWN] and texts[ns.L.S_CAN] and texts[ns.L.LEG_LOCKED], "the three marks are always named")
+    -- a search looks through every profession
+    ns.SetFind("Spell")
+    local _, F = ns.Parts()
+    local lines = {}
+    for _, v in ipairs(F.views) do lines[v.recipe.line] = true end
+    assert(lines[TAILORING] and lines[ENCHANTING] and lines[ALCHEMY], "every profession")
+    eq(F.blocks[1].title, ns.LineName(TAILORING), "the chosen profession's block first")
+    ns.SetFind("no such thing at all")
+    eq(#F.views, 0, "nothing")
+    ns.SetFind("")
+end)
+
+test("a faction: a block per standing, open, next and closed, and the wish list with its notes", function()
+    Fake({ faction = "Alliance", profs = { [TAILORING] = 200 }, rep = { [CAMP_A] = { 5, 4000 } } })
+    local ns = Load()
     ns.ShowPage(2)
     ns.PickFaction(CAMP_A)
-    local _, R, _, d2 = ns.Parts()
-    assert(R.grid.lines[1].head, "a standing's head on its own line")
+    local _, R, _, drops = ns.Parts()
+    assert(#R.blocks >= 3, "a block per standing")
+    local open = find(R.blocks, function(b) return b.rmark == "check" end)
+    local nxt = find(R.blocks, function(b) return b.share ~= nil end)
+    local closed = find(R.blocks, function(b) return b.rmark == "lock" end)
+    assert(open and open.right == ns.L.BAND_OPEN, "an open standing")
+    assert(nxt and nxt.accent, "the next one with its bar")
+    assert(closed and closed.dimmed, "a closed one, dim with a padlock")
+    for _, b in ipairs(R.blocks) do
+        assert(b.disc, "a standing's disc")
+        for _, v in ipairs(b.views) do assert(v.entry, "a faction's item") end
+    end
+    assert(R.chipsOn, "the pattern professions as chips")
+    local chip = find(R.chips.items, function(c) return c.key == TAILORING end)
+    assert(chip, "tailoring patterns")
+    chip.pick()
+    eq(R.line, TAILORING)
+    for _, v in ipairs(R.views) do eq(v.entry.line, TAILORING, "only its patterns") end
+    R.chips.items[1].pick()
+    eq(R.line, nil)
     local heads = 0
-    for _, it in ipairs(d2[1].items()) do if it.head then heads = heads + 1 end end
+    for _, it in ipairs(drops[1].items()) do if it.head then heads = heads + 1 end end
     assert(heads >= 2, "the factions in groups")
+    -- the wish list: empty with a way to the professions, then blocks by what a wish waits for
+    ns.ShowPage(3)
+    local _, Wp = ns.Parts()
+    eq(#Wp.views, 0, "empty")
+    assert(Wp.empty:IsShown(), "the empty state")
+    local _, r = campRecipe(ns, CAMP_A, 5)
+    local _, far = campRecipe(ns, CAMP_A, 7)
+    ns.SetWish(r, true)
+    if far then ns.SetWish(far, true) end
+    ns.Refresh()
+    assert(#Wp.views >= 1, "the wishes")
+    for _, v in ipairs(Wp.views) do
+        assert(v.note and v.note ~= "", "a wish says what it waits for")
+    end
+    if far then
+        local list = ns.Wishes()
+        local w = find(list, function(x) return x.recipe == far end)
+        local note = ns.WishNote(w)
+        assert(note:find(ns.StandingName(7), 1, true), "the standing still to reach: " .. note)
+    end
+    Wp.empty.go:GetScript("OnClick")(Wp.empty.go)
+    local _, back = ns.Parts()
+    assert(back.list and back.cols == 3, "the button leads to the professions")
 end)
 
 test("the factions: the trade camp first with a star, crafting, world, PvP and cities, high level first", function()
