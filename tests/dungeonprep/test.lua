@@ -1827,6 +1827,21 @@ test("the map: the run's kills cut the route into done, skipped, next and later 
     eq(ns.MapView("RFC", {})[1].title, "Ragefire Chasm")
     eq(ns.MapView("THANES", {})[1].title, "The Hall of Thanes")
     eq(ns.MapView("DM", {})[1].title, nil)
+    -- Blackmaw's way goes back and forth (1, 2, 1, 3, 5, 6, 5, 4, 3): every floor has a way to
+    -- each floor it meets, and the first floor's start is the door.
+    local bm = ns.MapView("BLACKMAW", {})
+    eq(#bm, 6)
+    local to = {}
+    for f = 1, 6 do
+        to[f] = {}
+        for _, l in ipairs(bm[f].links) do if l.to then to[f][l.to] = true end end
+    end
+    assert(to[1][2] and to[1][3] and to[2][1] and to[3][1] and to[3][5] and to[5][6] and to[6][5]
+        and to[5][4] and to[4][3], "Blackmaw links every pair of floors it walks between")
+    local door = false
+    for _, l in ipairs(bm[1].links) do door = door or l.door end
+    assert(door, "Blackmaw's first floor has its door")
+    eq(ns.MapView("BLACKMAW", {})[2].title, nil)
     -- Nothing killed: the first boss is next, the rest later, the side ways off the route.
     local v = ns.MapView("DM", {})
     eq(#v, 2)

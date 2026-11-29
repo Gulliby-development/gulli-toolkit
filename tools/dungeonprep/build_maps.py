@@ -24,9 +24,8 @@ MAPS = {
     "RFC": ("ragefire", [213]),
     "THANES": ("hallofthanes", [1030651]),
     "LORDAERON": ("ruinsoflordaeron", [1029991]),
+    "BLACKMAW": ("blackmawhold", [1029741, 1029742, 1029743, 1029744, 1029745, 1029746]),
 }
-# not yet in the game: floors 2 to 6 still wait for their drawings
-LATER = {"BLACKMAW": ("blackmawhold", [1029741, 1029742, 1029743, 1029744, 1029745, 1029746])}
 # where each floor's name goes, on the name scroll of its drawing: x, y and the room for the
 # name, 0..1 of the frame; maps.py draws a scroll there when the drawing has none. Keep it clear
 # of the floor tabs (top left) and New run (top right).
@@ -35,7 +34,7 @@ LABELS = {
     "RFC": [(0.32, 0.098, 0.24)],
     "THANES": [(0.79, 0.9, 0.27)],
     "LORDAERON": [(0.79, 0.9, 0.27)],
-    "BLACKMAW": [(0.79, 0.9, 0.27)] * 6,
+    "BLACKMAW": [(0.79, 0.9, 0.27)] * 4 + [(0.84, 0.9, 0.27), (0.79, 0.9, 0.27)],
 }
 # a boss ForeverDungeonRoutes names otherwise than the game (its note says "Called X in the game")
 ALIASES = {"Infurnus": "Magmatus", "The Butcher": "The Baron"}
