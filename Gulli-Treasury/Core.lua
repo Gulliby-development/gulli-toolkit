@@ -39,6 +39,27 @@ ns.REP_AT = { [4] = 0, [5] = 3000, [6] = 9000, [7] = 21000, [8] = 42000 }
 -- States that mean the character has it already.
 ns.GOT = { known = true, have = true }
 
+-- The groups of the reputations page, in window order (owner's request of 2026-11-29): the
+-- player's favourites, the trade camps, the reputations of level 55 and up, those of the levels
+-- before, then PvP and the cities.
+ns.REP_GROUPS = { "fav", "craft", "high", "level", "pvp", "city" }
+-- The main reputation: the trade camp of each side, raised by Craftsman's Writs. A favourite
+-- until the player takes its star off.
+ns.MAIN_FACTIONS = { [2586] = true, [2587] = true }
+-- A faction's group and the character level where it is raised (about, from its quests and
+-- rewards). The level orders a group, highest first. A faction not here goes to "level", or
+-- to "city" when Data.lua puts it there.
+ns.REP_INFO = {
+    [2586] = { "craft", 60 }, [2587] = { "craft", 60 },
+    [609] = { "high", 60 }, [529] = { "high", 60 }, [589] = { "high", 60 },
+    [2765] = { "high", 58 }, [2747] = { "high", 57 }, [576] = { "high", 55 },
+    [2827] = { "level", 45 }, [87] = { "level", 45 }, [93] = { "level", 42 }, [2799] = { "level", 40 },
+    [2798] = { "level", 40 }, [2740] = { "level", 38 }, [92] = { "level", 38 }, [21] = { "level", 35 },
+    [2787] = { "level", 33 }, [470] = { "level", 25 }, [2758] = { "level", 15 },
+    [729] = { "pvp", 60 }, [730] = { "pvp", 60 }, [510] = { "pvp", 50 }, [509] = { "pvp", 50 },
+    [889] = { "pvp", 40 }, [890] = { "pvp", 40 },
+}
+
 -- Game API wrappers -----------------------------------------------------------------------------
 
 local CI = C_Item or {}
@@ -505,11 +526,35 @@ function ns.RepState(e)
     return "can"
 end
 
--- The factions of the player's side, in window order, each with its standing and how many of
--- its items can be taken now.
+-- Favourite factions: ns.db.fav[id] is true or false once the player set it; a main faction
+-- is a favourite until then.
+function ns.IsFav(id)
+    local v = ns.db and ns.db.fav and ns.db.fav[id]
+    if v == nil then return ns.MAIN_FACTIONS[id] == true end
+    return v
+end
+function ns.SetFav(id, on)
+    ns.db.fav = ns.db.fav or {}
+    ns.db.fav[id] = on and true or false
+    ns.Invalidate()
+    if ns.Refresh then ns.Refresh() end
+end
+
+-- A faction's group of ns.REP_GROUPS (without the favourites) and its level.
+function ns.RepGroup(id)
+    local info = ns.REP_INFO[id]
+    if info then return info[1], info[2] end
+    local f = ns.factionRow[id]
+    return (f and f[4] == "city") and "city" or "level", 0
+end
+
+-- The factions of the player's side, in window order, each with its standing, its group and
+-- how many of its items can be taken now.
 function ns.Factions()
     return ns.Cached("factions", function()
         local out, mine = {}, side()
+        local rank = {}
+        for i, g in ipairs(ns.REP_GROUPS) do rank[g] = i end
         for _, f in ipairs(ns.Data.factions) do
             if f[3] == "" or mine == "" or f[3] == mine then
                 local st = ns.Standing(f[1])
@@ -518,10 +563,20 @@ function ns.Factions()
                     n = n + 1
                     if ns.RepState(e) == "can" then can = can + 1 end
                 end
-                out[#out + 1] = { id = f[1], name = st.name, group = f[4], reaction = st.reaction,
+                local group, level = ns.RepGroup(f[1])
+                local fav = ns.IsFav(f[1])
+                out[#out + 1] = { id = f[1], name = st.name, group = fav and "fav" or group, level = level,
+                                  main = ns.MAIN_FACTIONS[f[1]] == true, fav = fav, reaction = st.reaction,
                                   earned = st.earned, met = st.met, count = n, can = can }
             end
         end
+        table.sort(out, function(a, b)
+            if a.group ~= b.group then return rank[a.group] < rank[b.group] end
+            if a.main ~= b.main then return a.main end
+            if a.level ~= b.level then return a.level > b.level end
+            if a.count ~= b.count then return a.count > b.count end
+            return a.name < b.name
+        end)
         return out
     end)
 end
@@ -718,6 +773,7 @@ end
 
 function ns.Reset()
     for k, v in pairs(ns.DEFAULTS) do ns.db[k] = v end
+    ns.db.fav = {}
     ns.cdb.want = {}
     ns.Invalidate()
     if ns.Refresh then ns.Refresh() end
@@ -765,6 +821,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
             if ns.db[k] == nil then ns.db[k] = v end
         end
         ns.db.chars = ns.db.chars or {}
+        ns.db.fav = ns.db.fav or {}
         ns.cdb.want = ns.cdb.want or {}
         for _, e in ipairs(EVENTS) do
             local ok = not (C_EventUtils and C_EventUtils.IsEventValid) or C_EventUtils.IsEventValid(e)

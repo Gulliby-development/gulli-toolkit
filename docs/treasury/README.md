@@ -24,6 +24,8 @@ Treasury is a catalog for WoW Forever. It shows what the game gives outside the 
 - **What stands in your way.** Each line says it in a word: learned, can get now, needs skill 250, needs Honored, no profession. Another character of yours that knows the recipe is named too.
 - **Skill levels on the mouse.** Point at a recipe: the tooltip shows the skill to learn it and where it turns yellow, green and grey.
 - **Reputations as a ladder.** Pick a faction and see what it gives at Neutral, Friendly, Honored, Revered and Exalted. A line marks where you are now and how much is left to the next standing.
+- **Factions in groups.** The list starts with your favourites. Then come the trade camps, the factions of level 55 and up, the ones for levelling, PvP and the cities. Higher levels stand higher in each group.
+- **Favourites.** Press the star over a faction's ladder to keep it at the top. The trade camp of your side is a favourite from the start.
 - **The trade camp by profession.** The Azeroth Commerce Authority and Durotar Supply and Logistics sell hundreds of patterns for Merchant's Favor. The icons over the list show only the patterns of one profession.
 - **Three quick filters.** **All**, **Missing** (what you do not have) and **Can get now**. The search finds a recipe or a reward by its name.
 - **Wish list.** Press **Want** on anything. The **Wish list** page sorts your wishes: can get now, needs skill or reputation, to find, and what you have by now.
@@ -45,7 +47,7 @@ Treasury works on its own. With the Gulli Toolkit hub it also shows in `/gulli`.
 3. On **Reputations**, pick a faction to see its ladder.
 4. Press **Want** on what you are after, and look at the **Wish list** from time to time.
 
-`/gtr rep` opens the reputations, `/gtr want` the wish list, `/gtr reset` clears the wish list and the filter.
+`/gtr rep` opens the reputations, `/gtr want` the wish list, `/gtr reset` clears the wish list, the filter and the favourites (the trade camp gets its star back).
 
 ## FAQ
 

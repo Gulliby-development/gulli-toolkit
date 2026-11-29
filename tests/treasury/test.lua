@@ -50,7 +50,8 @@ test("the data: every recipe has a slot, a kind and levels; every faction item a
         assert(ns.T.en["SRC_" .. kind:upper()], "text of kind " .. kind)
     end
     for _, f in ipairs(D.factions) do
-        assert(ns.T.en["GROUP_" .. f[4]:upper()], "group text " .. f[4])
+        local group = ns.RepGroup(f[1])
+        assert(ns.T.en["GROUP_" .. group:upper()], "group text " .. group)
         for _, e in ipairs(ns.repRows[f[1]]) do
             assert(e.standing >= 4 and e.standing <= 8, "standing of " .. e.item)
             assert(e.slot, "slot of " .. e.item)
@@ -88,6 +89,40 @@ test("each side sees its own trade camp, for the same pattern", function()
         for _, f in ipairs(ns.Factions()) do ids[f.id] = true end
         assert(ids[s[2]] and not ids[s[3]], "faction list of " .. s[1])
     end
+end)
+
+test("the faction list: favourites, trade camp, level 55 and up, levelling, PvP, cities", function()
+    Fake({ faction = "Alliance" })
+    local ns = Load()
+    for _, g in ipairs(ns.REP_GROUPS) do assert(ns.T.en["GROUP_" .. g:upper()], "text of group " .. g) end
+    local list = ns.Factions()
+    eq(list[1].id, CAMP_A, "the trade camp is first")
+    eq(list[1].group, "fav", "and a favourite by default")
+    local rank, last = {}, 0
+    for i, g in ipairs(ns.REP_GROUPS) do rank[g] = i end
+    local at = {}
+    for _, f in ipairs(list) do
+        assert(rank[f.group] >= last, "groups in order at " .. f.name)
+        last = rank[f.group]
+        at[f.id] = f.group
+    end
+    eq(at[609], "high", "Cenarion Circle")
+    eq(at[730], "pvp", "Stormpike Guard")
+    eq(at[509], "pvp", "The League of Arathor")
+    eq(at[72], "city", "Stormwind")
+    eq(at[87], "level", "Bloodsail Buccaneers")
+    -- the star moves a faction in and out of the favourites, and the choice is kept
+    ns.SetFav(CAMP_A, false)
+    list = ns.Factions()
+    eq(list[1].id, CAMP_A, "still first, at the head of the trade camps")
+    eq(list[1].group, "craft", "no longer a favourite")
+    ns.SetFav(609, true)
+    list = ns.Factions()
+    eq(list[1].id, 609, "a new favourite goes to the top")
+    eq(ns.db.fav[CAMP_A], false, "saved")
+    ns.Reset()
+    eq(ns.IsFav(CAMP_A), true, "reset gives the trade camp its star back")
+    eq(ns.IsFav(609), false, "and takes the others away")
 end)
 
 test("a recipe's state: no profession, skill, known, can, reputation, hunt", function()
@@ -374,6 +409,9 @@ test("the window: builds, has one of the two widths, its pages and filters switc
     ns.PickRepLine(TAILORING)
     ns.PickRepLine(nil)
     ns.PickFaction(609)
+    local _, P = ns.Parts()
+    P.star:GetScript("OnClick")(P.star, "LeftButton")
+    eq(ns.IsFav(609), true, "the star button")
     ns.ShowPage(3)
     ns.SetWish(ns.lineRows[TAILORING][1], true)
     ns.Slash("rep")

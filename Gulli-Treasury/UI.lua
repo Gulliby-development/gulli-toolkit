@@ -18,6 +18,8 @@ local FACTS, REAGENTS = 7, 6
 local MARK = { good = "Interface\\RaidFrame\\ReadyCheck-Ready", wait = "Interface\\RaidFrame\\ReadyCheck-Waiting",
                bad = "Interface\\RaidFrame\\ReadyCheck-NotReady" }
 local WISH_ICON = TI .. "INV_Misc_Note_01"
+-- The favourite star, as in My BiS List.
+local STAR_ON, STAR_OFF = TI .. "INV_Misc_Gem_Topaz_02", TI .. "INV_Misc_Gem_Topaz_01"
 local ACT_ICON = { map = TI .. "INV_Misc_Map_01", link = TI .. "INV_Misc_Book_09", wish = WISH_ICON }
 local PAGE_ICON = { TI .. "INV_Scroll_03", TI .. "INV_BannerPVP_02", WISH_ICON }
 local FILTER_ICON = { all = S.TAB.list, miss = TI .. "INV_Misc_QuestionMark", can = TI .. "INV_Misc_Coin_02" }
@@ -726,7 +728,8 @@ local function reputationsPage(body)
         for _, x in ipairs({ r.can, r.name, r.standing, r.bar }) do x:SetShown(not head) end
         if head then
             r:SetSelected(false)
-            r.head:SetText(S.Upper(L["GROUP_" .. f.head:upper()]))
+            local text = S.Upper(L["GROUP_" .. f.head:upper()])
+            r.head:SetText(f.head == "fav" and ("|T" .. STAR_ON .. ":13|t " .. text) or text)
             return
         end
         r:SetSelected(f.id == repP.faction)
@@ -755,9 +758,26 @@ local function reputationsPage(body)
         b:SetPoint("TOPLEFT", 8 + (i - 1) * 33, -7)
         repP.strip[i] = b
     end
+    -- the star of the chosen faction: a favourite stays at the top of the list
+    repP.star = S.Button(c, 30, 30)
+    S.SetButtonIcon(repP.star, STAR_OFF, 18)
+    repP.star.btnIcon:ClearAllPoints()
+    repP.star.btnIcon:SetPoint("CENTER")
+    repP.star:SetPoint("TOPRIGHT", -8, -7)
+    repP.star:SetScript("OnClick", function()
+        if repP.faction then ns.SetFav(repP.faction, not ns.IsFav(repP.faction)) end
+    end)
+    repP.star:SetScript("OnEnter", function(self)
+        if not (GameTooltip and repP.faction) then return end
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine(ns.IsFav(repP.faction) and L.FAV_OFF or L.FAV_ON, 1, 1, 1)
+        GameTooltip:AddLine(L.FAV_TIP, S.MUTED[1], S.MUTED[2], S.MUTED[3], true)
+        GameTooltip:Show()
+    end)
+    repP.star:SetScript("OnLeave", hideTip)
     repP.title = S.Text(c, 12, S.MUTED)
     repP.title:SetPoint("TOPLEFT", 10, -14)
-    repP.title:SetPoint("RIGHT", -10, 0)
+    repP.title:SetPoint("RIGHT", repP.star, "LEFT", -6, 0)
     repP.title:SetJustifyH("LEFT")
     repP.title:SetWordWrap(false)
     return p
@@ -821,6 +841,10 @@ local function paintReputations()
         end
     end
     repP.title:SetShown(not strip)
+    repP.star:SetShown(repP.faction ~= nil)
+    local fav = repP.faction and ns.IsFav(repP.faction)
+    repP.star.btnIcon:SetTexture(fav and STAR_ON or STAR_OFF)
+    repP.star.btnIcon:SetAlpha(fav and 1 or 0.5)
     local f = repP.faction and ns.Standing(repP.faction)
     repP.title:SetText(f and (colour(f.name, S.GOLD) .. "  " .. (f.met and ns.StandingName(f.reaction) or L.NOT_MET)) or "")
     paintList(repP, views)
