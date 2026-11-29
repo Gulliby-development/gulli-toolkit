@@ -447,12 +447,12 @@ local function dropdown(parent, width, tip, items)
     b.arrow:SetSize(9, 5)
     b.arrow:SetPoint("RIGHT", -8, -1)
     local c = S.MUTED
-    for i = 0, 4 do
+    for i, width in ipairs({ 9, 7, 5, 3, 1 }) do
         local t = b.arrow:CreateTexture(nil, "OVERLAY")
         t:SetTexture("Interface\\Buttons\\WHITE8X8")
         t:SetVertexColor(c[1], c[2], c[3], 1)
-        t:SetSize(9 - 2 * i, 1)
-        t:SetPoint("TOP", 0, -i)
+        t:SetSize(width, 1)
+        t:SetPoint("TOP", 0, 1 - i)
     end
     b.text = S.Text(b, 12)
     b.text:SetPoint("LEFT", b.icon, "RIGHT", 6, 0)
