@@ -611,6 +611,22 @@ local function texHtml(t, rect, prect)
             return string.format('<div class="tx" style="%s%sbackground:%s"></div>', box(rect, prect), rad, css(c))
         end
     end
+    -- A Dungeon Journal map: its source picture is the part of the texture the window shows.
+    local mapArt = tostring(tex):match("Gulli%-DungeonPrep\\Maps\\(%w+)$")
+    if mapArt == "Sheet" then
+        -- the plain sheet round a map: a tile repeated as often as the texture's cut says
+        local tc = t.__tc or { 0, 1, 0, 1 }
+        return string.format('<div class="tx" style="%sbackground:url(\'file://%s/tools/preview/.cache/maps/Sheet.png\') 0 0/%.3f%% %.3f%% repeat"></div>',
+            box(rect, prect), os.getenv("PWD") or ".", 100 / math.max(0.01, tc[2] - tc[1]), 100 / math.max(0.01, tc[4] - tc[3]))
+    end
+    if mapArt then
+        -- the PNG copy of Maps/<KEY><floor>.tga (icons.sh), with the texture's cut
+        local tc = t.__tc or { 0, 1, 0, 1 }
+        local sw, sh = 1 / math.max(0.01, tc[2] - tc[1]), 1 / math.max(0.01, tc[4] - tc[3])
+        local function pos(lo, scale) return scale > 1.0001 and lo * scale / (scale - 1) * 100 or 0 end
+        return string.format('<div class="tx" style="%sbackground:url(\'file://%s/tools/preview/.cache/maps/%s.png\') %.3f%% %.3f%%/%.3f%% %.3f%% no-repeat"></div>',
+            box(rect, prect), os.getenv("PWD") or ".", mapArt, pos(tc[1], sw), pos(tc[3], sh), sw * 100, sh * 100)
+    end
     -- One mark of the Ready ring: a short piece of a ring, turned around the centre.
     if tostring(tex):find("\\Art\\Arc$") then
         local at = -math.deg(t.__rot or 0)
@@ -633,6 +649,12 @@ local function texHtml(t, rect, prect)
     if tostring(tex):find("\\Art\\Mouse$") then
         return string.format('<div class="tx" style="%sbackground:url(\'file://%s/tools/preview/fishing-mouse.png\') 0 0/100%% 100%% no-repeat"></div>',
             box(rect, prect), os.getenv("PWD") or ".")
+    end
+    -- Dungeon Journal's own pictures (tools/dungeonprep/art.py writes their PNG copies).
+    local djArt = tostring(tex):match("Gulli%-DungeonPrep\\Art\\(%w+)$")
+    if djArt then
+        return string.format('<div class="tx" style="%s%sbackground:url(\'file://%s/tools/preview/.cache/art/%s.png\') center/118%% no-repeat"></div>',
+            box(rect, prect), round, os.getenv("PWD") or ".", djArt)
     end
     if tostring(tex):find("WHITE8X8") or tostring(tex):find("WHITE8x8") then
         return string.format('<div class="tx" style="%s%sbackground:%s"></div>', box(rect, prect), round, css(c))

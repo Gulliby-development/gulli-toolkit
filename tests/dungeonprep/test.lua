@@ -889,7 +889,7 @@ test("the journal window: every tab with and without boss data", function()
     local ns = Load()
     journal(ns)
     SlashCmdList.GULLIDUNGEONPREP("dm")
-    for i = 1, 5 do ns.ShowTab(i); ns.Refresh() end
+    for i = 1, 6 do ns.ShowTab(i); ns.Refresh() end
     ns.boss = 644
     ns.ShowTab(1); ns.Refresh()
     ns.selected = "RFC"
@@ -1971,6 +1971,287 @@ test("a quest's way: guide tips per stage, quest items, the boss a quest needs, 
     assert(sum:find("More Valuable Than Gold", 1, true), sum)
     d.bossRows[1]:GetScript("OnClick")(d.bossRows[1])
     eq(ns.boss, 256236, "the boss page shows The Questioner")
+end)
+
+test("the map: the run's kills cut the route into done, skipped, next and later parts", function()
+    Fake({ level = 20, areas = AREAS, map = { best = 1454, maps = MAPS, pos = { 0.5, 0.5 } } })
+    local ns = Load()
+    assert(ns.MapOf("DM"), "Deadmines has a map")
+    eq(ns.MapOf("WC"), nil)
+    -- A dungeon of one floor names itself on its scroll in English; one of more floors names none.
+    eq(ns.MapView("RFC", {})[1].title, "Ragefire Chasm")
+    eq(ns.MapView("THANES", {})[1].title, "The Hall of Thanes")
+    eq(ns.MapView("DM", {})[1].title, nil)
+    -- Blackmaw's way goes back and forth (1, 2, 1, 3, 5, 6, 5, 4, 3): every floor has a way to
+    -- each floor it meets, and the first floor's start is the door.
+    local bm = ns.MapView("BLACKMAW", {})
+    eq(#bm, 6)
+    local to = {}
+    for f = 1, 6 do
+        to[f] = {}
+        for _, l in ipairs(bm[f].links) do if l.to then to[f][l.to] = true end end
+    end
+    assert(to[1][2] and to[1][3] and to[2][1] and to[3][1] and to[3][5] and to[5][6] and to[6][5]
+        and to[5][4] and to[4][3], "Blackmaw links every pair of floors it walks between")
+    local door = false
+    for _, l in ipairs(bm[1].links) do door = door or l.door end
+    assert(door, "Blackmaw's first floor has its door")
+    eq(ns.MapView("BLACKMAW", {})[2].title, nil)
+    -- a boss's fight zone comes with its stop (Varrox's purple magic circle)
+    local varrox
+    for _, st in ipairs(bm[6].stops) do if st.npc == 247234 then varrox = st end end
+    assert(varrox and varrox.zone and varrox.zone.kind == "arcane", "Varrox has his circle")
+    -- Nothing killed: the first boss is next, the rest later, the side ways off the route.
+    local v = ns.MapView("DM", {})
+    eq(#v, 2)
+    local st = {}
+    for f = 1, 2 do for _, s in ipairs(v[f].stops) do st[s.npc] = s.state end end
+    eq(st[644], "next"); eq(st[642], "ahead"); eq(st[639], "ahead"); eq(st[3586], "side"); eq(st[645], "side")
+    eq(ns.MapFloor(v), 1)
+    -- The floors lead to each other: floor 1 begins at the entrance and goes down at its end,
+    -- floor 2 begins where floor 1 comes down; each knows its game map and its name's spot.
+    eq(v[1].up, nil); eq(v[1].down, 2); eq(v[2].up, 1); eq(v[2].down, nil)
+    eq(v[1].map, 291); eq(v[2].map, 292)
+    assert(v[1].label and v[2].label, "each floor has a spot for its name")
+    -- A floor's name is the game's own (here unknown to the fake client), else "Floor n".
+    eq(ns.FloorName(v, 2), ns.L.MAP_FLOOR:format(2))
+    -- A way's icon under the floor tabs moves out from under them, and its plate takes the
+    -- side that covers nothing: here the floor's name holds the right, so the plate goes left.
+    if ns.MapPlaceLink then
+        local taken = { { 2, 2, 200, 34, fixed = true }, { 240, 40, 400, 70 } }
+        local y = ns.MapPlaceLink(60, 20, taken)
+        assert(y - 13 >= 34, "the icon leaves the floor tabs")
+        eq(#taken, 3) -- its icon is taken now
+        eq(ns.MapPlaceLink(300, 55, { { 2, 2, 200, 34, fixed = true } }), 55) -- free: it stays
+        -- a boss at the way's end keeps its pin: the stairs step aside (Blackmaw's sixth floor)
+        local ly, lx = ns.MapPlaceLink(100, 100, { { 84, 84, 116, 116, pin = true } })
+        eq(ly, 100); assert(lx - 12 >= 116, "the icon leaves the boss pin")
+    end
+    eq(v[1].start[1], ns.Data.map.DM.paths[1][3][1])
+    local p1 = ns.Data.map.DM.paths[1][3]
+    eq(v[1].finish[1], p1[#p1 - 1]); eq(v[2].start[2], ns.Data.map.DM.paths[2][3][2])
+    -- Rhahk'Zor and Gilnid dead, Sneed's Shredder left behind: skipped, Mr. Smite on floor 2 is next.
+    v = ns.MapView("DM", { [644] = true, [1763] = true })
+    st = {}
+    for f = 1, 2 do for _, s in ipairs(v[f].stops) do st[s.npc] = s.state end end
+    eq(st[644], "done"); eq(st[642], "skip"); eq(st[1763], "done"); eq(st[646], "next"); eq(st[639], "ahead")
+    eq(ns.MapFloor(v), 2)
+    local seen = {}
+    for _, s in ipairs(v[1].segs) do if not s.side then seen[#seen + 1] = s.state end end
+    eq(table.concat(seen, ","), "done,skip,done,next")
+    eq(v[2].segs[1].state, "next")
+    -- Forks: each side way leaves a main part at one of its points (never the last one, where
+    -- the next part starts), so the map puts an arrow there.
+    for f = 1, 2 do
+        local forks = 0
+        for _, s in ipairs(v[f].segs) do
+            for _, at in ipairs(s.forks or {}) do
+                assert(not s.side, "only a main part forks")
+                assert(at >= 1 and at < #s.pts / 2, "a fork is not the part's last point")
+                forks = forks + 1
+            end
+        end
+        eq(forks, 1) -- Miner Johnson on floor 1, Cookie on floor 2
+    end
+    for f = 1, 2 do
+        for _, s in ipairs(v[f].segs) do assert(#s.pts >= 4 and #s.pts % 2 == 0, "a part has whole points") end
+    end
+    -- Everyone dead: the whole route is ink, the way past the last boss too.
+    local all = {}
+    for _, s in ipairs(ns.Data.map.DM.stops) do all[s[5]] = true end
+    v = ns.MapView("DM", all)
+    for f = 1, 2 do for _, s in ipairs(v[f].segs) do eq(s.state, "done") end end
+end)
+
+test("the map's run: a won encounter or a looted boss marks it, an old run or New run clears it", function()
+    Fake({ level = 20, areas = AREAS, map = { best = 1454, maps = MAPS, pos = { 0.5, 0.5 } } })
+    local ns = Load()
+    assert(not ns.OnEncounterEnd(2741, 0), "a wipe marks nothing")
+    W.Fire("ENCOUNTER_END", 2741, "Rhahk'Zor", 1, 5, 1)
+    assert(ns.Run("DM").killed[644], "Rhahk'Zor in the run")
+    assert(ns.NoteRunKill(643), "Sneed counts for his Shredder")
+    assert(ns.Run("DM").killed[642])
+    assert(not ns.NoteRunKill(12345), "a mob of no map")
+    eq(next(ns.Run("RFC").killed), nil, "the run belongs to its dungeon")
+    W.now = W.now + ns.RUN_GAP + 1
+    eq(next(ns.Run("DM").killed), nil, "an old run is over")
+    ns.NoteRunKill(1763)
+    assert(ns.Run("DM").killed[1763] and not ns.Run("DM").killed[644], "a kill after the gap starts a new run")
+    ns.NewRun("DM")
+    eq(next(ns.Run("DM").killed), nil, "New run clears it")
+    -- The window: the Map tab draws the route and a pin per boss; a dungeon without a map says so.
+    journal(ns)
+    ns.home, ns.selected = false, "DM"
+    ns.Toggle(); ns.ShowTab(5); ns.Refresh()
+    ns.selected = "RFC"; ns.Refresh()
+    ns.selected = "DM"; ns.mapFloor = 2; ns.Refresh()
+end)
+
+test("the map's boss strip and camera: two clicks on a boss, many floors and bosses still fit", function()
+    Fake({ level = 20, areas = AREAS, map = { best = 1454, maps = MAPS, pos = { 0.5, 0.5 } } })
+    local ns = Load()
+    local v = ns.MapView("DM", { [644] = true, [1763] = true }) -- Mr. Smite on floor 2 is next
+    -- Two clicks: the first shows the boss (its floor, picked), the second opens its page.
+    ns.mapSel, ns.mapFloor = nil, 1
+    eq(ns.MapClick(v, 646), "show")
+    eq(ns.mapSel, 646); eq(ns.mapFloor, 2)
+    eq(ns.MapClick(v, 646), "page")
+    eq(ns.MapClick(v, 644), "show") -- another boss: shown first
+    eq(ns.mapSel, 644); eq(ns.mapFloor, 1)
+    ns.MapShowFloor(2)
+    eq(ns.mapSel, nil); eq(ns.mapFloor, 2)
+    -- The window: a pin or a face clicked twice opens the boss page.
+    journal(ns)
+    ns.home, ns.selected = false, "DM"
+    ns.Toggle(); ns.ShowTab(5); ns.Refresh()
+    eq(ns.mapSel, nil, "the tab opens on the whole floor")
+    ns.MapClick(ns.MapView("DM"), 642); ns.Refresh()
+    eq(ns.mapFloor, 1)
+    -- Deadmines (two floors, eight faces) fits whole: both pills open.
+    local groups, width = ns.MapStrip(v, 2, 780)
+    eq(#groups, 2); assert(groups[1].open and groups[2].open, "both floors open")
+    assert(width <= 780, "it fits")
+    eq(#groups[1].faces + #groups[2].faces, #v[1].stops + #v[2].stops)
+    -- the next boss is bigger, a rare smaller
+    for _, g in ipairs(groups) do
+        for _, f in ipairs(g.faces) do
+            if f.stop.state == "next" then eq(f.size, ns.STRIP.next) end
+            if f.stop.kind ~= "boss" then eq(f.size, ns.STRIP.side) end
+        end
+    end
+    -- In a narrow card only the shown floor stays open, the other folds to its tab and count.
+    groups = ns.MapStrip(v, 2, 300)
+    assert(not groups[1].open and groups[2].open, "floor 1 folds")
+    eq(#groups[1].faces, 0); eq(groups[1].killed, 2); eq(groups[1].bosses, 3)
+    -- Five floors, twenty bosses on the third: the others fold, the row scrolls, and the next
+    -- boss stays in view.
+    local big = {}
+    for f = 1, 5 do
+        big[f] = { stops = {}, segs = {} }
+        local n = f == 3 and 20 or 2
+        for i = 1, n do
+            big[f].stops[i] = { kind = "boss", npc = f * 100 + i, x = i / (n + 1), y = 0.5,
+                state = (f < 3 or (f == 3 and i < 15)) and "done" or ((f == 3 and i == 15) and "next" or "ahead") }
+        end
+    end
+    local room = 700
+    groups, width = ns.MapStrip(big, 3, room)
+    for _, g in ipairs(groups) do eq(g.open, g.floor == 3) end
+    assert(width > room, "twenty faces do not fit")
+    local at = ns.MapStripFocus(groups, 3, nil)
+    local off = ns.MapStripOffset(width, room, at, 0)
+    assert(off > 0 and off <= width - room, "the row scrolls, never past its end")
+    assert(at - off >= 0 and at - off <= room, "the next boss is in view")
+    eq(ns.MapStripOffset(width, room, nil, -50), 0)
+    eq(ns.MapStripOffset(width, room, nil, 99999), width - room)
+    eq(ns.MapStripOffset(400, room, at, 120), 0) -- a row that fits never scrolls
+    -- The camera: the whole floor lies in the part above the strip; a picked boss comes 1.7
+    -- times closer and stands in the middle of that part.
+    local bw, bh, ah = 800, 520, 448
+    for f = 1, 2 do
+        local box = ns.MapBox(v[f])
+        local cam = ns.MapCamera(bw, bh, ah, box)
+        local x0, y0 = ns.MapAt(cam, box[1], box[2])
+        local x1, y1 = ns.MapAt(cam, box[3], box[4])
+        x0, x1, y0, y1 = x0 + cam.x, x1 + cam.x, y0 + cam.y, y1 + cam.y
+        -- only what the picture shows of the box counts: the build cuts the frame away
+        local _, e0, _, e1 = ns.MapDrawn(box)
+        y0, y1 = math.max(y0, cam.y + e0 * cam.s), math.min(y1, cam.y + e1 * cam.s)
+        assert(x0 >= -1e-6 and x1 <= bw + 1e-6 and y0 >= -1e-6 and y1 <= ah + 1e-6, "floor " .. f .. " lies above the strip")
+        -- and the card shows nothing past the look where the drawing is big enough: no plain
+        -- sheet round the floor (its ring is drawn all round it)
+        local l0, m0, l1, m1 = ns.MapLook(box, bw, ah)
+        assert(cam.x + l0 * cam.s <= 1e-6 and cam.x + l1 * cam.s >= bw - 1e-6, "floor " .. f .. ": only the drawing shows")
+        if (m1 - m0) * cam.s >= ah then
+            assert(cam.y + m0 * cam.s <= 1e-6 and cam.y + m1 * cam.s >= ah - 1e-6, "floor " .. f .. ": nor above or under it")
+        end
+        -- the whole drawn dungeon shows, not only its way (owner's request of 2026-11-29)
+        local e = ns.MAP_EXTENT.DM[f]
+        assert(v[f].extent == e and box[1] <= e[1] and box[2] <= e[2] and box[3] >= e[3] and box[4] >= e[4],
+            "floor " .. f .. ": the box holds the drawing")
+        local s = v[f].stops[1]
+        local near = ns.MapCamera(bw, bh, ah, box, { s.x, s.y })
+        assert(math.abs(near.s / cam.s - ns.MAP_ZOOM) < 1e-6, "closer by MAP_ZOOM")
+        local fx, fy = ns.MapAt(near, s.x, s.y)
+        fx, fy = fx + near.x, fy + near.y
+        assert(fx >= ns.MAP_PAD and fx <= bw - ns.MAP_PAD and fy >= ns.MAP_PAD and fy <= ah - ns.MAP_PAD,
+            "the picked boss is in view above the strip")
+    end
+end)
+
+test("the map's free look: the wheel zooms round the cursor, a drag moves it, both within bounds", function()
+    Fake({ level = 20, areas = AREAS, map = { best = 1454, maps = MAPS, pos = { 0.5, 0.5 } } })
+    local ns = Load()
+    local v = ns.MapView("DM")
+    local bw, ah = 800, 448
+    local box = ns.MapBox(v[1])
+    local base = ns.MapCamera(bw, 520, ah, box)
+    -- a notch closer keeps the point under the cursor where it was
+    local px, py = 300, 200
+    local u = (px - base.x) / base.s
+    local near = ns.MapZoomAt(base, 1, px, py, base.s, bw, ah, box)
+    assert(math.abs(near.s / base.s - ns.MAP_WHEEL) < 1e-6, "one notch is MAP_WHEEL closer")
+    assert(math.abs(near.x + u * near.s - px) < 1e-6, "the point under the cursor stays")
+    -- never closer than MAP_ZOOM_MAX, and a notch back to the whole floor gives the normal camera
+    local cam = base
+    for _ = 1, 40 do cam = ns.MapZoomAt(cam, 1, px, py, base.s, bw, ah, box) end
+    assert(math.abs(cam.s / base.s - ns.MAP_ZOOM_MAX) < 1e-6, "at most MAP_ZOOM_MAX")
+    eq(ns.MapZoomAt(near, -1, px, py, base.s, bw, ah, box), nil, "back to the whole floor")
+    -- a drag moves the map along the floor's contour: closer, the view never leaves the look
+    -- (the box and MAP_LOOK round it, as far as the drawing goes), and at the whole floor the
+    -- box stays whole in view
+    for _ = 1, 4 do near = ns.MapZoomAt(near, 1, px, py, base.s, bw, ah, box) end
+    local moved = ns.MapPan(near, 10, -6, bw, ah, box)
+    assert(math.abs(moved.x - near.x - 10) < 1e-6 and math.abs(moved.y - near.y + 6) < 1e-6, "it moves")
+    local K = ns.MAP_KEEP
+    local l0, m0, l1, m1 = ns.MapLook(box, bw, ah)
+    local u0 = ns.MapAt(near, box[1], box[2]) / near.s
+    assert(l0 < u0 - 100, "the look reaches past the box")
+    local far = ns.MapPan(near, 99999, 99999, bw, ah, box)
+    assert(math.abs(l0 * far.s + far.x) < 1e-6 and math.abs(m0 * far.s + far.y) < 1e-6, "it stops at the look's edge")
+    far = ns.MapPan(near, -99999, -99999, bw, ah, box)
+    assert(math.abs(l1 * far.s + far.x - bw) < 1e-6 and math.abs(m1 * far.s + far.y - ah) < 1e-6, "on both sides")
+    -- every floor has its ring, so the look may reach the texture's edges, never past them
+    local d0, e0, d1, e1 = ns.MapDrawn(box)
+    assert(d0 == 0 and e0 == 0 and d1 == ns.MAP_PIC_W and e1 == ns.MAP_PIC_H, "the ring is drawn to the edges")
+    assert(l0 >= -1e-6 and m0 >= -1e-6 and l1 <= ns.MAP_PIC_W + 1e-6 and m1 <= ns.MAP_PIC_H + 1e-6, "within the texture")
+    local whole = ns.MapPan(base, 99999, -99999, bw, ah, box)
+    local a0, b0 = ns.MapAt(whole, box[1], box[2])
+    local a1, b1 = ns.MapAt(whole, box[3], box[4])
+    local _, e0, _, e1 = ns.MapDrawn(box)
+    b0, b1 = math.max(b0, e0 * whole.s), math.min(b1, e1 * whole.s)
+    assert(a0 + whole.x >= K - 1e-6 and a1 + whole.x <= bw - K + 1e-6 and b0 + whole.y >= -1e-6
+        and b1 + whole.y <= ah + 1e-6, "the whole floor stays whole in view")
+    -- an outdoor floor (drawn to the frame's edges) fills the free part, never a cut rectangle
+    local ob = ns.MapBox({ segs = {}, stops = {}, extent = { 0.003, 0.004, 0.997, 0.996 } })
+    eq(ob[1], ns.MAP_CUT[1]) -- the build cuts the frame away: the box is what the picture shows
+    assert(ns.MapOutdoor(ob) and not ns.MapOutdoor(box), "only a floor drawn to the edges is outdoor")
+    local oc = ns.MapCamera(bw, 520, ah, ob)
+    local p0, q0 = ns.MapAt(oc, ob[1], ob[2])
+    local p1, q1 = ns.MapAt(oc, ob[3], ob[4])
+    assert(p0 + oc.x <= 1e-6 and p1 + oc.x >= bw - 1e-6 and math.abs(q0 + oc.y) < 1e-6 and q1 + oc.y >= 520 - 1e-6,
+        "it covers the whole card, its top at the card's top")
+    local od = ns.MapPan(ns.MapZoomAt(oc, 2, 100, 100, oc.s, bw, ah, ob, 520), 0, -99999, bw, ah, ob, 520)
+    local _, q2 = ns.MapAt(od, ob[3], ob[4])
+    local _, _, _, om1 = ns.MapLook(ob, bw, 520)
+    assert(q2 + od.y < 520 and math.abs(om1 * od.s + od.y - 520) < 1e-6,
+        "dragged up, it shows its ring under the floor and stops at the look's edge, under the strip")
+    -- the window: the wheel keeps a free camera, a click on a boss or Whole floor lets it go
+    journal(ns)
+    ns.home, ns.selected = false, "DM"
+    ns.Toggle(); ns.ShowTab(5); ns.Refresh()
+    local page = ns.MapPage()
+    page.Zoom(1)
+    assert(ns.mapFree and ns.mapFree.key == "DM" and ns.mapFree.floor == ns.mapFloor, "a free camera")
+    assert(page.whole:IsShown(), "Whole floor shows while looking around")
+    page.Zoom(-1)
+    eq(ns.mapFree, nil, "zoomed out to the whole floor")
+    page.Zoom(1)
+    ns.MapClick(ns.MapView("DM"), 642)
+    eq(ns.mapFree, nil, "a boss click lets it go")
+    page.Zoom(2)
+    ns.MapShowFloor()
+    eq(ns.mapFree, nil, "so does Whole floor")
 end)
 
 W.finish()

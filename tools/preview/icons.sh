@@ -64,6 +64,13 @@ from PIL import Image
 for t in glob.glob("Gulli-*/icon.tga"):
     name = t.split("/")[0].lower()
     Image.open(t).save(os.path.join(sys.argv[1], name + ".png"))
+# Dungeon Journal's maps, as the window shows them
+os.makedirs(os.path.join(sys.argv[1], "..", "maps"), exist_ok=True)
+for t in glob.glob("Gulli-DungeonPrep/Maps/*.tga"):
+    Image.open(t).save(os.path.join(sys.argv[1], "..", "maps", os.path.basename(t)[:-4] + ".png"))
+os.makedirs(os.path.join(sys.argv[1], "..", "art"), exist_ok=True)
+for t in glob.glob("Gulli-DungeonPrep/Art/*.tga"):
+    Image.open(t).save(os.path.join(sys.argv[1], "..", "art", os.path.basename(t)[:-4] + ".png"))
 P
 # A stand-in for the game's Friz Quadrata in the title texts (it may not be embedded).
 mkdir -p "$dir/fonts"

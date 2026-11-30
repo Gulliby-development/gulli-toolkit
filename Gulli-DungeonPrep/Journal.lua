@@ -356,7 +356,7 @@ end
 
 -- Loot from a corpse: counts the kill of a known boss once per corpse, keeps what dropped, and
 -- tells about a wished item. Called on LOOT_READY.
-local looted = {}
+local looted, runSeen = {}, {}
 local realSeen = {}
 function ns.OnLoot()
     if not (GetNumLootItems and GetLootSlotLink) then return end
@@ -375,6 +375,8 @@ function ns.OnLoot()
                 realSeen[guid] = true
                 if ns.NoteReal then ns.NoteReal(npc) end
             end
+            -- The map's run counts every boss corpse once, also without learn.
+            if npc and not runSeen[guid] and ns.NoteRunKill and ns.NoteRunKill(npc) then runSeen[guid] = true end
             if npc and npcIndex()[npc] and ns.Get("learn") then
                 if not looted[guid] then
                     looted[guid] = true

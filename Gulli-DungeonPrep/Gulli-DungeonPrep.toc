@@ -29,9 +29,11 @@ Data_pt.lua
 Data_ru.lua
 Data_zh.lua
 JournalData.lua
+MapData.lua
 Core.lua
 Journal.lua
 Contents.lua
+Map.lua
 Skin.lua
 Book.lua
 Home.lua
