@@ -1,0 +1,353 @@
+local _, ns = ...
+local L = ns.L
+
+-- The journal's first page: the list of dungeons as a table of contents and the title page of
+-- one dungeon. Only rules here; Home.lua draws them.
+
+-- The orders of the contents. `level` is the dungeons for the character's level; `reals` the
+-- ones whose bosses still give a Tarnished Undermine Real today (at the top level); `bis` the
+-- ones that drop most of what the player wants from My BiS List (when it is loaded); `quests`
+-- the ones with most quests waiting.
+ns.SORTS = { "level", "reals", "bis", "quests" }
+
+-- Tarnished Undermine Reals (owner, 2026-11-30): only a character of REAL_LEVEL gets them, only
+-- from bosses of REAL_BOSS_MIN and up, and only in these dungeons (Sunken Temple and later).
+ns.REAL_LEVEL = 60
+ns.REAL_BOSS_MIN = 52
+ns.REAL_CURRENCY = 3469
+ns.REAL_ICON = "Interface\\Icons\\INV_Misc_Coin_19"
+ns.REAL_DUNGEONS = { ST = true, BRD = true, BRS = true, DIREMAUL = true, BLACKMAW = true,
+                     STRAT = true, SCHOLO = true, SHAPERS = true }
+-- Rows of the title page's block, and of the dungeons a contents group may list.
+ns.PAGE_ROWS = 6
+
+local function now() return (time and time()) or 0 end
+
+local function bossRows(key)
+    return (ns.Data and ns.Data.boss and ns.Data.boss[key]) or {}
+end
+
+-- The character's own notes of the Reals taken: npc -> the daily reset they last until.
+local function realNotes(make)
+    if not ns.db then return {} end
+    local guid = UnitGUID and UnitGUID("player")
+    if type(guid) ~= "string" or guid == "" then return {} end
+    ns.db.reals = ns.db.reals or {}
+    if not ns.db.reals[guid] and not make then return {} end
+    ns.db.reals[guid] = ns.db.reals[guid] or {}
+    return ns.db.reals[guid]
+end
+
+-- Whether a boss gives a Real: a boss (not a rare) of a Real dungeon, of level 52 or more.
+-- The data has no level for a few bosses of the last dungeons (0): they count.
+function ns.RealBoss(key, row)
+    if not ns.REAL_DUNGEONS[key] or row[7] == 1 then return false end
+    local level = math.max(row[4] or 0, row[5] or 0)
+    return level == 0 or level >= ns.REAL_BOSS_MIN
+end
+
+function ns.RealTaken(npc)
+    local till = realNotes()[npc]
+    return till ~= nil and till > now()
+end
+
+-- A boss was looted: its Real of today is taken (the game gives one a day per boss).
+function ns.NoteReal(npc)
+    if (UnitLevel("player") or 1) < ns.REAL_LEVEL then return false end
+    local key = ns.BossDungeon and ns.BossDungeon(npc)
+    if not key then return false end
+    local row
+    for _, b in ipairs(bossRows(key)) do if b[1] == npc then row = b end end
+    if not row or not ns.RealBoss(key, row) then return false end
+    local left = C_DateAndTime and C_DateAndTime.GetSecondsUntilDailyReset and C_DateAndTime.GetSecondsUntilDailyReset()
+    if type(left) ~= "number" or left <= 0 then left = 86400 end
+    local notes = realNotes(true)
+    for id, till in pairs(notes) do if till <= now() then notes[id] = nil end end
+    notes[npc] = now() + left
+    return true
+end
+
+-- The Reals of a dungeon today: { total, got, left, bosses = { { npc, name, level, got } } }.
+function ns.Reals(key)
+    local out = { total = 0, got = 0, left = 0, bosses = {} }
+    if not ns.REAL_DUNGEONS[key] then return out end
+    for _, b in ipairs(bossRows(key)) do
+        if ns.RealBoss(key, b) then
+            local got = ns.RealTaken(b[1])
+            out.total = out.total + 1
+            if got then out.got = out.got + 1 end
+            out.bosses[#out.bosses + 1] = { npc = b[1], name = b[2], display = b[6], level = math.max(b[4] or 0, b[5] or 0), got = got }
+        end
+    end
+    out.left = out.total - out.got
+    return out
+end
+
+-- How many Reals the character holds, and the cap (nil when the game does not tell).
+function ns.RealsHeld()
+    local info = C_CurrencyInfo and C_CurrencyInfo.GetCurrencyInfo and C_CurrencyInfo.GetCurrencyInfo(ns.REAL_CURRENCY)
+    if type(info) ~= "table" or type(info.quantity) ~= "number" then return nil end
+    return info.quantity, (type(info.maxQuantity) == "number" and info.maxQuantity > 0) and info.maxQuantity or nil
+end
+
+-- My BiS List's wanted items by dungeon: key -> { { item, slot, slotName, rank, boss, pct } },
+-- the best place first. Read once and kept until ns.BisStale().
+local bis
+function ns.BisStale() bis = nil end
+function ns.HasBis()
+    return type(GulliMyBisList) == "table" and type(GulliMyBisList.Wants) == "function"
+end
+function ns.BisByDungeon()
+    if bis then return bis end
+    bis = { by = {}, n = 0 }
+    if not ns.HasBis() then return bis end
+    local ok, wants = pcall(GulliMyBisList.Wants)
+    if not ok or type(wants) ~= "table" then return bis end
+    local want = {}
+    for _, w in ipairs(wants) do
+        if type(w) == "table" and w.item then want[w.item] = w; bis.n = bis.n + 1 end
+    end
+    if bis.n == 0 then return bis end
+    for key, rows in pairs((ns.Data and ns.Data.boss) or {}) do
+        local seen, list = {}, nil
+        for _, b in ipairs(rows) do
+            for _, l in ipairs(b[9] or {}) do
+                local w = want[l[1]]
+                if w then
+                    local pct = ns.Chance and (ns.Chance(b[1], l[1], l[3])) or l[3] or 0
+                    local e = seen[l[1]]
+                    if not e then
+                        e = { item = l[1], slot = w.slot, slotName = w.slotName, rank = w.rank or 99,
+                              quality = l[2], boss = b[2], npc = b[1], pct = pct }
+                        seen[l[1]] = e
+                        list = list or {}
+                        list[#list + 1] = e
+                    elseif pct > e.pct then
+                        e.boss, e.npc, e.pct = b[2], b[1], pct
+                    end
+                end
+            end
+        end
+        if list then
+            table.sort(list, function(a, b)
+                if a.rank ~= b.rank then return a.rank < b.rank end
+                if a.pct ~= b.pct then return a.pct > b.pct end
+                return a.item < b.item
+            end)
+            bis.by[key] = list
+        end
+    end
+    local ok2, name = pcall(function() return GulliMyBisList.ListName and GulliMyBisList.ListName() end)
+    bis.name = ok2 and type(name) == "string" and name or nil
+    return bis
+end
+function ns.BisIn(key) return ns.BisByDungeon().by[key] or {} end
+local function topPicks(list)
+    local n = 0
+    for _, e in ipairs(list) do if e.rank == 1 then n = n + 1 end end
+    return n
+end
+
+-- The orders this character can pick, in ns.SORTS order.
+function ns.SortModes(level)
+    local out = {}
+    for _, m in ipairs(ns.SORTS) do
+        if (m ~= "reals" or level >= ns.REAL_LEVEL) and (m ~= "bis" or ns.HasBis()) then out[#out + 1] = m end
+    end
+    return out
+end
+
+-- The order shown: the player's pick while it can be picked, else Reals at the top level and
+-- the level below it.
+function ns.SortMode(level)
+    local pick = ns.db and ns.db.sort
+    for _, m in ipairs(ns.SortModes(level)) do if m == pick then return m end end
+    return level >= ns.REAL_LEVEL and "reals" or "level"
+end
+function ns.SetSort(mode)
+    if ns.db then ns.db.sort = mode end
+    ns.foldOpen = nil
+    if ns.Refresh then ns.Refresh() end
+end
+
+-- The contents in the order `mode`: a list of
+--   { head = text, note = text }                     a group
+--   { d = dungeon, metric = text, sub = text, zero } a dungeon with its number for this order
+--   { fold = text, n = count, open = bool }          the rest, folded into one row
+-- `counts` is key -> ns.Counts, `open` shows the folded dungeons.
+function ns.Contents(all, mode, level, counts, open)
+    counts = counts or {}
+    local function quests(d)
+        local c = counts[d.key]
+        return c and (c.log + c.take) or 0, c and c.log or 0
+    end
+    local groups, rest, foldText = {}, {}, L.GRID_OTHER
+    local function group(head, note) local g = { head = head, note = note, rows = {} }; groups[#groups + 1] = g; return g end
+    local function byLevel(a, b)
+        if a.d.min ~= b.d.min then return a.d.min > b.d.min end
+        return a.d.key < b.d.key
+    end
+    if mode == "reals" then
+        local held, cap = ns.RealsHeld()
+        local left = group(L.G_REALS_LEFT, held and (cap and L.REALS_HELD_CAP:format(held, cap) or L.REALS_HELD:format(held)) or nil)
+        local done = group(L.G_REALS_DONE)
+        foldText = L.G_REALS_NONE
+        for _, d in ipairs(all) do
+            local r = ns.Reals(d.key)
+            local row = { d = d, n = r.left, metric = tostring(r.left), sub = L.M_OF:format(r.total), zero = r.left == 0 }
+            if r.total == 0 then rest[#rest + 1] = { d = d, n = 0, metric = "", sub = "", zero = true }
+            elseif r.left > 0 then left.rows[#left.rows + 1] = row
+            else done.rows[#done.rows + 1] = row end
+        end
+    elseif mode == "bis" then
+        local b = ns.BisByDungeon()
+        local has = group(L.G_BIS, b.name)
+        local none = group(L.G_BIS_NONE)
+        for _, d in ipairs(all) do
+            local list = b.by[d.key] or {}
+            local top = topPicks(list)
+            local row = { d = d, n = #list, top = top, metric = tostring(#list),
+                          sub = #list == 0 and "" or (top > 0 and L.M_TOP:format(top) or L.M_LISTED), zero = #list == 0 }
+            if #list > 0 then has.rows[#has.rows + 1] = row
+            elseif d.fits then none.rows[#none.rows + 1] = row
+            else rest[#rest + 1] = row end
+        end
+    elseif mode == "quests" then
+        local has = group(L.G_QUESTS)
+        foldText = L.G_QUESTS_NONE
+        for _, d in ipairs(all) do
+            local n, log = quests(d)
+            local row = { d = d, n = n, metric = tostring(n), sub = log > 0 and L.M_LOG:format(log) or (n > 0 and L.M_TAKE or ""), zero = n == 0 }
+            if n > 0 then has.rows[#has.rows + 1] = row else rest[#rest + 1] = row end
+        end
+    else
+        local fits = group(L.GRID_FITS)
+        for _, d in ipairs(all) do
+            local n = quests(d)
+            local row = { d = d, n = n, metric = n > 0 and tostring(n) or "", sub = n > 0 and L.TAB_QUESTS or "", zero = n == 0 }
+            if d.fits then fits.rows[#fits.rows + 1] = row else rest[#rest + 1] = row end
+        end
+        -- nothing for this level (a character below the first dungeon): the list is not folded
+        if #fits.rows == 0 then
+            fits.head = L.ALL_DUNGEONS
+            fits.rows, rest = rest, {}
+        end
+    end
+    local out = {}
+    for _, g in ipairs(groups) do
+        if #g.rows > 0 then
+            if mode == "level" then
+                table.sort(g.rows, function(a, b)
+                    if a.d.min ~= b.d.min then return a.d.min < b.d.min end
+                    return a.d.key < b.d.key
+                end)
+            else
+                table.sort(g.rows, function(a, b)
+                    if (a.top or 0) ~= (b.top or 0) then return (a.top or 0) > (b.top or 0) end
+                    if a.n ~= b.n then return a.n > b.n end
+                    return byLevel(a, b)
+                end)
+            end
+            out[#out + 1] = { head = g.head, note = g.note }
+            for _, r in ipairs(g.rows) do out[#out + 1] = r end
+        end
+    end
+    if #rest > 0 then
+        -- only the rest is left (no Reals taken note, nothing from the list): shown, not folded
+        local alone = #out == 0
+        table.sort(rest, function(a, b)
+            if a.d.min ~= b.d.min then return a.d.min < b.d.min end
+            return a.d.key < b.d.key
+        end)
+        if alone then
+            out[#out + 1] = { head = foldText }
+        else
+            out[#out + 1] = { fold = foldText, n = #rest, open = open and true or false }
+        end
+        if alone or open then for _, r in ipairs(rest) do out[#out + 1] = r end end
+    end
+    return out
+end
+
+-- The first dungeon of the contents: what the title page shows before the mouse picks one.
+function ns.FirstOf(contents)
+    for _, r in ipairs(contents) do if r.d then return r.d end end
+end
+
+-- The title page of a dungeon: its chips and one block of rows, by the order shown.
+--   chips = { { key, label, value, icon, tone } }
+--   block = { kind = "bis"|"reals"|"quests"|"bosses", label, note, rows, more }
+-- A block that would be empty gives way to the next one, so the page never stands empty.
+function ns.TitlePage(d, level, mode, counts)
+    local key = d.key
+    local page = { d = d, name = ns.DungeonName(d), chips = {} }
+    local killed, bosses = 0, 0
+    if ns.BossProgress then killed, bosses = ns.BossProgress(key) end
+    local chips = page.chips
+    if bosses > 0 then chips[#chips + 1] = { key = "bosses", label = L.TAB_BOSSES, value = killed .. "/" .. bosses } end
+    local c = (counts and counts[key]) or ns.Counts(key, level)
+    local waiting = c.log + c.take
+    chips[#chips + 1] = { key = "quests", label = L.TAB_QUESTS, value = tostring(waiting), tone = waiting > 0 and "good" or nil }
+    local keys = ns.KeyState(key)
+    if #keys > 0 then
+        local have = true
+        for _, k in ipairs(keys) do if not k.have then have = false end end
+        chips[#chips + 1] = { key = "key", label = L.CHIP_KEY, value = have and L.KEY_IN_BAGS or L.KEY_NONE, tone = have and "good" or "warn" }
+    end
+    local reals = level >= ns.REAL_LEVEL and ns.Reals(key) or { total = 0, bosses = {} }
+    if reals.total > 0 then
+        chips[#chips + 1] = { key = "reals", label = L.SORT_REALS, value = reals.left .. "/" .. reals.total, icon = ns.REAL_ICON }
+    end
+    local items = ns.BisIn(key)
+    if #items > 0 and mode ~= "bis" then
+        chips[#chips + 1] = { key = "bis", label = L.SORT_BIS, value = tostring(#items) }
+    end
+
+    local function cut(rows)
+        local out = {}
+        for i = 1, math.min(#rows, ns.PAGE_ROWS) do out[i] = rows[i] end
+        return out, math.max(0, #rows - ns.PAGE_ROWS)
+    end
+    local blocks = {}
+    blocks.bis = function()
+        if #items == 0 then return nil end
+        local rows, more = cut(items)
+        return { kind = "bis", label = L.B_BIS, note = L.B_COUNT:format(#items), rows = rows, more = more }
+    end
+    blocks.reals = function()
+        if reals.total == 0 then return nil end
+        local list = {}
+        for _, b in ipairs(reals.bosses) do if not b.got then list[#list + 1] = b end end
+        for _, b in ipairs(reals.bosses) do if b.got then list[#list + 1] = b end end
+        local rows, more = cut(list)
+        return { kind = "reals", label = L.B_REALS, note = L.B_LEFT:format(reals.left, reals.total), rows = rows, more = more }
+    end
+    blocks.quests = function()
+        if waiting == 0 then return nil end
+        local q = ns.Quests(key, level)
+        local list = {}
+        for _, e in ipairs(q.log) do list[#list + 1] = { id = e.id, name = e.name, level = e.level, state = "log" } end
+        for _, e in ipairs(q.take) do list[#list + 1] = { id = e.id, name = e.name, level = e.level, state = "take" } end
+        local rows, more = cut(list)
+        return { kind = "quests", label = L.B_QUESTS, note = L.B_COUNT:format(#list), rows = rows, more = more }
+    end
+    blocks.bosses = function()
+        local list = {}
+        for _, b in ipairs(bossRows(key)) do
+            if b[7] ~= 1 then
+                list[#list + 1] = { npc = b[1], name = b[2], display = b[6], level = math.max(b[4] or 0, b[5] or 0),
+                                    kills = ns.Kills and ns.Kills(b[1]) or 0 }
+            end
+        end
+        if #list == 0 then return nil end
+        local rows, more = cut(list)
+        return { kind = "bosses", label = L.TAB_BOSSES, note = killed .. "/" .. bosses, rows = rows, more = more }
+    end
+    local order = { bis = { "bis", "reals", "quests", "bosses" }, reals = { "reals", "bis", "quests", "bosses" },
+                    quests = { "quests", "bis", "bosses" }, level = { "quests", "bis", "bosses" } }
+    for _, kind in ipairs(order[mode] or order.level) do
+        page.block = blocks[kind]()
+        if page.block then break end
+    end
+    return page
+end

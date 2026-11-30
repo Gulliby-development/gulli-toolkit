@@ -1361,6 +1361,7 @@ f:SetScript("OnEvent", function(self, event, a1)
             return
         end
     end
+    if event == "BAG_UPDATE_DELAYED" and ns.BisStale then ns.BisStale() end
     if (event == "QUEST_ACCEPTED" or event == "QUEST_TURNED_IN") and ns.guide and ns.StepGuide then ns.StepGuide() end
     -- A big dungeon asks for hundreds of loot items at once and each answer is an event:
     -- one refresh for the whole burst, not one per item.

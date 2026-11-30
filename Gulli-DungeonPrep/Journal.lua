@@ -357,6 +357,7 @@ end
 -- Loot from a corpse: counts the kill of a known boss once per corpse, keeps what dropped, and
 -- tells about a wished item. Called on LOOT_READY.
 local looted = {}
+local realSeen = {}
 function ns.OnLoot()
     if not (GetNumLootItems and GetLootSlotLink) then return end
     local counted = {}
@@ -369,6 +370,11 @@ function ns.OnLoot()
         for i = 1, #sources, 2 do
             local guid = sources[i]
             local npc = ns.NpcOf(guid)
+            -- its Real of today (Contents.lua), whatever the counting switch says
+            if npc and npcIndex()[npc] and not realSeen[guid] then
+                realSeen[guid] = true
+                if ns.NoteReal then ns.NoteReal(npc) end
+            end
             if npc and npcIndex()[npc] and ns.Get("learn") then
                 if not looted[guid] then
                     looted[guid] = true

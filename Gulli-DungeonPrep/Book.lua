@@ -1,0 +1,265 @@
+local ADDON, ns = ...
+local L = ns.L
+local S = ns.Skin
+
+-- The journal as a book. Standing alone, the window lies in a leather cover (Art/CoverH and
+-- CoverV, drawn by tools/dungeonprep/book_art.py): the close button is a brass stud on its
+-- corner, and inside a dungeon the page tabs and the way back are dividers that stick out of
+-- its top edge. In the hub the same pages show without the cover. Names are set in the display
+-- font (Alegreya SC, Art/Fonts), pressed into the page.
+
+local ART = "Interface\\AddOns\\" .. tostring(ADDON) .. "\\Art\\"
+ns.BOOK_ART = ART
+-- The cover around the window, in window units; the same numbers as GEOMETRY of book_art.py.
+ns.BOOK = { left = 44, right = 44, top = 40, bottom = 36, shadow = 14, k = 2 }
+
+-- The display font --------------------------------------------------------------------------
+
+local FONTS = { bold = ART .. "Fonts\\AlegreyaSC-Bold.ttf", heavy = ART .. "Fonts\\AlegreyaSC-ExtraBold.ttf" }
+local ALPHABETS = { "roman", "russian", "korean", "simplifiedchinese", "traditionalchinese" }
+local loads, families = {}, {}
+
+-- Whether the client loads the font file. A font added by an update loads only after the game
+-- was started again, so until then the names keep the look's title font.
+local function canLoad(file)
+    if loads[file] == nil then
+        loads[file] = false
+        local ok, probe = pcall(function() return CreateFrame("Frame"):CreateFontString(nil, "OVERLAY") end)
+        if ok and probe and probe.SetFont then
+            local fine, answer = pcall(probe.SetFont, probe, file, 14, "")
+            loads[file] = fine and answer ~= false
+        end
+    end
+    return loads[file]
+end
+
+-- Sets a name's font: Alegreya SC for Latin and Cyrillic, the game's fonts for the rest.
+function ns.DisplayFont(region, size, heavy)
+    size = math.max(S.MIN_TEXT or 12, math.floor(size or 16))
+    local file = heavy and FONTS.heavy or FONTS.bold
+    if not canLoad(file) then return S.SetFont(region, size, nil, "title") end
+    local key = "GulliJournalDisplay" .. (heavy and "H" or "B") .. size
+    if families[key] == nil then
+        local made = _G[key]
+        if not made and CreateFontFamily then
+            local members = {}
+            for _, a in ipairs(ALPHABETS) do
+                local own = a == "roman" or a == "russian"
+                members[#members + 1] = { alphabet = a, file = own and file or S.FontFile("title", a), height = size, flags = "" }
+            end
+            local ok, f = pcall(CreateFontFamily, key, members)
+            made = ok and f or false
+        end
+        families[key] = made or false
+    end
+    if families[key] then region:SetFontObject(families[key]) else region:SetFont(file, size, "") end
+end
+
+-- A name pressed into the page: gold in the display font, the game's dark shadow under it and
+-- a faint light line over it. Returns the text; SetText fills both.
+function ns.Title(parent, size, heavy, color)
+    local hi = parent:CreateFontString(nil, "ARTWORK")
+    ns.DisplayFont(hi, size, heavy)
+    hi:SetTextColor(1, 0.96, 0.78, 0.28)
+    hi:SetJustifyH("LEFT")
+    hi:SetWordWrap(false)
+    local t = parent:CreateFontString(nil, "OVERLAY")
+    ns.DisplayFont(t, size, heavy)
+    t:SetShadowOffset(1, -2)
+    t:SetShadowColor(0, 0, 0, 0.9)
+    local c = color or S.GOLD
+    t:SetTextColor(c[1], c[2], c[3], c[4] or 1)
+    t:SetJustifyH("LEFT")
+    t:SetWordWrap(false)
+    hi:SetPoint("TOPLEFT", t, "TOPLEFT", 0, 1)
+    hi:SetPoint("BOTTOMRIGHT", t, "BOTTOMRIGHT", 0, 1)
+    rawset(t, "gulliHi", hi)
+    rawset(hi, "gulliTwin", true) -- the same words twice: the previews do not call it an overlap
+    local set, justify = t.SetText, t.SetJustifyH
+    rawset(t, "SetText", function(self, text) set(self, text); hi:SetText(text) end)
+    rawset(t, "SetJustifyH", function(self, how) justify(self, how); hi:SetJustifyH(how) end)
+    return t
+end
+
+-- A picture in a double gold edge, like a plate glued on the page: frame.art is its texture.
+function ns.Plate(parent, radius)
+    local f = CreateFrame("Frame", nil, parent)
+    S.Box(f, { 0, 0, 0, 1 }, { 0.49, 0.38, 0.20, 1 }, radius or S.R_MD)
+    f.inner = CreateFrame("Frame", nil, f)
+    f.inner:SetPoint("TOPLEFT", 2, -2)
+    f.inner:SetPoint("BOTTOMRIGHT", -2, 2)
+    S.Box(f.inner, S.INPUT, { 0, 0, 0, 1 }, radius or S.R_MD)
+    f.art = f.inner:CreateTexture(nil, "ARTWORK")
+    f.art:SetPoint("TOPLEFT", 1, -1)
+    f.art:SetPoint("BOTTOMRIGHT", -1, 1)
+    return f
+end
+
+-- The cover -------------------------------------------------------------------------------
+
+local book
+
+local function band(frame, file, l, r, t, b)
+    local x = frame:CreateTexture(nil, "BACKGROUND", nil, -8)
+    x:SetTexture(ART .. file)
+    x:SetTexCoord(l, r, t, b)
+    return x
+end
+
+-- A divider on the cover's top edge: a small tab whose foot meets the page.
+local function divider(frame, text, onClick, gold)
+    local b = CreateFrame("Button", nil, frame)
+    b:SetHeight(28)
+    S.Box(b, S.SIDE, { 0, 0, 0, 0.9 }, S.R_MD, "top")
+    b.text = S.Text(b, 13, S.MUTED, nil, "bold")
+    b.text:SetPoint("CENTER", 0, 0)
+    b.text:SetWordWrap(false)
+    b.text:SetText(text)
+    b:SetWidth(math.floor((tonumber(b.text:GetStringWidth()) or 40) + 26))
+    b.gold, b.over, b.on = gold or false, false, false
+    rawset(b, "gulliOutside", true) -- it stands on the cover, outside the window, on purpose
+    function b:Paint(on)
+        self.on = on
+        if self.gold then
+            S.Fill(self, self.over and { 0.86, 0.69, 0.33, 1 } or { 0.74, 0.58, 0.26, 1 })
+            self.text:SetTextColor(0.13, 0.08, 0.03, 1)
+            self.text:SetShadowColor(0, 0, 0, 0)
+        elseif on then
+            S.Fill(self, S.BG)
+            self.text:SetTextColor(S.GOLD[1], S.GOLD[2], S.GOLD[3], 1)
+        else
+            S.Fill(self, self.over and S.RAISED or S.SIDE)
+            local c = self.over and S.TEXT or S.MUTED
+            self.text:SetTextColor(c[1], c[2], c[3], 1)
+        end
+    end
+    b:SetScript("OnEnter", function(self) self.over = true; self:Paint(self.on) end)
+    b:SetScript("OnLeave", function(self) self.over = false; self:Paint(self.on) end)
+    b:SetScript("OnClick", function() if PlaySound then pcall(PlaySound, 836) end onClick() end)
+    b:Paint(false)
+    return b
+end
+
+local function build(frame)
+    local B, k = ns.BOOK, ns.BOOK.k
+    book = { frame = frame, tabs = {} }
+    local outL, outT = B.left + B.shadow, B.top + B.shadow
+    local fullW = frame.size[1] + B.left + B.right + 2 * B.shadow
+    local topH, bottomH = B.top + B.shadow, B.bottom + B.shadow
+    local sideH = frame.size[2]
+    -- the four bands of the cover, under the window's own fill
+    local top = band(frame, "CoverH", 0, fullW * k / 2048, 0, topH * k / 256)
+    top:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", -outL, 0)
+    top:SetSize(fullW, topH)
+    local bottom = band(frame, "CoverH", 0, fullW * k / 2048, topH * k / 256, (topH + bottomH) * k / 256)
+    bottom:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", -outL, 0)
+    bottom:SetSize(fullW, bottomH)
+    local left = band(frame, "CoverV", 0, outL * k / 256, 0, sideH * k / 2048)
+    left:SetPoint("TOPRIGHT", frame, "TOPLEFT", 0, 0)
+    left:SetSize(outL, sideH)
+    local right = band(frame, "CoverV", outL * k / 256, (outL + B.right + B.shadow) * k / 256, 0, sideH * k / 2048)
+    right:SetPoint("TOPLEFT", frame, "TOPRIGHT", 0, 0)
+    right:SetSize(B.right + B.shadow, sideH)
+    book.bands = { top, bottom, left, right }
+    -- the leather can be held and dragged like the header
+    book.grips = {}
+    for i, p in ipairs({ { "BOTTOMLEFT", "TOPLEFT", -B.left, 0, frame.size[1] + B.left + B.right, B.top },
+                         { "TOPLEFT", "BOTTOMLEFT", -B.left, 0, frame.size[1] + B.left + B.right, B.bottom },
+                         { "TOPRIGHT", "TOPLEFT", 0, 0, B.left, sideH }, { "TOPLEFT", "TOPRIGHT", 0, 0, B.right, sideH } }) do
+        local g = CreateFrame("Frame", nil, frame)
+        g:SetPoint(p[1], frame, p[2], p[3], p[4])
+        g:SetSize(p[5], p[6])
+        g:EnableMouse(true)
+        g:RegisterForDrag("LeftButton")
+        g:SetScript("OnDragStart", function() if not frame.docked then frame:StartMoving() end end)
+        g:SetScript("OnDragStop", function() frame:StopMovingOrSizing() end)
+        book.grips[i] = g
+    end
+    -- the close button: a brass stud on the cover's corner
+    local stud = CreateFrame("Button", nil, book.grips[1])
+    stud:SetSize(26, 26)
+    stud:SetPoint("CENTER", frame, "TOPRIGHT", B.right - 20, B.top - 19)
+    stud.rim = S.Circle(stud, 26, { 0.24, 0.15, 0.05, 1 }, "BACKGROUND", 1)
+    stud.rim:SetPoint("CENTER")
+    stud.face = S.Circle(stud, 22, { 0.80, 0.63, 0.30, 1 }, "BORDER", 1)
+    stud.face:SetPoint("CENTER")
+    stud.lit = S.Circle(stud, 14, { 1, 0.90, 0.60, 0.35 }, "ARTWORK", 1)
+    stud.lit:SetPoint("CENTER", -2, 2)
+    stud.lines = {}
+    for i, d in ipairs({ { "TOPLEFT", 9, -9, "BOTTOMRIGHT", -9, 9 }, { "BOTTOMLEFT", 9, 9, "TOPRIGHT", -9, -9 } }) do
+        local l = stud:CreateLine(nil, "OVERLAY")
+        l:SetThickness(2)
+        l:SetColorTexture(0.16, 0.09, 0.03, 1)
+        l:SetStartPoint(d[1], stud, d[2], d[3])
+        l:SetEndPoint(d[4], stud, d[5], d[6])
+        stud.lines[i] = l
+    end
+    stud:SetScript("OnEnter", function(self) self.face:SetVertexColor(0.93, 0.76, 0.40, 1) end)
+    stud:SetScript("OnLeave", function(self) self.face:SetVertexColor(0.80, 0.63, 0.30, 1) end)
+    stud:SetScript("OnClick", function() frame.close:GetScript("OnClick")(frame.close) end)
+    book.stud = stud
+    -- the dividers: the way back on the left, the dungeon's pages on the right
+    book.back = divider(book.grips[1], "« " .. L.ALL_DUNGEONS, function()
+        ns.home, ns.openQuest = true, nil
+        ns.Refresh()
+    end, true)
+    book.back:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", 14, -1)
+    return book
+end
+
+-- The page tabs as dividers: Book.lua draws them, UI.lua names them and says which is open.
+function ns.BookTabs(labels, selected, onClick)
+    if not book then return end
+    local last
+    for i = #labels, 1, -1 do
+        local b = book.tabs[i]
+        if not b then
+            b = divider(book.grips[1], labels[i], function() onClick(i) end)
+            book.tabs[i] = b
+        end
+        b:ClearAllPoints()
+        if last then b:SetPoint("BOTTOMRIGHT", last, "BOTTOMLEFT", -3, 0)
+        else b:SetPoint("BOTTOMRIGHT", book.frame, "TOPRIGHT", -18, -1) end
+        b:Paint(i == selected)
+        last = b
+    end
+end
+
+-- Whether the window is a book now: it stands alone (never inside the hub).
+function ns.IsBook()
+    return book ~= nil and not book.frame.docked
+end
+
+-- Puts the cover on or takes it off, by where the window stands; `home` hides the dividers.
+function ns.BookDress(frame, home)
+    if not book then
+        if frame.docked then return false end
+        build(frame)
+    end
+    local on = not frame.docked
+    for _, t in ipairs(book.bands) do t:SetShown(on) end
+    for _, g in ipairs(book.grips) do g:SetShown(on) end
+    book.stud:SetShown(on)
+    book.back:SetShown(on and not home)
+    for _, b in ipairs(book.tabs) do b:SetShown(on and not home) end
+    if on then
+        -- the pages: one sheet under the header too, no bar of its own and no second shadow
+        for _, sh in ipairs(frame.shadow or {}) do sh:Hide() end
+        S.Fill(frame.bar, S.CLEAR)
+        S.ShowGlass(frame.bar, false)
+        if rawget(frame, "headLine") then frame.headLine:SetVertexColor(1, 0.82, 0, 0) end
+        S.SetBorder(frame, { 0, 0, 0, 0.85 })
+        frame.close:Hide()
+        local B = ns.BOOK
+        if frame.SetClampRectInsets then frame:SetClampRectInsets(-B.left, B.right, B.top, -B.bottom) end
+    end
+    return on
+end
+
+-- The book keeps the screen's scale with its cover on: the window's own fit counts the leather.
+function ns.BookScale(frame)
+    rawset(frame, "rescale", function(f)
+        local B = ns.BOOK
+        S.ApplyScale(f, S.FitScale(f.size[1] + B.left + B.right, f.size[2] + B.top + B.bottom))
+    end)
+end

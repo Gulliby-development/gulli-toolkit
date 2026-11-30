@@ -39,6 +39,25 @@ done
     curl -fsS -o "$dir/icons/$low.png" "https://raw.githubusercontent.com/Gethe/wow-ui-textures/forever/ICONS/$n.PNG" ||
     { rm -f "$dir/icons/$low.png"; echo "no icon: $n" >&2; }
 done
+# the journal's dungeon pictures (Dungeon Journal's banners) and each addon's own art as PNG
+mkdir -p "$dir/ej"
+grep -ohE '\{ [0-9]+, "[A-Za-z]+"' Gulli-DungeonPrep/Core.lua | sed -E 's/.*"([A-Za-z]+)"/\1/' | sort -u | while read -r n; do
+  low=$(echo "$n" | tr 'A-Z' 'a-z')
+  [ -s "$dir/ej/$low.png" ] && continue
+  curl -fsS -o "$dir/ej/$low.png" "https://raw.githubusercontent.com/Gethe/wow-ui-textures/classic/EncounterJournal/UI-EJ-DUNGEONBUTTON-$n.PNG" 2>/dev/null ||
+    curl -fsS -o "$dir/ej/$low.png" "https://raw.githubusercontent.com/Gethe/wow-ui-textures/forever/EncounterJournal/UI-EJ-DUNGEONBUTTON-$n.PNG" ||
+    { rm -f "$dir/ej/$low.png"; echo "no dungeon picture: $n" >&2; }
+done
+python3 - "$dir/art" <<'P'
+import sys, glob, os
+from PIL import Image
+for t in glob.glob("Gulli-*/Art/*.tga") + glob.glob("Gulli-*/Banners/*.tga"):
+    addon, kind, name = t.split("/")
+    out = os.path.join(sys.argv[1], addon.lower())
+    os.makedirs(out, exist_ok=True)
+    name = name[:-4].lower()
+    Image.open(t).save(os.path.join(out, ("banners-" if kind == "Banners" else "") + name + ".png"))
+P
 python3 - "$dir/addons" <<'P'
 import sys, glob, os
 from PIL import Image

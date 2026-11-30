@@ -515,6 +515,30 @@ test("adding any item by id or link, also from a site list", function()
     ns.OpenAdd(ns.Window())
 end)
 
+test("what the main list still wants, for other addons: better than worn, not carried, best place first", function()
+    Fake({ hub = true, worn = { [1] = 103 }, cdb = { main = REF } })
+    local ns = Load()
+    fakeData(ns)
+    eq(GulliMyBisList.api, 1)
+    local wants = GulliMyBisList.Wants()
+    local head
+    for _, w in ipairs(wants) do
+        assert(w.item ~= 103, "what is worn is not wanted")
+        if w.item == 101 then head = w end
+    end
+    assert(head, "the head's first item is wanted")
+    eq(head.slot, "head")
+    eq(head.rank, 1)
+    assert(type(head.slotName) == "string" and head.slotName ~= "", "the slot's name in the client's language")
+    for i = 2, #wants do assert(wants[i - 1].rank <= wants[i].rank, "the best place first") end
+    assert(type(GulliMyBisList.ListName()) == "string", "the list's name")
+    W.items[101] = 1
+    for _, w in ipairs(GulliMyBisList.Wants()) do assert(w.item ~= 101, "an item in the bags is not wanted") end
+    ns.paused = true
+    eq(#GulliMyBisList.Wants(), 0, "a paused module says nothing")
+    ns.paused = nil
+end)
+
 test("a wanted item in the loot or a roll rings once, behind its switch", function()
     Fake({ hub = true, worn = { [1] = 103 }, cdb = { main = REF }, loot = { 101, 555 }, rolls = { [7] = 101 } })
     local ns = Load()

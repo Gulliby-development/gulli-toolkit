@@ -130,6 +130,7 @@ function Fake(spec)
     W.done, W.active = spec.done or {}, spec.active or {}
     GulliDungeonPrepDB = spec.db
     UnitRace = function() return "Human", "Human", spec.raceID or 1 end
+    UnitGUID = function(unit) return unit == "player" and (spec.guid or "Player-1-00000001") or nil end
     UnitClass = function() return "Warrior", spec.className or "WARRIOR", spec.classID or 1 end
     W.complete, W.instance, W.shared = spec.complete or {}, spec.instance or "none", {}
     local party = spec.party or {}
@@ -227,7 +228,7 @@ function Fake(spec)
 end
 
 function Load()
-    return W.Load("Gulli-DungeonPrep", { "Locales.lua", "Data.lua", "Data_de.lua", "Data_es.lua", "Data_fr.lua", "Data_pl.lua", "Data_pt.lua", "Data_ru.lua", "Data_zh.lua", "JournalData.lua", "Core.lua", "Journal.lua", "Skin.lua", "UI.lua", "Tracker.lua" })
+    return W.Load("Gulli-DungeonPrep", { "Locales.lua", "Data.lua", "Data_de.lua", "Data_es.lua", "Data_fr.lua", "Data_pl.lua", "Data_pt.lua", "Data_ru.lua", "Data_zh.lua", "JournalData.lua", "Core.lua", "Journal.lua", "Contents.lua", "Skin.lua", "Book.lua", "Home.lua", "UI.lua", "Tracker.lua" })
 end
 
 return W

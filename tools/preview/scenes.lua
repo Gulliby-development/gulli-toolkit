@@ -1207,8 +1207,44 @@ local function dpBosses(ns)
     ns.db.kills = { [7800] = 3, [7361] = 2, [7079] = 2, [6235] = 12 }
     ns.SetWish(9492, true)
 end
+-- The top level, for the Reals and My BiS orders of the contents.
+local dp60 = { level = 60, raceID = 2, faction = "Horde", className = "WARRIOR", items = dpItems,
+    active = { [4134] = true, [3907] = true }, done = { [3906] = true },
+    areas = { [1637] = "Orgrimmar", [1584] = "Blackrock Depths", [1583] = "Blackrock Spire" },
+    map = { best = 1454, pos = { 0.70, 0.30 },
+            maps = { [1414] = { "Kalimdor", 2 }, [1454] = { "Orgrimmar", 3, 1414 } } } }
+-- My BiS List beside the journal: the wanted items are the first drops of a few real bosses.
+local function dpBis(ns)
+    GulliMyBisList = { api = 1, ListName = function() return "Fury Warrior, pre-raid" end,
+        Wants = function()
+            local D = ns.Data
+            local out, slots = {}, { "Head", "Neck", "Chest", "Hands", "Ring", "Trinket", "Main hand", "Legs", "Feet", "Waist" }
+            local n = 0
+            for _, key in ipairs({ "BRD", "BRD", "BRD", "BRS", "BRS", "STRAT", "STRAT", "SCHOLO", "DIREMAUL" }) do
+                for _, b in ipairs(D.boss[key] or {}) do
+                    local drop = b[9] and b[9][1]
+                    if drop and not out[drop[1]] and b[7] ~= 1 then
+                        n = n + 1
+                        out[drop[1]] = true
+                        table.insert(out, { item = drop[1], slot = "S" .. n, slotName = slots[(n - 1) % #slots + 1], rank = (n - 1) % 4 + 1 })
+                        break
+                    end
+                end
+            end
+            return out
+        end }
+end
 S.dungeonprep = {
-    home = { spec = dpSpec, open = function(ns) ns.Toggle() end },
+    home = { spec = dpSpec, margin = 70, open = function(ns) ns.Toggle() end },
+    -- The top level: the contents by the Reals left today, two bosses already looted.
+    reals = { spec = dp60, margin = 70, open = function(ns)
+        ns.db.kills = { [9019] = 4, [9938] = 2, [10363] = 1 }
+        ns.db.reals = { [UnitGUID("player")] = { [9938] = time() + 3600, [9033] = time() + 3600, [10363] = time() + 3600 } }
+        ns.Toggle()
+    end },
+    -- The same with My BiS List installed: the dungeons by the wanted items they drop.
+    bis = { spec = dp60, margin = 70, open = function(ns) dpBis(ns); ns.db.sort = "bis"; ns.Toggle() end },
+    book = { spec = dp60, margin = 70, open = function(ns) ns.home = false; ns.selected = "BRD"; ns.Toggle() end },
     default = { spec = dpSpec, open = function(ns) dpBosses(ns); ns.home = false; ns.selected = "GNOMER"; ns.Toggle() end },
     boss = { spec = dpSpec, open = function(ns) dpBosses(ns); ns.home = false; ns.selected = "GNOMER"; ns.boss = 7800; ns.modelBoss = 7800; ns.Toggle() end },
     wings = { spec = dpSpec, open = function(ns) ns.home = false; ns.selected = "SM"; ns.Toggle() end },
