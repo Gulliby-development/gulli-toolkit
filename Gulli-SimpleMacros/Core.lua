@@ -24,11 +24,15 @@ ns.DELAY = 1      -- seconds a burst of events waits before one sync
 -- Icons of the macros that cast no spell of their own.
 ns.FIXED_ICON = {
     ALL_TRINKETS = "Interface\\Icons\\INV_Jewelry_Talisman_07",
+    ALL_TRINKET1 = "Interface\\Icons\\INV_Jewelry_Talisman_01",
+    ALL_TRINKET2 = "Interface\\Icons\\INV_Jewelry_Talisman_05",
     ALL_NEXT = "Interface\\Icons\\Ability_Hunter_SniperShot",
     ALL_FOCUS = "Interface\\Icons\\Ability_Hunter_MarkedForDeath",
     ALL_ASSIST = "Interface\\Icons\\Ability_Hunter_Pathfinding",
     ALL_HEARTH = "Interface\\Icons\\INV_Misc_Rune_01",
 }
+-- The macros that use one worn item: the window shows that item's own icon while one is worn.
+ns.SLOT_OF = { ALL_TRINKET1 = 13, ALL_TRINKET2 = 14 }
 ns.KIND_ICON = {
     h = "Interface\\Icons\\Spell_Holy_FlashHeal", x = "Interface\\Icons\\Spell_Shadow_ShadowWordPain",
     f = "Interface\\Icons\\Ability_Kick", c = "Interface\\Icons\\Ability_DualWield",
@@ -439,6 +443,15 @@ function ns.Cut(name, max)
     return (cut:gsub("%s+$", ""))
 end
 
+-- A macro's name from its label. A long label that ends in a number keeps the number, so
+-- "Trinket 1" and "Trinket 2" never get the same name in a language with long words.
+function ns.Name(label, max)
+    max = max or ns.MAX_NAME
+    local base, n = label:match("^(.-)%s+(%d+)$")
+    if base and #label > max then return ns.Cut(base, max - #n - 1) .. " " .. n end
+    return ns.Cut(label, max)
+end
+
 -- The name shown in the window: the title of a macro of several spells, else its spell.
 function ns.Label(def)
     if def.title then return L[def.title] end
@@ -468,6 +481,9 @@ function ns.Named(def)
 end
 
 function ns.Icon(def)
+    local slot = ns.SLOT_OF[def.key]
+    local worn = slot and GetInventoryItemTexture and GetInventoryItemTexture("player", slot)
+    if worn then return worn end
     if ns.FIXED_ICON[def.key] then return ns.FIXED_ICON[def.key] end
     local m = ns.Main(def)
     if type(m) == "number" then return ns.SpellIcon(m) end
@@ -628,10 +644,10 @@ function ns.Find(key)
 end
 
 local function uniqueName(base)
-    local name = ns.Cut(base)
+    local name = ns.Name(base)
     if not GetMacroIndexByName or GetMacroIndexByName(name) == 0 then return name end
     for i = 2, 9 do
-        local n = ns.Cut(base, ns.MAX_NAME - 2) .. " " .. i
+        local n = ns.Name(base, ns.MAX_NAME - 2) .. " " .. i
         if GetMacroIndexByName(n) == 0 then return n end
     end
 end
@@ -904,6 +920,8 @@ function ns.KeyRows(info, parts)
     for i, r in ipairs(plain) do add(i == 1 and "press" or "", r.name) end
     for _, r in ipairs(mods) do add(r.mod, r.name) end
     for _, r in ipairs(seqs) do steps(r.seq) end
+    -- a macro whose name does not say what it presses (which trinket slot) says so in a line
+    if info.def.note then rows[#rows + 1] = { hint = L[info.def.note] } end
     return rows, false
 end
 

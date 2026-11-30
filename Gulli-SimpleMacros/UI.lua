@@ -20,14 +20,14 @@ local ui = {}
 
 -- The body is 800 by 548; everything below is counted from that, so nothing overlaps.
 local W, H = S.WIDE_W - 2 * S.PAD, S.DOCK_H - S.HEADER_H - 2 * S.PAD
-local G = { TOOL = 28, TOP = 36, SIDE = 268, GAP = 8, CHIPS = 32, CHIP = 24, PAD = 6, COL_GAP = 6, BLOCK_GAP = 5,
+local G = { TOOL = 28, TOP = 36, SIDE = 268, GAP = 8, CHIPS = 32, CHIP = 24, PAD = 6, BOTTOM = 2, COL_GAP = 6, BLOCK_GAP = 4,
             HEAD = 22, ROW = 20, KEY = 22, SHARED = 26, HINT = 38, SET = 26, CARD_PAD = 8, MENU_ROW = 24 }
 local MAIN_H = H - G.TOP
 local LIST_W = W - G.SIDE - G.GAP
 local ROWS_W = LIST_W - 2 * G.PAD
 local COL_W = (ROWS_W - G.COL_GAP) / 2
 local CARD_W = G.SIDE - 2 * G.CARD_PAD
-ns.ROWS_H = MAIN_H - G.CHIPS - 2 - G.PAD   -- the room for the blocks: 472
+ns.ROWS_H = MAIN_H - G.CHIPS - 2 - G.BOTTOM -- the room for the blocks: 476
 ns.ZONE_H = MAIN_H - 146                   -- the room for a macro's keys and options: 366
 
 local SELECTED = { S.FILL[1], S.FILL[2], S.FILL[3], 0.36 }
@@ -775,7 +775,7 @@ end
 local function buildList(card)
     local g = CreateFrame("Frame", nil, card)
     g:SetPoint("TOPLEFT", G.PAD, -(G.CHIPS + 2))
-    g:SetPoint("BOTTOMRIGHT", -G.PAD, G.PAD)
+    g:SetPoint("BOTTOMRIGHT", -G.PAD, G.BOTTOM)
     if g.SetClipsChildren then g:SetClipsChildren(true) end
     g.sheet = CreateFrame("Frame", nil, g)
     g.sheet:SetSize(ROWS_W, ns.ROWS_H)
