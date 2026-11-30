@@ -7,8 +7,11 @@ local ADDON, ns = ...
 local L = ns.L
 
 ns.DEFAULTS = { mod = "shift", mouse = true, focus = true, self = true, auto = true, toast = true }
--- The options a macro may have, in the order the window shows them.
-ns.OPTS = { "mouse", "focus", "self", "attack", "pet", "cancel", "chan" }
+-- A macro's own options, in the order its card shows them.
+ns.OPTS = { "attack", "pet", "cancel", "chan" }
+-- The key and the targets: one general value for every macro (ns.db), which a macro follows
+-- until the player gives it a value of its own (ns.cdb.opts[key]).
+ns.SHARED = { "mod", "mouse", "focus", "self" }
 ns.GLOBAL_OPTS = { mouse = true, focus = true, self = true }
 ns.MODS = { "shift", "ctrl", "alt" }
 ns.ICON = "INV_MISC_QUESTIONMARK"
@@ -46,6 +49,7 @@ ns.OPT_ICON = {
     toast = "Interface\\Icons\\INV_Letter_15",
     mod = "Interface\\Icons\\INV_Misc_Key_03",
     tweaks = "Interface\\Icons\\INV_Misc_Food_15",
+    own = "Interface\\Icons\\INV_Misc_Note_01",
 }
 
 local function say(text) print("|cff9ad0ffGulli Simple Macros|r: " .. text) end
@@ -170,7 +174,7 @@ local BASE = {
     HO = { "[@mouseover,help,nodead]", "[help,nodead]" },
     HX = { "[@mouseover,help,nodead]", "[@mouseover,harm,nodead]", "[help,nodead]", "[harm,nodead]", "[@player]" },
     X = { "[@mouseover,harm,nodead]", "[harm,nodead]" },
-    F = { "[MOD,harm,nodead]", "[@focus,harm,nodead]", "[harm,nodead]" },
+    F = { "[MOD]", "[@focus,harm,nodead]", "[@mouseover,harm,nodead]", "[harm,nodead]" },
     D = { "[@mouseover,help,dead]", "[help,dead]" },
 }
 
@@ -181,7 +185,8 @@ function ns.Targets(kind, extra, opt, mod)
         local skip = false
         if g:find("@mouseover", 1, true) and not opt("mouse") then skip = true end
         if g == "[mod:alt,@player]" and (extra or not opt("self") or mod == "alt") then skip = true end
-        if kind == "F" and not opt("focus") and g ~= "[harm,nodead]" then skip = true end
+        -- without the focus a focus macro goes to the unit under the mouse, then to the target
+        if kind == "F" and not opt("focus") and (g:find("MOD", 1, true) or g:find("@focus", 1, true)) then skip = true end
         if not skip then
             g = g:gsub("MOD", "mod:" .. mod)
             if extra and extra ~= "" then g = g:sub(1, -2) .. "," .. extra .. "]" end
@@ -324,9 +329,10 @@ local LINE_TOKENS = {
 function ns.Applies(def)
     local t = def.text
     return {
-        mouse = t:find("{H") or t:find("{X") or t:find("{D") or nil,
+        mod = t:find("{M[23]?}") or t:find("{NM}", 1, true) or t:find("{F") or nil,
+        mouse = t:find("{H") or t:find("{X") or t:find("{D") or t:find("{F[}:]") or nil,
         focus = t:find("{F") or nil,
-        self = t:find("{H[}:]") or nil,
+        self = t:find("{H}", 1, true) or nil,
         attack = t:find("{ATK}", 1, true) or nil,
         pet = t:find("{PET}", 1, true) or nil,
         cancel = t:find("{CF}", 1, true) or nil,
@@ -447,6 +453,20 @@ function ns.Label(def)
     return id and ns.SpellName(id) or def.key
 end
 
+-- Can this client name the macro's spell at all? A template whose spell the game does not have
+-- can never be learned, so the window leaves it out (/gsm missing still names it).
+function ns.Named(def)
+    if def.title or def.main == true then return true end
+    local ids = {}
+    local m = def.main
+    if type(m) == "number" then ids[1] = m
+    elseif type(m) == "table" then ids = m
+    elseif type(m) == "string" then ids = def.alts and def.alts[tonumber(m:match("%d+")) or 1] or {}
+    else ids[1] = tonumber(def.text:match("%$r?(%d+)")) end
+    for _, id in ipairs(ids) do if ns.SpellName(id) then return true end end
+    return false
+end
+
 function ns.Icon(def)
     if ns.FIXED_ICON[def.key] then return ns.FIXED_ICON[def.key] end
     local m = ns.Main(def)
@@ -458,11 +478,26 @@ end
 
 -- Saved state ----------------------------------------------------------------------------------
 
+local VALID_MOD = { shift = true, ctrl = true, alt = true }
+
+-- The general value of a shared setting: the one every macro follows.
+function ns.General(o)
+    if o == "mod" then return VALID_MOD[ns.db.mod] and ns.db.mod or "shift" end
+    return ns.db[o] ~= false
+end
+
+-- A macro's own value of a setting, nil while it follows the general one.
+function ns.OptOwn(key, o)
+    local own = ns.cdb and ns.cdb.opts[key]
+    local v = own and own[o]
+    if o == "mod" then return VALID_MOD[v] and v or nil end
+    if type(v) == "boolean" then return v end
+end
+
 function ns.Opt(key, o)
-    local cdb = ns.cdb
-    local own = cdb and cdb.opts[key]
-    if own and own[o] ~= nil then return own[o] end
-    if ns.GLOBAL_OPTS[o] then return ns.db[o] ~= false end
+    local own = ns.OptOwn(key, o)
+    if own ~= nil then return own end
+    if o == "mod" or ns.GLOBAL_OPTS[o] then return ns.General(o) end
     return true
 end
 
@@ -473,11 +508,55 @@ function ns.Mine(key)
     return false
 end
 
+-- Sets a macro's own value. For a shared setting (the key, mouseover, focus, Alt on yourself)
+-- nil takes the own value away: the macro follows the general one again.
 function ns.SetOpt(key, o, value)
     if not ns.Mine(key) then return end
-    ns.cdb.opts[key] = ns.cdb.opts[key] or {}
-    ns.cdb.opts[key][o] = value and true or false
+    local own = ns.cdb.opts[key] or {}
+    ns.cdb.opts[key] = own
+    if o == "mod" then own.mod = VALID_MOD[value] and value or nil
+    elseif value == nil and ns.GLOBAL_OPTS[o] then own[o] = nil
+    else own[o] = value and true or false end
+    if next(own) == nil then ns.cdb.opts[key] = nil end
     ns.Sync()
+end
+
+-- How many macros of this character have a shared setting of their own.
+function ns.OwnCount()
+    local n = 0
+    for key in pairs(ns.cdb and ns.cdb.opts or {}) do
+        for _, o in ipairs(ns.SHARED) do
+            if ns.OptOwn(key, o) ~= nil then n = n + 1 break end
+        end
+    end
+    return n
+end
+
+-- Every macro follows the general settings again; its other options stay.
+function ns.ClearOwn()
+    for key, own in pairs(ns.cdb.opts) do
+        for _, o in ipairs(ns.SHARED) do own[o] = nil end
+        if next(own) == nil then ns.cdb.opts[key] = nil end
+    end
+    ns.Sync()
+    if ns.Refresh then ns.Refresh() end
+end
+
+-- Until 1.2.0 a switch always wrote the macro's own value. One that says the same as the
+-- general setting was never a choice against it: it follows the general one from now on.
+function ns.Migrate()
+    local cdb = ns.cdb
+    if cdb.optsV == 2 then return end
+    cdb.optsV = 2
+    for key, own in pairs(cdb.opts) do
+        if type(own) ~= "table" then cdb.opts[key] = nil
+        else
+            for o in pairs(ns.GLOBAL_OPTS) do
+                if own[o] ~= nil and own[o] == ns.General(o) then own[o] = nil end
+            end
+            if next(own) == nil then cdb.opts[key] = nil end
+        end
+    end
 end
 
 function ns.SetPick(key, i)
@@ -515,7 +594,8 @@ function ns.BodyOf(def)
     local pick = ns.Pick(def, ns.cdb.picks)
     local body, why, parts
     for _, off in ipairs(SHORTER) do
-        body, why, parts = ns.Build(def, function(o) return not off[o] and ns.Opt(def.key, o) end, ns.db.mod, pick)
+        body, why, parts = ns.Build(def, function(o) return not off[o] and ns.Opt(def.key, o) end,
+            ns.Opt(def.key, "mod"), pick)
         if why ~= "long" then return body, why, parts end
     end
     return body, why, parts
@@ -774,7 +854,9 @@ function ns.Infos(class)
     class = class or ns.ViewClass()
     local own = class == ns.Class()
     local out = {}
-    for _, d in ipairs(ns.Defs(class)) do out[#out + 1] = own and ns.Info(d) or ns.ViewInfo(d) end
+    for _, d in ipairs(ns.Defs(class)) do
+        if ns.Named(d) then out[#out + 1] = own and ns.Info(d) or ns.ViewInfo(d) end
+    end
     return out
 end
 
@@ -857,11 +939,29 @@ function ns.Extras(info)
     return out
 end
 
--- The options a macro has, in window order, plus its spell choice.
+-- A macro's own options: its spell choice first, then the others in window order.
 function ns.OptionsOf(info)
     local out = {}
-    for _, o in ipairs(ns.OPTS) do if info.applies[o] then out[#out + 1] = o end end
     if info.def.picks then out[#out + 1] = "pick" end
+    for _, o in ipairs(ns.OPTS) do if info.applies[o] then out[#out + 1] = o end end
+    return out
+end
+
+-- The shared settings a macro has (its key, mouseover, focus, Alt on yourself), each
+-- { key, own, general, value }: own is nil while the macro follows the general value.
+function ns.SharedOf(info)
+    local out = {}
+    local t = info.def.text
+    for _, o in ipairs(ns.SHARED) do
+        local has = info.applies[o]
+        -- a key that only parts the focus from the target means nothing without the focus
+        if o == "mod" and has and not (t:find("{M[23]?}") or t:find("{NM}", 1, true)) then
+            has = ns.Opt(info.key, "focus")
+        end
+        if has then
+            out[#out + 1] = { key = o, own = ns.OptOwn(info.key, o), general = ns.General(o), value = ns.Opt(info.key, o) }
+        end
+    end
     return out
 end
 
@@ -1000,6 +1100,7 @@ f:SetScript("OnEvent", function(self, event, a1)
         ns.db, ns.cdb = GulliSimpleMacrosDB, GulliSimpleMacrosCharDB
         for k, v in pairs(ns.DEFAULTS) do if ns.db[k] == nil then ns.db[k] = v end end
         for _, k in ipairs({ "on", "made", "seen", "opts", "picks" }) do ns.cdb[k] = ns.cdb[k] or {} end
+        ns.Migrate()
         ns.fresh = {}
         for _, e in ipairs(SYNC) do
             if not (C_EventUtils and C_EventUtils.IsEventValid) or C_EventUtils.IsEventValid(e) then

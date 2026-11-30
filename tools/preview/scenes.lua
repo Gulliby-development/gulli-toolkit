@@ -1897,6 +1897,23 @@ S.simplemacros = {
     warrior = { spec = smSpec("WARRIOR", { 0, 5, 46 }), open = function(ns) ns.Toggle(); ns.Select("WAR_CHARGE"); ns.Refresh() end },
     pick = { spec = smSpec("WARLOCK", { 30, 0, 21 }), open = function(ns) ns.Toggle(); ns.Select("WLK_CURSE"); ns.Refresh() end },
     paladin = { spec = smSpec("PALADIN", { 31, 20, 0 }), open = function(ns) ns.Toggle(); ns.Select("PAL_BLESS"); ns.Refresh() end },
+    -- a macro with a key and targets of its own, and the settings for all macros behind the gear
+    own = { spec = smPriest, open = smOpen(function(ns)
+        ns.SetOpt("PRI_SILENCE", "mod", "ctrl")
+        ns.SetOpt("PRI_SILENCE", "mouse", false)
+        ns.Select("PRI_SILENCE")
+    end) },
+    focus = { spec = smPriest, open = smOpen(function(ns) ns.Select("PRI_SILENCE") end) },
+    heal = { spec = smPriest, open = smOpen(function(ns)
+        ns.SetOpt("PRI_FLASH", "self", false)
+        ns.Select("PRI_FLASH")
+    end) },
+    settings = { spec = smPriest, open = smOpen(function(ns)
+        ns.SetOpt("PRI_SILENCE", "mod", "ctrl")
+        ns.SetOpt("PRI_FLASH", "self", false)
+        ns.OpenSettings(true)
+    end) },
+    hunter = { spec = smSpec("HUNTER", { 0, 46, 5 }), open = function(ns) ns.Toggle(); ns.Select("HUN_HYBRID"); ns.Refresh() end },
 }
 
 -- Worth It: a level 20 hunter in Westfall with small bags, one chain in the log.
