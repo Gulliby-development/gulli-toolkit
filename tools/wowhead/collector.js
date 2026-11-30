@@ -62,7 +62,11 @@
       slot: d.slot, ilvl: d.level, count: d.count, outof: d.outof,
     }));
     if (!name && !disp) return null;
-    return { name, classification: g ? +g[1] : null, displayId: disp ? +disp[1] : 0, abilities, drops };
+    const out = { name, classification: g ? +g[1] : null, displayId: disp ? +disp[1] : 0, abilities, drops };
+    // a vendor: what it sells, with the vendor's own condition ("Requires <faction> - <standing>")
+    const sells = (listview(t, "sells") || []).map((d) => [d.id, String((d.playerConditions || [])[0] || "").slice(0, 80), d.reqlevel || 0]);
+    if (sells.length) out.sells = sells;
+    return out;
   };
   window.gulliWH = async (tasks) => {
     const s = load();
