@@ -86,6 +86,16 @@ def locate(out, ref):
     return best
 
 
+def put(img, ox, oy):
+    """img laid at ox, oy on an OUT canvas; where it does not reach, the answer is mirrored on,
+    so a moved answer never leaves a flat stripe at the picture's edge"""
+    a = np.asarray(img)
+    m = max(OUT)
+    a = np.pad(a, ((m, m), (m, m), (0, 0)), mode="symmetric")
+    x0, y0 = m - ox, m - oy
+    return Image.fromarray(a[y0:y0 + OUT[1], x0:x0 + OUT[0]])
+
+
 def take(folder):
     x, y, w, h = (round(v) for v in place())
     (maps.SRC / "ring").mkdir(exist_ok=True)
@@ -101,12 +111,10 @@ def take(folder):
             # Codex moved or resized the middle: scale and move its answer back onto the input
             m, s, fx, fy = locate(out, ref)
             big = out.resize((round(OUT[0] / s), round(OUT[1] / s)), Image.LANCZOS)
-            out = Image.new("RGB", OUT, maps.SHEET)
-            out.paste(big, (round(x - fx / s), round(y - fy / s)))
+            out = put(big, round(x - fx / s), round(y - fy / s))
             c, dx, dy = shift(out.crop((x, y, x + w, y + h)), ref)
             print("%s: scale %.2f, at %d, %d (%.3f)" % (src.stem, s, fx, fy, m))
-        moved = Image.new("RGB", OUT, maps.SHEET)
-        moved.paste(out, (-dx, -dy))
+        moved = put(out, -dx, -dy)
         moved.save(maps.SRC / "ring" / (src.stem + ".jpg"), quality=92)
         print("%s: match %.3f, shift %d, %d" % (src.stem, c, dx, dy))
 

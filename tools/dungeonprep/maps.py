@@ -56,6 +56,7 @@ LEFT = (SIZE[0] - (FRAME[0] - 2 * CUT) * SCALE) / 2
 RING_K = 0.75
 RING_OUT = (1536, 1024)  # Codex's answer
 BLEND = 40  # texture pixels where the drawing fades into the ring
+FULL_BLEND = 180  # the same for a floor drawn to its edges (outdoors), whose ring keeps the full light: a wide band, never a line
 
 # marks to paint over: (x, y, radius, dx, dy), the parchment comes from (x + dx, y + dy)
 FIX = {}
@@ -170,10 +171,19 @@ def ringed(key, img, mask):
     w, hh = pic.size
     yy, xx = np.mgrid[0:hh, 0:w]
     d = np.minimum.reduce([xx, w - 1 - xx, yy, hh - 1 - yy]).astype(np.float32)
-    alpha = Image.fromarray((np.clip(d / BLEND, 0, 1) * 255).astype(np.uint8))
-    room.paste(pic, (x0, y0), alpha)
+    # a mask that fills the frame is a floor drawn to its edges: the drawing and its full light
+    # fade into the ring over a wide band, so no edge of the frame shows
+    full = np.asarray(mask, np.float32).mean() / 255 > 0.9
+    fade = np.clip(d / (FULL_BLEND if full else BLEND), 0, 1)
+    if full:
+        fade = fade * fade * (3 - 2 * fade)
+    room.paste(pic, (x0, y0), Image.fromarray((fade * 255).astype(np.uint8)))
+    cut = inner(hard(mask), s)
+    if full:
+        # the whole place is the dungeon: the ring keeps the drawing's full light, so no frame shows
+        return room, Image.new("L", SIZE, 255)
     keep = Image.new("L", SIZE, 0)
-    keep.paste(inner(hard(mask), s), (x0, y0))
+    keep.paste(cut, (x0, y0))
     return room, keep
 
 
