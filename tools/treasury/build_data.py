@@ -26,9 +26,10 @@ Inputs, all read as text and never run:
   armour it lists that is rare or epic. The quality and the levels come from the client's
   ItemSearchName table, which has no jewelry or relics: those are in tools/treasury/world-items.json
   (taken once from the classic item table, which agrees with the client's on every world drop both
-  have). An item neither has is left out and named when the generator runs. An item ATT marks
-  "(does not currently load)" is in the client's tables but not in the game (most of the classic
-  world epics): it is left out, and comes in by itself once ATT takes the note away.
+  have). An item neither has is left out and named when the generator runs. ATT's note
+  "(does not currently load)" beside an item (most of the classic world epics) is about ATT's own
+  item cache on the beta, not about the game: those items drop and sell at the auction, so they
+  stay in, and only the note is cut from the name.
 
 Out comes ns.Data:
 
@@ -122,7 +123,8 @@ FOREVER_FROM = 2700
 OFFICERS_FILE = os.path.join(HERE, "wowhead-officers.json")
 # World drops: the quality a row needs, and what the client's table lacks (jewelry, relics).
 WORLD_QUALITY = 3
-NOT_IN_GAME = r"does not currently load"   # ATT's note beside an item the game does not give
+# ATT's own note after an item's name; it says nothing about the game, so it is only cut away
+ATT_NOTE = re.compile(r"\s*\((?:does )?not currently load[^)]*\)\s*$", re.I)
 WORLD_ITEMS = os.path.join(HERE, "world-items.json")
 LATER = re.compile(r"\[[A-Z]+\+\]")          # "[CATA+]": a name of a later game
 NOTE = re.compile(r"\s*\[[^\]]*\]\s*$")     # "[Currently Sold for Gold ...]" after an item's name
@@ -261,7 +263,7 @@ def comment_names(text, items, npcs, tags, faction_names):
             tags.setdefault(int(m.group(1)), t.group(1))
             name = name[:t.start()]
             t = TAG.search(name)
-        items.setdefault(int(m.group(1)), NOTE.sub("", name).strip())
+        items.setdefault(int(m.group(1)), NOTE.sub("", ATT_NOTE.sub("", name)).strip())
     for m in COMMENT_NPC.finditer(text):
         # "Jorek Ironside <...> [CATA+] / Jekyll Flandring <...>": the name a later game gave goes
         parts = m.group(2).split(" / ")
@@ -483,23 +485,16 @@ def standing_of(item, fid, standing, search, officers):
 
 def world_drops(att, table, search):
     """The rare and epic gear of ATT's world drops file: rows of ns.Data.world, the gear whose
-    quality no table names, and how many items ATT marks as not loading in the game."""
+    quality no table names."""
     path = os.path.join(att, ".contrib", ".db", "forever", "world drops", "world drops.lua")
     with open(path, encoding="utf-8", errors="replace") as f:
         text = f.read()
     with open(WORLD_ITEMS, encoding="utf-8") as f:
         extra = json.load(f)["items"]
-    # ATT writes "(does not currently load)" beside an item the WoW Forever client has in its
-    # tables but the game does not give (most of the classic world epics): it cannot drop, so it
-    # is left out until ATT takes the note away
-    gone = {int(m.group(1)) for m in re.finditer(r"\b(\d+)\D[^\n]*--[^\n]*" + NOT_IN_GAME, text, re.I)}
-    rows, unknown, left = [], [], 0
+    rows, unknown = [], []
     for item in dict.fromkeys(int(x) for x in re.findall(r"\bi\((\d+)", text)):
         c = table.get(item)
         if not c or c[0] not in (2, 4) or c[2] not in INV:
-            continue
-        if item in gone:
-            left += 1
             continue
         s = search.get(item)
         quality, ilvl, level = (s[3], s[4], s[2]) if s else extra.get(str(item)) or (None, 0, 0)
@@ -508,7 +503,7 @@ def world_drops(att, table, search):
         elif quality >= WORLD_QUALITY:
             rows.append([item, quality, SLOTS.index(INV[c[2]]) + 1, c[0], c[1], ilvl, level])
     rows.sort(key=lambda r: (-r[6], -r[5], r[0]))
-    return rows, unknown, left
+    return rows, unknown
 
 
 def slot_of(item, table):
@@ -699,11 +694,11 @@ def build(att):
     factions.sort(key=lambda f: (order[f[3]], -len(rep[f[0]]), f[1]))
     used = {row[i] for rows in recipes.values() for row in rows for i in range(9, len(row), 2)}
     vend = cp_vend & used
-    world, unknown, left = world_drops(att, table, search)
+    world, unknown = world_drops(att, table, search)
     for row in world:
         if row[0] in att_items:
             names[row[0]] = att_items[row[0]]
-    return recipes, pat, factions, rep, npcs, names, fx, vend, world, unknown, left
+    return recipes, pat, factions, rep, npcs, names, fx, vend, world, unknown
 
 
 def lua(recipes, pat, factions, rep, npcs, names, fx, vend, world):
@@ -761,7 +756,7 @@ def lua(recipes, pat, factions, rep, npcs, names, fx, vend, world):
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
-    recipes, pat, factions, rep, npcs, names, fx, vend, world, unknown, left = build(sys.argv[1])
+    recipes, pat, factions, rep, npcs, names, fx, vend, world, unknown = build(sys.argv[1])
     total = sum(len(v) for v in recipes.values())
     items = sum(len(v) for v in rep.values())
     if total < 1500 or len(factions) < 20 or items < 300 or len(world) < 200:
@@ -771,8 +766,6 @@ def main():
         f.write(lua(recipes, pat, factions, rep, npcs, names, fx, vend, world))
     print("%d recipes, %d factions with %d items, %d places, %d world drops -> %s"
           % (total, len(factions), items, len(npcs), len(world), OUT))
-    if left:
-        print("%d world drops left out: ATT says the game does not load them" % left)
     if unknown:
         print("world drop gear with no quality in the client's table or world-items.json (left out): %s"
               % ", ".join(str(i) for i in unknown))
