@@ -2,7 +2,7 @@
 
 <h1 align="center">Atlas Treasury</h1>
 
-<p align="center"><b>Every recipe and every reputation reward outside the dungeons, in one window.</b></p>
+<p align="center"><b>Every recipe, every reputation reward and the world drops, in one window.</b></p>
 
 <p align="center">
   <a href="https://github.com/Gulliby-development/gulli-toolkit/releases"><img src="https://img.shields.io/github/v/release/Gulliby-development/gulli-toolkit?filter=Treasury-*&label=download&color=d9a441&style=for-the-badge" alt="Download the latest release"></a>
@@ -10,11 +10,11 @@
   <img src="https://img.shields.io/badge/languages-8-17302d?style=for-the-badge" alt="8 languages">
 </p>
 
-<p align="center"><img src="window.png" alt="The Professions page" width="380"> <img src="reputations.png" alt="The Reputations page" width="380"></p>
+<p align="center"><img src="window.png" alt="The Professions page" width="380"> <img src="reputations.png" alt="The Reputations page" width="380"> <img src="worlddrops.png" alt="The World drops page" width="380"></p>
 
 ---
 
-Atlas Treasury is a catalog for WoW Forever. It shows what the game gives outside the dungeons: the recipes of every profession and the rewards of every reputation. It knows your character, so it also says what you already have, what you can get now and what you still need for the rest.
+Atlas Treasury is a catalog for WoW Forever. It shows what the game gives outside the dungeons: the recipes of every profession, the rewards of every reputation and the rare gear that drops in the open world. It knows your character, so it also says what you already have, what you can get now and what you still need for the rest.
 
 ## Features
 
@@ -27,10 +27,11 @@ Atlas Treasury is a catalog for WoW Forever. It shows what the game gives outsid
 - **A panel for the chosen row.** Click a row: under the list you see its full name, the four skill levels, the source, the price, what stands in your way and the reagents with what your bags hold. Click the row again to close the panel.
 - **What a craft costs.** With a price addon (Auctionator and others), the panel adds up the reagents: auction prices, and the vendor's price for what a vendor sells. It also shows what the auction asks for the finished item and for the recipe that teaches it.
 - **Reputations as a ladder.** Pick a faction and see a block for each standing: open, next (with a bar and how much is left) or closed with a padlock.
-- **The battlegrounds in full.** Alterac Valley, Arathi Basin and Warsong Gulch show everything their supply officers sell: the mount, the rings, the off-hands, the weapons and the rest. An item that comes once for each level bracket shows its level beside the name.
+- **The battlegrounds in full.** Alterac Valley, Arathi Basin and Warsong Gulch show everything their supply officers sell, each thing under the standing it needs: the mount, the rings, the off-hands, the weapons and the rest. An item that comes once for each level bracket shows its level beside the name.
 - **A picture for each faction.** A city has its crest, Timbermaw Hold a furbolg, Booty Bay a goblin, so you find a faction at a glance.
 - **Factions in order.** The trade camp is on top with a star. Then come the factions that sell recipes, the other ones, the battleground factions and the cities, each group from the highest level down. Right-click a faction in the list to give it a star of your own.
 - **The trade camp by profession.** The Azeroth Commerce Authority and Durotar Supply and Logistics sell hundreds of patterns for Merchant's Favor. Chips over the list show only the patterns of one profession.
+- **World drops.** The **World drops** page lists the rare (blue) and epic (purple) gear that drops from mobs all over the world and binds when you equip it, so you can buy and sell it. Pick a slot in the chips, a type (cloth, plate, daggers, bows and so on) and a quality. Each row shows the level the item needs, red while you are below it, and with a price addon what the auction asks for it.
 - **Three states.** **All**, **Missing** (what you do not have) and **Can get now**. The search finds a recipe by its name in every profession at once.
 - **Wish list.** Right-click a row, or press **Want** in the panel. A gold star marks a wish. The **Wish list** page sorts your wishes: can get now, needs skill or reputation, to find, and what you have by now. Each wish says in a few words what it waits for.
 - **Link in chat.** Shift-click a row to put its link into the chat box.
@@ -51,9 +52,10 @@ Atlas Treasury works on its own. With the Gulli Toolkit hub it also shows in `/g
 2. On **Professions**, pick a profession (or **All professions**) in the list on top, then a slot in the row of chips.
 3. Click a row to open its panel under the list. Right-click a row to wish it. Shift-click links it in chat.
 4. On **Reputations**, pick a faction to see its ladder.
-5. Look at the **Wish list** from time to time.
+5. On **World drops**, pick a slot, a type or a quality, or search by name.
+6. Look at the **Wish list** from time to time.
 
-`/gtr rep` opens the reputations, `/gtr want` the wish list, `/gtr reset` clears the wish list and the filter.
+`/gtr rep` opens the reputations, `/gtr world` the world drops, `/gtr want` the wish list, `/gtr reset` clears the wish list and the filter.
 
 ## FAQ
 
@@ -76,15 +78,21 @@ Not here. Atlas Treasury is for what you get outside the dungeons. For bosses an
 </details>
 
 <details>
+<summary><b>Why are there so few epic world drops?</b></summary>
+
+WoW Forever does not give most of the classic world epics yet (Teebu's Blazing Longsword, Krol Blade and many more). Atlas Treasury lists only what the game gives today. The others come in by themselves with a data update once the game has them.
+</details>
+
+<details>
 <summary><b>Why does a battleground reward say "Standing not known"?</b></summary>
 
-The game's data does not say which standing some rewards need. This is so for most rewards of Alterac Valley. Atlas Treasury then lists the reward and who sells it, but it does not guess the standing. Look at the supply officer in the game to see it.
+For a few rewards no data says which standing they need (a battle tabard, some new items). Atlas Treasury then lists the reward and who sells it, but it does not guess the standing. Look at the supply officer in the game to see it.
 </details>
 
 <details>
 <summary><b>Where are the honor rewards, the sets and the world events?</b></summary>
 
-They are planned. Today it has the professions, the reputations with the battlegrounds, and the wish list.
+They are planned. Today it has the professions, the reputations with the battlegrounds, the world drops and the wish list.
 </details>
 
 <details>
@@ -102,5 +110,5 @@ Not yet in WoW Forever itself. It is tested on a fake game client. If something 
 <details>
 <summary><b>Technical details</b></summary>
 
-`Data.lua` is built by `tools/treasury/build_data.py`. The recipes, their skill levels and their sources come from the WoW Forever profession pages of [Wowhead](https://www.wowhead.com/forever) and the [QuestieDB](https://github.com/Questie/QuestieDB) data (through Craft Profit's data). The reputation rewards, their prices and the vendors' places come from the WoW Forever data of [AllTheThings](https://github.com/ATTWoWAddon/AllTheThings). The battleground rewards that the WoW Forever data gives no standing for take it from the classic game's data ([cmangos classic-db](https://github.com/cmangos/classic-db)), for Arathi Basin and Warsong Gulch. What your character knows is read from the game.
+`Data.lua` is built by `tools/treasury/build_data.py`. The recipes, their skill levels and their sources come from the WoW Forever profession pages of [Wowhead](https://www.wowhead.com/forever) and the [QuestieDB](https://github.com/Questie/QuestieDB) data (through Craft Profit's data). The reputation rewards, their prices and the vendors' places come from the WoW Forever data of [AllTheThings](https://github.com/ATTWoWAddon/AllTheThings). The standing a battleground reward needs comes from the supply officer's WoW Forever page on Wowhead where the game's item data has none. What your character knows is read from the game.
 </details>
