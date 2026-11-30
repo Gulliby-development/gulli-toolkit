@@ -78,9 +78,9 @@ Not here. Atlas Treasury is for what you get outside the dungeons. For bosses an
 </details>
 
 <details>
-<summary><b>Why are there so few epic world drops?</b></summary>
+<summary><b>Are all world drops on the World drops page?</b></summary>
 
-WoW Forever does not give most of the classic world epics yet (Teebu's Blazing Longsword, Krol Blade and many more). Atlas Treasury lists only what the game gives today. The others come in by themselves with a data update once the game has them.
+Every rare (blue) and epic (purple) weapon and piece of armour that drops anywhere in the world and binds when you equip it: about 280 items, with the classic world epics such as Teebu's Blazing Longsword and Krol Blade. Green items are not there, and what drops only in a dungeon is in Dungeon Journal.
 </details>
 
 <details>

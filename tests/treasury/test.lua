@@ -1193,7 +1193,7 @@ end)
 
 -- World drops -------------------------------------------------------------------------------------
 
-local FLURRY = 871   -- Flurry Axe: an epic one-handed axe for level 42 (most classic world epics are not in the game yet)
+local FLURRY = 871   -- Flurry Axe: an epic one-handed axe for level 42
 
 test("world drops, the data: rare and epic gear, each with a slot, a type, its levels and a name", function()
     Fake({})
@@ -1217,16 +1217,27 @@ test("world drops, the data: rare and epic gear, each with a slot, a type, its l
         last = d.level
         eq(ns.repAll[d.item], nil, "no faction sells a world drop: " .. d.item)
     end
-    assert(rare > 100 and epic >= 5, "both qualities: " .. rare .. ", " .. epic)
+    assert(rare > 100 and epic >= 45, "both qualities: " .. rare .. ", " .. epic)
+    -- the data's own note "(does not currently load)" is about its item cache, not about the game:
+    -- such an item stays in the list, and only the note is cut from its name
     for id, name in pairs(D.names) do
-        assert(not name:find("not currently load", 1, true), "an item the game does not give yet: " .. id)
+        assert(not name:lower():find("not currently load", 1, true), "the data's note in a name: " .. id)
+    end
+    for _, id in ipairs({ 1728, 2244, 2291, 647, 14551, 1168, 3475, 1443 }) do
+        local d = ns.Drop(id)
+        assert(d and d.quality == 4, "a classic world epic is listed: " .. id)
     end
     local t = ns.Drop(FLURRY)
     eq(t.quality, 4, "the Flurry Axe is epic")
     eq(t.slot, "weapon")
     eq(t.type, 200, "a one-handed axe")
     eq(t.level, 42)
-    eq(ns.Drop(1728), nil, "Teebu's Blazing Longsword does not load in the game yet")
+    local teebu = ns.Drop(1728)
+    eq(D.names[1728], "Teebu's Blazing Longsword", "the name without the data's note")
+    eq(teebu.quality, 4, "Teebu's Blazing Longsword is epic")
+    eq(teebu.slot, "weapon")
+    eq(teebu.type, 207, "a one-handed sword")
+    eq(teebu.level, 60)
     eq(ns.Drop(2589), nil, "linen cloth is no world drop")
     eq(ns.TypeName(200), "Type2_0", "the game's own name of a type")
     eq(ns.ClassName(4), "Class4")
