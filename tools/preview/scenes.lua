@@ -1903,6 +1903,7 @@ S.simplemacros = {
     text = { spec = smPriest, open = smOpen(function(ns) ns.Select("PRI_SILENCE"); smPage(2)(ns) end) },
     sequence = { spec = smPriest, open = smOpen(function(ns) ns.Select("PRI_OPENER") end) },
     lock = { spec = smPriest, open = smOpen(function(ns) ns.Select("PRI_FEARWARD") end) },
+    trinket = { spec = smPriest, open = smOpen(function(ns) ns.SetFilter("kind", "u"); ns.Select("ALL_TRINKET1") end) },
     edited = { spec = smPriest, open = smOpen(function(ns) ns.Select("PRI_PAIN") end) },
     empty = { spec = smPriest, open = smOpen(function(ns) ns.SetFilter("find", "zzz") end) },
     druid = { spec = smSpec("DRUID", { 0, 46, 5 }), open = function(ns) ns.Toggle(); ns.Select("DRU_CLEANSE"); ns.Refresh() end },

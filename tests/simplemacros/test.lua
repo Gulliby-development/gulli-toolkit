@@ -292,6 +292,47 @@ W.test("names are cut to 16 bytes without splitting a letter", function()
     W.eq(#ns.Cut(("ж"):rep(20)), 16)
 end)
 
+W.test("a macro for each trinket, apart from the one for both", function()
+    for _, locale in ipairs({ "enUS", "deDE", "esES", "frFR", "plPL", "ptBR", "ruRU", "zhCN" }) do
+        Fake({ class = "ROGUE", locale = locale })
+        local ns = Load()
+        W.eq(ns.BodyOf(ns.Def("ALL_TRINKETS")), "#showtooltip\n/use 13\n/use 14")
+        W.eq(ns.BodyOf(ns.Def("ALL_TRINKET1")), "#showtooltip\n/use 13")
+        W.eq(ns.BodyOf(ns.Def("ALL_TRINKET2")), "#showtooltip\n/use 14")
+        -- the three get three names, each with its number, in every language
+        ns.SetOn("ALL_TRINKETS", true) ns.SetOn("ALL_TRINKET1", true) ns.SetOn("ALL_TRINKET2", true)
+        local made = ns.cdb.made
+        local one, two, both = made.ALL_TRINKET1.name, made.ALL_TRINKET2.name, made.ALL_TRINKETS.name
+        assert(one ~= two and one ~= both and two ~= both, locale .. ": " .. one .. ", " .. two .. ", " .. both)
+        assert(one:find(" 1$") and two:find(" 2$"), locale .. ": " .. one .. ", " .. two)
+        assert(#one <= ns.MAX_NAME and #two <= ns.MAX_NAME, locale)
+        W.eq(W.Macro(one).body, "#showtooltip\n/use 13")
+        W.eq(W.Macro(two).body, "#showtooltip\n/use 14")
+    end
+    -- auto-add never takes them: they are the player's choice
+    Fake({ class = "ROGUE" })
+    local ns = Load()
+    assert(not ns.cdb.made.ALL_TRINKET1 and not ns.cdb.made.ALL_TRINKET2, "not made by themselves")
+    -- the row shows the worn trinket's own icon, else a fixed one
+    assert(ns.Icon(ns.Def("ALL_TRINKET1")) ~= ns.Icon(ns.Def("ALL_TRINKET2")), "two icons")
+    GetInventoryItemTexture = function(_, slot) return "worn" .. slot end
+    W.eq(ns.Icon(ns.Def("ALL_TRINKET1")), "worn13")
+    W.eq(ns.Icon(ns.Def("ALL_TRINKET2")), "worn14")
+    -- the card says which slot each one presses
+    local seen = 0
+    for _, info in ipairs(ns.View().list) do
+        local note = info.def.note
+        if note then
+            local rows = ns.CardOf(info).rows
+            W.eq(rows[#rows].hint, ns.L[note], info.key)
+            seen = seen + 1
+        end
+    end
+    W.eq(seen, 3, "the three trinket macros")
+    W.eq(ns.Name("Аксессуар 1"), "Аксессу 1")
+    W.eq(ns.Name("Trinket 2"), "Trinket 2")
+end)
+
 W.test("auto-add makes the role's macros once, with room left", function()
     Fake({ class = "PRIEST", known = { 589, 2944, 8092, 15407, 2061, 17, 1243 }, points = { 0, 0, 21 } })
     local ns = Load()

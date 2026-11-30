@@ -303,7 +303,10 @@ add(DR, "DRU_DASH", "s", nil, "/cast [noform:" .. CAT .. "] !$768|/cast [form:" 
 
 -- Every class -----------------------------------------------------------------------------------
 local ALL = "ALL"
-add(ALL, "ALL_TRINKETS", "u", nil, "/use 13|/use 14", { main = true, title = "T_TRINKETS" })
+add(ALL, "ALL_TRINKETS", "u", nil, "/use 13|/use 14", { main = true, title = "T_TRINKETS", note = "N_TRINKETS" })
+-- one trinket each, for a player who presses them apart (13 is the upper slot, 14 the lower one)
+add(ALL, "ALL_TRINKET1", "u", nil, "/use 13", { main = true, title = "T_TRINKET1", note = "N_TRINKET1" })
+add(ALL, "ALL_TRINKET2", "u", nil, "/use 14", { main = true, title = "T_TRINKET2", note = "N_TRINKET2" })
 add(ALL, "ALL_RACIAL", "u", nil, "/cast $a1", { main = "a1", title = "T_RACIAL",
     alts = { { 20554, 26296, 26297, 20572, 33697, 33702, 20594, 7744, 20589, 20549, 20580, 20577, 20600 } } })
 add(ALL, "ALL_NEXT", "u", nil, "/cleartarget [dead]|/targetenemy [noharm]|{ATK}", { main = true, title = "T_NEXT" })
