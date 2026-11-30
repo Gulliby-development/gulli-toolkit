@@ -18,7 +18,7 @@ import pathlib
 import sys
 
 import numpy as np
-from PIL import Image, ImageChops, ImageDraw, ImageFilter
+from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 OUT = ROOT / "Gulli-DungeonPrep" / "Art"
@@ -191,6 +191,8 @@ def cover():
     for name in ("cover.png", "cover.jpg"):
         if (PAINTED / name).exists():
             painted = Image.open(PAINTED / name).convert("RGB")
+            # toned down to the look's dark brown
+            painted = ImageEnhance.Brightness(ImageEnhance.Color(painted).enhance(0.72)).enhance(0.70)
     mask = rounded(size, outer, s(RADIUS))
     if painted:
         inner = (outer[2] - outer[0] + 1, outer[3] - outer[1] + 1)
