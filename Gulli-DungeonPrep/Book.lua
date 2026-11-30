@@ -271,6 +271,9 @@ function ns.BookTabs(labels, selected, onClick)
     end
 end
 
+-- A page tab's bookmark, for the tests.
+function ns.BookTab(i) return book and book.tabs[i] end
+
 -- Whether the window is a book now: it stands alone (never inside the hub).
 function ns.IsBook()
     return book ~= nil and not book.frame.docked
@@ -298,6 +301,9 @@ function ns.BookDress(frame, home)
         frame.close:Hide()
         local B = ns.BOOK
         if frame.SetClampRectInsets then frame:SetClampRectInsets(-B.left, B.right, B.top, -B.bottom) end
+    elseif frame.SetClampRectInsets then
+        -- in the hub the cover's room must not count: at the screen's edge it pushed the pages aside
+        frame:SetClampRectInsets(0, 0, 0, 0)
     end
     return on
 end

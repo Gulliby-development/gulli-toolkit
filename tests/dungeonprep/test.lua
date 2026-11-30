@@ -1079,14 +1079,27 @@ test("standing alone the journal is a book; in the hub the same pages without th
     eq(ns.IsBook(), true)
     local f = ns.Window()
     assert(not f.close:IsShown(), "the cover's stud closes it")
+    local insets = {}
+    rawset(f, "SetClampRectInsets", function(_, l, r, t, b) insets = { l, r, t, b } end)
     ns.home, ns.selected = false, "BRD"
     ns.Refresh()
     eq(ns.IsBook(), true)
+    eq(insets[1], -ns.BOOK.left, "alone the cover may not leave the screen")
+    -- the page tabs are bookmarks, one colour each; the open one stands higher
+    local tabs = {}
+    for i = 1, #ns.BOOK_RIBBONS do tabs[i] = ns.BookTab(i) end
+    eq(#tabs, 6, "a bookmark per page tab")
+    local open, shut
+    for _, t in ipairs(tabs) do if t.on then open = t else shut = t end end
+    assert(open and shut, "one bookmark is the open page's")
+    assert(ns.RIBBON_OPEN_H > ns.RIBBON_H, "the open page's bookmark is pulled out")
     -- in the hub
     local host = CreateFrame("Frame", nil, UIParent)
     f:Dock(host, {})
     ns.Refresh()
     eq(ns.IsBook(), false, "no cover inside the hub")
+    eq(insets[1], 0, "in the hub the cover's room no longer counts at the screen's edge")
+    eq(insets[2], 0)
     f:Undock()
     f:Show()
     eq(ns.IsBook(), true, "and a book again on its own")
