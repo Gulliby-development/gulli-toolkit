@@ -18,9 +18,11 @@ model, abilities and drops). Only what is missing is read, so a week costs a few
   and better drop chances come in (merge_npcs.py).
 - Worth It: every quest of its reward chains (tools/worthit/wowhead-comments.json), since its
   steps follow what players find (COMMENT_DAYS there).
+- Atlas Treasury: the NPC page of each battleground supply officer, every DAYS of
+  tools/treasury/officers.py, for the standing its items ask for (wowhead-officers.json).
 
 merge writes the snapshots through the scripts that own them (comments.py, questxp.py,
-merge_npcs.py, worthit/comments.py) and prints the new Worth It comments. The daily game data
+merge_npcs.py, worthit/comments.py, treasury/officers.py) and prints the new Worth It comments. The daily game data
 run then rebuilds the Data.lua files and writes tips from the new comments. Pages are untrusted
 text: they are only parsed, never run.
 """
@@ -53,6 +55,7 @@ def mods():
         "bj": module(os.path.join(DJ, "build_journal.py"), "build_journal"),
         "mn": module(os.path.join(DJ, "merge_npcs.py"), "merge_npcs"),
         "wi": module(os.path.join(ROOT, "tools", "worthit", "comments.py"), "wi_comments"),
+        "off": module(os.path.join(ROOT, "tools", "treasury", "officers.py"), "tr_officers"),
     }
 
 
@@ -104,7 +107,7 @@ def npcs_to_read(m):
 
 
 # What is read first when a week has more pages than MAX_PAGES: the rest waits for the next week.
-ORDER = ["npc", "xp", "forever", "wi", "main", "classic"]
+ORDER = ["officer", "npc", "xp", "forever", "wi", "main", "classic"]
 MAX_PAGES = 120   # Wowhead asks for a Human Verification after a few hundred pages
 WI_DAYS = 13      # Worth It's quests are read again every second week (its COMMENT_DAYS is 14)
 
@@ -116,7 +119,7 @@ def todo(path, limit=MAX_PAGES):
     def add(url, kind, qid, dungeon=None):
         t = tasks.setdefault(url, {"key": url, "url": url, "id": qid, "kinds": []})
         t["kinds"].append(kind)
-        t["kind"] = "npc" if kind == "npc" else "quest"
+        t["kind"] = "npc" if kind in ("npc", "officer") else "quest"
         if dungeon:
             t["dungeon"] = dungeon
 
@@ -142,6 +145,8 @@ def todo(path, limit=MAX_PAGES):
                 add("%s/quest=%d" % (m["wi"].SITE, step), "wi", step)
     for key, npc in npcs_to_read(m):
         add("https://www.wowhead.com/forever/npc=%d" % npc, "npc", npc, key)
+    for npc in m["off"].due():
+        add("%s/npc=%d" % (m["off"].SITE, npc), "officer", npc)
     out = sorted(tasks.values(), key=lambda t: (min(ORDER.index(k.split(":")[-1] if k.startswith("djc:") else k)
                                                       for k in t["kinds"]), t["url"]))[:limit]
     with open(path, "w", encoding="utf-8") as f:
@@ -159,8 +164,8 @@ def merge(path):
     pages = json.load(open(path, encoding="utf-8"))
     tasks = {t["key"]: t for t in json.load(open(TODO, encoding="utf-8"))} if os.path.exists(TODO) else {}
     djc, xp = m["djc"].load(), m["xp"].load()
-    npcs, wi_dir = {}, tempfile.mkdtemp(prefix="wi-")
-    counts = {"djc": 0, "xp": 0, "wi": 0, "npc": 0, "skipped": 0}
+    npcs, officers, wi_dir = {}, {}, tempfile.mkdtemp(prefix="wi-")
+    counts = {"djc": 0, "xp": 0, "wi": 0, "npc": 0, "officer": 0, "skipped": 0}
     for url, page in pages.items():
         task = tasks.get(url)
         if task is None or page is None:
@@ -173,6 +178,9 @@ def merge(path):
                     entry = dict(page, id=qid)
                     npcs.setdefault(task["dungeon"], []).append(entry)
                     counts["npc"] += 1
+            elif kind == "officer":
+                if isinstance(page, dict):
+                    officers[qid] = page
             elif not isinstance(page, dict):
                 continue
             elif kind.startswith("djc:"):
@@ -204,6 +212,11 @@ def merge(path):
             json.dump(snap, f, ensure_ascii=False, separators=(",", ":"))
     if counts["wi"]:
         m["wi"].merge(wi_dir)
+    if officers:
+        snap = m["off"].load()
+        counts["officer"] = m["off"].merge(snap, officers)
+        if counts["officer"]:
+            m["off"].save(snap)
     print("merged: %s" % ", ".join("%s %d" % kv for kv in counts.items()))
 
 

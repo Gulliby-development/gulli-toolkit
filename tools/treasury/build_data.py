@@ -17,8 +17,10 @@ Inputs, all read as text and never run:
 - the battleground files of the same data (pvp/battlegrounds): what each side's supply officer
   sells is a reward of that side's faction of the battleground. ATT names no standing there, so
   it comes from the client's ItemSearchName table (.config/.wago, MinReputation: Neutral is 3),
-  else, for the factions of CLASSIC, from tools/treasury/classic-standings.json (the classic
-  game's, written by classic_standings.py), else it is 0: the data does not tell.
+  else from tools/treasury/wowhead-officers.json (the vendor's own condition on Wowhead's WoW
+  Forever page of the officer, read by the weekly Wowhead run through officers.py: WoW Forever
+  keeps most of these standings on the vendor, not on the item), else it is 0: the data does not
+  tell. Never the classic game's standings: WoW Forever changed some.
 
 Out comes ns.Data:
 
@@ -43,8 +45,8 @@ Out comes ns.Data:
 
 A new faction needs nothing here when ATT lists it with a FACTION_ constant; one ATT names by a
 bare id gets its name in NAMES. A new battleground needs nothing either when its file names its
-two factions with their sides; when the classic game had it, its factions join CLASSIC and its
-supply officers classic_standings.py. A new slot gets its key in SLOTS (and its SLOT_<KEY> text in the
+two factions with their sides; its supply officers join OFFICERS in officers.py, so the weekly
+Wowhead run reads their standings. A new slot gets its key in SLOTS (and its SLOT_<KEY> text in the
 addon), a new kind of reputation item its letter in ITEM_KINDS, a new effect of an enchant its
 words in EFFECTS (and its picture in the addon's ns.FX_ICON).
 """
@@ -105,11 +107,8 @@ FOREVER = {2586, 2587}
 CITY = {72, 47, 69, 54, 76, 81, 68, 530, 509, 510, 889, 890, 729, 730}
 # Faction ids from 2700 are WoW Forever's own.
 FOREVER_FROM = 2700
-# The factions whose gaps the classic game's standings fill: where the client's table and the
-# classic one both name a standing (Arathi Basin, Warsong Gulch) they agree on every item. Not
-# Alterac Valley: WoW Forever's client took the standing off its items, so nobody knows it there.
-CLASSIC = {509, 510, 889, 890}
-CLASSIC_FILE = os.path.join(HERE, "classic-standings.json")
+# The standings the battleground supply officers ask, from Wowhead's WoW Forever pages (officers.py).
+OFFICERS_FILE = os.path.join(HERE, "wowhead-officers.json")
 LATER = re.compile(r"\[[A-Z]+\+\]")          # "[CATA+]": a name of a later game
 NOTE = re.compile(r"\s*\[[^\]]*\]\s*$")     # "[Currently Sold for Gold ...]" after an item's name
 SIDE = {2586: "A", 2587: "H", 72: "A", 47: "A", 69: "A", 54: "A", 509: "A", 890: "A", 730: "A",
@@ -453,16 +452,15 @@ def search_table(att):
     return out
 
 
-def standing_of(item, fid, standing, search, classic):
-    """The standing and required level of a faction's item: ATT's, the client's, the classic game's."""
+def standing_of(item, fid, standing, search, officers):
+    """The standing and required level of a faction's item: ATT's, the client's, the vendor's on Wowhead."""
     s = search.get(item)
-    old = classic.get(str(fid), {}).get(str(item))
-    # a level of the classic game is a guess (WoW Forever lowered some): the addon asks the game
-    level = (s[2] if s else 0) or (old[1] if old else 0)
+    sold = officers.get(str(fid), {}).get(str(item))
+    level = (s[2] if s else 0) or (sold[1] if sold else 0)
     if not standing and s and s[1] and s[0] in (0, fid):
         standing = s[1]
-    if not standing and old and fid in CLASSIC:
-        standing = old[0]
+    if not standing and sold:
+        standing = sold[0]
     return standing, level
 
 
@@ -554,8 +552,8 @@ def build(att):
     walk, att_items, att_npcs, tags, faction_names = read_att(att)
     table = item_table(att)
     search = search_table(att)
-    with open(CLASSIC_FILE, encoding="utf-8") as f:
-        classic = json.load(f)["factions"]
+    with open(OFFICERS_FILE, encoding="utf-8") as f:
+        officers = json.load(f)["factions"]
     faction_names.update(NAMES)
 
     # a pattern's reputation: pattern item -> (faction, standing)
@@ -610,7 +608,7 @@ def build(att):
     for fid, rows in walk.rows.items():
         out = []
         for item, (_, standing, cost, cur, npc, side) in rows.items():
-            standing, level = standing_of(item, fid, standing, search, classic)
+            standing, level = standing_of(item, fid, standing, search, officers)
             # the officer outside the battleground is the one a player can walk to
             if walk.subs.get(npc) in walk.npcs:
                 npc = walk.subs[npc]

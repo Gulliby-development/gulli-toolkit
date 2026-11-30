@@ -830,10 +830,10 @@ test("a faction: a block per standing, open, next and closed, and the wish list 
     assert(back.list and back.cols == 3, "the button leads to the professions")
 end)
 
-test("the battlegrounds: the whole list of the supply officers, a standing only where the data names one", function()
+test("the battlegrounds: the whole list of the supply officers, each at the standing the officer asks", function()
     local STORMPIKE, ARATHOR, SILVERWING = 730, 509, 890
-    local CHARGER, DON_JULIO, TOME, UNSTOPPABLE = 19030, 19325, 19308, 19323
-    Fake({ faction = "Alliance", rep = { [STORMPIKE] = { 8, 42000 }, [ARATHOR] = { 6, 9000 }, [SILVERWING] = { 4, 0 } },
+    local CHARGER, DON_JULIO, TOME, UNSTOPPABLE, GIRDLE, TABARD = 19030, 19325, 19308, 19323, 19091, 19506
+    Fake({ faction = "Alliance", rep = { [STORMPIKE] = { 7, 21000 }, [ARATHOR] = { 6, 9000 }, [SILVERWING] = { 8, 42000 } },
            items = { [TOME] = 1 }, levels = { [19522] = 55 } })
     local ns = Load()
     -- the names the data has, as while the client loads the items
@@ -844,18 +844,20 @@ test("the battlegrounds: the whole list of the supply officers, a standing only 
     eq(entry(STORMPIKE, CHARGER).kind, "mount", "the mount")
     eq(entry(STORMPIKE, DON_JULIO).slot, "finger", "a ring")
     eq(entry(STORMPIKE, TOME).slot, "offhand", "an off-hand")
-    -- WoW Forever's client took the standing off these items: nobody knows it, also at Exalted
-    eq(entry(STORMPIKE, UNSTOPPABLE).standing, 0, "no standing in the data")
-    eq(ns.RepState(entry(STORMPIKE, UNSTOPPABLE)), "sold", "sold, and nothing said about the standing")
+    -- WoW Forever keeps the standing on the vendor: it comes from the officer's page on Wowhead
+    eq(entry(STORMPIKE, CHARGER).standing, 8, "the mount at Exalted")
+    eq(entry(STORMPIKE, UNSTOPPABLE).standing, 8, "The Unstoppable Force at Exalted")
+    eq(entry(STORMPIKE, GIRDLE).standing, 6, "a girdle at Honored")
+    eq(entry(STORMPIKE, 19032).standing, 5, "the tabard at Friendly")
+    eq(entry(STORMPIKE, 17349).standing, 5, "a healing draught at Friendly: the officer's condition, not the classic game's")
+    for _, e in ipairs(ns.repRows[STORMPIKE]) do assert(e.standing > 0, "a standing for " .. e.item) end
+    eq(ns.RepState(entry(STORMPIKE, CHARGER)), "rep", "the mount waits for Exalted")
+    eq(ns.RepState(entry(STORMPIKE, GIRDLE)), "can", "the girdle is open at Revered")
     eq(ns.RepState(entry(STORMPIKE, TOME)), "have", "one in the bags is had")
-    local stormpike = find(ns.Factions(), function(f) return f.id == STORMPIKE end)
-    local named = 0
-    for _, e in ipairs(ns.repRows[STORMPIKE]) do if e.standing > 0 then named = named + 1 end end
-    eq(stormpike.can, named, "at Exalted only the items with a standing count as open")
     -- the officer outside the battleground is the one to walk to
     local spot = ns.Spot(entry(STORMPIKE, CHARGER).npc)
     eq(spot.who, "Thanthaldis Snowgleam", "the officer in the Alterac Mountains")
-    -- Arathi Basin: the client names the standing; the trinket it lacks comes from the classic game
+    -- Arathi Basin
     eq(entry(ARATHOR, 20069).standing, 8, "Ironbark Staff at Exalted")
     eq(entry(ARATHOR, 20071).standing, 5, "Talisman of Arathor at Friendly")
     eq(ns.RepState(entry(ARATHOR, 20047)), "can", "a girdle at Honored, the character is Honored")
@@ -867,55 +869,67 @@ test("the battlegrounds: the whole list of the supply officers, a standing only 
     eq(ns.ReqLevel(entry(SILVERWING, 19522)), 55, "the game's level")
     eq(ns.ReqLevel(entry(SILVERWING, 19523)), entry(SILVERWING, 19523).level, "the data's level")
     assert(entry(SILVERWING, 19523).level > 0, "the data has a level")
+    -- an item no source names a standing for: sold, and nothing said about the standing, also at Exalted
+    eq(entry(SILVERWING, TABARD).standing, 0, "no standing in the data")
+    eq(ns.RepState(entry(SILVERWING, TABARD)), "sold", "sold, and nothing said about the standing")
+    local silverwing = find(ns.Factions(), function(f) return f.id == SILVERWING end)
+    local named = 0
+    for _, e in ipairs(ns.repRows[SILVERWING]) do if e.standing > 0 then named = named + 1 end end
+    assert(named < #ns.repRows[SILVERWING], "some have no standing")
+    eq(silverwing.can, named, "at Exalted only the items with a standing count as open")
     -- the ladder: the standings, then one block of what has no standing; "can" leaves it out
-    local list = ns.Ladder(STORMPIKE, {})
+    local list = ns.Ladder(SILVERWING, {})
     local heads = {}
     for _, x in ipairs(list) do if x.head then heads[#heads + 1] = x end end
     eq(heads[#heads].head, 0, "the unknown ones last")
     eq(heads[#heads].band, "unknown", "their band")
-    assert(heads[#heads].count > 30, "most of the officer's list")
+    eq(heads[#heads].count, #ns.repRows[SILVERWING] - named, "all of them")
     assert(heads[1].head >= 4, "the standings first")
-    for _, x in ipairs((ns.Ladder(STORMPIKE, { filter = "can" }))) do
+    for _, x in ipairs((ns.Ladder(SILVERWING, { filter = "can" }))) do
         if x.item then assert(x.standing > 0, "nothing of an unknown standing can be taken for sure") end
     end
     -- of two entries of an item, the one with a standing wins
     ns.repAll[1] = { { item = 1, standing = 0, side = "" }, { item = 1, standing = 7, side = "" } }
     eq(ns.Entry(1).standing, 7, "the known standing")
     -- a wish for such an item is one to find, and its note says who sells it
-    ns.SetWish(entry(STORMPIKE, CHARGER), true)
+    ns.SetWish(entry(SILVERWING, TABARD), true)
     local wishes = ns.Wishes()
     local at
-    for i, w in ipairs(wishes) do if w.entry and w.entry.item == CHARGER then at = i end end
+    for i, w in ipairs(wishes) do if w.entry and w.entry.item == TABARD then at = i end end
     assert(at, "the wish")
     local group
     for i = at, 1, -1 do if wishes[i].head then group = wishes[i].head break end end
     eq(group, "hunt", "its group")
+    local officer = ns.Spot(entry(SILVERWING, TABARD).npc).who
+    assert(officer and officer ~= "", "the officer has a name")
     -- the window: a block for them with its note, and same-named items show their level
     ns.ShowPage(2)
-    ns.PickFaction(STORMPIKE)
+    ns.PickFaction(SILVERWING)
     local _, R = ns.Parts()
     local last = R.blocks[#R.blocks]
     eq(last.title, ns.L.S_SOLD, "the block's title")
     eq(last.right, ns.L.BAND_SOLD, "and why")
     eq(last.rmark, nil, "no padlock: it is not closed")
-    assert(ns.WishNote(wishes[at]):find("Thanthaldis Snowgleam", 1, true), "who sells it: " .. ns.WishNote(wishes[at]))
+    assert(ns.WishNote(wishes[at]):find(officer, 1, true), "who sells it: " .. ns.WishNote(wishes[at]))
     local text, colour = ns.StateText("sold")
     eq(text, ns.L.S_SOLD, "the state's word")
     assert(colour, "and a colour")
-    ns.PickFaction(SILVERWING)
-    _, R = ns.Parts()
     local ring = find(R.views, function(v) return v.entry.item == 19523 end)
     assert(ring and ring.twin, "five rings of one name")
     eq(ring.num, tostring(entry(SILVERWING, 19523).level), "its level tells it apart, in the number column")
     assert(not ring.label:find(ring.num, 1, true), "so a long name never cuts it away: " .. ring.label)
     eq(ring.numBad, false, "a level the character has is not red")
     eq(R.skill, true, "and the list keeps room for that column")
-    local named = {}
-    for _, e in ipairs(R.legend.entries) do if e.text then named[e.text] = true end end
-    assert(named[ns.L.LEG_LEVEL], "the legend names the level column")
-    assert(not named[ns.L.LEG_SKILL], "and no recipe skill: this faction sells no pattern")
-    local tabard = find(R.views, function(v) return v.entry.item == 19506 end)
+    local legend = {}
+    for _, e in ipairs(R.legend.entries) do if e.text then legend[e.text] = true end end
+    assert(legend[ns.L.LEG_LEVEL], "the legend names the level column")
+    assert(not legend[ns.L.LEG_SKILL], "and no recipe skill: this faction sells no pattern")
+    local tabard = find(R.views, function(v) return v.entry.item == TABARD end)
     assert(tabard and not tabard.twin, "one tabard")
+    -- a faction with a standing for everything has no such block
+    ns.PickFaction(STORMPIKE)
+    _, R = ns.Parts()
+    assert(R.blocks[#R.blocks].title ~= ns.L.S_SOLD, "Alterac Valley: every item under its standing")
 end)
 
 test("the factions: the trade camp first with a star, crafting, world, PvP and cities, high level first", function()
