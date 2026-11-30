@@ -391,4 +391,67 @@ test("junk rules keep gear whose look the player still collects", function()
     GulliToolkit = nil
 end)
 
+test("a visit keeps what was sold and repaired, and the totals add up", function()
+    Fake({ slots = { { 0, 1, 10, 2, 0 } }, prices = { [10] = 50 }, repair = { 300 } })
+    UnitName = function(u) if u == "npc" then return "Grubb" end return "Tester" end
+    local ns = Load()
+    W.Fire("MERCHANT_SHOW")
+    W.Drain()
+    eq(#ns.db.visits, 1)
+    local v = ns.db.visits[1]
+    eq(v.who, "Grubb"); eq(v.sold, 1); eq(v.value, 100); eq(v.repair, 300)
+    eq(ns.db.total.visits, 1); eq(ns.db.total.value, 100); eq(ns.db.total.repair, 300)
+    W.Fire("MERCHANT_CLOSED")
+    -- a visit that sells and repairs nothing is not kept
+    W.repair = { 0 }
+    W.Fire("MERCHANT_SHOW")
+    W.Drain()
+    eq(#ns.db.visits, 1)
+    eq(ns.db.total.visits, 1)
+end)
+
+test("a secret vendor name is left out, and the list keeps only the newest visits", function()
+    Fake({ repair = { 10 } })
+    issecretvalue = function(v) return v == "SECRET" end
+    UnitName = function(u) if u == "npc" then return "SECRET" end return "Tester" end
+    local ns = Load()
+    for _ = 1, ns.VISITS_MAX + 5 do
+        W.Fire("MERCHANT_SHOW")
+        W.Drain()
+        W.Fire("MERCHANT_CLOSED")
+    end
+    eq(#ns.db.visits, ns.VISITS_MAX)
+    eq(ns.db.visits[1].who, nil)
+    eq(ns.db.total.visits, ns.VISITS_MAX + 5)
+    issecretvalue = nil
+end)
+
+test("durability gives the whole gear and its most worn piece", function()
+    Fake({})
+    local ns = Load()
+    eq(ns.Durability(), nil, "no call, no number")
+    local dur = { [1] = { 50, 100 }, [5] = { 10, 100 } }
+    GetInventoryItemDurability = function(slot) local d = dur[slot]; if d then return d[1], d[2] end end
+    local all, low = ns.Durability()
+    eq(all, 30); eq(low, 10)
+    dur = {}
+    eq(ns.Durability(), nil, "nothing that wears")
+    GetInventoryItemDurability = nil
+end)
+
+test("the window shows the gear, the visits and their times", function()
+    Fake({ db = { visits = { { at = 100000 - 7300, who = "Grubb", sold = 2, value = 500, repair = 0 } },
+                  total = { visits = 3, sold = 9, value = 2000, repair = 700 } } })
+    GetInventoryItemDurability = function(slot) if slot == 5 then return 15, 100 end end
+    local ns = Load()
+    ns.Toggle()
+    eq(ns.Ago(100000 - 30), ns.L.AGO_NOW)
+    eq(ns.Ago(100000 - 7300), ns.L.AGO_H:format(2))
+    eq(ns.Ago(100000 - 200000), ns.L.AGO_D:format(2))
+    assert(ns.GearColor(15) == ns.Skin.BAD and ns.GearColor(60) == ns.Skin.GOOD)
+    assert(ns.VisitText(ns.db.visits[1]) ~= "")
+    eq(ns.db.total.repair, 700, "older totals are kept")
+    GetInventoryItemDurability = nil
+end)
+
 W.finish()

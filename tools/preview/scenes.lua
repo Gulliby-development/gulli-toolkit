@@ -330,8 +330,20 @@ S.toolkit.minimap = {
 
 S.merchant = { default = {
     spec = { slots = { { 0, 1, 10, 3, 0 }, { 0, 2, 11, 1, 0 }, { 0, 4, 13, 1, 0 } },
-             prices = { [10] = 125, [11] = 4210, [13] = 80 }, db = { sell = true, repair = true, guild = false } },
-    open = function(ns) ns.atVendor = true; ns.Toggle() end,
+             prices = { [10] = 125, [11] = 4210, [13] = 80 }, db = { sell = true, repair = true, guild = false,
+             visits = {
+                 { at = 1700000000 - 720, who = "Kaylee Fizzbang", sold = 9, value = 13420, repair = 4810 },
+                 { at = 1700000000 - 7600, who = "Grubb", sold = 4, value = 2150, repair = 0 },
+                 { at = 1700000000 - 26000, who = "Innkeeper Gryshka", sold = 0, value = 0, repair = 1290 },
+                 { at = 1700000000 - 180000, who = "Zarena Cromwind", sold = 14, value = 32030, repair = 7610 } },
+             total = { visits = 41, sold = 310, value = 1286400, repair = 241000 } } },
+    open = function(ns, W)
+        W.now = 1700000000
+        local dur = { [1] = { 54, 60 }, [5] = { 31, 100 }, [7] = { 70, 75 }, [16] = { 80, 105 } }
+        GetInventoryItemDurability = function(slot) local d = dur[slot]; if d then return d[1], d[2] end end
+        ns.session.sold, ns.session.value, ns.session.repair = 9, 13420, 4810
+        ns.atVendor = true; ns.Toggle()
+    end,
 }, always = {
     -- the "always sell" tab: the list with the place to drop an item
     spec = { slots = { { 0, 1, 10, 3, 0 }, { 0, 2, 11, 1, 0 }, { 0, 4, 13, 1, 0 } },
