@@ -177,45 +177,6 @@ def ringed(key, img, mask):
     return room, keep
 
 
-# frame pixels a side extension adds on each side: enough to reach the picture's own edges
-WIDE = int(np.ceil(LEFT / SCALE)) + 2
-
-
-def widen(img, key, fill):
-    """the frame with its side extensions (maps/side/<KEY>-L.jpg, -R.jpg, see sides.py) on
-    either side, WIDE frame pixels each; `fill` where a side is missing. None without sides."""
-    sides = [SRC / "side" / ("%s-%s.jpg" % (key, s)) for s in "LR"]
-    if not any(p.exists() for p in sides):
-        return None
-    W, H = FRAME
-    wide = Image.new(img.mode, (W + 2 * WIDE, H), fill)
-    wide.paste(img, (WIDE, 0))
-    if img.mode != "RGB":
-        return wide
-    for p, side in zip(sides, "LR"):
-        if not p.exists():
-            continue
-        part = Image.open(p).convert("RGB")
-        ramp = np.ones((H, part.width), np.float32)
-        r = np.linspace(0, 1, 40, dtype=np.float32)
-        if side == "R":
-            ramp[:, :40] = r  # it starts OVER (40) pixels over the picture, to blend the seam
-            at = WIDE + W - CUT - 40
-        else:
-            ramp[:, -40:] = r[::-1]
-            at = WIDE + CUT + 40 - part.width
-        alpha = Image.fromarray((ramp * 255).astype(np.uint8))
-        wide.paste(part, (at, 0), alpha)
-    return wide
-
-
-def inner_wide(img):
-    """a widened frame -> picture pixels, the part that lies in the picture"""
-    W, H = FRAME
-    img = img.crop((CUT, CUT, W + 2 * WIDE - CUT, H - CUT))
-    return img.resize((round(img.width * SCALE), round(img.height * SCALE)), Image.LANCZOS)
-
-
 def compose(key):
     img = Image.open(SRC / (key + ".jpg")).convert("RGB")
     if img.size != FRAME:
@@ -240,24 +201,13 @@ def compose(key):
     room = inner(img)
     keep = inner(hard(mask))
     x0, y0 = round(LEFT), EDGE
-    wide = widen(img, key, SHEET)
-    if wide is not None:
-        # the picture with its surroundings drawn on to the left and the right
-        room = inner_wide(wide)
-        keep = inner_wide(widen(hard(mask), key, 0))
-        lines = Image.new("L", room.size, 0)
-        x0 = round(LEFT - WIDE * SCALE)
-        cut = max(0, -x0)
-        room, keep, lines = (im.crop((cut, 0, min(im.width, cut + SIZE[0]), im.height)) for im in (room, keep, lines))
-        x0 = max(0, x0)
     sub = out[y0:y0 + room.height, x0:x0 + room.width, :]
     lit = sub + (np.asarray(lines, np.float32) / 4)[..., None] * np.array(LINE, np.float32)[None, None, :] / 255
     # the place round the dungeon as it is drawn, quieter: the sheet plus a share of the drawing's
     # difference to it, fading out toward the cut edge so no rectangle shows
     h, w = room.height, room.width
     yy, xx = np.mgrid[0:h, 0:w]
-    edge = (np.minimum.reduce([xx, w - 1 - xx, yy, h - 1 - yy]) if wide is None
-            else np.minimum(yy, h - 1 - yy)).astype(np.float32)
+    edge = np.minimum.reduce([xx, w - 1 - xx, yy, h - 1 - yy]).astype(np.float32)
     fade = np.clip(edge / (LINE_FADE * SCALE), 0, 1)[..., None]
     base = np.asarray(Image.fromarray(np.clip(np.asarray(room, np.float32), 0, 255).astype(np.uint8)).filter(
         ImageFilter.GaussianBlur(40)), np.float32)

@@ -2004,7 +2004,7 @@ test("the map's boss strip and camera: two clicks on a boss, many floors and bos
         y0, y1 = math.max(y0, cam.y + e0 * cam.s), math.min(y1, cam.y + e1 * cam.s)
         assert(x0 >= -1e-6 and x1 <= bw + 1e-6 and y0 >= -1e-6 and y1 <= ah + 1e-6, "floor " .. f .. " lies above the strip")
         -- and the card shows nothing past the look where the drawing is big enough: no plain
-        -- sheet round the floor (Deadmines has its side drawings; its height is the picture's)
+        -- sheet round the floor (its ring is drawn all round it)
         local l0, m0, l1, m1 = ns.MapLook(box, bw, ah)
         assert(cam.x + l0 * cam.s <= 1e-6 and cam.x + l1 * cam.s >= bw - 1e-6, "floor " .. f .. ": only the drawing shows")
         if (m1 - m0) * cam.s >= ah then
@@ -2056,11 +2056,10 @@ test("the map's free look: the wheel zooms round the cursor, a drag moves it, bo
     assert(math.abs(l0 * far.s + far.x) < 1e-6 and math.abs(m0 * far.s + far.y) < 1e-6, "it stops at the look's edge")
     far = ns.MapPan(near, -99999, -99999, bw, ah, box)
     assert(math.abs(l1 * far.s + far.x - bw) < 1e-6 and math.abs(m1 * far.s + far.y - ah) < 1e-6, "on both sides")
-    -- a floor without its side drawings looks only as far as its picture goes
-    local narrow = ns.MapBox({ segs = v[1].segs, stops = v[1].stops, extent = v[1].extent })
-    local n0, _, n1 = ns.MapLook(narrow, bw, ah)
-    local d0, _, d1 = ns.MapDrawn(narrow)
-    assert(n0 >= d0 - 1e-6 and n1 <= d1 + 1e-6 and d0 > 0, "within the picture")
+    -- every floor has its ring, so the look may reach the texture's edges, never past them
+    local d0, e0, d1, e1 = ns.MapDrawn(box)
+    assert(d0 == 0 and e0 == 0 and d1 == ns.MAP_PIC_W and e1 == ns.MAP_PIC_H, "the ring is drawn to the edges")
+    assert(l0 >= -1e-6 and m0 >= -1e-6 and l1 <= ns.MAP_PIC_W + 1e-6 and m1 <= ns.MAP_PIC_H + 1e-6, "within the texture")
     local whole = ns.MapPan(base, 99999, -99999, bw, ah, box)
     local a0, b0 = ns.MapAt(whole, box[1], box[2])
     local a1, b1 = ns.MapAt(whole, box[3], box[4])
@@ -2079,7 +2078,9 @@ test("the map's free look: the wheel zooms round the cursor, a drag moves it, bo
         "it covers the whole card, its top at the card's top")
     local od = ns.MapPan(ns.MapZoomAt(oc, 2, 100, 100, oc.s, bw, ah, ob, 520), 0, -99999, bw, ah, ob, 520)
     local _, q2 = ns.MapAt(od, ob[3], ob[4])
-    assert(math.abs(q2 + od.y - 520) < 1e-6, "dragged up, its bottom stops at the card's bottom, under the strip")
+    local _, _, _, om1 = ns.MapLook(ob, bw, 520)
+    assert(q2 + od.y < 520 and math.abs(om1 * od.s + od.y - 520) < 1e-6,
+        "dragged up, it shows its ring under the floor and stops at the look's edge, under the strip")
     -- the window: the wheel keeps a free camera, a click on a boss or Whole floor lets it go
     journal(ns)
     ns.home, ns.selected = false, "DM"

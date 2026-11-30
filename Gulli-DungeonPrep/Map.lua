@@ -127,7 +127,7 @@ function ns.MapView(key, killed)
     local n = m.floors or 1
     for f = 1, n do
         view[f] = { segs = {}, stops = {}, map = (m.maps or {})[f], name = (m.names or {})[f], title = m.title, label = (m.labels or {})[f],
-            extent = (ns.MAP_EXTENT[key] or {})[f], wide = (ns.MAP_WIDE[key] or {})[f], links = {} }
+            extent = (ns.MAP_EXTENT[key] or {})[f], links = {} }
     end
     local stops = stopsOf(m)
     local bosses = {}
@@ -264,7 +264,7 @@ end
 
 -- Where the game map's frame lies in the drawing (tools/dungeonprep/maps.py prints it), as
 -- shares of the picture, and the picture's size.
-ns.MAP_ART = { 0.1009, 0.8991, -0.0321, 1.0321 }
+ns.MAP_ART = { 0.2007, 0.7993, 0.1009, 0.8991 }
 ns.MAP_PIC_W, ns.MAP_PIC_H = 2048, 1024
 -- The drawn dungeon of each floor (its mask, which maps.py prints) as { x0, y0, x1, y1 } of the
 -- game map's frame: the whole-floor view shows all of it (owner's request of 2026-11-29: the
@@ -276,11 +276,10 @@ ns.MAP_EXTENT = {
     LORDAERON = { { 0.0027, 0.0040, 0.9973, 0.9960 } },
     BLACKMAW = { { 0.0027, 0.0040, 0.9973, 0.9960 }, { 0.1244, 0.1627, 0.8370, 0.8074 }, { 0.0732, 0.1637, 0.4790, 0.9421 }, { 0.3267, 0.1257, 0.8164, 0.9082 }, { 0.3273, 0.1946, 0.6926, 0.9960 }, { 0.3200, 0.1667, 0.7844, 0.7675 } },
 }
--- The floors whose surroundings Codex drew on to the texture's left and right edges
--- (tools/dungeonprep/maps/side/, which maps.py lays beside the picture).
-ns.MAP_WIDE = {
-    DM = { true, true },
-}
+-- Every floor has its ring: the floor is laid smaller in the middle of the texture and Codex
+-- drew the place on all round it to the texture's edges (tools/dungeonprep/ring.py, maps.py),
+-- so the whole texture is drawn.
+ns.MAP_RING = true
 -- How far past what a floor holds the player may look, in the texture's pixels (owner's idea
 -- of 2026-11-29: zoomed out or dragged, he sees more of the place, never the plain sheet).
 ns.MAP_LOOK = 200
@@ -317,24 +316,24 @@ function ns.MapBox(v)
         add(v.label[1] - half, v.label[2] - 0.03)
         add(v.label[1] + half, v.label[2] + 0.03)
     end
-    if x1 < x0 then return { 0, 0, 1, 1, wide = v.wide } end
+    if x1 < x0 then return { 0, 0, 1, 1 } end
     local e, c = v.extent, ns.MAP_CUT
     if e and e[1] <= 0.02 and e[2] <= 0.02 and e[3] >= 0.98 and e[4] >= 0.98 then
-        return { c[1], c[2], 1 - c[1], 1 - c[2], route = route[3] >= route[1] and route or nil, wide = v.wide }
+        return { c[1], c[2], 1 - c[1], 1 - c[2], route = route[3] >= route[1] and route or nil }
     end
-    return { x0, y0, x1, y1, wide = v.wide }
+    return { x0, y0, x1, y1 }
 end
 
 -- The part of the texture the player may see of a floor, in its pixels: the box and
 -- ns.MAP_LOOK round it, within what is drawn (the picture without its cut frame, and on a
--- floor of ns.MAP_WIDE the texture's whole width). For a card of bw x room it grows, as far as
+-- floor with its ring the whole texture). For a card of bw x room it grows, as far as
 -- the drawing goes, until the whole box fits the card at the whole-floor scale.
 -- What the texture of a floor shows drawn, in its pixels: x0, y0, x1, y1.
 function ns.MapDrawn(box)
     local W, H, c = ns.MAP_PIC_W, ns.MAP_PIC_H, ns.MAP_CUT
     local d0, e0 = pic(c[1], c[2])
     local d1, e1 = pic(1 - c[1], 1 - c[2])
-    if box.wide then d0, d1 = 0, 1 end
+    if ns.MAP_RING then return 0, 0, W, H end
     return math.max(0, d0) * W, math.max(0, e0) * H, math.min(1, d1) * W, math.min(1, e1) * H
 end
 
