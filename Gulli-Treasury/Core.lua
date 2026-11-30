@@ -1,7 +1,7 @@
 -- Treasury: a catalog of what the game gives outside the dungeons. Every profession recipe with
 -- the slot of what it makes and where it comes from, what each reputation gives at each
--- standing, and a wish list of both. It only reads the game and sets map pins; it never buys,
--- learns or crafts anything.
+-- standing, the rare and epic gear that drops anywhere in the world, and a wish list of them
+-- all. It only reads the game and sets map pins; it never buys, learns or crafts anything.
 
 local ADDON, ns = ...
 local L = ns.L
@@ -67,6 +67,24 @@ ns.ITEM_KIND = { r = "recipe", m = "mount", p = "pet", t = "toy", g = "gear", b 
 ns.REP_AT = { [4] = 0, [5] = 3000, [6] = 9000, [7] = 21000, [8] = 42000 }
 -- States that mean the character has it already.
 ns.GOT = { known = true, have = true }
+-- World drops: the item types (item class * 100 + subclass) in window order, armour first, each
+-- with a game icon; the level bands a slot's list is cut into, highest first.
+ns.TYPE_ORDER = { 401, 402, 403, 404, 406, 400, 407, 408, 409,
+                  207, 208, 200, 201, 204, 205, 215, 213, 206, 210, 202, 203, 218, 219, 216 }
+ns.TYPE_ICON = {
+    [401] = TI .. "INV_Chest_Cloth_17", [402] = TI .. "INV_Chest_Leather_09", [403] = TI .. "INV_Chest_Chain_05",
+    [404] = TI .. "INV_Chest_Plate01", [406] = TI .. "INV_Shield_06", [400] = TI .. "INV_Jewelry_Ring_03",
+    [407] = TI .. "INV_Relics_LibramofHope", [408] = TI .. "INV_Relics_IdolofFerocity",
+    [409] = TI .. "INV_Relics_TotemofRage", [200] = TI .. "INV_Axe_04", [201] = TI .. "INV_Axe_09",
+    [202] = TI .. "INV_Weapon_Bow_07", [203] = TI .. "INV_Weapon_Rifle_01", [204] = TI .. "INV_Mace_01",
+    [205] = TI .. "INV_Hammer_09", [206] = TI .. "INV_Spear_06", [207] = TI .. "INV_Sword_04",
+    [208] = TI .. "INV_Sword_22", [210] = TI .. "INV_Staff_08", [213] = TI .. "INV_Gauntlets_04",
+    [215] = TI .. "INV_Weapon_ShortBlade_05", [216] = TI .. "INV_ThrowingKnife_02",
+    [218] = TI .. "INV_Weapon_Crossbow_02", [219] = TI .. "INV_Wand_07",
+}
+ns.LEVEL_BANDS = { 51, 41, 31, 21, 1 }
+ns.MAX_LEVEL = 60
+ns.QUALITY_ICON = { [3] = TI .. "INV_Misc_Gem_Sapphire_02", [4] = TI .. "INV_Misc_Gem_Amethyst_02" }
 
 -- Game API wrappers -----------------------------------------------------------------------------
 
@@ -487,8 +505,33 @@ end
 ns.factionRow = lazy(function(id) factions(); return ns.factionRow[id] end)
 ns.repRows = lazy(function(id) factions(); return ns.repRows[id] end)
 ns.repAll = lazy(function(item) factions(); return ns.repAll[item] end)
+-- A world drop, shaped like a faction's entry so the list, the panel and the wish list take it
+-- as one: { item, quality (3 rare, 4 epic), slot, class, sub, type (class * 100 + sub), ilvl,
+-- level, world = true }. Made the first time its item is asked for.
+local dropRaw, dropList
+ns.dropOf = lazy(function(item)
+    local D = ns.Data
+    if not dropRaw then
+        dropRaw = {}
+        for _, raw in ipairs(D.world or {}) do dropRaw[raw[1]] = raw end
+    end
+    local raw = dropRaw[item]
+    if not raw then return nil end
+    return { item = raw[1], quality = raw[2], slot = D.slots[raw[3]], class = raw[4], sub = raw[5],
+             type = raw[4] * 100 + raw[5], ilvl = raw[6], level = raw[7], world = true, kind = "gear",
+             spell = 0, line = 0, cost = 0, cur = 0, standing = 0 }
+end)
+function ns.Drop(item) return item and ns.dropOf[item] or nil end
+-- Every world drop, in the data's order: the highest level first.
+local function drops()
+    if not dropList then
+        dropList = {}
+        for i, raw in ipairs(ns.Data.world or {}) do dropList[i] = ns.dropOf[raw[1]] end
+    end
+    return dropList
+end
 -- Has anything of the data been indexed yet (the load check reads it).
-function ns.Indexed() return rawOf ~= nil or getmetatable(ns.repRows) == nil end
+function ns.Indexed() return rawOf ~= nil or dropRaw ~= nil or getmetatable(ns.repRows) == nil end
 
 -- The faction entry of an item for this character: a faction of its side, the lowest standing
 -- first (the two trade camps sell the same patterns, each to its side), and one whose standing
@@ -1044,6 +1087,186 @@ function ns.Ladder(id, opts)
     return out, profs, shown
 end
 
+-- World drops ------------------------------------------------------------------------------------
+-- The rare and epic gear that any monster of its level can drop (owner's request of 2026-11-29).
+-- All of it binds when equipped, so it is found, or bought at the auction.
+
+-- An item's name without asking the game for it: the client's once it has the item, else the
+-- data's English one. A list of hundreds of items is sorted and searched by it; the items are
+-- asked for a few at a time (ns.AskDrops).
+function ns.DropName(d)
+    if d.name then return d.name end
+    local name = CI.GetItemNameByID and CI.GetItemNameByID(d.item)
+    if name then
+        d.name = name
+        return name
+    end
+    return ns.Data.names[d.item] or ""
+end
+local function dropFold(d)
+    if d.fold then return d.fold end
+    local fold = ns.Fold(ns.DropName(d))
+    if d.name then d.fold = fold end
+    return fold
+end
+
+-- Asks the client for the world drops it has not loaded, ns.ASK_STEP at a time, and only while
+-- the window shows; a pass that the window's closing cut short goes on when the page shows again.
+ns.ASK_STEP = 20
+function ns.AskDrops()
+    if ns.dropsAsked or ns.dropsAsking then return end
+    local list = drops()
+    local function step()
+        ns.dropsAsking = nil
+        if not (ns.Shown and ns.Shown()) then return end
+        local at, n = ns.dropAt or 1, 0
+        while at <= #list and n < ns.ASK_STEP do
+            local d = list[at]
+            at = at + 1
+            if not d.name and not (CI.GetItemNameByID and CI.GetItemNameByID(d.item)) then
+                ns.Ask(d.item)
+                n = n + 1
+            end
+        end
+        ns.dropAt = at
+        if at > #list then
+            ns.dropsAsked = true
+        else
+            ns.dropsAsking = true
+            C_Timer.After(0.3, step)
+        end
+    end
+    step()
+end
+
+-- A world drop for this character: have (in the bags or the bank) or hunt.
+function ns.DropState(d)
+    local states = ns.Cached("dropStates", function() return {} end, "bags")
+    local s = states[d.item]
+    if not s then
+        s = itemCount(d.item) > 0 and "have" or "hunt"
+        states[d.item] = s
+    end
+    return s
+end
+
+-- "Cloth", "One-Handed Swords": the game's own name of an item type (class * 100 + subclass).
+function ns.TypeName(t)
+    local f = CI.GetItemSubClassInfo or GetItemSubClassInfo
+    local name = f and f(math.floor(t / 100), t % 100)
+    return (type(name) == "string" and name ~= "") and name or L.KIND_GEAR
+end
+-- "Armor", "Weapon": the game's own name of an item class.
+function ns.ClassName(class)
+    local f = CI.GetItemClassInfo or GetItemClassInfo
+    local name = f and f(class)
+    return (type(name) == "string" and name ~= "") and name or L.KIND_GEAR
+end
+-- "Rare", "Epic": the game's own word, else ours.
+function ns.QualityName(q)
+    local g = _G["ITEM_QUALITY" .. q .. "_DESC"]
+    return (type(g) == "string" and g ~= "") and g or L[q == 4 and "Q_EPIC" or "Q_RARE"]
+end
+
+-- The world drops. opts: slot (a key of Data.slots), type (class * 100 + subclass), quality
+-- (3 or 4), find. Returns the rows (each with its state), the count of each slot before the slot
+-- filter, the count of each type before the type filter, and the total before the slot filter.
+-- The last list asked for is kept.
+function ns.Drops(opts)
+    opts = opts or {}
+    local memo = ns.Cached("drops", function() return {} end, "bags", "names")
+    local sig = table.concat({ opts.slot or "", opts.type or "", opts.quality or "", opts.find or "" }, "|")
+    if memo.sig == sig then return memo.out, memo.slots, memo.types, memo.total end
+    local out, slots, types, total = {}, {}, {}, 0
+    local words = ns.Words(opts.find)
+    for _, d in ipairs(drops()) do
+        if (not opts.quality or d.quality == opts.quality) and (not words or ns.HasWords(dropFold(d), words)) then
+            local inSlot = not opts.slot or opts.slot == d.slot
+            local inType = not opts.type or opts.type == d.type
+            if inType then
+                slots[d.slot] = (slots[d.slot] or 0) + 1
+                total = total + 1
+            end
+            if inSlot then types[d.type] = (types[d.type] or 0) + 1 end
+            if inSlot and inType then
+                d.state = ns.DropState(d)
+                out[#out + 1] = d
+            end
+        end
+    end
+    memo.sig, memo.out, memo.slots, memo.types, memo.total = sig, out, slots, types, total
+    return out, slots, types, total
+end
+
+-- The types a list has, in window order: { { type, count }, ... }.
+function ns.DropTypes(types)
+    local out, seen = {}, {}
+    for _, t in ipairs(ns.TYPE_ORDER) do
+        seen[t] = true
+        if types[t] then out[#out + 1] = { type = t, count = types[t] } end
+    end
+    -- a type the table does not know yet still shows, last
+    local rest = {}
+    for t in pairs(types) do
+        if not seen[t] then rest[#rest + 1] = t end
+    end
+    table.sort(rest)
+    for _, t in ipairs(rest) do out[#out + 1] = { type = t, count = types[t] } end
+    return out
+end
+
+-- How the list of world drops is cut into blocks: by slot while every slot shows (and for a
+-- search); one slot by item type; one slot of one type, or a slot whose items are of one type
+-- (necks, rings), by level band.
+function ns.DropMode(slot, kind, find, rows)
+    if (find and find ~= "") or not slot then return "slot" end
+    if kind then return "level" end
+    local first
+    for _, d in ipairs(rows or {}) do
+        if first and d.type ~= first then return "type" end
+        first = d.type
+    end
+    return "level"
+end
+function ns.BandOf(level)
+    for _, from in ipairs(ns.LEVEL_BANDS) do
+        if level >= from then return from end
+    end
+    return ns.LEVEL_BANDS[#ns.LEVEL_BANDS]
+end
+-- The rows in blocks: { { kind (the mode), key, rows, have, from, to (a band's levels) }, ... }
+-- in window order. The rows keep their order inside a block.
+function ns.DropBlocks(rows, mode)
+    local by, order = {}, {}
+    if mode == "slot" then
+        for _, key in ipairs(ns.Data.slots) do order[#order + 1] = key end
+    elseif mode == "type" then
+        for _, t in ipairs(ns.TYPE_ORDER) do order[#order + 1] = t end
+    else
+        for i, from in ipairs(ns.LEVEL_BANDS) do
+            order[i] = from
+            by[from] = { kind = mode, key = from, rows = {}, have = 0, from = from,
+                         to = ns.LEVEL_BANDS[i - 1] and ns.LEVEL_BANDS[i - 1] - 1 or ns.MAX_LEVEL }
+        end
+    end
+    for _, d in ipairs(rows) do
+        local key = (mode == "slot" and d.slot) or (mode == "type" and d.type) or ns.BandOf(d.level)
+        local b = by[key]
+        if not b then
+            b = { kind = mode, key = key, rows = {}, have = 0 }
+            by[key] = b
+            if mode == "type" and not ns.TYPE_ICON[key] then order[#order + 1] = key end
+        end
+        b.rows[#b.rows + 1] = d
+        if d.state == "have" then b.have = b.have + 1 end
+    end
+    local out = {}
+    for _, key in ipairs(order) do
+        if by[key] and #by[key].rows > 0 then out[#out + 1] = by[key] end
+    end
+    return out
+end
+
 -- Prices ----------------------------------------------------------------------------------------
 -- What a craft costs and what the auction asks (owner's request of 2026-11-29). Prices come only
 -- through the skin's reader (S.AuctionPrice), and nothing here shows without a price addon.
@@ -1177,8 +1400,8 @@ function ns.WowheadURL(kind, id)
 end
 
 -- The wish list ---------------------------------------------------------------------------------
--- A wish is a recipe ("s<spell>") or a reputation item ("i<item>"); a pattern a faction sells
--- is the wish of its recipe, so it is one wish from either page.
+-- A wish is a recipe ("s<spell>") or an item ("i<item>": what a faction sells, or a world drop);
+-- a pattern a faction sells is the wish of its recipe, so it is one wish from either page.
 
 function ns.WishKey(x)
     if x.spell and x.spell > 0 then return "s" .. x.spell end
@@ -1211,6 +1434,9 @@ function ns.Wishes()
         elseif kind == "i" and ns.Entry(id) then
             local e = ns.Entry(id)
             w = { entry = e, state = ns.RepState(e), name = ns.ItemName(id), key = key }
+        elseif kind == "i" and ns.Drop(id) then
+            local d = ns.Drop(id)
+            w = { entry = d, state = ns.DropState(d), name = ns.ItemName(id), key = key }
         end
         if w then
             local g = WISH_GROUP[w.state] or "hunt"
@@ -1265,8 +1491,7 @@ function ns.Slash(msg)
         return
     end
     ns.Toggle()
-    if msg == "rep" and ns.ShowPage then ns.ShowPage(2) end
-    if msg == "want" and ns.ShowPage then ns.ShowPage(3) end
+    if ns.ShowPage and ns.PAGES and ns.PAGES[msg] then ns.ShowPage(msg) end
 end
 
 -- Events ----------------------------------------------------------------------------------------

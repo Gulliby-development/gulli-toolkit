@@ -494,7 +494,11 @@ test("the window: builds, has one of the two widths, its pages and filters switc
     assert(frame, "window")
     eq(ns.Window(), frame, "built once")
     ns.Toggle()
-    for i = 1, 3 do ns.ShowPage(i) end
+    for i = 1, 4 do ns.ShowPage(i) end
+    for key, i in pairs(ns.PAGES) do
+        ns.ShowPage(key)
+        eq(select(3, ns.Parts()).selected or i, i, "a page by its name: " .. key)
+    end
     ns.ShowPage(1)
     ns.PickLine(ENCHANTING)
     ns.PickSlot("wrist")
@@ -507,9 +511,10 @@ test("the window: builds, has one of the two widths, its pages and filters switc
     ns.PickRepLine(TAILORING)
     ns.PickRepLine(nil)
     ns.PickFaction(609)
-    ns.ShowPage(3)
+    ns.ShowPage("wish")
     ns.SetWish(ns.lineRows[TAILORING][1], true)
     ns.Slash("rep")
+    ns.Slash("world")
     ns.Slash("want")
     ns.Slash("reset")
     eq(ns.db.filter, "all", "reset puts the filter back")
@@ -806,7 +811,7 @@ test("a faction: a block per standing, open, next and closed, and the wish list 
     for _, it in ipairs(drops[1].items()) do if it.head then heads = heads + 1 end end
     assert(heads >= 2, "the factions in groups")
     -- the wish list: empty with a way to the professions, then blocks by what a wish waits for
-    ns.ShowPage(3)
+    ns.ShowPage("wish")
     local _, Wp = ns.Parts()
     eq(#Wp.views, 0, "empty")
     assert(Wp.empty:IsShown(), "the empty state")
@@ -1184,6 +1189,319 @@ test("the auction's price of a pattern: for its recipe, and for the pattern a fa
     -- an item the auction does not have gives no row at all
     local other = find(ns.repRows[CAMP_A], function(x) return x.spell == 0 end)
     eq(ns.AuctionOf(other), nil, "nothing for what is not sold there")
+end)
+
+-- World drops -------------------------------------------------------------------------------------
+
+local FLURRY = 871   -- Flurry Axe: an epic one-handed axe for level 42 (most classic world epics are not in the game yet)
+
+test("world drops, the data: rare and epic gear, each with a slot, a type, its levels and a name", function()
+    Fake({})
+    local ns = Load()
+    local D = ns.Data
+    assert(#D.world >= 200, "world drops: " .. #D.world)
+    local rare, epic, last = 0, 0, 99
+    for _, raw in ipairs(D.world) do
+        local d = ns.Drop(raw[1])
+        assert(d and d.world, "a drop of " .. raw[1])
+        assert(d.quality == 3 or d.quality == 4, "quality of " .. d.item)
+        if d.quality == 3 then rare = rare + 1 else epic = epic + 1 end
+        assert(d.slot and ns.SLOT_ICON[d.slot], "slot of " .. d.item)
+        assert(d.class == 2 or d.class == 4, "a weapon or armour: " .. d.item)
+        assert(ns.TYPE_ICON[d.type], "a picture for the type " .. d.type .. " of " .. d.item)
+        assert(find(ns.TYPE_ORDER, function(t) return t == d.type end), "the type's place in the order: " .. d.type)
+        assert(d.level >= 1 and d.level <= ns.MAX_LEVEL, "level of " .. d.item)
+        assert(d.ilvl >= d.level, "item level of " .. d.item)
+        assert(D.names[d.item], "the English name of " .. d.item)
+        assert(d.level <= last, "the highest level first")
+        last = d.level
+        eq(ns.repAll[d.item], nil, "no faction sells a world drop: " .. d.item)
+    end
+    assert(rare > 100 and epic >= 5, "both qualities: " .. rare .. ", " .. epic)
+    for id, name in pairs(D.names) do
+        assert(not name:find("not currently load", 1, true), "an item the game does not give yet: " .. id)
+    end
+    local t = ns.Drop(FLURRY)
+    eq(t.quality, 4, "the Flurry Axe is epic")
+    eq(t.slot, "weapon")
+    eq(t.type, 200, "a one-handed axe")
+    eq(t.level, 42)
+    eq(ns.Drop(1728), nil, "Teebu's Blazing Longsword does not load in the game yet")
+    eq(ns.Drop(2589), nil, "linen cloth is no world drop")
+    eq(ns.TypeName(200), "Type2_0", "the game's own name of a type")
+    eq(ns.ClassName(4), "Class4")
+    C_Item.GetItemSubClassInfo = nil
+    eq(ns.TypeName(207), ns.L.KIND_GEAR, "a client without the call: our word")
+    eq(ns.QualityName(4), ns.L.Q_EPIC, "our word for a quality")
+    ITEM_QUALITY4_DESC = "Epic!"
+    eq(ns.QualityName(4), "Epic!", "the game's own first")
+    ITEM_QUALITY4_DESC = nil
+end)
+
+test("world drops, the filters: slot, type, quality and search, each with the counts of the others", function()
+    Fake({ faction = "Alliance", level = 40, items = { [FLURRY] = 1 } })
+    local ns = Load()
+    local all, slots, types, total = ns.Drops()
+    eq(#all, #ns.Data.world, "everything")
+    eq(total, #all)
+    local n = 0
+    for _, c in pairs(slots) do n = n + c end
+    eq(n, #all, "the slots add up")
+    n = 0
+    for _, c in pairs(types) do n = n + c end
+    eq(n, #all, "the types add up")
+    local chest, slots2, types2, total2 = ns.Drops({ slot = "chest" })
+    eq(#chest, slots.chest, "one slot")
+    eq(total2, #all, "the slot counts stand before the slot filter")
+    eq(slots2.weapon, slots.weapon)
+    for _, d in ipairs(chest) do eq(d.slot, "chest") end
+    assert(types2[401] and types2[404] and not types2[207], "the types of that slot only")
+    local cloth, slots3 = ns.Drops({ slot = "chest", type = 401 })
+    eq(#cloth, types2[401], "one type of the slot")
+    eq(slots3.weapon, nil, "no weapon is cloth")
+    assert(slots3.legs, "the other slots of that type keep their counts")
+    local epic = ns.Drops({ quality = 4 })
+    for _, d in ipairs(epic) do eq(d.quality, 4) end
+    local rare = ns.Drops({ quality = 3 })
+    eq(#epic + #rare, #all, "two qualities")
+    local found = ns.Drops({ find = "ITEM" .. FLURRY })
+    eq(#found, 1, "a search by name, in any case")
+    eq(found[1].item, FLURRY)
+    eq(found[1].state, "have", "in the bags")
+    eq(ns.DropState(chest[1]), "hunt", "not in the bags")
+    local list = ns.DropTypes(types)
+    eq(list[1].type, 401, "armour first")
+    assert(list[#list].type > 200 and list[#list].type < 300, "weapons last")
+    eq(ns.DropTypes({ [299] = 2 })[1].type, 299, "a type the table lacks still shows")
+end)
+
+test("world drops, the blocks: by slot, a slot by type, a type or a slot of one type by level", function()
+    Fake({ faction = "Alliance", items = { [FLURRY] = 1 } })
+    local ns = Load()
+    eq(ns.DropMode(nil, nil, ""), "slot")
+    eq(ns.DropMode(nil, 401, ""), "slot", "a type over every slot")
+    eq(ns.DropMode("chest", nil, "sword", ns.Drops({ slot = "chest" })), "slot", "a search")
+    local chest = ns.Drops({ slot = "chest" })
+    eq(ns.DropMode("chest", nil, "", chest), "type")
+    eq(ns.DropMode("chest", 401, "", chest), "level")
+    local necks = ns.Drops({ slot = "neck" })
+    eq(ns.DropMode("neck", nil, "", necks), "level", "every neck is of one type")
+    eq(ns.BandOf(60), 51)
+    eq(ns.BandOf(41), 41)
+    eq(ns.BandOf(15), 1)
+    local all = ns.Drops()
+    local blocks = ns.DropBlocks(all, "slot")
+    local n, at, have = 0, 0, 0
+    local place = {}
+    for i, key in ipairs(ns.Data.slots) do place[key] = i end
+    for _, b in ipairs(blocks) do
+        n = n + #b.rows
+        have = have + b.have
+        assert(place[b.key] > at, "the slots in window order")
+        at = place[b.key]
+        for _, d in ipairs(b.rows) do eq(d.slot, b.key) end
+    end
+    eq(n, #all, "every row in one block")
+    eq(have, 1, "what the character has is counted")
+    blocks = ns.DropBlocks(chest, "type")
+    eq(blocks[1].key, 401, "cloth first")
+    for _, b in ipairs(blocks) do
+        for _, d in ipairs(b.rows) do eq(d.type, b.key) end
+    end
+    blocks = ns.DropBlocks(necks, "level")
+    eq(blocks[1].from, 51, "the highest band first")
+    eq(blocks[1].to, 60)
+    n = 0
+    for _, b in ipairs(blocks) do
+        n = n + #b.rows
+        for _, d in ipairs(b.rows) do assert(d.level >= b.from and d.level <= b.to, "in its band") end
+    end
+    eq(n, #necks)
+end)
+
+test("world drops, the page: chips of slots, lists of types and qualities, a row's level and price", function()
+    Fake({ faction = "Alliance", level = 40 })
+    local ns = Load()
+    ns.ShowPage("world")
+    local _, P, tabs, drops = ns.Parts()
+    eq(tabs.selected, ns.PAGES.world, "the third tab")
+    eq(#P.views, #ns.Data.world, "every world drop")
+    eq(P.priceW, nil, "no price column without a price addon")
+    assert(P.chipsOn and #P.chips.items > 10, "the slots as chips")
+    eq(P.chips.items[1].count, #ns.Data.world, "All with the whole count")
+    assert(P.list.shown < 130, "frames only for what is in sight")
+    local texts = {}
+    for _, e in ipairs(P.legend.entries) do if e.text then texts[e.text] = true end end
+    assert(texts[ns.L.LEG_LEVEL] and texts[ns.L.S_HAVE], "the legend names the level and the tick")
+    assert(not texts[ns.L.LEG_AUCTION], "and no price")
+    -- a row: its level, red while the character is below it
+    local cell = P.list.cells[1]
+    local v = cell.view
+    assert(v.entry.world, "a world drop")
+    eq(v.num, tostring(v.entry.level), "the level it asks for")
+    eq(v.numBad, v.entry.level > 40, "red above the character's level")
+    assert(v.label:find(ns.Skin.QualityHex(v.entry.quality), 1, true), "in its quality's colour")
+    -- the types: all, then armour and weapons under the game's words
+    local items = drops[1].items()
+    assert(items[1].on and items[1].text == ns.L.TYPE_ALL, "all types")
+    eq(items[2].head, "Class4", "armour")
+    assert(find(items, function(it) return it.head == "Class2" end), "weapons")
+    find(items, function(it) return it.text == "Type4_4" end).pick()
+    eq(P.type, 404, "plate")
+    for _, x in ipairs(P.views) do eq(x.entry.type, 404) end
+    assert(not find(P.chips.items, function(c) return c.key == "weapon" end), "no chip for a slot without plate")
+    find(P.chips.items, function(c) return c.key == "chest" end).pick()
+    eq(P.slot, "chest")
+    assert(P.blocks[1].title:find("%d"), "one slot of one type: by level, " .. P.blocks[1].title)
+    -- a slot with nothing of the next type goes back to every slot
+    ns.PickDropType(207)
+    eq(P.slot, nil, "no sword is a chest")
+    assert(#P.views > 5, "the swords")
+    ns.PickDropType(nil)
+    -- the qualities
+    items = drops[2].items()
+    eq(#items, 3, "both, rare, epic")
+    items[3].pick()
+    eq(P.quality, 4)
+    for _, x in ipairs(P.views) do eq(x.entry.quality, 4) end
+    items = drops[2].items()
+    items[1].pick()
+    eq(P.quality, nil)
+    -- one slot: blocks by type
+    ns.PickDropSlot("chest")
+    eq(P.blocks[1].title, "Type4_1", "cloth first")
+    assert(not P.showProf, "the head names the type, no picture in the row")
+    ns.PickDropSlot(nil)
+    assert(P.showProf, "every slot: the type's picture in the row")
+    -- a search
+    ns.SetFind("item" .. FLURRY)
+    eq(#P.views, 1, "found by name")
+    ns.SetFind("")
+    -- a click opens the panel: no place on the map, its type and slot, the level
+    local row = find(P.views, function(x) return x.entry.item == FLURRY end)
+    ns.ClickRow(P, row, "LeftButton")
+    local insp = select(6, ns.Parts())
+    eq(insp.shown.entry.item, FLURRY, "the panel shows it")
+    eq(rawget(insp, "spot"), nil, "nowhere to lead to")
+    eq(insp.map.tip, ns.L.NO_PLACE)
+    local facts = ns.InspectFacts(insp.shown)
+    assert(find(facts, function(f) return f.label == ns.L.F_SOURCE and f.value == ns.L.SRC_WORLD end), "its source")
+    assert(find(facts, function(f) return f.label == ns.L.F_ILVL end), "its item level")
+    assert(find(facts, function(f) return f.label == ns.L.F_LEVEL end), "the level it asks for")
+    eq(find(facts, function(f) return f.label == ns.L.F_AUCTION end), nil, "no auction row without prices")
+    assert(rawget(insp.sub, "_text"):find("Type2_0", 1, true), "the type under the name")
+    local tip = ns.FactsOf(insp.shown)
+    assert(find(tip, function(f) return f[1] == ns.L.F_TYPE and f[2] == "Type2_0" end), "the tooltip's facts")
+    ns.ClickRow(P, row, "LeftButton")
+    -- the other pages keep their own lists
+    ns.ShowPage("prof")
+    eq(#drops[2].items(), #ns.FILTERS, "the state filter is back")
+    ns.ShowPage("world")
+    eq(#drops[2].items(), 3, "and the quality here")
+end)
+
+test("world drops: what the character has, a wish, and the auction's price", function()
+    local prices = { [FLURRY] = 2500000 }
+    Fake({ faction = "Alliance", prices = prices, hub = true })
+    local ns = Load()
+    local d = ns.Drop(FLURRY)
+    eq(ns.WishKey(d), "i" .. FLURRY, "a wish by its item")
+    ns.SetWish(d, true)
+    local list, counts, total = ns.Wishes()
+    eq(total, 1)
+    eq(counts.hunt, 1, "a drop is to find")
+    local w = find(list, function(x) return x.entry == d end)
+    eq(ns.WishNote(w), ns.L.SRC_WORLD, "the wish says where it comes from")
+    assert(ns.Summary(), "the hub's line counts it")
+    eq(ns.AuctionOf(d).item, 2500000, "what the auction asks")
+    ns.ShowPage("world")
+    local _, P = ns.Parts()
+    assert(P.priceW, "a price column with a price addon")
+    local v = find(P.views, function(x) return x.entry.item == FLURRY end)
+    assert(v.price and v.price:find("250", 1, true), "its price in the row: " .. tostring(v.price))
+    local other = find(P.views, function(x) return x.entry.item ~= FLURRY end)
+    eq(other.price, nil, "nothing for an item nobody sells")
+    local texts = {}
+    for _, e in ipairs(P.legend.entries) do if e.text then texts[e.text] = true end end
+    assert(texts[ns.L.LEG_AUCTION], "the legend names the price")
+    ns.ClickRow(P, v, "LeftButton")
+    local insp = select(6, ns.Parts())
+    assert(find(ns.InspectFacts(insp.shown), function(f) return f.label == ns.L.F_AUCTION end), "the auction row")
+    ns.ClickRow(P, v, "RightButton")
+    assert(not ns.Wished(d), "a right-click takes the wish away")
+    ns.ClickRow(P, v, "RightButton")
+    -- the wish list shows it, and once it is in the bags it is got
+    ns.ShowPage("wish")
+    local _, Wp = ns.Parts()
+    eq(#Wp.views, 1, "on the wish list")
+    eq(Wp.views[1].note, ns.L.SRC_WORLD)
+    W.items[FLURRY] = 1
+    W.Fire("BAG_UPDATE_DELAYED")
+    eq(select(2, ns.Wishes()).got, 1, "in the bags now")
+    eq(ns.DropState(d), "have")
+    ns.ShowPage("world")
+    local _, P2 = ns.Parts()
+    v = find(P2.views, function(x) return x.entry.item == FLURRY end)
+    eq(v.state, "have")
+    eq(ns.MarkOf(v.state), "check", "a tick")
+    local head = find(P2.blocks, function(b) return find(b.views, function(x) return x == v end) end)
+    eq(head.right, "1", "its block counts what the character has")
+end)
+
+test("world drops cost nothing before their page shows, and their names are asked for a few at a time", function()
+    Fake({ faction = "Alliance", hub = true, cdb = { want = { ["i" .. FLURRY] = 1 } } })
+    local n = countCalls()
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    assert(W.registered.summary(), "the hub's line of a wished drop")
+    assert(n.item <= 3, "only the wished item is read: " .. n.item)
+    eq(rawget(ns.dropOf, FLURRY) ~= nil, true, "its drop is made")
+    local made = 0
+    for _ in pairs(ns.dropOf) do made = made + 1 end
+    eq(made, 1, "and no other")
+    eq(#W.timers, 0, "no timer waits")
+    -- a client that has none of the items yet
+    Fake({ faction = "Alliance" })
+    ns = Load()
+    local has = {}
+    C_Item.GetItemNameByID = function(id) return has[id] end
+    ns.Toggle()
+    eq(#W.asked, 0, "the first page asks for no world drop")
+    ns.ShowPage("world")
+    local _, P = ns.Parts()
+    local first = #W.asked
+    assert(first > 0 and first <= P.list.shown + ns.ASK_STEP, "the rows in sight and one slice: " .. first)
+    assert(first < #ns.Data.world, "not the whole list at once")
+    local v = P.list.cells[1].view
+    eq(v.full, ns.Data.names[v.entry.item], "the data's English name meanwhile")
+    eq(#ns.Drops({ find = ns.Data.names[FLURRY] }), 1, "and a search finds it by that name")
+    local rounds = 0
+    while #W.timers > 0 and rounds < 100 do
+        W.now = W.now + 1
+        W.RunTimers()
+        rounds = rounds + 1
+    end
+    assert(rounds > 3 and rounds < 100, "in slices: " .. rounds)
+    local asked = {}
+    for _, id in ipairs(W.asked) do asked[id] = true end
+    for _, raw in ipairs(ns.Data.world) do assert(asked[raw[1]], "asked for " .. raw[1]) end
+    -- the client's name once it came: the row and the search take it
+    has[FLURRY] = "Топор шквала"
+    W.Fire("GET_ITEM_INFO_RECEIVED", FLURRY, true)
+    W.now = W.now + 1
+    W.RunTimers()
+    eq(#ns.Drops({ find = "шквала" }), 1, "found by the client's name")
+    -- a closed window stops the asking
+    Fake({ faction = "Alliance" })
+    ns = Load()
+    C_Item.GetItemNameByID = function() return nil end
+    ns.ShowPage("world")
+    local before = #W.asked
+    ns.Toggle()
+    W.now = W.now + 1
+    W.RunTimers()
+    eq(#W.asked, before, "nothing is asked while the window is closed")
+    eq(#W.timers, 0, "and no timer goes on")
 end)
 
 test("it registers with the hub, and alone keeps its own entry", function()

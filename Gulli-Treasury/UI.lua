@@ -3,7 +3,8 @@
 -- standing) of one-line rows in three columns: a block's head says what its rows share, so a
 -- row keeps only its own words. A slot is a row of chips, the other filters are drop-down
 -- lists, the marks are named in the line under the list, and a click opens the chosen row in a
--- panel of three zones there. It only shows what Core.lua worked out.
+-- panel of three zones there. Its pages: the professions, the reputations, the world drops and
+-- the wish list. It only shows what Core.lua worked out.
 
 local _, ns = ...
 local L = ns.L
@@ -28,7 +29,10 @@ local MARK = { good = S.GOOD, wait = S.WARN, bad = S.BAD }
 local WISH_ICON = TI .. "INV_Misc_Note_01"
 local ACT_ICON = { map = TI .. "INV_Misc_Map_01", wish = WISH_ICON, other = TI .. "INV_Misc_Bag_10",
                    price = TI .. "INV_Misc_Coin_02" }
-local PAGE_ICON = { TI .. "INV_Scroll_03", TI .. "INV_BannerPVP_02", WISH_ICON }
+-- The pages in tab order, and the names ns.ShowPage and /gtr take for them.
+local PROF, REP, WORLD, WISH = 1, 2, 3, 4
+ns.PAGES = { prof = PROF, rep = REP, world = WORLD, wish = WISH, want = WISH }
+local PAGE_ICON = { TI .. "INV_Scroll_03", TI .. "INV_BannerPVP_02", TI .. "INV_Misc_Bag_10", WISH_ICON }
 local FILTER_ICON = { all = S.TAB.list, miss = TI .. "INV_Misc_QuestionMark", can = TI .. "INV_Misc_Coin_02" }
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local AH_ICON = "Interface\\Minimap\\Tracking\\Auctioneer"   -- the game's own picture of the auction house
@@ -43,6 +47,7 @@ local SKILL_COLOR = { { 1, 0.5, 0.25, 1 }, { 1, 1, 0, 1 }, { 0.25, 0.75, 0.25, 1
 
 local profP = { cols = 3 }      -- line, slot, selected (a wish key)
 local repP = { cols = 3 }       -- faction, line, selected
+local worldP = { cols = 3 }     -- slot, type, quality, selected
 local wishP = { cols = 2 }      -- selected
 
 local function colour(text, c) return S.Hex(c) .. text .. "|r" end
@@ -314,14 +319,17 @@ local function decorate(v)
         v.lineIcon = ns.LINE_ICON[r.line]
     else
         name = ns.ItemName(e.item)
-        v.icon, v.full, quality = ns.ItemIcon(e.item), name, ns.ItemQuality(e.item)
+        -- a world drop's quality is the data's: the client may not have the item yet
+        v.icon, v.full, quality = ns.ItemIcon(e.item), name, e.world and e.quality or ns.ItemQuality(e.item)
         -- one of several items of a name (a ring for each level bracket): its level tells them
-        -- apart, in the number column, so a long name never cuts it away
-        local level = v.twin and ns.ReqLevel(e) or 0
+        -- apart, in the number column, so a long name never cuts it away. A world drop always
+        -- shows the level it asks for.
+        local level = (v.twin or e.world) and ns.ReqLevel(e) or 0
         if level > 0 then
             v.num = tostring(level)
             v.numBad = (UnitLevel("player") or 0) < level
         end
+        if e.world then v.lineIcon = ns.TYPE_ICON[e.type] end
     end
     v.made = r
     v.label = (quality and (S.QualityHex(quality) .. name .. "|r") or name)
@@ -376,7 +384,23 @@ local function recipeFacts(r, state, arg)
     return out, spot, r.reagents
 end
 
+-- A world drop: its type and slot, the levels, where it comes from.
+local function dropFacts(e, state)
+    local out = {
+        { L.F_TYPE, ns.TypeName(e.type) },
+        { L.F_SLOT, L["SLOT_" .. e.slot:upper()] },
+    }
+    local level, mine = ns.ReqLevel(e), UnitLevel("player") or 0
+    if level > 0 then out[#out + 1] = { L.F_LEVEL, tostring(level), mine < level and S.BAD or nil } end
+    if e.ilvl > 0 then out[#out + 1] = { L.F_ILVL, tostring(e.ilvl) } end
+    out[#out + 1] = { L.F_SOURCE, L.SRC_WORLD }
+    local text, c = ns.StateText(state)
+    out[#out + 1] = { L.F_STATE, text, c }
+    return out, nil, {}
+end
+
 local function entryFacts(e, state)
+    if e.world then return dropFacts(e, state) end
     local st = ns.Standing(e.faction)
     local out = {
         { L.F_FACTION, st.name .. ", " .. ns.StandingName(e.standing), standingColour(st, e.standing) },
@@ -576,6 +600,18 @@ function openMenu(owner, items)
     m.veil:SetShown(frame ~= nil)
     local cols = math.max(1, math.ceil(#items / MENU_ROWS))
     local per = math.ceil(#items / cols)
+    -- a head marked `col` starts a column of its own (armour beside weapons)
+    local place, col, row, tall = {}, 0, 0, 0
+    for _, it in ipairs(items) do
+        if it.col then per = MENU_ROWS end
+    end
+    for i, it in ipairs(items) do
+        if row >= per or (it.col and row > 0) then col, row = col + 1, 0 end
+        place[i] = { col, row }
+        row = row + 1
+        tall = math.max(tall, row)
+    end
+    cols = col + 1
     local w = math.max(owner:GetWidth(), rawget(owner, "menuW") or 180)
     -- a list in columns (the factions) takes the whole width of the list under it
     local fill = rawget(owner, "menuFill")
@@ -586,11 +622,10 @@ function openMenu(owner, items)
             r = menuRow(m)
             m.rows[i] = r
         end
-        local col, row = math.floor((i - 1) / per), (i - 1) % per
         r.it = it
         r:SetWidth(w - 6)
         r:ClearAllPoints()
-        r:SetPoint("TOPLEFT", 3 + col * w, -3 - row * MENU_ROW)
+        r:SetPoint("TOPLEFT", 3 + place[i][1] * w, -3 - place[i][2] * MENU_ROW)
         local head = it.head ~= nil
         r.icon:SetShown(not head and it.icon ~= nil)
         if it.icon then r.icon:SetIcon(it.icon) end
@@ -605,7 +640,7 @@ function openMenu(owner, items)
         r:Show()
     end
     for i = #items + 1, #m.rows do m.rows[i]:Hide() end
-    m:SetSize(cols * w, math.min(per, #items) * MENU_ROW + 6)
+    m:SetSize(cols * w, tall * MENU_ROW + 6)
     m:ClearAllPoints()
     m:SetPoint("TOPLEFT", owner, "BOTTOMLEFT", 0, -3)
     m.catch:Show()
@@ -1243,6 +1278,8 @@ local function inspectFacts(v)
             if src.kind == "trainer" and (src.cost or 0) > 0 then text = text .. ", " .. S.MoneyText(src.cost, true) end
         end
         rows[#rows + 1] = { icon = ns.KIND_ICON[src.kind], label = L.F_SOURCE, value = text, short = short }
+    elseif e.world then
+        rows[#rows + 1] = { icon = ns.KIND_ICON.drop, label = L.F_SOURCE, value = L.SRC_WORLD }
     else
         spot = ns.Spot(e.npc)
         if spot and spot.who ~= "" then
@@ -1277,7 +1314,12 @@ local function inspectFacts(v)
     end
     local level = (e and e.spell == 0) and ns.ReqLevel(e) or 0
     if level > 0 then
-        rows[#rows + 1] = { icon = TI .. "Achievement_Level_10", label = L.F_LEVEL, value = tostring(level) }
+        local low = e.world and (UnitLevel("player") or 0) < level
+        rows[#rows + 1] = { icon = TI .. "Achievement_Level_10", label = L.F_LEVEL,
+                            value = low and colour(level, S.BAD) or tostring(level) }
+    end
+    if e and e.world and e.ilvl > 0 then
+        rows[#rows + 1] = { icon = ns.TYPE_ICON[e.type] or ns.SLOT_ICON[e.slot], label = L.F_ILVL, value = tostring(e.ilvl) }
     end
     -- an item with no standing in the data: the row above says so already
     if v.state ~= "sold" then
@@ -1438,7 +1480,8 @@ local function paintInspector(v, P)
         sub[1] = S.IconTag(ns.LINE_ICON[r.line], 14) .. " " .. ns.LineName(r.line)
         sub[2] = S.IconTag(ns.SLOT_ICON[r.slot], 14) .. " " .. L["SLOT_" .. r.slot:upper()]
     else
-        sub[1] = L["KIND_" .. x.kind:upper()]
+        sub[1] = x.world and (S.IconTag(ns.TYPE_ICON[x.type] or ns.SLOT_ICON[x.slot], 14) .. " " .. ns.TypeName(x.type))
+            or L["KIND_" .. x.kind:upper()]
         if x.kind == "gear" and x.slot then
             sub[2] = S.IconTag(ns.SLOT_ICON[x.slot], 14) .. " " .. L["SLOT_" .. x.slot:upper()]
         end
@@ -1504,7 +1547,7 @@ local function paintInspector(v, P)
     -- the facts between the two, as a column in the middle of the panel's height
     local labelW = 0
     for _, f in ipairs(rows) do labelW = math.max(labelW, measure(f.label)) end
-    labelW = math.min(labelW + 4, 100)
+    labelW = math.min(labelW + 4, 112)
     local width = S.WIDE_W - 2 * S.PAD - D.ZONE_A - zone - 24
     -- six rows (a pattern with a faction, a price and an auction price) stand a little closer
     local step = math.min(18, math.floor((D.INSPECT - 8) / math.max(1, #rows)))
@@ -1860,6 +1903,132 @@ local function factionItems()
     return items
 end
 
+-- World drops --------------------------------------------------------------------------------------
+-- The rare and epic gear any monster of its level can drop: the type and the quality are
+-- drop-down lists, the slot is the chips, a row has the level the item asks for and, with a
+-- price addon, what the auction asks.
+
+local function typeLabel(t)
+    if not t then return L.TYPE_ALL, S.TAB.list end
+    return ns.TypeName(t), ns.TYPE_ICON[t] or ns.KIND_ICON.other
+end
+local function qualityLabel(q)
+    if not q then return L.Q_ALL, PAGE_ICON[WORLD] end
+    return S.QualityHex(q) .. ns.QualityName(q) .. "|r", ns.QUALITY_ICON[q]
+end
+
+-- Three columns, or two when more than an eighth of the names would be cut in three. The names
+-- are measured as the list knows them now: nothing is asked of the game for a row out of sight.
+local function dropCols(P, rows)
+    local room = math.floor(BOX_W / 3) - 1 - 24 - 22 - (P.priceW and (P.priceW + 6) or 0) - skillW()
+        - (P.showProf and 18 or 0)
+    local cut = 0
+    for _, d in ipairs(rows) do
+        if measure(ns.DropName(d)) > room then cut = cut + 1 end
+    end
+    return (cut * 8 > #rows) and 2 or 3
+end
+
+local function paintWorld()
+    local opts = { slot = worldP.slot, type = worldP.type, quality = worldP.quality, find = find }
+    local rows, slots, types, total = ns.Drops(opts)
+    if worldP.slot and not slots[worldP.slot] then
+        -- the chosen slot has nothing of this type or quality: back to every slot
+        worldP.slot = nil
+        opts.slot = nil
+        rows, slots, types, total = ns.Drops(opts)
+    end
+    local mode = ns.DropMode(worldP.slot, worldP.type, find, rows)
+    -- the blocks stand until something they show changes: a click on a row builds nothing
+    local memo = worldP.memo
+    local stamp = worldP.sig() .. "|" .. ns.version
+    if not (memo and memo.stamp == stamp) then
+        memo = { stamp = stamp, blocks = {}, have = 0 }
+        worldP.memo = memo
+        local prices, longest = ns.HasPrices(), ""
+        for _, b in ipairs(ns.DropBlocks(rows, mode)) do
+            local blk = { views = {}, count = #b.rows, main = false }
+            for i, d in ipairs(b.rows) do
+                local v = newView(d)
+                local price = prices and ns.AuctionPrice(d.item) or nil
+                if price then
+                    v.price = S.MoneyText(price, true)
+                    if measure(v.price) > measure(longest) then longest = v.price end
+                end
+                blk.views[i] = v
+            end
+            memo.have = memo.have + b.have
+            if mode == "slot" then
+                blk.icon, blk.title = ns.SLOT_ICON[b.key], L["SLOT_" .. b.key:upper()]
+            elseif mode == "type" then
+                blk.icon, blk.title = ns.TYPE_ICON[b.key] or ns.KIND_ICON.other, ns.TypeName(b.key)
+            else
+                blk.icon, blk.title = TI .. "Achievement_Level_10", L.LEVELS:format(b.from, b.to)
+            end
+            if b.have > 0 then blk.right, blk.rmark = tostring(b.have), "check" end
+            memo.blocks[#memo.blocks + 1] = blk
+        end
+        memo.priceW = longest ~= "" and math.max(24, measure(longest) + 2) or nil
+        -- the type's picture stands in a row while the block's head does not name the type
+        memo.showType = mode ~= "type" and worldP.type == nil
+        worldP.priceW, worldP.showProf = memo.priceW, memo.showType
+        memo.cols = dropCols(worldP, rows)
+    end
+    worldP.skill, worldP.showKind = true, false
+    worldP.priceW, worldP.showProf, worldP.colsNow = memo.priceW, memo.showType, memo.cols
+    local chips = { { label = L.SLOT_ALL, icon = S.TAB.list, count = total, on = worldP.slot == nil, all = true,
+                      pick = function() ns.PickDropSlot(nil) end } }
+    for _, s in ipairs(ns.SlotList(slots)) do
+        chips[#chips + 1] = { key = s.key, label = L["SLOT_" .. s.key:upper()], icon = ns.SLOT_ICON[s.key],
+                              count = s.count, on = worldP.slot == s.key, pick = function() ns.PickDropSlot(s.key) end }
+    end
+    worldP.types = types
+    paintList(worldP, memo.blocks, chips)
+    local legend = { { sample = "55", text = L.LEG_LEVEL } }
+    if memo.priceW then legend[#legend + 1] = { icon = AH_ICON, text = L.LEG_AUCTION } end
+    legend[#legend + 1] = { sep = true }
+    legend[#legend + 1] = { mark = "check", text = L.S_HAVE }
+    legend[#legend + 1] = { sep = true, opt = true }
+    legend[#legend + 1] = { icon = PAGE_ICON[WORLD], text = L.LEG_BOE, opt = true }
+    worldP.legend:Set(legend)
+    drops[1]:Set(typeLabel(worldP.type))
+    drops[1].menuW, drops[1].menuFill = nil, nil
+    drops[2]:Set(qualityLabel(worldP.quality))
+    countText:SetText(S.Emph(L.COUNT:format(#rows)))
+    ns.AskDrops()
+end
+worldP.sig = function()
+    return table.concat({ worldP.slot or "", worldP.type or "", worldP.quality or "", find }, "|")
+end
+
+-- The types of the chosen slot: armour, then weapons, each under the game's own word for it.
+local function typeItems()
+    local items = { { text = L.TYPE_ALL, icon = S.TAB.list, on = worldP.type == nil,
+                      pick = function() ns.PickDropType(nil) end } }
+    local class
+    for _, t in ipairs(ns.DropTypes(worldP.types or {})) do
+        local c = math.floor(t.type / 100)
+        if c ~= class then
+            -- weapons stand in a column of their own beside armour
+            items[#items + 1] = { head = ns.ClassName(c), col = class ~= nil }
+            class = c
+        end
+        local text, icon = typeLabel(t.type)
+        items[#items + 1] = { text = text, icon = icon, right = tostring(t.count), on = worldP.type == t.type,
+                              pick = function() ns.PickDropType(t.type) end }
+    end
+    return items
+end
+local function qualityItems()
+    local items = {}
+    for _, q in ipairs({ false, 3, 4 }) do
+        local text, icon = qualityLabel(q or nil)
+        items[#items + 1] = { text = text, icon = icon, on = worldP.quality == (q or nil),
+                              pick = function() ns.PickDropQuality(q or nil) end }
+    end
+    return items
+end
+
 -- The wish list -------------------------------------------------------------------------------------
 
 -- What a wish waits for, in a few words: who has it and where, the skill or the reputation
@@ -1884,6 +2053,7 @@ function ns.WishNote(w)
         end
     end
     if state == "hunt" and r then return L["SRC_" .. r.kind:upper()] end
+    if state == "hunt" and e and e.world then return L.SRC_WORLD end
     return (ns.StateText(state, e or w.arg))
 end
 
@@ -1929,16 +2099,20 @@ end
 function ns.Refresh()
     if not ns.db then return end
     if not ns.Shown() then return end
-    local wish = current == 3
+    local wish, world = current == WISH, current == WORLD
     drops[1]:SetShown(not wish)
     drops[2]:SetShown(not wish)
-    drops[1]:SetWidth(current == 2 and 320 or 196)
-    drops[2]:SetWidth(current == 2 and 132 or 150)
+    drops[1]:SetWidth(current == REP and 320 or 196)
+    drops[2]:SetWidth(current == REP and 132 or world and 190 or 150)
+    drops[2].tip = world and L.F_QUALITY or L.F_STATE
     search:ClearAllPoints()
     if wish then search:SetPoint("LEFT") else search:SetPoint("LEFT", drops[2], "RIGHT", 6, 0) end
     search:SetPoint("RIGHT", countText, "LEFT", -10, 0)
-    if not wish then drops[2]:Set(L["FILTER_" .. ns.db.filter:upper()], FILTER_ICON[ns.db.filter]) end
-    if current == 1 then paintProfessions() elseif current == 2 then paintReputations() else paintWishes() end
+    if not (wish or world) then drops[2]:Set(L["FILTER_" .. ns.db.filter:upper()], FILTER_ICON[ns.db.filter]) end
+    if current == PROF then paintProfessions()
+    elseif current == REP then paintReputations()
+    elseif world then paintWorld()
+    else paintWishes() end
     ns.Warm()
 end
 
@@ -1959,6 +2133,20 @@ function ns.PickRepLine(line)
     repP.line, repP.selected = line, nil
     ns.Refresh()
 end
+function ns.PickDropSlot(key)
+    worldP.slot, worldP.selected = key, nil
+    ns.Refresh()
+end
+-- t: an item type (class * 100 + subclass), or nil for every type.
+function ns.PickDropType(t)
+    worldP.type, worldP.selected = t, nil
+    ns.Refresh()
+end
+-- q: 3 rare, 4 epic, or nil for both.
+function ns.PickDropQuality(q)
+    worldP.quality, worldP.selected = q, nil
+    ns.Refresh()
+end
 function ns.SetFind(text)
     find = strtrim(text or "")
     ns.Refresh()
@@ -1967,7 +2155,7 @@ end
 -- A page's frames are made the first time the page shows: the window opens with one page built.
 function page(i)
     if pages[i] then return pages[i] end
-    local P = ({ profP, repP, wishP })[i]
+    local P = ({ profP, repP, worldP, wishP })[i]
     pages[i] = listPage(frame.body, P)
     if P == wishP then
         -- the empty wish list says how a wish gets there, with a way to the professions
@@ -1978,7 +2166,7 @@ function page(i)
         e.go:SetText(L.OPEN_PROFESSIONS)
         e.go:SetWidth(math.max(150, measure(L.OPEN_PROFESSIONS, 13) + 32))
         e.go:SetPoint("TOP", e.sub, "BOTTOM", 0, -14)
-        e.go:SetScript("OnClick", function() ns.ShowPage(1) end)
+        e.go:SetScript("OnClick", function() ns.ShowPage(PROF) end)
     end
     return pages[i]
 end
@@ -1986,7 +2174,7 @@ end
 local function build()
     frame = S.Window("GulliTreasuryFrame", L.TITLE, S.WIDE_W, S.DOCK_H)
     local body = frame.body
-    tabs = S.PageTabs(body, { L.TAB_PROFESSIONS, L.TAB_REPUTATIONS, L.TAB_WISHES }, nil, function(i)
+    tabs = S.PageTabs(body, { L.TAB_PROFESSIONS, L.TAB_REPUTATIONS, L.TAB_WORLD, L.TAB_WISHES }, nil, function(i)
         current = i
         closeMenu()
         page(i)
@@ -1999,12 +2187,19 @@ local function build()
     row:SetPoint("TOPLEFT", 0, -38)
     row:SetPoint("RIGHT")
     row:SetHeight(28)
-    -- what (a profession or a faction) with the skill or the standing at its right, then the state
-    drops[1] = dropdown(row, 196, nil, function() return current == 2 and factionItems() or professionItems() end)
-    drops[2] = dropdown(row, 150, L.F_STATE, filterItems)
+    -- what (a profession, a faction, or an item type) with the skill or the standing at its
+    -- right, then the state (for world drops: the quality)
+    drops[1] = dropdown(row, 196, nil, function()
+        return (current == REP and factionItems()) or (current == WORLD and typeItems()) or professionItems()
+    end)
+    drops[2] = dropdown(row, 150, L.F_STATE, function()
+        return current == WORLD and qualityItems() or filterItems()
+    end)
     drops[1]:SetPoint("LEFT")
     drops[2]:SetPoint("LEFT", drops[1], "RIGHT", 6, 0)
-    drops[1]:HookScript("OnEnter", function(self) self.tip = current == 2 and L.F_FACTION or L.F_PROF end)
+    drops[1]:HookScript("OnEnter", function(self)
+        self.tip = (current == REP and L.F_FACTION) or (current == WORLD and L.F_TYPE) or L.F_PROF
+    end)
     countText = S.Text(row, 12, S.MUTED)
     countText:SetPoint("RIGHT", -2, 0)
     countText:SetJustifyH("RIGHT")
@@ -2024,8 +2219,9 @@ function ns.Toggle()
     if S.ToggleWindow(ns.Window()) then ns.Refresh() end
 end
 
--- Opens the window on a page: 1 professions, 2 reputations, 3 the wish list.
+-- Opens the window on a page: a key of ns.PAGES (prof, rep, world, wish) or its number.
 function ns.ShowPage(i)
+    i = ns.PAGES[i] or i
     local f = ns.Window()
     if not f:IsShown() then ns.Toggle() end
     tabs:Select(i)
@@ -2040,6 +2236,6 @@ end
 -- For the tests and the previews: the window, the page's state (its list, chips, legend, blocks
 -- and views), the tabs, the drop-down buttons, the search box and the chosen row's panel.
 function ns.Parts()
-    local P = (current == 2 and repP) or (current == 3 and wishP) or profP
+    local P = (current == REP and repP) or (current == WORLD and worldP) or (current == WISH and wishP) or profP
     return frame, P, tabs, drops, search, insp
 end

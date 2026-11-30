@@ -2291,8 +2291,37 @@ local function trSpec(locale)
                      [890] = { 6, 9800 }, [509] = { 5, 4000 } },
              currency = { [3402] = 640 }, items = { [2589] = 40, [2592] = 12 } }
 end
+-- The game's own words for the item types of the world drops: { armour, weapon, type -> name }.
+local TR_TYPES = {
+    en = { "Armor", "Weapon", { [401] = "Cloth", [402] = "Leather", [403] = "Mail", [404] = "Plate", [406] = "Shields",
+        [400] = "Miscellaneous", [407] = "Librams", [408] = "Idols", [409] = "Totems", [200] = "One-Handed Axes",
+        [201] = "Two-Handed Axes", [202] = "Bows", [203] = "Guns", [204] = "One-Handed Maces",
+        [205] = "Two-Handed Maces", [206] = "Polearms", [207] = "One-Handed Swords", [208] = "Two-Handed Swords",
+        [210] = "Staves", [213] = "Fist Weapons", [215] = "Daggers", [216] = "Thrown", [218] = "Crossbows",
+        [219] = "Wands" } },
+    ruRU = { "Доспехи", "Оружие", { [401] = "Ткань", [402] = "Кожа", [403] = "Кольчуга", [404] = "Латы", [406] = "Щиты",
+        [400] = "Разное", [407] = "Манускрипты", [408] = "Идолы", [409] = "Тотемы", [200] = "Одноручные топоры",
+        [201] = "Двуручные топоры", [202] = "Луки", [203] = "Огнестрельное", [204] = "Одноручное дробящее",
+        [205] = "Двуручное дробящее", [206] = "Древковое", [207] = "Одноручные мечи", [208] = "Двуручные мечи",
+        [210] = "Посохи", [213] = "Кистевое", [215] = "Кинжалы", [216] = "Метательное", [218] = "Арбалеты",
+        [219] = "Жезлы" } },
+    deDE = { "Rüstung", "Waffe", { [401] = "Stoff", [402] = "Leder", [403] = "Schwere Rüstung", [404] = "Platte",
+        [406] = "Schilde", [400] = "Verschiedenes", [407] = "Buchbände", [408] = "Götzen", [409] = "Totems",
+        [200] = "Einhandäxte", [201] = "Zweihandäxte", [202] = "Bogen", [203] = "Schusswaffen",
+        [204] = "Einhandstreitkolben", [205] = "Zweihandstreitkolben", [206] = "Stangenwaffen",
+        [207] = "Einhandschwerter", [208] = "Zweihandschwerter", [210] = "Stäbe", [213] = "Faustwaffen",
+        [215] = "Dolche", [216] = "Wurfwaffen", [218] = "Armbrüste", [219] = "Zauberstäbe" } },
+    zhCN = { "护甲", "武器", { [401] = "布甲", [402] = "皮甲", [403] = "锁甲", [404] = "板甲", [406] = "盾牌",
+        [400] = "其它", [407] = "圣契", [408] = "神像", [409] = "图腾", [200] = "单手斧", [201] = "双手斧",
+        [202] = "弓", [203] = "枪械", [204] = "单手锤", [205] = "双手锤", [206] = "长柄武器", [207] = "单手剑",
+        [208] = "双手剑", [210] = "法杖", [213] = "拳套", [215] = "匕首", [216] = "投掷武器", [218] = "弩",
+        [219] = "魔杖" } },
+}
 local function trOpen(page, more)
     return function(ns, W)
+        local types = TR_TYPES[GetLocale()] or TR_TYPES.en
+        C_Item.GetItemClassInfo = function(class) return class == 4 and types[1] or types[2] end
+        C_Item.GetItemSubClassInfo = function(class, sub) return types[3][class * 100 + sub] end
         local ok, names = pcall(dofile, "tools/preview/.cache/treasury-names.lua")
         if ok and type(names) == "table" then
             C_Spell.GetSpellName = function(id) return names[id] or ("Spell" .. id) end
@@ -2333,6 +2362,10 @@ local function trWish(ns)
             ns.cdb.want[ns.WishKey(r)] = 1
             n = n + 1
         end
+    end
+    -- and two world drops
+    for _, id in ipairs({ 871, 873 }) do
+        if ns.Drop(id) then ns.cdb.want["i" .. id] = 1 end
     end
     ns.Invalidate()
     ns.Refresh()
@@ -2394,10 +2427,24 @@ S.treasury = { default = { spec = trSpec(), open = trOpen(1) },
     end) },
     pvp_warsong = { spec = trSpec(), open = trOpen(2, function(ns) ns.PickFaction(890) end) },
     pvp_arathi = { spec = trSpec(), open = trOpen(2, function(ns) ns.PickFaction(509) end) },
-    wish = { spec = trSpec(), open = trOpen(3, trWish) },
-    wish_ru = { spec = trSpec("ruRU"), open = trOpen(3, trWish) },
-    wish_de = { spec = trSpec("deDE"), open = trOpen(3, trWish) },
-    wish_picked = { spec = trSpec(), open = trOpen(3, function(ns) trWish(ns); trPick(ns) end) },
+    -- the world drops: every slot, one slot by type, a type by level, a chosen row
+    world = { spec = trSpec(), open = trOpen("world") },
+    world_ru = { spec = trSpec("ruRU"), open = trOpen("world") },
+    world_de = { spec = trSpec("deDE"), open = trOpen("world") },
+    world_zh = { spec = trSpec("zhCN"), open = trOpen("world") },
+    world_slot = { spec = trSpec(), open = trOpen("world", function(ns) ns.PickDropSlot("chest") end) },
+    world_type = { spec = trSpec(), open = trOpen("world", function(ns) ns.PickDropType(207) end) },
+    world_epic = { spec = trSpec(), open = trOpen("world", function(ns) ns.PickDropQuality(4) end) },
+    world_picked = { spec = trSpec(), open = trOpen("world", function(ns) ns.PickDropSlot("twohand"); trPick(ns) end) },
+    world_picked_ru = { spec = trSpec("ruRU"), open = trOpen("world", function(ns) ns.PickDropSlot("twohand"); trPick(ns) end) },
+    world_menu = { spec = trSpec(), open = trOpen("world", function(ns)
+        local _, _, _, drops = ns.Parts()
+        ns.OpenMenu(drops[1], drops[1].items())
+    end) },
+    wish = { spec = trSpec(), open = trOpen("wish", trWish) },
+    wish_ru = { spec = trSpec("ruRU"), open = trOpen("wish", trWish) },
+    wish_de = { spec = trSpec("deDE"), open = trOpen("wish", trWish) },
+    wish_picked = { spec = trSpec(), open = trOpen("wish", function(ns) trWish(ns); trPick(ns) end) },
     wish_empty_ru = { spec = trSpec("ruRU"), open = trOpen(3) },
     wish_empty = { spec = trSpec(), open = trOpen(3) } }
 
