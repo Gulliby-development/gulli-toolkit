@@ -13,7 +13,12 @@ Inputs, all read as text and never run:
 - AllTheThings' WoW Forever data (MIT, https://github.com/ATTWoWAddon/AllTheThings,
   .contrib/.db/forever and .contrib/.db/shared/constants): the reputation a vendor item or a quest
   asks for (`minReputation`, `bubbleDownClassicRep`), its cost in a currency, the vendor and where
-  it stands, and the client's Item table (.config/.wago/Item.*.csv) for an item's class and slot.
+  it stands, and the client's Item table (.config/.wago/Item.*.csv) for an item's class and slot;
+- the battleground files of the same data (pvp/battlegrounds): what each side's supply officer
+  sells is a reward of that side's faction of the battleground. ATT names no standing there, so
+  it comes from the client's ItemSearchName table (.config/.wago, MinReputation: Neutral is 3),
+  else, for the factions of CLASSIC, from tools/treasury/classic-standings.json (the classic
+  game's, written by classic_standings.py), else it is 0: the data does not tell.
 
 Out comes ns.Data:
 
@@ -26,8 +31,9 @@ Out comes ns.Data:
 - factions = { { id, English name, side, group }, ... } in window order (group forever, classic
   or city);
 - rep[faction id] = rows { item, standing 4..8, cost, currency id, npc key, kind, slot,
-  skill line, recipe spell }, lowest standing first. kind is one of ITEM_KINDS; the last two are 0
-  unless the item is a pattern of a recipe above;
+  skill line, recipe spell, required level }, lowest standing first and the items with standing 0
+  (the data does not tell it) last. kind is one of ITEM_KINDS; the skill line and the spell are 0
+  unless the item is a pattern of a recipe above; the level is 0 when the data has none;
 - npc[key] = { name, map, x, y, side }: where a vendor stands. key is ATT's npc id, or the name for
   a CraftProfit vendor; map is a uiMapID, or minus an area id for a CraftProfit vendor;
 - names[item] = English name of a reputation item;
@@ -36,7 +42,9 @@ Out comes ns.Data:
   Profit's `vend`), so its price is the vendor's, not the auction's.
 
 A new faction needs nothing here when ATT lists it with a FACTION_ constant; one ATT names by a
-bare id gets its name in NAMES. A new slot gets its key in SLOTS (and its SLOT_<KEY> text in the
+bare id gets its name in NAMES. A new battleground needs nothing either when its file names its
+two factions with their sides; when the classic game had it, its factions join CLASSIC and its
+supply officers classic_standings.py. A new slot gets its key in SLOTS (and its SLOT_<KEY> text in the
 addon), a new kind of reputation item its letter in ITEM_KINDS, a new effect of an enchant its
 words in EFFECTS (and its picture in the addon's ns.FX_ICON).
 """
@@ -97,6 +105,13 @@ FOREVER = {2586, 2587}
 CITY = {72, 47, 69, 54, 76, 81, 68, 530, 509, 510, 889, 890, 729, 730}
 # Faction ids from 2700 are WoW Forever's own.
 FOREVER_FROM = 2700
+# The factions whose gaps the classic game's standings fill: where the client's table and the
+# classic one both name a standing (Arathi Basin, Warsong Gulch) they agree on every item. Not
+# Alterac Valley: WoW Forever's client took the standing off its items, so nobody knows it there.
+CLASSIC = {509, 510, 889, 890}
+CLASSIC_FILE = os.path.join(HERE, "classic-standings.json")
+LATER = re.compile(r"\[[A-Z]+\+\]")          # "[CATA+]": a name of a later game
+NOTE = re.compile(r"\s*\[[^\]]*\]\s*$")     # "[Currently Sold for Gold ...]" after an item's name
 SIDE = {2586: "A", 2587: "H", 72: "A", 47: "A", 69: "A", 54: "A", 509: "A", 890: "A", 730: "A",
         76: "H", 81: "H", 68: "H", 530: "H", 510: "H", 889: "H", 729: "H"}
 
@@ -232,9 +247,13 @@ def comment_names(text, items, npcs, tags, faction_names):
             tags.setdefault(int(m.group(1)), t.group(1))
             name = name[:t.start()]
             t = TAG.search(name)
-        items.setdefault(int(m.group(1)), name.strip())
+        items.setdefault(int(m.group(1)), NOTE.sub("", name).strip())
     for m in COMMENT_NPC.finditer(text):
-        npcs.setdefault(int(m.group(1)), re.sub(r"\s*<.*$", "", m.group(2)).strip())
+        # "Jorek Ironside <...> [CATA+] / Jekyll Flandring <...>": the name a later game gave goes
+        parts = m.group(2).split(" / ")
+        names = [re.sub(r"\s*[<\[].*$", "", n).strip() for n in parts if not LATER.search(n)]
+        names += [re.sub(r"\s*[<\[].*$", "", n).strip() for n in parts]
+        npcs.setdefault(int(m.group(1)), next((n for n in names if n), ""))
     for m in COMMENT_FACTION.finditer(text):
         faction_names.setdefault(int(m.group(1)), TAG.sub("", m.group(2)).strip())
 
@@ -273,6 +292,9 @@ class Walk:
         self.factions, self.maps, self.cur = factions, maps, currencies
         self.rows = {}   # faction -> item -> row
         self.npcs = {}   # npc id -> (map, x, y, side)
+        self.subs = {}   # a supply officer -> the one who sells the same outside the battleground
+        self.arena = False   # is the file read now a battleground's
+        self.sides = {}      # in a battleground's file: side -> its faction there
 
     def num(self, v, table):
         if isinstance(v, (int, float)):
@@ -333,6 +355,10 @@ class Walk:
             return
         first = args[0] if args else None
         table = next((a for a in args[1:] if isinstance(a, dict) and "fn" not in a), None)
+        if fn == "faction" and self.arena and table is not None and "races" in table:
+            f = self.num(first, self.factions)
+            if f and side_of(table["races"]):
+                self.sides[side_of(table["races"])] = f
         if fn in ("bubbleDown", "bubbleDownSelf", "sharedData", "sharedDataSelf") and isinstance(first, dict):
             ctx = self.props(first, ctx)
             for a in args[1:]:
@@ -340,11 +366,24 @@ class Walk:
             return
         if table is not None:
             ctx = self.props(table, ctx)
-        if fn == "n" and isinstance(first, int):
+        if fn == "n" and first == "VENDORS":
+            ctx = dict(ctx)
+            ctx["vendors"] = True
+        elif fn == "n" and isinstance(first, int):
             ctx = dict(ctx)
             ctx["npc"] = first
             if ctx.get("coord") and table is not None and "coord" in table:
                 self.npcs.setdefault(first, ctx["coord"] + (ctx.get("side", ""),))
+            # a battleground's supply officer sells for his side's faction; the standing of an
+            # item is not here (0) unless the item itself names one
+            f = ctx.get("vendors") and self.sides.get(ctx.get("side"))
+            if f and not ctx.get("faction"):
+                ctx["faction"], ctx["standing"] = f, 0
+            sym = table.get("sym") if table is not None else None
+            for e in (sym["_"] if isinstance(sym, dict) else ()):
+                part = e.get("_") if isinstance(e, dict) else None
+                if part and part[:2] == ["sub", "common_vendor"] and len(part) > 2:
+                    self.subs.setdefault(part[2], first)
         elif fn == "q" and isinstance(first, int):
             ctx = dict(ctx)
             ctx["quest"] = first
@@ -355,8 +394,9 @@ class Walk:
             cost = ctx.get("cost") or (0, 0)
             new = [first, ctx["standing"], cost[1], cost[0], ctx.get("npc") or 0, ctx.get("side", "")]
             old = row.get(first)
-            # the lowest standing wins; at the same one, the entry with a price
-            if not old or new[1] < old[1] or (new[1] == old[1] and new[2] and not old[2]):
+            # the lowest standing wins (a known one over 0); at the same one, the entry with a price
+            a, b = new[1] or 99, (old[1] or 99) if old else 0
+            if not old or a < b or (a == b and new[2] and not old[2]):
                 row[first] = new
         for a in args:
             self.walk(a, ctx)
@@ -374,10 +414,14 @@ def read_att(att):
         with open(path, encoding="utf-8", errors="replace") as f:
             text = f.read()
         comment_names(text, items, npcs, tags, faction_names)
-        if "minReputation" not in text and "bubbleDownClassicRep" not in text:
+        arena = "battleground(" in text
+        if "minReputation" not in text and "bubbleDownClassicRep" not in text and not arena:
             continue
-        for r in roots(text):
-            walk.walk(r, {})
+        walk.arena, walk.sides = arena, {}
+        # a battleground's file names its factions after its vendors: the first pass finds them
+        for _ in range(2 if arena else 1):
+            for r in roots(text):
+                walk.walk(r, {})
     for const, fid in factions.items():
         if const.startswith("FACTION_"):
             pretty = const[8:].replace("FOREVER_", "").replace("_", " ").title().replace(" Of ", " of ")
@@ -394,6 +438,32 @@ def item_table(att):
             for row in csv.DictReader(f):
                 out[int(row["ID"])] = (int(row["ClassID"]), int(row["SubclassID"]), int(row["InventoryType"]))
     return out
+
+
+def search_table(att):
+    """item id -> (faction or 0, standing 4..8 or 0, required level), from the client's ItemSearchName."""
+    out = {}
+    pattern = os.path.join(att, ".contrib", ".db", "forever", ".config", ".wago", "ItemSearchName.*.csv")
+    for path in sorted(glob.glob(pattern)):
+        with open(path, encoding="utf-8") as f:
+            for row in csv.DictReader(f):
+                rank = int(row["MinReputation"])
+                out[int(row["ID"])] = (int(row["MinFactionID"]), rank + 1 if rank > 3 else 0,
+                                       int(row["RequiredLevel"]))
+    return out
+
+
+def standing_of(item, fid, standing, search, classic):
+    """The standing and required level of a faction's item: ATT's, the client's, the classic game's."""
+    s = search.get(item)
+    old = classic.get(str(fid), {}).get(str(item))
+    # a level of the classic game is a guess (WoW Forever lowered some): the addon asks the game
+    level = (s[2] if s else 0) or (old[1] if old else 0)
+    if not standing and s and s[1] and s[0] in (0, fid):
+        standing = s[1]
+    if not standing and old and fid in CLASSIC:
+        standing = old[0]
+    return standing, level
 
 
 def slot_of(item, table):
@@ -483,6 +553,9 @@ def build(att):
         wh = {r["spell"]: r for s in json.load(f)["skills"].values() for r in s["recipes"]}
     walk, att_items, att_npcs, tags, faction_names = read_att(att)
     table = item_table(att)
+    search = search_table(att)
+    with open(CLASSIC_FILE, encoding="utf-8") as f:
+        classic = json.load(f)["factions"]
     faction_names.update(NAMES)
 
     # a pattern's reputation: pattern item -> (faction, standing)
@@ -490,7 +563,7 @@ def build(att):
     for fid, rows in walk.rows.items():
         for item, row in rows.items():
             old = rep_of.get(item)
-            if not old or row[1] < old[1]:
+            if not old or (row[1] or 99) < (old[1] or 99):
                 rep_of[item] = (fid, row[1])
 
     recipes, pat, by_pattern, npcs, fx = {}, {}, {}, {}, {}
@@ -537,6 +610,10 @@ def build(att):
     for fid, rows in walk.rows.items():
         out = []
         for item, (_, standing, cost, cur, npc, side) in rows.items():
+            standing, level = standing_of(item, fid, standing, search, classic)
+            # the officer outside the battleground is the one a player can walk to
+            if walk.subs.get(npc) in walk.npcs:
+                npc = walk.subs[npc]
             c = table.get(item)
             tag = tags.get(item, "")
             if item in by_pattern or (c and c[0] == 9) or tag == "RECIPE!":
@@ -554,13 +631,14 @@ def build(att):
             else:
                 kind = "o"
             line, spell = by_pattern.get(item, (0, 0))
-            out.append([item, standing, cost, cur, npc, kind, SLOTS.index(slot_of(item, table)) + 1, line, spell])
+            out.append([item, standing, cost, cur, npc, kind, SLOTS.index(slot_of(item, table)) + 1, line, spell,
+                        level])
             if item in att_items:
                 names[item] = att_items[item]
             if npc and npc in walk.npcs:
                 m, x, y, s = walk.npcs[npc]
                 npcs[npc] = (att_npcs.get(npc, ""), m, x, y, s or side)
-        rep[fid] = sorted(out, key=lambda r: (r[1], r[5], r[7], names.get(r[0], ""), r[0]))
+        rep[fid] = sorted(out, key=lambda r: (r[1] or 99, r[5], r[7], names.get(r[0], ""), r[9], r[0]))
 
     def group(fid):
         if fid in FOREVER or fid >= FOREVER_FROM:
@@ -607,7 +685,8 @@ def lua(recipes, pat, factions, rep, npcs, names, fx, vend):
         out.append("[%d]={" % fid)
         for r in rep[fid]:
             npc = quote(r[4]) if isinstance(r[4], str) else str(r[4])
-            out.append("{%d,%d,%d,%d,%s,%s,%d,%d,%d}," % (r[0], r[1], r[2], r[3], npc, quote(r[5]), r[6], r[7], r[8]))
+            out.append("{%d,%d,%d,%d,%s,%s,%d,%d,%d,%d}," % (r[0], r[1], r[2], r[3], npc, quote(r[5]), r[6], r[7],
+                                                            r[8], r[9]))
         out.append("},")
     out.append("}, npc = {")
     for k in sorted(npcs, key=str):

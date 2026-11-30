@@ -27,6 +27,7 @@ Atlas Treasury is a catalog for WoW Forever. It shows what the game gives outsid
 - **A panel for the chosen row.** Click a row: under the list you see its full name, the four skill levels, the source, the price, what stands in your way and the reagents with what your bags hold. Click the row again to close the panel.
 - **What a craft costs.** With a price addon (Auctionator and others), the panel adds up the reagents: auction prices, and the vendor's price for what a vendor sells. It also shows what the auction asks for the finished item and for the recipe that teaches it.
 - **Reputations as a ladder.** Pick a faction and see a block for each standing: open, next (with a bar and how much is left) or closed with a padlock.
+- **The battlegrounds in full.** Alterac Valley, Arathi Basin and Warsong Gulch show everything their supply officers sell: the mount, the rings, the off-hands, the weapons and the rest. An item that comes once for each level bracket shows its level beside the name.
 - **A picture for each faction.** A city has its crest, Timbermaw Hold a furbolg, Booty Bay a goblin, so you find a faction at a glance.
 - **Factions in order.** The trade camp is on top with a star. Then come the factions that sell recipes, the other ones, the battleground factions and the cities, each group from the highest level down. Right-click a faction in the list to give it a star of your own.
 - **The trade camp by profession.** The Azeroth Commerce Authority and Durotar Supply and Logistics sell hundreds of patterns for Merchant's Favor. Chips over the list show only the patterns of one profession.
@@ -75,9 +76,15 @@ Not here. Atlas Treasury is for what you get outside the dungeons. For bosses an
 </details>
 
 <details>
-<summary><b>Where are the PvP rewards, the sets and the world events?</b></summary>
+<summary><b>Why does a battleground reward say "Standing not known"?</b></summary>
 
-They are planned. The first version has the professions, the reputations and the wish list.
+The game's data does not say which standing some rewards need. This is so for most rewards of Alterac Valley. Atlas Treasury then lists the reward and who sells it, but it does not guess the standing. Look at the supply officer in the game to see it.
+</details>
+
+<details>
+<summary><b>Where are the honor rewards, the sets and the world events?</b></summary>
+
+They are planned. Today it has the professions, the reputations with the battlegrounds, and the wish list.
 </details>
 
 <details>
@@ -95,5 +102,5 @@ Not yet in WoW Forever itself. It is tested on a fake game client. If something 
 <details>
 <summary><b>Technical details</b></summary>
 
-`Data.lua` is built by `tools/treasury/build_data.py`. The recipes, their skill levels and their sources come from the WoW Forever profession pages of [Wowhead](https://www.wowhead.com/forever) and the [QuestieDB](https://github.com/Questie/QuestieDB) data (through Craft Profit's data). The reputation rewards, their prices and the vendors' places come from the WoW Forever data of [AllTheThings](https://github.com/ATTWoWAddon/AllTheThings). What your character knows is read from the game.
+`Data.lua` is built by `tools/treasury/build_data.py`. The recipes, their skill levels and their sources come from the WoW Forever profession pages of [Wowhead](https://www.wowhead.com/forever) and the [QuestieDB](https://github.com/Questie/QuestieDB) data (through Craft Profit's data). The reputation rewards, their prices and the vendors' places come from the WoW Forever data of [AllTheThings](https://github.com/ATTWoWAddon/AllTheThings). The battleground rewards that the WoW Forever data gives no standing for take it from the classic game's data ([cmangos classic-db](https://github.com/cmangos/classic-db)), for Arathi Basin and Warsong Gulch. What your character knows is read from the game.
 </details>

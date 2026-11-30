@@ -474,7 +474,7 @@ local function factions()
         for _, raw in ipairs(D.rep[f[1]] or {}) do
             local e = { item = raw[1], standing = raw[2], cost = raw[3], cur = raw[4], npc = raw[5],
                         kind = ns.ITEM_KIND[raw[6]] or "other", slot = D.slots[raw[7]], line = raw[8],
-                        spell = raw[9], faction = f[1], side = f[3] }
+                        spell = raw[9], level = raw[10] or 0, faction = f[1], side = f[3] }
             list[#list + 1] = e
             all[e.item] = all[e.item] or {}
             table.insert(all[e.item], e)
@@ -491,15 +491,34 @@ ns.repAll = lazy(function(item) factions(); return ns.repAll[item] end)
 function ns.Indexed() return rawOf ~= nil or getmetatable(ns.repRows) == nil end
 
 -- The faction entry of an item for this character: a faction of its side, the lowest standing
--- first (the two trade camps sell the same patterns, each to its side).
+-- first (the two trade camps sell the same patterns, each to its side), and one whose standing
+-- the data names before one it does not (standing 0).
 function ns.Entry(item)
     local best, mine = nil, side()
+    local function rank(e) return e.standing > 0 and e.standing or 99 end
     for _, e in ipairs(ns.repAll[item] or {}) do
         if e.side == "" or mine == "" or e.side == mine then
-            if not best or e.standing < best.standing then best = e end
+            if not best or rank(e) < rank(best) then best = e end
         end
     end
     return best
+end
+
+-- The level an item asks for: the game's own once the client has the item (WoW Forever lowered
+-- some levels of the classic game), else the data's; 0 when neither tells.
+function ns.ReqLevel(e)
+    local memo = ns.Cached("levels", function() return {} end, "names")
+    local level = memo[e.item]
+    if level == nil then
+        local ok, min = false, nil
+        if CI.GetItemInfo then
+            local got = { pcall(CI.GetItemInfo, e.item) }
+            ok, min = got[1], got[6]      -- the level is the fifth thing the game tells
+        end
+        level = (ok and type(min) == "number" and min > 0) and min or false
+        memo[e.item] = level
+    end
+    return level or e.level or 0
 end
 
 -- A recipe's name. The client's own name never changes, so it is asked for once; a name that
@@ -827,7 +846,8 @@ end
 
 -- An item of a faction for this character: known (its recipe), have (in the bags or the bank),
 -- rep (the standing is short), noprof (a pattern of a profession the character lacks),
--- cost (the currency is short) or can.
+-- cost (the currency is short), sold (the faction's officer sells it and the data does not name
+-- the standing, so nobody can say whether this character may buy it) or can.
 function ns.RepState(e)
     local states = ns.Cached("repStates", function() return {} end, "skills", "rep", "currency", "bags")
     local s = states[e]
@@ -844,6 +864,7 @@ function ns.ReadRepState(e)
     elseif itemCount(e.item) > 0 then
         return "have"
     end
+    if e.standing == 0 then return "sold" end
     local st = ns.Standing(e.faction)
     if st.reaction < e.standing then return "rep" end
     if e.spell > 0 and ns.Rank(e.line) <= 0 then return "noprof" end
@@ -975,8 +996,9 @@ end
 -- What a faction gives, standing by standing. opts: filter, find, line (only the patterns of
 -- that profession; 0 only what is no pattern). Returns the list for the window (a `head` per
 -- standing with its band: open, next with `need` reputation, or closed; then its items; one
--- `here` line after the last open standing), the professions its patterns are of
--- ({ line, count }) and the count shown.
+-- `here` line after the last open standing; last a head 0 with the band `unknown` for the items
+-- whose standing the data does not name), the professions its patterns are of ({ line, count })
+-- and the count shown.
 function ns.Ladder(id, opts)
     opts = opts or {}
     local st = ns.Standing(id)
@@ -1009,6 +1031,10 @@ function ns.Ladder(id, opts)
             out[#out + 1] = { head = standing, band = band, need = need, count = #b }
             for _, e in ipairs(b) do out[#out + 1] = e end
         end
+    end
+    if bands[0] then
+        out[#out + 1] = { head = 0, band = "unknown", need = 0, count = #bands[0] }
+        for _, e in ipairs(bands[0]) do out[#out + 1] = e end
     end
     local profs = {}
     for _, line in ipairs(ns.Data.lines) do
@@ -1168,7 +1194,7 @@ end
 
 ns.WISH_GROUPS = { "can", "grow", "hunt", "got" }
 local WISH_GROUP = { can = "can", skill = "grow", rep = "grow", noprof = "grow", cost = "grow", alt = "grow",
-                     hunt = "hunt", known = "got", have = "got" }
+                     hunt = "hunt", sold = "hunt", known = "got", have = "got" }
 
 -- The wishes in groups: what can be taken now, what waits for skill or reputation, what must be
 -- found, what the character has by now. Returns the list (a `head` per group) and the counts.

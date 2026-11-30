@@ -52,7 +52,8 @@ test("the data: every recipe has a slot, a kind and levels; every faction item a
     for _, f in ipairs(D.factions) do
         assert(ns.T.en["GROUP_" .. f[4]:upper()], "group text " .. f[4])
         for _, e in ipairs(ns.repRows[f[1]]) do
-            assert(e.standing >= 4 and e.standing <= 8, "standing of " .. e.item)
+            -- 0: an officer sells it and the data does not name the standing
+            assert(e.standing == 0 or (e.standing >= 4 and e.standing <= 8), "standing of " .. e.item)
             assert(e.slot, "slot of " .. e.item)
             if e.spell > 0 then assert(ns.bySpell[e.spell], "recipe of pattern " .. e.item) end
             if e.npc ~= "" and e.npc ~= 0 then assert(D.npc[e.npc], "npc of " .. e.item) end
@@ -827,6 +828,94 @@ test("a faction: a block per standing, open, next and closed, and the wish list 
     Wp.empty.go:GetScript("OnClick")(Wp.empty.go)
     local _, back = ns.Parts()
     assert(back.list and back.cols == 3, "the button leads to the professions")
+end)
+
+test("the battlegrounds: the whole list of the supply officers, a standing only where the data names one", function()
+    local STORMPIKE, ARATHOR, SILVERWING = 730, 509, 890
+    local CHARGER, DON_JULIO, TOME, UNSTOPPABLE = 19030, 19325, 19308, 19323
+    Fake({ faction = "Alliance", rep = { [STORMPIKE] = { 8, 42000 }, [ARATHOR] = { 6, 9000 }, [SILVERWING] = { 4, 0 } },
+           items = { [TOME] = 1 }, levels = { [19522] = 55 } })
+    local ns = Load()
+    -- the names the data has, as while the client loads the items
+    C_Item.GetItemNameByID = function() return nil end
+    local function entry(f, item) return find(ns.repRows[f], function(e) return e.item == item end) end
+    -- Alterac Valley: the mount, the rings, the off-hands and the weapons are there
+    assert(#ns.repRows[STORMPIKE] > 35, "the Stormpike list: " .. #ns.repRows[STORMPIKE])
+    eq(entry(STORMPIKE, CHARGER).kind, "mount", "the mount")
+    eq(entry(STORMPIKE, DON_JULIO).slot, "finger", "a ring")
+    eq(entry(STORMPIKE, TOME).slot, "offhand", "an off-hand")
+    -- WoW Forever's client took the standing off these items: nobody knows it, also at Exalted
+    eq(entry(STORMPIKE, UNSTOPPABLE).standing, 0, "no standing in the data")
+    eq(ns.RepState(entry(STORMPIKE, UNSTOPPABLE)), "sold", "sold, and nothing said about the standing")
+    eq(ns.RepState(entry(STORMPIKE, TOME)), "have", "one in the bags is had")
+    local stormpike = find(ns.Factions(), function(f) return f.id == STORMPIKE end)
+    local named = 0
+    for _, e in ipairs(ns.repRows[STORMPIKE]) do if e.standing > 0 then named = named + 1 end end
+    eq(stormpike.can, named, "at Exalted only the items with a standing count as open")
+    -- the officer outside the battleground is the one to walk to
+    local spot = ns.Spot(entry(STORMPIKE, CHARGER).npc)
+    eq(spot.who, "Thanthaldis Snowgleam", "the officer in the Alterac Mountains")
+    -- Arathi Basin: the client names the standing; the trinket it lacks comes from the classic game
+    eq(entry(ARATHOR, 20069).standing, 8, "Ironbark Staff at Exalted")
+    eq(entry(ARATHOR, 20071).standing, 5, "Talisman of Arathor at Friendly")
+    eq(ns.RepState(entry(ARATHOR, 20047)), "can", "a girdle at Honored, the character is Honored")
+    eq(ns.RepState(entry(ARATHOR, 20069)), "rep", "the staff waits for Exalted")
+    -- Warsong Gulch: a rank without a faction in the client's table is the officer's faction
+    eq(entry(SILVERWING, 19578).standing, 8, "Berserker Bracers at Exalted")
+    eq(entry(SILVERWING, 19522).standing, 6, "Lorekeeper's Ring at Honored")
+    -- the level: the game's once it has the item, else the data's
+    eq(ns.ReqLevel(entry(SILVERWING, 19522)), 55, "the game's level")
+    eq(ns.ReqLevel(entry(SILVERWING, 19523)), entry(SILVERWING, 19523).level, "the data's level")
+    assert(entry(SILVERWING, 19523).level > 0, "the data has a level")
+    -- the ladder: the standings, then one block of what has no standing; "can" leaves it out
+    local list = ns.Ladder(STORMPIKE, {})
+    local heads = {}
+    for _, x in ipairs(list) do if x.head then heads[#heads + 1] = x end end
+    eq(heads[#heads].head, 0, "the unknown ones last")
+    eq(heads[#heads].band, "unknown", "their band")
+    assert(heads[#heads].count > 30, "most of the officer's list")
+    assert(heads[1].head >= 4, "the standings first")
+    for _, x in ipairs((ns.Ladder(STORMPIKE, { filter = "can" }))) do
+        if x.item then assert(x.standing > 0, "nothing of an unknown standing can be taken for sure") end
+    end
+    -- of two entries of an item, the one with a standing wins
+    ns.repAll[1] = { { item = 1, standing = 0, side = "" }, { item = 1, standing = 7, side = "" } }
+    eq(ns.Entry(1).standing, 7, "the known standing")
+    -- a wish for such an item is one to find, and its note says who sells it
+    ns.SetWish(entry(STORMPIKE, CHARGER), true)
+    local wishes = ns.Wishes()
+    local at
+    for i, w in ipairs(wishes) do if w.entry and w.entry.item == CHARGER then at = i end end
+    assert(at, "the wish")
+    local group
+    for i = at, 1, -1 do if wishes[i].head then group = wishes[i].head break end end
+    eq(group, "hunt", "its group")
+    -- the window: a block for them with its note, and same-named items show their level
+    ns.ShowPage(2)
+    ns.PickFaction(STORMPIKE)
+    local _, R = ns.Parts()
+    local last = R.blocks[#R.blocks]
+    eq(last.title, ns.L.S_SOLD, "the block's title")
+    eq(last.right, ns.L.BAND_SOLD, "and why")
+    eq(last.rmark, nil, "no padlock: it is not closed")
+    assert(ns.WishNote(wishes[at]):find("Thanthaldis Snowgleam", 1, true), "who sells it: " .. ns.WishNote(wishes[at]))
+    local text, colour = ns.StateText("sold")
+    eq(text, ns.L.S_SOLD, "the state's word")
+    assert(colour, "and a colour")
+    ns.PickFaction(SILVERWING)
+    _, R = ns.Parts()
+    local ring = find(R.views, function(v) return v.entry.item == 19523 end)
+    assert(ring and ring.twin, "five rings of one name")
+    eq(ring.num, tostring(entry(SILVERWING, 19523).level), "its level tells it apart, in the number column")
+    assert(not ring.label:find(ring.num, 1, true), "so a long name never cuts it away: " .. ring.label)
+    eq(ring.numBad, false, "a level the character has is not red")
+    eq(R.skill, true, "and the list keeps room for that column")
+    local named = {}
+    for _, e in ipairs(R.legend.entries) do if e.text then named[e.text] = true end end
+    assert(named[ns.L.LEG_LEVEL], "the legend names the level column")
+    assert(not named[ns.L.LEG_SKILL], "and no recipe skill: this faction sells no pattern")
+    local tabard = find(R.views, function(v) return v.entry.item == 19506 end)
+    assert(tabard and not tabard.twin, "one tabard")
 end)
 
 test("the factions: the trade camp first with a star, crafting, world, PvP and cities, high level first", function()

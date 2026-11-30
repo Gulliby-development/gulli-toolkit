@@ -194,7 +194,7 @@ function Fake(spec)
     -- a price addon only when the test asks for one: spec.prices (item -> copper) through
     -- Auctionator's public call, spec.sell (item -> what a vendor pays) through the item info
     Auctionator, GulliAuction, AuxForeverAPI, NaowhForever, TSM_API, Hammerprice = nil, nil, nil, nil, nil, nil
-    W.prices, W.sell = spec.prices, spec.sell or {}
+    W.prices, W.sell, W.levels = spec.prices, spec.sell or {}, spec.levels or {}
     if spec.prices then
         Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function(_, id)
             local v = W.prices[id]
@@ -205,7 +205,9 @@ function Fake(spec)
     local info = C_Item.GetItemInfo
     C_Item.GetItemInfo = function(id)
         local name, link = info(id)
-        return name, link, 1, 1, 1, "", "", 20, "", 1, W.sell[id] or 0
+        -- the level an item asks for only when the test gives one (spec.levels), as for an item
+        -- the client has not loaded
+        return name, link, 1, 1, W.levels[id] or 0, "", "", 20, "", 1, W.sell[id] or 0
     end
     GulliTreasuryDB = spec.db
     GulliTreasuryCharDB = spec.cdb
