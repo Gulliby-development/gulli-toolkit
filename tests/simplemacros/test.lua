@@ -91,10 +91,145 @@ W.test("mouseover and focus can be turned off", function()
     Fake({ class = "PRIEST", known = { 589, 15487 }, names = { [589] = "Pain", [15487] = "Silence" } })
     local ns = Load()
     W.eq(ns.Build(ns.Def("PRI_PAIN"), opts({ mouse = false }), "shift"), "#showtooltip\n/cast [harm,nodead] Pain")
+    -- a focus macro: the focus, then the unit under the mouse, then the target; the key goes
+    -- straight to the target
     W.eq(ns.Build(ns.Def("PRI_SILENCE"), on(ns), "ctrl"),
-        "#showtooltip\n/stopcasting\n/cast [mod:ctrl,harm,nodead][@focus,harm,nodead][harm,nodead] Silence")
+        "#showtooltip\n/stopcasting\n/cast [mod:ctrl][@focus,harm,nodead][@mouseover,harm,nodead][harm,nodead] Silence")
+    W.eq(ns.Build(ns.Def("PRI_SILENCE"), opts({ mouse = false }), "ctrl"),
+        "#showtooltip\n/stopcasting\n/cast [mod:ctrl][@focus,harm,nodead][harm,nodead] Silence")
+    -- who never uses the focus: only the mouseover, and no key
     W.eq(ns.Build(ns.Def("PRI_SILENCE"), opts({ focus = false }), "ctrl"),
+        "#showtooltip\n/stopcasting\n/cast [@mouseover,harm,nodead][harm,nodead] Silence")
+    W.eq(ns.Build(ns.Def("PRI_SILENCE"), opts({ focus = false, mouse = false }), "ctrl"),
         "#showtooltip\n/stopcasting\n/cast [harm,nodead] Silence")
+end)
+
+W.test("a macro follows the general key and targets until it has its own", function()
+    Fake({ class = "PRIEST", known = { 589, 2061, 15487, 2050 }, points = { 0, 0, 21 },
+           names = { [589] = "Pain", [2061] = "Flash", [15487] = "Silence", [2050] = "Lesser" } })
+    local ns = Load()
+    for _, key in ipairs({ "PRI_PAIN", "PRI_FLASH", "PRI_SILENCE" }) do ns.SetOn(key, true) end
+    local function body(key) return W.Macro(ns.cdb.made[key].name).body end
+    W.eq(ns.OwnCount(), 0, "nothing of its own at first")
+    assert(body("PRI_PAIN"):find("@mouseover", 1, true), "the general mouseover")
+    -- the general value changes every macro that has none of its own
+    ns.SetPref("mouse", false)
+    assert(not body("PRI_PAIN"):find("@mouseover", 1, true), "Pain follows")
+    assert(not body("PRI_FLASH"):find("@mouseover", 1, true), "Flash follows")
+    -- a macro's own value wins over the general one, both ways
+    ns.SetOpt("PRI_PAIN", "mouse", true)
+    assert(body("PRI_PAIN"):find("@mouseover", 1, true), "Pain has its own")
+    assert(not body("PRI_FLASH"):find("@mouseover", 1, true), "Flash still follows")
+    W.eq(ns.OptOwn("PRI_PAIN", "mouse"), true, "own")
+    W.eq(ns.OptOwn("PRI_FLASH", "mouse"), nil, "none")
+    W.eq(ns.OwnCount(), 1, "one macro with its own")
+    ns.SetPref("mouse", true)
+    ns.SetOpt("PRI_PAIN", "mouse", false)
+    assert(not body("PRI_PAIN"):find("@mouseover", 1, true), "own off against the general on")
+    -- taking the own value away follows the general one again
+    ns.SetOpt("PRI_PAIN", "mouse", nil)
+    assert(body("PRI_PAIN"):find("@mouseover", 1, true), "general again")
+    W.eq(ns.cdb.opts.PRI_PAIN, nil, "nothing is kept for it")
+    -- the key: one macro on Ctrl, the others on the general Shift
+    ns.SetOpt("PRI_SILENCE", "mod", "ctrl")
+    assert(body("PRI_SILENCE"):find("[mod:ctrl]", 1, true), body("PRI_SILENCE"))
+    ns.SetPref("mod", "alt")
+    assert(body("PRI_SILENCE"):find("[mod:ctrl]", 1, true), "its own key stays")
+    ns.SetOpt("PRI_SILENCE", "mod", nil)
+    assert(body("PRI_SILENCE"):find("[mod:alt]", 1, true), "the general key")
+    ns.SetOpt("PRI_SILENCE", "mod", "nonsense")
+    W.eq(ns.Opt("PRI_SILENCE", "mod"), "alt", "a wrong key is no key")
+    ns.SetPref("mod", "shift")
+    -- the focus for one macro only, and Alt on yourself
+    ns.SetOpt("PRI_SILENCE", "focus", false)
+    assert(not body("PRI_SILENCE"):find("@focus", 1, true), "no focus for this one")
+    ns.SetOpt("PRI_FLASH", "self", false)
+    assert(not body("PRI_FLASH"):find("mod:alt,@player", 1, true), "no Alt on yourself for this one")
+    W.eq(ns.OwnCount(), 2, "two macros")
+    -- back to the general settings for every macro; a macro's other options stay
+    ns.SetOpt("PRI_FLASH", "chan", false)
+    ns.ClearOwn()
+    W.eq(ns.OwnCount(), 0, "none left")
+    assert(body("PRI_SILENCE"):find("@focus", 1, true), "the focus is back")
+    W.eq(ns.cdb.opts.PRI_FLASH.chan, false, "its own option stays")
+end)
+
+W.test("the card's shared settings: what a macro has, its own and the general value", function()
+    Fake({ class = "PRIEST", known = { 589, 2061, 15487, 1706 }, points = { 0, 0, 21 },
+           names = { [589] = "Pain", [2061] = "Flash", [15487] = "Silence", [1706] = "Levitate" } })
+    local ns = Load()
+    local function shared(key)
+        local out, list = {}, ns.SharedOf(ns.Info(ns.Def(key)))
+        for i, sh in ipairs(list) do out[i] = sh.key; out[sh.key] = sh end
+        return table.concat(out, ","), out
+    end
+    W.eq(shared("PRI_PAIN"), "mouse", "a damage spell has the mouseover only")
+    W.eq(shared("PRI_SILENCE"), "mod,mouse,focus", "a focus macro: the key, the mouseover, the focus")
+    local _, flash = shared("PRI_FLASH")
+    assert(flash.mouse and flash.self, "a heal: the mouseover and Alt on yourself")
+    W.eq(flash.self.own, nil, "follows")
+    W.eq(flash.self.general, true, "the general value")
+    ns.SetOpt("PRI_FLASH", "self", false)
+    _, flash = shared("PRI_FLASH")
+    W.eq(flash.self.own, false, "its own")
+    W.eq(flash.self.value, false, "what counts")
+    -- without the focus the key of a focus macro means nothing
+    ns.SetOpt("PRI_SILENCE", "focus", false)
+    W.eq(shared("PRI_SILENCE"), "mouse,focus", "no key row")
+    -- the macro's own options never list the shared ones
+    for _, d in ipairs(ns.Defs()) do
+        for _, o in ipairs(ns.OptionsOf(ns.Info(d))) do
+            assert(o == "pick" or not ns.GLOBAL_OPTS[o] and o ~= "mod", d.key .. " lists " .. o)
+        end
+    end
+end)
+
+W.test("older saves: an own value equal to the general one follows it from now on", function()
+    Fake({ class = "PRIEST", known = { 589 }, points = { 0, 0, 21 },
+           db = { mouse = false },
+           cdb = { opts = { PRI_PAIN = { mouse = false, attack = false }, PRI_FLASH = { self = false, mouse = true },
+                            PRI_MELT = { focus = true } } } })
+    local ns = Load()
+    W.eq(ns.cdb.opts.PRI_PAIN.mouse, nil, "the same as the general: dropped")
+    W.eq(ns.cdb.opts.PRI_PAIN.attack, false, "its own option stays")
+    W.eq(ns.cdb.opts.PRI_FLASH.self, false, "against the general: kept")
+    W.eq(ns.cdb.opts.PRI_FLASH.mouse, true, "against the general: kept")
+    W.eq(ns.cdb.opts.PRI_MELT, nil, "nothing left of it")
+    -- only once
+    ns.cdb.opts.PRI_PAIN.mouse = false
+    ns.Migrate()
+    W.eq(ns.cdb.opts.PRI_PAIN.mouse, false, "a later choice is the player's")
+end)
+
+W.test("a spell the client cannot name is no macro of the list", function()
+    Fake({ class = "HUNTER", unknownNames = { [19386] = true } })
+    local ns = Load()
+    for _, id in ipairs(allIds(ns)) do W.known[id] = true end
+    local seen = {}
+    for _, info in ipairs(ns.Infos()) do
+        seen[info.key] = true
+        assert(info.label ~= info.key, info.key .. " shows its key")
+    end
+    assert(not seen.HUN_WYVERN, "Wyvern Sting has no name here")
+    assert(seen.HUN_SCATTER, "the others stay")
+end)
+
+W.test("the hunter's one button: a shot from afar, a strike up close", function()
+    Fake({ class = "HUNTER", known = { 2973, 75 }, points = { 0, 21, 0 },
+           names = { [2973] = "Raptor Strike", [75] = "Auto Shot", [1495] = "Mongoose Bite" } })
+    local ns = Load()
+    local def = ns.Def("HUN_HYBRID")
+    W.eq(ns.Build(def, on(ns), "shift"), "#showtooltip\n/targetenemy [noharm][dead]\n"
+        .. "/cast [@mouseover,harm,nodead][harm,nodead] Raptor Strike\n/cast !Auto Shot\n/startattack [harm,nodead]")
+    W.known[1495] = true
+    local body = ns.Build(def, opts({ mouse = false, attack = false }), "shift")
+    W.eq(body, "#showtooltip\n/targetenemy [noharm][dead]\n/cast [harm,nodead] Raptor Strike\n"
+        .. "/cast Mongoose Bite\n/cast !Auto Shot")
+    local info = ns.Info(def)
+    W.eq(info.label, ns.L.T_HYBRID, "its title")
+    local own = table.concat(ns.OptionsOf(info), ",")
+    W.eq(own, "attack", "its own option")
+    W.eq(ns.SharedOf(info)[1].key, "mouse", "and the mouseover")
 end)
 
 W.test("alt on yourself goes with its switch and with Alt as the modifier", function()
@@ -502,7 +637,8 @@ W.test("the window builds and repaints in every state", function()
         local ns = knowAll(class)
         ns.Toggle()
         local frame, ui = ns.Parts()
-        assert(frame and ui.list and ui.card and ui.global and ui.chips, "the parts")
+        assert(frame and ui.list and ui.card and ui.chips and ui.gear, "the parts")
+        assert(not ui.global, "the settings are built when they first show")
         for _, look in ipairs(CLASSES) do ns.SetView(look) end
         ns.SetView(class)
         for _, state in ipairs(ns.STATES) do ns.SetFilter("state", state) end
@@ -522,7 +658,48 @@ W.test("the window builds and repaints in every state", function()
         W.combat = true
         ns.Refresh()
         W.combat = false
+        -- the settings for all macros take the card's place
+        ns.OpenSettings(true)
+        assert(ui.global and ui.global:IsShown() and not ui.card:IsShown(), "the settings show")
+        ns.SetPref("focus", false)
+        ns.SetPref("focus", true)
+        ns.OpenSettings()
+        assert(ui.card:IsShown() and not ui.global:IsShown(), "and give the card back")
     end
+end)
+
+W.test("the card's lists set a macro's own value and the settings take them back", function()
+    local ns = knowAll("PRIEST")
+    ns.Toggle()
+    local _, ui = ns.Parts()
+    ns.SetOn("PRI_SILENCE", true)
+    ns.Select("PRI_SILENCE")
+    local rows = {}
+    for _, r in ipairs(ui.card.srows) do if r:IsShown() then rows[r.opt] = r end end
+    assert(rows.mod and rows.mouse and rows.focus, "the key, the mouseover and the focus")
+    W.eq(#rows.mod.drop.items(), 1 + #ns.MODS, "general and every key")
+    rows.mod.drop.items()[3].pick()
+    W.eq(ns.OptOwn("PRI_SILENCE", "mod"), ns.MODS[2], "its own key")
+    rows.mod.drop.items()[1].pick()
+    W.eq(ns.OptOwn("PRI_SILENCE", "mod"), nil, "the general key again")
+    local items = rows.focus.drop.items()
+    W.eq(#items, 3, "general, on, off")
+    assert(items[1].on and not items[2].on and not items[3].on, "it follows the general value")
+    items[3].pick()
+    W.eq(ns.OptOwn("PRI_SILENCE", "focus"), false, "its own now")
+    -- without the focus its key means nothing: that row goes
+    for _, r in ipairs(ui.card.srows) do assert(not r:IsShown() or r.opt ~= "mod", "no key row") end
+    -- another class is only looked at: no lists
+    ns.SetView("MAGE")
+    for _, r in ipairs(ui.card.srows) do assert(not r:IsShown(), "no settings of another class") end
+    ns.SetView("PRIEST")
+    -- a click on a macro closes the settings
+    ns.OpenSettings(true)
+    W.eq(ns.OwnCount(), 1, "one macro with its own")
+    ui.global.reset:GetScript("OnClick")(ui.global.reset)
+    W.eq(ns.OwnCount(), 0, "reset")
+    ui.list.rows[1]:GetScript("OnClick")(ui.list.rows[1])
+    assert(ui.card:IsShown(), "the card is back")
 end)
 
 W.test("the row's switch makes and removes the macro", function()

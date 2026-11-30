@@ -18,17 +18,18 @@ Simple Macros has about two hundred macros for the nine classes of WoW Forever: 
 
 ## Features
 
-- **Everything on one panel.** The macros of your class stand in blocks by kind, each row with its own switch. Beside them is the card of the macro you chose and the settings for all macros. Nothing is hidden behind tabs.
+- **Everything on one panel.** The macros of your class stand in blocks by kind, each row with its own switch. Beside them is the card of the macro you chose. Nothing is hidden behind tabs.
 - **Made for you.** Turn a macro on and it appears in the game's macro list (the character tab). Press **To a bar**, or drag its row, to put it on a bar.
 - **See what each key does.** The card of a macro shows what a plain press casts, what the modifier key casts, and the steps of a sequence. The **Text** tab shows the macro itself and its length.
 - **Find it fast.** Search by the name of a macro or of any spell inside it. Filter by kind, by role (tank, healer, damage) and by state: on, off, not learned yet, changed by you.
 - **Look at other classes.** Click a class icon at the top to see its macros. They are only shown: nothing is made for a class you do not play.
 - **Always up to date.** A macro is built from the spells you know. A part whose spell you have not learned yet stays out and comes in when you learn it. The macro casts the highest rank you know.
 - **Mouseover.** Heals and buffs go to the friend under the mouse, then your target, then you. Damage over time (Shadow Word: Pain, Devouring Plague, Corruption and others) goes to the enemy under the mouse, then your target.
-- **Focus.** Kicks and crowd control (Counterspell, Kick, Polymorph, Shackle Undead, Fear and others) go to your focus; with the modifier key held they go to your target.
+- **Focus.** Kicks and crowd control (Counterspell, Kick, Polymorph, Shackle Undead, Fear and others) go to your focus, then to the enemy under the mouse, then to your target; with the modifier key held they go straight to your target. You do not use the focus? Turn it off, and they go to the mouseover and the target.
 - **Do not clip the channel.** Mind Flay, Arcane Missiles, Drain Life and other channels are not cut by a second press. The "Blast and Flay" macro casts Mind Blast when it is ready and Mind Flay between, without cutting it.
-- **Options for each macro.** The card of a macro has its options: mouseover, focus, Alt casts on yourself, start the auto attack, send the pet in, leave the form first, do not clip the channel, and for a blessing or a curse which one it casts.
-- **One modifier key.** Shift, Ctrl or Alt casts the second spell of a macro (Greater Heal instead of Heal, Prayer of Fortitude instead of Power Word: Fortitude).
+- **Options for each macro.** On top of a macro's card are its own options: which blessing or curse it casts, start the auto attack, send the pet in, leave the form first, do not clip the channel.
+- **Your key and targets, for all macros or for one.** The modifier key (Shift, Ctrl or Alt casts the second spell of a macro), mouseover, focus and "Alt casts on yourself" have one general value for every macro, behind the gear at the top right. Each macro follows it until you give that macro its own value in its card: one macro on Ctrl, one without the mouseover, one without the focus. **Reset** in the settings makes every macro follow the general values again.
+- **One button for a hunter.** "Shot or strike" shoots your target from afar and hits with Raptor Strike and Mongoose Bite up close, at the enemy under the mouse or at your target.
 - **New macros by themselves.** When you learn a spell for your role (damage, tank or healer, from your talents), its macro is added, and a note offers to put it on a bar. It never takes your last two macro slots.
 - **Your changes stay yours.** If you change a macro in the game's macro window, Simple Macros never writes it again. If you delete it, it stays off.
 - **Never in a fight.** The game lets an addon change macros only out of combat, so changes wait for the end of the fight.
@@ -51,6 +52,10 @@ Simple Macros works on its own. With the Gulli Toolkit hub it also shows in `/gu
 
 <p align="center"><img src="class.png" alt="The macros of another class, only to look at" width="760"></p>
 
+The gear at the top right opens the settings for all macros in the card's place. Click a macro, or **To the macro**, to go back.
+
+<p align="center"><img src="settings.png" alt="The settings for all macros: the key, mouseover, focus, Alt on yourself, and new macros" width="760"></p>
+
 Type `/gsm` to open the window, `/gsm update` to write the macros again now, `/gsm missing` to list the spells of the macros your client does not know.
 
 ## FAQ
@@ -71,6 +76,12 @@ That is on purpose: a macro you changed is yours. Delete it in the game's macro 
 <summary><b>The window says a macro is too long.</b></summary>
 
 A macro can hold 255 letters. With long spell names in some languages a macro first drops Alt on yourself, then the mouseover. If it is still too long, turn one of its options off on its card.
+</details>
+
+<details>
+<summary><b>I never use the focus (or the mouseover). Can I turn it off?</b></summary>
+
+Yes. Open the settings with the gear and turn **Focus** or **Mouseover** off: every macro is written again without it. To turn it off for one macro only, choose the macro and set it in the **Key and targets** part of its card. "General" there means the macro follows the settings for all macros.
 </details>
 
 <details>

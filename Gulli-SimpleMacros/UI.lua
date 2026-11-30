@@ -1,10 +1,12 @@
 -- The window, wide, as one panel (owner's OK of 2026-11-29): no page tabs and no footer. On top
 -- a row of tools: the nine classes (the character's own in a gold ring; another one is only
 -- looked at), the search, the role set and the state as drop-down lists, the character's macro
--- slots and the update button. Under it, on the left, the class's macros in blocks by kind, two
--- columns of one-line rows, each with its own small switch; on the right the chosen macro's card
--- (what each key casts, its options, its text) and the settings for all macros. It only draws
--- what Core.lua decides (ns.View, ns.Chosen, ns.CardOf).
+-- slots, the update button and the gear. Under it, on the left, the class's macros in blocks by
+-- kind, two columns of one-line rows, each with its own small switch; on the right the chosen
+-- macro's card: what each key casts, the macro's own options, then its key and targets (each
+-- follows the general value until the player gives the macro its own), and its text. The gear
+-- shows the settings for all macros in the card's place (owner's request of 2026-11-30). It
+-- only draws what Core.lua decides (ns.View, ns.Chosen, ns.CardOf, ns.SharedOf).
 
 local _, ns = ...
 local L = ns.L
@@ -19,14 +21,14 @@ local ui = {}
 -- The body is 800 by 548; everything below is counted from that, so nothing overlaps.
 local W, H = S.WIDE_W - 2 * S.PAD, S.DOCK_H - S.HEADER_H - 2 * S.PAD
 local G = { TOOL = 28, TOP = 36, SIDE = 268, GAP = 8, CHIPS = 32, CHIP = 24, PAD = 6, COL_GAP = 6, BLOCK_GAP = 5,
-            HEAD = 22, ROW = 20, GLOBAL = 200, KEY = 22, CARD_PAD = 8, MENU_ROW = 24 }
+            HEAD = 22, ROW = 20, KEY = 22, SHARED = 26, HINT = 38, SET = 26, CARD_PAD = 8, MENU_ROW = 24 }
 local MAIN_H = H - G.TOP
 local LIST_W = W - G.SIDE - G.GAP
 local ROWS_W = LIST_W - 2 * G.PAD
 local COL_W = (ROWS_W - G.COL_GAP) / 2
 local CARD_W = G.SIDE - 2 * G.CARD_PAD
 ns.ROWS_H = MAIN_H - G.CHIPS - 2 - G.PAD   -- the room for the blocks: 472
-ns.ZONE_H = 160                            -- the room for a macro's keys and options
+ns.ZONE_H = MAIN_H - 146                   -- the room for a macro's keys and options: 366
 
 local SELECTED = { S.FILL[1], S.FILL[2], S.FILL[3], 0.36 }
 local CLASS_ICON = {
@@ -40,6 +42,7 @@ local ROLE_ICON = { t = S.ROLE_ICON.TANK, h = S.ROLE_ICON.HEALER, d = S.ROLE_ICO
 local SLOT_ICON = TI .. "INV_Misc_Note_01"
 local WAIT_ICON = TI .. "INV_Misc_PocketWatch_01"
 local REFRESH_ICON = "Interface\\Buttons\\UI-RefreshButton"
+local GEAR_ICON = S.TAB.settings
 
 local function colour(text, c) return S.Hex(c) .. text .. "|r" end
 
@@ -434,6 +437,23 @@ local function buildTools(body)
     end)
     textTip(update, "ANCHOR_BOTTOM")
     ui.update = update
+
+    -- the gear: the settings for all macros, in the card's place; lit while they show
+    local function gear(lit)
+        local b = S.Button(row, G.TOOL, G.TOOL)
+        if lit then S.Primary(b) end
+        S.SetButtonIcon(b, GEAR_ICON, 16)
+        b.btnIcon:ClearAllPoints()
+        b.btnIcon:SetPoint("CENTER")
+        b.tip, b.tip2 = L.SETTINGS, L.D_SETTINGS
+        b:SetScript("OnClick", function()
+            hideTip()
+            ns.OpenSettings(not lit)
+        end)
+        textTip(b, "ANCHOR_BOTTOM")
+        return b
+    end
+    ui.gear, ui.gearOn = gear(false), gear(true)
 end
 
 local function paintTools(view)
@@ -457,6 +477,9 @@ local function paintTools(view)
         f:SetPoint("RIGHT", ui.tools, "RIGHT", -right, 0)
         right = right + w + 6
     end
+    ui.gear:Hide()
+    ui.gearOn:Hide()
+    put(ui.settings and ui.gearOn or ui.gear, G.TOOL)
     ui.update:SetShown(own)
     ui.slots:SetShown(own)
     ui.state:SetShown(own)
@@ -689,6 +712,8 @@ local function newRow(g)
     end)
     r:SetScript("OnClick", function(self)
         closeMenu()
+        -- a click on a macro is a wish to see it: the settings give the card its place back
+        ui.settings = false
         if self.info then ns.Select(self.info.key) end
     end)
     -- a macro the module made goes to an action bar by dragging its row
@@ -884,7 +909,9 @@ end
 -- checks every macro of every class).
 function ns.CardNeed(info)
     local keys, opts = #ns.CardOf(info).rows, info.foreign and 0 or #ns.OptionsOf(info)
+    local shared = info.foreign and 0 or #ns.SharedOf(info)
     return 18 + keys * G.KEY + (opts > 0 and 22 + opts * G.KEY or 0)
+        + (shared > 0 and 26 + shared * G.SHARED + G.HINT or 0)
 end
 
 local function pickItems()
@@ -934,7 +961,7 @@ local function keyRow(parent)
     r.name:SetJustifyH("LEFT")
     r.name:SetWordWrap(false)
     r.hint = S.Text(r, 12, S.FAINT)
-    r.hint:SetPoint("LEFT", 56, 0)
+    r.hint:SetPoint("LEFT", 0, 0)
     r.hint:SetPoint("RIGHT")
     r.hint:SetJustifyH("LEFT")
     r.hint:SetWordWrap(false)
@@ -968,11 +995,63 @@ local function optRow(parent)
     return r
 end
 
+-- A shared setting's value as a word.
+local function valueText(o, v)
+    if o == "mod" then return L["MOD_" .. v] end
+    return v and L.V_ON or L.V_OFF
+end
+
+-- The list of a shared setting of one macro: the general value first, then its own ones.
+local function sharedItems(r)
+    local key, o = r.key, r.opt
+    local own = ns.OptOwn(key, o)
+    local items = { { text = L.GEN:format(valueText(o, ns.General(o))), on = own == nil,
+                      pick = function() ns.SetOpt(key, o, nil); ns.Refresh() end } }
+    local function add(v)
+        items[#items + 1] = { text = S.Cap(valueText(o, v)), on = own == v,
+                              pick = function() ns.SetOpt(key, o, v); ns.Refresh() end }
+    end
+    if o == "mod" then
+        for _, m in ipairs(ns.MODS) do add(m) end
+    else
+        add(true)
+        add(false)
+    end
+    return items
+end
+
+-- Every list of the shared settings has one width: the longest "General: ..." of the language.
+local function sharedWidth()
+    if ui.sharedW then return ui.sharedW end
+    local texts = { L.GEN:format(L.V_ON), L.GEN:format(L.V_OFF) }
+    for _, m in ipairs(ns.MODS) do texts[#texts + 1] = L.GEN:format(L["MOD_" .. m]) end
+    ui.sharedW = math.min(150, math.max(96, dropWidth(texts)))
+    return ui.sharedW
+end
+
+-- A shared setting of the macro (its key, mouseover, focus, Alt on yourself): a name and a
+-- list of three or four values, the first of them "as for all macros".
+local function sharedRow(parent)
+    local r = CreateFrame("Frame", nil, parent)
+    r:SetSize(CARD_W, G.SHARED)
+    r.icon = S.IconBox(r, 16)
+    r.icon:SetPoint("LEFT")
+    r.drop = dropdown(r, sharedWidth(), 22, function() return sharedItems(r) end)
+    r.drop:SetPoint("RIGHT")
+    rawset(r.drop, "menuW", 1)
+    r.text = S.Text(r, 12)
+    r.text:SetPoint("LEFT", 22, 0)
+    r.text:SetPoint("RIGHT", r.drop, "LEFT", -6, 0)
+    r.text:SetJustifyH("LEFT")
+    r.text:SetWordWrap(false)
+    if r.EnableMouse then r:EnableMouse(true) end
+    textTip(r, "ANCHOR_LEFT")
+    return r
+end
+
 local function buildCard(side)
     local c = S.Card(side)
-    c:SetPoint("TOPLEFT")
-    c:SetPoint("TOPRIGHT")
-    c:SetPoint("BOTTOM", side, "BOTTOM", 0, G.GLOBAL + G.GAP)
+    c:SetAllPoints(side)
     local P = G.CARD_PAD
 
     c.icon = S.IconBox(c, 40)
@@ -1060,7 +1139,24 @@ local function buildCard(side)
     c.turn:SetWordWrap(false)
     c.turn:SetText(L.IN_TURN)
     c.hOpts = label(c.keys, L.H_OPTS)
-    c.krows, c.orows = {}, {}
+    c.hShared = label(c.keys, L.H_SHARED)
+    c.gear = S.Ghost(S.Button(c.keys, 22, 22))
+    S.SetButtonIcon(c.gear, GEAR_ICON, 14)
+    c.gear.btnIcon:ClearAllPoints()
+    c.gear.btnIcon:SetPoint("CENTER")
+    c.gear.tip, c.gear.tip2 = L.SETTINGS, L.D_SETTINGS
+    c.gear:SetScript("OnClick", function()
+        hideTip()
+        ns.OpenSettings(true)
+    end)
+    textTip(c.gear, "ANCHOR_LEFT")
+    c.hint = S.Text(c.keys, 12, S.FAINT)
+    c.hint:SetWidth(CARD_W)
+    c.hint:SetJustifyH("LEFT")
+    c.hint:SetJustifyV("TOP")
+    if c.hint.SetMaxLines then c.hint:SetMaxLines(2) end
+    c.hint:SetText(L.SHARED_HINT)
+    c.krows, c.orows, c.srows = {}, {}, {}
 
     c.text = CreateFrame("Frame", nil, zone)
     c.text:SetAllPoints()
@@ -1192,22 +1288,78 @@ local function paintCard(info)
         r:Show()
     end
     for i = #opts + 1, #c.orows do c.orows[i]:Hide() end
+
+    -- its key and its targets: each follows the general value until the macro gets its own
+    local shared = foreign and {} or ns.SharedOf(info)
+    c.hShared:SetShown(#shared > 0)
+    c.gear:SetShown(#shared > 0)
+    if #shared > 0 then
+        c.hShared:ClearAllPoints()
+        c.hShared:SetPoint("TOPLEFT", 0, -(y + 8))
+        c.gear:ClearAllPoints()
+        c.gear:SetPoint("TOPRIGHT", c.keys, "TOPRIGHT", 2, -(y + 3))
+        y = y + 26
+    end
+    for i, sh in ipairs(shared) do
+        local r = c.srows[i]
+        if not r then
+            r = sharedRow(c.keys)
+            c.srows[i] = r
+        end
+        r:ClearAllPoints()
+        r:SetPoint("TOPLEFT", 0, -y)
+        y = y + G.SHARED
+        local o = sh.key
+        r.key, r.opt = info.key, o
+        r.icon:SetIcon(ns.OPT_ICON[o])
+        r.text:SetText(o == "mod" and L.KEY or (o == "self" and L.SH_self or L["OPT_" .. o]))
+        local long = o == "mod" and L.OPT_mod or L["OPT_" .. o]
+        r.tip, r.tip2 = long, L["D_" .. o]
+        r.drop.tip, r.drop.tip2 = long, sh.own == nil and L.D_GEN or L.D_OWNV
+        if sh.own == nil then
+            r.drop:Set(L.GEN:format(valueText(o, sh.general)))
+            r.drop.text:SetTextColor(S.MUTED[1], S.MUTED[2], S.MUTED[3], 1)
+        else
+            r.drop:Set(S.Cap(valueText(o, sh.own)))
+            r.drop.text:SetTextColor(S.TEXT[1], S.TEXT[2], S.TEXT[3], 1)
+        end
+        r:SetAlpha(info.edited and 0.45 or 1)
+        r:Show()
+    end
+    for i = #shared + 1, #c.srows do c.srows[i]:Hide() end
+    c.hint:SetShown(#shared > 0)
+    c.hint:ClearAllPoints()
+    c.hint:SetPoint("TOPLEFT", 0, -(y + 6))
 end
 
 -- For all macros -------------------------------------------------------------------------------------
 
 local function buildGlobal(side)
     local c = S.Card(side)
-    c:SetPoint("BOTTOMLEFT")
-    c:SetPoint("BOTTOMRIGHT")
-    c:SetHeight(G.GLOBAL)
+    c:SetAllPoints(side)
     local P = G.CARD_PAD
-    c.head = label(c, L.H_GLOBAL)
-    c.head:SetPoint("TOPLEFT", P, -P - 1)
+    c.back = S.Return(S.FitButton(c, L.BACK, 28, 84))
+    c.back:SetPoint("TOPLEFT", P, -P)
+    c.back:SetScript("OnClick", function() ns.OpenSettings(false) end)
+    c.title = S.Text(c, 14, S.GOLD, nil, "bold")
+    c.title:SetPoint("TOPLEFT", P, -(P + 40))
+    c.title:SetWordWrap(false)
+    c.title:SetText(L.H_GLOBAL)
+    c.note = S.Text(c, 12, S.MUTED)
+    c.note:SetPoint("TOPLEFT", P, -(P + 62))
+    c.note:SetWidth(CARD_W)
+    c.note:SetJustifyH("LEFT")
+    c.note:SetJustifyV("TOP")
+    c.note:SetText(L.D_GLOBAL)
 
+    -- the key and the targets: what a macro follows until it has its own
+    local y = P + 126
+    c.head = label(c, L.H_SHARED)
+    c.head:SetPoint("TOPLEFT", P, -y)
+    y = y + 20
     local key = CreateFrame("Frame", nil, c)
-    key:SetPoint("TOPLEFT", P, -(P + 20))
-    key:SetSize(CARD_W, 26)
+    key:SetPoint("TOPLEFT", P, -y)
+    key:SetSize(CARD_W, 28)
     key.icon = S.IconBox(key, 16, ns.OPT_ICON.mod)
     key.icon:SetPoint("LEFT")
     key.text = S.Text(key, 12)
@@ -1222,28 +1374,64 @@ local function buildGlobal(side)
     if key.EnableMouse then key:EnableMouse(true) end
     key.tip, key.tip2 = L.OPT_mod, L.D_mod
     textTip(key, "ANCHOR_LEFT")
+    y = y + 30
 
     c.rows = {}
-    for i, o in ipairs({ "mouse", "focus", "self", "auto", "toast" }) do
+    local function switchRow(o)
         local r = optRow(c)
         r.drop:Hide()
-        r:SetPoint("TOPLEFT", P, -(P + 48 + (i - 1) * G.KEY))
+        r:SetHeight(G.SET)
+        r:SetPoint("TOPLEFT", P, -y)
+        y = y + G.SET
         r.icon:SetIcon(ns.OPT_ICON[o])
         r.text:SetPoint("RIGHT", r.switch, "LEFT", -2, 0)
         r.text:SetText(L["OPT_" .. o])
         r.tip, r.tip2 = L["OPT_" .. o], L["D_" .. o]
         r.key = o
         r.act = function() ns.SetPref(o, not (ns.db[o] ~= false)) end
-        c.rows[i] = r
+        c.rows[#c.rows + 1] = r
     end
+    for _, o in ipairs({ "mouse", "focus", "self" }) do switchRow(o) end
+
+    -- the macros that have a value of their own, and the way back to the general ones
+    y = y + 4
+    local own = CreateFrame("Frame", nil, c)
+    own:SetPoint("TOPLEFT", P, -y)
+    own:SetSize(CARD_W, 28)
+    own.icon = S.IconBox(own, 16, ns.OPT_ICON.own)
+    own.icon:SetPoint("LEFT")
+    c.reset = S.FitButton(own, L.OWN_RESET, 26, 64)
+    c.reset:SetPoint("RIGHT")
+    c.reset:SetScript("OnClick", function()
+        hideTip()
+        ns.ClearOwn()
+    end)
+    c.reset.tip, c.reset.tip2 = L.OWN_RESET, L.D_RESET
+    textTip(c.reset, "ANCHOR_LEFT")
+    own.text = S.Text(own, 12, S.MUTED)
+    own.text:SetPoint("LEFT", 22, 0)
+    own.text:SetPoint("RIGHT", c.reset, "LEFT", -6, 0)
+    own.text:SetJustifyH("LEFT")
+    own.text:SetWordWrap(false)
+    if own.EnableMouse then own:EnableMouse(true) end
+    own.tip2 = L.D_OWN
+    textTip(own, "ANCHOR_LEFT")
+    c.own = own
+    y = y + 28 + 14
+
+    c.headNew = label(c, L.H_NEW)
+    c.headNew:SetPoint("TOPLEFT", P, -y)
+    y = y + 20
+    for _, o in ipairs({ "auto", "toast" }) do switchRow(o) end
 
     -- food, drink and potions are the toolkit's own tweak
+    y = y + 6
     local link = CreateFrame("Frame", nil, c)
-    link:SetPoint("TOPLEFT", P, -(P + 48 + 5 * G.KEY + 2))
-    link:SetSize(CARD_W, 24)
+    link:SetPoint("TOPLEFT", P, -y)
+    link:SetSize(CARD_W, 28)
     link.icon = S.IconBox(link, 16, ns.OPT_ICON.tweaks)
     link.icon:SetPoint("LEFT")
-    c.open = S.Button(link, 28, 22)
+    c.open = S.Button(link, 28, 26)
     c.open:SetText("»")
     c.open:SetPoint("RIGHT")
     c.open:SetScript("OnClick", function()
@@ -1266,10 +1454,22 @@ end
 local function paintGlobal()
     local c = ui.global
     local sel = 1
-    for i, m in ipairs(ns.MODS) do if m == ns.db.mod then sel = i end end
+    for i, m in ipairs(ns.MODS) do if m == ns.General("mod") then sel = i end end
     if c.mods.selected ~= sel then c.mods:Select(sel, true) end
     for _, r in ipairs(c.rows) do r.switch:SetChecked(ns.db[r.key] ~= false) end
+    local n = ns.OwnCount()
+    c.own.text:SetText(L.OWN_N:format(n))
+    c.own.tip = L.OWN_N:format(n)
+    c.reset:SetEnabled(n > 0)
     c.open:SetEnabled(SlashCmdList ~= nil and SlashCmdList.GULLITOOLKIT ~= nil)
+end
+
+-- The settings for all macros take the card's place, and give it back.
+function ns.OpenSettings(on)
+    if on == nil then on = not ui.settings end
+    ui.settings = on and true or false
+    closeMenu()
+    if ns.Refresh then ns.Refresh() end
 end
 
 -- The window -----------------------------------------------------------------------------------------
@@ -1282,8 +1482,11 @@ function ns.Refresh()
     paintTools(view)
     paintChips(view)
     paintList(view)
-    paintCard(chosen)
-    paintGlobal()
+    local set = ui.settings == true
+    if set and not ui.global then ui.global = buildGlobal(ui.side) end
+    ui.card:SetShown(not set)
+    if ui.global then ui.global:SetShown(set) end
+    if set then paintGlobal() else paintCard(chosen) end
 end
 
 local function build()
@@ -1308,8 +1511,8 @@ local function build()
     side:SetPoint("TOPRIGHT", 0, -G.TOP)
     side:SetPoint("BOTTOMRIGHT")
     side:SetWidth(G.SIDE)
+    ui.side = side
     ui.card = buildCard(side)
-    ui.global = buildGlobal(side)
 
     frame:HookScript("OnShow", function() ns.Refresh() end)
     frame:HookScript("OnHide", closeMenu)
@@ -1326,5 +1529,5 @@ function ns.Window()
 end
 
 -- For the tests and the previews: the window and its pieces (tools, strip, search, role, state,
--- slots, update, chips, list, card, global, view, chosen, page).
+-- slots, update, gear, chips, list, card, global, view, chosen, page, settings).
 function ns.Parts() return frame, ui end
