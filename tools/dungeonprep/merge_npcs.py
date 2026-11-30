@@ -10,8 +10,12 @@ as bosses. A boss the snapshot has gets the newer model, abilities and drops. A 
 (to the rares when in RARES), and its own drops join the dungeon's zone drops so build_journal
 keeps them: the items AllTheThings lists in the dungeon, or uncommon or better at BOSS_PCT or more
 (a world drop never comes that often). PARTS gives an encounter the model and drops of the NPC
-that carries them. The input is untrusted text: it is only read as JSON, never run.
+that carries them. Any other boss or rare of the journal whose page was read again (the weekly
+read, see tools/wowhead/weekly.py) gets the newer model, abilities and drops too, and its drops at
+OWN_PCT or more join the zone drops, so an item WoW Forever added to a classic boss shows. Each
+read entry notes the day in "read". The input is untrusted text: it is only read as JSON, never run.
 """
+import datetime
 import json
 import os
 import sys
@@ -24,9 +28,11 @@ SNAPSHOT = os.path.join(HERE, "wowhead-dungeons.json")
 # Encounter npc -> the npc whose page has its model and loot (Izha'Rel and Tor'Rel: Tor'Rel).
 PARTS = {253214: 261811}
 KEEP = ("name", "tag", "classification", "displayId", "abilities", "drops")
+OWN_PCT = bj.BOSS_PCT   # a world drop never comes this often from one boss
 
 
-def merge(snapshot, pages, walk):
+def merge(snapshot, pages, walk, today=None):
+    today = today or datetime.date.today().isoformat()
     data = snapshot.setdefault("dungeons", {})
     added = []
     for key, npcs in pages.items():
@@ -36,6 +42,26 @@ def merge(snapshot, pages, walk):
         att_loot = {i for items in ((walk.get(key) or {}).get("loot") or {}).values() for i in items}
         zone = d.setdefault("zoneDrops", [])
         zone_ids = {bj.as_int(z.get("id")) for z in zone}
+
+        def own_drops(drops, npc):
+            for drop in drops or []:
+                did = bj.as_int(drop.get("id"))
+                if (did > 0 and did not in zone_ids and (drop.get("quality") or 0) >= bj.MIN_QUALITY
+                        and (drop.get("outof") or 0) >= bj.MIN_OUTOF and bj.pct_of(drop) >= OWN_PCT
+                        and drop.get("class") != bj.QUEST_CLASS):
+                    zone_ids.add(did)
+                    zone.append({"id": did, "name": drop.get("name"), "quality": drop.get("quality"),
+                                 "class": drop.get("class"), "npcId": npc})
+        # A boss the snapshot has already: its page read again.
+        for npc, b in have.items():
+            if npc in bj.LEVELS:
+                continue
+            page = by_id.get(PARTS.get(npc, npc))
+            if page is None:
+                continue
+            b.update({k: page.get(k) for k in KEEP if page.get(k) and k != "name"})
+            b["read"] = today
+            own_drops(page.get("drops"), npc)
         for npc in bj.LEVELS:
             page = by_id.get(npc)
             part = by_id.get(PARTS.get(npc))
@@ -46,8 +72,10 @@ def merge(snapshot, pages, walk):
             if part is not None:
                 entry["displayId"] = part.get("displayId") or entry["displayId"]
                 entry["drops"] = part.get("drops") or []
+            entry["read"] = today
             if npc in have:
                 have[npc].update({k: v for k, v in entry.items() if v and k != "name"})
+                own_drops(entry["drops"], npc)
                 continue
             entry["minLevel"] = entry["maxLevel"] = None
             d.setdefault("rares" if npc in bj.RARES else "bosses", []).append(entry)

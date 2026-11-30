@@ -217,12 +217,31 @@ def att_boss(npc, name, loot, rare):
             "att": [{"id": i, "quality": 0, "pct": 0} for i in loot]}
 
 
-def boss_row(b, rare, own, wing=""):
+def boss_row(b, rare, own, wing="", att_items=()):
     if "att" in b:
         drops = b["att"][:MAX_DROPS]
     else:
         drops = sorted((d for d in b.get("drops") or [] if as_int(d.get("id")) > 0 and keep_drop(d, own)),
                        key=lambda d: (-(d.get("quality") or 0), -pct_of(d), as_int(d["id"])))[:MAX_DROPS]
+    # What AllTheThings lists for the boss always shows: with Wowhead's chance when its page has
+    # the item (also a rare one), else without a chance (quality 0: the game says what it is).
+    got = {as_int(d["id"]) for d in drops}
+    raw = {as_int(d.get("id")): d for d in b.get("drops") or []}
+    extra = []
+    for i in att_items:
+        i = as_int(i)
+        if i <= 0 or i in got:
+            continue
+        got.add(i)
+        d = raw.get(i)
+        if d is not None and (d.get("quality") or 0) < MIN_QUALITY:
+            continue   # a white item: no boss lists one
+        if d is not None and (d.get("outof") or 0) >= MIN_OUTOF:
+            extra.append({"id": i, "quality": d.get("quality") or 0, "pct": pct_of(d)})
+        else:
+            extra.append({"id": i, "quality": (d.get("quality") or 0) if d else 0, "pct": 0})
+    if extra:
+        drops = sorted(drops + extra, key=lambda d: (-(d.get("quality") or 0), -pct_of(d), as_int(d["id"])))
     loot = ",".join("{%d,%d,%s}" % (as_int(d["id"]), as_int(d.get("quality")),
                                     ("%.1f" % pct_of(d)).rstrip("0").rstrip("."))
                     for d in drops)
@@ -304,8 +323,10 @@ def build(snapshot, walk=None):
                 (rares if rare else bosses).append(att_boss(npc, name, [], rare))
         bosses.sort(key=by_walk)
         rares.sort(key=by_walk)
-        rows = [boss_row(b, False, own, wing_of(b)) for b in bosses]
-        rows += [boss_row(b, True, own, wing_of(b)) for b in rares]
+        def att_of(b):
+            return att_loot.get(str(as_int(b.get("id")))) or []
+        rows = [boss_row(b, False, own, wing_of(b), att_of(b)) for b in bosses]
+        rows += [boss_row(b, True, own, wing_of(b), att_of(b)) for b in rares]
         if not rows:
             missing.append(key)
             continue
@@ -319,6 +340,7 @@ def build(snapshot, walk=None):
         for b in bosses + rares:
             listed.update(as_int(x.get("id")) for x in b.get("drops") or [] if keep_drop(x, own))
             listed.update(as_int(x.get("id")) for x in b.get("att") or [])
+            listed.update(as_int(i) for i in att_loot.get(str(as_int(b.get("id")))) or [])
         named = {as_int(b.get("id")) for b in bosses + rares}
         zone, got = [], set()
         for z in d.get("zoneDrops") or []:

@@ -782,23 +782,38 @@ end
 
 -- Every pair of shown, non-empty texts that overlap inside one window: the "glued" look.
 function R.Overlaps(root)
-    local texts = {}
-    local function walk(f)
+    local texts, rects = {}, {}
+    -- clip: the window of the nearest frame that clips its children; a text shows only inside it
+    local function walk(f, clip)
         if not f.__shown then return end
+        if f.__kind == "ScrollFrame" or f.__clips then
+            local c = R.Rect(f)
+            clip = clip and { l = math.max(clip.l, c.l), r = math.min(clip.r, c.r), t = math.min(clip.t, c.t),
+                              b = math.max(clip.b, c.b) } or c
+        end
         for _, r in ipairs(f.__regions) do
             if r.__kind == "FontString" and r.__shown and r.__text and r.__text ~= "" then
-                texts[#texts + 1] = r
+                local a = R.Rect(r)
+                local x = math.min(a.r, a.l + textWidth(r.__text, r.__fontSize or 12, r.__face))
+                local box = { l = a.l, r = x, t = a.t, b = a.b }
+                if clip then
+                    box = { l = math.max(a.l, clip.l), r = math.min(x, clip.r), t = math.min(a.t, clip.t),
+                            b = math.max(a.b, clip.b) }
+                end
+                if box.l < box.r and box.b < box.t then
+                    texts[#texts + 1] = r
+                    rects[#rects + 1] = box
+                end
             end
         end
-        for _, c in ipairs(f.__children) do walk(c) end
+        for _, c in ipairs(f.__children) do walk(c, clip) end
     end
     walk(root)
     local found = {}
     for i = 1, #texts do
         for j = i + 1, #texts do
-            local a, b = R.Rect(texts[i]), R.Rect(texts[j])
-            local ax = math.min(a.r, a.l + textWidth(texts[i].__text, texts[i].__fontSize or 12, texts[i].__face))
-            local bx = math.min(b.r, b.l + textWidth(texts[j].__text, texts[j].__fontSize or 12, texts[j].__face))
+            local a, b = rects[i], rects[j]
+            local ax, bx = a.r, b.r
             if a.l < bx - 1 and b.l < ax - 1 and a.b < b.t - 1 and b.b < a.t - 1 then
                 found[#found + 1] = { texts[i].__text, texts[j].__text }
             end

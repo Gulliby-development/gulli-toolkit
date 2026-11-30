@@ -1,0 +1,1579 @@
+-- Treasury: a catalog of what the game gives outside the dungeons. Every profession recipe with
+-- the slot of what it makes and where it comes from, what each reputation gives at each
+-- standing, the rare and epic gear that drops anywhere in the world, and a wish list of them
+-- all. It only reads the game and sets map pins; it never buys, learns or crafts anything.
+
+local ADDON, ns = ...
+local L = ns.L
+
+ns.DEFAULTS = { filter = "all" }
+ns.FILTERS = { "all", "miss", "can" }
+ns.ICON = "Interface\\AddOns\\Gulli-Treasury\\icon"
+local TI = "Interface\\Icons\\"
+ns.LINE_ICON = {
+    [171] = TI .. "Trade_Alchemy", [164] = TI .. "Trade_BlackSmithing", [333] = TI .. "Trade_Engraving",
+    [202] = TI .. "Trade_Engineering", [165] = TI .. "Trade_LeatherWorking", [197] = TI .. "Trade_Tailoring",
+    [185] = TI .. "INV_Misc_Food_15", [129] = TI .. "Spell_Holy_SealOfSacrifice", [186] = TI .. "Trade_Mining",
+}
+-- The kinds of a recipe's source, as Data.lua numbers them.
+ns.KINDS = { "starter", "trainer", "vendor", "rep", "quest", "drop", "other" }
+ns.KIND_ICON = {
+    starter = TI .. "INV_Misc_Book_09", trainer = TI .. "INV_Misc_Book_11", vendor = TI .. "INV_Misc_Coin_02",
+    rep = TI .. "INV_BannerPVP_02", quest = "Interface\\GossipFrame\\AvailableQuestIcon",
+    drop = TI .. "INV_Misc_Bag_10", other = TI .. "INV_Misc_QuestionMark",
+}
+ns.SLOT_ICON = {
+    head = TI .. "INV_Helmet_03", neck = TI .. "INV_Jewelry_Necklace_07", shoulder = TI .. "INV_Shoulder_09",
+    back = TI .. "INV_Misc_Cape_02", chest = TI .. "INV_Chest_Chain_05", wrist = TI .. "INV_Bracer_07",
+    hands = TI .. "INV_Gauntlets_05", waist = TI .. "INV_Belt_03", legs = TI .. "INV_Pants_06",
+    feet = TI .. "INV_Boots_05", finger = TI .. "INV_Jewelry_Ring_03", trinket = TI .. "INV_Jewelry_Talisman_07",
+    weapon = TI .. "INV_Sword_04", twohand = TI .. "INV_Axe_09", offhand = TI .. "INV_Shield_06",
+    ranged = TI .. "INV_Weapon_Bow_07", ammo = TI .. "INV_Ammo_Arrow_02", bag = TI .. "INV_Misc_Bag_08",
+    shirt = TI .. "INV_Shirt_White_01", use = TI .. "INV_Potion_54", mat = TI .. "INV_Fabric_Linen_01",
+    misc = TI .. "INV_Misc_Gear_01",
+}
+-- What an enchant gives (Data.fx, written by the generator from its English name): the game
+-- shows every enchant with the same picture, so each effect has one here.
+ns.ENCHANTING = 333
+ns.FX_ICON = {
+    agility = TI .. "Spell_Holy_BlessingOfAgility", stamina = TI .. "Spell_Holy_WordFortitude",
+    strength = TI .. "Spell_Holy_BlessingOfStrength", intellect = TI .. "Spell_Holy_MagicalSentry",
+    spirit = TI .. "Spell_Holy_DivineSpirit", stats = TI .. "Spell_Nature_Regeneration",
+    mana = TI .. "Spell_Frost_ManaRecharge", fire_res = TI .. "Spell_Fire_FireArmor",
+    frost_res = TI .. "Spell_Frost_FrostWard", nature_res = TI .. "Spell_Nature_ResistNature",
+    shadow_res = TI .. "Spell_Shadow_AntiShadow", resist = TI .. "Spell_Frost_WizardMark",
+    fire = TI .. "Spell_Fire_FlameBolt", frost = TI .. "Spell_Frost_FrostBolt02",
+    shadow = TI .. "Spell_Shadow_ShadowBolt", holy = TI .. "Spell_Holy_HolyBolt",
+    arcane = TI .. "Spell_Nature_WispSplode", nature = TI .. "Spell_Nature_Lightning",
+    healing = TI .. "Spell_Holy_FlashHeal", spell = TI .. "Spell_Holy_MindVision",
+    crusader = TI .. "Spell_Holy_HolySmite", fiery = TI .. "Spell_Fire_Immolation",
+    icy = TI .. "Spell_Frost_FrostShock", lifesteal = TI .. "Spell_Shadow_LifeDrain",
+    unholy = TI .. "Spell_Shadow_CurseOfMannoroth", slay = TI .. "Ability_Hunter_BeastSoothe",
+    crit = TI .. "Ability_CriticalStrike", speed = TI .. "Ability_Rogue_Sprint",
+    haste = TI .. "Spell_Nature_BloodLust", skinning = TI .. "INV_Misc_Pelt_Wolf_01",
+    mining = TI .. "Trade_Mining", herbalism = TI .. "Trade_Herbalism", fishing = TI .. "Trade_Fishing",
+    riding = TI .. "Spell_Nature_Swiftness", threat = TI .. "Spell_Nature_Reincarnation",
+    stealth = TI .. "Ability_Stealth", subtlety = TI .. "Ability_Rogue_Feint",
+    dodge = TI .. "Spell_Nature_Invisibilty", absorb = TI .. "Spell_Shadow_AntiMagicShell",
+    deflect = TI .. "Ability_Parry", block = TI .. "Ability_Defend", armor = TI .. "Ability_Warrior_DefensiveStance",
+    strike = TI .. "Ability_Warrior_SavageBlow",
+}
+-- The skill tiers a slot's recipes are shown in, highest first: { key, the first skill of it }.
+ns.TIERS = { { key = "master", from = 301 }, { key = "artisan", from = 226 }, { key = "expert", from = 151 },
+             { key = "journeyman", from = 76 }, { key = "apprentice", from = 1 } }
+-- What a reputation item is (Data.lua's letters).
+ns.ITEM_KIND = { r = "recipe", m = "mount", p = "pet", t = "toy", g = "gear", b = "bag", o = "other" }
+-- Reputation earned at the start of each standing, counted from Neutral.
+ns.REP_AT = { [4] = 0, [5] = 3000, [6] = 9000, [7] = 21000, [8] = 42000 }
+-- States that mean the character has it already.
+ns.GOT = { known = true, have = true }
+-- World drops: the item types (item class * 100 + subclass) in window order, armour first, each
+-- with a game icon; the level bands a slot's list is cut into, highest first.
+ns.TYPE_ORDER = { 401, 402, 403, 404, 406, 400, 407, 408, 409,
+                  207, 208, 200, 201, 204, 205, 215, 213, 206, 210, 202, 203, 218, 219, 216 }
+ns.TYPE_ICON = {
+    [401] = TI .. "INV_Chest_Cloth_17", [402] = TI .. "INV_Chest_Leather_09", [403] = TI .. "INV_Chest_Chain_05",
+    [404] = TI .. "INV_Chest_Plate01", [406] = TI .. "INV_Shield_06", [400] = TI .. "INV_Jewelry_Ring_03",
+    [407] = TI .. "INV_Relics_LibramofHope", [408] = TI .. "INV_Relics_IdolofFerocity",
+    [409] = TI .. "INV_Relics_TotemofRage", [200] = TI .. "INV_Axe_04", [201] = TI .. "INV_Axe_09",
+    [202] = TI .. "INV_Weapon_Bow_07", [203] = TI .. "INV_Weapon_Rifle_01", [204] = TI .. "INV_Mace_01",
+    [205] = TI .. "INV_Hammer_09", [206] = TI .. "INV_Spear_06", [207] = TI .. "INV_Sword_04",
+    [208] = TI .. "INV_Sword_22", [210] = TI .. "INV_Staff_08", [213] = TI .. "INV_Gauntlets_04",
+    [215] = TI .. "INV_Weapon_ShortBlade_05", [216] = TI .. "INV_ThrowingKnife_02",
+    [218] = TI .. "INV_Weapon_Crossbow_02", [219] = TI .. "INV_Wand_07",
+}
+ns.LEVEL_BANDS = { 51, 41, 31, 21, 1 }
+ns.MAX_LEVEL = 60
+ns.QUALITY_ICON = { [3] = TI .. "INV_Misc_Gem_Sapphire_02", [4] = TI .. "INV_Misc_Gem_Amethyst_02" }
+
+-- Game API wrappers -----------------------------------------------------------------------------
+
+local CI = C_Item or {}
+local MAP = C_Map or {}
+
+local function readable(v) return not (issecretvalue and issecretvalue(v)) end
+
+local function spellName(id)
+    local name
+    if C_Spell and C_Spell.GetSpellName then name = C_Spell.GetSpellName(id)
+    elseif GetSpellInfo then name = GetSpellInfo(id) end
+    return (type(name) == "string" and name ~= "") and name or nil
+end
+local function spellIcon(id)
+    if C_Spell and C_Spell.GetSpellTexture then return C_Spell.GetSpellTexture(id) end
+    if GetSpellTexture then return GetSpellTexture(id) end
+end
+local function itemCount(id)
+    return (CI.GetItemCount and CI.GetItemCount(id, true)) or 0
+end
+-- skill line -> { rank, cap, name, icon } for the professions the character has.
+local function professions()
+    local out = {}
+    if GetProfessions and GetProfessionInfo then
+        local list = { GetProfessions() } -- may hold gaps
+        for i = 1, 6 do
+            local p = list[i]
+            if p then
+                local name, icon, rank, cap, _, _, line = GetProfessionInfo(p)
+                if line and (rank or 0) > 0 then out[line] = { rank, cap or rank, name, icon } end
+            end
+        end
+    end
+    local T = C_TradeSkillUI
+    if T and T.GetProfessionInfoBySkillLineID then
+        for _, line in ipairs(ns.Data.lines) do
+            if not out[line] then
+                local ok, i = pcall(T.GetProfessionInfoBySkillLineID, line)
+                if ok and type(i) == "table" and (i.skillLevel or 0) > 0 then
+                    out[line] = { i.skillLevel, i.maxSkillLevel or i.skillLevel, i.professionName }
+                end
+            end
+        end
+    end
+    return out
+end
+local function lineName(line)
+    local T = C_TradeSkillUI
+    if T and T.GetTradeSkillDisplayName then
+        local ok, name = pcall(T.GetTradeSkillDisplayName, line)
+        if ok and type(name) == "string" and name ~= "" then return name end
+    end
+    return L["PROF_" .. line]
+end
+-- Does the game say the character knows this recipe (only asked for a profession it has).
+local function recipeLearned(spell)
+    local T = C_TradeSkillUI
+    if T and T.GetRecipeInfo then
+        local ok, info = pcall(T.GetRecipeInfo, spell)
+        if ok and type(info) == "table" then return info.learned == true end
+    end
+    if IsPlayerSpell then return IsPlayerSpell(spell) == true end
+    if IsSpellKnown then return IsSpellKnown(spell) == true end
+    return false
+end
+-- reaction (1..8), reputation earned, name; nil for a faction the character never met.
+local function faction(id)
+    local R = C_Reputation
+    if R and R.GetFactionDataByID then
+        local ok, d = pcall(R.GetFactionDataByID, id)
+        if ok and type(d) == "table" and type(d.reaction) == "number" and d.reaction > 0 then
+            return d.reaction, d.currentStanding or 0, d.name
+        end
+        return nil
+    end
+    if GetFactionInfoByID then
+        local name, _, standing, _, _, value = GetFactionInfoByID(id)
+        if name and standing then return standing, value or 0, name end
+    end
+end
+local function currency(id)
+    local C = C_CurrencyInfo
+    if C and C.GetCurrencyInfo then
+        local ok, i = pcall(C.GetCurrencyInfo, id)
+        if ok and type(i) == "table" then return i.quantity or 0, i.name, i.iconFileID end
+    end
+    return 0
+end
+local function itemLink(id)
+    local _, link
+    if CI.GetItemInfo then _, link = CI.GetItemInfo(id)
+    elseif GetItemInfo then _, link = GetItemInfo(id) end
+    return type(link) == "string" and link or nil
+end
+local function spellLink(id)
+    local link
+    if C_Spell and C_Spell.GetSpellLink then link = C_Spell.GetSpellLink(id)
+    elseif GetSpellLink then link = GetSpellLink(id) end
+    return type(link) == "string" and link or nil
+end
+local function side()
+    local f = UnitFactionGroup and UnitFactionGroup("player")
+    return (f == "Horde" and "H") or (f == "Alliance" and "A") or ""
+end
+local function now() return GetTime and GetTime() or 0 end
+
+-- Characters ------------------------------------------------------------------------------------
+
+local function liveRealm()
+    local r = GetRealmName and GetRealmName()
+    if type(r) == "string" and r ~= "" then return r end
+end
+local function savedRealm(chars, name)
+    local found
+    for key in pairs(chars or {}) do
+        local n, r = key:match("^(.-)%-(.+)$")
+        if n == name then
+            if found and found ~= r then return nil end
+            found = r
+        end
+    end
+    return found
+end
+-- This character's realm: the game's, else the one saved for this name, else the last one seen.
+function ns.Realm()
+    local realm = liveRealm()
+    if realm then
+        if ns.db then ns.db.realm = realm end
+        return realm
+    end
+    return ns.db and (savedRealm(ns.db.chars, UnitName("player")) or ns.db.realm) or nil
+end
+function ns.CharKey()
+    return (UnitName("player") or "?") .. "-" .. (ns.Realm() or "")
+end
+-- Moves an entry saved with an empty realm ("Name-") onto that name's realm.
+function ns.MergeRealmless()
+    local chars = ns.db and ns.db.chars
+    if not chars then return end
+    ns.Realm()
+    local moves = {}
+    for key in pairs(chars) do
+        local name = key:match("^(.-)%-$")
+        local realm = name and (savedRealm(chars, name) or ns.db.realm)
+        if realm then moves[#moves + 1] = { key, name .. "-" .. realm } end
+    end
+    for _, m in ipairs(moves) do
+        local c, other = chars[m[1]], chars[m[2]]
+        if other then
+            for line, rank in pairs(c.skills or {}) do
+                if (other.skills[line] or 0) < rank then other.skills[line] = rank end
+            end
+            for spell in pairs(c.known or {}) do other.known[spell] = true end
+        else
+            chars[m[2]] = c
+        end
+        chars[m[1]] = nil
+    end
+end
+-- This character's saved entry: its professions and the recipes the game said it knows.
+function ns.Me()
+    local chars = ns.db.chars
+    local key = ns.CharKey()
+    local c = chars[key]
+    if not c then
+        c = { skills = {}, known = {} }
+        chars[key] = c
+    end
+    c.name = UnitName("player")
+    c.class = select(2, UnitClass("player"))
+    return c, key
+end
+
+-- What the game says now, kept until an event says it changed -------------------------------------
+
+-- Each value names the topics that change it (ns.TOPICS: the events of that kind), so a bag
+-- update never throws away what was read about recipes. ns.version counts the changes: the
+-- window keeps what it built while the number stands.
+ns.TOPICS = { "skills", "rep", "currency", "bags", "names" }
+ns.cache, ns.version = {}, 0
+local topicKeys = {}   -- topic -> the cached keys it changes
+-- topic: one of ns.TOPICS, or nil for everything (a setting, a wish, a reset).
+function ns.Invalidate(topic)
+    ns.version = ns.version + 1
+    if not topic then
+        ns.cache, topicKeys = {}, {}
+        return
+    end
+    for _, t in ipairs({ topic, "any" }) do
+        local keys = topicKeys[t]
+        if keys then
+            for key in pairs(keys) do ns.cache[key] = nil end
+            topicKeys[t] = nil
+        end
+    end
+end
+-- The value of key, read by fn once and kept until one of its topics changes (no topic: any).
+function ns.Cached(key, fn, ...)
+    if ns.unsure then ns.Settle() end
+    local v = ns.cache[key]
+    if v == nil then
+        v = fn()
+        ns.cache[key] = v
+        local n = select("#", ...)
+        for i = 1, math.max(1, n) do
+            local t = n > 0 and select(i, ...) or "any"
+            topicKeys[t] = topicKeys[t] or {}
+            topicKeys[t][key] = true
+        end
+    end
+    return v
+end
+
+-- The game says "reputations changed" and "currencies changed" far more often than ours do
+-- (every kill with a faction, every token of any kind). Such an event only sets ns.unsure; the
+-- next read compares what was kept with what the game says now and throws away only what moved.
+function ns.Settle()
+    local unsure = ns.unsure
+    ns.unsure = nil
+    if not unsure then return end
+    local moved = {}
+    for key, was in pairs(ns.cache) do
+        local kind, id = tostring(key):match("^([fc])(%d+)$")
+        id = tonumber(id)
+        if kind == "f" and unsure.rep and not moved.rep then
+            local reaction, earned = faction(id)
+            if (reaction or 4) ~= was.reaction or (earned or 0) ~= was.earned or (reaction ~= nil) ~= was.met then
+                moved.rep = true
+            end
+        elseif kind == "c" and unsure.currency and not moved.currency then
+            if currency(id) ~= was.have then moved.currency = true end
+        end
+    end
+    for topic in pairs(moved) do ns.Invalidate(topic) end
+    return moved.rep or moved.currency or false
+end
+
+function ns.Professions()
+    return ns.Cached("profs", function()
+        local p = professions()
+        if ns.db then
+            local me = ns.Me()
+            me.skills = {}
+            for line, v in pairs(p) do me.skills[line] = v[1] end
+        end
+        return p
+    end, "skills")
+end
+function ns.Rank(line)
+    local p = ns.Professions()[line]
+    return p and p[1] or 0
+end
+function ns.LineName(line) return lineName(line) end
+
+function ns.Learned(spell)
+    local known = ns.Cached("known", function() return {} end, "skills")
+    local v = known[spell]
+    if v == nil then
+        -- what the game said once stays (it answers only after the profession window was open),
+        -- so a recipe noted as known is not asked for again
+        local me = ns.db and ns.Me()
+        v = (me ~= nil and me.known[spell] == true) or recipeLearned(spell)
+        known[spell] = v
+        if v and me then me.known[spell] = true end
+    end
+    return v
+end
+-- Another character of the account that knows the recipe: its name, or nil.
+function ns.AltKnows(spell)
+    local mine = ns.CharKey()
+    for key, c in pairs(ns.db and ns.db.chars or {}) do
+        if key ~= mine and not key:match("%-$") and c.known and c.known[spell] then
+            return c.name or key:match("^(.-)%-") or key, c.class
+        end
+    end
+end
+
+-- A faction's standing: { reaction, earned, name, met }.
+function ns.Standing(id)
+    return ns.Cached("f" .. id, function()
+        local reaction, earned, name = faction(id)
+        local row = ns.factionRow[id]
+        return { reaction = reaction or 4, earned = earned or 0, met = reaction ~= nil,
+                 name = name or (row and row[2]) or ("#" .. id) }
+    end, "rep")
+end
+function ns.StandingName(n)
+    local g = _G["FACTION_STANDING_LABEL" .. n]
+    return (type(g) == "string" and g ~= "") and g or L["ST" .. n]
+end
+function ns.Currency(id)
+    return ns.Cached("c" .. id, function()
+        local have, name, icon = currency(id)
+        return { have = have, name = name, icon = icon }
+    end, "currency")
+end
+
+-- Items -----------------------------------------------------------------------------------------
+
+ns.ASK_AGAIN = 30
+ns.asked, ns.failed = {}, {}
+function ns.Ask(id)
+    if not id or id <= 0 or ns.failed[id] or not CI.RequestLoadItemDataByID then return end
+    local at = ns.asked[id]
+    if at and now() - at < ns.ASK_AGAIN then return end
+    ns.asked[id] = now()
+    CI.RequestLoadItemDataByID(id)
+end
+function ns.ItemName(id)
+    local name = CI.GetItemNameByID and CI.GetItemNameByID(id)
+    if name then return name end
+    ns.Ask(id)
+    local names = ns.Data.names
+    if names[id] then return names[id] end
+    if ns.failed[id] then return L.ITEM_ID:format(id) end
+    return "..."
+end
+function ns.OnItemInfo(id, success)
+    if not (id and ns.asked[id]) then return false end
+    if success == false then ns.failed[id] = true end
+    return true
+end
+function ns.ItemIcon(id)
+    return (CI.GetItemIconByID and CI.GetItemIconByID(id)) or TI .. "INV_Misc_QuestionMark"
+end
+function ns.ItemQuality(id)
+    return (CI.GetItemQualityByID and CI.GetItemQualityByID(id)) or 1
+end
+
+-- The data, indexed -------------------------------------------------------------------------------
+
+-- Nothing is indexed when the addon loads: each table below makes an entry the first time it is
+-- asked for (a recipe, a profession's list, the factions), so a player who never opens the
+-- window pays nothing for the 2000 recipes, and one who opens a profession only for its rows.
+local function lazy(make)
+    return setmetatable({}, { __index = function(t, k)
+        local v = make(k)
+        if v ~= nil then rawset(t, k, v) end
+        return v
+    end })
+end
+local function bySkill(a, b)
+    if a.learn ~= b.learn then return a.learn > b.learn end
+    return a.spell < b.spell
+end
+-- recipe spell -> its raw row and its profession: one cheap pass, no tables made
+local rawOf, lineOf
+local function where()
+    rawOf, lineOf = {}, {}
+    local D = ns.Data
+    for _, line in ipairs(D.lines) do
+        for _, raw in ipairs(D.recipes[line] or {}) do
+            rawOf[raw[1]], lineOf[raw[1]] = raw, line
+        end
+    end
+end
+-- r = { spell, item, count, learn, yellow, grey, slot, kind, ref, line, reagents = { { id, n } } }
+ns.bySpell = lazy(function(spell)
+    if not rawOf then where() end
+    local raw = rawOf[spell]
+    if not raw then return nil end
+    local D = ns.Data
+    local r = { spell = raw[1], item = raw[2], count = raw[3], learn = raw[4], yellow = raw[5],
+                grey = raw[6], slot = D.slots[raw[7]], kind = ns.KINDS[raw[8]], ref = raw[9],
+                line = lineOf[spell], reagents = {} }
+    for i = 10, #raw, 2 do r.reagents[#r.reagents + 1] = { raw[i], raw[i + 1] } end
+    return r
+end)
+-- A profession's recipes, the highest skill first. Line 0: every profession at once, for
+-- looking a thing up without knowing who makes it.
+ns.lineRows = lazy(function(line)
+    local D = ns.Data
+    local rows = {}
+    if line == 0 then
+        -- every list is sorted already: they are merged, not sorted again
+        local lists, at = {}, {}
+        for i, l in ipairs(D.lines) do lists[i], at[i] = ns.lineRows[l], 1 end
+        while true do
+            local best, from
+            for i, list in ipairs(lists) do
+                local r = list[at[i]]
+                if r and (not best or bySkill(r, best)) then best, from = r, i end
+            end
+            if not best then break end
+            rows[#rows + 1] = best
+            at[from] = at[from] + 1
+        end
+        return rows
+    elseif D.recipes[line] then
+        for _, raw in ipairs(D.recipes[line]) do rows[#rows + 1] = ns.bySpell[raw[1]] end
+    else
+        return nil
+    end
+    table.sort(rows, bySkill)
+    return rows
+end)
+-- The factions: their rows of the data, what each gives, and every entry of an item.
+local function factions()
+    local D = ns.Data
+    local row, rows, all = {}, {}, {}
+    for _, f in ipairs(D.factions) do
+        row[f[1]] = f
+        local list = {}
+        for _, raw in ipairs(D.rep[f[1]] or {}) do
+            local e = { item = raw[1], standing = raw[2], cost = raw[3], cur = raw[4], npc = raw[5],
+                        kind = ns.ITEM_KIND[raw[6]] or "other", slot = D.slots[raw[7]], line = raw[8],
+                        spell = raw[9], level = raw[10] or 0, faction = f[1], side = f[3] }
+            list[#list + 1] = e
+            all[e.item] = all[e.item] or {}
+            table.insert(all[e.item], e)
+        end
+        rows[f[1]] = list
+    end
+    -- the three tables are whole now: plain tables take the place of the lazy ones
+    ns.factionRow, ns.repRows, ns.repAll = row, rows, all
+end
+ns.factionRow = lazy(function(id) factions(); return ns.factionRow[id] end)
+ns.repRows = lazy(function(id) factions(); return ns.repRows[id] end)
+ns.repAll = lazy(function(item) factions(); return ns.repAll[item] end)
+-- A world drop, shaped like a faction's entry so the list, the panel and the wish list take it
+-- as one: { item, quality (3 rare, 4 epic), slot, class, sub, type (class * 100 + sub), ilvl,
+-- level, world = true }. Made the first time its item is asked for.
+local dropRaw, dropList
+ns.dropOf = lazy(function(item)
+    local D = ns.Data
+    if not dropRaw then
+        dropRaw = {}
+        for _, raw in ipairs(D.world or {}) do dropRaw[raw[1]] = raw end
+    end
+    local raw = dropRaw[item]
+    if not raw then return nil end
+    return { item = raw[1], quality = raw[2], slot = D.slots[raw[3]], class = raw[4], sub = raw[5],
+             type = raw[4] * 100 + raw[5], ilvl = raw[6], level = raw[7], world = true, kind = "gear",
+             spell = 0, line = 0, cost = 0, cur = 0, standing = 0 }
+end)
+function ns.Drop(item) return item and ns.dropOf[item] or nil end
+-- Every world drop, in the data's order: the highest level first.
+local function drops()
+    if not dropList then
+        dropList = {}
+        for i, raw in ipairs(ns.Data.world or {}) do dropList[i] = ns.dropOf[raw[1]] end
+    end
+    return dropList
+end
+-- Has anything of the data been indexed yet (the load check reads it).
+function ns.Indexed() return rawOf ~= nil or dropRaw ~= nil or getmetatable(ns.repRows) == nil end
+
+-- The faction entry of an item for this character: a faction of its side, the lowest standing
+-- first (the two trade camps sell the same patterns, each to its side), and one whose standing
+-- the data names before one it does not (standing 0).
+function ns.Entry(item)
+    local best, mine = nil, side()
+    local function rank(e) return e.standing > 0 and e.standing or 99 end
+    for _, e in ipairs(ns.repAll[item] or {}) do
+        if e.side == "" or mine == "" or e.side == mine then
+            if not best or rank(e) < rank(best) then best = e end
+        end
+    end
+    return best
+end
+
+-- The level an item asks for: the game's own once the client has the item (WoW Forever lowered
+-- some levels of the classic game), else the data's; 0 when neither tells.
+function ns.ReqLevel(e)
+    local memo = ns.Cached("levels", function() return {} end, "names")
+    local level = memo[e.item]
+    if level == nil then
+        local ok, min = false, nil
+        if CI.GetItemInfo then
+            local got = { pcall(CI.GetItemInfo, e.item) }
+            ok, min = got[1], got[6]      -- the level is the fifth thing the game tells
+        end
+        level = (ok and type(min) == "number" and min > 0) and min or false
+        memo[e.item] = level
+    end
+    return level or e.level or 0
+end
+
+-- A recipe's name. The client's own name never changes, so it is asked for once; a name that
+-- is still loading (the data's English one stands in) is asked for again.
+function ns.RecipeName(r)
+    local name = r.name
+    if name then return name end
+    name = spellName(r.spell)
+    if not name and r.item > 0 then
+        name = CI.GetItemNameByID and CI.GetItemNameByID(r.item)
+        if not name then return ns.ItemName(r.item) end
+    end
+    if not name then return "#" .. r.spell end
+    r.name = name
+    return name
+end
+-- The name as a search reads it (ns.Fold), kept with the name.
+function ns.RecipeFold(r)
+    if r.fold then return r.fold end
+    local fold = ns.Fold(ns.RecipeName(r))
+    if r.name then r.fold = fold end
+    return fold
+end
+function ns.RecipeIcon(r)
+    if r.item > 0 then return ns.ItemIcon(r.item) end
+    local fx = ns.Data.fx and ns.Data.fx[r.spell]
+    return (fx and ns.FX_ICON[fx]) or spellIcon(r.spell) or ns.LINE_ICON[r.line]
+end
+
+-- An enchant: a recipe of Enchanting that makes no item.
+function ns.IsEnchant(r) return r.item == 0 and r.line == ns.ENCHANTING end
+
+-- "Enchant Bracer - Minor Health" in two parts: what it gives and the words before it, which
+-- every enchant of a slot repeats. The client's languages part them with a dash, a colon or
+-- brackets; a name with none of them comes back whole.
+function ns.NameParts(name)
+    name = tostring(name or "")
+    local a, b = name:match("^(.-)%s+%-%s+(.+)$")
+    if not a then a, b = name:match("^(.-):%s+(.+)$") end
+    if not a then a, b = name:match("^(.-)%s*%((.+)%)%s*$") end
+    if a and a ~= "" and b ~= "" then return b, a end
+    return name, nil
+end
+
+-- The beginning most enchants of a list share ("Enchant Bracer"): the list's head says it already.
+function ns.MainPrefix(rows)
+    local n, best, top = {}, nil, 0
+    for _, r in ipairs(rows) do
+        if ns.IsEnchant(r) then
+            local _, prefix = ns.NameParts(ns.RecipeName(r))
+            if prefix then
+                n[prefix] = (n[prefix] or 0) + 1
+                if n[prefix] > top then best, top = prefix, n[prefix] end
+            end
+        end
+    end
+    return best
+end
+
+-- A recipe's name for a row: an enchant without the repeated beginning. `main` is the
+-- beginning its list shares (ns.MainPrefix): an enchant that begins another way keeps the words
+-- that differ as the second value ("Off-Hand" among the shield enchants). Without a list of
+-- one slot (main == false) the second value is the slot's name.
+function ns.ShortName(r, main)
+    local name = ns.RecipeName(r)
+    if not ns.IsEnchant(r) then return name, nil end
+    local rest, prefix = ns.NameParts(name)
+    if not prefix then return name, nil end
+    if main == false or main == nil then return rest, L["SLOT_" .. r.slot:upper()] end
+    if prefix == main then return rest, nil end
+    -- the words of this beginning that the shared one does not start with
+    local own, shared = {}, {}
+    for w in main:gmatch("%S+") do shared[#shared + 1] = w end
+    local i, same = 0, true
+    for w in prefix:gmatch("%S+") do
+        i = i + 1
+        if same and shared[i] == w then else same = false; own[#own + 1] = w end
+    end
+    return rest, (#own > 0) and table.concat(own, " ") or prefix
+end
+
+-- A link for the chat: the made item's, an enchant's spell, a reputation item's own.
+function ns.LinkOf(x)
+    if x.reagents then
+        if x.item > 0 then return itemLink(x.item) end
+        return spellLink(x.spell)
+    end
+    return itemLink(x.item)
+end
+-- Puts the link into the open chat box (Shift-click on a row). The retail client links through
+-- ChatFrameUtil.InsertLink, an older one through ChatEdit_InsertLink.
+function ns.LinkToChat(x)
+    local link = ns.LinkOf(x)
+    if not link then return false end
+    if ChatFrameUtil and ChatFrameUtil.InsertLink then return ChatFrameUtil.InsertLink(link) ~= false end
+    if ChatEdit_InsertLink then return ChatEdit_InsertLink(link) ~= false end
+    return false
+end
+
+-- Lowercase for a search, Cyrillic too (string.lower knows only Latin).
+function ns.Fold(s)
+    s = tostring(s or ""):lower()
+    s = s:gsub("\208([\144-\159])", function(c) return "\208" .. string.char(c:byte() + 32) end)
+    s = s:gsub("\208([\160-\175])", function(c) return "\209" .. string.char(c:byte() - 32) end)
+    return s
+end
+-- The words of a search, folded: nil for an empty one.
+function ns.Words(find)
+    if not find or find == "" then return nil end
+    local out = {}
+    for word in ns.Fold(find):gmatch("%S+") do out[#out + 1] = word end
+    return out[1] and out or nil
+end
+-- Every word (ns.Words) is somewhere in the folded text.
+function ns.HasWords(fold, words)
+    if not words then return true end
+    for _, word in ipairs(words) do
+        if not fold:find(word, 1, true) then return false end
+    end
+    return true
+end
+-- Every word of the search is somewhere in the text.
+function ns.Matches(text, find)
+    local words = ns.Words(find)
+    return words == nil or ns.HasWords(ns.Fold(text), words)
+end
+
+-- Recipes ---------------------------------------------------------------------------------------
+
+-- The faction entry a recipe's pattern asks for, or nil.
+function ns.RecipeRep(r)
+    return r.kind == "rep" and ns.Entry(r.ref) or nil
+end
+
+-- A recipe for this character: known, alt (the profession is on another character that knows
+-- it), noprof, skill (learn), rep (the entry), can (a trainer or a vendor has it now) or hunt
+-- (a drop, a quest or unknown: nothing to wait for).
+function ns.RecipeState(r)
+    -- read once per recipe and kept until a skill or a standing changes
+    local states = ns.Cached("states", function() return {} end, "skills", "rep")
+    local s = states[r.spell]
+    if not s then
+        s = { ns.ReadState(r) }
+        states[r.spell] = s
+    end
+    return s[1], s[2], s[3]
+end
+function ns.ReadState(r)
+    local rank = ns.Rank(r.line)
+    if rank <= 0 then
+        local who, class = ns.AltKnows(r.spell)
+        if who then return "alt", who, class end
+        return "noprof"
+    end
+    if r.kind == "starter" or ns.Learned(r.spell) then return "known" end
+    if rank < r.learn then return "skill", r.learn end
+    local e = ns.RecipeRep(r)
+    if e then
+        if ns.Standing(e.faction).reaction < e.standing then return "rep", e end
+        return "can"
+    end
+    if r.kind == "trainer" or r.kind == "vendor" then return "can" end
+    return "hunt"
+end
+
+local function passes(state, filter)
+    if filter == "miss" then return not ns.GOT[state] end
+    if filter == "can" then return state == "can" end
+    return true
+end
+
+-- The recipes of a profession (line 0: of every profession). opts: slot (a key of Data.slots), filter (ns.FILTERS), find.
+-- Returns the rows (each with state, arg) and the count of each slot before the slot filter.
+-- The last list asked for is kept (a click on a row asks for the same one again).
+function ns.Recipes(line, opts)
+    opts = opts or {}
+    local memo = ns.Cached("recipes", function() return {} end, "skills", "rep", "names")
+    local sig = table.concat({ line, opts.slot or "", opts.filter or "", opts.find or "" }, "|")
+    if memo.sig == sig then return memo.out, memo.slots, memo.total end
+    local out, slots, total = {}, {}, 0
+    local words = ns.Words(opts.find)
+    for i, r in ipairs(ns.lineRows[line] or {}) do
+        local state, arg, arg2 = ns.RecipeState(r)
+        if passes(state, opts.filter) and (not words or ns.HasWords(ns.RecipeFold(r), words)) then
+            slots[r.slot] = (slots[r.slot] or 0) + 1
+            total = total + 1
+            if not opts.slot or opts.slot == r.slot then
+                r.state, r.arg, r.arg2 = state, arg, arg2
+                out[#out + 1] = r
+            end
+        end
+    end
+    memo.sig, memo.out, memo.slots, memo.total = sig, out, slots, total
+    return out, slots, total
+end
+
+-- Once the window showed, the rest of the book is read in the background, a slice a frame
+-- (S.Job): every profession's list, each recipe's state and its name as a search reads it. A
+-- search or "All professions" then finds it done; asked for before that, they read the rest at
+-- once. Nothing of this runs before the window was opened.
+function ns.Warm()
+    local S = ns.Skin
+    local states = ns.Cached("states", function() return {} end, "skills", "rep")
+    if states.warm or not (S and S.Job) or S.JobRunning("treasuryWarm") then return end
+    S.Job("treasuryWarm", function()
+        local lines = ns.Data.lines
+        for i, line in ipairs(lines) do
+            for j, r in ipairs(ns.lineRows[line]) do
+                ns.RecipeState(r)
+                ns.RecipeFold(r)
+                if j % 20 == 0 then S.JobTick((i - 1 + j / #ns.lineRows[line]) / (#lines + 1)) end
+            end
+            S.JobTick(i / (#lines + 1))
+        end
+        local all = ns.lineRows[0]
+        return all and ns.cache.states
+    end, function(done)
+        if done then done.warm = true end
+    end)
+end
+
+-- How a list of recipes is cut into blocks (owner's OK of 2026-11-29): by slot while every slot
+-- shows; one slot of one profession by skill tier; one slot of every profession, and a search
+-- (it looks through every profession), by profession.
+function ns.BlockMode(line, slot, find)
+    if find and find ~= "" then return "line" end
+    if not slot then return "slot" end
+    return line == 0 and "line" or "tier"
+end
+function ns.TierOf(learn)
+    for _, t in ipairs(ns.TIERS) do
+        if learn >= t.from then return t.key end
+    end
+    return ns.TIERS[#ns.TIERS].key
+end
+-- The rows in blocks: { { kind (the mode), key, rows, known, from, to (a tier's skills) }, ... }
+-- in window order; `first` (a profession) leads the blocks by profession. The rows keep their
+-- order inside a block.
+function ns.RecipeBlocks(rows, mode, first)
+    local by, order = {}, {}
+    if mode == "slot" then
+        for _, key in ipairs(ns.Data.slots) do order[#order + 1] = key end
+    elseif mode == "line" then
+        if first and first ~= 0 then order[1] = first end
+        for _, line in ipairs(ns.Data.lines) do
+            if line ~= first then order[#order + 1] = line end
+        end
+    else
+        for i, t in ipairs(ns.TIERS) do
+            order[i] = t.key
+            by[t.key] = { kind = mode, key = t.key, rows = {}, known = 0, from = t.from,
+                          to = ns.TIERS[i - 1] and ns.TIERS[i - 1].from - 1 or nil }
+        end
+    end
+    for _, r in ipairs(rows) do
+        local key = (mode == "slot" and r.slot) or (mode == "line" and r.line) or ns.TierOf(r.learn)
+        local b = by[key]
+        if not b then
+            b = { kind = mode, key = key, rows = {}, known = 0 }
+            by[key] = b
+        end
+        b.rows[#b.rows + 1] = r
+        if ns.GOT[r.state] then b.known = b.known + 1 end
+    end
+    local out = {}
+    for _, key in ipairs(order) do
+        if by[key] and #by[key].rows > 0 then out[#out + 1] = by[key] end
+    end
+    return out
+end
+
+-- The slots a profession's list has, in window order: { { key, count }, ... }.
+function ns.SlotList(slots)
+    local out = {}
+    for _, key in ipairs(ns.Data.slots) do
+        if slots[key] then out[#out + 1] = { key = key, count = slots[key] } end
+    end
+    return out
+end
+
+-- Who sells a pattern to this character: names of the vendors of its side.
+function ns.Vendors(pattern)
+    local out, mine = {}, side()
+    for _, who in ipairs(ns.Data.pat[pattern] or {}) do
+        local name, s = who:match("^(.*)|(%a+)$")
+        if name and (s == "AH" or mine == "" or s:find(mine, 1, true)) then out[#out + 1] = name end
+    end
+    return out
+end
+
+-- Where a recipe comes from: { kind, who, npc (a key of Data.npc), faction, standing, cost, cur }.
+function ns.Source(r)
+    local src = { kind = r.kind }
+    if r.kind == "trainer" then
+        src.cost = r.ref
+    elseif r.kind == "vendor" then
+        local v = ns.Vendors(r.ref)
+        src.who, src.npc = v[1], v[1]
+        src.more = #v - 1
+    elseif r.kind == "rep" then
+        local e = ns.Entry(r.ref)
+        if e then
+            src.faction, src.standing, src.cost, src.cur, src.npc = e.faction, e.standing, e.cost, e.cur, e.npc
+            local n = ns.Data.npc[e.npc]
+            src.who = n and n[1] ~= "" and n[1] or nil
+        end
+    end
+    if src.npc and not ns.Data.npc[src.npc] then src.npc = nil end
+    return src
+end
+
+-- The lines under the game's tooltip of a recipe: its skill levels (the window has no skill
+-- filter: the levels show on the mouse).
+function ns.SkillLines(r)
+    local out = { { L.TIP_LEARN, tostring(r.learn) } }
+    if r.yellow > 0 and r.grey > 0 then
+        out[#out + 1] = { L.TIP_COLORS, L.TIP_COLORS_V:format(r.yellow, math.floor((r.yellow + r.grey) / 2), r.grey) }
+    end
+    local rank = ns.Rank(r.line)
+    if rank > 0 then out[#out + 1] = { L.TIP_YOURS, tostring(rank) } end
+    return out
+end
+
+-- Reputations -----------------------------------------------------------------------------------
+
+-- An item of a faction for this character: known (its recipe), have (in the bags or the bank),
+-- rep (the standing is short), noprof (a pattern of a profession the character lacks),
+-- cost (the currency is short), sold (the faction's officer sells it and the data does not name
+-- the standing, so nobody can say whether this character may buy it) or can.
+function ns.RepState(e)
+    local states = ns.Cached("repStates", function() return {} end, "skills", "rep", "currency", "bags")
+    local s = states[e]
+    if not s then
+        s = ns.ReadRepState(e)
+        states[e] = s
+    end
+    return s
+end
+function ns.ReadRepState(e)
+    if e.spell > 0 then
+        local r = ns.bySpell[e.spell]
+        if ns.Rank(e.line) > 0 and (ns.Learned(e.spell) or (r and r.kind == "starter")) then return "known" end
+    elseif itemCount(e.item) > 0 then
+        return "have"
+    end
+    if e.standing == 0 then return "sold" end
+    local st = ns.Standing(e.faction)
+    if st.reaction < e.standing then return "rep" end
+    if e.spell > 0 and ns.Rank(e.line) <= 0 then return "noprof" end
+    if e.cur > 0 and e.cost > ns.Currency(e.cur).have then return "cost" end
+    return "can"
+end
+
+-- How the factions are grouped and ordered (owner's request of 2026-11-29): the favourites on
+-- top with a star (the trade camp is one until the player takes the star away), then the
+-- factions that sell recipes, the other ones of the world, the battlegrounds' and the cities';
+-- inside a group the one for the highest level first.
+ns.FACTION_GROUPS = { "fav", "craft", "world", "pvp", "city" }
+ns.MAIN_FACTIONS = { [2586] = true, [2587] = true }       -- the trade camps (Craftsman's Writs)
+ns.PVP_FACTIONS = { [729] = true, [730] = true, [509] = true, [510] = true, [889] = true, [890] = true,
+                    [2798] = true, [2799] = true }        -- Alterac, Arathi, Warsong, Darkspear Islands
+ns.CRAFT_MIN = 3                                          -- recipes that make a faction a crafting one
+-- The level a faction is worked on at, where the data cannot tell (an estimate, only for the order).
+ns.FACTION_LEVEL = { [609] = 60, [529] = 60, [576] = 60, [589] = 60, [2765] = 60, [2747] = 60,
+                     [729] = 60, [730] = 60, [509] = 60, [510] = 60, [889] = 60, [890] = 60,
+                     [2827] = 45, [87] = 45, [21] = 45, [92] = 35, [93] = 35, [470] = 25 }
+-- A faction's picture. The game has none per faction, so each one gets a game icon that shows
+-- who they are: a city its crest, Timbermaw a furbolg, Booty Bay a goblin. Every icon is in the
+-- WoW Forever client (checked against the `forever` branch of wow-ui-textures). A new faction of
+-- the data gets its icon here; the test fails on a faction without one.
+local FI = "Interface\\Icons\\"
+ns.FACTION_ICON = {
+    [72] = FI .. "Inv_Misc_Tournaments_Symbol_Human", [47] = FI .. "Inv_Misc_Tournaments_Symbol_Dwarf",
+    [54] = FI .. "Inv_Misc_Tournaments_Symbol_Gnome", [69] = FI .. "Inv_Misc_Tournaments_Symbol_NightElf",
+    [76] = FI .. "Inv_Misc_Tournaments_Symbol_Orc", [81] = FI .. "Inv_Misc_Tournaments_Symbol_Tauren",
+    [530] = FI .. "Inv_Misc_Tournaments_Symbol_Troll", [68] = FI .. "Inv_Misc_Tournaments_Symbol_Scourge",
+    [576] = FI .. "Achievement_Reputation_timbermaw", [21] = FI .. "achievement_Goblinhead",
+    [470] = FI .. "achievement_FemaleGoblinhead", [87] = FI .. "INV_Helmet_66",
+    [92] = FI .. "INV_Misc_Head_Centaur_01", [93] = FI .. "INV_Misc_Foot_Centaur",
+    [589] = FI .. "Ability_Mount_PinkTiger", [529] = FI .. "INV_Misc_Token_ArgentDawn",
+    [609] = FI .. "INV_Misc_Tabard_GuardiansofHyjal", [2765] = FI .. "Achievement_Reputation_GuardiansofCenarius",
+    [2740] = FI .. "Achievement_Reputation_KirinTor", [2787] = FI .. "INV_Misc_Tabard_EarthenRing",
+    [2758] = FI .. "Ability_Druid_CatForm", [2747] = FI .. "INV_10_Misc_WinterpeltFurbolg_Totem",
+    [2827] = FI .. "INV_Misc_Bomb_05", [2586] = FI .. "Achievement_Faction_Craftsman",
+    [2587] = FI .. "Achievement_Faction_Craftsman", [729] = FI .. "INV_Jewelry_FrostwolfTrinket_05",
+    [730] = FI .. "INV_Jewelry_StormPikeTrinket_05", [509] = FI .. "Achievement_BG_winAB",
+    [510] = FI .. "Achievement_BG_winAB", [889] = FI .. "Achievement_BG_winWSG",
+    [890] = FI .. "Achievement_BG_winWSG", [2798] = FI .. "INV_BannerPVP_01", [2799] = FI .. "INV_BannerPVP_02",
+}
+ns.FACTION_ICON_OTHER = FI .. "INV_Misc_Note_02"
+function ns.FactionIcon(id) return ns.FACTION_ICON[id] or ns.FACTION_ICON_OTHER end
+
+-- A faction's level for the order: the table's, else from the skill of the recipes it sells
+-- (300 is level 60), else the top level of the zone its vendor stands in.
+function ns.FactionLevel(id)
+    if ns.FACTION_LEVEL[id] then return ns.FACTION_LEVEL[id] end
+    local top, zone = 0, 0
+    for _, e in ipairs(ns.repRows[id] or {}) do
+        local r = e.spell > 0 and ns.bySpell[e.spell]
+        if r and r.learn > top then top = r.learn end
+        local n = ns.Data.npc[e.npc]
+        if zone == 0 and n and n[2] > 0 and MAP.GetMapLevels then
+            local _, _, _, max = MAP.GetMapLevels(n[2])
+            if type(max) == "number" then zone = max end
+        end
+    end
+    if top > 0 then return math.min(60, math.ceil(top / 5)) end
+    return zone
+end
+
+function ns.FactionGroup(id)
+    if ns.IsFav(id) then return "fav" end
+    if ns.PVP_FACTIONS[id] then return "pvp" end
+    local row = ns.factionRow[id]
+    if row and row[4] == "city" then return "city" end
+    local recipes = 0
+    for _, e in ipairs(ns.repRows[id] or {}) do
+        if e.spell > 0 then recipes = recipes + 1 end
+    end
+    return (ns.MAIN_FACTIONS[id] or recipes >= ns.CRAFT_MIN) and "craft" or "world"
+end
+
+-- The star: the player's own choice, else the trade camp.
+function ns.IsFav(id)
+    local v = ns.db and ns.db.fav and ns.db.fav[id]
+    if v ~= nil then return v end
+    return ns.MAIN_FACTIONS[id] == true
+end
+function ns.SetFav(id, on)
+    ns.db.fav = ns.db.fav or {}
+    ns.db.fav[id] = on and true or false
+    ns.Invalidate()
+    if ns.Refresh then ns.Refresh() end
+end
+
+-- The factions of the player's side, in window order (ns.FACTION_GROUPS, the highest level
+-- first), each with its standing and how many of its items can be taken now.
+function ns.Factions()
+    return ns.Cached("factions", function()
+        local out, mine = {}, side()
+        local place = {}
+        for i, g in ipairs(ns.FACTION_GROUPS) do place[g] = i end
+        for i, f in ipairs(ns.Data.factions) do
+            if f[3] == "" or mine == "" or f[3] == mine then
+                local st = ns.Standing(f[1])
+                local can, n = 0, 0
+                for _, e in ipairs(ns.repRows[f[1]]) do
+                    n = n + 1
+                    if ns.RepState(e) == "can" then can = can + 1 end
+                end
+                out[#out + 1] = { id = f[1], name = st.name, group = ns.FactionGroup(f[1]), reaction = st.reaction,
+                                  earned = st.earned, met = st.met, count = n, can = can,
+                                  level = ns.FactionLevel(f[1]), fav = ns.IsFav(f[1]), at = i,
+                                  icon = ns.FactionIcon(f[1]) }
+            end
+        end
+        table.sort(out, function(a, b)
+            if a.group ~= b.group then return place[a.group] < place[b.group] end
+            if a.level ~= b.level then return a.level > b.level end
+            if a.count ~= b.count then return a.count > b.count end
+            return a.at < b.at
+        end)
+        return out
+    end, "skills", "rep", "currency", "bags")
+end
+
+-- How far a standing's bar is filled, 0..1.
+function ns.StandingShare(reaction, earned)
+    local from, to = ns.REP_AT[reaction], ns.REP_AT[reaction + 1]
+    if not from then return reaction < 4 and 0 or 1 end
+    if not to then return 1 end
+    return math.max(0, math.min(1, (earned - from) / (to - from)))
+end
+
+-- What a faction gives, standing by standing. opts: filter, find, line (only the patterns of
+-- that profession; 0 only what is no pattern). Returns the list for the window (a `head` per
+-- standing with its band: open, next with `need` reputation, or closed; then its items; one
+-- `here` line after the last open standing; last a head 0 with the band `unknown` for the items
+-- whose standing the data does not name), the professions its patterns are of ({ line, count })
+-- and the count shown.
+function ns.Ladder(id, opts)
+    opts = opts or {}
+    local st = ns.Standing(id)
+    local bands, lines, shown = {}, {}, 0
+    for _, e in ipairs(ns.repRows[id] or {}) do
+        e.state = ns.RepState(e)
+        if passes(e.state, opts.filter) and ns.Matches(ns.ItemName(e.item), opts.find) then
+            lines[e.line] = (lines[e.line] or 0) + 1
+            if opts.line == nil or opts.line == e.line then
+                local b = bands[e.standing]
+                if not b then
+                    b = {}
+                    bands[e.standing] = b
+                end
+                b[#b + 1] = e
+                shown = shown + 1
+            end
+        end
+    end
+    local out, marked = {}, false
+    for standing = 4, 8 do
+        local b = bands[standing]
+        if standing > st.reaction and not marked then
+            marked = true
+            out[#out + 1] = { here = true, reaction = st.reaction, earned = st.earned }
+        end
+        if b then
+            local band = (standing <= st.reaction and "open") or (standing == st.reaction + 1 and "next") or "closed"
+            local need = math.max(0, (ns.REP_AT[standing] or 0) - st.earned)
+            out[#out + 1] = { head = standing, band = band, need = need, count = #b }
+            for _, e in ipairs(b) do out[#out + 1] = e end
+        end
+    end
+    if bands[0] then
+        out[#out + 1] = { head = 0, band = "unknown", need = 0, count = #bands[0] }
+        for _, e in ipairs(bands[0]) do out[#out + 1] = e end
+    end
+    local profs = {}
+    for _, line in ipairs(ns.Data.lines) do
+        if lines[line] then profs[#profs + 1] = { line = line, count = lines[line] } end
+    end
+    if lines[0] and #profs > 0 then profs[#profs + 1] = { line = 0, count = lines[0] } end
+    return out, profs, shown
+end
+
+-- World drops ------------------------------------------------------------------------------------
+-- The rare and epic gear that any monster of its level can drop (owner's request of 2026-11-29).
+-- All of it binds when equipped, so it is found, or bought at the auction.
+
+-- An item's name without asking the game for it: the client's once it has the item, else the
+-- data's English one. A list of hundreds of items is sorted and searched by it; the items are
+-- asked for a few at a time (ns.AskDrops).
+function ns.DropName(d)
+    if d.name then return d.name end
+    local name = CI.GetItemNameByID and CI.GetItemNameByID(d.item)
+    if name then
+        d.name = name
+        return name
+    end
+    return ns.Data.names[d.item] or ""
+end
+local function dropFold(d)
+    if d.fold then return d.fold end
+    local fold = ns.Fold(ns.DropName(d))
+    if d.name then d.fold = fold end
+    return fold
+end
+
+-- Asks the client for the world drops it has not loaded, ns.ASK_STEP at a time, and only while
+-- the window shows; a pass that the window's closing cut short goes on when the page shows again.
+ns.ASK_STEP = 20
+function ns.AskDrops()
+    if ns.dropsAsked or ns.dropsAsking then return end
+    local list = drops()
+    local function step()
+        ns.dropsAsking = nil
+        if not (ns.Shown and ns.Shown()) then return end
+        local at, n = ns.dropAt or 1, 0
+        while at <= #list and n < ns.ASK_STEP do
+            local d = list[at]
+            at = at + 1
+            if not d.name and not (CI.GetItemNameByID and CI.GetItemNameByID(d.item)) then
+                ns.Ask(d.item)
+                n = n + 1
+            end
+        end
+        ns.dropAt = at
+        if at > #list then
+            ns.dropsAsked = true
+        else
+            ns.dropsAsking = true
+            C_Timer.After(0.3, step)
+        end
+    end
+    step()
+end
+
+-- A world drop for this character: have (in the bags or the bank) or hunt.
+function ns.DropState(d)
+    local states = ns.Cached("dropStates", function() return {} end, "bags")
+    local s = states[d.item]
+    if not s then
+        s = itemCount(d.item) > 0 and "have" or "hunt"
+        states[d.item] = s
+    end
+    return s
+end
+
+-- "Cloth", "One-Handed Swords": the game's own name of an item type (class * 100 + subclass).
+function ns.TypeName(t)
+    local f = CI.GetItemSubClassInfo or GetItemSubClassInfo
+    local name = f and f(math.floor(t / 100), t % 100)
+    return (type(name) == "string" and name ~= "") and name or L.KIND_GEAR
+end
+-- "Armor", "Weapon": the game's own name of an item class.
+function ns.ClassName(class)
+    local f = CI.GetItemClassInfo or GetItemClassInfo
+    local name = f and f(class)
+    return (type(name) == "string" and name ~= "") and name or L.KIND_GEAR
+end
+-- "Rare", "Epic": the game's own word, else ours.
+function ns.QualityName(q)
+    local g = _G["ITEM_QUALITY" .. q .. "_DESC"]
+    return (type(g) == "string" and g ~= "") and g or L[q == 4 and "Q_EPIC" or "Q_RARE"]
+end
+
+-- The world drops. opts: slot (a key of Data.slots), type (class * 100 + subclass), quality
+-- (3 or 4), find. Returns the rows (each with its state), the count of each slot before the slot
+-- filter, the count of each type before the type filter, and the total before the slot filter.
+-- The last list asked for is kept.
+function ns.Drops(opts)
+    opts = opts or {}
+    local memo = ns.Cached("drops", function() return {} end, "bags", "names")
+    local sig = table.concat({ opts.slot or "", opts.type or "", opts.quality or "", opts.find or "" }, "|")
+    if memo.sig == sig then return memo.out, memo.slots, memo.types, memo.total end
+    local out, slots, types, total = {}, {}, {}, 0
+    local words = ns.Words(opts.find)
+    for _, d in ipairs(drops()) do
+        if (not opts.quality or d.quality == opts.quality) and (not words or ns.HasWords(dropFold(d), words)) then
+            local inSlot = not opts.slot or opts.slot == d.slot
+            local inType = not opts.type or opts.type == d.type
+            if inType then
+                slots[d.slot] = (slots[d.slot] or 0) + 1
+                total = total + 1
+            end
+            if inSlot then types[d.type] = (types[d.type] or 0) + 1 end
+            if inSlot and inType then
+                d.state = ns.DropState(d)
+                out[#out + 1] = d
+            end
+        end
+    end
+    memo.sig, memo.out, memo.slots, memo.types, memo.total = sig, out, slots, types, total
+    return out, slots, types, total
+end
+
+-- The types a list has, in window order: { { type, count }, ... }.
+function ns.DropTypes(types)
+    local out, seen = {}, {}
+    for _, t in ipairs(ns.TYPE_ORDER) do
+        seen[t] = true
+        if types[t] then out[#out + 1] = { type = t, count = types[t] } end
+    end
+    -- a type the table does not know yet still shows, last
+    local rest = {}
+    for t in pairs(types) do
+        if not seen[t] then rest[#rest + 1] = t end
+    end
+    table.sort(rest)
+    for _, t in ipairs(rest) do out[#out + 1] = { type = t, count = types[t] } end
+    return out
+end
+
+-- How the list of world drops is cut into blocks: by slot while every slot shows (and for a
+-- search); one slot by item type; one slot of one type, or a slot whose items are of one type
+-- (necks, rings), by level band.
+function ns.DropMode(slot, kind, find, rows)
+    if (find and find ~= "") or not slot then return "slot" end
+    if kind then return "level" end
+    local first
+    for _, d in ipairs(rows or {}) do
+        if first and d.type ~= first then return "type" end
+        first = d.type
+    end
+    return "level"
+end
+function ns.BandOf(level)
+    for _, from in ipairs(ns.LEVEL_BANDS) do
+        if level >= from then return from end
+    end
+    return ns.LEVEL_BANDS[#ns.LEVEL_BANDS]
+end
+-- The rows in blocks: { { kind (the mode), key, rows, have, from, to (a band's levels) }, ... }
+-- in window order. The rows keep their order inside a block.
+function ns.DropBlocks(rows, mode)
+    local by, order = {}, {}
+    if mode == "slot" then
+        for _, key in ipairs(ns.Data.slots) do order[#order + 1] = key end
+    elseif mode == "type" then
+        for _, t in ipairs(ns.TYPE_ORDER) do order[#order + 1] = t end
+    else
+        for i, from in ipairs(ns.LEVEL_BANDS) do
+            order[i] = from
+            by[from] = { kind = mode, key = from, rows = {}, have = 0, from = from,
+                         to = ns.LEVEL_BANDS[i - 1] and ns.LEVEL_BANDS[i - 1] - 1 or ns.MAX_LEVEL }
+        end
+    end
+    for _, d in ipairs(rows) do
+        local key = (mode == "slot" and d.slot) or (mode == "type" and d.type) or ns.BandOf(d.level)
+        local b = by[key]
+        if not b then
+            b = { kind = mode, key = key, rows = {}, have = 0 }
+            by[key] = b
+            if mode == "type" and not ns.TYPE_ICON[key] then order[#order + 1] = key end
+        end
+        b.rows[#b.rows + 1] = d
+        if d.state == "have" then b.have = b.have + 1 end
+    end
+    local out = {}
+    for _, key in ipairs(order) do
+        if by[key] and #by[key].rows > 0 then out[#out + 1] = by[key] end
+    end
+    return out
+end
+
+-- Prices ----------------------------------------------------------------------------------------
+-- What a craft costs and what the auction asks (owner's request of 2026-11-29). Prices come only
+-- through the skin's reader (S.AuctionPrice), and nothing here shows without a price addon.
+
+function ns.HasPrices()
+    local S = ns.Skin
+    return (S and S.HasPrices and S.HasPrices()) and true or false
+end
+local function auction(id)
+    local S = ns.Skin
+    if not (id and id > 0 and S and S.AuctionPrice) then return nil end
+    local price = S.AuctionPrice(id)
+    return (type(price) == "number" and price > 0) and price or nil
+end
+ns.AuctionPrice = auction
+-- What a vendor asks for a trade supply (Data.vend): four times what he pays for it.
+local function vendorBuy(id)
+    if not (ns.Data.vend and ns.Data.vend[id]) then return nil end
+    local f = CI.GetItemInfo or GetItemInfo
+    if not f then return nil end
+    local sell = select(11, f(id))
+    return (type(sell) == "number" and sell > 0) and sell * 4 or nil
+end
+-- One reagent's price in copper and where it is from ("vendor" or "auction"); nil without one.
+function ns.ReagentPrice(id)
+    local v = vendorBuy(id)
+    if v then return v, "vendor" end
+    local a = auction(id)
+    if a then return a, "auction" end
+    return nil
+end
+-- What one craft of a recipe costs in reagents: { total, priced, missing, rows = { { id, n,
+-- unit, how } } }. `missing` counts the reagents nobody has a price for, which the total leaves
+-- out. nil without a price addon or for a recipe without reagents.
+function ns.CraftCost(r)
+    if not (r and r.reagents and r.reagents[1]) or not ns.HasPrices() then return nil end
+    local out = { total = 0, priced = 0, missing = 0, rows = {} }
+    for i, m in ipairs(r.reagents) do
+        local unit, how = ns.ReagentPrice(m[1])
+        out.rows[i] = { id = m[1], n = m[2], unit = unit, how = how }
+        if unit then
+            out.total = out.total + unit * m[2]
+            out.priced = out.priced + 1
+        else
+            out.missing = out.missing + 1
+        end
+    end
+    return out
+end
+-- What the auction asks for the thing itself: `item` the made item (or the reputation item),
+-- `recipe` the pattern that teaches it. nil when the auction has neither, or without a price addon.
+function ns.AuctionOf(x)
+    if not x or not ns.HasPrices() then return nil end
+    local out = {}
+    if x.reagents then
+        out.item = auction(x.item)
+        if x.kind ~= "trainer" and x.kind ~= "starter" and type(x.ref) == "number" then out.recipe = auction(x.ref) end
+    elseif x.spell > 0 then
+        -- a pattern a faction sells: the pattern, and what its recipe makes
+        local r = ns.bySpell[x.spell]
+        out.recipe = auction(x.item)
+        out.item = r and auction(r.item) or nil
+    else
+        out.item = auction(x.item)
+    end
+    if not (out.item or out.recipe) then return nil end
+    return out
+end
+
+-- Places ----------------------------------------------------------------------------------------
+
+-- Where an NPC of the data stands: { who, map (a uiMapID) or zone (an area's name), x, y }.
+function ns.Spot(key)
+    local n = key and ns.Data.npc[key]
+    if not n then return nil end
+    local spot = { who = n[1], x = n[3], y = n[4] }
+    if n[2] > 0 then
+        spot.map = n[2]
+        local info = MAP.GetMapInfo and MAP.GetMapInfo(n[2])
+        spot.zone = info and info.name or nil
+    else
+        local name = MAP.GetAreaInfo and MAP.GetAreaInfo(-n[2])
+        spot.zone = (type(name) == "string" and name ~= "") and name or nil
+    end
+    return spot
+end
+
+-- Opens the world map, out of combat only, through the game's own event (an addon's own
+-- OpenWorldMap taints the map's pins).
+function ns.OpenMap(id)
+    if not id or (InCombatLockdown and InCombatLockdown()) then return false end
+    if MAP.OpenWorldMap then
+        MAP.OpenWorldMap(id)
+    elseif OpenWorldMap then
+        OpenWorldMap(id)
+    else
+        return false
+    end
+    if ns.BehindMap then ns.BehindMap() end
+    return true
+end
+
+local KALIMDOR, EASTERN, COSMIC = 1414, 1415, 946
+local mapOfZone
+function ns.SetPin(spot, open)
+    if not (spot and MAP.SetUserWaypoint and UiMapPoint) then return false end
+    local id = spot.map
+    if not id and spot.zone and MAP.GetMapChildrenInfo then
+        if not mapOfZone then
+            mapOfZone = {}
+            for _, c in ipairs({ KALIMDOR, EASTERN, COSMIC }) do
+                for _, m in ipairs(MAP.GetMapChildrenInfo(c, nil, true) or {}) do
+                    if m.name and not mapOfZone[m.name] then mapOfZone[m.name] = m.mapID end
+                end
+            end
+        end
+        id = mapOfZone[spot.zone]
+    end
+    if not id then return false end
+    MAP.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(id, spot.x / 100, spot.y / 100))
+    if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
+    if TomTom and TomTom.AddWaypoint then
+        TomTom:AddWaypoint(id, spot.x / 100, spot.y / 100, { title = spot.who, from = "Gulli-Treasury" })
+    end
+    if open then ns.OpenMap(id) end
+    return true
+end
+
+function ns.WowheadURL(kind, id)
+    return "https://www.wowhead.com/forever/" .. kind .. "=" .. id
+end
+
+-- The wish list ---------------------------------------------------------------------------------
+-- A wish is a recipe ("s<spell>") or an item ("i<item>": what a faction sells, or a world drop);
+-- a pattern a faction sells is the wish of its recipe, so it is one wish from either page.
+
+function ns.WishKey(x)
+    if x.spell and x.spell > 0 then return "s" .. x.spell end
+    return "i" .. x.item
+end
+function ns.Wished(x) return ns.cdb ~= nil and ns.cdb.want[ns.WishKey(x)] ~= nil end
+function ns.SetWish(x, on)
+    local key = ns.WishKey(x)
+    ns.cdb.want[key] = on and (ns.cdb.want[key] or time()) or nil
+    ns.Invalidate()
+    if ns.Refresh then ns.Refresh() end
+end
+
+ns.WISH_GROUPS = { "can", "grow", "hunt", "got" }
+local WISH_GROUP = { can = "can", skill = "grow", rep = "grow", noprof = "grow", cost = "grow", alt = "grow",
+                     hunt = "hunt", sold = "hunt", known = "got", have = "got" }
+
+-- The wishes in groups: what can be taken now, what waits for skill or reputation, what must be
+-- found, what the character has by now. Returns the list (a `head` per group) and the counts.
+function ns.Wishes()
+    local by, counts = {}, {}
+    for key in pairs(ns.cdb and ns.cdb.want or {}) do
+        local kind, id = key:match("^(%a)(%d+)$")
+        id = tonumber(id)
+        local w
+        if kind == "s" and ns.bySpell[id] then
+            local r = ns.bySpell[id]
+            local state, arg, arg2 = ns.RecipeState(r)
+            w = { recipe = r, state = state, arg = arg, arg2 = arg2, name = ns.RecipeName(r), key = key }
+        elseif kind == "i" and ns.Entry(id) then
+            local e = ns.Entry(id)
+            w = { entry = e, state = ns.RepState(e), name = ns.ItemName(id), key = key }
+        elseif kind == "i" and ns.Drop(id) then
+            local d = ns.Drop(id)
+            w = { entry = d, state = ns.DropState(d), name = ns.ItemName(id), key = key }
+        end
+        if w then
+            local g = WISH_GROUP[w.state] or "hunt"
+            by[g] = by[g] or {}
+            by[g][#by[g] + 1] = w
+            counts[g] = (counts[g] or 0) + 1
+        end
+    end
+    local out, total = {}, 0
+    for _, g in ipairs(ns.WISH_GROUPS) do
+        if by[g] then
+            table.sort(by[g], function(a, b) return a.name < b.name end)
+            out[#out + 1] = { head = g, count = #by[g] }
+            for _, w in ipairs(by[g]) do out[#out + 1] = w end
+            total = total + #by[g]
+        end
+    end
+    return out, counts, total
+end
+
+-- The hub's home line: what of the wish list can be taken now.
+function ns.Summary()
+    if not ns.cdb or not next(ns.cdb.want) then return nil end
+    local _, counts, total = ns.Wishes()
+    local can = counts.can or 0
+    if can > 0 then
+        return L.SUM_CAN:format(can), ns.ICON, { tone = "good", value = tostring(can), label = L.SUM_CAN_LABEL }
+    end
+    local left = total - (counts.got or 0)
+    if left <= 0 then return nil end
+    return L.SUM_WANT:format(left), ns.ICON, { quiet = true }
+end
+
+function ns.SetPref(key, value)
+    ns.db[key] = value
+    if ns.Refresh then ns.Refresh() end
+end
+
+function ns.Reset()
+    for k, v in pairs(ns.DEFAULTS) do ns.db[k] = v end
+    ns.cdb.want = {}
+    ns.db.fav = nil
+    ns.Invalidate()
+    if ns.Refresh then ns.Refresh() end
+end
+
+function ns.Slash(msg)
+    msg = strtrim(msg or ""):lower()
+    if msg == "reset" then
+        ns.Reset()
+        print(L.CHAT_RESET)
+        return
+    end
+    ns.Toggle()
+    if ns.ShowPage and ns.PAGES and ns.PAGES[msg] then ns.ShowPage(msg) end
+end
+
+-- Events ----------------------------------------------------------------------------------------
+
+-- What each event changes (ns.TOPICS). Events come in bursts: one redraw, a moment after the
+-- last one, and only while the window shows; a closed window reads again when it opens.
+local TOPIC = { SKILL_LINES_CHANGED = "skills", NEW_RECIPE_LEARNED = "skills", TRADE_SKILL_LIST_UPDATE = "skills",
+                BAG_UPDATE_DELAYED = "bags", GET_ITEM_INFO_RECEIVED = "names" }
+local UNSURE = { UPDATE_FACTION = "rep", CURRENCY_DISPLAY_UPDATE = "currency" }
+local function later(event)
+    if UNSURE[event] then
+        ns.unsure = ns.unsure or {}
+        ns.unsure[UNSURE[event]] = true
+    else
+        ns.Invalidate(TOPIC[event])
+        ns.redraw = true
+    end
+    if not (ns.Shown and ns.Shown()) then
+        ns.redraw = nil
+        return
+    end
+    if ns.pending then return end
+    ns.pending = true
+    C_Timer.After(0.5, function()
+        ns.pending = nil
+        -- a reputation or a currency we do not show moved: nothing to draw
+        local moved = ns.Settle()
+        if not (moved or ns.redraw) then return end
+        ns.redraw = nil
+        if ns.Refresh then ns.Refresh() end
+    end)
+end
+ns.Later = later
+
+local EVENTS = { "PLAYER_ENTERING_WORLD", "SKILL_LINES_CHANGED", "NEW_RECIPE_LEARNED", "TRADE_SKILL_LIST_UPDATE",
+                 "UPDATE_FACTION", "CURRENCY_DISPLAY_UPDATE", "BAG_UPDATE_DELAYED", "GET_ITEM_INFO_RECEIVED" }
+
+local f = CreateFrame("Frame")
+f:RegisterEvent("ADDON_LOADED")
+f:SetScript("OnEvent", function(self, event, a1, a2)
+    if event == "ADDON_LOADED" then
+        if a1 ~= ADDON then return end
+        GulliTreasuryDB = GulliTreasuryDB or {}
+        GulliTreasuryCharDB = GulliTreasuryCharDB or {}
+        ns.db, ns.cdb = GulliTreasuryDB, GulliTreasuryCharDB
+        for k, v in pairs(ns.DEFAULTS) do
+            if ns.db[k] == nil then ns.db[k] = v end
+        end
+        ns.db.chars = ns.db.chars or {}
+        ns.cdb.want = ns.cdb.want or {}
+        for _, e in ipairs(EVENTS) do
+            local ok = not (C_EventUtils and C_EventUtils.IsEventValid) or C_EventUtils.IsEventValid(e)
+            if ok then pcall(self.RegisterEvent, self, e) end
+        end
+        return
+    end
+    if event == "PLAYER_ENTERING_WORLD" then
+        ns.MergeRealmless()
+        later()
+    elseif event == "GET_ITEM_INFO_RECEIVED" then
+        if ns.OnItemInfo(a1, a2) then later(event) end
+    else
+        later(event)
+    end
+end)
+
+SLASH_GULLITREASURY1 = "/gtr"
+SLASH_GULLITREASURY2 = "/treasury"
+SlashCmdList.GULLITREASURY = function(msg) ns.Slash(msg) end
+
+function GulliTreasury_Toggle() ns.Toggle() end
+
+-- With the hub: its row and button there; alone: its own minimap button (Skin.lua).
+do
+    local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
+    register({
+        key = "Treasury",
+        icon = ns.ICON,
+        slash = "/gtr",
+        open = function() ns.Toggle() end,
+        window = function() return ns.Window and ns.Window() end,
+        summary = function() return ns.Summary() end,
+        reset = function() ns.Reset() end,
+    })
+end

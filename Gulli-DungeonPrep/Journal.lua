@@ -74,37 +74,70 @@ function ns.DisplayOf(row)
     return ns.SeenModel(row[1]) or 0
 end
 
+-- The hidden model sits on the screen (a model off the screen never loads), and the game loads
+-- a unit's model a moment after SetUnit: GetDisplayInfo is 0 until then, so it is asked again
+-- after ns.MODEL_WAIT seconds, up to ns.MODEL_TRIES times, while the unit is still that NPC.
+ns.MODEL_WAIT, ns.MODEL_TRIES = 0.4, 6
 local reader
-local function readDisplay(unit)
-    if not reader then
-        local ok, m = pcall(CreateFrame, "PlayerModel", nil, UIParent)
-        if not ok or type(m) ~= "table" then return nil end
-        reader = m
-        if m.SetSize then m:SetSize(2, 2) end
-        if m.SetAlpha then m:SetAlpha(0) end
-        if m.SetPoint then m:SetPoint("TOPLEFT", UIParent, "BOTTOMRIGHT", 10, -10) end
-    end
-    if not (reader.SetUnit and reader.GetDisplayInfo) then return nil end
-    if not pcall(reader.SetUnit, reader, unit) then return nil end
+local function newReader()
+    if reader then return reader end
+    local ok, m = pcall(CreateFrame, "PlayerModel", nil, UIParent)
+    if not ok or type(m) ~= "table" then return nil end
+    reader = m
+    if m.SetSize then m:SetSize(4, 4) end
+    if m.SetAlpha then m:SetAlpha(0) end
+    if m.EnableMouse then m:EnableMouse(false) end
+    if m.SetPoint then m:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 0, 0) end
+    return m
+end
+local function displayNow()
+    if not (reader and reader.GetDisplayInfo) then return nil end
     local fine, id = pcall(reader.GetDisplayInfo, reader)
-    if reader.ClearModel then pcall(reader.ClearModel, reader) end
     if not fine or type(id) ~= "number" or secret(id) or id <= 0 then return nil end
     return id
+end
+
+local function npcIn(unit)
+    local guid = UnitGUID(unit)
+    if secret(guid) then return nil end
+    return ns.NpcOf(guid)
+end
+
+local reading   -- the NPC the hidden model is loading now
+local function keep(npc, id)
+    db("models")[npc] = id
+    reading = nil
+    if reader and reader.ClearModel then pcall(reader.ClearModel, reader) end
+    if ns.Refresh then ns.Refresh() end
 end
 
 -- Notes the model of a boss in `unit` (target, mouseover, a nameplate, boss1..) once, when the
 -- data lacks it. Behind the learn switch, like the kills.
 function ns.NoteModel(unit)
     if type(unit) ~= "string" or not ns.Get("learn") or not UnitGUID then return end
-    local guid = UnitGUID(unit)
-    if secret(guid) then return end
-    local npc = ns.NpcOf(guid)
+    local npc = npcIn(unit)
     local x = npc and npcIndex()[npc]
-    if not x or (x.row[6] or 0) > 0 or ns.SeenModel(npc) then return end
-    local id = readDisplay(unit)
-    if not id then return end
-    db("models")[npc] = id
-    if ns.Refresh then ns.Refresh() end
+    if not x or (x.row[6] or 0) > 0 or ns.SeenModel(npc) or reading == npc then return end
+    local m = newReader()
+    if not (m and m.SetUnit and m.GetDisplayInfo) then return end
+    if m.Show then m:Show() end
+    if not pcall(m.SetUnit, m, unit) then return end
+    local id = displayNow()
+    if id then keep(npc, id) return end
+    if not (C_Timer and C_Timer.After) then return end
+    reading = npc
+    local tries = 0
+    local function again()
+        if reading ~= npc then return end
+        id = displayNow()
+        if id then keep(npc, id) return end
+        tries = tries + 1
+        if tries >= ns.MODEL_TRIES then reading = nil return end
+        -- The model may have been dropped: set it again while the unit still is that NPC.
+        if npcIn(unit) == npc then pcall(m.SetUnit, m, unit) end
+        C_Timer.After(ns.MODEL_WAIT, again)
+    end
+    C_Timer.After(ns.MODEL_WAIT, again)
 end
 
 -- The player's own numbers for one boss: kills, and drops by item.

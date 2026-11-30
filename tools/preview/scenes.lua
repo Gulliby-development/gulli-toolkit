@@ -330,8 +330,20 @@ S.toolkit.minimap = {
 
 S.merchant = { default = {
     spec = { slots = { { 0, 1, 10, 3, 0 }, { 0, 2, 11, 1, 0 }, { 0, 4, 13, 1, 0 } },
-             prices = { [10] = 125, [11] = 4210, [13] = 80 }, db = { sell = true, repair = true, guild = false } },
-    open = function(ns) ns.atVendor = true; ns.Toggle() end,
+             prices = { [10] = 125, [11] = 4210, [13] = 80 }, db = { sell = true, repair = true, guild = false,
+             visits = {
+                 { at = 1700000000 - 720, who = "Kaylee Fizzbang", sold = 9, value = 13420, repair = 4810 },
+                 { at = 1700000000 - 7600, who = "Grubb", sold = 4, value = 2150, repair = 0 },
+                 { at = 1700000000 - 26000, who = "Innkeeper Gryshka", sold = 0, value = 0, repair = 1290 },
+                 { at = 1700000000 - 180000, who = "Zarena Cromwind", sold = 14, value = 32030, repair = 7610 } },
+             total = { visits = 41, sold = 310, value = 1286400, repair = 241000 } } },
+    open = function(ns, W)
+        W.now = 1700000000
+        local dur = { [1] = { 54, 60 }, [5] = { 31, 100 }, [7] = { 70, 75 }, [16] = { 80, 105 } }
+        GetInventoryItemDurability = function(slot) local d = dur[slot]; if d then return d[1], d[2] end end
+        ns.session.sold, ns.session.value, ns.session.repair = 9, 13420, 4810
+        ns.atVendor = true; ns.Toggle()
+    end,
 }, always = {
     -- the "always sell" tab: the list with the place to drop an item
     spec = { slots = { { 0, 1, 10, 3, 0 }, { 0, 2, 11, 1, 0 }, { 0, 4, 13, 1, 0 } },
@@ -1881,6 +1893,68 @@ S.fishing = { default = { spec = { interact = "F", skill = { 187, 225 } },
     steps = { spec = { interact = "F", skill = { 187, 225 } },
               open = function(ns, W) ns.Toggle(); fiPlay(ns, W); ns.howto = true; ns.Refresh() end } }
 
+-- Simple Macros: the one panel. Every spell of the templates has a name and an icon from
+-- tools/preview/simplemacros.lua, in the preview's language. A shadow priest who lacks a few
+-- spells and changed one macro; another class to look at; one kind, one state, the text of a
+-- macro, a sequence, a search with no hit, and the classes with the longest lists.
+local smData = dofile("tools/preview/simplemacros.lua")
+local smNames = smData.names[os.getenv("LOCALE") or "enUS"] or smData.names.enUS
+local SM_FORMS = { WARRIOR = { 2457, 71, 2458 }, DRUID = { 9634, 1066, 768, 783 }, ROGUE = { 1784 }, PRIEST = { 15473 } }
+local function smSpec(class, points, lacks)
+    local skip, known = {}, {}
+    for _, id in ipairs(lacks or {}) do skip[id] = true end
+    for id in pairs(smData.icons) do if not skip[id] then known[#known + 1] = id end end
+    return { class = class, level = 60, points = points, names = smNames, icons = smData.icons, known = known,
+             forms = SM_FORMS[class] }
+end
+local smPriest = smSpec("PRIEST", { 5, 0, 46 }, { 47540, 10060, 6346, 32379 })
+-- the player rewrote one macro and turned a few more on
+local function smOpen(change)
+    return function(ns, W, R)
+        local m = W.Macro(ns.cdb.made.PRI_PAIN and ns.cdb.made.PRI_PAIN.name or "")
+        if m then m.body = m.body .. "\n/petattack" end
+        for _, key in ipairs({ "PRI_SHIELD", "PRI_SILENCE", "PRI_OPENER" }) do ns.SetOn(key, true) end
+        ns.Toggle()
+        if change then change(ns, W, R) end
+        ns.Refresh()
+    end
+end
+local function smPage(i) return function(ns) local _, ui = ns.Parts(); ui.page = i end end
+S.simplemacros = {
+    default = { spec = smPriest, open = smOpen(function(ns) ns.Select("PRI_FLAY") end) },
+    other = { spec = smPriest, open = smOpen(function(ns) ns.SetView("DRUID"); ns.Select("DRU_NS") end) },
+    kind = { spec = smPriest, open = smOpen(function(ns) ns.SetFilter("kind", "h"); ns.Select("PRI_HEAL") end) },
+    state = { spec = smPriest, open = smOpen(function(ns) ns.SetFilter("state", "on") end) },
+    role = { spec = smPriest, open = smOpen(function(ns) ns.SetFilter("role", "h"); ns.Select("PRI_FORT") end) },
+    text = { spec = smPriest, open = smOpen(function(ns) ns.Select("PRI_SILENCE"); smPage(2)(ns) end) },
+    sequence = { spec = smPriest, open = smOpen(function(ns) ns.Select("PRI_OPENER") end) },
+    lock = { spec = smPriest, open = smOpen(function(ns) ns.Select("PRI_FEARWARD") end) },
+    trinket = { spec = smPriest, open = smOpen(function(ns) ns.SetFilter("kind", "u"); ns.Select("ALL_TRINKET1") end) },
+    edited = { spec = smPriest, open = smOpen(function(ns) ns.Select("PRI_PAIN") end) },
+    empty = { spec = smPriest, open = smOpen(function(ns) ns.SetFilter("find", "zzz") end) },
+    druid = { spec = smSpec("DRUID", { 0, 46, 5 }), open = function(ns) ns.Toggle(); ns.Select("DRU_CLEANSE"); ns.Refresh() end },
+    warrior = { spec = smSpec("WARRIOR", { 0, 5, 46 }), open = function(ns) ns.Toggle(); ns.Select("WAR_CHARGE"); ns.Refresh() end },
+    pick = { spec = smSpec("WARLOCK", { 30, 0, 21 }), open = function(ns) ns.Toggle(); ns.Select("WLK_CURSE"); ns.Refresh() end },
+    paladin = { spec = smSpec("PALADIN", { 31, 20, 0 }), open = function(ns) ns.Toggle(); ns.Select("PAL_BLESS"); ns.Refresh() end },
+    -- a macro with a key and targets of its own, and the settings for all macros behind the gear
+    own = { spec = smPriest, open = smOpen(function(ns)
+        ns.SetOpt("PRI_SILENCE", "mod", "ctrl")
+        ns.SetOpt("PRI_SILENCE", "mouse", false)
+        ns.Select("PRI_SILENCE")
+    end) },
+    focus = { spec = smPriest, open = smOpen(function(ns) ns.Select("PRI_SILENCE") end) },
+    heal = { spec = smPriest, open = smOpen(function(ns)
+        ns.SetOpt("PRI_FLASH", "self", false)
+        ns.Select("PRI_FLASH")
+    end) },
+    settings = { spec = smPriest, open = smOpen(function(ns)
+        ns.SetOpt("PRI_SILENCE", "mod", "ctrl")
+        ns.SetOpt("PRI_FLASH", "self", false)
+        ns.OpenSettings(true)
+    end) },
+    hunter = { spec = smSpec("HUNTER", { 0, 46, 5 }), open = function(ns) ns.Toggle(); ns.Select("HUN_HYBRID"); ns.Refresh() end },
+}
+
 -- Worth It: a level 20 hunter in Westfall with small bags, one chain in the log.
 local wiNames = { [1537] = "Old Blanchy's Feed Pouch", [3343] = "Captain Sander's Booty Bag", [1729] = "Gunnysack of the Night Watch",
     [3604] = "Bandolier of the Night Watch", [3605] = "Quiver of the Night Watch", [918] = "Deviate Hide Pack",
@@ -2263,5 +2337,171 @@ S.craftsmanswrit = { default = { spec = wrSpec(), open = wrOpen(1) },
     history = { spec = wrSpec(), open = wrOpen(4) },
     settings = { spec = wrSpec(), open = wrOpen(5) },
     settings_ru = { spec = wrSpec("ruRU"), open = wrOpen(5) } }
+
+-- Treasury: a tailor and enchanter, Friendly with the trade camp. The fake client names a recipe
+-- "Spell<id>"; the names of tools/preview/.cache/treasury-names.lua show when that file is there.
+local function trSpec(locale)
+    return { locale = locale, level = 48, class = "MAGE", faction = "Alliance",
+             profs = { [197] = 225, [333] = 180 },
+             rep = { [2586] = { 5, 4200 }, [609] = { 4, 1200 }, [529] = { 6, 9800 }, [730] = { 6, 14000 },
+                     [890] = { 6, 9800 }, [509] = { 5, 4000 } },
+             currency = { [3402] = 640 }, items = { [2589] = 40, [2592] = 12 } }
+end
+-- The game's own words for the item types of the world drops: { armour, weapon, type -> name }.
+local TR_TYPES = {
+    en = { "Armor", "Weapon", { [401] = "Cloth", [402] = "Leather", [403] = "Mail", [404] = "Plate", [406] = "Shields",
+        [400] = "Miscellaneous", [407] = "Librams", [408] = "Idols", [409] = "Totems", [200] = "One-Handed Axes",
+        [201] = "Two-Handed Axes", [202] = "Bows", [203] = "Guns", [204] = "One-Handed Maces",
+        [205] = "Two-Handed Maces", [206] = "Polearms", [207] = "One-Handed Swords", [208] = "Two-Handed Swords",
+        [210] = "Staves", [213] = "Fist Weapons", [215] = "Daggers", [216] = "Thrown", [218] = "Crossbows",
+        [219] = "Wands" } },
+    ruRU = { "Доспехи", "Оружие", { [401] = "Ткань", [402] = "Кожа", [403] = "Кольчуга", [404] = "Латы", [406] = "Щиты",
+        [400] = "Разное", [407] = "Манускрипты", [408] = "Идолы", [409] = "Тотемы", [200] = "Одноручные топоры",
+        [201] = "Двуручные топоры", [202] = "Луки", [203] = "Огнестрельное", [204] = "Одноручное дробящее",
+        [205] = "Двуручное дробящее", [206] = "Древковое", [207] = "Одноручные мечи", [208] = "Двуручные мечи",
+        [210] = "Посохи", [213] = "Кистевое", [215] = "Кинжалы", [216] = "Метательное", [218] = "Арбалеты",
+        [219] = "Жезлы" } },
+    deDE = { "Rüstung", "Waffe", { [401] = "Stoff", [402] = "Leder", [403] = "Schwere Rüstung", [404] = "Platte",
+        [406] = "Schilde", [400] = "Verschiedenes", [407] = "Buchbände", [408] = "Götzen", [409] = "Totems",
+        [200] = "Einhandäxte", [201] = "Zweihandäxte", [202] = "Bogen", [203] = "Schusswaffen",
+        [204] = "Einhandstreitkolben", [205] = "Zweihandstreitkolben", [206] = "Stangenwaffen",
+        [207] = "Einhandschwerter", [208] = "Zweihandschwerter", [210] = "Stäbe", [213] = "Faustwaffen",
+        [215] = "Dolche", [216] = "Wurfwaffen", [218] = "Armbrüste", [219] = "Zauberstäbe" } },
+    zhCN = { "护甲", "武器", { [401] = "布甲", [402] = "皮甲", [403] = "锁甲", [404] = "板甲", [406] = "盾牌",
+        [400] = "其它", [407] = "圣契", [408] = "神像", [409] = "图腾", [200] = "单手斧", [201] = "双手斧",
+        [202] = "弓", [203] = "枪械", [204] = "单手锤", [205] = "双手锤", [206] = "长柄武器", [207] = "单手剑",
+        [208] = "双手剑", [210] = "法杖", [213] = "拳套", [215] = "匕首", [216] = "投掷武器", [218] = "弩",
+        [219] = "魔杖" } },
+}
+local function trOpen(page, more)
+    return function(ns, W)
+        local types = TR_TYPES[GetLocale()] or TR_TYPES.en
+        C_Item.GetItemClassInfo = function(class) return class == 4 and types[1] or types[2] end
+        C_Item.GetItemSubClassInfo = function(class, sub) return types[3][class * 100 + sub] end
+        local ok, names = pcall(dofile, "tools/preview/.cache/treasury-names.lua")
+        if ok and type(names) == "table" then
+            C_Spell.GetSpellName = function(id) return names[id] or ("Spell" .. id) end
+        end
+        -- the data's own English names in place of the fake client's "Item<id>" and "Faction<id>"
+        C_Item.GetItemNameByID = function(id) return ns.Data.names[id] or (ok and names["i" .. id]) or ("Item" .. id) end
+        local real = C_Reputation.GetFactionDataByID
+        C_Reputation.GetFactionDataByID = function(id)
+            local d = real(id)
+            if d and ns.factionRow[id] then d.name = ns.factionRow[id][2] end
+            return d
+        end
+        C_CurrencyInfo.GetCurrencyInfo = function(id) return { quantity = W.currency[id] or 0, name = "Merchant's Favor" } end
+        C_Map.GetMapInfo = function(id) return { mapType = 3, name = id == 1433 and "Redridge Mountains" or ("Map" .. id) } end
+        -- a price addon with a price for most items, and what a vendor pays, so the panel shows its sums
+        Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function(_, id)
+            if id % 11 == 0 then return nil end
+            return (id % 97 + 3) * 137
+        end } } }
+        local info = C_Item.GetItemInfo
+        C_Item.GetItemInfo = function(id)
+            local name, link = info(id)
+            -- no level: the data's own shows, as for an item the client has not loaded
+            return name, link, 1, 1, 0, "", "", 20, "", 1, (id % 40 + 1) * 25
+        end
+        for i, r in ipairs(ns.lineRows[197]) do
+            if r.learn <= 225 and i % 3 ~= 0 then W.known[r.spell] = true end
+        end
+        ns.Toggle()
+        ns.ShowPage(page)
+        if more then more(ns) end
+    end
+end
+local function trWish(ns)
+    local n = 0
+    for _, r in ipairs(ns.lineRows[197]) do
+        if n < 9 and r.learn > 150 and r.learn < 290 then
+            ns.cdb.want[ns.WishKey(r)] = 1
+            n = n + 1
+        end
+    end
+    -- and two world drops
+    for _, id in ipairs({ 871, 873 }) do
+        if ns.Drop(id) then ns.cdb.want["i" .. id] = 1 end
+    end
+    ns.Invalidate()
+    ns.Refresh()
+end
+local function trPick(ns)
+    local _, P = ns.Parts()
+    for _, v in ipairs(P.views) do
+        if v.key and (v.recipe and #v.recipe.reagents > 2 or v.entry) then P.selected = v.key; break end
+    end
+    ns.Refresh()
+end
+S.treasury = { default = { spec = trSpec(), open = trOpen(1) },
+    ru = { spec = trSpec("ruRU"), open = trOpen(1) },
+    de = { spec = trSpec("deDE"), open = trOpen(1) },
+    all = { spec = trSpec(), open = trOpen(1, function(ns) ns.PickLine(0) end) },
+    all_ru = { spec = trSpec("ruRU"), open = trOpen(1, function(ns) ns.PickLine(0) end) },
+    picked = { spec = trSpec(), open = trOpen(1, trPick) },
+    picked_ru = { spec = trSpec("ruRU"), open = trOpen(1, trPick) },
+    picked_de = { spec = trSpec("deDE"), open = trOpen(1, trPick) },
+    menu = { spec = trSpec(), open = trOpen(1, function(ns)
+        local _, _, _, drops = ns.Parts()
+        ns.OpenMenu(drops[1], drops[1].items())
+    end) },
+    enchant = { spec = trSpec(), open = trOpen(1, function(ns) ns.PickLine(333) end) },
+    enchant_ru = { spec = trSpec("ruRU"), open = trOpen(1, function(ns) ns.PickLine(333) end) },
+    enchant_de = { spec = trSpec("deDE"), open = trOpen(1, function(ns) ns.PickLine(333) end) },
+    enchant_picked = { spec = trSpec(), open = trOpen(1, function(ns) ns.PickLine(333); ns.PickSlot("wrist"); trPick(ns) end) },
+    search = { spec = trSpec(), open = trOpen(1, function(ns) ns.SetFind("silk") end) },
+    all_slot = { spec = trSpec(), open = trOpen(1, function(ns) ns.PickLine(0); ns.PickSlot("chest") end) },
+    rep_menu = { spec = trSpec(), open = trOpen(2, function(ns)
+        ns.PickFaction(2586)
+        local _, _, _, drops = ns.Parts()
+        ns.OpenMenu(drops[1], drops[1].items())
+    end) },
+    rep_picked = { spec = trSpec(), open = trOpen(2, function(ns) ns.PickFaction(2586); trPick(ns) end) },
+    rep_picked_ru = { spec = trSpec("ruRU"), open = trOpen(2, function(ns) ns.PickFaction(2586); trPick(ns) end) },
+    slot = { spec = trSpec(), open = trOpen(1, function(ns) ns.PickLine(333); ns.PickSlot("weapon") end) },
+    slot_ru = { spec = trSpec("ruRU"), open = trOpen(1, function(ns) ns.PickLine(333); ns.PickSlot("weapon") end) },
+    slot_de = { spec = trSpec("deDE"), open = trOpen(1, function(ns) ns.PickLine(197); ns.PickSlot("chest") end) },
+    missing = { spec = trSpec(), open = trOpen(1, function(ns) ns.SetPref("filter", "miss") end) },
+    noprof = { spec = trSpec(), open = trOpen(1, function(ns) ns.PickLine(164) end) },
+    rep = { spec = trSpec(), open = trOpen(2, function(ns) ns.PickFaction(2586) end) },
+    rep_ru = { spec = trSpec("ruRU"), open = trOpen(2, function(ns) ns.PickFaction(2586) end) },
+    rep_de = { spec = trSpec("deDE"), open = trOpen(2, function(ns) ns.PickFaction(2586) end) },
+    rep_line = { spec = trSpec(), open = trOpen(2, function(ns) ns.PickFaction(2586); ns.PickRepLine(197) end) },
+    rep_small = { spec = trSpec(), open = trOpen(2, function(ns) ns.PickFaction(609) end) },
+    -- the battlegrounds: Alterac Valley (no standing in the data), Warsong Gulch (an item per level
+    -- bracket), Arathi Basin
+    pvp = { spec = trSpec(), open = trOpen(2, function(ns) ns.PickFaction(730) end) },
+    pvp_ru = { spec = trSpec("ruRU"), open = trOpen(2, function(ns) ns.PickFaction(730) end) },
+    pvp_de = { spec = trSpec("deDE"), open = trOpen(2, function(ns) ns.PickFaction(730) end) },
+    pvp_picked = { spec = trSpec(), open = trOpen(2, function(ns)
+        ns.PickFaction(730)
+        local _, P = ns.Parts()
+        for _, v in ipairs(P.views) do
+            if v.entry and v.entry.kind == "mount" then P.selected = v.key end
+        end
+        ns.Refresh()
+    end) },
+    pvp_warsong = { spec = trSpec(), open = trOpen(2, function(ns) ns.PickFaction(890) end) },
+    pvp_arathi = { spec = trSpec(), open = trOpen(2, function(ns) ns.PickFaction(509) end) },
+    -- the world drops: every slot, one slot by type, a type by level, a chosen row
+    world = { spec = trSpec(), open = trOpen("world") },
+    world_ru = { spec = trSpec("ruRU"), open = trOpen("world") },
+    world_de = { spec = trSpec("deDE"), open = trOpen("world") },
+    world_zh = { spec = trSpec("zhCN"), open = trOpen("world") },
+    world_slot = { spec = trSpec(), open = trOpen("world", function(ns) ns.PickDropSlot("chest") end) },
+    world_type = { spec = trSpec(), open = trOpen("world", function(ns) ns.PickDropType(207) end) },
+    world_epic = { spec = trSpec(), open = trOpen("world", function(ns) ns.PickDropQuality(4) end) },
+    world_picked = { spec = trSpec(), open = trOpen("world", function(ns) ns.PickDropSlot("twohand"); trPick(ns) end) },
+    world_picked_ru = { spec = trSpec("ruRU"), open = trOpen("world", function(ns) ns.PickDropSlot("twohand"); trPick(ns) end) },
+    world_menu = { spec = trSpec(), open = trOpen("world", function(ns)
+        local _, _, _, drops = ns.Parts()
+        ns.OpenMenu(drops[1], drops[1].items())
+    end) },
+    wish = { spec = trSpec(), open = trOpen("wish", trWish) },
+    wish_ru = { spec = trSpec("ruRU"), open = trOpen("wish", trWish) },
+    wish_de = { spec = trSpec("deDE"), open = trOpen("wish", trWish) },
+    wish_picked = { spec = trSpec(), open = trOpen("wish", function(ns) trWish(ns); trPick(ns) end) },
+    wish_empty_ru = { spec = trSpec("ruRU"), open = trOpen(3) },
+    wish_empty = { spec = trSpec(), open = trOpen(3) } }
 
 return S

@@ -37,6 +37,61 @@ ns.DEFAULTS = { sell = true, repair = true, guild = true, safe = false, unusable
 -- Items unticked in the window: kept this session.
 ns.skip = {}
 
+-- The visits to vendors, newest first (at most VISITS_MAX): when, who, what was sold and what the
+-- repair cost. A visit that sold and repaired nothing is not kept. db.total adds up every visit.
+ns.VISITS_MAX = 20
+local visit
+
+local function npcName()
+    if not UnitName then return nil end
+    local ok, name = pcall(UnitName, "npc")
+    if not ok or (issecretvalue and issecretvalue(name)) or type(name) ~= "string" or name == "" then return nil end
+    return name
+end
+
+-- A vendor opens: a new visit starts, kept once something is counted on it. A sale that ends
+-- after the vendor closed still counts on it.
+function ns.StartVisit()
+    visit = { at = time and time() or 0, who = npcName(), sold = 0, value = 0, repair = 0 }
+end
+
+-- Counts a sale (n items for copper) or a repair (copper) on this visit and on the totals.
+function ns.CountVisit(kind, n, copper)
+    if not ns.db then return end
+    local t = ns.db.total
+    if not visit then ns.StartVisit() end
+    if kind == "sold" then
+        visit.sold, visit.value = visit.sold + n, visit.value + copper
+        t.sold, t.value = t.sold + n, t.value + copper
+    else
+        visit.repair = visit.repair + copper
+        t.repair = t.repair + copper
+    end
+    local list = ns.db.visits
+    if list[1] ~= visit then
+        table.insert(list, 1, visit)
+        t.visits = t.visits + 1
+        while #list > ns.VISITS_MAX do table.remove(list) end
+    end
+end
+
+-- How worn the gear is: the whole of it and the most worn piece, in percent; nil without gear
+-- that wears.
+function ns.Durability()
+    if not GetInventoryItemDurability then return nil end
+    local cur, max, low = 0, 0, nil
+    for slot = 1, 19 do
+        local c, m = GetInventoryItemDurability(slot)
+        if c and m and m > 0 then
+            cur, max = cur + c, max + m
+            local p = c / m
+            if not low or p < low then low = p end
+        end
+    end
+    if max == 0 then return nil end
+    return math.floor(cur / max * 100 + 0.5), math.floor(low * 100 + 0.5)
+end
+
 -- What a sale sells: gray items and the "always sell" list, and bound gear the class cannot
 -- use while that switch is on; only items with a price, never protected ones.
 -- Returns { { bag, slot, id, count, value, why, ... } } and their total value.
@@ -80,6 +135,7 @@ function ns.SellJunk(done, quiet)
     J.Sell(junk, function(sold, value)
         ns.session.sold = ns.session.sold + sold
         ns.session.value = ns.session.value + value
+        if sold > 0 then ns.CountVisit("sold", sold, value) end
         if not quiet and sold > 0 then
             local msg = L.SOLD:format(sold, ns.Money(value))
             if sold > BATCH then msg = msg .. " " .. L.BUYBACK end
@@ -103,6 +159,7 @@ function ns.Repair(quiet)
         if limit == -1 or limit >= cost then
             RepairAllItems(true)
             ns.session.repair = ns.session.repair + cost
+            ns.CountVisit("repair", 1, cost)
             if not quiet then say(L.REPAIRED_GUILD:format(ns.Money(cost))) end
             notify(L.REPAIRED_GUILD:format(ns.Money(cost)))
             return cost, "guild"
@@ -114,6 +171,7 @@ function ns.Repair(quiet)
     end
     RepairAllItems()
     ns.session.repair = ns.session.repair + cost
+    ns.CountVisit("repair", 1, cost)
     if not quiet then say(L.REPAIRED:format(ns.Money(cost))) end
     return cost, "own"
 end
@@ -216,6 +274,9 @@ f:SetScript("OnEvent", function(self, event, a1)
         ns.db.junk = ns.db.junk or {}
         ns.db.manual = ns.db.manual or {}
         ns.db.dismissed = ns.db.dismissed or {}
+        ns.db.visits = ns.db.visits or {}
+        local t = ns.db.total or {}
+        ns.db.total = { sold = t.sold or 0, value = t.value or 0, repair = t.repair or 0, visits = t.visits or 0 }
         J.Attach(ns.db.junk)
         J.OnChange(function() if ns.Refresh then ns.Refresh() end end)
         J.InstallMarks({ JUNK_TIP = L.JUNK_TIP, ALWAYS_TIP = L.ALWAYS_TIP, MARKED = L.MARKED, UNMARKED = L.UNMARKED })
@@ -223,6 +284,7 @@ f:SetScript("OnEvent", function(self, event, a1)
         self:RegisterEvent("MERCHANT_SHOW")
         self:RegisterEvent("MERCHANT_CLOSED")
         self:RegisterEvent("BAG_UPDATE_DELAYED")
+        self:RegisterEvent("UPDATE_INVENTORY_DURABILITY")
         return
     end
     -- Paused from the hub: only the closing events still run, so nothing stays open.
@@ -230,6 +292,7 @@ f:SetScript("OnEvent", function(self, event, a1)
     if event == "MERCHANT_SHOW" then
         ns.atVendor = true
         J.atVendor = true
+        ns.StartVisit()
         if ns.ShowVendorButton then ns.ShowVendorButton() end
         -- Shift skips everything once.
         if not (IsShiftKeyDown and IsShiftKeyDown()) then ns.Visit() end

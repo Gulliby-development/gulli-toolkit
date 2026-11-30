@@ -942,6 +942,51 @@ test("tools: no way to get the tool leaves the recipe out; another recipe levels
     for _, r in ipairs(rows) do if r.recipe == "boots" then assert(r.can > 0); eq(r.tool, nil) end end
 end)
 
+test("tools: a rod no one sells is learned at the trainer and made first, never a reason to skip its enchants", function()
+    local c = core()
+    -- the enchants of the trainer need the rod; the only other way costs a fortune (a vendor pattern)
+    local dear = { name = "Enchant Chest - Absorption", skill = { 150, 160, 200 }, r = { dust = 40 }, learned = true }
+    local makeRod = { name = "Runed Golden Rod", skill = { 120, 130, 150 }, r = { rodBase = 1, dust = 2 }, out = "rod",
+                      src = { t = "trainer", cost = 1500 } }
+    local st = rodState({ bop = true }, { dear = dear, makeRod = makeRod })
+    st.items.rod.ah = nil
+    st.recipes.boots.learned, st.recipes.boots.src = false, { t = "trainer", cost = 1000 }
+    local plan = c.Plan(st, prefs())
+    eq(plan.reached, 175)
+    for _, sg in ipairs(plan.segs) do assert(sg.rid ~= "dear", "the cheap trainer enchant wins once the rod can be made") end
+    eq(plan.prep.makeRod, 1, "the rod is made once")
+    assert(plan.buyRecipes.makeRod, "the rod's recipe is learned")
+    -- the route: learn (the rod with the enchant), make the rod, then the enchant
+    local route = c.Route(st, plan)
+    local kinds = {}
+    for _, n in ipairs(route) do kinds[#kinds + 1] = n.kind .. (n.prep and "-prep" or "") end
+    local tr, pr, cr
+    for i, n in ipairs(route) do
+        if n.kind == "trainer" and not tr then tr = i end
+        if n.prep and not pr then pr = i end
+        if n.kind == "craft" and not n.prep and not cr then cr = i end
+    end
+    assert(tr and pr and cr and tr < pr and pr < cr, "trainer, then the rod, then the enchant: " .. table.concat(kinds, " "))
+    local taught = {}
+    for _, l in ipairs(route[tr].lines) do if l.recipe then taught[l.recipe] = true end end
+    assert(taught.makeRod and taught.boots, "one trainer visit teaches the rod and the enchant")
+    -- a rod recipe the skill cannot learn yet is no way to the rod
+    st = rodState({ bop = true }, { dear = dear, makeRod = makeRod })
+    st.items.rod.ah = nil
+    st.recipes.makeRod.skill = { 160, 165, 175 }
+    st.recipes.boots.learned, st.recipes.boots.src = false, { t = "trainer", cost = 1000 }
+    plan = c.Plan(st, prefs())
+    eq(plan.prep.makeRod, nil)
+    for _, sg in ipairs(plan.segs) do if sg.from < 160 then assert(sg.rid ~= "boots", "no rod before 160") end end
+    -- without trainer recipes the rod cannot be learned
+    st = rodState({ bop = true }, { dear = dear, makeRod = makeRod })
+    st.items.rod.ah = nil
+    st.recipes.boots.learned = true
+    plan = c.Plan(st, prefs({ trainer = false }))
+    eq(plan.prep.makeRod, nil)
+    for _, sg in ipairs(plan.segs) do assert(sg.rid ~= "boots") end
+end)
+
 test("tools: a later run has the rod the first run got", function()
     local c = core()
     local st = rodState(nil, { boots2 = { name = "Enchant Boots - Stamina", skill = { 165, 175, 195 }, r = { dust = 2 }, learned = true, tools = { "rod" } } })
@@ -3018,6 +3063,25 @@ test("Make N shows a bar of the batch: the crafts made, then it ends; the game s
     n.Craft(rid, 2)
     W.now = W.now + 60
     eq(n.Batch(), nil)
+    -- the profession window closes before the last craft: the last craft still counts
+    n.Craft(rid, 2)
+    W.Fire("UNIT_SPELLCAST_START", "player", "guid", rid)
+    W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", rid)
+    W.Fire("TRADE_SKILL_CLOSE")
+    W.now = W.now + 0.5
+    assert(n.Batch(), "the batch waits a moment for its next craft")
+    W.Fire("UNIT_SPELLCAST_START", "player", "guid", rid)
+    W.now = W.now + 5
+    assert(n.Batch(), "a cast that runs keeps it")
+    W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", rid)
+    eq(n.batch, nil, "both made")
+    -- closed with no next craft: it ends soon
+    n.Craft(rid, 2)
+    W.Fire("UNIT_SPELLCAST_START", "player", "guid", rid)
+    W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", rid)
+    W.Fire("TRADE_SKILL_CLOSE")
+    W.now = W.now + n.BAR_GAP + 0.1
+    eq(n.Batch(), nil)
 end)
 
 test("an item the client had not loaded gets its name once the game sends it", function()
@@ -4552,6 +4616,54 @@ test("craft bar: a cut cast, a cast that never comes and the game's stop end the
     W.Fire("UPDATE_TRADESKILL_CAST_STOPPED", false)
     W.now = W.now + n.BAR_HALT + 0.1
     eq(n.BarState(), "stop")
+end)
+
+test("craft bar: the game's stop before the last craft never loses it", function()
+    local n = barGame()
+    -- the game says its batch stopped once its queue is empty (or the profession window was
+    -- closed) while the last craft is still to come: that craft is part of the batch
+    barCast(101, 3, 3)
+    for left = 2, 1, -1 do barMade(101, 3); W.now = W.now + 0.5; barCast(101, 3, left) end
+    eq(n.run.made, 2)
+    n.run.cast = nil; n.run.made = 1; n.run.leftAt = 2 -- back to after the first craft
+    W.Fire("UPDATE_TRADESKILL_CAST_STOPPED", false)
+    W.now = W.now + n.BAR_HALT + 0.1
+    eq(n.BarState(), "stop", "it looks stopped for a moment")
+    W.now = W.now + 0.1
+    barCast(101, 3, 2)
+    eq(n.BarState(), "run", "the next craft of the batch goes on with it")
+    eq(n.run.made, 1); eq(n.run.of, 3)
+    barMade(101, 3); W.now = W.now + 0.4
+    W.Fire("UPDATE_TRADESKILL_CAST_STOPPED", false)
+    W.now = W.now + n.BAR_HALT + 0.1
+    barCast(101, 3, 1)
+    eq(n.BarState(), "run")
+    barMade(101, 3)
+    eq(n.BarState(), "done"); eq(n.run.made, 3)
+    -- a craft the game never reports, after the stop: counted once, not twice
+    n.run = nil
+    barCast(101, 3, 2); W.Fire("UPDATE_TRADESKILL_CAST_STOPPED", false)
+    W.now = W.now + 3 + n.BAR_GAP + 0.1
+    eq(n.BarState(), "stop"); eq(n.run.made, 1)
+    barCast(101, 3, 1)
+    eq(n.run.made, 1, "the craft before is not counted again")
+    barMade(101, 3)
+    eq(n.BarState(), "done"); eq(n.run.made, 2)
+    -- a cut cast stays stopped: a press after it is a craft of its own
+    n.run = nil
+    local id = barCast(101, 3, 3); barMade(101, 3); W.now = W.now + 0.5
+    id = barCast(101, 3, 2)
+    W.Fire("UNIT_SPELLCAST_INTERRUPTED", "player", id, 101)
+    W.now = W.now + 0.5
+    barCast(101, 3, 2)
+    eq(n.run.made, 0, "a new batch")
+    -- and a stop long ago does not come back
+    n.run = nil
+    barCast(101, 3, 3); barMade(101, 3); W.Fire("UPDATE_TRADESKILL_CAST_STOPPED", false)
+    W.now = W.now + n.BAR_GAP + 1
+    eq(n.BarState(), "stop")
+    barCast(101, 3, 2)
+    eq(n.run.made, 0)
 end)
 
 test("craft bar: crafts pressed one by one never add up to a batch", function()

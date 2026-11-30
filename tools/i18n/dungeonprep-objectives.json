@@ -2216,6 +2216,15 @@
   "ru": "Отдайте Mokvar ваши Helm of Valor и Breastplate of Valor.",
   "zh": "把你的 Helm of Valor 和 Breastplate of Valor 交给 Mokvar。"
  },
+ "Give Mokvar your Lightforge Helm and Lightforge Breastplate.": {
+  "de": "Gebt Mokvar Euren Lightforge Helm und Eure Lightforge Breastplate.",
+  "es": "Entrega a Mokvar tu Lightforge Helm y tu Lightforge Breastplate.",
+  "fr": "Donnez à Mokvar votre Lightforge Helm et votre Lightforge Breastplate.",
+  "pl": "Oddaj Mokvarowi swoje Lightforge Helm i Lightforge Breastplate.",
+  "pt": "Entregue a Mokvar seu Lightforge Helm e sua Lightforge Breastplate.",
+  "ru": "Отдайте Mokvar ваши Lightforge Helm и Lightforge Breastplate.",
+  "zh": "把你的 Lightforge Helm 和 Lightforge Breastplate 交给 Mokvar。"
+ },
  "Give Mokvar your Magister's Crown and Magister's Robes.": {
   "_need": [
    "pl"
@@ -2223,10 +2232,13 @@
   "pl": "Oddaj Mokvarowi swoje Magister's Crown i Magister's Robes."
  },
  "Give Mokvar your Shadowcraft Cap and Shadowcraft Tunic.": {
-  "_need": [
-   "pl"
-  ],
-  "pl": "Oddaj Mokvarowi swoje Shadowcraft Cap i Shadowcraft Tunic."
+  "de": "Gebt Mokvar Eure Shadowcraft Cap und Eure Shadowcraft Tunic.",
+  "es": "Entrega a Mokvar tu Shadowcraft Cap y tu Shadowcraft Tunic.",
+  "fr": "Donnez à Mokvar votre Shadowcraft Cap et votre Shadowcraft Tunic.",
+  "pl": "Oddaj Mokvarowi swoje Shadowcraft Cap i Shadowcraft Tunic.",
+  "pt": "Entregue a Mokvar seu Shadowcraft Cap e sua Shadowcraft Tunic.",
+  "ru": "Отдайте Mokvar ваши Shadowcraft Cap и Shadowcraft Tunic.",
+  "zh": "把你的 Shadowcraft Cap 和 Shadowcraft Tunic 交给 Mokvar。"
  },
  "Give Mokvar your Wildheart Cowl and Wildheart Vest.": {
   "de": "Gebt Mokvar Eure Wildheart Cowl und Wildheart Vest.",
@@ -3197,6 +3209,15 @@
   "ru": "Вернитесь к Mokvar в Orgrimmar с Wildheart Boots, Wildheart Kilt и Wildheart Spaulders.",
   "zh": "带着 Wildheart Boots、Wildheart Kilt 和 Wildheart Spaulders 回到 Orgrimmar 的 Mokvar 处。"
  },
+ "Return to Mokvar in Orgrimmar with a set of Lightforge Boots, Lightforge Legplates and Lightforge Spaulders.": {
+  "de": "Kehrt mit Lightforge Boots, Lightforge Legplates und Lightforge Spaulders zu Mokvar in Orgrimmar zurück.",
+  "es": "Vuelve con Mokvar en Orgrimmar con unas Lightforge Boots, unas Lightforge Legplates y unas Lightforge Spaulders.",
+  "fr": "Retournez voir Mokvar à Orgrimmar avec des Lightforge Boots, des Lightforge Legplates et des Lightforge Spaulders.",
+  "pl": "Wróć do Mokvara w Orgrimmarze z kompletem Lightforge Boots, Lightforge Legplates i Lightforge Spaulders.",
+  "pt": "Volte a Mokvar em Orgrimmar com Lightforge Boots, Lightforge Legplates e Lightforge Spaulders.",
+  "ru": "Вернитесь к Mokvar в Orgrimmar с Lightforge Boots, Lightforge Legplates и Lightforge Spaulders.",
+  "zh": "带着 Lightforge Boots、Lightforge Legplates 和 Lightforge Spaulders 回到 Orgrimmar 的 Mokvar 处。"
+ },
  "Return to Sully McCleary in Dustwallow Marsh.": {
   "de": "Kehrt zu Sully McCleary im Dustwallow Marsh zurück.",
   "es": "Vuelve con Sully McCleary en Dustwallow Marsh.",
@@ -3943,6 +3964,15 @@
    "pl"
   ],
   "pl": "Zanieś Head of Balnazzar do Duke Nicholas Zverenhoff w Eastern Plaguelands."
+ },
+ "Take the Head of Rend Blackhand to Master Mathias Shaw in Stormwind.": {
+  "de": "Bringt den Head of Rend Blackhand zu Master Mathias Shaw in Stormwind.",
+  "es": "Lleva la Head of Rend Blackhand a Master Mathias Shaw en Stormwind.",
+  "fr": "Apportez la Head of Rend Blackhand à Master Mathias Shaw à Stormwind.",
+  "pl": "Zanieś Head of Rend Blackhand do Master Mathias Shaw w Stormwind.",
+  "pt": "Leve a Head of Rend Blackhand para Master Mathias Shaw em Stormwind.",
+  "ru": "Отнесите Head of Rend Blackhand Master Mathias Shaw в Stormwind.",
+  "zh": "把 Head of Rend Blackhand 交给 Stormwind 的 Master Mathias Shaw。"
  },
  "Take the Lieutenant's Insignia to Neeru Fireblade and speak to him. Gauge if he believes you are a member of the Burning Blade and then return to Thrall in Orgrimmar.": {
   "_need": [
