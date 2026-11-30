@@ -11,8 +11,7 @@ local S = ns.Skin
 
 local frame, list, tabs, search, entranceBtn, settings, questPage, listCard
 local detail, head, filterRow, guideBtn, mainSwitch, bossPage, lootPage
-local grid, areaFrame, homeBtn
-local EDGE_SHADE = 3 -- the height of one step of the shadow under the grid's title
+local home, areaFrame, homeBtn, layoutArea
 local filters, lootFilters = {}, {}
 local counts = {}
 local bossCache = {}
@@ -109,138 +108,6 @@ end
 -- clients, and SetTexture does not say so: the ring stayed empty.
 local function setPortrait(box, key)
     box:SetIcon(ns.Icon(key))
-end
-
--- The journal banner, faded in from the left so the text keeps a dark ground.
--- The start page: every dungeon as a tile, three to a row, the ones for the player's level
--- first. A tile is the name in capitals, the dungeon picture (its loading screen) at full light, then the levels on
--- the left and the quests waiting there on the right. A click opens the dungeon's pages.
-local GRID_COLS, TILE_H, TILE_NAME, TILE_FOOT = 3, 150, 30, 26
-
-local function makeTile(parent)
-    local t = CreateFrame("Frame", nil, parent)
-    S.Box(t, S.SURFACE, S.CARD_EDGE, S.R_LG)
-    t.name = S.Text(t, 14)
-    t.name:SetPoint("TOPLEFT", 12, -9)
-    t.name:SetPoint("RIGHT", -12, 0)
-    t.name:SetJustifyH("LEFT")
-    t.name:SetWordWrap(false)
-    t.pic = CreateFrame("Frame", nil, t)
-    t.pic:SetPoint("TOPLEFT", 6, -TILE_NAME)
-    t.pic:SetPoint("BOTTOMRIGHT", -6, TILE_FOOT)
-    S.Box(t.pic, S.SOLID, S.CARD_EDGE, S.R_MD)
-    t.art = t.pic:CreateTexture(nil, "ARTWORK")
-    t.art:SetPoint("TOPLEFT", 1, -1)
-    t.art:SetPoint("BOTTOMRIGHT", -1, 1)
-    S.RoundMask(t.pic, t.art, S.ROUND_SQ)
-    -- A dungeon without a journal picture shows its portrait in the middle.
-    t.icon = S.IconBox(t.pic, 52)
-    t.icon:SetPoint("CENTER")
-    t.range = S.Text(t, 12)
-    t.range:SetPoint("BOTTOMLEFT", 12, 8)
-    t.count = S.Text(t, 12)
-    t.count:SetPoint("BOTTOMRIGHT", -12, 8)
-    t.count:SetJustifyH("RIGHT")
-    t.click = CreateFrame("Button", nil, t)
-    t.click:SetAllPoints()
-    t.click:SetScript("OnClick", function(self)
-        local d = self:GetParent().d
-        if not d then return end
-        ns.selected, ns.openQuest, ns.home = d.key, nil, false
-        ns.Refresh()
-    end)
-    -- What waits there.
-    t.click:SetScript("OnEnter", function(self)
-        local tile = self:GetParent()
-        S.SetBorder(tile, S.Accent())
-        local d = tile.d
-        if not (GameTooltip and d) then return end
-        local c = counts[d.key] or { log = 0, take = 0, done = 0 }
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine(ns.DungeonName(d) .. "  " .. d.min .. "-" .. d.max, 1, 0.82, 0)
-        GameTooltip:AddLine(L.TT_DUNGEON:format(c.log, c.take, c.done), 1, 1, 1)
-        GameTooltip:Show()
-    end)
-    t.click:SetScript("OnLeave", function(self)
-        S.SetBorder(self:GetParent(), S.CARD_EDGE)
-        if GameTooltip then GameTooltip:Hide() end
-    end)
-    return t
-end
-
-local function fillTile(t, d)
-    t.d = d
-    if not d then t:Hide() return end
-    t:Show()
-    t.name:SetText(S.Upper(ns.DungeonName(d)))
-    t.name:SetTextColor(unpack(d.fits and S.TEXT or S.MUTED))
-    t.range:SetText(L.LEVEL:format(d.min .. "-" .. d.max))
-    t.range:SetTextColor(unpack(ns.DiffColor(ns.DungeonDifficulty(d, ns.level or 1))))
-    local w, h = t.art:GetWidth() or 0, t.art:GetHeight() or 0
-    local art
-    for _, b in ipairs(ns.Banners(d.key, (w > 0 and h > 0) and w / h or nil)) do
-        if setFile(t.art, b[1]) then art = b; break end
-    end
-    t.art:SetShown(art ~= nil)
-    t.icon:SetShown(art == nil)
-    if art then t.art:SetTexCoord(unpack(art[2])) else setPortrait(t.icon, d.key) end
-    local c = counts[d.key]
-    local n = c and (c.log + c.take) or 0
-    t.count:SetText(n > 0 and (S.IconTag(S.TAB.quests, 14) .. " " .. n) or "")
-    t.count:SetTextColor(unpack((c and c.log > 0) and S.Accent() or S.GOOD))
-end
-
-local function makeGridRow(r)
-    r.line:Hide()
-    r.title = S.Text(r, 12, S.GOLD_DIM, nil, "bold")
-    r.title:SetPoint("BOTTOMLEFT", 4, 4)
-    r.title:SetPoint("RIGHT", -4, 0)
-    r.title:SetJustifyH("LEFT")
-    r.title:SetWordWrap(false)
-    r.tiles = {}
-    for i = 1, GRID_COLS do r.tiles[i] = makeTile(r) end
-    r:SetScript("OnSizeChanged", function(self, w)
-        local tw = ((w or 0) - (GRID_COLS - 1) * S.GAP) / GRID_COLS
-        for i, t in ipairs(self.tiles) do
-            t:ClearAllPoints()
-            t:SetPoint("TOPLEFT", (i - 1) * (tw + S.GAP), 0)
-            t:SetSize(math.max(tw, 1), TILE_H)
-        end
-    end)
-end
-
-local function fillGridRow(r, row)
-    r.title:SetText(row.title and S.Upper(row.title) or "")
-    local w = r:GetWidth()
-    if not w or w <= 1 then w = (grid and grid.list and grid.list:GetWidth()) or 800 end
-    r:GetScript("OnSizeChanged")(r, w)
-    for i = 1, GRID_COLS do fillTile(r.tiles[i], row[i]) end
-end
-
--- Dungeons for the player's level first, each part by level.
-function ns.GridOrder(all)
-    local list = {}
-    for _, d in ipairs(all) do list[#list + 1] = d end
-    table.sort(list, function(a, b)
-        if (a.fits and 1 or 0) ~= (b.fits and 1 or 0) then return a.fits and true or false end
-        if a.min ~= b.min then return a.min < b.min end
-        return a.key < b.key
-    end)
-    return list
-end
-
-local function fillGrid(all)
-    local rows, row, part = {}, nil, nil
-    for _, d in ipairs(ns.GridOrder(all)) do
-        if d.fits ~= part then
-            part = d.fits
-            rows[#rows + 1] = { title = part and L.GRID_FITS or L.GRID_OTHER }
-            row = nil
-        end
-        if not row or #row == GRID_COLS then row = {}; rows[#rows + 1] = row end
-        row[#row + 1] = d
-    end
-    grid.list:SetData(rows)
 end
 
 function ns.DiffColor(key) return ns.DIFF_COLOR[key] or S.TEXT end
@@ -1228,9 +1095,12 @@ function ns.Refresh()
     end
     local all = ns.Dungeons(level)
     for _, d in ipairs(all) do counts[d.key] = ns.Counts(d.key, level) end
-    grid:SetShown(ns.home)
+    home:SetShown(ns.home)
     areaFrame:SetShown(not ns.home)
-    if ns.home then return fillGrid(all) end
+    -- standing alone the window is a book: the cover, and the page tabs as its dividers
+    local book = ns.BookDress(frame, ns.home)
+    layoutArea(book)
+    if ns.home then return home:Fill(all, level, counts) end
     local current
     for _, d in ipairs(all) do if d.key == ns.selected then current = d end end
     -- The bosses and their loot only for the pages that show them (big dungeons have hundreds of items).
@@ -2384,6 +2254,7 @@ local function buildBossPage(parent)
         if ns.boss then ns.ShowLink(ns.WowheadURL("npc", ns.boss), p.name:GetText()) end
     end)
     p.name = S.Text(b, 16, nil, nil, "title")
+    ns.DisplayFont(p.name, 18)
     p.name:SetPoint("TOPLEFT", holder, "TOPRIGHT", 14, -1)
     p.name:SetPoint("RIGHT", p.link, "LEFT", -8, 0)
     p.name:SetWordWrap(false)
@@ -2575,41 +2446,11 @@ end
 local function build()
     frame = S.Window("GulliDungeonPrepFrame", L.TITLE, S.WIDE_W, S.DOCK_H)
     local body = frame.body
-    grid = CreateFrame("Frame", nil, body)
-    grid:SetAllPoints()
-    grid:Hide()
-    -- The tiles scroll inside a card, so the edge where they leave the view shows.
-    grid.card = S.Card(grid, L.ALL_DUNGEONS, nil, TI .. "INV_Misc_Map_02")
-    grid.card:SetAllPoints()
-    grid.list = S.List(grid.card.body, TILE_H, makeGridRow, fillGridRow, S.GAP)
-    grid.list:SetPoint("TOPLEFT")
-    grid.list:SetPoint("BOTTOMRIGHT", -10, 0)
-    grid.list.heightOf = function(row) return row.title and 24 or TILE_H end
-    -- The edge the tiles scroll under: a line across the card below its title, and a short
-    -- shadow under it, drawn over the tiles.
-    local edge = CreateFrame("Frame", nil, grid.card)
-    edge:SetPoint("TOPLEFT", grid.card.body, "TOPLEFT", -S.INSET + 1, 0)
-    edge:SetPoint("TOPRIGHT", grid.card.body, "TOPRIGHT", S.INSET - 1, 0)
-    edge:SetHeight(EDGE_SHADE * 3 + 1)
-    edge:SetFrameLevel((tonumber(grid.list:GetFrameLevel()) or 1) + 10)
-    local line = S.Divider(edge, S.EDGE)
-    line:SetPoint("TOPLEFT")
-    line:SetPoint("TOPRIGHT")
-    line:SetHeight(1)
-    for i = 1, 3 do
-        local shade = S.Divider(edge, { 0, 0, 0, 0.36 - i * 0.1 })
-        shade:SetPoint("TOPLEFT", 0, -1 - (i - 1) * EDGE_SHADE)
-        shade:SetPoint("TOPRIGHT", 0, -1 - (i - 1) * EDGE_SHADE)
-        shade:SetHeight(EDGE_SHADE)
-    end
-    -- The same line where they leave the view at the bottom.
-    local foot = S.Divider(edge, S.EDGE)
-    foot:SetPoint("BOTTOMLEFT", grid.card.body, "BOTTOMLEFT", -S.INSET + 1, 0)
-    foot:SetPoint("BOTTOMRIGHT", grid.card.body, "BOTTOMRIGHT", S.INSET - 1, 0)
-    foot:SetHeight(1)
-    grid.edge = edge
+    ns.BookScale(frame)
+    -- The first spread: the contents and the title page (Home.lua).
+    home = ns.BuildHome(body, frame)
 
-    -- Inside a dungeon its pages take the whole width; « All dungeons goes back to the tiles.
+    -- Inside a dungeon its pages take the whole width; « All dungeons goes back to the contents.
 
     local area = CreateFrame("Frame", nil, body)
     areaFrame = area
@@ -2617,7 +2458,8 @@ local function build()
     homeBtn = S.Return(S.FitButton(area, "« " .. L.ALL_DUNGEONS, 30, 96))
     homeBtn:SetPoint("TOPLEFT")
     homeBtn:SetScript("OnClick", function() ns.home, ns.openQuest = true, nil; ns.Refresh() end)
-    tabs = S.PageTabs(area, { L.TAB_BOSSES, L.TAB_LOOT, L.TAB_QUESTS, L.TAB_CHAINS, L.TAB_SETTINGS },
+    local tabLabels = { L.TAB_BOSSES, L.TAB_LOOT, L.TAB_QUESTS, L.TAB_CHAINS, L.TAB_SETTINGS }
+    tabs = S.PageTabs(area, tabLabels,
         nil, showTab, nil,
         { TI .. "INV_Misc_Head_Dragon_01", TI .. "INV_Misc_Bag_10", S.TAB.quests, TI .. "Ability_Hunter_Pathfinding", S.TAB.settings })
     tabs.frame:ClearAllPoints()
@@ -2644,7 +2486,7 @@ local function build()
         ns.PinEntrance(ns.selected)
     end)
     head.range = S.Text(head.body, 13, nil, nil, "bold")
-    head.name = S.Text(head.body, 16, nil, nil, "title")
+    head.name = ns.Title(head.body, 18)
     head.name:SetPoint("LEFT", head.icon, "RIGHT", 10, 0)
     head.name:SetWordWrap(false)
     head.range:SetPoint("LEFT", head.name, "RIGHT", 8, 0)
@@ -2665,7 +2507,38 @@ local function build()
     PAGES[5]:SetPoint("BOTTOMRIGHT")
     PAGES[5]:Hide()
     PAGES[1]:Show()
-    frame:SetScript("OnShow", ns.Refresh)
+    ns.DisplayFont(frame.title, 17, true)
+    -- In the book the way back and the page tabs are dividers on the cover (Book.lua), so the
+    -- row they stood in goes and the search moves into the header; in the hub all is as before.
+    layoutArea = function(book)
+        search:SetShown(not ns.home and tabs.selected < 4)
+        if book then ns.BookTabs(tabLabels, tabs.selected, function(i) tabs:Select(i) end) end
+        if area.book == book then return end
+        area.book = book
+        homeBtn:SetShown(not book)
+        tabs.frame:SetShown(not book)
+        local top = book and 0 or (-30 - S.GAP)
+        head:ClearAllPoints()
+        head:SetPoint("TOPLEFT", 0, top)
+        head:SetPoint("TOPRIGHT", 0, top)
+        PAGES[5]:ClearAllPoints()
+        PAGES[5]:SetPoint("TOPLEFT", 0, top)
+        PAGES[5]:SetPoint("BOTTOMRIGHT")
+        search:ClearAllPoints()
+        if book then
+            search:SetParent(frame.bar)
+            search:SetPoint("RIGHT", -12, 0)
+            search:SetWidth(200)
+        else
+            search:SetParent(area)
+            search:SetPoint("TOPRIGHT", 0, 3)
+            search:SetPoint("TOPLEFT", tabs.frame, "TOPRIGHT", 8, 3)
+        end
+    end
+    frame:SetScript("OnShow", function()
+        if ns.BisStale then ns.BisStale() end
+        ns.Refresh()
+    end)
 end
 
 function ns.Toggle()

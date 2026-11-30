@@ -1154,6 +1154,50 @@ function ns.Wanted(id)
     return slot, best
 end
 
+-- Every wanted item of the main list (ns.Wanted), best place first: { item, slot, rank }.
+function ns.Wants()
+    local list = ns.Main()
+    local out, at = {}, {}
+    if not list then return out end
+    for _, r in ipairs(ns.SlotRows(list)) do
+        if r.state ~= "covered" then
+            for rank, id in ipairs(r.ids or {}) do
+                if r.rank and rank >= r.rank then break end
+                if not ns.Carried(id) then
+                    local w = at[id]
+                    if not w then
+                        w = { item = id, slot = r.slot, rank = rank }
+                        at[id] = w
+                        out[#out + 1] = w
+                    elseif rank < w.rank then
+                        w.slot, w.rank = r.slot, rank
+                    end
+                end
+            end
+        end
+    end
+    table.sort(out, function(x, y)
+        if x.rank ~= y.rank then return x.rank < y.rank end
+        return x.item < y.item
+    end)
+    return out
+end
+
+-- For other addons (Dungeon Journal orders its dungeons by it): the wanted items of the main
+-- list with the slot's name, and that list's name. A new field is optional for a reader.
+GulliMyBisList = GulliMyBisList or {}
+GulliMyBisList.api = 1
+function GulliMyBisList.Wants()
+    if not ns.db or ns.paused then return {} end
+    local out = ns.Wants()
+    for _, w in ipairs(out) do w.slotName = L["SLOT_" .. w.slot] end
+    return out
+end
+function GulliMyBisList.ListName()
+    local list = ns.db and ns.Main()
+    return list and ns.ListName(list) or nil
+end
+
 local function linkId(link)
     return type(link) == "string" and tonumber(link:match("item:(%d+)")) or nil
 end

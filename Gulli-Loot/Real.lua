@@ -13,12 +13,12 @@ local S = ns.Skin
 ns.REAL_CURRENCY = 3469
 ns.REAL_CAP = 250          -- the cap players report, when the game gives none
 ns.REAL_LEVEL = 60         -- the character's level the Real drops at
-ns.REAL_BOSS_MIN = 55      -- a boss below this level never drops one
+ns.REAL_BOSS_MIN = 52      -- a boss below this level never drops one (owner, 2026-11-30)
 ns.REAL_WAIT = 300         -- the icon goes after this long when no Real came
 ns.REAL_ICON = "Interface\\Icons\\INV_Misc_Coin_19"
--- Dungeons that drop it, by the instance id of GetInstanceInfo (Lower and Upper Blackrock
--- Spire share 229). Another dungeon joins `db.realLearned` once a Real came in there.
-ns.REAL_DUNGEONS = { [230] = true, [229] = true, [429] = true, [289] = true, [329] = true }
+-- Dungeons that drop it, by the instance id of GetInstanceInfo: Sunken Temple (109) and up
+-- (Lower and Upper Blackrock Spire share 229). Another dungeon joins `db.realLearned` once a Real came in there.
+ns.REAL_DUNGEONS = { [109] = true, [230] = true, [229] = true, [429] = true, [289] = true, [329] = true }
 -- WoW Forever's own dungeons by their English name, until a Real there gives their id.
 ns.REAL_NAMES = { ["Blackmaw Hold"] = true, ["Shaper's Terrace"] = true }
 

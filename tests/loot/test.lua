@@ -807,7 +807,15 @@ test("the Real reminder stays quiet below 60, at the cap, for low bosses and out
     kill(1); eq(#ns.RealPending(), 0, "the cap of 250 when the game names none")
     W.real.qty = 10
     W.bossLevel = 50
-    kill(1); eq(#ns.RealPending(), 0, "a boss below 55")
+    kill(1); eq(#ns.RealPending(), 0, "a boss below 52")
+    W.bossLevel = 52
+    kill(11); eq(#ns.RealPending(), 1, "a boss of 52 counts")
+    ns.RealClear()
+    local was = W.inst
+    W.inst = { "Sunken Temple", "party", 1, "Normal", 5, 0, false, 109 }
+    kill(12); eq(#ns.RealPending(), 1, "Sunken Temple drops them")
+    ns.RealClear()
+    W.inst = was
     W.bossLevel = -1
     kill(1); eq(#ns.RealPending(), 1, "a skull counts")
     ns.RealClear()

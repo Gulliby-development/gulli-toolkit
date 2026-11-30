@@ -946,22 +946,150 @@ test("dungeon pictures: the loading screen, then the journal banner, then ours",
     for key in pairs(ns.ART) do assert(ns.ICONS[key], "an icon behind the picture of " .. key) end
 end)
 
-test("the journal opens on the dungeon grid, those for the level first; a tile opens the dungeon", function()
+test("the journal opens on the contents, the dungeons for the level first; a slash key opens one", function()
     Fake({ level = 20, areas = AREAS, map = { best = 1454, maps = MAPS, pos = { 0.5, 0.5 } } })
     local ns = Load()
     journal(ns)
     ns.Toggle()
-    eq(ns.home, true, "the grid first")
-    local order = ns.GridOrder(ns.Dungeons(20))
-    assert(order[1].fits, "a dungeon for the level comes first")
-    local seenOther = false
-    for _, d in ipairs(order) do
-        if not d.fits then seenOther = true end
-        assert(not (seenOther and d.fits), "every fitting dungeon before the others")
+    eq(ns.home, true, "the contents first")
+    local rows, peek, mode = ns.HomeState()
+    eq(mode, "level", "below the top level the order is the level")
+    assert(rows[1].head, "a group's head first")
+    assert(rows[2].d and rows[2].d.fits, "a dungeon for the level comes first")
+    eq(peek, rows[2].d.key, "the title page shows the first dungeon")
+    local fold
+    for _, r in ipairs(rows) do
+        if r.fold then fold = r end
+        assert(not (fold and r.d), "the other dungeons are folded into one row")
     end
+    assert(fold and fold.n > 0 and not fold.open, "the fold counts them")
+    ns.foldOpen = true
+    ns.Refresh()
+    local n = 0
+    for _, r in ipairs((ns.HomeState())) do if r.d then n = n + 1 end end
+    eq(n, #ns.Dungeons(20), "unfolded, every dungeon is listed")
+    eq(table.concat(ns.SortModes(20), ","), "level,quests", "no Reals below 60, no BiS without My BiS List")
     SlashCmdList.GULLIDUNGEONPREP("dm")
     eq(ns.home, false, "a slash key opens the dungeon")
     eq(ns.selected, "DM")
+end)
+
+test("Reals: only bosses of level 52 and up in the eight dungeons; a looted boss is taken until the reset", function()
+    Fake({ level = 60, guid = "Player-1-AAAA" })
+    C_DateAndTime = { GetSecondsUntilDailyReset = function() return 3600 end }
+    local ns = Load()
+    ns.Toggle()
+    eq(ns.SortMode(60), "reals", "at the top level the contents open by Reals")
+    for key in pairs(ns.Data.boss) do
+        local r = ns.Reals(key)
+        eq(r.total > 0, ns.REAL_DUNGEONS[key] == true, "Reals only in the Real dungeons: " .. key)
+        for _, b in ipairs(r.bosses) do assert(b.level == 0 or b.level >= 52, key .. ": " .. b.name .. " is level " .. b.level) end
+    end
+    -- the Sunken Temple has bosses below 52: they give none
+    local low = 0
+    for _, b in ipairs(ns.Data.boss.ST) do if b[7] ~= 1 and math.max(b[4], b[5]) > 0 and math.max(b[4], b[5]) < 52 then low = low + 1 end end
+    assert(low > 0, "the temple has bosses below 52")
+    local st = ns.Reals("ST")
+    assert(st.total > 0, "and some of 52 and up")
+    for _, b in ipairs(ns.Data.boss.ST) do
+        if b[7] ~= 1 and math.max(b[4], b[5]) > 0 and math.max(b[4], b[5]) < 52 then eq(ns.RealBoss("ST", b), false, b[2]) end
+    end
+    eq(ns.RealBoss("ZF", { 1, "x", "", 60, 60, 0, 0 }), false, "not in Zul'Farrak, whatever the level")
+    eq(ns.RealBoss("BRD", { 1, "x", "", 55, 55, 0, 1 }), false, "a rare gives none")
+    -- a looted boss
+    local brd = ns.Reals("BRD")
+    local npc = brd.bosses[1].npc
+    eq(ns.NoteReal(npc), true)
+    eq(ns.Reals("BRD").left, brd.total - 1, "one less to take")
+    eq(ns.RealTaken(npc), true)
+    local rows = ns.Contents(ns.Dungeons(60), "reals", 60, {})
+    assert(rows[1].head and rows[2].d, "the dungeons with Reals left first")
+    for i = 3, #rows do
+        if rows[i].d and rows[i - 1].d then assert(rows[i - 1].n >= rows[i].n or rows[i].n == 0, "the most Reals left first") end
+    end
+    local folded
+    for _, r in ipairs(rows) do if r.fold then folded = r end end
+    eq(folded.n, #ns.Dungeons(60) - 8, "the dungeons without Reals are folded")
+    -- another character has its own notes
+    UnitGUID = function() return "Player-1-BBBB" end
+    eq(ns.RealTaken(npc), false, "another character did not take it")
+    UnitGUID = function() return "Player-1-AAAA" end
+    -- after the reset it is there again
+    local t = time() + 4000
+    local real = time
+    time = function() return t end
+    eq(ns.RealTaken(npc), false, "after the daily reset")
+    time = real
+    -- below the top level nothing is noted
+    UnitLevel = function() return 59 end
+    eq(ns.NoteReal(brd.bosses[2].npc), false)
+end)
+
+test("My BiS: the dungeons by the wanted items they drop, the top picks first; nothing without My BiS List", function()
+    Fake({ level = 60 })
+    local ns = Load()
+    ns.Toggle()
+    eq(ns.HasBis(), false)
+    eq(next(ns.BisByDungeon().by), nil, "nothing without the list")
+    local function drop(key, n) local b = ns.Data.boss[key][n]; return b[9][1][1], b[1] end
+    local a, boss = drop("BRD", 1)
+    local b2 = drop("STRAT", 1)
+    local c = drop("STRAT", 2)
+    GulliMyBisList = { api = 1, ListName = function() return "My list" end,
+        Wants = function() return { { item = a, slot = "HEAD", slotName = "Head", rank = 1 },
+                                    { item = b2, slot = "NECK", slotName = "Neck", rank = 3 },
+                                    { item = c, slot = "RING1", slotName = "Ring", rank = 2 },
+                                    { item = 1, slot = "X", slotName = "X", rank = 1 } } end }
+    ns.BisStale()
+    eq(ns.HasBis(), true)
+    assert(table.concat(ns.SortModes(60), ","):find("bis", 1, true), "the order can be picked")
+    local by = ns.BisByDungeon()
+    eq(by.name, "My list")
+    eq(#by.by.BRD, 1)
+    eq(by.by.BRD[1].npc, boss, "the boss that drops it")
+    eq(#by.by.STRAT, 2)
+    eq(by.by.STRAT[1].rank, 2, "the better place first")
+    local rows = ns.Contents(ns.Dungeons(60), "bis", 60, {})
+    eq(rows[2].d.key, "BRD", "a first pick beats two lower ones")
+    eq(rows[3].d.key, "STRAT")
+    eq(rows[3].metric, "2")
+    ns.SetSort("bis")
+    local _, _, mode = ns.HomeState()
+    eq(mode, "bis", "the pick is kept")
+    eq(ns.db.sort, "bis")
+    local page = ns.TitlePage(rows[2].d, 60, "bis", {})
+    eq(page.block.kind, "bis")
+    eq(page.block.rows[1].item, a)
+    -- a dungeon with nothing from the list shows its Reals instead, never an empty page
+    local other
+    for _, d in ipairs(ns.Dungeons(60)) do if d.key == "SCHOLO" then other = d end end
+    eq(ns.TitlePage(other, 60, "bis", {}).block.kind, "reals")
+    -- a broken list never breaks the journal
+    GulliMyBisList.Wants = function() error("boom") end
+    ns.BisStale()
+    eq(next(ns.BisByDungeon().by), nil)
+    GulliMyBisList = nil
+end)
+
+test("standing alone the journal is a book; in the hub the same pages without the cover", function()
+    Fake({ level = 60 })
+    local ns = Load()
+    eq(ns.IsBook(), false, "no cover before the window opens")
+    ns.Toggle()
+    eq(ns.IsBook(), true)
+    local f = ns.Window()
+    assert(not f.close:IsShown(), "the cover's stud closes it")
+    ns.home, ns.selected = false, "BRD"
+    ns.Refresh()
+    eq(ns.IsBook(), true)
+    -- in the hub
+    local host = CreateFrame("Frame", nil, UIParent)
+    f:Dock(host, {})
+    ns.Refresh()
+    eq(ns.IsBook(), false, "no cover inside the hub")
+    f:Undock()
+    f:Show()
+    eq(ns.IsBook(), true, "and a book again on its own")
 end)
 
 test("a quest card lists its chain's steps under each other; a single quest has none", function()
