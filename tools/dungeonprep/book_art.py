@@ -5,8 +5,12 @@ Gulli-DungeonPrep/Art: the leather around the 832 x 624 window, drawn twice the 
   CoverV.tga   256 x 2048  the band left of the window, then the band right of it
   Spine.tga     64 x 8     the fold between the two pages (dark in the middle)
   Shade.tga      8 x 64    a dark veil that grows downward (under a picture's name)
+  Ribbon.tga   128 x 64    a cloth bookmark, pale so Book.lua tints it: 24 px caps, the middle stretches
+  RibbonTrim.tga 128 x 64  its gold thread hem, laid over it untinted
 
 The numbers in GEOMETRY are the ones Book.lua places the bands with; change both together.
+The bookmark's cloth comes from tools/dungeonprep/book/ribbons/ribbon-1.png when it is there
+(a painted pale silk, see PROMPTS.md), else its ribs are drawn here.
 With a painted cover (tools/dungeonprep/book/cover.png or .jpg, the whole cover with the
 window's place in its middle) the leather comes from that picture and only the edge, the
 shadow and the page well are drawn here; without one the leather is drawn too.
@@ -229,6 +233,85 @@ def cover():
     return out, win
 
 
+RIBBON = (128, 64)   # twice the size: a bookmark is 32 units high, its caps 12 wide
+RIBBON_CAP = 24
+
+
+def ribbon():
+    """The cloth bookmark and its hem. The cloth is pale and grey so a tint gives it its colour;
+    a shadow around it is black, which a tint leaves black."""
+    w, h = RIBBON
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    src = PAINTED / "ribbons" / "ribbon-1.png"
+    if src.exists():
+        pic = Image.open(src).convert("L")
+        pw, ph = pic.size
+        pic = pic.crop((pw // 4, ph // 4, pw * 3 // 4, ph * 3 // 4)).resize((w * 2, h * 2), Image.LANCZOS)
+        pic = pic.crop((w // 2, h // 2, w // 2 + w, h // 2 + h))
+        lum = np.asarray(pic, dtype=np.float32) / 255
+        lum = (lum - lum.mean()) / (lum.std() + 1e-6) * 0.055 + 0.86
+    else:
+        lum = 0.86 + 0.05 * np.sin(yy * 2 * np.pi / 3.0) + (noise(RIBBON, 2, 41) - 0.5) * 0.06
+        lum += (noise(RIBBON, 9, 42) - 0.5) * 0.05
+    # silk: a sheen under the top edge, darker toward the foot where it goes into the book
+    t = yy / (h - 1)
+    lum *= 0.80 + 0.26 * np.exp(-((t - 0.26) / 0.20) ** 2)
+    lum *= 1 - 0.50 * np.clip((t - 0.72) / 0.28, 0, 1) ** 1.5
+    # the shape: 2 px of room for the shadow, round top corners, a square foot
+    m = 2
+    shape = Image.new("L", (w * 4, h * 4), 0)
+    ImageDraw.Draw(shape).rounded_rectangle([m * 4, m * 4, (w - m) * 4 - 1, (h + 12) * 4], radius=7 * 4, fill=255)
+    shape = shape.resize((w, h), Image.LANCZOS)
+    sa = np.asarray(shape, dtype=np.float32) / 255
+    # the edges turn away from the light
+    edge = np.asarray(shape.filter(ImageFilter.GaussianBlur(2.2)), dtype=np.float32) / 255
+    lum *= 0.62 + 0.38 * np.clip(edge * 1.25, 0, 1)
+    # the hem: a fold 5 px in, dark with a light lip
+    fold = Image.new("L", (w * 4, h * 4), 0)
+    ImageDraw.Draw(fold).rounded_rectangle([(m + 5) * 4, (m + 5) * 4, (w - m - 5) * 4 - 1, (h + 12) * 4],
+                                           radius=4 * 4, outline=255, width=4)
+    fold = fold.resize((w, h), Image.LANCZOS)
+    fa = np.asarray(fold, dtype=np.float32) / 255
+    lip = np.asarray(ImageChops.offset(fold, 1, 1), dtype=np.float32) / 255
+    lum = lum * (1 - fa * 0.30) * (1 + lip * (1 - fa) * 0.10)
+    grey = np.clip(lum, 0, 1)
+    shadow = np.asarray(ImageChops.offset(shape, 1, 1).filter(ImageFilter.GaussianBlur(1.6)), dtype=np.float32) / 255
+    alpha = np.maximum(sa, shadow * 0.55)
+    rgb = grey * np.where(alpha > 0, sa / np.maximum(alpha, 1e-6), 0)
+    out = np.dstack([rgb, rgb, rgb, alpha])
+    cloth = Image.fromarray((np.clip(out, 0, 1) * 255).astype(np.uint8), "RGBA")
+    # the gold thread: stitches along the hem, between the edge and the fold
+    trim = Image.new("RGBA", RIBBON, (0, 0, 0, 0))
+    lay, low = Image.new("L", RIBBON, 0), Image.new("L", RIBBON, 0)
+    d, dl = ImageDraw.Draw(lay), ImageDraw.Draw(low)
+    a = m + 2.5
+
+    def stitch(x0, y0, x1, y1):
+        d.line([(x0, y0), (x1, y1)], fill=255, width=2)
+        dl.line([(x0 + 1, y0 + 1), (x1 + 1, y1 + 1)], fill=255, width=2)
+
+    y = 14
+    while y < h - 10:
+        stitch(a, y, a, y + 4)
+        stitch(w - 1 - a, y, w - 1 - a, y + 4)
+        y += 8
+    x = 12
+    while x < w - 14:
+        stitch(x, a, x + 4, a)
+        x += 8
+    fade = np.clip(1 - (t - 0.60) / 0.30, 0, 1)
+    gold = np.zeros((h, w, 4), np.float32)
+    la = np.asarray(lay, dtype=np.float32) / 255
+    lo = np.asarray(low.filter(ImageFilter.GaussianBlur(0.6)), dtype=np.float32) / 255 * 0.55 * (1 - la)
+    gold[..., 0], gold[..., 1], gold[..., 2] = 0.93 * la, 0.76 * la, 0.40 * la
+    gold[..., 3] = np.maximum(la, lo) * fade * sa
+    den = np.maximum(np.maximum(la, lo), 1e-6)
+    for c in range(3):
+        gold[..., c] = gold[..., c] / den * (la > 0)
+    trim = Image.fromarray((np.clip(gold, 0, 1) * 255).astype(np.uint8), "RGBA")
+    return cloth, trim
+
+
 def save(img, name):
     OUT.mkdir(parents=True, exist_ok=True)
     PREVIEW.mkdir(parents=True, exist_ok=True)
@@ -261,6 +344,9 @@ def main():
     veil = np.zeros((64, 8, 4), np.uint8)
     veil[..., 3] = ((ys ** 1.6) * 255).astype(np.uint8)[:, None]
     save(Image.fromarray(veil, "RGBA"), "Shade")
+    cloth, trim = ribbon()
+    save(cloth, "Ribbon")
+    save(trim, "RibbonTrim")
     if len(sys.argv) > 1:
         # the whole cover on a grey ground with the window's place left dark, to look at
         look = Image.new("RGBA", full.size, (58, 66, 60, 255))

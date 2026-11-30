@@ -4,8 +4,8 @@ local S = ns.Skin
 
 -- The journal as a book. Standing alone, the window lies in a leather cover (Art/CoverH and
 -- CoverV, drawn by tools/dungeonprep/book_art.py): the close button is a brass stud on its
--- corner, and inside a dungeon the page tabs and the way back are dividers that stick out of
--- its top edge. In the hub the same pages show without the cover. Names are set in the display
+-- corner, and inside a dungeon the page tabs and the way back are cloth bookmarks that stick
+-- out of its top edge. In the hub the same pages show without the cover. Names are set in the display
 -- font (Alegreya SC, Art/Fonts), pressed into the page.
 
 local ART = "Interface\\AddOns\\" .. tostring(ADDON) .. "\\Art\\"
@@ -106,31 +106,76 @@ local function band(frame, file, l, r, t, b)
     return x
 end
 
--- A divider on the cover's top edge: a small tab whose foot meets the page.
-local function divider(frame, text, onClick, gold)
+-- The bookmarks ------------------------------------------------------------------------------
+-- The page tabs and the way back are cloth bookmarks that stick out of the book's top edge
+-- (Art/Ribbon, a pale cloth tinted here, and Art/RibbonTrim, its gold thread). The open page's
+-- bookmark is pulled further out and has the full colour; the others sit lower and darker.
+
+-- One colour per page tab, in the tabs' order; a new tab gets its colour here.
+ns.BOOK_RIBBONS = {
+    { 0.70, 0.17, 0.15 }, -- Bosses: crimson
+    { 0.78, 0.55, 0.14 }, -- Loot: amber
+    { 0.25, 0.50, 0.24 }, -- Quests: green
+    { 0.20, 0.42, 0.68 }, -- Chains: blue
+    { 0.50, 0.28, 0.64 }, -- Map: violet
+    { 0.50, 0.44, 0.38 }, -- Settings: undyed linen
+}
+ns.BOOK_RIBBON_BACK = { 0.93, 0.84, 0.62 } -- the way back: parchment, with dark words
+ns.RIBBON_H, ns.RIBBON_OPEN_H = 27, 34
+local CAP, CAP_U = 12, 24 / 128
+
+local function bookmark(frame, text, onClick, color, back)
     local b = CreateFrame("Button", nil, frame)
-    b:SetHeight(28)
-    S.Box(b, S.SIDE, { 0, 0, 0, 0.9 }, S.R_MD, "top")
-    b.text = S.Text(b, 13, S.MUTED, nil, "bold")
+    b:SetHeight(ns.RIBBON_H)
+    b.cloth, b.trim = {}, {}
+    for _, set in ipairs({ { b.cloth, "Ribbon", "BACKGROUND" }, { b.trim, "RibbonTrim", "BORDER" } }) do
+        local l = b:CreateTexture(nil, set[3])
+        l:SetTexture(ART .. set[2])
+        l:SetTexCoord(0, CAP_U, 0, 1)
+        l:SetPoint("TOPLEFT")
+        l:SetPoint("BOTTOMLEFT")
+        l:SetWidth(CAP)
+        local r = b:CreateTexture(nil, set[3])
+        r:SetTexture(ART .. set[2])
+        r:SetTexCoord(1 - CAP_U, 1, 0, 1)
+        r:SetPoint("TOPRIGHT")
+        r:SetPoint("BOTTOMRIGHT")
+        r:SetWidth(CAP)
+        local m = b:CreateTexture(nil, set[3])
+        m:SetTexture(ART .. set[2])
+        m:SetTexCoord(CAP_U, 1 - CAP_U, 0, 1)
+        m:SetPoint("TOPLEFT", l, "TOPRIGHT")
+        m:SetPoint("BOTTOMRIGHT", r, "BOTTOMLEFT")
+        set[1][1], set[1][2], set[1][3] = l, m, r
+    end
+    b.text = b:CreateFontString(nil, "OVERLAY")
+    ns.DisplayFont(b.text, 13)
     b.text:SetPoint("CENTER", 0, 0)
     b.text:SetWordWrap(false)
     b.text:SetText(text)
-    b:SetWidth(math.floor((tonumber(b.text:GetStringWidth()) or 40) + 26))
-    b.gold, b.over, b.on = gold or false, false, false
+    b:SetWidth(math.floor((tonumber(b.text:GetStringWidth()) or 40) + 30))
+    b.color, b.back, b.over, b.on = color, back or false, false, false
     rawset(b, "gulliOutside", true) -- it stands on the cover, outside the window, on purpose
     function b:Paint(on)
         self.on = on
-        if self.gold then
-            S.Fill(self, self.over and { 0.86, 0.69, 0.33, 1 } or { 0.74, 0.58, 0.26, 1 })
-            self.text:SetTextColor(0.13, 0.08, 0.03, 1)
-            self.text:SetShadowColor(0, 0, 0, 0)
-        elseif on then
-            S.Fill(self, S.BG)
-            self.text:SetTextColor(S.GOLD[1], S.GOLD[2], S.GOLD[3], 1)
+        local open = on or self.back
+        self:SetHeight(on and ns.RIBBON_OPEN_H or ns.RIBBON_H)
+        local k = open and (self.over and 1.08 or 1) or (self.over and 0.84 or 0.66)
+        local c = self.color
+        for _, t in ipairs(self.cloth) do
+            t:SetVertexColor(math.min(1, c[1] * k), math.min(1, c[2] * k), math.min(1, c[3] * k), 1)
+        end
+        for _, t in ipairs(self.trim) do t:SetVertexColor(1, 1, 1, open and 1 or 0.45) end
+        if self.back then
+            self.text:SetTextColor(0.16, 0.09, 0.03, 1)
+            self.text:SetShadowColor(1, 0.95, 0.80, 0.35)
+            self.text:SetShadowOffset(0, -1)
         else
-            S.Fill(self, self.over and S.RAISED or S.SIDE)
-            local c = self.over and S.TEXT or S.MUTED
-            self.text:SetTextColor(c[1], c[2], c[3], 1)
+            if on then self.text:SetTextColor(1, 0.95, 0.80, 1)
+            elseif self.over then self.text:SetTextColor(0.95, 0.90, 0.78, 1)
+            else self.text:SetTextColor(0.82, 0.76, 0.64, 1) end
+            self.text:SetShadowColor(0, 0, 0, 0.9)
+            self.text:SetShadowOffset(1, -1)
         end
     end
     b:SetScript("OnEnter", function(self) self.over = true; self:Paint(self.on) end)
@@ -199,26 +244,27 @@ local function build(frame)
     stud:SetScript("OnClick", function() frame.close:GetScript("OnClick")(frame.close) end)
     book.stud = stud
     -- the dividers: the way back on the left, the dungeon's pages on the right
-    book.back = divider(book.grips[1], "« " .. L.ALL_DUNGEONS, function()
+    book.back = bookmark(book.grips[1], "« " .. L.ALL_DUNGEONS, function()
         ns.home, ns.openQuest = true, nil
         ns.Refresh()
-    end, true)
+    end, ns.BOOK_RIBBON_BACK, true)
     book.back:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", 14, -1)
     return book
 end
 
--- The page tabs as dividers: Book.lua draws them, UI.lua names them and says which is open.
+-- The page tabs as bookmarks: Book.lua draws them, UI.lua names them and says which is open.
 function ns.BookTabs(labels, selected, onClick)
     if not book then return end
     local last
     for i = #labels, 1, -1 do
         local b = book.tabs[i]
         if not b then
-            b = divider(book.grips[1], labels[i], function() onClick(i) end)
+            b = bookmark(book.grips[1], labels[i], function() onClick(i) end,
+                ns.BOOK_RIBBONS[i] or ns.BOOK_RIBBONS[#ns.BOOK_RIBBONS])
             book.tabs[i] = b
         end
         b:ClearAllPoints()
-        if last then b:SetPoint("BOTTOMRIGHT", last, "BOTTOMLEFT", -3, 0)
+        if last then b:SetPoint("BOTTOMRIGHT", last, "BOTTOMLEFT", -1, 0)
         else b:SetPoint("BOTTOMRIGHT", book.frame, "TOPRIGHT", -18, -1) end
         b:Paint(i == selected)
         last = b

@@ -652,7 +652,7 @@ local function texHtml(t, rect, prect)
     end
     -- Dungeon Journal's own pictures (tools/dungeonprep/art.py writes their PNG copies).
     local djArt = tostring(tex):match("Gulli%-DungeonPrep\\Art\\(%w+)$")
-    if djArt then
+    if djArt and exists((os.getenv("PWD") or ".") .. "/tools/preview/.cache/art/" .. djArt .. ".png") then
         return string.format('<div class="tx" style="%s%sbackground:url(\'file://%s/tools/preview/.cache/art/%s.png\') center/118%% no-repeat"></div>',
             box(rect, prect), round, os.getenv("PWD") or ".", djArt)
     end
@@ -672,9 +672,10 @@ local function texHtml(t, rect, prect)
             return string.format('<div class="tx" style="%s%sbackground:url(\'file://%s\') %s;opacity:%.3f"></div>',
                 box(rect, prect), round, pic, place, c[4] or 1)
         elseif c[1] ~= 1 or c[2] ~= 1 or c[3] ~= 1 or (c[4] or 1) ~= 1 then
+            -- the tint multiplies the picture, as in the game; its alpha stays the shape
             local m = string.format("url('file://%s') %s", pic, place)
-            return string.format('<div class="tx" style="%s%sbackground:%s;-webkit-mask:%s;mask:%s"></div>',
-                box(rect, prect), round, css(c), m, m)
+            return string.format('<div class="tx" style="%s%sbackground:%s, %s;background-blend-mode:multiply;-webkit-mask:%s;mask:%s;opacity:%.3f"></div>',
+                box(rect, prect), round, m, css({ c[1], c[2], c[3], 1 }), m, m, c[4] or 1)
         end
         return string.format('<div class="tx" style="%s%sbackground:url(\'file://%s\') %s"></div>',
             box(rect, prect), round, pic, place)
