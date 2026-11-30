@@ -244,12 +244,13 @@ def ribbon():
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
     src = PAINTED / "ribbons" / "ribbon-1.png"
     if src.exists():
+        # a third of the painting's size, so its ribs stay a few pixels apart
         pic = Image.open(src).convert("L")
         pw, ph = pic.size
-        pic = pic.crop((pw // 4, ph // 4, pw * 3 // 4, ph * 3 // 4)).resize((w * 2, h * 2), Image.LANCZOS)
-        pic = pic.crop((w // 2, h // 2, w // 2 + w, h // 2 + h))
+        x0, y0 = pw // 2 - w * 3 // 2, ph // 2 - h * 3 // 2
+        pic = pic.crop((x0, y0, x0 + w * 3, y0 + h * 3)).resize((w, h), Image.LANCZOS)
         lum = np.asarray(pic, dtype=np.float32) / 255
-        lum = (lum - lum.mean()) / (lum.std() + 1e-6) * 0.055 + 0.86
+        lum = (lum - lum.mean()) / (lum.std() + 1e-6) * 0.07 + 0.86
     else:
         lum = 0.86 + 0.05 * np.sin(yy * 2 * np.pi / 3.0) + (noise(RIBBON, 2, 41) - 0.5) * 0.06
         lum += (noise(RIBBON, 9, 42) - 0.5) * 0.05
@@ -280,35 +281,61 @@ def ribbon():
     rgb = grey * np.where(alpha > 0, sa / np.maximum(alpha, 1e-6), 0)
     out = np.dstack([rgb, rgb, rgb, alpha])
     cloth = Image.fromarray((np.clip(out, 0, 1) * 255).astype(np.uint8), "RGBA")
-    # the gold thread: stitches along the hem, between the edge and the fold
-    trim = Image.new("RGBA", RIBBON, (0, 0, 0, 0))
-    lay, low = Image.new("L", RIBBON, 0), Image.new("L", RIBBON, 0)
-    d, dl = ImageDraw.Draw(lay), ImageDraw.Draw(low)
-    a = m + 2.5
-
-    def stitch(x0, y0, x1, y1):
-        d.line([(x0, y0), (x1, y1)], fill=255, width=2)
-        dl.line([(x0 + 1, y0 + 1), (x1 + 1, y1 + 1)], fill=255, width=2)
-
-    y = 14
-    while y < h - 10:
-        stitch(a, y, a, y + 4)
-        stitch(w - 1 - a, y, w - 1 - a, y + 4)
-        y += 8
-    x = 12
-    while x < w - 14:
-        stitch(x, a, x + 4, a)
-        x += 8
+    # the gold thread along the hem: the painted cord of ribbon-2.png, else stitches
+    trim = None
+    hem = PAINTED / "ribbons" / "ribbon-2.png"
     fade = np.clip(1 - (t - 0.60) / 0.30, 0, 1)
-    gold = np.zeros((h, w, 4), np.float32)
-    la = np.asarray(lay, dtype=np.float32) / 255
-    lo = np.asarray(low.filter(ImageFilter.GaussianBlur(0.6)), dtype=np.float32) / 255 * 0.55 * (1 - la)
-    gold[..., 0], gold[..., 1], gold[..., 2] = 0.93 * la, 0.76 * la, 0.40 * la
-    gold[..., 3] = np.maximum(la, lo) * fade * sa
-    den = np.maximum(np.maximum(la, lo), 1e-6)
-    for c in range(3):
-        gold[..., c] = gold[..., c] / den * (la > 0)
-    trim = Image.fromarray((np.clip(gold, 0, 1) * 255).astype(np.uint8), "RGBA")
+    if hem.exists():
+        pic = np.asarray(Image.open(hem).convert("RGB"), dtype=np.float32) / 255
+        top = pic[: pic.shape[0] // 2]
+        mx, mn = top.max(axis=2), top.min(axis=2)
+        sat = np.where(mx > 0.15, (mx - mn) / np.maximum(mx, 1e-6), 0)
+        rows = sat.mean(axis=1)
+        cy = int(np.argmax(np.convolve(rows, np.ones(9) / 9, mode="same")))
+        thick, size = 9, 5                      # the cord's half height there, its height here
+        k = (2 * thick) / size
+        sw = int((w - 2 * (m + 5)) * k)
+        sx = (pic.shape[1] - sw) // 2
+        strip = Image.fromarray((pic[cy - thick:cy + thick, sx:sx + sw] * 255).astype(np.uint8), "RGB")
+        strip = strip.resize((w - 2 * (m + 5), size), Image.LANCZOS)
+        st = np.asarray(strip, dtype=np.float32) / 255
+        smx, smn = st.max(axis=2), st.min(axis=2)
+        sal = np.clip(((smx - smn) / np.maximum(smx, 1e-6) - 0.22) * 5, 0, 1)
+        sal = np.maximum(sal, np.clip((0.55 - smx) * 3, 0, 1) * 0.6)   # its shadowed twists
+        cord = np.dstack([np.clip(st * 1.12, 0, 1), sal])
+        gold = np.zeros((h, w, 4), np.float32)
+        y0 = m + 1
+        gold[y0:y0 + size, m + 5:w - m - 5] = cord
+        side = np.transpose(cord, (1, 0, 2))    # the same cord down both sides
+        rows_n = min(side.shape[0], h - (m + 6))
+        for x in (m + 1, w - m - 1 - size):
+            gold[m + 6:m + 6 + rows_n, x:x + size] = side[:rows_n]
+        gold[..., 3] *= fade * sa
+        trim = Image.fromarray((np.clip(gold, 0, 1) * 255).astype(np.uint8), "RGBA")
+    if trim is None:
+        lay, low = Image.new("L", RIBBON, 0), Image.new("L", RIBBON, 0)
+        d, dl = ImageDraw.Draw(lay), ImageDraw.Draw(low)
+        a = m + 2.5
+
+        def stitch(x0, y0, x1, y1):
+            d.line([(x0, y0), (x1, y1)], fill=255, width=2)
+            dl.line([(x0 + 1, y0 + 1), (x1 + 1, y1 + 1)], fill=255, width=2)
+
+        y = 14
+        while y < h - 10:
+            stitch(a, y, a, y + 4)
+            stitch(w - 1 - a, y, w - 1 - a, y + 4)
+            y += 8
+        x = 12
+        while x < w - 14:
+            stitch(x, a, x + 4, a)
+            x += 8
+        gold = np.zeros((h, w, 4), np.float32)
+        la = np.asarray(lay, dtype=np.float32) / 255
+        lo = np.asarray(low.filter(ImageFilter.GaussianBlur(0.6)), dtype=np.float32) / 255 * 0.55 * (1 - la)
+        gold[..., 0], gold[..., 1], gold[..., 2] = 0.93 * (la > 0), 0.76 * (la > 0), 0.40 * (la > 0)
+        gold[..., 3] = np.maximum(la, lo) * fade * sa
+        trim = Image.fromarray((np.clip(gold, 0, 1) * 255).astype(np.uint8), "RGBA")
     return cloth, trim
 
 
