@@ -65,8 +65,15 @@ function ns.StateText(state, arg)
         return L.S_REP:format(ns.StandingName(type(arg) == "table" and arg.standing or 5)), S.BAD, MARK.bad
     end
     if state == "cost" then return L.S_COST, S.BAD, MARK.bad end
+    if state == "sold" then return L.S_SOLD, S.MUTED end
     if state == "noprof" then return L.S_NOPROF, S.FAINT end
     return L.S_HUNT, S.MUTED
+end
+
+-- The colour of a standing an item asks for: reached, not reached, or not named by the data (0).
+local function standingColour(st, standing)
+    if standing == 0 then return S.MUTED end
+    return st.reaction >= standing and S.GOOD or S.BAD
 end
 
 -- "Trainer", a vendor's name, "Cenarion Circle, Honored"... for a recipe's source.
@@ -308,6 +315,13 @@ local function decorate(v)
     else
         name = ns.ItemName(e.item)
         v.icon, v.full, quality = ns.ItemIcon(e.item), name, ns.ItemQuality(e.item)
+        -- one of several items of a name (a ring for each level bracket): its level tells them
+        -- apart, in the number column, so a long name never cuts it away
+        local level = v.twin and ns.ReqLevel(e) or 0
+        if level > 0 then
+            v.num = tostring(level)
+            v.numBad = (UnitLevel("player") or 0) < level
+        end
     end
     v.made = r
     v.label = (quality and (S.QualityHex(quality) .. name .. "|r") or name)
@@ -339,7 +353,7 @@ local function recipeFacts(r, state, arg)
     if src.kind == "rep" and src.faction then
         local st = ns.Standing(src.faction)
         out[#out + 1] = { L.F_FACTION, st.name .. ", " .. ns.StandingName(src.standing),
-                          st.reaction >= src.standing and S.GOOD or S.BAD }
+                          standingColour(st, src.standing) }
     end
     if src.who then
         spot = ns.Spot(src.npc)
@@ -365,9 +379,10 @@ end
 local function entryFacts(e, state)
     local st = ns.Standing(e.faction)
     local out = {
-        { L.F_FACTION, st.name .. ", " .. ns.StandingName(e.standing),
-          st.reaction >= e.standing and S.GOOD or S.BAD },
+        { L.F_FACTION, st.name .. ", " .. ns.StandingName(e.standing), standingColour(st, e.standing) },
     }
+    local level = ns.ReqLevel(e)
+    if level > 0 and e.spell == 0 then out[#out + 1] = { L.F_LEVEL, tostring(level) } end
     local cost = ns.CostText(e.cost, e.cur)
     if cost then
         local have = e.cur > 0 and ns.Currency(e.cur).have or nil
@@ -1239,10 +1254,10 @@ local function inspectFacts(v)
     local faction, standing = (e and e.faction) or (src and src.faction), (e and e.standing) or (src and src.standing)
     if faction then
         local st = ns.Standing(faction)
-        local c = st.reaction >= standing and S.GOOD or S.BAD
+        local c = standingColour(st, standing)
+        local word = standing == 0 and L.S_SOLD or ns.StandingName(standing)
         rows[#rows + 1] = { icon = PAGE_ICON[2], label = L.F_NEEDS,
-                            value = colour(ns.StandingName(standing) .. ", " .. st.name, c),
-                            short = colour(ns.StandingName(standing), c) }
+                            value = colour(word .. ", " .. st.name, c), short = colour(word, c) }
     end
     local cost, cur = (e and e.cost) or (src and src.kind == "rep" and src.cost), (e and e.cur) or (src and src.cur) or 0
     if cost and cost > 0 then
@@ -1260,8 +1275,15 @@ local function inspectFacts(v)
         rows[#rows + 1] = { icon = AH_ICON, label = L.F_AUCTION, value = ns.AuctionText(ah),
                             short = ah.item and S.MoneyText(ah.item, true) or nil }
     end
-    local text, c = ns.StateText(v.state, v.entry or v.arg)
-    rows[#rows + 1] = { mark = v.mark or "none", markColor = v.markColor, label = L.F_STATE, value = colour(text, c) }
+    local level = (e and e.spell == 0) and ns.ReqLevel(e) or 0
+    if level > 0 then
+        rows[#rows + 1] = { icon = TI .. "Achievement_Level_10", label = L.F_LEVEL, value = tostring(level) }
+    end
+    -- an item with no standing in the data: the row above says so already
+    if v.state ~= "sold" then
+        local text, c = ns.StateText(v.state, v.entry or v.arg)
+        rows[#rows + 1] = { mark = v.mark or "none", markColor = v.markColor, label = L.F_STATE, value = colour(text, c) }
+    end
     return rows, spot
 end
 ns.InspectFacts = inspectFacts
@@ -1716,11 +1738,14 @@ local function paintReputations()
                 rows, m.profs, m.shown = ns.Ladder(repP.faction, { filter = ns.db.filter, find = find })
             end
             local cur
+            local byName = {}
             for _, it in ipairs(rows) do
                 if it.head then
                     cur = { views = {}, count = it.count, disc = STANDING_COLOR[it.head] or S.MUTED,
-                            title = ns.StandingName(it.head), main = false }
-                    if it.band == "open" then
+                            title = it.head == 0 and L.S_SOLD or ns.StandingName(it.head), main = false }
+                    if it.band == "unknown" then
+                        cur.right, cur.rightColor = L.BAND_SOLD, S.FAINT
+                    elseif it.band == "open" then
                         cur.right, cur.rightColor, cur.rmark = L.BAND_OPEN, S.GOOD, "check"
                     elseif it.band == "next" then
                         cur.right, cur.rightColor = L.BAND_NEXT:format(number(it.need)), S.TEXT
@@ -1731,8 +1756,20 @@ local function paintReputations()
                     end
                     m.blocks[#m.blocks + 1] = cur
                 elseif cur and not it.here then
-                    cur.views[#cur.views + 1] = newView(it)
-                    if it.spell > 0 then m.skill = true end
+                    local v = newView(it)
+                    cur.views[#cur.views + 1] = v
+                    -- the same name again in the faction's list (a ring for each level bracket):
+                    -- all of them are twins, told apart by their level in the number column
+                    local name = it.spell == 0 and ns.ItemName(it.item)
+                    if name and name ~= "..." then
+                        local first = byName[name]
+                        if first then
+                            first.twin, v.twin, m.skill, m.levels = true, true, true, true
+                        else
+                            byName[name] = v
+                        end
+                    end
+                    if it.spell > 0 then m.skill, m.recipes = true, true end
                     if it.cost > 0 then
                         local text = it.cur > 0 and number(it.cost) or S.MoneyText(it.cost, true)
                         if #text > #longest then longest = text end
@@ -1779,7 +1816,8 @@ local function paintReputations()
     local cur = repP.faction and factionCurrency(repP.faction)
     local c = cur and ns.Currency(cur)
     local legend = {}
-    if skill then legend[#legend + 1] = { sample = "200", text = L.LEG_SKILL } end
+    if memo.recipes then legend[#legend + 1] = { sample = "200", text = L.LEG_SKILL } end
+    if memo.levels then legend[#legend + 1] = { sample = "58", text = L.LEG_LEVEL, opt = memo.recipes } end
     if repP.priceW then
         legend[#legend + 1] = { sample = "45", color = S.GOLD_DIM,
                                 text = L.LEG_PRICE:format(c and c.name or L.CURRENCY), opt = true }
@@ -1829,12 +1867,12 @@ end
 function ns.WishNote(w)
     local state = w.state
     local r, e = w.recipe, w.entry
-    if state == "can" then
+    if state == "can" or state == "sold" then
         local src = r and ns.Source(r)
         local spot = ns.Spot((src and src.npc) or (e and e.npc))
         local who = (src and src.who) or (spot and spot.who ~= "" and spot.who) or nil
         if who then return (spot and spot.zone) and (who .. ", " .. spot.zone) or who end
-        return src and L["SRC_" .. src.kind:upper()] or L.S_CAN
+        return src and L["SRC_" .. src.kind:upper()] or (ns.StateText(state))
     end
     if state == "skill" and r then return L.NOTE_SKILL:format(r.learn, ns.Rank(r.line)) end
     if state == "rep" then

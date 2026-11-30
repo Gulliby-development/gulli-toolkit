@@ -2286,7 +2286,9 @@ S.craftsmanswrit = { default = { spec = wrSpec(), open = wrOpen(1) },
 -- "Spell<id>"; the names of tools/preview/.cache/treasury-names.lua show when that file is there.
 local function trSpec(locale)
     return { locale = locale, level = 48, class = "MAGE", faction = "Alliance",
-             profs = { [197] = 225, [333] = 180 }, rep = { [2586] = { 5, 4200 }, [609] = { 4, 1200 }, [529] = { 6, 9800 } },
+             profs = { [197] = 225, [333] = 180 },
+             rep = { [2586] = { 5, 4200 }, [609] = { 4, 1200 }, [529] = { 6, 9800 }, [730] = { 6, 14000 },
+                     [890] = { 6, 9800 }, [509] = { 5, 4000 } },
              currency = { [3402] = 640 }, items = { [2589] = 40, [2592] = 12 } }
 end
 local function trOpen(page, more)
@@ -2313,7 +2315,8 @@ local function trOpen(page, more)
         local info = C_Item.GetItemInfo
         C_Item.GetItemInfo = function(id)
             local name, link = info(id)
-            return name, link, 1, 1, 1, "", "", 20, "", 1, (id % 40 + 1) * 25
+            -- no level: the data's own shows, as for an item the client has not loaded
+            return name, link, 1, 1, 0, "", "", 20, "", 1, (id % 40 + 1) * 25
         end
         for i, r in ipairs(ns.lineRows[197]) do
             if r.learn <= 225 and i % 3 ~= 0 then W.known[r.spell] = true end
@@ -2376,6 +2379,21 @@ S.treasury = { default = { spec = trSpec(), open = trOpen(1) },
     rep_de = { spec = trSpec("deDE"), open = trOpen(2, function(ns) ns.PickFaction(2586) end) },
     rep_line = { spec = trSpec(), open = trOpen(2, function(ns) ns.PickFaction(2586); ns.PickRepLine(197) end) },
     rep_small = { spec = trSpec(), open = trOpen(2, function(ns) ns.PickFaction(609) end) },
+    -- the battlegrounds: Alterac Valley (no standing in the data), Warsong Gulch (an item per level
+    -- bracket), Arathi Basin
+    pvp = { spec = trSpec(), open = trOpen(2, function(ns) ns.PickFaction(730) end) },
+    pvp_ru = { spec = trSpec("ruRU"), open = trOpen(2, function(ns) ns.PickFaction(730) end) },
+    pvp_de = { spec = trSpec("deDE"), open = trOpen(2, function(ns) ns.PickFaction(730) end) },
+    pvp_picked = { spec = trSpec(), open = trOpen(2, function(ns)
+        ns.PickFaction(730)
+        local _, P = ns.Parts()
+        for _, v in ipairs(P.views) do
+            if v.entry and v.entry.kind == "mount" then P.selected = v.key end
+        end
+        ns.Refresh()
+    end) },
+    pvp_warsong = { spec = trSpec(), open = trOpen(2, function(ns) ns.PickFaction(890) end) },
+    pvp_arathi = { spec = trSpec(), open = trOpen(2, function(ns) ns.PickFaction(509) end) },
     wish = { spec = trSpec(), open = trOpen(3, trWish) },
     wish_ru = { spec = trSpec("ruRU"), open = trOpen(3, trWish) },
     wish_de = { spec = trSpec("deDE"), open = trOpen(3, trWish) },
