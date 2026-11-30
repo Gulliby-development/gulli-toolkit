@@ -173,6 +173,9 @@ function Fake(spec)
         GetItemQualityByID = function() return 1 end,
         RequestLoadItemDataByID = function(id) W.asked[#W.asked + 1] = id end,
         GetItemCount = function(id) return W.items[id] or 0 end,
+        -- the game's own words for an item class and type
+        GetItemClassInfo = function(class) return "Class" .. class end,
+        GetItemSubClassInfo = function(class, sub) return "Type" .. class .. "_" .. sub end,
     }
     C_Map = {
         GetAreaInfo = function(id) return "Area" .. id end,

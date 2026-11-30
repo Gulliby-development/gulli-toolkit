@@ -1,5 +1,6 @@
 """Builds Gulli-Treasury/Data.lua: every profession recipe of WoW Forever with where it comes from
-and the slot of what it makes, and what each reputation gives at each standing.
+and the slot of what it makes, what each reputation gives at each standing, and the rare and
+epic gear that drops anywhere in the world.
 
     python3 tools/treasury/build_data.py <AllTheThings checkout>
 
@@ -20,7 +21,14 @@ Inputs, all read as text and never run:
   else from tools/treasury/wowhead-officers.json (the vendor's own condition on Wowhead's WoW
   Forever page of the officer, read by the weekly Wowhead run through officers.py: WoW Forever
   keeps most of these standings on the vendor, not on the item), else it is 0: the data does not
-  tell. Never the classic game's standings: WoW Forever changed some.
+  tell. Never the classic game's standings: WoW Forever changed some;
+- the world drops file of the same data (world drops/world drops.lua): every weapon and piece of
+  armour it lists that is rare or epic. The quality and the levels come from the client's
+  ItemSearchName table, which has no jewelry or relics: those are in tools/treasury/world-items.json
+  (taken once from the classic item table, which agrees with the client's on every world drop both
+  have). An item neither has is left out and named when the generator runs. An item ATT marks
+  "(does not currently load)" is in the client's tables but not in the game (most of the classic
+  world epics): it is left out, and comes in by itself once ATT takes the note away.
 
 Out comes ns.Data:
 
@@ -38,10 +46,13 @@ Out comes ns.Data:
   unless the item is a pattern of a recipe above; the level is 0 when the data has none;
 - npc[key] = { name, map, x, y, side }: where a vendor stands. key is ATT's npc id, or the name for
   a CraftProfit vendor; map is a uiMapID, or minus an area id for a CraftProfit vendor;
-- names[item] = English name of a reputation item;
+- names[item] = English name of a reputation item or a world drop;
 - fx[recipe spell] = the key of what an enchant gives (EFFECTS below), for its picture;
 - vend[item] = true: a reagent of a recipe above that trade vendors sell without a limit (Craft
-  Profit's `vend`), so its price is the vendor's, not the auction's.
+  Profit's `vend`), so its price is the vendor's, not the auction's;
+- world = rows { item, quality 3 or 4, slot, item class, item subclass, item level, required
+  level }: the world drops, the highest level first. The class and subclass are the client's
+  (2 a weapon, 4 armour), so the game itself names the type in the player's language.
 
 A new faction needs nothing here when ATT lists it with a FACTION_ constant; one ATT names by a
 bare id gets its name in NAMES. A new battleground needs nothing either when its file names its
@@ -109,6 +120,10 @@ CITY = {72, 47, 69, 54, 76, 81, 68, 530, 509, 510, 889, 890, 729, 730}
 FOREVER_FROM = 2700
 # The standings the battleground supply officers ask, from Wowhead's WoW Forever pages (officers.py).
 OFFICERS_FILE = os.path.join(HERE, "wowhead-officers.json")
+# World drops: the quality a row needs, and what the client's table lacks (jewelry, relics).
+WORLD_QUALITY = 3
+NOT_IN_GAME = r"does not currently load"   # ATT's note beside an item the game does not give
+WORLD_ITEMS = os.path.join(HERE, "world-items.json")
 LATER = re.compile(r"\[[A-Z]+\+\]")          # "[CATA+]": a name of a later game
 NOTE = re.compile(r"\s*\[[^\]]*\]\s*$")     # "[Currently Sold for Gold ...]" after an item's name
 SIDE = {2586: "A", 2587: "H", 72: "A", 47: "A", 69: "A", 54: "A", 509: "A", 890: "A", 730: "A",
@@ -440,7 +455,8 @@ def item_table(att):
 
 
 def search_table(att):
-    """item id -> (faction or 0, standing 4..8 or 0, required level), from the client's ItemSearchName."""
+    """item id -> (faction or 0, standing 4..8 or 0, required level, quality, item level), from the
+    client's ItemSearchName."""
     out = {}
     pattern = os.path.join(att, ".contrib", ".db", "forever", ".config", ".wago", "ItemSearchName.*.csv")
     for path in sorted(glob.glob(pattern)):
@@ -448,7 +464,8 @@ def search_table(att):
             for row in csv.DictReader(f):
                 rank = int(row["MinReputation"])
                 out[int(row["ID"])] = (int(row["MinFactionID"]), rank + 1 if rank > 3 else 0,
-                                       int(row["RequiredLevel"]))
+                                       int(row["RequiredLevel"]), int(row["OverallQualityID"]),
+                                       int(row["ItemLevel"]))
     return out
 
 
@@ -462,6 +479,36 @@ def standing_of(item, fid, standing, search, officers):
     if not standing and sold:
         standing = sold[0]
     return standing, level
+
+
+def world_drops(att, table, search):
+    """The rare and epic gear of ATT's world drops file: rows of ns.Data.world, the gear whose
+    quality no table names, and how many items ATT marks as not loading in the game."""
+    path = os.path.join(att, ".contrib", ".db", "forever", "world drops", "world drops.lua")
+    with open(path, encoding="utf-8", errors="replace") as f:
+        text = f.read()
+    with open(WORLD_ITEMS, encoding="utf-8") as f:
+        extra = json.load(f)["items"]
+    # ATT writes "(does not currently load)" beside an item the WoW Forever client has in its
+    # tables but the game does not give (most of the classic world epics): it cannot drop, so it
+    # is left out until ATT takes the note away
+    gone = {int(m.group(1)) for m in re.finditer(r"\b(\d+)\D[^\n]*--[^\n]*" + NOT_IN_GAME, text, re.I)}
+    rows, unknown, left = [], [], 0
+    for item in dict.fromkeys(int(x) for x in re.findall(r"\bi\((\d+)", text)):
+        c = table.get(item)
+        if not c or c[0] not in (2, 4) or c[2] not in INV:
+            continue
+        if item in gone:
+            left += 1
+            continue
+        s = search.get(item)
+        quality, ilvl, level = (s[3], s[4], s[2]) if s else extra.get(str(item)) or (None, 0, 0)
+        if quality is None:
+            unknown.append(item)
+        elif quality >= WORLD_QUALITY:
+            rows.append([item, quality, SLOTS.index(INV[c[2]]) + 1, c[0], c[1], ilvl, level])
+    rows.sort(key=lambda r: (-r[6], -r[5], r[0]))
+    return rows, unknown, left
 
 
 def slot_of(item, table):
@@ -652,10 +699,14 @@ def build(att):
     factions.sort(key=lambda f: (order[f[3]], -len(rep[f[0]]), f[1]))
     used = {row[i] for rows in recipes.values() for row in rows for i in range(9, len(row), 2)}
     vend = cp_vend & used
-    return recipes, pat, factions, rep, npcs, names, fx, vend
+    world, unknown, left = world_drops(att, table, search)
+    for row in world:
+        if row[0] in att_items:
+            names[row[0]] = att_items[row[0]]
+    return recipes, pat, factions, rep, npcs, names, fx, vend, world, unknown, left
 
 
-def lua(recipes, pat, factions, rep, npcs, names, fx, vend):
+def lua(recipes, pat, factions, rep, npcs, names, fx, vend, world):
     out = [
         "-- Generated by tools/treasury/build_data.py from the WoW Forever profession pages of Wowhead,",
         "-- the QuestieDB Forever data (GPLv3, https://github.com/Questie/QuestieDB) as Craft Profit",
@@ -700,6 +751,9 @@ def lua(recipes, pat, factions, rep, npcs, names, fx, vend):
     out.append("}, vend = {")
     for k in sorted(vend):
         out.append("[%d]=true," % k)
+    out.append("}, world = {")
+    for row in world:
+        out.append("{%s}," % ",".join(str(v) for v in row))
     out.append("} }")
     return "\n".join(out) + "\n"
 
@@ -707,15 +761,21 @@ def lua(recipes, pat, factions, rep, npcs, names, fx, vend):
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
-    recipes, pat, factions, rep, npcs, names, fx, vend = build(sys.argv[1])
+    recipes, pat, factions, rep, npcs, names, fx, vend, world, unknown, left = build(sys.argv[1])
     total = sum(len(v) for v in recipes.values())
     items = sum(len(v) for v in rep.values())
-    if total < 1500 or len(factions) < 20 or items < 300:
-        sys.exit("too little data (%d recipes, %d factions, %d reputation items): are the inputs right?"
-                 % (total, len(factions), items))
+    if total < 1500 or len(factions) < 20 or items < 300 or len(world) < 200:
+        sys.exit("too little data (%d recipes, %d factions, %d reputation items, %d world drops): "
+                 "are the inputs right?" % (total, len(factions), items, len(world)))
     with open(OUT, "w", encoding="utf-8", newline="\n") as f:
-        f.write(lua(recipes, pat, factions, rep, npcs, names, fx, vend))
-    print("%d recipes, %d factions with %d items, %d places -> %s" % (total, len(factions), items, len(npcs), OUT))
+        f.write(lua(recipes, pat, factions, rep, npcs, names, fx, vend, world))
+    print("%d recipes, %d factions with %d items, %d places, %d world drops -> %s"
+          % (total, len(factions), items, len(npcs), len(world), OUT))
+    if left:
+        print("%d world drops left out: ATT says the game does not load them" % left)
+    if unknown:
+        print("world drop gear with no quality in the client's table or world-items.json (left out): %s"
+              % ", ".join(str(i) for i in unknown))
 
 
 if __name__ == "__main__":
