@@ -444,7 +444,7 @@ local HEAD_H, ROW_H = 30, 40
 local KILL_ICON = "Interface\\Icons\\INV_Sword_04"
 
 local function makeMobRow(r)
-    r.head = S.Text(r, 12, S.GOLD_DIM, "bold")
+    r.head = S.Text(r, 12, S.GOLD_DIM, nil, "bold")
     r.head:SetPoint("LEFT", 2, 0)
     r.head:SetWordWrap(false)
     r.addAll = S.FitButton(r, L.ADD_ALL, 26, 80)
