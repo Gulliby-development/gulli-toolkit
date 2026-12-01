@@ -957,7 +957,8 @@ test("the factions: the trade camp first with a star, crafting, world, PvP and c
     eq(by[509].group, "pvp", "the League of Arathor too")
     eq(by[72].group, "city", "Stormwind is a city")
     eq(by[576].group, "craft", "Timbermaw Hold sells recipes")
-    eq(by[529].group, "world", "the Argent Dawn does not live on recipes")
+    eq(by[529].group, "craft", "the Argent Dawn sells its patterns for reputation")
+    eq(by[87].group, "world", "the Bloodsail Buccaneers do not live on recipes")
     assert(by[609].level > by[93].level, "Cenarion Circle is for a higher level than the Magram")
     -- the star is the player's: off the trade camp, onto another faction
     ns.SetFav(CAMP_A, false)
