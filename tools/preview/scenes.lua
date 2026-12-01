@@ -2401,6 +2401,21 @@ local TR_TYPES = {
         [208] = "双手剑", [210] = "法杖", [213] = "拳套", [215] = "匕首", [216] = "投掷武器", [218] = "弩",
         [219] = "魔杖" } },
 }
+-- The game's class names where the previews show another language.
+local TR_CLASSES = {
+    ruRU = { WARRIOR = "Воин", PALADIN = "Паладин", HUNTER = "Охотник", ROGUE = "Разбойник", PRIEST = "Жрец",
+             SHAMAN = "Шаман", MAGE = "Маг", WARLOCK = "Чернокнижник", DRUID = "Друид" },
+    deDE = { WARRIOR = "Krieger", PALADIN = "Paladin", HUNTER = "Jäger", ROGUE = "Schurke", PRIEST = "Priester",
+             SHAMAN = "Schamane", MAGE = "Magier", WARLOCK = "Hexenmeister", DRUID = "Druide" },
+}
+-- A level 60 character with some Reals, for the page of what they buy.
+local function trReal(locale, class, reals)
+    local spec = trSpec(locale)
+    spec.level, spec.class = 60, class or "DRUID"
+    spec.currency[3469] = reals or 85
+    spec.items[272406] = 1
+    return spec
+end
 local function trOpen(page, more)
     return function(ns, W)
         local types = TR_TYPES[GetLocale()] or TR_TYPES.en
@@ -2418,8 +2433,15 @@ local function trOpen(page, more)
             if d and ns.factionRow[id] then d.name = ns.factionRow[id][2] end
             return d
         end
-        C_CurrencyInfo.GetCurrencyInfo = function(id) return { quantity = W.currency[id] or 0, name = "Merchant's Favor" } end
-        C_Map.GetMapInfo = function(id) return { mapType = 3, name = id == 1433 and "Redridge Mountains" or ("Map" .. id) } end
+        C_CurrencyInfo.GetCurrencyInfo = function(id)
+            if id == 3469 then
+                return { quantity = W.currency[id] or 0, name = "Tarnished Undermine Real", maxQuantity = 250 }
+            end
+            return { quantity = W.currency[id] or 0, name = "Merchant's Favor" }
+        end
+        local maps = { [1433] = "Redridge Mountains", [1434] = "Stranglethorn Vale" }
+        C_Map.GetMapInfo = function(id) return { mapType = 3, name = maps[id] or ("Map" .. id) } end
+        LOCALIZED_CLASS_NAMES_MALE = TR_CLASSES[GetLocale()]
         -- a price addon with a price for most items, and what a vendor pays, so the panel shows its sums
         Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function(_, id)
             if id % 11 == 0 then return nil end
@@ -2496,6 +2518,21 @@ S.treasury = { default = { spec = trSpec(), open = trOpen(1) },
     rep_de = { spec = trSpec("deDE"), open = trOpen(2, function(ns) ns.PickFaction(2586) end) },
     rep_line = { spec = trSpec(), open = trOpen(2, function(ns) ns.PickFaction(2586); ns.PickRepLine(197) end) },
     rep_small = { spec = trSpec(), open = trOpen(2, function(ns) ns.PickFaction(609) end) },
+    -- what the Undermine Trader sells for Reals: this class's, every class's, a chosen row
+    reals = { spec = trReal(), open = trOpen("real") },
+    reals_ru = { spec = trReal("ruRU"), open = trOpen("real") },
+    reals_de = { spec = trReal("deDE"), open = trOpen("real") },
+    reals_all = { spec = trReal(), open = trOpen("real", function(ns) ns.PickRealClass(0) end) },
+    reals_all_ru = { spec = trReal("ruRU"), open = trOpen("real", function(ns) ns.PickRealClass(0) end) },
+    reals_all_de = { spec = trReal("deDE"), open = trOpen("real", function(ns) ns.PickRealClass(0) end) },
+    reals_picked = { spec = trReal(), open = trOpen("real", trPick) },
+    reals_picked_ru = { spec = trReal("ruRU"), open = trOpen("real", trPick) },
+    reals_picked_de = { spec = trReal("deDE"), open = trOpen("real", trPick) },
+    reals_menu = { spec = trReal(nil, "MAGE", 0), open = trOpen("real", function(ns)
+        local _, _, _, drops = ns.Parts()
+        ns.OpenMenu(drops[1], drops[1].items())
+    end) },
+    reals_slot_ru = { spec = trReal("ruRU", "SHAMAN", 240), open = trOpen("real", function(ns) ns.PickRealSlot("ranged") end) },
     -- the battlegrounds: Alterac Valley (no standing in the data), Warsong Gulch (an item per level
     -- bracket), Arathi Basin
     pvp = { spec = trSpec(), open = trOpen(2, function(ns) ns.PickFaction(730) end) },

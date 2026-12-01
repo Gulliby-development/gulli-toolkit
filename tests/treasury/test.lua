@@ -494,7 +494,7 @@ test("the window: builds, has one of the two widths, its pages and filters switc
     assert(frame, "window")
     eq(ns.Window(), frame, "built once")
     ns.Toggle()
-    for i = 1, 4 do ns.ShowPage(i) end
+    for i = 1, 5 do ns.ShowPage(i) end
     for key, i in pairs(ns.PAGES) do
         ns.ShowPage(key)
         eq(select(3, ns.Parts()).selected or i, i, "a page by its name: " .. key)
@@ -514,6 +514,8 @@ test("the window: builds, has one of the two widths, its pages and filters switc
     ns.ShowPage("wish")
     ns.SetWish(ns.lineRows[TAILORING][1], true)
     ns.Slash("rep")
+    ns.Slash("reals")
+    eq(select(3, ns.Parts()).selected, ns.PAGES.real, "the page of what Reals buy")
     ns.Slash("world")
     ns.Slash("want")
     ns.Slash("reset")
@@ -1514,6 +1516,328 @@ test("world drops cost nothing before their page shows, and their names are aske
     W.RunTimers()
     eq(#W.asked, before, "nothing is asked while the window is closed")
     eq(#W.timers, 0, "and no timer goes on")
+end)
+
+-- For Reals -----------------------------------------------------------------------------------------
+local REAL = 3469
+local PIX = 227853
+local MAGE_BELT, PRIEST_BELT, RING, TRINKET, IDOL, CRATE = 272393, 272394, 272406, 272437, 272427, 272151
+
+test("for Reals, the data: the trader's whole list, each item with its price, slot, classes and a name", function()
+    Fake({ faction = "Alliance" })
+    local ns = Load()
+    local R = ns.Data.real
+    eq(R.cur, REAL, "the Tarnished Undermine Real")
+    eq(#R.rows, 36, "everything Pix Xizzix sells")
+    local seen, bySlot = {}, {}
+    for _, raw in ipairs(R.rows) do
+        local e = ns.Real(raw[1])
+        assert(e and e.real, "an entry for " .. raw[1])
+        assert(not seen[e.item], "listed once: " .. e.item)
+        seen[e.item] = true
+        assert(e.cost > 0 and e.cost % 5 == 0, "a price in Reals: " .. e.item)
+        eq(e.cur, REAL)
+        eq(e.npc, PIX, "sold by the trader")
+        assert(find(ns.Data.slots, function(k) return k == e.slot end), "a slot: " .. tostring(e.slot))
+        assert(ns.Data.names[e.item], "an English name: " .. e.item)
+        assert(e.spell == 0 and e.line == 0 and e.standing == 0, "the shape of a faction entry")
+        for _, c in ipairs(ns.RealClasses(e)) do assert(ns.CLASS_TOKEN[c], "a class the game has: " .. c) end
+        bySlot[e.slot] = (bySlot[e.slot] or 0) + 1
+    end
+    eq(bySlot.waist, 13, "the class belts")
+    eq(bySlot.finger, 4)
+    eq(bySlot.back, 4)
+    eq(bySlot.trinket, 4)
+    eq(bySlot.ranged, 10, "idols, totems and librams")
+    eq(bySlot.misc, 1, "the supply crate")
+    local belt = ns.Real(MAGE_BELT)
+    eq(belt.cost, 100)
+    eq(belt.quality, 4, "an epic")
+    eq(belt.kind, "gear")
+    eq(#ns.RealClasses(belt), 1)
+    eq(ns.RealClasses(belt)[1], 8, "for mages")
+    assert(ns.RealFits(belt, 8) and not ns.RealFits(belt, 5), "a mage wears it, a priest does not")
+    local ring = ns.Real(RING)
+    eq(ring.cost, 75)
+    eq(#ns.RealClasses(ring), 0, "a ring is for every class")
+    assert(ns.RealFits(ring, 5) and ns.RealFits(ring, 9), "also for a class with nothing of its own")
+    eq(ns.Real(TRINKET).cost, 125)
+    eq(ns.Real(IDOL).cost, 50)
+    eq(ns.RealClasses(ns.Real(IDOL))[1], 11, "an idol is a druid's")
+    local crate = ns.Real(CRATE)
+    eq(crate.cost, 5)
+    eq(crate.kind, "other", "no gear")
+    eq(ns.Real(871), nil, "a world drop is not sold for Reals")
+    -- the trader and his place
+    local spot = ns.RealVendor()
+    eq(spot.who, "Pix Xizzix")
+    eq(spot.map, 1434, "in Stranglethorn Vale")
+    assert(spot.x > 0 and spot.y > 0, "with a place on the map")
+    eq(ns.Entry(MAGE_BELT), nil, "no faction sells it")
+    eq(ns.AuctionOf(belt), nil, "bound when picked up: nothing at the auction")
+end)
+
+test("for Reals, the states: has it, another class's, Reals short with how many, enough", function()
+    Fake({ faction = "Alliance", class = "PRIEST", currency = { [REAL] = 80 }, items = { [TRINKET] = 1 } })
+    local ns = Load()
+    eq(ns.MyClass(), 5, "the class from its token")
+    eq(ns.Reals().have, 80)
+    eq(ns.Reals().cap, nil, "no cap while the game names none")
+    eq(ns.Reals().name, "Currency" .. REAL, "the game's name of the currency")
+    eq(ns.RealState(ns.Real(RING)), "can", "75 of 80")
+    local state, short = ns.RealState(ns.Real(PRIEST_BELT))
+    eq(state, "cost")
+    eq(short, 20, "20 Reals short of 100")
+    eq(ns.RealState(ns.Real(MAGE_BELT)), "class", "a mage's belt")
+    eq(ns.RealState(ns.Real(TRINKET)), "have", "in the bags")
+    eq(ns.RealState(ns.Real(CRATE)), "can")
+    -- more Reals came in: the event alone marks it, the amount that moved draws it
+    ns.Toggle()
+    W.currency[REAL] = 100
+    W.Fire("CURRENCY_DISPLAY_UPDATE")
+    W.now = W.now + 1
+    W.RunTimers()
+    eq(ns.Reals().have, 100)
+    eq(ns.RealState(ns.Real(PRIEST_BELT)), "can", "enough now")
+    eq(ns.RealState(ns.Real(MAGE_BELT)), "class", "still not a priest's")
+    -- the cap only from the game, and the class by its id when the game gives one
+    Fake({ faction = "Horde", class = "SHAMAN", classId = 7, currency = { [REAL] = 250 }, caps = { [REAL] = 250 } })
+    ns = Load()
+    eq(ns.MyClass(), 7)
+    eq(ns.Reals().cap, 250, "the game's own cap")
+    eq(ns.RealVendor().who, "Pix Xizzix", "the same trader for both sides")
+    -- a client that tells nothing about the currency
+    Fake({ faction = "Alliance" })
+    ns = Load()
+    C_CurrencyInfo.GetCurrencyInfo = function() return nil end
+    eq(ns.Reals().have, 0)
+    eq(ns.Reals().name, ns.L.REAL_NAME, "our own name for it")
+    eq(ns.Reals().icon, ns.REAL_ICON)
+    eq(ns.RealState(ns.Real(CRATE)), "cost")
+end)
+
+test("for Reals, the list: my class by default, every class, one class, the slot, the filter and the search", function()
+    Fake({ faction = "Alliance", class = "DRUID", currency = { [REAL] = 60 }, items = { [RING] = 1 } })
+    local ns = Load()
+    local rows, slots, classes, total = ns.RealList()
+    eq(#rows, 20, "a druid's: 3 belts, 4 idols and the 13 for everyone")
+    eq(total, 20)
+    eq(slots.waist, 3)
+    eq(slots.ranged, 4)
+    eq(slots.finger, 4)
+    eq(classes[0], 13, "for every class")
+    eq(classes[11], 7, "a druid's own")
+    eq(classes[7], 6, "a shaman's own, counted whatever class shows")
+    eq(classes[9], nil, "nothing is a warlock's alone")
+    for _, e in ipairs(rows) do assert(ns.RealFits(e, 11), "fits a druid: " .. e.item) end
+    -- every class
+    rows, slots, classes, total = ns.RealList({ class = 0 })
+    eq(#rows, 36)
+    eq(slots.waist, 13)
+    assert(find(rows, function(e) return e.state == "class" end), "another class's items show with their state")
+    -- another class
+    rows = ns.RealList({ class = 9 })
+    eq(#rows, 13, "a warlock: only what everyone can use")
+    rows = ns.RealList({ class = 8 })
+    eq(#rows, 14)
+    assert(find(rows, function(e) return e.item == MAGE_BELT end), "the mage's belt")
+    -- a slot: the classes are counted inside it
+    rows, slots, classes, total = ns.RealList({ slot = "ranged" })
+    eq(#rows, 4, "the idols")
+    eq(total, 20, "the total is of every slot")
+    eq(classes[0], 0, "no relic is for everyone")
+    eq(classes[2], 3, "the librams")
+    -- the state filter
+    rows = ns.RealList({ filter = "can" })
+    for _, e in ipairs(rows) do assert(e.cost <= 60 and e.state == "can", "affordable: " .. e.item) end
+    eq(#rows, 5, "the idols and the crate for 60 Reals")
+    rows = ns.RealList({ filter = "miss" })
+    eq(find(rows, function(e) return e.item == RING end), nil, "what the character has is left out")
+    eq(#rows, 19)
+    -- the search, in any case
+    rows = ns.RealList({ find = "ITEM" .. IDOL })
+    eq(#rows, 1)
+    eq(rows[1].item, IDOL)
+    -- the blocks: slot by slot in window order, with what the character has
+    local blocks = ns.RealBlocks((ns.RealList()))
+    local keys = {}
+    for i, b in ipairs(blocks) do keys[i] = b.key end
+    eq(table.concat(keys, " "), "back waist finger trinket ranged misc")
+    local rings = find(blocks, function(b) return b.key == "finger" end)
+    eq(#rings.rows, 4)
+    eq(rings.have, 1, "the ring in the bags")
+    eq(rings.cost, 75, "one price for the whole block")
+    eq(find(blocks, function(b) return b.key == "ranged" end).can, 4, "four idols the Reals buy")
+end)
+
+test("for Reals, the page: the strip on top, the class list, slot chips, prices and marks", function()
+    Fake({ faction = "Alliance", class = "MAGE", currency = { [REAL] = 90 }, caps = { [REAL] = 250 },
+           items = { [RING] = 1 } })
+    local ns = Load()
+    ns.ShowPage("real")
+    local _, P, tabs, drops = ns.Parts()
+    eq(tabs.selected, ns.PAGES.real, "the third tab")
+    eq(P.class, "mine", "this character's class first")
+    eq(#P.views, 14, "a mage's belt and what everyone can use")
+    -- the strip: what the character holds, the cap, the trader and the way to him
+    local strip = P.strip
+    assert(strip, "the strip is built with the page")
+    assert(rawget(strip.have, "_text"):find("90", 1, true), "the Reals held")
+    assert(rawget(strip.have, "_text"):find("250", 1, true), "of the game's cap")
+    assert(strip.bar:IsShown(), "with a bar")
+    eq(rawget(strip.who, "_text"), "Pix Xizzix")
+    assert(strip.map:IsEnabled(), "the map button")
+    strip.map:GetScript("OnClick")(strip.map)
+    eq(#W.pins, 1, "a pin on the trader")
+    eq(W.pins[1].uiMapID or W.pins[1].map or W.pins[1][1], 1434)
+    assert(strip.tip2:find(ns.L.REAL_HOW, 1, true), "the tooltip says where Reals come from")
+    -- the list starts under the strip
+    assert(P.top and P.top > 40, "room for the strip")
+    assert(P.chipsOn, "the slots as chips")
+    eq(P.chips.items[1].count, 14, "All with the whole count")
+    assert(find(P.chips.items, function(c) return c.key == "ranged" end) == nil, "no relic for a mage")
+    -- a row: its price, the state as a mark
+    local belt = find(P.views, function(v) return v.entry.item == MAGE_BELT end)
+    eq(belt.num, nil, "no skill or level column")
+    assert(tostring(belt.price):find("100", 1, true), "the price in Reals: " .. tostring(belt.price))
+    eq(belt.state, "cost")
+    eq(ns.MarkOf(belt.state), "ring", "not enough: a ring")
+    assert(belt.label:find(ns.Skin.QualityHex(4), 1, true), "an epic in its colour")
+    local cloak = find(P.views, function(v) return v.entry.slot == "back" end)
+    eq(cloak.state, "can")
+    eq(ns.MarkOf(cloak.state), "dot", "enough Reals: a dot")
+    local ring = find(P.views, function(v) return v.entry.item == RING end)
+    eq(ns.MarkOf(ring.state), "check", "in the bags: a tick")
+    local texts = {}
+    for _, e in ipairs(P.legend.entries) do if e.text then texts[e.text] = true end end
+    assert(texts[ns.L.LEG_REALS] and texts[ns.L.S_BUY] and texts[ns.L.LEG_SHORT] and texts[ns.L.S_HAVE], "the legend")
+    assert(not texts[ns.L.S_CLASS], "no padlock while only this class shows")
+    -- the words of the states
+    eq((ns.StateText("can", cloak.entry)), ns.L.S_BUY)
+    assert(ns.StateText("cost", belt.entry):find("10", 1, true), "how many Reals are missing")
+    eq((ns.StateText("class", belt.entry)), ns.L.S_CLASS)
+    -- the class list: mine, all, then each class with its count
+    local items = drops[1].items()
+    assert(items[1].on and items[1].text == ns.L.CLASS_MINE:format("Mage"), items[1].text)
+    eq(items[2].text, ns.L.CLASS_ALL)
+    eq(#items, 2 + #ns.CLASS_IDS, "every class")
+    local druid = find(items, function(it) return it.text == "Druid" end)
+    eq(druid.right, "20")
+    eq(find(items, function(it) return it.text == "Warlock" end).right, "13")
+    items[2].pick()
+    eq(P.class, 0)
+    eq(#P.views, 36, "every class's")
+    assert(P.showProf, "a class's picture in the rows while the classes mix")
+    local idol = find(P.views, function(v) return v.entry.item == IDOL end)
+    eq(idol.state, "class")
+    eq(ns.MarkOf(idol.state), "lock", "another class's: a padlock")
+    eq(idol.lineIcon, ns.ClassIcon(11), "the druid's picture")
+    texts = {}
+    for _, e in ipairs(P.legend.entries) do if e.text then texts[e.text] = true end end
+    assert(texts[ns.L.S_CLASS], "the legend names the padlock")
+    -- a slot, and a class that has nothing in it goes back to every slot
+    find(P.chips.items, function(c) return c.key == "ranged" end).pick()
+    eq(P.slot, "ranged")
+    eq(#P.views, 10)
+    eq(P.blocks[1].title, ns.L.SLOT_RELIC, "relics, not a ranged weapon")
+    ns.PickRealClass("mine")
+    eq(P.slot, nil, "a mage has no relic")
+    eq(#P.views, 14)
+    -- the state filter and the search work here too
+    ns.SetPref("filter", "can")
+    for _, v in ipairs(P.views) do eq(v.state, "can") end
+    ns.SetPref("filter", "all")
+    ns.SetFind("item" .. CRATE)
+    eq(#P.views, 1)
+    ns.SetFind("")
+    -- a click opens the panel: the trader, the price, the class
+    ns.PickRealClass(0)
+    idol = find(P.views, function(v) return v.entry.item == IDOL end)
+    ns.ClickRow(P, idol, "LeftButton")
+    local insp = select(6, ns.Parts())
+    eq(insp.shown.entry.item, IDOL)
+    assert(rawget(insp, "spot"), "the way to the trader")
+    local facts = ns.InspectFacts(insp.shown)
+    assert(find(facts, function(f) return f.label == ns.L.F_COST and tostring(f.value):find("50", 1, true) end), "the price")
+    assert(find(facts, function(f) return f.label == ns.L.F_CLASS and tostring(f.value):find("Druid", 1, true) end), "its class")
+    assert(find(facts, function(f) return f.label == ns.L.F_LEVEL end), "the level it asks for")
+    local tip = ns.FactsOf(insp.shown)
+    assert(find(tip, function(f) return f[1] == ns.L.F_WHO and tostring(f[2]):find("Pix Xizzix", 1, true) end), "the tooltip names the trader")
+    ns.ClickRow(P, idol, "LeftButton")
+    -- the other pages keep their own lists
+    ns.ShowPage("world")
+    assert(not select(2, ns.Parts()).strip, "no strip on another page")
+    ns.ShowPage("real")
+    eq(select(2, ns.Parts()), P)
+    eq(drops[1].items()[2].text, ns.L.CLASS_ALL, "and the classes are back here")
+end)
+
+test("for Reals: a wish waits for Reals, for another class, and is got once it is in the bags", function()
+    Fake({ faction = "Alliance", class = "PRIEST", currency = { [REAL] = 40 }, hub = true })
+    local ns = Load()
+    local belt, ring, cord = ns.Real(PRIEST_BELT), ns.Real(RING), ns.Real(MAGE_BELT)
+    eq(ns.WishKey(belt), "i" .. PRIEST_BELT, "a wish by its item")
+    ns.SetWish(belt, true)
+    ns.SetWish(cord, true)
+    local list, counts, total = ns.Wishes()
+    eq(total, 2)
+    eq(counts.grow, 1, "the priest's belt waits for Reals")
+    eq(counts.hunt, 1, "the mage's belt is not for this character")
+    local w = find(list, function(x) return x.entry == belt end)
+    eq(w.state, "cost")
+    assert(tostring(ns.WishNote(w)):find("60", 1, true), "the wish says how many Reals are missing: " .. tostring(ns.WishNote(w)))
+    w = find(list, function(x) return x.entry == cord end)
+    eq(ns.WishNote(w), "Mage", "and whose the other one is")
+    -- enough Reals: it can be taken now, and the hub's line counts it
+    W.currency[REAL] = 120
+    ns.Invalidate("currency")
+    eq(select(2, ns.Wishes()).can, 1)
+    assert(ns.Summary(), "the hub's line")
+    -- a right-click on the page puts a wish and takes it away
+    ns.ShowPage("real")
+    local _, P = ns.Parts()
+    local v = find(P.views, function(x) return x.entry.item == RING end)
+    ns.ClickRow(P, v, "RightButton")
+    assert(ns.Wished(ring), "wished by a right-click")
+    ns.ClickRow(P, v, "RightButton")
+    assert(not ns.Wished(ring), "and taken away by the next")
+    -- on the wish list, and got once it is in the bags
+    ns.ShowPage("wish")
+    local _, Wp = ns.Parts()
+    eq(#Wp.views, 2)
+    W.items[PRIEST_BELT] = 1
+    W.Fire("BAG_UPDATE_DELAYED")
+    eq(select(2, ns.Wishes()).got, 1, "bought")
+    eq(ns.RealState(belt), "have")
+end)
+
+test("for Reals cost nothing before their page shows", function()
+    Fake({ faction = "Alliance", hub = true })
+    local asked = 0
+    local info = C_CurrencyInfo.GetCurrencyInfo
+    C_CurrencyInfo.GetCurrencyInfo = function(id)
+        if id == REAL then asked = asked + 1 end
+        return info(id)
+    end
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    local made = 0
+    for _ in pairs(ns.realOf) do made = made + 1 end
+    eq(made, 0, "no entry is made at login")
+    eq(asked, 0, "the Reals are not read")
+    ns.Toggle()
+    eq(select(2, ns.Parts()).strip, nil, "the first page has no strip")
+    made = 0
+    for _ in pairs(ns.realOf) do made = made + 1 end
+    eq(made, 0, "nor while another page shows")
+    ns.ShowPage("real")
+    assert(select(2, ns.Parts()).strip, "built when the page first shows")
+    -- a closed window draws nothing when Reals come in
+    ns.Toggle()
+    local before = #W.timers
+    W.currency[REAL] = 5
+    W.Fire("CURRENCY_DISPLAY_UPDATE")
+    eq(#W.timers, before, "no redraw waits while the window is closed")
 end)
 
 test("it registers with the hub, and alone keeps its own entry", function()

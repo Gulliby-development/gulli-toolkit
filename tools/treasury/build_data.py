@@ -1,6 +1,6 @@
 """Builds Gulli-Treasury/Data.lua: every profession recipe of WoW Forever with where it comes from
-and the slot of what it makes, what each reputation gives at each standing, and the rare and
-epic gear that drops anywhere in the world.
+and the slot of what it makes, what each reputation gives at each standing, the rare and epic
+gear that drops anywhere in the world, and what the Undermine Trader sells for Reals.
 
     python3 tools/treasury/build_data.py <AllTheThings checkout>
 
@@ -29,7 +29,13 @@ Inputs, all read as text and never run:
   have). An item neither has is left out and named when the generator runs. ATT's note
   "(does not currently load)" beside an item (most of the classic world epics) is about ATT's own
   item cache on the beta, not about the game: those items drop and sell at the auction, so they
-  stay in, and only the note is cut from the name.
+  stay in, and only the note is cut from the name;
+- the Undermine Trader's file of the same data (expansion features/undermine trader.lua): the
+  currency (Tarnished Undermine Real), every item a vendor there sells for it (`tur(cost, i(id))`)
+  and where that vendor stands. An item's quality, levels and classes come from the client's
+  ItemSearchName table, else from ATT's export of the client's items (.config/exports/ItemDB.lua,
+  which has the rings, trinkets and relics the table lacks); a relic with no class there takes
+  the class of its kind (RELIC_CLASS).
 
 Out comes ns.Data:
 
@@ -53,7 +59,11 @@ Out comes ns.Data:
   Profit's `vend`), so its price is the vendor's, not the auction's;
 - world = rows { item, quality 3 or 4, slot, item class, item subclass, item level, required
   level }: the world drops, the highest level first. The class and subclass are the client's
-  (2 a weapon, 4 armour), so the game itself names the type in the player's language.
+  (2 a weapon, 4 armour), so the game itself names the type in the player's language;
+- real = { cur = the currency's id, rows = { { item, cost, slot, item class, item subclass,
+  quality, item level, required level, class mask, npc key }, ... } }: what is sold for Reals, in
+  slot order and the dearest first. The class mask is the client's AllowableClass (bit class id
+  - 1; 0: every class).
 
 A new faction needs nothing here when ATT lists it with a FACTION_ constant; one ATT names by a
 bare id gets its name in NAMES. A new battleground needs nothing either when its file names its
@@ -126,6 +136,10 @@ WORLD_QUALITY = 3
 # ATT's own note after an item's name; it says nothing about the game, so it is only cut away
 ATT_NOTE = re.compile(r"\s*\((?:does )?not currently load[^)]*\)\s*$", re.I)
 WORLD_ITEMS = os.path.join(HERE, "world-items.json")
+# What is sold for Tarnished Undermine Reals: ATT's file, and the class of a relic by its
+# subclass (libram, idol, totem) when the client's tables name none.
+REAL_FILE = os.path.join("expansion features", "undermine trader.lua")
+RELIC_CLASS = {7: 2, 8: 11, 9: 7}
 LATER = re.compile(r"\[[A-Z]+\+\]")          # "[CATA+]": a name of a later game
 NOTE = re.compile(r"\s*\[[^\]]*\]\s*$")     # "[Currently Sold for Gold ...]" after an item's name
 SIDE = {2586: "A", 2587: "H", 72: "A", 47: "A", 69: "A", 54: "A", 509: "A", 890: "A", 730: "A",
@@ -457,8 +471,8 @@ def item_table(att):
 
 
 def search_table(att):
-    """item id -> (faction or 0, standing 4..8 or 0, required level, quality, item level), from the
-    client's ItemSearchName."""
+    """item id -> (faction or 0, standing 4..8 or 0, required level, quality, item level, class
+    mask or 0), from the client's ItemSearchName."""
     out = {}
     pattern = os.path.join(att, ".contrib", ".db", "forever", ".config", ".wago", "ItemSearchName.*.csv")
     for path in sorted(glob.glob(pattern)):
@@ -467,7 +481,7 @@ def search_table(att):
                 rank = int(row["MinReputation"])
                 out[int(row["ID"])] = (int(row["MinFactionID"]), rank + 1 if rank > 3 else 0,
                                        int(row["RequiredLevel"]), int(row["OverallQualityID"]),
-                                       int(row["ItemLevel"]))
+                                       int(row["ItemLevel"]), max(0, int(row["AllowableClass"])))
     return out
 
 
@@ -504,6 +518,69 @@ def world_drops(att, table, search):
             rows.append([item, quality, SLOTS.index(INV[c[2]]) + 1, c[0], c[1], ilvl, level])
     rows.sort(key=lambda r: (-r[6], -r[5], r[0]))
     return rows, unknown
+
+
+def item_db(att, wanted):
+    """item id -> (quality, item level, required level, class mask) for the wanted items, from ATT's
+    export of the client's items (it has the jewelry and relics ItemSearchName lacks)."""
+    out = {}
+    path = os.path.join(att, ".contrib", ".db", "forever", ".config", "exports", "ItemDB.lua")
+    if not os.path.exists(path):
+        return out
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            m = re.match(r"\[(\d+)\]=\{(.*)\},?\s*$", line)
+            if not m or int(m.group(1)) not in wanted:
+                continue
+            body = m.group(2)
+
+            def field(key):
+                v = re.search(r"\b%s=(\d+)" % key, body)
+                return int(v.group(1)) if v else 0
+            classes = re.search(r"\bclasses=\{([\d,\s]*)\}", body)
+            mask = sum(1 << (int(c) - 1) for c in re.findall(r"\d+", classes.group(1))) if classes else 0
+            out[int(m.group(1))] = (field("q"), field("iLvl"), field("lvl"), mask)
+    return out
+
+
+def reals(att, table, search, maps, slot_of):
+    """What is sold for Tarnished Undermine Reals: the currency, the rows of ns.Data.real, where
+    the vendors stand, the vendors' names and the items no table knows."""
+    path = os.path.join(att, ".contrib", ".db", "forever", REAL_FILE)
+    with open(path, encoding="utf-8", errors="replace") as f:
+        text = f.read()
+    m = re.search(r"\bTARNISHED_UNDERMINE_REAL\s*=\s*(\d+)", text)
+    if not m:
+        return 0, [], {}, []
+    cur = int(m.group(1))
+    sold, spots, npc = [], {}, None
+    for line in text.splitlines():
+        if re.search(r"\bq\(\d+", line):
+            npc = None      # a quest's place is not a vendor's
+        m = re.search(r"\bn\((\d+),\s*\{", line)
+        if m:
+            npc = int(m.group(1))
+        m = re.search(r"\bcoord\s*=\s*\{\s*([\d.]+),\s*([\d.]+),\s*MAP\.([A-Z_0-9]+)", line)
+        if m and npc and npc not in spots and m.group(3) in maps:
+            spots[npc] = (maps[m.group(3)], float(m.group(1)), float(m.group(2)), "")
+        m = re.search(r"\btur\((\d+),\s*i\((\d+)\)", line)
+        if m and npc:
+            sold.append((int(m.group(2)), int(m.group(1)), npc))
+    db = item_db(att, {item for item, _, _ in sold})
+    rows, unknown = [], []
+    for item, cost, npc in dict.fromkeys(sold):
+        c, s, d = table.get(item), search.get(item), db.get(item)
+        if not c or not (s or d):
+            unknown.append(item)
+            continue
+        quality, ilvl, level, mask = (s[3], s[4], s[2], s[5]) if s else d
+        if not mask and c[0] == 4:
+            cls = RELIC_CLASS.get(c[1])
+            mask = (1 << (cls - 1)) if cls else 0
+        rows.append([item, cost, SLOTS.index(slot_of(item, table)) + 1, c[0], c[1], quality, ilvl, level, mask,
+                     npc])
+    rows.sort(key=lambda r: (r[2], -r[1], r[0]))
+    return cur, rows, spots, unknown
 
 
 def slot_of(item, table):
@@ -698,10 +775,16 @@ def build(att):
     for row in world:
         if row[0] in att_items:
             names[row[0]] = att_items[row[0]]
-    return recipes, pat, factions, rep, npcs, names, fx, vend, world, unknown
+    cur, real, spots, lost = reals(att, table, search, walk.maps, slot_of)
+    for row in real:
+        if row[0] in att_items:
+            names[row[0]] = att_items[row[0]]
+        if row[9] in spots:
+            npcs[row[9]] = (att_npcs.get(row[9], ""),) + spots[row[9]]
+    return recipes, pat, factions, rep, npcs, names, fx, vend, world, unknown, (cur, real, lost)
 
 
-def lua(recipes, pat, factions, rep, npcs, names, fx, vend, world):
+def lua(recipes, pat, factions, rep, npcs, names, fx, vend, world, real):
     out = [
         "-- Generated by tools/treasury/build_data.py from the WoW Forever profession pages of Wowhead,",
         "-- the QuestieDB Forever data (GPLv3, https://github.com/Questie/QuestieDB) as Craft Profit",
@@ -749,26 +832,33 @@ def lua(recipes, pat, factions, rep, npcs, names, fx, vend, world):
     out.append("}, world = {")
     for row in world:
         out.append("{%s}," % ",".join(str(v) for v in row))
-    out.append("} }")
+    out.append("}, real = { cur = %d, rows = {" % real[0])
+    for row in real[1]:
+        out.append("{%s}," % ",".join(str(v) for v in row))
+    out.append("} } }")
     return "\n".join(out) + "\n"
 
 
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
-    recipes, pat, factions, rep, npcs, names, fx, vend, world, unknown = build(sys.argv[1])
+    recipes, pat, factions, rep, npcs, names, fx, vend, world, unknown, real = build(sys.argv[1])
     total = sum(len(v) for v in recipes.values())
     items = sum(len(v) for v in rep.values())
-    if total < 1500 or len(factions) < 20 or items < 300 or len(world) < 200:
-        sys.exit("too little data (%d recipes, %d factions, %d reputation items, %d world drops): "
-                 "are the inputs right?" % (total, len(factions), items, len(world)))
+    if total < 1500 or len(factions) < 20 or items < 300 or len(world) < 200 or len(real[1]) < 30:
+        sys.exit("too little data (%d recipes, %d factions, %d reputation items, %d world drops, "
+                 "%d items for Reals): are the inputs right?"
+                 % (total, len(factions), items, len(world), len(real[1])))
     with open(OUT, "w", encoding="utf-8", newline="\n") as f:
-        f.write(lua(recipes, pat, factions, rep, npcs, names, fx, vend, world))
-    print("%d recipes, %d factions with %d items, %d places, %d world drops -> %s"
-          % (total, len(factions), items, len(npcs), len(world), OUT))
+        f.write(lua(recipes, pat, factions, rep, npcs, names, fx, vend, world, real))
+    print("%d recipes, %d factions with %d items, %d places, %d world drops, %d items for Reals -> %s"
+          % (total, len(factions), items, len(npcs), len(world), len(real[1]), OUT))
     if unknown:
         print("world drop gear with no quality in the client's table or world-items.json (left out): %s"
               % ", ".join(str(i) for i in unknown))
+    if real[2]:
+        print("items sold for Reals that no client table knows (left out): %s"
+              % ", ".join(str(i) for i in real[2]))
 
 
 if __name__ == "__main__":

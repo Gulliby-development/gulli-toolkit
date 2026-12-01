@@ -1,7 +1,7 @@
 -- Treasury: a catalog of what the game gives outside the dungeons. Every profession recipe with
 -- the slot of what it makes and where it comes from, what each reputation gives at each
--- standing, the rare and epic gear that drops anywhere in the world, and a wish list of them
--- all. It only reads the game and sets map pins; it never buys, learns or crafts anything.
+-- standing, what is sold for Reals, the rare and epic gear that drops anywhere in the world, and
+-- a wish list of them all. It only reads the game and sets map pins; it never buys, learns or crafts anything.
 
 local ADDON, ns = ...
 local L = ns.L
@@ -67,6 +67,11 @@ ns.ITEM_KIND = { r = "recipe", m = "mount", p = "pet", t = "toy", g = "gear", b 
 ns.REP_AT = { [4] = 0, [5] = 3000, [6] = 9000, [7] = 21000, [8] = 42000 }
 -- States that mean the character has it already.
 ns.GOT = { known = true, have = true }
+-- The classes of the game by id (an item's class mask has bit id - 1), with their tokens.
+ns.CLASS_TOKEN = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", nil, "SHAMAN", "MAGE", "WARLOCK", nil, "DRUID" }
+ns.CLASS_IDS = { 1, 2, 3, 4, 5, 7, 8, 9, 11 }
+-- The Tarnished Undermine Real's own picture, until the game gives the currency's.
+ns.REAL_ICON = "Interface\\Icons\\INV_Misc_Coin_19"
 -- World drops: the item types (item class * 100 + subclass) in window order, armour first, each
 -- with a game icon; the level bands a slot's list is cut into, highest first.
 ns.TYPE_ORDER = { 401, 402, 403, 404, 406, 400, 407, 408, 409,
@@ -166,11 +171,17 @@ local function faction(id)
         if name and standing then return standing, value or 0, name end
     end
 end
+-- quantity, name, icon, the most a character can hold (nil when the game names no cap)
 local function currency(id)
     local C = C_CurrencyInfo
     if C and C.GetCurrencyInfo then
         local ok, i = pcall(C.GetCurrencyInfo, id)
-        if ok and type(i) == "table" then return i.quantity or 0, i.name, i.iconFileID end
+        if ok and type(i) == "table" then
+            local have, cap = i.quantity, i.maxQuantity
+            if not (type(have) == "number" and readable(have)) then have = 0 end
+            if not (type(cap) == "number" and readable(cap) and cap > 0) then cap = nil end
+            return have, i.name, i.iconFileID, cap
+        end
     end
     return 0
 end
@@ -378,8 +389,8 @@ function ns.StandingName(n)
 end
 function ns.Currency(id)
     return ns.Cached("c" .. id, function()
-        local have, name, icon = currency(id)
-        return { have = have, name = name, icon = icon }
+        local have, name, icon, cap = currency(id)
+        return { have = have, name = name, icon = icon, cap = cap }
     end, "currency")
 end
 
@@ -530,8 +541,39 @@ local function drops()
     end
     return dropList
 end
+-- What a vendor sells for Reals, shaped like a faction's entry too: { item, cost, cur (the
+-- Real), slot, class, sub, type, quality, ilvl, level, classes (the class mask, 0 for every
+-- class), npc, real = true }. Made the first time its item is asked for.
+local realRaw, realList
+ns.realOf = lazy(function(item)
+    local D = ns.Data
+    local R = D.real
+    if not R then return nil end
+    if not realRaw then
+        realRaw = {}
+        for _, raw in ipairs(R.rows) do realRaw[raw[1]] = raw end
+    end
+    local raw = realRaw[item]
+    if not raw then return nil end
+    return { item = raw[1], cost = raw[2], cur = R.cur, slot = D.slots[raw[3]], class = raw[4], sub = raw[5],
+             type = raw[4] * 100 + raw[5], quality = raw[6], ilvl = raw[7], level = raw[8], classes = raw[9],
+             npc = raw[10], real = true, kind = raw[4] == 4 and "gear" or "other", spell = 0, line = 0,
+             standing = 0 }
+end)
+function ns.Real(item) return item and ns.realOf[item] or nil end
+-- Everything sold for Reals, in the data's order: slot by slot, the dearest first.
+local function reals()
+    if not realList then
+        realList = {}
+        local R = ns.Data.real
+        for i, raw in ipairs(R and R.rows or {}) do realList[i] = ns.realOf[raw[1]] end
+    end
+    return realList
+end
 -- Has anything of the data been indexed yet (the load check reads it).
-function ns.Indexed() return rawOf ~= nil or dropRaw ~= nil or getmetatable(ns.repRows) == nil end
+function ns.Indexed()
+    return rawOf ~= nil or dropRaw ~= nil or realRaw ~= nil or getmetatable(ns.repRows) == nil
+end
 
 -- The faction entry of an item for this character: a faction of its side, the lowest standing
 -- first (the two trade camps sell the same patterns, each to its side), and one whose standing
@@ -1267,6 +1309,141 @@ function ns.DropBlocks(rows, mode)
     return out
 end
 
+-- For Reals ---------------------------------------------------------------------------------------
+-- What the Undermine Trader sells for Tarnished Undermine Reals (owner's request of 2026-12-01).
+-- The bosses of the level 60 dungeons drop the Reals, each boss once a day; the gear is bound
+-- when picked up, so the trader is its only source.
+
+-- This character's class id (0 when the game does not tell).
+function ns.MyClass()
+    local _, token, id = UnitClass("player")
+    if type(id) == "number" and ns.CLASS_TOKEN[id] then return id end
+    for i, t in pairs(ns.CLASS_TOKEN) do
+        if t == token then return i end
+    end
+    return 0
+end
+-- A class's name in the client's language: the game's class info, else its list of names.
+function ns.PlayerClassName(id)
+    local info = C_CreatureInfo and C_CreatureInfo.GetClassInfo and C_CreatureInfo.GetClassInfo(id)
+    if info and type(info.className) == "string" and info.className ~= "" then return info.className end
+    local token = ns.CLASS_TOKEN[id]
+    local names = LOCALIZED_CLASS_NAMES_MALE
+    local name = token and names and names[token]
+    if type(name) == "string" and name ~= "" then return name end
+    return token and (token:sub(1, 1) .. token:sub(2):lower()) or ""
+end
+function ns.ClassIcon(id)
+    local token = ns.CLASS_TOKEN[id]
+    return token and ("Interface\\Icons\\ClassIcon_" .. token:sub(1, 1) .. token:sub(2):lower()) or nil
+end
+-- Is bit (class - 1) set in a class mask. Plain arithmetic: Lua 5.1 has no bit operators.
+local function inMask(mask, class)
+    return class > 0 and math.floor(mask / 2 ^ (class - 1)) % 2 == 1
+end
+-- May a class use the item: every class when the item names none.
+function ns.RealFits(e, class)
+    return e.classes == 0 or inMask(e.classes, class)
+end
+-- The classes an item is for, by id; empty for every class.
+function ns.RealClasses(e)
+    local out = {}
+    if e.classes > 0 then
+        for _, id in ipairs(ns.CLASS_IDS) do
+            if inMask(e.classes, id) then out[#out + 1] = id end
+        end
+    end
+    return out
+end
+-- The Reals the character holds: { have, cap (nil when the game names none), name, icon }.
+function ns.Reals()
+    local R = ns.Data.real
+    local c = ns.Currency(R and R.cur or 0)
+    return { have = c.have, cap = c.cap, name = c.name or L.REAL_NAME, icon = c.icon or ns.REAL_ICON }
+end
+-- Who sells for Reals: the vendor of the first row (one trader today), as ns.Spot gives it.
+function ns.RealVendor()
+    local first = reals()[1]
+    return first and ns.Spot(first.npc) or nil
+end
+
+-- An item sold for Reals, for this character: have (in the bags or the bank), class (another
+-- class's: the trader sells it, the character cannot wear it), cost (the Reals are short; the
+-- second value is how many are missing) or can.
+function ns.RealState(e)
+    local states = ns.Cached("realStates", function() return {} end, "currency", "bags")
+    local s = states[e.item]
+    if not s then
+        local have = ns.Reals().have
+        if itemCount(e.item) > 0 then
+            s = { "have" }
+        elseif not ns.RealFits(e, ns.MyClass()) then
+            s = { "class" }
+        elseif e.cost > have then
+            s = { "cost", e.cost - have }
+        else
+            s = { "can" }
+        end
+        states[e.item] = s
+    end
+    return s[1], s[2]
+end
+
+-- What is sold for Reals. opts: slot (a key of Data.slots), class ("mine": this character's
+-- class and what every class can use, the default; 0: every class; a class id: that class's
+-- and what every class can use), filter (ns.FILTERS), find. Returns the rows (each with its
+-- state), the count of each slot before the slot filter, the count of each class before the
+-- class filter ([0]: the items for every class) and the total before the slot filter.
+function ns.RealList(opts)
+    opts = opts or {}
+    local class = opts.class
+    if class == nil or class == "mine" then class = ns.MyClass() end
+    local words = ns.Words(opts.find)
+    local out, slots, classes, total = {}, {}, { [0] = 0 }, 0
+    for _, e in ipairs(reals()) do
+        local state = ns.RealState(e)
+        if passes(state, opts.filter) and (not words or ns.HasWords(ns.Fold(ns.ItemName(e.item)), words)) then
+            local inSlot = not opts.slot or opts.slot == e.slot
+            if inSlot then
+                if e.classes == 0 then
+                    classes[0] = classes[0] + 1
+                else
+                    for _, id in ipairs(ns.RealClasses(e)) do classes[id] = (classes[id] or 0) + 1 end
+                end
+            end
+            if class == 0 or ns.RealFits(e, class) then
+                slots[e.slot] = (slots[e.slot] or 0) + 1
+                total = total + 1
+                if inSlot then
+                    e.state = state
+                    out[#out + 1] = e
+                end
+            end
+        end
+    end
+    return out, slots, classes, total
+end
+
+-- The rows in blocks by slot, in window order: { { key (the slot), rows, have, can, cost (the
+-- price when every row of the block costs the same) }, ... }.
+function ns.RealBlocks(rows)
+    local by, out = {}, {}
+    for _, e in ipairs(rows) do
+        local b = by[e.slot]
+        if not b then
+            b = { key = e.slot, rows = {}, have = 0, can = 0, cost = e.cost }
+            by[e.slot] = b
+        end
+        b.rows[#b.rows + 1] = e
+        if e.cost ~= b.cost then b.cost = nil end
+        if e.state == "have" then b.have = b.have + 1 elseif e.state == "can" then b.can = b.can + 1 end
+    end
+    for _, key in ipairs(ns.Data.slots) do
+        if by[key] then out[#out + 1] = by[key] end
+    end
+    return out
+end
+
 -- Prices ----------------------------------------------------------------------------------------
 -- What a craft costs and what the auction asks (owner's request of 2026-11-29). Prices come only
 -- through the skin's reader (S.AuctionPrice), and nothing here shows without a price addon.
@@ -1319,7 +1496,8 @@ end
 -- What the auction asks for the thing itself: `item` the made item (or the reputation item),
 -- `recipe` the pattern that teaches it. nil when the auction has neither, or without a price addon.
 function ns.AuctionOf(x)
-    if not x or not ns.HasPrices() then return nil end
+    -- what is sold for Reals is bound when picked up: the auction never has it
+    if not x or x.real or not ns.HasPrices() then return nil end
     local out = {}
     if x.reagents then
         out.item = auction(x.item)
@@ -1400,7 +1578,8 @@ function ns.WowheadURL(kind, id)
 end
 
 -- The wish list ---------------------------------------------------------------------------------
--- A wish is a recipe ("s<spell>") or an item ("i<item>": what a faction sells, or a world drop);
+-- A wish is a recipe ("s<spell>") or an item ("i<item>": what a faction sells, what is sold for
+-- Reals, or a world drop);
 -- a pattern a faction sells is the wish of its recipe, so it is one wish from either page.
 
 function ns.WishKey(x)
@@ -1417,7 +1596,7 @@ end
 
 ns.WISH_GROUPS = { "can", "grow", "hunt", "got" }
 local WISH_GROUP = { can = "can", skill = "grow", rep = "grow", noprof = "grow", cost = "grow", alt = "grow",
-                     hunt = "hunt", sold = "hunt", known = "got", have = "got" }
+                     hunt = "hunt", sold = "hunt", class = "hunt", known = "got", have = "got" }
 
 -- The wishes in groups: what can be taken now, what waits for skill or reputation, what must be
 -- found, what the character has by now. Returns the list (a `head` per group) and the counts.
@@ -1434,6 +1613,10 @@ function ns.Wishes()
         elseif kind == "i" and ns.Entry(id) then
             local e = ns.Entry(id)
             w = { entry = e, state = ns.RepState(e), name = ns.ItemName(id), key = key }
+        elseif kind == "i" and ns.Real(id) then
+            local e = ns.Real(id)
+            local state, short = ns.RealState(e)
+            w = { entry = e, state = state, arg = short, name = ns.ItemName(id), key = key }
         elseif kind == "i" and ns.Drop(id) then
             local d = ns.Drop(id)
             w = { entry = d, state = ns.DropState(d), name = ns.ItemName(id), key = key }
