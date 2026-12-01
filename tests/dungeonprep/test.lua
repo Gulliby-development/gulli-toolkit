@@ -2375,6 +2375,16 @@ test("the map's boss strip and camera: two clicks on a boss, many floors and bos
     eq(ns.MapStripOffset(width, room, nil, -50), 0)
     eq(ns.MapStripOffset(width, room, nil, 99999), width - room)
     eq(ns.MapStripOffset(400, room, at, 120), 0) -- a row that fits never scrolls
+    -- A floor with no boss (Scholomance's first) gets its check once a later floor has a
+    -- kill, and not before.
+    local scholo = { { stops = {}, segs = {} },
+        { stops = { { kind = "boss", npc = 1, x = 0.5, y = 0.5, state = "ahead" } }, segs = {} } }
+    groups = ns.MapStrip(scholo, 1, 780)
+    assert(not groups[1].passed, "nothing killed yet: no check on the empty floor")
+    scholo[2].stops[1].state = "done"
+    groups = ns.MapStrip(scholo, 1, 780)
+    assert(groups[1].passed, "a kill further on marks the empty floor done")
+    assert(not groups[2].passed, "a floor with bosses counts its kills")
     -- The camera: the whole floor lies in the part above the strip; a picked boss comes 1.7
     -- times closer and stands in the middle of that part.
     local bw, bh, ah = 800, 520, 448

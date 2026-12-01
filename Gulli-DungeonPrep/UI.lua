@@ -2811,8 +2811,8 @@ local function fillStrip(p, view, floor, bosses, key, bw)
         local c = g.floor == floor and S.TEXT or S.GOLD
         tab.num:SetTextColor(c[1], c[2], c[3], 1)
         pill.count:Hide(); pill.check:Hide()
-        if not g.open then
-            local all = g.bosses > 0 and g.killed == g.bosses
+        if not g.open or (g.passed and #g.faces == 0) then
+            local all = g.passed or (g.bosses > 0 and g.killed == g.bosses)
             local mid = st.pad + st.tab + st.count / 2
             if all then
                 pill.check:ClearAllPoints()
