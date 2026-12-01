@@ -199,7 +199,7 @@ local function showHome()
     local was = home:IsShown()
     view.page = "home"
     home:Show()
-    if not was then S.MotionIn(home, 6, S.BASE) end
+    if not was then S.MotionIn(home, 0, S.BASE) end
     ns.Refresh()
 end
 
@@ -246,7 +246,7 @@ local function enter(row)
         width = narrow and MID or HOST_W, height = HOST_H, right = { hubSwitch, pinBox },
         back = goHome, popOut = popOut, onHide = windowHidden,
     })
-    S.MotionIn(win, 6, S.BASE)
+    S.MotionIn(win, 0, S.BASE)
     ns.Refresh()
 end
 
