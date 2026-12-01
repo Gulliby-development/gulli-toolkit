@@ -13,7 +13,7 @@ ns.SORTS = { "level", "reals", "bis", "quests" }
 -- Tarnished Undermine Reals (owner, 2026-11-30): only a character of REAL_LEVEL gets them, and
 -- only in these dungeons (Sunken Temple and later).
 ns.REAL_LEVEL = 60
--- The bosses whose corpse gives one, by npc id: Wowhead WoW Forever's "Dropped by" list of the
+-- The bosses whose corpse gives Reals, by npc id -> how many: Wowhead WoW Forever's "Dropped by" list of the
 -- currency (2026-12-01), which Method's per-dungeon table matches (Gerstahn, the Dire Maul guards,
 -- Cinder and the other Shaper's minibosses give none; Atal'alarion, level 50, gives one). A merged
 -- entry gives through the npc of it that is listed (Morphaz, Dreamscythe, the Shade of Hakkar);
@@ -37,7 +37,9 @@ for _, npc in ipairs({
     247206, 247198, 247195, 247209, 247207, 247231, 247234,
     -- The Shaper's Terrace
     253201, 261813, 261812, 262127, 253214, 261811, 261809,
-}) do ns.REAL_BOSSES[npc] = true end
+}) do ns.REAL_BOSSES[npc] = 1 end
+-- The last bosses that give more than one (Method's table): npc -> how many.
+for npc, n in pairs({ [9019] = 2, [9568] = 3, [10363] = 3, [11501] = 3, [10440] = 2 }) do ns.REAL_BOSSES[npc] = n end
 -- A corpse that gives the Real of another entry: npc -> the entry noted (Tor'Rel for his pair).
 ns.REAL_AS = { [261811] = 253214 }
 ns.REAL_CURRENCY = 3469
@@ -120,7 +122,7 @@ function ns.NoteReal(npc)
     return true
 end
 
--- The Reals of a dungeon today: { total, got, left, bosses = { { npc, name, level, got } } }.
+-- The Reals of a dungeon today, counted in coins: { total, got, left, bosses = { { npc, name, level, got } } }.
 -- A group that gives one Real for all its bosses (the Ring of Law) is one line, taken once any
 -- of them was looted; a merged entry counts a Real for each of its bosses that gives one.
 function ns.Reals(key)
@@ -144,14 +146,16 @@ function ns.Reals(key)
             else
                 local all = true
                 if ownReal(b[1]) then
+                    local n = ns.REAL_BOSSES[b[1]] or 1
                     all = got
-                    out.total = out.total + 1
-                    if got then out.got = out.got + 1 end
+                    out.total = out.total + n
+                    if got then out.got = out.got + n end
                 end
                 for _, a in ipairs(alsoReals(b[1])) do
+                    local n = ns.REAL_BOSSES[a[1]] or 1
                     local taken = ns.RealTaken(a[1])
-                    out.total = out.total + 1
-                    if taken then out.got = out.got + 1 else all = false end
+                    out.total = out.total + n
+                    if taken then out.got = out.got + n else all = false end
                 end
                 out.bosses[#out.bosses + 1] = { npc = b[1], name = b[2], display = b[6], level = math.max(b[4] or 0, b[5] or 0), got = all }
             end
@@ -177,12 +181,14 @@ function ns.RealMark(key, npcs)
                 if ns.RealTaken(b[1]) then got = 1 end
             else
                 if ownReal(b[1]) then
-                    total = total + 1
-                    if ns.RealTaken(b[1]) then got = got + 1 end
+                    local n = ns.REAL_BOSSES[b[1]] or 1
+                    total = total + n
+                    if ns.RealTaken(b[1]) then got = got + n end
                 end
                 for _, a in ipairs(alsoReals(b[1])) do
-                    total = total + 1
-                    if ns.RealTaken(a[1]) then got = got + 1 end
+                    local n = ns.REAL_BOSSES[a[1]] or 1
+                    total = total + n
+                    if ns.RealTaken(a[1]) then got = got + n end
                 end
             end
         end

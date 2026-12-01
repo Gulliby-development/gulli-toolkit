@@ -1101,7 +1101,7 @@ test("boss groups: one row with faces for the arena, the temple's trolls and Sch
     local each = 0
     for _, b in ipairs(ns.Data.boss.BRD) do if ns.RealBoss("BRD", b) then each = each + 1 end end
     local r = ns.Reals("BRD")
-    eq(r.total, each - 5, "six bosses, one Real")
+    eq(r.total, each - 5 + 1, "six bosses, one Real; Thaurissan gives two")
     eq(ns.NoteReal(9029), true)
     eq(ns.Reals("BRD").got, 1)
     eq(ns.NoteReal(9027), true)
@@ -1153,6 +1153,12 @@ test("boss groups: one row with faces for the arena, the temple's trolls and Sch
     local hm = ns.RealMark("ST", { 5722 })
     eq(hm.total, 1); eq(hm.left, 0, "the pair gives one, Morphaz's, taken above")
     eq(ns.NoteReal(5722), false, "Hazzas gives none of his own")
+    -- the last bosses that give more than one coin
+    local tm = ns.RealMark("BRD", { 9019 })
+    eq(tm.total, 2, "Thaurissan gives two")
+    eq(ns.RealMark("DMN", { 11501 }).total, 3, "King Gordok three")
+    eq(ns.NoteReal(9019), true)
+    eq(ns.RealMark("BRD", { 9019 }).left, 0, "both taken with his corpse")
     local vm = ns.RealMark("SCHOLO", { 10502, 10504, 10507, 10901, 11261, 10505 })
     eq(vm.total, 6); eq(vm.left, 6)
     local lvl = UnitLevel
