@@ -14,6 +14,22 @@ for f in FiraSans-Medium FiraSans-Bold; do
   pyftsubset "$TMP/$f.ttf" --unicodes="$RANGES" --layout-features='kern,liga' --hinting \
     --desubroutinize --output-file="$OUT/$f.ttf"
 done
+# The glyphs lose their hinting programs (fpgm and prep stay, so no autohinter steps in): in
+# the game hinted small text squeezed m, n, h and r and left gaps after them.
+python3 - "$OUT" <<'PY'
+import sys
+from fontTools.ttLib import TTFont
+from fontTools.ttLib.tables.ttProgram import Program
+for name in ("FiraSans-Medium.ttf", "FiraSans-Bold.ttf"):
+    path = sys.argv[1] + "/" + name
+    font = TTFont(path)
+    for glyph in font["glyf"].glyphs.values():
+        glyph.expand(font["glyf"])
+        if hasattr(glyph, "program"):
+            glyph.program = Program()
+            glyph.program.fromBytecode(b"")
+    font.save(path)
+PY
 cp "$TMP/OFL.txt" "$OUT/OFL.txt"
 rm -rf "$TMP"
 ls -l "$OUT"
