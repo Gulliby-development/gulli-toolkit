@@ -14,6 +14,9 @@ import pathlib
 import re
 import sys
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from build_journal import by_order  # noqa: E402
+
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 OUT = ROOT / "Gulli-DungeonPrep" / "MapData.lua"
 JOURNAL = ROOT / "Gulli-DungeonPrep" / "JournalData.lua"
@@ -199,6 +202,7 @@ def build(fdr_src, key, parts, pictures="", dungeons=""):
             e = re.search(r"encounters=\{(\d+)", m.group(6))
             enc = int(e.group(1)) if e else 0
             stops.append((kind, floors.index(floor) + 1, round(float(m.group(3)), 4), round(float(m.group(4)), 4), npc, enc, name))
+    stops = by_order(key, stops, lambda st: st[4])
     lines = ["%s = {" % key, "  floors = %d," % len(floors), "  maps = %s," % lua_list([f if f < GAME_MAPS else 0 for f in floors]),
              "  labels = { %s }," % ", ".join(lua_list(xy) for xy in LABELS[key])]
     if len(floors) == 1 and dungeons:

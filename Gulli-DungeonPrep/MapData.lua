@@ -670,12 +670,12 @@ BLACKMAW = {
     { "boss", 2, 0.2344, 0.4773, 247195, 3315 }, -- Withermaw
     { "optional", 1, 0.4307, 0.7116, 247206, 3316 }, -- Impaan the Imprisoner
     { "boss", 1, 0.6387, 0.5769, 247198, 3322 }, -- Bonesnout the Unbroken
-    { "rare", 1, 0.668, 0.675, 269104, 0 }, -- Moontouched Wanderer
-    { "boss", 5, 0.5645, 0.3514, 247207, 3323 }, -- Blackmaw Behemoth
-    { "boss", 6, 0.582, 0.5681, 247234, 3334 }, -- Varrox Bleakhoof
-    { "rare", 6, 0.5967, 0.6501, 269111, 0 }, -- Gortek the Apprentice
-    { "boss", 4, 0.4307, 0.3529, 247209, 3327 }, -- Elder Shaman Bloodmane
     { "boss", 3, 0.5547, 0.3031, 247231, 3336 }, -- Unbound Spirit
+    { "boss", 4, 0.4307, 0.3529, 247209, 3327 }, -- Elder Shaman Bloodmane
+    { "boss", 5, 0.5645, 0.3514, 247207, 3323 }, -- Blackmaw Behemoth
+    { "rare", 6, 0.5967, 0.6501, 269111, 0 }, -- Gortek the Apprentice
+    { "boss", 6, 0.582, 0.5681, 247234, 3334 }, -- Varrox Bleakhoof
+    { "rare", 1, 0.668, 0.675, 269104, 0 }, -- Moontouched Wanderer
   },
 },
 SHAPERS = {

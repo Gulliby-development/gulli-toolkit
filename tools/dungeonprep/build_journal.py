@@ -128,6 +128,23 @@ EXTRA = {
     "KROLDOK": [(262716, "Kroog", True)],
     "BLACKMAW": [(269111, "Gortek the Apprentice", True)],
 }
+# The order a group meets the bosses where AllTheThings' walk has it wrong, as the owner plays it
+# (2026-12-01): dungeon -> npc ids, first met first; build_maps.py numbers the map's stops by it too.
+ORDER = {
+    # Withermaw, Impaan, Bonesnout, the Unbound Spirit, Bloodmane, the Behemoth, then Gortek and
+    # Varrox Bleakhoof last, on the lowest floor
+    "BLACKMAW": [247195, 247206, 247198, 247231, 247209, 247207, 269111, 247234],
+}
+
+
+def by_order(key, rows, npc_of):
+    """rows in ORDER[key], the ones it does not name after them as they were"""
+    order = ORDER.get(key)
+    if not order:
+        return rows
+    return sorted(rows, key=lambda r: (order.index(npc_of(r)) if npc_of(r) in order else len(order), rows.index(r)))
+
+
 MAX_DROPS = 30        # per boss, best first
 MAX_SPELLS = 6
 
@@ -324,6 +341,8 @@ def build(snapshot, walk=None):
                 (rares if rare else bosses).append(att_boss(npc, name, [], rare))
         bosses.sort(key=by_walk)
         rares.sort(key=by_walk)
+        bosses = by_order(key, bosses, lambda b: as_int(b.get("id")))
+        rares = by_order(key, rares, lambda b: as_int(b.get("id")))
         every = bosses + rares  # the whole instance's, for the zone drops
         if key in WINGS:
             bosses = [b for b in bosses if wing_of(b) in ("", WINGS[key][1])]
