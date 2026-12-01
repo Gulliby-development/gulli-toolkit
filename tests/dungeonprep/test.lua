@@ -545,8 +545,8 @@ test("the journal data: bosses in the order of the way, the skull boss at level 
     -- Scholomance: the bosses of the ring before Gandling, which Wowhead's zone page does not rank.
     local scholo = {}
     for _, b in ipairs(ns.Bosses("SCHOLO")) do scholo[#scholo + 1] = b.name end
-    eq(table.concat(scholo, ", ", #scholo - 5), "Instructor Malicia, Doctor Theolen Krastinov, Lorekeeper Polkelt, "
-        .. "The Ravenian, Lord Alexi Barov, Darkmaster Gandling", "the ring, then Gandling last")
+    eq(table.concat(scholo, ", ", #scholo - 6), "Instructor Malicia, Doctor Theolen Krastinov, Lorekeeper Polkelt, "
+        .. "Lady Illucia Barov, The Ravenian, Lord Alexi Barov, Darkmaster Gandling", "the ring, then Gandling last")
     local zf = ns.Bosses("ZF")
     eq(zf[1].name, "Theka the Martyr", "not Sergeant Bly, the lowest level")
     eq(zf[10].name, "Chief Ukorz Sandscalp", "the last boss last")
