@@ -579,6 +579,66 @@ test("the guide pins the nearest customer and takes over another module's guide"
     eq(GulliHUD.guide, nil)
 end)
 
+test("the guide walks the customers in a route from the player, one after another", function()
+    local ASH, ASH_ITEM, ASH_Q = 264013, 3385, 94213
+    Fake({ bags = { [OGRE] = 1, [OGRE_ITEM] = 1, [WISDOM] = 1, [WISDOM_ITEM] = 1, [ASH] = 1, [ASH_ITEM] = 1,
+                    [KEY] = 1, [15869] = 1 }, map = 1416, x = 0.38, y = 0.61 })
+    local ns = Load()
+    assert(ns.StartGuide())
+    local keys = {}
+    for _, st in ipairs(ns.stops) do keys[#keys + 1] = st.spot and st.spot.map or "?" end
+    eq(table.concat(keys, " "), "1416 1417 1440 ?", "here, the same continent, Kalimdor, unknown last")
+    local i, of = ns.GuideStep()
+    eq(i, 1); eq(of, 4)
+    local items, more = ns.TrackerItems()
+    eq(items[1].n, 1); eq(items[4].n, 4); eq(more, 0)
+    eq(items[4].note, ns.L.TR_NOSPOT, "a customer with no place says so")
+    W.done[OGRE_Q] = true
+    W.Fire("QUEST_TURNED_IN", OGRE_Q)
+    eq(ns.stop.spot.map, 1417, "the next customer after a hand-in")
+    eq(W.waypoints[#W.waypoints].map, 1417)
+    i, of = ns.GuideStep()
+    eq(i, 2); eq(of, 4)
+    eq(ns.TrackerItems()[1].n, 2)
+    -- walking somewhere else does not change the order
+    W.Fire("ZONE_CHANGED_NEW_AREA")
+    eq(ns.stop.spot.map, 1417)
+    for _, q in ipairs({ WISDOM_Q, ASH_Q, 94223 }) do W.done[q] = true; W.Fire("QUEST_TURNED_IN", q) end
+    eq(ns.Guiding(), false, "the guide ends with the last customer")
+end)
+
+test("what was bought at the auction house counts for the guide, the mailbox is not waited for", function()
+    Fake({ bags = {} })
+    local ns = Load()
+    eq(ns.StartGuide(), false)
+    ns.NoteMailed(OGRE, 1)
+    ns.NoteMailed(OGRE_ITEM, 1)
+    local s = ns.StateOf(ns.Writ(OGRE))
+    eq(s.lead, true); eq(s.fetch, "mail"); eq(s.status, "none")
+    eq(ns.Today().lead, 1)
+    assert(ns.StartGuide(), "bought is enough")
+    eq(ns.TrackerItems()[1].note, ns.L.TR_FETCH_MAIL)
+    -- taken from the mailbox: nothing on the way any more
+    W.bags[OGRE], W.bags[OGRE_ITEM] = 1, 1
+    ns.Invalidate()
+    s = ns.StateOf(ns.Writ(OGRE))
+    eq(s.status, "ready"); eq(s.fetch, nil); eq(ns.OnTheWay(OGRE), 0)
+    eq(next(ns.db.mail[ns.CharKey()]), nil, "the entries go once the items came")
+    -- an item in the bank: the guide leads, with a note to take it first
+    W.bags[OGRE_ITEM], W.bank[OGRE_ITEM] = nil, 1
+    ns.Invalidate()
+    s = ns.StateOf(ns.Writ(OGRE))
+    eq(s.lead, true); eq(s.fetch, "bank")
+    ns.StopGuide()
+end)
+
+test("a writ whose item is neither owned nor bought keeps the guide's line quiet", function()
+    Fake({ bags = { [OGRE] = 1, [WISDOM] = 1, [WISDOM_ITEM] = 1 } })
+    local ns = Load()
+    local t = ns.Today()
+    eq(t.lead, 1); eq(t.short, 1)
+end)
+
 test("no guide without a writ ready", function()
     Fake({ bags = { [OGRE] = 1 } })
     local ns = Load()

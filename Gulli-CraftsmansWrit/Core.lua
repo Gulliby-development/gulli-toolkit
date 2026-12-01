@@ -204,18 +204,56 @@ function ns.Stock(id)
     return bags, math.max(0, itemCount(id, true) - bags)
 end
 
--- Where a writ stands now: { w, bags, bank, log, done, have, haveBank, status }. status:
--- done (handed in today), ready (taken or carried, the item is in the bags), item (taken or
--- carried, the item is missing), bank (only in the bank), none.
+-- What was bought at the auction house and waits in the mailbox: db.mail[char][id] =
+-- { n = units bought, base = bags and bank when the first of them was bought, at }. The units
+-- that came into the bags since are no longer on the way; an entry goes once they all did, or
+-- after the mail's 30 days. The guide counts them as owned: it never waits for the mailbox.
+ns.MAIL_DAYS = 30
+function ns.NoteMailed(id, n)
+    if not (ns.db and id and n and n > 0) then return end
+    ns.db.mail = ns.db.mail or {}
+    local key = ns.CharKey()
+    local mine = ns.db.mail[key] or {}
+    ns.db.mail[key] = mine
+    local e = mine[id]
+    if e then e.n, e.at = e.n + n, time()
+    else
+        local b, k = ns.Stock(id)
+        mine[id] = { n = n, base = b + k, at = time() }
+    end
+    ns.Invalidate()
+end
+function ns.OnTheWay(id)
+    local mine = ns.db and ns.db.mail and ns.db.mail[ns.CharKey()]
+    local e = mine and mine[id]
+    if not e then return 0 end
+    local b, k = ns.Stock(id)
+    local left = e.n - math.max(0, b + k - (e.base or 0))
+    if left <= 0 or time() - (e.at or 0) > ns.MAIL_DAYS * 86400 then mine[id] = nil; return 0 end
+    return math.min(left, e.n)
+end
+
+-- Where a writ stands now: { w, bags, bank, log, done, have, haveBank, mail, mailItem, status,
+-- lead, fetch }. status: done (handed in today), ready (taken or carried, the item is in the
+-- bags), item (taken or carried, the item is missing), bank (only in the bank), none. lead: the
+-- writ and its item are owned, also in the bank or on the way by mail, so the guide leads to its
+-- customer; fetch says where something still is ("bank" or "mail") when not all is in the bags.
 function ns.StateOf(w)
     local bags, bank = ns.Stock(w.id)
     local have, haveBank = ns.Stock(w.item)
     local s = { w = w, bags = bags, bank = bank, log = inLog(w.quest), done = doneToday(w.quest),
-                have = have, haveBank = haveBank }
+                have = have, haveBank = haveBank, mail = ns.OnTheWay(w.id), mailItem = ns.OnTheWay(w.item) }
     if s.done then s.status = "done"
     elseif s.log or bags > 0 then s.status = have >= w.count and "ready" or "item"
     elseif bank > 0 then s.status = "bank"
     else s.status = "none" end
+    if not s.done and (s.log or bags + bank + s.mail > 0) and have + haveBank + s.mailItem >= w.count then
+        s.lead = true
+        local writAt = (s.log or bags > 0) and "bags" or (bank > 0 and "bank" or "mail")
+        local itemAt = have >= w.count and "bags" or (have + haveBank >= w.count and "bank" or "mail")
+        if writAt == "mail" or itemAt == "mail" then s.fetch = "mail"
+        elseif writAt == "bank" or itemAt == "bank" then s.fetch = "bank" end
+    end
     return s
 end
 
@@ -272,12 +310,14 @@ end
 -- What today looks like: counts for the tiles.
 function ns.Today(states)
     states = states or ns.States()
-    local t = { done = 0, doneRep = 0, ready = 0, readyRep = 0, item = 0, itemRep = 0 }
+    local t = { done = 0, doneRep = 0, ready = 0, readyRep = 0, item = 0, itemRep = 0, lead = 0, leadRep = 0, short = 0 }
     for _, s in ipairs(states) do
         local r = math.floor(s.w.rep * ns.Mult() + 0.5)
         if s.status == "done" then t.done, t.doneRep = t.done + 1, t.doneRep + r
         elseif s.status == "ready" then t.ready, t.readyRep = t.ready + 1, t.readyRep + r
         elseif s.status == "item" then t.item, t.itemRep = t.item + 1, t.itemRep + r end
+        if s.lead then t.lead, t.leadRep = t.lead + 1, t.leadRep + r
+        elseif not s.done and (s.log or s.bags + s.bank + (s.mail or 0) > 0) then t.short = t.short + 1 end
     end
     local sealed = ns.SealedHeld(false)
     t.sealed = (sealed.J or 0) + (sealed.E or 0) + (sealed.A or 0)
@@ -1290,6 +1330,7 @@ local function gotUnits(line, n, paid)
     b.spent, b.bought = b.spent + paid, b.bought + n
     line.got = math.min(line.n, line.got + n)
     ns.AddLot(line.id, n, paid)
+    ns.NoteMailed(line.id, n)
     if ns.AutoPin then ns.AutoPin("buy") end
 end
 
@@ -1450,11 +1491,11 @@ function ns.Stops(states)
     local ids = ns.PinTodayIds and ns.PinTodayIds()
     if ids then
         local any
-        for _, s in ipairs(states) do if s.status == "ready" and ids[s.w.id] then any = true end end
+        for _, s in ipairs(states) do if s.lead and ids[s.w.id] then any = true end end
         if not any then ids = nil end
     end
     for _, s in ipairs(states) do
-        if s.status == "ready" and (not ids or ids[s.w.id]) then
+        if s.lead and (not ids or ids[s.w.id]) then
             local spot = ns.Spot(s.w)
             local key = spot and (spot.npc or (spot.map .. ":" .. spot.x .. ":" .. spot.y)) or ("?" .. s.w.id)
             local stop = at[key]
@@ -1465,34 +1506,10 @@ function ns.Stops(states)
                 stops[#stops + 1] = stop
             end
             stop.writs[#stop.writs + 1] = s.w
+            if s.fetch == "mail" or (s.fetch and not stop.fetch) then stop.fetch = s.fetch end
             stop.rep = stop.rep + math.floor(s.w.rep * ns.Mult() + 0.5)
         end
     end
-    return stops
-end
-
-function ns.RankStops(stops, here)
-    for i, st in ipairs(stops) do
-        st.order = i
-        if not st.spot then st.tier, st.dist = 3, 0
-        else
-            local k = onKalimdor(st.spot.map)
-            st.tier = (here.map and here.kalimdor ~= nil and k ~= here.kalimdor) and 2 or 1
-            st.dist = 0
-            if here.cont then
-                local c, x, y = worldPos(st.spot.map, st.spot.x, st.spot.y)
-                if c == here.cont and x then st.dist = math.sqrt((x - here.wx) ^ 2 + (y - here.wy) ^ 2)
-                elseif c then st.tier = 2 end
-            elseif here.map == st.spot.map and here.x then
-                st.dist = math.sqrt((here.x - st.spot.x) ^ 2 + (here.y - st.spot.y) ^ 2)
-            elseif here.map ~= st.spot.map then st.dist = 1000 end
-        end
-    end
-    table.sort(stops, function(a, b)
-        if a.tier ~= b.tier then return a.tier < b.tier end
-        if a.dist ~= b.dist then return a.dist < b.dist end
-        return a.order < b.order
-    end)
     return stops
 end
 
@@ -1538,11 +1555,63 @@ end
 
 function ns.Guiding() return ns.guide ~= nil end
 
+-- The stops in the order the guide walks them: from where the player stands, each time the
+-- nearest stop to the one before (the same continent first, by distance in the world), the other
+-- continent after, and the customers with no known spot last.
+function ns.RouteOrder(stops, here)
+    local left = {}
+    for i, st in ipairs(stops) do
+        st.order = st.order or i
+        local p = { st = st }
+        if st.spot then
+            p.kalimdor = onKalimdor(st.spot.map)
+            p.cont, p.wx, p.wy = worldPos(st.spot.map, st.spot.x, st.spot.y)
+        end
+        left[#left + 1] = p
+    end
+    local at = { map = here.map, x = here.x, y = here.y, kalimdor = here.kalimdor,
+                 cont = here.cont, wx = here.wx, wy = here.wy }
+    local out = {}
+    local function cost(p)
+        local st = p.st
+        if not st.spot then return 3, 0 end
+        if at.cont and p.cont then
+            if p.cont ~= at.cont then return 2, 0 end
+            return 1, math.sqrt((p.wx - at.wx) ^ 2 + (p.wy - at.wy) ^ 2)
+        end
+        if at.kalimdor ~= nil and p.kalimdor ~= at.kalimdor then return 2, 0 end
+        if at.map == st.spot.map and at.x then
+            return 1, math.sqrt((at.x - st.spot.x) ^ 2 + (at.y - st.spot.y) ^ 2)
+        end
+        return 1, at.map and 1000 or 0
+    end
+    while #left > 0 do
+        local best, bt, bd
+        for i, p in ipairs(left) do
+            local t, d = cost(p)
+            if not best or t < bt or (t == bt and (d < bd or (d == bd and p.st.order < left[best].st.order))) then
+                best, bt, bd = i, t, d
+            end
+        end
+        local p = table.remove(left, best)
+        p.st.tier, p.st.dist = bt, bd
+        out[#out + 1] = p.st
+        if p.st.spot then
+            at = { map = p.st.spot.map, x = p.st.spot.x, y = p.st.spot.y, kalimdor = p.kalimdor,
+                   cont = p.cont, wx = p.wx, wy = p.wy }
+        end
+    end
+    return out
+end
+
 function ns.StartGuide()
     if ns.paused then return false end
-    if #ns.Stops() == 0 then return false end
+    local stops = ns.Stops()
+    if #stops == 0 then return false end
     claim()
-    ns.guide = { last = nil }
+    ns.guide = { last = nil, done = 0, order = {} }
+    for i, st in ipairs(ns.RouteOrder(stops, ns.Here())) do ns.guide.order[st.key] = i end
+    ns.guide.total = #stops
     return ns.StepGuide()
 end
 
@@ -1550,34 +1619,63 @@ function ns.StopGuide()
     ns.guide = nil
     if GulliHUD and GulliHUD.guide and GulliHUD.guide.owner == "CraftsmansWrit" then GulliHUD.guide = nil end
     if ns.pinned and MAP.ClearUserWaypoint then MAP.ClearUserWaypoint() end
-    ns.pinned, ns.stop = nil, nil
+    ns.pinned, ns.stop, ns.stops = nil, nil, nil
     if ns.RefreshTracker then ns.RefreshTracker() end
     if ns.Refresh then ns.Refresh() end
 end
 
--- Pins the nearest stop; the stop it leads to stays while it is still in the same group, so
--- walking nearer to another one never moves the pin back and forth.
+-- Leads stop by stop in the route's order: a stop leaves once its writs are handed in, and the
+-- next one gets the pin. A stop that was not on the route when it began (a writ bought or
+-- taken since) joins at the end, in the nearest order from the last one.
 function ns.StepGuide()
-    if not ns.guide then return false end
-    local stops = ns.RankStops(ns.Stops(), ns.Here())
+    local g = ns.guide
+    if not g then return false end
+    local stops = ns.Stops()
     if #stops == 0 then
         say(L.GUIDE_DONE)
         ns.StopGuide()
         return false
     end
-    local pick = stops[1]
+    local known, new = {}, {}
     for _, st in ipairs(stops) do
-        if st.tier ~= pick.tier then break end
-        if st.key == ns.guide.last then pick = st break end
+        if g.order[st.key] then known[#known + 1] = st else new[#new + 1] = st end
     end
-    if pick.key ~= ns.guide.last then
-        ns.guide.last = pick.key
+    table.sort(known, function(a, b) return g.order[a.key] < g.order[b.key] end)
+    if #new > 0 then
+        local from = known[#known]
+        local here = ns.Here()
+        if from and from.spot then
+            here = { map = from.spot.map, x = from.spot.x, y = from.spot.y, kalimdor = onKalimdor(from.spot.map) }
+            local c, wx, wy = worldPos(from.spot.map, from.spot.x, from.spot.y)
+            if c then here.cont, here.wx, here.wy = c, wx, wy end
+        end
+        local n = 0
+        for _, i in pairs(g.order) do n = math.max(n, i) end
+        for _, st in ipairs(ns.RouteOrder(new, here)) do
+            n = n + 1
+            g.order[st.key] = n
+            known[#known + 1] = st
+        end
+        g.total = (g.total or 0) + #new
+    end
+    -- the stops handed in since the start: the route's total less what is left
+    g.done = math.max(0, (g.total or #known) - #known)
+    local pick = known[1]
+    if pick.key ~= g.last then
+        g.last = pick.key
         if pick.spot then ns.SetPin(pick) end
     end
-    ns.stop, ns.stops = pick, stops
+    ns.stop, ns.stops = pick, known
     if ns.RefreshTracker then ns.RefreshTracker() end
     if ns.Refresh then ns.Refresh() end
     return true
+end
+
+-- Where the guide stands: step i of n (the stop it leads to now), or nil.
+function ns.GuideStep()
+    local g = ns.guide
+    if not (g and ns.stops and #ns.stops > 0) then return nil end
+    return g.done + 1, g.done + #ns.stops
 end
 
 -- ---------- tooltips ----------
