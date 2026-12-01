@@ -2041,6 +2041,11 @@ test("the map: the run's kills cut the route into done, skipped, next and later 
     eq(ns.MapView("RFC", {})[1].title, "Ragefire Chasm")
     eq(ns.MapView("THANES", {})[1].title, "The Hall of Thanes")
     eq(ns.MapView("DM", {})[1].title, nil)
+    -- the Sunken Temple's one floor names its parts; every name has a text, and other maps have none
+    local st = ns.MapView("ST", {})[1]
+    eq(#st.areas, 5)
+    for _, a in ipairs(st.areas) do assert(ns.L[a.text], a.text .. " has a text") end
+    eq(#ns.MapView("RFC", {})[1].areas, 0)
     -- Blackmaw's way goes back and forth (1, 2, 1, 3, 5, 6, 5, 4, 3): every floor has a way to
     -- each floor it meets, and the first floor's start is the door.
     local bm = ns.MapView("BLACKMAW", {})
