@@ -65,6 +65,12 @@ FIX = {}
 BRIDGE = {
     "UBRS3": [((665, 346, 705, 368), (644, 445, 770, 467))],
 }
+# a way the drawing left out where it runs at a slant (ZF1: from Zum'rah's graveyard over the dunes to the
+# pyramid, the way every group walks): (a box of plain drawn floor, the way's points, its width); the floor
+# is laid along the way with the drawing's own wall colour on both sides, and the rooms it joins stay as drawn
+PASSAGE = {
+    "ZF1": [((440, 140, 500, 200), [(512, 196), (560, 204), (640, 228)], 30)],
+}
 # the name scroll of a floor without one: (drawing it comes from, its box in frame pixels[, how much
 # wider it is drawn, for long floor names])
 BANNER = {
@@ -129,6 +135,31 @@ def lay_bridges(img, mask, bridges):
             img.paste(part, (x, y0))
             x += piece.width
         mask.paste(255, (x0, y0, x1, y1))
+
+
+def lay_passages(img, mask, passages):
+    if not passages:
+        return
+    a = np.asarray(img, np.float32)
+    room = np.asarray(mask.filter(ImageFilter.MinFilter(13)), np.float32) / 255
+    wall = np.array([232, 196, 140], np.float32)
+    for src, pts, w in passages:
+        piece = img.crop(src)
+        tile = Image.new("RGB", img.size)
+        for x in range(0, img.width, piece.width):
+            for y in range(0, img.height, piece.height):
+                tile.paste(piece, (x, y))
+        outer = Image.new("L", img.size, 0)
+        ImageDraw.Draw(outer).line(pts, fill=255, width=w + 10, joint="curve")
+        inner = Image.new("L", img.size, 0)
+        ImageDraw.Draw(inner).line(pts, fill=255, width=w, joint="curve")
+        o = np.asarray(outer.filter(ImageFilter.GaussianBlur(1)), np.float32)[..., None] / 255
+        i = np.asarray(inner.filter(ImageFilter.GaussianBlur(1)), np.float32)[..., None] / 255
+        o = o * (1 - room[..., None])
+        a = a * (1 - o) + wall * o
+        a = a * (1 - i) + np.asarray(tile, np.float32) * i
+        mask.paste(255, mask=outer)
+    img.paste(Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)))
 
 
 def paint_over(img, fixes):
@@ -224,6 +255,7 @@ def compose(key):
     if mask.size != FRAME:
         sys.exit("mask of %s is %s, not %s" % (key, mask.size, FRAME))
     lay_bridges(img, mask, BRIDGE.get(key, []))
+    lay_passages(img, mask, PASSAGE.get(key, []))
     out = sheet(sum(map(ord, key)))
     ring = has_ring(key)
     if ring:
