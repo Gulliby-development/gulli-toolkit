@@ -51,7 +51,7 @@ MAPS = {
     "THANES": [("hallofthanes", [1030651])],
     "LORDAERON": [("ruinsoflordaeron", [1029991])],
     "EXCAVATION": [("excavationsite", [1029981])],
-    "DALARAN": [("dalaran", [1029591])],
+    "DALARAN": [("dalaran", [1029591, 1029592])],
     "DROWNED": [("drownedcity", [1029701, 1029702])],
     "KROLDOK": [("kroldok", [1030391])],
     "ALCAZ": [("alcazprison", [1029941, 1029942])],
@@ -89,7 +89,7 @@ LABELS = {
     "STRATL": [(0.5, 0.075, 0.2)],
     "STRATU": [(0.24, 0.84, 0.22)],
     "EXCAVATION": [(0.5, 0.11, 0.27)],  # outdoor
-    "DALARAN": [(0.5, 0.11, 0.27)],  # outdoor
+    "DALARAN": [(0.5, 0.11, 0.27), (0.29, 0.13, 0.27)],  # the first outdoor
     "DROWNED": [(0.5, 0.11, 0.27), (0.75, 0.1, 0.27)],
     "KROLDOK": [(0.5, 0.11, 0.27)],  # outdoor
     "ALCAZ": [(0.75, 0.9, 0.27), (0.79, 0.9, 0.27)],
