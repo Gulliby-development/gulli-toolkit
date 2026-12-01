@@ -1155,7 +1155,9 @@ test("boss groups: one row with faces for the arena, the temple's trolls and Sch
     assert(st["Avatar of Hakkar"], "the Avatar stays")
     eq(ns.BossMain(8440), 8443); eq(ns.BossMain(5708), 8443)
     eq(ns.NoteReal(8440), true, "the Shade's corpse gives the Avatar's Real")
-    eq(ns.NoteReal(8443), false, "the Avatar's own entry is not looted for it")
+    eq(ns.NoteReal(8443), true, "the Avatar's corpse too (AllTheThings)")
+    eq(ns.NoteReal(10813), true, "Balnazzar's corpse notes Dathrohan's entry")
+    eq(ns.RealTaken(10812), true)
     -- the trolls borrow a model, so their row and faces are not empty
     for _, b in ipairs(trolls.group) do assert(b.display and b.display > 0, b.name .. " has a model") end
     -- the Real mark of a row: what is left today
