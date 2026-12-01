@@ -1985,7 +1985,7 @@ local function buildSettings(parent)
     for _, o in ipairs({ { "warnEnter", L.OPT_ENTER, L.OPT_ENTER_D }, { "remind", L.OPT_REMIND, L.OPT_REMIND_D },
                          { "wishAlert", L.OPT_WISH, L.OPT_WISH_D }, { "learn", L.OPT_LEARN, L.OPT_LEARN_D },
                          { "keys", L.OPT_KEYS, L.OPT_KEYS_D }, { "tomtom", L.OPT_TOMTOM, L.OPT_TOMTOM_D },
-                         { "hideLater", L.OPT_LATER, L.OPT_LATER_D } }) do
+                         { "hideLater", L.OPT_LATER, L.OPT_LATER_D }, { "arrow", L.OPT_ARROW, L.OPT_ARROW_D } }) do
         local key = o[1]
         sw[#sw + 1] = { o[2], o[3], function() return ns.Get(key) end, function(v) ns.Set(key, v) end,
                         icon = ns.OPT_ICON[key] }
@@ -3054,7 +3054,7 @@ function ns.MapPlaceMe()
     local p = mapPage
     if not p then return end
     local d, cam, me = p.drawn, p.drawnCam, p.canvas.me
-    if not (d and cam and p:IsShown() and ns.CanLocate(d.view)) then
+    if not (d and cam and p:IsShown() and ns.Get("arrow") and ns.CanLocate(d.view)) then
         me:Hide()
         ns.LocateStop()
         return

@@ -2507,8 +2507,12 @@ test("where am I: the Map tab draws the arrow on the shown floor and stops measu
     ns.home, ns.selected = false, "DM"
     ns.Toggle(); ns.ShowTab(5); ns.Refresh()
     local page = ns.MapPage()
-    for _ = 1, 120 do W.now = W.now + 0.05; ns.MapPlaceMe() end
     local me = page.canvas.me
+    eq(ns.Get("arrow"), false, "off by default (alpha)")
+    for _ = 1, 20 do W.now = W.now + 0.05; ns.MapPlaceMe() end
+    assert(not me:IsShown() and not ns.loc.on and W.track.sets == 0, "off: no arrow, nothing tracked")
+    ns.Set("arrow", true)
+    for _ = 1, 120 do W.now = W.now + 0.05; ns.MapPlaceMe() end
     assert(me:IsShown(), "the arrow shows")
     local x, y = ns.MapAt(page.drawnCam, 0.25, 0.75)
     assert(math.abs(me.at[1] - x) < 0.02 * ns.MAP_PIC_W and math.abs(me.at[2] - y) < 0.02 * ns.MAP_PIC_H, "where the player stands")
