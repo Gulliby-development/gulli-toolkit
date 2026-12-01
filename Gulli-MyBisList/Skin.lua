@@ -30,12 +30,13 @@ local FALLBACK = { roman = GAME_FONT, russian = GAME_CYR }
 -- The smallest text size of the look.
 S.MIN_TEXT = 12
 
--- Whether the client loads a font file (SetFont answers false when it cannot). On a fresh game
--- start the client can refuse a file it has not read yet, so a refusal counts only once the
--- loading screen is over: until then the file is asked again at login, and the families that
--- were built without it get it then.
-local loads, waiting, settled, scratch, watcher, armedAt = {}, {}, false, nil, nil, nil
+-- Whether the client loads a font file (SetFont answers false when it cannot). The client can
+-- refuse a file it has not read yet and take it later in the same session, so a refusal is
+-- never final: the file is asked again at login and then at longer and longer waits, and the
+-- families that were built without it get it once it loads.
+local loads, waiting, scratch, watcher, tries = {}, {}, nil, nil, 0
 local redress
+local WAITS = { 1, 2, 5, 10, 20, 30, 60, 60, 120, 120, 300 }
 local function probe(file)
     if not scratch then
         local ok, made = pcall(function() return CreateFrame("Frame"):CreateFontString(nil, "OVERLAY") end)
@@ -45,44 +46,42 @@ local function probe(file)
     local fine, answer = pcall(scratch.SetFont, scratch, file, 12, "")
     return fine and answer ~= false
 end
-local function settle()
-    settled = true
-    for file in pairs(waiting) do loads[file] = false end
-    waiting = {}
-end
-local function retry(event)
+local function retry()
     local got
     for file in pairs(waiting) do
         if probe(file) then loads[file], waiting[file], got = true, nil, true end
     end
     if got and redress then redress() end
-    if event == "LOADING_SCREEN_DISABLED" then
-        settle()
-        if watcher and watcher.UnregisterAllEvents then watcher:UnregisterAllEvents() end
-    end
+    return next(waiting) ~= nil
+end
+local again
+again = function()
+    tries = tries + 1
+    local wait = WAITS[tries]
+    if not wait or not (C_Timer and C_Timer.After) then return end
+    pcall(C_Timer.After, wait, function() if retry() then again() end end)
 end
 local function arm()
-    armedAt = armedAt or (GetTime and GetTime()) or 0
     if watcher ~= nil then return end
     watcher = false
     local ok, w = pcall(CreateFrame, "Frame")
-    if not ok or not w or not w.RegisterEvent then return end
+    if not ok or not w or not w.RegisterEvent then again() return end
     watcher = w
     for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "LOADING_SCREEN_DISABLED" }) do
         pcall(w.RegisterEvent, w, e)
     end
-    w:SetScript("OnEvent", function(_, event) retry(event) end)
+    w:SetScript("OnEvent", function(_, event)
+        retry()
+        if event == "LOADING_SCREEN_DISABLED" and w.UnregisterAllEvents then w:UnregisterAllEvents() end
+    end)
+    again()
 end
 local function canLoad(file)
     if loads[file] == nil then
         if not CreateFrame or probe(file) then
             loads[file], waiting[file] = true, nil
-        elseif settled then
-            loads[file] = false
         else
             if not waiting[file] then waiting[file] = true; arm() end
-            -- No loading screen came (the file was first asked for in the game): give up after a while.
-            if armedAt and GetTime and GetTime() - armedAt > 30 then settle() end
             return false
         end
     end
