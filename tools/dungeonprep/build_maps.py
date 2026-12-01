@@ -33,7 +33,7 @@ MAPS = {
     "RFD": [("razorfendowns", [300])],
     "ULDA": [("uldaman", [230, 231])],
     "ZF": [("zulfarrak", [219])],
-    "MARA": [("maraudon", [280, 281])],
+    "MARA": [("maraudon@both", [280, 281])],
     "ST": [("sunkentemple", [220])],
     "BRD": [("blackrockdepths", [242, 243])],
     "LBRS": [("lowerblackrock", [253, 252, 251, 250, 254, 255])],
