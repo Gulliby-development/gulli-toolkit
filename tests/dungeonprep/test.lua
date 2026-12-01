@@ -2002,7 +2002,7 @@ test("the map: the run's kills cut the route into done, skipped, next and later 
     eq(#ns.MapView("LBRS", {}), 6)
     eq(#ns.MapView("UBRS", {}), 3)
     -- a wing shown as a dungeon of its own names itself, not the whole instance
-    eq(ns.MapView("DMN", {})[1].title, "Dire Maul North")
+    eq(ns.MapView("DMN", {})[1].title, "Dire Maul: North")
     -- A dungeon of one floor names itself on its scroll in English; one of more floors names none.
     eq(ns.MapView("RFC", {})[1].title, "Ragefire Chasm")
     eq(ns.MapView("THANES", {})[1].title, "The Hall of Thanes")
@@ -2039,7 +2039,7 @@ test("the map: the run's kills cut the route into done, skipped, next and later 
     eq(v[1].map, 291); eq(v[2].map, 292)
     assert(v[1].label and v[2].label, "each floor has a spot for its name")
     -- A floor's name is the game's own (here unknown to the fake client), else "Floor n".
-    eq(ns.FloorName(v, 2), ns.L.MAP_FLOOR:format(2))
+    eq(ns.FloorName(v, 2), "2")
     -- A way's icon under the floor tabs moves out from under them, and its plate takes the
     -- side that covers nothing: here the floor's name holds the right, so the plate goes left.
     if ns.MapPlaceLink then
@@ -2122,6 +2122,15 @@ test("Blackrock Spire, Dire Maul and Stratholme are wings of their own", functio
     for _, b in ipairs(ns.Bosses("LBRS")) do own[b.npc] = true end
     assert(own[9568] and not own[10363], "and the other way round")
     eq(ns.DungeonName("DMN"), ns.L.DG_DMN)
+    -- each wing has its own name and shows its own picture first
+    local seen, pics = {}, {}
+    for _, key in ipairs({ "LBRS", "UBRS", "DME", "DMW", "DMN", "STRATL", "STRATU" }) do
+        local name, pic = ns.DungeonName(key), ns.Banners(key, 2.6)[1][1]
+        assert(not seen[name], "a name of its own: " .. name)
+        assert(not pics[pic] and pic:find("Banners\\" .. key, 1, true), "a picture of its own: " .. key)
+        seen[name], pics[pic] = true, true
+    end
+    eq(ns.L.DG_STRATL, "Stratholme: Living")
     -- inside: the wing whose floors hold the player's map, by id or by the floor's name
     GetInstanceInfo = function() return "Blackrock Spire" end
     eq(ns.CurrentDungeon().key, "LBRS", "a map we cannot place: the first wing")

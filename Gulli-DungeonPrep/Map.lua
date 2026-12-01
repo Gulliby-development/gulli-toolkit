@@ -256,14 +256,15 @@ function ns.MapFloor(view)
     return 1
 end
 
--- A floor's name in the client's language (the game's own map name), else "Floor n".
+-- A floor's name in the client's language (the game's own map name), else its number alone
+-- (no word "floor", owner's request of 2026-12-01), with true as the second value.
 function ns.FloorName(view, f)
     local v = view and view[f]
     if v and v.name then return v.name[ns.lang or "en"] or v.name.en end
     local info = v and v.map and v.map ~= 0 and C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(v.map)
     local name = info and info.name
     if type(name) == "string" and name ~= "" then return name end
-    return (ns.L and ns.L.MAP_FLOOR or "Floor %d"):format(f)
+    return tostring(f), true
 end
 
 -- Where the game map's frame lies in the drawing (tools/dungeonprep/maps.py prints it), as
