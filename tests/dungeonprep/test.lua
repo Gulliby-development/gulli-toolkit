@@ -1008,7 +1008,7 @@ test("the contents: a click chooses a dungeon, a click on the chosen one opens i
     end
 end)
 
-test("Reals: only bosses of level 52 and up in the eight dungeons; a looted boss is taken until the reset", function()
+test("Reals: only the bosses Wowhead lists, in the Real dungeons; a looted boss is taken until the reset", function()
     Fake({ level = 60, guid = "Player-1-AAAA" })
     C_DateAndTime = { GetSecondsUntilDailyReset = function() return 3600 end }
     local ns = Load()
@@ -1017,17 +1017,29 @@ test("Reals: only bosses of level 52 and up in the eight dungeons; a looted boss
     for key in pairs(ns.Data.boss) do
         local r = ns.Reals(key)
         eq(r.total > 0, ns.REAL_DUNGEONS[key] == true, "Reals only in the Real dungeons: " .. key)
-        for _, b in ipairs(r.bosses) do assert(b.level == 0 or b.level >= 52, key .. ": " .. b.name .. " is level " .. b.level) end
+        for _, b in ipairs(r.bosses) do
+            local listed = ns.REAL_BOSSES[b.npc] or b.group == "LAW"
+            for _, a in ipairs(ns.Data.also[b.npc] or {}) do listed = listed or ns.REAL_BOSSES[a[1]] end
+            assert(listed, key .. ": " .. b.name .. " is not on the list")
+        end
     end
-    -- the Sunken Temple has bosses below 52: they give none
-    local low = 0
-    for _, b in ipairs(ns.Data.boss.ST) do if b[7] ~= 1 and math.max(b[4], b[5]) > 0 and math.max(b[4], b[5]) < 52 then low = low + 1 end end
-    assert(low > 0, "the temple has bosses below 52")
-    local st = ns.Reals("ST")
-    assert(st.total > 0, "and some of 52 and up")
-    for _, b in ipairs(ns.Data.boss.ST) do
-        if b[7] ~= 1 and math.max(b[4], b[5]) > 0 and math.max(b[4], b[5]) < 52 then eq(ns.RealBoss("ST", b), false, b[2]) end
+    -- what Wowhead and Method agree on, whatever the level
+    local function gives(key, npc)
+        for _, b in ipairs(ns.Data.boss[key]) do if b[1] == npc then return ns.RealBoss(key, b) end end
+        error("no " .. npc .. " in " .. key)
     end
+    eq(gives("ST", 8580), true, "Atal'alarion, level 50, gives one")
+    eq(gives("ST", 5711), false, "Ogom gives none")
+    eq(gives("BRD", 9018), false, "High Interrogator Gerstahn gives none")
+    eq(gives("BRD", 8929), false, "Princess Moira gives none")
+    eq(gives("BRD", 9019), true, "Thaurissan gives")
+    eq(gives("DMN", 14326), false, "the Gordok guards give none")
+    eq(gives("DMN", 11501), true, "King Gordok gives")
+    eq(gives("UBRS", 10264), false, "Solakar Flamewreath gives none")
+    eq(gives("SHAPERS", 262081), false, "the Shaper's minibosses give none")
+    eq(gives("SHAPERS", 253214), true, "Izha'Rel and Tor'Rel give one")
+    eq(ns.NoteReal(261811), true, "Tor'Rel's corpse gives his pair's")
+    eq(ns.RealTaken(253214), true, "noted under the pair's entry")
     eq(ns.RealBoss("ZF", { 1, "x", "", 60, 60, 0, 0 }), false, "not in Zul'Farrak, whatever the level")
     eq(ns.RealBoss("BRD", { 1, "x", "", 55, 55, 0, 1 }), false, "a rare gives none")
     -- a looted boss
@@ -1130,7 +1142,8 @@ test("boss groups: one row with faces for the arena, the temple's trolls and Sch
     eq(st["Shade of Hakkar"], nil); eq(st["Spawn of Hakkar"], nil)
     assert(st["Avatar of Hakkar"], "the Avatar stays")
     eq(ns.BossMain(8440), 8443); eq(ns.BossMain(5708), 8443)
-    eq(ns.NoteReal(8440), false, "the Shade gives no Real of its own")
+    eq(ns.NoteReal(8440), true, "the Shade's corpse gives the Avatar's Real")
+    eq(ns.NoteReal(8443), false, "the Avatar's own entry is not looted for it")
     -- the trolls borrow a model, so their row and faces are not empty
     for _, b in ipairs(trolls.group) do assert(b.display and b.display > 0, b.name .. " has a model") end
     -- the Real mark of a row: what is left today
@@ -1138,7 +1151,8 @@ test("boss groups: one row with faces for the arena, the temple's trolls and Sch
     local am = ns.RealMark("BRD", { 9031, 9029, 9027, 9028, 9032, 9030 })
     eq(am.total, 1); eq(am.left, 0, "the arena's one Real was looted above")
     local hm = ns.RealMark("ST", { 5722 })
-    eq(hm.total, 2); eq(hm.left, 1, "Morphaz's is taken, Hazzas's is left")
+    eq(hm.total, 1); eq(hm.left, 0, "the pair gives one, Morphaz's, taken above")
+    eq(ns.NoteReal(5722), false, "Hazzas gives none of his own")
     local vm = ns.RealMark("SCHOLO", { 10502, 10504, 10507, 10901, 11261, 10505 })
     eq(vm.total, 6); eq(vm.left, 6)
     local lvl = UnitLevel
