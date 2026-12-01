@@ -2484,7 +2484,7 @@ function S.Window(name, title, width, height, opts)
         scaleWindow(self)
         if self.Raise then self:Raise() end
         -- beside the auction house a window changes with its tab: it stands there at once
-        if not rawget(self, "quietShow") then S.MotionIn(self, 8, S.SLOW, 0.965) end
+        if not rawget(self, "quietShow") then S.MotionIn(self, 0, S.BASE) end
         sweep(self)
     end
     local setScript = f.SetScript
