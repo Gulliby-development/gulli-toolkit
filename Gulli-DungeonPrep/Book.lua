@@ -22,6 +22,7 @@ local loads, families = {}, {}
 -- Whether the client loads the font file. A font added by an update loads only after the game
 -- was started again, so until then the names keep the look's title font.
 local function canLoad(file)
+    if ns.forceFonts then return true end -- /gdj fonts force: skip the check, to see what the client does
     if loads[file] == nil then
         loads[file] = false
         local ok, probe = pcall(function() return CreateFrame("Frame"):CreateFontString(nil, "OVERLAY") end)
@@ -33,12 +34,37 @@ local function canLoad(file)
     return loads[file]
 end
 
+-- /gdj fonts: what the client says about our font files, for a bug report.
+function ns.FontDiag()
+    local out = {}
+    local function say(...) out[#out + 1] = table.concat({ ... }, " ") end
+    local dir = "Interface\\AddOns\\" .. tostring(ADDON) .. "\\Media\\Fonts\\"
+    local files = { FONTS.bold, FONTS.heavy, dir .. "FiraSans-Medium.ttf", dir .. "FiraSans-Bold.ttf",
+                    (FONTS.bold:gsub("\\", "/")), "Fonts\\FRIZQT__.TTF", "Fonts\\NoSuchFont.ttf" }
+    for _, file in ipairs(files) do
+        local probe = CreateFrame("Frame"):CreateFontString(nil, "OVERLAY")
+        local fine, answer = pcall(probe.SetFont, probe, file, 14, "")
+        local got = probe.GetFont and probe:GetFont()
+        say(file:match("[^\\/]+$") or file, "call", tostring(fine), "answer", tostring(answer), "now", tostring(got and (got:match("[^\\/]+$") or got)))
+    end
+    local t = CreateFrame("Frame"):CreateFontString(nil, "OVERLAY")
+    ns.DisplayFont(t, 16)
+    local a, b = t:GetFont()
+    say("title:", tostring(a), tostring(b), "family", tostring(CreateFontFamily ~= nil))
+    S.SetFont(t, 13)
+    a, b = t:GetFont()
+    say("body:", tostring(a), tostring(b))
+    say("client:", tostring(GetLocale and GetLocale()), tostring(GetBuildInfo and select(1, GetBuildInfo())),
+        tostring(GetBuildInfo and select(4, GetBuildInfo())))
+    return out
+end
+
 -- Sets a name's font: Alegreya SC for Latin and Cyrillic, the game's fonts for the rest.
 function ns.DisplayFont(region, size, heavy)
     size = math.max(S.MIN_TEXT or 12, math.floor(size or 16))
     local file = heavy and FONTS.heavy or FONTS.bold
     if not canLoad(file) then return S.SetFont(region, size, nil, "title") end
-    local key = "GulliJournalDisplay" .. (heavy and "H" or "B") .. size
+    local key = "GulliJournalDisplay" .. (ns.forceFonts and "F" or "") .. (heavy and "H" or "B") .. size
     if families[key] == nil then
         local made = _G[key]
         if not made and CreateFontFamily then
@@ -414,15 +440,7 @@ local function build(frame)
     stud:SetScript("OnLeave", function(self) self.face:SetVertexColor(0.86, 0.86, 0.86, 1) end)
     stud:SetScript("OnClick", function() frame.close:GetScript("OnClick")(frame.close) end)
     book.stud = stud
-    -- the clasp on the fore edge, its hook over the pages; and a parchment grain on the pages
-    local clasp = above(book.grips[4], 30)
-    clasp:SetSize(50, 25)
-    clasp:SetPoint("RIGHT", frame, "RIGHT", B.right - 3, 0)
-    clasp.art = clasp:CreateTexture(nil, "OVERLAY")
-    clasp.art:SetTexture(ART .. "Clasp")
-    clasp.art:SetAllPoints()
-    rawset(clasp, "gulliOutside", true)
-    book.clasp = clasp
+    -- the pages: a dim parchment
     book.paper = frame:CreateTexture(nil, "BORDER")
     book.paper:SetTexture(ART .. "Paper")
     book.paper:SetPoint("TOPLEFT", 1, -1)
@@ -488,7 +506,6 @@ function ns.BookDress(frame, home)
     for _, t in ipairs(book.bands) do t:SetShown(on) end
     for _, g in ipairs(book.grips) do g:SetShown(on) end
     book.stud:SetShown(on)
-    book.clasp:SetShown(on)
     book.paper:SetShown(on)
     book.shade:SetShown(on)
     book.rule:SetShown(on and not home)

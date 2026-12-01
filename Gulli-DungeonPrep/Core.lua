@@ -1391,6 +1391,16 @@ SLASH_GULLIDUNGEONPREP2 = "/gdp"
 SLASH_GULLIDUNGEONPREP3 = "/gullidungeonjournal"
 SlashCmdList.GULLIDUNGEONPREP = function(msg)
     msg = strtrim(msg or ""):upper()
+    if msg == "FONTS FORCE" then
+        ns.forceFonts = true
+        print("|cffffd100gdj fonts|r forced: open a dungeon's page again")
+        if ns.Refresh then ns.Refresh() end
+        return
+    end
+    if msg == "FONTS" and ns.FontDiag then
+        for _, line in ipairs(ns.FontDiag()) do print("|cffffd100gdj fonts|r " .. line) end
+        return
+    end
     for _, d in ipairs(ns.Dungeons(UnitLevel("player") or 1)) do
         if d.key == msg then ns.selected, ns.openQuest, ns.home = d.key, nil, false end
     end
