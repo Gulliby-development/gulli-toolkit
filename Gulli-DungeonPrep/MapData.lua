@@ -371,7 +371,7 @@ LBRS = {
 UBRS = {
   floors = 3,
   maps = {0,0,0},
-  labels = { {0.5,0.9,0.27}, {0.5,0.9,0.27}, {0.4,0.9,0.27} },
+  labels = { {0.36,0.41,0.2}, {0.33,0.59,0.2}, {0.47,0.64,0.27} },
   names = { { en = "Dragonspire Hall", de = "Die Dragonspirehalle", fr = "Hall de la Flèche des dragons", es = "Sala Dracopico", pt = "Salão do Pináculo do Dragão", ru = "Зал Драконов", zh = "龙塔大厅" }, { en = "Hall of Binding", de = "Die Halle der Bindung", fr = "Hall des liens", es = "Sala de Vínculos", pt = "Salão da Vinculação", ru = "Зал Оков", zh = "禁锢之厅" }, { en = "Blackrock Stadium", de = "Das Stadion von Blackrock", fr = "Stade Rochenoire", es = "Estadio de Roca Negra", pt = "Estádio Rocha Negra", ru = "Стадион Черной горы", zh = "黑石竞技场" } },
   paths = {
     { true, 1, {0.3711,0.2972,0.3666,0.2501,0.3669,0.2387,0.366,0.2308,0.3639,0.2262,0.3538,0.215,0.3522,0.211,0.3428,0.1686,0.3369,0.1522,0.331,0.1402,0.3255,0.1356,0.3177,0.1347,0.3082,0.138,0.3043,0.144,0.3024,0.1567,0.302,0.215} },
