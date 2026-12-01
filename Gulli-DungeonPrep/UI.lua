@@ -2559,10 +2559,9 @@ local function stripPill(row)
     g.tab.hl = CreateFrame("Frame", nil, g.tab)
     g.tab.hl:SetAllPoints()
     S.Box(g.tab.hl, { S.FILL[1], S.FILL[2], S.FILL[3], 0.55 }, S.CLEAR, 10)
-    g.tab.label = S.Text(g.tab, 12, S.GOLD_DIM, nil, "bold")
-    g.tab.label:SetPoint("TOP", g.tab, "TOP", 0, -4)
-    g.tab.num = S.Text(g.tab, 16, S.GOLD, nil, "title")
-    g.tab.num:SetPoint("BOTTOM", g.tab, "BOTTOM", 0, 4)
+    -- The floor is only its number, big (owner's request of 2026-12-01: no word "floor").
+    g.tab.num = S.Text(g.tab, 28, S.GOLD, nil, "title")
+    g.tab.num:SetPoint("CENTER", g.tab, "CENTER", 0, 0)
     g.count = S.Text(g, 12, S.MUTED, nil, "bold")
     g.check = g:CreateTexture(nil, "OVERLAY")
     g.check:SetSize(18, 18)
@@ -2673,10 +2672,9 @@ local function fillStrip(p, view, floor, bosses, key, bw)
         tab:SetPoint("TOPLEFT", pill, "TOPLEFT", st.pad, -6)
         tab:SetSize(st.tab, st.h - 12)
         tab.hl:SetShown(g.floor == floor)
-        tab.label:SetText(S.Upper(L.MAP_FLOOR_TAB))
         tab.num:SetText(tostring(g.floor))
-        local c = g.floor == floor and S.TEXT or S.GOLD_DIM
-        tab.label:SetTextColor(c[1], c[2], c[3], 1)
+        local c = g.floor == floor and S.TEXT or S.GOLD
+        tab.num:SetTextColor(c[1], c[2], c[3], 1)
         pill.count:Hide(); pill.check:Hide()
         if not g.open then
             local all = g.bosses > 0 and g.killed == g.bosses
@@ -2898,8 +2896,10 @@ local function drawMap(cam)
         local room = (v.label[3] or 0.15) * (ns.MAP_ART[2] - ns.MAP_ART[1]) * cam.w
         canvas.label:ClearAllPoints()
         canvas.label:SetPoint("CENTER", canvas, "TOPLEFT", lx, -ly)
-        canvas.label:SetText(v.title or ns.FloorName(view, d.floor))
-        local size = 20
+        local name, bare = ns.FloorName(view, d.floor)
+        canvas.label:SetText(v.title or name)
+        -- A floor without a name is its number alone, as big as the scroll takes.
+        local size = (bare and not v.title) and 32 or 20
         S.SetFont(canvas.label, size, nil, "title")
         while size > S.MIN_TEXT and (tonumber((canvas.label:GetStringWidth())) or 0) > room do
             size = size - 1

@@ -182,7 +182,9 @@ ns.ART = {
 -- WoW Forever's own dungeons have no journal picture: ours, drawn for the addon
 -- (tools/dungeonprep/banners/, made into Banners/<KEY>.tga by tools/dungeonprep/banners.py).
 ns.OWN_BANNERS = { THANES = true, LORDAERON = true, EXCAVATION = true, DALARAN = true, DROWNED = true,
-                   KROLDOK = true, ALCAZ = true, BLACKMAW = true, SHAPERS = true }
+                   KROLDOK = true, ALCAZ = true, BLACKMAW = true, SHAPERS = true,
+                   -- the wings of one instance share the game's pictures: each has its own first
+                   LBRS = true, UBRS = true, DME = true, DMW = true, DMN = true, STRATL = true, STRATU = true }
 
 -- The loading screen the game shows on the way into each dungeon: its file id in the client
 -- (Map.LoadingScreenID, then LoadingScreens: the classic 4:3 screen, or for Forever's own
@@ -221,6 +223,9 @@ local OWN_TC = { 0, 1, 0.1, 0.9 }
 -- the journal, else its path), then ours. The caller takes the first file that loads.
 function ns.Banners(key, aspect)
     local list = {}
+    local own = ns.OWN_BANNERS[key] and { "Interface\\AddOns\\Gulli-DungeonPrep\\Banners\\" .. key, OWN_TC }
+    -- a wing (ns.WINGS) shows its own picture first, so two wings never look the same
+    if own and ns.WINGS[key] then list[1] = own; own = nil end
     local l = ns.LOADING[key]
     if l then list[#list + 1] = { l[1], ns.LoadingCoords(key, aspect or 2.6) } end
     local a = ns.ART[key]
@@ -232,9 +237,7 @@ function ns.Banners(key, aspect)
         end
         list[#list + 1] = { file, JOURNAL_TC }
     end
-    if ns.OWN_BANNERS[key] then
-        list[#list + 1] = { "Interface\\AddOns\\Gulli-DungeonPrep\\Banners\\" .. key, OWN_TC }
-    end
+    if own then list[#list + 1] = own end
     return list
 end
 
@@ -268,8 +271,11 @@ function ns.DungeonName(d)
     end
     if not (d and d.key) then return "" end
     -- a wing of an instance (ns.WINGS) by its own name: the game's area names the whole instance
-    if ns.WINGS[d.key] and rawget(L, "DG_" .. d.key) then return L["DG_" .. d.key] end
-    return areaName(d.areas and d.areas[1]) or rawget(L, "DG_" .. d.key) and L["DG_" .. d.key] or d.en
+    -- ns.L is a proxy that gives the key back for a missing text, so rawget never finds one
+    local own = L["DG_" .. d.key]
+    if own == "DG_" .. d.key then own = nil end
+    if ns.WINGS[d.key] and own then return own end
+    return areaName(d.areas and d.areas[1]) or own or d.en
 end
 
 -- The dungeon for this level: of those whose range holds it, the one that starts highest.
