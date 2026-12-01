@@ -24,14 +24,14 @@ ns.REAL_NAMES = { ["Blackmaw Hold"] = true, ["Shaper's Terrace"] = true }
 -- The bosses that give one, by npc id: Wowhead WoW Forever's "Dropped by" list of the currency
 -- (2026-12-01), which Method's per-dungeon table matches, whatever their level (Atal'alarion is
 -- 50; Gerstahn, the Dire Maul North guards and the Shaper's Terrace minibosses give none). With the
--- npc of the fight the encounter is (the Avatar of Hakkar, Izha'Rel) and the arena of Blackrock
--- Depths, which gives one (owner's word; no source lists it). Dungeon Journal's REAL_BOSSES is the same list.
+-- npc of the fight the encounter is (the Avatar of Hakkar, Izha'Rel). The arena of Blackrock Depths
+-- gives none (Method lists its six at 0). Dungeon Journal's REAL_BOSSES is the same list.
 ns.REAL_BOSSES = {}
 for _, npc in ipairs({
     -- Sunken Temple
     8580, 5710, 5721, 5719, 8440, 8443, 5709,
-    -- Blackrock Depths, the arena too
-    9056, 9017, 9016, 9033, 8983, 9537, 9502, 9156, 9938, 9019, 9027, 9028, 9029, 9030, 9031, 9032,
+    -- Blackrock Depths
+    9056, 9017, 9016, 9033, 8983, 9537, 9502, 9156, 9938, 9019,
     -- Lower and Upper Blackrock Spire
     9196, 9236, 9237, 10596, 10584, 10220, 10268, 9568, 9816, 10429, 10430, 10363,
     -- Dire Maul: East, North, West

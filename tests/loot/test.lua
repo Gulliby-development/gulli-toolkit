@@ -932,8 +932,7 @@ test("the Real reminder follows the list of bosses that give one, whatever their
     ns.RealClear()
     W.guid.boss1 = "Creature-0-1-1-1-9027-C"   -- a boss of the arena
     W.bossLevel = 54
-    kill(403); eq(#ns.RealPending(), 1, "the arena gives one")
-    ns.RealClear()
+    kill(403); eq(#ns.RealPending(), 0, "the arena gives none")
     W.inst = { "Sunken Temple", "party", 1, "Normal", 5, 0, false, 109 }
     W.guid.boss1 = "Creature-0-1-1-1-8580-D"   -- Atal'alarion, level 50
     W.bossLevel = 50
