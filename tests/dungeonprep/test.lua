@@ -1992,7 +1992,14 @@ test("the map: the run's kills cut the route into done, skipped, next and later 
     Fake({ level = 20, areas = AREAS, map = { best = 1454, maps = MAPS, pos = { 0.5, 0.5 } } })
     local ns = Load()
     assert(ns.MapOf("DM"), "Deadmines has a map")
-    eq(ns.MapOf("WC"), nil)
+    eq(ns.MapOf("NOPE"), nil)
+    -- every dungeon of the journal has its map, a dungeon of wings one map of all its floors
+    for _, key in ipairs({ "RFC", "WC", "SFK", "BFD", "GNOMER", "ULDA", "MARA", "BRD", "SCHOLO", "STRAT", "SHAPERS" }) do
+        assert(ns.MapOf(key), key .. " has a map")
+    end
+    eq(#ns.MapView("SM", {}), 4)
+    eq(#ns.MapView("DIREMAUL", {}), 6)
+    eq(#ns.MapView("BRS", {}), 9)
     -- A dungeon of one floor names itself on its scroll in English; one of more floors names none.
     eq(ns.MapView("RFC", {})[1].title, "Ragefire Chasm")
     eq(ns.MapView("THANES", {})[1].title, "The Hall of Thanes")
