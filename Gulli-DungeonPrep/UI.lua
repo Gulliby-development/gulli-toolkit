@@ -494,6 +494,7 @@ local function headChip(parent)
         self:SetWidth(math.floor(self.text:GetStringWidth() or 0) + (icon and 28 or 9) + (share and 58 or 9))
         self:Show()
     end
+    ns.ClothTag(c)
     return c
 end
 

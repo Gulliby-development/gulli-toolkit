@@ -321,6 +321,22 @@ function S.Button(...)
     return b
 end
 
+-- A counter of the book (the header's Bosses and Quests, the title page's chips) is a tag of
+-- the same cloth, dark and with a faint cord; in the hub it keeps the skin's box.
+local TAG_CLOTH = { 0.30, 0.235, 0.17 }
+function ns.ClothTag(f, color)
+    local art = cloth(f)
+    local c = color or TAG_CLOTH
+    for _, t in ipairs(art.cloth) do t:SetVertexColor(c[1], c[2], c[3], 1) end
+    for _, t in ipairs(art.trim) do t:SetVertexColor(1, 1, 1, 0.55) end
+    ornament(function(on)
+        for _, list in pairs(art) do for _, t in ipairs(list) do t:SetShown(on) end end
+        S.Fill(f, on and S.CLEAR or S.RAISED)
+        S.SetBorder(f, on and S.CLEAR or S.CARD_EDGE)
+    end)
+    return f
+end
+
 -- A gold line with a knot of branches in its middle, for a heading: the knot keeps its shape,
 -- the lines beside it take the rest. The caller places it and shows it only in the book.
 function ns.Flourish(parent)
@@ -532,6 +548,31 @@ function ns.BookTabs(labels, selected, onClick)
     end
 end
 
+-- The contents' orders as bookmarks over the left page: the picked one is pulled out.
+function ns.BookSorts(labels, selected, onClick, colors)
+    if not book then return end
+    book.sorts = book.sorts or {}
+    local last
+    for i, label in ipairs(labels) do
+        local b = book.sorts[i]
+        if not b then
+            b = bookmark(book.grips[1], label, function() onClick(i) end, ns.BOOK_RIBBONS[#ns.BOOK_RIBBONS])
+            book.sorts[i] = b
+        end
+        b.color = colors and colors[i] or b.color
+        b.text:SetText(label)
+        b:SetWidth(math.floor((tonumber(b.text:GetStringWidth()) or 40) + 30))
+        b:ClearAllPoints()
+        if last then b:SetPoint("BOTTOMLEFT", last, "BOTTOMRIGHT", 1, 0)
+        else b:SetPoint("BOTTOMLEFT", book.frame, "TOPLEFT", 14, -1) end
+        b:Paint(i == selected)
+        b:Show()
+        last = b
+    end
+    for i = #labels + 1, #book.sorts do book.sorts[i]:Hide() end
+end
+function ns.BookSort(i) return book and book.sorts and book.sorts[i] end
+
 -- A page tab's bookmark, for the tests.
 function ns.BookTab(i) return book and book.tabs[i] end
 
@@ -558,6 +599,7 @@ function ns.BookDress(frame, home)
     for _, fn in ipairs(ornaments) do fn(on) end
     book.back:SetShown(on and not home)
     for _, b in ipairs(book.tabs) do b:SetShown(on and not home) end
+    if not (on and home) then for _, b in ipairs(book.sorts or {}) do b:Hide() end end
     if on then
         -- the pages: one sheet under the header too, no bar of its own and no second shadow
         for _, sh in ipairs(frame.shadow or {}) do sh:Hide() end

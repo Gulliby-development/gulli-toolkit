@@ -291,7 +291,6 @@ T.en = {
     B_Q_LOG = "In log",
     B_Q_TAKE = "To take",
     OPEN_JOURNAL = "Open journal",
-    HOVER_HINT = "Point at a dungeon to see its page",
 }
 
 T.de = {
@@ -576,7 +575,6 @@ T.de = {
     B_Q_LOG = "Im Log",
     B_Q_TAKE = "Annehmen",
     OPEN_JOURNAL = "Journal öffnen",
-    HOVER_HINT = "Zeig auf einen Dungeon für seine Seite",
 }
 
 T.es = {
@@ -861,7 +859,6 @@ T.es = {
     B_Q_LOG = "En el registro",
     B_Q_TAKE = "Por aceptar",
     OPEN_JOURNAL = "Abrir el diario",
-    HOVER_HINT = "Apunta a una mazmorra para ver su página",
 }
 
 T.fr = {
@@ -1146,7 +1143,6 @@ T.fr = {
     B_Q_LOG = "Dans le journal",
     B_Q_TAKE = "À prendre",
     OPEN_JOURNAL = "Ouvrir le journal",
-    HOVER_HINT = "Pointe un donjon pour voir sa page",
 }
 
 T.pl = {
@@ -1431,7 +1427,6 @@ T.pl = {
     B_Q_LOG = "W dzienniku",
     B_Q_TAKE = "Do wzięcia",
     OPEN_JOURNAL = "Otwórz dziennik",
-    HOVER_HINT = "Wskaż loch, aby zobaczyć jego stronę",
 }
 
 T.pt = {
@@ -1716,7 +1711,6 @@ T.pt = {
     B_Q_LOG = "No registro",
     B_Q_TAKE = "Para aceitar",
     OPEN_JOURNAL = "Abrir o diário",
-    HOVER_HINT = "Aponte para uma masmorra para ver a página",
 }
 
 T.ru = {
@@ -2001,7 +1995,6 @@ T.ru = {
     B_Q_LOG = "В журнале",
     B_Q_TAKE = "Взять",
     OPEN_JOURNAL = "Открыть журнал",
-    HOVER_HINT = "Наведи на подземелье - тут его страница",
 }
 
 T.zh = {
@@ -2286,7 +2279,6 @@ T.zh = {
     B_Q_LOG = "日志中",
     B_Q_TAKE = "可接",
     OPEN_JOURNAL = "打开手册",
-    HOVER_HINT = "指向一个地下城查看它的页面",
 }
 
 ns.T = T

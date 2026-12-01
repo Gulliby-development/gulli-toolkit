@@ -974,6 +974,40 @@ test("the journal opens on the contents, the dungeons for the level first; a sla
     eq(ns.selected, "DM")
 end)
 
+test("the contents: a click chooses a dungeon, a click on the chosen one opens it; the mouse alone changes nothing", function()
+    Fake({ level = 20, areas = AREAS, map = { best = 1454, maps = MAPS, pos = { 0.5, 0.5 } } })
+    local ns = Load()
+    journal(ns)
+    ns.Toggle()
+    local first, other
+    for _, r in ipairs(ns.HomeRows()) do
+        if r.item and r.item.d and r:IsShown() then
+            if not first then first = r elseif not other then other = r end
+        end
+    end
+    assert(first and other, "two dungeons are listed")
+    local _, peek = ns.HomeState()
+    eq(peek, first.item.d.key, "the first dungeon is chosen when the journal opens")
+    other.click:GetScript("OnEnter")(other.click)
+    eq(select(2, ns.HomeState()), first.item.d.key, "pointing at a row does not choose it")
+    other.click:GetScript("OnClick")(other.click)
+    eq(select(2, ns.HomeState()), other.item.d.key, "a click chooses it")
+    eq(ns.home, true, "and the contents stay")
+    other.click:GetScript("OnClick")(other.click)
+    eq(ns.home, false, "a click on the chosen dungeon opens it")
+    eq(ns.selected, other.item.d.key)
+    -- the orders are bookmarks of the book
+    ns.home = true
+    ns.Refresh()
+    if ns.IsBook() then
+        assert(ns.BookSort(1) and ns.BookSort(1).on, "the picked order's bookmark is pulled out")
+        assert(ns.BookSort(2) and not ns.BookSort(2).on)
+        ns.BookSort(2):GetScript("OnClick")(ns.BookSort(2))
+        eq(select(3, ns.HomeState()), "quests", "a click on a bookmark picks its order")
+        assert(ns.BookSort(2).on and not ns.BookSort(1).on)
+    end
+end)
+
 test("Reals: only bosses of level 52 and up in the eight dungeons; a looted boss is taken until the reset", function()
     Fake({ level = 60, guid = "Player-1-AAAA" })
     C_DateAndTime = { GetSecondsUntilDailyReset = function() return 3600 end }

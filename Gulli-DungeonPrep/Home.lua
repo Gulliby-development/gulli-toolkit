@@ -3,8 +3,10 @@ local L = ns.L
 local S = ns.Skin
 
 -- The journal's first spread: on the left page the contents (the dungeons in the order the
--- player picked, ns.Contents), on the right page the title page of the dungeon under the mouse
--- (ns.TitlePage). A click on a dungeon opens its pages. It only draws what Contents.lua gives.
+-- player picked, ns.Contents), on the right page the title page of the chosen dungeon
+-- (ns.TitlePage). A click on a dungeon chooses it, a click on the chosen one (or Open journal)
+-- opens its pages. In the book the orders are bookmarks on the cover's top edge (ns.BookSorts),
+-- in the hub a track of tabs. It only draws what Contents.lua gives.
 
 local TI = "Interface\\Icons\\"
 local PAGE_W = 384                       -- one page of the 800 wide body; the fold lies between
@@ -95,8 +97,8 @@ local function makeRow(r)
     r.foldN:SetJustifyH("RIGHT")
     r.click = CreateFrame("Button", nil, r)
     r.click:SetAllPoints()
-    r.click:SetScript("OnClick", function(self)
-        local item = self:GetParent().item
+    r.click:SetScript("OnClick", function()
+        local item = r.item
         if not item then return end
         if item.fold then
             ns.foldOpen = not ns.foldOpen
@@ -104,23 +106,24 @@ local function makeRow(r)
         end
         if item.d then
             if PlaySound then pcall(PlaySound, 836) end
-            open(item.d.key)
-        end
-    end)
-    r.click:SetScript("OnEnter", function(self)
-        local row = self:GetParent()
-        local item = row.item
-        if not item then return end
-        if item.fold then S.SetBorder(row, S.Accent()) return end
-        if item.d and ns.peek ~= item.d.key then
+            -- the first click chooses the dungeon, a click on the chosen one opens it
+            if ns.peek == item.d.key then return open(item.d.key) end
             ns.peek = item.d.key
             for _, other in ipairs(home.list.rows) do home.PaintRow(other) end
             fillPage()
         end
     end)
-    r.click:SetScript("OnLeave", function(self)
-        local row = self:GetParent()
-        if row.item and row.item.fold then S.SetBorder(row, S.LINE) end
+    r.click:SetScript("OnEnter", function()
+        local row = r
+        local item = row.item
+        if not item then return end
+        if item.fold then S.SetBorder(row, S.Accent()) return end
+        if item.d and ns.peek ~= item.d.key then S.SetBorder(row, SELECTED_EDGE) end
+    end)
+    r.click:SetScript("OnLeave", function()
+        local row = r
+        if not row.item then return end
+        if row.item.fold then S.SetBorder(row, S.LINE) else home.PaintRow(row) end
     end)
 end
 
@@ -180,27 +183,38 @@ local function heightOf(item)
     return ROW_H
 end
 
--- The order's control: one part per order this character can pick.
-local function fillSort()
+-- The order's control: one part per order this character can pick. In the book they are
+-- bookmarks on the cover (the list then starts at the page's top), in the hub a track of tabs.
+local SORT_RIBBON = { level = { 0.20, 0.42, 0.68 }, reals = { 0.78, 0.55, 0.14 }, bis = { 0.50, 0.28, 0.64 },
+                      quests = { 0.25, 0.50, 0.24 } }
+local function pickSort(i)
+    if filling or not sortModes[i] or sortModes[i] == mode then return end
+    ns.peek = nil
+    ns.SetSort(sortModes[i])
+end
+local function fillSort(book)
     local modes = ns.SortModes(level)
+    sortModes = modes
+    local labels, icons, colors, at = {}, {}, {}, 1
+    for i, m in ipairs(modes) do
+        labels[i] = L["SORT_" .. m:upper()]
+        icons[i] = SORT_ICON[m]
+        colors[i] = SORT_RIBBON[m]
+        if m == mode then at = i end
+    end
+    home.sortBox:SetShown(not book)
+    home.list:ClearAllPoints()
+    home.list:SetPoint("TOPLEFT", 0, book and 0 or -38)
+    home.list:SetPoint("BOTTOMRIGHT", 0, 0)
+    if book then return ns.BookSorts(labels, at, pickSort, colors) end
     local key = table.concat(modes, ",")
     if sortKey ~= key then
         sortKey = key
         if sortTabs then sortTabs.frame:Hide() end
-        local labels, icons = {}, {}
-        for i, m in ipairs(modes) do
-            labels[i] = L["SORT_" .. m:upper()]
-            icons[i] = SORT_ICON[m]
-        end
-        sortTabs = S.Tabs(home.sortBox, labels, math.floor(home.sortW / #modes), function(i)
-            if filling then return end
-            ns.peek = nil
-            ns.SetSort(sortModes[i])
-        end, 30, icons)
+        sortTabs = S.Tabs(home.sortBox, labels, math.floor(home.sortW / #modes), pickSort, 30, icons)
     end
-    sortModes = modes
     filling = true
-    for i, m in ipairs(modes) do if m == mode then sortTabs:Select(i, true) end end
+    sortTabs:Select(at, true)
     filling = false
 end
 
@@ -213,6 +227,7 @@ local function makeChip(parent)
     c.text = S.Text(c, 12, S.MUTED)
     c.text:SetPoint("LEFT", 9, 0)
     c.text:SetWordWrap(false)
+    ns.ClothTag(c)
     return c
 end
 
@@ -466,14 +481,6 @@ function ns.BuildHome(body, frame)
     page.entrance = S.FitButton(page, L.PIN_ENTRANCE, 30, 84)
     page.entrance:SetPoint("RIGHT", page.open, "LEFT", -8, 0)
     page.entrance:SetScript("OnClick", function() if page.key then ns.PinEntrance(page.key) end end)
-    page.hint = S.Text(page, 12, S.FAINT)
-    page.hint:SetPoint("LEFT", 2, 0)
-    page.hint:SetPoint("BOTTOM", page.open, "BOTTOM", 0, 0)
-    page.hint:SetPoint("TOP", page.open, "TOP", 0, 0)
-    page.hint:SetPoint("RIGHT", page.entrance, "LEFT", -8, 0)
-    page.hint:SetJustifyH("LEFT")
-    if page.hint.SetMaxLines then page.hint:SetMaxLines(2) end
-    page.hint:SetText(L.HOVER_HINT)
 
     function home:Fill(all, lvl, cnt)
         counts, level = cnt, lvl
@@ -481,8 +488,6 @@ function ns.BuildHome(body, frame)
         contents = ns.Contents(all, mode, level, counts, ns.foldOpen)
         -- the fold: down the whole sheet in the book, between the pages in the hub
         local book = ns.IsBook and ns.IsBook()
-        -- on the book's page the sort track is a veil, not a black bar
-        if sortTabs and sortTabs.frame then S.Fill(sortTabs.frame, book and { 0, 0, 0, 0.24 } or S.INPUT) end
         self.spine:ClearAllPoints()
         if book then
             self.spine:SetPoint("TOP", self.frame, "TOP", 0, -1)
@@ -491,7 +496,7 @@ function ns.BuildHome(body, frame)
             self.spine:SetPoint("TOP", self, "TOP", 0, 0)
             self.spine:SetPoint("BOTTOM", self, "BOTTOM", 0, 0)
         end
-        fillSort()
+        fillSort(book)
         -- the title page keeps its dungeon while it is still listed
         local kept
         for _, r in ipairs(contents) do if r.d and r.d.key == ns.peek then kept = true end end
@@ -509,3 +514,6 @@ end
 function ns.HomeState()
     return contents, ns.peek, mode
 end
+
+-- The list's rows, for the tests: a row's `click` is its button.
+function ns.HomeRows() return home and home.list.rows or {} end
