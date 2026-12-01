@@ -2723,4 +2723,28 @@ test("inside an instance of several wings: the wing of the last kill, else the o
     GetInstanceInfo, W.instance = nil, "none"
 end)
 
+test("the contents: inside a dungeon its row and its instance's other wings come first, in every order", function()
+    Fake({ level = 60 })
+    local ns = Load()
+    local all = ns.Dungeons(60)
+    eq(ns.Contents(all, "level", 60, {})[1].head, ns.L.GRID_FITS, "outside: no such group")
+    W.instance = "party"
+    GetInstanceInfo = function() return "Stratholme" end
+    ns.NoteWing("STRATU")
+    for _, mode in ipairs({ "level", "reals", "bis", "quests" }) do
+        local rows = ns.Contents(all, mode, 60, {}, true)
+        eq(rows[1].head, ns.L.G_INSIDE, mode)
+        eq(rows[2].d.key, "STRATU", mode .. ": where the player is")
+        eq(rows[3].d.key, "STRATL", mode .. ": then the other wing")
+        assert(rows[4].head or rows[4].fold, mode .. ": then the usual groups")
+        local seen = 0
+        for _, r in ipairs(rows) do if r.d and (r.d.key == "STRATU" or r.d.key == "STRATL") then seen = seen + 1 end end
+        eq(seen, 2, mode .. ": each once")
+    end
+    GetInstanceInfo = function() return "Scholomance" end
+    local rows = ns.Contents(all, "level", 60, {})
+    eq(rows[2].d.key, "SCHOLO"); assert(rows[3].head, "one dungeon alone")
+    GetInstanceInfo, W.instance = nil, "none"
+end)
+
 W.finish()

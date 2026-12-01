@@ -1244,6 +1244,11 @@ S.dungeonprep = {
     end },
     -- The same with My BiS List installed: the dungeons by the wanted items they drop.
     bis = { spec = dp60, margin = 70, open = function(ns) dpBis(ns); ns.db.sort = "bis"; ns.Toggle() end },
+    homeinside = { spec = dp60, margin = 70, open = function(ns)
+        IsInInstance = function() return true, "party" end
+        GetInstanceInfo = function() return "Stratholme" end
+        ns.Toggle(); ns.home = true; ns.Refresh()
+    end },
     book = { spec = dp60, margin = 70, open = function(ns) ns.home = false; ns.selected = "BRD"; ns.Toggle() end },
     default = { spec = dpSpec, open = function(ns) dpBosses(ns); ns.home = false; ns.selected = "GNOMER"; ns.Toggle() end },
     boss = { spec = dpSpec, margin = 70, open = function(ns) dpBosses(ns); ns.home = false; ns.selected = "GNOMER"; ns.boss = 7800; ns.modelBoss = 7800; ns.Toggle() end },

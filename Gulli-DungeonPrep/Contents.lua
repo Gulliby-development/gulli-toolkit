@@ -286,6 +286,20 @@ function ns.SetSort(mode)
     if ns.Refresh then ns.Refresh() end
 end
 
+-- The dungeon the player is in, then the other wings of its instance: the keys of the
+-- contents' first group. Empty outside a dungeon.
+function ns.InsideKeys()
+    local here = ns.CurrentDungeon and ns.CurrentDungeon()
+    if not here then return {} end
+    local keys, inst = { here.key }, ns.WINGS[here.key]
+    if inst then
+        for _, d in ipairs(ns.Dungeons(UnitLevel("player") or 1)) do
+            if d.key ~= here.key and ns.WINGS[d.key] == inst then keys[#keys + 1] = d.key end
+        end
+    end
+    return keys
+end
+
 -- The contents in the order `mode`: a list of
 --   { head = text, note = text }                     a group
 --   { d = dungeon, metric = text, sub = text, zero } a dungeon with its number for this order
@@ -349,7 +363,26 @@ function ns.Contents(all, mode, level, counts, open)
             fits.rows, rest = rest, {}
         end
     end
-    local out = {}
+    -- Inside a dungeon its row comes first in every order, with the other wings of its instance
+    -- (owner, 2026-12-01); the rows keep their numbers and leave their own group.
+    local out, usual = {}, false
+    local keys = ns.InsideKeys()
+    if #keys > 0 then
+        local at, got = {}, {}
+        for i, k in ipairs(keys) do at[k] = i end
+        local function take(rows)
+            for i = #rows, 1, -1 do
+                if at[rows[i].d.key] then got[#got + 1] = table.remove(rows, i) end
+            end
+        end
+        for _, g in ipairs(groups) do take(g.rows) end
+        take(rest)
+        table.sort(got, function(a, b) return at[a.d.key] < at[b.d.key] end)
+        if #got > 0 then
+            out[#out + 1] = { head = L.G_INSIDE }
+            for _, r in ipairs(got) do out[#out + 1] = r end
+        end
+    end
     for _, g in ipairs(groups) do
         if #g.rows > 0 then
             if mode == "level" then
@@ -364,13 +397,14 @@ function ns.Contents(all, mode, level, counts, open)
                     return byLevel(a, b)
                 end)
             end
+            usual = true
             out[#out + 1] = { head = g.head, note = g.note }
             for _, r in ipairs(g.rows) do out[#out + 1] = r end
         end
     end
     if #rest > 0 then
         -- only the rest is left (no Reals taken note, nothing from the list): shown, not folded
-        local alone = #out == 0
+        local alone = not usual
         table.sort(rest, function(a, b)
             if a.d.min ~= b.d.min then return a.d.min < b.d.min end
             return a.d.key < b.d.key
