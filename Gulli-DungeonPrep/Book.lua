@@ -323,7 +323,7 @@ local function build(frame)
     -- the clasp on the fore edge, its hook over the pages; and a parchment grain on the pages
     local clasp = above(book.grips[4], 30)
     clasp:SetSize(68, 34)
-    clasp:SetPoint("RIGHT", frame, "RIGHT", B.right + 8, 0)
+    clasp:SetPoint("RIGHT", frame, "RIGHT", B.right - 5, 0)
     clasp.art = clasp:CreateTexture(nil, "OVERLAY")
     clasp.art:SetTexture(ART .. "Clasp")
     clasp.art:SetAllPoints()
@@ -333,7 +333,7 @@ local function build(frame)
     book.paper:SetTexture(ART .. "Paper")
     book.paper:SetPoint("TOPLEFT", 1, -1)
     book.paper:SetPoint("BOTTOMRIGHT", -1, 1)
-    book.paper:SetVertexColor(1, 0.92, 0.74, 0.10)
+    book.paper:SetVertexColor(1, 1, 1, 1)
     -- the dividers: the way back on the left, the dungeon's pages on the right
     book.back = bookmark(book.grips[1], "« " .. L.ALL_DUNGEONS, function()
         ns.home, ns.openQuest = true, nil

@@ -484,7 +484,7 @@ function ns.GuideQuests(key, level)
     local q = ns.Quests(key, level)
     local set = q.set
     if not set or #set.log + #set.take + #set.later == 0 then return q end
-    local out = { log = {}, take = {}, later = {}, done = q.done, set = set }
+    local out = { log = {}, take = {}, later = {}, hidden = q.hidden, finished = q.finished, done = q.done, set = set }
     local begun = #set.log > 0 or set.done > 0 or ns.showSet
     for _, g in ipairs({ "log", "take", "later" }) do
         for _, x in ipairs(q[g]) do out[g][#out[g] + 1] = x end

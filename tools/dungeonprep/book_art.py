@@ -12,7 +12,7 @@ Gulli-DungeonPrep/Art: the leather around the 832 x 624 window, drawn twice the 
   Stud.tga        64 x 64  the brass button that closes the book
   Clasp.tga      256 x 128 the book's clasp, on the cover's right edge
   Flourish.tga   256 x 32  a gold line with a knot of branches, under a heading
-  Paper.tga      256 x 256 a parchment grain laid faintly over the pages
+  Paper.tga      256 x 256 the pages: a dim brown parchment, opaque
 The last six are cut from the paintings in tools/dungeonprep/book/ornaments/ (magenta or black
 grounds, see PROMPTS.md) and are skipped while a painting is missing.
 
@@ -434,11 +434,15 @@ def ornaments():
         w, h = pic.size
         pic = pic.crop(((w - h) // 2, 0, (w - h) // 2 + h, h)).resize((256, 256), Image.LANCZOS)
         a = np.asarray(pic, dtype=np.float32) / 255
-        # only its unevenness: brighter than the mean shows, the rest stays clear
+        # dark aged pages: only the parchment's soft unevenness on a dim brown, and nothing
+        # see-through (the game showed a faint overlay at full strength, far too bright)
+        pic = pic.filter(ImageFilter.GaussianBlur(1.2))
+        a = np.asarray(pic, dtype=np.float32) / 255
         lum = a.mean(axis=2)
-        dev = (lum - lum.mean()) / (lum.std() + 1e-6)
-        al = np.clip(0.5 + dev * 0.28, 0, 1)
-        made["Paper"] = Image.fromarray((np.dstack([np.clip(a * 1.05, 0, 1), al]) * 255).astype(np.uint8), "RGBA")
+        dev = np.clip((lum - lum.mean()) / (lum.std() + 1e-6), -2.2, 2.2)
+        base = np.array([0.158, 0.118, 0.078], dtype=np.float32)
+        rgb = np.clip(base[None, None, :] * (1 + 0.13 * dev[..., None]), 0, 1)
+        made["Paper"] = Image.fromarray((np.dstack([rgb, np.ones_like(lum)]) * 255).astype(np.uint8), "RGBA")
     for name, img in made.items():
         save(img, name)
 

@@ -481,6 +481,8 @@ function ns.BuildHome(body, frame)
         contents = ns.Contents(all, mode, level, counts, ns.foldOpen)
         -- the fold: down the whole sheet in the book, between the pages in the hub
         local book = ns.IsBook and ns.IsBook()
+        -- on the book's page the sort track is a veil, not a black bar
+        if sortTabs and sortTabs.frame then S.Fill(sortTabs.frame, book and { 0, 0, 0, 0.24 } or S.INPUT) end
         self.spine:ClearAllPoints()
         if book then
             self.spine:SetPoint("TOP", self.frame, "TOP", 0, -1)
