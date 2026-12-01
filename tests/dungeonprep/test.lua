@@ -2747,4 +2747,63 @@ test("the contents: inside a dungeon its row and its instance's other wings come
     GetInstanceInfo, W.instance = nil, "none"
 end)
 
+test("the boss list tells this run only: skulls for the dead, cleared by a reset, the wings share a run", function()
+    Fake({ level = 60 })
+    local ns = Load()
+    ns.db.kills = {}
+    local list = ns.Bosses("STRATL")
+    local first, second = list[1], list[2]
+    ns.db.kills[first.npc] = 5                         -- killed five times before, not in this run
+    local b = ns.Bosses("STRATL")[1]
+    eq(b.kills, 5); eq(b.run, false, "a lifetime kill is no mark of the run")
+    local run, dead = ns.RunProgress("STRATL")
+    eq(dead, 0); assert(#run >= 5, "a skull per boss of the way")
+    assert(ns.NoteRunKill(first.npc), "a boss of the journal joins the run")
+    eq(ns.Bosses("STRATL")[1].run, true)
+    run, dead = ns.RunProgress("STRATL")
+    eq(dead, 1); eq(run[1], true); eq(run[2], false)
+    -- the other wing of the instance keeps the marks, and its kill is the run's wing
+    local undead = ns.Bosses("STRATU")[1]
+    ns.NoteRunKill(undead.npc)
+    eq(ns.db.run.key, "STRATU")
+    assert(ns.RunKilled("STRATL", first.npc), "the first wing's skull stays")
+    assert(ns.RunKilled("STRATU", undead.npc))
+    assert(not ns.RunKilled("SCHOLO", first.npc), "another dungeon's run is empty")
+    -- the window draws it (the list, the header's skulls, the stamp)
+    ns.home, ns.selected, ns.boss = false, "STRATL", first.npc
+    ns.Toggle(); ns.ShowTab(1); ns.Refresh()
+    -- the game says the instance was reset: every mark goes; another system line changes nothing
+    W.Fire("CHAT_MSG_SYSTEM", "You have joined the party.")
+    assert(ns.RunKilled("STRATL", first.npc))
+    assert(ns.IsResetText("Stratholme has been reset."))
+    assert(not ns.IsResetText("Stratholme has been reset. Really?"))
+    local old = issecretvalue
+    issecretvalue = function(v) return v == "hidden" end
+    assert(not ns.IsResetText("hidden"), "a secret line is never read")
+    issecretvalue = old
+    W.Fire("CHAT_MSG_SYSTEM", "Stratholme has been reset.")
+    assert(not ns.RunKilled("STRATL", first.npc), "the reset cleared the run")
+    local _, d2 = ns.RunProgress("STRATL")
+    eq(d2, 0)
+    eq(ns.Kills(first.npc), 5, "the lifetime count stays")
+    -- a boss of the run that fights again lives again: a new run
+    W.Fire("ENCOUNTER_END", 2741, "Rhahk'Zor", 1, 5, 1)
+    ns.NoteRunKill(1763)
+    assert(ns.RunKilled("DM", 644) and ns.RunKilled("DM", 1763))
+    W.Fire("ENCOUNTER_START", 2741, "Rhahk'Zor", 1, 5)
+    assert(not ns.RunKilled("DM", 644) and not ns.RunKilled("DM", 1763), "the pull of a dead boss starts a new run")
+    -- the arena is one stop: any of its bosses is the whole group's; the viewing room's six each their own
+    local ring = ns.BossGroup(9027) or ns.BossGroup(9031)
+    if ring and ring.reals == 1 then
+        ns.NoteRunKill(ring.npcs[2])
+        for _, n in ipairs(ring.npcs) do assert(ns.RunKilled("BRD", n), "the arena is done") end
+    end
+    ns.NewRun("SCHOLO")
+    ns.NoteRunKill(10505)
+    assert(ns.RunKilled("SCHOLO", 10505) and not ns.RunKilled("SCHOLO", 10901), "each of the six has its own mark")
+    eq(ns.QualityRing(1), ns.Skin.RING, "a plain item keeps the ring")
+    assert(ns.QualityRing(3) ~= ns.Skin.RING, "a rare item's ring has its colour")
+    ns.Toggle()
+end)
+
 W.finish()

@@ -60,10 +60,16 @@ local spare = {}
 local function db() return ns.db or spare end
 
 -- The run of a dungeon: { key, at (the last kill), killed = { npc = true } }; a run of
--- another dungeon or an old one counts as empty.
+-- another dungeon or an old one counts as empty. The wings of one instance share a run (its
+-- key is the wing of the last kill), so a kill in one wing keeps the marks of the other.
+local function sameRun(r, key)
+    if r.key == key then return true end
+    local w = ns.WINGS or {}
+    return w[key] ~= nil and w[key] == w[r.key]
+end
 function ns.Run(key)
     local r = db().run
-    if not r or r.key ~= key or (time() - (r.at or 0)) > ns.RUN_GAP then
+    if not r or not key or not sameRun(r, key) or (time() - (r.at or 0)) > ns.RUN_GAP then
         return { key = key, at = 0, killed = {} }
     end
     return r
@@ -73,22 +79,84 @@ function ns.NewRun(key)
     db().run = { key = key, at = time(), killed = {} }
 end
 
--- A boss of a map died: it joins the run of its dungeon (a new run when that is old).
+-- The instance was reset (the game said so): every mark of the run goes.
+function ns.ResetRun()
+    if not db().run then return false end
+    db().run = nil
+    return true
+end
+
+-- The game's line for a reset instance (INSTANCE_RESET_SUCCESS, "%s has been reset."), in the
+-- client's language; a secret text is never read.
+local resetPat
+function ns.IsResetText(text)
+    if type(text) ~= "string" or (issecretvalue and issecretvalue(text)) then return false end
+    if not resetPat then
+        local s = _G.INSTANCE_RESET_SUCCESS or "%s has been reset."
+        resetPat = "^" .. s:gsub("[%^%$%(%)%.%[%]%*%+%-%?]", "%%%0"):gsub("%%s", ".+"):gsub("%%%d%$s", ".+") .. "$"
+    end
+    return text:find(resetPat) ~= nil
+end
+
+-- Whether a boss died in the dungeon's run: itself, or for a group that is one stop of the
+-- run (the arena) any boss of it; `each` keeps every boss that died by its own id.
+function ns.RunKilled(key, npc)
+    local r = ns.Run(key)
+    local g = ns.BossGroup and ns.BossGroup(npc)
+    if not (g and g.one) then return r.killed[npc] == true end
+    -- of a group where one boss comes (the arena) any kill is the whole stop's; where each
+    -- is fought (the balcony's trolls) every boss has its own mark
+    if g.reals ~= 1 then return (r.each or {})[npc] == true end
+    for _, n in ipairs(g.npcs) do
+        if r.killed[n] or (r.each or {})[n] then return true end
+    end
+    return false
+end
+
+-- The bosses of a dungeon on its way (no rares, no summoned ones) in order, each true when
+-- it died in this run: the header's chain of skulls. Returns the list and how many died.
+function ns.RunProgress(key)
+    local list, dead = {}, 0
+    for _, b in ipairs((data().boss or {})[key] or {}) do
+        if (b[7] or 0) == 0 then
+            local d = ns.RunKilled(key, b[1])
+            list[#list + 1] = d
+            if d then dead = dead + 1 end
+        end
+    end
+    return list, dead
+end
+
+-- A boss died: it joins the run of its dungeon (a new run when that is old). A boss of a
+-- map is filed under its map, any other boss of the journal under its dungeon.
 function ns.NoteRunKill(npc)
     npc = ns.MAP_SAME[npc] or npc
     if ns.BossMain then npc = ns.BossMain(npc) end
+    local own = npc
     -- a boss of a group that is one stop of the run (the arena, the balcony) stands for it
     if not mapOfNpc(npc) then
         local g = ns.BossGroup and ns.BossGroup(npc)
         if g and g.one then npc = g.npcs[1] end
     end
-    local key = mapOfNpc(npc)
+    local key = mapOfNpc(npc) or (ns.BossDungeon and ns.BossDungeon(npc))
     if not key then return false end
     local r = ns.Run(key)
     if r.at == 0 then r = { key = key, at = 0, killed = {} } end
+    r.key = key
     r.killed[npc] = true
+    r.each = r.each or {}
+    r.each[own] = true
     r.at = time()
     db().run = r
+    return true
+end
+
+-- ENCOUNTER_START of a boss the run has as killed: it lives again, so the instance was reset
+-- (by the leader, or its lockout ran out) and a new run starts.
+function ns.OnEncounterStart(enc)
+    local npc, key = npcOfEncounter(enc)
+    if not npc or not ns.Run(key).killed[npc] then return false end
+    ns.NewRun(key)
     return true
 end
 

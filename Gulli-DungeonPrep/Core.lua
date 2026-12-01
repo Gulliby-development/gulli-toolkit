@@ -1365,6 +1365,7 @@ f:SetScript("OnEvent", function(self, event, a1, ...)
         self:RegisterEvent("NAME_PLATE_UNIT_ADDED")
         self:RegisterEvent("ENCOUNTER_START")
         self:RegisterEvent("ENCOUNTER_END")
+        self:RegisterEvent("CHAT_MSG_SYSTEM")
         self:RegisterEvent("QUEST_ACCEPTED")
         self:RegisterEvent("QUEST_TURNED_IN")
         return
@@ -1374,14 +1375,23 @@ f:SetScript("OnEvent", function(self, event, a1, ...)
         if ns.CheckEnter then ns.CheckEnter() end
     end
     if event == "LOOT_READY" then
-        if ns.OnLoot then ns.OnLoot() end
-        if ns.RefreshMap then ns.RefreshMap() end
+        -- a boss corpse that joined the run redraws the page shown, any other loot only the map
+        if ns.OnLoot and ns.OnLoot() and ns.Refresh then ns.Refresh() elseif ns.RefreshMap then ns.RefreshMap() end
         return
     end
     -- A won encounter marks its boss on the map's run.
     if event == "ENCOUNTER_END" then
-        if ns.OnEncounterEnd and ns.OnEncounterEnd(a1, select(4, ...)) and ns.RefreshMap then ns.RefreshMap() end
+        if ns.OnEncounterEnd and ns.OnEncounterEnd(a1, select(4, ...)) and ns.Refresh then ns.Refresh() end
         return
+    end
+    -- "<Instance> has been reset.": the run's marks go with the instance's bosses.
+    if event == "CHAT_MSG_SYSTEM" then
+        if ns.IsResetText and ns.IsResetText(a1) and ns.ResetRun() and ns.Refresh then ns.Refresh() end
+        return
+    end
+    -- A boss of the run that fights again lives again: a new run.
+    if event == "ENCOUNTER_START" and ns.OnEncounterStart and ns.OnEncounterStart(a1) and ns.Refresh then
+        ns.Refresh()
     end
     -- A boss the data has no model for: its model is noted the first time it is seen.
     if ns.NoteModel then

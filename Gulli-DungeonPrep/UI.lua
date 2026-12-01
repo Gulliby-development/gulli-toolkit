@@ -18,6 +18,11 @@ local counts = {}
 local bossCache = {}
 local showHidden = false
 local ICON_OK = "Interface\\RaidFrame\\ReadyCheck-Ready"
+-- The game's skull: a boss that died in this run (red on its picture, bone in the header's chain).
+local SKULL = "Interface\\TargetingFrame\\UI-TargetingFrame-Skull"
+local SKULL_RED = { 0.95, 0.24, 0.2, 1 }
+local function sound(id) if PlaySound then pcall(PlaySound, id) end end
+ns.SOUND = { page = 836, open = 829, close = 830, coin = 120 }
 local REWARD_ICONS = 3
 local OBJ_MAX = 5
 local TI = "Interface\\Icons\\"
@@ -494,9 +499,48 @@ local function headChip(parent)
         self:SetWidth(math.floor(self.text:GetStringWidth() or 0) + (icon and 28 or 9) + (share and 58 or 9))
         self:Show()
     end
+    -- The run as a chain of skulls, one per boss in order: bone for a boss that died in this
+    -- run, dark for one that lives. Too many for the plate's room fall back to the numbers.
+    c.skulls = {}
+    function c:SetSkulls(list, dead)
+        local n = #list
+        local size = n <= 10 and 14 or 11
+        if n == 0 or n > ns.SKULLS_MAX then
+            self:Set("|T" .. SKULL .. ":13:13|t " .. S.Emph(dead .. "/" .. n))
+        else
+            self:Set("")
+            for i = 1, n do
+                local t = self.skulls[i]
+                if not t then
+                    t = self:CreateTexture(nil, "ARTWORK")
+                    t:SetTexture(SKULL)
+                    self.skulls[i] = t
+                end
+                t:SetSize(size, size)
+                t:ClearAllPoints()
+                t:SetPoint("LEFT", 8 + (i - 1) * (size + 1), 0)
+                if t.SetDesaturated then t:SetDesaturated(not list[i]) end
+                if list[i] then t:SetVertexColor(1, 0.93, 0.78, 1) else t:SetVertexColor(0.5, 0.45, 0.38, 0.4) end
+                t:Show()
+            end
+            self:SetWidth(16 + n * (size + 1))
+        end
+        for i = (n > ns.SKULLS_MAX and 0 or n) + 1, #self.skulls do self.skulls[i]:Hide() end
+        self.run = { dead, n }
+    end
+    c:SetScript("OnEnter", function(self)
+        local r = rawget(self, "run")
+        if not (r and GameTooltip) then return end
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:AddLine(L.HEAD_RUN:format(r[1], r[2]), S.GOLD[1], S.GOLD[2], S.GOLD[3])
+        GameTooltip:AddLine(L.HEAD_RUN_D, 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    c:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     ns.ClothTag(c)
     return c
 end
+ns.SKULLS_MAX = 22
 
 -- The header's plates: the bosses killed, the quests done (with what is in the log and to
 -- take while there is room) and each key, from the right edge leftwards.
@@ -509,9 +553,10 @@ local function fillHead(current, level)
     if current then head.range:SetTextColor(unpack(ns.DiffColor(ns.DungeonDifficulty(current, level)))) end
     for _, chip in ipairs(head.chips) do chip:Hide() end
     local shown = {}
-    local killed, bosses = ns.BossProgress(ns.selected)
-    if bosses > 0 then
-        head.chips[1]:Set(S.Emph(L.HEAD_BOSSES:format(killed, bosses)), nil, killed / bosses)
+    -- the bosses of this run as skulls (owner, 2026-12-01): the lifetime kills are on a boss's page
+    local run, dead = ns.RunProgress(ns.selected)
+    if #run > 0 then
+        head.chips[1]:SetSkulls(run, dead)
         shown[#shown + 1] = head.chips[1]
     end
     local total = c.log + c.take + c.later + c.done
@@ -782,9 +827,29 @@ local function makeLoot(r)
     r.click:SetPoint("BOTTOMRIGHT", r.wish, "BOTTOMLEFT", -4, -6)
     if r.click.RegisterForClicks then r.click:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
     r.click:SetScript("OnClick", onLootClick)
-    r.click:SetScript("OnEnter", function(self) lootTooltip(self, self:GetParent().loot) end)
-    r.click:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    -- the row under the mouse lights up a little
+    r.hover = plain(r, "BACKGROUND", { 1, 0.93, 0.78, 0.06 })
+    r.hover:SetPoint("TOPLEFT", 0, -1)
+    r.hover:SetPoint("BOTTOMRIGHT", 0, 1)
+    r.hover:Hide()
+    r.click:SetScript("OnEnter", function(self)
+        self:GetParent().hover:Show()
+        lootTooltip(self, self:GetParent().loot)
+    end)
+    r.click:SetScript("OnLeave", function(self)
+        self:GetParent().hover:Hide()
+        if GameTooltip then GameTooltip:Hide() end
+    end)
 end
+
+-- The ring of an item's icon in its quality's colour (green and better; a plain one keeps the ring).
+local function qualityRing(q)
+    if (q or 0) < 2 then return S.RING end
+    local c = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[q]
+    if c and c.r then return { c.r, c.g, c.b, 1 } end
+    return S.QUALITY[q] or S.RING
+end
+ns.QualityRing = qualityRing
 
 -- The slot or kind of an item, in the game's own words.
 local function slotText(l)
@@ -813,7 +878,8 @@ local function fillLoot(r, item)
     local mine = l.fits ~= false
     r.icon:SetIcon(l.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
     r.icon:SetAlpha(mine and 1 or 0.4)
-    S.SetBorder(r.icon, l.better and S.GOOD or S.BORDER)
+    r.icon:SetGlow(qualityRing(l.quality))
+    r.hover:Hide()
     r.name:SetText((S.QualityHex(l.quality or 1)) .. (l.name or ("item:" .. l.item)) .. "|r")
     r.name:SetAlpha(mine and 1 or 0.55)
     r.sub:SetAlpha(mine and 1 or 0.7)
@@ -858,19 +924,22 @@ local function makeBoss(r)
     r.flourish = ns.Flourish(r)
     r.flourish:SetPoint("LEFT", r.head, "RIGHT", 8, 0)
     r.flourish:SetPoint("RIGHT", r.note, "LEFT", -8, 0)
+    -- in the book a header lies on a strip of parchment
+    r.band = ns.HeadBand(r)
     -- The boss's picture in a round ring: the journal's, else its portrait, else its number.
     r.pic = S.IconBox(r, 28)
     r.pic:SetPoint("LEFT", 6, 0)
     r.num = S.Text(r, 13, S.Accent(), nil, "bold")
     r.num:SetPoint("CENTER", r.pic, "CENTER", 0, 0)
     r.num:SetJustifyH("CENTER")
-    -- Killed by the player: a green ring and a check on the picture's corner.
+    -- Dead in this run: the picture goes grey under a red skull.
     local over = CreateFrame("Frame", nil, r.pic)
     over:SetAllPoints()
     r.done = over:CreateTexture(nil, "OVERLAY")
-    r.done:SetSize(15, 15)
-    r.done:SetPoint("BOTTOMRIGHT", r.pic, "BOTTOMRIGHT", 6, -5)
-    r.done:SetTexture(ICON_OK)
+    r.done:SetSize(20, 20)
+    r.done:SetPoint("CENTER", r.pic, "CENTER", 0, 0)
+    r.done:SetTexture(SKULL)
+    r.done:SetVertexColor(unpack(SKULL_RED))
     r.name = S.Text(r, 12)
     r.name:SetPoint("TOPLEFT", 44, -4)
     r.name:SetPoint("RIGHT", -6, 0)
@@ -891,6 +960,33 @@ local function makeBoss(r)
         ns.modelBoss = ns.boss
         ns.Refresh()
     end)
+    -- Today's Real at the row's right edge, on the level's line: the coin clinks under the mouse.
+    r.real = CreateFrame("Frame", nil, r.click)
+    r.real:SetSize(16, 16)
+    r.real:SetPoint("RIGHT", r, "RIGHT", -6, 0)
+    r.real:SetPoint("TOP", r.sub, "TOP", 0, 2)
+    r.real.tex = r.real:CreateTexture(nil, "ARTWORK")
+    r.real.tex:SetAllPoints()
+    r.real.tex:SetTexture(ns.REAL_ICON)
+    r.real.tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    r.real.tick = r.real:CreateTexture(nil, "OVERLAY")
+    r.real.tick:SetSize(11, 11)
+    r.real.tick:SetPoint("BOTTOMRIGHT", 4, -3)
+    r.real.tick:SetTexture(ICON_OK)
+    r.real.count = S.Text(r.real, 12, S.GOLD)
+    r.real.count:SetPoint("RIGHT", r.real, "LEFT", -3, 0)
+    r.real:EnableMouse(true)
+    r.real:SetScript("OnEnter", function(self)
+        local m = rawget(self, "mark")
+        if not m then return end
+        if m.left > 0 then sound(ns.SOUND.coin) end
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine(L.REAL_NAME, S.GOLD[1], S.GOLD[2], S.GOLD[3])
+        GameTooltip:AddLine(m.left > 0 and (m.total > 1 and L.REAL_LEFT_N:format(m.left, m.total) or L.REAL_LEFT) or L.REAL_TAKEN, 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    r.real:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
 end
 
 -- A boss's level, the skull for a skull boss (the data has 0), and its colour against the player's
@@ -936,6 +1032,13 @@ local function groupFaces(r, members)
             f.icon:SetPoint("CENTER")
             f.num = S.Text(f.icon, 12, S.Accent(), nil, "bold")
             f.num:SetPoint("CENTER")
+            local top = CreateFrame("Frame", nil, f.icon)
+            top:SetAllPoints()
+            f.dead = top:CreateTexture(nil, "OVERLAY")
+            f.dead:SetSize(15, 15)
+            f.dead:SetPoint("CENTER")
+            f.dead:SetTexture(SKULL)
+            f.dead:SetVertexColor(unpack(SKULL_RED))
             f:SetScript("OnClick", function(self)
                 if not self.b then return end
                 ns.boss, ns.modelBoss = self.b.npc, self.b.npc
@@ -945,7 +1048,7 @@ local function groupFaces(r, members)
                 if not self.b then return end
                 GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
                 GameTooltip:SetText(self.b.name, S.GOLD[1], S.GOLD[2], S.GOLD[3])
-                if self.b.kills > 0 then GameTooltip:AddLine(L.KILLS:format(self.b.kills), S.GOOD[1], S.GOOD[2], S.GOOD[3]) end
+                if self.b.run then GameTooltip:AddLine(L.RUN_DEAD_TT, SKULL_RED[1], SKULL_RED[2], SKULL_RED[3]) end
                 GameTooltip:Show()
             end)
             f:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -954,8 +1057,10 @@ local function groupFaces(r, members)
         f.b = b
         local pic = bossFace(f.icon, b)
         f.num:SetText(pic and "" or tostring(i))
-        f.icon:SetGlow(b.npc == ns.boss and S.GOLD or (b.kills > 0 and S.GOOD or S.RING))
-        f:SetAlpha((b.npc == ns.boss or b.kills == 0) and 1 or 0.8)
+        f.icon:SetGlow(b.npc == ns.boss and S.GOLD or (b.run and S.FAINT or S.RING))
+        if f.icon.tex.SetDesaturated then f.icon.tex:SetDesaturated(b.run) end
+        f.icon.tex:SetAlpha(b.run and 0.45 or 1)
+        f.dead:SetShown(b.run)
         f:Show()
     end
     for i = #(members or {}) + 1, #faces do faces[i]:Hide() end
@@ -963,14 +1068,18 @@ end
 
 -- The Real of a row today (owner, 2026-12-01): the coin bright while it can still be looted,
 -- dim with a tick once it was; a row of several Reals adds how many are left.
-local function realTag(npcs)
-    local m = ns.RealMark and ns.RealMark(ns.selected, npcs)
-    if not m then return "" end
-    local coin = "|T" .. ns.REAL_ICON .. ":12:12:0:0:64:64:5:59:5:59"
-    if m.left == 0 then
-        return S.DOT .. coin .. ":110:110:110|t|TInterface\\RaidFrame\\ReadyCheck-Ready:11:11|t"
-    end
-    return S.DOT .. coin .. "|t" .. (m.total > 1 and (" " .. S.Hex(S.GOLD) .. m.left .. "/" .. m.total .. "|r") or "")
+local function showReal(r, npcs)
+    local m = npcs and ns.RealMark and ns.RealMark(ns.selected, npcs) or nil
+    rawset(r.real, "mark", m)
+    r.real:SetShown(m ~= nil)
+    -- the level's line ends before the coin and its count
+    r.sub:SetPoint("RIGHT", r, "RIGHT", m and ((m.left > 0 and m.total > 1) and -52 or -28) or -6, 0)
+    if not m then return end
+    local taken = m.left == 0
+    if r.real.tex.SetDesaturated then r.real.tex:SetDesaturated(taken) end
+    r.real.tex:SetAlpha(taken and 0.5 or 1)
+    r.real.tick:SetShown(taken)
+    r.real.count:SetText((not taken and m.total > 1) and (m.left .. "/" .. m.total) or "")
 end
 local function fillBoss(r, item)
     local b = item.b
@@ -985,16 +1094,18 @@ local function fillBoss(r, item)
     local header = b == nil
     r.head:SetShown(header); r.note:SetShown(header)
     r.flourish:SetShown(header and ns.IsBook())
+    r.band:SetShown(header and ns.IsBook())
     r.pic:SetShown(not header); r.num:SetShown(not header); r.name:SetShown(not header)
     r.sub:SetShown(not header); r.click:SetShown(not header)
     if header then
         r.done:Hide()
+        showReal(r, nil)
         r.head:SetText(S.Upper(item.text))
         r.head:SetTextColor(unpack(item.rare and S.WARN or S.GOLD_DIM))
         r.note:SetText(item.note or "")
         -- a note that does not fit beside the head gives way: the head is never covered
         local w, hw, nw = r:GetWidth() or 0, r.head:GetStringWidth() or 0, r.note:GetStringWidth() or 0
-        if w > 0 and hw + nw + 28 > w then r.note:SetText("") end
+        if w > 0 and hw + nw + 44 > w then r.note:SetText("") end
         r:SetSelected(false)
         return
     end
@@ -1002,7 +1113,8 @@ local function fillBoss(r, item)
     -- the row's own parts keep to its top line when faces stand under them
     r.pic:ClearAllPoints()
     if members then r.pic:SetPoint("TOPLEFT", 6, -5) else r.pic:SetPoint("LEFT", 6, 0) end
-    local killed = b.kills > 0
+    -- the list tells this run only (owner, 2026-12-01): the lifetime kills are on the boss's page
+    local killed = b.run == true
     local sub
     if members then
         -- the group's name, the levels of its bosses and how many of them were killed
@@ -1010,28 +1122,31 @@ local function fillBoss(r, item)
         for _, m in ipairs(members) do
             if m.min > 0 and (lo == 0 or m.min < lo) then lo = m.min end
             if m.max > hi then hi = m.max end
-            if m.kills > 0 then dead = dead + 1 end
+            if m.run then dead = dead + 1 end
             if m.npc == ns.boss then sel = true end
         end
         killed = dead == #members
         r.name:SetText(ns.GroupName(members[1].group))
         sub = S.Hex(bossColor({ min = lo, max = hi })) .. bossLevel({ min = lo, max = hi }) .. "|r"
-            .. S.DOT .. S.Hex(dead > 0 and S.GOOD or S.FAINT) .. dead .. "/" .. #members .. "|r"
+            .. S.DOT .. S.Hex(dead > 0 and S.TEXT or S.FAINT) .. dead .. "/" .. #members .. "|r"
         local ids = {}
         for _, m in ipairs(members) do ids[#ids + 1] = m.npc end
-        sub = sub .. realTag(ids)
+        showReal(r, ids)
         r:SetSelected(sel)
     else
         r.name:SetText(b.name)
         -- The level on its own line, so the name keeps the row's width.
         sub = S.Hex(bossColor(b)) .. bossLevel(b) .. "|r"
-        if killed then sub = sub .. S.DOT .. S.Hex(S.GOOD) .. "x" .. b.kills .. "|r" end
-        sub = sub .. realTag({ b.npc })
+        if killed then sub = sub .. S.DOT .. S.Hex(S.FAINT) .. L.RUN_DEAD .. "|r" end
+        showReal(r, { b.npc })
         if b.off then sub = sub .. S.DOT .. S.Hex(S.FAINT) .. ns.OffTag(b.off) .. "|r" end
         r:SetSelected(b.npc == ns.boss)
     end
-    r.pic:SetGlow(b.rare and S.WARN or (killed and S.GOOD or S.RING))
-    r.done:SetShown(killed)
+    r.pic:SetGlow(killed and S.FAINT or (b.rare and S.WARN or S.RING))
+    if r.pic.tex.SetDesaturated then r.pic.tex:SetDesaturated(killed) end
+    r.pic.tex:SetAlpha(killed and 0.45 or 1)
+    r.name:SetTextColor(unpack(killed and S.MUTED or S.TEXT))
+    r.done:SetShown(killed and not members)
     r.num:SetText(pic and "" or (b.rare and "R" or (b.off and "Q") or tostring(b.n)))
     r.num:SetTextColor(unpack(b.rare and S.WARN or S.Accent()))
     r.sub:SetText(sub)
@@ -1116,6 +1231,10 @@ local function showNote(p, b)
     p.noteKey = "n" .. b.npc
 end
 
+-- The dungeon's picture behind a boss's model: how dark the veil over it is, and the share of
+-- the picture's width the upright holder shows.
+ns.MODEL_VEIL = 0.55
+ns.MODEL_CUT = 0.42
 -- The boss page: the model, name, kills, abilities and note on top, the loot under it.
 local function fillBossPage()
     local list = bossCache
@@ -1135,9 +1254,29 @@ local function fillBossPage()
         if p.model.ClearModel then p.model:ClearModel() end
         if want > 0 then
             p.model:SetDisplayInfo(want)
+            p.model.facing, p.model.zoom = 0, 1
             if p.model.SetFacing then p.model:SetFacing(0) end
+            if p.model.SetCamDistanceScale then p.model:SetCamDistanceScale(1) end
         end
     end
+    -- the dungeon's picture behind the model, its middle cut to the holder's shape
+    if p.backKey ~= ns.selected then
+        p.backKey = ns.selected
+        local ok = false
+        for _, pic in ipairs(ns.Banners(ns.selected, 2)) do
+            if p.back:SetTexture(pic[1]) ~= false then
+                local c = pic[2]
+                local mid, half = (c[1] + c[2]) / 2, (c[2] - c[1]) * ns.MODEL_CUT / 2
+                p.back:SetTexCoord(mid - half, mid + half, c[3], c[4])
+                ok = true
+                break
+            end
+        end
+        p.back:SetShown(ok)
+        p.veil:SetShown(ok)
+    end
+    p.stamp:SetShown(b.run == true)
+    p.stamp.text:SetText(S.Upper(L.RUN_DEAD))
     p.name:SetText(b.name)
     p.name:SetTextColor(unpack(b.rare and S.WARN or S.TEXT))
     local parts = { S.Hex(bossColor(b)) .. L.LEVEL:format(bossLevel(b)) .. "|r" }
@@ -3381,10 +3520,40 @@ local function buildBossPage(parent)
     holder:SetPoint("BOTTOMLEFT")
     holder:SetWidth(150)
     S.Box(holder, S.INPUT, S.CARD_EDGE, S.R_MD)
+    -- Behind the model the dungeon's own picture, darkened so any model reads on it: a dark
+    -- veil over all of it, and a darker ground and top (owner, 2026-12-01).
+    p.back = holder:CreateTexture(nil, "BACKGROUND", nil, 1)
+    p.back:SetPoint("TOPLEFT", 3, -3)
+    p.back:SetPoint("BOTTOMRIGHT", -3, 3)
+    local veil = holder:CreateTexture(nil, "BACKGROUND", nil, 2)
+    veil:SetAllPoints(p.back)
+    veil:SetColorTexture(0.03, 0.02, 0.02, ns.MODEL_VEIL)
+    local function shade(from, to, a0, a1)
+        local t = holder:CreateTexture(nil, "BACKGROUND", nil, 3)
+        t:SetPoint(from, p.back, from)
+        t:SetPoint(to, p.back, to)
+        t:SetHeight(64)
+        t:SetColorTexture(1, 1, 1, 1)
+        if t.SetGradient and CreateColor then
+            t:SetGradient("VERTICAL", CreateColor(0, 0, 0, a0), CreateColor(0, 0, 0, a1))
+        else
+            t:SetColorTexture(0, 0, 0, math.max(a0, a1) / 2)
+        end
+        return t
+    end
+    shade("BOTTOMLEFT", "BOTTOMRIGHT", 0.85, 0)
+    shade("TOPLEFT", "TOPRIGHT", 0, 0.6)
+    p.veil = veil
     local m = CreateFrame("PlayerModel", nil, holder)
     m:SetPoint("TOPLEFT", 2, -2)
     m:SetPoint("BOTTOMRIGHT", -2, 2)
     m:EnableMouse(true)
+    -- the wheel brings the model nearer or farther
+    if m.EnableMouseWheel then m:EnableMouseWheel(true) end
+    m:SetScript("OnMouseWheel", function(self, delta)
+        self.zoom = math.max(0.5, math.min(2, (self.zoom or 1) - delta * 0.1))
+        if self.SetCamDistanceScale then self:SetCamDistanceScale(self.zoom) end
+    end)
     m:SetScript("OnMouseDown", function(self) self.dragX = GetCursorPosition and GetCursorPosition() end)
     m:SetScript("OnMouseUp", function(self) self.dragX = nil end)
     m:SetScript("OnUpdate", function(self)
@@ -3400,6 +3569,25 @@ local function buildBossPage(parent)
     m:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     p.model = m
     ns.BossFrame(holder, m)
+    -- Dead in this run: a band over the model's foot with the red skull and the word.
+    local stamp = CreateFrame("Frame", nil, holder)
+    if stamp.SetFrameLevel and m.GetFrameLevel then stamp:SetFrameLevel((tonumber(m:GetFrameLevel()) or 1) + 3) end
+    stamp:SetPoint("BOTTOMLEFT", m, "BOTTOMLEFT", 0, 0)
+    stamp:SetPoint("BOTTOMRIGHT", m, "BOTTOMRIGHT", 0, 0)
+    stamp:SetHeight(24)
+    local sb = stamp:CreateTexture(nil, "BACKGROUND")
+    sb:SetAllPoints()
+    sb:SetColorTexture(0.08, 0.02, 0.02, 0.82)
+    stamp.text = S.Text(stamp, 12, SKULL_RED, nil, "bold")
+    stamp.text:SetPoint("CENTER", 9, 0)
+    stamp.text:SetWordWrap(false)
+    stamp.icon = stamp:CreateTexture(nil, "ARTWORK")
+    stamp.icon:SetSize(15, 15)
+    stamp.icon:SetTexture(SKULL)
+    stamp.icon:SetVertexColor(unpack(SKULL_RED))
+    stamp.icon:SetPoint("RIGHT", stamp.text, "LEFT", -4, 0)
+    stamp:Hide()
+    p.stamp = stamp
     p.link = iconButton(b, ACT_ICON.link, 28)
     fitIcon(p.link, L.WOWHEAD)
     p.link:SetPoint("TOPRIGHT")
@@ -3723,6 +3911,7 @@ function ns.Toggle()
     if S.ToggleWindow(ns.Window()) then
         ns.OpenHere()
         ns.Refresh()
+        if not frame.docked then sound(ns.SOUND.open) end
         -- the book only fades in: the skin's slide showed as a jump on the first, slow open
         if not frame.docked then S.MotionIn(frame, 0, S.BASE) end
     else
@@ -3742,7 +3931,11 @@ function ns.Window()
             ns.Refresh()
         end)
         -- the next open of the map starts on its first floor again
-        frame:HookScript("OnHide", function() ns.mapKey = nil end)
+        frame:HookScript("OnHide", function(self)
+            ns.mapKey = nil
+            -- the book closes with its sound; in the hub the window is only a page
+            if not self.docked then sound(ns.SOUND.close) end
+        end)
     end
     return frame
 end
