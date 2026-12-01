@@ -990,6 +990,9 @@ local function fillBoss(r, item)
         r.head:SetText(S.Upper(item.text))
         r.head:SetTextColor(unpack(item.rare and S.WARN or S.GOLD_DIM))
         r.note:SetText(item.note or "")
+        -- a note that does not fit beside the head gives way: the head is never covered
+        local w, hw, nw = r:GetWidth() or 0, r.head:GetStringWidth() or 0, r.note:GetStringWidth() or 0
+        if w > 0 and hw + nw + 28 > w then r.note:SetText("") end
         r:SetSelected(false)
         return
     end
