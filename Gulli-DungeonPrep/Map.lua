@@ -598,20 +598,33 @@ local function faceSize(s)
 end
 ns.MapFaceSize = faceSize
 
+-- A floor with no boss is done once the run killed a boss on a later floor (`passed`):
+-- there was nothing to do on it, and a pill without a mark there looked unfinished.
 function ns.MapStrip(view, floor, room)
     local st = ns.STRIP
+    local counts, laterKill = {}, false
+    for f = #(view or {}), 1, -1 do
+        local c = { killed = 0, bosses = 0 }
+        for _, s in ipairs(view[f].stops) do
+            if s.kind == "boss" then
+                c.bosses = c.bosses + 1
+                if s.state == "done" then c.killed = c.killed + 1 end
+            end
+        end
+        c.passed = c.bosses == 0 and laterKill
+        if c.killed > 0 then laterKill = true end
+        counts[f] = c
+    end
     local function build(all)
         local groups, x = {}, 0
         for f, v in ipairs(view or {}) do
-            local g = { floor = f, open = all or f == floor, faces = {}, killed = 0, bosses = 0, x = x }
-            for _, s in ipairs(v.stops) do
-                if s.kind == "boss" then
-                    g.bosses = g.bosses + 1
-                    if s.state == "done" then g.killed = g.killed + 1 end
-                end
-            end
+            local c = counts[f]
+            local g = { floor = f, open = all or f == floor, faces = {}, killed = c.killed,
+                bosses = c.bosses, passed = c.passed, x = x }
             local w = st.pad + st.tab
-            if g.open then
+            if g.open and g.passed and #v.stops == 0 then
+                w = w + st.count
+            elseif g.open then
                 for _, s in ipairs(v.stops) do
                     local size = faceSize(s)
                     g.faces[#g.faces + 1] = { stop = s, size = size, x = x + w + st.gap + size / 2 }

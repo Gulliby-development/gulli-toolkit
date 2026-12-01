@@ -144,13 +144,13 @@ MERGE = {
            (8443, 8440, "Avatar of Hakkar"), (8443, 5708, "Avatar of Hakkar")],
 }
 # A boss without a model in the data borrows one until Wowhead's is read (owner, 2026-12-01: one
-# troll's model for all of them): npc -> display id. The temple's trolls take Jammal'an's.
-MODELS = {5712: 6708, 5713: 6708, 5714: 6708, 5715: 6708, 5716: 6708, 5717: 6708}
+# troll's model for all of them): npc -> display id. None waits now: the temple's trolls have theirs.
+MODELS = {}
 # Small bosses the list folds into one row with a strip of faces (owner, 2026-12-01):
 # dungeon -> [(group key (a GROUP_<KEY> text of the addon), npc ids in the row's order, reals)].
 # reals: -1 each boss gives its own Real, 1 the whole group gives one, 0 none.
 GROUPS = {
-    "BRD": [("LAW", [9031, 9029, 9027, 9028, 9032, 9030], 1)],
+    "BRD": [("LAW", [9031, 9029, 9027, 9028, 9032, 9030], 0)],   # no Real: Method lists the six at 0
     "SCHOLO": [("VIEWING", [10502, 10504, 10507, 10901, 11261, 10505], -1)],
     "ST": [("DEFENDERS", [5713, 5715, 5714, 5717, 5712, 5716], 0)],
 }
@@ -158,6 +158,24 @@ GROUPS = {
 # and relics on Scholomance's six): an item at least two of them drop shows on every one, with
 # the best chance seen; an item only one drops (its dungeon set piece) stays its own.
 POOL = {"VIEWING"}
+# Bosses off the way (owner, 2026-12-01): summoned for a quest, rarely killed on a normal run.
+# npc -> (kind, detail): SET a Tier 0.5 summon (a Brazier of Beckoning, the Banner of Provocation),
+# CLASS a class quest's boss (detail: the class), SMITH summoned from Blacksmithing Plans, QUEST
+# another quest's summon. Their row says why (D.off); they count in no progress and no Real.
+# Source: AllTheThings' notes on each (summoned with the brazier, the Divination Scryer, ...).
+OFF_ROUTE = {
+    16059: ("SET", ""),          # Theldren (Blackrock Depths, the Banner of Provocation)
+    16080: ("SET", ""),          # Mor Grayhoof (Blackrock Spire)
+    16042: ("SET", ""),          # Lord Valthalak (Blackrock Spire)
+    16097: ("SET", ""),          # Isalien (Dire Maul East)
+    16102: ("SET", ""),          # Jarien and Sothos (Stratholme)
+    16118: ("SET", ""),          # Kormok (Scholomance)
+    14516: ("CLASS", "PALADIN"), # Death Knight Darkreaver (Scholomance, the paladin's charger)
+    14506: ("CLASS", "WARLOCK"), # Lord Hel'nurath (Dire Maul West, the warlock's dreadsteed)
+    11120: ("SMITH", ""),        # Crimson Hammersmith (Stratholme)
+    11121: ("SMITH", ""),        # Black Guard Swordsmith (Stratholme)
+    12876: ("QUEST", ""),        # Baron Aquanis (Blackfathom Deeps, Amongst the Ruins, Horde)
+}
 # The order a group meets the bosses where AllTheThings' walk has it wrong, as the owner plays it
 # (2026-12-01): dungeon -> npc ids, first met first; build_maps.py numbers the map's stops by it too.
 ORDER = {
@@ -299,7 +317,7 @@ def boss_row(b, rare, own, wing="", att_items=()):
     spells = ",".join(str(s) for s in spells_of(b))
     return "{%d,%s,%s,%d,%d,%d,%d,{%s},{%s},%s}" % (
         as_int(b["id"]), lua_str(NAMES.get(as_int(b["id"]), b.get("name"))), lua_str(b.get("tag")),
-        level(b.get("minLevel"), b["id"]), level(b.get("maxLevel"), b["id"]), as_int(b.get("displayId")) or MODELS.get(as_int(b["id"]), 0), 1 if rare else 0, spells, loot, lua_str(wing))
+        level(b.get("minLevel"), b["id"]), level(b.get("maxLevel"), b["id"]), as_int(b.get("displayId")) or MODELS.get(as_int(b["id"]), 0), 1 if rare else (2 if as_int(b["id"]) in OFF_ROUTE else 0), spells, loot, lua_str(wing))
 
 
 def build(snapshot, walk=None):
@@ -312,7 +330,7 @@ def build(snapshot, walk=None):
         "local D = ns.Data",
         "-- D.boss[dungeon] = { { npc, name, tag, min level, max level, display id, rare (1),",
         "--   { ability spell ids }, { { item, quality, drop chance in percent } }, wing } }: the bosses",
-        "--   in the order a group meets them, then the rares.",
+        "--   in the order a group meets them, then the rares; rare (1) is 2 for a boss off the way (D.off).",
         "D.boss = {",
     ]
     missing, walked, zones, also = [], [], [], []
@@ -374,6 +392,9 @@ def build(snapshot, walk=None):
             npc, name, rare = row[:3]
             if npc not in have:
                 b = att_boss(npc, name, [], rare)
+                # its model from its Wowhead page, merged into the snapshot (merge_npcs.py)
+                if npc in snap:
+                    b["displayId"] = snap[npc].get("displayId")
                 # loot named by hand: uncommon gear, no chance known
                 zq = {as_int(z.get("id")): as_int(z.get("quality")) for z in d.get("zoneDrops") or []}
                 b["att"] = [{"id": i, "quality": zq.get(i) or MIN_QUALITY, "pct": 0} for i in (row[3] if len(row) > 3 else [])]
@@ -486,6 +507,11 @@ def build(snapshot, walk=None):
         if GROUPS.get(key):
             lines.append("%s = {%s}," % (key, ",".join(
                 "{%s,{%s},%d}" % (lua_str(g), ",".join(str(n) for n in ids), reals) for g, ids, reals in GROUPS[key])))
+    lines.append("}")
+    lines.append("-- D.off[npc] = { kind, detail }: a boss off the way (rare flag 2), summoned for a quest.")
+    lines.append("D.off = {")
+    for npc, (kind, detail) in sorted(OFF_ROUTE.items()):
+        lines.append("[%d] = {%s,%s}," % (npc, lua_str(kind), lua_str(detail)))
     lines.append("}")
     lines.append("-- D.zone[dungeon] = { { item, quality } }: what the ordinary mobs drop; quality 0 = ask the game.")
     lines.append("D.zone = {")

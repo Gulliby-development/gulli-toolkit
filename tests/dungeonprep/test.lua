@@ -544,9 +544,25 @@ test("the journal data: bosses in the order of the way, the skull boss at level 
     eq(names[#names], "Cookie", "the cook comes after him, before the rares")
     -- Scholomance: the bosses of the ring before Gandling, which Wowhead's zone page does not rank.
     local scholo = {}
-    for _, b in ipairs(ns.Bosses("SCHOLO")) do scholo[#scholo + 1] = b.name end
+    for _, b in ipairs(ns.Bosses("SCHOLO")) do if not b.rare and not b.off then scholo[#scholo + 1] = b.name end end
     eq(table.concat(scholo, ", ", #scholo - 6), "Instructor Malicia, Doctor Theolen Krastinov, Lorekeeper Polkelt, "
         .. "Lady Illucia Barov, The Ravenian, Lord Alexi Barov, Darkmaster Gandling", "the ring, then Gandling last")
+    -- the bosses summoned for a quest stand after the way, say why, and count in no progress
+    local offs, last, way = {}, nil, 0
+    for i, b in ipairs(ns.Bosses("SCHOLO")) do
+        if b.off then offs[b.name] = ns.OffTag(b.off); last = last or i
+        elseif not b.rare then assert(not last, b.name .. " comes before the bosses off the way"); way = way + 1 end
+    end
+    eq(offs["Kormok"], ns.L.OFF_SET, "a Tier 0.5 summon")
+    local paladin = (LOCALIZED_CLASS_NAMES_MALE or {}).PALADIN or "Paladin"
+    eq(offs["Death Knight Darkreaver"], ns.L.OFF_CLASS:format(paladin), "the paladin's quest")
+    eq(select(2, ns.BossProgress("SCHOLO")), way, "only the bosses on the way count")
+    local stratl = {}
+    for _, b in ipairs(ns.Bosses("STRATL")) do if b.off then stratl[b.name] = ns.OffTag(b.off) end end
+    eq(stratl["Crimson Hammersmith"], ns.L.OFF_SMITH); eq(stratl["Jarien and Sothos"], ns.L.OFF_SET)
+    local bfd = {}
+    for _, b in ipairs(ns.Bosses("BFD")) do if b.off then bfd[b.name] = ns.OffTag(b.off) end end
+    eq(bfd["Baron Aquanis"], ns.L.OFF_QUEST, "a quest's summon")
     local zf = ns.Bosses("ZF")
     eq(zf[1].name, "Theka the Martyr", "not Sergeant Bly, the lowest level")
     eq(zf[10].name, "Chief Ukorz Sandscalp", "the last boss last")
@@ -1008,7 +1024,7 @@ test("the contents: a click chooses a dungeon, a click on the chosen one opens i
     end
 end)
 
-test("Reals: only bosses of level 52 and up in the eight dungeons; a looted boss is taken until the reset", function()
+test("Reals: only the bosses Wowhead lists, in the Real dungeons; a looted boss is taken until the reset", function()
     Fake({ level = 60, guid = "Player-1-AAAA" })
     C_DateAndTime = { GetSecondsUntilDailyReset = function() return 3600 end }
     local ns = Load()
@@ -1017,17 +1033,29 @@ test("Reals: only bosses of level 52 and up in the eight dungeons; a looted boss
     for key in pairs(ns.Data.boss) do
         local r = ns.Reals(key)
         eq(r.total > 0, ns.REAL_DUNGEONS[key] == true, "Reals only in the Real dungeons: " .. key)
-        for _, b in ipairs(r.bosses) do assert(b.level == 0 or b.level >= 52, key .. ": " .. b.name .. " is level " .. b.level) end
+        for _, b in ipairs(r.bosses) do
+            local listed = ns.REAL_BOSSES[b.npc]
+            for _, a in ipairs(ns.Data.also[b.npc] or {}) do listed = listed or ns.REAL_BOSSES[a[1]] end
+            assert(listed, key .. ": " .. b.name .. " is not on the list")
+        end
     end
-    -- the Sunken Temple has bosses below 52: they give none
-    local low = 0
-    for _, b in ipairs(ns.Data.boss.ST) do if b[7] ~= 1 and math.max(b[4], b[5]) > 0 and math.max(b[4], b[5]) < 52 then low = low + 1 end end
-    assert(low > 0, "the temple has bosses below 52")
-    local st = ns.Reals("ST")
-    assert(st.total > 0, "and some of 52 and up")
-    for _, b in ipairs(ns.Data.boss.ST) do
-        if b[7] ~= 1 and math.max(b[4], b[5]) > 0 and math.max(b[4], b[5]) < 52 then eq(ns.RealBoss("ST", b), false, b[2]) end
+    -- what Wowhead and Method agree on, whatever the level
+    local function gives(key, npc)
+        for _, b in ipairs(ns.Data.boss[key]) do if b[1] == npc then return ns.RealBoss(key, b) end end
+        error("no " .. npc .. " in " .. key)
     end
+    eq(gives("ST", 8580), true, "Atal'alarion, level 50, gives one")
+    eq(gives("ST", 5711), false, "Ogom gives none")
+    eq(gives("BRD", 9018), false, "High Interrogator Gerstahn gives none")
+    eq(gives("BRD", 8929), false, "Princess Moira gives none")
+    eq(gives("BRD", 9019), true, "Thaurissan gives")
+    eq(gives("DMN", 14326), false, "the Gordok guards give none")
+    eq(gives("DMN", 11501), true, "King Gordok gives")
+    eq(gives("UBRS", 10264), false, "Solakar Flamewreath gives none")
+    eq(gives("SHAPERS", 262081), false, "the Shaper's minibosses give none")
+    eq(gives("SHAPERS", 253214), true, "Izha'Rel and Tor'Rel give one")
+    eq(ns.NoteReal(261811), true, "Tor'Rel's corpse gives his pair's")
+    eq(ns.RealTaken(253214), true, "noted under the pair's entry")
     eq(ns.RealBoss("ZF", { 1, "x", "", 60, 60, 0, 0 }), false, "not in Zul'Farrak, whatever the level")
     eq(ns.RealBoss("BRD", { 1, "x", "", 55, 55, 0, 1 }), false, "a rare gives none")
     -- a looted boss
@@ -1085,18 +1113,14 @@ test("boss groups: one row with faces for the arena, the temple's trolls and Sch
     local places = 0
     for _ in pairs(n) do places = places + 1 end
     eq(places, 1, "the arena is one place in the order")
-    -- the arena gives one Real however many of its bosses are looted
+    -- the arena gives no Real (Method lists its six at 0, owner 2026-12-01)
     local each = 0
     for _, b in ipairs(ns.Data.boss.BRD) do if ns.RealBoss("BRD", b) then each = each + 1 end end
     local r = ns.Reals("BRD")
-    eq(r.total, each - 5, "six bosses, one Real")
-    eq(ns.NoteReal(9029), true)
-    eq(ns.Reals("BRD").got, 1)
-    eq(ns.NoteReal(9027), true)
-    eq(ns.Reals("BRD").got, 1, "a second arena boss adds none")
-    local line
-    for _, b in ipairs(ns.Reals("BRD").bosses) do if b.group == "LAW" then line = b end end
-    eq(line.name, ns.L.GROUP_LAW); eq(line.got, true)
+    eq(r.total, each + 1, "one a boss; Thaurissan gives two")
+    for _, b in ipairs(law.group) do eq(ns.NoteReal(b.npc), false, b.name .. " gives none") end
+    eq(ns.Reals("BRD").got, 0)
+    for _, b in ipairs(ns.Reals("BRD").bosses) do eq(b.group, nil, "no arena line among the Reals") end
     -- Scholomance: grouped the same way, but each gives its own
     local ring = row("SCHOLO", "VIEWING")
     eq(#ring.group, 6)
@@ -1130,15 +1154,22 @@ test("boss groups: one row with faces for the arena, the temple's trolls and Sch
     eq(st["Shade of Hakkar"], nil); eq(st["Spawn of Hakkar"], nil)
     assert(st["Avatar of Hakkar"], "the Avatar stays")
     eq(ns.BossMain(8440), 8443); eq(ns.BossMain(5708), 8443)
-    eq(ns.NoteReal(8440), false, "the Shade gives no Real of its own")
+    eq(ns.NoteReal(8440), true, "the Shade's corpse gives the Avatar's Real")
+    eq(ns.NoteReal(8443), false, "the Avatar's own entry is not looted for it")
     -- the trolls borrow a model, so their row and faces are not empty
     for _, b in ipairs(trolls.group) do assert(b.display and b.display > 0, b.name .. " has a model") end
     -- the Real mark of a row: what is left today
     eq(ns.RealMark("ST", { 5713, 5715 }), nil, "the trolls have none")
-    local am = ns.RealMark("BRD", { 9031, 9029, 9027, 9028, 9032, 9030 })
-    eq(am.total, 1); eq(am.left, 0, "the arena's one Real was looted above")
+    eq(ns.RealMark("BRD", { 9031, 9029, 9027, 9028, 9032, 9030 }), nil, "the arena has none")
     local hm = ns.RealMark("ST", { 5722 })
-    eq(hm.total, 2); eq(hm.left, 1, "Morphaz's is taken, Hazzas's is left")
+    eq(hm.total, 1); eq(hm.left, 0, "the pair gives one, Morphaz's, taken above")
+    eq(ns.NoteReal(5722), false, "Hazzas gives none of his own")
+    -- the last bosses that give more than one coin
+    local tm = ns.RealMark("BRD", { 9019 })
+    eq(tm.total, 2, "Thaurissan gives two")
+    eq(ns.RealMark("DMN", { 11501 }).total, 3, "King Gordok three")
+    eq(ns.NoteReal(9019), true)
+    eq(ns.RealMark("BRD", { 9019 }).left, 0, "both taken with his corpse")
     local vm = ns.RealMark("SCHOLO", { 10502, 10504, 10507, 10901, 11261, 10505 })
     eq(vm.total, 6); eq(vm.left, 6)
     local lvl = UnitLevel
@@ -2360,6 +2391,16 @@ test("the map's boss strip and camera: two clicks on a boss, many floors and bos
     eq(ns.MapStripOffset(width, room, nil, -50), 0)
     eq(ns.MapStripOffset(width, room, nil, 99999), width - room)
     eq(ns.MapStripOffset(400, room, at, 120), 0) -- a row that fits never scrolls
+    -- A floor with no boss (Scholomance's first) gets its check once a later floor has a
+    -- kill, and not before.
+    local scholo = { { stops = {}, segs = {} },
+        { stops = { { kind = "boss", npc = 1, x = 0.5, y = 0.5, state = "ahead" } }, segs = {} } }
+    groups = ns.MapStrip(scholo, 1, 780)
+    assert(not groups[1].passed, "nothing killed yet: no check on the empty floor")
+    scholo[2].stops[1].state = "done"
+    groups = ns.MapStrip(scholo, 1, 780)
+    assert(groups[1].passed, "a kill further on marks the empty floor done")
+    assert(not groups[2].passed, "a floor with bosses counts its kills")
     -- The camera: the whole floor lies in the part above the strip; a picked boss comes 1.7
     -- times closer and stands in the middle of that part.
     local bw, bh, ah = 800, 520, 448
@@ -2603,8 +2644,12 @@ test("where am I: the Map tab draws the arrow on the shown floor and stops measu
     ns.home, ns.selected = false, "DM"
     ns.Toggle(); ns.ShowTab(5); ns.Refresh()
     local page = ns.MapPage()
-    for _ = 1, 120 do W.now = W.now + 0.05; ns.MapPlaceMe() end
     local me = page.canvas.me
+    eq(ns.Get("arrow"), false, "off by default (alpha)")
+    for _ = 1, 20 do W.now = W.now + 0.05; ns.MapPlaceMe() end
+    assert(not me:IsShown() and not ns.loc.on and W.track.sets == 0, "off: no arrow, nothing tracked")
+    ns.Set("arrow", true)
+    for _ = 1, 120 do W.now = W.now + 0.05; ns.MapPlaceMe() end
     assert(me:IsShown(), "the arrow shows")
     local x, y = ns.MapAt(page.drawnCam, 0.25, 0.75)
     assert(math.abs(me.at[1] - x) < 0.02 * ns.MAP_PIC_W and math.abs(me.at[2] - y) < 0.02 * ns.MAP_PIC_H, "where the player stands")

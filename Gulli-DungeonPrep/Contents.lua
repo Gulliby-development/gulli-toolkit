@@ -10,10 +10,38 @@ local L = ns.L
 -- the ones with most quests waiting.
 ns.SORTS = { "level", "reals", "bis", "quests" }
 
--- Tarnished Undermine Reals (owner, 2026-11-30): only a character of REAL_LEVEL gets them, only
--- from bosses of REAL_BOSS_MIN and up, and only in these dungeons (Sunken Temple and later).
+-- Tarnished Undermine Reals (owner, 2026-11-30): only a character of REAL_LEVEL gets them, and
+-- only in these dungeons (Sunken Temple and later).
 ns.REAL_LEVEL = 60
-ns.REAL_BOSS_MIN = 52
+-- The bosses whose corpse gives Reals, by npc id -> how many: Wowhead WoW Forever's "Dropped by" list of the
+-- currency (2026-12-01), which Method's per-dungeon table matches (Gerstahn, the Dire Maul guards,
+-- Cinder and the other Shaper's minibosses give none; Atal'alarion, level 50, gives one). A merged
+-- entry gives through the npc of it that is listed (Morphaz, Dreamscythe, the Shade of Hakkar);
+-- Izha'Rel and Tor'Rel's entry is 253214, Wowhead lists Tor'Rel. The arena gives none (Method
+-- lists its six at 0; its group's reals are 0). A new boss that gives one goes here, with a case in the test.
+ns.REAL_BOSSES = {}
+for _, npc in ipairs({
+    -- Sunken Temple
+    8580, 5710, 5721, 5719, 8440, 5709,
+    -- Blackrock Depths
+    9056, 9017, 9016, 9033, 8983, 9537, 9502, 9156, 9938, 9019,
+    -- Lower and Upper Blackrock Spire
+    9196, 9236, 9237, 10596, 10584, 10220, 10268, 9568, 9816, 10429, 10430, 10363,
+    -- Dire Maul: East, North, West
+    14354, 11490, 13280, 14327, 11492, 11501, 11489, 11487, 11488, 11496, 11486,
+    -- Scholomance
+    10506, 10503, 11622, 10433, 10432, 10508, 10505, 11261, 10901, 10507, 10504, 10502, 1853,
+    -- Stratholme: Living, Undead
+    10516, 10808, 11032, 11143, 11058, 10997, 10811, 10812, 10437, 10436, 10438, 10435, 10439, 10440,
+    -- Blackmaw Hold
+    247206, 247198, 247195, 247209, 247207, 247231, 247234,
+    -- The Shaper's Terrace
+    253201, 261813, 261812, 262127, 253214, 261811, 261809,
+}) do ns.REAL_BOSSES[npc] = 1 end
+-- The last bosses that give more than one (Method's table): npc -> how many.
+for npc, n in pairs({ [9019] = 2, [9568] = 3, [10363] = 3, [11501] = 3, [10440] = 2 }) do ns.REAL_BOSSES[npc] = n end
+-- A corpse that gives the Real of another entry: npc -> the entry noted (Tor'Rel for his pair).
+ns.REAL_AS = { [261811] = 253214 }
 ns.REAL_CURRENCY = 3469
 ns.REAL_ICON = "Interface\\Icons\\INV_Misc_Coin_19"
 ns.REAL_DUNGEONS = { ST = true, BRD = true, LBRS = true, UBRS = true, DME = true, DMW = true, DMN = true,
@@ -38,15 +66,30 @@ local function realNotes(make)
     return ns.db.reals[guid]
 end
 
--- Whether a boss gives a Real: a boss (not a rare) of a Real dungeon, of level 52 or more.
--- The data has no level for a few bosses of the last dungeons (0): they count.
+-- The second boss of a merged entry (D.also) that gives a Real of its own: { npc, level, name }.
+local function alsoReals(npc)
+    local out = {}
+    for _, a in ipairs(((ns.Data and ns.Data.also) or {})[npc] or {}) do
+        if ns.REAL_BOSSES[a[1]] then out[#out + 1] = a end
+    end
+    return out
+end
+
+-- Whether a row's own npc gives a Real: listed, or of a group that gives one for all.
+local function ownReal(npc)
+    if ns.REAL_BOSSES[npc] then return true end
+    local g = ns.BossGroup and ns.BossGroup(npc)
+    return g ~= nil and g.reals == 1
+end
+
+-- Whether a boss gives a Real: a boss (not a rare) of a Real dungeon that ns.REAL_BOSSES lists,
+-- itself or a boss merged into its entry, or one of a group that gives one for all.
 function ns.RealBoss(key, row)
-    if not ns.REAL_DUNGEONS[key] or row[7] == 1 then return false end
+    if not ns.REAL_DUNGEONS[key] or (row[7] or 0) ~= 0 then return false end
     -- the temple's trolls of the balcony give none (owner, 2026-12-01)
     local g = ns.BossGroup and ns.BossGroup(row[1])
     if g and g.reals == 0 then return false end
-    local level = math.max(row[4] or 0, row[5] or 0)
-    return level == 0 or level >= ns.REAL_BOSS_MIN
+    return ownReal(row[1]) or #alsoReals(row[1]) > 0
 end
 
 function ns.RealTaken(npc)
@@ -54,18 +97,10 @@ function ns.RealTaken(npc)
     return till ~= nil and till > now()
 end
 
--- The second boss of a merged entry (D.also) that gives a Real of its own: { npc, level, name }.
-local function alsoReals(npc)
-    local out = {}
-    for _, a in ipairs(((ns.Data and ns.Data.also) or {})[npc] or {}) do
-        if a[2] == 0 or a[2] >= ns.REAL_BOSS_MIN then out[#out + 1] = a end
-    end
-    return out
-end
-
 -- A boss was looted: its Real of today is taken (the game gives one a day per boss).
 function ns.NoteReal(npc)
     if (UnitLevel("player") or 1) < ns.REAL_LEVEL then return false end
+    npc = ns.REAL_AS[npc] or npc
     local main = ns.BossMain and ns.BossMain(npc) or npc
     local key = ns.BossDungeon and ns.BossDungeon(main)
     if not key then return false end
@@ -76,6 +111,8 @@ function ns.NoteReal(npc)
         local own = false
         for _, a in ipairs(alsoReals(main)) do if a[1] == npc then own = true end end
         if not own then return false end
+    elseif not ownReal(npc) then
+        return false   -- Hazzas: his pair's Real is Morphaz's
     end
     local left = C_DateAndTime and C_DateAndTime.GetSecondsUntilDailyReset and C_DateAndTime.GetSecondsUntilDailyReset()
     if type(left) ~= "number" or left <= 0 then left = 86400 end
@@ -85,7 +122,7 @@ function ns.NoteReal(npc)
     return true
 end
 
--- The Reals of a dungeon today: { total, got, left, bosses = { { npc, name, level, got } } }.
+-- The Reals of a dungeon today, counted in coins: { total, got, left, bosses = { { npc, name, level, got } } }.
 -- A group that gives one Real for all its bosses (the Ring of Law) is one line, taken once any
 -- of them was looted; a merged entry counts a Real for each of its bosses that gives one.
 function ns.Reals(key)
@@ -107,13 +144,18 @@ function ns.Reals(key)
                 e.level = math.max(e.level, b[4] or 0, b[5] or 0)
                 if got and not e.got then e.got = true; out.got = out.got + 1 end
             else
-                local all = got
-                out.total = out.total + 1
-                if got then out.got = out.got + 1 end
+                local all = true
+                if ownReal(b[1]) then
+                    local n = ns.REAL_BOSSES[b[1]] or 1
+                    all = got
+                    out.total = out.total + n
+                    if got then out.got = out.got + n end
+                end
                 for _, a in ipairs(alsoReals(b[1])) do
+                    local n = ns.REAL_BOSSES[a[1]] or 1
                     local taken = ns.RealTaken(a[1])
-                    out.total = out.total + 1
-                    if taken then out.got = out.got + 1 else all = false end
+                    out.total = out.total + n
+                    if taken then out.got = out.got + n else all = false end
                 end
                 out.bosses[#out.bosses + 1] = { npc = b[1], name = b[2], display = b[6], level = math.max(b[4] or 0, b[5] or 0), got = all }
             end
@@ -138,11 +180,15 @@ function ns.RealMark(key, npcs)
                 total = 1
                 if ns.RealTaken(b[1]) then got = 1 end
             else
-                total = total + 1
-                if ns.RealTaken(b[1]) then got = got + 1 end
+                if ownReal(b[1]) then
+                    local n = ns.REAL_BOSSES[b[1]] or 1
+                    total = total + n
+                    if ns.RealTaken(b[1]) then got = got + n end
+                end
                 for _, a in ipairs(alsoReals(b[1])) do
-                    total = total + 1
-                    if ns.RealTaken(a[1]) then got = got + 1 end
+                    local n = ns.REAL_BOSSES[a[1]] or 1
+                    total = total + n
+                    if ns.RealTaken(a[1]) then got = got + n end
                 end
             end
         end
@@ -402,7 +448,7 @@ function ns.TitlePage(d, level, mode, counts)
     blocks.bosses = function()
         local list = {}
         for _, b in ipairs(bossRows(key)) do
-            if b[7] ~= 1 then
+            if (b[7] or 0) == 0 then
                 list[#list + 1] = { npc = b[1], name = b[2], display = b[6], level = math.max(b[4] or 0, b[5] or 0),
                                     kills = ns.Kills and ns.Kills(b[1]) or 0 }
             end

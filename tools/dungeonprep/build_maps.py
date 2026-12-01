@@ -115,7 +115,7 @@ SKIP = {"Razorfen Spearhide", "The Vault", "Bijou", "Old Ironbark", "Knot Thimbl
 # A stop ForeverDungeonRoutes has only as a note: our key -> [(kind, floor id, x, y, journal name)].
 # The Sunken Temple's six trolls stand on the balconies of the upper gallery: one stop for all,
 # on the gallery (set by hand, owner's request of 2026-12-01).
-HAND = {"ST": [("boss", 220, 0.5, 0.545, "Gasher")]}
+HAND = {"ST": [("boss", 220, 0.585, 0.475, "Gasher")]}
 MISSING = []
 sys.path.insert(0, str(ROOT / "tools" / "questcleaner"))
 sys.path.insert(0, str(ROOT / "tools" / "dungeonprep"))

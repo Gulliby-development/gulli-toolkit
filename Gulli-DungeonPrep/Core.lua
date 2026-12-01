@@ -13,6 +13,9 @@ end
 ns.DEFAULTS = {
     keys = true, remind = true, tomtom = true, hideLater = false,
     warnEnter = true, wishAlert = true, learn = true, mainOnly = true,
+    -- the player's arrow on the Map tab (Locate.lua) stays off until it is proven in the game
+    -- (owner's request of 2026-12-01: off by default, marked alpha)
+    arrow = false,
 }
 
 function ns.Get(key)
@@ -663,15 +666,15 @@ end
 function ns.QuestBosses(q, key)
     local list = ((data().boss or {})[key]) or {}
     local of = 0
-    for _, b in ipairs(list) do if b[7] ~= 1 then of = of + 1 end end
+    for _, b in ipairs(list) do if (b[7] or 0) == 0 then of = of + 1 end end
     local out = {}
     for _, name in ipairs(q.targets or {}) do
         local n = 0
         for _, b in ipairs(list) do
-            if b[7] ~= 1 then n = n + 1 end
+            if (b[7] or 0) == 0 then n = n + 1 end
             if b[2] == name then
                 out[#out + 1] = { npc = b[1], name = b[2], min = b[4] or 0, max = b[5] or 0, display = ns.DisplayOf and ns.DisplayOf(b) or b[6] or 0,
-                                  rare = b[7] == 1, n = n, of = of }
+                                  rare = (b[7] or 0) ~= 0, n = n, of = of }
                 break
             end
         end
@@ -1452,7 +1455,7 @@ ns.OPT_ICON = {
     remind = "Interface\\Icons\\INV_Letter_15", keys = "Interface\\Icons\\INV_Misc_Key_04",
     tomtom = "Interface\\Icons\\INV_Misc_Map_01", hideLater = "Interface\\Icons\\INV_Misc_PocketWatch_01",
     warnEnter = "Interface\\Icons\\Ability_Warrior_BattleShout", wishAlert = "Interface\\Icons\\INV_Misc_Gem_Pearl_04",
-    learn = "Interface\\Icons\\INV_Misc_Book_09",
+    learn = "Interface\\Icons\\INV_Misc_Book_09", arrow = "Interface\\Icons\\INV_Misc_Spyglass_02",
 }
 
 -- With the hub: its row and button there; alone: its own minimap button (Skin.lua).

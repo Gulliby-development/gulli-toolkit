@@ -1022,11 +1022,12 @@ local function fillBoss(r, item)
         sub = S.Hex(bossColor(b)) .. bossLevel(b) .. "|r"
         if killed then sub = sub .. S.DOT .. S.Hex(S.GOOD) .. "x" .. b.kills .. "|r" end
         sub = sub .. realTag({ b.npc })
+        if b.off then sub = sub .. S.DOT .. S.Hex(S.FAINT) .. ns.OffTag(b.off) .. "|r" end
         r:SetSelected(b.npc == ns.boss)
     end
     r.pic:SetGlow(b.rare and S.WARN or (killed and S.GOOD or S.RING))
     r.done:SetShown(killed)
-    r.num:SetText(pic and "" or (b.rare and "R" or tostring(b.n)))
+    r.num:SetText(pic and "" or (b.rare and "R" or (b.off and "Q") or tostring(b.n)))
     r.num:SetTextColor(unpack(b.rare and S.WARN or S.Accent()))
     r.sub:SetText(sub)
 end
@@ -1039,13 +1040,19 @@ local function bossItems(list)
     -- wing headers only while the list holds more than one wing (a wing shown alone has none)
     local first
     for _, b in ipairs(list) do
-        if not b.rare and b.wing ~= "" then
+        if not b.rare and not b.off and b.wing ~= "" then
             first = first or b.wing
             if b.wing ~= first then wings = true end
         end
     end
+    local offs = false
     for _, b in ipairs(list) do
-        if b.rare then
+        if b.off then
+            if not offs then
+                offs = true
+                items[#items + 1] = { header = true, text = L.OFF_HEAD, note = L.OFF_NOTE }
+            end
+        elseif b.rare then
             if not rares then
                 rares = true
                 items[#items + 1] = { header = true, rare = true, text = L.RARE, note = L.RARE_NOTE }
@@ -1060,7 +1067,7 @@ local function bossItems(list)
             items[1] = { header = true, text = L.TAB_BOSSES, note = walk and L.IN_ORDER or nil }
         end
         -- the bosses of a group share one row: the first of them, with all as its faces
-        local g = b.group and not b.rare and b.group
+        local g = b.group and not b.rare and not b.off and b.group
         if g and groups[g] then
             table.insert(groups[g], b)
         elseif g then
@@ -1131,6 +1138,7 @@ local function fillBossPage()
     local parts = { S.Hex(bossColor(b)) .. L.LEVEL:format(bossLevel(b)) .. "|r" }
     if b.tag ~= "" then parts[#parts + 1] = b.tag end
     if b.rare then parts[#parts + 1] = L.RARE
+    elseif b.off then parts[#parts + 1] = ns.OffTag(b.off)
     elseif b.of then parts[#parts + 1] = L.BOSS_N:format(b.n, b.of) end
     p.sub:SetText(table.concat(parts, S.DOT))
     -- Kills: the count, and how far the player's own drop chances are (ns.OWN_AFTER kills).
@@ -1180,7 +1188,8 @@ local function fillLootPage()
         local g = l.zone and "mobs" or l.npc
         if filter ~= "mobs" and g ~= group then
             group = g
-            local head = l.zone and L.MOBS or (l.rare and (L.RARE .. S.DOT .. l.boss)) or (l.bossN .. S.DOT .. l.boss)
+            local head = l.zone and L.MOBS or (l.rare and (L.RARE .. S.DOT .. l.boss))
+        or (l.off and (ns.OffTag(l.off) .. S.DOT .. l.boss)) or (l.bossN .. S.DOT .. l.boss)
             items[#items + 1] = { header = true, text = head }
         end
         items[#items + 1] = { loot = l }
@@ -2085,7 +2094,7 @@ local function buildSettings(parent)
     for _, o in ipairs({ { "warnEnter", L.OPT_ENTER, L.OPT_ENTER_D }, { "remind", L.OPT_REMIND, L.OPT_REMIND_D },
                          { "wishAlert", L.OPT_WISH, L.OPT_WISH_D }, { "learn", L.OPT_LEARN, L.OPT_LEARN_D },
                          { "keys", L.OPT_KEYS, L.OPT_KEYS_D }, { "tomtom", L.OPT_TOMTOM, L.OPT_TOMTOM_D },
-                         { "hideLater", L.OPT_LATER, L.OPT_LATER_D } }) do
+                         { "hideLater", L.OPT_LATER, L.OPT_LATER_D }, { "arrow", L.OPT_ARROW, L.OPT_ARROW_D } }) do
         local key = o[1]
         sw[#sw + 1] = { o[2], o[3], function() return ns.Get(key) end, function(v) ns.Set(key, v) end,
                         icon = ns.OPT_ICON[key] }
@@ -2811,8 +2820,8 @@ local function fillStrip(p, view, floor, bosses, key, bw)
         local c = g.floor == floor and S.TEXT or S.GOLD
         tab.num:SetTextColor(c[1], c[2], c[3], 1)
         pill.count:Hide(); pill.check:Hide()
-        if not g.open then
-            local all = g.bosses > 0 and g.killed == g.bosses
+        if not g.open or (g.passed and #g.faces == 0) then
+            local all = g.passed or (g.bosses > 0 and g.killed == g.bosses)
             local mid = st.pad + st.tab + st.count / 2
             if all then
                 pill.check:ClearAllPoints()
@@ -3160,7 +3169,7 @@ function ns.MapPlaceMe()
     local p = mapPage
     if not p then return end
     local d, cam, me = p.drawn, p.drawnCam, p.canvas.me
-    if not (d and cam and p:IsShown() and ns.CanLocate(d.view)) then
+    if not (d and cam and p:IsShown() and ns.Get("arrow") and ns.CanLocate(d.view)) then
         me:Hide()
         ns.LocateStop()
         return
