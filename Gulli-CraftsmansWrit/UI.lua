@@ -532,8 +532,13 @@ local function refreshFooter()
         label(leadBtn, ns.Guiding() and L.STOP_LEAD or L.LEAD:format(n), 140)
         leadBtn:SetEnabled(ns.Guiding() or n > 0)
         local t = ns.Today()
-        frame.footer:SetStatus(t.ready > 0 and L.READY_LINE:format(t.ready, t.readyRep) or L.TODAY_HOW,
-            t.ready > 0 and S.GOOD or nil)
+        local i, of = ns.GuideStep()
+        if i then frame.footer:SetStatus(L.LEAD_STEP:format(i, of), S.GOOD)
+        elseif t.lead > 0 and t.short == 0 then frame.footer:SetStatus(L.LEAD_READY:format(t.lead, t.leadRep), S.GOOD)
+        else
+            frame.footer:SetStatus(t.ready > 0 and L.READY_LINE:format(t.ready, t.readyRep) or L.TODAY_HOW,
+                t.ready > 0 and S.GOOD or nil)
+        end
         return
     end
     if not onPlan then frame.footer:SetStatus(""); return end
@@ -994,7 +999,7 @@ S.SideAdd({ key = "CraftsmansWrit", order = 15, title = function() return L.TITL
 
 -- ---------- the tracker on the screen ----------
 
-local TW, T_HEAD, T_ROW = 290, 28, 44
+local TW, T_HEAD, T_ROW, T_NOTE, T_MORE = 340, 28, 44, 16, 20
 local tracker
 
 function ns.PlaceTracker()
@@ -1005,17 +1010,25 @@ function ns.PlaceTracker()
     else tracker:SetPoint("RIGHT", UIParent, "RIGHT", -260, -120) end
 end
 
--- The tracker's rows: one per customer, nearest first; the one the pin is on is first.
+-- The tracker's rows: one per customer in the route's order, the one the pin is on first,
+-- each with its step number; what does not fit is counted in the footer line.
 function ns.TrackerItems()
     local out = {}
-    for i, st in ipairs(ns.stops or {}) do
+    local first = (ns.GuideStep()) or 1
+    local stops = ns.stops or {}
+    for i, st in ipairs(stops) do
         if i > ns.TRACK_MAX then break end
         local names = {}
         for _, w in ipairs(st.writs) do names[#names + 1] = ns.WritName(w) end
-        out[#out + 1] = { first = st == ns.stop, who = st.who or L.UNKNOWN_SPOT, zone = st.zone,
-                          what = table.concat(names, ", "), rep = st.rep, stop = st, icon = st.writs[1].id }
+        local note
+        if not st.spot then note = L.TR_NOSPOT
+        elseif st.fetch == "mail" then note = L.TR_FETCH_MAIL
+        elseif st.fetch == "bank" then note = L.TR_FETCH_BANK end
+        out[#out + 1] = { first = st == ns.stop, n = first + i - 1, who = st.who or L.UNKNOWN_SPOT, zone = st.zone,
+                          what = table.concat(names, ", "), rep = st.rep, stop = st, icon = st.writs[1].id,
+                          note = note }
     end
-    return out
+    return out, math.max(0, #stops - ns.TRACK_MAX)
 end
 
 local function trackerRow(parent)
@@ -1042,6 +1055,7 @@ local function trackerRow(parent)
     end
     r.name = text(-6)
     r.what = text(-22, S.MUTED)
+    r.note = text(-38, S.WARN)
     return r
 end
 
@@ -1074,6 +1088,11 @@ local function buildTracker()
     tracker.empty:SetText(L.TR_EMPTY)
     tracker.rows = {}
     for i = 1, ns.TRACK_MAX do tracker.rows[i] = trackerRow(tracker) end
+    tracker.more = S.Text(tracker, 12, S.FAINT)
+    tracker.more:SetPoint("LEFT", 10, 0)
+    tracker.more:SetPoint("RIGHT", -10, 0)
+    tracker.more:SetJustifyH("LEFT")
+    tracker.more:SetWordWrap(false)
     S.Mover(tracker, { label = L.TR_TITLE,
         save = function(p, rp, x, y) if ns.db then ns.db.trackerPoint = { p, rp, x, y } end end,
         reset = function() if ns.db then ns.db.trackerPoint = nil end; ns.PlaceTracker() end })
@@ -1094,9 +1113,12 @@ function ns.RefreshTracker()
     end
     if not tracker then buildTracker() end
     ns.PlaceTracker()
-    local items = ns.Guiding() and ns.TrackerItems() or {}
+    local items, more = {}, 0
+    if ns.Guiding() then items, more = ns.TrackerItems() end
     local info = ns.PinCardInfo and ns.PinCardInfo()
-    tracker.title:SetText(info and L.TR_PIN:format(info.title, info.done, info.of) or L.TR_TITLE)
+    local step, of = ns.GuideStep()
+    tracker.title:SetText(step and L.TR_STEP:format(step, of)
+        or (info and L.TR_PIN:format(info.title, info.done, info.of)) or L.TR_TITLE)
     local y = T_HEAD + 2
     for i, r in ipairs(tracker.rows) do
         local it = items[i]
@@ -1106,14 +1128,26 @@ function ns.RefreshTracker()
             r:ClearAllPoints()
             r:SetPoint("TOPLEFT", 1, -y)
             r:SetPoint("TOPRIGHT", -1, -y)
-            y = y + T_ROW
+            local h = T_ROW + (it.note and T_NOTE or 0)
+            r:SetHeight(h)
+            y = y + h
             r.icon:SetIcon(ns.ItemIcon(it.icon))
             local where = it.zone and L.WHO_WHERE:format(it.who, it.zone) or it.who
-            r.name:SetText(where)
+            r.name:SetText(it.n .. ". " .. where)
+            r.note:SetShown(it.note ~= nil)
+            r.note:SetText(it.note or "")
             r.name:SetTextColor(unpack(it.first and S.Accent() or S.GOLD))
             r.what:SetText(L.TIP_REP:format(it.rep) .. S.DOT .. it.what)
             r.pin:SetShown(it.stop.spot ~= nil)
         end
+    end
+    tracker.more:SetShown(more > 0)
+    if more > 0 then
+        tracker.more:ClearAllPoints()
+        tracker.more:SetPoint("TOPLEFT", 10, -y - 2)
+        tracker.more:SetPoint("RIGHT", -10, 0)
+        tracker.more:SetText(L.TR_MORE:format(more))
+        y = y + T_MORE
     end
     tracker.empty:SetShown(#items == 0)
     tracker:SetHeight(#items > 0 and (y + 4) or (T_HEAD + 40))

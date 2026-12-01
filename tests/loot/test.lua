@@ -917,6 +917,41 @@ test("a boss whose loot had no Real ends its reminder; another corpse's loot doe
     UnitGUID, GetLootSourceInfo = nil, nil
 end)
 
+test("the Real reminder follows the list of bosses that give one, whatever their level", function()
+    realWorld({ db = { real = true }, level = 60 })
+    W.guid = {}
+    UnitGUID = function(u) return W.guid[u] end
+    local ns = Load()
+    W.inst = { "Blackrock Depths", "party", 1, "Normal", 5, 0, false, 230 }
+    W.guid.boss1 = "Creature-0-1-1-1-9018-A"   -- High Interrogator Gerstahn, level 52
+    W.bossLevel = 52
+    kill(401); eq(#ns.RealPending(), 0, "Gerstahn gives none")
+    W.guid.boss1 = "Creature-0-1-1-1-9019-B"   -- Thaurissan
+    W.bossLevel = 59
+    kill(402); eq(#ns.RealPending(), 1, "Thaurissan gives")
+    ns.RealClear()
+    W.guid.boss1 = "Creature-0-1-1-1-9027-C"   -- a boss of the arena
+    W.bossLevel = 54
+    kill(403); eq(#ns.RealPending(), 0, "the arena gives none")
+    W.inst = { "Sunken Temple", "party", 1, "Normal", 5, 0, false, 109 }
+    W.guid.boss1 = "Creature-0-1-1-1-8580-D"   -- Atal'alarion, level 50
+    W.bossLevel = 50
+    kill(404); eq(#ns.RealPending(), 1, "Atal'alarion gives one below 52")
+    ns.RealClear()
+    W.guid.boss1 = "Creature-0-1-1-1-5713-E"   -- Gasher, a troll of the balcony
+    W.bossLevel = 52
+    kill(405); eq(#ns.RealPending(), 0, "the trolls give none")
+    W.inst = { "Dire Maul", "party", 1, "Normal", 5, 0, false, 429 }
+    W.guid.boss1 = "Creature-0-1-1-1-14326-F"  -- Guard Mol'dar
+    W.bossLevel = 59
+    kill(406); eq(#ns.RealPending(), 0, "the Gordok guards give none")
+    W.guid = {}
+    W.bossLevel = 52
+    kill(407); eq(#ns.RealPending(), 1, "no boss named by the game: the level decides")
+    ns.RealClear()
+    UnitGUID = nil
+end)
+
 test("the Sunken Temple's six trolls never remind of a Real", function()
     realWorld({ db = { real = true }, level = 60 })
     W.inst = { "Sunken Temple", "party", 1, "Normal", 5, 0, false, 109 }
@@ -924,7 +959,6 @@ test("the Sunken Temple's six trolls never remind of a Real", function()
     UnitGUID = function(u) return W.guid[u] end
     UnitExists = function(u) return W.guid[u] ~= nil end
     local ns = Load()
-    for id in pairs(ns.REAL_NEVER) do eq(id >= 5712 and id <= 5717, true) end
     kill(401)
     eq(#ns.RealPending(), 0, "a troll of the balcony")
     W.guid = { boss1 = "Creature-0-1-1-1-5713-A", boss2 = "Creature-0-1-1-1-5710-B" }

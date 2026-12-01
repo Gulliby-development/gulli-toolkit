@@ -1409,6 +1409,7 @@ function S.Tabs(parent, labels, width, onSelect, height, icons, style)
         b:SetSize(w, line and height - 1 or height - 4)
         b:SetPoint("TOPLEFT", x, line and 0 or -2)
         b.x = x
+        b.w0 = w
         x = x + w + (line and 2 or 0)
         -- Kept for older code that reads it; the indicator shows the choice now.
         b.bar = tex(b, "ARTWORK", 0, a)
@@ -1446,9 +1447,34 @@ function S.Tabs(parent, labels, width, onSelect, height, icons, style)
         if pr and tl and pr - tl > w then w = pr - tl end
         track.rule:SetWidth(w)
     end
+    -- A track stretched wider than its parts (anchored on both sides) shares the room out
+    -- among them, so no empty part stays at its right end.
+    local natural = x
+    local function spread()
+        if line then return end
+        local tw = tonumber((track:GetWidth())) or 0
+        local room = tw - 4
+        local sum = natural - 2
+        local extra = room > sum and room - sum or 0
+        local bx, n = 2, #t.buttons
+        for i, b in ipairs(t.buttons) do
+            local w = b.w0
+            if extra > 0 then
+                w = i == n and (room - (bx - 2)) or math.floor(b.w0 + extra * b.w0 / sum)
+            end
+            b:SetWidth(w)
+            b:ClearAllPoints()
+            b:SetPoint("TOPLEFT", bx, -2)
+            b.x = bx
+            bx = bx + w
+        end
+    end
     if line then
         track:HookScript("OnShow", fitRule)
         track:HookScript("OnSizeChanged", fitRule)
+    else
+        track:HookScript("OnShow", spread)
+        track:HookScript("OnSizeChanged", spread)
     end
     local function place(b, slide)
         local old = rawget(ind, "x")
@@ -1460,6 +1486,7 @@ function S.Tabs(parent, labels, width, onSelect, height, icons, style)
     end
     function t:Select(i, quiet)
         self.selected = i
+        spread()
         for j, b in ipairs(self.buttons) do
             local on = j == i
             S.Fill(b, S.CLEAR)
@@ -2550,7 +2577,7 @@ function S.Window(name, title, width, height, opts)
         scaleWindow(self)
         if self.Raise then self:Raise() end
         -- beside the auction house a window changes with its tab: it stands there at once
-        if not rawget(self, "quietShow") then S.MotionIn(self, 8, S.SLOW, 0.965) end
+        if not rawget(self, "quietShow") then S.MotionIn(self, 0, S.BASE) end
         sweep(self)
     end
     local setScript = f.SetScript

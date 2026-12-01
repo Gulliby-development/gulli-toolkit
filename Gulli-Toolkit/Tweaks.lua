@@ -26,7 +26,7 @@ ns.TWEAK_GROUP_ICON = {
 -- is skipped, so a tweak can join in a later release without a gap on the page.
 ns.TWEAK_ORDER = {
     "levelShot", "spellRanks", "trainAll",
-    "skipGossip", "questSparkle", "rewardValue", "hideTracker", "plateMarks", "questSounds",
+    "skipGossip", "questSparkle", "questLevel", "rewardValue", "hideTracker", "plateMarks", "questSounds",
     "macros", "swingStyle", "errorFilter",
     "appearances", "autoBags",
     "guildInvite", "guildMotd",

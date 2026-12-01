@@ -2332,6 +2332,19 @@ local function wrFind(text)
     end
 end
 -- A pinned plan on its second day, with yesterday's writ missed; mode "days", "buys", "list", "today".
+-- Leading to the customers: one item still in the mailbox, one customer whose place is not known.
+local function wrLead(tracker)
+    return function(ns, W)
+        W.bags[264023], W.bags[15869] = 1, 1
+        W.bags[264037] = nil
+        ns.NoteMailed(6050, 1)
+        ns.Invalidate()
+        wrOpen(1)(ns)
+        ns.StartGuide()
+        if tracker then ns.Window():Hide() end
+        ns.Refresh()
+    end
+end
 local function wrPinned(mode)
     return function(ns, W)
         ns.db.days, ns.db.goal = 5, 6
@@ -2349,6 +2362,11 @@ local function wrPinned(mode)
     end
 end
 S.craftsmanswrit = { default = { spec = wrSpec(), open = wrOpen(1) },
+    lead = { spec = wrSpec(), open = wrLead() },
+    lead_ru = { spec = wrSpec("ruRU"), open = wrLead() },
+    tracker = { spec = wrSpec(), open = wrLead(true), crop = "GulliCraftsmansWritTracker" },
+    tracker_ru = { spec = wrSpec("ruRU"), open = wrLead(true), crop = "GulliCraftsmansWritTracker" },
+    tracker_de = { spec = wrSpec("deDE"), open = wrLead(true), crop = "GulliCraftsmansWritTracker" },
     pin_days = { spec = wrSpec(), open = wrPinned("days") },
     pin_days_ru = { spec = wrSpec("ruRU"), open = wrPinned("days") },
     pin_days_de = { spec = wrSpec("deDE"), open = wrPinned("days") },

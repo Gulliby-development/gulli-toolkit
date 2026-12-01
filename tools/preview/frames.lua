@@ -336,7 +336,13 @@ local function faceOf(file)
     if file:find("AlegreyaSC") then return "display" end
     return "title"
 end
+-- The game refuses any flag but these (a face name such as "bold" in the flags place raised).
+local FONT_FLAGS = { OUTLINE = true, THICKOUTLINE = true, MONOCHROME = true, FILTER = true,
+                     FIXEDHEIGHT = true, NEVERCULL = true, SLUG = true }
 function Region:SetFont(file, size, flags)
+    for f in tostring(flags or ""):gmatch("[^,%s]+") do
+        if not FONT_FLAGS[f] then error("bad argument #3 to 'SetFont' (flag " .. f .. ")", 2) end
+    end
     self.__fontSize, self.__flags, self.__face = size, flags, faceOf(file)
     changed()
     return true
