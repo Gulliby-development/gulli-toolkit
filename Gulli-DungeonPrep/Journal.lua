@@ -485,9 +485,23 @@ function ns.CurrentDungeon()
     local info = floor and MAP.GetMapInfo and MAP.GetMapInfo(floor)
     local floorName = info and info.name
     local wing
-    for _, d in ipairs(ns.Dungeons(UnitLevel("player") or 1)) do
+    -- Before the floor (owner, 2026-12-01): the wing of the boss killed last in this run.
+    local saved = ns.db or {}
+    local run = saved.run
+    local killedIn = run and next(run.killed or {}) and (time() - (run.at or 0)) <= ns.RUN_GAP and run.key
+    local all = ns.Dungeons(UnitLevel("player") or 1)
+    local function here(d)
+        return ns.WINGS[d.key] and (ns.AreaName(d.areas and d.areas[1]) == name or ns.WINGS[d.key] == name)
+    end
+    for _, d in ipairs(all) do
+        if killedIn == d.key and here(d) then return d end
+    end
+    local picked
+    for _, d in ipairs(all) do
         if ns.DungeonName(d) == name or d.en == name then return d end
-        if ns.WINGS[d.key] and (ns.AreaName(d.areas and d.areas[1]) == name or ns.WINGS[d.key] == name) then
+        if here(d) then
+            -- nothing tells the wing: the one the player opened last (ns.NoteWing)
+            if saved.wing and saved.wing[ns.WINGS[d.key]] == d.key then picked = d end
             local m = ns.Data and ns.Data.map and ns.Data.map[d.key]
             for f, id in ipairs((m and m.maps) or {}) do
                 if floor and id == floor then return d end
@@ -498,7 +512,16 @@ function ns.CurrentDungeon()
             wing = wing or d
         end
     end
-    return wing
+    return picked or wing
+end
+
+-- The player opened a dungeon: for a wing, it is the one to show inside its instance while
+-- neither a kill nor the floor tells which wing the player is in.
+function ns.NoteWing(key)
+    local inst = key and ns.WINGS[key]
+    if not (inst and ns.db) then return end
+    ns.db.wing = ns.db.wing or {}
+    ns.db.wing[inst] = key
 end
 
 -- Entering a dungeon whose quests wait to be taken outside it: one line in chat and a notice

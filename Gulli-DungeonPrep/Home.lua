@@ -48,6 +48,7 @@ end
 
 local function open(key, tab, boss, quest)
     ns.selected, ns.openQuest, ns.home = key, nil, false
+    if ns.NoteWing then ns.NoteWing(key) end
     if boss then ns.boss, ns.modelBoss = boss, boss end
     if tab then ns.ShowTab(tab) else ns.Refresh() end
     if quest and ns.OpenQuest then ns.OpenQuest(quest) end

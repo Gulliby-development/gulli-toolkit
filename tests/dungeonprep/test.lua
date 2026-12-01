@@ -2701,4 +2701,26 @@ test("Scholomance's viewing room shares one loot pool, each boss keeps its own p
     eq(n, 6)
 end)
 
+test("inside an instance of several wings: the wing of the last kill, else the one opened last", function()
+    Fake({ level = 60 })
+    local ns = Load()
+    W.instance = "party"
+    GetInstanceInfo = function() return "Dire Maul" end
+    eq(ns.CurrentDungeon().key, "DME", "nothing known: the first wing")
+    ns.NoteWing("DMW")
+    eq(ns.CurrentDungeon().key, "DMW", "the wing the player opened last")
+    -- a boss of the north wing dies: the run is there
+    local north = ns.Bosses("DMN")[1].npc
+    assert(ns.NoteRunKill(north), "a boss of the map")
+    eq(ns.CurrentDungeon().key, "DMN", "the last kill wins")
+    local west = ns.Bosses("DMW")[1].npc
+    ns.NoteRunKill(west)
+    eq(ns.CurrentDungeon().key, "DMW", "then the next wing's kill")
+    ns.NoteWing("DME")
+    eq(ns.CurrentDungeon().key, "DMW", "a kill wins over what was opened")
+    ns.db.run.at = time() - ns.RUN_GAP - 1
+    eq(ns.CurrentDungeon().key, "DME", "an old run tells nothing")
+    GetInstanceInfo, W.instance = nil, "none"
+end)
+
 W.finish()
