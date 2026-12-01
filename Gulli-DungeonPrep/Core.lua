@@ -1428,7 +1428,7 @@ SlashCmdList.GULLIDUNGEONPREP = function(msg)
         return
     end
     for _, d in ipairs(ns.Dungeons(UnitLevel("player") or 1)) do
-        if d.key == msg then ns.selected, ns.openQuest, ns.home = d.key, nil, false end
+        if d.key == msg then ns.selected, ns.openQuest, ns.home, ns.aimed = d.key, nil, false, true end
     end
     ns.Toggle()
 end

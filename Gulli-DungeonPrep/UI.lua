@@ -3631,11 +3631,28 @@ local function build()
     end)
 end
 
+function ns.TabNow() return tabs and tabs.selected end
+
+-- Inside a dungeon the journal always opens on that dungeon's list of bosses (owner, 2026-12-01),
+-- every time it shows, unless the open asked for something else (ns.aimed: /gdj KEY, a tracker row).
+function ns.OpenHere()
+    local aimed = ns.aimed
+    ns.aimed = nil
+    if aimed or not frame then return end
+    local here = ns.CurrentDungeon and ns.CurrentDungeon()
+    if not here then return end
+    ns.selected, ns.home, ns.openQuest = here.key, false, nil
+    if tabs and tabs.selected ~= 1 then tabs:Select(1) end
+end
+
 function ns.Toggle()
     if S.ToggleWindow(ns.Window()) then
+        ns.OpenHere()
         ns.Refresh()
         -- the book only fades in: the skin's slide showed as a jump on the first, slow open
         if not frame.docked then S.MotionIn(frame, 0, S.BASE) end
+    else
+        ns.aimed = nil
     end
 end
 
@@ -3647,6 +3664,7 @@ function ns.Window()
         -- In the hub the window is shown by the hub, not by ns.Toggle.
         frame:HookScript("OnShow", function(self)
             if not self.docked then return end
+            ns.OpenHere()
             ns.Refresh()
         end)
         -- the next open of the map starts on its first floor again

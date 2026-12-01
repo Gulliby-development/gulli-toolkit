@@ -154,6 +154,10 @@ GROUPS = {
     "SCHOLO": [("VIEWING", [10502, 10504, 10507, 10901, 11261, 10505], -1)],
     "ST": [("DEFENDERS", [5713, 5715, 5714, 5717, 5712, 5716], 0)],
 }
+# Groups whose bosses share one loot pool (owner, 2026-12-01; Wowhead shows the same set pieces
+# and relics on Scholomance's six): an item at least two of them drop shows on every one, with
+# the best chance seen; an item only one drops (its dungeon set piece) stays its own.
+POOL = {"VIEWING"}
 # The order a group meets the bosses where AllTheThings' walk has it wrong, as the owner plays it
 # (2026-12-01): dungeon -> npc ids, first met first; build_maps.py numbers the map's stops by it too.
 ORDER = {
@@ -402,6 +406,22 @@ def build(snapshot, walk=None):
             also.append((key, main, other, max(level(o.get("minLevel"), other), level(o.get("maxLevel"), other)),
                          NAMES.get(other, o.get("name"))))
             bosses = [m if b is a else b for b in bosses if b is not o]
+        for g, ids, _reals in GROUPS.get(key) or []:
+            if g not in POOL:
+                continue
+            members = [b for b in bosses if as_int(b.get("id")) in ids]
+            seen, best = {}, {}
+            for b in members:
+                for x in b.get("drops") or []:
+                    i = as_int(x.get("id"))
+                    if i > 0 and keep_drop(x, own):
+                        seen[i] = seen.get(i, 0) + 1
+                        if i not in best or pct_of(x) > pct_of(best[i]):
+                            best[i] = x
+            pool = [best[i] for i in best if seen[i] > 1]
+            for b in members:
+                has = {as_int(x.get("id")) for x in b.get("drops") or []}
+                b["drops"] = (b.get("drops") or []) + [x for x in pool if as_int(x["id"]) not in has]
         bosses.sort(key=by_walk)
         rares.sort(key=by_walk)
         bosses = by_order(key, bosses, lambda b: as_int(b.get("id")))
