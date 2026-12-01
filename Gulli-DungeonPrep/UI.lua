@@ -2401,6 +2401,54 @@ end
 -- A way to another floor (the stairs at the end of a floor, the way back up at the start of
 -- the next) and the entrance: a round icon alone, its words only in its tooltip (owner's
 -- request of 2026-11-28). A click on a way shows that floor.
+-- The floor numbers are pictures (owner's request of 2026-12-01): carved gold digits with
+-- serpent knotwork, Art/Digits.tga, ten cells of DIGIT_CELL in a row, cut by
+-- tools/dungeonprep/digits.py (which prints ns.DIGIT_W, each digit's width per its height).
+local DIGITS = "Interface\\AddOns\\Gulli-DungeonPrep\\Art\\Digits"
+local DIGIT_CELL, DIGIT_ATLAS_W, DIGIT_H = 200, 2048, 256
+ns.DIGIT_W = { 0.762, 0.547, 0.688, 0.672, 0.750, 0.676, 0.719, 0.699, 0.719, 0.703 }
+
+-- A row of digit pictures on `parent`; :Set(number, height) lays them out round its centre and
+-- gives back the width they take.
+local function newDigits(parent, layer)
+    local row = { tex = {}, parent = parent, layer = layer or "OVERLAY" }
+    function row:Set(number, height, dim)
+        local text = tostring(number or "")
+        local total, gap = 0, -height * 0.06
+        for i = 1, #text do
+            local d = tonumber(text:sub(i, i)) or 0
+            total = total + (ns.DIGIT_W[d + 1] or 0.7) * height + (i > 1 and gap or 0)
+        end
+        local x = -total / 2
+        for i = 1, math.max(#text, #self.tex) do
+            local t = self.tex[i]
+            if i <= #text then
+                if not t then
+                    t = self.parent:CreateTexture(nil, self.layer)
+                    t:SetTexture(DIGITS)
+                    self.tex[i] = t
+                end
+                local d = tonumber(text:sub(i, i)) or 0
+                local w = (ns.DIGIT_W[d + 1] or 0.7) * height
+                local px = (ns.DIGIT_W[d + 1] or 0.7) * DIGIT_H
+                local left = d * DIGIT_CELL + (DIGIT_CELL - px) / 2
+                t:SetTexCoord(left / DIGIT_ATLAS_W, (left + px) / DIGIT_ATLAS_W, 0, 1)
+                t:SetSize(w, height)
+                t:ClearAllPoints()
+                t:SetPoint("LEFT", self.parent, "CENTER", x, 0)
+                t:SetVertexColor(dim and 0.62 or 1, dim and 0.62 or 1, dim and 0.62 or 1, 1)
+                t:Show()
+                x = x + w + gap
+            elseif t then
+                t:Hide()
+            end
+        end
+        return total
+    end
+    return row
+end
+ns.NewDigits = newDigits
+
 local LINK_ICON = { down = "Interface\\AddOns\\Gulli-DungeonPrep\\Art\\StairsDown",
     up = "Interface\\AddOns\\Gulli-DungeonPrep\\Art\\StairsUp" } -- tools/dungeonprep/art.py
 local function mapLink(canvas)
@@ -2707,8 +2755,7 @@ local function stripPill(row)
     g.tab.hl:SetAllPoints()
     S.Box(g.tab.hl, { S.FILL[1], S.FILL[2], S.FILL[3], 0.55 }, S.CLEAR, 10)
     -- The floor is only its number, big (owner's request of 2026-12-01: no word "floor").
-    g.tab.num = S.Text(g.tab, 28, S.GOLD, nil, "title")
-    g.tab.num:SetPoint("CENTER", g.tab, "CENTER", 0, 0)
+    g.tab.digits = newDigits(g.tab)
     g.count = S.Text(g, 12, S.MUTED, nil, "bold")
     g.check = g:CreateTexture(nil, "OVERLAY")
     g.check:SetSize(18, 18)
@@ -2819,9 +2866,8 @@ local function fillStrip(p, view, floor, bosses, key, bw)
         tab:SetPoint("TOPLEFT", pill, "TOPLEFT", st.pad, -6)
         tab:SetSize(st.tab, st.h - 12)
         tab.hl:SetShown(g.floor == floor)
-        tab.num:SetText(tostring(g.floor))
-        local c = g.floor == floor and S.TEXT or S.GOLD
-        tab.num:SetTextColor(c[1], c[2], c[3], 1)
+        -- the shown floor's digits bright, the others a little dimmer
+        tab.digits:Set(g.floor, st.h - 22, g.floor ~= floor)
         pill.count:Hide(); pill.check:Hide()
         if not g.open or (g.passed and #g.faces == 0) then
             local all = g.passed or (g.bosses > 0 and g.killed == g.bosses)
@@ -2973,6 +3019,9 @@ local function buildMapPage(parent)
     canvas.zones = {}
     canvas.art = canvas:CreateTexture(nil, "BACKGROUND")
     canvas.art:SetAllPoints()
+    canvas.digitBox = CreateFrame("Frame", nil, canvas)
+    canvas.digitBox:SetSize(1, 1)
+    canvas.digits = newDigits(canvas.digitBox)
     canvas.label = canvas:CreateFontString(nil, "OVERLAY")
     S.SetFont(canvas.label, 18, nil, "title")
     canvas.label:SetTextColor(MAP_LABEL_INK[1], MAP_LABEL_INK[2], MAP_LABEL_INK[3])
@@ -3058,7 +3107,17 @@ local function drawMap(cam)
         canvas.label:ClearAllPoints()
         canvas.label:SetPoint("CENTER", canvas, "TOPLEFT", lx, -ly)
         local name, bare = ns.FloorName(view, d.floor)
-        canvas.label:SetText(v.title or name)
+        -- A floor without a name is its number alone, drawn in the carved digits.
+        canvas.digitBox:ClearAllPoints()
+        canvas.digitBox:SetPoint("CENTER", canvas, "TOPLEFT", lx, -ly)
+        if bare and not v.title then
+            canvas.label:Hide()
+            canvas.digits:Set(d.floor, math.min(56, math.max(28, room * 0.5)))
+            canvas.digitBox:Show()
+        else
+            canvas.digitBox:Hide()
+        end
+        canvas.label:SetText((bare and not v.title) and "" or (v.title or name))
         -- A floor without a name is its number alone, as big as the scroll takes.
         local size = (bare and not v.title) and 32 or 20
         S.SetFont(canvas.label, size, nil, "title")
@@ -3069,9 +3128,10 @@ local function drawMap(cam)
         -- No fixed width: the game measures its own font, and a width from a card not yet laid
         -- out cut the name short ("Ragefire Cha...").
         canvas.label:SetWidth(0)
-        canvas.label:Show()
+        canvas.label:SetShown(not (bare and not v.title))
     else
         canvas.label:Hide()
+        canvas.digitBox:Hide()
     end
     -- The names of the floor's parts (ns.MAP_AREAS), quiet under the pins.
     for _, fs in ipairs(canvas.areas) do fs:Hide() end

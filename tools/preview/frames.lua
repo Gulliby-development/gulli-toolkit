@@ -659,6 +659,15 @@ local function texHtml(t, rect, prect)
     -- Dungeon Journal's own pictures (tools/dungeonprep/art.py writes their PNG copies).
     local djArt = tostring(tex):match("Gulli%-DungeonPrep\\Art\\(%w+)$")
     if djArt and exists((os.getenv("PWD") or ".") .. "/tools/preview/.cache/art/" .. djArt .. ".png") then
+        local tc = t.__tc
+        if tc and (tc[2] - tc[1]) < 1 then
+            -- a cut of an atlas (the floor digits): the picture scaled so the cut fills the box
+            local w, h = math.max(0.001, tc[2] - tc[1]), math.max(0.001, tc[4] - tc[3])
+            local px = tc[1] / (1 - w) * 100
+            local py = h < 1 and tc[3] / (1 - h) * 100 or 0
+            return string.format('<div class="tx" style="%sbackground:url(\'file://%s/tools/preview/.cache/art/%s.png\') %.3f%% %.3f%%/%.3f%% %.3f%% no-repeat"></div>',
+                box(rect, prect), os.getenv("PWD") or ".", djArt, px, py, 100 / w, 100 / h)
+        end
         return string.format('<div class="tx" style="%s%sbackground:url(\'file://%s/tools/preview/.cache/art/%s.png\') center/118%% no-repeat"></div>',
             box(rect, prect), round, os.getenv("PWD") or ".", djArt)
     end
