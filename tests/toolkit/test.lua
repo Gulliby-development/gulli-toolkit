@@ -2721,6 +2721,43 @@ test("reward value: the dearest choice, nothing while a price loads or with one 
     eq(waiting, true, "waits for the item")
 end)
 
+test("quest level: the level and the step from the character's, in the title before taking it", function()
+    local ns = tweakNs()
+    eq(ns.QuestLevelText(53, 50), "53 (+3)")
+    eq(ns.QuestLevelText(48, 50), "48 (-2)")
+    eq(ns.QuestLevelText(50, 50), "50", "the own level has no step")
+    eq(ns.QuestLevelText(0, 50), nil, "no level, nothing")
+    eq(ns.QuestLevelText(nil, 50), nil)
+    eq(ns.QuestLevelText(53, nil), "53")
+    issecretvalue = function(v) return v == 77 end
+    eq(ns.QuestLevelText(77, 50), nil, "a secret level shows nothing")
+    issecretvalue = nil
+    local t = ns.QuestLevelTitle("Into the Mine", 53, 50, true)
+    assert(t:find("^Into the Mine  |cff") and t:find("53 %(%+3%)|r$"), t)
+    eq(ns.QuestLevelTitle("Into the Mine", nil, 50, true), nil)
+    -- The hook adds it only on the detail page, and only while the tweak is on.
+    local header = { text = "Into the Mine" }
+    function header:GetText() return self.text end
+    function header:SetText(v) self.text = v end
+    QuestInfoTitleHeader, QUEST_TEMPLATE_DETAIL, QUEST_TEMPLATE_LOG = header, {}, {}
+    GetQuestID = function() return 900 end
+    C_QuestLog = C_QuestLog or {}
+    local had = C_QuestLog.GetQuestDifficultyLevel
+    C_QuestLog.GetQuestDifficultyLevel = function(id) return id == 900 and 53 or 0 end
+    local tw = ns.Tweak("questLevel")
+    tw.enable()
+    ns.QuestLevelShow(QUEST_TEMPLATE_LOG)
+    eq(header.text, "Into the Mine", "the quest log is left alone")
+    ns.QuestLevelShow(QUEST_TEMPLATE_DETAIL)
+    assert(header.text:find("53"), header.text)
+    header.text = "Into the Mine"
+    tw.disable()
+    ns.QuestLevelShow(QUEST_TEMPLATE_DETAIL)
+    eq(header.text, "Into the Mine", "off adds nothing")
+    C_QuestLog.GetQuestDifficultyLevel = had
+    QuestInfoTitleHeader, QUEST_TEMPLATE_DETAIL, QUEST_TEMPLATE_LOG, GetQuestID = nil, nil, nil, nil
+end)
+
 test("hide quest tracker: always, or only in the places that are on", function()
     local ns = tweakNs()
     local o = { where = "places", dungeon = true, pvp = false, combat = false, guide = true }
