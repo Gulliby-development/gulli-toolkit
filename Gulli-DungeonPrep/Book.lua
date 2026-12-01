@@ -17,21 +17,15 @@ ns.BOOK = { left = 44, right = 44, top = 40, bottom = 36, shadow = 14, k = 2 }
 
 local FONTS = { bold = ART .. "Fonts\\AlegreyaSC-Bold.ttf", heavy = ART .. "Fonts\\AlegreyaSC-ExtraBold.ttf" }
 local ALPHABETS = { "roman", "russian", "korean", "simplifiedchinese", "traditionalchinese" }
-local loads, families = {}, {}
+local families = {}
 
 -- Whether the client loads the font file. A font added by an update loads only after the game
 -- was started again, so until then the names keep the look's title font.
 local function canLoad(file)
     if ns.forceFonts then return true end -- /gdj fonts force: skip the check, to see what the client does
-    if loads[file] == nil then
-        loads[file] = false
-        local ok, probe = pcall(function() return CreateFrame("Frame"):CreateFontString(nil, "OVERLAY") end)
-        if ok and probe and probe.SetFont then
-            local fine, answer = pcall(probe.SetFont, probe, file, 14, "")
-            loads[file] = fine and answer ~= false
-        end
-    end
-    return loads[file]
+    local ask = rawget(S, "CanLoadFont")
+    if ask then return ask(file) end
+    return true
 end
 
 -- /gdj fonts: what the client says about our font files, for a bug report.
@@ -40,7 +34,11 @@ function ns.FontDiag()
     local function say(...) out[#out + 1] = table.concat({ ... }, " ") end
     local dir = "Interface\\AddOns\\" .. tostring(ADDON) .. "\\Media\\Fonts\\"
     local files = { FONTS.bold, FONTS.heavy, dir .. "FiraSans-Medium.ttf", dir .. "FiraSans-Bold.ttf",
-                    (FONTS.bold:gsub("\\", "/")), "Fonts\\FRIZQT__.TTF", "Fonts\\NoSuchFont.ttf" }
+                    "Fonts\\FRIZQT__.TTF" }
+    local test = "Interface\\AddOns\\" .. tostring(ADDON) .. "\\Art\\Fonts\\Test\\"
+    for _, n in ipairs({ "Full", "NoHint", "Names", "Plain" }) do files[#files + 1] = test .. n .. ".ttf" end
+    files[#files + 1] = "Interface\\AddOns\\EllesmereUI\\media\\fonts\\FiraSans Medium.ttf"
+    files[#files + 1] = "Interface\\AddOns\\EllesmereUI\\media\\fonts\\EUI Highway.ttf"
     for _, file in ipairs(files) do
         local probe = CreateFrame("Frame"):CreateFontString(nil, "OVERLAY")
         local fine, answer = pcall(probe.SetFont, probe, file, 14, "")
