@@ -293,7 +293,7 @@ ST = {
   },
   stops = {
     { "optional", 1, 0.5, 0.4832, 8580, 2814 }, -- Atal'alarion
-    { "boss", 1, 0.5, 0.545, 5713, 0 }, -- Gasher
+    { "boss", 1, 0.585, 0.475, 5713, 0 }, -- Gasher
     { "boss", 1, 0.7588, 0.4568, 5710, 488 }, -- Jammal'an the Prophet
     { "boss", 1, 0.457, 0.4012, 5721, 486 }, -- Dreamscythe
     { "boss", 1, 0.4932, 0.8873, 5722, 491 }, -- Hazzas
