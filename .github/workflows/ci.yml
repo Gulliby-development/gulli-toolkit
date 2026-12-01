@@ -31,6 +31,9 @@ jobs:
       - name: Signs the game's fonts lack (an empty box in game)
         run: python3 tools/ci/glyphs.py
 
+      - name: Font flags the game refuses
+        run: python3 tools/ci/font_flags.py
+
       - name: Timer callbacks are our own functions
         run: python3 tools/ci/timer_callbacks.py
 
