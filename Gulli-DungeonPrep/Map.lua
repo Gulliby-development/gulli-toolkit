@@ -253,7 +253,9 @@ function ns.MapFloor(view)
     for f, v in ipairs(view or {}) do
         if here and v.map and v.map ~= 0 and v.map == here then return f end
     end
-    return 1
+    -- WoW Forever names no map inside an instance: the floor whose box holds the position the
+    -- arrow last had (Locate.lua)
+    return ns.LocateFloor and ns.LocateFloor(view) or 1
 end
 
 -- A floor's name in the client's language (the game's own map name), else its number alone

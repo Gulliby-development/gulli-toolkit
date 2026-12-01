@@ -1419,6 +1419,10 @@ SlashCmdList.GULLIDUNGEONPREP = function(msg)
         if ns.Refresh then ns.Refresh() end
         return
     end
+    if msg == "WHERE" and ns.LocateStatus then
+        for _, line in ipairs(ns.LocateStatus()) do print("|cffffd100gdj where|r " .. line) end
+        return
+    end
     if msg == "FONTS" and ns.FontDiag then
         ns.FontDiag(function(line) print("|cffffd100gdj fonts|r " .. line) end)
         return

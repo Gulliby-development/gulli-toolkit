@@ -2368,4 +2368,149 @@ test("the map's free look: the wheel zooms round the cursor, a drag moves it, bo
     eq(ns.mapFree, nil, "so does Whole floor")
 end)
 
+-- A player inside an instance where the game gives no position: the fake navigation measures
+-- the distance from `at` to the taxi node the locator tracks. spec.refuse: node -> true for a
+-- pin the game will not track; spec.quest: what the player tracked before.
+local function inside(ns, inst, at, spec)
+    spec = spec or {}
+    local P = ns.Data.pos
+    W.track = { pin = nil, quest = spec.quest, sets = 0, alpha = {} }
+    IsInInstance = function() return true, "party" end
+    GetInstanceInfo = function() return "Dungeon", "party", 1, "", 5, 0, false, inst end
+    UnitPosition = function() return spec.direct and spec.direct[1], spec.direct and spec.direct[2] end
+    GetPlayerFacing = function() return spec.facing end
+    GetUnitSpeed = function() return 0 end
+    Enum = { NavigationState = { Occluded = 1, InRange = 2 } }
+    SuperTrackedFrame = { SetTargetAlphaForState = function(_, st, a) W.track.alpha[st] = a end }
+    C_SuperTrack = {
+        SetSuperTrackedMapPin = function(kind, id)
+            W.track.sets = W.track.sets + 1
+            if not (spec.refuse and spec.refuse[id]) then W.track.pin = { kind, id }; W.track.quest = nil end
+        end,
+        GetSuperTrackedMapPin = function() if W.track.pin then return W.track.pin[1], W.track.pin[2] end end,
+        ClearSuperTrackedMapPin = function() W.track.pin = nil end,
+        GetHighestPrioritySuperTrackingType = function() return W.track.pin and 6 or (W.track.quest and 0) or nil end,
+        GetSuperTrackedQuestID = function() return W.track.quest end,
+        SetSuperTrackedQuestID = function(q) W.track.quest = q end,
+        IsSuperTrackingUserWaypoint = function() return false end,
+        SetSuperTrackedUserWaypoint = function() end,
+    }
+    C_Navigation = { GetDistance = function()
+        local pin = W.track.pin
+        local n = pin and P.nodes[pin[2]]
+        if not n then return 0 end
+        local dx, dy, dz = at[1] - n[1], at[2] - n[2], at[3] - n[3]
+        return math.sqrt(dx * dx + dy * dy + dz * dz)
+    end }
+end
+
+-- Runs the locator for `secs` seconds of game time in steps of a frame.
+local function walk(ns, v, secs)
+    local u, w, face, how
+    for _ = 1, math.floor(secs / 0.05) do
+        W.now = W.now + 0.05
+        u, w, face, how = ns.PlayerOnFloor(v, W.now)
+    end
+    return u, w, face, how
+end
+
+test("where am I: the distances to flight masters meet at the player, even with a yard of noise", function()
+    Fake({})
+    local ns = Load()
+    local P = ns.Data.pos
+    local truth = { -250, 2180, 75 }
+    for _, noise in ipairs({ 0, 1 }) do
+        local r = {}
+        for i, id in ipairs(P.anchors[33].a) do
+            if i > 5 then break end
+            local n = P.nodes[id]
+            local dx, dy, dz = truth[1] - n[1], truth[2] - n[2], truth[3] - n[3]
+            local e = noise * (i % 2 == 0 and 1 or -1)
+            r[#r + 1] = { n[1], n[2], n[3], math.sqrt(dx * dx + dy * dy + dz * dz) + e, 1 }
+        end
+        local x, y = ns.LocateSolve(r)
+        assert(math.abs(x - truth[1]) < 3 + 6 * noise and math.abs(y - truth[2]) < 3 + 6 * noise,
+            ("noise %d: %.1f, %.1f"):format(noise, x, y))
+    end
+    -- every floor the journal draws with a game map has its box and its instance anchors
+    for key, m in pairs(ns.Data.map) do
+        for _, ui in ipairs(m.maps or {}) do
+            if ui ~= 0 then
+                local box = P.floors[ui]
+                assert(box, key .. " floor " .. ui .. " has a box")
+                assert(#P.anchors[box[1]].a >= 5 and #P.anchors[box[1]].h >= 5, key .. " has anchors for both sides")
+            end
+        end
+    end
+end)
+
+test("where am I: inside Shadowfang Keep the arrow finds the player, and the tracking comes back", function()
+    Fake({})
+    local ns = Load()
+    local P = ns.Data.pos
+    local view = ns.MapView("SFK", {})
+    local v = view[1]
+    local box = P.floors[v.map]
+    -- a spot in the middle of the first floor's frame
+    local at = { (box[2] + box[3]) / 2, (box[4] + box[5]) / 2, 60 }
+    inside(ns, box[1], at, { quest = 4242, facing = 1.5, refuse = { [P.anchors[33].a[2]] = true } })
+    assert(ns.CanLocate(view), "the map of the dungeon the player is in")
+    local u, w, face, how = walk(ns, v, 6)
+    assert(u and math.abs(u - 0.5) < 0.02 and math.abs(w - 0.5) < 0.02, ("found in the middle: %s, %s"):format(tostring(u), tostring(w)))
+    eq(face, 1.5, "the game's facing turns the arrow")
+    eq(how, "measured")
+    assert(ns.loc.bad[P.anchors[33].a[2]], "a node the game refused makes way for the next")
+    eq(W.track.alpha[2], 0, "the on-screen marker hides while it measures")
+    eq(ns.LocateFloor(view), 1, "the map opens on the floor the player stands on")
+    ns.LocateStop()
+    eq(W.track.pin, nil, "our pin goes")
+    eq(W.track.quest, 4242, "the quest the player tracked comes back")
+    eq(W.track.alpha[2], 1, "and the marker")
+    -- the player moves: the arrow follows
+    at[1] = at[1] + 30
+    u, w = walk(ns, v, 6)
+    local _, w2 = ns.WorldToFloor(box, at[1], at[2])
+    assert(math.abs(w - w2) < 0.02, "it follows the player")
+    ns.LocateStop()
+    -- outside the instance, or in another one, nothing is measured
+    IsInInstance = function() return false end
+    local sets = W.track.sets
+    eq(walk(ns, v, 1), nil)
+    eq(W.track.sets, sets, "no tracking outside")
+end)
+
+test("where am I: where the game gives the position, it is used as is and nothing is tracked", function()
+    Fake({})
+    local ns = Load()
+    local v = ns.MapView("RFC", {})[1]
+    local box = ns.Data.pos.floors[v.map]
+    inside(ns, box[1], { 0, 0, 0 }, { direct = { box[3], box[5] } })
+    local u, w, _, how = walk(ns, v, 0.2)
+    eq(how, "game")
+    assert(math.abs(u) < 1e-9 and math.abs(w) < 1e-9, "the frame's top left")
+    eq(W.track.sets, 0, "no pin set")
+end)
+
+test("where am I: the Map tab draws the arrow on the shown floor and stops measuring when it hides", function()
+    Fake({})
+    local ns = Load()
+    journal(ns)
+    local view = ns.MapView("DM", {})
+    local box = ns.Data.pos.floors[view[1].map]
+    local at = { box[2] + 0.25 * (box[3] - box[2]), box[4] + 0.75 * (box[5] - box[4]), 20 }
+    inside(ns, box[1], at, {})
+    ns.home, ns.selected = false, "DM"
+    ns.Toggle(); ns.ShowTab(5); ns.Refresh()
+    local page = ns.MapPage()
+    for _ = 1, 120 do W.now = W.now + 0.05; ns.MapPlaceMe() end
+    local me = page.canvas.me
+    assert(me:IsShown(), "the arrow shows")
+    local x, y = ns.MapAt(page.drawnCam, 0.25, 0.75)
+    assert(math.abs(me.at[1] - x) < 0.02 * ns.MAP_PIC_W and math.abs(me.at[2] - y) < 0.02 * ns.MAP_PIC_H, "where the player stands")
+    assert(not me.arrow:IsShown() and me.dot:IsShown(), "a dot while the facing is not known")
+    assert(ns.loc.on, "measuring")
+    page:GetScript("OnHide")()
+    assert(not ns.loc.on, "the page hid: measuring stops")
+end)
+
 W.finish()

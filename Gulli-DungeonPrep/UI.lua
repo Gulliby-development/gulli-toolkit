@@ -2375,6 +2375,31 @@ local function cameMark(canvas, big)
     return b
 end
 
+-- The player on the map (Locate.lua): the gold arrow turned by the facing, or a gold dot while
+-- the facing is not known.
+local ME_ART = "Interface\\AddOns\\Gulli-DungeonPrep\\Art\\Me" -- tools/dungeonprep/art.py
+local function meMark(canvas)
+    local b = CreateFrame("Button", nil, canvas)
+    b:SetSize(30, 30)
+    b:SetFrameLevel((tonumber(canvas:GetFrameLevel()) or 1) + 9)
+    b.arrow = b:CreateTexture(nil, "OVERLAY")
+    b.arrow:SetTexture(ME_ART)
+    b.arrow:SetSize(30, 30)
+    b.arrow:SetPoint("CENTER")
+    b.dot = S.Circle(b, 14, S.GOLD, "OVERLAY", 1)
+    b.dot:SetPoint("CENTER")
+    b.casing = S.Circle(b, 18, CASING, "ARTWORK", 1)
+    b.casing:SetPoint("CENTER")
+    b:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine(L.MAP_YOU, S.GOLD[1], S.GOLD[2], S.GOLD[3])
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    b:Hide()
+    return b
+end
+
 local function fillLink(b, x, y, icon, text, floor, ring, taken)
     b.floor = floor
     b.tip = text
@@ -2825,6 +2850,7 @@ local function buildMapPage(parent)
     canvas.lines, canvas.used, canvas.pins = {}, 0, {}
     canvas.came = cameMark(canvas)
     canvas.door = cameMark(canvas, true)
+    canvas.me = meMark(canvas)
     canvas.dots, canvas.dotsUsed = {}, 0
     canvas.zones = {}
     canvas.art = canvas:CreateTexture(nil, "BACKGROUND")
@@ -2867,6 +2893,16 @@ local function buildMapPage(parent)
         ns.Refresh()
     end)
     buildStrip(p, body)
+    -- the player's arrow follows ten times a second while the page shows; the locator stops
+    -- (and gives the game's tracking back) when it hides
+    local since = 0
+    p:SetScript("OnUpdate", function(_, elapsed)
+        since = since + (elapsed or 0)
+        if since < 0.1 then return end
+        since = 0
+        ns.MapPlaceMe()
+    end)
+    p:SetScript("OnHide", function() ns.LocateStop() end)
     return p
 end
 
@@ -2888,6 +2924,7 @@ local function drawMap(cam)
     local d = p.drawn
     if not d then return end
     local canvas, v, view, key = p.canvas, d.v, d.view, d.key
+    p.drawnCam = cam
     canvas.art:SetTexture(MAP_DIR .. key .. d.floor)
     canvas.art:SetTexCoord(0, 1, 0, 1)
     placeCanvas(cam)
@@ -2990,6 +3027,29 @@ local function drawMap(cam)
             fillLink(b, x, y, LINK_ICON.down, L.MAP_DOWN:format(ns.FloorName(view, l.to)), l.to, S.GOLD, taken)
         end
     end
+end
+
+-- Puts the player's arrow on the floor shown, where Locate.lua knows the player is on it.
+function ns.MapPlaceMe()
+    local p = mapPage
+    if not p then return end
+    local d, cam, me = p.drawn, p.drawnCam, p.canvas.me
+    if not (d and cam and p:IsShown() and ns.CanLocate(d.view)) then
+        me:Hide()
+        ns.LocateStop()
+        return
+    end
+    local u, w, face = ns.PlayerOnFloor(d.v, GetTime())
+    if not u then me:Hide() return end
+    local x, y = ns.MapAt(cam, u, w)
+    me:ClearAllPoints()
+    me:SetPoint("CENTER", p.canvas, "TOPLEFT", x, -y)
+    me.arrow:SetShown(face ~= nil)
+    me.dot:SetShown(face == nil)
+    me.casing:SetShown(face == nil)
+    if face and me.arrow.SetRotation then me.arrow:SetRotation(face) end
+    me.at = { x, y, face }
+    me:Show()
 end
 
 fillMapPage = function()

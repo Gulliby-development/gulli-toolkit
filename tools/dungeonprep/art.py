@@ -1,7 +1,8 @@
 """Draws the Dungeon Journal map's own pictures in Gulli-DungeonPrep/Art/:
 StairsDown.tga and StairsUp.tga, the round icon of the way to another floor (stone stairs on
 dark stone with a gold arrow). The icon box crops 8% of each edge and rounds the rest, so the
-picture fills the whole square. Also writes tools/preview/.cache/art/ for the window previews.
+picture fills the whole square. Me.tga is the player's arrow on the map: a gold arrowhead
+pointing up (north) with a dark casing on a clear ground, turned by the player's facing. Also writes tools/preview/.cache/art/ for the window previews.
 
 Needs Pillow. Run from the repository root: python3 tools/dungeonprep/art.py
 """
@@ -77,6 +78,21 @@ def picture(down):
     return img.resize((SIZE, SIZE), Image.LANCZOS)
 
 
+def me():
+    """The player's arrow: a gold arrowhead with a notch, pointing up, cased in dark brown."""
+    img = Image.new("RGBA", (BIG, BIG), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    c = BIG / 2
+    pts = [(c, BIG * 0.08), (BIG * 0.80, BIG * 0.88), (c, BIG * 0.68), (BIG * 0.20, BIG * 0.88)]
+    d.polygon(pts, fill=GOLD_EDGE + (255,))
+    d.line(pts + [pts[0]], fill=GOLD_EDGE + (255,), width=SS * 7, joint="curve")
+    inner = [(c, BIG * 0.17), (BIG * 0.71, BIG * 0.80), (c, BIG * 0.62), (BIG * 0.29, BIG * 0.80)]
+    d.polygon(inner, fill=GOLD + (255,))
+    # the lit half, so the arrow reads as a raised shape at any turn
+    d.polygon([(c, BIG * 0.17), (c, BIG * 0.62), (BIG * 0.29, BIG * 0.80)], fill=(255, 232, 160, 255))
+    return img.resize((SIZE, SIZE), Image.LANCZOS)
+
+
 def main():
     OUT.mkdir(exist_ok=True)
     PREVIEW.mkdir(parents=True, exist_ok=True)
@@ -85,6 +101,10 @@ def main():
         img.save(OUT / (name + ".tga"), format="TGA", rle=False)
         img.save(PREVIEW / (name + ".png"))
         print((OUT / (name + ".tga")).relative_to(ROOT))
+    img = me()
+    img.save(OUT / "Me.tga", format="TGA", rle=False)
+    img.save(PREVIEW / "Me.png")
+    print((OUT / "Me.tga").relative_to(ROOT))
 
 
 if __name__ == "__main__":
