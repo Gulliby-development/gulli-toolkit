@@ -11,7 +11,7 @@ local L = ns.L
 local S = ns.Skin
 
 ns.REAL_CURRENCY = 3469
-ns.REAL_CAP = 250          -- the cap players report, when the game gives none
+ns.REAL_CAP = 165          -- the cap when the game gives none: Wowhead's "Total cap: 165" and Method's
 ns.REAL_LEVEL = 60         -- the character's level the Real drops at
 ns.REAL_BOSS_MIN = 52      -- a fight with no boss the game names: one below this level never drops one
 ns.REAL_WAIT = 300         -- the icon goes after this long when no Real came
@@ -24,7 +24,8 @@ ns.REAL_NAMES = { ["Blackmaw Hold"] = true, ["Shaper's Terrace"] = true }
 -- The bosses that give one, by npc id: Wowhead WoW Forever's "Dropped by" list of the currency
 -- (2026-12-01), which Method's per-dungeon table matches, whatever their level (Atal'alarion is
 -- 50; Gerstahn, the Dire Maul North guards and the Shaper's Terrace minibosses give none). With the
--- npc of the fight the encounter is (the Avatar of Hakkar, Izha'Rel). The arena of Blackrock Depths
+-- npc of the fight the encounter is (the Avatar of Hakkar, Izha'Rel, Balnazzar, whom Dathrohan becomes;
+-- AllTheThings' daily Real quests name the Avatar and Balnazzar). The arena of Blackrock Depths
 -- gives none (Method lists its six at 0). Dungeon Journal's REAL_BOSSES is the same list.
 ns.REAL_BOSSES = {}
 for _, npc in ipairs({
@@ -39,7 +40,7 @@ for _, npc in ipairs({
     -- Scholomance
     10506, 10503, 11622, 10433, 10432, 10508, 10505, 11261, 10901, 10507, 10504, 10502, 1853,
     -- Stratholme: Living, Undead
-    10516, 10808, 11032, 11143, 11058, 10997, 10811, 10812, 10437, 10436, 10438, 10435, 10439, 10440,
+    10516, 10808, 11032, 11143, 11058, 10997, 10811, 10812, 10813, 10437, 10436, 10438, 10435, 10439, 10440,
     -- Blackmaw Hold
     247206, 247198, 247195, 247209, 247207, 247231, 247234,
     -- The Shaper's Terrace
