@@ -40,3 +40,7 @@ Top-down flat scan of the closed front board of an old leather-bound tome, filli
 ## The bookmarks' cloth (ribbons/)
 
 Same generator and command, on 2026-11-30, one attempt each; the prompts are `ribbons/prompt-1.txt` and `ribbons/prompt-2.txt`, whole. `ribbon-1.png` (pale silk grosgrain, the whole frame) is the cloth of `Art/Ribbon.tga`, made grey so `Book.lua` tints it per page tab; the gold cord of `ribbon-2.png` (one ribbon on black with a gold-thread hem) is the hem in `Art/RibbonTrim.tga`. `book_art.py` cuts both.
+
+## The ornaments (ornaments/)
+
+Same generator and command, on 2026-12-01, one attempt each; each prompt is `ornaments/prompt-<name>.txt`, whole. Five stand on a flat magenta ground (about 252, 3, 251) or, the flourish, on black, which `book_art.py` cuts away: `frame-boss.png` (the carved frame around a boss's model), `frame-plate.png` (the gilded frame of the title page's picture, cut into nine parts), `stud.png` (the brass button that closes the book), `clasp.png` (the clasp on the fore edge), `flourish.png` (the gold line beside a heading) and `paper.png` (the parchment grain on the pages).

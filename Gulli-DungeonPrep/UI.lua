@@ -854,6 +854,9 @@ local function makeBoss(r)
     r.note:SetPoint("BOTTOMRIGHT", -6, 5)
     r.note:SetJustifyH("RIGHT")
     r.note:SetWordWrap(false)
+    r.flourish = ns.Flourish(r)
+    r.flourish:SetPoint("LEFT", r.head, "RIGHT", 8, 0)
+    r.flourish:SetPoint("RIGHT", r.note, "LEFT", -8, 0)
     -- The boss's picture in a round ring: the journal's, else its portrait, else its number.
     r.pic = S.IconBox(r, 28)
     r.pic:SetPoint("LEFT", 6, 0)
@@ -902,6 +905,7 @@ local function fillBoss(r, item)
     r.b = b
     local header = b == nil
     r.head:SetShown(header); r.note:SetShown(header)
+    r.flourish:SetShown(header and ns.IsBook())
     r.pic:SetShown(not header); r.num:SetShown(not header); r.name:SetShown(not header)
     r.sub:SetShown(not header); r.click:SetShown(not header)
     if header then
@@ -3172,6 +3176,7 @@ local function buildBossPage(parent)
     end)
     m:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     p.model = m
+    ns.BossFrame(holder, m)
     p.link = iconButton(b, ACT_ICON.link, 28)
     fitIcon(p.link, L.WOWHEAD)
     p.link:SetPoint("TOPRIGHT")

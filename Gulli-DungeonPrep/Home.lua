@@ -437,6 +437,7 @@ function ns.BuildHome(body, frame)
     page:SetWidth(PAGE_W)
     home.page = page
     page.hero = ns.Plate(page, S.R_LG)
+    ns.PlateFrame(page.hero)
     page.hero.icon = S.IconBox(page.hero.inner, 64)
     page.hero.icon:SetPoint("CENTER", 0, 14)
     page.hero.shade = page.hero.inner:CreateTexture(nil, "ARTWORK", nil, 2)

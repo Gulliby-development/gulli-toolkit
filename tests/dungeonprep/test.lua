@@ -1085,6 +1085,7 @@ test("standing alone the journal is a book; in the hub the same pages without th
     ns.Refresh()
     eq(ns.IsBook(), true)
     eq(insets[1], -ns.BOOK.left, "alone the cover may not leave the screen")
+    eq(ns.bookOrnate, true, "the book wears its painted frames")
     -- the page tabs are bookmarks, one colour each; the open one stands higher
     local tabs = {}
     for i = 1, #ns.BOOK_RIBBONS do tabs[i] = ns.BookTab(i) end
@@ -1098,6 +1099,7 @@ test("standing alone the journal is a book; in the hub the same pages without th
     f:Dock(host, {})
     ns.Refresh()
     eq(ns.IsBook(), false, "no cover inside the hub")
+    eq(ns.bookOrnate, false, "and none of the book's painted ornaments")
     eq(insets[1], 0, "in the hub the cover's room no longer counts at the screen's edge")
     eq(insets[2], 0)
     f:Undock()
