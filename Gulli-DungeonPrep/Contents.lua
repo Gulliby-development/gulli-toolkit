@@ -16,13 +16,13 @@ ns.REAL_LEVEL = 60
 -- The bosses whose corpse gives Reals, by npc id -> how many: Wowhead WoW Forever's "Dropped by" list of the
 -- currency (2026-12-01), which Method's per-dungeon table matches (Gerstahn, the Dire Maul guards,
 -- Cinder and the other Shaper's minibosses give none; Atal'alarion, level 50, gives one). A merged
--- entry gives through the npc of it that is listed (Morphaz, Dreamscythe, the Shade of Hakkar);
+-- entry gives through the npc of it that is listed (Morphaz, Dreamscythe);
 -- Izha'Rel and Tor'Rel's entry is 253214, Wowhead lists Tor'Rel. The arena gives none (Method
 -- lists its six at 0; its group's reals are 0). A new boss that gives one goes here, with a case in the test.
 ns.REAL_BOSSES = {}
 for _, npc in ipairs({
     -- Sunken Temple
-    8580, 5710, 5721, 5719, 8440, 5709,
+    8580, 5710, 5721, 5719, 8443, 5709,
     -- Blackrock Depths
     9056, 9017, 9016, 9033, 8983, 9537, 9502, 9156, 9938, 9019,
     -- Lower and Upper Blackrock Spire
@@ -40,8 +40,10 @@ for _, npc in ipairs({
 }) do ns.REAL_BOSSES[npc] = 1 end
 -- The last bosses that give more than one (Method's table): npc -> how many.
 for npc, n in pairs({ [9019] = 2, [9568] = 3, [10363] = 3, [11501] = 3, [10440] = 2 }) do ns.REAL_BOSSES[npc] = n end
--- A corpse that gives the Real of another entry: npc -> the entry noted (Tor'Rel for his pair).
-ns.REAL_AS = { [261811] = 253214 }
+-- A corpse that gives the Real of another entry: npc -> the entry noted (Tor'Rel for his pair, the
+-- Shade of Hakkar for the Avatar, Balnazzar for Dathrohan; AllTheThings' daily Real quests name
+-- the Avatar and Balnazzar, Wowhead the Shade and Dathrohan).
+ns.REAL_AS = { [261811] = 253214, [8440] = 8443, [10813] = 10812 }
 ns.REAL_CURRENCY = 3469
 ns.REAL_ICON = "Interface\\Icons\\INV_Misc_Coin_19"
 ns.REAL_DUNGEONS = { ST = true, BRD = true, LBRS = true, UBRS = true, DME = true, DMW = true, DMN = true,
