@@ -114,40 +114,19 @@ local function above(parent, by)
     return f
 end
 
--- The carved frame around a boss's model: it lies over the holder's edge, the model inside it.
-function ns.BossFrame(holder, model)
-    local f = above(holder, 6)
-    f:SetPoint("TOPLEFT", -7, 7)
-    f:SetPoint("BOTTOMRIGHT", 7, -7)
-    local t = f:CreateTexture(nil, "OVERLAY")
-    t:SetTexture(ART .. "FrameBoss")
-    t:SetAllPoints()
-    ornament(function(on)
-        f:SetShown(on)
-        local d = on and 9 or 2
-        model:ClearAllPoints()
-        model:SetPoint("TOPLEFT", d, -d)
-        model:SetPoint("BOTTOMRIGHT", -d, d)
-    end)
-    return f
-end
-
--- The gilded frame of a plate (ns.Plate), in nine parts so it fits any size.
-function ns.PlateFrame(plate)
-    local f = above(plate, 8)
-    f:SetPoint("TOPLEFT", -5, 5)
-    f:SetPoint("BOTTOMRIGHT", 5, -5)
-    local C, q = 26, 0.25
+-- A picture in nine parts (corners of `c` units, a quarter of the picture each) over a frame.
+local function nine(f, file, c, layer, sub)
+    local q = 0.25
     local function part(l, r, t, b)
-        local x = f:CreateTexture(nil, "OVERLAY")
-        x:SetTexture(ART .. "FramePlate")
+        local x = f:CreateTexture(nil, layer or "OVERLAY", nil, sub)
+        x:SetTexture(ART .. file)
         x:SetTexCoord(l, r, t, b)
         return x
     end
     local tl, tr = part(0, q, 0, q), part(1 - q, 1, 0, q)
     local bl, br = part(0, q, 1 - q, 1), part(1 - q, 1, 1 - q, 1)
     for x, at in pairs({ [tl] = "TOPLEFT", [tr] = "TOPRIGHT", [bl] = "BOTTOMLEFT", [br] = "BOTTOMRIGHT" }) do
-        x:SetSize(C, C)
+        x:SetSize(c, c)
         x:SetPoint(at)
     end
     local top, bottom = part(q, 1 - q, 0, q), part(q, 1 - q, 1 - q, 1)
@@ -156,8 +135,120 @@ function ns.PlateFrame(plate)
     local left, right = part(0, q, q, 1 - q), part(1 - q, 1, q, 1 - q)
     left:SetPoint("TOPLEFT", tl, "BOTTOMLEFT"); left:SetPoint("BOTTOMRIGHT", bl, "TOPRIGHT")
     right:SetPoint("TOPLEFT", tr, "BOTTOMLEFT"); right:SetPoint("BOTTOMRIGHT", br, "TOPRIGHT")
+    local mid = part(q, 1 - q, q, 1 - q)
+    mid:SetPoint("TOPLEFT", tl, "BOTTOMRIGHT"); mid:SetPoint("BOTTOMRIGHT", br, "TOPLEFT")
+    return { tl, tr, bl, br, top, bottom, left, right, mid }
+end
+
+-- The leather frame around a boss's model: it lies over the holder's edge, the model inside it,
+-- and its shadow falls on the model's ground.
+function ns.BossFrame(holder, model)
+    local f = above(holder, 6)
+    f:SetPoint("TOPLEFT", -6, 6)
+    f:SetPoint("BOTTOMRIGHT", 6, -6)
+    nine(f, "FramePlate", 26)
+    ornament(function(on)
+        f:SetShown(on)
+        local d = on and 8 or 2
+        model:ClearAllPoints()
+        model:SetPoint("TOPLEFT", d, -d)
+        model:SetPoint("BOTTOMRIGHT", -d, d)
+    end)
+    return f
+end
+
+-- The same leather around a plate (ns.Plate), in nine parts so it fits any size.
+function ns.PlateFrame(plate)
+    local f = above(plate, 8)
+    f:SetPoint("TOPLEFT", -6, 6)
+    f:SetPoint("BOTTOMRIGHT", 6, -6)
+    nine(f, "FramePlate", 26)
     ornament(function(on) f:SetShown(on) end)
     return f
+end
+
+-- Depth: a card of the book is pressed into the page (Art/Inset: darker inside, a shadow under
+-- its top edge, a light lip at the bottom). Every card of this window gets it, through S.Card.
+function ns.Inset(card)
+    local parts = nine(card, "Inset", 8, "BORDER", 5)
+    ornament(function(on) for _, t in ipairs(parts) do t:SetShown(on) end end)
+    return card
+end
+
+local plainCard = S.Card
+function S.Card(...)
+    return ns.Inset(plainCard(...))
+end
+
+-- The book's buttons are cloth like its bookmarks (Art/Button and its gold cord, tinted by the
+-- button's kind); the skin's box hides meanwhile. Small icon buttons and ghosts stay as they are.
+ns.BOOK_BUTTONS = {
+    normal = { 0.44, 0.35, 0.26 },  -- undyed linen
+    primary = { 0.74, 0.52, 0.16 }, -- amber
+    danger = { 0.66, 0.17, 0.15 },  -- crimson
+    back = { 0.93, 0.84, 0.62 },    -- parchment
+}
+local CLOTH_CAP, CLOTH_U = 12, 24 / 128
+
+local function cloth(b)
+    local art = { cloth = {}, trim = {} }
+    for _, set in ipairs({ { art.cloth, "Button", -6 }, { art.trim, "ButtonTrim", -5 } }) do
+        local l = b:CreateTexture(nil, "BACKGROUND", nil, set[3])
+        l:SetTexture(ART .. set[2]); l:SetTexCoord(0, CLOTH_U, 0, 1)
+        l:SetPoint("TOPLEFT", -1, 1); l:SetPoint("BOTTOMLEFT", -1, -1); l:SetWidth(CLOTH_CAP)
+        local r = b:CreateTexture(nil, "BACKGROUND", nil, set[3])
+        r:SetTexture(ART .. set[2]); r:SetTexCoord(1 - CLOTH_U, 1, 0, 1)
+        r:SetPoint("TOPRIGHT", 1, 1); r:SetPoint("BOTTOMRIGHT", 1, -1); r:SetWidth(CLOTH_CAP)
+        local m = b:CreateTexture(nil, "BACKGROUND", nil, set[3])
+        m:SetTexture(ART .. set[2]); m:SetTexCoord(CLOTH_U, 1 - CLOTH_U, 0, 1)
+        m:SetPoint("TOPLEFT", l, "TOPRIGHT"); m:SetPoint("BOTTOMRIGHT", r, "BOTTOMLEFT")
+        set[1][1], set[1][2], set[1][3] = l, m, r
+    end
+    return art
+end
+
+local function dress(b)
+    local kind = rawget(b, "kind") or "normal"
+    local c = ns.BOOK_BUTTONS[kind]
+    local on = ns.bookOrnate and c ~= nil
+        and (tonumber(b:GetWidth()) or 0) >= 44 and (tonumber(b:GetHeight()) or 0) >= 24
+    local art = rawget(b, "gulliCloth")
+    if on and not art then
+        art = cloth(b)
+        rawset(b, "gulliCloth", art)
+    end
+    if not art then return end
+    local kept = rawget(b, "gulliBox")
+    if on and not kept then
+        -- the skin's box goes clear and stays so: its paint finds nothing to colour
+        S.Fill(b, S.CLEAR); S.SetBorder(b, S.CLEAR)
+        rawset(b, "gulliBox", { b.fills, b.edges })
+        b.fills, b.edges = {}, {}
+    elseif not on and kept then
+        b.fills, b.edges = kept[1], kept[2]
+        rawset(b, "gulliBox", nil)
+        local leave = b:GetScript("OnLeave")
+        if leave then leave(b) end
+    end
+    for _, list in pairs(art) do for _, t in ipairs(list) do t:SetShown(on) end end
+    if not on then return end
+    local able = not b.IsEnabled or b:IsEnabled()
+    local k = (not able and 0.55) or (rawget(b, "down") and 0.82) or (rawget(b, "hover") and 1.2) or 1
+    for _, t in ipairs(art.cloth) do
+        t:SetVertexColor(math.min(1, c[1] * k), math.min(1, c[2] * k), math.min(1, c[3] * k), 1)
+    end
+    for _, t in ipairs(art.trim) do t:SetVertexColor(1, 1, 1, able and 1 or 0.4) end
+end
+ns.BookButton = dress
+
+local plainButton = S.Button
+function S.Button(...)
+    local b = plainButton(...)
+    for _, ev in ipairs({ "OnEnter", "OnLeave", "OnMouseDown", "OnMouseUp", "OnShow", "OnSizeChanged" }) do
+        b:HookScript(ev, dress)
+    end
+    ornament(function() dress(b) end)
+    return b
 end
 
 -- A gold line with a knot of branches in its middle, for a heading: the knot keeps its shape,
@@ -182,6 +273,9 @@ function ns.Flourish(parent)
     for _, x in ipairs({ knot, l, r }) do x:SetVertexColor(1, 1, 1, 0.85) end
     return f
 end
+
+-- Our own quest marks, painted (tools/dungeonprep/book/ornaments/quest-*.png).
+ns.QUEST_ART = { take = ART .. "QuestTake", ready = ART .. "QuestReady", log = ART .. "QuestLog" }
 
 -- The cover -------------------------------------------------------------------------------
 
@@ -322,8 +416,8 @@ local function build(frame)
     book.stud = stud
     -- the clasp on the fore edge, its hook over the pages; and a parchment grain on the pages
     local clasp = above(book.grips[4], 30)
-    clasp:SetSize(68, 34)
-    clasp:SetPoint("RIGHT", frame, "RIGHT", B.right - 5, 0)
+    clasp:SetSize(50, 25)
+    clasp:SetPoint("RIGHT", frame, "RIGHT", B.right - 3, 0)
     clasp.art = clasp:CreateTexture(nil, "OVERLAY")
     clasp.art:SetTexture(ART .. "Clasp")
     clasp.art:SetAllPoints()
@@ -334,6 +428,20 @@ local function build(frame)
     book.paper:SetPoint("TOPLEFT", 1, -1)
     book.paper:SetPoint("BOTTOMRIGHT", -1, 1)
     book.paper:SetVertexColor(1, 1, 1, 1)
+    -- the pages curve: darker toward their edges
+    book.shade = frame:CreateTexture(nil, "BORDER", nil, 1)
+    book.shade:SetTexture(ART .. "PageShade")
+    book.shade:SetPoint("TOPLEFT", 1, -1)
+    book.shade:SetPoint("BOTTOMRIGHT", -1, 1)
+    -- a groove under the header: a dark line and its light lip
+    book.rule, book.lip = frame:CreateTexture(nil, "BORDER", nil, 2), frame:CreateTexture(nil, "BORDER", nil, 2)
+    book.rule:SetColorTexture(0, 0, 0, 0.55)
+    book.lip:SetColorTexture(1, 0.86, 0.62, 0.09)
+    for i, t in ipairs({ book.rule, book.lip }) do
+        t:SetHeight(1)
+        t:SetPoint("TOPLEFT", frame.bar, "BOTTOMLEFT", 12, 2 - i)
+        t:SetPoint("TOPRIGHT", frame.bar, "BOTTOMRIGHT", -12, 2 - i)
+    end
     -- the dividers: the way back on the left, the dungeon's pages on the right
     book.back = bookmark(book.grips[1], "« " .. L.ALL_DUNGEONS, function()
         ns.home, ns.openQuest = true, nil
@@ -382,8 +490,11 @@ function ns.BookDress(frame, home)
     book.stud:SetShown(on)
     book.clasp:SetShown(on)
     book.paper:SetShown(on)
-    for _, fn in ipairs(ornaments) do fn(on) end
+    book.shade:SetShown(on)
+    book.rule:SetShown(on and not home)
+    book.lip:SetShown(on and not home)
     ns.bookOrnate = on
+    for _, fn in ipairs(ornaments) do fn(on) end
     book.back:SetShown(on and not home)
     for _, b in ipairs(book.tabs) do b:SetShown(on and not home) end
     if on then

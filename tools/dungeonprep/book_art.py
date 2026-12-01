@@ -387,28 +387,90 @@ def canvas(img, size, box=None):
     return out
 
 
+def leather_frame():
+    """A frame cut from the cover's leather, 256 x 256 in nine parts with 64 px corners: a band
+    34 px wide with a raised edge, a blind groove and a dim gilt line, and its shadow falling
+    on what it frames."""
+    n, band = 256, 34
+    yy, xx = np.mgrid[0:n, 0:n].astype(np.float32)
+    edge = np.minimum(np.minimum(xx, n - 1 - xx), np.minimum(yy, n - 1 - yy))   # distance to the outside
+    big = leather((512, 512)).crop((120, 120, 120 + n, 120 + n))
+    rgb = np.asarray(big, dtype=np.float32) / 255 * 0.92
+    outer = Image.new("L", (n * 4, n * 4), 0)
+    ImageDraw.Draw(outer).rounded_rectangle([0, 0, n * 4 - 1, n * 4 - 1], radius=9 * 4, fill=255)
+    ImageDraw.Draw(outer).rounded_rectangle([band * 4, band * 4, (n - band) * 4 - 1, (n - band) * 4 - 1], radius=3 * 4, fill=0)
+    mask = outer.resize((n, n), Image.LANCZOS)
+    img = bevel(Image.fromarray((np.clip(rgb, 0, 1) * 255).astype(np.uint8), "RGB"), mask, 3, a_up=0.30, a_down=0.62)
+    rgb = np.asarray(img.convert("RGB"), dtype=np.float32) / 255
+    # the groove pressed into the leather, and the gilt line beside the opening
+    g = np.exp(-((edge - 9) / 1.3) ** 2)
+    rgb *= (1 - 0.55 * g)[..., None]
+    rgb += (np.exp(-((edge - 11.2) / 0.9) ** 2) * 0.10)[..., None]
+    gilt = np.exp(-((edge - (band - 7)) / 1.1) ** 2)
+    gold = np.array([0.78, 0.60, 0.30], dtype=np.float32)
+    rgb = rgb * (1 - gilt[..., None] * 0.85) + gold[None, None, :] * gilt[..., None] * 0.85 * (0.75 + 0.25 * (1 - (xx + yy) / (2 * n)))[..., None]
+    ma = np.asarray(mask, dtype=np.float32) / 255
+    # inside the opening: the band's shadow, deeper under its top and left
+    inner = np.clip(edge - band, 0, None)
+    lit = np.minimum(xx, yy) - band        # from the top left corner of the opening
+    shadow = 0.62 * np.exp(-inner / 7.0) * np.where(np.minimum(xx - band, yy - band) < np.minimum(n - band - xx, n - band - yy), 1.0, 0.55)
+    alpha = np.maximum(ma, np.where(edge >= band, shadow, 0))
+    out = np.dstack([rgb * ma[..., None], alpha])
+    return Image.fromarray((np.clip(out, 0, 1) * 255).astype(np.uint8), "RGBA")
+
+
+def inset():
+    """A panel pressed into the page, 64 x 64 in nine parts with 16 px corners: darker inside,
+    a shadow under its top and left edges, a light lip along the bottom."""
+    n = 64
+    yy, xx = np.mgrid[0:n, 0:n].astype(np.float32)
+    shape = Image.new("L", (n * 4, n * 4), 0)
+    ImageDraw.Draw(shape).rounded_rectangle([0, 0, n * 4 - 1, n * 4 - 1], radius=8 * 4, fill=255)
+    sa = np.asarray(shape.resize((n, n), Image.LANCZOS), dtype=np.float32) / 255
+    dark = 0.16 + 0.46 * np.exp(-yy / 4.5) + 0.20 * np.exp(-xx / 3.5) + 0.12 * np.exp(-(n - 1 - xx) / 3.0)
+    lip = np.clip(1 - (n - 1 - yy) / 2.0, 0, 1) * 0.16
+    alpha = np.clip(np.maximum(dark * (1 - lip * 4), lip), 0, 1) * sa
+    rgb = np.where(lip[..., None] > 0.04, np.array([1.0, 0.86, 0.62], dtype=np.float32)[None, None, :], 0.0)
+    return Image.fromarray((np.dstack([rgb, alpha]) * 255).astype(np.uint8), "RGBA")
+
+
+def page_shade():
+    """The pages' own shadow, 256 x 256 stretched over the sheet: dark toward the edges and
+    the corners, clear in the middle, so the paper seems to curve."""
+    n = 256
+    yy, xx = np.mgrid[0:n, 0:n].astype(np.float32)
+    u, v = xx / (n - 1) * 2 - 1, yy / (n - 1) * 2 - 1
+    d = np.clip(np.sqrt((u * 0.92) ** 2 + (v * 0.92) ** 2) - 0.45, 0, None)
+    alpha = np.clip(d ** 1.6 * 0.95, 0, 0.62) + 0.10 * np.clip(v, 0, 1) ** 2
+    return Image.fromarray((np.dstack([np.zeros((n, n, 3)), np.clip(alpha, 0, 0.7)]) * 255).astype(np.uint8), "RGBA")
+
+
+def closed(img):
+    """A bookmark's art closed into a button: its upper half, and the same turned over under it."""
+    w, h = img.size
+    top = img.crop((0, 0, w, h // 2))
+    out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    out.paste(top, (0, 0))
+    out.paste(top.transpose(Image.FLIP_TOP_BOTTOM), (0, h // 2))
+    return out
+
+
 def ornaments():
     made = {}
-    boss = keyed("frame-boss.png")
-    if boss:
-        made["FrameBoss"] = canvas(tone(boss), (256, 512))
-    plate = keyed("frame-plate.png")
-    if plate:
-        # nine parts: the corners as painted, the sides from the plain moulding between them
-        plate = tone(plate)
-        w, h = plate.size
-        c = int(h * 0.20)
-        out = Image.new("RGBA", (256, 256), (0, 0, 0, 0))
-        q = 64
-        for sx, dx in ((0, 0), (w - c, 256 - q)):
-            for sy, dy in ((0, 0), (h - c, 256 - q)):
-                out.alpha_composite(plate.crop((sx, sy, sx + c, sy + c)).resize((q, q), Image.LANCZOS), (dx, dy))
-        mid = (w // 2 - c, h // 2 - c)
-        for sy, dy in ((0, 0), (h - c, 256 - q)):
-            out.alpha_composite(plate.crop((mid[0], sy, mid[0] + 2 * c, sy + c)).resize((128, q), Image.LANCZOS), (q, dy))
-        for sx, dx in ((0, 0), (w - c, 256 - q)):
-            out.alpha_composite(plate.crop((sx, mid[1], sx + c, mid[1] + 2 * c)).resize((q, 128), Image.LANCZOS), (dx, q))
-        made["FramePlate"] = out
+    # the frames around a boss's model and a dungeon's picture: the cover's leather, in nine
+    # parts (the gilded branches of frame-boss.png and frame-plate.png stood out of the page)
+    made["FramePlate"] = leather_frame()
+    made["Inset"] = inset()
+    made["PageShade"] = page_shade()
+    cloth, trim = ribbon()
+    made["Button"], made["ButtonTrim"] = closed(cloth), closed(trim)
+    for name, file in (("QuestTake", "quest-take.png"), ("QuestReady", "quest-ready.png"), ("QuestLog", "quest-log.png")):
+        mark = keyed(file)
+        if mark:
+            w, h = mark.size
+            hh = 46
+            ww = max(1, int(round(w * hh / h)))
+            made[name] = canvas(mark, (64, 64), ((64 - ww) // 2, 9, (64 - ww) // 2 + ww, 9 + hh))
     stud = keyed("stud.png")
     if stud:
         made["Stud"] = canvas(tone(stud, 0.95, 0.9), (64, 64))

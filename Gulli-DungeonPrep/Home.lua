@@ -11,7 +11,7 @@ local PAGE_W = 384                       -- one page of the 800 wide body; the f
 local ROW_H, HEAD_H, FOLD_H, ROW_GAP = 56, 26, 38, 4
 local HERO_H, HERO_BOOK = 140, 184       -- the title picture, in the hub and in the book
 local LINE_H = 44                        -- a row of the title page's block
-local QUEST_MARK = { log = "Interface\\GossipFrame\\IncompleteQuestIcon", take = "Interface\\GossipFrame\\AvailableQuestIcon" }
+local QUEST_MARK = { log = ns.QUEST_ART.log, take = ns.QUEST_ART.take }
 local SORT_ICON = { level = TI .. "Achievement_Level_10", reals = ns.REAL_ICON, bis = TI .. "INV_Chest_Plate03",
                     quests = S.TAB.quests }
 local SELECTED, SELECTED_EDGE = { 0.42, 0.32, 0.18, 0.92 }, { 0.64, 0.51, 0.31, 1 }

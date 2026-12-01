@@ -1169,8 +1169,8 @@ local TIP_ICON, TIP_LINE, OBJ_ROW, BOSS_ROW, BOSS_MAX = "Interface\\FriendsFrame
 local LABEL_Y = 4 -- a stage's label below its top, so its Done/Now tag is not cut
 -- A row of the page's list of the dungeon's other quests, and the game's quest mark per group.
 local OTHER_ROW = 26
-local OTHER_MARK = { log = "Interface\\GossipFrame\\IncompleteQuestIcon", take = "Interface\\GossipFrame\\AvailableQuestIcon",
-                     later = "Interface\\GossipFrame\\AvailableQuestIcon", hidden = "Interface\\GossipFrame\\AvailableQuestIcon",
+local OTHER_MARK = { log = ns.QUEST_ART.log, take = ns.QUEST_ART.take,
+                     later = ns.QUEST_ART.take, hidden = ns.QUEST_ART.take,
                      done = "Interface\\RaidFrame\\ReadyCheck-Ready" }
 local STAGE_ICONS = { take = TI .. "INV_Misc_Note_01", turnin = TI .. "INV_Misc_Ribbon_01" }
 local SIDE_TEXT = { A = "FACTION_A", H = "FACTION_H" }
@@ -2001,8 +2001,8 @@ end
 local chainPage
 local PILL_H, PILL_GAP, LANE_PAD, BRANCH_IN, PILL_MAX = 28, 22, 8, 26, 250
 local STEP_MARK = {
-    done = "Interface\\RaidFrame\\ReadyCheck-Ready", ready = "Interface\\GossipFrame\\ActiveQuestIcon",
-    now = "Interface\\GossipFrame\\IncompleteQuestIcon", take = "Interface\\GossipFrame\\AvailableQuestIcon",
+    done = "Interface\\RaidFrame\\ReadyCheck-Ready", ready = ns.QUEST_ART.ready,
+    now = ns.QUEST_ART.log, take = ns.QUEST_ART.take,
 }
 local STEP_WORD = { done = "Q_DONE", ready = "TR_READY", now = "Q_LOG", take = "Q_TAKE", later = "Q_LATER" }
 local function stepColor(state)
