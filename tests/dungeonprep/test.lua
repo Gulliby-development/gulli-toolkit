@@ -2659,4 +2659,44 @@ test("where am I: the Map tab draws the arrow on the shown floor and stops measu
     assert(not ns.loc.on, "the page hid: measuring stops")
 end)
 
+test("inside a dungeon the journal always opens on that dungeon's bosses", function()
+    Fake({ level = 60 })
+    local ns = Load()
+    ns.Toggle()
+    W.instance = "party"
+    GetInstanceInfo = function() return "Scholomance" end
+    ns.home = true
+    ns.ShowTab(3)
+    ns.Toggle()                       -- closed
+    ns.Toggle()                       -- and opened again, inside
+    eq(ns.selected, "SCHOLO"); eq(ns.home, false); eq(ns.TabNow(), 1)
+    ns.ShowTab(2); ns.home = true
+    ns.Toggle(); ns.Toggle()
+    eq(ns.selected, "SCHOLO", "every time"); eq(ns.home, false); eq(ns.TabNow(), 1)
+    -- an open that asks for another dungeon keeps it
+    ns.Toggle()
+    SlashCmdList.GULLIDUNGEONPREP("BRD")
+    eq(ns.selected, "BRD", "/gdj KEY wins")
+    GetInstanceInfo, W.instance = nil, "none"
+end)
+
+test("Scholomance's viewing room shares one loot pool, each boss keeps its own piece", function()
+    Fake({ level = 60 })
+    local ns = Load()
+    local own = { [10505] = 16710, [11261] = 16684, [10901] = 16705, [10507] = 16716, [10504] = 16722 }
+    local n = 0
+    for _, b in ipairs(ns.Bosses("SCHOLO")) do
+        if own[b.npc] or b.npc == 10502 then
+            n = n + 1
+            local has = {}
+            for _, l in ipairs(b.loot) do has[l.item] = true end
+            assert(has[14620] and has[18680], b.name .. " has the shared pool")
+            for npc, item in pairs(own) do
+                eq(has[item] == true, npc == b.npc, b.name .. ": only its own set piece")
+            end
+        end
+    end
+    eq(n, 6)
+end)
+
 W.finish()
