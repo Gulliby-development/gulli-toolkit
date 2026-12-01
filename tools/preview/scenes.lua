@@ -1249,6 +1249,7 @@ S.dungeonprep = {
     boss = { spec = dpSpec, margin = 70, open = function(ns) dpBosses(ns); ns.home = false; ns.selected = "GNOMER"; ns.boss = 7800; ns.modelBoss = 7800; ns.Toggle() end },
     -- A group of bosses: one row with a strip of faces (the Ring of Law, the temple's trolls).
     group = { spec = dp60, margin = 70, open = function(ns)
+        ns.NoteReal(9029); ns.NoteReal(9019)
         ns.home = false; ns.selected = os.getenv("MAPKEY") or "BRD"; ns.Toggle()
     end },
     wings = { spec = dpSpec, open = function(ns) ns.home = false; ns.selected = "SM"; ns.Toggle() end },
