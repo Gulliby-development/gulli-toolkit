@@ -32,28 +32,39 @@ end
 function ns.FontDiag()
     local out = {}
     local function say(...) out[#out + 1] = table.concat({ ... }, " ") end
-    local dir = "Interface\\AddOns\\" .. tostring(ADDON) .. "\\Media\\Fonts\\"
-    local files = { FONTS.bold, FONTS.heavy, dir .. "FiraSans-Medium.ttf", dir .. "FiraSans-Bold.ttf",
-                    "Fonts\\FRIZQT__.TTF" }
-    local test = "Interface\\AddOns\\" .. tostring(ADDON) .. "\\Art\\Fonts\\Test\\"
-    for _, n in ipairs({ "Full", "NoHint", "Names", "Plain" }) do files[#files + 1] = test .. n .. ".ttf" end
-    files[#files + 1] = "Interface\\AddOns\\EllesmereUI\\media\\fonts\\FiraSans Medium.ttf"
-    files[#files + 1] = "Interface\\AddOns\\EllesmereUI\\media\\fonts\\EUI Highway.ttf"
-    for _, file in ipairs(files) do
-        local probe = CreateFrame("Frame"):CreateFontString(nil, "OVERLAY")
-        local fine, answer = pcall(probe.SetFont, probe, file, 14, "")
-        local got = probe.GetFont and probe:GetFont()
-        say(file:match("[^\\/]+$") or file, "call", tostring(fine), "answer", tostring(answer), "now", tostring(got and (got:match("[^\\/]+$") or got)))
+    local addons = "Interface\\AddOns\\"
+    local own = addons .. tostring(ADDON) .. "\\"
+    local groups = {
+        { "eui", addons .. "EllesmereUI\\media\\fonts\\", { "FiraSans Medium.ttf", "EUI Highway.ttf" } },
+        { "plain folder", addons .. "GulliFontTest\\", { "Full.ttf", "Fira Test.ttf", "FiraSans-Medium.ttf" } },
+        { "ours", own .. "Art\\Fonts\\Test\\", { "Full.ttf", "NoHint.ttf", "Plain.ttf" } },
+        { "ours", own .. "Media\\Fonts\\", { "FiraSans-Medium.ttf" } },
+        { "game", "Fonts\\", { "FRIZQT__.TTF" } },
+    }
+    local n = 0
+    for _, g in ipairs(groups) do
+        local parts = {}
+        for _, name in ipairs(g[3]) do
+            local file = g[2] .. name
+            local probe = CreateFrame("Frame"):CreateFontString(nil, "OVERLAY")
+            local fine, answer = pcall(probe.SetFont, probe, file, 14, "")
+            local viaFont = "-"
+            if CreateFont then
+                n = n + 1
+                local okf, font = pcall(CreateFont, "GulliFontProbe" .. n .. (GetTime and math.floor(GetTime()) or ""))
+                if okf and font then
+                    local f2, a2 = pcall(font.SetFont, font, file, 14, "")
+                    viaFont = f2 and tostring(a2) or "err"
+                end
+            end
+            parts[#parts + 1] = name .. "=" .. (fine and tostring(answer) or "ERR") .. "/" .. viaFont
+        end
+        say(g[1] .. ":", table.concat(parts, ", "))
     end
     local t = CreateFrame("Frame"):CreateFontString(nil, "OVERLAY")
-    ns.DisplayFont(t, 16)
-    local a, b = t:GetFont()
-    say("title:", tostring(a), tostring(b), "family", tostring(CreateFontFamily ~= nil))
     S.SetFont(t, 13)
-    a, b = t:GetFont()
-    say("body:", tostring(a), tostring(b))
-    say("client:", tostring(GetLocale and GetLocale()), tostring(GetBuildInfo and select(1, GetBuildInfo())),
-        tostring(GetBuildInfo and select(4, GetBuildInfo())))
+    local a = t:GetFont()
+    say("body:", tostring(a and (a:match("[^\\/]+$") or a)), "client:", tostring(GetBuildInfo and select(1, GetBuildInfo())))
     return out
 end
 
