@@ -58,6 +58,7 @@ local function areaName(id)
     local name = id and id > 0 and C_Map and C_Map.GetAreaInfo and C_Map.GetAreaInfo(id)
     return (type(name) == "string" and name ~= "") and name or nil
 end
+ns.AreaName = areaName
 local function itemCount(id)
     return ((C_Item and C_Item.GetItemCount) or GetItemCount or function() return 0 end)(id) or 0
 end
@@ -137,14 +138,23 @@ function ns.DungeonDifficulty(d, level)
     return "TRIVIAL"
 end
 
+-- The wings the journal shows as dungeons of their own (owner's decision of 2026-12-01): each
+-- shares its instance's area ids, so its name is its DG_ text and the game's zone names the
+-- instance (WINGS in tools/dungeonprep/build_data.py).
+-- Wing -> the instance's English name, as an English client's GetInstanceInfo gives it.
+ns.WINGS = { LBRS = "Blackrock Spire", UBRS = "Blackrock Spire", DME = "Dire Maul", DMW = "Dire Maul",
+             DMN = "Dire Maul", STRATL = "Stratholme", STRATU = "Stratholme" }
+
 -- A game icon for each dungeon, by key.
 ns.ICONS = {
     RFC = "Spell_Fire_Fire", WC = "Spell_Nature_Sleep", DM = "INV_Pick_02", SFK = "Ability_Hunter_Pet_Wolf",
     BFD = "Spell_Frost_SummonWaterElemental", STOCKS = "INV_BannerPVP_02", GNOMER = "INV_Gizmo_02",
     RFK = "Ability_Hunter_Pet_Boar", SM = "Spell_Holy_HolyBolt", RFD = "Spell_Shadow_AnimateDead",
     ULDA = "INV_Misc_StoneTablet_05", ZF = "INV_Misc_Head_Troll_01", MARA = "Spell_Nature_ResistNature",
-    ST = "INV_Misc_Head_Dragon_Green", BRD = "Spell_Fire_Volcano", BRS = "INV_Misc_Head_Dragon_Black",
-    DIREMAUL = "INV_Crown_01", SCHOLO = "INV_Misc_Bone_HumanSkull_01", STRAT = "Spell_Shadow_RaiseDead",
+    ST = "INV_Misc_Head_Dragon_Green", BRD = "Spell_Fire_Volcano", LBRS = "Ability_Warrior_BattleShout",
+    UBRS = "INV_Misc_Head_Dragon_Black", DME = "Spell_Nature_Thorns", DMW = "INV_Misc_Book_07",
+    DMN = "INV_Crown_01", SCHOLO = "INV_Misc_Bone_HumanSkull_01", STRATL = "INV_Misc_Bandage_15",
+    STRATU = "Spell_Shadow_RaiseDead",
     THANES = "INV_Misc_Head_Dwarf_01", LORDAERON = "Ability_Creature_Disease_02", EXCAVATION = "INV_Misc_Shovel_01",
     DALARAN = "Spell_Holy_MagicalSentry", DROWNED = "INV_Misc_Idol_03", KROLDOK = "INV_Misc_Head_Orc_01",
     ALCAZ = "INV_Misc_Bandana_03", BLACKMAW = "Ability_Druid_Maul", SHAPERS = "INV_Misc_Gem_Crystal_02",
@@ -163,8 +173,10 @@ ns.ART = {
     STOCKS = { 238, "TheStockade", "StormwindStockades" }, GNOMER = { 231, "Gnomeregan" },
     RFK = { 234, "RazorfenKraul" }, SM = { 316, "ScarletMonastery" }, RFD = { 233, "RazorfenDowns" },
     ULDA = { 239, "Uldaman" }, ZF = { 241, "ZulFarrak", "ZulFarak" }, MARA = { 232, "Maraudon" },
-    ST = { 237, "SunkenTemple" }, BRD = { 228, "BlackrockDepths" }, BRS = { 229, "BlackrockSpire" },
-    DIREMAUL = { 230, "DireMaul" }, SCHOLO = { 246, "Scholomance" }, STRAT = { 236, "Stratholme" },
+    ST = { 237, "SunkenTemple" }, BRD = { 228, "BlackrockDepths" },
+    LBRS = { 229, "BlackrockSpire" }, UBRS = { 229, "BlackrockSpire" }, DME = { 230, "DireMaul" },
+    DMW = { 230, "DireMaul" }, DMN = { 230, "DireMaul" }, SCHOLO = { 246, "Scholomance" },
+    STRATL = { 236, "Stratholme" }, STRATU = { 236, "Stratholme" },
 }
 
 -- WoW Forever's own dungeons have no journal picture: ours, drawn for the addon
@@ -179,8 +191,9 @@ ns.LOADING = {
     RFC = { 131862, 0.53 }, WC = { 131882, 0.5 }, DM = { 131833, 0.49 }, SFK = { 131869, 0.55 },
     BFD = { 131823, 0.45 }, STOCKS = { 131870, 0.49 }, GNOMER = { 131841, 0.49 }, RFK = { 131865, 0.49 },
     SM = { 131852, 0.49 }, RFD = { 131864, 0.48 }, ULDA = { 131876, 0.47 }, ZF = { 131885, 0.57 },
-    MARA = { 131850, 0.49 }, ST = { 131872, 0.49 }, BRD = { 131824, 0.49 }, BRS = { 131825, 0.46 },
-    DIREMAUL = { 131835, 0.5 }, SCHOLO = { 131868, 0.51 }, STRAT = { 131871, 0.49 },
+    MARA = { 131850, 0.49 }, ST = { 131872, 0.49 }, BRD = { 131824, 0.49 }, LBRS = { 131825, 0.46 },
+    UBRS = { 131825, 0.46 }, DME = { 131835, 0.5 }, DMW = { 131835, 0.5 }, DMN = { 131835, 0.5 },
+    SCHOLO = { 131868, 0.51 }, STRATL = { 131871, 0.49 }, STRATU = { 131871, 0.49 },
     ALCAZ = { 7963734, 0.5, true }, BLACKMAW = { 7963784, 0.5, true }, DALARAN = { 7963775, 0.5, true },
     EXCAVATION = { 7963777, 0.5, true }, KROLDOK = { 7963780, 0.5, true }, LORDAERON = { 7963782, 0.5, true },
     DROWNED = { 7963741, 0.5, true }, THANES = { 7963781, 0.5, true }, SHAPERS = { 7963783, 0.5, true },
@@ -254,6 +267,8 @@ function ns.DungeonName(d)
         for _, x in ipairs(ns.Dungeons(1)) do if x.key == key then d = x break end end
     end
     if not (d and d.key) then return "" end
+    -- a wing of an instance (ns.WINGS) by its own name: the game's area names the whole instance
+    if ns.WINGS[d.key] and rawget(L, "DG_" .. d.key) then return L["DG_" .. d.key] end
     return areaName(d.areas and d.areas[1]) or rawget(L, "DG_" .. d.key) and L["DG_" .. d.key] or d.en
 end
 
@@ -1240,10 +1255,11 @@ ns.KEYS = {
     GNOMER = { 6893 },   -- Workshop Key
     ZF = { 9240 },       -- Mallet of Zul'Farrak
     BRD = { 11000 },     -- Shadowforge Key
-    BRS = { 12344 },     -- Seal of Ascension
-    DIREMAUL = { 18249 }, -- Crescent Key
+    UBRS = { 12344 },    -- Seal of Ascension
+    DMW = { 18249 },     -- Crescent Key (West and North)
+    DMN = { 18249 },
     SCHOLO = { 13704 },  -- Skeleton Key
-    STRAT = { 12382 },   -- Key to the City
+    STRATU = { 12382 },  -- Key to the City (the Service Entrance)
 }
 
 local function nameOf(id)

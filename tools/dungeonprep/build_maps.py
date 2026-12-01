@@ -18,13 +18,42 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 OUT = ROOT / "Gulli-DungeonPrep" / "MapData.lua"
 JOURNAL = ROOT / "Gulli-DungeonPrep" / "JournalData.lua"
 
-# our dungeon key -> (ForeverDungeonRoutes key, its floor map ids in our floor order)
+# our dungeon key -> [(ForeverDungeonRoutes key, its floor map ids)], the parts in our floor order:
+# a dungeon of several wings (Scarlet Monastery, Dire Maul, Blackrock Spire) has one part per wing
 MAPS = {
-    "DM": ("deadmines", [291, 292]),
-    "RFC": ("ragefire", [213]),
-    "THANES": ("hallofthanes", [1030651]),
-    "LORDAERON": ("ruinsoflordaeron", [1029991]),
-    "BLACKMAW": ("blackmawhold", [1029741, 1029742, 1029743, 1029744, 1029745, 1029746]),
+    "RFC": [("ragefire", [213])],
+    "WC": [("wailingcaverns", [279])],
+    "DM": [("deadmines", [291, 292])],
+    "SFK": [("shadowfang", [310, 311, 316, 312, 313, 314, 315])],
+    "BFD": [("blackfathom", [221, 222, 223])],
+    "STOCKS": [("stockade", [225])],
+    "GNOMER": [("gnomeregan", [226, 227, 228, 229])],
+    "RFK": [("razorfenkraul", [301])],
+    "SM": [("sm_graveyard", [302]), ("sm_library", [303]), ("sm_armory", [304]), ("sm_cathedral", [305])],
+    "RFD": [("razorfendowns", [300])],
+    "ULDA": [("uldaman", [230, 231])],
+    "ZF": [("zulfarrak", [219])],
+    "MARA": [("maraudon", [280, 281])],
+    "ST": [("sunkentemple", [220])],
+    "BRD": [("blackrockdepths", [242, 243])],
+    "LBRS": [("lowerblackrock", [253, 252, 251, 250, 254, 255])],
+    "UBRS": [("upperblackrock", [1002295, 1002296, 1002297])],
+    "DME": [("diremaul_east", [239, 240])],
+    "DMN": [("diremaul_north", [235])],
+    "DMW": [("diremaul_west", [236, 237, 238])],
+    "SCHOLO": [("scholomance", [306, 307, 308, 309])],
+    # one ForeverDungeonRoutes key with a route per side: "key@side" reads the route "default:<side>"
+    "STRATL": [("stratholme@living", [317])],
+    "STRATU": [("stratholme@undead", [318])],
+    "THANES": [("hallofthanes", [1030651])],
+    "LORDAERON": [("ruinsoflordaeron", [1029991])],
+    "EXCAVATION": [("excavationsite", [1029981])],
+    "DALARAN": [("dalaran", [1029591])],
+    "DROWNED": [("drownedcity", [1029701, 1029702])],
+    "KROLDOK": [("kroldok", [1030391])],
+    "ALCAZ": [("alcazprison", [1029941, 1029942])],
+    "BLACKMAW": [("blackmawhold", [1029741, 1029742, 1029743, 1029744, 1029745, 1029746])],
+    "SHAPERS": [("shapersterrace", [1030011])],
 }
 # where each floor's name goes, on the name scroll of its drawing: x, y and the room for the
 # name, 0..1 of the frame; maps.py draws a scroll there when the drawing has none. Keep it clear
@@ -34,10 +63,53 @@ LABELS = {
     "RFC": [(0.32, 0.098, 0.24)],
     "THANES": [(0.79, 0.9, 0.27)],
     "LORDAERON": [(0.5, 0.11, 0.27)],  # outdoor: the top, clear of the strip
+    "WC": [(0.71, 0.1, 0.26)],
+    "SFK": [(0.51, 0.085, 0.25), (0.51, 0.92, 0.25), (0.51, 0.085, 0.25), (0.51, 0.085, 0.25), (0.5, 0.075, 0.25),
+            (0.5, 0.075, 0.25), (0.5, 0.075, 0.25)],
+    "BFD": [(0.5, 0.065, 0.24), (0.5, 0.07, 0.3), (0.5, 0.07, 0.3)],
+    "STOCKS": [(0.51, 0.065, 0.2)],
+    "GNOMER": [(0.46, 0.065, 0.2), (0.49, 0.065, 0.22), (0.49, 0.065, 0.22), (0.5, 0.065, 0.3)],
+    "RFK": [(0.5, 0.065, 0.25)],
+    "SM": [(0.5, 0.075, 0.25), (0.38, 0.07, 0.28), (0.4, 0.075, 0.22), (0.5, 0.07, 0.25)],
+    "RFD": [(0.58, 0.065, 0.3)],
+    "ULDA": [(0.76, 0.11, 0.2), (0.73, 0.11, 0.22)],
+    "ZF": [(0.8, 0.88, 0.27)],
+    "MARA": [(0.67, 0.06, 0.17), (0.54, 0.06, 0.2)],
+    "ST": [(0.5, 0.065, 0.25)],
+    "BRD": [(0.53, 0.07, 0.3), (0.29, 0.075, 0.22)],
+    "LBRS": [(0.5, 0.06, 0.25), (0.51, 0.06, 0.27), (0.5, 0.06, 0.25), (0.5, 0.05, 0.3), (0.51, 0.05, 0.3), (0.51, 0.05, 0.3)],
+    "UBRS": [(0.5, 0.9, 0.27), (0.5, 0.9, 0.27), (0.4, 0.9, 0.27)],
+    "DME": [(0.72, 0.07, 0.28), (0.46, 0.07, 0.28)],
+    "DMN": [(0.63, 0.075, 0.28)],
+    "DMW": [(0.45, 0.055, 0.2), (0.45, 0.05, 0.2), (0.53, 0.91, 0.28)],
+    "SCHOLO": [(0.5, 0.06, 0.25), (0.74, 0.9, 0.28), (0.42, 0.06, 0.24), (0.36, 0.085, 0.25)],
+    "STRATL": [(0.5, 0.075, 0.2)],
+    "STRATU": [(0.22, 0.875, 0.22)],
+    "EXCAVATION": [(0.5, 0.11, 0.27)],  # outdoor
+    "DALARAN": [(0.5, 0.11, 0.27)],  # outdoor
+    "DROWNED": [(0.5, 0.11, 0.27), (0.75, 0.1, 0.27)],
+    "KROLDOK": [(0.5, 0.11, 0.27)],  # outdoor
+    "ALCAZ": [(0.75, 0.9, 0.27), (0.79, 0.9, 0.27)],
+    "SHAPERS": [(0.5, 0.11, 0.27)],  # outdoor
     "BLACKMAW": [(0.5, 0.11, 0.27)] + [(0.79, 0.9, 0.27)] * 3 + [(0.84, 0.9, 0.27), (0.79, 0.9, 0.27)],
 }
 # a boss ForeverDungeonRoutes names otherwise than the game (its note says "Called X in the game")
-ALIASES = {"Infurnus": "Magmatus", "The Butcher": "The Baron"}
+ALIASES = {"Infurnus": "Magmatus", "The Butcher": "The Baron",
+           # one spot for an event or a pair, named by the journal's boss of it
+           "Ring of Law": "High Justice Grimstone", "Warder Stilgiss & Verek": "Warder Stilgiss",
+           "Spirestone Battle Lord, Spirestone Lord Magus": "Spirestone Battle Lord", "The Lost Dwarves": "Baelog",
+           "Balnazzar": "Grand Crusader Dathrohan",
+           # another spelling
+           "Lord Alexei Barov": "Lord Alexi Barov", "Handler Ashka": "War Handler Ashka", "Overseer Mugg": "Overlord Mugg"}
+# a spot of ForeverDungeonRoutes that is no boss of the journal (a group of rares in one spot, ...)
+SKIP = {"Razorfen Spearhide", "The Vault", "Bijou", "Old Ironbark", "Knot Thimblejack", "Lady Illucia Barov",
+        "Highland Horror", "Mana Elemental", "Pyromancer Braxton", "Deathless Guardians", "Tunk", "Zalfan Moonshadow",
+        "Commander Folkar", "Ravasaur Hunters", "King Op"}
+MISSING = []
+sys.path.insert(0, str(ROOT / "tools" / "questcleaner"))
+sys.path.insert(0, str(ROOT / "tools" / "dungeonprep"))
+from build_data import DUNGEONS, WINGS  # noqa: E402
+WING_NAMES = {k: name for k, _, name, _, _ in DUNGEONS if k in WINGS}
 
 
 def journal_npcs(key):
@@ -49,11 +121,22 @@ def journal_npcs(key):
 
 
 def route_block(src, fdr_key):
+    fdr_key, _, side = fdr_key.partition("@")
     start = src.find('DR.DefaultRoutes["%s"]' % fdr_key)
     if start < 0:
         sys.exit("no route for " + fdr_key)
     end = src.find("\nDR.DefaultRoutes[", start + 10)
-    return src[start:end if end > 0 else len(src)]
+    block = src[start:end if end > 0 else len(src)]
+    # a dungeon with several routes (Maraudon's purple and orange side): the first is the default one
+    if side:
+        at = block.find('\n  id = "default:%s"' % side)
+        if at < 0:
+            sys.exit("no route %s of %s" % (side, fdr_key))
+        nxt = block.find("\n  id = ", at + 1)
+        return block[:block.find("\n  id = ")] + block[at:nxt if nxt > 0 else len(block)]
+    first = block.find("\n  id = ")
+    second = block.find("\n  id = ", first + 1) if first > 0 else -1
+    return block[:second] if second > 0 else block
 
 
 def nums(s):
@@ -71,7 +154,8 @@ GAME_MAPS = 1000000  # a floor id from here on is ForeverDungeonRoutes' own: the
 
 def floor_names(pictures, floor):
     """The floor's name in every language, from ForeverDungeonRoutes' Data/Pictures.lua."""
-    m = re.search(r"DR\.Floors\[%d\] = \{([^\n]*)" % floor, pictures)
+    m = re.search(r"DR\.Floors\[%d\] = \{([^\n]*)" % floor, pictures) or re.search(
+        r"\[%d\] = \{ (name[^\n]*)" % floor, pictures)
     if not m:
         sys.exit("no name for floor %d" % floor)
     names = {}
@@ -93,29 +177,35 @@ def dungeon_name(dungeons, fdr_key):
     return m.group(1)
 
 
-def build(fdr_src, key, fdr_key, floors, pictures="", dungeons=""):
-    block = route_block(fdr_src, fdr_key)
+def build(fdr_src, key, parts, pictures="", dungeons=""):
     npcs = journal_npcs(key)
+    floors = [f for _, fl in parts for f in fl]
     paths, stops = [], []
-    for m in re.finditer(r'\{kind="(main|side)", floor=(\d+)[^{]*?pts=\{([^}]*)\}\}', block):
-        floor = int(m.group(2))
-        if floor in floors:
-            paths.append((m.group(1), floors.index(floor) + 1, nums(m.group(3))))
-    for m in re.finditer(r'\{kind="(\w+)", floor=(\d+), x=([\d.]+), y=([\d.]+), name="([^"]+)"([^\n]*)', block):
-        kind, floor, name = m.group(1), int(m.group(2)), m.group(5)
-        if floor not in floors:
-            continue
-        npc = npcs.get(ALIASES.get(name, name))
-        if not npc:
-            sys.exit("%s: %s is not a boss of D.boss.%s" % (fdr_key, name, key))
-        e = re.search(r"encounters=\{(\d+)", m.group(6))
-        enc = int(e.group(1)) if e else 0
-        stops.append((kind, floors.index(floor) + 1, round(float(m.group(3)), 4), round(float(m.group(4)), 4), npc, enc, name))
+    for fdr_key, part in parts:
+        block = route_block(fdr_src, fdr_key)
+        for m in re.finditer(r'\{kind="(main|side)", floor=(\d+)[^{]*?pts=\{([^}]*)\}\}', block):
+            floor = int(m.group(2))
+            if floor in part:
+                paths.append((m.group(1), floors.index(floor) + 1, nums(m.group(3))))
+        for m in re.finditer(r'\{kind="(\w+)", floor=(\d+), x=([\d.]+), y=([\d.]+), name="([^"]+)"([^\n]*)', block):
+            kind, floor, name = m.group(1), int(m.group(2)), m.group(5)
+            if floor not in part:
+                continue
+            npc = npcs.get(ALIASES.get(name, name))
+            if not npc:
+                if name not in SKIP:
+                    MISSING.append("%s: %s is not a boss of D.boss.%s" % (fdr_key, name, key))
+                continue
+            e = re.search(r"encounters=\{(\d+)", m.group(6))
+            enc = int(e.group(1)) if e else 0
+            stops.append((kind, floors.index(floor) + 1, round(float(m.group(3)), 4), round(float(m.group(4)), 4), npc, enc, name))
     lines = ["%s = {" % key, "  floors = %d," % len(floors), "  maps = %s," % lua_list([f if f < GAME_MAPS else 0 for f in floors]),
              "  labels = { %s }," % ", ".join(lua_list(xy) for xy in LABELS[key])]
     if len(floors) == 1 and dungeons:
         # one floor: its scroll names the dungeon, in English (owner's decision of 2026-11-29)
-        lines.append("  title = %s," % lua_str(dungeon_name(dungeons, fdr_key)))
+        # a wing of WINGS by its own name: ForeverDungeonRoutes names the whole instance
+        name = WING_NAMES.get(key) or dungeon_name(dungeons, parts[0][0].partition("@")[0])
+        lines.append("  title = %s," % lua_str(name))
     if any(f >= GAME_MAPS for f in floors):
         rows = []
         for f in floors:
@@ -139,7 +229,9 @@ def main():
         sys.exit(__doc__)
     fdr = pathlib.Path(sys.argv[1]) / "ForeverDungeonRoutes" / "Data" / "DefaultRoutes.lua"
     src = fdr.read_text(encoding="utf-8")
-    pictures = (fdr.parent / "Pictures.lua").read_text(encoding="utf-8")
+    # the floors ForeverDungeonRoutes drew itself are in Pictures.lua, the rebuilt ones (Upper
+    # Blackrock Spire) in Floors.lua
+    pictures = (fdr.parent / "Pictures.lua").read_text(encoding="utf-8") + (fdr.parent / "Floors.lua").read_text(encoding="utf-8")
     dungeons = (fdr.parent / "Dungeons.lua").read_text(encoding="utf-8")
     out = [
         "-- Generated by tools/dungeonprep/build_maps.py from ForeverDungeonRoutes (Checkov23, MIT). Do not edit.",
@@ -154,9 +246,11 @@ def main():
         "--   of a group, floor by floor, and where each boss stands, as 0..1 of the floor's map.",
         "D.map = {",
     ]
-    for key, (fdr_key, floors) in MAPS.items():
-        out += build(src, key, fdr_key, floors, pictures, dungeons)
+    for key, parts in MAPS.items():
+        out += build(src, key, parts, pictures, dungeons)
     out.append("}")
+    if MISSING:
+        sys.exit("\n".join(MISSING) + "\n(add them to ALIASES or SKIP)")
     OUT.write_text("\n".join(out) + "\n", encoding="utf-8", newline="\n")
     print(OUT.relative_to(ROOT))
 

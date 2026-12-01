@@ -46,7 +46,7 @@ WALK = os.path.join(HERE, "att-walk.json")
 OUT = os.path.join(HERE, "..", "..", "Gulli-DungeonPrep", "JournalData.lua")
 sys.path.insert(0, HERE)
 import att  # noqa: E402
-from build_data import ATT_FILES, DUNGEONS  # noqa: E402
+from build_data import ATT_FILES, DUNGEONS, WINGS, inst  # noqa: E402
 
 def as_int(v):
     try:
@@ -266,9 +266,10 @@ def build(snapshot, walk=None):
     ]
     missing, walked, zones = [], [], []
     for key in known:
-        d = data.get(key) or {}
+        # A wing of WINGS reads its instance's page and ATT file and keeps its own bosses.
+        d = data.get(inst(key)) or {}
         own = {as_int(z.get("id")) for z in d.get("zoneDrops") or []}
-        w = walk.get(key) or {}
+        w = walk.get(inst(key)) or {}
         place = {npc: (n, wing) for n, (npc, wing) in enumerate(w.get("order") or [])}
         bosses = [b for b in d.get("bosses") or [] if as_int(b.get("id")) > 0 and is_boss(b, own)
                   and as_int(b.get("id")) not in SKIP]
@@ -323,6 +324,10 @@ def build(snapshot, walk=None):
                 (rares if rare else bosses).append(att_boss(npc, name, [], rare))
         bosses.sort(key=by_walk)
         rares.sort(key=by_walk)
+        every = bosses + rares  # the whole instance's, for the zone drops
+        if key in WINGS:
+            bosses = [b for b in bosses if wing_of(b) in ("", WINGS[key][1])]
+            rares = [b for b in rares if wing_of(b) in ("", WINGS[key][1])]
         def att_of(b):
             return att_loot.get(str(as_int(b.get("id")))) or []
         rows = [boss_row(b, False, own, wing_of(b), att_of(b)) for b in bosses]
@@ -337,11 +342,11 @@ def build(snapshot, walk=None):
                 str(b.get("name")) for b in bosses if as_int(b.get("id")) not in place)))
         # What the ordinary mobs drop: zone drops no boss or rare has.
         listed = set()
-        for b in bosses + rares:
+        for b in every:
             listed.update(as_int(x.get("id")) for x in b.get("drops") or [] if keep_drop(x, own))
             listed.update(as_int(x.get("id")) for x in b.get("att") or [])
             listed.update(as_int(i) for i in att_loot.get(str(as_int(b.get("id")))) or [])
-        named = {as_int(b.get("id")) for b in bosses + rares}
+        named = {as_int(b.get("id")) for b in every}
         zone, got = [], set()
         for z in d.get("zoneDrops") or []:
             zid = as_int(z.get("id"))
@@ -365,7 +370,7 @@ def build(snapshot, walk=None):
     lines.append("D.zone = {")
     lines.extend(zones)
     lines.append("}")
-    unknown = sorted(set(data) - set(known))
+    unknown = sorted(set(data) - {inst(k) for k in known})
     return "\n".join(lines) + "\n", missing, unknown
 
 

@@ -244,10 +244,14 @@ end
 -- way changes floor: { x, y, to }, `door` for the entrance, `to` nil there), map (the game's uiMapID
 -- of the floor) and label (where its name goes on the drawing).
 
--- The floor to show first: the one with the next boss, else the first.
+-- The floor to show first.
 function ns.MapFloor(view)
+    -- The map opens on the first floor (owner's request of 2026-12-01: never on the floor of
+    -- the next boss), or on the floor the player stands on while in that dungeon.
+    local MAP = C_Map or {}
+    local here = MAP.GetBestMapForUnit and MAP.GetBestMapForUnit("player")
     for f, v in ipairs(view or {}) do
-        for _, s in ipairs(v.stops) do if s.state == "next" then return f end end
+        if here and v.map and v.map ~= 0 and v.map == here then return f end
     end
     return 1
 end
@@ -270,11 +274,38 @@ ns.MAP_PIC_W, ns.MAP_PIC_H = 2048, 1024
 -- game map's frame: the whole-floor view shows all of it (owner's request of 2026-11-29: the
 -- whole picture, not only the way).
 ns.MAP_EXTENT = {
-    DM = { { 0.1783, 0.0359, 0.7152, 0.9341 }, { 0.0406, 0.0609, 0.8902, 0.9182 } },
-    RFC = { { 0.0466, 0.0379, 0.7691, 0.9401 } },
-    THANES = { { 0.2402, 0.0040, 0.8031, 0.9441 } },
-    LORDAERON = { { 0.0027, 0.0040, 0.9973, 0.9960 } },
+    ALCAZ = { { 0.0938, 0.0000, 0.7898, 0.9172 }, { 0.0885, 0.2216, 0.7731, 0.8683 } },
+    BFD = { { 0.1643, 0.0928, 0.6820, 0.9561 }, { 0.2761, 0.0439, 0.7478, 0.9082 }, { 0.2236, 0.1537, 0.7046, 0.9760 } },
     BLACKMAW = { { 0.0027, 0.0040, 0.9973, 0.9960 }, { 0.1244, 0.1627, 0.8370, 0.8074 }, { 0.0732, 0.1637, 0.4790, 0.9421 }, { 0.3267, 0.1257, 0.8164, 0.9082 }, { 0.3273, 0.1946, 0.6926, 0.9960 }, { 0.3200, 0.1667, 0.7844, 0.7675 } },
+    BRD = { { 0.1836, 0.0469, 0.7498, 0.9561 }, { 0.3307, 0.0389, 0.7585, 0.9561 } },
+    LBRS = { { 0.2382, 0.0409, 0.6900, 0.9132 }, { 0.2116, 0.0289, 0.7977, 0.9102 }, { 0.2335, 0.0938, 0.6880, 0.9092 }, { 0.2309, 0.0928, 0.6906, 0.9132 }, { 0.2335, 0.0309, 0.7645, 0.8902 }, { 0.2621, 0.0349, 0.6873, 0.9112 } },
+    UBRS = { { 0.2881, 0.1048, 0.4258, 0.3373 }, { 0.2655, 0.2106, 0.4012, 0.5210 }, { 0.2774, 0.0000, 0.6727, 0.5589 } },
+    DALARAN = { { 0.0000, 0.0000, 1.0000, 1.0000 } },
+    DME = { { 0.0446, 0.1547, 0.9800, 0.9142 }, { 0.2362, 0.0868, 0.7478, 0.9661 } },
+    DMN = { { 0.2089, 0.1507, 0.8097, 0.9541 } },
+    DMW = { { 0.1171, 0.1257, 0.9654, 0.9301 }, { 0.2508, 0.0349, 0.6394, 0.9301 }, { 0.1018, 0.0649, 0.8776, 0.9521 } },
+    DM = { { 0.1783, 0.0359, 0.7152, 0.9341 }, { 0.0406, 0.0609, 0.8902, 0.9182 } },
+    DROWNED = { { 0.0000, 0.0000, 1.0000, 1.0000 }, { 0.2741, 0.0958, 0.7325, 0.8663 } },
+    EXCAVATION = { { 0.0000, 0.0000, 1.0000, 1.0000 } },
+    GNOMER = { { 0.3174, 0.1078, 0.7671, 0.9112 }, { 0.0892, 0.2854, 0.8696, 0.9251 }, { 0.1750, 0.0309, 0.8862, 0.9122 }, { 0.2156, 0.1407, 0.7458, 0.9182 } },
+    KROLDOK = { { 0.0000, 0.0000, 1.0000, 1.0000 } },
+    LORDAERON = { { 0.0027, 0.0040, 0.9973, 0.9960 } },
+    MARA = { { 0.1371, 0.0549, 0.7858, 0.9571 }, { 0.0892, 0.0100, 0.6234, 0.9810 } },
+    RFC = { { 0.0466, 0.0379, 0.7691, 0.9401 } },
+    RFD = { { 0.1870, 0.0299, 0.9494, 0.8683 } },
+    RFK = { { 0.0253, 0.2166, 0.9242, 0.9072 } },
+    SCHOLO = { { 0.2136, 0.3144, 0.8689, 0.7655 }, { 0.2389, 0.0469, 0.8975, 0.9591 }, { 0.2176, 0.0359, 0.9707, 0.9311 }, { 0.1623, 0.0359, 0.8516, 0.9750 } },
+    SFK = { { 0.0592, 0.2804, 0.7425, 0.9541 }, { 0.2382, 0.0749, 0.7858, 0.9731 }, { 0.2116, 0.0349, 0.7851, 0.9611 }, { 0.3067, 0.0359, 0.7492, 0.9671 }, { 0.3081, 0.0399, 0.7132, 0.9431 }, { 0.3074, 0.0240, 0.7132, 0.8373 }, { 0.3100, 0.0439, 0.8377, 0.9571 } },
+    SHAPERS = { { 0.0000, 0.0000, 1.0000, 1.0000 } },
+    SM = { { 0.1969, 0.0379, 0.8177, 0.8343 }, { 0.1297, 0.1028, 0.9115, 0.9212 }, { 0.2362, 0.0329, 0.8310, 0.9641 }, { 0.3912, 0.2016, 0.5921, 0.9032 } },
+    ST = { { 0.1843, 0.0309, 0.8377, 0.9641 } },
+    STOCKS = { { 0.0985, 0.0908, 0.9069, 0.9172 } },
+    STRATL = { { 0.0532, 0.0439, 0.9388, 0.9072 } },
+    STRATU = { { 0.0399, 0.0329, 0.8377, 0.9431 } },
+    THANES = { { 0.2402, 0.0040, 0.8031, 0.9441 } },
+    ULDA = { { 0.1949, 0.0259, 0.6760, 0.9631 }, { 0.4478, 0.2745, 0.7259, 0.7056 } },
+    WC = { { 0.0532, 0.0629, 0.8124, 0.9301 } },
+    ZF = { { 0.2009, 0.1257, 0.6673, 0.9591 } },
 }
 -- Every floor has its ring: the floor is laid smaller in the middle of the texture and Codex
 -- drew the place on all round it to the texture's edges (tools/dungeonprep/ring.py, maps.py),
@@ -495,15 +526,36 @@ function ns.MapClick(view, npc)
     if ns.mapSel and ns.mapSel == npc then return "page" end
     ns.mapSel, ns.mapFree = npc, nil
     for f, v in ipairs(view or {}) do
-        for _, s in ipairs(v.stops) do if s.npc == npc then ns.mapFloor = f end end
+        for _, s in ipairs(v.stops) do if s.npc == npc then ns.MapGoFloor(f) end end
     end
     return "show"
 end
 
 -- A floor tab of the strip, or "Whole floor": the whole floor again, nothing picked.
 function ns.MapShowFloor(f)
-    if f then ns.mapFloor = f end
+    ns.MapGoFloor(f)
     ns.mapSel, ns.mapFree = nil, nil
+end
+
+-- Another floor shows: the one left is where the player came from (owner's request of
+-- 2026-12-01: no route on the map, only a mark of where the player came onto the floor).
+function ns.MapGoFloor(f)
+    if f and f ~= ns.mapFloor then ns.mapCameFrom, ns.mapFloor = ns.mapFloor, f end
+end
+
+-- Where the player came onto floor f, on a map of several floors (nil on one floor): the way
+-- to the floor shown before it, else the entrance, else the way down from the floor above.
+function ns.MapCameFrom(view, f)
+    local v = view and #view > 1 and view[f]
+    if not v then return nil end
+    local from = ns.mapCameFrom
+    if from and from ~= f then
+        for _, l in ipairs(v.links) do if l.to == from then return l end end
+    end
+    for _, l in ipairs(v.links) do if l.door then return l end end
+    for _, l in ipairs(v.links) do if v.up and l.to == v.up then return l end end
+    for _, l in ipairs(v.links) do if l.to and l.to < f then return l end end
+    return nil
 end
 
 -- The boss strip over the bottom of the map: one pill per floor, its tab first, then the

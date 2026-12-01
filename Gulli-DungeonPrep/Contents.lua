@@ -16,8 +16,8 @@ ns.REAL_LEVEL = 60
 ns.REAL_BOSS_MIN = 52
 ns.REAL_CURRENCY = 3469
 ns.REAL_ICON = "Interface\\Icons\\INV_Misc_Coin_19"
-ns.REAL_DUNGEONS = { ST = true, BRD = true, BRS = true, DIREMAUL = true, BLACKMAW = true,
-                     STRAT = true, SCHOLO = true, SHAPERS = true }
+ns.REAL_DUNGEONS = { ST = true, BRD = true, LBRS = true, UBRS = true, DME = true, DMW = true, DMN = true,
+                     BLACKMAW = true, STRATL = true, STRATU = true, SCHOLO = true, SHAPERS = true }
 -- Rows of the title page's block, and of the dungeons a contents group may list.
 ns.PAGE_ROWS = 6
 
