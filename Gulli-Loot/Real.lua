@@ -13,7 +13,7 @@ local S = ns.Skin
 ns.REAL_CURRENCY = 3469
 ns.REAL_CAP = 250          -- the cap players report, when the game gives none
 ns.REAL_LEVEL = 60         -- the character's level the Real drops at
-ns.REAL_BOSS_MIN = 52      -- a boss below this level never drops one (owner, 2026-11-30)
+ns.REAL_BOSS_MIN = 52      -- a fight with no boss the game names: one below this level never drops one
 ns.REAL_WAIT = 300         -- the icon goes after this long when no Real came
 ns.REAL_ICON = "Interface\\Icons\\INV_Misc_Coin_19"
 -- Dungeons that drop it, by the instance id of GetInstanceInfo: Sunken Temple (109) and up
@@ -21,6 +21,30 @@ ns.REAL_ICON = "Interface\\Icons\\INV_Misc_Coin_19"
 ns.REAL_DUNGEONS = { [109] = true, [230] = true, [229] = true, [429] = true, [289] = true, [329] = true }
 -- WoW Forever's own dungeons by their English name, until a Real there gives their id.
 ns.REAL_NAMES = { ["Blackmaw Hold"] = true, ["Shaper's Terrace"] = true }
+-- The bosses that give one, by npc id: Wowhead WoW Forever's "Dropped by" list of the currency
+-- (2026-12-01), which Method's per-dungeon table matches, whatever their level (Atal'alarion is
+-- 50; Gerstahn, the Dire Maul North guards and the Shaper's Terrace minibosses give none). With the
+-- npc of the fight the encounter is (the Avatar of Hakkar, Izha'Rel) and the arena of Blackrock
+-- Depths, which gives one (owner's word; no source lists it). Dungeon Journal's REAL_BOSSES is the same list.
+ns.REAL_BOSSES = {}
+for _, npc in ipairs({
+    -- Sunken Temple
+    8580, 5710, 5721, 5719, 8440, 8443, 5709,
+    -- Blackrock Depths, the arena too
+    9056, 9017, 9016, 9033, 8983, 9537, 9502, 9156, 9938, 9019, 9027, 9028, 9029, 9030, 9031, 9032,
+    -- Lower and Upper Blackrock Spire
+    9196, 9236, 9237, 10596, 10584, 10220, 10268, 9568, 9816, 10429, 10430, 10363,
+    -- Dire Maul: East, North, West
+    14354, 11490, 13280, 14327, 11492, 11501, 11489, 11487, 11488, 11496, 11486,
+    -- Scholomance
+    10506, 10503, 11622, 10433, 10432, 10508, 10505, 11261, 10901, 10507, 10504, 10502, 1853,
+    -- Stratholme: Living, Undead
+    10516, 10808, 11032, 11143, 11058, 10997, 10811, 10812, 10437, 10436, 10438, 10435, 10439, 10440,
+    -- Blackmaw Hold
+    247206, 247198, 247195, 247209, 247207, 247231, 247234,
+    -- The Shaper's Terrace
+    253201, 261813, 261812, 262127, 253214, 261811, 261809,
+}) do ns.REAL_BOSSES[npc] = true end
 
 local frame, icon, caption
 local moving
@@ -70,6 +94,21 @@ function ns.RealBossLevel()
         end
     end
     return best
+end
+
+-- Whether the bosses seen in a fight give a Real: true when one of them is listed, false when
+-- none is, nil when the game named no boss (then the level decides).
+function ns.RealListed(guids)
+    local any = false
+    for g in pairs(guids or {}) do
+        local id = tonumber(type(g) == "string" and g:match("^%a+%-%d+%-%d+%-%d+%-%d+%-(%d+)") or nil)
+        if id then
+            if ns.REAL_BOSSES[id] then return true end
+            any = true
+        end
+    end
+    if any then return false end
+    return nil
 end
 
 function ns.RealBossCounts(level)
@@ -222,7 +261,9 @@ function ns.OnRealEvent(event, a1, _, _, _, a5, ...)
         local before = fight and fight.id == a1 and fight.qty or nil
         local guids = bossGuids(fight and fight.id == a1 and fight.guids or {})
         fight = nil
-        if a5 ~= 1 or hidden[a1] or not ns.RealWanted(a1, level) then return end
+        local listed = ns.RealListed(guids)
+        if listed then level = -1 end
+        if a5 ~= 1 or hidden[a1] or listed == false or not ns.RealWanted(a1, level) then return end
         hidden[a1] = true
         local _, _, _, _, _, _, _, inst = GetInstanceInfo()
         if #pending == 0 then baseQty = before or ns.RealCount() end
