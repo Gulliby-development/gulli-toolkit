@@ -105,7 +105,7 @@ LEVELS = {
 # NPCs) stays out; a boss of the order the journal misses gets its level here.
 CLASSIC = {
     # Scholomance: the bosses of the Viewing Room ring before Gandling, and Darkreaver
-    10505: 60, 11261: 60, 10507: 60, 10504: 60, 14516: 62,
+    10505: 60, 11261: 60, 10507: 60, 10504: 60, 10502: 60, 14516: 62,
     12876: 28,                                  # Blackfathom Deeps: Baron Aquanis
     10096: 59, 16059: 60, 9476: 60, 9039: 58,   # Blackrock Depths: Grimstone, Theldren, Doomgrip, Doom'rel
     10264: 60,                                  # Blackrock Spire: Solakar Flamewreath

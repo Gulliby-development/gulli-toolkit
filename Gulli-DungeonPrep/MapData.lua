@@ -477,6 +477,7 @@ SCHOLO = {
     { "boss", 3, 0.7266, 0.7072, 10505, 2803 }, -- Instructor Malicia
     { "boss", 4, 0.6748, 0.4861, 10507, 2812 }, -- The Ravenian
     { "boss", 4, 0.792, 0.3016, 10504, 2807 }, -- Lord Alexei Barov
+    { "boss", 4, 0.6729, 0.1537, 10502, 2806 }, -- Lady Illucia Barov
     { "boss", 4, 0.6914, 0.2928, 1853, 2801 }, -- Darkmaster Gandling
   },
 },
@@ -606,6 +607,7 @@ DROWNED = {
     { "rare", 1, 0.6016, 0.6164, 264177, 0 }, -- Gill
     { "boss", 1, 0.5146, 0.7057, 258924, 3475 }, -- Var'Taka
     { "optional", 2, 0.6719, 0.5578, 263886, 3511 }, -- Primeval Elemental
+    { "rare", 1, 0.5156, 0.347, 260468, 0 }, -- Pyromancer Braxton
     { "boss", 1, 0.5449, 0.3602, 260042, 3476 }, -- Captain Dreadrise
     { "boss", 1, 0.2002, 0.5051, 260243, 3479 }, -- Min'loth the Serpent
   },

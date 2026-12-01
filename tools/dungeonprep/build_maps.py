@@ -103,10 +103,11 @@ ALIASES = {"Infurnus": "Magmatus", "The Butcher": "The Baron",
            "Spirestone Battle Lord, Spirestone Lord Magus": "Spirestone Battle Lord", "The Lost Dwarves": "Baelog",
            "Balnazzar": "Grand Crusader Dathrohan",
            # another spelling
-           "Lord Alexei Barov": "Lord Alexi Barov", "Handler Ashka": "War Handler Ashka", "Overseer Mugg": "Overlord Mugg"}
+           "Lord Alexei Barov": "Lord Alexi Barov", "Handler Ashka": "War Handler Ashka", "Overseer Mugg": "Overlord Mugg",
+           "Pyromancer Braxton": "\"Pyromancer\" Braxton"}
 # a spot of ForeverDungeonRoutes that is no boss of the journal (a group of rares in one spot, ...)
-SKIP = {"Razorfen Spearhide", "The Vault", "Bijou", "Old Ironbark", "Knot Thimblejack", "Lady Illucia Barov",
-        "Highland Horror", "Mana Elemental", "Pyromancer Braxton", "Deathless Guardians", "Tunk", "Zalfan Moonshadow",
+SKIP = {"Razorfen Spearhide", "The Vault", "Bijou", "Old Ironbark", "Knot Thimblejack",
+        "Highland Horror", "Mana Elemental", "Deathless Guardians", "Tunk", "Zalfan Moonshadow",
         "Commander Folkar", "Ravasaur Hunters", "King Op"}
 MISSING = []
 sys.path.insert(0, str(ROOT / "tools" / "questcleaner"))
@@ -120,7 +121,9 @@ def journal_npcs(key):
     block = re.search(r"\n%s = \{\n(.*?)\n\},\n" % re.escape(key), text, re.S)
     if not block:
         sys.exit("no D.boss entry for " + key)
-    return {m.group(2): int(m.group(1)) for m in re.finditer(r'^\{(\d+),"([^"]*)"', block.group(1), re.M)}
+    # a name may hold an escaped quote ("Pyromancer" Braxton)
+    return {m.group(2).replace('\\"', '"'): int(m.group(1))
+            for m in re.finditer(r'^\{(\d+),"((?:[^"\\]|\\.)*)"', block.group(1), re.M)}
 
 
 def route_block(src, fdr_key):
