@@ -36,10 +36,10 @@ function ns.FontDiag()
     local own = addons .. tostring(ADDON) .. "\\"
     local groups = {
         { "eui", addons .. "EllesmereUI\\media\\fonts\\", { "FiraSans Medium.ttf", "EUI Highway.ttf" } },
-        { "plain folder", addons .. "GulliFontTest\\", { "Full.ttf", "Fira Test.ttf", "FiraSans-Medium.ttf" } },
-        { "ours", own .. "Art\\Fonts\\Test\\", { "Full.ttf", "NoHint.ttf", "Plain.ttf" } },
-        { "ours", own .. "Media\\Fonts\\", { "FiraSans-Medium.ttf" } },
-        { "game", "Fonts\\", { "FRIZQT__.TTF" } },
+        { "w", own .. "Art\\Fonts\\Test\\", { "W400.ttf", "W400n.ttf", "W700.ttf", "W700b.ttf", "X700b.ttf" } },
+        { "fira", own .. "Media\\Fonts\\", { "FiraSans-Medium.ttf", "FiraSans-Bold.ttf" } },
+        { "aleg", own .. "Art\\Fonts\\", { "AlegreyaSC-Bold.ttf", "AlegreyaSC-ExtraBold.ttf" } },
+        { "game", "Fonts\\", { "FRIZQT__.TTF", "ARIALN.TTF", "NoSuch.ttf" } },
     }
     local n = 0
     for _, g in ipairs(groups) do
@@ -57,7 +57,7 @@ function ns.FontDiag()
                     viaFont = f2 and tostring(a2) or "err"
                 end
             end
-            parts[#parts + 1] = name .. "=" .. (fine and tostring(answer) or "ERR") .. "/" .. viaFont
+            parts[#parts + 1] = name:gsub("%.[tT][tT][fF]$", "") .. "=" .. (fine and tostring(answer) or "ERR") .. "/" .. viaFont
         end
         say(g[1] .. ":", table.concat(parts, ", "))
     end
