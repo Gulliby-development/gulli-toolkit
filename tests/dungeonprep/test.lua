@@ -1018,7 +1018,7 @@ test("Reals: only the bosses Wowhead lists, in the Real dungeons; a looted boss 
         local r = ns.Reals(key)
         eq(r.total > 0, ns.REAL_DUNGEONS[key] == true, "Reals only in the Real dungeons: " .. key)
         for _, b in ipairs(r.bosses) do
-            local listed = ns.REAL_BOSSES[b.npc] or b.group == "LAW"
+            local listed = ns.REAL_BOSSES[b.npc]
             for _, a in ipairs(ns.Data.also[b.npc] or {}) do listed = listed or ns.REAL_BOSSES[a[1]] end
             assert(listed, key .. ": " .. b.name .. " is not on the list")
         end
@@ -1097,18 +1097,14 @@ test("boss groups: one row with faces for the arena, the temple's trolls and Sch
     local places = 0
     for _ in pairs(n) do places = places + 1 end
     eq(places, 1, "the arena is one place in the order")
-    -- the arena gives one Real however many of its bosses are looted
+    -- the arena gives no Real (Method lists its six at 0, owner 2026-12-01)
     local each = 0
     for _, b in ipairs(ns.Data.boss.BRD) do if ns.RealBoss("BRD", b) then each = each + 1 end end
     local r = ns.Reals("BRD")
-    eq(r.total, each - 5 + 1, "six bosses, one Real; Thaurissan gives two")
-    eq(ns.NoteReal(9029), true)
-    eq(ns.Reals("BRD").got, 1)
-    eq(ns.NoteReal(9027), true)
-    eq(ns.Reals("BRD").got, 1, "a second arena boss adds none")
-    local line
-    for _, b in ipairs(ns.Reals("BRD").bosses) do if b.group == "LAW" then line = b end end
-    eq(line.name, ns.L.GROUP_LAW); eq(line.got, true)
+    eq(r.total, each + 1, "one a boss; Thaurissan gives two")
+    for _, b in ipairs(law.group) do eq(ns.NoteReal(b.npc), false, b.name .. " gives none") end
+    eq(ns.Reals("BRD").got, 0)
+    for _, b in ipairs(ns.Reals("BRD").bosses) do eq(b.group, nil, "no arena line among the Reals") end
     -- Scholomance: grouped the same way, but each gives its own
     local ring = row("SCHOLO", "VIEWING")
     eq(#ring.group, 6)
@@ -1148,8 +1144,7 @@ test("boss groups: one row with faces for the arena, the temple's trolls and Sch
     for _, b in ipairs(trolls.group) do assert(b.display and b.display > 0, b.name .. " has a model") end
     -- the Real mark of a row: what is left today
     eq(ns.RealMark("ST", { 5713, 5715 }), nil, "the trolls have none")
-    local am = ns.RealMark("BRD", { 9031, 9029, 9027, 9028, 9032, 9030 })
-    eq(am.total, 1); eq(am.left, 0, "the arena's one Real was looted above")
+    eq(ns.RealMark("BRD", { 9031, 9029, 9027, 9028, 9032, 9030 }), nil, "the arena has none")
     local hm = ns.RealMark("ST", { 5722 })
     eq(hm.total, 1); eq(hm.left, 0, "the pair gives one, Morphaz's, taken above")
     eq(ns.NoteReal(5722), false, "Hazzas gives none of his own")

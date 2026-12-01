@@ -150,7 +150,7 @@ MODELS = {}
 # dungeon -> [(group key (a GROUP_<KEY> text of the addon), npc ids in the row's order, reals)].
 # reals: -1 each boss gives its own Real, 1 the whole group gives one, 0 none.
 GROUPS = {
-    "BRD": [("LAW", [9031, 9029, 9027, 9028, 9032, 9030], 1)],
+    "BRD": [("LAW", [9031, 9029, 9027, 9028, 9032, 9030], 0)],   # no Real: Method lists the six at 0
     "SCHOLO": [("VIEWING", [10502, 10504, 10507, 10901, 11261, 10505], -1)],
     "ST": [("DEFENDERS", [5713, 5715, 5714, 5717, 5712, 5716], 0)],
 }

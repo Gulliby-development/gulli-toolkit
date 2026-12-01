@@ -385,7 +385,7 @@ D.also = {
 --   reals -1 = each gives its Real, 1 = one for the group, 0 = none.
 D.group = {
 ST = {{"DEFENDERS",{5713,5715,5714,5717,5712,5716},0}},
-BRD = {{"LAW",{9031,9029,9027,9028,9032,9030},1}},
+BRD = {{"LAW",{9031,9029,9027,9028,9032,9030},0}},
 SCHOLO = {{"VIEWING",{10502,10504,10507,10901,11261,10505},-1}},
 }
 -- D.zone[dungeon] = { { item, quality } }: what the ordinary mobs drop; quality 0 = ask the game.

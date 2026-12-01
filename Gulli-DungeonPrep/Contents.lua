@@ -17,8 +17,8 @@ ns.REAL_LEVEL = 60
 -- currency (2026-12-01), which Method's per-dungeon table matches (Gerstahn, the Dire Maul guards,
 -- Cinder and the other Shaper's minibosses give none; Atal'alarion, level 50, gives one). A merged
 -- entry gives through the npc of it that is listed (Morphaz, Dreamscythe, the Shade of Hakkar);
--- Izha'Rel and Tor'Rel's entry is 253214, Wowhead lists Tor'Rel. The arena (a group of reals 1)
--- stays the owner's word. A new boss that gives one goes here, with a case in the test.
+-- Izha'Rel and Tor'Rel's entry is 253214, Wowhead lists Tor'Rel. The arena gives none (Method
+-- lists its six at 0; its group's reals are 0). A new boss that gives one goes here, with a case in the test.
 ns.REAL_BOSSES = {}
 for _, npc in ipairs({
     -- Sunken Temple
