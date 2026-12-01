@@ -360,6 +360,37 @@ function ns.Flourish(parent)
     return f
 end
 
+-- A strip of parchment under a list's header (the book only): a warm light that fades out
+-- toward both ends, behind the header's text and flourish.
+function ns.HeadBand(row)
+    local f = CreateFrame("Frame", nil, row)
+    f:SetPoint("BOTTOMLEFT", 0, 1)
+    f:SetPoint("BOTTOMRIGHT", 0, 1)
+    f:SetHeight(20)
+    local level = row.GetFrameLevel and tonumber(row:GetFrameLevel())
+    if f.SetFrameLevel and level then f:SetFrameLevel(math.max(0, level - 1)) end
+    local function half(from, to, a0, a1)
+        local t = f:CreateTexture(nil, "BACKGROUND")
+        t:SetPoint("TOP" .. from); t:SetPoint("BOTTOM" .. from)
+        t:SetPoint("RIGHT", f, to == "CENTER" and "CENTER" or "RIGHT")
+        if to == "CENTER" then t:SetPoint("LEFT", f, "LEFT") else t:SetPoint("LEFT", f, "CENTER") end
+        t:SetColorTexture(1, 1, 1, 1)
+        if t.SetGradient and CreateColor then
+            t:SetGradient("HORIZONTAL", CreateColor(0.93, 0.80, 0.56, a0), CreateColor(0.93, 0.80, 0.56, a1))
+        else
+            t:SetColorTexture(0.93, 0.80, 0.56, 0.07)
+        end
+    end
+    half("LEFT", "CENTER", 0.16, 0.07)
+    half("RIGHT", "RIGHT", 0.07, 0)
+    local line = f:CreateTexture(nil, "BORDER")
+    line:SetPoint("BOTTOMLEFT"); line:SetPoint("BOTTOMRIGHT")
+    line:SetHeight(1)
+    line:SetColorTexture(0.79, 0.62, 0.30, 0.28)
+    f:Hide()
+    return f
+end
+
 -- Our own quest marks, painted (tools/dungeonprep/book/ornaments/quest-*.png).
 ns.QUEST_ART = { take = ART .. "QuestTake", ready = ART .. "QuestReady", log = ART .. "QuestLog" }
 

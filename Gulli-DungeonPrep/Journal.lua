@@ -292,6 +292,8 @@ function ns.Bosses(key)
         -- a boss summoned for a quest: off the way, with why (rare flag 2)
         if b[7] == 2 then x.off = (data().off or {})[b[1]] or { "QUEST", "" } end
         x.kills = ns.Kills(x.npc)
+        -- dead in this run (Map.lua): what the list marks; `kills` is the lifetime count
+        x.run = ns.RunKilled and ns.RunKilled(key, x.npc) or false
         x.group = ns.BossGroup(x.npc)
         x.also = (data().also or {})[x.npc]
         -- One line per name: the data has a spell's ranks under several ids.
@@ -422,7 +424,7 @@ local looted, runSeen = {}, {}
 local realSeen = {}
 function ns.OnLoot()
     if not (GetNumLootItems and GetLootSlotLink) then return end
-    local counted = {}
+    local counted, joined = {}, false
     for slot = 1, GetNumLootItems() do
         local link = GetLootSlotLink(slot)
         local item = type(link) == "string" and not secret(link) and tonumber(link:match("item:(%d+)"))
@@ -440,7 +442,7 @@ function ns.OnLoot()
                 if ns.NoteReal then ns.NoteReal(raw) end
             end
             -- The map's run counts every boss corpse once, also without learn.
-            if npc and not runSeen[guid] and ns.NoteRunKill and ns.NoteRunKill(raw) then runSeen[guid] = true end
+            if npc and not runSeen[guid] and ns.NoteRunKill and ns.NoteRunKill(raw) then runSeen[guid] = true; joined = true end
             if npc and npcIndex()[npc] and ns.Get("learn") then
                 if not looted[guid] then
                     looted[guid] = true
@@ -456,6 +458,7 @@ function ns.OnLoot()
         end
         if item and ns.Wished(item) and ns.Get("wishAlert") then ns.WishDropped(item, link) end
     end
+    return joined
 end
 
 function ns.WishDropped(item, link)

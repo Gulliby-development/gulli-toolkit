@@ -553,6 +553,8 @@ function picture(path)
     if track and exists(CACHE .. "tracking/" .. track .. ".png") then return CACHE .. "tracking/" .. track .. ".png" end
     local mark = path:match("interface\\gossipframe\\([%w_]+)")
     if mark and exists(CACHE .. "gossip/" .. mark .. ".png") then return CACHE .. "gossip/" .. mark .. ".png" end
+    local tf = path:match("interface\\targetingframe\\([%w_%-]+)")
+    if tf and exists(CACHE .. "target/" .. tf .. ".png") then return CACHE .. "target/" .. tf .. ".png" end
     local addon = path:match("interface\\addons\\([%w%-]+)\\icon")
     if addon and exists(CACHE .. "addons/" .. addon .. ".png") then return CACHE .. "addons/" .. addon .. ".png" end
     -- the journal's dungeon pictures and an addon's own art (Art/, Banners/), cut by the

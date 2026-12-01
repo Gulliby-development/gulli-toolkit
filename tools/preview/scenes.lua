@@ -1257,6 +1257,14 @@ S.dungeonprep = {
         ns.NoteReal(9029); ns.NoteReal(9019)
         ns.home = false; ns.selected = os.getenv("MAPKEY") or "BRD"; ns.Toggle()
     end },
+    -- A run under way: the first bosses dead (skulls in the list and the header), one Real taken.
+    run = { spec = dp60, margin = 70, open = function(ns)
+        local key = os.getenv("MAPKEY") or "STRATL"
+        local list = ns.Bosses(key)
+        for i = 1, 3 do if list[i] then ns.NoteRunKill(list[i].npc) end end
+        if list[1] then ns.NoteReal(list[1].npc); ns.db.kills = { [list[1].npc] = 7 } end
+        ns.home = false; ns.selected = key; ns.boss = list[1] and list[1].npc; ns.Toggle()
+    end },
     wings = { spec = dpSpec, open = function(ns) ns.home = false; ns.selected = "SM"; ns.Toggle() end },
     loot = { spec = dpSpec, open = function(ns) dpBosses(ns); ns.home = false; ns.selected = "GNOMER"; ns.Toggle(); ns.ShowTab(2) end },
     lootmine = { spec = dpSpec, open = function(ns) dpBosses(ns); ns.home = false; ns.selected = "GNOMER"; ns.lootFilter = "mine"; ns.Toggle(); ns.ShowTab(2) end },
