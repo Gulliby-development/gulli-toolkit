@@ -60,6 +60,11 @@ FULL_BLEND = 180  # the same for a floor drawn to its edges (outdoors), whose ri
 
 # marks to paint over: (x, y, radius, dx, dy), the parchment comes from (x + dx, y + dy)
 FIX = {}
+# a way the drawing left out (UBRS3: the bridge to Drakkisath's hall): (a piece of drawn corridor, the
+# box it is laid along), copied into the drawing and its mask
+BRIDGE = {
+    "UBRS3": [((665, 346, 705, 368), (644, 445, 770, 467))],
+}
 # the name scroll of a floor without one: (drawing it comes from, its box in frame pixels[, how much
 # wider it is drawn, for long floor names])
 BANNER = {
@@ -113,6 +118,17 @@ def art(ring=False):
 
 
 
+
+
+def lay_bridges(img, mask, bridges):
+    for src, (x0, y0, x1, y1) in bridges:
+        piece = img.crop(src)
+        x = x0
+        while x < x1:
+            part = piece.crop((0, 0, min(piece.width, x1 - x), min(piece.height, y1 - y0)))
+            img.paste(part, (x, y0))
+            x += piece.width
+        mask.paste(255, (x0, y0, x1, y1))
 
 
 def paint_over(img, fixes):
@@ -207,6 +223,7 @@ def compose(key):
     mask = Image.open(SRC / "mask" / (key + ".png")).convert("L")
     if mask.size != FRAME:
         sys.exit("mask of %s is %s, not %s" % (key, mask.size, FRAME))
+    lay_bridges(img, mask, BRIDGE.get(key, []))
     out = sheet(sum(map(ord, key)))
     ring = has_ring(key)
     if ring:
