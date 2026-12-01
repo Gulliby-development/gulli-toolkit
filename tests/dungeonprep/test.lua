@@ -1124,8 +1124,27 @@ test("boss groups: one row with faces for the arena, the temple's trolls and Sch
     -- the order of the temple: the pit, the balcony, Jammal'an, the dragons, Eranikus last
     local order = {}
     for i, b in ipairs(ns.Bosses("ST")) do order[b.npc] = i end
-    assert(order[8580] < order[5713] and order[5713] < order[5710] and order[5710] < order[5721]
-        and order[5721] < order[5722] and order[5722] < order[5709], "the temple's order")
+    assert(order[5713] < order[8580] and order[8580] < order[5710] and order[5710] < order[5721]
+        and order[5721] < order[5722] and order[5722] < order[8443] and order[8443] < order[5709], "the temple's order")
+    -- the Shade, the Spawns and the Avatar of Hakkar are one boss
+    eq(st["Shade of Hakkar"], nil); eq(st["Spawn of Hakkar"], nil)
+    assert(st["Avatar of Hakkar"], "the Avatar stays")
+    eq(ns.BossMain(8440), 8443); eq(ns.BossMain(5708), 8443)
+    eq(ns.NoteReal(8440), false, "the Shade gives no Real of its own")
+    -- the trolls borrow a model, so their row and faces are not empty
+    for _, b in ipairs(trolls.group) do assert(b.display and b.display > 0, b.name .. " has a model") end
+    -- the Real mark of a row: what is left today
+    eq(ns.RealMark("ST", { 5713, 5715 }), nil, "the trolls have none")
+    local am = ns.RealMark("BRD", { 9031, 9029, 9027, 9028, 9032, 9030 })
+    eq(am.total, 1); eq(am.left, 0, "the arena's one Real was looted above")
+    local hm = ns.RealMark("ST", { 5722 })
+    eq(hm.total, 2); eq(hm.left, 1, "Morphaz's is taken, Hazzas's is left")
+    local vm = ns.RealMark("SCHOLO", { 10502, 10504, 10507, 10901, 11261, 10505 })
+    eq(vm.total, 6); eq(vm.left, 6)
+    local lvl = UnitLevel
+    UnitLevel = function() return 59 end
+    eq(ns.RealMark("SCHOLO", { 10502 }), nil, "below 60 no mark")
+    UnitLevel = lvl
     -- the map: one stop for the arena and one for the balcony, a kill of any of them marks it
     local stops = {}
     for _, s in ipairs(ns.Data.map.ST.stops) do stops[s[5]] = true end

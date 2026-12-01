@@ -123,6 +123,34 @@ function ns.Reals(key)
     return out
 end
 
+-- The Real mark of a row of the boss list: npcs are the row's bosses (one, or a group's).
+-- { left, total } of today's Reals, nil when the row gives none or the character is too low.
+function ns.RealMark(key, npcs)
+    if (UnitLevel("player") or 1) < ns.REAL_LEVEL or not ns.REAL_DUNGEONS[key] then return nil end
+    local want = {}
+    for _, npc in ipairs(npcs) do want[npc] = true end
+    local g = ns.BossGroup and ns.BossGroup(npcs[1])
+    local one = g and g.reals == 1
+    local total, got = 0, 0
+    for _, b in ipairs(bossRows(key)) do
+        if want[b[1]] and ns.RealBoss(key, b) then
+            if one then
+                total = 1
+                if ns.RealTaken(b[1]) then got = 1 end
+            else
+                total = total + 1
+                if ns.RealTaken(b[1]) then got = got + 1 end
+                for _, a in ipairs(alsoReals(b[1])) do
+                    total = total + 1
+                    if ns.RealTaken(a[1]) then got = got + 1 end
+                end
+            end
+        end
+    end
+    if total == 0 then return nil end
+    return { left = total - got, total = total }
+end
+
 -- How many Reals the character holds, and the cap (nil when the game does not tell).
 function ns.RealsHeld()
     local info = C_CurrencyInfo and C_CurrencyInfo.GetCurrencyInfo and C_CurrencyInfo.GetCurrencyInfo(ns.REAL_CURRENCY)

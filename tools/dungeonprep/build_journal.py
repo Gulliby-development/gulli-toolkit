@@ -138,8 +138,14 @@ EXTRA = {
 # [(main npc, the other npc)]. The entry has both names and both loot tables as one; D.also
 # keeps the other npc, so its kill and its Real still count.
 MERGE = {
-    "ST": [(5721, 5720), (5722, 5719)],   # Dreamscythe and Weaver, Hazzas and Morphaz
+    "ST": [(5721, 5720), (5722, 5719),   # Dreamscythe and Weaver, Hazzas and Morphaz
+           # one fight: the Shade is called, the Spawns come, the Avatar is the boss (a third
+           # value names the entry and keeps the main boss's level)
+           (8443, 8440, "Avatar of Hakkar"), (8443, 5708, "Avatar of Hakkar")],
 }
+# A boss without a model in the data borrows one until Wowhead's is read (owner, 2026-12-01: one
+# troll's model for all of them): npc -> display id. The temple's trolls take Jammal'an's.
+MODELS = {5712: 6708, 5713: 6708, 5714: 6708, 5715: 6708, 5716: 6708, 5717: 6708}
 # Small bosses the list folds into one row with a strip of faces (owner, 2026-12-01):
 # dungeon -> [(group key (a GROUP_<KEY> text of the addon), npc ids in the row's order, reals)].
 # reals: -1 each boss gives its own Real, 1 the whole group gives one, 0 none.
@@ -154,10 +160,10 @@ ORDER = {
     # Withermaw, Impaan, Bonesnout, the Unbound Spirit, Bloodmane, the Behemoth, then Gortek and
     # Varrox Bleakhoof last, on the lowest floor
     "BLACKMAW": [247195, 247206, 247198, 247231, 247209, 247207, 269111, 247234],
-    # Sunken Temple: Atal'alarion in the pit, the six trolls of the balcony (they open the way),
-    # Ogom and Jammal'an, the two dragons that come into the pit when he dies, the two before
-    # Eranikus, then the Avatar's event and Eranikus
-    "ST": [8580, 5713, 5715, 5714, 5717, 5712, 5716, 5711, 5710, 5721, 5722, 5708, 8440, 8443, 5709],
+    # Sunken Temple: the six trolls of the balcony first (they open the way), Atal'alarion in
+    # the pit, Ogom and Jammal'an, the two dragon pairs that come into the pit when he dies,
+    # then the Avatar's event and Eranikus
+    "ST": [5713, 5715, 5714, 5717, 5712, 5716, 8580, 5711, 5710, 5721, 5722, 8443, 5709],
 }
 
 
@@ -289,7 +295,7 @@ def boss_row(b, rare, own, wing="", att_items=()):
     spells = ",".join(str(s) for s in spells_of(b))
     return "{%d,%s,%s,%d,%d,%d,%d,{%s},{%s},%s}" % (
         as_int(b["id"]), lua_str(NAMES.get(as_int(b["id"]), b.get("name"))), lua_str(b.get("tag")),
-        level(b.get("minLevel"), b["id"]), level(b.get("maxLevel"), b["id"]), as_int(b.get("displayId")), 1 if rare else 0, spells, loot, lua_str(wing))
+        level(b.get("minLevel"), b["id"]), level(b.get("maxLevel"), b["id"]), as_int(b.get("displayId")) or MODELS.get(as_int(b["id"]), 0), 1 if rare else 0, spells, loot, lua_str(wing))
 
 
 def build(snapshot, walk=None):
@@ -370,7 +376,7 @@ def build(snapshot, walk=None):
                 b["hand"] = True
                 (rares if rare else bosses).append(b)
         # Two bosses shown as one entry: both names, the loot of both, the levels of both.
-        for main, other in MERGE.get(key) or []:
+        for main, other, *named in MERGE.get(key) or []:
             a = next((b for b in bosses if as_int(b.get("id")) == main), None)
             o = next((b for b in bosses if as_int(b.get("id")) == other), None)
             if not (a and o):
@@ -384,8 +390,14 @@ def build(snapshot, walk=None):
                     best[i] = x
             m = dict(a, name="%s and %s" % (NAMES.get(main, a.get("name")), NAMES.get(other, o.get("name"))),
                      minLevel=min(v for v in lv if v > 0), maxLevel=max(lv), drops=list(best.values()))
+            if named:
+                m.update(name=named[0], minLevel=a.get("minLevel"), maxLevel=a.get("maxLevel"),
+                         abilities=(a.get("abilities") or []) + (o.get("abilities") or []))
             if "att" in a or "att" in o:
                 m["att"] = (a.get("att") or []) + [x for x in o.get("att") or [] if x not in (a.get("att") or [])]
+            if named and "att" in m:  # the chances Wowhead has for either of them
+                m["att"] = [dict(x, quality=best[as_int(x["id"])].get("quality") or x["quality"], pct=pct_of(best[as_int(x["id"])]))
+                            if as_int(x["id"]) in best else x for x in m["att"]]
             att_loot[str(main)] = (att_loot.get(str(main)) or []) + (att_loot.get(str(other)) or [])
             also.append((key, main, other, max(level(o.get("minLevel"), other), level(o.get("maxLevel"), other)),
                          NAMES.get(other, o.get("name"))))
@@ -439,8 +451,13 @@ def build(snapshot, walk=None):
     lines.append("D.walk = {%s}" % ",".join("%s=true" % k for k in walked))
     lines.append("-- D.also[npc of a merged entry] = { { the other npc, its level, its name } }.")
     lines.append("D.also = {")
-    for _, main, other, lv, name in also:
-        lines.append("[%d] = {{%d,%d,%s}}," % (main, other, lv, lua_str(name)))
+    mains = []
+    for _, main, _o, _l, _n in also:
+        if main not in mains:
+            mains.append(main)
+    for main in mains:
+        lines.append("[%d] = {%s}," % (main, ",".join(
+            "{%d,%d,%s}" % (other, lv, lua_str(name)) for _, m, other, lv, name in also if m == main)))
     lines.append("}")
     lines.append("-- D.group[dungeon] = { { key, { npc ids }, reals } }: small bosses shown as one row;")
     lines.append("--   reals -1 = each gives its Real, 1 = one for the group, 0 = none.")

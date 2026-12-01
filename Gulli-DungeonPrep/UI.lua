@@ -959,6 +959,17 @@ local function groupFaces(r, members)
     for i = #(members or {}) + 1, #faces do faces[i]:Hide() end
 end
 
+-- The Real of a row today (owner, 2026-12-01): the coin bright while it can still be looted,
+-- dim with a tick once it was; a row of several Reals adds how many are left.
+local function realTag(npcs)
+    local m = ns.RealMark and ns.RealMark(ns.selected, npcs)
+    if not m then return "" end
+    local coin = "|T" .. ns.REAL_ICON .. ":12:12:0:0:64:64:5:59:5:59"
+    if m.left == 0 then
+        return S.DOT .. coin .. ":110:110:110|t|TInterface\\RaidFrame\\ReadyCheck-Ready:11:11|t"
+    end
+    return S.DOT .. coin .. "|t" .. (m.total > 1 and (" " .. S.Hex(S.GOLD) .. m.left .. "/" .. m.total .. "|r") or "")
+end
 local function fillBoss(r, item)
     local b = item.b
     -- a group stands for the boss of it that is shown, else its first
@@ -1001,12 +1012,16 @@ local function fillBoss(r, item)
         r.name:SetText(ns.GroupName(members[1].group))
         sub = S.Hex(bossColor({ min = lo, max = hi })) .. bossLevel({ min = lo, max = hi }) .. "|r"
             .. S.DOT .. S.Hex(dead > 0 and S.GOOD or S.FAINT) .. dead .. "/" .. #members .. "|r"
+        local ids = {}
+        for _, m in ipairs(members) do ids[#ids + 1] = m.npc end
+        sub = sub .. realTag(ids)
         r:SetSelected(sel)
     else
         r.name:SetText(b.name)
         -- The level on its own line, so the name keeps the row's width.
         sub = S.Hex(bossColor(b)) .. bossLevel(b) .. "|r"
         if killed then sub = sub .. S.DOT .. S.Hex(S.GOOD) .. "x" .. b.kills .. "|r" end
+        sub = sub .. realTag({ b.npc })
         r:SetSelected(b.npc == ns.boss)
     end
     r.pic:SetGlow(b.rare and S.WARN or (killed and S.GOOD or S.RING))
