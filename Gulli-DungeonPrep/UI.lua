@@ -2335,20 +2335,23 @@ ns.MapPlaceLink = placeLink
 -- Where the player came onto this floor (owner's request of 2026-12-01): a green dot in a ring
 -- with a crosshair, in place of that way's icon. A click shows the floor it came from.
 local CAME = S.GOOD
-local function cameMark(canvas)
+-- The entrance gets a bigger one (`big`), on every map, also of one floor (owner's request of
+-- 2026-12-01: "you enter here" in place of the entrance's icon).
+local function cameMark(canvas, big)
+    local k = big and 1.5 or 1
     local b = CreateFrame("Button", nil, canvas)
-    b:SetSize(MAP_LINK + 10, MAP_LINK + 10)
+    b:SetSize((MAP_LINK + 10) * k, (MAP_LINK + 10) * k)
     b:SetFrameLevel((tonumber(canvas:GetFrameLevel()) or 1) + 7)
-    local disc = S.Circle(b, MAP_LINK + 6, { CAME[1], CAME[2], CAME[3], 0.25 }, "BACKGROUND", 1)
+    local disc = S.Circle(b, (MAP_LINK + 6) * k, { CAME[1], CAME[2], CAME[3], 0.25 }, "BACKGROUND", 1)
     disc:SetPoint("CENTER")
-    local ring = S.Circle(b, MAP_LINK - 4, CAME, "BORDER", 1)
+    local ring = S.Circle(b, (MAP_LINK - 4) * k, CAME, "BORDER", 1)
     ring:SetPoint("CENTER")
-    local hole = S.Circle(b, MAP_LINK - 8, CASING, "BORDER", 2)
+    local hole = S.Circle(b, (MAP_LINK - 4) * k - 4, CASING, "BORDER", 2)
     hole:SetPoint("CENTER")
-    local dot = S.Circle(b, 8, CAME, "ARTWORK", 1)
+    local dot = S.Circle(b, 8 * k, CAME, "ARTWORK", 1)
     dot:SetPoint("CENTER")
     -- the crosshair: four short strokes through the ring
-    local r, len = (MAP_LINK - 4) / 2, 7
+    local r, len = (MAP_LINK - 4) * k / 2, 7 * k
     for _, d in ipairs({ { 0, 1 }, { 0, -1 }, { 1, 0 }, { -1, 0 } }) do
         local t = b:CreateTexture(nil, "ARTWORK", nil, 2)
         t:SetColorTexture(CAME[1], CAME[2], CAME[3], 1)
@@ -2820,6 +2823,7 @@ local function buildMapPage(parent)
     local canvas = CreateFrame("Frame", nil, view)
     canvas.lines, canvas.used, canvas.pins = {}, 0, {}
     canvas.came = cameMark(canvas)
+    canvas.door = cameMark(canvas, true)
     canvas.dots, canvas.dotsUsed = {}, 0
     canvas.zones = {}
     canvas.art = canvas:CreateTexture(nil, "BACKGROUND")
@@ -2965,21 +2969,20 @@ local function drawMap(cam)
     -- The entrance, and each way to another floor: up to a floor before it, down to one after.
     for _, b in ipairs(canvas.links) do b:Hide() end
     local came = ns.MapCameFrom(view, d.floor)
-    canvas.came:Hide()
+    canvas.came:Hide(); canvas.door:Hide()
     for i, l in ipairs(v.links or {}) do
         local b = canvas.links[i]
         if not b then b = mapLink(canvas); canvas.links[i] = b end
         local x, y = at(l.x, l.y)
-        if l == came then
-            local m = canvas.came
-            m.floor = l.to
+        if l.door or l == came then
+            -- the entrance is always the big green crosshair, the way the player came by the small one
+            local m = l.door and canvas.door or canvas.came
+            m.floor = not l.door and l.to or nil
             m.tip = l.door and L.MAP_CAME_IN or L.MAP_CAME_FROM:format(ns.FloorName(view, l.to))
             y, x = placeLink(x, y, taken)
             m:ClearAllPoints()
             m:SetPoint("CENTER", canvas, "TOPLEFT", x, -y)
             m:Show()
-        elseif l.door then
-            fillLink(b, x, y, ns.Icon(key), L.PIN_ENTRANCE, nil, S.GOLD, taken)
         elseif l.to < d.floor then
             fillLink(b, x, y, LINK_ICON.up, L.MAP_UP:format(ns.FloorName(view, l.to)), l.to, S.GOLD, taken)
         else
