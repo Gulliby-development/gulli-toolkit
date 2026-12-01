@@ -1,0 +1,16 @@
+Forever floors: inputs <NAME>-mm.jpg (the game's minimap pictures of one floor; plain tan = empty space). Same dark output as PROMPT.txt, but this prompt:
+
+Use your image generation tool to create exactly one image, then copy the resulting PNG into the current directory as <FILE>. Do not create or modify any other file. Do not draw it with code; use the image generation tool. Make one attempt only.
+The attached picture is the game's top-down minimap of one dungeon floor. We are drawing a MAP of it: redraw it as a hand-drawn World of Warcraft dungeon map on DARK parchment: a deep warm dark-brown sheet (around #1e150d to #2b1f14, faint paper grain, slightly darker torn edges and gold corners), every line in light ink (cream and soft gold, around #e8d6ad and #c9a25a). Every room, hall, tunnel, path, wall, water and bridge of the minimap becomes cartography: walkable floors a slightly lighter brown with light ink walls and some hand-drawn detail, water a dark muted teal with light wave lines. Keep every room, hall, tunnel and path EXACTLY in place, same pixel positions and sizes as in the minimap, nothing moved, simplified or added: the map must overlay the minimap 1:1. <FILL> Keep a plain area at the top right corner (about the right sixth of the width, the top third of the height) dark and simple, since a title scroll is laid there later. NO text, NO letters, NO numbers, NO route line, NO arrows or chevrons, NO markers. Output size 1503x1002, the same framing as the input, so it overlays it 1:1.
+
+<FILL> for ALCAZ1 ALCAZ2 UBRS1 UBRS2 UBRS3 (plain tan around): "Plain tan is empty space. Fill every empty part of the sheet around the map with rich decorative sketches in light ink: things of <THEME>. The sketches are background art at lower contrast than the map and never touch or cross the map."
+<FILL> for DALARAN2 DROWNED1 DROWNED2 EXCAVATION1 KROLDOK1 SHAPERS1 (the minimap fills the sheet): "The whole sheet is the map: draw the terrain around the buildings (forest, hills, rocks, roads, water) as cartography too, calm and readable, with a few small decorative sketches of <THEME> only where the minimap is black or empty."
+
+THEMES:
+ALCAZ: Alcaz Prison on Alcaz Island off Dustwallow Marsh: prison bars and chains, cell keys, black dragonflight eggs, Theramore guards' shields, sea waves and rocks
+DALARAN: the ruins of Dalaran behind its violet magic barrier in Alterac: violet spires, arcane runes and tomes, mana crystals, Kirin Tor emblems, fel and arcane anomalies, pines
+DROWNED: the Drowned City: sunken stone ruins, naga and murlocs, kelp, coral, old ships' wrecks, anchors, waves, deep water
+EXCAVATION: an excavation site in the hills: dwarven dig tools, mining carts and rails, tents, crates, scaffolding, old ruins, rocks
+KROLDOK: Krol'dok Stronghold in the Badlands: ogre clubs and skulls, war banners, spiked palisades, red canyon rocks, campfires, bones
+SHAPERS: Shaper's Terrace in Un'Goro Crater: titan pylons and crystals, dinosaurs, giant ferns, volcano steam, ancient terraces
+UBRS: Upper Blackrock Spire: black dragon eggs and dragonspawn, orc banners, a dragon skull, chains, lava, an arena's spikes
