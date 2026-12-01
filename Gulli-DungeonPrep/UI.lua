@@ -1022,11 +1022,12 @@ local function fillBoss(r, item)
         sub = S.Hex(bossColor(b)) .. bossLevel(b) .. "|r"
         if killed then sub = sub .. S.DOT .. S.Hex(S.GOOD) .. "x" .. b.kills .. "|r" end
         sub = sub .. realTag({ b.npc })
+        if b.off then sub = sub .. S.DOT .. S.Hex(S.FAINT) .. ns.OffTag(b.off) .. "|r" end
         r:SetSelected(b.npc == ns.boss)
     end
     r.pic:SetGlow(b.rare and S.WARN or (killed and S.GOOD or S.RING))
     r.done:SetShown(killed)
-    r.num:SetText(pic and "" or (b.rare and "R" or tostring(b.n)))
+    r.num:SetText(pic and "" or (b.rare and "R" or (b.off and "Q") or tostring(b.n)))
     r.num:SetTextColor(unpack(b.rare and S.WARN or S.Accent()))
     r.sub:SetText(sub)
 end
@@ -1039,13 +1040,19 @@ local function bossItems(list)
     -- wing headers only while the list holds more than one wing (a wing shown alone has none)
     local first
     for _, b in ipairs(list) do
-        if not b.rare and b.wing ~= "" then
+        if not b.rare and not b.off and b.wing ~= "" then
             first = first or b.wing
             if b.wing ~= first then wings = true end
         end
     end
+    local offs = false
     for _, b in ipairs(list) do
-        if b.rare then
+        if b.off then
+            if not offs then
+                offs = true
+                items[#items + 1] = { header = true, text = L.OFF_HEAD, note = L.OFF_NOTE }
+            end
+        elseif b.rare then
             if not rares then
                 rares = true
                 items[#items + 1] = { header = true, rare = true, text = L.RARE, note = L.RARE_NOTE }
@@ -1060,7 +1067,7 @@ local function bossItems(list)
             items[1] = { header = true, text = L.TAB_BOSSES, note = walk and L.IN_ORDER or nil }
         end
         -- the bosses of a group share one row: the first of them, with all as its faces
-        local g = b.group and not b.rare and b.group
+        local g = b.group and not b.rare and not b.off and b.group
         if g and groups[g] then
             table.insert(groups[g], b)
         elseif g then
@@ -1131,6 +1138,7 @@ local function fillBossPage()
     local parts = { S.Hex(bossColor(b)) .. L.LEVEL:format(bossLevel(b)) .. "|r" }
     if b.tag ~= "" then parts[#parts + 1] = b.tag end
     if b.rare then parts[#parts + 1] = L.RARE
+    elseif b.off then parts[#parts + 1] = ns.OffTag(b.off)
     elseif b.of then parts[#parts + 1] = L.BOSS_N:format(b.n, b.of) end
     p.sub:SetText(table.concat(parts, S.DOT))
     -- Kills: the count, and how far the player's own drop chances are (ns.OWN_AFTER kills).
@@ -1180,7 +1188,8 @@ local function fillLootPage()
         local g = l.zone and "mobs" or l.npc
         if filter ~= "mobs" and g ~= group then
             group = g
-            local head = l.zone and L.MOBS or (l.rare and (L.RARE .. S.DOT .. l.boss)) or (l.bossN .. S.DOT .. l.boss)
+            local head = l.zone and L.MOBS or (l.rare and (L.RARE .. S.DOT .. l.boss))
+        or (l.off and (ns.OffTag(l.off) .. S.DOT .. l.boss)) or (l.bossN .. S.DOT .. l.boss)
             items[#items + 1] = { header = true, text = head }
         end
         items[#items + 1] = { loot = l }

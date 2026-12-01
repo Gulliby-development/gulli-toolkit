@@ -666,15 +666,15 @@ end
 function ns.QuestBosses(q, key)
     local list = ((data().boss or {})[key]) or {}
     local of = 0
-    for _, b in ipairs(list) do if b[7] ~= 1 then of = of + 1 end end
+    for _, b in ipairs(list) do if (b[7] or 0) == 0 then of = of + 1 end end
     local out = {}
     for _, name in ipairs(q.targets or {}) do
         local n = 0
         for _, b in ipairs(list) do
-            if b[7] ~= 1 then n = n + 1 end
+            if (b[7] or 0) == 0 then n = n + 1 end
             if b[2] == name then
                 out[#out + 1] = { npc = b[1], name = b[2], min = b[4] or 0, max = b[5] or 0, display = ns.DisplayOf and ns.DisplayOf(b) or b[6] or 0,
-                                  rare = b[7] == 1, n = n, of = of }
+                                  rare = (b[7] or 0) ~= 0, n = n, of = of }
                 break
             end
         end

@@ -85,7 +85,7 @@ end
 -- Whether a boss gives a Real: a boss (not a rare) of a Real dungeon that ns.REAL_BOSSES lists,
 -- itself or a boss merged into its entry, or one of a group that gives one for all.
 function ns.RealBoss(key, row)
-    if not ns.REAL_DUNGEONS[key] or row[7] == 1 then return false end
+    if not ns.REAL_DUNGEONS[key] or (row[7] or 0) ~= 0 then return false end
     -- the temple's trolls of the balcony give none (owner, 2026-12-01)
     local g = ns.BossGroup and ns.BossGroup(row[1])
     if g and g.reals == 0 then return false end
@@ -448,7 +448,7 @@ function ns.TitlePage(d, level, mode, counts)
     blocks.bosses = function()
         local list = {}
         for _, b in ipairs(bossRows(key)) do
-            if b[7] ~= 1 then
+            if (b[7] or 0) == 0 then
                 list[#list + 1] = { npc = b[1], name = b[2], display = b[6], level = math.max(b[4] or 0, b[5] or 0),
                                     kills = ns.Kills and ns.Kills(b[1]) or 0 }
             end

@@ -544,9 +544,25 @@ test("the journal data: bosses in the order of the way, the skull boss at level 
     eq(names[#names], "Cookie", "the cook comes after him, before the rares")
     -- Scholomance: the bosses of the ring before Gandling, which Wowhead's zone page does not rank.
     local scholo = {}
-    for _, b in ipairs(ns.Bosses("SCHOLO")) do scholo[#scholo + 1] = b.name end
+    for _, b in ipairs(ns.Bosses("SCHOLO")) do if not b.rare and not b.off then scholo[#scholo + 1] = b.name end end
     eq(table.concat(scholo, ", ", #scholo - 6), "Instructor Malicia, Doctor Theolen Krastinov, Lorekeeper Polkelt, "
         .. "Lady Illucia Barov, The Ravenian, Lord Alexi Barov, Darkmaster Gandling", "the ring, then Gandling last")
+    -- the bosses summoned for a quest stand after the way, say why, and count in no progress
+    local offs, last, way = {}, nil, 0
+    for i, b in ipairs(ns.Bosses("SCHOLO")) do
+        if b.off then offs[b.name] = ns.OffTag(b.off); last = last or i
+        elseif not b.rare then assert(not last, b.name .. " comes before the bosses off the way"); way = way + 1 end
+    end
+    eq(offs["Kormok"], ns.L.OFF_SET, "a Tier 0.5 summon")
+    local paladin = (LOCALIZED_CLASS_NAMES_MALE or {}).PALADIN or "Paladin"
+    eq(offs["Death Knight Darkreaver"], ns.L.OFF_CLASS:format(paladin), "the paladin's quest")
+    eq(select(2, ns.BossProgress("SCHOLO")), way, "only the bosses on the way count")
+    local stratl = {}
+    for _, b in ipairs(ns.Bosses("STRATL")) do if b.off then stratl[b.name] = ns.OffTag(b.off) end end
+    eq(stratl["Crimson Hammersmith"], ns.L.OFF_SMITH); eq(stratl["Jarien and Sothos"], ns.L.OFF_SET)
+    local bfd = {}
+    for _, b in ipairs(ns.Bosses("BFD")) do if b.off then bfd[b.name] = ns.OffTag(b.off) end end
+    eq(bfd["Baron Aquanis"], ns.L.OFF_QUEST, "a quest's summon")
     local zf = ns.Bosses("ZF")
     eq(zf[1].name, "Theka the Martyr", "not Sergeant Bly, the lowest level")
     eq(zf[10].name, "Chief Ukorz Sandscalp", "the last boss last")

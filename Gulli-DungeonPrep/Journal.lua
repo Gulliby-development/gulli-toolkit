@@ -255,11 +255,25 @@ local function lootOrder(a, c)
     return a.item < c.item
 end
 
--- How many of a dungeon's bosses (not its rares) the player has killed: killed, all.
+-- Why a boss is off the way (D.off: { kind, detail }): a short tag for its row and page.
+function ns.OffTag(off)
+    if not off then return nil end
+    if off[1] == "SET" then return L.OFF_SET end
+    if off[1] == "SMITH" then return L.OFF_SMITH end
+    if off[1] == "CLASS" then
+        local names = LOCALIZED_CLASS_NAMES_MALE or {}
+        local class = names[off[2]] or (off[2]:sub(1, 1) .. off[2]:sub(2):lower())
+        return L.OFF_CLASS:format(class)
+    end
+    return L.OFF_QUEST
+end
+
+-- How many of a dungeon's bosses (not its rares, nor the ones off the way) the player has
+-- killed: killed, all.
 function ns.BossProgress(key)
     local killed, all = 0, 0
     for _, b in ipairs((data().boss or {})[key] or {}) do
-        if b[7] ~= 1 then
+        if (b[7] or 0) == 0 then
             all = all + 1
             if ns.Kills(b[1]) > 0 then killed = killed + 1 end
         end
@@ -275,6 +289,8 @@ function ns.Bosses(key)
     for i, b in ipairs((data().boss or {})[key] or {}) do
         local x = { npc = b[1], name = b[2], tag = b[3] or "", min = b[4] or 0, max = b[5] or 0,
                     display = ns.DisplayOf(b), rare = b[7] == 1, n = i, wing = b[10] or "", spells = {}, loot = {} }
+        -- a boss summoned for a quest: off the way, with why (rare flag 2)
+        if b[7] == 2 then x.off = (data().off or {})[b[1]] or { "QUEST", "" } end
         x.kills = ns.Kills(x.npc)
         x.group = ns.BossGroup(x.npc)
         x.also = (data().also or {})[x.npc]
@@ -300,9 +316,11 @@ function ns.Bosses(key)
         table.sort(x.loot, lootOrder)
         out[#out + 1] = x
     end
-    -- Bosses in the order of the data, rares after them.
-    local bosses, rares = {}, {}
-    for _, x in ipairs(out) do if x.rare then rares[#rares + 1] = x else bosses[#bosses + 1] = x end end
+    -- Bosses in the order of the data, then the ones off the way, rares last.
+    local bosses, offs, rares = {}, {}, {}
+    for _, x in ipairs(out) do
+        if x.rare then rares[#rares + 1] = x elseif x.off then offs[#offs + 1] = x else bosses[#bosses + 1] = x end
+    end
     -- a group is one place in the order
     local n, at = 0, {}
     for _, x in ipairs(bosses) do
@@ -315,6 +333,7 @@ function ns.Bosses(key)
         end
     end
     for _, x in ipairs(bosses) do x.of = n end
+    for _, x in ipairs(offs) do bosses[#bosses + 1] = x end
     for _, x in ipairs(rares) do bosses[#bosses + 1] = x end
     return bosses
 end
@@ -350,7 +369,7 @@ function ns.Loot(key, filter, text)
     if filter ~= "mobs" then
         for _, b in ipairs(ns.Bosses(key)) do
             for _, l in ipairs(b.loot) do
-                l.bossN, l.rare = b.n, b.rare
+                l.bossN, l.rare, l.off = b.n, b.rare, b.off
                 add(l, b.name)
             end
         end
