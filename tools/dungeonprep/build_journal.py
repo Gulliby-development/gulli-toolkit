@@ -144,8 +144,8 @@ MERGE = {
            (8443, 8440, "Avatar of Hakkar"), (8443, 5708, "Avatar of Hakkar")],
 }
 # A boss without a model in the data borrows one until Wowhead's is read (owner, 2026-12-01: one
-# troll's model for all of them): npc -> display id. The temple's trolls take Jammal'an's.
-MODELS = {5712: 6708, 5713: 6708, 5714: 6708, 5715: 6708, 5716: 6708, 5717: 6708}
+# troll's model for all of them): npc -> display id. None waits now: the temple's trolls have theirs.
+MODELS = {}
 # Small bosses the list folds into one row with a strip of faces (owner, 2026-12-01):
 # dungeon -> [(group key (a GROUP_<KEY> text of the addon), npc ids in the row's order, reals)].
 # reals: -1 each boss gives its own Real, 1 the whole group gives one, 0 none.
@@ -370,6 +370,9 @@ def build(snapshot, walk=None):
             npc, name, rare = row[:3]
             if npc not in have:
                 b = att_boss(npc, name, [], rare)
+                # its model from its Wowhead page, merged into the snapshot (merge_npcs.py)
+                if npc in snap:
+                    b["displayId"] = snap[npc].get("displayId")
                 # loot named by hand: uncommon gear, no chance known
                 zq = {as_int(z.get("id")): as_int(z.get("quality")) for z in d.get("zoneDrops") or []}
                 b["att"] = [{"id": i, "quality": zq.get(i) or MIN_QUALITY, "pct": 0} for i in (row[3] if len(row) > 3 else [])]
