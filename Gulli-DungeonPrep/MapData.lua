@@ -293,10 +293,9 @@ ST = {
   },
   stops = {
     { "optional", 1, 0.5, 0.4832, 8580, 2814 }, -- Atal'alarion
+    { "boss", 1, 0.5, 0.545, 5713, 0 }, -- Gasher
     { "boss", 1, 0.7588, 0.4568, 5710, 488 }, -- Jammal'an the Prophet
     { "boss", 1, 0.457, 0.4012, 5721, 486 }, -- Dreamscythe
-    { "boss", 1, 0.4883, 0.3602, 5720, 487 }, -- Weaver
-    { "boss", 1, 0.4932, 0.8463, 5719, 490 }, -- Morphaz
     { "boss", 1, 0.4932, 0.8873, 5722, 491 }, -- Hazzas
     { "optional", 1, 0.2393, 0.451, 8443, 492 }, -- Avatar of Hakkar
     { "boss", 1, 0.6641, 0.8741, 5709, 493 }, -- Shade of Eranikus
@@ -319,7 +318,7 @@ BRD = {
     { "boss", 1, 0.4757, 0.921, 9018, 227 }, -- High Interrogator Gerstahn
     { "boss", 1, 0.5285, 0.5815, 9319, 229 }, -- Houndmaster Grebmar
     { "boss", 1, 0.5576, 0.6691, 9025, 228 }, -- Lord Roccor
-    { "boss", 1, 0.5089, 0.6547, 10096, 230 }, -- Ring of Law
+    { "boss", 1, 0.5089, 0.6547, 9031, 230 }, -- Ring of Law
     { "boss", 2, 0.5405, 0.9677, 9024, 231 }, -- Pyromancer Loregrain
     { "rare", 2, 0.6025, 0.6603, 9041, 233 }, -- Warder Stilgiss & Verek
     { "boss", 2, 0.3648, 0.833, 9033, 236 }, -- General Angerforge

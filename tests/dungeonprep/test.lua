@@ -1059,6 +1059,83 @@ test("Reals: only bosses of level 52 and up in the eight dungeons; a looted boss
     eq(ns.NoteReal(brd.bosses[2].npc), false)
 end)
 
+test("boss groups: one row with faces for the arena, the temple's trolls and Scholomance's ring; their Reals", function()
+    Fake({ level = 60, guid = "Player-1-AAAA" })
+    C_DateAndTime = { GetSecondsUntilDailyReset = function() return 3600 end }
+    local ns = Load()
+    ns.Toggle()
+    local function row(key, group)
+        ns.selected = key
+        local found, names = nil, {}
+        for _, it in ipairs(ns.BossItems(ns.Bosses(key))) do
+            if it.b then names[it.b.name] = true end
+            if it.group and it.b.group.key == group then found = it end
+        end
+        return found, names
+    end
+    -- Blackrock Depths: Grimstone only talks, the six of the arena are one row
+    local law, names = row("BRD", "LAW")
+    eq(names["High Justice Grimstone"], nil, "Grimstone is no boss")
+    eq(#law.group, 6, "six faces")
+    eq(law.b.name, "Anub'shiah", "the row stands for its first boss")
+    eq(names["Eviscerator"], nil, "the others have no row of their own")
+    eq(ns.GroupName(law.b.group), ns.L.GROUP_LAW)
+    local n = {}
+    for _, b in ipairs(ns.Bosses("BRD")) do if b.group then n[b.n] = true end end
+    local places = 0
+    for _ in pairs(n) do places = places + 1 end
+    eq(places, 1, "the arena is one place in the order")
+    -- the arena gives one Real however many of its bosses are looted
+    local each = 0
+    for _, b in ipairs(ns.Data.boss.BRD) do if ns.RealBoss("BRD", b) then each = each + 1 end end
+    local r = ns.Reals("BRD")
+    eq(r.total, each - 5, "six bosses, one Real")
+    eq(ns.NoteReal(9029), true)
+    eq(ns.Reals("BRD").got, 1)
+    eq(ns.NoteReal(9027), true)
+    eq(ns.Reals("BRD").got, 1, "a second arena boss adds none")
+    local line
+    for _, b in ipairs(ns.Reals("BRD").bosses) do if b.group == "LAW" then line = b end end
+    eq(line.name, ns.L.GROUP_LAW); eq(line.got, true)
+    -- Scholomance: grouped the same way, but each gives its own
+    local ring = row("SCHOLO", "VIEWING")
+    eq(#ring.group, 6)
+    local sch = ns.Reals("SCHOLO")
+    local own = 0
+    for _, b in ipairs(sch.bosses) do if ns.BossGroup(b.npc) then own = own + 1 end end
+    eq(own, 6, "a Real each")
+    -- the Sunken Temple: the six trolls share a row and a loot table and give no Real
+    local trolls = row("ST", "DEFENDERS")
+    eq(#trolls.group, 6)
+    for _, b in ipairs(trolls.group) do
+        eq(#b.loot, #trolls.group[1].loot, b.name .. " has the same loot")
+        eq(ns.NoteReal(b.npc), false, b.name .. " gives no Real")
+    end
+    for _, b in ipairs(ns.Reals("ST").bosses) do eq(ns.BossGroup(b.npc), nil, "no troll among the temple's Reals") end
+    -- the dragons are two entries of two names; the second dragon counts for its entry
+    local _, st = row("ST", "DEFENDERS")
+    assert(st["Dreamscythe and Weaver"] and st["Hazzas and Morphaz"], "two pairs")
+    eq(st["Weaver"], nil); eq(st["Morphaz"], nil)
+    eq(ns.BossMain(5719), 5722); eq(ns.BossMain(5722), 5722)
+    local before = ns.Reals("ST").got
+    eq(ns.NoteReal(5719), true, "Morphaz is 52: his own Real")
+    eq(ns.Reals("ST").got, before + 1)
+    eq(ns.NoteReal(5720), false, "Weaver is 51: none")
+    -- the order of the temple: the pit, the balcony, Jammal'an, the dragons, Eranikus last
+    local order = {}
+    for i, b in ipairs(ns.Bosses("ST")) do order[b.npc] = i end
+    assert(order[8580] < order[5713] and order[5713] < order[5710] and order[5710] < order[5721]
+        and order[5721] < order[5722] and order[5722] < order[5709], "the temple's order")
+    -- the map: one stop for the arena and one for the balcony, a kill of any of them marks it
+    local stops = {}
+    for _, s in ipairs(ns.Data.map.ST.stops) do stops[s[5]] = true end
+    assert(stops[5713] and stops[5721] and stops[5722] and not stops[5720] and not stops[5719], "the temple's stops")
+    eq(ns.NoteRunKill(9030), true, "Ok'thor stands for the arena's stop")
+    eq(ns.Run("BRD").killed[9031], true)
+    eq(ns.NoteRunKill(5719), true)
+    eq(ns.Run("ST").killed[5722], true, "Morphaz stands for his pair")
+end)
+
 test("My BiS: the dungeons by the wanted items they drop, the top picks first; nothing without My BiS List", function()
     Fake({ level = 60 })
     local ns = Load()

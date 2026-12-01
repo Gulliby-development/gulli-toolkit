@@ -884,6 +884,9 @@ local function makeBoss(r)
     r.click:SetScript("OnClick", function(self)
         local b = self:GetParent().b
         if not b then return end
+        -- a group's row goes to its first boss
+        local first = rawget(self:GetParent(), "first")
+        if first then b = first end
         ns.boss = b.npc
         ns.modelBoss = ns.boss
         ns.Refresh()
@@ -901,9 +904,71 @@ local function bossColor(b)
     return ns.DiffColor(ns.Difficulty(b.max, ns.level or 1))
 end
 
+-- A boss's picture on an icon box: the journal's, else its portrait; false when there is none.
+local function bossFace(box, b)
+    local icon = ns.selected and ns.BossIcon(ns.selected, b)
+    local portrait = not icon and b.display > 0 and SetPortraitTextureFromCreatureDisplayID
+    if icon then
+        box.tex:SetTexture(icon)
+    elseif portrait then
+        box.tex:SetTexture(nil)
+        portrait(box.tex, b.display)
+    else
+        box.tex:SetTexture(nil)
+    end
+    return (icon or portrait) and true or false
+end
+
+-- The faces of a group's bosses under its row, left to right: a click shows that boss.
+local FACE, FACE_GAP, FACE_ROW = 22, 5, 28
+local function groupFaces(r, members)
+    local faces = rawget(r, "faces")
+    if not faces then faces = {}; rawset(r, "faces", faces) end
+    for i, b in ipairs(members or {}) do
+        local f = faces[i]
+        if not f then
+            f = CreateFrame("Button", nil, r.click)
+            f:SetSize(FACE, FACE)
+            f:SetPoint("BOTTOMLEFT", r, "BOTTOMLEFT", 44 + (i - 1) * (FACE + FACE_GAP), 5)
+            f.icon = S.IconBox(f, FACE)
+            f.icon:SetPoint("CENTER")
+            f.num = S.Text(f.icon, 12, S.Accent(), nil, "bold")
+            f.num:SetPoint("CENTER")
+            f:SetScript("OnClick", function(self)
+                if not self.b then return end
+                ns.boss, ns.modelBoss = self.b.npc, self.b.npc
+                ns.Refresh()
+            end)
+            f:SetScript("OnEnter", function(self)
+                if not self.b then return end
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                GameTooltip:SetText(self.b.name, S.GOLD[1], S.GOLD[2], S.GOLD[3])
+                if self.b.kills > 0 then GameTooltip:AddLine(L.KILLS:format(self.b.kills), S.GOOD[1], S.GOOD[2], S.GOOD[3]) end
+                GameTooltip:Show()
+            end)
+            f:SetScript("OnLeave", function() GameTooltip:Hide() end)
+            faces[i] = f
+        end
+        f.b = b
+        local pic = bossFace(f.icon, b)
+        f.num:SetText(pic and "" or tostring(i))
+        f.icon:SetGlow(b.npc == ns.boss and S.GOLD or (b.kills > 0 and S.GOOD or S.RING))
+        f:SetAlpha((b.npc == ns.boss or b.kills == 0) and 1 or 0.8)
+        f:Show()
+    end
+    for i = #(members or {}) + 1, #faces do faces[i]:Hide() end
+end
+
 local function fillBoss(r, item)
     local b = item.b
+    -- a group stands for the boss of it that is shown, else its first
+    local members = item.group
+    if members then
+        for _, m in ipairs(members) do if m.npc == ns.boss then b = m end end
+    end
     r.b = b
+    if rawget(r, "faces") or members then groupFaces(r, members) end
+    rawset(r, "first", members and members[1] or nil)
     local header = b == nil
     r.head:SetShown(header); r.note:SetShown(header)
     r.flourish:SetShown(header and ns.IsBook())
@@ -917,34 +982,45 @@ local function fillBoss(r, item)
         r:SetSelected(false)
         return
     end
-    local icon = ns.selected and ns.BossIcon(ns.selected, b)
-    local portrait = not icon and b.display > 0 and SetPortraitTextureFromCreatureDisplayID
-    if icon then
-        r.pic.tex:SetTexture(icon)
-    elseif portrait then
-        r.pic.tex:SetTexture(nil)
-        portrait(r.pic.tex, b.display)
-    else
-        r.pic.tex:SetTexture(nil)
-    end
+    local pic = bossFace(r.pic, b)
+    -- the row's own parts keep to its top line when faces stand under them
+    r.pic:ClearAllPoints()
+    if members then r.pic:SetPoint("TOPLEFT", 6, -5) else r.pic:SetPoint("LEFT", 6, 0) end
     local killed = b.kills > 0
+    local sub
+    if members then
+        -- the group's name, the levels of its bosses and how many of them were killed
+        local lo, hi, dead, sel = 0, 0, 0, false
+        for _, m in ipairs(members) do
+            if m.min > 0 and (lo == 0 or m.min < lo) then lo = m.min end
+            if m.max > hi then hi = m.max end
+            if m.kills > 0 then dead = dead + 1 end
+            if m.npc == ns.boss then sel = true end
+        end
+        killed = dead == #members
+        r.name:SetText(ns.GroupName(members[1].group))
+        sub = S.Hex(bossColor({ min = lo, max = hi })) .. bossLevel({ min = lo, max = hi }) .. "|r"
+            .. S.DOT .. S.Hex(dead > 0 and S.GOOD or S.FAINT) .. dead .. "/" .. #members .. "|r"
+        r:SetSelected(sel)
+    else
+        r.name:SetText(b.name)
+        -- The level on its own line, so the name keeps the row's width.
+        sub = S.Hex(bossColor(b)) .. bossLevel(b) .. "|r"
+        if killed then sub = sub .. S.DOT .. S.Hex(S.GOOD) .. "x" .. b.kills .. "|r" end
+        r:SetSelected(b.npc == ns.boss)
+    end
     r.pic:SetGlow(b.rare and S.WARN or (killed and S.GOOD or S.RING))
     r.done:SetShown(killed)
-    r.num:SetText((icon or portrait) and "" or (b.rare and "R" or tostring(b.n)))
+    r.num:SetText(pic and "" or (b.rare and "R" or tostring(b.n)))
     r.num:SetTextColor(unpack(b.rare and S.WARN or S.Accent()))
-    r.name:SetText(b.name)
-    -- The level on its own line, so the name keeps the row's width.
-    local sub = S.Hex(bossColor(b)) .. bossLevel(b) .. "|r"
-    if killed then sub = sub .. S.DOT .. S.Hex(S.GOOD) .. "x" .. b.kills .. "|r" end
     r.sub:SetText(sub)
-    r:SetSelected(b.npc == ns.boss)
 end
-local function bossHeight(item) return item.b and LOOT_ROW or HEAD_ROW end
+local function bossHeight(item) return item.group and (LOOT_ROW + FACE_ROW) or (item.b and LOOT_ROW or HEAD_ROW) end
 
 -- The rows of the boss list: the bosses under one header, or under their wings, in the order a
 -- group meets them; the rares under their own header at the end.
 local function bossItems(list)
-    local items, wings, wing, rares = {}, false, nil, false
+    local items, wings, wing, rares, groups = {}, false, nil, false, {}
     -- wing headers only while the list holds more than one wing (a wing shown alone has none)
     local first
     for _, b in ipairs(list) do
@@ -968,7 +1044,16 @@ local function bossItems(list)
             local walk = ns.Data and ns.Data.walk and ns.Data.walk[ns.selected]
             items[1] = { header = true, text = L.TAB_BOSSES, note = walk and L.IN_ORDER or nil }
         end
-        items[#items + 1] = { b = b }
+        -- the bosses of a group share one row: the first of them, with all as its faces
+        local g = b.group and not b.rare and b.group
+        if g and groups[g] then
+            table.insert(groups[g], b)
+        elseif g then
+            groups[g] = { b }
+            items[#items + 1] = { b = b, group = groups[g] }
+        else
+            items[#items + 1] = { b = b }
+        end
     end
     return items
 end
@@ -2240,11 +2325,17 @@ local MAP_ZONE_INK = {
     arcane = { 0.66, 0.38, 0.92 },
 }
 
+-- What a stop of the map is called: a group that is one stop of the run by the group's name.
+local function stopName(b)
+    if b and b.group and b.group.one then return ns.GroupName(b.group) end
+    return b and b.name or "?"
+end
+
 local function mapTip(self)
     local s, b = self.stop, self.boss
     if not s then return end
     GameTooltip:SetOwner(self, self.tipAnchor or "ANCHOR_RIGHT")
-    GameTooltip:AddLine(b and b.name or "?", S.GOLD[1], S.GOLD[2], S.GOLD[3])
+    GameTooltip:AddLine(stopName(b), S.GOLD[1], S.GOLD[2], S.GOLD[3])
     if b and b.tag ~= "" then GameTooltip:AddLine(b.tag, S.MUTED[1], S.MUTED[2], S.MUTED[3]) end
     if b then
         local lv = b.min <= 0 and "??" or (b.min == b.max and tostring(b.min) or (b.min .. "-" .. b.max))
@@ -2755,7 +2846,7 @@ local function fillStrip(p, view, floor, bosses, key, bw)
         local x = bf and bf.face.x - (p.stripOff or 0)
         if not bf or x < 0 or x > room then bub:Hide() return end
         local b = bosses[bf.face.stop.npc]
-        bub.name:SetText(b and b.name or "?")
+        bub.name:SetText(stopName(b))
         bub.sub:SetText(bf.picked and L.MAP_AGAIN or L.MAP_NEXT_BOSS)
         local bwid = math.max(tonumber((bub.name:GetStringWidth())) or 0, tonumber((bub.sub:GetStringWidth())) or 0) + 20
         bub:SetSize(bwid, 40)
