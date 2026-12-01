@@ -99,16 +99,23 @@ LABELS = {
 # a boss ForeverDungeonRoutes names otherwise than the game (its note says "Called X in the game")
 ALIASES = {"Infurnus": "Magmatus", "The Butcher": "The Baron",
            # one spot for an event or a pair, named by the journal's boss of it
-           "Ring of Law": "High Justice Grimstone", "Warder Stilgiss & Verek": "Warder Stilgiss",
+           "Ring of Law": "Anub'shiah", "Warder Stilgiss & Verek": "Warder Stilgiss",
            "Spirestone Battle Lord, Spirestone Lord Magus": "Spirestone Battle Lord", "The Lost Dwarves": "Baelog",
            "Balnazzar": "Grand Crusader Dathrohan",
+           # two dragons the journal shows as one entry: the spot of the first
+           "Dreamscythe": "Dreamscythe and Weaver", "Hazzas": "Hazzas and Morphaz",
            # another spelling
            "Lord Alexei Barov": "Lord Alexi Barov", "Handler Ashka": "War Handler Ashka", "Overseer Mugg": "Overlord Mugg",
            "Pyromancer Braxton": "\"Pyromancer\" Braxton"}
 # a spot of ForeverDungeonRoutes that is no boss of the journal (a group of rares in one spot, ...)
 SKIP = {"Razorfen Spearhide", "The Vault", "Bijou", "Old Ironbark", "Knot Thimblejack",
         "Highland Horror", "Mana Elemental", "Deathless Guardians", "Tunk", "Zalfan Moonshadow",
-        "Commander Folkar", "Ravasaur Hunters", "King Op"}
+        "Commander Folkar", "Ravasaur Hunters", "King Op",
+        "Weaver", "Morphaz"}   # the second dragon of a pair the journal shows as one
+# A stop ForeverDungeonRoutes has only as a note: our key -> [(kind, floor id, x, y, journal name)].
+# The Sunken Temple's six trolls stand on the balconies of the upper gallery: one stop for all,
+# on the gallery (set by hand, owner's request of 2026-12-01).
+HAND = {"ST": [("boss", 220, 0.5, 0.545, "Gasher")]}
 MISSING = []
 sys.path.insert(0, str(ROOT / "tools" / "questcleaner"))
 sys.path.insert(0, str(ROOT / "tools" / "dungeonprep"))
@@ -205,6 +212,11 @@ def build(fdr_src, key, parts, pictures="", dungeons=""):
             e = re.search(r"encounters=\{(\d+)", m.group(6))
             enc = int(e.group(1)) if e else 0
             stops.append((kind, floors.index(floor) + 1, round(float(m.group(3)), 4), round(float(m.group(4)), 4), npc, enc, name))
+    for kind, floor, x, y, name in HAND.get(key) or []:
+        if name not in npcs:
+            MISSING.append("%s: %s is not a boss of D.boss.%s" % (key, name, key))
+            continue
+        stops.append((kind, floors.index(floor) + 1, x, y, npcs[name], 0, name))
     stops = by_order(key, stops, lambda st: st[4])
     lines = ["%s = {" % key, "  floors = %d," % len(floors), "  maps = %s," % lua_list([f if f < GAME_MAPS else 0 for f in floors]),
              "  labels = { %s }," % ", ".join(lua_list(xy) for xy in LABELS[key])]

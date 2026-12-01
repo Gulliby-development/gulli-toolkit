@@ -1247,6 +1247,10 @@ S.dungeonprep = {
     book = { spec = dp60, margin = 70, open = function(ns) ns.home = false; ns.selected = "BRD"; ns.Toggle() end },
     default = { spec = dpSpec, open = function(ns) dpBosses(ns); ns.home = false; ns.selected = "GNOMER"; ns.Toggle() end },
     boss = { spec = dpSpec, margin = 70, open = function(ns) dpBosses(ns); ns.home = false; ns.selected = "GNOMER"; ns.boss = 7800; ns.modelBoss = 7800; ns.Toggle() end },
+    -- A group of bosses: one row with a strip of faces (the Ring of Law, the temple's trolls).
+    group = { spec = dp60, margin = 70, open = function(ns)
+        ns.home = false; ns.selected = os.getenv("MAPKEY") or "BRD"; ns.Toggle()
+    end },
     wings = { spec = dpSpec, open = function(ns) ns.home = false; ns.selected = "SM"; ns.Toggle() end },
     loot = { spec = dpSpec, open = function(ns) dpBosses(ns); ns.home = false; ns.selected = "GNOMER"; ns.Toggle(); ns.ShowTab(2) end },
     lootmine = { spec = dpSpec, open = function(ns) dpBosses(ns); ns.home = false; ns.selected = "GNOMER"; ns.lootFilter = "mine"; ns.Toggle(); ns.ShowTab(2) end },

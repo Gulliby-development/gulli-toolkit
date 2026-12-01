@@ -42,6 +42,9 @@ end
 -- The data has no level for a few bosses of the last dungeons (0): they count.
 function ns.RealBoss(key, row)
     if not ns.REAL_DUNGEONS[key] or row[7] == 1 then return false end
+    -- the temple's trolls of the balcony give none (owner, 2026-12-01)
+    local g = ns.BossGroup and ns.BossGroup(row[1])
+    if g and g.reals == 0 then return false end
     local level = math.max(row[4] or 0, row[5] or 0)
     return level == 0 or level >= ns.REAL_BOSS_MIN
 end
@@ -51,14 +54,29 @@ function ns.RealTaken(npc)
     return till ~= nil and till > now()
 end
 
+-- The second boss of a merged entry (D.also) that gives a Real of its own: { npc, level, name }.
+local function alsoReals(npc)
+    local out = {}
+    for _, a in ipairs(((ns.Data and ns.Data.also) or {})[npc] or {}) do
+        if a[2] == 0 or a[2] >= ns.REAL_BOSS_MIN then out[#out + 1] = a end
+    end
+    return out
+end
+
 -- A boss was looted: its Real of today is taken (the game gives one a day per boss).
 function ns.NoteReal(npc)
     if (UnitLevel("player") or 1) < ns.REAL_LEVEL then return false end
-    local key = ns.BossDungeon and ns.BossDungeon(npc)
+    local main = ns.BossMain and ns.BossMain(npc) or npc
+    local key = ns.BossDungeon and ns.BossDungeon(main)
     if not key then return false end
     local row
-    for _, b in ipairs(bossRows(key)) do if b[1] == npc then row = b end end
+    for _, b in ipairs(bossRows(key)) do if b[1] == main then row = b end end
     if not row or not ns.RealBoss(key, row) then return false end
+    if main ~= npc then
+        local own = false
+        for _, a in ipairs(alsoReals(main)) do if a[1] == npc then own = true end end
+        if not own then return false end
+    end
     local left = C_DateAndTime and C_DateAndTime.GetSecondsUntilDailyReset and C_DateAndTime.GetSecondsUntilDailyReset()
     if type(left) ~= "number" or left <= 0 then left = 86400 end
     local notes = realNotes(true)
@@ -68,15 +86,37 @@ function ns.NoteReal(npc)
 end
 
 -- The Reals of a dungeon today: { total, got, left, bosses = { { npc, name, level, got } } }.
+-- A group that gives one Real for all its bosses (the Ring of Law) is one line, taken once any
+-- of them was looted; a merged entry counts a Real for each of its bosses that gives one.
 function ns.Reals(key)
     local out = { total = 0, got = 0, left = 0, bosses = {} }
     if not ns.REAL_DUNGEONS[key] then return out end
+    local groups = {}
     for _, b in ipairs(bossRows(key)) do
         if ns.RealBoss(key, b) then
+            local g = ns.BossGroup and ns.BossGroup(b[1])
             local got = ns.RealTaken(b[1])
-            out.total = out.total + 1
-            if got then out.got = out.got + 1 end
-            out.bosses[#out.bosses + 1] = { npc = b[1], name = b[2], display = b[6], level = math.max(b[4] or 0, b[5] or 0), got = got }
+            if g and g.reals == 1 then
+                local e = groups[g]
+                if not e then
+                    e = { npc = b[1], name = ns.GroupName(g), display = b[6], level = 0, got = false, group = g.key }
+                    groups[g] = e
+                    out.total = out.total + 1
+                    out.bosses[#out.bosses + 1] = e
+                end
+                e.level = math.max(e.level, b[4] or 0, b[5] or 0)
+                if got and not e.got then e.got = true; out.got = out.got + 1 end
+            else
+                local all = got
+                out.total = out.total + 1
+                if got then out.got = out.got + 1 end
+                for _, a in ipairs(alsoReals(b[1])) do
+                    local taken = ns.RealTaken(a[1])
+                    out.total = out.total + 1
+                    if taken then out.got = out.got + 1 else all = false end
+                end
+                out.bosses[#out.bosses + 1] = { npc = b[1], name = b[2], display = b[6], level = math.max(b[4] or 0, b[5] or 0), got = all }
+            end
         end
     end
     out.left = out.total - out.got

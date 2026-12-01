@@ -76,6 +76,12 @@ end
 -- A boss of a map died: it joins the run of its dungeon (a new run when that is old).
 function ns.NoteRunKill(npc)
     npc = ns.MAP_SAME[npc] or npc
+    if ns.BossMain then npc = ns.BossMain(npc) end
+    -- a boss of a group that is one stop of the run (the arena, the balcony) stands for it
+    if not mapOfNpc(npc) then
+        local g = ns.BossGroup and ns.BossGroup(npc)
+        if g and g.one then npc = g.npcs[1] end
+    end
     local key = mapOfNpc(npc)
     if not key then return false end
     local r = ns.Run(key)

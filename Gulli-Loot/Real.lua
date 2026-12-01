@@ -19,6 +19,9 @@ ns.REAL_ICON = "Interface\\Icons\\INV_Misc_Coin_19"
 -- Dungeons that drop it, by the instance id of GetInstanceInfo: Sunken Temple (109) and up
 -- (Lower and Upper Blackrock Spire share 229). Another dungeon joins `db.realLearned` once a Real came in there.
 ns.REAL_DUNGEONS = { [109] = true, [230] = true, [229] = true, [429] = true, [289] = true, [329] = true }
+-- Bosses that never drop one, whatever their level: the Sunken Temple's six trolls of the
+-- balcony (owner, 2026-12-01; Dungeon Journal's group of them has the same rule).
+ns.REAL_NEVER = { [5712] = true, [5713] = true, [5714] = true, [5715] = true, [5716] = true, [5717] = true }
 -- WoW Forever's own dungeons by their English name, until a Real there gives their id.
 ns.REAL_NAMES = { ["Blackmaw Hold"] = true, ["Shaper's Terrace"] = true }
 
@@ -70,6 +73,17 @@ function ns.RealBossLevel()
         end
     end
     return best
+end
+
+-- Whether every boss seen in a fight is one that never drops a Real.
+function ns.RealNever(guids)
+    local any = false
+    for g in pairs(guids or {}) do
+        local id = tonumber(type(g) == "string" and g:match("^%a+%-%d+%-%d+%-%d+%-%d+%-(%d+)") or nil)
+        if not (id and ns.REAL_NEVER[id]) then return false end
+        any = true
+    end
+    return any
 end
 
 function ns.RealBossCounts(level)
@@ -223,6 +237,7 @@ function ns.OnRealEvent(event, a1, _, _, _, a5, ...)
         local guids = bossGuids(fight and fight.id == a1 and fight.guids or {})
         fight = nil
         if a5 ~= 1 or hidden[a1] or not ns.RealWanted(a1, level) then return end
+        if ns.RealNever(guids) then return end
         hidden[a1] = true
         local _, _, _, _, _, _, _, inst = GetInstanceInfo()
         if #pending == 0 then baseQty = before or ns.RealCount() end

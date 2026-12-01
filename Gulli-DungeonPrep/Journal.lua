@@ -64,6 +64,36 @@ function ns.BossDungeon(npc)
     return x and x.key
 end
 
+-- Two bosses the list shows as one entry (D.also): the npc that entry is named by, for either.
+local mainOf
+function ns.BossMain(npc)
+    if not mainOf then
+        mainOf = {}
+        for main, list in pairs(data().also or {}) do
+            for _, a in ipairs(list) do mainOf[a[1]] = main end
+        end
+    end
+    return mainOf[npc] or npc
+end
+
+-- Small bosses the list folds into one row (D.group): { dungeon, key, npcs, reals, one } of the
+-- group a boss is in. reals: -1 each gives its Real, 1 one for the whole group, 0 none; `one`:
+-- the group is one stop of a run (the arena, the balcony), not a boss each.
+local groupOf
+function ns.BossGroup(npc)
+    if not groupOf then
+        groupOf = {}
+        for key, list in pairs(data().group or {}) do
+            for _, g in ipairs(list) do
+                local x = { dungeon = key, key = g[1], npcs = g[2], reals = g[3], one = g[3] ~= -1 }
+                for _, n in ipairs(g[2]) do groupOf[n] = x end
+            end
+        end
+    end
+    return groupOf[npc]
+end
+function ns.GroupName(g) return ns.L["GROUP_" .. g.key] end
+
 -- The model of a boss the data has none for: the display id the game showed for that unit,
 -- read once through a hidden model (SetUnit, then GetDisplayInfo) and kept in `models`, so
 -- the boss shows its model from then on, and the ids can go into the data for everyone.
@@ -246,6 +276,8 @@ function ns.Bosses(key)
         local x = { npc = b[1], name = b[2], tag = b[3] or "", min = b[4] or 0, max = b[5] or 0,
                     display = ns.DisplayOf(b), rare = b[7] == 1, n = i, wing = b[10] or "", spells = {}, loot = {} }
         x.kills = ns.Kills(x.npc)
+        x.group = ns.BossGroup(x.npc)
+        x.also = (data().also or {})[x.npc]
         -- One line per name: the data has a spell's ranks under several ids.
         local named = {}
         for _, s in ipairs(b[8] or {}) do
@@ -271,7 +303,18 @@ function ns.Bosses(key)
     -- Bosses in the order of the data, rares after them.
     local bosses, rares = {}, {}
     for _, x in ipairs(out) do if x.rare then rares[#rares + 1] = x else bosses[#bosses + 1] = x end end
-    for i, x in ipairs(bosses) do x.n, x.of = i, #bosses end
+    -- a group is one place in the order
+    local n, at = 0, {}
+    for _, x in ipairs(bosses) do
+        if x.group and at[x.group] then
+            x.n = at[x.group]
+        else
+            n = n + 1
+            x.n = n
+            if x.group then at[x.group] = n end
+        end
+    end
+    for _, x in ipairs(bosses) do x.of = n end
     for _, x in ipairs(rares) do bosses[#bosses + 1] = x end
     return bosses
 end
@@ -369,19 +412,21 @@ function ns.OnLoot()
         local sources = GetLootSourceInfo and { GetLootSourceInfo(slot) } or {}
         for i = 1, #sources, 2 do
             local guid = sources[i]
-            local npc = ns.NpcOf(guid)
+            -- the second boss of a merged entry counts for that entry, but is one kill with it
+            local raw = ns.NpcOf(guid)
+            local npc = raw and ns.BossMain(raw)
             -- its Real of today (Contents.lua), whatever the counting switch says
             if npc and npcIndex()[npc] and not realSeen[guid] then
                 realSeen[guid] = true
-                if ns.NoteReal then ns.NoteReal(npc) end
+                if ns.NoteReal then ns.NoteReal(raw) end
             end
             -- The map's run counts every boss corpse once, also without learn.
-            if npc and not runSeen[guid] and ns.NoteRunKill and ns.NoteRunKill(npc) then runSeen[guid] = true end
+            if npc and not runSeen[guid] and ns.NoteRunKill and ns.NoteRunKill(raw) then runSeen[guid] = true end
             if npc and npcIndex()[npc] and ns.Get("learn") then
                 if not looted[guid] then
                     looted[guid] = true
                     counted[guid] = true
-                    db("kills")[npc] = ns.Kills(npc) + 1
+                    if raw == npc then db("kills")[npc] = ns.Kills(npc) + 1 end
                 end
                 if item and counted[guid] and (quality or 0) >= 2 then
                     local d = db("drops")
