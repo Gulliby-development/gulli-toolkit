@@ -29,6 +29,9 @@ local function canLoad(file)
     return true
 end
 
+-- Asked at load, so the client has read both files by the time the window opens.
+canLoad(FONTS.bold); canLoad(FONTS.heavy)
+
 -- /gdj fonts: what the client says about our font files, for a bug report.
 -- It asks each file three times (now, 3 and 10 seconds later), each time two ways: h = a new
 -- hidden text, s = one shown text with letters, so it tells a file that loads late from one

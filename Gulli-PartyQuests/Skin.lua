@@ -46,10 +46,36 @@ local function probe(file)
     local fine, answer = pcall(scratch.SetFont, scratch, file, 12, "")
     return fine and answer ~= false
 end
+-- The client reads an addon's font file only once a shown text uses it, and refuses it until
+-- then (seen on WoW Forever 1.60.1: refused at first, taken three seconds after a shown text
+-- asked for it). So a refused file gets a nearly clear text on the screen until it loads.
+local warm = {}
+local function warmUp(file)
+    if warm[file] ~= nil then return end
+    warm[file] = false
+    pcall(function()
+        local holder = CreateFrame("Frame", nil, UIParent)
+        holder:SetSize(8, 8)
+        holder:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 0, 0)
+        holder:SetAlpha(0.02)
+        local t = holder:CreateFontString(nil, "OVERLAY")
+        t:SetPoint("TOPLEFT")
+        t:SetFont(file, 12, "")
+        t:SetText("Ag")
+        if t.GetStringWidth then local _ = t:GetStringWidth() end
+        warm[file] = holder
+    end)
+end
 local function retry()
     local got
     for file in pairs(waiting) do
-        if probe(file) then loads[file], waiting[file], got = true, nil, true end
+        if probe(file) then
+            loads[file], waiting[file], got = true, nil, true
+            if warm[file] and warm[file].Hide then warm[file]:Hide() end
+        else
+            local holder = warm[file]
+            if holder and holder.Show then holder:Show() end
+        end
     end
     if got and redress then redress() end
     return next(waiting) ~= nil
@@ -81,7 +107,7 @@ local function canLoad(file)
         if not CreateFrame or probe(file) then
             loads[file], waiting[file] = true, nil
         else
-            if not waiting[file] then waiting[file] = true; arm() end
+            if not waiting[file] then waiting[file] = true; warmUp(file); arm() end
             return false
         end
     end
