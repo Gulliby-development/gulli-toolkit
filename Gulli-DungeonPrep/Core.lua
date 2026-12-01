@@ -1420,7 +1420,7 @@ SlashCmdList.GULLIDUNGEONPREP = function(msg)
         return
     end
     if msg == "FONTS" and ns.FontDiag then
-        for _, line in ipairs(ns.FontDiag()) do print("|cffffd100gdj fonts|r " .. line) end
+        ns.FontDiag(function(line) print("|cffffd100gdj fonts|r " .. line) end)
         return
     end
     for _, d in ipairs(ns.Dungeons(UnitLevel("player") or 1)) do

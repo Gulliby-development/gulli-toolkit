@@ -18,6 +18,7 @@ ns.BOOK = { left = 44, right = 44, top = 40, bottom = 36, shadow = 14, k = 2 }
 local FONTS = { bold = ART .. "Fonts\\AlegreyaSC-Bold.ttf", heavy = ART .. "Fonts\\AlegreyaSC-ExtraBold.ttf" }
 local ALPHABETS = { "roman", "russian", "korean", "simplifiedchinese", "traditionalchinese" }
 local families = {}
+ns.fontT0 = GetTime and GetTime() or 0
 
 -- Whether the client loads the font file. A font added by an update loads only after the game
 -- was started again, so until then the names keep the look's title font.
@@ -29,42 +30,73 @@ local function canLoad(file)
 end
 
 -- /gdj fonts: what the client says about our font files, for a bug report.
-function ns.FontDiag()
+-- It asks each file three times (now, 3 and 10 seconds later), each time two ways: h = a new
+-- hidden text, s = one shown text with letters, so it tells a file that loads late from one
+-- that never loads. Letters: t taken, f refused, E error; then g when GetFont gives the file
+-- back (n when not) and the width of the sample text, which differs from font to font.
+local shown = {}
+local function askFile(file)
+    local function mark(fine, answer) return (not fine) and "E" or (answer == false and "f" or "t") end
+    local h = CreateFrame("Frame"):CreateFontString(nil, "OVERLAY")
+    local a = mark(pcall(h.SetFont, h, file, 14, ""))
+    local t = shown[file]
+    if not t then
+        local holder = CreateFrame("Frame", nil, UIParent)
+        holder:SetSize(200, 20)
+        holder:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 0, 0)
+        holder:SetAlpha(0.02)
+        t = holder:CreateFontString(nil, "OVERLAY")
+        t:SetPoint("LEFT")
+        shown[file] = t
+    end
+    local b = mark(pcall(t.SetFont, t, file, 14, ""))
+    local c, d = "-", "-"
+    pcall(function()
+        t:SetText("Ag Жя 123")
+        local have = t:GetFont()
+        c = (type(have) == "string" and have:lower():gsub("/", "\\") == file:lower()) and "g" or "n"
+        d = tostring(math.floor(t:GetStringWidth() or 0))
+    end)
+    return a .. b .. c .. d
+end
+function ns.FontDiag(say)
     local out = {}
-    local function say(...) out[#out + 1] = table.concat({ ... }, " ") end
+    say = say or function(line) out[#out + 1] = line end
     local addons = "Interface\\AddOns\\"
     local own = addons .. tostring(ADDON) .. "\\"
-    local groups = {
-        { "eui", addons .. "EllesmereUI\\media\\fonts\\", { "FiraSans Medium.ttf", "EUI Highway.ttf" } },
-        { "w", own .. "Art\\Fonts\\Test\\", { "W400.ttf", "W400n.ttf", "W700.ttf", "W700b.ttf", "X700b.ttf" } },
-        { "fira", own .. "Media\\Fonts\\", { "FiraSans-Medium.ttf", "FiraSans-Bold.ttf" } },
-        { "aleg", own .. "Art\\Fonts\\", { "AlegreyaSC-Bold.ttf", "AlegreyaSC-ExtraBold.ttf" } },
-        { "game", "Fonts\\", { "FRIZQT__.TTF", "ARIALN.TTF", "NoSuch.ttf" } },
+    local files = {
+        { "euiFira", addons .. "EllesmereUI\\media\\fonts\\FiraSans Medium.ttf" },
+        { "euiHigh", addons .. "EllesmereUI\\media\\fonts\\EUI Highway.ttf" },
+        { "W400", own .. "Art\\Fonts\\Test\\W400.ttf" },
+        { "W700b", own .. "Art\\Fonts\\Test\\W700b.ttf" },
+        { "FiraM", own .. "Media\\Fonts\\FiraSans-Medium.ttf" },
+        { "FiraB", own .. "Media\\Fonts\\FiraSans-Bold.ttf" },
+        { "AlegB", own .. "Art\\Fonts\\AlegreyaSC-Bold.ttf" },
+        { "AlegX", own .. "Art\\Fonts\\AlegreyaSC-ExtraBold.ttf" },
+        { "Friz", "Fonts\\FRIZQT__.TTF" },
     }
-    local n = 0
-    for _, g in ipairs(groups) do
+    local function round(label)
         local parts = {}
-        for _, name in ipairs(g[3]) do
-            local file = g[2] .. name
-            local probe = CreateFrame("Frame"):CreateFontString(nil, "OVERLAY")
-            local fine, answer = pcall(probe.SetFont, probe, file, 14, "")
-            local viaFont = "-"
-            if CreateFont then
-                n = n + 1
-                local okf, font = pcall(CreateFont, "GulliFontProbe" .. n .. (GetTime and math.floor(GetTime()) or ""))
-                if okf and font then
-                    local f2, a2 = pcall(font.SetFont, font, file, 14, "")
-                    viaFont = f2 and tostring(a2) or "err"
-                end
-            end
-            parts[#parts + 1] = name:gsub("%.[tT][tT][fF]$", "") .. "=" .. (fine and tostring(answer) or "ERR") .. "/" .. viaFont
-        end
-        say(g[1] .. ":", table.concat(parts, ", "))
+        for _, f in ipairs(files) do parts[#parts + 1] = f[1] .. "=" .. askFile(f[2]) end
+        say(label .. ": " .. table.concat(parts, " "))
+    end
+    local state = rawget(S, "FontState")
+    if state then
+        local loads, waiting, tries = state()
+        local l, w = {}, {}
+        for file in pairs(loads) do l[#l + 1] = file:match("[^\\/]+$") end
+        for file in pairs(waiting) do w[#w + 1] = file:match("[^\\/]+$") end
+        say("skin tries=" .. tostring(tries) .. " loaded: " .. table.concat(l, ",") .. " waiting: " .. table.concat(w, ","))
     end
     local t = CreateFrame("Frame"):CreateFontString(nil, "OVERLAY")
     S.SetFont(t, 13)
     local a = t:GetFont()
-    say("body:", tostring(a and (a:match("[^\\/]+$") or a)), "client:", tostring(GetBuildInfo and select(1, GetBuildInfo())))
+    say("body: " .. tostring(a and (a:match("[^\\/]+$") or a)) .. " up " .. tostring(GetTime and math.floor(GetTime() - (ns.fontT0 or GetTime()))) .. "s")
+    round("0s")
+    if C_Timer and C_Timer.After then
+        C_Timer.After(3, function() round("3s") end)
+        C_Timer.After(10, function() round("10s") end)
+    end
     return out
 end
 

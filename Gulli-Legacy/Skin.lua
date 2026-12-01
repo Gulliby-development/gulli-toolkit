@@ -88,6 +88,7 @@ local function canLoad(file)
     return loads[file]
 end
 S.CanLoadFont = canLoad
+S.FontState = function() return loads, waiting, tries end
 local function fileFor(face, alphabet)
     local f = (FACES[face] or FACES.body)[alphabet] or OTHER[alphabet]
     if f and not canLoad(f) then f = FALLBACK[alphabet] or GAME_FONT end
