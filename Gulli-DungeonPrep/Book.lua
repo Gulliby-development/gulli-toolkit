@@ -368,7 +368,7 @@ ns.QUEST_ART = { take = ART .. "QuestTake", ready = ART .. "QuestReady", log = A
 local book
 
 local function band(frame, file, l, r, t, b)
-    local x = frame:CreateTexture(nil, "BACKGROUND", nil, -8)
+    local x = frame:CreateTexture(nil, "BACKGROUND", nil, -7)
     x:SetTexture(ART .. file)
     x:SetTexCoord(l, r, t, b)
     return x
@@ -473,7 +473,13 @@ local function build(frame)
     local right = band(frame, "CoverV", outL * k / 256, (outL + B.right + B.shadow) * k / 256, 0, sideH * k / 2048)
     right:SetPoint("TOPLEFT", frame, "TOPRIGHT", 0, 0)
     right:SetSize(B.right + B.shadow, sideH)
-    book.bands = { top, bottom, left, right }
+    -- dark leather under the seam between the pages and the cover, and under the window's round
+    -- corners: without it the world showed through there as clear squares and hairlines
+    local under = frame:CreateTexture(nil, "BACKGROUND", nil, -8)
+    under:SetColorTexture(0.085, 0.06, 0.04, 1)
+    under:SetPoint("TOPLEFT", -4, 4)
+    under:SetPoint("BOTTOMRIGHT", 4, -4)
+    book.bands = { top, bottom, left, right, under }
     -- the leather can be held and dragged like the header
     book.grips = {}
     for i, p in ipairs({ { "BOTTOMLEFT", "TOPLEFT", -B.left, 0, frame.size[1] + B.left + B.right, B.top },

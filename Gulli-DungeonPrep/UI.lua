@@ -3448,6 +3448,8 @@ end
 function ns.Toggle()
     if S.ToggleWindow(ns.Window()) then
         ns.Refresh()
+        -- the book only fades in: the skin's slide showed as a jump on the first, slow open
+        if not frame.docked then S.MotionIn(frame, 0, S.BASE) end
     end
 end
 
@@ -3455,6 +3457,7 @@ end
 function ns.Window()
     if not frame then
         build()
+        rawset(frame, "quietShow", true) -- ns.Toggle gives it its own opening motion
         -- In the hub the window is shown by the hub, not by ns.Toggle.
         frame:HookScript("OnShow", function(self)
             if not self.docked then return end
