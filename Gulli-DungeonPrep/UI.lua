@@ -2543,10 +2543,9 @@ end
 -- the next) and the entrance: a round icon alone, its words only in its tooltip (owner's
 -- request of 2026-11-28). A click on a way shows that floor.
 -- The floor numbers are pictures (owner's request of 2026-12-01): carved gold digits with
--- serpent knotwork, Art/Digits.tga, ten cells of DIGIT_CELL in a row, cut by
+-- serpent knotwork, Art/Digits.tga, ten cells of `ns.DIGIT_ART.cell` in a row, cut by
 -- tools/dungeonprep/digits.py (which prints ns.DIGIT_W, each digit's width per its height).
-local DIGITS = "Interface\\AddOns\\Gulli-DungeonPrep\\Art\\Digits"
-local DIGIT_CELL, DIGIT_ATLAS_W, DIGIT_H = 200, 2048, 256
+ns.DIGIT_ART = { path = "Interface\\AddOns\\Gulli-DungeonPrep\\Art\\Digits", cell = 200, w = 2048, h = 256 }
 ns.DIGIT_W = { 0.762, 0.547, 0.688, 0.672, 0.750, 0.676, 0.719, 0.699, 0.719, 0.703 }
 
 -- A row of digit pictures on `parent`; :Set(number, height) lays them out round its centre and
@@ -2566,14 +2565,15 @@ local function newDigits(parent, layer)
             if i <= #text then
                 if not t then
                     t = self.parent:CreateTexture(nil, self.layer)
-                    t:SetTexture(DIGITS)
+                    t:SetTexture(ns.DIGIT_ART.path)
                     self.tex[i] = t
                 end
                 local d = tonumber(text:sub(i, i)) or 0
                 local w = (ns.DIGIT_W[d + 1] or 0.7) * height
-                local px = (ns.DIGIT_W[d + 1] or 0.7) * DIGIT_H
-                local left = d * DIGIT_CELL + (DIGIT_CELL - px) / 2
-                t:SetTexCoord(left / DIGIT_ATLAS_W, (left + px) / DIGIT_ATLAS_W, 0, 1)
+                local A = ns.DIGIT_ART
+                local px = (ns.DIGIT_W[d + 1] or 0.7) * A.h
+                local left = d * A.cell + (A.cell - px) / 2
+                t:SetTexCoord(left / A.w, (left + px) / A.w, 0, 1)
                 t:SetSize(w, height)
                 t:ClearAllPoints()
                 t:SetPoint("LEFT", self.parent, "CENTER", x, 0)
