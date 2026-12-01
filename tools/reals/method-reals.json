@@ -1,0 +1,466 @@
+{
+ "dungeons": {
+  "Blackrock Depths": [
+   [
+    "High Interrogator Gerstahn",
+    0
+   ],
+   [
+    "Lord Roccor",
+    0
+   ],
+   [
+    "Houndmaster Grebmar",
+    0
+   ],
+   [
+    "Gorosh the Dervish",
+    0
+   ],
+   [
+    "Grizzle",
+    0
+   ],
+   [
+    "Eviscerator",
+    0
+   ],
+   [
+    "Ok'thor the Breaker",
+    0
+   ],
+   [
+    "Anub'shiah",
+    0
+   ],
+   [
+    "Hedrum the Creeper",
+    0
+   ],
+   [
+    "Pyromancer Loregrain",
+    0
+   ],
+   [
+    "Fineous Darkvire",
+    1
+   ],
+   [
+    "Warder Stilgiss",
+    0
+   ],
+   [
+    "Lord Incendius",
+    1
+   ],
+   [
+    "Bael'Gar",
+    1
+   ],
+   [
+    "General Angerforge",
+    1
+   ],
+   [
+    "Golem Lord Argelmach",
+    1
+   ],
+   [
+    "Hurley Blackbreath",
+    1
+   ],
+   [
+    "Phalanx",
+    1
+   ],
+   [
+    "Ribbly Screwspigot",
+    0
+   ],
+   [
+    "Slugger Spazzring",
+    0
+   ],
+   [
+    "Ambassador Flamelash",
+    1
+   ],
+   [
+    "The Seven",
+    null
+   ],
+   [
+    "Magmus",
+    1
+   ],
+   [
+    "Princess Moira Bronzebeard",
+    0
+   ],
+   [
+    "Emperor Dagran Thaurissan",
+    2
+   ]
+  ],
+  "Dire Maul (East)": [
+   [
+    "Pusillin",
+    1
+   ],
+   [
+    "Zevrim Thornhoof",
+    1
+   ],
+   [
+    "Hydrospawn",
+    1
+   ],
+   [
+    "Lethtendris",
+    1
+   ],
+   [
+    "Alzzin the Wildshaper",
+    1
+   ]
+  ],
+  "Dire Maul (North)": [
+   [
+    "Guard Mol'dar",
+    0
+   ],
+   [
+    "Stomper Kreeg",
+    0
+   ],
+   [
+    "Guard Fengus",
+    0
+   ],
+   [
+    "Guard Slip'kik",
+    0
+   ],
+   [
+    "Captain Kromcrush",
+    0
+   ],
+   [
+    "Cho'Rush the Observer",
+    0
+   ],
+   [
+    "King Gordok",
+    3
+   ]
+  ],
+  "Dire Maul (West)": [
+   [
+    "Tendris Warpwood",
+    1
+   ],
+   [
+    "Magister Kalendris",
+    1
+   ],
+   [
+    "Illyana Ravenoak",
+    1
+   ],
+   [
+    "Immol'thar",
+    1
+   ],
+   [
+    "Prince Tortheldrin",
+    1
+   ]
+  ],
+  "Lower Blackrock Spire": [
+   [
+    "Highlord Omokk",
+    1
+   ],
+   [
+    "Shadow Hunter Vosh'gajin",
+    1
+   ],
+   [
+    "War Master Voone",
+    1
+   ],
+   [
+    "Mother Smolderweb",
+    1
+   ],
+   [
+    "Urok Doomhowl",
+    1
+   ],
+   [
+    "Quartermaster Zigris",
+    0
+   ],
+   [
+    "Halycon",
+    1
+   ],
+   [
+    "Gizrul the Slavener",
+    1
+   ],
+   [
+    "Overlord Wyrmthalak",
+    3
+   ]
+  ],
+  "Scholomance": [
+   [
+    "Kirtonos the Herald",
+    1
+   ],
+   [
+    "Jandice Barov",
+    1
+   ],
+   [
+    "Rattlegore",
+    1
+   ],
+   [
+    "Marduk Blackpool",
+    1
+   ],
+   [
+    "Vectus",
+    1
+   ],
+   [
+    "Ras Frostwhisper",
+    1
+   ],
+   [
+    "Instructor Malicia",
+    1
+   ],
+   [
+    "Doctor Theolen Krastinov",
+    1
+   ],
+   [
+    "Lorekeeper Polkelt",
+    1
+   ],
+   [
+    "The Ravenian",
+    1
+   ],
+   [
+    "Lord Alexei Barov",
+    1
+   ],
+   [
+    "Lady Illucia Barov",
+    1
+   ],
+   [
+    "Darkmaster Gandling",
+    1
+   ]
+  ],
+  "Shaper's Terrace": [
+   [
+    "Titanosaur",
+    1
+   ],
+   [
+    "Venomridge",
+    1
+   ],
+   [
+    "Thunderhoof",
+    1
+   ],
+   [
+    "Direhorn Matriarch",
+    1
+   ],
+   [
+    "Cinder",
+    0
+   ],
+   [
+    "Bolt",
+    0
+   ],
+   [
+    "Snowtalon",
+    0
+   ],
+   [
+    "Vitrix",
+    0
+   ],
+   [
+    "Izha'Rel and Tor'Rel",
+    1
+   ],
+   [
+    "Nanaya",
+    1
+   ]
+  ],
+  "Stratholme (Living)": [
+   [
+    "The Unforgiven",
+    1
+   ],
+   [
+    "Timmy the Cruel",
+    1
+   ],
+   [
+    "Malor the Zealous",
+    1
+   ],
+   [
+    "Postmaster Malown",
+    1
+   ],
+   [
+    "Ezra Grimm",
+    1
+   ],
+   [
+    "Cannon Master Willey",
+    1
+   ],
+   [
+    "Archivist Galford",
+    1
+   ],
+   [
+    "Balnazzar",
+    1
+   ]
+  ],
+  "Stratholme (Undead)": [
+   [
+    "Nerub'enkan",
+    1
+   ],
+   [
+    "Baroness Anastari",
+    1
+   ],
+   [
+    "Maleki the Pallid",
+    1
+   ],
+   [
+    "Magistrate Barthilas",
+    1
+   ],
+   [
+    "Ramstein the Gorger",
+    1
+   ],
+   [
+    "Baron Rivendare",
+    2
+   ]
+  ],
+  "Summary of All Dungeons\r\nThe table below provides a summary of the total quantity of Tarnished Undermine Real available per Dungeon and is ordered by the estimated Tarnished Undermine Real per hour you can farm per dungeon, so you can do the most efficient dungeons each day.\r\n\r\n\r\n\r\nDungeon\r\nQuantity\r\nReals per Hour\r\n\r\n\r\nScholomance\r\n13\r\n11/Hr\r\n\r\n\r\nStratholme: Living\r\n8\r\n11/Hr\r\n\r\n\r\nLower Blackrock Spire\r\n10\r\n9/Hr\r\n\r\n\r\nUpper Blackrock Spire\r\n6\r\n9/Hr\r\n\r\n\r\nStratholme: Undead\r\n7\r\n8/Hr\r\n\r\n\r\nBlackmaw Hold\r\n7\r\n7/Hr\r\n\r\n\r\nShaper's Terrace\r\n6\r\n7/Hr\r\n\r\n\r\nDire Maul: East\r\n5\r\n7/Hr\r\n\r\n\r\nSunken Temple\r\n6\r\n5/Hr\r\n\r\n\r\nDire Maul: West\r\n5\r\n5/Hr\r\n\r\n\r\nDire Maul: North\r\n3\r\n4/Hr\r\n\r\n\r\nBlackrock Depths\r\nUnconfirmed\r\nUnconfirmed\r\n\r\n\r\n\r\n\r\n\t\t\t\t\r\n\t\t\t\t\t\r\nBlackmaw Hold": [
+   [
+    "Impaan the Imprisoner",
+    1
+   ],
+   [
+    "Bonesnout the Unbroken",
+    1
+   ],
+   [
+    "Withermaw",
+    1
+   ],
+   [
+    "Elder Shaman Bloodmane",
+    1
+   ],
+   [
+    "Blackmaw Behemoth",
+    1
+   ],
+   [
+    "Unbound Spirit",
+    1
+   ],
+   [
+    "Varrox Bleakhoof",
+    1
+   ]
+  ],
+  "Sunken Temple": [
+   [
+    "Altar Minibosses",
+    0
+   ],
+   [
+    "Atal'alarion",
+    1
+   ],
+   [
+    "Morphaz & Hazzas",
+    1
+   ],
+   [
+    "Jammal'an & Ogom",
+    1
+   ],
+   [
+    "Dreamscythe & Weaver",
+    1
+   ],
+   [
+    "Shade of Eranikus",
+    1
+   ],
+   [
+    "Avatar of Hakkar",
+    1
+   ]
+  ],
+  "Upper Blackrock Spire": [
+   [
+    "Pyroguard Emberseer",
+    1
+   ],
+   [
+    "Solakar Flamewreath",
+    0
+   ],
+   [
+    "Goraluk Anvilcrack",
+    0
+   ],
+   [
+    "Gyth",
+    0
+   ],
+   [
+    "Warchief Rend Blackhand",
+    1
+   ],
+   [
+    "The Beast",
+    1
+   ],
+   [
+    "General Drakkisath",
+    3
+   ]
+  ]
+ },
+ "fetched": "2026-12-01",
+ "source": "https://www.method.gg/wow-forever/tarnished-undermine-reals-in-wow-forever-how-to-farm-them-and-all-items"
+}

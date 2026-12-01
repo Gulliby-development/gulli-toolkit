@@ -42,6 +42,9 @@
    translation in every language that needs it; a generator that found a new text left it in
    English until then.
 
+10. Tarnished Undermine Reals: who gives them in Gulli-Loot/Real.lua and Gulli-DungeonPrep/Contents.lua
+   against Method's tables (tools/reals/method.py, its snapshot fetched by the weekly job).
+
 Prints the report (empty when all is well) and writes it to --out.
 """
 import ast
@@ -319,6 +322,15 @@ def check_journal(path=JOURNAL):
     return lines
 
 
+def check_reals():
+    """Our lists of the bosses that give Reals against Method's tables."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("reals_method", os.path.join(ROOT, "tools", "reals", "method.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.check()
+
+
 def check_translations():
     """Texts of tools/i18n without a translation, per domain and language."""
     import importlib.util
@@ -349,6 +361,7 @@ def main(argv):
     journal_lines = check_journal()
     bis_lines = check_bislist()
     i18n_lines = check_translations()
+    real_lines = check_reals()
     if "--update-seen" in argv:
         with open(os.path.join(ROOT, "tools", "worthit", "seen.txt"), "a", encoding="utf-8") as f:
             for iid, name, kind in bags:
@@ -403,6 +416,11 @@ def main(argv):
         report += ["### Worth It: what to do", ""] + tip_lines + [""]
     if bis_lines:
         report += ["### My BiS List", ""] + bis_lines + [""]
+    if real_lines:
+        report += ["### Tarnished Undermine Reals", "",
+                   "Method's guide names these otherwise than our lists. Check in the game or on Wowhead's "
+                   "Dropped by list of the currency, then change REAL_BOSSES in Gulli-Loot/Real.lua and "
+                   "Gulli-DungeonPrep/Contents.lua (or NAMES in tools/reals/method.py).", ""] + real_lines + [""]
     text = "\n".join(report)
     print(text or "Every module keeps up with the Forever data.")
     if out:
