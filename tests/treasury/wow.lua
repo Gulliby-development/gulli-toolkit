@@ -45,7 +45,7 @@ function W.Base(spec)
     W.level = spec.level or 60
     GetLocale = function() return spec.locale or "enUS" end
     UnitName = function(u) if u == "player" then return spec.name or "Tester" end end
-    UnitClass = function() return "Priest", spec.class or "PRIEST" end
+    UnitClass = function() return "Priest", spec.class or "PRIEST", spec.classId end
     UnitLevel = function(u) if u == "player" then return W.level end return 60 end
     UnitRace = function() return "Human", spec.race or "Human" end
     UnitFactionGroup = function() return spec.faction or "Alliance" end
@@ -162,7 +162,11 @@ function Fake(spec)
         if not r then return nil end
         return { reaction = r[1], currentStanding = r[2], name = "Faction" .. id }
     end }
-    C_CurrencyInfo = { GetCurrencyInfo = function(id) return { quantity = W.currency[id] or 0, name = "Currency" .. id } end }
+    -- spec.caps: currency -> the most the game lets a character hold (none without it)
+    W.caps = spec.caps or {}
+    C_CurrencyInfo = { GetCurrencyInfo = function(id)
+        return { quantity = W.currency[id] or 0, name = "Currency" .. id, maxQuantity = W.caps[id] or 0 }
+    end }
     C_Spell = { GetSpellName = function(id) return (W.spellNames and W.spellNames[id]) or ("Spell" .. id) end,
                 GetSpellTexture = function(id) return "spell" .. id end,
                 GetSpellLink = function(id) return "|Henchant:" .. id .. "|h[Spell" .. id .. "]|h" end }
