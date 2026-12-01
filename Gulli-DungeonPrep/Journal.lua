@@ -405,16 +405,36 @@ function ns.WishDropped(item, link)
     end
 end
 
--- The dungeon the player is in (by the instance's name), or nil.
+-- The dungeon the player is in (by the instance's name), or nil. The wings of one instance
+-- (ns.WINGS) share its name: the floor the player stands on picks the wing (D.map), else the
+-- first wing of that instance.
 function ns.CurrentDungeon()
     if not (IsInInstance and GetInstanceInfo) then return nil end
     local inside, kind = IsInInstance()
     if not inside or (kind ~= "party" and kind ~= "raid") then return nil end
     local name = GetInstanceInfo()
     if type(name) ~= "string" or name == "" then return nil end
+    -- One instance of several wings (Blackrock Spire, Dire Maul, Stratholme): the wing whose
+    -- floors hold the player's map, by its id or, where the game gives none, its name.
+    local MAP = C_Map or {}
+    local floor = MAP.GetBestMapForUnit and MAP.GetBestMapForUnit("player")
+    local info = floor and MAP.GetMapInfo and MAP.GetMapInfo(floor)
+    local floorName = info and info.name
+    local wing
     for _, d in ipairs(ns.Dungeons(UnitLevel("player") or 1)) do
         if ns.DungeonName(d) == name or d.en == name then return d end
+        if ns.WINGS[d.key] and (ns.AreaName(d.areas and d.areas[1]) == name or ns.WINGS[d.key] == name) then
+            local m = ns.Data and ns.Data.map and ns.Data.map[d.key]
+            for f, id in ipairs((m and m.maps) or {}) do
+                if floor and id == floor then return d end
+                for _, n in pairs((m.names and m.names[f]) or {}) do
+                    if floorName and n == floorName then return d end
+                end
+            end
+            wing = wing or d
+        end
     end
+    return wing
 end
 
 -- Entering a dungeon whose quests wait to be taken outside it: one line in chat and a notice

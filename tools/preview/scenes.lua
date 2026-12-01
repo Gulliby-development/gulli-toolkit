@@ -1220,7 +1220,7 @@ local function dpBis(ns)
             local D = ns.Data
             local out, slots = {}, { "Head", "Neck", "Chest", "Hands", "Ring", "Trinket", "Main hand", "Legs", "Feet", "Waist" }
             local n = 0
-            for _, key in ipairs({ "BRD", "BRD", "BRD", "BRS", "BRS", "STRAT", "STRAT", "SCHOLO", "DIREMAUL" }) do
+            for _, key in ipairs({ "BRD", "BRD", "BRD", "LBRS", "UBRS", "STRATL", "STRATU", "SCHOLO", "DMW" }) do
                 for _, b in ipairs(D.boss[key] or {}) do
                     local drop = b[9] and b[9][1]
                     if drop and not out[drop[1]] and b[7] ~= 1 then
@@ -1296,14 +1296,14 @@ S.dungeonprep = {
                open = function(ns) ns.home = false; ns.selected = "SCHOLO"; ns.Toggle(); ns.ShowTab(3) end },
     -- The tier 0.5 set at the top level, folded and open; a class quest of the Sunken Temple.
     set = { spec = { level = 60, raceID = 1, faction = "Alliance", className = "WARRIOR", classID = 1 },
-            open = function(ns) ns.home = false; ns.selected = "STRAT"; ns.Toggle(); ns.ShowTab(3) end },
+            open = function(ns) ns.home = false; ns.selected = "STRATU"; ns.Toggle(); ns.ShowTab(3) end },
     setopen = { spec = { level = 60, raceID = 1, faction = "Alliance", className = "WARRIOR", classID = 1 },
             open = function(ns)
                 -- The levelling chains done, so the open set shows on the first screen.
                 local done, was = {}, C_QuestLog.IsQuestFlaggedCompleted
-                for _, id in ipairs(ns.Data.main.STRAT) do done[id] = true end
+                for _, id in ipairs(ns.Data.main.STRATU) do done[id] = true end
                 C_QuestLog.IsQuestFlaggedCompleted = function(id) return done[id] or was(id) end
-                ns.home = false; ns.selected = "STRAT"; ns.showSet = true; ns.Toggle(); ns.ShowTab(3)
+                ns.home = false; ns.selected = "STRATU"; ns.showSet = true; ns.Toggle(); ns.ShowTab(3)
             end },
     classquest = { spec = { level = 52, raceID = 1, faction = "Alliance", className = "WARRIOR", classID = 1 },
             open = function(ns) ns.home = false; ns.selected = "ST"; ns.Toggle(); ns.ShowTab(3) end },

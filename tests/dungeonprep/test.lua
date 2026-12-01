@@ -14,7 +14,7 @@ test("the data lists the dungeons in level order, each with its quests", functio
     local ns = Load()
     local d = ns.Dungeons(20)
     eq(d[1].key, "RFC")
-    eq(#d, 28, "19 classic and 9 Forever dungeons")
+    eq(#d, 32, "19 classic dungeons (Blackrock Spire, Dire Maul and Stratholme by wing) and 9 Forever ones")
     for _, x in ipairs(d) do assert(ns.Data.byDungeon[x.key], "no quests for " .. x.key) end
     for i = 2, #d do assert(d[i].min >= d[i - 1].min, "level order") end
     -- Quests filed under a dungeon's second zone id (Uldaman 1517, Razorfen Kraul 1717).
@@ -1009,7 +1009,7 @@ test("Reals: only bosses of level 52 and up in the eight dungeons; a looted boss
     end
     local folded
     for _, r in ipairs(rows) do if r.fold then folded = r end end
-    eq(folded.n, #ns.Dungeons(60) - 8, "the dungeons without Reals are folded")
+    eq(folded.n, #ns.Dungeons(60) - 12, "the dungeons without Reals are folded")
     -- another character has its own notes
     UnitGUID = function() return "Player-1-BBBB" end
     eq(ns.RealTaken(npc), false, "another character did not take it")
@@ -1033,8 +1033,8 @@ test("My BiS: the dungeons by the wanted items they drop, the top picks first; n
     eq(next(ns.BisByDungeon().by), nil, "nothing without the list")
     local function drop(key, n) local b = ns.Data.boss[key][n]; return b[9][1][1], b[1] end
     local a, boss = drop("BRD", 1)
-    local b2 = drop("STRAT", 1)
-    local c = drop("STRAT", 2)
+    local b2 = drop("STRATL", 1)
+    local c = drop("STRATL", 2)
     GulliMyBisList = { api = 1, ListName = function() return "My list" end,
         Wants = function() return { { item = a, slot = "HEAD", slotName = "Head", rank = 1 },
                                     { item = b2, slot = "NECK", slotName = "Neck", rank = 3 },
@@ -1047,11 +1047,11 @@ test("My BiS: the dungeons by the wanted items they drop, the top picks first; n
     eq(by.name, "My list")
     eq(#by.by.BRD, 1)
     eq(by.by.BRD[1].npc, boss, "the boss that drops it")
-    eq(#by.by.STRAT, 2)
-    eq(by.by.STRAT[1].rank, 2, "the better place first")
+    eq(#by.by.STRATL, 2)
+    eq(by.by.STRATL[1].rank, 2, "the better place first")
     local rows = ns.Contents(ns.Dungeons(60), "bis", 60, {})
     eq(rows[2].d.key, "BRD", "a first pick beats two lower ones")
-    eq(rows[3].d.key, "STRAT")
+    eq(rows[3].d.key, "STRATL")
     eq(rows[3].metric, "2")
     ns.SetSort("bis")
     local _, _, mode = ns.HomeState()
@@ -1264,12 +1264,12 @@ test("the tier 0.5 set: hidden while levelling, its own folded list at the top l
         Fake({ level = 59, raceID = 1, faction = "Alliance", classID = 1, className = "WARRIOR" })
         local ns = Load()
         ns.Set("mainOnly", mainOnly)
-        local setOf = ns.SetSet("STRAT")
+        local setOf = ns.SetSet("STRATU")
         assert(setOf[8937], "Just Compensation is in the set chain")
-        local q = ns.Quests("STRAT", 59)
+        local q = ns.Quests("STRATU", 59)
         for id in pairs(ids(q)) do assert(not setOf[id], "no set quest while levelling: " .. id) end
         eq(#q.set.take + #q.set.later + #q.set.log, 0, "no set list below the top level")
-        local before = ns.Quests("STRAT", 60)
+        local before = ns.Quests("STRATU", 60)
         for id in pairs(ids(before)) do assert(not setOf[id], "never in the normal lists: " .. id) end
         local set = ids(before.set)
         local n = 0
@@ -1284,7 +1284,7 @@ test("the tier 0.5 set: hidden while levelling, its own folded list at the top l
             local mask = ns.Data.quest[id][5]
             assert(mask == 0 or mask % 2 == 1, "a warrior quest: " .. id)
         end
-        eq(ns.Counts("STRAT", 60).take, #before.take, "the counts leave the set out")
+        eq(ns.Counts("STRATU", 60).take, #before.take, "the counts leave the set out")
     end
 end)
 
@@ -1311,7 +1311,7 @@ test("Lost Thunderbrew Recipe: its work is in the Grim Guzzler, with the way to 
         assert(ns.Data.tips[id] and ns.Data.tips[id].d, id .. ": the kegs and Hurley")
     end
     -- INSIDE_WORK: work the data cannot place, marked by hand.
-    assert(ns.Inside("BRS", 4735).work, "Egg Collection in the Rookery")
+    assert(ns.Inside("UBRS", 4735).work, "Egg Collection in the Rookery")
     assert(ns.Inside("ST", 3528).work, "The God Hakkar at the altar")
     assert(ns.Inside("ZF", 2770).work, "Gahz'rilla, summoned at the pool")
 end)
@@ -1349,34 +1349,34 @@ test("Lead me at the top level: the set quests in the log, the ones to take once
     end
     Fake({ level = 59, raceID = 1, faction = "Alliance", classID = 1, className = "WARRIOR" })
     local ns = Load()
-    local g = ns.GuideQuests("STRAT", 59)
-    eq(#g.take, #ns.Quests("STRAT", 59).take, "nothing of the set while levelling")
+    local g = ns.GuideQuests("STRATU", 59)
+    eq(#g.take, #ns.Quests("STRATU", 59).take, "nothing of the set while levelling")
     -- At 60, never started: the guide leaves the set's quests to take alone.
     Fake({ level = 60, raceID = 1, faction = "Alliance", classID = 1, className = "WARRIOR" })
     ns = Load()
-    local q = ns.Quests("STRAT", 60)
+    local q = ns.Quests("STRATU", 60)
     assert(#q.set.take > 0, "set quests to take at 60")
     local first = q.set.take[1].id
-    g = ns.GuideQuests("STRAT", 60)
+    g = ns.GuideQuests("STRATU", 60)
     assert(not has(g.take, first), "not led to a set nobody began")
     -- With its list open, Lead me and the tracker take them.
     ns.showSet = true
-    g = ns.GuideQuests("STRAT", 60)
+    g = ns.GuideQuests("STRATU", 60)
     assert(has(g.take, first), "led to the set once its list is open")
     local found
-    for _, it in ipairs(select(1, ns.TrackerItems("STRAT", 60))) do if it.id == first then found = true end end
-    local _, _, total = ns.TrackerItems("STRAT", 60)
+    for _, it in ipairs(select(1, ns.TrackerItems("STRATU", 60))) do if it.id == first then found = true end end
+    local _, _, total = ns.TrackerItems("STRATU", 60)
     assert(found and total > 0, "the tracker has the set quest")
     ns.showSet = nil
     -- A set quest in the log: the guide follows the set, also with its list folded.
     Fake({ level = 60, raceID = 1, faction = "Alliance", classID = 1, className = "WARRIOR",
            active = { [first] = true } })
     ns = Load()
-    q = ns.Quests("STRAT", 60)
+    q = ns.Quests("STRATU", 60)
     assert(#q.set.log > 0, "the set quest is in the log")
-    g = ns.GuideQuests("STRAT", 60)
+    g = ns.GuideQuests("STRATU", 60)
     assert(has(g.log, first), "the set quest in the log is led to")
-    eq(ns.StartGuide("STRAT"), true, "Lead me starts on the set")
+    eq(ns.StartGuide("STRATU"), true, "Lead me starts on the set")
 end)
 
 test("levelling chains: only the guide's chains while mainOnly is on, every quest without it", function()
@@ -1993,13 +1993,16 @@ test("the map: the run's kills cut the route into done, skipped, next and later 
     local ns = Load()
     assert(ns.MapOf("DM"), "Deadmines has a map")
     eq(ns.MapOf("NOPE"), nil)
-    -- every dungeon of the journal has its map, a dungeon of wings one map of all its floors
-    for _, key in ipairs({ "RFC", "WC", "SFK", "BFD", "GNOMER", "ULDA", "MARA", "BRD", "SCHOLO", "STRAT", "SHAPERS" }) do
+    -- every dungeon of the journal has its map, Scarlet Monastery one map of all its wings
+    for _, key in ipairs({ "RFC", "WC", "SFK", "BFD", "GNOMER", "ULDA", "MARA", "BRD", "SCHOLO", "STRATL", "STRATU", "SHAPERS" }) do
         assert(ns.MapOf(key), key .. " has a map")
     end
     eq(#ns.MapView("SM", {}), 4)
-    eq(#ns.MapView("DIREMAUL", {}), 6)
-    eq(#ns.MapView("BRS", {}), 9)
+    eq(#ns.MapView("DMW", {}), 3)
+    eq(#ns.MapView("LBRS", {}), 6)
+    eq(#ns.MapView("UBRS", {}), 3)
+    -- a wing shown as a dungeon of its own names itself, not the whole instance
+    eq(ns.MapView("DMN", {})[1].title, "Dire Maul North")
     -- A dungeon of one floor names itself on its scroll in English; one of more floors names none.
     eq(ns.MapView("RFC", {})[1].title, "Ragefire Chasm")
     eq(ns.MapView("THANES", {})[1].title, "The Hall of Thanes")
@@ -2057,7 +2060,7 @@ test("the map: the run's kills cut the route into done, skipped, next and later 
     st = {}
     for f = 1, 2 do for _, s in ipairs(v[f].stops) do st[s.npc] = s.state end end
     eq(st[644], "done"); eq(st[642], "skip"); eq(st[1763], "done"); eq(st[646], "next"); eq(st[639], "ahead")
-    eq(ns.MapFloor(v), 2)
+    eq(ns.MapFloor(v), 1, "the first floor, wherever the next boss is")
     local seen = {}
     for _, s in ipairs(v[1].segs) do if not s.side then seen[#seen + 1] = s.state end end
     eq(table.concat(seen, ","), "done,skip,done,next")
@@ -2083,6 +2086,52 @@ test("the map: the run's kills cut the route into done, skipped, next and later 
     for _, s in ipairs(ns.Data.map.DM.stops) do all[s[5]] = true end
     v = ns.MapView("DM", all)
     for f = 1, 2 do for _, s in ipairs(v[f].segs) do eq(s.state, "done") end end
+end)
+
+test("the map draws no route: a green mark shows where the player came onto a floor", function()
+    Fake({ level = 20 })
+    local ns = Load()
+    local v = ns.MapView("DM", {})
+    ns.mapFloor, ns.mapCameFrom = 1, nil
+    local l = ns.MapCameFrom(v, 1)
+    assert(l and l.door, "on the first floor the player came in at the entrance")
+    ns.MapGoFloor(2)
+    eq(ns.mapFloor, 2); eq(ns.mapCameFrom, 1)
+    l = ns.MapCameFrom(v, 2)
+    assert(l and l.to == 1, "on the second floor: the way back up")
+    ns.MapGoFloor(2)
+    eq(ns.mapCameFrom, 1, "showing the same floor again changes nothing")
+    -- a floor reached by its tab from a floor it has no way to: the way down from above
+    local lb = ns.MapView("LBRS", {})
+    ns.mapFloor, ns.mapCameFrom = 1, nil
+    ns.MapShowFloor(4)
+    l = ns.MapCameFrom(lb, 4)
+    assert(l and l.to and l.to < 4, "the way from the floor above")
+    eq(ns.MapCameFrom(ns.MapView("DMN", {}), 1), nil, "a map of one floor has no mark")
+    ns.mapFloor, ns.mapCameFrom = nil, nil
+end)
+
+test("Blackrock Spire, Dire Maul and Stratholme are wings of their own", function()
+    local W = Fake({ level = 60, instance = "party", map = { maps = {} } })
+    local ns = Load()
+    local own = {}
+    for _, b in ipairs(ns.Bosses("UBRS")) do own[b.npc] = true end
+    assert(own[10363], "Drakkisath is Upper Blackrock Spire's")
+    assert(not own[9568], "Wyrmthalak is not")
+    own = {}
+    for _, b in ipairs(ns.Bosses("LBRS")) do own[b.npc] = true end
+    assert(own[9568] and not own[10363], "and the other way round")
+    eq(ns.DungeonName("DMN"), ns.L.DG_DMN)
+    -- inside: the wing whose floors hold the player's map, by id or by the floor's name
+    GetInstanceInfo = function() return "Blackrock Spire" end
+    eq(ns.CurrentDungeon().key, "LBRS", "a map we cannot place: the first wing")
+    W.map = nil
+    C_Map.GetBestMapForUnit = function() return 252 end
+    eq(ns.CurrentDungeon().key, "LBRS")
+    C_Map.GetBestMapForUnit = function() return 9999 end
+    C_Map.GetMapInfo = function(id) return id == 9999 and { mapID = id, name = "Hall of Binding" } or nil end
+    eq(ns.CurrentDungeon().key, "UBRS", "Upper Blackrock Spire by its floor's name")
+    GetInstanceInfo = nil
 end)
 
 test("the map's run: a won encounter or a looted boss marks it, an old run or New run clears it", function()

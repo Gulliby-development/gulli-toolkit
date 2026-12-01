@@ -944,7 +944,14 @@ local function bossHeight(item) return item.b and LOOT_ROW or HEAD_ROW end
 -- group meets them; the rares under their own header at the end.
 local function bossItems(list)
     local items, wings, wing, rares = {}, false, nil, false
-    for _, b in ipairs(list) do if not b.rare and b.wing ~= "" then wings = true end end
+    -- wing headers only while the list holds more than one wing (a wing shown alone has none)
+    local first
+    for _, b in ipairs(list) do
+        if not b.rare and b.wing ~= "" then
+            first = first or b.wing
+            if b.wing ~= first then wings = true end
+        end
+    end
     for _, b in ipairs(list) do
         if b.rare then
             if not rares then
@@ -2183,11 +2190,10 @@ function fillChainPage(level)
     p.page:SetContent(y)
 end
 
--- The Map tab: the dungeon's floor drawn as a parchment map (Maps/<KEY><floor>.tga), the route
--- on it as a trail of dots cut at each boss (ns.MapView: the walked way cream, the way to the
--- next boss bright blue, the rest pale blue, side ways and skipped ones grey), arrows only
--- where a side way forks off, and the bosses as their pictures in a ring of their state
--- (owner's pick of 2026-11-28: no glow, no soap). The map takes the whole card; over its
+-- The Map tab: the dungeon's floor drawn as a parchment map (Maps/<KEY><floor>.tga) with no
+-- route on it (owner's request of 2026-12-01), the bosses as their pictures in a ring of their
+-- state (ns.MapView) and, on a map of several floors, a green crosshair where the player came
+-- onto the floor (ns.MapCameFrom). The map takes the whole card; over its
 -- bottom edge lies the boss strip, the faces of the bosses in run order, a pill per floor
 -- (owner's pick of 2026-11-29). A first click on a face or a pin shows that boss closer
 -- (ns.MapCamera with a focus), a second one opens its page (ns.MapClick).
@@ -2196,15 +2202,6 @@ local MAP_EDGE = 8 -- New run and Whole floor lie on the map, this far in from i
 local MAP_PIN, MAP_PIN_NEXT, MAP_PIN_SIDE, MAP_LINK = 26, 32, 20, 24
 local MAP_LABEL_INK = { 0.93, 0.84, 0.64 }
 local MAP_SHEET_TILE = 256 -- Maps/Sheet's size; it grows with the picture, so its grain matches
--- The trail of each state: { r, g, b, a, dot size, spacing }; every dot sits on a dark one
--- (CASING) so the trail reads on the floors and on the water alike.
-local INK = {
-    done = { 0.86, 0.78, 0.60, 0.80, 4, 9 },
-    next = { 0.38, 0.74, 1.00, 1, 6, 10 },
-    ahead = { 0.55, 0.72, 0.92, 0.80, 4.5, 11 },
-    skip = { 0.52, 0.49, 0.46, 0.65, 3.5, 10 },
-    side = { 0.66, 0.63, 0.58, 0.75, 3.5, 9 },
-}
 local CASING = { 0.09, 0.06, 0.03, 0.85 }
 -- The ring of a pin or a face by state: killed green, the next one blue, later ones pale,
 -- rare grey; the picked one gets a gold ring round it.
@@ -2219,27 +2216,6 @@ local PICKED = { S.GOLD[1], S.GOLD[2], S.GOLD[3], 1 }
 local MAP_STATE_TEXT = { done = "MAP_DONE", skip = "MAP_SKIP", next = "MAP_NEXT", ahead = "MAP_AHEAD", side = "MAP_SIDE" }
 local mapPage
 local placeCanvas -- below: moves the map under a camera
-
-local function mapLine(canvas)
-    local pool = canvas.lines
-    canvas.used = canvas.used + 1
-    local l = pool[canvas.used]
-    if not l then
-        l = canvas:CreateLine(nil, "ARTWORK")
-        pool[canvas.used] = l
-    end
-    l:Show()
-    return l
-end
-
-local function drawLine(canvas, x1, y1, x2, y2, c, sub)
-    local l = mapLine(canvas)
-    if l.SetDrawLayer then l:SetDrawLayer("ARTWORK", sub or 1) end
-    l:SetThickness(c[5])
-    l:SetColorTexture(c[1], c[2], c[3], c[4])
-    l:SetStartPoint("TOPLEFT", canvas, x1, -y1)
-    l:SetEndPoint("TOPLEFT", canvas, x2, -y2)
-end
 
 local function mapDot(canvas, x, y, size, c, sub)
     canvas.dotsUsed = canvas.dotsUsed + 1
@@ -2257,57 +2233,11 @@ local function mapDot(canvas, x, y, size, c, sub)
     d:Show()
 end
 
--- A route part in pixels (px = { x1, y1, ... }) as a trail of round dots, each on a dark one.
 -- The colours of the bosses' fight zones (ns.MAP_ZONES).
 local MAP_ZONE_INK = {
     fire = { 0.86, 0.26, 0.18 },
     arcane = { 0.66, 0.38, 0.92 },
 }
-
-local function drawDots(canvas, px, c)
-    local gap = c[6]
-    local need = gap / 2
-    for i = 1, #px - 3, 2 do
-        local x1, y1, x2, y2 = px[i], px[i + 1], px[i + 2], px[i + 3]
-        local len = math.sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2)
-        local t = 0
-        while len > 0 and t + need <= len do
-            t = t + need
-            need = gap
-            local x, y = x1 + (x2 - x1) * t / len, y1 + (y2 - y1) * t / len
-            mapDot(canvas, x, y, c[5] + 3, CASING, 1)
-            mapDot(canvas, x, y, c[5], c, 2)
-        end
-        need = need - (len - t)
-    end
-end
-
--- The point `dist` pixels along a part from its point number `at`, and the way it runs there.
-local function along(px, at, dist)
-    for i = at * 2 - 1, #px - 3, 2 do
-        local x1, y1, x2, y2 = px[i], px[i + 1], px[i + 2], px[i + 3]
-        local len = math.sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2)
-        if len > 0 and dist <= len then
-            local dx, dy = (x2 - x1) / len, (y2 - y1) / len
-            return x1 + dx * dist, y1 + dy * dist, dx, dy
-        end
-        dist = dist - len
-    end
-end
-
--- A large arrow head at a fork, on a dark casing, pointing the way the route goes on.
-local function drawArrow(canvas, px, at, c)
-    local x, y, dx, dy = along(px, at, 24)
-    if not x then return end
-    local bx, by = x - dx * 9, y - dy * 9
-    local case = { CASING[1], CASING[2], CASING[3], CASING[4], 6 }
-    local ink = { c[1], c[2], c[3], 1, 3 }
-    for _, k in ipairs({ case, ink }) do
-        local sub = k == case and 3 or 4
-        drawLine(canvas, bx - dy * 8, by + dx * 8, x, y, k, sub)
-        drawLine(canvas, bx + dy * 8, by - dx * 8, x, y, k, sub)
-    end
-end
 
 local function mapTip(self)
     local s, b = self.stop, self.boss
@@ -2370,7 +2300,7 @@ local function mapLink(canvas)
     b:SetScript("OnClick", function(self)
         if not self.floor then return end
         GameTooltip:Hide()
-        ns.mapFloor = self.floor
+        ns.MapGoFloor(self.floor)
         ns.Refresh()
     end)
     return b
@@ -2401,6 +2331,45 @@ local function placeLink(x, y, taken)
     return y, x
 end
 ns.MapPlaceLink = placeLink
+
+-- Where the player came onto this floor (owner's request of 2026-12-01): a green dot in a ring
+-- with a crosshair, in place of that way's icon. A click shows the floor it came from.
+local CAME = S.GOOD
+local function cameMark(canvas)
+    local b = CreateFrame("Button", nil, canvas)
+    b:SetSize(MAP_LINK + 10, MAP_LINK + 10)
+    b:SetFrameLevel((tonumber(canvas:GetFrameLevel()) or 1) + 7)
+    local disc = S.Circle(b, MAP_LINK + 6, { CAME[1], CAME[2], CAME[3], 0.25 }, "BACKGROUND", 1)
+    disc:SetPoint("CENTER")
+    local ring = S.Circle(b, MAP_LINK - 4, CAME, "BORDER", 1)
+    ring:SetPoint("CENTER")
+    local hole = S.Circle(b, MAP_LINK - 8, CASING, "BORDER", 2)
+    hole:SetPoint("CENTER")
+    local dot = S.Circle(b, 8, CAME, "ARTWORK", 1)
+    dot:SetPoint("CENTER")
+    -- the crosshair: four short strokes through the ring
+    local r, len = (MAP_LINK - 4) / 2, 7
+    for _, d in ipairs({ { 0, 1 }, { 0, -1 }, { 1, 0 }, { -1, 0 } }) do
+        local t = b:CreateTexture(nil, "ARTWORK", nil, 2)
+        t:SetColorTexture(CAME[1], CAME[2], CAME[3], 1)
+        if d[1] == 0 then t:SetSize(2, len) else t:SetSize(len, 2) end
+        t:SetPoint("CENTER", b, "CENTER", d[1] * (r + 1), d[2] * (r + 1))
+    end
+    b:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine(self.tip or "", CAME[1], CAME[2], CAME[3])
+        if self.floor then GameTooltip:AddLine(L.MAP_GO_FLOOR, S.FAINT[1], S.FAINT[2], S.FAINT[3]) end
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    b:SetScript("OnClick", function(self)
+        if not self.floor then return end
+        GameTooltip:Hide()
+        ns.MapGoFloor(self.floor)
+        ns.Refresh()
+    end)
+    return b
+end
 
 local function fillLink(b, x, y, icon, text, floor, ring, taken)
     b.floor = floor
@@ -2852,6 +2821,7 @@ local function buildMapPage(parent)
     view:SetScript("OnHide", dragStop)
     local canvas = CreateFrame("Frame", nil, view)
     canvas.lines, canvas.used, canvas.pins = {}, 0, {}
+    canvas.came = cameMark(canvas)
     canvas.dots, canvas.dotsUsed = {}, 0
     canvas.zones = {}
     canvas.art = canvas:CreateTexture(nil, "BACKGROUND")
@@ -2942,33 +2912,10 @@ local function drawMap(cam)
     else
         canvas.label:Hide()
     end
-    -- Side and ahead ways first, the walked way over them; an arrow where a side way forks off
-    -- the way still to go, and one where the way to the next boss begins. Closer, the dots grow
-    -- a little; the pins keep their size.
-    local k = 1 + 0.35 * math.max(0, math.min(1, (cam.s / d.base - 1) / (ns.MAP_ZOOM - 1)))
+    -- No route on the map (owner's request of 2026-12-01): only the bosses, their fight zones,
+    -- the ways to other floors and, on a map of several floors, where the player came in.
     for i = 1, canvas.dotsUsed do canvas.dots[i]:Hide() end
     canvas.dotsUsed = 0
-    local order = { side = 1, skip = 2, ahead = 3, done = 4, next = 5 }
-    local segs = {}
-    for _, s in ipairs(v.segs) do
-        local px = {}
-        for i = 1, #s.pts - 1, 2 do
-            px[i], px[i + 1] = at(s.pts[i], s.pts[i + 1])
-        end
-        segs[#segs + 1] = { px = px, state = s.state, side = s.side, forks = s.forks }
-    end
-    table.sort(segs, function(a, c) return order[a.state] < order[c.state] end)
-    for _, s in ipairs(segs) do
-        local c = INK[s.state] or INK.ahead
-        drawDots(canvas, s.px, { c[1], c[2], c[3], c[4], c[5] * k, c[6] * k })
-    end
-    for _, s in ipairs(segs) do
-        if not s.side and (s.state == "next" or s.state == "ahead") then
-            local c = INK[s.state]
-            if s.state == "next" then drawArrow(canvas, s.px, 1, c) end
-            for _, f in ipairs(s.forks or {}) do drawArrow(canvas, s.px, f, c) end
-        end
-    end
     -- A boss's fight zone: a faint disc of its colour edged by a ring of dots, like the way.
     for _, z in ipairs(canvas.zones) do z:Hide() end
     local nz = 0
@@ -3017,11 +2964,21 @@ local function drawMap(cam)
     end
     -- The entrance, and each way to another floor: up to a floor before it, down to one after.
     for _, b in ipairs(canvas.links) do b:Hide() end
+    local came = ns.MapCameFrom(view, d.floor)
+    canvas.came:Hide()
     for i, l in ipairs(v.links or {}) do
         local b = canvas.links[i]
         if not b then b = mapLink(canvas); canvas.links[i] = b end
         local x, y = at(l.x, l.y)
-        if l.door then
+        if l == came then
+            local m = canvas.came
+            m.floor = l.to
+            m.tip = l.door and L.MAP_CAME_IN or L.MAP_CAME_FROM:format(ns.FloorName(view, l.to))
+            y, x = placeLink(x, y, taken)
+            m:ClearAllPoints()
+            m:SetPoint("CENTER", canvas, "TOPLEFT", x, -y)
+            m:Show()
+        elseif l.door then
             fillLink(b, x, y, ns.Icon(key), L.PIN_ENTRANCE, nil, S.GOLD, taken)
         elseif l.to < d.floor then
             fillLink(b, x, y, LINK_ICON.up, L.MAP_UP:format(ns.FloorName(view, l.to)), l.to, S.GOLD, taken)
@@ -3037,7 +2994,9 @@ fillMapPage = function()
     p.empty:SetShown(view == nil)
     p.card:SetShown(view ~= nil)
     if not view then return end
-    if ns.mapKey ~= key then ns.mapKey, ns.mapFloor, ns.mapSel = key, ns.MapFloor(view), nil end
+    if ns.mapKey ~= key then
+        ns.mapKey, ns.mapFloor, ns.mapSel, ns.mapCameFrom = key, ns.MapFloor(view), nil, nil
+    end
     local floor = math.min(ns.mapFloor or 1, #view)
     local v = view[floor]
     -- a picked boss of another floor (the floor was switched by its tab) is let go
@@ -3497,6 +3456,8 @@ function ns.Window()
             if not self.docked then return end
             ns.Refresh()
         end)
+        -- the next open of the map starts on its first floor again
+        frame:HookScript("OnHide", function() ns.mapKey = nil end)
     end
     return frame
 end

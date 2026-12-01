@@ -36,10 +36,15 @@ MAPS = {
     "MARA": [("maraudon", [280, 281])],
     "ST": [("sunkentemple", [220])],
     "BRD": [("blackrockdepths", [242, 243])],
-    "BRS": [("lowerblackrock", [253, 252, 251, 250, 254, 255]), ("upperblackrock", [1002295, 1002296, 1002297])],
-    "DIREMAUL": [("diremaul_east", [239, 240]), ("diremaul_north", [235]), ("diremaul_west", [236, 237, 238])],
+    "LBRS": [("lowerblackrock", [253, 252, 251, 250, 254, 255])],
+    "UBRS": [("upperblackrock", [1002295, 1002296, 1002297])],
+    "DME": [("diremaul_east", [239, 240])],
+    "DMN": [("diremaul_north", [235])],
+    "DMW": [("diremaul_west", [236, 237, 238])],
     "SCHOLO": [("scholomance", [306, 307, 308, 309])],
-    "STRAT": [("stratholme", [317, 318])],
+    # one ForeverDungeonRoutes key with a route per side: "key@side" reads the route "default:<side>"
+    "STRATL": [("stratholme@living", [317])],
+    "STRATU": [("stratholme@undead", [318])],
     "THANES": [("hallofthanes", [1030651])],
     "LORDAERON": [("ruinsoflordaeron", [1029991])],
     "EXCAVATION": [("excavationsite", [1029981])],
@@ -72,12 +77,14 @@ LABELS = {
     "MARA": [(0.67, 0.06, 0.17), (0.54, 0.06, 0.2)],
     "ST": [(0.5, 0.065, 0.25)],
     "BRD": [(0.53, 0.07, 0.3), (0.29, 0.075, 0.22)],
-    "BRS": [(0.5, 0.06, 0.25), (0.51, 0.06, 0.27), (0.5, 0.06, 0.25), (0.5, 0.05, 0.3), (0.51, 0.05, 0.3), (0.51, 0.05, 0.3),
-            (0.5, 0.9, 0.27), (0.5, 0.9, 0.27), (0.4, 0.9, 0.27)],
-    "DIREMAUL": [(0.72, 0.07, 0.28), (0.46, 0.07, 0.28), (0.63, 0.075, 0.28), (0.45, 0.055, 0.2), (0.45, 0.05, 0.2),
-                 (0.53, 0.91, 0.28)],
+    "LBRS": [(0.5, 0.06, 0.25), (0.51, 0.06, 0.27), (0.5, 0.06, 0.25), (0.5, 0.05, 0.3), (0.51, 0.05, 0.3), (0.51, 0.05, 0.3)],
+    "UBRS": [(0.5, 0.9, 0.27), (0.5, 0.9, 0.27), (0.4, 0.9, 0.27)],
+    "DME": [(0.72, 0.07, 0.28), (0.46, 0.07, 0.28)],
+    "DMN": [(0.63, 0.075, 0.28)],
+    "DMW": [(0.45, 0.055, 0.2), (0.45, 0.05, 0.2), (0.53, 0.91, 0.28)],
     "SCHOLO": [(0.5, 0.06, 0.25), (0.74, 0.9, 0.28), (0.42, 0.06, 0.24), (0.36, 0.085, 0.25)],
-    "STRAT": [(0.5, 0.075, 0.2), (0.22, 0.875, 0.22)],
+    "STRATL": [(0.5, 0.075, 0.2)],
+    "STRATU": [(0.22, 0.875, 0.22)],
     "EXCAVATION": [(0.5, 0.11, 0.27)],  # outdoor
     "DALARAN": [(0.5, 0.11, 0.27)],  # outdoor
     "DROWNED": [(0.5, 0.11, 0.27), (0.75, 0.1, 0.27)],
@@ -99,6 +106,10 @@ SKIP = {"Razorfen Spearhide", "The Vault", "Bijou", "Old Ironbark", "Knot Thimbl
         "Highland Horror", "Mana Elemental", "Pyromancer Braxton", "Deathless Guardians", "Tunk", "Zalfan Moonshadow",
         "Commander Folkar", "Ravasaur Hunters", "King Op"}
 MISSING = []
+sys.path.insert(0, str(ROOT / "tools" / "questcleaner"))
+sys.path.insert(0, str(ROOT / "tools" / "dungeonprep"))
+from build_data import DUNGEONS, WINGS  # noqa: E402
+WING_NAMES = {k: name for k, _, name, _, _ in DUNGEONS if k in WINGS}
 
 
 def journal_npcs(key):
@@ -110,12 +121,19 @@ def journal_npcs(key):
 
 
 def route_block(src, fdr_key):
+    fdr_key, _, side = fdr_key.partition("@")
     start = src.find('DR.DefaultRoutes["%s"]' % fdr_key)
     if start < 0:
         sys.exit("no route for " + fdr_key)
     end = src.find("\nDR.DefaultRoutes[", start + 10)
     block = src[start:end if end > 0 else len(src)]
     # a dungeon with several routes (Maraudon's purple and orange side): the first is the default one
+    if side:
+        at = block.find('\n  id = "default:%s"' % side)
+        if at < 0:
+            sys.exit("no route %s of %s" % (side, fdr_key))
+        nxt = block.find("\n  id = ", at + 1)
+        return block[:block.find("\n  id = ")] + block[at:nxt if nxt > 0 else len(block)]
     first = block.find("\n  id = ")
     second = block.find("\n  id = ", first + 1) if first > 0 else -1
     return block[:second] if second > 0 else block
@@ -185,7 +203,9 @@ def build(fdr_src, key, parts, pictures="", dungeons=""):
              "  labels = { %s }," % ", ".join(lua_list(xy) for xy in LABELS[key])]
     if len(floors) == 1 and dungeons:
         # one floor: its scroll names the dungeon, in English (owner's decision of 2026-11-29)
-        lines.append("  title = %s," % lua_str(dungeon_name(dungeons, parts[0][0])))
+        # a wing of WINGS by its own name: ForeverDungeonRoutes names the whole instance
+        name = WING_NAMES.get(key) or dungeon_name(dungeons, parts[0][0].partition("@")[0])
+        lines.append("  title = %s," % lua_str(name))
     if any(f >= GAME_MAPS for f in floors):
         rows = []
         for f in floors:
