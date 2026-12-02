@@ -21,7 +21,7 @@ local find = ""
 -- Sizes, in units of the window (S.WIDE_W by S.DOCK_H).
 local D = { LINE = 20, HEAD = 22, GAP = 5, BAR = 10, CHIP = 24, CHIP_GAP = 4, CHIPS = 32, LEGEND = 20, INSPECT = 112,
             STRIP = 44,
-            ROW_GAP = 8, ZONE_A = 276, ZONE_C = 214, ZONE_C2 = 250, PAD = 6, TOP = 74, WHEEL = 60, FADE = 14 }
+            LINE_MIN = 17, ROW_GAP = 8, ZONE_A = 276, ZONE_C = 214, ZONE_C2 = 250, PAD = 6, TOP = 74, WHEEL = 60, FADE = 14 }
 local LIST_W = S.WIDE_W - 2 * S.PAD - 2 * D.PAD                    -- the inside of the list's card
 local BOX_W = LIST_W - D.BAR - 2                                    -- a block
 local PAGE_H = S.DOCK_H - S.HEADER_H - 2 * S.PAD - D.TOP            -- a page under the filters
@@ -1020,7 +1020,7 @@ local function buildList(card, P)
     local g = CreateFrame("Frame", nil, card)
     if g.SetClipsChildren then g:SetClipsChildren(true) end
     g.blocks, g.cells, g.boxes = {}, {}, {}
-    g.offset, g.total, g.shown = 0, 0, 0
+    g.offset, g.total, g.shown, g.line = 0, 0, 0, D.LINE
     g.cols, g.colW = P.cols, BOX_W / P.cols
     g.sheet = CreateFrame("Frame", nil, g)
     g.sheet:SetSize(BOX_W, 1)
@@ -1077,7 +1077,8 @@ local function buildList(card, P)
     end
     function g:Paint()
         -- two lines more than counted, should the game give the list a little more room
-        local top, bottom = self.offset, self.offset + self:ViewH() + 2 * D.LINE
+        local L = self.line
+        local top, bottom = self.offset, self.offset + self:ViewH() + 2 * L
         self.sheet:ClearAllPoints()
         self.sheet:SetPoint("TOPLEFT", self, "TOPLEFT", 0, self.offset)
         self.sheet:SetHeight(math.max(1, self.total))
@@ -1093,8 +1094,8 @@ local function buildList(card, P)
             f:SetSize(BOX_W, b.h)
             fillBox(f, b, self)
             if b.y + b.h > top and b.y < bottom then
-                local first = math.max(1, math.floor((top - b.y - D.HEAD) / D.LINE) + 1)
-                local last = math.min(b.lines, math.ceil((bottom - b.y - D.HEAD) / D.LINE))
+                local first = math.max(1, math.floor((top - b.y - D.HEAD) / L) + 1)
+                local last = math.min(b.lines, math.ceil((bottom - b.y - D.HEAD) / L))
                 for line = first, last do
                     for col = 1, self.cols do
                         local v = b.views[(line - 1) * self.cols + col]
@@ -1107,8 +1108,8 @@ local function buildList(card, P)
                             end
                             local x = math.floor(self.colW * (col - 1)) + 1
                             c:ClearAllPoints()
-                            c:SetPoint("TOPLEFT", x, -(b.y + D.HEAD + (line - 1) * D.LINE))
-                            c:SetWidth(math.floor(self.colW * col) - x)
+                            c:SetPoint("TOPLEFT", x, -(b.y + D.HEAD + (line - 1) * L))
+                            c:SetSize(math.floor(self.colW * col) - x, L)
                             fillCell(c, v, P, b)
                         end
                     end
@@ -1142,12 +1143,31 @@ local function buildList(card, P)
     function g:SetData(blocks, keep, cols)
         self.cols = cols or P.cols
         self.colW = BOX_W / self.cols
-        local y = 0
-        for _, b in ipairs(blocks) do
-            b.y, b.lines = y, math.ceil(#b.views / self.cols)
-            b.h = D.HEAD + b.lines * D.LINE + 2
-            y = y + b.h + D.GAP
+        -- A list a few pixels taller than its window gets lower rows (down to D.LINE_MIN) rather
+        -- than a scroll bar for the last half row; one that does not fit even so keeps D.LINE.
+        -- Counted with the legend under the list, so the rows keep their height when a row's
+        -- panel opens there (the list then scrolls).
+        local view = self:ViewH() + (P.bottom or D.LEGEND) - D.LEGEND
+        local L, y
+        for line = D.LINE, D.LINE_MIN, -1 do
+            L, y = line, 0
+            for _, b in ipairs(blocks) do
+                b.y, b.lines = y, math.ceil(#b.views / self.cols)
+                b.h = D.HEAD + b.lines * L + 2
+                y = y + b.h + D.GAP
+            end
+            if y - D.GAP <= view then break end
+            if line == D.LINE_MIN then L = nil end
         end
+        if not L then
+            L, y = D.LINE, 0
+            for _, b in ipairs(blocks) do
+                b.y = y
+                b.h = D.HEAD + b.lines * L + 2
+                y = y + b.h + D.GAP
+            end
+        end
+        self.line = L
         self.blocks, self.total, self.dirty = blocks, math.max(0, y - D.GAP), true
         self:Scroll(keep and self.offset or 0)
     end
@@ -1156,9 +1176,10 @@ local function buildList(card, P)
         for _, b in ipairs(self.blocks) do
             for i, v in ipairs(b.views) do
                 if v.key == key then
-                    local y = b.y + D.HEAD + (math.ceil(i / self.cols) - 1) * D.LINE
-                    if y + D.LINE + D.FADE > self.offset + self:ViewH() then
-                        self:Scroll(y + D.LINE + D.FADE + 2 - self:ViewH())
+                    local L = self.line
+                    local y = b.y + D.HEAD + (math.ceil(i / self.cols) - 1) * L
+                    if y + L + D.FADE > self.offset + self:ViewH() then
+                        self:Scroll(y + L + D.FADE + 2 - self:ViewH())
                     elseif y - D.HEAD < self.offset then self:Scroll(y - D.HEAD) end
                     return
                 end
