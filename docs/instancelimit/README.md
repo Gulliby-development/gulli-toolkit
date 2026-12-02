@@ -20,12 +20,12 @@ The game lets you enter only a few new dungeons per hour. Gulli Instance Limit c
 
 - **Entries left.** A small counter on screen shows how many entries you have left this hour, for example 3/5.
 - **When the next one is free.** It shows the time until the oldest entry stops counting.
-- **Smart counting.** Going out and back into the same dungeon does not count again. A reset or a new group does.
+- **Smart counting.** Going out and back into the same dungeon does not count again. A reset or a new group does, also a reset someone else made with the game's own menu: the addon tells the new copy of the dungeon by its first creature you see.
 - **The slots of the hour.** The window shows one slot for each entry. A used slot names the dungeon and the time until it is free again. Below is the list of your runs of the last 24 hours, grouped by character.
 - **"Entry free again".** A sound and a chat line when you can enter a dungeon again. You can also get a warning when only a few entries are left.
 - **Learns the real limit.** The addon starts with 5 entries per hour. If the game says "too many instances" earlier, or lets you in more often, the addon changes the number by itself. There is nothing to set.
 - **Run stats.** Time inside, XP, money and kills for each run, with a short line in chat when you leave.
-- **Works with your group.** After **Reset dungeons** the group gets a chat line, and group members with the addon also reset their counters. They share how many entries they have left, so you see it for every member. If someone may still be inside, Reset asks you to press it again.
+- **Works with your group.** After **Reset dungeons** the group gets a chat line, and group members with the addon also reset their counters. They share how many entries they have left, so you see it for every member. Reset works at once, like the game's own menu: someone still inside keeps the old copy, and the others get a new one.
 - **Your counter, your way.** Show it always or only in a group or dungeon; hide it in **Unlock frames** in `/gulli`. Change its size and opacity. It gets a red edge at 0.
 
 ## Install

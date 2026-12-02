@@ -157,6 +157,10 @@ function Fake(spec)
     C_TradeSkillUI = {
         GetRecipeInfo = function(spell) return { learned = W.known[spell] == true } end,
     }
+    -- spec.spells: what the character knows as a spell; the profession list (W.known) only tells
+    -- once the profession window was open
+    W.spells = spec.spells or {}
+    IsPlayerSpell = function(spell) return W.spells[spell] == true or W.known[spell] == true end
     C_Reputation = { GetFactionDataByID = function(id)
         local r = W.rep[id]
         if not r then return nil end

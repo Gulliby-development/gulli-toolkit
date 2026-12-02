@@ -182,19 +182,39 @@ function ns.Killed(msg)
     if e and not e.out then e.kills = (e.kills or 0) + 1 end
 end
 
+-- Counts an entry: the limit it may show us, the warnings, the group and the window.
+local function count(e, now)
+    table.insert(ns.db.entries, e)
+    local s = ns.Status(now)
+    -- We got in more often than the limit says: the real limit is higher.
+    if s.hour > ns.db.limit then
+        ns.db.limit = s.hour
+        say(L.LEARNED_UP:format(s.hour))
+        s = ns.Status(now)
+    end
+    warn(s)
+    ns.Share()
+    if ns.Refresh then ns.Refresh() end
+end
+
 -- Called when the player is in a new place. Returns true when an entry was counted.
 function ns.Entered(name, kind, mapID, now)
     now = now or time()
     if kind ~= "party" and kind ~= "raid" then
         local e = current()
         if e then endRun(e, now) end
-        ns.inside = nil
+        ns.inside, ns.pending = nil, nil
+        if ns.Listen then ns.Listen(false) end
         ns.Share()
         return false
     end
     local db = ns.db
     if ns.inside == mapID then return false end
     ns.inside = mapID
+    -- Which copy of the dungeon this is shows only in the GUIDs of its creatures (ns.SawGUID):
+    -- until one shows, the rules below guess, and the copy then confirms or corrects them.
+    ns.pending = { map = mapID, t = now, name = name }
+    if ns.Listen then ns.Listen(true) end
     -- An unused copy of a dungeon goes away after a while; after an hour we count it again.
     local opened = db.open[mapID]
     if opened and (opened == true or now - opened < ns.HOUR) then
@@ -202,29 +222,81 @@ function ns.Entered(name, kind, mapID, now)
         -- so its kills and the start values stay as they are.
         local e = current()
         if e and e.out then
+            ns.pending.snap = { out = e.out, secs = e.secs, xp = e.xp, money = e.money, kills = e.kills or 0 }
             e.out = nil
             startRun(e, true)
         elseif e and not e.xp0 then
+            ns.pending.snap = { kills = e.kills or 0, open = true }
             startRun(e, true)
         end
+        ns.pending.e = e
         return false
     end
     db.open[mapID] = now
     local _, class = UnitClass("player")
     local e = { t = now, name = name, map = mapID, char = UnitName("player"), class = class }
     startRun(e)
-    table.insert(db.entries, e)
-    local s = ns.Status(now)
-    -- We got in more often than the limit says: the real limit is higher.
-    if s.hour > db.limit then
-        db.limit = s.hour
-        say(L.LEARNED_UP:format(s.hour))
-        s = ns.Status(now)
-    end
-    warn(s)
-    ns.Share()
-    if ns.Refresh then ns.Refresh() end
+    ns.pending.e, ns.pending.new = e, true
+    count(e, now)
     return true
+end
+
+-- The copy of a dungeon from a GUID: "Creature-0-<server>-<map>-<copy>-<npc>-<spawn>".
+function ns.CopyOf(guid)
+    if type(guid) ~= "string" or secret(guid) then return nil end
+    local kind, map, copy = guid:match("^(%a+)%-%d+%-%d+%-(%d+)%-(%d+)%-")
+    if kind ~= "Creature" and kind ~= "Vehicle" and kind ~= "GameObject" then return nil end
+    return tonumber(map), copy
+end
+
+-- A creature of the dungeon showed: its copy says whether the entry counts. A copy we were in
+-- this hour does not count again (the rules guessed new, after a failed reset or a group
+-- change); another copy than the run's we went back into does (a reset by someone else).
+function ns.SawGUID(guid, now)
+    local p = ns.pending
+    if not p or not p.e then return end
+    local map, copy = ns.CopyOf(guid)
+    if not copy or map ~= p.map then return end
+    now = now or time()
+    ns.pending = nil
+    if ns.Listen then ns.Listen(false) end
+    local e, db = p.e, ns.db
+    if p.new then
+        for i = #db.entries, 1, -1 do
+            local o = db.entries[i]
+            if o ~= e and o.map == p.map and o.copy == copy and p.t - o.t < ns.HOUR then
+                -- The same copy: the old run goes on, with what was done since the entry.
+                for j = #db.entries, 1, -1 do if db.entries[j] == e then table.remove(db.entries, j) end end
+                o.xpBase, o.moneyBase = o.xp or 0, o.money or 0
+                o.money0, o.xp0, o.xpMax0 = e.money0, e.xp0, e.xpMax0
+                o.kills = (o.kills or 0) + (e.kills or 0)
+                o.out, o.secs, o.xp, o.money = nil, nil, nil, nil
+                db.open[p.map] = o.t
+                ns.Share()
+                if ns.Refresh then ns.Refresh() end
+                return "same"
+            end
+        end
+        e.copy = copy
+        return "new"
+    end
+    if not e.copy or e.copy == copy then e.copy = copy; return "same" end
+    -- Another copy: the dungeon was reset without a word to us. The old run ends where it
+    -- ended, and a new entry counts from the moment we came in.
+    local s = p.snap or {}
+    local _, class = UnitClass("player")
+    local n = { t = p.t, name = p.name or e.name, map = p.map, copy = copy, char = UnitName("player"), class = class,
+                money0 = e.money0, xp0 = e.xp0, xpMax0 = e.xpMax0, kills = p.snap and (e.kills or 0) - (s.kills or 0) or 0 }
+    if s.open or not p.snap then
+        -- Back after a /reload in a copy that was never left: the old run ends now.
+        endRun(e, p.t)
+    else
+        e.out, e.secs, e.xp, e.money, e.kills = s.out, s.secs, s.xp, s.money, s.kills
+        e.money0, e.xp0, e.xpMax0, e.xpBase, e.moneyBase = nil, nil, nil, nil, nil
+    end
+    db.open[p.map] = p.t
+    count(n, now)
+    return "new"
 end
 
 -- A reset or a new group gives a new copy of the dungeon: entering it counts again.
@@ -269,42 +341,22 @@ end
 
 ---- The group ---------------------------------------------------------------------------------
 
--- Members still inside a dungeon: the game gives no position for a unit in another instance.
-function ns.StillInside()
-    local out = {}
-    if not inGroup() or not UnitPosition then return out end
-    local raid = IsInRaid and IsInRaid()
-    local n = (GetNumGroupMembers and GetNumGroupMembers() or 0)
-    for i = 1, raid and n or n - 1 do
-        local unit = (raid and "raid" or "party") .. i
-        if UnitExists(unit) and not UnitIsUnit(unit, "player") and UnitIsConnected(unit) then
-            local name = UnitName(unit)
-            if UnitPosition(unit) == nil and not (issecretvalue and issecretvalue(name)) then out[#out + 1] = name end
-        end
-    end
-    return out
-end
-
 function ns.CanReset()
     if inInstance() then return false end
     if inGroup() then return UnitIsGroupLeader and UnitIsGroupLeader("player") or false end
     return true
 end
 
--- Reset: when members may still be inside, the first press only asks to press again.
+-- Reset at once, like the game's own menu: a member still inside keeps the old copy, and the
+-- others get a new one. The game's "X has been reset." line can be a secret value we cannot
+-- read, so every dungeon counts again; the copy of the next one we enter (ns.SawGUID) puts
+-- right a reset that did not happen.
 function ns.Reset(now)
     now = now or time()
     if not ns.CanReset() or not ResetInstances then return false end
-    local inside = ns.StillInside()
-    if #inside > 0 and not (ns.confirmAt and now - ns.confirmAt < 10) then
-        ns.confirmAt = now
-        ns.insideNames = inside
-        if ns.Refresh then ns.Refresh() end
-        return "ask"
-    end
-    ns.confirmAt, ns.insideNames = nil, nil
     ns.resetting = now
     ResetInstances()
+    ns.Reopen()
     return true
 end
 
@@ -436,6 +488,31 @@ end
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+-- The unit events that show a creature's GUID, only while the copy of a dungeon is not known.
+local UNIT_EVENTS = { "NAME_PLATE_UNIT_ADDED", "PLAYER_TARGET_CHANGED", "UPDATE_MOUSEOVER_UNIT", "PLAYER_FOCUS_CHANGED" }
+function ns.Listen(on)
+    for _, e in ipairs(UNIT_EVENTS) do
+        if on then f:RegisterEvent(e) else f:UnregisterEvent(e) end
+    end
+    -- A creature already in sight when we come in shows no event of its own.
+    if on and C_Timer and C_Timer.After then
+        C_Timer.After(1, function()
+            for _, u in ipairs({ "target", "focus", "mouseover", "boss1" }) do
+                local ok, guid = pcall(UnitGUID, u)
+                if ok and guid and not secret(guid) then ns.SawGUID(guid) end
+            end
+            if C_NamePlate and C_NamePlate.GetNamePlates then
+                for _, plate in ipairs(C_NamePlate.GetNamePlates() or {}) do
+                    local u = plate.namePlateUnitToken or (plate.UnitFrame and plate.UnitFrame.unit)
+                    if u then
+                        local ok, guid = pcall(UnitGUID, u)
+                        if ok and guid and not secret(guid) then ns.SawGUID(guid) end
+                    end
+                end
+            end
+        end)
+    end
+end
 f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
@@ -472,6 +549,13 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4)
         ns.Receive(a1, a2, a4)
     elseif event == "CHAT_MSG_COMBAT_XP_GAIN" then
         ns.Killed(a1)
+    elseif event == "NAME_PLATE_UNIT_ADDED" or event == "PLAYER_TARGET_CHANGED"
+        or event == "UPDATE_MOUSEOVER_UNIT" or event == "PLAYER_FOCUS_CHANGED" then
+        local unit = event == "NAME_PLATE_UNIT_ADDED" and a1
+            or (event == "PLAYER_TARGET_CHANGED" and "target") or (event == "PLAYER_FOCUS_CHANGED" and "focus") or "mouseover"
+        local ok, guid = pcall(UnitGUID, unit)
+        if ok and guid and not secret(guid) then ns.SawGUID(guid) end
+        return
     elseif event == "GROUP_ROSTER_UPDATE" then
         if not inGroup() then wipe(ns.group) end
     elseif event == "GROUP_LEFT" or event == "GROUP_JOINED" then
