@@ -25,7 +25,7 @@ The game lets you enter only a few new dungeons per hour. Gulli Instance Limit c
 - **"Entry free again".** A sound and a chat line when you can enter a dungeon again. You can also get a warning when only a few entries are left.
 - **Learns the real limit.** The addon starts with 5 entries per hour. If the game says "too many instances" earlier, or lets you in more often, the addon changes the number by itself. There is nothing to set.
 - **Run stats.** Time inside, XP, money and kills for each run, with a short line in chat when you leave.
-- **Works with your group.** After **Reset dungeons** the group gets a chat line, and group members with the addon also reset their counters. They share how many entries they have left, so you see it for every member. If someone may still be inside, Reset asks you to press it again.
+- **Works with your group.** After **Reset dungeons** the group gets a chat line, and group members with the addon also reset their counters. They share how many entries they have left, so you see it for every member. Reset works at once, like the game's own menu: someone still inside keeps the old copy, and the others get a new one.
 - **Your counter, your way.** Show it always or only in a group or dungeon; hide it in **Unlock frames** in `/gulli`. Change its size and opacity. It gets a red edge at 0.
 
 ## Install
