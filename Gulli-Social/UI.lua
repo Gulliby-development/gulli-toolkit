@@ -11,12 +11,13 @@ local page = 1
 local I = "Interface\\Icons\\"
 
 local function switch(key, label, desc)
+    local short = L["S_" .. key]
     return { label, desc, function() return ns.db[key] end, function(v) ns.db[key] = v; ns.Refresh() end,
-             icon = ns.OPT_ICON[key] }
+             icon = ns.OPT_ICON[key], short = short ~= "S_" .. key and short or nil }
 end
 
 local function textEdit(parent, width, key, onSet)
-    local e = S.Edit(parent, width, 28)
+    local e = S.Edit(parent, width, 24)
     e:SetJustifyH("LEFT")
     e:SetMaxLetters(300)
     e:SetScript("OnShow", function(self) self:SetText(ns.db[key] or "") end)
@@ -97,50 +98,14 @@ local function buildRules(body, width)
     local st = S.Stack(c)
 
     local matchHolder = CreateFrame("Frame", nil, c)
-    matchHolder:SetSize(2 * 110 + 4, 30)
-    local match = S.Tabs(matchHolder, { L.MATCH_WHOLE, L.MATCH_START }, 110, function(i)
+    matchHolder:SetSize(2 * 134 + 4, 30)
+    local match = S.Tabs(matchHolder, { L.MATCH_WHOLE, L.MATCH_START }, 134, function(i)
         ns.db.match = i == 2 and "START" or "WHOLE"; ns.Refresh()
     end)
     matchHolder:SetScript("OnShow", function() match:Select(ns.db.match == "START" and 2 or 1, true) end)
-    local invites, h1 = S.SettingsCard(c, L.SEC_INVITE, {
-        switch("invite", L.OPT_INVITE),
-        { L.WORDS, nil, control = textEdit(c, 170, "words"), icon = I .. "INV_Misc_Note_05" },
-        { L.MATCH, nil, control = matchHolder, icon = I .. "INV_Misc_Spyglass_03" },
-        switch("inviteKnown", L.OPT_INVITE_KNOWN),
-        switch("reply", L.OPT_REPLY, L.OPT_REPLY_D),
-        switch("toRaid", L.OPT_RAID),
-    })
-    st:Add(invites, h1, 4)
-    wordsHint = S.Note(c, 12)
-    st:Add(wordsHint, 16)
-
-    local friends, h2 = S.SettingsCard(c, L.SEC_FRIENDS, {
-        switch("acceptKnown", L.OPT_ACCEPT_KNOWN),
-        switch("bnet", L.OPT_BNET),
-        { L.ALLOW_LIST, L.ALLOW_D, control = textEdit(c, 170, "allow", function() ns.Refresh() end),
-          icon = I .. "Spell_Holy_SealOfSalvation" },
-        { L.DENY_LIST, L.DENY_D, control = textEdit(c, 170, "deny", function() ns.Refresh() end),
-          icon = I .. "Ability_Warrior_ShieldWall" },
-    })
-    st:Add(friends, h2)
-
-    local away, h3 = S.SettingsCard(c, L.SEC_AWAY, {
-        switch("blockStrangers", L.OPT_BLOCK),
-        switch("noDuels", L.OPT_DUELS),
-        switch("duelKnown", L.OPT_DUEL_KNOWN),
-        switch("noGuildInvites", L.OPT_GUILD),
-        switch("noTrade", L.OPT_TRADE),
-        switch("noPetition", L.OPT_PETITION),
-        switch("noJoin", L.OPT_NO_JOIN, L.OPT_NO_JOIN_D),
-        switch("noShared", L.OPT_NO_SHARED),
-        switch("noBnet", L.OPT_NO_BNET),
-        switch("spam", L.OPT_SPAM, L.TIP_SPAM),
-    })
-    st:Add(away, h3)
-
     local minutes = S.Stepper(c, function() return ns.db.busyMinutes end, function(v) ns.db.busyMinutes = v end,
         1, 1, 30, function(v) return L.MIN_N:format(v) end, 110)
-    local text = S.Edit(c, 200, 28)
+    local text = S.Edit(c, 318, 24)
     text:SetJustifyH("LEFT")
     text:SetMaxLetters(200)
     S.Placeholder(text, L.BUSY_TEXT)
@@ -149,25 +114,53 @@ local function buildRules(body, width)
     text:SetScript("OnEnterPressed", apply)
     text:SetScript("OnEditFocusLost", function(self) S.SetBorder(self, S.EDGE); apply(self) end)
     text:SetText(ns.db.busyText or "")
-    local busy, hb = S.SettingsCard(c, L.SEC_BUSY, {
-        switch("busy", L.OPT_BUSY, L.OPT_BUSY_D),
-        switch("busyAlways", L.BUSY_ALWAYS),
-        { L.BUSY_EVERY, nil, control = minutes, icon = I .. "INV_Misc_PocketWatch_01" },
-        { L.BUSY_MSG, nil, control = text, icon = I .. "INV_Misc_Note_05" },
+    local card, h = S.CompactCard(c, width - 12, {
+        { L.SEC_INVITE, {
+            switch("invite", L.OPT_INVITE),
+            switch("inviteKnown", L.OPT_INVITE_KNOWN),
+            switch("reply", L.OPT_REPLY, L.OPT_REPLY_D),
+            switch("toRaid", L.OPT_RAID),
+            { L.WORDS, nil, control = textEdit(c, 240, "words"), icon = I .. "INV_Misc_Note_05" },
+            { L.MATCH, nil, control = matchHolder, icon = I .. "INV_Misc_Spyglass_03" },
+        } },
+        { L.SEC_FRIENDS, {
+            switch("acceptKnown", L.OPT_ACCEPT_KNOWN),
+            switch("bnet", L.OPT_BNET),
+            { L.ALLOW_LIST, L.ALLOW_D, control = textEdit(c, 240, "allow", function() ns.Refresh() end),
+              icon = I .. "Spell_Holy_SealOfSalvation" },
+            { L.DENY_LIST, L.DENY_D, control = textEdit(c, 240, "deny", function() ns.Refresh() end),
+              icon = I .. "Ability_Warrior_ShieldWall" },
+        } },
+        { L.SEC_AWAY, {
+            switch("blockStrangers", L.OPT_BLOCK),
+            switch("noDuels", L.OPT_DUELS),
+            switch("duelKnown", L.OPT_DUEL_KNOWN),
+            switch("noGuildInvites", L.OPT_GUILD),
+            switch("noTrade", L.OPT_TRADE),
+            switch("noPetition", L.OPT_PETITION),
+            switch("noJoin", L.OPT_NO_JOIN, L.OPT_NO_JOIN_D),
+            switch("noShared", L.OPT_NO_SHARED),
+            switch("noBnet", L.OPT_NO_BNET),
+            switch("spam", L.OPT_SPAM, L.TIP_SPAM),
+        } },
+        { L.SEC_BUSY, {
+            switch("busy", L.OPT_BUSY, L.OPT_BUSY_D),
+            switch("busyAlways", L.BUSY_ALWAYS),
+            { L.BUSY_EVERY, nil, short = L.S_BUSY_EVERY, control = minutes, icon = I .. "INV_Misc_PocketWatch_01" },
+            { L.BUSY_MSG, nil, control = text, icon = I .. "INV_Misc_Note_05" },
+        } },
+        { L.SEC_HELP, {
+            switch("summon", L.OPT_SUMMON, L.HELP_HINT),
+            switch("res", L.OPT_RES, L.HELP_HINT),
+        } },
+        { L.SEC_BG, {
+            switch("bgRelease", L.OPT_BG_RELEASE, L.OPT_BG_RELEASE_D),
+            switch("bgSpirit", L.OPT_BG_SPIRIT),
+        } },
     })
-    st:Add(busy, hb)
-
-    local help, h4 = S.SettingsCard(c, L.SEC_HELP, {
-        switch("summon", L.OPT_SUMMON),
-        switch("res", L.OPT_RES),
-    }, L.HELP_HINT)
-    st:Add(help, h4)
-
-    local bg, h5 = S.SettingsCard(c, L.SEC_BG, {
-        switch("bgRelease", L.OPT_BG_RELEASE, L.OPT_BG_RELEASE_D),
-        switch("bgSpirit", L.OPT_BG_SPIRIT),
-    })
-    st:Add(bg, h5)
+    st:Add(card, h, 4)
+    wordsHint = S.Note(c, 12)
+    st:Add(wordsHint, 16)
     c:SetHeight(st:Height())
     rules:SetScript("OnShow", function() scroll:Update(st:Height()) end)
 end

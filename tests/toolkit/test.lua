@@ -3356,5 +3356,33 @@ test("compact settings: cells in two columns, a long one takes a row and leaves 
     eq(m:IsShown(), false, "a second click closes the list")
 end)
 
+test("compact settings: a card of sections keeps the long name and the description in the tooltip", function()
+    Fake { addons = {} }
+    local ns = Load()
+    local S = ns.Skin
+    local db = { a = true }
+    local knob = CreateFrame("Frame", nil, UIParent)
+    knob:SetSize(40, 22)
+    local card, h, grid = S.CompactCard(UIParent, 400, {
+        { "First", {
+            { "A long name of a setting", "What it does", function() return db.a end, function(v) db.a = v end,
+              short = "Short", extra = knob },
+            { "Plain", nil, control = knob },
+        } },
+        { "Second", { { "B", nil, function() return false end, function() end } }, "A hint for the section" },
+    }, 1)
+    eq(card.grid, grid)
+    eq(#grid.cells, 3)
+    eq(h > 2 * S.HEAD_H + 3 * S.CELL_H, true, "the card is as high as its heads and cells")
+    local a = grid.cells[1]
+    eq(a.text:GetText(), "Short")
+    eq(a.opt.tip, "A long name of a setting\nWhat it does")
+    eq(a.opt.extra, knob, "a small control stands beside the switch")
+    eq(grid.cells[2].control, knob)
+    eq(grid.cells[3].opt.tip, "A hint for the section")
+    a:GetScript("OnClick")(a)
+    eq(db.a, false)
+end)
+
 io.write(string.format("%d/%d passed\n", count - failed, count))
 os.exit(failed == 0 and 0 or 1)

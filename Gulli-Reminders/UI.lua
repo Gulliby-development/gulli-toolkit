@@ -290,7 +290,7 @@ end
 -- Window --------------------------------------------------------------------------------------
 
 local function numberEdit(parent, key)
-    local e = S.Edit(parent, 52, 28)
+    local e = S.Edit(parent, 44, 22)
     e:SetNumeric(true)
     e:SetMaxLetters(4)
     e:SetText(tostring(ns.db[key]))
@@ -307,26 +307,30 @@ local function numberEdit(parent, key)
     return e
 end
 
-local function switch(key, label, desc, extra)
-    return { label, desc, function() return ns.db[key] end, function(v) ns.SetPref(key, v) end,
-             extra = extra, icon = ns.OPT_ICON[key] }
+-- The short name of a setting for its cell, when the language has one.
+local function short(key)
+    local s = L["S_" .. key]
+    return s ~= "S_" .. key and s or nil
 end
 
--- A button that steps through values on a click (right click: back).
-local function cycleButton(parent, get, set, values, text, width)
-    local b = S.Button(parent, width or 170, 28)
-    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    local function show() b:SetText(text(get())) end
-    b:SetScript("OnClick", function(_, mouse)
-        local at = 1
-        for i, v in ipairs(values) do if v == get() then at = i end end
-        at = (at - 1 + (mouse == "RightButton" and -1 or 1)) % #values + 1
-        set(values[at])
-        show()
-    end)
-    b:SetScript("OnShow", show)
-    show()
-    return b
+local function switch(key, label, desc, extra)
+    return { label, desc, function() return ns.db[key] end, function(v) ns.SetPref(key, v) end,
+             extra = extra, icon = ns.OPT_ICON[key], short = short(key) }
+end
+
+-- A setting with a list of values to pick one from.
+local function pick(key, label, desc, values, text, get, set)
+    return { label, desc, get or function() return ns.db[key] end, set or function(v) ns.SetPref(key, v) end,
+             values = values, text = text, icon = ns.OPT_ICON[key], short = short(key) }
+end
+
+-- A tile low enough for a settings cell: the icon and one line.
+local function lowTile(t)
+    t.sub:Hide()
+    t.title:ClearAllPoints()
+    t.title:SetPoint("LEFT", t.item, "RIGHT", 5, 0)
+    t.title:SetPoint("RIGHT", -4, 0)
+    return t
 end
 
 -- The item on the cursor, or nil.
@@ -343,7 +347,7 @@ end
 -- best one in the bags. An item dropped on it (or clicked with on the cursor) becomes the pick;
 -- a right click clears it. get/set read and write the pick, auto() gives the automatic one.
 local function itemPick(parent, get, set, auto, fallback, tipText)
-    local t = S.IconTile(parent, 190, 38)
+    local t = lowTile(S.IconTile(parent, 176, 26))
     t:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     function t:Refresh()
         local id = get()
@@ -379,7 +383,7 @@ end
 
 -- The shaman's imbue: a click steps through the imbues learned (right click: back).
 local function imbuePick(parent)
-    local t = S.IconTile(parent, 190, 38)
+    local t = lowTile(S.IconTile(parent, 176, 26))
     t:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     function t:Refresh()
         local _, id = ns.WeaponPick("main")
@@ -429,13 +433,12 @@ local function build()
     frame.steppers = {}
     local function stepper(key, step, min, max, fmt)
         local st = S.Stepper(body, function() return ns.db[key] end, function(v) ns.SetPref(key, v) end,
-            step, min, max, fmt)
+            step, min, max, fmt, 104)
         frame.steppers[#frame.steppers + 1] = st
         return st
     end
-    local function place(key)
-        return cycleButton(body, function() return ns.db[key] end, function(v) ns.SetPref(key, v) end,
-            ns.PLACES, function(v) return L["PLACE_" .. v] end)
+    local function place(key, label, desc)
+        return pick(key, label, desc, ns.PLACES, function(v) return L["PLACE_" .. v] end)
     end
 
     -- Left: what to check.
@@ -446,15 +449,6 @@ local function build()
         rows[#rows + 1] = { b.name, not b.known and L.NOT_KNOWN or nil,
             function() return ns.Tracked({ key = key, on = b.on, tank = b.tank }) end,
             function(v) ns.SetTracked(key, v) end, icon = b.icon }
-    end
-    if #rows > 0 then
-        local card, h = S.SettingsCard(leftCol, L.SEC_BUFFS, rows, className)
-        left:Add(card, h)
-    else
-        local card = S.Card(leftCol, L.SEC_BUFFS, className)
-        local p, ph = S.Paragraph(card.body, L.NO_BUFFS, cw - 2 * S.INSET)
-        p:SetPoint("TOPLEFT")
-        left:Add(card, card:Fit(ph))
     end
     -- The class's own supplies: what goes on the weapons, the items it makes, pet, ammo, shards.
     local e = ns.Extras()
@@ -492,52 +486,57 @@ local function build()
         if class == "WARLOCK" then
             local names = {}
             for _, id in ipairs(ns.WARLOCK_PETS) do names[id] = ns.SpellNameOf(id) end
-            mine[#mine + 1] = { L.OPT_LOCK_PET, nil, icon = ns.PetIcon(),
-                control = cycleButton(body, function() return ns.db.lockPet or ns.WARLOCK_PETS[1] end,
-                    function(v) ns.SetPref("lockPet", v) end, ns.WARLOCK_PETS,
-                    function(v) return names[v] or "?" end) }
+            local r2 = pick("lockPet", L.OPT_LOCK_PET, nil, ns.WARLOCK_PETS, function(v) return names[v] or "?" end,
+                function() return ns.db.lockPet or ns.WARLOCK_PETS[1] end)
+            r2.icon = ns.PetIcon()
+            mine[#mine + 1] = r2
         end
     end
     if e.ammo then mine[#mine + 1] = switch("ammo", L.OPT_AMMO, nil, numberEdit(body, "ammoMin")) end
     if e.shards then mine[#mine + 1] = switch("shards", L.OPT_SHARDS, nil, numberEdit(body, "shardsMin")) end
-    local kc, kh = S.SettingsCard(leftCol, L.SEC_CLASS, mine, className)
-    left:Add(kc, kh)
-
     local other = {}
     other[#other + 1] = switch("durability", L.OPT_DURABILITY, nil, numberEdit(body, "durMin"))
     other[#other + 1] = switch("bags", L.OPT_BAGS, nil, numberEdit(body, "bagsMin"))
     other[#other + 1] = switch("weaponSkill", L.OPT_SKILL, nil, numberEdit(body, "skillGap"))
     other[#other + 1] = switch("others", L.OPT_OTHERS, L.OPT_OTHERS_D)
-    other[#other + 1] = { L.OPT_SOON, nil, icon = ns.OPT_ICON.soonMin,
+    other[#other + 1] = { L.OPT_SOON, nil, icon = ns.OPT_ICON.soonMin, short = short("soonMin"),
         control = stepper("soonMin", 1, 0, 15, function(v) return v == 0 and L.OFF or L.MIN:format(v) end) }
-    other[#other + 1] = { L.OPT_WHERE, nil, icon = ns.OPT_ICON.where, control = place("where") }
-    local oc, oh = S.SettingsCard(leftCol, L.SEC_OTHER, other)
-    left:Add(oc, oh)
+    other[#other + 1] = place("where", L.OPT_WHERE)
 
     -- Consumables: food (the tile shows the one a click eats), and where to check them.
     frame.tiles.food = itemPick(body, function() return ns.db.foodItem end, function(v) ns.SetPref("foodItem", v) end,
         function() return ns.FoodPick(true) end, ns.OPT_ICON.food, L.SET_FOOD_TIP)
-    local cc, ch = S.SettingsCard(leftCol, L.SEC_ITEMS, {
+    local sections = {}
+    if #rows > 0 then sections[#sections + 1] = { L.SEC_BUFFS .. ", " .. className, rows } end
+    if #mine > 0 then sections[#sections + 1] = { L.SEC_CLASS .. ", " .. className, mine } end
+    sections[#sections + 1] = { L.SEC_OTHER, other }
+    sections[#sections + 1] = { L.SEC_ITEMS, {
         switch("food", L.OPT_FOOD),
         { L.SET_FOOD, nil, icon = ns.OPT_ICON.foodItem, control = frame.tiles.food },
-        { L.OPT_WHERE_ITEMS, L.OPT_WHERE_ITEMS_D, icon = ns.OPT_ICON.whereItems, control = place("whereItems") },
-    })
-    left:Add(cc, ch)
+        place("whereItems", L.OPT_WHERE_ITEMS, L.OPT_WHERE_ITEMS_D),
+    } }
+    local kc, kh, checks = S.CompactCard(leftCol, cw, sections)
+    left:Add(kc, kh)
+    if #rows == 0 then
+        local card = S.Card(leftCol, L.SEC_BUFFS, className)
+        local p, ph = S.Paragraph(card.body, L.NO_BUFFS, cw - 2 * S.INSET)
+        p:SetPoint("TOPLEFT")
+        left:Add(card, card:Fit(ph))
+    end
 
     -- Right: when and how the panel shows, then the player's own reminders.
-    local wc, wh = S.SettingsCard(rightCol, L.SEC_WHEN, {
-        switch("inRest", L.OPT_REST, L.OPT_REST_D),
-        { L.OPT_ALERT, nil, icon = ns.OPT_ICON.alert,
-          control = cycleButton(body, function() return ns.db.alert end, function(v) ns.SetPref("alert", v) end,
-              ns.ALERTS, function(v) return L["ALERT_" .. v] end) },
-    })
-    right:Add(wc, wh)
-    local pc, ph = S.SettingsCard(rightCol, L.SEC_PANEL, {
-        { L.OPT_SIZE, nil, icon = ns.OPT_ICON.size, control = stepper("size", 4, 24, 64) },
-        { L.OPT_ALPHA, nil, icon = ns.OPT_ICON.alpha,
-          control = stepper("alpha", 10, 20, 100, function(v) return v .. "%" end) },
-        switch("labels", L.OPT_LABELS),
-        switch("vertical", L.OPT_VERTICAL),
+    local pc, ph, looks = S.CompactCard(rightCol, cw, {
+        { L.SEC_WHEN, {
+            switch("inRest", L.OPT_REST, L.OPT_REST_D),
+            pick("alert", L.OPT_ALERT, nil, ns.ALERTS, function(v) return L["ALERT_" .. v] end),
+        } },
+        { L.SEC_PANEL, {
+            { L.OPT_SIZE, nil, icon = ns.OPT_ICON.size, short = short("size"), control = stepper("size", 4, 24, 64) },
+            { L.OPT_ALPHA, nil, icon = ns.OPT_ICON.alpha, short = short("alpha"),
+              control = stepper("alpha", 10, 20, 100, function(v) return v .. "%" end) },
+            switch("labels", L.OPT_LABELS),
+            switch("vertical", L.OPT_VERTICAL),
+        } },
     })
     right:Add(pc, ph)
 
@@ -615,19 +614,19 @@ local function build()
         end
     end
     frame:HookScript("OnShow", function() ns.Refresh() end)
-    frame.cards = { kc, oc, cc, wc, pc, left.items[1] }
+    frame.grids = { checks, looks }
 end
 
 -- After a reset: every switch and button shows the saved value again.
 function ns.RebuildWindow()
     if not frame then return end
-    for _, card in ipairs(frame.cards) do
-        for _, row in ipairs(card.rows or {}) do
-            local on = row.GetScript and row:GetScript("OnShow")
-            if on then on(row) end
-            local c = row.control
-            local cs = c and c.GetScript and c:GetScript("OnShow")
-            if cs then cs(c) end
+    for _, g in ipairs(frame.grids) do
+        g:Refresh()
+        for _, c in ipairs(g.cells) do
+            for _, part in ipairs({ c.opt.control or false, c.opt.extra or false }) do
+                local on = part and part.GetScript and part:GetScript("OnShow")
+                if on then on(part) end
+            end
         end
     end
     if frame:IsShown() then ns.Refresh() end

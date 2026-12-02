@@ -93,6 +93,11 @@ T.en = {
     OPT_HIDECAST_TIP = "The fishing bar stands in for it. Show or move that bar with Unlock frames in the hub.",
     BAR_AGAIN = "Cast again",
     SEC = "%d s",
+    S_CAST = "By double right-click",
+    S_INTERACT = "With the Interact key",
+    S_MUTE = "Quiet music, ambience",
+    S_REMIND = "Lure ran out notice",
+    S_HIDECAST = "Hide game's cast bar",
 }
 
 T.de = {
@@ -179,6 +184,11 @@ T.de = {
     OPT_HIDECAST_TIP = "Die Angelleiste steht an ihrer Stelle. Zeigen und verschieben: Rahmen entsperren im Hub.",
     BAR_AGAIN = "Wirf wieder aus",
     SEC = "%d s",
+    S_CAST = "Per Doppel-Rechtsklick",
+    S_INTERACT = "Mit Interagieren-Taste",
+    S_MUTE = "Musik, Umgebung leiser",
+    S_REMIND = "Hinweis: Köder weg",
+    S_HIDECAST = "Zauberleiste ausblenden",
 }
 
 T.es = {
@@ -265,6 +275,11 @@ T.es = {
     OPT_HIDECAST_TIP = "La barra de pesca ocupa su lugar. Muéstrala o muévela con Desbloquear marcos en el hub.",
     BAR_AGAIN = "Lanza otra vez",
     SEC = "%d s",
+    S_CAST = "Con doble clic derecho",
+    S_INTERACT = "Tecla Interactuar",
+    S_MUTE = "Música y ambiente bajos",
+    S_REMIND = "Aviso: sin cebo",
+    S_HIDECAST = "Ocultar barra del juego",
 }
 
 T.fr = {
@@ -351,6 +366,11 @@ T.fr = {
     OPT_HIDECAST_TIP = "La barre de pêche la remplace. Affiche-la ou déplace-la avec Déverrouiller les cadres dans le hub.",
     BAR_AGAIN = "Relance",
     SEC = "%d s",
+    S_CAST = "Par double clic droit",
+    S_INTERACT = "Touche Interagir",
+    S_MUTE = "Musique, ambiance bas",
+    S_REMIND = "Alerte : plus d'appât",
+    S_HIDECAST = "Masquer la barre du jeu",
 }
 
 T.pl = {
@@ -437,6 +457,11 @@ T.pl = {
     OPT_HIDECAST_TIP = "Zastępuje go pasek łowienia. Pokażesz go i przesuniesz w hubie, w Odblokuj ramki.",
     BAR_AGAIN = "Zarzuć znowu",
     SEC = "%d s",
+    S_CAST = "Dwuklik prawym",
+    S_INTERACT = "Klawiszem interakcji",
+    S_MUTE = "Ciszej muzyka i tło",
+    S_REMIND = "Powiadom: brak przynęty",
+    S_HIDECAST = "Ukryj pasek gry",
 }
 
 T.pt = {
@@ -523,6 +548,11 @@ T.pt = {
     OPT_HIDECAST_TIP = "A barra de pesca fica no lugar dela. Mostre ou mova essa barra em Destravar quadros no hub.",
     BAR_AGAIN = "Lance de novo",
     SEC = "%d s",
+    S_CAST = "Duplo clique direito",
+    S_INTERACT = "Tecla Interagir",
+    S_MUTE = "Música e ambiente baixos",
+    S_REMIND = "Aviso: sem isca",
+    S_HIDECAST = "Ocultar barra do jogo",
 }
 
 T.ru = {
@@ -609,6 +639,11 @@ T.ru = {
     OPT_HIDECAST_TIP = "Вместо неё стоит полоса рыбалки. Показать и передвинуть её можно в хабе: «Разблокировать рамки».",
     BAR_AGAIN = "Забрось ещё",
     SEC = "%d с",
+    S_CAST = "Двойным правым кликом",
+    S_INTERACT = "Клавишей взаимодействия",
+    S_MUTE = "Тише музыка и фон",
+    S_REMIND = "Сказать: нет приманки",
+    S_HIDECAST = "Скрывать полосу игры",
 }
 
 T.zh = {
@@ -695,6 +730,11 @@ T.zh = {
     OPT_HIDECAST_TIP = "钓鱼时由钓鱼条代替它。在中心的“解锁框体”里显示、隐藏或移动钓鱼条。",
     BAR_AGAIN = "再抛一次",
     SEC = "%d秒",
+    S_CAST = "双击右键抛竿",
+    S_INTERACT = "用互动键收竿",
+    S_MUTE = "降低音乐和环境音",
+    S_REMIND = "鱼饵用完时提醒",
+    S_HIDECAST = "隐藏游戏施法条",
 }
 
 ns.T = T

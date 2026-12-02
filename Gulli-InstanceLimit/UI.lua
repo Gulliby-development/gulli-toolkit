@@ -356,31 +356,17 @@ local function buildSettings(body, width)
     local st = S.Stack(c)
 
     local warnAt = S.Stepper(c, function() return ns.db.warnAt end, function(v) ns.db.warnAt = v end, 1, 0, 4, nil, 100)
-    local alerts, h2 = S.SettingsCard(c, L.SEC_ALERTS, {
-        { L.WARN_AT, nil, control = warnAt, icon = I .. "Spell_Nature_TimeStop" },
-        switch("freeAlert", L.OPT_FREE, nil, ns.OPT_ICON.freeAlert),
-        switch("sound", L.OPT_SOUND, nil, I .. "INV_Misc_Drum_01"),
-        switch("summary", L.OPT_SUMMARY, nil, I .. "INV_Misc_Note_01"),
-    })
-    st:Add(alerts, h2)
-
-    local group, h3 = S.SettingsCard(c, L.SEC_GROUP, {
-        switch("tellGroup", L.OPT_TELL, nil, I .. "INV_Letter_15"),
-        switch("sync", L.OPT_SYNC, L.OPT_SYNC_D, ns.OPT_ICON.sync),
-    })
-    st:Add(group, h3)
-
     -- When the counter shows; hiding it is the hub's switch (Frames on screen), and while it is
     -- hidden the choice is kept for when it comes back.
     local SHOWN = { "ALWAYS", "GROUP" }
     local modeLabels = {}
     for i, m in ipairs(SHOWN) do modeLabels[i] = L["MODE_" .. m] end
     local modeHolder = CreateFrame("Frame", nil, c)
-    modeHolder:SetSize(#SHOWN * 136 + 4, 30)
+    modeHolder:SetSize(#SHOWN * 136 + 4, 28)
     local modes = S.Tabs(modeHolder, modeLabels, 136, function(i)
         if ns.db.badgeMode == "HIDDEN" then ns.db.badgeWas = SHOWN[i] else ns.db.badgeMode = SHOWN[i] end
         ns.Refresh()
-    end)
+    end, 26)
     modeHolder:SetScript("OnShow", function()
         local cur = ns.db.badgeMode == "HIDDEN" and (ns.db.badgeWas or "ALWAYS") or ns.db.badgeMode
         for i, m in ipairs(SHOWN) do if m == cur then modes:Select(i, true) end end
@@ -390,12 +376,24 @@ local function buildSettings(body, width)
         10, 60, 200, pct, 110)
     local alpha = S.Stepper(c, function() return ns.db.badgeAlpha end, function(v) ns.db.badgeAlpha = v; ns.Refresh() end,
         10, 20, 100, pct, 110)
-    local counter, h4 = S.SettingsCard(c, L.SEC_COUNTER, {
-        { L.BADGE_MODE, nil, control = modeHolder, icon = I .. "INV_Misc_Spyglass_03" },
-        { L.BADGE_SIZE, nil, control = scale, icon = I .. "INV_Misc_Spyglass_02" },
-        { L.BADGE_ALPHA, nil, control = alpha, icon = I .. "Spell_Shadow_Twilight" },
+    local card, h = S.CompactCard(c, width - 12, {
+        { L.SEC_ALERTS, {
+            { L.WARN_AT, nil, control = warnAt, icon = I .. "Spell_Nature_TimeStop" },
+            switch("freeAlert", L.OPT_FREE, nil, ns.OPT_ICON.freeAlert),
+            switch("sound", L.OPT_SOUND, nil, I .. "INV_Misc_Drum_01"),
+            switch("summary", L.OPT_SUMMARY, nil, I .. "INV_Misc_Note_01"),
+        } },
+        { L.SEC_GROUP, {
+            switch("tellGroup", L.OPT_TELL, nil, I .. "INV_Letter_15"),
+            switch("sync", L.OPT_SYNC, L.OPT_SYNC_D, ns.OPT_ICON.sync),
+        } },
+        { L.SEC_COUNTER, {
+            { L.BADGE_MODE, nil, control = modeHolder, icon = I .. "INV_Misc_Spyglass_03" },
+            { L.BADGE_SIZE, nil, control = scale, icon = I .. "INV_Misc_Spyglass_02" },
+            { L.BADGE_ALPHA, nil, control = alpha, icon = I .. "Spell_Shadow_Twilight" },
+        } },
     })
-    st:Add(counter, h4)
+    st:Add(card, h)
     c:SetHeight(st:Height())
     settingsPage:SetScript("OnShow", function() scroll:Update(st:Height()) end)
 end

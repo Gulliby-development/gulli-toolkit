@@ -712,9 +712,9 @@ test("the window has no show switch and no move button: both are the hub's", fun
     local ns = Load()
     local f = ns.Window()
     eq(rawget(f, "move"), nil)
-    for _, card in ipairs(f.cards) do
-        for _, row in ipairs(card.rows or {}) do
-            local label = row.label and row.label:GetText()
+    for _, g in ipairs(f.grids) do
+        for _, c in ipairs(g.cells) do
+            local label = c.opt.label
             assert(label ~= "Show the panel" and label ~= "Position", "found " .. tostring(label))
         end
     end
