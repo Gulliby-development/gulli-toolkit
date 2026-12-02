@@ -2320,6 +2320,44 @@ test("Blackrock Spire, Dire Maul and Stratholme are wings of their own", functio
     GetInstanceInfo = nil
 end)
 
+test("the map's run: a creature of another copy of the dungeon clears it (a reset by anyone)", function()
+    Fake({ level = 20, areas = AREAS, map = { best = 1454, maps = MAPS, pos = { 0.5, 0.5 } }, instance = "party" })
+    local ns = Load()
+    eq(ns.CopyOf("Creature-0-4170-36-2000-644-0000ABCD"), 36)
+    eq(select(2, ns.CopyOf("Creature-0-4170-36-2000-644-0000ABCD")), "2000")
+    eq(ns.CopyOf("Player-1-00000001"), nil, "a player is no creature of a copy")
+    eq(ns.CopyOf(nil), nil)
+    -- in copy 2000 the group kills Rhahk'Zor: the run keeps its copy
+    W.guids = { target = "Creature-0-4170-36-2000-646-00001111" }
+    W.Fire("PLAYER_TARGET_CHANGED")
+    W.Fire("ENCOUNTER_END", 2741, "Rhahk'Zor", 1, 5, 1)
+    assert(ns.Run("DM").killed[644], "Rhahk'Zor in the run")
+    eq(ns.Run("DM").copy, "2000")
+    -- a loading screen and the same copy again: the marks stay
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    W.Fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+    W.guids = { nameplate1 = "Creature-0-4170-36-2000-647-00002222" }
+    W.Fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+    assert(ns.Run("DM").killed[644], "the same copy keeps the run")
+    -- out, the leader resets without a word to us, in again: a new copy, the marks go
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    W.guids = { mouseover = "Creature-0-4170-36-3105-646-00003333" }
+    W.Fire("UPDATE_MOUSEOVER_UNIT")
+    eq(next(ns.Run("DM").killed), nil, "another copy: a new run")
+    -- a creature of another instance never touches the run
+    ns.NoteRunKill(644)
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    W.guids = { target = "Creature-0-4170-389-777-11517-00004444" }
+    W.Fire("PLAYER_TARGET_CHANGED")
+    assert(ns.Run("DM").killed[644], "another dungeon's creature leaves the run alone")
+    -- a secret GUID is never read
+    local old = issecretvalue
+    issecretvalue = function(v) return v == "hidden" end
+    eq(ns.CopyOf("hidden"), nil)
+    issecretvalue = old
+    W.guids = nil
+end)
+
 test("the map's run: a won encounter or a looted boss marks it, an old run or New run clears it", function()
     Fake({ level = 20, areas = AREAS, map = { best = 1454, maps = MAPS, pos = { 0.5, 0.5 } } })
     local ns = Load()

@@ -433,6 +433,8 @@ function ns.OnLoot()
         local sources = GetLootSourceInfo and { GetLootSourceInfo(slot) } or {}
         for i = 1, #sources, 2 do
             local guid = sources[i]
+            -- a corpse of another copy than the run's: the dungeon was reset
+            if ns.SawCopy and ns.SawCopy(guid) then joined = true end
             -- the second boss of a merged entry counts for that entry, but is one kill with it
             local raw = ns.NpcOf(guid)
             local npc = raw and ns.BossMain(raw)

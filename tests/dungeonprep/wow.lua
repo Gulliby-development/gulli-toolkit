@@ -130,7 +130,7 @@ function Fake(spec)
     W.done, W.active = spec.done or {}, spec.active or {}
     GulliDungeonPrepDB = spec.db
     UnitRace = function() return "Human", "Human", spec.raceID or 1 end
-    UnitGUID = function(unit) return unit == "player" and (spec.guid or "Player-1-00000001") or nil end
+    UnitGUID = function(unit) if unit == "player" then return spec.guid or "Player-1-00000001" end return W.guids and W.guids[unit] or nil end,
     UnitClass = function() return "Warrior", spec.className or "WARRIOR", spec.classID or 1 end
     W.complete, W.instance, W.shared = spec.complete or {}, spec.instance or "none", {}
     local party = spec.party or {}

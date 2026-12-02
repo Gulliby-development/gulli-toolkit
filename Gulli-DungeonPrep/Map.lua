@@ -74,6 +74,31 @@ function ns.ResetRun()
     return true
 end
 
+-- Which copy of an instance a creature stands in, from its GUID:
+-- "Creature-0-<server>-<map>-<copy>-<npc>-<spawn>" (the same reading as Instance Limit's).
+function ns.CopyOf(guid)
+    if type(guid) ~= "string" or (issecretvalue and issecretvalue(guid)) then return nil end
+    local kind, map, copy = guid:match("^(%a+)%-%d+%-%d+%-(%d+)%-(%d+)%-")
+    if kind ~= "Creature" and kind ~= "Vehicle" then return nil end
+    return tonumber(map), copy
+end
+
+-- The copy the player is in now (ns.here), learned from the first creature seen after a
+-- loading screen. A run keeps the copy its kills were in; a creature of the same instance
+-- in another copy means the dungeon was reset, by anyone and without a word to us (owner,
+-- 2026-12-02): the run's marks go. Returns true when it cleared a run.
+function ns.SawCopy(guid)
+    local map, copy = ns.CopyOf(guid)
+    if not copy then return false end
+    ns.here = { map = map, copy = copy }
+    local r = db().run
+    if not r or r.map ~= map then return false end
+    if not r.copy then r.copy = copy; return false end
+    if r.copy == copy then return false end
+    db().run = nil
+    return true
+end
+
 -- The game's line for a reset instance (INSTANCE_RESET_SUCCESS, "%s has been reset."), in the
 -- client's language; a secret text is never read.
 local resetPat
@@ -135,6 +160,13 @@ function ns.NoteRunKill(npc)
     r.each = r.each or {}
     r.each[own] = true
     r.at = time()
+    -- the copy of the kill, when a creature of it was seen since the last loading screen
+    if ns.here then
+        if r.map and (r.map ~= ns.here.map or r.copy ~= ns.here.copy) then
+            r = { key = key, at = r.at, killed = { [npc] = true }, each = { [own] = true } }
+        end
+        r.map, r.copy = ns.here.map, ns.here.copy
+    end
     db().run = r
     return true
 end

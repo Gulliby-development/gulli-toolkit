@@ -1371,6 +1371,7 @@ f:SetScript("OnEvent", function(self, event, a1, ...)
         return
     end
     if event == "ZONE_CHANGED_NEW_AREA" or event == "PLAYER_ENTERING_WORLD" then
+        ns.here = nil
         checkLeave()
         if ns.CheckEnter then ns.CheckEnter() end
     end
@@ -1378,6 +1379,18 @@ f:SetScript("OnEvent", function(self, event, a1, ...)
         -- a boss corpse that joined the run redraws the page shown, any other loot only the map
         if ns.OnLoot and ns.OnLoot() and ns.Refresh then ns.Refresh() elseif ns.RefreshMap then ns.RefreshMap() end
         return
+    end
+    -- The copy of the dungeon, from the first creature seen inside it: another copy than the
+    -- run's was reset (Map.lua, ns.SawCopy). Only until the copy is known, and only inside.
+    if not ns.here and ns.SawCopy and (event == "PLAYER_TARGET_CHANGED" or event == "UPDATE_MOUSEOVER_UNIT"
+        or event == "NAME_PLATE_UNIT_ADDED" or event == "ENCOUNTER_START" or event == "ENCOUNTER_END") then
+        local kind = IsInInstance and select(2, IsInInstance())
+        if kind == "party" or kind == "raid" then
+            local unit = (event == "PLAYER_TARGET_CHANGED" and "target") or (event == "UPDATE_MOUSEOVER_UNIT" and "mouseover")
+                or (event == "NAME_PLATE_UNIT_ADDED" and a1) or "boss1"
+            local ok, guid = pcall(UnitGUID, unit)
+            if ok and ns.SawCopy(guid) and ns.Refresh then ns.Refresh() end
+        end
     end
     -- A won encounter marks its boss on the map's run.
     if event == "ENCOUNTER_END" then
