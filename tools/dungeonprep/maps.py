@@ -75,6 +75,12 @@ BRIDGE = {
 PASSAGE = {
     "ZF1": [((440, 140, 500, 200), [(512, 196), (560, 204), (640, 228)], 30)],
 }
+# a room the drawing got wrong, laid anew (ZF1: Gahz'rilla's pool, a light room with the water in its
+# middle, where the drawing had a dark lake round a platform): (the room's box, a box of plain drawn floor,
+# the pool's box, a box of drawn water)
+ROOM = {
+    "ZF1": [((350, 333, 580, 500), (625, 320, 665, 365), (425, 380, 510, 455), (382, 368, 440, 398))],
+}
 # the name scroll of a floor without one: (drawing it comes from, its box in frame pixels[, how much
 # wider it is drawn, for long floor names])
 BANNER = {
@@ -139,6 +145,29 @@ def lay_bridges(img, mask, bridges):
             img.paste(part, (x, y0))
             x += piece.width
         mask.paste(255, (x0, y0, x1, y1))
+
+
+def tile(img, src, box):
+    """`src` laid over `box`, every other copy mirrored, so no seam shows"""
+    piece = img.crop(src)
+    for j, y in enumerate(range(box[1], box[3], piece.height)):
+        for i, x in enumerate(range(box[0], box[2], piece.width)):
+            p = piece.transpose(Image.FLIP_LEFT_RIGHT) if i % 2 else piece
+            p = p.transpose(Image.FLIP_TOP_BOTTOM) if j % 2 else p
+            img.paste(p.crop((0, 0, min(p.width, box[2] - x), min(p.height, box[3] - y))), (x, y))
+
+
+def lay_rooms(img, mask, rooms):
+    for room, floor, pool, water in rooms:
+        water_piece = img.crop(water)
+        tile(img, floor, room)
+        img.paste(water_piece.resize((pool[2] - pool[0], pool[3] - pool[1])), pool[:2])
+        d = ImageDraw.Draw(img)
+        for box, lip in ((room, 0), (pool, 4)):
+            x0, y0, x1, y1 = box[0] - lip, box[1] - lip, box[2] + lip, box[3] + lip
+            d.rectangle((x0, y0, x1, y1), outline=(66, 42, 20), width=4)
+            d.rectangle((x0 + 3, y0 + 3, x1 - 3, y1 - 3), outline=(226, 176, 104), width=2)
+        mask.paste(255, room)
 
 
 def lay_passages(img, mask, passages):
@@ -260,6 +289,7 @@ def compose(key):
         sys.exit("mask of %s is %s, not %s" % (key, mask.size, FRAME))
     lay_bridges(img, mask, BRIDGE.get(key, []))
     lay_passages(img, mask, PASSAGE.get(key, []))
+    lay_rooms(img, mask, ROOM.get(key, []))
     out = sheet(sum(map(ord, key)))
     ring = has_ring(key)
     if ring:
