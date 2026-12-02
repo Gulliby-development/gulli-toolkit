@@ -11,7 +11,7 @@ local L = ns.L
 local CALLER = "Gulli-CraftsmansWrit"
 local QUOTE_WAIT = 8 -- seconds the auction house has to answer a price request
 
-ns.DEFAULTS = { bank = true, sealed = true, pouch = true, live = true, auto = true, tooltip = true,
+ns.DEFAULTS = { bank = true, sealed = false, pouch = true, live = true, auto = true, tooltip = true,
                 goal = 0, days = 3, writSort = "gain", autoPin = true, planNote = true, pinScope = "today" }
 
 local function say(msg) print("|cff9ad0ffCraftsman's Writ|r: " .. msg) end
@@ -1802,6 +1802,10 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
         GulliCraftsmansWritDB = GulliCraftsmansWritDB or {}
         GulliCraftsmansWritCharDB = GulliCraftsmansWritCharDB or {}
         ns.db, ns.cdb = GulliCraftsmansWritDB, GulliCraftsmansWritCharDB
+        -- Sealed Writs in the plan start off since 1.8.1: older saves move once
+        if not GulliCraftsmansWritDB.sealedOff then
+            GulliCraftsmansWritDB.sealed, GulliCraftsmansWritDB.sealedOff = false, true
+        end
         for k, v in pairs(ns.DEFAULTS) do if ns.db[k] == nil then ns.db[k] = v end end
         ns.db.history = ns.db.history or {}
         ns.db.lots = ns.db.lots or {}
