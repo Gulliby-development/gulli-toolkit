@@ -23,7 +23,8 @@ foreach ($e in $list) {
     $head += " The attached image is a style reference from the same addon family: match its painting style and warm palette, but draw the new subject described below."
   }
   Push-Location $Out
-  codex exec --sandbox workspace-write -i $ref "$head`n`n$text"
+  # The prompt goes before -i, which takes several files.
+  codex exec --sandbox workspace-write --skip-git-repo-check "$head`n`n$text" -i $ref
   Pop-Location
   Write-Host "done $file"
 }
