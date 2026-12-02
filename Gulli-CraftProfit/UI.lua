@@ -838,10 +838,13 @@ function ns.StopAction(i, aside)
                 a.primary, a.second = { L.BUY_DONE }, onward
                 a.hint = b.byHand > 0 and L.HINT_HAND:format(b.byHand) or L.HINT_BOUGHT
                 a.bad = b.byHand > 0
-                if b.bought > 0 then a.counter = { text = L.BOUGHT_OF:format(b.bought, all), at = 2 * all + 1, of = 2 * all,
-                                                   right = L.PAID:format(S.MoneyText(b.spent)) } end
+                if b.bought > 0 then
+                    local _, of = ns.BuyClicks(b.queue, #b.queue + 1, false)
+                    a.counter = { text = L.BOUGHT_OF:format(b.bought, all), at = of + 1, of = of,
+                                  right = L.PAID:format(S.MoneyText(b.spent)) }
+                end
             else
-                local at, of = ns.BuyClicks(all, b.i, b.phase == "ready" or b.phase == "buying")
+                local at, of = ns.BuyClicks(b.queue, b.i, b.phase == "ready" or b.phase == "buying")
                 a.counter = { text = L.CLICK_OF:format(at, of), at = at, of = of, right = L.ITEM_OF:format(b.i, all) }
                 a.second = { L.BUY_SKIP, ns.BuySkip }
                 if b.phase == "quote" then
