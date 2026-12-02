@@ -238,6 +238,10 @@ function ns.MapView(key, killed)
         end
         if after and after[2] ~= p[2] then link(fv, pts[#pts - 1], pts[#pts], after[2]) end
     end
+    -- more ways in than the route's start (Maraudon's purple side)
+    for _, d in ipairs(m.doors or {}) do
+        if view[d[1]] then link(view[d[1]], d[2], d[3], nil).door = true end
+    end
     for _, p in ipairs(main) do
         if p[1] then
             local pts, floor = p[3], p[2]

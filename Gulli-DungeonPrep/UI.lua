@@ -3154,7 +3154,7 @@ local function buildMapPage(parent)
     local canvas = CreateFrame("Frame", nil, view)
     canvas.lines, canvas.used, canvas.pins = {}, 0, {}
     canvas.came = cameMark(canvas)
-    canvas.door = cameMark(canvas, true)
+    canvas.doors = { cameMark(canvas, true) }
     canvas.me = meMark(canvas)
     canvas.dots, canvas.dotsUsed = {}, 0
     canvas.zones = {}
@@ -3326,14 +3326,21 @@ local function drawMap(cam)
     -- The entrance, and each way to another floor: up to a floor before it, down to one after.
     for _, b in ipairs(canvas.links) do b:Hide() end
     local came = ns.MapCameFrom(view, d.floor)
-    canvas.came:Hide(); canvas.door:Hide()
+    canvas.came:Hide()
+    for _, m in ipairs(canvas.doors) do m:Hide() end
+    local doors = 0
     for i, l in ipairs(v.links or {}) do
         local b = canvas.links[i]
         if not b then b = mapLink(canvas); canvas.links[i] = b end
         local x, y = at(l.x, l.y)
         if l.door or l == came then
             -- the entrance is always the big green crosshair, the way the player came by the small one
-            local m = l.door and canvas.door or canvas.came
+            local m = canvas.came
+            if l.door then
+                doors = doors + 1
+                canvas.doors[doors] = canvas.doors[doors] or cameMark(canvas, true)
+                m = canvas.doors[doors]
+            end
             m.floor = not l.door and l.to or nil
             m.tip = l.door and L.MAP_CAME_IN or L.MAP_CAME_FROM:format(ns.FloorName(view, l.to))
             y, x = placeLink(x, y, taken)

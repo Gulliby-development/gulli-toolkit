@@ -58,6 +58,12 @@ MAPS = {
 # where each floor's name goes, on the name scroll of its drawing: x, y and the room for the
 # name, 0..1 of the frame; maps.py draws a scroll there when the drawing has none. Keep it clear
 # of the floor tabs (top left) and New run (top right).
+# more entrances than the route's start, { floor, x, y }: Maraudon's first floor is entered from the
+# orange side (the route's start) and from the purple side, the start of ForeverDungeonRoutes' purple route
+# (owner, 2026-12-02)
+DOORS = {
+    "MARA": [(1, 0.7666, 0.6559)],
+}
 LABELS = {
     "DM": [(0.5243, 0.0808, 0.19), (0.87, 0.9, 0.17)],
     "RFC": [(0.32, 0.098, 0.24)],
@@ -535,6 +541,8 @@ def build(fdr_src, key, parts, pictures="", dungeons=""):
     stops = by_order(key, stops, lambda st: st[4])
     lines = ["%s = {" % key, "  floors = %d," % len(floors), "  maps = %s," % lua_list([f if f < GAME_MAPS else 0 for f in floors]),
              "  labels = { %s }," % ", ".join(lua_list(xy) for xy in LABELS[key])]
+    if key in DOORS:
+        lines.append("  doors = { %s }," % ", ".join(lua_list(d) for d in DOORS[key]))
     if len(floors) == 1 and dungeons:
         # one floor: its scroll names the dungeon, in English (owner's decision of 2026-11-29)
         # a wing of WINGS by its own name: ForeverDungeonRoutes names the whole instance
@@ -576,7 +584,7 @@ def main():
         "--   where the game has no map, so no name of its own), title = the English name on the scroll of",
         "--   a dungeon of one floor, also = the game's maps of a dungeon whose floors are our own drawings,",
         "--   geo = { { instance, a, b, c, d, e, f } per floor } of such a dungeon: the world point to the frame,",
-        "--   paths = { { main, floor, { x1, y1, x2, y2, ... } } },",
+        "--   paths = { { main, floor, { x1, y1, x2, y2, ... } } }, doors = { { floor, x, y } }: more entrances,",
         "--   stops = { { kind (boss, rare, optional), floor, x, y, npc, encounter id } } }: the route",
         "--   of a group, floor by floor, and where each boss stands, as 0..1 of the floor's map.",
         "D.map = {",

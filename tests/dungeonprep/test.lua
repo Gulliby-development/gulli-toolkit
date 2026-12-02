@@ -2165,6 +2165,10 @@ test("the map: the run's kills cut the route into done, skipped, next and later 
     eq(#ns.MapView("DMW", {}), 3)
     eq(#ns.MapView("LBRS", {}), 5)
     eq(#ns.MapView("UBRS", {}), 4)
+    -- Maraudon's first floor has two ways in, the orange and the purple side
+    local doors = 0
+    for _, l in ipairs(ns.MapView("MARA", {})[1].links) do if l.door then doors = doors + 1 end end
+    eq(doors, 2)
     -- a wing shown as a dungeon of its own names itself, not the whole instance
     eq(ns.MapView("DMN", {})[1].title, "Dire Maul: North")
     -- A dungeon of one floor names itself on its scroll in English; one of more floors names none.
