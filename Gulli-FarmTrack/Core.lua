@@ -845,6 +845,7 @@ do
         window = function() return ns.Window and ns.Window() end,
         summary = function() return ns.Summary() end,
         session = function() return ns.Session() end,
+        sessionPage = function() return ns.ShowSessionTab and ns.ShowSessionTab() end,
         move = function(on) ns.Move(on) end,
         frames = { { key = "panel", icon = ns.OPT_ICON.panel,
                      get = function() return ns.db ~= nil and ns.db.panel == true end,
