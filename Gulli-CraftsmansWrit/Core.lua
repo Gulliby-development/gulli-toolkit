@@ -11,7 +11,7 @@ local L = ns.L
 local CALLER = "Gulli-CraftsmansWrit"
 local QUOTE_WAIT = 8 -- seconds the auction house has to answer a price request
 
-ns.DEFAULTS = { bank = true, sealed = false, pouch = true, live = true, auto = true, tooltip = true,
+ns.DEFAULTS = { bank = true, sealed = false, near = false, oneCont = false, pouch = true, live = true, auto = true, tooltip = true,
                 goal = 0, days = 3, writSort = "gain", autoPin = true, planNote = true, pinScope = "today" }
 
 local function say(msg) print("|cff9ad0ffCraftsman's Writ|r: " .. msg) end
@@ -664,17 +664,21 @@ end
 --   own = writs held, done = handed in today } }, sealed = { { id, rank, own = held } },
 --   price = function(id, n, skip) mean unit price or nil, stock = function(item) -> held,
 --   pouch = function(rank) -> copper, tick = optional function(share 0..1) called in the long loops,
---   which lets a job give the frame back }
+--   which lets a job give the frame back,
+--   near, oneCont = the two route rules below (each writ then has at = its customer, cont = its
+--   continent, and dist(writ, writ) gives the yards between two customers or nil) }
 -- returns { lines = { { kind = "writ"|"sealed", id, w, k, day, writ, item, pouch, cost,
 --   writFrom = "own"|"ah", itemFrom = "own"|"ah", estimate } }, total, buy, pouch, rep, short,
---   byDay = { [d] = { n, rep, cost } }, profit = n }
+--   byDay = { [d] = { n, rep, cost } }, profit = n,
+--   route = { cont, customers, near } when a route rule shaped the plan, { miss = true } when it could not }
 
 function ns.Plan(input)
     local days = math.max(1, math.min(ns.DAYS_MAX, input.days or 1))
     local mult = input.mult or 1
     local U = math.max(0, math.ceil((input.need or 0) / mult / UNIT))
-    local result = { lines = {}, total = 0, buy = 0, pouch = 0, rep = 0, short = 0, byDay = {}, profit = 0 }
-    if U == 0 then return result end
+    if U == 0 then
+        return { lines = {}, total = 0, buy = 0, pouch = 0, rep = 0, short = 0, byDay = {}, profit = 0 }
+    end
     local price, stock, pouch = input.price, input.stock, input.pouch or function() return 0 end
 
     -- one pool of the items the bags hold, shared by the writ types as they are settled
@@ -719,7 +723,8 @@ function ns.Plan(input)
                                   cost = wc + ic - p, writFrom = wfrom, itemFrom = mine and "own" or "ah", itemN = need }
         end
         if #steps > 0 then
-            types[#types + 1] = { kind = "writ", id = w.id, w = w, u = math.floor(w.rep / UNIT), steps = steps }
+            types[#types + 1] = { kind = "writ", id = w.id, w = w, u = math.floor(w.rep / UNIT), steps = steps,
+                                  at = w.at, cont = w.cont }
         end
         tick(0.25 * wi / nWrits)
     end
@@ -756,67 +761,167 @@ function ns.Plan(input)
         end
     end
 
-    -- knapsack: dp[x] = least gold for at least x units (x capped at U)
-    local INF = math.huge
-    local dp, picks = { [0] = 0 }, {}
-    for x = 1, U do dp[x] = INF end
-    for t, ty in ipairs(types) do
-        local nd, np = {}, {}
-        for x = 0, U do nd[x], np[x] = dp[x], 0 end
-        for x = 0, U do
-            if x % 64 == 0 then tick() end
-            if dp[x] < INF then
-                local sum = 0
-                for k, st in ipairs(ty.steps) do
-                    sum = sum + st.cost
-                    local y = math.min(U, x + k * ty.u)
-                    if dp[x] + sum < nd[y] then nd[y], np[y] = dp[x] + sum, k * 1000000 + x end
+    -- knapsack over a set of types: dp[x] = least gold for at least x units (x capped at U)
+    local function solve(types, from, span)
+        local result = { lines = {}, total = 0, buy = 0, pouch = 0, rep = 0, short = 0, byDay = {}, profit = 0 }
+        local INF = math.huge
+        local dp, picks = { [0] = 0 }, {}
+        for x = 1, U do dp[x] = INF end
+        for t, ty in ipairs(types) do
+            local nd, np = {}, {}
+            for x = 0, U do nd[x], np[x] = dp[x], 0 end
+            for x = 0, U do
+                if x % 64 == 0 then tick() end
+                if dp[x] < INF then
+                    local sum = 0
+                    for k, st in ipairs(ty.steps) do
+                        sum = sum + st.cost
+                        local y = math.min(U, x + k * ty.u)
+                        if dp[x] + sum < nd[y] then nd[y], np[y] = dp[x] + sum, k * 1000000 + x end
+                    end
                 end
             end
+            dp, picks[t] = nd, np
+            tick(from + span * t / #types)
         end
-        dp, picks[t] = nd, np
-        tick(0.3 + 0.7 * t / #types)
+        -- the best reachable: the goal, else the most units the priced copies give
+        local best = U
+        if dp[U] == INF then
+            best = 0
+            for x = U, 0, -1 do if dp[x] < INF then best = x; break end end
+            result.short = (U - best) * UNIT
+        end
+        local count = {}
+        local x = best
+        for t = #types, 1, -1 do
+            local v = picks[t][x] or 0
+            local k = math.floor(v / 1000000)
+            if k > 0 then count[t] = k; x = v % 1000000 end
+        end
+        for t, ty in ipairs(types) do
+            for k = 1, count[t] or 0 do
+                local st = ty.steps[k]
+                local line = { kind = ty.kind, id = ty.id, w = ty.w, rank = ty.w and ty.w.rank or ty.rank, k = k,
+                               day = st.day, writ = st.writ, item = st.item, pouch = st.pouch, cost = st.cost,
+                               writFrom = st.writFrom, itemFrom = st.itemFrom, itemN = st.itemN, estimate = st.estimate,
+                               rep = math.floor(ty.u * UNIT * mult + 0.5) }
+                result.lines[#result.lines + 1] = line
+                result.total = result.total + st.cost
+                result.buy = result.buy + st.writ + st.item
+                result.pouch = result.pouch + st.pouch
+                result.rep = result.rep + line.rep
+                if st.cost < 0 then result.profit = result.profit + 1 end
+                if st.estimate then result.estimate = true end
+                local d = result.byDay[st.day] or { n = 0, rep = 0, cost = 0 }
+                d.n, d.rep, d.cost = d.n + 1, d.rep + line.rep, d.cost + st.cost
+                result.byDay[st.day] = d
+            end
+        end
+        table.sort(result.lines, function(a, b)
+            if a.day ~= b.day then return a.day < b.day end
+            if (a.writFrom == "own") ~= (b.writFrom == "own") then return a.writFrom == "own" end
+            if a.cost ~= b.cost then return a.cost < b.cost end
+            return a.id < b.id
+        end)
+        return result
     end
-    -- the best reachable: the goal, else the most units the priced copies give
-    local best = U
-    if dp[U] == INF then
-        best = 0
-        for x = U, 0, -1 do if dp[x] < INF then best = x; break end end
-        result.short = (U - best) * UNIT
+
+    -- Fewer customers and one continent (both off at first: the plan is then the least gold over
+    -- every writ). A Sealed Writ holds a random writ, so neither rule plans one.
+    --  near: the customer whose writs give reputation cheapest is the start, the others follow by
+    --    their distance from it (the same continent first, a customer with no known spot last),
+    --    and only as many of them are planned as the goal needs in these days.
+    --  oneCont: the writs of one continent alone, when they reach the goal in these days; of two
+    --    continents that do, the cheaper plan.
+    -- When a rule cannot reach the goal the plan is the plain one, marked route.miss.
+    local function units(list)
+        local n = 0
+        for _, ty in ipairs(list) do n = n + #ty.steps * ty.u end
+        return n
     end
-    local count = {}
-    local x = best
-    for t = #types, 1, -1 do
-        local v = picks[t][x] or 0
-        local k = math.floor(v / 1000000)
-        if k > 0 then count[t] = k; x = v % 1000000 end
+    local function nearest(list)
+        local by, order = {}, {}
+        for _, ty in ipairs(list) do
+            local key = ty.at or false
+            local c = by[key]
+            if not c then
+                c = { key = key, types = {}, best = math.huge, cont = ty.cont, w = ty.w }
+                by[key] = c
+                order[#order + 1] = c
+            end
+            c.types[#c.types + 1] = ty
+            c.best = math.min(c.best, ty.steps[1].cost / math.max(1, ty.u))
+        end
+        local seed
+        for _, c in ipairs(order) do
+            if c.key and (not seed or c.best < seed.best) then seed = c end
+        end
+        if not seed then return nil end
+        local dist = input.dist
+        for i, c in ipairs(order) do
+            c.i = i
+            if c == seed then c.tier, c.d = 0, 0
+            elseif not c.key then c.tier, c.d = 4, 0
+            else
+                local d = dist and dist(seed.w, c.w)
+                if d then c.tier, c.d = 1, d
+                elseif c.cont ~= nil and c.cont == seed.cont then c.tier, c.d = 2, 0
+                else c.tier, c.d = 3, 0 end
+            end
+        end
+        table.sort(order, function(a, b)
+            if a.tier ~= b.tier then return a.tier < b.tier end
+            if a.d ~= b.d then return a.d < b.d end
+            if a.best ~= b.best then return a.best < b.best end
+            return a.i < b.i
+        end)
+        local out, n, got = {}, 0, 0
+        for _, c in ipairs(order) do
+            for _, ty in ipairs(c.types) do out[#out + 1] = ty end
+            n, got = n + 1, got + units(c.types)
+            if got >= U then return out, n end
+        end
+        return nil
     end
-    for t, ty in ipairs(types) do
-        for k = 1, count[t] or 0 do
-            local st = ty.steps[k]
-            local line = { kind = ty.kind, id = ty.id, w = ty.w, rank = ty.w and ty.w.rank or ty.rank, k = k,
-                           day = st.day, writ = st.writ, item = st.item, pouch = st.pouch, cost = st.cost,
-                           writFrom = st.writFrom, itemFrom = st.itemFrom, itemN = st.itemN, estimate = st.estimate,
-                           rep = math.floor(ty.u * UNIT * mult + 0.5) }
-            result.lines[#result.lines + 1] = line
-            result.total = result.total + st.cost
-            result.buy = result.buy + st.writ + st.item
-            result.pouch = result.pouch + st.pouch
-            result.rep = result.rep + line.rep
-            if st.cost < 0 then result.profit = result.profit + 1 end
-            if st.estimate then result.estimate = true end
-            local d = result.byDay[st.day] or { n = 0, rep = 0, cost = 0 }
-            d.n, d.rep, d.cost = d.n + 1, d.rep + line.rep, d.cost + st.cost
-            result.byDay[st.day] = d
+
+    if not (input.near or input.oneCont) then return solve(types, 0.3, 0.7) end
+    local writs = {}
+    for _, ty in ipairs(types) do if ty.kind == "writ" then writs[#writs + 1] = ty end end
+    local sets = {}
+    if input.oneCont then
+        local by, order = {}, {}
+        for _, ty in ipairs(writs) do
+            if ty.cont ~= nil then
+                if not by[ty.cont] then by[ty.cont] = {}; order[#order + 1] = ty.cont end
+                table.insert(by[ty.cont], ty)
+            end
+        end
+        for _, cont in ipairs(order) do
+            if units(by[cont]) >= U then sets[#sets + 1] = { types = by[cont], cont = cont } end
         end
     end
-    table.sort(result.lines, function(a, b)
-        if a.day ~= b.day then return a.day < b.day end
-        if (a.writFrom == "own") ~= (b.writFrom == "own") then return a.writFrom == "own" end
-        if a.cost ~= b.cost then return a.cost < b.cost end
-        return a.id < b.id
-    end)
-    return result
+    if #sets == 0 and input.near then sets[1] = { types = writs } end
+    local ready = {}
+    for _, set in ipairs(sets) do
+        if input.near then
+            local list, n = nearest(set.types)
+            if list then ready[#ready + 1] = { types = list, cont = set.cont, customers = n, near = true } end
+        else
+            ready[#ready + 1] = set
+        end
+    end
+    local best
+    for i, set in ipairs(ready) do
+        local r = solve(set.types, 0.3 + 0.7 * (i - 1) / #ready, 0.7 / #ready)
+        if r.short == 0 and (not best or r.total < best.total) then
+            r.route = { cont = set.cont, customers = set.customers, near = set.near }
+            best = r
+        end
+    end
+    if best then return best end
+    local r = solve(types, 0.3, 0.7)
+    r.route = { miss = true }
+    return r
 end
 
 -- What a plan buys at the auction house, one line per item: { { id, n, unit, cost } }.
@@ -861,13 +966,17 @@ end
 -- than the settings (the comparison beside a pinned plan).
 function ns.PlanInput(over)
     local useBank = ns.db.bank
+    local route = ns.db.near or ns.db.oneCont
     local writs = {}
     for _, w in ipairs(ns.Writs()) do
         local bags, bank = ns.Stock(w.id)
         local own = bags + (useBank and bank or 0)
         if inLog(w.quest) then own = own + 1 end -- a taken writ needs no writ item
+        local spot = route and ns.Spot(w)
         writs[#writs + 1] = { id = w.id, rank = w.rank, rep = w.rep, item = w.item, count = w.count,
-                              own = own, done = doneToday(w.quest), w = w }
+                              own = own, done = doneToday(w.quest), w = w, spot = spot,
+                              at = spot and (spot.npc or (spot.map .. ":" .. math.floor(spot.x) .. ":" .. math.floor(spot.y))) or nil,
+                              cont = spot and (ns.OnKalimdor(spot.map) and "K" or "E") or nil }
     end
     local sealed = {}
     if ns.db.sealed then
@@ -879,6 +988,8 @@ function ns.PlanInput(over)
     local need, goal = ns.Need(ns.Rep(), over and over.goal or ns.db.goal)
     return { need = need, goal = goal, days = over and over.days or ns.db.days, mult = ns.Mult(), writs = writs, sealed = sealed,
              price = ns.Price, pouch = ns.PouchOf,
+             near = ns.db.near and true or false, oneCont = ns.db.oneCont and true or false,
+             dist = function(a, b) return ns.SpotDist(a.spot, b.spot) end,
              stock = function(id) local b, k = ns.Stock(id); return b + (useBank and k or 0) end }
 end
 
@@ -1562,6 +1673,20 @@ end
 
 function ns.Guiding() return ns.guide ~= nil end
 
+-- The yards between two customer spots: in the world when the game tells, on one map a rough
+-- figure from the map's own scale, else nil (the planner then goes by the continent).
+function ns.SpotDist(a, b)
+    if not (a and b) then return nil end
+    local ca, ax, ay = worldPos(a.map, a.x, a.y)
+    local cb, bx, by = worldPos(b.map, b.x, b.y)
+    if ca and cb then
+        if ca ~= cb then return nil end
+        return math.sqrt((ax - bx) ^ 2 + (ay - by) ^ 2)
+    end
+    if a.map == b.map then return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) * 40 end
+    return nil
+end
+
 -- The stops in the order the guide walks them: from where the player stands, each time the
 -- nearest stop to the one before (the same continent first, by distance in the world), the other
 -- continent after, and the customers with no known spot last.
@@ -1947,6 +2072,8 @@ ns.OPT_ICON = {
     tooltip = "Interface\\Icons\\INV_Misc_Note_01",
     autoPin = "Interface\\Icons\\INV_Misc_Map_01",
     planNote = "Interface\\Icons\\INV_Misc_PocketWatch_01",
+    near = "Interface\\Icons\\Ability_Rogue_Sprint",
+    oneCont = "Interface\\Icons\\INV_Misc_Map02",
 }
 
 local function option(key)

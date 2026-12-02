@@ -18,7 +18,7 @@ local stepStrip
 local V = {} -- the free plan's view and the Today tab's plan card
 local SORT_W = 170
 local periodTabs, histStats, histList, histEmpty
-local setCard, pouchStats, pouchNote, histCard
+local setCells, pouchStats, pouchNote, histCard
 local tab, period, rankFilter = 1, "all", nil
 local ROW, HEAD, HIST_ROW = 38, 26, 38
 
@@ -203,6 +203,7 @@ end
 function ns.PlanRows(plan)
     local rows = {}
     if not plan then return rows end
+    if plan.route then rows[#rows + 1] = { route = plan.route } end
     local ways = ns.Ways(plan)
     if #ways > 1 then rows[#rows + 1] = { ways = ways } end
     local day
@@ -216,6 +217,15 @@ function ns.PlanRows(plan)
     end
     if plan.short > 0 then rows[#rows + 1] = { short = plan.short } end
     return rows
+end
+
+-- The plan's first row while a route rule is on: what it kept the plan to, or that it could not.
+function ns.RouteText(route)
+    if route.miss then return L.ROUTE_MISS, L.ROUTE_MISS_SUB end
+    local parts = {}
+    if route.cont then parts[#parts + 1] = L["CONT_" .. route.cont] end
+    if route.customers then parts[#parts + 1] = L.ROUTE_CUSTOMERS:format(route.customers) end
+    return L.ROUTE, table.concat(parts, S.DOT)
 end
 
 -- "Writ 2g · Item 1g 20s · - Pouch 35s": every part of a line's cost, the pouch always shown.
@@ -235,6 +245,83 @@ function ns.CostText(cost, estimate, short)
     if cost < 0 then return S.Hex(S.GOOD) .. "+|r" .. S.MoneyText(-cost, short) end
     if cost > 0 then return S.Hex(S.BAD) .. "-|r" .. S.MoneyText(cost, short) end
     return S.MoneyText(0, short)
+end
+
+-- The Settings tab's switches, in two columns of small cells (owner's request of 2026-12-02): a
+-- cell is the icon, the name on one line and a small switch; what the setting does is its
+-- tooltip. A new setting joins the group of its question.
+ns.SETTING_GROUPS = {
+    { key = "CALC", icon = REP_ICON, "bank", "pouch", "sealed", "live", "near", "oneCont" },
+    { key = "WINDOW", icon = S.TAB.settings, "auto", "tooltip", "autoPin", "planNote" },
+}
+local SET_ROW = 30
+
+-- The same pill as S.Switch, lower; its button is wider and higher than the pill.
+local function miniSwitch(parent)
+    local s = CreateFrame("Button", nil, parent)
+    s:SetSize(40, 28)
+    local track = CreateFrame("Frame", nil, s)
+    track:SetSize(30, 16)
+    track:SetPoint("CENTER")
+    S.Box(track, S.OFF, S.CLEAR, 8)
+    s.track = track
+    s.knob = track:CreateTexture(nil, "ARTWORK", nil, 1)
+    s.knob:SetTexture(S.ROUND)
+    s.knob:SetSize(12, 12)
+    function s:SetChecked(on)
+        self.on = on and true or false
+        self.knob:ClearAllPoints()
+        if self.on then
+            self.knob:SetPoint("RIGHT", -2, 0)
+            self.knob:SetVertexColor(1, 1, 1, 1)
+            S.Fill(self.track, S.FILL)
+            S.SetBorder(self.track, S.FILL_EDGE)
+        else
+            self.knob:SetPoint("LEFT", 2, 0)
+            self.knob:SetVertexColor(S.OFF_KNOB[1], S.OFF_KNOB[2], S.OFF_KNOB[3], 1)
+            S.Fill(self.track, S.OFF)
+            S.SetBorder(self.track, S.CLEAR)
+        end
+    end
+    function s:GetChecked() return self.on end
+    s:SetChecked(false)
+    return s
+end
+
+local function settingCell(parent, key)
+    local c = CreateFrame("Button", nil, parent)
+    c:SetHeight(SET_ROW)
+    c.key = key
+    c.icon = S.IconBox(c, 18, ns.OPT_ICON[key])
+    c.icon:SetPoint("LEFT")
+    c.switch = miniSwitch(c)
+    c.switch:SetPoint("RIGHT", 5, 0)
+    c.text = S.Text(c, 12)
+    c.text:SetPoint("LEFT", 24, 0)
+    c.text:SetPoint("RIGHT", c.switch, "LEFT", -2, 0)
+    c.text:SetJustifyH("LEFT")
+    c.text:SetWordWrap(false)
+    c.text:SetText(L["OPT_" .. key])
+    local function click()
+        ns.SetPref(key, not (ns.db[key] == true))
+        c.switch:SetChecked(ns.db[key] == true)
+    end
+    local function enter()
+        if not (GameTooltip and GameTooltip.SetOwner) then return end
+        GameTooltip:SetOwner(c, "ANCHOR_TOP")
+        GameTooltip:AddLine(L["OPT_" .. key], 1, 1, 1, true)
+        GameTooltip:AddLine(L["TIP_" .. key], S.MUTED[1], S.MUTED[2], S.MUTED[3], true)
+        GameTooltip:Show()
+    end
+    c:SetScript("OnClick", click)
+    c.switch:SetScript("OnClick", click)
+    c:SetScript("OnEnter", enter)
+    c:SetScript("OnLeave", hideTip)
+    c.switch:SetScript("OnEnter", enter)
+    c.switch:SetScript("OnLeave", hideTip)
+    c:SetScript("OnShow", function() c.switch:SetChecked(ns.db[key] == true) end)
+    c.switch:SetChecked(ns.db ~= nil and ns.db[key] == true)
+    return c
 end
 
 local function planHeight(row)
@@ -259,6 +346,15 @@ local function fillPlan(r, row)
             parts[#parts + 1] = L[w.key] .. " " .. ns.CostText(w.cost, w.estimate, true)
         end
         r.note:SetText(table.concat(parts, S.DOT))
+        r.value:SetText("")
+        r.sub:SetText("")
+        return
+    end
+    if row.route then
+        local name, note = ns.RouteText(row.route)
+        r.icon:Set(ns.OPT_ICON[row.route.near and "near" or "oneCont"], nil, 1)
+        r.name:SetText(row.route.miss and (S.Hex(S.WARN) .. name .. "|r") or name)
+        r.note:SetText(note)
         r.value:SetText("")
         r.sub:SetText("")
         return
@@ -667,7 +763,7 @@ local function refreshHistory()
 end
 
 local function refreshSettings()
-    for _, row in ipairs(setCard.rows or {}) do if row.control and row.control.Refresh then row.control:Refresh() end end
+    for _, cell in ipairs(setCells or {}) do cell.switch:SetChecked(ns.db[cell.key] == true) end
     local seen = 0
     for i, r in ipairs(ns.RANKS) do
         local avg, n = ns.PouchAvg(r)
@@ -922,13 +1018,24 @@ local function build()
     local sp = S.ScrollPage(pages[5], W)
     sp:SetAllPoints()
     local ss = S.Stack(sp.inner)
-    local rows = {}
-    for _, key in ipairs({ "auto", "bank", "sealed", "pouch", "live", "tooltip", "autoPin", "planNote" }) do
-        rows[#rows + 1] = { L["OPT_" .. key], L["TIP_" .. key], function() return ns.db[key] end,
-                            function(v) ns.SetPref(key, v) end, icon = ns.OPT_ICON[key] }
+    -- the switches as small cells in two columns; what each does is its tooltip
+    setCells = {}
+    for _, g in ipairs(ns.SETTING_GROUPS) do
+        local card = S.Card(sp.inner, L["SET_" .. g.key], "", g.icon)
+        for i, key in ipairs(g) do
+            local cell = settingCell(card.body, key)
+            local y = -math.floor((i - 1) / 2) * SET_ROW
+            if i % 2 == 1 then
+                cell:SetPoint("TOPLEFT", 0, y)
+                cell:SetPoint("TOPRIGHT", card.body, "TOP", -S.GAP / 2, y)
+            else
+                cell:SetPoint("TOPLEFT", card.body, "TOP", S.GAP / 2, y)
+                cell:SetPoint("TOPRIGHT", 0, y)
+            end
+            setCells[#setCells + 1] = cell
+        end
+        ss:Add(card, card:Fit(math.ceil(#g / 2) * SET_ROW))
     end
-    setCard, h = S.SettingsCard(sp.inner, nil, rows)
-    ss:Add(setCard, h)
     local pouchCard = S.Card(sp.inner, L.POUCHES, "", POUCH_ICON)
     pouchStats = S.StatRow(pouchCard.body, { L.RANK_J, L.RANK_E, L.RANK_A }, 62, { POUCH_ICON, POUCH_ICON, POUCH_ICON })
     pouchStats:SetPoint("TOPLEFT")

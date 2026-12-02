@@ -1108,4 +1108,130 @@ test("Sealed Writs in the plan start off, and an older save moves once", functio
     eq(ns.db.sealed, true, "the player's later choice stays")
 end)
 
+-- Customers on a line: A (0), B (100 yards), C (5000), all in Kalimdor; D across the sea.
+local function routeInput(extra)
+    local pos = { A = 0, B = 100, C = 5000 }
+    local input = { need = 150, days = 1,
+        writs = { writ(1, { item = 11, at = "A", cont = "K" }), writ(2, { item = 12, at = "B", cont = "K" }),
+                  writ(3, { item = 13, at = "C", cont = "K" }), writ(4, { item = 14, at = "D", cont = "E" }) },
+        price = prices({ [1] = 100, [2] = 100, [3] = 100, [4] = 100, [11] = 50, [12] = 900, [13] = 100, [14] = 60 }),
+        stock = stock(),
+        dist = function(a, b) return pos[a.at] and pos[b.at] and math.abs(pos[a.at] - pos[b.at]) or nil end }
+    for k, v in pairs(extra or {}) do input[k] = v end
+    return input
+end
+local function ids(plan)
+    local out = {}
+    for _, l in ipairs(plan.lines) do out[#out + 1] = l.id end
+    table.sort(out)
+    return table.concat(out, ",")
+end
+
+test("the route rules are off at first: the plan is the least gold", function()
+    Fake({})
+    local ns = Load()
+    eq(ns.DEFAULTS.near, false); eq(ns.DEFAULTS.oneCont, false)
+    eq(ns.db.near, false); eq(ns.db.oneCont, false)
+    local plan = ns.Plan(routeInput())
+    eq(ids(plan), "1,4", "the two cheapest, on two continents")
+    eq(plan.route, nil)
+end)
+
+test("run less: the cheapest customer first, then the nearest ones, as many as the goal needs", function()
+    Fake({})
+    local ns = Load()
+    local plan = ns.Plan(routeInput({ near = true }))
+    eq(ids(plan), "1,2", "A is cheapest, B stands beside it, though C and D are cheaper")
+    eq(plan.short, 0)
+    eq(plan.route.customers, 2); eq(plan.route.near, true)
+    -- more days: one customer is enough
+    local input = routeInput({ near = true, days = 2 })
+    plan = ns.Plan(input)
+    eq(ids(plan), "1,1")
+    eq(plan.route.customers, 1)
+    -- a farther goal grows the circle
+    plan = ns.Plan(routeInput({ near = true, need = 225 }))
+    eq(ids(plan), "1,2,3")
+    eq(plan.route.customers, 3)
+    -- the other continent comes after every customer of this one
+    plan = ns.Plan(routeInput({ near = true, need = 300 }))
+    eq(ids(plan), "1,2,3,4")
+    -- what cannot be reached is planned the plain way and says so
+    plan = ns.Plan(routeInput({ near = true, need = 375 }))
+    eq(plan.route.miss, true)
+    eq(plan.short, 75)
+end)
+
+test("one continent: the plan stays on a continent that reaches the goal alone", function()
+    Fake({})
+    local ns = Load()
+    local plan = ns.Plan(routeInput({ oneCont = true }))
+    eq(ids(plan), "1,3", "the cheapest two of Kalimdor; D is left out")
+    eq(plan.route.cont, "K")
+    eq(plan.short, 0)
+    -- the goal needs both continents: the plain plan, marked
+    plan = ns.Plan(routeInput({ oneCont = true, need = 300 }))
+    eq(ids(plan), "1,2,3,4")
+    eq(plan.route.miss, true)
+    -- of two continents that reach it, the cheaper one
+    local input = routeInput({ oneCont = true, need = 75 })
+    input.price = prices({ [1] = 100, [2] = 100, [3] = 100, [4] = 100, [11] = 500, [12] = 900, [13] = 400, [14] = 60 })
+    plan = ns.Plan(input)
+    eq(ids(plan), "4"); eq(plan.route.cont, "E")
+    -- both rules: near customers of one continent
+    plan = ns.Plan(routeInput({ oneCont = true, near = true }))
+    eq(ids(plan), "1,2"); eq(plan.route.cont, "K"); eq(plan.route.customers, 2)
+end)
+
+test("a route rule plans no Sealed Writ, and a customer with no known spot comes last", function()
+    Fake({})
+    local ns = Load()
+    local function sealedIn(plan)
+        for _, l in ipairs(plan.lines) do if l.kind == "sealed" then return true end end
+        return false
+    end
+    local input = routeInput({ near = true, need = 300, sealed = { { id = 900, rank = "J", own = 5 } } })
+    input.price = prices({ [1] = 100, [2] = 100, [3] = 100, [4] = 100, [11] = 50, [12] = 9000, [13] = 100, [14] = 60 })
+    eq(sealedIn(ns.Plan(input)), false)
+    input.near = nil
+    eq(sealedIn(ns.Plan(input)), true, "without the rule a held Sealed Writ beats the dear writ")
+    input = routeInput({ near = true, need = 225 })
+    input.writs[2].at, input.writs[2].cont = nil, nil
+    eq(ids(ns.Plan(input)), "1,3,4", "the unknown customer waits behind the other continent")
+end)
+
+test("the route switches mark a shown plan outdated and reach the planner's input", function()
+    Fake({ rep = { 5, 8925 } })
+    local ns = Load()
+    ns.plan = { lines = {} }
+    ns.SetPref("near", true)
+    eq(ns.stale, true)
+    local input = ns.PlanInput()
+    eq(input.near, true); eq(input.oneCont, false)
+    local with
+    for _, w in ipairs(input.writs) do
+        if w.at then with = w; assert(w.cont == "K" or w.cont == "E", "continent of " .. w.id) end
+    end
+    assert(with, "customers have their spots")
+    ns.SetPref("near", false)
+    eq(ns.PlanInput().writs[1].at, nil, "no spots read while the rules are off")
+end)
+
+test("the Settings tab shows every switch as a small cell with its tooltip", function()
+    Fake({ rep = { 5, 8925 } })
+    local ns = Load()
+    local seen = {}
+    for _, g in ipairs(ns.SETTING_GROUPS) do
+        assert(ns.L["SET_" .. g.key], "group text")
+        for _, key in ipairs(g) do
+            seen[key] = true
+            assert(ns.L["OPT_" .. key] and ns.L["TIP_" .. key] and ns.OPT_ICON[key], "texts and icon of " .. key)
+            assert(ns.DEFAULTS[key] ~= nil, "default of " .. key)
+        end
+    end
+    for _, key in ipairs({ "near", "oneCont", "sealed", "bank", "pouch", "live", "auto", "tooltip", "autoPin", "planNote" }) do
+        assert(seen[key], key .. " is on the tab")
+    end
+end)
+
 W.finish()
