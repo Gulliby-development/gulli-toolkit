@@ -167,6 +167,18 @@ def build_sets(snap, extra):
             side = sides.pop()
         ids_of[name] = s[0]
         rows.append([s[0], name, kind, cls or False, armor, side or False, T05.get(name) or False, pieces, s[3]])
+    # A tier 0.5 piece the snapshot does not list has no source quest there. Each step gives the
+    # same slots to every class, so the piece takes the step of the listed pieces whose name ends
+    # in the same word (Mantle, Bindings, ...).
+    by_word = {}
+    for iid, step in steps.items():
+        by_word.setdefault(snap["items"][str(iid)][0].split()[-1], set()).add(step)
+    for r in rows:
+        if r[2] == "t05":
+            for iid in r[7]:
+                word_steps = by_word.get(names[iid].split()[-1]) if iid in names else None
+                if iid not in steps and word_steps and len(word_steps) == 1:
+                    steps[iid] = next(iter(word_steps))
     for r in rows:
         r[6] = ids_of.get(r[6]) or False
     rows.sort(key=lambda r: (SET_KINDS.index(r[2]), CLASS_ORDER.index(r[3]) if r[3] else 99, r[0]))
