@@ -1259,14 +1259,17 @@ local function dpBis(ns)
             local D = ns.Data
             local out, slots = {}, { "Head", "Neck", "Chest", "Hands", "Ring", "Trinket", "Main hand", "Legs", "Feet", "Waist" }
             local n = 0
-            for _, key in ipairs({ "BRD", "BRD", "BRD", "LBRS", "UBRS", "STRATL", "STRATU", "SCHOLO", "DMW" }) do
+            -- three items a dungeon; every third one the character has better than (worse)
+            for _, key in ipairs({ "BRD", "LBRS", "UBRS", "STRATL", "STRATU", "SCHOLO", "DMW" }) do
+                local got = 0
                 for _, b in ipairs(D.boss[key] or {}) do
                     local drop = b[9] and b[9][1]
-                    if drop and not out[drop[1]] and b[7] ~= 1 then
+                    if got < 3 and drop and not out[drop[1]] and b[7] ~= 1 then
                         n = n + 1
+                        got = got + 1
                         out[drop[1]] = true
-                        table.insert(out, { item = drop[1], slot = "S" .. n, slotName = slots[(n - 1) % #slots + 1], rank = (n - 1) % 4 + 1 })
-                        break
+                        table.insert(out, { item = drop[1], slot = "S" .. n, slotName = slots[(n - 1) % #slots + 1],
+                                            rank = (n - 1) % 4 + 1, worse = n % 3 == 0 or nil })
                     end
                 end
             end

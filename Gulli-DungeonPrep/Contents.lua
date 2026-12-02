@@ -206,8 +206,11 @@ function ns.RealsHeld()
     return info.quantity, (type(info.maxQuantity) == "number" and info.maxQuantity > 0) and info.maxQuantity or nil
 end
 
--- My BiS List's wanted items by dungeon: key -> { { item, slot, slotName, rank, boss, pct } },
--- the best place first. Read once and kept until ns.BisStale().
+-- My BiS List's items by dungeon: key -> { { item, slot, slotName, rank, boss, pct } }, the best
+-- place first. `by` holds the upgrades, the only ones counted and sorted by; `worse` the items of
+-- the list the character has better than in that slot (owner's request of 2026-12-02: a head
+-- worn at place 3 counts places 1 and 2, the rest only shows apart). Read once and kept until
+-- ns.BisStale().
 local bis
 function ns.BisStale() bis = nil end
 function ns.HasBis()
@@ -215,9 +218,9 @@ function ns.HasBis()
 end
 function ns.BisByDungeon()
     if bis then return bis end
-    bis = { by = {}, n = 0 }
+    bis = { by = {}, worse = {}, n = 0 }
     if not ns.HasBis() then return bis end
-    local ok, wants = pcall(GulliMyBisList.Wants, { level = true })
+    local ok, wants = pcall(GulliMyBisList.Wants, { level = true, all = true })
     if not ok or type(wants) ~= "table" then return bis end
     local want = {}
     for _, w in ipairs(wants) do
@@ -234,7 +237,7 @@ function ns.BisByDungeon()
                     local e = seen[l[1]]
                     if not e then
                         e = { item = l[1], slot = w.slot, slotName = w.slotName, rank = w.rank or 99,
-                              quality = l[2], boss = b[2], npc = b[1], pct = pct }
+                              quality = l[2], boss = b[2], npc = b[1], pct = pct, worse = w.worse == true or nil }
                         seen[l[1]] = e
                         list = list or {}
                         list[#list + 1] = e
@@ -250,7 +253,12 @@ function ns.BisByDungeon()
                 if a.pct ~= b.pct then return a.pct > b.pct end
                 return a.item < b.item
             end)
-            bis.by[key] = list
+            local up, down = {}, {}
+            for _, e in ipairs(list) do
+                if e.worse then down[#down + 1] = e else up[#up + 1] = e end
+            end
+            if #up > 0 then bis.by[key] = up end
+            if #down > 0 then bis.worse[key] = down end
         end
     end
     local ok2, name = pcall(function() return GulliMyBisList.ListName and GulliMyBisList.ListName() end)
@@ -258,6 +266,7 @@ function ns.BisByDungeon()
     return bis
 end
 function ns.BisIn(key) return ns.BisByDungeon().by[key] or {} end
+function ns.BisWorse(key) return ns.BisByDungeon().worse[key] or {} end
 local function topPicks(list)
     local n = 0
     for _, e in ipairs(list) do if e.rank == 1 then n = n + 1 end end
@@ -339,8 +348,9 @@ function ns.Contents(all, mode, level, counts, open)
         for _, d in ipairs(all) do
             local list = b.by[d.key] or {}
             local top = topPicks(list)
-            local row = { d = d, n = #list, top = top, metric = tostring(#list),
-                          sub = #list == 0 and "" or (top > 0 and L.M_TOP:format(top) or L.M_LISTED), zero = #list == 0 }
+            local sub = top > 0 and L.M_TOP:format(top) or L.M_LISTED
+            if #list == 0 then sub = b.worse[d.key] and L.M_BETTER or "" end
+            local row = { d = d, n = #list, top = top, metric = tostring(#list), sub = sub, zero = #list == 0 }
             if #list > 0 then has.rows[#has.rows + 1] = row
             elseif d.fits then none.rows[#none.rows + 1] = row
             else rest[#rest + 1] = row end
@@ -462,10 +472,20 @@ function ns.TitlePage(d, level, mode, counts)
         return out, math.max(0, #rows - ns.PAGE_ROWS)
     end
     local blocks = {}
+    -- the upgrades, then under their own head the items the character has better than
     blocks.bis = function()
-        if #items == 0 then return nil end
+        local worse = ns.BisWorse(key)
+        if #items == 0 and #worse == 0 then return nil end
         local rows, more = cut(items)
-        return { kind = "bis", label = L.B_BIS, note = L.B_COUNT:format(#items), rows = rows, more = more }
+        local down, less = cut(worse)
+        if #items == 0 then
+            return { kind = "bis", label = L.B_BIS_WORSE, note = L.B_COUNT:format(#worse), rows = down, more = less }
+        end
+        if #down > 0 then
+            rows[#rows + 1] = { head = L.B_BIS_WORSE, note = L.B_COUNT:format(#worse) }
+            for _, e in ipairs(down) do rows[#rows + 1] = e end
+        end
+        return { kind = "bis", label = L.B_BIS, note = L.B_COUNT:format(#items), rows = rows, more = more + less }
     end
     blocks.reals = function()
         if reals.total == 0 then return nil end
