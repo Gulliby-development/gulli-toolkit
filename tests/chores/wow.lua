@@ -177,13 +177,34 @@ function Fake(spec)
     W.playedAsked = 0
     RequestTimePlayed = function() W.playedAsked = W.playedAsked + 1 end
     ChatFrame_DisplayTimePlayed = function() W.printed[#W.printed + 1] = "played shown" end
+    -- ilvl: the worn average; weekLeft: seconds to the weekly reset; reps: { { id, name, reaction,
+    -- low, high, standing } }; auctions: { { status, timeLeftSeconds, quantity, buyoutAmount } }.
+    W.char.ilvl, W.char.weekLeft, W.char.reps, W.char.auctions = nil, nil, {}, {}
+    GetAverageItemLevel = function() return W.char.ilvl, W.char.ilvl end
+    C_DateAndTime = { GetSecondsUntilWeeklyReset = function() return W.char.weekLeft end }
+    C_Reputation = {
+        GetNumFactions = function() return #W.char.reps end,
+        GetFactionDataByIndex = function(i)
+            local r = W.char.reps[i]
+            return { factionID = r[1], name = r[2], reaction = r[3], currentReactionThreshold = r[4],
+                     nextReactionThreshold = r[5], currentStanding = r[6], isHeader = r[7] }
+        end,
+    }
+    W.auctionQueries = 0
+    C_AuctionHouse = {
+        QueryOwnedAuctions = function() W.auctionQueries = W.auctionQueries + 1 end,
+        GetNumOwnedAuctions = function() return #W.char.auctions end,
+        GetOwnedAuctionInfo = function(i) return W.char.auctions[i] end,
+    }
+    W.sounds = 0
+    PlaySound = function() W.sounds = W.sounds + 1 end
     GulliCraftProfitCharDB, GulliToolkit = nil, nil
     GulliChoresDB = spec.db
     return W
 end
 
 function Load()
-    return W.Load("Gulli-Chores", { "Locales.lua", "Core.lua", "Skin.lua", "UI.lua" })
+    return W.Load("Gulli-Chores", { "Locales.lua", "Core.lua", "Skin.lua", "UI.lua", "Hud.lua" })
 end
 
 return W
