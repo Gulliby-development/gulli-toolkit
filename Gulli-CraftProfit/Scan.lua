@@ -503,7 +503,9 @@ local function itemFor(state, id)
     local bags = count(id)
     local bank = math.max(0, count(id, true) - bags)
     local alts, who = ns.AltCount(id)
-    local mail, gather = ns.char.mail and ns.char.mail[id] or 0, ns.Gathered()[id] == true
+    -- the mailbox as read last, and what our buttons bought at the auction since: it waits there
+    local mail, gather = (ns.char.mail and ns.char.mail[id] or 0) + ns.OnWay(id, ns.char.mailSeq or 0),
+        ns.Gathered()[id] == true
     -- the simulation with empty bags: a new character owns nothing and gathers nothing
     if ns.sim and ns.sim.empty then bags, bank, alts, who, mail, gather = 0, 0, 0, nil, 0, false end
     local seen = ns.VendorPrice(id)
@@ -545,8 +547,59 @@ local function snapshotMail()
         end
     end
     ns.char.mail = out
+    ns.ClampOnWay(out)
+    ns.char.mailSeq = ns.char.waySeq or 0
 end
 ns.SnapshotMail = snapshotMail
+
+-- What our buttons bought at the auction house goes to the mailbox, not into the bags. Until it
+-- is taken it counts as had, so leaving and coming back, another run on the bar or a new plan
+-- never asks to buy it again. GulliCraftProfitCharDB.onWay: item id -> { { n, seq, at } },
+-- `seq` counts purchases (a plan or a mailbox read notes the count it saw), `at` is time().
+local ARRIVE_WAIT = 30 -- seconds a letter may take before the mailbox read counts against it
+function ns.NoteOnWay(id, n)
+    if not id or not n or n <= 0 or ns.sim then return end
+    local c = ns.char
+    if not c then return end
+    c.onWay = c.onWay or {}
+    c.waySeq = (c.waySeq or 0) + 1
+    local list = c.onWay[id] or {}
+    list[#list + 1] = { n = n, seq = c.waySeq, at = time and time() or 0 }
+    c.onWay[id] = list
+end
+-- Units of an item bought after purchase number `since` and not taken from the mail yet.
+function ns.OnWay(id, since)
+    local list = ns.char and ns.char.onWay and ns.char.onWay[id]
+    local n = 0
+    for _, e in ipairs(list or {}) do if (e.seq or 0) > (since or 0) then n = n + e.n end end
+    return n
+end
+-- The mailbox was read: what it no longer holds was taken (it is in the bags now), oldest first.
+-- A purchase of the last moments may not have arrived yet, so it is left alone.
+function ns.ClampOnWay(inbox)
+    local c = ns.char
+    if not c or not c.onWay then return end
+    local now = time and time() or 0
+    for id, list in pairs(c.onWay) do
+        local total = 0
+        for _, e in ipairs(list) do if now - (e.at or 0) >= ARRIVE_WAIT then total = total + e.n end end
+        local extra = total - (inbox[id] or 0)
+        local keep = {}
+        for _, e in ipairs(list) do
+            if extra > 0 and now - (e.at or 0) >= ARRIVE_WAIT then
+                local cut = math.min(extra, e.n)
+                e.n, extra = e.n - cut, extra - cut
+            end
+            if e.n > 0 then keep[#keep + 1] = e end
+        end
+        c.onWay[id] = #keep > 0 and keep or nil
+    end
+end
+-- What the bags hold, and what was bought for the plan at the auction since it was made.
+function ns.HaveFor(state)
+    local since = state and state.waySeq or 0
+    return function(id) return count(id) + ns.OnWay(id, since) end
+end
 
 -- Units of an item on this account's other characters, from Gulli Chores (read only), and the
 -- character with the most.
@@ -970,6 +1023,7 @@ function ns.State()
     -- no auction price addon: reagents at a guessed price, and no profit routes
     state.noPrices = not ns.HasPrices() or nil
     state.now = time and time() or nil -- how old the lots read at the auction are (ns.MarketTake)
+    state.waySeq = ns.char and ns.char.waySeq or 0 -- purchases after this one came after the plan
     local gone = ns.Data and ns.Data.gone or {}
     local sim = prof.sim
     -- a simulated character has no other profession to disenchant with
@@ -1235,7 +1289,7 @@ function ns.RunProgress()
     local skill = skillNow(v)
     local learned = learnedNow(v)
     local leg = v.leg or 1
-    if leg == 1 then return ns.Progress(v.route, v.state, count, v.made, v.marks, skill, learned) end
+    if leg == 1 then return ns.Progress(v.route, v.state, ns.HaveFor(v.state), v.made, v.marks, skill, learned) end
     if not v.legs or not v.legs[leg] then return {} end
     local all = {}
     for k = 1, leg - 1 do
@@ -1248,7 +1302,7 @@ function ns.RunProgress()
     end
     local at = #all
     for _, n in ipairs(v.route) do all[#all + 1] = n end
-    local prog = ns.Progress(all, v.state, count, v.made, v.marks, skill, learned)
+    local prog = ns.Progress(all, v.state, ns.HaveFor(v.state), v.made, v.marks, skill, learned)
     local out = {}
     for i in ipairs(v.route) do out[i] = prog[at + i] end
     return out
@@ -1507,7 +1561,7 @@ function ns.OnBuy(event, a1, a2)
             local line = ns.BuyLine()
             b.spent = b.spent + (b.quote and b.quote.total or (line.unit or 0) * line.n)
             b.bought = b.bought + 1
-            if ns.SimShopOn() then ns.SimNoteBought(line.id, line.n) end
+            if ns.SimShopOn() then ns.SimNoteBought(line.id, line.n) else ns.NoteOnWay(line.id, line.n) end
             line.done = true
             nextLine()
             ns.AutoPin()
@@ -1520,7 +1574,8 @@ function ns.OnBuy(event, a1, a2)
         local line = ns.BuyLine()
         if b.phase == "buying" and line and line.item and b.quote and a1 == b.quote.auction then
             b.spent = b.spent + b.quote.total
-            if ns.SimShopOn() then ns.SimNoteBought(line.id, math.min(line.n, b.quote.qty)) end
+            if ns.SimShopOn() then ns.SimNoteBought(line.id, math.min(line.n, b.quote.qty))
+            else ns.NoteOnWay(line.id, math.min(line.n, b.quote.qty)) end
             line.n = line.n - b.quote.qty
             if line.n > 0 then
                 -- an auction held fewer than the line needs: the next click searches again
