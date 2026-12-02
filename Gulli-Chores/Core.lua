@@ -735,12 +735,6 @@ function ns.RealmGold()
     return out
 end
 
-function ns.Forget(key)
-    ns.db.chars[key] = nil
-    if ns.db.hidden then ns.db.hidden[key] = nil end
-    if ns.Refresh then ns.Refresh() end
-end
-
 function ns.SetHidden(key, hide)
     ns.db.hidden = ns.db.hidden or {}
     ns.db.hidden[key] = hide and true or nil

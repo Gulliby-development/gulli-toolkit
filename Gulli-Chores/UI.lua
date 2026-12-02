@@ -8,7 +8,7 @@ local L = ns.L
 local S = ns.Skin
 
 local frame, tabs, filterTabs, pages = nil, nil, nil, {}
-local chars, list, forget, hide, head, empty, note
+local chars, list, hide, head, empty, note
 local over, overHeads, gold
 local selected
 local sortCol, sortDesc = "name", false
@@ -73,7 +73,8 @@ end
 local function fillChar(r, e)
     r.entry = e
     local name = e.hidden and (S.Hex(S.FAINT) .. e.char.name .. "|r") or (classColor(e.char.class) .. e.char.name .. "|r")
-    r.text:SetText(name .. " " .. S.Hex(S.MUTED) .. (e.char.level or "") .. "|r")
+    r.text:SetText(name .. " " .. S.Hex(S.MUTED) .. (e.char.level or "") ..
+        (e.hidden and (" " .. L.HIDDEN_TAG) or "") .. "|r")
     local n = #ns.Tasks(e.char)
     r.count:Set(n > 0 and tostring(n) or nil, S.Accent())
     r:SetSelected(e.key == selected)
@@ -279,7 +280,6 @@ local function refreshChars()
     empty:SetShown(c ~= nil and #tasks == 0)
     empty:Set(L.NOTHING)
     local other = selected ~= nil and selected ~= ns.CharKey()
-    forget:SetEnabled(other)
     hide:SetEnabled(other)
     hide:SetText(ns.db.hidden[selected or ""] and L.SHOW_CHAR or L.HIDE_CHAR)
 end
@@ -311,20 +311,16 @@ local function buildChars(page)
     left:SetPoint("TOPLEFT")
     left:SetPoint("BOTTOMLEFT")
     left:SetWidth(200)
-    forget = S.Ghost(S.Button(left.body, 1, 30))
-    forget:SetPoint("BOTTOMLEFT")
-    forget:SetPoint("BOTTOMRIGHT")
-    forget:SetText(L.FORGET)
-    forget:SetScript("OnClick", function() if selected then ns.Forget(selected); selected = nil end end)
+    -- No Forget: a character the player does not want stays, hidden and one click from back.
     hide = S.Ghost(S.Button(left.body, 1, 30))
-    hide:SetPoint("BOTTOMLEFT", forget, "TOPLEFT", 0, 6)
-    hide:SetPoint("BOTTOMRIGHT", forget, "TOPRIGHT", 0, 6)
+    hide:SetPoint("BOTTOMLEFT")
+    hide:SetPoint("BOTTOMRIGHT")
     hide:SetScript("OnClick", function()
         if selected then ns.SetHidden(selected, not ns.db.hidden[selected]) end
     end)
     chars = S.List(left.body, 32, makeChar, fillChar)
     chars:SetPoint("TOPLEFT")
-    chars:SetPoint("BOTTOMRIGHT", -10, 76)
+    chars:SetPoint("BOTTOMRIGHT", -10, 40)
 
     top = S.Card(page)
     top:SetPoint("TOPLEFT", left, "TOPRIGHT", S.GAP, 0)
