@@ -138,6 +138,9 @@ EXTRA = {
 # [(main npc, the other npc)]. The entry has both names and both loot tables as one; D.also
 # keeps the other npc, so its kill and its Real still count.
 MERGE = {
+    # Verek is Warder Stilgiss's hound: they guard the Vault's door together (owner's question of
+    # 2026-12-02: Verek had no pin, since the map's one spot is both of them)
+    "BRD": [(9041, 9042)],
     "ST": [(5721, 5720), (5722, 5719),   # Dreamscythe and Weaver, Hazzas and Morphaz
            # one fight: the Shade is called, the Spawns come, the Avatar is the boss (a third
            # value names the entry and keeps the main boss's level)

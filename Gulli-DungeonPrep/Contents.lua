@@ -217,7 +217,7 @@ function ns.BisByDungeon()
     if bis then return bis end
     bis = { by = {}, n = 0 }
     if not ns.HasBis() then return bis end
-    local ok, wants = pcall(GulliMyBisList.Wants)
+    local ok, wants = pcall(GulliMyBisList.Wants, { level = true })
     if not ok or type(wants) ~= "table" then return bis end
     local want = {}
     for _, w in ipairs(wants) do
@@ -264,10 +264,13 @@ local function topPicks(list)
     return n
 end
 
--- The orders this character can pick, in ns.SORTS order.
+-- The orders this character can pick, in the order of its stage (owner's request of 2026-12-02):
+-- while levelling the level, the quests, then My BiS; at the top level Reals and My BiS first and
+-- the quests last.
+ns.SORT_ORDER = { low = { "level", "quests", "bis", "reals" }, top = { "reals", "bis", "level", "quests" } }
 function ns.SortModes(level)
     local out = {}
-    for _, m in ipairs(ns.SORTS) do
+    for _, m in ipairs(ns.SORT_ORDER[level >= ns.REAL_LEVEL and "top" or "low"]) do
         if (m ~= "reals" or level >= ns.REAL_LEVEL) and (m ~= "bis" or ns.HasBis()) then out[#out + 1] = m end
     end
     return out

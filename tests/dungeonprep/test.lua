@@ -1199,13 +1199,14 @@ test("My BiS: the dungeons by the wanted items they drop, the top picks first; n
     local b2 = drop("STRATL", 1)
     local c = drop("STRATL", 2)
     GulliMyBisList = { api = 1, ListName = function() return "My list" end,
-        Wants = function() return { { item = a, slot = "HEAD", slotName = "Head", rank = 1 },
+        Wants = function(opts) assert(opts and opts.level, "the list of the level's stage"); return { { item = a, slot = "HEAD", slotName = "Head", rank = 1 },
                                     { item = b2, slot = "NECK", slotName = "Neck", rank = 3 },
                                     { item = c, slot = "RING1", slotName = "Ring", rank = 2 },
                                     { item = 1, slot = "X", slotName = "X", rank = 1 } } end }
     ns.BisStale()
     eq(ns.HasBis(), true)
-    assert(table.concat(ns.SortModes(60), ","):find("bis", 1, true), "the order can be picked")
+    eq(table.concat(ns.SortModes(60), ","), "reals,bis,level,quests", "at the top level Reals and My BiS first, the quests last")
+    eq(table.concat(ns.SortModes(40), ","), "level,quests,bis", "while levelling the level, the quests, then My BiS")
     local by = ns.BisByDungeon()
     eq(by.name, "My list")
     eq(#by.by.BRD, 1)
@@ -2170,11 +2171,8 @@ test("the map: the run's kills cut the route into done, skipped, next and later 
     eq(ns.MapView("RFC", {})[1].title, "Ragefire Chasm")
     eq(ns.MapView("THANES", {})[1].title, "The Hall of Thanes")
     eq(ns.MapView("DM", {})[1].title, nil)
-    -- the Sunken Temple's one floor names its parts; every name has a text, and other maps have none
-    local st = ns.MapView("ST", {})[1]
-    eq(#st.areas, 5)
-    for _, a in ipairs(st.areas) do assert(ns.L[a.text], a.text .. " has a text") end
-    eq(#ns.MapView("RFC", {})[1].areas, 0)
+    -- no map names its parts (owner's request of 2026-12-02: the Sunken Temple's names said nothing)
+    eq(ns.MapView("ST", {})[1].areas, nil)
     -- Blackmaw's way goes back and forth (1, 2, 1, 3, 5, 6, 5, 4, 3): every floor has a way to
     -- each floor it meets, and the first floor's start is the door.
     local bm = ns.MapView("BLACKMAW", {})

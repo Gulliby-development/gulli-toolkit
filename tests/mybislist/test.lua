@@ -539,6 +539,19 @@ test("what the main list still wants, for other addons: better than worn, not ca
     ns.paused = nil
 end)
 
+test("Wants{ level = true }: the main list's spec at the stage of the character's level", function()
+    Fake({ hub = true, level = 38, worn = { [1] = 103 }, cdb = { main = "site:WARRIOR_ARMS:L20" } })
+    local ns = Load()
+    fakeData(ns)
+    ns.Data.lists.WARRIOR_ARMS.L20 = { head = { 103 } }
+    eq(#GulliMyBisList.Wants(), 0, "the L20 list has nothing better than what is worn")
+    local head
+    for _, w in ipairs(GulliMyBisList.Wants({ level = true })) do if w.item == 101 then head = w end end
+    assert(head, "at level 38 the L40 list of the same spec counts")
+    W.level = 18
+    eq(#GulliMyBisList.Wants({ level = true }), 0, "back at L20 the main list's own stage")
+end)
+
 test("a wanted item in the loot or a roll rings once, behind its switch", function()
     Fake({ hub = true, worn = { [1] = 103 }, cdb = { main = REF }, loot = { 101, 555 }, rolls = { [7] = 101 } })
     local ns = Load()

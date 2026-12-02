@@ -3168,7 +3168,6 @@ local function buildMapPage(parent)
     canvas.label:SetTextColor(MAP_LABEL_INK[1], MAP_LABEL_INK[2], MAP_LABEL_INK[3])
     canvas.label:SetWordWrap(false)
     canvas.links = {}
-    canvas.areas = {}
     p.canvas = canvas
     -- New run at the top right, Whole floor at the top left while a boss is picked; each on a
     -- dark plate, so it reads on the parchment.
@@ -3273,25 +3272,6 @@ local function drawMap(cam)
     else
         canvas.label:Hide()
         canvas.digitBox:Hide()
-    end
-    -- The names of the floor's parts (ns.MAP_AREAS), quiet under the pins.
-    for _, fs in ipairs(canvas.areas) do fs:Hide() end
-    for i, a in ipairs(v.areas or {}) do
-        local fs = canvas.areas[i]
-        if not fs then
-            fs = canvas:CreateFontString(nil, "ARTWORK")
-            S.SetFont(fs, 13, nil, "title")
-            fs:SetTextColor(MAP_LABEL_INK[1], MAP_LABEL_INK[2], MAP_LABEL_INK[3], 0.85)
-            fs:SetShadowColor(0, 0, 0, 1)
-            fs:SetShadowOffset(1, -1)
-            fs:SetWordWrap(false)
-            canvas.areas[i] = fs
-        end
-        local ax, ay = at(a.x, a.y)
-        fs:ClearAllPoints()
-        fs:SetPoint("CENTER", canvas, "TOPLEFT", ax, -ay)
-        fs:SetText(L[a.text] or a.text)
-        fs:Show()
     end
     -- No route on the map (owner's request of 2026-12-01): only the bosses, their fight zones,
     -- the ways to other floors and, on a map of several floors, where the player came in.

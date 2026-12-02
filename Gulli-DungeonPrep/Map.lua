@@ -23,18 +23,6 @@ ns.MAP_ZONES = {
     [247234] = { r = 0.06, kind = "arcane" }, -- Varrox Bleakhoof, the purple magic circle
 }
 
--- Names of a dungeon's parts on a map of one floor that holds several levels (owner's request of
--- 2026-12-01, the Sunken Temple): key -> { floor, x, y, text key }, set by hand in shares of the frame.
-ns.MAP_AREAS = {
-    ST = {
-        { 1, 0.5, 0.575, "AREA_ST_BALCONY" },
-        { 1, 0.5, 0.74, "AREA_ST_LOWER" },
-        { 1, 0.24, 0.53, "AREA_ST_HAKKAR" },
-        { 1, 0.76, 0.53, "AREA_ST_JAMMALAN" },
-        { 1, 0.66, 0.935, "AREA_ST_ERANIKUS" },
-    },
-}
-
 local function stopsOf(m)
     local out = {}
     for _, s in ipairs(m.stops or {}) do
@@ -213,12 +201,7 @@ function ns.MapView(key, killed)
     local n = m.floors or 1
     for f = 1, n do
         view[f] = { segs = {}, stops = {}, map = (m.maps or {})[f], name = (m.names or {})[f], title = m.title, label = (m.labels or {})[f],
-            extent = (ns.MAP_EXTENT[key] or {})[f], links = {}, areas = {} }
-    end
-    for _, a in ipairs(ns.MAP_AREAS[key] or {}) do
-        if view[a[1]] then
-            table.insert(view[a[1]].areas, { x = a[2], y = a[3], text = a[4] })
-        end
+            extent = (ns.MAP_EXTENT[key] or {})[f], links = {} }
     end
     local stops = stopsOf(m)
     local bosses = {}

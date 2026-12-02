@@ -99,7 +99,7 @@ LABELS = {
 # a boss ForeverDungeonRoutes names otherwise than the game (its note says "Called X in the game")
 ALIASES = {"Infurnus": "Magmatus", "The Butcher": "The Baron",
            # one spot for an event or a pair, named by the journal's boss of it
-           "Ring of Law": "Anub'shiah", "Warder Stilgiss & Verek": "Warder Stilgiss",
+           "Ring of Law": "Anub'shiah", "Warder Stilgiss & Verek": "Warder Stilgiss and Verek",
            "Spirestone Battle Lord, Spirestone Lord Magus": "Spirestone Battle Lord", "The Lost Dwarves": "Baelog",
            "Balnazzar": "Grand Crusader Dathrohan",
            # two dragons the journal shows as one entry: the spot of the first
@@ -115,7 +115,10 @@ SKIP = {"Razorfen Spearhide", "The Vault", "Bijou", "Old Ironbark", "Knot Thimbl
 # A stop ForeverDungeonRoutes has only as a note: our key -> [(kind, floor id, x, y, journal name)].
 # The Sunken Temple's six trolls stand on the balconies of the upper gallery: one stop for all,
 # on the gallery (set by hand, owner's request of 2026-12-01).
-HAND = {"ST": [("boss", 220, 0.585, 0.475, "Gasher")]}
+# Watchman Doomgrip comes only when the Vault's twelve Relic Coffers are opened: a side stop in the
+# Vault behind Warder Stilgiss (owner's question of 2026-12-02).
+HAND = {"ST": [("boss", 220, 0.585, 0.475, "Gasher")],
+        "BRD": [("rare", 243, 0.619, 0.675, "Watchman Doomgrip")]}
 MISSING = []
 sys.path.insert(0, str(ROOT / "tools" / "questcleaner"))
 sys.path.insert(0, str(ROOT / "tools" / "dungeonprep"))

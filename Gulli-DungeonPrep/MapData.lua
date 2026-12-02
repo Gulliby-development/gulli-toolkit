@@ -333,6 +333,7 @@ BRD = {
     { "boss", 2, 0.8032, 0.1159, 9938, 244 }, -- Magmus
     { "boss", 2, 0.9165, 0.1145, 9019, 2790 }, -- Emperor Dagran Thaurissan
     { "optional", 2, 0.915, 0.146, 8929, 2789 }, -- Princess Moira Bronzebeard
+    { "rare", 2, 0.619, 0.675, 9476, 0 }, -- Watchman Doomgrip
   },
 },
 LBRS = {

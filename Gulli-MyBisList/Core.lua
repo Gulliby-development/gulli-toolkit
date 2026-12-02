@@ -308,6 +308,15 @@ function ns.SetMain(ref)
     if ns.Refresh then ns.Refresh() end
 end
 function ns.Main() return ns.Resolve(ns.MainRef()) or ns.Resolve("auto") end
+-- The main list's spec at the stage of the character's level (`Wants{ level = true }`, owner's
+-- request of 2026-12-02: Dungeon Journal's order follows the level the player is at, whatever stage
+-- the main list shows).
+function ns.LevelList()
+    local main = ns.Main()
+    local _, stage = ns.ParseRef("auto")
+    if not main or not stage or main.stage == stage then return main end
+    return ns.Resolve(ns.Ref(main.spec, stage)) or main
+end
 
 -- The star: favourite lists, for the whole account.
 function ns.IsFav(ref) return ns.db ~= nil and ns.db.fav[ref] == true end
@@ -1155,8 +1164,8 @@ function ns.Wanted(id)
 end
 
 -- Every wanted item of the main list (ns.Wanted), best place first: { item, slot, rank }.
-function ns.Wants()
-    local list = ns.Main()
+function ns.Wants(list)
+    list = list or ns.Main()
     local out, at = {}, {}
     if not list then return out end
     for _, r in ipairs(ns.SlotRows(list)) do
@@ -1187,9 +1196,9 @@ end
 -- list with the slot's name, and that list's name. A new field is optional for a reader.
 GulliMyBisList = GulliMyBisList or {}
 GulliMyBisList.api = 1
-function GulliMyBisList.Wants()
+function GulliMyBisList.Wants(opts)
     if not ns.db or ns.paused then return {} end
-    local out = ns.Wants()
+    local out = ns.Wants(type(opts) == "table" and opts.level and ns.LevelList() or nil)
     for _, w in ipairs(out) do w.slotName = L["SLOT_" .. w.slot] end
     return out
 end
