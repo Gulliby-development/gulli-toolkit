@@ -190,6 +190,12 @@ def main(repo, tag):
             break
         page += 1
     groups = B.newest_per_group(releases)
+    m = B.TAG.match(tag or "")
+    if m and m.group(1) in want:
+        # The release list can lag a fresh release by a minute: upload the tag that was asked for.
+        rel = json.loads(B.get("%s/repos/%s/releases/tags/%s" % (B.API, repo, tag), gh_token))
+        if not rel.get("draft") and not rel.get("prerelease"):
+            groups[m.group(1)] = rel
     for t in want:
         pid = project_of(t, config)["id"]
         if t == "toolkit":
