@@ -1730,7 +1730,7 @@ end
 -- One setting as a cell. o: label, tip (what it does, for the tooltip), icon (a path, or a
 -- function of the value that gives one or nil), when() (false dims it: it depends on another
 -- setting), onChange(), and one kind of control:
---   get(), set(v)                      a small switch;
+--   get(), set(v)                      a small switch (extra: a small control at its left);
 --   values, text(v), get(), set(v)     a drop-down value (valueIcon(v) gives its menu icons);
 --   control (a frame)                  any other control (a key button, a stepper).
 -- cell.need is the width its texts need; cell:Refresh() shows the value again.
@@ -1785,7 +1785,16 @@ function S.SettingCell(parent, o)
         c.switch = S.MiniSwitch(c)
         c.switch:SetPoint("RIGHT", 3, 0)
         controlW = 37
-        c.text:SetPoint("RIGHT", c.switch, "LEFT", -2, 0)
+        if o.extra then
+            -- a small control that belongs to the switch (a limit), at its left
+            o.extra:SetParent(c)
+            o.extra:ClearAllPoints()
+            o.extra:SetPoint("RIGHT", c.switch, "LEFT", -2, 0)
+            controlW = controlW + (tonumber((o.extra:GetWidth())) or 0) + 4
+            c.text:SetPoint("RIGHT", o.extra, "LEFT", -4, 0)
+        else
+            c.text:SetPoint("RIGHT", c.switch, "LEFT", -2, 0)
+        end
     end
     c.need = left + (tonumber((c.text:GetStringWidth())) or 0) + 8 + controlW
 
@@ -1925,7 +1934,7 @@ end
 
 -- A card of compact settings from the rows an S.SettingsCard took, section by section.
 -- sections: { { title, rows, hint }, ... }; a row is { label, desc, get, set, icon =, control =,
--- short =, when =, wide = }: `short` is the name the cell shows (the label then leads its
+-- extra =, values =, text =, short =, when =, wide = }: `short` is the name the cell shows (the label then leads its
 -- tooltip), `desc` the tooltip's text. Returns the card, its height and the grid.
 function S.CompactCard(parent, width, sections, cols)
     local opts = {}
@@ -1939,6 +1948,7 @@ function S.CompactCard(parent, width, sections, cols)
             local hint = sec[3]
             if hint and hint ~= "" then tip = tip and (tip .. "\n" .. hint) or hint end
             opts[#opts + 1] = { label = short or r[1], tip = tip, icon = r.icon, when = r.when, wide = r.wide,
+                                extra = r.extra,
                                 control = r.control, get = not r.control and r[3] or nil,
                                 set = not r.control and r[4] or nil, values = r.values, text = r.text,
                                 valueIcon = r.valueIcon, onChange = r.onChange }
