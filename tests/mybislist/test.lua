@@ -552,6 +552,38 @@ test("Wants{ level = true }: the main list's spec at the stage of the character'
     eq(#GulliMyBisList.Wants({ level = true }), 0, "back at L20 the main list's own stage")
 end)
 
+test("Wants: only what beats what the character has; with all the rest marked worse", function()
+    Fake({ hub = true, worn = { [1] = 103 }, cdb = { main = REF } })
+    local ns = Load()
+    fakeData(ns)
+    ns.Data.item[104] = { "head", 3, 30, 30, 1, nil, "Item" }
+    ns.Data.lists.WARRIOR_ARMS.L40.head = { 101, 103, 104 }
+    local ids = {}
+    for _, w in ipairs(GulliMyBisList.Wants()) do ids[w.item] = w end
+    assert(ids[101], "place 1 beats the head worn at place 2")
+    eq(ids[104], nil, "place 3 does not")
+    ids = {}
+    local all = GulliMyBisList.Wants({ all = true })
+    for _, w in ipairs(all) do ids[w.item] = w end
+    eq(ids[104] and ids[104].worse, true, "with all it comes, marked worse")
+    eq(ids[101].worse, nil)
+    eq(ids[103], nil, "what is worn is never listed")
+    eq(all[#all].worse, true, "the upgrades first")
+    -- a better one in the bags: nothing under it is wanted
+    W.items[101] = 1
+    for _, w in ipairs(GulliMyBisList.Wants({ all = true })) do
+        assert(w.item ~= 101, "an item in the bags is not listed")
+        if w.slot == "head" then eq(w.worse, true, "the bags hold better") end
+    end
+    W.items[101] = nil
+    -- worn off the list: an item of a lower item level is not better
+    ns.Data.item[999] = { "head", 3, 40, 40, 1, nil, "Worn" }
+    W.worn[1] = 999
+    ids = {}
+    for _, w in ipairs(GulliMyBisList.Wants({ all = true })) do ids[w.item] = w end
+    eq(ids[101].worse, true, "item level 30 under the worn 40")
+end)
+
 test("a wanted item in the loot or a roll rings once, behind its switch", function()
     Fake({ hub = true, worn = { [1] = 103 }, cdb = { main = REF }, loot = { 101, 555 }, rolls = { [7] = 101 } })
     local ns = Load()

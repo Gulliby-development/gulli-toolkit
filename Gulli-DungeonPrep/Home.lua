@@ -13,6 +13,7 @@ local PAGE_W = 384                       -- one page of the 800 wide body; the f
 local ROW_H, HEAD_H, FOLD_H, ROW_GAP = 56, 26, 38, 4
 local HERO_H, HERO_BOOK = 140, 184       -- the title picture, in the hub and in the book
 local LINE_H = 44                        -- a row of the title page's block
+local HEAD_H = 30                        -- a head inside the block
 local QUEST_MARK = { log = ns.QUEST_ART.log, take = ns.QUEST_ART.take }
 local SORT_ICON = { level = TI .. "Achievement_Level_10", reals = ns.REAL_ICON, bis = TI .. "INV_Chest_Plate03",
                     quests = S.TAB.quests }
@@ -314,7 +315,9 @@ function LINES.bis(r, e, key)
     r.icon:SetIcon(icon)
     r.name:SetText(S.QualityHex(quality or e.quality or 3) .. (name or "...") .. "|r")
     local place = L.B_PLACE:format(e.rank, e.slotName or "")
-    r.sub:SetText((e.rank == 1 and S.Hex(S.GOLD) or S.Hex(S.TEXT)) .. place .. "|r" .. S.DOT .. e.boss)
+    -- an item the character has better than stays readable but steps back
+    r:SetAlpha(e.worse and 0.6 or 1)
+    r.sub:SetText(((e.rank == 1 and not e.worse) and S.Hex(S.GOLD) or S.Hex(S.TEXT)) .. place .. "|r" .. S.DOT .. e.boss)
     local pct = e.pct or 0
     r.value:SetText(pct > 0 and (math.floor(pct + 0.5) .. "%") or "")
     r.value:SetTextColor(S.TEXT[1], S.TEXT[2], S.TEXT[3], 1)
@@ -324,6 +327,7 @@ function LINES.bis(r, e, key)
 end
 function LINES.reals(r, e, key)
     r.item = false
+    r:SetAlpha(1)
     setBoss(r.icon, key, e)
     r.name:SetText(e.name)
     r.sub:SetText(e.level > 0 and L.LEVEL:format(e.level) or "")
@@ -339,6 +343,7 @@ function LINES.reals(r, e, key)
 end
 function LINES.quests(r, e, key)
     r.item = false
+    r:SetAlpha(1)
     r.icon:SetIcon(QUEST_MARK[e.state])
     r.name:SetText(e.name)
     r.sub:SetText(S.Hex(S.LevelColor(e.level, level)) .. L.LEVEL:format(e.level) .. "|r")
@@ -350,6 +355,7 @@ function LINES.quests(r, e, key)
 end
 function LINES.bosses(r, e, key)
     r.item = false
+    r:SetAlpha(1)
     setBoss(r.icon, key, e)
     r.name:SetText(e.name)
     r.sub:SetText(e.level > 0 and L.LEVEL:format(e.level) or "")
@@ -401,19 +407,46 @@ fillPage = function()
         y = y + 20
         local total = page:GetHeight()
         if not total or total <= 1 then total = 548 end
-        local room = math.floor((total - y - 44) / LINE_H)
-        for i, e in ipairs(b.rows) do
-            if i > room then break end
-            local r = page.lines[i]
-            if not r then r = makeLine(page); page.lines[i] = r end
-            r:ClearAllPoints()
-            r:SetPoint("TOPLEFT", 0, -y)
-            r:SetPoint("TOPRIGHT", 0, -y)
-            LINES[b.kind](r, e, d.key)
-            r:Show()
-            y = y + LINE_H
-            shown = i
+        local bottom = total - 44
+        local heads = 0
+        for _, e in ipairs(b.rows) do
+            if e.head then
+                -- a head inside the block (My BiS: the items the character has better than)
+                if y + HEAD_H + LINE_H > bottom then break end
+                heads = heads + 1
+                local h = page.heads[heads]
+                if not h then
+                    h = { label = S.Text(page, 12, S.GOLD_DIM, nil, "bold"), note = S.Text(page, 12, S.FAINT) }
+                    h.label:SetWordWrap(false)
+                    h.note:SetJustifyH("RIGHT")
+                    h.note:SetWordWrap(false)
+                    page.heads[heads] = h
+                end
+                h.label:ClearAllPoints()
+                h.label:SetPoint("TOPLEFT", 2, -(y + 8))
+                h.note:ClearAllPoints()
+                h.note:SetPoint("TOPRIGHT", -2, -(y + 8))
+                h.label:SetPoint("RIGHT", h.note, "LEFT", -8, 0)
+                h.label:SetText(S.Upper(e.head))
+                h.note:SetText(e.note or "")
+                h.label:Show(); h.note:Show()
+                y = y + HEAD_H
+            else
+                if y + LINE_H > bottom then break end
+                shown = shown + 1
+                local r = page.lines[shown]
+                if not r then r = makeLine(page); page.lines[shown] = r end
+                r:ClearAllPoints()
+                r:SetPoint("TOPLEFT", 0, -y)
+                r:SetPoint("TOPRIGHT", 0, -y)
+                LINES[b.kind](r, e, d.key)
+                r:Show()
+                y = y + LINE_H
+            end
         end
+        for i = heads + 1, #page.heads do page.heads[i].label:Hide(); page.heads[i].note:Hide() end
+    else
+        for _, h in ipairs(page.heads) do h.label:Hide(); h.note:Hide() end
     end
     for i = shown + 1, #page.lines do page.lines[i]:Hide() end
     page.entrance:SetEnabled(d.entrance ~= nil)
@@ -470,7 +503,7 @@ function ns.BuildHome(body, frame)
     page.name:SetPoint("BOTTOMLEFT", page.range, "TOPLEFT", 0, 3)
     page.name:SetPoint("RIGHT", over, "RIGHT", -12, 0)
     page.chipBox = CreateFrame("Frame", nil, page)
-    page.chips, page.lines = {}, {}
+    page.chips, page.lines, page.heads = {}, {}, {}
     page.label = S.Text(page, 12, S.GOLD_DIM, nil, "bold")
     page.label:SetWordWrap(false)
     page.note = S.Text(page, 12, S.FAINT)
