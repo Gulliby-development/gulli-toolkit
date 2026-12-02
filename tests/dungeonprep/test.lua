@@ -2628,6 +2628,26 @@ test("where am I: inside Shadowfang Keep the arrow finds the player, and the tra
     eq(W.track.sets, sets, "no tracking outside")
 end)
 
+test("where am I: on our own drawing of Lower Blackrock Spire the arrow stands at the boss", function()
+    Fake({})
+    local ns = Load()
+    local P = ns.Data.pos
+    local view = ns.MapView("LBRS", {})
+    -- Overlord Wyrmthalak where ForeverDungeonRoutes puts him on the game's map 255
+    local box = P.floors[255]
+    local at = { box[3] - 0.6093 * (box[3] - box[2]), box[5] - 0.5758 * (box[5] - box[4]), 100 }
+    inside(ns, box[1], { 0, 0, 0 }, { direct = { at[1], at[2] }, facing = 0 })
+    assert(ns.CanLocate(view), "our own floors can show the arrow")
+    eq(ns.LocateFloor(view), nil, "their levels lie over each other, so the place names no floor")
+    local v = view[5]
+    local boss
+    for _, s in ipairs(v.stops) do if s.npc == 9568 then boss = s end end
+    local u, w, face = walk(ns, v, 0.2)
+    assert(u and math.abs(u - boss.x) < 0.06 and math.abs(w - boss.y) < 0.06,
+        ("near the boss: %s, %s against %s, %s"):format(tostring(u), tostring(w), boss.x, boss.y))
+    assert(math.abs(face) < 0.3, "north is up on the drawing too")
+end)
+
 test("where am I: where the game gives the position, it is used as is and nothing is tracked", function()
     Fake({})
     local ns = Load()

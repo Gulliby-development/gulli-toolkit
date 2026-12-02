@@ -60,6 +60,18 @@ function ns.WorldToFloor(box, x, y)
     return (box[5] - y) / (box[5] - box[4]), (box[3] - x) / (box[3] - box[2])
 end
 
+-- A world point on a floor of our own drawing (geo of D.map: u = a x + b y + c, w = d x + e y + f),
+-- and the facing turned the way the drawing lies: the angle on the frame from its top toward its left.
+function ns.GeoToFloor(g, x, y, face)
+    local u, w = g[2] * x + g[3] * y + g[4], g[5] * x + g[6] * y + g[7]
+    if face then
+        local cx, cy = math.cos(face), math.sin(face)
+        local pu, pw = (g[2] * cx + g[3] * cy) * 1503, (g[5] * cx + g[6] * cy) * 1002
+        face = math.atan2(-pu, -pw)
+    end
+    return u, w, face
+end
+
 -- Least squares: the point whose distances to the anchors best match the readings.
 -- readings = { { x, y, z, d, w } }, guess = { x, y, z } or nil. Returns x, y, z and the
 -- weighted root mean square of the misses in yards, or nil.
@@ -333,7 +345,8 @@ end
 -- the player is in that floor's instance and inside its frame.
 function ns.PlayerOnFloor(v, now)
     local P = data()
-    local box = P and v and v.map and P.floors[v.map]
+    local geo = P and v and v.geo
+    local box = geo or (P and v and v.map and P.floors[v.map])
     if not box then return nil end
     local inst = instanceID()
     if inst ~= box[1] then
@@ -342,7 +355,12 @@ function ns.PlayerOnFloor(v, now)
     end
     local x, y, _, face, how = ns.PlayerWorld(now)
     if not x then return nil end
-    local u, w = ns.WorldToFloor(box, x, y)
+    local u, w
+    if geo then
+        u, w, face = ns.GeoToFloor(geo, x, y, face)
+    else
+        u, w = ns.WorldToFloor(box, x, y)
+    end
     if u < -0.02 or u > 1.02 or w < -0.02 or w > 1.02 then return nil end
     return u, w, face, how
 end
@@ -356,7 +374,8 @@ function ns.LocateFloor(view)
     if not x and L.fix and L.inst == inst then x, y = L.fix.x, L.fix.y end
     if not x then return nil end
     for f, v in ipairs(view or {}) do
-        local box = v.map and P.floors[v.map]
+        -- our own drawings' levels lie over each other, so their place does not tell the floor
+        local box = not v.geo and v.map and P.floors[v.map]
         if box and box[1] == inst then
             local u, w = ns.WorldToFloor(box, x, y)
             if u >= 0 and u <= 1 and w >= 0 and w <= 1 then return f end
@@ -371,7 +390,7 @@ function ns.CanLocate(view)
     local inst = instanceID()
     if not (P and inst) then return false end
     for _, v in ipairs(view or {}) do
-        local box = v.map and P.floors[v.map]
+        local box = v.geo or (v.map and P.floors[v.map])
         if box and box[1] == inst then return true end
     end
     return false

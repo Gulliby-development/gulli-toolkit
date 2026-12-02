@@ -5,6 +5,7 @@ local D = ns.Data
 --   labels = { { x, y, room } per floor }, names = { the floor's name by language, or false } (only
 --   where the game has no map, so no name of its own), title = the English name on the scroll of
 --   a dungeon of one floor, also = the game's maps of a dungeon whose floors are our own drawings,
+--   geo = { { instance, a, b, c, d, e, f } per floor } of such a dungeon: the world point to the frame,
 --   paths = { { main, floor, { x1, y1, x2, y2, ... } } },
 --   stops = { { kind (boss, rare, optional), floor, x, y, npc, encounter id } } }: the route
 --   of a group, floor by floor, and where each boss stands, as 0..1 of the floor's map.
@@ -677,6 +678,7 @@ LBRS = {
   floors = 5,
   maps = {0,0,0,0,0},
   also = {253,252,251,250,254,255},
+  geo = { { 229, 5.84617e-05, -0.00175436, -0.212836, -0.00327967, 0.000156476, 0.57584 }, { 229, 7.64252e-05, -0.00283222, -0.928234, -0.00528419, 0.000209664, 0.297489 }, { 229, 0.000111842, -0.00414471, -1.6114, -0.00773297, 0.000306825, 0.324685 }, { 229, 6.21344e-05, -0.00193999, -0.332116, -0.00372045, 0.00012014, 0.314349 }, { 229, 9.82584e-06, -0.00186791, -0.251351, -0.00338863, 0.000130962, 0.131378 } },
   labels = { {0.15,0.08,0.2}, {0.15,0.08,0.2}, {0.15,0.08,0.2}, {0.15,0.08,0.2}, {0.15,0.08,0.2} },
   paths = {
     { true, 1, {0.1609,0.3428,0.2652,0.3891,0.3411,0.478,0.3364,0.6132,0.3719,0.6807,0.4668,0.6452,0.5379,0.6274,0.6043,0.5705} },
