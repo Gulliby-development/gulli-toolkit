@@ -1049,6 +1049,37 @@ test("the list fades where it goes on, and a chosen row is not under the fade", 
     assert(not P.list.fadeBottom:IsShown() and not P.list.fadeTop:IsShown(), "an empty list does not fade")
 end)
 
+test("a list a few pixels taller than its window gets lower rows, not a scroll bar", function()
+    Fake({ faction = "Alliance", profs = { [TAILORING] = 200 } })
+    local ns = Load()
+    ns.Toggle()
+    ns.PickLine(0)
+    local _, P = ns.Parts()
+    local g = P.list
+    local at = 0
+    local function views(n)
+        local out = {}
+        for i = 1, n do out[i] = P.views[at + i] end
+        at = at + n
+        return out
+    end
+    -- three blocks, the last a line too many for rows of 20
+    local view = g:ViewH()
+    local lines = math.floor((view - 3 * 22 - 6 - 10) / 20)
+    local blocks = { { title = "a", views = views(9) }, { title = "b", views = views(9) },
+                     { title = "c", views = views((lines - 6 + 1) * 3) } }
+    g:SetData(blocks)
+    assert(g.line < 20 and g.line >= 17, "lower rows: " .. tostring(g.line))
+    assert(g.total <= view, "it fits")
+    assert(not g.bar:IsShown(), "no scroll bar")
+    assert(not g.fadeBottom:IsShown(), "nothing cut at the bottom")
+    -- a list far too long keeps its rows and scrolls
+    at = 0
+    g:SetData({ { title = "a", views = views(300) } })
+    eq(g.line, 20, "full rows")
+    assert(g.bar:IsShown(), "and a scroll bar")
+end)
+
 test("every faction has a picture and, where it is known, a level; the menu covers the list", function()
     Fake({ faction = "Horde" })
     local ns = Load()
