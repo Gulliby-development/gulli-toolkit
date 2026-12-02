@@ -2531,6 +2531,62 @@ test("a pattern on the auction is bought by clicks: search, then the cheapest bu
     eq(n.StopAction(1).hint, n.L.BUY_ERR_BUY); eq(n.buy.bought, 0)
 end)
 
+test("gear the client calls Unknown is bought one auction a click, not told sold out", function()
+    -- a belt (armour) and a thing the client cannot place: neither is a commodity
+    local n = game({ itemAH = true, unknown = { [6] = true, [7] = true }, items = { [6] = { class = 4 } } })
+    n.Toggle(); n.Calculate()
+    n.db.prefs.autoPin = false
+    W.Fire("AUCTION_HOUSE_SHOW")
+    n.view.route = { { kind = "ah", title = "STOP_AH_BUY", index = 1, sig = "belts", cost = 2400, lines = {
+        { id = 6, name = "Fine Leather Belt", n = 3, src = "ah", price = 400 },
+        { id = 7, name = "Thing", n = 2, src = "ah", price = 100 },
+    } } }
+    n.Select(1)
+    W.calls = {}
+    -- the belt is armour: the first click searches it, no commodity purchase
+    local a = n.StopAction(1)
+    eq(a.counter.at, 1); eq(a.counter.of, 4 + 2)
+    W.Click(n.ui.act1)
+    eq(W.calls[1][1], "search"); eq(#W.calls, 1); eq(n.buy.phase, "quote")
+    -- one grouped row: 197 belts at 3s99c each; its buyout is the price of one
+    W.itemLots[6] = { { auctionID = 31, buyoutAmount = 399, quantity = 197 } }
+    W.Fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 6 })
+    eq(n.buy.phase, "ready"); eq(n.buy.quote.total, 399)
+    eq(n.StopAction(1).counter.at, 2)
+    for k = 1, 3 do
+        local id = 30 + k
+        W.Click(n.ui.act1)
+        eq(W.calls[#W.calls][1], "bid"); eq(W.calls[#W.calls][2], id); eq(W.calls[#W.calls][3], 399)
+        -- the bought auction is gone: the rest of the row comes under a new id after a new search,
+        -- sent at once, so the next click buys again
+        W.Fire("AUCTION_HOUSE_PURCHASE_COMPLETED", id)
+        if k < 3 then
+            eq(W.calls[#W.calls][1], "search", "searched again by itself")
+            W.itemLots[6] = { { auctionID = id + 1, buyoutAmount = 399, quantity = 197 - k } }
+            W.Fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 6 })
+            eq(n.buy.phase, "ready"); eq(n.buy.quote.auction, id + 1)
+            eq(n.StopAction(1).counter.at, 2 + k)
+        end
+    end
+    eq(n.buy.spent, 3 * 399); eq(n.buy.bought, 1); eq(n.buy.i, 2)
+    eq(n.OnWay(6), 3, "three belts on the way by mail")
+    -- the thing: tried as a commodity, the auction has no commodity price, so it is searched
+    W.calls = {}
+    W.Click(n.ui.act1)
+    eq(W.calls[1][1], "start"); eq(W.calls[2][1], "search")
+    assert(n.StopAction(1).hint ~= n.L.BUY_ERR_SOLD)
+    W.itemLots[7] = { { auctionID = 41, buyoutAmount = 90, quantity = 1 }, { auctionID = 42, buyoutAmount = 95, quantity = 1 } }
+    W.Fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 7 })
+    W.Click(n.ui.act1)
+    eq(W.calls[#W.calls][2], 41)
+    W.Fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 41)
+    -- the second one comes from the same results: no search, one click
+    eq(n.buy.phase, "ready"); eq(n.buy.quote.auction, 42)
+    W.Click(n.ui.act1)
+    W.Fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 42)
+    eq(n.buy.phase, "done"); eq(n.buy.bought, 2)
+end)
+
 test("a pattern a vendor sells is bought with the vendor stop's click", function()
     local n = game({ vendor = { { 6, 6000 } } })
     n.Toggle(); n.Calculate()

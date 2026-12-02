@@ -1433,6 +1433,7 @@ function ns.BuyReset(node, p)
     local b = ns.buy
     cancelQuote()
     b.queue, b.byHand = ns.BuyQueue(node, p)
+    if ns.BuyMode then for _, line in ipairs(b.queue) do ns.BuyMode(line) end end
     b.sig, b.plan = node and node.sig, ns.view.plan
     b.i, b.quote, b.err, b.spent, b.bought, b.token = 1, nil, nil, 0, 0, nil
     b.phase = #b.queue > 0 and "idle" or "done"
@@ -1458,21 +1459,33 @@ local function nextLine()
     b.phase = ns.BuyLine() and "idle" or "done"
 end
 
--- Not sold as a commodity (gear, a pattern): bought as an auction of its own.
-local function notCommodity(id)
+-- "c" a commodity, "i" sold one auction at a time (gear, a pattern), nil while the client does
+-- not know: WoW Forever often answers Unknown for gear, so weapons, armour and recipes count as
+-- items by their class, and anything else is tried as a commodity first.
+local ITEM_CLASSES = { [2] = true, [4] = true, [9] = true }
+local function modeOf(line)
+    if line.mode then return line.mode end
+    if line.pattern then line.mode = "i"; return "i" end
     local a = AH()
-    if not a or not a.GetItemCommodityStatus then return false end
-    local ok, status = pcall(a.GetItemCommodityStatus, id)
-    return ok and status == 1
+    if a and a.GetItemCommodityStatus then
+        local ok, status = pcall(a.GetItemCommodityStatus, line.id)
+        if ok and status == 1 then line.mode = "i" elseif ok and status == 2 then line.mode = "c" end
+    end
+    if not line.mode and C_Item and C_Item.GetItemInfoInstant then
+        local ok, _, _, _, _, _, class = pcall(C_Item.GetItemInfoInstant, line.id)
+        if ok and ITEM_CLASSES[class] then line.mode = "i" end
+    end
+    return line.mode
 end
+ns.BuyMode = modeOf
 local function canBuyItems()
     local a = AH()
     return a and a.MakeItemKey and a.SendSearchQuery and a.GetNumItemSearchResults and a.GetItemSearchResultInfo
         and a.PlaceBid and true or false
 end
 
--- The cheapest auction of the line's item that has a buyout and is not the player's own: one
--- that holds no more than the line needs first, by its whole price.
+-- The cheapest auction of the line's item that has a buyout, is not the player's own and was
+-- not bought or lost before. A result of an item search is the price of one, and PlaceBid buys one.
 function ns.ItemQuote(line)
     local a = AH()
     if not line or not line.key or not canBuyItems() then return nil end
@@ -1480,55 +1493,25 @@ function ns.ItemQuote(line)
     local ok, num = pcall(a.GetNumItemSearchResults, line.key)
     for i = 1, ok and tonumber(num) or 0 do
         local okr, r = pcall(a.GetItemSearchResultInfo, line.key, i)
-        if okr and type(r) == "table" and r.auctionID and (r.buyoutAmount or 0) > 0 and not r.containsOwnerItem then
-            local qty = math.max(1, r.quantity or 1)
-            local fits = qty <= line.n
-            local better = not best or (fits and not best.fits)
-                or (fits == best.fits and r.buyoutAmount < best.total)
-            if better then
-                best = { auction = r.auctionID, total = r.buyoutAmount, qty = qty, unit = r.buyoutAmount / qty, fits = fits }
+        if okr and type(r) == "table" and r.auctionID and (r.buyoutAmount or 0) > 0 and not r.containsOwnerItem
+            and not (line.gone and line.gone[r.auctionID]) then
+            if not best or r.buyoutAmount < best.total then
+                best = { auction = r.auctionID, total = r.buyoutAmount, qty = 1, unit = r.buyoutAmount }
             end
         end
     end
     return best
 end
 
--- The answer to the search of the line's item: its price is known now, or nobody sells it.
-local function itemAnswer(final)
-    local b, line = ns.buy, ns.BuyLine()
-    if b.phase ~= "quote" or not line or not line.item then return end
-    local q = ns.ItemQuote(line)
-    if q then b.phase, b.quote = "ready", q
-    elseif final then b.phase, b.err = "idle", "BUY_ERR_SOLD" end
+local function fullResults(line)
+    local a = AH()
+    if not (a and a.HasFullItemSearchResults) then return true end
+    local ok, full = pcall(a.HasFullItemSearchResults, line.key)
+    return not ok or full
 end
 
-local function ask()
-    local b, line = ns.buy, ns.BuyLine()
-    if not line then b.phase = "done"; return end
-    if (line.pattern or notCommodity(line.id)) and canBuyItems() then
-        local a = AH()
-        local okk, key = pcall(a.MakeItemKey, line.id)
-        line.item, line.key = true, okk and key or nil
-        b.phase, b.quote, b.err = "quote", nil, nil
-        local sort = { { sortOrder = 0, reverseSort = false } }
-        if not line.key or not pcall(a.SendSearchQuery, line.key, sort, true) then
-            b.phase, b.err = "idle", "BUY_ERR_START"
-            return
-        end
-        itemAnswer(false) -- the client may have the auctions already
-    elseif line.pattern or notCommodity(line.id) then
-        line.hand = true
-        b.byHand = b.byHand + 1
-        nextLine()
-        b.err = "BUY_ERR_HAND"
-        return
-    else
-        b.phase, b.quote, b.err = "quote", nil, nil
-        local ok = pcall(AH().StartCommoditiesPurchase, line.id, line.n)
-        if not ok then b.phase, b.err = "idle", "BUY_ERR_START"; return end
-    end
-    if b.phase ~= "quote" then return end
-    local token = {}
+local function wait()
+    local b, token = ns.buy, {}
     b.token = token
     C_Timer.After(QUOTE_WAIT, function()
         if b.token == token and b.phase == "quote" then
@@ -1536,6 +1519,58 @@ local function ask()
             if ns.Refresh then ns.Refresh() end
         end
     end)
+end
+
+-- The answer to the search of the line's item: its price is known now, or nobody sells it.
+local function itemAnswer(final)
+    local b, line = ns.buy, ns.BuyLine()
+    if b.phase ~= "quote" or not line or line.mode ~= "i" then return end
+    local q = ns.ItemQuote(line)
+    if q then b.phase, b.quote, b.err = "ready", q, nil
+    elseif final and fullResults(line) then b.phase, b.err = "idle", "BUY_ERR_SOLD" end
+end
+
+-- An item line: the next auction from the results the client holds, else a new search. A search
+-- is no purchase, so it may run from an event too.
+local function askItem(line)
+    local b = ns.buy
+    line.mode = "i"
+    if not canBuyItems() then
+        line.hand = true
+        b.byHand = b.byHand + 1
+        nextLine()
+        b.err = "BUY_ERR_HAND"
+        return
+    end
+    if not line.key then
+        local ok, key = pcall(AH().MakeItemKey, line.id)
+        line.key = ok and key or nil
+    end
+    local q = line.searched and ns.ItemQuote(line)
+    if q then b.phase, b.quote, b.err = "ready", q, nil; return end
+    b.phase, b.quote, b.err = "quote", nil, nil
+    line.searched = true
+    if not line.key or not pcall(AH().SendSearchQuery, line.key, { { sortOrder = 0, reverseSort = false } }, true) then
+        b.phase, b.err = "idle", "BUY_ERR_START"
+        return
+    end
+    itemAnswer() -- the client may have the auctions already
+    if b.phase == "quote" then wait() end
+end
+
+local function ask()
+    local b, line = ns.buy, ns.BuyLine()
+    if not line then b.phase = "done"; return end
+    local mode = modeOf(line)
+    if mode == "i" then return askItem(line) end
+    line.guess = mode == nil
+    b.phase, b.quote, b.err = "quote", nil, nil
+    if not pcall(AH().StartCommoditiesPurchase, line.id, line.n) then
+        if line.guess then return askItem(line) end
+        b.phase, b.err = "idle", "BUY_ERR_START"
+        return
+    end
+    wait()
 end
 
 -- The stop's button at the auction house: one step a click.
@@ -1547,7 +1582,7 @@ function ns.BuyClick()
         local line = ns.BuyLine()
         b.phase = "buying"
         local ok
-        if line.item then ok = pcall(AH().PlaceBid, b.quote.auction, b.quote.total)
+        if line.mode == "i" then ok = pcall(AH().PlaceBid, b.quote.auction, b.quote.total)
         else ok = pcall(AH().ConfirmCommoditiesPurchase, line.id, line.n) end
         if not ok then b.phase, b.err = "idle", "BUY_ERR_BUY" end
     end
@@ -1570,7 +1605,12 @@ function ns.OnBuy(event, a1, a2)
     if event == "COMMODITY_PRICE_UPDATED" then
         if b.phase == "quote" then b.phase, b.quote = "ready", { unit = a1 or 0, total = a2 or 0 } end
     elseif event == "COMMODITY_PRICE_UNAVAILABLE" then
-        if b.phase == "quote" then b.phase, b.err = "idle", "BUY_ERR_SOLD" end
+        local line = ns.BuyLine()
+        if b.phase == "quote" and line and line.mode ~= "i" then
+            -- not known as a commodity: it is sold one auction at a time, search it as such
+            if line.guess then line.guess = nil; askItem(line)
+            else b.phase, b.err = "idle", "BUY_ERR_SOLD" end
+        end
     elseif event == "COMMODITY_PURCHASE_SUCCEEDED" then
         if b.phase == "buying" then
             local line = ns.BuyLine()
@@ -1583,18 +1623,22 @@ function ns.OnBuy(event, a1, a2)
         end
     elseif event == "COMMODITY_PURCHASE_FAILED" then
         if b.phase == "buying" then b.phase, b.err = "idle", "BUY_ERR_BUY" end
-    elseif event == "ITEM_SEARCH_RESULTS_UPDATED" then
+    elseif event == "ITEM_SEARCH_RESULTS_UPDATED" or event == "ITEM_SEARCH_RESULTS_ADDED" then
         itemAnswer(true)
     elseif event == "AUCTION_HOUSE_PURCHASE_COMPLETED" then
         local line = ns.BuyLine()
-        if b.phase == "buying" and line and line.item and b.quote and a1 == b.quote.auction then
+        if b.phase == "buying" and line and line.mode == "i" and b.quote and a1 == b.quote.auction then
             b.spent = b.spent + b.quote.total
-            if ns.SimShopOn() then ns.SimNoteBought(line.id, math.min(line.n, b.quote.qty))
-            else ns.NoteOnWay(line.id, math.min(line.n, b.quote.qty)) end
-            line.n = line.n - b.quote.qty
+            if ns.SimShopOn() then ns.SimNoteBought(line.id, 1) else ns.NoteOnWay(line.id, 1) end
+            line.gone = line.gone or {}
+            line.gone[a1] = true
+            line.n = line.n - 1
             if line.n > 0 then
-                -- an auction held fewer than the line needs: the next click searches again
-                b.phase, b.quote = "idle", nil
+                -- the next unit: the next auction of the same results, else the item searched again
+                -- at once (the auction just bought is gone from a grouped row), so each click buys one
+                local q = ns.ItemQuote(line)
+                if q then b.phase, b.quote = "ready", q
+                else line.searched = nil; askItem(line) end
             else
                 b.bought = b.bought + 1
                 line.done = true
@@ -1605,7 +1649,11 @@ function ns.OnBuy(event, a1, a2)
     elseif event == "AUCTION_HOUSE_SHOW_ERROR" then
         -- the auction is gone or the game refused the bid
         local line = ns.BuyLine()
-        if b.phase == "buying" and line and line.item then b.phase, b.quote, b.err = "idle", nil, "BUY_ERR_BUY" end
+        if b.phase == "buying" and line and line.mode == "i" and b.quote then
+            line.gone = line.gone or {}
+            line.gone[b.quote.auction] = true
+            b.phase, b.quote, b.err = "idle", nil, "BUY_ERR_BUY"
+        end
     end
     if ns.Refresh then ns.Refresh() end
 end
@@ -1905,7 +1953,8 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3)
                           "AUCTION_ITEM_LIST_UPDATE", "BANKFRAME_OPENED",
                           "MAIL_SHOW", "COMMODITY_PRICE_UPDATED", "COMMODITY_PRICE_UNAVAILABLE",
                           "COMMODITY_PURCHASE_SUCCEEDED", "COMMODITY_PURCHASE_FAILED", "GET_ITEM_INFO_RECEIVED",
-                          "ITEM_SEARCH_RESULTS_UPDATED", "AUCTION_HOUSE_PURCHASE_COMPLETED", "AUCTION_HOUSE_SHOW_ERROR",
+                          "ITEM_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_ADDED", "AUCTION_HOUSE_PURCHASE_COMPLETED",
+                          "AUCTION_HOUSE_SHOW_ERROR",
                           "UPDATE_FACTION", "PLAYER_ENTERING_WORLD", "UPDATE_TRADESKILL_CAST_STOPPED" })
         if self.RegisterUnitEvent then
             pcall(self.RegisterUnitEvent, self, "UNIT_SPELLCAST_SUCCEEDED", "player")
@@ -1966,7 +2015,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3)
     if event == "MAIL_INBOX_UPDATE" then snapshotMail(); return end
     if event == "AUCTION_HOUSE_SHOW" then ns.atAH = true; ns.Arrive("ah"); return end
     if event:sub(1, 10) == "COMMODITY_" and event ~= "COMMODITY_SEARCH_RESULTS_UPDATED" then ns.OnBuy(event, a1, a2); return end
-    if event == "ITEM_SEARCH_RESULTS_UPDATED" or event == "AUCTION_HOUSE_PURCHASE_COMPLETED"
+    if event == "ITEM_SEARCH_RESULTS_UPDATED" or event == "ITEM_SEARCH_RESULTS_ADDED" or event == "AUCTION_HOUSE_PURCHASE_COMPLETED"
         or event == "AUCTION_HOUSE_SHOW_ERROR" then ns.OnBuy(event, a1, a2); return end
     if event == "COMMODITY_SEARCH_RESULTS_UPDATED" or event == "AUCTION_ITEM_LIST_UPDATE" then ns.OnLots(); return end
     -- the run's progress follows the bags at once; the plan itself only goes stale
