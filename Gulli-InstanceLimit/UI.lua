@@ -330,11 +330,7 @@ function ns.Refresh()
     entries:SetTitle(L.RUNS, ns.RunsHint(items))
     empty:SetShown(#items == 0)
     resetBtn:SetEnabled(ns.CanReset())
-    if ns.insideNames then
-        footer:SetStatus(L.STILL_INSIDE:format(table.concat(ns.insideNames, ", ")), S.WARN)
-    else
-        footer:SetStatus(L.RESET_TIP)
-    end
+    footer:SetStatus(L.RESET_TIP)
 end
 
 ---- Settings --------------------------------------------------------------------

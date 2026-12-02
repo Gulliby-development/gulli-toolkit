@@ -341,42 +341,22 @@ end
 
 ---- The group ---------------------------------------------------------------------------------
 
--- Members still inside a dungeon: the game gives no position for a unit in another instance.
-function ns.StillInside()
-    local out = {}
-    if not inGroup() or not UnitPosition then return out end
-    local raid = IsInRaid and IsInRaid()
-    local n = (GetNumGroupMembers and GetNumGroupMembers() or 0)
-    for i = 1, raid and n or n - 1 do
-        local unit = (raid and "raid" or "party") .. i
-        if UnitExists(unit) and not UnitIsUnit(unit, "player") and UnitIsConnected(unit) then
-            local name = UnitName(unit)
-            if UnitPosition(unit) == nil and not (issecretvalue and issecretvalue(name)) then out[#out + 1] = name end
-        end
-    end
-    return out
-end
-
 function ns.CanReset()
     if inInstance() then return false end
     if inGroup() then return UnitIsGroupLeader and UnitIsGroupLeader("player") or false end
     return true
 end
 
--- Reset: when members may still be inside, the first press only asks to press again.
+-- Reset at once, like the game's own menu: a member still inside keeps the old copy, and the
+-- others get a new one. The game's "X has been reset." line can be a secret value we cannot
+-- read, so every dungeon counts again; the copy of the next one we enter (ns.SawGUID) puts
+-- right a reset that did not happen.
 function ns.Reset(now)
     now = now or time()
     if not ns.CanReset() or not ResetInstances then return false end
-    local inside = ns.StillInside()
-    if #inside > 0 and not (ns.confirmAt and now - ns.confirmAt < 10) then
-        ns.confirmAt = now
-        ns.insideNames = inside
-        if ns.Refresh then ns.Refresh() end
-        return "ask"
-    end
-    ns.confirmAt, ns.insideNames = nil, nil
     ns.resetting = now
     ResetInstances()
+    ns.Reopen()
     return true
 end
 
