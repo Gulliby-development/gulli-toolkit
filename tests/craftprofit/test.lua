@@ -2368,10 +2368,46 @@ test("the auction stop buys by clicks: two a line, never from an event", functio
     else
         eq(a.primary[2], nil, "all bought: the button rests")
     end
-    -- leaving the auction house ends the buying; the button waits again
+    -- leaving the auction house ends the buying; what was bought waits in the mailbox and stays
+    -- bought: coming back, another run on the bar or a new queue never asks for it again
     W.Fire("AUCTION_HOUSE_CLOSED")
     a = n.StopAction(ah)
-    eq(a.primary[2], nil); eq(a.hint, n.L.HINT_AH_AWAY)
+    eq(a.primary[2], nil)
+    eq(n.RunProgress()[ah].lines[1].done, true, "bought, on its way by mail")
+    W.Fire("AUCTION_HOUSE_SHOW")
+    n.BuyReset(n.view.route[ah], n.RunProgress()[ah])
+    for _, q in ipairs(n.buy.queue) do assert(q.id ~= line.id or q.n < line.n, "not asked again") end
+    -- a new plan counts it as mail, so no stop buys it
+    n.Calculate()
+    eq(n.State().items[line.id].mail, line.n)
+    -- the mailbox read and empty (the letter taken into the bags): nothing waits any more
+    W.now = (W.now or 0) + 60
+    n.ClampOnWay({})
+    eq(n.OnWay(line.id, 0), 0)
+end)
+
+test("a purchase in the mailbox counts until it is taken, a new one waits for its letter", function()
+    local n = game()
+    n.char.onWay, n.char.waySeq, n.char.mailSeq = nil, 0, 0
+    n.NoteOnWay(5, 10)
+    local have = n.HaveFor({ waySeq = 0 })
+    eq(n.OnWay(5, 0), 10)
+    eq(n.OnWay(5, 1), 0, "bought before the plan: the plan counts it as mail")
+    -- the mailbox read at once: the letter may still be coming
+    n.ClampOnWay({})
+    eq(n.OnWay(5, 0), 10)
+    -- half of it taken later
+    n.char.onWay[5][1].at = -100
+    n.ClampOnWay({ [5] = 4 })
+    eq(n.OnWay(5, 0), 4)
+    assert(have(5) >= 4)
+    n.ClampOnWay({})
+    eq(n.char.onWay[5], nil)
+    -- the simulation never notes a purchase
+    n.sim = { }
+    n.NoteOnWay(5, 3)
+    n.sim = nil
+    eq(n.char.onWay[5], nil)
 end)
 
 test("a price above the plan asks first; Skip leaves the line; a refusal is told", function()
@@ -2479,7 +2515,8 @@ test("a pattern on the auction is bought by clicks: search, then the cheapest bu
     eq(W.calls[2][1], "bid"); eq(W.calls[2][2], 14); eq(W.calls[2][3], 450)
     W.Fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 14)
     eq(n.buy.bought, 1); eq(n.buy.spent, 450); eq(n.buy.phase, "done")
-    -- nobody sells it: told, and the button asks again
+    -- nobody sells it: told, and the button asks again (the bought one forgotten for the test)
+    n.char.onWay = nil
     n.view.route[1].sig = "p2"
     n.Refresh()
     W.itemLots[6] = {}
