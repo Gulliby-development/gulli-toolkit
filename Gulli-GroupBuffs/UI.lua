@@ -560,17 +560,21 @@ end)
 local W, H = S.NARROW_W, 580
 local I = "Interface\\Icons\\"
 local win, scroll, keyButton
-local rows = {}
+local grids = {}
 
+-- The settings are small cells in two columns (S.SettingGrid), so most of them show at once.
 -- icon: a game icon path, or a function of the current value that gives one (or nil).
--- refill: the other rows show something else after a change of this one.
+-- refill: the other cells show something else after a change of this one.
+-- label: a key of the texts (then the cell has its short name and its tooltip), or a text.
 local function option(label, get, values, text, icon, refill)
-    return { kind = "cycle", label = label, get = get, values = values, text = text, icon = icon, refill = refill }
+    return { key = L[label] ~= label and label or nil, label = L[label], get = function() return get() end, set = function(v) get(v) end, values = values,
+             text = text, icon = icon, valueIcon = type(icon) == "function" and icon or nil, refill = refill }
 end
 
 -- An on/off setting: a switch, never a Yes/No button.
 local function toggle(label, get, icon, refill)
-    return { kind = "check", label = label, get = get, icon = icon, refill = refill }
+    return { key = L[label] ~= label and label or nil, label = L[label], get = function() return get() end, set = function(v) get(v) end, icon = icon,
+             refill = refill }
 end
 
 local function spellIcon(id) return id and ns.SpellIcon(id) end
@@ -648,39 +652,43 @@ end
 local function rowList()
     local list = {
         { kind = "header", label = L.QUICK },
-        option(L.WHO, dbValue("who"), ns.WHO, function(v) return L["WHO_" .. v] end,
+        option("WHO", dbValue("who"), ns.WHO, function(v) return L["WHO_" .. v] end,
             I .. "Spell_Holy_PrayerOfHealing02"),
-        option(L.SHOW, showValue, ns.SHOW_PICK, function(v) return L["SHOW_" .. v] end,
+        option("SHOW", showValue, ns.SHOW_PICK, function(v) return L["SHOW_" .. v] end,
             I .. "INV_Misc_Spyglass_02"),
-        toggle(L.COMBAT, dbValue("combat"), I .. "Ability_Warrior_OffensiveStance"),
-        toggle(L.FADE_ALERT, dbValue("fadeAlert"), I .. "Spell_Shadow_DeadofNight"),
-        { kind = "key", label = L.KEY, icon = I .. "INV_Gizmo_01" },
-        option(L.WHERE, dbValue("where"), ns.WHERE, function(v) return L["WHERE_" .. v] end,
+        toggle("COMBAT", dbValue("combat"), I .. "Ability_Warrior_OffensiveStance"),
+        toggle("FADE_ALERT", dbValue("fadeAlert"), I .. "Spell_Shadow_DeadofNight"),
+        { kind = "key", key = "KEY", label = L.KEY, icon = I .. "INV_Gizmo_01" },
+        option("WHERE", dbValue("where"), ns.WHERE, function(v) return L["WHERE_" .. v] end,
             I .. "INV_Misc_Map_01"),
-        toggle(L.READY, dbValue("readyCheck"), I .. "INV_Misc_Bell_01"),
-        toggle(L.MARKS, dbValue("marks"), I .. "Ability_Hunter_MarkedForDeath"),
-        toggle(L.LABELS, dbValue("labels"), I .. "INV_Misc_Note_01"),
+        toggle("READY", dbValue("readyCheck"), I .. "INV_Misc_Bell_01"),
+        toggle("MARKS", dbValue("marks"), I .. "Ability_Hunter_MarkedForDeath"),
+        toggle("LABELS", dbValue("labels"), I .. "INV_Misc_Note_01"),
         { kind = "header", label = L.TARGETS },
-        toggle(L.PETS, dbValue("pets"), I .. "Ability_Hunter_BeastCall"),
-        toggle(L.FOCUS, dbValue("focus"), I .. "Ability_Hunter_SniperShot"),
-        toggle(L.THANK, dbValue("thank"), I .. "Spell_Holy_SealOfSalvation"),
-        option(L.RAID_GROUPS, dbValue("raidGroups"), ns.RAID_GROUPS,
+        toggle("PETS", dbValue("pets"), I .. "Ability_Hunter_BeastCall"),
+        toggle("FOCUS", dbValue("focus"), I .. "Ability_Hunter_SniperShot"),
+        toggle("THANK", dbValue("thank"), I .. "Spell_Holy_SealOfSalvation"),
+        option("RAID_GROUPS", dbValue("raidGroups"), ns.RAID_GROUPS,
             function(v) return v == "all" and L.RAID_ALL or L.RAID_N:format(v) end, I .. "INV_Banner_02"),
-        option(L.MANA, dbValue("mana"), ns.MANA,
+        option("MANA", dbValue("mana"), ns.MANA,
             function(v) return v == 0 and L.MANA_OFF or L.MANA_N:format(v) end, I .. "INV_Potion_76"),
         { kind = "header", label = L.TIMING },
-        toggle(L.PER_SIZE, dbValue("perSize"), I .. "Spell_Nature_TimeStop", true),
-        option(L.SIZE_EDIT, function(v)
+        toggle("PER_SIZE", dbValue("perSize"), I .. "Spell_Nature_TimeStop", true),
+        option("SIZE_EDIT", function(v)
             if v ~= nil then editSize = v end
             return editSize or ns.Size()
         end, ns.SIZES, function(v) return L["SIZE_" .. v] end, I .. "Achievement_GuildPerk_EverybodysFriend", true),
-        option(L.LOW, sizeValue("low"), ns.LOW,
+        option("LOW", sizeValue("low"), ns.LOW,
             function(v) return v == 0 and L.LOW_GONE or L.LOW_MIN:format(v / 60) end,
             I .. "INV_Misc_PocketWatch_01"),
-        option(L.GROUP, sizeValue("groupMin"), ns.GROUP_MIN,
+        option("GROUP", sizeValue("groupMin"), ns.GROUP_MIN,
             function(v) return v == 0 and L.GROUP_NEVER or L.GROUP_N:format(v) end,
             I .. "Spell_Holy_PrayerOfFortitude"),
     }
+    -- which size is edited matters only while each size has its own settings
+    for _, o in ipairs(list) do
+        if o.key == "SIZE_EDIT" then o.when = function() return ns.DB().perSize == true end end
+    end
     local _, class = UnitClass("player")
     local fams = B.CLASS[class]
     list[#list + 1] = { kind = "header", label = L.WATCH }
@@ -696,13 +704,13 @@ local function rowList()
         if shown then
             if f.who == "blessing" then id = B.BLESSINGS[1].id
             elseif f.choice then id = B.CHOICES[f.choice][1].id end
-            list[#list + 1] = { kind = "check", label = famLabel(f), icon = spellIcon(id), get = function(v)
+            list[#list + 1] = toggle(famLabel(f), function(v)
                 local d = ns.DB()
                 if v ~= nil then d.watch[f.key] = v end
                 local on = d.watch[f.key]
                 if on == nil then on = not f.off end
                 return on
-            end }
+            end, spellIcon(id))
         end
     end
     local opts = false
@@ -729,7 +737,7 @@ local function rowList()
     end
     if class == "DRUID" then
         classHeader()
-        list[#list + 1] = option(L.THORNS, dbValue("thorns"), ns.THORNS,
+        list[#list + 1] = option("THORNS", dbValue("thorns"), ns.THORNS,
             function(v) return L["THORNS_" .. v] end, spellIcon(467))
     elseif class == "PALADIN" then
         classHeader()
@@ -740,8 +748,8 @@ local function rowList()
         local function blessIcon(v)
             for _, b in ipairs(B.BLESSINGS) do if b.key == v then return spellIcon(b.id) end end
         end
-        list[#list + 1] = option(L.TANKS, blessValue("TANK"), roleValues, blessingName, blessIcon)
-        list[#list + 1] = option(L.HEALERS, blessValue("HEALER"), roleValues, blessingName, blessIcon)
+        list[#list + 1] = option("TANKS", blessValue("TANK"), roleValues, blessingName, blessIcon)
+        list[#list + 1] = option("HEALERS", blessValue("HEALER"), roleValues, blessingName, blessIcon)
         for _, c in ipairs(B.CLASSES) do
             list[#list + 1] = option(className(c), blessValue(c), plain, blessingName, blessIcon)
         end
@@ -750,19 +758,6 @@ local function rowList()
 end
 
 local fillRows
-
-local function cycle(r, step)
-    local cur = r.data.get()
-    local values = r.data.values
-    local at = 1
-    for i, v in ipairs(values) do if v == cur then at = i end end
-    at = (at - 1 + step) % #values + 1
-    r.data.get(values[at])
-    r.button:SetText(r.data.text(values[at]))
-    r:ShowIcon()
-    if r.data.refill then r.fill() end
-    dirty = true
-end
 
 local function keyText()
     local key = ns.DB().key
@@ -779,7 +774,7 @@ local function capture(b, on)
 end
 
 local function makeKeyButton(parent)
-    local b = S.Button(parent, 190, 28)
+    local b = S.Button(parent, 130, 24)
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     b:SetScript("OnClick", function(self, mouse)
         if mouse == "RightButton" then
@@ -804,100 +799,73 @@ local function makeKeyButton(parent)
     return b
 end
 
--- A row's icon: fixed, or picked by the current value (hidden when there is none).
-local function rowIcon(data)
-    if type(data.icon) == "function" then return data.icon(data.get()) end
-    return data.icon
-end
-
-local function makeRow(parent, data)
-    local control
-    if data.kind == "cycle" then
-        control = S.Button(parent, 190, 28)
-        control:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    elseif data.kind == "check" then
-        control = S.Switch(parent)
-    elseif data.kind == "key" then
-        control = makeKeyButton(parent)
-        keyButton = control
-    end
-    local r = S.SettingRow(parent, data.label, nil, control, control and control:GetWidth(),
-        data.icon and (I .. "INV_Misc_QuestionMark"))
-    r.data = data
-    r.fill = function() fillRows() end
-    function r:ShowIcon()
-        if not self.icon then return end
-        local path = rowIcon(self.data)
-        self.icon:SetShown(path ~= nil)
-        if path then self.icon:SetIcon(path) end
-    end
-    if data.kind == "cycle" then
-        r.button = control
-        control:SetScript("OnClick", function(_, mouse) cycle(r, mouse == "RightButton" and -1 or 1) end)
-    elseif data.kind == "check" then
-        r.check = control
-        control:SetScript("OnClick", function(self)
-            self:SetChecked(r.data.get(not r.data.get()))
-            if r.data.refill then r.fill() end
-            dirty = true
-        end)
-    end
-    return r
-end
-
--- Shows each row's current value.
+-- Shows each cell's current value.
 function fillRows()
-    for _, r in ipairs(rows) do
-        local data = r.data
-        if data.kind == "cycle" then r.button:SetText(data.text(data.get()))
-        elseif data.kind == "check" then r.check:SetChecked(data.get())
-        elseif data.kind == "key" then capture(r.control, false) end
-        r:ShowIcon()
-    end
+    for _, g in ipairs(grids) do g:Refresh() end
+    if keyButton then capture(keyButton, false) end
 end
 
--- One card per header of rowList(); the class does not change, so this runs once.
+-- A cell's short name (S_<KEY>, when the full one is long) and what the setting does (TIP_<KEY>).
+local function words(key)
+    local short, tip = L["S_" .. key], L["TIP_" .. key]
+    return short ~= "S_" .. key and short or L[key], tip ~= "TIP_" .. key and tip or nil
+end
+
+-- Every setting in one grid of small cells, section by section; the class does not change, so
+-- this runs once.
 local function buildRows()
     local child = scroll.child
     local width = child:GetWidth()
-    local st = S.Stack(child)
-    local card, cst, n
-    local function close()
-        if not card then return end
-        if n > 0 then rows[#rows].line:Hide() end
-        st:Add(card, card:Fit(cst:Height()))
-    end
+    local card = S.Card(child)
+    card:SetPoint("TOPLEFT")
+    card:SetWidth(width)
+    local opts, note = {}, nil
     for _, data in ipairs(rowList()) do
         if data.kind == "header" then
-            close()
-            card = S.Card(child, data.label)
-            card:SetWidth(width)
-            cst, n = S.Stack(card.body, 0), 0
+            opts[#opts + 1] = { head = data.label }
         elseif data.kind == "note" then
-            local t = S.Note(card.body, 12)
-            t:SetText(data.label)
-            cst:Add(t, S.ROW_H)
+            note = data.label
         else
-            local r = makeRow(card.body, data)
-            cst:Add(r, r.height)
-            rows[#rows + 1] = r
-            n = n + 1
+            if data.kind == "key" then
+                keyButton = makeKeyButton(card.body)
+                data.control = keyButton
+            end
+            if data.key then data.label, data.tip = words(data.key) end
+            local refill = data.refill
+            data.onChange = function()
+                if refill then fillRows() end
+                dirty = true
+            end
+            opts[#opts + 1] = data
         end
     end
-    close()
-    child:SetHeight(st:Height())
-    scroll:Update(st:Height())
+    local g, h = S.SettingGrid(card.body, width - 2 * S.INSET, opts)
+    g:SetPoint("TOPLEFT")
+    grids[#grids + 1] = g
+    -- under the cells: that the class has nothing to watch, and the macro for a bar button
+    for _, text in ipairs({ note or false, L.MACRO }) do
+        if text then
+            local t = S.Note(card.body, 12)
+            t:SetPoint("TOPLEFT", 4, -(h + 8))
+            t:SetPoint("RIGHT", -4, 0)
+            t:SetText(text)
+            h = h + 24
+        end
+    end
+    local total = card:Fit(h)
+    child:SetHeight(total)
+    scroll:Update(total)
+    return total
 end
 
 local function buildWindow()
     win = S.Window("GulliGroupBuffsSettings", L.TITLE, W, H)
-    local ft = S.Footer(win)
-    ft:SetStatus(L.MACRO)
     scroll = S.Scroll(win.body)
     scroll:SetPoint("TOPLEFT")
     scroll:SetPoint("BOTTOMRIGHT", -12, 0)
     scroll.child:SetWidth(win.inner[1] - 12)
-    buildRows()
+    -- as high as its settings, up to the height the hub gives a module
+    S.FitWindow(win, math.min(buildRows(), S.DOCK_H - S.HEADER_H - 2 * S.PAD))
 end
 
 function ns.Toggle()

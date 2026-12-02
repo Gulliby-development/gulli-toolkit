@@ -3312,5 +3312,49 @@ test("bag item links in chat: [ and letters list bag items, Tab puts the first i
     ChatFrame1EditBox, C_Container, NUM_TOTAL_EQUIPPED_BAG_SLOTS = nil, nil, nil
 end)
 
+test("compact settings: cells in two columns, a long one takes a row and leaves no hole", function()
+    Fake { addons = {} }
+    local ns = Load()
+    local S = ns.Skin
+    local db = { a = false, pick = "x", dep = true }
+    local changed = 0
+    local g, h = S.SettingGrid(UIParent, 400, {
+        { head = "First" },
+        { label = "A", get = function() return db.a end, set = function(v) db.a = v end,
+          onChange = function() changed = changed + 1 end },
+        { label = "A long one", wide = true, values = { "x", "y" }, text = function(v) return "is " .. v end,
+          get = function() return db.pick end, set = function(v) db.pick = v end },
+        { label = "C", get = function() return db.dep end, set = function(v) db.dep = v end,
+          when = function() return db.a end },
+        { head = "Second" },
+        { label = "D", get = function() return true end, set = function() end },
+    })
+    eq(#g.cells, 4, "heads are no cells")
+    -- A and C share the first row, the long one has the second, D the third
+    eq(h, 2 * S.HEAD_H + 12 + 3 * S.CELL_H)
+    eq(g.cells[2].wide, true)
+    local a, pick, c = g.cells[1], g.cells[2], g.cells[3]
+    eq(rawget(c, "off"), true, "a cell that depends on a setting that is off is dim")
+    c:GetScript("OnClick")(c)
+    eq(db.dep, true, "and its click does nothing")
+    a:GetScript("OnClick")(a)
+    eq(db.a, true); eq(a.switch:GetChecked(), true); eq(changed, 1)
+    g:Refresh()
+    eq(rawget(c, "off"), false)
+    a.switch:GetScript("OnClick")(a.switch)
+    eq(db.a, false, "the small switch itself clicks too")
+    -- a setting with several values opens one shared list
+    eq(pick.value:GetText(), "is x")
+    pick:GetScript("OnClick")(pick)
+    local m = S.pickMenu
+    eq(m:IsShown(), true)
+    eq(m.rows[2]:GetText(), "is y")
+    m.rows[2]:GetScript("OnClick")(m.rows[2])
+    eq(db.pick, "y"); eq(pick.value:GetText(), "is y"); eq(m:IsShown(), false)
+    pick:GetScript("OnClick")(pick)
+    pick:GetScript("OnClick")(pick)
+    eq(m:IsShown(), false, "a second click closes the list")
+end)
+
 io.write(string.format("%d/%d passed\n", count - failed, count))
 os.exit(failed == 0 and 0 or 1)

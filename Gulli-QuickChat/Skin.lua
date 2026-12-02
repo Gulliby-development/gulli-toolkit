@@ -1607,6 +1607,322 @@ function S.SwitchLabel(parent, label, get, set, width)
     return s
 end
 
+-- Compact settings --------------------------------------------------------------------------
+-- Settings are small so that many fit on one screen (owner's request of 2026-12-02); what the
+-- player works with stays large. A setting is a cell 28 high: a small icon, its name on one
+-- line and its control at the right (a small switch, a drop-down value, or any control given).
+-- What the setting does is the cell's tooltip, never a line under it. S.SettingGrid lays cells
+-- out in columns; a cell too long for a column in some language takes the whole row (and the
+-- next short cell fills the row before it, so no hole is left).
+S.CELL_H, S.HEAD_H = 28, 24
+
+-- The same pill as S.Switch, lower. Its button is higher and wider than the pill, for a finger.
+function S.MiniSwitch(parent)
+    local s = CreateFrame("Button", nil, parent)
+    s:SetSize(40, 28)
+    local track = CreateFrame("Frame", nil, s)
+    track:SetSize(30, 16)
+    track:SetPoint("CENTER")
+    S.Box(track, S.OFF, S.CLEAR, 8)
+    s.track = track
+    s.knob = track:CreateTexture(nil, "ARTWORK", nil, 1)
+    s.knob:SetTexture(S.ROUND)
+    s.knob:SetSize(12, 12)
+    function s:SetChecked(on)
+        self.on = on and true or false
+        self.knob:ClearAllPoints()
+        if self.on then
+            self.knob:SetPoint("RIGHT", -2, 0)
+            self.knob:SetVertexColor(1, 1, 1, 1)
+            S.Fill(self.track, S.FILL)
+            S.SetBorder(self.track, S.FILL_EDGE)
+        else
+            self.knob:SetPoint("LEFT", 2, 0)
+            self.knob:SetVertexColor(S.OFF_KNOB[1], S.OFF_KNOB[2], S.OFF_KNOB[3], 1)
+            S.Fill(self.track, S.OFF)
+            S.SetBorder(self.track, S.CLEAR)
+        end
+    end
+    function s:GetChecked() return self.on end
+    S.FollowEnabled(s, function(self, on) self:SetAlpha(on and 1 or 0.4) end)
+    s:SetChecked(false)
+    return s
+end
+
+-- A list of values to pick one from, under (or over) the control that opened it. items:
+-- { text, icon, on, pick }; a second click on the same owner closes it. One menu for every cell.
+function S.PickMenu(owner, items, width)
+    local m = S.pickMenu
+    if m and m:IsShown() and m.owner == owner then m:Hide(); return end
+    if not m then
+        m = CreateFrame("Frame", nil, UIParent)
+        m:SetFrameStrata("TOOLTIP")
+        S.Box(m, S.SOLID, S.EDGE, S.R_MD)
+        m.catch = CreateFrame("Button", nil, UIParent)
+        m.catch:SetFrameStrata("TOOLTIP")
+        m.catch:SetAllPoints(UIParent)
+        m.catch:SetScript("OnClick", function() m:Hide() end)
+        m.catch:Hide()
+        m:SetScript("OnHide", function(self) self.catch:Hide() end)
+        m.rows = {}
+        S.pickMenu = m
+    end
+    m.owner = owner
+    if not rawget(owner, "gulliMenuHook") then
+        rawset(owner, "gulliMenuHook", true)
+        owner:HookScript("OnHide", function(self) if m.owner == self then m:Hide() end end)
+    end
+    local a, b = owner:GetEffectiveScale(), UIParent:GetEffectiveScale()
+    if type(a) == "number" and type(b) == "number" and b > 0 then m:SetScale(a / b) end
+    m.catch:SetFrameLevel(1)
+    m:SetFrameLevel(10)
+    local w, withIcon = width or 120, false
+    for _, it in ipairs(items) do if it.icon then withIcon = true end end
+    for i, it in ipairs(items) do
+        local r = m.rows[i]
+        if not r then
+            r = S.Button(m, w, 26)
+            r.kind = "ghost"
+            r.dot = r:CreateTexture(nil, "OVERLAY")
+            r.dot:SetTexture(S.ROUND)
+            r.dot:SetSize(7, 7)
+            r.dot:SetPoint("LEFT", 9, 0)
+            r.pic = S.IconBox(r, 18)
+            r.pic:SetPoint("LEFT", 22, 0)
+            r.text:SetJustifyH("LEFT")
+            m.rows[i] = r
+        end
+        r.textPad = withIcon and 46 or 22
+        r:SetText(it.text)
+        r.pic:SetShown(it.icon ~= nil)
+        if it.icon then r.pic:SetIcon(it.icon) end
+        w = math.max(w, r.textPad + (tonumber((r.text:GetStringWidth())) or 0) + 14)
+        local c = it.on and S.Accent() or S.TEXT
+        r.text:SetTextColor(c[1], c[2], c[3], 1)
+        local d = it.on and S.Accent() or S.MUTED
+        r.dot:SetVertexColor(d[1], d[2], d[3], it.on and 1 or 0.35)
+        r:SetScript("OnClick", function()
+            m:Hide()
+            it.pick()
+        end)
+        r:Show()
+    end
+    for i = 1, #items do
+        local r = m.rows[i]
+        r:SetWidth(w - 6)
+        r:ClearAllPoints()
+        r:SetPoint("TOPLEFT", 3, -3 - (i - 1) * 26)
+        paint(r)
+    end
+    for i = #items + 1, #m.rows do m.rows[i]:Hide() end
+    local h = #items * 26 + 6
+    m:SetSize(w, h)
+    m:ClearAllPoints()
+    -- under the owner, or over it when the screen ends there
+    local bottom = owner.GetBottom and tonumber((owner:GetBottom()))
+    if bottom and bottom < h + 8 then m:SetPoint("BOTTOMRIGHT", owner, "TOPRIGHT", 0, 3)
+    else m:SetPoint("TOPRIGHT", owner, "BOTTOMRIGHT", 0, -3) end
+    m.catch:Show()
+    m:Show()
+    return m
+end
+
+-- One setting as a cell. o: label, tip (what it does, for the tooltip), icon (a path, or a
+-- function of the value that gives one or nil), when() (false dims it: it depends on another
+-- setting), onChange(), and one kind of control:
+--   get(), set(v)                      a small switch;
+--   values, text(v), get(), set(v)     a drop-down value (valueIcon(v) gives its menu icons);
+--   control (a frame)                  any other control (a key button, a stepper).
+-- cell.need is the width its texts need; cell:Refresh() shows the value again.
+function S.SettingCell(parent, o)
+    local c = CreateFrame("Button", nil, parent)
+    c:SetHeight(S.CELL_H)
+    S.Box(c, S.CLEAR, S.CLEAR, S.R_MD)
+    c.opt = o
+    local left = 4
+    if o.icon then
+        c.icon = S.IconBox(c, 18)
+        c.icon:SetPoint("LEFT", 4, 0)
+        left = 28
+    end
+    c.text = S.Text(c, 12)
+    c.text:SetJustifyH("LEFT")
+    c.text:SetWordWrap(false)
+    c.text:SetPoint("LEFT", left, 0)
+    c.text:SetText(o.label)
+    local controlW
+    if o.control then
+        c.control = o.control
+        o.control:SetParent(c)
+        o.control:ClearAllPoints()
+        o.control:SetPoint("RIGHT", -2, 0)
+        controlW = (tonumber((o.control:GetWidth())) or 0) + 2
+        c.text:SetPoint("RIGHT", o.control, "LEFT", -6, 0)
+    elseif o.values then
+        c.arrow = CreateFrame("Frame", nil, c)
+        c.arrow:SetSize(9, 5)
+        c.arrow:SetPoint("RIGHT", -7, -1)
+        local m = S.MUTED
+        for i, w in ipairs({ 9, 7, 5, 3, 1 }) do
+            local t = c.arrow:CreateTexture(nil, "OVERLAY")
+            t:SetTexture("Interface\\Buttons\\WHITE8x8")
+            t:SetVertexColor(m[1], m[2], m[3], 1)
+            t:SetSize(w, 1)
+            t:SetPoint("TOP", 0, 1 - i)
+        end
+        c.value = S.Text(c, 12, S.Accent())
+        c.value:SetJustifyH("RIGHT")
+        c.value:SetWordWrap(false)
+        c.value:SetPoint("RIGHT", c.arrow, "LEFT", -5, 0)
+        local widest = 0
+        for _, v in ipairs(o.values) do
+            c.value:SetText(o.text(v))
+            widest = math.max(widest, tonumber((c.value:GetStringWidth())) or 0)
+        end
+        controlW = widest + 5 + 9 + 7
+        c.text:SetPoint("RIGHT", c.value, "LEFT", -6, 0)
+    else
+        c.switch = S.MiniSwitch(c)
+        c.switch:SetPoint("RIGHT", 3, 0)
+        controlW = 37
+        c.text:SetPoint("RIGHT", c.switch, "LEFT", -2, 0)
+    end
+    c.need = left + (tonumber((c.text:GetStringWidth())) or 0) + 8 + controlW
+
+    -- the parts this kind of cell has (plain locals: a fake frame answers any field)
+    local sw, val, ctl, pic = rawget(c, "switch"), rawget(c, "value"), rawget(c, "control"), rawget(c, "icon")
+    function c:Refresh()
+        local on = not o.when or o.when() and true or false
+        self.off = not on
+        self:SetEnabled(on)
+        if sw then sw:SetEnabled(on) end
+        if ctl and ctl.SetEnabled then ctl:SetEnabled(on) end
+        self:SetAlpha(on and 1 or 0.4)
+        local v = o.get and o.get()
+        if sw then sw:SetChecked(v == true) end
+        if val then val:SetText(o.text(v)) end
+        if ctl and ctl.Refresh then ctl:Refresh() end
+        if pic then
+            local path = o.icon
+            if type(path) == "function" then path = path(v) end
+            pic:SetShown(path ~= nil)
+            if path then pic:SetIcon(path) end
+        end
+    end
+    local function changed()
+        c:Refresh()
+        if o.onChange then o.onChange() end
+    end
+    local function click()
+        if rawget(c, "off") then return end
+        if sw then
+            o.set(not (o.get() == true))
+            changed()
+        elseif val then
+            if GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end
+            local cur, items = o.get(), {}
+            for i, v in ipairs(o.values) do
+                items[i] = { text = o.text(v), icon = o.valueIcon and o.valueIcon(v) or nil, on = v == cur,
+                             pick = function() o.set(v); changed() end }
+            end
+            S.PickMenu(c, items, math.min(c:GetWidth(), 220))
+        end
+    end
+    local function enter()
+        S.Fill(c, S.HOVER)
+        if not (GameTooltip and GameTooltip.SetOwner) then return end
+        GameTooltip:SetOwner(c, "ANCHOR_TOP")
+        GameTooltip:AddLine(o.label, 1, 1, 1, true)
+        if val then
+            local a = S.Accent()
+            GameTooltip:AddLine(o.text(o.get()), a[1], a[2], a[3], true)
+        end
+        if o.tip and o.tip ~= "" then GameTooltip:AddLine(o.tip, S.MUTED[1], S.MUTED[2], S.MUTED[3], true) end
+        GameTooltip:Show()
+    end
+    local function leave()
+        S.Fill(c, S.CLEAR)
+        if GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end
+    end
+    c:SetScript("OnClick", click)
+    c:SetScript("OnEnter", enter)
+    c:SetScript("OnLeave", leave)
+    if sw then
+        sw:SetScript("OnClick", click)
+        sw:SetScript("OnEnter", enter)
+        sw:SetScript("OnLeave", leave)
+    end
+    c:SetScript("OnShow", function(self) self:Refresh() end)
+    c:Refresh()
+    return c
+end
+
+-- Settings cells in columns (2 by default) across `width`. A cell whose texts do not fit a
+-- column takes a whole row, so no language cuts a name. An entry { head = text } starts a
+-- section with that label. Returns the grid and its height;
+-- grid.cells has the cells in order and grid:Refresh() shows every value again.
+function S.SettingGrid(parent, width, opts, cols)
+    cols = cols or 2
+    local g = CreateFrame("Frame", nil, parent)
+    g.cells = {}
+    local gap = S.GAP
+    local cw = math.floor((width - (cols - 1) * gap) / cols)
+    local row, col = 0, 0
+    local held = {} -- whole-row cells that wait for the row before them to fill up
+    local place
+    local function flush()
+        for _, c in ipairs(held) do place(c, true) end
+        held = {}
+    end
+    local y, heads = 0, 0 -- the room the section heads took
+    place = function(c, wide)
+        c:SetPoint("TOPLEFT", col * (cw + gap), -(y + row * S.CELL_H))
+        c:SetWidth(wide and width or cw)
+        if wide then row = row + 1
+        else
+            col = col + 1
+            if col == cols then row, col = row + 1, 0 end
+        end
+    end
+    local function endRow()
+        if col > 0 then row, col = row + 1, 0 end
+        flush()
+    end
+    for _, o in ipairs(opts) do
+        if o.head then
+            -- a section: a dim gold label, a hairline over every one but the first
+            endRow()
+            local top = y + row * S.CELL_H
+            if heads > 0 then
+                local line = S.Divider(g, S.LINE)
+                line:SetPoint("TOPLEFT", 0, -(top + 6))
+                line:SetPoint("TOPRIGHT", g, "TOPLEFT", width, -(top + 6))
+                y = y + 12
+            end
+            local t = S.Text(g, 12, S.GOLD_DIM, nil, "bold")
+            t:SetPoint("TOPLEFT", 4, -(y + row * S.CELL_H + 4))
+            t:SetWordWrap(false)
+            t:SetText(S.Upper(o.head))
+            y, heads = y + S.HEAD_H, heads + 1
+        else
+            local c = S.SettingCell(g, o)
+            c.wide = (o.wide or c.need > cw) and true or false
+            g.cells[#g.cells + 1] = c
+            -- a whole-row cell never leaves a hole: the next short cell fills the row first
+            if c.wide and col > 0 then held[#held + 1] = c
+            else
+                place(c, c.wide)
+                if col == 0 then flush() end
+            end
+        end
+    end
+    endRow()
+    g.height = y + row * S.CELL_H
+    g:SetSize(width, math.max(1, g.height))
+    function g:Refresh() for _, c in ipairs(self.cells) do c:Refresh() end end
+    return g, g.height
+end
+
 -- Showing state ------------------------------------------------------------------------------
 
 -- A message in the middle of an empty area: a title and a grey line under it.

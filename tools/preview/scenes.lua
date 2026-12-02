@@ -674,6 +674,7 @@ local function gbOpen(ns) ns.Toggle() end
 S.groupbuffs = {
     default = { spec = { units = gbUnits("PRIEST") }, open = gbOpen, crop = "GulliGroupBuffsSettings" },
     shaman = { spec = { units = gbUnits("SHAMAN") }, open = gbOpen, crop = "GulliGroupBuffsSettings" },
+    paladin = { spec = { units = gbUnits("PALADIN") }, open = gbOpen, crop = "GulliGroupBuffsSettings" },
 }
 
 local function choresChars(W)
