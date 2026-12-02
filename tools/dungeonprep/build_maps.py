@@ -128,7 +128,11 @@ SKIP = {"Razorfen Spearhide", "The Vault", "Bijou", "Old Ironbark", "Knot Thimbl
 # Watchman Doomgrip comes only when the Vault's twelve Relic Coffers are opened: a side stop in the
 # Vault behind Warder Stilgiss (owner's question of 2026-12-02).
 HAND = {"ST": [("boss", 220, 0.585, 0.475, "Gasher")],
-        "BRD": [("rare", 243, 0.619, 0.675, "Watchman Doomgrip")]}
+        "BRD": [("rare", 243, 0.6068, 0.6667, "Watchman Doomgrip")]}
+# A stop ForeverDungeonRoutes puts where our drawing has no room: our key -> its name there -> x, y on
+# our drawing; a way through the old spot goes through the new one. Blackrock Depths (owner's review of
+# 2026-12-02): Stilgiss and Verek in the Vault drawn off the ring, Angerforge on the landing under the stairs
+MOVE = {"BRD": {"Warder Stilgiss & Verek": (0.5961, 0.6547), "General Angerforge": (0.364, 0.778)}}
 MISSING = []
 
 # A map of our own instead of ForeverDungeonRoutes' (owner's request of 2026-12-02): Lower Blackrock
@@ -498,7 +502,15 @@ def build(fdr_src, key, parts, pictures="", dungeons=""):
                 continue
             e = re.search(r"encounters=\{(\d+)", m.group(6))
             enc = int(e.group(1)) if e else 0
-            stops.append((kind, floors.index(floor) + 1, round(float(m.group(3)), 4), round(float(m.group(4)), 4), npc, enc, name))
+            x, y = round(float(m.group(3)), 4), round(float(m.group(4)), 4)
+            if name in MOVE.get(key, {}):
+                nx, ny = MOVE[key][name]
+                for _, fl, pts in paths:
+                    for i in range(0, len(pts) - 1, 2):
+                        if fl == floors.index(floor) + 1 and abs(pts[i] - x) < 1e-3 and abs(pts[i + 1] - y) < 1e-3:
+                            pts[i], pts[i + 1] = nx, ny
+                x, y = nx, ny
+            stops.append((kind, floors.index(floor) + 1, x, y, npc, enc, name))
     for kind, floor, x, y, name in HAND.get(key) or []:
         if name not in npcs:
             MISSING.append("%s: %s is not a boss of D.boss.%s" % (key, name, key))

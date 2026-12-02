@@ -303,8 +303,8 @@ BRD = {
     { "boss", 1, 0.5576, 0.6691, 9025, 228 }, -- Lord Roccor
     { "boss", 1, 0.5089, 0.6547, 9031, 230 }, -- Ring of Law
     { "boss", 2, 0.5405, 0.9677, 9024, 231 }, -- Pyromancer Loregrain
-    { "rare", 2, 0.6025, 0.6603, 9041, 233 }, -- Warder Stilgiss & Verek
-    { "boss", 2, 0.3648, 0.833, 9033, 236 }, -- General Angerforge
+    { "rare", 2, 0.5961, 0.6547, 9041, 233 }, -- Warder Stilgiss & Verek
+    { "boss", 2, 0.364, 0.778, 9033, 236 }, -- General Angerforge
     { "boss", 2, 0.3628, 0.6456, 8983, 237 }, -- Golem Lord Argelmach
     { "boss", 2, 0.4775, 0.6574, 9499, 241 }, -- Plugger Spazzring
     { "boss", 2, 0.5132, 0.6735, 9537, 238 }, -- Hurley Blackbreath
@@ -316,7 +316,7 @@ BRD = {
     { "boss", 2, 0.8032, 0.1159, 9938, 244 }, -- Magmus
     { "boss", 2, 0.9165, 0.1145, 9019, 2790 }, -- Emperor Dagran Thaurissan
     { "optional", 2, 0.915, 0.146, 8929, 2789 }, -- Princess Moira Bronzebeard
-    { "rare", 2, 0.619, 0.675, 9476, 0 }, -- Watchman Doomgrip
+    { "rare", 2, 0.6068, 0.6667, 9476, 0 }, -- Watchman Doomgrip
   },
 },
 DME = {
