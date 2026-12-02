@@ -3119,6 +3119,27 @@ test("Make N shows a bar of the batch: the crafts made, then it ends; the game s
     W.Fire("TRADE_SKILL_CLOSE")
     W.now = W.now + n.BAR_GAP + 0.1
     eq(n.Batch(), nil)
+    -- the bags are full: the game stops its batch and the next craft never comes, so the
+    -- button wakes up again instead of saying Crafting for ever
+    n.Craft(rid, 70)
+    W.Fire("UNIT_SPELLCAST_START", "player", "guid", rid)
+    W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", rid)
+    W.Fire("UPDATE_TRADESKILL_CAST_STOPPED")
+    W.now = W.now + 0.5
+    assert(n.Batch(), "the next craft may still start")
+    W.now = W.now + n.BAR_GAP
+    eq(n.Batch(), nil)
+    local a2 = n.StopAction(cs)
+    assert(a2.primary[1] ~= n.L.CRAFT_BUSY and a2.hint ~= n.L.HINT_CRAFTING, "the button is no longer Crafting")
+    eq(a2.counter, nil)
+    -- a cast the game never ends (no success, no failure): over once its time has long passed
+    n.Craft(rid, 70)
+    W.Fire("UNIT_SPELLCAST_START", "player", "guid", rid)
+    n.batch.cast = { from = W.now * 1000, to = W.now * 1000 + 2000 }
+    W.now = W.now + 1
+    assert(n.Batch(), "the cast runs")
+    W.now = W.now + 2 + n.BAR_GAP + 15 + 1
+    eq(n.Batch(), nil)
 end)
 
 test("an item the client had not loaded gets its name once the game sends it", function()
