@@ -992,9 +992,9 @@ end
 -- A boss's level, the skull for a skull boss (the data has 0), and its colour against the player's
 -- level, as the game colours a mob (a skull is always red).
 -- the game's own skull of a boss whose level it does not show (as on the target frame)
-local SKULL = "|TInterface\\TargetingFrame\\UI-TargetingFrame-Skull:13:13|t"
+local SKULL_TAG = "|TInterface\\TargetingFrame\\UI-TargetingFrame-Skull:13:13|t"
 local function bossLevel(b)
-    if b.min <= 0 then return SKULL end
+    if b.min <= 0 then return SKULL_TAG end
     return b.min == b.max and tostring(b.min) or (b.min .. "-" .. b.max)
 end
 local function bossColor(b)
@@ -2118,7 +2118,7 @@ function ns.FillDetail(level)
             elseif portrait then r.pic.tex:SetTexture(nil); portrait(r.pic.tex, bo.display)
             else r.pic.tex:SetTexture(nil) end
             r.num:SetText((icon or portrait) and "" or tostring(bo.n))
-            local level = bo.min <= 0 and SKULL or (bo.min == bo.max and tostring(bo.min) or (bo.min .. "-" .. bo.max))
+            local level = bo.min <= 0 and SKULL_TAG or (bo.min == bo.max and tostring(bo.min) or (bo.min .. "-" .. bo.max))
             local color = bo.min <= 0 and S.BAD or ns.DiffColor(ns.Difficulty(bo.max, ns.level or 1))
             r.name:SetText(bo.name)
             r.sub:SetText(S.Hex(color) .. level .. "|r" .. (bo.rare and "" or (S.DOT .. L.BOSS_N:format(bo.n, bo.of))))
@@ -2506,7 +2506,7 @@ local function mapTip(self)
     GameTooltip:AddLine(stopName(b), S.GOLD[1], S.GOLD[2], S.GOLD[3])
     if b and b.tag ~= "" then GameTooltip:AddLine(b.tag, S.MUTED[1], S.MUTED[2], S.MUTED[3]) end
     if b then
-        local lv = b.min <= 0 and SKULL or (b.min == b.max and tostring(b.min) or (b.min .. "-" .. b.max))
+        local lv = b.min <= 0 and SKULL_TAG or (b.min == b.max and tostring(b.min) or (b.min .. "-" .. b.max))
         local line = L.LEVEL:format(lv)
         if s.n and b.of then line = line .. S.DOT .. L.BOSS_N:format(s.n, b.of) end
         GameTooltip:AddLine(line, S.TEXT[1], S.TEXT[2], S.TEXT[3])
