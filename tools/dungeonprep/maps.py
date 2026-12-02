@@ -75,12 +75,10 @@ BRIDGE = {
 PASSAGE = {
     "ZF1": [((440, 140, 500, 200), [(512, 196), (560, 204), (640, 228)], 30)],
 }
-# a room the drawing got wrong, laid anew (ZF1: Gahz'rilla's pool, a light room with the water in its
-# middle, where the drawing had a dark lake round a platform): (the room's box, a box of plain drawn floor,
-# the pool's box, a box of drawn water)
-ROOM = {
-    "ZF1": [((350, 333, 580, 500), (625, 320, 665, 365), (425, 380, 510, 455), (382, 368, 440, 398))],
-}
+# a room the drawing got wrong, laid anew from the drawing's own floor and water: (the room's box, a box of
+# plain drawn floor, the pool's box, a box of drawn water). A room is better redrawn by Codex (ZF1's
+# Gahz'rilla pool was), so this stays for a quick fix only
+ROOM = {}
 # the name scroll of a floor without one: (drawing it comes from, its box in frame pixels[, how much
 # wider it is drawn, for long floor names])
 BANNER = {
