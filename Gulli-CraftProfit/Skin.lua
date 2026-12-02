@@ -1923,6 +1923,35 @@ function S.SettingGrid(parent, width, opts, cols)
     return g, g.height
 end
 
+-- A card of compact settings from the rows an S.SettingsCard took, section by section.
+-- sections: { { title, rows, hint }, ... }; a row is { label, desc, get, set, icon =, control =,
+-- short =, when =, wide = }: `short` is the name the cell shows (the label then leads its
+-- tooltip), `desc` the tooltip's text. Returns the card, its height and the grid.
+function S.CompactCard(parent, width, sections, cols)
+    local opts = {}
+    for _, sec in ipairs(sections) do
+        if sec[1] then opts[#opts + 1] = { head = sec[1] } end
+        for _, r in ipairs(sec[2]) do
+            local short = r.short
+            if short == "" or short == r[1] then short = nil end
+            local tip = r[2]
+            if short then tip = tip and tip ~= "" and (r[1] .. "\n" .. tip) or r[1] end
+            local hint = sec[3]
+            if hint and hint ~= "" then tip = tip and (tip .. "\n" .. hint) or hint end
+            opts[#opts + 1] = { label = short or r[1], tip = tip, icon = r.icon, when = r.when, wide = r.wide,
+                                control = r.control, get = not r.control and r[3] or nil,
+                                set = not r.control and r[4] or nil, values = r.values, text = r.text,
+                                valueIcon = r.valueIcon, onChange = r.onChange }
+            if r.values then opts[#opts].get, opts[#opts].set, opts[#opts].control = r[3], r[4], nil end
+        end
+    end
+    local card = S.Card(parent)
+    local grid, h = S.SettingGrid(card.body, width - 2 * S.INSET, opts, cols)
+    grid:SetPoint("TOPLEFT")
+    card.grid = grid
+    return card, card:Fit(h), grid
+end
+
 -- Showing state ------------------------------------------------------------------------------
 
 -- A message in the middle of an empty area: a title and a grey line under it.
