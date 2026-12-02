@@ -604,6 +604,11 @@ function ns.Window()
     return frame
 end
 
+-- The Session tab, for the hub's session card.
+function ns.ShowSessionTab()
+    if tabs then tabs:Select(1) end
+end
+
 -- For the tests and the previews.
 function ns.Parts() return panel, frame, tabs, pages end
 

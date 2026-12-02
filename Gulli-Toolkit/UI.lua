@@ -2254,7 +2254,11 @@ local function buildHome()
     open:SetScript("OnClick", function()
         local d = ses.data
         local row = d and d.hero and d.hero.row
-        if row then enter(row) end
+        if not row then return end
+        enter(row)
+        -- the module's own session page, when it has one
+        local fn = row.info and row.info.sessionPage
+        if type(fn) == "function" then ns.CallModule(row, "sessionPage", fn) end
     end)
     open:SetScript("OnEnter", function(self) S.Fill(ses, S.RAISED); sessionTip(self) end)
     open:SetScript("OnLeave", function() S.Fill(ses, S.SURFACE); GameTooltip:Hide() end)
