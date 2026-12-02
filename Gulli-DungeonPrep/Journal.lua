@@ -509,6 +509,11 @@ function ns.CurrentDungeon()
             for _, id in ipairs((m and m.also) or {}) do
                 if floor and id == floor then return d end
             end
+            for _, names in ipairs((m and m.alsoNames) or {}) do
+                for _, n in pairs(names) do
+                    if floorName and n == floorName then return d end
+                end
+            end
             for f, id in ipairs((m and m.maps) or {}) do
                 if floor and id == floor then return d end
                 for _, n in pairs((m.names and m.names[f]) or {}) do

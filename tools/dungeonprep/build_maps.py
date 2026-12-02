@@ -10,6 +10,7 @@ frame); the art in Maps/ has the same frame (tools/dungeonprep/maps.py).
 A new map: a row in MAPS and LABELS, the floor art in tools/dungeonprep/maps/<KEY><n>.jpg, then this
 script and maps.py.
 """
+import os
 import pathlib
 import re
 import sys
@@ -37,14 +38,9 @@ MAPS = {
     "RFD": [("razorfendowns", [300])],
     "ULDA": [("uldaman", [230, 231])],
     "ZF": [("zulfarrak", [219])],
-    "MARA": [("maraudon@both", [280, 281])],
-    "ST": [("sunkentemple", [220])],
-    "BRD": [("blackrockdepths", [242, 243])],
-    "UBRS": [("upperblackrock", [1002295, 1002296, 1002297])],
     "DME": [("diremaul_east", [239, 240])],
     "DMN": [("diremaul_north", [235])],
     "DMW": [("diremaul_west", [236, 237, 238])],
-    "SCHOLO": [("scholomance", [306, 307, 308, 309])],
     # one ForeverDungeonRoutes key with a route per side: "key@side" reads the route "default:<side>"
     "STRATL": [("stratholme@living", [317])],
     "STRATU": [("stratholme@undead", [318])],
@@ -77,15 +73,15 @@ LABELS = {
     "RFD": [(0.58, 0.065, 0.3)],
     "ULDA": [(0.76, 0.11, 0.2), (0.73, 0.11, 0.22)],
     "ZF": [(0.8, 0.88, 0.27)],
-    "MARA": [(0.67, 0.06, 0.17), (0.54, 0.06, 0.2)],
-    "ST": [(0.5, 0.065, 0.25)],
-    "BRD": [(0.53, 0.07, 0.3), (0.29, 0.075, 0.22)],
     "LBRS": [(0.15, 0.08, 0.2)] * 5,
-    "UBRS": [(0.36, 0.41, 0.2), (0.33, 0.59, 0.2), (0.47, 0.64, 0.27)],
+    "SCHOLO": [(0.15, 0.08, 0.2)] * 4,
+    "ST": [(0.15, 0.08, 0.2)] * 2,
+    "UBRS": [(0.15, 0.08, 0.2)] * 4,
+    "MARA": [(0.5, 0.06, 0.25)],
+    "BRD": [(0.5, 0.06, 0.25)],
     "DME": [(0.72, 0.07, 0.28), (0.46, 0.07, 0.28)],
     "DMN": [(0.63, 0.075, 0.28)],
     "DMW": [(0.45, 0.055, 0.2), (0.45, 0.05, 0.2), (0.53, 0.91, 0.28)],
-    "SCHOLO": [(0.5, 0.06, 0.25), (0.74, 0.9, 0.28), (0.42, 0.06, 0.24), (0.36, 0.085, 0.25)],
     "STRATL": [(0.5, 0.075, 0.2)],
     "STRATU": [(0.24, 0.84, 0.22)],
     "EXCAVATION": [(0.5, 0.11, 0.27)],  # outdoor
@@ -164,6 +160,111 @@ OWN = {
                        "Mother Smolderweb": 270, "Urok Doomhowl": 271, "Quartermaster Zigris": 272,
                        "Gizrul the Slavener": 273, "Halycon": 274, "Overlord Wyrmthalak": 275},
     },
+    # Atlas' maps (owner's request of 2026-12-02): the numbers are AtlasLoot's AtlasMapBossID, the
+    # letters the passages between the parts; a way may come back to a part it left.
+    "SCHOLO": {
+        "game": [("scholomance", [306, 307, 308, 309])],
+        "paths": [
+            (1, [(255, 158), (200, 180), (147, 66), (125, 173), (40, 173)]),
+            (2, [(290, 115), (350, 100), (419, 78)]),
+            (1, [(40, 173), (72, 225), (133, 231), (155, 250), (97, 365), (97, 392), (206, 237)]),
+            (3, [(181, 365), (232, 290), (302, 363), (233, 443), (345, 363)]),
+            (4, [(355, 363), (386, 429), (465, 363), (388, 270), (395, 363)]),
+        ],
+        "stops": [
+            ("optional", 1, 147, 66, "Kirtonos the Herald"), ("boss", 2, 419, 78, "Jandice Barov"),
+            ("boss", 1, 72, 225, "Rattlegore"), ("boss", 1, 133, 231, "Marduk Blackpool"), ("boss", 1, 155, 250, "Vectus"),
+            ("boss", 1, 97, 392, "Ras Frostwhisper"), ("optional", 1, 97, 365, "Kormok"),
+            ("boss", 3, 232, 290, "Lorekeeper Polkelt"), ("boss", 3, 302, 363, "Doctor Theolen Krastinov"),
+            ("boss", 3, 233, 443, "Instructor Malicia"), ("boss", 4, 386, 429, "The Ravenian"),
+            ("boss", 4, 465, 363, "Lord Alexi Barov"), ("boss", 4, 388, 270, "Lady Illucia Barov"),
+            ("boss", 4, 395, 363, "Darkmaster Gandling"),
+        ],
+        "encounters": {"Kirtonos the Herald": 2805, "Jandice Barov": 2804, "Rattlegore": 2811, "Marduk Blackpool": 2809,
+                       "Vectus": 2813, "Ras Frostwhisper": 2810, "Kormok": 3055, "Lorekeeper Polkelt": 2808,
+                       "Doctor Theolen Krastinov": 2802, "Instructor Malicia": 2803, "The Ravenian": 2812,
+                       "Lord Alexi Barov": 2807, "Lady Illucia Barov": 2806, "Darkmaster Gandling": 2801},
+    },
+    "ST": {
+        "game": [("sunkentemple", [220])],
+        "paths": [
+            (1, [(307, 12), (285, 40)]),
+            (2, [(75, 218), (100, 300), (117, 355)]),
+            (1, [(285, 40), (258, 152), (459, 152), (172, 152), (316, 303), (316, 152), (407, 303)]),
+        ],
+        "stops": [
+            ("boss", 1, 258, 152, "Gasher"), ("optional", 2, 117, 355, "Atal'alarion"),
+            ("boss", 1, 459, 152, "Jammal'an the Prophet"), ("optional", 1, 172, 152, "Avatar of Hakkar"),
+            ("boss", 1, 316, 303, "Hazzas and Morphaz"), ("boss", 1, 316, 152, "Dreamscythe and Weaver"),
+            ("boss", 1, 407, 303, "Shade of Eranikus"),
+        ],
+        "encounters": {"Atal'alarion": 2814, "Jammal'an the Prophet": 488, "Dreamscythe and Weaver": 486,
+                       "Hazzas and Morphaz": 491, "Avatar of Hakkar": 492, "Shade of Eranikus": 493},
+    },
+    "UBRS": {
+        "game": [("upperblackrock", [1002295, 1002296, 1002297])],
+        # ForeverDungeonRoutes rebuilt the spire's floors itself, on the frame of the game's spire maps
+        "boxes": {1002295: 250, 1002296: 250, 1002297: 250},
+        # the first part has no boss: its way in and the passage to the next part, where
+        # ForeverDungeonRoutes' first floor starts and leaves
+        "anchors": [(1, 12, 190, 1002295, 0.3711, 0.2972), (1, 62, 40, 1002295, 0.302, 0.215)],
+        "paths": [
+            (1, [(12, 190), (60, 190), (110, 150), (80, 90), (62, 40)]),
+            (2, [(45, 268), (45, 325), (120, 400), (75, 420), (22, 410)]),
+            (3, [(215, 190), (257, 102), (303, 102), (410, 102), (410, 165), (470, 210)]),
+            (4, [(385, 410), (475, 348), (462, 375), (300, 420), (190, 437)]),
+        ],
+        "stops": [
+            ("boss", 2, 45, 325, "Pyroguard Emberseer"), ("optional", 2, 120, 400, "Solakar Flamewreath"),
+            ("optional", 3, 257, 102, "Goraluk Anvilcrack"), ("rare", 3, 303, 102, "Jed Runewatcher"),
+            ("boss", 3, 410, 102, "Warchief Rend Blackhand"), ("boss", 4, 475, 348, "The Beast"),
+            ("optional", 4, 462, 375, "Lord Valthalak"), ("boss", 4, 190, 437, "General Drakkisath"),
+        ],
+        "encounters": {"Pyroguard Emberseer": 3062, "Warchief Rend Blackhand": 3063, "The Beast": 3068,
+                       "Lord Valthalak": 3070, "General Drakkisath": 3069},
+    },
+    "MARA": {
+        "game": [("maraudon@both", [280, 281])],
+        "paths": [
+            (1, [(378, 62), (285, 22), (205, 72), (240, 158), (298, 160), (185, 182), (200, 287), (284, 306),
+                 (328, 377), (252, 416), (190, 432)]),
+        ],
+        "stops": [
+            ("boss", 1, 285, 22, "Noxxion"), ("boss", 1, 205, 72, "Razorlash"), ("rare", 1, 240, 158, "Meshlok the Harvester"),
+            ("boss", 1, 298, 160, "Lord Vyletongue"), ("boss", 1, 185, 182, "Celebras the Cursed"),
+            ("boss", 1, 284, 306, "Landslide"), ("boss", 1, 328, 377, "Tinkerer Gizlock"), ("boss", 1, 252, 416, "Rotgrip"),
+            ("boss", 1, 190, 432, "Princess Theradras"),
+        ],
+        "encounters": {"Noxxion": 422, "Razorlash": 423, "Lord Vyletongue": 424, "Celebras the Cursed": 425,
+                       "Landslide": 426, "Princess Theradras": 429, "Rotgrip": 428, "Tinkerer Gizlock": 427},
+    },
+    "BRD": {
+        "game": [("blackrockdepths", [242, 243])],
+        "paths": [
+            (1, [(125, 420), (197, 487), (211, 366), (248, 366), (222, 352), (240, 390), (127, 332), (118, 257),
+                 (49, 319), (209, 262), (244, 246), (283, 278), (288, 224), (232, 200), (202, 148), (230, 98),
+                 (387, 52), (453, 52)]),
+        ],
+        "stops": [
+            ("boss", 1, 197, 487, "High Interrogator Gerstahn"), ("boss", 1, 211, 366, "Anub'shiah"),
+            ("boss", 1, 248, 366, "Lord Roccor"), ("boss", 1, 222, 352, "Houndmaster Grebmar"),
+            ("boss", 1, 240, 390, "Pyromancer Loregrain"), ("boss", 1, 127, 332, "General Angerforge"),
+            ("boss", 1, 118, 257, "Golem Lord Argelmach"), ("boss", 1, 49, 319, "Bael'Gar"),
+            ("boss", 1, 200, 262, "Plugger Spazzring"), ("boss", 1, 218, 262, "Hurley Blackbreath"),
+            ("boss", 1, 209, 250, "Phalanx"), ("optional", 1, 209, 275, "Ribbly Screwspigot"),
+            ("boss", 1, 244, 246, "Lord Incendius"), ("rare", 1, 283, 278, "Warder Stilgiss and Verek"),
+            ("rare", 1, 295, 292, "Watchman Doomgrip"), ("boss", 1, 288, 224, "Fineous Darkvire"),
+            ("boss", 1, 232, 200, "Ambassador Flamelash"), ("rare", 1, 202, 148, "Panzor the Invincible"),
+            ("boss", 1, 230, 98, "The Seven"), ("boss", 1, 387, 52, "Magmus"),
+            ("boss", 1, 453, 52, "Emperor Dagran Thaurissan"), ("optional", 1, 453, 70, "Princess Moira Bronzebeard"),
+        ],
+        "encounters": {"Bael'Gar": 235, "Lord Incendius": 232, "Fineous Darkvire": 234, "High Interrogator Gerstahn": 227,
+                       "Houndmaster Grebmar": 229, "Lord Roccor": 228, "Anub'shiah": 230, "Pyromancer Loregrain": 231,
+                       "Warder Stilgiss and Verek": 233, "General Angerforge": 236, "Golem Lord Argelmach": 237,
+                       "Plugger Spazzring": 241, "Hurley Blackbreath": 238, "Phalanx": 239, "Ribbly Screwspigot": 240,
+                       "Ambassador Flamelash": 242, "The Seven": 243, "Magmus": 244, "Emperor Dagran Thaurissan": 2790,
+                       "Princess Moira Bronzebeard": 2789},
+    },
 }
 
 
@@ -202,6 +303,10 @@ def geo(key, o, fdr_src):
         # the inverse of ns.WorldToFloor
         wy, wx = box[4] - g[1] * (box[4] - box[3]), box[2] - g[2] * (box[2] - box[1])
         rows.append((fl, x, y, wx, wy))
+    for fl, x, y, ui, gx, gy in o.get("anchors", []):
+        box = boxes[o.get("boxes", {}).get(ui, ui)]
+        inst = int(box[0])
+        rows.append((fl, x, y, box[2] - gy * (box[2] - box[1]), box[4] - gx * (box[4] - box[3])))
     nparts = len(OVERVIEWS[key][1])
     parts = sorted({r[0] for r in rows})
     if not rows or len(parts) < nparts:
@@ -227,6 +332,8 @@ def geo(key, o, fdr_src):
             r = [0.0] * 6; r[j] = lam; a.append(r); b.append(lam * c)
         m = np.linalg.lstsq(np.array(a), np.array(b), rcond=None)[0]
         for _, x, y, wx, wy in pts:
+            if os.environ.get("GEO_DEBUG"):
+                print("  %s %d: %.0f, %.0f at %d, %d" % (key, fl, m[0] * wx * k + m[1] * wy * k + m[2] - x, m[3] * wx * k + m[4] * wy * k + m[5] - y, x, y))
             worst = max(worst, abs(m[0] * wx * k + m[1] * wy * k + m[2] - x), abs(m[3] * wx * k + m[4] * wy * k + m[5] - y))
         # then the overview's pixel to the frame, as wowpeek.spot does
         s, ox, oy = scale(key, fl)
@@ -238,14 +345,24 @@ def geo(key, o, fdr_src):
     return out
 
 
-def own(key, o, fdr_src):
+def own(key, o, fdr_src, pictures=""):
     from wowpeek import spot
     npcs = journal_npcs(key)
-    floors = len(o["paths"])
+    floors = len({fl for fl, _ in o["paths"]})
     lines = ["%s = {" % key, "  floors = %d," % floors, "  maps = %s," % lua_list([0] * floors),
-             "  also = %s," % lua_list(o["also"]),
              "  geo = { %s }," % ", ".join("{ %d, %s }" % (g[0], ", ".join("%.6g" % v for v in g[1:])) for g in geo(key, o, fdr_src)),
-             "  labels = { %s }," % ", ".join(lua_list(xy) for xy in LABELS[key]), "  paths = {"]
+             "  labels = { %s }," % ", ".join(lua_list(xy) for xy in LABELS[key])]
+    # the game's maps of the instance and their names: only ns.CurrentDungeon reads them, to name the wing
+    also = o.get("also") or [f for _, part in o["game"] for f in part]
+    lines.insert(3, "  also = {%s}," % ",".join(str(f) for f in also))
+    if pictures and any(f >= GAME_MAPS for f in also):
+        rows = [floor_names(pictures, f) for f in also if f >= GAME_MAPS]
+        lines.insert(4, "  alsoNames = { %s }," % ", ".join(
+            "{ %s }" % ", ".join("%s = %s" % (c, lua_str(n[c])) for c, _ in LANGS) for n in rows))
+    if floors == 1:
+        names = {k: n for k, _, n, _, _ in DUNGEONS}
+        lines.append("  title = %s," % lua_str(WING_NAMES.get(key) or names[key]))
+    lines.append("  paths = {")
     for fl, pts in o["paths"]:
         lines.append("    { true, %d, %s }," % (fl, lua_list([c for x, y in pts for c in spot(key, fl, x, y)])))
     lines += ["  },", "  stops = {"]
@@ -409,7 +526,7 @@ def main():
     for key, parts in MAPS.items():
         out += build(src, key, parts, pictures, dungeons)
     for key, o in OWN.items():
-        out += own(key, o, src)
+        out += own(key, o, src, pictures)
     out.append("}")
     if MISSING:
         sys.exit("\n".join(MISSING) + "\n(add them to ALIASES or SKIP)")

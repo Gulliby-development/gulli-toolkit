@@ -29,21 +29,36 @@ OUT = (1536, 1024)   # Codex's size, the same framing as the input
 FIT = (1100, 700)    # a level fills at most this much of the input
 SHEET = (36, 26, 17)
 # dungeon -> its overview and the parts of it that are our floors, in our floor order (the way a
-# group walks): x0, y0, x1, y1 in the overview's pixels
+# group walks): x0, y0, x1, y1 in the overview's pixels, and the boxes inside it that belong to
+# another part. Lower Blackrock Spire is WowPeek's overview, the others Atlas' maps (laytya/Atlas,
+# given by the owner on 2026-12-02), whose numbers are AtlasLoot's AtlasMapBossID too.
 OVERVIEWS = {
     "LBRS": ("wowpeek-lbrs.png", [(148, 98, 450, 264), (453, 90, 567, 210), (453, 250, 567, 332),
                                   (333, 341, 574, 510), (148, 281, 367, 470)]),
+    "SCHOLO": ("atlas-scholo.png", [(25, 45, 272, 445, [(222, 330, 272, 445)]), (282, 55, 440, 138),
+                                    (172, 258, 350, 472, [(172, 258, 240, 292)]), (350, 255, 488, 460)]),
+    "ST": ("atlas-st.png", [(128, 5, 502, 345, [(128, 252, 215, 345)]), (30, 188, 215, 475, [(128, 188, 215, 250)])]),
+    "UBRS": ("atlas-ubrs.png", [(5, 8, 192, 218), (8, 222, 142, 442), (205, 15, 502, 218), (145, 228, 502, 505)]),
+    "MARA": ("atlas-mara.png", [(95, 5, 452, 505, [(95, 478, 140, 505)])]),
+    "BRD": ("atlas-brd.png", [(22, 8, 482, 505, [(22, 470, 120, 505), (380, 330, 482, 505)])]),
 }
-LIGHT = 60       # the overview's floors are lighter than its background
+LIGHT = 60       # the overview's floors are lighter than its background (WowPeek's, by luminance)
+ATLAS_LIGHT = 50  # Atlas' floors, by their brightest channel (its lava is red, its stone green or blue)
 GROW = 26        # frame pixels round the level's outline that still count as the level
 FLOOR = 50       # the drawing's floors are lighter than this
 
 
 def scale(key, part):
-    x0, y0, x1, y1 = OVERVIEWS[key][1][part - 1]
+    x0, y0, x1, y1 = OVERVIEWS[key][1][part - 1][:4]
     w, h = x1 - x0, y1 - y0
     s = min(FIT[0] / w, FIT[1] / h)
     return s, (OUT[0] - round(w * s)) // 2, (OUT[1] - round(h * s)) // 2
+
+
+def blanks(key, part):
+    """the boxes of a part's box that belong to a neighbouring part, relative to the part's box"""
+    p = OVERVIEWS[key][1][part - 1]
+    return [(x0 - p[0], y0 - p[1], x1 - p[0], y1 - p[1]) for x0, y0, x1, y1 in (p[4] if len(p) > 4 else [])]
 
 
 def spot(key, part, x, y):
@@ -56,9 +71,13 @@ def spot(key, part, x, y):
 def inputs(key, folder):
     folder.mkdir(parents=True, exist_ok=True)
     im = Image.open(SRC / OVERVIEWS[key][0]).convert("RGB")
-    for n, box in enumerate(OVERVIEWS[key][1], 1):
+    for n, part in enumerate(OVERVIEWS[key][1], 1):
+        box = part[:4]
         s, ox, oy = scale(key, n)
         c = im.crop(box)
+        # a neighbouring part that reaches into this one's box is left out
+        for e in blanks(key, n):
+            c.paste(SHEET, e)
         c = c.resize((round(c.width * s), round(c.height * s)), Image.LANCZOS)
         cv = Image.new("RGB", OUT, SHEET)
         cv.paste(c, (ox, oy))
@@ -68,8 +87,17 @@ def inputs(key, folder):
 def outline(key, n, grow=GROW):
     """the level's shape in the overview, in frame pixels, grown by `grow`"""
     s, ox, oy = scale(key, n)
-    im = np.asarray(Image.open(SRC / OVERVIEWS[key][0]).convert("L").crop(OVERVIEWS[key][1][n - 1]), np.float32)
-    m = nd.binary_closing(im > LIGHT, iterations=2)
+    src = Image.open(SRC / OVERVIEWS[key][0]).convert("RGB").crop(OVERVIEWS[key][1][n - 1][:4])
+    if key == "BRD":
+        # its background glows orange at the bottom right: luminance there
+        im, light = np.asarray(src.convert("L"), np.float32), 58
+    elif OVERVIEWS[key][0].startswith("atlas-"):
+        im, light = np.asarray(src, np.float32).max(axis=2), ATLAS_LIGHT
+    else:
+        im, light = np.asarray(src.convert("L"), np.float32), LIGHT
+    for x0, y0, x1, y1 in blanks(key, n):
+        im[y0:y1, x0:x1] = 0
+    m = nd.binary_closing(im > light, iterations=3)
     lab, k = nd.label(m)
     sizes = nd.sum(m, lab, range(1, k + 1))
     m = np.isin(lab, [i + 1 for i, v in enumerate(sizes) if v > 120])
