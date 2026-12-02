@@ -2419,7 +2419,8 @@ S.craftsmanswrit = { default = { spec = wrSpec(), open = wrOpen(1) },
     writs = { spec = wrSpec(), open = wrOpen(3) },
     history = { spec = wrSpec(), open = wrOpen(4) },
     settings = { spec = wrSpec(), open = wrOpen(5) },
-    settings_ru = { spec = wrSpec("ruRU"), open = wrOpen(5) } }
+    settings_ru = { spec = wrSpec("ruRU"), open = wrOpen(5) },
+    settings_de = { spec = wrSpec("deDE"), open = wrOpen(5) } }
 
 -- Treasury: a tailor and enchanter, Friendly with the trade camp. The fake client names a recipe
 -- "Spell<id>"; the names of tools/preview/.cache/treasury-names.lua show when that file is there.
