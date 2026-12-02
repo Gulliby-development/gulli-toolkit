@@ -671,7 +671,7 @@ end)
 
 test("a long plan is calculated over several frames, with its share for the bar", function()
     local prices = {}
-    Fake({ rep = { 5, 3000 }, db = { days = 13, goal = 7, sealed = true, live = false }, prices = prices })
+    Fake({ rep = { 5, 3000 }, db = { days = 13, goal = 7, sealed = true, sealedOff = true, live = false }, prices = prices })
     local ns = Load()
     for id, d in pairs(ns.WRITS) do prices[id] = 20000 + id % 97 * 1000; prices[d[4]] = 5000 + d[4] % 53 * 2000 end
     -- the game's frame clock: each look at it is a millisecond later
@@ -1094,6 +1094,18 @@ test("the mailbox is a stage only with Gulli Mail there; without it the route le
     eq((ns.GuideStage()), "route")
     ns.StopGuide()
     GulliMail = nil
+end)
+
+test("Sealed Writs in the plan start off, and an older save moves once", function()
+    Fake({ rep = { 5, 8925 } })
+    local ns = Load()
+    eq(ns.db.sealed, false, "a new save")
+    Fake({ rep = { 5, 8925 }, db = { sealed = true } })
+    ns = Load()
+    eq(ns.db.sealed, false, "an older save moves")
+    Fake({ rep = { 5, 8925 }, db = { sealed = true, sealedOff = true } })
+    ns = Load()
+    eq(ns.db.sealed, true, "the player's later choice stays")
 end)
 
 W.finish()
