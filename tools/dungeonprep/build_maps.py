@@ -64,6 +64,12 @@ MAPS = {
 DOORS = {
     "MARA": [(1, 0.7666, 0.6559)],
 }
+# where a map's way in really is, when ForeverDungeonRoutes starts its route elsewhere: { floor, x, y },
+# laid in front of the first main way (owner, 2026-12-02: the Excavation Site is entered from the north,
+# above the lake)
+ENTRY = {
+    "EXCAVATION": (1, 0.6978, 0.2194),
+}
 LABELS = {
     "DM": [(0.5243, 0.0808, 0.19), (0.87, 0.9, 0.17)],
     "RFC": [(0.32, 0.098, 0.24)],
@@ -91,7 +97,7 @@ LABELS = {
     "DMW": [(0.45, 0.055, 0.2), (0.45, 0.05, 0.2), (0.53, 0.91, 0.28)],
     "STRATL": [(0.5, 0.075, 0.2)],
     "STRATU": [(0.24, 0.84, 0.22)],
-    "EXCAVATION": [(0.5, 0.11, 0.27)],  # outdoor
+    "EXCAVATION": [(0.5, 0.104, 0.27)],  # outdoor
     "DALARAN": [(0.5, 0.11, 0.27), (0.29, 0.13, 0.27)],  # the first outdoor
     "DROWNED": [(0.5, 0.11, 0.27), (0.75, 0.1, 0.27)],
     "KROLDOK": [(0.5, 0.11, 0.27)],  # outdoor
@@ -554,6 +560,10 @@ def build(fdr_src, key, parts, pictures="", dungeons=""):
             n = floor_names(pictures, f) if f >= GAME_MAPS else None
             rows.append("{ %s }" % ", ".join("%s = %s" % (c, lua_str(n[c])) for c, _ in LANGS) if n else "false")
         lines.append("  names = { %s }," % ", ".join(rows))
+    if key in ENTRY:
+        fl, x, y = ENTRY[key]
+        i = next(i for i, p in enumerate(paths) if p[0] == "main")
+        paths[i] = (paths[i][0], paths[i][1], [x, y] + list(paths[i][2]))
     lines.append("  paths = {")
     for kind, fl, pts in paths:
         lines.append('    { %s, %d, %s },' % ("true" if kind == "main" else "false", fl, lua_list(pts)))
