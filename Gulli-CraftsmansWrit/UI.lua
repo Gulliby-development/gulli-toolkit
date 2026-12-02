@@ -533,7 +533,10 @@ local function refreshFooter()
         leadBtn:SetEnabled(ns.Guiding() or n > 0)
         local t = ns.Today()
         local i, of = ns.GuideStep()
-        if i then frame.footer:SetStatus(L.LEAD_STEP:format(i, of), S.GOOD)
+        local stage, info = ns.GuideStage()
+        if stage == "mail" then frame.footer:SetStatus(L.TR_MAIL, S.WARN)
+        elseif stage == "accept" then frame.footer:SetStatus(L.TR_ACCEPT:format(info.done, info.of), S.WARN)
+        elseif i then frame.footer:SetStatus(L.LEAD_STEP:format(i, of), S.GOOD)
         elseif t.lead > 0 and t.short == 0 then frame.footer:SetStatus(L.LEAD_READY:format(t.lead, t.leadRep), S.GOOD)
         else
             frame.footer:SetStatus(t.ready > 0 and L.READY_LINE:format(t.ready, t.readyRep) or L.TODAY_HOW,
@@ -1000,7 +1003,89 @@ S.SideAdd({ key = "CraftsmansWrit", order = 15, title = function() return L.TITL
 -- ---------- the tracker on the screen ----------
 
 local TW, T_HEAD, T_ROW, T_NOTE, T_MORE = 340, 28, 44, 16, 20
+local T_STAGES, T_ACT = 22, 38
+local STAGES = { "mail", "accept", "route" }
+local STAGE_ICON = { mail = "Interface\\Icons\\INV_Letter_15", accept = "Interface\\Icons\\INV_Scroll_03" }
 local tracker
+
+-- The accept step's click must use an item, which only a secure button may do. One secure button
+-- on UIParent lies over the tracker's own button while the step shows, out of combat: it uses the
+-- next writ, and the quest the game then shows is taken (ns.OnQuestDetail). It hides when a
+-- fight starts, and its place and item change only out of combat.
+local acceptBtn
+local function inCombat() return InCombatLockdown and InCombatLockdown() end
+local function buildAccept()
+    acceptBtn = CreateFrame("Button", "GulliCraftsmansWritAccept", UIParent, "SecureActionButtonTemplate")
+    acceptBtn:SetFrameStrata("HIGH")
+    acceptBtn:RegisterForClicks("AnyUp", "AnyDown")
+    acceptBtn:SetAttribute("type", "item")
+    acceptBtn:SetScript("PostClick", function(_, _, down)
+        if down then return end
+        ns.AcceptArmed()
+    end)
+    acceptBtn:SetScript("OnEvent", function(self) self:Hide() end)
+    acceptBtn:RegisterEvent("PLAYER_REGEN_DISABLED")
+    acceptBtn:Hide()
+end
+-- Puts the secure button over `over` for the writ `w`, or takes it away (w nil).
+local function placeAccept(over, w)
+    if inCombat() then return end
+    if not w or not over then
+        if acceptBtn then acceptBtn:Hide() end
+        return
+    end
+    if not acceptBtn then buildAccept() end
+    local x, y = over:GetCenter()
+    local sc, ui = over:GetEffectiveScale(), UIParent:GetEffectiveScale()
+    if type(x) ~= "number" or type(y) ~= "number" then acceptBtn:Hide() return end
+    if type(sc) == "number" and type(ui) == "number" and ui > 0 then
+        acceptBtn:SetScale(sc / ui) -- the same scale as the tracker, so GetCenter's numbers fit
+    end
+    acceptBtn:ClearAllPoints()
+    acceptBtn:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x, y)
+    acceptBtn:SetSize(over:GetWidth(), over:GetHeight())
+    acceptBtn:SetAttribute("item", "item:" .. w.id)
+    acceptBtn.writ = w
+    acceptBtn:Show()
+end
+function ns.AcceptButton() return acceptBtn end
+
+-- The line of the three stages, the one the guide is at in the accent colour and in brackets.
+function ns.StagesText(stage)
+    local at
+    for i, k in ipairs(STAGES) do if k == stage then at = i end end
+    local parts = {}
+    for i, k in ipairs(STAGES) do
+        local name = L["STG_" .. k:upper()]
+        if i == at then parts[#parts + 1] = S.Hex(S.Accent()) .. "[" .. i .. ". " .. name .. "]|r"
+        elseif at and i < at then parts[#parts + 1] = S.Hex(S.GOOD) .. i .. ". " .. name .. "|r"
+        else parts[#parts + 1] = S.Hex(S.FAINT) .. i .. ". " .. name .. "|r" end
+    end
+    return table.concat(parts, "  »  "), at
+end
+
+-- What the tracker's stage block shows before the route: { stage, title, sub, icon, button,
+-- act = "mail"|"accept", writ }, or nil on the route.
+function ns.StageView()
+    local stage, info = ns.GuideStage()
+    if not stage or stage == "route" then return nil end
+    local v = { stage = stage, icon = STAGE_ICON[stage] }
+    if stage == "mail" then
+        v.title = L.TR_MAIL
+        if ns.CanTakeMail() then
+            v.sub = L.TR_MAIL_SUB:format(info.writs, info.items)
+            v.button, v.act = L.TR_MAIL_BTN, "mail"
+        else
+            v.sub = L.TR_MAIL_GO
+        end
+    else
+        v.title = L.TR_ACCEPT:format(info.done, info.of)
+        v.sub = info.full and L.TR_LOG_FULL or L.TR_ACCEPT_SUB:format(ns.WritName(info.next))
+        v.icon = ns.ItemIcon(info.next.id)
+        v.button, v.act, v.writ = L.TR_ACCEPT_BTN, "accept", info.next
+    end
+    return v
+end
 
 function ns.PlaceTracker()
     if not tracker then return end
@@ -1086,8 +1171,40 @@ local function buildTracker()
     tracker.empty:SetPoint("RIGHT", -10, 0)
     tracker.empty:SetJustifyH("LEFT")
     tracker.empty:SetText(L.TR_EMPTY)
+    -- the stages before the route: a line of the three, what to do now, its button and Skip
+    tracker.stages = S.Text(tracker, 12)
+    tracker.stages:SetPoint("TOPLEFT", 10, -T_HEAD - 5)
+    tracker.stages:SetPoint("RIGHT", -10, 0)
+    tracker.stages:SetJustifyH("LEFT")
+    tracker.stages:SetWordWrap(false)
+    local sb = CreateFrame("Frame", nil, tracker)
+    sb:SetPoint("TOPLEFT", 1, -T_HEAD - T_STAGES)
+    sb:SetPoint("TOPRIGHT", -1, -T_HEAD - T_STAGES)
+    sb.icon = S.IconBox(sb, 24)
+    sb.icon:SetPoint("TOPLEFT", 8, -8)
+    sb.title = S.Text(sb, 12, S.GOLD)
+    sb.title:SetPoint("TOPLEFT", 40, -6)
+    sb.title:SetPoint("RIGHT", -8, 0)
+    sb.title:SetJustifyH("LEFT")
+    sb.title:SetWordWrap(false)
+    sb.sub = S.Text(sb, 12, S.MUTED)
+    sb.sub:SetPoint("TOPLEFT", 40, -22)
+    sb.sub:SetPoint("RIGHT", -8, 0)
+    sb.sub:SetJustifyH("LEFT")
+    sb.sub:SetWordWrap(false)
+    sb.skip = S.Ghost(S.FitButton(sb, L.TR_SKIP, 28, 60))
+    sb.skip:SetPoint("TOPRIGHT", -8, -T_ROW - 2)
+    sb.skip:SetScript("OnClick", function() if sb.view then ns.SkipStage(sb.view.stage) end end)
+    sb.act = S.Primary(S.Button(sb, 1, 28))
+    sb.act:SetPoint("TOPLEFT", 8, -T_ROW - 2)
+    sb.act:SetPoint("RIGHT", sb.skip, "LEFT", -6, 0)
+    sb.act:SetScript("OnClick", function()
+        if sb.view and sb.view.act == "mail" then ns.TakeMail(); ns.RefreshTracker() end
+    end)
+    tracker.stage = sb
     tracker.rows = {}
     for i = 1, ns.TRACK_MAX do tracker.rows[i] = trackerRow(tracker) end
+    tracker:HookScript("OnHide", function() placeAccept(nil) end)
     tracker.more = S.Text(tracker, 12, S.FAINT)
     tracker.more:SetPoint("LEFT", 10, 0)
     tracker.more:SetPoint("RIGHT", -10, 0)
@@ -1109,6 +1226,7 @@ function ns.RefreshTracker()
     local moving = ns.movingTracker
     if not ((ns.Guiding() and not ns.paused) or moving) then
         if tracker then tracker:SetMoving(false); tracker:Hide() end
+        placeAccept(nil)
         return
     end
     if not tracker then buildTracker() end
@@ -1117,9 +1235,27 @@ function ns.RefreshTracker()
     if ns.Guiding() then items, more = ns.TrackerItems() end
     local info = ns.PinCardInfo and ns.PinCardInfo()
     local step, of = ns.GuideStep()
-    tracker.title:SetText(step and L.TR_STEP:format(step, of)
+    local view = ns.Guiding() and ns.StageView() or nil
+    local stagesText, at = ns.StagesText(view and view.stage or "route")
+    tracker.title:SetText(view and L.TR_STAGE:format(at, #STAGES) or (step and L.TR_STEP:format(step, of))
         or (info and L.TR_PIN:format(info.title, info.done, info.of)) or L.TR_TITLE)
     local y = T_HEAD + 2
+    local sb = tracker.stage
+    sb.view = view
+    sb:SetShown(view ~= nil)
+    tracker.stages:SetShown(view ~= nil)
+    if view then
+        tracker.stages:SetText(stagesText)
+        sb.icon:SetIcon(view.icon)
+        sb.title:SetText(view.title)
+        sb.sub:SetText(view.sub)
+        sb.act:SetShown(view.button ~= nil)
+        sb.skip:SetShown(true)
+        if view.button then sb.act:SetText(view.button) end
+        local h = T_ROW + T_ACT
+        sb:SetHeight(h)
+        y = T_HEAD + T_STAGES + h
+    end
     for i, r in ipairs(tracker.rows) do
         local it = items[i]
         r.item = it
@@ -1149,10 +1285,11 @@ function ns.RefreshTracker()
         tracker.more:SetText(L.TR_MORE:format(more))
         y = y + T_MORE
     end
-    tracker.empty:SetShown(#items == 0)
-    tracker:SetHeight(#items > 0 and (y + 4) or (T_HEAD + 40))
+    tracker.empty:SetShown(#items == 0 and not view)
+    tracker:SetHeight((#items > 0 or view) and (y + 4) or (T_HEAD + 40))
     tracker:SetMoving(moving and not (InCombatLockdown and InCombatLockdown()))
     tracker:Show()
+    placeAccept(sb.act, view and view.act == "accept" and not moving and view.writ or nil)
 end
 
 function ns.TrackerFrame()
