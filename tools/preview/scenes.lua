@@ -703,7 +703,7 @@ local function choresChars(W)
             cdProf = { CD_TRANSMUTE = "Alchemy", CD_LEGIONITE = "Alchemy" },
             profs = { { name = "Alchemy", icon = "Interface\\Icons\\Trade_Alchemy", skill = 300, cap = 300 },
                       { name = "Herbalism", icon = "Interface\\Icons\\Spell_Nature_NatureTouchGrow", skill = 300, cap = 300 } } },
-    } }
+    }, hidden = { ["Bankie-Realm"] = true } }
 end
 local function choresTab(i)
     return function(ns) ns.Toggle(); ns.ReadMail(); ns.Tabs():Select(i) end

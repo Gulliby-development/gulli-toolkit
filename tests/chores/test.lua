@@ -139,7 +139,7 @@ test("login prints what waits on the other characters", function()
     eq(#feed, 1)
 end)
 
-test("the list puts this character first and forget removes another one", function()
+test("the list puts this character first and a hidden one stays to show again", function()
     Fake({ name = "Me", level = 10, db = { chars = {
         ["Alt-Realm"] = { name = "Alt", level = 50, t = 1000, cooldowns = {} },
     } } })
@@ -149,8 +149,12 @@ test("the list puts this character first and forget removes another one", functi
     eq(list[1].key, "Me-Realm")
     eq(list[2].key, "Alt-Realm")
     ns.Toggle()
-    ns.Forget("Alt-Realm")
+    eq(ns.Forget, nil, "no way to lose a character for good")
+    ns.SetHidden("Alt-Realm", true)
     eq(#ns.Chars(), 1)
+    eq(ns.Chars(true)[2].hidden, true, "a hidden one stays in the full list")
+    ns.SetHidden("Alt-Realm", false)
+    eq(#ns.Chars(), 2)
 end)
 
 test("time spans read in days, hours and minutes", function()
