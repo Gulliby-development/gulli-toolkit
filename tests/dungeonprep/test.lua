@@ -2728,6 +2728,64 @@ test("where am I: the Map tab draws the arrow on the shown floor and stops measu
     assert(not ns.loc.on, "the page hid: measuring stops")
 end)
 
+test("the dungeon map in the world map: off by default, on M inside a dungeon, the game's map back", function()
+    local W = Fake({ level = 20, instance = "party" })
+    GetInstanceInfo = function() return "The Deadmines" end
+    local ns = Load()
+    journal(ns)
+    local mapID, hidden = 291, 0
+    WorldMapFrame = W.stub()
+    rawset(WorldMapFrame, "GetMapID", function() return mapID end)
+    rawset(WorldMapFrame, "ScrollContainer", W.stub())
+    local opened = 0
+    OpenWorldMap = function() opened = opened + 1 end
+    HideUIPanel = function() hidden = hidden + 1 end
+    eq(ns.Get("worldMap"), false, "off by default (alpha)")
+    local before = #W.frames
+    W.Fire("PLAYER_ENTERING_WORLD")
+    eq(#W.frames, before, "off: nothing is built on the world map")
+    ns.Set("worldMap", true)
+    ns.HookWorldMap()
+    local poll = W.frames[#W.frames]
+    local function open() poll:GetScript("OnShow")(poll); poll:GetScript("OnUpdate")(poll, 1) end
+    open()
+    eq(ns.WorldMapShown(), "DM", "M inside the dungeon shows our map")
+    local page = ns.MapPage()
+    assert(page:IsShown() and page.gameMap:IsShown(), "the page lies on the world map with Game map")
+    eq(page.drawn and page.drawn.key, "DM", "drawn for the dungeon the player is in")
+    -- the player goes to another map in the world map: the game's map comes back, and ours again
+    mapID = 1414
+    poll:GetScript("OnUpdate")(poll, 1)
+    eq(ns.WorldMapShown(), nil, "another map: the game's")
+    assert(not page.gameMap:IsShown(), "Game map goes with it")
+    mapID = 291
+    poll:GetScript("OnUpdate")(poll, 1)
+    eq(ns.WorldMapShown(), "DM", "back on the dungeon's map: ours")
+    -- Game map: the game's map until the world map opens again
+    page.gameMap:GetScript("OnClick")(page.gameMap)
+    poll:GetScript("OnUpdate")(poll, 1)
+    eq(ns.WorldMapShown(), nil, "Game map gives the game's map")
+    poll:GetScript("OnHide")(poll)
+    open()
+    eq(ns.WorldMapShown(), "DM", "the next M shows ours again")
+    -- a second click on a boss opens its page in the journal and closes the world map
+    ns.WorldMapToJournal()
+    eq(ns.WorldMapShown(), nil)
+    eq(hidden, 1, "the world map closes")
+    eq(ns.TabNow(), 1, "on the bosses page")
+    eq(ns.selected, "DM")
+    -- outside a dungeon, or with the switch off: always the game's map
+    W.instance = "none"
+    open()
+    eq(ns.WorldMapShown(), nil, "outside: the game's map")
+    W.instance = "party"
+    ns.Set("worldMap", false)
+    open()
+    eq(ns.WorldMapShown(), nil, "the switch stops it")
+    eq(opened, 0, "the world map is never opened by us")
+    WorldMapFrame, OpenWorldMap, HideUIPanel, GetInstanceInfo = nil, nil, nil, nil
+end)
+
 test("inside a dungeon the journal always opens on that dungeon's bosses", function()
     Fake({ level = 60 })
     local ns = Load()
