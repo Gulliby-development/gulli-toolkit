@@ -232,7 +232,7 @@ function W.Drain()
 end
 
 function Load()
-    return W.Load("Gulli-Mail", { "Locales.lua", "Core.lua", "Skin.lua", "UI.lua" })
+    return W.Load("Gulli-Mail", { "Locales.lua", "Core.lua", "Writs.lua", "Skin.lua", "UI.lua" })
 end
 
 return W

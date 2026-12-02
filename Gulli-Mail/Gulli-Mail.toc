@@ -10,9 +10,9 @@
 ## Notes-zhCN: 一键收取邮箱，并一键选择你的角色和最近的收件人。 /gml
 ## Notes-zhTW: 一键收取邮箱，并一键选择你的角色和最近的收件人。 /gml
 ## Author: Gulliby
-## Version: 1.17.2
+## Version: 1.18.0
 ## IconTexture: Interface\AddOns\Gulli-Mail\icon
-## OptionalDeps: Gulli-Toolkit, Gulli-VendorFlip, Auctionator, auxForever, NaowhForever, TradeSkillMaster, Hammerprice
+## OptionalDeps: Gulli-Toolkit, Gulli-CraftsmansWrit, Gulli-VendorFlip, Auctionator, auxForever, NaowhForever, TradeSkillMaster, Hammerprice
 ## X-Gulli-Module: Mail
 ## SavedVariables: GulliMailDB
 ## AddonCompartmentFunc: GulliMail_Toggle
@@ -21,5 +21,6 @@
 
 Locales.lua
 Core.lua
+Writs.lua
 Skin.lua
 UI.lua

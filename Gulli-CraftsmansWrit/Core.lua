@@ -1484,31 +1484,38 @@ local function worldPos(map, x, y)
     if ok and cont and pos then local a, b = pos:GetXY(); return cont, a, b end
 end
 
-function ns.Stops(states)
-    local stops, at = {}, {}
+-- The writs the guide works on: owned ones (ns.StateOf's lead); while a plan is pinned, today's
+-- writs of the plan (all owned ones when none of them is).
+function ns.GuideSet(states)
     states = states or ns.States()
-    -- while a plan is pinned it leads to today's writs of the plan (all ready ones when none is)
     local ids = ns.PinTodayIds and ns.PinTodayIds()
     if ids then
         local any
         for _, s in ipairs(states) do if s.lead and ids[s.w.id] then any = true end end
         if not any then ids = nil end
     end
+    local out = {}
     for _, s in ipairs(states) do
-        if s.lead and (not ids or ids[s.w.id]) then
-            local spot = ns.Spot(s.w)
-            local key = spot and (spot.npc or (spot.map .. ":" .. spot.x .. ":" .. spot.y)) or ("?" .. s.w.id)
-            local stop = at[key]
-            if not stop then
-                stop = { key = tostring(key), spot = spot, who = ns.Customer(s.w), zone = spot and ns.ZoneName(spot.map),
-                         writs = {}, rep = 0 }
-                at[key] = stop
-                stops[#stops + 1] = stop
-            end
-            stop.writs[#stop.writs + 1] = s.w
-            if s.fetch == "mail" or (s.fetch and not stop.fetch) then stop.fetch = s.fetch end
-            stop.rep = stop.rep + math.floor(s.w.rep * ns.Mult() + 0.5)
+        if s.lead and (not ids or ids[s.w.id]) then out[#out + 1] = s end
+    end
+    return out
+end
+
+function ns.Stops(states)
+    local stops, at = {}, {}
+    for _, s in ipairs(ns.GuideSet(states)) do
+        local spot = ns.Spot(s.w)
+        local key = spot and (spot.npc or (spot.map .. ":" .. spot.x .. ":" .. spot.y)) or ("?" .. s.w.id)
+        local stop = at[key]
+        if not stop then
+            stop = { key = tostring(key), spot = spot, who = ns.Customer(s.w), zone = spot and ns.ZoneName(spot.map),
+                     writs = {}, rep = 0 }
+            at[key] = stop
+            stops[#stops + 1] = stop
         end
+        stop.writs[#stop.writs + 1] = s.w
+        if s.fetch == "mail" or (s.fetch and not stop.fetch) then stop.fetch = s.fetch end
+        stop.rep = stop.rep + math.floor(s.w.rep * ns.Mult() + 0.5)
     end
     return stops
 end
@@ -1632,7 +1639,8 @@ function ns.StepGuide()
     if not g then return false end
     local stops = ns.Stops()
     if #stops == 0 then
-        say(L.GUIDE_DONE)
+        local next = ns.TomorrowLine and ns.TomorrowLine()
+        say(next and (L.GUIDE_DONE .. " " .. next) or L.GUIDE_DONE)
         ns.StopGuide()
         return false
     end
@@ -1660,8 +1668,14 @@ function ns.StepGuide()
     end
     -- the stops handed in since the start: the route's total less what is left
     g.done = math.max(0, (g.total or #known) - #known)
+    -- before the route: the mailbox, then the writs' quests (Fetch.lua); no pin until then
+    local stage = ns.GuideStage and ns.GuideStage() or "route"
+    g.stage = stage
     local pick = known[1]
-    if pick.key ~= g.last then
+    if stage ~= "route" then
+        if ns.pinned and MAP.ClearUserWaypoint then MAP.ClearUserWaypoint() end
+        ns.pinned, g.last, pick = nil, nil, nil
+    elseif pick.key ~= g.last then
         g.last = pick.key
         if pick.spot then ns.SetPin(pick) end
     end
@@ -1799,12 +1813,16 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
                        "PLAYER_ENTERING_WORLD", "QUEST_TURNED_IN", "QUEST_ACCEPTED", "QUEST_LOG_UPDATE",
                        "UPDATE_FACTION", "PLAYER_MONEY", "LOOT_OPENED", "LOOT_CLOSED", "MERCHANT_SHOW",
                        "MERCHANT_CLOSED", "ZONE_CHANGED_NEW_AREA", "BANKFRAME_OPENED",
+                       "QUEST_DETAIL", "MAIL_SHOW", "MAIL_INBOX_UPDATE",
                        "COMMODITY_PRICE_UPDATED", "COMMODITY_PRICE_UNAVAILABLE",
                        "COMMODITY_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_ADDED",
                        "COMMODITY_PURCHASE_SUCCEEDED", "COMMODITY_PURCHASE_FAILED",
                        "AUCTION_HOUSE_PURCHASE_COMPLETED", "AUCTION_HOUSE_SHOW_ERROR" })
         if ns.Skin then
             if ns.Skin.ClosesWith then ns.Skin.ClosesWith("auction", ns.AuctionClosed) end
+            if ns.Skin.ClosesWith then
+                ns.Skin.ClosesWith("mail", function() if ns.guide and ns.RefreshTracker then ns.RefreshTracker() end end)
+            end
             if ns.Skin.TipProvider then ns.Skin.TipProvider("item", "CraftsmansWrit", function(id) return ns.TipLines(id) end) end
         end
         money = GetMoney and GetMoney() or 0
@@ -1846,7 +1864,15 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
         return
     elseif event == "QUEST_ACCEPTED" then
         ns.LearnFromMarker(a2 or a1)
+        ns.Invalidate()
         if ns.guide then ns.StepGuide() end
+        return
+    elseif event == "QUEST_DETAIL" then
+        if ns.OnQuestDetail then ns.OnQuestDetail() end
+        return
+    elseif event == "MAIL_SHOW" or event == "MAIL_INBOX_UPDATE" then
+        -- the tracker's mailbox step gets its button while the mailbox is open
+        if ns.guide and ns.RefreshTracker then ns.RefreshTracker() end
         return
     end
     if ns.paused then return end

@@ -562,7 +562,8 @@ test("tooltip lines for a writ, a Sealed Writ, a pouch and a needed item", funct
 end)
 
 test("the guide pins the nearest customer and takes over another module's guide", function()
-    Fake({ bags = { [OGRE] = 1, [OGRE_ITEM] = 1, [WISDOM] = 1, [WISDOM_ITEM] = 1 }, map = 1416, x = 0.38, y = 0.61 })
+    Fake({ bags = { [OGRE] = 1, [OGRE_ITEM] = 1, [WISDOM] = 1, [WISDOM_ITEM] = 1 }, map = 1416, x = 0.38, y = 0.61,
+           log = { [OGRE_Q] = true, [WISDOM_Q] = true } })
     local ns = Load()
     local stopped
     GulliHUD = GulliHUD or {}
@@ -582,7 +583,8 @@ end)
 test("the guide walks the customers in a route from the player, one after another", function()
     local ASH, ASH_ITEM, ASH_Q = 264013, 3385, 94213
     Fake({ bags = { [OGRE] = 1, [OGRE_ITEM] = 1, [WISDOM] = 1, [WISDOM_ITEM] = 1, [ASH] = 1, [ASH_ITEM] = 1,
-                    [KEY] = 1, [15869] = 1 }, map = 1416, x = 0.38, y = 0.61 })
+                    [KEY] = 1, [15869] = 1 }, map = 1416, x = 0.38, y = 0.61,
+           log = { [OGRE_Q] = true, [WISDOM_Q] = true, [ASH_Q] = true, [94223] = true } })
     local ns = Load()
     assert(ns.StartGuide())
     local keys = {}
@@ -941,6 +943,157 @@ test("a pinned plan works with an empty realm name", function()
     ns.Calculate()
     local pin = ns.PinNow()
     assert(pin and ns.PinFor() == pin)
+end)
+
+-- ---------- the mailbox and the guide's stages ----------
+
+test("the plan says what each day lacks, for the mailbox", function()
+    local ns = threeDays({ bags = { [WISDOM] = 1, [WISDOM_ITEM] = 1 } })
+    eq(ns.MailPlan({}), nil, "no plan pinned and nothing of a writ in the letters")
+    local loose = ns.MailPlan({ [WISDOM] = 2, [WISDOM_ITEM] = 3, [777] = 5 })
+    eq(loose.pinned, false)
+    eq(loose.needs[1].id, WISDOM); eq(loose.needs[1].n, 2); eq(#loose.needs, 1, "the held writ has its item")
+    ns.PinNow()
+    local plan = GulliCraftsmansWrit.MailPlan({})
+    eq(plan.pinned, true); eq(plan.today, 1); eq(#plan.days, 3)
+    eq(#plan.days[1].needs, 0, "today's writ and item are in the bags")
+    eq(plan.days[1].writs, 1)
+    eq(plan.days[2].needs[1].id, WISDOM); eq(plan.days[2].needs[1].writ, true)
+    eq(plan.days[2].needs[2].id, WISDOM_ITEM); eq(plan.days[2].needs[2].n, 1)
+    eq(#plan.days[3].needs, 2)
+    -- a day on: the plan starts at that day
+    nextDay(); ns.Invalidate()
+    plan = ns.MailPlan()
+    eq(plan.today, 2); eq(plan.days[1].d, 2)
+    assert(ns.TomorrowLine():find("3", 1, true))
+    ns.paused = true
+    eq(GulliCraftsmansWrit.MailPlan({}), nil, "a paused module has no plan to give")
+    ns.paused = false
+end)
+
+test("the guide asks to accept the writs before the route, one click a writ", function()
+    Fake({ bags = { [OGRE] = 1, [OGRE_ITEM] = 1, [WISDOM] = 1, [WISDOM_ITEM] = 1 }, map = 1416, x = 0.38, y = 0.61 })
+    GulliMail = nil
+    local accepted = 0
+    AcceptQuest = function() accepted = accepted + 1 end
+    local shown = OGRE_Q
+    GetQuestID = function() return shown end
+    local ns = Load()
+    eq(ns.OnQuestDetail(), false, "no guide, no accepting")
+    assert(ns.StartGuide())
+    local stage, info = ns.GuideStage()
+    eq(stage, "accept"); eq(info.done, 0); eq(info.of, 2)
+    eq(ns.stop, nil, "no customer is pinned before the writs are accepted")
+    eq(#W.waypoints, 0)
+    local v = ns.StageView()
+    eq(v.act, "accept"); eq(v.writ.id, info.next.id)
+    assert(ns.AcceptButton(), "the secure button was built")
+    eq(ns.OnQuestDetail(), false, "a quest window the button did not open is left alone")
+    eq(accepted, 0)
+    ns.AcceptArmed()
+    shown = 12345
+    eq(ns.OnQuestDetail(), false, "another quest is never accepted")
+    ns.AcceptArmed()
+    W.now = W.now + ns.ACCEPT_WAIT + 1
+    shown = OGRE_Q
+    eq(ns.OnQuestDetail(), false, "too long after the click")
+    ns.AcceptArmed()
+    W.Fire("QUEST_DETAIL")
+    eq(accepted, 1)
+    W.log[OGRE_Q] = true
+    W.Fire("QUEST_ACCEPTED", OGRE_Q)
+    stage, info = ns.GuideStage()
+    eq(stage, "accept"); eq(info.done, 1); eq(info.next.id, WISDOM)
+    W.log[WISDOM_Q] = true
+    W.Fire("QUEST_ACCEPTED", WISDOM_Q)
+    eq((ns.GuideStage()), "route")
+    assert(ns.stop, "now the route leads")
+    eq(ns.StageView(), nil)
+    ns.StopGuide()
+    -- Skip goes on without accepting
+    W.log = {}
+    ns.Invalidate()
+    assert(ns.StartGuide())
+    eq((ns.GuideStage()), "accept")
+    ns.SkipStage("accept")
+    eq((ns.GuideStage()), "route")
+    assert(ns.stop)
+    ns.StopGuide()
+    -- a full quest log: nothing to accept, the route says so
+    C_QuestLog.GetMaxNumQuestsCanAccept = function() return 25 end
+    C_QuestLog.GetNumQuestLogEntries = function() return 30, 25 end
+    eq(ns.LogRoom(), 0)
+    AcceptQuest, GetQuestID = nil, nil
+end)
+
+test("in a fight the accept button is not built or moved", function()
+    Fake({ bags = { [OGRE] = 1, [OGRE_ITEM] = 1 }, combat = true })
+    GulliMail = nil
+    local ns = Load()
+    assert(ns.StartGuide())
+    eq((ns.GuideStage()), "accept")
+    eq(ns.AcceptButton(), nil)
+    ns.StopGuide()
+end)
+
+test("the mailbox is a stage only with Gulli Mail there; without it the route leads as before", function()
+    Fake({ bags = {} })
+    GulliMail = nil
+    local ns = Load()
+    ns.NoteMailed(OGRE, 1)
+    ns.NoteMailed(OGRE_ITEM, 1)
+    assert(ns.StartGuide())
+    eq((ns.GuideStage()), "route", "no Gulli Mail: no mailbox stage")
+    eq(ns.StageView(), nil)
+    eq(ns.CanTakeMail(), false); eq(ns.TakeMail(), false)
+    eq(GulliCraftsmansWrit.WantsMail(), false)
+    -- an older or odd Gulli Mail is no Gulli Mail
+    for _, odd in ipairs({ 5, "x", {}, { TakeWrits = 1, IsOpen = 2 }, { TakeWrits = function() end },
+                           { TakeWrits = function() end, IsOpen = function() return true end,
+                             Paused = function() return true end },
+                           { TakeWrits = function() end, IsOpen = function() return true end,
+                             Paused = function() error("broken") end } }) do
+        GulliMail = odd
+        eq(ns.HasMail(), false)
+        eq((ns.GuideStage()), "route")
+        ns.RefreshTracker()
+    end
+    -- Gulli Mail there, the mailbox closed: the stage says where to go and has no button
+    local open, took = false, nil
+    GulliMail = { api = 1, IsOpen = function() return open end, Paused = function() return false end,
+                  TakeWrits = function(what) took = what; return true end }
+    local stage, info = ns.GuideStage()
+    eq(stage, "mail"); eq(info.writs, 1); eq(info.items, 1)
+    eq(GulliCraftsmansWrit.WantsMail(), true)
+    local v = ns.StageView()
+    eq(v.button, nil); eq(v.sub, ns.L.TR_MAIL_GO)
+    eq(ns.TakeMail(), false); eq(took, nil)
+    ns.StepGuide()
+    eq(ns.stop, nil, "no customer before the mailbox")
+    open = true
+    v = ns.StageView()
+    eq(v.act, "mail"); eq(v.button, ns.L.TR_MAIL_BTN)
+    eq(ns.TakeMail(), true); eq(took, "today")
+    -- a Gulli Mail that breaks inside takes nothing and breaks nothing
+    GulliMail.TakeWrits = function() error("broken") end
+    eq(ns.TakeMail(), false)
+    GulliMail.IsOpen = function() error("broken") end
+    eq(ns.CanTakeMail(), false)
+    ns.RefreshTracker()
+    -- the things came: on to accepting
+    GulliMail.IsOpen = function() return true end
+    W.bags[OGRE], W.bags[OGRE_ITEM] = 1, 1
+    ns.Invalidate()
+    eq((ns.GuideStage()), "accept")
+    -- Skip on the mailbox stage goes on too
+    W.bags[OGRE], W.bags[OGRE_ITEM] = nil, nil
+    ns.NoteMailed(OGRE, 1); ns.NoteMailed(OGRE_ITEM, 1)
+    ns.Invalidate()
+    eq((ns.GuideStage()), "mail")
+    ns.SkipStage("mail")
+    eq((ns.GuideStage()), "route")
+    ns.StopGuide()
+    GulliMail = nil
 end)
 
 W.finish()

@@ -1089,7 +1089,39 @@ S.craftprofit.craftopen = { spec = S.craftprofit.default.spec, before = S.craftp
         ns.Refresh()
     end }
 
-S.mail = { panel = {
+-- The mailbox with a Craftsman's Writ plan: `n` days from day 3, the things of the first days in
+-- the letters, one day's letter about to run out.
+local function mailWrits(locale, n)
+    local WD = { enUS = { "Mo", "Tu", "We", "Th", "Fr", "Sa", "Su" }, ruRU = { "Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс" },
+                 deDE = { "Mo", "Di", "Mi", "Do", "Fr", "Sa", "So" } }
+    local inbox = { { sender = "Bob", subject = "Herbs", items = { 765 }, days = 12 } }
+    for d = 1, math.min(n, 9) do
+        inbox[#inbox + 1] = { sender = "Auction House", subject = "Auction won: Craftsman's Writ", invoice = "buyer",
+                              items = { 264011 }, days = d == 6 and 1.5 or 29 }
+        inbox[#inbox + 1] = { sender = "Auction House", subject = "Auction won: Elixir", invoice = "buyer",
+                              items = { 3391 }, days = d == 6 and 1.5 or 29 }
+    end
+    return { spec = { locale = locale, inbox = inbox, free = 14, classes = { [765] = { 7, 9 }, [3391] = { 0, 2 } } },
+        open = function(ns, W)
+            local icons = { [765] = "Interface\\Icons\\INV_Misc_Flower_02", [3391] = "Interface\\Icons\\INV_Potion_61",
+                            [264011] = "Interface\\Icons\\INV_Scroll_03" }
+            C_Item.GetItemIconByID = function(id) return icons[id] end
+            GulliCraftsmansWrit = { api = 1, MailPlan = function()
+                local days = {}
+                for i = 1, n do
+                    days[i] = { d = 2 + i, wd = (WD[locale] or WD.enUS)[(i - 1) % 7 + 1], dn = (13 + i - 1) % 30 + 1, writs = 1,
+                                needs = i == 1 and {} or { { id = 264011, n = 1, writ = true }, { id = 3391, n = 1 } } }
+                end
+                return { pinned = true, today = 3, last = 2 + n, days = days }
+            end }
+            W.Fire("PLAYER_LOGIN"); W.Fire("MAIL_SHOW"); ns.Refresh()
+        end,
+        crop = "GulliMailPanel" }
+end
+
+S.mail = { writs = mailWrits("enUS", 5), writs_ru = mailWrits("ruRU", 5), writs_de = mailWrits("deDE", 5),
+    writs_long = mailWrits("enUS", 30), writs_long_ru = mailWrits("ruRU", 30), writs_long_de = mailWrits("deDE", 30),
+    panel = {
     spec = { inbox = { { sender = "Auction House", subject = "Auction successful: Linen Cloth", invoice = "seller", money = 4210 },
                        { sender = "Auction House", subject = "Auction won: Silk Cloth", invoice = "buyer", items = { 2589, 13446 } },
                        { sender = "Bob", subject = "Herbs", items = { 765, 785 }, days = 2.4 },
@@ -2310,7 +2342,24 @@ local function wrLead(tracker)
         ns.Invalidate()
         wrOpen(1)(ns)
         ns.StartGuide()
+        ns.SkipStage("accept")
         if tracker then ns.Window():Hide() end
+        ns.Refresh()
+    end
+end
+-- The guide before the route: at the mailbox with Gulli Mail there, or accepting the writs.
+local function wrStage(stage)
+    return function(ns, W)
+        if stage == "mail" then
+            GulliMail = { api = 1, IsOpen = function() return true end, Paused = function() return false end,
+                          TakeWrits = function() return true end }
+            ns.NoteMailed(6050, 1)
+            ns.NoteMailed(264056, 1)
+        end
+        ns.Invalidate()
+        wrOpen(1)(ns)
+        ns.StartGuide()
+        ns.Window():Hide()
         ns.Refresh()
     end
 end
@@ -2336,6 +2385,12 @@ S.craftsmanswrit = { default = { spec = wrSpec(), open = wrOpen(1) },
     tracker = { spec = wrSpec(), open = wrLead(true), crop = "GulliCraftsmansWritTracker" },
     tracker_ru = { spec = wrSpec("ruRU"), open = wrLead(true), crop = "GulliCraftsmansWritTracker" },
     tracker_de = { spec = wrSpec("deDE"), open = wrLead(true), crop = "GulliCraftsmansWritTracker" },
+    stage_mail = { spec = wrSpec(), open = wrStage("mail"), crop = "GulliCraftsmansWritTracker" },
+    stage_mail_ru = { spec = wrSpec("ruRU"), open = wrStage("mail"), crop = "GulliCraftsmansWritTracker" },
+    stage_mail_de = { spec = wrSpec("deDE"), open = wrStage("mail"), crop = "GulliCraftsmansWritTracker" },
+    stage_accept = { spec = wrSpec(), open = wrStage("accept"), crop = "GulliCraftsmansWritTracker" },
+    stage_accept_ru = { spec = wrSpec("ruRU"), open = wrStage("accept"), crop = "GulliCraftsmansWritTracker" },
+    stage_accept_de = { spec = wrSpec("deDE"), open = wrStage("accept"), crop = "GulliCraftsmansWritTracker" },
     pin_days = { spec = wrSpec(), open = wrPinned("days") },
     pin_days_ru = { spec = wrSpec("ruRU"), open = wrPinned("days") },
     pin_days_de = { spec = wrSpec("deDE"), open = wrPinned("days") },
