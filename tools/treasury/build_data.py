@@ -140,6 +140,10 @@ WORLD_ITEMS = os.path.join(HERE, "world-items.json")
 # subclass (libram, idol, totem) when the client's tables name none.
 REAL_FILE = os.path.join("expansion features", "undermine trader.lua")
 RELIC_CLASS = {7: 2, 8: 11, 9: 7}
+# Class masks a hotfix changed after the client build the tables come from (bit class id - 1).
+# Magician's Cord: mage, priest and warlock (WoW Forever hotfixes of 2026-12-01,
+# news.blizzard.com/en-us/article/24315281). A row leaves once the client's table says the same.
+CLASS_HOTFIX = {272393: 128 | 16 | 256}
 LATER = re.compile(r"\[[A-Z]+\+\]")          # "[CATA+]": a name of a later game
 NOTE = re.compile(r"\s*\[[^\]]*\]\s*$")     # "[Currently Sold for Gold ...]" after an item's name
 SIDE = {2586: "A", 2587: "H", 72: "A", 47: "A", 69: "A", 54: "A", 509: "A", 890: "A", 730: "A",
@@ -577,6 +581,7 @@ def reals(att, table, search, maps, slot_of):
         if not mask and c[0] == 4:
             cls = RELIC_CLASS.get(c[1])
             mask = (1 << (cls - 1)) if cls else 0
+        mask = CLASS_HOTFIX.get(item, mask)
         rows.append([item, cost, SLOTS.index(slot_of(item, table)) + 1, c[0], c[1], quality, ilvl, level, mask,
                      npc])
     rows.sort(key=lambda r: (r[2], -r[1], r[0]))
