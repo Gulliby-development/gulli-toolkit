@@ -39,7 +39,6 @@ MAPS = {
     "MARA": [("maraudon@both", [280, 281])],
     "ST": [("sunkentemple", [220])],
     "BRD": [("blackrockdepths", [242, 243])],
-    "LBRS": [("lowerblackrock", [253, 252, 251, 250, 254, 255])],
     "UBRS": [("upperblackrock", [1002295, 1002296, 1002297])],
     "DME": [("diremaul_east", [239, 240])],
     "DMN": [("diremaul_north", [235])],
@@ -80,7 +79,7 @@ LABELS = {
     "MARA": [(0.67, 0.06, 0.17), (0.54, 0.06, 0.2)],
     "ST": [(0.5, 0.065, 0.25)],
     "BRD": [(0.53, 0.07, 0.3), (0.29, 0.075, 0.22)],
-    "LBRS": [(0.5, 0.06, 0.25), (0.51, 0.06, 0.27), (0.5, 0.06, 0.25), (0.5, 0.05, 0.3), (0.51, 0.05, 0.3), (0.51, 0.05, 0.3)],
+    "LBRS": [(0.15, 0.08, 0.2)] * 5,
     "UBRS": [(0.36, 0.41, 0.2), (0.33, 0.59, 0.2), (0.47, 0.64, 0.27)],
     "DME": [(0.72, 0.07, 0.28), (0.46, 0.07, 0.28)],
     "DMN": [(0.63, 0.075, 0.28)],
@@ -120,6 +119,69 @@ SKIP = {"Razorfen Spearhide", "The Vault", "Bijou", "Old Ironbark", "Knot Thimbl
 HAND = {"ST": [("boss", 220, 0.585, 0.475, "Gasher")],
         "BRD": [("rare", 243, 0.619, 0.675, "Watchman Doomgrip")]}
 MISSING = []
+
+# A map of our own instead of ForeverDungeonRoutes' (owner's request of 2026-12-02): Lower Blackrock
+# Spire as the five levels of WowPeek's overview (tools/dungeonprep/wowpeek.py), not the game's six
+# maps of the whole spire. Points are pixels of that overview, part by part: the bosses where it
+# prints their Atlas number (AtlasLoot's AtlasMapBossID: 4 Butcher, 5 Omokk, 6 Battle Lord and
+# Lord Magus, 7 Vosh'gajin, 9 Voone, 12 Bannok, 13 Smolderweb, 14 Crystal Fang, 15 Urok, 16 Zigris,
+# 17 Halycon and Gizrul, 18 Ghok, 19 Wyrmthalak), the way from the passage a level is entered by
+# (A the door, then C, D, E, F) past its bosses to the next one. `also` keeps the game's maps of the
+# spire, which tell the wing (ns.CurrentDungeon), since no floor of ours is one of them.
+OWN = {
+    "LBRS": {
+        "also": [253, 252, 251, 250, 254, 255],
+        "paths": [
+            (1, [(156, 137), (200, 150), (232, 175), (230, 213), (245, 232), (285, 222), (315, 217), (343, 201)]),
+            (2, [(475, 100), (480, 150), (491, 197), (505, 180), (521, 168)]),
+            (3, [(521, 330), (495, 300), (468, 272), (510, 262), (549, 253)]),
+            (4, [(558, 375), (470, 358), (432, 372), (430, 413), (440, 450), (524, 489), (548, 474),
+                 (470, 470), (425, 440), (425, 390), (412, 440), (396, 484)]),
+            (5, [(225, 388), (215, 410), (300, 420), (316, 441), (250, 425), (195, 437), (185, 400),
+                 (167, 356), (175, 322), (260, 320), (332, 305)]),
+        ],
+        "stops": [
+            ("boss", 1, 230, 213, "Highlord Omokk"),
+            ("rare", 1, 245, 232, "Spirestone Battle Lord"),
+            ("rare", 1, 315, 217, "Spirestone Butcher"),
+            ("boss", 2, 491, 197, "Shadow Hunter Vosh'gajin"),
+            ("boss", 3, 468, 272, "War Master Voone"),
+            ("rare", 4, 430, 413, "Bannok Grimaxe"),
+            ("rare", 4, 524, 489, "Crystal Fang"),
+            ("boss", 4, 548, 474, "Mother Smolderweb"),
+            ("boss", 4, 425, 390, "Urok Doomhowl"),
+            ("boss", 5, 316, 441, "Quartermaster Zigris"),
+            ("boss", 5, 195, 437, "Halycon"),
+            ("boss", 5, 208, 422, "Gizrul the Slavener"),
+            ("rare", 5, 167, 356, "Ghok Bashguud"),
+            ("boss", 5, 332, 305, "Overlord Wyrmthalak"),
+        ],
+        # the encounters the game names (ENCOUNTER_END), as ForeverDungeonRoutes had them
+        "encounters": {"Highlord Omokk": 267, "Shadow Hunter Vosh'gajin": 268, "War Master Voone": 269,
+                       "Mother Smolderweb": 270, "Urok Doomhowl": 271, "Quartermaster Zigris": 272,
+                       "Gizrul the Slavener": 273, "Halycon": 274, "Overlord Wyrmthalak": 275},
+    },
+}
+
+
+def own(key, o):
+    from wowpeek import spot
+    npcs = journal_npcs(key)
+    floors = len(o["paths"])
+    lines = ["%s = {" % key, "  floors = %d," % floors, "  maps = %s," % lua_list([0] * floors),
+             "  also = %s," % lua_list(o["also"]),
+             "  labels = { %s }," % ", ".join(lua_list(xy) for xy in LABELS[key]), "  paths = {"]
+    for fl, pts in o["paths"]:
+        lines.append("    { true, %d, %s }," % (fl, lua_list([c for x, y in pts for c in spot(fl, x, y)])))
+    lines += ["  },", "  stops = {"]
+    for kind, fl, x, y, name in o["stops"]:
+        if name not in npcs:
+            MISSING.append("%s: %s is not a boss of D.boss.%s" % (key, name, key))
+            continue
+        sx, sy = spot(fl, x, y)
+        lines.append('    { "%s", %d, %g, %g, %d, %d }, -- %s' % (kind, fl, sx, sy, npcs[name], o["encounters"].get(name, 0), name))
+    lines += ["  },", "},"]
+    return lines
 sys.path.insert(0, str(ROOT / "tools" / "questcleaner"))
 sys.path.insert(0, str(ROOT / "tools" / "dungeonprep"))
 from build_data import DUNGEONS, WINGS  # noqa: E402
@@ -262,7 +324,7 @@ def main():
         "-- D.map[dungeon] = { floors = n, maps = { uiMapID per floor, 0 where the game has none },",
         "--   labels = { { x, y, room } per floor }, names = { the floor's name by language, or false } (only",
         "--   where the game has no map, so no name of its own), title = the English name on the scroll of",
-        "--   a dungeon of one floor,",
+        "--   a dungeon of one floor, also = the game's maps of a dungeon whose floors are our own drawings,",
         "--   paths = { { main, floor, { x1, y1, x2, y2, ... } } },",
         "--   stops = { { kind (boss, rare, optional), floor, x, y, npc, encounter id } } }: the route",
         "--   of a group, floor by floor, and where each boss stands, as 0..1 of the floor's map.",
@@ -270,6 +332,8 @@ def main():
     ]
     for key, parts in MAPS.items():
         out += build(src, key, parts, pictures, dungeons)
+    for key, o in OWN.items():
+        out += own(key, o)
     out.append("}")
     if MISSING:
         sys.exit("\n".join(MISSING) + "\n(add them to ALIASES or SKIP)")

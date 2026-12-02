@@ -2163,7 +2163,7 @@ test("the map: the run's kills cut the route into done, skipped, next and later 
     end
     eq(#ns.MapView("SM", {}), 4)
     eq(#ns.MapView("DMW", {}), 3)
-    eq(#ns.MapView("LBRS", {}), 6)
+    eq(#ns.MapView("LBRS", {}), 5)
     eq(#ns.MapView("UBRS", {}), 3)
     -- a wing shown as a dungeon of its own names itself, not the whole instance
     eq(ns.MapView("DMN", {})[1].title, "Dire Maul: North")
@@ -2173,11 +2173,11 @@ test("the map: the run's kills cut the route into done, skipped, next and later 
     eq(ns.MapView("DM", {})[1].title, nil)
     -- no map names its parts (owner's request of 2026-12-02: the Sunken Temple's names said nothing)
     eq(ns.MapView("ST", {})[1].areas, nil)
-    -- Lower Blackrock Spire lights each floor's own part, as the game does: its camera box is that
-    -- part, not the whole spire with its name scroll (owner's pick of 2026-12-02)
+    -- Lower Blackrock Spire is our own map of five floors (owner's request of 2026-12-02): every
+    -- floor shows its bosses whole, and the game's floors still name the wing
     for f, v in ipairs(ns.MapView("LBRS", {})) do
         local box = ns.MapBox(v)
-        assert(v.lit and box[2] > 0.2, "floor " .. f .. " fits its own part")
+        assert(#v.stops > 0, "floor " .. f .. " has its bosses")
         for _, s in ipairs(v.stops) do assert(s.x >= box[1] and s.x <= box[3] and s.y >= box[2] and s.y <= box[4], "its bosses in view") end
     end
     -- Blackmaw's way goes back and forth (1, 2, 1, 3, 5, 6, 5, 4, 3): every floor has a way to

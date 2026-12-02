@@ -506,6 +506,9 @@ function ns.CurrentDungeon()
             -- nothing tells the wing: the one the player opened last (ns.NoteWing)
             if saved.wing and saved.wing[ns.WINGS[d.key]] == d.key then picked = d end
             local m = ns.Data and ns.Data.map and ns.Data.map[d.key]
+            for _, id in ipairs((m and m.also) or {}) do
+                if floor and id == floor then return d end
+            end
             for f, id in ipairs((m and m.maps) or {}) do
                 if floor and id == floor then return d end
                 for _, n in pairs((m.names and m.names[f]) or {}) do

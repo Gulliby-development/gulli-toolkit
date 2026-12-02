@@ -18,11 +18,6 @@ end
 -- in shares of the frame's width, and kind, a key of MAP_ZONE_INK in UI.lua. Set by hand from
 -- where the fight is: the ground the boss fights on, as ForeverDungeonRoutes' notes and the game
 -- show it.
--- Maps whose floors light only their own part of the building, as the game draws Blackrock
--- Spire (owner's pick of 2026-12-02; tools/dungeonprep/lit.py): MAP_EXTENT is that part, and the
--- camera fits it without the name scroll at the top.
-ns.MAP_LIT = { LBRS = true }
-
 ns.MAP_ZONES = {
     [247231] = { r = 0.075, kind = "fire" }, -- Unbound Spirit, the red circle at the wooden hut
     [247234] = { r = 0.06, kind = "arcane" }, -- Varrox Bleakhoof, the purple magic circle
@@ -206,7 +201,7 @@ function ns.MapView(key, killed)
     local n = m.floors or 1
     for f = 1, n do
         view[f] = { segs = {}, stops = {}, map = (m.maps or {})[f], name = (m.names or {})[f], title = m.title, label = (m.labels or {})[f],
-            extent = (ns.MAP_EXTENT[key] or {})[f], lit = ns.MAP_LIT[key], links = {} }
+            extent = (ns.MAP_EXTENT[key] or {})[f], links = {} }
     end
     local stops = stopsOf(m)
     local bosses = {}
@@ -424,7 +419,7 @@ function ns.MapBox(v)
     if v.finish then add(v.finish[1], v.finish[2]) end
     local route = { x0, y0, x1, y1 }
     if v.extent then add(v.extent[1], v.extent[2]); add(v.extent[3], v.extent[4]) end
-    if v.label and not v.lit then
+    if v.label then
         local half = (v.label[3] or 0.15) / 2
         add(v.label[1] - half, v.label[2] - 0.03)
         add(v.label[1] + half, v.label[2] + 0.03)
