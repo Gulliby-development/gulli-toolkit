@@ -712,20 +712,15 @@ local function buildSettings(page)
         local o = ns.Option(k, true)
         taskRows[#taskRows + 1] = { o.label, nil, o.get, o.set, icon = o.icon }
     end
-    local left, h1 = S.SettingsCard(page, L.SEC_TASKS, taskRows)
-    left:SetPoint("TOPLEFT")
-    left:SetPoint("RIGHT", page, "CENTER", -S.GAP / 2, 0)
-    left:SetHeight(h1)
-
     local function stepper(key, step, min, max, fmt)
         return S.Stepper(page, function() return ns.Pref(key) end, function(v) ns.SetPref(key, v) end,
-                         step, min, max, fmt, 120)
+                         step, min, max, fmt, 104)
     end
     local login, alerts, toast, sound, hid = ns.Option("login"), ns.Option("alerts"), ns.Option("toast"),
         ns.Option("sound"), ns.Option("hiddenAlerts")
     local soon = S.Stepper(page, function() local v = ns.Pref("soonMin"); return v > 0 and v or ns.DEFAULTS.soonMin end,
         function(v) ns.SetPref("soonMin", v) end, 5, 5, ns.SOON_MAX, function(v) return L.MINUTES:format(v) end,
-        120 + S.LIMIT_W, { off = function() return (ns.Pref("soonMin") or 0) <= 0 end,
+        104 + S.LIMIT_W, { off = function() return (ns.Pref("soonMin") or 0) <= 0 end,
                            setOff = function() ns.SetPref("soonMin", 0) end, word = L.SOON_OFF,
                            tip = L.TIP_SOON_OFF, back = L.TIP_SOON_BACK, default = ns.DEFAULTS.soonMin })
     local rows = {
@@ -741,20 +736,16 @@ local function buildSettings(page)
         { L.OPT_MAIL_DAYS, nil, control = stepper("mailDays", 1, 1, 30, function(v) return L.DAYS:format(v) end),
           icon = ICON.EXPIRE },
     }
-    local right, h2 = S.SettingsCard(page, L.SEC_REMIND, rows)
-    right:SetPoint("TOPLEFT", page, "TOP", S.GAP / 2, 0)
-    right:SetPoint("RIGHT")
-    right:SetHeight(h2)
-    pages.settingsCards = { left, right }
+    local card, h, grid = S.CompactCard(page, S.WIDE_W - 2 * S.PAD, {
+        { L.SEC_TASKS, taskRows }, { L.SEC_REMIND, rows } }, 2)
+    card:SetPoint("TOPLEFT")
+    card:SetPoint("RIGHT")
+    card:SetHeight(h)
+    pages.settingsGrid = grid
 end
 
 local function refreshSettings()
-    for _, card in ipairs(pages.settingsCards) do
-        for _, r in ipairs(card.rows) do
-            if r.switch and r:GetScript("OnShow") then r:GetScript("OnShow")(r) end
-            if r.control and r.control.Refresh then r.control:Refresh() end
-        end
-    end
+    pages.settingsGrid:Refresh()
 end
 
 -- ---------- Window ----------
