@@ -758,6 +758,7 @@ text[97449]="Wróć do Deliana w Ironforge z kompletem: Boots of Elements, Kilt 
 text[97883]="Zanieś Head of Rend Blackhand do Major Mattingly w Stormwind."
 text[98325]="Porozmawiaj z Warlord Goretooth, by służyć w Kargath Expeditionary Force."
 text[98423]="Dostarcz Treaty of Understanding do Magni Bronzebeard w Ironforge."
+text[98685]="Przynieś Libram of Binding, 1 Pristine Black Diamond, 2 Large Brilliant Shards i 1 Arcane Crystal do Lorekeeper Lydros w Dire Maul, aby otrzymać Arcanum of Binding."
 text[98815]="Zanieś 4 Thicket Raptor Hides do garbarza Jamesa Hallorana w Menethil Harbor."
 text[98823]="Zanieś Titan Relic do Muln Earthfury na Skywatcher Plateau w północno-zachodnim Mulgore."
 text[98824]="Zanieś Titan Relic do High Explorer Magellas w Hall of Explorers w Ironforge."
