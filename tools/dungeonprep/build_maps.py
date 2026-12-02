@@ -38,6 +38,7 @@ MAPS = {
     "RFD": [("razorfendowns", [300])],
     "ULDA": [("uldaman", [230, 231])],
     "ZF": [("zulfarrak", [219])],
+    "MARA": [("maraudon@both", [280, 281])],
     "DME": [("diremaul_east", [239, 240])],
     "DMN": [("diremaul_north", [235])],
     "DMW": [("diremaul_west", [236, 237, 238])],
@@ -70,14 +71,14 @@ LABELS = {
     "GNOMER": [(0.46, 0.065, 0.2), (0.49, 0.065, 0.22), (0.49, 0.065, 0.22), (0.5, 0.065, 0.3)],
     "RFK": [(0.5, 0.065, 0.25)],
     "SM": [(0.5, 0.075, 0.25), (0.38, 0.07, 0.28), (0.4, 0.075, 0.22), (0.5, 0.07, 0.25)],
-    "RFD": [(0.58, 0.065, 0.3)],
+    "RFD": [(0.545, 0.065, 0.3)],
     "ULDA": [(0.76, 0.11, 0.2), (0.73, 0.11, 0.22)],
     "ZF": [(0.8, 0.88, 0.27)],
     "LBRS": [(0.15, 0.08, 0.2)] * 5,
     "SCHOLO": [(0.15, 0.08, 0.2)] * 4,
     "ST": [(0.15, 0.08, 0.2)] * 2,
     "UBRS": [(0.15, 0.08, 0.2)] * 4,
-    "MARA": [(0.5, 0.06, 0.25)],
+    "MARA": [(0.67, 0.06, 0.17), (0.54, 0.06, 0.2)],
     "BRD": [(0.5, 0.06, 0.25)],
     "DME": [(0.72, 0.07, 0.28), (0.46, 0.07, 0.28)],
     "DMN": [(0.63, 0.075, 0.28)],
@@ -180,6 +181,22 @@ OWN = {
             ("boss", 4, 465, 363, "Lord Alexi Barov"), ("boss", 4, 388, 270, "Lady Illucia Barov"),
             ("boss", 4, 395, 363, "Darkmaster Gandling"),
         ],
+        # where each stop and way stands on the drawings (owner's review of 2026-12-02)
+        "px": {
+            "paths": [
+                (1, [(712, 380), (900, 340), (745, 215), (650, 300), (548, 338)]),
+                (2, [(335, 525), (750, 440)]),
+                (1, [(548, 338), (605, 485), (740, 455), (785, 470), (660, 690), (657, 800), (862, 478)]),
+                (3, [(470, 500), (655, 210), (920, 495), (660, 780), (1060, 462)]),
+                (4, [(520, 520), (605, 750), (865, 495), (600, 240), (600, 515)]),
+            ],
+            "stops": {"Kirtonos the Herald": (745, 215), "Jandice Barov": (750, 440), "Rattlegore": (605, 485),
+                      "Marduk Blackpool": (740, 455), "Vectus": (785, 470), "Kormok": (660, 690),
+                      "Ras Frostwhisper": (657, 800), "Lorekeeper Polkelt": (655, 210),
+                      "Doctor Theolen Krastinov": (920, 495), "Instructor Malicia": (660, 780),
+                      "The Ravenian": (605, 750), "Lord Alexi Barov": (865, 495),
+                      "Lady Illucia Barov": (600, 240), "Darkmaster Gandling": (600, 515)},
+        },
         "encounters": {"Kirtonos the Herald": 2805, "Jandice Barov": 2804, "Rattlegore": 2811, "Marduk Blackpool": 2809,
                        "Vectus": 2813, "Ras Frostwhisper": 2810, "Kormok": 3055, "Lorekeeper Polkelt": 2808,
                        "Doctor Theolen Krastinov": 2802, "Instructor Malicia": 2803, "The Ravenian": 2812,
@@ -222,21 +239,6 @@ OWN = {
         ],
         "encounters": {"Pyroguard Emberseer": 3062, "Warchief Rend Blackhand": 3063, "The Beast": 3068,
                        "Lord Valthalak": 3070, "General Drakkisath": 3069},
-    },
-    "MARA": {
-        "game": [("maraudon@both", [280, 281])],
-        "paths": [
-            (1, [(378, 62), (285, 22), (205, 72), (240, 158), (298, 160), (185, 182), (200, 287), (284, 306),
-                 (328, 377), (252, 416), (190, 432)]),
-        ],
-        "stops": [
-            ("boss", 1, 285, 22, "Noxxion"), ("boss", 1, 205, 72, "Razorlash"), ("rare", 1, 240, 158, "Meshlok the Harvester"),
-            ("boss", 1, 298, 160, "Lord Vyletongue"), ("boss", 1, 185, 182, "Celebras the Cursed"),
-            ("boss", 1, 284, 306, "Landslide"), ("boss", 1, 328, 377, "Tinkerer Gizlock"), ("boss", 1, 252, 416, "Rotgrip"),
-            ("boss", 1, 190, 432, "Princess Theradras"),
-        ],
-        "encounters": {"Noxxion": 422, "Razorlash": 423, "Lord Vyletongue": 424, "Celebras the Cursed": 425,
-                       "Landslide": 426, "Princess Theradras": 429, "Rotgrip": 428, "Tinkerer Gizlock": 427},
     },
     "BRD": {
         "game": [("blackrockdepths", [242, 243])],
@@ -343,6 +345,28 @@ def geo(key, o, fdr_src):
                     m[3] * k * sw, m[4] * k * sw, (oy + (m[5] - y0) * s) / 1024])
     print("%s: the arrow's fit misses a boss by at most %.0f pixels of the overview" % (key, worst))
     return out
+
+
+def drawn(key, o):
+    """`px` of an OWN row: per floor, a stop's or a way's spot in pixels of maps/<KEY><floor>.jpg
+    (1503 x 1002), set on the drawing itself where Codex moved a room away from the overview.
+    It wins over the overview's spot of the same stop (by name) or way point (by floor and index)."""
+    from wowpeek import OVERVIEWS, scale
+    px = o.get("px")
+    if not px:
+        return o
+
+    def back(fl, X, Y):
+        s, ox, oy = scale(key, fl)
+        x0, y0 = OVERVIEWS[key][1][fl - 1][:2]
+        return (X / 1503 * 1536 - ox) / s + x0, (Y / 1002 * 1024 - oy) / s + y0
+    o = dict(o)
+    stops = px.get("stops", {})
+    o["stops"] = [(k, fl, *back(fl, *stops[n]), n) if n in stops else (k, fl, x, y, n) for k, fl, x, y, n in o["stops"]]
+    paths = px.get("paths")
+    if paths:
+        o["paths"] = [(fl, [back(fl, X, Y) for X, Y in pts]) for fl, pts in paths]
+    return o
 
 
 def own(key, o, fdr_src, pictures=""):
@@ -526,7 +550,7 @@ def main():
     for key, parts in MAPS.items():
         out += build(src, key, parts, pictures, dungeons)
     for key, o in OWN.items():
-        out += own(key, o, src, pictures)
+        out += own(key, drawn(key, o), src, pictures)
     out.append("}")
     if MISSING:
         sys.exit("\n".join(MISSING) + "\n(add them to ALIASES or SKIP)")

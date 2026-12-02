@@ -59,7 +59,11 @@ BLEND = 40  # texture pixels where the drawing fades into the ring
 FULL_BLEND = 180  # the same for a floor drawn to its edges (outdoors), whose ring keeps the full light: a wide band, never a line
 
 # marks to paint over: (x, y, radius, dx, dy), the parchment comes from (x + dx, y + dy)
-FIX = {}
+FIX = {
+    "SCHOLO1": [(684, 222, 15, 28, 0),  # a doorway from Kirtonos' room to the tall room on its left
+                (932, 530, 62, 170, 0), (932, 650, 62, 170, 0), (864, 740, 48, 170, 0), (878, 700, 52, 170, 0), (855, 735, 45, 170, 0)],  # floor 3's rooms
+    "SCHOLO4": [(673, 500, 32, -75, 0)],  # stairs the drawing put into the room right of Gandling
+}
 # a way the drawing left out (UBRS3: the bridge to Drakkisath's hall): (a piece of drawn corridor, the
 # box it is laid along), copied into the drawing and its mask
 BRIDGE = {
