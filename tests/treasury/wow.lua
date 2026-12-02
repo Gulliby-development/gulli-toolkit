@@ -216,6 +216,24 @@ function Fake(spec)
         -- the client has not loaded
         return name, link, 1, 1, W.levels[id] or 0, "", "", 20, "", 1, W.sell[id] or 0
     end
+    -- an open vendor: spec.merchant = { { id, price, extended, purchasable = false } }, money in W.money
+    W.money, W.bought = spec.money or 0, {}
+    W.merchant = spec.merchant or {}
+    GetMoney = function() return W.money end
+    GetMerchantNumItems = function() return #W.merchant end
+    GetMerchantItemID = function(i) return W.merchant[i] and W.merchant[i][1] end
+    C_MerchantFrame = { GetItemInfo = function(i)
+        local m = W.merchant[i]
+        if not m then return nil end
+        return { price = m[2], stackCount = 1, numAvailable = -1, isPurchasable = m.purchasable ~= false,
+                 hasExtendedCost = m[3] == true }
+    end }
+    GetMerchantItemInfo = nil
+    BuyMerchantItem = function(i, n)
+        local m = W.merchant[i]
+        W.bought[#W.bought + 1] = { m[1], n or 1 }
+        W.money = W.money - m[2]
+    end
     GulliTreasuryDB = spec.db
     GulliTreasuryCharDB = spec.cdb
     if spec.hub then

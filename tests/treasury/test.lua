@@ -263,9 +263,98 @@ test("the wish list: groups by what stands in the way, one wish for a pattern on
     eq(select(3, ns.Wishes()), 2, "a wish taken away")
     W.known[drop.spell] = true
     ns.Invalidate()
-    eq(select(2, ns.Wishes()).got, 1, "learned since")
+    eq(select(3, ns.Wishes()), 1, "learned since: off the list by itself")
+    eq(ns.cdb.want[ns.WishKey(drop)], nil, "not kept")
+    assert(W.printed[#W.printed]:find(ns.RecipeName(drop), 1, true), "a chat line says so")
     ns.Reset()
     eq(next(ns.cdb.want), nil, "reset clears the wishes")
+end)
+
+test("the wish list: what it costs, by currency, and Buy at a vendor who sells a wish", function()
+    Fake({})
+    local ns = Load()
+    local e, r = campRecipe(ns, CAMP_A, 5)
+    local line = r.line
+    local trainer = find(ns.lineRows[line], function(x) return x.kind == "trainer" and type(x.ref) == "number" and x.ref > 0 end)
+    local vendor = find(ns.lineRows[line], function(x) return x.kind == "vendor" and ns.PatternOf(x) end)
+    assert(trainer and vendor, "a trainer and a vendor recipe")
+    local pattern = ns.PatternOf(vendor)
+    Fake({ faction = "Alliance", profs = { [line] = 300 }, rep = { [CAMP_A] = { 6, 9500 } }, currency = { [e.cur] = 50 },
+           money = 1000, hub = true })
+    ns = Load()
+    e = ns.Entry(e.item)
+    for _, x in ipairs({ ns.bySpell[r.spell], ns.bySpell[trainer.spell], ns.bySpell[vendor.spell] }) do ns.SetWish(x, true) end
+    -- the price of each: the trainer's from the data, the faction's in its currency, the vendor's not seen yet
+    local list = ns.Wishes()
+    local rows, unpriced = ns.WishTotals(list)
+    eq(unpriced, 1, "the vendor's pattern has no price before its vendor was seen")
+    local money = find(rows, function(x) return x.cur == 0 end)
+    eq(money.need, trainer.ref, "the trainer's price")
+    eq(money.have, 1000, "the money held")
+    local favor = find(rows, function(x) return x.cur == e.cur end)
+    eq(favor.need, e.cost, "the faction's price in its currency")
+    eq(favor.short, math.max(0, e.cost - 50), "what is short")
+    eq(rows[1].cur, 0, "money first")
+    -- the page: a price column and the strip under the list
+    ns.ShowPage("wish")
+    local _, Wp = ns.Parts()
+    assert(Wp.priceW, "a price column")
+    assert(Wp.footer and Wp.footer:IsShown(), "the strip of what it costs")
+    assert(not Wp.footer.buy:IsShown(), "no Buy all away from a vendor")
+    -- at a vendor who sells the pattern: its price is noted, the notice offers Buy all
+    W.merchant = { { 12345, 10 }, { pattern, 400 } }
+    W.Fire("MERCHANT_SHOW")
+    eq(ns.db.seen[pattern][1], 400, "the vendor's price noted")
+    eq(#ns.MerchantOffers(), 1, "one wish sold here")
+    assert(ns.offerToast, "a notice at the vendor")
+    eq(select(2, ns.WishTotals()), 0, "every wish priced now")
+    _, Wp = ns.Parts()
+    assert(Wp.footer.buy:IsShown(), "Buy all here")
+    local v = find(Wp.views, function(x) return x.key == ns.WishKey(vendor) end)
+    eq(v.note, ns.L.NOTE_HERE, "the row says it is sold here")
+    -- the row's panel: its map button buys
+    ns.ClickRow(Wp, v, "LeftButton")
+    local insp = select(6, ns.Parts())
+    eq(insp.map:GetText(), ns.L.BUY, "the panel's button buys")
+    insp.map:GetScript("OnClick")(insp.map)
+    eq(#W.bought, 1, "bought from the vendor")
+    eq(W.bought[1][1], pattern, "the pattern")
+    -- the pattern in the bags: learn it; then it leaves the list by itself
+    W.items[pattern] = 1
+    W.merchant = { { 12345, 10 } }
+    W.Fire("BAG_UPDATE_DELAYED")
+    local w = find(ns.Wishes(), function(x) return x.key == ns.WishKey(vendor) end)
+    eq(w.state, "learn", "in the bags: learn it")
+    eq(ns.WishCost(w), nil, "nothing more to pay")
+    W.known[vendor.spell] = true
+    ns.Invalidate()
+    eq(select(3, ns.Wishes()), 2, "learned: off the wish list")
+    -- the vendor closes: no Buy any more
+    W.Fire("MERCHANT_CLOSED")
+    eq(ns.merchant, nil, "the vendor is closed")
+    eq(#ns.MerchantOffers(), 0, "nothing to buy")
+end)
+
+test("Buy all here buys only what the money pays for, and a wish made for what one has stays", function()
+    Fake({})
+    local ns = Load()
+    local d1, d2 = ns.Data.world[1][1], ns.Data.world[2][1]
+    Fake({ faction = "Alliance", money = 500, hub = true })
+    ns = Load()
+    ns.SetWish(ns.Drop(d1), true)
+    ns.SetWish(ns.Drop(d2), true)
+    W.merchant = { { d1, 300 }, { d2, 300 } }
+    W.Fire("MERCHANT_SHOW")
+    eq(ns.BuyAllWishes(), 1, "one of the two: the money is short for the second")
+    eq(W.bought[1][1], d1)
+    W.items[d1] = 1
+    W.Fire("BAG_UPDATE_DELAYED")
+    eq(select(3, ns.Wishes()), 1, "the bought one left the list")
+    -- a wish for something already in the bags is kept under You have it
+    ns.SetWish(ns.Drop(d1), true)
+    local _, counts = ns.Wishes()
+    eq(counts.got, 1, "kept, it was had when wished")
+    assert(ns.Wished(ns.Drop(d1)))
 end)
 
 test("another character's recipe shows for a profession this one lacks", function()
@@ -1482,7 +1571,7 @@ test("world drops: what the character has, a wish, and the auction's price", fun
     eq(Wp.views[1].note, ns.L.SRC_WORLD)
     W.items[FLURRY] = 1
     W.Fire("BAG_UPDATE_DELAYED")
-    eq(select(2, ns.Wishes()).got, 1, "in the bags now")
+    eq(select(3, ns.Wishes()), 0, "in the bags now: off the wish list")
     eq(ns.DropState(d), "have")
     ns.ShowPage("world")
     local _, P2 = ns.Parts()
@@ -1838,7 +1927,7 @@ test("for Reals: a wish waits for Reals, for another class, and is got once it i
     eq(#Wp.views, 2)
     W.items[PRIEST_BELT] = 1
     W.Fire("BAG_UPDATE_DELAYED")
-    eq(select(2, ns.Wishes()).got, 1, "bought")
+    eq(select(3, ns.Wishes()), 1, "bought: off the wish list")
     eq(ns.RealState(belt), "have")
 end)
 

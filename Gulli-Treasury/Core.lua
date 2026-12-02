@@ -1,7 +1,8 @@
 -- Treasury: a catalog of what the game gives outside the dungeons. Every profession recipe with
 -- the slot of what it makes and where it comes from, what each reputation gives at each
 -- standing, what is sold for Reals, the rare and epic gear that drops anywhere in the world, and
--- a wish list of them all. It only reads the game and sets map pins; it never buys, learns or crafts anything.
+-- a wish list of them all. It reads the game and sets map pins; it buys only what the player
+-- presses Buy for at an open vendor, and never learns or crafts anything.
 
 local ADDON, ns = ...
 local L = ns.L
@@ -1581,53 +1582,94 @@ end
 -- A wish is a recipe ("s<spell>") or an item ("i<item>": what a faction sells, what is sold for
 -- Reals, or a world drop);
 -- a pattern a faction sells is the wish of its recipe, so it is one wish from either page.
+-- A wish keeps the time it was made; a wish made for something the character had already is
+-- kept as a negative time and stays under "You have it". Any other wish leaves the list on its
+-- own once the character has it (owner's request of 2026-12-02): an item in the bags or the
+-- bank, a recipe learned. A recipe whose pattern is in the bags waits as "learn" until then.
 
 function ns.WishKey(x)
     if x.spell and x.spell > 0 then return "s" .. x.spell end
     return "i" .. x.item
 end
 function ns.Wished(x) return ns.cdb ~= nil and ns.cdb.want[ns.WishKey(x)] ~= nil end
+
+-- The item that teaches a recipe, when one does (a pattern a vendor, a faction or a drop gives).
+function ns.PatternOf(r)
+    if r.kind == "trainer" or r.kind == "starter" then return nil end
+    return (type(r.ref) == "number" and r.ref > 0) and r.ref or nil
+end
+
+-- A wish as the list shows it: { recipe or entry, state, arg, arg2, name, key }, nil for a key
+-- the data no longer has.
+function ns.WishOf(key)
+    local kind, id = key:match("^(%a)(%d+)$")
+    id = tonumber(id)
+    local w
+    if kind == "s" and ns.bySpell[id] then
+        local r = ns.bySpell[id]
+        local state, arg, arg2 = ns.RecipeState(r)
+        local pattern = ns.PatternOf(r)
+        if not ns.GOT[state] and state ~= "noprof" and pattern and itemCount(pattern) > 0 then state = "learn" end
+        w = { recipe = r, state = state, arg = arg, arg2 = arg2, name = ns.RecipeName(r), key = key }
+    elseif kind == "i" and ns.Entry(id) then
+        local e = ns.Entry(id)
+        w = { entry = e, state = ns.RepState(e), name = ns.ItemName(id), key = key }
+    elseif kind == "i" and ns.Real(id) then
+        local e = ns.Real(id)
+        local state, short = ns.RealState(e)
+        w = { entry = e, state = state, arg = short, name = ns.ItemName(id), key = key }
+    elseif kind == "i" and ns.Drop(id) then
+        local d = ns.Drop(id)
+        w = { entry = d, state = ns.DropState(d), name = ns.ItemName(id), key = key }
+    end
+    return w
+end
+
 function ns.SetWish(x, on)
     local key = ns.WishKey(x)
-    ns.cdb.want[key] = on and (ns.cdb.want[key] or time()) or nil
+    if on and not ns.cdb.want[key] then
+        local w = ns.WishOf(key)
+        -- something the character has already stays on the list: it never leaves by itself
+        ns.cdb.want[key] = (w and ns.GOT[w.state]) and -time() or time()
+    elseif not on then
+        ns.cdb.want[key] = nil
+    end
     ns.Invalidate()
     if ns.Refresh then ns.Refresh() end
 end
 
+-- Takes the wishes the character has by now off the list, with one chat line each.
+local function prune(got)
+    for _, w in ipairs(got) do
+        ns.cdb.want[w.key] = nil
+        print(L.CHAT_GOT:format(w.name))
+        if GulliToolkit and GulliToolkit.Notify then pcall(GulliToolkit.Notify, "Treasury", L.CHAT_GOT_FEED:format(w.name)) end
+    end
+    if got[1] then ns.Invalidate() end
+end
+
 ns.WISH_GROUPS = { "can", "grow", "hunt", "got" }
-local WISH_GROUP = { can = "can", skill = "grow", rep = "grow", noprof = "grow", cost = "grow", alt = "grow",
-                     hunt = "hunt", sold = "hunt", class = "hunt", known = "got", have = "got" }
+local WISH_GROUP = { can = "can", learn = "can", skill = "grow", rep = "grow", noprof = "grow", cost = "grow",
+                     alt = "grow", hunt = "hunt", sold = "hunt", class = "hunt", known = "got", have = "got" }
 
 -- The wishes in groups: what can be taken now, what waits for skill or reputation, what must be
--- found, what the character has by now. Returns the list (a `head` per group) and the counts.
+-- found, what the character had when it was wished. Returns the list (a `head` per group) and
+-- the counts. A wish the character got since leaves the list here.
 function ns.Wishes()
-    local by, counts = {}, {}
-    for key in pairs(ns.cdb and ns.cdb.want or {}) do
-        local kind, id = key:match("^(%a)(%d+)$")
-        id = tonumber(id)
-        local w
-        if kind == "s" and ns.bySpell[id] then
-            local r = ns.bySpell[id]
-            local state, arg, arg2 = ns.RecipeState(r)
-            w = { recipe = r, state = state, arg = arg, arg2 = arg2, name = ns.RecipeName(r), key = key }
-        elseif kind == "i" and ns.Entry(id) then
-            local e = ns.Entry(id)
-            w = { entry = e, state = ns.RepState(e), name = ns.ItemName(id), key = key }
-        elseif kind == "i" and ns.Real(id) then
-            local e = ns.Real(id)
-            local state, short = ns.RealState(e)
-            w = { entry = e, state = state, arg = short, name = ns.ItemName(id), key = key }
-        elseif kind == "i" and ns.Drop(id) then
-            local d = ns.Drop(id)
-            w = { entry = d, state = ns.DropState(d), name = ns.ItemName(id), key = key }
-        end
-        if w then
+    local by, counts, got = {}, {}, {}
+    for key, at in pairs(ns.cdb and ns.cdb.want or {}) do
+        local w = ns.WishOf(key)
+        if w and ns.GOT[w.state] and at >= 0 then
+            got[#got + 1] = w
+        elseif w then
             local g = WISH_GROUP[w.state] or "hunt"
             by[g] = by[g] or {}
             by[g][#by[g] + 1] = w
             counts[g] = (counts[g] or 0) + 1
         end
     end
+    table.sort(got, function(a, b) return a.name < b.name end)
+    prune(got)
     local out, total = {}, 0
     for _, g in ipairs(ns.WISH_GROUPS) do
         if by[g] then
@@ -1638,6 +1680,187 @@ function ns.Wishes()
         end
     end
     return out, counts, total
+end
+
+-- What a wish still costs: cost, cur (a currency's id, 0 for money) and where the price is from
+-- ("data": the trainer's or the faction's price, "seen": what its vendor asked, "auction"), or
+-- nil when there is nothing to pay (it is got, its pattern is in the bags) or nobody knows.
+function ns.WishCost(w)
+    if ns.GOT[w.state] or w.state == "learn" then return nil end
+    local r, e = w.recipe, w.entry
+    if r and r.kind == "trainer" then
+        if type(r.ref) == "number" and r.ref > 0 then return r.ref, 0, "data" end
+        return nil
+    end
+    if r and r.kind == "starter" then return nil end
+    if r then e = ns.RecipeRep(r) end
+    if e and e.cur and e.cur > 0 and (e.cost or 0) > 0 then return e.cost, e.cur, "data" end
+    local item = r and ns.PatternOf(r) or (e and e.item)
+    if not item then return nil end
+    local seen = ns.db and ns.db.seen and ns.db.seen[item]
+    if seen and seen[1] > 0 then return seen[1], 0, "seen" end
+    -- what is sold for Reals is bound: the auction never has it
+    if not (e and e.real) then
+        local a = ns.AuctionPrice(item)
+        if a then return a, 0, "auction" end
+    end
+    return nil
+end
+
+local function money() return (GetMoney and GetMoney()) or 0 end
+ns.Money = money
+
+-- The whole wish list's price, one row per currency, money first: { cur, need, have, short,
+-- n (wishes in it), auction (how many of them by the auction's price) }; and how many wishes
+-- still to pay have no price yet.
+function ns.WishTotals(list)
+    list = list or ns.Wishes()
+    local by, unpriced = {}, 0
+    for _, w in ipairs(list) do
+        if not w.head and not ns.GOT[w.state] and w.state ~= "learn" then
+            local cost, cur, how = ns.WishCost(w)
+            if cost then
+                local t = by[cur]
+                if not t then
+                    t = { cur = cur, need = 0, n = 0, auction = 0 }
+                    by[cur] = t
+                end
+                t.need, t.n = t.need + cost, t.n + 1
+                if how == "auction" then t.auction = t.auction + 1 end
+            else
+                unpriced = unpriced + 1
+            end
+        end
+    end
+    local rows = {}
+    for cur, t in pairs(by) do
+        t.have = cur == 0 and money() or ns.Currency(cur).have
+        t.short = math.max(0, t.need - t.have)
+        rows[#rows + 1] = t
+    end
+    table.sort(rows, function(a, b)
+        if (a.cur == 0) ~= (b.cur == 0) then return a.cur == 0 end
+        return a.cur < b.cur
+    end)
+    return rows, unpriced
+end
+
+-- The vendor -------------------------------------------------------------------------------------
+-- At an open vendor, the wishes he sells can be bought from the wish list: a click on Buy (or
+-- Buy all here) buys them from him. It buys only inside that click, never on its own.
+
+local function merchantCount() return (GetMerchantNumItems and GetMerchantNumItems()) or 0 end
+-- id, price (copper), purchasable, extended cost (a currency or items)
+local function merchantItem(i)
+    local id = GetMerchantItemID and GetMerchantItemID(i)
+    if C_MerchantFrame and C_MerchantFrame.GetItemInfo then
+        local ok, t = pcall(C_MerchantFrame.GetItemInfo, i)
+        if not (ok and type(t) == "table") then return id end
+        return id, t.price or 0, t.isPurchasable ~= false, t.hasExtendedCost == true
+    elseif GetMerchantItemInfo then
+        local _, _, price, _, _, _, _, extended = GetMerchantItemInfo(i)
+        return id, price or 0, true, extended == true
+    end
+    return id
+end
+
+-- The wishes the open vendor sells: { index, item, key, wish, price (copper), extended }.
+-- A price he asks in money is noted (db.seen), so the wish list counts it afterwards.
+function ns.MerchantOffers()
+    if not (ns.merchant and ns.cdb and next(ns.cdb.want)) then return {} end
+    local want = {}
+    for key, at in pairs(ns.cdb.want) do
+        local kind, id = key:match("^(%a)(%d+)$")
+        id = tonumber(id)
+        local item = (kind == "i" and id) or (kind == "s" and ns.bySpell[id] and ns.PatternOf(ns.bySpell[id]))
+        if item then want[item] = key end
+    end
+    local out = {}
+    ns.db.seen = ns.db.seen or {}
+    for i = 1, merchantCount() do
+        local id, price, can, extended = merchantItem(i)
+        local key = id and want[id]
+        if key and can then
+            local w = ns.WishOf(key)
+            if w and not ns.GOT[w.state] and w.state ~= "learn" then
+                if price and price > 0 and not extended then ns.db.seen[id] = { price, time() } end
+                out[#out + 1] = { index = i, item = id, key = key, wish = w, price = price or 0, extended = extended }
+            end
+        end
+    end
+    return out
+end
+-- The offer of a wish at the open vendor, or nil.
+function ns.OfferOf(key)
+    for _, o in ipairs(ns.MerchantOffers()) do
+        if o.key == key then return o end
+    end
+end
+
+-- Can the character pay for an offer now: money, or the currency the data names.
+local function affords(o, spent)
+    if o.price > (money() - (spent[0] or 0)) then return false end
+    local e = o.wish.entry or (o.wish.recipe and ns.RecipeRep(o.wish.recipe))
+    if o.extended and e and e.cur and e.cur > 0 then
+        return (e.cost or 0) <= ns.Currency(e.cur).have - (spent[e.cur] or 0)
+    end
+    return true
+end
+
+-- Buys one offer at the open vendor. Only from a click. Returns true when it was asked for.
+function ns.BuyOffer(o, spent)
+    spent = spent or {}
+    if not (o and ns.merchant and BuyMerchantItem) then return false end
+    -- the vendor's list may have moved since
+    if GetMerchantItemID and GetMerchantItemID(o.index) ~= o.item then return false end
+    if not affords(o, spent) then
+        print(L.CHAT_NO_MONEY:format(o.wish.name))
+        return false
+    end
+    BuyMerchantItem(o.index, 1)
+    spent[0] = (spent[0] or 0) + o.price
+    local e = o.wish.entry or (o.wish.recipe and ns.RecipeRep(o.wish.recipe))
+    if o.extended and e and e.cur and e.cur > 0 then spent[e.cur] = (spent[e.cur] or 0) + (e.cost or 0) end
+    print(L.CHAT_BOUGHT:format(o.wish.name))
+    return true
+end
+function ns.BuyWish(key) return ns.BuyOffer(ns.OfferOf(key)) end
+-- Buys every wish the open vendor sells that the character can pay for. Returns how many.
+function ns.BuyAllWishes()
+    local n, spent = 0, {}
+    for _, o in ipairs(ns.MerchantOffers()) do
+        if ns.BuyOffer(o, spent) then n = n + 1 end
+    end
+    return n
+end
+
+local function closeOffer()
+    if ns.offerToast and ns.offerToast:IsShown() then ns.offerToast:Dismiss() end
+    ns.offerToast = nil
+end
+-- At a vendor who sells wishes: one notice with Buy all and the way to the wish list.
+function ns.OnMerchant()
+    ns.merchant = true
+    local offers = ns.MerchantOffers()
+    if ns.Shown and ns.Shown() and ns.Refresh then ns.Refresh() end
+    local S = ns.Skin
+    if not (offers[1] and S and S.Toast) then return end
+    local names = {}
+    for i, o in ipairs(offers) do
+        if i > 3 then names[#names + 1] = "..." break end
+        names[#names + 1] = o.wish.name
+    end
+    ns.offerToast = S.Toast({
+        key = "vendor", icon = ns.ICON, title = L.TOAST_VENDOR:format(#offers), text = table.concat(names, ", "),
+        buttons = {
+            { text = L.BUY_ALL_SHORT, primary = true, onClick = function() ns.BuyAllWishes() end },
+        },
+    })
+end
+function ns.OnMerchantClosed()
+    ns.merchant = nil
+    closeOffer()
+    if ns.Shown and ns.Shown() and ns.Refresh then ns.Refresh() end
 end
 
 -- The hub's home line: what of the wish list can be taken now.
@@ -1710,7 +1933,8 @@ end
 ns.Later = later
 
 local EVENTS = { "PLAYER_ENTERING_WORLD", "SKILL_LINES_CHANGED", "NEW_RECIPE_LEARNED", "TRADE_SKILL_LIST_UPDATE",
-                 "UPDATE_FACTION", "CURRENCY_DISPLAY_UPDATE", "BAG_UPDATE_DELAYED", "GET_ITEM_INFO_RECEIVED" }
+                 "UPDATE_FACTION", "CURRENCY_DISPLAY_UPDATE", "BAG_UPDATE_DELAYED", "GET_ITEM_INFO_RECEIVED",
+                 "MERCHANT_SHOW" }
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
@@ -1729,11 +1953,16 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
             local ok = not (C_EventUtils and C_EventUtils.IsEventValid) or C_EventUtils.IsEventValid(e)
             if ok then pcall(self.RegisterEvent, self, e) end
         end
+        -- the vendor's Buy buttons go when he closes, also when the player walks away
+        if ns.Skin and ns.Skin.ClosesWith then ns.Skin.ClosesWith("merchant", function() ns.OnMerchantClosed() end) end
         return
     end
     if event == "PLAYER_ENTERING_WORLD" then
         ns.MergeRealmless()
         later()
+    elseif event == "MERCHANT_SHOW" then
+        ns.merchant = true
+        if next(ns.cdb.want) then ns.OnMerchant() end
     elseif event == "GET_ITEM_INFO_RECEIVED" then
         if ns.OnItemInfo(a1, a2) then later(event) end
     else

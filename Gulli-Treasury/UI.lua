@@ -47,6 +47,7 @@ local STANDING_COLOR = { [4] = { 0.85, 0.75, 0.25, 1 }, [5] = { 0.50, 0.79, 0.29
 -- The colours a recipe has in the profession window, for its four skill levels.
 local SKILL_COLOR = { { 1, 0.5, 0.25, 1 }, { 1, 1, 0, 1 }, { 0.25, 0.75, 0.25, 1 }, { 0.56, 0.56, 0.56, 1 } }
 
+local paintWishFoot
 local profP = { cols = 3 }      -- line, slot, selected (a wish key)
 local repP = { cols = 3 }       -- faction, line, selected
 local realP = { cols = 3 }      -- slot, class ("mine", 0 for every class, or a class id), selected
@@ -66,6 +67,7 @@ ns.Number = number
 function ns.StateText(state, arg)
     if state == "known" then return L.S_KNOWN, S.GOOD, MARK.good end
     if state == "have" then return L.S_HAVE, S.GOOD, MARK.good end
+    if state == "learn" then return L.S_LEARN, S.GOOD, MARK.good end
     if state == "alt" then return L.S_ALT:format(tostring(arg)), S.GOOD, MARK.good end
     local real = type(arg) == "table" and arg.real
     if state == "can" then return real and L.S_BUY or L.S_CAN, S.WARN, MARK.wait end
@@ -247,7 +249,7 @@ ns.SkillW = skillW
 -- it", a dot "can get now", a ring "locked" (skill, reputation or currency short), a padlock a
 -- standing that is still closed.
 
-local MARK_OF = { known = "check", have = "check", alt = "check", can = "dot", skill = "ring", rep = "ring",
+local MARK_OF = { known = "check", have = "check", alt = "check", can = "dot", learn = "dot", skill = "ring", rep = "ring",
                   cost = "ring", class = "lock" }
 local MARK_COLOR = { check = S.GOOD, dot = S.WARN, ring = S.BAD, lock = S.FAINT }
 function ns.MarkOf(state)
@@ -1059,20 +1061,22 @@ local function buildList(card, P)
         return f
     end
     g.fadeTop, g.fadeBottom = fade("TOP"), fade("BOTTOM")
-    -- The list's place in its card: under the page's strip (P.top) and the chips when they show.
+    -- The list's place in its card: under the page's strip (P.top) and the chips when they show,
+    -- over the strip at its bottom (P.foot).
     function g:Place()
         local top = (P.top or 0) + (P.chipsOn and (P.chips:Room() + 4) or 5)
         self:ClearAllPoints()
         self:SetPoint("TOPLEFT", card, "TOPLEFT", D.PAD, -top)
-        self:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -(D.PAD + D.BAR + 2), 5)
+        local bottom = 5 + (P.foot or 0)
+        self:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -(D.PAD + D.BAR + 2), bottom)
         bar:ClearAllPoints()
         bar:SetPoint("TOPRIGHT", card, "TOPRIGHT", -D.PAD, -top)
-        bar:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -D.PAD, 5)
+        bar:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -D.PAD, bottom)
     end
     -- How high the window on the sheet is. Counted from the page's fixed sizes, not asked of the
     -- frame, which answers only once the game laid it out.
     function g:ViewH()
-        return PAGE_H - (P.bottom or D.LEGEND) - D.ROW_GAP - (P.top or 0)
+        return PAGE_H - (P.bottom or D.LEGEND) - D.ROW_GAP - (P.top or 0) - (P.foot or 0)
             - (P.chipsOn and (P.chips:Room() + 4) or 5) - 5
     end
     function g:Paint()
@@ -1455,7 +1459,12 @@ local function buildInspector(body)
     textTip(d.map)
     textTip(d.link)
     d.map:SetScript("OnClick", function()
-        if d.spot then ns.SetPin(d.spot, true) end
+        -- at a vendor who sells the wish the button buys it; elsewhere it pins the place
+        if d.offer then
+            ns.BuyWish(d.shown.key)
+        elseif d.spot then
+            ns.SetPin(d.spot, true)
+        end
     end)
     d.want:SetScript("OnClick", function()
         local x = d.shown and (d.shown.recipe or d.shown.entry)
@@ -1580,21 +1589,39 @@ local function paintInspector(v, P)
     d.want:SetWidth(ww)
     -- what is left for the map and the Wowhead button beside Want and the cross
     local room = D.ZONE_A - 10 - ww - 4 - 4 - 4 - 28 - 8
-    local mw = 27 + measure(L.MAP, 13) + 10
+    local offer = ns.merchant and ns.OfferOf(v.key) or nil
+    d.offer = offer
+    local mapWord = offer and L.BUY or L.MAP
+    local mw = 27 + measure(mapWord, 13) + 10
     local lw = measure(L.WOWHEAD, 13) + 26
     -- Wowhead keeps its word first (a lone "W" says nothing); the map has its picture
     local both = (30 + lw) <= room
     local word
-    if both then word = (mw + lw) <= room else word = (mw + 30) <= room end
-    d.map:SetText(word and L.MAP or "")
+    if offer then
+        -- at the vendor Buy keeps its word first: it is the button to press now
+        word = (mw + 30) <= room
+        both = word and (mw + lw) <= room
+    elseif both then
+        word = (mw + lw) <= room
+    else
+        word = (mw + 30) <= room
+    end
+    d.map:SetText(word and mapWord or "")
     d.map:SetWidth(word and mw or 30)
+    S.SetButtonIcon(d.map, offer and ACT_ICON.price or ACT_ICON.map)
+    d.map.kind = offer and "primary" or "normal"
     d.link:SetText(both and L.WOWHEAD or "W")
     d.link:SetWidth(both and lw or 30)
     local rows, spot = inspectFacts(v)
     d.spot = spot
-    d.map:SetEnabled(spot ~= nil)
-    d.map.tip = spot and L.SHOW_MAP_TIP:format(spot.who) or L.NO_PLACE
-    d.map.tip2 = word and nil or L.MAP
+    d.map:SetEnabled(offer ~= nil or spot ~= nil)
+    if offer then
+        d.map.tip = L.BUY .. "  " .. (offer.price > 0 and S.MoneyText(offer.price, true) or "")
+        d.map.tip2 = L.BUY_TIP
+    else
+        d.map.tip = spot and L.SHOW_MAP_TIP:format(spot.who) or L.NO_PLACE
+        d.map.tip2 = word and nil or L.MAP
+    end
     -- the reagents: one column up to five, two above
     local mats = r and r.reagents or {}
     local n = math.min(#mats, 10)
@@ -1674,6 +1701,7 @@ local function listPage(body, P)
     P.legend:SetPoint("BOTTOMRIGHT")
     P.empty = S.Empty(c)
     P.empty:Set(L.EMPTY, L.EMPTY_SUB)
+    if P.buildFoot then P.footer = P.buildFoot(c) end
     return p
 end
 
@@ -2288,6 +2316,8 @@ end
 function ns.WishNote(w)
     local state = w.state
     local r, e = w.recipe, w.entry
+    if ns.merchant and ns.OfferOf(w.key) then return L.NOTE_HERE end
+    if state == "learn" then return L.S_LEARN end
     if state == "can" or state == "sold" then
         local src = r and ns.Source(r)
         local spot = ns.Spot((src and src.npc) or (e and e.npc))
@@ -2312,10 +2342,128 @@ end
 
 local WISH_SIGN = { can = "dot", grow = "ring", got = "check" }
 
+-- The strip under the wish list (owner's request of 2026-12-02): what the wishes still to get
+-- cost, one cell per currency with what the character has or still lacks, and at a vendor who
+-- sells some of them Buy all here; elsewhere a line says where that button comes.
+local MONEY_ICON = TI .. "INV_Misc_Coin_01"
+wishP.foot = D.STRIP + 4
+wishP.buildFoot = function(card)
+    local f = CreateFrame("Frame", nil, card)
+    f:SetPoint("BOTTOMLEFT", D.PAD, 5)
+    f:SetSize(LIST_W, D.STRIP)
+    f:EnableMouse(true)
+    S.Box(f, { 1, 0.925, 0.784, 0.05 }, S.LINE, S.R_MD)
+    f.head = S.Text(f, 12, S.GOLD_DIM, nil, "bold")
+    f.head:SetPoint("TOPLEFT", 10, -7)
+    f.head:SetText(S.Upper(L.TOTAL_HEAD))
+    f.head:SetWordWrap(false)
+    f.sub = S.Text(f, 12, S.MUTED)
+    f.sub:SetPoint("BOTTOMLEFT", 10, 7)
+    f.sub:SetWordWrap(false)
+    f.cells = {}
+    f.buy = S.Button(f, 140, 28)
+    f.buy:SetPoint("RIGHT", -8, 0)
+    S.SetButtonIcon(f.buy, ACT_ICON.price)
+    S.Primary(f.buy)
+    textTip(f.buy)
+    f.buy:SetScript("OnClick", function() ns.BuyAllWishes() end)
+    f.hint = S.Text(f, 12, S.FAINT)
+    f.hint:SetPoint("RIGHT", -10, 0)
+    f.hint:SetJustifyH("RIGHT")
+    f.hint:SetJustifyV("MIDDLE")
+    f.hint:SetWordWrap(true)
+    if f.hint.SetMaxLines then f.hint:SetMaxLines(2) end
+    textTip(f)
+    return f
+end
+local function footCell(f, i)
+    local c = f.cells[i]
+    if c then return c end
+    c = CreateFrame("Frame", nil, f)
+    c:SetHeight(D.STRIP - 8)
+    c.icon = S.IconBox(c, 22)
+    c.icon:SetPoint("LEFT")
+    c.need = S.Text(c, 13, S.TEXT, nil, "bold")
+    c.need:SetPoint("TOPLEFT", 28, -2)
+    c.need:SetWordWrap(false)
+    c.have = S.Text(c, 12, S.MUTED)
+    c.have:SetPoint("BOTTOMLEFT", 28, 2)
+    c.have:SetWordWrap(false)
+    f.cells[i] = c
+    return c
+end
+function paintWishFoot(list, total)
+    local f = wishP.footer
+    if not f then return end
+    f:SetShown(total > 0)
+    if total == 0 then return end
+    local rows, unpriced = ns.WishTotals(list)
+    local offers = ns.merchant and ns.MerchantOffers() or {}
+    -- the right end: Buy all here at a vendor who sells wishes, else where it comes
+    local right
+    if offers[1] then
+        local text = L.BUY_ALL_HERE:format(#offers)
+        local sum = 0
+        for _, o in ipairs(offers) do sum = sum + o.price end
+        f.buy:SetText(text)
+        f.buy:SetWidth(27 + measure(text, 13) + 12)
+        f.buy.tip = text .. (sum > 0 and ("  " .. S.MoneyText(sum, true)) or "")
+        f.buy.tip2 = L.BUY_ALL_TIP
+        right = f.buy:GetWidth() + 16
+    end
+    f.buy:SetShown(offers[1] ~= nil)
+    f.sub:SetText(unpriced > 0 and L.TOTAL_UNPRICED:format(unpriced) or "")
+    local x = 10 + math.max(measure(S.Upper(L.TOTAL_HEAD), 12, "bold"), measure(f.sub:GetText() or "")) + 18
+    local limit = LIST_W - (right or 0) - 8
+    local lines = {}
+    for i, t in ipairs(rows) do
+        local c = footCell(f, i)
+        local cur = t.cur > 0 and ns.Currency(t.cur) or nil
+        local function amount(n) return t.cur > 0 and number(n) or S.MoneyText(n, true) end
+        local need = amount(t.need)
+        local have = t.short > 0 and colour(L.TOTAL_SHORT:format(amount(t.short)), S.BAD)
+            or colour(L.TOTAL_ENOUGH, S.GOOD) .. ", " .. L.TOTAL_HAVE:format(amount(t.have))
+        local w = 28 + math.max(measure(need, 13, "bold"), measure(have)) + 18
+        local name = cur and (cur.name or L.CURRENCY) or L.MONEY
+        lines[#lines + 1] = name .. ": " .. need .. ", " .. L.TOTAL_HAVE:format(amount(t.have))
+        if x + w <= limit then
+            c:ClearAllPoints()
+            c:SetPoint("LEFT", x, 0)
+            c:SetWidth(w)
+            c.icon:SetIcon(cur and cur.icon or (t.cur > 0 and ns.REAL_ICON) or MONEY_ICON)
+            c.need:SetText(need)
+            c.have:SetText(have)
+            c:Show()
+            x = x + w
+        else
+            c:Hide()
+        end
+    end
+    for i = #rows + 1, #f.cells do f.cells[i]:Hide() end
+    if not rows[1] then
+        local c = footCell(f, 1)
+        c:ClearAllPoints()
+        c:SetPoint("LEFT", x, 0)
+        c:SetWidth(200)
+        c.icon:SetIcon(MONEY_ICON)
+        c.need:SetText(L.TOTAL_NONE)
+        c.have:SetText("")
+        c:Show()
+        x = x + 200
+    end
+    -- the place for Buy all, said while no vendor sells a wish
+    f.hint:SetShown(not offers[1])
+    if not offers[1] then f.hint:SetWidth(math.max(1, LIST_W - x - 20)) end
+    f.hint:SetText(L.VENDOR_HINT)
+    f.hint:SetShown(not offers[1] and LIST_W - x - 20 >= 120)
+    f.tip = L.TOTAL_HEAD
+    f.tip2 = table.concat(lines, "\n") .. "\n" .. L.TOTAL_TIP
+end
+
 local function paintWishes()
     local list, counts, total = ns.Wishes()
     local blocks, cur = {}, nil
-    local longest, width = "", 0
+    local longest, width, priceW = "", 0, 0
     for _, w in ipairs(list) do
         if w.head then
             cur = { views = {}, title = L["WISH_" .. w.head:upper()], sign = WISH_SIGN[w.head], main = false,
@@ -2323,6 +2471,12 @@ local function paintWishes()
         elseif cur and ns.Matches(w.name, find) then
             local v = newView(w.recipe or w.entry, w.state, w.arg)
             v.note = ns.WishNote(w)
+            -- the price column: what the wish still costs, in money or its currency
+            decorate(v)
+            local cost, curId = ns.WishCost(w)
+            v.price = cost and ns.CostText(cost, curId) or nil
+            v.priceBad = false
+            if v.price then priceW = math.max(priceW, measure(v.price) + (curId > 0 and 18 or 0)) end
             if #v.note > #longest then longest = v.note end
             cur.views[#cur.views + 1] = v
             cur.count = #cur.views
@@ -2330,9 +2484,18 @@ local function paintWishes()
             if #cur.views == 1 then blocks[#blocks + 1] = cur end
         end
     end
-    if longest ~= "" then width = math.max(60, math.min(170, measure(longest) + 4)) end
-    wishP.showProf, wishP.noteW = true, width > 0 and width or nil
+    if longest ~= "" then width = math.max(60, math.min(230, measure(longest) + 4)) end
+    -- one column while every wish fits in it (a name, its note and its price side by side),
+    -- else two with narrower notes and prices
+    local need = 0
+    for _, bl in ipairs(blocks) do need = need + D.HEAD + 2 + D.GAP + #bl.views * D.LINE_MIN end
+    local one = wishP.list == nil or need - D.GAP <= wishP.list:ViewH() + (wishP.bottom or D.LEGEND) - D.LEGEND
+    wishP.colsNow = one and 1 or 2
+    wishP.showProf = true
+    wishP.noteW = width > 0 and math.min(one and 230 or 130, width) or nil
+    wishP.priceW = priceW > 0 and math.min(one and 130 or 90, priceW) or nil
     paintList(wishP, blocks)
+    paintWishFoot(list, total)
     local none = total == 0
     wishP.empty:Set(none and L.WISH_EMPTY or L.EMPTY, none and L.WISH_EMPTY_SUB or L.EMPTY_SUB)
     wishP.empty.icon:SetShown(none)
