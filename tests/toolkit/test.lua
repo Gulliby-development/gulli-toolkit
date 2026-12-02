@@ -670,6 +670,41 @@ test("the home page always shows the session card, empty at first", function()
     eq(ns.Home().ready:IsShown(), false, "the Ready card is a setting")
 end)
 
+test("a click on the session card's gold opens Farm Tracker on its Session tab", function()
+    local ns, w = sessionWorld({ "FarmTrack" })
+    local page, opened = 0, 0
+    GulliToolkit.Register({ key = "FarmTrack", open = function() opened = opened + 1 end, pause = function() end,
+        session = function() return nil end, sessionPage = function() page = page + 1 end })
+    ns.Toggle()
+    local home = ns.Home()
+    w.money = 900; ns.SesEvent("PLAYER_MONEY")
+    ns.Refresh()
+    eq(home.session.data.hero.key, "Gold")
+    eq(home.session.data.hero.row.key, "FarmTrack", "the gold opens Farm Tracker")
+    home.sessionOpen:GetScript("OnClick")(home.sessionOpen)
+    eq(opened, 1, "Farm Tracker opens")
+    eq(page, 1, "on its Session tab")
+    -- paused: the gold opens nothing, and a click does nothing
+    local function row() for _, r in ipairs(ns.List()) do if r.key == "FarmTrack" then return r end end end
+    ns.Switch(row(), false)
+    ns.Refresh()
+    eq(row().paused, true, "paused")
+    eq(ns.SessionCard().hero.row, nil, "a paused Farm Tracker is not opened")
+    home.session.data = ns.SessionCard()
+    home.sessionOpen:GetScript("OnClick")(home.sessionOpen)
+    eq(page, 1)
+end)
+
+test("without Farm Tracker the session card's gold opens nothing", function()
+    local ns, w = sessionWorld({ "XP" })
+    ns.Toggle()
+    w.money = 900; ns.SesEvent("PLAYER_MONEY")
+    ns.Refresh()
+    eq(ns.Home().session.data.hero.key, "Gold")
+    eq(ns.Home().session.data.hero.row, nil)
+    ns.Home().sessionOpen:GetScript("OnClick")(ns.Home().sessionOpen)
+end)
+
 test("the Recent feed joins lines of one module that follow each other", function()
     Fake({ addons = { QC } })
     local ns = Load()
@@ -3275,6 +3310,78 @@ test("bag item links in chat: [ and letters list bag items, Tab puts the first i
     box.hooks.OnTabPressed(box)
     eq(box.text, "wts [sil", "nothing while the tweak is off")
     ChatFrame1EditBox, C_Container, NUM_TOTAL_EQUIPPED_BAG_SLOTS = nil, nil, nil
+end)
+
+test("compact settings: cells in two columns, a long one takes a row and leaves no hole", function()
+    Fake { addons = {} }
+    local ns = Load()
+    local S = ns.Skin
+    local db = { a = false, pick = "x", dep = true }
+    local changed = 0
+    local g, h = S.SettingGrid(UIParent, 400, {
+        { head = "First" },
+        { label = "A", get = function() return db.a end, set = function(v) db.a = v end,
+          onChange = function() changed = changed + 1 end },
+        { label = "A long one", wide = true, values = { "x", "y" }, text = function(v) return "is " .. v end,
+          get = function() return db.pick end, set = function(v) db.pick = v end },
+        { label = "C", get = function() return db.dep end, set = function(v) db.dep = v end,
+          when = function() return db.a end },
+        { head = "Second" },
+        { label = "D", get = function() return true end, set = function() end },
+    })
+    eq(#g.cells, 4, "heads are no cells")
+    -- A and C share the first row, the long one has the second, D the third
+    eq(h, 2 * S.HEAD_H + 12 + 3 * S.CELL_H)
+    eq(g.cells[2].wide, true)
+    local a, pick, c = g.cells[1], g.cells[2], g.cells[3]
+    eq(rawget(c, "off"), true, "a cell that depends on a setting that is off is dim")
+    c:GetScript("OnClick")(c)
+    eq(db.dep, true, "and its click does nothing")
+    a:GetScript("OnClick")(a)
+    eq(db.a, true); eq(a.switch:GetChecked(), true); eq(changed, 1)
+    g:Refresh()
+    eq(rawget(c, "off"), false)
+    a.switch:GetScript("OnClick")(a.switch)
+    eq(db.a, false, "the small switch itself clicks too")
+    -- a setting with several values opens one shared list
+    eq(pick.value:GetText(), "is x")
+    pick:GetScript("OnClick")(pick)
+    local m = S.pickMenu
+    eq(m:IsShown(), true)
+    eq(m.rows[2]:GetText(), "is y")
+    m.rows[2]:GetScript("OnClick")(m.rows[2])
+    eq(db.pick, "y"); eq(pick.value:GetText(), "is y"); eq(m:IsShown(), false)
+    pick:GetScript("OnClick")(pick)
+    pick:GetScript("OnClick")(pick)
+    eq(m:IsShown(), false, "a second click closes the list")
+end)
+
+test("compact settings: a card of sections keeps the long name and the description in the tooltip", function()
+    Fake { addons = {} }
+    local ns = Load()
+    local S = ns.Skin
+    local db = { a = true }
+    local knob = CreateFrame("Frame", nil, UIParent)
+    knob:SetSize(40, 22)
+    local card, h, grid = S.CompactCard(UIParent, 400, {
+        { "First", {
+            { "A long name of a setting", "What it does", function() return db.a end, function(v) db.a = v end,
+              short = "Short", extra = knob },
+            { "Plain", nil, control = knob },
+        } },
+        { "Second", { { "B", nil, function() return false end, function() end } }, "A hint for the section" },
+    }, 1)
+    eq(card.grid, grid)
+    eq(#grid.cells, 3)
+    eq(h > 2 * S.HEAD_H + 3 * S.CELL_H, true, "the card is as high as its heads and cells")
+    local a = grid.cells[1]
+    eq(a.text:GetText(), "Short")
+    eq(a.opt.tip, "A long name of a setting\nWhat it does")
+    eq(a.opt.extra, knob, "a small control stands beside the switch")
+    eq(grid.cells[2].control, knob)
+    eq(grid.cells[3].opt.tip, "A hint for the section")
+    a:GetScript("OnClick")(a)
+    eq(db.a, false)
 end)
 
 io.write(string.format("%d/%d passed\n", count - failed, count))

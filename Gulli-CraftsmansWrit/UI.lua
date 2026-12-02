@@ -18,7 +18,7 @@ local stepStrip
 local V = {} -- the free plan's view and the Today tab's plan card
 local SORT_W = 170
 local periodTabs, histStats, histList, histEmpty
-local setCard, pouchStats, pouchNote, histCard
+local setCells, pouchStats, pouchNote, histCard
 local tab, period, rankFilter = 1, "all", nil
 local ROW, HEAD, HIST_ROW = 38, 26, 38
 
@@ -203,6 +203,7 @@ end
 function ns.PlanRows(plan)
     local rows = {}
     if not plan then return rows end
+    if plan.route then rows[#rows + 1] = { route = plan.route } end
     local ways = ns.Ways(plan)
     if #ways > 1 then rows[#rows + 1] = { ways = ways } end
     local day
@@ -216,6 +217,15 @@ function ns.PlanRows(plan)
     end
     if plan.short > 0 then rows[#rows + 1] = { short = plan.short } end
     return rows
+end
+
+-- The plan's first row while a route rule is on: what it kept the plan to, or that it could not.
+function ns.RouteText(route)
+    if route.miss then return L.ROUTE_MISS, L.ROUTE_MISS_SUB end
+    local parts = {}
+    if route.cont then parts[#parts + 1] = L["CONT_" .. route.cont] end
+    if route.customers then parts[#parts + 1] = L.ROUTE_CUSTOMERS:format(route.customers) end
+    return L.ROUTE, table.concat(parts, S.DOT)
 end
 
 -- "Writ 2g · Item 1g 20s · - Pouch 35s": every part of a line's cost, the pouch always shown.
@@ -235,6 +245,83 @@ function ns.CostText(cost, estimate, short)
     if cost < 0 then return S.Hex(S.GOOD) .. "+|r" .. S.MoneyText(-cost, short) end
     if cost > 0 then return S.Hex(S.BAD) .. "-|r" .. S.MoneyText(cost, short) end
     return S.MoneyText(0, short)
+end
+
+-- The Settings tab's switches, in two columns of small cells (owner's request of 2026-12-02): a
+-- cell is the icon, the name on one line and a small switch; what the setting does is its
+-- tooltip. A new setting joins the group of its question.
+ns.SETTING_GROUPS = {
+    { key = "CALC", icon = REP_ICON, "bank", "pouch", "sealed", "live", "near", "oneCont" },
+    { key = "WINDOW", icon = S.TAB.settings, "auto", "tooltip", "autoPin", "planNote" },
+}
+local SET_ROW = 30
+
+-- The same pill as S.Switch, lower; its button is wider and higher than the pill.
+local function miniSwitch(parent)
+    local s = CreateFrame("Button", nil, parent)
+    s:SetSize(40, 28)
+    local track = CreateFrame("Frame", nil, s)
+    track:SetSize(30, 16)
+    track:SetPoint("CENTER")
+    S.Box(track, S.OFF, S.CLEAR, 8)
+    s.track = track
+    s.knob = track:CreateTexture(nil, "ARTWORK", nil, 1)
+    s.knob:SetTexture(S.ROUND)
+    s.knob:SetSize(12, 12)
+    function s:SetChecked(on)
+        self.on = on and true or false
+        self.knob:ClearAllPoints()
+        if self.on then
+            self.knob:SetPoint("RIGHT", -2, 0)
+            self.knob:SetVertexColor(1, 1, 1, 1)
+            S.Fill(self.track, S.FILL)
+            S.SetBorder(self.track, S.FILL_EDGE)
+        else
+            self.knob:SetPoint("LEFT", 2, 0)
+            self.knob:SetVertexColor(S.OFF_KNOB[1], S.OFF_KNOB[2], S.OFF_KNOB[3], 1)
+            S.Fill(self.track, S.OFF)
+            S.SetBorder(self.track, S.CLEAR)
+        end
+    end
+    function s:GetChecked() return self.on end
+    s:SetChecked(false)
+    return s
+end
+
+local function settingCell(parent, key)
+    local c = CreateFrame("Button", nil, parent)
+    c:SetHeight(SET_ROW)
+    c.key = key
+    c.icon = S.IconBox(c, 18, ns.OPT_ICON[key])
+    c.icon:SetPoint("LEFT")
+    c.switch = miniSwitch(c)
+    c.switch:SetPoint("RIGHT", 5, 0)
+    c.text = S.Text(c, 12)
+    c.text:SetPoint("LEFT", 24, 0)
+    c.text:SetPoint("RIGHT", c.switch, "LEFT", -2, 0)
+    c.text:SetJustifyH("LEFT")
+    c.text:SetWordWrap(false)
+    c.text:SetText(L["OPT_" .. key])
+    local function click()
+        ns.SetPref(key, not (ns.db[key] == true))
+        c.switch:SetChecked(ns.db[key] == true)
+    end
+    local function enter()
+        if not (GameTooltip and GameTooltip.SetOwner) then return end
+        GameTooltip:SetOwner(c, "ANCHOR_TOP")
+        GameTooltip:AddLine(L["OPT_" .. key], 1, 1, 1, true)
+        GameTooltip:AddLine(L["TIP_" .. key], S.MUTED[1], S.MUTED[2], S.MUTED[3], true)
+        GameTooltip:Show()
+    end
+    c:SetScript("OnClick", click)
+    c.switch:SetScript("OnClick", click)
+    c:SetScript("OnEnter", enter)
+    c:SetScript("OnLeave", hideTip)
+    c.switch:SetScript("OnEnter", enter)
+    c.switch:SetScript("OnLeave", hideTip)
+    c:SetScript("OnShow", function() c.switch:SetChecked(ns.db[key] == true) end)
+    c.switch:SetChecked(ns.db ~= nil and ns.db[key] == true)
+    return c
 end
 
 local function planHeight(row)
@@ -259,6 +346,15 @@ local function fillPlan(r, row)
             parts[#parts + 1] = L[w.key] .. " " .. ns.CostText(w.cost, w.estimate, true)
         end
         r.note:SetText(table.concat(parts, S.DOT))
+        r.value:SetText("")
+        r.sub:SetText("")
+        return
+    end
+    if row.route then
+        local name, note = ns.RouteText(row.route)
+        r.icon:Set(ns.OPT_ICON[row.route.near and "near" or "oneCont"], nil, 1)
+        r.name:SetText(row.route.miss and (S.Hex(S.WARN) .. name .. "|r") or name)
+        r.note:SetText(note)
         r.value:SetText("")
         r.sub:SetText("")
         return
@@ -533,7 +629,10 @@ local function refreshFooter()
         leadBtn:SetEnabled(ns.Guiding() or n > 0)
         local t = ns.Today()
         local i, of = ns.GuideStep()
-        if i then frame.footer:SetStatus(L.LEAD_STEP:format(i, of), S.GOOD)
+        local stage, info = ns.GuideStage()
+        if stage == "mail" then frame.footer:SetStatus(L.TR_MAIL, S.WARN)
+        elseif stage == "accept" then frame.footer:SetStatus(L.TR_ACCEPT:format(info.done, info.of), S.WARN)
+        elseif i then frame.footer:SetStatus(L.LEAD_STEP:format(i, of), S.GOOD)
         elseif t.lead > 0 and t.short == 0 then frame.footer:SetStatus(L.LEAD_READY:format(t.lead, t.leadRep), S.GOOD)
         else
             frame.footer:SetStatus(t.ready > 0 and L.READY_LINE:format(t.ready, t.readyRep) or L.TODAY_HOW,
@@ -664,7 +763,7 @@ local function refreshHistory()
 end
 
 local function refreshSettings()
-    for _, row in ipairs(setCard.rows or {}) do if row.control and row.control.Refresh then row.control:Refresh() end end
+    for _, cell in ipairs(setCells or {}) do cell.switch:SetChecked(ns.db[cell.key] == true) end
     local seen = 0
     for i, r in ipairs(ns.RANKS) do
         local avg, n = ns.PouchAvg(r)
@@ -919,13 +1018,24 @@ local function build()
     local sp = S.ScrollPage(pages[5], W)
     sp:SetAllPoints()
     local ss = S.Stack(sp.inner)
-    local rows = {}
-    for _, key in ipairs({ "auto", "bank", "sealed", "pouch", "live", "tooltip", "autoPin", "planNote" }) do
-        rows[#rows + 1] = { L["OPT_" .. key], L["TIP_" .. key], function() return ns.db[key] end,
-                            function(v) ns.SetPref(key, v) end, icon = ns.OPT_ICON[key] }
+    -- the switches as small cells in two columns; what each does is its tooltip
+    setCells = {}
+    for _, g in ipairs(ns.SETTING_GROUPS) do
+        local card = S.Card(sp.inner, L["SET_" .. g.key], "", g.icon)
+        for i, key in ipairs(g) do
+            local cell = settingCell(card.body, key)
+            local y = -math.floor((i - 1) / 2) * SET_ROW
+            if i % 2 == 1 then
+                cell:SetPoint("TOPLEFT", 0, y)
+                cell:SetPoint("TOPRIGHT", card.body, "TOP", -S.GAP / 2, y)
+            else
+                cell:SetPoint("TOPLEFT", card.body, "TOP", S.GAP / 2, y)
+                cell:SetPoint("TOPRIGHT", 0, y)
+            end
+            setCells[#setCells + 1] = cell
+        end
+        ss:Add(card, card:Fit(math.ceil(#g / 2) * SET_ROW))
     end
-    setCard, h = S.SettingsCard(sp.inner, nil, rows)
-    ss:Add(setCard, h)
     local pouchCard = S.Card(sp.inner, L.POUCHES, "", POUCH_ICON)
     pouchStats = S.StatRow(pouchCard.body, { L.RANK_J, L.RANK_E, L.RANK_A }, 62, { POUCH_ICON, POUCH_ICON, POUCH_ICON })
     pouchStats:SetPoint("TOPLEFT")
@@ -1000,7 +1110,89 @@ S.SideAdd({ key = "CraftsmansWrit", order = 15, title = function() return L.TITL
 -- ---------- the tracker on the screen ----------
 
 local TW, T_HEAD, T_ROW, T_NOTE, T_MORE = 340, 28, 44, 16, 20
+local T_STAGES, T_ACT = 22, 38
+local STAGES = { "mail", "accept", "route" }
+local STAGE_ICON = { mail = "Interface\\Icons\\INV_Letter_15", accept = "Interface\\Icons\\INV_Scroll_03" }
 local tracker
+
+-- The accept step's click must use an item, which only a secure button may do. One secure button
+-- on UIParent lies over the tracker's own button while the step shows, out of combat: it uses the
+-- next writ, and the quest the game then shows is taken (ns.OnQuestDetail). It hides when a
+-- fight starts, and its place and item change only out of combat.
+local acceptBtn
+local function inCombat() return InCombatLockdown and InCombatLockdown() end
+local function buildAccept()
+    acceptBtn = CreateFrame("Button", "GulliCraftsmansWritAccept", UIParent, "SecureActionButtonTemplate")
+    acceptBtn:SetFrameStrata("HIGH")
+    acceptBtn:RegisterForClicks("AnyUp", "AnyDown")
+    acceptBtn:SetAttribute("type", "item")
+    acceptBtn:SetScript("PostClick", function(_, _, down)
+        if down then return end
+        ns.AcceptArmed()
+    end)
+    acceptBtn:SetScript("OnEvent", function(self) self:Hide() end)
+    acceptBtn:RegisterEvent("PLAYER_REGEN_DISABLED")
+    acceptBtn:Hide()
+end
+-- Puts the secure button over `over` for the writ `w`, or takes it away (w nil).
+local function placeAccept(over, w)
+    if inCombat() then return end
+    if not w or not over then
+        if acceptBtn then acceptBtn:Hide() end
+        return
+    end
+    if not acceptBtn then buildAccept() end
+    local x, y = over:GetCenter()
+    local sc, ui = over:GetEffectiveScale(), UIParent:GetEffectiveScale()
+    if type(x) ~= "number" or type(y) ~= "number" then acceptBtn:Hide() return end
+    if type(sc) == "number" and type(ui) == "number" and ui > 0 then
+        acceptBtn:SetScale(sc / ui) -- the same scale as the tracker, so GetCenter's numbers fit
+    end
+    acceptBtn:ClearAllPoints()
+    acceptBtn:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x, y)
+    acceptBtn:SetSize(over:GetWidth(), over:GetHeight())
+    acceptBtn:SetAttribute("item", "item:" .. w.id)
+    acceptBtn.writ = w
+    acceptBtn:Show()
+end
+function ns.AcceptButton() return acceptBtn end
+
+-- The line of the three stages, the one the guide is at in the accent colour and in brackets.
+function ns.StagesText(stage)
+    local at
+    for i, k in ipairs(STAGES) do if k == stage then at = i end end
+    local parts = {}
+    for i, k in ipairs(STAGES) do
+        local name = L["STG_" .. k:upper()]
+        if i == at then parts[#parts + 1] = S.Hex(S.Accent()) .. "[" .. i .. ". " .. name .. "]|r"
+        elseif at and i < at then parts[#parts + 1] = S.Hex(S.GOOD) .. i .. ". " .. name .. "|r"
+        else parts[#parts + 1] = S.Hex(S.FAINT) .. i .. ". " .. name .. "|r" end
+    end
+    return table.concat(parts, "  »  "), at
+end
+
+-- What the tracker's stage block shows before the route: { stage, title, sub, icon, button,
+-- act = "mail"|"accept", writ }, or nil on the route.
+function ns.StageView()
+    local stage, info = ns.GuideStage()
+    if not stage or stage == "route" then return nil end
+    local v = { stage = stage, icon = STAGE_ICON[stage] }
+    if stage == "mail" then
+        v.title = L.TR_MAIL
+        if ns.CanTakeMail() then
+            v.sub = L.TR_MAIL_SUB:format(info.writs, info.items)
+            v.button, v.act = L.TR_MAIL_BTN, "mail"
+        else
+            v.sub = L.TR_MAIL_GO
+        end
+    else
+        v.title = L.TR_ACCEPT:format(info.done, info.of)
+        v.sub = info.full and L.TR_LOG_FULL or L.TR_ACCEPT_SUB:format(ns.WritName(info.next))
+        v.icon = ns.ItemIcon(info.next.id)
+        v.button, v.act, v.writ = L.TR_ACCEPT_BTN, "accept", info.next
+    end
+    return v
+end
 
 function ns.PlaceTracker()
     if not tracker then return end
@@ -1086,8 +1278,40 @@ local function buildTracker()
     tracker.empty:SetPoint("RIGHT", -10, 0)
     tracker.empty:SetJustifyH("LEFT")
     tracker.empty:SetText(L.TR_EMPTY)
+    -- the stages before the route: a line of the three, what to do now, its button and Skip
+    tracker.stages = S.Text(tracker, 12)
+    tracker.stages:SetPoint("TOPLEFT", 10, -T_HEAD - 5)
+    tracker.stages:SetPoint("RIGHT", -10, 0)
+    tracker.stages:SetJustifyH("LEFT")
+    tracker.stages:SetWordWrap(false)
+    local sb = CreateFrame("Frame", nil, tracker)
+    sb:SetPoint("TOPLEFT", 1, -T_HEAD - T_STAGES)
+    sb:SetPoint("TOPRIGHT", -1, -T_HEAD - T_STAGES)
+    sb.icon = S.IconBox(sb, 24)
+    sb.icon:SetPoint("TOPLEFT", 8, -8)
+    sb.title = S.Text(sb, 12, S.GOLD)
+    sb.title:SetPoint("TOPLEFT", 40, -6)
+    sb.title:SetPoint("RIGHT", -8, 0)
+    sb.title:SetJustifyH("LEFT")
+    sb.title:SetWordWrap(false)
+    sb.sub = S.Text(sb, 12, S.MUTED)
+    sb.sub:SetPoint("TOPLEFT", 40, -22)
+    sb.sub:SetPoint("RIGHT", -8, 0)
+    sb.sub:SetJustifyH("LEFT")
+    sb.sub:SetWordWrap(false)
+    sb.skip = S.Ghost(S.FitButton(sb, L.TR_SKIP, 28, 60))
+    sb.skip:SetPoint("TOPRIGHT", -8, -T_ROW - 2)
+    sb.skip:SetScript("OnClick", function() if sb.view then ns.SkipStage(sb.view.stage) end end)
+    sb.act = S.Primary(S.Button(sb, 1, 28))
+    sb.act:SetPoint("TOPLEFT", 8, -T_ROW - 2)
+    sb.act:SetPoint("RIGHT", sb.skip, "LEFT", -6, 0)
+    sb.act:SetScript("OnClick", function()
+        if sb.view and sb.view.act == "mail" then ns.TakeMail(); ns.RefreshTracker() end
+    end)
+    tracker.stage = sb
     tracker.rows = {}
     for i = 1, ns.TRACK_MAX do tracker.rows[i] = trackerRow(tracker) end
+    tracker:HookScript("OnHide", function() placeAccept(nil) end)
     tracker.more = S.Text(tracker, 12, S.FAINT)
     tracker.more:SetPoint("LEFT", 10, 0)
     tracker.more:SetPoint("RIGHT", -10, 0)
@@ -1109,6 +1333,7 @@ function ns.RefreshTracker()
     local moving = ns.movingTracker
     if not ((ns.Guiding() and not ns.paused) or moving) then
         if tracker then tracker:SetMoving(false); tracker:Hide() end
+        placeAccept(nil)
         return
     end
     if not tracker then buildTracker() end
@@ -1117,9 +1342,27 @@ function ns.RefreshTracker()
     if ns.Guiding() then items, more = ns.TrackerItems() end
     local info = ns.PinCardInfo and ns.PinCardInfo()
     local step, of = ns.GuideStep()
-    tracker.title:SetText(step and L.TR_STEP:format(step, of)
+    local view = ns.Guiding() and ns.StageView() or nil
+    local stagesText, at = ns.StagesText(view and view.stage or "route")
+    tracker.title:SetText(view and L.TR_STAGE:format(at, #STAGES) or (step and L.TR_STEP:format(step, of))
         or (info and L.TR_PIN:format(info.title, info.done, info.of)) or L.TR_TITLE)
     local y = T_HEAD + 2
+    local sb = tracker.stage
+    sb.view = view
+    sb:SetShown(view ~= nil)
+    tracker.stages:SetShown(view ~= nil)
+    if view then
+        tracker.stages:SetText(stagesText)
+        sb.icon:SetIcon(view.icon)
+        sb.title:SetText(view.title)
+        sb.sub:SetText(view.sub)
+        sb.act:SetShown(view.button ~= nil)
+        sb.skip:SetShown(true)
+        if view.button then sb.act:SetText(view.button) end
+        local h = T_ROW + T_ACT
+        sb:SetHeight(h)
+        y = T_HEAD + T_STAGES + h
+    end
     for i, r in ipairs(tracker.rows) do
         local it = items[i]
         r.item = it
@@ -1149,10 +1392,11 @@ function ns.RefreshTracker()
         tracker.more:SetText(L.TR_MORE:format(more))
         y = y + T_MORE
     end
-    tracker.empty:SetShown(#items == 0)
-    tracker:SetHeight(#items > 0 and (y + 4) or (T_HEAD + 40))
+    tracker.empty:SetShown(#items == 0 and not view)
+    tracker:SetHeight((#items > 0 or view) and (y + 4) or (T_HEAD + 40))
     tracker:SetMoving(moving and not (InCombatLockdown and InCombatLockdown()))
     tracker:Show()
+    placeAccept(sb.act, view and view.act == "accept" and not moving and view.writ or nil)
 end
 
 function ns.TrackerFrame()

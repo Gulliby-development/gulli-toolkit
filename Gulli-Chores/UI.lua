@@ -1,14 +1,15 @@
--- Four tabs. Characters: the list on the left, the chosen one's card (its crafting cooldowns
--- under each profession) and what waits for it. Cooldowns: every character's crafting cooldowns.
--- Overview: every character in one table, sorted by a click on a column head, with the money
--- per realm. Settings: which tasks to show, their limits and the reminders.
+-- Five tabs. Characters: the list on the left, the chosen one's card (its crafting cooldowns
+-- under each profession) and what waits for it. Cooldowns: every character's crafting cooldowns,
+-- each with its alert switch. Overview: every character in one table, sorted by a click on a
+-- column head, with the money per realm and this week. Reputation: every faction with the
+-- characters' standings. Settings: which tasks to show, their limits, the reminders and alerts.
 
 local _, ns = ...
 local L = ns.L
 local S = ns.Skin
 
 local frame, tabs, filterTabs, pages = nil, nil, nil, {}
-local chars, list, forget, hide, head, empty, note
+local chars, list, hide, quietSw, head, empty, note
 local over, overHeads, gold
 local selected
 local sortCol, sortDesc = "name", false
@@ -22,6 +23,7 @@ local ICON = {
     RESTED = "Interface\\Icons\\Spell_Nature_Sleep",
     REPAIR = "Interface\\Icons\\Trade_BlackSmithing",
     BAGS = "Interface\\Icons\\INV_Misc_Bag_08",
+    AUCTION = "Interface\\Minimap\\Tracking\\Auctioneer",
 }
 -- Each cooldown shows the icon of what it makes (ns.CRAFTS); a cooldown Gulli Craft Profit found
 -- shows its recipe's icon from the game.
@@ -73,7 +75,8 @@ end
 local function fillChar(r, e)
     r.entry = e
     local name = e.hidden and (S.Hex(S.FAINT) .. e.char.name .. "|r") or (classColor(e.char.class) .. e.char.name .. "|r")
-    r.text:SetText(name .. " " .. S.Hex(S.MUTED) .. (e.char.level or "") .. "|r")
+    r.text:SetText(name .. " " .. S.Hex(S.MUTED) .. (e.char.level or "") ..
+        (e.hidden and (" " .. L.HIDDEN_TAG) or "") .. "|r")
     local n = #ns.Tasks(e.char)
     r.count:Set(n > 0 and tostring(n) or nil, S.Accent())
     r:SetSelected(e.key == selected)
@@ -102,6 +105,12 @@ local TILE_ICON = {
     money = "Interface\\Icons\\INV_Misc_Coin_01",
     played = "Interface\\Icons\\INV_Misc_PocketWatch_01",
 }
+
+-- A week's gain with its sign: green "+12g", red "-3g".
+function ns.WeekText(copper)
+    if copper >= 0 then return S.Hex(S.GOOD) .. "+|r" .. S.MoneyText(copper, true) end
+    return S.Hex(S.BAD) .. "-|r" .. S.MoneyText(-copper, true)
+end
 
 local function realmMoney(c)
     for _, g in ipairs(ns.RealmGold()) do
@@ -141,6 +150,18 @@ function ns.CardInfo(c, key, now)
         info.extra[#info.extra + 1] = L.MAIL_LINE:format(c.mailItems or 0, ns.Span(c.mailUntil - now))
     end
     if (c.cod or 0) > 0 then info.extra[#info.extra + 1] = L.COD_LINE:format(c.cod) end
+    local a = c.auctions
+    if a and (a.active > 0 or a.sold > 0) then
+        local parts = {}
+        if a.active > 0 then
+            parts[#parts + 1] = (a.ends and a.ends > now) and L.AUCTIONS_ON:format(a.active, ns.Span(a.ends - now))
+                or L.AUCTIONS_ENDED:format(a.active)
+        end
+        if a.sold > 0 then parts[#parts + 1] = L.AUCTIONS_SOLD:format(a.sold, S.MoneyText(a.money, true)) end
+        info.extra[#info.extra + 1] = L.AUCTIONS:format(table.concat(parts, ", "))
+    end
+    local wk = ns.WeekGain(c, now)
+    if wk and wk ~= 0 then info.extra[#info.extra + 1] = L.WEEK_LINE:format(ns.WeekText(wk)) end
     local locks = {}
     for _, l in ipairs(c.lockouts or {}) do
         if l.til > now then locks[#locks + 1] = l.name .. " " .. ns.Span(l.til - now) end
@@ -263,6 +284,7 @@ local function refreshChars()
         local lc = S.LevelColor(c.level, UnitLevel and UnitLevel("player"))
         local fac = c.faction == "Horde" and "|cffe0503c" or c.faction == "Alliance" and "|cff4a8ef0" or nil
         head:SetText(classColor(c.class) .. c.name .. "|r  " .. S.Hex(lc) .. (c.level or "") .. "|r" ..
+            (c.ilvl and ("   " .. S.Hex(S.MUTED) .. L.ILVL:format(c.ilvl) .. "|r") or "") ..
             (ns.Region(c.realm) and ("   " .. S.Hex(S.MUTED) .. ns.Region(c.realm) .. "|r") or "") ..
             (fac and c.faction and ("   " .. fac .. (L["FACTION_" .. c.faction] or c.faction) .. "|r") or ""))
         if not note:HasFocus() then note:SetText(c.note or "") end
@@ -279,8 +301,9 @@ local function refreshChars()
     empty:SetShown(c ~= nil and #tasks == 0)
     empty:Set(L.NOTHING)
     local other = selected ~= nil and selected ~= ns.CharKey()
-    forget:SetEnabled(other)
     hide:SetEnabled(other)
+    quietSw:SetShown(c ~= nil)
+    if c then quietSw:SetChecked(ns.AlertsOn(selected)) end
     hide:SetText(ns.db.hidden[selected or ""] and L.SHOW_CHAR or L.HIDE_CHAR)
 end
 
@@ -311,20 +334,20 @@ local function buildChars(page)
     left:SetPoint("TOPLEFT")
     left:SetPoint("BOTTOMLEFT")
     left:SetWidth(200)
-    forget = S.Ghost(S.Button(left.body, 1, 30))
-    forget:SetPoint("BOTTOMLEFT")
-    forget:SetPoint("BOTTOMRIGHT")
-    forget:SetText(L.FORGET)
-    forget:SetScript("OnClick", function() if selected then ns.Forget(selected); selected = nil end end)
+    -- No Forget: a character the player does not want stays, hidden and one click from back.
     hide = S.Ghost(S.Button(left.body, 1, 30))
-    hide:SetPoint("BOTTOMLEFT", forget, "TOPLEFT", 0, 6)
-    hide:SetPoint("BOTTOMRIGHT", forget, "TOPRIGHT", 0, 6)
+    hide:SetPoint("BOTTOMLEFT")
+    hide:SetPoint("BOTTOMRIGHT")
     hide:SetScript("OnClick", function()
         if selected then ns.SetHidden(selected, not ns.db.hidden[selected]) end
     end)
+    -- the chosen character's alerts, on or off
+    quietSw = S.SwitchLabel(left.body, L.CHAR_ALERTS, function() return selected ~= nil and ns.AlertsOn(selected) end,
+        function(v) if selected then ns.SetQuiet(selected, not v) end end, 130)
+    quietSw:SetPoint("BOTTOMLEFT", hide, "TOPLEFT", 0, 6)
     chars = S.List(left.body, 32, makeChar, fillChar)
     chars:SetPoint("TOPLEFT")
-    chars:SetPoint("BOTTOMRIGHT", -10, 76)
+    chars:SetPoint("BOTTOMRIGHT", -10, 74)
 
     top = S.Card(page)
     top:SetPoint("TOPLEFT", left, "TOPRIGHT", S.GAP, 0)
@@ -400,8 +423,21 @@ local cdList, cdHead, cdEmpty
 local function makeCd(r)
     r.icon = S.IconBox(r, 26)
     r.icon:SetPoint("LEFT", 2, 0)
+    -- its alert, on or off (over the row's click)
+    r.sw = S.Switch(r)
+    r.sw:SetPoint("RIGHT", -2, 0)
+    r.sw:SetScript("OnClick", function(self)
+        local e = self:GetParent().entry
+        ns.SetMute(e.charKey, e.key, ns.AlertsOn(e.charKey, e.key))
+    end)
+    r.sw:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:SetText(L.TIP_MUTE, 1, 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    r.sw:SetScript("OnLeave", function() GameTooltip:Hide() end)
     r.value = S.Text(r, 12)
-    r.value:SetPoint("RIGHT", -6, 0)
+    r.value:SetPoint("RIGHT", r.sw, "LEFT", -6, 0)
     r.value:SetWidth(90)
     r.value:SetJustifyH("RIGHT")
     r.value:SetWordWrap(false)
@@ -416,10 +452,12 @@ local function makeCd(r)
         selected = self:GetParent().entry.charKey
         tabs:Select(1)
     end)
+    r.sw:SetFrameLevel((tonumber((r.click:GetFrameLevel())) or 0) + 2)
 end
 
 local function fillCd(r, e)
     r.entry = e
+    r.sw:SetChecked(ns.AlertsOn(e.charKey, e.key))
     r.icon:SetIcon(cdIcon(e.key))
     local who = classColor(e.char.class) .. (e.char.name or e.charKey) .. "|r"
     r.text:SetText(who .. "   " .. e.name .. (e.prof and (S.DOT .. S.Hex(S.MUTED) .. e.prof .. "|r") or ""))
@@ -458,7 +496,7 @@ end
 
 -- Columns: key in ns.COLUMNS, header text key, width (the name takes the room left).
 local COLS = {
-    { "name", "COL_NAME" }, { "level", "COL_LEVEL", 44 }, { "rested", "COL_RESTED", 64 },
+    { "name", "COL_NAME" }, { "level", "COL_LEVEL", 44 }, { "ilvl", "COL_ILVL", 44 }, { "rested", "COL_RESTED", 64 },
     { "money", "COL_MONEY", 130 }, { "durability", "COL_DURABILITY", 64 }, { "free", "COL_FREE", 54 },
     { "cd", "COL_CD", 80 }, { "tasks", "COL_TASKS", 54 },
 }
@@ -510,17 +548,19 @@ local function fillOver(r, e)
     cell[2]:SetText(tostring(e.level))
     local lc = S.LevelColor(e.level, UnitLevel and UnitLevel("player"))
     cell[2]:SetTextColor(lc[1], lc[2], lc[3], 1)
-    cell[3]:SetText(e.rested < 0 and "-" or (math.floor(e.rested * 100) .. "%"))
-    tint(cell[3], e.rested < 0 and "MUTED" or ns.Tone("rested", e.rested))
-    cell[4]:SetText(S.MoneyText(e.money))
-    cell[5]:SetText(e.durability .. "%")
-    tint(cell[5], ns.Tone("durability", e.durability))
-    cell[6]:SetText(tostring(e.free))
-    tint(cell[6], ns.Tone("free", e.free))
-    cell[7]:SetText(e.cd == 0 and L.READY_UP or e.cd == math.huge and "-" or ns.CdSpan(e.cd - now))
-    tint(cell[7], e.cd == math.huge and "MUTED" or ns.Tone("cd", e.cd))
-    cell[8]:SetText(tostring(e.tasks))
-    tint(cell[8], e.tasks == 0 and "MUTED" or ns.Tone("tasks", e.tasks))
+    cell[3]:SetText(e.ilvl > 0 and tostring(e.ilvl) or "-")
+    tint(cell[3], e.ilvl > 0 and nil or "MUTED")
+    cell[4]:SetText(e.rested < 0 and "-" or (math.floor(e.rested * 100) .. "%"))
+    tint(cell[4], e.rested < 0 and "MUTED" or ns.Tone("rested", e.rested))
+    cell[5]:SetText(S.MoneyText(e.money))
+    cell[6]:SetText(e.durability .. "%")
+    tint(cell[6], ns.Tone("durability", e.durability))
+    cell[7]:SetText(tostring(e.free))
+    tint(cell[7], ns.Tone("free", e.free))
+    cell[8]:SetText(e.cd == 0 and L.READY_UP or e.cd == math.huge and "-" or ns.CdSpan(e.cd - now))
+    tint(cell[8], e.cd == math.huge and "MUTED" or ns.Tone("cd", e.cd))
+    cell[9]:SetText(tostring(e.tasks))
+    tint(cell[9], e.tasks == 0 and "MUTED" or ns.Tone("tasks", e.tasks))
 end
 
 local function refreshOver()
@@ -531,7 +571,9 @@ local function refreshOver()
     over:SetData(ns.Overview(sortCol, sortDesc))
     local parts = {}
     for _, g in ipairs(ns.RealmGold()) do parts[#parts + 1] = g.realm .. ": " .. S.MoneyText(g.money) end
-    gold:SetText(L.GOLD:format(table.concat(parts, "   ")))
+    local week = ns.WeekTotal()
+    gold:SetText(L.GOLD:format(table.concat(parts, "   ")) ..
+        (week and ("   " .. L.WEEK_LINE:format(ns.WeekText(week))) or ""))
 end
 
 local function buildOver(page)
@@ -571,6 +613,97 @@ local function buildOver(page)
     over:SetPoint("BOTTOMRIGHT", -10, 26)
 end
 
+-- ---------- Reputation ----------
+
+-- Every faction the characters have, the best standing first; the tooltip lists them all.
+local repList, repHead, repEmpty
+local REP_ICON = "Interface\\Icons\\INV_Scroll_05"
+
+local function standing(r)
+    local word = _G["FACTION_STANDING_LABEL" .. tostring(r)] or tostring(r)
+    local col = FACTION_BAR_COLORS and FACTION_BAR_COLORS[r]
+    if col then return string.format("|cff%02x%02x%02x", col.r * 255, col.g * 255, col.b * 255) .. word .. "|r" end
+    return word
+end
+ns.Standing = standing
+
+local function makeRep(r)
+    r.icon = S.IconBox(r, 26, REP_ICON)
+    r.icon:SetPoint("LEFT", 2, 0)
+    r.value = S.Text(r, 12)
+    r.value:SetPoint("RIGHT", -6, 0)
+    r.value:SetWidth(300)
+    r.value:SetJustifyH("RIGHT")
+    r.value:SetWordWrap(false)
+    r.text = S.Text(r, 12)
+    r.text:SetPoint("LEFT", r.icon, "RIGHT", 10, 0)
+    r.text:SetPoint("RIGHT", r.value, "LEFT", -10, 0)
+    r.text:SetJustifyH("LEFT")
+    r.text:SetWordWrap(false)
+    r:EnableMouse(true)
+    r:SetScript("OnEnter", function(self)
+        local f = self.entry
+        if not f then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(f.name or "", 1, 0.82, 0)
+        for _, x in ipairs(f.all) do
+            local rep = x.rep
+            GameTooltip:AddDoubleLine(classColor(x.char.class) .. (x.char.name or x.charKey) .. "|r",
+                standing(rep.r) .. ((rep.m or 0) > 0 and (" " .. S.Hex(S.MUTED) .. rep.v .. "/" .. rep.m .. "|r") or ""))
+        end
+        GameTooltip:Show()
+    end)
+    r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+end
+
+local function fillRep(r, f)
+    r.entry = f
+    r.text:SetText(f.name or "?")
+    local b = f.best
+    r.value:SetText(classColor(b.char.class) .. (b.char.name or b.charKey) .. "|r  " .. standing(b.rep.r) ..
+        (#f.all > 1 and ("  " .. S.Hex(S.MUTED) .. L.REPS_MORE:format(#f.all - 1) .. "|r") or ""))
+end
+
+local function refreshReps()
+    local rows = ns.Reps()
+    repList:SetData(rows)
+    repHead:SetText(L.REPS_HEAD:format(#rows))
+    repHead:SetShown(#rows > 0)
+    repEmpty:SetShown(#rows == 0)
+    repEmpty:Set(L.REPS_EMPTY, L.REPS_HOW)
+end
+
+local function buildReps(page)
+    local card = S.Card(page)
+    card:SetPoint("TOPLEFT")
+    card:SetPoint("BOTTOMRIGHT")
+    repHead = S.Text(card.body, 12, S.MUTED)
+    repHead:SetPoint("TOPLEFT", 6, 0)
+    repHead:SetPoint("TOPRIGHT", -6, 0)
+    repHead:SetJustifyH("LEFT")
+    repHead:SetWordWrap(false)
+    repList = S.List(card.body, 34, makeRep, fillRep)
+    repList:SetPoint("TOPLEFT", 0, -24)
+    repList:SetPoint("BOTTOMRIGHT", -10, 0)
+    repEmpty = S.Empty(card.body)
+end
+
+-- ---------- Alerts ----------
+
+-- A notice card for what just became ready; Show opens the Cooldowns tab.
+function ns.ShowAlert(list)
+    if not (S.Toast and list and #list > 0) then return end
+    local first = list[1]
+    local icon = (first.key == "RESTED" and ICON.RESTED) or cdIcon(first.key)
+    S.Toast({ key = "ready", icon = icon, kind = first.soon and "warn" or "good",
+        title = first.text, text = #list > 1 and L.TOAST_MORE:format(#list - 1) or nil, seconds = 20,
+        buttons = { { text = L.SHOW, primary = true, onClick = function()
+            local w = ns.Window()
+            if not w:IsShown() then ns.Toggle() end
+            tabs:Select(first.key == "RESTED" and 1 or 2)
+        end } } })
+end
+
 -- ---------- Settings ----------
 
 local function buildSettings(page)
@@ -579,39 +712,40 @@ local function buildSettings(page)
         local o = ns.Option(k, true)
         taskRows[#taskRows + 1] = { o.label, nil, o.get, o.set, icon = o.icon }
     end
-    local left, h1 = S.SettingsCard(page, L.SEC_TASKS, taskRows)
-    left:SetPoint("TOPLEFT")
-    left:SetPoint("RIGHT", page, "CENTER", -S.GAP / 2, 0)
-    left:SetHeight(h1)
-
     local function stepper(key, step, min, max, fmt)
         return S.Stepper(page, function() return ns.Pref(key) end, function(v) ns.SetPref(key, v) end,
-                         step, min, max, fmt, 120)
+                         step, min, max, fmt, 104)
     end
-    local login, alerts = ns.Option("login"), ns.Option("alerts")
+    local login, alerts, toast, sound, hid = ns.Option("login"), ns.Option("alerts"), ns.Option("toast"),
+        ns.Option("sound"), ns.Option("hiddenAlerts")
+    local soon = S.Stepper(page, function() local v = ns.Pref("soonMin"); return v > 0 and v or ns.DEFAULTS.soonMin end,
+        function(v) ns.SetPref("soonMin", v) end, 5, 5, ns.SOON_MAX, function(v) return L.MINUTES:format(v) end,
+        104 + S.LIMIT_W, { off = function() return (ns.Pref("soonMin") or 0) <= 0 end,
+                           setOff = function() ns.SetPref("soonMin", 0) end, word = L.SOON_OFF,
+                           tip = L.TIP_SOON_OFF, back = L.TIP_SOON_BACK, default = ns.DEFAULTS.soonMin })
     local rows = {
         { login.label, L.TIP_LOGIN, login.get, login.set, icon = login.icon },
         { alerts.label, L.TIP_ALERTS, alerts.get, alerts.set, icon = alerts.icon },
+        { toast.label, L.TIP_TOAST, toast.get, toast.set, icon = toast.icon },
+        { sound.label, nil, sound.get, sound.set, icon = sound.icon },
+        { L.OPT_SOONMIN, L.TIP_SOONMIN, control = soon, icon = ns.OPT_ICON.soonMin },
+        { hid.label, L.TIP_HIDDENALERTS, hid.get, hid.set, icon = hid.icon },
         { L.OPT_REPAIR_AT, nil, control = stepper("repairAt", 10, 10, 90, function(v) return v .. "%" end),
           icon = ICON.REPAIR },
         { L.OPT_BAGS_AT, nil, control = stepper("bagsAt", 1, 0, 10), icon = ICON.BAGS },
         { L.OPT_MAIL_DAYS, nil, control = stepper("mailDays", 1, 1, 30, function(v) return L.DAYS:format(v) end),
           icon = ICON.EXPIRE },
     }
-    local right, h2 = S.SettingsCard(page, L.SEC_REMIND, rows)
-    right:SetPoint("TOPLEFT", page, "TOP", S.GAP / 2, 0)
-    right:SetPoint("RIGHT")
-    right:SetHeight(h2)
-    pages.settingsCards = { left, right }
+    local card, h, grid = S.CompactCard(page, S.WIDE_W - 2 * S.PAD, {
+        { L.SEC_TASKS, taskRows }, { L.SEC_REMIND, rows } }, 2)
+    card:SetPoint("TOPLEFT")
+    card:SetPoint("RIGHT")
+    card:SetHeight(h)
+    pages.settingsGrid = grid
 end
 
 local function refreshSettings()
-    for _, card in ipairs(pages.settingsCards) do
-        for _, r in ipairs(card.rows) do
-            if r.switch and r:GetScript("OnShow") then r:GetScript("OnShow")(r) end
-            if r.control and r.control.Refresh then r.control:Refresh() end
-        end
-    end
+    pages.settingsGrid:Refresh()
 end
 
 -- ---------- Window ----------
@@ -620,22 +754,26 @@ function ns.Refresh()
     if not frame or not frame:IsShown() then return end
     local t = tabs.selected
     for i, p in ipairs(pages) do p:SetShown(i == t) end
-    filterTabs.frame:SetShown(t ~= 4)
-    if t == 1 then refreshChars() elseif t == 2 then refreshCds() elseif t == 3 then refreshOver() else refreshSettings() end
+    filterTabs.frame:SetShown(t ~= 5)
+    if t == 1 then refreshChars() elseif t == 2 then refreshCds() elseif t == 3 then refreshOver()
+    elseif t == 4 then refreshReps() else refreshSettings() end
 end
 
 local function build()
     frame = S.Window("GulliChoresFrame", L.TITLE, S.WIDE_W, S.DOCK_H)
     local body = frame.body
-    tabs = S.PageTabs(body, { L.TAB_CHARS, L.TAB_CDS, L.TAB_OVERVIEW, L.TAB_SETTINGS }, nil, function() ns.Refresh() end, nil,
-                       { S.TAB.char, S.TAB.recent, S.TAB.overview, S.TAB.settings })
+    -- Settings is the gear alone, so five tabs and the filter fit beside each other in every language.
+    tabs = S.PageTabs(body, { L.TAB_CHARS, L.TAB_CDS, L.TAB_OVERVIEW, L.TAB_REPS, "" }, nil,
+                       function() ns.Refresh() end, nil,
+                       { S.TAB.char, S.TAB.recent, S.TAB.overview, REP_ICON, S.TAB.settings })
+    tabs.buttons[5].tip = L.TAB_SETTINGS
     local labels = {}
     for i, k in ipairs(ns.FILTERS) do labels[i] = L["FILTER_" .. k:upper()] end
     -- beside the page tabs: lower than them and lifted, clear of the hairline under the tabs
     filterTabs = S.Tabs(body, labels, nil, function(i) ns.SetPref("filter", ns.FILTERS[i]) end, 28)
     filterTabs.frame:ClearAllPoints()
     filterTabs.frame:SetPoint("TOPRIGHT", 0, 3)
-    for i = 1, 4 do
+    for i = 1, 5 do
         local p = CreateFrame("Frame", nil, body)
         p:SetPoint("TOPLEFT", 0, -(30 + S.GAP))
         p:SetPoint("BOTTOMRIGHT")
@@ -644,7 +782,8 @@ local function build()
     buildChars(pages[1])
     buildCds(pages[2])
     buildOver(pages[3])
-    buildSettings(pages[4])
+    buildReps(pages[4])
+    buildSettings(pages[5])
     frame:SetScript("OnShow", function()
         for i, k in ipairs(ns.FILTERS) do if k == ns.Pref("filter") then filterTabs:Select(i, true) end end
         ns.Snapshot(); ns.Refresh()

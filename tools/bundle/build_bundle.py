@@ -12,6 +12,7 @@ import json
 import os
 import re
 import sys
+import urllib.error
 import urllib.request
 import zipfile
 
@@ -41,6 +42,42 @@ def newest_per_group(releases):
     return out
 
 
+def version_key(version):
+    return [int(x) for x in re.findall(r"\d+", version)]
+
+
+def newest_releases(repo, token):
+    """{group: release} like newest_per_group, read from the tags. The release list leaves out
+    releases for hours (Core-v1.62.1 was missing an hour after it came out), so every tag group
+    takes its highest tag and that release is read by its tag; a draft, a pre-release or a tag
+    without a release falls back to the next tag of the group."""
+    tags, page = [], 1
+    while True:
+        batch = json.loads(get("%s/repos/%s/tags?per_page=100&page=%d" % (API, repo, page), token))
+        tags += [t["name"] for t in batch]
+        if len(batch) < 100:
+            break
+        page += 1
+    by_group = {}
+    for name in tags:
+        m = TAG.match(name)
+        if m:
+            by_group.setdefault(m.group(1), []).append((version_key(m.group(2)), name))
+    out = {}
+    for group, versions in by_group.items():
+        for _, name in sorted(versions, reverse=True):
+            try:
+                rel = json.loads(get("%s/repos/%s/releases/tags/%s" % (API, repo, name), token))
+            except urllib.error.HTTPError as e:
+                if e.code == 404:
+                    continue
+                raise
+            if not rel.get("draft") and not rel.get("prerelease"):
+                out[group] = rel
+                break
+    return out
+
+
 def folder_of(group):
     return "Gulli-Toolkit" if group == "Core" else "Gulli-" + group
 
@@ -67,14 +104,7 @@ def zip_of(release, token):
 
 def main(repo, out_dir):
     token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
-    releases, page = [], 1
-    while True:
-        batch = json.loads(get("%s/repos/%s/releases?per_page=100&page=%d" % (API, repo, page), token))
-        releases += batch
-        if len(batch) < 100:
-            break
-        page += 1
-    groups = newest_per_group(releases)
+    groups = newest_releases(repo, token)
     if "Core" not in groups:
         raise SystemExit("no Core-v release yet")
 

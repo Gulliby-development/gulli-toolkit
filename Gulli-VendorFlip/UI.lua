@@ -289,9 +289,7 @@ function ns.Refresh()
     if not frame or not frame:IsShown() then return end
     if tab == 1 then return refreshDeals() end
     if tab == 2 then return refreshHistory() end
-    for _, card in ipairs(cards) do
-        for _, row in ipairs(card.rows) do if row.control and row.control.Refresh then row.control:Refresh() end end
-    end
+    cards:Refresh()
     wholeBtn:SetEnabled(ns.atAH == true and ns.CanScan() and not ns.Scanning())
     frame.footer:SetStatus(ns.PricesLine())
 end
@@ -474,22 +472,26 @@ local function build()
     local page = S.ScrollPage(sp, frame.inner[1])
     page:SetAllPoints()
     local inner = page.inner
-    cards = {}
     local stack = S.Stack(inner)
+    local function short(key)
+        local t = L["S_" .. key]
+        return t ~= "S_" .. key and t or nil
+    end
     local function switch(key)
         return { L["OPT_" .. key], L["TIP_" .. key], function() return ns.db[key] ~= false and ns.db[key] ~= nil end,
-                 function(v) ns.SetPref(key, v and true or false) end, icon = ns.OPT_ICON[key] }
+                 function(v) ns.SetPref(key, v and true or false) end, icon = ns.OPT_ICON[key], short = short(key) }
     end
     local function moneyRow(key, min)
         return { L["OPT_" .. key], L["TIP_" .. key], icon = ns.OPT_ICON[key],
                  control = S.MoneyStepper(inner, function() return ns.db[key] end, function(v) ns.SetPref(key, v) end,
                                           min, ns.MAX_MONEY) }
     end
+    local gridW = frame.inner[1] - 10 - 2 * S.INSET
     -- A row of ticks, one per quality, for the kind above it (prefix gq: gear, oq: the rest).
-    local function qualities(prefix)
+    local function qualities(prefix, kind)
         local row = CreateFrame("Frame", nil, inner)
-        row.height = 36
-        local boxes, x = {}, 38
+        row:SetSize(gridW - 8, 28)
+        local boxes, x = {}, 24
         for _, q in ipairs(ns.QUALITIES) do
             local key = prefix .. q
             local cell = CreateFrame("Button", nil, row)
@@ -500,7 +502,7 @@ local function build()
             t:SetWordWrap(false)
             t:SetText(S.QualityHex(q) .. L["Q" .. q] .. "|r")
             local w = 26 + 2 + math.ceil(t:GetStringWidth() or 40)
-            cell:SetSize(w, 30)
+            cell:SetSize(w, 28)
             cell:SetPoint("LEFT", x, 0)
             x = x + w + 10
             local function toggle() ns.SetPref(key, ns.db[key] == false) end
@@ -508,57 +510,41 @@ local function build()
             c:SetScript("OnClick", toggle)
             boxes[#boxes + 1] = { c, key }
         end
-        row.control = { Refresh = function() for _, b in ipairs(boxes) do b[1]:SetChecked(ns.db[b[2]] ~= false) end end }
-        row.control.Refresh()
-        row:SetScript("OnShow", row.control.Refresh)
-        row.line = S.Divider(row)
-        row.line:SetPoint("BOTTOMLEFT")
-        row.line:SetPoint("BOTTOMRIGHT")
-        row.line:SetHeight(1)
-        return row
+        function row:Refresh() for _, b in ipairs(boxes) do b[1]:SetChecked(ns.db[b[2]] ~= false) end end
+        row:Refresh()
+        row:SetScript("OnShow", function(self) self:Refresh() end)
+        return { "", nil, control = row, wide = true, when = function() return ns.db[kind] ~= false end }
     end
-    local function card(title, rows, icon)
-        local c = S.Card(inner, title, nil, icon)
-        c.rows = {}
-        local st = S.Stack(c.body, 0)
-        S.rowWidth = S.GuessWidth(inner) - 2 * S.INSET
-        for i, r in ipairs(rows) do
-            local row = r.row or (r.control and S.SettingRow(c.body, r[1], r[2], r.control, nil, r.icon))
-                or S.SwitchRow(c.body, r[1], r[2], r[3], r[4], nil, r.icon)
-            if r.row then row:SetParent(c.body) end
-            st:Add(row, row.height)
-            row.line:SetShown(i < #rows)
-            c.rows[i] = row
-        end
-        S.rowWidth = nil
-        stack:Add(c, c:Fit(st:Height() - 6))
-        cards[#cards + 1] = c
-        return c
-    end
+    local function wideRow(r) r.wide = true; return r end
     -- the interval steps through ns.INTERVALS
     local function slot()
         for i, v in ipairs(ns.INTERVALS) do if v == ns.Interval() then return i end end
         return 1
     end
-    card(L.CARD_SCAN, {
-        switch("scan"),
-        { L.OPT_interval, L.TIP_interval, icon = ns.OPT_ICON.interval,
-          control = S.Stepper(inner, slot, function(i) ns.SetPref("interval", ns.INTERVALS[i]) end, 1, 1, #ns.INTERVALS,
-                              function(i)
-                                  local v = ns.INTERVALS[i]
-                                  return v < 60 and L.SECS:format(v) or L.MINS:format(v / 60)
-                              end, 130) },
-        switch("auto"),
+    local card, ch, grid = S.CompactCard(inner, frame.inner[1] - 10, {
+        { L.CARD_SCAN, {
+            switch("scan"),
+            { L.OPT_interval, L.TIP_interval, icon = ns.OPT_ICON.interval,
+              control = S.Stepper(inner, slot, function(i) ns.SetPref("interval", ns.INTERVALS[i]) end, 1, 1, #ns.INTERVALS,
+                                  function(i)
+                                      local v = ns.INTERVALS[i]
+                                      return v < 60 and L.SECS:format(v) or L.MINS:format(v / 60)
+                                  end, 110) },
+            switch("auto"),
+            switch("sound"),
+        } },
+        { L.FILTERS, { wideRow(switch("gear")), qualities("gq", "gear"), wideRow(switch("goods")), qualities("oq", "goods") } },
+        { L.CARD_DE, { switch("de") } },
+        { L.CARD_LIMITS, {
+            { L.OPT_keepFree, L.TIP_keepFree, icon = ns.OPT_ICON.keepFree, short = short("keepFree"),
+              control = S.Stepper(inner, function() return ns.db.keepFree end, function(v) ns.SetPref("keepFree", v) end,
+                                  1, 0, 30, nil, 110) },
+            switch("sell"),
+            moneyRow("minGain", ns.MIN_GAIN), moneyRow("reserve", 0), moneyRow("soundAt", 1),
+        } },
     })
-    card(L.FILTERS, { switch("gear"), { row = qualities("gq") }, switch("goods"), { row = qualities("oq") } })
-    card(L.CARD_DE, { switch("de") })
-    card(L.CARD_LIMITS, {
-        moneyRow("minGain", ns.MIN_GAIN), moneyRow("reserve", 0),
-        { L.OPT_keepFree, L.TIP_keepFree, icon = ns.OPT_ICON.keepFree,
-          control = S.Stepper(inner, function() return ns.db.keepFree end, function(v) ns.SetPref("keepFree", v) end,
-                              1, 0, 30, nil, 130) },
-    })
-    card(L.CARD_NOTIFY, { switch("sound"), moneyRow("soundAt", 1), switch("sell") })
+    stack:Add(card, ch)
+    cards = grid
     -- the prices kept and the button that reads every lot are in the footer, always at hand
     page:SetContent(stack:Height())
     frame.settingsPage = page

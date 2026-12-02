@@ -6959,7 +6959,7 @@ ns.Data = { spell = {
 }, npc = {
 ["Abigail Shiel"]={85,61.03,52.37},
 ["Aendel Windspear"]={1377,62.57,49.79},
-["Aisarra Nightmeadow"]={616,70.97,51.2},
+["Aisarra Nightmeadow"]={616,70.97,51.19},
 ["Alchemist Pestlezugg"]={440,50.89,26.96},
 ["Alexandra Bolero"]={1519,53.14,81.76},
 ["Algernon"]={1497,51.71,74.67},
@@ -7116,7 +7116,7 @@ ns.Data = { spell = {
 ["Outfitter Eric"]={1537,43.37,29.31},
 ["Pawani"]={17,49.6,29.66},
 ["Penney Copperpinch"]={1637,53.21,65.89},
-["Pexmit"]={616,48.22,33.75},
+["Pexmit"]={616,48.21,33.73},
 ["Pratt McGrubben"]={357,30.63,42.71},
 ["Qia"]={618,61.2,37.21},
 ["Quartermaster Miranda Breechlock"]={139,71.79,50.25},

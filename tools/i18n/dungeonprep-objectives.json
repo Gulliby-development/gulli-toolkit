@@ -653,6 +653,15 @@
   "ru": "Принесите Kor Gem Ulric Frostveil в Ashenvale.",
   "zh": "把一颗 Kor Gem 交给 Ashenvale 的 Ulric Frostveil。"
  },
+ "Bring a Libram of Binding, 1 Pristine Black Diamond, 2 Large Brilliant Shards, and 1 Arcane Crystal to Lorekeeper Lydros in Dire Maul to receive an Arcanum of Binding.": {
+  "de": "Bringt ein Libram of Binding, 1 Pristine Black Diamond, 2 Large Brilliant Shards und 1 Arcane Crystal zu Lorekeeper Lydros in Dire Maul, um ein Arcanum of Binding zu erhalten.",
+  "es": "Lleva un Libram of Binding, 1 Pristine Black Diamond, 2 Large Brilliant Shards y 1 Arcane Crystal a Lorekeeper Lydros en Dire Maul para recibir un Arcanum of Binding.",
+  "fr": "Apportez un Libram of Binding, 1 Pristine Black Diamond, 2 Large Brilliant Shards et 1 Arcane Crystal à Lorekeeper Lydros à Dire Maul pour recevoir un Arcanum of Binding.",
+  "pl": "Przynieś Libram of Binding, 1 Pristine Black Diamond, 2 Large Brilliant Shards i 1 Arcane Crystal do Lorekeeper Lydros w Dire Maul, aby otrzymać Arcanum of Binding.",
+  "pt": "Leve um Libram of Binding, 1 Pristine Black Diamond, 2 Large Brilliant Shards e 1 Arcane Crystal para Lorekeeper Lydros em Dire Maul para receber um Arcanum of Binding.",
+  "ru": "Принесите Libram of Binding, 1 Pristine Black Diamond, 2 Large Brilliant Shards и 1 Arcane Crystal Lorekeeper Lydros в Dire Maul, чтобы получить Arcanum of Binding.",
+  "zh": "把一本 Libram of Binding、1 颗 Pristine Black Diamond、2 块 Large Brilliant Shards 和 1 块 Arcane Crystal 交给 Dire Maul 的 Lorekeeper Lydros，换取一个 Arcanum of Binding。"
+ },
  "Bring a Lieutenant's Insignia to Thrall in Orgrimmar.": {
   "_need": [
    "pl"

@@ -136,6 +136,10 @@ T.en = {
     TIP_soundAt = "Any amount you like.",
     PRICES_TIP = "Every scan saves the prices of the lots it saw, for 14 days. The Disenchant list and the other Gulli addons use them.",
     SCAN_ALL_BTN = "Read",
+    S_auto = "Open at the auction",
+    S_keepFree = "Free slots",
+    S_sell = "Sell at once",
+    S_sound = "New deal sound",
 }
 
 T.de = {
@@ -265,6 +269,10 @@ T.de = {
     TIP_soundAt = "Jeder Betrag, den du willst.",
     PRICES_TIP = "Jeder Scan speichert die Preise der gesehenen Lose für 14 Tage. Die Entzaubern-Liste und die anderen Gulli-Addons nutzen sie.",
     SCAN_ALL_BTN = "Lesen",
+    S_auto = "Am Auktionshaus öffnen",
+    S_keepFree = "Freie Plätze",
+    S_sell = "Sofort verkaufen",
+    S_sound = "Ton bei neuem Deal",
 }
 
 T.es = {
@@ -394,6 +402,10 @@ T.es = {
     TIP_soundAt = "La cantidad que quieras.",
     PRICES_TIP = "Cada escaneo guarda los precios de los lotes que vio, 14 días. Los usan la lista Desencantar y los otros addons Gulli.",
     SCAN_ALL_BTN = "Leer",
+    S_auto = "Abrir en la subasta",
+    S_keepFree = "Huecos libres",
+    S_sell = "Vender al instante",
+    S_sound = "Sonido de oferta",
 }
 
 T.fr = {
@@ -523,6 +535,10 @@ T.fr = {
     TIP_soundAt = "Le montant que vous voulez.",
     PRICES_TIP = "Chaque scan garde les prix des lots vus, 14 jours. La liste Désenchanter et les autres addons Gulli s'en servent.",
     SCAN_ALL_BTN = "Lire",
+    S_auto = "Ouvrir aux enchères",
+    S_keepFree = "Places libres",
+    S_sell = "Vendre aussitôt",
+    S_sound = "Son d'une affaire",
 }
 
 T.pl = {
@@ -652,6 +668,10 @@ T.pl = {
     TIP_soundAt = "Dowolna kwota.",
     PRICES_TIP = "Każdy skan zapisuje ceny ofert, które widział, na 14 dni. Korzysta z nich lista Odczarowanie i inne addony Gulli.",
     SCAN_ALL_BTN = "Odczytaj",
+    S_auto = "Otwieraj na aukcji",
+    S_keepFree = "Wolne miejsca",
+    S_sell = "Sprzedawaj od razu",
+    S_sound = "Dźwięk okazji",
 }
 
 T.pt = {
@@ -781,6 +801,10 @@ T.pt = {
     TIP_soundAt = "O valor que você quiser.",
     PRICES_TIP = "Cada varredura guarda os preços dos lotes que viu, por 14 dias. A lista Desencantar e os outros addons Gulli os usam.",
     SCAN_ALL_BTN = "Ler",
+    S_auto = "Abrir no leilão",
+    S_keepFree = "Vagas livres",
+    S_sell = "Vender de imediato",
+    S_sound = "Som de negócio",
 }
 
 T.ru = {
@@ -910,6 +934,10 @@ T.ru = {
     TIP_soundAt = "Любая сумма.",
     PRICES_TIP = "Каждый скан запоминает цены лотов, которые увидел, на 14 дней. Ими пользуются список «Распыление» и другие аддоны Gulli.",
     SCAN_ALL_BTN = "Прочитать",
+    S_auto = "Открывать у аукциона",
+    S_keepFree = "Пустых ячеек",
+    S_sell = "Сразу продавать",
+    S_sound = "Звук о сделке",
 }
 
 T.zh = {
@@ -1039,6 +1067,10 @@ T.zh = {
     TIP_soundAt = "任意金额。",
     PRICES_TIP = "每次扫描都会保存所见拍卖的价格，保留14天。分解列表和其他 Gulli 插件会用到。",
     SCAN_ALL_BTN = "读取",
+    S_auto = "在拍卖行打开",
+    S_keepFree = "空格数",
+    S_sell = "立即出售",
+    S_sound = "新交易提示音",
 }
 
 ns.T = T

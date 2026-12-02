@@ -45,7 +45,7 @@ function W.Base(spec)
     W.level = spec.level or 60
     GetLocale = function() return spec.locale or "enUS" end
     UnitName = function(u) if u == "player" then return spec.name or "Tester" end end
-    UnitClass = function() return "Priest", spec.class or "PRIEST" end
+    UnitClass = function() return "Priest", spec.class or "PRIEST", spec.classId end
     UnitLevel = function(u) if u == "player" then return W.level end return 60 end
     UnitRace = function() return "Human", spec.race or "Human" end
     UnitFactionGroup = function() return spec.faction or "Alliance" end
@@ -162,7 +162,11 @@ function Fake(spec)
         if not r then return nil end
         return { reaction = r[1], currentStanding = r[2], name = "Faction" .. id }
     end }
-    C_CurrencyInfo = { GetCurrencyInfo = function(id) return { quantity = W.currency[id] or 0, name = "Currency" .. id } end }
+    -- spec.caps: currency -> the most the game lets a character hold (none without it)
+    W.caps = spec.caps or {}
+    C_CurrencyInfo = { GetCurrencyInfo = function(id)
+        return { quantity = W.currency[id] or 0, name = "Currency" .. id, maxQuantity = W.caps[id] or 0 }
+    end }
     C_Spell = { GetSpellName = function(id) return (W.spellNames and W.spellNames[id]) or ("Spell" .. id) end,
                 GetSpellTexture = function(id) return "spell" .. id end,
                 GetSpellLink = function(id) return "|Henchant:" .. id .. "|h[Spell" .. id .. "]|h" end }
@@ -211,6 +215,24 @@ function Fake(spec)
         -- the level an item asks for only when the test gives one (spec.levels), as for an item
         -- the client has not loaded
         return name, link, 1, 1, W.levels[id] or 0, "", "", 20, "", 1, W.sell[id] or 0
+    end
+    -- an open vendor: spec.merchant = { { id, price, extended, purchasable = false } }, money in W.money
+    W.money, W.bought = spec.money or 0, {}
+    W.merchant = spec.merchant or {}
+    GetMoney = function() return W.money end
+    GetMerchantNumItems = function() return #W.merchant end
+    GetMerchantItemID = function(i) return W.merchant[i] and W.merchant[i][1] end
+    C_MerchantFrame = { GetItemInfo = function(i)
+        local m = W.merchant[i]
+        if not m then return nil end
+        return { price = m[2], stackCount = 1, numAvailable = -1, isPurchasable = m.purchasable ~= false,
+                 hasExtendedCost = m[3] == true }
+    end }
+    GetMerchantItemInfo = nil
+    BuyMerchantItem = function(i, n)
+        local m = W.merchant[i]
+        W.bought[#W.bought + 1] = { m[1], n or 1 }
+        W.money = W.money - m[2]
     end
     GulliTreasuryDB = spec.db
     GulliTreasuryCharDB = spec.cdb

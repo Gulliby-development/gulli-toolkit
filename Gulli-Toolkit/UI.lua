@@ -2254,7 +2254,11 @@ local function buildHome()
     open:SetScript("OnClick", function()
         local d = ses.data
         local row = d and d.hero and d.hero.row
-        if row then enter(row) end
+        if not row then return end
+        enter(row)
+        -- the module's own session page, when it has one
+        local fn = row.info and row.info.sessionPage
+        if type(fn) == "function" then ns.CallModule(row, "sessionPage", fn) end
     end)
     open:SetScript("OnEnter", function(self) S.Fill(ses, S.RAISED); sessionTip(self) end)
     open:SetScript("OnLeave", function() S.Fill(ses, S.SURFACE); GameTooltip:Hide() end)
@@ -2675,6 +2679,20 @@ function ns.PinTip(row)
     local lines = { { title = row.title } }
     local sum = ns.SummaryOf(row)
     if sum then lines[#lines + 1] = { text = sum } end
+    -- a module's own lines (Chores: what is ready on which character), at most ten
+    local info = row.info
+    if info and type(info.tip) == "function" then
+        local ok, more = pcall(info.tip)
+        if ok and type(more) == "table" then
+            for i, l in ipairs(more) do
+                if i > 10 then break end
+                if type(l) == "table" and type(l.text) == "string" then
+                    local c = l.color and S[l.color]
+                    lines[#lines + 1] = { text = c and (S.Hex(c) .. l.text .. "|r") or l.text }
+                end
+            end
+        end
+    end
     lines[#lines + 1] = { text = key .. L.MM_CLICK_KEY .. "|r " .. L.MM_OPEN }
     lines[#lines + 1] = { text = key .. L.MM_DRAG_KEY .. "|r " .. L.MM_DRAG }
     return lines

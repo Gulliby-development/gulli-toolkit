@@ -90,6 +90,18 @@ T.en = {
     TWK_GOSSIP_D = "Goes on through talk with one chat line",
     TWK_QUESTS = "Accept and hand in quests",
     TWK_QUESTS_D = "Takes new quests and hands in finished ones by itself",
+    S_turnIn = "Hand in finished",
+    S_skipTrivial = "Skip gray quests",
+    S_shared = "Shared by the group",
+    S_itemQuests = "Quests taking items",
+    S_skipElite = "Skip elite",
+    S_skipDungeon = "Skip dungeon, raid",
+    S_skipGroup = "Skip group quests",
+    S_minFree = "Free in log",
+    S_pickBest = "Best vendor price",
+    S_gossip = "Skip one-line talk",
+    S_chat = "Chat line per quest",
+    S_mobRows = "Mob rows",
 }
 
 T.de = {
@@ -173,6 +185,18 @@ T.de = {
     TWK_GOSSIP_D = "Geht durch Gespräche mit nur einer Zeile",
     TWK_QUESTS = "Quests annehmen und abgeben",
     TWK_QUESTS_D = "Nimmt neue Quests an und gibt fertige von selbst ab",
+    S_turnIn = "Fertige abgeben",
+    S_skipTrivial = "Graue überspringen",
+    S_shared = "Von der Gruppe geteilt",
+    S_itemQuests = "Quests mit Abgaben",
+    S_skipElite = "Elite überspringen",
+    S_skipDungeon = "Ohne Dungeon und Raid",
+    S_skipGroup = "Ohne Gruppenquests",
+    S_minFree = "Frei im Log",
+    S_pickBest = "Bester Händlerpreis",
+    S_gossip = "Einzeilige Gespräche",
+    S_chat = "Chatzeile pro Quest",
+    S_mobRows = "Mob-Zeilen",
 }
 
 T.es = {
@@ -256,6 +280,18 @@ T.es = {
     TWK_GOSSIP_D = "Avanza las charlas de una sola línea",
     TWK_QUESTS = "Aceptar y entregar misiones",
     TWK_QUESTS_D = "Acepta misiones nuevas y entrega las terminadas",
+    S_turnIn = "Entregar terminadas",
+    S_skipTrivial = "Saltar las grises",
+    S_shared = "Compartidas del grupo",
+    S_itemQuests = "Las que piden objetos",
+    S_skipElite = "Saltar élite",
+    S_skipDungeon = "Saltar mazmorra, banda",
+    S_skipGroup = "Saltar las de grupo",
+    S_minFree = "Huecos libres",
+    S_pickBest = "Mejor precio de venta",
+    S_gossip = "Charla de una línea",
+    S_chat = "Chat por cada misión",
+    S_mobRows = "Filas de mobs",
 }
 
 T.fr = {
@@ -339,6 +375,18 @@ T.fr = {
     TWK_GOSSIP_D = "Avance dans les dialogues à une réplique",
     TWK_QUESTS = "Accepter et rendre les quêtes",
     TWK_QUESTS_D = "Prend les nouvelles quêtes et rend celles terminées",
+    S_turnIn = "Rendre les finies",
+    S_skipTrivial = "Ignorer les grises",
+    S_shared = "Partagées du groupe",
+    S_itemQuests = "Celles avec objets",
+    S_skipElite = "Ignorer les élites",
+    S_skipDungeon = "Ignorer donjon, raid",
+    S_skipGroup = "Ignorer les groupes",
+    S_minFree = "Places libres",
+    S_pickBest = "Meilleur prix de vente",
+    S_gossip = "Dialogue d'une ligne",
+    S_chat = "Ligne de chat par quête",
+    S_mobRows = "Lignes de mobs",
 }
 
 T.pl = {
@@ -422,6 +470,18 @@ T.pl = {
     TWK_GOSSIP_D = "Przechodzi rozmowy z jedną linią",
     TWK_QUESTS = "Przyjmuj i oddawaj zadania",
     TWK_QUESTS_D = "Sam bierze nowe zadania i oddaje gotowe",
+    S_turnIn = "Oddawaj ukończone",
+    S_skipTrivial = "Pomijaj szare",
+    S_shared = "Udostępnione z grupy",
+    S_itemQuests = "Zabierające przedmioty",
+    S_skipElite = "Pomijaj elitarne",
+    S_skipDungeon = "Pomijaj lochy, rajdy",
+    S_skipGroup = "Pomijaj grupowe",
+    S_minFree = "Wolne miejsca",
+    S_pickBest = "Najlepsza cena",
+    S_gossip = "Rozmowa z jedną linią",
+    S_chat = "Linia czatu na zadanie",
+    S_mobRows = "Wiersze mobów",
 }
 
 T.pt = {
@@ -505,6 +565,18 @@ T.pt = {
     TWK_GOSSIP_D = "Avança conversas de uma só fala",
     TWK_QUESTS = "Aceitar e entregar missões",
     TWK_QUESTS_D = "Aceita missões novas e entrega as prontas",
+    S_turnIn = "Entregar concluídas",
+    S_skipTrivial = "Saltar as cinzentas",
+    S_shared = "Partilhadas do grupo",
+    S_itemQuests = "As que pedem itens",
+    S_skipElite = "Saltar elite",
+    S_skipDungeon = "Saltar masmorra, raide",
+    S_skipGroup = "Saltar as de grupo",
+    S_minFree = "Vagas livres",
+    S_pickBest = "Melhor preço de venda",
+    S_gossip = "Conversa de uma linha",
+    S_chat = "Chat por cada missão",
+    S_mobRows = "Linhas de mobs",
 }
 
 T.ru = {
@@ -588,6 +660,18 @@ T.ru = {
     TWK_GOSSIP_D = "Сам листает разговор, где одна строка",
     TWK_QUESTS = "Брать и сдавать задания",
     TWK_QUESTS_D = "Сам берёт новые задания и сдаёт готовые",
+    S_turnIn = "Сдавать готовые",
+    S_skipTrivial = "Пропускать серые",
+    S_shared = "Квесты от группы",
+    S_itemQuests = "Забирающие предметы",
+    S_skipElite = "Пропускать элитные",
+    S_skipDungeon = "Без подземелий, рейдов",
+    S_skipGroup = "Пропускать групповые",
+    S_minFree = "Свободно мест",
+    S_pickBest = "Брать лучшую цену",
+    S_gossip = "Единственная строка",
+    S_chat = "Строка в чат о квесте",
+    S_mobRows = "Строк мобов",
 }
 
 T.zh = {
@@ -671,6 +755,18 @@ T.zh = {
     TWK_GOSSIP_D = "只有一行对话时自动继续",
     TWK_QUESTS = "自动接受和交付任务",
     TWK_QUESTS_D = "自动接受新任务并交付已完成的任务",
+    S_turnIn = "交还已完成任务",
+    S_skipTrivial = "跳过灰色任务",
+    S_shared = "队伍共享的任务",
+    S_itemQuests = "需交物品的任务",
+    S_skipElite = "跳过精英任务",
+    S_skipDungeon = "跳过地下城和团队",
+    S_skipGroup = "跳过组队任务",
+    S_minFree = "日志空位",
+    S_pickBest = "选售价最高的",
+    S_gossip = "跳过单行对话",
+    S_chat = "每个任务一行聊天",
+    S_mobRows = "怪物行数",
 }
 
 ns.T = T

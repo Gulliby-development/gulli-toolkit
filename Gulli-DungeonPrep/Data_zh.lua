@@ -758,6 +758,7 @@ text[97449]="带着一套Boots of Elements、Kilt of Elements和Pauldrons of Ele
 text[97883]="把 Head of Rend Blackhand 交给 Stormwind 的 Major Mattingly。"
 text[98325]="与 Warlord Goretooth 交谈，加入 Kargath Expeditionary Force。"
 text[98423]="把 Treaty of Understanding 交给 Ironforge 的 Magni Bronzebeard。"
+text[98685]="把一本 Libram of Binding、1 颗 Pristine Black Diamond、2 块 Large Brilliant Shards 和 1 块 Arcane Crystal 交给 Dire Maul 的 Lorekeeper Lydros，换取一个 Arcanum of Binding。"
 text[98815]="把 4 张 Thicket Raptor Hides 交给 Menethil Harbor 的制皮匠 James Halloran。"
 text[98823]="把 Titan Relic 交给 Mulgore 西北部 Skywatcher Plateau 的 Muln Earthfury。"
 text[98824]="把 Titan Relic 交给 Ironforge 探险者大厅 Hall of Explorers 的 High Explorer Magellas。"

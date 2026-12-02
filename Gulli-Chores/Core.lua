@@ -34,9 +34,14 @@ local HEARTHSTONE = 6948
 ns.RESTED_MAX = RESTED_MAX
 
 -- The tasks in the order the list shows them; each one has a switch in the settings.
-ns.TASKS = { "EXPIRE", "CD", "TRAINER", "PROF", "MAIL", "RESTED", "REPAIR", "BAGS" }
+ns.TASKS = { "EXPIRE", "CD", "AUCTION", "TRAINER", "PROF", "MAIL", "RESTED", "REPAIR", "BAGS" }
 -- Settings in GulliChoresDB; each change goes through ns.SetPref.
-ns.DEFAULTS = { login = true, alerts = true, repairAt = 30, bagsAt = 2, mailDays = 3, filter = "all" }
+-- Alerts: alerts the chat line and the hub's Recent, toast a notice card, sound a sound, soonMin
+-- minutes before a cooldown is ready one more notice (0 = none), hiddenAlerts also for hidden
+-- characters. hud is the show switch of the ready icon, the hub's (frames in Register).
+ns.DEFAULTS = { login = true, alerts = true, toast = true, sound = true, soonMin = 15, hiddenAlerts = false,
+                hud = false, repairAt = 30, bagsAt = 2, mailDays = 3, filter = "all" }
+ns.SOON_MAX = 120
 ns.FILTERS = { "all", "realm", "faction" }
 
 -- Game API wrappers.
@@ -130,6 +135,58 @@ local function countItems(bags)
     end
     return out
 end
+
+-- The average item level of what is worn, or nil.
+local function itemLevel()
+    if not GetAverageItemLevel then return nil end
+    local avg, worn = GetAverageItemLevel()
+    local v = tonumber(worn) or tonumber(avg)
+    if v and v > 0 then return math.floor(v + 0.5) end
+end
+
+-- The start of this game week (the last weekly reset) in real time, or nil.
+local function weekStart(now)
+    local f = C_DateAndTime and C_DateAndTime.GetSecondsUntilWeeklyReset
+    local left = f and tonumber((f()))
+    if not left then return nil end
+    -- whole minutes, so two snapshots of one week give the same start
+    local t = now + left - 7 * 86400
+    return t - t % 60
+end
+
+-- Reputations: factionID (or name) -> { n = name, r = standing 1..8, v = into it, m = its size }.
+-- The game lists only open groups, so a faction it does not list now keeps the last reading.
+local function reputations(old)
+    local out = {}
+    for k, v in pairs(old or {}) do out[k] = v end
+    local R = C_Reputation
+    local n = (R and R.GetNumFactions and R.GetNumFactions()) or (GetNumFactions and GetNumFactions()) or 0
+    for i = 1, n do
+        if R and R.GetFactionDataByIndex then
+            local d = R.GetFactionDataByIndex(i)
+            if d and d.name and (not d.isHeader or d.isHeaderWithRep) and d.reaction then
+                local lo, hi = d.currentReactionThreshold or 0, d.nextReactionThreshold or 0
+                out[d.factionID or d.name] = { n = d.name, r = d.reaction,
+                    v = math.max(0, (d.currentStanding or 0) - lo), m = math.max(0, hi - lo) }
+            end
+        elseif GetFactionInfo then
+            local name, _, standing, lo, hi, value, _, _, header, _, hasRep, _, _, id = GetFactionInfo(i)
+            if name and (not header or hasRep) and standing then
+                out[id or name] = { n = name, r = standing, v = math.max(0, (value or 0) - (lo or 0)),
+                    m = math.max(0, (hi or 0) - (lo or 0)) }
+            end
+        end
+    end
+    return out
+end
+
+-- What a character earned (or spent, below 0) this game week; nil when it did not play this week.
+function ns.WeekGain(c, now)
+    local wk = weekStart(now or time())
+    if not (wk and c.wk and c.wkMoney and c.wk >= wk - 60) then return nil end
+    return (c.money or 0) - c.wkMoney
+end
+ns.WeekStart = weekStart
 
 -- The realm the game gives now, or nil: some WoW Forever sessions give an empty realm name.
 local function liveRealm()
@@ -383,6 +440,15 @@ function ns.Snapshot()
     local worn = {}
     for bag = 0, (NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4) do worn[#worn + 1] = bag end
     c.items = countItems(worn)
+    c.ilvl = itemLevel() or old.ilvl
+    c.reps = reputations(old.reps)
+    c.auctions = old.auctions
+    local wk = weekStart(now)
+    if wk and old.wk == wk and old.wkMoney then
+        c.wk, c.wkMoney = wk, old.wkMoney
+    elseif wk then
+        c.wk, c.wkMoney = wk, c.money
+    end
     ns.db.chars[key] = c
     return c
 end
@@ -549,6 +615,35 @@ function ns.ReadBank()
     return c
 end
 
+-- At the auction house: this character's own auctions. { active, sold, money (of the sold ones),
+-- ends (when the first one on sale ends), t }.
+function ns.ReadAuctions(now)
+    local A = C_AuctionHouse
+    if not (A and A.GetNumOwnedAuctions and A.GetOwnedAuctionInfo) then return nil end
+    now = now or time()
+    local c = ns.db.chars[ns.CharKey()] or ns.Snapshot()
+    local a = { active = 0, sold = 0, money = 0, t = now }
+    for i = 1, A.GetNumOwnedAuctions() or 0 do
+        local info = A.GetOwnedAuctionInfo(i)
+        if type(info) == "table" then
+            if info.status == 1 then
+                a.sold = a.sold + 1
+                a.money = a.money + (tonumber(info.buyoutAmount) or tonumber(info.bidAmount) or 0) * (info.quantity or 1)
+            else
+                a.active = a.active + 1
+                local left = tonumber(info.timeLeftSeconds)
+                if left and left > 0 and (not a.ends or now + left < a.ends) then a.ends = now + left end
+            end
+        end
+    end
+    c.auctions = a
+    return a
+end
+function ns.AskAuctions()
+    local A = C_AuctionHouse
+    if A and A.QueryOwnedAuctions then pcall(A.QueryOwnedAuctions, {}) end
+end
+
 -- A short time span: "3 d", "5 h", "12 min".
 -- A cooldown's time left: days with hours, hours, or under an hour.
 function ns.CdSpan(sec)
@@ -611,6 +706,8 @@ function ns.Tasks(c, now)
     end
     table.sort(cds, function(a, b) return a.text < b.text end)
     for _, t in ipairs(cds) do add(t.key, t.text, t.cd) end
+    local a = c.auctions
+    if a and a.active > 0 and a.ends and a.ends <= now then add("AUCTION", L.TASK_AUCTION) end
     if ns.TrainerDue(c) then add("TRAINER", L.TASK_TRAINER) end
     for _, p in ipairs(c.profs or {}) do
         if (p.cap or 0) > 0 and p.cap < 300 and (p.skill or 0) >= p.cap then
@@ -674,14 +771,14 @@ function ns.Chars(all)
 end
 
 -- The overview table: one row per visible character, sorted by a column of ns.COLUMNS.
-ns.COLUMNS = { "name", "level", "rested", "money", "durability", "free", "cd", "tasks" }
+ns.COLUMNS = { "name", "level", "ilvl", "rested", "money", "durability", "free", "cd", "tasks" }
 function ns.Overview(col, desc, now)
     now = now or time()
     local rows = {}
     for _, e in ipairs(ns.Chars()) do
         local c = e.char
         rows[#rows + 1] = { key = e.key, char = c, me = e.me,
-            name = c.name or e.key, level = c.level or 0,
+            name = c.name or e.key, level = c.level or 0, ilvl = c.ilvl or 0,
             rested = c.maxLevel and -1 or ns.RestedNow(c, now), money = c.money or 0,
             durability = c.durability or 100, free = c.free or 0,
             cd = ns.NextReady(c, now) or math.huge, tasks = #ns.Tasks(c, now) }
@@ -722,6 +819,43 @@ function ns.Tone(col, v)
     end
 end
 
+-- What the visible characters earned this week together (nil when none played this week).
+function ns.WeekTotal(now)
+    local sum
+    for _, e in ipairs(ns.Chars()) do
+        local g = ns.WeekGain(e.char, now)
+        if g then sum = (sum or 0) + g end
+    end
+    return sum
+end
+
+-- Every faction any visible character has: { { key, name, best = { charKey, char, rep }, all } },
+-- the best standing first. all: { { charKey, char, rep } }, the best first.
+function ns.Reps()
+    local by, out = {}, {}
+    for _, e in ipairs(ns.Chars()) do
+        for k, r in pairs(e.char.reps or {}) do
+            local f = by[k]
+            if not f then f = { key = k, name = r.n, all = {} }; by[k] = f; out[#out + 1] = f end
+            f.all[#f.all + 1] = { charKey = e.key, char = e.char, rep = r }
+        end
+    end
+    local function better(a, b)
+        if a.rep.r ~= b.rep.r then return a.rep.r > b.rep.r end
+        if a.rep.v ~= b.rep.v then return a.rep.v > b.rep.v end
+        return a.charKey < b.charKey
+    end
+    for _, f in ipairs(out) do
+        table.sort(f.all, better)
+        f.best = f.all[1]
+    end
+    table.sort(out, function(a, b)
+        if a.best.rep.r ~= b.best.rep.r then return a.best.rep.r > b.best.rep.r end
+        return (a.name or "") < (b.name or "")
+    end)
+    return out
+end
+
 -- Money per region of the visible characters: { { realm = region, money } }, the most first.
 function ns.RealmGold()
     local by = {}
@@ -733,12 +867,6 @@ function ns.RealmGold()
     for r, m in pairs(by) do out[#out + 1] = { realm = r, money = m } end
     table.sort(out, function(a, b) return a.money > b.money end)
     return out
-end
-
-function ns.Forget(key)
-    ns.db.chars[key] = nil
-    if ns.db.hidden then ns.db.hidden[key] = nil end
-    if ns.Refresh then ns.Refresh() end
 end
 
 function ns.SetHidden(key, hide)
@@ -770,7 +898,8 @@ function ns.Pref(key) return pref(key) end
 
 function ns.Reset()
     for k, v in pairs(ns.DEFAULTS) do ns.db[k] = v end
-    ns.db.off, ns.db.hidden = {}, {}
+    ns.db.off, ns.db.hidden, ns.db.quiet, ns.db.mute = {}, {}, {}, {}
+    if ns.UpdateHud then ns.UpdateHud() end
     if ns.Refresh then ns.Refresh() end
 end
 
@@ -810,36 +939,121 @@ function ns.Summary()
     return L.SUMMARY:format(tasks, chars)
 end
 
--- While playing: a cooldown that became ready or rested XP that became full, on any character,
--- is told once (chat and the hub's Recent). quiet only marks what is ready now as told.
+-- Alerts can be switched off for one character (quiet) or one cooldown of one character (mute,
+-- "<char key>:<cooldown key>").
+function ns.AlertsOn(charKey, cdKey)
+    if ns.db.quiet and ns.db.quiet[charKey] then return false end
+    return not (cdKey and ns.db.mute and ns.db.mute[charKey .. ":" .. cdKey])
+end
+function ns.SetQuiet(charKey, quiet)
+    ns.db.quiet = ns.db.quiet or {}
+    ns.db.quiet[charKey] = quiet and true or nil
+    if ns.Refresh then ns.Refresh() end
+end
+function ns.SetMute(charKey, cdKey, mute)
+    ns.db.mute = ns.db.mute or {}
+    ns.db.mute[charKey .. ":" .. cdKey] = mute and true or nil
+    if ns.Refresh then ns.Refresh() end
+end
+
+-- The characters whose alerts count: the visible ones, and the hidden ones with hiddenAlerts.
+local function alertChars()
+    local out = {}
+    for _, e in ipairs(ns.Chars(pref("hiddenAlerts"))) do
+        if ns.AlertsOn(e.key) then out[#out + 1] = e end
+    end
+    return out
+end
+
+-- The cooldowns ready now that alerts count: { { charKey, char, key, name } }, by name.
+function ns.ReadyNow(now)
+    now = now or time()
+    local out = {}
+    for _, e in ipairs(alertChars()) do
+        for key, ready in pairs(e.char.cooldowns or {}) do
+            if ready <= now and on("CD") and ns.AlertsOn(e.key, key) then
+                out[#out + 1] = { charKey = e.key, char = e.char, key = key, name = ns.CdName(e.char, key) }
+            end
+        end
+    end
+    table.sort(out, function(a, b)
+        if a.char.name ~= b.char.name then return (a.char.name or "") < (b.char.name or "") end
+        return (a.name or "") < (b.name or "")
+    end)
+    return out
+end
+
+-- Lines for the minimap button's tooltip in the hub: what is ready, then the next one.
+ns.TIP_MAX = 8
+function ns.TipLines(now)
+    now = now or time()
+    local lines = {}
+    local ready = ns.ReadyNow(now)
+    for i, r in ipairs(ready) do
+        if i > ns.TIP_MAX then
+            lines[#lines + 1] = { text = L.TIP_MORE:format(#ready - ns.TIP_MAX) }
+            break
+        end
+        lines[#lines + 1] = { text = L.ALERT:format(r.char.name or r.charKey, ns.CdTask(r.char, r.key)), color = "GOOD" }
+    end
+    local best, who
+    for _, e in ipairs(alertChars()) do
+        local t = ns.NextReady(e.char, now)
+        if t and (not best or t < best) then best, who = t, e end
+    end
+    if best then lines[#lines + 1] = { text = L.TIP_NEXT:format(who.char.name or who.key, ns.CdSpan(best - now)) } end
+    return lines
+end
+
+-- While playing: a cooldown that became ready (or will be in soonMin minutes) or rested XP that
+-- became full, on any character, is told once: a chat line and the hub's Recent (alerts), a
+-- notice card (toast) and a sound (sound). quiet only marks what is ready now as told.
+-- Returns the notices: { { text, key, charKey, soon } }.
 function ns.CheckAlerts(now, quiet)
     now = now or time()
     ns.db.alerted = ns.db.alerted or {}
     local told = ns.db.alerted
     local out = {}
-    for _, e in ipairs(ns.Chars()) do
+    local soon = (tonumber(pref("soonMin")) or 0) * 60
+    for _, e in ipairs(alertChars()) do
         local c = e.char
         for text, ready in pairs(c.cooldowns or {}) do
             local id = e.key .. ":" .. text
+            local wanted = on("CD") and ns.AlertsOn(e.key, text)
             if ready <= now and told[id] ~= ready then
                 told[id] = ready
-                if on("CD") then out[#out + 1] = L.ALERT:format(c.name, ns.CdTask(c, text)) end
+                if wanted then
+                    out[#out + 1] = { text = L.ALERT:format(c.name, ns.CdTask(c, text)), key = text, charKey = e.key }
+                end
+            elseif soon > 0 and ready > now and ready - now <= soon and told[id .. ":soon"] ~= ready then
+                told[id .. ":soon"] = ready
+                if wanted then
+                    out[#out + 1] = { text = L.ALERT_SOON:format(c.name, ns.CdName(c, text), ns.Span(ready - now)),
+                                      key = text, charKey = e.key, soon = true }
+                end
             end
         end
         local id = e.key .. ":RESTED"
         if ns.RestedFullIn(c, now) == 0 then
             if told[id] ~= c.t then
                 told[id] = c.t
-                if on("RESTED") then out[#out + 1] = L.ALERT:format(c.name, L.TASK_RESTED) end
+                if on("RESTED") then out[#out + 1] = { text = L.ALERT:format(c.name, L.TASK_RESTED), key = "RESTED", charKey = e.key } end
             end
         end
     end
-    table.sort(out)
-    if quiet or not pref("alerts") then return {} end
-    for _, msg in ipairs(out) do
-        print("|cff9ad0ffGulli Chores|r: " .. msg)
-        if GulliToolkit and GulliToolkit.Notify then GulliToolkit.Notify("Chores", msg) end
+    table.sort(out, function(a, b) return a.text < b.text end)
+    if quiet or #out == 0 then return {} end
+    if pref("alerts") then
+        for _, n in ipairs(out) do
+            print("|cff9ad0ffGulli Chores|r: " .. n.text)
+            if GulliToolkit and GulliToolkit.Notify then GulliToolkit.Notify("Chores", n.text) end
+        end
     end
+    if pref("toast") and ns.ShowAlert then ns.ShowAlert(out) end
+    if pref("sound") and PlaySound then
+        PlaySound((SOUNDKIT and SOUNDKIT.UI_PROFESSIONS_WINDOW_OPEN) or (SOUNDKIT and SOUNDKIT.READY_CHECK) or 8960, "Master")
+    end
+    if ns.UpdateHud then ns.UpdateHud() end
     return out
 end
 
@@ -888,7 +1102,8 @@ f:SetScript("OnEvent", function(self, event, a1, ...)
                              "UPDATE_INVENTORY_DURABILITY", "TRADE_SKILL_CLOSE", "PLAYER_MONEY",
                              "MAIL_INBOX_UPDATE", "BANKFRAME_OPENED", "PLAYERBANKSLOTS_CHANGED",
                              "UPDATE_INSTANCE_INFO", "TIME_PLAYED_MSG", "SKILL_LINES_CHANGED",
-                             "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "UNIT_SPELLCAST_SUCCEEDED" }) do
+                             "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "UNIT_SPELLCAST_SUCCEEDED",
+                             "AUCTION_HOUSE_SHOW", "OWNED_AUCTIONS_UPDATED", "UPDATE_FACTION" }) do
             self:RegisterEvent(e)
         end
         return
@@ -902,6 +1117,8 @@ f:SetScript("OnEvent", function(self, event, a1, ...)
     if event == "TRADE_SKILL_CLOSE" then ns.tradeOpen = false end
     if event == "TRADE_SKILL_SHOW" or (event == "TRADE_SKILL_LIST_UPDATE" and ns.TradeOpen()) then ns.ReadTrade() end
     if event == "TIME_PLAYED_MSG" then ns.OnPlayed(a1); return end
+    if event == "AUCTION_HOUSE_SHOW" then ns.AskAuctions(); return end
+    if event == "OWNED_AUCTIONS_UPDATED" then ns.ReadAuctions(); if ns.Refresh then ns.Refresh() end; return end
     if event == "MAIL_INBOX_UPDATE" then ns.ReadMail(); if ns.Refresh then ns.Refresh() end; return end
     if event == "BANKFRAME_OPENED" or event == "PLAYERBANKSLOTS_CHANGED" then ns.ReadBank(); return end
     if event == "TRAINER_SHOW" then
@@ -920,7 +1137,8 @@ f:SetScript("OnEvent", function(self, event, a1, ...)
         ns.CheckAlerts(nil, true)
         if RequestRaidInfo then RequestRaidInfo() end
         C_Timer.After(5, function() ns.AskPlayed() end)
-        C_Timer.NewTicker(60, function() ns.CheckAlerts() end)
+        C_Timer.NewTicker(60, function() ns.CheckAlerts(); if ns.UpdateHud then ns.UpdateHud() end end)
+        if ns.UpdateHud then ns.UpdateHud() end
     end
     soon()
 end)
@@ -935,6 +1153,12 @@ function GulliChores_Toggle() ns.Toggle() end
 ns.OPT_ICON = {
     login = "Interface\\Icons\\INV_Scroll_03",
     alerts = "Interface\\Icons\\Ability_Warrior_BattleShout",
+    toast = "Interface\\Icons\\INV_Misc_Note_01",
+    sound = "Interface\\Icons\\INV_Misc_Bell_01",
+    soonMin = "Interface\\Icons\\Spell_Nature_TimeStop",
+    hiddenAlerts = "Interface\\Icons\\Ability_Stealth",
+    hud = "Interface\\Icons\\INV_Misc_PocketWatch_01",
+    AUCTION = "Interface\\Minimap\\Tracking\\Auctioneer",
     EXPIRE = "Interface\\Icons\\INV_Letter_15",
     CD = "Interface\\Icons\\INV_Misc_PocketWatch_01",
     TRAINER = "Interface\\Icons\\INV_Misc_Book_09",
@@ -964,6 +1188,12 @@ do
         open = function() ns.Toggle() end,
         window = function() return ns.Window and ns.Window() end,
         summary = function() return ns.Summary() end,
+        tip = function() return ns.TipLines() end,
+        frames = { { key = "ready", label = L.HUD_LABEL, icon = ns.OPT_ICON.hud,
+                     get = function() return ns.db ~= nil and pref("hud") == true end,
+                     set = function(v) if ns.db then ns.SetPref("hud", v and true or false); if ns.UpdateHud then ns.UpdateHud() end end end,
+                     frame = function() return ns.HudFrame and ns.HudFrame() end } },
+        move = function(on) if ns.MoveHud then ns.MoveHud(on) end end,
         reset = function() ns.Reset() end,
         options = { option("login"), option("alerts"), option("EXPIRE", true), option("RESTED", true) },
     })

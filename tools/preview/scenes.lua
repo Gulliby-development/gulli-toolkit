@@ -674,6 +674,7 @@ local function gbOpen(ns) ns.Toggle() end
 S.groupbuffs = {
     default = { spec = { units = gbUnits("PRIEST") }, open = gbOpen, crop = "GulliGroupBuffsSettings" },
     shaman = { spec = { units = gbUnits("SHAMAN") }, open = gbOpen, crop = "GulliGroupBuffsSettings" },
+    paladin = { spec = { units = gbUnits("PALADIN") }, open = gbOpen, crop = "GulliGroupBuffsSettings" },
 }
 
 local function choresChars(W)
@@ -688,7 +689,10 @@ local function choresChars(W)
         ["Lirra-Realm"] = { name = "Lirra", class = "MAGE", level = 38, t = W.now - 30 * 3600, realm = "Realm",
             faction = "Alliance", rested = 0.9, resting = true, money = 1234500, durability = 88, free = 9,
             trainer = 38, cooldowns = { CD_MOONCLOTH = W.now - 60 }, cdProf = { CD_MOONCLOTH = "Tailoring" }, hearth = W.now - 10, bind = "Shadowprey Village",
-            played = 3 * 86400 + 14 * 3600, mailUntil = W.now + 2 * 86400, mailItems = 3,
+            played = 3 * 86400 + 14 * 3600, mailUntil = W.now + 2 * 86400, mailItems = 3, ilvl = 41,
+            auctions = { active = 4, sold = 2, money = 186000, ends = W.now + 5 * 3600, t = W.now - 3600 },
+            reps = { [69] = { n = "Darnassus", r = 6, v = 4200, m = 12000 }, [72] = { n = "Stormwind", r = 5, v = 2100, m = 6000 },
+                     [21] = { n = "Booty Bay", r = 4, v = 800, m = 3000 } },
             profs = { { name = "Tailoring", icon = "Interface\\Icons\\Trade_Tailoring", skill = 171, cap = 225 },
                       { name = "Enchanting", icon = "Interface\\Icons\\Trade_Engraving", skill = 164, cap = 225 },
                       { name = "Fishing", icon = "Interface\\Icons\\Trade_Fishing", skill = 198, cap = 225 },
@@ -699,11 +703,13 @@ local function choresChars(W)
             trainer = 6, cooldowns = {}, note = "bank" },
         ["Thorn-Realm"] = { name = "Thorn", class = "WARRIOR", level = 60, maxLevel = true, t = W.now - 2 * 86400,
             realm = "Realm", faction = "Alliance", money = 8705000, durability = 54, free = 14, trainer = 60,
-            cooldowns = { CD_TRANSMUTE = W.now + 9 * 3600, CD_LEGIONITE = W.now - 600 },
+            cooldowns = { CD_TRANSMUTE = W.now + 9 * 3600, CD_LEGIONITE = W.now - 600 }, ilvl = 62,
+            reps = { [69] = { n = "Darnassus", r = 8, v = 999, m = 1000 }, [529] = { n = "Argent Dawn", r = 7, v = 9000, m = 21000 },
+                     [21] = { n = "Booty Bay", r = 3, v = 100, m = 3000 } },
             cdProf = { CD_TRANSMUTE = "Alchemy", CD_LEGIONITE = "Alchemy" },
             profs = { { name = "Alchemy", icon = "Interface\\Icons\\Trade_Alchemy", skill = 300, cap = 300 },
                       { name = "Herbalism", icon = "Interface\\Icons\\Spell_Nature_NatureTouchGrow", skill = 300, cap = 300 } } },
-    } }
+    }, hidden = { ["Bankie-Realm"] = true }, mute = { ["Thorn-Realm:CD_TRANSMUTE"] = true } }
 end
 local function choresTab(i)
     return function(ns) ns.Toggle(); ns.ReadMail(); ns.Tabs():Select(i) end
@@ -712,7 +718,8 @@ S.chores = {
     default = { spec = { level = 42, class = "PRIEST" }, before = choresChars, open = choresTab(1) },
     cooldowns = { spec = { level = 42, class = "PRIEST" }, before = choresChars, open = choresTab(2) },
     overview = { spec = { level = 42, class = "PRIEST" }, before = choresChars, open = choresTab(3) },
-    settings = { spec = { level = 42, class = "PRIEST" }, before = choresChars, open = choresTab(4) },
+    reputation = { spec = { level = 42, class = "PRIEST" }, before = choresChars, open = choresTab(4) },
+    settings = { spec = { level = 42, class = "PRIEST" }, before = choresChars, open = choresTab(5) },
     thorn = { spec = { level = 42, class = "PRIEST" }, before = choresChars,
               open = function(ns) ns.Toggle(); ns.Select("Thorn-Realm") end },
 }
@@ -1089,7 +1096,39 @@ S.craftprofit.craftopen = { spec = S.craftprofit.default.spec, before = S.craftp
         ns.Refresh()
     end }
 
-S.mail = { panel = {
+-- The mailbox with a Craftsman's Writ plan: `n` days from day 3, the things of the first days in
+-- the letters, one day's letter about to run out.
+local function mailWrits(locale, n)
+    local WD = { enUS = { "Mo", "Tu", "We", "Th", "Fr", "Sa", "Su" }, ruRU = { "Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс" },
+                 deDE = { "Mo", "Di", "Mi", "Do", "Fr", "Sa", "So" } }
+    local inbox = { { sender = "Bob", subject = "Herbs", items = { 765 }, days = 12 } }
+    for d = 1, math.min(n, 9) do
+        inbox[#inbox + 1] = { sender = "Auction House", subject = "Auction won: Craftsman's Writ", invoice = "buyer",
+                              items = { 264011 }, days = d == 6 and 1.5 or 29 }
+        inbox[#inbox + 1] = { sender = "Auction House", subject = "Auction won: Elixir", invoice = "buyer",
+                              items = { 3391 }, days = d == 6 and 1.5 or 29 }
+    end
+    return { spec = { locale = locale, inbox = inbox, free = 14, classes = { [765] = { 7, 9 }, [3391] = { 0, 2 } } },
+        open = function(ns, W)
+            local icons = { [765] = "Interface\\Icons\\INV_Misc_Flower_02", [3391] = "Interface\\Icons\\INV_Potion_61",
+                            [264011] = "Interface\\Icons\\INV_Scroll_03" }
+            C_Item.GetItemIconByID = function(id) return icons[id] end
+            GulliCraftsmansWrit = { api = 1, MailPlan = function()
+                local days = {}
+                for i = 1, n do
+                    days[i] = { d = 2 + i, wd = (WD[locale] or WD.enUS)[(i - 1) % 7 + 1], dn = (13 + i - 1) % 30 + 1, writs = 1,
+                                needs = i == 1 and {} or { { id = 264011, n = 1, writ = true }, { id = 3391, n = 1 } } }
+                end
+                return { pinned = true, today = 3, last = 2 + n, days = days }
+            end }
+            W.Fire("PLAYER_LOGIN"); W.Fire("MAIL_SHOW"); ns.Refresh()
+        end,
+        crop = "GulliMailPanel" }
+end
+
+S.mail = { writs = mailWrits("enUS", 5), writs_ru = mailWrits("ruRU", 5), writs_de = mailWrits("deDE", 5),
+    writs_long = mailWrits("enUS", 30), writs_long_ru = mailWrits("ruRU", 30), writs_long_de = mailWrits("deDE", 30),
+    panel = {
     spec = { inbox = { { sender = "Auction House", subject = "Auction successful: Linen Cloth", invoice = "seller", money = 4210 },
                        { sender = "Auction House", subject = "Auction won: Silk Cloth", invoice = "buyer", items = { 2589, 13446 } },
                        { sender = "Bob", subject = "Herbs", items = { 765, 785 }, days = 2.4 },
@@ -2354,7 +2393,24 @@ local function wrLead(tracker)
         ns.Invalidate()
         wrOpen(1)(ns)
         ns.StartGuide()
+        ns.SkipStage("accept")
         if tracker then ns.Window():Hide() end
+        ns.Refresh()
+    end
+end
+-- The guide before the route: at the mailbox with Gulli Mail there, or accepting the writs.
+local function wrStage(stage)
+    return function(ns, W)
+        if stage == "mail" then
+            GulliMail = { api = 1, IsOpen = function() return true end, Paused = function() return false end,
+                          TakeWrits = function() return true end }
+            ns.NoteMailed(6050, 1)
+            ns.NoteMailed(264056, 1)
+        end
+        ns.Invalidate()
+        wrOpen(1)(ns)
+        ns.StartGuide()
+        ns.Window():Hide()
         ns.Refresh()
     end
 end
@@ -2380,6 +2436,12 @@ S.craftsmanswrit = { default = { spec = wrSpec(), open = wrOpen(1) },
     tracker = { spec = wrSpec(), open = wrLead(true), crop = "GulliCraftsmansWritTracker" },
     tracker_ru = { spec = wrSpec("ruRU"), open = wrLead(true), crop = "GulliCraftsmansWritTracker" },
     tracker_de = { spec = wrSpec("deDE"), open = wrLead(true), crop = "GulliCraftsmansWritTracker" },
+    stage_mail = { spec = wrSpec(), open = wrStage("mail"), crop = "GulliCraftsmansWritTracker" },
+    stage_mail_ru = { spec = wrSpec("ruRU"), open = wrStage("mail"), crop = "GulliCraftsmansWritTracker" },
+    stage_mail_de = { spec = wrSpec("deDE"), open = wrStage("mail"), crop = "GulliCraftsmansWritTracker" },
+    stage_accept = { spec = wrSpec(), open = wrStage("accept"), crop = "GulliCraftsmansWritTracker" },
+    stage_accept_ru = { spec = wrSpec("ruRU"), open = wrStage("accept"), crop = "GulliCraftsmansWritTracker" },
+    stage_accept_de = { spec = wrSpec("deDE"), open = wrStage("accept"), crop = "GulliCraftsmansWritTracker" },
     pin_days = { spec = wrSpec(), open = wrPinned("days") },
     pin_days_ru = { spec = wrSpec("ruRU"), open = wrPinned("days") },
     pin_days_de = { spec = wrSpec("deDE"), open = wrPinned("days") },
@@ -2408,7 +2470,8 @@ S.craftsmanswrit = { default = { spec = wrSpec(), open = wrOpen(1) },
     writs = { spec = wrSpec(), open = wrOpen(3) },
     history = { spec = wrSpec(), open = wrOpen(4) },
     settings = { spec = wrSpec(), open = wrOpen(5) },
-    settings_ru = { spec = wrSpec("ruRU"), open = wrOpen(5) } }
+    settings_ru = { spec = wrSpec("ruRU"), open = wrOpen(5) },
+    settings_de = { spec = wrSpec("deDE"), open = wrOpen(5) } }
 
 -- Treasury: a tailor and enchanter, Friendly with the trade camp. The fake client names a recipe
 -- "Spell<id>"; the names of tools/preview/.cache/treasury-names.lua show when that file is there.
@@ -2445,6 +2508,21 @@ local TR_TYPES = {
         [208] = "双手剑", [210] = "法杖", [213] = "拳套", [215] = "匕首", [216] = "投掷武器", [218] = "弩",
         [219] = "魔杖" } },
 }
+-- The game's class names where the previews show another language.
+local TR_CLASSES = {
+    ruRU = { WARRIOR = "Воин", PALADIN = "Паладин", HUNTER = "Охотник", ROGUE = "Разбойник", PRIEST = "Жрец",
+             SHAMAN = "Шаман", MAGE = "Маг", WARLOCK = "Чернокнижник", DRUID = "Друид" },
+    deDE = { WARRIOR = "Krieger", PALADIN = "Paladin", HUNTER = "Jäger", ROGUE = "Schurke", PRIEST = "Priester",
+             SHAMAN = "Schamane", MAGE = "Magier", WARLOCK = "Hexenmeister", DRUID = "Druide" },
+}
+-- A level 60 character with some Reals, for the page of what they buy.
+local function trReal(locale, class, reals)
+    local spec = trSpec(locale)
+    spec.level, spec.class = 60, class or "DRUID"
+    spec.currency[3469] = reals or 85
+    spec.items[272406] = 1
+    return spec
+end
 local function trOpen(page, more)
     return function(ns, W)
         local types = TR_TYPES[GetLocale()] or TR_TYPES.en
@@ -2462,8 +2540,15 @@ local function trOpen(page, more)
             if d and ns.factionRow[id] then d.name = ns.factionRow[id][2] end
             return d
         end
-        C_CurrencyInfo.GetCurrencyInfo = function(id) return { quantity = W.currency[id] or 0, name = "Merchant's Favor" } end
-        C_Map.GetMapInfo = function(id) return { mapType = 3, name = id == 1433 and "Redridge Mountains" or ("Map" .. id) } end
+        C_CurrencyInfo.GetCurrencyInfo = function(id)
+            if id == 3469 then
+                return { quantity = W.currency[id] or 0, name = "Tarnished Undermine Real", maxQuantity = 250 }
+            end
+            return { quantity = W.currency[id] or 0, name = "Merchant's Favor" }
+        end
+        local maps = { [1433] = "Redridge Mountains", [1434] = "Stranglethorn Vale" }
+        C_Map.GetMapInfo = function(id) return { mapType = 3, name = maps[id] or ("Map" .. id) } end
+        LOCALIZED_CLASS_NAMES_MALE = TR_CLASSES[GetLocale()]
         -- a price addon with a price for most items, and what a vendor pays, so the panel shows its sums
         Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function(_, id)
             if id % 11 == 0 then return nil end
@@ -2480,7 +2565,7 @@ local function trOpen(page, more)
         end
         ns.Toggle()
         ns.ShowPage(page)
-        if more then more(ns) end
+        if more then more(ns, W) end
     end
 end
 local function trWish(ns)
@@ -2497,6 +2582,33 @@ local function trWish(ns)
     end
     ns.Invalidate()
     ns.Refresh()
+end
+-- At a vendor who sells some of the wishes: their patterns on his list, and a faction's pattern
+-- wished too, so the strip shows money and Merchant's Favor.
+local function trVendor(pick)
+    return function(ns, W)
+        trWish(ns)
+        for _, e in ipairs(ns.repRows[2586]) do
+            if e.spell > 0 and e.cur > 0 then ns.cdb.want[ns.WishKey(e)] = 1; break end
+        end
+        W.money, W.merchant = 520000, {}
+        for key in pairs(ns.cdb.want) do
+            local id = tonumber(key:match("^s(%d+)$"))
+            local r = id and ns.bySpell[id]
+            local pattern = r and ns.PatternOf(r)
+            if pattern and #W.merchant < 3 then W.merchant[#W.merchant + 1] = { pattern, 4000 + 1500 * #W.merchant } end
+        end
+        W.Fire("MERCHANT_SHOW")
+        ns.Invalidate()
+        ns.Refresh()
+        if pick then
+            local _, P = ns.Parts()
+            for _, v in ipairs(P.views) do
+                if v.note == ns.L.NOTE_HERE then P.selected = v.key; break end
+            end
+            ns.Refresh()
+        end
+    end
 end
 local function trPick(ns)
     local _, P = ns.Parts()
@@ -2540,6 +2652,21 @@ S.treasury = { default = { spec = trSpec(), open = trOpen(1) },
     rep_de = { spec = trSpec("deDE"), open = trOpen(2, function(ns) ns.PickFaction(2586) end) },
     rep_line = { spec = trSpec(), open = trOpen(2, function(ns) ns.PickFaction(2586); ns.PickRepLine(197) end) },
     rep_small = { spec = trSpec(), open = trOpen(2, function(ns) ns.PickFaction(609) end) },
+    -- what the Undermine Trader sells for Reals: this class's, every class's, a chosen row
+    reals = { spec = trReal(), open = trOpen("real") },
+    reals_ru = { spec = trReal("ruRU"), open = trOpen("real") },
+    reals_de = { spec = trReal("deDE"), open = trOpen("real") },
+    reals_all = { spec = trReal(), open = trOpen("real", function(ns) ns.PickRealClass(0) end) },
+    reals_all_ru = { spec = trReal("ruRU"), open = trOpen("real", function(ns) ns.PickRealClass(0) end) },
+    reals_all_de = { spec = trReal("deDE"), open = trOpen("real", function(ns) ns.PickRealClass(0) end) },
+    reals_picked = { spec = trReal(), open = trOpen("real", trPick) },
+    reals_picked_ru = { spec = trReal("ruRU"), open = trOpen("real", trPick) },
+    reals_picked_de = { spec = trReal("deDE"), open = trOpen("real", trPick) },
+    reals_menu = { spec = trReal(nil, "MAGE", 0), open = trOpen("real", function(ns)
+        local _, _, _, drops = ns.Parts()
+        ns.OpenMenu(drops[1], drops[1].items())
+    end) },
+    reals_slot_ru = { spec = trReal("ruRU", "SHAMAN", 240), open = trOpen("real", function(ns) ns.PickRealSlot("ranged") end) },
     -- the battlegrounds: Alterac Valley (no standing in the data), Warsong Gulch (an item per level
     -- bracket), Arathi Basin
     pvp = { spec = trSpec(), open = trOpen(2, function(ns) ns.PickFaction(730) end) },
@@ -2565,6 +2692,16 @@ S.treasury = { default = { spec = trSpec(), open = trOpen(1) },
     world_epic = { spec = trSpec(), open = trOpen("world", function(ns) ns.PickDropQuality(4) end) },
     world_picked = { spec = trSpec(), open = trOpen("world", function(ns) ns.PickDropSlot("twohand"); trPick(ns) end) },
     world_picked_ru = { spec = trSpec("ruRU"), open = trOpen("world", function(ns) ns.PickDropSlot("twohand"); trPick(ns) end) },
+    -- tier 0: the filter on, the mark after the names, a piece in the panel
+    world_t0 = { spec = trSpec(), open = trOpen("world", function(ns) ns.PickDropT0(true) end) },
+    world_t0_ru = { spec = trSpec("ruRU"), open = trOpen("world", function(ns) ns.PickDropT0(true) end) },
+    world_t0_waist_ru = { spec = trSpec("ruRU"), open = trOpen("world", function(ns) ns.PickDropSlot("waist") end) },
+    world_t0_picked = { spec = trSpec(), open = trOpen("world", function(ns)
+        ns.PickDropT0(true); local _, P = ns.Parts(); P.selected = "i16737"; ns.Refresh() end) },
+    world_t0_picked_ru = { spec = trSpec("ruRU"), open = trOpen("world", function(ns)
+        ns.PickDropT0(true); local _, P = ns.Parts(); P.selected = "i16737"; ns.Refresh() end) },
+    world_t0_picked_de = { spec = trSpec("deDE"), open = trOpen("world", function(ns)
+        ns.PickDropT0(true); local _, P = ns.Parts(); P.selected = "i16737"; ns.Refresh() end) },
     world_menu = { spec = trSpec(), open = trOpen("world", function(ns)
         local _, _, _, drops = ns.Parts()
         ns.OpenMenu(drops[1], drops[1].items())
@@ -2573,6 +2710,11 @@ S.treasury = { default = { spec = trSpec(), open = trOpen(1) },
     wish_ru = { spec = trSpec("ruRU"), open = trOpen("wish", trWish) },
     wish_de = { spec = trSpec("deDE"), open = trOpen("wish", trWish) },
     wish_picked = { spec = trSpec(), open = trOpen("wish", function(ns) trWish(ns); trPick(ns) end) },
+    wish_vendor = { spec = trSpec(), open = trOpen("wish", trVendor()) },
+    wish_vendor_ru = { spec = trSpec("ruRU"), open = trOpen("wish", trVendor()) },
+    wish_vendor_de = { spec = trSpec("deDE"), open = trOpen("wish", trVendor()) },
+    wish_vendor_picked = { spec = trSpec(), open = trOpen("wish", trVendor(true)) },
+    wish_vendor_picked_ru = { spec = trSpec("ruRU"), open = trOpen("wish", trVendor(true)) },
     wish_empty_ru = { spec = trSpec("ruRU"), open = trOpen(3) },
     wish_empty = { spec = trSpec(), open = trOpen(3) } }
 
