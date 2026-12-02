@@ -16,6 +16,9 @@ ns.DEFAULTS = {
     -- the player's arrow on the Map tab (Locate.lua) stays off until it is proven in the game
     -- (owner's request of 2026-12-01: off by default, marked alpha)
     arrow = false,
+    -- the dungeon map inside the game's world map (M), off until proven in the game
+    -- (owner's request of 2026-12-02: off by default, marked alpha)
+    worldMap = false,
 }
 
 function ns.Get(key)
@@ -1372,6 +1375,7 @@ f:SetScript("OnEvent", function(self, event, a1, ...)
     end
     if event == "ZONE_CHANGED_NEW_AREA" or event == "PLAYER_ENTERING_WORLD" then
         ns.here = nil
+        if ns.Get("worldMap") and ns.HookWorldMap then ns.HookWorldMap() end
         checkLeave()
         if ns.CheckEnter then ns.CheckEnter() end
     end
@@ -1481,6 +1485,7 @@ ns.OPT_ICON = {
     tomtom = "Interface\\Icons\\INV_Misc_Map_01", hideLater = "Interface\\Icons\\INV_Misc_PocketWatch_01",
     warnEnter = "Interface\\Icons\\Ability_Warrior_BattleShout", wishAlert = "Interface\\Icons\\INV_Misc_Gem_Pearl_04",
     learn = "Interface\\Icons\\INV_Misc_Book_09", arrow = "Interface\\Icons\\INV_Misc_Spyglass_02",
+    worldMap = "Interface\\Icons\\INV_Misc_Map_02",
 }
 
 -- With the hub: its row and button there; alone: its own minimap button (Skin.lua).

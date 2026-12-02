@@ -11,6 +11,8 @@ local S = ns.Skin
 
 local frame, list, tabs, search, entranceBtn, settings, questPage, listCard
 local detail, head, filterRow, guideBtn, mainSwitch, bossPage, lootPage
+-- our map inside the game's world map (ns.WorldMapTick): wm.on while it shows there
+local wm = {}
 local home, areaFrame, homeBtn, layoutArea
 local fillMapPage -- the Map tab, below
 local filters, lootFilters = {}, {}
@@ -1347,6 +1349,7 @@ end
 
 local fillChainPage
 function ns.Refresh()
+    if wm.on and fillMapPage then fillMapPage() end
     if not frame or not frame:IsShown() then return end
     local level = UnitLevel("player") or 1
     ns.level = level
@@ -2238,10 +2241,13 @@ local function buildSettings(parent)
     for _, o in ipairs({ { "warnEnter", L.OPT_ENTER, L.OPT_ENTER_D }, { "remind", L.OPT_REMIND, L.OPT_REMIND_D },
                          { "wishAlert", L.OPT_WISH, L.OPT_WISH_D }, { "learn", L.OPT_LEARN, L.OPT_LEARN_D },
                          { "keys", L.OPT_KEYS, L.OPT_KEYS_D }, { "tomtom", L.OPT_TOMTOM, L.OPT_TOMTOM_D },
-                         { "hideLater", L.OPT_LATER, L.OPT_LATER_D }, { "arrow", L.OPT_ARROW, L.OPT_ARROW_D } }) do
+                         { "hideLater", L.OPT_LATER, L.OPT_LATER_D }, { "arrow", L.OPT_ARROW, L.OPT_ARROW_D },
+                         { "worldMap", L.OPT_WORLDMAP, L.OPT_WORLDMAP_D } }) do
         local key = o[1]
-        sw[#sw + 1] = { o[2], o[3], function() return ns.Get(key) end, function(v) ns.Set(key, v) end,
-                        icon = ns.OPT_ICON[key] }
+        sw[#sw + 1] = { o[2], o[3], function() return ns.Get(key) end, function(v)
+            ns.Set(key, v)
+            if key == "worldMap" and v then ns.HookWorldMap() end
+        end, icon = ns.OPT_ICON[key] }
     end
     local card, h = S.SettingsCard(inner, L.SET_SWITCHES, sw)
     settings = {}
@@ -2469,6 +2475,13 @@ local PIN_RING = {
 local PICKED = { S.GOLD[1], S.GOLD[2], S.GOLD[3], 1 }
 local MAP_STATE_TEXT = { done = "MAP_DONE", skip = "MAP_SKIP", next = "MAP_NEXT", ahead = "MAP_AHEAD", side = "MAP_SIDE" }
 local mapPage
+-- The dungeon the map shows: the one the world map shows it for, else the journal's.
+function wm.mapKey() return wm.on and wm.on.key or ns.selected end
+-- A click on the map redraws only the map while it lies in the world map.
+function wm.redraw()
+    if wm.on then return fillMapPage() end
+    ns.Refresh()
+end
 local placeCanvas -- below: moves the map under a camera
 
 local function mapDot(canvas, x, y, size, c, sub)
@@ -2609,7 +2622,7 @@ local function mapLink(canvas)
         if not self.floor then return end
         GameTooltip:Hide()
         ns.MapGoFloor(self.floor)
-        ns.Refresh()
+        wm.redraw()
     end)
     return b
 end
@@ -2677,7 +2690,7 @@ local function cameMark(canvas, big)
         if not self.floor then return end
         GameTooltip:Hide()
         ns.MapGoFloor(self.floor)
-        ns.Refresh()
+        wm.redraw()
     end)
     return b
 end
@@ -2753,12 +2766,13 @@ local function pickBoss(npc)
     local t = mapPage and mapPage.dragEnd
     if t and GetTime and GetTime() - t < 0.2 then return end
     GameTooltip:Hide()
-    if ns.MapClick(ns.MapView(ns.selected), npc) == "page" then
+    if ns.MapClick(ns.MapView(wm.mapKey()), npc) == "page" then
         ns.mapSel = nil
         ns.boss, ns.modelBoss = npc, npc
+        if wm.on then return ns.WorldMapToJournal() end
         ns.ShowTab(1)
     else
-        ns.Refresh()
+        wm.redraw()
     end
 end
 
@@ -2904,7 +2918,7 @@ local function stripPill(row)
     g.tab:SetScript("OnClick", function(self)
         GameTooltip:Hide()
         ns.MapShowFloor(self.floor)
-        ns.Refresh()
+        wm.redraw()
     end)
     g.tab:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
@@ -3185,8 +3199,8 @@ local function buildMapPage(parent)
     p.newRun = plated(L.MAP_NEW_RUN, 26, 80)
     p.newRun:SetPoint("TOPRIGHT", body, "TOPRIGHT", -MAP_EDGE, -MAP_EDGE)
     p.newRun:SetScript("OnClick", function()
-        if ns.selected then ns.NewRun(ns.selected) end
-        ns.Refresh()
+        if wm.mapKey() then ns.NewRun(wm.mapKey()) end
+        wm.redraw()
     end)
     p.newRun:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
@@ -3198,8 +3212,23 @@ local function buildMapPage(parent)
     p.whole:SetPoint("TOPLEFT", body, "TOPLEFT", MAP_EDGE, -MAP_EDGE)
     p.whole:SetScript("OnClick", function()
         ns.MapShowFloor()
-        ns.Refresh()
+        wm.redraw()
     end)
+    -- In the game's world map (worldMap, alpha): back to the game's own map for this open.
+    p.gameMap = plated(L.MAP_GAME, 26, 80)
+    p.gameMap:SetPoint("TOPRIGHT", p.newRun, "TOPLEFT", -6, 0)
+    p.gameMap:SetScript("OnClick", function()
+        GameTooltip:Hide()
+        ns.WorldMapShut()
+    end)
+    p.gameMap:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine(L.MAP_GAME_D, 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    p.gameMap:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    p.gameMap:Hide()
+    p.gameMap.plate:Hide()
     buildStrip(p, body)
     -- the player's arrow follows ten times a second while the page shows; the locator stops
     -- (and gives the game's tracking back) when it hides
@@ -3379,7 +3408,7 @@ function ns.MapPlaceMe()
 end
 
 fillMapPage = function()
-    local p, key = mapPage, ns.selected
+    local p, key = mapPage, wm.mapKey()
     local view = ns.MapView(key)
     p.empty:SetShown(view == nil)
     p.card:SetShown(view ~= nil)
@@ -3449,14 +3478,149 @@ end
 -- The Map tab's page, for the tests.
 function ns.MapPage() return mapPage end
 
+-- The dungeon map in the game's world map (owner's request of 2026-12-02, alpha, behind the
+-- worldMap switch): inside a dungeon, M shows the Map tab's page over the game's own map. It
+-- lies on the world map's scroll area like a layer of ours: the game's map, its pins and
+-- frames are never touched, and the world map is never opened or set by us (ns.OpenMap's rule).
+-- It shows while the world map shows the map it opened on; another map the player goes to
+-- gives the game's map back, and **Game map** hides it until the world map opens again.
+wm.STRATA = { "BACKGROUND", "LOW", "MEDIUM", "HIGH", "DIALOG", "FULLSCREEN", "FULLSCREEN_DIALOG" }
+
+function wm.area()
+    local f = WorldMapFrame
+    return f and (f.ScrollContainer or f)
+end
+
+function wm.mapID()
+    local f = WorldMapFrame
+    if not (f and f.GetMapID) then return nil end
+    local ok, id = pcall(f.GetMapID, f)
+    return ok and id or nil
+end
+
+-- Our page goes back into the journal.
+function ns.WorldMapOff()
+    local w = wm.on
+    if not w then return end
+    wm.on = nil
+    local p = mapPage
+    p.gameMap:Hide()
+    p.gameMap.plate:Hide()
+    if w.strata then p:SetFrameStrata(w.strata) end
+    p:SetParent(w.parent)
+    p:ClearAllPoints()
+    p:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -S.GAP)
+    p:SetPoint("BOTTOMRIGHT")
+    p:SetShown(tabs ~= nil and tabs.selected == 5)
+    ns.mapKey, ns.mapFree, ns.mapSel = nil, nil, nil
+    if frame and frame:IsShown() then ns.Refresh() else ns.LocateStop() end
+end
+
+-- Our page over the world map's scroll area, for the dungeon of key.
+function wm.show(key)
+    ns.Window()
+    local p, area = mapPage, wm.area()
+    if not (p and area) then return end
+    wm.on = { key = key, parent = p:GetParent(), strata = p.GetFrameStrata and p:GetFrameStrata() }
+    p:SetParent(area)
+    p:ClearAllPoints()
+    p:SetAllPoints(area)
+    -- one step over the world map, so its pins never lie on our map
+    local own = area.GetFrameStrata and area:GetFrameStrata()
+    for i, name in ipairs(wm.STRATA) do
+        if name == own then p:SetFrameStrata(wm.STRATA[math.min(i + 1, #wm.STRATA)]) end
+    end
+    p.gameMap:Show()
+    p.gameMap.plate:Show()
+    ns.mapKey, ns.mapFree, ns.mapSel = nil, nil, nil
+    p:Show()
+    fillMapPage()
+    -- the size of the world map's area is known a frame later
+    if C_Timer and C_Timer.After then C_Timer.After(0, function() if wm.on then fillMapPage() end end) end
+end
+
+-- What the world map should show now: the dungeon key for our map, or nil for the game's.
+-- shown: the world map's map now; opened: the one it opened on; key: the dungeon then.
+function ns.WorldMapWants(shown, opened, key, shut)
+    if not ns.Get("worldMap") or shut or not key then return nil end
+    if opened and shown ~= opened then return nil end
+    if not ns.MapView(key) then return nil end
+    return key
+end
+
+-- Four times a second while the world map shows.
+function ns.WorldMapTick()
+    local shown = wm.mapID()
+    if wm.opened == nil then
+        wm.opened = shown or false
+        local here = ns.Get("worldMap") and ns.CurrentDungeon and ns.CurrentDungeon()
+        wm.key = here and here.key or false
+    end
+    local want = ns.WorldMapWants(shown, wm.opened or nil, wm.key or nil, wm.shut)
+    if want and not wm.on then
+        wm.show(want)
+    elseif not want and wm.on then
+        ns.WorldMapOff()
+    elseif wm.on then
+        -- the world map was made bigger or smaller: the map fits again
+        local d, body = mapPage.drawn, mapPage.card.body
+        local bw = tonumber((body:GetWidth())) or 0
+        if d and bw > 0 and math.abs(math.max(bw, 200) - d.bw) > 1 then fillMapPage() end
+    end
+end
+
+-- **Game map**: the game's own map until the world map opens again.
+function ns.WorldMapShut()
+    wm.shut = true
+    ns.WorldMapOff()
+end
+
+-- The second click on a boss in the world map opens its page in the journal.
+function ns.WorldMapToJournal()
+    local key = wm.on and wm.on.key
+    ns.WorldMapShut()
+    if InCombatLockdown and InCombatLockdown() then return end
+    if HideUIPanel and WorldMapFrame then pcall(HideUIPanel, WorldMapFrame) end
+    ns.aimed = true
+    ns.selected, ns.home, ns.openQuest = key or ns.selected, false, nil
+    if not (frame and frame:IsShown()) then ns.Toggle() end
+    ns.ShowTab(1)
+end
+
+-- Once the switch is on: a small frame of ours on the world map, which ticks while it shows.
+function ns.HookWorldMap()
+    if wm.poll or not (WorldMapFrame and CreateFrame) then return end
+    wm.poll = CreateFrame("Frame", nil, WorldMapFrame)
+    local since = 1
+    wm.poll:SetScript("OnShow", function()
+        wm.shut, wm.opened, wm.key, since = nil, nil, nil, 1
+    end)
+    wm.poll:SetScript("OnHide", function()
+        wm.opened, wm.key = nil, nil
+        ns.WorldMapOff()
+    end)
+    wm.poll:SetScript("OnUpdate", function(_, elapsed)
+        since = since + (elapsed or 0)
+        if since < 0.25 then return end
+        since = 0
+        ns.WorldMapTick()
+    end)
+end
+
+-- For the tests: the dungeon our map shows in the world map, or nil.
+function ns.WorldMapShown() return wm.on and wm.on.key end
+
 -- After a kill: the map redraws when it shows.
 function ns.RefreshMap()
+    if wm.on then return fillMapPage() end
     if frame and frame:IsShown() and tabs and tabs.selected == 5 and not ns.home then ns.Refresh() end
 end
 
 local PAGES
 local function showTab(i)
-    for n, p in ipairs(PAGES) do p:SetShown(n == i) end
+    for n, p in ipairs(PAGES) do
+        if not (wm.on and p == mapPage) then p:SetShown(n == i) end
+    end
     search:SetShown(i < 4)
     if i == 5 then ns.mapKey = nil end
     ns.Refresh()
