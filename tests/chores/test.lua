@@ -288,27 +288,181 @@ test("profession skill comes from Gulli Craft Profit when the game has no API", 
 end)
 
 test("alerts tell a cooldown or full rested XP once, not what was ready at login", function()
-    Fake({ name = "Me", db = { chars = {
+    Fake({ name = "Me", db = { soonMin = 0, chars = {
         ["Alt-Realm"] = { name = "Alt", level = 30, t = 1000, trainer = 30, cooldowns = { CD_MOONCLOTH = 100500 } },
     } } })
     local ns = Load()
-    local feed = {}
+    local feed, cards = {}, {}
     GulliToolkit = { Notify = function(key, text) feed[#feed + 1] = text end }
+    ns.ShowAlert = function(list) cards[#cards + 1] = list end
     W.Fire("PLAYER_ENTERING_WORLD")
     eq(#ns.CheckAlerts(W.now), 0, "nothing new yet")
     local out = ns.CheckAlerts(100500)
     eq(#out, 1)
-    eq(out[1], "Alt: Mooncloth is ready")
+    eq(out[1].text, "Alt: Mooncloth is ready")
+    eq(feed[#feed], "Alt: Mooncloth is ready")
+    eq(#cards, 1, "a notice card")
+    eq(W.sounds, 1, "a sound")
     eq(#ns.CheckAlerts(100600), 0, "told once")
-    ns.SetPref("alerts", false)
+    -- each switch stops its own part
+    ns.SetPref("alerts", false); ns.SetPref("toast", false); ns.SetPref("sound", false)
     ns.db.chars["Alt-Realm"].cooldowns.CD_MOONCLOTH = 200000
-    eq(#ns.CheckAlerts(200001), 0, "the switch stops it")
+    local n = #feed
+    eq(#ns.CheckAlerts(200001), 1)
+    eq(#feed, n, "no chat line")
+    eq(#cards, 1, "no card")
+    eq(W.sounds, 1, "no sound")
     ns.SetPref("alerts", true)
     -- Rested XP that becomes full.
     local alt = ns.db.chars["Alt-Realm"]
     alt.rested, alt.resting, alt.t = 1.4, true, 200001
     eq(#ns.CheckAlerts(200001), 0)
-    eq(ns.CheckAlerts(200001 + 3 * 8 * 3600)[1], "Alt: Rested XP is full")
+    eq(ns.CheckAlerts(200001 + 3 * 8 * 3600)[1].text, "Alt: Rested XP is full")
+end)
+
+test("a cooldown is told once more some minutes before it is ready", function()
+    Fake({ name = "Me", db = { chars = {
+        ["Alt-Realm"] = { name = "Alt", level = 30, t = 1000, trainer = 30, cooldowns = { CD_MOONCLOTH = 200000 } },
+    } } })
+    local ns = Load()
+    ns.ShowAlert = function() end
+    W.Fire("PLAYER_ENTERING_WORLD")
+    eq(ns.Pref("soonMin"), 15, "on at first")
+    eq(#ns.CheckAlerts(200000 - 20 * 60), 0, "too early")
+    local out = ns.CheckAlerts(200000 - 10 * 60)
+    eq(#out, 1)
+    eq(out[1].soon, true)
+    eq(out[1].text, "Alt: Mooncloth is ready in 10 min")
+    eq(#ns.CheckAlerts(200000 - 5 * 60), 0, "told once")
+    eq(ns.CheckAlerts(200000)[1].soon, nil, "then when it is ready")
+    ns.SetPref("soonMin", 0)
+    ns.db.chars["Alt-Realm"].cooldowns.CD_MOONCLOTH = 300000
+    eq(#ns.CheckAlerts(300000 - 60), 0, "off")
+end)
+
+test("alerts can be switched off per cooldown, per character, and come from hidden ones on request", function()
+    Fake({ name = "Me", db = { soonMin = 0, chars = {
+        ["Alt-Realm"] = { name = "Alt", level = 30, t = 1000, trainer = 30, cooldowns = { CD_MOONCLOTH = 150000, CD_TRANSMUTE = 150000 } },
+        ["Bank-Realm"] = { name = "Bank", level = 5, t = 1000, trainer = 5, cooldowns = { CD_SALT = 150000 } },
+    } } })
+    local ns = Load()
+    ns.ShowAlert = function() end
+    W.Fire("PLAYER_ENTERING_WORLD")
+    ns.SetMute("Alt-Realm", "CD_TRANSMUTE", true)
+    ns.SetHidden("Bank-Realm", true)
+    local out = ns.CheckAlerts(150000)
+    eq(#out, 1, "the muted one and the hidden character stay quiet")
+    eq(out[1].key, "CD_MOONCLOTH")
+    eq(#ns.ReadyNow(150000), 1)
+    -- hidden characters too
+    ns.SetPref("hiddenAlerts", true)
+    ns.db.chars["Bank-Realm"].cooldowns.CD_SALT = 160000
+    eq(ns.CheckAlerts(160000)[1].charKey, "Bank-Realm")
+    -- a whole character
+    ns.SetQuiet("Alt-Realm", true)
+    ns.db.chars["Alt-Realm"].cooldowns.CD_MOONCLOTH = 170000
+    eq(#ns.CheckAlerts(170000), 0)
+    eq(ns.AlertsOn("Alt-Realm"), false)
+    ns.SetQuiet("Alt-Realm", false)
+    ns.SetMute("Alt-Realm", "CD_TRANSMUTE", false)
+    eq(#ns.ReadyNow(170000), 3)
+end)
+
+test("the minimap tooltip lines name what is ready and the next one", function()
+    Fake({ name = "Me", db = { chars = {
+        ["Alt-Realm"] = { name = "Alt", level = 30, t = 1000, trainer = 30, cooldowns = { CD_MOONCLOTH = 90000 } },
+        ["Two-Realm"] = { name = "Two", level = 30, t = 1000, trainer = 30, cooldowns = { CD_TRANSMUTE = 100000 + 3 * 3600 } },
+    } } })
+    local ns = Load()
+    local lines = ns.TipLines(100000)
+    eq(lines[1].text, "Alt: Mooncloth is ready")
+    eq(lines[1].color, "GOOD")
+    eq(lines[2].text, "Next: Two in 3 h")
+end)
+
+test("the ready icon shows only with its switch on and something ready", function()
+    Fake({ name = "Me", db = { chars = {
+        ["Alt-Realm"] = { name = "Alt", level = 30, t = 1000, trainer = 30, cooldowns = { CD_MOONCLOTH = 200000 } },
+    } } })
+    local ns = Load()
+    local before = #W.frames
+    W.Fire("PLAYER_ENTERING_WORLD")
+    eq(#W.frames, before, "no icon built while its switch is off")
+    ns.SetPref("hud", true)
+    ns.UpdateHud()
+    eq(#W.frames, before, "nothing ready: still nothing built")
+    W.now = 200000
+    ns.UpdateHud()
+    local f = ns.HudFrame()
+    eq(f:IsShown(), true)
+    ns.SetPref("hud", false)
+    ns.UpdateHud()
+    eq(f:IsShown(), false)
+    ns.MoveHud(true)
+    eq(f:IsShown(), true, "placeable in the Unlock mode")
+    ns.MoveHud(false)
+    eq(f:IsShown(), false)
+end)
+
+test("auctions: read at the auction house, and a task once the first one ended", function()
+    Fake({})
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD")
+    W.Fire("AUCTION_HOUSE_SHOW")
+    eq(W.auctionQueries, 1)
+    W.char.auctions = { { status = 0, timeLeftSeconds = 7200, quantity = 1 }, { status = 0, timeLeftSeconds = 3600 },
+                        { status = 1, quantity = 2, buyoutAmount = 500 } }
+    W.Fire("OWNED_AUCTIONS_UPDATED")
+    local c = ns.db.chars[ns.CharKey()]
+    eq(c.auctions.active, 2)
+    eq(c.auctions.sold, 1)
+    eq(c.auctions.money, 1000)
+    eq(c.auctions.ends, W.now + 3600)
+    assert(not has(ns.Tasks(c, W.now), "AUCTION"))
+    assert(has(ns.Tasks(c, W.now + 3600), "AUCTION"))
+    -- a new snapshot keeps them
+    eq(ns.Snapshot().auctions.active, 2)
+    ns.SetTask("AUCTION", false)
+    assert(not has(ns.Tasks(c, W.now + 3600), "AUCTION"), "the switch stops it")
+end)
+
+test("money earned this week, the item level and the reputations are saved", function()
+    Fake({ name = "Me" })
+    local ns = Load()
+    W.char.weekLeft, W.char.ilvl = 2 * 86400, 57.6
+    W.char.reps = { { 1, "Darnassus", 6, 9000, 21000, 12000 }, { 2, "Header", 4, 0, 0, 0, true } }
+    local c = ns.Snapshot()
+    eq(c.ilvl, 58)
+    eq(ns.WeekGain(c), 0)
+    W.char.money = 12345 + 50000
+    eq(ns.WeekGain(ns.Snapshot()), 50000)
+    -- the next week starts from the money then
+    W.now, W.char.weekLeft = W.now + 3 * 86400, 6 * 86400
+    eq(ns.WeekGain(ns.Snapshot()), 0)
+    c = ns.db.chars[ns.CharKey()]
+    eq(c.reps[1].n, "Darnassus")
+    eq(c.reps[1].r, 6)
+    eq(c.reps[1].v, 3000)
+    eq(c.reps[2], nil, "a plain header is no faction")
+    -- a faction the game does not list now keeps the last reading
+    W.char.reps = {}
+    eq(ns.Snapshot().reps[1].n, "Darnassus")
+    eq(ns.Overview()[1].ilvl, 58)
+end)
+
+test("the reputation list puts the best standing first", function()
+    Fake({ name = "Me", db = { chars = {
+        ["Alt-Realm"] = { name = "Alt", level = 30, t = 1000, cooldowns = {},
+            reps = { [1] = { n = "Darnassus", r = 8, v = 100, m = 1000 }, [3] = { n = "Booty Bay", r = 4, v = 0, m = 3000 } } },
+    } } })
+    local ns = Load()
+    W.char.reps = { { 1, "Darnassus", 5, 3000, 9000, 4000 } }
+    ns.Snapshot()
+    local reps = ns.Reps()
+    eq(reps[1].name, "Darnassus")
+    eq(reps[1].best.charKey, "Alt-Realm")
+    eq(#reps[1].all, 2)
+    eq(reps[2].name, "Booty Bay")
 end)
 
 test("the login line can be switched off", function()

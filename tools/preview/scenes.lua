@@ -688,7 +688,10 @@ local function choresChars(W)
         ["Lirra-Realm"] = { name = "Lirra", class = "MAGE", level = 38, t = W.now - 30 * 3600, realm = "Realm",
             faction = "Alliance", rested = 0.9, resting = true, money = 1234500, durability = 88, free = 9,
             trainer = 38, cooldowns = { CD_MOONCLOTH = W.now - 60 }, cdProf = { CD_MOONCLOTH = "Tailoring" }, hearth = W.now - 10, bind = "Shadowprey Village",
-            played = 3 * 86400 + 14 * 3600, mailUntil = W.now + 2 * 86400, mailItems = 3,
+            played = 3 * 86400 + 14 * 3600, mailUntil = W.now + 2 * 86400, mailItems = 3, ilvl = 41,
+            auctions = { active = 4, sold = 2, money = 186000, ends = W.now + 5 * 3600, t = W.now - 3600 },
+            reps = { [69] = { n = "Darnassus", r = 6, v = 4200, m = 12000 }, [72] = { n = "Stormwind", r = 5, v = 2100, m = 6000 },
+                     [21] = { n = "Booty Bay", r = 4, v = 800, m = 3000 } },
             profs = { { name = "Tailoring", icon = "Interface\\Icons\\Trade_Tailoring", skill = 171, cap = 225 },
                       { name = "Enchanting", icon = "Interface\\Icons\\Trade_Engraving", skill = 164, cap = 225 },
                       { name = "Fishing", icon = "Interface\\Icons\\Trade_Fishing", skill = 198, cap = 225 },
@@ -699,11 +702,13 @@ local function choresChars(W)
             trainer = 6, cooldowns = {}, note = "bank" },
         ["Thorn-Realm"] = { name = "Thorn", class = "WARRIOR", level = 60, maxLevel = true, t = W.now - 2 * 86400,
             realm = "Realm", faction = "Alliance", money = 8705000, durability = 54, free = 14, trainer = 60,
-            cooldowns = { CD_TRANSMUTE = W.now + 9 * 3600, CD_LEGIONITE = W.now - 600 },
+            cooldowns = { CD_TRANSMUTE = W.now + 9 * 3600, CD_LEGIONITE = W.now - 600 }, ilvl = 62,
+            reps = { [69] = { n = "Darnassus", r = 8, v = 999, m = 1000 }, [529] = { n = "Argent Dawn", r = 7, v = 9000, m = 21000 },
+                     [21] = { n = "Booty Bay", r = 3, v = 100, m = 3000 } },
             cdProf = { CD_TRANSMUTE = "Alchemy", CD_LEGIONITE = "Alchemy" },
             profs = { { name = "Alchemy", icon = "Interface\\Icons\\Trade_Alchemy", skill = 300, cap = 300 },
                       { name = "Herbalism", icon = "Interface\\Icons\\Spell_Nature_NatureTouchGrow", skill = 300, cap = 300 } } },
-    }, hidden = { ["Bankie-Realm"] = true } }
+    }, hidden = { ["Bankie-Realm"] = true }, mute = { ["Thorn-Realm:CD_TRANSMUTE"] = true } }
 end
 local function choresTab(i)
     return function(ns) ns.Toggle(); ns.ReadMail(); ns.Tabs():Select(i) end
@@ -712,7 +717,8 @@ S.chores = {
     default = { spec = { level = 42, class = "PRIEST" }, before = choresChars, open = choresTab(1) },
     cooldowns = { spec = { level = 42, class = "PRIEST" }, before = choresChars, open = choresTab(2) },
     overview = { spec = { level = 42, class = "PRIEST" }, before = choresChars, open = choresTab(3) },
-    settings = { spec = { level = 42, class = "PRIEST" }, before = choresChars, open = choresTab(4) },
+    reputation = { spec = { level = 42, class = "PRIEST" }, before = choresChars, open = choresTab(4) },
+    settings = { spec = { level = 42, class = "PRIEST" }, before = choresChars, open = choresTab(5) },
     thorn = { spec = { level = 42, class = "PRIEST" }, before = choresChars,
               open = function(ns) ns.Toggle(); ns.Select("Thorn-Realm") end },
 }
