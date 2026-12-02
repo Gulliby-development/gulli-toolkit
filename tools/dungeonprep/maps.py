@@ -68,6 +68,7 @@ FIX = {
 # box it is laid along), copied into the drawing and its mask
 BRIDGE = {
     "UBRS3": [((665, 346, 705, 368), (644, 445, 770, 467))],
+    "SCHOLO1": [((702, 286, 714, 308), (657, 197, 681, 219))],  # the door from the tall hall to the room under Kirtonos
 }
 # a way the drawing left out where it runs at a slant (ZF1: from Zum'rah's graveyard over the dunes to the
 # pyramid, the way every group walks): (a box of plain drawn floor, the way's points, its width); the floor

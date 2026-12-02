@@ -39,15 +39,14 @@ OVERVIEWS = {
                                     (172, 258, 350, 472, [(172, 258, 240, 292)]), (350, 255, 488, 460)]),
     "ST": ("atlas-st.png", [(128, 5, 502, 345, [(128, 252, 215, 345)]), (30, 188, 215, 475, [(128, 188, 215, 250)])]),
     "UBRS": ("atlas-ubrs.png", [(5, 8, 192, 218), (8, 222, 142, 442), (205, 15, 502, 218), (145, 228, 502, 505)]),
-    "BRD": ("atlas-brd.png", [(22, 8, 482, 505, [(22, 470, 120, 505), (380, 330, 482, 505)])]),
 }
 LIGHT = 60       # the overview's floors are lighter than its background (WowPeek's, by luminance)
 ATLAS_LIGHT = 50  # Atlas' floors, by their brightest channel (its lava is red, its stone green or blue)
 GROW = 26        # frame pixels round the level's outline that still count as the level
 FLOOR = 50       # the drawing's floors are lighter than this
 # boxes of a drawing (frame pixels) where its own light floor is the level, since the drawing put rooms
-# there that the overview's outline misses (BRD1: the palace and the Grim Guzzler's lava hall at the top)
-FREE = {"BRD1": [(740, 10, 1170, 150), (940, 160, 1070, 345)]}
+# there that the overview's outline misses: { "<KEY><floor>": [(x0, y0, x1, y1), ...] }
+FREE = {}
 
 
 def scale(key, part):
@@ -90,10 +89,7 @@ def outline(key, n, grow=GROW):
     """the level's shape in the overview, in frame pixels, grown by `grow`"""
     s, ox, oy = scale(key, n)
     src = Image.open(SRC / OVERVIEWS[key][0]).convert("RGB").crop(OVERVIEWS[key][1][n - 1][:4])
-    if key == "BRD":
-        # its background glows orange at the bottom right: luminance there
-        im, light = np.asarray(src.convert("L"), np.float32), 58
-    elif OVERVIEWS[key][0].startswith("atlas-"):
+    if OVERVIEWS[key][0].startswith("atlas-"):
         im, light = np.asarray(src, np.float32).max(axis=2), ATLAS_LIGHT
     else:
         im, light = np.asarray(src.convert("L"), np.float32), LIGHT
