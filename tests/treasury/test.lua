@@ -1534,6 +1534,81 @@ test("world drops, the page: chips of slots, lists of types and qualities, a row
     eq(#drops[2].items(), 3, "and the quality here")
 end)
 
+test("tier 0: its belts, bracers and gloves are world drops with a mark, a filter, the set and where they drop", function()
+    Fake({ faction = "Alliance", level = 60 })
+    local ns = Load()
+    local D = ns.Data
+    -- the data: nine sets, three pieces each, every one in a slot it binds when equipped in
+    eq(#D.t0.sets, 9, "nine sets")
+    local pieces, bySet = 0, {}
+    for _, raw in ipairs(D.world) do
+        if raw[8] then
+            pieces = pieces + 1
+            bySet[raw[8]] = (bySet[raw[8]] or 0) + 1
+            local slot = D.slots[raw[3]]
+            assert(slot == "wrist" or slot == "hands" or slot == "waist", "a belt, bracers or gloves: " .. slot)
+            assert(D.names[raw[1]], "a name")
+            assert(D.t0.drops[raw[1]], "where it drops: " .. raw[1])
+        end
+    end
+    assert(pieces >= 24, "the pieces: " .. pieces)
+    for i = 1, 9 do assert((bySet[i] or 0) >= 2, "each set has pieces") end
+    -- a piece: its set, its class and where it drops, a boss first
+    local valor = ns.Drop(16737)       -- Gauntlets of Valor
+    local t0 = ns.T0(valor)
+    eq(t0.name, "Battlegear of Valor")
+    eq(t0.class, 1, "the warrior's")
+    local where = ns.T0Where(valor)
+    assert(where[1]:find("Ramstein", 1, true), "the boss: " .. where[1])
+    local belt = ns.Drop(16736)        -- Belt of Valor: ordinary enemies
+    assert(ns.T0Where(belt)[1]:find(ns.L.SRC_TRASH:format(""):sub(1, 5), 1, true), "the dungeon's trash")
+    eq(ns.T0(ns.Drop(FLURRY)), nil, "an ordinary world drop has no set")
+    -- the filter: only the pieces, with the slots counting only them
+    local rows, slots, _, total, n = ns.Drops({})
+    eq(n, pieces, "the chip's count")
+    rows, slots, _, total = ns.Drops({ t0 = true })
+    eq(#rows, pieces, "only the pieces")
+    eq(total, pieces)
+    for _, d in ipairs(rows) do assert(d.set, "a piece") end
+    eq((slots.wrist or 0) + (slots.hands or 0) + (slots.waist or 0), pieces, "three slots")
+    rows = ns.Drops({ t0 = true, slot = "waist" })
+    for _, d in ipairs(rows) do eq(d.slot, "waist") end
+    -- the page: the mark after the name, the chip at the right, the legend
+    ns.ShowPage("world")
+    local _, P = ns.Parts()
+    local chip = find(P.chips.items, function(c) return c.key == "t0" end)
+    assert(chip and chip.right and chip.count == pieces, "the tier 0 chip")
+    chip.pick()
+    eq(P.t0, true)
+    eq(#P.views, pieces, "only the pieces on the page")
+    for _, v in ipairs(P.views) do assert(v.entry.set, "a piece") end
+    local texts = {}
+    for _, e in ipairs(P.legend.entries) do if e.text then texts[e.text] = true end end
+    assert(texts[ns.L.LEG_T0], "the legend names the mark")
+    ns.PickDropSlot("hands")
+    eq(P.slot, "hands")
+    for _, v in ipairs(P.views) do eq(v.entry.slot, "hands") end
+    local row = find(P.views, function(x) return x.entry.item == 16737 end)
+    assert(row, "the gauntlets")
+    local cell = find(P.list.cells, function(c) return c.view == row end)
+    assert(cell and cell.view.label:find("T0", 1, true), "the mark after the name")
+    -- the panel and the tooltip: the set and where it drops
+    ns.ClickRow(P, row, "LeftButton")
+    local insp = select(6, ns.Parts())
+    local facts = ns.InspectFacts(insp.shown)
+    assert(find(facts, function(f) return f.label == ns.L.F_SOURCE and f.value:find("Ramstein", 1, true) end),
+           "the source is the boss")
+    assert(find(facts, function(f) return f.label == ns.L.F_SET and f.value:find("Battlegear of Valor", 1, true) end),
+           "the set")
+    local tip = ns.FactsOf(insp.shown)
+    assert(find(tip, function(f) return f[1] == ns.L.F_SET end), "the set in the tooltip")
+    assert(find(tip, function(f) return f[1] == ns.L.F_DROPS end), "where it drops in the tooltip")
+    -- the chip again: every item, the slot kept
+    find(P.chips.items, function(c) return c.key == "t0" end).pick()
+    eq(P.t0, nil)
+    assert(find(P.views, function(x) return not x.entry.set end), "every glove again")
+end)
+
 test("world drops: what the character has, a wish, and the auction's price", function()
     local prices = { [FLURRY] = 2500000 }
     Fake({ faction = "Alliance", prices = prices, hub = true })

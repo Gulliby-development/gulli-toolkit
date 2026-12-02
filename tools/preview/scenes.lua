@@ -2648,6 +2648,16 @@ S.treasury = { default = { spec = trSpec(), open = trOpen(1) },
     world_epic = { spec = trSpec(), open = trOpen("world", function(ns) ns.PickDropQuality(4) end) },
     world_picked = { spec = trSpec(), open = trOpen("world", function(ns) ns.PickDropSlot("twohand"); trPick(ns) end) },
     world_picked_ru = { spec = trSpec("ruRU"), open = trOpen("world", function(ns) ns.PickDropSlot("twohand"); trPick(ns) end) },
+    -- tier 0: the filter on, the mark after the names, a piece in the panel
+    world_t0 = { spec = trSpec(), open = trOpen("world", function(ns) ns.PickDropT0(true) end) },
+    world_t0_ru = { spec = trSpec("ruRU"), open = trOpen("world", function(ns) ns.PickDropT0(true) end) },
+    world_t0_waist_ru = { spec = trSpec("ruRU"), open = trOpen("world", function(ns) ns.PickDropSlot("waist") end) },
+    world_t0_picked = { spec = trSpec(), open = trOpen("world", function(ns)
+        ns.PickDropT0(true); local _, P = ns.Parts(); P.selected = "i16737"; ns.Refresh() end) },
+    world_t0_picked_ru = { spec = trSpec("ruRU"), open = trOpen("world", function(ns)
+        ns.PickDropT0(true); local _, P = ns.Parts(); P.selected = "i16737"; ns.Refresh() end) },
+    world_t0_picked_de = { spec = trSpec("deDE"), open = trOpen("world", function(ns)
+        ns.PickDropT0(true); local _, P = ns.Parts(); P.selected = "i16737"; ns.Refresh() end) },
     world_menu = { spec = trSpec(), open = trOpen("world", function(ns)
         local _, _, _, drops = ns.Parts()
         ns.OpenMenu(drops[1], drops[1].items())
