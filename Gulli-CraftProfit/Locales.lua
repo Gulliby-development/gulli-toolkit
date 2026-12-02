@@ -549,6 +549,11 @@ T.en = {
     SIM_SAVE_TIP = "The route stays in the list of routes after the simulation. It is the only thing the simulation keeps.",
     SIM_SAVED_NOTE = "Saved to the list of routes.",
     SIM_ENDED_KEPT = "The simulation is over. The saved route is in the list of routes.",
+    S_maxCrafts = "Crafts at most",
+    S_guard = "Ask if dearer by",
+    S_chance = "Share that sells",
+    S_maxSell = "At most of one item",
+    S_side = "Buy stop beside the auction",
 }
 
 T.de = {
@@ -1091,6 +1096,11 @@ T.de = {
     SIM_SAVE_TIP = "Die Route bleibt nach der Simulation in der Routenliste. Nur das behält die Simulation.",
     SIM_SAVED_NOTE = "In der Routenliste gespeichert.",
     SIM_ENDED_KEPT = "Die Simulation ist beendet. Die gespeicherte Route steht in der Routenliste.",
+    S_maxCrafts = "Herstellungen, max.",
+    S_guard = "Fragen, wenn teurer um",
+    S_chance = "Verkaufter Anteil",
+    S_maxSell = "Max. je Gegenstand",
+    S_side = "Kaufschritt neben dem AH",
 }
 
 T.es = {
@@ -1633,6 +1643,11 @@ T.es = {
     SIM_SAVE_TIP = "La ruta queda en la lista de rutas tras la simulación. Es lo único que la simulación guarda.",
     SIM_SAVED_NOTE = "Guardada en la lista de rutas.",
     SIM_ENDED_KEPT = "La simulación terminó. La ruta guardada está en la lista de rutas.",
+    S_maxCrafts = "Fabricaciones, máx.",
+    S_guard = "Preguntar si supera en",
+    S_chance = "Parte que se vende",
+    S_maxSell = "Máx. de un objeto",
+    S_side = "Compra junto a la subasta",
 }
 
 T.fr = {
@@ -2175,6 +2190,11 @@ T.fr = {
     SIM_SAVE_TIP = "L'itinéraire reste dans la liste après la simulation. C'est la seule chose que la simulation garde.",
     SIM_SAVED_NOTE = "Enregistré dans la liste des itinéraires.",
     SIM_ENDED_KEPT = "La simulation est terminée. L'itinéraire enregistré est dans la liste.",
+    S_maxCrafts = "Fabrications, max",
+    S_guard = "Demander au-delà de",
+    S_chance = "Part qui se vend",
+    S_maxSell = "Max d'un objet",
+    S_side = "Achat à côté des enchères",
 }
 
 T.pl = {
@@ -2717,6 +2737,11 @@ T.pl = {
     SIM_SAVE_TIP = "Trasa zostaje na liście tras po symulacji. To jedyne, co symulacja zachowuje.",
     SIM_SAVED_NOTE = "Zapisana na liście tras.",
     SIM_ENDED_KEPT = "Symulacja zakończona. Zapisana trasa jest na liście tras.",
+    S_maxCrafts = "Wytworzeń, maks.",
+    S_guard = "Pytaj, gdy drożej o",
+    S_chance = "Ile się sprzeda",
+    S_maxSell = "Maks. jednej rzeczy",
+    S_side = "Zakup obok aukcji",
 }
 
 T.pt = {
@@ -3259,6 +3284,11 @@ T.pt = {
     SIM_SAVE_TIP = "A rota fica na lista de rotas depois da simulação. É a única coisa que a simulação guarda.",
     SIM_SAVED_NOTE = "Salva na lista de rotas.",
     SIM_ENDED_KEPT = "A simulação terminou. A rota salva está na lista de rotas.",
+    S_maxCrafts = "Criações, máx.",
+    S_guard = "Perguntar se passar em",
+    S_chance = "Parte que vende",
+    S_maxSell = "Máx. de um item",
+    S_side = "Compra ao lado do leilão",
 }
 
 T.ru = {
@@ -3801,6 +3831,11 @@ T.ru = {
     SIM_SAVE_TIP = "Маршрут останется в списке маршрутов после симуляции. Это единственное, что симуляция сохраняет.",
     SIM_SAVED_NOTE = "Сохранён в список маршрутов.",
     SIM_ENDED_KEPT = "Симуляция завершена. Сохранённый маршрут есть в списке маршрутов.",
+    S_maxCrafts = "Крафтов не больше",
+    S_guard = "Вопрос, если дороже на",
+    S_chance = "Доля, что продастся",
+    S_maxSell = "Одного товара, макс.",
+    S_side = "Шаг покупки у аукциона",
 }
 
 T.zh = {
@@ -4343,6 +4378,11 @@ T.zh = {
     SIM_SAVE_TIP = "模拟结束后路线仍留在路线列表中。这是模拟唯一保留的东西。",
     SIM_SAVED_NOTE = "已保存到路线列表。",
     SIM_ENDED_KEPT = "模拟已结束。保存的路线在路线列表中。",
+    S_maxCrafts = "制作次数上限",
+    S_guard = "超出计划多少时询问",
+    S_chance = "售出比例",
+    S_maxSell = "单品上限",
+    S_side = "在拍卖行旁显示购买步骤",
 }
 
 ns.T = T
