@@ -758,6 +758,7 @@ text[97449]="Вернитесь к Deliana в Ironforge с комплектом:
 text[97883]="Принесите Head of Rend Blackhand Major Mattingly в Stormwind."
 text[98325]="Поговорите с Warlord Goretooth, чтобы вступить в Kargath Expeditionary Force."
 text[98423]="Доставьте Treaty of Understanding Magni Bronzebeard в Ironforge."
+text[98685]="Принесите Libram of Binding, 1 Pristine Black Diamond, 2 Large Brilliant Shards и 1 Arcane Crystal Lorekeeper Lydros в Dire Maul, чтобы получить Arcanum of Binding."
 text[98815]="Отнесите 4 Thicket Raptor Hides кожевнику James Halloran в Menethil Harbor."
 text[98823]="Принесите Titan Relic Muln Earthfury на Skywatcher Plateau на северо-западе Mulgore."
 text[98824]="Принесите Titan Relic High Explorer Magellas в Hall of Explorers в Ironforge."

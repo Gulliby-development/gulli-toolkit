@@ -758,6 +758,7 @@ text[97449]="Kehrt mit einem Satz aus Boots of Elements, Kilt of Elements und Pa
 text[97883]="Bringt den Head of Rend Blackhand zu Major Mattingly in Stormwind."
 text[98325]="Sprecht mit Warlord Goretooth, um der Kargath Expeditionary Force zu dienen."
 text[98423]="Liefert den Treaty of Understanding bei Magni Bronzebeard in Ironforge ab."
+text[98685]="Bringt ein Libram of Binding, 1 Pristine Black Diamond, 2 Large Brilliant Shards und 1 Arcane Crystal zu Lorekeeper Lydros in Dire Maul, um ein Arcanum of Binding zu erhalten."
 text[98815]="Bringt 4 Thicket Raptor Hides zum Gerber James Halloran in Menethil Harbor."
 text[98823]="Bringt das Titan Relic zu Muln Earthfury auf dem Skywatcher Plateau im Nordwesten von Mulgore."
 text[98824]="Bringt das Titan Relic zu High Explorer Magellas in der Hall of Explorers in Ironforge."
