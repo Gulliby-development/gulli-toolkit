@@ -45,6 +45,9 @@ LIGHT = 60       # the overview's floors are lighter than its background (WowPee
 ATLAS_LIGHT = 50  # Atlas' floors, by their brightest channel (its lava is red, its stone green or blue)
 GROW = 26        # frame pixels round the level's outline that still count as the level
 FLOOR = 50       # the drawing's floors are lighter than this
+# boxes of a drawing (frame pixels) where its own light floor is the level, since the drawing put rooms
+# there that the overview's outline misses (BRD1: the palace and the Grim Guzzler's lava hall at the top)
+FREE = {"BRD1": [(740, 10, 1170, 150), (940, 160, 1070, 345)]}
 
 
 def scale(key, part):
@@ -114,6 +117,8 @@ def take(key, folder):
         g = np.asarray(out.convert("L").filter(ImageFilter.GaussianBlur(2)), np.float32)
         # the light floors near the level, and the level's own shape (its dark corridors)
         m = ((g > FLOOR) & outline(key, n)) | outline(key, n, 3)
+        for x0, y0, x1, y1 in FREE.get("%s%d" % (KEY, n), []):
+            m[y0:y1, x0:x1] |= g[y0:y1, x0:x1] > FLOOR
         m = nd.binary_opening(m, iterations=2)
         m = nd.binary_closing(m, iterations=12)
         m = nd.binary_fill_holes(m)

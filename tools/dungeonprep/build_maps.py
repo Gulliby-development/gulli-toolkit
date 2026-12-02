@@ -215,6 +215,17 @@ OWN = {
             ("boss", 1, 316, 303, "Hazzas and Morphaz"), ("boss", 1, 316, 152, "Dreamscythe and Weaver"),
             ("boss", 1, 407, 303, "Shade of Eranikus"),
         ],
+        # owner's review of 2026-12-02: the entrance at the top, each boss in the middle of its own room
+        "px": {
+            "paths": [
+                (1, [(750, 85), (691, 230)]),
+                (2, [(765, 150), (765, 430), (765, 565)]),
+                (1, [(691, 230), (636, 455), (1100, 405), (420, 405), (753, 758), (753, 455), (987, 792)]),
+            ],
+            "stops": {"Gasher": (636, 455), "Atal'alarion": (765, 565), "Jammal'an the Prophet": (1100, 405),
+                      "Avatar of Hakkar": (420, 405), "Hazzas and Morphaz": (753, 758),
+                      "Dreamscythe and Weaver": (753, 455), "Shade of Eranikus": (987, 792)},
+        },
         "encounters": {"Atal'alarion": 2814, "Jammal'an the Prophet": 488, "Dreamscythe and Weaver": 486,
                        "Hazzas and Morphaz": 491, "Avatar of Hakkar": 492, "Shade of Eranikus": 493},
     },
@@ -237,6 +248,11 @@ OWN = {
             ("boss", 3, 410, 102, "Warchief Rend Blackhand"), ("boss", 4, 475, 348, "The Beast"),
             ("optional", 4, 462, 375, "Lord Valthalak"), ("boss", 4, 190, 437, "General Drakkisath"),
         ],
+        # floor 4 as the drawing has it: the Beast in the long hall, Valthalak's small room above it
+        "px": {
+            "paths": {3: [(920, 700), (1128, 640), (1188, 410), (700, 690), (430, 740)]},
+            "stops": {"The Beast": (1128, 640), "Lord Valthalak": (1188, 410), "General Drakkisath": (430, 740)},
+        },
         "encounters": {"Pyroguard Emberseer": 3062, "Warchief Rend Blackhand": 3063, "The Beast": 3068,
                        "Lord Valthalak": 3070, "General Drakkisath": 3069},
     },
@@ -260,6 +276,20 @@ OWN = {
             ("boss", 1, 230, 98, "The Seven"), ("boss", 1, 387, 52, "Magmus"),
             ("boss", 1, 453, 52, "Emperor Dagran Thaurissan"), ("optional", 1, 453, 70, "Princess Moira Bronzebeard"),
         ],
+        # the drawing follows Atlas' overview bent a little: each stop where the drawing has its room
+        "px": {
+            "paths": {0: [(529, 753), (655, 873), (673, 652), (743, 653), (693, 627), (729, 696), (526, 600), (507, 468), (388, 583), (676, 477), (743, 451), (813, 504), (821, 408), (715, 365), (654, 267), (696, 186), (1000, 93), (1105, 95)]},
+            "stops": {
+                     'High Interrogator Gerstahn': (655, 873), "Anub'shiah": (673, 652), 'Lord Roccor': (743, 653),
+                     'Houndmaster Grebmar': (693, 627), 'Pyromancer Loregrain': (729, 696), 'General Angerforge': (526, 600),
+                     'Golem Lord Argelmach': (507, 468), "Bael'Gar": (388, 583), 'Plugger Spazzring': (659, 477),
+                     'Hurley Blackbreath': (693, 478), 'Phalanx': (676, 456), 'Ribbly Screwspigot': (676, 500),
+                     'Lord Incendius': (743, 451), 'Warder Stilgiss and Verek': (813, 504), 'Watchman Doomgrip': (834, 527),
+                     'Fineous Darkvire': (821, 408), 'Ambassador Flamelash': (715, 365), 'Panzor the Invincible': (654, 267),
+                     'The Seven': (696, 186), 'Magmus': (1000, 93), 'Emperor Dagran Thaurissan': (1105, 95),
+                     'Princess Moira Bronzebeard': (1105, 125),
+            },
+        },
         "encounters": {"Bael'Gar": 235, "Lord Incendius": 232, "Fineous Darkvire": 234, "High Interrogator Gerstahn": 227,
                        "Houndmaster Grebmar": 229, "Lord Roccor": 228, "Anub'shiah": 230, "Pyromancer Loregrain": 231,
                        "Warder Stilgiss and Verek": 233, "General Angerforge": 236, "Golem Lord Argelmach": 237,
@@ -364,8 +394,12 @@ def drawn(key, o):
     stops = px.get("stops", {})
     o["stops"] = [(k, fl, *back(fl, *stops[n]), n) if n in stops else (k, fl, x, y, n) for k, fl, x, y, n in o["stops"]]
     paths = px.get("paths")
+    if isinstance(paths, dict):
+        # only some ways, by their place in "paths"
+        paths = [(fl, paths[i]) if i in paths else (fl, None) for i, (fl, _) in enumerate(o["paths"])]
     if paths:
-        o["paths"] = [(fl, [back(fl, X, Y) for X, Y in pts]) for fl, pts in paths]
+        o["paths"] = [(fl, [back(fl, X, Y) for X, Y in pts]) if pts else old
+                      for (fl, pts), old in zip(paths, o["paths"])]
     return o
 
 
