@@ -1374,8 +1374,23 @@ end
 function ns.Batch()
     local b = ns.batch
     local t = GetTime and GetTime()
-    if b and not b.cast and t and (t - b.at > BATCH_QUIET or (b.closedAt and t - b.closedAt > ns.BAR_GAP)) then ns.batch, b = nil, nil end
+    -- a cast long past its end that the game never reported (full bags: no item, no success)
+    if b and b.cast and t and t * 1000 > b.cast.to + ns.BAR_GAP * 1000 then
+        b.at, b.cast = math.max(b.at, b.cast.to / 1000), nil
+    end
+    if b and not b.cast and t and (t - b.at > BATCH_QUIET or (b.closedAt and t - b.closedAt > ns.BAR_GAP)
+        or (b.haltAt and t - b.haltAt > ns.BAR_GAP)) then ns.batch, b = nil, nil end
     return b
+end
+-- The game said its batch stopped (full bags, out of reagents, the player moved): unless the
+-- next craft starts soon, the batch ends, and the craft button wakes up again.
+function ns.BatchHalted()
+    local b = ns.batch
+    if not b then return end
+    b.haltAt = GetTime and GetTime() or 0
+    if C_Timer and C_Timer.After then
+        C_Timer.After(ns.BAR_GAP + 0.2, function() if ns.Refresh then ns.Refresh() end end)
+    end
 end
 -- A cast started or stopped: `event` UNIT_SPELLCAST_START, _INTERRUPTED or _FAILED.
 function ns.OnBatchCast(event, spell)
@@ -1386,7 +1401,7 @@ function ns.OnBatchCast(event, spell)
         local from, to
         if UnitCastingInfo then from, to = select(4, UnitCastingInfo("player")) end
         b.cast = (from and to and to > from) and { from = from, to = to } or nil
-        b.closedAt, b.started = nil, true
+        b.closedAt, b.haltAt, b.started = nil, nil, true
     else
         ns.batch = nil
     end
@@ -1910,7 +1925,12 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3)
     end
     if next(ns.nameWaiting) then ns.CheckNames() end
     if event == "GET_ITEM_INFO_RECEIVED" then return end
-    if event == "UPDATE_TRADESKILL_CAST_STOPPED" then ns.OnBarEvent(event); return end
+    if event == "UPDATE_TRADESKILL_CAST_STOPPED" then
+        ns.OnBarEvent(event)
+        ns.BatchHalted()
+        if ns.Refresh then ns.Refresh() end
+        return
+    end
     if event == "UNIT_SPELLCAST_SUCCEEDED" then
         if a1 == "player" then ns.OnBarEvent(event, a2, a3) end
         if a1 == "player" and ns.OnCast(a3) and ns.Refresh then ns.Refresh() end
