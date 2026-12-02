@@ -21,7 +21,8 @@ edge (LINE_FADE pixels), so the eye goes to the dungeon and the route.
 FIX lists marks of a drawing to paint over (a spot and where to copy the parchment from);
 BANNER copies the name scroll of one floor onto another at its label spot (build_maps.LABELS).
 
-Needs Pillow and NumPy. Run from the repository root: python3 tools/dungeonprep/maps.py
+Needs Pillow and NumPy. Run from the repository root: python3 tools/dungeonprep/maps.py; with --blp
+it writes the release's BLP textures instead (blp.py), as the Release workflow does.
 """
 import pathlib
 import sys
@@ -344,17 +345,28 @@ def extent(key):
     return xs.min() / FRAME[0], ys.min() / FRAME[1], (xs.max() + 1) / FRAME[0], (ys.max() + 1) / FRAME[1]
 
 
+def write(img, stem, blp_out):
+    """One texture: Maps/<stem>.tga, or with --blp Maps/<stem>.blp (and no .tga of that name)."""
+    if blp_out:
+        import blp
+        out = OUT / (stem + ".blp")
+        blp.save_blp(img, out)
+        (OUT / (stem + ".tga")).unlink(missing_ok=True)
+    else:
+        out = OUT / (stem + ".tga")
+        img.save(out, format="TGA", rle=False)
+    print(out.relative_to(ROOT))
+
+
 def main():
+    blp_out = "--blp" in sys.argv[1:]
     pictures = sorted(SRC.glob("*.jpg"))
     if not pictures:
         sys.exit("no maps in " + str(SRC))
     OUT.mkdir(exist_ok=True)
     for src in pictures:
-        out = OUT / (src.stem + ".tga")
-        compose(src.stem).save(out, format="TGA", rle=False)
-        print(out.relative_to(ROOT))
-    sheet_tile().save(OUT / "Sheet.tga", format="TGA", rle=False)
-    print((OUT / "Sheet.tga").relative_to(ROOT))
+        write(compose(src.stem), src.stem, blp_out)
+    write(sheet_tile(), "Sheet", blp_out)
     rings = {src.stem for src in pictures if has_ring(src.stem)}
     if rings and len(rings) < len(pictures):
         print("WARNING: only some floors have a ring: " + ", ".join(sorted(rings)))
