@@ -1521,7 +1521,7 @@ end)
 -- For Reals -----------------------------------------------------------------------------------------
 local REAL = 3469
 local PIX = 227853
-local MAGE_BELT, PRIEST_BELT, RING, TRINKET, IDOL, CRATE = 272393, 272394, 272406, 272437, 272427, 272151
+local MAGE_BELT, PRIEST_BELT, ROGUE_BELT, RING, TRINKET, IDOL, CRATE = 272393, 272394, 272395, 272406, 272437, 272427, 272151
 
 test("for Reals, the data: the trader's whole list, each item with its price, slot, classes and a name", function()
     Fake({ faction = "Alliance" })
@@ -1554,9 +1554,9 @@ test("for Reals, the data: the trader's whole list, each item with its price, sl
     eq(belt.cost, 100)
     eq(belt.quality, 4, "an epic")
     eq(belt.kind, "gear")
-    eq(#ns.RealClasses(belt), 1)
-    eq(ns.RealClasses(belt)[1], 8, "for mages")
-    assert(ns.RealFits(belt, 8) and not ns.RealFits(belt, 5), "a mage wears it, a priest does not")
+    eq(#ns.RealClasses(belt), 3, "the Magician's Cord: mages, priests and warlocks since the hotfix of 2026-12-01")
+    assert(ns.RealFits(belt, 8) and ns.RealFits(belt, 5) and ns.RealFits(belt, 9), "a mage, a priest and a warlock wear it")
+    assert(not ns.RealFits(belt, 4), "a rogue does not")
     local ring = ns.Real(RING)
     eq(ring.cost, 75)
     eq(#ns.RealClasses(ring), 0, "a ring is for every class")
@@ -1588,7 +1588,7 @@ test("for Reals, the states: has it, another class's, Reals short with how many,
     local state, short = ns.RealState(ns.Real(PRIEST_BELT))
     eq(state, "cost")
     eq(short, 20, "20 Reals short of 100")
-    eq(ns.RealState(ns.Real(MAGE_BELT)), "class", "a mage's belt")
+    eq(ns.RealState(ns.Real(ROGUE_BELT)), "class", "a rogue's belt")
     eq(ns.RealState(ns.Real(TRINKET)), "have", "in the bags")
     eq(ns.RealState(ns.Real(CRATE)), "can")
     -- more Reals came in: the event alone marks it, the amount that moved draws it
@@ -1599,7 +1599,7 @@ test("for Reals, the states: has it, another class's, Reals short with how many,
     W.RunTimers()
     eq(ns.Reals().have, 100)
     eq(ns.RealState(ns.Real(PRIEST_BELT)), "can", "enough now")
-    eq(ns.RealState(ns.Real(MAGE_BELT)), "class", "still not a priest's")
+    eq(ns.RealState(ns.Real(ROGUE_BELT)), "class", "still not a priest's")
     -- the cap only from the game, and the class by its id when the game gives one
     Fake({ faction = "Horde", class = "SHAMAN", classId = 7, currency = { [REAL] = 250 }, caps = { [REAL] = 250 } })
     ns = Load()
@@ -1628,7 +1628,7 @@ test("for Reals, the list: my class by default, every class, one class, the slot
     eq(classes[0], 13, "for every class")
     eq(classes[11], 7, "a druid's own")
     eq(classes[7], 6, "a shaman's own, counted whatever class shows")
-    eq(classes[9], nil, "nothing is a warlock's alone")
+    eq(classes[9], 1, "a warlock's: the Magician's Cord")
     for _, e in ipairs(rows) do assert(ns.RealFits(e, 11), "fits a druid: " .. e.item) end
     -- every class
     rows, slots, classes, total = ns.RealList({ class = 0 })
@@ -1637,7 +1637,7 @@ test("for Reals, the list: my class by default, every class, one class, the slot
     assert(find(rows, function(e) return e.state == "class" end), "another class's items show with their state")
     -- another class
     rows = ns.RealList({ class = 9 })
-    eq(#rows, 13, "a warlock: only what everyone can use")
+    eq(#rows, 14, "a warlock: what everyone can use and the Magician's Cord")
     rows = ns.RealList({ class = 8 })
     eq(#rows, 14)
     assert(find(rows, function(e) return e.item == MAGE_BELT end), "the mage's belt")
@@ -1723,7 +1723,7 @@ test("for Reals, the page: the strip on top, the class list, slot chips, prices 
     eq(#items, 2 + #ns.CLASS_IDS, "every class")
     local druid = find(items, function(it) return it.text == "Druid" end)
     eq(druid.right, "20")
-    eq(find(items, function(it) return it.text == "Warlock" end).right, "13")
+    eq(find(items, function(it) return it.text == "Warlock" end).right, "14")
     items[2].pick()
     eq(P.class, 0)
     eq(#P.views, 36, "every class's")
@@ -1775,19 +1775,19 @@ end)
 test("for Reals: a wish waits for Reals, for another class, and is got once it is in the bags", function()
     Fake({ faction = "Alliance", class = "PRIEST", currency = { [REAL] = 40 }, hub = true })
     local ns = Load()
-    local belt, ring, cord = ns.Real(PRIEST_BELT), ns.Real(RING), ns.Real(MAGE_BELT)
+    local belt, ring, cord = ns.Real(PRIEST_BELT), ns.Real(RING), ns.Real(ROGUE_BELT)
     eq(ns.WishKey(belt), "i" .. PRIEST_BELT, "a wish by its item")
     ns.SetWish(belt, true)
     ns.SetWish(cord, true)
     local list, counts, total = ns.Wishes()
     eq(total, 2)
     eq(counts.grow, 1, "the priest's belt waits for Reals")
-    eq(counts.hunt, 1, "the mage's belt is not for this character")
+    eq(counts.hunt, 1, "the rogue's belt is not for this character")
     local w = find(list, function(x) return x.entry == belt end)
     eq(w.state, "cost")
     assert(tostring(ns.WishNote(w)):find("60", 1, true), "the wish says how many Reals are missing: " .. tostring(ns.WishNote(w)))
     w = find(list, function(x) return x.entry == cord end)
-    eq(ns.WishNote(w), "Mage", "and whose the other one is")
+    eq(ns.WishNote(w), "Rogue", "and whose the other one is")
     -- enough Reals: it can be taken now, and the hub's line counts it
     W.currency[REAL] = 120
     ns.Invalidate("currency")
