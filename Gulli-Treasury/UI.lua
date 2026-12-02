@@ -51,7 +51,10 @@ local paintWishFoot
 local profP = { cols = 3 }      -- line, slot, selected (a wish key)
 local repP = { cols = 3 }       -- faction, line, selected
 local realP = { cols = 3 }      -- slot, class ("mine", 0 for every class, or a class id), selected
-local worldP = { cols = 3 }     -- slot, type, quality, selected
+local worldP = { cols = 3 }     -- slot, type, quality, t0, selected
+-- Tier 0: the mark after a piece's name, and the picture of its filter chip.
+local T0_MARK = "T0"
+local T0_ICON = "Interface\\Icons\\INV_Chest_Plate03"
 local wishP = { cols = 2 }      -- selected
 
 local function colour(text, c) return S.Hex(c) .. text .. "|r" end
@@ -347,9 +350,12 @@ local function decorate(v)
         if classes and #classes == 1 then v.lineIcon = ns.ClassIcon(classes[1]) end
     end
     v.made = r
+    -- a tier 0 piece says so with a word after its name, not with a colour
+    if e and e.set then extra = colour(T0_MARK, S.GOLD) end
     v.label = (quality and (S.QualityHex(quality) .. name .. "|r") or name)
-        .. (extra and ("  " .. colour(extra, S.FAINT)) or "")
+        .. (extra and ("  " .. (e and e.set and extra or colour(extra, S.FAINT))) or "")
     v.name = quality and (S.QualityHex(quality) .. v.full .. "|r") or v.full
+    if e and e.set then v.name = v.name .. "  " .. colour(T0_MARK, S.GOLD) end
     if v.recipe then v.kindIcon = ns.KIND_ICON[r.kind] end
     if e and e.cost > 0 then
         v.price = e.cur > 0 and number(e.cost) or S.MoneyText(e.cost, true)
@@ -408,7 +414,13 @@ local function dropFacts(e, state)
     local level, mine = ns.ReqLevel(e), UnitLevel("player") or 0
     if level > 0 then out[#out + 1] = { L.F_LEVEL, tostring(level), mine < level and S.BAD or nil } end
     if e.ilvl > 0 then out[#out + 1] = { L.F_ILVL, tostring(e.ilvl) } end
-    out[#out + 1] = { L.F_SOURCE, L.SRC_WORLD }
+    local t0 = ns.T0(e)
+    if t0 then
+        out[#out + 1] = { L.F_SET, L.SET_OF:format(t0.name, ns.PlayerClassName(t0.class)), S.GOLD }
+        for i, line in ipairs(ns.T0Where(e) or {}) do out[#out + 1] = { i == 1 and L.F_DROPS or " ", line } end
+    else
+        out[#out + 1] = { L.F_SOURCE, L.SRC_WORLD }
+    end
     local text, c = ns.StateText(state)
     out[#out + 1] = { L.F_STATE, text, c }
     return out, nil, {}
@@ -802,7 +814,11 @@ local function buildChips(parent)
                     b.it, b.tip, b.tip2 = it, it.label, it.count and L.COUNT:format(it.count) or nil
                     b:SetWidth(w)
                     b:ClearAllPoints()
-                    b:SetPoint("TOPLEFT", x, -(row - 1) * (D.CHIP + D.CHIP_GAP))
+                    if it.right and row == 1 then
+                        b:SetPoint("TOPRIGHT", 0, 0)       -- a filter beside the slots stands apart, at the right
+                    else
+                        b:SetPoint("TOPLEFT", x, -(row - 1) * (D.CHIP + D.CHIP_GAP))
+                    end
                     b.icon:ClearAllPoints()
                     b.icon:SetPoint("LEFT", pad, 0)
                     b.icon:SetIcon(it.icon)
@@ -1354,6 +1370,14 @@ local function inspectFacts(v)
             if src.kind == "trainer" and (src.cost or 0) > 0 then text = text .. ", " .. S.MoneyText(src.cost, true) end
         end
         rows[#rows + 1] = { icon = ns.KIND_ICON[src.kind], label = L.F_SOURCE, value = text, short = short }
+    elseif e.world and ns.T0(e) then
+        local t0, where = ns.T0(e), ns.T0Where(e) or { L.SRC_WORLD }
+        local text = where[1] .. (#where > 1 and (" " .. L.AND_MORE:format(#where - 1)) or "")
+        rows[#rows + 1] = { icon = ns.KIND_ICON.drop, label = L.F_SOURCE, value = text, short = where[1] }
+        local class = ns.PlayerClassName(t0.class)
+        rows[#rows + 1] = { icon = ns.ClassIcon(t0.class), label = L.F_SET,
+                            value = colour(t0.name, S.GOLD) .. ", " .. L.SET_REST:format(class, t0.size),
+                            short = colour(t0.name, S.GOLD) }
     elseif e.world then
         rows[#rows + 1] = { icon = ns.KIND_ICON.drop, label = L.F_SOURCE, value = L.SRC_WORLD }
     else
@@ -2204,19 +2228,25 @@ local function dropCols(P, rows)
         - (P.showProf and 18 or 0)
     local cut = 0
     for _, d in ipairs(rows) do
-        if measure(ns.DropName(d)) > room then cut = cut + 1 end
+        local name = ns.DropName(d) .. (d.set and ("  " .. T0_MARK) or "")
+        if measure(name) > room then cut = cut + 1 end
     end
     return (cut * 8 > #rows) and 2 or 3
 end
 
 local function paintWorld()
-    local opts = { slot = worldP.slot, type = worldP.type, quality = worldP.quality, find = find }
-    local rows, slots, types, total = ns.Drops(opts)
+    local opts = { slot = worldP.slot, type = worldP.type, quality = worldP.quality, t0 = worldP.t0, find = find }
+    local rows, slots, types, total, t0 = ns.Drops(opts)
+    if worldP.t0 and t0 == 0 then
+        -- no tier 0 piece of this type or quality: back to every item
+        worldP.t0, opts.t0 = nil, nil
+        rows, slots, types, total, t0 = ns.Drops(opts)
+    end
     if worldP.slot and not slots[worldP.slot] then
         -- the chosen slot has nothing of this type or quality: back to every slot
         worldP.slot = nil
         opts.slot = nil
-        rows, slots, types, total = ns.Drops(opts)
+        rows, slots, types, total, t0 = ns.Drops(opts)
     end
     local mode = ns.DropMode(worldP.slot, worldP.type, find, rows)
     -- the blocks stand until something they show changes: a click on a row builds nothing
@@ -2262,6 +2292,11 @@ local function paintWorld()
         chips[#chips + 1] = { key = s.key, label = L["SLOT_" .. s.key:upper()], icon = ns.SLOT_ICON[s.key],
                               count = s.count, on = worldP.slot == s.key, pick = function() ns.PickDropSlot(s.key) end }
     end
+    -- the tier 0 filter works with the slots: on, the slots count only its pieces
+    if t0 > 0 then
+        chips[#chips + 1] = { key = "t0", label = L.CHIP_T0, icon = T0_ICON, count = t0, on = worldP.t0 == true,
+                              all = true, right = true, pick = function() ns.PickDropT0(not worldP.t0) end }
+    end
     worldP.types = types
     paintList(worldP, memo.blocks, chips)
     local legend = { { sample = "55", text = L.LEG_LEVEL } }
@@ -2270,6 +2305,12 @@ local function paintWorld()
     legend[#legend + 1] = { mark = "check", text = L.S_HAVE }
     legend[#legend + 1] = { sep = true, opt = true }
     legend[#legend + 1] = { icon = PAGE_ICON[WORLD], text = L.LEG_BOE, opt = true }
+    local anyT0
+    for _, d in ipairs(rows) do anyT0 = anyT0 or d.set ~= nil end
+    if anyT0 then
+        legend[#legend + 1] = { sep = true }
+        legend[#legend + 1] = { sample = T0_MARK, color = S.GOLD, text = L.LEG_T0 }
+    end
     worldP.legend:Set(legend)
     drops[1]:Set(typeLabel(worldP.type))
     drops[1].menuW, drops[1].menuFill = nil, nil
@@ -2278,7 +2319,8 @@ local function paintWorld()
     ns.AskDrops()
 end
 worldP.sig = function()
-    return table.concat({ worldP.slot or "", worldP.type or "", worldP.quality or "", find }, "|")
+    return table.concat({ worldP.slot or "", worldP.type or "", worldP.quality or "", worldP.t0 and "t0" or "",
+                          find }, "|")
 end
 
 -- The types of the chosen slot: armour, then weapons, each under the game's own word for it.
@@ -2561,6 +2603,11 @@ function ns.PickRealClass(class)
 end
 function ns.PickDropSlot(key)
     worldP.slot, worldP.selected = key, nil
+    ns.Refresh()
+end
+-- on: only the tier 0 pieces, together with the slot chosen.
+function ns.PickDropT0(on)
+    worldP.t0, worldP.selected = on and true or nil, nil
     ns.Refresh()
 end
 -- t: an item type (class * 100 + subclass), or nil for every type.

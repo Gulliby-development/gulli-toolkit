@@ -58,8 +58,14 @@ Out comes ns.Data:
 - vend[item] = true: a reagent of a recipe above that trade vendors sell without a limit (Craft
   Profit's `vend`), so its price is the vendor's, not the auction's;
 - world = rows { item, quality 3 or 4, slot, item class, item subclass, item level, required
-  level }: the world drops, the highest level first. The class and subclass are the client's
-  (2 a weapon, 4 armour), so the game itself names the type in the player's language;
+  level, tier 0 set or nothing }: the world drops, the highest level first. The class and
+  subclass are the client's (2 a weapon, 4 armour), so the game itself names the type in the
+  player's language. The tier 0 pieces that bind when equipped (belt, bracers, gloves; T0_SETS,
+  from My BiS List's wowtbc.gg snapshot, which knows WoW Forever's binding) join them with the
+  index of their set in t0.sets;
+- t0 = { sets = { { English name, class id } }, drops = { [item] = { { area id, boss name or
+  "" for the dungeon's ordinary enemies } } } }: where ATT's dungeon files (T0_DUNGEONS) have the
+  tier 0 pieces drop;
 - real = { cur = the currency's id, rows = { { item, cost, slot, item class, item subclass,
   quality, item level, required level, class mask, npc key }, ... } }: what is sold for Reals, in
   slot order and the dearest first. The class mask is the client's AllowableClass (bit class id
@@ -136,6 +142,17 @@ WORLD_QUALITY = 3
 # ATT's own note after an item's name; it says nothing about the game, so it is only cut away
 ATT_NOTE = re.compile(r"\s*\((?:does )?not currently load[^)]*\)\s*$", re.I)
 WORLD_ITEMS = os.path.join(HERE, "world-items.json")
+# Tier 0 (Dungeon Set 1): its pieces that bind when equipped (belt, bracers, gloves) join the world
+# drops, since they sell at the auction like them. The sets and their pieces are My BiS List's
+# snapshot of wowtbc.gg (its WoW Forever binding, "boe" or "bop"); where they drop is ATT's.
+BISLIST = os.path.join(HERE, "..", "bislist")
+T0_SETS = {"Battlegear of Valor": 1, "Lightforge Armor": 2, "Beaststalker Armor": 3, "Shadowcraft Armor": 4,
+           "Vestments of the Devout": 5, "The Elements": 7, "Magister's Regalia": 8, "Dreadmist Raiment": 9,
+           "Wildheart Raiment": 11}
+T0_SLOTS = ("wrist", "hands", "waist")
+# ATT's dungeon files -> the instance's area id (its name in the client's language comes from it)
+T0_DUNGEONS = {"blackrock spire.lua": 1583, "stratholme.lua": 2017, "scholomance.lua": 2057,
+               "blackrock depths.lua": 1584, "dire maul.lua": 2557}
 # What is sold for Tarnished Undermine Reals: ATT's file, and the class of a relic by its
 # subclass (libram, idol, totem) when the client's tables name none.
 REAL_FILE = os.path.join("expansion features", "undermine trader.lua")
@@ -524,6 +541,71 @@ def world_drops(att, table, search):
     return rows, unknown
 
 
+def att_drops(att, items):
+    """item -> [(area id, boss name or "")] for the items in ATT's dungeon files: under a boss
+    (n(<id>) or e(<id>) with its name in the comment) or under the dungeon's zone drops ("")."""
+    out = {}
+    folder = os.path.join(att, ".contrib", ".db", "forever", "dungeons & raids")
+    for fname, area in T0_DUNGEONS.items():
+        path = os.path.join(folder, fname)
+        if not os.path.exists(path):
+            continue
+        with open(path, encoding="utf-8", errors="replace") as f:
+            lines = f.read().splitlines()
+        for n, line in enumerate(lines):
+            m = re.search(r"\bi\((\d+)", line)
+            if not m or int(m.group(1)) not in items:
+                continue
+            depth, boss = len(line) - len(line.lstrip("\t")), None
+            for k in range(n - 1, -1, -1):
+                lk = lines[k]
+                dk = len(lk) - len(lk.lstrip("\t"))
+                if not lk.strip() or dk >= depth:
+                    continue
+                depth = dk
+                if re.search(r"\bn\(ZONE_DROPS", lk):
+                    boss = ""
+                    break
+                b = re.search(r"\b[ne]\(\d+,\s*\{\s*--\s*(.+?)\s*$", lk)
+                if b:
+                    boss = re.sub(r"\s*<[^>]*>", "", b.group(1))
+                    break
+            if boss is not None:
+                spot = (area, boss)
+                lst = out.setdefault(int(m.group(1)), [])
+                if spot not in lst:
+                    lst.append(spot)
+    return out
+
+
+def tier0(att, table, search):
+    """The tier 0 pieces that bind when equipped: world rows with their set's index as an eighth
+    value, the sets ({ English name, class id }), where each piece drops, and their names."""
+    with open(os.path.join(BISLIST, "wowtbc.json"), encoding="utf-8") as f:
+        snap = json.load(f)
+    with open(os.path.join(BISLIST, "set-items.json"), encoding="utf-8") as f:
+        set_items = json.load(f)
+    by_name = {v[0]: int(k) for k, v in snap["items"].items()}
+    sets, rows, names, seen = [], [], {}, set()
+    for s in snap["sets"]:
+        if s[1] not in T0_SETS or s[1] in seen:
+            continue
+        seen.add(s[1])
+        sets.append((s[1], T0_SETS[s[1]]))
+        for piece in s[2]:
+            item = by_name.get(piece)
+            if item is None and isinstance(set_items.get(piece), list):
+                item = int(set_items[piece][0])
+            info = snap["items"].get(str(item)) if item else None
+            c, q = table.get(item), search.get(item)
+            if not item or not c or not q or INV.get(c[2]) not in T0_SLOTS or (info and info[6] != "boe"):
+                continue
+            rows.append([item, q[3], SLOTS.index(INV[c[2]]) + 1, c[0], c[1], q[4], q[2], len(sets)])
+            names[item] = piece
+    drops = att_drops(att, set(names))
+    return rows, sets, drops, names
+
+
 def item_db(att, wanted):
     """item id -> (quality, item level, required level, class mask) for the wanted items, from ATT's
     export of the client's items (it has the jewelry and relics ItemSearchName lacks)."""
@@ -780,16 +862,21 @@ def build(att):
     for row in world:
         if row[0] in att_items:
             names[row[0]] = att_items[row[0]]
+    t0_rows, t0_sets, t0_drops, t0_names = tier0(att, table, search)
+    listed = {row[0] for row in world}
+    world += [r for r in t0_rows if r[0] not in listed]
+    world.sort(key=lambda r: (-r[6], -r[5], r[0]))
+    names.update(t0_names)
     cur, real, spots, lost = reals(att, table, search, walk.maps, slot_of)
     for row in real:
         if row[0] in att_items:
             names[row[0]] = att_items[row[0]]
         if row[9] in spots:
             npcs[row[9]] = (att_npcs.get(row[9], ""),) + spots[row[9]]
-    return recipes, pat, factions, rep, npcs, names, fx, vend, world, unknown, (cur, real, lost)
+    return recipes, pat, factions, rep, npcs, names, fx, vend, world, unknown, (cur, real, lost), (t0_sets, t0_drops)
 
 
-def lua(recipes, pat, factions, rep, npcs, names, fx, vend, world, real):
+def lua(recipes, pat, factions, rep, npcs, names, fx, vend, world, real, t0):
     out = [
         "-- Generated by tools/treasury/build_data.py from the WoW Forever profession pages of Wowhead,",
         "-- the QuestieDB Forever data (GPLv3, https://github.com/Questie/QuestieDB) as Craft Profit",
@@ -840,6 +927,12 @@ def lua(recipes, pat, factions, rep, npcs, names, fx, vend, world, real):
     out.append("}, real = { cur = %d, rows = {" % real[0])
     for row in real[1]:
         out.append("{%s}," % ",".join(str(v) for v in row))
+    out.append("} }, t0 = { sets = {")
+    for name, cls in t0[0]:
+        out.append("{%s,%d}," % (quote(name), cls))
+    out.append("}, drops = {")
+    for item in sorted(t0[1]):
+        out.append("[%d]={%s}," % (item, ",".join("{%d,%s}" % (a, quote(b)) for a, b in t0[1][item])))
     out.append("} } }")
     return "\n".join(out) + "\n"
 
@@ -847,7 +940,7 @@ def lua(recipes, pat, factions, rep, npcs, names, fx, vend, world, real):
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
-    recipes, pat, factions, rep, npcs, names, fx, vend, world, unknown, real = build(sys.argv[1])
+    recipes, pat, factions, rep, npcs, names, fx, vend, world, unknown, real, t0 = build(sys.argv[1])
     total = sum(len(v) for v in recipes.values())
     items = sum(len(v) for v in rep.values())
     if total < 1500 or len(factions) < 20 or items < 300 or len(world) < 200 or len(real[1]) < 30:
@@ -855,7 +948,7 @@ def main():
                  "%d items for Reals): are the inputs right?"
                  % (total, len(factions), items, len(world), len(real[1])))
     with open(OUT, "w", encoding="utf-8", newline="\n") as f:
-        f.write(lua(recipes, pat, factions, rep, npcs, names, fx, vend, world, real))
+        f.write(lua(recipes, pat, factions, rep, npcs, names, fx, vend, world, real, t0))
     print("%d recipes, %d factions with %d items, %d places, %d world drops, %d items for Reals -> %s"
           % (total, len(factions), items, len(npcs), len(world), len(real[1]), OUT))
     if unknown:

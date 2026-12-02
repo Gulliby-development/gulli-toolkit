@@ -519,7 +519,8 @@ ns.repRows = lazy(function(id) factions(); return ns.repRows[id] end)
 ns.repAll = lazy(function(item) factions(); return ns.repAll[item] end)
 -- A world drop, shaped like a faction's entry so the list, the panel and the wish list take it
 -- as one: { item, quality (3 rare, 4 epic), slot, class, sub, type (class * 100 + sub), ilvl,
--- level, world = true }. Made the first time its item is asked for.
+-- level, world = true, set (a tier 0 piece: its index in Data.t0.sets) }. Made the first time its
+-- item is asked for.
 local dropRaw, dropList
 ns.dropOf = lazy(function(item)
     local D = ns.Data
@@ -531,9 +532,47 @@ ns.dropOf = lazy(function(item)
     if not raw then return nil end
     return { item = raw[1], quality = raw[2], slot = D.slots[raw[3]], class = raw[4], sub = raw[5],
              type = raw[4] * 100 + raw[5], ilvl = raw[6], level = raw[7], world = true, kind = "gear",
-             spell = 0, line = 0, cost = 0, cur = 0, standing = 0 }
+             spell = 0, line = 0, cost = 0, cur = 0, standing = 0, set = raw[8] }
 end)
 function ns.Drop(item) return item and ns.dropOf[item] or nil end
+
+-- Tier 0 (Dungeon Set 1): its belts, bracers and gloves bind when equipped, so they are world
+-- drops with a set. ns.T0(d): { name (the set's English name), class (id), size (its pieces),
+-- spots = { { area, boss } } } or nil for an item of no set.
+ns.T0_SIZE = 8
+ns.T0_AREAS = { [1583] = "Blackrock Spire", [2017] = "Stratholme", [2057] = "Scholomance",
+                [1584] = "Blackrock Depths", [2557] = "Dire Maul" }
+function ns.T0(d)
+    local T = ns.Data.t0
+    local set = d and d.set and T and T.sets[d.set]
+    if not set then return nil end
+    local spots = {}
+    for i, s in ipairs(T.drops[d.item] or {}) do spots[i] = { area = s[1], boss = s[2] ~= "" and s[2] or nil } end
+    return { name = set[1], class = set[2], size = ns.T0_SIZE, spots = spots }
+end
+-- A dungeon's name in the client's language, else the data's English one.
+function ns.AreaName(area)
+    local MAP = C_Map
+    local name = MAP and MAP.GetAreaInfo and MAP.GetAreaInfo(area)
+    if type(name) == "string" and name ~= "" then return name end
+    return ns.T0_AREAS[area] or ""
+end
+-- Where a tier 0 piece drops, as lines: "Ramstein the Gorger, Stratholme" for a boss, "Ordinary
+-- enemies, Stratholme" for the dungeon's trash; a boss first. nil for an item of no set.
+function ns.T0Where(d)
+    local t = ns.T0(d)
+    if not t or #t.spots == 0 then return nil end
+    local bosses, trash = {}, {}
+    for _, s in ipairs(t.spots) do
+        if s.boss then
+            bosses[#bosses + 1] = s.boss .. ", " .. ns.AreaName(s.area)
+        else
+            trash[#trash + 1] = ns.AreaName(s.area)
+        end
+    end
+    if #trash > 0 then bosses[#bosses + 1] = L.SRC_TRASH:format(table.concat(trash, ", ")) end
+    return bosses
+end
 -- Every world drop, in the data's order: the highest level first.
 local function drops()
     if not dropList then
@@ -1212,18 +1251,22 @@ function ns.QualityName(q)
 end
 
 -- The world drops. opts: slot (a key of Data.slots), type (class * 100 + subclass), quality
--- (3 or 4), find. Returns the rows (each with its state), the count of each slot before the slot
--- filter, the count of each type before the type filter, and the total before the slot filter.
+-- (3 or 4), t0 (only tier 0 pieces), find. Returns the rows (each with its state), the count of
+-- each slot before the slot filter, the count of each type before the type filter, the total
+-- before the slot filter and the tier 0 pieces among that total, counted as if t0 were on.
 -- The last list asked for is kept.
 function ns.Drops(opts)
     opts = opts or {}
     local memo = ns.Cached("drops", function() return {} end, "bags", "names")
-    local sig = table.concat({ opts.slot or "", opts.type or "", opts.quality or "", opts.find or "" }, "|")
-    if memo.sig == sig then return memo.out, memo.slots, memo.types, memo.total end
-    local out, slots, types, total = {}, {}, {}, 0
+    local sig = table.concat({ opts.slot or "", opts.type or "", opts.quality or "", opts.t0 and "t0" or "",
+                               opts.find or "" }, "|")
+    if memo.sig == sig then return memo.out, memo.slots, memo.types, memo.total, memo.t0 end
+    local out, slots, types, total, t0 = {}, {}, {}, 0, 0
     local words = ns.Words(opts.find)
     for _, d in ipairs(drops()) do
-        if (not opts.quality or d.quality == opts.quality) and (not words or ns.HasWords(dropFold(d), words)) then
+        local fits = (not opts.quality or d.quality == opts.quality) and (not words or ns.HasWords(dropFold(d), words))
+        if fits and d.set and (not opts.type or opts.type == d.type) then t0 = t0 + 1 end
+        if fits and (not opts.t0 or d.set) then
             local inSlot = not opts.slot or opts.slot == d.slot
             local inType = not opts.type or opts.type == d.type
             if inType then
@@ -1237,8 +1280,8 @@ function ns.Drops(opts)
             end
         end
     end
-    memo.sig, memo.out, memo.slots, memo.types, memo.total = sig, out, slots, types, total
-    return out, slots, types, total
+    memo.sig, memo.out, memo.slots, memo.types, memo.total, memo.t0 = sig, out, slots, types, total, t0
+    return out, slots, types, total, t0
 end
 
 -- The types a list has, in window order: { { type, count }, ... }.
