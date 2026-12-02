@@ -18,6 +18,11 @@ end
 -- in shares of the frame's width, and kind, a key of MAP_ZONE_INK in UI.lua. Set by hand from
 -- where the fight is: the ground the boss fights on, as ForeverDungeonRoutes' notes and the game
 -- show it.
+-- Maps whose floors light only their own part of the building, as the game draws Blackrock
+-- Spire (owner's pick of 2026-12-02; tools/dungeonprep/lit.py): MAP_EXTENT is that part, and the
+-- camera fits it without the name scroll at the top.
+ns.MAP_LIT = { LBRS = true }
+
 ns.MAP_ZONES = {
     [247231] = { r = 0.075, kind = "fire" }, -- Unbound Spirit, the red circle at the wooden hut
     [247234] = { r = 0.06, kind = "arcane" }, -- Varrox Bleakhoof, the purple magic circle
@@ -201,7 +206,7 @@ function ns.MapView(key, killed)
     local n = m.floors or 1
     for f = 1, n do
         view[f] = { segs = {}, stops = {}, map = (m.maps or {})[f], name = (m.names or {})[f], title = m.title, label = (m.labels or {})[f],
-            extent = (ns.MAP_EXTENT[key] or {})[f], links = {} }
+            extent = (ns.MAP_EXTENT[key] or {})[f], lit = ns.MAP_LIT[key], links = {} }
     end
     local stops = stopsOf(m)
     local bosses = {}
@@ -355,7 +360,7 @@ ns.MAP_EXTENT = {
     BFD = { { 0.1643, 0.0928, 0.6820, 0.9561 }, { 0.2761, 0.0439, 0.7478, 0.9082 }, { 0.2236, 0.1537, 0.7046, 0.9760 } },
     BLACKMAW = { { 0.0027, 0.0040, 0.9973, 0.9960 }, { 0.1244, 0.1627, 0.8370, 0.8074 }, { 0.0732, 0.1637, 0.4790, 0.9421 }, { 0.3267, 0.1257, 0.8164, 0.9082 }, { 0.3273, 0.1946, 0.6926, 0.9960 }, { 0.3200, 0.1667, 0.7844, 0.7675 } },
     BRD = { { 0.1836, 0.0469, 0.7498, 0.9561 }, { 0.3307, 0.0389, 0.7585, 0.9561 } },
-    LBRS = { { 0.2382, 0.0409, 0.6900, 0.9132 }, { 0.2116, 0.0289, 0.7977, 0.9102 }, { 0.2335, 0.0938, 0.6880, 0.9092 }, { 0.2309, 0.0928, 0.6906, 0.9132 }, { 0.2335, 0.0309, 0.7645, 0.8902 }, { 0.2621, 0.0349, 0.6873, 0.9112 } },
+    LBRS = { { 0.2405, 0.2624, 0.6005, 0.7935 }, { 0.3126, 0.3153, 0.7193, 0.7925 }, { 0.3759, 0.4071, 0.7359, 0.8434 }, { 0.3919, 0.3871, 0.7519, 0.8294 }, { 0.2684, 0.4789, 0.6284, 0.9262 }, { 0.3992, 0.3678, 0.7592, 0.7878 } },
     UBRS = { { 0.2881, 0.1048, 0.4258, 0.3373 }, { 0.2655, 0.2106, 0.4012, 0.5210 }, { 0.2774, 0.0000, 0.6727, 0.5589 } },
     DALARAN = { { 0.0000, 0.0000, 1.0000, 1.0000 }, { 0.1697, 0.0758, 0.8084, 0.9192 } },
     DME = { { 0.0446, 0.1547, 0.9800, 0.9142 }, { 0.2362, 0.0868, 0.7478, 0.9661 } },
@@ -419,7 +424,7 @@ function ns.MapBox(v)
     if v.finish then add(v.finish[1], v.finish[2]) end
     local route = { x0, y0, x1, y1 }
     if v.extent then add(v.extent[1], v.extent[2]); add(v.extent[3], v.extent[4]) end
-    if v.label then
+    if v.label and not v.lit then
         local half = (v.label[3] or 0.15) / 2
         add(v.label[1] - half, v.label[2] - 0.03)
         add(v.label[1] + half, v.label[2] + 0.03)

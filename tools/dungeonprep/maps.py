@@ -246,6 +246,26 @@ def ringed(key, img, mask):
     return room, keep
 
 
+UNLIT = (22, 15, 10)  # the rest of the spire on a floor of maps/lit (lit.py), as the game draws it
+UNLIT_K = 0.66
+LIT_PAD = (0.08, 0.1)   # frame shares round a lit part in its camera box
+LIT_MIN = (0.36, 0.42)
+SCROLL_Y = 0.095      # rows above this share of the frame hold the name scroll: never darkened
+
+
+def dim_unlit(key, img, mask):
+    """On a floor of maps/lit, the dungeon outside this floor's part goes dark."""
+    path = SRC / "lit" / (key + ".png")
+    if not path.exists():
+        return img
+    part = np.asarray(Image.open(path).convert("L").filter(ImageFilter.GaussianBlur(1.2)), np.float32) / 255
+    part[:round(FRAME[1] * SCROLL_Y), :] = 1
+    inside = np.asarray(mask, np.float32) / 255
+    k = (UNLIT_K * inside * (1 - part))[..., None]
+    a = np.asarray(img, np.float32)
+    return Image.fromarray(np.clip(a * (1 - k) + np.array(UNLIT, np.float32) * k, 0, 255).astype(np.uint8))
+
+
 def compose(key):
     img = Image.open(SRC / (key + ".jpg")).convert("RGB")
     if img.size != FRAME:
@@ -254,6 +274,7 @@ def compose(key):
     mask = Image.open(SRC / "mask" / (key + ".png")).convert("L")
     if mask.size != FRAME:
         sys.exit("mask of %s is %s, not %s" % (key, mask.size, FRAME))
+    img = dim_unlit(key, img, mask)
     lay_bridges(img, mask, BRIDGE.get(key, []))
     lay_passages(img, mask, PASSAGE.get(key, []))
     out = sheet(sum(map(ord, key)))
@@ -305,10 +326,17 @@ def banner(key, pic, ring):
 
 
 def extent(key):
-    """the dungeon's drawn part (its mask) as frame 0..1: x0, y0, x1, y1"""
-    m = np.asarray(Image.open(SRC / "mask" / (key + ".png")).convert("L")) > 150
+    """the dungeon's drawn part (its mask, or this floor's lit part) as frame 0..1: x0, y0, x1, y1"""
+    lit = SRC / "lit" / (key + ".png")
+    m = np.asarray(Image.open(lit if lit.exists() else SRC / "mask" / (key + ".png")).convert("L")) > 150
     ys, xs = np.nonzero(m)
-    return xs.min() / FRAME[0], ys.min() / FRAME[1], (xs.max() + 1) / FRAME[0], (ys.max() + 1) / FRAME[1]
+    box = xs.min() / FRAME[0], ys.min() / FRAME[1], (xs.max() + 1) / FRAME[0], (ys.max() + 1) / FRAME[1]
+    if lit.exists():
+        # room round a floor's part, and never so small that the camera comes too close
+        cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+        w, h = max(box[2] - box[0] + LIT_PAD[0], LIT_MIN[0]), max(box[3] - box[1] + LIT_PAD[1], LIT_MIN[1])
+        box = cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2
+    return box
 
 
 def main():

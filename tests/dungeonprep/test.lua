@@ -2173,6 +2173,13 @@ test("the map: the run's kills cut the route into done, skipped, next and later 
     eq(ns.MapView("DM", {})[1].title, nil)
     -- no map names its parts (owner's request of 2026-12-02: the Sunken Temple's names said nothing)
     eq(ns.MapView("ST", {})[1].areas, nil)
+    -- Lower Blackrock Spire lights each floor's own part, as the game does: its camera box is that
+    -- part, not the whole spire with its name scroll (owner's pick of 2026-12-02)
+    for f, v in ipairs(ns.MapView("LBRS", {})) do
+        local box = ns.MapBox(v)
+        assert(v.lit and box[2] > 0.2, "floor " .. f .. " fits its own part")
+        for _, s in ipairs(v.stops) do assert(s.x >= box[1] and s.x <= box[3] and s.y >= box[2] and s.y <= box[4], "its bosses in view") end
+    end
     -- Blackmaw's way goes back and forth (1, 2, 1, 3, 5, 6, 5, 4, 3): every floor has a way to
     -- each floor it meets, and the first floor's start is the door.
     local bm = ns.MapView("BLACKMAW", {})
