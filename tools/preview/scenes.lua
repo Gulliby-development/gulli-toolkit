@@ -2521,7 +2521,7 @@ local function trOpen(page, more)
         end
         ns.Toggle()
         ns.ShowPage(page)
-        if more then more(ns) end
+        if more then more(ns, W) end
     end
 end
 local function trWish(ns)
@@ -2538,6 +2538,33 @@ local function trWish(ns)
     end
     ns.Invalidate()
     ns.Refresh()
+end
+-- At a vendor who sells some of the wishes: their patterns on his list, and a faction's pattern
+-- wished too, so the strip shows money and Merchant's Favor.
+local function trVendor(pick)
+    return function(ns, W)
+        trWish(ns)
+        for _, e in ipairs(ns.repRows[2586]) do
+            if e.spell > 0 and e.cur > 0 then ns.cdb.want[ns.WishKey(e)] = 1; break end
+        end
+        W.money, W.merchant = 520000, {}
+        for key in pairs(ns.cdb.want) do
+            local id = tonumber(key:match("^s(%d+)$"))
+            local r = id and ns.bySpell[id]
+            local pattern = r and ns.PatternOf(r)
+            if pattern and #W.merchant < 3 then W.merchant[#W.merchant + 1] = { pattern, 4000 + 1500 * #W.merchant } end
+        end
+        W.Fire("MERCHANT_SHOW")
+        ns.Invalidate()
+        ns.Refresh()
+        if pick then
+            local _, P = ns.Parts()
+            for _, v in ipairs(P.views) do
+                if v.note == ns.L.NOTE_HERE then P.selected = v.key; break end
+            end
+            ns.Refresh()
+        end
+    end
 end
 local function trPick(ns)
     local _, P = ns.Parts()
@@ -2629,6 +2656,11 @@ S.treasury = { default = { spec = trSpec(), open = trOpen(1) },
     wish_ru = { spec = trSpec("ruRU"), open = trOpen("wish", trWish) },
     wish_de = { spec = trSpec("deDE"), open = trOpen("wish", trWish) },
     wish_picked = { spec = trSpec(), open = trOpen("wish", function(ns) trWish(ns); trPick(ns) end) },
+    wish_vendor = { spec = trSpec(), open = trOpen("wish", trVendor()) },
+    wish_vendor_ru = { spec = trSpec("ruRU"), open = trOpen("wish", trVendor()) },
+    wish_vendor_de = { spec = trSpec("deDE"), open = trOpen("wish", trVendor()) },
+    wish_vendor_picked = { spec = trSpec(), open = trOpen("wish", trVendor(true)) },
+    wish_vendor_picked_ru = { spec = trSpec("ruRU"), open = trOpen("wish", trVendor(true)) },
     wish_empty_ru = { spec = trSpec("ruRU"), open = trOpen(3) },
     wish_empty = { spec = trSpec(), open = trOpen(3) } }
 
