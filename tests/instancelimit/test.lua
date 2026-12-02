@@ -31,6 +31,71 @@ test("a reset or a new group makes the same dungeon count again", function()
     eq(#ns.db.entries, 3)
 end)
 
+test("a reset nobody told us about: another copy of the dungeon counts again", function()
+    Fake({ now = 1000 })
+    local ns = Load()
+    W.xp, W.money = 100, 500
+    W.Go("Stratholme", "party", 329)
+    W.Plate(329, 111)
+    eq(ns.db.entries[1].copy, "111")
+    W.Fire("CHAT_MSG_COMBAT_XP_GAIN", "Skeletal Guardian dies, you gain 80 experience.")
+    W.xp, W.money = 180, 600
+    W.now = 1200; W.Go("Eastern Plaguelands", "none", 0)
+    local first = ns.db.entries[1]
+    eq(first.secs, 200); eq(first.kills, 1)
+    -- the leader resets with the game's own menu: no line, no addon message reaches us
+    W.now = 1300; W.Go("Stratholme", "party", 329)
+    eq(#ns.db.entries, 1, "the rules guess the same copy at first")
+    W.Fire("CHAT_MSG_COMBAT_XP_GAIN", "Ravaged Cadaver dies, you gain 70 experience.")
+    W.now = 1310; W.Plate(329, 222)
+    eq(#ns.db.entries, 2, "another copy is a new entry")
+    eq(ns.Status(1310).leftHour, 3)
+    local second = ns.db.entries[2]
+    eq(second.t, 1300, "counted from the moment we came in")
+    eq(second.copy, "222"); eq(second.kills, 1)
+    eq(first.secs, 200, "the old run ends where it ended"); eq(first.kills, 1); eq(first.out, 1200)
+    -- the same copy again: nothing new
+    W.now = 1400; W.Go("Eastern Plaguelands", "none", 0)
+    W.now = 1500; W.Go("Stratholme", "party", 329)
+    W.Plate(329, 222)
+    eq(#ns.db.entries, 2)
+end)
+
+test("a copy we were in this hour does not count again after a group change", function()
+    Fake({ now = 1000 })
+    local ns = Load()
+    W.Go("Stratholme", "party", 329)
+    W.Plate(329, 111)
+    W.now = 1200; W.Go("Eastern Plaguelands", "none", 0)
+    W.Fire("GROUP_LEFT")
+    W.now = 1300; W.Go("Stratholme", "party", 329)
+    eq(#ns.db.entries, 2, "the rules guess a new copy")
+    W.Fire("CHAT_MSG_COMBAT_XP_GAIN", "Ravaged Cadaver dies, you gain 70 experience.")
+    W.Plate(329, 111)
+    eq(#ns.db.entries, 1, "the same copy: the entry is taken back")
+    eq(ns.db.entries[1].out, nil, "the old run goes on")
+    eq(ns.db.entries[1].kills, 1)
+    W.now = 1500; W.Go("Eastern Plaguelands", "none", 0)
+    eq(ns.db.entries[1].secs, 500)
+end)
+
+test("only creatures of the dungeon tell its copy; a secret GUID is left alone", function()
+    Fake({ now = 1000 })
+    local ns = Load()
+    W.Go("Stratholme", "party", 329)
+    W.guids.nameplate1 = "Player-4170-0ABCDEF0"
+    W.Fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+    W.Plate(1, 999)
+    eq(ns.db.entries[1].copy, nil)
+    issecretvalue = function(v) return type(v) == "string" and v:find("Creature") ~= nil end
+    W.Plate(329, 111)
+    issecretvalue = nil
+    eq(ns.db.entries[1].copy, nil)
+    W.guids.target = "Creature-0-4170-329-111-10000-0000ABCDEF"
+    W.RunTimers()
+    eq(ns.db.entries[1].copy, "111", "a creature already in sight counts too")
+end)
+
 test("a secret system or error line is left alone", function()
     Fake({})
     local ns = Load()

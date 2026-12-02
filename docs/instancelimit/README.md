@@ -20,7 +20,7 @@ The game lets you enter only a few new dungeons per hour. Gulli Instance Limit c
 
 - **Entries left.** A small counter on screen shows how many entries you have left this hour, for example 3/5.
 - **When the next one is free.** It shows the time until the oldest entry stops counting.
-- **Smart counting.** Going out and back into the same dungeon does not count again. A reset or a new group does.
+- **Smart counting.** Going out and back into the same dungeon does not count again. A reset or a new group does, also a reset someone else made with the game's own menu: the addon tells the new copy of the dungeon by its first creature you see.
 - **The slots of the hour.** The window shows one slot for each entry. A used slot names the dungeon and the time until it is free again. Below is the list of your runs of the last 24 hours, grouped by character.
 - **"Entry free again".** A sound and a chat line when you can enter a dungeon again. You can also get a warning when only a few entries are left.
 - **Learns the real limit.** The addon starts with 5 entries per hour. If the game says "too many instances" earlier, or lets you in more often, the addon changes the number by itself. There is nothing to set.
