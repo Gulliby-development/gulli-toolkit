@@ -53,6 +53,31 @@ test("scan finds the living mobs on the list, skips the dead and secret names", 
     eq(#ns.Scan({}), 0, "empty list")
 end)
 
+test("in a dungeon, where names are secret, a rare or a mob added by click is found by its npc id", function()
+    local G = "Creature-0-1-2-3-%d-0000"
+    Fake { plates = {
+        { secret = true, guid = G:format(10558) },
+        { secret = true, guid = G:format(10506) },
+        { secret = true, guid = G:format(999) },
+    } }
+    local ns = Load()
+    ns.db.ids[10558] = "Hearthsinger Forresten"
+    local hits = ns.Scan({})
+    eq(#hits, 1, "the rare by its npc id")
+    eq(hits[1].name, "Hearthsinger Forresten", "shown by the kept name")
+    -- A mob the player added by Alt+click outside keeps its npc id.
+    ns.AddName("Kirtonos the Herald", G:format(10506))
+    eq(#ns.Scan(ns.db.names), 2, "the added mob too")
+    -- A whole name seen with a readable GUID learns its npc id.
+    Fake { plates = { { name = "Ras Frostwhisper", guid = G:format(10508) } } }
+    ns = Load()
+    ns.AddName("Ras Frostwhisper")
+    eq(#ns.Scan(ns.db.names), 1)
+    eq(ns.db.mobs["ras frostwhisper"].npc, 10508, "npc learned")
+    W.plates[1] = { secret = true, guid = G:format(10508) }
+    eq(#ns.Scan(ns.db.names), 1, "found again with a secret name")
+end)
+
 test("a mob alerts once when it appears, and again after it was gone", function()
     Fake { db = { names = { "Mor'Ladim" }, enabled = true, sound = "READY_CHECK" } }
     local ns = Load()
