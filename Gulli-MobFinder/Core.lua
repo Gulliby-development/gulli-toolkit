@@ -104,13 +104,13 @@ end
 
 local function plateUnits()
     local units = {}
-    local plates = C_NamePlate and C_NamePlate.GetNamePlates and C_NamePlate.GetNamePlates()
-    if plates then
-        for _, p in ipairs(plates) do
-            local unit = p.namePlateUnitToken or (p.UnitFrame and p.UnitFrame.unit)
-            if unit then units[#units + 1] = unit end
-        end
-    else
+    local ok, plates = pcall(function() return C_NamePlate and C_NamePlate.GetNamePlates and C_NamePlate.GetNamePlates() end)
+    for _, p in ipairs(ok and type(plates) == "table" and plates or {}) do
+        local unit = p.namePlateUnitToken or (p.UnitFrame and p.UnitFrame.unit)
+        if unit then units[#units + 1] = unit end
+    end
+    -- Some clients give an addon no plate frames in an instance; the tokens still work.
+    if #units == 0 then
         for i = 1, 40 do
             if UnitExists("nameplate" .. i) then units[#units + 1] = "nameplate" .. i end
         end
@@ -128,11 +128,15 @@ local function units()
 end
 
 -- A unit that is not worth an alert: a player, a player's pet, a mob another player tagged.
+-- A yes/no about a unit; an error or a secret answer counts as no.
+local function flag(fn, unit)
+    if not fn then return false end
+    local ok, v = pcall(fn, unit)
+    return ok and readable(v) and v and true or false
+end
+
 local function skip(unit)
-    if UnitIsPlayer and UnitIsPlayer(unit) then return true end
-    if UnitPlayerControlled and UnitPlayerControlled(unit) then return true end
-    if UnitIsTapDenied and UnitIsTapDenied(unit) then return true end
-    return false
+    return flag(UnitIsPlayer, unit) or flag(UnitPlayerControlled, unit) or flag(UnitIsTapDenied, unit)
 end
 
 -- Visible mobs whose name is on the list, or whose npc id is in the rare list:
@@ -141,14 +145,35 @@ function ns.Scan(list)
     local found, seenKey = {}, {}
     local ids = ns.db and ns.db.ids or {}
     if #list == 0 and next(ids) == nil then return found end
+    -- The npc of each whole-name entry, so it is found where the game hides names.
+    local byNpc = {}
+    for _, entry in ipairs(list) do
+        local info = ns.db and ns.db.mobs and ns.db.mobs[ns.Lower(entry)]
+        if info and info.npc and not info.off then byNpc[info.npc] = entry end
+    end
     for _, unit in ipairs(units()) do
+        -- In a dungeon the name is often secret while the GUID is not: a rare of `ids` is
+        -- then found by its npc id and shown by the name we keep for it.
         local ok, name = pcall(UnitName, unit)
-        if ok and readable(name) and UnitExists(unit) and not (UnitIsDead and UnitIsDead(unit)) and not skip(unit) then
-            local guid = UnitGUID and UnitGUID(unit)
-            local entry = ns.Match(name, list)
-            local npc = readable(guid) and ns.NpcID(guid)
-            if not entry and npc and ids[npc] then entry = ids[npc] end
-            local key = readable(guid) and guid or (name .. "@" .. unit)
+        if not (ok and readable(name)) then name = nil end
+        if UnitExists(unit) and not flag(UnitIsDead, unit) and not skip(unit) then
+            local okG, guid = pcall(UnitGUID or function() end, unit)
+            if not (okG and readable(guid)) then guid = nil end
+            local entry = name and ns.Match(name, list)
+            local npc = guid and ns.NpcID(guid)
+            if entry and npc then
+                local info = ns.Info(entry)
+                if info.exact and not info.npc then info.npc = npc end
+            end
+            if not entry and npc and byNpc[npc] then
+                entry = byNpc[npc]
+                name = name or entry
+            end
+            if not entry and npc and ids[npc] then
+                entry = ids[npc]
+                name = name or ids[npc]
+            end
+            local key = entry and (guid or (name .. "@" .. unit))
             if entry and not seenKey[key] then
                 seenKey[key] = true
                 found[#found + 1] = { unit = unit, name = name, entry = entry, key = key }
@@ -451,6 +476,7 @@ function ns.AddName(name, guid)
     table.insert(ns.db.names, name)
     local info = ns.Info(name)
     info.exact, info.off = true, nil
+    info.npc = ns.NpcID(guid) or info.npc
     if guid then seen[guid], alerted[guid] = true, now() end
     return true
 end
