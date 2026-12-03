@@ -2242,7 +2242,8 @@ local function buildSettings(parent)
                          { "wishAlert", L.OPT_WISH, L.OPT_WISH_D }, { "learn", L.OPT_LEARN, L.OPT_LEARN_D },
                          { "keys", L.OPT_KEYS, L.OPT_KEYS_D }, { "tomtom", L.OPT_TOMTOM, L.OPT_TOMTOM_D },
                          { "hideLater", L.OPT_LATER, L.OPT_LATER_D }, { "arrow", L.OPT_ARROW, L.OPT_ARROW_D },
-                         { "worldMap", L.OPT_WORLDMAP, L.OPT_WORLDMAP_D } }) do
+                         { "worldMap", L.OPT_WORLDMAP, L.OPT_WORLDMAP_D },
+                         { "runTracker", L.OPT_RUN, L.OPT_RUN_D } }) do
         local key = o[1]
         sw[#sw + 1] = { o[2], o[3], function() return ns.Get(key) end, function(v)
             ns.Set(key, v)

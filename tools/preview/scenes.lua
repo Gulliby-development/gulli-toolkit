@@ -1398,6 +1398,40 @@ S.dungeonprep = {
                     ns.db.trackerPoint = { "CENTER", "CENTER", 0, 0 }
                     ns.ShowTracker("MARA")
                 end },
+    -- The run tracker inside a dungeon: coins, experience, the bosses as circles, two dead,
+    -- My BiS List's counts on two of them, the rares under them.
+    runtracker = { spec = { level = tonumber(os.getenv("RUNLEVEL")) or 58, raceID = 1, className = "WARRIOR", instance = "party" },
+                crop = "GulliDungeonPrepTrackerStage",
+                before = function()
+                    local stage = CreateFrame("Frame", "GulliDungeonPrepTrackerStage", UIParent)
+                    stage:SetSize(320, 400)
+                    stage:SetPoint("CENTER")
+                    local bg = stage:CreateTexture(nil, "BACKGROUND")
+                    bg:SetAllPoints()
+                    bg:SetColorTexture(0.16, 0.2, 0.16, 1)
+                end,
+                open = function(ns)
+                    local key = os.getenv("MAPKEY") or "STRATL"
+                    local name = ({ STRATL = "Stratholme", STRATU = "Stratholme", BRD = "Blackrock Depths" })[key] or key
+                    GetInstanceInfo = function() return name, "party", 1, "", 5, 0, false, 329 end
+                    UnitXPMax = function() return 150000 end
+                    local rows = ns.Data.boss[key]
+                    GulliMyBisList = { api = 1, Wants = function()
+                        local out = {}
+                        for _, i in ipairs({ 3, 3, 4 }) do
+                            local l = rows[i] and rows[i][9] and rows[i][9][#out + 1]
+                            if l then out[#out + 1] = { item = l[1], slot = "HEAD", slotName = "Head", rank = #out + 1 } end
+                        end
+                        return out
+                    end }
+                    ns.db.runPoint = { "CENTER", "CENTER", 0, 0 }
+                    ns.RunEnter()
+                    if not os.getenv("RUNGUESS") then
+                        ns.NoteRunKill(rows[1][1]); ns.NoteRunKill(rows[2][1])
+                    end
+                    ns.db.runStat.money, ns.db.runStat.xp, ns.db.runStat.at = 184250, 41800, time() - 24 * 60
+                    ns.RefreshRun(true)
+                end },
     -- The tracker of Lead me on its own, on a dark stand-in screen.
     tracker = { spec = dpSpec, crop = "GulliDungeonPrepTrackerStage",
                 before = function()

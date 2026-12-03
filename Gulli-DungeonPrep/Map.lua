@@ -65,10 +65,12 @@ end
 
 function ns.NewRun(key)
     db().run = { key = key, at = time(), killed = {} }
+    if ns.RunStatReset then ns.RunStatReset() end
 end
 
 -- The instance was reset (the game said so): every mark of the run goes.
 function ns.ResetRun()
+    if ns.RunStatReset then ns.RunStatReset() end
     if not db().run then return false end
     db().run = nil
     return true
@@ -91,6 +93,7 @@ function ns.SawCopy(guid)
     local map, copy = ns.CopyOf(guid)
     if not copy then return false end
     ns.here = { map = map, copy = copy }
+    if ns.RunStatCopy then ns.RunStatCopy(map, copy) end
     local r = db().run
     if not r or r.map ~= map then return false end
     if not r.copy then r.copy = copy; return false end
