@@ -220,7 +220,10 @@ end
 -- The character knows Enchanting (skill line 333).
 function ns.Enchanter()
     if not (GetProfessions and GetProfessionInfo) then return false end
-    for _, i in ipairs({ GetProfessions() }) do
+    -- a slot without a profession is nil, so the answer has gaps: every slot, never ipairs
+    local list = { GetProfessions() }
+    for k = 1, 6 do
+        local i = list[k]
         if i then
             local _, _, _, _, _, _, line = GetProfessionInfo(i)
             if line == 333 then return true end

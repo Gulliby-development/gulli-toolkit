@@ -621,4 +621,16 @@ test("an empty realm name never makes a second entry for one character", functio
     eq(#ns.Chars(), 1)
 end)
 
+test("without the skill list, a profession slot the character lacks hides none of the others", function()
+    Fake(world())
+    local ns = Load()
+    C_SkillInfo = nil
+    -- no first profession and no archaeology: the game's answer has gaps
+    GetProfessions = function() return nil, 2, nil, 4 end
+    GetProfessionInfo = function(i) return "P" .. i, nil, i * 100, 300, 0, 0, i == 2 and 197 or 356 end
+    ns.Scan()
+    local c = ns.Snapshot()
+    eq(c.skills[197], 200); eq(c.skills[356], 400)
+end)
+
 W.finish()

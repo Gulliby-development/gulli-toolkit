@@ -135,9 +135,14 @@ local function readSkills()
             end
         end
     elseif GetProfessions and GetProfessionInfo then
-        for _, idx in ipairs({ call(GetProfessions) }) do
-            local _, _, rank, _, _, _, line = call(GetProfessionInfo, idx)
-            if line and rank then out[line] = rank; any = true end
+        -- a slot without a profession is nil, so the answer has gaps: every slot, never ipairs
+        local list = { call(GetProfessions) }
+        for k = 1, 6 do
+            local idx = list[k]
+            if idx then
+                local _, _, rank, _, _, _, line = call(GetProfessionInfo, idx)
+                if line and rank then out[line] = rank; any = true end
+            end
         end
     end
     return any and out or nil

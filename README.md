@@ -29,7 +29,7 @@
 | [Instance Limit](docs/instancelimit/README.md) | Counts your dungeon entries this hour and shows when the next one is free. | `/gil` |
 | [Attunements](docs/attune/README.md) | Raid attunements and dungeon keys for all your characters, with the next step and where it starts. | `/gat` |
 | [Bag Space](docs/bagspace/README.md) | Frees the bag slots you ask for: merges stacks, sells or deletes the cheapest junk. | `/gbs` |
-| [Dungeon Journal](docs/dungeonprep/README.md) | Every dungeon's bosses with their loot and drop chances, a wishlist, its quests for your faction and a way to pick them up from where you stand. | `/gdj` |
+| [Dungeon Journal](docs/dungeonprep/README.md) | Every dungeon's bosses with their loot and drop chances, a drawn map of every floor, a wishlist, its quests for your faction and a way to pick them up from where you stand. | `/gdj` |
 | [Quick Chat](docs/quickchat/README.md) | A ring of ready phrases on a held key, a favourites panel, and your own order of chat channels. | `/gqk` |
 | [Chores](docs/chores/README.md) | A to-do list for each character: mail that runs out, cooldowns, trainer, rested XP, repairs; all characters in one table. | `/gch` |
 | [Restock](docs/restock/README.md) | Keeps reagents, ammo, food and water at your amount and buys them at a vendor. | `/grs` |
@@ -40,7 +40,7 @@
 | [XP](docs/xp/README.md) | XP per hour, time and kills to the next level. | `/gxp` |
 | [Loot](docs/loot/README.md) | Rolls Need, Greed or Pass by your rules for each quality and item. | `/glt` |
 | [Social](docs/social/README.md) | Invite on a whispered word, accept friends, turn away strangers, duels and guild invites, a busy auto-reply. | `/gso` |
-| [Reminders](docs/reminders/README.md) | A panel of icons for missing class buffs and your class's own supplies: poisons, stones, oils, imbues, mana gem, healthstone, pet, ammo. | `/grm` |
+| [Reminders](docs/reminders/README.md) | A panel of icons for missing class buffs and your class's own supplies: poisons, stones, oils, imbues, mana gem, healthstone, pet, ammo. For hunters: new ranks of pet skills and who teaches them. | `/grm` |
 | [Craft Profit](docs/craftprofit/README.md) | Profitable crafts and the cheapest way to level a profession, drawn as a route: where to buy, what to craft, where to sell. | `/gcp` |
 | [Legacy](docs/legacy/README.md) | The fastest next steps to your Legacy points and the next reward of the Progress Track, on every character. | `/glg` |
 | [Waylaid Crates](docs/crates/README.md) | The cheapest way to fill each Waylaid Crate from your bags, bank and the auction house, the missing items bought at a press of a button, a history of the crates you filled, and the cheapest crates to reach a Merchant's Favor goal. | `/gcr` |

@@ -485,6 +485,10 @@ local function richText(s)
                 local pic, mark = picture(path), plainMark(path)
                 if coin then
                     out[#out + 1] = '<span class="ti" style="background:' .. coin .. ';border-radius:50%"></span>'
+                elseif path and path:find("Media\\Round$") and body:find("^[^:]+:5:5:") then
+                    -- the skin's dot between the parts of a line (S.DOT)
+                    out[#out + 1] = '<span style="display:inline-block;width:4px;height:4px;border-radius:50%;'
+                        .. 'background:#9c8f7c;vertical-align:middle"></span>'
                 elseif blank then
                     out[#out + 1] = '<span class="ti" style="background:none;border-color:transparent"></span>'
                 elseif pic then
@@ -559,6 +563,8 @@ function picture(path)
     if track and exists(CACHE .. "tracking/" .. track .. ".png") then return CACHE .. "tracking/" .. track .. ".png" end
     local mark = path:match("interface\\gossipframe\\([%w_]+)")
     if mark and exists(CACHE .. "gossip/" .. mark .. ".png") then return CACHE .. "gossip/" .. mark .. ".png" end
+    local tf = path:match("interface\\targetingframe\\([%w_%-]+)")
+    if tf and exists(CACHE .. "target/" .. tf .. ".png") then return CACHE .. "target/" .. tf .. ".png" end
     local addon = path:match("interface\\addons\\([%w%-]+)\\icon")
     if addon and exists(CACHE .. "addons/" .. addon .. ".png") then return CACHE .. "addons/" .. addon .. ".png" end
     -- the journal's dungeon pictures and an addon's own art (Art/, Banners/), cut by the
@@ -617,6 +623,22 @@ local function texHtml(t, rect, prect)
             return string.format('<div class="tx" style="%s%sbackground:%s"></div>', box(rect, prect), rad, css(c))
         end
     end
+    -- A Dungeon Journal map: its source picture is the part of the texture the window shows.
+    local mapArt = tostring(tex):match("Gulli%-DungeonPrep\\Maps\\(%w+)$")
+    if mapArt == "Sheet" then
+        -- the plain sheet round a map: a tile repeated as often as the texture's cut says
+        local tc = t.__tc or { 0, 1, 0, 1 }
+        return string.format('<div class="tx" style="%sbackground:url(\'file://%s/tools/preview/.cache/maps/Sheet.png\') 0 0/%.3f%% %.3f%% repeat"></div>',
+            box(rect, prect), os.getenv("PWD") or ".", 100 / math.max(0.01, tc[2] - tc[1]), 100 / math.max(0.01, tc[4] - tc[3]))
+    end
+    if mapArt then
+        -- the PNG copy of Maps/<KEY><floor>.tga (icons.sh), with the texture's cut
+        local tc = t.__tc or { 0, 1, 0, 1 }
+        local sw, sh = 1 / math.max(0.01, tc[2] - tc[1]), 1 / math.max(0.01, tc[4] - tc[3])
+        local function pos(lo, scale) return scale > 1.0001 and lo * scale / (scale - 1) * 100 or 0 end
+        return string.format('<div class="tx" style="%sbackground:url(\'file://%s/tools/preview/.cache/maps/%s.png\') %.3f%% %.3f%%/%.3f%% %.3f%% no-repeat"></div>',
+            box(rect, prect), os.getenv("PWD") or ".", mapArt, pos(tc[1], sw), pos(tc[3], sh), sw * 100, sh * 100)
+    end
     -- One mark of the Ready ring: a short piece of a ring, turned around the centre.
     if tostring(tex):find("\\Art\\Arc$") then
         local at = -math.deg(t.__rot or 0)
@@ -640,6 +662,21 @@ local function texHtml(t, rect, prect)
         return string.format('<div class="tx" style="%sbackground:url(\'file://%s/tools/preview/fishing-mouse.png\') 0 0/100%% 100%% no-repeat"></div>',
             box(rect, prect), os.getenv("PWD") or ".")
     end
+    -- Dungeon Journal's own pictures (tools/dungeonprep/art.py writes their PNG copies).
+    local djArt = tostring(tex):match("Gulli%-DungeonPrep\\Art\\(%w+)$")
+    if djArt and exists((os.getenv("PWD") or ".") .. "/tools/preview/.cache/art/" .. djArt .. ".png") then
+        local tc = t.__tc
+        if tc and (tc[2] - tc[1]) < 1 then
+            -- a cut of an atlas (the floor digits): the picture scaled so the cut fills the box
+            local w, h = math.max(0.001, tc[2] - tc[1]), math.max(0.001, tc[4] - tc[3])
+            local px = tc[1] / (1 - w) * 100
+            local py = h < 1 and tc[3] / (1 - h) * 100 or 0
+            return string.format('<div class="tx" style="%sbackground:url(\'file://%s/tools/preview/.cache/art/%s.png\') %.3f%% %.3f%%/%.3f%% %.3f%% no-repeat"></div>',
+                box(rect, prect), os.getenv("PWD") or ".", djArt, px, py, 100 / w, 100 / h)
+        end
+        return string.format('<div class="tx" style="%s%sbackground:url(\'file://%s/tools/preview/.cache/art/%s.png\') center/118%% no-repeat"></div>',
+            box(rect, prect), round, os.getenv("PWD") or ".", djArt)
+    end
     if tostring(tex):find("WHITE8X8") or tostring(tex):find("WHITE8x8") then
         return string.format('<div class="tx" style="%s%sbackground:%s"></div>', box(rect, prect), round, css(c))
     end
@@ -656,9 +693,10 @@ local function texHtml(t, rect, prect)
             return string.format('<div class="tx" style="%s%sbackground:url(\'file://%s\') %s;opacity:%.3f"></div>',
                 box(rect, prect), round, pic, place, c[4] or 1)
         elseif c[1] ~= 1 or c[2] ~= 1 or c[3] ~= 1 or (c[4] or 1) ~= 1 then
+            -- the tint multiplies the picture, as in the game; its alpha stays the shape
             local m = string.format("url('file://%s') %s", pic, place)
-            return string.format('<div class="tx" style="%s%sbackground:%s;-webkit-mask:%s;mask:%s"></div>',
-                box(rect, prect), round, css(c), m, m)
+            return string.format('<div class="tx" style="%s%sbackground:%s, %s;background-blend-mode:multiply;-webkit-mask:%s;mask:%s;opacity:%.3f"></div>',
+                box(rect, prect), round, m, css({ c[1], c[2], c[3], 1 }), m, m, c[4] or 1)
         end
         return string.format('<div class="tx" style="%s%sbackground:url(\'file://%s\') %s"></div>',
             box(rect, prect), round, pic, place)

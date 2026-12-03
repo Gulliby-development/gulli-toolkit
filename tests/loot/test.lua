@@ -505,7 +505,8 @@ test("a feed line prices its item at a vendor or the auction, whichever pays mor
     v, how = ns.FeedValue(3); eq(v, 2000); eq(how, "vendor", "without a price addon: the vendor")
     -- an enchanter: gear as dust when that brings most; a green of 40 on the safe side, 85% of 1.5
     -- Vision Dust, 13% of 1.5 Lesser Nether Essence, the shard without a price
-    GetProfessions = function() return 1 end
+    -- no first profession: the game's answer starts with nil
+    GetProfessions = function() return nil, 1 end
     GetProfessionInfo = function() return "Enchanting", nil, 1, 1, 0, 0, 333 end
     S.AuctionPrice = function(id) if id == 11137 then return 30000 elseif id == 11135 then return 26000 end end
     v, how = ns.FeedValue(3); assert(math.abs(v - (0.85 * 1.5 * 30000 + 0.13 * 1.5 * 26000)) < 1e-6, v); eq(how, "disenchant")
@@ -950,6 +951,25 @@ test("the Real reminder follows the list of bosses that give one, whatever their
     kill(407); eq(#ns.RealPending(), 1, "no boss named by the game: the level decides")
     ns.RealClear()
     UnitGUID = nil
+end)
+
+test("the Sunken Temple's six trolls never remind of a Real", function()
+    realWorld({ db = { real = true }, level = 60 })
+    W.inst = { "Sunken Temple", "party", 1, "Normal", 5, 0, false, 109 }
+    W.guid = { boss1 = "Creature-0-1-1-1-5713-A" }
+    UnitGUID = function(u) return W.guid[u] end
+    UnitExists = function(u) return W.guid[u] ~= nil end
+    local ns = Load()
+    kill(401)
+    eq(#ns.RealPending(), 0, "a troll of the balcony")
+    W.guid = { boss1 = "Creature-0-1-1-1-5713-A", boss2 = "Creature-0-1-1-1-5710-B" }
+    kill(402)
+    eq(#ns.RealPending(), 1, "a real boss beside it still counts")
+    ns.RealClear()
+    W.guid = {}
+    kill(403)
+    eq(#ns.RealPending(), 1, "no boss named: it reminds as before")
+    UnitGUID, UnitExists = nil, nil
 end)
 
 W.finish()

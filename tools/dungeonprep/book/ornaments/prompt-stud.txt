@@ -1,0 +1,4 @@
+Use your image generation tool to create exactly one image, square 1024x1024, then copy the resulting PNG into the current directory as stud.png. Do not create or modify any other file. Do not draw it with code; use the image generation tool. Make one attempt only.
+
+Image prompt:
+One round aged brass button seen exactly from above, centred, filling about 80 percent of the picture: a domed brass boss with a bevelled rim, small dents and tarnish, and a deeply engraved X (two crossed grooves) in its middle. Semi-3D, soft light from the top left, a bright highlight on the upper left of the dome. Background flat pure magenta #FF00FF with no gradient and no shadow. No text, no letters, no watermark. Classic fantasy RPG interface art, painterly but detailed.

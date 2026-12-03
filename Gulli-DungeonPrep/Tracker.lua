@@ -81,7 +81,7 @@ end
 function ns.OpenTracked(key, id, from)
     ns.selected, ns.home = key, false
     local f = ns.Window()
-    if not f:IsShown() then ns.Toggle() end
+    if not f:IsShown() then ns.aimed = true; ns.Toggle() end
     ns.ShowTab(3)
     ns.OpenQuest(id, from)
 end

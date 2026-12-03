@@ -1,0 +1,5 @@
+Use your image generation tool to create exactly one image, square 1024x1024, then copy the resulting PNG into the current directory as quest-log.png. Do not create or modify any other file. Do not draw it with code; use the image generation tool. Make one attempt only.
+
+Image prompt:
+A single game UI icon for a fantasy RPG quest journal, hand-painted, semi-3D with soft volume, in the style of an ornate old leather-bound book with antique brass fittings. One chunky embossed symbol, cast in metal with bevelled edges, a warm highlight on the upper left and a soft dark shadow under it, fine engraved filigree on its surface. The symbol is centred, fills about 70 percent of the height, nothing else in the picture: no circle, no frame, no text, no extra ornaments. Background: perfectly flat pure magenta #FF00FF, no gradient, no shadow on the background.
+The symbol is a question mark "?" in dull tarnished silver-grey pewter, the same shape and size as a gold quest question mark.

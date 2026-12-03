@@ -1,0 +1,4 @@
+Use your image generation tool to create exactly one image, landscape 1536x1024, then copy the resulting PNG into the current directory as clasp.png. Do not create or modify any other file. Do not draw it with code; use the image generation tool. Make one attempt only.
+
+Image prompt:
+One antique brass book clasp seen exactly from above, flat, no perspective, lying horizontally and centred: a short dark leather strap coming from the right side with stitched edges, ending on the left in an engraved brass plate with filigree and a small hinged hook, two brass rivets. Semi-3D, soft light from the top left. It fills about 70 percent of the picture width and 30 percent of its height. Background flat pure magenta #FF00FF with no gradient and no shadow. No text, no letters, no watermark. Classic fantasy RPG interface art, painterly but detailed, World of Warcraft Classic feel.

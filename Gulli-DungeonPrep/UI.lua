@@ -11,12 +11,20 @@ local S = ns.Skin
 
 local frame, list, tabs, search, entranceBtn, settings, questPage, listCard
 local detail, head, filterRow, guideBtn, mainSwitch, bossPage, lootPage
+-- our map inside the game's world map (ns.WorldMapTick): wm.on while it shows there
+local wm = {}
 local home, areaFrame, homeBtn, layoutArea
+local fillMapPage -- the Map tab, below
 local filters, lootFilters = {}, {}
 local counts = {}
 local bossCache = {}
 local showHidden = false
 local ICON_OK = "Interface\\RaidFrame\\ReadyCheck-Ready"
+-- The game's skull: a boss that died in this run (red on its picture, bone in the header's chain).
+local SKULL = "Interface\\TargetingFrame\\UI-TargetingFrame-Skull"
+local SKULL_RED = { 0.95, 0.24, 0.2, 1 }
+local function sound(id) if PlaySound then pcall(PlaySound, id) end end
+ns.SOUND = { page = 836, open = 829, close = 830, coin = 120 }
 local REWARD_ICONS = 3
 local OBJ_MAX = 5
 local TI = "Interface\\Icons\\"
@@ -493,8 +501,48 @@ local function headChip(parent)
         self:SetWidth(math.floor(self.text:GetStringWidth() or 0) + (icon and 28 or 9) + (share and 58 or 9))
         self:Show()
     end
+    -- The run as a chain of skulls, one per boss in order: bone for a boss that died in this
+    -- run, dark for one that lives. Too many for the plate's room fall back to the numbers.
+    c.skulls = {}
+    function c:SetSkulls(list, dead)
+        local n = #list
+        local size = n <= 10 and 14 or 11
+        if n == 0 or n > ns.SKULLS_MAX then
+            self:Set("|T" .. SKULL .. ":13:13|t " .. S.Emph(dead .. "/" .. n))
+        else
+            self:Set("")
+            for i = 1, n do
+                local t = self.skulls[i]
+                if not t then
+                    t = self:CreateTexture(nil, "ARTWORK")
+                    t:SetTexture(SKULL)
+                    self.skulls[i] = t
+                end
+                t:SetSize(size, size)
+                t:ClearAllPoints()
+                t:SetPoint("LEFT", 8 + (i - 1) * (size + 1), 0)
+                if t.SetDesaturated then t:SetDesaturated(not list[i]) end
+                if list[i] then t:SetVertexColor(1, 0.93, 0.78, 1) else t:SetVertexColor(0.5, 0.45, 0.38, 0.4) end
+                t:Show()
+            end
+            self:SetWidth(16 + n * (size + 1))
+        end
+        for i = (n > ns.SKULLS_MAX and 0 or n) + 1, #self.skulls do self.skulls[i]:Hide() end
+        self.run = { dead, n }
+    end
+    c:SetScript("OnEnter", function(self)
+        local r = rawget(self, "run")
+        if not (r and GameTooltip) then return end
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:AddLine(L.HEAD_RUN:format(r[1], r[2]), S.GOLD[1], S.GOLD[2], S.GOLD[3])
+        GameTooltip:AddLine(L.HEAD_RUN_D, 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    c:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    ns.ClothTag(c)
     return c
 end
+ns.SKULLS_MAX = 22
 
 -- The header's plates: the bosses killed, the quests done (with what is in the log and to
 -- take while there is room) and each key, from the right edge leftwards.
@@ -507,9 +555,10 @@ local function fillHead(current, level)
     if current then head.range:SetTextColor(unpack(ns.DiffColor(ns.DungeonDifficulty(current, level)))) end
     for _, chip in ipairs(head.chips) do chip:Hide() end
     local shown = {}
-    local killed, bosses = ns.BossProgress(ns.selected)
-    if bosses > 0 then
-        head.chips[1]:Set(S.Emph(L.HEAD_BOSSES:format(killed, bosses)), nil, killed / bosses)
+    -- the bosses of this run as skulls (owner, 2026-12-01): the lifetime kills are on a boss's page
+    local run, dead = ns.RunProgress(ns.selected)
+    if #run > 0 then
+        head.chips[1]:SetSkulls(run, dead)
         shown[#shown + 1] = head.chips[1]
     end
     local total = c.log + c.take + c.later + c.done
@@ -780,9 +829,29 @@ local function makeLoot(r)
     r.click:SetPoint("BOTTOMRIGHT", r.wish, "BOTTOMLEFT", -4, -6)
     if r.click.RegisterForClicks then r.click:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
     r.click:SetScript("OnClick", onLootClick)
-    r.click:SetScript("OnEnter", function(self) lootTooltip(self, self:GetParent().loot) end)
-    r.click:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    -- the row under the mouse lights up a little
+    r.hover = plain(r, "BACKGROUND", { 1, 0.93, 0.78, 0.06 })
+    r.hover:SetPoint("TOPLEFT", 0, -1)
+    r.hover:SetPoint("BOTTOMRIGHT", 0, 1)
+    r.hover:Hide()
+    r.click:SetScript("OnEnter", function(self)
+        self:GetParent().hover:Show()
+        lootTooltip(self, self:GetParent().loot)
+    end)
+    r.click:SetScript("OnLeave", function(self)
+        self:GetParent().hover:Hide()
+        if GameTooltip then GameTooltip:Hide() end
+    end)
 end
+
+-- The ring of an item's icon in its quality's colour (green and better; a plain one keeps the ring).
+local function qualityRing(q)
+    if (q or 0) < 2 then return S.RING end
+    local c = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[q]
+    if c and c.r then return { c.r, c.g, c.b, 1 } end
+    return S.QUALITY[q] or S.RING
+end
+ns.QualityRing = qualityRing
 
 -- The slot or kind of an item, in the game's own words.
 local function slotText(l)
@@ -811,7 +880,8 @@ local function fillLoot(r, item)
     local mine = l.fits ~= false
     r.icon:SetIcon(l.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
     r.icon:SetAlpha(mine and 1 or 0.4)
-    S.SetBorder(r.icon, l.better and S.GOOD or S.BORDER)
+    r.icon:SetGlow(qualityRing(l.quality))
+    r.hover:Hide()
     r.name:SetText((S.QualityHex(l.quality or 1)) .. (l.name or ("item:" .. l.item)) .. "|r")
     r.name:SetAlpha(mine and 1 or 0.55)
     r.sub:SetAlpha(mine and 1 or 0.7)
@@ -853,19 +923,25 @@ local function makeBoss(r)
     r.note:SetPoint("BOTTOMRIGHT", -6, 5)
     r.note:SetJustifyH("RIGHT")
     r.note:SetWordWrap(false)
+    r.flourish = ns.Flourish(r)
+    r.flourish:SetPoint("LEFT", r.head, "RIGHT", 8, 0)
+    r.flourish:SetPoint("RIGHT", r.note, "LEFT", -8, 0)
+    -- in the book a header lies on a strip of parchment
+    r.band = ns.HeadBand(r)
     -- The boss's picture in a round ring: the journal's, else its portrait, else its number.
     r.pic = S.IconBox(r, 28)
     r.pic:SetPoint("LEFT", 6, 0)
     r.num = S.Text(r, 13, S.Accent(), nil, "bold")
     r.num:SetPoint("CENTER", r.pic, "CENTER", 0, 0)
     r.num:SetJustifyH("CENTER")
-    -- Killed by the player: a green ring and a check on the picture's corner.
+    -- Dead in this run: the picture goes grey under a red skull.
     local over = CreateFrame("Frame", nil, r.pic)
     over:SetAllPoints()
     r.done = over:CreateTexture(nil, "OVERLAY")
-    r.done:SetSize(15, 15)
-    r.done:SetPoint("BOTTOMRIGHT", r.pic, "BOTTOMRIGHT", 6, -5)
-    r.done:SetTexture(ICON_OK)
+    r.done:SetSize(20, 20)
+    r.done:SetPoint("CENTER", r.pic, "CENTER", 0, 0)
+    r.done:SetTexture(SKULL)
+    r.done:SetVertexColor(unpack(SKULL_RED))
     r.name = S.Text(r, 12)
     r.name:SetPoint("TOPLEFT", 44, -4)
     r.name:SetPoint("RIGHT", -6, 0)
@@ -879,16 +955,48 @@ local function makeBoss(r)
     r.click:SetScript("OnClick", function(self)
         local b = self:GetParent().b
         if not b then return end
+        -- a group's row goes to its first boss
+        local first = rawget(self:GetParent(), "first")
+        if first then b = first end
         ns.boss = b.npc
         ns.modelBoss = ns.boss
         ns.Refresh()
     end)
+    -- Today's Real at the row's right edge, on the level's line: the coin clinks under the mouse.
+    r.real = CreateFrame("Frame", nil, r.click)
+    r.real:SetSize(16, 16)
+    r.real:SetPoint("RIGHT", r, "RIGHT", -6, 0)
+    r.real:SetPoint("TOP", r.sub, "TOP", 0, 2)
+    r.real.tex = r.real:CreateTexture(nil, "ARTWORK")
+    r.real.tex:SetAllPoints()
+    r.real.tex:SetTexture(ns.REAL_ICON)
+    r.real.tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    r.real.tick = r.real:CreateTexture(nil, "OVERLAY")
+    r.real.tick:SetSize(11, 11)
+    r.real.tick:SetPoint("BOTTOMRIGHT", 4, -3)
+    r.real.tick:SetTexture(ICON_OK)
+    r.real.count = S.Text(r.real, 12, S.GOLD)
+    r.real.count:SetPoint("RIGHT", r.real, "LEFT", -3, 0)
+    r.real:EnableMouse(true)
+    r.real:SetScript("OnEnter", function(self)
+        local m = rawget(self, "mark")
+        if not m then return end
+        if m.left > 0 then sound(ns.SOUND.coin) end
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine(L.REAL_NAME, S.GOLD[1], S.GOLD[2], S.GOLD[3])
+        GameTooltip:AddLine(m.left > 0 and (m.total > 1 and L.REAL_LEFT_N:format(m.left, m.total) or L.REAL_LEFT) or L.REAL_TAKEN, 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    r.real:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
 end
 
--- A boss's level, "??" for a skull boss (the data has 0), and its colour against the player's
+-- A boss's level, the skull for a skull boss (the data has 0), and its colour against the player's
 -- level, as the game colours a mob (a skull is always red).
+-- the game's own skull of a boss whose level it does not show (as on the target frame)
+local SKULL_TAG = "|TInterface\\TargetingFrame\\UI-TargetingFrame-Skull:13:13|t"
 local function bossLevel(b)
-    if b.min <= 0 then return "??" end
+    if b.min <= 0 then return SKULL_TAG end
     return b.min == b.max and tostring(b.min) or (b.min .. "-" .. b.max)
 end
 local function bossColor(b)
@@ -896,52 +1004,177 @@ local function bossColor(b)
     return ns.DiffColor(ns.Difficulty(b.max, ns.level or 1))
 end
 
+-- A boss's picture on an icon box: the journal's, else its portrait; false when there is none.
+local function bossFace(box, b)
+    local icon = ns.selected and ns.BossIcon(ns.selected, b)
+    local portrait = not icon and b.display > 0 and SetPortraitTextureFromCreatureDisplayID
+    if icon then
+        box.tex:SetTexture(icon)
+    elseif portrait then
+        box.tex:SetTexture(nil)
+        portrait(box.tex, b.display)
+    else
+        box.tex:SetTexture(nil)
+    end
+    return (icon or portrait) and true or false
+end
+
+-- The faces of a group's bosses under its row, left to right: a click shows that boss.
+local FACE, FACE_GAP, FACE_ROW = 22, 5, 28
+local function groupFaces(r, members)
+    local faces = rawget(r, "faces")
+    if not faces then faces = {}; rawset(r, "faces", faces) end
+    for i, b in ipairs(members or {}) do
+        local f = faces[i]
+        if not f then
+            f = CreateFrame("Button", nil, r.click)
+            f:SetSize(FACE, FACE)
+            f:SetPoint("BOTTOMLEFT", r, "BOTTOMLEFT", 44 + (i - 1) * (FACE + FACE_GAP), 5)
+            f.icon = S.IconBox(f, FACE)
+            f.icon:SetPoint("CENTER")
+            f.num = S.Text(f.icon, 12, S.Accent(), nil, "bold")
+            f.num:SetPoint("CENTER")
+            local top = CreateFrame("Frame", nil, f.icon)
+            top:SetAllPoints()
+            f.dead = top:CreateTexture(nil, "OVERLAY")
+            f.dead:SetSize(15, 15)
+            f.dead:SetPoint("CENTER")
+            f.dead:SetTexture(SKULL)
+            f.dead:SetVertexColor(unpack(SKULL_RED))
+            f:SetScript("OnClick", function(self)
+                if not self.b then return end
+                ns.boss, ns.modelBoss = self.b.npc, self.b.npc
+                ns.Refresh()
+            end)
+            f:SetScript("OnEnter", function(self)
+                if not self.b then return end
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                GameTooltip:SetText(self.b.name, S.GOLD[1], S.GOLD[2], S.GOLD[3])
+                if self.b.run then GameTooltip:AddLine(L.RUN_DEAD_TT, SKULL_RED[1], SKULL_RED[2], SKULL_RED[3]) end
+                GameTooltip:Show()
+            end)
+            f:SetScript("OnLeave", function() GameTooltip:Hide() end)
+            faces[i] = f
+        end
+        f.b = b
+        local pic = bossFace(f.icon, b)
+        f.num:SetText(pic and "" or tostring(i))
+        f.icon:SetGlow(b.npc == ns.boss and S.GOLD or (b.run and S.FAINT or S.RING))
+        if f.icon.tex.SetDesaturated then f.icon.tex:SetDesaturated(b.run) end
+        f.icon.tex:SetAlpha(b.run and 0.45 or 1)
+        f.dead:SetShown(b.run)
+        f:Show()
+    end
+    for i = #(members or {}) + 1, #faces do faces[i]:Hide() end
+end
+
+-- The Real of a row today (owner, 2026-12-01): the coin bright while it can still be looted,
+-- dim with a tick once it was; a row of several Reals adds how many are left.
+local function showReal(r, npcs)
+    local m = npcs and ns.RealMark and ns.RealMark(ns.selected, npcs) or nil
+    rawset(r.real, "mark", m)
+    r.real:SetShown(m ~= nil)
+    -- the level's line ends before the coin and its count
+    r.sub:SetPoint("RIGHT", r, "RIGHT", m and ((m.left > 0 and m.total > 1) and -52 or -28) or -6, 0)
+    if not m then return end
+    local taken = m.left == 0
+    if r.real.tex.SetDesaturated then r.real.tex:SetDesaturated(taken) end
+    r.real.tex:SetAlpha(taken and 0.5 or 1)
+    r.real.tick:SetShown(taken)
+    r.real.count:SetText((not taken and m.total > 1) and (m.left .. "/" .. m.total) or "")
+end
 local function fillBoss(r, item)
     local b = item.b
+    -- a group stands for the boss of it that is shown, else its first
+    local members = item.group
+    if members then
+        for _, m in ipairs(members) do if m.npc == ns.boss then b = m end end
+    end
     r.b = b
+    if rawget(r, "faces") or members then groupFaces(r, members) end
+    rawset(r, "first", members and members[1] or nil)
     local header = b == nil
     r.head:SetShown(header); r.note:SetShown(header)
+    r.flourish:SetShown(header and ns.IsBook())
+    r.band:SetShown(header and ns.IsBook())
     r.pic:SetShown(not header); r.num:SetShown(not header); r.name:SetShown(not header)
     r.sub:SetShown(not header); r.click:SetShown(not header)
     if header then
         r.done:Hide()
+        showReal(r, nil)
         r.head:SetText(S.Upper(item.text))
         r.head:SetTextColor(unpack(item.rare and S.WARN or S.GOLD_DIM))
         r.note:SetText(item.note or "")
+        -- a note that does not fit beside the head gives way: the head is never covered
+        local w, hw, nw = r:GetWidth() or 0, r.head:GetStringWidth() or 0, r.note:GetStringWidth() or 0
+        if w > 0 and hw + nw + 44 > w then r.note:SetText("") end
         r:SetSelected(false)
         return
     end
-    local icon = ns.selected and ns.BossIcon(ns.selected, b)
-    local portrait = not icon and b.display > 0 and SetPortraitTextureFromCreatureDisplayID
-    if icon then
-        r.pic.tex:SetTexture(icon)
-    elseif portrait then
-        r.pic.tex:SetTexture(nil)
-        portrait(r.pic.tex, b.display)
+    local pic = bossFace(r.pic, b)
+    -- the row's own parts keep to its top line when faces stand under them
+    r.pic:ClearAllPoints()
+    if members then r.pic:SetPoint("TOPLEFT", 6, -5) else r.pic:SetPoint("LEFT", 6, 0) end
+    -- the list tells this run only (owner, 2026-12-01): the lifetime kills are on the boss's page
+    local killed = b.run == true
+    local sub
+    if members then
+        -- the group's name, the levels of its bosses and how many of them were killed
+        local lo, hi, dead, sel = 0, 0, 0, false
+        for _, m in ipairs(members) do
+            if m.min > 0 and (lo == 0 or m.min < lo) then lo = m.min end
+            if m.max > hi then hi = m.max end
+            if m.run then dead = dead + 1 end
+            if m.npc == ns.boss then sel = true end
+        end
+        killed = dead == #members
+        r.name:SetText(ns.GroupName(members[1].group))
+        sub = S.Hex(bossColor({ min = lo, max = hi })) .. bossLevel({ min = lo, max = hi }) .. "|r"
+            .. S.DOT .. S.Hex(dead > 0 and S.TEXT or S.FAINT) .. dead .. "/" .. #members .. "|r"
+        local ids = {}
+        for _, m in ipairs(members) do ids[#ids + 1] = m.npc end
+        showReal(r, ids)
+        r:SetSelected(sel)
     else
-        r.pic.tex:SetTexture(nil)
+        r.name:SetText(b.name)
+        -- The level on its own line, so the name keeps the row's width.
+        sub = S.Hex(bossColor(b)) .. bossLevel(b) .. "|r"
+        if killed then sub = sub .. S.DOT .. S.Hex(S.FAINT) .. L.RUN_DEAD .. "|r" end
+        showReal(r, { b.npc })
+        if b.off then sub = sub .. S.DOT .. S.Hex(S.FAINT) .. ns.OffTag(b.off) .. "|r" end
+        r:SetSelected(b.npc == ns.boss)
     end
-    local killed = b.kills > 0
-    r.pic:SetGlow(b.rare and S.WARN or (killed and S.GOOD or S.RING))
-    r.done:SetShown(killed)
-    r.num:SetText((icon or portrait) and "" or (b.rare and "R" or tostring(b.n)))
+    r.pic:SetGlow(killed and S.FAINT or (b.rare and S.WARN or S.RING))
+    if r.pic.tex.SetDesaturated then r.pic.tex:SetDesaturated(killed) end
+    r.pic.tex:SetAlpha(killed and 0.45 or 1)
+    r.name:SetTextColor(unpack(killed and S.MUTED or S.TEXT))
+    r.done:SetShown(killed and not members)
+    r.num:SetText(pic and "" or (b.rare and "R" or (b.off and "Q") or tostring(b.n)))
     r.num:SetTextColor(unpack(b.rare and S.WARN or S.Accent()))
-    r.name:SetText(b.name)
-    -- The level on its own line, so the name keeps the row's width.
-    local sub = S.Hex(bossColor(b)) .. bossLevel(b) .. "|r"
-    if killed then sub = sub .. S.DOT .. S.Hex(S.GOOD) .. "x" .. b.kills .. "|r" end
     r.sub:SetText(sub)
-    r:SetSelected(b.npc == ns.boss)
 end
-local function bossHeight(item) return item.b and LOOT_ROW or HEAD_ROW end
+local function bossHeight(item) return item.group and (LOOT_ROW + FACE_ROW) or (item.b and LOOT_ROW or HEAD_ROW) end
 
 -- The rows of the boss list: the bosses under one header, or under their wings, in the order a
 -- group meets them; the rares under their own header at the end.
 local function bossItems(list)
-    local items, wings, wing, rares = {}, false, nil, false
-    for _, b in ipairs(list) do if not b.rare and b.wing ~= "" then wings = true end end
+    local items, wings, wing, rares, groups = {}, false, nil, false, {}
+    -- wing headers only while the list holds more than one wing (a wing shown alone has none)
+    local first
     for _, b in ipairs(list) do
-        if b.rare then
+        if not b.rare and not b.off and b.wing ~= "" then
+            first = first or b.wing
+            if b.wing ~= first then wings = true end
+        end
+    end
+    local offs = false
+    for _, b in ipairs(list) do
+        if b.off then
+            if not offs then
+                offs = true
+                items[#items + 1] = { header = true, text = L.OFF_HEAD, note = L.OFF_NOTE }
+            end
+        elseif b.rare then
             if not rares then
                 rares = true
                 items[#items + 1] = { header = true, rare = true, text = L.RARE, note = L.RARE_NOTE }
@@ -955,7 +1188,16 @@ local function bossItems(list)
             local walk = ns.Data and ns.Data.walk and ns.Data.walk[ns.selected]
             items[1] = { header = true, text = L.TAB_BOSSES, note = walk and L.IN_ORDER or nil }
         end
-        items[#items + 1] = { b = b }
+        -- the bosses of a group share one row: the first of them, with all as its faces
+        local g = b.group and not b.rare and not b.off and b.group
+        if g and groups[g] then
+            table.insert(groups[g], b)
+        elseif g then
+            groups[g] = { b }
+            items[#items + 1] = { b = b, group = groups[g] }
+        else
+            items[#items + 1] = { b = b }
+        end
     end
     return items
 end
@@ -991,6 +1233,10 @@ local function showNote(p, b)
     p.noteKey = "n" .. b.npc
 end
 
+-- The dungeon's picture behind a boss's model: how dark the veil over it is, and the share of
+-- the picture's width the upright holder shows.
+ns.MODEL_VEIL = 0.55
+ns.MODEL_CUT = 0.42
 -- The boss page: the model, name, kills, abilities and note on top, the loot under it.
 local function fillBossPage()
     local list = bossCache
@@ -1010,14 +1256,35 @@ local function fillBossPage()
         if p.model.ClearModel then p.model:ClearModel() end
         if want > 0 then
             p.model:SetDisplayInfo(want)
+            p.model.facing, p.model.zoom = 0, 1
             if p.model.SetFacing then p.model:SetFacing(0) end
+            if p.model.SetCamDistanceScale then p.model:SetCamDistanceScale(1) end
         end
     end
+    -- the dungeon's picture behind the model, its middle cut to the holder's shape
+    if p.backKey ~= ns.selected then
+        p.backKey = ns.selected
+        local ok = false
+        for _, pic in ipairs(ns.Banners(ns.selected, 2)) do
+            if p.back:SetTexture(pic[1]) ~= false then
+                local c = pic[2]
+                local mid, half = (c[1] + c[2]) / 2, (c[2] - c[1]) * ns.MODEL_CUT / 2
+                p.back:SetTexCoord(mid - half, mid + half, c[3], c[4])
+                ok = true
+                break
+            end
+        end
+        p.back:SetShown(ok)
+        p.veil:SetShown(ok)
+    end
+    p.stamp:SetShown(b.run == true)
+    p.stamp.text:SetText(S.Upper(L.RUN_DEAD))
     p.name:SetText(b.name)
     p.name:SetTextColor(unpack(b.rare and S.WARN or S.TEXT))
     local parts = { S.Hex(bossColor(b)) .. L.LEVEL:format(bossLevel(b)) .. "|r" }
     if b.tag ~= "" then parts[#parts + 1] = b.tag end
     if b.rare then parts[#parts + 1] = L.RARE
+    elseif b.off then parts[#parts + 1] = ns.OffTag(b.off)
     elseif b.of then parts[#parts + 1] = L.BOSS_N:format(b.n, b.of) end
     p.sub:SetText(table.concat(parts, S.DOT))
     -- Kills: the count, and how far the player's own drop chances are (ns.OWN_AFTER kills).
@@ -1067,7 +1334,8 @@ local function fillLootPage()
         local g = l.zone and "mobs" or l.npc
         if filter ~= "mobs" and g ~= group then
             group = g
-            local head = l.zone and L.MOBS or (l.rare and (L.RARE .. S.DOT .. l.boss)) or (l.bossN .. S.DOT .. l.boss)
+            local head = l.zone and L.MOBS or (l.rare and (L.RARE .. S.DOT .. l.boss))
+        or (l.off and (ns.OffTag(l.off) .. S.DOT .. l.boss)) or (l.bossN .. S.DOT .. l.boss)
             items[#items + 1] = { header = true, text = head }
         end
         items[#items + 1] = { loot = l }
@@ -1081,6 +1349,7 @@ end
 
 local fillChainPage
 function ns.Refresh()
+    if wm.on and fillMapPage then fillMapPage() end
     if not frame or not frame:IsShown() then return end
     local level = UnitLevel("player") or 1
     ns.level = level
@@ -1105,11 +1374,17 @@ function ns.Refresh()
     for _, d in ipairs(all) do if d.key == ns.selected then current = d end end
     -- The bosses and their loot only for the pages that show them (big dungeons have hundreds of items).
     bossCache = tabs.selected == 1 and ns.Bosses(ns.selected) or {}
-    if settings then for _, x in ipairs(settings) do x.row:SetChecked(x.get()) end end
+    if settings then
+        for _, x in ipairs(settings) do
+            x.row:SetChecked(x.get())
+            if x.dim then x.dim() end
+        end
+    end
     local tab = tabs.selected
-    head:SetShown(tab ~= 5)
-    if tab == 5 then return end
+    head:SetShown(tab ~= 6)
+    if tab == 6 then return end
     fillHead(current, level)
+    if tab == 5 then return fillMapPage() end
     if tab == 4 then return fillChainPage(level) end
     if tab == 1 then return fillBossPage() end
     if tab == 2 then return fillLootPage() end
@@ -1163,8 +1438,8 @@ local TIP_ICON, TIP_LINE, OBJ_ROW, BOSS_ROW, BOSS_MAX = "Interface\\FriendsFrame
 local LABEL_Y = 4 -- a stage's label below its top, so its Done/Now tag is not cut
 -- A row of the page's list of the dungeon's other quests, and the game's quest mark per group.
 local OTHER_ROW = 26
-local OTHER_MARK = { log = "Interface\\GossipFrame\\IncompleteQuestIcon", take = "Interface\\GossipFrame\\AvailableQuestIcon",
-                     later = "Interface\\GossipFrame\\AvailableQuestIcon", hidden = "Interface\\GossipFrame\\AvailableQuestIcon",
+local OTHER_MARK = { log = ns.QUEST_ART.log, take = ns.QUEST_ART.take,
+                     later = ns.QUEST_ART.take, hidden = ns.QUEST_ART.take,
                      done = "Interface\\RaidFrame\\ReadyCheck-Ready" }
 local STAGE_ICONS = { take = TI .. "INV_Misc_Note_01", turnin = TI .. "INV_Misc_Ribbon_01" }
 local SIDE_TEXT = { A = "FACTION_A", H = "FACTION_H" }
@@ -1851,7 +2126,7 @@ function ns.FillDetail(level)
             elseif portrait then r.pic.tex:SetTexture(nil); portrait(r.pic.tex, bo.display)
             else r.pic.tex:SetTexture(nil) end
             r.num:SetText((icon or portrait) and "" or tostring(bo.n))
-            local level = bo.min <= 0 and "??" or (bo.min == bo.max and tostring(bo.min) or (bo.min .. "-" .. bo.max))
+            local level = bo.min <= 0 and SKULL_TAG or (bo.min == bo.max and tostring(bo.min) or (bo.min .. "-" .. bo.max))
             local color = bo.min <= 0 and S.BAD or ns.DiffColor(ns.Difficulty(bo.max, ns.level or 1))
             r.name:SetText(bo.name)
             r.sub:SetText(S.Hex(color) .. level .. "|r" .. (bo.rare and "" or (S.DOT .. L.BOSS_N:format(bo.n, bo.of))))
@@ -1963,6 +2238,7 @@ function ns.FillDetail(level)
     if not d.note:HasFocus() then d.note:SetText(ns.Note("q" .. q.id)) end
 end
 
+local SUB_INDENT = 38 -- a setting under another one starts where that one's text starts
 local function buildSettings(parent)
     -- It scrolls: long texts in some languages take two lines and the hub may be short.
     local page = S.ScrollPage(parent, S.WIDE_W - 2 * S.PAD)
@@ -1971,14 +2247,41 @@ local function buildSettings(parent)
     for _, o in ipairs({ { "warnEnter", L.OPT_ENTER, L.OPT_ENTER_D }, { "remind", L.OPT_REMIND, L.OPT_REMIND_D },
                          { "wishAlert", L.OPT_WISH, L.OPT_WISH_D }, { "learn", L.OPT_LEARN, L.OPT_LEARN_D },
                          { "keys", L.OPT_KEYS, L.OPT_KEYS_D }, { "tomtom", L.OPT_TOMTOM, L.OPT_TOMTOM_D },
-                         { "hideLater", L.OPT_LATER, L.OPT_LATER_D } }) do
+                         { "hideLater", L.OPT_LATER, L.OPT_LATER_D }, { "arrow", L.OPT_ARROW, L.OPT_ARROW_D },
+                         { "worldMap", L.OPT_WORLDMAP, L.OPT_WORLDMAP_D },
+                         { "runTracker", L.OPT_RUN, L.OPT_RUN_D },
+                         { "runRares", L.OPT_RUN_RARES, L.OPT_RUN_RARES_D, under = "runTracker" } }) do
         local key = o[1]
-        sw[#sw + 1] = { o[2], o[3], function() return ns.Get(key) end, function(v) ns.Set(key, v) end,
-                        icon = ns.OPT_ICON[key] }
+        sw[#sw + 1] = { o[2], o[3], function() return ns.Get(key) end, function(v)
+            ns.Set(key, v)
+            if key == "worldMap" and v then ns.HookWorldMap() end
+            if key == "runTracker" and settings then
+                for _, x in ipairs(settings) do if x.under then x.dim() end end
+            end
+        end, icon = ns.OPT_ICON[key], under = o.under }
     end
     local card, h = S.SettingsCard(inner, L.SET_SWITCHES, sw)
     settings = {}
-    for i, row in ipairs(card.rows) do settings[#settings + 1] = { row = row, get = sw[i][3] } end
+    for i, row in ipairs(card.rows) do
+        local x = { row = row, get = sw[i][3], under = sw[i].under }
+        if x.under then
+            -- a setting under another one: indented, and dim with its switch off while that one is off
+            if row.icon then
+                row.icon:ClearAllPoints()
+                row.icon:SetPoint("LEFT", SUB_INDENT, 0)
+            end
+            row.label:ClearAllPoints()
+            row.label:SetPoint("TOPLEFT", SUB_INDENT + 38, -9)
+            row.label:SetPoint("TOPRIGHT", -56, -9)
+            function x.dim()
+                local on = ns.Get(x.under) == true
+                row.switch:SetEnabled(on)
+                row:SetAlpha(on and 1 or 0.45)
+            end
+            x.dim()
+        end
+        settings[#settings + 1] = x
+    end
     card:SetPoint("TOPLEFT")
     card:SetPoint("TOPRIGHT")
     card:SetHeight(h)
@@ -1995,8 +2298,8 @@ end
 local chainPage
 local PILL_H, PILL_GAP, LANE_PAD, BRANCH_IN, PILL_MAX = 28, 22, 8, 26, 250
 local STEP_MARK = {
-    done = "Interface\\RaidFrame\\ReadyCheck-Ready", ready = "Interface\\GossipFrame\\ActiveQuestIcon",
-    now = "Interface\\GossipFrame\\IncompleteQuestIcon", take = "Interface\\GossipFrame\\AvailableQuestIcon",
+    done = "Interface\\RaidFrame\\ReadyCheck-Ready", ready = ns.QUEST_ART.ready,
+    now = ns.QUEST_ART.log, take = ns.QUEST_ART.take,
 }
 local STEP_WORD = { done = "Q_DONE", ready = "TR_READY", now = "Q_LOG", take = "Q_TAKE", later = "Q_LATER" }
 local function stepColor(state)
@@ -2177,14 +2480,1183 @@ function fillChainPage(level)
     p.page:SetContent(y)
 end
 
+-- The Map tab: the dungeon's floor drawn as a parchment map (Maps/<KEY><floor>.tga) with no
+-- route on it (owner's request of 2026-12-01), the bosses as their pictures in a ring of their
+-- state (ns.MapView) and, on a map of several floors, a green crosshair where the player came
+-- onto the floor (ns.MapCameFrom). The map takes the whole card; over its
+-- bottom edge lies the boss strip, the faces of the bosses in run order, a pill per floor
+-- (owner's pick of 2026-11-29). A first click on a face or a pin shows that boss closer
+-- (ns.MapCamera with a focus), a second one opens its page (ns.MapClick).
+local MAP_DIR = "Interface\\AddOns\\Gulli-DungeonPrep\\Maps\\"
+local MAP_EDGE = 8 -- New run and Whole floor lie on the map, this far in from its corners
+local MAP_PIN, MAP_PIN_NEXT, MAP_PIN_SIDE, MAP_LINK = 26, 32, 20, 24
+local MAP_LABEL_INK = { 0.93, 0.84, 0.64 }
+local MAP_SHEET_TILE = 256 -- Maps/Sheet's size; it grows with the picture, so its grain matches
+local CASING = { 0.09, 0.06, 0.03, 0.85 }
+-- The ring of a pin or a face by state: killed green, the next one blue, later ones pale,
+-- rare grey; the picked one gets a gold ring round it.
+local PIN_RING = {
+    done = { 0.36, 0.78, 0.40, 1 },
+    next = { 0.38, 0.74, 1.00, 1 },
+    ahead = { 0.86, 0.80, 0.66, 0.75 },
+    skip = { 0.50, 0.47, 0.44, 0.8 },
+    side = { 0.60, 0.57, 0.52, 0.85 },
+}
+local PICKED = { S.GOLD[1], S.GOLD[2], S.GOLD[3], 1 }
+local MAP_STATE_TEXT = { done = "MAP_DONE", skip = "MAP_SKIP", next = "MAP_NEXT", ahead = "MAP_AHEAD", side = "MAP_SIDE" }
+local mapPage
+-- The dungeon the map shows: the one the world map shows it for, else the journal's.
+function wm.mapKey() return wm.on and wm.on.key or ns.selected end
+-- A click on the map redraws only the map while it lies in the world map.
+function wm.redraw()
+    if wm.on then return fillMapPage() end
+    ns.Refresh()
+end
+local placeCanvas -- below: moves the map under a camera
+
+local function mapDot(canvas, x, y, size, c, sub)
+    canvas.dotsUsed = canvas.dotsUsed + 1
+    local d = canvas.dots[canvas.dotsUsed]
+    if not d then
+        d = canvas:CreateTexture(nil, "ARTWORK")
+        d:SetTexture(S.ROUND)
+        canvas.dots[canvas.dotsUsed] = d
+    end
+    if d.SetDrawLayer then d:SetDrawLayer("ARTWORK", sub) end
+    d:SetSize(size, size)
+    d:SetVertexColor(c[1], c[2], c[3], c[4])
+    d:ClearAllPoints()
+    d:SetPoint("CENTER", canvas, "TOPLEFT", x, -y)
+    d:Show()
+end
+
+-- The colours of the bosses' fight zones (ns.MAP_ZONES).
+local MAP_ZONE_INK = {
+    fire = { 0.86, 0.26, 0.18 },
+    arcane = { 0.66, 0.38, 0.92 },
+}
+
+-- What a stop of the map is called: a group that is one stop of the run by the group's name.
+local function stopName(b)
+    if b and b.group and b.group.one then return ns.GroupName(b.group) end
+    return b and b.name or "?"
+end
+
+local function mapTip(self)
+    local s, b = self.stop, self.boss
+    if not s then return end
+    GameTooltip:SetOwner(self, self.tipAnchor or "ANCHOR_RIGHT")
+    GameTooltip:AddLine(stopName(b), S.GOLD[1], S.GOLD[2], S.GOLD[3])
+    if b and b.tag ~= "" then GameTooltip:AddLine(b.tag, S.MUTED[1], S.MUTED[2], S.MUTED[3]) end
+    if b then
+        local lv = b.min <= 0 and SKULL_TAG or (b.min == b.max and tostring(b.min) or (b.min .. "-" .. b.max))
+        local line = L.LEVEL:format(lv)
+        if s.n and b.of then line = line .. S.DOT .. L.BOSS_N:format(s.n, b.of) end
+        GameTooltip:AddLine(line, S.TEXT[1], S.TEXT[2], S.TEXT[3])
+    end
+    local st = MAP_STATE_TEXT[s.state]
+    local sc = s.state == "done" and S.GOOD or (s.state == "skip" and S.FAINT or S.MUTED)
+    if st then GameTooltip:AddLine(L[st], sc[1], sc[2], sc[3]) end
+    if b and #b.spells > 0 then
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine(L.ABILITIES, S.GOLD_DIM[1], S.GOLD_DIM[2], S.GOLD_DIM[3])
+        for i = 1, math.min(4, #b.spells) do
+            GameTooltip:AddLine(b.spells[i].name, S.TEXT[1], S.TEXT[2], S.TEXT[3])
+        end
+    end
+    if b and #b.loot > 0 then
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine(L.TAB_LOOT, S.GOLD_DIM[1], S.GOLD_DIM[2], S.GOLD_DIM[3])
+        for i = 1, math.min(4, #b.loot) do
+            local l = b.loot[i]
+            local name = l.name and (S.QualityHex(l.quality) .. l.name .. "|r") or "..."
+            if (l.pct or 0) > 0 then
+                GameTooltip:AddDoubleLine(name, l.pct .. "%", 1, 1, 1, S.FAINT[1], S.FAINT[2], S.FAINT[3])
+            else
+                GameTooltip:AddLine(name)
+            end
+        end
+    end
+    GameTooltip:AddLine(" ")
+    GameTooltip:AddLine(ns.mapSel == s.npc and L.MAP_OPEN or L.MAP_SHOW, S.FAINT[1], S.FAINT[2], S.FAINT[3])
+    GameTooltip:Show()
+end
+
+-- A way to another floor (the stairs at the end of a floor, the way back up at the start of
+-- the next) and the entrance: a round icon alone, its words only in its tooltip (owner's
+-- request of 2026-11-28). A click on a way shows that floor.
+-- The floor numbers are pictures (owner's request of 2026-12-01): carved gold digits with
+-- serpent knotwork, Art/Digits.tga, ten cells of `ns.DIGIT_ART.cell` in a row, cut by
+-- tools/dungeonprep/digits.py (which prints ns.DIGIT_W, each digit's width per its height).
+ns.DIGIT_ART = { path = "Interface\\AddOns\\Gulli-DungeonPrep\\Art\\Digits", cell = 200, w = 2048, h = 256 }
+ns.DIGIT_W = { 0.762, 0.547, 0.688, 0.672, 0.750, 0.676, 0.719, 0.699, 0.719, 0.703 }
+
+-- A row of digit pictures on `parent`; :Set(number, height) lays them out round its centre and
+-- gives back the width they take.
+local function newDigits(parent, layer)
+    local row = { tex = {}, parent = parent, layer = layer or "OVERLAY" }
+    function row:Set(number, height, dim)
+        local text = tostring(number or "")
+        local total, gap = 0, -height * 0.06
+        for i = 1, #text do
+            local d = tonumber(text:sub(i, i)) or 0
+            total = total + (ns.DIGIT_W[d + 1] or 0.7) * height + (i > 1 and gap or 0)
+        end
+        local x = -total / 2
+        for i = 1, math.max(#text, #self.tex) do
+            local t = self.tex[i]
+            if i <= #text then
+                if not t then
+                    t = self.parent:CreateTexture(nil, self.layer)
+                    t:SetTexture(ns.DIGIT_ART.path)
+                    self.tex[i] = t
+                end
+                local d = tonumber(text:sub(i, i)) or 0
+                local w = (ns.DIGIT_W[d + 1] or 0.7) * height
+                local A = ns.DIGIT_ART
+                local px = (ns.DIGIT_W[d + 1] or 0.7) * A.h
+                local left = d * A.cell + (A.cell - px) / 2
+                t:SetTexCoord(left / A.w, (left + px) / A.w, 0, 1)
+                t:SetSize(w, height)
+                t:ClearAllPoints()
+                t:SetPoint("LEFT", self.parent, "CENTER", x, 0)
+                t:SetVertexColor(dim and 0.62 or 1, dim and 0.62 or 1, dim and 0.62 or 1, 1)
+                t:Show()
+                x = x + w + gap
+            elseif t then
+                t:Hide()
+            end
+        end
+        return total
+    end
+    return row
+end
+ns.NewDigits = newDigits
+
+local LINK_ICON = { down = "Interface\\AddOns\\Gulli-DungeonPrep\\Art\\StairsDown",
+    up = "Interface\\AddOns\\Gulli-DungeonPrep\\Art\\StairsUp" } -- tools/dungeonprep/art.py
+local function mapLink(canvas)
+    local b = CreateFrame("Button", nil, canvas)
+    b:SetSize(MAP_LINK, MAP_LINK)
+    b:SetFrameLevel((tonumber(canvas:GetFrameLevel()) or 1) + 6)
+    b.icon = S.IconBox(b, MAP_LINK)
+    b.icon:SetPoint("CENTER")
+    b:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine(self.tip or "", S.GOLD[1], S.GOLD[2], S.GOLD[3])
+        if self.floor then GameTooltip:AddLine(L.MAP_GO_FLOOR, S.FAINT[1], S.FAINT[2], S.FAINT[3]) end
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    b:SetScript("OnClick", function(self)
+        if not self.floor then return end
+        GameTooltip:Hide()
+        ns.MapGoFloor(self.floor)
+        wm.redraw()
+    end)
+    return b
+end
+
+-- A way's icon at x, y: under the floor tabs or New run it moves down, out from under them.
+-- Its place joins `taken`. Returns the y it stands at.
+local function placeLink(x, y, taken)
+    local r, gap = MAP_LINK / 2, 4
+    local icon = { x - r, y - r, x + r, y + r }
+    for _ = 1, 4 do
+        local moved = false
+        for _, t in ipairs(taken) do
+            if (t.fixed or t.pin) and icon[3] > t[1] and icon[1] < t[3] and icon[4] > t[2] and icon[2] < t[4] then
+                if t.pin then
+                    -- a boss stands on the way's end: the icon steps aside, never over the boss
+                    if x < (t[1] + t[3]) / 2 then x = t[1] - r - gap else x = t[3] + r + gap end
+                else
+                    y = t[4] + r + gap
+                end
+                icon = { x - r, y - r, x + r, y + r }
+                moved = true
+            end
+        end
+        if not moved then break end
+    end
+    taken[#taken + 1] = icon
+    return y, x
+end
+ns.MapPlaceLink = placeLink
+
+-- Where the player came onto this floor (owner's request of 2026-12-01): a green dot in a ring
+-- with a crosshair, in place of that way's icon. A click shows the floor it came from.
+local CAME = S.GOOD
+-- The entrance gets a bigger one (`big`), on every map, also of one floor (owner's request of
+-- 2026-12-01: "you enter here" in place of the entrance's icon).
+local function cameMark(canvas, big)
+    local k = big and 1.5 or 1
+    local b = CreateFrame("Button", nil, canvas)
+    b:SetSize((MAP_LINK + 10) * k, (MAP_LINK + 10) * k)
+    b:SetFrameLevel((tonumber(canvas:GetFrameLevel()) or 1) + 7)
+    local disc = S.Circle(b, (MAP_LINK + 6) * k, { CAME[1], CAME[2], CAME[3], 0.25 }, "BACKGROUND", 1)
+    disc:SetPoint("CENTER")
+    local ring = S.Circle(b, (MAP_LINK - 4) * k, CAME, "BORDER", 1)
+    ring:SetPoint("CENTER")
+    local hole = S.Circle(b, (MAP_LINK - 4) * k - 4, CASING, "BORDER", 2)
+    hole:SetPoint("CENTER")
+    local dot = S.Circle(b, 8 * k, CAME, "ARTWORK", 1)
+    dot:SetPoint("CENTER")
+    -- the crosshair: four short strokes through the ring
+    local r, len = (MAP_LINK - 4) * k / 2, 7 * k
+    for _, d in ipairs({ { 0, 1 }, { 0, -1 }, { 1, 0 }, { -1, 0 } }) do
+        local t = b:CreateTexture(nil, "ARTWORK", nil, 2)
+        t:SetColorTexture(CAME[1], CAME[2], CAME[3], 1)
+        if d[1] == 0 then t:SetSize(2, len) else t:SetSize(len, 2) end
+        t:SetPoint("CENTER", b, "CENTER", d[1] * (r + 1), d[2] * (r + 1))
+    end
+    b:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine(self.tip or "", CAME[1], CAME[2], CAME[3])
+        if self.floor then GameTooltip:AddLine(L.MAP_GO_FLOOR, S.FAINT[1], S.FAINT[2], S.FAINT[3]) end
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    b:SetScript("OnClick", function(self)
+        if not self.floor then return end
+        GameTooltip:Hide()
+        ns.MapGoFloor(self.floor)
+        wm.redraw()
+    end)
+    return b
+end
+
+-- The player on the map (Locate.lua): the gold arrow turned by the facing, or a gold dot while
+-- the facing is not known.
+local ME_ART = "Interface\\AddOns\\Gulli-DungeonPrep\\Art\\Me" -- tools/dungeonprep/art.py
+local function meMark(canvas)
+    local b = CreateFrame("Button", nil, canvas)
+    b:SetSize(30, 30)
+    b:SetFrameLevel((tonumber(canvas:GetFrameLevel()) or 1) + 9)
+    b.arrow = b:CreateTexture(nil, "OVERLAY")
+    b.arrow:SetTexture(ME_ART)
+    b.arrow:SetSize(30, 30)
+    b.arrow:SetPoint("CENTER")
+    b.dot = S.Circle(b, 14, S.GOLD, "OVERLAY", 1)
+    b.dot:SetPoint("CENTER")
+    b.casing = S.Circle(b, 18, CASING, "ARTWORK", 1)
+    b.casing:SetPoint("CENTER")
+    b:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine(L.MAP_YOU, S.GOLD[1], S.GOLD[2], S.GOLD[3])
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    b:Hide()
+    return b
+end
+
+local function fillLink(b, x, y, icon, text, floor, ring, taken)
+    b.floor = floor
+    b.tip = text
+    b.icon:SetIcon(icon)
+    b.icon:SetGlow(ring)
+    y, x = placeLink(x, y, taken)
+    b:ClearAllPoints()
+    b:SetPoint("CENTER", b:GetParent(), "TOPLEFT", x, -y)
+    b:Show()
+end
+
+
+local function ringOf(s)
+    return PIN_RING[s.kind ~= "boss" and s.state ~= "done" and "side" or s.state] or PIN_RING.ahead
+end
+
+-- The boss's picture in an S.IconBox of `size`: the journal's, else its portrait, else the first
+-- letter of its name. Returns whether a picture shows.
+local function paintFace(box, letter, size, b, key, s)
+    box:SetSize(size, size)
+    box.ring:SetSize(size, size)
+    box.bg:SetSize(size - 2, size - 2)
+    box.tex:SetSize(size - 2, size - 2)
+    local icon = b and ns.BossIcon(key, b)
+    local portrait = not icon and b and (b.display or 0) > 0 and SetPortraitTextureFromCreatureDisplayID
+    if icon then
+        box.tex:SetTexture(icon)
+    elseif portrait then
+        box.tex:SetTexture(nil)
+        portrait(box.tex, b.display)
+    else
+        box.tex:SetTexture(nil)
+    end
+    local first = b and b.name and b.name:match("^[%z\1-\127\194-\244][\128-\191]*") or (s.n and tostring(s.n)) or "?"
+    letter:SetText((icon or portrait) and "" or first)
+    if box.tex.SetDesaturated then box.tex:SetDesaturated(s.state == "skip") end
+    box:SetGlow({ 0.12, 0.09, 0.06, 1 })
+    return (icon or portrait) and true or false
+end
+
+-- A boss picked on the map or in the strip: the first click shows it, the second opens its page.
+local function pickBoss(npc)
+    -- the release of a drag that began on a pin is no click
+    local t = mapPage and mapPage.dragEnd
+    if t and GetTime and GetTime() - t < 0.2 then return end
+    GameTooltip:Hide()
+    if ns.MapClick(ns.MapView(wm.mapKey()), npc) == "page" then
+        ns.mapSel = nil
+        ns.boss, ns.modelBoss = npc, npc
+        if wm.on then return ns.WorldMapToJournal() end
+        ns.ShowTab(1)
+    else
+        wm.redraw()
+    end
+end
+
+local function mapPin(canvas)
+    local pin = CreateFrame("Button", nil, canvas)
+    pin:SetFrameLevel((tonumber(canvas:GetFrameLevel()) or 1) + 4)
+    -- a drag that starts on a pin moves the map too
+    if pin.RegisterForDrag then pin:RegisterForDrag("LeftButton") end
+    pin:SetScript("OnDragStart", function() if mapPage.dragStart then mapPage.dragStart() end end)
+    pin:SetScript("OnDragStop", function() if mapPage.dragStop then mapPage.dragStop() end end)
+    -- the gold ring of the picked boss, and a light while the mouse is on its face
+    pin.focus = S.Circle(pin, MAP_PIN + 22, { 1, 0.95, 0.80, 0.30 }, "BACKGROUND", -8)
+    pin.focus:SetPoint("CENTER")
+    pin.focus:Hide()
+    pin.sel = S.Circle(pin, MAP_PIN + 14, PICKED, "BACKGROUND", -8)
+    pin.sel:SetPoint("CENTER")
+    pin.sel:Hide()
+    pin.casing = S.Circle(pin, MAP_PIN + 9, CASING, "BACKGROUND", -7)
+    pin.casing:SetPoint("CENTER")
+    pin.halo = S.Circle(pin, MAP_PIN + 6, PIN_RING.ahead, "BACKGROUND", -6)
+    pin.halo:SetPoint("CENTER")
+    pin.icon = S.IconBox(pin, MAP_PIN)
+    pin.icon:SetPoint("CENTER")
+    -- on the icon's own frame, which lies over the pin's textures
+    pin.done = pin.icon:CreateTexture(nil, "OVERLAY")
+    pin.done:SetSize(16, 16)
+    pin.done:SetPoint("BOTTOMRIGHT", pin, "BOTTOMRIGHT", 5, -5)
+    pin.done:SetTexture(ICON_OK)
+    pin.num = S.Text(pin.icon, 13, nil, nil, "bold")
+    pin.num:SetPoint("CENTER", pin, "CENTER")
+    -- the boss's place in the order, a small disc at the top right
+    pin.badge = CreateFrame("Frame", nil, pin)
+    pin.badge:SetSize(16, 16)
+    pin.badge:SetPoint("CENTER", pin, "TOPRIGHT", -1, -1)
+    pin.badge:SetFrameLevel((tonumber(pin:GetFrameLevel()) or 1) + 3)
+    pin.badge.ring = S.Circle(pin.badge, 16, PIN_RING.ahead, "BACKGROUND", 1)
+    pin.badge.ring:SetPoint("CENTER")
+    pin.badge.fill = S.Circle(pin.badge, 14, S.SOLID, "BACKGROUND", 2)
+    pin.badge.fill:SetPoint("CENTER")
+    pin.badge.text = S.Text(pin.badge, 12, S.TEXT, nil, "bold")
+    pin.badge.text:SetPoint("CENTER", 0, 0)
+    pin:SetScript("OnEnter", mapTip)
+    pin:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    pin:SetScript("OnClick", function(self) if self.stop then pickBoss(self.stop.npc) end end)
+    return pin
+end
+
+local function fillPin(pin, s, b, key)
+    pin.stop, pin.boss = s, b
+    local size = s.kind ~= "boss" and MAP_PIN_SIDE or (s.state == "next" and MAP_PIN_NEXT or MAP_PIN)
+    pin:SetSize(size, size)
+    local ring = ringOf(s)
+    local thick = s.state == "next" and 4 or 3
+    pin.halo:SetSize(size + thick * 2, size + thick * 2)
+    pin.halo:SetVertexColor(ring[1], ring[2], ring[3], ring[4])
+    pin.casing:SetSize(size + thick * 2 + 3, size + thick * 2 + 3)
+    pin.focus:SetSize(size + 22, size + 22)
+    pin.sel:SetSize(size + thick * 2 + 9, size + thick * 2 + 9)
+    pin.sel:SetShown(ns.mapSel == s.npc)
+    local pic = paintFace(pin.icon, pin.num, size, b, key, s)
+    local dim = s.state == "skip" or (s.kind ~= "boss" and s.state ~= "done")
+    pin:SetAlpha(dim and 0.85 or 1)
+    pin.done:SetShown(s.state == "done")
+    pin.badge:SetShown(s.kind == "boss" and s.n ~= nil and pic)
+    if s.n then
+        pin.badge.text:SetText(tostring(s.n))
+        pin.badge.ring:SetVertexColor(ring[1], ring[2], ring[3], 1)
+    end
+    pin:Show()
+end
+
+local function pinFocus(pin, on)
+    if pin and pin.focus then pin.focus:SetShown(on) end
+end
+
+-- The boss strip: a pill per floor (ns.MapStrip), its tab first (a click shows that floor
+-- whole), then the faces. A face's ring is its state, never colour alone: killed has a check,
+-- the next one is bigger, rares and optional bosses smaller and grey; the picked one has a
+-- gold ring. Over the picked face (else the next boss) stands its name.
+local function stripFace(row)
+    local b = CreateFrame("Button", nil, row)
+    b.sel = S.Circle(b, 52, PICKED, "BACKGROUND", -8)
+    b.sel:SetPoint("CENTER")
+    b.casing = S.Circle(b, 46, CASING, "BACKGROUND", -7)
+    b.casing:SetPoint("CENTER")
+    b.halo = S.Circle(b, 44, PIN_RING.ahead, "BACKGROUND", -6)
+    b.halo:SetPoint("CENTER")
+    b.icon = S.IconBox(b, 34)
+    b.icon:SetPoint("CENTER")
+    b.done = b.icon:CreateTexture(nil, "OVERLAY")
+    b.done:SetSize(16, 16)
+    b.done:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 4, -4)
+    b.done:SetTexture(ICON_OK)
+    b.letter = S.Text(b.icon, 14, S.TEXT, nil, "bold")
+    b.letter:SetPoint("CENTER", b, "CENTER")
+    b.tipAnchor = "ANCHOR_TOP"
+    b:SetScript("OnEnter", function(self)
+        pinFocus(self.pin, true)
+        mapTip(self)
+    end)
+    b:SetScript("OnLeave", function(self)
+        pinFocus(self.pin, false)
+        GameTooltip:Hide()
+    end)
+    b:SetScript("OnClick", function(self) if self.stop then pickBoss(self.stop.npc) end end)
+    return b
+end
+
+local function fillFace(f, face, b, key)
+    local s = face.stop
+    f.stop, f.boss = s, b
+    local size = face.size
+    f:SetSize(size, size)
+    local ring = ringOf(s)
+    local thick = s.state == "next" and 4 or 3
+    f.halo:SetSize(size + thick * 2, size + thick * 2)
+    f.halo:SetVertexColor(ring[1], ring[2], ring[3], ring[4])
+    f.casing:SetSize(size + thick * 2 + 3, size + thick * 2 + 3)
+    f.sel:SetSize(size + thick * 2 + 9, size + thick * 2 + 9)
+    f.sel:SetShown(ns.mapSel == s.npc)
+    paintFace(f.icon, f.letter, size, b, key, s)
+    f.done:SetShown(s.state == "done")
+    f:SetAlpha((s.state == "skip" or (s.kind ~= "boss" and s.state ~= "done")) and 0.8 or 1)
+    f:Show()
+end
+
+local function stripPill(row)
+    local g = CreateFrame("Frame", nil, row)
+    S.Box(g, { S.SOLID[1], S.SOLID[2], S.SOLID[3], 0.94 }, S.EDGE, 14)
+    g.line = g:CreateTexture(nil, "BORDER")
+    g.line:SetColorTexture(S.FAINT[1], S.FAINT[2], S.FAINT[3], 0.5)
+    g.line:SetHeight(2)
+    g.tab = CreateFrame("Button", nil, g)
+    g.tab.hl = CreateFrame("Frame", nil, g.tab)
+    g.tab.hl:SetAllPoints()
+    S.Box(g.tab.hl, { S.FILL[1], S.FILL[2], S.FILL[3], 0.55 }, S.CLEAR, 10)
+    -- The floor is only its number, big (owner's request of 2026-12-01: no word "floor").
+    g.tab.digits = newDigits(g.tab)
+    g.count = S.Text(g, 12, S.MUTED, nil, "bold")
+    g.check = g:CreateTexture(nil, "OVERLAY")
+    g.check:SetSize(18, 18)
+    g.check:SetTexture(ICON_OK)
+    g.tab:SetScript("OnClick", function(self)
+        GameTooltip:Hide()
+        ns.MapShowFloor(self.floor)
+        wm.redraw()
+    end)
+    g.tab:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine(self.name or "", S.GOLD[1], S.GOLD[2], S.GOLD[3])
+        if self.bosses > 0 then
+            GameTooltip:AddLine(L.MAP_KILLED:format(self.killed, self.bosses), S.TEXT[1], S.TEXT[2], S.TEXT[3])
+        end
+        GameTooltip:AddLine(L.MAP_GO_FLOOR, S.FAINT[1], S.FAINT[2], S.FAINT[3])
+        GameTooltip:Show()
+    end)
+    g.tab:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return g
+end
+
+local function placeRow(p)
+    local row = p.strip.row
+    row:ClearAllPoints()
+    row:SetPoint("TOPLEFT", p.strip, "TOPLEFT", -(p.stripOff or 0), 0)
+    local max = math.max(0, (p.stripW or 0) - (p.stripRoom or 0))
+    p.stripL:SetShown(max > 0 and (p.stripOff or 0) > 0)
+    p.stripR:SetShown(max > 0 and (p.stripOff or 0) < max)
+end
+
+local function scrollStrip(p, by)
+    p.stripOff = ns.MapStripOffset(p.stripW or 0, p.stripRoom or 0, nil, (p.stripOff or 0) + by)
+    placeRow(p)
+    if p.placeBubble then p.placeBubble() end
+end
+
+local function buildStrip(p, body)
+    local st = ns.STRIP
+    local strip = CreateFrame("Frame", nil, body)
+    strip:SetHeight(st.h)
+    strip:SetFrameLevel((tonumber(body:GetFrameLevel()) or 1) + 30)
+    if strip.SetClipsChildren then strip:SetClipsChildren(true) end
+    if strip.EnableMouseWheel then strip:EnableMouseWheel(true) end
+    strip:SetScript("OnMouseWheel", function(_, delta) scrollStrip(p, (delta or 0) > 0 and -80 or 80) end)
+    strip.row = CreateFrame("Frame", nil, strip)
+    strip.row:SetHeight(st.h)
+    strip.pills, strip.faces = {}, {}
+    p.strip = strip
+    local function arrow(text, by)
+        local a = S.Button(body, st.arrow, st.arrow)
+        a:SetText(text)
+        a:SetFrameLevel((tonumber(body:GetFrameLevel()) or 1) + 31)
+        a:SetScript("OnClick", function() scrollStrip(p, by) end)
+        a:Hide()
+        return a
+    end
+    p.stripL = arrow("\194\171", -160)
+    p.stripL:SetPoint("RIGHT", strip, "LEFT", -6, 0)
+    p.stripR = arrow("\194\187", 160)
+    p.stripR:SetPoint("LEFT", strip, "RIGHT", 6, 0)
+    -- the name over the picked face (else over the next boss)
+    local bub = CreateFrame("Frame", nil, body)
+    S.Box(bub, S.SOLID, S.EDGE, S.R_MD)
+    bub:SetFrameLevel((tonumber(body:GetFrameLevel()) or 1) + 32)
+    bub.name = S.Text(bub, 13, S.TEXT, nil, "bold")
+    bub.name:SetPoint("TOP", bub, "TOP", 0, -6)
+    bub.name:SetWordWrap(false)
+    bub.sub = S.Text(bub, 12, S.MUTED)
+    bub.sub:SetPoint("TOP", bub.name, "BOTTOM", 0, -2)
+    bub.sub:SetWordWrap(false)
+    bub:Hide()
+    p.bubble = bub
+end
+
+-- Lays the strip out for the floor shown; returns the face of each stop (to light its pin).
+local function fillStrip(p, view, floor, bosses, key, bw)
+    local st = ns.STRIP
+    local strip = p.strip
+    local room = math.max(120, bw - 24)
+    local groups, width = ns.MapStrip(view, floor, room)
+    if width > room then room = math.max(120, room - 2 * (st.arrow + 8)) end
+    local shown = math.min(width, room)
+    strip:SetWidth(shown)
+    strip:ClearAllPoints()
+    strip:SetPoint("BOTTOM", p.card.body, "BOTTOM", 0, 8)
+    strip.row:SetWidth(math.max(1, width))
+    p.stripW, p.stripRoom = width, room
+    -- keep the picked or next boss in view when the floor or the pick changes
+    local focusKey = tostring(key) .. ":" .. floor .. ":" .. tostring(ns.mapSel) .. ":" .. room
+    local at = ns.MapStripFocus(groups, floor, ns.mapSel)
+    if p.stripKey ~= focusKey then
+        p.stripKey = focusKey
+        p.stripOff = ns.MapStripOffset(width, room, at, 0)
+    else
+        p.stripOff = ns.MapStripOffset(width, room, nil, p.stripOff)
+    end
+    local nf, faceOf, bubbleFace = 0, {}, nil
+    for i, g in ipairs(groups) do
+        local pill = strip.pills[i] or stripPill(strip.row)
+        strip.pills[i] = pill
+        pill:ClearAllPoints()
+        pill:SetPoint("TOPLEFT", strip.row, "TOPLEFT", g.x, 0)
+        pill:SetSize(g.w, st.h)
+        local tab = pill.tab
+        tab.floor, tab.killed, tab.bosses, tab.name = g.floor, g.killed, g.bosses, ns.FloorName(view, g.floor)
+        tab:ClearAllPoints()
+        tab:SetPoint("TOPLEFT", pill, "TOPLEFT", st.pad, -6)
+        tab:SetSize(st.tab, st.h - 12)
+        tab.hl:SetShown(g.floor == floor)
+        -- the shown floor's digits bright, the others a little dimmer
+        tab.digits:Set(g.floor, st.h - 22, g.floor ~= floor)
+        pill.count:Hide(); pill.check:Hide()
+        if not g.open or (g.passed and #g.faces == 0) then
+            local all = g.passed or (g.bosses > 0 and g.killed == g.bosses)
+            local mid = st.pad + st.tab + st.count / 2
+            if all then
+                pill.check:ClearAllPoints()
+                pill.check:SetPoint("CENTER", pill, "LEFT", mid, 0)
+                pill.check:Show()
+            elseif g.bosses > 0 then
+                pill.count:ClearAllPoints()
+                pill.count:SetPoint("CENTER", pill, "LEFT", mid, 0)
+                pill.count:SetText(g.killed .. "/" .. g.bosses)
+                pill.count:Show()
+            end
+        end
+        local first, last = g.faces[1], g.faces[#g.faces]
+        if first and last ~= first then
+            pill.line:ClearAllPoints()
+            pill.line:SetPoint("LEFT", pill, "LEFT", first.x - g.x, 0)
+            pill.line:SetWidth(last.x - first.x)
+            pill.line:Show()
+        else
+            pill.line:Hide()
+        end
+        pill:Show()
+        for _, face in ipairs(g.faces) do
+            nf = nf + 1
+            local f = strip.faces[nf] or stripFace(strip.row)
+            strip.faces[nf] = f
+            f:SetFrameLevel((tonumber(pill:GetFrameLevel()) or 1) + 2)
+            f:ClearAllPoints()
+            f:SetPoint("CENTER", strip.row, "TOPLEFT", face.x, -st.h / 2)
+            fillFace(f, face, bosses[face.stop.npc], key)
+            faceOf[face.stop] = f
+            if ns.mapSel and face.stop.npc == ns.mapSel then
+                bubbleFace = { face = face, picked = true }
+            elseif not ns.mapSel and face.stop.state == "next" then
+                bubbleFace = { face = face }
+            end
+        end
+    end
+    for i = #groups + 1, #strip.pills do strip.pills[i]:Hide() end
+    for i = nf + 1, #strip.faces do strip.faces[i]:Hide() end
+    placeRow(p)
+    -- the name over its face, kept inside the card; hidden while that face is scrolled away
+    local bub = p.bubble
+    p.placeBubble = function()
+        local bf = bubbleFace
+        local x = bf and bf.face.x - (p.stripOff or 0)
+        if not bf or x < 0 or x > room then bub:Hide() return end
+        local b = bosses[bf.face.stop.npc]
+        bub.name:SetText(stopName(b))
+        bub.sub:SetText(bf.picked and L.MAP_AGAIN or L.MAP_NEXT_BOSS)
+        local bwid = math.max(tonumber((bub.name:GetStringWidth())) or 0, tonumber((bub.sub:GetStringWidth())) or 0) + 20
+        bub:SetSize(bwid, 40)
+        local left = (bw - shown) / 2 + x - bwid / 2
+        left = math.max(4, math.min(bw - bwid - 4, left))
+        bub:ClearAllPoints()
+        bub:SetPoint("BOTTOMLEFT", p.card.body, "BOTTOMLEFT", left, 8 + st.h + 6)
+        bub:Show()
+    end
+    p.placeBubble()
+    return faceOf
+end
+
+local function buildMapPage(parent)
+    local p = CreateFrame("Frame", nil, parent)
+    mapPage = p
+    p.empty = S.Empty(p)
+    p.empty:Set(L.MAP_NONE, L.MAP_NONE_D)
+    p.card = S.Card(p)
+    p.card:SetAllPoints()
+    local body = p.card.body
+    body:SetPoint("TOPLEFT", S.INSET, -S.INSET)
+    -- the map lies in a window of its own, so a closer map never spills over the card
+    local view = CreateFrame("Frame", nil, body)
+    view:SetAllPoints()
+    if view.SetClipsChildren then view:SetClipsChildren(true) end
+    -- round the picture the plain sheet goes on (Maps/Sheet, a tile of maps.py)
+    view.bg = view:CreateTexture(nil, "BACKGROUND")
+    view.bg:SetAllPoints()
+    view.bg:SetTexture(MAP_DIR .. "Sheet", "REPEAT", "REPEAT")
+    if view.bg.SetHorizTile then view.bg:SetHorizTile(true); view.bg:SetVertTile(true) end
+    p.view = view
+    -- the wheel brings the map closer round the cursor, a drag moves it (ns.MapZoomAt, ns.MapPan)
+    local function cursor()
+        if not GetCursorPosition then return end
+        local x, y = GetCursorPosition()
+        local sc = tonumber((view:GetEffectiveScale())) or 1
+        local l, t = tonumber((view:GetLeft())), tonumber((view:GetTop()))
+        if not (x and y and l and t) then return end
+        return x / sc - l, t - y / sc
+    end
+    local function keepFree(cam)
+        local d = p.drawn
+        if cam then
+            ns.mapFree = { key = d.key, floor = d.floor, bw = d.bw, bh = d.bh, s = cam.s, x = cam.x, y = cam.y }
+        else
+            ns.mapFree = nil
+        end
+    end
+    p.Zoom = function(steps, px, py)
+        local d = p.drawn
+        if not (d and p.cam) then return end
+        if not px then px, py = d.bw / 2, d.ah / 2 end
+        keepFree(ns.MapZoomAt(p.cam, steps, px, py, d.base, d.bw, d.ah, d.box, d.bh))
+        if not ns.mapFree then ns.mapSel = nil end
+        fillMapPage()
+    end
+    if view.EnableMouseWheel then view:EnableMouseWheel(true) end
+    view:SetScript("OnMouseWheel", function(_, delta)
+        local px, py = cursor()
+        p.Zoom((delta or 0) > 0 and 1 or -1, px, py)
+    end)
+    local function dragStart()
+        local x, y = cursor()
+        if not (x and p.cam) then return end
+        p.drag = { x = x, y = y, cam = p.cam }
+        if SetCursor then SetCursor("UI_MOVE_CURSOR") end
+        view:SetScript("OnUpdate", function()
+            local cx, cy = cursor()
+            local d, g = p.drawn, p.drag
+            if not (cx and d and g) then return end
+            p.cam = ns.MapPan(g.cam, cx - g.x, cy - g.y, d.bw, d.ah, d.box, d.bh)
+            placeCanvas(p.cam)
+        end)
+    end
+    local function dragStop()
+        view:SetScript("OnUpdate", nil)
+        if ResetCursor then ResetCursor() end
+        if not p.drag then return end
+        p.drag = nil
+        p.dragEnd = GetTime and GetTime() or nil
+        keepFree(p.cam)
+        fillMapPage()
+    end
+    p.dragStart, p.dragStop = dragStart, dragStop
+    view:EnableMouse(true)
+    if view.RegisterForDrag then view:RegisterForDrag("LeftButton") end
+    view:SetScript("OnDragStart", dragStart)
+    view:SetScript("OnDragStop", dragStop)
+    view:SetScript("OnHide", dragStop)
+    local canvas = CreateFrame("Frame", nil, view)
+    canvas.lines, canvas.used, canvas.pins = {}, 0, {}
+    canvas.came = cameMark(canvas)
+    canvas.doors = { cameMark(canvas, true) }
+    canvas.me = meMark(canvas)
+    canvas.dots, canvas.dotsUsed = {}, 0
+    canvas.zones = {}
+    canvas.art = canvas:CreateTexture(nil, "BACKGROUND")
+    canvas.art:SetAllPoints()
+    canvas.digitBox = CreateFrame("Frame", nil, canvas)
+    canvas.digitBox:SetSize(1, 1)
+    canvas.digits = newDigits(canvas.digitBox)
+    canvas.label = canvas:CreateFontString(nil, "OVERLAY")
+    S.SetFont(canvas.label, 18, nil, "title")
+    canvas.label:SetTextColor(MAP_LABEL_INK[1], MAP_LABEL_INK[2], MAP_LABEL_INK[3])
+    canvas.label:SetWordWrap(false)
+    canvas.links = {}
+    p.canvas = canvas
+    -- New run at the top right, Whole floor at the top left while a boss is picked; each on a
+    -- dark plate, so it reads on the parchment.
+    local function plated(text, height, minW)
+        local b = S.FitButton(body, text, height, minW)
+        b:SetFrameLevel((tonumber(body:GetFrameLevel()) or 1) + 31)
+        local plate = CreateFrame("Frame", nil, body)
+        S.Box(plate, S.SOLID, S.EDGE, S.R_MD)
+        plate:SetFrameLevel((tonumber(body:GetFrameLevel()) or 1) + 30)
+        plate:SetPoint("TOPLEFT", b, "TOPLEFT")
+        plate:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT")
+        b.plate = plate
+        return b
+    end
+    p.newRun = plated(L.MAP_NEW_RUN, 26, 80)
+    p.newRun:SetPoint("TOPRIGHT", body, "TOPRIGHT", -MAP_EDGE, -MAP_EDGE)
+    p.newRun:SetScript("OnClick", function()
+        if wm.mapKey() then ns.NewRun(wm.mapKey()) end
+        wm.redraw()
+    end)
+    p.newRun:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine(L.MAP_NEW_RUN_D, 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    p.newRun:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    p.whole = plated(L.MAP_WHOLE, 26, 80)
+    p.whole:SetPoint("TOPLEFT", body, "TOPLEFT", MAP_EDGE, -MAP_EDGE)
+    p.whole:SetScript("OnClick", function()
+        ns.MapShowFloor()
+        wm.redraw()
+    end)
+    -- In the game's world map (worldMap, alpha): back to the game's own map for this open.
+    p.gameMap = plated(L.MAP_GAME, 26, 80)
+    p.gameMap:SetPoint("TOPRIGHT", p.newRun, "TOPLEFT", -6, 0)
+    p.gameMap:SetScript("OnClick", function()
+        GameTooltip:Hide()
+        ns.WorldMapShut()
+    end)
+    p.gameMap:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine(L.MAP_GAME_D, 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    p.gameMap:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    p.gameMap:Hide()
+    p.gameMap.plate:Hide()
+    buildStrip(p, body)
+    -- the player's arrow follows ten times a second while the page shows; the locator stops
+    -- (and gives the game's tracking back) when it hides
+    local since = 0
+    p:SetScript("OnUpdate", function(_, elapsed)
+        since = since + (elapsed or 0)
+        if since < 0.1 then return end
+        since = 0
+        ns.MapPlaceMe()
+    end)
+    p:SetScript("OnHide", function() ns.LocateStop() end)
+    return p
+end
+
+-- Puts the picture and the sheet round it under a camera; all a drag needs to move.
+placeCanvas = function(cam)
+    local p, d = mapPage, mapPage.drawn
+    local canvas = p.canvas
+    canvas:ClearAllPoints()
+    canvas:SetPoint("TOPLEFT", p.view, "TOPLEFT", cam.x, -cam.y)
+    canvas:SetSize(math.max(1, cam.w), math.max(1, cam.h))
+    local tile = MAP_SHEET_TILE * cam.s
+    local u0, v0 = -cam.x / tile, -cam.y / tile
+    p.view.bg:SetTexCoord(u0, u0 + d.bw / tile, v0, v0 + d.bh / tile)
+end
+
+-- Draws the floor under a camera (ns.MapCamera); p.drawn holds what fillMapPage read.
+local function drawMap(cam)
+    local p = mapPage
+    local d = p.drawn
+    if not d then return end
+    local canvas, v, view, key = p.canvas, d.v, d.view, d.key
+    p.drawnCam = cam
+    canvas.art:SetTexture(MAP_DIR .. key .. d.floor)
+    canvas.art:SetTexCoord(0, 1, 0, 1)
+    placeCanvas(cam)
+    local function at(fx, fy) return ns.MapAt(cam, fx, fy) end
+    for i = 1, canvas.used do canvas.lines[i]:Hide() end
+    canvas.used = 0
+    -- The floor's name on its scroll, as large as the scroll takes; a dungeon of one floor shows
+    -- its own name there, in English.
+    if v.label then
+        local lx, ly = at(v.label[1], v.label[2])
+        local room = (v.label[3] or 0.15) * (ns.MAP_ART[2] - ns.MAP_ART[1]) * cam.w
+        canvas.label:ClearAllPoints()
+        canvas.label:SetPoint("CENTER", canvas, "TOPLEFT", lx, -ly)
+        local name, bare = ns.FloorName(view, d.floor)
+        -- A floor without a name is its number alone, drawn in the carved digits.
+        canvas.digitBox:ClearAllPoints()
+        canvas.digitBox:SetPoint("CENTER", canvas, "TOPLEFT", lx, -ly)
+        if bare and not v.title then
+            canvas.label:Hide()
+            canvas.digits:Set(d.floor, math.min(56, math.max(28, room * 0.5)))
+            canvas.digitBox:Show()
+        else
+            canvas.digitBox:Hide()
+        end
+        canvas.label:SetText((bare and not v.title) and "" or (v.title or name))
+        -- A floor without a name is its number alone, as big as the scroll takes.
+        local size = (bare and not v.title) and 32 or 20
+        S.SetFont(canvas.label, size, nil, "title")
+        while size > S.MIN_TEXT and (tonumber((canvas.label:GetStringWidth())) or 0) > room do
+            size = size - 1
+            S.SetFont(canvas.label, size, nil, "title")
+        end
+        -- No fixed width: the game measures its own font, and a width from a card not yet laid
+        -- out cut the name short ("Ragefire Cha...").
+        canvas.label:SetWidth(0)
+        canvas.label:SetShown(not (bare and not v.title))
+    else
+        canvas.label:Hide()
+        canvas.digitBox:Hide()
+    end
+    -- No route on the map (owner's request of 2026-12-01): only the bosses, their fight zones,
+    -- the ways to other floors and, on a map of several floors, where the player came in.
+    for i = 1, canvas.dotsUsed do canvas.dots[i]:Hide() end
+    canvas.dotsUsed = 0
+    -- A boss's fight zone: a faint disc of its colour edged by a ring of dots, like the way.
+    for _, z in ipairs(canvas.zones) do z:Hide() end
+    local nz = 0
+    for _, s in ipairs(v.stops) do
+        local ink = s.zone and MAP_ZONE_INK[s.zone.kind]
+        if ink then
+            nz = nz + 1
+            local z = canvas.zones[nz] or S.Circle(canvas, 10, ink, "BORDER", 1)
+            canvas.zones[nz] = z
+            local x, y = at(s.x, s.y)
+            local r = s.zone.r * (ns.MAP_ART[2] - ns.MAP_ART[1]) * cam.w
+            z:SetVertexColor(ink[1], ink[2], ink[3], 0.2)
+            z:SetSize(2 * r, 2 * r)
+            z:ClearAllPoints(); z:SetPoint("CENTER", canvas, "TOPLEFT", x, -y); z:Show()
+            local n = math.max(14, math.floor(2 * math.pi * r / 9))
+            for k = 1, n do
+                local a = 2 * math.pi * k / n
+                local dx, dy = x + r * math.cos(a), y + r * math.sin(a)
+                mapDot(canvas, dx, dy, 7, CASING, 0)
+                mapDot(canvas, dx, dy, 4, { ink[1], ink[2], ink[3], 1 }, 1)
+            end
+        end
+    end
+    for i, s in ipairs(v.stops) do
+        local pin = canvas.pins[i]
+        pin:ClearAllPoints()
+        local x, y = at(s.x, s.y)
+        pin:SetPoint("CENTER", canvas, "TOPLEFT", x, -y)
+    end
+    -- What the ways' icons keep clear of, in the canvas's own pixels: the boss pins (an icon
+    -- steps aside) and New run and Whole floor (an icon moves out from under them).
+    local function size(f) return tonumber((f:GetWidth())) or 0, tonumber((f:GetHeight())) or 0 end
+    local taken = {}
+    for _, s in ipairs(v.stops) do
+        local x, y = at(s.x, s.y)
+        local r = (s.kind ~= "boss" and MAP_PIN_SIDE or MAP_PIN_NEXT) / 2 + 6
+        taken[#taken + 1] = { x - r, y - r, x + r, y + r, pin = true }
+    end
+    local nw, nh = size(p.newRun)
+    taken[#taken + 1] = { d.bw - MAP_EDGE - nw - 4 - cam.x, MAP_EDGE - 4 - cam.y, d.bw - MAP_EDGE + 4 - cam.x,
+        MAP_EDGE + nh + 4 - cam.y, fixed = true }
+    if ns.mapSel or ns.mapFree then
+        local ww, wh = size(p.whole)
+        taken[#taken + 1] = { MAP_EDGE - 4 - cam.x, MAP_EDGE - 4 - cam.y, MAP_EDGE + ww + 4 - cam.x,
+            MAP_EDGE + wh + 4 - cam.y, fixed = true }
+    end
+    -- The entrance, and each way to another floor: up to a floor before it, down to one after.
+    for _, b in ipairs(canvas.links) do b:Hide() end
+    local came = ns.MapCameFrom(view, d.floor)
+    canvas.came:Hide()
+    for _, m in ipairs(canvas.doors) do m:Hide() end
+    local doors = 0
+    for i, l in ipairs(v.links or {}) do
+        local b = canvas.links[i]
+        if not b then b = mapLink(canvas); canvas.links[i] = b end
+        local x, y = at(l.x, l.y)
+        if l.door or l == came then
+            -- the entrance is always the big green crosshair, the way the player came by the small one
+            local m = canvas.came
+            if l.door then
+                doors = doors + 1
+                canvas.doors[doors] = canvas.doors[doors] or cameMark(canvas, true)
+                m = canvas.doors[doors]
+            end
+            m.floor = not l.door and l.to or nil
+            m.tip = l.door and L.MAP_CAME_IN or L.MAP_CAME_FROM:format(ns.FloorName(view, l.to))
+            y, x = placeLink(x, y, taken)
+            m:ClearAllPoints()
+            m:SetPoint("CENTER", canvas, "TOPLEFT", x, -y)
+            m:Show()
+        elseif l.to < d.floor then
+            fillLink(b, x, y, LINK_ICON.up, L.MAP_UP:format(ns.FloorName(view, l.to)), l.to, S.GOLD, taken)
+        else
+            fillLink(b, x, y, LINK_ICON.down, L.MAP_DOWN:format(ns.FloorName(view, l.to)), l.to, S.GOLD, taken)
+        end
+    end
+end
+
+-- Puts the player's arrow on the floor shown, where Locate.lua knows the player is on it.
+function ns.MapPlaceMe()
+    local p = mapPage
+    if not p then return end
+    local d, cam, me = p.drawn, p.drawnCam, p.canvas.me
+    if not (d and cam and p:IsShown() and ns.Get("arrow") and ns.CanLocate(d.view)) then
+        me:Hide()
+        ns.LocateStop()
+        return
+    end
+    local u, w, face = ns.PlayerOnFloor(d.v, GetTime())
+    if not u then me:Hide() return end
+    local x, y = ns.MapAt(cam, u, w)
+    me:ClearAllPoints()
+    me:SetPoint("CENTER", p.canvas, "TOPLEFT", x, -y)
+    me.arrow:SetShown(face ~= nil)
+    me.dot:SetShown(face == nil)
+    me.casing:SetShown(face == nil)
+    if face and me.arrow.SetRotation then me.arrow:SetRotation(face) end
+    me.at = { x, y, face }
+    me:Show()
+end
+
+fillMapPage = function()
+    local p, key = mapPage, wm.mapKey()
+    local view = ns.MapView(key)
+    p.empty:SetShown(view == nil)
+    p.card:SetShown(view ~= nil)
+    if not view then return end
+    if ns.mapKey ~= key then
+        ns.mapKey, ns.mapFloor, ns.mapSel, ns.mapCameFrom = key, ns.MapFloor(view), nil, nil
+    end
+    local floor = math.min(ns.mapFloor or 1, #view)
+    local v = view[floor]
+    -- a picked boss of another floor (the floor was switched by its tab) is let go
+    if ns.mapSel then
+        local here
+        for _, s in ipairs(v.stops) do if s.npc == ns.mapSel then here = s end end
+        if not here then ns.mapSel = nil end
+    end
+    local bw, bh = tonumber((p.card.body:GetWidth())) or 0, tonumber((p.card.body:GetHeight())) or 0
+    bw, bh = math.max(bw, 200), math.max(bh, 160)
+    local bosses = {}
+    for _, b in ipairs(ns.Bosses(key)) do bosses[b.npc] = b end
+    local canvas = p.canvas
+    for i, s in ipairs(v.stops) do
+        local pin = canvas.pins[i] or mapPin(canvas)
+        canvas.pins[i] = pin
+        fillPin(pin, s, bosses[s.npc], key)
+    end
+    for i = #v.stops + 1, #canvas.pins do canvas.pins[i]:Hide() end
+    local faceOf = fillStrip(p, view, floor, bosses, key, bw)
+    for i, s in ipairs(v.stops) do
+        local f = faceOf[s]
+        if f then f.pin = canvas.pins[i] end
+    end
+    -- a free camera holds only for the dungeon, floor and card size it was made on
+    local fr = ns.mapFree
+    if fr and (fr.key ~= key or fr.floor ~= floor or fr.bw ~= bw or fr.bh ~= bh) then ns.mapFree, fr = nil, nil end
+    p.whole:SetShown(ns.mapSel ~= nil or fr ~= nil)
+    p.whole.plate:SetShown(ns.mapSel ~= nil or fr ~= nil)
+    -- The camera: the whole floor in the part above the strip, or closer on the picked boss.
+    local ah = bh - ns.STRIP.h - 16
+    local box = ns.MapBox(v)
+    local focus
+    if ns.mapSel then
+        for _, s in ipairs(v.stops) do if s.npc == ns.mapSel then focus = { s.x, s.y } end end
+    end
+    local cam = ns.MapCamera(bw, bh, ah, box, focus)
+    local base = ns.MapCamera(bw, bh, ah, box).s
+    if fr then cam = ns.MapKeep(fr, bw, ah, box, bh) end
+    p.drawn = { v = v, view = view, key = key, floor = floor, bw = bw, bh = bh, ah = ah, box = box, base = base }
+    local camKey = tostring(key) .. ":" .. floor .. ":" .. tostring(ns.mapSel) .. ":" .. bw .. "x" .. bh
+    if fr then camKey = "free" end
+    local from = p.cam
+    local glide = from and p.camKey ~= camKey and p.camFloor == (tostring(key) .. ":" .. floor)
+    p.cam, p.camKey, p.camFloor = cam, camKey, tostring(key) .. ":" .. floor
+    if glide then
+        -- the map glides to the boss and back (calm: it stands there at once)
+        S.Tween(p, "camera", 0, 1, S.SLOW, function(t)
+            drawMap({ s = from.s + (cam.s - from.s) * t, x = from.x + (cam.x - from.x) * t,
+                y = from.y + (cam.y - from.y) * t, w = from.w + (cam.w - from.w) * t,
+                h = from.h + (cam.h - from.h) * t })
+        end)
+    else
+        local tw = rawget(p, "gulliTweens")
+        if type(tw) == "table" and tw.camera then tw.camera:SetScript("OnUpdate", nil) end
+        drawMap(cam)
+    end
+end
+
+-- The Map tab's page, for the tests.
+function ns.MapPage() return mapPage end
+
+-- The dungeon map in the game's world map (owner's request of 2026-12-02, alpha, behind the
+-- worldMap switch): inside a dungeon, M shows the Map tab's page over the game's own map. It
+-- lies on the world map's scroll area like a layer of ours: the game's map, its pins and
+-- frames are never touched, and the world map is never opened or set by us (ns.OpenMap's rule).
+-- It shows while the world map shows the map it opened on; another map the player goes to
+-- gives the game's map back, and **Game map** hides it until the world map opens again.
+wm.STRATA = { "BACKGROUND", "LOW", "MEDIUM", "HIGH", "DIALOG", "FULLSCREEN", "FULLSCREEN_DIALOG" }
+
+function wm.area()
+    local f = WorldMapFrame
+    return f and (f.ScrollContainer or f)
+end
+
+function wm.mapID()
+    local f = WorldMapFrame
+    if not (f and f.GetMapID) then return nil end
+    local ok, id = pcall(f.GetMapID, f)
+    return ok and id or nil
+end
+
+-- Our page goes back into the journal.
+function ns.WorldMapOff()
+    local w = wm.on
+    if not w then return end
+    wm.on = nil
+    local p = mapPage
+    p.gameMap:Hide()
+    p.gameMap.plate:Hide()
+    if w.strata then p:SetFrameStrata(w.strata) end
+    p:SetParent(w.parent)
+    p:ClearAllPoints()
+    p:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -S.GAP)
+    p:SetPoint("BOTTOMRIGHT")
+    p:SetShown(tabs ~= nil and tabs.selected == 5)
+    ns.mapKey, ns.mapFree, ns.mapSel = nil, nil, nil
+    if frame and frame:IsShown() then ns.Refresh() else ns.LocateStop() end
+end
+
+-- Our page over the world map's scroll area, for the dungeon of key.
+function wm.show(key)
+    ns.Window()
+    local p, area = mapPage, wm.area()
+    if not (p and area) then return end
+    wm.on = { key = key, parent = p:GetParent(), strata = p.GetFrameStrata and p:GetFrameStrata() }
+    p:SetParent(area)
+    p:ClearAllPoints()
+    p:SetAllPoints(area)
+    -- one step over the world map, so its pins never lie on our map
+    local own = area.GetFrameStrata and area:GetFrameStrata()
+    for i, name in ipairs(wm.STRATA) do
+        if name == own then p:SetFrameStrata(wm.STRATA[math.min(i + 1, #wm.STRATA)]) end
+    end
+    p.gameMap:Show()
+    p.gameMap.plate:Show()
+    ns.mapKey, ns.mapFree, ns.mapSel = nil, nil, nil
+    p:Show()
+    fillMapPage()
+    -- the size of the world map's area is known a frame later
+    if C_Timer and C_Timer.After then C_Timer.After(0, function() if wm.on then fillMapPage() end end) end
+end
+
+-- What the world map should show now: the dungeon key for our map, or nil for the game's.
+-- shown: the world map's map now; opened: the one it opened on; key: the dungeon then.
+function ns.WorldMapWants(shown, opened, key, shut)
+    if not ns.Get("worldMap") or shut or not key then return nil end
+    if opened and shown ~= opened then return nil end
+    if not ns.MapView(key) then return nil end
+    return key
+end
+
+-- Four times a second while the world map shows.
+function ns.WorldMapTick()
+    local shown = wm.mapID()
+    if wm.opened == nil then
+        wm.opened = shown or false
+        local here = ns.Get("worldMap") and ns.CurrentDungeon and ns.CurrentDungeon()
+        wm.key = here and here.key or false
+    end
+    local want = ns.WorldMapWants(shown, wm.opened or nil, wm.key or nil, wm.shut)
+    if want and not wm.on then
+        wm.show(want)
+    elseif not want and wm.on then
+        ns.WorldMapOff()
+    elseif wm.on then
+        -- the world map was made bigger or smaller: the map fits again
+        local d, body = mapPage.drawn, mapPage.card.body
+        local bw = tonumber((body:GetWidth())) or 0
+        if d and bw > 0 and math.abs(math.max(bw, 200) - d.bw) > 1 then fillMapPage() end
+    end
+end
+
+-- **Game map**: the game's own map until the world map opens again.
+function ns.WorldMapShut()
+    wm.shut = true
+    ns.WorldMapOff()
+end
+
+-- The second click on a boss in the world map opens its page in the journal.
+function ns.WorldMapToJournal()
+    local key = wm.on and wm.on.key
+    ns.WorldMapShut()
+    if InCombatLockdown and InCombatLockdown() then return end
+    if HideUIPanel and WorldMapFrame then pcall(HideUIPanel, WorldMapFrame) end
+    ns.aimed = true
+    ns.selected, ns.home, ns.openQuest = key or ns.selected, false, nil
+    if not (frame and frame:IsShown()) then ns.Toggle() end
+    ns.ShowTab(1)
+end
+
+-- Once the switch is on: a small frame of ours on the world map, which ticks while it shows.
+function ns.HookWorldMap()
+    if wm.poll or not (WorldMapFrame and CreateFrame) then return end
+    wm.poll = CreateFrame("Frame", nil, WorldMapFrame)
+    local since = 1
+    wm.poll:SetScript("OnShow", function()
+        wm.shut, wm.opened, wm.key, since = nil, nil, nil, 1
+    end)
+    wm.poll:SetScript("OnHide", function()
+        wm.opened, wm.key = nil, nil
+        ns.WorldMapOff()
+    end)
+    wm.poll:SetScript("OnUpdate", function(_, elapsed)
+        since = since + (elapsed or 0)
+        if since < 0.25 then return end
+        since = 0
+        ns.WorldMapTick()
+    end)
+end
+
+-- For the tests: the dungeon our map shows in the world map, or nil.
+function ns.WorldMapShown() return wm.on and wm.on.key end
+
+-- After a kill: the map redraws when it shows.
+function ns.RefreshMap()
+    if wm.on then return fillMapPage() end
+    if frame and frame:IsShown() and tabs and tabs.selected == 5 and not ns.home then ns.Refresh() end
+end
+
 local PAGES
 local function showTab(i)
-    for n, p in ipairs(PAGES) do p:SetShown(n == i) end
+    for n, p in ipairs(PAGES) do
+        if not (wm.on and p == mapPage) then p:SetShown(n == i) end
+    end
     search:SetShown(i < 4)
+    if i == 5 then ns.mapKey = nil end
     ns.Refresh()
 end
 
--- Opens a tab: 1 bosses, 2 loot, 3 quests, 4 chains, 5 settings.
+-- Opens a tab: 1 bosses, 2 loot, 3 quests, 4 chains, 5 map, 6 settings.
 function ns.ShowTab(i)
     ns.Window()
     tabs:Select(i)
@@ -2229,10 +3701,40 @@ local function buildBossPage(parent)
     holder:SetPoint("BOTTOMLEFT")
     holder:SetWidth(150)
     S.Box(holder, S.INPUT, S.CARD_EDGE, S.R_MD)
+    -- Behind the model the dungeon's own picture, darkened so any model reads on it: a dark
+    -- veil over all of it, and a darker ground and top (owner, 2026-12-01).
+    p.back = holder:CreateTexture(nil, "BACKGROUND", nil, 1)
+    p.back:SetPoint("TOPLEFT", 3, -3)
+    p.back:SetPoint("BOTTOMRIGHT", -3, 3)
+    local veil = holder:CreateTexture(nil, "BACKGROUND", nil, 2)
+    veil:SetAllPoints(p.back)
+    veil:SetColorTexture(0.03, 0.02, 0.02, ns.MODEL_VEIL)
+    local function shade(from, to, a0, a1)
+        local t = holder:CreateTexture(nil, "BACKGROUND", nil, 3)
+        t:SetPoint(from, p.back, from)
+        t:SetPoint(to, p.back, to)
+        t:SetHeight(64)
+        t:SetColorTexture(1, 1, 1, 1)
+        if t.SetGradient and CreateColor then
+            t:SetGradient("VERTICAL", CreateColor(0, 0, 0, a0), CreateColor(0, 0, 0, a1))
+        else
+            t:SetColorTexture(0, 0, 0, math.max(a0, a1) / 2)
+        end
+        return t
+    end
+    shade("BOTTOMLEFT", "BOTTOMRIGHT", 0.85, 0)
+    shade("TOPLEFT", "TOPRIGHT", 0, 0.6)
+    p.veil = veil
     local m = CreateFrame("PlayerModel", nil, holder)
     m:SetPoint("TOPLEFT", 2, -2)
     m:SetPoint("BOTTOMRIGHT", -2, 2)
     m:EnableMouse(true)
+    -- the wheel brings the model nearer or farther
+    if m.EnableMouseWheel then m:EnableMouseWheel(true) end
+    m:SetScript("OnMouseWheel", function(self, delta)
+        self.zoom = math.max(0.5, math.min(2, (self.zoom or 1) - delta * 0.1))
+        if self.SetCamDistanceScale then self:SetCamDistanceScale(self.zoom) end
+    end)
     m:SetScript("OnMouseDown", function(self) self.dragX = GetCursorPosition and GetCursorPosition() end)
     m:SetScript("OnMouseUp", function(self) self.dragX = nil end)
     m:SetScript("OnUpdate", function(self)
@@ -2247,6 +3749,26 @@ local function buildBossPage(parent)
     end)
     m:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     p.model = m
+    ns.BossFrame(holder, m)
+    -- Dead in this run: a band over the model's foot with the red skull and the word.
+    local stamp = CreateFrame("Frame", nil, holder)
+    if stamp.SetFrameLevel and m.GetFrameLevel then stamp:SetFrameLevel((tonumber(m:GetFrameLevel()) or 1) + 3) end
+    stamp:SetPoint("BOTTOMLEFT", m, "BOTTOMLEFT", 0, 0)
+    stamp:SetPoint("BOTTOMRIGHT", m, "BOTTOMRIGHT", 0, 0)
+    stamp:SetHeight(24)
+    local sb = stamp:CreateTexture(nil, "BACKGROUND")
+    sb:SetAllPoints()
+    sb:SetColorTexture(0.08, 0.02, 0.02, 0.82)
+    stamp.text = S.Text(stamp, 12, SKULL_RED, nil, "bold")
+    stamp.text:SetPoint("CENTER", 9, 0)
+    stamp.text:SetWordWrap(false)
+    stamp.icon = stamp:CreateTexture(nil, "ARTWORK")
+    stamp.icon:SetSize(15, 15)
+    stamp.icon:SetTexture(SKULL)
+    stamp.icon:SetVertexColor(unpack(SKULL_RED))
+    stamp.icon:SetPoint("RIGHT", stamp.text, "LEFT", -4, 0)
+    stamp:Hide()
+    p.stamp = stamp
     p.link = iconButton(b, ACT_ICON.link, 28)
     fitIcon(p.link, L.WOWHEAD)
     p.link:SetPoint("TOPRIGHT")
@@ -2458,10 +3980,21 @@ local function build()
     homeBtn = S.Return(S.FitButton(area, "« " .. L.ALL_DUNGEONS, 30, 96))
     homeBtn:SetPoint("TOPLEFT")
     homeBtn:SetScript("OnClick", function() ns.home, ns.openQuest = true, nil; ns.Refresh() end)
-    local tabLabels = { L.TAB_BOSSES, L.TAB_LOOT, L.TAB_QUESTS, L.TAB_CHAINS, L.TAB_SETTINGS }
-    tabs = S.PageTabs(area, tabLabels,
+    -- Settings is the gear alone (its name in a tooltip), so the search keeps its room.
+    local tabLabels = { L.TAB_BOSSES, L.TAB_LOOT, L.TAB_QUESTS, L.TAB_CHAINS, L.TAB_MAP, L.TAB_SETTINGS }
+    tabs = S.PageTabs(area, { L.TAB_BOSSES, L.TAB_LOOT, L.TAB_QUESTS, L.TAB_CHAINS, L.TAB_MAP, "" },
         nil, showTab, nil,
-        { TI .. "INV_Misc_Head_Dragon_01", TI .. "INV_Misc_Bag_10", S.TAB.quests, TI .. "Ability_Hunter_Pathfinding", S.TAB.settings })
+        { TI .. "INV_Misc_Head_Dragon_01", TI .. "INV_Misc_Bag_10", S.TAB.quests, TI .. "Ability_Hunter_Pathfinding",
+          TI .. "INV_Misc_Map_01", S.TAB.settings })
+    local gear = tabs.buttons[6]
+    if gear and gear.HookScript then
+        gear:HookScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+            GameTooltip:AddLine(L.TAB_SETTINGS, 1, 1, 1)
+            GameTooltip:Show()
+        end)
+        gear:HookScript("OnLeave", function() GameTooltip:Hide() end)
+    end
     tabs.frame:ClearAllPoints()
     tabs.frame:SetPoint("TOPLEFT", homeBtn, "TOPRIGHT", S.GAP, 0)
     -- beside the page tabs: lower than them and lifted, clear of the hairline under the tabs
@@ -2502,10 +4035,10 @@ local function build()
         return p
     end
     PAGES = { page(buildBossPage(area)), page(buildLootPage(area)), page(buildQuestPage(area)),
-              page(buildChainPage(area)), buildSettings(area) }
-    PAGES[5]:SetPoint("TOPLEFT", 0, -30 - S.GAP)
-    PAGES[5]:SetPoint("BOTTOMRIGHT")
-    PAGES[5]:Hide()
+              page(buildChainPage(area)), page(buildMapPage(area)), buildSettings(area) }
+    PAGES[6]:SetPoint("TOPLEFT", 0, -30 - S.GAP)
+    PAGES[6]:SetPoint("BOTTOMRIGHT")
+    PAGES[6]:Hide()
     PAGES[1]:Show()
     ns.DisplayFont(frame.title, 17, true)
     -- In the book the way back and the page tabs are dividers on the cover (Book.lua), so the
@@ -2521,9 +4054,9 @@ local function build()
         head:ClearAllPoints()
         head:SetPoint("TOPLEFT", 0, top)
         head:SetPoint("TOPRIGHT", 0, top)
-        PAGES[5]:ClearAllPoints()
-        PAGES[5]:SetPoint("TOPLEFT", 0, top)
-        PAGES[5]:SetPoint("BOTTOMRIGHT")
+        PAGES[6]:ClearAllPoints()
+        PAGES[6]:SetPoint("TOPLEFT", 0, top)
+        PAGES[6]:SetPoint("BOTTOMRIGHT")
         search:ClearAllPoints()
         if book then
             search:SetParent(frame.bar)
@@ -2541,9 +4074,29 @@ local function build()
     end)
 end
 
+function ns.TabNow() return tabs and tabs.selected end
+
+-- Inside a dungeon the journal always opens on that dungeon's list of bosses (owner, 2026-12-01),
+-- every time it shows, unless the open asked for something else (ns.aimed: /gdj KEY, a tracker row).
+function ns.OpenHere()
+    local aimed = ns.aimed
+    ns.aimed = nil
+    if aimed or not frame then return end
+    local here = ns.CurrentDungeon and ns.CurrentDungeon()
+    if not here then return end
+    ns.selected, ns.home, ns.openQuest = here.key, false, nil
+    if tabs and tabs.selected ~= 1 then tabs:Select(1) end
+end
+
 function ns.Toggle()
     if S.ToggleWindow(ns.Window()) then
+        ns.OpenHere()
         ns.Refresh()
+        if not frame.docked then sound(ns.SOUND.open) end
+        -- the book only fades in: the skin's slide showed as a jump on the first, slow open
+        if not frame.docked then S.MotionIn(frame, 0, S.BASE) end
+    else
+        ns.aimed = nil
     end
 end
 
@@ -2551,10 +4104,18 @@ end
 function ns.Window()
     if not frame then
         build()
+        rawset(frame, "quietShow", true) -- ns.Toggle gives it its own opening motion
         -- In the hub the window is shown by the hub, not by ns.Toggle.
         frame:HookScript("OnShow", function(self)
             if not self.docked then return end
+            ns.OpenHere()
             ns.Refresh()
+        end)
+        -- the next open of the map starts on its first floor again
+        frame:HookScript("OnHide", function(self)
+            ns.mapKey = nil
+            -- the book closes with its sound; in the hub the window is only a page
+            if not self.docked then sound(ns.SOUND.close) end
         end)
     end
     return frame

@@ -146,12 +146,14 @@ local function lineName(line)
     end
     return L["PROF_" .. line]
 end
--- Does the game say the character knows this recipe (only asked for a profession it has).
+-- Does the game say the character knows this recipe (only asked for a profession it has). The
+-- profession list knows a recipe learned since only once its window was open, so a "no" there
+-- still asks the spellbook: a recipe learned from a pattern is a spell the character knows.
 local function recipeLearned(spell)
     local T = C_TradeSkillUI
     if T and T.GetRecipeInfo then
         local ok, info = pcall(T.GetRecipeInfo, spell)
-        if ok and type(info) == "table" then return info.learned == true end
+        if ok and type(info) == "table" and info.learned == true then return true end
     end
     if IsPlayerSpell then return IsPlayerSpell(spell) == true end
     if IsSpellKnown then return IsSpellKnown(spell) == true end
@@ -1673,7 +1675,7 @@ function ns.SetWish(x, on)
     if on and not ns.cdb.want[key] then
         local w = ns.WishOf(key)
         -- something the character has already stays on the list: it never leaves by itself
-        ns.cdb.want[key] = (w and ns.GOT[w.state]) and -time() or time()
+        ns.cdb.want[key] = (w and (ns.GOT[w.state] or w.state == "learn")) and -time() or time()
     elseif not on then
         ns.cdb.want[key] = nil
     end
@@ -1702,7 +1704,8 @@ function ns.Wishes()
     local by, counts, got = {}, {}, {}
     for key, at in pairs(ns.cdb and ns.cdb.want or {}) do
         local w = ns.WishOf(key)
-        if w and ns.GOT[w.state] and at >= 0 then
+        -- a recipe whose pattern is in the bags is bought: it leaves the list too
+        if w and (ns.GOT[w.state] or w.state == "learn") and at >= 0 then
             got[#got + 1] = w
         elseif w then
             local g = WISH_GROUP[w.state] or "hunt"
@@ -1948,6 +1951,7 @@ end
 -- What each event changes (ns.TOPICS). Events come in bursts: one redraw, a moment after the
 -- last one, and only while the window shows; a closed window reads again when it opens.
 local TOPIC = { SKILL_LINES_CHANGED = "skills", NEW_RECIPE_LEARNED = "skills", TRADE_SKILL_LIST_UPDATE = "skills",
+                LEARNED_SPELL_IN_SKILL_LINE = "skills",
                 BAG_UPDATE_DELAYED = "bags", GET_ITEM_INFO_RECEIVED = "names" }
 local UNSURE = { UPDATE_FACTION = "rep", CURRENCY_DISPLAY_UPDATE = "currency" }
 local function later(event)
@@ -1977,7 +1981,23 @@ ns.Later = later
 
 local EVENTS = { "PLAYER_ENTERING_WORLD", "SKILL_LINES_CHANGED", "NEW_RECIPE_LEARNED", "TRADE_SKILL_LIST_UPDATE",
                  "UPDATE_FACTION", "CURRENCY_DISPLAY_UPDATE", "BAG_UPDATE_DELAYED", "GET_ITEM_INFO_RECEIVED",
-                 "MERCHANT_SHOW" }
+                 "MERCHANT_SHOW", "LEARNED_SPELL_IN_SKILL_LINE" }
+
+-- A wish the character got (a pattern bought, a recipe learned, an item looted) leaves the list
+-- at once, also while the window is closed; at a vendor his offers follow. Nothing to do without
+-- wishes.
+local WISH_EVENTS = { NEW_RECIPE_LEARNED = true, LEARNED_SPELL_IN_SKILL_LINE = true, BAG_UPDATE_DELAYED = true }
+function ns.CheckWishes()
+    if not (ns.cdb and next(ns.cdb.want)) then return end
+    local before = 0
+    for _ in pairs(ns.cdb.want) do before = before + 1 end
+    ns.Wishes()
+    local after = 0
+    for _ in pairs(ns.cdb.want) do after = after + 1 end
+    if after < before and ns.merchant then
+        if next(ns.cdb.want) then ns.OnMerchant() elseif ns.offerToast then ns.OnMerchantClosed(); ns.merchant = true end
+    end
+end
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
@@ -2009,7 +2029,13 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
     elseif event == "GET_ITEM_INFO_RECEIVED" then
         if ns.OnItemInfo(a1, a2) then later(event) end
     else
+        -- the recipe the game names is known from now on, whatever the profession list says
+        if event == "NEW_RECIPE_LEARNED" and type(a1) == "number" then
+            local me = ns.Me()
+            if me then me.known[a1] = true end
+        end
         later(event)
+        if WISH_EVENTS[event] then ns.CheckWishes() end
     end
 end)
 

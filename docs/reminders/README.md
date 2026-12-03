@@ -28,6 +28,7 @@ Pulled without Inner Fire again? Gulli Reminders puts an icon on screen while so
   - Mage, warlock, priest and druid: wizard and mana oils.
   - Mage: a mana gem in your bags. Warlock: a healthstone. A click conjures the best one you know.
   - Hunter and warlock: your pet. Hunter: ammo. Warlock: soul shards below the number you set.
+- **New ranks for a hunter's pet.** When your pet reaches the level for a higher rank of a skill it has (Bite, Claw, Growl and the others), you get one notice. It says who gives the rank: Beast Training when you know it already, a pet trainer, or a beast to tame, with its level and zone. The **Pet skills** card in the window lists every rank your pet can learn now and the level the next ones wait for. The map button puts a pin on the beast or the trainer and opens the map. Untick a skill you do not care about. One switch turns it all off.
 - **See what a click uses.** Next to **Main hand**, **Off hand** and **Your food** you see the icon and name of the item a click puts on: the best one in your bags, or the one you dropped there. Right-click goes back to the best one. Stones and oils cost money, so they start off; poisons and imbues start on.
 - **Click to fix it.** Click an icon and it casts the buff on you, puts poison or an oil on your weapon, summons or revives your pet, or eats your food. Right-click opens the settings.
 - **Food, elixirs and flasks.** Well Fed shows when it is gone or ends soon; a click eats the best buff food in your bags, or the food you dropped on **Your food**.
@@ -80,6 +81,18 @@ You have none of the buff foods it knows in your bags (**Your food** says "None 
 <summary><b>A group buff from another player counts?</b></summary>
 
 Yes. Any buff with the same name counts, from you or from another player.
+</details>
+
+<details>
+<summary><b>The pet skill hint says to tame a beast, but I know that rank already</b></summary>
+
+The game does not tell an addon which pet skills you know until it sees them. Open **Beast Training** once with your pet out: from then on the hint says "teach it with Beast Training" for every rank you know. A rank you learn later from a tamed beast or a pet trainer is noted by itself.
+</details>
+
+<details>
+<summary><b>Where do the pet skill lists come from?</b></summary>
+
+The ranks are the game's own. The pet level of each rank and the beasts that teach it come from [Petopia Forever](https://www.wow-petopia.com/forever/), as the [Easy Pet Moves](https://github.com/GREYsaurus/EasyPetMoves) addon (MIT) wrote them down. The places come from QuestieDB. Hints are only for higher ranks of skills your pet already has. Training points are not counted yet.
 </details>
 
 <details>

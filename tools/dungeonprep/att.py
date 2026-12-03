@@ -168,7 +168,7 @@ def walk(path):
     # A frame per open bracket: what opened it (a call's name and first arguments, or "{").
     stack = [{"fn": "", "args": []}]
     order, zone, seen = [], [], set()
-    loot = {}
+    loot, shared = {}, []
 
     def wing():
         for f in reversed(stack):
@@ -229,7 +229,36 @@ def walk(path):
                 elif toks[j].isdigit():
                     add(int(toks[j]))
                     stack[-2].setdefault("owner", int(toks[j]))
+            # The bosses that share COMMON_BOSS_DROPS: one of them may have no n() of its own,
+            # since nothing drops from it alone (Lady Illucia Barov in Scholomance's crypt).
+            elif (len(stack) >= 2 and stack[-1]["fn"] == "{" and stack[-2]["fn"] == "n"
+                    and stack[-2]["args"][:1] == ["COMMON_BOSS_DROPS"] and toks[i + 2] == "{"):
+                j, crs = i + 3, []
+                while j < len(toks) and toks[j] != "}":
+                    if toks[j].isdigit():
+                        crs.append(int(toks[j]))
+                    j += 1
+                shared.append((crs, wing()))
         i += 1
+    # Such a boss joins the order after the boss listed before it there, else before the first
+    # one after it, so the order of the others stays as ATT's own entries give it.
+    for crs, at_wing in shared:
+        for k, npc in enumerate(crs):
+            if npc in seen:
+                continue
+            at = len(order)
+            before = [o[0] for o in order]
+            for prev in reversed(crs[:k]):
+                if prev in before:
+                    at = before.index(prev) + 1
+                    break
+            else:
+                for nxt in crs[k + 1:]:
+                    if nxt in before:
+                        at = before.index(nxt)
+                        break
+            seen.add(npc)
+            order.insert(at, [npc, at_wing])
     wanted = {npc for npc, _ in order}
     names = {}
     for line in text.splitlines():

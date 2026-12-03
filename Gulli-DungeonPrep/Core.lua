@@ -13,6 +13,18 @@ end
 ns.DEFAULTS = {
     keys = true, remind = true, tomtom = true, hideLater = false,
     warnEnter = true, wishAlert = true, learn = true, mainOnly = true,
+    -- the player's arrow on the Map tab (Locate.lua) stays off until it is proven in the game
+    -- (owner's request of 2026-12-01: off by default, marked alpha)
+    arrow = false,
+    -- the dungeon map inside the game's world map (M), off until proven in the game
+    -- (owner's request of 2026-12-02: off by default, marked alpha)
+    worldMap = false,
+    -- the run tracker shows by itself inside a dungeon (owner's decision of 2026-12-02: on at
+    -- first, the one frame of the journal that is; it is on the screen only inside a dungeon)
+    runTracker = true,
+    -- while the run tracker is on, the rares of the dungeon go into Gulli Mob Finder's list
+    -- (owner's request of 2026-12-03: on at first, a switch under the tracker's)
+    runRares = true,
 }
 
 function ns.Get(key)
@@ -25,6 +37,7 @@ function ns.Set(key, value)
     if ns.db then ns.db[key] = value end
     if ns.Refresh then ns.Refresh() end
     if ns.RefreshTracker then ns.RefreshTracker() end
+    if ns.RefreshRun then ns.RefreshRun(true) end
 end
 
 -- Puts every setting back to its default and shows hidden quests again.
@@ -58,6 +71,7 @@ local function areaName(id)
     local name = id and id > 0 and C_Map and C_Map.GetAreaInfo and C_Map.GetAreaInfo(id)
     return (type(name) == "string" and name ~= "") and name or nil
 end
+ns.AreaName = areaName
 local function itemCount(id)
     return ((C_Item and C_Item.GetItemCount) or GetItemCount or function() return 0 end)(id) or 0
 end
@@ -137,14 +151,23 @@ function ns.DungeonDifficulty(d, level)
     return "TRIVIAL"
 end
 
+-- The wings the journal shows as dungeons of their own (owner's decision of 2026-12-01): each
+-- shares its instance's area ids, so its name is its DG_ text and the game's zone names the
+-- instance (WINGS in tools/dungeonprep/build_data.py).
+-- Wing -> the instance's English name, as an English client's GetInstanceInfo gives it.
+ns.WINGS = { LBRS = "Blackrock Spire", UBRS = "Blackrock Spire", DME = "Dire Maul", DMW = "Dire Maul",
+             DMN = "Dire Maul", STRATL = "Stratholme", STRATU = "Stratholme" }
+
 -- A game icon for each dungeon, by key.
 ns.ICONS = {
     RFC = "Spell_Fire_Fire", WC = "Spell_Nature_Sleep", DM = "INV_Pick_02", SFK = "Ability_Hunter_Pet_Wolf",
     BFD = "Spell_Frost_SummonWaterElemental", STOCKS = "INV_BannerPVP_02", GNOMER = "INV_Gizmo_02",
     RFK = "Ability_Hunter_Pet_Boar", SM = "Spell_Holy_HolyBolt", RFD = "Spell_Shadow_AnimateDead",
     ULDA = "INV_Misc_StoneTablet_05", ZF = "INV_Misc_Head_Troll_01", MARA = "Spell_Nature_ResistNature",
-    ST = "INV_Misc_Head_Dragon_Green", BRD = "Spell_Fire_Volcano", BRS = "INV_Misc_Head_Dragon_Black",
-    DIREMAUL = "INV_Crown_01", SCHOLO = "INV_Misc_Bone_HumanSkull_01", STRAT = "Spell_Shadow_RaiseDead",
+    ST = "INV_Misc_Head_Dragon_Green", BRD = "Spell_Fire_Volcano", LBRS = "Ability_Warrior_BattleShout",
+    UBRS = "INV_Misc_Head_Dragon_Black", DME = "Spell_Nature_Thorns", DMW = "INV_Misc_Book_07",
+    DMN = "INV_Crown_01", SCHOLO = "INV_Misc_Bone_HumanSkull_01", STRATL = "INV_Misc_Bandage_15",
+    STRATU = "Spell_Shadow_RaiseDead",
     THANES = "INV_Misc_Head_Dwarf_01", LORDAERON = "Ability_Creature_Disease_02", EXCAVATION = "INV_Misc_Shovel_01",
     DALARAN = "Spell_Holy_MagicalSentry", DROWNED = "INV_Misc_Idol_03", KROLDOK = "INV_Misc_Head_Orc_01",
     ALCAZ = "INV_Misc_Bandana_03", BLACKMAW = "Ability_Druid_Maul", SHAPERS = "INV_Misc_Gem_Crystal_02",
@@ -163,14 +186,18 @@ ns.ART = {
     STOCKS = { 238, "TheStockade", "StormwindStockades" }, GNOMER = { 231, "Gnomeregan" },
     RFK = { 234, "RazorfenKraul" }, SM = { 316, "ScarletMonastery" }, RFD = { 233, "RazorfenDowns" },
     ULDA = { 239, "Uldaman" }, ZF = { 241, "ZulFarrak", "ZulFarak" }, MARA = { 232, "Maraudon" },
-    ST = { 237, "SunkenTemple" }, BRD = { 228, "BlackrockDepths" }, BRS = { 229, "BlackrockSpire" },
-    DIREMAUL = { 230, "DireMaul" }, SCHOLO = { 246, "Scholomance" }, STRAT = { 236, "Stratholme" },
+    ST = { 237, "SunkenTemple" }, BRD = { 228, "BlackrockDepths" },
+    LBRS = { 229, "BlackrockSpire" }, UBRS = { 229, "BlackrockSpire" }, DME = { 230, "DireMaul" },
+    DMW = { 230, "DireMaul" }, DMN = { 230, "DireMaul" }, SCHOLO = { 246, "Scholomance" },
+    STRATL = { 236, "Stratholme" }, STRATU = { 236, "Stratholme" },
 }
 
 -- WoW Forever's own dungeons have no journal picture: ours, drawn for the addon
 -- (tools/dungeonprep/banners/, made into Banners/<KEY>.tga by tools/dungeonprep/banners.py).
 ns.OWN_BANNERS = { THANES = true, LORDAERON = true, EXCAVATION = true, DALARAN = true, DROWNED = true,
-                   KROLDOK = true, ALCAZ = true, BLACKMAW = true, SHAPERS = true }
+                   KROLDOK = true, ALCAZ = true, BLACKMAW = true, SHAPERS = true,
+                   -- the wings of one instance share the game's pictures: each has its own first
+                   LBRS = true, UBRS = true, DME = true, DMW = true, DMN = true, STRATL = true, STRATU = true }
 
 -- The loading screen the game shows on the way into each dungeon: its file id in the client
 -- (Map.LoadingScreenID, then LoadingScreens: the classic 4:3 screen, or for Forever's own
@@ -179,8 +206,9 @@ ns.LOADING = {
     RFC = { 131862, 0.53 }, WC = { 131882, 0.5 }, DM = { 131833, 0.49 }, SFK = { 131869, 0.55 },
     BFD = { 131823, 0.45 }, STOCKS = { 131870, 0.49 }, GNOMER = { 131841, 0.49 }, RFK = { 131865, 0.49 },
     SM = { 131852, 0.49 }, RFD = { 131864, 0.48 }, ULDA = { 131876, 0.47 }, ZF = { 131885, 0.57 },
-    MARA = { 131850, 0.49 }, ST = { 131872, 0.49 }, BRD = { 131824, 0.49 }, BRS = { 131825, 0.46 },
-    DIREMAUL = { 131835, 0.5 }, SCHOLO = { 131868, 0.51 }, STRAT = { 131871, 0.49 },
+    MARA = { 131850, 0.49 }, ST = { 131872, 0.49 }, BRD = { 131824, 0.49 }, LBRS = { 131825, 0.46 },
+    UBRS = { 131825, 0.46 }, DME = { 131835, 0.5 }, DMW = { 131835, 0.5 }, DMN = { 131835, 0.5 },
+    SCHOLO = { 131868, 0.51 }, STRATL = { 131871, 0.49 }, STRATU = { 131871, 0.49 },
     ALCAZ = { 7963734, 0.5, true }, BLACKMAW = { 7963784, 0.5, true }, DALARAN = { 7963775, 0.5, true },
     EXCAVATION = { 7963777, 0.5, true }, KROLDOK = { 7963780, 0.5, true }, LORDAERON = { 7963782, 0.5, true },
     DROWNED = { 7963741, 0.5, true }, THANES = { 7963781, 0.5, true }, SHAPERS = { 7963783, 0.5, true },
@@ -208,6 +236,9 @@ local OWN_TC = { 0, 1, 0.1, 0.9 }
 -- the journal, else its path), then ours. The caller takes the first file that loads.
 function ns.Banners(key, aspect)
     local list = {}
+    local own = ns.OWN_BANNERS[key] and { "Interface\\AddOns\\Gulli-DungeonPrep\\Banners\\" .. key, OWN_TC }
+    -- a wing (ns.WINGS) shows its own picture first, so two wings never look the same
+    if own and ns.WINGS[key] then list[1] = own; own = nil end
     local l = ns.LOADING[key]
     if l then list[#list + 1] = { l[1], ns.LoadingCoords(key, aspect or 2.6) } end
     local a = ns.ART[key]
@@ -219,9 +250,7 @@ function ns.Banners(key, aspect)
         end
         list[#list + 1] = { file, JOURNAL_TC }
     end
-    if ns.OWN_BANNERS[key] then
-        list[#list + 1] = { "Interface\\AddOns\\Gulli-DungeonPrep\\Banners\\" .. key, OWN_TC }
-    end
+    if own then list[#list + 1] = own end
     return list
 end
 
@@ -254,7 +283,12 @@ function ns.DungeonName(d)
         for _, x in ipairs(ns.Dungeons(1)) do if x.key == key then d = x break end end
     end
     if not (d and d.key) then return "" end
-    return areaName(d.areas and d.areas[1]) or rawget(L, "DG_" .. d.key) and L["DG_" .. d.key] or d.en
+    -- a wing of an instance (ns.WINGS) by its own name: the game's area names the whole instance
+    -- ns.L is a proxy that gives the key back for a missing text, so rawget never finds one
+    local own = L["DG_" .. d.key]
+    if own == "DG_" .. d.key then own = nil end
+    if ns.WINGS[d.key] and own then return own end
+    return areaName(d.areas and d.areas[1]) or own or d.en
 end
 
 -- The dungeon for this level: of those whose range holds it, the one that starts highest.
@@ -484,7 +518,7 @@ function ns.GuideQuests(key, level)
     local q = ns.Quests(key, level)
     local set = q.set
     if not set or #set.log + #set.take + #set.later == 0 then return q end
-    local out = { log = {}, take = {}, later = {}, done = q.done, set = set }
+    local out = { log = {}, take = {}, later = {}, hidden = q.hidden, finished = q.finished, done = q.done, set = set }
     local begun = #set.log > 0 or set.done > 0 or ns.showSet
     for _, g in ipairs({ "log", "take", "later" }) do
         for _, x in ipairs(q[g]) do out[g][#out[g] + 1] = x end
@@ -642,15 +676,15 @@ end
 function ns.QuestBosses(q, key)
     local list = ((data().boss or {})[key]) or {}
     local of = 0
-    for _, b in ipairs(list) do if b[7] ~= 1 then of = of + 1 end end
+    for _, b in ipairs(list) do if (b[7] or 0) == 0 then of = of + 1 end end
     local out = {}
     for _, name in ipairs(q.targets or {}) do
         local n = 0
         for _, b in ipairs(list) do
-            if b[7] ~= 1 then n = n + 1 end
+            if (b[7] or 0) == 0 then n = n + 1 end
             if b[2] == name then
                 out[#out + 1] = { npc = b[1], name = b[2], min = b[4] or 0, max = b[5] or 0, display = ns.DisplayOf and ns.DisplayOf(b) or b[6] or 0,
-                                  rare = b[7] == 1, n = n, of = of }
+                                  rare = (b[7] or 0) ~= 0, n = n, of = of }
                 break
             end
         end
@@ -1240,10 +1274,11 @@ ns.KEYS = {
     GNOMER = { 6893 },   -- Workshop Key
     ZF = { 9240 },       -- Mallet of Zul'Farrak
     BRD = { 11000 },     -- Shadowforge Key
-    BRS = { 12344 },     -- Seal of Ascension
-    DIREMAUL = { 18249 }, -- Crescent Key
+    UBRS = { 12344 },    -- Seal of Ascension
+    DMW = { 18249 },     -- Crescent Key (West and North)
+    DMN = { 18249 },
     SCHOLO = { 13704 },  -- Skeleton Key
-    STRAT = { 12382 },   -- Key to the City
+    STRATU = { 12382 },  -- Key to the City (the Service Entrance)
 }
 
 local function nameOf(id)
@@ -1319,7 +1354,7 @@ end
 ns.ITEM_REFRESH = 0.5
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
-f:SetScript("OnEvent", function(self, event, a1)
+local function onEvent(self, event, a1, ...)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
         GulliDungeonPrepDB = GulliDungeonPrepDB or {}
@@ -1339,17 +1374,66 @@ f:SetScript("OnEvent", function(self, event, a1)
         self:RegisterEvent("UPDATE_MOUSEOVER_UNIT")
         self:RegisterEvent("NAME_PLATE_UNIT_ADDED")
         self:RegisterEvent("ENCOUNTER_START")
+        self:RegisterEvent("ENCOUNTER_END")
+        self:RegisterEvent("CHAT_MSG_SYSTEM")
         self:RegisterEvent("QUEST_ACCEPTED")
         self:RegisterEvent("QUEST_TURNED_IN")
+        self:RegisterEvent("PLAYER_MONEY")
+        self:RegisterEvent("CHAT_MSG_MONEY")
+        self:RegisterEvent("PLAYER_XP_UPDATE")
         return
     end
+    -- The run tracker's numbers (Run.lua): coins picked up and experience.
+    if event == "PLAYER_MONEY" then if ns.RunMoney then ns.RunMoney() end return end
+    if event == "CHAT_MSG_MONEY" then if ns.RunLootMoney then ns.RunLootMoney() end return end
+    if event == "PLAYER_XP_UPDATE" then
+        if (a1 == nil or a1 == "player") and ns.RunXP then ns.RunXP() end
+        return
+    end
+    if event == "QUEST_TURNED_IN" and ns.RunQuestMoney then ns.RunQuestMoney((select(2, ...))) end
     if event == "ZONE_CHANGED_NEW_AREA" or event == "PLAYER_ENTERING_WORLD" then
+        if event == "PLAYER_ENTERING_WORLD" then ns.here = nil end
+        if ns.RunEnter then ns.RunEnter() end
+        if ns.Get("worldMap") and ns.HookWorldMap then ns.HookWorldMap() end
         checkLeave()
         if ns.CheckEnter then ns.CheckEnter() end
     end
     if event == "LOOT_READY" then
-        if ns.OnLoot then ns.OnLoot() end
+        -- a boss corpse that joined the run redraws the page shown, any other loot only the map
+        if ns.OnLoot and ns.OnLoot() and ns.Refresh then ns.Refresh() elseif ns.RefreshMap then ns.RefreshMap() end
         return
+    end
+    -- The copy of the dungeon, from every creature seen inside it (Map.lua, ns.SawCopy): the
+    -- numbers of its rooms join what is known of the copy. Only inside.
+    if ns.SawCopy and (event == "PLAYER_TARGET_CHANGED" or event == "UPDATE_MOUSEOVER_UNIT"
+        or event == "NAME_PLATE_UNIT_ADDED" or event == "ENCOUNTER_START" or event == "ENCOUNTER_END") then
+        local kind = IsInInstance and select(2, IsInInstance())
+        if kind == "party" or kind == "raid" then
+            local unit = (event == "PLAYER_TARGET_CHANGED" and "target") or (event == "UPDATE_MOUSEOVER_UNIT" and "mouseover")
+                or (event == "NAME_PLATE_UNIT_ADDED" and a1) or "boss1"
+            local ok, guid = pcall(UnitGUID, unit)
+            if ok then ns.SawCopy(guid) end
+        end
+    end
+    -- A won encounter marks its boss on the map's run.
+    if event == "ENCOUNTER_END" then
+        if ns.OnEncounterEnd and ns.OnEncounterEnd(a1, select(4, ...)) and ns.Refresh then ns.Refresh() end
+        return
+    end
+    -- "<Instance> has been reset.": the run's marks go with the instance's bosses.
+    if event == "CHAT_MSG_SYSTEM" then
+        if ns.IsResetText and ns.IsResetText(a1) and ns.ResetRun() and ns.Refresh then ns.Refresh() end
+        return
+    end
+    -- A boss of the run that fights again lives again: a new run.
+    if event == "ENCOUNTER_START" and ns.OnEncounterStart and ns.OnEncounterStart(a1) and ns.Refresh then
+        ns.Refresh()
+    end
+    -- A boss or rare seen inside: its name for the run tracker's target macro, and its wing.
+    if ns.NoteSeen and ns.inRun and (event == "PLAYER_TARGET_CHANGED" or event == "UPDATE_MOUSEOVER_UNIT"
+        or event == "NAME_PLATE_UNIT_ADDED") then
+        if ns.NoteSeen((event == "PLAYER_TARGET_CHANGED" and "target") or (event == "UPDATE_MOUSEOVER_UNIT" and "mouseover") or a1)
+            and ns.Refresh then ns.Refresh() end
     end
     -- A boss the data has no model for: its model is noted the first time it is seen.
     if ns.NoteModel then
@@ -1377,6 +1461,11 @@ f:SetScript("OnEvent", function(self, event, a1)
     end
     if ns.Refresh then ns.Refresh() end
     if ns.RefreshTracker then ns.RefreshTracker() end
+end
+-- Whatever the event changed, the run tracker draws once, a moment later (RunTracker.lua).
+f:SetScript("OnEvent", function(self, event, ...)
+    onEvent(self, event, ...)
+    if event ~= "ADDON_LOADED" and ns.RefreshRun then ns.RefreshRun() end
 end)
 
 SLASH_GULLIDUNGEONPREP1 = "/gdj"
@@ -1384,8 +1473,28 @@ SLASH_GULLIDUNGEONPREP2 = "/gdp"
 SLASH_GULLIDUNGEONPREP3 = "/gullidungeonjournal"
 SlashCmdList.GULLIDUNGEONPREP = function(msg)
     msg = strtrim(msg or ""):upper()
+    if msg == "FONTS FORCE" then
+        ns.forceFonts = true
+        print("|cffffd100gdj fonts|r forced: open a dungeon's page again")
+        if ns.Refresh then ns.Refresh() end
+        return
+    end
+    if msg == "WHERE" and ns.LocateStatus then
+        for _, line in ipairs(ns.LocateStatus()) do print("|cffffd100gdj where|r " .. line) end
+        return
+    end
+    if msg == "RUN" and ns.RunStatus then
+        for _, line in ipairs(ns.RunStatus()) do print("|cffffd100gdj run|r " .. line) end
+        return
+    end
+    if msg == "FONTS" and ns.FontDiag then
+        ns.FontDiag(function(line) print("|cffffd100gdj fonts|r " .. line) end)
+        return
+    end
     for _, d in ipairs(ns.Dungeons(UnitLevel("player") or 1)) do
-        if d.key == msg then ns.selected, ns.openQuest, ns.home = d.key, nil, false end
+        if d.key == msg then ns.selected, ns.openQuest, ns.home, ns.aimed = d.key, nil, false, true
+            if ns.NoteWing then ns.NoteWing(d.key) end
+        end
     end
     ns.Toggle()
 end
@@ -1409,7 +1518,10 @@ ns.OPT_ICON = {
     remind = "Interface\\Icons\\INV_Letter_15", keys = "Interface\\Icons\\INV_Misc_Key_04",
     tomtom = "Interface\\Icons\\INV_Misc_Map_01", hideLater = "Interface\\Icons\\INV_Misc_PocketWatch_01",
     warnEnter = "Interface\\Icons\\Ability_Warrior_BattleShout", wishAlert = "Interface\\Icons\\INV_Misc_Gem_Pearl_04",
-    learn = "Interface\\Icons\\INV_Misc_Book_09",
+    learn = "Interface\\Icons\\INV_Misc_Book_09", arrow = "Interface\\Icons\\INV_Misc_Spyglass_02",
+    worldMap = "Interface\\Icons\\INV_Misc_Map_02",
+    runTracker = "Interface\\Icons\\Ability_Hunter_SniperShot",
+    runRares = "Interface\\Icons\\Ability_Hunter_MarkedForDeath",
 }
 
 -- With the hub: its row and button there; alone: its own minimap button (Skin.lua).
@@ -1422,11 +1534,18 @@ do
         open = function() ns.Toggle() end,
         window = function() return ns.Window and ns.Window() end,
         summary = function() return ns.Summary() end,
-        move = function(on) if ns.MoveTracker then ns.MoveTracker(on) end end,
-        frames = { { key = "tracker", icon = "Interface\\Icons\\INV_Misc_Map_02",
+        move = function(on)
+            if ns.MoveTracker then ns.MoveTracker(on) end
+            if ns.MoveRun then ns.MoveRun(on) end
+        end,
+        frames = { { key = "tracker", label = L.TR_TITLE, icon = "Interface\\Icons\\INV_Misc_Map_02",
                      get = function() return ns.db ~= nil and ns.db.tracker ~= nil end,
                      set = function(on) if ns.SetTrackerShown then ns.SetTrackerShown(on) end end,
-                     frame = function() return ns.TrackerFrame and ns.TrackerFrame() end } },
+                     frame = function() return ns.TrackerFrame and ns.TrackerFrame() end },
+                   { key = "run", label = L.RUN_TITLE, icon = ns.OPT_ICON.runTracker,
+                     get = function() return ns.db ~= nil and ns.Get("runTracker") == true end,
+                     set = function(on) ns.Set("runTracker", on and true or false) end,
+                     frame = function() return ns.RunFrame and ns.RunFrame() end } },
         reset = function() ns.Reset() end,
         options = {
             { label = L.OPT_REMIND, tip = L.OPT_REMIND_D, icon = ns.OPT_ICON.remind,

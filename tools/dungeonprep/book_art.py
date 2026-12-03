@@ -5,8 +5,20 @@ Gulli-DungeonPrep/Art: the leather around the 832 x 624 window, drawn twice the 
   CoverV.tga   256 x 2048  the band left of the window, then the band right of it
   Spine.tga     64 x 8     the fold between the two pages (dark in the middle)
   Shade.tga      8 x 64    a dark veil that grows downward (under a picture's name)
+  Ribbon.tga   128 x 64    a cloth bookmark, pale so Book.lua tints it: 24 px caps, the middle stretches
+  RibbonTrim.tga 128 x 64  its gold thread hem, laid over it untinted
+  FrameBoss.tga  256 x 512 the carved frame around a boss's model (the whole texture, stretched)
+  FramePlate.tga 256 x 256 the gilded frame of a picture, in nine parts: 64 px corners
+  Stud.tga        64 x 64  the brass button that closes the book
+  Clasp.tga      256 x 128 the book's clasp, on the cover's right edge
+  Flourish.tga   256 x 32  a gold line with a knot of branches, under a heading
+  Paper.tga      256 x 256 the pages: a dim brown parchment, opaque
+The last six are cut from the paintings in tools/dungeonprep/book/ornaments/ (magenta or black
+grounds, see PROMPTS.md) and are skipped while a painting is missing.
 
 The numbers in GEOMETRY are the ones Book.lua places the bands with; change both together.
+The bookmark's cloth comes from tools/dungeonprep/book/ribbons/ribbon-1.png when it is there
+(a painted pale silk, see PROMPTS.md), else its ribs are drawn here.
 With a painted cover (tools/dungeonprep/book/cover.png or .jpg, the whole cover with the
 window's place in its middle) the leather comes from that picture and only the edge, the
 shadow and the page well are drawn here; without one the leather is drawn too.
@@ -229,6 +241,274 @@ def cover():
     return out, win
 
 
+RIBBON = (128, 64)   # twice the size: a bookmark is 32 units high, its caps 12 wide
+RIBBON_CAP = 24
+
+
+def ribbon():
+    """The cloth bookmark and its hem. The cloth is pale and grey so a tint gives it its colour;
+    a shadow around it is black, which a tint leaves black."""
+    w, h = RIBBON
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    src = PAINTED / "ribbons" / "ribbon-1.png"
+    if src.exists():
+        # a third of the painting's size, so its ribs stay a few pixels apart
+        pic = Image.open(src).convert("L")
+        pw, ph = pic.size
+        x0, y0 = pw // 2 - w * 3 // 2, ph // 2 - h * 3 // 2
+        pic = pic.crop((x0, y0, x0 + w * 3, y0 + h * 3)).resize((w, h), Image.LANCZOS)
+        lum = np.asarray(pic, dtype=np.float32) / 255
+        lum = (lum - lum.mean()) / (lum.std() + 1e-6) * 0.07 + 0.86
+    else:
+        lum = 0.86 + 0.05 * np.sin(yy * 2 * np.pi / 3.0) + (noise(RIBBON, 2, 41) - 0.5) * 0.06
+        lum += (noise(RIBBON, 9, 42) - 0.5) * 0.05
+    # silk: a sheen under the top edge, darker toward the foot where it goes into the book
+    t = yy / (h - 1)
+    lum *= 0.80 + 0.26 * np.exp(-((t - 0.26) / 0.20) ** 2)
+    lum *= 1 - 0.50 * np.clip((t - 0.72) / 0.28, 0, 1) ** 1.5
+    # the shape: 2 px of room for the shadow, round top corners, a square foot
+    m = 2
+    shape = Image.new("L", (w * 4, h * 4), 0)
+    ImageDraw.Draw(shape).rounded_rectangle([m * 4, m * 4, (w - m) * 4 - 1, (h + 12) * 4], radius=7 * 4, fill=255)
+    shape = shape.resize((w, h), Image.LANCZOS)
+    sa = np.asarray(shape, dtype=np.float32) / 255
+    # the edges turn away from the light
+    edge = np.asarray(shape.filter(ImageFilter.GaussianBlur(2.2)), dtype=np.float32) / 255
+    lum *= 0.62 + 0.38 * np.clip(edge * 1.25, 0, 1)
+    # the hem: a fold 5 px in, dark with a light lip
+    fold = Image.new("L", (w * 4, h * 4), 0)
+    ImageDraw.Draw(fold).rounded_rectangle([(m + 5) * 4, (m + 5) * 4, (w - m - 5) * 4 - 1, (h + 12) * 4],
+                                           radius=4 * 4, outline=255, width=4)
+    fold = fold.resize((w, h), Image.LANCZOS)
+    fa = np.asarray(fold, dtype=np.float32) / 255
+    lip = np.asarray(ImageChops.offset(fold, 1, 1), dtype=np.float32) / 255
+    lum = lum * (1 - fa * 0.30) * (1 + lip * (1 - fa) * 0.10)
+    grey = np.clip(lum, 0, 1)
+    shadow = np.asarray(ImageChops.offset(shape, 1, 1).filter(ImageFilter.GaussianBlur(1.6)), dtype=np.float32) / 255
+    alpha = np.maximum(sa, shadow * 0.55)
+    rgb = grey * np.where(alpha > 0, sa / np.maximum(alpha, 1e-6), 0)
+    out = np.dstack([rgb, rgb, rgb, alpha])
+    cloth = Image.fromarray((np.clip(out, 0, 1) * 255).astype(np.uint8), "RGBA")
+    # the gold thread along the hem: the painted cord of ribbon-2.png, else stitches
+    trim = None
+    hem = PAINTED / "ribbons" / "ribbon-2.png"
+    fade = np.clip(1 - (t - 0.60) / 0.30, 0, 1)
+    if hem.exists():
+        pic = np.asarray(Image.open(hem).convert("RGB"), dtype=np.float32) / 255
+        top = pic[: pic.shape[0] // 2]
+        mx, mn = top.max(axis=2), top.min(axis=2)
+        sat = np.where(mx > 0.15, (mx - mn) / np.maximum(mx, 1e-6), 0)
+        rows = sat.mean(axis=1)
+        cy = int(np.argmax(np.convolve(rows, np.ones(9) / 9, mode="same")))
+        thick, size = 9, 5                      # the cord's half height there, its height here
+        k = (2 * thick) / size
+        sw = int((w - 2 * (m + 5)) * k)
+        sx = (pic.shape[1] - sw) // 2
+        strip = Image.fromarray((pic[cy - thick:cy + thick, sx:sx + sw] * 255).astype(np.uint8), "RGB")
+        strip = strip.resize((w - 2 * (m + 5), size), Image.LANCZOS)
+        st = np.asarray(strip, dtype=np.float32) / 255
+        smx, smn = st.max(axis=2), st.min(axis=2)
+        sal = np.clip(((smx - smn) / np.maximum(smx, 1e-6) - 0.22) * 5, 0, 1)
+        sal = np.maximum(sal, np.clip((0.55 - smx) * 3, 0, 1) * 0.6)   # its shadowed twists
+        cord = np.dstack([np.clip(st * 1.12, 0, 1), sal])
+        gold = np.zeros((h, w, 4), np.float32)
+        y0 = m + 1
+        gold[y0:y0 + size, m + 5:w - m - 5] = cord
+        side = np.transpose(cord, (1, 0, 2))    # the same cord down both sides
+        rows_n = min(side.shape[0], h - (m + 6))
+        for x in (m + 1, w - m - 1 - size):
+            gold[m + 6:m + 6 + rows_n, x:x + size] = side[:rows_n]
+        gold[..., 3] *= fade * sa
+        trim = Image.fromarray((np.clip(gold, 0, 1) * 255).astype(np.uint8), "RGBA")
+    if trim is None:
+        lay, low = Image.new("L", RIBBON, 0), Image.new("L", RIBBON, 0)
+        d, dl = ImageDraw.Draw(lay), ImageDraw.Draw(low)
+        a = m + 2.5
+
+        def stitch(x0, y0, x1, y1):
+            d.line([(x0, y0), (x1, y1)], fill=255, width=2)
+            dl.line([(x0 + 1, y0 + 1), (x1 + 1, y1 + 1)], fill=255, width=2)
+
+        y = 14
+        while y < h - 10:
+            stitch(a, y, a, y + 4)
+            stitch(w - 1 - a, y, w - 1 - a, y + 4)
+            y += 8
+        x = 12
+        while x < w - 14:
+            stitch(x, a, x + 4, a)
+            x += 8
+        gold = np.zeros((h, w, 4), np.float32)
+        la = np.asarray(lay, dtype=np.float32) / 255
+        lo = np.asarray(low.filter(ImageFilter.GaussianBlur(0.6)), dtype=np.float32) / 255 * 0.55 * (1 - la)
+        gold[..., 0], gold[..., 1], gold[..., 2] = 0.93 * (la > 0), 0.76 * (la > 0), 0.40 * (la > 0)
+        gold[..., 3] = np.maximum(la, lo) * fade * sa
+        trim = Image.fromarray((np.clip(gold, 0, 1) * 255).astype(np.uint8), "RGBA")
+    return cloth, trim
+
+
+ORNAMENTS = PAINTED / "ornaments"
+
+
+def keyed(name):
+    """A painting on a magenta ground as RGBA, cut to its shape, the pink rim cleaned."""
+    f = ORNAMENTS / name
+    if not f.exists():
+        return None
+    a = np.asarray(Image.open(f).convert("RGB"), dtype=np.float32) / 255
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    pink = np.minimum(r, b) - g
+    alpha = 1 - np.clip((pink - 0.18) / 0.42, 0, 1)
+    # a pixel's colour near the rim comes from the solid pixels beside it
+    solid = (alpha > 0.97).astype(np.float32)
+    rgb = a.copy()
+    blur = lambda x: np.asarray(Image.fromarray((x * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(3)), dtype=np.float32) / 255
+    den = np.maximum(blur(solid), 1e-3)
+    for c in range(3):
+        fill = blur(a[..., c] * solid) / den
+        rgb[..., c] = np.where(solid > 0, a[..., c], np.clip(fill, 0, 1))
+    alpha = np.where(blur(solid) < 0.02, 0, alpha)
+    out = Image.fromarray((np.dstack([rgb, alpha]) * 255).astype(np.uint8), "RGBA")
+    return out.crop(out.getchannel("A").point(lambda v: 255 if v > 24 else 0).getbbox())
+
+
+def tone(img, bright=0.86, color=0.82):
+    """Toned down to the look's dark brown, like the cover."""
+    rgb = ImageEnhance.Brightness(ImageEnhance.Color(img.convert("RGB")).enhance(color)).enhance(bright)
+    rgb.putalpha(img.getchannel("A"))
+    return rgb
+
+
+def canvas(img, size, box=None):
+    """img resized into `box` of a clear canvas of `size` (the whole canvas when no box)."""
+    out = Image.new("RGBA", size, (0, 0, 0, 0))
+    box = box or (0, 0, size[0], size[1])
+    out.alpha_composite(img.resize((box[2] - box[0], box[3] - box[1]), Image.LANCZOS), (box[0], box[1]))
+    return out
+
+
+def leather_frame():
+    """A frame cut from the cover's leather, 256 x 256 in nine parts with 64 px corners: a band
+    34 px wide with a raised edge, a blind groove and a dim gilt line, and its shadow falling
+    on what it frames."""
+    n, band = 256, 34
+    yy, xx = np.mgrid[0:n, 0:n].astype(np.float32)
+    edge = np.minimum(np.minimum(xx, n - 1 - xx), np.minimum(yy, n - 1 - yy))   # distance to the outside
+    big = leather((512, 512)).crop((120, 120, 120 + n, 120 + n))
+    rgb = np.asarray(big, dtype=np.float32) / 255 * 0.92
+    outer = Image.new("L", (n * 4, n * 4), 0)
+    ImageDraw.Draw(outer).rounded_rectangle([0, 0, n * 4 - 1, n * 4 - 1], radius=9 * 4, fill=255)
+    ImageDraw.Draw(outer).rounded_rectangle([band * 4, band * 4, (n - band) * 4 - 1, (n - band) * 4 - 1], radius=3 * 4, fill=0)
+    mask = outer.resize((n, n), Image.LANCZOS)
+    img = bevel(Image.fromarray((np.clip(rgb, 0, 1) * 255).astype(np.uint8), "RGB"), mask, 3, a_up=0.30, a_down=0.62)
+    rgb = np.asarray(img.convert("RGB"), dtype=np.float32) / 255
+    # the groove pressed into the leather, and the gilt line beside the opening
+    g = np.exp(-((edge - 9) / 1.3) ** 2)
+    rgb *= (1 - 0.55 * g)[..., None]
+    rgb += (np.exp(-((edge - 11.2) / 0.9) ** 2) * 0.10)[..., None]
+    gilt = np.exp(-((edge - (band - 7)) / 1.1) ** 2)
+    gold = np.array([0.78, 0.60, 0.30], dtype=np.float32)
+    rgb = rgb * (1 - gilt[..., None] * 0.85) + gold[None, None, :] * gilt[..., None] * 0.85 * (0.75 + 0.25 * (1 - (xx + yy) / (2 * n)))[..., None]
+    ma = np.asarray(mask, dtype=np.float32) / 255
+    # inside the opening: the band's shadow, deeper under its top and left
+    inner = np.clip(edge - band, 0, None)
+    lit = np.minimum(xx, yy) - band        # from the top left corner of the opening
+    shadow = 0.62 * np.exp(-inner / 7.0) * np.where(np.minimum(xx - band, yy - band) < np.minimum(n - band - xx, n - band - yy), 1.0, 0.55)
+    alpha = np.maximum(ma, np.where(edge >= band, shadow, 0))
+    out = np.dstack([rgb * ma[..., None], alpha])
+    return Image.fromarray((np.clip(out, 0, 1) * 255).astype(np.uint8), "RGBA")
+
+
+def inset():
+    """A panel pressed into the page, 64 x 64 in nine parts with 16 px corners: darker inside,
+    a shadow under its top and left edges, a light lip along the bottom."""
+    n = 64
+    yy, xx = np.mgrid[0:n, 0:n].astype(np.float32)
+    shape = Image.new("L", (n * 4, n * 4), 0)
+    ImageDraw.Draw(shape).rounded_rectangle([0, 0, n * 4 - 1, n * 4 - 1], radius=8 * 4, fill=255)
+    sa = np.asarray(shape.resize((n, n), Image.LANCZOS), dtype=np.float32) / 255
+    dark = 0.16 + 0.46 * np.exp(-yy / 4.5) + 0.20 * np.exp(-xx / 3.5) + 0.12 * np.exp(-(n - 1 - xx) / 3.0)
+    lip = np.clip(1 - (n - 1 - yy) / 2.0, 0, 1) * 0.16
+    alpha = np.clip(np.maximum(dark * (1 - lip * 4), lip), 0, 1) * sa
+    rgb = np.where(lip[..., None] > 0.04, np.array([1.0, 0.86, 0.62], dtype=np.float32)[None, None, :], 0.0)
+    return Image.fromarray((np.dstack([rgb, alpha]) * 255).astype(np.uint8), "RGBA")
+
+
+def page_shade():
+    """The pages' own shadow, 256 x 256 stretched over the sheet: dark toward the edges and
+    the corners, clear in the middle, so the paper seems to curve."""
+    n = 256
+    yy, xx = np.mgrid[0:n, 0:n].astype(np.float32)
+    u, v = xx / (n - 1) * 2 - 1, yy / (n - 1) * 2 - 1
+    d = np.clip(np.sqrt((u * 0.92) ** 2 + (v * 0.92) ** 2) - 0.45, 0, None)
+    alpha = np.clip(d ** 1.6 * 0.95, 0, 0.62) + 0.10 * np.clip(v, 0, 1) ** 2
+    return Image.fromarray((np.dstack([np.zeros((n, n, 3)), np.clip(alpha, 0, 0.7)]) * 255).astype(np.uint8), "RGBA")
+
+
+def closed(img):
+    """A bookmark's art closed into a button: its upper half, and the same turned over under it."""
+    w, h = img.size
+    top = img.crop((0, 0, w, h // 2))
+    out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    out.paste(top, (0, 0))
+    out.paste(top.transpose(Image.FLIP_TOP_BOTTOM), (0, h // 2))
+    return out
+
+
+def ornaments():
+    made = {}
+    # the frames around a boss's model and a dungeon's picture: the cover's leather, in nine
+    # parts (the gilded branches of frame-boss.png and frame-plate.png stood out of the page)
+    made["FramePlate"] = leather_frame()
+    made["Inset"] = inset()
+    made["PageShade"] = page_shade()
+    cloth, trim = ribbon()
+    made["Button"], made["ButtonTrim"] = closed(cloth), closed(trim)
+    for name, file in (("QuestTake", "quest-take.png"), ("QuestReady", "quest-ready.png"), ("QuestLog", "quest-log.png")):
+        mark = keyed(file)
+        if mark:
+            w, h = mark.size
+            hh = 46
+            ww = max(1, int(round(w * hh / h)))
+            made[name] = canvas(mark, (64, 64), ((64 - ww) // 2, 9, (64 - ww) // 2 + ww, 9 + hh))
+    stud = keyed("stud.png")
+    if stud:
+        made["Stud"] = canvas(tone(stud, 0.95, 0.9), (64, 64))
+    clasp = keyed("clasp.png")
+    if clasp:
+        w, h = clasp.size
+        hh = int(round(256 * h / w))
+        made["Clasp"] = canvas(tone(clasp), (256, 128), (0, (128 - hh) // 2, 256, (128 - hh) // 2 + hh))
+    f = ORNAMENTS / "flourish.png"
+    if f.exists():
+        a = np.asarray(Image.open(f).convert("RGB"), dtype=np.float32) / 255
+        lum = a.max(axis=2)
+        ys, xs = np.where(lum > 0.12)
+        x0, x1, y0, y1 = xs.min(), xs.max() + 1, ys.min() - 4, ys.max() + 5
+        cut, al = a[y0:y1, x0:x1], np.clip(lum[y0:y1, x0:x1] * 1.6, 0, 1)
+        rgb = np.clip(cut / np.maximum(al[..., None], 1e-3), 0, 1)
+        img = Image.fromarray((np.dstack([rgb, al]) * 255).astype(np.uint8), "RGBA")
+        hh = min(32, int(round(256 * img.size[1] / img.size[0])) * 2)   # twice as tall: a thin line
+        made["Flourish"] = canvas(img, (256, 32), (0, (32 - hh) // 2, 256, (32 - hh) // 2 + hh))
+    f = ORNAMENTS / "paper.png"
+    if f.exists():
+        pic = Image.open(f).convert("RGB")
+        w, h = pic.size
+        pic = pic.crop(((w - h) // 2, 0, (w - h) // 2 + h, h)).resize((256, 256), Image.LANCZOS)
+        a = np.asarray(pic, dtype=np.float32) / 255
+        # dark aged pages: only the parchment's soft unevenness on a dim brown, and nothing
+        # see-through (the game showed a faint overlay at full strength, far too bright)
+        pic = pic.filter(ImageFilter.GaussianBlur(1.2))
+        a = np.asarray(pic, dtype=np.float32) / 255
+        lum = a.mean(axis=2)
+        dev = np.clip((lum - lum.mean()) / (lum.std() + 1e-6), -2.2, 2.2)
+        base = np.array([0.158, 0.118, 0.078], dtype=np.float32)
+        rgb = np.clip(base[None, None, :] * (1 + 0.13 * dev[..., None]), 0, 1)
+        made["Paper"] = Image.fromarray((np.dstack([rgb, np.ones_like(lum)]) * 255).astype(np.uint8), "RGBA")
+    for name, img in made.items():
+        save(img, name)
+
+
 def save(img, name):
     OUT.mkdir(parents=True, exist_ok=True)
     PREVIEW.mkdir(parents=True, exist_ok=True)
@@ -261,6 +541,10 @@ def main():
     veil = np.zeros((64, 8, 4), np.uint8)
     veil[..., 3] = ((ys ** 1.6) * 255).astype(np.uint8)[:, None]
     save(Image.fromarray(veil, "RGBA"), "Shade")
+    cloth, trim = ribbon()
+    save(cloth, "Ribbon")
+    save(trim, "RibbonTrim")
+    ornaments()
     if len(sys.argv) > 1:
         # the whole cover on a grey ground with the window's place left dark, to look at
         look = Image.new("RGBA", full.size, (58, 66, 60, 255))

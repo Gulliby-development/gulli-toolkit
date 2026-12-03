@@ -319,20 +319,50 @@ test("the wish list: what it costs, by currency, and Buy at a vendor who sells a
     insp.map:GetScript("OnClick")(insp.map)
     eq(#W.bought, 1, "bought from the vendor")
     eq(W.bought[1][1], pattern, "the pattern")
-    -- the pattern in the bags: learn it; then it leaves the list by itself
+    -- the pattern in the bags: bought, so it leaves the list at once, and the vendor offers it no more
     W.items[pattern] = 1
-    W.merchant = { { 12345, 10 } }
     W.Fire("BAG_UPDATE_DELAYED")
-    local w = find(ns.Wishes(), function(x) return x.key == ns.WishKey(vendor) end)
-    eq(w.state, "learn", "in the bags: learn it")
-    eq(ns.WishCost(w), nil, "nothing more to pay")
-    W.known[vendor.spell] = true
-    ns.Invalidate()
-    eq(select(3, ns.Wishes()), 2, "learned: off the wish list")
+    eq(ns.cdb.want[ns.WishKey(vendor)], nil, "bought: off the wish list")
+    eq(select(3, ns.Wishes()), 2, "two wishes left")
+    eq(#ns.MerchantOffers(), 0, "the vendor offers it no more")
     -- the vendor closes: no Buy any more
     W.Fire("MERCHANT_CLOSED")
     eq(ns.merchant, nil, "the vendor is closed")
     eq(#ns.MerchantOffers(), 0, "nothing to buy")
+end)
+
+test("a wish leaves the list on purchase and on learning, with the window closed", function()
+    Fake({})
+    local ns = Load()
+    local vendor, other
+    for _, line in ipairs(ns.Data.lines) do
+        for _, x in ipairs(ns.lineRows[line]) do
+            if x.kind == "vendor" and ns.PatternOf(x) then
+                if not vendor then vendor = x elseif not other and x.line == vendor.line then other = x end
+            end
+        end
+        if other then break end
+    end
+    assert(vendor and other, "two vendor recipes of one profession")
+    Fake({ profs = { [vendor.line] = 300 } })
+    ns = Load()
+    -- no wishes: an event does no wish work
+    local calls = 0
+    local wishes = ns.Wishes
+    ns.Wishes = function(...) calls = calls + 1; return wishes(...) end
+    W.Fire("BAG_UPDATE_DELAYED")
+    eq(calls, 0, "no wishes, no work")
+    ns.Wishes = wishes
+    ns.SetWish(ns.bySpell[vendor.spell], true)
+    ns.SetWish(ns.bySpell[other.spell], true)
+    -- learned while the profession list still says not learned: the spellbook knows it
+    W.spells[vendor.spell] = true
+    W.Fire("LEARNED_SPELL_IN_SKILL_LINE", vendor.spell, 1)
+    eq(ns.cdb.want[ns.WishKey(vendor)], nil, "learned: off the list without the profession window")
+    -- the game's own note of a learned recipe
+    W.Fire("NEW_RECIPE_LEARNED", other.spell)
+    eq(ns.cdb.want[ns.WishKey(other)], nil, "NEW_RECIPE_LEARNED: off the list")
+    eq(next(ns.cdb.want), nil, "the list is empty")
 end)
 
 test("Buy all here buys only what the money pays for, and a wish made for what one has stays", function()

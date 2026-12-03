@@ -7077,7 +7077,7 @@ ns.Data = { spell = {
 ["Lardan"]={331,34.79,49.84},
 ["Leonard Porter"]={28,43.08,84.31},
 ["Lilly"]={130,43.02,50.82},
-["Lindea Rabonne"]={267,50.63,60.95},
+["Lindea Rabonne"]={267,50.01,62.71},
 ["Logannas"]={357,32.67,44.03},
 ["Lorelae Wintersong"]={493,48.24,40.14},
 ["Magnus Frostwake"]={28,68.12,77.57},

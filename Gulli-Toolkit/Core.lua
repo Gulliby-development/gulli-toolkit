@@ -1018,7 +1018,9 @@ function ns.Frames()
                 if type(fr) == "table" then
                     local own = ns.T.en["FR_" .. row.key] and L["FR_" .. row.key]
                     out[#out + 1] = { module = row.key, key = fr.key or row.key, title = row.title,
-                                      label = own or fr.label or row.title, icon = row.icon or fr.icon,
+                                      -- a module with several frames names each one itself
+                                      label = (#info.frames > 1 and fr.label) or own or fr.label or row.title,
+                                      icon = row.icon or fr.icon,
                                       get = type(fr.get) == "function" and fr.get or nil,
                                       set = type(fr.set) == "function" and fr.set or nil }
                 end

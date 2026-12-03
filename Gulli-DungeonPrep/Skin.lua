@@ -30,21 +30,91 @@ local FALLBACK = { roman = GAME_FONT, russian = GAME_CYR }
 -- The smallest text size of the look.
 S.MIN_TEXT = 12
 
--- Whether the client loads a font file (SetFont answers false when it cannot).
-local loads = {}
+-- Whether the client loads a font file (SetFont answers false when it cannot). The client can
+-- refuse a file it has not read yet and take it later in the same session, so a refusal is
+-- never final: the file is asked again at login and then at longer and longer waits, and the
+-- families that were built without it get it once it loads.
+local loads, waiting, scratch, watcher, tries = {}, {}, nil, nil, 0
+local redress
+local WAITS = { 1, 2, 5, 10, 20, 30, 60, 60, 120, 120, 300 }
+local function probe(file)
+    if not scratch then
+        local ok, made = pcall(function() return CreateFrame("Frame"):CreateFontString(nil, "OVERLAY") end)
+        scratch = ok and made or false
+    end
+    if not scratch or not scratch.SetFont then return true end
+    local fine, answer = pcall(scratch.SetFont, scratch, file, 12, "")
+    return fine and answer ~= false
+end
+-- The client reads an addon's font file only once a shown text uses it, and refuses it until
+-- then (seen on WoW Forever 1.60.1: refused at first, taken three seconds after a shown text
+-- asked for it). So a refused file gets a nearly clear text on the screen until it loads.
+local warm = {}
+local function warmUp(file)
+    if warm[file] ~= nil then return end
+    warm[file] = false
+    pcall(function()
+        local holder = CreateFrame("Frame", nil, UIParent)
+        holder:SetSize(8, 8)
+        holder:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 0, 0)
+        holder:SetAlpha(0.02)
+        local t = holder:CreateFontString(nil, "OVERLAY")
+        t:SetPoint("TOPLEFT")
+        t:SetFont(file, 12, "")
+        t:SetText("Ag")
+        if t.GetStringWidth then local _ = t:GetStringWidth() end
+        warm[file] = holder
+    end)
+end
+local function retry()
+    local got
+    for file in pairs(waiting) do
+        if probe(file) then
+            loads[file], waiting[file], got = true, nil, true
+            if warm[file] and warm[file].Hide then warm[file]:Hide() end
+        else
+            local holder = warm[file]
+            if holder and holder.Show then holder:Show() end
+        end
+    end
+    if got and redress then redress() end
+    return next(waiting) ~= nil
+end
+local again
+again = function()
+    tries = tries + 1
+    local wait = WAITS[tries]
+    if not wait or not (C_Timer and C_Timer.After) then return end
+    pcall(C_Timer.After, wait, function() if retry() then again() end end)
+end
+local function arm()
+    if watcher ~= nil then return end
+    watcher = false
+    local ok, w = pcall(CreateFrame, "Frame")
+    if not ok or not w or not w.RegisterEvent then again() return end
+    watcher = w
+    for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "LOADING_SCREEN_DISABLED" }) do
+        pcall(w.RegisterEvent, w, e)
+    end
+    w:SetScript("OnEvent", function(_, event)
+        retry()
+        if event == "LOADING_SCREEN_DISABLED" and w.UnregisterAllEvents then w:UnregisterAllEvents() end
+    end)
+    again()
+end
 local function canLoad(file)
     if loads[file] == nil then
-        loads[file] = true
-        if CreateFrame then
-            local ok, probe = pcall(function() return CreateFrame("Frame"):CreateFontString(nil, "OVERLAY") end)
-            if ok and probe and probe.SetFont then
-                local fine, answer = pcall(probe.SetFont, probe, file, 12, "")
-                if not fine or answer == false then loads[file] = false end
-            end
+        if not CreateFrame or probe(file) then
+            loads[file], waiting[file] = true, nil
+        else
+            if not waiting[file] then waiting[file] = true; warmUp(file); arm() end
+            return false
         end
     end
     return loads[file]
 end
+S.CanLoadFont = canLoad
+S.FontState = function() return loads, waiting, tries end
 local function fileFor(face, alphabet)
     local f = (FACES[face] or FACES.body)[alphabet] or OTHER[alphabet]
     if f and not canLoad(f) then f = FALLBACK[alphabet] or GAME_FONT end
@@ -52,13 +122,32 @@ local function fileFor(face, alphabet)
 end
 S.FontFile = fileFor
 
-local families = {}
+-- A family is shared by every Gulli addon under its name, so one built while a file was
+-- refused (or by an older copy of the skin) is given the right files member by member.
+local families, built = {}, {}
+local function dress(key)
+    local f, info = families[key], built[key]
+    if not f or not info then return end
+    pcall(function()
+        if not f.GetFontObjectForAlphabet then return end
+        for _, a in ipairs(ALPHABETS) do
+            local m = f:GetFontObjectForAlphabet(a)
+            local want = fileFor(info.face, a)
+            local have = m and m.GetFont and m:GetFont()
+            if m and m.SetFont and (type(have) ~= "string" or have:lower() ~= want:lower()) then
+                m:SetFont(want, info.size, info.flags)
+            end
+        end
+    end)
+end
+redress = function() for key in pairs(built) do dress(key) end end
 local function family(size, flags, face)
     if not CreateFontFamily then return nil end
     flags = flags or ""
     local key = "GulliHearth" .. face .. size .. flags:gsub("%W", "")
     if families[key] == nil then
         local f = _G[key]
+        local adopted = f and true
         if not f then
             local members = {}
             for _, a in ipairs(ALPHABETS) do
@@ -68,6 +157,10 @@ local function family(size, flags, face)
             f = ok and made or false
         end
         families[key] = f
+        if f then
+            built[key] = { size = size, flags = flags, face = face }
+            if adopted then dress(key) end
+        end
     end
     return families[key] or nil
 end
