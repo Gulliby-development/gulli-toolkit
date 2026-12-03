@@ -202,6 +202,23 @@ test("a rare from the zone list is found by its npc id, in any client language",
     eq(ns.NpcID("Player-1-0000"), nil, "not a creature")
 end)
 
+test("rares another module gives go on the list once; one taken off stays off", function()
+    Fake { plates = { { name = "Skul", guid = "Creature-0-1-2-3-10393-0000ABCD" } } }
+    local ns = Load()
+    eq(GulliMobFinder.api, 1)
+    eq(GulliMobFinder.AddRares({ { 10393, "Skul" }, { 10558, "Hearthsinger Forresten" } }, "Stratholme"), 2)
+    eq(ns.db.ids[10393], "Skul")
+    eq(names(ns.Scan({})), "Skul", "found by its npc id")
+    eq(GulliMobFinder.AddRares({ { 10393, "Skul" } }), 0, "given once")
+    ns.db.ids[10393] = nil -- the player took it off the list
+    eq(GulliMobFinder.AddRares({ { 10393, "Skul" } }), 0, "it stays off")
+    eq(ns.db.ids[10393], nil)
+    eq(GulliMobFinder.AddRares({ { "x" }, "junk", { 5, W.SECRET_VALUE } }), 0, "odd entries and secret names are skipped")
+    eq(GulliMobFinder.AddRares(nil), 0)
+    SlashCmdList.GULLIMOBFINDER("clear")
+    eq(GulliMobFinder.AddRares({ { 10393, "Skul" } }), 1, "after clearing the list it may come again")
+end)
+
 test("the generated data has rares with an id, a name and levels", function()
     Fake {}
     local ns = Load()

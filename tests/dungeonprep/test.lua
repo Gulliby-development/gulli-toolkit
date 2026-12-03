@@ -3112,6 +3112,50 @@ test("the run tracker: circles, the wing by a boss seen, My BiS List's count, sw
     GetInstanceInfo = nil
 end)
 
+test("the run tracker gives the dungeon's rares to Mob Finder once, behind its switch", function()
+    local W = Fake({ level = 60, areas = AREAS, instance = "party" })
+    GetInstanceInfo = function() return "Stratholme", "party", 1, "", 5, 0, false, 329 end
+    local calls = {}
+    GulliMobFinder = { api = 1, AddRares = function(list, from)
+        calls[#calls + 1] = { list = list, from = from }
+        return #list
+    end }
+    local ns = Load()
+    eq(ns.DEFAULTS.runRares, true, "on at first")
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    ns.RefreshRun(true)
+    eq(#calls, 1, "the tracker showed the dungeon: its rares went to Mob Finder")
+    local want = 0
+    for _, b in ipairs(ns.Data.boss.STRATL) do if (b[7] or 0) == 1 then want = want + 1 end end
+    assert(want > 0, "Stratholme has rares")
+    eq(#calls[1].list, want, "every rare of the wing, no boss")
+    for _, r in ipairs(calls[1].list) do
+        assert(type(r[1]) == "number" and type(r[2]) == "string", "an npc id and a name")
+    end
+    assert(calls[1].from and calls[1].from ~= "", "named by the dungeon")
+    ns.RefreshRun(true)
+    eq(#calls, 1, "once a session for a dungeon")
+    -- switched off: another wing gives nothing
+    ns.Set("runRares", false)
+    ns.NoteRunKill(ns.Data.boss.STRATU[1][1])
+    ns.RefreshRun(true)
+    eq(ns.RunTrackerView().key, "STRATU")
+    eq(#calls, 1, "the switch stops it")
+    eq(ns.RaresToFinder("STRATU"), 0)
+    -- under the tracker: with the tracker off nothing goes either
+    ns.Set("runRares", true)
+    ns.Set("runTracker", false)
+    eq(ns.RaresToFinder("STRATU"), 0, "the tracker is off")
+    ns.Set("runTracker", true)
+    eq(#calls, 2, "both on again: the tracker shows the other wing and its rares go")
+    -- without Mob Finder, or a broken one, nothing happens and nothing breaks
+    GulliMobFinder = nil
+    eq(ns.RaresToFinder("SCHOLO"), 0)
+    GulliMobFinder = { AddRares = function() error("boom") end }
+    eq(ns.RaresToFinder("SFK"), 0, "a broken Mob Finder is no error")
+    GulliMobFinder, GetInstanceInfo = nil, nil
+end)
+
 test("the run tracker: a group that is one stop is one circle, a macro of several names", function()
     Fake({ level = 60, areas = AREAS })
     local ns = Load()

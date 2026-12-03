@@ -309,6 +309,7 @@ function ns.DrawRun()
         ns.AimRun()
         return
     end
+    if v.key and not v.sample then ns.RaresToFinder(v.key) end
     frame.icon:SetIcon(v.key and ns.Icon(v.key) or ns.OPT_ICON.runTracker)
     frame.title:SetText(v.name)
     local y = HEAD_H + 8
