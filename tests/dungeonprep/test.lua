@@ -2680,7 +2680,7 @@ test("where am I: on our own drawing of Lower Blackrock Spire the arrow stands a
     local at = { box[3] - 0.6093 * (box[3] - box[2]), box[5] - 0.5758 * (box[5] - box[4]), 100 }
     inside(ns, box[1], { 0, 0, 0 }, { direct = { at[1], at[2] }, facing = 0 })
     assert(ns.CanLocate(view), "our own floors can show the arrow")
-    eq(ns.LocateFloor(view), nil, "their levels lie over each other, so the place names no floor")
+    eq(ns.LocateFloor(view), 5, "their levels lie over each other, so the floor whose way is nearest wins")
     local v = view[5]
     local boss
     for _, s in ipairs(v.stops) do if s.npc == 9568 then boss = s end end
@@ -2688,6 +2688,49 @@ test("where am I: on our own drawing of Lower Blackrock Spire the arrow stands a
     assert(u and math.abs(u - boss.x) < 0.06 and math.abs(w - boss.y) < 0.06,
         ("near the boss: %s, %s against %s, %s"):format(tostring(u), tostring(w), boss.x, boss.y))
     assert(math.abs(face) < 0.3, "north is up on the drawing too")
+end)
+
+test("where am I: on our own drawings every boss's place opens the map on that boss's floor", function()
+    Fake({})
+    local ns = Load()
+    local miss, n = {}, 0
+    for key, m in pairs(ns.Data.map) do
+        if m.geo then
+            local view = ns.MapView(key, {})
+            for f, v in ipairs(view) do
+                local g = v.geo
+                for _, s in ipairs(g and v.stops or {}) do
+                    -- the world point the drawing puts at this stop
+                    local det = g[2] * g[6] - g[3] * g[5]
+                    local a, b = s.x - g[4], s.y - g[7]
+                    local x, y = (a * g[6] - g[3] * b) / det, (g[2] * b - a * g[5]) / det
+                    inside(ns, g[1], { 0, 0, 0 }, { direct = { x, y } })
+                    n = n + 1
+                    local got = ns.LocateFloor(view)
+                    if got ~= f then miss[#miss + 1] = ("%s %d npc %s: %s"):format(key, f, tostring(s.npc), tostring(got)) end
+                end
+            end
+        end
+    end
+    assert(n > 10, "the drawings have stops")
+    eq(#miss, 0, table.concat(miss, "; "))
+end)
+
+test("where am I: in the Vault of the Ravenian the Scholomance map opens on its floor", function()
+    Fake({})
+    local ns = Load()
+    local view = ns.MapView("SCHOLO", {})
+    local floor, stop
+    for f, v in ipairs(view) do
+        for _, s in ipairs(v.stops) do if s.npc == 10507 then floor, stop = f, s end end
+    end
+    assert(floor and floor > 1, "The Ravenian stands on a lower floor")
+    local g = view[floor].geo
+    local det = g[2] * g[6] - g[3] * g[5]
+    local a, b = stop.x - g[4], stop.y - g[7]
+    inside(ns, g[1], { 0, 0, 0 }, { direct = { (a * g[6] - g[3] * b) / det, (g[2] * b - a * g[5]) / det } })
+    eq(ns.LocateFloor(view), floor, "not the first floor")
+    eq(ns.MapFloor(view), floor)
 end)
 
 test("where am I: where the game gives the position, it is used as is and nothing is tracked", function()

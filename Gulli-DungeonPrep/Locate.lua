@@ -365,6 +365,25 @@ function ns.PlayerOnFloor(v, now)
     return u, w, face, how
 end
 
+-- How far (in frame pixels) a point on a floor of our own drawing is from that floor's way: its
+-- stops and its route. The levels of such a drawing lie over each other, so this tells them apart.
+local function wayDistance(v, u, w)
+    local best
+    local function near(x, y)
+        local d = ((x - u) * 1503) ^ 2 + ((y - w) * 1002) ^ 2
+        if not best or d < best then best = d end
+    end
+    for _, s in ipairs(v.stops or {}) do near(s.x, s.y) end
+    for _, sg in ipairs(v.segs or {}) do
+        local pts = sg.pts or {}
+        for i = 1, #pts - 1, 2 do near(pts[i], pts[i + 1]) end
+    end
+    return best and math.sqrt(best)
+end
+
+-- Frame pixels from its way within which a point belongs to a floor of our own drawing.
+ns.LOC_NEAR_WAY = 60
+
 -- The floor of a view the player stands on, by the last position known (no new measuring).
 function ns.LocateFloor(view)
     local P = data()
@@ -373,14 +392,26 @@ function ns.LocateFloor(view)
     local x, y = directPosition()
     if not x and L.fix and L.inst == inst then x, y = L.fix.x, L.fix.y end
     if not x then return nil end
+    local pick, pickD
     for f, v in ipairs(view or {}) do
-        -- our own drawings' levels lie over each other, so their place does not tell the floor
-        local box = not v.geo and v.map and P.floors[v.map]
+        local geo = v.geo
+        local box = not geo and v.map and P.floors[v.map]
         if box and box[1] == inst then
             local u, w = ns.WorldToFloor(box, x, y)
             if u >= 0 and u <= 1 and w >= 0 and w <= 1 then return f end
+        elseif geo and geo[1] == inst then
+            -- our own drawing: a floor whose drawn part holds the point, the nearest way wins
+            local u, w = ns.GeoToFloor(geo, x, y)
+            local e = v.extent or { 0, 0, 1, 1 }
+            local m = 0.03
+            local d = wayDistance(v, u, w) or math.huge
+            -- a boss may stand past the drawn box (Kirtonos' balcony), so near its way counts too
+            if (u >= e[1] - m and u <= e[3] + m and w >= e[2] - m and w <= e[4] + m) or d <= ns.LOC_NEAR_WAY then
+                if not pickD or d < pickD then pick, pickD = f, d end
+            end
         end
     end
+    return pick
 end
 
 -- Whether the map of this dungeon can show the arrow here (the floors have boxes and the
