@@ -685,12 +685,14 @@ local function choresChars(W)
     W.char.profs = { { "Tailoring", 150, 150, "Interface\\Icons\\Trade_Tailoring", 197 }, { "Cooking", 112, 225, "Interface\\Icons\\INV_Misc_Food_15" },
                      { "First Aid", 1, 75, "Interface\\Icons\\Spell_Holy_SealOfSacrifice" } }
     W.char.inbox = { { 0, 0, 1.6, 2 } }
-    GulliChoresDB = { chars = {
+    W.char.reps = { { 69, "Darnassus", 5, 3000, 9000, 5100 }, { 72, "Stormwind", 6, 9000, 21000, 15500 },
+                    { 529, "Argent Dawn", 4, 0, 3000, 400 } }
+    GulliChoresDB = { cdFix = 1, ghostFix = 1, chars = {
         ["Lirra-Realm"] = { name = "Lirra", class = "MAGE", level = 38, t = W.now - 30 * 3600, realm = "Realm",
             faction = "Alliance", rested = 0.9, resting = true, money = 1234500, durability = 88, free = 9,
-            trainer = 38, cooldowns = { CD_MOONCLOTH = W.now - 60 }, cdProf = { CD_MOONCLOTH = "Tailoring" }, hearth = W.now - 10, bind = "Shadowprey Village",
+            trainer = 38, mail = true, cooldowns = { CD_MOONCLOTH = W.now - 60 }, cdProf = { CD_MOONCLOTH = "Tailoring" }, hearth = W.now - 10, bind = "Shadowprey Village",
             played = 3 * 86400 + 14 * 3600, mailUntil = W.now + 2 * 86400, mailItems = 3, ilvl = 41,
-            auctions = { active = 4, sold = 2, money = 186000, ends = W.now + 5 * 3600, t = W.now - 3600 },
+            auctions = { active = 4, sold = 2, money = 186000, ends = W.now + 5 * 3600, endsAll = { W.now + 5 * 3600 }, t = W.now - 3600 },
             reps = { [69] = { n = "Darnassus", r = 6, v = 4200, m = 12000 }, [72] = { n = "Stormwind", r = 5, v = 2100, m = 6000 },
                      [21] = { n = "Booty Bay", r = 4, v = 800, m = 3000 } },
             profs = { { name = "Tailoring", icon = "Interface\\Icons\\Trade_Tailoring", skill = 171, cap = 225 },
@@ -709,7 +711,16 @@ local function choresChars(W)
             cdProf = { CD_TRANSMUTE = "Alchemy", CD_LEGIONITE = "Alchemy" },
             profs = { { name = "Alchemy", icon = "Interface\\Icons\\Trade_Alchemy", skill = 300, cap = 300 },
                       { name = "Herbalism", icon = "Interface\\Icons\\Spell_Nature_NatureTouchGrow", skill = 300, cap = 300 } } },
-    }, hidden = { ["Bankie-Realm"] = true }, mute = { ["Thorn-Realm:CD_TRANSMUTE"] = true } }
+        ["Vexa-Realm"] = { name = "Vexa", class = "HUNTER", level = 52, t = W.now - 4 * 86400, realm = "Realm",
+            faction = "Alliance", rested = 1.2, resting = false, money = 310000, durability = 71, free = 22, trainer = 52,
+            cooldowns = { CD_HIDE = W.now + 2 * 86400, CD_SALT = W.now - 2 * 86400 }, ilvl = 50,
+            cdProf = { CD_HIDE = "Leatherworking", CD_SALT = "Leatherworking" },
+            reps = { [69] = { n = "Darnassus", r = 4, v = 1500, m = 3000 }, [72] = { n = "Stormwind", r = 7, v = 3000, m = 21000 },
+                     [576] = { n = "Timbermaw Hold", r = 2, v = 1200, m = 3000 } },
+            profs = { { name = "Leatherworking", icon = "Interface\\Icons\\INV_Misc_ArmorKit_17", skill = 285, cap = 300 },
+                      { name = "Skinning", icon = "Interface\\Icons\\INV_Misc_Pelt_Wolf_01", skill = 300, cap = 300 } } },
+    }, hidden = { ["Bankie-Realm"] = true }, mute = { ["Thorn-Realm:CD_TRANSMUTE"] = true },
+       skip = { ["Lirra-Realm:MAIL"] = true } }
 end
 local function choresTab(i)
     return function(ns) ns.Toggle(); ns.ReadMail(); ns.Tabs():Select(i) end
@@ -722,6 +733,12 @@ S.chores = {
     settings = { spec = { level = 42, class = "PRIEST" }, before = choresChars, open = choresTab(5) },
     thorn = { spec = { level = 42, class = "PRIEST" }, before = choresChars,
               open = function(ns) ns.Toggle(); ns.Select("Thorn-Realm") end },
+    lirra = { spec = { level = 42, class = "PRIEST" }, before = choresChars,
+              open = function(ns) ns.Toggle(); ns.Select("Lirra-Realm") end },
+    hidden = { spec = { level = 42, class = "PRIEST" }, before = choresChars,
+               open = function(ns) ns.Toggle(); ns.Select("Bankie-Realm") end },
+    allchars = { spec = { level = 42, class = "PRIEST" }, before = choresChars,
+                 open = function(ns) ns.Toggle(); ns.SetPref("showHidden", true); ns.Tabs():Select(3) end },
 }
 
 S.craftprofit = { default = {
