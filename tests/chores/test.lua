@@ -343,6 +343,135 @@ test("alerts tell a cooldown or full rested XP once, not what was ready at login
     eq(ns.CheckAlerts(200001 + 3 * 8 * 3600)[1].text, "Alt: Rested XP is full")
 end)
 
+test("a notice card comes no more often than the pause the player set, and what waits comes in one card", function()
+    local function boot(db)
+        db.chars = db.chars or {
+            ["Alt-Realm"] = { name = "Alt", class = "MAGE", level = 30, t = 1000, trainer = 30,
+                              cooldowns = { CD_MOONCLOTH = 200000, CD_SALT = 200300 } },
+        }
+        Fake({ name = "Me", db = db })
+        local ns = Load()
+        local cards, sounds, lines = {}, 0, 0
+        ns.ShowAlert = function(list)
+            local copy = {}
+            for i, n in ipairs(list) do copy[i] = n end
+            cards[#cards + 1] = copy
+        end
+        PlaySound = function() sounds = sounds + 1 end
+        GulliToolkit = { Notify = function() lines = lines + 1 end }
+        W.Fire("PLAYER_ENTERING_WORLD")
+        ns.CheckAlerts(100000, true)
+        return ns, cards, function() return sounds end, function() return lines end
+    end
+    -- The default: a quarter of an hour.
+    local ns, cards, sounds, lines = boot({ soonMin = 0 })
+    local L = ns.L
+    eq(ns.DEFAULTS.cardGap, 15)
+    eq(ns.Gap(), 15 * 60)
+    eq(#ns.CheckAlerts(200000), 1, "Mooncloth is ready")
+    eq(#cards, 1, "the first notice has its card at once")
+    eq(sounds(), 1)
+    eq(#ns.CheckAlerts(200300), 1, "Salt is ready five minutes later: told")
+    eq(lines(), 2, "its chat line and the hub's Recent come at once")
+    eq(#cards, 1, "but no second card inside the pause")
+    eq(sounds(), 1, "and no sound")
+    eq(#ns.CheckAlerts(200600), 0)
+    eq(#cards, 1)
+    eq(#ns.CheckAlerts(200899), 0)
+    eq(#cards, 1, "a second before the pause is over")
+    eq(#ns.CheckAlerts(200900), 0, "nothing new is told")
+    eq(#cards, 2, "the notice that waited has its card once the pause is over")
+    eq(cards[2][1].key, "CD_SALT")
+    eq(sounds(), 2)
+    eq(lines(), 2, "and is not said in chat again")
+    eq(#ns.CheckAlerts(202000), 0)
+    eq(#cards, 2, "a card is shown once")
+
+    -- What waits is read again when its card comes.
+    ns, cards = boot({ soonMin = 15, cardGap = 30, cdFix = true, chars = {
+        ["Alt-Realm"] = { name = "Alt", class = "MAGE", level = 30, t = 1000, trainer = 30,
+                          cooldowns = { CD_MOONCLOTH = 300000, CD_SALT = 301500, CD_HIDE = 300060 } },
+    } })
+    L = ns.L
+    local c = ns.db.chars["Alt-Realm"]
+    eq(#ns.CheckAlerts(300000 - 900), 1, "Mooncloth is ready soon")
+    eq(#cards, 1)
+    eq(#ns.CheckAlerts(300000 - 840), 1, "the hide is ready soon: waits")
+    eq(#ns.CheckAlerts(300000), 1, "Mooncloth is ready: waits")
+    eq(#ns.CheckAlerts(300060), 1, "the hide is ready: waits")
+    eq(#ns.CheckAlerts(300600), 1, "Salt is ready soon: waits")
+    eq(#cards, 1)
+    eq(#ns.held, 4)
+    c.cooldowns.CD_MOONCLOTH = 300000 + 4 * 86400 -- crafted on that character meanwhile
+    eq(#ns.CheckAlerts(300900), 0)
+    eq(#cards, 2, "half an hour after the first card")
+    local got = {}
+    for _, n in ipairs(cards[2]) do got[#got + 1] = n.key .. (n.soon and ":soon" or "") end
+    eq(table.concat(got, " "), "CD_HIDE CD_SALT:soon",
+       "a cooldown used meanwhile and a warning whose cooldown is ready are left out, the ready one first")
+    eq(cards[2][2].what, L.SOON:format(L.CRAFT_SALT, L.MINUTES:format(10)), "the time left is counted again")
+    eq(cards[2][2].text, L.ALERT:format("Alt", cards[2][2].what))
+    eq(#ns.held, 0)
+
+    -- No pause: every notice has its card.
+    ns, cards = boot({ soonMin = 0, cardGap = 0 })
+    eq(ns.Gap(), 0)
+    ns.CheckAlerts(200000)
+    ns.CheckAlerts(200300)
+    eq(#cards, 2)
+
+    -- The longest pause is four hours.
+    ns, cards = boot({ soonMin = 0, cardGap = 240 })
+    eq(ns.GAPS[#ns.GAPS], 240)
+    ns.CheckAlerts(200000)
+    ns.CheckAlerts(200300)
+    ns.CheckAlerts(200000 + 4 * 3600 - 60)
+    eq(#cards, 1)
+    ns.CheckAlerts(200000 + 4 * 3600)
+    eq(#cards, 2)
+    ns.db.cardGap = 100000
+    eq(ns.Gap(), 240 * 60, "never longer than the list's last")
+
+    -- The settings' example comes at once and leaves the pause and what waits alone.
+    ns, cards = boot({ soonMin = 0 })
+    ns.CheckAlerts(200000)
+    ns.CheckAlerts(200300)
+    local at = ns.db.cardAt
+    ns.TestAlert()
+    eq(#cards, 2)
+    eq(cards[2][1].test, true)
+    eq(ns.db.cardAt, at)
+    eq(#ns.held, 1)
+    -- With the telling switched off, or the module paused, nothing waits for later.
+    ns.db.notify = false
+    ns.CheckAlerts(200400)
+    eq(ns.held, nil)
+    ns.db.notify = true
+    ns.Tell({ { text = "x", key = "X" } }, nil, 200500)
+    eq(#ns.held, 1)
+    ns.Pause(true)
+    eq(ns.held, nil)
+    ns.Pause(false)
+    -- A clock that went back never holds a card for ever.
+    ns.db.cardAt = 900000
+    ns.Tell({ { text = "y", key = "Y" } }, nil, 200600)
+    eq(#cards, 3)
+
+    -- The list of the settings, in every language.
+    for _, loc in ipairs({ "enUS", "deDE", "ruRU", "zhCN", "plPL", "frFR", "esES", "ptBR" }) do
+        Fake({ name = "Me", locale = loc })
+        local n = Load()
+        eq(n.GapText(0), n.L.GAP_NONE, loc)
+        eq(n.GapText(15), n.L.MINUTES:format(15), loc)
+        eq(n.GapText(60), n.L.HOURS:format(1), loc)
+        eq(n.GapText(240), n.L.HOURS:format(4), loc)
+        local has
+        for _, v in ipairs(n.GAPS) do has = has or v == n.DEFAULTS.cardGap end
+        eq(has, true, "the default is one of the list")
+    end
+    PlaySound, GulliToolkit = nil, nil
+end)
+
 test("the notice card says who on top and what and when under it, so the time is never cut", function()
     local function plain(text) return (tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", "")) end
     for _, loc in ipairs({ "enUS", "deDE", "ruRU", "zhCN", "plPL", "frFR", "esES", "ptBR" }) do
