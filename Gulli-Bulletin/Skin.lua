@@ -4574,12 +4574,21 @@ function S.AloneButton(info)
     b = S.MapButton({
         name = "Gulli" .. tostring(addon):gsub("^Gulli%-", "") .. "MinimapButton",
         icon = info.icon or "Interface\\Icons\\INV_Misc_QuestionMark",
-        click = function() info.open() end,
+        click = function(_, mouse)
+            if mouse == "RightButton" and type(info.alt) == "table" and type(info.alt.run) == "function" then
+                pcall(info.alt.run)
+            else
+                info.open()
+            end
+        end,
         drag = function(a) place.angle = a; put() end,
         tip = function()
             local lines = { { title = title } }
             local ok, text = pcall(info.summary or function() end)
             if ok and type(text) == "string" and text ~= "" then lines[#lines + 1] = { text = text } end
+            if type(info.alt) == "table" and type(info.alt.text) == "string" then
+                lines[#lines + 1] = { text = S.Cap(info.alt.text) }
+            end
             return lines
         end,
     })

@@ -9,7 +9,7 @@ local _, ns = ...
 local L = ns.L
 local S = ns.Skin
 
-local frame, list, tabs, search, entranceBtn, settings, questPage, listCard
+local frame, list, tabs, search, entranceBtn, runBtn, settings, questPage, listCard
 local detail, head, filterRow, guideBtn, mainSwitch, bossPage, lootPage
 -- our map inside the game's world map (ns.WorldMapTick): wm.on while it shows there
 local wm = {}
@@ -589,17 +589,17 @@ local function fillHead(current, level)
     local room = (tonumber(head.body:GetWidth()) or 0)
     if room > 1 then
         room = room - 46 - (head.name:GetStringWidth() or 0) - 8 - (head.range:GetStringWidth() or 0) - 14
-               - entranceBtn:GetWidth() - 8
+               - entranceBtn:GetWidth() - 8 - runBtn:GetWidth() - 6
         if quests and width() > room then head.chips[2]:Set(quests) end
         if quests and width() > room then
             head.chips[2]:Hide()
             for i, chip in ipairs(shown) do if chip == head.chips[2] then table.remove(shown, i) break end end
         end
     end
-    local at = entranceBtn
+    local at = runBtn
     for i = #shown, 1, -1 do
         shown[i]:ClearAllPoints()
-        shown[i]:SetPoint("RIGHT", at, "LEFT", at == entranceBtn and -8 or -6, 0)
+        shown[i]:SetPoint("RIGHT", at, "LEFT", at == runBtn and -8 or -6, 0)
         at = shown[i]
     end
     entranceBtn:SetEnabled(current ~= nil and current.entrance ~= nil)
@@ -4018,6 +4018,19 @@ local function build()
     entranceBtn:SetScript("OnClick", function()
         ns.PinEntrance(ns.selected)
     end)
+    -- the run tracker shown again after its cross, or put away: an icon alone, named in its tooltip
+    runBtn = iconButton(head.body, ns.OPT_ICON.runTracker)
+    runBtn:SetText("")
+    runBtn:SetWidth(30)
+    runBtn:SetPoint("RIGHT", entranceBtn, "LEFT", -6, 0)
+    runBtn:SetScript("OnClick", function() ns.ToggleRun() end)
+    runBtn:HookScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:AddLine(L.OPT_RUN, 1, 1, 1)
+        GameTooltip:AddLine(S.Cap(L.RUN_ALT_D), 0.8, 0.8, 0.8, true)
+        GameTooltip:Show()
+    end)
+    runBtn:HookScript("OnLeave", function() GameTooltip:Hide() end)
     head.range = S.Text(head.body, 13, nil, nil, "bold")
     head.name = ns.Title(head.body, 18)
     head.name:SetPoint("LEFT", head.icon, "RIGHT", 10, 0)

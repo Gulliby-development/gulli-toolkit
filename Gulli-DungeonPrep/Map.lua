@@ -136,6 +136,18 @@ function ns.RunStatus()
         r and tostring(time() - (r.at or 0)) or "-")
     out[#out + 1] = ("numbers: map %s, coins %s, %s s"):format(tostring(s and s.map), tostring(s and s.money),
         s and tostring(time() - (s.at or 0)) or "-")
+    -- where the game says we are, and what tells the wing
+    local inside, kind = false, nil
+    if IsInInstance then inside, kind = IsInInstance() end
+    local name = GetInstanceInfo and GetInstanceInfo()
+    local floor = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+    out[#out + 1] = ("inside %s (%s), visit %s, closed %s, name %s, floor map %s, room %s"):format(tostring(inside),
+        tostring(kind), tostring(ns.inRun), tostring(ns.runClosed), tostring(name), tostring(floor),
+        tostring(ns.RoomHere and ns.RoomHere()))
+    local cur, how = nil, nil
+    if ns.CurrentDungeon then cur, how = ns.CurrentDungeon() end
+    out[#out + 1] = ("dungeon %s by %s; seen %s (%s, %s s ago)"):format(tostring(cur and cur.key), tostring(how),
+        tostring(ns.seenWing), tostring(ns.seenHow), ns.seenAt and tostring(time() - ns.seenAt) or "-")
     return out
 end
 
@@ -203,6 +215,8 @@ function ns.NoteRunKill(npc)
     -- the instance of the kill
     if ns.here then r.map, r.copy = ns.here.map, ns.here.copy end
     db().run = r
+    -- the room of the kill is its wing's (Run.lua)
+    if ns.LearnRoom then ns.LearnRoom(key) end
     return true
 end
 
