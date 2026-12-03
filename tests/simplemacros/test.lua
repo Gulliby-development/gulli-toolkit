@@ -284,6 +284,42 @@ W.test("the best item in the bags, else the one the character makes", function()
     assert(body:find("/use item:5514", 1, true), body)
 end)
 
+W.test("feed pet takes the food the pet eats that makes it fully happy, the lowest such first", function()
+    local names = { [6991] = "Feed Pet", [883] = "Call Pet", [982] = "Revive Pet" }
+    Fake({ class = "HUNTER", known = { 6991, 883, 982 }, names = names,
+        pet = { level = 40, eats = { [2] = true, [3] = true, [4] = true, [5] = true } },
+        items = { [1] = 5, [2] = 3, [3] = 2, [4] = 1, [5] = 9 },
+        itemLevels = { [1] = 35, [2] = 45, [3] = 29, [4] = 35, [5] = 15 } })
+    local ns = Load()
+    local body = ns.Build(ns.Def("HUN_FEED"), on(ns), "shift")
+    -- 1 the pet does not eat; 4 (35) is the lowest that still makes it fully happy; 3 and 5 are too low
+    W.eq(body, "#showtooltip\n/cast [@pet,dead] Revive Pet; [nopet] Call Pet; Feed Pet\n"
+        .. "/use [@pet,exists,nodead,nocombat] item:4")
+    -- without food it eats fully, the highest level it eats; the last one sits in the reagent bag
+    W.items[4], W.items[3], W.items[2] = 0, 0, 0
+    W.pet.level = 60
+    body = ns.Build(ns.Def("HUN_FEED"), on(ns), "shift")
+    assert(body:find("item:5", 1, true), body)
+    -- with the pet away the macro keeps its food; with none the line goes and Feed Pet stays
+    W.pet = nil
+    body = ns.Build(ns.Def("HUN_FEED"), on(ns), "shift")
+    assert(body:find("item:5", 1, true), body)
+    W.items[5] = 0
+    body = ns.Build(ns.Def("HUN_FEED"), on(ns), "shift")
+    W.eq(body, "#showtooltip\n/cast [@pet,dead] Revive Pet; [nopet] Call Pet; Feed Pet")
+end)
+
+W.test("feed pet waits for a food level the client still loads", function()
+    Fake({ class = "HUNTER", known = { 6991, 883, 982 }, pet = { level = 20, eats = { [7] = true } },
+        items = { [7] = 4 } })
+    local ns = Load()
+    W.eq(ns.PetFood(), nil)
+    assert(ns.petWait, "a food without a level waits")
+    W.itemLevels[7] = 15
+    W.eq(ns.PetFood(), 7)
+    assert(not ns.petWait)
+end)
+
 W.test("names are cut to 16 bytes without splitting a letter", function()
     Fake({})
     local ns = Load()

@@ -611,6 +611,9 @@ function ns.AltCount(id)
     local realm = GetRealmName and GetRealmName() or ""
     if realm == "" then realm = type(db.realm) == "string" and db.realm or "" end
     local me, bare = name .. "-" .. realm, name .. "-"
+    -- Chores 1.17.1 keys a character by its whole name with the surname: it tells which key is this one
+    local ok, ck = pcall(function() return GulliChores and GulliChores.CharKey and GulliChores.CharKey() end)
+    if ok and type(ck) == "string" then me, bare = ck, ck end
     local n, who, most = 0, nil, 0
     for key, c in pairs(db.chars) do
         if key ~= me and key ~= bare and type(c) == "table" then

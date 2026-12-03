@@ -1,5 +1,5 @@
 -- The ready icon on the screen: lit while a crafting cooldown is ready on any character, with
--- how many in its corner; a click opens the Cooldowns tab, its tooltip names them. Its show
+-- how many in its corner and a ring that says whether the character played has one; a click opens the Cooldowns tab, its tooltip names them. Its show
 -- switch and its place are the hub's (frames and move in Register). Built when first needed.
 
 local _, ns = ...
@@ -49,9 +49,15 @@ function ns.HudFrame()
     return hud
 end
 
--- Shows the icon while something is ready and its switch is on (or in the Unlock mode).
+-- Shows the icon while something is ready and its switch is on (or in the Unlock mode). Its
+-- ring says where: green when the character played has something ready (use it now), yellow
+-- when only other characters have. A paused module shows nothing.
 function ns.UpdateHud()
     if not ns.db then return end
+    if ns.paused and not moving then
+        if hud then hud:Hide() end
+        return
+    end
     if not hud and not (ns.Pref("hud") and #ns.ReadyNow() > 0) and not moving then return end
     local f = ns.HudFrame()
     local ready = ns.ReadyNow()
@@ -64,9 +70,10 @@ function ns.UpdateHud()
     end
     f:SetShown(ns.Pref("hud") and #ready > 0 or moving and true or false)
     if #ready > 0 then
+        -- the played character's come first in the list
         f:SetIcon(ns.CdIcon and ns.CdIcon(ready[1].key))
         f:SetCount(#ready > 1 and tostring(#ready) or "")
-        f:SetState("ok")
+        f:SetState(ready[1].me and "ok" or "soon")
     end
 end
 

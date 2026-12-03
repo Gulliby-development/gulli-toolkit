@@ -216,7 +216,12 @@ function Fake(spec)
     end
     -- spec.profs = { { name, rank, max, icon, skill line } }
     W.profs = spec.profs or {}
-    GetProfessions = function() local o = {} for i in ipairs(W.profs) do o[i] = i end return unpack(o) end
+    -- a slot without a profession is nil, as in the game: profs = { false, { ... } } gives nil, 2
+    GetProfessions = function()
+        local o, n = {}, #W.profs
+        for i = 1, n do o[i] = W.profs[i] and i or nil end
+        return unpack(o, 1, n)
+    end
     GetProfessionInfo = function(i) local p = W.profs[i]; return p[1], p[4] or "icon", p[2], p[3], 0, 0, p[5] end
     GulliMailDB = spec.db
     return W

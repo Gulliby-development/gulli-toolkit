@@ -1069,7 +1069,18 @@ test("stats: the bar beside the page tabs, only on the Gear page, with the cap i
     local bar = ns.StatBar()
     eq(bar:IsShown(), true, "on the Gear page")
     eq(bar.shown, 3, "three stats")
-    assert(bar.cells[1].text:GetText():find("+1.0", 1, true), "the change of hit")
+    local cell = bar.cells[1].text:GetText()
+    assert(cell:find("3.0%", 1, true), "hit as it will be: 2% now and 1% more")
+    assert(cell:find("(+1.0)", 1, true), "the change in brackets")
+    assert(cell:find("Art\\Up", 1, true), "an arrow up")
+    -- each way a stat can go: up green, down red, the same plain
+    local up, down, same = ns.StatResult("ap", 900, 60), ns.StatResult("ap", 900, -40), ns.StatResult("ap", 900, 0)
+    assert(up:find("960", 1, true) and up:find("(+60)", 1, true) and up:find("Up", 1, true), "up: " .. up)
+    assert(up:find(ns.Skin.Hex(ns.Skin.GOOD), 1, true), "up is green")
+    assert(down:find("860", 1, true) and down:find("(-40)", 1, true) and down:find("Down", 1, true), "down: " .. down)
+    assert(down:find(ns.Skin.Hex(ns.Skin.BAD), 1, true), "down is red")
+    assert(same:find("900", 1, true) and not same:find("(", 1, true) and not same:find("|T", 1, true), "same: " .. same)
+    eq(ns.StatResult("crit", 10.5, -0.5):find("10.0%", 1, true) ~= nil, true, "a percent stat falls")
     local lines = ns.StatTipLines(bar.cells[1].sum, bar.cells[1].st)
     local capped
     for _, l in ipairs(lines) do if l[1] == ns.L.STATS_CAP:format("8%") then capped = l[2] end end

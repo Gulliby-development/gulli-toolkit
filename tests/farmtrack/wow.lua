@@ -153,7 +153,8 @@ function Fake(spec)
     W.items, W.ah = spec.items or {}, spec.ah or {}
     Auctionator = spec.ah and { API = { v1 = { GetAuctionPriceByItemID = function(caller, id)
         assert(caller == "Gulli-FarmTrack"); return W.ah[id] end } } } or nil
-    GetProfessions = function() if spec.enchanter then return 1 end end
+    -- a slot without a profession is nil, as in the game: Enchanting is the second profession here
+    GetProfessions = function() if spec.enchanter then return nil, 1 end end
     GetProfessionInfo = function() return "Enchanting", "icon", 100, 300, 0, 0, 333 end
     GetMoney = function() return W.money end
     -- spec.recipes: recipe spell id -> true (C_TradeSkillUI knows it)

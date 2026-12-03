@@ -149,7 +149,31 @@ function Fake(spec)
         GetSpellSubtext = function() return "Rank 1" end,
     }
     C_SpellBook = { IsSpellKnownOrInSpellBook = function(id) return W.known[id] == true end }
+    -- the pet: spec.pet = { level, eats = { id = true } }, spec.itemLevels = { id = level }
+    W.pet = spec.pet
+    W.itemLevels = spec.itemLevels or {}
+    UnitExists = function(u) if u == "pet" then return W.pet ~= nil end return u == "player" end
+    local unitLevel = UnitLevel
+    UnitLevel = function(u) if u == "pet" then return W.pet and W.pet.level end return unitLevel(u) end
+    C_PetInfo = { CanPetEatItem = function(id) return W.pet ~= nil and W.pet.eats[id] == true end }
+    -- the bags: every item of W.items in a slot of its own, the last in the reagent bag (5)
+    C_Container = {
+        GetContainerNumSlots = function(bag) return bag <= (NUM_TOTAL_EQUIPPED_BAG_SLOTS or 4) and 16 or 0 end,
+        GetContainerItemID = function(bag, slot)
+            local ids = {}
+            for id, n in pairs(W.items) do if n > 0 then ids[#ids + 1] = id end end
+            table.sort(ids)
+            if bag == 5 then return slot == 1 and ids[#ids] or nil end
+            local i = bag * 16 + slot
+            if i < #ids then return ids[i] end
+        end,
+    }
+    NUM_TOTAL_EQUIPPED_BAG_SLOTS = 5
     C_Item = {
+        GetItemInfo = function(id)
+            if not W.itemLevels[id] then return nil end
+            return "Item " .. id, "link", 1, W.itemLevels[id], 1
+        end,
         GetItemCount = function(id) return W.items[id] or 0 end,
         GetItemSubClassInfo = function(c, s) return "Sub" .. c .. "-" .. s end,
     }

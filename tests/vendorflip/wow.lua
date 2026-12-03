@@ -140,7 +140,8 @@ function Fake(spec)
     GetMoney = function() return W.money end
     -- spec.enchanter: the character knows Enchanting
     GulliAuction = nil
-    GetProfessions = function() return spec.enchanter and 1 or nil end
+    -- a slot without a profession is nil, as in the game: Enchanting is the second profession here
+    GetProfessions = function() if spec.enchanter then return nil, 1 end end
     GetProfessionInfo = function() return "Enchanting", "icon", 300, 300, 0, 0, 333 end
     C_Container = {
         GetContainerNumSlots = function(b) return b == 0 and math.max(#W.bags, 1) or 0 end,
