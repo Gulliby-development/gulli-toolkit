@@ -1392,14 +1392,7 @@ local function onEvent(self, event, a1, ...)
     end
     if event == "QUEST_TURNED_IN" and ns.RunQuestMoney then ns.RunQuestMoney((select(2, ...))) end
     if event == "ZONE_CHANGED_NEW_AREA" or event == "PLAYER_ENTERING_WORLD" then
-        -- only a loading screen can lead into another copy; a new area inside and a reload
-        -- cannot (a1 is the login, the next value the reload)
-        if event == "PLAYER_ENTERING_WORLD" then
-            ns.here = nil
-            local kind = IsInInstance and select(2, IsInInstance())
-            local reload = a1 == true or (...) == true
-            if ns.CopyCheck then ns.CopyCheck((kind == "party" or kind == "raid") and not reload) end
-        end
+        if event == "PLAYER_ENTERING_WORLD" then ns.here = nil end
         if ns.RunEnter then ns.RunEnter() end
         if ns.Get("worldMap") and ns.HookWorldMap then ns.HookWorldMap() end
         checkLeave()
@@ -1419,7 +1412,7 @@ local function onEvent(self, event, a1, ...)
             local unit = (event == "PLAYER_TARGET_CHANGED" and "target") or (event == "UPDATE_MOUSEOVER_UNIT" and "mouseover")
                 or (event == "NAME_PLATE_UNIT_ADDED" and a1) or "boss1"
             local ok, guid = pcall(UnitGUID, unit)
-            if ok and ns.SawCopy(guid) and ns.Refresh then ns.Refresh() end
+            if ok then ns.SawCopy(guid) end
         end
     end
     -- A won encounter marks its boss on the map's run.
@@ -1439,7 +1432,8 @@ local function onEvent(self, event, a1, ...)
     -- A boss or rare seen inside: its name for the run tracker's target macro, and its wing.
     if ns.NoteSeen and ns.inRun and (event == "PLAYER_TARGET_CHANGED" or event == "UPDATE_MOUSEOVER_UNIT"
         or event == "NAME_PLATE_UNIT_ADDED") then
-        ns.NoteSeen((event == "PLAYER_TARGET_CHANGED" and "target") or (event == "UPDATE_MOUSEOVER_UNIT" and "mouseover") or a1)
+        if ns.NoteSeen((event == "PLAYER_TARGET_CHANGED" and "target") or (event == "UPDATE_MOUSEOVER_UNIT" and "mouseover") or a1)
+            and ns.Refresh then ns.Refresh() end
     end
     -- A boss the data has no model for: its model is noted the first time it is seen.
     if ns.NoteModel then

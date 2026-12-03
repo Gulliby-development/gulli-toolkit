@@ -85,37 +85,15 @@ function ns.CopyOf(guid)
     return tonumber(map), copy
 end
 
--- Which copy of an instance the player is in (owner, 2026-12-02: another copy is a reset, by
--- anyone and without a word to us). Creatures of one copy do not all carry the same number
--- in their GUID (in Scholomance the next room's differ, owner's report of 2026-12-03), so one
--- other number proves nothing: db.copies = { map, set } keeps every number seen in the copy,
--- and a number seen while the player stays inside only joins it. Only after a loading screen
--- that led into the instance (ns.CopyCheck) are the first creatures set beside it: one known
--- number and the copy is the same; ns.COPY_PROOF creatures in a row with unknown ones and it
--- is another copy, so the run's marks and the run tracker's numbers go. Returns true when it
--- cleared a run.
-ns.COPY_PROOF = 3
+-- The numbers seen in the instance (db.copies = { map, set }), only for a report from the game
+-- (/gdj run): on WoW Forever the creatures of one copy do not all carry the same number
+-- (Scholomance's rooms differ), so a number never resets a run. A reset shows by the game's
+-- line (ns.IsResetText), a boss of the run that lives again (ns.SeenAlive, ns.OnEncounterStart),
+-- a long break (ns.RUN_GAP) or the player's New run. Always returns false.
 local function instanceMap()
     if not GetInstanceInfo then return nil end
     local id = select(8, GetInstanceInfo())
     return type(id) == "number" and id or nil
-end
-local function copiesOf(map)
-    local d = db()
-    local k = d.copies
-    if not k or k.map ~= map then
-        k = { map = map, set = {} }
-        -- a save of an older version knows one number of its run
-        if d.run and d.run.map == map and d.run.copy then k.set[d.run.copy] = true end
-        if d.runStat and d.runStat.map == map and d.runStat.copy then k.set[d.runStat.copy] = true end
-        d.copies = k
-    end
-    return k
-end
--- A loading screen led into an instance (not a reload: that changes no copy): the next
--- creatures say whether it is the copy we know.
-function ns.CopyCheck(on)
-    ns.copyCheck = on and { n = 0, seen = {}, copies = {} } or nil
 end
 function ns.SawCopy(guid)
     local map, copy = ns.CopyOf(guid)
@@ -123,23 +101,22 @@ function ns.SawCopy(guid)
     -- a creature that came along from elsewhere (a companion) tells nothing
     local inst = instanceMap()
     if inst and inst ~= map then return false end
-    local k = copiesOf(map)
-    local c = ns.copyCheck
-    if k.set[copy] or not c or not next(k.set) then
-        k.set[copy] = true
-        ns.here, ns.copyCheck = { map = map, copy = copy }, nil
-        return false
-    end
-    if c.seen[guid] then return false end
-    c.seen[guid], c.copies[copy], c.n = true, true, c.n + 1
-    if c.n < ns.COPY_PROOF then return false end
-    -- another copy: the instance was reset
-    k.set = c.copies
-    ns.here, ns.copyCheck = { map = map, copy = copy }, nil
-    if ns.RunStatCopy then ns.RunStatCopy(map, copy) end
+    local d = db()
+    local k = d.copies
+    if not k or k.map ~= map then k = { map = map, set = {} }; d.copies = k end
+    k.set[copy] = true
+    ns.here = { map = map, copy = copy }
+    return false
+end
+
+-- A boss the run has as dead stands alive (target, mouseover, a nameplate): the instance was
+-- reset, so a new run. Only a boss that died by its own id counts: of two bosses fought as one
+-- the other may still live.
+function ns.SeenAlive(npc)
     local r = db().run
-    if not r or r.map ~= map then return false end
-    db().run = nil
+    if not (r and r.each and r.each[npc]) then return false end
+    if ns.MAP_SAME[npc] or (ns.BossMain and ns.BossMain(npc) ~= npc) then return false end
+    ns.NewRun(r.key)
     return true
 end
 
@@ -150,8 +127,8 @@ function ns.RunStatus()
     local nums = {}
     for c in pairs(k and k.set or {}) do nums[#nums + 1] = tostring(c) end
     table.sort(nums)
-    out[#out + 1] = ("instance %s, here %s, check %s"):format(tostring(instanceMap()),
-        ns.here and tostring(ns.here.copy) or "-", ns.copyCheck and tostring(ns.copyCheck.n) or "-")
+    out[#out + 1] = ("instance %s, here %s"):format(tostring(instanceMap()),
+        ns.here and tostring(ns.here.copy) or "-")
     out[#out + 1] = ("copy numbers of map %s: %s"):format(tostring(k and k.map), table.concat(nums, " "))
     local kills = 0
     for _ in pairs(r and r.killed or {}) do kills = kills + 1 end
@@ -223,7 +200,7 @@ function ns.NoteRunKill(npc)
     r.each = r.each or {}
     r.each[own] = true
     r.at = time()
-    -- the instance of the kill, for ns.SawCopy
+    -- the instance of the kill
     if ns.here then r.map, r.copy = ns.here.map, ns.here.copy end
     db().run = r
     return true
