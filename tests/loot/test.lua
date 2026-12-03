@@ -953,4 +953,23 @@ test("the Real reminder follows the list of bosses that give one, whatever their
     UnitGUID = nil
 end)
 
+test("the Sunken Temple's six trolls never remind of a Real", function()
+    realWorld({ db = { real = true }, level = 60 })
+    W.inst = { "Sunken Temple", "party", 1, "Normal", 5, 0, false, 109 }
+    W.guid = { boss1 = "Creature-0-1-1-1-5713-A" }
+    UnitGUID = function(u) return W.guid[u] end
+    UnitExists = function(u) return W.guid[u] ~= nil end
+    local ns = Load()
+    kill(401)
+    eq(#ns.RealPending(), 0, "a troll of the balcony")
+    W.guid = { boss1 = "Creature-0-1-1-1-5713-A", boss2 = "Creature-0-1-1-1-5710-B" }
+    kill(402)
+    eq(#ns.RealPending(), 1, "a real boss beside it still counts")
+    ns.RealClear()
+    W.guid = {}
+    kill(403)
+    eq(#ns.RealPending(), 1, "no boss named: it reminds as before")
+    UnitGUID, UnitExists = nil, nil
+end)
+
 W.finish()

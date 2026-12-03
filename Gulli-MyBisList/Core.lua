@@ -308,6 +308,15 @@ function ns.SetMain(ref)
     if ns.Refresh then ns.Refresh() end
 end
 function ns.Main() return ns.Resolve(ns.MainRef()) or ns.Resolve("auto") end
+-- The main list's spec at the stage of the character's level (`Wants{ level = true }`, owner's
+-- request of 2026-12-02: Dungeon Journal's order follows the level the player is at, whatever stage
+-- the main list shows).
+function ns.LevelList()
+    local main = ns.Main()
+    local _, stage = ns.ParseRef("auto")
+    if not main or not stage or main.stage == stage then return main end
+    return ns.Resolve(ns.Ref(main.spec, stage)) or main
+end
 
 -- The star: favourite lists, for the whole account.
 function ns.IsFav(ref) return ns.db ~= nil and ns.db.fav[ref] == true end
@@ -1154,29 +1163,52 @@ function ns.Wanted(id)
     return slot, best
 end
 
+-- The item level of an item: the data's, else the game's (nil when neither knows it).
+local function itemLevel(id)
+    local it = id and D.item[id]
+    if it and (it[3] or 0) > 0 then return it[3] end
+    if id and CI.GetDetailedItemLevelInfo then
+        local ok, lvl = pcall(CI.GetDetailedItemLevelInfo, id)
+        if ok and type(lvl) == "number" and lvl > 0 then return lvl end
+    end
+end
+
 -- Every wanted item of the main list (ns.Wanted), best place first: { item, slot, rank }.
-function ns.Wants()
-    local list = ns.Main()
+-- Only what beats what the character has in that slot (owner's request of 2026-12-02): the worn
+-- item's place on the list, or a better one in the bags or the bank; when what is worn is not on
+-- the list, an item of a lower item level than it does not beat it. With `all` the other items of
+-- the list come too, marked `worse` (the character has better), so a reader can show them apart.
+function ns.Wants(list, all)
+    list = list or ns.Main()
     local out, at = {}, {}
     if not list then return out end
     for _, r in ipairs(ns.SlotRows(list)) do
         if r.state ~= "covered" then
+            local limit = r.rank
+            if r.haveRank and (not limit or r.haveRank < limit) then limit = r.haveRank end
+            local wornLevel = not r.rank and r.worn and itemLevel(r.worn) or nil
             for rank, id in ipairs(r.ids or {}) do
-                if r.rank and rank >= r.rank then break end
-                if not ns.Carried(id) then
+                local worse = (limit and rank >= limit) or false
+                if not worse and wornLevel then
+                    local lvl = itemLevel(id)
+                    worse = lvl ~= nil and lvl < wornLevel
+                end
+                if (all or not worse) and id ~= r.worn and not ns.Carried(id) then
                     local w = at[id]
                     if not w then
-                        w = { item = id, slot = r.slot, rank = rank }
+                        w = { item = id, slot = r.slot, rank = rank, worse = worse or nil }
                         at[id] = w
                         out[#out + 1] = w
-                    elseif rank < w.rank then
-                        w.slot, w.rank = r.slot, rank
+                    elseif (w.worse and not worse) or (not w.worse == not worse and rank < w.rank) then
+                        -- an upgrade anywhere wins over a place where the character has better
+                        w.slot, w.rank, w.worse = r.slot, rank, worse or nil
                     end
                 end
             end
         end
     end
     table.sort(out, function(x, y)
+        if not x.worse ~= not y.worse then return not x.worse end
         if x.rank ~= y.rank then return x.rank < y.rank end
         return x.item < y.item
     end)
@@ -1185,11 +1217,14 @@ end
 
 -- For other addons (Dungeon Journal orders its dungeons by it): the wanted items of the main
 -- list with the slot's name, and that list's name. A new field is optional for a reader.
+-- opts (optional): `level` the main list's spec at the character's stage, `all` also the items of
+-- the list the character has better than, marked `worse`.
 GulliMyBisList = GulliMyBisList or {}
 GulliMyBisList.api = 1
-function GulliMyBisList.Wants()
+function GulliMyBisList.Wants(opts)
     if not ns.db or ns.paused then return {} end
-    local out = ns.Wants()
+    opts = type(opts) == "table" and opts or {}
+    local out = ns.Wants(opts.level and ns.LevelList() or nil, opts.all == true)
     for _, w in ipairs(out) do w.slotName = L["SLOT_" .. w.slot] end
     return out
 end

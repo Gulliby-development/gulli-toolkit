@@ -3,15 +3,18 @@ local L = ns.L
 local S = ns.Skin
 
 -- The journal's first spread: on the left page the contents (the dungeons in the order the
--- player picked, ns.Contents), on the right page the title page of the dungeon under the mouse
--- (ns.TitlePage). A click on a dungeon opens its pages. It only draws what Contents.lua gives.
+-- player picked, ns.Contents), on the right page the title page of the chosen dungeon
+-- (ns.TitlePage). A click on a dungeon chooses it, a click on the chosen one (or Open journal)
+-- opens its pages. In the book the orders are bookmarks on the cover's top edge (ns.BookSorts),
+-- in the hub a track of tabs. It only draws what Contents.lua gives.
 
 local TI = "Interface\\Icons\\"
 local PAGE_W = 384                       -- one page of the 800 wide body; the fold lies between
 local ROW_H, HEAD_H, FOLD_H, ROW_GAP = 56, 26, 38, 4
 local HERO_H, HERO_BOOK = 140, 184       -- the title picture, in the hub and in the book
 local LINE_H = 44                        -- a row of the title page's block
-local QUEST_MARK = { log = "Interface\\GossipFrame\\IncompleteQuestIcon", take = "Interface\\GossipFrame\\AvailableQuestIcon" }
+local HEAD_H = 30                        -- a head inside the block
+local QUEST_MARK = { log = ns.QUEST_ART.log, take = ns.QUEST_ART.take }
 local SORT_ICON = { level = TI .. "Achievement_Level_10", reals = ns.REAL_ICON, bis = TI .. "INV_Chest_Plate03",
                     quests = S.TAB.quests }
 local SELECTED, SELECTED_EDGE = { 0.42, 0.32, 0.18, 0.92 }, { 0.64, 0.51, 0.31, 1 }
@@ -46,6 +49,7 @@ end
 
 local function open(key, tab, boss, quest)
     ns.selected, ns.openQuest, ns.home = key, nil, false
+    if ns.NoteWing then ns.NoteWing(key) end
     if boss then ns.boss, ns.modelBoss = boss, boss end
     if tab then ns.ShowTab(tab) else ns.Refresh() end
     if quest and ns.OpenQuest then ns.OpenQuest(quest) end
@@ -95,8 +99,8 @@ local function makeRow(r)
     r.foldN:SetJustifyH("RIGHT")
     r.click = CreateFrame("Button", nil, r)
     r.click:SetAllPoints()
-    r.click:SetScript("OnClick", function(self)
-        local item = self:GetParent().item
+    r.click:SetScript("OnClick", function()
+        local item = r.item
         if not item then return end
         if item.fold then
             ns.foldOpen = not ns.foldOpen
@@ -104,23 +108,24 @@ local function makeRow(r)
         end
         if item.d then
             if PlaySound then pcall(PlaySound, 836) end
-            open(item.d.key)
-        end
-    end)
-    r.click:SetScript("OnEnter", function(self)
-        local row = self:GetParent()
-        local item = row.item
-        if not item then return end
-        if item.fold then S.SetBorder(row, S.Accent()) return end
-        if item.d and ns.peek ~= item.d.key then
+            -- the first click chooses the dungeon, a click on the chosen one opens it
+            if ns.peek == item.d.key then return open(item.d.key) end
             ns.peek = item.d.key
             for _, other in ipairs(home.list.rows) do home.PaintRow(other) end
             fillPage()
         end
     end)
-    r.click:SetScript("OnLeave", function(self)
-        local row = self:GetParent()
-        if row.item and row.item.fold then S.SetBorder(row, S.LINE) end
+    r.click:SetScript("OnEnter", function()
+        local row = r
+        local item = row.item
+        if not item then return end
+        if item.fold then S.SetBorder(row, S.Accent()) return end
+        if item.d and ns.peek ~= item.d.key then S.SetBorder(row, SELECTED_EDGE) end
+    end)
+    r.click:SetScript("OnLeave", function()
+        local row = r
+        if not row.item then return end
+        if row.item.fold then S.SetBorder(row, S.LINE) else home.PaintRow(row) end
     end)
 end
 
@@ -180,27 +185,38 @@ local function heightOf(item)
     return ROW_H
 end
 
--- The order's control: one part per order this character can pick.
-local function fillSort()
+-- The order's control: one part per order this character can pick. In the book they are
+-- bookmarks on the cover (the list then starts at the page's top), in the hub a track of tabs.
+local SORT_RIBBON = { level = { 0.20, 0.42, 0.68 }, reals = { 0.78, 0.55, 0.14 }, bis = { 0.50, 0.28, 0.64 },
+                      quests = { 0.25, 0.50, 0.24 } }
+local function pickSort(i)
+    if filling or not sortModes[i] or sortModes[i] == mode then return end
+    ns.peek = nil
+    ns.SetSort(sortModes[i])
+end
+local function fillSort(book)
     local modes = ns.SortModes(level)
+    sortModes = modes
+    local labels, icons, colors, at = {}, {}, {}, 1
+    for i, m in ipairs(modes) do
+        labels[i] = L["SORT_" .. m:upper()]
+        icons[i] = SORT_ICON[m]
+        colors[i] = SORT_RIBBON[m]
+        if m == mode then at = i end
+    end
+    home.sortBox:SetShown(not book)
+    home.list:ClearAllPoints()
+    home.list:SetPoint("TOPLEFT", 0, book and 0 or -38)
+    home.list:SetPoint("BOTTOMRIGHT", 0, 0)
+    if book then return ns.BookSorts(labels, at, pickSort, colors) end
     local key = table.concat(modes, ",")
     if sortKey ~= key then
         sortKey = key
         if sortTabs then sortTabs.frame:Hide() end
-        local labels, icons = {}, {}
-        for i, m in ipairs(modes) do
-            labels[i] = L["SORT_" .. m:upper()]
-            icons[i] = SORT_ICON[m]
-        end
-        sortTabs = S.Tabs(home.sortBox, labels, math.floor(home.sortW / #modes), function(i)
-            if filling then return end
-            ns.peek = nil
-            ns.SetSort(sortModes[i])
-        end, 30, icons)
+        sortTabs = S.Tabs(home.sortBox, labels, math.floor(home.sortW / #modes), pickSort, 30, icons)
     end
-    sortModes = modes
     filling = true
-    for i, m in ipairs(modes) do if m == mode then sortTabs:Select(i, true) end end
+    sortTabs:Select(at, true)
     filling = false
 end
 
@@ -213,6 +229,7 @@ local function makeChip(parent)
     c.text = S.Text(c, 12, S.MUTED)
     c.text:SetPoint("LEFT", 9, 0)
     c.text:SetWordWrap(false)
+    ns.ClothTag(c)
     return c
 end
 
@@ -298,7 +315,9 @@ function LINES.bis(r, e, key)
     r.icon:SetIcon(icon)
     r.name:SetText(S.QualityHex(quality or e.quality or 3) .. (name or "...") .. "|r")
     local place = L.B_PLACE:format(e.rank, e.slotName or "")
-    r.sub:SetText((e.rank == 1 and S.Hex(S.GOLD) or S.Hex(S.TEXT)) .. place .. "|r" .. S.DOT .. e.boss)
+    -- an item the character has better than stays readable but steps back
+    r:SetAlpha(e.worse and 0.6 or 1)
+    r.sub:SetText(((e.rank == 1 and not e.worse) and S.Hex(S.GOLD) or S.Hex(S.TEXT)) .. place .. "|r" .. S.DOT .. e.boss)
     local pct = e.pct or 0
     r.value:SetText(pct > 0 and (math.floor(pct + 0.5) .. "%") or "")
     r.value:SetTextColor(S.TEXT[1], S.TEXT[2], S.TEXT[3], 1)
@@ -308,6 +327,7 @@ function LINES.bis(r, e, key)
 end
 function LINES.reals(r, e, key)
     r.item = false
+    r:SetAlpha(1)
     setBoss(r.icon, key, e)
     r.name:SetText(e.name)
     r.sub:SetText(e.level > 0 and L.LEVEL:format(e.level) or "")
@@ -323,6 +343,7 @@ function LINES.reals(r, e, key)
 end
 function LINES.quests(r, e, key)
     r.item = false
+    r:SetAlpha(1)
     r.icon:SetIcon(QUEST_MARK[e.state])
     r.name:SetText(e.name)
     r.sub:SetText(S.Hex(S.LevelColor(e.level, level)) .. L.LEVEL:format(e.level) .. "|r")
@@ -334,6 +355,7 @@ function LINES.quests(r, e, key)
 end
 function LINES.bosses(r, e, key)
     r.item = false
+    r:SetAlpha(1)
     setBoss(r.icon, key, e)
     r.name:SetText(e.name)
     r.sub:SetText(e.level > 0 and L.LEVEL:format(e.level) or "")
@@ -385,19 +407,46 @@ fillPage = function()
         y = y + 20
         local total = page:GetHeight()
         if not total or total <= 1 then total = 548 end
-        local room = math.floor((total - y - 44) / LINE_H)
-        for i, e in ipairs(b.rows) do
-            if i > room then break end
-            local r = page.lines[i]
-            if not r then r = makeLine(page); page.lines[i] = r end
-            r:ClearAllPoints()
-            r:SetPoint("TOPLEFT", 0, -y)
-            r:SetPoint("TOPRIGHT", 0, -y)
-            LINES[b.kind](r, e, d.key)
-            r:Show()
-            y = y + LINE_H
-            shown = i
+        local bottom = total - 44
+        local heads = 0
+        for _, e in ipairs(b.rows) do
+            if e.head then
+                -- a head inside the block (My BiS: the items the character has better than)
+                if y + HEAD_H + LINE_H > bottom then break end
+                heads = heads + 1
+                local h = page.heads[heads]
+                if not h then
+                    h = { label = S.Text(page, 12, S.GOLD_DIM, nil, "bold"), note = S.Text(page, 12, S.FAINT) }
+                    h.label:SetWordWrap(false)
+                    h.note:SetJustifyH("RIGHT")
+                    h.note:SetWordWrap(false)
+                    page.heads[heads] = h
+                end
+                h.label:ClearAllPoints()
+                h.label:SetPoint("TOPLEFT", 2, -(y + 8))
+                h.note:ClearAllPoints()
+                h.note:SetPoint("TOPRIGHT", -2, -(y + 8))
+                h.label:SetPoint("RIGHT", h.note, "LEFT", -8, 0)
+                h.label:SetText(S.Upper(e.head))
+                h.note:SetText(e.note or "")
+                h.label:Show(); h.note:Show()
+                y = y + HEAD_H
+            else
+                if y + LINE_H > bottom then break end
+                shown = shown + 1
+                local r = page.lines[shown]
+                if not r then r = makeLine(page); page.lines[shown] = r end
+                r:ClearAllPoints()
+                r:SetPoint("TOPLEFT", 0, -y)
+                r:SetPoint("TOPRIGHT", 0, -y)
+                LINES[b.kind](r, e, d.key)
+                r:Show()
+                y = y + LINE_H
+            end
         end
+        for i = heads + 1, #page.heads do page.heads[i].label:Hide(); page.heads[i].note:Hide() end
+    else
+        for _, h in ipairs(page.heads) do h.label:Hide(); h.note:Hide() end
     end
     for i = shown + 1, #page.lines do page.lines[i]:Hide() end
     page.entrance:SetEnabled(d.entrance ~= nil)
@@ -437,6 +486,7 @@ function ns.BuildHome(body, frame)
     page:SetWidth(PAGE_W)
     home.page = page
     page.hero = ns.Plate(page, S.R_LG)
+    ns.PlateFrame(page.hero)
     page.hero.icon = S.IconBox(page.hero.inner, 64)
     page.hero.icon:SetPoint("CENTER", 0, 14)
     page.hero.shade = page.hero.inner:CreateTexture(nil, "ARTWORK", nil, 2)
@@ -453,7 +503,7 @@ function ns.BuildHome(body, frame)
     page.name:SetPoint("BOTTOMLEFT", page.range, "TOPLEFT", 0, 3)
     page.name:SetPoint("RIGHT", over, "RIGHT", -12, 0)
     page.chipBox = CreateFrame("Frame", nil, page)
-    page.chips, page.lines = {}, {}
+    page.chips, page.lines, page.heads = {}, {}, {}
     page.label = S.Text(page, 12, S.GOLD_DIM, nil, "bold")
     page.label:SetWordWrap(false)
     page.note = S.Text(page, 12, S.FAINT)
@@ -465,14 +515,6 @@ function ns.BuildHome(body, frame)
     page.entrance = S.FitButton(page, L.PIN_ENTRANCE, 30, 84)
     page.entrance:SetPoint("RIGHT", page.open, "LEFT", -8, 0)
     page.entrance:SetScript("OnClick", function() if page.key then ns.PinEntrance(page.key) end end)
-    page.hint = S.Text(page, 12, S.FAINT)
-    page.hint:SetPoint("LEFT", 2, 0)
-    page.hint:SetPoint("BOTTOM", page.open, "BOTTOM", 0, 0)
-    page.hint:SetPoint("TOP", page.open, "TOP", 0, 0)
-    page.hint:SetPoint("RIGHT", page.entrance, "LEFT", -8, 0)
-    page.hint:SetJustifyH("LEFT")
-    if page.hint.SetMaxLines then page.hint:SetMaxLines(2) end
-    page.hint:SetText(L.HOVER_HINT)
 
     function home:Fill(all, lvl, cnt)
         counts, level = cnt, lvl
@@ -488,7 +530,7 @@ function ns.BuildHome(body, frame)
             self.spine:SetPoint("TOP", self, "TOP", 0, 0)
             self.spine:SetPoint("BOTTOM", self, "BOTTOM", 0, 0)
         end
-        fillSort()
+        fillSort(book)
         -- the title page keeps its dungeon while it is still listed
         local kept
         for _, r in ipairs(contents) do if r.d and r.d.key == ns.peek then kept = true end end
@@ -506,3 +548,6 @@ end
 function ns.HomeState()
     return contents, ns.peek, mode
 end
+
+-- The list's rows, for the tests: a row's `click` is its button.
+function ns.HomeRows() return home and home.list.rows or {} end

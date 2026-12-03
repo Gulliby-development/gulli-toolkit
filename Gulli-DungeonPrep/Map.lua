@@ -1,0 +1,764 @@
+-- The dungeon map's rules: the run (which bosses died since the group came in) and the
+-- route cut into parts between the bosses, each with its state. UI.lua only draws them.
+
+local _, ns = ...
+
+local function data() return ns.Data or {} end
+
+-- A run ends when no boss of it died for this long; a kill after that starts a new one.
+ns.RUN_GAP = 2 * 60 * 60
+-- A kill that stands for another boss of the map: Sneed jumps out of his Shredder.
+ns.MAP_SAME = { [643] = 642 }
+
+function ns.MapOf(key)
+    return key and (data().map or {})[key] or nil
+end
+
+-- A boss's fight zone drawn round its pin (owner's request of 2026-11-29): npc -> r, its radius
+-- in shares of the frame's width, and kind, a key of MAP_ZONE_INK in UI.lua. Set by hand from
+-- where the fight is: the ground the boss fights on, as ForeverDungeonRoutes' notes and the game
+-- show it.
+ns.MAP_ZONES = {
+    [247231] = { r = 0.075, kind = "fire" }, -- Unbound Spirit, the red circle at the wooden hut
+    [247234] = { r = 0.06, kind = "arcane" }, -- Varrox Bleakhoof, the purple magic circle
+}
+
+local function stopsOf(m)
+    local out = {}
+    for _, s in ipairs(m.stops or {}) do
+        out[#out + 1] = { kind = s[1], floor = s[2], x = s[3], y = s[4], npc = s[5], enc = s[6],
+            zone = ns.MAP_ZONES[s[5]] }
+    end
+    return out
+end
+
+-- The dungeon a boss belongs to by its map, and the map's spot of an encounter.
+local function mapOfNpc(npc)
+    for key, m in pairs(data().map or {}) do
+        for _, s in ipairs(m.stops or {}) do if s[5] == npc then return key end end
+    end
+end
+local function npcOfEncounter(enc)
+    for key, m in pairs(data().map or {}) do
+        for _, s in ipairs(m.stops or {}) do if s[6] == enc and enc ~= 0 then return s[5], key end end
+    end
+end
+
+local spare = {}
+local function db() return ns.db or spare end
+
+-- The run of a dungeon: { key, at (the last kill), killed = { npc = true } }; a run of
+-- another dungeon or an old one counts as empty. The wings of one instance share a run (its
+-- key is the wing of the last kill), so a kill in one wing keeps the marks of the other.
+local function sameRun(r, key)
+    if r.key == key then return true end
+    local w = ns.WINGS or {}
+    return w[key] ~= nil and w[key] == w[r.key]
+end
+function ns.Run(key)
+    local r = db().run
+    if not r or not key or not sameRun(r, key) or (time() - (r.at or 0)) > ns.RUN_GAP then
+        return { key = key, at = 0, killed = {} }
+    end
+    return r
+end
+
+function ns.NewRun(key)
+    db().run = { key = key, at = time(), killed = {} }
+    if ns.RunStatReset then ns.RunStatReset() end
+end
+
+-- The instance was reset (the game said so): every mark of the run goes.
+function ns.ResetRun()
+    if ns.RunStatReset then ns.RunStatReset() end
+    if not db().run then return false end
+    db().run = nil
+    return true
+end
+
+-- Which copy of an instance a creature stands in, from its GUID:
+-- "Creature-0-<server>-<map>-<copy>-<npc>-<spawn>" (the same reading as Instance Limit's).
+function ns.CopyOf(guid)
+    if type(guid) ~= "string" or (issecretvalue and issecretvalue(guid)) then return nil end
+    local kind, map, copy = guid:match("^(%a+)%-%d+%-%d+%-(%d+)%-(%d+)%-")
+    if kind ~= "Creature" and kind ~= "Vehicle" then return nil end
+    return tonumber(map), copy
+end
+
+-- The copy the player is in now (ns.here), learned from the first creature seen after a
+-- loading screen. A run keeps the copy its kills were in; a creature of the same instance
+-- in another copy means the dungeon was reset, by anyone and without a word to us (owner,
+-- 2026-12-02): the run's marks go. Returns true when it cleared a run.
+function ns.SawCopy(guid)
+    local map, copy = ns.CopyOf(guid)
+    if not copy then return false end
+    ns.here = { map = map, copy = copy }
+    if ns.RunStatCopy then ns.RunStatCopy(map, copy) end
+    local r = db().run
+    if not r or r.map ~= map then return false end
+    if not r.copy then r.copy = copy; return false end
+    if r.copy == copy then return false end
+    db().run = nil
+    return true
+end
+
+-- The game's line for a reset instance (INSTANCE_RESET_SUCCESS, "%s has been reset."), in the
+-- client's language; a secret text is never read.
+local resetPat
+function ns.IsResetText(text)
+    if type(text) ~= "string" or (issecretvalue and issecretvalue(text)) then return false end
+    if not resetPat then
+        local s = _G.INSTANCE_RESET_SUCCESS or "%s has been reset."
+        resetPat = "^" .. s:gsub("[%^%$%(%)%.%[%]%*%+%-%?]", "%%%0"):gsub("%%s", ".+"):gsub("%%%d%$s", ".+") .. "$"
+    end
+    return text:find(resetPat) ~= nil
+end
+
+-- Whether a boss died in the dungeon's run: itself, or for a group that is one stop of the
+-- run (the arena) any boss of it; `each` keeps every boss that died by its own id.
+function ns.RunKilled(key, npc)
+    local r = ns.Run(key)
+    local g = ns.BossGroup and ns.BossGroup(npc)
+    if not (g and g.one) then return r.killed[npc] == true end
+    -- of a group where one boss comes (the arena) any kill is the whole stop's; where each
+    -- is fought (the balcony's trolls) every boss has its own mark
+    if g.reals ~= 1 then return (r.each or {})[npc] == true end
+    for _, n in ipairs(g.npcs) do
+        if r.killed[n] or (r.each or {})[n] then return true end
+    end
+    return false
+end
+
+-- The bosses of a dungeon on its way (no rares, no summoned ones) in order, each true when
+-- it died in this run: the header's chain of skulls. Returns the list and how many died.
+function ns.RunProgress(key)
+    local list, dead = {}, 0
+    for _, b in ipairs((data().boss or {})[key] or {}) do
+        if (b[7] or 0) == 0 then
+            local d = ns.RunKilled(key, b[1])
+            list[#list + 1] = d
+            if d then dead = dead + 1 end
+        end
+    end
+    return list, dead
+end
+
+-- A boss died: it joins the run of its dungeon (a new run when that is old). A boss of a
+-- map is filed under its map, any other boss of the journal under its dungeon.
+function ns.NoteRunKill(npc)
+    npc = ns.MAP_SAME[npc] or npc
+    if ns.BossMain then npc = ns.BossMain(npc) end
+    local own = npc
+    -- a boss of a group that is one stop of the run (the arena, the balcony) stands for it
+    if not mapOfNpc(npc) then
+        local g = ns.BossGroup and ns.BossGroup(npc)
+        if g and g.one then npc = g.npcs[1] end
+    end
+    local key = mapOfNpc(npc) or (ns.BossDungeon and ns.BossDungeon(npc))
+    if not key then return false end
+    local r = ns.Run(key)
+    if r.at == 0 then r = { key = key, at = 0, killed = {} } end
+    r.key = key
+    r.killed[npc] = true
+    r.each = r.each or {}
+    r.each[own] = true
+    r.at = time()
+    -- the copy of the kill, when a creature of it was seen since the last loading screen
+    if ns.here then
+        if r.map and (r.map ~= ns.here.map or r.copy ~= ns.here.copy) then
+            r = { key = key, at = r.at, killed = { [npc] = true }, each = { [own] = true } }
+        end
+        r.map, r.copy = ns.here.map, ns.here.copy
+    end
+    db().run = r
+    return true
+end
+
+-- ENCOUNTER_START of a boss the run has as killed: it lives again, so the instance was reset
+-- (by the leader, or its lockout ran out) and a new run starts.
+function ns.OnEncounterStart(enc)
+    local npc, key = npcOfEncounter(enc)
+    if not npc or not ns.Run(key).killed[npc] then return false end
+    ns.NewRun(key)
+    return true
+end
+
+-- ENCOUNTER_END with success: the boss of that encounter died.
+function ns.OnEncounterEnd(enc, success)
+    if success ~= 1 and success ~= true then return false end
+    local npc = npcOfEncounter(enc)
+    return npc and ns.NoteRunKill(npc) or false
+end
+
+local function nearest(pts, x, y)
+    local best, at = math.huge, 1
+    for i = 1, #pts - 1, 2 do
+        local d = (pts[i] - x) ^ 2 + (pts[i + 1] - y) ^ 2
+        if d < best then best, at = d, (i + 1) / 2 end
+    end
+    return at
+end
+
+-- Points first..last (point numbers) of a flat x, y list.
+local function slice(pts, first, last)
+    local out = {}
+    for i = first, last do
+        out[#out + 1] = pts[i * 2 - 1]
+        out[#out + 1] = pts[i * 2]
+    end
+    return out
+end
+
+-- The state of the way to each boss of the order: killed "done"; not killed while a later
+-- boss died "skip"; the first one left "next"; the rest "ahead".
+local function bossStates(bosses, killed)
+    local states, lastKilled = {}, 0
+    for i, s in ipairs(bosses) do if killed[s.npc] then lastKilled = i end end
+    local nextSet = false
+    for i, s in ipairs(bosses) do
+        if killed[s.npc] then states[i] = "done"
+        elseif i < lastKilled then states[i] = "skip"
+        elseif not nextSet then states[i], nextSet = "next", true
+        else states[i] = "ahead" end
+    end
+    return states
+end
+
+-- The map of a dungeon for a run: per floor { segs = { { pts, state } }, stops = { stop with
+-- state, n } }. The main route is cut at each boss; the part up to a boss takes that boss's
+-- state; past the last boss it is "done" when that one died, else "ahead". A side way (a rare,
+-- an optional boss) is "done" once its boss died, else "side".
+function ns.MapView(key, killed)
+    local m = ns.MapOf(key)
+    if not m then return nil end
+    killed = killed or ns.Run(key).killed
+    local view = {}
+    local n = m.floors or 1
+    for f = 1, n do
+        view[f] = { segs = {}, stops = {}, map = (m.maps or {})[f], geo = (m.geo or {})[f], name = (m.names or {})[f], title = m.title, label = (m.labels or {})[f],
+            extent = (ns.MAP_EXTENT[key] or {})[f], links = {} }
+    end
+    local stops = stopsOf(m)
+    local bosses = {}
+    for _, s in ipairs(stops) do if s.kind == "boss" then bosses[#bosses + 1] = s end end
+    local states = bossStates(bosses, killed)
+    for i, s in ipairs(bosses) do s.state, s.n = states[i], i end
+    for _, s in ipairs(stops) do
+        if s.kind ~= "boss" then s.state = killed[s.npc] and "done" or "side" end
+        view[s.floor].stops[#view[s.floor].stops + 1] = s
+    end
+    local tail = #bosses > 0 and (states[#bosses] == "done" and "done" or "ahead") or "ahead"
+    -- The main route in order, floor after floor; each piece goes to the next boss on the way.
+    local b = 1
+    local main = {}
+    for _, p in ipairs(m.paths or {}) do if p[1] then main[#main + 1] = p end end
+    -- Where the way changes floor: the start of a main piece leads back to the floor before it
+    -- (the entrance on the first), its end on to the next piece's floor. A route may leave a
+    -- floor and come back (Blackmaw Hold), so a floor can have several of these.
+    local function link(fv, x, y, to)
+        for _, l in ipairs(fv.links) do
+            if l.to == to and math.abs(l.x - x) < 0.02 and math.abs(l.y - y) < 0.02 then return l end
+        end
+        local l = { x = x, y = y, to = to }
+        fv.links[#fv.links + 1] = l
+        return l
+    end
+    for i, p in ipairs(main) do
+        local pts, fv = p[3], view[p[2]]
+        local before, after = main[i - 1], main[i + 1]
+        if not before then
+            link(fv, pts[1], pts[2], nil).door = true
+        elseif before[2] ~= p[2] then
+            link(fv, pts[1], pts[2], before[2])
+        end
+        if after and after[2] ~= p[2] then link(fv, pts[#pts - 1], pts[#pts], after[2]) end
+    end
+    -- more ways in than the route's start (Maraudon's purple side)
+    for _, d in ipairs(m.doors or {}) do
+        if view[d[1]] then link(view[d[1]], d[2], d[3], nil).door = true end
+    end
+    for _, p in ipairs(main) do
+        if p[1] then
+            local pts, floor = p[3], p[2]
+            local n = #pts / 2
+            local from = 1
+            -- where the floor's way begins (the entrance, or the way from the floor before) and
+            -- ends (the way on)
+            local fv = view[floor]
+            if not fv.start then
+                fv.start = { pts[1], pts[2] }
+                for _, l in ipairs(fv.links) do
+                    if l.x == pts[1] and l.y == pts[2] and l.to then fv.up = l.to end
+                end
+            end
+            fv.finish = { pts[#pts - 1], pts[#pts] }
+            while bosses[b] and bosses[b].floor == floor do
+                local at = nearest(pts, bosses[b].x, bosses[b].y)
+                if at < from then at = from end
+                if at > from then
+                    local segs = view[floor].segs
+                    segs[#segs + 1] = { pts = slice(pts, from, at), state = states[b] }
+                end
+                from, b = at, b + 1
+            end
+            if from < n then
+                local segs = view[floor].segs
+                segs[#segs + 1] = { pts = slice(pts, from, n), state = bosses[b] and states[b] or tail }
+            end
+        end
+    end
+    for _, v in ipairs(view) do
+        for _, l in ipairs(v.links) do
+            if v.finish and l.to and l.x == v.finish[1] and l.y == v.finish[2] then v.down = l.to end
+        end
+    end
+    for _, p in ipairs(m.paths or {}) do
+        if not p[1] then
+            local pts, floor = p[3], p[2]
+            local x, y = pts[#pts - 1], pts[#pts]
+            local state = "side"
+            for _, s in ipairs(stops) do
+                if s.kind ~= "boss" and s.floor == floor and math.abs(s.x - x) < 0.01 and math.abs(s.y - y) < 0.01 then
+                    state = killed[s.npc] and "done" or "side"
+                end
+            end
+            local segs = view[floor].segs
+            segs[#segs + 1] = { pts = pts, state = state, side = true }
+        end
+    end
+    -- Forks: where a side way leaves the main way, that main part gets the point's number in
+    -- `forks`, so the map shows which way the route goes on (an arrow there).
+    for _, v in ipairs(view) do
+        for _, sd in ipairs(v.segs) do
+            if sd.side then
+                local x, y = sd.pts[1], sd.pts[2]
+                local best, seg, at = 0.03 ^ 2, nil, nil
+                for _, mg in ipairs(v.segs) do
+                    if not mg.side then
+                        for i = 1, #mg.pts - 3, 2 do -- never its last point: the next part starts there
+                            local d = (mg.pts[i] - x) ^ 2 + (mg.pts[i + 1] - y) ^ 2
+                            if d < best then best, seg, at = d, mg, (i + 1) / 2 end
+                        end
+                    end
+                end
+                if seg then
+                    seg.forks = seg.forks or {}
+                    seg.forks[#seg.forks + 1] = at
+                end
+            end
+        end
+    end
+    return view
+end
+
+-- A main part may have forks (point numbers where a side way leaves it).
+-- view[floor] also has start and finish (where its main way begins and ends, 0..1), up and down
+-- (the floor its start and finish lead to, nil on the first and last), links (every place the
+-- way changes floor: { x, y, to }, `door` for the entrance, `to` nil there), map (the game's uiMapID
+-- of the floor) and label (where its name goes on the drawing).
+
+-- The floor to show first.
+function ns.MapFloor(view)
+    -- The map opens on the first floor (owner's request of 2026-12-01: never on the floor of
+    -- the next boss), or on the floor the player stands on while in that dungeon.
+    local MAP = C_Map or {}
+    local here = MAP.GetBestMapForUnit and MAP.GetBestMapForUnit("player")
+    for f, v in ipairs(view or {}) do
+        if here and v.map and v.map ~= 0 and v.map == here then return f end
+    end
+    -- WoW Forever names no map inside an instance: the floor whose box holds the position the
+    -- arrow last had (Locate.lua)
+    return ns.LocateFloor and ns.LocateFloor(view) or 1
+end
+
+-- A floor's name in the client's language (the game's own map name), else its number alone
+-- (no word "floor", owner's request of 2026-12-01), with true as the second value.
+function ns.FloorName(view, f)
+    local v = view and view[f]
+    if v and v.name then return v.name[ns.lang or "en"] or v.name.en end
+    local info = v and v.map and v.map ~= 0 and C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(v.map)
+    local name = info and info.name
+    if type(name) == "string" and name ~= "" then return name end
+    return tostring(f), true
+end
+
+-- Where the game map's frame lies in the drawing (tools/dungeonprep/maps.py prints it), as
+-- shares of the picture, and the picture's size.
+ns.MAP_ART = { 0.2007, 0.7993, 0.1009, 0.8991 }
+ns.MAP_PIC_W, ns.MAP_PIC_H = 2048, 1024
+-- The drawn dungeon of each floor (its mask, which maps.py prints) as { x0, y0, x1, y1 } of the
+-- game map's frame: the whole-floor view shows all of it (owner's request of 2026-11-29: the
+-- whole picture, not only the way).
+ns.MAP_EXTENT = {
+    ALCAZ = { { 0.0938, 0.0000, 0.7898, 0.9172 }, { 0.0885, 0.2216, 0.7731, 0.8683 } },
+    BFD = { { 0.1643, 0.0928, 0.6820, 0.9561 }, { 0.2761, 0.0439, 0.7478, 0.9082 }, { 0.2236, 0.1537, 0.7046, 0.9760 } },
+    BLACKMAW = { { 0.0027, 0.0040, 0.9973, 0.9960 }, { 0.1244, 0.1627, 0.8370, 0.8074 }, { 0.0732, 0.1637, 0.4790, 0.9421 }, { 0.3267, 0.1257, 0.8164, 0.9082 }, { 0.3273, 0.1946, 0.6926, 0.9960 }, { 0.3200, 0.1667, 0.7844, 0.7675 } },
+    BRD = { { 0.1836, 0.0469, 0.7498, 0.9561 }, { 0.3307, 0.0389, 0.7585, 0.9561 } },
+    LBRS = { { 0.1517, 0.2036, 0.8636, 0.7944 }, { 0.2961, 0.1437, 0.7119, 0.8453 }, { 0.2156, 0.1487, 0.8064, 0.8513 }, { 0.1630, 0.1397, 0.8283, 0.8273 }, { 0.2329, 0.1387, 0.7745, 0.8443 } },
+    UBRS = { { 0.2861, 0.1417, 0.7132, 0.8503 }, { 0.3526, 0.1417, 0.6447, 0.8583 }, { 0.1557, 0.1417, 0.8443, 0.8543 }, { 0.1956, 0.1497, 0.8044, 0.8383 } },
+    DALARAN = { { 0.0000, 0.0000, 1.0000, 1.0000 }, { 0.1697, 0.0758, 0.8084, 0.9192 } },
+    DME = { { 0.0446, 0.1547, 0.9800, 0.9142 }, { 0.2362, 0.0868, 0.7478, 0.9661 } },
+    DMN = { { 0.2089, 0.1507, 0.8097, 0.9541 } },
+    DMW = { { 0.1171, 0.1257, 0.9654, 0.9301 }, { 0.2508, 0.0349, 0.6394, 0.9301 }, { 0.1018, 0.0649, 0.8776, 0.9521 } },
+    DM = { { 0.1783, 0.0359, 0.7152, 0.9341 }, { 0.0406, 0.0609, 0.8902, 0.9182 } },
+    DROWNED = { { 0.0000, 0.0000, 1.0000, 1.0000 }, { 0.2741, 0.0958, 0.7325, 0.8663 } },
+    EXCAVATION = { { 0.0000, 0.0000, 1.0000, 1.0000 } },
+    GNOMER = { { 0.3174, 0.1078, 0.7671, 0.9112 }, { 0.0892, 0.2854, 0.8696, 0.9251 }, { 0.1750, 0.0309, 0.8862, 0.9122 }, { 0.2156, 0.1407, 0.7458, 0.9182 } },
+    KROLDOK = { { 0.0000, 0.0000, 1.0000, 1.0000 } },
+    LORDAERON = { { 0.0027, 0.0040, 0.9973, 0.9960 } },
+    MARA = { { 0.1371, 0.0549, 0.7858, 0.9571 }, { 0.0892, 0.0100, 0.6234, 0.9810 } },
+    RFC = { { 0.0466, 0.0379, 0.7691, 0.9401 } },
+    RFD = { { 0.1870, 0.0299, 0.9494, 0.8683 } },
+    RFK = { { 0.0253, 0.2166, 0.9242, 0.9072 } },
+    SCHOLO = { { 0.3513, 0.1407, 0.6520, 0.8593 }, { 0.1437, 0.2196, 0.8523, 0.7874 }, { 0.3001, 0.1866, 0.6766, 0.8553 }, { 0.3353, 0.1786, 0.6527, 0.8583 } },
+    SFK = { { 0.0592, 0.2804, 0.7425, 0.9541 }, { 0.2382, 0.0749, 0.7858, 0.9731 }, { 0.2116, 0.0349, 0.7851, 0.9611 }, { 0.3067, 0.0359, 0.7492, 0.9671 }, { 0.3081, 0.0399, 0.7132, 0.9431 }, { 0.3074, 0.0240, 0.7132, 0.8373 }, { 0.3100, 0.0439, 0.8377, 0.9571 } },
+    SHAPERS = { { 0.0000, 0.0000, 1.0000, 1.0000 } },
+    SM = { { 0.1969, 0.0379, 0.8177, 0.8343 }, { 0.1297, 0.1028, 0.9115, 0.9212 }, { 0.2362, 0.0329, 0.8310, 0.9641 }, { 0.3912, 0.2016, 0.5921, 0.9032 } },
+    ST = { { 0.2402, 0.1377, 0.7625, 0.8623 }, { 0.3400, 0.1387, 0.6507, 0.8273 } },
+    STOCKS = { { 0.0985, 0.0908, 0.9069, 0.9172 } },
+    STRATL = { { 0.0532, 0.0439, 0.9388, 0.9072 } },
+    STRATU = { { 0.0399, 0.0329, 0.8377, 0.9431 } },
+    THANES = { { 0.2402, 0.0040, 0.8031, 0.9441 } },
+    ULDA = { { 0.1949, 0.0259, 0.6760, 0.9631 }, { 0.4478, 0.2745, 0.7259, 0.7056 } },
+    WC = { { 0.0532, 0.0629, 0.8124, 0.9301 } },
+    ZF = { { 0.2009, 0.1257, 0.6673, 0.9591 } },
+}
+-- Every floor has its ring: the floor is laid smaller in the middle of the texture and Codex
+-- drew the place on all round it to the texture's edges (tools/dungeonprep/ring.py, maps.py),
+-- so the whole texture is drawn.
+ns.MAP_RING = true
+-- How far past what a floor holds the player may look, in the texture's pixels (owner's idea
+-- of 2026-11-29: zoomed out or dragged, he sees more of the place, never the plain sheet).
+ns.MAP_LOOK = 200
+-- How much closer the map comes to a boss picked in the strip or on the map.
+ns.MAP_ZOOM = 1.7
+-- The space kept free around a floor's way in the whole-floor view, in pixels.
+ns.MAP_PAD = 22
+
+local function pic(fx, fy)
+    local a = ns.MAP_ART
+    return a[1] + fx * (a[2] - a[1]), a[3] + fy * (a[4] - a[3])
+end
+
+-- The part of a floor that holds something (the drawn dungeon, its way, its stops, the ways off
+-- it and its name), as { x0, y0, x1, y1 } of the game map's frame.
+function ns.MapBox(v)
+    local x0, y0, x1, y1 = 1, 1, 0, 0
+    local function add(x, y)
+        if x < x0 then x0 = x end
+        if x > x1 then x1 = x end
+        if y < y0 then y0 = y end
+        if y > y1 then y1 = y end
+    end
+    for _, s in ipairs(v.segs or {}) do
+        for i = 1, #s.pts - 1, 2 do add(s.pts[i], s.pts[i + 1]) end
+    end
+    for _, s in ipairs(v.stops or {}) do add(s.x, s.y) end
+    if v.start then add(v.start[1], v.start[2]) end
+    if v.finish then add(v.finish[1], v.finish[2]) end
+    local route = { x0, y0, x1, y1 }
+    if v.extent then add(v.extent[1], v.extent[2]); add(v.extent[3], v.extent[4]) end
+    if v.label then
+        local half = (v.label[3] or 0.15) / 2
+        add(v.label[1] - half, v.label[2] - 0.03)
+        add(v.label[1] + half, v.label[2] + 0.03)
+    end
+    if x1 < x0 then return { 0, 0, 1, 1 } end
+    local e, c = v.extent, ns.MAP_CUT
+    if e and e[1] <= 0.02 and e[2] <= 0.02 and e[3] >= 0.98 and e[4] >= 0.98 then
+        return { c[1], c[2], 1 - c[1], 1 - c[2], route = route[3] >= route[1] and route or nil }
+    end
+    return { x0, y0, x1, y1 }
+end
+
+-- The part of the texture the player may see of a floor, in its pixels: the box and
+-- ns.MAP_LOOK round it, within what is drawn (the picture without its cut frame, and on a
+-- floor with its ring the whole texture). For a card of bw x room it grows, as far as
+-- the drawing goes, until the whole box fits the card at the whole-floor scale.
+-- What the texture of a floor shows drawn, in its pixels: x0, y0, x1, y1.
+function ns.MapDrawn(box)
+    local W, H, c = ns.MAP_PIC_W, ns.MAP_PIC_H, ns.MAP_CUT
+    local d0, e0 = pic(c[1], c[2])
+    local d1, e1 = pic(1 - c[1], 1 - c[2])
+    if ns.MAP_RING then return 0, 0, W, H end
+    return math.max(0, d0) * W, math.max(0, e0) * H, math.min(1, d1) * W, math.min(1, e1) * H
+end
+
+function ns.MapLook(box, bw, room)
+    local W, H, pad = ns.MAP_PIC_W, ns.MAP_PIC_H, ns.MAP_PAD
+    local u0, v0 = pic(box[1], box[2])
+    local u1, v1 = pic(box[3], box[4])
+    local d0, e0, d1, e1 = ns.MapDrawn(box)
+    -- the whole-floor scale, as ns.MapCamera takes it
+    local fit = math.min((bw or 0) - 2 * pad, (room or 0) - 2 * pad) > 0
+        and math.min((bw - 2 * pad) / math.max(1, (u1 - u0) * W), (room - 2 * pad) / math.max(1, (v1 - v0) * H))
+    -- only the part of the box the picture shows counts (the build cuts the frame away)
+    u0, u1 = math.max(d0, u0 * W), math.min(d1, u1 * W)
+    v0, v1 = math.max(e0, v0 * H), math.min(e1, v1 * H)
+    u1, v1 = math.max(u1, u0 + 1), math.max(v1, v0 + 1)
+    local M = ns.MAP_LOOK
+    local function span(a0, a1, lo, hi, need)
+        local l0, l1 = math.max(lo, a0 - M), math.min(hi, a1 + M)
+        local more = (need or 0) - (l1 - l0)
+        if more > 0 then
+            l0, l1 = l0 - more / 2, l1 + more / 2
+            if l0 < lo then l1, l0 = math.min(hi, l1 + lo - l0), lo end
+            if l1 > hi then l0, l1 = math.max(lo, l0 - (l1 - hi)), hi end
+        end
+        return l0, l1
+    end
+    local nw, nh
+    if fit then nw, nh = bw / fit, room / fit end
+    local l0, l1 = span(u0, u1, d0, d1, nw)
+    local m0, m1 = span(v0, v1, e0, e1, nh)
+    return l0, m0, l1, m1
+end
+
+-- x and y of a camera of scale s, moved as little as it takes for the card to show only the
+-- look (and, while `keepBox`, the box whole in the free part).
+local function within(x, y, s, bw, bh, ah, box, keepBox)
+    local room = ns.MapOutdoor(box) and bh or ah
+    local l0, m0, l1, m1 = ns.MapLook(box, bw, room)
+    local function clamp(at, a0, a1, room, b0, b1, broom)
+        local lo, hi = room - a1 * s, -a0 * s
+        if lo > hi then return (lo + hi) / 2 end
+        if keepBox then
+            local k = math.min(ns.MAP_KEEP, broom / 4)
+            local blo, bhi = k - b0 * s, broom - k - b1 * s
+            if blo <= bhi and math.max(lo, blo) <= math.min(hi, bhi) then
+                lo, hi = math.max(lo, blo), math.min(hi, bhi)
+            end
+        end
+        return math.min(hi, math.max(lo, at))
+    end
+    local W, H = ns.MAP_PIC_W, ns.MAP_PIC_H
+    local u0, v0 = pic(box[1], box[2])
+    local u1, v1 = pic(box[3], box[4])
+    -- the strip lies over the card's bottom: under it the sheet may show, but for an outdoor
+    -- floor, which covers the whole card
+    return clamp(x, l0, l1, bw, u0 * W, u1 * W, bw), clamp(y, m0, m1, room, v0 * H, v1 * H, room)
+end
+
+-- Room for a stop's pin under the way's lowest point, in pixels.
+local MAP_STOP_ROOM = 18
+
+-- A floor whose drawing reaches the frame's edges (outdoor ground, no walls round it).
+-- Its box is the part the picture really shows: the build cuts ns.MAP_CUT of the frame away.
+ns.MAP_CUT = { 56 / 1503, 56 / 1002 }
+function ns.MapOutdoor(box)
+    local c = ns.MAP_CUT
+    return box[1] <= c[1] + 0.001 and box[2] <= c[2] + 0.001 and box[3] >= 1 - c[1] - 0.001
+        and box[4] >= 1 - c[2] - 0.001
+end
+
+-- The camera over the drawing for a card of bw x bh whose top ah pixels are free (the boss
+-- strip lies over the rest): { s = scale, x, y = where the picture's corner lies, w, h }.
+-- Without a focus the floor's box fills the free part (owner's choice: the tab opens on the
+-- whole floor); with one ({ x, y } of the frame) the map is ns.MAP_ZOOM times closer and that
+-- point stands in the middle of the free part. The picture keeps covering the card wherever
+-- that leaves the box (or the focus) in view.
+function ns.MapCamera(bw, bh, ah, box, focus)
+    local W, H, pad = ns.MAP_PIC_W, ns.MAP_PIC_H, ns.MAP_PAD
+    local cover = math.max(bw / W, bh / H)
+    local u0, v0 = pic(box[1], box[2])
+    local u1, v1 = pic(box[3], box[4])
+    local s = math.min((bw - 2 * pad) / math.max(1, (u1 - u0) * W), (ah - 2 * pad) / math.max(1, (v1 - v0) * H),
+        cover * 2.5)
+    -- An outdoor floor is drawn to the frame's edges: fitted whole it was a small cut rectangle
+    -- on the sheet (owner, 2026-11-29), so it fills the free part and a drag shows the rest.
+    local outdoor = ns.MapOutdoor(box)
+    if outdoor then
+        s = math.max(bw / math.max(1, (u1 - u0) * W), bh / math.max(1, (v1 - v0) * H))
+    end
+    s = math.max(s, 0.05)
+    local cx, cy = (u0 + u1) / 2 * W, (v0 + v1) / 2 * H
+    if outdoor and not focus then
+        -- its top edge at the card's top (the name stands there), raised as far as the way and
+        -- its stops need to clear the strip, never so far that its bottom edge shows
+        local y = -v0 * H * s
+        local r = box.route
+        if r then
+            local _, rb = pic(r[3], r[4])
+            local need = rb * H * s + y - (ah - pad - MAP_STOP_ROOM)
+            if need > 0 then y = math.max(bh - v1 * H * s, y - need) end
+        end
+        local ox, oy = within(bw / 2 - cx * s, y, s, bw, bh, ah, box)
+        return { s = s, w = W * s, h = H * s, x = ox, y = oy }
+    end
+    if focus then
+        s = s * ns.MAP_ZOOM
+        local fu, fv = pic(focus[1], focus[2])
+        cx, cy = fu * W, fv * H
+    end
+    local cam = { s = s, w = W * s, h = H * s }
+    cam.x, cam.y = within(bw / 2 - cx * s, ah / 2 - cy * s, s, bw, bh, ah, box, not focus)
+    return cam
+end
+
+-- A point of the frame in the picture's own pixels at the camera's scale (add cam.x, cam.y for
+-- the card).
+function ns.MapAt(cam, fx, fy)
+    local u, v = pic(fx, fy)
+    return u * ns.MAP_PIC_W * cam.s, v * ns.MAP_PIC_H * cam.s
+end
+
+-- Free looking (owner's request of 2026-11-29): the mouse wheel brings the map closer or
+-- farther round the point under the cursor, a drag moves it. The scale stays between the whole
+-- floor (`base`, the camera without a focus) and ns.MAP_ZOOM_MAX times that, and a drag moves
+-- only along the floor's own contour (owner's request of the same night: the empty sheet round
+-- the dungeon looked ugly once pushed into view): a box that fits stays whole in the free part,
+-- ns.MAP_KEEP pixels from its sides, and the view of a bigger one never leaves it by more.
+-- ns.mapFree holds such a camera for one dungeon, floor and card size; a click on a boss, a
+-- floor tab or Whole floor lets it go.
+ns.MAP_ZOOM_MAX = 4
+ns.MAP_WHEEL = 1.2
+ns.MAP_KEEP = 16
+
+function ns.MapKeep(cam, bw, ah, box, bh)
+    local W, H = ns.MAP_PIC_W, ns.MAP_PIC_H
+    bh = bh or ah
+    local x, y = within(cam.x, cam.y, cam.s, bw, bh, ah, box, true)
+    return { s = cam.s, w = W * cam.s, h = H * cam.s, x = x, y = y }
+end
+
+-- One notch of the wheel (`steps` > 0 closer) round px, py of the card. Returns the new camera,
+-- or nil when it came back to the whole floor (the normal camera then takes over).
+function ns.MapZoomAt(cam, steps, px, py, base, bw, ah, box, bh)
+    local s = cam.s * ns.MAP_WHEEL ^ steps
+    s = math.max(base, math.min(base * ns.MAP_ZOOM_MAX, s))
+    if s <= base * 1.001 and steps < 0 then return nil end
+    local f = s / cam.s
+    return ns.MapKeep({ s = s, x = px - (px - cam.x) * f, y = py - (py - cam.y) * f }, bw, ah, box, bh)
+end
+
+function ns.MapPan(cam, dx, dy, bw, ah, box, bh)
+    return ns.MapKeep({ s = cam.s, x = cam.x + dx, y = cam.y + dy }, bw, ah, box, bh)
+end
+
+-- The two clicks on a boss, on its face in the strip or its pin (owner's pick of 2026-11-29):
+-- the first shows it on the map (its floor, the map closer, a gold ring), the second on the
+-- same boss opens its page. Returns "show" or "page".
+function ns.MapClick(view, npc)
+    if ns.mapSel and ns.mapSel == npc then return "page" end
+    ns.mapSel, ns.mapFree = npc, nil
+    for f, v in ipairs(view or {}) do
+        for _, s in ipairs(v.stops) do if s.npc == npc then ns.MapGoFloor(f) end end
+    end
+    return "show"
+end
+
+-- A floor tab of the strip, or "Whole floor": the whole floor again, nothing picked.
+function ns.MapShowFloor(f)
+    ns.MapGoFloor(f)
+    ns.mapSel, ns.mapFree = nil, nil
+end
+
+-- Another floor shows: the one left is where the player came from (owner's request of
+-- 2026-12-01: no route on the map, only a mark of where the player came onto the floor).
+function ns.MapGoFloor(f)
+    if f and f ~= ns.mapFloor then ns.mapCameFrom, ns.mapFloor = ns.mapFloor, f end
+end
+
+-- Where the player came onto floor f, on a map of several floors (nil on one floor): the way
+-- to the floor shown before it, else the entrance, else the way down from the floor above.
+function ns.MapCameFrom(view, f)
+    local v = view and #view > 1 and view[f]
+    if not v then return nil end
+    local from = ns.mapCameFrom
+    if from and from ~= f then
+        for _, l in ipairs(v.links) do if l.to == from then return l end end
+    end
+    for _, l in ipairs(v.links) do if l.door then return l end end
+    for _, l in ipairs(v.links) do if v.up and l.to == v.up then return l end end
+    for _, l in ipairs(v.links) do if l.to and l.to < f then return l end end
+    return nil
+end
+
+-- The boss strip over the bottom of the map: one pill per floor, its tab first, then the
+-- faces of its stops in route order. All floors are open while they fit `room`; else only the
+-- shown floor's pill is, and the others fold to their tab and its count (owner's request of
+-- 2026-11-29: plan for five floors and twenty bosses). Sizes in pixels; a face's x is its
+-- middle in the row. Returns the groups and the row's width.
+ns.STRIP = { face = 34, next = 40, side = 26, gap = 12, tab = 52, count = 34, pad = 6, between = 10, arrow = 26, h = 56 }
+
+local function faceSize(s)
+    local st = ns.STRIP
+    if s.kind ~= "boss" then return st.side end
+    return s.state == "next" and st.next or st.face
+end
+ns.MapFaceSize = faceSize
+
+-- A floor with no boss is done once the run killed a boss on a later floor (`passed`):
+-- there was nothing to do on it, and a pill without a mark there looked unfinished.
+function ns.MapStrip(view, floor, room)
+    local st = ns.STRIP
+    local counts, laterKill = {}, false
+    for f = #(view or {}), 1, -1 do
+        local c = { killed = 0, bosses = 0 }
+        for _, s in ipairs(view[f].stops) do
+            if s.kind == "boss" then
+                c.bosses = c.bosses + 1
+                if s.state == "done" then c.killed = c.killed + 1 end
+            end
+        end
+        c.passed = c.bosses == 0 and laterKill
+        if c.killed > 0 then laterKill = true end
+        counts[f] = c
+    end
+    local function build(all)
+        local groups, x = {}, 0
+        for f, v in ipairs(view or {}) do
+            local c = counts[f]
+            local g = { floor = f, open = all or f == floor, faces = {}, killed = c.killed,
+                bosses = c.bosses, passed = c.passed, x = x }
+            local w = st.pad + st.tab
+            if g.open and g.passed and #v.stops == 0 then
+                w = w + st.count
+            elseif g.open then
+                for _, s in ipairs(v.stops) do
+                    local size = faceSize(s)
+                    g.faces[#g.faces + 1] = { stop = s, size = size, x = x + w + st.gap + size / 2 }
+                    w = w + st.gap + size
+                end
+                w = w + st.gap
+            else
+                w = w + st.count
+            end
+            g.w = w + st.pad
+            groups[#groups + 1] = g
+            x = x + g.w + st.between
+        end
+        return groups, math.max(0, x - st.between)
+    end
+    local groups, width = build(true)
+    if width > room then groups, width = build(false) end
+    return groups, width
+end
+
+-- How far the strip's row is scrolled when it is wider than `room`: as `cur`, moved just
+-- enough to keep `at` (an x of the row) clear of the edges and their arrows.
+function ns.MapStripOffset(width, room, at, cur)
+    if width <= room then return 0 end
+    local off = cur or 0
+    if at then
+        local m = ns.STRIP.next + ns.STRIP.arrow
+        if at - off < m then off = at - m elseif at - off > room - m then off = at - room + m end
+    end
+    return math.max(0, math.min(width - room, off))
+end
+
+-- The x of the row the strip keeps in view: the picked boss, else the next one on the shown
+-- floor, else the shown floor's tab.
+function ns.MapStripFocus(groups, floor, sel)
+    local tab
+    for _, g in ipairs(groups) do
+        for _, f in ipairs(g.faces) do
+            if sel and f.stop.npc == sel then return f.x end
+        end
+        if g.floor == floor then
+            tab = g.x + ns.STRIP.pad + ns.STRIP.tab / 2
+            for _, f in ipairs(g.faces) do if f.stop.state == "next" then tab = f.x end end
+        end
+    end
+    return tab
+end

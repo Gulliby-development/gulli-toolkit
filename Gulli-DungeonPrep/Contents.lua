@@ -10,14 +10,44 @@ local L = ns.L
 -- the ones with most quests waiting.
 ns.SORTS = { "level", "reals", "bis", "quests" }
 
--- Tarnished Undermine Reals (owner, 2026-11-30): only a character of REAL_LEVEL gets them, only
--- from bosses of REAL_BOSS_MIN and up, and only in these dungeons (Sunken Temple and later).
+-- Tarnished Undermine Reals (owner, 2026-11-30): only a character of REAL_LEVEL gets them, and
+-- only in these dungeons (Sunken Temple and later).
 ns.REAL_LEVEL = 60
-ns.REAL_BOSS_MIN = 52
+-- The bosses whose corpse gives Reals, by npc id -> how many: Wowhead WoW Forever's "Dropped by" list of the
+-- currency (2026-12-01), which Method's per-dungeon table matches (Gerstahn, the Dire Maul guards,
+-- Cinder and the other Shaper's minibosses give none; Atal'alarion, level 50, gives one). A merged
+-- entry gives through the npc of it that is listed (Morphaz, Dreamscythe);
+-- Izha'Rel and Tor'Rel's entry is 253214, Wowhead lists Tor'Rel. The arena gives none (Method
+-- lists its six at 0; its group's reals are 0). A new boss that gives one goes here, with a case in the test.
+ns.REAL_BOSSES = {}
+for _, npc in ipairs({
+    -- Sunken Temple
+    8580, 5710, 5721, 5719, 8443, 5709,
+    -- Blackrock Depths
+    9056, 9017, 9016, 9033, 8983, 9537, 9502, 9156, 9938, 9019,
+    -- Lower and Upper Blackrock Spire
+    9196, 9236, 9237, 10596, 10584, 10220, 10268, 9568, 9816, 10429, 10430, 10363,
+    -- Dire Maul: East, North, West
+    14354, 11490, 13280, 14327, 11492, 11501, 11489, 11487, 11488, 11496, 11486,
+    -- Scholomance
+    10506, 10503, 11622, 10433, 10432, 10508, 10505, 11261, 10901, 10507, 10504, 10502, 1853,
+    -- Stratholme: Living, Undead
+    10516, 10808, 11032, 11143, 11058, 10997, 10811, 10812, 10437, 10436, 10438, 10435, 10439, 10440,
+    -- Blackmaw Hold
+    247206, 247198, 247195, 247209, 247207, 247231, 247234,
+    -- The Shaper's Terrace
+    253201, 261813, 261812, 262127, 253214, 261811, 261809,
+}) do ns.REAL_BOSSES[npc] = 1 end
+-- The last bosses that give more than one (Method's table): npc -> how many.
+for npc, n in pairs({ [9019] = 2, [9568] = 3, [10363] = 3, [11501] = 3, [10440] = 2 }) do ns.REAL_BOSSES[npc] = n end
+-- A corpse that gives the Real of another entry: npc -> the entry noted (Tor'Rel for his pair, the
+-- Shade of Hakkar for the Avatar, Balnazzar for Dathrohan; AllTheThings' daily Real quests name
+-- the Avatar and Balnazzar, Wowhead the Shade and Dathrohan).
+ns.REAL_AS = { [261811] = 253214, [8440] = 8443, [10813] = 10812 }
 ns.REAL_CURRENCY = 3469
 ns.REAL_ICON = "Interface\\Icons\\INV_Misc_Coin_19"
-ns.REAL_DUNGEONS = { ST = true, BRD = true, BRS = true, DIREMAUL = true, BLACKMAW = true,
-                     STRAT = true, SCHOLO = true, SHAPERS = true }
+ns.REAL_DUNGEONS = { ST = true, BRD = true, LBRS = true, UBRS = true, DME = true, DMW = true, DMN = true,
+                     BLACKMAW = true, STRATL = true, STRATU = true, SCHOLO = true, SHAPERS = true }
 -- Rows of the title page's block, and of the dungeons a contents group may list.
 ns.PAGE_ROWS = 6
 
@@ -38,12 +68,30 @@ local function realNotes(make)
     return ns.db.reals[guid]
 end
 
--- Whether a boss gives a Real: a boss (not a rare) of a Real dungeon, of level 52 or more.
--- The data has no level for a few bosses of the last dungeons (0): they count.
+-- The second boss of a merged entry (D.also) that gives a Real of its own: { npc, level, name }.
+local function alsoReals(npc)
+    local out = {}
+    for _, a in ipairs(((ns.Data and ns.Data.also) or {})[npc] or {}) do
+        if ns.REAL_BOSSES[a[1]] then out[#out + 1] = a end
+    end
+    return out
+end
+
+-- Whether a row's own npc gives a Real: listed, or of a group that gives one for all.
+local function ownReal(npc)
+    if ns.REAL_BOSSES[npc] then return true end
+    local g = ns.BossGroup and ns.BossGroup(npc)
+    return g ~= nil and g.reals == 1
+end
+
+-- Whether a boss gives a Real: a boss (not a rare) of a Real dungeon that ns.REAL_BOSSES lists,
+-- itself or a boss merged into its entry, or one of a group that gives one for all.
 function ns.RealBoss(key, row)
-    if not ns.REAL_DUNGEONS[key] or row[7] == 1 then return false end
-    local level = math.max(row[4] or 0, row[5] or 0)
-    return level == 0 or level >= ns.REAL_BOSS_MIN
+    if not ns.REAL_DUNGEONS[key] or (row[7] or 0) ~= 0 then return false end
+    -- the temple's trolls of the balcony give none (owner, 2026-12-01)
+    local g = ns.BossGroup and ns.BossGroup(row[1])
+    if g and g.reals == 0 then return false end
+    return ownReal(row[1]) or #alsoReals(row[1]) > 0
 end
 
 function ns.RealTaken(npc)
@@ -54,11 +102,20 @@ end
 -- A boss was looted: its Real of today is taken (the game gives one a day per boss).
 function ns.NoteReal(npc)
     if (UnitLevel("player") or 1) < ns.REAL_LEVEL then return false end
-    local key = ns.BossDungeon and ns.BossDungeon(npc)
+    npc = ns.REAL_AS[npc] or npc
+    local main = ns.BossMain and ns.BossMain(npc) or npc
+    local key = ns.BossDungeon and ns.BossDungeon(main)
     if not key then return false end
     local row
-    for _, b in ipairs(bossRows(key)) do if b[1] == npc then row = b end end
+    for _, b in ipairs(bossRows(key)) do if b[1] == main then row = b end end
     if not row or not ns.RealBoss(key, row) then return false end
+    if main ~= npc then
+        local own = false
+        for _, a in ipairs(alsoReals(main)) do if a[1] == npc then own = true end end
+        if not own then return false end
+    elseif not ownReal(npc) then
+        return false   -- Hazzas: his pair's Real is Morphaz's
+    end
     local left = C_DateAndTime and C_DateAndTime.GetSecondsUntilDailyReset and C_DateAndTime.GetSecondsUntilDailyReset()
     if type(left) ~= "number" or left <= 0 then left = 86400 end
     local notes = realNotes(true)
@@ -67,20 +124,79 @@ function ns.NoteReal(npc)
     return true
 end
 
--- The Reals of a dungeon today: { total, got, left, bosses = { { npc, name, level, got } } }.
+-- The Reals of a dungeon today, counted in coins: { total, got, left, bosses = { { npc, name, level, got } } }.
+-- A group that gives one Real for all its bosses (the Ring of Law) is one line, taken once any
+-- of them was looted; a merged entry counts a Real for each of its bosses that gives one.
 function ns.Reals(key)
     local out = { total = 0, got = 0, left = 0, bosses = {} }
     if not ns.REAL_DUNGEONS[key] then return out end
+    local groups = {}
     for _, b in ipairs(bossRows(key)) do
         if ns.RealBoss(key, b) then
+            local g = ns.BossGroup and ns.BossGroup(b[1])
             local got = ns.RealTaken(b[1])
-            out.total = out.total + 1
-            if got then out.got = out.got + 1 end
-            out.bosses[#out.bosses + 1] = { npc = b[1], name = b[2], display = b[6], level = math.max(b[4] or 0, b[5] or 0), got = got }
+            if g and g.reals == 1 then
+                local e = groups[g]
+                if not e then
+                    e = { npc = b[1], name = ns.GroupName(g), display = b[6], level = 0, got = false, group = g.key }
+                    groups[g] = e
+                    out.total = out.total + 1
+                    out.bosses[#out.bosses + 1] = e
+                end
+                e.level = math.max(e.level, b[4] or 0, b[5] or 0)
+                if got and not e.got then e.got = true; out.got = out.got + 1 end
+            else
+                local all = true
+                if ownReal(b[1]) then
+                    local n = ns.REAL_BOSSES[b[1]] or 1
+                    all = got
+                    out.total = out.total + n
+                    if got then out.got = out.got + n end
+                end
+                for _, a in ipairs(alsoReals(b[1])) do
+                    local n = ns.REAL_BOSSES[a[1]] or 1
+                    local taken = ns.RealTaken(a[1])
+                    out.total = out.total + n
+                    if taken then out.got = out.got + n else all = false end
+                end
+                out.bosses[#out.bosses + 1] = { npc = b[1], name = b[2], display = b[6], level = math.max(b[4] or 0, b[5] or 0), got = all }
+            end
         end
     end
     out.left = out.total - out.got
     return out
+end
+
+-- The Real mark of a row of the boss list: npcs are the row's bosses (one, or a group's).
+-- { left, total } of today's Reals, nil when the row gives none or the character is too low.
+function ns.RealMark(key, npcs)
+    if (UnitLevel("player") or 1) < ns.REAL_LEVEL or not ns.REAL_DUNGEONS[key] then return nil end
+    local want = {}
+    for _, npc in ipairs(npcs) do want[npc] = true end
+    local g = ns.BossGroup and ns.BossGroup(npcs[1])
+    local one = g and g.reals == 1
+    local total, got = 0, 0
+    for _, b in ipairs(bossRows(key)) do
+        if want[b[1]] and ns.RealBoss(key, b) then
+            if one then
+                total = 1
+                if ns.RealTaken(b[1]) then got = 1 end
+            else
+                if ownReal(b[1]) then
+                    local n = ns.REAL_BOSSES[b[1]] or 1
+                    total = total + n
+                    if ns.RealTaken(b[1]) then got = got + n end
+                end
+                for _, a in ipairs(alsoReals(b[1])) do
+                    local n = ns.REAL_BOSSES[a[1]] or 1
+                    total = total + n
+                    if ns.RealTaken(a[1]) then got = got + n end
+                end
+            end
+        end
+    end
+    if total == 0 then return nil end
+    return { left = total - got, total = total }
 end
 
 -- How many Reals the character holds, and the cap (nil when the game does not tell).
@@ -90,18 +206,21 @@ function ns.RealsHeld()
     return info.quantity, (type(info.maxQuantity) == "number" and info.maxQuantity > 0) and info.maxQuantity or nil
 end
 
--- My BiS List's wanted items by dungeon: key -> { { item, slot, slotName, rank, boss, pct } },
--- the best place first. Read once and kept until ns.BisStale().
+-- My BiS List's items by dungeon: key -> { { item, slot, slotName, rank, boss, pct } }, the best
+-- place first. `by` holds the upgrades, the only ones counted and sorted by; `worse` the items of
+-- the list the character has better than in that slot (owner's request of 2026-12-02: a head
+-- worn at place 3 counts places 1 and 2, the rest only shows apart). Read once and kept until
+-- ns.BisStale().
 local bis
-function ns.BisStale() bis = nil end
+function ns.BisStale() bis = nil; if ns.RunBisStale then ns.RunBisStale() end end
 function ns.HasBis()
     return type(GulliMyBisList) == "table" and type(GulliMyBisList.Wants) == "function"
 end
 function ns.BisByDungeon()
     if bis then return bis end
-    bis = { by = {}, n = 0 }
+    bis = { by = {}, worse = {}, n = 0 }
     if not ns.HasBis() then return bis end
-    local ok, wants = pcall(GulliMyBisList.Wants)
+    local ok, wants = pcall(GulliMyBisList.Wants, { level = true, all = true })
     if not ok or type(wants) ~= "table" then return bis end
     local want = {}
     for _, w in ipairs(wants) do
@@ -118,7 +237,7 @@ function ns.BisByDungeon()
                     local e = seen[l[1]]
                     if not e then
                         e = { item = l[1], slot = w.slot, slotName = w.slotName, rank = w.rank or 99,
-                              quality = l[2], boss = b[2], npc = b[1], pct = pct }
+                              quality = l[2], boss = b[2], npc = b[1], pct = pct, worse = w.worse == true or nil }
                         seen[l[1]] = e
                         list = list or {}
                         list[#list + 1] = e
@@ -134,7 +253,12 @@ function ns.BisByDungeon()
                 if a.pct ~= b.pct then return a.pct > b.pct end
                 return a.item < b.item
             end)
-            bis.by[key] = list
+            local up, down = {}, {}
+            for _, e in ipairs(list) do
+                if e.worse then down[#down + 1] = e else up[#up + 1] = e end
+            end
+            if #up > 0 then bis.by[key] = up end
+            if #down > 0 then bis.worse[key] = down end
         end
     end
     local ok2, name = pcall(function() return GulliMyBisList.ListName and GulliMyBisList.ListName() end)
@@ -142,16 +266,20 @@ function ns.BisByDungeon()
     return bis
 end
 function ns.BisIn(key) return ns.BisByDungeon().by[key] or {} end
+function ns.BisWorse(key) return ns.BisByDungeon().worse[key] or {} end
 local function topPicks(list)
     local n = 0
     for _, e in ipairs(list) do if e.rank == 1 then n = n + 1 end end
     return n
 end
 
--- The orders this character can pick, in ns.SORTS order.
+-- The orders this character can pick, in the order of its stage (owner's request of 2026-12-02):
+-- while levelling the level, the quests, then My BiS; at the top level Reals and My BiS first and
+-- the quests last.
+ns.SORT_ORDER = { low = { "level", "quests", "bis", "reals" }, top = { "reals", "bis", "level", "quests" } }
 function ns.SortModes(level)
     local out = {}
-    for _, m in ipairs(ns.SORTS) do
+    for _, m in ipairs(ns.SORT_ORDER[level >= ns.REAL_LEVEL and "top" or "low"]) do
         if (m ~= "reals" or level >= ns.REAL_LEVEL) and (m ~= "bis" or ns.HasBis()) then out[#out + 1] = m end
     end
     return out
@@ -168,6 +296,20 @@ function ns.SetSort(mode)
     if ns.db then ns.db.sort = mode end
     ns.foldOpen = nil
     if ns.Refresh then ns.Refresh() end
+end
+
+-- The dungeon the player is in, then the other wings of its instance: the keys of the
+-- contents' first group. Empty outside a dungeon.
+function ns.InsideKeys()
+    local here = ns.CurrentDungeon and ns.CurrentDungeon()
+    if not here then return {} end
+    local keys, inst = { here.key }, ns.WINGS[here.key]
+    if inst then
+        for _, d in ipairs(ns.Dungeons(UnitLevel("player") or 1)) do
+            if d.key ~= here.key and ns.WINGS[d.key] == inst then keys[#keys + 1] = d.key end
+        end
+    end
+    return keys
 end
 
 -- The contents in the order `mode`: a list of
@@ -206,8 +348,9 @@ function ns.Contents(all, mode, level, counts, open)
         for _, d in ipairs(all) do
             local list = b.by[d.key] or {}
             local top = topPicks(list)
-            local row = { d = d, n = #list, top = top, metric = tostring(#list),
-                          sub = #list == 0 and "" or (top > 0 and L.M_TOP:format(top) or L.M_LISTED), zero = #list == 0 }
+            local sub = top > 0 and L.M_TOP:format(top) or L.M_LISTED
+            if #list == 0 then sub = b.worse[d.key] and L.M_BETTER or "" end
+            local row = { d = d, n = #list, top = top, metric = tostring(#list), sub = sub, zero = #list == 0 }
             if #list > 0 then has.rows[#has.rows + 1] = row
             elseif d.fits then none.rows[#none.rows + 1] = row
             else rest[#rest + 1] = row end
@@ -233,7 +376,26 @@ function ns.Contents(all, mode, level, counts, open)
             fits.rows, rest = rest, {}
         end
     end
-    local out = {}
+    -- Inside a dungeon its row comes first in every order, with the other wings of its instance
+    -- (owner, 2026-12-01); the rows keep their numbers and leave their own group.
+    local out, usual = {}, false
+    local keys = ns.InsideKeys()
+    if #keys > 0 then
+        local at, got = {}, {}
+        for i, k in ipairs(keys) do at[k] = i end
+        local function take(rows)
+            for i = #rows, 1, -1 do
+                if at[rows[i].d.key] then got[#got + 1] = table.remove(rows, i) end
+            end
+        end
+        for _, g in ipairs(groups) do take(g.rows) end
+        take(rest)
+        table.sort(got, function(a, b) return at[a.d.key] < at[b.d.key] end)
+        if #got > 0 then
+            out[#out + 1] = { head = L.G_INSIDE }
+            for _, r in ipairs(got) do out[#out + 1] = r end
+        end
+    end
     for _, g in ipairs(groups) do
         if #g.rows > 0 then
             if mode == "level" then
@@ -248,13 +410,14 @@ function ns.Contents(all, mode, level, counts, open)
                     return byLevel(a, b)
                 end)
             end
+            usual = true
             out[#out + 1] = { head = g.head, note = g.note }
             for _, r in ipairs(g.rows) do out[#out + 1] = r end
         end
     end
     if #rest > 0 then
         -- only the rest is left (no Reals taken note, nothing from the list): shown, not folded
-        local alone = #out == 0
+        local alone = not usual
         table.sort(rest, function(a, b)
             if a.d.min ~= b.d.min then return a.d.min < b.d.min end
             return a.d.key < b.d.key
@@ -309,10 +472,20 @@ function ns.TitlePage(d, level, mode, counts)
         return out, math.max(0, #rows - ns.PAGE_ROWS)
     end
     local blocks = {}
+    -- the upgrades, then under their own head the items the character has better than
     blocks.bis = function()
-        if #items == 0 then return nil end
+        local worse = ns.BisWorse(key)
+        if #items == 0 and #worse == 0 then return nil end
         local rows, more = cut(items)
-        return { kind = "bis", label = L.B_BIS, note = L.B_COUNT:format(#items), rows = rows, more = more }
+        local down, less = cut(worse)
+        if #items == 0 then
+            return { kind = "bis", label = L.B_BIS_WORSE, note = L.B_COUNT:format(#worse), rows = down, more = less }
+        end
+        if #down > 0 then
+            rows[#rows + 1] = { head = L.B_BIS_WORSE, note = L.B_COUNT:format(#worse) }
+            for _, e in ipairs(down) do rows[#rows + 1] = e end
+        end
+        return { kind = "bis", label = L.B_BIS, note = L.B_COUNT:format(#items), rows = rows, more = more + less }
     end
     blocks.reals = function()
         if reals.total == 0 then return nil end
@@ -334,7 +507,7 @@ function ns.TitlePage(d, level, mode, counts)
     blocks.bosses = function()
         local list = {}
         for _, b in ipairs(bossRows(key)) do
-            if b[7] ~= 1 then
+            if (b[7] or 0) == 0 then
                 list[#list + 1] = { npc = b[1], name = b[2], display = b[6], level = math.max(b[4] or 0, b[5] or 0),
                                     kills = ns.Kills and ns.Kills(b[1]) or 0 }
             end

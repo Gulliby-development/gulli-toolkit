@@ -1279,14 +1279,17 @@ local function dpBis(ns)
             local D = ns.Data
             local out, slots = {}, { "Head", "Neck", "Chest", "Hands", "Ring", "Trinket", "Main hand", "Legs", "Feet", "Waist" }
             local n = 0
-            for _, key in ipairs({ "BRD", "BRD", "BRD", "BRS", "BRS", "STRAT", "STRAT", "SCHOLO", "DIREMAUL" }) do
+            -- three items a dungeon; every third one the character has better than (worse)
+            for _, key in ipairs({ "BRD", "LBRS", "UBRS", "STRATL", "STRATU", "SCHOLO", "DMW" }) do
+                local got = 0
                 for _, b in ipairs(D.boss[key] or {}) do
                     local drop = b[9] and b[9][1]
-                    if drop and not out[drop[1]] and b[7] ~= 1 then
+                    if got < 3 and drop and not out[drop[1]] and b[7] ~= 1 then
                         n = n + 1
+                        got = got + 1
                         out[drop[1]] = true
-                        table.insert(out, { item = drop[1], slot = "S" .. n, slotName = slots[(n - 1) % #slots + 1], rank = (n - 1) % 4 + 1 })
-                        break
+                        table.insert(out, { item = drop[1], slot = "S" .. n, slotName = slots[(n - 1) % #slots + 1],
+                                            rank = (n - 1) % 4 + 1, worse = n % 3 == 0 or nil })
                     end
                 end
             end
@@ -1303,14 +1306,58 @@ S.dungeonprep = {
     end },
     -- The same with My BiS List installed: the dungeons by the wanted items they drop.
     bis = { spec = dp60, margin = 70, open = function(ns) dpBis(ns); ns.db.sort = "bis"; ns.Toggle() end },
+    homeinside = { spec = dp60, margin = 70, open = function(ns)
+        IsInInstance = function() return true, "party" end
+        GetInstanceInfo = function() return "Stratholme" end
+        ns.Toggle(); ns.home = true; ns.Refresh()
+    end },
     book = { spec = dp60, margin = 70, open = function(ns) ns.home = false; ns.selected = "BRD"; ns.Toggle() end },
     default = { spec = dpSpec, open = function(ns) dpBosses(ns); ns.home = false; ns.selected = "GNOMER"; ns.Toggle() end },
-    boss = { spec = dpSpec, open = function(ns) dpBosses(ns); ns.home = false; ns.selected = "GNOMER"; ns.boss = 7800; ns.modelBoss = 7800; ns.Toggle() end },
+    boss = { spec = dpSpec, margin = 70, open = function(ns) dpBosses(ns); ns.home = false; ns.selected = "GNOMER"; ns.boss = 7800; ns.modelBoss = 7800; ns.Toggle() end },
+    -- A group of bosses: one row with a strip of faces (the Ring of Law, the temple's trolls).
+    group = { spec = dp60, margin = 70, open = function(ns)
+        ns.NoteReal(9029); ns.NoteReal(9019)
+        ns.home = false; ns.selected = os.getenv("MAPKEY") or "BRD"; ns.Toggle()
+    end },
+    -- A run under way: the first bosses dead (skulls in the list and the header), one Real taken.
+    run = { spec = dp60, margin = 70, open = function(ns)
+        local key = os.getenv("MAPKEY") or "STRATL"
+        local list = ns.Bosses(key)
+        for i = 1, 3 do if list[i] then ns.NoteRunKill(list[i].npc) end end
+        if list[1] then ns.NoteReal(list[1].npc); ns.db.kills = { [list[1].npc] = 7 } end
+        ns.home = false; ns.selected = key; ns.boss = list[1] and list[1].npc; ns.Toggle()
+    end },
     wings = { spec = dpSpec, open = function(ns) ns.home = false; ns.selected = "SM"; ns.Toggle() end },
     loot = { spec = dpSpec, open = function(ns) dpBosses(ns); ns.home = false; ns.selected = "GNOMER"; ns.Toggle(); ns.ShowTab(2) end },
     lootmine = { spec = dpSpec, open = function(ns) dpBosses(ns); ns.home = false; ns.selected = "GNOMER"; ns.lootFilter = "mine"; ns.Toggle(); ns.ShowTab(2) end },
     quests = { spec = dpSpec, open = function(ns) ns.home = false; ns.selected = "GNOMER"; ns.Toggle(); ns.ShowTab(3) end },
-    settings = { spec = dpSpec, open = function(ns) ns.home = false; ns.selected = "GNOMER"; ns.Toggle(); ns.ShowTab(5) end },
+    settings = { spec = dpSpec, open = function(ns) ns.home = false; ns.selected = "GNOMER"; ns.Toggle(); ns.ShowTab(6) end },
+    -- The Deadmines map: Rhahk'Zor killed, Sneed's Shredder skipped, Gilnid killed, Mr. Smite next.
+    map = { spec = dpSpec, open = function(ns)
+        ns.NoteRunKill(644); ns.NoteRunKill(1763)
+        ns.home = false; ns.selected = "DM"; ns.Toggle(); ns.ShowTab(5); ns.mapFloor = 1; ns.Refresh()
+    end },
+    -- Rhahk'Zor killed, Sneed's Shredder next.
+    mapnext = { spec = dpSpec, open = function(ns)
+        ns.NoteRunKill(644)
+        ns.home = false; ns.selected = "DM"; ns.Toggle(); ns.ShowTab(5); ns.mapFloor = 1; ns.Refresh()
+    end },
+    -- Mr. Smite picked in the strip: floor 2, the map closer on him.
+    mappick = { spec = dpSpec, open = function(ns)
+        ns.NoteRunKill(644); ns.NoteRunKill(1763)
+        ns.home = false; ns.selected = "DM"; ns.Toggle(); ns.ShowTab(5); ns.mapFloor = 1; ns.Refresh()
+        ns.MapClick(ns.MapView("DM"), 646); ns.Refresh()
+    end },
+    -- Any dungeon's map, nothing killed: MAPKEY=RFC MAPFLOOR=1 (the Deadmines' floor 1 without them).
+    mapof = { spec = dpSpec, open = function(ns)
+        local key = os.getenv("MAPKEY") or "DM"
+        ns.home = false; ns.selected = key; ns.Toggle(); ns.ShowTab(5)
+        ns.mapFloor = tonumber(os.getenv("MAPFLOOR") or "1"); ns.Refresh()
+    end },
+    map2 = { spec = dpSpec, open = function(ns)
+        ns.NoteRunKill(644); ns.NoteRunKill(1763)
+        ns.home = false; ns.selected = "DM"; ns.Toggle(); ns.ShowTab(5); ns.mapFloor = 2; ns.Refresh()
+    end },
     chains = { spec = { level = 54, raceID = 2, faction = "Horde", className = "WARRIOR",
                         done = { [3906] = true, [3981] = true }, active = { [3982] = true, [3907] = true, [4134] = true } },
                open = function(ns) ns.home = false; ns.selected = "BRD"; ns.Toggle(); ns.ShowTab(4) end },
@@ -1329,14 +1376,14 @@ S.dungeonprep = {
                open = function(ns) ns.home = false; ns.selected = "SCHOLO"; ns.Toggle(); ns.ShowTab(3) end },
     -- The tier 0.5 set at the top level, folded and open; a class quest of the Sunken Temple.
     set = { spec = { level = 60, raceID = 1, faction = "Alliance", className = "WARRIOR", classID = 1 },
-            open = function(ns) ns.home = false; ns.selected = "STRAT"; ns.Toggle(); ns.ShowTab(3) end },
+            open = function(ns) ns.home = false; ns.selected = "STRATU"; ns.Toggle(); ns.ShowTab(3) end },
     setopen = { spec = { level = 60, raceID = 1, faction = "Alliance", className = "WARRIOR", classID = 1 },
             open = function(ns)
                 -- The levelling chains done, so the open set shows on the first screen.
                 local done, was = {}, C_QuestLog.IsQuestFlaggedCompleted
-                for _, id in ipairs(ns.Data.main.STRAT) do done[id] = true end
+                for _, id in ipairs(ns.Data.main.STRATU) do done[id] = true end
                 C_QuestLog.IsQuestFlaggedCompleted = function(id) return done[id] or was(id) end
-                ns.home = false; ns.selected = "STRAT"; ns.showSet = true; ns.Toggle(); ns.ShowTab(3)
+                ns.home = false; ns.selected = "STRATU"; ns.showSet = true; ns.Toggle(); ns.ShowTab(3)
             end },
     classquest = { spec = { level = 52, raceID = 1, faction = "Alliance", className = "WARRIOR", classID = 1 },
             open = function(ns) ns.home = false; ns.selected = "ST"; ns.Toggle(); ns.ShowTab(3) end },
@@ -1370,6 +1417,40 @@ S.dungeonprep = {
                 open = function(ns)
                     ns.db.trackerPoint = { "CENTER", "CENTER", 0, 0 }
                     ns.ShowTracker("MARA")
+                end },
+    -- The run tracker inside a dungeon: coins, experience, the bosses as circles, two dead,
+    -- My BiS List's counts on two of them, the rares under them.
+    runtracker = { spec = { level = tonumber(os.getenv("RUNLEVEL")) or 58, raceID = 1, className = "WARRIOR", instance = "party" },
+                crop = "GulliDungeonPrepTrackerStage",
+                before = function()
+                    local stage = CreateFrame("Frame", "GulliDungeonPrepTrackerStage", UIParent)
+                    stage:SetSize(320, 400)
+                    stage:SetPoint("CENTER")
+                    local bg = stage:CreateTexture(nil, "BACKGROUND")
+                    bg:SetAllPoints()
+                    bg:SetColorTexture(0.16, 0.2, 0.16, 1)
+                end,
+                open = function(ns)
+                    local key = os.getenv("MAPKEY") or "STRATL"
+                    local name = ({ STRATL = "Stratholme", STRATU = "Stratholme", BRD = "Blackrock Depths" })[key] or key
+                    GetInstanceInfo = function() return name, "party", 1, "", 5, 0, false, 329 end
+                    UnitXPMax = function() return 150000 end
+                    local rows = ns.Data.boss[key]
+                    GulliMyBisList = { api = 1, Wants = function()
+                        local out = {}
+                        for _, i in ipairs({ 3, 3, 4 }) do
+                            local l = rows[i] and rows[i][9] and rows[i][9][#out + 1]
+                            if l then out[#out + 1] = { item = l[1], slot = "HEAD", slotName = "Head", rank = #out + 1 } end
+                        end
+                        return out
+                    end }
+                    ns.db.runPoint = { "CENTER", "CENTER", 0, 0 }
+                    ns.RunEnter()
+                    if not os.getenv("RUNGUESS") then
+                        ns.NoteRunKill(rows[1][1]); ns.NoteRunKill(rows[2][1])
+                    end
+                    ns.db.runStat.money, ns.db.runStat.xp, ns.db.runStat.at = 184250, 41800, time() - 24 * 60
+                    ns.RefreshRun(true)
                 end },
     -- The tracker of Lead me on its own, on a dark stand-in screen.
     tracker = { spec = dpSpec, crop = "GulliDungeonPrepTrackerStage",
