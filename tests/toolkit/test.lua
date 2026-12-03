@@ -2053,6 +2053,20 @@ test("a small module gets its own minimap button only when the player pins it", 
     eq(GulliToolkitDB.pins.QuestCleaner, 225 - step, "it starts beside the hub's button")
     b:GetScript("OnClick")(b, "LeftButton")
     eq(opened, 1, "a click opens the module")
+    -- a right click is the module's own short action when it gives one, else it opens too
+    b:GetScript("OnClick")(b, "RightButton")
+    eq(opened, 2, "without alt a right click opens the module")
+    local alts = 0
+    b.row.info.alt = { text = "show the tracker", run = function() alts = alts + 1 end }
+    b:GetScript("OnClick")(b, "RightButton")
+    eq(alts, 1, "a right click runs the module's alt")
+    eq(opened, 2, "and does not open it")
+    local withAlt = ns.PinTip(b.row)
+    local seen
+    for _, l in ipairs(withAlt) do if l.text and l.text:find("show the tracker", 1, true) then seen = true end end
+    assert(seen, "the tooltip names the right click")
+    b.row.info.alt = nil
+    opened = 1
     local tip = ns.PinTip(b.row)
     eq(tip[1].title, b.row.title)
     eq(tip[2].text, "4 grey quests", "the tooltip has the module's line of the home page")

@@ -3005,7 +3005,9 @@ test("the run tracker: coins picked up and experience of one run, zero after a r
     local ns = Load()
     local before = #W.frames
     eq(ns.Get("runTracker"), true, "on at first (owner's decision)")
+    W.instance = "none"
     eq(ns.RunTrackerView(), nil, "nothing before the character is inside")
+    W.instance = "party"
     W.Fire("PLAYER_ENTERING_WORLD", true, false)
     assert(#W.frames > before and ns.RunFrame():IsShown(), "inside a dungeon it shows by itself")
     local function view() return ns.RunTrackerView() end
@@ -3175,6 +3177,118 @@ test("the run tracker: circles, the wing by a boss seen, My BiS List's count, sw
     ns.MoveRun(false)
     assert(not frame:IsShown())
     GetInstanceInfo = nil
+end)
+
+test("the run tracker: Stratholme's wing by the gate's room, a wing's mob and a kill; it never goes inside", function()
+    local W = Fake({ level = 60, areas = AREAS, instance = "party" })
+    -- the game's name of the instance may be anything: its id tells it
+    GetInstanceInfo = function() return "Stratholme - Main Gate", "party", 1, "", 5, 0, false, 329 end
+    local room = "King's Square"
+    GetSubZoneText = function() return room end
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    local d, how = ns.CurrentDungeon()
+    eq(d.key, "STRATL", "through the main gate: the living side")
+    eq(how, "room", "known by the room, not a guess")
+    assert(not ns.RunTrackerView().guess)
+    ns.RefreshRun(true)
+    local frame = ns.RunFrame()
+    assert(frame:IsShown())
+    -- a moment where the game says "not inside", with no loading screen: the tracker stays
+    W.instance = "none"
+    W.Fire("ZONE_CHANGED_NEW_AREA")
+    W.instance = "party"
+    W.Fire("ZONE_CHANGED")
+    assert(frame:IsShown(), "the tracker never goes while the player is inside")
+    eq(ns.RunTrackerView().key, "STRATL")
+    -- walking on into the undead side
+    room = "Elders' Square"
+    W.Fire("ZONE_CHANGED")
+    d, how = ns.CurrentDungeon()
+    eq(d.key, "STRATU", "the room of the other wing")
+    eq(how, "room")
+    assert(frame:IsShown())
+    -- a room no wing owns keeps what was known; a Crimson mob in the target says living
+    room = "Stratholme"
+    W.Fire("ZONE_CHANGED")
+    eq(ns.CurrentDungeon().key, "STRATU")
+    W.guids = { target = "Creature-0-4170-329-55-10418-00001111" }
+    W.Fire("PLAYER_TARGET_CHANGED")
+    d, how = ns.CurrentDungeon()
+    eq(d.key, "STRATL", "a mob only the living side has")
+    eq(how, "seen")
+    -- a kill of an undead boss wins, and its room is learned for this language
+    room = "Some Room"
+    local undead = ns.Data.boss.STRATU[1]
+    ns.NoteRunKill(undead[1])
+    d, how = ns.CurrentDungeon()
+    eq(d.key, "STRATU", "the boss killed last")
+    eq(how, "kill")
+    eq(ns.db.rooms.enUS.Stratholme["some room"], "STRATU", "the room of the kill is learned")
+    -- a newer sign than the kill wins over it: a mob of the living side seen later
+    local real = time
+    time = function() return real() + 60 end
+    W.guids = { mouseover = "Creature-0-4170-329-55-10420-00002222" }
+    W.Fire("UPDATE_MOUSEOVER_UNIT")
+    eq(ns.CurrentDungeon().key, "STRATL", "what was seen after the kill")
+    time = real
+    -- a kill of the other wing in a learned room: the room tells nothing any more
+    ns.NoteRunKill(ns.Data.boss.STRATL[1][1])
+    eq(ns.db.rooms.enUS.Stratholme["some room"], "shared")
+    -- through the service gate after a reload: the room alone
+    ns.db.run = nil
+    ns.seenWing, ns.seenAt, ns.seenHow = nil, nil, nil
+    room = "The Gauntlet"
+    d, how = ns.CurrentDungeon()
+    eq(d.key, "STRATU", "through the service gate: the undead side")
+    eq(how, "room")
+    -- a secret room name is never read
+    local was = issecretvalue
+    issecretvalue = function(v) return v == room end
+    eq(ns.RoomHere(), nil)
+    eq(select(2, ns.CurrentDungeon()), "guess")
+    issecretvalue = was
+    -- leaving through a loading screen ends the visit
+    W.instance = "none"
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    assert(not frame:IsShown(), "outside it hides")
+    eq(ns.RunTrackerView(), nil)
+    -- /gdj run tells what the wing is known by
+    local text = table.concat(ns.RunStatus(), "\n")
+    assert(text:find("dungeon"), "the status names the dungeon and how it is known")
+    GetInstanceInfo, GetSubZoneText = nil, nil
+end)
+
+test("the run tracker: closed by its cross, it opens again from the journal, the minimap button and the slash", function()
+    local W = Fake({ level = 60, areas = AREAS, instance = "party" })
+    GetInstanceInfo = function() return "Stratholme", "party", 1, "", 5, 0, false, 329 end
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    ns.RefreshRun(true)
+    local f = ns.RunFrame()
+    assert(f:IsShown(), "inside: the tracker shows")
+    f.close:GetScript("OnClick")(f.close)
+    assert(not f:IsShown(), "its cross hides it")
+    eq(ns.ToggleRun(), true, "the toggle shows it again")
+    assert(f:IsShown())
+    eq(ns.ToggleRun(), false, "and puts it away")
+    assert(not f:IsShown())
+    -- the minimap button's right click is the same toggle
+    assert(type(ns.alone.alt) == "table" and ns.alone.alt.text == ns.L.RUN_ALT)
+    ns.alone.alt.run()
+    assert(f:IsShown(), "a right click on the minimap button shows it")
+    SlashCmdList.GULLIDUNGEONPREP("tracker")
+    assert(not f:IsShown(), "/gdj tracker toggles it too")
+    -- switched off in the settings: the toggle turns it on
+    ns.Set("runTracker", false)
+    eq(ns.ToggleRun(), true)
+    eq(ns.Get("runTracker"), true, "the toggle turns the switch on")
+    -- outside a dungeon there is nothing to show
+    W.instance = "none"
+    GetInstanceInfo = function() return "Azeroth", "none", 0, "", 0, 0, false, 0 end
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    eq(ns.ToggleRun(), false, "outside: nothing to show")
+    assert(not f:IsShown())
 end)
 
 test("the run tracker gives the dungeon's rares to Mob Finder once, behind its switch", function()
