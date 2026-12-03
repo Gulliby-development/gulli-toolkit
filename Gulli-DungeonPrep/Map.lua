@@ -85,21 +85,70 @@ function ns.CopyOf(guid)
     return tonumber(map), copy
 end
 
--- The copy the player is in now (ns.here), learned from the first creature seen after a
--- loading screen. A run keeps the copy its kills were in; a creature of the same instance
--- in another copy means the dungeon was reset, by anyone and without a word to us (owner,
--- 2026-12-02): the run's marks go. Returns true when it cleared a run.
+-- The numbers seen in the instance (db.copies = { map, set }), only for a report from the game
+-- (/gdj run): on WoW Forever the creatures of one copy do not all carry the same number
+-- (Scholomance's rooms differ), so a number never resets a run. A reset shows by the game's
+-- line (ns.IsResetText), a boss of the run that lives again (ns.SeenAlive, ns.OnEncounterStart),
+-- a long break (ns.RUN_GAP) or the player's New run. Always returns false.
+local function instanceMap()
+    if not GetInstanceInfo then return nil end
+    local id = select(8, GetInstanceInfo())
+    return type(id) == "number" and id or nil
+end
 function ns.SawCopy(guid)
     local map, copy = ns.CopyOf(guid)
     if not copy then return false end
+    -- a creature that came along from elsewhere (a companion) tells nothing
+    local inst = instanceMap()
+    if inst and inst ~= map then return false end
+    local d = db()
+    local k = d.copies
+    if not k or k.map ~= map then k = { map = map, set = {} }; d.copies = k end
+    k.set[copy] = true
     ns.here = { map = map, copy = copy }
-    if ns.RunStatCopy then ns.RunStatCopy(map, copy) end
+    return false
+end
+
+-- A boss the run has as dead stands alive (target, mouseover, a nameplate): the instance was
+-- reset, so a new run. Only a boss that died by its own id counts: of two bosses fought as one
+-- the other may still live.
+function ns.SeenAlive(npc)
     local r = db().run
-    if not r or r.map ~= map then return false end
-    if not r.copy then r.copy = copy; return false end
-    if r.copy == copy then return false end
-    db().run = nil
+    if not (r and r.each and r.each[npc]) then return false end
+    if ns.MAP_SAME[npc] or (ns.BossMain and ns.BossMain(npc) ~= npc) then return false end
+    ns.NewRun(r.key)
     return true
+end
+
+-- What the run knows, for a report from the game (/gdj run).
+function ns.RunStatus()
+    local d, out = db(), {}
+    local k, r, s = d.copies, d.run, d.runStat
+    local nums = {}
+    for c in pairs(k and k.set or {}) do nums[#nums + 1] = tostring(c) end
+    table.sort(nums)
+    out[#out + 1] = ("instance %s, here %s"):format(tostring(instanceMap()),
+        ns.here and tostring(ns.here.copy) or "-")
+    out[#out + 1] = ("copy numbers of map %s: %s"):format(tostring(k and k.map), table.concat(nums, " "))
+    local kills = 0
+    for _ in pairs(r and r.killed or {}) do kills = kills + 1 end
+    out[#out + 1] = ("run %s, kills %d, last kill %s s ago"):format(tostring(r and r.key), kills,
+        r and tostring(time() - (r.at or 0)) or "-")
+    out[#out + 1] = ("numbers: map %s, coins %s, %s s"):format(tostring(s and s.map), tostring(s and s.money),
+        s and tostring(time() - (s.at or 0)) or "-")
+    -- where the game says we are, and what tells the wing
+    local inside, kind = false, nil
+    if IsInInstance then inside, kind = IsInInstance() end
+    local name = GetInstanceInfo and GetInstanceInfo()
+    local floor = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+    out[#out + 1] = ("inside %s (%s), visit %s, closed %s, name %s, floor map %s, room %s"):format(tostring(inside),
+        tostring(kind), tostring(ns.inRun), tostring(ns.runClosed), tostring(name), tostring(floor),
+        tostring(ns.RoomHere and ns.RoomHere()))
+    local cur, how = nil, nil
+    if ns.CurrentDungeon then cur, how = ns.CurrentDungeon() end
+    out[#out + 1] = ("dungeon %s by %s; seen %s (%s, %s s ago)"):format(tostring(cur and cur.key), tostring(how),
+        tostring(ns.seenWing), tostring(ns.seenHow), ns.seenAt and tostring(time() - ns.seenAt) or "-")
+    return out
 end
 
 -- The game's line for a reset instance (INSTANCE_RESET_SUCCESS, "%s has been reset."), in the
@@ -163,14 +212,11 @@ function ns.NoteRunKill(npc)
     r.each = r.each or {}
     r.each[own] = true
     r.at = time()
-    -- the copy of the kill, when a creature of it was seen since the last loading screen
-    if ns.here then
-        if r.map and (r.map ~= ns.here.map or r.copy ~= ns.here.copy) then
-            r = { key = key, at = r.at, killed = { [npc] = true }, each = { [own] = true } }
-        end
-        r.map, r.copy = ns.here.map, ns.here.copy
-    end
+    -- the instance of the kill
+    if ns.here then r.map, r.copy = ns.here.map, ns.here.copy end
     db().run = r
+    -- the room of the kill is its wing's (Run.lua)
+    if ns.LearnRoom then ns.LearnRoom(key) end
     return true
 end
 

@@ -216,6 +216,14 @@ function ns.BossKilled(id, name, success, now)
     local e = current()
     if not e or e.out then return end
     local t = now or time()
+    -- A boss that died before we went out dies again: the dungeon was reset without a word
+    -- to us, so what came since we are back is a new entry.
+    local k = ns.back
+    if k and k.e == e and type(id) == "number" then
+        for _, b in ipairs(e.bosses or {}) do
+            if b.id == id and b.at < k.t then e = ns.SplitRun(k, t); break end
+        end
+    end
     -- the same end twice
     for _, b in ipairs(e.bosses or {}) do if id and b.id == id and t - b.at < 60 then return end end
     push(e, "bosses", { id = type(id) == "number" and id or nil, n = type(name) == "string" and name or "?",
@@ -383,7 +391,7 @@ function ns.Entered(name, kind, mapID, now)
     if kind ~= "party" and kind ~= "raid" then
         local e = current()
         if e then endRun(e, now) end
-        ns.inside, ns.pending = nil, nil
+        ns.inside, ns.pending, ns.back = nil, nil, nil
         if ns.Listen then ns.Listen(false) end
         ns.Share()
         return false
@@ -410,8 +418,10 @@ function ns.Entered(name, kind, mapID, now)
             startRun(e, true)
         end
         ns.pending.e = e
+        ns.back = e and { e = e, t = now, map = mapID, name = name, snap = ns.pending.snap } or nil
         return false
     end
+    ns.back = nil
     db.open[mapID] = now
     local _, class = UnitClass("player")
     local e = { t = now, name = name, map = mapID, char = UnitName("player"), class = class }
@@ -429,9 +439,21 @@ function ns.CopyOf(guid)
     return tonumber(map), copy
 end
 
--- A creature of the dungeon showed: its copy says whether the entry counts. A copy we were in
--- this hour does not count again (the rules guessed new, after a failed reset or a group
--- change); another copy than the run's we went back into does (a reset by someone else).
+-- A creature of the dungeon showed. On WoW Forever the creatures of one copy do not all carry
+-- the same number (Scholomance's rooms differ), so a number we know proves the same copy and
+-- another number proves nothing: a copy we were in this hour does not count again (the rules
+-- guessed new, after a failed reset or a group change), and a number we do not know only joins
+-- the entry (`copies`). A reset nobody told us about shows by a boss that dies again
+-- (ns.BossKilled, ns.SplitRun).
+local function knows(e, copy)
+    return e.copy == copy or (e.copies ~= nil and e.copies[copy] == true)
+end
+local function learn(e, copy)
+    if not e.copy then e.copy = copy elseif e.copy ~= copy then
+        e.copies = e.copies or {}
+        e.copies[copy] = true
+    end
+end
 function ns.SawGUID(guid, now)
     local p = ns.pending
     if not p or not p.e then return end
@@ -444,7 +466,7 @@ function ns.SawGUID(guid, now)
     if p.new then
         for i = #db.entries, 1, -1 do
             local o = db.entries[i]
-            if o ~= e and o.map == p.map and o.copy == copy and p.t - o.t < ns.HOUR then
+            if o ~= e and o.map == p.map and knows(o, copy) and p.t - o.t < ns.HOUR then
                 -- The same copy: the old run goes on, with what was done since the entry.
                 for j = #db.entries, 1, -1 do if db.entries[j] == e then table.remove(db.entries, j) end end
                 o.xpBase, o.moneyBase = o.xp or 0, o.money or 0
@@ -461,24 +483,33 @@ function ns.SawGUID(guid, now)
         e.copy = copy
         return "new"
     end
-    if not e.copy or e.copy == copy then e.copy = copy; return "same" end
-    -- Another copy: the dungeon was reset without a word to us. The old run ends where it
-    -- ended, and a new entry counts from the moment we came in.
-    local s = p.snap or {}
+    learn(e, copy)
+    return "same"
+end
+
+-- The run we went back into (k = ns.back) is another copy: the dungeon was reset without a
+-- word to us. The old run ends where it ended, and a new entry counts from the moment we
+-- came in. Returns the new entry.
+function ns.SplitRun(k, now)
+    local e, db, s = k.e, ns.db, k.snap or {}
+    now = now or time()
+    ns.back = nil
     local _, class = UnitClass("player")
-    local n = { t = p.t, name = p.name or e.name, map = p.map, copy = copy, char = UnitName("player"), class = class,
-                money0 = e.money0, xp0 = e.xp0, xpMax0 = e.xpMax0, kills = p.snap and (e.kills or 0) - (s.kills or 0) or 0 }
-    moveAfter(e, n, p.t)
-    if s.open or not p.snap then
+    local n = { t = k.t, name = k.name or e.name, map = k.map, char = UnitName("player"), class = class,
+                money0 = e.money0, xp0 = e.xp0, xpMax0 = e.xpMax0, kills = k.snap and (e.kills or 0) - (s.kills or 0) or 0 }
+    moveAfter(e, n, k.t)
+    if s.open or not k.snap then
         -- Back after a /reload in a copy that was never left: the old run ends now.
-        endRun(e, p.t)
+        endRun(e, k.t)
     else
         e.out, e.secs, e.xp, e.money, e.kills = s.out, s.secs, s.xp, s.money, s.kills
         e.money0, e.xp0, e.xpMax0, e.xpBase, e.moneyBase = nil, nil, nil, nil, nil
     end
-    db.open[p.map] = p.t
+    db.open[k.map] = k.t
     count(n, now)
-    return "new"
+    ns.Share()
+    if ns.Refresh then ns.Refresh() end
+    return n
 end
 
 -- A reset or a new group gives a new copy of the dungeon: entering it counts again.

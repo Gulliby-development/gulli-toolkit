@@ -31,7 +31,7 @@ test("a reset or a new group makes the same dungeon count again", function()
     eq(#ns.db.entries, 3)
 end)
 
-test("a reset nobody told us about: another copy of the dungeon counts again", function()
+test("a reset nobody told us about: a boss that dies again counts a new entry, a GUID number alone never", function()
     Fake({ now = 1000 })
     local ns = Load()
     W.xp, W.money = 100, 500
@@ -39,26 +39,35 @@ test("a reset nobody told us about: another copy of the dungeon counts again", f
     W.Plate(329, 111)
     eq(ns.db.entries[1].copy, "111")
     W.Fire("CHAT_MSG_COMBAT_XP_GAIN", "Skeletal Guardian dies, you gain 80 experience.")
+    W.now = 1100; W.Fire("ENCOUNTER_END", 7, "Hearthsinger Forresten", 1, 5, 1)
     W.xp, W.money = 180, 600
     W.now = 1200; W.Go("Eastern Plaguelands", "none", 0)
     local first = ns.db.entries[1]
     eq(first.secs, 200); eq(first.kills, 1)
-    -- the leader resets with the game's own menu: no line, no addon message reaches us
+    -- back in, and the first creature carries another number: on WoW Forever the rooms of one
+    -- copy differ (Scholomance), so that proves nothing
     W.now = 1300; W.Go("Stratholme", "party", 329)
-    eq(#ns.db.entries, 1, "the rules guess the same copy at first")
     W.Fire("CHAT_MSG_COMBAT_XP_GAIN", "Ravaged Cadaver dies, you gain 70 experience.")
     W.now = 1310; W.Plate(329, 222)
-    eq(#ns.db.entries, 2, "another copy is a new entry")
-    eq(ns.Status(1310).leftHour, 3)
+    eq(#ns.db.entries, 1, "another number is no new entry")
+    eq(ns.Status(1310).leftHour, 4)
+    assert(first.copies["222"], "the number joins the entry")
+    -- another boss dies: still the same run
+    W.now = 1350; W.Fire("ENCOUNTER_END", 8, "Timmy the Cruel", 1, 5, 1)
+    eq(#ns.db.entries, 1)
+    -- the boss that died before we went out dies again: the leader reset without a word
+    W.now = 1400; W.Fire("ENCOUNTER_END", 7, "Hearthsinger Forresten", 1, 5, 1)
+    eq(#ns.db.entries, 2, "a boss that dies again: another copy, a new entry")
+    eq(ns.Status(1400).leftHour, 3)
     local second = ns.db.entries[2]
     eq(second.t, 1300, "counted from the moment we came in")
-    eq(second.copy, "222"); eq(second.kills, 1)
+    eq(second.kills, 1); eq(#second.bosses, 2, "what came since we are back is the new run's")
     eq(first.secs, 200, "the old run ends where it ended"); eq(first.kills, 1); eq(first.out, 1200)
-    -- the same copy again: nothing new
-    W.now = 1400; W.Go("Eastern Plaguelands", "none", 0)
-    W.now = 1500; W.Go("Stratholme", "party", 329)
-    W.Plate(329, 222)
+    eq(#first.bosses, 1)
+    -- the same boss once more in this run without going out: nothing new
+    W.now = 1500; W.Fire("ENCOUNTER_END", 7, "Hearthsinger Forresten", 1, 5, 1)
     eq(#ns.db.entries, 2)
+    -- a copy number we know after a group change still takes the guess back
 end)
 
 test("a copy we were in this hour does not count again after a group change", function()

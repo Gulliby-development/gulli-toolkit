@@ -2694,6 +2694,9 @@ function ns.PinTip(row)
         end
     end
     lines[#lines + 1] = { text = key .. L.MM_CLICK_KEY .. "|r " .. L.MM_OPEN }
+    if info and type(info.alt) == "table" and type(info.alt.text) == "string" then
+        lines[#lines + 1] = { text = key .. L.MM_RIGHT_KEY .. "|r " .. info.alt.text }
+    end
     lines[#lines + 1] = { text = key .. L.MM_DRAG_KEY .. "|r " .. L.MM_DRAG }
     return lines
 end
@@ -2706,7 +2709,16 @@ local function pinButton(key)
     if b then return b end
     b = mapRound({
         name = "GulliToolkitMinimap" .. key,
-        click = function(self) if self.row and self.row.info then self.row.info.open() end end,
+        -- a right click is the module's own short action (`alt` of Register), when it gives one
+        click = function(self, mouse)
+            local info = self.row and self.row.info
+            if not info then return end
+            if mouse == "RightButton" and type(info.alt) == "table" and type(info.alt.run) == "function" then
+                pcall(info.alt.run)
+            else
+                info.open()
+            end
+        end,
         drag = function(a)
             ns.SetPinAngle(key, a)
             ns.PlacePins(true)

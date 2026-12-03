@@ -1,3 +1,5 @@
+> Since 2026-12-02 the module icons are made in the warm Hearth style from `tools/icons/PROMPT.md` and `tools/icons/emblems.json`; the teal template below is history (the wordmarks and previews still come from it).
+
 # Gulli Toolkit logo prompts
 
 Generator: Codex CLI 0.167.0-alpha.3.2 (`codex exec --sandbox workspace-write`) with its built-in image generation tool, on 2026-11-12.

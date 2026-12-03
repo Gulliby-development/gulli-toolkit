@@ -433,8 +433,7 @@ function ns.OnLoot()
         local sources = GetLootSourceInfo and { GetLootSourceInfo(slot) } or {}
         for i = 1, #sources, 2 do
             local guid = sources[i]
-            -- a corpse of another copy than the run's: the dungeon was reset
-            if ns.SawCopy and ns.SawCopy(guid) then joined = true end
+            if ns.SawCopy then ns.SawCopy(guid) end
             -- the second boss of a merged entry counts for that entry, but is one kill with it
             local raw = ns.NpcOf(guid)
             local npc = raw and ns.BossMain(raw)
@@ -474,42 +473,50 @@ function ns.WishDropped(item, link)
     end
 end
 
--- The dungeon the player is in (by the instance's name), or nil. The wings of one instance
--- (ns.WINGS) share its name: the floor the player stands on picks the wing (D.map), else the
--- first wing of that instance. The second value says how it is known: "name", "kill", "seen",
--- "floor", or "guess" for a wing nothing told yet.
+-- The dungeon the player is in (by the instance's name, for an instance of wings also by its
+-- id), or nil. The wings of one instance (ns.WINGS) share its name; what tells the wing, the
+-- newest sign first: the boss killed last in this run or what was seen since (a boss, a rare
+-- or an ordinary mob of one wing, the room walked into: Run.lua), then the room the player
+-- stands in, the floor's map, the wing opened last, else the first wing. The second value
+-- says how it is known: "name", "kill", "seen", "room", "floor", or "guess".
+ns.WING_MAPS = { [229] = "Blackrock Spire", [429] = "Dire Maul", [329] = "Stratholme" }
 function ns.CurrentDungeon()
     if not (IsInInstance and GetInstanceInfo) then return nil end
     local inside, kind = IsInInstance()
     if not inside or (kind ~= "party" and kind ~= "raid") then return nil end
-    local name = GetInstanceInfo()
-    if type(name) ~= "string" or name == "" then return nil end
-    -- One instance of several wings (Blackrock Spire, Dire Maul, Stratholme): the wing whose
-    -- floors hold the player's map, by its id or, where the game gives none, its name.
+    local name, _, _, _, _, _, _, mapId = GetInstanceInfo()
+    local byId = type(mapId) == "number" and ns.WING_MAPS[mapId] or nil
+    if (type(name) ~= "string" or name == "") and not byId then return nil end
     local MAP = C_Map or {}
     local floor = MAP.GetBestMapForUnit and MAP.GetBestMapForUnit("player")
     local info = floor and MAP.GetMapInfo and MAP.GetMapInfo(floor)
     local floorName = info and info.name
     local wing
-    -- Before the floor (owner, 2026-12-01): the wing of the boss killed last in this run.
     local saved = ns.db or {}
     local run = saved.run
     local killedIn = run and next(run.killed or {}) and (time() - (run.at or 0)) <= ns.RUN_GAP and run.key
     local all = ns.Dungeons(UnitLevel("player") or 1)
     local function here(d)
-        return ns.WINGS[d.key] and (ns.AreaName(d.areas and d.areas[1]) == name or ns.WINGS[d.key] == name)
+        local inst = ns.WINGS[d.key]
+        return inst and (inst == byId or ns.AreaName(d.areas and d.areas[1]) == name or inst == name)
     end
-    for _, d in ipairs(all) do
-        if killedIn == d.key and here(d) then return d, "kill" end
+    local function find(key)
+        for _, d in ipairs(all) do
+            if key and key == d.key and here(d) then return d end
+        end
     end
-    -- Then the wing whose boss or rare was seen since the player came in (Run.lua, ns.NoteSeen).
-    local seen = ns.seenWing
-    for _, d in ipairs(all) do
-        if seen and seen == d.key and here(d) then return d, "seen" end
-    end
+    -- A kill and what was seen since the player came in: the newer of the two.
+    local seen = find(ns.seenWing)
+    local killed = find(killedIn)
+    if seen and killed and (ns.seenAt or 0) > (run.at or 0) then return seen, ns.seenHow or "seen" end
+    if killed then return killed, "kill" end
+    if seen then return seen, ns.seenHow or "seen" end
+    -- The room the player stands in (after a reload nothing was seen yet).
+    local room = find(ns.RoomWing and ns.RoomWing())
+    if room then return room, "room" end
     local picked
     for _, d in ipairs(all) do
-        if ns.DungeonName(d) == name or d.en == name then return d, "name" end
+        if not byId and (ns.DungeonName(d) == name or d.en == name) then return d, "name" end
         if here(d) then
             -- nothing tells the wing: the one the player opened last (ns.NoteWing)
             if saved.wing and saved.wing[ns.WINGS[d.key]] == d.key then picked = d end
@@ -531,7 +538,7 @@ function ns.CurrentDungeon()
             wing = wing or d
         end
     end
-    -- nothing told the wing: a guess, until a kill, a boss seen or the floor says more
+    -- nothing told the wing: a guess, until a kill, a mob seen, the room or the floor says more
     return picked or wing, (picked or wing) and "guess" or nil
 end
 
