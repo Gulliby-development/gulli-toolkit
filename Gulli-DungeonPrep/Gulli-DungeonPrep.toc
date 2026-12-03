@@ -35,9 +35,11 @@ Core.lua
 Journal.lua
 Contents.lua
 Map.lua
+Run.lua
 Locate.lua
 Skin.lua
 Book.lua
 Home.lua
 UI.lua
 Tracker.lua
+RunTracker.lua

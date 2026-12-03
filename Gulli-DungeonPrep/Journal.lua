@@ -476,7 +476,8 @@ end
 
 -- The dungeon the player is in (by the instance's name), or nil. The wings of one instance
 -- (ns.WINGS) share its name: the floor the player stands on picks the wing (D.map), else the
--- first wing of that instance.
+-- first wing of that instance. The second value says how it is known: "name", "kill", "seen",
+-- "floor", or "guess" for a wing nothing told yet.
 function ns.CurrentDungeon()
     if not (IsInInstance and GetInstanceInfo) then return nil end
     local inside, kind = IsInInstance()
@@ -499,33 +500,39 @@ function ns.CurrentDungeon()
         return ns.WINGS[d.key] and (ns.AreaName(d.areas and d.areas[1]) == name or ns.WINGS[d.key] == name)
     end
     for _, d in ipairs(all) do
-        if killedIn == d.key and here(d) then return d end
+        if killedIn == d.key and here(d) then return d, "kill" end
+    end
+    -- Then the wing whose boss or rare was seen since the player came in (Run.lua, ns.NoteSeen).
+    local seen = ns.seenWing
+    for _, d in ipairs(all) do
+        if seen and seen == d.key and here(d) then return d, "seen" end
     end
     local picked
     for _, d in ipairs(all) do
-        if ns.DungeonName(d) == name or d.en == name then return d end
+        if ns.DungeonName(d) == name or d.en == name then return d, "name" end
         if here(d) then
             -- nothing tells the wing: the one the player opened last (ns.NoteWing)
             if saved.wing and saved.wing[ns.WINGS[d.key]] == d.key then picked = d end
             local m = ns.Data and ns.Data.map and ns.Data.map[d.key]
             for _, id in ipairs((m and m.also) or {}) do
-                if floor and id == floor then return d end
+                if floor and id == floor then return d, "floor" end
             end
             for _, names in ipairs((m and m.alsoNames) or {}) do
                 for _, n in pairs(names) do
-                    if floorName and n == floorName then return d end
+                    if floorName and n == floorName then return d, "floor" end
                 end
             end
             for f, id in ipairs((m and m.maps) or {}) do
-                if floor and id == floor then return d end
+                if floor and id == floor then return d, "floor" end
                 for _, n in pairs((m.names and m.names[f]) or {}) do
-                    if floorName and n == floorName then return d end
+                    if floorName and n == floorName then return d, "floor" end
                 end
             end
             wing = wing or d
         end
     end
-    return picked or wing
+    -- nothing told the wing: a guess, until a kill, a boss seen or the floor says more
+    return picked or wing, (picked or wing) and "guess" or nil
 end
 
 -- The player opened a dungeon: for a wing, it is the one to show inside its instance while

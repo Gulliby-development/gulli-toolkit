@@ -212,7 +212,7 @@ end
 -- worn at place 3 counts places 1 and 2, the rest only shows apart). Read once and kept until
 -- ns.BisStale().
 local bis
-function ns.BisStale() bis = nil end
+function ns.BisStale() bis = nil; if ns.RunBisStale then ns.RunBisStale() end end
 function ns.HasBis()
     return type(GulliMyBisList) == "table" and type(GulliMyBisList.Wants) == "function"
 end

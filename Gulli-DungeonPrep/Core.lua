@@ -19,6 +19,9 @@ ns.DEFAULTS = {
     -- the dungeon map inside the game's world map (M), off until proven in the game
     -- (owner's request of 2026-12-02: off by default, marked alpha)
     worldMap = false,
+    -- the run tracker shows by itself inside a dungeon (owner's decision of 2026-12-02: on at
+    -- first, the one frame of the journal that is; it is on the screen only inside a dungeon)
+    runTracker = true,
 }
 
 function ns.Get(key)
@@ -31,6 +34,7 @@ function ns.Set(key, value)
     if ns.db then ns.db[key] = value end
     if ns.Refresh then ns.Refresh() end
     if ns.RefreshTracker then ns.RefreshTracker() end
+    if ns.RefreshRun then ns.RefreshRun(true) end
 end
 
 -- Puts every setting back to its default and shows hidden quests again.
@@ -1347,7 +1351,7 @@ end
 ns.ITEM_REFRESH = 0.5
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
-f:SetScript("OnEvent", function(self, event, a1, ...)
+local function onEvent(self, event, a1, ...)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
         GulliDungeonPrepDB = GulliDungeonPrepDB or {}
@@ -1371,10 +1375,22 @@ f:SetScript("OnEvent", function(self, event, a1, ...)
         self:RegisterEvent("CHAT_MSG_SYSTEM")
         self:RegisterEvent("QUEST_ACCEPTED")
         self:RegisterEvent("QUEST_TURNED_IN")
+        self:RegisterEvent("PLAYER_MONEY")
+        self:RegisterEvent("CHAT_MSG_MONEY")
+        self:RegisterEvent("PLAYER_XP_UPDATE")
         return
     end
+    -- The run tracker's numbers (Run.lua): coins picked up and experience.
+    if event == "PLAYER_MONEY" then if ns.RunMoney then ns.RunMoney() end return end
+    if event == "CHAT_MSG_MONEY" then if ns.RunLootMoney then ns.RunLootMoney() end return end
+    if event == "PLAYER_XP_UPDATE" then
+        if (a1 == nil or a1 == "player") and ns.RunXP then ns.RunXP() end
+        return
+    end
+    if event == "QUEST_TURNED_IN" and ns.RunQuestMoney then ns.RunQuestMoney((select(2, ...))) end
     if event == "ZONE_CHANGED_NEW_AREA" or event == "PLAYER_ENTERING_WORLD" then
         ns.here = nil
+        if ns.RunEnter then ns.RunEnter() end
         if ns.Get("worldMap") and ns.HookWorldMap then ns.HookWorldMap() end
         checkLeave()
         if ns.CheckEnter then ns.CheckEnter() end
@@ -1410,6 +1426,11 @@ f:SetScript("OnEvent", function(self, event, a1, ...)
     if event == "ENCOUNTER_START" and ns.OnEncounterStart and ns.OnEncounterStart(a1) and ns.Refresh then
         ns.Refresh()
     end
+    -- A boss or rare seen inside: its name for the run tracker's target macro, and its wing.
+    if ns.NoteSeen and ns.inRun and (event == "PLAYER_TARGET_CHANGED" or event == "UPDATE_MOUSEOVER_UNIT"
+        or event == "NAME_PLATE_UNIT_ADDED") then
+        ns.NoteSeen((event == "PLAYER_TARGET_CHANGED" and "target") or (event == "UPDATE_MOUSEOVER_UNIT" and "mouseover") or a1)
+    end
     -- A boss the data has no model for: its model is noted the first time it is seen.
     if ns.NoteModel then
         if event == "PLAYER_TARGET_CHANGED" then ns.NoteModel("target") return end
@@ -1436,6 +1457,11 @@ f:SetScript("OnEvent", function(self, event, a1, ...)
     end
     if ns.Refresh then ns.Refresh() end
     if ns.RefreshTracker then ns.RefreshTracker() end
+end
+-- Whatever the event changed, the run tracker draws once, a moment later (RunTracker.lua).
+f:SetScript("OnEvent", function(self, event, ...)
+    onEvent(self, event, ...)
+    if event ~= "ADDON_LOADED" and ns.RefreshRun then ns.RefreshRun() end
 end)
 
 SLASH_GULLIDUNGEONPREP1 = "/gdj"
@@ -1486,6 +1512,7 @@ ns.OPT_ICON = {
     warnEnter = "Interface\\Icons\\Ability_Warrior_BattleShout", wishAlert = "Interface\\Icons\\INV_Misc_Gem_Pearl_04",
     learn = "Interface\\Icons\\INV_Misc_Book_09", arrow = "Interface\\Icons\\INV_Misc_Spyglass_02",
     worldMap = "Interface\\Icons\\INV_Misc_Map_02",
+    runTracker = "Interface\\Icons\\Ability_Hunter_SniperShot",
 }
 
 -- With the hub: its row and button there; alone: its own minimap button (Skin.lua).
@@ -1498,11 +1525,18 @@ do
         open = function() ns.Toggle() end,
         window = function() return ns.Window and ns.Window() end,
         summary = function() return ns.Summary() end,
-        move = function(on) if ns.MoveTracker then ns.MoveTracker(on) end end,
-        frames = { { key = "tracker", icon = "Interface\\Icons\\INV_Misc_Map_02",
+        move = function(on)
+            if ns.MoveTracker then ns.MoveTracker(on) end
+            if ns.MoveRun then ns.MoveRun(on) end
+        end,
+        frames = { { key = "tracker", label = L.TR_TITLE, icon = "Interface\\Icons\\INV_Misc_Map_02",
                      get = function() return ns.db ~= nil and ns.db.tracker ~= nil end,
                      set = function(on) if ns.SetTrackerShown then ns.SetTrackerShown(on) end end,
-                     frame = function() return ns.TrackerFrame and ns.TrackerFrame() end } },
+                     frame = function() return ns.TrackerFrame and ns.TrackerFrame() end },
+                   { key = "run", label = L.RUN_TITLE, icon = ns.OPT_ICON.runTracker,
+                     get = function() return ns.db ~= nil and ns.Get("runTracker") == true end,
+                     set = function(on) ns.Set("runTracker", on and true or false) end,
+                     frame = function() return ns.RunFrame and ns.RunFrame() end } },
         reset = function() ns.Reset() end,
         options = {
             { label = L.OPT_REMIND, tip = L.OPT_REMIND_D, icon = ns.OPT_ICON.remind,

@@ -2741,6 +2741,7 @@ test("the dungeon map in the world map: off by default, on M inside a dungeon, t
     OpenWorldMap = function() opened = opened + 1 end
     HideUIPanel = function() hidden = hidden + 1 end
     eq(ns.Get("worldMap"), false, "off by default (alpha)")
+    ns.db.runTracker = false -- the run tracker builds its own panel on entering
     local before = #W.frames
     W.Fire("PLAYER_ENTERING_WORLD")
     eq(#W.frames, before, "off: nothing is built on the world map")
@@ -2929,6 +2930,224 @@ test("the boss list tells this run only: skulls for the dead, cleared by a reset
     eq(ns.QualityRing(1), ns.Skin.RING, "a plain item keeps the ring")
     assert(ns.QualityRing(3) ~= ns.Skin.RING, "a rare item's ring has its colour")
     ns.Toggle()
+end)
+
+test("the run tracker: coins picked up and experience of one copy, zero in another copy", function()
+    local W = Fake({ level = 20, areas = AREAS, instance = "party" })
+    local money, xp, max = 500, 100, 1000
+    GetMoney = function() return money end
+    UnitXP = function() return xp end
+    UnitXPMax = function() return max end
+    GetInstanceInfo = function() return "The Deadmines", "party", 1, "", 5, 0, false, 36 end
+    local ns = Load()
+    local before = #W.frames
+    eq(ns.Get("runTracker"), true, "on at first (owner's decision)")
+    eq(ns.RunTrackerView(), nil, "nothing before the character is inside")
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    assert(#W.frames > before and ns.RunFrame():IsShown(), "inside a dungeon it shows by itself")
+    local function view() return ns.RunTrackerView() end
+    eq(view().key, "DM")
+    -- money with no loot line is no loot; the line makes it count, before or after
+    money = 600; W.Fire("PLAYER_MONEY")
+    eq(view().money, 0, "a gain alone waits")
+    W.Fire("CHAT_MSG_MONEY", "You loot 1 Silver")
+    eq(view().money, 100, "the loot line counts it")
+    W.now = W.now + 30
+    W.Fire("CHAT_MSG_MONEY", "Your share of the loot is 50 Copper.")
+    money = 650; W.Fire("PLAYER_MONEY")
+    eq(view().money, 150, "the line first, then the money")
+    -- a sale, a trade: no loot line near it
+    W.now = W.now + 30
+    money = money + 5000; W.Fire("PLAYER_MONEY")
+    W.now = W.now + 30
+    W.Fire("CHAT_MSG_MONEY", "You loot 1 Copper")
+    eq(view().money, 150, "money long before a loot line is not loot")
+    money = money + 1; W.Fire("PLAYER_MONEY")
+    eq(view().money, 151)
+    -- a vendor window open: never
+    W.now = W.now + 30
+    MerchantFrame = { IsShown = function() return true end }
+    W.Fire("CHAT_MSG_MONEY", "x"); money = money + 900; W.Fire("PLAYER_MONEY")
+    MerchantFrame = nil
+    eq(view().money, 151, "nothing at a vendor")
+    -- a quest's reward is no loot, also with a loot line beside it
+    W.now = W.now + 30
+    W.Fire("QUEST_TURNED_IN", 1, 100, 300)
+    W.Fire("CHAT_MSG_MONEY", "x"); money = money + 300; W.Fire("PLAYER_MONEY")
+    eq(view().money, 151, "a quest reward is not counted")
+    -- experience: what the bar gained, a level up adds the rest of the old level
+    xp = 400; W.Fire("PLAYER_XP_UPDATE", "player")
+    eq(view().xp, 300)
+    xp, max = 50, 2000; W.Fire("PLAYER_XP_UPDATE", "player")
+    eq(view().xp, 950, "a level up: the rest of the old level and the new bar")
+    assert(view().showXP, "a levelling character sees experience")
+    W.level = 60
+    assert(not view().showXP, "at the top level the experience tile goes")
+    W.level = 20
+    -- the copy: the first creature seen names it, the same copy keeps the numbers
+    W.guids = { target = "Creature-0-4170-36-2000-646-00001111" }
+    W.Fire("PLAYER_TARGET_CHANGED")
+    eq(ns.db.runStat.copy, "2000")
+    eq(view().money, 151, "the copy is known: the numbers stay")
+    W.Fire("PLAYER_ENTERING_WORLD", false, true)
+    W.guids = { target = "Creature-0-4170-36-2000-647-00002222" }
+    W.Fire("PLAYER_TARGET_CHANGED")
+    eq(view().money, 151, "a reload in the same copy keeps them")
+    eq(view().xp, 950)
+    -- another copy is a reset (owner, 2026-12-02): from zero
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    W.guids = { mouseover = "Creature-0-4170-36-3105-646-00003333" }
+    W.Fire("UPDATE_MOUSEOVER_UNIT")
+    eq(view().money, 0, "another copy: the coins start from zero")
+    eq(view().xp, 0)
+    eq(ns.db.runStat.copy, "3105")
+    -- a secret amount is never counted
+    local old = issecretvalue
+    issecretvalue = function(v) return v == 777777 end
+    W.Fire("CHAT_MSG_MONEY", "x"); money = 777777; W.Fire("PLAYER_MONEY")
+    issecretvalue = old
+    eq(view().money, 0, "a secret amount is left alone")
+    -- outside: nothing shows, nothing counts
+    W.instance = "none"
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    assert(not ns.RunFrame():IsShown(), "outside a dungeon the tracker hides")
+    eq(ns.RunTrackerView(), nil)
+    W.guids, GetMoney, UnitXP, UnitXPMax, GetInstanceInfo = nil, nil, nil, nil, nil
+end)
+
+test("the run tracker: circles, the wing by a boss seen, My BiS List's count, switch, combat", function()
+    local W = Fake({ level = 60, areas = AREAS, instance = "party" })
+    GetInstanceInfo = function() return "Stratholme", "party", 1, "", 5, 0, false, 329 end
+    local ns = Load()
+    local outside = #W.frames
+    W.instance = "none"
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    eq(#W.frames, outside, "outside a dungeon nothing is built")
+    W.instance = "party"
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    local v = ns.RunTrackerView()
+    eq(v.key, "STRATL", "nothing tells the wing: the first one")
+    assert(v.guess, "and it says it is a guess")
+    assert(not v.showXP, "level 60: no experience")
+    -- a boss of the other wing in the target: its wing, and its name for the macro
+    local undead = ns.Data.boss.STRATU[1]
+    UnitName = function(u) if u == "target" then return "Барон" end if u == "player" then return "Tester" end end
+    W.guids = { target = "Creature-0-4170-329-55-" .. undead[1] .. "-00001111" }
+    W.Fire("PLAYER_TARGET_CHANGED")
+    v = ns.RunTrackerView()
+    eq(v.key, "STRATU", "a boss seen tells the wing")
+    assert(not v.guess, "no guess any more")
+    eq(v.bosses[1].names[1], "Барон", "the name seen on the creature goes into the macro")
+    eq(ns.RunMacro(v.bosses[1].names):sub(1, 13), "/targetexact ")
+    -- a kill in the first wing wins over what was seen
+    local living = ns.Data.boss.STRATL[1]
+    ns.NoteRunKill(living[1])
+    v = ns.RunTrackerView()
+    eq(v.key, "STRATL", "the wing of the last kill")
+    assert(v.bosses[1].dead and not v.bosses[1].next, "the killed boss stays, marked dead")
+    assert(v.bosses[2].next, "the next boss is the first one alive")
+    eq(v.dead, 1)
+    for _, c in ipairs(v.bosses) do assert(not c.rare, "bosses and rares apart") end
+    for _, c in ipairs(v.rares) do assert(c.rare) end
+    -- My BiS List: only upgrades not owned count, per boss
+    local second = ns.Data.boss.STRATL[2]
+    local a, b = second[9][1][1], second[9][2][1]
+    GulliMyBisList = { api = 1, Wants = function(opts)
+        assert(opts.level, "the list of the character's stage")
+        return { { item = a, slot = "HEAD", slotName = "Head", rank = 1 },
+                 { item = b, slot = "NECK", slotName = "Neck", rank = 2, worse = true } }
+    end }
+    ns.BisStale()
+    v = ns.RunTrackerView()
+    eq(#v.bosses[2].bis, 1, "one upgrade drops from the boss; a worse item is not counted")
+    eq(v.bosses[2].bis[1].item, a)
+    local tip = ns.RunTip(v.bosses[2], v.total)
+    local found
+    for _, line in ipairs(tip) do if line.item == a then found = true end end
+    assert(found, "the tooltip names the item")
+    GulliMyBisList.Wants = function() error("boom") end
+    ns.BisStale()
+    eq(#ns.RunTrackerView().bosses[2].bis, 0, "a broken list is no error")
+    GulliMyBisList = nil
+    ns.BisStale()
+    -- the panel: a secure button per circle, out of combat only
+    ns.RefreshRun(true)
+    local frame, secure = ns.RunFrame(), ns.RunSecure()
+    assert(frame:IsShown(), "shown")
+    local circles = 0
+    for _, c in ipairs(frame.circles) do if c:IsShown() then circles = circles + 1 end end
+    eq(circles, #v.bosses + #v.rares)
+    local aimed = 0
+    for _, s in ipairs(secure) do if rawget(s, "c") then aimed = aimed + 1 end end
+    eq(aimed, circles, "a target button over every circle")
+    W.combat = true
+    local had = rawget(secure[1], "c")
+    ns.NoteRunKill(undead[1])
+    ns.RefreshRun(true)
+    eq(ns.RunTrackerView().key, "STRATU")
+    eq(rawget(secure[1], "c"), had, "in a fight the secure buttons are left alone")
+    eq(ns.AimRun(), false)
+    W.combat = false
+    W.Fire("PLAYER_REGEN_ENABLED")
+    assert(rawget(secure[1], "c") ~= had, "after the fight they follow the circles")
+    -- the cross hides it for this visit; the next entry shows it again
+    ns.runClosed = true
+    ns.RefreshRun(true)
+    assert(not frame:IsShown(), "closed by its cross")
+    W.instance = "none"; W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    W.instance = "party"; W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    assert(frame:IsShown(), "the next visit shows it again")
+    -- the switch stops it
+    ns.Set("runTracker", false)
+    assert(not frame:IsShown(), "switched off: hidden")
+    for _, s in ipairs(secure) do assert(not rawget(s, "c"), "and no target button stays") end
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    assert(not frame:IsShown(), "switched off: entering shows nothing")
+    -- the Unlock mode shows a sample to place, also outside
+    W.instance = "none"; W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    ns.MoveRun(true)
+    assert(frame:IsShown() and ns.RunTrackerView(true).sample, "a sample in the Unlock mode")
+    ns.MoveRun(false)
+    assert(not frame:IsShown())
+    GetInstanceInfo = nil
+end)
+
+test("the run tracker: a group that is one stop is one circle, a macro of several names", function()
+    Fake({ level = 60, areas = AREAS })
+    local ns = Load()
+    ns.db = ns.db or {}
+    local bosses = ns.RunCircles("BRD")
+    local law
+    for _, c in ipairs(bosses) do
+        if c.group == "LAW" then assert(not law, "one circle for the arena"); law = c end
+    end
+    assert(law and law.of == 6 and #law.names == 6, "its six bosses in one circle")
+    assert(not law.dead)
+    local m = ns.RunMacro(law.names)
+    assert(m:find("^/cleartarget %[nocombat%]\n/targetexact ") and m:find("%[noexists%]"), "one name after another")
+    assert(#m <= 255, "within the game's macro length")
+    ns.NoteRunKill(law.npcs[3])
+    for _, c in ipairs(ns.RunCircles("BRD")) do
+        if c.group == "LAW" then assert(c.dead, "one of the arena's bosses died: the stop is done") end
+    end
+    -- the balcony's trolls are done only when all six died
+    ns.db.run = nil
+    local trolls
+    for _, c in ipairs(ns.RunCircles("ST")) do if c.group == "DEFENDERS" then trolls = c end end
+    assert(trolls and trolls.of == 6)
+    ns.NoteRunKill(trolls.npcs[1])
+    for _, c in ipairs(ns.RunCircles("ST")) do
+        if c.group == "DEFENDERS" then assert(not c.dead and c.killed == 1, "one of six is not the stop") end
+    end
+    eq(ns.RunMacro({}), "")
+    eq(ns.RunMacro({ "Edwin VanCleef" }), "/targetexact Edwin VanCleef")
+    -- a boss off the way (summoned for a quest) has no circle
+    local n = 0
+    for _, b in ipairs(ns.Data.boss.SCHOLO) do if (b[7] or 0) == 2 then n = n + 1 end end
+    local bs, rs = ns.RunCircles("SCHOLO")
+    for _, list in ipairs({ bs, rs }) do
+        for _, c in ipairs(list) do assert(not ns.Data.off[c.npc], "no summoned boss") end
+    end
 end)
 
 W.finish()
