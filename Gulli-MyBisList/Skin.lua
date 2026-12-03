@@ -2380,12 +2380,42 @@ function S.IconBox(parent, size, path)
     S.RoundMask(b, b.tex)
     -- Gulli Hearth has no glow; a state colour (c) shows on the ring instead.
     function b:SetGlow(c)
+        if not c and self.rim then return S.PaintRim(self.ring) end
         c = c or S.GLOW
         self.ring:SetVertexColor(c[1], c[2], c[3], 1)
     end
-    function b:SetIcon(p) self.tex:SetTexture(p or "Interface\\Icons\\INV_Misc_QuestionMark") end
+    -- A Gulli module's own icon sits in the gold rim, like the minimap buttons.
+    function b:SetRim(on)
+        on = on and true or false
+        if self.rim == on then return end
+        self.rim = on
+        local inset = on and 4 or 2
+        self.bg:SetSize(size - (on and 3 or 2), size - (on and 3 or 2))
+        self.tex:SetSize(size - inset, size - inset)
+        if on then S.PaintRim(self.ring) else self.ring:SetVertexColor(g[1], g[2], g[3], 1) end
+    end
+    function b:SetIcon(p)
+        self.tex:SetTexture(p or "Interface\\Icons\\INV_Misc_QuestionMark")
+        self:SetRim(S.IsModuleIcon(p))
+    end
     b:SetIcon(path)
     return b
+end
+
+-- The gold rim of a module icon: light on top, dark below, like the game's minimap buttons.
+S.RIM_HI = { 1, 0.886, 0.541, 1 }
+S.RIM_LO = { 0.478, 0.373, 0.102, 1 }
+function S.IsModuleIcon(p)
+    return type(p) == "string" and p:find("Gulli%-[%w]+\\icon$") ~= nil
+end
+function S.PaintRim(t)
+    local hi, lo = S.RIM_HI, S.RIM_LO
+    t:SetVertexColor(1, 1, 1, 1)
+    if t.SetGradient and CreateColor and pcall(t.SetGradient, t, "VERTICAL",
+            CreateColor(lo[1], lo[2], lo[3], 1), CreateColor(hi[1], hi[2], hi[3], 1)) then
+        return
+    end
+    t:SetVertexColor(S.GOLD_DIM[1], S.GOLD_DIM[2], S.GOLD_DIM[3], 1)
 end
 
 -- An item in a game icon frame, with a stack count in the corner and the border in the
@@ -4432,8 +4462,15 @@ function S.MapButton(o)
     b:SetFrameLevel((Minimap:GetFrameLevel() or 1) + 8)
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     b:RegisterForDrag("LeftButton")
+    -- The gold rim, then a dark edge, then the icon cut round.
+    b.rim = S.Circle(b, 32, S.GOLD_DIM, "BACKGROUND", 1)
+    b.rim:SetPoint("CENTER")
+    S.PaintRim(b.rim)
+    b.edge = S.Circle(b, 29, S.INPUT, "BACKGROUND", 2)
+    b.edge:SetPoint("CENTER")
     local icon = b:CreateTexture(nil, "ARTWORK")
-    icon:SetAllPoints()
+    local function rest() icon:ClearAllPoints(); icon:SetPoint("CENTER"); icon:SetSize(28, 28) end
+    rest()
     icon:SetTexture(o.icon)
     -- The icon is square with dark corners: a round mask fits it to the minimap.
     if not S.RoundMask(b, icon) and icon.SetMask then icon:SetMask("Interface\\CharacterFrame\\TempPortraitAlphaMask") end
@@ -4442,8 +4479,8 @@ function S.MapButton(o)
     glow:SetAllPoints()
     glow:SetTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
     glow:SetBlendMode("ADD")
-    b:SetScript("OnMouseDown", function() icon:SetPoint("TOPLEFT", 1, -1); icon:SetPoint("BOTTOMRIGHT", -1, 1) end)
-    b:SetScript("OnMouseUp", function() icon:SetAllPoints() end)
+    b:SetScript("OnMouseDown", function() icon:SetSize(26, 26) end)
+    b:SetScript("OnMouseUp", rest)
     b:SetScript("OnClick", o.click)
     local function follow()
         local a = mapCursorAngle()
@@ -4457,7 +4494,7 @@ function S.MapButton(o)
     b:SetScript("OnDragStop", function(self)
         self.dragging = nil
         self:SetScript("OnUpdate", nil)
-        icon:SetAllPoints()
+        rest()
     end)
     b:SetScript("OnEnter", function(self)
         if self.dragging or not o.tip then return end
