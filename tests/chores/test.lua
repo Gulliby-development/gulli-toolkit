@@ -596,6 +596,110 @@ test("an empty realm name never makes a second entry for one character", functio
     eq(ns.Passes(ns.db.chars["Tester-Realm"], "realm"), true)
 end)
 
+test("logging out keeps money, bags and cooldowns the game no longer tells", function()
+    Fake({ level = 30 })
+    local ns = Load()
+    W.char.bags[0] = { { 7, 5 } }
+    W.char.money, W.char.rested, W.char.durability = 4135346, 400, { 60, 90 }
+    W.char.items[6948] = 1
+    W.char.cooldowns[6948] = { W.now - 600, 3600 }
+    W.char.bind = "Undercity"
+    W.char.profs = { { "Tailoring", 300, 300, "icon", 197 } }
+    W.char.spells[18560] = true
+    W.char.cooldowns[18560] = { W.now - 600, 4 * 86400 }
+    W.Fire("PLAYER_ENTERING_WORLD")
+    local before = ns.Snapshot()
+    eq(before.cooldowns.CD_MOONCLOTH, W.now - 600 + 4 * 86400)
+    -- What the client gives at PLAYER_LOGOUT: nothing in the bags, no slots, no money.
+    W.char.bags, W.char.free, W.char.money, W.char.rested = {}, 0, 0, 0
+    W.char.durability, W.char.items, W.char.bind, W.char.profs = {}, {}, nil, nil
+    W.char.cooldowns, W.char.spells = {}, {}
+    W.now = W.now + 30
+    W.Fire("PLAYER_LOGOUT")
+    local c = ns.db.chars[ns.CharKey()]
+    eq(c.money, 4135346, "money stays")
+    eq(c.items[7], 5, "the bags stay")
+    eq(c.free, 16); eq(c.durability, 60); eq(c.bind, "Undercity")
+    eq(c.rested, 0.4); eq(c.t, before.t, "rested XP grows from the last good reading")
+    eq(c.profs[1].name, "Tailoring")
+    eq(c.hearth, before.hearth)
+    eq(c.cooldowns.CD_MOONCLOTH, before.cooldowns.CD_MOONCLOTH, "a running cooldown never turns ready")
+    eq(c.wkMoney, before.wkMoney)
+end)
+
+test("a character with no bag slot read is not loaded yet, but a broke one with bags is", function()
+    Fake({})
+    local ns = Load()
+    W.char.money = 500
+    eq(ns.Snapshot().money, 500)
+    W.char.free, W.char.money = 0, 0
+    eq(ns.Snapshot().money, 500, "no slots and no items: not loaded, keep it")
+    W.char.free = 3
+    eq(ns.Snapshot().money, 0, "bags are there: the money really is gone")
+end)
+
+test("a save with only an empty realm takes the realm every other character has", function()
+    Fake({ db = { chars = {
+        ["Bullet-"] = { name = "Bullet", level = 16, t = 200, money = 57417 },
+        ["Hero-CAMWOW"] = { name = "Hero", level = 60, realm = "CAMWOW", t = 100 } } } })
+    GetRealmName = function() return "" end
+    local ns = Load()
+    eq(ns.db.chars["Bullet-"], nil)
+    eq(ns.db.chars["Bullet-CAMWOW"].money, 57417)
+    eq(ns.db.realm, "CAMWOW")
+end)
+
+local function surname(first, last, class)
+    UnitName = function(u) if u == "player" then return first, last end end
+    UnitClass = function() return class, class end
+    Constants = { CharacterNameSeparatorConsts = { CHARACTERNAME_SURNAME_SEPARATOR = " " } }
+end
+
+test("a character is keyed by its whole name with the surname", function()
+    Fake({})
+    surname("Bullet", "Rainy", "HUNTER")
+    local ns = Load()
+    local c = ns.Snapshot()
+    eq(c.full, "Bullet Rainy"); eq(c.name, "Bullet")
+    eq(ns.CharKey(), "Bullet Rainy-Realm")
+    eq(GulliChores.CharKey(), "Bullet Rainy-Realm", "other modules read the key")
+    eq(ns.Who(c), "Bullet Rainy")
+    Constants = nil
+end)
+
+test("two characters with one first name keep two entries", function()
+    Fake({})
+    surname("Bullet", "Rainy", "HUNTER")
+    local ns = Load()
+    W.char.money = 100
+    ns.Snapshot()
+    surname("Bullet", "Storm", "MAGE")
+    W.char.money = 900
+    ns.Snapshot()
+    eq(ns.db.chars["Bullet Rainy-Realm"].money, 100)
+    eq(ns.db.chars["Bullet Storm-Realm"].money, 900)
+    eq(#ns.Chars(), 2)
+    Constants = nil
+end)
+
+test("an entry of the first name alone moves to the whole name, not to another class", function()
+    Fake({ db = { chars = {
+        ["Bullet-Realm"] = { name = "Bullet", class = "HUNTER", t = 100, money = 57417, note = "farmer",
+                             bank = { [7] = 3 } } },
+        hidden = { ["Bullet-Realm"] = true }, alerted = { ["Bullet-Realm:CD_SALT"] = 50 } } })
+    surname("Bullet", "Storm", "MAGE")
+    local ns = Load()
+    ns.Snapshot()
+    eq(ns.db.chars["Bullet-Realm"].money, 57417, "a mage of the same first name is another character")
+    surname("Bullet", "Rainy", "HUNTER")
+    local c = ns.Snapshot()
+    eq(ns.db.chars["Bullet-Realm"], nil, "moved")
+    eq(c.note, "farmer"); eq(c.bank[7], 3)
+    eq(ns.db.hidden["Bullet Rainy-Realm"], true)
+    eq(ns.db.alerted["Bullet Rainy-Realm:CD_SALT"], 50)
+    Constants = nil
+end)
+
 test("each cooldown shows under its profession, and one of a profession that is gone is dropped", function()
     Fake({ now = 50000 })
     local ns = Load()

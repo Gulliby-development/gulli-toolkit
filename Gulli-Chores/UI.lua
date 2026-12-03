@@ -74,7 +74,7 @@ end
 
 local function fillChar(r, e)
     r.entry = e
-    local name = e.hidden and (S.Hex(S.FAINT) .. e.char.name .. "|r") or (classColor(e.char.class) .. e.char.name .. "|r")
+    local name = e.hidden and (S.Hex(S.FAINT) .. ns.Who(e.char) .. "|r") or (classColor(e.char.class) .. ns.Who(e.char) .. "|r")
     r.text:SetText(name .. " " .. S.Hex(S.MUTED) .. (e.char.level or "") ..
         (e.hidden and (" " .. L.HIDDEN_TAG) or "") .. "|r")
     local n = #ns.Tasks(e.char)
@@ -283,7 +283,7 @@ local function refreshChars()
     if c then
         local lc = S.LevelColor(c.level, UnitLevel and UnitLevel("player"))
         local fac = c.faction == "Horde" and "|cffe0503c" or c.faction == "Alliance" and "|cff4a8ef0" or nil
-        head:SetText(classColor(c.class) .. c.name .. "|r  " .. S.Hex(lc) .. (c.level or "") .. "|r" ..
+        head:SetText(classColor(c.class) .. ns.Who(c) .. "|r  " .. S.Hex(lc) .. (c.level or "") .. "|r" ..
             (c.ilvl and ("   " .. S.Hex(S.MUTED) .. L.ILVL:format(c.ilvl) .. "|r") or "") ..
             (ns.Region(c.realm) and ("   " .. S.Hex(S.MUTED) .. ns.Region(c.realm) .. "|r") or "") ..
             (fac and c.faction and ("   " .. fac .. (L["FACTION_" .. c.faction] or c.faction) .. "|r") or ""))
@@ -459,7 +459,7 @@ local function fillCd(r, e)
     r.entry = e
     r.sw:SetChecked(ns.AlertsOn(e.charKey, e.key))
     r.icon:SetIcon(cdIcon(e.key))
-    local who = classColor(e.char.class) .. (e.char.name or e.charKey) .. "|r"
+    local who = classColor(e.char.class) .. (ns.Who(e.char) or e.charKey) .. "|r"
     r.text:SetText(who .. "   " .. e.name .. (e.prof and (S.DOT .. S.Hex(S.MUTED) .. e.prof .. "|r") or ""))
     if e.done then
         r.value:SetText(S.Hex(S.GOOD) .. L.READY_UP .. "|r")
@@ -648,7 +648,7 @@ local function makeRep(r)
         GameTooltip:SetText(f.name or "", 1, 0.82, 0)
         for _, x in ipairs(f.all) do
             local rep = x.rep
-            GameTooltip:AddDoubleLine(classColor(x.char.class) .. (x.char.name or x.charKey) .. "|r",
+            GameTooltip:AddDoubleLine(classColor(x.char.class) .. (ns.Who(x.char) or x.charKey) .. "|r",
                 standing(rep.r) .. ((rep.m or 0) > 0 and (" " .. S.Hex(S.MUTED) .. rep.v .. "/" .. rep.m .. "|r") or ""))
         end
         GameTooltip:Show()
@@ -660,7 +660,7 @@ local function fillRep(r, f)
     r.entry = f
     r.text:SetText(f.name or "?")
     local b = f.best
-    r.value:SetText(classColor(b.char.class) .. (b.char.name or b.charKey) .. "|r  " .. standing(b.rep.r) ..
+    r.value:SetText(classColor(b.char.class) .. (ns.Who(b.char) or b.charKey) .. "|r  " .. standing(b.rep.r) ..
         (#f.all > 1 and ("  " .. S.Hex(S.MUTED) .. L.REPS_MORE:format(#f.all - 1) .. "|r") or ""))
 end
 
