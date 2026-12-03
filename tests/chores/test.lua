@@ -649,14 +649,54 @@ test("a save with only an empty realm takes the realm every other character has"
     eq(ns.db.realm, "CAMWOW")
 end)
 
-test("the whole name with its surname is saved for the card", function()
-    Fake({ name = "Bullet" })
-    UnitName = function(u) if u == "player" then return "Bullet", "Rainy" end end
+local function surname(first, last, class)
+    UnitName = function(u) if u == "player" then return first, last end end
+    UnitClass = function() return class, class end
     Constants = { CharacterNameSeparatorConsts = { CHARACTERNAME_SURNAME_SEPARATOR = " " } }
+end
+
+test("a character is keyed by its whole name with the surname", function()
+    Fake({})
+    surname("Bullet", "Rainy", "HUNTER")
     local ns = Load()
     local c = ns.Snapshot()
-    eq(c.full, "Bullet Rainy")
-    eq(ns.CharKey(), "Bullet-Realm", "the key stays the first name")
+    eq(c.full, "Bullet Rainy"); eq(c.name, "Bullet")
+    eq(ns.CharKey(), "Bullet Rainy-Realm")
+    eq(GulliChores.CharKey(), "Bullet Rainy-Realm", "other modules read the key")
+    eq(ns.Who(c), "Bullet Rainy")
+    Constants = nil
+end)
+
+test("two characters with one first name keep two entries", function()
+    Fake({})
+    surname("Bullet", "Rainy", "HUNTER")
+    local ns = Load()
+    W.char.money = 100
+    ns.Snapshot()
+    surname("Bullet", "Storm", "MAGE")
+    W.char.money = 900
+    ns.Snapshot()
+    eq(ns.db.chars["Bullet Rainy-Realm"].money, 100)
+    eq(ns.db.chars["Bullet Storm-Realm"].money, 900)
+    eq(#ns.Chars(), 2)
+    Constants = nil
+end)
+
+test("an entry of the first name alone moves to the whole name, not to another class", function()
+    Fake({ db = { chars = {
+        ["Bullet-Realm"] = { name = "Bullet", class = "HUNTER", t = 100, money = 57417, note = "farmer",
+                             bank = { [7] = 3 } } },
+        hidden = { ["Bullet-Realm"] = true }, alerted = { ["Bullet-Realm:CD_SALT"] = 50 } } })
+    surname("Bullet", "Storm", "MAGE")
+    local ns = Load()
+    ns.Snapshot()
+    eq(ns.db.chars["Bullet-Realm"].money, 57417, "a mage of the same first name is another character")
+    surname("Bullet", "Rainy", "HUNTER")
+    local c = ns.Snapshot()
+    eq(ns.db.chars["Bullet-Realm"], nil, "moved")
+    eq(c.note, "farmer"); eq(c.bank[7], 3)
+    eq(ns.db.hidden["Bullet Rainy-Realm"], true)
+    eq(ns.db.alerted["Bullet Rainy-Realm:CD_SALT"], 50)
     Constants = nil
 end)
 

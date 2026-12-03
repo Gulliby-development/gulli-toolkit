@@ -152,6 +152,16 @@ test("who holds the item: you from the game, the others from Gulli Chores", func
     GulliChoresDB.chars["Tester-"] = { name = "Tester", items = { [7] = 50 } }
     eq(#W.HoverItem(7), 5)
     GetRealmName = realmName
+    -- Chores keys by the whole name with the surname and tells its key; another character of
+    -- the same first name is one of the others
+    GulliChoresDB.chars["Tester-"] = nil
+    GulliChoresDB.chars["Tester Gray-Realm"] = { name = "Tester", full = "Tester Gray", items = { [7] = 70 } }
+    GulliChores = { CharKey = function() return "Tester Gray-Realm" end }
+    lines = W.HoverItem(7)
+    local all = table.concat(lines, "|")
+    assert(not all:find("=70", 1, true), "the key Chores names is this character: " .. all)
+    assert(all:find("Tester=99", 1, true), all)
+    GulliChores = nil
     GulliChoresDB = nil
     lines = W.HoverItem(7)
     eq(lines[1], "You have=10")

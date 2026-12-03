@@ -230,7 +230,7 @@ function ns.Realm()
     end
     if not ns.db then return nil end
     if not ns.db.realm then ns.db.realm = onlyRealm(ns.db.chars) end
-    return savedRealm(ns.db.chars, UnitName("player")) or ns.db.realm
+    return savedRealm(ns.db.chars, ns.FullName() or UnitName("player")) or ns.db.realm
 end
 
 -- The whole name: WoW Forever names have a surname ("Bullet Rainy") that UnitName leaves out.
@@ -250,47 +250,83 @@ function ns.FullName()
     end
 end
 
+-- The name a character shows with: the whole name, with its surname, when it is known.
+function ns.Who(c) return c and (c.full or c.name) or nil end
+
+-- A character's key: its whole name (with the surname) and realm.
 function ns.CharKey()
-    return (UnitName("player") or "?") .. "-" .. (ns.Realm() or "")
+    return (ns.FullName() or UnitName("player") or "?") .. "-" .. (ns.Realm() or "")
 end
 
--- Moves entries saved with an empty realm ("Name-") onto that name's realm: the newer snapshot
--- wins and keeps what only the older one has; hidden and told marks move with it.
+-- Moves the marks of one character key to another: hidden, quiet, and the told and muted
+-- cooldowns ("<key>:<cooldown>").
+local function moveMarks(from, to)
+    for _, set in ipairs({ "hidden", "quiet" }) do
+        local t = ns.db[set]
+        if t and t[from] then t[to], t[from] = t[from], nil end
+    end
+    for _, set in ipairs({ "alerted", "mute" }) do
+        local t, renamed = ns.db[set] or {}, {}
+        for id, v in pairs(t) do
+            if id:sub(1, #from + 1) == from .. ":" then renamed[id] = v end
+        end
+        for id, v in pairs(renamed) do
+            local nid = to .. id:sub(#from + 1)
+            if type(v) == "number" then
+                if (tonumber(t[nid]) or 0) < v then t[nid] = v end
+            else
+                t[nid] = v
+            end
+            t[id] = nil
+        end
+    end
+end
+
+-- Moves one entry to another key: the newer snapshot wins and keeps what only the older one has.
+local function moveChar(from, to)
+    local chars = ns.db.chars
+    local c, other = chars[from], chars[to]
+    if other then
+        local new, old = c, other
+        if (other.t or 0) > (c.t or 0) then new, old = other, c end
+        for k, v in pairs(old) do if new[k] == nil then new[k] = v end end
+        chars[to] = new
+    else
+        chars[to] = c
+    end
+    chars[from] = nil
+    moveMarks(from, to)
+    return chars[to]
+end
+
+-- Moves entries saved with an empty realm ("Name-") onto that name's realm.
 function ns.MergeRealmless()
     local chars = ns.db and ns.db.chars
     if not chars then return end
     ns.Realm() -- notes the realm the game gives now
     local moves = {}
-    for key, c in pairs(chars) do
+    for key in pairs(chars) do
         local name = key:match("^(.-)%-$")
         local realm = name and (savedRealm(chars, name) or ns.db.realm)
-        if realm then moves[#moves + 1] = { key, name .. "-" .. realm, c, realm } end
+        if realm then moves[#moves + 1] = { key, name .. "-" .. realm, realm } end
     end
-    for _, m in ipairs(moves) do
-        local from, to, c, realm = m[1], m[2], m[3], m[4]
-        local other = chars[to]
-        if other then
-            local new, old = c, other
-            if (other.t or 0) > (c.t or 0) then new, old = other, c end
-            for k, v in pairs(old) do if new[k] == nil then new[k] = v end end
-            chars[to] = new
-        else
-            chars[to] = c
-        end
-        chars[to].realm = realm
-        chars[from] = nil
-        local hidden = ns.db.hidden
-        if hidden and hidden[from] then hidden[to], hidden[from] = true, nil end
-        local told, renamed = ns.db.alerted or {}, {}
-        for id, v in pairs(told) do
-            if id:sub(1, #from + 1) == from .. ":" then renamed[id] = v end
-        end
-        for id, v in pairs(renamed) do
-            local nid = to .. id:sub(#from + 1)
-            if (told[nid] or 0) < v then told[nid] = v end
-            told[id] = nil
-        end
-    end
+    for _, m in ipairs(moves) do moveChar(m[1], m[2]).realm = m[3] end
+end
+
+-- Chores 1.17.0 and older keyed a character by its first name alone, so two characters with one
+-- first name and different surnames shared one entry. The first one that logs in with its whole
+-- name takes the old entry, when its surname and class do not say it is another character.
+function ns.MoveFirstName(key)
+    local full = ns.FullName()
+    local first = UnitName("player")
+    if not (full and first) or ns.db.chars[key] then return end
+    local realm = key:sub(#full + 2)
+    local from = first .. "-" .. realm
+    local o = ns.db.chars[from]
+    if type(o) ~= "table" then return end
+    local _, class = UnitClass("player")
+    if (o.full and o.full ~= full) or (o.class and class and o.class ~= class) then return end
+    moveChar(from, key)
 end
 
 -- The learned recipes with a cooldown that Gulli Craft Profit saw: recipe spell -> { name, prof, cd, ready }.
@@ -453,6 +489,7 @@ end
 function ns.Snapshot()
     ns.MergeRealmless()
     local key = ns.CharKey()
+    ns.MoveFirstName(key)
     local old = ns.db.chars[key] or {}
     local _, class = UnitClass("player")
     local now, clock = time(), GetTime()
@@ -834,7 +871,7 @@ function ns.Overview(col, desc, now)
     for _, e in ipairs(ns.Chars()) do
         local c = e.char
         rows[#rows + 1] = { key = e.key, char = c, me = e.me,
-            name = c.name or e.key, level = c.level or 0, ilvl = c.ilvl or 0,
+            name = ns.Who(c) or e.key, level = c.level or 0, ilvl = c.ilvl or 0,
             rested = c.maxLevel and -1 or ns.RestedNow(c, now), money = c.money or 0,
             durability = c.durability or 100, free = c.free or 0,
             cd = ns.NextReady(c, now) or math.huge, tasks = #ns.Tasks(c, now) }
@@ -965,7 +1002,7 @@ local function waiting(now)
     for _, e in ipairs(ns.Chars()) do
         if not e.me then
             local tasks = ns.Tasks(e.char, now)
-            if #tasks > 0 then parts[#parts + 1] = e.char.name .. ": " .. tasks[1].text end
+            if #tasks > 0 then parts[#parts + 1] = (ns.Who(e.char) or e.key) .. ": " .. tasks[1].text end
         end
     end
     return parts
@@ -1033,7 +1070,7 @@ function ns.ReadyNow(now)
         end
     end
     table.sort(out, function(a, b)
-        if a.char.name ~= b.char.name then return (a.char.name or "") < (b.char.name or "") end
+        if ns.Who(a.char) ~= ns.Who(b.char) then return (ns.Who(a.char) or "") < (ns.Who(b.char) or "") end
         return (a.name or "") < (b.name or "")
     end)
     return out
@@ -1050,14 +1087,14 @@ function ns.TipLines(now)
             lines[#lines + 1] = { text = L.TIP_MORE:format(#ready - ns.TIP_MAX) }
             break
         end
-        lines[#lines + 1] = { text = L.ALERT:format(r.char.name or r.charKey, ns.CdTask(r.char, r.key)), color = "GOOD" }
+        lines[#lines + 1] = { text = L.ALERT:format(ns.Who(r.char) or r.charKey, ns.CdTask(r.char, r.key)), color = "GOOD" }
     end
     local best, who
     for _, e in ipairs(alertChars()) do
         local t = ns.NextReady(e.char, now)
         if t and (not best or t < best) then best, who = t, e end
     end
-    if best then lines[#lines + 1] = { text = L.TIP_NEXT:format(who.char.name or who.key, ns.CdSpan(best - now)) } end
+    if best then lines[#lines + 1] = { text = L.TIP_NEXT:format(ns.Who(who.char) or who.key, ns.CdSpan(best - now)) } end
     return lines
 end
 
@@ -1079,12 +1116,12 @@ function ns.CheckAlerts(now, quiet)
             if ready <= now and told[id] ~= ready then
                 told[id] = ready
                 if wanted then
-                    out[#out + 1] = { text = L.ALERT:format(c.name, ns.CdTask(c, text)), key = text, charKey = e.key }
+                    out[#out + 1] = { text = L.ALERT:format(ns.Who(c), ns.CdTask(c, text)), key = text, charKey = e.key }
                 end
             elseif soon > 0 and ready > now and ready - now <= soon and told[id .. ":soon"] ~= ready then
                 told[id .. ":soon"] = ready
                 if wanted then
-                    out[#out + 1] = { text = L.ALERT_SOON:format(c.name, ns.CdName(c, text), ns.Span(ready - now)),
+                    out[#out + 1] = { text = L.ALERT_SOON:format(ns.Who(c), ns.CdName(c, text), ns.Span(ready - now)),
                                       key = text, charKey = e.key, soon = true }
                 end
             end
@@ -1093,7 +1130,7 @@ function ns.CheckAlerts(now, quiet)
         if ns.RestedFullIn(c, now) == 0 then
             if told[id] ~= c.t then
                 told[id] = c.t
-                if on("RESTED") then out[#out + 1] = { text = L.ALERT:format(c.name, L.TASK_RESTED), key = "RESTED", charKey = e.key } end
+                if on("RESTED") then out[#out + 1] = { text = L.ALERT:format(ns.Who(c), L.TASK_RESTED), key = "RESTED", charKey = e.key } end
             end
         end
     end
@@ -1209,6 +1246,10 @@ SLASH_GULLICHORES2 = "/gullichores"
 SlashCmdList.GULLICHORES = function() ns.Toggle() end
 
 function GulliChores_Toggle() ns.Toggle() end
+
+-- For the modules that read GulliChoresDB (Gulli Tooltip, Gulli Craft Profit): this character's
+-- key there, with its surname. api 1; a new field is optional for readers.
+GulliChores = { api = 1, CharKey = function() return ns.db and ns.CharKey() or nil end }
 
 -- The game icon of each switch, in the window and in the hub.
 ns.OPT_ICON = {
