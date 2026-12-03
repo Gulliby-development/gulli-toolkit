@@ -234,7 +234,6 @@ function ns.Realm()
 end
 
 -- The whole name: WoW Forever names have a surname ("Bullet Rainy") that UnitName leaves out.
--- Saved for the window only; the key stays the first name, which other modules read.
 function ns.FullName()
     local first = UnitName("player")
     local function readable(v) return type(v) == "string" and not secret(v) and v ~= "" end
@@ -254,8 +253,18 @@ end
 function ns.Who(c) return c and (c.full or c.name) or nil end
 
 -- A character's key: its whole name (with the surname) and realm.
+-- The whole name read once this session stands for that first name, so a moment where the
+-- game gives only the first name (logging out) never writes a second entry under it.
+local fullOf = {}
 function ns.CharKey()
-    return (ns.FullName() or UnitName("player") or "?") .. "-" .. (ns.Realm() or "")
+    local realm = ns.Realm() or ""
+    local first = UnitName("player")
+    local full = ns.FullName()
+    if full then
+        if first then fullOf[first .. "-" .. realm] = full end
+        return full .. "-" .. realm
+    end
+    return (first and fullOf[first .. "-" .. realm] or first or "?") .. "-" .. realm
 end
 
 -- Moves the marks of one character key to another: hidden, quiet, and the told and muted
@@ -489,6 +498,8 @@ end
 function ns.Snapshot()
     ns.MergeRealmless()
     local key = ns.CharKey()
+    -- logging out only keeps what was read: it never starts an entry of its own
+    if ns.leaving and not (ns.db.chars[key] and ns.db.chars[key].t) then return end
     ns.MoveFirstName(key)
     local old = ns.db.chars[key] or {}
     local _, class = UnitClass("player")
