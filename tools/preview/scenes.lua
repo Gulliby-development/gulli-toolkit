@@ -1558,12 +1558,22 @@ local REM_SPELLS = { [8232] = { "Windfury Weapon", "Interface\\Icons\\Spell_Natu
     [759] = { "Conjure Mana Agate", "Interface\\Icons\\INV_Misc_Gem_Emerald_01" },
     [1459] = { "Arcane Intellect", "Interface\\Icons\\Spell_Holy_MagicalSentry" },
     [168] = { "Frost Armor", "Interface\\Icons\\Spell_Frost_FrostArmor02" },
-    [324] = { "Lightning Shield", "Interface\\Icons\\Spell_Nature_LightningShield" } }
+    [324] = { "Lightning Shield", "Interface\\Icons\\Spell_Nature_LightningShield" },
+    -- a hunter's pet skills (rank 1 spells) and Beast Training
+    [17253] = { "Bite", "Interface\\Icons\\Ability_Racial_Cannibalize" },
+    [16827] = { "Claw", "Interface\\Icons\\Ability_Druid_Rake" },
+    [2649] = { "Growl", "Interface\\Icons\\Ability_Physical_Taunt" },
+    [1742] = { "Cower", "Interface\\Icons\\Ability_Druid_Cower" },
+    [23099] = { "Dash", "Interface\\Icons\\Ability_Druid_Dash" },
+    [5149] = { "Beast Training", "Interface\\Icons\\Ability_Hunter_BeastCall02" } }
+local REM_AREAS = { [45] = "Arathi Highlands", [1519] = "Stormwind City", [3] = "Badlands", [16591] = "Riverglades",
+    [400] = "Thousand Needles", [15] = "Dustwallow Marsh" }
 local function remIcons()
     C_Spell.GetSpellTexture = function(id) return REM_ICONS[id] or (REM_SPELLS[id] or {})[2] end
     C_Spell.GetSpellName = function(id) return (REM_SPELLS[id] or {})[1] or ("Spell" .. id) end
     C_Item.GetItemIconByID = function(id) return (REM_ITEMS[id] or {})[2] end
     C_Item.GetItemNameByID = function(id) return (REM_ITEMS[id] or {})[1] or ("Item" .. id) end
+    C_Map.GetAreaInfo = function(id) return REM_AREAS[id] or ("Area " .. id) end
 end
 -- The panel on a dark stand-in screen, with room for its names.
 local function remStage(W)
@@ -1592,7 +1602,16 @@ S.reminders = {
                           db = { vertical = true } },
                  before = remStage, open = function(ns) ns.db.point = { "CENTER", -60, 0 }; ns.Move(true) end,
                  crop = "GulliRemindersStage" },
-    hunter = { spec = { class = "HUNTER", known = { 13165, 19506, 883 }, ammo = 120,
+    -- A hunter with a level 32 pet in Arathi: a rank to teach, a beast in this zone, a pet
+    -- trainer elsewhere and the ranks that wait for a pet level.
+    hunter = { spec = { class = "HUNTER", known = { 13165, 19506, 883, 5149 }, ammo = 120, level = 40,
+                        pet = true, petLevel = 32, mapId = 1417, parents = { [1417] = 1415 },
+                        petSpells = { { spellID = 17256, name = "Bite", subName = "Rank 3" },
+                                      { spellID = 16830, name = "Claw", subName = "Rank 4" },
+                                      { spellID = 14917, name = "Growl", subName = "Rank 3" },
+                                      { spellID = 1754, name = "Cower", subName = "Rank 3" },
+                                      { spellID = 23099, name = "Dash", subName = "Rank 1" } },
+                        cdb = { petKnown = { [16827] = { [5] = true } } },
                         db = { point = { "BOTTOMLEFT", 0, 0 } } }, before = remIcons },
     -- Class supplies: the picks show the item or imbue a click uses.
     rogue = { spec = { class = "ROGUE", items = { [6949] = 5, [2892] = 5, [13928] = 3 }, offHand = 50,
