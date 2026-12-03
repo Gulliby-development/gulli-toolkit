@@ -374,9 +374,21 @@ local function wayDistance(v, u, w)
         if not best or d < best then best = d end
     end
     for _, s in ipairs(v.stops or {}) do near(s.x, s.y) end
+    -- the route as lines, not only its corners: a long corridor is the floor all along
     for _, sg in ipairs(v.segs or {}) do
         local pts = sg.pts or {}
-        for i = 1, #pts - 1, 2 do near(pts[i], pts[i + 1]) end
+        for i = 1, #pts - 1, 2 do
+            local ax, ay, bx, by = pts[i], pts[i + 1], pts[i + 2], pts[i + 3]
+            if bx then
+                local dx, dy = (bx - ax) * 1503, (by - ay) * 1002
+                local len = dx * dx + dy * dy
+                local t = len > 0 and (((u - ax) * 1503) * dx + ((w - ay) * 1002) * dy) / len or 0
+                t = math.max(0, math.min(1, t))
+                near(ax + t * (bx - ax), ay + t * (by - ay))
+            else
+                near(ax, ay)
+            end
+        end
     end
     return best and math.sqrt(best)
 end

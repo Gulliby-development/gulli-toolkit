@@ -2743,6 +2743,33 @@ test("where am I: in the Vault of the Ravenian the Scholomance map opens on its 
     eq(ns.MapFloor(view), floor)
 end)
 
+test("where am I: at the door of Upper Blackrock Spire the map opens on floor 1 at its way in", function()
+    Fake({})
+    local ns = Load()
+    local view = ns.MapView("UBRS", {})
+    -- where the instance puts a player who comes in (map 229)
+    inside(ns, 229, { 0, 0, 0 }, { direct = { 78.4, -226 } })
+    eq(ns.LocateFloor(view), 1, "the first floor, not the second one over it")
+    eq(ns.MapFloor(view), 1)
+    local u, w = ns.GeoToFloor(view[1].geo, 78.4, -226)
+    local s = view[1].start
+    local d = math.sqrt(((u - s[1]) * 1503) ^ 2 + ((w - s[2]) * 1002) ^ 2)
+    assert(d < 60, ("the arrow stands at the drawn way in, %d pixels off"):format(d))
+    -- along the ways of the first two floors, which lie over each other, each floor stays its own
+    for f = 1, 2 do
+        local g = view[f].geo
+        local det = g[2] * g[6] - g[3] * g[5]
+        for _, sg in ipairs(view[f].segs) do
+            local pts = sg.pts
+            for i = 1, #pts - 3, 2 do
+                local a, b = (pts[i] + pts[i + 2]) / 2 - g[4], (pts[i + 1] + pts[i + 3]) / 2 - g[7]
+                inside(ns, 229, { 0, 0, 0 }, { direct = { (a * g[6] - g[3] * b) / det, (g[2] * b - a * g[5]) / det } })
+                eq(ns.LocateFloor(view), f, "floor " .. f .. " half way along its route")
+            end
+        end
+    end
+end)
+
 test("where am I: where the game gives the position, it is used as is and nothing is tracked", function()
     Fake({})
     local ns = Load()
