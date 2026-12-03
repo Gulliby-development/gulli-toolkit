@@ -22,6 +22,9 @@ ns.DEFAULTS = {
     -- the run tracker shows by itself inside a dungeon (owner's decision of 2026-12-02: on at
     -- first, the one frame of the journal that is; it is on the screen only inside a dungeon)
     runTracker = true,
+    -- while the run tracker is on, the rares of the dungeon go into Gulli Mob Finder's list
+    -- (owner's request of 2026-12-03: on at first, a switch under the tracker's)
+    runRares = true,
 }
 
 function ns.Get(key)
@@ -1513,6 +1516,7 @@ ns.OPT_ICON = {
     learn = "Interface\\Icons\\INV_Misc_Book_09", arrow = "Interface\\Icons\\INV_Misc_Spyglass_02",
     worldMap = "Interface\\Icons\\INV_Misc_Map_02",
     runTracker = "Interface\\Icons\\Ability_Hunter_SniperShot",
+    runRares = "Interface\\Icons\\Ability_Hunter_MarkedForDeath",
 }
 
 -- With the hub: its row and button there; alone: its own minimap button (Skin.lua).

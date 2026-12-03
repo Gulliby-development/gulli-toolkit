@@ -370,6 +370,27 @@ function ns.RunTrackerOn()
     return ns.db ~= nil and ns.Get("runTracker") == true and not ns.runClosed and ns.inRun == true
 end
 
+-- The rares of a dungeon go into Gulli Mob Finder's list once the tracker shows it (behind
+-- `runRares`, under the tracker's switch). Mob Finder gives each rare once, so one the player
+-- took off its list stays off; here each dungeon is sent once a session. Returns how many were new.
+local raresSent = {}
+function ns.RaresToFinder(key)
+    if not (ns.db and key and ns.Get("runTracker") == true and ns.Get("runRares") == true) then return 0 end
+    if raresSent[key] then return 0 end
+    local api = type(GulliMobFinder) == "table" and GulliMobFinder.AddRares
+    if type(api) ~= "function" then return 0 end
+    local list = {}
+    for _, b in ipairs((data().boss or {})[key] or {}) do
+        if (b[7] or 0) == 1 then list[#list + 1] = { b[1], ns.BossTargetName(b[1], b[2]) } end
+    end
+    raresSent[key] = true
+    if #list == 0 then return 0 end
+    local name = ns.DungeonName(key)
+    local ok, n = pcall(api, list, name ~= "" and name or nil)
+    return ok and tonumber(n) or 0
+end
+function ns.RaresSentReset() raresSent = {} end
+
 -- The lines of a circle's tooltip: { text, color key } (gold, text, muted, good, warn).
 function ns.RunTip(c, total)
     local L = ns.L

@@ -1374,7 +1374,12 @@ function ns.Refresh()
     for _, d in ipairs(all) do if d.key == ns.selected then current = d end end
     -- The bosses and their loot only for the pages that show them (big dungeons have hundreds of items).
     bossCache = tabs.selected == 1 and ns.Bosses(ns.selected) or {}
-    if settings then for _, x in ipairs(settings) do x.row:SetChecked(x.get()) end end
+    if settings then
+        for _, x in ipairs(settings) do
+            x.row:SetChecked(x.get())
+            if x.dim then x.dim() end
+        end
+    end
     local tab = tabs.selected
     head:SetShown(tab ~= 6)
     if tab == 6 then return end
@@ -2233,6 +2238,7 @@ function ns.FillDetail(level)
     if not d.note:HasFocus() then d.note:SetText(ns.Note("q" .. q.id)) end
 end
 
+local SUB_INDENT = 38 -- a setting under another one starts where that one's text starts
 local function buildSettings(parent)
     -- It scrolls: long texts in some languages take two lines and the hub may be short.
     local page = S.ScrollPage(parent, S.WIDE_W - 2 * S.PAD)
@@ -2243,16 +2249,39 @@ local function buildSettings(parent)
                          { "keys", L.OPT_KEYS, L.OPT_KEYS_D }, { "tomtom", L.OPT_TOMTOM, L.OPT_TOMTOM_D },
                          { "hideLater", L.OPT_LATER, L.OPT_LATER_D }, { "arrow", L.OPT_ARROW, L.OPT_ARROW_D },
                          { "worldMap", L.OPT_WORLDMAP, L.OPT_WORLDMAP_D },
-                         { "runTracker", L.OPT_RUN, L.OPT_RUN_D } }) do
+                         { "runTracker", L.OPT_RUN, L.OPT_RUN_D },
+                         { "runRares", L.OPT_RUN_RARES, L.OPT_RUN_RARES_D, under = "runTracker" } }) do
         local key = o[1]
         sw[#sw + 1] = { o[2], o[3], function() return ns.Get(key) end, function(v)
             ns.Set(key, v)
             if key == "worldMap" and v then ns.HookWorldMap() end
-        end, icon = ns.OPT_ICON[key] }
+            if key == "runTracker" and settings then
+                for _, x in ipairs(settings) do if x.under then x.dim() end end
+            end
+        end, icon = ns.OPT_ICON[key], under = o.under }
     end
     local card, h = S.SettingsCard(inner, L.SET_SWITCHES, sw)
     settings = {}
-    for i, row in ipairs(card.rows) do settings[#settings + 1] = { row = row, get = sw[i][3] } end
+    for i, row in ipairs(card.rows) do
+        local x = { row = row, get = sw[i][3], under = sw[i].under }
+        if x.under then
+            -- a setting under another one: indented, and dim with its switch off while that one is off
+            if row.icon then
+                row.icon:ClearAllPoints()
+                row.icon:SetPoint("LEFT", SUB_INDENT, 0)
+            end
+            row.label:ClearAllPoints()
+            row.label:SetPoint("TOPLEFT", SUB_INDENT + 38, -9)
+            row.label:SetPoint("TOPRIGHT", -56, -9)
+            function x.dim()
+                local on = ns.Get(x.under) == true
+                row.switch:SetEnabled(on)
+                row:SetAlpha(on and 1 or 0.45)
+            end
+            x.dim()
+        end
+        settings[#settings + 1] = x
+    end
     card:SetPoint("TOPLEFT")
     card:SetPoint("TOPRIGHT")
     card:SetHeight(h)
