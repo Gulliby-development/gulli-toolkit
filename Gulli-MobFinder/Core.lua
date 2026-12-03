@@ -25,6 +25,7 @@ local DEFAULTS = { enabled = true, names = {}, sound = "RAID_WARNING",
                    repeatSound = false, -- the sound repeats until the card is closed
                    mobs = {},          -- lower-case name -> { off, exact, count, zone, at }
                    ids = {},           -- npc id -> English name (rares from the zone preset)
+                   given = {},         -- npc id -> true: a rare another module gave once (Dungeon Journal)
                    history = {} }
 -- Settings of older versions, dropped from the saved variables.
 local GONE = { "interval", "again", "banner", "cooldown", "card", "cardSeconds", "mark", "quietRest",
@@ -337,6 +338,41 @@ function ns.AddZoneRares(zone)
     return n
 end
 
+-- Rares another module gives (Dungeon Journal's run tracker: the rares of the dungeon the
+-- player is in), list = { { npc id, name } }. Each one is given once: a rare the player took
+-- off the list stays off. Returns how many were new; says so in one chat line.
+function ns.AddRares(list, from)
+    if not (ns.db and type(list) == "table") then return 0 end
+    ns.db.given = ns.db.given or {}
+    local n, names = 0, {}
+    for _, r in ipairs(list) do
+        local id, name = type(r) == "table" and tonumber(r[1]), type(r) == "table" and r[2]
+        if id and type(name) == "string" and readable(name) and name ~= "" and not ns.db.given[id] then
+            ns.db.given[id] = true
+            if not ns.db.ids[id] then
+                ns.db.ids[id] = name
+                n = n + 1
+                names[#names + 1] = name
+            end
+        end
+    end
+    if n > 0 then
+        local text = L.RARES_GIVEN:format(table.concat(names, ", "))
+        if type(from) == "string" and from ~= "" then text = from .. ": " .. text end
+        print("|cff9ad0ffGulli-MobFinder|r: " .. text)
+        if GulliToolkit and GulliToolkit.Notify then GulliToolkit.Notify("MobFinder", text) end
+        if ns.Refresh then ns.Refresh() end
+    end
+    return n
+end
+
+-- For other addons: Mob Finder only through this table (api 1; a new field is optional for
+-- callers, a breaking change raises api).
+GulliMobFinder = {
+    api = 1,
+    AddRares = function(list, from) return ns.AddRares(list, from) end,
+}
+
 ---- Timer ---------------------------------------------------------------------
 
 local ticker
@@ -545,6 +581,7 @@ function ns.Slash(msg)
     elseif cmd == "clear" then
         ns.SetNames({})
         for k in pairs(ns.db.ids) do ns.db.ids[k] = nil end
+        ns.db.given = {}
         say(L.LIST_EMPTY)
     elseif cmd == "rares" then
         say(L.RARES_ADDED:format(ns.AddZoneRares()))
