@@ -138,7 +138,7 @@ test("the next entry frees an hour after the oldest one that keeps us at the lim
     eq(ns.Status().wait, 0)
 end)
 
-test("there is no day limit; an entry older than a day leaves the list", function()
+test("there is no day limit; an entry older than a day leaves the list but stays in the journal", function()
     Fake({ now = 0 })
     local ns = Load()
     W.now = 100; W.Go("A", "party", 1); W.Go("Out", "none", 0)
@@ -149,7 +149,15 @@ test("there is no day limit; an entry older than a day leaves the list", functio
     eq(s.leftDay, nil)
     W.now = 100 + 86400
     ns.Status()
-    eq(#ns.db.entries, 1, "an entry older than a day is dropped")
+    eq(#ns.ListItems(), 1, "the list of the day leaves an older entry out")
+    eq(#ns.Runs(), 2, "the run journal keeps it")
+    -- the journal keeps RUNS_MAX entries; one of the last hour always stays
+    for i = 1, ns.RUNS_MAX + 5 do ns.db.entries[#ns.db.entries + 1] = { t = W.now - 7200 + i, name = "X", char = "Tester" } end
+    ns.db.entries[#ns.db.entries + 1] = { t = W.now - 10, name = "Now", char = "Tester" }
+    eq(ns.Status().hour, 1)
+    eq(#ns.db.entries, ns.RUNS_MAX)
+    eq(ns.db.entries[#ns.db.entries].name, "Now")
+    eq(ns.db.entries[1].t, W.now - 7200 + 7, "the oldest go first")
 end)
 
 test("settings of older versions go, and a limit typed by hand is 5 again", function()
@@ -523,6 +531,84 @@ test("a /reload or going out and in again keeps the run's kills, XP and money", 
     eq(e.xp, 270, "XP from both visits")
     eq(e.money, 400, "money from both visits")
     eq(e.secs, 1000)
+end)
+
+test("the run journal: boss splits, deaths and rare drops of the run", function()
+    Fake({ now = 1000 })
+    local ns = Load()
+    W.Go("The Deadmines", "party", 36)
+    W.now = 1250; W.Fire("ENCOUNTER_END", 2967, "Rhahk'Zor", 1, 5, 1)
+    W.now = 1300; W.Fire("ENCOUNTER_END", 2968, "Sneed", 1, 5, 0) -- a wipe is no kill
+    W.Fire("PLAYER_DEAD")
+    W.now = 1500; W.Fire("ENCOUNTER_END", 2968, "Sneed", 1, 5, 1)
+    W.Fire("ENCOUNTER_END", 2968, "Sneed", 1, 5, 1) -- the same boss once
+    W.Fire("CHAT_MSG_LOOT", "You receive loot: |cff0070dd|Hitem:5196::::::::|h[Smite's Reaver]|h|r.")
+    W.Fire("CHAT_MSG_LOOT", "You receive loot: |cnIQ4:|Hitem:872::::::::|h[Rockslicer]|h|r.")
+    W.Fire("CHAT_MSG_LOOT", "You receive loot: |cff1eff00|Hitem:2000::::::::|h[Green]|h|r.")
+    W.Fire("CHAT_MSG_LOOT", "Bob receives loot: |cffa335ee|Hitem:3000::::::::|h[Not mine]|h|r.")
+    W.now = 1800; W.Go("Westfall", "none", 0)
+    W.Fire("PLAYER_DEAD") -- outside: not the run's
+    local e = ns.db.entries[1]
+    eq(#e.bosses, 2); eq(e.bosses[1].n, "Rhahk'Zor"); eq(e.bosses[2].at - e.t, 500)
+    eq(#e.died, 1)
+    eq(#e.drops, 2, "rare and epic only, the player's own"); eq(e.drops[1].id, 5196); eq(e.drops[2].q, 4)
+    assert(ns.RunText(e):find("1 deaths", 1, true), "the summary names the deaths")
+end)
+
+test("the run journal leaves secret values alone", function()
+    Fake({ now = 1000 })
+    local ns = Load()
+    local SECRET = {}
+    issecretvalue = function(v) return v == SECRET end
+    W.Go("The Deadmines", "party", 36)
+    W.Fire("ENCOUNTER_END", 2967, SECRET, 1, 5, 1)
+    W.Fire("CHAT_MSG_LOOT", SECRET)
+    local e = ns.db.entries[1]
+    eq(e.bosses, nil); eq(e.drops, nil)
+end)
+
+test("another copy takes the bosses, deaths and drops that came after it began", function()
+    Fake({ now = 1000 })
+    local ns = Load()
+    W.Go("Stratholme", "party", 329)
+    W.Plate(329, 111)
+    W.now = 1100; W.Fire("ENCOUNTER_END", 1, "Hearthsinger Forresten", 1, 5, 1)
+    W.now = 1200; W.Go("Eastern Plaguelands", "none", 0)
+    W.now = 1300; W.Go("Stratholme", "party", 329)
+    W.now = 1305; W.Fire("PLAYER_DEAD")
+    W.now = 1306; W.Fire("ENCOUNTER_END", 1, "Hearthsinger Forresten", 1, 5, 1)
+    W.now = 1310; W.Plate(329, 222)
+    local first, second = ns.db.entries[1], ns.db.entries[2]
+    eq(#first.bosses, 1); eq(first.died, nil)
+    eq(#second.bosses, 1); eq(second.bosses[1].at - second.t, 6); eq(#second.died, 1)
+end)
+
+test("the Runs page compares runs: best time, mean, gold per hour, best boss splits", function()
+    Fake({ now = 100000, name = "Gulliby" })
+    local ns = Load()
+    ns.db.entries = {
+        { t = 1000, name = "The Deadmines", char = "Gulliby", out = 2800, secs = 1800, money = 3600,
+          bosses = { { n = "Sneed", at = 1600 } } },
+        { t = 5000, name = "The Deadmines", char = "Gulliby", out = 6200, secs = 1200, money = 2400,
+          bosses = { { n = "Sneed", at = 5400 } } },
+        { t = 9000, name = "Wailing Caverns", char = "Gulliby", out = 9900, secs = 900, money = 0 },
+        { t = 9500, name = "The Deadmines", char = "Thorn", out = 9600, secs = 100 },
+        { t = 99000, name = "The Deadmines", char = "Gulliby" },
+    }
+    local runs = ns.Runs("The Deadmines")
+    eq(#runs, 3, "this character's runs of the dungeon"); eq(runs[1].t, 99000, "newest first")
+    local c = ns.Compare(runs)
+    eq(c.done, 2); eq(c.best, 1200); eq(c.avg, 1500); eq(c.perHour, 7200)
+    eq(c.dungeons["The Deadmines"].boss.Sneed, 400)
+    eq(ns.Delta(600, 400), "+3:20"); eq(ns.Delta(400, 400), nil)
+    local d = ns.RunDungeons()
+    eq(d[1].name, "The Deadmines"); eq(d[1].n, 3); eq(d[2].name, "Wailing Caverns")
+    -- the page builds and shows them, also filtered to one dungeon
+    ns.ShowPage(2)
+    ns.SetRunFilter("The Deadmines")
+    eq(#ns.RunItems(), 3)
+    ns.SetRunFilter(nil)
+    eq(#ns.RunItems(), 4)
 end)
 
 test("every language has every key, with the same placeholders", function()
