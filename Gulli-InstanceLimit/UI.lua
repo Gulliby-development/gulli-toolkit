@@ -1,13 +1,14 @@
--- The window has two pages. Status: the entries left this hour as one big number, a slot per
+-- The window has three pages. Status: the entries left this hour as one big number, a slot per
 -- entry of the hour with the dungeon that holds it and when it frees, the group, and the runs
--- of the last day by character, with Reset in the footer. Settings: alerts, the group and the
--- counter. The counter is a small badge on screen that opens the window.
+-- of the last day by character, with Reset in the footer. Runs: this character's run journal
+-- to compare runs (time, boss splits, deaths, gold, XP, rare drops). Settings: alerts, the
+-- group and the counter. The counter is a small badge on screen that opens the window.
 
 local _, ns = ...
 local L = ns.L
 local S = ns.Skin
 
-local frame, tabs, statusPage, settingsPage, hero, groupRow, list, empty, entries
+local frame, tabs, statusPage, runsPage, settingsPage, hero, groupRow, list, empty, entries
 local resetBtn, footer, badge
 local TIME_ICON = "Interface\\Icons\\Spell_Nature_TimeStop"
 local page = 1
@@ -321,8 +322,15 @@ function ns.Refresh()
     updateBadge(s)
     if not frame or not frame:IsShown() then return end
     statusPage:SetShown(page == 1)
-    settingsPage:SetShown(page == 2)
+    runsPage:SetShown(page == 2)
+    settingsPage:SetShown(page == 3)
     footer:SetShown(page == 1)
+    -- the footer's hooks do not run while it is hidden: the pages end at the body's bottom
+    if page == 2 then
+        runsPage:Fill()
+        return
+    end
+    if page ~= 1 then return end
     hero:Set(s, ns.Slots())
     groupRow:Set(ns.GroupList())
     local items = ns.ListItems()
@@ -331,6 +339,228 @@ function ns.Refresh()
     empty:SetShown(#items == 0)
     resetBtn:SetEnabled(ns.CanReset())
     footer:SetStatus(L.RESET_TIP)
+end
+
+---- Runs: the run journal ---------------------------------------------------------
+
+local RUN_ROW, DROP_ICON, DROPS_SHOWN = 66, 18, 4
+local BEST_ICON = I .. "INV_Misc_Ribbon_01"
+ns.runFilter = nil
+
+-- "12:30 ago" within a day, else "3 d ago".
+local function agoText(t)
+    local secs = time() - t
+    if secs < ns.DAY then return ago(t) end
+    return L.DAYS_AGO:format(math.floor(secs / ns.DAY))
+end
+
+local function itemIcon(id)
+    if C_Item and C_Item.GetItemIconByID then return C_Item.GetItemIconByID(id) end
+    return GetItemIcon and GetItemIcon(id) or nil
+end
+
+local function itemName(id)
+    local name = C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(id)
+    if not name and (C_Item and C_Item.GetItemInfo or GetItemInfo) then name = (C_Item and C_Item.GetItemInfo or GetItemInfo)(id) end
+    return name or ("#" .. id)
+end
+
+-- The rows of the Runs page and the numbers they are compared by.
+function ns.RunItems()
+    local runs = ns.Runs(ns.runFilter)
+    ns.runCompare = ns.Compare(runs)
+    return runs
+end
+
+function ns.SetRunFilter(name)
+    ns.runFilter = name
+    if ns.Refresh then ns.Refresh() end
+end
+
+-- As many parts as fit the text's width, joined by sep; the rest is counted as "+3" (the
+-- row's tooltip has all of them).
+local function fitParts(fs, parts, sep, width)
+    local shown = #parts
+    while true do
+        local text = table.concat(parts, sep, 1, shown)
+        if shown < #parts then text = text .. " " .. S.Hex(S.FAINT) .. "+" .. (#parts - shown) .. "|r" end
+        fs:SetText(text)
+        local w = tonumber((fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth()) or fs:GetStringWidth()) or 0
+        if shown <= 1 or w <= width then return shown end
+        shown = shown - 1
+    end
+end
+
+-- Each boss's split ("4:10"), and how far it is behind the dungeon's best ("4:40 +0:30");
+-- the names are in the row's tooltip.
+local function splitParts(e, best)
+    local parts = {}
+    for _, b in ipairs(e.bosses or {}) do
+        local split = b.at - e.t
+        local d = best and ns.Delta(split, best.boss[b.n])
+        parts[#parts + 1] = S.Hex(S.TIME) .. ns.Clock(split) .. "|r" .. (d and (" " .. S.Hex(S.FAINT) .. d .. "|r") or "")
+    end
+    return parts
+end
+
+local function runTip(self)
+    local e = self.run
+    if not e or not GameTooltip then return end
+    local best = ns.runCompare and ns.runCompare.dungeons[e.name or "?"]
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:AddLine(e.name or "?", S.GOLD[1], S.GOLD[2], S.GOLD[3])
+    GameTooltip:AddDoubleLine(L.RUN_STARTED, agoText(e.t), S.MUTED[1], S.MUTED[2], S.MUTED[3], 1, 1, 1)
+    if e.out then
+        GameTooltip:AddDoubleLine(L.RUN_TIME, ns.Clock(e.secs or 0), S.MUTED[1], S.MUTED[2], S.MUTED[3],
+            S.TIME[1], S.TIME[2], S.TIME[3])
+    end
+    for _, b in ipairs(e.bosses or {}) do
+        local split = b.at - e.t
+        local d = best and ns.Delta(split, best.boss[b.n])
+        GameTooltip:AddDoubleLine(b.n, ns.Clock(split) .. (d and (" " .. d) or ""), 1, 1, 1, S.TIME[1], S.TIME[2], S.TIME[3])
+    end
+    local died = e.died and #e.died or 0
+    GameTooltip:AddDoubleLine(L.RUN_DIED, tostring(died), S.MUTED[1], S.MUTED[2], S.MUTED[3], 1, 1, 1)
+    if e.out then GameTooltip:AddLine(ns.RunText(e, true), 1, 1, 1) end
+    for _, d in ipairs(e.drops or {}) do
+        GameTooltip:AddLine(S.IconTag(itemIcon(d.id) or I .. "INV_Misc_QuestionMark") .. " " .. S.QualityHex(d.q) .. itemName(d.id) .. "|r")
+    end
+    GameTooltip:Show()
+end
+
+local function makeRunRow(r)
+    r:EnableMouse(true)
+    r.name = S.Text(r, 14, S.GOLD)
+    r.name:SetPoint("TOPLEFT", 4, -6)
+    r.name:SetWordWrap(false)
+    r.time = S.Text(r, 14, S.TIME)
+    r.time:SetPoint("TOPRIGHT", -4, -6)
+    r.time:SetJustifyH("RIGHT")
+    r.name:SetPoint("RIGHT", r.time, "LEFT", -8, 0)
+    r.splits = S.Text(r, 12, S.MUTED)
+    r.splits:SetPoint("TOPLEFT", 4, -26)
+    r.splits:SetPoint("RIGHT", -4, 0)
+    r.splits:SetWordWrap(false)
+    r.facts = S.Text(r, 12, S.MUTED)
+    r.facts:SetPoint("BOTTOMLEFT", 4, 7)
+    r.facts:SetWordWrap(false)
+    r.drops = {}
+    for i = 1, DROPS_SHOWN do
+        local d = S.IconBox(r, DROP_ICON)
+        d:SetPoint("BOTTOMRIGHT", -4 - (i - 1) * (DROP_ICON + 4), 5)
+        r.drops[i] = d
+    end
+    r:SetScript("OnEnter", runTip)
+    r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+end
+
+local function fillRunRow(r, e)
+    r.run = e
+    local best = ns.runCompare and ns.runCompare.dungeons[e.name or "?"]
+    r.name:SetText(e.name or "?")
+    if not e.out then
+        r.time:SetText(S.Hex(S.GOOD) .. L.INSIDE .. "|r")
+    elseif best and best.best == e.secs and best.done > 1 then
+        r.time:SetText(S.IconTag(BEST_ICON) .. " " .. S.Hex(S.GOOD) .. L.BEST .. "|r  " .. ns.Clock(e.secs or 0))
+    else
+        local d = best and ns.Delta(e.secs or 0, best.best)
+        r.time:SetText(ns.Clock(e.secs or 0) .. (d and (" " .. S.Hex(S.FAINT) .. d .. "|r") or ""))
+    end
+    local width = (tonumber(r:GetWidth()) or 400) - 8
+    local splits = splitParts(e, best)
+    if #splits == 0 then
+        r.splits:SetText(S.Hex(S.FAINT) .. L.NO_BOSSES .. "|r")
+    else
+        local head = S.Hex(S.FAINT) .. L.BOSSES .. "|r  "
+        r.splits:SetText(head)
+        local hw = tonumber(r.splits:GetStringWidth()) or 0
+        splits[1] = head .. splits[1]
+        fitParts(r.splits, splits, "  ", width - hw)
+    end
+    local drops = {}
+    for _, d in ipairs(e.drops or {}) do drops[#drops + 1] = d end
+    table.sort(drops, function(a, b) return (a.q or 0) > (b.q or 0) end)
+    local nd = math.min(#drops, DROPS_SHOWN)
+    for i, f in ipairs(r.drops) do
+        local d = drops[i]
+        f:SetShown(i <= nd)
+        if i <= nd then f:SetIcon(itemIcon(d.id) or I .. "INV_Misc_QuestionMark") end
+    end
+    -- the run's numbers in the order they compare by; what does not fit is in the tooltip
+    local parts = { agoText(e.t) }
+    if e.out then
+        local died = e.died and #e.died or 0
+        parts[#parts + 1] = S.Hex(died > 0 and S.BAD or S.FAINT) .. L.RUN_DEATHS:format(died) .. "|r"
+        if (e.money or 0) ~= 0 then parts[#parts + 1] = S.MoneyText(e.money) end
+        if (e.xp or 0) > 0 then parts[#parts + 1] = S.Hex(S.XP) .. L.RUN_XP:format(e.xp) .. "|r" end
+        if (e.kills or 0) > 0 then parts[#parts + 1] = S.Hex(S.KILLS) .. L.RUN_KILLS:format(e.kills) .. "|r" end
+    end
+    fitParts(r.facts, parts, S.DOT, width - (nd > 0 and nd * (DROP_ICON + 4) + 6 or 0))
+end
+
+local function buildRuns(body, width)
+    runsPage = CreateFrame("Frame", nil, body)
+    runsPage:SetPoint("TOPLEFT", 0, -30 - S.GAP)
+    runsPage:SetPoint("BOTTOMRIGHT")
+    local pick = S.FitButton(runsPage, L.ALL_DUNGEONS, 28, 160)
+    S.SetButtonIcon(pick, I .. "INV_Misc_Map_01")
+    pick:SetPoint("TOPLEFT", 0, 0)
+    local hint = S.Text(runsPage, 12, S.FAINT)
+    hint:SetPoint("LEFT", pick, "RIGHT", 10, 0)
+    hint:SetPoint("RIGHT", runsPage, "RIGHT", 0, 0)
+    hint:SetPoint("TOP", pick, "TOP", 0, -7)
+    hint:SetWordWrap(false)
+    hint:SetJustifyH("RIGHT")
+    local function label(name) return name or L.ALL_DUNGEONS end
+    pick:SetScript("OnClick", function(self)
+        local items = { { text = L.ALL_DUNGEONS, on = ns.runFilter == nil, pick = function() ns.SetRunFilter(nil) end } }
+        for _, d in ipairs(ns.RunDungeons()) do
+            items[#items + 1] = { text = d.name .. "  " .. S.Hex(S.FAINT) .. "(" .. d.n .. ")|r", on = ns.runFilter == d.name,
+                                  pick = function() ns.SetRunFilter(d.name) end }
+        end
+        S.PickMenu(self, items, self:GetWidth())
+    end)
+
+    local stats = S.StatRow(runsPage, { L.ST_BEST, L.ST_AVG, L.ST_GOLD }, 62,
+        { BEST_ICON, I .. "INV_Misc_PocketWatch_01", I .. "INV_Misc_Coin_02" })
+    stats:SetPoint("TOPLEFT", 0, -28 - S.GAP)
+    stats:SetWidth(width)
+    stats:Layout(width)
+
+    local card = S.Card(runsPage, L.RUNS_ALL, " ")
+    card:SetPoint("TOPLEFT", 0, -28 - S.GAP - 62 - S.GAP)
+    card:SetPoint("BOTTOMRIGHT")
+    local runList = S.List(card.body, RUN_ROW, makeRunRow, fillRunRow)
+    runList:SetPoint("TOPLEFT")
+    runList:SetPoint("BOTTOMRIGHT", -10, 0)
+    local none = S.Empty(card.body)
+    none:Set(L.NO_RUNS)
+
+    function runsPage:Fill()
+        local items = ns.RunItems()
+        local c = ns.runCompare
+        pick:SetText(label(ns.runFilter))
+        pick:SetWidth(math.max(160, math.floor((tonumber(pick.text:GetStringWidth()) or 0) + 46)))
+        hint:SetText(L.RUNS_HINT)
+        local t = stats.tiles
+        -- one dungeon: its best and mean time; every dungeon: how many runs and bosses, since
+        -- the times of different dungeons do not compare
+        if ns.runFilter then
+            t[1]:Set(c.best and ns.Clock(c.best) or "-", c.best and S.GOOD or S.FAINT, L.ST_BEST)
+            t[2]:Set(c.avg and ns.Clock(c.avg) or "-", c.avg and S.TIME or S.FAINT, L.ST_AVG)
+            t[1].icon:SetIcon(BEST_ICON)
+            t[2].icon:SetIcon(I .. "INV_Misc_PocketWatch_01")
+        else
+            t[1]:Set(tostring(c.runs), S.TEXT, L.ST_RUNS)
+            t[2]:Set(tostring(c.bosses), S.KILLS, L.ST_BOSSES)
+            t[1].icon:SetIcon(I .. "INV_Misc_Key_03")
+            t[2].icon:SetIcon(I .. "INV_Misc_Bone_HumanSkull_01")
+        end
+        t[3]:Set(c.perHour and S.MoneyText(c.perHour, true) or "-", c.perHour and S.TEXT or S.FAINT)
+        runList:SetData(items)
+        card:SetTitle(L.RUNS_ALL, #items > 0 and L.RUNS_N:format(#items) or "")
+        none:SetShown(#items == 0)
+    end
 end
 
 ---- Settings --------------------------------------------------------------------
@@ -403,7 +633,8 @@ local function build()
     resetBtn:SetScript("OnClick", function() ns.Reset() end)
 
     local body, width = frame.body, frame.inner[1]
-    tabs = S.PageTabs(body, { L.TAB_STATUS, L.TAB_SETTINGS }, 120, function(i) page = i; ns.Refresh() end, nil, { S.TAB.overview, S.TAB.settings })
+    tabs = S.PageTabs(body, { L.TAB_STATUS, L.TAB_RUNS, L.TAB_SETTINGS }, 120, function(i) page = i; ns.Refresh() end, nil,
+        { S.TAB.overview, S.TAB.list, S.TAB.settings })
 
     statusPage = CreateFrame("Frame", nil, body)
     statusPage:SetPoint("TOPLEFT", 0, -30 - S.GAP)
@@ -423,11 +654,12 @@ local function build()
     empty = S.Empty(entries.body)
     empty:Set(L.NONE_DAY)
 
+    buildRuns(body, width)
     buildSettings(body, width)
     frame:SetScript("OnShow", function() tabs:Select(page) end)
 end
 
--- Picks a page (1 Status, 2 Settings), for the previews and the tests.
+-- Picks a page (1 Status, 2 Runs, 3 Settings), for the previews and the tests.
 function ns.ShowPage(i)
     ns.Window():Show()
     tabs:Select(i)

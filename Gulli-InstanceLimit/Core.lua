@@ -43,14 +43,24 @@ function ns.Clock(sec)
     return string.format("%d:%02d", f(sec / 60), sec % 60)
 end
 
--- Drops entries older than a day (the list shows a day); returns the entries of the last
--- hour, oldest first: each holds a slot of the hour until an hour after it.
+-- The run journal keeps the newest RUNS_MAX entries of every character together; an entry of
+-- the last hour always stays, since it holds a slot.
+ns.RUNS_MAX = 100
+function ns.Prune(now)
+    now = now or time()
+    local list = ns.db.entries
+    local i = 1
+    while #list > ns.RUNS_MAX and i <= #list do
+        if now - list[i].t >= ns.HOUR then table.remove(list, i) else i = i + 1 end
+    end
+end
+
+-- Returns the entries of the last hour, oldest first: each holds a slot of the hour until an
+-- hour after it.
 function ns.Counts(now)
     now = now or time()
     local db = ns.db
-    for i = #db.entries, 1, -1 do
-        if now - db.entries[i].t >= ns.DAY then table.remove(db.entries, i) end
-    end
+    if #db.entries > ns.RUNS_MAX then ns.Prune(now) end
     local used = {}
     for _, e in ipairs(db.entries) do
         if now - e.t < ns.HOUR then used[#used + 1] = e end
@@ -127,16 +137,20 @@ local function endRun(e, now)
 end
 
 -- "12:30 · 3400 XP · 1g 20s · 25 kills" for a finished run, each part in its own colour.
-function ns.RunText(e)
+-- noTime leaves the run's length out (the Runs page shows it apart).
+function ns.RunText(e, noTime)
     local S = ns.Skin
     local function paint(color, text) return (S and S.Hex and color) and (S.Hex(color) .. text .. "|r") or text end
-    local parts = { paint(S and S.TIME, ns.Clock(e.secs or 0)) }
+    local parts = {}
+    if not noTime then parts[1] = paint(S and S.TIME, ns.Clock(e.secs or 0)) end
     if (e.xp or 0) > 0 then parts[#parts + 1] = paint(S and S.XP, L.RUN_XP:format(e.xp)) end
     local m = e.money or 0
     if m ~= 0 then
         parts[#parts + 1] = (S and S.MoneyText) and S.MoneyText(m) or (math.floor(m / 100) / 100 .. "g")
     end
     if (e.kills or 0) > 0 then parts[#parts + 1] = paint(S and S.KILLS, L.RUN_KILLS:format(e.kills)) end
+    local died = e.died and #e.died or 0
+    if died > 0 then parts[#parts + 1] = paint(S and S.BAD, L.RUN_DEATHS:format(died)) end
     return table.concat(parts, (S and S.DOT) or ", ")
 end
 
@@ -180,6 +194,172 @@ function ns.Killed(msg)
     if msg ~= nil and not ns.IsKill(msg) then return end
     local e = current()
     if e and not e.out then e.kills = (e.kills or 0) + 1 end
+end
+
+---- The run journal: boss kills, deaths and drops of the run -------------------------------------
+-- Each is kept on the entry with the time it happened (time()), so a boss's split is its time
+-- less the entry's, and a run that turns out to be another copy (ns.SawGUID) takes what came
+-- after it began. At most these many of each.
+ns.BOSSES_MAX, ns.DIED_MAX, ns.DROPS_MAX = 16, 40, 8
+-- Drops of this quality or better (rare) are kept.
+ns.DROP_QUALITY = 3
+
+local function push(e, key, v, max)
+    local list = e[key] or {}
+    e[key] = list
+    if #list < max then list[#list + 1] = v end
+end
+
+-- ENCOUNTER_END: a boss of the run died (success 1).
+function ns.BossKilled(id, name, success, now)
+    if success ~= 1 or secret(id) or secret(name) then return end
+    local e = current()
+    if not e or e.out then return end
+    local t = now or time()
+    -- the same end twice
+    for _, b in ipairs(e.bosses or {}) do if id and b.id == id and t - b.at < 60 then return end end
+    push(e, "bosses", { id = type(id) == "number" and id or nil, n = type(name) == "string" and name or "?",
+                        at = t }, ns.BOSSES_MAX)
+end
+
+-- PLAYER_DEAD: the player died inside.
+function ns.Died(now)
+    local e = current()
+    if e and not e.out then push(e, "died", now or time(), ns.DIED_MAX) end
+end
+
+-- A Lua pattern from a game format string such as "You receive loot: %sx%d.".
+local function pattern(fmt)
+    if type(fmt) ~= "string" or fmt == "" then return nil end
+    local p = fmt:gsub("%%(%d)%$", "%%"):gsub("([%(%)%.%+%-%*%?%[%]%^%$])", "%%%1")
+    p = p:gsub("%%s", "(.+)"):gsub("%%d", "(%%d+)")
+    return "^" .. p .. "$"
+end
+
+-- The quality of an item link: the client's colour mark, else the game's answer.
+local HEX_QUALITY = { ["9d9d9d"] = 0, ["ffffff"] = 1, ["1eff00"] = 2, ["0070dd"] = 3, ["a335ee"] = 4,
+                      ["ff8000"] = 5, ["e6cc80"] = 6, ["00ccff"] = 7 }
+function ns.LinkQuality(link, id)
+    if type(link) ~= "string" then return nil end
+    local q = tonumber(link:match("|cnIQ(%d)"))
+    if q then return q end
+    local hex = link:match("|c%x%x(%x%x%x%x%x%x)")
+    if hex and HEX_QUALITY[hex:lower()] then return HEX_QUALITY[hex:lower()] end
+    if id and C_Item and C_Item.GetItemQualityByID then
+        local ok, gq = pcall(C_Item.GetItemQualityByID, id)
+        if ok and type(gq) == "number" then return gq end
+    end
+    return nil
+end
+
+-- The item id and quality of a loot line of the player ("You receive loot: [x]."), or nil.
+function ns.ParseLoot(msg)
+    if type(msg) ~= "string" or secret(msg) then return nil end
+    local link
+    for _, fmt in ipairs({ LOOT_ITEM_SELF_MULTIPLE, LOOT_ITEM_SELF }) do
+        local p = pattern(fmt)
+        link = p and msg:match(p)
+        if link then break end
+    end
+    if not link then
+        if LOOT_ITEM_SELF then return nil end
+        link = msg:match("^You receive loot: (.+)%.$")
+        if not link then return nil end
+    end
+    local id = tonumber(link:match("item:(%d+)"))
+    if not id then return nil end
+    return id, ns.LinkQuality(link, id)
+end
+
+-- CHAT_MSG_LOOT: a rare or better item the player looted goes into the run.
+function ns.Looted(msg, now)
+    local id, q = ns.ParseLoot(msg)
+    if not id or not q or q < ns.DROP_QUALITY then return end
+    local e = current()
+    if not e or e.out then return end
+    push(e, "drops", { id = id, q = q, at = now or time() }, ns.DROPS_MAX)
+end
+
+-- What happened at or after `from` moves from one entry to another (a reset nobody told us of).
+local JOURNAL = { "bosses", "died", "drops" }
+local function atOf(v) return type(v) == "table" and v.at or v end
+local function moveAfter(from, to, t)
+    for _, key in ipairs(JOURNAL) do
+        local src = from[key]
+        if src then
+            local keep = {}
+            for _, v in ipairs(src) do
+                if (atOf(v) or 0) >= t then push(to, key, v, 1000) else keep[#keep + 1] = v end
+            end
+            from[key] = #keep > 0 and keep or nil
+        end
+    end
+end
+local function moveAll(from, to)
+    for _, key in ipairs(JOURNAL) do
+        for _, v in ipairs(from[key] or {}) do push(to, key, v, 1000) end
+    end
+end
+
+-- The runs of the journal for the Runs page: this character's (char), of one dungeon (name, or
+-- nil for all), newest first.
+function ns.Runs(name, char)
+    char = char or UnitName("player")
+    local out = {}
+    for _, e in ipairs(ns.db.entries) do
+        if (e.char or "?") == char and (not name or e.name == name) then out[#out + 1] = e end
+    end
+    table.sort(out, function(a, b) return a.t > b.t end)
+    return out
+end
+
+-- The dungeons of this character's runs, the one run most often first ({ name, n }).
+function ns.RunDungeons(char)
+    local by, out = {}, {}
+    for _, e in ipairs(ns.Runs(nil, char)) do
+        local k = e.name or "?"
+        if not by[k] then by[k] = { name = k, n = 0, last = e.t }; out[#out + 1] = by[k] end
+        by[k].n = by[k].n + 1
+    end
+    table.sort(out, function(a, b)
+        if a.n ~= b.n then return a.n > b.n end
+        return a.last > b.last
+    end)
+    return out
+end
+
+-- The numbers to compare runs by, over the finished runs of a list: count, best and mean time,
+-- gold per hour, bosses killed, and per dungeon its finished runs, best time and each boss's best
+-- split ({ runs, done, best, avg, perHour, bosses, dungeons = { [name] = { done, best, boss = { [boss] = secs } } } }).
+function ns.Compare(runs)
+    local c = { runs = #runs, done = 0, secs = 0, money = 0, bosses = 0, dungeons = {} }
+    for _, e in ipairs(runs) do
+        c.bosses = c.bosses + (e.bosses and #e.bosses or 0)
+        if e.out and (e.secs or 0) > 0 then
+            c.done, c.secs, c.money = c.done + 1, c.secs + e.secs, c.money + (e.money or 0)
+            if not c.best or e.secs < c.best then c.best = e.secs end
+            local d = c.dungeons[e.name or "?"]
+            if not d then d = { boss = {}, done = 0 }; c.dungeons[e.name or "?"] = d end
+            d.done = d.done + 1
+            if not d.best or e.secs < d.best then d.best = e.secs end
+            for _, b in ipairs(e.bosses or {}) do
+                local split = b.at - e.t
+                if not d.boss[b.n] or split < d.boss[b.n] then d.boss[b.n] = split end
+            end
+        end
+    end
+    if c.done > 0 then
+        c.avg = c.secs / c.done
+        c.perHour = math.floor(c.money * 3600 / c.secs)
+    end
+    return c
+end
+
+-- A boss's split ("12:30") and how far it is from the best one of the dungeon ("+1:05", or
+-- nil when it is the best).
+function ns.Delta(secs, best)
+    if not best or secs <= best then return nil end
+    return "+" .. ns.Clock(secs - best)
 end
 
 -- Counts an entry: the limit it may show us, the warnings, the group and the window.
@@ -270,6 +450,7 @@ function ns.SawGUID(guid, now)
                 o.xpBase, o.moneyBase = o.xp or 0, o.money or 0
                 o.money0, o.xp0, o.xpMax0 = e.money0, e.xp0, e.xpMax0
                 o.kills = (o.kills or 0) + (e.kills or 0)
+                moveAll(e, o)
                 o.out, o.secs, o.xp, o.money = nil, nil, nil, nil
                 db.open[p.map] = o.t
                 ns.Share()
@@ -287,6 +468,7 @@ function ns.SawGUID(guid, now)
     local _, class = UnitClass("player")
     local n = { t = p.t, name = p.name or e.name, map = p.map, copy = copy, char = UnitName("player"), class = class,
                 money0 = e.money0, xp0 = e.xp0, xpMax0 = e.xpMax0, kills = p.snap and (e.kills or 0) - (s.kills or 0) or 0 }
+    moveAfter(e, n, p.t)
     if s.open or not p.snap then
         -- Back after a /reload in a copy that was never left: the old run ends now.
         endRun(e, p.t)
@@ -513,7 +695,7 @@ function ns.Listen(on)
         end)
     end
 end
-f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4)
+f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4, ...)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
         GulliInstanceLimitDB = GulliInstanceLimitDB or {}
@@ -530,7 +712,8 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4)
         if ns.SetupBadge then ns.SetupBadge() end
         for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "CHAT_MSG_SYSTEM",
                              "UI_ERROR_MESSAGE", "GROUP_LEFT", "GROUP_JOINED", "CHAT_MSG_ADDON",
-                             "CHAT_MSG_COMBAT_XP_GAIN", "GROUP_ROSTER_UPDATE", "PLAYER_LOGOUT" }) do
+                             "CHAT_MSG_COMBAT_XP_GAIN", "GROUP_ROSTER_UPDATE", "PLAYER_LOGOUT",
+                             "ENCOUNTER_END", "PLAYER_DEAD", "CHAT_MSG_LOOT" }) do
             self:RegisterEvent(e)
         end
         ns.lastLeft = ns.Status().left
@@ -549,6 +732,14 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4)
         ns.Receive(a1, a2, a4)
     elseif event == "CHAT_MSG_COMBAT_XP_GAIN" then
         ns.Killed(a1)
+    elseif event == "ENCOUNTER_END" then
+        local success = ...  -- the fifth argument
+        ns.BossKilled(a1, a2, success)
+    elseif event == "PLAYER_DEAD" then
+        ns.Died()
+    elseif event == "CHAT_MSG_LOOT" then
+        ns.Looted(a1)
+        return
     elseif event == "NAME_PLATE_UNIT_ADDED" or event == "PLAYER_TARGET_CHANGED"
         or event == "UPDATE_MOUSEOVER_UNIT" or event == "PLAYER_FOCUS_CHANGED" then
         local unit = event == "NAME_PLATE_UNIT_ADDED" and a1

@@ -1545,7 +1545,30 @@ S.instancelimit = { default = { spec = { name = "Gulliby" },
         ns.group = { Bob = { leftHour = 1, wait = 0, t = now }, Fernard = { leftHour = 4, wait = 0, t = now } }
         ns.Toggle()
     end,
-}, settings = { open = function(ns) ns.ShowPage(2) end } }
+}, runs = { spec = { name = "Gulliby" },
+    open = function(ns, W)
+        local now = W.now
+        local function b(n, t0, s) return { n = n, at = t0 + s } end
+        local t1, t2, t3, t4 = now - 90000, now - 7000, now - 3000, now - 400
+        ns.db.entries = {
+            { t = t1, name = "The Deadmines", char = "Gulliby", class = "MAGE", out = t1 + 1980, secs = 1980, xp = 5100, money = 15400, kills = 48,
+              bosses = { b("Rhahk'Zor", t1, 260), b("Sneed", t1, 640), b("Gilnid", t1, 900), b("Mr. Smite", t1, 1400), b("Captain Greenskin", t1, 1600), b("Edwin VanCleef", t1, 1930) },
+              died = { t1 + 700 }, drops = { { id = 5196, q = 3, at = t1 + 1400 } } },
+            { t = t2, name = "The Deadmines", char = "Gulliby", class = "MAGE", out = t2 + 1560, secs = 1560, xp = 4800, money = 13250, kills = 44,
+              bosses = { b("Rhahk'Zor", t2, 230), b("Sneed", t2, 590), b("Gilnid", t2, 860), b("Mr. Smite", t2, 1210), b("Captain Greenskin", t2, 1350), b("Edwin VanCleef", t2, 1520) },
+              drops = { { id = 872, q = 4, at = t2 + 1500 }, { id = 5191, q = 3, at = t2 + 1510 } } },
+            { t = t3, name = "Wailing Caverns", char = "Gulliby", class = "MAGE", out = t3 + 2200, secs = 2200, xp = 6100, money = 8700, kills = 61,
+              bosses = { b("Lady Anacondra", t3, 420), b("Lord Cobrahn", t3, 900) }, died = { t3 + 500, t3 + 1500 } },
+            { t = t4, name = "The Deadmines", char = "Gulliby", class = "MAGE", bosses = { b("Rhahk'Zor", t4, 250) } },
+        }
+        ns.ShowPage(2)
+    end,
+}, dungeon = { spec = { name = "Gulliby" },
+    open = function(ns, W)
+        S.instancelimit.runs.open(ns, W)
+        ns.SetRunFilter("The Deadmines")
+    end,
+}, settings = { open = function(ns) ns.ShowPage(3) end } }
 
 local RESTOCK_SPEC = { level = 42, class = "MAGE", money = 254000,
     bags = { [17031] = 3, [17032] = 8, [17020] = 34, [1708] = 12, [4599] = 30, [8766] = 0 },
