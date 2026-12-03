@@ -10,7 +10,9 @@ local DAY = 86400
 -- line: the profession's skill line; spells: recipe spell -> seconds of its cooldown (the
 -- transmutes share one, so one entry is enough); made: the item it makes, for the icon; item: an
 -- item with a cooldown of its own. A cooldown of another recipe comes from Gulli Craft Profit,
--- which learns it from the game. A new cooldown goes here, with its CRAFT_ text.
+-- which learns it from the game. A new cooldown goes here, with its CRAFT_ text. An entry
+-- without a line is no craft of a profession but a talent of a Legacy tree (group names it,
+-- icon is its picture): Legacy points are spent per character, so each one has its own.
 ns.CRAFTS = {
     { key = "CD_TRANSMUTE", line = 171, spells = {
         [11479] = 2 * DAY, [11480] = 2 * DAY, [17187] = 2 * DAY,          -- Iron to Gold, Mithril to Truesilver, Arcanite
@@ -21,10 +23,13 @@ ns.CRAFTS = {
     { key = "CD_MOONCLOTH", line = 197, made = 14342, spells = { [18560] = 4 * DAY } },
     { key = "CD_HIDE", line = 165, made = 15407, spells = { [19047] = 3 * DAY } },     -- Cured Rugged Hide
     { key = "CD_SALT", line = 165, item = 15846 },                                      -- Salt Shaker
+    { key = "CD_STUDY", group = "GROUP_LEGACY", icon = 133740, spells = { [1225469] = 23 * 3600 } }, -- Dedicated Study
 }
--- recipe spell -> its cooldown's key and seconds
-ns.CD_KEY, ns.CD_SECONDS = {}, {}
+-- recipe spell -> its cooldown's key and seconds; cooldown key -> the text key of its group
+ns.CD_KEY, ns.CD_SECONDS, ns.CD_GROUP = {}, {}, {}
+ns.LEGACY_TREES = { 1187, 1188, 1189 } -- the Professions, Adventure and Progression trees
 for _, cr in ipairs(ns.CRAFTS) do
+    ns.CD_GROUP[cr.key] = cr.group
     for spell, sec in pairs(cr.spells or {}) do ns.CD_KEY[spell], ns.CD_SECONDS[spell] = cr.key, sec end
 end
 
@@ -402,6 +407,46 @@ local function hasLine(profs, line)
     return false
 end
 
+-- Whether this character took the Legacy talent that teaches a spell: true, false (its node has
+-- no rank: the points were taken back), or nil when the game does not tell. The trees are walked
+-- at most every few seconds, since a snapshot follows many events.
+local talents = { at = -100, known = {} }
+local function call(fn, ...)
+    if type(fn) ~= "function" then return nil end
+    local ok, a = pcall(fn, ...)
+    if ok then return a end
+end
+local function readTalents()
+    local T, known = C_Traits, {}
+    if not T then return known end
+    for _, tree in ipairs(ns.LEGACY_TREES) do
+        local cfg = call(T.GetConfigIDByTreeID, tree)
+        local nodes = cfg and call(T.GetTreeNodes, tree)
+        for _, node in ipairs(type(nodes) == "table" and nodes or {}) do
+            local info = call(T.GetNodeInfo, cfg, node)
+            for _, entry in ipairs(type(info) == "table" and info.entryIDs or {}) do
+                local e = call(T.GetEntryInfo, cfg, entry)
+                local d = type(e) == "table" and e.definitionID and call(T.GetDefinitionInfo, e.definitionID)
+                local spell = type(d) == "table" and d.spellID
+                if type(spell) == "number" and not secret(spell) and ns.CD_KEY[spell] then
+                    local rank = tonumber(info.currentRank or info.activeRank or info.ranksPurchased) or 0
+                    known[spell] = known[spell] or rank > 0
+                end
+            end
+        end
+    end
+    return known
+end
+function ns.TalentKnown(spell)
+    local clock = GetTime and GetTime() or 0
+    if clock - talents.at > 5 or clock < talents.at then talents.at, talents.known = clock, readTalents() end
+    local tree = talents.known[spell]
+    if tree ~= nil then return tree end
+    if knows(spell) or call(C_SpellBook and C_SpellBook.IsSpellKnown, spell) then return true end
+    return nil
+end
+function ns.ForgetTalents() talents.at = -100 end
+
 -- The game's name of a cooldown, saved so another character shows it in the same words.
 local function gameName(cr)
     if cr.key == "CD_TRANSMUTE" then return nil end
@@ -445,6 +490,20 @@ function ns.ReadCooldowns(c, old, now, clock)
                 local s, d = itemCooldown(cr.item)
                 best = readyAt(s, d, now, clock)
                 hidden = best == nil
+            end
+        elseif not cr.line then
+            -- A talent: taken (the tree or the spellbook says so, its cooldown runs, or it was
+            -- seen before and nothing says it is gone). Its node without a rank ends it.
+            for spell in pairs(cr.spells) do
+                local r, running, hid = spellReady(spell)
+                local known = ns.TalentKnown(spell)
+                if known or (known == nil and (running or spells[spell] or c.cdTrade[spell])) then
+                    c.cdSpells[spell] = true
+                    if hid then hidden = true end
+                    if r and (not best or r < best) then best = r end
+                else
+                    c.cdTrade[spell] = nil
+                end
             end
         elseif hasLine(c.profs, cr.line) then
             for spell in pairs(cr.spells) do
@@ -742,7 +801,9 @@ function ns.Cooldowns(c, now)
     now = now or time()
     local out = {}
     for key, ready in pairs(c.cooldowns or {}) do
-        out[#out + 1] = { key = key, name = ns.CdName(c, key), prof = c.cdProf and c.cdProf[key],
+        local group = ns.CD_GROUP[key]
+        out[#out + 1] = { key = key, name = ns.CdName(c, key),
+                          prof = (c.cdProf and c.cdProf[key]) or (group and L[group]) or nil,
                           ready = ready, done = ready <= now }
     end
     table.sort(out, function(a, b)
@@ -1550,7 +1611,7 @@ f:SetScript("OnEvent", function(self, event, a1, ...)
                              "UPDATE_INSTANCE_INFO", "TIME_PLAYED_MSG", "SKILL_LINES_CHANGED",
                              "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE",
                              "AUCTION_HOUSE_SHOW", "OWNED_AUCTIONS_UPDATED", "UPDATE_FACTION",
-                             "PLAYER_REGEN_ENABLED" }) do
+                             "PLAYER_REGEN_ENABLED", "TRAIT_CONFIG_UPDATED" }) do
             self:RegisterEvent(e)
         end
         -- only the player's own casts: in a raid everybody's would call in here
@@ -1582,6 +1643,7 @@ f:SetScript("OnEvent", function(self, event, a1, ...)
     if event == "BANKFRAME_OPENED" or event == "PLAYERBANKSLOTS_CHANGED" then ns.ReadBank(); return end
     if event == "BAG_UPDATE_DELAYED" then ns.dirty.bags = true end
     if event == "UPDATE_FACTION" then ns.dirty.reps = true end
+    if event == "TRAIT_CONFIG_UPDATED" then ns.ForgetTalents() end -- a Legacy talent taken or given back
     if event == "PLAYER_MONEY" or event == "BAG_UPDATE_DELAYED" or event == "UPDATE_INVENTORY_DURABILITY" then
         ns.QuickRead(event)
     end

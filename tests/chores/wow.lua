@@ -173,6 +173,19 @@ function Fake(spec)
         local c = W.char.cooldowns[id] or { 0, 0 }
         return { startTime = c[1], duration = c[2] }
     end }
+    -- W.char.talents: Legacy talent spell -> rank of its node (0: there, not taken); nil: the
+    -- game tells nothing about the Legacy trees.
+    C_Traits = {
+        GetConfigIDByTreeID = function(tree) if W.char.talents and tree == 1187 then return 7 end end,
+        GetTreeNodes = function()
+            local out = {}
+            for spell in pairs(W.char.talents) do out[#out + 1] = spell end
+            return out
+        end,
+        GetNodeInfo = function(_, node) return { entryIDs = { node }, currentRank = W.char.talents[node] } end,
+        GetEntryInfo = function(_, entry) return { definitionID = entry } end,
+        GetDefinitionInfo = function(def) return { spellID = def } end,
+    }
     C_Container = {
         GetContainerNumFreeSlots = function(bag) if bag == 0 then return W.char.free, 0 end return 0, 0 end,
         GetItemCooldown = function(id) local c = W.char.cooldowns[id] or { 0, 0 }; return c[1], c[2], 1 end,

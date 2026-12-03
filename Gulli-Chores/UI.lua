@@ -34,10 +34,18 @@ local function itemIcon(id)
     return get and get(id)
 end
 local TRANSMUTE_ICON = "Interface\\Icons\\Trade_Alchemy"
+-- the head of a cooldown group that is no profession (ns.CRAFTS group)
+local GROUP_ICON = { GROUP_LEGACY = "Interface\\Icons\\INV_Misc_Book_09" }
 local function cdIcon(key)
     if key == "CD_TRANSMUTE" then return TRANSMUTE_ICON end
     for _, cr in ipairs(ns.CRAFTS) do
-        if cr.key == key then return itemIcon(cr.made or cr.item) or ICON.CD end
+        if cr.key == key then
+            if cr.icon then
+                local spell = next(cr.spells)
+                return (C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(spell)) or cr.icon
+            end
+            return itemIcon(cr.made or cr.item) or ICON.CD
+        end
     end
     local rid = tonumber(key:match("^R(%d+)$") or "")
     local tex = rid and ((C_Spell and C_Spell.GetSpellTexture) and C_Spell.GetSpellTexture(rid)
@@ -288,7 +296,19 @@ function ns.CardInfo(c, key, now)
             frac = cap > 0 and (p.skill or 0) / cap or 0, color = full and S.WARN or S.Accent(), full = full,
             cds = mine }
     end
-    local rest = {}
+    -- A cooldown of no profession (a Legacy talent) stands under a head of its group.
+    local rest, groups = {}, {}
+    for _, cd in ipairs(cds) do
+        local group = not placed[cd.key] and ns.CD_GROUP[cd.key]
+        if group then
+            if not groups[group] then
+                groups[group] = { name = L[group], icon = GROUP_ICON[group] or ICON.CD, head = true, cds = {} }
+                info.profs[#info.profs + 1] = groups[group]
+            end
+            table.insert(groups[group].cds, cd)
+            placed[cd.key] = true
+        end
+    end
     for _, cd in ipairs(cds) do if not placed[cd.key] then rest[#rest + 1] = cd end end
     if #rest > 0 then info.profs[#info.profs + 1] = { name = L.TAB_CDS, icon = ICON.CD, cds = rest, only = true } end
     return info
@@ -345,7 +365,7 @@ local function fillCard(c)
             r:SetPoint("TOPLEFT", col, "TOPLEFT", 0, -y)
             r:SetPoint("RIGHT", col, "RIGHT")
             local p, cd = line.prof, line.cd
-            r.bar:SetShown(p ~= nil)
+            r.bar:SetShown(p ~= nil and not p.head)
             r.tipName, r.tipValue = nil, nil
             if p then
                 r:SetHeight(PROF_H)
@@ -357,9 +377,13 @@ local function fillCard(c)
                 r.name:SetWidth(110)
                 r.name:SetText(p.name)
                 r.name:SetTextColor(unpack(S.TEXT))
-                r.bar:Set(p.frac, p.color)
-                r.value:SetText(p.full and (S.Hex(S.WARN) .. p.skill .. "/" .. p.cap .. "|r")
-                    or (p.skill .. S.Hex(S.MUTED) .. "/" .. p.cap .. "|r"))
+                if p.head then
+                    r.value:SetText("")
+                else
+                    r.bar:Set(p.frac, p.color)
+                    r.value:SetText(p.full and (S.Hex(S.WARN) .. p.skill .. "/" .. p.cap .. "|r")
+                        or (p.skill .. S.Hex(S.MUTED) .. "/" .. p.cap .. "|r"))
+                end
                 y = y + PROF_H
             else
                 r:SetHeight(CD_H)

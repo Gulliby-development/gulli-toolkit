@@ -682,6 +682,8 @@ local function choresChars(W)
     W.char.spells[18560], W.char.rested = true, 600
     W.char.cooldowns[18560] = { W.now - 3600, 4 * 86400 }
     W.char.items[6948], W.char.bind = 1, "Goldshire"
+    -- Dedicated Study (a Legacy talent): the game's own picture of the spell
+    C_Spell.GetSpellTexture = function(id) if id == 1225469 then return "Interface\\Icons\\INV_Misc_Book_08" end end
     W.char.profs = { { "Tailoring", 150, 150, "Interface\\Icons\\Trade_Tailoring", 197 }, { "Cooking", 112, 225, "Interface\\Icons\\INV_Misc_Food_15" },
                      { "First Aid", 1, 75, "Interface\\Icons\\Spell_Holy_SealOfSacrifice" } }
     W.char.inbox = { { 0, 0, 1.6, 2 } }
@@ -705,7 +707,8 @@ local function choresChars(W)
             trainer = 6, cooldowns = {}, note = "bank" },
         ["Thorn-Realm"] = { name = "Thorn", class = "WARRIOR", level = 60, maxLevel = true, t = W.now - 2 * 86400,
             realm = "Realm", faction = "Alliance", money = 8705000, durability = 54, free = 14, trainer = 60,
-            cooldowns = { CD_TRANSMUTE = W.now + 9 * 3600, CD_LEGIONITE = W.now - 600 }, ilvl = 62,
+            cooldowns = { CD_TRANSMUTE = W.now + 9 * 3600, CD_LEGIONITE = W.now - 600, CD_STUDY = W.now + 14 * 3600 }, ilvl = 62,
+            cdSpells = { [1225469] = true },
             reps = { [69] = { n = "Darnassus", r = 8, v = 999, m = 1000 }, [529] = { n = "Argent Dawn", r = 7, v = 9000, m = 21000 },
                      [21] = { n = "Booty Bay", r = 3, v = 100, m = 3000 } },
             cdProf = { CD_TRANSMUTE = "Alchemy", CD_LEGIONITE = "Alchemy" },

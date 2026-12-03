@@ -1492,4 +1492,84 @@ test("every tab opens, in every language", function()
     end
 end)
 
+test("Dedicated Study, a Legacy talent, is a cooldown of each character that took it", function()
+    local STUDY, H23 = 1225469, 23 * 3600
+    Fake({ now = 50000, name = "Me", db = { soonMin = 0, chars = {
+        ["Alt-Realm"] = { name = "Alt", level = 30, t = 1000, cooldowns = { CD_STUDY = 40000 }, cdSpells = { [STUDY] = true } },
+    } } })
+    local ns = Load()
+    W.boot = -500000.5
+    eq(ns.CD_SECONDS[STUDY], H23)
+    eq(ns.Snapshot().cooldowns.CD_STUDY, nil, "a character without the talent has none")
+    -- taken: the tree says so, and it is ready
+    W.char.talents = { [STUDY] = 1 }
+    W.Fire("TRAIT_CONFIG_UPDATED")
+    local c = ns.Snapshot()
+    eq(c.cooldowns.CD_STUDY, 50000, "ready")
+    eq(c.cdProf.CD_STUDY, nil, "no profession")
+    local row = ns.Cooldowns(c, 50000)[1]
+    eq(row.name, ns.L.CRAFT_STUDY)
+    eq(row.prof, ns.L.GROUP_LEGACY)
+    eq(ns.CdTask(c, "CD_STUDY"), ns.L.CD_READY:format(ns.L.CRAFT_STUDY))
+    assert(has(ns.Tasks(c, 50000), "CD"), "a task while it is ready")
+    -- the card lists it under a Legacy head, since no profession owns it
+    local info = ns.CardInfo(c, ns.CharKey(), 50000)
+    local last = info.profs[#info.profs]
+    eq(last.head, true); eq(last.name, ns.L.GROUP_LEGACY); eq(last.cds[1].key, "CD_STUDY")
+    -- the cast starts its 23 hours at once
+    W.now = 50100
+    W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", STUDY)
+    W.RunTimers()
+    eq(ns.db.chars[ns.CharKey()].cooldowns.CD_STUDY, 50100 + H23)
+    -- the game's own cooldown agrees, and a later reading keeps it
+    W.char.cooldowns[STUDY] = { GetTime(), H23 }
+    W.now = 50100 + 3600
+    eq(ns.Snapshot().cooldowns.CD_STUDY, 50100 + H23)
+    -- the other character keeps its own, and it shows in the list of all
+    eq(ns.db.chars["Alt-Realm"].cooldowns.CD_STUDY, 40000)
+    local list = ns.CdList(W.now)
+    eq(#list, 2)
+    eq(list[1].charKey, "Alt-Realm"); eq(list[1].done, true)
+    -- the game tells nothing about the trees (and the spellbook does not list it): what was
+    -- seen stays
+    W.char.talents = nil
+    ns.ForgetTalents()
+    eq(ns.TalentKnown(STUDY), nil)
+    eq(ns.Snapshot().cooldowns.CD_STUDY, 50100 + H23)
+    -- the points were taken back: the node has no rank, the cooldown goes
+    W.char.talents = { [STUDY] = 0 }
+    W.char.cooldowns[STUDY] = nil
+    ns.ForgetTalents()
+    eq(ns.TalentKnown(STUDY), false)
+    c = ns.Snapshot()
+    eq(c.cooldowns.CD_STUDY, nil)
+    eq(c.cdSpells[STUDY], nil)
+    -- known through the spellbook alone
+    W.char.talents = nil
+    W.char.spells[STUDY] = true
+    ns.ForgetTalents()
+    eq(ns.TalentKnown(STUDY), true)
+    assert(ns.Snapshot().cooldowns.CD_STUDY)
+end)
+
+test("Dedicated Study that became ready is told once, on the character played too", function()
+    local STUDY, H23 = 1225469, 23 * 3600
+    Fake({ name = "Me", db = { soonMin = 0 } })
+    local ns = Load()
+    W.boot, W.now = -500000.56, 100000.4
+    W.char.talents = { [STUDY] = 1 }
+    W.char.cooldowns[STUDY] = { GetTime() - H23 + 120, H23 }
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    W.RunTimers()
+    local told = 0
+    local say = ns.Tell
+    ns.Tell = function(list, ...) for _, n in ipairs(list) do if n.key == "CD_STUDY" then told = told + 1 end end; return say(list, ...) end
+    for _ = 1, 6 do
+        W.now = W.now + 60.3
+        ns.Snapshot(true)
+        ns.CheckAlerts()
+    end
+    eq(told, 1)
+end)
+
 W.finish()
