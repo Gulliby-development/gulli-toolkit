@@ -1201,45 +1201,24 @@ function ns.Reset()
     if ns.Refresh then ns.Refresh() end
 end
 
--- Forgets a hidden character for good, with every mark of it: one that was deleted or renamed
--- would stay for ever. Never the character played, never a visible one (hide it first).
-function ns.Forget(key)
-    if not (key and ns.db.chars[key]) or key == ns.CharKey() or not (ns.db.hidden and ns.db.hidden[key]) then
-        return false
-    end
-    ns.db.chars[key] = nil
-    for _, set in ipairs({ "hidden", "quiet" }) do
-        if ns.db[set] then ns.db[set][key] = nil end
-    end
-    for _, set in ipairs({ "alerted", "mute", "skip" }) do
-        for id in pairs(ns.db[set] or {}) do
-            if id:sub(1, #key + 1) == key .. ":" then ns.db[set][id] = nil end
-        end
-    end
-    if ns.UpdateHud then ns.UpdateHud() end
-    if ns.Refresh then ns.Refresh() end
-    return true
-end
+-- A character is never removed, by a button or by itself (owner's decision of 2026-12-03):
+-- one the player no longer wants to see is hidden, and shows again from the hidden ones.
 
 -- Once: an entry a logout wrote under the first name alone (before 1.17.2), beside the real
--- one with the surname. It has nothing a character has: no money, no bag slot, no item.
-function ns.DropGhosts()
+-- one with the surname. It has nothing a character has (no money, no bag slot, no item), so
+-- it is hidden; it stays saved like every character.
+function ns.HideGhosts()
     if ns.db.ghostFix then return end
     ns.db.ghostFix = 1
-    local ghosts = {}
     for key, c in pairs(ns.db.chars) do
         if not c.full and (c.money or 0) == 0 and (c.free or 0) == 0 and next(c.items or {}) == nil then
             for other, o in pairs(ns.db.chars) do
                 if other ~= key and o.full and o.name == c.name and (o.realm or "") == (c.realm or "") then
-                    ghosts[#ghosts + 1] = key
+                    ns.db.hidden[key] = true
                     break
                 end
             end
         end
-    end
-    for _, key in ipairs(ghosts) do
-        ns.db.hidden[key] = true
-        ns.Forget(key)
     end
 end
 
@@ -1563,7 +1542,7 @@ f:SetScript("OnEvent", function(self, event, a1, ...)
         for k, v in pairs(ns.DEFAULTS) do if ns.db[k] == nil then ns.db[k] = v end end
         ns.MergeRealmless()
         ns.FixCooldowns()
-        ns.DropGhosts()
+        ns.HideGhosts()
         for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_LOGOUT", "TRAINER_SHOW", "PLAYER_LEVEL_UP",
                              "UPDATE_PENDING_MAIL", "MAIL_CLOSED", "BAG_UPDATE_DELAYED", "PLAYER_UPDATE_RESTING",
                              "UPDATE_INVENTORY_DURABILITY", "TRADE_SKILL_CLOSE", "PLAYER_MONEY",

@@ -9,11 +9,10 @@ local L = ns.L
 local S = ns.Skin
 
 local frame, tabs, filterTabs, pages = nil, nil, nil, {}
-local chars, list, hide, forget, quietSw, head, sub, empty, note
+local chars, list, hide, quietSw, head, sub, empty, note
 local over, overHeads, gold, hiddenSw
 local selected
 local noteKey     -- the character the note box got its focus for
-local forgetArmed -- the character whose Forget was clicked once
 local sortCol, sortDesc = "name", false
 
 local ICON = {
@@ -121,7 +120,7 @@ end
 local function choose(key)
     if note and note:HasFocus() then note:ClearFocus() end
     commitNote()
-    selected, forgetArmed = key, nil
+    selected = key
 end
 
 local function makeChar(r)
@@ -392,7 +391,7 @@ local function refreshChars()
     -- the chosen one is always a character of the list as it is filtered now
     local found = false
     for _, e in ipairs(all) do if e.key == selected then found = true end end
-    if not found then selected, forgetArmed = all[1] and all[1].key, nil end
+    if not found then selected = all[1] and all[1].key end
     chars:SetData(all)
     local c = selected and ns.db.chars[selected]
     local rows, tasks = {}, 0
@@ -424,12 +423,6 @@ local function refreshChars()
     local isHidden = selected ~= nil and ns.db.hidden[selected] == true
     hide:SetEnabled(c ~= nil and not me)
     hide:SetText(isHidden and L.SHOW_CHAR or L.HIDE_CHAR)
-    -- Forget is only for a character that is hidden already and not the one played.
-    local canForget = c ~= nil and isHidden and not me
-    if not canForget then forgetArmed = nil end
-    forget:SetShown(canForget)
-    forget:SetText(forgetArmed == selected and forgetArmed ~= nil and L.FORGET_SURE or L.FORGET)
-    chars:SetPoint("BOTTOMRIGHT", -10, canForget and 74 or 40)
     quietSw:SetShown(c ~= nil)
     if c then quietSw:SetChecked(ns.AlertsOn(selected)) end
     return tasks
@@ -479,26 +472,6 @@ local function buildChars(page)
         if selected ~= nil and selected == ns.CharKey() then tip(self, L.HIDE_CHAR, L.TIP_HIDE_ME) end
     end)
     hide:HookScript("OnLeave", untip)
-    -- A hidden character can be forgotten for good (one that was deleted or renamed would stay
-    -- for ever). Two clicks, since it cannot be undone from here.
-    forget = S.Danger(S.Button(left.body, 1, 30))
-    forget:SetPoint("BOTTOMLEFT", hide, "TOPLEFT", 0, 4)
-    forget:SetPoint("BOTTOMRIGHT", hide, "TOPRIGHT", 0, 4)
-    forget:SetScript("OnClick", function()
-        if not selected then return end
-        if forgetArmed ~= selected then
-            forgetArmed = selected
-            ns.Refresh()
-            return
-        end
-        local key = selected
-        if noteKey == key then noteKey = nil end
-        selected, forgetArmed = nil, nil
-        ns.Forget(key)
-    end)
-    forget:HookScript("OnEnter", function(self) tip(self, L.FORGET, L.TIP_FORGET) end)
-    forget:HookScript("OnLeave", untip)
-    forget:Hide()
     chars = S.List(left.body, 32, makeChar, fillChar)
     chars:SetPoint("TOPLEFT")
     chars:SetPoint("BOTTOMRIGHT", -10, 40)
@@ -1129,7 +1102,6 @@ function ns.Tabs() return tabs end
 function ns.Select(key) choose(key); ns.Refresh() end
 function ns.Selected() return selected end
 function ns.NoteBox() return note end
-function ns.ForgetButton() return forget end
 function ns.SortBy(col) overHeads[(function() for k, c in ipairs(COLS) do if c[1] == col then return k end end end)()]:GetScript("OnClick")() end
 
 function ns.Toggle()

@@ -26,7 +26,7 @@ You have many characters. Gulli Chores remembers what waits for each of them.
 - **Cooldowns:** the crafting cooldowns of all your characters in one list, in three groups: **Ready now**, **Within a day** and **Later**. Log in, craft, log out, go to the next one. On top: how many characters you need to visit. Tap a row to open that character. A cooldown that has waited a day or more says for how long (**Ready for 2 d**). Transmutes, Mooncloth, Cured Rugged Hide and the Salt Shaker are known; a cooldown of another recipe joins when you open that profession's window while it runs, or when [Craft Profit](../craftprofit/README.md) has seen it.
 - **Overview:** every character in one table: level, rested XP, money, gear, free slots, next cooldown and tasks. Tap a column head to sort; a small arrow shows the order. Colours show what needs you: gear from 90% and more than 10 free slots are green, gear under your repair limit, fewer than 5 slots and 6 or more tasks are red, the rest in between is yellow. Money shows in gold, silver and copper colours. Under it, all your money (per region when you play in more than one: EU, US or CH) and what you earned this week. **Show hidden** adds your hidden characters to the table.
 - **Reputation:** a table with a column for each character, so you see at once who stands where with a faction. Type in the search box to find a faction.
-- Show **All** characters, **This region** or **This faction**. **Hide** a bank character so it does not count. A hidden character you deleted or renamed can be removed for good with **Forget character**.
+- Show **All** characters, **This region** or **This faction**. **Hide** a bank character so it does not count. A character is never removed from the list: one you deleted or renamed can only be hidden, so nothing is lost by mistake.
 - **At login,** one chat line tells you what waits on your other characters. A notice card comes on top only when something cannot wait: mail on another character that runs out within a day.
 - **While you play,** each thing is told once, when it happens: a cooldown that became ready (on this character too, so you can craft at once), mail on another character that is about to run out, its auctions that ended and its rested XP that became full. It can also warn some minutes before a cooldown is ready. Nothing is told in a fight; it comes right after it.
 - **You choose how:** a line in chat, a notice card on the screen, a sound, or all of them. One switch turns everything told while you play off. **Try an alert** shows you what it looks like. Turn off the alerts of one cooldown with the switch on its row, or of one character with the switch on its card; hidden characters can alert too if you want.
@@ -75,7 +75,7 @@ Log in on that character once, and open its profession window or make the craft 
 <details>
 <summary><b>A character I deleted is still in the list</b></summary>
 
-Pick it, press **Hide character**, then **Forget character** twice. A character you still play comes back the next time you log in on it.
+Pick it and press **Hide character**. Chores never removes a character, so nothing it saved is lost by mistake; a hidden one shows again with **Show hidden** in the Overview, or pick it in the list and press **Show character**.
 </details>
 
 <details>
