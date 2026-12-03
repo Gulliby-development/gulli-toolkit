@@ -682,6 +682,29 @@ test("two characters with one first name keep two entries", function()
     Constants = nil
 end)
 
+test("logging out with only the first name never writes a second entry", function()
+    Fake({})
+    surname("Bullet", "Rainy", "HUNTER")
+    local ns = Load()
+    W.char.money = 4135346
+    ns.Snapshot()
+    -- the game may give only the first name while the character leaves
+    UnitName = function(u) if u == "player" then return "Bullet" end end
+    W.char.money, W.char.free, W.char.bags = 0, 0, {}
+    W.Fire("PLAYER_LOGOUT")
+    eq(ns.db.chars["Bullet-Realm"], nil, "no entry under the first name")
+    eq(ns.db.chars["Bullet Rainy-Realm"].money, 4135346)
+    Constants = nil
+end)
+
+test("logging out never starts an entry of its own", function()
+    Fake({})
+    local ns = Load()
+    ns.leaving = true
+    eq(ns.Snapshot(), nil)
+    eq(ns.db.chars[ns.CharKey()], nil)
+end)
+
 test("an entry of the first name alone moves to the whole name, not to another class", function()
     Fake({ db = { chars = {
         ["Bullet-Realm"] = { name = "Bullet", class = "HUNTER", t = 100, money = 57417, note = "farmer",
