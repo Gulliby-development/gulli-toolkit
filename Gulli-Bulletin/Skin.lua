@@ -4420,11 +4420,11 @@ end
 -- minimap, tip() -> { { title = text } or { text = text } } and dense(on) around the tooltip.
 
 -- How far from the minimap's centre a button of ring 1, 2, ... sits.
-S.MAP_RING = 36
+S.MAP_RING = 30
 
 function S.MapRadius(ring)
     local w = Minimap and Minimap.GetWidth and Minimap:GetWidth() or 140
-    return (w or 140) / 2 + 6 + ((ring or 1) - 1) * S.MAP_RING
+    return (w or 140) / 2 + 5 + ((ring or 1) - 1) * S.MAP_RING
 end
 
 function S.MapSquare()
@@ -4444,7 +4444,7 @@ end
 
 -- Two buttons side by side on this ring are this many degrees apart.
 function S.MapStep(ring)
-    return math.ceil(math.deg(34 / S.MapRadius(ring)))
+    return math.ceil(math.deg((S.MAP_BUTTON + 2) / S.MapRadius(ring)))
 end
 
 local function mapCursorAngle()
@@ -4455,21 +4455,26 @@ local function mapCursorAngle()
     return math.floor(math.deg(math.atan2(py / scale - cy, px / scale - cx)) % 360 + 0.5)
 end
 
+-- About the size of the usual minimap buttons of other addons (a 31 unit frame round an
+-- icon of about 20), so ours never stand out bigger beside them.
+S.MAP_BUTTON = 26
+
 function S.MapButton(o)
+    local z = S.MAP_BUTTON
     local b = CreateFrame("Button", o.name, Minimap)
-    b:SetSize(32, 32)
+    b:SetSize(z, z)
     b:SetFrameStrata("MEDIUM")
     b:SetFrameLevel((Minimap:GetFrameLevel() or 1) + 8)
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     b:RegisterForDrag("LeftButton")
     -- The gold rim, then a dark edge, then the icon cut round.
-    b.rim = S.Circle(b, 32, S.GOLD_DIM, "BACKGROUND", 1)
+    b.rim = S.Circle(b, z, S.GOLD_DIM, "BACKGROUND", 1)
     b.rim:SetPoint("CENTER")
     S.PaintRim(b.rim)
-    b.edge = S.Circle(b, 29, S.INPUT, "BACKGROUND", 2)
+    b.edge = S.Circle(b, z - 3, S.INPUT, "BACKGROUND", 2)
     b.edge:SetPoint("CENTER")
     local icon = b:CreateTexture(nil, "ARTWORK")
-    local function rest() icon:ClearAllPoints(); icon:SetPoint("CENTER"); icon:SetSize(28, 28) end
+    local function rest() icon:ClearAllPoints(); icon:SetPoint("CENTER"); icon:SetSize(z - 5, z - 5) end
     rest()
     icon:SetTexture(o.icon)
     -- The icon is square with dark corners: a round mask fits it to the minimap.
@@ -4479,7 +4484,7 @@ function S.MapButton(o)
     glow:SetAllPoints()
     glow:SetTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
     glow:SetBlendMode("ADD")
-    b:SetScript("OnMouseDown", function() icon:SetSize(26, 26) end)
+    b:SetScript("OnMouseDown", function() icon:SetSize(z - 7, z - 7) end)
     b:SetScript("OnMouseUp", rest)
     b:SetScript("OnClick", o.click)
     local function follow()

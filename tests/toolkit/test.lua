@@ -2147,6 +2147,7 @@ test("a module without the hub shows its own minimap button, always", function()
     local other = loadAlone("Gulli-VendorFlip", { key = "VendorFlip", open = function() end })
     assert(other.aloneButton, "a second module alone has its button too")
     eq(GulliVendorFlipDB.gulliMap.angle, 200 - ns.Skin.MapStep(1), "beside the first, not on it")
+    assert(ns.Skin.MAP_BUTTON <= 28, "never bigger than the usual minimap button")
     W.cursor = { 100, 0 }
     b:GetScript("OnDragStart")(b)
     b:GetScript("OnUpdate")(b)
