@@ -1020,9 +1020,14 @@ local function first(name) return name and (name:match("^(%S+)") or name) end
 function ns.NoteProfs()
     if not (GetProfessions and GetProfessionInfo) then return end
     local out = {}
-    for _, i in ipairs({ GetProfessions() }) do
-        local _, _, rank, _, _, _, line = GetProfessionInfo(i)
-        if line then out[line] = rank or 0 end
+    -- a slot without a profession is nil, so the answer has gaps: every slot, never ipairs
+    local list = { GetProfessions() }
+    for k = 1, 6 do
+        local i = list[k]
+        if i then
+            local _, _, rank, _, _, _, line = GetProfessionInfo(i)
+            if line then out[line] = rank or 0 end
+        end
     end
     local r, faction = realm(), UnitFactionGroup("player") or "?"
     ns.db.profs = ns.db.profs or {}

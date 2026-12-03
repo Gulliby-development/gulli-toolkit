@@ -485,6 +485,10 @@ local function richText(s)
                 local pic, mark = picture(path), plainMark(path)
                 if coin then
                     out[#out + 1] = '<span class="ti" style="background:' .. coin .. ';border-radius:50%"></span>'
+                elseif path and path:find("Media\\Round$") and body:find("^[^:]+:5:5:") then
+                    -- the skin's dot between the parts of a line (S.DOT)
+                    out[#out + 1] = '<span style="display:inline-block;width:4px;height:4px;border-radius:50%;'
+                        .. 'background:#9c8f7c;vertical-align:middle"></span>'
                 elseif blank then
                     out[#out + 1] = '<span class="ti" style="background:none;border-color:transparent"></span>'
                 elseif pic then
