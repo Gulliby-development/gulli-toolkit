@@ -250,9 +250,13 @@ OWN = {
         "game": [("upperblackrock", [1002295, 1002296, 1002297])],
         # ForeverDungeonRoutes rebuilt the spire's floors itself, on the frame of the game's spire maps
         "boxes": {1002295: 250, 1002296: 250, 1002297: 250},
-        # the first part has no boss: its way in and the passage to the next part, where
-        # ForeverDungeonRoutes' first floor starts and leaves
-        "anchors": [(1, 12, 190, 1002295, 0.3711, 0.2972), (1, 62, 40, 1002295, 0.302, 0.215)],
+        # the first part has no boss: its way in and the passage to the next part. The way in is
+        # where the instance puts a player who comes in (world 78.4, -226 on map 229, the spot
+        # the arrow showed at the door in the game); ForeverDungeonRoutes' first floor starts
+        # more than 100 yards from it, which put the arrow beside the drawing and on floor 2
+        "anchors": [(1, 12, 190, 1002295, 0.2668, 0.3824), (1, 62, 40, 1002295, 0.302, 0.215)],
+        # the first part has only these two points: a weak pull toward the shared fit keeps them
+        "pull": {1: 0.2},
         "paths": [
             (1, [(12, 190), (60, 190), (110, 150), (80, 90), (62, 40)]),
             (2, [(45, 268), (45, 325), (120, 400), (75, 420), (22, 410)]),
@@ -331,7 +335,7 @@ def geo(key, o, fdr_src):
     out, worst = [], 0.0
     for fl in range(1, nparts + 1):
         pts = [r for r in rows if r[0] == fl]
-        lam = 2.0
+        lam = o.get("pull", {}).get(fl, 2.0)
         a, b = [], []
         for _, x, y, wx, wy in pts:
             a.append([wx * k, wy * k, 1, 0, 0, 0]); b.append(x)
