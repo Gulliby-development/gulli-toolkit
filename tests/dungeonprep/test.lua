@@ -3125,6 +3125,68 @@ test("the run tracker: coins picked up and experience of one run, zero after a r
     W.guids, GetMoney, UnitXP, UnitXPMax, GetInstanceInfo = nil, nil, nil, nil, nil
 end)
 
+test("the run tracker: the loot's worth from Farm Tracker and today's Reals in the corner", function()
+    local W = Fake({ level = 60, areas = AREAS, instance = "party" })
+    local money = 500
+    GetMoney = function() return money end
+    GetInstanceInfo = function() return "Blackrock Depths", "party", 1, "", 5, 0, false, 230 end
+    GulliFarmTrack = nil
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    local v = ns.RunTrackerView()
+    eq(v.key, "BRD")
+    eq(v.loot, nil, "without Farm Tracker there is no worth")
+    -- today's Reals of the dungeon
+    local all = ns.Reals("BRD")
+    assert(all.total > 0)
+    eq(v.reals.got, 0); eq(v.reals.total, all.total)
+    eq(ns.NoteReal(all.bosses[1].npc), true)
+    eq(ns.RunTrackerView().reals.got, 1, "a looted boss counts")
+    -- Farm Tracker: what it had before the character came in is not the run's
+    local items, asked = { [100] = 5 }, 0
+    GulliFarmTrack = { api = 1,
+        Items = function() local o = {} for k, n in pairs(items) do o[k] = n end return o end,
+        Worth = function(list)
+            asked = asked + 1
+            local t = 0
+            for _, n in pairs(list) do t = t + n * 10 end
+            return t, 0
+        end }
+    eq(ns.RunTrackerView().loot.total, 0, "the first look only notes what was there")
+    items[100], items[200] = 7, 1
+    v = ns.RunTrackerView()
+    eq(v.loot.items, 30, "two more of one and a new one"); eq(v.loot.total, 30)
+    local n = asked
+    ns.RunTrackerView()
+    eq(asked, n, "the worth is not asked again while nothing came")
+    money = 600; W.Fire("PLAYER_MONEY"); W.Fire("CHAT_MSG_MONEY", "x")
+    v = ns.RunTrackerView()
+    eq(v.loot.coins, 100); eq(v.loot.total, 130, "coins and items together")
+    -- Farm Tracker's session started anew: the run keeps what it had
+    items = {}
+    eq(ns.RunTrackerView().loot.items, 30)
+    items[100] = 1
+    eq(ns.RunTrackerView().loot.items, 40)
+    -- the panel draws the tile and the corner
+    ns.RefreshRun(true)
+    local f = ns.RunFrame()
+    assert(f.loot:IsShown() and f.reals:IsShown())
+    -- a reset starts from zero
+    ns.RunStatReset()
+    eq(ns.RunTrackerView().loot.total, 0)
+    -- a broken or older Farm Tracker is no error
+    GulliFarmTrack = { api = 1, Items = function() error("x") end, Worth = function() error("y") end }
+    eq(ns.RunTrackerView().loot, nil)
+    GulliFarmTrack = { api = 1 }
+    eq(ns.RunTrackerView().loot, nil)
+    -- below the top level and in a dungeon without Reals there is no corner
+    W.level = 50
+    eq(ns.RunReals("BRD"), nil)
+    W.level = 60
+    eq(ns.RunReals("DM"), nil)
+    GulliFarmTrack, GetMoney, GetInstanceInfo = nil, nil, nil
+end)
+
 test("the run tracker: circles, the wing by a boss seen, My BiS List's count, switch, combat", function()
     local W = Fake({ level = 60, areas = AREAS, instance = "party" })
     GetInstanceInfo = function() return "Stratholme", "party", 1, "", 5, 0, false, 329 end

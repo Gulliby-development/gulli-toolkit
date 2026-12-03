@@ -837,6 +837,33 @@ SlashCmdList.GULLIFARMTRACK = function(msg) ns.Slash(msg) end
 
 function GulliFarmTrack_Toggle() ns.Toggle() end
 
+-- For other addons (Dungeon Journal's run tracker): what the session looted and what a list
+-- of items is worth by the same rules as the worth line. A new field is optional for readers;
+-- a breaking change raises `api`.
+GulliFarmTrack = {
+    api = 1,
+    -- item id -> how many the session looted (a copy), or nil before the session is there
+    Items = function()
+        if not (ns.s and type(ns.s.items) == "table") then return nil end
+        local out = {}
+        for id, n in pairs(ns.s.items) do out[id] = n end
+        return out
+    end,
+    -- the worth of { item id -> count } in copper, and how many the client does not know yet
+    Worth = function(items)
+        if type(items) ~= "table" or not ns.db then return nil end
+        local total, unknown = 0, 0
+        local enchanter = ns.CanDisenchant()
+        for id, n in pairs(items) do
+            if type(id) == "number" and type(n) == "number" and n > 0 then
+                local v = ns.ItemValue(id, enchanter)
+                if v then total = total + v * n else unknown = unknown + 1 end
+            end
+        end
+        return total, unknown
+    end,
+}
+
 -- With the hub: its row and button there; alone: its own minimap button (Skin.lua).
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
