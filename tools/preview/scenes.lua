@@ -728,6 +728,29 @@ end
 local function choresTab(i)
     return function(ns) ns.Toggle(); ns.ReadMail(); ns.Tabs():Select(i) end
 end
+-- A notice of each kind, as ns.CheckAlerts makes them. "long" is the longest name of the data
+-- for a character with a surname.
+local function choresAlert(kind)
+    return function(ns)
+        local L = ns.L
+        local function note(who, what, key, charKey, soon)
+            return { text = L.ALERT:format(who, what), who = who, what = what, key = key, charKey = charKey, soon = soon }
+        end
+        local list
+        if kind == "ready" then
+            list = { note("Thorn", L.CD_MOONCLOTH, "CD_MOONCLOTH", "Thorn-Realm") }
+        elseif kind == "soon" then
+            list = { note("Thorn", L.SOON:format(L.CRAFT_MOONCLOTH, ns.Span(14 * 60)), "CD_MOONCLOTH", "Thorn-Realm", true) }
+        elseif kind == "long" then
+            list = { note("Bullet Rainy", L.SOON:format(L.CRAFT_HIDE, ns.SpanExact(119 * 60)), "CD_HIDE", "Vexa-Realm", true) }
+        else
+            list = { note("Lirra", L.TASK_EXPIRE:format(ns.Span(23 * 3600)), "EXPIRE", "Lirra-Realm"),
+                     note("Thorn", L.TASK_AUCTION, "AUCTION", "Thorn-Realm"),
+                     note("Vexa", L.TASK_RESTED, "RESTED", "Vexa-Realm") }
+        end
+        ns.ShowAlert(list)
+    end
+end
 S.chores = {
     default = { spec = { level = 42, class = "PRIEST" }, before = choresChars, open = choresTab(1) },
     cooldowns = { spec = { level = 42, class = "PRIEST" }, before = choresChars, open = choresTab(2) },
@@ -742,6 +765,11 @@ S.chores = {
                open = function(ns) ns.Toggle(); ns.Select("Bankie-Realm") end },
     allchars = { spec = { level = 42, class = "PRIEST" }, before = choresChars,
                  open = function(ns) ns.Toggle(); ns.SetPref("showHidden", true); ns.Tabs():Select(3) end },
+    -- The notice card: who on top, what and when under it, in the client's language.
+    alert = { spec = { level = 42, class = "PRIEST" }, before = choresChars, open = choresAlert("ready") },
+    alertsoon = { spec = { level = 42, class = "PRIEST" }, before = choresChars, open = choresAlert("soon") },
+    alertlong = { spec = { level = 42, class = "PRIEST" }, before = choresChars, open = choresAlert("long") },
+    alertmany = { spec = { level = 42, class = "PRIEST" }, before = choresChars, open = choresAlert("many") },
 }
 
 S.craftprofit = { default = {
