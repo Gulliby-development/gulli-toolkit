@@ -61,11 +61,76 @@ function ns.RunStat()
     return ns.db and ns.inRun and ns.db.runStat or nil
 end
 
+-- What the run's loot is worth (owner's request of 2026-12-03): only with Gulli Farm Tracker,
+-- read through its global in a pcall. The items it counted since the character came in are
+-- kept in runStat.items; their worth is Farm Tracker's own estimate (vendor, auction,
+-- disenchanting), asked again only when an item came or LOOT_FRESH seconds passed.
+ns.LOOT_FRESH = 30
+local lootBase, lootAt, lootWorth
+
+local function farm()
+    local api = type(GulliFarmTrack) == "table" and GulliFarmTrack
+    if api and type(api.Items) == "function" and type(api.Worth) == "function" then return api end
+    return nil
+end
+function ns.HasFarm() return farm() ~= nil end
+
+-- Adds what Farm Tracker counted since the last look to the run. Its session may start anew
+-- (a count that went down): then only the base moves. Returns true when an item came, nil
+-- when Farm Tracker did not answer.
+function ns.RunLootSync()
+    local s, api = ns.RunStat(), farm()
+    if not (s and api) then lootBase = nil return nil end
+    local ok, items = pcall(api.Items)
+    if not ok or type(items) ~= "table" then lootBase = nil return nil end
+    local came = false
+    if lootBase then
+        for id, n in pairs(items) do
+            local had = lootBase[id] or 0
+            if type(id) == "number" and type(n) == "number" and n > had then
+                s.items = s.items or {}
+                s.items[id] = (s.items[id] or 0) + (n - had)
+                came = true
+            end
+        end
+    end
+    lootBase = items
+    if came then lootAt = nil end
+    return came
+end
+
+-- The run's loot at its worth, coins and items together: { total, items, coins, unknown },
+-- or nil without Farm Tracker.
+function ns.RunLoot()
+    local s, api = ns.RunStat(), farm()
+    if not (s and api) then return nil end
+    if ns.RunLootSync() == nil then return nil end
+    local t = now()
+    if not (lootWorth and lootAt and t - lootAt < ns.LOOT_FRESH) then
+        local ok, total, unknown = pcall(api.Worth, s.items or {})
+        if not ok or type(total) ~= "number" then return nil end
+        lootWorth, lootAt = { items = total, unknown = tonumber(unknown) or 0 }, t
+    end
+    local coins = s.money or 0
+    return { total = lootWorth.items + coins, items = lootWorth.items, coins = coins, unknown = lootWorth.unknown }
+end
+
+-- Today's Reals of the dungeon for the tracker's corner: { got, total }, or nil when the
+-- character is too low or the dungeon gives none.
+function ns.RunReals(key)
+    local level = UnitLevel and UnitLevel("player")
+    if type(level) ~= "number" or secret(level) or level < (ns.REAL_LEVEL or 60) then return nil end
+    local r = ns.Reals and ns.Reals(key)
+    if not r or (r.total or 0) <= 0 then return nil end
+    return { got = r.got, total = r.total }
+end
+
 -- A loading screen or a new zone: inside a dungeon the visit's numbers are found again or
 -- started; outside nothing counts and a tracker closed by its cross may show again. A dungeon
 -- is left only through a loading screen, so without one (`loading` false) a moment where the
 -- game says "not inside" changes nothing: the tracker never goes while the player is inside.
 local function forget()
+    lootBase, lootAt, lootWorth = nil, nil, nil
     ns.inRun, ns.runClosed, ns.seenWing, ns.seenAt, ns.seenHow = nil, nil, nil, nil, nil
 end
 function ns.RunEnter(loading)
@@ -79,12 +144,14 @@ function ns.RunEnter(loading)
     if ns.inRun and s and (not map or s.map == map) then return end
     ns.inRun, ns.seenWing, ns.seenAt, ns.seenHow = true, nil, nil, nil
     baseline()
+    lootBase, lootAt, lootWorth = nil, nil, nil
     if not s or s.who ~= me() or (map and s.map and s.map ~= map) then
         fresh(map)
     elseif map and not s.map then
         s.map = map
     end
     if ns.NoteRoom then ns.NoteRoom() end
+    ns.RunLootSync()   -- what Farm Tracker counted before this moment is not the run's
 end
 -- Inside a dungeon whose entry no event told us of: the visit starts now.
 function ns.RunEnsure()
@@ -206,6 +273,7 @@ end
 function ns.RunStatReset()
     if not ns.db then return end
     ns.db.runStat = nil
+    lootBase, lootAt, lootWorth = nil, nil, nil
     if ns.inRun then
         fresh(instanceMap(), ns.here and ns.here.copy or nil)
         baseline()
@@ -458,7 +526,7 @@ local function sample()
 end
 
 -- What the tracker shows now, or nil outside a dungeon: { key, name, guess, money, xp, xpPct,
--- showXP, bosses, rares, dead, total, secs }. With `moving` (the Unlock mode) a sample.
+-- showXP, bosses, rares, dead, total, loot, reals, secs }. With `moving` (the Unlock mode) a sample.
 function ns.RunTrackerView(moving)
     if not ns.db then return nil end
     local d, how = nil, nil
@@ -472,6 +540,7 @@ function ns.RunTrackerView(moving)
     return { key = d.key, name = ns.DungeonName(d), guess = how == "guess",
              money = s.money or 0, xp = s.xp or 0, xpPct = pct, showXP = ns.RunLevels(),
              bosses = bosses, rares = rares, dead = dead, total = #bosses,
+             loot = ns.RunLoot(), reals = ns.RunReals(d.key),
              secs = math.max(0, time() - (s.at or time())) }
 end
 
