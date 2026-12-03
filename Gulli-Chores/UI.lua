@@ -283,7 +283,7 @@ local function refreshChars()
     if c then
         local lc = S.LevelColor(c.level, UnitLevel and UnitLevel("player"))
         local fac = c.faction == "Horde" and "|cffe0503c" or c.faction == "Alliance" and "|cff4a8ef0" or nil
-        head:SetText(classColor(c.class) .. c.name .. "|r  " .. S.Hex(lc) .. (c.level or "") .. "|r" ..
+        head:SetText(classColor(c.class) .. (c.full or c.name) .. "|r  " .. S.Hex(lc) .. (c.level or "") .. "|r" ..
             (c.ilvl and ("   " .. S.Hex(S.MUTED) .. L.ILVL:format(c.ilvl) .. "|r") or "") ..
             (ns.Region(c.realm) and ("   " .. S.Hex(S.MUTED) .. ns.Region(c.realm) .. "|r") or "") ..
             (fac and c.faction and ("   " .. fac .. (L["FACTION_" .. c.faction] or c.faction) .. "|r") or ""))

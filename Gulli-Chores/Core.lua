@@ -207,14 +207,47 @@ local function savedRealm(chars, name)
     return found
 end
 
--- This character's realm: the game's, else the one saved for this name, else the last one seen.
+-- The one realm every saved character has, or nil when there are none or several.
+local function onlyRealm(chars)
+    local found
+    for key in pairs(chars or {}) do
+        local r = key:match("^.-%-(.+)$")
+        if r then
+            if found and found ~= r then return nil end
+            found = r
+        end
+    end
+    return found
+end
+
+-- This character's realm: the game's, else the one saved for this name, else the last one seen,
+-- else the one realm all saved characters share (a save from before the last one seen was kept).
 function ns.Realm()
     local realm = liveRealm()
     if realm then
         if ns.db then ns.db.realm = realm end
         return realm
     end
-    return ns.db and (savedRealm(ns.db.chars, UnitName("player")) or ns.db.realm) or nil
+    if not ns.db then return nil end
+    if not ns.db.realm then ns.db.realm = onlyRealm(ns.db.chars) end
+    return savedRealm(ns.db.chars, UnitName("player")) or ns.db.realm
+end
+
+-- The whole name: WoW Forever names have a surname ("Bullet Rainy") that UnitName leaves out.
+-- Saved for the window only; the key stays the first name, which other modules read.
+function ns.FullName()
+    local first = UnitName("player")
+    local function readable(v) return type(v) == "string" and not secret(v) and v ~= "" end
+    if NameUtil and NameUtil.GetUnmodifiedUnitFullName then
+        local ok, full = pcall(NameUtil.GetUnmodifiedUnitFullName, "player")
+        if ok and readable(full) and full ~= first then return full end
+    end
+    local consts = Constants and Constants.CharacterNameSeparatorConsts
+    local sep = consts and consts.CHARACTERNAME_SURNAME_SEPARATOR
+    if readable(first) and type(sep) == "string" then
+        local _, surname = UnitName("player")
+        if readable(surname) then return first .. sep .. surname end
+    end
 end
 
 function ns.CharKey()
@@ -403,16 +436,30 @@ function ns.FixCooldowns()
     ns.db.cdFix = 1
 end
 
+-- What the game tells about this character is gone while it leaves the world: at PLAYER_LOGOUT
+-- the WoW Forever client gives no money, no bags, no bag slots and full gear. A snapshot then
+-- keeps what the last one read (ns.leaving, or no bag slot at all, which a loaded character
+-- never has: the backpack is always there).
+ns.KEEP_UNLOADED = { "money", "items", "free", "durability", "rested", "resting", "lockouts",
+                     "profs", "hearth", "bind", "level", "faction", "class", "maxLevel", "mail" }
+local function loaded(items, free)
+    if ns.leaving then return false end
+    if (free or 0) > 0 then return true end
+    return next(items or {}) ~= nil
+end
+
 -- Takes this character's snapshot. What the game only shows at the mailbox or the bank, and
--- what the player wrote, stays from the last one.
+-- what the player wrote, stays from the last one; so does everything the game no longer tells.
 function ns.Snapshot()
     ns.MergeRealmless()
     local key = ns.CharKey()
     local old = ns.db.chars[key] or {}
     local _, class = UnitClass("player")
     local now, clock = time(), GetTime()
-    local c = { name = UnitName("player"), class = class, level = UnitLevel("player"), t = now,
-                realm = ns.Realm(), faction = faction(),
+    local level = UnitLevel("player")
+    local c = { name = UnitName("player"), full = ns.FullName() or old.full, class = class or old.class,
+                level = (level and level > 0) and level or old.level or 0, t = now,
+                realm = ns.Realm() or old.realm, faction = faction() or old.faction,
                 trainer = old.trainer, note = old.note, bank = old.bank, mailUntil = old.mailUntil,
                 mailItems = old.mailItems, cod = old.cod, played = old.played, lockouts = old.lockouts,
                 money = GetMoney and GetMoney() or 0 }
@@ -430,16 +477,25 @@ function ns.Snapshot()
     end
     c.durability = lowest
     c.profs = professions()
-    ns.ReadCooldowns(c, old, now, clock)
     if itemCount(HEARTHSTONE) > 0 then
         local start, duration = itemCooldown(HEARTHSTONE)
         c.hearth = readyAt(start, duration, now, clock) or now
     end
-    c.bind = bindLocation()
+    c.bind = bindLocation() or old.bind
     c.lockouts = lockouts(now) or old.lockouts
     local worn = {}
     for bag = 0, (NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4) do worn[#worn + 1] = bag end
     c.items = countItems(worn)
+    if not loaded(c.items, c.free) and old.t then
+        for _, k in ipairs(ns.KEEP_UNLOADED) do c[k] = old[k] end
+        c.rested = old.rested or 0
+        -- rested XP grows from the last good reading, so its time stays too
+        c.t = old.t
+        -- spell cooldowns read as ready then: keep what was read (a craft of this session is in it)
+        for _, k in ipairs({ "cooldowns", "cdProf", "cdNames", "cdSpells", "cdTrade", "cdOther" }) do c[k] = old[k] end
+    else
+        ns.ReadCooldowns(c, old, now, clock)
+    end
     c.ilvl = itemLevel() or old.ilvl
     c.reps = reputations(old.reps)
     c.auctions = old.auctions
@@ -1108,7 +1164,12 @@ f:SetScript("OnEvent", function(self, event, a1, ...)
         end
         return
     end
-    if event == "PLAYER_LOGOUT" then ns.Snapshot(); return end
+    if event == "PLAYER_LOGOUT" then
+        -- the game has already let go of money and bags: keep the last snapshot as it is
+        ns.leaving = true
+        ns.Snapshot()
+        return
+    end
     if event == "UNIT_SPELLCAST_SUCCEEDED" then
         local spell = select(2, ...)
         if a1 ~= "player" or not ns.OnCast(spell) then return end
