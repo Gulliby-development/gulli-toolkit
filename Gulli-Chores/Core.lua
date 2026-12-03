@@ -50,6 +50,10 @@ ns.DEFAULTS = { login = true, notify = true, alerts = true, toast = true, sound 
                 hiddenAlerts = false, hud = false, repairAt = 30, bagsAt = 2, mailDays = 3, filter = "all",
                 showHidden = false }
 ns.SOON_MAX = 120
+-- The notice card of Chores is this big (other notices are S.TOAST_W by S.TOAST_H, 360 by 64):
+-- who on top, and under it what happened and when, in two lines that hold the longest sentence
+-- of any language.
+ns.ALERT_W, ns.ALERT_H = 420, 72
 -- An alt's mail that runs out within this long is told at once, with a notice at login.
 ns.MAIL_URGENT = DAY
 -- Two readings of one cooldown differ by a second or two (whole seconds of time(), fractions of
@@ -950,6 +954,14 @@ function ns.CdSpan(sec)
     return "< " .. L.HOURS:format(1)
 end
 
+-- A short wait to the minute: "14 min", "1 h 29 min" (ns.Span says only "1 h" for that).
+function ns.SpanExact(sec)
+    sec = math.max(0, math.floor(sec))
+    if sec < 3600 or sec >= 86400 then return ns.Span(sec) end
+    local h, m = math.floor(sec / 3600), math.floor(sec % 3600 / 60)
+    return m > 0 and (L.HOURS:format(h) .. " " .. L.MINUTES:format(m)) or L.HOURS:format(h)
+end
+
 function ns.Span(sec)
     sec = math.max(0, math.floor(sec))
     if sec >= 86400 then return L.DAYS:format(math.floor(sec / 86400)) end
@@ -1419,7 +1431,20 @@ end
 function ns.TestAlert()
     local c = ns.db.chars[ns.CharKey()] or {}
     local who = ns.Who(c) or UnitName("player") or "?"
-    ns.Tell({ { text = L.ALERT:format(who, L.CD_TRANSMUTE), key = "CD_TRANSMUTE", charKey = ns.CharKey(), test = true } })
+    ns.Tell({ { text = L.ALERT:format(who, L.CD_TRANSMUTE), who = who, what = L.CD_TRANSMUTE, key = "CD_TRANSMUTE",
+        charKey = ns.CharKey(), test = true } })
+end
+
+-- What the notice card shows of a list of notices: the first one's character as its title and
+-- what happened, with the time, as the line under it, which wraps (the title is one line, so
+-- a whole sentence there lost its end, the time). Third, how many more there are. A notice
+-- without who and what gives its text as the title.
+function ns.AlertCard(list)
+    local first = list and list[1]
+    if not first then return nil end
+    local more = #list > 1 and L.TOAST_MORE:format(#list - 1) or nil
+    if first.who and first.what then return first.who, first.what, more end
+    return first.text, nil, more
 end
 
 local function sameRun(told, ready) return type(told) == "number" and math.abs(told - ready) <= ns.CYCLE_SLACK end
@@ -1433,7 +1458,7 @@ local RANK = { EXPIRE = 1, CD = 2, AUCTION = 3, SOON = 4, RESTED = 5 }
 -- by its time (GulliChoresDB.alerted), so the same run of a cooldown is never told twice, a
 -- second more or less (ns.CYCLE_SLACK). In a fight nothing is told: it waits for the fight's
 -- end. quiet only marks what there is now as told. Returns the notices told and, second, the
--- notices found: { { text, key, charKey, soon, me } }.
+-- notices found: { { text, who, what, key, charKey, soon, me } }.
 function ns.CheckAlerts(now, quiet)
     if ns.paused or not ns.db then return {}, {} end
     now = now or time()
@@ -1448,20 +1473,22 @@ function ns.CheckAlerts(now, quiet)
     for _, e in ipairs(alertChars()) do
         local c = e.char
         local who = ns.Who(c) or e.key
-        local function add(rank, key, text, isSoon)
-            out[#out + 1] = { rank = rank, text = text, key = key, charKey = e.key, me = e.me, soon = isSoon }
+        -- text is the chat line; the notice card shows who and what apart (ns.AlertCard).
+        local function add(rank, key, what, isSoon)
+            out[#out + 1] = { rank = rank, text = L.ALERT:format(who, what), who = who, what = what, key = key,
+                charKey = e.key, me = e.me, soon = isSoon }
         end
         for cd, ready in pairs(c.cooldowns or {}) do
             local id = e.key .. ":" .. cd
             local wanted = on("CD") and ns.AlertsOn(e.key, cd) and not ns.Skipped(e.key, "CD")
             if ready <= now then
                 if not sameRun(told[id], ready) and wanted then
-                    add(RANK.CD, cd, L.ALERT:format(who, ns.CdTask(c, cd)))
+                    add(RANK.CD, cd, ns.CdTask(c, cd))
                 end
                 told[id] = ready
             elseif soon > 0 and ready - now <= soon then
                 if not sameRun(told[id .. ":soon"], ready) and wanted then
-                    add(RANK.SOON, cd, L.ALERT_SOON:format(who, ns.CdName(c, cd), ns.Span(ready - now)), true)
+                    add(RANK.SOON, cd, L.SOON:format(ns.CdName(c, cd), ns.SpanExact(ready - now)), true)
                 end
                 told[id .. ":soon"] = ready
             end
@@ -1474,13 +1501,13 @@ function ns.CheckAlerts(now, quiet)
         elseif not e.me and not told[id] then
             told[id] = now
             if on("RESTED") and not ns.Skipped(e.key, "RESTED") then
-                add(RANK.RESTED, "RESTED", L.ALERT:format(who, L.TASK_RESTED))
+                add(RANK.RESTED, "RESTED", L.TASK_RESTED)
             end
         end
         if not e.me and c.mailUntil and c.mailUntil > now and c.mailUntil - now <= ns.MAIL_URGENT then
             id = e.key .. ":MAIL"
             if not sameRun(told[id], c.mailUntil) and on("EXPIRE") and not ns.Skipped(e.key, "EXPIRE") then
-                add(RANK.EXPIRE, "EXPIRE", L.ALERT:format(who, L.TASK_EXPIRE:format(ns.Span(c.mailUntil - now))))
+                add(RANK.EXPIRE, "EXPIRE", L.TASK_EXPIRE:format(ns.Span(c.mailUntil - now)))
             end
             told[id] = c.mailUntil
         end
@@ -1488,7 +1515,7 @@ function ns.CheckAlerts(now, quiet)
         if not e.me and type(a) == "table" and (a.active or 0) > 0 and a.ends and a.ends <= now then
             id = e.key .. ":AUCTION"
             if not sameRun(told[id], a.ends) and on("AUCTION") and not ns.Skipped(e.key, "AUCTION") then
-                add(RANK.AUCTION, "AUCTION", L.ALERT:format(who, L.TASK_AUCTION))
+                add(RANK.AUCTION, "AUCTION", L.TASK_AUCTION)
             end
             told[id] = a.ends
         end

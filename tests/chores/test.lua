@@ -343,6 +343,60 @@ test("alerts tell a cooldown or full rested XP once, not what was ready at login
     eq(ns.CheckAlerts(200001 + 3 * 8 * 3600)[1].text, "Alt: Rested XP is full")
 end)
 
+test("the notice card says who on top and what and when under it, so the time is never cut", function()
+    local function plain(text) return (tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", "")) end
+    for _, loc in ipairs({ "enUS", "deDE", "ruRU", "zhCN", "plPL", "frFR", "esES", "ptBR" }) do
+        Fake({ name = "Me", locale = loc, db = { soonMin = 120, chars = {
+            ["Alt-Realm"] = { name = "Alt", class = "MAGE", level = 30, t = 1000, trainer = 30,
+                              cooldowns = { CD_MOONCLOTH = 200000, CD_SALT = 190000 }, mailUntil = 200000 + 3600 },
+        } } })
+        local ns = Load()
+        local L, S = ns.L, ns.Skin
+        local shown
+        S.Toast = function(o) shown = o end
+        W.Fire("PLAYER_ENTERING_WORLD")
+        ns.CheckAlerts(100000, true)
+        local out = ns.CheckAlerts(200000 - 89 * 60)
+        eq(#out, 3, loc .. ": mail, a ready cooldown, one ready soon")
+        for _, n in ipairs(out) do
+            eq(n.who, "Alt", loc)
+            eq(n.text, L.ALERT:format(n.who, n.what), loc .. ": the chat line is who and what together")
+        end
+        local soon = out[3]
+        eq(soon.soon, true)
+        eq(soon.what, L.SOON:format(L.CRAFT_MOONCLOTH, L.HOURS:format(1) .. " " .. L.MINUTES:format(29)), loc)
+        -- The card: the name alone in the one-line title, the sentence with the time under it.
+        ns.ShowAlert({ soon })
+        eq(plain(shown.title), "Alt", loc)
+        eq(plain(shown.text), soon.what, loc)
+        eq(shown.kind, "warn")
+        ns.ShowAlert(out)
+        eq(plain(shown.text), out[1].what, loc .. ": the most pressing one")
+        eq(plain(shown.title):find(L.TOAST_MORE:format(2), 1, true) ~= nil, true, loc .. ": the others are counted beside the name")
+        eq(plain(shown.title):find("Alt", 1, true), 1)
+        for _, n in ipairs(out) do
+            local title, text, more = ns.AlertCard({ n })
+            eq(title, "Alt"); eq(text, n.what); eq(more, nil)
+        end
+    end
+    local ns = Load()
+    local L = ns.L
+    -- A notice without who and what keeps its text as the title.
+    local title, text, more = ns.AlertCard({ { text = "x" }, { text = "y" } })
+    eq(title, "x"); eq(text, nil); eq(more, L.TOAST_MORE:format(1))
+    eq(ns.AlertCard({}), nil)
+    eq(ns.SpanExact(14 * 60), L.MINUTES:format(14))
+    eq(ns.SpanExact(3600), L.HOURS:format(1))
+    eq(ns.SpanExact(89 * 60), L.HOURS:format(1) .. " " .. L.MINUTES:format(29))
+    eq(ns.SpanExact(2 * 86400 + 5), L.DAYS:format(2))
+    -- The Test button's notice has both parts too.
+    local shown
+    ns.Skin.Toast = function(o) shown = o end
+    ns.TestAlert()
+    eq(plain(shown.text), L.CD_TRANSMUTE)
+    eq(plain(shown.title):find(L.CD_TRANSMUTE, 1, true), nil, "the title is the name alone")
+end)
+
 test("a cooldown is told once more some minutes before it is ready", function()
     Fake({ name = "Me", db = { chars = {
         ["Alt-Realm"] = { name = "Alt", level = 30, t = 1000, trainer = 30, cooldowns = { CD_MOONCLOTH = 200000 } },
