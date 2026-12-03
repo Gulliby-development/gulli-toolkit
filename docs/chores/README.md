@@ -29,7 +29,7 @@ You have many characters. Gulli Chores remembers what waits for each of them.
 - Show **All** characters, **This region** or **This faction**. **Hide** a bank character so it does not count. A character is never removed from the list: one you deleted or renamed can only be hidden, so nothing is lost by mistake.
 - **At login,** one chat line tells you what waits on your other characters. A notice card comes on top only when something cannot wait: mail on another character that runs out within a day.
 - **While you play,** each thing is told once, when it happens: a cooldown that became ready (on this character too, so you can craft at once), mail on another character that is about to run out, its auctions that ended and its rested XP that became full. It can also warn some minutes before a cooldown is ready. Nothing is told in a fight; it comes right after it.
-- **You choose how:** a line in chat, a notice card on the screen, a sound, or all of them. One switch turns everything told while you play off. The card names the character on top and says under it what is ready, or in how many minutes it will be. **Try an alert** shows you what it looks like. Turn off the alerts of one cooldown with the switch on its row, or of one character with the switch on its card; hidden characters can alert too if you want.
+- **You choose how:** a line in chat, a notice card on the screen, a sound, or all of them. One switch turns everything told while you play off. The card names the character on top and says under it what is ready, or in how many minutes it will be. **Pause between notices** says how often a card may come: every 15 minutes at first, up to every 4 hours, or with no pause. What gets ready meanwhile waits and comes together in one card; the chat line is always said at once. **Try an alert** shows you what it looks like. Turn off the alerts of one cooldown with the switch on its row, or of one character with the switch on its card; hidden characters can alert too if you want.
 - **The ready icon** on the screen lights up while a cooldown is ready on any character (turn it on and place it with **Unlock frames** in the toolkit). Its ring is green when this character has something ready and yellow when only another one has. The toolkit's minimap button for Chores lists what is ready in its tooltip.
 - **More about each character:** item level, auctions on sale, sold or ended (seen at the auction house), and the money earned this week.
 - **Settings:** switch each task off, and choose when gear needs repair, how few free slots count as full and how early mail warns you. Each limit stands beside its task.
@@ -76,6 +76,12 @@ Log in on that character once, and open its profession window or make the craft 
 <summary><b>A character I deleted is still in the list</b></summary>
 
 Pick it and press **Hide character**. Chores never removes a character, so nothing it saved is lost by mistake; a hidden one shows again with **Show hidden** in the Overview, or pick it in the list and press **Show character**.
+</details>
+
+<details>
+<summary><b>The notice card comes too often</b></summary>
+
+Open **Settings** in the window and set **Pause between notices** to a longer time, up to 4 hours. Nothing is lost: what gets ready meanwhile comes together in the next card, and the chat line is said at once.
 </details>
 
 <details>

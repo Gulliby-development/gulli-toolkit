@@ -1079,6 +1079,9 @@ local function buildSettings(page)
         { sound.label, L.TIP_SOUND, sound.get, sound.set, icon = sound.icon, when = telling },
         { hid.label, L.TIP_HIDDENALERTS, hid.get, hid.set, icon = hid.icon, when = telling },
         { L.OPT_SOONMIN, L.TIP_SOONMIN, control = soon, icon = ns.OPT_ICON.soonMin, when = telling },
+        { L.OPT_CARDGAP, L.TIP_CARDGAP, function() return ns.Pref("cardGap") end,
+          function(v) ns.SetPref("cardGap", v) end, values = ns.GAPS, text = ns.GapText,
+          icon = ns.OPT_ICON.cardGap, when = telling },
         { L.OPT_TEST, L.TIP_TEST, control = try, icon = ns.OPT_ICON.notify, when = telling },
     }
     local card, h, grid = S.CompactCard(page, S.WIDE_W - 2 * S.PAD, {

@@ -45,11 +45,14 @@ ns.TASKS = { "EXPIRE", "CD", "AUCTION", "TRAINER", "PROF", "MAIL", "RESTED", "RE
 -- minutes before a cooldown is ready one more notice (0 = none), hiddenAlerts also for hidden
 -- characters. hud is the show switch of the ready icon, the hub's (frames in Register).
 -- notify is the master switch of everything told while playing; alerts, toast and sound are its
--- ways. showHidden lists the hidden characters in the Overview.
+-- ways. cardGap is the pause between two notice cards in minutes (one of ns.GAPS, 0 = none).
+-- showHidden lists the hidden characters in the Overview.
 ns.DEFAULTS = { login = true, notify = true, alerts = true, toast = true, sound = true, soonMin = 15,
-                hiddenAlerts = false, hud = false, repairAt = 30, bagsAt = 2, mailDays = 3, filter = "all",
-                showHidden = false }
+                cardGap = 15, hiddenAlerts = false, hud = false, repairAt = 30, bagsAt = 2, mailDays = 3,
+                filter = "all", showHidden = false }
 ns.SOON_MAX = 120
+-- The pauses the player can pick between two notice cards, in minutes: none, then up to 4 hours.
+ns.GAPS = { 0, 5, 15, 30, 60, 120, 240 }
 -- The notice card of Chores is this big (other notices are S.TOAST_W by S.TOAST_H, 360 by 64):
 -- who on top, and under it what happened and when, in two lines that hold the longest sentence
 -- of any language.
@@ -1411,20 +1414,107 @@ function ns.TipLines(now)
     return lines
 end
 
+local function sameRun(told, ready) return type(told) == "number" and math.abs(told - ready) <= ns.CYCLE_SLACK end
+-- The most pressing first: mail that runs out, a ready cooldown, ended auctions, a cooldown
+-- ready soon, full rested XP.
+local RANK = { EXPIRE = 1, CD = 2, AUCTION = 3, SOON = 4, RESTED = 5 }
+local function pressing(a, b)
+    if (a.rank or 0) ~= (b.rank or 0) then return (a.rank or 0) < (b.rank or 0) end
+    if a.me ~= b.me then return a.me and true or false end
+    return (a.text or "") < (b.text or "")
+end
+
+-- The pause between two notice cards in seconds, and a pause of the list as the settings show it.
+function ns.Gap()
+    local v = tonumber(pref("cardGap")) or ns.DEFAULTS.cardGap
+    return math.max(0, math.min(v, ns.GAPS[#ns.GAPS])) * 60
+end
+function ns.GapText(v)
+    v = tonumber(v) or 0
+    if v <= 0 then return L.GAP_NONE end
+    if v % 60 == 0 then return L.HOURS:format(v / 60) end
+    return L.MINUTES:format(v)
+end
+
+-- A notice that waited for its card is read again when the card comes: a cooldown used
+-- meanwhile, and a warning whose cooldown is ready by now (its own notice says that), are
+-- left out, and a time left is counted again.
+local function fresh(n, now)
+    if not n.rank then return n end
+    local c = n.charKey and ns.db.chars[n.charKey]
+    if not c then return nil end
+    if n.rank == RANK.CD or n.rank == RANK.SOON then
+        local r = c.cooldowns and c.cooldowns[n.key]
+        if not r or not n.ready or not sameRun(n.ready, r) then return nil end
+        if n.rank == RANK.CD then return r <= now and n or nil end
+        if r <= now then return nil end
+        n.what = L.SOON:format(n.name or ns.CdName(c, n.key), ns.SpanExact(r - now))
+    elseif n.rank == RANK.EXPIRE then
+        if not c.mailUntil or c.mailUntil <= now then return nil end
+        n.what = L.TASK_EXPIRE:format(ns.Span(c.mailUntil - now))
+    else
+        return n
+    end
+    n.text = L.ALERT:format(n.who, n.what)
+    return n
+end
+
+-- The card and the sound of a list of notices, the ways that are switched on.
+local function present(list)
+    if pref("toast") and ns.ShowAlert then ns.ShowAlert(list) end
+    if pref("sound") and PlaySound then
+        PlaySound((SOUNDKIT and SOUNDKIT.UI_PROFESSIONS_WINDOW_OPEN) or (SOUNDKIT and SOUNDKIT.READY_CHECK) or 8960, "Master")
+    end
+end
+
+-- Shows the notices that wait for their card, all in one, once the pause since the last card
+-- (GulliChoresDB.cardAt) is over; until then they stay. Returns the notices shown.
+function ns.ShowHeld(now)
+    local held = ns.held
+    if not held or #held == 0 then return nil end
+    now = now or time()
+    local last, gap = ns.db.cardAt, ns.Gap()
+    if gap > 0 and type(last) == "number" and now >= last and now - last < gap then return nil end
+    local list = {}
+    for _, n in ipairs(held) do
+        local f = fresh(n, now)
+        if f then list[#list + 1] = f end
+    end
+    ns.held = {}
+    if #list == 0 then return nil end
+    table.sort(list, pressing)
+    ns.db.cardAt = now
+    present(list)
+    return list
+end
+
 -- Tells a list of notices the ways the player switched on: a chat line and the hub's Recent
--- (alerts), a notice card (toast) and a sound (sound). ways = { chat = false } leaves the lines out.
-function ns.Tell(list, ways)
-    if #list == 0 then return end
-    if pref("alerts") and not (ways and ways.chat == false) then
+-- (alerts) at once, a notice card (toast) and a sound (sound) no more often than the pause the
+-- player set (cardGap): a notice that comes sooner waits (ns.held) and joins the next card.
+-- ways = { chat = false } leaves the lines out, { now = true } shows this list at once and
+-- leaves the pause alone (the settings' example).
+function ns.Tell(list, ways, now)
+    if #list > 0 and pref("alerts") and not (ways and ways.chat == false) then
         for _, n in ipairs(list) do
             print("|cff9ad0ffGulli Chores|r: " .. n.text)
             if GulliToolkit and GulliToolkit.Notify then GulliToolkit.Notify("Chores", n.text) end
         end
     end
-    if pref("toast") and ns.ShowAlert then ns.ShowAlert(list) end
-    if pref("sound") and PlaySound then
-        PlaySound((SOUNDKIT and SOUNDKIT.UI_PROFESSIONS_WINDOW_OPEN) or (SOUNDKIT and SOUNDKIT.READY_CHECK) or 8960, "Master")
+    if ways and ways.now then
+        if #list > 0 then present(list) end
+        return
     end
+    ns.held = ns.held or {}
+    for _, n in ipairs(list) do
+        local id = (n.charKey or "") .. ":" .. (n.key or n.text or "") .. (n.soon and ":soon" or "")
+        local at = #ns.held + 1
+        for i, h in ipairs(ns.held) do
+            if h.id == id then at = i break end
+        end
+        n.id = id
+        ns.held[at] = n
+    end
+    return ns.ShowHeld(now)
 end
 
 -- The Test button of the settings: one sample notice, the ways that are switched on.
@@ -1432,7 +1522,7 @@ function ns.TestAlert()
     local c = ns.db.chars[ns.CharKey()] or {}
     local who = ns.Who(c) or UnitName("player") or "?"
     ns.Tell({ { text = L.ALERT:format(who, L.CD_TRANSMUTE), who = who, what = L.CD_TRANSMUTE, key = "CD_TRANSMUTE",
-        charKey = ns.CharKey(), test = true } })
+        charKey = ns.CharKey(), test = true } }, { now = true })
 end
 
 -- What the notice card shows of a list of notices: the first one's character as its title and
@@ -1447,17 +1537,12 @@ function ns.AlertCard(list)
     return first.text, nil, more
 end
 
-local function sameRun(told, ready) return type(told) == "number" and math.abs(told - ready) <= ns.CYCLE_SLACK end
--- The most pressing first: mail that runs out, a ready cooldown, ended auctions, a cooldown
--- ready soon, full rested XP.
-local RANK = { EXPIRE = 1, CD = 2, AUCTION = 3, SOON = 4, RESTED = 5 }
-
 -- While playing, each thing is told once, when its state changes: a cooldown that became ready
 -- (or will be in soonMin minutes), on any character; and on the others an alt's mail that runs
 -- out within a day, auctions that ended and rested XP that became full. What was told is kept
 -- by its time (GulliChoresDB.alerted), so the same run of a cooldown is never told twice, a
 -- second more or less (ns.CYCLE_SLACK). In a fight nothing is told: it waits for the fight's
--- end. quiet only marks what there is now as told. Returns the notices told and, second, the
+-- end. The chat line comes at once, the card no more often than the player's pause (ns.Tell). quiet only marks what there is now as told. Returns the notices told and, second, the
 -- notices found: { { text, who, what, key, charKey, soon, me } }.
 function ns.CheckAlerts(now, quiet)
     if ns.paused or not ns.db then return {}, {} end
@@ -1474,21 +1559,23 @@ function ns.CheckAlerts(now, quiet)
         local c = e.char
         local who = ns.Who(c) or e.key
         -- text is the chat line; the notice card shows who and what apart (ns.AlertCard).
-        local function add(rank, key, what, isSoon)
+        -- ready and name let a notice that waits for its card be read again (fresh).
+        local function add(rank, key, what, isSoon, ready, name)
             out[#out + 1] = { rank = rank, text = L.ALERT:format(who, what), who = who, what = what, key = key,
-                charKey = e.key, me = e.me, soon = isSoon }
+                charKey = e.key, me = e.me, soon = isSoon, ready = ready, name = name }
         end
         for cd, ready in pairs(c.cooldowns or {}) do
             local id = e.key .. ":" .. cd
             local wanted = on("CD") and ns.AlertsOn(e.key, cd) and not ns.Skipped(e.key, "CD")
             if ready <= now then
                 if not sameRun(told[id], ready) and wanted then
-                    add(RANK.CD, cd, ns.CdTask(c, cd))
+                    add(RANK.CD, cd, ns.CdTask(c, cd), nil, ready)
                 end
                 told[id] = ready
             elseif soon > 0 and ready - now <= soon then
                 if not sameRun(told[id .. ":soon"], ready) and wanted then
-                    add(RANK.SOON, cd, L.SOON:format(ns.CdName(c, cd), ns.SpanExact(ready - now)), true)
+                    add(RANK.SOON, cd, L.SOON:format(ns.CdName(c, cd), ns.SpanExact(ready - now)), true, ready,
+                        ns.CdName(c, cd))
                 end
                 told[id .. ":soon"] = ready
             end
@@ -1520,13 +1607,15 @@ function ns.CheckAlerts(now, quiet)
             told[id] = a.ends
         end
     end
-    table.sort(out, function(a, b)
-        if a.rank ~= b.rank then return a.rank < b.rank end
-        if a.me ~= b.me then return a.me end
-        return a.text < b.text
-    end)
-    if quiet or #out == 0 or not pref("notify") then return {}, out end
-    ns.Tell(out)
+    table.sort(out, pressing)
+    if quiet then return {}, out end
+    if not pref("notify") then
+        ns.held = nil
+        return {}, out
+    end
+    -- also with nothing new: a notice that waited for its card may be due now
+    ns.Tell(out, nil, now)
+    if #out == 0 then return {}, out end
     if ns.UpdateHud then ns.UpdateHud() end
     return out, out
 end
@@ -1613,6 +1702,7 @@ end
 -- The hub's switch stops the module at once: no snapshot, no alert, no icon on the screen.
 function ns.Pause(on)
     ns.paused = on and true or false
+    if ns.paused then ns.held = nil end
     if ns.UpdateHud then ns.UpdateHud() end
     if not ns.paused and ns.db then soon() end
 end
@@ -1742,6 +1832,7 @@ ns.OPT_ICON = {
     toast = "Interface\\Icons\\INV_Misc_Note_01",
     sound = "Interface\\Icons\\INV_Misc_Drum_01",
     soonMin = "Interface\\Icons\\Spell_Nature_TimeStop",
+    cardGap = "Interface\\Icons\\INV_Misc_PocketWatch_01",
     hiddenAlerts = "Interface\\Icons\\Ability_Stealth",
     hud = "Interface\\Icons\\INV_Misc_PocketWatch_01",
     showHidden = "Interface\\Icons\\Ability_Stealth",
