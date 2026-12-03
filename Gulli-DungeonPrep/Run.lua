@@ -81,17 +81,6 @@ function ns.RunEnter()
     end
 end
 
--- A creature of the copy the player is in was seen (Map.lua, ns.SawCopy): another copy than
--- the numbers were counted in is a reset.
-function ns.RunStatCopy(map, copy)
-    if not (ns.db and ns.inRun and copy) then return end
-    local s = ns.db.runStat
-    if not s or s.who ~= me() or (s.map and s.map ~= map) then fresh(map, copy) return end
-    s.map = map
-    if not s.copy then s.copy = copy return end
-    if s.copy ~= copy then fresh(map, copy) end
-end
-
 -- The instance was reset, or the player started a new run by hand: from zero.
 function ns.RunStatReset()
     if not ns.db then return end
@@ -194,6 +183,10 @@ function ns.NoteSeen(unit)
         ns.db.names = ns.db.names or {}
         ns.db.names[npc] = name
     end
+    -- a boss of the run that stands alive again, still an enemy: the instance was reset
+    local okDead, dead = pcall(UnitIsDead, unit)
+    local okFoe, foe = pcall(UnitCanAttack, "player", unit)
+    if okDead and dead == false and okFoe and foe == true and ns.SeenAlive and ns.SeenAlive(npc) then return true end
     if ns.WINGS[key] and ns.seenWing ~= key then
         ns.seenWing = key
         return true

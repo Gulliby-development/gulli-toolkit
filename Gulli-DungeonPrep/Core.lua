@@ -1392,7 +1392,7 @@ local function onEvent(self, event, a1, ...)
     end
     if event == "QUEST_TURNED_IN" and ns.RunQuestMoney then ns.RunQuestMoney((select(2, ...))) end
     if event == "ZONE_CHANGED_NEW_AREA" or event == "PLAYER_ENTERING_WORLD" then
-        ns.here = nil
+        if event == "PLAYER_ENTERING_WORLD" then ns.here = nil end
         if ns.RunEnter then ns.RunEnter() end
         if ns.Get("worldMap") and ns.HookWorldMap then ns.HookWorldMap() end
         checkLeave()
@@ -1403,16 +1403,16 @@ local function onEvent(self, event, a1, ...)
         if ns.OnLoot and ns.OnLoot() and ns.Refresh then ns.Refresh() elseif ns.RefreshMap then ns.RefreshMap() end
         return
     end
-    -- The copy of the dungeon, from the first creature seen inside it: another copy than the
-    -- run's was reset (Map.lua, ns.SawCopy). Only until the copy is known, and only inside.
-    if not ns.here and ns.SawCopy and (event == "PLAYER_TARGET_CHANGED" or event == "UPDATE_MOUSEOVER_UNIT"
+    -- The copy of the dungeon, from every creature seen inside it (Map.lua, ns.SawCopy): the
+    -- numbers of its rooms join what is known of the copy. Only inside.
+    if ns.SawCopy and (event == "PLAYER_TARGET_CHANGED" or event == "UPDATE_MOUSEOVER_UNIT"
         or event == "NAME_PLATE_UNIT_ADDED" or event == "ENCOUNTER_START" or event == "ENCOUNTER_END") then
         local kind = IsInInstance and select(2, IsInInstance())
         if kind == "party" or kind == "raid" then
             local unit = (event == "PLAYER_TARGET_CHANGED" and "target") or (event == "UPDATE_MOUSEOVER_UNIT" and "mouseover")
                 or (event == "NAME_PLATE_UNIT_ADDED" and a1) or "boss1"
             local ok, guid = pcall(UnitGUID, unit)
-            if ok and ns.SawCopy(guid) and ns.Refresh then ns.Refresh() end
+            if ok then ns.SawCopy(guid) end
         end
     end
     -- A won encounter marks its boss on the map's run.
@@ -1432,7 +1432,8 @@ local function onEvent(self, event, a1, ...)
     -- A boss or rare seen inside: its name for the run tracker's target macro, and its wing.
     if ns.NoteSeen and ns.inRun and (event == "PLAYER_TARGET_CHANGED" or event == "UPDATE_MOUSEOVER_UNIT"
         or event == "NAME_PLATE_UNIT_ADDED") then
-        ns.NoteSeen((event == "PLAYER_TARGET_CHANGED" and "target") or (event == "UPDATE_MOUSEOVER_UNIT" and "mouseover") or a1)
+        if ns.NoteSeen((event == "PLAYER_TARGET_CHANGED" and "target") or (event == "UPDATE_MOUSEOVER_UNIT" and "mouseover") or a1)
+            and ns.Refresh then ns.Refresh() end
     end
     -- A boss the data has no model for: its model is noted the first time it is seen.
     if ns.NoteModel then
@@ -1480,6 +1481,10 @@ SlashCmdList.GULLIDUNGEONPREP = function(msg)
     end
     if msg == "WHERE" and ns.LocateStatus then
         for _, line in ipairs(ns.LocateStatus()) do print("|cffffd100gdj where|r " .. line) end
+        return
+    end
+    if msg == "RUN" and ns.RunStatus then
+        for _, line in ipairs(ns.RunStatus()) do print("|cffffd100gdj run|r " .. line) end
         return
     end
     if msg == "FONTS" and ns.FontDiag then
