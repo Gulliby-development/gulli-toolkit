@@ -2343,6 +2343,12 @@ test("the map's run: a creature of another copy of the dungeon clears it (a rese
     W.Fire("PLAYER_ENTERING_WORLD", false, false)
     W.guids = { mouseover = "Creature-0-4170-36-3105-646-00003333" }
     W.Fire("UPDATE_MOUSEOVER_UNIT")
+    W.Fire("UPDATE_MOUSEOVER_UNIT")
+    assert(ns.Run("DM").killed[644], "one creature with another number proves nothing yet")
+    W.guids = { mouseover = "Creature-0-4170-36-3105-646-00003334" }
+    W.Fire("UPDATE_MOUSEOVER_UNIT")
+    W.guids = { mouseover = "Creature-0-4170-36-3105-646-00003335" }
+    W.Fire("UPDATE_MOUSEOVER_UNIT")
     eq(next(ns.Run("DM").killed), nil, "another copy: a new run")
     -- a creature of another instance never touches the run
     ns.NoteRunKill(644)
@@ -2932,6 +2938,56 @@ test("the boss list tells this run only: skulls for the dead, cleared by a reset
     ns.Toggle()
 end)
 
+test("the run: creatures of one copy with other numbers in their GUID never reset it (Scholomance)", function()
+    local W = Fake({ level = 20, areas = AREAS, map = { best = 1454, maps = MAPS, pos = { 0.5, 0.5 } }, instance = "party" })
+    local money = 500
+    GetMoney = function() return money end
+    GetInstanceInfo = function() return "The Deadmines", "party", 1, "", 5, 0, false, 36 end
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    W.guids = { target = "Creature-0-4170-36-2000-646-00001111" }
+    W.Fire("PLAYER_TARGET_CHANGED")
+    W.Fire("ENCOUNTER_END", 2741, "Rhahk'Zor", 1, 5, 1)
+    W.Fire("CHAT_MSG_MONEY", "x"); money = 600; W.Fire("PLAYER_MONEY")
+    local at = ns.db.runStat.at
+    eq(ns.RunTrackerView().money, 100)
+    -- the next room: a new area, and its creatures carry another number, in every way a
+    -- creature is seen (target, mouseover, nameplate, a looted corpse) and however many
+    W.now = W.now + 600
+    W.Fire("ZONE_CHANGED_NEW_AREA")
+    for i = 1, 6 do
+        W.guids = { target = "Creature-0-4170-36-2417-647-0000222" .. i }
+        W.Fire("PLAYER_TARGET_CHANGED")
+        W.guids = { mouseover = "Creature-0-4170-36-2418-647-0000333" .. i }
+        W.Fire("UPDATE_MOUSEOVER_UNIT")
+        ns.SawCopy("Creature-0-4170-36-2419-647-0000444" .. i)
+    end
+    assert(ns.Run("DM").killed[644], "the kill stays")
+    eq(ns.RunTrackerView().money, 100, "the coins stay")
+    eq(ns.db.runStat.at, at, "the time in the dungeon goes on")
+    ns.NoteRunKill(645)
+    assert(ns.Run("DM").killed[644] and ns.Run("DM").killed[645], "a kill in the next room joins the same run")
+    -- a companion that came along from the world tells nothing
+    eq(ns.SawCopy("Creature-0-4170-0-9-7555-00005555"), false)
+    assert(ns.Run("DM").killed[644])
+    -- a reload in a room whose numbers were never seen: no reset
+    W.Fire("PLAYER_ENTERING_WORLD", false, true)
+    for i = 1, 4 do ns.SawCopy("Creature-0-4170-36-2500-647-0000555" .. i) end
+    assert(ns.Run("DM").killed[644], "a reload changes no copy")
+    -- out and in again, a creature of a known number: the same copy, checked no further
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    ns.SawCopy("Creature-0-4170-36-2000-646-00001112")
+    for i = 1, 4 do ns.SawCopy("Creature-0-4170-36-2600-647-0000666" .. i) end
+    assert(ns.Run("DM").killed[644], "the copy we know: its other rooms only join it")
+    eq(ns.RunTrackerView().money, 100)
+    -- out and in again, only unknown numbers: another copy, from zero
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    for i = 1, 3 do ns.SawCopy("Creature-0-4170-36-3105-646-0000777" .. i) end
+    eq(next(ns.Run("DM").killed), nil, "another copy: a new run")
+    eq(ns.RunTrackerView().money, 0)
+    GetInstanceInfo, W.guids = nil, nil
+end)
+
 test("the run tracker: coins picked up and experience of one copy, zero in another copy", function()
     local W = Fake({ level = 20, areas = AREAS, instance = "party" })
     local money, xp, max = 500, 100, 1000
@@ -2987,7 +3043,6 @@ test("the run tracker: coins picked up and experience of one copy, zero in anoth
     -- the copy: the first creature seen names it, the same copy keeps the numbers
     W.guids = { target = "Creature-0-4170-36-2000-646-00001111" }
     W.Fire("PLAYER_TARGET_CHANGED")
-    eq(ns.db.runStat.copy, "2000")
     eq(view().money, 151, "the copy is known: the numbers stay")
     W.Fire("PLAYER_ENTERING_WORLD", false, true)
     W.guids = { target = "Creature-0-4170-36-2000-647-00002222" }
@@ -2996,8 +3051,10 @@ test("the run tracker: coins picked up and experience of one copy, zero in anoth
     eq(view().xp, 950)
     -- another copy is a reset (owner, 2026-12-02): from zero
     W.Fire("PLAYER_ENTERING_WORLD", false, false)
-    W.guids = { mouseover = "Creature-0-4170-36-3105-646-00003333" }
-    W.Fire("UPDATE_MOUSEOVER_UNIT")
+    for i = 3, 5 do
+        W.guids = { mouseover = "Creature-0-4170-36-3105-646-0000333" .. i }
+        W.Fire("UPDATE_MOUSEOVER_UNIT")
+    end
     eq(view().money, 0, "another copy: the coins start from zero")
     eq(view().xp, 0)
     eq(ns.db.runStat.copy, "3105")

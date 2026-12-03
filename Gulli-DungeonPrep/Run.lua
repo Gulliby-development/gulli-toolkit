@@ -81,15 +81,12 @@ function ns.RunEnter()
     end
 end
 
--- A creature of the copy the player is in was seen (Map.lua, ns.SawCopy): another copy than
--- the numbers were counted in is a reset.
+-- The player is in another copy than the numbers were counted in (Map.lua, ns.SawCopy): a
+-- reset, from zero.
 function ns.RunStatCopy(map, copy)
     if not (ns.db and ns.inRun and copy) then return end
-    local s = ns.db.runStat
-    if not s or s.who ~= me() or (s.map and s.map ~= map) then fresh(map, copy) return end
-    s.map = map
-    if not s.copy then s.copy = copy return end
-    if s.copy ~= copy then fresh(map, copy) end
+    fresh(map, copy)
+    baseline()
 end
 
 -- The instance was reset, or the player started a new run by hand: from zero.

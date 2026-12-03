@@ -1392,7 +1392,14 @@ local function onEvent(self, event, a1, ...)
     end
     if event == "QUEST_TURNED_IN" and ns.RunQuestMoney then ns.RunQuestMoney((select(2, ...))) end
     if event == "ZONE_CHANGED_NEW_AREA" or event == "PLAYER_ENTERING_WORLD" then
-        ns.here = nil
+        -- only a loading screen can lead into another copy; a new area inside and a reload
+        -- cannot (a1 is the login, the next value the reload)
+        if event == "PLAYER_ENTERING_WORLD" then
+            ns.here = nil
+            local kind = IsInInstance and select(2, IsInInstance())
+            local reload = a1 == true or (...) == true
+            if ns.CopyCheck then ns.CopyCheck((kind == "party" or kind == "raid") and not reload) end
+        end
         if ns.RunEnter then ns.RunEnter() end
         if ns.Get("worldMap") and ns.HookWorldMap then ns.HookWorldMap() end
         checkLeave()
@@ -1403,9 +1410,9 @@ local function onEvent(self, event, a1, ...)
         if ns.OnLoot and ns.OnLoot() and ns.Refresh then ns.Refresh() elseif ns.RefreshMap then ns.RefreshMap() end
         return
     end
-    -- The copy of the dungeon, from the first creature seen inside it: another copy than the
-    -- run's was reset (Map.lua, ns.SawCopy). Only until the copy is known, and only inside.
-    if not ns.here and ns.SawCopy and (event == "PLAYER_TARGET_CHANGED" or event == "UPDATE_MOUSEOVER_UNIT"
+    -- The copy of the dungeon, from every creature seen inside it (Map.lua, ns.SawCopy): the
+    -- numbers of its rooms join what is known of the copy. Only inside.
+    if ns.SawCopy and (event == "PLAYER_TARGET_CHANGED" or event == "UPDATE_MOUSEOVER_UNIT"
         or event == "NAME_PLATE_UNIT_ADDED" or event == "ENCOUNTER_START" or event == "ENCOUNTER_END") then
         local kind = IsInInstance and select(2, IsInInstance())
         if kind == "party" or kind == "raid" then
@@ -1480,6 +1487,10 @@ SlashCmdList.GULLIDUNGEONPREP = function(msg)
     end
     if msg == "WHERE" and ns.LocateStatus then
         for _, line in ipairs(ns.LocateStatus()) do print("|cffffd100gdj where|r " .. line) end
+        return
+    end
+    if msg == "RUN" and ns.RunStatus then
+        for _, line in ipairs(ns.RunStatus()) do print("|cffffd100gdj run|r " .. line) end
         return
     end
     if msg == "FONTS" and ns.FontDiag then
