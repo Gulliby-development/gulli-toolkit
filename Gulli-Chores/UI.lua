@@ -1009,14 +1009,32 @@ function ns.ShowAlert(list)
     if not (S.Toast and list and #list > 0) then return end
     local first = list[1]
     local icon = ICON[first.key] or cdIcon(first.key)
-    S.Toast({ key = "ready", icon = icon, kind = first.soon and "warn" or "good",
-        title = first.text, text = #list > 1 and L.TOAST_MORE:format(#list - 1) or nil, seconds = 20,
+    -- Who on top, what and when under it: the title is one line, the line under it wraps, so
+    -- the time is never cut off (ns.AlertCard).
+    local title, text, more = ns.AlertCard(list)
+    local c = first.charKey and ns.db.chars[first.charKey]
+    if text and c and c.class then title = classColor(c.class) .. title .. "|r" end
+    if more and text then
+        title = title .. S.DOT .. S.Hex(S.MUTED) .. more .. "|r"
+    elseif more then
+        text = more
+    end
+    local card = S.Toast({ key = "ready", icon = icon, kind = first.soon and "warn" or "good",
+        title = title, text = text and S.Emph(text), seconds = 20,
         buttons = { { text = L.SHOW, primary = true, onClick = function()
             local w = ns.Window()
             if not w:IsShown() then ns.Toggle() end
             if first.charKey and ns.db.chars[first.charKey] then choose(first.charKey) end
             tabs:Select(OWN[first.key] and 1 or 2)
         end } } })
+    -- Wider and a little higher than other notices, so the longest sentence of any language
+    -- fits its two lines clear of the time line at the bottom.
+    if card and card.SetSize then
+        card:SetSize(ns.ALERT_W, ns.ALERT_H)
+        if card.timer then card.timer:SetWidth(ns.ALERT_W - 2 * S.R_LG) end
+        if S.RestackToasts then S.RestackToasts() end
+    end
+    return card
 end
 
 -- ---------- Settings ----------
@@ -1061,6 +1079,9 @@ local function buildSettings(page)
         { sound.label, L.TIP_SOUND, sound.get, sound.set, icon = sound.icon, when = telling },
         { hid.label, L.TIP_HIDDENALERTS, hid.get, hid.set, icon = hid.icon, when = telling },
         { L.OPT_SOONMIN, L.TIP_SOONMIN, control = soon, icon = ns.OPT_ICON.soonMin, when = telling },
+        { L.OPT_CARDGAP, L.TIP_CARDGAP, function() return ns.Pref("cardGap") end,
+          function(v) ns.SetPref("cardGap", v) end, values = ns.GAPS, text = ns.GapText,
+          icon = ns.OPT_ICON.cardGap, when = telling },
         { L.OPT_TEST, L.TIP_TEST, control = try, icon = ns.OPT_ICON.notify, when = telling },
     }
     local card, h, grid = S.CompactCard(page, S.WIDE_W - 2 * S.PAD, {

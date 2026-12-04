@@ -179,4 +179,6 @@ function Find(test)
     end
 end
 
+dofile("tests/protected.lua")(W)
+
 return W

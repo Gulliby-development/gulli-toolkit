@@ -954,31 +954,89 @@ test("/gulli move unlocks every module's frames, reset goes back to defaults", f
     eq(ns.Reset(byKey(ns.List()).Broken), false, "no reset: nothing to do")
 end)
 
-test("export and import every Gulli setting as one line, and refuse anything else", function()
+test("export carries settings only, and import checks, limits and waits for the reload", function()
     Fake({ addons = { { name = "Gulli-XP", enabled = true, loaded = true,
-        meta = { ["X-Gulli-Module"] = "XP", SavedVariables = "GulliXPDB", SavedVariablesPerCharacter = "GulliXPCharDB" } } } })
+        meta = { ["X-Gulli-Module"] = "XP", SavedVariables = "GulliXPDB", SavedVariablesPerCharacter = "GulliXPCharDB" } },
+        { name = "Gulli-Merchant", enabled = true, loaded = true,
+        meta = { ["X-Gulli-Module"] = "Merchant", SavedVariables = "GulliMerchantDB" } } } })
     local ns = Load()
-    GulliXPDB = { bar = true, alpha = 80, name = 'a "b" | c\\n', list = { 1, 2.5, -3 }, nested = { x = { y = false } } }
-    GulliXPCharDB = { point = { "CENTER", 0, -120 } }
+    local XPDEF = { bar = false, alpha = 100, text = "all" }
+    GulliToolkit.Register({ key = "XP", open = function() end,
+        export = function() return { { db = "GulliXPDB", keys = XPDEF } } end })
+    GulliToolkit.Register({ key = "Merchant", open = function() end,
+        export = function() return { { db = "GulliMerchantDB", path = "prefs", keys = { sell = true } },
+                                     { db = "GulliMerchantDB", also = { "junk" } } } end })
+    GulliXPDB = { bar = true, alpha = 80, text = 'a "b" | c\\n', point = { "CENTER", 0, -120 } }
+    GulliXPCharDB = { s = { gained = 999 }, levels = { 1, 2 } }
+    GulliMerchantDB = { prefs = { sell = false }, junk = { [6948] = true, [2.5] = -3 },
+        history = { { at = 1 } }, markets = { x = 1 }, chars = { a = 1 } }
     GulliToolkitDB.protected = { [6948] = true }
+    GulliToolkitDB.feed = { { text = "x" } }
     local line = ns.Export()
-    assert(line:sub(1, 7) == "GULLI1:", "has the prefix")
+    eq(line:sub(1, 7), "GULLI2:", "the new prefix")
     assert(not line:find("|", 1, true), "no | that the edit box would eat")
     assert(not line:find("\n", 1, true), "one line")
-    local before = GulliXPDB
-    GulliXPDB, GulliXPCharDB, GulliToolkitDB = nil, nil, nil
-    eq(ns.Import("  " .. line .. "\n"), 3, "the toolkit's and both XP tables")
+    for _, word in ipairs({ "markets", "history", "chars", "point", "feed", "GulliXPCharDB", "levels" }) do
+        assert(not line:find(word, 1, true), "no data in the export: " .. word)
+    end
+    -- importing changes nothing live: it waits for the reload
+    local liveXP, liveM = GulliXPDB, GulliMerchantDB
+    liveXP.alpha, liveM.prefs.sell, liveM.junk = 50, true, {}
+    GulliToolkitDB.protected = {}
+    eq(ns.Import("  " .. line .. "\n"), 3, "the toolkit's, XP's and Merchant's tables")
+    eq(GulliXPDB.alpha, 50, "live table untouched before the reload")
+    assert(GulliToolkitDB.pendingImport, "waits in pendingImport")
+    -- the reload: each table gets its part when its addon loads
+    ns.ApplyImport()
+    eq(GulliXPDB, liveXP, "the same table, filled in place")
     eq(GulliXPDB.alpha, 80)
-    eq(GulliXPDB.name, before.name, "quotes, pipes and backslashes survive")
-    eq(GulliXPDB.list[2], 2.5)
-    eq(GulliXPDB.list[3], -3)
-    eq(GulliXPDB.nested.x.y, false)
-    eq(GulliXPCharDB.point[3], -120)
+    eq(GulliXPDB.text, 'a "b" | c\\n', "quotes, pipes and backslashes survive")
+    eq(GulliMerchantDB.prefs.sell, false, "a setting inside a table")
+    eq(GulliMerchantDB.junk[6948], true)
+    eq(GulliMerchantDB.junk[2.5], -3)
+    eq(GulliMerchantDB.history[1].at, 1, "data stays as it was")
     eq(GulliToolkitDB.protected[6948], true)
+    eq(GulliToolkitDB.pendingImport, nil, "all laid in")
+
+    -- a table whose addon has not loaded yet waits for it
+    GulliXPDB = nil
+    ns.Import(line)
+    ns.ApplyImport()
+    assert(GulliToolkitDB.pendingImport, "XP's part still waits")
+    GulliXPDB = {}
+    ns.ApplyImport()
+    eq(GulliXPDB.alpha, 80)
+    eq(GulliToolkitDB.pendingImport, nil)
+
+    -- types, unknown keys, numbers and limits
+    GulliToolkitDB.pendingImport = nil
+    eq(ns.Import('GULLI2:{"GulliXPDB"={"alpha"="big";"bar"=T;"spy"=1;};}'), 1)
+    local list = GulliToolkitDB.pendingImport.list
+    eq(#list, 1, "a wrong type and an unknown key are dropped")
+    eq(list[1].key, "bar")
+    eq(ns.Import('GULLI2:{"GulliXPDB"={"alpha"=1e999;};}'), nil, "inf is refused")
+    eq(ns.Import('GULLI2:{"GulliXPDB"={"alpha"=-1e999;};}'), nil, "-inf is refused")
+    local n, why = ns.Import("GULLI2:" .. string.rep("x", 1024 * 1024))
+    eq(n, nil); eq(why, "big", "a line of 1 MB is refused with its own reason")
+    local nodes = { "GULLI2:{" }
+    for i = 1, 60000 do nodes[#nodes + 1] = i .. "=T;" end
+    nodes[#nodes + 1] = "}"
+    eq(ns.Import(table.concat(nodes)), nil, "too many values")
+    eq(ns.Import('GULLI2:{"GulliX"={"a"="' .. string.rep("y", 5000) .. '";};}'), nil, "a text too long")
+    eq(ns.Import('GULLI2:{"GulliEvilDB"={"a"=1;};}'), 0, "a table no module names is not set")
+    eq(GulliEvilDB, nil)
+
+    -- an old GULLI1 line held whole tables: only the settings come through
+    GulliToolkitDB.pendingImport = nil
+    eq(ns.Import('GULLI1:{"GulliMerchantDB"={"junk"={7=T;};"markets"={"x"=1;};};}'), 1)
+    GulliMerchantDB = { history = {} }
+    ns.ApplyImport()
+    eq(GulliMerchantDB.junk[7], true)
+    eq(GulliMerchantDB.markets, nil, "the old line's data stays out")
+
     eq(ns.Import("hello"), nil)
-    eq(ns.Import("GULLI1:{\"a\"=os.exit();}"), nil, "never runs code")
-    eq(ns.Import("GULLI1:{\"a\"=1;"), nil, "broken text")
-    eq(ns.Import('GULLI1:{"print"={};"GulliX"={};}'), 0, "only Gulli...DB names are set")
+    eq(ns.Import("GULLI2:{\"a\"=os.exit();}"), nil, "never runs code")
+    eq(ns.Import("GULLI2:{\"a\"=1;"), nil, "broken text")
     eq(print ~= nil and type(print), "function")
 end)
 
@@ -1147,6 +1205,79 @@ test("every module gives its window to the hub, in a size the hub has room for",
             assert(all:find("function ns.Window", 1, true), name .. ": no ns.Window")
             assert(all:find("S.NARROW_W", 1, true) or all:find("S.WIDE_W", 1, true),
                 name .. ": the window is not S.NARROW_W or S.WIDE_W wide")
+        end
+    end
+    p:close()
+    assert(n > 0, "found the modules")
+end)
+
+test("the game layer: secret values, combat, money, and every module loads it first", function()
+    Fake({ addons = {} })
+    local ns = Load()
+    local G = ns.Game
+    assert(G and ns.Skin.Secret == G.Secret, "the layer, also as S.<Name>")
+    local secretBox = {}
+    issecretvalue = function(v) return v == secretBox end
+    eq(G.Secret(secretBox), true); eq(G.Secret("Bob"), false); eq(G.Secret(nil), false)
+    eq(G.Readable("Bob"), true); eq(G.Readable(secretBox), false); eq(G.Readable(nil), false)
+    eq(G.Plain(secretBox), nil); eq(G.Plain(5), 5)
+    issecretvalue = nil
+    eq(G.Secret("Bob"), false, "a client without secret values")
+    InCombatLockdown = function() return true end
+    eq(G.InCombat(), true)
+    InCombatLockdown = nil
+    eq(G.InCombat(), false)
+    local coins = GetCoinTextureString
+    GetCoinTextureString = nil
+    eq(G.ChatMoney(12345), "1g 23s", "no copper from 1 gold up")
+    eq(G.ChatMoney(2345), "23s 45c")
+    eq(G.ChatMoney(0), "0c")
+    eq(G.ChatMoney(-12345), "-1g 23s", "a loss with a minus")
+    GetCoinTextureString = coins
+    local money = GetMoney
+    GetMoney = nil
+    eq(G.PlayerMoney(), 0)
+    GetMoney = money
+    -- every folder carries the same Game.lua as the first file of its TOC
+    local orig = io.open("Gulli-Toolkit/Game.lua"):read("*a")
+    local p = io.popen("ls -d Gulli-*/")
+    for dir in p:lines() do
+        local name = dir:gsub("/$", "")
+        local fh = io.open(name .. "/Game.lua")
+        assert(fh, name .. ": no Game.lua (tools/skin/sync.sh)")
+        eq(fh:read("*a"), orig, name .. ": Game.lua differs (tools/skin/sync.sh)"); fh:close()
+        for line in io.lines(name .. "/" .. name .. ".toc") do
+            line = line:gsub("\r", "")
+            if line:match("%S") and not line:match("^#") then
+                eq(line, "Game.lua", name .. ": Game.lua is the first file of the TOC")
+                break
+            end
+        end
+    end
+    p:close()
+end)
+
+test("every module names the settings Export takes, only from its own saved variables", function()
+    local p = io.popen("ls -d Gulli-*/")
+    local n = 0
+    for dir in p:lines() do
+        local name = dir:gsub("/$", "")
+        if name ~= "Gulli-Toolkit" then
+            n = n + 1
+            local all = ""
+            for _, f in ipairs({ "Core.lua", "UI.lua" }) do
+                local fh = io.open(name .. "/" .. f)
+                if fh then all = all .. fh:read("*a"); fh:close() end
+            end
+            local spec = all:match("export = function%(%) return (%b{}) end")
+            assert(spec, name .. ": Register has no export")
+            local toc = io.open(name .. "/" .. name .. ".toc"):read("*a")
+            for db in spec:gmatch('db = "([%w_]+)"') do
+                assert(toc:find(db, 1, true), name .. ": exports " .. db .. ", which its TOC does not save")
+            end
+            for _, data in ipairs({ '"history"', '"markets"', '"chars"', '"log"', '"session"', '"lots"' }) do
+                assert(not spec:find(data, 1, true), name .. ": exports data " .. data)
+            end
         end
     end
     p:close()
@@ -1758,6 +1889,19 @@ test("Ready: repairs, bags, food and drink apart, the hearthstone and class supp
     eq(by.REPAIR.label, ns.L.RD_L_REPAIR, "a short name beside the bar")
     assert(by.HEARTH.frac > 0.16 and by.HEARTH.frac < 0.17, "the hearthstone's bar fills as the cooldown runs out")
     eq(by.HEARTH.mark, nil)
+    -- in a fight the game may hide the cooldown: no error, the row read last stays
+    local SECRET = {}
+    local getCd = C_Container.GetItemCooldown
+    C_Container.GetItemCooldown = function() return SECRET, SECRET end
+    issecretvalue = function(v) return v == SECRET end
+    by = {}
+    for _, c in ipairs(ns.Readiness()) do by[c.key] = c end
+    eq(by.HEARTH and by.HEARTH.text, "Hearthstone in 25 min", "a hidden cooldown keeps the row read last")
+    ns.lastHearth = nil
+    by = {}
+    for _, c in ipairs(ns.Readiness()) do by[c.key] = c end
+    eq(by.HEARTH, nil, "a hidden cooldown never read before shows no row")
+    C_Container.GetItemCooldown, issecretvalue = getCd, nil
     eq(by.REAGENT.ok, false, "a priest of 50 has no candles")
     -- Legacy's Reagent Economy: the priest needs no candles, and the switch is per character
     ns.SetReagentEconomy(true)
@@ -2053,6 +2197,20 @@ test("a small module gets its own minimap button only when the player pins it", 
     eq(GulliToolkitDB.pins.QuestCleaner, 225 - step, "it starts beside the hub's button")
     b:GetScript("OnClick")(b, "LeftButton")
     eq(opened, 1, "a click opens the module")
+    -- a right click is the module's own short action when it gives one, else it opens too
+    b:GetScript("OnClick")(b, "RightButton")
+    eq(opened, 2, "without alt a right click opens the module")
+    local alts = 0
+    b.row.info.alt = { text = "show the tracker", run = function() alts = alts + 1 end }
+    b:GetScript("OnClick")(b, "RightButton")
+    eq(alts, 1, "a right click runs the module's alt")
+    eq(opened, 2, "and does not open it")
+    local withAlt = ns.PinTip(b.row)
+    local seen
+    for _, l in ipairs(withAlt) do if l.text and l.text:find("show the tracker", 1, true) then seen = true end end
+    assert(seen, "the tooltip names the right click")
+    b.row.info.alt = nil
+    opened = 1
     local tip = ns.PinTip(b.row)
     eq(tip[1].title, b.row.title)
     eq(tip[2].text, "4 grey quests", "the tooltip has the module's line of the home page")
@@ -3383,6 +3541,418 @@ test("compact settings: a card of sections keeps the long name and the descripti
     eq(grid.cells[3].opt.tip, "A hint for the section")
     a:GetScript("OnClick")(a)
     eq(db.a, false)
+end)
+
+test("after the fight: an action waits for the fight's end, the last wish of a key wins, an error stops nothing", function()
+    Fake { addons = {} }
+    local ns = Load()
+    local S = ns.Skin
+    local fight, ran = false, {}
+    InCombatLockdown = function() return fight end
+    eq(S.AfterCombat("a", function() ran[#ran + 1] = "a0" end), true, "out of combat it runs at once")
+    eq(ran[1], "a0")
+    fight = true
+    eq(S.AfterCombat("a", function() ran[#ran + 1] = "a1" end), false)
+    S.AfterCombat("b", function() error("broken") end)
+    S.AfterCombat("a", function() ran[#ran + 1] = "a2" end)
+    S.AfterCombat("c", function() ran[#ran + 1] = "c" end)
+    eq(S.CombatWaits("a"), true)
+    local errors = {}
+    geterrorhandler = function() return function(e) errors[#errors + 1] = e end end
+    local function regen()
+        for _, f in ipairs(W.frames) do
+            local h = rawget(f, "_OnEvent")
+            if h then h(f, "PLAYER_REGEN_ENABLED") end
+        end
+    end
+    regen()
+    eq(#ran, 1, "nothing runs while the fight goes on")
+    fight = false
+    regen()
+    eq(table.concat(ran, ","), "a0,a2,c", "the last wish of a key, in order")
+    eq(#errors, 1, "the broken action is reported once")
+    eq(S.CombatWaits("a"), false)
+    regen()
+    eq(#ran, 3, "each runs once")
+    geterrorhandler, InCombatLockdown = nil, nil
+end)
+
+test("the fake clients refuse a change to a secure frame, its anchor or its parent in a fight", function()
+    Fake { addons = {} }
+    local fight = false
+    InCombatLockdown = function() return fight end
+    local parent = CreateFrame("Frame", "P", UIParent)
+    local anchor = CreateFrame("Frame", "A", UIParent)
+    local b = CreateFrame("Button", "B", parent, "SecureActionButtonTemplate")
+    b:SetPoint("LEFT", anchor, "RIGHT", 0, 0)
+    fight = true
+    for _, call in ipairs({ function() b:SetAttribute("type", "macro") end, function() b:Show() end,
+                            function() anchor:SetWidth(10) end, function() parent:Hide() end }) do
+        eq(pcall(call), false, "refused")
+    end
+    eq(#W.blocked, 4)
+    eq(pcall(function() anchor:Show() end), true, "an anchor may show")
+    eq(W.SecureRun(function() b:SetAttribute("type", "spell"); return 1 end), 1, "secure code may")
+    fight = false
+    b:SetAttribute("type", "macro")
+    InCombatLockdown = nil
+end)
+
+-- Skin copies (audit B1, B8, C3) ---------------------------------------------------------------
+
+local SKIN_TEXT = io.open("Gulli-Toolkit/Skin.lua"):read("*a")
+local SKIN_V = tonumber(SKIN_TEXT:match("\nlocal SKIN_V = (%d+)"))
+-- Loads Skin.lua as the copy of `folder`; `v` stands in for its version (an older or newer copy).
+local function loadSkin(folder, v)
+    local text = SKIN_TEXT
+    if v then text = text:gsub("\nlocal SKIN_V = %d+", "\nlocal SKIN_V = " .. v, 1) end
+    local ns = {}
+    assert(loadstring(text, "@" .. folder .. "/Skin.lua"))(folder, ns)
+    return ns.Skin
+end
+
+test("the skin has a stamped version", function()
+    assert(SKIN_V and SKIN_V > 202612000000, "sync.sh stamped the version")
+    Fake({})
+    eq(loadSkin("Gulli-A").VERSION, SKIN_V)
+end)
+
+test("a loaded skin leaves no frame ticking: lines snap on scale changes, not on a timer", function()
+    Fake({})
+    GulliHUD = nil
+    local before = #W.frames
+    loadSkin("Gulli-A")
+    loadSkin("Gulli-B")
+    for i = before + 1, #W.frames do
+        eq(rawget(W.frames[i], "_OnUpdate"), nil, "frame " .. i .. " has no OnUpdate")
+    end
+end)
+
+test("copies of one skin version share Media, fonts and one font watcher", function()
+    Fake({})
+    GulliHUD = nil
+    local a = loadSkin("Gulli-A")
+    local b = loadSkin("Gulli-B")
+    assert(b.DOT_MARK:find("AddOns\\Gulli-A\\Media", 1, true), "the second copy takes the first one's Media")
+    eq(b.FontFile("body", "roman"), a.FontFile("body", "roman"), "and its font files")
+    assert(a.FontFile("body", "roman"):find("Gulli-A", 1, true))
+    local la = a.FontState()
+    local lb = b.FontState()
+    eq(la, lb, "one font state for both")
+    eq(#GulliHUD.fontWatch[SKIN_V].redress, 2, "the one watcher tells both copies")
+    -- another version keeps its own folder and state
+    local c = loadSkin("Gulli-C", SKIN_V - 1)
+    assert(c.DOT_MARK:find("AddOns\\Gulli-C\\Media", 1, true), "an older copy keeps its own Media")
+    assert(c.FontState() ~= la, "and its own font state")
+end)
+
+test("a refused font file is asked again by one watcher for every copy", function()
+    Fake({})
+    GulliHUD = nil
+    local ok = false
+    local oldCF = CreateFrame
+    local timers = {}
+    C_Timer = C_Timer or {}
+    local oldAfter = C_Timer.After
+    C_Timer.After = function(_, fn) timers[#timers + 1] = fn end
+    CreateFrame = function(...)
+        local f = oldCF(...)
+        rawset(f, "CreateFontString", function()
+            local fs = stubText()
+            fs.SetFont = function(_, file) if file:find("FiraSans") then return ok end return true end
+            return fs
+        end)
+        return f
+    end
+    local a = loadSkin("Gulli-A")
+    local b = loadSkin("Gulli-B")
+    eq(a.CanLoadFont(a.FontFile("body", "roman"):gsub("FRIZQT__", "x")), true)
+    local file = "Interface\\AddOns\\Gulli-A\\Media\\Fonts\\FiraSans-Medium.ttf"
+    eq(a.CanLoadFont(file), false, "refused at first")
+    eq(b.CanLoadFont(file), false, "the other copy knows it waits")
+    eq(#timers, 1, "one watcher, not one per copy")
+    ok = true
+    timers[1]()
+    eq(a.CanLoadFont(file), true, "taken once the client reads it")
+    eq(b.CanLoadFont(file), true)
+    CreateFrame, C_Timer.After = oldCF, oldAfter
+end)
+
+test("a scale change snaps the lines of every copy's boxes, hidden ones too, and only when it changed", function()
+    Fake({})
+    GulliHUD = nil
+    local a = loadSkin("Gulli-A")
+    local b = loadSkin("Gulli-B")
+    local oldPU = PixelUtil
+    PixelUtil = { GetNearestPixelSize = function(u, k) return 1 / k end }
+    local scale = 1
+    local function box(S)
+        local f = { GetEffectiveScale = function() return scale end, IsVisible = function() return false end }
+        function f:CreateTexture()
+            local t = {}
+            for _, m in ipairs({ "SetTexture", "SetVertexColor", "SetPoint", "SetAllPoints", "SetTexCoord", "SetColorTexture" }) do t[m] = function() end end
+            function t:SetWidth(v) self.w = v end; function t:SetHeight(v) self.h = v end
+            function t:SetSize(x, y) self.w, self.h = x, y end
+            return t
+        end
+        S.Box(f)
+        return f
+    end
+    local fa, fb = box(a), box(b)
+    scale = 2
+    local w = { GetScale = function(self) return self.k or 1 end, SetScale = function(self, k) self.k = k end }
+    a.ApplyScale(w, 2)
+    for _, f in ipairs({ fa, fb }) do
+        local h = f.hair[1]
+        eq(h[2] == "v" and h[1].w or h[1].h, 0.5, "one pixel at the new scale, hidden and of the other copy too")
+    end
+    scale = 3
+    a.ApplyScale(w, 2)
+    local h = fa.hair[1]
+    eq(h[2] == "v" and h[1].w or h[1].h, 0.5, "the same scale snaps nothing")
+    PixelUtil = oldPU
+end)
+
+test("the newest skin lays out the notices; entries of any copy are read with care", function()
+    Fake({})
+    GulliHUD = nil
+    loadSkin("Gulli-New", SKIN_V + 1)
+    local newest = GulliHUD.restack
+    local old = loadSkin("Gulli-Old", SKIN_V)
+    eq(GulliHUD.restack, newest, "an older copy loaded later leaves the layout to the newest")
+    eq(GulliHUD.restackV, SKIN_V + 1)
+    GulliHUD.toasts[#GulliHUD.toasts + 1] = "junk"
+    GulliHUD.toastAt = 5
+    old.RestackToasts()
+    eq(#GulliHUD.toasts, 0, "a stray entry is dropped, not an error")
+    -- movers and minimap places of other copies
+    GulliHUD.movers = { "junk", { selected = true } }
+    GulliHUD.touched = { [{}] = "x" }
+    old.SelectMover(nil)
+    old.MoversRestore()
+    local angle = old.AloneAngle({ "junk", { angle = "x" }, { angle = 200 } }, 1)
+    assert(angle ~= 200, "a place of another copy still counts, a broken one is skipped")
+end)
+
+test("the tooltip block sorts its providers when one comes, not on each show", function()
+    Fake({})
+    GulliHUD = nil
+    local S = loadSkin("Gulli-A")
+    S.TipProvider("item", "Zeta", function() return { { left = "z" } } end)
+    S.TipProvider("item", "Tooltip", function() return { { left = "t" } } end)
+    local sorts, oldSort = 0, table.sort
+    table.sort = function(...) sorts = sorts + 1; return oldSort(...) end
+    local first = S.TipCollect("item", 1)
+    for _ = 1, 200 do S.TipCollect("item", 1) end
+    eq(sorts, 1, "sorted once")
+    eq(first[1].left, "t"); eq(first[2].left, "z")
+    -- an older copy of the skin writes the table itself
+    GulliHUD.tip.fns.item.Attune = function() return { { left = "a" } } end
+    local again = S.TipCollect("item", 1)
+    table.sort = oldSort
+    eq(sorts, 2, "a provider added by an older copy sorts again")
+    eq(#again, 3); eq(again[2].left, "a", "Attune by S.TIP_ORDER, before modules it does not name")
+    -- what the block itself leaves, beside the providers' own lines (it was about 0.9 KB a show)
+    local function garbage(fn)
+        collectgarbage("collect")
+        local was = collectgarbage("count")
+        collectgarbage("stop")
+        for _ = 1, 1000 do fn() end
+        local grew = collectgarbage("count") - was
+        collectgarbage("restart")
+        return grew
+    end
+    local fns = GulliHUD.tip.fns.item
+    local own = garbage(function() fns.Zeta(); fns.Tooltip(); fns.Attune() end)
+    local all = garbage(function() S.TipCollect("item", 1) end)
+    assert(all - own < 250, "1000 shows leave little garbage of the block's own, got " .. (all - own) .. " KB")
+end)
+
+test("addon messages: only the group (and the guild when asked), plain text, never a secret", function()
+    Fake { addons = {} }
+    local ns = Load()
+    local S = ns.Skin
+    local party = { "Ann", "Bullet" }
+    UnitExists = function(u) return party[tonumber(u:match("party(%d)") or 0)] ~= nil end
+    UnitName = function(u) if u == "player" then return "Tester" end return party[tonumber(u:match("party(%d)") or 0)] end
+    IsInRaid = function() return false end
+    IsInGuild = function() return true end
+    GetNumGuildMembers = function() return 1 end
+    GetGuildRosterInfo = function() return "Gil-Realm" end
+    eq(S.CommAccept("x", "PARTY", "Ann-Realm"), true)
+    eq(S.CommAccept("x", "PARTY", "Bullet Rainy-Realm"), true, "a surname")
+    eq(S.CommAccept("x", "PARTY", "Eve-Realm"), false, "not in the group")
+    eq(S.CommAccept("x", "WHISPER", "Eve"), false)
+    eq(S.CommAccept("x", "WHISPER", "Ann"), true)
+    eq(S.CommAccept("x", "GUILD", "Gil-Realm"), false, "guild only when asked")
+    eq(S.CommAccept("x", "GUILD", "Gil-Realm", { guild = true }), true)
+    eq(S.CommAccept("x", "WHISPER", "Gil-Realm", { guild = true }), true)
+    eq(S.CommAccept(string.rep("x", 300), "PARTY", "Ann"), false, "too long")
+    issecretvalue = function(v) return v == "SECRET" end
+    eq(S.CommAccept("SECRET", "PARTY", "Ann"), false)
+    eq(S.Plain("SECRET"), "")
+    issecretvalue = nil
+    eq(S.Plain("a|Tb\nc"), "a||Tb c")
+    eq(S.Plain("\208\159\208\176", 3), "\208\159", "cut on a whole character")
+    local told = 0
+    local on = ns.OnVersions
+    ns.OnVersions = function() told = told + 1 end
+    for _, f in ipairs(W.frames) do
+        local h = rawget(f, "_OnEvent")
+        if h then
+            h(f, "CHAT_MSG_ADDON", ns.VERSION_PREFIX, "V|Core=99.0.0", "WHISPER", "Eve-Realm")
+            h(f, "CHAT_MSG_ADDON", ns.VERSION_PREFIX, "V|Core=99.0.0", "PARTY", "Ann-Realm")
+        end
+    end
+    eq(told, 1, "a newer version is told only by a member of the group")
+    ns.OnVersions = on
+    UnitExists, UnitName, IsInRaid, IsInGuild, GetNumGuildMembers, GetGuildRosterInfo = nil, nil, nil, nil, nil, nil
+end)
+
+test("S.Char keys a character by its GUID; S.CharMove moves old name keys once (audit A2)", function()
+    Fake({})
+    local S = Load().Skin
+    local saved = {}
+    UnitName = function() return "Bullet", "Rainy" end
+    Constants = { CharacterNameSeparatorConsts = { CHARACTERNAME_SURNAME_SEPARATOR = " " } }
+    GetRealmName = function() return "Realm One" end
+    UnitClass = function() return "Mage", "MAGE" end
+    local c = S.Char(saved)
+    eq(c.key, W.GUID)
+    eq(c.full, "Bullet Rainy")
+    eq(saved.realm, "Realm One")
+    GetRealmName = function() return "" end
+    eq(S.Char(saved).realm, "Realm One", "an empty realm takes the last one seen")
+    eq(S.Char(saved).key, W.GUID, "and the key stays")
+    GetRealmName = function() return "Realm One" end
+    local map = { ["Bullet-Realm One"] = { class = "MAGE", n = 1 }, ["Bullet-?"] = { n = 2 },
+                  ["Bullet Storm-Realm One"] = { n = 3 }, ["Other-Realm One"] = { n = 4 } }
+    eq(S.CharMove(map, c), 2)
+    eq(map[W.GUID].n, 1)
+    eq(map["Bullet-?"], nil)
+    eq(map["Bullet Storm-Realm One"].n, 3, "another surname stays")
+    eq(map["Other-Realm One"].n, 4)
+    eq(S.CharMove(map, c), 0, "nothing moves twice")
+    map = { ["Bullet-Realm One"] = { class = "WARRIOR" } }
+    eq(S.CharMove(map, c), 0, "another class stays")
+end)
+
+test("game strings: one reader of the game's format strings for every module", function()
+    Fake { addons = {} }
+    local S = Load().Skin
+    local who, item = S.FormatMatch("%s won: %s", "Bob won: [Sword] (x)")
+    eq(who, "Bob"); eq(item, "[Sword] (x)")
+    -- numbered arguments come back in argument order
+    who, item = S.FormatMatch("%2$s получает %1$s", "Вася получает [Меч]")
+    eq(who, "[Меч]", "argument 1 is the item"); eq(item, "Вася")
+    -- a plural form is any one word, the number stays a capture
+    local mob, xp = S.FormatMatch("%s погибает, вы получаете %d |4очко:очка:очков; опыта.",
+                                  "Кабан погибает, вы получаете 45 очков опыта.")
+    eq(mob, "Кабан"); eq(tonumber(xp), 45)
+    eq(S.FormatMatch("%s погибает, вы получаете %d |4очко:очка:очков; опыта.", "Вы получаете 45 опыта."), nil)
+    -- `start`: a bonus the game adds at the end still matches
+    local _, gain = S.FormatMatch("%s dies, you gain %d experience.", "Boar dies, you gain 120 experience. (+60 exp Rested bonus)", true)
+    eq(tonumber(gain), 120)
+    eq(S.FormatMatch("%s dies, you gain %d experience.", "Boar dies, you gain 120 experience. (+60)"), nil, "without it the whole line")
+    -- |1 choice, escapes and a literal %%
+    eq(tonumber((S.FormatMatch("%d |1Slot;Slots; %s (%%)", "16 Slots Bag (%)"))), 16)
+    eq(S.FormatMatch("You receive loot: %sx%d.", "You receive loot: [Ore]x3."), "[Ore]")
+    eq(select(2, S.FormatMatch("You receive loot: %sx%d.", "You receive loot: [Ore]x3.")), "3")
+    -- the pattern is kept, and odd input is nil, never an error
+    local p1 = S.FormatPattern("%s has been reset.")
+    eq(S.FormatPattern("%s has been reset."), p1)
+    eq(S.FormatPattern(nil), nil); eq(S.FormatMatch("%s", nil), nil); eq(S.FormatMatch(nil, "x"), nil)
+    issecretvalue = function(v) return v == "secret" end
+    eq(S.FormatMatch("%s", "secret"), nil, "a secret line is left alone")
+    issecretvalue = nil
+end)
+
+test("saved variables: broken values take their defaults, a broken start stops only its module", function()
+    Fake({ addons = { { name = "Gulli-Toolkit", enabled = true, loaded = true,
+        meta = { SavedVariables = "GulliToolkitDB", SavedVariablesPerCharacter = "GulliToolkitCharDB" } } } })
+    GulliToolkitDB, GulliToolkitCharDB = 5, "x"
+    local ns = Load()
+    eq(type(GulliToolkitDB), "table", "a root that is no table starts anew")
+    eq(type(GulliToolkitCharDB) ~= "string", true, "a per-character root that is no table is dropped")
+    eq(#W.handled, 0, "and the start does not fail")
+    local S = ns.Skin
+    local list = { 1 }
+    local db = { a = 5, b = "x", c = {}, d = 0 / 0, e = true, g = 1 / 0 }
+    S.Fill(db, { a = {}, b = 1, c = 2, d = 3, e = false, f = { list = list }, g = 4, h = "auto" })
+    eq(type(db.a), "table", "a value where a table belongs")
+    eq(db.b, "x", "another kind of value stays (special values such as auto)")
+    eq(db.c, 2, "a table where a value belongs")
+    eq(db.d, 3, "NaN")
+    eq(db.g, 4, "infinity")
+    eq(db.e, true, "a false default takes any value")
+    eq(db.h, "auto")
+    eq(db.f.list[1], 1); eq(db.f.list ~= list, true, "a table default is copied")
+    -- a module whose start fails stops alone, with one error in the log
+    local frame = CreateFrame("Frame")
+    local heard = 0
+    frame:SetScript("OnEvent", function(_, event, name)
+        heard = heard + 1
+        if name == "Gulli-Test" then error("broken start") end
+    end)
+    local m = { events = frame }
+    assert(loadfile("Gulli-Toolkit/Skin.lua"))("Gulli-Test", m)
+    local run = frame:GetScript("OnEvent")
+    run(frame, "ADDON_LOADED", "Gulli-Other")
+    eq(heard, 1, "another addon's load passes through")
+    run(frame, "ADDON_LOADED", "Gulli-Test")
+    eq(m.broken, true)
+    eq(#W.handled, 1, "one error")
+    eq(tostring(W.handled[1]):find("broken start", 1, true) ~= nil, true)
+    run(frame, "BAG_UPDATE_DELAYED")
+    eq(heard, 2, "a broken module hears nothing more")
+    eq(#W.handled, 1)
+end)
+
+test("bags: one reading for every copy of the skin, the reagent bag in it, listeners after the reading", function()
+    Fake { addons = {} }
+    local ns = Load()
+    local S = ns.Skin
+    -- a second module with its own copy of the skin
+    local other = {}
+    assert(loadfile("Gulli-Toolkit/Skin.lua"))("Gulli-Other", other)
+    local bags = { [0] = { { 100, 3 } }, [5] = { { 200, 20 }, { 100, 2 } } }
+    local walks = 0
+    NUM_TOTAL_EQUIPPED_BAG_SLOTS = 5
+    C_Container = {
+        GetContainerNumSlots = function(b) if b == 0 then walks = walks + 1 end return bags[b] and 4 or 0 end,
+        GetContainerItemInfo = function(b, s)
+            local e = bags[b] and bags[b][s]
+            return e and { itemID = e[1], stackCount = e[2] } or nil
+        end,
+        GetContainerNumFreeSlots = function(b)
+            if not bags[b] then return 0, 0 end
+            return 4 - #bags[b], b == 5 and 1024 or 0
+        end,
+    }
+    local seen = {}
+    S.OnBags("A", function() seen[#seen + 1] = "A" .. S.BagCount(100) end)
+    other.Skin.OnBags("B", function() seen[#seen + 1] = "B" .. other.Skin.BagCount(100) end)
+    eq(S.BagCount(100), 5, "the reagent bag counts")
+    eq(S.BagCount(200), 20)
+    eq(S.BagFree(), 3, "plain bags only")
+    eq(other.Skin.Bags().free[1024], 2)
+    eq(walks, 1, "read once for both copies")
+    eq(#S.Bags().slots, 3)
+    -- a bag change: both copies hear it, the bags are walked once and both see the new count
+    bags[0][1][2] = 10
+    fire("BAG_UPDATE_DELAYED")
+    eq(table.concat(seen, ","), "A12,B12")
+    eq(walks, 2, "one walk for the change")
+    -- the same copy hearing it again is a new change
+    bags[0][1][2] = 1
+    fire("BAG_UPDATE_DELAYED")
+    eq(seen[3], "A3")
+    eq(walks, 3)
+    -- a forced read sees what changed without an event
+    bags[0][1][2] = 4
+    eq(S.BagCount(100), 3, "kept until an event")
+    eq(S.Bags(true).count[100], 6)
+    C_Container, NUM_TOTAL_EQUIPPED_BAG_SLOTS = nil, nil
 end)
 
 io.write(string.format("%d/%d passed\n", count - failed, count))

@@ -2690,7 +2690,7 @@ test("where am I: on our own drawing of Lower Blackrock Spire the arrow stands a
     local at = { box[3] - 0.6093 * (box[3] - box[2]), box[5] - 0.5758 * (box[5] - box[4]), 100 }
     inside(ns, box[1], { 0, 0, 0 }, { direct = { at[1], at[2] }, facing = 0 })
     assert(ns.CanLocate(view), "our own floors can show the arrow")
-    eq(ns.LocateFloor(view), nil, "their levels lie over each other, so the place names no floor")
+    eq(ns.LocateFloor(view), 5, "their levels lie over each other, so the floor whose way is nearest wins")
     local v = view[5]
     local boss
     for _, s in ipairs(v.stops) do if s.npc == 9568 then boss = s end end
@@ -2698,6 +2698,148 @@ test("where am I: on our own drawing of Lower Blackrock Spire the arrow stands a
     assert(u and math.abs(u - boss.x) < 0.06 and math.abs(w - boss.y) < 0.06,
         ("near the boss: %s, %s against %s, %s"):format(tostring(u), tostring(w), boss.x, boss.y))
     assert(math.abs(face) < 0.3, "north is up on the drawing too")
+end)
+
+test("where am I: on our own drawings every boss's place opens the map on that boss's floor", function()
+    Fake({})
+    local ns = Load()
+    local miss, n = {}, 0
+    for key, m in pairs(ns.Data.map) do
+        if m.geo then
+            local view = ns.MapView(key, {})
+            for f, v in ipairs(view) do
+                local g = v.geo
+                for _, s in ipairs(g and v.stops or {}) do
+                    -- the world point the drawing puts at this stop
+                    local det = g[2] * g[6] - g[3] * g[5]
+                    local a, b = s.x - g[4], s.y - g[7]
+                    local x, y = (a * g[6] - g[3] * b) / det, (g[2] * b - a * g[5]) / det
+                    inside(ns, g[1], { 0, 0, 0 }, { direct = { x, y } })
+                    n = n + 1
+                    local got = ns.LocateFloor(view)
+                    if got ~= f then miss[#miss + 1] = ("%s %d npc %s: %s"):format(key, f, tostring(s.npc), tostring(got)) end
+                end
+            end
+        end
+    end
+    assert(n > 10, "the drawings have stops")
+    eq(#miss, 0, table.concat(miss, "; "))
+end)
+
+test("where am I: in the Vault of the Ravenian the Scholomance map opens on its floor", function()
+    Fake({})
+    local ns = Load()
+    local view = ns.MapView("SCHOLO", {})
+    local floor, stop
+    for f, v in ipairs(view) do
+        for _, s in ipairs(v.stops) do if s.npc == 10507 then floor, stop = f, s end end
+    end
+    assert(floor and floor > 1, "The Ravenian stands on a lower floor")
+    local g = view[floor].geo
+    local det = g[2] * g[6] - g[3] * g[5]
+    local a, b = stop.x - g[4], stop.y - g[7]
+    inside(ns, g[1], { 0, 0, 0 }, { direct = { (a * g[6] - g[3] * b) / det, (g[2] * b - a * g[5]) / det } })
+    eq(ns.LocateFloor(view), floor, "not the first floor")
+    eq(ns.MapFloor(view), floor)
+end)
+
+test("where am I: the map follows the player from floor to floor, a floor picked by its tab stays", function()
+    Fake({})
+    local ns = Load()
+    journal(ns)
+    ns.Set("arrow", true)
+    local box = ns.Data.pos.floors[250]
+    -- a spot of ForeverDungeonRoutes' rebuilt spire maps (frame of map 250) as a world point
+    local function at(u, w) return { box[3] - w * (box[3] - box[2]), box[5] - u * (box[5] - box[4]) } end
+    inside(ns, 229, { 0, 0, 0 }, { direct = { 78.4, -226 } })
+    ns.NoteWing("UBRS")
+    ns.home, ns.selected = false, "UBRS"
+    ns.Toggle(); ns.ShowTab(5); ns.Refresh()
+    local page = ns.MapPage()
+    eq(page.drawn.key, "UBRS")
+    local function tick(secs) for _ = 1, math.floor(secs / 0.1) do W.now = W.now + 0.1; ns.MapPlaceMe() end end
+    tick(1.5)
+    eq(ns.mapFloor, 1, "at the door: floor 1")
+    -- Rend's arena (Blackrock Stadium)
+    local rend = at(0.4842, 0.2551)
+    UnitPosition = function() return rend[1], rend[2] end
+    local f, sure = ns.LocateFloor(page.drawn.view)
+    eq(f, 3, "Rend's arena is floor 3")
+    assert(sure, "and that is sure")
+    tick(0.5)
+    eq(ns.mapFloor, 1, "not before it held a moment")
+    tick(1)
+    eq(ns.mapFloor, 3, "the map went to floor 3")
+    eq(page.drawn.floor, 3, "and drew it")
+    assert(page.canvas.me:IsShown(), "the arrow shows there")
+    -- the player looks at floor 2 by its tab: it stays, without an arrow
+    ns.MapShowFloor(2); ns.Refresh()
+    tick(2)
+    eq(ns.mapFloor, 2, "a floor picked by its tab stays")
+    assert(not page.canvas.me:IsShown(), "no arrow on a floor the player is not on")
+    -- the Beast's hall: the player's floor changed, the map follows again
+    local beast = at(0.6349, 0.3102)
+    UnitPosition = function() return beast[1], beast[2] end
+    tick(1.5)
+    eq(ns.mapFloor, 4, "the Beast's floor")
+end)
+
+test("where am I: where two drawn floors lie over each other, the height learned on each tells them apart", function()
+    Fake({})
+    local ns = Load()
+    local view = ns.MapView("SCHOLO", {})
+    local floor, stop
+    for f, v in ipairs(view) do
+        for _, s in ipairs(v.stops) do if s.npc == 10504 then floor, stop = f, s end end
+    end
+    eq(floor, 4, "Lord Alexi Barov's hall is floor 4")
+    local g = view[floor].geo
+    local det = g[2] * g[6] - g[3] * g[5]
+    local a, b = stop.x - g[4], stop.y - g[7]
+    local x, y = (a * g[6] - g[3] * b) / det, (g[2] * b - a * g[5]) / det
+    inside(ns, g[1], { 0, 0, 0 }, { direct = { x, y } })
+    UnitPosition = function() return x, y, 82 end
+    local f, sure = ns.LocateFloor(view, "SCHOLO")
+    eq(f, 4)
+    assert(not sure, "floor 3's way runs over the same spot: not sure without heights")
+    -- heights seen where each floor was sure
+    ns.NoteFloorZ("SCHOLO", 3, 95); ns.NoteFloorZ("SCHOLO", 3, 99)
+    ns.NoteFloorZ("SCHOLO", 4, 80); ns.NoteFloorZ("SCHOLO", 4, 84)
+    f, sure = ns.LocateFloor(view, "SCHOLO")
+    eq(f, 4); assert(sure, "the height says floor 4")
+    UnitPosition = function() return x, y, 97 end
+    f, sure = ns.LocateFloor(view, "SCHOLO")
+    eq(f, 3); assert(sure, "the height says floor 3")
+    UnitPosition = function() return x, y, 90 end
+    f, sure = ns.LocateFloor(view, "SCHOLO")
+    assert(not sure, "a height between the two tells nothing")
+end)
+
+test("where am I: at the door of Upper Blackrock Spire the map opens on floor 1 at its way in", function()
+    Fake({})
+    local ns = Load()
+    local view = ns.MapView("UBRS", {})
+    -- where the instance puts a player who comes in (map 229)
+    inside(ns, 229, { 0, 0, 0 }, { direct = { 78.4, -226 } })
+    eq(ns.LocateFloor(view), 1, "the first floor, not the second one over it")
+    eq(ns.MapFloor(view), 1)
+    local u, w = ns.GeoToFloor(view[1].geo, 78.4, -226)
+    local s = view[1].start
+    local d = math.sqrt(((u - s[1]) * 1503) ^ 2 + ((w - s[2]) * 1002) ^ 2)
+    assert(d < 60, ("the arrow stands at the drawn way in, %d pixels off"):format(d))
+    -- along the ways of the first two floors, which lie over each other, each floor stays its own
+    for f = 1, 2 do
+        local g = view[f].geo
+        local det = g[2] * g[6] - g[3] * g[5]
+        for _, sg in ipairs(view[f].segs) do
+            local pts = sg.pts
+            for i = 1, #pts - 3, 2 do
+                local a, b = (pts[i] + pts[i + 2]) / 2 - g[4], (pts[i + 1] + pts[i + 3]) / 2 - g[7]
+                inside(ns, 229, { 0, 0, 0 }, { direct = { (a * g[6] - g[3] * b) / det, (g[2] * b - a * g[5]) / det } })
+                eq(ns.LocateFloor(view), f, "floor " .. f .. " half way along its route")
+            end
+        end
+    end
 end)
 
 test("where am I: where the game gives the position, it is used as is and nothing is tracked", function()
@@ -3005,7 +3147,9 @@ test("the run tracker: coins picked up and experience of one run, zero after a r
     local ns = Load()
     local before = #W.frames
     eq(ns.Get("runTracker"), true, "on at first (owner's decision)")
+    W.instance = "none"
     eq(ns.RunTrackerView(), nil, "nothing before the character is inside")
+    W.instance = "party"
     W.Fire("PLAYER_ENTERING_WORLD", true, false)
     assert(#W.frames > before and ns.RunFrame():IsShown(), "inside a dungeon it shows by itself")
     local function view() return ns.RunTrackerView() end
@@ -3078,6 +3222,68 @@ test("the run tracker: coins picked up and experience of one run, zero after a r
     assert(not ns.RunFrame():IsShown(), "outside a dungeon the tracker hides")
     eq(ns.RunTrackerView(), nil)
     W.guids, GetMoney, UnitXP, UnitXPMax, GetInstanceInfo = nil, nil, nil, nil, nil
+end)
+
+test("the run tracker: the loot's worth from Farm Tracker and today's Reals in the corner", function()
+    local W = Fake({ level = 60, areas = AREAS, instance = "party" })
+    local money = 500
+    GetMoney = function() return money end
+    GetInstanceInfo = function() return "Blackrock Depths", "party", 1, "", 5, 0, false, 230 end
+    GulliFarmTrack = nil
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    local v = ns.RunTrackerView()
+    eq(v.key, "BRD")
+    eq(v.loot, nil, "without Farm Tracker there is no worth")
+    -- today's Reals of the dungeon
+    local all = ns.Reals("BRD")
+    assert(all.total > 0)
+    eq(v.reals.got, 0); eq(v.reals.total, all.total)
+    eq(ns.NoteReal(all.bosses[1].npc), true)
+    eq(ns.RunTrackerView().reals.got, 1, "a looted boss counts")
+    -- Farm Tracker: what it had before the character came in is not the run's
+    local items, asked = { [100] = 5 }, 0
+    GulliFarmTrack = { api = 1,
+        Items = function() local o = {} for k, n in pairs(items) do o[k] = n end return o end,
+        Worth = function(list)
+            asked = asked + 1
+            local t = 0
+            for _, n in pairs(list) do t = t + n * 10 end
+            return t, 0
+        end }
+    eq(ns.RunTrackerView().loot.total, 0, "the first look only notes what was there")
+    items[100], items[200] = 7, 1
+    v = ns.RunTrackerView()
+    eq(v.loot.items, 30, "two more of one and a new one"); eq(v.loot.total, 30)
+    local n = asked
+    ns.RunTrackerView()
+    eq(asked, n, "the worth is not asked again while nothing came")
+    money = 600; W.Fire("PLAYER_MONEY"); W.Fire("CHAT_MSG_MONEY", "x")
+    v = ns.RunTrackerView()
+    eq(v.loot.coins, 100); eq(v.loot.total, 130, "coins and items together")
+    -- Farm Tracker's session started anew: the run keeps what it had
+    items = {}
+    eq(ns.RunTrackerView().loot.items, 30)
+    items[100] = 1
+    eq(ns.RunTrackerView().loot.items, 40)
+    -- the panel draws the tile and the corner
+    ns.RefreshRun(true)
+    local f = ns.RunFrame()
+    assert(f.loot:IsShown() and f.reals:IsShown())
+    -- a reset starts from zero
+    ns.RunStatReset()
+    eq(ns.RunTrackerView().loot.total, 0)
+    -- a broken or older Farm Tracker is no error
+    GulliFarmTrack = { api = 1, Items = function() error("x") end, Worth = function() error("y") end }
+    eq(ns.RunTrackerView().loot, nil)
+    GulliFarmTrack = { api = 1 }
+    eq(ns.RunTrackerView().loot, nil)
+    -- below the top level and in a dungeon without Reals there is no corner
+    W.level = 50
+    eq(ns.RunReals("BRD"), nil)
+    W.level = 60
+    eq(ns.RunReals("DM"), nil)
+    GulliFarmTrack, GetMoney, GetInstanceInfo = nil, nil, nil
 end)
 
 test("the run tracker: circles, the wing by a boss seen, My BiS List's count, switch, combat", function()
@@ -3175,6 +3381,163 @@ test("the run tracker: circles, the wing by a boss seen, My BiS List's count, sw
     ns.MoveRun(false)
     assert(not frame:IsShown())
     GetInstanceInfo = nil
+end)
+
+test("the run tracker: Stratholme's wing by the gate's room, a wing's mob and a kill; it never goes inside", function()
+    local W = Fake({ level = 60, areas = AREAS, instance = "party" })
+    -- the game's name of the instance may be anything: its id tells it
+    GetInstanceInfo = function() return "Stratholme - Main Gate", "party", 1, "", 5, 0, false, 329 end
+    local room = "King's Square"
+    GetSubZoneText = function() return room end
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    local d, how = ns.CurrentDungeon()
+    eq(d.key, "STRATL", "through the main gate: the living side")
+    eq(how, "room", "known by the room, not a guess")
+    assert(not ns.RunTrackerView().guess)
+    ns.RefreshRun(true)
+    local frame = ns.RunFrame()
+    assert(frame:IsShown())
+    -- a moment where the game says "not inside", with no loading screen: the tracker stays
+    W.instance = "none"
+    W.Fire("ZONE_CHANGED_NEW_AREA")
+    W.instance = "party"
+    W.Fire("ZONE_CHANGED")
+    assert(frame:IsShown(), "the tracker never goes while the player is inside")
+    eq(ns.RunTrackerView().key, "STRATL")
+    -- walking on into the undead side
+    room = "Elders' Square"
+    W.Fire("ZONE_CHANGED")
+    eq(ns.CurrentDungeon().key, "STRATL", "a room against the known wing does not take it at once")
+    do
+        local real = time
+        time = function() return real() + ns.ROOM_HOLD + 1 end
+        W.Fire("ZONE_CHANGED")
+        time = real
+    end
+    d, how = ns.CurrentDungeon()
+    eq(d.key, "STRATU", "the room of the other wing")
+    eq(how, "room")
+    assert(frame:IsShown())
+    -- a room no wing owns keeps what was known; a Crimson mob in the target says living
+    room = "Stratholme"
+    W.Fire("ZONE_CHANGED")
+    eq(ns.CurrentDungeon().key, "STRATU")
+    W.guids = { target = "Creature-0-4170-329-55-10418-00001111" }
+    W.Fire("PLAYER_TARGET_CHANGED")
+    d, how = ns.CurrentDungeon()
+    eq(d.key, "STRATL", "a mob only the living side has")
+    eq(how, "seen")
+    -- a kill of an undead boss wins, and its room is learned for this language
+    room = "Some Room"
+    local undead = ns.Data.boss.STRATU[1]
+    ns.NoteRunKill(undead[1])
+    d, how = ns.CurrentDungeon()
+    eq(d.key, "STRATU", "the boss killed last")
+    eq(how, "kill")
+    eq(ns.db.rooms.enUS.Stratholme["some room"], "STRATU", "the room of the kill is learned")
+    -- a newer sign than the kill wins over it: a mob of the living side seen later
+    local real = time
+    time = function() return real() + 60 end
+    W.guids = { mouseover = "Creature-0-4170-329-55-10420-00002222" }
+    W.Fire("UPDATE_MOUSEOVER_UNIT")
+    eq(ns.CurrentDungeon().key, "STRATL", "what was seen after the kill")
+    time = real
+    -- a kill of the other wing in a learned room: the room tells nothing any more
+    ns.NoteRunKill(ns.Data.boss.STRATL[1][1])
+    eq(ns.db.rooms.enUS.Stratholme["some room"], "shared")
+    -- through the service gate after a reload: the room alone
+    ns.db.run = nil
+    ns.seenWing, ns.seenAt, ns.seenHow = nil, nil, nil
+    room = "The Gauntlet"
+    d, how = ns.CurrentDungeon()
+    eq(d.key, "STRATU", "through the service gate: the undead side")
+    eq(how, "room")
+    -- a secret room name is never read
+    local was = issecretvalue
+    issecretvalue = function(v) return v == room end
+    eq(ns.RoomHere(), nil)
+    eq(select(2, ns.CurrentDungeon()), "guess")
+    issecretvalue = was
+    -- leaving through a loading screen ends the visit
+    W.instance = "none"
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    assert(not frame:IsShown(), "outside it hides")
+    eq(ns.RunTrackerView(), nil)
+    -- /gdj run tells what the wing is known by
+    local text = table.concat(ns.RunStatus(), "\n")
+    assert(text:find("dungeon"), "the status names the dungeon and how it is known")
+    GetInstanceInfo, GetSubZoneText = nil, nil
+end)
+
+test("the run tracker: in Blackrock Spire a lower room under an upper bridge never takes the wing from a kill or a mob", function()
+    local W = Fake({ level = 60, areas = AREAS, instance = "raid" })
+    GetInstanceInfo = function() return "Blackrock Spire", "raid", 1, "", 10, 0, false, 229 end
+    local room = "Hordemar City"
+    GetSubZoneText = function() return room end
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    local d, how = ns.CurrentDungeon()
+    eq(d.key, "LBRS", "nothing else known: the room")
+    eq(how, "room")
+    -- a Blackhand Elite in the target: the upper wing, and the room under the bridge keeps quiet
+    W.guids = { target = "Creature-0-4170-229-55-10317-00001111" }
+    W.Fire("PLAYER_TARGET_CHANGED")
+    eq(ns.CurrentDungeon().key, "UBRS", "a mob only the upper wing has")
+    local real = time
+    time = function() return real() + 60 end
+    W.Fire("ZONE_CHANGED")
+    d, how = ns.CurrentDungeon()
+    eq(d.key, "UBRS", "the room under the bridge does not take the wing back")
+    eq(how, "seen")
+    -- after a reload only the kill is known: the room still keeps quiet
+    ns.seenWing, ns.seenAt, ns.seenHow = nil, nil, nil
+    time = real
+    ns.NoteRunKill(ns.Data.boss.UBRS[1][1])
+    ns.seenWing, ns.seenAt, ns.seenHow = nil, nil, nil
+    time = function() return real() + 120 end
+    W.Fire("ZONE_CHANGED_INDOORS")
+    d, how = ns.CurrentDungeon()
+    eq(d.key, "UBRS", "a kill of the upper wing stands over a lower room")
+    eq(how, "kill")
+    -- going down for real: a mob of the lower wing says so
+    W.guids = { target = "Creature-0-4170-229-55-9197-00003333" }
+    W.Fire("PLAYER_TARGET_CHANGED")
+    eq(ns.CurrentDungeon().key, "LBRS", "a mob only the lower wing has")
+    time = real
+    GetInstanceInfo, GetSubZoneText = nil, nil
+end)
+
+test("the run tracker: closed by its cross, it opens again from the journal, the minimap button and the slash", function()
+    local W = Fake({ level = 60, areas = AREAS, instance = "party" })
+    GetInstanceInfo = function() return "Stratholme", "party", 1, "", 5, 0, false, 329 end
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    ns.RefreshRun(true)
+    local f = ns.RunFrame()
+    assert(f:IsShown(), "inside: the tracker shows")
+    f.close:GetScript("OnClick")(f.close)
+    assert(not f:IsShown(), "its cross hides it")
+    eq(ns.ToggleRun(), true, "the toggle shows it again")
+    assert(f:IsShown())
+    eq(ns.ToggleRun(), false, "and puts it away")
+    assert(not f:IsShown())
+    -- the minimap button's right click is the same toggle
+    assert(type(ns.alone.alt) == "table" and ns.alone.alt.text == ns.L.RUN_ALT)
+    ns.alone.alt.run()
+    assert(f:IsShown(), "a right click on the minimap button shows it")
+    SlashCmdList.GULLIDUNGEONPREP("tracker")
+    assert(not f:IsShown(), "/gdj tracker toggles it too")
+    -- switched off in the settings: the toggle turns it on
+    ns.Set("runTracker", false)
+    eq(ns.ToggleRun(), true)
+    eq(ns.Get("runTracker"), true, "the toggle turns the switch on")
+    -- outside a dungeon there is nothing to show
+    W.instance = "none"
+    GetInstanceInfo = function() return "Azeroth", "none", 0, "", 0, 0, false, 0 end
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    eq(ns.ToggleRun(), false, "outside: nothing to show")
+    assert(not f:IsShown())
 end)
 
 test("the run tracker gives the dungeon's rares to Mob Finder once, behind its switch", function()

@@ -5,7 +5,7 @@
 local _, ns = ...
 
 local function data() return ns.Data or {} end
-local function secret(v) return issecretvalue and issecretvalue(v) end
+local secret = ns.Game.Secret
 local function now() return (GetTime and GetTime()) or time() end
 
 -- Money that came in counts as picked-up coins only with the game's loot money line this
@@ -61,30 +61,259 @@ function ns.RunStat()
     return ns.db and ns.inRun and ns.db.runStat or nil
 end
 
+-- What the run's loot is worth (owner's request of 2026-12-03): only with Gulli Farm Tracker,
+-- read through its global in a pcall. The items it counted since the character came in are
+-- kept in runStat.items; their worth is Farm Tracker's own estimate (vendor, auction,
+-- disenchanting), asked again only when an item came or LOOT_FRESH seconds passed.
+ns.LOOT_FRESH = 30
+local lootBase, lootAt, lootWorth
+
+local function farm()
+    local api = type(GulliFarmTrack) == "table" and GulliFarmTrack
+    if api and type(api.Items) == "function" and type(api.Worth) == "function" then return api end
+    return nil
+end
+function ns.HasFarm() return farm() ~= nil end
+
+-- Adds what Farm Tracker counted since the last look to the run. Its session may start anew
+-- (a count that went down): then only the base moves. Returns true when an item came, nil
+-- when Farm Tracker did not answer.
+function ns.RunLootSync()
+    local s, api = ns.RunStat(), farm()
+    if not (s and api) then lootBase = nil return nil end
+    local ok, items = pcall(api.Items)
+    if not ok or type(items) ~= "table" then lootBase = nil return nil end
+    local came = false
+    if lootBase then
+        for id, n in pairs(items) do
+            local had = lootBase[id] or 0
+            if type(id) == "number" and type(n) == "number" and n > had then
+                s.items = s.items or {}
+                s.items[id] = (s.items[id] or 0) + (n - had)
+                came = true
+            end
+        end
+    end
+    lootBase = items
+    if came then lootAt = nil end
+    return came
+end
+
+-- The run's loot at its worth, coins and items together: { total, items, coins, unknown },
+-- or nil without Farm Tracker.
+function ns.RunLoot()
+    local s, api = ns.RunStat(), farm()
+    if not (s and api) then return nil end
+    if ns.RunLootSync() == nil then return nil end
+    local t = now()
+    if not (lootWorth and lootAt and t - lootAt < ns.LOOT_FRESH) then
+        local ok, total, unknown = pcall(api.Worth, s.items or {})
+        if not ok or type(total) ~= "number" then return nil end
+        lootWorth, lootAt = { items = total, unknown = tonumber(unknown) or 0 }, t
+    end
+    local coins = s.money or 0
+    return { total = lootWorth.items + coins, items = lootWorth.items, coins = coins, unknown = lootWorth.unknown }
+end
+
+-- Today's Reals of the dungeon for the tracker's corner: { got, total }, or nil when the
+-- character is too low or the dungeon gives none.
+function ns.RunReals(key)
+    local level = UnitLevel and UnitLevel("player")
+    if type(level) ~= "number" or secret(level) or level < (ns.REAL_LEVEL or 60) then return nil end
+    local r = ns.Reals and ns.Reals(key)
+    if not r or (r.total or 0) <= 0 then return nil end
+    return { got = r.got, total = r.total }
+end
+
 -- A loading screen or a new zone: inside a dungeon the visit's numbers are found again or
--- started; outside nothing counts and a tracker closed by its cross may show again.
-function ns.RunEnter()
+-- started; outside nothing counts and a tracker closed by its cross may show again. A dungeon
+-- is left only through a loading screen, so without one (`loading` false) a moment where the
+-- game says "not inside" changes nothing: the tracker never goes while the player is inside.
+local function forget()
+    lootBase, lootAt, lootWorth = nil, nil, nil
+    ns.inRun, ns.runClosed, ns.seenWing, ns.seenAt, ns.seenHow = nil, nil, nil, nil, nil
+end
+function ns.RunEnter(loading)
     if not ns.db then return end
     if not inside() then
-        ns.inRun, ns.runClosed, ns.seenWing = nil, nil, nil
+        if loading or not ns.inRun then forget() end
         return
     end
     local map, s = instanceMap(), ns.db.runStat
     -- a new area inside the same instance changes nothing
     if ns.inRun and s and (not map or s.map == map) then return end
-    ns.inRun, ns.seenWing = true, nil
+    ns.inRun, ns.seenWing, ns.seenAt, ns.seenHow = true, nil, nil, nil
     baseline()
+    lootBase, lootAt, lootWorth = nil, nil, nil
     if not s or s.who ~= me() or (map and s.map and s.map ~= map) then
         fresh(map)
     elseif map and not s.map then
         s.map = map
     end
+    if ns.NoteRoom then ns.NoteRoom() end
+    ns.RunLootSync()   -- what Farm Tracker counted before this moment is not the run's
+end
+-- Inside a dungeon whose entry no event told us of: the visit starts now.
+function ns.RunEnsure()
+    if ns.db and not ns.inRun and inside() then ns.RunEnter(false) end
+    return ns.inRun == true
+end
+
+-- The ordinary mobs only one wing of an instance has, by npc id: one in the target, under the
+-- mouse or on a nameplate tells the wing like a boss does.
+local function wingMobs(key, ids, into)
+    for _, id in ipairs(ids) do into[id] = key end
+    return into
+end
+ns.WING_MOBS = {}
+-- Stratholme: the Scarlet Crusade holds the living side, the Scourge's own kinds the undead one
+wingMobs("STRATL", { 10418, 10419, 10420, 10421, 10422, 10423, 10424, 10425, 10426, 11043, 11054 }, ns.WING_MOBS)
+wingMobs("STRATU", { 10394, 10399, 10412, 10413, 10416, 10417 }, ns.WING_MOBS)
+-- Dire Maul: Warpwood and Wildspawn east, Eldreth and the arcane ones west, the Gordok north
+wingMobs("DME", { 13022, 13276, 11461, 11462, 11464, 11465, 13021, 13196, 13197, 11451, 11452, 11453, 11454,
+                  11455, 11456, 11457 }, ns.WING_MOBS)
+wingMobs("DMW", { 11458, 11459, 11469, 11470, 11471, 11472, 11473, 11475, 11480, 11483, 11484 }, ns.WING_MOBS)
+wingMobs("DMN", { 11441, 11444, 11445, 11448, 11450, 13036 }, ns.WING_MOBS)
+-- Blackrock Spire: Spirestone, Smolderthorn, Firebrand, Bloodaxe and the spiders below, the
+-- Rage Talon and Blackhand's own above (the Scarshield stand at the door of both)
+wingMobs("LBRS", { 9197, 9198, 9199, 9200, 9201, 9216, 9239, 9240, 9241, 9259, 9261, 9262, 9264, 9265, 9266, 9267,
+                   9268, 9269, 9583, 9692, 9693, 9696, 9716, 9717, 10374, 10375 }, ns.WING_MOBS)
+wingMobs("UBRS", { 9096, 9817, 9818, 9819, 10083, 10161, 10258, 10316, 10317, 10318, 10319, 10366, 10371, 10372,
+                   10442, 10447, 10683, 10742 }, ns.WING_MOBS)
+
+-- The rooms of one wing by the game's English name, lower case (the text under the minimap).
+-- Another language learns its rooms from the bosses killed in them (ns.LearnRoom).
+local function wingRooms(key, names, into)
+    for _, n in ipairs(names) do into[n] = key end
+    return into
+end
+ns.WING_ROOMS = {
+    ["Stratholme"] = wingRooms("STRATU", { "elders' square", "the gauntlet", "slaughter square", "the slaughter house" },
+        wingRooms("STRATL", { "king's square", "market row", "crusaders' square", "festival lane", "the scarlet bastion",
+            "the hall of lights", "the hoard", "the crimson throne" }, {})),
+    ["Dire Maul"] = wingRooms("DMN", { "gordok commons", "the gordok commons", "halls of destruction" },
+        wingRooms("DMW", { "capital gardens", "court of the highborne", "prison of immol'thar", "the athenaeum" },
+            wingRooms("DME", { "warpwood quarter", "the hidden reach", "the conservatory", "the shrine of eldretharr" }, {}))),
+    ["Blackrock Spire"] = wingRooms("UBRS", { "hall of binding", "the rookery", "hall of blackhand", "blackrock stadium",
+            "dragonspire hall", "the furnace", "the beast's lair", "spire throne" },
+        wingRooms("LBRS", { "hordemar city", "tazz'alaor", "skitterweb tunnels", "mok'doom", "the storehouse",
+            "halycon's lair", "chamber of battle", "the burning shrine" }, {})),
+}
+
+-- The room's name as the game gives it now, lower case, or nil (a secret text is never read).
+function ns.RoomHere()
+    for _, get in ipairs({ GetSubZoneText, GetMinimapZoneText }) do
+        if type(get) == "function" then
+            local ok, text = pcall(get)
+            if ok and type(text) == "string" and not secret(text) and text ~= "" then return text:lower() end
+        end
+    end
+    return nil
+end
+
+local function instanceOfWings()
+    local id = instanceMap()
+    local inst = id and ns.WING_MAPS and ns.WING_MAPS[id]
+    if inst then return inst end
+    local name = GetInstanceInfo and GetInstanceInfo()
+    if type(name) ~= "string" then return nil end
+    for _, d in ipairs(ns.Dungeons(1)) do
+        local english = ns.WINGS[d.key]
+        if english and (english == name or ns.AreaName(d.areas and d.areas[1]) == name) then return english end
+    end
+    return nil
+end
+
+local function learned(inst)
+    local all = ns.db and ns.db.rooms
+    local loc = (GetLocale and GetLocale()) or "enUS"
+    return all and all[loc] and all[loc][inst] or nil
+end
+
+-- The wing the player's room belongs to, or nil: a known room, else one learned from a kill.
+function ns.RoomWing()
+    if not inside() then return nil end
+    local inst = instanceOfWings()
+    local room = inst and ns.RoomHere()
+    if not room then return nil end
+    local key = (ns.WING_ROOMS[inst] or {})[room] or (learned(inst) or {})[room]
+    if key == "shared" then return nil end
+    return key
+end
+
+-- A boss of a wing died here: a room no list has is that wing's from now on, and a room two
+-- wings' bosses died in tells nothing.
+function ns.LearnRoom(key)
+    local inst = key and ns.WINGS[key]
+    if not (inst and ns.db and inside()) then return end
+    local room = ns.RoomHere()
+    if not room or (ns.WING_ROOMS[inst] or {})[room] then return end
+    local loc = (GetLocale and GetLocale()) or "enUS"
+    if type(ns.db.rooms) ~= "table" then ns.db.rooms = {} end
+    ns.db.rooms[loc] = ns.db.rooms[loc] or {}
+    ns.db.rooms[loc][inst] = ns.db.rooms[loc][inst] or {}
+    local t = ns.db.rooms[loc][inst]
+    if t[room] == nil then t[room] = key elseif t[room] ~= key then t[room] = "shared" end
+end
+
+-- A sign of the wing seen now (`how`: "seen" a creature, "room"). Returns true when it changed.
+local function sign(key, how)
+    if not (key and ns.WINGS[key]) then return false end
+    local changed = ns.seenWing ~= key
+    ns.seenWing, ns.seenAt, ns.seenHow = key, time(), how
+    return changed
+end
+
+-- Instances whose wings lie over each other: the game names a room by the ground under the
+-- player, so the upper wing's bridges read as the lower wing's rooms (Hordemar City under the
+-- way to Drakkisath). There a room only tells the wing while no kill and no creature has.
+ns.WING_ROOMS_WEAK = { ["Blackrock Spire"] = true }
+
+-- The player walked into another room: its wing, when the room has one. A room that speaks
+-- against the wing already known is an indirect sign: it takes the wing only once the player
+-- stayed in that wing's rooms for ns.ROOM_HOLD seconds (owner, 2026-12-04), a kill at once.
+ns.ROOM_HOLD = 60
+local roomWait
+local function knownWing(inst)
+    local seen = ns.seenWing and ns.WINGS[ns.seenWing] == inst and ns.seenWing or nil
+    local run = ns.db.run
+    local killed = run and run.key and ns.WINGS[run.key] == inst and next(run.killed or {})
+        and (time() - (run.at or 0)) <= ns.RUN_GAP and run.key or nil
+    if seen and killed then
+        if (ns.seenAt or 0) > (run.at or 0) then return seen, ns.seenHow end
+        return killed, "kill"
+    end
+    if seen then return seen, ns.seenHow end
+    return killed, killed and "kill" or nil
+end
+function ns.NoteRoom()
+    if not (ns.db and ns.inRun) then return false end
+    local key = ns.RoomWing()
+    local inst = key and ns.WINGS[key]
+    if not inst then roomWait = nil return false end
+    local known, how = knownWing(inst)
+    if known and known ~= key then
+        if ns.WING_ROOMS_WEAK[inst] and how ~= "room" then roomWait = nil return false end
+        if not (roomWait and roomWait.key == key) then
+            roomWait = { key = key, at = time() }
+            if C_Timer and C_Timer.After then
+                C_Timer.After(ns.ROOM_HOLD + 1, function()
+                    if ns.inRun and ns.NoteRoom() and ns.Refresh then ns.Refresh() end
+                end)
+            end
+            return false
+        end
+        if time() - roomWait.at < ns.ROOM_HOLD then return false end
+    end
+    roomWait = nil
+    return sign(key, "room")
 end
 
 -- The instance was reset, or the player started a new run by hand: from zero.
 function ns.RunStatReset()
     if not ns.db then return end
     ns.db.runStat = nil
+    lootBase, lootAt, lootWorth = nil, nil, nil
     if ns.inRun then
         fresh(instanceMap(), ns.here and ns.here.copy or nil)
         baseline()
@@ -177,21 +406,18 @@ function ns.NoteSeen(unit)
     if not ok or secret(guid) then return false end
     local npc = ns.NpcOf(guid)
     local key = npc and ns.BossDungeon(ns.BossMain(npc))
-    if not key then return false end
+    -- an ordinary mob that only one wing has tells the wing too
+    if not key then return sign(npc and ns.WING_MOBS[npc], "seen") end
     local okName, name = pcall(UnitName, unit)
     if okName and type(name) == "string" and not secret(name) and name ~= "" then
-        ns.db.names = ns.db.names or {}
+        if type(ns.db.names) ~= "table" then ns.db.names = {} end
         ns.db.names[npc] = name
     end
     -- a boss of the run that stands alive again, still an enemy: the instance was reset
     local okDead, dead = pcall(UnitIsDead, unit)
     local okFoe, foe = pcall(UnitCanAttack, "player", unit)
     if okDead and dead == false and okFoe and foe == true and ns.SeenAlive and ns.SeenAlive(npc) then return true end
-    if ns.WINGS[key] and ns.seenWing ~= key then
-        ns.seenWing = key
-        return true
-    end
-    return false
+    return sign(key, "seen")
 end
 
 -- The name /targetexact needs: the one seen on the creature, else the client's own from the
@@ -340,11 +566,11 @@ local function sample()
 end
 
 -- What the tracker shows now, or nil outside a dungeon: { key, name, guess, money, xp, xpPct,
--- showXP, bosses, rares, dead, total, secs }. With `moving` (the Unlock mode) a sample.
+-- showXP, bosses, rares, dead, total, loot, reals, secs }. With `moving` (the Unlock mode) a sample.
 function ns.RunTrackerView(moving)
     if not ns.db then return nil end
     local d, how = nil, nil
-    if ns.inRun then d, how = ns.CurrentDungeon() end
+    if ns.RunEnsure() then d, how = ns.CurrentDungeon() end
     if not d then return moving and sample() or nil end
     local s = ns.db.runStat or {}
     local bosses, rares, dead = ns.RunCircles(d.key)
@@ -354,13 +580,33 @@ function ns.RunTrackerView(moving)
     return { key = d.key, name = ns.DungeonName(d), guess = how == "guess",
              money = s.money or 0, xp = s.xp or 0, xpPct = pct, showXP = ns.RunLevels(),
              bosses = bosses, rares = rares, dead = dead, total = #bosses,
+             loot = ns.RunLoot(), reals = ns.RunReals(d.key),
              secs = math.max(0, time() - (s.at or time())) }
 end
 
 -- Whether the tracker shows: its switch (on at first, owner's decision of 2026-12-02), inside
 -- a dungeon, and not closed by its cross for this visit.
+-- The tracker shown again after its cross, or put away: the journal's button, a right click on
+-- the minimap button and /gdj tracker. Outside a dungeon there is nothing to show, and it says so.
+function ns.ToggleRun()
+    if not ns.db or ns.paused then return false end
+    if not ns.RunEnsure() then
+        print("|cff9ad0ffGulli-DungeonPrep|r: " .. ns.L.RUN_OUTSIDE)
+        return false
+    end
+    if ns.RunTrackerOn() then
+        ns.runClosed = true
+    else
+        ns.runClosed = nil
+        if ns.Get("runTracker") ~= true then ns.Set("runTracker", true) end
+    end
+    if ns.RefreshRun then ns.RefreshRun(true) end
+    if ns.Refresh then ns.Refresh() end
+    return ns.RunTrackerOn()
+end
+
 function ns.RunTrackerOn()
-    return ns.db ~= nil and ns.Get("runTracker") == true and not ns.runClosed and ns.inRun == true
+    return ns.db ~= nil and ns.Get("runTracker") == true and ns.RunEnsure() and not ns.runClosed
 end
 
 -- The rares of a dungeon go into Gulli Mob Finder's list once the tracker shows it (behind

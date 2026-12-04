@@ -66,6 +66,10 @@ end
 -- Runs the addon files in TOC order with one shared addon table, then ADDON_LOADED.
 function W.Load(addon, files)
     local ns = {}
+    -- the game layer loads first, as in every TOC
+    if files[1] ~= "Game.lua" and io.open(addon .. "/Game.lua") then
+        assert(loadfile(addon .. "/Game.lua"))(addon, ns)
+    end
     for _, f in ipairs(files) do
         assert(loadfile(addon .. "/" .. f))(addon, ns)
     end
@@ -230,5 +234,7 @@ end
 function Load()
     return W.Load("Gulli-DungeonPrep", { "Locales.lua", "Data.lua", "Data_de.lua", "Data_es.lua", "Data_fr.lua", "Data_pl.lua", "Data_pt.lua", "Data_ru.lua", "Data_zh.lua", "JournalData.lua", "MapData.lua", "PosData.lua", "Core.lua", "Journal.lua", "Contents.lua", "Map.lua", "Run.lua", "Locate.lua", "Skin.lua", "Book.lua", "Home.lua", "UI.lua", "Tracker.lua", "RunTracker.lua" })
 end
+
+dofile("tests/protected.lua")(W)
 
 return W

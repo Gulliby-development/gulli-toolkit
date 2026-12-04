@@ -2152,7 +2152,7 @@ end
 function ns.SavedPrefs()
     if ns.sim then return ns.sim.prefs end
     if not ns.db then return nil end
-    ns.db.prefs = ns.db.prefs or {}
+    if type(ns.db.prefs) ~= "table" then ns.db.prefs = {} end
     return ns.db.prefs
 end
 
@@ -2255,6 +2255,8 @@ end
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliCraftProfitDB", path = "prefs", keys = ns.DEFAULTS }, { db = "GulliCraftProfitDB", also = { "skip", "gather", "onlyMine" } } } end,
         key = "CraftProfit",
         icon = "Interface\\AddOns\\Gulli-CraftProfit\\icon",
         slash = "/gcp",

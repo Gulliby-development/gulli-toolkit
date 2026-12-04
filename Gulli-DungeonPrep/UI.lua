@@ -9,7 +9,7 @@ local _, ns = ...
 local L = ns.L
 local S = ns.Skin
 
-local frame, list, tabs, search, entranceBtn, settings, questPage, listCard
+local frame, list, tabs, search, entranceBtn, runBtn, settings, questPage, listCard
 local detail, head, filterRow, guideBtn, mainSwitch, bossPage, lootPage
 -- our map inside the game's world map (ns.WorldMapTick): wm.on while it shows there
 local wm = {}
@@ -589,17 +589,17 @@ local function fillHead(current, level)
     local room = (tonumber(head.body:GetWidth()) or 0)
     if room > 1 then
         room = room - 46 - (head.name:GetStringWidth() or 0) - 8 - (head.range:GetStringWidth() or 0) - 14
-               - entranceBtn:GetWidth() - 8
+               - entranceBtn:GetWidth() - 8 - runBtn:GetWidth() - 6
         if quests and width() > room then head.chips[2]:Set(quests) end
         if quests and width() > room then
             head.chips[2]:Hide()
             for i, chip in ipairs(shown) do if chip == head.chips[2] then table.remove(shown, i) break end end
         end
     end
-    local at = entranceBtn
+    local at = runBtn
     for i = #shown, 1, -1 do
         shown[i]:ClearAllPoints()
-        shown[i]:SetPoint("RIGHT", at, "LEFT", at == entranceBtn and -8 or -6, 0)
+        shown[i]:SetPoint("RIGHT", at, "LEFT", at == runBtn and -8 or -6, 0)
         at = shown[i]
     end
     entranceBtn:SetEnabled(current ~= nil and current.entrance ~= nil)
@@ -2590,6 +2590,7 @@ end
 -- tools/dungeonprep/digits.py (which prints ns.DIGIT_W, each digit's width per its height).
 ns.DIGIT_ART = { path = "Interface\\AddOns\\Gulli-DungeonPrep\\Art\\Digits", cell = 200, w = 2048, h = 256 }
 ns.DIGIT_W = { 0.762, 0.547, 0.688, 0.672, 0.750, 0.676, 0.719, 0.699, 0.719, 0.703 }
+ns.PLAQUE = 1.9 -- the plaque under a floor's number, per the digits' height
 
 -- A row of digit pictures on `parent`; :Set(number, height) lays them out round its centre and
 -- gives back the width they take.
@@ -3206,6 +3207,11 @@ local function buildMapPage(parent)
     canvas.art:SetAllPoints()
     canvas.digitBox = CreateFrame("Frame", nil, canvas)
     canvas.digitBox:SetSize(1, 1)
+    -- The number stands on a square plaque of its own (owner's request of 2026-12-04, in place of
+    -- the long scroll), drawn by tools/dungeonprep/art.py.
+    canvas.plaque = canvas.digitBox:CreateTexture(nil, "ARTWORK")
+    canvas.plaque:SetTexture("Interface\\AddOns\\Gulli-DungeonPrep\\Art\\Plaque")
+    canvas.plaque:SetPoint("CENTER")
     canvas.digits = newDigits(canvas.digitBox)
     canvas.label = canvas:CreateFontString(nil, "OVERLAY")
     S.SetFont(canvas.label, 18, nil, "title")
@@ -3311,7 +3317,10 @@ local function drawMap(cam)
         canvas.digitBox:SetPoint("CENTER", canvas, "TOPLEFT", lx, -ly)
         if bare and not v.title then
             canvas.label:Hide()
-            canvas.digits:Set(d.floor, math.min(56, math.max(28, room * 0.5)))
+            local h = math.min(48, math.max(24, room * 0.4))
+            local w = canvas.digits:Set(d.floor, h)
+            local side = math.max(h * ns.PLAQUE, w + h * 0.6)
+            canvas.plaque:SetSize(side, side)
             canvas.digitBox:Show()
         else
             canvas.digitBox:Hide()
@@ -3424,6 +3433,16 @@ function ns.MapPlaceMe()
         ns.LocateStop()
         return
     end
+    -- the player came onto another floor: the map shows it
+    local here, sure, z = ns.LocateFloor(d.view, d.key)
+    if sure then ns.NoteFloorZ(d.key, here, z) end
+    if ns.MapFollow(here, sure, GetTime()) then
+        fillMapPage()
+        d, cam = p.drawn, p.drawnCam
+        if not (d and cam) then me:Hide() return end
+    end
+    -- another floor than the player's is shown (picked by its tab): no arrow there
+    if here and sure and here ~= d.floor then me:Hide() return end
     local u, w, face = ns.PlayerOnFloor(d.v, GetTime())
     if not u then me:Hide() return end
     local x, y = ns.MapAt(cam, u, w)
@@ -3445,6 +3464,7 @@ fillMapPage = function()
     if not view then return end
     if ns.mapKey ~= key then
         ns.mapKey, ns.mapFloor, ns.mapSel, ns.mapCameFrom = key, ns.MapFloor(view), nil, nil
+        ns.MapFollowReset()
     end
     local floor = math.min(ns.mapFloor or 1, #view)
     local v = view[floor]
@@ -4018,6 +4038,19 @@ local function build()
     entranceBtn:SetScript("OnClick", function()
         ns.PinEntrance(ns.selected)
     end)
+    -- the run tracker shown again after its cross, or put away: an icon alone, named in its tooltip
+    runBtn = iconButton(head.body, ns.OPT_ICON.runTracker)
+    runBtn:SetText("")
+    runBtn:SetWidth(30)
+    runBtn:SetPoint("RIGHT", entranceBtn, "LEFT", -6, 0)
+    runBtn:SetScript("OnClick", function() ns.ToggleRun() end)
+    runBtn:HookScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:AddLine(L.OPT_RUN, 1, 1, 1)
+        GameTooltip:AddLine(S.Cap(L.RUN_ALT_D), 0.8, 0.8, 0.8, true)
+        GameTooltip:Show()
+    end)
+    runBtn:HookScript("OnLeave", function() GameTooltip:Hide() end)
     head.range = S.Text(head.body, 13, nil, nil, "bold")
     head.name = ns.Title(head.body, 18)
     head.name:SetPoint("LEFT", head.icon, "RIGHT", 10, 0)

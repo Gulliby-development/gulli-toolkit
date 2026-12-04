@@ -1120,7 +1120,7 @@ local tracker
 -- next writ, and the quest the game then shows is taken (ns.OnQuestDetail). It hides when a
 -- fight starts, and its place and item change only out of combat.
 local acceptBtn
-local function inCombat() return InCombatLockdown and InCombatLockdown() end
+local inCombat = ns.Game.InCombat
 local function buildAccept()
     acceptBtn = CreateFrame("Button", "GulliCraftsmansWritAccept", UIParent, "SecureActionButtonTemplate")
     acceptBtn:SetFrameStrata("HIGH")

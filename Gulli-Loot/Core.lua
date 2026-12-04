@@ -185,21 +185,13 @@ function ns.OnConfirm(rollID, rollType)
     return false
 end
 
--- A Lua pattern from a game format string such as "%s won: %s".
-local function pattern(fmt)
-    if not fmt then return nil end
-    local p = fmt:gsub("([%(%)%.%+%-%*%?%[%]%^%$])", "%%%1"):gsub("%%s", "(.+)"):gsub("%%d", "(%%d+)")
-    return "^" .. p .. "$"
-end
-
 -- "Name won: [Item]" in the loot chat: who won the newest logged roll of that item.
 function ns.OnLootMessage(msg)
     if type(msg) ~= "string" or (issecretvalue and issecretvalue(msg)) then return end
     local who, link
-    local you = pattern(LOOT_ROLL_YOU_WON)
-    local won = pattern(LOOT_ROLL_WON)
-    if you then link = msg:match(you); if link then who = UnitName("player") end end
-    if not link and won then who, link = msg:match(won) end
+    local S = ns.Skin
+    link = S.FormatMatch(LOOT_ROLL_YOU_WON, msg)
+    if link then who = UnitName("player") else who, link = S.FormatMatch(LOOT_ROLL_WON, msg) end
     local id = link and tonumber(link:match("item:(%d+)"))
     if not id then return end
     for _, e in ipairs(ns.db.log) do
@@ -320,23 +312,22 @@ end
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 f:SetScript("OnEvent", function(self, event, a1, a2)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliLootDB = GulliLootDB or {}
+        if type(GulliLootDB) ~= "table" then GulliLootDB = {} end
         ns.db = GulliLootDB
         ns.db.quality = ns.db.quality or { [0] = "pass", [1] = "ask", [2] = "ask" }
-        ns.db.items = ns.db.items or {}
-        ns.db.types = ns.db.types or {}
-        ns.db.log = ns.db.log or {}
-        GulliLootCharDB = GulliLootCharDB or {}
+        if type(ns.db.items) ~= "table" then ns.db.items = {} end
+        if type(ns.db.types) ~= "table" then ns.db.types = {} end
+        if type(ns.db.log) ~= "table" then ns.db.log = {} end
+        if type(GulliLootCharDB) ~= "table" then GulliLootCharDB = {} end
         ns.cdb = GulliLootCharDB
         -- Before the switch, a placed roll frame was moved: it stays so.
         if ns.db.rollMove == nil and ns.db.rollPoint then ns.db.rollMove = true end
         ns.Migrate(ns.db)
-        for k, v in pairs(ns.DEFAULTS) do
-            if ns.db[k] == nil then ns.db[k] = v end
-        end
+        ns.Skin.Fill(ns.db, ns.DEFAULTS)
         for _, e in ipairs({ "START_LOOT_ROLL", "CONFIRM_LOOT_ROLL", "CHAT_MSG_LOOT", "LOOT_READY", "LOOT_BIND_CONFIRM",
                              "LOOT_OPENED", "LOOT_SLOT_CLEARED", "LOOT_SLOT_CHANGED", "LOOT_CLOSED",
                              "PLAYER_MONEY", "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "QUEST_LOG_UPDATE" }) do
@@ -472,6 +463,8 @@ end
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliLootDB", keys = ns.DEFAULTS, also = { "quality", "types", "items" } } } end,
         pause = function(on)
             ns.paused = on
             if on and ns.FeedClear then ns.FeedClear() end

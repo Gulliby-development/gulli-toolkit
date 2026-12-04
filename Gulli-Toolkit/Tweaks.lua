@@ -63,8 +63,8 @@ end
 function ns.Tweak(key) return byKey[key] end
 
 local function db()
-    GulliToolkitDB = GulliToolkitDB or {}
-    GulliToolkitDB.tweaks = GulliToolkitDB.tweaks or {}
+    if type(GulliToolkitDB) ~= "table" then GulliToolkitDB = {} end
+    if type(GulliToolkitDB.tweaks) ~= "table" then GulliToolkitDB.tweaks = {} end
     return GulliToolkitDB.tweaks
 end
 

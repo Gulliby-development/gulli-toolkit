@@ -1,3 +1,4 @@
+local FakeApi = dofile("tests/fakeapis.lua")
 -- Run from the repository root: lua5.1 tests/chores/test.lua
 local W = dofile("tests/chores/wow.lua")
 local test, eq = W.test, W.eq
@@ -147,7 +148,7 @@ test("the list puts this character first and a hidden one stays to show again", 
     local ns = Load()
     ns.Snapshot()
     local list = ns.Chars()
-    eq(list[1].key, "Me-Realm")
+    eq(list[1].key, "Player-1-Me")
     eq(list[2].key, "Alt-Realm")
     ns.Toggle()
     ns.SetHidden("Alt-Realm", true)
@@ -306,7 +307,7 @@ test("profession skill comes from Gulli Craft Profit when the game has no API", 
     Fake({})
     local ns = Load()
     GetProfessions = nil
-    GulliCraftProfitCharDB = { profs = { Leatherworking = { skill = 150, cap = 150 } } }
+    FakeApi.CraftProfit({ profs = { Leatherworking = { skill = 150, cap = 150 } } })
     assert(has(ns.Tasks(ns.Snapshot()), "PROF"))
 end)
 
@@ -341,6 +342,189 @@ test("alerts tell a cooldown or full rested XP once, not what was ready at login
     alt.rested, alt.resting, alt.t = 1.4, true, 200001
     eq(#ns.CheckAlerts(200001), 0)
     eq(ns.CheckAlerts(200001 + 3 * 8 * 3600)[1].text, "Alt: Rested XP is full")
+end)
+
+test("a notice card comes no more often than the pause the player set, and what waits comes in one card", function()
+    local function boot(db)
+        db.chars = db.chars or {
+            ["Alt-Realm"] = { name = "Alt", class = "MAGE", level = 30, t = 1000, trainer = 30,
+                              cooldowns = { CD_MOONCLOTH = 200000, CD_SALT = 200300 } },
+        }
+        Fake({ name = "Me", db = db })
+        local ns = Load()
+        local cards, sounds, lines = {}, 0, 0
+        ns.ShowAlert = function(list)
+            local copy = {}
+            for i, n in ipairs(list) do copy[i] = n end
+            cards[#cards + 1] = copy
+        end
+        PlaySound = function() sounds = sounds + 1 end
+        GulliToolkit = { Notify = function() lines = lines + 1 end }
+        W.Fire("PLAYER_ENTERING_WORLD")
+        ns.CheckAlerts(100000, true)
+        return ns, cards, function() return sounds end, function() return lines end
+    end
+    -- The default: a quarter of an hour.
+    local ns, cards, sounds, lines = boot({ soonMin = 0 })
+    local L = ns.L
+    eq(ns.DEFAULTS.cardGap, 15)
+    eq(ns.Gap(), 15 * 60)
+    eq(#ns.CheckAlerts(200000), 1, "Mooncloth is ready")
+    eq(#cards, 1, "the first notice has its card at once")
+    eq(sounds(), 1)
+    eq(#ns.CheckAlerts(200300), 1, "Salt is ready five minutes later: told")
+    eq(lines(), 2, "its chat line and the hub's Recent come at once")
+    eq(#cards, 1, "but no second card inside the pause")
+    eq(sounds(), 1, "and no sound")
+    eq(#ns.CheckAlerts(200600), 0)
+    eq(#cards, 1)
+    eq(#ns.CheckAlerts(200899), 0)
+    eq(#cards, 1, "a second before the pause is over")
+    eq(#ns.CheckAlerts(200900), 0, "nothing new is told")
+    eq(#cards, 2, "the notice that waited has its card once the pause is over")
+    eq(cards[2][1].key, "CD_SALT")
+    eq(sounds(), 2)
+    eq(lines(), 2, "and is not said in chat again")
+    eq(#ns.CheckAlerts(202000), 0)
+    eq(#cards, 2, "a card is shown once")
+
+    -- What waits is read again when its card comes.
+    ns, cards = boot({ soonMin = 15, cardGap = 30, cdFix = true, chars = {
+        ["Alt-Realm"] = { name = "Alt", class = "MAGE", level = 30, t = 1000, trainer = 30,
+                          cooldowns = { CD_MOONCLOTH = 300000, CD_SALT = 301500, CD_HIDE = 300060 } },
+    } })
+    L = ns.L
+    local c = ns.db.chars["Alt-Realm"]
+    eq(#ns.CheckAlerts(300000 - 900), 1, "Mooncloth is ready soon")
+    eq(#cards, 1)
+    eq(#ns.CheckAlerts(300000 - 840), 1, "the hide is ready soon: waits")
+    eq(#ns.CheckAlerts(300000), 1, "Mooncloth is ready: waits")
+    eq(#ns.CheckAlerts(300060), 1, "the hide is ready: waits")
+    eq(#ns.CheckAlerts(300600), 1, "Salt is ready soon: waits")
+    eq(#cards, 1)
+    eq(#ns.held, 4)
+    c.cooldowns.CD_MOONCLOTH = 300000 + 4 * 86400 -- crafted on that character meanwhile
+    eq(#ns.CheckAlerts(300900), 0)
+    eq(#cards, 2, "half an hour after the first card")
+    local got = {}
+    for _, n in ipairs(cards[2]) do got[#got + 1] = n.key .. (n.soon and ":soon" or "") end
+    eq(table.concat(got, " "), "CD_HIDE CD_SALT:soon",
+       "a cooldown used meanwhile and a warning whose cooldown is ready are left out, the ready one first")
+    eq(cards[2][2].what, L.SOON:format(L.CRAFT_SALT, L.MINUTES:format(10)), "the time left is counted again")
+    eq(cards[2][2].text, L.ALERT:format("Alt", cards[2][2].what))
+    eq(#ns.held, 0)
+
+    -- No pause: every notice has its card.
+    ns, cards = boot({ soonMin = 0, cardGap = 0 })
+    eq(ns.Gap(), 0)
+    ns.CheckAlerts(200000)
+    ns.CheckAlerts(200300)
+    eq(#cards, 2)
+
+    -- The longest pause is four hours.
+    ns, cards = boot({ soonMin = 0, cardGap = 240 })
+    eq(ns.GAPS[#ns.GAPS], 240)
+    ns.CheckAlerts(200000)
+    ns.CheckAlerts(200300)
+    ns.CheckAlerts(200000 + 4 * 3600 - 60)
+    eq(#cards, 1)
+    ns.CheckAlerts(200000 + 4 * 3600)
+    eq(#cards, 2)
+    ns.db.cardGap = 100000
+    eq(ns.Gap(), 240 * 60, "never longer than the list's last")
+
+    -- The settings' example comes at once and leaves the pause and what waits alone.
+    ns, cards = boot({ soonMin = 0 })
+    ns.CheckAlerts(200000)
+    ns.CheckAlerts(200300)
+    local at = ns.db.cardAt
+    ns.TestAlert()
+    eq(#cards, 2)
+    eq(cards[2][1].test, true)
+    eq(ns.db.cardAt, at)
+    eq(#ns.held, 1)
+    -- With the telling switched off, or the module paused, nothing waits for later.
+    ns.db.notify = false
+    ns.CheckAlerts(200400)
+    eq(ns.held, nil)
+    ns.db.notify = true
+    ns.Tell({ { text = "x", key = "X" } }, nil, 200500)
+    eq(#ns.held, 1)
+    ns.Pause(true)
+    eq(ns.held, nil)
+    ns.Pause(false)
+    -- A clock that went back never holds a card for ever.
+    ns.db.cardAt = 900000
+    ns.Tell({ { text = "y", key = "Y" } }, nil, 200600)
+    eq(#cards, 3)
+
+    -- The list of the settings, in every language.
+    for _, loc in ipairs({ "enUS", "deDE", "ruRU", "zhCN", "plPL", "frFR", "esES", "ptBR" }) do
+        Fake({ name = "Me", locale = loc })
+        local n = Load()
+        eq(n.GapText(0), n.L.GAP_NONE, loc)
+        eq(n.GapText(15), n.L.MINUTES:format(15), loc)
+        eq(n.GapText(60), n.L.HOURS:format(1), loc)
+        eq(n.GapText(240), n.L.HOURS:format(4), loc)
+        local has
+        for _, v in ipairs(n.GAPS) do has = has or v == n.DEFAULTS.cardGap end
+        eq(has, true, "the default is one of the list")
+    end
+    PlaySound, GulliToolkit = nil, nil
+end)
+
+test("the notice card says who on top and what and when under it, so the time is never cut", function()
+    local function plain(text) return (tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", "")) end
+    for _, loc in ipairs({ "enUS", "deDE", "ruRU", "zhCN", "plPL", "frFR", "esES", "ptBR" }) do
+        Fake({ name = "Me", locale = loc, db = { soonMin = 120, chars = {
+            ["Alt-Realm"] = { name = "Alt", class = "MAGE", level = 30, t = 1000, trainer = 30,
+                              cooldowns = { CD_MOONCLOTH = 200000, CD_SALT = 190000 }, mailUntil = 200000 + 3600 },
+        } } })
+        local ns = Load()
+        local L, S = ns.L, ns.Skin
+        local shown
+        S.Toast = function(o) shown = o end
+        W.Fire("PLAYER_ENTERING_WORLD")
+        ns.CheckAlerts(100000, true)
+        local out = ns.CheckAlerts(200000 - 89 * 60)
+        eq(#out, 3, loc .. ": mail, a ready cooldown, one ready soon")
+        for _, n in ipairs(out) do
+            eq(n.who, "Alt", loc)
+            eq(n.text, L.ALERT:format(n.who, n.what), loc .. ": the chat line is who and what together")
+        end
+        local soon = out[3]
+        eq(soon.soon, true)
+        eq(soon.what, L.SOON:format(L.CRAFT_MOONCLOTH, L.HOURS:format(1) .. " " .. L.MINUTES:format(29)), loc)
+        -- The card: the name alone in the one-line title, the sentence with the time under it.
+        ns.ShowAlert({ soon })
+        eq(plain(shown.title), "Alt", loc)
+        eq(plain(shown.text), soon.what, loc)
+        eq(shown.kind, "warn")
+        ns.ShowAlert(out)
+        eq(plain(shown.text), out[1].what, loc .. ": the most pressing one")
+        eq(plain(shown.title):find(L.TOAST_MORE:format(2), 1, true) ~= nil, true, loc .. ": the others are counted beside the name")
+        eq(plain(shown.title):find("Alt", 1, true), 1)
+        for _, n in ipairs(out) do
+            local title, text, more = ns.AlertCard({ n })
+            eq(title, "Alt"); eq(text, n.what); eq(more, nil)
+        end
+    end
+    local ns = Load()
+    local L = ns.L
+    -- A notice without who and what keeps its text as the title.
+    local title, text, more = ns.AlertCard({ { text = "x" }, { text = "y" } })
+    eq(title, "x"); eq(text, nil); eq(more, L.TOAST_MORE:format(1))
+    eq(ns.AlertCard({}), nil)
+    eq(ns.SpanExact(14 * 60), L.MINUTES:format(14))
+    eq(ns.SpanExact(3600), L.HOURS:format(1))
+    eq(ns.SpanExact(89 * 60), L.HOURS:format(1) .. " " .. L.MINUTES:format(29))
+    eq(ns.SpanExact(2 * 86400 + 5), L.DAYS:format(2))
+    -- The Test button's notice has both parts too.
+    local shown
+    ns.Skin.Toast = function(o) shown = o end
+    ns.TestAlert()
+    eq(plain(shown.text), L.CD_TRANSMUTE)
+    eq(plain(shown.title):find(L.CD_TRANSMUTE, 1, true), nil, "the title is the name alone")
 end)
 
 test("a cooldown is told once more some minutes before it is ready", function()
@@ -606,17 +790,18 @@ test("an empty realm name never makes a second entry for one character", functio
     GetRealmName = function() return "" end
     local ns = Load()
     eq(ns.db.chars["Tester-"], nil, "merged on load")
-    local c = ns.db.chars["Tester-Realm"]
+    eq(ns.db.chars["Tester-Realm"], nil, "the old name entry moved too")
+    local c = ns.db.chars["Player-1-Tester"]
     eq(c.money, 5, "the newer snapshot wins")
     eq(c.note, "bank", "and keeps what only the older one had")
     eq(c.realm, "Realm")
-    eq(ns.db.hidden["Tester-Realm"], true)
-    eq(ns.db.alerted["Tester-Realm:CD_MOONCLOTH"], 300)
+    eq(ns.db.hidden["Player-1-Tester"], true)
+    eq(ns.db.alerted["Player-1-Tester:CD_MOONCLOTH"], 300)
     eq(ns.db.alerted["Tester-:CD_MOONCLOTH"], nil)
     ns.Snapshot()
     eq(ns.db.chars["Tester-"], nil, "a snapshot without a realm keeps the saved realm")
-    eq(ns.db.chars["Tester-Realm"].realm, "Realm")
-    eq(ns.Passes(ns.db.chars["Tester-Realm"], "realm"), true)
+    eq(ns.db.chars["Player-1-Tester"].realm, "Realm")
+    eq(ns.Passes(ns.db.chars["Player-1-Tester"], "realm"), true)
 end)
 
 test("logging out keeps money, bags and cooldowns the game no longer tells", function()
@@ -667,9 +852,13 @@ test("a save with only an empty realm takes the realm every other character has"
         ["Hero-CAMWOW"] = { name = "Hero", level = 60, realm = "CAMWOW", t = 100 } } } })
     GetRealmName = function() return "" end
     local ns = Load()
-    eq(ns.db.chars["Bullet-"], nil)
-    eq(ns.db.chars["Bullet-CAMWOW"].money, 57417)
     eq(ns.db.realm, "CAMWOW")
+    eq(ns.db.chars["Bullet-"].money, 57417, "another character's entry waits for that character")
+    UnitName = function(u) if u == "player" then return "Bullet" end end
+    ns.MergeRealmless()
+    eq(ns.db.chars["Bullet-"], nil)
+    eq(ns.db.chars["Player-1-Bullet"].money, 57417)
+    eq(ns.db.chars["Player-1-Bullet"].realm, "CAMWOW")
 end)
 
 local function surname(first, last, class)
@@ -678,14 +867,14 @@ local function surname(first, last, class)
     Constants = { CharacterNameSeparatorConsts = { CHARACTERNAME_SURNAME_SEPARATOR = " " } }
 end
 
-test("a character is keyed by its whole name with the surname", function()
+test("a character is keyed by its GUID and shows its whole name (audit A2)", function()
     Fake({})
     surname("Bullet", "Rainy", "HUNTER")
     local ns = Load()
     local c = ns.Snapshot()
     eq(c.full, "Bullet Rainy"); eq(c.name, "Bullet")
-    eq(ns.CharKey(), "Bullet Rainy-Realm")
-    eq(GulliChores.CharKey(), "Bullet Rainy-Realm", "other modules read the key")
+    eq(ns.CharKey(), "Player-1-BulletRainy")
+    eq(GulliChores.CharKey(), "Player-1-BulletRainy", "other modules read the key")
     eq(ns.Who(c), "Bullet Rainy")
     Constants = nil
 end)
@@ -699,8 +888,8 @@ test("two characters with one first name keep two entries", function()
     surname("Bullet", "Storm", "MAGE")
     W.char.money = 900
     ns.Snapshot()
-    eq(ns.db.chars["Bullet Rainy-Realm"].money, 100)
-    eq(ns.db.chars["Bullet Storm-Realm"].money, 900)
+    eq(ns.db.chars["Player-1-BulletRainy"].money, 100)
+    eq(ns.db.chars["Player-1-BulletStorm"].money, 900)
     eq(#ns.Chars(), 2)
     Constants = nil
 end)
@@ -711,12 +900,13 @@ test("logging out with only the first name never writes a second entry", functio
     local ns = Load()
     W.char.money = 4135346
     ns.Snapshot()
-    -- the game may give only the first name while the character leaves
+    -- the game may give only the first name while the character leaves; the GUID stays
+    UnitGUID = function() return "Player-1-BulletRainy" end
     UnitName = function(u) if u == "player" then return "Bullet" end end
     W.char.money, W.char.free, W.char.bags = 0, 0, {}
     W.Fire("PLAYER_LOGOUT")
     eq(ns.db.chars["Bullet-Realm"], nil, "no entry under the first name")
-    eq(ns.db.chars["Bullet Rainy-Realm"].money, 4135346)
+    eq(ns.db.chars["Player-1-BulletRainy"].money, 4135346)
     Constants = nil
 end)
 
@@ -728,7 +918,7 @@ test("logging out never starts an entry of its own", function()
     eq(ns.db.chars[ns.CharKey()], nil)
 end)
 
-test("an entry of the first name alone moves to the whole name, not to another class", function()
+test("an entry of the first name alone moves to the GUID, not to another class", function()
     Fake({ db = { chars = {
         ["Bullet-Realm"] = { name = "Bullet", class = "HUNTER", t = 100, money = 57417, note = "farmer",
                              bank = { [7] = 3 } } },
@@ -741,8 +931,8 @@ test("an entry of the first name alone moves to the whole name, not to another c
     local c = ns.Snapshot()
     eq(ns.db.chars["Bullet-Realm"], nil, "moved")
     eq(c.note, "farmer"); eq(c.bank[7], 3)
-    eq(ns.db.hidden["Bullet Rainy-Realm"], true)
-    eq(ns.db.alerted["Bullet Rainy-Realm:CD_SALT"], 50)
+    eq(ns.db.hidden["Player-1-BulletRainy"], true)
+    eq(ns.db.alerted["Player-1-BulletRainy:CD_SALT"], 50)
     Constants = nil
 end)
 
@@ -863,9 +1053,9 @@ end)
 
 test("a cooldown that Gulli Craft Profit found joins its profession", function()
     Fake({ now = 50000 })
-    GulliCraftProfitCharDB = { profs = { Alchemy = { recipes = {
+    FakeApi.CraftProfit({ profs = { Alchemy = { recipes = {
         [1400001] = { name = "Transmute: Starmetal", learned = true, cd = 86400, cdReady = 50000 + 3600 },
-        [1400002] = { name = "Swiftness Potion", learned = true } } } } }
+        [1400002] = { name = "Swiftness Potion", learned = true } } } } })
     local ns = Load()
     W.char.profs = { { "Alchemy", 300, 300, "alc", 171 } }
     local c = ns.Snapshot()
@@ -999,7 +1189,7 @@ end)
 
 test("a reload says nothing again and asks for the played time only when it is not known", function()
     local db = function(played)
-        return { chars = { ["Me-Realm"] = { name = "Me", level = 60, t = 1000, trainer = 60, played = played, playedAt = 900,
+        return { chars = { ["Player-1-Me"] = { name = "Me", level = 60, t = 1000, trainer = 60, played = played, playedAt = 900,
                                             free = 16, items = { [6948] = 1 }, cooldowns = {} },
                            ["Alt-Realm"] = alt({ mail = true }) } }
     end
@@ -1031,9 +1221,9 @@ test("a note being typed is saved to its own character, never to the one clicked
     local box = ns.NoteBox()
     box:SetFocus()
     box:SetText("bank and herbs")
-    ns.Select("Me-Realm") -- a click on another character while the box has the focus
+    ns.Select("Player-1-Me") -- a click on another character while the box has the focus
     eq(ns.db.chars["Alt-Realm"].note, "bank and herbs")
-    eq(ns.db.chars["Me-Realm"].note, nil)
+    eq(ns.db.chars["Player-1-Me"].note, nil)
     eq(box:HasFocus(), false)
     eq(box:GetText(), "", "the box shows the note of the character chosen")
     -- a refresh while typing never throws the text away
@@ -1042,7 +1232,7 @@ test("a note being typed is saved to its own character, never to the one clicked
     ns.Refresh()
     eq(box:GetText(), "main")
     box:ClearFocus()
-    eq(ns.db.chars["Me-Realm"].note, "main")
+    eq(ns.db.chars["Player-1-Me"].note, "main")
 end)
 
 test("the chosen character is always one of the list", function()
@@ -1056,10 +1246,10 @@ test("the chosen character is always one of the list", function()
     ns.Select("Far-Other")
     eq(ns.Selected(), "Far-Other")
     ns.SetPref("filter", "realm") -- Far is on another realm
-    eq(ns.Selected(), "Me-Realm")
+    eq(ns.Selected(), "Player-1-Me")
     ns.SetPref("filter", "all")
     ns.Select("Gone-Realm")
-    eq(ns.Selected(), "Me-Realm", "a character that is gone is never chosen")
+    eq(ns.Selected(), "Player-1-Me", "a character that is gone is never chosen")
 end)
 
 test("in a fight nothing is told: it comes a moment after the fight", function()
@@ -1090,11 +1280,11 @@ test("a paused module reads nothing, tells nothing and shows nothing", function(
     assert(reg.pause, "the hub's switch stops it without a reload")
     reg.pause(true)
     eq(ns.HudFrame():IsShown(), false)
-    local t = ns.db.chars["Me-Realm"].t
+    local t = ns.db.chars["Player-1-Me"].t
     W.now, W.char.money = W.now + 500, 777
     W.Fire("PLAYER_MONEY"); W.Fire("BAG_UPDATE_DELAYED"); W.RunTimers()
-    eq(ns.db.chars["Me-Realm"].t, t, "no snapshot")
-    eq(ns.db.chars["Me-Realm"].money, 12345)
+    eq(ns.db.chars["Player-1-Me"].t, t, "no snapshot")
+    eq(ns.db.chars["Player-1-Me"].money, 12345)
     ns.db.chars["Alt-Realm"].cooldowns.CD_HIDE = W.now
     eq(#ns.CheckAlerts(), 0)
     eq(#ns.ReadyNow(), 0)
@@ -1102,7 +1292,7 @@ test("a paused module reads nothing, tells nothing and shows nothing", function(
     ns.AskPlayed()
     eq(W.playedAsked, asked)
     reg.pause(false); W.RunTimers()
-    eq(ns.db.chars["Me-Realm"].money, 777, "and reads again at once")
+    eq(ns.db.chars["Player-1-Me"].money, 777, "and reads again at once")
     eq(ns.HudFrame():IsShown(), true)
     eq(#ns.CheckAlerts(), 1)
 end)
@@ -1410,7 +1600,7 @@ test("the reputation table has a column per character and a search", function()
     ns.Snapshot()
     local rows, cols, more = ns.RepTable()
     eq(#cols, ns.REP_COLS); eq(more, 2)
-    eq(cols[1].key, "Me-Realm", "the character played is the first column")
+    eq(cols[1].key, "Player-1-Me", "the character played is the first column")
     for _, e in ipairs(cols) do assert(e.key ~= "None-Realm", "a character without reputations takes no column") end
     eq(#rows, 3)
     local booty
@@ -1433,7 +1623,7 @@ test("the card: played time counts on, and mail about to run out is said once", 
     local ns = Load()
     local me = ns.Snapshot()
     me.played, me.playedAt = 7200, W.now - 1800
-    eq(ns.CardInfo(me, "Me-Realm", W.now).played[1], ns.Span(7200 + 1800))
+    eq(ns.CardInfo(me, "Player-1-Me", W.now).played[1], ns.Span(7200 + 1800))
     local a = ns.db.chars["Alt-Realm"]
     eq(ns.CardInfo(a, "Alt-Realm", W.now).played[1], ns.Span(3600))
     local lines = table.concat(ns.CardInfo(a, "Alt-Realm", W.now).extra, "\n")

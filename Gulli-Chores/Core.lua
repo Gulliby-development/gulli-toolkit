@@ -45,11 +45,18 @@ ns.TASKS = { "EXPIRE", "CD", "AUCTION", "TRAINER", "PROF", "MAIL", "RESTED", "RE
 -- minutes before a cooldown is ready one more notice (0 = none), hiddenAlerts also for hidden
 -- characters. hud is the show switch of the ready icon, the hub's (frames in Register).
 -- notify is the master switch of everything told while playing; alerts, toast and sound are its
--- ways. showHidden lists the hidden characters in the Overview.
+-- ways. cardGap is the pause between two notice cards in minutes (one of ns.GAPS, 0 = none).
+-- showHidden lists the hidden characters in the Overview.
 ns.DEFAULTS = { login = true, notify = true, alerts = true, toast = true, sound = true, soonMin = 15,
-                hiddenAlerts = false, hud = false, repairAt = 30, bagsAt = 2, mailDays = 3, filter = "all",
-                showHidden = false }
+                cardGap = 15, hiddenAlerts = false, hud = false, repairAt = 30, bagsAt = 2, mailDays = 3,
+                filter = "all", showHidden = false }
 ns.SOON_MAX = 120
+-- The pauses the player can pick between two notice cards, in minutes: none, then up to 4 hours.
+ns.GAPS = { 0, 5, 15, 30, 60, 120, 240 }
+-- The notice card of Chores is this big (other notices are S.TOAST_W by S.TOAST_H, 360 by 64):
+-- who on top, and under it what happened and when, in two lines that hold the longest sentence
+-- of any language.
+ns.ALERT_W, ns.ALERT_H = 420, 72
 -- An alt's mail that runs out within this long is told at once, with a notice at login.
 ns.MAIL_URGENT = DAY
 -- Two readings of one cooldown differ by a second or two (whole seconds of time(), fractions of
@@ -58,7 +65,7 @@ ns.CYCLE_SLACK = 60
 ns.FILTERS = { "all", "realm", "faction" }
 
 -- Game API wrappers.
-local function secret(v) return issecretvalue and issecretvalue(v) end
+local secret = ns.Game.Secret
 local function knows(spell) return IsPlayerSpell and IsPlayerSpell(spell) or false end
 -- The start and length of a spell's cooldown; nil while the game hides them (in a fight the
 -- client gives secret values, which must not be tested or counted with).
@@ -128,9 +135,13 @@ local function professions()
         end
         if #out > 0 then return out end
     end
-    local db = GulliCraftProfitCharDB
-    for name, p in pairs(type(db) == "table" and type(db.profs) == "table" and db.profs or {}) do
-        if type(p) == "table" and p.skill then out[#out + 1] = { name = name, icon = p.icon, skill = p.skill, cap = p.cap or 0 } end
+    local api = GulliCraftProfit and GulliCraftProfit.Professions
+    local ok, list = false, nil
+    if type(api) == "function" then ok, list = pcall(api) end
+    for _, p in ipairs(ok and type(list) == "table" and list or {}) do
+        if type(p) == "table" and type(p.name) == "string" and p.skill then
+            out[#out + 1] = { name = p.name, icon = p.icon, skill = p.skill, cap = p.cap or 0 }
+        end
     end
     table.sort(out, function(a, b) return a.name < b.name end)
     return out
@@ -221,24 +232,12 @@ local function liveRealm()
     if type(r) == "string" and r ~= "" then return r end
 end
 
--- The one realm saved for this name, or nil when there is none or more than one.
-local function savedRealm(chars, name)
-    local found
-    for key in pairs(chars or {}) do
-        local n, r = key:match("^(.-)%-(.+)$")
-        if n == name then
-            if found and found ~= r then return nil end
-            found = r
-        end
-    end
-    return found
-end
-
 -- The one realm every saved character has, or nil when there are none or several.
 local function onlyRealm(chars)
     local found
-    for key in pairs(chars or {}) do
-        local r = key:match("^.-%-(.+)$")
+    for key, c in pairs(chars or {}) do
+        local r = type(c) == "table" and type(c.realm) == "string" and c.realm ~= "" and c.realm
+            or (not tostring(key):match("^Player%-") and tostring(key):match("^.-%-(.+)$"))
         if r then
             if found and found ~= r then return nil end
             found = r
@@ -247,52 +246,22 @@ local function onlyRealm(chars)
     return found
 end
 
--- This character's realm: the game's, else the one saved for this name, else the last one seen,
--- else the one realm all saved characters share (a save from before the last one seen was kept).
+-- This character's realm: the game's, else the last one seen, else the one realm all saved
+-- characters share (a save from before the last one seen was kept).
 function ns.Realm()
-    local realm = liveRealm()
-    if realm then
-        if ns.db then ns.db.realm = realm end
-        return realm
-    end
-    if not ns.db then return nil end
-    if not ns.db.realm then ns.db.realm = onlyRealm(ns.db.chars) end
-    return savedRealm(ns.db.chars, ns.FullName() or UnitName("player")) or ns.db.realm
+    if ns.db and not ns.db.realm and not liveRealm() then ns.db.realm = onlyRealm(ns.db.chars) end
+    return ns.Skin.Char(ns.db).realm
 end
 
 -- The whole name: WoW Forever names have a surname ("Bullet Rainy") that UnitName leaves out.
-function ns.FullName()
-    local first = UnitName("player")
-    local function readable(v) return type(v) == "string" and not secret(v) and v ~= "" end
-    if NameUtil and NameUtil.GetUnmodifiedUnitFullName then
-        local ok, full = pcall(NameUtil.GetUnmodifiedUnitFullName, "player")
-        if ok and readable(full) and full ~= first then return full end
-    end
-    local consts = Constants and Constants.CharacterNameSeparatorConsts
-    local sep = consts and consts.CHARACTERNAME_SURNAME_SEPARATOR
-    if readable(first) and type(sep) == "string" then
-        local _, surname = UnitName("player")
-        if readable(surname) then return first .. sep .. surname end
-    end
-end
+function ns.FullName() return ns.Skin.FullName() end
 
 -- The name a character shows with: the whole name, with its surname, when it is known.
 function ns.Who(c) return c and (c.full or c.name) or nil end
 
--- A character's key: its whole name (with the surname) and realm.
--- The whole name read once this session stands for that first name, so a moment where the
--- game gives only the first name (logging out) never writes a second entry under it.
-local fullOf = {}
-function ns.CharKey()
-    local realm = ns.Realm() or ""
-    local first = UnitName("player")
-    local full = ns.FullName()
-    if full then
-        if first then fullOf[first .. "-" .. realm] = full end
-        return full .. "-" .. realm
-    end
-    return (first and fullOf[first .. "-" .. realm] or first or "?") .. "-" .. realm
-end
+-- A character's key: its GUID (the skin's S.Char), so two characters with one first name never
+-- share an entry, and an empty realm name or a moment without the surname changes nothing.
+function ns.CharKey() return ns.Skin.Char(ns.db).key end
 
 -- Moves the marks of one character key to another: hidden, quiet, and the told and muted
 -- cooldowns and the tasks not wanted for it ("<key>:<cooldown or task>").
@@ -335,45 +304,39 @@ local function moveChar(from, to)
     return chars[to]
 end
 
--- Moves entries saved with an empty realm ("Name-") onto that name's realm.
+-- What older versions saved under this character's name moves to its GUID once: the whole name
+-- ("Bullet Rainy-Realm", 1.17.1), the first name (1.17.0 and older), an empty realm ("Bullet-")
+-- or "?". An entry whose surname or class says it is another character stays; the marks go along.
 function ns.MergeRealmless()
     local chars = ns.db and ns.db.chars
     if not chars then return end
     ns.Realm() -- notes the realm the game gives now
-    local moves = {}
-    for key in pairs(chars) do
-        local name = key:match("^(.-)%-$")
-        local realm = name and (savedRealm(chars, name) or ns.db.realm)
-        if realm then moves[#moves + 1] = { key, name .. "-" .. realm, realm } end
+    local me = ns.Skin.Char(ns.db)
+    if not me.id then return end
+    for _, from in ipairs(ns.Skin.OldCharKeys(chars, me)) do
+        local o = chars[from]
+        if type(o) == "table" and not (o.full and me.full and o.full ~= me.full)
+            and not (o.class and me.class and o.class ~= me.class) then
+            local realm = from:match("%-(.+)$")
+            moveChar(from, me.key)
+            local c = chars[me.key]
+            if (c.realm or "") == "" then c.realm = (realm and realm ~= "?") and realm or me.realm end
+        end
     end
-    for _, m in ipairs(moves) do moveChar(m[1], m[2]).realm = m[3] end
 end
 
--- Chores 1.17.0 and older keyed a character by its first name alone, so two characters with one
--- first name and different surnames shared one entry. The first one that logs in with its whole
--- name takes the old entry, when its surname and class do not say it is another character.
-function ns.MoveFirstName(key)
-    local full = ns.FullName()
-    local first = UnitName("player")
-    if not (full and first) or ns.db.chars[key] then return end
-    local realm = key:sub(#full + 2)
-    local from = first .. "-" .. realm
-    local o = ns.db.chars[from]
-    if type(o) ~= "table" then return end
-    local _, class = UnitClass("player")
-    if (o.full and o.full ~= full) or (o.class and class and o.class ~= class) then return end
-    moveChar(from, key)
-end
+-- 1.17.1 moved first-name entries by hand; MergeRealmless does it now for every older key.
+function ns.MoveFirstName() ns.MergeRealmless() end
 
 -- The learned recipes with a cooldown that Gulli Craft Profit saw: recipe spell -> { name, prof, cd, ready }.
 local function craftProfitCooldowns()
     local out = {}
-    local db = GulliCraftProfitCharDB
-    for prof, p in pairs(type(db) == "table" and type(db.profs) == "table" and db.profs or {}) do
-        for rid, r in pairs(type(p) == "table" and type(p.recipes) == "table" and p.recipes or {}) do
-            if type(rid) == "number" and type(r) == "table" and r.learned then
-                out[rid] = { name = r.name, prof = prof, cd = tonumber(r.cd), ready = tonumber(r.cdReady) }
-            end
+    local api = GulliCraftProfit and GulliCraftProfit.Learned
+    local ok, learned = false, nil
+    if type(api) == "function" then ok, learned = pcall(api) end
+    for rid, r in pairs(ok and type(learned) == "table" and learned or {}) do
+        if type(rid) == "number" and type(r) == "table" then
+            out[rid] = { name = r.name, prof = r.prof, cd = tonumber(r.cd), ready = tonumber(r.ready) }
         end
     end
     return out
@@ -608,7 +571,7 @@ function ns.Snapshot(light)
     local _, class = UnitClass("player")
     local now, clock = time(), GetTime()
     local level = UnitLevel("player")
-    local c = { name = UnitName("player"), full = ns.FullName() or old.full, class = class or old.class,
+    local c = { name = (UnitName("player")), full = ns.FullName() or old.full, class = class or old.class,
                 level = (level and level > 0) and level or old.level or 0, t = now,
                 realm = ns.Realm() or old.realm, faction = faction() or old.faction,
                 trainer = old.trainer, note = old.note, bank = old.bank, mailUntil = old.mailUntil,
@@ -950,6 +913,14 @@ function ns.CdSpan(sec)
     return "< " .. L.HOURS:format(1)
 end
 
+-- A short wait to the minute: "14 min", "1 h 29 min" (ns.Span says only "1 h" for that).
+function ns.SpanExact(sec)
+    sec = math.max(0, math.floor(sec))
+    if sec < 3600 or sec >= 86400 then return ns.Span(sec) end
+    local h, m = math.floor(sec / 3600), math.floor(sec % 3600 / 60)
+    return m > 0 and (L.HOURS:format(h) .. " " .. L.MINUTES:format(m)) or L.HOURS:format(h)
+end
+
 function ns.Span(sec)
     sec = math.max(0, math.floor(sec))
     if sec >= 86400 then return L.DAYS:format(math.floor(sec / 86400)) end
@@ -991,7 +962,7 @@ function ns.Skipped(charKey, taskKey)
     return charKey ~= nil and ns.db ~= nil and ns.db.skip ~= nil and ns.db.skip[charKey .. ":" .. taskKey] == true
 end
 function ns.SetSkip(charKey, taskKey, skip)
-    ns.db.skip = ns.db.skip or {}
+    if type(ns.db.skip) ~= "table" then ns.db.skip = {} end
     ns.db.skip[charKey .. ":" .. taskKey] = skip and true or nil
     if ns.UpdateHud then ns.UpdateHud() end
     if ns.Refresh then ns.Refresh() end
@@ -1227,7 +1198,7 @@ function ns.RealmGold()
 end
 
 function ns.SetHidden(key, hide)
-    ns.db.hidden = ns.db.hidden or {}
+    if type(ns.db.hidden) ~= "table" then ns.db.hidden = {} end
     ns.db.hidden[key] = hide and true or nil
     if ns.Refresh then ns.Refresh() end
 end
@@ -1246,7 +1217,7 @@ function ns.SetPref(key, value)
 end
 
 function ns.SetTask(key, value)
-    ns.db.off = ns.db.off or {}
+    if type(ns.db.off) ~= "table" then ns.db.off = {} end
     ns.db.off[key] = (not value) and true or nil
     if ns.Refresh then ns.Refresh() end
 end
@@ -1335,13 +1306,13 @@ function ns.AlertsOn(charKey, cdKey)
     return not (cdKey and ns.db.mute and ns.db.mute[charKey .. ":" .. cdKey])
 end
 function ns.SetQuiet(charKey, quiet)
-    ns.db.quiet = ns.db.quiet or {}
+    if type(ns.db.quiet) ~= "table" then ns.db.quiet = {} end
     ns.db.quiet[charKey] = quiet and true or nil
     if ns.UpdateHud then ns.UpdateHud() end
     if ns.Refresh then ns.Refresh() end
 end
 function ns.SetMute(charKey, cdKey, mute)
-    ns.db.mute = ns.db.mute or {}
+    if type(ns.db.mute) ~= "table" then ns.db.mute = {} end
     ns.db.mute[charKey .. ":" .. cdKey] = mute and true or nil
     if ns.UpdateHud then ns.UpdateHud() end
     if ns.Refresh then ns.Refresh() end
@@ -1399,41 +1370,136 @@ function ns.TipLines(now)
     return lines
 end
 
--- Tells a list of notices the ways the player switched on: a chat line and the hub's Recent
--- (alerts), a notice card (toast) and a sound (sound). ways = { chat = false } leaves the lines out.
-function ns.Tell(list, ways)
-    if #list == 0 then return end
-    if pref("alerts") and not (ways and ways.chat == false) then
-        for _, n in ipairs(list) do
-            print("|cff9ad0ffGulli Chores|r: " .. n.text)
-            if GulliToolkit and GulliToolkit.Notify then GulliToolkit.Notify("Chores", n.text) end
-        end
+local function sameRun(told, ready) return type(told) == "number" and math.abs(told - ready) <= ns.CYCLE_SLACK end
+-- The most pressing first: mail that runs out, a ready cooldown, ended auctions, a cooldown
+-- ready soon, full rested XP.
+local RANK = { EXPIRE = 1, CD = 2, AUCTION = 3, SOON = 4, RESTED = 5 }
+local function pressing(a, b)
+    if (a.rank or 0) ~= (b.rank or 0) then return (a.rank or 0) < (b.rank or 0) end
+    if a.me ~= b.me then return a.me and true or false end
+    return (a.text or "") < (b.text or "")
+end
+
+-- The pause between two notice cards in seconds, and a pause of the list as the settings show it.
+function ns.Gap()
+    local v = tonumber(pref("cardGap")) or ns.DEFAULTS.cardGap
+    return math.max(0, math.min(v, ns.GAPS[#ns.GAPS])) * 60
+end
+function ns.GapText(v)
+    v = tonumber(v) or 0
+    if v <= 0 then return L.GAP_NONE end
+    if v % 60 == 0 then return L.HOURS:format(v / 60) end
+    return L.MINUTES:format(v)
+end
+
+-- A notice that waited for its card is read again when the card comes: a cooldown used
+-- meanwhile, and a warning whose cooldown is ready by now (its own notice says that), are
+-- left out, and a time left is counted again.
+local function fresh(n, now)
+    if not n.rank then return n end
+    local c = n.charKey and ns.db.chars[n.charKey]
+    if not c then return nil end
+    if n.rank == RANK.CD or n.rank == RANK.SOON then
+        local r = c.cooldowns and c.cooldowns[n.key]
+        if not r or not n.ready or not sameRun(n.ready, r) then return nil end
+        if n.rank == RANK.CD then return r <= now and n or nil end
+        if r <= now then return nil end
+        n.what = L.SOON:format(n.name or ns.CdName(c, n.key), ns.SpanExact(r - now))
+    elseif n.rank == RANK.EXPIRE then
+        if not c.mailUntil or c.mailUntil <= now then return nil end
+        n.what = L.TASK_EXPIRE:format(ns.Span(c.mailUntil - now))
+    else
+        return n
     end
+    n.text = L.ALERT:format(n.who, n.what)
+    return n
+end
+
+-- The card and the sound of a list of notices, the ways that are switched on.
+local function present(list)
     if pref("toast") and ns.ShowAlert then ns.ShowAlert(list) end
     if pref("sound") and PlaySound then
         PlaySound((SOUNDKIT and SOUNDKIT.UI_PROFESSIONS_WINDOW_OPEN) or (SOUNDKIT and SOUNDKIT.READY_CHECK) or 8960, "Master")
     end
 end
 
+-- Shows the notices that wait for their card, all in one, once the pause since the last card
+-- (GulliChoresDB.cardAt) is over; until then they stay. Returns the notices shown.
+function ns.ShowHeld(now)
+    local held = ns.held
+    if not held or #held == 0 then return nil end
+    now = now or time()
+    local last, gap = ns.db.cardAt, ns.Gap()
+    if gap > 0 and type(last) == "number" and now >= last and now - last < gap then return nil end
+    local list = {}
+    for _, n in ipairs(held) do
+        local f = fresh(n, now)
+        if f then list[#list + 1] = f end
+    end
+    ns.held = {}
+    if #list == 0 then return nil end
+    table.sort(list, pressing)
+    ns.db.cardAt = now
+    present(list)
+    return list
+end
+
+-- Tells a list of notices the ways the player switched on: a chat line and the hub's Recent
+-- (alerts) at once, a notice card (toast) and a sound (sound) no more often than the pause the
+-- player set (cardGap): a notice that comes sooner waits (ns.held) and joins the next card.
+-- ways = { chat = false } leaves the lines out, { now = true } shows this list at once and
+-- leaves the pause alone (the settings' example).
+function ns.Tell(list, ways, now)
+    if #list > 0 and pref("alerts") and not (ways and ways.chat == false) then
+        for _, n in ipairs(list) do
+            print("|cff9ad0ffGulli Chores|r: " .. n.text)
+            if GulliToolkit and GulliToolkit.Notify then GulliToolkit.Notify("Chores", n.text) end
+        end
+    end
+    if ways and ways.now then
+        if #list > 0 then present(list) end
+        return
+    end
+    ns.held = ns.held or {}
+    for _, n in ipairs(list) do
+        local id = (n.charKey or "") .. ":" .. (n.key or n.text or "") .. (n.soon and ":soon" or "")
+        local at = #ns.held + 1
+        for i, h in ipairs(ns.held) do
+            if h.id == id then at = i break end
+        end
+        n.id = id
+        ns.held[at] = n
+    end
+    return ns.ShowHeld(now)
+end
+
 -- The Test button of the settings: one sample notice, the ways that are switched on.
 function ns.TestAlert()
     local c = ns.db.chars[ns.CharKey()] or {}
     local who = ns.Who(c) or UnitName("player") or "?"
-    ns.Tell({ { text = L.ALERT:format(who, L.CD_TRANSMUTE), key = "CD_TRANSMUTE", charKey = ns.CharKey(), test = true } })
+    ns.Tell({ { text = L.ALERT:format(who, L.CD_TRANSMUTE), who = who, what = L.CD_TRANSMUTE, key = "CD_TRANSMUTE",
+        charKey = ns.CharKey(), test = true } }, { now = true })
 end
 
-local function sameRun(told, ready) return type(told) == "number" and math.abs(told - ready) <= ns.CYCLE_SLACK end
--- The most pressing first: mail that runs out, a ready cooldown, ended auctions, a cooldown
--- ready soon, full rested XP.
-local RANK = { EXPIRE = 1, CD = 2, AUCTION = 3, SOON = 4, RESTED = 5 }
+-- What the notice card shows of a list of notices: the first one's character as its title and
+-- what happened, with the time, as the line under it, which wraps (the title is one line, so
+-- a whole sentence there lost its end, the time). Third, how many more there are. A notice
+-- without who and what gives its text as the title.
+function ns.AlertCard(list)
+    local first = list and list[1]
+    if not first then return nil end
+    local more = #list > 1 and L.TOAST_MORE:format(#list - 1) or nil
+    if first.who and first.what then return first.who, first.what, more end
+    return first.text, nil, more
+end
 
 -- While playing, each thing is told once, when its state changes: a cooldown that became ready
 -- (or will be in soonMin minutes), on any character; and on the others an alt's mail that runs
 -- out within a day, auctions that ended and rested XP that became full. What was told is kept
 -- by its time (GulliChoresDB.alerted), so the same run of a cooldown is never told twice, a
 -- second more or less (ns.CYCLE_SLACK). In a fight nothing is told: it waits for the fight's
--- end. quiet only marks what there is now as told. Returns the notices told and, second, the
--- notices found: { { text, key, charKey, soon, me } }.
+-- end. The chat line comes at once, the card no more often than the player's pause (ns.Tell). quiet only marks what there is now as told. Returns the notices told and, second, the
+-- notices found: { { text, who, what, key, charKey, soon, me } }.
 function ns.CheckAlerts(now, quiet)
     if ns.paused or not ns.db then return {}, {} end
     now = now or time()
@@ -1441,27 +1507,31 @@ function ns.CheckAlerts(now, quiet)
         ns.alertWait = true
         return {}, {}
     end
-    ns.db.alerted = ns.db.alerted or {}
+    if type(ns.db.alerted) ~= "table" then ns.db.alerted = {} end
     local told = ns.db.alerted
     local out = {}
     local soon = (tonumber(pref("soonMin")) or 0) * 60
     for _, e in ipairs(alertChars()) do
         local c = e.char
         local who = ns.Who(c) or e.key
-        local function add(rank, key, text, isSoon)
-            out[#out + 1] = { rank = rank, text = text, key = key, charKey = e.key, me = e.me, soon = isSoon }
+        -- text is the chat line; the notice card shows who and what apart (ns.AlertCard).
+        -- ready and name let a notice that waits for its card be read again (fresh).
+        local function add(rank, key, what, isSoon, ready, name)
+            out[#out + 1] = { rank = rank, text = L.ALERT:format(who, what), who = who, what = what, key = key,
+                charKey = e.key, me = e.me, soon = isSoon, ready = ready, name = name }
         end
         for cd, ready in pairs(c.cooldowns or {}) do
             local id = e.key .. ":" .. cd
             local wanted = on("CD") and ns.AlertsOn(e.key, cd) and not ns.Skipped(e.key, "CD")
             if ready <= now then
                 if not sameRun(told[id], ready) and wanted then
-                    add(RANK.CD, cd, L.ALERT:format(who, ns.CdTask(c, cd)))
+                    add(RANK.CD, cd, ns.CdTask(c, cd), nil, ready)
                 end
                 told[id] = ready
             elseif soon > 0 and ready - now <= soon then
                 if not sameRun(told[id .. ":soon"], ready) and wanted then
-                    add(RANK.SOON, cd, L.ALERT_SOON:format(who, ns.CdName(c, cd), ns.Span(ready - now)), true)
+                    add(RANK.SOON, cd, L.SOON:format(ns.CdName(c, cd), ns.SpanExact(ready - now)), true, ready,
+                        ns.CdName(c, cd))
                 end
                 told[id .. ":soon"] = ready
             end
@@ -1474,13 +1544,13 @@ function ns.CheckAlerts(now, quiet)
         elseif not e.me and not told[id] then
             told[id] = now
             if on("RESTED") and not ns.Skipped(e.key, "RESTED") then
-                add(RANK.RESTED, "RESTED", L.ALERT:format(who, L.TASK_RESTED))
+                add(RANK.RESTED, "RESTED", L.TASK_RESTED)
             end
         end
         if not e.me and c.mailUntil and c.mailUntil > now and c.mailUntil - now <= ns.MAIL_URGENT then
             id = e.key .. ":MAIL"
             if not sameRun(told[id], c.mailUntil) and on("EXPIRE") and not ns.Skipped(e.key, "EXPIRE") then
-                add(RANK.EXPIRE, "EXPIRE", L.ALERT:format(who, L.TASK_EXPIRE:format(ns.Span(c.mailUntil - now))))
+                add(RANK.EXPIRE, "EXPIRE", L.TASK_EXPIRE:format(ns.Span(c.mailUntil - now)))
             end
             told[id] = c.mailUntil
         end
@@ -1488,18 +1558,20 @@ function ns.CheckAlerts(now, quiet)
         if not e.me and type(a) == "table" and (a.active or 0) > 0 and a.ends and a.ends <= now then
             id = e.key .. ":AUCTION"
             if not sameRun(told[id], a.ends) and on("AUCTION") and not ns.Skipped(e.key, "AUCTION") then
-                add(RANK.AUCTION, "AUCTION", L.ALERT:format(who, L.TASK_AUCTION))
+                add(RANK.AUCTION, "AUCTION", L.TASK_AUCTION)
             end
             told[id] = a.ends
         end
     end
-    table.sort(out, function(a, b)
-        if a.rank ~= b.rank then return a.rank < b.rank end
-        if a.me ~= b.me then return a.me end
-        return a.text < b.text
-    end)
-    if quiet or #out == 0 or not pref("notify") then return {}, out end
-    ns.Tell(out)
+    table.sort(out, pressing)
+    if quiet then return {}, out end
+    if not pref("notify") then
+        ns.held = nil
+        return {}, out
+    end
+    -- also with nothing new: a notice that waited for its card may be due now
+    ns.Tell(out, nil, now)
+    if #out == 0 then return {}, out end
     if ns.UpdateHud then ns.UpdateHud() end
     return out, out
 end
@@ -1586,21 +1658,23 @@ end
 -- The hub's switch stops the module at once: no snapshot, no alert, no icon on the screen.
 function ns.Pause(on)
     ns.paused = on and true or false
+    if ns.paused then ns.held = nil end
     if ns.UpdateHud then ns.UpdateHud() end
     if not ns.paused and ns.db then soon() end
 end
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 f:SetScript("OnEvent", function(self, event, a1, ...)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliChoresDB = GulliChoresDB or {}
+        if type(GulliChoresDB) ~= "table" then GulliChoresDB = {} end
         ns.db = GulliChoresDB
-        ns.db.chars = ns.db.chars or {}
+        if type(ns.db.chars) ~= "table" then ns.db.chars = {} end
         ns.db.off, ns.db.hidden, ns.db.alerted = ns.db.off or {}, ns.db.hidden or {}, ns.db.alerted or {}
-        ns.db.skip = ns.db.skip or {}
-        for k, v in pairs(ns.DEFAULTS) do if ns.db[k] == nil then ns.db[k] = v end end
+        if type(ns.db.skip) ~= "table" then ns.db.skip = {} end
+        ns.Skin.Fill(ns.db, ns.DEFAULTS)
         ns.MergeRealmless()
         ns.FixCooldowns()
         ns.HideGhosts()
@@ -1703,9 +1777,30 @@ SlashCmdList.GULLICHORES = function() ns.Toggle() end
 
 function GulliChores_Toggle() ns.Toggle() end
 
--- For the modules that read GulliChoresDB (Gulli Tooltip, Gulli Craft Profit): this character's
--- key there, with its surname. api 1; a new field is optional for readers.
+-- For the modules that read the characters (Gulli Tooltip, Craft Profit, Mail). api 1; a new
+-- field is optional for readers. CharKey: this character's key (its GUID since 1.18; kept for
+-- older readers of GulliChoresDB). Chars(): every character as a new table each call: key, me,
+-- name, full, realm, faction, class, level, items and bank (item id -> count, read only) and
+-- profs ({ { line, skill } }). Readers use Chars, never GulliChoresDB.
 GulliChores = { api = 1, CharKey = function() return ns.db and ns.CharKey() or nil end }
+function GulliChores.Chars()
+    local out = {}
+    if not (ns.db and type(ns.db.chars) == "table") then return out end
+    local me = ns.CharKey()
+    for key, c in pairs(ns.db.chars) do
+        if type(c) == "table" and not tostring(key):match("%-$") then
+            local profs = {}
+            for _, p in ipairs(type(c.profs) == "table" and c.profs or {}) do
+                if type(p) == "table" and p.line then profs[#profs + 1] = { line = p.line, skill = p.skill or 0 } end
+            end
+            out[#out + 1] = { key = key, me = key == me, name = c.name, full = c.full or c.name, realm = c.realm,
+                              faction = c.faction, class = c.class, level = c.level,
+                              items = type(c.items) == "table" and c.items or {},
+                              bank = type(c.bank) == "table" and c.bank or {}, profs = profs }
+        end
+    end
+    return out
+end
 
 -- The game icon of each switch, in the window and in the hub.
 ns.OPT_ICON = {
@@ -1715,6 +1810,7 @@ ns.OPT_ICON = {
     toast = "Interface\\Icons\\INV_Misc_Note_01",
     sound = "Interface\\Icons\\INV_Misc_Drum_01",
     soonMin = "Interface\\Icons\\Spell_Nature_TimeStop",
+    cardGap = "Interface\\Icons\\INV_Misc_PocketWatch_01",
     hiddenAlerts = "Interface\\Icons\\Ability_Stealth",
     hud = "Interface\\Icons\\INV_Misc_PocketWatch_01",
     showHidden = "Interface\\Icons\\Ability_Stealth",
@@ -1742,6 +1838,8 @@ ns.Option = option
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliChoresDB", keys = ns.DEFAULTS, also = { "off" } } } end,
         key = "Chores",
         icon = "Interface\\AddOns\\Gulli-Chores\\icon",
         slash = "/gch",

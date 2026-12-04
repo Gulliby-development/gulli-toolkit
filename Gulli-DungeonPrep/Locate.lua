@@ -20,7 +20,7 @@ ns.LOC = { SETTLE = 0.15, TIMEOUT = 1.0, SAME = 1.0, MAX_AGE = 3.0, MOVING_AGE =
 local TAXI_PIN = 2   -- Enum.SuperTrackingMapPinType.TaxiNode
 local TRACK_PIN = 6  -- Enum.SuperTrackingType.MapPin
 
-local function secret(v) return issecretvalue ~= nil and issecretvalue(v) == true end
+local secret = ns.Game.Secret
 local function number(v) return not secret(v) and type(v) == "number" and v == v end
 
 -- Game calls, each optional on a client that lacks it.
@@ -365,22 +365,121 @@ function ns.PlayerOnFloor(v, now)
     return u, w, face, how
 end
 
--- The floor of a view the player stands on, by the last position known (no new measuring).
-function ns.LocateFloor(view)
+-- How far (in frame pixels) a point on a floor of our own drawing is from that floor's way: its
+-- stops and its route. The levels of such a drawing lie over each other, so this tells them apart.
+local function wayDistance(v, u, w)
+    local best
+    local function near(x, y)
+        local d = ((x - u) * 1503) ^ 2 + ((y - w) * 1002) ^ 2
+        if not best or d < best then best = d end
+    end
+    for _, s in ipairs(v.stops or {}) do near(s.x, s.y) end
+    -- the route as lines, not only its corners: a long corridor is the floor all along
+    for _, sg in ipairs(v.segs or {}) do
+        local pts = sg.pts or {}
+        for i = 1, #pts - 1, 2 do
+            local ax, ay, bx, by = pts[i], pts[i + 1], pts[i + 2], pts[i + 3]
+            if bx then
+                local dx, dy = (bx - ax) * 1503, (by - ay) * 1002
+                local len = dx * dx + dy * dy
+                local t = len > 0 and (((u - ax) * 1503) * dx + ((w - ay) * 1002) * dy) / len or 0
+                t = math.max(0, math.min(1, t))
+                near(ax + t * (bx - ax), ay + t * (by - ay))
+            else
+                near(ax, ay)
+            end
+        end
+    end
+    return best and math.sqrt(best)
+end
+
+-- Frame pixels from its way within which a point belongs to a floor of our own drawing.
+ns.LOC_NEAR_WAY = 60
+
+-- How much nearer (frame pixels) the way of one of our own floors must be than the next one's
+-- for the floor to count as sure: the levels lie over each other.
+ns.LOC_SURE_GAP = 25
+-- Yards of height a floor's learned span is widened by, and the least height between two spans
+-- that tells their floors apart.
+ns.LOC_Z_PAD, ns.LOC_Z_APART = 2, 4
+
+-- The height the player stood at on each floor of our own drawings, learned where the floor was
+-- sure (ns.NoteFloorZ): db.floorZ[dungeon][floor] = { lowest, highest }. Where two drawn floors lie
+-- over each other (Scholomance's lower halls), it tells them apart.
+function ns.NoteFloorZ(key, f, z)
+    if not (key and f and type(z) == "number" and ns.db) then return end
+    local all = ns.db.floorZ or {}
+    ns.db.floorZ = all
+    all[key] = all[key] or {}
+    local span = all[key][f]
+    if span then
+        span[1], span[2] = math.min(span[1], z), math.max(span[2], z)
+    else
+        all[key][f] = { z, z }
+    end
+end
+
+-- Whether height z tells floor a from floor b: z lies in a's learned span (widened by
+-- ns.LOC_Z_PAD) and not in b's, and the two spans stand ns.LOC_Z_APART apart.
+local function zTells(key, a, b, z)
+    local spans = type(z) == "number" and ns.db and ns.db.floorZ and ns.db.floorZ[key]
+    local sa, sb = spans and spans[a], spans and spans[b]
+    if not (sa and sb) then return false end
+    local p = ns.LOC_Z_PAD
+    local apart = math.max(sb[1] - sa[2], sa[1] - sb[2])
+    return apart >= ns.LOC_Z_APART and z >= sa[1] - p and z <= sa[2] + p and not (z >= sb[1] - p and z <= sb[2] + p)
+end
+
+-- The floor of a view the player stands on, by the last position known (no new measuring), and
+-- whether that is sure: no other floor's frame holds the point (game maps), or no other drawn
+-- floor's way is nearly as near (our own drawings), or the height learned on each floor tells
+-- them apart (key: the dungeon, for ns.NoteFloorZ). The map follows only a sure floor. The third
+-- value is the height the position has, when known.
+function ns.LocateFloor(view, key)
     local P = data()
     local inst = instanceID()
     if not (P and inst) then return nil end
-    local x, y = directPosition()
-    if not x and L.fix and L.inst == inst then x, y = L.fix.x, L.fix.y end
+    local x, y, z = directPosition()
+    if not x and L.fix and L.inst == inst then x, y, z = L.fix.x, L.fix.y, L.fix.z end
     if not x then return nil end
+    local first, holds, near = nil, 0, {}
     for f, v in ipairs(view or {}) do
-        -- our own drawings' levels lie over each other, so their place does not tell the floor
-        local box = not v.geo and v.map and P.floors[v.map]
+        local geo = v.geo
+        local box = not geo and v.map and P.floors[v.map]
         if box and box[1] == inst then
             local u, w = ns.WorldToFloor(box, x, y)
-            if u >= 0 and u <= 1 and w >= 0 and w <= 1 then return f end
+            if u >= 0 and u <= 1 and w >= 0 and w <= 1 then
+                first = first or f
+                holds = holds + 1
+            end
+        elseif geo and geo[1] == inst then
+            -- our own drawing: a floor whose drawn part holds the point, the nearest way wins
+            local u, w = ns.GeoToFloor(geo, x, y)
+            local e = v.extent or { 0, 0, 1, 1 }
+            local m = 0.03
+            local d = wayDistance(v, u, w) or math.huge
+            -- a boss may stand past the drawn box (Kirtonos' balcony), so near its way counts too
+            if (u >= e[1] - m and u <= e[3] + m and w >= e[2] - m and w <= e[4] + m) or d <= ns.LOC_NEAR_WAY then
+                near[#near + 1] = { f = f, d = d }
+            end
         end
     end
+    if first then return first, holds == 1, z end
+    if #near == 0 then return nil end
+    table.sort(near, function(a, b) return a.d < b.d end)
+    local pick, second = near[1], near[2]
+    if not second or second.d - pick.d >= ns.LOC_SURE_GAP then return pick.f, true, z end
+    -- the ways lie over each other here: the height may tell
+    for _, c in ipairs(near) do
+        if c.d - pick.d < ns.LOC_SURE_GAP then
+            local tells = true
+            for _, o in ipairs(near) do
+                if o ~= c and o.d - pick.d < ns.LOC_SURE_GAP and not zTells(key, c.f, o.f, z) then tells = false end
+            end
+            if tells then return c.f, true, z end
+        end
+    end
+    return pick.f, false, z
 end
 
 -- Whether the map of this dungeon can show the arrow here (the floors have boxes and the

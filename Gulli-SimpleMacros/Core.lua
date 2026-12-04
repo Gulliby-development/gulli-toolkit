@@ -267,7 +267,7 @@ end
 -- ns.PET_FULL levels or less under the pet gives the most happiness (classic's bands).
 ns.PET_FULL = 10
 
-local function secret(v) return issecretvalue and issecretvalue(v) end
+local secret = ns.Game.Secret
 
 local function bagItems()
     local ids, seen = {}, {}
@@ -1178,13 +1178,14 @@ local SYNC = { "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "SPELLS_CHANGED", "LEARN
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 f:SetScript("OnEvent", function(self, event, a1)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliSimpleMacrosDB = GulliSimpleMacrosDB or {}
-        GulliSimpleMacrosCharDB = GulliSimpleMacrosCharDB or {}
+        if type(GulliSimpleMacrosDB) ~= "table" then GulliSimpleMacrosDB = {} end
+        if type(GulliSimpleMacrosCharDB) ~= "table" then GulliSimpleMacrosCharDB = {} end
         ns.db, ns.cdb = GulliSimpleMacrosDB, GulliSimpleMacrosCharDB
-        for k, v in pairs(ns.DEFAULTS) do if ns.db[k] == nil then ns.db[k] = v end end
+        ns.Skin.Fill(ns.db, ns.DEFAULTS)
         for _, k in ipairs({ "on", "made", "seen", "opts", "picks" }) do ns.cdb[k] = ns.cdb[k] or {} end
         ns.Migrate()
         ns.fresh = {}
@@ -1236,6 +1237,8 @@ end
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliSimpleMacrosDB", keys = ns.DEFAULTS } } end,
         key = "SimpleMacros",
         icon = "Interface\\AddOns\\Gulli-SimpleMacros\\icon",
         slash = "/gsm",

@@ -121,7 +121,7 @@ local function bound(bag, slot)
     return false
 end
 local function useItem(bag, slot) (C.UseContainerItem or UseContainerItem)(bag, slot) end
-local function money() return GetMoney and GetMoney() or 0 end
+local money = ns.Game.PlayerMoney
 local function checkInbox() if CheckInbox then CheckInbox() end end
 local function say(msg) print("|cff9ad0ffGulli Mail|r: " .. msg) end
 local function notify(msg) if GulliToolkit and GulliToolkit.Notify then GulliToolkit.Notify("Mail", msg) end end
@@ -157,7 +157,7 @@ ns.Header = header
 -- joins the surname on such a client and leaves the name alone elsewhere.
 local function me()
     local first = UnitName("player")
-    local function readable(v) return type(v) == "string" and not (issecretvalue and issecretvalue(v)) and v ~= "" end
+    local function readable(v) return type(v) == "string" and not ns.Game.Secret(v) and v ~= "" end
     if NameUtil and NameUtil.GetUnmodifiedUnitFullName then
         local ok, full = pcall(NameUtil.GetUnmodifiedUnitFullName, "player")
         if ok and readable(full) and (not readable(first) or full ~= first) then return full end
@@ -177,16 +177,8 @@ local function protected(id)
 end
 local function sendOpen() return SendMailFrame and SendMailFrame.IsShown and SendMailFrame:IsShown() end
 
-function ns.Money(copper)
-    copper = math.floor(copper or 0)
-    if GetCoinTextureString then return GetCoinTextureString(copper >= 10000 and copper - copper % 100 or copper) end
-    local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
-    local parts = {}
-    if g > 0 then parts[#parts + 1] = g .. "g" end
-    if s > 0 then parts[#parts + 1] = s .. "s" end
-    if (c > 0 and g == 0) or #parts == 0 then parts[#parts + 1] = c .. "c" end
-    return table.concat(parts, " ")
-end
+-- Money for chat lines: the game layer's one rule (Game.lua).
+ns.Money = ns.Game.ChatMoney
 
 -- The kind of a letter: "sold", "bought", "expired" (other auction house mail: expired,
 -- cancelled, outbid), "player", or "system" (GM and other letters nobody can answer).
@@ -1030,7 +1022,7 @@ function ns.NoteProfs()
         end
     end
     local r, faction = realm(), UnitFactionGroup("player") or "?"
-    ns.db.profs = ns.db.profs or {}
+    if type(ns.db.profs) ~= "table" then ns.db.profs = {} end
     ns.db.profs[r] = ns.db.profs[r] or {}
     ns.db.profs[r][faction] = ns.db.profs[r][faction] or {}
     ns.db.profs[r][faction][me()] = out
@@ -1042,14 +1034,11 @@ function ns.ProfsOf(name)
     local r, faction = realm(), UnitFactionGroup("player") or "?"
     local own = ns.db.profs and ns.db.profs[r] and ns.db.profs[r][faction] and ns.db.profs[r][faction][name]
     if own then return own end
-    local db = GulliChoresDB
-    if type(db) ~= "table" or type(db.chars) ~= "table" then return {} end
-    for key, c in pairs(db.chars) do
-        local n, kr = tostring(key):match("^(.-)%-(.*)$")
-        if (n == name or n == first(name)) and (kr == r or kr == "") and type(c) == "table" and type(c.profs) == "table"
+    for _, c in ipairs(ns.Skin.AccountChars()) do
+        if (c.full == name or c.name == name or c.name == first(name)) and (c.realm == r or not c.realm or c.realm == "")
             and (not c.faction or c.faction == faction) then
             local out = {}
-            for _, p in ipairs(c.profs) do if p.line then out[p.line] = p.skill or 0 end end
+            for _, p in ipairs(c.profs) do out[p.line] = p.skill end
             return out
         end
     end
@@ -1146,7 +1135,7 @@ end
 
 -- Editing. A profession rule becomes the player's own once its recipient changes.
 function ns.AddRule(kind, to)
-    ns.db.rules = ns.db.rules or {}
+    if type(ns.db.rules) ~= "table" then ns.db.rules = {} end
     ns.db.rules[#ns.db.rules + 1] = { kind = kind or ns.ATTACH_KINDS[1].key, to = to or "" }
     return #ns.db.rules
 end
@@ -1163,7 +1152,7 @@ function ns.SetRuleTo(r, to)
 end
 function ns.SetRuleOn(r, on)
     if r.auto then
-        ns.db.ruleOff = ns.db.ruleOff or {}
+        if type(ns.db.ruleOff) ~= "table" then ns.db.ruleOff = {} end
         ns.db.ruleOff[r.kind] = (not on) or nil
     elseif ns.db.rules[r.index] then
         ns.db.rules[r.index].off = (not on) or nil
@@ -1203,20 +1192,21 @@ local GONE = { "money", "sold", "bought", "expired", "player", "keepFree", "keep
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 f:SetScript("OnEvent", function(self, event, a1)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliMailDB = GulliMailDB or {}
+        if type(GulliMailDB) ~= "table" then GulliMailDB = {} end
         ns.db = GulliMailDB
-        ns.db.recent = ns.db.recent or {}
-        ns.db.alts = ns.db.alts or {}
-        ns.db.chars = ns.db.chars or {}
-        ns.db.log = ns.db.log or {}
-        ns.db.rules = ns.db.rules or {}
-        ns.db.ruleOff = ns.db.ruleOff or {}
-        ns.db.profs = ns.db.profs or {}
+        if type(ns.db.recent) ~= "table" then ns.db.recent = {} end
+        if type(ns.db.alts) ~= "table" then ns.db.alts = {} end
+        if type(ns.db.chars) ~= "table" then ns.db.chars = {} end
+        if type(ns.db.log) ~= "table" then ns.db.log = {} end
+        if type(ns.db.rules) ~= "table" then ns.db.rules = {} end
+        if type(ns.db.ruleOff) ~= "table" then ns.db.ruleOff = {} end
+        if type(ns.db.profs) ~= "table" then ns.db.profs = {} end
         for _, k in ipairs(GONE) do ns.db[k] = nil end
-        for k, v in pairs(ns.DEFAULTS) do if ns.db[k] == nil then ns.db[k] = v end end
+        ns.Skin.Fill(ns.db, ns.DEFAULTS)
         ns.MergeRealmless()
         self:RegisterEvent("PLAYER_LOGIN")
         self:RegisterEvent("MAIL_SHOW")
@@ -1296,6 +1286,8 @@ end
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliMailDB", keys = ns.DEFAULTS, also = { "rules", "ruleOff" } } } end,
         pause = function(on)
             ns.paused = on
             if on then

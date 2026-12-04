@@ -207,6 +207,19 @@ local function build()
     end)
     frame.gold:SetScript("OnLeave", hideTip)
     frame.xp = makeTile(frame, L.RUN_XP)
+    -- what the run's loot is worth, only with Farm Tracker
+    frame.loot = makeTile(frame, L.RUN_LOOT)
+    frame.loot:SetScript("OnEnter", function(self)
+        local v = last and last.loot
+        if not (GameTooltip and v) then return end
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
+        GameTooltip:AddLine(L.RUN_LOOT_NAME, 1, 1, 1)
+        GameTooltip:AddDoubleLine(L.RUN_GOLD, S.MoneyText(v.coins), S.MUTED[1], S.MUTED[2], S.MUTED[3], 1, 1, 1)
+        GameTooltip:AddDoubleLine(L.RUN_LOOT_ITEMS, S.MoneyText(v.items), S.MUTED[1], S.MUTED[2], S.MUTED[3], 1, 1, 1)
+        GameTooltip:AddLine(L.RUN_LOOT_TIP, S.MUTED[1], S.MUTED[2], S.MUTED[3], true)
+        GameTooltip:Show()
+    end)
+    frame.loot:SetScript("OnLeave", hideTip)
     frame.bossLabel = label(frame)
     frame.rareLabel = label(frame)
     frame.rareLabel:SetText(S.Upper and S.Upper(L.RUN_RARES) or L.RUN_RARES)
@@ -214,6 +227,23 @@ local function build()
     frame.foot = S.Text(frame, 12, S.FAINT)
     frame.foot:SetJustifyH("LEFT")
     frame.foot:SetWordWrap(false)
+    -- today's Reals of the dungeon, in the bottom right corner
+    frame.reals = CreateFrame("Frame", nil, frame)
+    frame.reals:SetSize(64, FOOT_H)
+    frame.reals:EnableMouse(true)
+    frame.reals.text = S.Text(frame.reals, 12, S.TEXT, nil, "bold")
+    frame.reals.text:SetPoint("RIGHT", 0, 0)
+    frame.reals.text:SetJustifyH("RIGHT")
+    frame.reals.text:SetWordWrap(false)
+    frame.reals:SetScript("OnEnter", function(self)
+        local r = last and last.reals
+        if not (GameTooltip and r) then return end
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
+        GameTooltip:AddLine(L.REAL_NAME, S.GOLD[1], S.GOLD[2], S.GOLD[3])
+        GameTooltip:AddLine(L.RUN_REALS_TIP:format(r.got, r.total), 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    frame.reals:SetScript("OnLeave", hideTip)
     S.Mover(frame, { label = L.RUN_TITLE,
         save = function(p, rp, x, y)
             if ns.db then ns.db.runPoint = { p, rp, x, y } end
@@ -333,6 +363,22 @@ function ns.DrawRun()
         frame.xp.value:SetTextColor(S.XP[1], S.XP[2], S.XP[3], 1)
         frame.xp.side:SetText(("%d%%"):format(math.floor(v.xpPct + 0.5)))
     end
+    -- the loot's worth: beside the coins at the top level, else a row of its own
+    frame.loot:SetShown(v.loot and true or false)
+    if v.loot then
+        frame.loot:ClearAllPoints()
+        if v.showXP then
+            y = y + TILE_H + GAP
+            frame.loot:SetPoint("TOPLEFT", PAD, -y)
+            frame.loot:SetWidth(W - 2 * PAD)
+        else
+            tw = (W - 2 * PAD - GAP) / 2
+            frame.gold:SetWidth(tw)
+            frame.loot:SetPoint("TOPLEFT", PAD + tw + GAP, -y)
+            frame.loot:SetWidth(tw)
+        end
+        frame.loot.value:SetText(S.MoneyText(v.loot.total))
+    end
     y = y + TILE_H + 8
     local used = 0
     frame.bossLabel:ClearAllPoints()
@@ -353,6 +399,12 @@ function ns.DrawRun()
     frame.foot:ClearAllPoints()
     frame.foot:SetPoint("TOPLEFT", PAD, -y)
     frame.foot:SetText(v.sample and "" or L.RUN_TIME:format(span(v.secs)))
+    frame.reals:SetShown(v.reals and true or false)
+    if v.reals then
+        frame.reals:ClearAllPoints()
+        frame.reals:SetPoint("TOPRIGHT", -PAD, -y + 3)
+        frame.reals.text:SetText(S.IconTag(ns.REAL_ICON, 14) .. " " .. L.RUN_REALS:format(v.reals.got, v.reals.total))
+    end
     frame:SetHeight(y + FOOT_H)
     needAim = true
 end

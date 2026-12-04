@@ -401,6 +401,34 @@ test("watched words ring like an alert", function()
     eq(sounds, 1)
 end)
 
+test("a burst of posts draws the board once, a watched word rings at once, a fight waits", function()
+    Fake({})
+    local sounds = 0
+    PlaySound = function() sounds = sounds + 1 end
+    local ns = Load()
+    local draws = 0
+    ns.Feed = function() draws = draws + 1 end
+    ns.db.watch = "black lotus"
+    W.timers = {}
+    for i = 1, 50 do ns.Add("WTS ore " .. i, "P" .. i) end
+    ns.Add("WTS [Black Lotus] 9g", "Zed")
+    eq(sounds, 1, "the watched word rings at once")
+    eq(draws, 0, "nothing drawn per message")
+    eq(#W.timers, 1, "one wait for the whole burst")
+    W.now = W.now + 1
+    W.timers[1]()
+    eq(draws, 1)
+    -- a post in a fight draws nothing until the fight ends
+    W.timers, W.combat = {}, true
+    ns.Add("WTS ore again", "P1")
+    eq(#W.timers, 0)
+    W.combat = false
+    W.Fire("PLAYER_REGEN_ENABLED")
+    eq(draws, 2)
+    W.Fire("PLAYER_REGEN_ENABLED")
+    eq(draws, 2, "only once")
+end)
+
 test("a hint when LookingForGroup or Trade is missing", function()
     Fake({})
     local ns = Load()

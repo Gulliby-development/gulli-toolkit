@@ -136,19 +136,26 @@ function ns.RunStatus()
         r and tostring(time() - (r.at or 0)) or "-")
     out[#out + 1] = ("numbers: map %s, coins %s, %s s"):format(tostring(s and s.map), tostring(s and s.money),
         s and tostring(time() - (s.at or 0)) or "-")
+    -- where the game says we are, and what tells the wing
+    local inside, kind = false, nil
+    if IsInInstance then inside, kind = IsInInstance() end
+    local name = GetInstanceInfo and GetInstanceInfo()
+    local floor = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+    out[#out + 1] = ("inside %s (%s), visit %s, closed %s, name %s, floor map %s, room %s"):format(tostring(inside),
+        tostring(kind), tostring(ns.inRun), tostring(ns.runClosed), tostring(name), tostring(floor),
+        tostring(ns.RoomHere and ns.RoomHere()))
+    local cur, how = nil, nil
+    if ns.CurrentDungeon then cur, how = ns.CurrentDungeon() end
+    out[#out + 1] = ("dungeon %s by %s; seen %s (%s, %s s ago)"):format(tostring(cur and cur.key), tostring(how),
+        tostring(ns.seenWing), tostring(ns.seenHow), ns.seenAt and tostring(time() - ns.seenAt) or "-")
     return out
 end
 
 -- The game's line for a reset instance (INSTANCE_RESET_SUCCESS, "%s has been reset."), in the
 -- client's language; a secret text is never read.
-local resetPat
 function ns.IsResetText(text)
     if type(text) ~= "string" or (issecretvalue and issecretvalue(text)) then return false end
-    if not resetPat then
-        local s = _G.INSTANCE_RESET_SUCCESS or "%s has been reset."
-        resetPat = "^" .. s:gsub("[%^%$%(%)%.%[%]%*%+%-%?]", "%%%0"):gsub("%%s", ".+"):gsub("%%%d%$s", ".+") .. "$"
-    end
-    return text:find(resetPat) ~= nil
+    return ns.Skin.FormatMatch(_G.INSTANCE_RESET_SUCCESS or "%s has been reset.", text) ~= nil
 end
 
 -- Whether a boss died in the dungeon's run: itself, or for a group that is one stop of the
@@ -203,6 +210,8 @@ function ns.NoteRunKill(npc)
     -- the instance of the kill
     if ns.here then r.map, r.copy = ns.here.map, ns.here.copy end
     db().run = r
+    -- the room of the kill is its wing's (Run.lua)
+    if ns.LearnRoom then ns.LearnRoom(key) end
     return true
 end
 
@@ -423,7 +432,7 @@ ns.MAP_PIC_W, ns.MAP_PIC_H = 2048, 1024
 -- whole picture, not only the way).
 ns.MAP_EXTENT = {
     ALCAZ = { { 0.0938, 0.0000, 0.7898, 0.9172 }, { 0.0885, 0.2216, 0.7731, 0.8683 } },
-    BFD = { { 0.1643, 0.0928, 0.6820, 0.9561 }, { 0.2761, 0.0439, 0.7478, 0.9082 }, { 0.2236, 0.1537, 0.7046, 0.9760 } },
+    BFD = { { 0.1643, 0.0928, 0.6820, 0.9561 }, { 0.2809, 0.0380, 0.7480, 0.9154 }, { 0.2236, 0.1537, 0.7046, 0.9760 } },
     BLACKMAW = { { 0.0027, 0.0040, 0.9973, 0.9960 }, { 0.1244, 0.1627, 0.8370, 0.8074 }, { 0.0732, 0.1637, 0.4790, 0.9421 }, { 0.3267, 0.1257, 0.8164, 0.9082 }, { 0.3273, 0.1946, 0.6926, 0.9960 }, { 0.3200, 0.1667, 0.7844, 0.7675 } },
     BRD = { { 0.1836, 0.0469, 0.7498, 0.9561 }, { 0.3307, 0.0389, 0.7585, 0.9561 } },
     LBRS = { { 0.1517, 0.2036, 0.8636, 0.7944 }, { 0.2961, 0.1437, 0.7119, 0.8453 }, { 0.2156, 0.1487, 0.8064, 0.8513 }, { 0.1630, 0.1397, 0.8283, 0.8273 }, { 0.2329, 0.1387, 0.7745, 0.8443 } },
@@ -432,10 +441,10 @@ ns.MAP_EXTENT = {
     DME = { { 0.0446, 0.1547, 0.9800, 0.9142 }, { 0.2362, 0.0868, 0.7478, 0.9661 } },
     DMN = { { 0.2089, 0.1507, 0.8097, 0.9541 } },
     DMW = { { 0.1171, 0.1257, 0.9654, 0.9301 }, { 0.2508, 0.0349, 0.6394, 0.9301 }, { 0.1018, 0.0649, 0.8776, 0.9521 } },
-    DM = { { 0.1783, 0.0359, 0.7152, 0.9341 }, { 0.0406, 0.0609, 0.8902, 0.9182 } },
+    DM = { { 0.1833, 0.0366, 0.7311, 0.9532 }, { 0.0421, 0.0610, 0.9090, 0.9380 } },
     DROWNED = { { 0.0000, 0.0000, 1.0000, 1.0000 }, { 0.2741, 0.0958, 0.7325, 0.8663 } },
     EXCAVATION = { { 0.0000, 0.0000, 1.0000, 1.0000 } },
-    GNOMER = { { 0.3174, 0.1078, 0.7671, 0.9112 }, { 0.0892, 0.2854, 0.8696, 0.9251 }, { 0.1750, 0.0309, 0.8862, 0.9122 }, { 0.2156, 0.1407, 0.7458, 0.9182 } },
+    GNOMER = { { 0.3174, 0.1078, 0.7671, 0.9112 }, { 0.0892, 0.2854, 0.8696, 0.9251 }, { 0.1750, 0.0309, 0.8862, 0.9122 }, { 0.2078, 0.1363, 0.7488, 0.9277 } },
     KROLDOK = { { 0.0000, 0.0000, 1.0000, 1.0000 } },
     LORDAERON = { { 0.0027, 0.0040, 0.9973, 0.9960 } },
     MARA = { { 0.1371, 0.0549, 0.7858, 0.9571 }, { 0.0892, 0.0100, 0.6234, 0.9810 } },
@@ -443,7 +452,7 @@ ns.MAP_EXTENT = {
     RFD = { { 0.1870, 0.0299, 0.9494, 0.8683 } },
     RFK = { { 0.0253, 0.2166, 0.9242, 0.9072 } },
     SCHOLO = { { 0.3513, 0.1407, 0.6520, 0.8593 }, { 0.1437, 0.2196, 0.8523, 0.7874 }, { 0.3001, 0.1866, 0.6766, 0.8553 }, { 0.3353, 0.1786, 0.6527, 0.8583 } },
-    SFK = { { 0.0592, 0.2804, 0.7425, 0.9541 }, { 0.2382, 0.0749, 0.7858, 0.9731 }, { 0.2116, 0.0349, 0.7851, 0.9611 }, { 0.3067, 0.0359, 0.7492, 0.9671 }, { 0.3081, 0.0399, 0.7132, 0.9431 }, { 0.3074, 0.0240, 0.7132, 0.8373 }, { 0.3100, 0.0439, 0.8377, 0.9571 } },
+    SFK = { { 0.0592, 0.2804, 0.7425, 0.9541 }, { 0.2295, 0.0591, 0.7882, 0.9756 }, { 0.2178, 0.0389, 0.7828, 0.9651 }, { 0.3067, 0.0359, 0.7492, 0.9671 }, { 0.3081, 0.0399, 0.7132, 0.9431 }, { 0.3074, 0.0240, 0.7132, 0.8373 }, { 0.3100, 0.0439, 0.8377, 0.9571 } },
     SHAPERS = { { 0.0000, 0.0000, 1.0000, 1.0000 } },
     SM = { { 0.1969, 0.0379, 0.8177, 0.8343 }, { 0.1297, 0.1028, 0.9115, 0.9212 }, { 0.2362, 0.0329, 0.8310, 0.9641 }, { 0.3912, 0.2016, 0.5921, 0.9032 } },
     ST = { { 0.2402, 0.1377, 0.7625, 0.8623 }, { 0.3400, 0.1387, 0.6507, 0.8273 } },
@@ -452,7 +461,7 @@ ns.MAP_EXTENT = {
     STRATU = { { 0.0399, 0.0329, 0.8377, 0.9431 } },
     THANES = { { 0.2402, 0.0040, 0.8031, 0.9441 } },
     ULDA = { { 0.1949, 0.0259, 0.6760, 0.9631 }, { 0.4478, 0.2745, 0.7259, 0.7056 } },
-    WC = { { 0.0532, 0.0629, 0.8124, 0.9301 } },
+    WC = { { 0.0525, 0.0652, 0.8117, 0.9501 } },
     ZF = { { 0.2009, 0.1257, 0.6673, 0.9591 } },
 }
 -- Every floor has its ring: the floor is laid smaller in the middle of the texture and Codex
@@ -689,6 +698,32 @@ end
 -- 2026-12-01: no route on the map, only a mark of where the player came onto the floor).
 function ns.MapGoFloor(f)
     if f and f ~= ns.mapFloor then ns.mapCameFrom, ns.mapFloor = ns.mapFloor, f end
+end
+
+-- The map follows the player from floor to floor (owner's report of 2026-12-04, Upper Blackrock
+-- Spire: in Rend's arena the map still showed the floor before). The floor the player stands on
+-- (ns.LocateFloor, only when sure) must hold for ns.MAP_FOLLOW_HOLD seconds; then the map shows
+-- it once, and a floor the player picks by its tab stays until the player's own floor changes
+-- again. Returns true when the floor shown changed. ns.MapFollowReset forgets it (another dungeon).
+ns.MAP_FOLLOW_HOLD = 1
+function ns.MapFollow(f, sure, now)
+    if not (f and sure) then
+        ns.mapCand = nil
+        return false
+    end
+    if f ~= ns.mapCand then
+        ns.mapCand, ns.mapCandAt = f, now
+    end
+    if f == ns.mapHere or now - (ns.mapCandAt or now) < ns.MAP_FOLLOW_HOLD then return false end
+    ns.mapHere = f
+    if f == ns.mapFloor then return false end
+    ns.MapGoFloor(f)
+    ns.mapSel, ns.mapFree = nil, nil
+    return true
+end
+
+function ns.MapFollowReset()
+    ns.mapHere, ns.mapCand, ns.mapCandAt = nil, nil, nil
 end
 
 -- Where the player came onto floor f, on a map of several floors (nil on one floor): the way

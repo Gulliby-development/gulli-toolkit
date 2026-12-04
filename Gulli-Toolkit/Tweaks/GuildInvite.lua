@@ -11,7 +11,7 @@ local TAGS = { "MENU_UNIT_FRIEND", "MENU_UNIT_PLAYER", "MENU_UNIT_TARGET", "MENU
 local running, added
 
 local function readable(v)
-    return type(v) == "string" and v ~= "" and not (issecretvalue and issecretvalue(v))
+    return type(v) == "string" and v ~= "" and not ns.Game.Secret(v)
 end
 
 -- The name a menu is about, or nil when it is no player, the player, or not readable.

@@ -19,9 +19,9 @@ local function instanceInfo()
     return name, kind, mapID
 end
 local function inGroup() return IsInGroup and IsInGroup() or false end
-local function money() return GetMoney and GetMoney() or 0 end
+local money = ns.Game.PlayerMoney
 local function xp() return UnitXP and UnitXP("player") or 0, UnitXPMax and UnitXPMax("player") or 0 end
-local function secret(v) return issecretvalue and issecretvalue(v) end
+local secret = ns.Game.Secret
 local function sendAddon(text, channel, target)
     local send = (C_ChatInfo and C_ChatInfo.SendAddonMessage) or SendAddonMessage
     if send then send(ns.PREFIX, text, channel, target) end
@@ -164,30 +164,11 @@ end
 
 -- The client's kill message ("%s dies, you gain %d experience.") as a pattern. The same event
 -- also brings quest XP ("You gain 4200 experience."), which is no kill.
-local killPattern
-local function makeKillPattern()
-    local fmt = COMBATLOG_XPGAIN_FIRSTPERSON
-    if type(fmt) ~= "string" or fmt == "" then fmt = "%s dies, you gain %d experience." end
-    local parts, i = {}, 1
-    while i <= #fmt do
-        local spec, nextI = fmt:match("^(%%%d?%$?[sd])()", i)
-        if spec then
-            parts[#parts + 1] = spec:sub(-1) == "d" and "%d+" or ".+"
-            i = nextI
-        else
-            local c = fmt:sub(i, i)
-            if c == "%" and fmt:sub(i + 1, i + 1) == "%" then i = i + 1 end
-            parts[#parts + 1] = c:match("%w") and c or ("%" .. c)
-            i = i + 1
-        end
-    end
-    return "^" .. table.concat(parts):gsub("%%%.$", "")
-end
-
 function ns.IsKill(msg)
     if type(msg) ~= "string" or (issecretvalue and issecretvalue(msg)) then return false end
-    killPattern = killPattern or makeKillPattern()
-    return msg:match(killPattern) ~= nil
+    local fmt = COMBATLOG_XPGAIN_FIRSTPERSON
+    if type(fmt) ~= "string" or fmt == "" then fmt = "%s dies, you gain %d experience." end
+    return ns.Skin.FormatMatch(fmt, msg, true) ~= nil
 end
 
 function ns.Killed(msg)
@@ -236,14 +217,6 @@ function ns.Died(now)
     if e and not e.out then push(e, "died", now or time(), ns.DIED_MAX) end
 end
 
--- A Lua pattern from a game format string such as "You receive loot: %sx%d.".
-local function pattern(fmt)
-    if type(fmt) ~= "string" or fmt == "" then return nil end
-    local p = fmt:gsub("%%(%d)%$", "%%"):gsub("([%(%)%.%+%-%*%?%[%]%^%$])", "%%%1")
-    p = p:gsub("%%s", "(.+)"):gsub("%%d", "(%%d+)")
-    return "^" .. p .. "$"
-end
-
 -- The quality of an item link: the client's colour mark, else the game's answer.
 local HEX_QUALITY = { ["9d9d9d"] = 0, ["ffffff"] = 1, ["1eff00"] = 2, ["0070dd"] = 3, ["a335ee"] = 4,
                       ["ff8000"] = 5, ["e6cc80"] = 6, ["00ccff"] = 7 }
@@ -265,8 +238,7 @@ function ns.ParseLoot(msg)
     if type(msg) ~= "string" or secret(msg) then return nil end
     local link
     for _, fmt in ipairs({ LOOT_ITEM_SELF_MULTIPLE, LOOT_ITEM_SELF }) do
-        local p = pattern(fmt)
-        link = p and msg:match(p)
+        link = ns.Skin.FormatMatch(fmt, msg)
         if link then break end
     end
     if not link then
@@ -382,6 +354,7 @@ local function count(e, now)
     end
     warn(s)
     ns.Share()
+    if ns.Watch then ns.Watch() end
     if ns.Refresh then ns.Refresh() end
 end
 
@@ -538,6 +511,21 @@ function ns.ResetSettings()
     if ns.Refresh then ns.Refresh() end
 end
 
+-- The ticker runs only while an entry of the hour is counted: nothing else frees a slot.
+local ticker
+function ns.Watch()
+    if ticker or not (C_Timer and C_Timer.NewTicker) then return end
+    if ns.Status().hour == 0 then return end
+    ticker = C_Timer.NewTicker(5, function()
+        local s = ns.Tick()
+        if s.hour == 0 and ticker then
+            if ticker.Cancel then ticker:Cancel() end
+            ticker = nil
+        end
+    end)
+end
+function ns.Watching() return ticker ~= nil end
+
 -- Watches the counter: when no entry was free and one frees, says so once.
 function ns.Tick(now)
     local s = ns.Status(now)
@@ -591,6 +579,8 @@ function ns.Receive(prefix, text, sender, now)
     if who == UnitName("player") then return end
     local kind, a, _, c = strsplit("\t", text)
     if kind == "RESET" and a then
+        a = ns.Skin.Plain(a, 80)
+        if a == "" then return end
         ns.Reopen(a)
         say(L.GROUP_RESET:format(who, a))
     elseif kind == "STATE" then
@@ -599,6 +589,14 @@ function ns.Receive(prefix, text, sender, now)
         ns.Share()
     end
     if ns.Refresh then ns.Refresh() end
+end
+
+-- Forgets what a player who left the group shared.
+function ns.PruneGroup()
+    local S = ns.Skin
+    for name in pairs(ns.group) do
+        if not S.InGroup(name) then ns.group[name] = nil end
+    end
 end
 
 -- The group for the window: the members who share their counter, the fewest left first
@@ -641,11 +639,8 @@ end
 
 ---- Events --------------------------------------------------------------------------------------
 
-local resetPattern, refusedText
+local refusedText
 local function patterns()
-    if resetPattern then return end
-    local s = INSTANCE_RESET_SUCCESS or "%s has been reset."
-    resetPattern = "^" .. s:gsub("([%(%)%.%+%-%*%?%[%]%^%$])", "%%%1"):gsub("%%s", "(.+)") .. "$"
     refusedText = TRANSFER_ABORT_TOO_MANY_INSTANCES or "You have entered too many instances recently."
 end
 
@@ -653,7 +648,7 @@ function ns.System(msg)
     -- System and error lines can be secret values (in a fight, in an instance): leave them alone.
     if type(msg) ~= "string" or secret(msg) then return end
     patterns()
-    local name = msg:match(resetPattern)
+    local name = ns.Skin.FormatMatch(INSTANCE_RESET_SUCCESS or "%s has been reset.", msg)
     if name then
         ns.Reopen(name)
         -- Our own reset: tell the group, in chat and to their addons.
@@ -671,7 +666,7 @@ ns.DEFAULTS = { badgeMode = "HIDDEN", badgeScale = 100, badgeAlpha = 100, warnAt
 -- day limit in WoW Forever that anyone confirmed, and an entry counts from the entry.
 local GONE = { "dayLimit", "warnDayAt", "fromExit", "confirmed" }
 function ns.Defaults()
-    for k, v in pairs(ns.DEFAULTS) do if ns.db[k] == nil then ns.db[k] = v end end
+    ns.Skin.Fill(ns.db, ns.DEFAULTS)
     -- Frames on the screen start hidden (owner's decision): a counter shown before is hidden
     -- once; the hub's Unlock mode or the Show choice brings it back. The per-frame lock is gone.
     if not ns.db.hudHidden then
@@ -701,6 +696,7 @@ end
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 -- The unit events that show a creature's GUID, only while the copy of a dungeon is not known.
 local UNIT_EVENTS = { "NAME_PLATE_UNIT_ADDED", "PLAYER_TARGET_CHANGED", "UPDATE_MOUSEOVER_UNIT", "PLAYER_FOCUS_CHANGED" }
 function ns.Listen(on)
@@ -729,11 +725,11 @@ end
 f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4, ...)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliInstanceLimitDB = GulliInstanceLimitDB or {}
+        if type(GulliInstanceLimitDB) ~= "table" then GulliInstanceLimitDB = {} end
         ns.db = GulliInstanceLimitDB
         local db = ns.db
-        db.entries = db.entries or {}
-        db.open = db.open or {}
+        if type(db.entries) ~= "table" then db.entries = {} end
+        if type(db.open) ~= "table" then db.open = {} end
         db.limit = db.limit or ns.DEFAULT_LIMIT
         -- The old on/off counter switch becomes a mode.
         if db.badgeMode == nil then db.badgeMode = (db.badge == false) and "HIDDEN" or "ALWAYS" end
@@ -748,7 +744,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4, ...)
             self:RegisterEvent(e)
         end
         ns.lastLeft = ns.Status().left
-        if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(5, function() ns.Tick() end) end
+        ns.Watch()
         return
     end
     if event == "PLAYER_LOGOUT" then
@@ -760,7 +756,8 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4, ...)
     elseif event == "UI_ERROR_MESSAGE" then
         ns.System(a2)
     elseif event == "CHAT_MSG_ADDON" then
-        ns.Receive(a1, a2, a4)
+        -- Only the group shares its counter: anyone can whisper an addon message.
+        if a1 == ns.PREFIX and ns.Skin.CommAccept(a2, a3, a4) then ns.Receive(a1, a2, a4) end
     elseif event == "CHAT_MSG_COMBAT_XP_GAIN" then
         ns.Killed(a1)
     elseif event == "ENCOUNTER_END" then
@@ -779,7 +776,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4, ...)
         if ok and guid and not secret(guid) then ns.SawGUID(guid) end
         return
     elseif event == "GROUP_ROSTER_UPDATE" then
-        if not inGroup() then wipe(ns.group) end
+        if not inGroup() then wipe(ns.group) else ns.PruneGroup() end
     elseif event == "GROUP_LEFT" or event == "GROUP_JOINED" then
         ns.Reopen()
         wipe(ns.group)
@@ -855,6 +852,8 @@ end
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliInstanceLimitDB", keys = ns.DEFAULTS } } end,
         key = "InstanceLimit",
         icon = "Interface\\AddOns\\Gulli-InstanceLimit\\icon",
         slash = "/gil",

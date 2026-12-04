@@ -1,3 +1,4 @@
+local FakeApi = dofile("tests/fakeapis.lua")
 -- Run from the repository root: lua5.1 tests/tooltip/test.lua
 local W = dofile("tests/tooltip/wow.lua")
 local test, eq = W.test, W.eq
@@ -192,13 +193,13 @@ test("a reagent of a learned recipe names the profession with its icon", functio
     local ns = Load()
     eq(ns.db.reagent, false, "off by default: the game says Crafting Reagent")
     ns.db.reagent = true
-    GulliCraftProfitCharDB = { profs = {
+    FakeApi.CraftProfit({ profs = {
         Leatherworking = { icon = "Interface\\Icons\\Trade_LeatherWorking", recipes = { { learned = true, r = { [7] = 2 } } } },
         Tailoring = { recipes = { { learned = false, r = { [7] = 1 } } } },
-    } }
+    } })
     eq(W.HoverItem(7)[1], "Leatherworking=")
     eq(ns.ItemLines(7)[1].icon, "Interface\\Icons\\Trade_LeatherWorking")
-    GulliCraftProfitCharDB = nil
+    FakeApi.CraftProfit(nil)
 end)
 
 test("where an item drops comes from the Dungeon Journal", function()
@@ -232,7 +233,7 @@ test("the lines stand in the block's order, whatever is on", function()
     GulliToolkit = { IsProtected = function() return true end }
     W.counts[7] = { 3, 0 }
     Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function() return 50 end } } }
-    GulliCraftProfitCharDB = { profs = { Skinning = { recipes = { { learned = true, r = { [7] = 1 } } } } } }
+    FakeApi.CraftProfit({ profs = { Skinning = { recipes = { { learned = true, r = { [7] = 1 } } } } } })
     GulliDungeonJournal = { DropsOf = function() return { { key = "K", boss = "Boss", pct = 2 } } end }
     local lines = W.HoverItem(7)
     local want = { "Protected=", "Wolves=3/10", "You have=3", "Vendor x20=1s", "Auction x20=10s", "Skinning=", "Boss=2%", "ID 7=" }
@@ -241,7 +242,7 @@ test("the lines stand in the block's order, whatever is on", function()
     eq(W.rules[1], "gold", "one gold line over the block")
     eq(#W.rules, 6, "a faint line over each further group but the id")
     for i = 2, #W.rules do eq(W.rules[i], "faint") end
-    Auctionator, GulliCraftProfitCharDB, GulliDungeonJournal = nil, nil, nil
+    Auctionator, GulliDungeonJournal = nil, nil; FakeApi.CraftProfit(nil)
 end)
 
 test("with Shift mode prices and ids wait for Shift", function()

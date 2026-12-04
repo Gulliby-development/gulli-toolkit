@@ -73,6 +73,10 @@ end
 -- Runs the addon files in TOC order with one shared addon table, then ADDON_LOADED.
 function W.Load(addon, files)
     local ns = {}
+    -- the game layer loads first, as in every TOC
+    if files[1] ~= "Game.lua" and io.open(addon .. "/Game.lua") then
+        assert(loadfile(addon .. "/Game.lua"))(addon, ns)
+    end
     for _, f in ipairs(files) do
         assert(loadfile(addon .. "/" .. f))(addon, ns)
     end
@@ -360,5 +364,7 @@ end
 
 -- Calls a frame's script as a click or a press would.
 function W.Click(f, script) local fn = rawget(f, "_" .. (script or "OnClick")); assert(fn, "no script"); fn(f) end
+
+dofile("tests/protected.lua")(W)
 
 return W

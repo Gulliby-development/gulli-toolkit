@@ -282,9 +282,7 @@ end
 ns.posts = {}
 ns.MAX_POSTS = 200
 
-local function secret(v)
-    return issecretvalue and issecretvalue(v)
-end
+local secret = ns.Game.Secret
 
 local function classOf(guid)
     if type(guid) ~= "string" or guid == "" or secret(guid) or not GetPlayerInfoByGUID then return nil end
@@ -317,9 +315,36 @@ function ns.Add(msg, author, channel, guid)
     table.insert(ns.posts, 1, post)
     while #ns.posts > ns.MAX_POSTS do table.remove(ns.posts) end
     if not repost then ns.Watch(post) end
+    ns.RedrawSoon()
+    return post
+end
+
+-- A busy channel brings many posts a minute: the board and the feed draw once, ns.REDRAW_WAIT
+-- after the last one, and never in a fight (after it instead). The watched word rings at once.
+ns.REDRAW_WAIT = 0.3
+
+local function fighting() return InCombatLockdown and InCombatLockdown() or false end
+local function clock() return GetTime and GetTime() or time() end
+
+function ns.Redraw()
+    ns.redrawPending = nil
+    if fighting() then ns.redrawAfterFight = true return end
+    ns.redrawAfterFight = nil
     if ns.Feed then ns.Feed() end
     if ns.Refresh then ns.Refresh() end
-    return post
+end
+
+function ns.RedrawSoon()
+    if fighting() then ns.redrawAfterFight = true return end
+    ns.lastPost = clock()
+    if ns.redrawPending then return end
+    if not (C_Timer and C_Timer.After) then ns.Redraw() return end
+    ns.redrawPending = true
+    local function wait()
+        local left = (ns.lastPost or 0) + ns.REDRAW_WAIT - clock()
+        if left > 0.01 then C_Timer.After(left, wait) else ns.Redraw() end
+    end
+    C_Timer.After(ns.REDRAW_WAIT, wait)
 end
 
 -- A post that has a word the player watches (an item, a dungeon, a profession...): a sound, a
@@ -523,10 +548,11 @@ end
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 f:SetScript("OnEvent", function(self, event, a1, a2, _, _, _, _, _, _, a9, _, _, a12)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliBulletinDB = GulliBulletinDB or {}
+        if type(GulliBulletinDB) ~= "table" then GulliBulletinDB = {} end
         ns.db = GulliBulletinDB
         -- 2.0: the board lasts the session unless the player picked minutes.
         if not ns.db.sessionV then ns.db.minutes, ns.db.sessionV = 0, 1 end
@@ -535,22 +561,22 @@ f:SetScript("OnEvent", function(self, event, a1, a2, _, _, _, _, _, _, a9, _, _,
         if ns.db.myLevel == nil then ns.db.myLevel = true end
         if ns.db.other == nil then ns.db.other = false end
         ns.db.only, ns.db.alert = nil, nil
-        ns.db.craftProfs = ns.db.craftProfs or {}
+        if type(ns.db.craftProfs) ~= "table" then ns.db.craftProfs = {} end
         ns.db.craftMode = ns.db.craftMode or "ALL"
         if ns.db.sound == nil then ns.db.sound = true end
         if ns.db.chat == nil then ns.db.chat = true end
-        ns.db.blockNames = ns.db.blockNames or {}
+        if type(ns.db.blockNames) ~= "table" then ns.db.blockNames = {} end
         ns.db.blockWords = ns.db.blockWords or ""
         ns.db.watch = ns.db.watch or ""
         ns.db.role = ns.db.role or "DPS"
-        ns.db.feed = ns.db.feed or {}
+        if type(ns.db.feed) ~= "table" then ns.db.feed = {} end
         local feed = ns.db.feed
         if feed.alpha == nil then feed.alpha = 80 end
         -- Frames on the screen start hidden (owner's decision): hidden once by this update; the
         -- hub's Unlock mode or the switch shows it again. The per-frame lock is gone.
         if not feed.hudHidden then feed.show, feed.hudHidden = false, true end
         feed.locked = nil
-        ns.db.posts = ns.db.posts or {}
+        if type(ns.db.posts) ~= "table" then ns.db.posts = {} end
         ns.posts = ns.db.posts
         ns.Expire()
         if ns.SetupFeed then ns.SetupFeed() end
@@ -559,6 +585,11 @@ f:SetScript("OnEvent", function(self, event, a1, a2, _, _, _, _, _, _, a9, _, _,
         self:RegisterEvent("CHAT_MSG_YELL")
         self:RegisterEvent("PLAYER_ENTERING_WORLD")
         self:RegisterEvent("PLAYER_LOGOUT")
+        self:RegisterEvent("PLAYER_REGEN_ENABLED")
+        return
+    end
+    if event == "PLAYER_REGEN_ENABLED" then
+        if ns.redrawAfterFight then ns.Redraw() end
         return
     end
     if event == "PLAYER_LOGOUT" then
@@ -611,6 +642,8 @@ function GulliBulletin_Toggle() ns.Toggle() end
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliBulletinDB", also = { "minutes", "myLevel", "other", "craftMode", "craftProfs", "sound", "chat", "popup", "blockNames", "blockWords", "watch", "role", "feed" } } } end,
         key = "Bulletin",
         icon = "Interface\\AddOns\\Gulli-Bulletin\\icon",
         slash = "/gbul",

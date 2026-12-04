@@ -161,8 +161,8 @@ function Toolkit.IsPaused(key)
 end
 
 local function setPaused(info, key, on)
-    GulliToolkitDB = GulliToolkitDB or {}
-    GulliToolkitDB.paused = GulliToolkitDB.paused or {}
+    if type(GulliToolkitDB) ~= "table" then GulliToolkitDB = {} end
+    if type(GulliToolkitDB.paused) ~= "table" then GulliToolkitDB.paused = {} end
     GulliToolkitDB.paused[key] = on or nil
     if info and type(info.pause) == "function" then pcall(info.pause, on) end
 end
@@ -183,8 +183,8 @@ end
 function Toolkit.Protect(item, on)
     local id = itemID(item)
     if not id then return false end
-    GulliToolkitDB = GulliToolkitDB or {}
-    GulliToolkitDB.protected = GulliToolkitDB.protected or {}
+    if type(GulliToolkitDB) ~= "table" then GulliToolkitDB = {} end
+    if type(GulliToolkitDB.protected) ~= "table" then GulliToolkitDB.protected = {} end
     GulliToolkitDB.protected[id] = on and true or nil
     if ns.Refresh then ns.Refresh() end
     return true
@@ -234,7 +234,7 @@ end
 ns.FEED_MAX = 20
 function Toolkit.Notify(key, text)
     if type(text) ~= "string" or text == "" then return false end
-    GulliToolkitDB = GulliToolkitDB or {}
+    if type(GulliToolkitDB) ~= "table" then GulliToolkitDB = {} end
     local feed = GulliToolkitDB.feed or {}
     GulliToolkitDB.feed = feed
     table.insert(feed, 1, { t = time(), key = key, text = text })
@@ -477,8 +477,8 @@ function ns.MinimapShown()
 end
 
 function ns.SetMinimap(field, value)
-    GulliToolkitDB = GulliToolkitDB or {}
-    GulliToolkitDB.minimap = GulliToolkitDB.minimap or {}
+    if type(GulliToolkitDB) ~= "table" then GulliToolkitDB = {} end
+    if type(GulliToolkitDB.minimap) ~= "table" then GulliToolkitDB.minimap = {} end
     GulliToolkitDB.minimap[field] = value
     if ns.PlaceMinimap then ns.PlaceMinimap() end
 end
@@ -489,7 +489,7 @@ function ns.Calm()
 end
 
 function ns.SetCalm(on)
-    GulliToolkitDB = GulliToolkitDB or {}
+    if type(GulliToolkitDB) ~= "table" then GulliToolkitDB = {} end
     GulliToolkitDB.calm = on and true or nil
     if ns.SyncCalm then ns.SyncCalm() end
 end
@@ -573,8 +573,8 @@ end
 
 function ns.SetPinned(key, on, step)
     if not key then return end
-    GulliToolkitDB = GulliToolkitDB or {}
-    GulliToolkitDB.pins = GulliToolkitDB.pins or {}
+    if type(GulliToolkitDB) ~= "table" then GulliToolkitDB = {} end
+    if type(GulliToolkitDB.pins) ~= "table" then GulliToolkitDB.pins = {} end
     if on then
         if not tonumber(GulliToolkitDB.pins[key]) then
             local a, ring = ns.FreeAngle(step or ns.pinStep, ns.pinStep2)
@@ -592,11 +592,11 @@ end
 -- player had taken it away (SetPinned puts it back).
 function ns.SetPinAngle(key, angle, ring, force)
     if not force and not ns.Pinned(key) then return end
-    GulliToolkitDB = GulliToolkitDB or {}
-    GulliToolkitDB.pins = GulliToolkitDB.pins or {}
+    if type(GulliToolkitDB) ~= "table" then GulliToolkitDB = {} end
+    if type(GulliToolkitDB.pins) ~= "table" then GulliToolkitDB.pins = {} end
     GulliToolkitDB.pins[key] = angle
     if ring then
-        GulliToolkitDB.pinRings = GulliToolkitDB.pinRings or {}
+        if type(GulliToolkitDB.pinRings) ~= "table" then GulliToolkitDB.pinRings = {} end
         GulliToolkitDB.pinRings[key] = ring > 1 and ring or nil
     end
 end
@@ -950,15 +950,15 @@ function ns.Last()
 end
 
 function ns.SetLast(key)
-    GulliToolkitDB = GulliToolkitDB or {}
+    if type(GulliToolkitDB) ~= "table" then GulliToolkitDB = {} end
     GulliToolkitDB.last = key
 end
 
 -- The player opened the module: it is no longer new.
 function ns.MarkSeen(row)
     if not (row and row.version) then return end
-    GulliToolkitDB = GulliToolkitDB or {}
-    GulliToolkitDB.seen = GulliToolkitDB.seen or {}
+    if type(GulliToolkitDB) ~= "table" then GulliToolkitDB = {} end
+    if type(GulliToolkitDB.seen) ~= "table" then GulliToolkitDB.seen = {} end
     GulliToolkitDB.seen[row.key] = row.version
 end
 
@@ -1092,7 +1092,7 @@ function ns.SetMoving(on, cancel)
                 if shown(b.fr) ~= b.on then pcall(b.fr.set, b.on) end
             end
             if ns.toastBefore ~= nil then
-                GulliToolkitDB = GulliToolkitDB or {}
+                if type(GulliToolkitDB) ~= "table" then GulliToolkitDB = {} end
                 GulliToolkitDB.toastAt = ns.toastBefore or nil
                 ns.ApplyToastPlace()
             end
@@ -1194,86 +1194,269 @@ function ns.Serialize(v)
     return table.concat(out)
 end
 
--- Reads what ns.Serialize wrote; anything else is refused. Never runs the text.
-function ns.Deserialize(s)
-    local pos = 1
+-- Limits of a line to import: settings are small, so anything bigger is not ours (or a bomb).
+ns.IMPORT_MAX = 512 * 1024   -- characters
+ns.IMPORT_NODES = 50000      -- values in the whole line
+ns.IMPORT_STRING = 4096      -- characters of one text
+ns.IMPORT_DEPTH = 8          -- tables inside a setting
+
+local function finite(n) return n == n and n ~= math.huge and n ~= -math.huge end
+
+-- The parser itself; it yields now and then, so the caller can spread it over frames.
+local function parse(s)
+    local pos, nodes = 1, 0
+    local find, sub = string.find, string.sub
     local function fail() error("bad", 0) end
-    local value
     local function str()
         local buf = {}
         pos = pos + 1
         while true do
-            local c = s:sub(pos, pos)
-            if c == "" then fail() end
-            if c == '"' then pos = pos + 1; return table.concat(buf) end
-            if c == "\\" then
-                local e = UNESC[s:sub(pos + 1, pos + 1)]
-                if not e then fail() end
-                buf[#buf + 1] = e
-                pos = pos + 2
-            else
-                buf[#buf + 1] = c
-                pos = pos + 1
+            local i = find(s, '[\\"]', pos)
+            if not i then fail() end
+            buf[#buf + 1] = sub(s, pos, i - 1)
+            if sub(s, i, i) == '"' then
+                pos = i + 1
+                local out = table.concat(buf)
+                if #out > ns.IMPORT_STRING then fail() end
+                return out
             end
+            local e = UNESC[sub(s, i + 1, i + 1)]
+            if not e then fail() end
+            buf[#buf + 1] = e
+            pos = i + 2
         end
     end
+    local value
     value = function(depth)
         if depth > 30 then fail() end
-        local c = s:sub(pos, pos)
+        nodes = nodes + 1
+        if nodes > ns.IMPORT_NODES then fail() end
+        if nodes % 2000 == 0 then coroutine.yield(pos / #s) end
+        local c = sub(s, pos, pos)
         if c == '"' then return str() end
         if c == "T" then pos = pos + 1; return true end
         if c == "F" then pos = pos + 1; return false end
         if c == "{" then
             pos = pos + 1
             local t = {}
-            while s:sub(pos, pos) ~= "}" do
+            while sub(s, pos, pos) ~= "}" do
                 local k = value(depth + 1)
                 if type(k) ~= "string" and type(k) ~= "number" then fail() end
-                if s:sub(pos, pos) ~= "=" then fail() end
+                if sub(s, pos, pos) ~= "=" then fail() end
                 pos = pos + 1
                 t[k] = value(depth + 1)
-                if s:sub(pos, pos) ~= ";" then fail() end
+                if sub(s, pos, pos) ~= ";" then fail() end
                 pos = pos + 1
             end
             pos = pos + 1
             return t
         end
         local num = s:match("^%-?[%d%.]+[eE]?[%-+]?%d*", pos)
-        if not num or not tonumber(num) then fail() end
+        local n = num and tonumber(num)
+        if not n or not finite(n) then fail() end
         pos = pos + #num
-        return tonumber(num)
+        return n
     end
-    local ok, v = pcall(value, 0)
-    if not ok or pos ~= #s + 1 then return nil end
+    local v = value(0)
+    if pos ~= #s + 1 then fail() end
     return v
 end
 
-local PREFIX = "GULLI1:"
+-- Reads what ns.Serialize wrote; anything else is refused. Never runs the text. Inside a job
+-- (S.Job) it gives the frame back now and then; alone it runs at once.
+function ns.Deserialize(s)
+    if type(s) ~= "string" or #s > ns.IMPORT_MAX then return nil end
+    local co = coroutine.create(parse)
+    local ok, res = coroutine.resume(co, s)
+    while ok and coroutine.status(co) ~= "dead" do
+        local S = ns.Skin
+        if S and S.JobTick then S.JobTick(tonumber(res) or 0) end
+        ok, res = coroutine.resume(co)
+    end
+    if not ok then return nil end
+    return res
+end
 
--- Every Gulli setting as one line to copy to another computer, phone or handheld.
+-- What is exported: settings only, never a character's data, histories, prices or caches
+-- (owner's decision of 2026-12-04, audit B7). Each entry names a saved variable, optionally a
+-- table inside it (`path`), and its keys: `keys` maps a name to its default (the value must
+-- have the default's type), `also` lists more names (the value must have the live value's type).
+-- A module gives its own entries through `export` in Register (a function, read when needed);
+-- a module that gives none exports nothing.
+local CORE_EXPORT = {
+    db = "GulliToolkitDB",
+    keys = { scale = 1, calm = false, protected = {}, minimap = {}, pins = {}, pinRings = {},
+             paused = {}, ready = {}, unlock = {}, tweaks = {} },
+}
+
+function ns.ExportSpecs()
+    local specs = { CORE_EXPORT }
+    for key, info in pairs(Toolkit.modules) do
+        if type(info.export) == "function" then
+            local ok, list = pcall(info.export)
+            if ok and type(list) == "table" then
+                for _, e in ipairs(list) do
+                    if type(e) == "table" and type(e.db) == "string" and e.db:match("^Gulli[%w_]*DB$") then
+                        specs[#specs + 1] = e
+                    end
+                end
+            end
+        end
+    end
+    return specs
+end
+
+-- A copy of a setting's table with only plain values: no functions, no loops, no inf.
+local function scrub(v, depth, budget)
+    local t = type(v)
+    if t == "boolean" then return v end
+    if t == "number" then return finite(v) and v or nil end
+    if t == "string" then return #v <= ns.IMPORT_STRING and v or nil end
+    if t ~= "table" or depth > ns.IMPORT_DEPTH then return nil end
+    local out = {}
+    for k, x in pairs(v) do
+        budget.n = budget.n - 1
+        if budget.n < 0 then return nil end
+        if (type(k) == "string" and #k <= 200) or (type(k) == "number" and finite(k)) then
+            out[k] = scrub(x, depth + 1, budget)
+        end
+    end
+    return out
+end
+
+local function walk(root, path)
+    if type(root) ~= "table" then return nil end
+    if path == nil then return root end
+    local t = root[path]
+    return type(t) == "table" and t or nil
+end
+
+-- The values of one entry that fit: right type, plain, within the limits. live is the table the
+-- module has now (for the type of an `also` name), or nil.
+local function pick(e, from, live, budget)
+    local out, n = {}, 0
+    local function take(name, want)
+        local v = from[name]
+        if v == nil then return end
+        if want and type(v) ~= want then return end
+        if not want and type(v) ~= "boolean" and type(v) ~= "number" and type(v) ~= "string" and type(v) ~= "table" then return end
+        v = scrub(v, 1, budget)
+        if v ~= nil then out[name] = v; n = n + 1 end
+    end
+    if type(e.keys) == "table" then
+        for name, default in pairs(e.keys) do
+            if type(name) == "string" then take(name, type(default)) end
+        end
+    end
+    if type(e.also) == "table" then
+        for _, name in ipairs(e.also) do
+            if type(name) == "string" then
+                local cur = live and live[name]
+                take(name, cur ~= nil and type(cur) or nil)
+            end
+        end
+    end
+    return out, n
+end
+
+local PREFIX, OLD_PREFIX = "GULLI2:", "GULLI1:"
+
+-- Every Gulli setting as one line to copy to another computer, phone or handheld. Only the
+-- settings: what a character did, saw or bought stays where it is.
 function ns.Export()
-    local all = {}
-    for _, n in ipairs(ns.SavedNames()) do
-        if type(_G[n]) == "table" then all[n] = _G[n] end
+    local all, budget = {}, { n = ns.IMPORT_NODES }
+    for _, e in ipairs(ns.ExportSpecs()) do
+        local from = walk(_G[e.db], e.path)
+        if from then
+            local vals, n = pick(e, from, from, budget)
+            if n > 0 then
+                all[e.db] = all[e.db] or {}
+                if e.path then
+                    all[e.db][e.path] = all[e.db][e.path] or {}
+                    for k, v in pairs(vals) do all[e.db][e.path][k] = v end
+                else
+                    for k, v in pairs(vals) do all[e.db][k] = v end
+                end
+            end
+        end
     end
     return PREFIX .. ns.Serialize(all)
 end
 
--- Loads a line from ns.Export. Returns the number of saved variables set, or nil when the text
--- is not ours. The modules read them after a reload.
-function ns.Import(text)
+-- What a line holds that the installed modules take, as a list of { db, path, key, value }, or
+-- nil and why ("big" or "bad"). Reads GULLI2 and the older GULLI1 (which held whole tables).
+function ns.ReadImport(text)
     text = tostring(text or ""):match("^%s*(.-)%s*$")
-    if text:sub(1, #PREFIX) ~= PREFIX then return nil end
-    local all = ns.Deserialize(text:sub(#PREFIX + 1))
-    if type(all) ~= "table" then return nil end
-    local n = 0
-    for name, v in pairs(all) do
-        if type(name) == "string" and name:match("^Gulli[%w_]*DB$") and type(v) == "table" then
-            _G[name] = v
-            n = n + 1
+    local body
+    if text:sub(1, #PREFIX) == PREFIX then body = text:sub(#PREFIX + 1)
+    elseif text:sub(1, #OLD_PREFIX) == OLD_PREFIX then body = text:sub(#OLD_PREFIX + 1)
+    else return nil, "bad" end
+    if #body > ns.IMPORT_MAX then return nil, "big" end
+    local all = ns.Deserialize(body)
+    if type(all) ~= "table" then return nil, "bad" end
+    local list, budget = {}, { n = ns.IMPORT_NODES }
+    for _, e in ipairs(ns.ExportSpecs()) do
+        local from = walk(all[e.db], e.path)
+        if from then
+            local vals = pick(e, from, walk(_G[e.db], e.path), budget)
+            for k, v in pairs(vals) do
+                list[#list + 1] = { db = e.db, path = e.path, key = k, value = v }
+            end
         end
     end
+    return list
+end
+
+-- Loads a line from ns.Export. Nothing live changes: the settings wait in
+-- GulliToolkitDB.pendingImport and go into each saved variable when its addon loads after the
+-- reload, before the module starts. Returns the number of saved variables that will change, or
+-- nil and why ("big", "bad").
+function ns.Import(text)
+    local list, why = ns.ReadImport(text)
+    if not list then return nil, why end
+    local dbs, n = {}, 0
+    for _, x in ipairs(list) do
+        if not dbs[x.db] then dbs[x.db] = true; n = n + 1 end
+    end
+    GulliToolkitDB = GulliToolkitDB or {}
+    GulliToolkitDB.pendingImport = #list > 0 and { at = time and time() or 0, list = list } or nil
     return n
+end
+
+-- The same from a click: parsed as a job, so a long line never stops the game. done(n, why).
+function ns.ImportJob(text, done)
+    local S = ns.Skin
+    if not (S and S.Job) then return done(ns.Import(text)) end
+    S.Job("gulliImport", function() return { ns.Import(text) } end,
+        function(r) done(r[1], r[2]) end,
+        function() done(nil, "bad") end)
+end
+
+-- Lays the waiting settings into the saved variables that exist now (the addon that owns them
+-- just loaded). What was laid in leaves the list; the rest waits for its addon.
+function ns.ApplyImport()
+    local db = GulliToolkitDB
+    local p = db and db.pendingImport
+    if type(p) ~= "table" or type(p.list) ~= "table" then return 0 end
+    local left, done = {}, 0
+    for _, x in ipairs(p.list) do
+        local root = type(x) == "table" and type(x.db) == "string" and x.db:match("^Gulli[%w_]*DB$") and _G[x.db]
+        if type(root) == "table" and type(x.key) == "string" then
+            local t = root
+            if x.path then
+                if type(root[x.path]) ~= "table" then root[x.path] = {} end
+                t = root[x.path]
+            end
+            t[x.key] = x.value
+            done = done + 1
+        elseif type(x) == "table" then
+            left[#left + 1] = x
+        end
+    end
+    -- a module that never comes back (uninstalled) does not keep its part for ever
+    if #left == 0 or (time and p.at and time() - p.at > 7 * 86400) then db.pendingImport = nil
+    else p.list = left end
+    return done
 end
 
 -- Versions in the group --------------------------------------------------------------------------
@@ -1346,8 +1529,8 @@ end
 ns.ERRORS_MAX = 50
 
 local function errorList()
-    GulliToolkitDB = GulliToolkitDB or {}
-    GulliToolkitDB.errors = GulliToolkitDB.errors or {}
+    if type(GulliToolkitDB) ~= "table" then GulliToolkitDB = {} end
+    if type(GulliToolkitDB.errors) ~= "table" then GulliToolkitDB.errors = {} end
     return GulliToolkitDB.errors
 end
 
@@ -1438,6 +1621,7 @@ end
 
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
+ns.events = events -- the skin guards its start (S.GuardStart)
 events:RegisterEvent("GET_ITEM_INFO_RECEIVED")
 events:RegisterEvent("GROUP_ROSTER_UPDATE")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
@@ -1463,11 +1647,17 @@ events:SetScript("OnEvent", function(self, event, a, b, c, d)
         return
     end
     if event == "CHAT_MSG_ADDON" then
-        local who = type(d) == "string" and d:match("^[^%-]+")
-        if a == ns.VERSION_PREFIX and who and who ~= player() then ns.OnVersions(b) end
+        -- Only a member of the group tells us of a newer version (anyone can whisper one).
+        if a ~= ns.VERSION_PREFIX or not ns.Skin.CommAccept(b, c, d) then return end
+        local who = d:match("^[^%-]+")
+        if who and who ~= player() then ns.OnVersions(b) end
         return
     end
-    if event == "PLAYER_ENTERING_WORLD" then measureMemory() end
+    if event == "PLAYER_ENTERING_WORLD" then
+        measureMemory()
+        -- a module that had no saved table at its load made one by now
+        ns.ApplyImport()
+    end
     if event == "PLAYER_ENTERING_WORLD" and ns.firstRun then
         -- Every addon is loaded now, so the window sees what else the player runs.
         ns.firstRun = false
@@ -1481,15 +1671,19 @@ events:SetScript("OnEvent", function(self, event, a, b, c, d)
         if time() - lastSent >= 60 then lastSent = time(); sendVersions() end
         return
     end
-    if a ~= ADDON then return end
-    self:UnregisterEvent("ADDON_LOADED")
+    if a ~= ADDON then
+        -- settings imported before the reload go into this addon's saved tables before it starts
+        if GulliToolkitDB and GulliToolkitDB.pendingImport then ns.ApplyImport() end
+        return
+    end
     -- No saved settings yet: the toolkit runs for the first time, so the setup window opens.
     ns.firstRun = GulliToolkitDB == nil
-    GulliToolkitDB = GulliToolkitDB or {}
-    GulliToolkitDB.seen = GulliToolkitDB.seen or {}
+    if type(GulliToolkitDB) ~= "table" then GulliToolkitDB = {} end
+    if type(GulliToolkitDB.seen) ~= "table" then GulliToolkitDB.seen = {} end
     -- The hub sizes itself to the screen since Gulli Hearth: a scale saved before would now
     -- push it past the screen, so it starts from 100% once.
     if (GulliToolkitDB.scaleV or 0) < 1 then GulliToolkitDB.scale, GulliToolkitDB.scaleV = nil, 1 end
+    ns.ApplyImport()
     if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then
         pcall(C_ChatInfo.RegisterAddonMessagePrefix, ns.VERSION_PREFIX)
     end

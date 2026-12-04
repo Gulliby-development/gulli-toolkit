@@ -1,3 +1,4 @@
+local FakeApi = dofile("tests/fakeapis.lua")
 -- Run from the repository root: lua5.1 tests/loot/test.lua
 local W = dofile("tests/loot/wow.lua")
 local test, eq = W.test, W.eq
@@ -289,12 +290,14 @@ test("with fast loot the game's loot window stays shut, and opens for what could
     W.slots = { { "i1", "Ruby", 1, 3 } }
     W.Fire("LOOT_READY")
     W.Fire("LOOT_OPENED", true)
-    eq(opened, 0, "not at once")
+    eq(ns.LootWindowFrame():IsShown(), false, "not at once")
     for _, fn in ipairs(W.timers) do fn() end
     W.timers = {}
-    eq(opened, 1)
-    eq(LootFrame.isAutoLoot, false)
+    eq(ns.LootWindowFrame():IsShown(), true, "our window shows what is left")
+    eq(opened, 0, "the game's window is never opened by us")
+    eq(rawget(LootFrame, "isAutoLoot"), nil, "no field of LootFrame is written")
     W.Fire("LOOT_CLOSED")
+    eq(ns.LootWindowFrame():IsShown(), false, "and closes with the loot")
     -- the modifier turns auto loot off: the game's window as always
     IsModifiedClick = function() return true end
     W.Fire("LOOT_READY")
@@ -538,10 +541,10 @@ test("a feed line names the quest, the count in the bags, better gear and a farm
     C_PlayerInfo = nil
     f = facts(1)
     eq(f.notes[1].key, "junk")
-    GulliFarmTrackCharDB = { targets = { { kind = "item", id = 2, goal = 60 } }, s = { items = { [2] = 43 } } }
+    FakeApi.FarmTrack({ targets = { { kind = "item", id = 2, goal = 60 } }, s = { items = { [2] = 43 } } })
     f = facts(2, 3)
     eq(f.notes[1].key, "goal"); assert(f.notes[1].text:find("43/60", 1, true))
-    GulliFarmTrackCharDB = nil
+    FakeApi.FarmTrack(nil)
     -- secret quest text is left alone
     issecretvalue = function(v) return type(v) == "string" and v:find("Hatchlings") ~= nil end
     eq(facts(4).notes[1].key, "questitem")
@@ -730,7 +733,7 @@ end)
 test("a format with numbered arguments is read in its own order", function()
     Fake({})
     local ns = Load()
-    local pat, order = ns.CompileFormat("%2$s : %1$s a choisi Besoin")
+    local pat, order = ns.Skin.FormatPattern("%2$s : %1$s a choisi Besoin")
     local a, b = ("[Item] : Bob a choisi Besoin"):match(pat)
     eq(a, "[Item]"); eq(b, "Bob"); eq(order[1], 2); eq(order[2], 1)
 end)

@@ -172,6 +172,33 @@ test("a worn ring counts in the slot where it ranks best", function()
     eq(row(rows, "finger2").state, "rank", "second finger state")
 end)
 
+test("a ring or trinket worn in one slot of a pair is had for the other slot too", function()
+    -- 202 is on both finger lists; worn in one finger, it is never wanted for the other (Unique-Equipped)
+    Fake({ hub = true, worn = { [11] = 202 }, items = { [202] = 1 }, cdb = { main = REF } })
+    local ns = Load()
+    fakeData(ns)
+    local list = ns.Resolve(REF)
+    local rows = ns.SlotRows(list)
+    eq(row(rows, "finger2").state, "bis", "it counts where it ranks best")
+    local other = row(rows, "finger1")
+    eq(other.worn, nil, "the other finger is empty")
+    local seen
+    for _, it in ipairs(ns.CardItems(list, other)) do if it.id == 202 then seen = it end end
+    eq(seen and seen.worn, true, "the other finger's card shows it worn, not missing")
+    eq(ns.Wanted(202), nil, "a worn ring is not wanted again")
+    for _, w in ipairs(GulliMyBisList.Wants({ all = true })) do
+        assert(w.item ~= 202, "a worn ring is never listed for the other finger")
+    end
+    local want201
+    for _, w in ipairs(GulliMyBisList.Wants()) do if w.item == 201 then want201 = w end end
+    eq(want201 and want201.slot, "finger1", "the other finger still wants its own first ring")
+    -- the same item first on both lists: the other slot's first is worn, not missing
+    ns.Data.lists.WARRIOR_ARMS.L40.finger1 = { 202, 201 }
+    local both = ns.SlotRows(ns.Resolve(REF))
+    eq(row(both, "finger1").worn, 202, "a tie keeps it in its own finger")
+    eq(row(both, "finger2").topAt, "worn", "worn in the other finger, not missing")
+end)
+
 test("a two-hander as the first weapon leaves the off hand out of the count", function()
     Fake({})
     local ns = Load()
@@ -1092,6 +1119,26 @@ test("stats: the bar beside the page tabs, only on the Gear page, with the cap i
     -- too narrow a row: the last stats give way
     ns.PaintStats(bar, ns.Shown(), -1)
     eq(bar.shown, 0, "nothing fits")
+end)
+
+
+test("the tooltip event is heard only while a set waits for its bonus texts", function()
+    Fake({ class = "WARRIOR", worn = { [11] = 503 }, items = { [503] = 1, [101] = 1 }, equip = SET_EQUIP,
+           setOf = { [503] = 77 }, setNames = { [77] = "Neues Set" },
+           tipLines = { [501] = { "Helm", "(2) Set: +10 Armor." } } })
+    local ns = Load()
+    fakeData(ns)
+    fakeSets(ns)
+    eq(ns.ListeningTips(), false, "nothing waits after the login")
+    W.tipLines[501] = nil
+    ns.db.bonus = {}
+    ns.SetBonuses(ns.SetInfo(9002))
+    eq(ns.bonusWait, 9002, "the set waits")
+    eq(ns.ListeningTips(), true, "so the tooltips are heard")
+    W.tipLines[501] = { "Helm", "(2) Set: +10 Armor." }
+    ns.SetBonuses(ns.SetInfo(9002))
+    eq(ns.bonusWait, nil, "the texts came")
+    eq(ns.ListeningTips(), false, "and the tooltips are not heard any more")
 end)
 
 W.finish()

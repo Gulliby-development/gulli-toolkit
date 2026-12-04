@@ -52,7 +52,7 @@ function ns.Hidden(id) return ns.db and ns.db.hidden and ns.db.hidden[id] == tru
 
 function ns.SetHidden(id, on)
     if not ns.db then return end
-    ns.db.hidden = ns.db.hidden or {}
+    if type(ns.db.hidden) ~= "table" then ns.db.hidden = {} end
     ns.db.hidden[id] = on and true or nil
     if ns.Refresh then ns.Refresh() end
 end
@@ -1354,12 +1354,13 @@ end
 ns.ITEM_REFRESH = 0.5
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 local function onEvent(self, event, a1, ...)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliDungeonPrepDB = GulliDungeonPrepDB or {}
+        if type(GulliDungeonPrepDB) ~= "table" then GulliDungeonPrepDB = {} end
         ns.db = GulliDungeonPrepDB
-        ns.db.hidden = ns.db.hidden or {}
+        if type(ns.db.hidden) ~= "table" then ns.db.hidden = {} end
         -- Frames on the screen start hidden: older saves hide the tracker once. The hub's
         -- Unlock mode places it, so it has no lock of its own.
         if not ns.db.hudHidden then ns.db.tracker, ns.db.hudHidden = nil, true end
@@ -1369,6 +1370,8 @@ local function onEvent(self, event, a1, ...)
         self:RegisterEvent("GET_ITEM_INFO_RECEIVED")
         self:RegisterEvent("BAG_UPDATE_DELAYED")
         self:RegisterEvent("ZONE_CHANGED_NEW_AREA")
+        self:RegisterEvent("ZONE_CHANGED")
+        self:RegisterEvent("ZONE_CHANGED_INDOORS")
         self:RegisterEvent("LOOT_READY")
         self:RegisterEvent("PLAYER_TARGET_CHANGED")
         self:RegisterEvent("UPDATE_MOUSEOVER_UNIT")
@@ -1391,9 +1394,14 @@ local function onEvent(self, event, a1, ...)
         return
     end
     if event == "QUEST_TURNED_IN" and ns.RunQuestMoney then ns.RunQuestMoney((select(2, ...))) end
+    -- Another room: inside an instance of wings it may tell the wing; outside it is nothing.
+    if event == "ZONE_CHANGED" or event == "ZONE_CHANGED_INDOORS" then
+        if ns.inRun and ns.NoteRoom and ns.NoteRoom() and ns.Refresh then ns.Refresh() end
+        return
+    end
     if event == "ZONE_CHANGED_NEW_AREA" or event == "PLAYER_ENTERING_WORLD" then
         if event == "PLAYER_ENTERING_WORLD" then ns.here = nil end
-        if ns.RunEnter then ns.RunEnter() end
+        if ns.RunEnter then ns.RunEnter(event == "PLAYER_ENTERING_WORLD") end
         if ns.Get("worldMap") and ns.HookWorldMap then ns.HookWorldMap() end
         checkLeave()
         if ns.CheckEnter then ns.CheckEnter() end
@@ -1483,6 +1491,10 @@ SlashCmdList.GULLIDUNGEONPREP = function(msg)
         for _, line in ipairs(ns.LocateStatus()) do print("|cffffd100gdj where|r " .. line) end
         return
     end
+    if msg == "TRACKER" and ns.ToggleRun then
+        ns.ToggleRun()
+        return
+    end
     if msg == "RUN" and ns.RunStatus then
         for _, line in ipairs(ns.RunStatus()) do print("|cffffd100gdj run|r " .. line) end
         return
@@ -1528,10 +1540,13 @@ ns.OPT_ICON = {
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliDungeonPrepDB", keys = ns.DEFAULTS, also = { "sort", "wish", "hidden", "notes" } } } end,
         key = "DungeonPrep",
         icon = "Interface\\AddOns\\Gulli-DungeonPrep\\icon",
         slash = "/gdj",
         open = function() ns.Toggle() end,
+        alt = { text = L.RUN_ALT, run = function() if ns.ToggleRun then ns.ToggleRun() end end },
         window = function() return ns.Window and ns.Window() end,
         summary = function() return ns.Summary() end,
         move = function(on)

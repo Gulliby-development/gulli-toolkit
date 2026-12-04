@@ -604,22 +604,12 @@ end
 -- Units of an item on this account's other characters, from Gulli Chores (read only), and the
 -- character with the most.
 function ns.AltCount(id)
-    local db = GulliChoresDB
-    if type(db) ~= "table" or type(db.chars) ~= "table" then return 0, nil end
-    -- this character: an empty realm name from the game means the realm Chores saved last
-    local name = UnitName("player") or ""
-    local realm = GetRealmName and GetRealmName() or ""
-    if realm == "" then realm = type(db.realm) == "string" and db.realm or "" end
-    local me, bare = name .. "-" .. realm, name .. "-"
-    -- Chores 1.17.1 keys a character by its whole name with the surname: it tells which key is this one
-    local ok, ck = pcall(function() return GulliChores and GulliChores.CharKey and GulliChores.CharKey() end)
-    if ok and type(ck) == "string" then me, bare = ck, ck end
     local n, who, most = 0, nil, 0
-    for key, c in pairs(db.chars) do
-        if key ~= me and key ~= bare and type(c) == "table" then
-            local k = (c.items and c.items[id] or 0) + (c.bank and c.bank[id] or 0)
+    for _, c in ipairs(ns.Skin.AccountChars()) do
+        if not c.me then
+            local k = (tonumber(c.items[id]) or 0) + (tonumber(c.bank[id]) or 0)
             n = n + k
-            if k > most then who, most = c.name or key, k end
+            if k > most then who, most = c.full or c.name or c.key, k end
         end
     end
     return n, who
@@ -638,7 +628,7 @@ end
 -- back. Saved by recipe for every character.
 function ns.SkipSet()
     if ns.sim then return ns.sim.skip end
-    ns.db.skip = ns.db.skip or {}
+    if type(ns.db.skip) ~= "table" then ns.db.skip = {} end
     return ns.db.skip
 end
 function ns.SetSkip(rid, on)
@@ -810,13 +800,6 @@ end
 
 -- ---------- reputation ----------
 
--- "Requires %s - %s" of the client's language as a Lua pattern that catches the faction and the standing.
-local function repPattern()
-    local f = (ITEM_REQ_REPUTATION or "Requires %s - %s"):gsub("%%%d?%$?s", "\1")
-    f = f:gsub("([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1"):gsub("\1", "(.+)")
-    return "^" .. f .. "$"
-end
-
 local function standingId(label)
     for i = 1, 8 do
         if label == _G["FACTION_STANDING_LABEL" .. i] or label == _G["FACTION_STANDING_LABEL" .. i .. "_FEMALE"] then return i end
@@ -882,11 +865,11 @@ function ns.RepMissing(item)
         if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, item) end
         return false
     end
-    local pat = repPattern()
+    local repFmt = ITEM_REQ_REPUTATION or "Requires %s - %s"
     for _, line in ipairs(data.lines) do
         local text = line.leftText
         if type(text) == "string" and not (issecretvalue and issecretvalue(text)) then
-            local fac, label = text:match(pat)
+            local fac, label = ns.Skin.FormatMatch(repFmt, text)
             if fac then
                 -- the simulated character is new: it has no reputation at all
                 if ns.sim then return true, text end
@@ -1928,30 +1911,31 @@ ns.PLACE_CLOSED = {
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
-f:SetScript("OnEvent", function(self, event, a1, a2, a3)
+ns.events = f -- the skin guards its start (S.GuardStart)
+local function onEvent(self, event, a1, a2, a3)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliCraftProfitDB = GulliCraftProfitDB or {}
+        if type(GulliCraftProfitDB) ~= "table" then GulliCraftProfitDB = {} end
         ns.db = GulliCraftProfitDB
         -- the craft bar became smaller and starts in the middle: a place saved for the big one goes
         if ns.db.barV ~= 2 then ns.db.barV = 2; ns.db.barPoint = nil end
-        ns.db.prefs = ns.db.prefs or {}
-        ns.db.vendor = ns.db.vendor or {}
-        ns.db.trainer = ns.db.trainer or {}
-        ns.db.trainerReq = ns.db.trainerReq or {}
-        ns.db.tools = ns.db.tools or {}
-        ns.db.gather = ns.db.gather or {}
-        ns.db.skip = ns.db.skip or {}
-        ns.db.lots = ns.db.lots or {}
-        ns.db.pins = ns.db.pins or {}
-        GulliCraftProfitCharDB = GulliCraftProfitCharDB or {}
+        if type(ns.db.prefs) ~= "table" then ns.db.prefs = {} end
+        if type(ns.db.vendor) ~= "table" then ns.db.vendor = {} end
+        if type(ns.db.trainer) ~= "table" then ns.db.trainer = {} end
+        if type(ns.db.trainerReq) ~= "table" then ns.db.trainerReq = {} end
+        if type(ns.db.tools) ~= "table" then ns.db.tools = {} end
+        if type(ns.db.gather) ~= "table" then ns.db.gather = {} end
+        if type(ns.db.skip) ~= "table" then ns.db.skip = {} end
+        if type(ns.db.lots) ~= "table" then ns.db.lots = {} end
+        if type(ns.db.pins) ~= "table" then ns.db.pins = {} end
+        if type(GulliCraftProfitCharDB) ~= "table" then GulliCraftProfitCharDB = {} end
         ns.char = GulliCraftProfitCharDB
-        ns.char.profs = ns.char.profs or {}
-        ns.char.log = ns.char.log or {}
-        ns.char.vendor = ns.char.vendor or {}
+        if type(ns.char.profs) ~= "table" then ns.char.profs = {} end
+        if type(ns.char.log) ~= "table" then ns.char.log = {} end
+        if type(ns.char.vendor) ~= "table" then ns.char.vendor = {} end
         for name, p in pairs(ns.char.profs) do if empty(p) then ns.char.profs[name] = nil end end
         ns.Listen(self, { "TRADE_SKILL_SHOW", "TRADE_SKILL_CLOSE", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_UPDATE",
-                          "MERCHANT_SHOW", "TRAINER_SHOW", "BAG_UPDATE_DELAYED", "MAIL_INBOX_UPDATE",
+                          "MERCHANT_SHOW", "TRAINER_SHOW", "MAIL_INBOX_UPDATE",
                           "AUCTION_HOUSE_SHOW", "COMMODITY_SEARCH_RESULTS_UPDATED",
                           "AUCTION_ITEM_LIST_UPDATE", "BANKFRAME_OPENED",
                           "MAIL_SHOW", "COMMODITY_PRICE_UPDATED", "COMMODITY_PRICE_UNAVAILABLE",
@@ -1968,6 +1952,10 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3)
         -- every way a place closes, walking away too: the stop and the window beside it follow
         if ns.Skin and ns.Skin.ClosesWith then
             for place, fn in pairs(ns.PLACE_CLOSED) do ns.Skin.ClosesWith(place, fn) end
+        end
+        -- bag changes come through the skin, after its one reading of the bags
+        if ns.Skin and ns.Skin.OnBags then
+            ns.Skin.OnBags("CraftProfit", function() onEvent(self, "BAG_UPDATE_DELAYED") end)
         end
         local api = auctionator()
         if api and api.RegisterForDBUpdate then
@@ -2039,4 +2027,40 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3)
         end
         ns.Rebuild(false, "event")
     end)
-end)
+end
+f:SetScript("OnEvent", onEvent)
+
+-- For other addons (Chores' cooldowns, Tooltip's reagent line): what this character's professions
+-- are and which recipes it learned, as copies, read only. A new field is optional for readers;
+-- a breaking change raises `api`.
+GulliCraftProfit = {
+    api = 1,
+    -- { { name, icon, skill, cap } } of the professions saved for this character
+    Professions = function()
+        local out = {}
+        local profs = ns.char and type(ns.char.profs) == "table" and ns.char.profs or {}
+        for name, p in pairs(profs) do
+            if type(p) == "table" and p.skill then
+                out[#out + 1] = { name = name, icon = p.icon, skill = p.skill, cap = p.cap or 0 }
+            end
+        end
+        table.sort(out, function(a, b) return a.name < b.name end)
+        return out
+    end,
+    -- recipe id -> { name, prof, icon, reagents = { item id -> count }, cd, ready } of the learned ones
+    Learned = function()
+        local out = {}
+        local profs = ns.char and type(ns.char.profs) == "table" and ns.char.profs or {}
+        for prof, p in pairs(profs) do
+            for rid, r in pairs(type(p) == "table" and type(p.recipes) == "table" and p.recipes or {}) do
+                if type(rid) == "number" and type(r) == "table" and r.learned then
+                    local reagents = {}
+                    for id, n in pairs(type(r.r) == "table" and r.r or {}) do reagents[id] = n end
+                    out[rid] = { name = r.name, prof = prof, icon = p.icon, reagents = reagents,
+                                 cd = tonumber(r.cd), ready = tonumber(r.cdReady) }
+                end
+            end
+        end
+        return out
+    end,
+}
