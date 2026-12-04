@@ -581,5 +581,38 @@ test("a crash with the plates still on: the next login with the search off gives
     eq(W.cvars.nameplateShowEnemies, "0")
 end)
 
+test("inside a dungeon every rare alerts, also on no list and with its name and GUID hidden", function()
+    local G = "Creature-0-1-2-3-%d-0000"
+    Fake { instance = "party", db = { enabled = true, flash = true }, plates = {
+        { secret = true, secretGuid = true, class = "rareelite" },
+        { secret = true, secretGuid = true, class = "elite" },
+    } }
+    local ns = Load()
+    Fire("PLAYER_LOGIN")
+    eq(#W.sounds, 1, "the hidden rare alerts on an empty list")
+    local hits = ns.Scan({})
+    eq(#hits, 1, "only the rare")
+    eq(hits[1].hidden, true)
+    eq(hits[1].name, ns.L.RARE, "shown as Rare")
+    eq(#W.addon, 0, "a hidden find is not shared")
+    -- Seen again as the target too: still one find.
+    W.target = W.plates[1]
+    W.Ticker().fn()
+    eq(#W.sounds, 1, "no second alert while in sight")
+    -- A readable rare on no list alerts by its own name, without a row on the list.
+    Fake { instance = "party", db = { enabled = true }, plates = {
+        { name = "Hearthsinger Forresten", guid = G:format(10558), class = "rare" } } }
+    ns = Load()
+    Fire("PLAYER_LOGIN")
+    eq(#W.sounds, 1, "the named rare alerts")
+    eq(ns.db.history[1].name, "Hearthsinger Forresten")
+    eq(ns.db.mobs["hearthsinger forresten"], nil, "no list row made")
+    -- Outside a dungeon a rare on no list stays quiet.
+    Fake { db = { enabled = true }, plates = { { name = "Mor'Ladim", guid = "2", class = "rare" } } }
+    ns = Load()
+    Fire("PLAYER_LOGIN")
+    eq(#W.sounds, 0, "outside only the list counts")
+end)
+
 io.write(string.format("\n%d tests, %d failed\n", count, failed))
 os.exit(failed == 0 and 0 or 1)

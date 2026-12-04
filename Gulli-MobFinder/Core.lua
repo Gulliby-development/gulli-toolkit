@@ -136,12 +136,29 @@ local function skip(unit)
     return flag(UnitIsPlayer, unit) or flag(UnitPlayerControlled, unit) or flag(UnitIsTapDenied, unit)
 end
 
--- Visible mobs whose name is on the list, or whose npc id is in the rare list:
--- { unit, name, entry, key }. Dead mobs do not count: a corpse is not what the player looks for.
+-- In a dungeon or raid every rare counts, on the list or not (owner's request of 2026-12-04):
+-- the game hides a creature's name and GUID there when it restricts its identity, but never
+-- its classification, so a rare is told by that.
+local RARE_CLASS = { rare = true, rareelite = true }
+
+function ns.InDungeon()
+    local ok, inside, kind = pcall(function() if IsInInstance then return IsInInstance() end end)
+    return ok and readable(inside) and inside and (kind == "party" or kind == "raid") or false
+end
+
+local function isRare(unit)
+    local ok, c = pcall(UnitClassification or function() end, unit)
+    return ok and readable(c) and RARE_CLASS[c] or false
+end
+
+-- Visible mobs whose name is on the list, or whose npc id is in the rare list, and inside a
+-- dungeon every rare: { unit, name, entry, key, hidden, auto }. `auto` is such a rare that is on
+-- no list, `hidden` one whose name the game hides (entry nil). Dead mobs do not count: a corpse is not what the player looks for.
 function ns.Scan(list)
     local found, seenKey = {}, {}
     local ids = ns.db and ns.db.ids or {}
-    if #list == 0 and next(ids) == nil then return found end
+    local dungeon = ns.InDungeon()
+    if #list == 0 and next(ids) == nil and not dungeon then return found end
     -- The npc of each whole-name entry, so it is found where the game hides names.
     local byNpc = {}
     for _, entry in ipairs(list) do
@@ -171,9 +188,21 @@ function ns.Scan(list)
                 name = name or ids[npc]
             end
             local key = entry and (guid or (name .. "@" .. unit))
-            if entry and not seenKey[key] then
+            local hidden, auto
+            if not entry and dungeon and isRare(unit) then
+                auto = true
+                if name then
+                    entry, key = name, guid or (name .. "@" .. unit)
+                else
+                    -- No name and no GUID: one such rare per scan, kept by one key, so the
+                    -- same mob seen as a nameplate and as the target alerts once.
+                    hidden, key = true, guid or "hidden-rare"
+                    name = L.RARE
+                end
+            end
+            if (entry or hidden) and not seenKey[key] then
                 seenKey[key] = true
-                found[#found + 1] = { unit = unit, name = name, entry = entry, key = key }
+                found[#found + 1] = { unit = unit, name = name, entry = entry, key = key, hidden = hidden, auto = auto }
             end
         end
     end
@@ -244,11 +273,13 @@ local function alert(hits)
     print("|cff9ad0ffGulli-MobFinder|r: " .. text)
     local map, x, y, zone = ns.Here()
     for _, h in ipairs(hits) do
-        local info = ns.Info(h.entry)
-        info.count = (info.count or 0) + 1
-        info.zone, info.at = zone, time and time() or 0
+        if h.entry and not h.auto then
+            local info = ns.Info(h.entry)
+            info.count = (info.count or 0) + 1
+            info.zone, info.at = zone, time and time() or 0
+        end
         ns.Remember(h.name, map, x, y, zone)
-        ns.Share(h.name, map, x, y)
+        if not h.hidden then ns.Share(h.name, map, x, y) end
     end
     if GulliToolkit and GulliToolkit.Notify then GulliToolkit.Notify("MobFinder", text) end
     ns.lastFound = { names = names, at = now(), hit = hits[1] }

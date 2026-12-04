@@ -79,7 +79,9 @@ function Fake(spec)
     end
     UnitGUID = function(unit)
         if unit == "target" then return W.target and W.target.guid end
-        local p = plate(unit); return p and (p.guid or p.name)
+        local p = plate(unit)
+        if p and p.secretGuid then return { secret = SECRET } end
+        return p and (p.guid or p.name)
     end
     UnitIsDead = function(unit) local p = plate(unit); return p and p.dead or false end
     UnitExists = function(unit)
@@ -92,6 +94,9 @@ function Fake(spec)
     UnitIsTapDenied = function(unit) local p = plate(unit); return p and p.tapped or false end
     UnitLevel = function(unit) local p = plate(unit); return p and p.level or 10 end
     UnitClassification = function(unit) local p = plate(unit); return p and p.class or "normal" end
+    -- Inside a dungeon (spec.instance = "party"): IsInInstance says so.
+    W.instance = spec.instance
+    IsInInstance = function() return W.instance ~= nil, W.instance or "none" end
     W.marks = {}
     GetRaidTargetIndex = function(unit) return W.marks[unit] end
     SetRaidTarget = function(unit, i) W.marks[unit] = i end

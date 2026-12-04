@@ -36,7 +36,7 @@ Open the window with `/gmf` or from the addon menu at the minimap.
 The game makes a nameplate only for a mob that is close enough and only when nameplates are on. The addon turns on enemy nameplates for you. A friendly NPC needs friendly nameplates (Options, Interface, Nameplates).
 
 **Does it work in dungeons?**
-No. In dungeons and raids the game hides mob names from addons, so the addon cannot read them there.
+Yes, for rares. Inside a dungeon or raid every rare mob alerts by itself, even if it is not on your list: the sound, the flashing screen edges and the card. Sometimes the game hides the mob's name there; then the card says "Rare" and has no Target button. Normal mobs you typed by part of a name cannot be found inside, since the game hides their names.
 
 **Can it target the mob for me?**
 Yes, with one click or key press: press **Target** on the card or your Target key. The game does not let an addon target on its own. In combat the button keeps the mob from before the fight and takes the new one after it.
@@ -55,6 +55,6 @@ Yes, with one click or key press: press **Target** on the card or your Target ke
 <details>
 <summary>How it works</summary>
 
-A timer (`C_Timer.NewTicker`) runs every 2 seconds and reads `C_NamePlate.GetNamePlates()`. For each plate it reads `UnitName` of the plate's unit and compares it with the list. `NAME_PLATE_UNIT_ADDED` runs the same check at once. Dead mobs do not count. On WoW 12 a creature's name can be a secret value (in instances): the addon checks `issecretvalue` first and skips such a plate instead of raising an error. The sound plays with `PlaySound(id, "Master")`. It also reads `target`, `mouseover` and `partyNtarget`, and `C_VignetteInfo` for minimap rares. Zone rares come from `Data.lua`, built by `tools/mobfinder/build_data.py` from the QuestieDB Forever data; they are matched by the npc id in the unit GUID. The **Target** button is a `SecureActionButtonTemplate` button with a `/targetexact` macro, changed only out of combat. Shared finds go over the addon prefix `GulliMF`.
+A timer (`C_Timer.NewTicker`) runs every 2 seconds and reads `C_NamePlate.GetNamePlates()`. For each plate it reads `UnitName` of the plate's unit and compares it with the list. `NAME_PLATE_UNIT_ADDED` runs the same check at once. Dead mobs do not count. On WoW 12 a creature's name can be a secret value (in instances): the addon checks `issecretvalue` first and skips such a plate instead of raising an error. Inside a party or raid instance every unit whose `UnitClassification` is `rare` or `rareelite` is a find, also when its name and GUID are secret (the classification never is). The sound plays with `PlaySound(id, "Master")`. It also reads `target`, `mouseover` and `partyNtarget`, and `C_VignetteInfo` for minimap rares. Zone rares come from `Data.lua`, built by `tools/mobfinder/build_data.py` from the QuestieDB Forever data; they are matched by the npc id in the unit GUID. The **Target** button is a `SecureActionButtonTemplate` button with a `/targetexact` macro, changed only out of combat. Shared finds go over the addon prefix `GulliMF`.
 
 </details>
