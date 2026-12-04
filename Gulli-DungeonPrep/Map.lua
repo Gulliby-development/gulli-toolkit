@@ -63,6 +63,16 @@ function ns.Run(key)
     return r
 end
 
+-- The wing and time of the last kill we saw ourselves in a run that still goes on, nil else.
+-- A run saved before the wing was kept apart takes its last kill.
+function ns.RunWing(run)
+    if not (run and next(run.killed or {})) then return nil end
+    local key, at = run.wing, run.wingAt
+    if not key and run.wingAt == nil and not run.told then key, at = run.key, run.at end
+    if not key or (time() - (run.at or 0)) > ns.RUN_GAP then return nil end
+    return key, at or run.at
+end
+
 function ns.NewRun(key)
     db().run = { key = key, at = time(), killed = {} }
     if ns.RunStatReset then ns.RunStatReset() end
@@ -198,7 +208,8 @@ end
 
 -- A boss died: it joins the run of its dungeon (a new run when that is old). A boss of a
 -- map is filed under its map, any other boss of the journal under its dungeon.
-function ns.NoteRunKill(npc)
+function ns.NoteRunKill(npc, remote)
+    local said = npc
     npc = ns.MAP_SAME[npc] or npc
     if ns.BossMain then npc = ns.BossMain(npc) end
     local own = npc
@@ -210,18 +221,52 @@ function ns.NoteRunKill(npc)
     local key = mapOfNpc(npc) or (ns.BossDungeon and ns.BossDungeon(npc))
     if not key then return false end
     local r = ns.Run(key)
-    if r.at == 0 then r = { key = key, at = 0, killed = {} } end
+    if r.at == 0 then r = { key = key, at = 0, killed = {}, told = remote or nil } end
     r.key = key
     r.killed[npc] = true
     r.each = r.each or {}
     r.each[own] = true
     r.at = time()
-    -- the instance of the kill
-    if ns.here then r.map, r.copy = ns.here.map, ns.here.copy end
+    -- only a kill we saw tells the wing we stand in (ns.RunWing); a member's may be in the other
+    if not remote then r.wing, r.wingAt = key, r.at end
+    -- the instance of the kill; a kill a member told us of happened where they stand, not here
+    if ns.here and not remote then r.map, r.copy = ns.here.map, ns.here.copy end
     db().run = r
     -- the room of the kill is its wing's (Run.lua)
-    if ns.LearnRoom then ns.LearnRoom(key) end
+    if ns.LearnRoom and not remote then ns.LearnRoom(key) end
+    if not remote then ns.TellKill(said) end
     return true
+end
+
+-- Boss kills of the group (owner's request of 2026-12-04, as Azeroth Compendium does): a kill
+-- we saw goes to the group on our own prefix ("K\t<npc>\t<instance map>"; a contract between
+-- versions: add a new message type, never change this one), and a member's kill marks our run
+-- too, so a boss that died while we were elsewhere in the dungeon is dead here as well. Only
+-- from a member of the group (S.CommAccept), and only for the instance we are in.
+ns.KILL_PREFIX = "GulliDJ"
+ns.KILL_REPEAT = 60
+local told = {}
+function ns.TellKill(npc)
+    local inst = instanceMap()
+    if not (inst and IsInGroup and IsInGroup()) then return false end
+    local now = time()
+    if told[npc] and now - told[npc] < ns.KILL_REPEAT then return false end
+    local send = (C_ChatInfo and C_ChatInfo.SendAddonMessage) or SendAddonMessage
+    if not send then return false end
+    told[npc] = now
+    local channel = (IsInRaid and IsInRaid()) and "RAID" or "PARTY"
+    pcall(send, ns.KILL_PREFIX, ("K\t%d\t%d"):format(npc, inst), channel)
+    return true
+end
+
+function ns.OnGroupKill(prefix, msg, channel, sender)
+    if prefix ~= ns.KILL_PREFIX or not ns.Skin.CommAccept(msg, channel, sender) then return false end
+    local npc, inst = msg:match("^K\t(%d+)\t(%d+)$")
+    npc, inst = tonumber(npc), tonumber(inst)
+    if not (npc and inst) or inst ~= instanceMap() then return false end
+    -- told back, the kill is known already (our own message comes back to us too)
+    told[npc] = time()
+    return ns.NoteRunKill(npc, true)
 end
 
 -- ENCOUNTER_START of a boss the run has as killed: it lives again, so the instance was reset

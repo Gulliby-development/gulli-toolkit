@@ -276,11 +276,10 @@ ns.ROOM_HOLD = 20
 local roomWait
 local function knownWing(inst)
     local seen = ns.seenWing and ns.WINGS[ns.seenWing] == inst and ns.seenWing or nil
-    local run = ns.db.run
-    local killed = run and run.key and ns.WINGS[run.key] == inst and next(run.killed or {})
-        and (time() - (run.at or 0)) <= ns.RUN_GAP and run.key or nil
+    local wing, wingAt = ns.RunWing(ns.db.run)
+    local killed = wing and ns.WINGS[wing] == inst and wing or nil
     if seen and killed then
-        if (ns.seenAt or 0) > (run.at or 0) then return seen, ns.seenHow end
+        if (ns.seenAt or 0) > (wingAt or 0) then return seen, ns.seenHow end
         return killed, "kill"
     end
     if seen then return seen, ns.seenHow end

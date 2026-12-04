@@ -494,7 +494,7 @@ function ns.CurrentDungeon()
     local wing
     local saved = ns.db or {}
     local run = saved.run
-    local killedIn = run and next(run.killed or {}) and (time() - (run.at or 0)) <= ns.RUN_GAP and run.key
+    local killedIn, killedAt = ns.RunWing(run)
     local all = ns.Dungeons(UnitLevel("player") or 1)
     local function here(d)
         local inst = ns.WINGS[d.key]
@@ -508,7 +508,7 @@ function ns.CurrentDungeon()
     -- A kill and what was seen since the player came in: the newer of the two.
     local seen = find(ns.seenWing)
     local killed = find(killedIn)
-    if seen and killed and (ns.seenAt or 0) > (run.at or 0) then return seen, ns.seenHow or "seen" end
+    if seen and killed and (ns.seenAt or 0) > (killedAt or 0) then return seen, ns.seenHow or "seen" end
     if killed then return killed, "kill" end
     if seen then return seen, ns.seenHow or "seen" end
     -- The room the player stands in (after a reload nothing was seen yet).
