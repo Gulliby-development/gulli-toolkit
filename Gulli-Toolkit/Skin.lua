@@ -16,7 +16,7 @@ for k, v in pairs(ns.Game or {}) do S[k] = v end
 -- checks the stamp). Modules released apart run copies of different ages side by side: copies
 -- of one version share their Media and font files and one font watcher, and each shared table
 -- of GulliHUD is laid out by the newest version.
-local SKIN_V = 202612040124 -- stamp 6b0f24b34d49
+local SKIN_V = 202612040125 -- stamp 6aa9cc3d9829
 S.VERSION = SKIN_V
 local function hudState()
     GulliHUD = GulliHUD or {}
