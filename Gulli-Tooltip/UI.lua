@@ -34,6 +34,9 @@ local function exampleLines()
         add({ group = "stock", sub = true, left = (UnitName("player")) or "", right = "12" .. faint(S.DOT .. L.BANK_N:format(5)) })
         add({ group = "stock", sub = true, left = "|cff3fc7eb" .. L.EX_ALT .. "|r", right = "17" })
     end
+    if d.stack then
+        add({ group = "stock", icon = not d.alts and I.stack or nil, left = L.STACK, right = "20", color = S.MUTED })
+    end
     if d.price and not shift then
         add({ group = "price", icon = I.price, left = L.VENDOR .. faint(" x20"), right = S.MoneyText(260), color = S.MUTED })
     end
