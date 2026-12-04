@@ -3466,7 +3466,6 @@ test("the fake clients refuse a change to a secure frame, its anchor or its pare
     InCombatLockdown = nil
 end)
 
-<<<<<<< HEAD
 test("addon messages: only the group (and the guild when asked), plain text, never a secret", function()
     Fake { addons = {} }
     local ns = Load()
@@ -3506,7 +3505,8 @@ test("addon messages: only the group (and the guild when asked), plain text, nev
     eq(told, 1, "a newer version is told only by a member of the group")
     ns.OnVersions = on
     UnitExists, UnitName, IsInRaid, IsInGuild, GetNumGuildMembers, GetGuildRosterInfo = nil, nil, nil, nil, nil, nil
-=======
+end)
+
 test("S.Char keys a character by its GUID; S.CharMove moves old name keys once (audit A2)", function()
     Fake({})
     local S = Load().Skin
@@ -3533,7 +3533,6 @@ test("S.Char keys a character by its GUID; S.CharMove moves old name keys once (
     eq(S.CharMove(map, c), 0, "nothing moves twice")
     map = { ["Bullet-Realm One"] = { class = "WARRIOR" } }
     eq(S.CharMove(map, c), 0, "another class stays")
->>>>>>> 6e1c6d3 (Keep a character by its GUID: S.Char in the skin; Vendor Flip, Crates, Craftsman's Writ (audit A2))
 end)
 
 test("game strings: one reader of the game's format strings for every module", function()
