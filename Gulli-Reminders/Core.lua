@@ -131,6 +131,11 @@ ns.SWAPS = {
     { key = "COMMISSION", item = 12846, slot = 13, when = "place",                    -- Argent Dawn Commission
       maps = { [1422] = true, [1423] = true }, instances = { [329] = true, [289] = true } },
 }
+-- WoW Forever's Motes of Unstable Magic drop only with Magical Awareness, which these quest
+-- items give (Elemental Attractor for the Horde's Unstable Magic, Arcane Censer for the
+-- Alliance's; both cast spell 1297774, ItemXItemEffect of the 1.60.1 client).
+ns.ATTRACTORS = { 281371, 275730 }
+ns.ATTRACT_BUFF = 1297774
 ns.PLACES = { "always", "group", "instance" }
 ns.ALERTS = { "off", "always", "instance" }
 local MAIN_HAND = 16
@@ -148,6 +153,9 @@ ns.DEFAULTS = {
     petSkills = true, petOff = {},
     -- A hunter's pet that is not happy (yellow or red, less than full damage): a click feeds it.
     petFeed = true,
+    -- Inside a dungeon or raid: the Elemental Attractor (or the Arcane Censer) is in the bags and
+    -- its buff, Magical Awareness, is not on: a click uses it.
+    attractor = true,
     gear = true, swapBack = {},
 }
 ns.PANEL_POINT = { "TOP", 0, -190 }
@@ -837,6 +845,17 @@ function ns.Missing()
                               unsure = unsure }
         end
     end
+    local attract = db.attractor and ns.PlaceOK("instance") and firstInBags(ns.ATTRACTORS)
+    local aura = attract and spellName(ns.ATTRACT_BUFF)
+    if aura then
+        local left = look(aura)
+        local unsure = left == UNSURE
+        if unsure then left = nil end
+        if left == nil or (left and left < soon) then
+            out[#out + 1] = { key = "ATTRACTOR", text = L.ATTRACTOR:format(aura), cap = L.CAP_ATTRACTOR, icon = itemIcon(attract),
+                              left = left or nil, act = { type = "item", item = "item:" .. attract }, unsure = unsure }
+        end
+    end
     for i, c in ipairs(items and db.custom or {}) do
         local key = "CUSTOM" .. i
         if c.spell then
@@ -1245,6 +1264,7 @@ ns.OPT_ICON = {
     ammo = "Interface\\Icons\\INV_Ammo_Arrow_02",
     petSkills = "Interface\\Icons\\Ability_Hunter_BeastCall02",
     petFeed = "Interface\\Icons\\Ability_Hunter_BeastTraining",
+    attractor = "Interface\\Icons\\Spell_Arcane_ArcanePotency",
     shards = "Interface\\Icons\\INV_Misc_Gem_Amethyst_02",
     soonMin = "Interface\\Icons\\INV_Misc_PocketWatch_01",
     size = "Interface\\Icons\\INV_Misc_Spyglass_03",

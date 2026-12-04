@@ -1262,4 +1262,42 @@ test("pet skills: the data is whole", function()
     for _, m in pairs(d.map) do assert(type(m[1]) == "number", "a map id") end
 end)
 
+
+-- The Elemental Attractor ------------------------------------------------------------------------
+
+test("attractor: in a dungeon without Magical Awareness a click uses the item, Horde or Alliance", function()
+    Fake({ class = "WARRIOR", items = { [281371] = 1 }, db = { food = false } })
+    local ns = Load()
+    W.instance = "party"
+    local m = ns.Missing()[1]
+    eq(W.Keys(ns.Missing()), "ATTRACTOR")
+    eq(m.act.type, "item"); eq(m.act.item, "item:281371")
+    eq(m.text, ns.L.ATTRACTOR:format("Spell1297774")); eq(m.icon, "icon281371")
+    W.auras = { "Spell1297774" }
+    eq(W.Keys(ns.Missing()), "", "the buff is on")
+    W.auras = {}
+    W.instance = "raid"
+    eq(W.Keys(ns.Missing()), "ATTRACTOR", "a raid too")
+    -- The Alliance's Arcane Censer gives the same buff.
+    W.items = { [275730] = 1 }
+    eq(ns.Missing()[1].act.item, "item:275730")
+end)
+
+test("attractor: the switch, outside a dungeon, no item in the bags and a hidden aura stop it", function()
+    Fake({ class = "WARRIOR", items = { [281371] = 1 }, db = { food = false, attractor = false } })
+    local ns = Load()
+    W.instance = "party"
+    eq(W.Keys(ns.Missing()), "", "the switch off")
+    ns.SetPref("attractor", true)
+    eq(W.Keys(ns.Missing()), "ATTRACTOR")
+    W.instance = nil
+    eq(W.Keys(ns.Missing()), "", "in the open world")
+    W.instance = "pvp"
+    eq(W.Keys(ns.Missing()), "", "a battleground")
+    W.instance = "party"
+    W.items = {}
+    eq(W.Keys(ns.Missing()), "", "no item")
+    eq(ns.DEFAULTS.attractor, true, "on at first")
+end)
+
 W.finish()
