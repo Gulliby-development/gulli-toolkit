@@ -1758,6 +1758,19 @@ test("Ready: repairs, bags, food and drink apart, the hearthstone and class supp
     eq(by.REPAIR.label, ns.L.RD_L_REPAIR, "a short name beside the bar")
     assert(by.HEARTH.frac > 0.16 and by.HEARTH.frac < 0.17, "the hearthstone's bar fills as the cooldown runs out")
     eq(by.HEARTH.mark, nil)
+    -- in a fight the game may hide the cooldown: no error, the row read last stays
+    local SECRET = {}
+    local getCd = C_Container.GetItemCooldown
+    C_Container.GetItemCooldown = function() return SECRET, SECRET end
+    issecretvalue = function(v) return v == SECRET end
+    by = {}
+    for _, c in ipairs(ns.Readiness()) do by[c.key] = c end
+    eq(by.HEARTH and by.HEARTH.text, "Hearthstone in 25 min", "a hidden cooldown keeps the row read last")
+    ns.lastHearth = nil
+    by = {}
+    for _, c in ipairs(ns.Readiness()) do by[c.key] = c end
+    eq(by.HEARTH, nil, "a hidden cooldown never read before shows no row")
+    C_Container.GetItemCooldown, issecretvalue = getCd, nil
     eq(by.REAGENT.ok, false, "a priest of 50 has no candles")
     -- Legacy's Reagent Economy: the priest needs no candles, and the switch is per character
     ns.SetReagentEconomy(true)
