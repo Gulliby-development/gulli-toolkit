@@ -705,6 +705,32 @@ function ns.MapGoFloor(f)
     if f and f ~= ns.mapFloor then ns.mapCameFrom, ns.mapFloor = ns.mapFloor, f end
 end
 
+-- The map follows the player from floor to floor (owner's report of 2026-12-04, Upper Blackrock
+-- Spire: in Rend's arena the map still showed the floor before). The floor the player stands on
+-- (ns.LocateFloor, only when sure) must hold for ns.MAP_FOLLOW_HOLD seconds; then the map shows
+-- it once, and a floor the player picks by its tab stays until the player's own floor changes
+-- again. Returns true when the floor shown changed. ns.MapFollowReset forgets it (another dungeon).
+ns.MAP_FOLLOW_HOLD = 1
+function ns.MapFollow(f, sure, now)
+    if not (f and sure) then
+        ns.mapCand = nil
+        return false
+    end
+    if f ~= ns.mapCand then
+        ns.mapCand, ns.mapCandAt = f, now
+    end
+    if f == ns.mapHere or now - (ns.mapCandAt or now) < ns.MAP_FOLLOW_HOLD then return false end
+    ns.mapHere = f
+    if f == ns.mapFloor then return false end
+    ns.MapGoFloor(f)
+    ns.mapSel, ns.mapFree = nil, nil
+    return true
+end
+
+function ns.MapFollowReset()
+    ns.mapHere, ns.mapCand, ns.mapCandAt = nil, nil, nil
+end
+
 -- Where the player came onto floor f, on a map of several floors (nil on one floor): the way
 -- to the floor shown before it, else the entrance, else the way down from the floor above.
 function ns.MapCameFrom(view, f)
