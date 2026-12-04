@@ -21,6 +21,7 @@ ns.INV = { head = 1, neck = 2, shoulder = 3, back = 15, chest = 5, wrist = 9, ha
            feet = 8, finger1 = 11, finger2 = 12, trinket1 = 13, trinket2 = 14, main = 16, off = 17, ranged = 18 }
 -- Two slots that take the same items: what is worn goes where it ranks best.
 ns.PAIR = { finger1 = "finger2", trinket1 = "trinket2" }
+local PAIR_BACK = { finger2 = "finger1", trinket2 = "trinket1" }
 -- The talent tabs of each class, in the game's order, as our spec keys.
 ns.TABS = {
     WARRIOR = { "WARRIOR_ARMS", "WARRIOR_FURY", "WARRIOR_PROTECTION" },
@@ -642,6 +643,14 @@ function ns.Carried(id)
     return n > 0
 end
 
+-- Whether an item is worn in any slot. A ring or trinket worn in one slot of a pair is had for
+-- the other slot too: a second copy is never wanted (most are Unique-Equipped).
+function ns.Worn(id)
+    if not id then return false end
+    for _, slot in ipairs(D.slots) do if wornItem(slot) == id then return true end end
+    return false
+end
+
 local function isTwoHand(id) local it = id and D.item[id]; return it ~= nil and it[1] == "2h" end
 
 -- One row per slot: { slot, ids, worn, rank, have, haveRank, counted, state }.
@@ -674,7 +683,8 @@ function ns.SlotRows(list)
         -- where the list's first item is: worn, in the bags or the bank, or not found
         r.top = ids[1]
         if r.top then
-            r.topAt = (r.rank == 1 and "worn") or (itemCount(r.top) - (wornIds[r.top] or 0) > 0 and "bag") or "miss"
+            local partner = ns.PAIR[slot] or PAIR_BACK[slot]
+            r.topAt = ((r.rank == 1 or (partner and worn[partner] == r.top)) and "worn") or (itemCount(r.top) - (wornIds[r.top] or 0) > 0 and "bag") or "miss"
             -- not the first, but another item of the list is worn or carried: "alt", with the best one
             if r.topAt == "miss" and (r.rank or r.haveRank) then
                 if r.rank and (not r.haveRank or r.rank <= r.haveRank) then
@@ -1098,12 +1108,12 @@ function ns.TipLines(id)
         local shown = false
         if rank and r.counted then
             local right
-            if r.worn == id then right = L.TIP_WORN
+            if r.worn == id or ns.Worn(id) then right = L.TIP_WORN
             elseif r.rank then right = L.TIP_YOURS:format(r.rank)
             else right = L.TIP_YOURS_OFF end
             out[#out + 1] = { group = "note", icon = ns.ICON, left = S_cap(L.TIP_RANK:format(L["SLOT_" .. r.slot], rank, #r.ids)),
                               right = right, color = rank == 1 and S.GOLD or S.TEXT,
-                              rcolor = r.worn == id and S.GOOD or S.MUTED, sub = #out > 0 }
+                              rcolor = (r.worn == id or ns.Worn(id)) and S.GOOD or S.MUTED, sub = #out > 0 }
             shown = true
         end
         local e = (shown or r.worn == id) and r.counted and ns.Enchant(list, r.slot) or nil
@@ -1153,7 +1163,7 @@ end
 function ns.Wanted(id)
     if not id then return nil end
     local list = ns.Main()
-    if not list or ns.Carried(id) then return nil end
+    if not list or ns.Carried(id) or ns.Worn(id) then return nil end
     local slot, best
     for _, r in ipairs(ns.SlotRows(list)) do
         local rank = rankOf(r.ids, id)
@@ -1194,7 +1204,7 @@ function ns.Wants(list, all)
                     local lvl = itemLevel(id)
                     worse = lvl ~= nil and lvl < wornLevel
                 end
-                if (all or not worse) and id ~= r.worn and not ns.Carried(id) then
+                if (all or not worse) and not ns.Worn(id) and not ns.Carried(id) then
                     local w = at[id]
                     if not w then
                         w = { item = id, slot = r.slot, rank = rank, worse = worse or nil }
@@ -1568,9 +1578,15 @@ function ns.StatSummary(list)
             end
         end
     end
-    for _, r in ipairs(ns.SlotRows(list)) do
+    local rows, taken = ns.SlotRows(list), {}
+    -- one copy of an item: the first of two lists of a pair that is worn, or already counted for
+    -- the other slot, leaves this slot as it is (rings and trinkets are mostly Unique-Equipped)
+    for _, r in ipairs(rows) do if r.worn then taken[r.worn] = true end end
+    for _, r in ipairs(rows) do
         local top = r.top
         if r.state == "covered" then top = nil end
+        if top and top ~= r.worn and taken[top] then top = r.worn end
+        if top then taken[top] = true end
         -- a slot the list has nothing for keeps what is worn
         if (top or r.state == "covered") and top ~= r.worn then
             if top then add(top, 1) end
