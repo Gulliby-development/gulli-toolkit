@@ -1,7 +1,8 @@
 """Draws the Dungeon Journal map's own pictures in Gulli-DungeonPrep/Art/:
 StairsDown.tga and StairsUp.tga, the round icon of the way to another floor (stone stairs on
 dark stone with a gold arrow). The icon box crops 8% of each edge and rounds the rest, so the
-picture fills the whole square. Me.tga is the player's arrow on the map: a gold arrowhead
+picture fills the whole square. Plaque.tga is the square under a floor's number on the map: dark
+leather in a bevelled gold frame with a stud in each corner, on a soft shadow. Me.tga is the player's arrow on the map: a gold arrowhead
 pointing up (north) with a dark casing on a clear ground, turned by the player's facing. Also writes tools/preview/.cache/art/ for the window previews.
 
 Needs Pillow. Run from the repository root: python3 tools/dungeonprep/art.py
@@ -93,6 +94,50 @@ def me():
     return img.resize((SIZE, SIZE), Image.LANCZOS)
 
 
+def rounded(size, box, r, fill=255):
+    m = Image.new("L", (size, size), 0)
+    ImageDraw.Draw(m).rounded_rectangle(box, radius=r, fill=fill)
+    return m
+
+
+def plaque():
+    """The square a floor's number stands on: leather in a bevelled gold frame, studs at the corners."""
+    n = 128 * SS // 2
+    img = Image.new("RGBA", (n, n), (0, 0, 0, 0))
+    m = n * 0.07
+    # the soft shadow under it, so it lifts off any drawing
+    sh = rounded(n, (m, m + n * 0.02, n - m, n - m + n * 0.02), n * 0.08).filter(ImageFilter.GaussianBlur(n * 0.03))
+    img = Image.composite(Image.new("RGBA", (n, n), (0, 0, 0, 200)), img, sh)
+    # the gold frame, lit from the upper left
+    ramp = Image.new("L", (n, n))
+    ramp.putdata([min(255, (x + y) * 255 // (2 * n)) for y in range(n) for x in range(n)])
+    lit = Image.merge("RGB", [ramp.point(lambda v, a=a, b=b: int(a + (b - a) * v / 255)) for a, b in
+                              zip((255, 226, 140), (150, 96, 30))])
+    frame = rounded(n, (m, m, n - m, n - m), n * 0.08)
+    img.paste(lit, (0, 0), frame)
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle((m, m, n - m, n - m), radius=n * 0.08, outline=GOLD_EDGE + (255,), width=SS * 2)
+    # the leather, darker at the edges
+    i = n * 0.17
+    inner = rounded(n, (i, i, n - i, n - i), n * 0.06)
+    glow = Image.new("L", (n, n), 0)
+    ImageDraw.Draw(glow).ellipse((n * 0.2, n * 0.15, n * 0.8, n * 0.75), fill=255)
+    glow = glow.filter(ImageFilter.GaussianBlur(n * 0.1))
+    leather = Image.composite(Image.new("RGB", (n, n), (78, 50, 28)), Image.new("RGB", (n, n), (30, 19, 11)), glow)
+    img.paste(leather, (0, 0), inner)
+    # the frame's inner bevel: dark at the top left, light at the bottom right
+    d.rounded_rectangle((i, i, n - i, n - i), radius=n * 0.06, outline=GOLD_EDGE + (255,), width=SS * 3)
+    j = i + n * 0.035
+    d.rounded_rectangle((j, j, n - j, n - j), radius=n * 0.04, outline=(196, 150, 70, 150), width=SS)
+    # a stud in each corner of the frame
+    c, r = (m + i) / 2, n * 0.035
+    for x in (c, n - c):
+        for y in (c, n - c):
+            d.ellipse((x - r, y - r, x + r, y + r), fill=GOLD_EDGE + (255,))
+            d.ellipse((x - r * 0.7, y - r * 0.75, x + r * 0.55, y + r * 0.5), fill=(255, 238, 180, 255))
+    return img.resize((128, 128), Image.LANCZOS)
+
+
 def main():
     OUT.mkdir(exist_ok=True)
     PREVIEW.mkdir(parents=True, exist_ok=True)
@@ -101,6 +146,10 @@ def main():
         img.save(OUT / (name + ".tga"), format="TGA", rle=False)
         img.save(PREVIEW / (name + ".png"))
         print((OUT / (name + ".tga")).relative_to(ROOT))
+    img = plaque()
+    img.save(OUT / "Plaque.tga", format="TGA", rle=False)
+    img.save(PREVIEW / "Plaque.png")
+    print((OUT / "Plaque.tga").relative_to(ROOT))
     img = me()
     img.save(OUT / "Me.tga", format="TGA", rle=False)
     img.save(PREVIEW / "Me.png")
