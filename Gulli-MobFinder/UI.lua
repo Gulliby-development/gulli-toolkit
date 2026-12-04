@@ -252,13 +252,16 @@ function ns.ShowFind(hits)
         local lvl = UnitLevel and UnitLevel(h.unit)
         if issecretvalue and issecretvalue(lvl) then lvl = nil end
         if lvl then parts[#parts + 1] = L.LEVEL:format(lvl > 0 and tostring(lvl) or "??") end
-        parts[#parts + 1] = classification(h.unit)
+        -- A rare whose name the game hides has "Rare" as its title already.
+        if not h.hidden then parts[#parts + 1] = classification(h.unit) end
         portrait = h.unit
     end
     if h.vignette then parts[#parts + 1] = L.ON_MAP end
     if #hits > 1 then parts[#parts + 1] = L.MORE:format(#hits - 1) end
     cardMeta = parts
-    cardWaiting = not aimTarget(h.name) or nil
+    -- /targetexact needs the name: a rare whose name the game hides gets no Target button.
+    local aimed = aimTarget(not h.hidden and h.name or nil)
+    cardWaiting = (not h.hidden and not aimed) or nil
     targetText()
     local buttons = {}
     if IsInGroup and IsInGroup() then
@@ -272,7 +275,7 @@ function ns.ShowFind(hits)
     card:Set({ icon = "Interface\\Icons\\Ability_Hunter_SniperShot", portrait = portrait, title = h.name,
                text = " ", kind = "bad", buttons = buttons, seconds = ns.CARD_SECONDS })
     cardLine()
-    showTarget(true)
+    showTarget(not h.hidden)
     layoutCard()
     stopRepeat()
     if ns.db.repeatSound and C_Timer and C_Timer.NewTicker then
