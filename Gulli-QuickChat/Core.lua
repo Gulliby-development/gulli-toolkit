@@ -567,6 +567,8 @@ end
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliQuickChatDB", keys = ns.DEFAULTS, also = { "wheelKey", "phrases", "ring", "fav", "order", "orderOf" } } } end,
         key = "QuickChat",
         icon = "Interface\\AddOns\\Gulli-QuickChat\\icon",
         slash = "/gqk",

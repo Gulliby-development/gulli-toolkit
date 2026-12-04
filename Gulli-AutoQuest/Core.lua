@@ -813,6 +813,8 @@ end
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliAutoQuestDB", keys = ns.DEFAULTS, also = { "ignoreNpc", "ignoreQuest" } } } end,
         pause = function(on) ns.paused = on; if ns.ApplyTargetKey then ns.ApplyTargetKey() end end,
         move = function(on) if ns.MoveTarget then ns.MoveTarget(on) end end,
         frames = { { key = "target", label = ns.L.TARGET_BTN, icon = ns.OPT_ICON.targetKey,

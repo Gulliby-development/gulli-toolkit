@@ -732,7 +732,7 @@ end
 local function claim()
     GulliHUD = GulliHUD or {}
     local g = GulliHUD.guide
-    if g and g.owner ~= "WorthIt" and g.stop then pcall(g.stop) end
+    if type(g) == "table" and g.owner ~= "WorthIt" and type(g.stop) == "function" then pcall(g.stop) end
     GulliHUD.guide = { owner = "WorthIt", stop = function() ns.StopGuide() end }
 end
 
@@ -1316,6 +1316,8 @@ do
                  set = function(v) ns.SetPref(key, v) end }
     end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliWorthItDB", keys = ns.DEFAULTS } } end,
         key = "WorthIt",
         icon = ns.ICON,
         slash = "/gwi",

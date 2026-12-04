@@ -837,6 +837,8 @@ end
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliQuestCleanerDB", also = { "quests", "items", "offerFailed", "zoneOnly", "keep", "keepQuests", "keepComplete", "keepClass", "keepDungeon", "keepElite", "keepGroup", "tooltip", "key" } } } end,
         key = "QuestCleaner",
         icon = "Interface\\AddOns\\Gulli-QuestCleaner\\icon",
         slash = "/gqc",

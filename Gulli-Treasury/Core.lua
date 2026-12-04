@@ -2048,6 +2048,8 @@ function GulliTreasury_Toggle() ns.Toggle() end
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliTreasuryDB", keys = ns.DEFAULTS, also = { "fav" } } } end,
         key = "Treasury",
         icon = ns.ICON,
         slash = "/gtr",

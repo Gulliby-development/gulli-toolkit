@@ -1318,14 +1318,17 @@ local function buildTransfer()
         status(L.COPY_HINT)
     end)
     import:SetScript("OnClick", function()
-        local n = ns.Import(memo.edit:GetText())
-        if n then
-            status(L.IMPORT_OK:format(n), GOOD)
-            reload:Show()
-        else
-            status(L.IMPORT_BAD, BAD)
-            reload:Hide()
-        end
+        import:Disable()
+        ns.ImportJob(memo.edit:GetText(), function(n, why)
+            import:Enable()
+            if n then
+                status(L.IMPORT_OK:format(n), GOOD)
+                reload:Show()
+            else
+                status(why == "big" and L.IMPORT_BIG or L.IMPORT_BAD, BAD)
+                reload:Hide()
+            end
+        end)
     end)
     transfer:SetScript("OnShow", function()
         memo.edit:SetText("")

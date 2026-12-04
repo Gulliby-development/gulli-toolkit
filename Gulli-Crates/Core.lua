@@ -894,26 +894,22 @@ end
 ns.HISTORY_MAX = 300
 local MATCH_WAIT = 5 -- seconds a crate drop and an item drop may lie apart
 
--- The realm the game gives now; some WoW Forever sessions give an empty name, and then the last
--- realm seen, else the one realm saved for this name, stands in, so one character keeps one key.
-local function charKey()
-    local name = UnitName and UnitName("player") or "?"
-    local r = GetRealmName and GetRealmName()
-    if type(r) == "string" and r ~= "" then
-        if ns.db then ns.db.realm = r end
-    else
-        r = ns.db and ns.db.realm
-        if not r and ns.db then
-            for key in pairs(ns.db.lots or {}) do
-                local n, kr = key:match("^(.-)%-(.+)$")
-                if n == name then
-                    if r and r ~= kr then r = nil; break end
-                    r = kr
-                end
+-- This character (the skin's S.Char): kept by its GUID, since two characters may share a first
+-- name; an empty realm name changes nothing.
+local function charKey() return ns.Skin.Char(ns.db).key end
+ns.CharKey = charKey
+
+-- Lots an older version saved under this character's name ("Bullet-Realm", "Bullet-") move to
+-- its GUID once.
+function ns.MoveOldKeys()
+    if not ns.db then return end
+    ns.Skin.CharMove(ns.db.lots, ns.Skin.Char(ns.db), nil, function(o, n)
+            for id, list in pairs(o) do
+                n[id] = n[id] or {}
+                for _, lot in ipairs(list) do table.insert(n[id], lot) end
             end
-        end
-    end
-    return name .. "-" .. (r or "?")
+            return n
+        end)
 end
 
 -- Units bought at the auction house and not used yet: db.lots[char][item] = { { n, total } }.
@@ -1133,19 +1129,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
         ns.picked = ns.db.picked
         if type(ns.db.history) ~= "table" then ns.db.history = {} end
         if type(ns.db.lots) ~= "table" then ns.db.lots = {} end
-        -- lots saved under an empty realm name join this character's
-        local key = charKey()
-        local name = key:match("^(.-)%-")
-        local stray = ns.db.lots[name .. "-"]
-        if stray and key ~= name .. "-" then
-            local mine = ns.db.lots[key] or {}
-            ns.db.lots[key] = mine
-            for id, list in pairs(stray) do
-                mine[id] = mine[id] or {}
-                for _, lot in ipairs(list) do table.insert(mine[id], lot) end
-            end
-            ns.db.lots[name .. "-"] = nil
-        end
+        ns.MoveOldKeys()
         listen(self, { "AUCTION_HOUSE_SHOW", "BAG_UPDATE_DELAYED", "GET_ITEM_INFO_RECEIVED",
                        "PLAYER_ENTERING_WORLD",
                        "COMMODITY_PRICE_UPDATED", "COMMODITY_PRICE_UNAVAILABLE",
@@ -1156,6 +1140,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
         if ns.Skin and ns.Skin.ClosesWith then ns.Skin.ClosesWith("auction", ns.AuctionClosed) end
         return
     end
+    if event == "PLAYER_ENTERING_WORLD" then ns.MoveOldKeys() end
     if ns.paused then return end
     if event == "AUCTION_HOUSE_SHOW" then
         ns.atAH = true
@@ -1217,6 +1202,8 @@ end
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliCratesDB", keys = ns.DEFAULTS, also = { "picked" } } } end,
         key = "Crates",
         icon = "Interface\\AddOns\\Gulli-Crates\\icon",
         slash = "/gcr",

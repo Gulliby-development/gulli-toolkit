@@ -1011,6 +1011,8 @@ end
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliGroupBuffsCharDB", keys = ns.DEFAULTS, also = { "key", "size", "watch", "bless" } } } end,
         key = "GroupBuffs",
         desc = ns.L.DESC,
         icon = "Interface\\AddOns\\Gulli-GroupBuffs\\icon",

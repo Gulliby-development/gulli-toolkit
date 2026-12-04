@@ -2255,6 +2255,8 @@ end
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliCraftProfitDB", path = "prefs", keys = ns.DEFAULTS }, { db = "GulliCraftProfitDB", also = { "skip", "gather", "onlyMine" } } } end,
         key = "CraftProfit",
         icon = "Interface\\AddOns\\Gulli-CraftProfit\\icon",
         slash = "/gcp",
