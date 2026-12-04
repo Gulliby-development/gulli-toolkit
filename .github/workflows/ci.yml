@@ -88,8 +88,8 @@ jobs:
       - name: Bag loops read the last worn bag from the game
         run: |
           rc=0
-          if grep -rnE 'for [A-Za-z_]+ = 0, *4 do' Gulli-*/*.lua Gulli-*/Tweaks/*.lua; then
-            echo "::error::A bag loop stops at 4 and misses WoW Forever's reagent bag. Use J.Bags() or NUM_TOTAL_EQUIPPED_BAG_SLOTS (AGENTS.md, Junk rules)."
+          if grep -rnE 'for [A-Za-z_]+ = 0, *4 do|for [A-Za-z_]*[bB]ag[A-Za-z_]* = 0, *[0-9]+ do|for (b|c|container) = 0, *[0-9]+ do' Gulli-*/*.lua Gulli-*/Tweaks/*.lua; then
+            echo "::error::A bag loop stops at a fixed number (4 misses WoW Forever's reagent bag). Use J.Bags() or NUM_TOTAL_EQUIPPED_BAG_SLOTS (AGENTS.md, Junk rules)."
             rc=1
           fi
           if grep -rn 'GetNormalizedRealmName' Gulli-*/*.lua Gulli-*/Tweaks/*.lua; then

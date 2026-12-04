@@ -382,6 +382,7 @@ local function count(e, now)
     end
     warn(s)
     ns.Share()
+    if ns.Watch then ns.Watch() end
     if ns.Refresh then ns.Refresh() end
 end
 
@@ -537,6 +538,21 @@ function ns.ResetSettings()
     ns.Defaults()
     if ns.Refresh then ns.Refresh() end
 end
+
+-- The ticker runs only while an entry of the hour is counted: nothing else frees a slot.
+local ticker
+function ns.Watch()
+    if ticker or not (C_Timer and C_Timer.NewTicker) then return end
+    if ns.Status().hour == 0 then return end
+    ticker = C_Timer.NewTicker(5, function()
+        local s = ns.Tick()
+        if s.hour == 0 and ticker then
+            if ticker.Cancel then ticker:Cancel() end
+            ticker = nil
+        end
+    end)
+end
+function ns.Watching() return ticker ~= nil end
 
 -- Watches the counter: when no entry was free and one frees, says so once.
 function ns.Tick(now)
@@ -758,7 +774,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4, ...)
             self:RegisterEvent(e)
         end
         ns.lastLeft = ns.Status().left
-        if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(5, function() ns.Tick() end) end
+        ns.Watch()
         return
     end
     if event == "PLAYER_LOGOUT" then
