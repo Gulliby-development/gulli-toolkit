@@ -1238,6 +1238,25 @@ test("the game layer: secret values, combat, money, and every module loads it fi
     GetMoney = nil
     eq(G.PlayerMoney(), 0)
     GetMoney = money
+    -- the pet's food and happiness (Simple Macros' feed macro and Reminders' hungry pet)
+    local saved = { C_PetInfo, C_Container, C_Item, UnitLevel }
+    local bag, ilvl = { 4540, 117, 2287, 999 }, { [4540] = 5, [117] = 15, [2287] = 25, [999] = 50 }
+    C_PetInfo = { CanPetEatItem = function(id) return id ~= 999 end,
+                  GetPetHappiness = function() return 2, 100, 0 end }
+    C_Container = { GetContainerNumSlots = function(b) return b == 0 and #bag or 0 end,
+                    GetContainerItemID = function(b, s) return b == 0 and bag[s] or nil end }
+    C_Item = { GetItemInfo = function(id) return "I", nil, 1, ilvl[id] end, GetItemCount = function() return 1 end }
+    UnitLevel = function() return 32 end
+    eq(G.PetFood(), 2287, "the lowest food that makes the pet happy, never one it does not eat")
+    eq(G.PetFood(60), 2287, "only low food: the highest of it")
+    eq(G.PetFood(20), 117, "the lowest that still fills it")
+    ilvl[2287] = nil
+    local id, wait = G.PetFood()
+    eq(id, 117); eq(wait, true, "a food not loaded yet: ask again")
+    eq(select(1, G.PetHappiness()), 2); eq(select(2, G.PetHappiness()), 100)
+    C_PetInfo = { GetPetHappiness = function() end }
+    eq(G.PetHappiness(), nil, "no hunter pet")
+    C_PetInfo, C_Container, C_Item, UnitLevel = saved[1], saved[2], saved[3], saved[4]
     -- every folder carries the same Game.lua as the first file of its TOC
     local orig = io.open("Gulli-Toolkit/Game.lua"):read("*a")
     local p = io.popen("ls -d Gulli-*/")

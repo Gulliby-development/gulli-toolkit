@@ -270,36 +270,8 @@ local function token(kind, num, def, pick)
     end
 end
 
--- Pet food: the food the pet eats (the game's own check, C_PetInfo.CanPetEatItem, so its diet
--- and any rule of the client count) that still makes it fully happy, the lowest such level first
--- so better food is kept, the bigger stack on a tie; else the highest level it eats. A food
--- ns.PET_FULL levels or less under the pet gives the most happiness (classic's bands).
-ns.PET_FULL = 10
-
-local secret = ns.Game.Secret
-
-local function bagItems()
-    local ids, seen = {}, {}
-    local C = C_Container
-    local last = NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4
-    for bag = 0, last do
-        local n = C and C.GetContainerNumSlots and C.GetContainerNumSlots(bag)
-            or (GetContainerNumSlots and GetContainerNumSlots(bag)) or 0
-        for slot = 1, n do
-            local id
-            if C and C.GetContainerItemID then id = C.GetContainerItemID(bag, slot)
-            elseif GetContainerItemID then id = GetContainerItemID(bag, slot) end
-            if id and not seen[id] then seen[id] = true; ids[#ids + 1] = id end
-        end
-    end
-    return ids
-end
-
-local function itemLevel(id)
-    if not (C_Item and C_Item.GetItemInfo) then return nil end
-    local r = { pcall(C_Item.GetItemInfo, id) }
-    return r[1] and type(r[5]) == "number" and r[5] or nil
-end
+-- Pet food: the game layer's G.PetFood (shared with Reminders' hungry pet reminder).
+ns.PET_FULL = ns.Game.PET_FULL
 
 function ns.PetFood()
     if not (C_PetInfo and C_PetInfo.CanPetEatItem) then return nil end
@@ -308,30 +280,10 @@ function ns.PetFood()
     if UnitExists and not UnitExists("pet") then
         return kept and itemCount(kept) > 0 and kept or nil
     end
-    local level = UnitLevel and UnitLevel("pet")
-    if type(level) ~= "number" or secret(level) or level < 1 then level = UnitLevel and UnitLevel("player") or 60 end
-    local full, low
-    ns.petWait = nil
-    for _, id in ipairs(bagItems()) do
-        local ok, can = pcall(C_PetInfo.CanPetEatItem, id)
-        if ok and can == true then
-            local lvl = itemLevel(id)
-            if not lvl then
-                ns.petWait = true
-            else
-                local e = { id = id, level = lvl, n = itemCount(id) }
-                if lvl >= level - ns.PET_FULL then
-                    if not full or lvl < full.level or (lvl == full.level and (e.n > full.n
-                        or (e.n == full.n and id < full.id))) then full = e end
-                elseif not low or lvl > low.level or (lvl == low.level and e.n > low.n) then
-                    low = e
-                end
-            end
-        end
-    end
-    local best = full or low
-    if ns.cdb and best then ns.cdb.petFood = best.id end
-    return best and best.id
+    local best, wait = ns.Game.PetFood()
+    ns.petWait = wait or nil
+    if ns.cdb and best then ns.cdb.petFood = best end
+    return best
 end
 
 -- Items picked by a rule of their own instead of a list.
