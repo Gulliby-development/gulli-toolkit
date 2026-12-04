@@ -20,7 +20,7 @@ local CHANNEL_NAMES = {
     GENERAL = { "general", "общий", "allgemein", "general", "général", "ogólny", "geral", "综合", "綜合" },
 }
 
-local function secret(v) return issecretvalue and issecretvalue(v) end
+local secret = ns.Game.Secret
 
 -- Lower case for Latin-1 and Cyrillic too (string.lower knows only A-Z).
 local function lowerUtf8(s)

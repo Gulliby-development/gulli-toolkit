@@ -5,7 +5,7 @@
 local _, ns = ...
 
 local function data() return ns.Data or {} end
-local function secret(v) return issecretvalue and issecretvalue(v) end
+local secret = ns.Game.Secret
 local function now() return (GetTime and GetTime()) or time() end
 
 -- Money that came in counts as picked-up coins only with the game's loot money line this

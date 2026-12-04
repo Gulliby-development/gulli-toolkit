@@ -133,7 +133,7 @@ local function merchantItem(i)
     return id, price or 0, stack or 1, available or -1, extended
 end
 local function maxStack(i) return GetMerchantItemMaxStack and GetMerchantItemMaxStack(i) or 20 end
-local function money() return GetMoney and GetMoney() or 0 end
+local money = ns.Game.PlayerMoney
 local function numSlots(bag) return (C.GetContainerNumSlots or GetContainerNumSlots)(bag) or 0 end
 local function freeSlots(bag)
     local free, family = (C.GetContainerNumFreeSlots or GetContainerNumFreeSlots)(bag)

@@ -120,10 +120,7 @@ ns.BestKnown = bestKnown
 
 -- Usable now, or only short of mana (worth waiting for). False without the reagent.
 -- A game answer, or nil when it is a secret value (the game hides it in some places).
-local function val(v)
-    if issecretvalue and issecretvalue(v) then return nil end
-    return v
-end
+local val = ns.Game.Plain
 
 -- Calls a game function; nil when it fails or answers with a secret value.
 local function ask(fn, ...)
@@ -154,9 +151,7 @@ end
 
 local function now() return GetTime and GetTime() or 0 end
 
-local function secret(v)
-    return issecretvalue and issecretvalue(v) or false
-end
+local secret = ns.Game.Secret
 
 -- The unit's buffs as name -> seconds left (math.huge: no end), and how many of them the
 -- game hides (secret values). One hidden aura must not hide the rest.

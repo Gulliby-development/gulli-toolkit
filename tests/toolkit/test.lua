@@ -1211,6 +1211,52 @@ test("every module gives its window to the hub, in a size the hub has room for",
     assert(n > 0, "found the modules")
 end)
 
+test("the game layer: secret values, combat, money, and every module loads it first", function()
+    Fake({ addons = {} })
+    local ns = Load()
+    local G = ns.Game
+    assert(G and ns.Skin.Secret == G.Secret, "the layer, also as S.<Name>")
+    local secretBox = {}
+    issecretvalue = function(v) return v == secretBox end
+    eq(G.Secret(secretBox), true); eq(G.Secret("Bob"), false); eq(G.Secret(nil), false)
+    eq(G.Readable("Bob"), true); eq(G.Readable(secretBox), false); eq(G.Readable(nil), false)
+    eq(G.Plain(secretBox), nil); eq(G.Plain(5), 5)
+    issecretvalue = nil
+    eq(G.Secret("Bob"), false, "a client without secret values")
+    InCombatLockdown = function() return true end
+    eq(G.InCombat(), true)
+    InCombatLockdown = nil
+    eq(G.InCombat(), false)
+    local coins = GetCoinTextureString
+    GetCoinTextureString = nil
+    eq(G.ChatMoney(12345), "1g 23s", "no copper from 1 gold up")
+    eq(G.ChatMoney(2345), "23s 45c")
+    eq(G.ChatMoney(0), "0c")
+    eq(G.ChatMoney(-12345), "-1g 23s", "a loss with a minus")
+    GetCoinTextureString = coins
+    local money = GetMoney
+    GetMoney = nil
+    eq(G.PlayerMoney(), 0)
+    GetMoney = money
+    -- every folder carries the same Game.lua as the first file of its TOC
+    local orig = io.open("Gulli-Toolkit/Game.lua"):read("*a")
+    local p = io.popen("ls -d Gulli-*/")
+    for dir in p:lines() do
+        local name = dir:gsub("/$", "")
+        local fh = io.open(name .. "/Game.lua")
+        assert(fh, name .. ": no Game.lua (tools/skin/sync.sh)")
+        eq(fh:read("*a"), orig, name .. ": Game.lua differs (tools/skin/sync.sh)"); fh:close()
+        for line in io.lines(name .. "/" .. name .. ".toc") do
+            line = line:gsub("\r", "")
+            if line:match("%S") and not line:match("^#") then
+                eq(line, "Game.lua", name .. ": Game.lua is the first file of the TOC")
+                break
+            end
+        end
+    end
+    p:close()
+end)
+
 test("every module names the settings Export takes, only from its own saved variables", function()
     local p = io.popen("ls -d Gulli-*/")
     local n = 0

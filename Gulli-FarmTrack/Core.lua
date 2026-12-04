@@ -46,7 +46,7 @@ function ns.ItemIcon(id)
         or "Interface\\Icons\\INV_Misc_QuestionMark"
 end
 
-local function money() return GetMoney and GetMoney() or 0 end
+local money = ns.Game.PlayerMoney
 local function now() return GetTime and GetTime() or time() end
 
 -- Item id -> count over the backpack, the bags and the reagent bag: the skin's one reading of
@@ -220,7 +220,7 @@ end
 ns.CONVERT = { [13262] = true, [31252] = true, [51005] = true }
 local CRAFT_WAIT = 2
 
-local function secret(v) return issecretvalue and issecretvalue(v) end
+local secret = ns.Game.Secret
 
 function ns.IsCraft(spell)
     if not spell or secret(spell) then return false end
