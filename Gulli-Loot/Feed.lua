@@ -44,24 +44,13 @@ function ns.FeedRows()
     return math.max(1, math.min(ns.FEED_ROWS_MAX, math.floor(n)))
 end
 
--- A Lua pattern from a game format string such as "You receive loot: %sx%d.".
-local function pattern(fmt)
-    if type(fmt) ~= "string" then return nil end
-    local p = fmt:gsub("%%(%d)%$", "%%"):gsub("([%(%)%.%+%-%*%?%[%]%^%$])", "%%%1")
-    p = p:gsub("%%s", "(.+)"):gsub("%%d", "(%%d+)")
-    return "^" .. p .. "$"
-end
-
 -- The item link and count of a loot chat line of the player, or nil.
 function ns.FeedParse(msg)
     if type(msg) ~= "string" or secret(msg) then return nil end
-    local many = pattern(LOOT_ITEM_SELF_MULTIPLE)
-    if many then
-        local link, n = msg:match(many)
-        if link then return link, tonumber(n) or 1 end
-    end
-    local one = pattern(LOOT_ITEM_SELF)
-    local link = one and msg:match(one)
+    local S = ns.Skin
+    local link, n = S.FormatMatch(LOOT_ITEM_SELF_MULTIPLE, msg)
+    if link then return link, tonumber(n) or 1 end
+    link = S.FormatMatch(LOOT_ITEM_SELF, msg)
     if link then return link, 1 end
     return nil
 end

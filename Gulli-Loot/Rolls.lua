@@ -120,37 +120,11 @@ end
 
 ---- The loot chat ------------------------------------------------------------------------------
 
--- A pattern for a game format string such as "%s passed on: %s" or "%2$s ... %1$s", and the
--- order its captures stand for.
-function ns.CompileFormat(fmt)
-    if type(fmt) ~= "string" or fmt == "" then return nil end
-    local pat, order, i, n = "^", {}, 1, 0
-    while i <= #fmt do
-        local a, b, pos, conv = fmt:find("^%%(%d*)%$?([sd])", i)
-        if a then
-            n = n + 1
-            order[n] = tonumber(pos) or n
-            pat = pat .. (conv == "d" and "(%-?%d+)" or "(.+)")
-            i = b + 1
-        elseif fmt:sub(i, i + 1) == "%%" then
-            pat, i = pat .. "%%", i + 2
-        else
-            local c = fmt:sub(i, i)
-            if c:find("[%^%$%(%)%%%.%[%]%*%+%-%?]") then c = "%" .. c end
-            pat, i = pat .. c, i + 1
-        end
-    end
-    return pat .. "$", order
-end
-
+-- The arguments of a game line made from fmt, in argument order (the skin's reader).
 local function parse(fmt, msg)
-    local pat, order = ns.CompileFormat(fmt)
-    if not pat then return nil end
-    local caps = { msg:match(pat) }
-    if #caps == 0 then return nil end
-    local out = {}
-    for k, v in ipairs(caps) do out[order[k] or k] = v end
-    return out
+    local caps = { ns.Skin.FormatMatch(fmt, msg) }
+    if caps[1] == nil then return nil end
+    return caps
 end
 
 -- The game's lines: the global's name, the choice, and what its arguments are.

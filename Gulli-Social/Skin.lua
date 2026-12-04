@@ -5037,3 +5037,65 @@ function S.CVarRestore(owner, store)
         if s.owner == owner then S.CVarRestoreOne(name, store) end
     end
 end
+
+-- ---------- game strings ----------
+-- One reader of the game's format strings ("%s won: %s", "%2$s ... %1$s", "%d |4point:points;"),
+-- for every module: a Lua pattern of the whole line and, for each capture, the argument it stands
+-- for. Numbered arguments come back in argument order, a plural (|4..;) or choice (|1..;) is any
+-- one word. Kept by format, since the game's strings do not change in a session. With `start`
+-- only the start of a line must match, without the last full stop (the kill line, whose rested
+-- and group bonuses the game adds at its end).
+local formatCache = {}
+
+function S.FormatPattern(fmt, start)
+    if type(fmt) ~= "string" or fmt == "" or (issecretvalue and issecretvalue(fmt)) then return nil end
+    local key = start and fmt .. "\0start" or fmt
+    local hit = formatCache[key]
+    if hit then return hit[1], hit[2] end
+    local pat, order, i, n = "^", {}, 1, 0
+    while i <= #fmt do
+        local a, b, pos, prec, conv = fmt:find("^%%(%d*)%$?(%.?%d*)([sdf])", i)
+        if a then
+            n = n + 1
+            order[n] = tonumber(pos) or n
+            if conv == "s" then pat = pat .. "(.+)"
+            elseif conv == "d" then pat = pat .. "(%-?%d+)"
+            else pat = pat .. "(%-?[%d%.]+)" end
+            i = b + 1
+        elseif fmt:sub(i, i + 1) == "%%" then
+            pat, i = pat .. "%%", i + 2
+        elseif fmt:find("^|[14]", i) then
+            local close = fmt:find(";", i + 2, true)
+            if close and fmt:sub(i + 1, i + 1) == "1" then
+                local second = fmt:find(";", close + 1, true)
+                if second then close = second end
+            end
+            pat = pat .. "%S+"
+            i = (close or #fmt) + 1
+        else
+            local c = fmt:sub(i, i)
+            if c:find("[%^%$%(%)%%%.%[%]%*%+%-%?]") then c = "%" .. c end
+            pat, i = pat .. c, i + 1
+        end
+    end
+    if start then pat = (pat:gsub("%%%.$", "")) else pat = pat .. "$" end
+    formatCache[key] = { pat, order }
+    return pat, order
+end
+
+-- The arguments of a game line made from fmt, in argument order (nil when it is another line).
+-- A number stays text: the caller reads it with tonumber.
+function S.FormatMatch(fmt, text, start)
+    if type(text) ~= "string" or (issecretvalue and issecretvalue(text)) then return nil end
+    local pat, order = S.FormatPattern(fmt, start)
+    if not pat then return nil end
+    local caps = { text:match(pat) }
+    if caps[1] == nil then return nil end
+    local out, n = {}, 0
+    for k, v in ipairs(caps) do
+        local at = order[k] or k
+        out[at] = v
+        if at > n then n = at end
+    end
+    return unpack(out, 1, n)
+end
