@@ -19,6 +19,7 @@ less where the lines are dense (a big sketch such as the ship), and fading to no
 edge (LINE_FADE pixels), so the eye goes to the dungeon and the route.
 
 FIX lists marks of a drawing to paint over (a spot and where to copy the parchment from);
+ALIGN lays a drawing that came out shifted or scaled back onto the game's frame;
 BANNER copies the name scroll of one floor onto another at its label spot (build_maps.LABELS).
 
 Needs Pillow and NumPy. Run from the repository root: python3 tools/dungeonprep/maps.py; with --blp
@@ -107,6 +108,19 @@ BANNER = {
     "UBRS3": ("RFC1", (66, 55, 896, 166), 1.6),
 }
 BANNER_SCALE = 0.65
+# a drawing that came out shifted or scaled against the game's map of its floor, as measured by edge
+# correlation with the game's own map art (2026-12-04): the drawing shows the game's point p at
+# s * (p - c) + c + d, c the frame's middle, in frame pixels: (dx, dy, sx, sy). The picture is laid back
+# onto the game's frame, so the arrow, which comes from the game's frame, lands on the drawn rooms
+ALIGN = {
+    "DM1": (-17, -10, 0.98, 0.98),
+    "DM2": (-16, -10, 0.98, 0.9775),
+    "WC1": (1, -11, 1.0, 0.98),
+    "SFK2": (5, 7, 0.98, 0.98),
+    "SFK3": (-3, -4, 1.015, 1.0),
+    "GNOMER4": (3, -2, 0.98, 0.9825),
+    "BFD2": (-4, -1, 1.01, 0.985),
+}
 
 
 def geom(ring):
@@ -115,6 +129,22 @@ def geom(ring):
         return SCALE, LEFT, EDGE
     s = SCALE * RING_K
     return s, (SIZE[0] - (FRAME[0] - 2 * CUT) * s) / 2, (SIZE[1] - (FRAME[1] - 2 * CUT) * s) / 2
+
+
+def aligned(key, pic, to_pic=None):
+    """pic laid back onto the game's frame by ALIGN; to_pic gives the picture pixels of a frame pixel
+    (scale, x0, y0: picture = x0 + (frame - CUT) * scale), None for a picture in frame pixels"""
+    if key not in ALIGN:
+        return pic
+    dx, dy, sx, sy = ALIGN[key]
+    k, x0, y0 = to_pic or (1.0, CUT, CUT)
+    cx, cy = x0 + ((FRAME[0] - 1) / 2 - CUT) * k, y0 + ((FRAME[1] - 1) / 2 - CUT) * k
+    pad = 64
+    a = np.asarray(pic)
+    big = Image.fromarray(np.pad(a, ((pad, pad), (pad, pad)) + ((0, 0),) * (a.ndim - 2), mode="edge"))
+    # output point q takes the picture's point s * (q - c) + c + d
+    coeffs = (sx, 0, cx + pad - sx * cx + dx * k, 0, sy, cy + pad - sy * cy + dy * k)
+    return big.transform(pic.size, Image.AFFINE, coeffs, Image.BICUBIC)
 
 
 def has_ring(key):
@@ -300,7 +330,7 @@ def compose(key):
         m = np.asarray(keep, np.float32)[..., None] / 255
         inside = np.clip(np.asarray(room, np.float32) * INSIDE_GAIN, 0, 255)
         pic = Image.fromarray(np.clip(inside * m + lit * (1 - m), 0, 255).astype(np.uint8))
-        return banner(key, pic, True)
+        return banner(key, aligned(key, pic, geom(True)), True)
     lines = linework(img)
     lines = inner(Image.fromarray(np.clip(lines * 4, 0, 255).astype(np.uint8)))
     room = inner(img)
@@ -321,7 +351,7 @@ def compose(key):
     inside = np.clip(np.asarray(room, np.float32) * INSIDE_GAIN, 0, 255)
     out[y0:y0 + room.height, x0:x0 + room.width, :] = inside * m + lit * (1 - m)
     pic = Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
-    return banner(key, pic, False)
+    return banner(key, aligned(key, pic, geom(False)), False)
 
 
 def banner(key, pic, ring):
@@ -340,7 +370,7 @@ def banner(key, pic, ring):
 
 def extent(key):
     """the dungeon's drawn part (its mask) as frame 0..1: x0, y0, x1, y1"""
-    m = np.asarray(Image.open(SRC / "mask" / (key + ".png")).convert("L")) > 150
+    m = np.asarray(aligned(key, Image.open(SRC / "mask" / (key + ".png")).convert("L"))) > 150
     ys, xs = np.nonzero(m)
     return xs.min() / FRAME[0], ys.min() / FRAME[1], (xs.max() + 1) / FRAME[0], (ys.max() + 1) / FRAME[1]
 
