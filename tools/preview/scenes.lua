@@ -254,6 +254,28 @@ S.toolkit.sesgold = sessionScene(function(ns, ru)
 end)
 
 -- The Unlock mode: the panel of every frame on the screen, with the grid behind it.
+S.toolkit.minimaplist = { spec = S.toolkit.default.spec, crop = "GulliToolkitMinimapListPanel", margin = 12,
+    open = function(ns, W, R)
+        -- Other addons' buttons at the minimap, as LibDBIcon and older addons make them.
+        local list = { { "LibDBIcon10_Details", "Spell_Nature_Lightning" }, { "LibDBIcon10_BugSack", "INV_Misc_Bag_10_Green" },
+            { "AtlasLootMinimapButton", "INV_Box_01" }, { "LibDBIcon10_Leatrix_Plus", "INV_Misc_Gear_01" },
+            { "WeakAurasMinimapButton", "Spell_Holy_PowerInfusion" }, { "LibDBIcon10_Auctionator", "INV_Misc_Coin_01" } }
+        -- The fake frames lack the two calls the scan reads; the game has them.
+        local kids = {}
+        for _, b in ipairs(list) do
+            local f = CreateFrame("Button", b[1], Minimap)
+            f:SetSize(31, 31)
+            f.IsObjectType = function(_, t) return t == "Button" end
+            f.icon = f:CreateTexture(nil, "ARTWORK")
+            f.icon:SetTexture("Interface\\Icons\\" .. b[2])
+            f:Show()
+            kids[#kids + 1] = f
+        end
+        Minimap.GetChildren = function() return unpack(kids) end
+        ns.SetTweak("minimapList", true)
+        ns.MinimapListToggle(true)
+    end }
+
 S.toolkit.unlock = { spec = S.toolkit.default.spec, crop = "GulliToolkitUnlock",
     open = function(ns, W, R)
         S.toolkit.default.open(ns, W, R)

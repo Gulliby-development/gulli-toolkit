@@ -2952,6 +2952,204 @@ test("quest level: the level and the step from the character's, in the title bef
     QuestInfoTitleHeader, QUEST_TEMPLATE_DETAIL, QUEST_TEMPLATE_LOG, GetQuestID = nil, nil, nil, nil
 end)
 
+test("quest XP: when a quest in the log pays less and turns grey", function()
+    local ns = tweakNs()
+    -- A level 20 quest for a level 18: less from 26, grey from 27 (the green range at 27 is 6).
+    local less, grey = ns.QuestXPLevels(20, 18, 60)
+    eq(less, 26)
+    eq(grey, 27)
+    -- Already paying less, not grey yet.
+    less, grey = ns.QuestXPLevels(20, 26, 60)
+    eq(less, 26)
+    eq(grey, 27)
+    eq(ns.QuestXPShare(20, 26), 0.8)
+    eq(ns.QuestXPShare(20, 40), 0.1, "never under a tenth")
+    eq(ns.QuestXPShare(20, 18), 1)
+    -- Grey now by the game's own range, even where the table says green.
+    less, grey = ns.QuestXPLevels(20, 25, 60, 3)
+    eq(grey, true)
+    -- A level 54 quest at level 58: less from 60 is the cap, so only the grey level could show.
+    less, grey = ns.QuestXPLevels(54, 58, 60)
+    eq(less, nil, "the cap earns nothing")
+    eq(grey, nil, "never grey before the cap")
+    eq(ns.QuestXPLevels(54, 60, 60), nil, "at the cap nothing at all")
+    eq(ns.QuestXPLevels(0, 20, 60), nil)
+    issecretvalue = function(v) return v == 77 end
+    eq(ns.QuestXPLevels(77, 20, 60), nil, "a secret level tells nothing")
+    issecretvalue = nil
+    -- Low levels: the table's grey level starts at 6.
+    less, grey = ns.QuestXPLevels(2, 3, 60)
+    eq(less, 8)
+    eq(grey, 7)
+    local lines = ns.QuestXPLines(2, 3, 60)
+    eq(lines[1].left, ns.L.QXP_GREY, "the lower level first")
+    eq(lines[2].left, ns.L.QXP_LESS)
+    -- One line when both come at the same level, the share once it pays less.
+    lines = ns.QuestXPLines(10, 12, 60)
+    eq(#lines, 1)
+    eq(lines[1].left, ns.L.QXP_BOTH)
+    eq(lines[1].right, "16")
+    lines = ns.QuestXPLines(20, 18, 60)
+    eq(#lines, 2)
+    eq(lines[1].left, ns.L.QXP_LESS)
+    eq(lines[2].left, ns.L.QXP_GREY)
+    eq(lines[2].right, "27")
+    assert(lines[1].icon and not lines[2].icon and lines[2].sub, "one icon for the group")
+    lines = ns.QuestXPLines(20, 26, 60)
+    eq(lines[1].left, ns.L.QXP_SHARE)
+    eq(lines[1].right, "80%")
+    lines = ns.QuestXPLines(20, 25, 60, 3)
+    eq(#lines, 1)
+    eq(lines[1].left, ns.L.QXP_GREY_NOW)
+    eq(#ns.QuestXPLines(54, 60, 60), 0)
+    -- The hook adds lines to the quest log's tooltip only while the tweak is on.
+    local added = {}
+    local tip = { lines = 0 }
+    function tip:NumLines() return self.lines end
+    function tip:AddDoubleLine(l, r) self.lines = self.lines + 1; added[#added + 1] = { l, r } end
+    function tip:AddLine(l) self.lines = self.lines + 1; added[#added + 1] = { l } end
+    function tip:Show() end
+    local hadTip, hadLevel = GameTooltip, UnitLevel
+    GameTooltip, UnitLevel = tip, function() return 18 end
+    local tw = ns.Tweak("questXP")
+    tw.enable()
+    local n = ns.QuestXPShow({ info = { difficultyLevel = 20 } }, 900)
+    eq(n, 2)
+    assert(tostring(added[1][1]):find(ns.L.QXP_LESS, 1, true), tostring(added[1][1]))
+    tw.disable()
+    eq(ns.QuestXPShow({ info = { difficultyLevel = 20 } }, 900), 0, "off adds nothing")
+    GameTooltip, UnitLevel = hadTip, hadLevel
+end)
+
+-- Frames like the game's: their methods live in a shared metatable, so a frame's own field
+-- overrides one, as an addon (or the minimap list) may do.
+local function gameFrames()
+    local M = {}
+    local mt = { __index = M }
+    function M:GetName() return self._name end
+    function M:IsObjectType(t) return t == (self._type or "Button") or t == "Frame" end
+    function M:GetWidth() return self._w or 31 end
+    function M:GetHeight() return self._h or 31 end
+    function M:IsShown() return self._shown ~= false end
+    function M:Show() self._shown = true end
+    function M:Hide() self._shown = false end
+    function M:IsProtected() return self._protected == true end
+    function M:GetParent() return self._parent end
+    function M:SetParent(p) self._parent = p end
+    function M:ClearAllPoints() self._points = {} end
+    function M:SetPoint(...) self._points = self._points or {}; self._points[#self._points + 1] = { ... } end
+    function M:GetNumPoints() return #(self._points or {}) end
+    function M:GetPoint(i) return unpack(self._points[i]) end
+    function M:GetAlpha() return self._alpha or 1 end
+    function M:SetAlpha(a) self._alpha = a end
+    function M:GetScale() return self._scale or 1 end
+    function M:SetScale(v) self._scale = v end
+    function M:GetFrameStrata() return self._strata or "MEDIUM" end
+    function M:SetFrameStrata(v) self._strata = v end
+    function M:GetFrameLevel() return self._level or 5 end
+    function M:SetFrameLevel(v) self._level = v end
+    function M:GetScript(n) return self["_s" .. n] end
+    function M:SetScript(n, f) self["_s" .. n] = f end
+    function M:Click(b) self.clicked = b; local f = self._sOnClick; if f then f(self, b) end end
+    function M:GetChildren() return unpack(self._kids or {}) end
+    local function new(name, o)
+        local f = setmetatable(o or {}, mt)
+        f._name = name
+        return f
+    end
+    return new
+end
+
+test("minimap list: off at first, takes other addons' buttons only, gives them back", function()
+    local ns = tweakNs()
+    eq(ns.TweakOn("minimapList"), false, "a new player has it off")
+    local new = gameFrames()
+    local map = new("FakeMinimap")
+    local foo = new("LibDBIcon10_Foo", { _parent = map, _points = { { "CENTER", map, "CENTER", 52, 30 } } })
+    local bar = new("BarMinimapButton", { _parent = map })
+    local hidden = new("LibDBIcon10_Hidden", { _parent = map, _shown = false })
+    local skip = {
+        new("GulliToolkitMinimapButton"), new("GulliToolkitMinimapDungeonPrep"), new("LibDBIcon10_Gulli-Toolkit"),
+        new("MiniMapTrackingButton"), new("GameTimeFrame"), new("HandyNotesPin12"), new("QuestieFrame3"),
+        new("BigFrame", { _w = 200, _h = 200 }), new(nil), new("SafeButton", { _protected = true }),
+        new("PlainArt", { _type = "Texture" }),
+    }
+    map._kids = { foo, bar, hidden }
+    for _, f in ipairs(skip) do table.insert(map._kids, f) end
+    for _, f in ipairs(skip) do eq(ns.MinimapCandidate(f), false, tostring(f._name)) end
+    eq(ns.MinimapCandidate(foo), true)
+    eq(ns.MinimapCandidate(bar), true)
+    -- Off: nothing is taken even when asked.
+    eq(ns.MinimapScan({ map }), 0)
+    ns.SetTweak("minimapList", true)
+    for _, e in ipairs(GulliToolkitDB.errors or {}) do error("the tweak broke: " .. tostring(e.msg or e.text or e[1])) end
+    eq(ns.MinimapScan({ map }), 3, "the two shown and the hidden one")
+    -- The list opens with its rows.
+    ns.MinimapListToggle(true)
+    for _, e in ipairs(GulliToolkitDB.errors or {}) do error("the list broke: " .. tostring(e.msg or e.text or e[1])) end
+    eq(foo._parent ~= map, true, "the button left the minimap")
+    -- Its addon places it again: that does nothing now.
+    foo:ClearAllPoints(); foo:SetPoint("CENTER", map, "CENTER", 0, 0); foo:SetParent(map)
+    eq(foo._parent ~= map, true, "the addon cannot put it back while it is in the list")
+    eq(ns.MinimapScan({ map }), 0, "a button is taken once")
+    -- The list: the shown ones, by name.
+    local list = ns.MinimapEntries()
+    eq(#list, 2, "a button its addon hides is no row")
+    eq(ns.MinimapButtonName(bar), "Bar")
+    eq(ns.MinimapButtonName(foo), "Foo")
+    eq(list[1], bar)
+    -- A row's click goes to the button.
+    local row = new("Row")
+    local got
+    foo:SetScript("OnClick", function(_, b) got = b end)
+    eq(ns.MinimapForward(foo, "RightButton", row), true)
+    eq(got, "RightButton")
+    eq(foo._parent, row, "it lies under the row, so its menu opens at the list")
+    eq(foo._alpha, 0, "unseen there")
+    -- Off: every button goes back as it was, with its own methods.
+    ns.SetTweak("minimapList", false)
+    eq(foo._parent, map)
+    eq(#foo._points, 1)
+    eq(foo._points[1][4], 52)
+    eq(foo._alpha, 1)
+    eq(rawget(foo, "SetPoint"), nil, "the game's SetPoint again")
+    foo:SetPoint("TOP")
+    eq(#foo._points, 2, "the addon places it again")
+    eq(#ns.MinimapEntries(), 0)
+end)
+
+test("minimap list: nothing in a fight, nothing beside another collector, back after a fight", function()
+    local ns = tweakNs()
+    local new = gameFrames()
+    local map = new("FakeMinimap")
+    local foo = new("LibDBIcon10_Foo", { _parent = map })
+    map._kids = { foo }
+    ns.SetTweak("minimapList", true)
+    local fight = true
+    InCombatLockdown = function() return fight end
+    eq(ns.MinimapScan({ map }), 0, "no taking in a fight")
+    fight = false
+    eq(ns.MinimapScan({ map }), 1)
+    -- Switched off in a fight: the buttons wait for its end.
+    fight = true
+    ns.SetTweak("minimapList", false)
+    eq(foo._parent ~= map, true, "not in the fight")
+    fight = false
+    for _, f in ipairs(W.frames) do
+        local h = rawget(f, "_OnEvent")
+        if h then h(f, "PLAYER_REGEN_ENABLED") end
+    end
+    eq(foo._parent, map, "back once it ended")
+    InCombatLockdown = nil
+    -- Another addon that gathers minimap buttons: ours takes nothing.
+    table.insert(W.addons, { name = "MinimapButtonButton", loaded = true })
+    ns.SetTweak("minimapList", true)
+    eq(ns.MinimapOtherCollector(), "MinimapButtonButton")
+    eq(ns.MinimapScan({ map }), 0)
+    eq(foo._parent, map)
+    ns.SetTweak("minimapList", false)
+end)
+
 test("hide quest tracker: always, or only in the places that are on", function()
     local ns = tweakNs()
     local o = { where = "places", dungeon = true, pvp = false, combat = false, guide = true }
