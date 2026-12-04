@@ -511,7 +511,7 @@ function ns.Receive(msg, sender)
         if id and short(target) == UnitName("player") then ns.OnRequest(who, tonumber(id)) end
     elseif kind == "X" then
         local id, title = rest:match("^(%d+):(.*)$")
-        if id then ns.OnEscortAsk(who, tonumber(id), title) end
+        if id then ns.OnEscortAsk(who, tonumber(id), ns.Skin.Plain(title, 120)) end
     elseif kind == "Y" then
         local id, yes = rest:match("^(%d+):([01])$")
         if id then ns.OnEscortAnswer(who, tonumber(id), yes == "1") end
@@ -787,7 +787,8 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4)
         return
     end
     if event == "CHAT_MSG_ADDON" then
-        if a1 == PREFIX then ns.Receive(a2, a4) end
+        -- Only the group shares its quests: anyone can whisper an addon message.
+        if a1 == PREFIX and ns.Skin.CommAccept(a2, a3, a4) then ns.Receive(a2, a4) end
         return
     end
     if event == "QUEST_DETAIL" then
@@ -817,6 +818,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4)
             if known and not known[m.name] then joined = true end
         end
         for name in pairs(ns.remote) do if not here[name] then ns.remote[name] = nil end end
+        for name in pairs(incoming) do if not here[name] then incoming[name] = nil end end
         known = here
         if joined and ns.Get("autoShare") then C_Timer.After(3, function() ns.ShareAll() end) end
     end

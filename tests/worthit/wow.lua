@@ -231,4 +231,6 @@ function Load()
     return ns
 end
 
+dofile("tests/protected.lua")(W)
+
 return W

@@ -345,4 +345,23 @@ test("a secret unit on the world cursor tooltip is skipped, a plain one gets its
     issecretvalue = nil
 end)
 
+test("group and guild only: a stranger's whisper gets no answer and is not kept", function()
+    local W = Fake({ party = { "Bob" } })
+    local ns = Load()
+    ns.Scan()
+    W.Fire("CHAT_MSG_ADDON", "GulliAT", "H", "WHISPER", "Eve-Realm")
+    eq(#W.addon, 0, "no answer to a stranger")
+    W.Fire("CHAT_MSG_ADDON", "GulliAT", "S\tONY=R", "WHISPER", "Eve-Realm")
+    eq(ns.others.Eve, nil)
+    W.Fire("CHAT_MSG_ADDON", "GulliAT", "S\tONY=R", "GUILD", "Eve-Realm")
+    eq(ns.others.Eve ~= nil, true, "the guild shares")
+    W.Fire("CHAT_MSG_ADDON", "GulliAT", "H", "WHISPER", "Bob-Realm")
+    eq(#W.addon, 1, "a group member gets an answer")
+    for i = 1, ns.OTHERS_MAX + 5 do ns.others["P" .. i] = { raids = {}, t = i } end
+    ns.PruneOthers()
+    local n = 0
+    for _ in pairs(ns.others) do n = n + 1 end
+    eq(n, ns.OTHERS_MAX, "at most OTHERS_MAX players are kept")
+end)
+
 W.finish()
