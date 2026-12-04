@@ -495,9 +495,14 @@ local function build()
 
     -- Settings: the switches of every tab; a change plans the shown plan again
     local rows = {}
-    for _, key in ipairs({ "auto", "bank", "live" }) do
+    for _, key in ipairs({ "auto", "bank", "live", "strip" }) do
         rows[#rows + 1] = { L["OPT_" .. key], L["TIP_" .. key], function() return ns.db[key] end,
-                            function(v) ns.db[key] = v; if key ~= "auto" then ns.Replan() end end,
+                            function(v)
+                                ns.db[key] = v
+                                if key == "strip" then
+                                    if ns.RefreshStrip then ns.RefreshStrip() end
+                                elseif key ~= "auto" then ns.Replan() end
+                            end,
                             icon = ns.OPT_ICON[key] }
     end
     local sp = pages[4]

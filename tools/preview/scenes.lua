@@ -1970,6 +1970,25 @@ S.crates = { default = { spec = crSpec(), open = crOpen(true) },
         ns.Window():Show()
         ns.ShowTab(3)
     end } }
+-- The strip over the bags: two crates the bags can fill, one filled already.
+local function crStrip(state)
+    return function(ns, W)
+        crIcons(W)
+        W.bags[3819], W.bags[2447] = 20, 20
+        W.Fire("BAG_UPDATE_DELAYED")
+        ContainerFrameCombinedBags = nil
+        ns.fill.done = 1
+        if state == "done" then W.bags[248691], W.bags[248682], W.bags[248692] = nil, nil, nil; W.Fire("BAG_UPDATE_DELAYED"); ns.fill.done = 3 end
+        if state == "combat" then W.combat = true end
+        ns.BagsOpen = function() return true end
+        ns.RefreshStrip()
+    end
+end
+S.crates.strip = { spec = crSpec(), open = crStrip(), crop = "GulliCratesStrip" }
+S.crates.strip_ru = { spec = crSpec("ruRU"), open = crStrip(), crop = "GulliCratesStrip" }
+S.crates.strip_de = { spec = crSpec("deDE"), open = crStrip(), crop = "GulliCratesStrip" }
+S.crates.strip_done = { spec = crSpec("ruRU"), open = crStrip("done"), crop = "GulliCratesStrip" }
+S.crates.strip_combat = { spec = crSpec("ruRU"), open = crStrip("combat"), crop = "GulliCratesStrip" }
 -- Away from the auction house: the longest footer line (the estimate) in German.
 S.crates.estimate_de = { spec = crSpec("deDE"), open = function(ns, W)
     crIcons(W)

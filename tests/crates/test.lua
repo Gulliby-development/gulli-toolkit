@@ -922,4 +922,163 @@ test("two characters of one first name keep their own lots; old keys move once (
     eq(#GulliCratesDB.lots["Player-1-000000B1"][WB], 1)
 end)
 
+-- ---------- the strip over the bags ----------
+
+local function openBags(ns)
+    ContainerFrameCombinedBags:Show()
+    ns.RefreshStrip()
+end
+local function stripSpec(bags, extra)
+    local spec = { bags = bags, names = names() }
+    for k, v in pairs(extra or {}) do spec[k] = v end
+    Fake(spec)
+    ContainerFrameCombinedBags = W.stub()
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD")
+    return ns
+end
+
+test("fillable: only what the bags alone hold, one stock used once", function()
+    local ns = stripSpec({ [FLOWER] = 2, [WB] = 10 }, { bank = { [FB] = 10 } })
+    local f = ns.Fillable()
+    eq(#f, 1, "ten Wintersbite fill one crate; the bank does not count")
+    eq(f[1].crate, FLOWER); eq(f[1].item, WB); eq(f[1].n, 10)
+    W.bags[FB] = 10
+    W.Fire("BAG_UPDATE_DELAYED")
+    eq(#ns.Fillable(), 2, "a second bundle fills the second crate")
+    W.bags[FLOWER] = nil
+    W.Fire("BAG_UPDATE_DELAYED")
+    eq(#ns.Fillable(), 0, "no crate, nothing to fill")
+end)
+
+test("the strip shows only with the bags open, a crate to fill and its switch on", function()
+    local ns = stripSpec({ [FLOWER] = 1, [WB] = 10 })
+    eq(ns.db.strip, true, "on at first")
+    ns.RefreshStrip()
+    eq(ns.StripFrame and ns.aimed, nil, "bags closed: nothing aimed")
+    eq(ns.StripView(false), nil)
+    openBags(ns)
+    local v = ns.StripView(ns.BagsOpen())
+    eq(v.state, "ready"); eq(v.done, 0); eq(v.total, 1); eq(v.next.crate, FLOWER); eq(v.left, 0)
+    eq(ns.aimed, FLOWER, "the secure button uses the crate")
+    assert(ns.StripFrame():IsShown(), "the strip shows")
+    ns.db.strip = false
+    ns.RefreshStrip()
+    assert(not ns.StripFrame():IsShown(), "switched off: hidden")
+    eq(ns.aimed, nil, "and the button is taken away")
+    ns.db.strip = true
+    ns.paused = true
+    eq(ns.StripView(true), nil, "a paused module shows nothing")
+    ns.paused = false
+    ContainerFrameCombinedBags:Hide()
+    ns.RefreshStrip()
+    assert(not ns.StripFrame():IsShown(), "bags closed: hidden")
+end)
+
+test("the strip never shows when the bags hold no bundle", function()
+    local ns = stripSpec({ [FLOWER] = 1, [WB] = 9 })
+    openBags(ns)
+    eq(ns.StripView(true), nil)
+    eq(ns.aimed, nil)
+end)
+
+test("each click counts its crate; all filled says so, then the strip goes", function()
+    local ns = stripSpec({ [FLOWER] = 2, [WB] = 10, [FB] = 10 })
+    openBags(ns)
+    eq(ns.StripView(true).total, 2)
+    local b = ns.FillButton()
+    b:GetScript("PostClick")(b, "LeftButton", true)
+    eq(ns.fill.clicked, nil, "the press down is not the click")
+    b.crate = FLOWER
+    b:GetScript("PostClick")(b, "LeftButton", false)
+    W.bags[FLOWER], W.bags[WB] = 1, nil
+    W.Fire("BAG_UPDATE_DELAYED")
+    local v = ns.StripView(true)
+    eq(v.done, 1); eq(v.total, 2); eq(v.state, "ready"); eq(v.next.item, FB)
+    -- a bag change without a click counts nothing
+    W.bags[AT] = 3
+    W.Fire("BAG_UPDATE_DELAYED")
+    eq(ns.StripView(true).done, 1)
+    b:GetScript("PostClick")(b, "LeftButton", false)
+    W.bags[FLOWER], W.bags[FB] = nil, nil
+    W.Fire("BAG_UPDATE_DELAYED")
+    v = ns.StripView(true)
+    eq(v.state, "done"); eq(v.done, 2); eq(v.total, 2)
+    eq(ns.aimed, nil, "nothing left to use")
+    W.now = W.now + ns.STRIP_DONE + 1
+    W.RunTimers()
+    eq(ns.StripView(true), nil, "the line goes by itself")
+    eq(ns.fill.done, 0, "and the count starts anew")
+    assert(not ns.StripFrame():IsShown())
+end)
+
+test("a click whose crate stayed is forgotten", function()
+    local ns = stripSpec({ [FLOWER] = 1, [WB] = 10 })
+    openBags(ns)
+    ns.FillClicked(FLOWER)
+    W.now = W.now + ns.STRIP_CLICK + 1
+    W.Fire("BAG_UPDATE_DELAYED")
+    eq(ns.fill.clicked, nil)
+    eq(ns.fill.done, 0)
+end)
+
+test("in a fight the secure button never changes; it comes back after the fight", function()
+    local ns = stripSpec({ [FLOWER] = 2, [WB] = 10, [FB] = 10 })
+    W.combat = true
+    openBags(ns)
+    eq(ns.StripView(true).state, "combat")
+    eq(ns.FillButton(), nil, "not even built in a fight")
+    eq(ns.aimed, nil)
+    assert(ns.StripFrame():IsShown(), "the strip itself shows")
+    W.combat = false
+    W.Fire("PLAYER_REGEN_ENABLED")
+    eq(ns.aimed, FLOWER, "aimed once the fight ended")
+    -- a fight starts while it shows: the handlers run before the lockdown
+    W.Fire("PLAYER_REGEN_DISABLED")
+    W.combat = true
+    eq(ns.StripView(true).state, "combat")
+    W.bags[AT] = 5
+    W.Fire("BAG_UPDATE_DELAYED")
+    ns.db.strip = false
+    ns.RefreshStrip()
+    ns.db.strip = true
+    ns.RefreshStrip()
+    ContainerFrameCombinedBags:Hide()
+    ns.RefreshStrip()
+    eq(#W.blocked, 0, "nothing the game would refuse: " .. tostring(W.blocked[1]))
+    W.combat = false
+    W.Fire("PLAYER_REGEN_ENABLED")
+    eq(ns.aimed, nil, "bags closed meanwhile: taken away after the fight")
+    eq(#W.blocked, 0)
+end)
+
+test("the Unlock mode shows a sample without the secure button", function()
+    local ns = stripSpec({})
+    ns.Move(true)
+    local v = ns.StripView(false)
+    assert(v and v.sample, "a sample to place")
+    assert(ns.StripFrame():IsShown())
+    eq(ns.aimed, nil)
+    ns.Move(false)
+    assert(not ns.StripFrame():IsShown())
+end)
+
+test("with a bag addon the game's open and close calls are followed", function()
+    Fake({ bags = { [FLOWER] = 1, [WB] = 10 }, names = names() })
+    ContainerFrameCombinedBags = nil
+    local hooks = {}
+    hooksecurefunc = function(name, fn) hooks[name] = fn end
+    OpenAllBags, CloseAllBags, ToggleAllBags = function() end, function() end, function() end
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD")
+    eq(ns.BagsOpen(), false)
+    hooks.ToggleAllBags(); W.RunTimers()
+    eq(ns.BagsOpen(), true)
+    assert(ns.StripFrame():IsShown())
+    hooks.CloseAllBags(); W.RunTimers()
+    eq(ns.BagsOpen(), false)
+    assert(not ns.StripFrame():IsShown())
+    OpenAllBags, CloseAllBags, ToggleAllBags = nil, nil, nil
+end)
+
 W.finish()
