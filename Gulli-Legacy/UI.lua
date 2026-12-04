@@ -335,6 +335,8 @@ local challenges = ns.Challenges
 
 -- The detail page ---------------------------------------------------------------------------
 
+local EXPLORE_TIP_MAX = 30
+
 local function makePart(r)
     r.icon = S.IconBox(r, 22)
     r.icon:SetPoint("LEFT", 4, 0)
@@ -359,10 +361,38 @@ local function makePart(r)
         if not GameTooltip or not part or #part.left == 0 then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText(part.text)
-        for _, t in ipairs(part.left) do GameTooltip:AddLine(t, S.MUTED[1], S.MUTED[2], S.MUTED[3]) end
+        local spots = ns.ExploreHas(part.id) and ns.ExploreSpots(part.id)
+        if spots and #spots > 0 then
+            -- every dark area with where to stand (map percent of the zone)
+            local any = false
+            for i, s in ipairs(spots) do
+                if i > EXPLORE_TIP_MAX then
+                    GameTooltip:AddLine(L.EXPLORE_MORE:format(#spots - EXPLORE_TIP_MAX), S.FAINT[1], S.FAINT[2], S.FAINT[3])
+                    break
+                end
+                local at = ns.ExploreCoords(s)
+                any = any or at ~= nil
+                GameTooltip:AddDoubleLine(s.name, at or L.EXPLORE_INSIDE, S.MUTED[1], S.MUTED[2], S.MUTED[3],
+                    S.TEXT[1], S.TEXT[2], S.TEXT[3])
+            end
+            if any then
+                GameTooltip:AddLine(" ")
+                GameTooltip:AddLine(ns.ExploreLeads(part.id) and L.EXPLORE_CLICK_STOP or L.EXPLORE_CLICK,
+                    S.GOOD[1], S.GOOD[2], S.GOOD[3], true)
+            end
+        else
+            for _, t in ipairs(part.left) do GameTooltip:AddLine(t, S.MUTED[1], S.MUTED[2], S.MUTED[3]) end
+        end
         GameTooltip:Show()
     end)
     r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    -- A click on a zone leads to its nearest dark area; again stops.
+    r:SetScript("OnMouseUp", function(self)
+        local part = self.part
+        if not part or part.done or not ns.ExploreHas(part.id) then return end
+        if ns.ExploreLeads(part.id) then ns.ExploreStop() else ns.ExploreLead(part.id) end
+        if GameTooltip and GameTooltip.IsOwned and GameTooltip:IsOwned(self) then self:GetScript("OnEnter")(self) end
+    end)
 end
 
 local function fillPart(r, part)
@@ -389,8 +419,13 @@ local function fillPart(r, part)
     else
         r.count:SetText(part.done and (S.Hex(S.GOOD) .. L.DONE .. "|r") or "")
     end
-    r.sub:SetText(#part.left > 0 and L.LEFT_N:format(table.concat(part.left, ", "))
-        or part.whole and L.WHOLE_PART or "")
+    local lead = not part.done and ns.ExploreLeads(part.id) and ns.explore
+    if lead then
+        r.sub:SetText(S.Hex(S.GOLD) .. L.EXPLORE_NOW:format(lead.name, ns.ExploreCoords(lead)) .. "|r")
+    else
+        r.sub:SetText(#part.left > 0 and L.LEFT_N:format(table.concat(part.left, ", "))
+            or part.whole and L.WHOLE_PART or "")
+    end
 end
 
 local function buildDetail(p)

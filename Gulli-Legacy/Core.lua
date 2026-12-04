@@ -864,6 +864,7 @@ function ns.Guide(ch, step)
         out[#out + 1] = L.G_EXPLORE
         out[#out + 1] = L.G_EXPLORE_2
         out[#out + 1] = L.G_EXPLORE_3
+        out[#out + 1] = L.G_EXPLORE_4
     elseif k == "valthalak" then
         for i = 1, 4 do out[#out + 1] = L["G_VAL_" .. i] end
     elseif k == "quest" then
@@ -984,6 +985,7 @@ end
 -- The hub's switch: a paused module reads nothing and hides its tracker.
 function ns.Pause(on)
     ns.paused = on and true or nil
+    if on and ns.explore and ns.ExploreStop then ns.ExploreStop() end
     if ns.Refresh then ns.Refresh() end
 end
 
@@ -1050,6 +1052,7 @@ f:SetScript("OnEvent", function(self, event, a1)
         return
     end
     if ns.paused then return end
+    if (event == "CRITERIA_UPDATE" or event == "ACHIEVEMENT_EARNED") and ns.explore then ns.ExploreCheck() end
     if event == "ACHIEVEMENT_EARNED" then
         local id = tonumber(a1)
         if id and ns.Earned(id) then ns.Snapshot() end
@@ -1067,6 +1070,8 @@ SLASH_GULLILEGACY2 = "/gullilegacy"
 SlashCmdList.GULLILEGACY = function(msg)
     local cmd = strtrim(msg or ""):lower()
     if cmd == "game" or cmd == "legacy" then ns.OpenInGame() return end
+    if cmd == "explore" then ns.ExploreSlash() return end
+    if cmd == "stop" then ns.ExploreStop() return end
     ns.Toggle()
 end
 

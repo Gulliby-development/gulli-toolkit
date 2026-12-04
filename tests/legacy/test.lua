@@ -19,7 +19,7 @@ test("every language has every text, and every text the code uses is there", fun
     Fake(world())
     local ns = Load()
     W.CheckLocales(ns)
-    for _, f in ipairs({ "Core.lua", "UI.lua" }) do
+    for _, f in ipairs({ "Core.lua", "Explore.lua", "UI.lua" }) do
         local fh = io.open("Gulli-Legacy/" .. f)
         local src = fh:read("*a")
         fh:close()
@@ -632,6 +632,134 @@ test("without the skill list, a profession slot the character lacks hides none o
     ns.Scan()
     local c = ns.Snapshot()
     eq(c.skills[197], 200); eq(c.skills[356], 400)
+end)
+
+
+-- Explore Azeroth: where to stand for each dark area (ExploreAzerothForever's spots)
+local function exploreWorld()
+    local spec = world()
+    spec.cats[#spec.cats].achs = { 99999 }
+    spec.cats[7].achs = { 80000, 728 }
+    spec.ach[80000] = { name = "Explore Azeroth", points = 1, crit = { { "Explore Kalimdor", 8, false, 0, 1, 80001 } } }
+    spec.ach[80001] = { name = "Explore Kalimdor", points = 0, crit = { { "Explore Durotar", 8, false, 0, 1, 728 } } }
+    spec.ach[728] = { name = "Explore Durotar", points = 0, crit = {
+        { "Valley of Trials", 43, true, 1, 1, nil, 822 }, { "Sen'jin Village", 43, false, 0, 1, nil, 823 },
+        { "Kolkar Crag", 43, false, 0, 1, nil, 824 }, { "Echo Isles", 43, false, 0, 1, nil, 825 } } }
+    Fake(spec)
+    W.pos, W.waypoints, W.notified, W.chat = nil, {}, {}, {}
+    C_Map = {
+        GetPlayerMapPosition = function(map, unit)
+            if W.pos and map == 1411 then return { GetXY = function() return W.pos[1], W.pos[2] end } end
+        end,
+        GetBestMapForUnit = function() return W.pos and 1411 or 1429 end,
+        GetMapInfo = function(id) return { mapID = id, parentMapID = id == 1411 and 1414 or nil } end,
+        SetUserWaypoint = function(p) W.waypoints[#W.waypoints + 1] = p end,
+        ClearUserWaypoint = function() W.waypoints[#W.waypoints + 1] = "clear" end,
+    }
+    UiMapPoint = { CreateFromCoordinates = function(m, x, y) return { m = m, x = x, y = y } end }
+    DEFAULT_CHAT_FRAME = { AddMessage = function(_, t) W.chat[#W.chat + 1] = t end }
+    GulliToolkit = { Notify = function(k, t) W.notified[#W.notified + 1] = t end }
+    GulliHUD = nil
+    return spec
+end
+
+test("explore spots: built at the first look, never at load, and only the dark areas", function()
+    exploreWorld()
+    local ns = Load()
+    local built = false
+    local load = ns.ExploreDataLoad
+    ns.ExploreDataLoad = function() built = true return load() end
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    eq(built, false, "nothing built at load or login")
+    ns.Scan()
+    local parts = ns.Parts(ns.byID[80000])
+    eq(built, false, "the scan and the plan need no spots")
+    eq(parts[1].id, 728)
+    local spots, map = ns.ExploreSpots(728)
+    eq(built, true)
+    eq(map, 1411, "Durotar's map")
+    eq(#spots, 3, "the explored valley is left out")
+    eq(spots[1].name, "Sen'jin Village"); eq(ns.ExploreCoords(spots[1]), "55.9, 75.4")
+    eq(ns.ExploreHas(728), true); eq(ns.ExploreHas(80000), false, "the meta achievement has no spots")
+end)
+
+test("explore guide: the nearest dark area is pinned and the pin moves on once it is found", function()
+    local spec = exploreWorld()
+    local ns = Load()
+    W.pos = { 0.66, 0.84 } -- by the Echo Isles
+    local s = ns.ExploreLead(728)
+    eq(s.name, "Echo Isles", "the nearest to the player")
+    local wp = W.waypoints[#W.waypoints]
+    eq(wp.m, 1411); eq(math.floor(wp.x * 1000 + 0.5), 660)
+    eq(GulliHUD.guide.owner, "Legacy")
+    eq(ns.ExploreLeads(728), true)
+    -- the game counts the Echo Isles; the player is still there
+    spec.ach[728].crit[4][3] = true
+    W.Fire("CRITERIA_UPDATE")
+    eq(ns.explore.name, "Sen'jin Village", "the next nearest of the zone")
+    -- nothing happens while the pinned area stays dark
+    W.Fire("CRITERIA_UPDATE")
+    eq(ns.explore.name, "Sen'jin Village")
+    spec.ach[728].crit[2][3] = true
+    spec.ach[728].crit[3][3] = true
+    W.Fire("CRITERIA_UPDATE")
+    eq(ns.explore, nil, "the zone is done: the guide stops")
+    eq(GulliHUD.guide, nil)
+    eq(W.waypoints[#W.waypoints], "clear")
+    eq(#W.notified, 1, "one line in the hub's feed")
+    assert(W.notified[1]:find("Explore Durotar", 1, true), W.notified[1])
+end)
+
+test("explore guide: another module's guide gives way, a paused module stops leading", function()
+    exploreWorld()
+    local ns = Load()
+    local stopped = false
+    GulliHUD = { guide = { owner = "WorthIt", stop = function() stopped = true end } }
+    ns.ExploreLead(728)
+    eq(stopped, true, "one guide at a time")
+    ns.Pause(true)
+    eq(ns.explore, nil, "paused: no pin")
+    eq(ns.ExploreLead(728), nil, "a paused module leads nowhere")
+end)
+
+test("/glg explore leads in the player's zone and says where; elsewhere it says nothing is known", function()
+    exploreWorld()
+    local ns = Load()
+    SlashCmdList.GULLILEGACY("explore")
+    assert(W.chat[#W.chat]:find("Nothing left", 1, true), W.chat[#W.chat])
+    eq(ns.explore, nil)
+    W.pos = { 0.48, 0.79 }
+    SlashCmdList.GULLILEGACY("explore")
+    assert(W.chat[#W.chat]:find("Kolkar Crag (48.3, 79.2)", 1, true), W.chat[#W.chat])
+    SlashCmdList.GULLILEGACY("stop")
+    eq(ns.explore, nil)
+end)
+
+test("a zone row of the detail page shows where to stand and leads on a click", function()
+    exploreWorld()
+    local ns = Load()
+    ns.Scan()
+    ns.Toggle()
+    ns.ShowDetail(80000)
+    local row
+    for _, f in ipairs(W.frames) do
+        local p = rawget(f, "part")
+        if p and p.id == 728 then row = f end
+    end
+    assert(row, "the Durotar row")
+    local lines = {}
+    GameTooltip = { SetOwner = function() end, SetText = function(_, t) lines[#lines + 1] = t end,
+        AddLine = function(_, t) lines[#lines + 1] = t end,
+        AddDoubleLine = function(_, a, b) lines[#lines + 1] = a .. " = " .. b end,
+        Show = function() end, Hide = function() end }
+    row:GetScript("OnEnter")(row)
+    local text = table.concat(lines, "\n")
+    assert(text:find("Sen'jin Village = 55.9, 75.4", 1, true), text)
+    assert(text:find("Click: lead", 1, true), text)
+    row:GetScript("OnMouseUp")(row)
+    eq(ns.ExploreLeads(728), true, "a click leads")
+    row:GetScript("OnMouseUp")(row)
+    eq(ns.explore, nil, "a second click stops")
 end)
 
 W.finish()
