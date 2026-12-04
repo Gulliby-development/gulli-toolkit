@@ -30,7 +30,7 @@ ns.TWEAK_ORDER = {
     "macros", "swingStyle", "errorFilter",
     "appearances", "autoBags",
     "guildInvite", "guildMotd",
-    "chatItems", "gameSettings", "cdNumbers", "muteSounds",
+    "chatItems", "gameSettings", "cdNumbers", "muteSounds", "iconSearch",
 }
 
 ns.TWEAKS = {}
