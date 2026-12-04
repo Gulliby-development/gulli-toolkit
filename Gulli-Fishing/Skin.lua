@@ -14,7 +14,7 @@ ns.Skin = S
 -- checks the stamp). Modules released apart run copies of different ages side by side: copies
 -- of one version share their Media and font files and one font watcher, and each shared table
 -- of GulliHUD is laid out by the newest version.
-local SKIN_V = 202612040015 -- stamp c2cc04c90348
+local SKIN_V = 202612040027 -- stamp aafc09d23884
 S.VERSION = SKIN_V
 local function hudState()
     GulliHUD = GulliHUD or {}
@@ -4993,3 +4993,157 @@ end
 -- Whether an action waits for the fight to end, and dropping it.
 function S.CombatWaits(key) return combatWait[key] ~= nil end
 function S.CombatCancel(key) combatWait[key] = nil end
+
+-- ---------- addon messages ----------
+-- Anyone can whisper an addon message, so a module reads one only through S.CommAccept: a plain
+-- string of at most S.COMM_MAX bytes, on the group's channels from a member of the group, on
+-- GUILD only when the module asks for it, by whisper only from a member of the group (or of the
+-- guild, when the module asks for it). Every text of a message the player sees goes through
+-- S.Plain. The message formats themselves stay as they are: they are a contract between versions.
+S.COMM_MAX = 255
+
+local function hidden(v)
+    return issecretvalue and issecretvalue(v) and true or false
+end
+
+-- "Name-Realm" -> "Name"; a WoW Forever name may have a surname ("Bullet Rainy").
+local function baseName(s)
+    return (s:match("^([^%-]+)") or s)
+end
+
+local function sameName(sender, name)
+    if type(name) ~= "string" or hidden(name) or name == "" then return false end
+    name = baseName(name)
+    return sender == name or sender:sub(1, #name + 1) == name .. " " or name:sub(1, #sender + 1) == sender .. " "
+end
+
+-- Whether the sender of a message is in the player's party or raid.
+function S.InGroup(sender)
+    if type(sender) ~= "string" or hidden(sender) or not UnitExists then return false end
+    local who = baseName(sender)
+    local raid = IsInRaid and IsInRaid()
+    local n = raid and 40 or 4
+    for i = 1, n do
+        local unit = (raid and "raid" or "party") .. i
+        if UnitExists(unit) then
+            local ok, name = pcall(UnitName, unit)
+            if ok and sameName(who, name) then return true end
+        end
+    end
+    return false
+end
+
+-- Whether the sender is in the player's guild (its roster as the game has it now).
+function S.InGuild(sender)
+    if type(sender) ~= "string" or hidden(sender) then return false end
+    if not (IsInGuild and IsInGuild() and GetNumGuildMembers and GetGuildRosterInfo) then return false end
+    local who = baseName(sender)
+    for i = 1, (tonumber((GetNumGuildMembers())) or 0) do
+        local ok, name = pcall(GetGuildRosterInfo, i)
+        if ok and sameName(who, name) then return true end
+    end
+    return false
+end
+
+-- opts.guild: the module shares with its guild too (GUILD, and whispers from guild members).
+function S.CommAccept(msg, channel, sender, opts)
+    if type(msg) ~= "string" or type(sender) ~= "string" or type(channel) ~= "string" then return false end
+    if hidden(msg) or hidden(sender) or hidden(channel) or #msg > S.COMM_MAX then return false end
+    local guild = opts and opts.guild
+    if channel == "PARTY" or channel == "RAID" or channel == "INSTANCE_CHAT" then return S.InGroup(sender) end
+    if channel == "GUILD" or channel == "OFFICER" then return guild and true or false end
+    if channel == "WHISPER" then return S.InGroup(sender) or (guild and S.InGuild(sender)) or false end
+    return false
+end
+
+-- A text from someone else as plain text: no colour, link or picture codes, no line breaks, and
+-- at most `max` bytes (cut on a whole UTF-8 character).
+function S.Plain(text, max)
+    if type(text) ~= "string" or hidden(text) then return "" end
+    text = text:gsub("[%c]", " ")
+    if max and #text > max then
+        local cut = max
+        while cut > 0 do
+            local b = text:byte(cut + 1)
+            if not b or b < 0x80 or b >= 0xC0 then break end
+            cut = cut - 1
+        end
+        text = text:sub(1, cut)
+    end
+    return (text:gsub("|", "||"))
+end
+
+-- ---------- game settings (CVars) ----------
+-- A module that changes a game setting keeps the player's own value in a table of its saved
+-- variables (`store`: name -> { owner, was, set }) and gives it back with S.CVarRestore when it
+-- stops, unless the player changed the setting since. A setting the client lacks is never
+-- touched, and a change the game refuses in a fight is tried again once the fight ends.
+local function cvarApi()
+    local get = (C_CVar and C_CVar.GetCVar) or GetCVar
+    local set = (C_CVar and C_CVar.SetCVar) or SetCVar
+    return get, set
+end
+
+function S.HasCVar(name)
+    if C_CVar and C_CVar.GetCVarInfo then
+        local ok, value = pcall(C_CVar.GetCVarInfo, name)
+        return ok and value ~= nil
+    end
+    local get = cvarApi()
+    if not get then return false end
+    local ok, value = pcall(get, name)
+    return ok and value ~= nil
+end
+
+function S.GetCVar(name)
+    local get = cvarApi()
+    if not get or not S.HasCVar(name) then return nil end
+    local ok, value = pcall(get, name)
+    if ok then return value end
+end
+
+local function cvarSet(name, value)
+    local _, set = cvarApi()
+    if not set then return false end
+    local ok = pcall(set, name, value)
+    return ok and S.GetCVar(name) == value
+end
+
+-- Sets `name` to `value` for `owner`; returns true when the setting is there, and as a second
+-- value whether it changed now.
+function S.CVar(owner, name, value, store)
+    if not store or not S.HasCVar(name) then return false end
+    value = tostring(value)
+    local cur = S.GetCVar(name)
+    if not store[name] then store[name] = { owner = owner, was = cur } end
+    store[name].owner, store[name].set = owner, value
+    if cur == value then return true, false end
+    if S.InCombat() then
+        S.AfterCombat("cvar:" .. name, function()
+            local s = store[name]
+            if s and s.set == value and S.GetCVar(name) ~= value then cvarSet(name, value) end
+        end)
+        return true, false
+    end
+    return true, cvarSet(name, value)
+end
+
+-- Gives one setting back, unless the player changed it since we set it.
+function S.CVarRestoreOne(name, store)
+    local s = store and store[name]
+    if not s then return end
+    store[name] = nil
+    if s.was == nil or not S.HasCVar(name) then return end
+    local function back()
+        if s.set == nil or S.GetCVar(name) == s.set then cvarSet(name, s.was) end
+    end
+    if S.InCombat() then S.AfterCombat("cvar:" .. name, back) else back() end
+end
+
+-- Every setting `owner` changed goes back.
+function S.CVarRestore(owner, store)
+    if not store then return end
+    for name, s in pairs(store) do
+        if s.owner == owner then S.CVarRestoreOne(name, store) end
+    end
+end

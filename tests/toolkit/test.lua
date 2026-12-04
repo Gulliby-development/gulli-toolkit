@@ -3636,5 +3636,46 @@ test("the tooltip block sorts its providers when one comes, not on each show", f
     assert(all - own < 250, "1000 shows leave little garbage of the block's own, got " .. (all - own) .. " KB")
 end)
 
+test("addon messages: only the group (and the guild when asked), plain text, never a secret", function()
+    Fake { addons = {} }
+    local ns = Load()
+    local S = ns.Skin
+    local party = { "Ann", "Bullet" }
+    UnitExists = function(u) return party[tonumber(u:match("party(%d)") or 0)] ~= nil end
+    UnitName = function(u) if u == "player" then return "Tester" end return party[tonumber(u:match("party(%d)") or 0)] end
+    IsInRaid = function() return false end
+    IsInGuild = function() return true end
+    GetNumGuildMembers = function() return 1 end
+    GetGuildRosterInfo = function() return "Gil-Realm" end
+    eq(S.CommAccept("x", "PARTY", "Ann-Realm"), true)
+    eq(S.CommAccept("x", "PARTY", "Bullet Rainy-Realm"), true, "a surname")
+    eq(S.CommAccept("x", "PARTY", "Eve-Realm"), false, "not in the group")
+    eq(S.CommAccept("x", "WHISPER", "Eve"), false)
+    eq(S.CommAccept("x", "WHISPER", "Ann"), true)
+    eq(S.CommAccept("x", "GUILD", "Gil-Realm"), false, "guild only when asked")
+    eq(S.CommAccept("x", "GUILD", "Gil-Realm", { guild = true }), true)
+    eq(S.CommAccept("x", "WHISPER", "Gil-Realm", { guild = true }), true)
+    eq(S.CommAccept(string.rep("x", 300), "PARTY", "Ann"), false, "too long")
+    issecretvalue = function(v) return v == "SECRET" end
+    eq(S.CommAccept("SECRET", "PARTY", "Ann"), false)
+    eq(S.Plain("SECRET"), "")
+    issecretvalue = nil
+    eq(S.Plain("a|Tb\nc"), "a||Tb c")
+    eq(S.Plain("\208\159\208\176", 3), "\208\159", "cut on a whole character")
+    local told = 0
+    local on = ns.OnVersions
+    ns.OnVersions = function() told = told + 1 end
+    for _, f in ipairs(W.frames) do
+        local h = rawget(f, "_OnEvent")
+        if h then
+            h(f, "CHAT_MSG_ADDON", ns.VERSION_PREFIX, "V|Core=99.0.0", "WHISPER", "Eve-Realm")
+            h(f, "CHAT_MSG_ADDON", ns.VERSION_PREFIX, "V|Core=99.0.0", "PARTY", "Ann-Realm")
+        end
+    end
+    eq(told, 1, "a newer version is told only by a member of the group")
+    ns.OnVersions = on
+    UnitExists, UnitName, IsInRaid, IsInGuild, GetNumGuildMembers, GetGuildRosterInfo = nil, nil, nil, nil, nil, nil
+end)
+
 io.write(string.format("%d/%d passed\n", count - failed, count))
 os.exit(failed == 0 and 0 or 1)
