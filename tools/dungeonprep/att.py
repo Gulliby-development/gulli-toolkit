@@ -168,7 +168,7 @@ def walk(path):
     # A frame per open bracket: what opened it (a call's name and first arguments, or "{").
     stack = [{"fn": "", "args": []}]
     order, zone, seen = [], [], set()
-    loot, shared = {}, []
+    loot, shared, chests = {}, [], {}
 
     def wing():
         for f in reversed(stack):
@@ -200,10 +200,19 @@ def walk(path):
             if fn == "n" and first.isdigit() and not aside():
                 add(int(first))
                 stack[-1]["owner"] = int(first)
+            elif fn == "o" and first.isdigit() and not aside():
+                stack[-1]["chest"] = int(first)
             elif fn == "i" and first.isdigit() and not aside():
                 owner = next((f["owner"] for f in reversed(stack[:-1]) if "owner" in f), None)
                 if owner and int(first) not in loot.setdefault(owner, []):
                     loot[owner].append(int(first))
+                # An item straight inside an object (a chest such as the Gordok Tribute) is that
+                # object's too; an NPC around it keeps it as before.
+                calls = [f for f in stack[:-1] if f["fn"] in ("n", "e", "i", "o")]
+                if calls and "chest" in calls[-1]:
+                    got = chests.setdefault(calls[-1]["chest"], [])
+                    if int(first) not in got:
+                        got.append(int(first))
             elif fn == "i" and first.isdigit():
                 # A drop of the ordinary mobs: straight under ZONE_DROPS, not inside an NPC there.
                 calls = [f for f in stack[:-1] if f["fn"] in ("n", "e", "i")]
@@ -266,7 +275,8 @@ def walk(path):
         if m and int(m.group(1)) in wanted and int(m.group(1)) not in names:
             names[int(m.group(1))] = re.sub(r"\s*<.*$", "", m.group(2))
     return {"order": order, "zone": zone, "names": {str(k): v for k, v in sorted(names.items())},
-            "loot": {str(k): v for k, v in sorted(loot.items()) if k in wanted}}
+            "loot": {str(k): v for k, v in sorted(loot.items()) if k in wanted},
+            "chests": {str(k): v for k, v in sorted(chests.items())}}
 
 
 if __name__ == "__main__":

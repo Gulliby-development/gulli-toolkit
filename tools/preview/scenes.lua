@@ -1380,6 +1380,8 @@ S.dungeonprep = {
     wings = { spec = dpSpec, open = function(ns) ns.home = false; ns.selected = "SM"; ns.Toggle() end },
     loot = { spec = dpSpec, open = function(ns) dpBosses(ns); ns.home = false; ns.selected = "GNOMER"; ns.Toggle(); ns.ShowTab(2) end },
     lootmine = { spec = dpSpec, open = function(ns) dpBosses(ns); ns.home = false; ns.selected = "GNOMER"; ns.lootFilter = "mine"; ns.Toggle(); ns.ShowTab(2) end },
+    -- Dire Maul North: the Gordok Tribute's loot apart, with how the chest is opened.
+    lootchest = { spec = dp60, open = function(ns) ns.home = false; ns.selected = "DMN"; ns.lootFilter = "chest"; ns.Toggle(); ns.ShowTab(2) end },
     quests = { spec = dpSpec, open = function(ns) ns.home = false; ns.selected = "GNOMER"; ns.Toggle(); ns.ShowTab(3) end },
     settings = { spec = dpSpec, open = function(ns) ns.home = false; ns.selected = "GNOMER"; ns.Toggle(); ns.ShowTab(6) end },
     -- The Deadmines map: Rhahk'Zor killed, Sneed's Shredder skipped, Gilnid killed, Mr. Smite next.

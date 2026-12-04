@@ -676,8 +676,9 @@ local BOSS_LOOT, BOSS_LOOT_ROW = 5, 36
 local STAR = "PetJournal-FavoritesIcon"
 local WISH_ICON = "Interface\\Icons\\INV_Misc_Gem_Pearl_04"
 local EMPTY_PIP = { 1, 0.93, 0.78, 0.13 }
-local LOOT_FILTERS = { { "mobs", "F_MOBS", TI .. "INV_Misc_Bone_01" }, { "mine", "F_MINE", TI .. "INV_Chest_Chain_05" },
-                       { "wish", "F_WISH", WISH_ICON } }
+-- "chest" shows only for a dungeon with a chest of its own (ns.HasChest).
+local LOOT_FILTERS = { { "mobs", "F_MOBS", TI .. "INV_Misc_Bone_01" }, { "chest", "F_CHEST", TI .. "INV_Box_02" },
+                       { "mine", "F_MINE", TI .. "INV_Chest_Chain_05" }, { "wish", "F_WISH", WISH_ICON } }
 
 -- A plain coloured texture of a frame.
 local function plain(f, layer, c)
@@ -872,6 +873,19 @@ local function fillLoot(r, item)
     if header then
         r.loot = nil
         r.track:Hide(); r.fill:Hide()
+        -- a note wraps from the top of its row in the quiet colour, a head sits on its line
+        r.head:ClearAllPoints()
+        if item.note then
+            r.head:SetPoint("TOPLEFT", 6, -6)
+            r.head:SetPoint("RIGHT", -6, 0)
+            r.head:SetJustifyV("TOP")
+            S.SetFont(r.head, 12, nil, "body")
+        else
+            r.head:SetPoint("BOTTOMLEFT", 6, 5)
+            r.head:SetPoint("RIGHT", -6, 0)
+            S.SetFont(r.head, 12, nil, "bold")
+        end
+        r.head:SetWordWrap(item.note == true)
         r.head:SetText(item.text)
         return
     end
@@ -910,7 +924,11 @@ local function fillLoot(r, item)
     r.wish.tex:SetDesaturated(not l.wish)
     r.wish:SetAlpha(l.wish and 1 or 0.45)
 end
-local function lootHeight(item) return item.header and HEAD_ROW or LOOT_ROW end
+local function lootHeight(item)
+    -- the row that says how a chest is opened: three lines of small text
+    if item.note then return 52 end
+    return item.header and HEAD_ROW or LOOT_ROW
+end
 
 local function makeBoss(r)
     S.NavRow(r)
@@ -1318,25 +1336,35 @@ local function fillLootPage()
     local lists = {}
     for _, f in ipairs(LOOT_FILTERS) do lists[f[1]] = ns.Loot(ns.selected, f[1], text) end
     -- Opens on the mobs' loot; a dungeon without any opens on the class's.
+    local chest = ns.HasChest(ns.selected)
     local filter = ns.lootFilter or (#lists.mobs > 0 and "mobs" or "mine")
+    if filter == "chest" and not chest then filter = #lists.mobs > 0 and "mobs" or "mine" end
     local x = 0
     for _, f in ipairs(LOOT_FILTERS) do
         local b = lootFilters[f[1]]
-        b:SetText(L[f[2]]:format(#lists[f[1]]))
-        b:SetWidth(math.floor((b.text:GetStringWidth() or 0) + 44))
-        b:ClearAllPoints()
-        b:SetPoint("LEFT", lootPage.filters, "LEFT", x, 0)
-        x = x + b:GetWidth() + 6
-        b:SetSelected(filter == f[1])
+        local shown = f[1] ~= "chest" or chest
+        b:SetShown(shown)
+        if shown then
+            b:SetText(L[f[2]]:format(#lists[f[1]]))
+            b:SetWidth(math.floor((b.text:GetStringWidth() or 0) + 44))
+            b:ClearAllPoints()
+            b:SetPoint("LEFT", lootPage.filters, "LEFT", x, 0)
+            x = x + b:GetWidth() + 6
+            b:SetSelected(filter == f[1])
+        end
     end
     local items, group = {}, nil
     for _, l in ipairs(lists[filter]) do
-        local g = l.zone and "mobs" or l.npc
+        local g = (l.zone and "mobs") or (l.chest and ("chest" .. l.chest)) or l.npc
         if filter ~= "mobs" and g ~= group then
             group = g
-            local head = l.zone and L.MOBS or (l.rare and (L.RARE .. S.DOT .. l.boss))
-        or (l.off and (ns.OffTag(l.off) .. S.DOT .. l.boss)) or (l.bossN .. S.DOT .. l.boss)
+            local head = (l.zone and L.MOBS) or (l.chest and L["CHEST_" .. l.chest])
+                or (l.rare and (L.RARE .. S.DOT .. l.boss))
+                or (l.off and (ns.OffTag(l.off) .. S.DOT .. l.boss)) or (l.bossN .. S.DOT .. l.boss)
             items[#items + 1] = { header = true, text = head }
+            if filter == "chest" and l.chest and L["CHEST_" .. l.chest .. "_D"] then
+                items[#items + 1] = { header = true, note = true, text = L["CHEST_" .. l.chest .. "_D"] }
+            end
         end
         items[#items + 1] = { loot = l }
     end
