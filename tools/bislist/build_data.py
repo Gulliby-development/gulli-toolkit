@@ -45,15 +45,42 @@ DUNGEON = {
     "Ruins of Lordaeron / Shadowfang Keep": "SFK", "Blackfathom Deeps": "BFD", "The Stockade": "STOCKS",
     "Gnomeregan": "GNOMER", "Razorfen Kraul": "RFK", "Razorfen Downs": "RFD", "Uldaman": "ULDA",
     "Zul'Farrak": "ZF", "Maraudon": "MARA", "The Temple of Atal'Hakkar": "ST", "Blackrock Depths": "BRD",
-    "Blackrock Spire": "BRS", "Blackrock Spire: Upper": "BRS", "Blackrock Spire: Lower": "BRS",
-    "Dire Maul": "DIREMAUL", "Dire Maul: West": "DIREMAUL", "Dire Maul: East": "DIREMAUL",
-    "Dire Maul: North": "DIREMAUL", "Scholomance": "SCHOLO", "Stratholme": "STRAT",
+    "Blackrock Spire": "BRS", "Blackrock Spire: Upper": "UBRS", "Blackrock Spire: Lower": "LBRS",
+    "Dire Maul": "DIREMAUL", "Dire Maul: West": "DMW", "Dire Maul: East": "DME",
+    "Dire Maul: North": "DMN", "Scholomance": "SCHOLO", "Stratholme": "STRAT",
     "Scarlet Monastery": "SM", "Scarlet Monastery: Cathedral": "SM", "Scarlet Monastery: Graveyard": "SM",
     "Scarlet Monastery: Library": "SM", "Scarlet Monastery: Armory": "SM", "Hall of Thanes": "THANES",
     "Ruins of Lordaeron": "LORDAERON", "Excavation Site: Wetlands": "EXCAVATION", "City of Dalaran": "DALARAN",
     "The Drowned City": "DROWNED", "Krol'dok Stronghold": "KROLDOK", "Alcaz Prison": "ALCAZ",
     "Blackmaw Hold": "BLACKMAW", "Shaper's Terrace": "SHAPERS",
 }
+# Instances whose wings are Dungeon Journal's dungeons (WINGS in tools/dungeonprep/build_data.py):
+# a drop of the whole instance goes to the wing of its boss, else keeps the instance's key.
+WHOLE = {"BRS", "DIREMAUL", "STRAT"}
+_wings = None
+
+
+def journal_wings():
+    """Boss name -> the Dungeon Journal key it stands in, for the bosses of WHOLE's wings."""
+    global _wings
+    if _wings is None:
+        import re
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "Gulli-DungeonPrep",
+                            "JournalData.lua")
+        _wings, key = {}, None
+        for line in open(path, encoding="utf-8"):
+            m = re.match(r"^(\w+) = \{$", line)
+            if m:
+                key = m.group(1)
+            m = re.match(r'^\{\d+,"([^"]*)"', line)
+            if m and key in ("LBRS", "UBRS", "DME", "DMW", "DMN", "STRATL", "STRATU"):
+                _wings[m.group(1)] = key
+        # names of the site that are no boss of the journal
+        _wings.update({"Gordok Mastiff": "DMN", "Mizzle the Crafty": "DMN", "Gordok Tribute": "DMN",
+                       "Balnazzar": "STRATL", "Sothon and Jarien's Heirlooms": "STRATL"})
+    return _wings
+
+
 ALLIANCE_REP = {"The League of Arathor", "Stormpike Guard", "Silverwing Sentinels", "Theramore Expeditionary Force"}
 HORDE_REP = {"Warsong Outriders", "Frostwolf Clan", "The Defilers", "Darkspear Raiders"}
 # PvP ranks in item names.
@@ -249,7 +276,12 @@ def source(name, src, kind):
     if kind == "Fishing":
         return ("fish", "", "")
     if kind in DUNGEON:
-        return ("boss", "" if src.startswith("Multiple") or src == "Trash drop" else src, DUNGEON[kind])
+        boss = "" if src.startswith("Multiple") or src == "Trash drop" else src
+        key = DUNGEON[kind]
+        # Dungeon Journal shows the wings of these as dungeons of their own: the boss names it.
+        if key in WHOLE:
+            key = journal_wings().get(boss, key)
+        return ("boss", boss, key)
     if kind == "Dungeons":
         return ("boss", "", "")
     if "Rare Spawn" in kind:
@@ -396,6 +428,9 @@ def build(snap, extra=None):
         if " / " not in name and ":" not in name and key not in names:
             names[key] = name
     names["SM"], names["BRS"], names["DIREMAUL"] = "Scarlet Monastery", "Blackrock Spire", "Dire Maul"
+    names.update({"LBRS": "Lower Blackrock Spire", "UBRS": "Upper Blackrock Spire", "DME": "Dire Maul East",
+                  "DMW": "Dire Maul West", "DMN": "Dire Maul North", "STRATL": "Stratholme Living",
+                  "STRATU": "Stratholme Undead"})
     out += ["}", "", "-- Dungeon Journal keys -> English name, for a client without Dungeon Journal.",
             "D.dungeons = {" + ",".join(k + "=" + lua(v) for k, v in sorted(names.items())) + "}"]
     out += ["", "-- Items: id -> { slot, quality, item level, required level, source, faction (A/H), English name, type }.",

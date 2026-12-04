@@ -281,16 +281,19 @@ local function settingsPage(body, width)
             local k = ns.InteractKey()
             tip = tip .. " " .. (k and L.INTERACT_IS:format(k) or L.INTERACT_UNSET)
         end
+        local short = L["S_" .. up]
         return { L["OPT_" .. up], tip, function() return ns.db[key] end,
-                 function(v) ns.SetPref(key, v) end, icon = ns.OPT_ICON[key] }
+                 function(v) ns.SetPref(key, v) end, icon = ns.OPT_ICON[key], short = short ~= "S_" .. up and short or nil }
     end
+    local sections = {}
     for _, sec in ipairs({ { L.SEC_CAST, { "cast", "castKey", "lure" } }, { L.SEC_CATCH, { "interact", "loot" } },
                            { L.SEC_SOUND, { "loud", "mute", "remind" } }, { L.SEC_SCREEN, { "hideCast" } } }) do
         local rows = {}
         for _, k in ipairs(sec[2]) do rows[#rows + 1] = row(k) end
-        local card, h = S.SettingsCard(p, sec[1], rows)
-        st:Add(card, h)
+        sections[#sections + 1] = { sec[1], rows }
     end
+    local card, h = S.CompactCard(p, width - 10, sections)
+    st:Add(card, h)
     page:SetContent(st:Height())
     return page
 end

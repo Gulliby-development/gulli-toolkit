@@ -21,6 +21,7 @@ ns.INV = { head = 1, neck = 2, shoulder = 3, back = 15, chest = 5, wrist = 9, ha
            feet = 8, finger1 = 11, finger2 = 12, trinket1 = 13, trinket2 = 14, main = 16, off = 17, ranged = 18 }
 -- Two slots that take the same items: what is worn goes where it ranks best.
 ns.PAIR = { finger1 = "finger2", trinket1 = "trinket2" }
+local PAIR_BACK = { finger2 = "finger1", trinket2 = "trinket1" }
 -- The talent tabs of each class, in the game's order, as our spec keys.
 ns.TABS = {
     WARRIOR = { "WARRIOR_ARMS", "WARRIOR_FURY", "WARRIOR_PROTECTION" },
@@ -308,6 +309,15 @@ function ns.SetMain(ref)
     if ns.Refresh then ns.Refresh() end
 end
 function ns.Main() return ns.Resolve(ns.MainRef()) or ns.Resolve("auto") end
+-- The main list's spec at the stage of the character's level (`Wants{ level = true }`, owner's
+-- request of 2026-12-02: Dungeon Journal's order follows the level the player is at, whatever stage
+-- the main list shows).
+function ns.LevelList()
+    local main = ns.Main()
+    local _, stage = ns.ParseRef("auto")
+    if not main or not stage or main.stage == stage then return main end
+    return ns.Resolve(ns.Ref(main.spec, stage)) or main
+end
 
 -- The star: favourite lists, for the whole account.
 function ns.IsFav(ref) return ns.db ~= nil and ns.db.fav[ref] == true end
@@ -633,6 +643,14 @@ function ns.Carried(id)
     return n > 0
 end
 
+-- Whether an item is worn in any slot. A ring or trinket worn in one slot of a pair is had for
+-- the other slot too: a second copy is never wanted (most are Unique-Equipped).
+function ns.Worn(id)
+    if not id then return false end
+    for _, slot in ipairs(D.slots) do if wornItem(slot) == id then return true end end
+    return false
+end
+
 local function isTwoHand(id) local it = id and D.item[id]; return it ~= nil and it[1] == "2h" end
 
 -- One row per slot: { slot, ids, worn, rank, have, haveRank, counted, state }.
@@ -665,7 +683,8 @@ function ns.SlotRows(list)
         -- where the list's first item is: worn, in the bags or the bank, or not found
         r.top = ids[1]
         if r.top then
-            r.topAt = (r.rank == 1 and "worn") or (itemCount(r.top) - (wornIds[r.top] or 0) > 0 and "bag") or "miss"
+            local partner = ns.PAIR[slot] or PAIR_BACK[slot]
+            r.topAt = ((r.rank == 1 or (partner and worn[partner] == r.top)) and "worn") or (itemCount(r.top) - (wornIds[r.top] or 0) > 0 and "bag") or "miss"
             -- not the first, but another item of the list is worn or carried: "alt", with the best one
             if r.topAt == "miss" and (r.rank or r.haveRank) then
                 if r.rank and (not r.haveRank or r.rank <= r.haveRank) then
@@ -967,27 +986,20 @@ function ns.SetTurn(id, code, n)
     if ns.Refresh then ns.Refresh() end
 end
 
--- "(%d) Set: %s" -> a pattern.
-local function linePattern(fmt)
-    local p = fmt:gsub("[%(%)%.%+%-%*%?%[%]%^%$]", "%%%0")
-    p = p:gsub("%%d", "(%%d+)"):gsub("%%s", "(.+)")
-    return "^" .. p .. "$"
-end
-
 -- The bonuses of a set: { count, text, on }. The texts are the game's (read from a piece's
 -- tooltip); until the game gives them, only the piece counts of the data, without a text.
 function ns.SetBonuses(info)
     local out = {}
-    local grey = linePattern(ITEM_SET_BONUS_GRAY or "(%d) Set: %s")
-    local lit = linePattern(ITEM_SET_BONUS or "Set: %s")
+    local grey = ITEM_SET_BONUS_GRAY or "(%d) Set: %s"
+    local lit = ITEM_SET_BONUS or "Set: %s"
     -- any piece tells them: the first one whose tooltip the client has
     for _, g in ipairs(info.groups) do
         for _, line in ipairs(tipLines(g.id) or {}) do
             local text = line.leftText
             if type(text) == "string" and not (issecretvalue and issecretvalue(text)) then
                 text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
-                local n, what = text:match(grey)
-                if not n then what = text:match(lit) end
+                local n, what = ns.Skin.FormatMatch(grey, text)
+                if not n then what = ns.Skin.FormatMatch(lit, text) end
                 if what then out[#out + 1] = { count = tonumber(n), text = what } end
             end
         end
@@ -1017,6 +1029,7 @@ function ns.SetBonuses(info)
             for _, g in ipairs(info.groups) do pcall(ask, g.id) end
         end
     end
+    if ns.ListenTips then ns.ListenTips(ns.bonusWait ~= nil) end
     if #out == 0 then
         for _, n in ipairs(info.counts or {}) do out[#out + 1] = { count = n } end
     end
@@ -1088,12 +1101,12 @@ function ns.TipLines(id)
         local shown = false
         if rank and r.counted then
             local right
-            if r.worn == id then right = L.TIP_WORN
+            if r.worn == id or ns.Worn(id) then right = L.TIP_WORN
             elseif r.rank then right = L.TIP_YOURS:format(r.rank)
             else right = L.TIP_YOURS_OFF end
             out[#out + 1] = { group = "note", icon = ns.ICON, left = S_cap(L.TIP_RANK:format(L["SLOT_" .. r.slot], rank, #r.ids)),
                               right = right, color = rank == 1 and S.GOLD or S.TEXT,
-                              rcolor = r.worn == id and S.GOOD or S.MUTED, sub = #out > 0 }
+                              rcolor = (r.worn == id or ns.Worn(id)) and S.GOOD or S.MUTED, sub = #out > 0 }
             shown = true
         end
         local e = (shown or r.worn == id) and r.counted and ns.Enchant(list, r.slot) or nil
@@ -1143,7 +1156,7 @@ end
 function ns.Wanted(id)
     if not id then return nil end
     local list = ns.Main()
-    if not list or ns.Carried(id) then return nil end
+    if not list or ns.Carried(id) or ns.Worn(id) then return nil end
     local slot, best
     for _, r in ipairs(ns.SlotRows(list)) do
         local rank = rankOf(r.ids, id)
@@ -1154,29 +1167,52 @@ function ns.Wanted(id)
     return slot, best
 end
 
+-- The item level of an item: the data's, else the game's (nil when neither knows it).
+local function itemLevel(id)
+    local it = id and D.item[id]
+    if it and (it[3] or 0) > 0 then return it[3] end
+    if id and CI.GetDetailedItemLevelInfo then
+        local ok, lvl = pcall(CI.GetDetailedItemLevelInfo, id)
+        if ok and type(lvl) == "number" and lvl > 0 then return lvl end
+    end
+end
+
 -- Every wanted item of the main list (ns.Wanted), best place first: { item, slot, rank }.
-function ns.Wants()
-    local list = ns.Main()
+-- Only what beats what the character has in that slot (owner's request of 2026-12-02): the worn
+-- item's place on the list, or a better one in the bags or the bank; when what is worn is not on
+-- the list, an item of a lower item level than it does not beat it. With `all` the other items of
+-- the list come too, marked `worse` (the character has better), so a reader can show them apart.
+function ns.Wants(list, all)
+    list = list or ns.Main()
     local out, at = {}, {}
     if not list then return out end
     for _, r in ipairs(ns.SlotRows(list)) do
         if r.state ~= "covered" then
+            local limit = r.rank
+            if r.haveRank and (not limit or r.haveRank < limit) then limit = r.haveRank end
+            local wornLevel = not r.rank and r.worn and itemLevel(r.worn) or nil
             for rank, id in ipairs(r.ids or {}) do
-                if r.rank and rank >= r.rank then break end
-                if not ns.Carried(id) then
+                local worse = (limit and rank >= limit) or false
+                if not worse and wornLevel then
+                    local lvl = itemLevel(id)
+                    worse = lvl ~= nil and lvl < wornLevel
+                end
+                if (all or not worse) and not ns.Worn(id) and not ns.Carried(id) then
                     local w = at[id]
                     if not w then
-                        w = { item = id, slot = r.slot, rank = rank }
+                        w = { item = id, slot = r.slot, rank = rank, worse = worse or nil }
                         at[id] = w
                         out[#out + 1] = w
-                    elseif rank < w.rank then
-                        w.slot, w.rank = r.slot, rank
+                    elseif (w.worse and not worse) or (not w.worse == not worse and rank < w.rank) then
+                        -- an upgrade anywhere wins over a place where the character has better
+                        w.slot, w.rank, w.worse = r.slot, rank, worse or nil
                     end
                 end
             end
         end
     end
     table.sort(out, function(x, y)
+        if not x.worse ~= not y.worse then return not x.worse end
         if x.rank ~= y.rank then return x.rank < y.rank end
         return x.item < y.item
     end)
@@ -1185,11 +1221,14 @@ end
 
 -- For other addons (Dungeon Journal orders its dungeons by it): the wanted items of the main
 -- list with the slot's name, and that list's name. A new field is optional for a reader.
+-- opts (optional): `level` the main list's spec at the character's stage, `all` also the items of
+-- the list the character has better than, marked `worse`.
 GulliMyBisList = GulliMyBisList or {}
 GulliMyBisList.api = 1
-function GulliMyBisList.Wants()
+function GulliMyBisList.Wants(opts)
     if not ns.db or ns.paused then return {} end
-    local out = ns.Wants()
+    opts = type(opts) == "table" and opts or {}
+    local out = ns.Wants(opts.level and ns.LevelList() or nil, opts.all == true)
     for _, w in ipairs(out) do w.slotName = L["SLOT_" .. w.slot] end
     return out
 end
@@ -1395,7 +1434,7 @@ function ns.StatOfKey(k)
     return nil
 end
 
-local function secret(v) return v ~= nil and issecretvalue ~= nil and issecretvalue(v) end
+local secret = ns.Game.Secret
 -- A number from the game, or nil when it gives none or hides it.
 local function num(f, ...)
     if not f then return nil end
@@ -1532,9 +1571,15 @@ function ns.StatSummary(list)
             end
         end
     end
-    for _, r in ipairs(ns.SlotRows(list)) do
+    local rows, taken = ns.SlotRows(list), {}
+    -- one copy of an item: the first of two lists of a pair that is worn, or already counted for
+    -- the other slot, leaves this slot as it is (rings and trinkets are mostly Unique-Equipped)
+    for _, r in ipairs(rows) do if r.worn then taken[r.worn] = true end end
+    for _, r in ipairs(rows) do
         local top = r.top
         if r.state == "covered" then top = nil end
+        if top and top ~= r.worn and taken[top] then top = r.worn end
+        if top then taken[top] = true end
         -- a slot the list has nothing for keeps what is worn
         if (top or r.state == "covered") and top ~= r.worn then
             if top then add(top, 1) end
@@ -1588,28 +1633,37 @@ end
 ns.Later = later
 
 local f = CreateFrame("Frame")
+
+-- TOOLTIP_DATA_UPDATE comes for every tooltip the game draws, so the module listens only while a
+-- set waits for its bonus texts (ns.bonusWait).
+local tipsOn = false
+function ns.ListenTips(on)
+    on = on and true or false
+    if on == tipsOn then return end
+    if on and C_EventUtils and C_EventUtils.IsEventValid and not C_EventUtils.IsEventValid("TOOLTIP_DATA_UPDATE") then
+        return
+    end
+    tipsOn = on
+    if on then pcall(f.RegisterEvent, f, "TOOLTIP_DATA_UPDATE") else pcall(f.UnregisterEvent, f, "TOOLTIP_DATA_UPDATE") end
+end
+function ns.ListeningTips() return tipsOn end
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 f:SetScript("OnEvent", function(self, event, a1)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliMyBisListDB = GulliMyBisListDB or {}
-        GulliMyBisListCharDB = GulliMyBisListCharDB or {}
+        if type(GulliMyBisListDB) ~= "table" then GulliMyBisListDB = {} end
+        if type(GulliMyBisListCharDB) ~= "table" then GulliMyBisListCharDB = {} end
         ns.db, ns.cdb = GulliMyBisListDB, GulliMyBisListCharDB
-        for k, v in pairs(ns.DEFAULTS) do
-            if ns.db[k] == nil then ns.db[k] = v end
-        end
-        ns.db.fav = ns.db.fav or {}
-        ns.db.own = ns.db.own or {}
-        ns.cdb.told = ns.cdb.told or {}
+        ns.Skin.Fill(ns.db, ns.DEFAULTS)
+        if type(ns.db.fav) ~= "table" then ns.db.fav = {} end
+        if type(ns.db.own) ~= "table" then ns.db.own = {} end
+        if type(ns.cdb.told) ~= "table" then ns.cdb.told = {} end
         ns.cdb.main = ns.cdb.main or "auto"
         for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED",
                              "PLAYER_EQUIPMENT_CHANGED", "PLAYER_LEVEL_UP", "GET_ITEM_INFO_RECEIVED", "LOOT_READY",
                              "START_LOOT_ROLL" }) do
             self:RegisterEvent(e)
-        end
-        -- the client has a tooltip it lacked: only a set that waits for its bonuses listens
-        if not (C_EventUtils and C_EventUtils.IsEventValid) or C_EventUtils.IsEventValid("TOOLTIP_DATA_UPDATE") then
-            pcall(self.RegisterEvent, self, "TOOLTIP_DATA_UPDATE")
         end
         return
     end
@@ -1619,6 +1673,7 @@ f:SetScript("OnEvent", function(self, event, a1)
         return
     end
     if event == "TOOLTIP_DATA_UPDATE" then
+        if not ns.bonusWait then ns.ListenTips(false); return end
         if ns.bonusWait and not ns.paused and ns.SetsShown and ns.SetsShown() then later() end
         return
     end
@@ -1647,6 +1702,8 @@ do
                  set = function(v) ns.SetPref(key, v) end }
     end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliMyBisListDB", keys = ns.DEFAULTS, also = { "fav", "own" } } } end,
         key = "MyBisList",
         icon = ns.ICON,
         slash = "/gbis",

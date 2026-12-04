@@ -135,6 +135,8 @@ ns.DEFAULTS = {
     size = 40, alpha = 100, labels = true, vertical = false, classes = {},
     food = true, where = "always", whereItems = "instance", alert = "instance",
     durability = true, durMin = 20, bags = true, bagsMin = 2, weaponSkill = true, skillGap = 25, others = false, custom = {},
+    -- A hunter's pet: hints for a higher rank of its skills (Pets.lua), and the skills turned off.
+    petSkills = true, petOff = {},
 }
 ns.PANEL_POINT = { "TOP", 0, -190 }
 
@@ -194,7 +196,7 @@ local function buffs()
     end
     return have, hidden
 end
-local function secret(v) return issecretvalue and issecretvalue(v) or false end
+local secret = ns.Game.Secret
 local function now() return GetTime and GetTime() or 0 end
 -- A buff the game would not show: neither there nor missing, so nothing is asked for.
 local UNSURE = "?"
@@ -575,6 +577,7 @@ function ns.Extras(class)
     if class == "HUNTER" then e.ammo = true end
     if class == "WARLOCK" then e.shards = true end
     if ns.PET_SPELL[class] then e.pet = true end
+    if class == "HUNTER" then e.petSkills = true end
     return e
 end
 
@@ -725,6 +728,10 @@ function ns.Missing()
         and (not UnitExists("pet") or UnitIsDead("pet")) then
         local id = petAction(class)
         out[#out + 1] = { key = "PET", text = L.PET, icon = spellIcon(id), act = cast(id) }
+    end
+    -- A higher rank the hunter's pet can learn now: to teach, or its beast or trainer in this zone.
+    if class == "HUNTER" and db.petSkills and here and ns.PetHints then
+        for _, m in ipairs(ns.PetHints()) do out[#out + 1] = m end
     end
     if db.ammo and here and class == "HUNTER" then
         local n = GetInventoryItemCount("player", AMMO_SLOT) or 0
@@ -950,6 +957,9 @@ function ns.Sample()
         end
     end
     if e.pet and ns.db.pet then out[#out + 1] = { key = "PET", text = L.PET, icon = spellIcon(ns.PET_SPELL[class]), sample = true } end
+    if e.petSkills and ns.db.petSkills then
+        out[#out + 1] = { key = "PETSKILL", text = L.OPT_PETSKILLS, icon = ns.OPT_ICON.petSkills, sample = true }
+    end
     if e.ammo and ns.db.ammo then out[#out + 1] = { key = "AMMO", text = L.OPT_AMMO, icon = "Interface\\Icons\\INV_Ammo_Arrow_02", sample = true } end
     if e.shards and ns.db.shards then out[#out + 1] = { key = "SHARDS", text = L.OPT_SHARDS, icon = "Interface\\Icons\\INV_Misc_Gem_Amethyst_02", sample = true } end
     if ns.db.food then
@@ -1047,15 +1057,15 @@ end
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 f:SetScript("OnEvent", function(self, event, a1, a2, a3)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliRemindersDB = GulliRemindersDB or {}
+        if type(GulliRemindersDB) ~= "table" then GulliRemindersDB = {} end
         ns.db = GulliRemindersDB
-        for k, v in pairs(ns.DEFAULTS) do
-            if ns.db[k] == nil then ns.db[k] = type(v) == "table" and {} or v end
-        end
+        ns.Skin.Fill(ns.db, ns.DEFAULTS)
         migrate(ns.db)
+        if ns.PetInit then ns.PetInit() end
         for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "UNIT_AURA", "UNIT_INVENTORY_CHANGED", "BAG_UPDATE_DELAYED",
                              "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "PLAYER_UPDATE_RESTING", "UNIT_PET",
                              "PLAYER_DEAD", "PLAYER_UNGHOST", "PLAYER_ALIVE", "SPELLS_CHANGED",
@@ -1125,6 +1135,7 @@ ns.OPT_ICON = {
     whereItems = "Interface\\Icons\\INV_Drink_05",
     alert = "Interface\\Icons\\INV_Misc_Bell_01",
     ammo = "Interface\\Icons\\INV_Ammo_Arrow_02",
+    petSkills = "Interface\\Icons\\Ability_Hunter_BeastCall02",
     shards = "Interface\\Icons\\INV_Misc_Gem_Amethyst_02",
     soonMin = "Interface\\Icons\\INV_Misc_PocketWatch_01",
     size = "Interface\\Icons\\INV_Misc_Spyglass_03",
@@ -1143,6 +1154,8 @@ end
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliRemindersDB", keys = ns.DEFAULTS } } end,
         key = "Reminders",
         icon = "Interface\\AddOns\\Gulli-Reminders\\icon",
         slash = "/grm",
@@ -1162,6 +1175,7 @@ do
             for k in pairs(ns.db) do ns.db[k] = nil end
             for k, v in pairs(ns.DEFAULTS) do ns.db[k] = type(v) == "table" and {} or v end
             ns.db.hudHidden = true
+            if ns.PetDirty then ns.PetDirty() end
             if ns.Refresh then ns.Refresh() end
             if ns.RebuildWindow then ns.RebuildWindow() end
         end,

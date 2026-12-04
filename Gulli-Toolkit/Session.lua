@@ -23,7 +23,7 @@ ns.SES_ICON = {
     empty = "Interface\\Icons\\INV_Misc_PocketWatch_01",
 }
 
-local function secret(v) return issecretvalue ~= nil and issecretvalue(v) end
+local secret = ns.Game.Secret
 local function money()
     local m = GetMoney and GetMoney() or 0
     if secret(m) then return nil end
@@ -100,7 +100,7 @@ end
 
 function ns.SesStart(t)
     t = t or time()
-    GulliToolkitCharDB = GulliToolkitCharDB or {}
+    if type(GulliToolkitCharDB) ~= "table" then GulliToolkitCharDB = {} end
     ns.ses = fresh(t)
     ns.ses.hk0 = lifetimeKills()
     GulliToolkitCharDB.session = ns.ses
@@ -109,7 +109,7 @@ end
 
 -- After a /reload the saved session goes on.
 function ns.SesResume(t)
-    GulliToolkitCharDB = GulliToolkitCharDB or {}
+    if type(GulliToolkitCharDB) ~= "table" then GulliToolkitCharDB = {} end
     local s = GulliToolkitCharDB.session
     if type(s) ~= "table" or not tonumber(s.t) then return ns.SesStart(t) end
     local d = fresh(s.t)

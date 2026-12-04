@@ -32,12 +32,15 @@ function W.Base(spec)
     W.combat = spec.combat or false
     W.level = spec.level or 60
     GetLocale = function() return spec.locale or "enUS" end
-    UnitName = function(u) if u == "player" then return spec.name or "Tester" end end
+    -- spec.surname: WoW Forever's second value of UnitName; spec.guid; spec.realm ("" in some sessions)
+    UnitName = function(u) if u == "player" then return spec.name or "Tester", spec.surname end end
+    UnitGUID = function(u) if u == "player" and spec.guid ~= false then return spec.guid or "Player-1-0000000A" end end
+    Constants = { CharacterNameSeparatorConsts = { CHARACTERNAME_SURNAME_SEPARATOR = " " } }
     UnitClass = function() return "Priest", spec.class or "PRIEST" end
     UnitLevel = function(u) if u == "player" then return W.level end return 60 end
     UnitRace = function() return "Human", spec.race or "Human" end
     UnitFactionGroup = function() return spec.faction or "Alliance" end
-    GetRealmName = function() return "Realm" end
+    GetRealmName = function() return spec.realm or "Realm" end
     InCombatLockdown = function() return W.combat end
     time = function() return W.now end
     GetTime = function() return W.now end
@@ -66,6 +69,10 @@ end
 -- Runs the addon files in TOC order with one shared addon table, then ADDON_LOADED.
 function W.Load(addon, files)
     local ns = {}
+    -- the game layer loads first, as in every TOC
+    if files[1] ~= "Game.lua" and io.open(addon .. "/Game.lua") then
+        assert(loadfile(addon .. "/Game.lua"))(addon, ns)
+    end
     for _, f in ipairs(files) do
         assert(loadfile(addon .. "/" .. f))(addon, ns)
     end
@@ -140,7 +147,8 @@ function Fake(spec)
     GetMoney = function() return W.money end
     -- spec.enchanter: the character knows Enchanting
     GulliAuction = nil
-    GetProfessions = function() return spec.enchanter and 1 or nil end
+    -- a slot without a profession is nil, as in the game: Enchanting is the second profession here
+    GetProfessions = function() if spec.enchanter then return nil, 1 end end
     GetProfessionInfo = function() return "Enchanting", "icon", 300, 300, 0, 0, 333 end
     C_Container = {
         GetContainerNumSlots = function(b) return b == 0 and math.max(#W.bags, 1) or 0 end,
@@ -234,5 +242,7 @@ end
 function Load()
     return W.Load("Gulli-VendorFlip", { "Locales.lua", "Prices.lua", "Core.lua", "Skin.lua", "UI.lua" })
 end
+
+dofile("tests/protected.lua")(W)
 
 return W

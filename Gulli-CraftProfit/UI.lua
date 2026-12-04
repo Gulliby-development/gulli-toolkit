@@ -18,7 +18,7 @@ local TILE_H, WAY_H, ROW_GAP = 58, 44, 8
 local STOPS_W, STOP_H, STOP_GAP, LEDGER_H = 264, 56, 6, 90
 -- a row of the chosen stop, and the column at its right end for "Bought" or "Next"
 local LINE_H, MARK_W = 48, 76
-local STEP_W = 150
+local STEP_W = 130
 
 -- Icons from the game for the stops; a craft stop shows the profession's own icon.
 ns.STOP_ICONS = {
@@ -196,40 +196,46 @@ end
 local LIMITED = { budget = true, minGain = true, guard = true, maxCrafts = true, maxBuy = true, maxSell = true }
 local function st_width(key) return LIMITED[key] and LIMIT_W or STEP_W end
 
--- A row with the label on the left (two lines when it is long) and a - value + stepper.
+-- What a setting does, for its cell's tooltip.
+local function tipOf(key)
+    for _, k in ipairs({ "D_" .. key, "TIP_" .. key }) do
+        local t = L[k]
+        if t ~= k then return t end
+    end
+end
+
+-- A stepper setting for a card of settings; the cell is built by rowsCard.
 local function stepRow(parent, key, step, min, max, fmt)
     local w = st_width(key)
     local st = stepper(parent, key, step, min, max, fmt, w)
-    local row = S.SettingRow(parent, key == "target" and L.SIDE_TARGET or L["P_" .. key], nil, st, w, ns.OPT_ICON[key])
-    row.label:SetWordWrap(true)
-    row.label:SetMaxLines(2)
-    row.isRow = true
-    ui.rows = ui.rows or {}
-    ui.rows[key] = row
     ui.steppers[key] = st
     if key ~= "target" then ui[key] = st end
-    return row
+    return { key == "target" and L.SIDE_TARGET or L["P_" .. key], key = key, icon = ns.OPT_ICON[key], control = st }
 end
 
--- A card of rows: switch rows (tables) and ready frames (stepRow), stacked.
+-- A card of settings as small cells, one under another: switches (sw) and steppers (stepRow).
+-- refreshSettings owns what each shows and whether it is dim, so a cell never refreshes itself.
 local function rowsCard(parent, title, rows)
     local card = S.Card(parent, title)
-    local st = S.Stack(card.body, 0)
-    for i, r in ipairs(rows) do
-        local row = r
-        if r.isRow then r:SetParent(card.body) end
-        if not r.isRow then
-            row = S.SwitchRow(card.body, r[1], r[2], r[3], r[4], nil, r.icon)
-            row.label:SetWordWrap(true)
-            row.label:SetMaxLines(2)
-            ui.checks[r.key] = row.switch
-            ui.rows = ui.rows or {}
-            ui.rows[r.key] = row
-        end
-        st:Add(row, row.height)
-        row.line:SetShown(i < #rows)
+    local width = S.GuessWidth(parent) - 2 * S.INSET
+    local y = 0
+    ui.rows = ui.rows or {}
+    for _, r in ipairs(rows) do
+        local short, tip = L["S_" .. r.key], tipOf(r.key)
+        if short == "S_" .. r.key or short == r[1] then short = nil end
+        if short then tip = tip and (r[1] .. "\n" .. tip) or r[1] end
+        local o = { label = short or r[1], tip = tip, icon = r.icon, control = r.control }
+        if not r.control then o.get, o.set = r[3], r[4] end
+        local cell = S.SettingCell(card.body, o)
+        local switch = not r.control and cell.switch or nil
+        cell.Refresh = function() if switch then switch:SetChecked(o.get() == true) end end
+        cell:SetPoint("TOPLEFT", 0, -y)
+        cell:SetWidth(width)
+        y = y + S.CELL_H
+        if not r.control then ui.checks[r.key] = cell.switch end
+        ui.rows[r.key] = cell
     end
-    return card, card:Fit(st:Height() - 6)
+    return card, card:Fit(y)
 end
 
 -- The crafts the player keeps out of the routes: a name box to find a recipe, then the avoided
@@ -370,16 +376,9 @@ local function buildSettings(box)
         stepRow(cols[2], "maxSell", 1, 1, 40, function(v) return L.UNITS:format(v) end),
         stepRow(cols[2], "minGain", 1, 1, #GAINS, function(i) return ns.Money(GAINS[i]) end) }))
     -- disenchanting what is made: one switch, with what it needs in a line under it
-    local de = sw("disenchant")
-    de[2] = L.D_disenchant
-    add(2, rowsCard(cols[2], L.SIDE_DE, { de }))
+    add(2, rowsCard(cols[2], L.SIDE_DE, { sw("disenchant") }))
     -- the craft bar on the screen while a batch of crafts runs
-    local function barSw(key)
-        local r = sw(key)
-        r[2] = L["D_" .. key]
-        return r
-    end
-    add(2, rowsCard(cols[2], L.SIDE_BAR, { barSw("bar"), barSw("barHide"), barSw("barOne") }))
+    add(2, rowsCard(cols[2], L.SIDE_BAR, { sw("bar"), sw("barHide"), sw("barOne") }))
 
     -- the run log: what the plan promised against what the run really did
     local log = S.Card(cols[1], L.SIDE_LOG)

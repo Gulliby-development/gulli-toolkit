@@ -941,4 +941,14 @@ test("without a pinned plan one button takes what the writs need; paused or clos
     GulliCraftsmansWrit = nil
 end)
 
+test("a profession slot the character lacks hides none of the others", function()
+    -- no first profession and no archaeology: the game's answer has gaps
+    Fake({ profs = { false, { "Tailoring", 210, 300, nil, 197 }, false, { "Fishing", 40, 75, nil, 356 } } })
+    local ns = Load()
+    W.Fire("PLAYER_LOGIN")
+    local mine = ns.db.profs.Realm.Alliance.Tester
+    eq(mine[197], 210)
+    eq(mine[356], 40)
+end)
+
 W.finish()

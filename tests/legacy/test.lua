@@ -1,4 +1,5 @@
 -- Run from the repository root: lua5.1 tests/legacy/test.lua
+local G = "Player-1-0000000A" -- the fake client's GUID of this character
 local W = dofile("tests/legacy/wow.lua")
 local test, eq = W.test, W.eq
 
@@ -238,9 +239,9 @@ test("a character's snapshot keeps its skills and points", function()
     ns.Scan()
     local c = ns.Snapshot()
     eq(c.level, 37); eq(c.class, "PRIEST"); eq(c.skills[197], 132); eq(c.avail, 3); eq(c.spent, 9)
-    eq(ns.db.chars["Gullipriest-Realm"], c)
-    ns.Forget("Gullipriest-Realm")
-    assert(ns.db.chars["Gullipriest-Realm"], "this character is never forgotten")
+    eq(ns.db.chars[G], c)
+    ns.Forget(G)
+    assert(ns.db.chars[G], "this character is never forgotten")
     issecretvalue = function(v) return v == 37 end
     c = ns.Snapshot()
     eq(c.level, 37, "a secret level keeps the saved one")
@@ -613,12 +614,24 @@ test("an empty realm name never makes a second entry for one character", functio
     GetRealmName = function() return "" end
     local ns = Load()
     eq(ns.db.chars["Tester-"], nil, "merged on load")
-    eq(ns.db.chars["Tester-Realm"].level, 50, "the newer entry wins")
-    eq(ns.db.chars["Tester-Realm"].rate, 7, "and keeps what only the older one had")
+    eq(ns.db.chars[G].level, 50, "the newer entry wins")
+    eq(ns.db.chars[G].rate, 7, "and keeps what only the older one had")
     ns.Snapshot()
     eq(ns.db.chars["Tester-"], nil, "a snapshot without a realm keeps the saved realm")
-    eq(ns.db.chars["Tester-Realm"].realm, "Realm")
+    eq(ns.db.chars[G].realm, "Realm")
     eq(#ns.Chars(), 1)
+end)
+
+test("without the skill list, a profession slot the character lacks hides none of the others", function()
+    Fake(world())
+    local ns = Load()
+    C_SkillInfo = nil
+    -- no first profession and no archaeology: the game's answer has gaps
+    GetProfessions = function() return nil, 2, nil, 4 end
+    GetProfessionInfo = function(i) return "P" .. i, nil, i * 100, 300, 0, 0, i == 2 and 197 or 356 end
+    ns.Scan()
+    local c = ns.Snapshot()
+    eq(c.skills[197], 200); eq(c.skills[356], 400)
 end)
 
 W.finish()

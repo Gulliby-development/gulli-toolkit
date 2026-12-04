@@ -67,6 +67,10 @@ end
 -- Runs the addon files in TOC order with one shared addon table, then ADDON_LOADED.
 function W.Load(addon, files)
     local ns = {}
+    -- the game layer loads first, as in every TOC
+    if files[1] ~= "Game.lua" and io.open(addon .. "/Game.lua") then
+        assert(loadfile(addon .. "/Game.lua"))(addon, ns)
+    end
     for _, f in ipairs(files) do
         assert(loadfile(addon .. "/" .. f))(addon, ns)
     end
@@ -153,7 +157,8 @@ function Fake(spec)
     W.items, W.ah = spec.items or {}, spec.ah or {}
     Auctionator = spec.ah and { API = { v1 = { GetAuctionPriceByItemID = function(caller, id)
         assert(caller == "Gulli-FarmTrack"); return W.ah[id] end } } } or nil
-    GetProfessions = function() if spec.enchanter then return 1 end end
+    -- a slot without a profession is nil, as in the game: Enchanting is the second profession here
+    GetProfessions = function() if spec.enchanter then return nil, 1 end end
     GetProfessionInfo = function() return "Enchanting", "icon", 100, 300, 0, 0, 333 end
     GetMoney = function() return W.money end
     -- spec.recipes: recipe spell id -> true (C_TradeSkillUI knows it)
@@ -192,5 +197,7 @@ end
 function Load()
     return W.Load("Gulli-FarmTrack", { "Locales.lua", "Core.lua", "Skin.lua", "UI.lua" })
 end
+
+dofile("tests/protected.lua")(W)
 
 return W

@@ -44,7 +44,10 @@ function W.Base(spec)
     W.combat = spec.combat or false
     W.level = spec.level or 60
     GetLocale = function() return spec.locale or "enUS" end
-    UnitName = function(u) if u == "player" then return spec.name or "Tester" end end
+    -- spec.surname: WoW Forever's second value of UnitName; spec.guid (false: none yet)
+    UnitName = function(u) if u == "player" then return spec.name or "Tester", spec.surname end end
+    UnitGUID = function(u) if u == "player" and spec.guid ~= false then return spec.guid or "Player-1-0000000A" end end
+    Constants = { CharacterNameSeparatorConsts = { CHARACTERNAME_SURNAME_SEPARATOR = " " } }
     UnitClass = function() return "Priest", spec.class or "PRIEST", spec.classId end
     UnitLevel = function(u) if u == "player" then return W.level end return 60 end
     UnitRace = function() return "Human", spec.race or "Human" end
@@ -80,6 +83,10 @@ end
 -- Runs the addon files in TOC order with one shared addon table, then ADDON_LOADED.
 function W.Load(addon, files)
     local ns = {}
+    -- the game layer loads first, as in every TOC
+    if files[1] ~= "Game.lua" and io.open(addon .. "/Game.lua") then
+        assert(loadfile(addon .. "/Game.lua"))(addon, ns)
+    end
     for _, f in ipairs(files) do
         assert(loadfile(addon .. "/" .. f))(addon, ns)
     end
@@ -157,6 +164,10 @@ function Fake(spec)
     C_TradeSkillUI = {
         GetRecipeInfo = function(spell) return { learned = W.known[spell] == true } end,
     }
+    -- spec.spells: what the character knows as a spell; the profession list (W.known) only tells
+    -- once the profession window was open
+    W.spells = spec.spells or {}
+    IsPlayerSpell = function(spell) return W.spells[spell] == true or W.known[spell] == true end
     C_Reputation = { GetFactionDataByID = function(id)
         local r = W.rep[id]
         if not r then return nil end
@@ -216,6 +227,24 @@ function Fake(spec)
         -- the client has not loaded
         return name, link, 1, 1, W.levels[id] or 0, "", "", 20, "", 1, W.sell[id] or 0
     end
+    -- an open vendor: spec.merchant = { { id, price, extended, purchasable = false } }, money in W.money
+    W.money, W.bought = spec.money or 0, {}
+    W.merchant = spec.merchant or {}
+    GetMoney = function() return W.money end
+    GetMerchantNumItems = function() return #W.merchant end
+    GetMerchantItemID = function(i) return W.merchant[i] and W.merchant[i][1] end
+    C_MerchantFrame = { GetItemInfo = function(i)
+        local m = W.merchant[i]
+        if not m then return nil end
+        return { price = m[2], stackCount = 1, numAvailable = -1, isPurchasable = m.purchasable ~= false,
+                 hasExtendedCost = m[3] == true }
+    end }
+    GetMerchantItemInfo = nil
+    BuyMerchantItem = function(i, n)
+        local m = W.merchant[i]
+        W.bought[#W.bought + 1] = { m[1], n or 1 }
+        W.money = W.money - m[2]
+    end
     GulliTreasuryDB = spec.db
     GulliTreasuryCharDB = spec.cdb
     if spec.hub then
@@ -228,5 +257,7 @@ end
 function Load()
     return W.Load("Gulli-Treasury", { "Locales.lua", "Data.lua", "Core.lua", "Skin.lua", "UI.lua" })
 end
+
+dofile("tests/protected.lua")(W)
 
 return W

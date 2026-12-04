@@ -133,7 +133,7 @@ local function merchantItem(i)
     return id, price or 0, stack or 1, available or -1, extended
 end
 local function maxStack(i) return GetMerchantItemMaxStack and GetMerchantItemMaxStack(i) or 20 end
-local function money() return GetMoney and GetMoney() or 0 end
+local money = ns.Game.PlayerMoney
 local function numSlots(bag) return (C.GetContainerNumSlots or GetContainerNumSlots)(bag) or 0 end
 local function freeSlots(bag)
     local free, family = (C.GetContainerNumFreeSlots or GetContainerNumFreeSlots)(bag)
@@ -642,6 +642,14 @@ function ns.Missing()
 end
 GulliRestock = GulliRestock or {}
 GulliRestock.Missing = function() return ns.char and ns.Missing() or {} end
+-- the item ids of this character's list (a copy): BagSpace's bank helper keeps them in the bags
+GulliRestock.ListIds = function()
+    local out = {}
+    for key in pairs(ns.char and type(ns.char.list) == "table" and ns.char.list or {}) do
+        if type(key) == "number" then out[key] = true end
+    end
+    return out
+end
 GulliRestock.ReagentEconomy = function() return ns.ReagentEconomy() end
 GulliRestock.SetReagentEconomy = function(on, quiet) if ns.char then ns.SetReagentEconomy(on, quiet) end end
 
@@ -664,13 +672,14 @@ end
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 f:SetScript("OnEvent", function(self, event, a1)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliRestockDB = GulliRestockDB or {}
+        if type(GulliRestockDB) ~= "table" then GulliRestockDB = {} end
         ns.db = GulliRestockDB
-        for k, v in pairs(ns.DEFAULTS) do if ns.db[k] == nil then ns.db[k] = v end end
-        GulliRestockCharDB = GulliRestockCharDB or {}
+        ns.Skin.Fill(ns.db, ns.DEFAULTS)
+        if type(GulliRestockCharDB) ~= "table" then GulliRestockCharDB = {} end
         ns.char = GulliRestockCharDB
         -- Lists come in sets; an older save's one list becomes the first set.
         if not ns.char.sets then
@@ -679,8 +688,8 @@ f:SetScript("OnEvent", function(self, event, a1)
         end
         if not ns.char.sets[ns.char.set or ""] then ns.char.set = ns.SetNames()[1] end
         ns.char.list = ns.char.sets[ns.char.set]
-        ns.char.warned = ns.char.warned or {}
-        ns.char.use = ns.char.use or {}
+        if type(ns.char.warned) ~= "table" then ns.char.warned = {} end
+        if type(ns.char.use) ~= "table" then ns.char.use = {} end
         ns.char.played = ns.char.played or 0
         self:RegisterEvent("MERCHANT_SHOW")
         self:RegisterEvent("BANKFRAME_OPENED")
@@ -692,7 +701,8 @@ f:SetScript("OnEvent", function(self, event, a1)
             S.ClosesWith("bank", ns.BankClosed)
             S.ClosesWith("mail", function() ns.atMail = false end)
         end
-        self:RegisterEvent("BAG_UPDATE_DELAYED")
+        -- bag changes come through the skin, after its one reading of the bags
+        if S and S.OnBags then S.OnBags("Restock", function() if not ns.paused then ns.OnBags() end end) end
         self:RegisterEvent("PLAYER_LOGOUT")
         if MerchantItemButton_OnModifiedClick then
             hooksecurefunc("MerchantItemButton_OnModifiedClick", function(btn)
@@ -726,17 +736,20 @@ f:SetScript("OnEvent", function(self, event, a1)
         ns.atMail = true
     elseif event == "PLAYER_LOGOUT" then
         ns.char.played = ns.Played()
-    elseif event == "BAG_UPDATE_DELAYED" then
-        ns.TrackUse()
-        if pending then return end
-        pending = true
-        C_Timer.After(1, function()
-            pending = false
-            ns.CheckLow()
-            if ns.Refresh then ns.Refresh() end
-        end)
     end
 end)
+
+-- The bags changed: the use is counted at once, the low stock and the window a second later.
+function ns.OnBags()
+    ns.TrackUse()
+    if pending then return end
+    pending = true
+    C_Timer.After(1, function()
+        pending = false
+        ns.CheckLow()
+        if ns.Refresh then ns.Refresh() end
+    end)
+end
 
 SLASH_GULLIRESTOCK1 = "/grs"
 SLASH_GULLIRESTOCK2 = "/gullirestock"
@@ -778,6 +791,8 @@ end
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliRestockDB", keys = ns.DEFAULTS } } end,
         pause = function(on)
             ns.paused = on
             if on then

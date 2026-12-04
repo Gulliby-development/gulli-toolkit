@@ -70,7 +70,7 @@ function ns.SkillLevel(need)
 end
 ns.SAMPLE = 900 -- XP's session counts as your pace after this many seconds of play
 
-local function secret(v) return issecretvalue and issecretvalue(v) end
+local secret = ns.Game.Secret
 
 -- Game API wrappers ---------------------------------------------------------------------------
 
@@ -135,9 +135,14 @@ local function readSkills()
             end
         end
     elseif GetProfessions and GetProfessionInfo then
-        for _, idx in ipairs({ call(GetProfessions) }) do
-            local _, _, rank, _, _, _, line = call(GetProfessionInfo, idx)
-            if line and rank then out[line] = rank; any = true end
+        -- a slot without a profession is nil, so the answer has gaps: every slot, never ipairs
+        local list = { call(GetProfessions) }
+        for k = 1, 6 do
+            local idx = list[k]
+            if idx then
+                local _, _, rank, _, _, _, line = call(GetProfessionInfo, idx)
+                if line and rank then out[line] = rank; any = true end
+            end
         end
     end
     return any and out or nil
@@ -311,70 +316,24 @@ end
 -- Characters ----------------------------------------------------------------------------------
 
 -- The realm the game gives now, or nil: some WoW Forever sessions give an empty realm name.
-local function liveRealm()
-    local r = GetRealmName and GetRealmName()
-    if type(r) == "string" and r ~= "" then return r end
-end
+-- This character (the skin's S.Char): kept by its GUID, since two characters may share a first
+-- name; the realm the game gives, else the last one seen.
+function ns.Realm() return ns.db and ns.Skin.Char(ns.db).realm or nil end
+function ns.CharKey() return ns.Skin.Char(ns.db).key end
 
--- The one realm saved for this name, or nil when there is none or more than one.
-local function savedRealm(chars, name)
-    local found
-    for key in pairs(chars or {}) do
-        local n, r = key:match("^(.-)%-(.+)$")
-        if n == name then
-            if found and found ~= r then return nil end
-            found = r
-        end
-    end
-    return found
-end
-
--- This character's realm: the game's, else the one saved for this name, else the last one seen.
-function ns.Realm()
-    local realm = liveRealm()
-    if realm then
-        if ns.db then ns.db.realm = realm end
-        return realm
-    end
-    return ns.db and (savedRealm(ns.db.chars, UnitName("player")) or ns.db.realm) or nil
-end
-
-function ns.CharKey()
-    return (UnitName("player") or "?") .. "-" .. (ns.Realm() or "")
-end
-
--- Moves entries saved with an empty realm ("Name-") onto that name's realm: the newer entry wins
--- and keeps what only the older one has.
+-- What an older version saved under this character's name ("Bullet-Realm", "Bullet-") moves to
+-- its GUID once, when its class fits; the newer entry wins.
 function ns.MergeRealmless()
-    local chars = ns.db and ns.db.chars
-    if not chars then return end
-    ns.Realm() -- notes the realm the game gives now
-    local moves = {}
-    for key, c in pairs(chars) do
-        local name = key:match("^(.-)%-$")
-        local realm = name and (savedRealm(chars, name) or ns.db.realm)
-        if realm then moves[#moves + 1] = { key, name .. "-" .. realm, c, realm } end
-    end
-    for _, m in ipairs(moves) do
-        local from, to, c, realm = m[1], m[2], m[3], m[4]
-        local other = chars[to]
-        if other then
-            local new, old = c, other
-            if (other.t or 0) > (c.t or 0) then new, old = other, c end
-            for k, v in pairs(old) do if new[k] == nil then new[k] = v end end
-            chars[to] = new
-        else
-            chars[to] = c
-        end
-        chars[to].realm = realm
-        chars[from] = nil
-    end
+    if not (ns.db and ns.db.chars) then return end
+    ns.Skin.CharMove(ns.db.chars, ns.Skin.Char(ns.db))
 end
 
 -- The pace from the XP module when its session is long enough: XP per hour, or nil.
 function ns.MeasuredRate()
-    local s = GulliXPCharDB and GulliXPCharDB.s
-    if type(s) == "table" and (tonumber(s.active) or 0) >= ns.SAMPLE and (tonumber(s.gained) or 0) > 0 then
+    local api = GulliXP and GulliXP.Session
+    local ok, s = false, nil
+    if type(api) == "function" then ok, s = pcall(api) end
+    if ok and type(s) == "table" and (tonumber(s.active) or 0) >= ns.SAMPLE and (tonumber(s.gained) or 0) > 0 then
         return s.gained * 3600 / s.active
     end
 end
@@ -383,10 +342,10 @@ end
 function ns.Snapshot()
     if not ns.db then return end
     ns.MergeRealmless()
-    local key = ns.CharKey()
+    local me = ns.Skin.Char(ns.db)
+    local key = me.key
     local c = ns.db.chars[key] or {}
-    local _, class = UnitClass("player")
-    c.name, c.realm, c.class = UnitName("player"), ns.Realm() or "", class
+    c.name, c.realm, c.class = me.full, me.realm or c.realm or "", me.class
     local lvl = UnitLevel("player")
     if not secret(lvl) then c.level = lvl end
     c.xp = playerXP()
@@ -1067,21 +1026,22 @@ local EVENTS = { "PLAYER_ENTERING_WORLD", "ACHIEVEMENT_EARNED", "CRITERIA_UPDATE
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 f:SetScript("OnEvent", function(self, event, a1)
     if event == "ADDON_LOADED" then
         if a1 == "Blizzard_LegacySystem" and ns.HookGameWindow then ns.HookGameWindow() end
         if a1 ~= ADDON then return end
-        GulliLegacyDB = GulliLegacyDB or {}
+        if type(GulliLegacyDB) ~= "table" then GulliLegacyDB = {} end
         ns.db = GulliLegacyDB
-        for k, v in pairs(ns.DEFAULTS) do if ns.db[k] == nil then ns.db[k] = v end end
+        ns.Skin.Fill(ns.db, ns.DEFAULTS)
         -- Frames on the screen start hidden (owner's decision): a tracker shown before is hidden
         -- once; the hub's Unlock mode or the switch shows it again. The per-frame lock is gone.
         if not ns.db.hudHidden then ns.db.tracker, ns.db.hudHidden = false, true end
         ns.db.locked = nil
-        ns.db.chars = ns.db.chars or {}
+        if type(ns.db.chars) ~= "table" then ns.db.chars = {} end
         ns.MergeRealmless()
-        ns.db.pins = ns.db.pins or {}
-        ns.db.skillNames = ns.db.skillNames or {}
+        if type(ns.db.pins) ~= "table" then ns.db.pins = {} end
+        if type(ns.db.skillNames) ~= "table" then ns.db.skillNames = {} end
         -- An event the client does not know must not stop the rest.
         local ok = C_EventUtils and C_EventUtils.IsEventValid
         for _, e in ipairs(EVENTS) do
@@ -1116,6 +1076,8 @@ function GulliLegacy_Toggle() ns.Toggle() end
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliLegacyDB", keys = ns.DEFAULTS, also = { "pins" } } } end,
         key = "Legacy",
         icon = "Interface\\AddOns\\Gulli-Legacy\\icon",
         slash = "/glg",

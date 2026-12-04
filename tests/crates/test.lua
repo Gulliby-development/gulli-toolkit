@@ -907,4 +907,19 @@ test("a big Favor goal can be typed, picked or stepped by 50", function()
     IsShiftKeyDown = nil
 end)
 
+test("two characters of one first name keep their own lots; old keys move once (audit A2)", function()
+    Fake({ name = "Bullet", surname = "Rainy", guid = "Player-1-000000B1",
+           db = { lots = { ["Bullet-Realm"] = { [WB] = { { 10, 500 } } } } } })
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD")
+    eq(#GulliCratesDB.lots["Player-1-000000B1"][WB], 1)
+    eq(GulliCratesDB.lots["Bullet-Realm"], nil)
+    Fake({ name = "Bullet", surname = "Storm", guid = "Player-1-000000B2", realm = "", db = GulliCratesDB })
+    ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD")
+    eq(select(2, ns.PeekLots(WB, 10)), 0, "the other Bullet's lots are not this one's")
+    eq(select(2, ns.TakeLots(WB, 10)), 0)
+    eq(#GulliCratesDB.lots["Player-1-000000B1"][WB], 1)
+end)
+
 W.finish()

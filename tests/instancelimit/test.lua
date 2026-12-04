@@ -31,6 +31,80 @@ test("a reset or a new group makes the same dungeon count again", function()
     eq(#ns.db.entries, 3)
 end)
 
+test("a reset nobody told us about: a boss that dies again counts a new entry, a GUID number alone never", function()
+    Fake({ now = 1000 })
+    local ns = Load()
+    W.xp, W.money = 100, 500
+    W.Go("Stratholme", "party", 329)
+    W.Plate(329, 111)
+    eq(ns.db.entries[1].copy, "111")
+    W.Fire("CHAT_MSG_COMBAT_XP_GAIN", "Skeletal Guardian dies, you gain 80 experience.")
+    W.now = 1100; W.Fire("ENCOUNTER_END", 7, "Hearthsinger Forresten", 1, 5, 1)
+    W.xp, W.money = 180, 600
+    W.now = 1200; W.Go("Eastern Plaguelands", "none", 0)
+    local first = ns.db.entries[1]
+    eq(first.secs, 200); eq(first.kills, 1)
+    -- back in, and the first creature carries another number: on WoW Forever the rooms of one
+    -- copy differ (Scholomance), so that proves nothing
+    W.now = 1300; W.Go("Stratholme", "party", 329)
+    W.Fire("CHAT_MSG_COMBAT_XP_GAIN", "Ravaged Cadaver dies, you gain 70 experience.")
+    W.now = 1310; W.Plate(329, 222)
+    eq(#ns.db.entries, 1, "another number is no new entry")
+    eq(ns.Status(1310).leftHour, 4)
+    assert(first.copies["222"], "the number joins the entry")
+    -- another boss dies: still the same run
+    W.now = 1350; W.Fire("ENCOUNTER_END", 8, "Timmy the Cruel", 1, 5, 1)
+    eq(#ns.db.entries, 1)
+    -- the boss that died before we went out dies again: the leader reset without a word
+    W.now = 1400; W.Fire("ENCOUNTER_END", 7, "Hearthsinger Forresten", 1, 5, 1)
+    eq(#ns.db.entries, 2, "a boss that dies again: another copy, a new entry")
+    eq(ns.Status(1400).leftHour, 3)
+    local second = ns.db.entries[2]
+    eq(second.t, 1300, "counted from the moment we came in")
+    eq(second.kills, 1); eq(#second.bosses, 2, "what came since we are back is the new run's")
+    eq(first.secs, 200, "the old run ends where it ended"); eq(first.kills, 1); eq(first.out, 1200)
+    eq(#first.bosses, 1)
+    -- the same boss once more in this run without going out: nothing new
+    W.now = 1500; W.Fire("ENCOUNTER_END", 7, "Hearthsinger Forresten", 1, 5, 1)
+    eq(#ns.db.entries, 2)
+    -- a copy number we know after a group change still takes the guess back
+end)
+
+test("a copy we were in this hour does not count again after a group change", function()
+    Fake({ now = 1000 })
+    local ns = Load()
+    W.Go("Stratholme", "party", 329)
+    W.Plate(329, 111)
+    W.now = 1200; W.Go("Eastern Plaguelands", "none", 0)
+    W.Fire("GROUP_LEFT")
+    W.now = 1300; W.Go("Stratholme", "party", 329)
+    eq(#ns.db.entries, 2, "the rules guess a new copy")
+    W.Fire("CHAT_MSG_COMBAT_XP_GAIN", "Ravaged Cadaver dies, you gain 70 experience.")
+    W.Plate(329, 111)
+    eq(#ns.db.entries, 1, "the same copy: the entry is taken back")
+    eq(ns.db.entries[1].out, nil, "the old run goes on")
+    eq(ns.db.entries[1].kills, 1)
+    W.now = 1500; W.Go("Eastern Plaguelands", "none", 0)
+    eq(ns.db.entries[1].secs, 500)
+end)
+
+test("only creatures of the dungeon tell its copy; a secret GUID is left alone", function()
+    Fake({ now = 1000 })
+    local ns = Load()
+    W.Go("Stratholme", "party", 329)
+    W.guids.nameplate1 = "Player-4170-0ABCDEF0"
+    W.Fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+    W.Plate(1, 999)
+    eq(ns.db.entries[1].copy, nil)
+    issecretvalue = function(v) return type(v) == "string" and v:find("Creature") ~= nil end
+    W.Plate(329, 111)
+    issecretvalue = nil
+    eq(ns.db.entries[1].copy, nil)
+    W.guids.target = "Creature-0-4170-329-111-10000-0000ABCDEF"
+    W.RunTimers()
+    eq(ns.db.entries[1].copy, "111", "a creature already in sight counts too")
+end)
+
 test("a secret system or error line is left alone", function()
     Fake({})
     local ns = Load()
@@ -73,7 +147,7 @@ test("the next entry frees an hour after the oldest one that keeps us at the lim
     eq(ns.Status().wait, 0)
 end)
 
-test("there is no day limit; an entry older than a day leaves the list", function()
+test("there is no day limit; an entry older than a day leaves the list but stays in the journal", function()
     Fake({ now = 0 })
     local ns = Load()
     W.now = 100; W.Go("A", "party", 1); W.Go("Out", "none", 0)
@@ -84,7 +158,15 @@ test("there is no day limit; an entry older than a day leaves the list", functio
     eq(s.leftDay, nil)
     W.now = 100 + 86400
     ns.Status()
-    eq(#ns.db.entries, 1, "an entry older than a day is dropped")
+    eq(#ns.ListItems(), 1, "the list of the day leaves an older entry out")
+    eq(#ns.Runs(), 2, "the run journal keeps it")
+    -- the journal keeps RUNS_MAX entries; one of the last hour always stays
+    for i = 1, ns.RUNS_MAX + 5 do ns.db.entries[#ns.db.entries + 1] = { t = W.now - 7200 + i, name = "X", char = "Tester" } end
+    ns.db.entries[#ns.db.entries + 1] = { t = W.now - 10, name = "Now", char = "Tester" }
+    eq(ns.Status().hour, 1)
+    eq(#ns.db.entries, ns.RUNS_MAX)
+    eq(ns.db.entries[#ns.db.entries].name, "Now")
+    eq(ns.db.entries[1].t, W.now - 7200 + 7, "the oldest go first")
 end)
 
 test("settings of older versions go, and a limit typed by hand is 5 again", function()
@@ -292,6 +374,11 @@ test("a reset tells the group and the leader's reset reaches us", function()
     eq(W.addon[#W.addon], "PARTY:RESET\tThe Deadmines")
     W.Go("The Deadmines", "party", 36); W.Go("Westfall", "none", 0)
     eq(#ns.db.entries, 2)
+    W.members = { { "Bob" } }
+    W.Fire("CHAT_MSG_ADDON", "GulliIL", "RESET\tThe Deadmines", "WHISPER", "Eve-Realm")
+    W.Go("The Deadmines", "party", 36)
+    eq(#ns.db.entries, 2, "a stranger's whisper changes nothing")
+    W.Go("Westfall", "none", 0)
     W.Fire("CHAT_MSG_ADDON", "GulliIL", "RESET\tThe Deadmines", "PARTY", "Bob-Realm")
     W.Go("The Deadmines", "party", 36)
     eq(#ns.db.entries, 3, "someone else's reset opens it again for us")
@@ -302,21 +389,39 @@ test("a reset tells the group and the leader's reset reaches us", function()
     eq(#ns.db.entries, 3, "the switch stops it")
 end)
 
-test("Reset asks again while members are inside", function()
-    Fake({})
+test("Reset resets at once, also with members inside, and every dungeon counts again", function()
+    Fake({ now = 1000 })
     local ns = Load()
+    W.Go("Stratholme", "party", 329); W.Plate(329, 111)
+    W.now = 1200; W.Go("Eastern Plaguelands", "none", 0)
     W.group, W.leader, W.members = true, true, { { "Bob", true }, { "Ann", false } }
-    eq(ns.Reset(), "ask")
-    eq(ns.insideNames[1], "Bob")
-    eq(W.resets, 0)
-    eq(ns.Reset(), true, "the second press resets")
+    eq(ns.Reset(), true, "one press, like the game's menu")
     eq(W.resets, 1)
+    -- the game's line was a secret value: we still count the next copy
+    W.now = 1300; W.Go("Stratholme", "party", 329)
+    eq(#ns.db.entries, 2)
+    W.Plate(329, 222)
+    eq(#ns.db.entries, 2, "another copy: it stays counted")
+end)
+
+test("a reset that did not happen: the same copy is not counted twice", function()
+    Fake({ now = 1000 })
+    local ns = Load()
+    W.Go("Stratholme", "party", 329); W.Plate(329, 111)
+    W.now = 1200; W.Go("Eastern Plaguelands", "none", 0)
+    ns.Reset()
+    W.now = 1300; W.Go("Stratholme", "party", 329)
+    W.Plate(329, 111)
+    eq(#ns.db.entries, 1)
 end)
 
 test("the group shares what is left; every member shows", function()
     Fake({})
     local ns = Load()
     W.group = true
+    W.members = { { "Bob" }, { "Ann" } }
+    W.Fire("CHAT_MSG_ADDON", "GulliIL", "STATE\t1\t20\t0", "WHISPER", "Eve")
+    eq(ns.group.Eve, nil, "a stranger's whisper is not kept")
     W.Fire("CHAT_MSG_ADDON", "GulliIL", "STATE\t3\t20\t0", "PARTY", "Bob-Realm")
     W.Fire("CHAT_MSG_ADDON", "GulliIL", "STATE\t0\t20\t600", "PARTY", "Ann")
     W.Fire("CHAT_MSG_ADDON", "Other", "STATE\t0\t0\t0", "PARTY", "Cid")
@@ -329,8 +434,11 @@ test("the group shares what is left; every member shows", function()
     ns.ShowPage(1)
     W.now = W.now + 600
     eq(ns.GroupList()[1].left, 1, "that wait is over")
+    W.Fire("GROUP_ROSTER_UPDATE")
+    eq(ns.group.Ann, nil, "who left the group is forgotten")
+    eq(ns.group.Bob ~= nil, true)
     W.addon = {}
-    W.Fire("CHAT_MSG_ADDON", "GulliIL", "HELLO", "PARTY", "Cid")
+    W.Fire("CHAT_MSG_ADDON", "GulliIL", "HELLO", "PARTY", "Bob")
     eq(W.addon[1], "PARTY:STATE\t5\t99\t0", "the old message keeps its day field")
 end)
 
@@ -445,9 +553,101 @@ test("a /reload or going out and in again keeps the run's kills, XP and money", 
     eq(e.secs, 1000)
 end)
 
+test("the run journal: boss splits, deaths and rare drops of the run", function()
+    Fake({ now = 1000 })
+    local ns = Load()
+    W.Go("The Deadmines", "party", 36)
+    W.now = 1250; W.Fire("ENCOUNTER_END", 2967, "Rhahk'Zor", 1, 5, 1)
+    W.now = 1300; W.Fire("ENCOUNTER_END", 2968, "Sneed", 1, 5, 0) -- a wipe is no kill
+    W.Fire("PLAYER_DEAD")
+    W.now = 1500; W.Fire("ENCOUNTER_END", 2968, "Sneed", 1, 5, 1)
+    W.Fire("ENCOUNTER_END", 2968, "Sneed", 1, 5, 1) -- the same boss once
+    W.Fire("CHAT_MSG_LOOT", "You receive loot: |cff0070dd|Hitem:5196::::::::|h[Smite's Reaver]|h|r.")
+    W.Fire("CHAT_MSG_LOOT", "You receive loot: |cnIQ4:|Hitem:872::::::::|h[Rockslicer]|h|r.")
+    W.Fire("CHAT_MSG_LOOT", "You receive loot: |cff1eff00|Hitem:2000::::::::|h[Green]|h|r.")
+    W.Fire("CHAT_MSG_LOOT", "Bob receives loot: |cffa335ee|Hitem:3000::::::::|h[Not mine]|h|r.")
+    W.now = 1800; W.Go("Westfall", "none", 0)
+    W.Fire("PLAYER_DEAD") -- outside: not the run's
+    local e = ns.db.entries[1]
+    eq(#e.bosses, 2); eq(e.bosses[1].n, "Rhahk'Zor"); eq(e.bosses[2].at - e.t, 500)
+    eq(#e.died, 1)
+    eq(#e.drops, 2, "rare and epic only, the player's own"); eq(e.drops[1].id, 5196); eq(e.drops[2].q, 4)
+    assert(ns.RunText(e):find("1 deaths", 1, true), "the summary names the deaths")
+end)
+
+test("the run journal leaves secret values alone", function()
+    Fake({ now = 1000 })
+    local ns = Load()
+    local SECRET = {}
+    issecretvalue = function(v) return v == SECRET end
+    W.Go("The Deadmines", "party", 36)
+    W.Fire("ENCOUNTER_END", 2967, SECRET, 1, 5, 1)
+    W.Fire("CHAT_MSG_LOOT", SECRET)
+    local e = ns.db.entries[1]
+    eq(e.bosses, nil); eq(e.drops, nil)
+end)
+
+test("another copy takes the bosses, deaths and drops that came after it began", function()
+    Fake({ now = 1000 })
+    local ns = Load()
+    W.Go("Stratholme", "party", 329)
+    W.Plate(329, 111)
+    W.now = 1100; W.Fire("ENCOUNTER_END", 1, "Hearthsinger Forresten", 1, 5, 1)
+    W.now = 1200; W.Go("Eastern Plaguelands", "none", 0)
+    W.now = 1300; W.Go("Stratholme", "party", 329)
+    W.now = 1305; W.Fire("PLAYER_DEAD")
+    W.now = 1306; W.Fire("ENCOUNTER_END", 1, "Hearthsinger Forresten", 1, 5, 1)
+    W.now = 1310; W.Plate(329, 222)
+    local first, second = ns.db.entries[1], ns.db.entries[2]
+    eq(#first.bosses, 1); eq(first.died, nil)
+    eq(#second.bosses, 1); eq(second.bosses[1].at - second.t, 6); eq(#second.died, 1)
+end)
+
+test("the Runs page compares runs: best time, mean, gold per hour, best boss splits", function()
+    Fake({ now = 100000, name = "Gulliby" })
+    local ns = Load()
+    ns.db.entries = {
+        { t = 1000, name = "The Deadmines", char = "Gulliby", out = 2800, secs = 1800, money = 3600,
+          bosses = { { n = "Sneed", at = 1600 } } },
+        { t = 5000, name = "The Deadmines", char = "Gulliby", out = 6200, secs = 1200, money = 2400,
+          bosses = { { n = "Sneed", at = 5400 } } },
+        { t = 9000, name = "Wailing Caverns", char = "Gulliby", out = 9900, secs = 900, money = 0 },
+        { t = 9500, name = "The Deadmines", char = "Thorn", out = 9600, secs = 100 },
+        { t = 99000, name = "The Deadmines", char = "Gulliby" },
+    }
+    local runs = ns.Runs("The Deadmines")
+    eq(#runs, 3, "this character's runs of the dungeon"); eq(runs[1].t, 99000, "newest first")
+    local c = ns.Compare(runs)
+    eq(c.done, 2); eq(c.best, 1200); eq(c.avg, 1500); eq(c.perHour, 7200)
+    eq(c.dungeons["The Deadmines"].boss.Sneed, 400)
+    eq(ns.Delta(600, 400), "+3:20"); eq(ns.Delta(400, 400), nil)
+    local d = ns.RunDungeons()
+    eq(d[1].name, "The Deadmines"); eq(d[1].n, 3); eq(d[2].name, "Wailing Caverns")
+    -- the page builds and shows them, also filtered to one dungeon
+    ns.ShowPage(2)
+    ns.SetRunFilter("The Deadmines")
+    eq(#ns.RunItems(), 3)
+    ns.SetRunFilter(nil)
+    eq(#ns.RunItems(), 4)
+end)
+
 test("every language has every key, with the same placeholders", function()
     Fake({})
     W.CheckLocales(Load())
+end)
+
+
+test("the five second ticker runs only while an entry of the hour is counted", function()
+    Fake({})
+    local ns = Load()
+    eq(ns.Watching(), false, "no entry: no ticker")
+    eq(#W.timers, 0, "nothing ticks")
+    W.Go("The Deadmines", "party", 36)
+    eq(ns.Watching(), true, "an entry starts it")
+    W.Go("Westfall", "none", 0)
+    W.now = W.now + 3700
+    W.RunTimers()
+    eq(ns.Watching(), false, "the hour is over: it stops")
 end)
 
 W.finish()

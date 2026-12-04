@@ -66,6 +66,10 @@ end
 -- Runs the addon files in TOC order with one shared addon table, then ADDON_LOADED.
 function W.Load(addon, files)
     local ns = {}
+    -- the game layer loads first, as in every TOC
+    if files[1] ~= "Game.lua" and io.open(addon .. "/Game.lua") then
+        assert(loadfile(addon .. "/Game.lua"))(addon, ns)
+    end
     for _, f in ipairs(files) do
         assert(loadfile(addon .. "/" .. f))(addon, ns)
     end
@@ -180,7 +184,7 @@ function Fake(spec)
             end
         end,
     }
-    GulliFarmTrackCharDB = nil
+    GulliFarmTrack = nil
     GetMoney = function() return W.money end
     W.looted, W.lootN = {}, 0
     GetNumLootItems = function() return W.lootN end
@@ -218,5 +222,7 @@ end
 function Load()
     return W.Load("Gulli-Loot", { "Locales.lua", "Core.lua", "Skin.lua", "UI.lua", "Window.lua", "Feed.lua", "Rolls.lua", "Real.lua" })
 end
+
+dofile("tests/protected.lua")(W)
 
 return W

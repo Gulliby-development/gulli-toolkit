@@ -66,6 +66,10 @@ end
 -- Runs the addon files in TOC order with one shared addon table, then ADDON_LOADED.
 function W.Load(addon, files)
     local ns = {}
+    -- the game layer loads first, as in every TOC
+    if files[1] ~= "Game.lua" and io.open(addon .. "/Game.lua") then
+        assert(loadfile(addon .. "/Game.lua"))(addon, ns)
+    end
     for _, f in ipairs(files) do
         assert(loadfile(addon .. "/" .. f))(addon, ns)
     end
@@ -151,6 +155,11 @@ function Fake(spec)
         return not (i and W.party[i] and W.party[i].offline)
     end
     UnitIsGroupLeader = function(u) return u == "party1" end
+    UnitExists = function(u)
+        local i = tonumber((u or ""):match("^party(%d)$"))
+        if i then return W.party[i] ~= nil end
+        return u == "player"
+    end
     GetRealZoneText = function() return spec.zone or "Westfall" end
     W.bags = spec.bags or {}
     C_Container = {
@@ -181,5 +190,7 @@ end
 function Load()
     return W.Load("Gulli-PartyQuests", { "Locales.lua", "Events.lua", "Core.lua", "Skin.lua", "UI.lua" })
 end
+
+dofile("tests/protected.lua")(W)
 
 return W

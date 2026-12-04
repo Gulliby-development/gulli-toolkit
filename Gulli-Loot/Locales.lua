@@ -136,6 +136,9 @@ T.en = {
     REAL_NAME = "Tarnished Undermine Real",
     REAL_LOOT = "Loot it from the boss",
     REAL_HIDE = "Click: hide",
+    S_rollScale = "Size",
+    S_feedRows = "Lines",
+    S_feedWidth = "Width",
 }
 
 T.de = {
@@ -265,6 +268,9 @@ T.de = {
     REAL_NAME = "Tarnished Undermine Real",
     REAL_LOOT = "Plündere ihn beim Boss",
     REAL_HIDE = "Klick: ausblenden",
+    S_rollScale = "Größe",
+    S_feedRows = "Zeilen",
+    S_feedWidth = "Breite",
 }
 
 T.es = {
@@ -394,6 +400,9 @@ T.es = {
     REAL_NAME = "Tarnished Undermine Real",
     REAL_LOOT = "Despójalo del jefe",
     REAL_HIDE = "Clic: ocultar",
+    S_rollScale = "Tamaño",
+    S_feedRows = "Líneas",
+    S_feedWidth = "Ancho",
 }
 
 T.fr = {
@@ -523,6 +532,9 @@ T.fr = {
     REAL_NAME = "Tarnished Undermine Real",
     REAL_LOOT = "Ramasse-le sur le boss",
     REAL_HIDE = "Clic : masquer",
+    S_rollScale = "Taille",
+    S_feedRows = "Lignes",
+    S_feedWidth = "Largeur",
 }
 
 T.pl = {
@@ -652,6 +664,9 @@ T.pl = {
     REAL_NAME = "Tarnished Undermine Real",
     REAL_LOOT = "Zbierz go z bossa",
     REAL_HIDE = "Kliknij: ukryj",
+    S_rollScale = "Rozmiar",
+    S_feedRows = "Wiersze",
+    S_feedWidth = "Szerokość",
 }
 
 T.pt = {
@@ -781,6 +796,9 @@ T.pt = {
     REAL_NAME = "Tarnished Undermine Real",
     REAL_LOOT = "Saqueie-o do chefe",
     REAL_HIDE = "Clique: ocultar",
+    S_rollScale = "Tamanho",
+    S_feedRows = "Linhas",
+    S_feedWidth = "Largura",
 }
 
 T.ru = {
@@ -910,6 +928,9 @@ T.ru = {
     REAL_NAME = "Tarnished Undermine Real",
     REAL_LOOT = "Подберите его с босса",
     REAL_HIDE = "Щелчок: скрыть",
+    S_rollScale = "Размер",
+    S_feedRows = "Строк",
+    S_feedWidth = "Ширина",
 }
 
 T.zh = {
@@ -1039,6 +1060,9 @@ T.zh = {
     REAL_NAME = "Tarnished Undermine Real",
     REAL_LOOT = "从首领身上拾取",
     REAL_HIDE = "点击：隐藏",
+    S_rollScale = "大小",
+    S_feedRows = "行数",
+    S_feedWidth = "宽度",
 }
 
 ns.T = T

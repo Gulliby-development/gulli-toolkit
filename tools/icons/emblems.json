@@ -1,0 +1,162 @@
+[
+ {
+  "key": "attune",
+  "emblem": "a large ornate gold key in front of a small stone raid gateway arch",
+  "ref": null
+ },
+ {
+  "key": "autoquest",
+  "emblem": "a rolled parchment quest scroll with two curved gold arrows circling it",
+  "ref": null
+ },
+ {
+  "key": "bagspace",
+  "emblem": "a plump brown leather bag with a gold clasp and a small glowing gold inventory slot square beside it",
+  "ref": null
+ },
+ {
+  "key": "bulletin",
+  "emblem": "a small wooden notice board with three parchment notes pinned by gold pins",
+  "ref": null
+ },
+ {
+  "key": "chores",
+  "emblem": "a parchment checklist on a wooden clipboard with gold check marks and a small gold hourglass",
+  "ref": null
+ },
+ {
+  "key": "craftprofit",
+  "emblem": "a dark iron anvil with a short stack of gold coins and a small gold upward arrow",
+  "ref": "tools/icons/refs/craftprofit.png"
+ },
+ {
+  "key": "craftsmanswrit",
+  "emblem": "a half-rolled parchment work order with a big gold wax seal and a small leather coin pouch",
+  "ref": "tools/icons/refs/craftsmanswrit.png"
+ },
+ {
+  "key": "crates",
+  "emblem": "a closed wooden supply crate with gold corner fittings and a parchment label tag",
+  "ref": "tools/icons/refs/crates.png"
+ },
+ {
+  "key": "dungeonprep",
+  "emblem": "an old leather-bound journal lying open in front of a dark stone dungeon archway, a gold bookmark ribbon",
+  "ref": "tools/icons/refs/dungeonprep.png"
+ },
+ {
+  "key": "farmtrack",
+  "emblem": "a bulging brown leather loot sack tied with a cord, a few gold coins spilling in front of it",
+  "ref": null
+ },
+ {
+  "key": "fishing",
+  "emblem": "a curved wooden fishing pole with a red and cream bobber on a small warm amber water ripple and a small gold fish leaping",
+  "ref": null
+ },
+ {
+  "key": "groupbuffs",
+  "emblem": "three round portrait frames in an arc with glowing gold buff symbols above them, a sun and a shield",
+  "ref": "tools/icons/refs/groupbuffs.png"
+ },
+ {
+  "key": "instancelimit",
+  "emblem": "a gold hourglass standing in front of a stone dungeon archway",
+  "ref": null
+ },
+ {
+  "key": "legacy",
+  "emblem": "a parchment heraldic shield topped by a small gold crown, a gold star on it",
+  "ref": null
+ },
+ {
+  "key": "loot",
+  "emblem": "a small open treasure chest with gold coins and two cream dice",
+  "ref": null
+ },
+ {
+  "key": "mail",
+  "emblem": "a parchment envelope with a large gold wax seal",
+  "ref": null
+ },
+ {
+  "key": "merchant",
+  "emblem": "a gold balance scale with a small pile of coins on one pan and a small hammer on the other",
+  "ref": null
+ },
+ {
+  "key": "mobfinder",
+  "emblem": "a gold crosshair compass ring around a cream wolf head silhouette",
+  "ref": null
+ },
+ {
+  "key": "mybislist",
+  "emblem": "a polished steel knight's helmet with gold trim in front of an unrolled parchment list",
+  "ref": "tools/icons/refs/mybislist.png"
+ },
+ {
+  "key": "partyquests",
+  "emblem": "three small parchment scrolls fanned out and linked by thin gold lines",
+  "ref": null
+ },
+ {
+  "key": "questcleaner",
+  "emblem": "a parchment quest scroll with a gold sweeping arc of sparkles brushing over it",
+  "ref": null
+ },
+ {
+  "key": "quickchat",
+  "emblem": "two parchment speech bubbles with gold dots inside",
+  "ref": null
+ },
+ {
+  "key": "reminders",
+  "emblem": "a gold hand bell with a small cream potion vial beside it",
+  "ref": null
+ },
+ {
+  "key": "restock",
+  "emblem": "a bread loaf and a water flask inside a circular gold refill arrow",
+  "ref": null
+ },
+ {
+  "key": "simplemacros",
+  "emblem": "a round gold action button with a lightning bolt in front of a parchment scroll with gold rune lines",
+  "ref": null
+ },
+ {
+  "key": "social",
+  "emblem": "two cream head-and-shoulder figure silhouettes side by side under a small gold banner ribbon",
+  "ref": null
+ },
+ {
+  "key": "toolkit",
+  "emblem": "an open brown leather adventurer's tool satchel with a gold buckle, a rolled parchment scroll and a small gold key rising out of it",
+  "ref": "tools/icons/refs/toolkit.png"
+ },
+ {
+  "key": "tooltip",
+  "emblem": "a parchment tooltip panel with a gold coin and a small brass magnifying glass over its corner",
+  "ref": null
+ },
+ {
+  "key": "treasury",
+  "emblem": "an open wooden treasure chest with gold fittings and a parchment recipe scroll with a gold ribbon rising out of it",
+  "ref": "tools/icons/refs/treasury.png"
+ },
+ {
+  "key": "vendorflip",
+  "emblem": "a wooden auctioneer's gavel resting on a short stack of gold coins, a curved cream arrow to a leather coin purse",
+  "ref": "tools/icons/refs/vendorflip.png"
+ },
+ {
+  "key": "worthit",
+  "emblem": "a brown leather backpack with a gold buckle standing on an unrolled parchment map with a dotted gold trail",
+  "ref": "tools/icons/refs/worthit.png"
+ },
+ {
+  "key": "xp",
+  "emblem": "a large gold star above a parchment progress bar two thirds filled with gold",
+  "ref": null
+ }
+]

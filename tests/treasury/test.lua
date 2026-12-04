@@ -1,4 +1,5 @@
 -- Run from the repository root: lua5.1 tests/treasury/test.lua
+local G = "Player-1-0000000A" -- the fake client's GUID of this character
 local W = dofile("tests/treasury/wow.lua")
 local test, eq = W.test, W.eq
 
@@ -263,9 +264,128 @@ test("the wish list: groups by what stands in the way, one wish for a pattern on
     eq(select(3, ns.Wishes()), 2, "a wish taken away")
     W.known[drop.spell] = true
     ns.Invalidate()
-    eq(select(2, ns.Wishes()).got, 1, "learned since")
+    eq(select(3, ns.Wishes()), 1, "learned since: off the list by itself")
+    eq(ns.cdb.want[ns.WishKey(drop)], nil, "not kept")
+    assert(W.printed[#W.printed]:find(ns.RecipeName(drop), 1, true), "a chat line says so")
     ns.Reset()
     eq(next(ns.cdb.want), nil, "reset clears the wishes")
+end)
+
+test("the wish list: what it costs, by currency, and Buy at a vendor who sells a wish", function()
+    Fake({})
+    local ns = Load()
+    local e, r = campRecipe(ns, CAMP_A, 5)
+    local line = r.line
+    local trainer = find(ns.lineRows[line], function(x) return x.kind == "trainer" and type(x.ref) == "number" and x.ref > 0 end)
+    local vendor = find(ns.lineRows[line], function(x) return x.kind == "vendor" and ns.PatternOf(x) end)
+    assert(trainer and vendor, "a trainer and a vendor recipe")
+    local pattern = ns.PatternOf(vendor)
+    Fake({ faction = "Alliance", profs = { [line] = 300 }, rep = { [CAMP_A] = { 6, 9500 } }, currency = { [e.cur] = 50 },
+           money = 1000, hub = true })
+    ns = Load()
+    e = ns.Entry(e.item)
+    for _, x in ipairs({ ns.bySpell[r.spell], ns.bySpell[trainer.spell], ns.bySpell[vendor.spell] }) do ns.SetWish(x, true) end
+    -- the price of each: the trainer's from the data, the faction's in its currency, the vendor's not seen yet
+    local list = ns.Wishes()
+    local rows, unpriced = ns.WishTotals(list)
+    eq(unpriced, 1, "the vendor's pattern has no price before its vendor was seen")
+    local money = find(rows, function(x) return x.cur == 0 end)
+    eq(money.need, trainer.ref, "the trainer's price")
+    eq(money.have, 1000, "the money held")
+    local favor = find(rows, function(x) return x.cur == e.cur end)
+    eq(favor.need, e.cost, "the faction's price in its currency")
+    eq(favor.short, math.max(0, e.cost - 50), "what is short")
+    eq(rows[1].cur, 0, "money first")
+    -- the page: a price column and the strip under the list
+    ns.ShowPage("wish")
+    local _, Wp = ns.Parts()
+    assert(Wp.priceW, "a price column")
+    assert(Wp.footer and Wp.footer:IsShown(), "the strip of what it costs")
+    assert(not Wp.footer.buy:IsShown(), "no Buy all away from a vendor")
+    -- at a vendor who sells the pattern: its price is noted, the notice offers Buy all
+    W.merchant = { { 12345, 10 }, { pattern, 400 } }
+    W.Fire("MERCHANT_SHOW")
+    eq(ns.db.seen[pattern][1], 400, "the vendor's price noted")
+    eq(#ns.MerchantOffers(), 1, "one wish sold here")
+    assert(ns.offerToast, "a notice at the vendor")
+    eq(select(2, ns.WishTotals()), 0, "every wish priced now")
+    _, Wp = ns.Parts()
+    assert(Wp.footer.buy:IsShown(), "Buy all here")
+    local v = find(Wp.views, function(x) return x.key == ns.WishKey(vendor) end)
+    eq(v.note, ns.L.NOTE_HERE, "the row says it is sold here")
+    -- the row's panel: its map button buys
+    ns.ClickRow(Wp, v, "LeftButton")
+    local insp = select(6, ns.Parts())
+    eq(insp.map:GetText(), ns.L.BUY, "the panel's button buys")
+    insp.map:GetScript("OnClick")(insp.map)
+    eq(#W.bought, 1, "bought from the vendor")
+    eq(W.bought[1][1], pattern, "the pattern")
+    -- the pattern in the bags: bought, so it leaves the list at once, and the vendor offers it no more
+    W.items[pattern] = 1
+    W.Fire("BAG_UPDATE_DELAYED")
+    eq(ns.cdb.want[ns.WishKey(vendor)], nil, "bought: off the wish list")
+    eq(select(3, ns.Wishes()), 2, "two wishes left")
+    eq(#ns.MerchantOffers(), 0, "the vendor offers it no more")
+    -- the vendor closes: no Buy any more
+    W.Fire("MERCHANT_CLOSED")
+    eq(ns.merchant, nil, "the vendor is closed")
+    eq(#ns.MerchantOffers(), 0, "nothing to buy")
+end)
+
+test("a wish leaves the list on purchase and on learning, with the window closed", function()
+    Fake({})
+    local ns = Load()
+    local vendor, other
+    for _, line in ipairs(ns.Data.lines) do
+        for _, x in ipairs(ns.lineRows[line]) do
+            if x.kind == "vendor" and ns.PatternOf(x) then
+                if not vendor then vendor = x elseif not other and x.line == vendor.line then other = x end
+            end
+        end
+        if other then break end
+    end
+    assert(vendor and other, "two vendor recipes of one profession")
+    Fake({ profs = { [vendor.line] = 300 } })
+    ns = Load()
+    -- no wishes: an event does no wish work
+    local calls = 0
+    local wishes = ns.Wishes
+    ns.Wishes = function(...) calls = calls + 1; return wishes(...) end
+    W.Fire("BAG_UPDATE_DELAYED")
+    eq(calls, 0, "no wishes, no work")
+    ns.Wishes = wishes
+    ns.SetWish(ns.bySpell[vendor.spell], true)
+    ns.SetWish(ns.bySpell[other.spell], true)
+    -- learned while the profession list still says not learned: the spellbook knows it
+    W.spells[vendor.spell] = true
+    W.Fire("LEARNED_SPELL_IN_SKILL_LINE", vendor.spell, 1)
+    eq(ns.cdb.want[ns.WishKey(vendor)], nil, "learned: off the list without the profession window")
+    -- the game's own note of a learned recipe
+    W.Fire("NEW_RECIPE_LEARNED", other.spell)
+    eq(ns.cdb.want[ns.WishKey(other)], nil, "NEW_RECIPE_LEARNED: off the list")
+    eq(next(ns.cdb.want), nil, "the list is empty")
+end)
+
+test("Buy all here buys only what the money pays for, and a wish made for what one has stays", function()
+    Fake({})
+    local ns = Load()
+    local d1, d2 = ns.Data.world[1][1], ns.Data.world[2][1]
+    Fake({ faction = "Alliance", money = 500, hub = true })
+    ns = Load()
+    ns.SetWish(ns.Drop(d1), true)
+    ns.SetWish(ns.Drop(d2), true)
+    W.merchant = { { d1, 300 }, { d2, 300 } }
+    W.Fire("MERCHANT_SHOW")
+    eq(ns.BuyAllWishes(), 1, "one of the two: the money is short for the second")
+    eq(W.bought[1][1], d1)
+    W.items[d1] = 1
+    W.Fire("BAG_UPDATE_DELAYED")
+    eq(select(3, ns.Wishes()), 1, "the bought one left the list")
+    -- a wish for something already in the bags is kept under You have it
+    ns.SetWish(ns.Drop(d1), true)
+    local _, counts = ns.Wishes()
+    eq(counts.got, 1, "kept, it was had when wished")
+    assert(ns.Wished(ns.Drop(d1)))
 end)
 
 test("another character's recipe shows for a profession this one lacks", function()
@@ -286,7 +406,7 @@ test("what the game said once about a recipe stays for the next session", functi
     Fake({ db = db, profs = { [TAILORING] = 300 } })
     ns = Load()
     eq(ns.RecipeState(ns.bySpell[12086]), "known", "saved")
-    eq(db.chars["Tester-Realm"].skills[TAILORING], 300, "the skill is saved")
+    eq(db.chars[G].skills[TAILORING], 300, "the skill is saved")
 end)
 
 test("an empty realm name: the saved realm is used, and a Name- entry is merged", function()
@@ -295,11 +415,13 @@ test("an empty realm name: the saved realm is used, and a Name- entry is merged"
         ["Tester-"] = { name = "Tester", skills = { [TAILORING] = 200 }, known = { [12086] = true } } } }
     Fake({ db = db, realm = "" })
     local ns = Load()
-    eq(ns.CharKey(), "Tester-Realm", "key")
+    eq(ns.CharKey(), G, "the key is the GUID, whatever the realm")
+    eq(ns.Realm(), "Realm", "the saved realm stands in")
     W.Fire("PLAYER_ENTERING_WORLD", true, false)
     eq(db.chars["Tester-"], nil, "the realmless entry is gone")
-    eq(db.chars["Tester-Realm"].known[12086], true, "its recipes moved")
-    eq(db.chars["Tester-Realm"].skills[TAILORING], 200, "the higher skill wins")
+    eq(db.chars["Tester-Realm"], nil, "and the old name entry moved too")
+    eq(db.chars[G].known[12086], true, "its recipes moved")
+    eq(db.chars[G].skills[TAILORING], 200, "the higher skill wins")
 end)
 
 test("where a recipe comes from, and the pin on the map", function()
@@ -1049,6 +1171,37 @@ test("the list fades where it goes on, and a chosen row is not under the fade", 
     assert(not P.list.fadeBottom:IsShown() and not P.list.fadeTop:IsShown(), "an empty list does not fade")
 end)
 
+test("a list a few pixels taller than its window gets lower rows, not a scroll bar", function()
+    Fake({ faction = "Alliance", profs = { [TAILORING] = 200 } })
+    local ns = Load()
+    ns.Toggle()
+    ns.PickLine(0)
+    local _, P = ns.Parts()
+    local g = P.list
+    local at = 0
+    local function views(n)
+        local out = {}
+        for i = 1, n do out[i] = P.views[at + i] end
+        at = at + n
+        return out
+    end
+    -- three blocks, the last a line too many for rows of 20
+    local view = g:ViewH()
+    local lines = math.floor((view - 3 * 22 - 6 - 10) / 20)
+    local blocks = { { title = "a", views = views(9) }, { title = "b", views = views(9) },
+                     { title = "c", views = views((lines - 6 + 1) * 3) } }
+    g:SetData(blocks)
+    assert(g.line < 20 and g.line >= 17, "lower rows: " .. tostring(g.line))
+    assert(g.total <= view, "it fits")
+    assert(not g.bar:IsShown(), "no scroll bar")
+    assert(not g.fadeBottom:IsShown(), "nothing cut at the bottom")
+    -- a list far too long keeps its rows and scrolls
+    at = 0
+    g:SetData({ { title = "a", views = views(300) } })
+    eq(g.line, 20, "full rows")
+    assert(g.bar:IsShown(), "and a scroll bar")
+end)
+
 test("every faction has a picture and, where it is known, a level; the menu covers the list", function()
     Fake({ faction = "Horde" })
     local ns = Load()
@@ -1414,6 +1567,81 @@ test("world drops, the page: chips of slots, lists of types and qualities, a row
     eq(#drops[2].items(), 3, "and the quality here")
 end)
 
+test("tier 0: its belts, bracers and gloves are world drops with a mark, a filter, the set and where they drop", function()
+    Fake({ faction = "Alliance", level = 60 })
+    local ns = Load()
+    local D = ns.Data
+    -- the data: nine sets, three pieces each, every one in a slot it binds when equipped in
+    eq(#D.t0.sets, 9, "nine sets")
+    local pieces, bySet = 0, {}
+    for _, raw in ipairs(D.world) do
+        if raw[8] then
+            pieces = pieces + 1
+            bySet[raw[8]] = (bySet[raw[8]] or 0) + 1
+            local slot = D.slots[raw[3]]
+            assert(slot == "wrist" or slot == "hands" or slot == "waist", "a belt, bracers or gloves: " .. slot)
+            assert(D.names[raw[1]], "a name")
+            assert(D.t0.drops[raw[1]], "where it drops: " .. raw[1])
+        end
+    end
+    assert(pieces >= 24, "the pieces: " .. pieces)
+    for i = 1, 9 do assert((bySet[i] or 0) >= 2, "each set has pieces") end
+    -- a piece: its set, its class and where it drops, a boss first
+    local valor = ns.Drop(16737)       -- Gauntlets of Valor
+    local t0 = ns.T0(valor)
+    eq(t0.name, "Battlegear of Valor")
+    eq(t0.class, 1, "the warrior's")
+    local where = ns.T0Where(valor)
+    assert(where[1]:find("Ramstein", 1, true), "the boss: " .. where[1])
+    local belt = ns.Drop(16736)        -- Belt of Valor: ordinary enemies
+    assert(ns.T0Where(belt)[1]:find(ns.L.SRC_TRASH:format(""):sub(1, 5), 1, true), "the dungeon's trash")
+    eq(ns.T0(ns.Drop(FLURRY)), nil, "an ordinary world drop has no set")
+    -- the filter: only the pieces, with the slots counting only them
+    local rows, slots, _, total, n = ns.Drops({})
+    eq(n, pieces, "the chip's count")
+    rows, slots, _, total = ns.Drops({ t0 = true })
+    eq(#rows, pieces, "only the pieces")
+    eq(total, pieces)
+    for _, d in ipairs(rows) do assert(d.set, "a piece") end
+    eq((slots.wrist or 0) + (slots.hands or 0) + (slots.waist or 0), pieces, "three slots")
+    rows = ns.Drops({ t0 = true, slot = "waist" })
+    for _, d in ipairs(rows) do eq(d.slot, "waist") end
+    -- the page: the mark after the name, the chip at the right, the legend
+    ns.ShowPage("world")
+    local _, P = ns.Parts()
+    local chip = find(P.chips.items, function(c) return c.key == "t0" end)
+    assert(chip and chip.right and chip.count == pieces, "the tier 0 chip")
+    chip.pick()
+    eq(P.t0, true)
+    eq(#P.views, pieces, "only the pieces on the page")
+    for _, v in ipairs(P.views) do assert(v.entry.set, "a piece") end
+    local texts = {}
+    for _, e in ipairs(P.legend.entries) do if e.text then texts[e.text] = true end end
+    assert(texts[ns.L.LEG_T0], "the legend names the mark")
+    ns.PickDropSlot("hands")
+    eq(P.slot, "hands")
+    for _, v in ipairs(P.views) do eq(v.entry.slot, "hands") end
+    local row = find(P.views, function(x) return x.entry.item == 16737 end)
+    assert(row, "the gauntlets")
+    local cell = find(P.list.cells, function(c) return c.view == row end)
+    assert(cell and cell.view.label:find("T0", 1, true), "the mark after the name")
+    -- the panel and the tooltip: the set and where it drops
+    ns.ClickRow(P, row, "LeftButton")
+    local insp = select(6, ns.Parts())
+    local facts = ns.InspectFacts(insp.shown)
+    assert(find(facts, function(f) return f.label == ns.L.F_SOURCE and f.value:find("Ramstein", 1, true) end),
+           "the source is the boss")
+    assert(find(facts, function(f) return f.label == ns.L.F_SET and f.value:find("Battlegear of Valor", 1, true) end),
+           "the set")
+    local tip = ns.FactsOf(insp.shown)
+    assert(find(tip, function(f) return f[1] == ns.L.F_SET end), "the set in the tooltip")
+    assert(find(tip, function(f) return f[1] == ns.L.F_DROPS end), "where it drops in the tooltip")
+    -- the chip again: every item, the slot kept
+    find(P.chips.items, function(c) return c.key == "t0" end).pick()
+    eq(P.t0, nil)
+    assert(find(P.views, function(x) return not x.entry.set end), "every glove again")
+end)
+
 test("world drops: what the character has, a wish, and the auction's price", function()
     local prices = { [FLURRY] = 2500000 }
     Fake({ faction = "Alliance", prices = prices, hub = true })
@@ -1451,7 +1679,7 @@ test("world drops: what the character has, a wish, and the auction's price", fun
     eq(Wp.views[1].note, ns.L.SRC_WORLD)
     W.items[FLURRY] = 1
     W.Fire("BAG_UPDATE_DELAYED")
-    eq(select(2, ns.Wishes()).got, 1, "in the bags now")
+    eq(select(3, ns.Wishes()), 0, "in the bags now: off the wish list")
     eq(ns.DropState(d), "have")
     ns.ShowPage("world")
     local _, P2 = ns.Parts()
@@ -1807,7 +2035,7 @@ test("for Reals: a wish waits for Reals, for another class, and is got once it i
     eq(#Wp.views, 2)
     W.items[PRIEST_BELT] = 1
     W.Fire("BAG_UPDATE_DELAYED")
-    eq(select(2, ns.Wishes()).got, 1, "bought")
+    eq(select(3, ns.Wishes()), 1, "bought: off the wish list")
     eq(ns.RealState(belt), "have")
 end)
 
@@ -1852,6 +2080,18 @@ test("it registers with the hub, and alone keeps its own entry", function()
     ns = Load()
     eq(ns.alone.key, "Treasury", "alone")
     assert(SlashCmdList.GULLITREASURY, "slash command")
+end)
+
+test("two characters of one first name keep their own recipes (audit A2)", function()
+    Fake({ name = "Bullet", surname = "Rainy", guid = "Player-1-000000B1" })
+    local ns = Load()
+    local c = ns.Me()
+    c.known[12086] = true
+    eq(c.name, "Bullet Rainy")
+    Fake({ name = "Bullet", surname = "Storm", guid = "Player-1-000000B2", db = GulliTreasuryDB })
+    ns = Load()
+    eq(ns.Me().known[12086], nil, "the other Bullet's recipe is not this one's")
+    eq(ns.AltKnows(12086), "Bullet Rainy")
 end)
 
 W.finish()

@@ -243,12 +243,8 @@ function ns.StartMerges(moves)
     if idle and #queue > 0 then step() end
 end
 
-function ns.Money(copper)
-    local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
-    if g > 0 then return string.format("%dg %ds %dc", g, s, c) end
-    if s > 0 then return string.format("%ds %dc", s, c) end
-    return string.format("%dc", c)
-end
+-- Money for chat lines: the game layer's one rule (Game.lua), no copper from 1 gold up.
+ns.Money = ns.Game.ChatMoney
 
 -- Unticking an item in the plan keeps it out of later plans, until /gbs reset; ticking it
 -- again takes it back.
@@ -439,17 +435,28 @@ local function checkFull()
     if GulliToolkit and GulliToolkit.Notify then GulliToolkit.Notify("BagSpace", msg) end
 end
 
+-- The bags changed (through the skin's S.OnBags, after its one reading of the bags).
+function ns.OnBags()
+    checkFull()
+    if ns.UpdateCounter then ns.UpdateCounter() end
+    if ns.CheckArmed then ns.CheckArmed() end
+    if ns.UpdatePopup then ns.UpdatePopup() end
+    if ns.Refresh then ns.Refresh(true) end
+    if ns.RefreshBank then ns.RefreshBank() end
+end
+
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 f:SetScript("OnEvent", function(self, event, a1, ...)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliBagSpaceDB = GulliBagSpaceDB or {}
+        if type(GulliBagSpaceDB) ~= "table" then GulliBagSpaceDB = {} end
         ns.db = GulliBagSpaceDB
-        for k, v in pairs(ns.DEFAULTS) do if ns.db[k] == nil then ns.db[k] = v end end
-        ns.db.keep = ns.db.keep or {}
-        ns.db.junk = ns.db.junk or {}
-        ns.db.bankNever = ns.db.bankNever or {}
+        ns.Skin.Fill(ns.db, ns.DEFAULTS)
+        if type(ns.db.keep) ~= "table" then ns.db.keep = {} end
+        if type(ns.db.junk) ~= "table" then ns.db.junk = {} end
+        if type(ns.db.bankNever) ~= "table" then ns.db.bankNever = {} end
         J.Attach(ns.db.junk)
         J.OnChange(function() if ns.Refresh then ns.Refresh(true) end end)
         J.InstallMarks({ JUNK_TIP = L.JUNK_TIP, ALWAYS_TIP = L.ALWAYS_TIP, MARKED = L.MARKED, UNMARKED = L.UNMARKED })
@@ -457,7 +464,8 @@ f:SetScript("OnEvent", function(self, event, a1, ...)
         self:RegisterEvent("PLAYER_REGEN_DISABLED")
         self:RegisterEvent("MERCHANT_SHOW")
         self:RegisterEvent("MERCHANT_CLOSED")
-        self:RegisterEvent("BAG_UPDATE_DELAYED")
+        -- bag changes come through the skin, after its one reading of the bags
+        if ns.Skin and ns.Skin.OnBags then ns.Skin.OnBags("BagSpace", function() ns.OnBags() end) end
         self:RegisterEvent("LOOT_CLOSED")
         self:RegisterEvent("PLAYER_LOGIN")
         self:RegisterEvent("BANKFRAME_OPENED")
@@ -466,15 +474,6 @@ f:SetScript("OnEvent", function(self, event, a1, ...)
     if event == "PLAYER_LOGIN" then
         if ns.UpdateCounter then ns.UpdateCounter() end
         if ns.InstallDisenchant then ns.InstallDisenchant() end
-        return
-    end
-    if event == "BAG_UPDATE_DELAYED" then
-        checkFull()
-        if ns.UpdateCounter then ns.UpdateCounter() end
-        if ns.CheckArmed then ns.CheckArmed() end
-        if ns.UpdatePopup then ns.UpdatePopup() end
-        if ns.Refresh then ns.Refresh(true) end
-        if ns.RefreshBank then ns.RefreshBank() end
         return
     end
     if event == "BANKFRAME_OPENED" then
@@ -549,6 +548,8 @@ end
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliBagSpaceDB", keys = ns.DEFAULTS, also = { "keep", "junk", "deKey", "bankNever" } } } end,
         options = { option("unusable", ns.L.OPT_UNUSABLE), option("counter", ns.L.OPT_COUNTER),
                     option("popup", ns.L.OPT_POPUP), option("disenchant", ns.L.OPT_DISENCHANT),
                     option("bank", ns.L.OPT_BANK) },

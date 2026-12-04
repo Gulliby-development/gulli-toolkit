@@ -37,6 +37,9 @@ jobs:
       - name: Timer callbacks are our own functions
         run: python3 tools/ci/timer_callbacks.py
 
+      - name: A module reads another one only through its public global
+        run: python3 tools/ci/other_saves.py
+
       - name: Tests on a fake WoW client
         run: |
           rc=0
@@ -62,15 +65,22 @@ jobs:
           echo "Client build: $(git -C /tmp/wus log -1 --format=%s)"
           python3 tools/apicheck/check.py /tmp/wus/Interface/AddOns/Blizzard_APIDocumentationGenerated
 
-      - name: Every module has the same Skin.lua and Media as the core
+      - name: Every module has the same Skin.lua, Game.lua and Media as the core
         run: |
           rc=0
+          sh tools/skin/sync.sh --check || rc=1
           for f in Gulli-*/Skin.lua; do
             cmp -s Gulli-Toolkit/Skin.lua "$f" || { echo "::error::$f differs from Gulli-Toolkit/Skin.lua. Run tools/skin/sync.sh."; rc=1; }
             d=$(dirname "$f")
+            cmp -s Gulli-Toolkit/Game.lua "$d/Game.lua" || { echo "::error::$d/Game.lua differs from Gulli-Toolkit/Game.lua. Run tools/skin/sync.sh."; rc=1; }
+            first=$(grep -v '^#' "$d/$(basename "$d").toc" | tr -d '\r' | grep -v '^[[:space:]]*$' | head -n 1)
+            [ "$first" = "Game.lua" ] || { echo "::error::$d: Game.lua must be the first file of the TOC."; rc=1; }
             diff -r Gulli-Toolkit/Media "$d/Media" >/dev/null || { echo "::error::$d/Media differs from Gulli-Toolkit/Media. Run tools/skin/sync.sh."; rc=1; }
           done
           exit $rc
+
+      - name: No module keeps its own copy of a game layer helper
+        run: python3 tools/ci/game_layer.py
 
       - name: On/off settings are switches, not Yes/No buttons
         run: |
@@ -82,8 +92,8 @@ jobs:
       - name: Bag loops read the last worn bag from the game
         run: |
           rc=0
-          if grep -rnE 'for [A-Za-z_]+ = 0, *4 do' Gulli-*/*.lua Gulli-*/Tweaks/*.lua; then
-            echo "::error::A bag loop stops at 4 and misses WoW Forever's reagent bag. Use J.Bags() or NUM_TOTAL_EQUIPPED_BAG_SLOTS (AGENTS.md, Junk rules)."
+          if grep -rnE 'for [A-Za-z_]+ = 0, *4 do|for [A-Za-z_]*[bB]ag[A-Za-z_]* = 0, *[0-9]+ do|for (b|c|container) = 0, *[0-9]+ do' Gulli-*/*.lua Gulli-*/Tweaks/*.lua; then
+            echo "::error::A bag loop stops at a fixed number (4 misses WoW Forever's reagent bag). Use J.Bags() or NUM_TOTAL_EQUIPPED_BAG_SLOTS (AGENTS.md, Junk rules)."
             rc=1
           fi
           if grep -rn 'GetNormalizedRealmName' Gulli-*/*.lua Gulli-*/Tweaks/*.lua; then

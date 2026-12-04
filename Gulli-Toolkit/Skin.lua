@@ -9,6 +9,32 @@ local addon, ns = ...
 
 local S = {}
 ns.Skin = S
+-- The game layer (Game.lua, loaded first) is offered here too: S.Secret, S.ChatMoney, ...
+for k, v in pairs(ns.Game or {}) do S[k] = v end
+
+-- The skin's version, stamped by tools/skin/sync.sh whenever this file or Media changes (CI
+-- checks the stamp). Modules released apart run copies of different ages side by side: copies
+-- of one version share their Media and font files and one font watcher, and each shared table
+-- of GulliHUD is laid out by the newest version.
+local SKIN_V = 202612041246 -- stamp d5841c00829c
+S.VERSION = SKIN_V
+local function hudState()
+    GulliHUD = GulliHUD or {}
+    return GulliHUD
+end
+-- The first loaded copy of this version lends its folder to the others: the same files then
+-- load once, not once per module.
+local function skinHome()
+    local H = hudState()
+    if type(H.skinHome) ~= "table" then H.skinHome = {} end
+    local home = H.skinHome[SKIN_V]
+    if type(home) ~= "string" or home == "" then
+        home = tostring(addon)
+        H.skinHome[SKIN_V] = home
+    end
+    return "Interface\\AddOns\\" .. home .. "\\"
+end
+local HOME = skinHome()
 
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 -- Fonts by face: "body" (Fira Sans Medium), "bold" (Fira Sans Bold) and "title" (the game's
@@ -17,7 +43,7 @@ local WHITE = "Interface\\Buttons\\WHITE8X8"
 -- game's fonts. A font file the client cannot load falls back to the game's font.
 local GAME_FONT = "Fonts\\FRIZQT__.TTF"
 local GAME_CYR = "Fonts\\FRIZQT___CYR.TTF"
-local FONT_DIR = "Interface\\AddOns\\" .. tostring(addon) .. "\\Media\\Fonts\\"
+local FONT_DIR = HOME .. "Media\\Fonts\\"
 local FACES = {
     body = { roman = FONT_DIR .. "FiraSans-Medium.ttf", russian = FONT_DIR .. "FiraSans-Medium.ttf" },
     bold = { roman = FONT_DIR .. "FiraSans-Bold.ttf", russian = FONT_DIR .. "FiraSans-Bold.ttf" },
@@ -30,21 +56,104 @@ local FALLBACK = { roman = GAME_FONT, russian = GAME_CYR }
 -- The smallest text size of the look.
 S.MIN_TEXT = 12
 
--- Whether the client loads a font file (SetFont answers false when it cannot).
-local loads = {}
+-- Whether the client loads a font file (SetFont answers false when it cannot). The client can
+-- refuse a file it has not read yet and take it later in the same session, so a refusal is
+-- never final: the file is asked again at login and then at longer and longer waits, and the
+-- families that were built without it get it once it loads.
+-- Every copy of this version shares that state (GulliHUD.fontWatch), so one watcher asks for
+-- the files and tells every copy's families when one loads.
+local fontWatch
+do
+    local H = hudState()
+    if type(H.fontWatch) ~= "table" then H.fontWatch = {} end
+    fontWatch = H.fontWatch[SKIN_V]
+    if type(fontWatch) ~= "table" or type(fontWatch.loads) ~= "table" then
+        fontWatch = { loads = {}, waiting = {}, warm = {}, tries = 0, redress = {} }
+        H.fontWatch[SKIN_V] = fontWatch
+    end
+end
+local loads, waiting, warm = fontWatch.loads, fontWatch.waiting, fontWatch.warm
+local scratch
+local WAITS = { 1, 2, 5, 10, 20, 30, 60, 60, 120, 120, 300 }
+local function probe(file)
+    if not scratch then
+        local ok, made = pcall(function() return CreateFrame("Frame"):CreateFontString(nil, "OVERLAY") end)
+        scratch = ok and made or false
+    end
+    if not scratch or not scratch.SetFont then return true end
+    local fine, answer = pcall(scratch.SetFont, scratch, file, 12, "")
+    return fine and answer ~= false
+end
+-- The client reads an addon's font file only once a shown text uses it, and refuses it until
+-- then (seen on WoW Forever 1.60.1: refused at first, taken three seconds after a shown text
+-- asked for it). So a refused file gets a nearly clear text on the screen until it loads.
+local function warmUp(file)
+    if warm[file] ~= nil then return end
+    warm[file] = false
+    pcall(function()
+        local holder = CreateFrame("Frame", nil, UIParent)
+        holder:SetSize(8, 8)
+        holder:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 0, 0)
+        holder:SetAlpha(0.02)
+        local t = holder:CreateFontString(nil, "OVERLAY")
+        t:SetPoint("TOPLEFT")
+        t:SetFont(file, 12, "")
+        t:SetText("Ag")
+        if t.GetStringWidth then local _ = t:GetStringWidth() end
+        warm[file] = holder
+    end)
+end
+local function retry()
+    local got
+    for file in pairs(waiting) do
+        if probe(file) then
+            loads[file], waiting[file], got = true, nil, true
+            if warm[file] and warm[file].Hide then warm[file]:Hide() end
+        else
+            local holder = warm[file]
+            if holder and holder.Show then holder:Show() end
+        end
+    end
+    if got then
+        for _, fn in ipairs(fontWatch.redress) do pcall(fn) end
+    end
+    return next(waiting) ~= nil
+end
+local again
+again = function()
+    fontWatch.tries = fontWatch.tries + 1
+    local wait = WAITS[fontWatch.tries]
+    if not wait or not (C_Timer and C_Timer.After) then return end
+    pcall(C_Timer.After, wait, function() if retry() then again() end end)
+end
+local function arm()
+    if fontWatch.watcher ~= nil then return end
+    fontWatch.watcher = false
+    local ok, w = pcall(CreateFrame, "Frame")
+    if not ok or not w or not w.RegisterEvent then again() return end
+    fontWatch.watcher = w
+    for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "LOADING_SCREEN_DISABLED" }) do
+        pcall(w.RegisterEvent, w, e)
+    end
+    w:SetScript("OnEvent", function(_, event)
+        retry()
+        if event == "LOADING_SCREEN_DISABLED" and w.UnregisterAllEvents then w:UnregisterAllEvents() end
+    end)
+    again()
+end
 local function canLoad(file)
     if loads[file] == nil then
-        loads[file] = true
-        if CreateFrame then
-            local ok, probe = pcall(function() return CreateFrame("Frame"):CreateFontString(nil, "OVERLAY") end)
-            if ok and probe and probe.SetFont then
-                local fine, answer = pcall(probe.SetFont, probe, file, 12, "")
-                if not fine or answer == false then loads[file] = false end
-            end
+        if not CreateFrame or probe(file) then
+            loads[file], waiting[file] = true, nil
+        else
+            if not waiting[file] then waiting[file] = true; warmUp(file); arm() end
+            return false
         end
     end
     return loads[file]
 end
+S.CanLoadFont = canLoad
+S.FontState = function() return loads, waiting, fontWatch.tries end
 local function fileFor(face, alphabet)
     local f = (FACES[face] or FACES.body)[alphabet] or OTHER[alphabet]
     if f and not canLoad(f) then f = FALLBACK[alphabet] or GAME_FONT end
@@ -52,13 +161,32 @@ local function fileFor(face, alphabet)
 end
 S.FontFile = fileFor
 
-local families = {}
+-- A family is shared by every Gulli addon under its name, so one built while a file was
+-- refused (or by an older copy of the skin) is given the right files member by member.
+local families, built = {}, {}
+local function dress(key)
+    local f, info = families[key], built[key]
+    if not f or not info then return end
+    pcall(function()
+        if not f.GetFontObjectForAlphabet then return end
+        for _, a in ipairs(ALPHABETS) do
+            local m = f:GetFontObjectForAlphabet(a)
+            local want = fileFor(info.face, a)
+            local have = m and m.GetFont and m:GetFont()
+            if m and m.SetFont and (type(have) ~= "string" or have:lower() ~= want:lower()) then
+                m:SetFont(want, info.size, info.flags)
+            end
+        end
+    end)
+end
+table.insert(fontWatch.redress, function() for key in pairs(built) do dress(key) end end)
 local function family(size, flags, face)
     if not CreateFontFamily then return nil end
     flags = flags or ""
     local key = "GulliHearth" .. face .. size .. flags:gsub("%W", "")
     if families[key] == nil then
         local f = _G[key]
+        local adopted = f and true
         if not f then
             local members = {}
             for _, a in ipairs(ALPHABETS) do
@@ -68,6 +196,10 @@ local function family(size, flags, face)
             f = ok and made or false
         end
         families[key] = f
+        if f then
+            built[key] = { size = size, flags = flags, face = face }
+            if adopted then dress(key) end
+        end
     end
     return families[key] or nil
 end
@@ -143,7 +275,7 @@ S.XP = { 0.79, 0.63, 1.00, 1 }
 S.KILLS = { 0.95, 0.55, 0.50, 1 }
 -- The dot is a texture, not the "·" sign: the game's fonts (Friz Quadrata Cyrillic, the fallback
 -- when a font file cannot load) draw that sign as an empty box. S.DOT_MARK is the dot alone.
-S.DOT_MARK = "|TInterface\\AddOns\\" .. tostring(addon) .. "\\Media\\Round:5:5:0:0:64:64:0:64:0:64:156:143:124|t"
+S.DOT_MARK = "|T" .. HOME .. "Media\\Round:5:5:0:0:64:64:0:64:0:64:156:143:124|t"
 S.DOT = "  " .. S.DOT_MARK .. "  "
 -- A window, a HUD panel or a notice: the dense brown of S.BG (the names stay from Gulli Glass,
 -- so older calls keep working). A frame that must hide what is behind it uses S.SOLID.
@@ -208,9 +340,12 @@ local function canScale(f)
     if not (InCombatLockdown and InCombatLockdown()) then return true end
     return not (f.IsProtected and f:IsProtected())
 end
+-- The lines of every box are snapped again when the scale really changed.
 function S.ApplyScale(f, k)
-    if canScale(f) then f:SetScale(k) end
-    if S.SnapLines then S.SnapLines() end
+    if not canScale(f) then return end
+    local was = f.GetScale and tonumber((f:GetScale()))
+    f:SetScale(k)
+    if was ~= k and S.SnapLines then S.SnapLines() end
 end
 -- A window that stands alone gets S.FitScale on each show and when the screen changes.
 local function scaleWindow(f)
@@ -318,7 +453,7 @@ S.Tex = tex
 -- Round shapes are white textures from the addon's Media folder, tinted: Round is a disc, Glow
 -- a soft halo, Ring<R> the 1 pixel border of a corner of radius R (tools/skin/media.py draws
 -- them; RADII lists the ones there are).
-local MEDIA = "Interface\\AddOns\\" .. tostring(addon) .. "\\Media\\"
+local MEDIA = HOME .. "Media\\"
 S.ROUND, S.ROUND_SQ, S.GLOW_TEX = MEDIA .. "Round", MEDIA .. "RoundSq", MEDIA .. "Glow"
 S.SHEEN, S.RADIAL = MEDIA .. "Sheen", MEDIA .. "Radial"
 local RADII = { 2, 3, 4, 6, 8, 9, 10, 11, 14 }
@@ -375,11 +510,22 @@ end
 -- Hairlines: the 1 unit edges of a box. The game snaps every texture to the pixel grid, so where
 -- a unit is less than a screen pixel a 1 unit line can round to no pixel at all and leave a gap
 -- in a border. Each box keeps its lines at exactly one pixel for the scale it shows at
--- (PixelUtil), checked when it is made, when a scale changes and a few times a second.
-local boxes = setmetatable({}, { __mode = "k" })
+-- (PixelUtil), checked when it is made, when a scale changes (S.ApplyScale, the UI scale, the
+-- screen size) and when a window docks or leaves the hub. Never on a timer: a frame's scale
+-- changes only through S.ApplyScale. The boxes of every copy of this file are one list
+-- (GulliHUD.hairBoxes), so the copy that changes a scale snaps them all, hidden ones too.
+local function hairBoxes()
+    local H = hudState()
+    local b = H.hairBoxes
+    if type(b) ~= "table" then
+        b = setmetatable({}, { __mode = "k" })
+        H.hairBoxes = b
+    end
+    return b
+end
 local function snapBox(f, force)
     local list = rawget(f, "hair")
-    if not list or not f.GetEffectiveScale then return end
+    if type(list) ~= "table" or not f.GetEffectiveScale then return end
     local k = tonumber((f:GetEffectiveScale()))
     if not k or k <= 0 or (not force and rawget(f, "hairScale") == k) then return end
     rawset(f, "hairScale", k)
@@ -389,12 +535,14 @@ local function snapBox(f, force)
         if ok and tonumber(v) and v > 0 then px = v end
     end
     for _, h in ipairs(list) do
-        if h[2] == "v" then h[1]:SetWidth(px) else h[1]:SetHeight(px) end
+        if type(h) == "table" and h[1] then
+            if h[2] == "v" then h[1]:SetWidth(px) else h[1]:SetHeight(px) end
+        end
     end
 end
 function S.SnapLines()
-    for f in pairs(boxes) do
-        if not f.IsVisible or f:IsVisible() then snapBox(f) end
+    for f in pairs(hairBoxes()) do
+        if type(f) == "table" then snapBox(f) end
     end
 end
 local function hairline(f, t, dir)
@@ -402,21 +550,19 @@ local function hairline(f, t, dir)
     if not list then
         list = {}
         rawset(f, "hair", list)
-        boxes[f] = true
+        hairBoxes()[f] = true
     end
     list[#list + 1] = { t, dir }
     if dir == "v" then t:SetWidth(1) else t:SetHeight(1) end
 end
-do
+-- One copy listens for every copy (the list is shared).
+if not hudState().hairEvent then
     local ok, ev = pcall(CreateFrame, "Frame")
-    if ok and ev and ev.SetScript and PixelUtil then
-        local wait = 0
-        ev:SetScript("OnUpdate", function(_, dt)
-            wait = wait - (tonumber(dt) or 0)
-            if wait > 0 then return end
-            wait = 0.25
-            S.SnapLines()
-        end)
+    if ok and ev and ev.RegisterEvent then
+        GulliHUD.hairEvent = true
+        pcall(ev.RegisterEvent, ev, "UI_SCALE_CHANGED")
+        pcall(ev.RegisterEvent, ev, "DISPLAY_SIZE_CHANGED")
+        ev:SetScript("OnEvent", function() S.SnapLines() end)
     end
 end
 
@@ -1607,6 +1753,361 @@ function S.SwitchLabel(parent, label, get, set, width)
     return s
 end
 
+-- Compact settings --------------------------------------------------------------------------
+-- Settings are small so that many fit on one screen (owner's request of 2026-12-02); what the
+-- player works with stays large. A setting is a cell 28 high: a small icon, its name on one
+-- line and its control at the right (a small switch, a drop-down value, or any control given).
+-- What the setting does is the cell's tooltip, never a line under it. S.SettingGrid lays cells
+-- out in columns; a cell too long for a column in some language takes the whole row (and the
+-- next short cell fills the row before it, so no hole is left).
+S.CELL_H, S.HEAD_H = 28, 24
+
+-- The same pill as S.Switch, lower. Its button is higher and wider than the pill, for a finger.
+function S.MiniSwitch(parent)
+    local s = CreateFrame("Button", nil, parent)
+    s:SetSize(40, 28)
+    local track = CreateFrame("Frame", nil, s)
+    track:SetSize(30, 16)
+    track:SetPoint("CENTER")
+    S.Box(track, S.OFF, S.CLEAR, 8)
+    s.track = track
+    s.knob = track:CreateTexture(nil, "ARTWORK", nil, 1)
+    s.knob:SetTexture(S.ROUND)
+    s.knob:SetSize(12, 12)
+    function s:SetChecked(on)
+        self.on = on and true or false
+        self.knob:ClearAllPoints()
+        if self.on then
+            self.knob:SetPoint("RIGHT", -2, 0)
+            self.knob:SetVertexColor(1, 1, 1, 1)
+            S.Fill(self.track, S.FILL)
+            S.SetBorder(self.track, S.FILL_EDGE)
+        else
+            self.knob:SetPoint("LEFT", 2, 0)
+            self.knob:SetVertexColor(S.OFF_KNOB[1], S.OFF_KNOB[2], S.OFF_KNOB[3], 1)
+            S.Fill(self.track, S.OFF)
+            S.SetBorder(self.track, S.CLEAR)
+        end
+    end
+    function s:GetChecked() return self.on end
+    S.FollowEnabled(s, function(self, on) self:SetAlpha(on and 1 or 0.4) end)
+    s:SetChecked(false)
+    return s
+end
+
+-- A list of values to pick one from, under (or over) the control that opened it. items:
+-- { text, icon, on, pick }; a second click on the same owner closes it. One menu for every cell.
+function S.PickMenu(owner, items, width)
+    local m = S.pickMenu
+    if m and m:IsShown() and m.owner == owner then m:Hide(); return end
+    if not m then
+        m = CreateFrame("Frame", nil, UIParent)
+        m:SetFrameStrata("TOOLTIP")
+        S.Box(m, S.SOLID, S.EDGE, S.R_MD)
+        m.catch = CreateFrame("Button", nil, UIParent)
+        m.catch:SetFrameStrata("TOOLTIP")
+        m.catch:SetAllPoints(UIParent)
+        m.catch:SetScript("OnClick", function() m:Hide() end)
+        m.catch:Hide()
+        m:SetScript("OnHide", function(self) self.catch:Hide() end)
+        m.rows = {}
+        S.pickMenu = m
+    end
+    m.owner = owner
+    if not rawget(owner, "gulliMenuHook") then
+        rawset(owner, "gulliMenuHook", true)
+        owner:HookScript("OnHide", function(self) if m.owner == self then m:Hide() end end)
+    end
+    local a, b = owner:GetEffectiveScale(), UIParent:GetEffectiveScale()
+    if type(a) == "number" and type(b) == "number" and b > 0 then S.ApplyScale(m, a / b) end
+    m.catch:SetFrameLevel(1)
+    m:SetFrameLevel(10)
+    local w, withIcon = width or 120, false
+    for _, it in ipairs(items) do if it.icon then withIcon = true end end
+    for i, it in ipairs(items) do
+        local r = m.rows[i]
+        if not r then
+            r = S.Button(m, w, 26)
+            r.kind = "ghost"
+            r.dot = r:CreateTexture(nil, "OVERLAY")
+            r.dot:SetTexture(S.ROUND)
+            r.dot:SetSize(7, 7)
+            r.dot:SetPoint("LEFT", 9, 0)
+            r.pic = S.IconBox(r, 18)
+            r.pic:SetPoint("LEFT", 22, 0)
+            r.text:SetJustifyH("LEFT")
+            m.rows[i] = r
+        end
+        r.textPad = withIcon and 46 or 22
+        r:SetText(it.text)
+        r.pic:SetShown(it.icon ~= nil)
+        if it.icon then r.pic:SetIcon(it.icon) end
+        w = math.max(w, r.textPad + (tonumber((r.text:GetStringWidth())) or 0) + 14)
+        local c = it.on and S.Accent() or S.TEXT
+        r.text:SetTextColor(c[1], c[2], c[3], 1)
+        local d = it.on and S.Accent() or S.MUTED
+        r.dot:SetVertexColor(d[1], d[2], d[3], it.on and 1 or 0.35)
+        r:SetScript("OnClick", function()
+            m:Hide()
+            it.pick()
+        end)
+        r:Show()
+    end
+    for i = 1, #items do
+        local r = m.rows[i]
+        r:SetWidth(w - 6)
+        r:ClearAllPoints()
+        r:SetPoint("TOPLEFT", 3, -3 - (i - 1) * 26)
+        paint(r)
+    end
+    for i = #items + 1, #m.rows do m.rows[i]:Hide() end
+    local h = #items * 26 + 6
+    m:SetSize(w, h)
+    m:ClearAllPoints()
+    -- under the owner, or over it when the screen ends there
+    local bottom = owner.GetBottom and tonumber((owner:GetBottom()))
+    if bottom and bottom < h + 8 then m:SetPoint("BOTTOMRIGHT", owner, "TOPRIGHT", 0, 3)
+    else m:SetPoint("TOPRIGHT", owner, "BOTTOMRIGHT", 0, -3) end
+    m.catch:Show()
+    m:Show()
+    return m
+end
+
+-- One setting as a cell. o: label, tip (what it does, for the tooltip), icon (a path, or a
+-- function of the value that gives one or nil), when() (false dims it: it depends on another
+-- setting), onChange(), and one kind of control:
+--   get(), set(v)                      a small switch (extra: a small control at its left);
+--   values, text(v), get(), set(v)     a drop-down value (valueIcon(v) gives its menu icons);
+--   control (a frame)                  any other control (a key button, a stepper).
+-- cell.need is the width its texts need; cell:Refresh() shows the value again.
+function S.SettingCell(parent, o)
+    local c = CreateFrame("Button", nil, parent)
+    c:SetHeight(S.CELL_H)
+    S.Box(c, S.CLEAR, S.CLEAR, S.R_MD)
+    c.opt = o
+    local left = 4
+    if o.icon then
+        c.icon = S.IconBox(c, 18)
+        c.icon:SetPoint("LEFT", 4, 0)
+        left = 28
+    end
+    c.text = S.Text(c, 12)
+    c.text:SetJustifyH("LEFT")
+    c.text:SetWordWrap(false)
+    c.text:SetPoint("LEFT", left, 0)
+    c.text:SetText(o.label)
+    local controlW
+    if o.control then
+        c.control = o.control
+        o.control:SetParent(c)
+        o.control:ClearAllPoints()
+        o.control:SetPoint("RIGHT", -2, 0)
+        controlW = (tonumber((o.control:GetWidth())) or 0) + 2
+        c.text:SetPoint("RIGHT", o.control, "LEFT", -6, 0)
+    elseif o.values then
+        c.arrow = CreateFrame("Frame", nil, c)
+        c.arrow:SetSize(9, 5)
+        c.arrow:SetPoint("RIGHT", -7, -1)
+        local m = S.MUTED
+        for i, w in ipairs({ 9, 7, 5, 3, 1 }) do
+            local t = c.arrow:CreateTexture(nil, "OVERLAY")
+            t:SetTexture("Interface\\Buttons\\WHITE8x8")
+            t:SetVertexColor(m[1], m[2], m[3], 1)
+            t:SetSize(w, 1)
+            t:SetPoint("TOP", 0, 1 - i)
+        end
+        c.value = S.Text(c, 12, S.Accent())
+        c.value:SetJustifyH("RIGHT")
+        c.value:SetWordWrap(false)
+        c.value:SetPoint("RIGHT", c.arrow, "LEFT", -5, 0)
+        local widest = 0
+        for _, v in ipairs(o.values) do
+            c.value:SetText(o.text(v))
+            widest = math.max(widest, tonumber((c.value:GetStringWidth())) or 0)
+        end
+        controlW = widest + 5 + 9 + 7
+        c.text:SetPoint("RIGHT", c.value, "LEFT", -6, 0)
+    else
+        c.switch = S.MiniSwitch(c)
+        c.switch:SetPoint("RIGHT", 3, 0)
+        controlW = 37
+        if o.extra then
+            -- a small control that belongs to the switch (a limit), at its left
+            o.extra:SetParent(c)
+            o.extra:ClearAllPoints()
+            o.extra:SetPoint("RIGHT", c.switch, "LEFT", -2, 0)
+            controlW = controlW + (tonumber((o.extra:GetWidth())) or 0) + 4
+            c.text:SetPoint("RIGHT", o.extra, "LEFT", -4, 0)
+        else
+            c.text:SetPoint("RIGHT", c.switch, "LEFT", -2, 0)
+        end
+    end
+    c.need = left + (tonumber((c.text:GetStringWidth())) or 0) + 8 + controlW
+
+    -- the parts this kind of cell has (plain locals: a fake frame answers any field)
+    local sw, val, ctl, pic = rawget(c, "switch"), rawget(c, "value"), rawget(c, "control"), rawget(c, "icon")
+    function c:Refresh()
+        local on = not o.when or o.when() and true or false
+        self.off = not on
+        self:SetEnabled(on)
+        if sw then sw:SetEnabled(on) end
+        if ctl and ctl.SetEnabled then ctl:SetEnabled(on) end
+        self:SetAlpha(on and 1 or 0.4)
+        local v = o.get and o.get()
+        if sw then sw:SetChecked(v == true) end
+        if val then val:SetText(o.text(v)) end
+        if ctl and ctl.Refresh then ctl:Refresh() end
+        if pic then
+            local path = o.icon
+            if type(path) == "function" then path = path(v) end
+            pic:SetShown(path ~= nil)
+            if path then pic:SetIcon(path) end
+        end
+    end
+    local function changed()
+        c:Refresh()
+        if o.onChange then o.onChange() end
+    end
+    local function click()
+        if rawget(c, "off") then return end
+        if sw then
+            o.set(not (o.get() == true))
+            changed()
+        elseif val then
+            if GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end
+            local cur, items = o.get(), {}
+            for i, v in ipairs(o.values) do
+                items[i] = { text = o.text(v), icon = o.valueIcon and o.valueIcon(v) or nil, on = v == cur,
+                             pick = function() o.set(v); changed() end }
+            end
+            S.PickMenu(c, items, math.min(c:GetWidth(), 220))
+        end
+    end
+    local function enter()
+        S.Fill(c, S.HOVER)
+        if not (GameTooltip and GameTooltip.SetOwner) then return end
+        GameTooltip:SetOwner(c, "ANCHOR_TOP")
+        GameTooltip:AddLine(o.label, 1, 1, 1, true)
+        if val then
+            local a = S.Accent()
+            GameTooltip:AddLine(o.text(o.get()), a[1], a[2], a[3], true)
+        end
+        if o.tip and o.tip ~= "" then GameTooltip:AddLine(o.tip, S.MUTED[1], S.MUTED[2], S.MUTED[3], true) end
+        GameTooltip:Show()
+    end
+    local function leave()
+        S.Fill(c, S.CLEAR)
+        if GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end
+    end
+    c:SetScript("OnClick", click)
+    c:SetScript("OnEnter", enter)
+    c:SetScript("OnLeave", leave)
+    if sw then
+        sw:SetScript("OnClick", click)
+        sw:SetScript("OnEnter", enter)
+        sw:SetScript("OnLeave", leave)
+    end
+    c:SetScript("OnShow", function(self) self:Refresh() end)
+    c:Refresh()
+    return c
+end
+
+-- Settings cells in columns (2 by default) across `width`. A cell whose texts do not fit a
+-- column takes a whole row, so no language cuts a name. An entry { head = text } starts a
+-- section with that label. Returns the grid and its height;
+-- grid.cells has the cells in order and grid:Refresh() shows every value again.
+function S.SettingGrid(parent, width, opts, cols)
+    cols = cols or 2
+    local g = CreateFrame("Frame", nil, parent)
+    g.cells = {}
+    local gap = S.GAP
+    local cw = math.floor((width - (cols - 1) * gap) / cols)
+    local row, col = 0, 0
+    local held = {} -- whole-row cells that wait for the row before them to fill up
+    local place
+    local function flush()
+        for _, c in ipairs(held) do place(c, true) end
+        held = {}
+    end
+    local y, heads = 0, 0 -- the room the section heads took
+    place = function(c, wide)
+        c:SetPoint("TOPLEFT", col * (cw + gap), -(y + row * S.CELL_H))
+        c:SetWidth(wide and width or cw)
+        if wide then row = row + 1
+        else
+            col = col + 1
+            if col == cols then row, col = row + 1, 0 end
+        end
+    end
+    local function endRow()
+        if col > 0 then row, col = row + 1, 0 end
+        flush()
+    end
+    for _, o in ipairs(opts) do
+        if o.head then
+            -- a section: a dim gold label, a hairline over every one but the first
+            endRow()
+            local top = y + row * S.CELL_H
+            if heads > 0 then
+                local line = S.Divider(g, S.LINE)
+                line:SetPoint("TOPLEFT", 0, -(top + 6))
+                line:SetPoint("TOPRIGHT", g, "TOPLEFT", width, -(top + 6))
+                y = y + 12
+            end
+            local t = S.Text(g, 12, S.GOLD_DIM, nil, "bold")
+            t:SetPoint("TOPLEFT", 4, -(y + row * S.CELL_H + 4))
+            t:SetWordWrap(false)
+            t:SetText(S.Upper(o.head))
+            y, heads = y + S.HEAD_H, heads + 1
+        else
+            local c = S.SettingCell(g, o)
+            c.wide = (o.wide or c.need > cw) and true or false
+            g.cells[#g.cells + 1] = c
+            -- a whole-row cell never leaves a hole: the next short cell fills the row first
+            if c.wide and col > 0 then held[#held + 1] = c
+            else
+                place(c, c.wide)
+                if col == 0 then flush() end
+            end
+        end
+    end
+    endRow()
+    g.height = y + row * S.CELL_H
+    g:SetSize(width, math.max(1, g.height))
+    function g:Refresh() for _, c in ipairs(self.cells) do c:Refresh() end end
+    return g, g.height
+end
+
+-- A card of compact settings from the rows an S.SettingsCard took, section by section.
+-- sections: { { title, rows, hint }, ... }; a row is { label, desc, get, set, icon =, control =,
+-- extra =, values =, text =, short =, when =, wide = }: `short` is the name the cell shows (the label then leads its
+-- tooltip), `desc` the tooltip's text. Returns the card, its height and the grid.
+function S.CompactCard(parent, width, sections, cols)
+    local opts = {}
+    for _, sec in ipairs(sections) do
+        if sec[1] then opts[#opts + 1] = { head = sec[1] } end
+        for _, r in ipairs(sec[2]) do
+            local short = r.short
+            if short == "" or short == r[1] then short = nil end
+            local tip = r[2]
+            if short then tip = tip and tip ~= "" and (r[1] .. "\n" .. tip) or r[1] end
+            local hint = sec[3]
+            if hint and hint ~= "" then tip = tip and (tip .. "\n" .. hint) or hint end
+            opts[#opts + 1] = { label = short or r[1], tip = tip, icon = r.icon, when = r.when, wide = r.wide,
+                                extra = r.extra,
+                                control = r.control, get = not r.control and r[3] or nil,
+                                set = not r.control and r[4] or nil, values = r.values, text = r.text,
+                                valueIcon = r.valueIcon, onChange = r.onChange }
+            if r.values then opts[#opts].get, opts[#opts].set, opts[#opts].control = r[3], r[4], nil end
+        end
+    end
+    local card = S.Card(parent)
+    local grid, h = S.SettingGrid(card.body, width - 2 * S.INSET, opts, cols)
+    grid:SetPoint("TOPLEFT")
+    card.grid = grid
+    return card, card:Fit(h), grid
+end
+
 -- Showing state ------------------------------------------------------------------------------
 
 -- A message in the middle of an empty area: a title and a grey line under it.
@@ -1932,12 +2433,42 @@ function S.IconBox(parent, size, path)
     S.RoundMask(b, b.tex)
     -- Gulli Hearth has no glow; a state colour (c) shows on the ring instead.
     function b:SetGlow(c)
+        if not c and self.rim then return S.PaintRim(self.ring) end
         c = c or S.GLOW
         self.ring:SetVertexColor(c[1], c[2], c[3], 1)
     end
-    function b:SetIcon(p) self.tex:SetTexture(p or "Interface\\Icons\\INV_Misc_QuestionMark") end
+    -- A Gulli module's own icon sits in the gold rim, like the minimap buttons.
+    function b:SetRim(on)
+        on = on and true or false
+        if self.rim == on then return end
+        self.rim = on
+        local inset = on and 4 or 2
+        self.bg:SetSize(size - (on and 3 or 2), size - (on and 3 or 2))
+        self.tex:SetSize(size - inset, size - inset)
+        if on then S.PaintRim(self.ring) else self.ring:SetVertexColor(g[1], g[2], g[3], 1) end
+    end
+    function b:SetIcon(p)
+        self.tex:SetTexture(p or "Interface\\Icons\\INV_Misc_QuestionMark")
+        self:SetRim(S.IsModuleIcon(p))
+    end
     b:SetIcon(path)
     return b
+end
+
+-- The gold rim of a module icon: light on top, dark below, like the game's minimap buttons.
+S.RIM_HI = { 1, 0.886, 0.541, 1 }
+S.RIM_LO = { 0.478, 0.373, 0.102, 1 }
+function S.IsModuleIcon(p)
+    return type(p) == "string" and p:find("Gulli%-[%w]+\\icon$") ~= nil
+end
+function S.PaintRim(t)
+    local hi, lo = S.RIM_HI, S.RIM_LO
+    t:SetVertexColor(1, 1, 1, 1)
+    if t.SetGradient and CreateColor and pcall(t.SetGradient, t, "VERTICAL",
+            CreateColor(lo[1], lo[2], lo[3], 1), CreateColor(hi[1], hi[2], hi[3], 1)) then
+        return
+    end
+    t:SetVertexColor(S.GOLD_DIM[1], S.GOLD_DIM[2], S.GOLD_DIM[3], 1)
 end
 
 -- An item in a game icon frame, with a stack count in the corner and the border in the
@@ -2168,7 +2699,7 @@ function S.LimitMenu(stepper, items)
     end
     m.owner = stepper
     local a, b = stepper:GetEffectiveScale(), UIParent:GetEffectiveScale()
-    if type(a) == "number" and type(b) == "number" and b > 0 then m:SetScale(a / b) end
+    if type(a) == "number" and type(b) == "number" and b > 0 then S.ApplyScale(m, a / b) end
     m.catch:SetFrameLevel(1)
     m:SetFrameLevel(10)
     local w = stepper:GetWidth()
@@ -2426,6 +2957,7 @@ local function dock(f, host, opts)
     end
     f:Show()
     refitHeader(f)
+    S.SnapLines()
 end
 
 -- Takes a window out of the hub again: back to its own size in the middle of the screen. It
@@ -2456,6 +2988,7 @@ local function undock(f)
     end
     if f.back then f.back:Hide() end
     f.close:Show()
+    S.SnapLines()
     f.iconBox:ClearAllPoints()
     f.iconBox:SetPoint("LEFT", 14, 0)
     local first = rawget(f.close, "dockNext")
@@ -3092,21 +3625,22 @@ function S.ToastFrame(name, parent)
 end
 
 -- Notices of every Gulli addon share one stack at the top of the screen, so they never cover
--- each other. Each copy of this file uses the same global list.
+-- each other. Each copy of this file uses the same global list; the newest skin version lays
+-- it out (GulliHUD.restack), older copies only add their cards.
 local function stack()
-    GulliHUD = GulliHUD or {}
-    GulliHUD.toasts = GulliHUD.toasts or {}
-    return GulliHUD
+    local H = hudState()
+    if type(H.toasts) ~= "table" then H.toasts = {} end
+    return H
 end
 
 local function restack()
     local H = stack()
     -- The hub's Unlock mode can move the stack (GulliHUD.toastAt, from S.ToastPlace).
-    local at = H.toastAt
+    local at = type(H.toastAt) == "table" and H.toastAt or nil
     local x0, y = tonumber(at and at[1]) or 0, tonumber(at and at[2]) or -150
     local keep = {}
     for _, t in ipairs(H.toasts) do
-        if t:IsShown() then
+        if type(t) == "table" and t.IsShown and t:IsShown() then
             keep[#keep + 1] = t
             -- y counts in screen units; each card has its own scale.
             local k = tonumber((t:GetScale())) or 1
@@ -3123,7 +3657,17 @@ local function restack()
     end
     H.toasts = keep
 end
-S.RestackToasts = restack
+do
+    local H = stack()
+    if type(H.restack) ~= "function" or (tonumber(H.restackV) or -1) <= SKIN_V then
+        H.restack, H.restackV = restack, SKIN_V
+    end
+end
+local function relayToasts()
+    local H = stack()
+    if type(H.restack) == "function" then H.restack() else restack() end
+end
+S.RestackToasts = relayToasts
 
 -- Shows a notice in the shared stack; the same key replaces its card. Returns the card.
 -- o as in ToastFrame:Set, plus key.
@@ -3135,8 +3679,8 @@ function S.Toast(o)
     if not t then
         t = S.ToastFrame(nil, UIParent)
         H.byKey[key] = t
-        t.restack = restack
-        t:HookScript("OnHide", function() restack() end)
+        t.restack = relayToasts
+        t:HookScript("OnHide", function() relayToasts() end)
     end
     local onClose = o.onClose
     local fresh = not t:IsShown()
@@ -3147,7 +3691,7 @@ function S.Toast(o)
     local found = false
     for _, x in ipairs(H.toasts) do if x == t then found = true end end
     if not found then table.insert(H.toasts, 1, t) end
-    restack()
+    relayToasts()
     -- A new card comes down into its place.
     if fresh then S.MotionIn(t, -14, S.SLOW) end
     return t
@@ -3157,12 +3701,14 @@ end
 
 -- Every placeable frame of every Gulli addon goes into one list that all copies of this file
 -- share, so the hub's Unlock mode can select, nudge, snap and put back any of them.
+-- Movers made by an older copy have the same fields; each one is read with a check.
 local function hud()
-    GulliHUD = GulliHUD or {}
-    GulliHUD.movers = GulliHUD.movers or {}
-    GulliHUD.touched = GulliHUD.touched or {}
-    return GulliHUD
+    local H = hudState()
+    if type(H.movers) ~= "table" then H.movers = {} end
+    if type(H.touched) ~= "table" then H.touched = {} end
+    return H
 end
+local function isMover(m) return type(m) == "table" and type(m.frame) == "table" and m.SetSelected ~= nil end
 
 -- f's scale against UIParent's: the offsets of f's points count in f's own units.
 local function ratio(f)
@@ -3330,7 +3876,7 @@ end
 function S.SelectMover(m)
     local H = hud()
     for _, x in ipairs(H.movers) do
-        if x ~= m and x.selected then x:SetSelected(false) end
+        if x ~= m and isMover(x) and x.selected then x:SetSelected(false) end
     end
     if m then m:SetSelected(true) end
     H.selected = m
@@ -3358,8 +3904,11 @@ end
 function S.MoversRestore()
     local H = hud()
     for m, at in pairs(H.touched) do
-        setPoint(m.frame, at)
-        if m.opts.save then m.opts.save(at[1], at[3], at[4], at[5]) end
+        if isMover(m) and type(at) == "table" then
+            setPoint(m.frame, at)
+            local save = type(m.opts) == "table" and m.opts.save
+            if type(save) == "function" then save(at[1], at[3], at[4], at[5]) end
+        end
     end
     H.touched = {}
     S.SelectMover(nil)
@@ -3389,7 +3938,7 @@ end
 S.TIP_GROUPS = { "state", "quest", "stock", "price", "craft", "source", "note", "id" }
 -- The modules in the order their lines stand inside a group; any other comes after, by name.
 S.TIP_ORDER = { "Tooltip", "QuestCleaner", "Junk", "PartyQuests", "CraftProfit", "CraftsmansWrit", "Attune" }
-local TIP_V = 1
+local TIP_V = 2
 local TIP_RULE, TIP_RULE_FAINT = { 1, 0.82, 0, 0.34 }, { 1, 0.925, 0.784, 0.13 }
 -- An empty picture as wide as an icon (a clear corner of a game texture), for lines under one.
 local TIP_BLANK = "|TInterface\\RaidFrame\\ReadyCheck-Ready:0:0:0:0:64:64:0:2:0:2|t "
@@ -3427,35 +3976,76 @@ end
 -- color, rcolor, icon, sub, tag, unless, wrap }: `sub` stands under the line with the icon (and
 -- shows its own icon only when it leads its group), and a line with `unless` is left out when
 -- another line carries that `tag` (it would repeat it).
-function S.TipCollect(kind, ...)
-    local T = tipState()
+-- The providers of a kind in their order, sorted when one is added (S.TipProvider, or an older
+-- copy of the skin writing T.fns itself: the table tells), never on a show. Kept per copy, since
+-- each copy has its own S.TIP_ORDER.
+local tipSorted = setmetatable({}, { __mode = "k" })
+local function tipWatch(T, kind)
+    local fns = T.fns[kind]
+    if type(fns) ~= "table" then return nil end
+    if not getmetatable(fns) then
+        setmetatable(fns, { __newindex = function(t, k, v)
+            rawset(t, k, v)
+            T.gen = (tonumber(T.gen) or 0) + 1
+        end })
+    end
+    return fns
+end
+local function tipOrder(T, kind)
+    local fns = tipWatch(T, kind)
+    if not fns then return nil end
+    local mine = tipSorted[T]
+    if not mine then mine = {}; tipSorted[T] = mine end
+    local gen = tonumber(T.gen) or 0
+    local c = mine[kind]
+    if c and c.gen == gen and c.fns == fns then return c.keys end
     local keys = {}
-    for k in pairs(T.fns[kind] or {}) do keys[#keys + 1] = k end
+    for k in pairs(fns) do keys[#keys + 1] = k end
     local rank = {}
     for i, k in ipairs(S.TIP_ORDER) do rank[k] = i end
-    table.sort(keys, function(a, b)
-        local x, y = rank[a] or 99, rank[b] or 99
-        if x ~= y then return x < y end
-        return a < b
+    table.sort(keys, function(x, y)
+        local i, j = rank[x] or 99, rank[y] or 99
+        if i ~= j then return i < j end
+        return tostring(x) < tostring(y)
     end)
-    local all, tags = {}, {}
+    mine[kind] = { gen = gen, fns = fns, keys = keys }
+    return keys
+end
+-- Buffers for one show, emptied each time: a tooltip comes up many times a second over bags.
+local tipAll, tipTags = {}, {}
+function S.TipCollect(kind, ...)
+    local T = tipState()
+    local keys = tipOrder(T, kind)
+    local out = {}
+    if not keys then return out end
+    local fns = T.fns[kind]
+    local all, tags = tipAll, tipTags
+    for i = #all, 1, -1 do all[i] = nil end
+    for k in pairs(tags) do tags[k] = nil end
     for _, k in ipairs(keys) do
-        local ok, lines = pcall(T.fns[kind][k], ...)
-        if ok then
-            for _, l in ipairs(type(lines) == "table" and lines or {}) do
-                all[#all + 1] = l
-                if l.tag then tags[l.tag] = true end
+        local fn = fns[k]
+        if fn then
+            local ok, lines = pcall(fn, ...)
+            if ok then
+                if type(lines) == "table" then
+                    for _, l in ipairs(lines) do
+                        if type(l) == "table" then
+                            all[#all + 1] = l
+                            if l.tag then tags[l.tag] = true end
+                        end
+                    end
+                end
+            elseif geterrorhandler then
+                geterrorhandler()(lines)
             end
-        elseif geterrorhandler then
-            geterrorhandler()(lines)
         end
     end
-    local out = {}
     for _, g in ipairs(S.TIP_GROUPS) do
         for _, l in ipairs(all) do
             if (l.group or "note") == g and not (l.unless and tags[l.unless]) then out[#out + 1] = l end
         end
     end
+    for i = #all, 1, -1 do all[i] = nil end
     return out
 end
 
@@ -3580,7 +4170,9 @@ end
 function S.TipProvider(kind, key, fn)
     local T = tipState()
     T.fns[kind] = T.fns[kind] or {}
+    tipWatch(T, kind)
     T.fns[kind][key] = fn
+    T.gen = (tonumber(T.gen) or 0) + 1
     -- The newest copy of the skin draws for every module.
     if (T.v or 0) < TIP_V then T.v, T.run = TIP_V, tipRun end
     tipHook(T)
@@ -4000,11 +4592,11 @@ end
 -- minimap, tip() -> { { title = text } or { text = text } } and dense(on) around the tooltip.
 
 -- How far from the minimap's centre a button of ring 1, 2, ... sits.
-S.MAP_RING = 36
+S.MAP_RING = 30
 
 function S.MapRadius(ring)
     local w = Minimap and Minimap.GetWidth and Minimap:GetWidth() or 140
-    return (w or 140) / 2 + 6 + ((ring or 1) - 1) * S.MAP_RING
+    return (w or 140) / 2 + 5 + ((ring or 1) - 1) * S.MAP_RING
 end
 
 function S.MapSquare()
@@ -4024,7 +4616,7 @@ end
 
 -- Two buttons side by side on this ring are this many degrees apart.
 function S.MapStep(ring)
-    return math.ceil(math.deg(34 / S.MapRadius(ring)))
+    return math.ceil(math.deg((S.MAP_BUTTON + 2) / S.MapRadius(ring)))
 end
 
 local function mapCursorAngle()
@@ -4035,15 +4627,27 @@ local function mapCursorAngle()
     return math.floor(math.deg(math.atan2(py / scale - cy, px / scale - cx)) % 360 + 0.5)
 end
 
+-- About the size of the usual minimap buttons of other addons (a 31 unit frame round an
+-- icon of about 20), so ours never stand out bigger beside them.
+S.MAP_BUTTON = 26
+
 function S.MapButton(o)
+    local z = S.MAP_BUTTON
     local b = CreateFrame("Button", o.name, Minimap)
-    b:SetSize(32, 32)
+    b:SetSize(z, z)
     b:SetFrameStrata("MEDIUM")
     b:SetFrameLevel((Minimap:GetFrameLevel() or 1) + 8)
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     b:RegisterForDrag("LeftButton")
+    -- The gold rim, then a dark edge, then the icon cut round.
+    b.rim = S.Circle(b, z, S.GOLD_DIM, "BACKGROUND", 1)
+    b.rim:SetPoint("CENTER")
+    S.PaintRim(b.rim)
+    b.edge = S.Circle(b, z - 3, S.INPUT, "BACKGROUND", 2)
+    b.edge:SetPoint("CENTER")
     local icon = b:CreateTexture(nil, "ARTWORK")
-    icon:SetAllPoints()
+    local function rest() icon:ClearAllPoints(); icon:SetPoint("CENTER"); icon:SetSize(z - 5, z - 5) end
+    rest()
     icon:SetTexture(o.icon)
     -- The icon is square with dark corners: a round mask fits it to the minimap.
     if not S.RoundMask(b, icon) and icon.SetMask then icon:SetMask("Interface\\CharacterFrame\\TempPortraitAlphaMask") end
@@ -4052,8 +4656,8 @@ function S.MapButton(o)
     glow:SetAllPoints()
     glow:SetTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
     glow:SetBlendMode("ADD")
-    b:SetScript("OnMouseDown", function() icon:SetPoint("TOPLEFT", 1, -1); icon:SetPoint("BOTTOMRIGHT", -1, 1) end)
-    b:SetScript("OnMouseUp", function() icon:SetAllPoints() end)
+    b:SetScript("OnMouseDown", function() icon:SetSize(z - 7, z - 7) end)
+    b:SetScript("OnMouseUp", rest)
     b:SetScript("OnClick", o.click)
     local function follow()
         local a = mapCursorAngle()
@@ -4067,7 +4671,7 @@ function S.MapButton(o)
     b:SetScript("OnDragStop", function(self)
         self.dragging = nil
         self:SetScript("OnUpdate", nil)
-        icon:SetAllPoints()
+        rest()
     end)
     b:SetScript("OnEnter", function(self)
         if self.dragging or not o.tip then return end
@@ -4111,8 +4715,8 @@ function S.AloneAngle(used, ring)
         local a = (200 - i * step) % 360
         local free = true
         for _, u in ipairs(used) do
-            if (u.ring or 1) == ring then
-                local d = math.abs(a - u.angle) % 360
+            if type(u) == "table" and tonumber(u.angle) and (tonumber(u.ring) or 1) == ring then
+                local d = math.abs(a - tonumber(u.angle)) % 360
                 if math.min(d, 360 - d) < step - 0.5 then free = false end
             end
         end
@@ -4124,8 +4728,8 @@ end
 
 function S.AloneButton(info)
     if not info or type(info.open) ~= "function" or not rawget(_G, "Minimap") then return nil end
-    GulliHUD = GulliHUD or {}
-    GulliHUD.alone = GulliHUD.alone or {}
+    local H = hudState()
+    if type(H.alone) ~= "table" then H.alone = {} end
     local db = aloneDB() or {}
     local used = {}
     for _, u in pairs(GulliHUD.alone) do used[#used + 1] = u end
@@ -4147,12 +4751,21 @@ function S.AloneButton(info)
     b = S.MapButton({
         name = "Gulli" .. tostring(addon):gsub("^Gulli%-", "") .. "MinimapButton",
         icon = info.icon or "Interface\\Icons\\INV_Misc_QuestionMark",
-        click = function() info.open() end,
+        click = function(_, mouse)
+            if mouse == "RightButton" and type(info.alt) == "table" and type(info.alt.run) == "function" then
+                pcall(info.alt.run)
+            else
+                info.open()
+            end
+        end,
         drag = function(a) place.angle = a; put() end,
         tip = function()
             local lines = { { title = title } }
             local ok, text = pcall(info.summary or function() end)
             if ok and type(text) == "string" and text ~= "" then lines[#lines + 1] = { text = text } end
+            if type(info.alt) == "table" and type(info.alt.text) == "string" then
+                lines[#lines + 1] = { text = S.Cap(info.alt.text) }
+            end
             return lines
         end,
     })
@@ -4399,4 +5012,588 @@ function S.NewSession(isLogin, isReload, seen, now)
     if not isLogin or isReload then return false end
     seen = tonumber(seen)
     return not seen or (now or time()) - seen > S.RELOG_KEEP
+end
+
+-- ---------- after the fight ----------
+-- The game refuses an addon's change to a secure frame (attributes, show, hide, place, size) while
+-- InCombatLockdown() is true. S.AfterCombat(key, fn) runs fn at once out of combat, else once the
+-- fight ends; a second call with the same key in the same fight replaces the first, so only the
+-- last wish counts. Each runs in a pcall, so one broken action never stops the others.
+local combatWait, combatOrder, combatFrame = {}, {}, nil
+
+function S.InCombat()
+    return InCombatLockdown and InCombatLockdown() and true or false
+end
+
+local function flushCombat()
+    if S.InCombat() then return end
+    if combatFrame then combatFrame:UnregisterEvent("PLAYER_REGEN_ENABLED") end
+    local order, wait = combatOrder, combatWait
+    combatOrder, combatWait = {}, {}
+    for _, key in ipairs(order) do
+        local fn = wait[key]
+        if fn then
+            local ok, err = pcall(fn)
+            if not ok and geterrorhandler then geterrorhandler()(err) end
+        end
+    end
+end
+
+function S.AfterCombat(key, fn)
+    if not S.InCombat() then
+        combatWait[key] = nil
+        fn()
+        return true
+    end
+    if not combatWait[key] then combatOrder[#combatOrder + 1] = key end
+    combatWait[key] = fn
+    if not combatFrame then
+        combatFrame = CreateFrame("Frame")
+        combatFrame:SetScript("OnEvent", flushCombat)
+    end
+    combatFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
+    return false
+end
+
+-- Whether an action waits for the fight to end, and dropping it.
+function S.CombatWaits(key) return combatWait[key] ~= nil end
+function S.CombatCancel(key) combatWait[key] = nil end
+
+-- ---------- addon messages ----------
+-- Anyone can whisper an addon message, so a module reads one only through S.CommAccept: a plain
+-- string of at most S.COMM_MAX bytes, on the group's channels from a member of the group, on
+-- GUILD only when the module asks for it, by whisper only from a member of the group (or of the
+-- guild, when the module asks for it). Every text of a message the player sees goes through
+-- S.Plain. The message formats themselves stay as they are: they are a contract between versions.
+S.COMM_MAX = 255
+
+local function hidden(v)
+    return issecretvalue and issecretvalue(v) and true or false
+end
+
+-- "Name-Realm" -> "Name"; a WoW Forever name may have a surname ("Bullet Rainy").
+local function baseName(s)
+    return (s:match("^([^%-]+)") or s)
+end
+
+local function sameName(sender, name)
+    if type(name) ~= "string" or hidden(name) or name == "" then return false end
+    name = baseName(name)
+    return sender == name or sender:sub(1, #name + 1) == name .. " " or name:sub(1, #sender + 1) == sender .. " "
+end
+
+-- Whether the sender of a message is in the player's party or raid.
+function S.InGroup(sender)
+    if type(sender) ~= "string" or hidden(sender) or not UnitExists then return false end
+    local who = baseName(sender)
+    local raid = IsInRaid and IsInRaid()
+    local n = raid and 40 or 4
+    for i = 1, n do
+        local unit = (raid and "raid" or "party") .. i
+        if UnitExists(unit) then
+            local ok, name = pcall(UnitName, unit)
+            if ok and sameName(who, name) then return true end
+        end
+    end
+    return false
+end
+
+-- Whether the sender is in the player's guild (its roster as the game has it now).
+function S.InGuild(sender)
+    if type(sender) ~= "string" or hidden(sender) then return false end
+    if not (IsInGuild and IsInGuild() and GetNumGuildMembers and GetGuildRosterInfo) then return false end
+    local who = baseName(sender)
+    for i = 1, (tonumber((GetNumGuildMembers())) or 0) do
+        local ok, name = pcall(GetGuildRosterInfo, i)
+        if ok and sameName(who, name) then return true end
+    end
+    return false
+end
+
+-- opts.guild: the module shares with its guild too (GUILD, and whispers from guild members).
+function S.CommAccept(msg, channel, sender, opts)
+    if type(msg) ~= "string" or type(sender) ~= "string" or type(channel) ~= "string" then return false end
+    if hidden(msg) or hidden(sender) or hidden(channel) or #msg > S.COMM_MAX then return false end
+    local guild = opts and opts.guild
+    if channel == "PARTY" or channel == "RAID" or channel == "INSTANCE_CHAT" then return S.InGroup(sender) end
+    if channel == "GUILD" or channel == "OFFICER" then return guild and true or false end
+    if channel == "WHISPER" then return S.InGroup(sender) or (guild and S.InGuild(sender)) or false end
+    return false
+end
+
+-- A text from someone else as plain text: no colour, link or picture codes, no line breaks, and
+-- at most `max` bytes (cut on a whole UTF-8 character).
+function S.Plain(text, max)
+    if type(text) ~= "string" or hidden(text) then return "" end
+    text = text:gsub("[%c]", " ")
+    if max and #text > max then
+        local cut = max
+        while cut > 0 do
+            local b = text:byte(cut + 1)
+            if not b or b < 0x80 or b >= 0xC0 then break end
+            cut = cut - 1
+        end
+        text = text:sub(1, cut)
+    end
+    return (text:gsub("|", "||"))
+end
+
+-- ---------- game settings (CVars) ----------
+-- A module that changes a game setting keeps the player's own value in a table of its saved
+-- variables (`store`: name -> { owner, was, set }) and gives it back with S.CVarRestore when it
+-- stops, unless the player changed the setting since. A setting the client lacks is never
+-- touched, and a change the game refuses in a fight is tried again once the fight ends.
+local function cvarApi()
+    local get = (C_CVar and C_CVar.GetCVar) or GetCVar
+    local set = (C_CVar and C_CVar.SetCVar) or SetCVar
+    return get, set
+end
+
+function S.HasCVar(name)
+    if C_CVar and C_CVar.GetCVarInfo then
+        local ok, value = pcall(C_CVar.GetCVarInfo, name)
+        return ok and value ~= nil
+    end
+    local get = cvarApi()
+    if not get then return false end
+    local ok, value = pcall(get, name)
+    return ok and value ~= nil
+end
+
+function S.GetCVar(name)
+    local get = cvarApi()
+    if not get or not S.HasCVar(name) then return nil end
+    local ok, value = pcall(get, name)
+    if ok then return value end
+end
+
+local function cvarSet(name, value)
+    local _, set = cvarApi()
+    if not set then return false end
+    local ok = pcall(set, name, value)
+    return ok and S.GetCVar(name) == value
+end
+
+-- Sets `name` to `value` for `owner`; returns true when the setting is there, and as a second
+-- value whether it changed now.
+function S.CVar(owner, name, value, store)
+    if not store or not S.HasCVar(name) then return false end
+    value = tostring(value)
+    local cur = S.GetCVar(name)
+    if not store[name] then store[name] = { owner = owner, was = cur } end
+    store[name].owner, store[name].set = owner, value
+    if cur == value then return true, false end
+    if S.InCombat() then
+        S.AfterCombat("cvar:" .. name, function()
+            local s = store[name]
+            if s and s.set == value and S.GetCVar(name) ~= value then cvarSet(name, value) end
+        end)
+        return true, false
+    end
+    return true, cvarSet(name, value)
+end
+
+-- Gives one setting back, unless the player changed it since we set it.
+function S.CVarRestoreOne(name, store)
+    local s = store and store[name]
+    if not s then return end
+    store[name] = nil
+    if s.was == nil or not S.HasCVar(name) then return end
+    local function back()
+        if s.set == nil or S.GetCVar(name) == s.set then cvarSet(name, s.was) end
+    end
+    if S.InCombat() then S.AfterCombat("cvar:" .. name, back) else back() end
+end
+
+-- Every setting `owner` changed goes back.
+function S.CVarRestore(owner, store)
+    if not store then return end
+    for name, s in pairs(store) do
+        if s.owner == owner then S.CVarRestoreOne(name, store) end
+    end
+end
+
+-- ---------- game strings ----------
+-- One reader of the game's format strings ("%s won: %s", "%2$s ... %1$s", "%d |4point:points;"),
+-- for every module: a Lua pattern of the whole line and, for each capture, the argument it stands
+-- for. Numbered arguments come back in argument order, a plural (|4..;) or choice (|1..;) is any
+-- one word. Kept by format, since the game's strings do not change in a session. With `start`
+-- only the start of a line must match, without the last full stop (the kill line, whose rested
+-- and group bonuses the game adds at its end).
+local formatCache = {}
+
+function S.FormatPattern(fmt, start)
+    if type(fmt) ~= "string" or fmt == "" or (issecretvalue and issecretvalue(fmt)) then return nil end
+    local key = start and fmt .. "\0start" or fmt
+    local hit = formatCache[key]
+    if hit then return hit[1], hit[2] end
+    local pat, order, i, n = "^", {}, 1, 0
+    while i <= #fmt do
+        local a, b, pos, prec, conv = fmt:find("^%%(%d*)%$?(%.?%d*)([sdf])", i)
+        if a then
+            n = n + 1
+            order[n] = tonumber(pos) or n
+            if conv == "s" then pat = pat .. "(.+)"
+            elseif conv == "d" then pat = pat .. "(%-?%d+)"
+            else pat = pat .. "(%-?[%d%.]+)" end
+            i = b + 1
+        elseif fmt:sub(i, i + 1) == "%%" then
+            pat, i = pat .. "%%", i + 2
+        elseif fmt:find("^|[14]", i) then
+            local close = fmt:find(";", i + 2, true)
+            if close and fmt:sub(i + 1, i + 1) == "1" then
+                local second = fmt:find(";", close + 1, true)
+                if second then close = second end
+            end
+            pat = pat .. "%S+"
+            i = (close or #fmt) + 1
+        else
+            local c = fmt:sub(i, i)
+            if c:find("[%^%$%(%)%%%.%[%]%*%+%-%?]") then c = "%" .. c end
+            pat, i = pat .. c, i + 1
+        end
+    end
+    if start then pat = (pat:gsub("%%%.$", "")) else pat = pat .. "$" end
+    formatCache[key] = { pat, order }
+    return pat, order
+end
+
+-- The arguments of a game line made from fmt, in argument order (nil when it is another line).
+-- A number stays text: the caller reads it with tonumber.
+function S.FormatMatch(fmt, text, start)
+    if type(text) ~= "string" or (issecretvalue and issecretvalue(text)) then return nil end
+    local pat, order = S.FormatPattern(fmt, start)
+    if not pat then return nil end
+    local caps = { text:match(pat) }
+    if caps[1] == nil then return nil end
+    local out, n = {}, 0
+    for k, v in ipairs(caps) do
+        local at = order[k] or k
+        out[at] = v
+        if at > n then n = at end
+    end
+    return unpack(out, 1, n)
+end
+-- ---------- the character ----------
+-- The character playing now, one rule for every module (audit A2). WoW Forever names have a
+-- surname that UnitName leaves out, two characters of one account may share a first name, and
+-- some sessions give an empty realm name. So a character is kept by its GUID, and its names and
+-- realm are fields for showing. `saved` (optional) is the module's saved table: the last realm
+-- the game gave is noted there as `realm` and stands in while the game gives none. Never "?".
+local function plainText(v)
+    return type(v) == "string" and v ~= "" and not (issecretvalue and issecretvalue(v))
+end
+
+-- The whole name, "Bullet Rainy", or nil when the game does not tell a surname.
+function S.FullName()
+    local first = UnitName and UnitName("player")
+    if NameUtil and NameUtil.GetUnmodifiedUnitFullName then
+        local ok, full = pcall(NameUtil.GetUnmodifiedUnitFullName, "player")
+        if ok and plainText(full) and full ~= first then return full end
+    end
+    local consts = Constants and Constants.CharacterNameSeparatorConsts
+    local sep = consts and consts.CHARACTERNAME_SURNAME_SEPARATOR
+    if plainText(first) and type(sep) == "string" then
+        local _, surname = UnitName("player")
+        if plainText(surname) then return first .. sep .. surname end
+    end
+end
+
+-- { id = GUID, key, name, full, realm, faction, class }. `key` is the GUID; only before the game
+-- gives one (very early at a first login) it is the whole name and realm, which S.CharMove
+-- moves to the GUID later.
+function S.Char(saved)
+    local first = UnitName and UnitName("player")
+    if not plainText(first) then first = nil end
+    local full = S.FullName() or first
+    local realm = GetRealmName and GetRealmName()
+    if plainText(realm) then
+        if type(saved) == "table" then saved.realm = realm end
+    else
+        realm = type(saved) == "table" and plainText(saved.realm) and saved.realm or nil
+    end
+    local guid = UnitGUID and UnitGUID("player")
+    if not plainText(guid) then guid = nil end
+    local class
+    if UnitClass then class = select(2, UnitClass("player")) end
+    local faction = UnitFactionGroup and UnitFactionGroup("player")
+    return {
+        id = guid, name = first, full = full, realm = realm,
+        key = guid or (full and full .. "-" .. (realm or "")) or nil,
+        class = type(class) == "string" and class or nil,
+        faction = plainText(faction) and faction or nil,
+    }
+end
+
+-- The keys an older version saved this character under: the first or whole name with the
+-- realm, with an empty realm and with "?". Without a realm, a name with one realm saved only.
+function S.OldCharKeys(map, char)
+    local out, seen = {}, {}
+    local function add(k) if k and not seen[k] and k ~= char.key then seen[k] = true; out[#out + 1] = k end end
+    for _, n in ipairs({ char.full, char.name }) do
+        if char.realm then add(n .. "-" .. char.realm) end
+        add(n .. "-"); add(n .. "-?")
+        if not char.realm and type(map) == "table" then
+            local one
+            for k in pairs(map) do
+                if type(k) == "string" and k:sub(1, #n + 1) == n .. "-" and k ~= n .. "-" and k ~= n .. "-?" then
+                    if one then one = false; break end
+                    one = k
+                end
+            end
+            if one then add(one) end
+        end
+    end
+    return out
+end
+
+-- Moves what map holds under this character's older keys to char.key, once. `fits(entry)` may
+-- refuse an entry of another character (its class or surname differ); an entry that carries
+-- `class` or `full` is checked against them anyway. `merge(old, new)` joins two entries (by
+-- default the newer by its `t`, else the one under the new key, wins and keeps the fields only
+-- the other one has).
+function S.CharMove(map, char, fits, merge)
+    if type(map) ~= "table" or not (char and char.id) then return 0 end
+    local moved = 0
+    for _, k in ipairs(S.OldCharKeys(map, char)) do
+        local e = map[k]
+        local ok = e ~= nil
+        if ok and type(e) == "table" then
+            if e.class and char.class and e.class ~= char.class then ok = false end
+            if e.full and char.full and e.full ~= char.full then ok = false end
+        end
+        if ok and fits and not fits(e, k) then ok = false end
+        if ok then
+            local cur = map[char.key]
+            if cur == nil then
+                map[char.key] = e
+            elseif merge then
+                map[char.key] = merge(e, cur)
+            elseif type(cur) == "table" and type(e) == "table" then
+                local newer, older = cur, e
+                if (tonumber(e.t) or 0) > (tonumber(cur.t) or 0) then newer, older = e, cur end
+                for f, v in pairs(older) do if newer[f] == nil then newer[f] = v end end
+                if newer.realm == "" and plainText(older.realm) then newer.realm = older.realm end
+                map[char.key] = newer
+            end
+            map[k] = nil
+            moved = moved + 1
+        end
+    end
+    return moved
+end
+
+-- ---------- saved variables ----------
+-- Saved variables are read back as the player's file has them, and that file can be broken or
+-- old: a number where a table belongs, a word where a switch belongs, a NaN. S.Fill puts each
+-- setting of `defaults` in `db`: a missing one, one of another kind (a table for a value, a
+-- value for a table) and a number that is no number (NaN, infinity) take the default. A false
+-- default takes any value; a value default takes any value that is not a table or function.
+local function copyDeep(v)
+    if type(v) ~= "table" then return v end
+    local t = {}
+    for k, x in pairs(v) do t[k] = copyDeep(x) end
+    return t
+end
+
+local function badNumber(v)
+    return type(v) == "number" and (v ~= v or v == math.huge or v == -math.huge)
+end
+
+function S.Fill(db, defaults)
+    if type(db) ~= "table" or type(defaults) ~= "table" then return db end
+    for k, v in pairs(defaults) do
+        local have = db[k]
+        local bad = have == nil or badNumber(have)
+        if not bad and v ~= false then
+            if type(v) == "table" then bad = type(have) ~= "table"
+            else bad = type(have) == "table" or type(have) == "function" end
+        end
+        if bad then db[k] = copyDeep(v) end
+    end
+    return db
+end
+
+-- The saved variables of an addon (its TOC's SavedVariables and SavedVariablesPerCharacter)
+-- that are not tables are dropped before the addon reads them, so `X = X or {}` starts anew.
+function S.MendSaved(name)
+    local meta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+    if not meta then return end
+    for _, field in ipairs({ "SavedVariables", "SavedVariablesPerCharacter" }) do
+        local ok, list = pcall(meta, name, field)
+        if ok and type(list) == "string" then
+            for var in list:gmatch("[%w_]+") do
+                local v = _G[var]
+                if v ~= nil and type(v) ~= "table" then _G[var] = nil end
+            end
+        end
+    end
+end
+
+-- One module's broken start never spoils the game: the module's ADDON_LOADED (its frame is
+-- `ns.events`) runs in an xpcall after S.MendSaved. When it fails, the module stops: its
+-- frame hears no event any more, the error goes once to the game's error handler (the hub's
+-- error log keeps it) and `ns.broken` is set.
+function S.GuardStart(frame, name)
+    if type(frame) ~= "table" or not frame.GetScript or not frame.SetScript then return end
+    if ns.gulliGuard then return end
+    local run = frame:GetScript("OnEvent")
+    if type(run) ~= "function" then return end
+    ns.gulliGuard = true
+    frame:SetScript("OnEvent", function(self, event, ...)
+        if ns.broken then return end
+        if event ~= "ADDON_LOADED" or (...) ~= name then return run(self, event, ...) end
+        S.MendSaved(name)
+        local n, args = select("#", ...), { ... }
+        local ok, err = xpcall(function() return run(self, event, unpack(args, 1, n)) end,
+            function(e) return e end)
+        if ok then return end
+        ns.broken = true
+        if self.UnregisterAllEvents then self:UnregisterAllEvents() end
+        local handler = geterrorhandler and geterrorhandler()
+        if handler then pcall(handler, err) end
+    end)
+end
+
+S.GuardStart(ns.events, addon)
+
+-- The account's characters as Gulli Chores saved them (audit C2): its public GulliChores.Chars()
+-- when there is one, else (an older Chores) its saved variables read with care. Each entry:
+-- { key, me, name, full, realm, faction, class, level, items, bank, profs = { { line, skill } } }.
+-- Empty without Chores. Never writes anything.
+function S.AccountChars()
+    local api = GulliChores
+    if type(api) == "table" and type(api.Chars) == "function" then
+        local ok, list = pcall(api.Chars)
+        if ok and type(list) == "table" then return list end
+    end
+    local out, db = {}, GulliChoresDB
+    if type(db) ~= "table" or type(db.chars) ~= "table" then return out end
+    local me
+    if type(api) == "table" and type(api.CharKey) == "function" then
+        local ok, k = pcall(api.CharKey)
+        if ok and type(k) == "string" then me = k end
+    end
+    if not me then
+        local c = S.Char()
+        me = (c.name or "") .. "-" .. (c.realm or (type(db.realm) == "string" and db.realm) or "")
+    end
+    for key, c in pairs(db.chars) do
+        if type(key) == "string" and type(c) == "table" and not key:match("%-$") then
+            local profs = {}
+            for _, p in ipairs(type(c.profs) == "table" and c.profs or {}) do
+                if type(p) == "table" and p.line then profs[#profs + 1] = { line = p.line, skill = tonumber(p.skill) or 0 } end
+            end
+            out[#out + 1] = { key = key, me = key == me, name = c.name or key:match("^(.-)%-"), full = c.full or c.name,
+                              realm = c.realm or key:match("%-(.+)$"), faction = c.faction, class = c.class,
+                              level = c.level, items = type(c.items) == "table" and c.items or {},
+                              bank = type(c.bank) == "table" and c.bank or {}, profs = profs }
+        end
+    end
+    return out
+end
+
+-- ---------- bags ----------
+-- What the bags hold is read once per bag change for every Gulli addon: S.Bags() walks the bags
+-- from the backpack to the last worn one (NUM_TOTAL_EQUIPPED_BAG_SLOTS, so WoW Forever's reagent
+-- bag 5 is in it) and keeps the result in GulliHUD for every copy of the skin, until a bag event
+-- says the bags changed. A module hears bag changes through S.OnBags(key, fn), never through its
+-- own BAG_UPDATE_DELAYED: the skin marks the reading old before it calls anyone, so nobody reads
+-- an old one. The reading is shared: never change its tables.
+local BAGS_V = 1
+local BAGS_COPY = {}          -- this copy of the skin, to tell one bag event from the next
+local bagFns, bagFrame = {}, nil
+
+local function bagState()
+    GulliHUD = GulliHUD or {}
+    local key = "bags" .. BAGS_V
+    local T = GulliHUD[key]
+    if not T then T = { dirty = true, seen = {} }; GulliHUD[key] = T end
+    return T
+end
+do -- a copy that loads never trusts a reading or a bag event it did not see
+    local T = bagState()
+    T.dirty, T.at = true, nil
+end
+
+-- a client that does not name the last bag still has the reagent bag after the four bags
+function S.LastBag() return NUM_TOTAL_EQUIPPED_BAG_SLOTS or ((NUM_BAG_SLOTS or 4) + 1) end
+
+local function readBags()
+    local CC = C_Container or {}
+    local numSlots = CC.GetContainerNumSlots or GetContainerNumSlots
+    local freeSlots = CC.GetContainerNumFreeSlots or GetContainerNumFreeSlots
+    local count, free, slots = {}, {}, {}
+    for bag = 0, S.LastBag() do
+        for slot = 1, numSlots and numSlots(bag) or 0 do
+            local id, n, link, quality
+            if CC.GetContainerItemInfo then
+                local info = CC.GetContainerItemInfo(bag, slot)
+                if info then id, n, link, quality = info.itemID, info.stackCount, info.hyperlink, info.quality end
+            elseif GetContainerItemInfo then
+                local _, c, _, q, _, _, l, _, _, i = GetContainerItemInfo(bag, slot)
+                id, n, link, quality = i, c, l, q
+            end
+            if id then
+                n = n or 1
+                count[id] = (count[id] or 0) + n
+                slots[#slots + 1] = { bag = bag, slot = slot, id = id, count = n, link = link, quality = quality }
+            end
+        end
+        if freeSlots then
+            local f, family = freeSlots(bag)
+            if f then family = family or 0; free[family] = (free[family] or 0) + f end
+        end
+    end
+    return { count = count, free = free, slots = slots }
+end
+
+local function onBagEvent(_, event)
+    local T = bagState()
+    if event ~= "BAG_UPDATE_DELAYED" then T.dirty = true return end
+    -- Every copy hears the same BAG_UPDATE_DELAYED in the same frame: only the first marks the
+    -- reading old, so the bags are walked once. The same copy hearing it again is a new change.
+    local now = GetTime and GetTime() or 0
+    if T.at ~= now or T.seen[BAGS_COPY] then T.dirty, T.at, T.seen = true, now, {} end
+    T.seen[BAGS_COPY] = true
+    for _, fn in pairs(bagFns) do
+        local ok, err = pcall(fn)
+        if not ok then
+            local h = geterrorhandler and geterrorhandler()
+            if h then h(err) else error(err) end
+        end
+    end
+end
+
+local function bagListen()
+    if bagFrame or not CreateFrame then return end
+    bagFrame = CreateFrame("Frame")
+    for _, e in ipairs({ "BAG_UPDATE", "BAG_UPDATE_DELAYED", "BAG_CONTAINER_UPDATE", "PLAYER_ENTERING_WORLD" }) do
+        pcall(bagFrame.RegisterEvent, bagFrame, e)
+    end
+    bagFrame:SetScript("OnEvent", onBagEvent)
+end
+
+-- { count = { [item id] = n }, free = { [bag family] = free slots }, slots = { { bag, slot, id,
+-- count, link, quality } } }. fresh = true reads the bags again (before a step that acts on them).
+function S.Bags(fresh)
+    bagListen()
+    local T = bagState()
+    if fresh or T.dirty or not T.snap then
+        T.snap, T.dirty = readBags(), false
+    end
+    return T.snap
+end
+
+-- How many of an item the bags hold (not the bank).
+function S.BagCount(id) return S.Bags().count[id] or 0 end
+
+-- Free slots in plain bags (family 0), the ones every item fits in.
+function S.BagFree() return S.Bags().free[0] or 0 end
+
+-- fn() runs after every bag change (BAG_UPDATE_DELAYED), once S.Bags() gives the new reading.
+-- nil takes it away.
+function S.OnBags(key, fn)
+    bagListen()
+    bagFns[key] = fn and function() if not ns.broken then return fn() end end
 end

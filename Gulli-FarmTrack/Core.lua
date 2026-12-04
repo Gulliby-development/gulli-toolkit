@@ -33,7 +33,6 @@ ns.KINDS = {
 -- Game API wrappers -----------------------------------------------------------------------------
 
 local CI = C_Item or {}
-local CC = C_Container or {}
 
 function ns.ItemName(id)
     local n = CI.GetItemNameByID and CI.GetItemNameByID(id)
@@ -47,37 +46,13 @@ function ns.ItemIcon(id)
         or "Interface\\Icons\\INV_Misc_QuestionMark"
 end
 
-local function numSlots(bag)
-    if CC.GetContainerNumSlots then return CC.GetContainerNumSlots(bag) or 0 end
-    return GetContainerNumSlots and GetContainerNumSlots(bag) or 0
-end
-
--- id, count of one bag slot.
-local function slotInfo(bag, slot)
-    if CC.GetContainerItemInfo then
-        local i = CC.GetContainerItemInfo(bag, slot)
-        if i then return i.itemID, i.stackCount or 1 end
-        return
-    end
-    if GetContainerItemInfo then
-        local _, count, _, _, _, _, _, _, _, id = GetContainerItemInfo(bag, slot)
-        return id, count
-    end
-end
-
-local function money() return GetMoney and GetMoney() or 0 end
+local money = ns.Game.PlayerMoney
 local function now() return GetTime and GetTime() or time() end
 
--- Item id -> count over the backpack, the bags and the reagent bag.
+-- Item id -> count over the backpack, the bags and the reagent bag: the skin's one reading of
+-- the bags, shared with every Gulli addon. Never change it.
 function ns.CountBags()
-    local out = {}
-    for bag = 0, 5 do
-        for slot = 1, numSlots(bag) do
-            local id, n = slotInfo(bag, slot)
-            if id then out[id] = (out[id] or 0) + (n or 1) end
-        end
-    end
-    return out
+    return ns.Skin.Bags().count
 end
 
 -- An item from what the player typed: a link, an item id, or the name of an item in the bags,
@@ -88,7 +63,8 @@ function ns.ParseItem(text)
     local id = tonumber(text:match("item:(%d+)") or text:match("^#?(%d+)$"))
     if id then return id end
     local want = text:lower()
-    local seen = ns.CountBags()
+    local seen = {}
+    for i in pairs(ns.CountBags()) do seen[i] = true end
     for i in pairs(ns.s and ns.s.items or {}) do seen[i] = true end
     for i in pairs(seen) do
         local n = CI.GetItemNameByID and CI.GetItemNameByID(i)
@@ -244,7 +220,7 @@ end
 ns.CONVERT = { [13262] = true, [31252] = true, [51005] = true }
 local CRAFT_WAIT = 2
 
-local function secret(v) return issecretvalue and issecretvalue(v) end
+local secret = ns.Game.Secret
 
 function ns.IsCraft(spell)
     if not spell or secret(spell) then return false end
@@ -468,7 +444,10 @@ end
 -- The player knows Enchanting (skill line 333).
 function ns.CanDisenchant()
     if not (GetProfessions and GetProfessionInfo) then return false end
-    for _, i in ipairs({ GetProfessions() }) do
+    -- a slot without a profession is nil, so the answer has gaps: every slot, never ipairs
+    local list = { GetProfessions() }
+    for k = 1, 6 do
+        local i = list[k]
         if i then
             local _, _, _, _, _, _, line = GetProfessionInfo(i)
             if line == 333 then return true end
@@ -770,23 +749,27 @@ local CAST = {
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 f:SetScript("OnEvent", function(self, event, a1, a2, ...)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliFarmTrackDB = GulliFarmTrackDB or {}
-        GulliFarmTrackCharDB = GulliFarmTrackCharDB or {}
+        if type(GulliFarmTrackDB) ~= "table" then GulliFarmTrackDB = {} end
+        if type(GulliFarmTrackCharDB) ~= "table" then GulliFarmTrackCharDB = {} end
         ns.db, ns.cdb = GulliFarmTrackDB, GulliFarmTrackCharDB
-        for k, v in pairs(ns.DEFAULTS) do
-            if ns.db[k] == nil then ns.db[k] = v end
-        end
+        ns.Skin.Fill(ns.db, ns.DEFAULTS)
         -- Frames on the screen start hidden: older saves hide the panel once.
         if not ns.db.hudHidden then ns.db.panel, ns.db.hudHidden = false, true end
         ns.db.locked = nil
-        ns.cdb.targets = ns.cdb.targets or {}
-        local events = { "PLAYER_ENTERING_WORLD", "PLAYER_LOGOUT", "BAG_UPDATE_DELAYED", "PLAYER_MONEY", "CURSOR_CHANGED",
+        if type(ns.cdb.targets) ~= "table" then ns.cdb.targets = {} end
+        local events = { "PLAYER_ENTERING_WORLD", "PLAYER_LOGOUT", "PLAYER_MONEY", "CURSOR_CHANGED",
                          "LOOT_READY", "LOOT_CLOSED" }
         for e in pairs(BUSY) do events[#events + 1] = e end
         for _, e in ipairs(events) do self:RegisterEvent(e) end
+        -- bag changes come through the skin, after its one reading of the bags
+        ns.Skin.OnBags("FarmTrack", function()
+            ns.OnBags()
+            if ns.Refresh then ns.Refresh() end
+        end)
         for e in pairs(CAST) do
             if self.RegisterUnitEvent then self:RegisterUnitEvent(e, "player") else self:RegisterEvent(e) end
         end
@@ -818,7 +801,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2, ...)
         if ns.Skin.NewSession(a1, a2, ns.s.seen) then ns.Start() else ns.last, ns.lastMoney = ns.CountBags(), money() end
     elseif event == "PLAYER_LOGOUT" then
         ns.s.seen = time()
-    elseif event == "BAG_UPDATE_DELAYED" or event == "CURSOR_CHANGED" then
+    elseif event == "CURSOR_CHANGED" then
         ns.OnBags()
     elseif event == "PLAYER_MONEY" then
         ns.OnMoney()
@@ -834,10 +817,50 @@ SlashCmdList.GULLIFARMTRACK = function(msg) ns.Slash(msg) end
 
 function GulliFarmTrack_Toggle() ns.Toggle() end
 
+-- For other addons (Dungeon Journal's run tracker): what the session looted and what a list
+-- of items is worth by the same rules as the worth line. A new field is optional for readers;
+-- a breaking change raises `api`.
+GulliFarmTrack = {
+    api = 1,
+    -- item id -> how many the session looted (a copy), or nil before the session is there
+    Items = function()
+        if not (ns.s and type(ns.s.items) == "table") then return nil end
+        local out = {}
+        for id, n in pairs(ns.s.items) do out[id] = n end
+        return out
+    end,
+    -- the item's farm target: what the session looted of it and the goal; nil without one
+    Goal = function(id)
+        local c = ns.cdb
+        if type(c) ~= "table" or type(c.targets) ~= "table" then return nil end
+        for _, t in ipairs(c.targets) do
+            if type(t) == "table" and t.kind == "item" and t.id == id and (tonumber(t.goal) or 0) > 0 then
+                local got = type(c.s) == "table" and type(c.s.items) == "table" and c.s.items[id] or 0
+                return got, t.goal
+            end
+        end
+    end,
+    -- the worth of { item id -> count } in copper, and how many the client does not know yet
+    Worth = function(items)
+        if type(items) ~= "table" or not ns.db then return nil end
+        local total, unknown = 0, 0
+        local enchanter = ns.CanDisenchant()
+        for id, n in pairs(items) do
+            if type(id) == "number" and type(n) == "number" and n > 0 then
+                local v = ns.ItemValue(id, enchanter)
+                if v then total = total + v * n else unknown = unknown + 1 end
+            end
+        end
+        return total, unknown
+    end,
+}
+
 -- With the hub: its row and button there; alone: its own minimap button (Skin.lua).
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliFarmTrackDB", keys = ns.DEFAULTS } } end,
         key = "FarmTrack",
         icon = "Interface\\AddOns\\Gulli-FarmTrack\\icon",
         slash = "/gft",

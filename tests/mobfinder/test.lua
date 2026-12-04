@@ -53,6 +53,31 @@ test("scan finds the living mobs on the list, skips the dead and secret names", 
     eq(#ns.Scan({}), 0, "empty list")
 end)
 
+test("in a dungeon, where names are secret, a rare or a mob added by click is found by its npc id", function()
+    local G = "Creature-0-1-2-3-%d-0000"
+    Fake { plates = {
+        { secret = true, guid = G:format(10558) },
+        { secret = true, guid = G:format(10506) },
+        { secret = true, guid = G:format(999) },
+    } }
+    local ns = Load()
+    ns.db.ids[10558] = "Hearthsinger Forresten"
+    local hits = ns.Scan({})
+    eq(#hits, 1, "the rare by its npc id")
+    eq(hits[1].name, "Hearthsinger Forresten", "shown by the kept name")
+    -- A mob the player added by Alt+click outside keeps its npc id.
+    ns.AddName("Kirtonos the Herald", G:format(10506))
+    eq(#ns.Scan(ns.db.names), 2, "the added mob too")
+    -- A whole name seen with a readable GUID learns its npc id.
+    Fake { plates = { { name = "Ras Frostwhisper", guid = G:format(10508) } } }
+    ns = Load()
+    ns.AddName("Ras Frostwhisper")
+    eq(#ns.Scan(ns.db.names), 1)
+    eq(ns.db.mobs["ras frostwhisper"].npc, 10508, "npc learned")
+    W.plates[1] = { secret = true, guid = G:format(10508) }
+    eq(#ns.Scan(ns.db.names), 1, "found again with a secret name")
+end)
+
 test("a mob alerts once when it appears, and again after it was gone", function()
     Fake { db = { names = { "Mor'Ladim" }, enabled = true, sound = "READY_CHECK" } }
     local ns = Load()
@@ -202,6 +227,23 @@ test("a rare from the zone list is found by its npc id, in any client language",
     eq(ns.NpcID("Player-1-0000"), nil, "not a creature")
 end)
 
+test("rares another module gives go on the list once; one taken off stays off", function()
+    Fake { plates = { { name = "Skul", guid = "Creature-0-1-2-3-10393-0000ABCD" } } }
+    local ns = Load()
+    eq(GulliMobFinder.api, 1)
+    eq(GulliMobFinder.AddRares({ { 10393, "Skul" }, { 10558, "Hearthsinger Forresten" } }, "Stratholme"), 2)
+    eq(ns.db.ids[10393], "Skul")
+    eq(names(ns.Scan({})), "Skul", "found by its npc id")
+    eq(GulliMobFinder.AddRares({ { 10393, "Skul" } }), 0, "given once")
+    ns.db.ids[10393] = nil -- the player took it off the list
+    eq(GulliMobFinder.AddRares({ { 10393, "Skul" } }), 0, "it stays off")
+    eq(ns.db.ids[10393], nil)
+    eq(GulliMobFinder.AddRares({ { "x" }, "junk", { 5, W.SECRET_VALUE } }), 0, "odd entries and secret names are skipped")
+    eq(GulliMobFinder.AddRares(nil), 0)
+    SlashCmdList.GULLIMOBFINDER("clear")
+    eq(GulliMobFinder.AddRares({ { 10393, "Skul" } }), 1, "after clearing the list it may come again")
+end)
+
 test("the generated data has rares with an id, a name and levels", function()
     Fake {}
     local ns = Load()
@@ -276,6 +318,7 @@ test("the card's Target button gets a /targetexact macro out of combat, and wait
     ns.db.names = { "Bob", "Alice" }
     ns.Tick()
     eq(btn:GetAttribute("macrotext1") or btn:GetAttribute("macrotext"), "/targetexact Bob", "unchanged in combat")
+    eq(#W.blocked, 0, "a second find in a fight touches no secure frame")
     W.combat = false
     Fire("PLAYER_REGEN_ENABLED")
     eq(btn:GetAttribute("macrotext1") or btn:GetAttribute("macrotext"), "/targetexact Alice", "applied after combat")
@@ -289,13 +332,16 @@ test("a find in a fight says Target waits, and the line drops it once Target sho
     Fire("PLAYER_LOGIN")
     local cardF, btn = W.named.GulliMobFinderCard, W.named.GulliMobFinderTarget
     assert(cardF:IsShown(), "the card shows in a fight")
-    assert(not btn:IsShown(), "Target waits for the end of the fight")
+    assert(not (btn and btn:IsShown()), "Target waits for the end of the fight")
+    eq(#W.blocked, 0, "nothing the game would block")
     local L = ns.L
     assert(cardF.text:GetText():find(L.AFTER_COMBAT, 1, true), "the line says Target waits")
     eq(cardF.title:GetText(), "Nascent Pylon Protector", "the whole name is the title")
     W.combat = false
     Fire("PLAYER_REGEN_ENABLED")
-    assert(btn:IsShown(), "Target shows after the fight")
+    btn = W.named.GulliMobFinderTarget
+    assert(btn and btn:IsShown(), "Target shows after the fight")
+    eq(btn:GetAttribute("macrotext1") or btn:GetAttribute("macrotext"), "/targetexact Nascent Pylon Protector")
     assert(not cardF.text:GetText():find(L.AFTER_COMBAT, 1, true), "the line no longer says it waits")
 end)
 
@@ -479,6 +525,60 @@ test("every language has every key, with the same placeholders", function()
             end
         end
     end
+end)
+
+test("a find comes only from the group, and its name stays plain text", function()
+    Fake {}
+    local ns = Load()
+    local exists, name = UnitExists, UnitName
+    UnitExists = function(u) if u == "party1" then return true end return exists(u) end
+    UnitName = function(u) if u == "party1" then return "Ann" end return name(u) end
+    Fire("CHAT_MSG_ADDON", "GulliMF", "F1\tBob\t1431\t0.5\t0.25", "WHISPER", "Eve-Realm")
+    eq(#ns.db.history, 0, "a stranger's whisper changes nothing")
+    Fire("CHAT_MSG_ADDON", "GulliMF", "F1\tBob\t1431\t0.5\t0.25", "PARTY", "Eve-Realm")
+    eq(#ns.db.history, 0, "nor does a sender outside the group")
+    Fire("CHAT_MSG_ADDON", "GulliMF", "F1\t|TInterface\\Icons\\X:999|tBob\t1431\t0.5\t0.25", "PARTY", "Ann-Realm")
+    eq(#ns.db.history, 1)
+    eq(ns.db.history[1].name:sub(1, 3), "||T", "the picture code is escaped")
+    eq(W.printed[#W.printed]:find("||T", 1, true) ~= nil, true, "the code shows as text")
+    Fire("CHAT_MSG_ADDON", "GulliMF", "F1\t" .. string.rep("x", 200) .. "\t1431\t0.5\t0.25", "PARTY", "Ann")
+    eq(#ns.db.history[1].name <= ns.NAME_MAX, true, "a long name is cut")
+    UnitExists, UnitName = exists, name
+end)
+
+test("enemy plates come back as the player had them: off, pause, logout, a player's own change", function()
+    Fake { db = { names = { "Bob" }, enabled = true }, enemies = "0" }
+    local ns = Load()
+    Fire("PLAYER_LOGIN")
+    eq(W.cvars.nameplateShowEnemies, "1", "on while the search runs")
+    ns.Pause(true)
+    eq(W.cvars.nameplateShowEnemies, "0", "the pause gives the player's value back")
+    ns.Pause(false)
+    eq(W.cvars.nameplateShowEnemies, "1")
+    Fire("PLAYER_LOGOUT")
+    eq(W.cvars.nameplateShowEnemies, "0", "leaving the game gives it back")
+    ns.Start()
+    W.cvars.nameplateShowEnemies = "1"
+    ns.SetEnabled(false)
+    eq(W.cvars.nameplateShowEnemies, "0", "switched off")
+    ns.SetEnabled(true)
+    W.cvars.nameplateShowEnemies = "0"
+    ns.SetEnabled(false)
+    eq(W.cvars.nameplateShowEnemies, "0", "the player's own change since stays")
+    W.combat = true
+    ns.SetEnabled(true)
+    eq(W.cvars.nameplateShowEnemies, "0", "nothing changes in a fight")
+    W.combat = false
+    Fire("PLAYER_REGEN_ENABLED")
+    eq(W.cvars.nameplateShowEnemies, "1", "after it")
+end)
+
+test("a crash with the plates still on: the next login with the search off gives them back", function()
+    Fake { db = { names = { "Bob" }, enabled = false, cvars = { nameplateShowEnemies = { owner = "MobFinder", was = "0", set = "1" } } },
+           enemies = "1" }
+    Load()
+    Fire("PLAYER_LOGIN")
+    eq(W.cvars.nameplateShowEnemies, "0")
 end)
 
 io.write(string.format("\n%d tests, %d failed\n", count, failed))

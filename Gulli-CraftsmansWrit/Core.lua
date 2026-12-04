@@ -211,7 +211,7 @@ end
 ns.MAIL_DAYS = 30
 function ns.NoteMailed(id, n)
     if not (ns.db and id and n and n > 0) then return end
-    ns.db.mail = ns.db.mail or {}
+    if type(ns.db.mail) ~= "table" then ns.db.mail = {} end
     local key = ns.CharKey()
     local mine = ns.db.mail[key] or {}
     ns.db.mail[key] = mine
@@ -350,7 +350,7 @@ end
 function ns.NotePouch(rank, copper)
     if not ns.db or not ns.POUCH_AVG[rank] or not copper or copper <= 0 then return false end
     if copper > 20 * ns.POUCH_AVG[rank] then return false end
-    ns.db.pouches = ns.db.pouches or {}
+    if type(ns.db.pouches) ~= "table" then ns.db.pouches = {} end
     local r = ns.db.pouches[rank] or { n = 0, total = 0 }
     r.n, r.total = r.n + 1, r.total + copper
     ns.Invalidate()
@@ -468,56 +468,33 @@ end
 
 -- ---------- other characters ----------
 -- Each character's writs and the items writs ask for (bags and bank), for the tooltips and the
--- list: db.chars[Name-Realm] = { side, class, at, writs = { id = n }, items = { id = n } }.
+-- list: db.chars[GUID] = { side, class, at, name, realm, writs = { id = n }, items = { id = n } }.
 
-local function charKey()
-    local name = UnitName and UnitName("player") or "?"
-    local r = GetRealmName and GetRealmName()
-    if type(r) == "string" and r ~= "" then
-        if ns.db then ns.db.realm = r end
-    else
-        r = ns.db and ns.db.realm
-        if not r and ns.db then
-            for key in pairs(ns.db.chars or {}) do
-                local n, kr = key:match("^(.-)%-(.+)$")
-                if n == name then
-                    if r and r ~= kr then r = nil; break end
-                    r = kr
-                end
-            end
-        end
-    end
-    return name .. "-" .. (r or "")
-end
+-- This character (the skin's S.Char): kept by its GUID, since two characters may share a first
+-- name; an empty realm name changes nothing. The name is a field for showing.
+local function charKey() return ns.Skin.Char(ns.db).key end
 ns.CharKey = charKey
 
--- An entry saved as "Name-" (an empty realm) joins the realm one on load.
+-- What an older version saved under this character's name ("Bullet-Realm", "Bullet-") moves to
+-- its GUID once: the snapshot (when its class fits) and the lots.
 function ns.MergeRealmless()
     if not ns.db then return end
-    local key = charKey()
-    local name = key:match("^(.-)%-")
-    local stray = ns.db.chars[name .. "-"]
-    if stray and key ~= name .. "-" then
-        if not ns.db.chars[key] then ns.db.chars[key] = stray end
-        ns.db.chars[name .. "-"] = nil
-    end
-    for _, key2 in ipairs({ "lots" }) do
-        local t = ns.db[key2]
-        if t and t[name .. "-"] and key ~= name .. "-" then
-            t[key] = t[key] or {}
-            for id, list in pairs(t[name .. "-"]) do
-                t[key][id] = t[key][id] or {}
-                for _, lot in ipairs(list) do table.insert(t[key][id], lot) end
+    local c = ns.Skin.Char(ns.db)
+    ns.Skin.CharMove(ns.db.chars, c)
+    ns.Skin.CharMove(ns.db.lots, c, nil, function(o, n)
+            for id, list in pairs(o) do
+                n[id] = n[id] or {}
+                for _, lot in ipairs(list) do table.insert(n[id], lot) end
             end
-            t[name .. "-"] = nil
-        end
-    end
+            return n
+        end)
 end
 
 function ns.Snapshot()
     if not ns.db then return end
-    local key = charKey()
-    if key:sub(-1) == "-" then return end -- no realm known yet: nothing is saved under "Name-"
+    local c = ns.Skin.Char(ns.db)
+    if not c.id then return end -- before the game gives the GUID nothing is saved
+    local key = c.key
     local writs, items = {}, {}
     for id in pairs(ns.WRITS) do
         local n = itemCount(id, true)
@@ -527,7 +504,8 @@ function ns.Snapshot()
         if k > 0 then items[w.item] = k end
     end
     local _, class = UnitClass("player")
-    ns.db.chars[key] = { side = side(), class = class, at = time(), writs = writs, items = items }
+    ns.db.chars[key] = { side = side(), class = class, at = time(), writs = writs, items = items,
+                         name = c.full, realm = c.realm }
 end
 
 -- Looting sends a bag update per item: the snapshot (300 counts with the bank) waits for the
@@ -545,7 +523,7 @@ function ns.AltCounts(id)
     for key, c in pairs(ns.db and ns.db.chars or {}) do
         if key ~= me and key:sub(-1) ~= "-" and (not mine or c.side == mine) then
             local n = (c.writs and c.writs[id]) or (c.items and c.items[id]) or 0
-            if n > 0 then out[#out + 1] = { name = key:match("^(.-)%-") or key, class = c.class, n = n } end
+            if n > 0 then out[#out + 1] = { name = c.name or key:match("^(.-)%-") or key, class = c.class, n = n } end
         end
     end
     table.sort(out, function(a, b) return a.n > b.n end)
@@ -1497,21 +1475,8 @@ function ns.OnAuction(event, a1, a2)
     if ns.Refresh then ns.Refresh() end
 end
 
-function ns.Money(copper)
-    copper = math.floor(copper or 0)
-    local neg = copper < 0
-    copper = math.abs(copper)
-    local text
-    if GetCoinTextureString then text = GetCoinTextureString(copper >= 10000 and copper - copper % 100 or copper) else
-        local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
-        local parts = {}
-        if g > 0 then parts[#parts + 1] = g .. "g" end
-        if s > 0 then parts[#parts + 1] = s .. "s" end
-        if (c > 0 and g == 0) or #parts == 0 then parts[#parts + 1] = c .. "c" end
-        text = table.concat(parts, " ")
-    end
-    return (neg and "-" or "") .. text
-end
+-- Money for chat lines, a loss with a minus: the game layer's one rule (Game.lua).
+ns.Money = ns.Game.ChatMoney
 
 -- ---------- what was paid, and the history ----------
 
@@ -1667,7 +1632,7 @@ end
 local function claim()
     GulliHUD = GulliHUD or {}
     local g = GulliHUD.guide
-    if g and g.owner ~= "CraftsmansWrit" and g.stop then pcall(g.stop) end
+    if type(g) == "table" and g.owner ~= "CraftsmansWrit" and type(g.stop) == "function" then pcall(g.stop) end
     GulliHUD.guide = { owner = "CraftsmansWrit", stop = function() ns.StopGuide() end }
 end
 
@@ -1921,22 +1886,23 @@ end
 local money
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 f:SetScript("OnEvent", function(self, event, a1, a2)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliCraftsmansWritDB = GulliCraftsmansWritDB or {}
-        GulliCraftsmansWritCharDB = GulliCraftsmansWritCharDB or {}
+        if type(GulliCraftsmansWritDB) ~= "table" then GulliCraftsmansWritDB = {} end
+        if type(GulliCraftsmansWritCharDB) ~= "table" then GulliCraftsmansWritCharDB = {} end
         ns.db, ns.cdb = GulliCraftsmansWritDB, GulliCraftsmansWritCharDB
         -- Sealed Writs in the plan start off since 1.8.1: older saves move once
         if not GulliCraftsmansWritDB.sealedOff then
             GulliCraftsmansWritDB.sealed, GulliCraftsmansWritDB.sealedOff = false, true
         end
-        for k, v in pairs(ns.DEFAULTS) do if ns.db[k] == nil then ns.db[k] = v end end
-        ns.db.history = ns.db.history or {}
-        ns.db.lots = ns.db.lots or {}
-        ns.db.spots = ns.db.spots or {}
-        ns.db.chars = ns.db.chars or {}
-        ns.db.pouches = ns.db.pouches or {}
+        ns.Skin.Fill(ns.db, ns.DEFAULTS)
+        if type(ns.db.history) ~= "table" then ns.db.history = {} end
+        if type(ns.db.lots) ~= "table" then ns.db.lots = {} end
+        if type(ns.db.spots) ~= "table" then ns.db.spots = {} end
+        if type(ns.db.chars) ~= "table" then ns.db.chars = {} end
+        if type(ns.db.pouches) ~= "table" then ns.db.pouches = {} end
         ns.MergeRealmless()
         listen(self, { "AUCTION_HOUSE_SHOW", "BAG_UPDATE_DELAYED", "GET_ITEM_INFO_RECEIVED",
                        "PLAYER_ENTERING_WORLD", "QUEST_TURNED_IN", "QUEST_ACCEPTED", "QUEST_LOG_UPDATE",
@@ -1974,7 +1940,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
         local r = ns.Rep()
         ns.NoteRep(r and r.value)
         if event == "PLAYER_ENTERING_WORLD" then
-            ns.PouchReset(); ns.Snapshot(); ns.Prefetch()
+            ns.MergeRealmless(); ns.PouchReset(); ns.Snapshot(); ns.Prefetch()
             -- the plan's day, once a game day, after the loading screen
             if C_Timer and C_Timer.After then C_Timer.After(6, ns.PinLoginNote) else ns.PinLoginNote() end
             ns.ResetBuy()
@@ -2085,6 +2051,8 @@ end
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliCraftsmansWritDB", keys = ns.DEFAULTS } } end,
         key = "CraftsmansWrit",
         icon = "Interface\\AddOns\\Gulli-CraftsmansWrit\\icon",
         slash = "/gcw",

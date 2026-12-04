@@ -32,14 +32,17 @@ Atlas Treasury is a catalog for WoW Forever. It shows what the game gives outsid
 - **Factions in order.** The trade camp is on top with a star. Then come the factions that sell recipes, the other ones, the battleground factions and the cities, each group from the highest level down. Right-click a faction in the list to give it a star of your own.
 - **The trade camp by profession.** The Azeroth Commerce Authority and Durotar Supply and Logistics sell hundreds of patterns for Merchant's Favor. Chips over the list show only the patterns of one profession.
 - **What Reals buy.** The **For Reals** page lists everything Pix Xizzix, the Undermine Trader in Booty Bay, sells for Tarnished Undermine Reals: class belts, rings, cloaks, trinkets, idols, totems and librams. A strip on top shows how many Reals you have and where the trader stands, with a **Map** button. The list starts with what your class can use; the list of classes shows another class or all of them. Each row has its price and a mark: you have it, you have enough Reals, or how many you still need.
-- **World drops.** The **World drops** page lists the rare (blue) and epic (purple) gear that drops from mobs all over the world and binds when you equip it, so you can buy and sell it. Pick a slot in the chips, a type (cloth, plate, daggers, bows and so on) and a quality. Each row shows the level the item needs, red while you are below it, and with a price addon what the auction asks for it.
+- **World drops.** The **World drops** page lists the rare (blue) and epic (purple) gear that drops from mobs all over the world and binds when you equip it, so you can buy and sell it. Pick a slot in the chips, a type (cloth, plate, daggers, bows and so on) and a quality. Each row shows the level the item needs, red while you are below it, and with a price addon what the auction asks for it. The belts, bracers and gloves of the tier 0 sets (Dungeon Set 1) bind when equipped too, so they are here as well, marked **T0**: the **Tier 0 set** chip shows only them, and a click on one tells its set and which boss or dungeon drops it.
 - **Three states.** **All**, **Missing** (what you do not have) and **Can get now**. The search finds a recipe by its name in every profession at once.
-- **Wish list.** Right-click a row, or press **Want** in the panel. A gold star marks a wish. The **Wish list** page sorts your wishes: can get now, needs skill or reputation, to find, and what you have by now. Each wish says in a few words what it waits for.
+- **Wish list.** Right-click a row, or press **Want** in the panel. A gold star marks a wish. The **Wish list** page sorts your wishes: can get now, needs skill or reputation, and to find. Each wish says in a few words what it waits for, and what it costs.
+- **It cleans itself.** When you buy a wished item, a wished pattern or learn a wished recipe, it leaves the wish list at once, with a line in the chat. You do not need to open the window or your profession for it.
+- **What the wish list costs.** A strip under the list adds up every wish you still have to pay for, for gold and for each currency (Merchant's Favor, Reals), and says how much you have or how much you still need.
+- **Buy at the vendor.** Open a vendor who sells something from your wish list. A notice says so, with **Buy all**. On the wish list the row says "Sold here", the button in its panel turns into **Buy**, and the strip has **Buy all here**. It buys only when you press the button.
 - **Link in chat.** Shift-click a row to put its link into the chat box.
 - **Show on map.** For a vendor with a known place, **Map** in the panel puts a pin on the world map.
 - **Wowhead.** A button shows the link to the Wowhead page, ready to copy.
 
-Atlas Treasury only reads the game. It never buys, learns or crafts anything. It also does nothing until you open its window, so it does not slow down your login.
+Atlas Treasury only reads the game. It buys only what you press **Buy** for at an open vendor, and it never learns or crafts anything. It also does nothing until you open its window, so it does not slow down your login.
 
 ## Install
 
@@ -55,7 +58,7 @@ Atlas Treasury works on its own. With the Gulli Toolkit hub it also shows in `/g
 4. On **Reputations**, pick a faction to see its ladder.
 5. On **For Reals**, see what your Reals buy. Pick another class or a slot if you like.
 6. On **World drops**, pick a slot, a type or a quality, or search by name.
-7. Look at the **Wish list** from time to time.
+7. Look at the **Wish list** from time to time. At a vendor who sells a wish, press **Buy**.
 
 `/gtr rep` opens the reputations, `/gtr reals` what Reals buy, `/gtr world` the world drops, `/gtr want` the wish list, `/gtr reset` clears the wish list and the filter.
 
@@ -65,6 +68,12 @@ Atlas Treasury works on its own. With the Gulli Toolkit hub it also shows in `/g
 <summary><b>Why do I see no prices?</b></summary>
 
 Atlas Treasury takes prices from a price addon: Auctionator, auxForever, Naowh Forever, TradeSkillMaster, Hammerprice or Gulli Vendor Flip. Without one it shows no prices at all. When the sum starts with "from", one of the reagents has no price yet, so the real cost is higher.
+</details>
+
+<details>
+<summary><b>Why does a wish have no price?</b></summary>
+
+Trainers, factions and Reals have their price in the game's data. For an item a vendor sells for gold, Atlas Treasury learns the price the first time you open that vendor. Other wishes take the auction price from a price addon. A wish with no price at all is left out of the sum, and the strip says how many there are.
 </details>
 
 <details>
@@ -82,7 +91,7 @@ Not here. Atlas Treasury is for what you get outside the dungeons. For bosses an
 <details>
 <summary><b>Are all world drops on the World drops page?</b></summary>
 
-Every rare (blue) and epic (purple) weapon and piece of armour that drops anywhere in the world and binds when you equip it: about 280 items, with the classic world epics such as Teebu's Blazing Longsword and Krol Blade. Green items are not there, and what drops only in a dungeon is in Dungeon Journal.
+Every rare (blue) and epic (purple) weapon and piece of armour that drops anywhere in the world and binds when you equip it: about 280 items, with the classic world epics such as Teebu's Blazing Longsword and Krol Blade. The tier 0 belts, bracers and gloves are there too, since they bind when equipped. Green items are not there, and other gear that drops only in a dungeon is in Dungeon Journal.
 </details>
 
 <details>

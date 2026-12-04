@@ -37,23 +37,13 @@ end
 
 local function isPlainBag(id) return ns.BagKind(id) == "c0" end
 
-local slotsPattern
-local function pattern()
-    if slotsPattern then return slotsPattern end
-    local f = type(CONTAINER_SLOTS) == "string" and CONTAINER_SLOTS or "%d Slot %s"
-    f = f:gsub("([%(%)%.%+%-%*%?%[%]%^])", "%%%1")
-    f = f:gsub("%%(%d?%$?)([ds])", function(_, t) return t == "d" and "(%d+)" or ".+" end)
-    slotsPattern = "^" .. f .. "$"
-    return slotsPattern
-end
-
 -- How many slots a bag item has, from its tooltip (nil while the client does not know).
 function ns.BagItemSlots(id)
     local data = C_TooltipInfo and C_TooltipInfo.GetItemByID and C_TooltipInfo.GetItemByID(id)
     for _, line in ipairs(data and data.lines or {}) do
         local text = line.leftText
         if type(text) == "string" and not (issecretvalue and issecretvalue(text)) then
-            local n = tonumber(text:match(pattern()))
+            local n = tonumber((ns.Skin.FormatMatch(type(CONTAINER_SLOTS) == "string" and CONTAINER_SLOTS or "%d Slot %s", text)))
             if n and n > 0 then return n end
         end
     end

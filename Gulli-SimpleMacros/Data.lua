@@ -11,7 +11,8 @@
 --   $r123    the name with its rank, for a low rank on purpose (Earth Shock rank 1)
 --   $a1      the first known spell of extra.alts[1] (a newer spell or its older form)
 --   $P $P2   the spell the player picked (extra.picks), and its group version
---   &mana    the best item of ns.ITEMS.mana in the bags, else the one the character makes
+--   &mana    the best item of ns.ITEMS.mana in the bags, else the one the character makes;
+--            &petfood the food the pet eats (ns.ITEM_PICK in Core.lua)
 --   {H} {HO} {HX} {X} {F} {D}   target conditions (Core.lua, ns.Targets), with {X:extra}
 --   {FS} {ATK} {PET} {CF}       whole lines: set the focus, attack, pet attack, leave the form
 --   {M} {M2} {M3} {NM}          the modifiers (the chosen one first), nomod
@@ -115,6 +116,10 @@ add(H, "HUN_PETATTACK", "p", "d", "/petfollow [{M}]|/stopmacro [{M}]|/petattack 
 add(H, "HUN_PETCALL", "p", nil, "/cast [nopet] $883; $2641", { main = 883 })
 add(H, "HUN_GROWL", "p", nil, "/petautocaston [nogroup] $p2649|/petautocastoff [group] $p2649", { main = 883, title = "T_GROWL" })
 add(H, "HUN_INTIM", "p", nil, "/cast $19577")
+-- Feed Pet with the best food the pet eats (ns.PetFood); without a pet it calls or revives it.
+-- The food only goes out of a fight and onto a living pet, so the hunter never eats it.
+add(H, "HUN_FEED", "p", "d", "/cast [@pet,dead] $982; [nopet] $883; $6991|/use [@pet,exists,nodead,nocombat] &petfood",
+    { main = 6991, title = "T_FEED_PET" })
 
 -- Rogue -----------------------------------------------------------------------------------------
 local R = "ROGUE"

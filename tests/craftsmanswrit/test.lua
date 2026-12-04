@@ -520,17 +520,34 @@ test("a customer the data lacks is learned at the turn-in, never from a secret n
     issecretvalue = nil
 end)
 
-test("an empty realm name saves nothing under Name- and joins the realm on load", function()
-    Fake({ bags = { [OGRE] = 1 }, db = { chars = { ["Tester-"] = { side = "A", writs = { [OGRE] = 3 } } } } })
-    GetRealmName = function() return "" end
+test("old name keys move to the character's GUID once; an empty realm changes nothing (audit A2)", function()
+    local G = "Player-1-0000000A"
+    Fake({ realm = "", db = { realm = "Realm", chars = { ["Tester-"] = { side = "A", writs = { [OGRE] = 3 } } },
+                              lots = { ["Tester-Realm"] = { [OGRE] = { { 1, 500 } } }, ["Tester-"] = { [OGRE] = { { 2, 800 } } } } } })
+    local ns = Load()
+    eq(ns.CharKey(), G)
+    eq(ns.db.chars["Tester-"], nil)
+    eq(ns.db.chars[G].writs[OGRE], 3)
+    eq(#ns.db.lots[G][OGRE], 2, "the lots of both old keys join")
+    eq(ns.db.lots["Tester-Realm"], nil)
+    W.Fire("PLAYER_ENTERING_WORLD")
+    eq(#ns.db.lots[G][OGRE], 2, "moved once, not again")
+    eq(ns.db.chars[G].realm, "Realm", "the last realm seen stands in")
+end)
+
+test("two characters of one first name keep their own entries (audit A2)", function()
+    Fake({ name = "Bullet", surname = "Rainy", guid = "Player-1-000000B1", bags = { [OGRE] = 1 } })
     local ns = Load()
     W.Fire("PLAYER_ENTERING_WORLD")
-    eq(ns.db.chars["Tester-"] ~= nil, true, "no realm known: the stray entry stays")
-    Fake({ db = { realm = "Realm", chars = { ["Tester-"] = { side = "A", writs = { [OGRE] = 3 } } } } })
-    GetRealmName = function() return "" end
+    ns.AddLot(OGRE_ITEM, 1, 100)
+    Fake({ name = "Bullet", surname = "Storm", guid = "Player-1-000000B2", db = GulliCraftsmansWritDB })
     ns = Load()
-    eq(ns.db.chars["Tester-"], nil)
-    eq(ns.db.chars["Tester-Realm"].writs[OGRE], 3)
+    W.Fire("PLAYER_ENTERING_WORLD")
+    eq(ns.db.lots["Player-1-000000B2"], nil, "the other Bullet's lots are not this one's")
+    eq(ns.db.chars["Player-1-000000B1"].name, "Bullet Rainy")
+    local found
+    for _, l in ipairs(ns.TipLines(OGRE)) do if l.group == "stock" and l.left == "Bullet Rainy" then found = l.right end end
+    eq(found, "1", "the other Bullet shows by its whole name")
 end)
 
 test("other characters' writs show in the tooltip", function()

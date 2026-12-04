@@ -38,7 +38,7 @@ end
 
 -- Account-wide: what to clean and what to protect, items the player kept.
 local function db()
-    GulliQuestCleanerDB = GulliQuestCleanerDB or {}
+    if type(GulliQuestCleanerDB) ~= "table" then GulliQuestCleanerDB = {} end
     local d = GulliQuestCleanerDB
     d.keep = d.keep or {}
     d.keepQuests = d.keepQuests or {} -- quest id -> title: quests the player unticked
@@ -49,7 +49,7 @@ ns.db = db
 -- Per character: the level and the last cleaning. A character without a level takes the
 -- one saved account-wide by older versions.
 local function charDB()
-    GulliQuestCleanerCharDB = GulliQuestCleanerCharDB or {}
+    if type(GulliQuestCleanerCharDB) ~= "table" then GulliQuestCleanerCharDB = {} end
     local c = GulliQuestCleanerCharDB
     if c.level == nil then c.level = db().level end
     return c
@@ -642,6 +642,7 @@ ns.LogHint = logHint
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 f:RegisterEvent("MERCHANT_SHOW")
 f:RegisterEvent("MERCHANT_CLOSED")
 f:RegisterEvent("QUEST_ACCEPTED")
@@ -836,6 +837,8 @@ end
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliQuestCleanerDB", also = { "quests", "items", "offerFailed", "zoneOnly", "keep", "keepQuests", "keepComplete", "keepClass", "keepDungeon", "keepElite", "keepGroup", "tooltip", "key" } } } end,
         key = "QuestCleaner",
         icon = "Interface\\AddOns\\Gulli-QuestCleaner\\icon",
         slash = "/gqc",
