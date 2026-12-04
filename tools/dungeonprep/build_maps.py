@@ -201,18 +201,19 @@ OWN = {
             ("boss", 4, 465, 363, "Lord Alexi Barov"), ("boss", 4, 388, 270, "Lady Illucia Barov"),
             ("boss", 4, 395, 363, "Darkmaster Gandling"),
         ],
-        # where each stop and way stands on the drawings (owner's review of 2026-12-02)
+        # where each stop and way stands on the drawings (owner's review of 2026-12-02; the first floor's
+        # Marduk, Vectus, Kormok and Ras Frostwhisper from his marks of 2026-12-04)
         "px": {
             "paths": [
                 (1, [(752, 334), (900, 340), (745, 215), (774, 105), (650, 300), (548, 338)]),
                 (2, [(335, 525), (800, 450), (1236, 334)]),
-                (1, [(548, 338), (605, 485), (740, 455), (785, 470), (660, 690), (657, 800), (862, 478)]),
+                (1, [(548, 338), (605, 485), (724, 456), (767, 458), (659, 718), (656, 833), (862, 478)]),
                 (3, [(470, 500), (655, 210), (920, 495), (660, 780), (1060, 462)]),
                 (4, [(520, 520), (605, 750), (865, 495), (600, 240), (600, 515)]),
             ],
             "stops": {"Kirtonos the Herald": (774, 105), "Jandice Barov": (1236, 334), "Rattlegore": (605, 485),
-                      "Marduk Blackpool": (740, 455), "Vectus": (785, 470), "Kormok": (660, 690),
-                      "Ras Frostwhisper": (657, 800), "Lorekeeper Polkelt": (655, 210),
+                      "Marduk Blackpool": (724, 456), "Vectus": (767, 458), "Kormok": (659, 718),
+                      "Ras Frostwhisper": (656, 833), "Lorekeeper Polkelt": (655, 210),
                       "Doctor Theolen Krastinov": (920, 495), "Instructor Malicia": (660, 780),
                       "The Ravenian": (605, 750), "Lord Alexi Barov": (865, 495),
                       "Lady Illucia Barov": (600, 240), "Darkmaster Gandling": (600, 515)},
