@@ -551,6 +551,8 @@ end
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliBagSpaceDB", keys = ns.DEFAULTS, also = { "keep", "junk", "deKey", "bankNever" } } } end,
         options = { option("unusable", ns.L.OPT_UNUSABLE), option("counter", ns.L.OPT_COUNTER),
                     option("popup", ns.L.OPT_POPUP), option("disenchant", ns.L.OPT_DISENCHANT),
                     option("bank", ns.L.OPT_BANK) },

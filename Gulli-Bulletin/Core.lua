@@ -643,6 +643,8 @@ function GulliBulletin_Toggle() ns.Toggle() end
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliBulletinDB", also = { "minutes", "myLevel", "other", "craftMode", "craftProfs", "sound", "chat", "popup", "blockNames", "blockWords", "watch", "role", "feed" } } } end,
         key = "Bulletin",
         icon = "Interface\\AddOns\\Gulli-Bulletin\\icon",
         slash = "/gbul",

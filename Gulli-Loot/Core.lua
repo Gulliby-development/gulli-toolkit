@@ -185,21 +185,13 @@ function ns.OnConfirm(rollID, rollType)
     return false
 end
 
--- A Lua pattern from a game format string such as "%s won: %s".
-local function pattern(fmt)
-    if not fmt then return nil end
-    local p = fmt:gsub("([%(%)%.%+%-%*%?%[%]%^%$])", "%%%1"):gsub("%%s", "(.+)"):gsub("%%d", "(%%d+)")
-    return "^" .. p .. "$"
-end
-
 -- "Name won: [Item]" in the loot chat: who won the newest logged roll of that item.
 function ns.OnLootMessage(msg)
     if type(msg) ~= "string" or (issecretvalue and issecretvalue(msg)) then return end
     local who, link
-    local you = pattern(LOOT_ROLL_YOU_WON)
-    local won = pattern(LOOT_ROLL_WON)
-    if you then link = msg:match(you); if link then who = UnitName("player") end end
-    if not link and won then who, link = msg:match(won) end
+    local S = ns.Skin
+    link = S.FormatMatch(LOOT_ROLL_YOU_WON, msg)
+    if link then who = UnitName("player") else who, link = S.FormatMatch(LOOT_ROLL_WON, msg) end
     local id = link and tonumber(link:match("item:(%d+)"))
     if not id then return end
     for _, e in ipairs(ns.db.log) do
@@ -472,6 +464,8 @@ end
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliLootDB", keys = ns.DEFAULTS, also = { "quality", "types", "items" } } } end,
         pause = function(on)
             ns.paused = on
             if on and ns.FeedClear then ns.FeedClear() end

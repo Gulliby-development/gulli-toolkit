@@ -1539,6 +1539,8 @@ ns.OPT_ICON = {
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliDungeonPrepDB", keys = ns.DEFAULTS, also = { "sort", "wish", "hidden", "notes" } } } end,
         key = "DungeonPrep",
         icon = "Interface\\AddOns\\Gulli-DungeonPrep\\icon",
         slash = "/gdj",

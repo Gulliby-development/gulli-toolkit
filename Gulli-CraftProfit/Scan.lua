@@ -810,13 +810,6 @@ end
 
 -- ---------- reputation ----------
 
--- "Requires %s - %s" of the client's language as a Lua pattern that catches the faction and the standing.
-local function repPattern()
-    local f = (ITEM_REQ_REPUTATION or "Requires %s - %s"):gsub("%%%d?%$?s", "\1")
-    f = f:gsub("([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1"):gsub("\1", "(.+)")
-    return "^" .. f .. "$"
-end
-
 local function standingId(label)
     for i = 1, 8 do
         if label == _G["FACTION_STANDING_LABEL" .. i] or label == _G["FACTION_STANDING_LABEL" .. i .. "_FEMALE"] then return i end
@@ -882,11 +875,11 @@ function ns.RepMissing(item)
         if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, item) end
         return false
     end
-    local pat = repPattern()
+    local repFmt = ITEM_REQ_REPUTATION or "Requires %s - %s"
     for _, line in ipairs(data.lines) do
         local text = line.leftText
         if type(text) == "string" and not (issecretvalue and issecretvalue(text)) then
-            local fac, label = text:match(pat)
+            local fac, label = ns.Skin.FormatMatch(repFmt, text)
             if fac then
                 -- the simulated character is new: it has no reputation at all
                 if ns.sim then return true, text end

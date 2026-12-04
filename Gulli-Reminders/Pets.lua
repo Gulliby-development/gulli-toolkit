@@ -153,9 +153,7 @@ local function learnPatterns()
     patterns = {}
     for _, text in ipairs({ ERR_LEARN_SPELL_S or false, ERR_LEARN_ABILITY_S or false, ERR_LEARN_PASSIVE_S or false }) do
         if type(text) == "string" then
-            local p = text:gsub("[%(%)%.%%%+%-%*%?%[%]%^%$]", "%%%0")
-            p = p:gsub("%%%%s", "(.+)")
-            patterns[#patterns + 1] = "^" .. p .. "$"
+            patterns[#patterns + 1] = text
         end
     end
     return patterns
@@ -169,7 +167,7 @@ function ns.OnPetChat(msg)
     local at = id and ns.PetData().bySpell[id]
     if at then return ns.PetLearned(at[1], at[2]) end
     for _, p in ipairs(learnPatterns()) do
-        local what = msg:match(p)
+        local what = ns.Skin.FormatMatch(p, msg)
         if what then
             local key, len = nil, 0
             for name, k in pairs(byName()) do

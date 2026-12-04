@@ -716,6 +716,8 @@ ns.OPT_ICON = {
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliAttuneDB", path = "settings", keys = ns.DEFAULTS } } end,
         key = "Attune",
         icon = "Interface\\AddOns\\Gulli-Attune\\icon",
         slash = "/gat",

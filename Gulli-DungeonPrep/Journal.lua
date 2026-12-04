@@ -587,7 +587,7 @@ function ns.StartGuide(key)
     -- One guide leads at a time, whatever module it is of (GulliHUD.guide = { owner, stop }).
     GulliHUD = GulliHUD or {}
     local other = GulliHUD.guide
-    if other and other.owner ~= "DungeonPrep" and other.stop then pcall(other.stop) end
+    if type(other) == "table" and other.owner ~= "DungeonPrep" and type(other.stop) == "function" then pcall(other.stop) end
     GulliHUD.guide = { owner = "DungeonPrep", stop = function() ns.StopGuide() end }
     ns.guide = { key = key }
     if ns.ShowTracker then ns.ShowTracker(key) end

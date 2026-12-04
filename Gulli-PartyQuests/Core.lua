@@ -654,9 +654,6 @@ local SHARE_REPLIES = {
     { "ERR_QUEST_PUSH_LOG_FULL_S", "full" }, { "ERR_QUEST_PUSH_BUSY_S", "busy" },
     { "ERR_QUEST_PUSH_DECLINED_S", "declined" }, { "ERR_QUEST_PUSH_NOT_IN_PARTY_S", "invalid" },
 }
-local function toPattern(s)
-    return "^" .. s:gsub("([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1"):gsub("%%%%s", "(.+)") .. "$"
-end
 
 -- Reads one system message; returns the member and what happened when it is a share reply.
 function ns.ShareReply(msg)
@@ -664,7 +661,7 @@ function ns.ShareReply(msg)
     for _, r in ipairs(SHARE_REPLIES) do
         local g = _G[r[1]]
         if type(g) == "string" then
-            local name = msg:match(toPattern(g))
+            local name = ns.Skin.FormatMatch(g, msg)
             if name then
                 name = short(name)
                 if r[2] == "turned" and ns.lastShare then
@@ -849,6 +846,8 @@ ns.OPT_ICON = {
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliPartyQuestsDB", keys = ns.DEFAULTS } } end,
         key = "PartyQuests",
         icon = "Interface\\AddOns\\Gulli-PartyQuests\\icon",
         slash = "/gpq",

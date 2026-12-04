@@ -185,17 +185,6 @@ end
 
 -- Bags ------------------------------------------------------------------------------------------
 
--- The pattern of a bag's "16 Slot Bag" tooltip line, from the client's own text.
-local slotsPattern
-local function pattern()
-    if slotsPattern then return slotsPattern end
-    local f = type(CONTAINER_SLOTS) == "string" and CONTAINER_SLOTS or "%d Slot %s"
-    f = f:gsub("([%(%)%.%+%-%*%?%[%]%^])", "%%%1")
-    f = f:gsub("%%(%d?%$?)([ds])", function(_, t) return t == "d" and "(%d+)" or ".+" end)
-    slotsPattern = "^" .. f .. "$"
-    return slotsPattern
-end
-
 -- How many slots a bag item has: read once from its tooltip and kept (the data has no counts).
 function ns.Slots(item)
     local known = ns.db and ns.db.slots
@@ -204,7 +193,7 @@ function ns.Slots(item)
     for _, line in ipairs(data and data.lines or {}) do
         local text = line.leftText
         if type(text) == "string" and not (issecretvalue and issecretvalue(text)) then
-            local n = tonumber(text:match(pattern()))
+            local n = tonumber((ns.Skin.FormatMatch(type(CONTAINER_SLOTS) == "string" and CONTAINER_SLOTS or "%d Slot %s", text)))
             if n and n > 0 then
                 if known then known[item] = n end
                 return n
@@ -743,7 +732,7 @@ end
 local function claim()
     GulliHUD = GulliHUD or {}
     local g = GulliHUD.guide
-    if g and g.owner ~= "WorthIt" and g.stop then pcall(g.stop) end
+    if type(g) == "table" and g.owner ~= "WorthIt" and type(g.stop) == "function" then pcall(g.stop) end
     GulliHUD.guide = { owner = "WorthIt", stop = function() ns.StopGuide() end }
 end
 
@@ -1328,6 +1317,8 @@ do
                  set = function(v) ns.SetPref(key, v) end }
     end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliWorthItDB", keys = ns.DEFAULTS } } end,
         key = "WorthIt",
         icon = ns.ICON,
         slash = "/gwi",
