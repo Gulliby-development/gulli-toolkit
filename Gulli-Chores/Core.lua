@@ -65,7 +65,7 @@ ns.CYCLE_SLACK = 60
 ns.FILTERS = { "all", "realm", "faction" }
 
 -- Game API wrappers.
-local function secret(v) return issecretvalue and issecretvalue(v) end
+local secret = ns.Game.Secret
 local function knows(spell) return IsPlayerSpell and IsPlayerSpell(spell) or false end
 -- The start and length of a spell's cooldown; nil while the game hides them (in a fight the
 -- client gives secret values, which must not be tested or counted with).

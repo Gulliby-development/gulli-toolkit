@@ -11,7 +11,7 @@ ns.PET_OTHERS = 4   -- other beasts named in a row's tooltip
 ns.PET_FRESH = 30   -- seconds a list is kept before the game is read again
 ns.PET_WAIT = 2     -- seconds after a pet event before the hints are checked, so a burst checks once
 
-local function secret(v) return issecretvalue and issecretvalue(v) or false end
+local secret = ns.Game.Secret
 local function clock() return GetTime and GetTime() or 0 end
 
 -- Data ---------------------------------------------------------------------------------------

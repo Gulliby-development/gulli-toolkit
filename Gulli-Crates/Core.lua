@@ -874,16 +874,8 @@ function ns.ExportList()
     return ok and #terms or nil
 end
 
-function ns.Money(copper)
-    copper = math.floor(copper or 0)
-    if GetCoinTextureString then return GetCoinTextureString(copper >= 10000 and copper - copper % 100 or copper) end
-    local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
-    local parts = {}
-    if g > 0 then parts[#parts + 1] = g .. "g" end
-    if s > 0 then parts[#parts + 1] = s .. "s" end
-    if (c > 0 and g == 0) or #parts == 0 then parts[#parts + 1] = c .. "c" end
-    return table.concat(parts, " ")
-end
+-- Money for chat lines: the game layer's one rule (Game.lua).
+ns.Money = ns.Game.ChatMoney
 
 -- ---------- history ----------
 -- A crate is filled when it leaves the bags together with the items of one of its bundles (the

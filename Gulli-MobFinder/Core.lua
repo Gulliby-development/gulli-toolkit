@@ -97,10 +97,7 @@ end
 
 -- In an instance (and in combat on some builds) creature names are secret values: an
 -- addon may not compare them. Such a plate is skipped, never an error.
-local function readable(v)
-    if issecretvalue and issecretvalue(v) then return false end
-    return v ~= nil
-end
+local readable = ns.Game.Readable
 
 local function plateUnits()
     local units = {}

@@ -282,9 +282,7 @@ end
 ns.posts = {}
 ns.MAX_POSTS = 200
 
-local function secret(v)
-    return issecretvalue and issecretvalue(v)
-end
+local secret = ns.Game.Secret
 
 local function classOf(guid)
     if type(guid) ~= "string" or guid == "" or secret(guid) or not GetPlayerInfoByGUID then return nil end

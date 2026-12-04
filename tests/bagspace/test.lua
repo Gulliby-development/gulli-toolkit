@@ -271,7 +271,7 @@ test("the window and /gbs <n>", function()
     SlashCmdList.GULLIBAGSPACE("8")
     eq(ns.db.want, 8)
     ns.Refresh(true)
-    eq(ns.Money(12345), "1g 23s 45c")
+    eq(ns.Money(12345), "1g 23s", "no copper from 1 gold up, as in every module")
 end)
 
 test("every language has every key, with the same placeholders", function()

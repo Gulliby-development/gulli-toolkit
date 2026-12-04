@@ -97,7 +97,7 @@ ns.QUALITY_ICON = { [3] = TI .. "INV_Misc_Gem_Sapphire_02", [4] = TI .. "INV_Mis
 local CI = C_Item or {}
 local MAP = C_Map or {}
 
-local function readable(v) return not (issecretvalue and issecretvalue(v)) end
+local function readable(v) return not ns.Game.Secret(v) end
 
 local function spellName(id)
     local name
@@ -1753,7 +1753,7 @@ function ns.WishCost(w)
     return nil
 end
 
-local function money() return (GetMoney and GetMoney()) or 0 end
+local money = ns.Game.PlayerMoney
 ns.Money = money
 
 -- The whole wish list's price, one row per currency, money first: { cur, need, have, short,
