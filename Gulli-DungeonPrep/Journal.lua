@@ -353,9 +353,33 @@ function ns.ZoneLoot(key)
     return out
 end
 
--- The loot of a dungeon in one list. Filter "mobs": what the ordinary mobs drop. "mine": what
--- the bosses drop for this class, boss by boss in their order. "wish": the wishlist, bosses then
--- mobs. "all": every boss drop, wished first, then the best chance. `text` finds a name or a boss.
+-- What the dungeon's chests hold (D.chest: the Gordok Tribute of Dire Maul North), chest by
+-- chest; uncommon or better, an item the game does not know yet waits. Lines with chest = key.
+function ns.ChestLoot(key)
+    local out = {}
+    for _, c in ipairs((data().chest or {})[key] or {}) do
+        local lines = {}
+        for _, z in ipairs(c[3] or {}) do
+            local l = lootLine(0, "", z[1], z[2], 0, false)
+            l.chest = c[1]
+            if l.name and (l.quality or 0) >= 2 then lines[#lines + 1] = l end
+        end
+        table.sort(lines, lootOrder)
+        for _, l in ipairs(lines) do out[#out + 1] = l end
+    end
+    return out
+end
+
+-- Whether a dungeon has a chest whose loot shows apart.
+function ns.HasChest(key)
+    local c = (data().chest or {})[key]
+    return c ~= nil and #c > 0
+end
+
+-- The loot of a dungeon in one list. Filter "mobs": what the ordinary mobs drop. "chest": what
+-- its chests hold. "mine": what the bosses drop for this class, boss by boss in their order.
+-- "wish": the wishlist, bosses, then chests, then mobs. "all": every boss drop, wished first,
+-- then the best chance. `text` finds a name or a boss.
 function ns.Loot(key, filter, text)
     local out = {}
     text = text and text ~= "" and text:lower() or nil
@@ -368,13 +392,16 @@ function ns.Loot(key, filter, text)
         end
         if keep then out[#out + 1] = l end
     end
-    if filter ~= "mobs" then
+    if filter ~= "mobs" and filter ~= "chest" then
         for _, b in ipairs(ns.Bosses(key)) do
             for _, l in ipairs(b.loot) do
                 l.bossN, l.rare, l.off = b.n, b.rare, b.off
                 add(l, b.name)
             end
         end
+    end
+    if filter == "chest" or filter == "wish" then
+        for _, l in ipairs(ns.ChestLoot(key)) do add(l, L["CHEST_" .. l.chest] or "") end
     end
     if filter == "mobs" or filter == "wish" then
         for _, l in ipairs(ns.ZoneLoot(key)) do add(l, "") end

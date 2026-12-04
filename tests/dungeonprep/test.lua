@@ -925,6 +925,35 @@ test("the Loot page: the mobs' drops without white and quest items, the class's 
     for _, f in ipairs({ "mobs", "mine", "wish" }) do ns.lootFilter = f; ns.ShowTab(2); ns.Refresh() end
 end)
 
+test("the Loot page: a chest's loot shows apart, only where the dungeon has a chest", function()
+    Fake({ level = 58, items = {
+        [18499] = { "Barrier Shield", 3, 57, "INVTYPE_SHIELD", 4, 6 },
+        [18479] = { "Carrion Scorpid Helm", 2, 57, "INVTYPE_HEAD", 4, 2 },
+        [100] = { "Green Belt", 2, 20, "INVTYPE_WAIST", 4, 1 },
+        [101] = { "Grey Rag", 0, 1, "", 15, 0 },
+    } })
+    local ns = Load()
+    journal(ns)
+    ns.Data.zone = { DM = { { 100, 2 } } }
+    ns.Data.chest = { DM = { { "GORDOK", 179564, { { 18499, 3 }, { 18479, 2 }, { 101, 0 }, { 102, 0 } } } } }
+    eq(ns.HasChest("DM"), true); eq(ns.HasChest("RFC"), false)
+    local chest = ns.Loot("DM", "chest")
+    eq(#chest, 2, "no grey item, nothing the game does not know yet")
+    eq(chest[1].item, 18499, "the best quality first"); eq(chest[1].chest, "GORDOK")
+    for _, l in ipairs(ns.Loot("DM", "mobs")) do eq(l.chest, nil, "a chest's item is no mobs' drop") end
+    for _, l in ipairs(ns.Loot("DM", "mine")) do eq(l.chest, nil, "nor a boss's") end
+    ns.SetWish(18479, true)
+    local wished = false
+    for _, l in ipairs(ns.Loot("DM", "wish")) do if l.item == 18479 then wished = true end end
+    eq(wished, true, "a wished chest item is on the wishlist")
+    eq(#ns.Loot("DM", "chest", "shield"), 1, "the search narrows it")
+    eq(#ns.Loot("DM", "chest", "tribute"), 2, "the chest's name finds its loot")
+    SlashCmdList.GULLIDUNGEONPREP("dm")
+    for _, f in ipairs({ "chest", "mobs", "mine", "wish" }) do ns.lootFilter = f; ns.ShowTab(2); ns.Refresh() end
+    ns.Data.chest = {}
+    ns.lootFilter = "chest"; ns.Refresh()
+end)
+
 test("notes on a boss and a quest are kept, trimmed and short", function()
     Fake({})
     local ns = Load()

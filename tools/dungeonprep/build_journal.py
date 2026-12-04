@@ -168,6 +168,11 @@ GROUPS = {
 # and relics on Scholomance's six): an item at least two of them drop shows on every one, with
 # the best chance seen; an item only one drops (its dungeon set piece) stays its own.
 POOL = {"VIEWING"}
+# Chests whose loot the journal shows apart, read from AllTheThings' o(<object>) by object id:
+# dungeon -> ((key, object id),). The key names the chest in Locales.lua (CHEST_<KEY>, and
+# CHEST_<KEY>_D how to open it). The Gordok Tribute of Dire Maul North comes after King Gordok
+# when the other bosses of the wing stay alive.
+CHESTS = {"DMN": (("GORDOK", 179564),)}
 # Bosses off the way (owner, 2026-12-01): summoned for a quest, rarely killed on a normal run.
 # npc -> (kind, detail): SET a Tier 0.5 summon (a Brazier of Beckoning, the Banner of Provocation),
 # CLASS a class quest's boss (detail: the class), SMITH summoned from Blacksmithing Plans, QUEST
@@ -343,7 +348,7 @@ def build(snapshot, walk=None):
         "--   in the order a group meets them, then the rares; rare (1) is 2 for a boss off the way (D.off).",
         "D.boss = {",
     ]
-    missing, walked, zones, also = [], [], [], []
+    missing, walked, zones, also, chests = [], [], [], [], []
     for key in known:
         # A wing of WINGS reads its instance's page and ATT file and keeps its own bosses.
         d = data.get(inst(key)) or {}
@@ -485,6 +490,24 @@ def build(snapshot, walk=None):
             listed.update(as_int(x.get("id")) for x in b.get("drops") or [] if keep_drop(x, own))
             listed.update(as_int(x.get("id")) for x in b.get("att") or [])
             listed.update(as_int(i) for i in att_loot.get(str(as_int(b.get("id")))) or [])
+        # A chest's loot is no mobs' drop, in any wing of its instance.
+        quality = {as_int(z.get("id")): as_int(z.get("quality")) for z in d.get("zoneDrops") or []}
+        got_chests = []
+        for ckey, chest_list in CHESTS.items():
+            if inst(ckey) != inst(key):
+                continue
+            for name, obj in chest_list:
+                items = (w.get("chests") or {}).get(str(obj)) or []
+                listed.update(items)
+                if ckey != key:
+                    continue
+                if not items:
+                    print("%s: no AllTheThings loot for the chest %s (%d)" % (key, name, obj))
+                    continue
+                got_chests.append("{%s,%d,{%s}}" % (lua_str(name), obj, ",".join(
+                    "{%d,%d}" % (i, quality.get(i, 0)) for i in items)))
+        if got_chests:
+            chests.append("%s = {%s}," % (key, ",".join(got_chests)))
         named = {as_int(b.get("id")) for b in every if not b.get("hand")}
         zone, got = [], set()
         for z in d.get("zoneDrops") or []:
@@ -531,6 +554,11 @@ def build(snapshot, walk=None):
     lines.append("-- D.zone[dungeon] = { { item, quality } }: what the ordinary mobs drop; quality 0 = ask the game.")
     lines.append("D.zone = {")
     lines.extend(zones)
+    lines.append("}")
+    lines.append("-- D.chest[dungeon] = { { key, object id, { { item, quality } } } }: a chest's loot, shown apart")
+    lines.append("--   (CHEST_<key> names it); quality 0 = ask the game.")
+    lines.append("D.chest = {")
+    lines.extend(chests)
     lines.append("}")
     unknown = sorted(set(data) - {inst(k) for k in known})
     return "\n".join(lines) + "\n", missing, unknown
