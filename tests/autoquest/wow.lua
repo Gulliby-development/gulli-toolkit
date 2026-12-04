@@ -210,4 +210,6 @@ function Load()
     return W.Load("Gulli-AutoQuest", { "Locales.lua", "Events.lua", "Drops.lua", "Core.lua", "Skin.lua", "UI.lua" })
 end
 
+dofile("tests/protected.lua")(W)
+
 return W

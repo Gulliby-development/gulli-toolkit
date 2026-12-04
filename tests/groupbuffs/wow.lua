@@ -225,4 +225,6 @@ function Fire(event, ...)
     end
 end
 
+dofile("tests/protected.lua")(W)
+
 return W

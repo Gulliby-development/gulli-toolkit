@@ -235,4 +235,6 @@ function Load()
     return W.Load("Gulli-Legacy", { "Locales.lua", "Core.lua", "Skin.lua", "UI.lua" })
 end
 
+dofile("tests/protected.lua")(W)
+
 return W
