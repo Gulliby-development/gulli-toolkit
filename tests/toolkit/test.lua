@@ -3907,5 +3907,52 @@ test("saved variables: broken values take their defaults, a broken start stops o
     eq(#W.handled, 1)
 end)
 
+test("bags: one reading for every copy of the skin, the reagent bag in it, listeners after the reading", function()
+    Fake { addons = {} }
+    local ns = Load()
+    local S = ns.Skin
+    -- a second module with its own copy of the skin
+    local other = {}
+    assert(loadfile("Gulli-Toolkit/Skin.lua"))("Gulli-Other", other)
+    local bags = { [0] = { { 100, 3 } }, [5] = { { 200, 20 }, { 100, 2 } } }
+    local walks = 0
+    NUM_TOTAL_EQUIPPED_BAG_SLOTS = 5
+    C_Container = {
+        GetContainerNumSlots = function(b) if b == 0 then walks = walks + 1 end return bags[b] and 4 or 0 end,
+        GetContainerItemInfo = function(b, s)
+            local e = bags[b] and bags[b][s]
+            return e and { itemID = e[1], stackCount = e[2] } or nil
+        end,
+        GetContainerNumFreeSlots = function(b)
+            if not bags[b] then return 0, 0 end
+            return 4 - #bags[b], b == 5 and 1024 or 0
+        end,
+    }
+    local seen = {}
+    S.OnBags("A", function() seen[#seen + 1] = "A" .. S.BagCount(100) end)
+    other.Skin.OnBags("B", function() seen[#seen + 1] = "B" .. other.Skin.BagCount(100) end)
+    eq(S.BagCount(100), 5, "the reagent bag counts")
+    eq(S.BagCount(200), 20)
+    eq(S.BagFree(), 3, "plain bags only")
+    eq(other.Skin.Bags().free[1024], 2)
+    eq(walks, 1, "read once for both copies")
+    eq(#S.Bags().slots, 3)
+    -- a bag change: both copies hear it, the bags are walked once and both see the new count
+    bags[0][1][2] = 10
+    fire("BAG_UPDATE_DELAYED")
+    eq(table.concat(seen, ","), "A12,B12")
+    eq(walks, 2, "one walk for the change")
+    -- the same copy hearing it again is a new change
+    bags[0][1][2] = 1
+    fire("BAG_UPDATE_DELAYED")
+    eq(seen[3], "A3")
+    eq(walks, 3)
+    -- a forced read sees what changed without an event
+    bags[0][1][2] = 4
+    eq(S.BagCount(100), 3, "kept until an event")
+    eq(S.Bags(true).count[100], 6)
+    C_Container, NUM_TOTAL_EQUIPPED_BAG_SLOTS = nil, nil
+end)
+
 io.write(string.format("%d/%d passed\n", count - failed, count))
 os.exit(failed == 0 and 0 or 1)

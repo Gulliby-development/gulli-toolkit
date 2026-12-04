@@ -42,20 +42,6 @@ function ns.DisplayName(id)
     if id then requestItem(id) end
     return ns.L.ITEM_LOADING
 end
-local function numSlots(bag)
-    if C_Container and C_Container.GetContainerNumSlots then return C_Container.GetContainerNumSlots(bag) or 0 end
-    return GetContainerNumSlots and GetContainerNumSlots(bag) or 0
-end
-local function slotItem(bag, slot)
-    if C_Container and C_Container.GetContainerItemInfo then
-        local i = C_Container.GetContainerItemInfo(bag, slot)
-        return i and i.itemID, i and i.stackCount
-    end
-    if GetContainerItemInfo then
-        local _, count, _, _, _, _, link = GetContainerItemInfo(bag, slot)
-        return link and tonumber(link:match("item:(%d+)")), count
-    end
-end
 -- The left lines of an item's tooltip, or nil when the client cannot give them.
 local function tooltipLines(id)
     local T = C_TooltipInfo
@@ -203,28 +189,25 @@ function ns.Bundles(id)
 end
 function ns.ClearCache() cache = {} end
 
-local BAGS = { 0, 1, 2, 3, 4, 5 }
-
 -- The crates in the bags, in bag order: { { id, count, name, icon } }. A bag item the table
 -- lacks counts as a crate when its tooltip lists bundles of known items.
 function ns.Crates()
     local seen, out = {}, {}
-    for _, bag in ipairs(BAGS) do
-        for slot = 1, numSlots(bag) do
-            local id, n = slotItem(bag, slot)
-            if id and not seen[id] then
-                local crate = ns.CRATES[id] ~= nil
-                if not crate and not ns.notCrate[id] then
-                    crate = ns.ReadBundles(id) ~= nil
-                    if not crate then ns.notCrate[id] = true end
-                end
-                if crate then
-                    seen[id] = { id = id, count = 0, name = itemName(id), icon = ns.ItemIcon(id) }
-                    out[#out + 1] = seen[id]
-                end
+    -- the skin's one reading of the bags, shared with every Gulli addon
+    for _, it in ipairs(ns.Skin.Bags().slots) do
+        local id, n = it.id, it.count
+        if not seen[id] then
+            local crate = ns.CRATES[id] ~= nil
+            if not crate and not ns.notCrate[id] then
+                crate = ns.ReadBundles(id) ~= nil
+                if not crate then ns.notCrate[id] = true end
             end
-            if id and seen[id] then seen[id].count = seen[id].count + (n or 1) end
+            if crate then
+                seen[id] = { id = id, count = 0, name = itemName(id), icon = ns.ItemIcon(id) }
+                out[#out + 1] = seen[id]
+            end
         end
+        if seen[id] then seen[id].count = seen[id].count + (n or 1) end
     end
     return out
 end
@@ -1078,6 +1061,7 @@ end
 -- tab (what = "tokens") it plans the goal anew.
 function ns.Recheck(what)
     if ns.buy.phase == "buying" then return end
+    ns.Skin.Bags(true) -- read the bags again
     ns.notCrate = {}
     ns.ClearCache()
     if what == "tokens" then ns.TokenCalculate()
@@ -1122,11 +1106,18 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
         if type(ns.db.history) ~= "table" then ns.db.history = {} end
         if type(ns.db.lots) ~= "table" then ns.db.lots = {} end
         ns.MoveOldKeys()
-        listen(self, { "AUCTION_HOUSE_SHOW", "BAG_UPDATE_DELAYED", "GET_ITEM_INFO_RECEIVED",
+        listen(self, { "AUCTION_HOUSE_SHOW", "GET_ITEM_INFO_RECEIVED",
                        "PLAYER_ENTERING_WORLD",
                        "COMMODITY_PRICE_UPDATED", "COMMODITY_PRICE_UNAVAILABLE",
                        "COMMODITY_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_UPDATED",
                        "COMMODITY_PURCHASE_SUCCEEDED", "COMMODITY_PURCHASE_FAILED" })
+        -- bag changes come through the skin, after its one reading of the bags
+        ns.Skin.OnBags("Crates", function()
+            if ns.paused then return end
+            ns.Track()
+            ns.Tidy()
+            if ns.Refresh then ns.Refresh() end
+        end)
         nameIndex() -- asks the client for the bundle names early
         -- every way the auction house closes, walking away too; also while paused
         if ns.Skin and ns.Skin.ClosesWith then ns.Skin.ClosesWith("auction", ns.AuctionClosed) end
@@ -1159,10 +1150,6 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
         end
     elseif event == "PLAYER_ENTERING_WORLD" then
         ns.Track()
-    elseif event == "BAG_UPDATE_DELAYED" then
-        ns.Track()
-        ns.Tidy()
-        if ns.Refresh then ns.Refresh() end
     else
         ns.OnAuction(event, a1, a2)
     end

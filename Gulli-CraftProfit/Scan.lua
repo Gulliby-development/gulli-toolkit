@@ -1912,7 +1912,7 @@ ns.PLACE_CLOSED = {
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
 ns.events = f -- the skin guards its start (S.GuardStart)
-f:SetScript("OnEvent", function(self, event, a1, a2, a3)
+local function onEvent(self, event, a1, a2, a3)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
         if type(GulliCraftProfitDB) ~= "table" then GulliCraftProfitDB = {} end
@@ -1935,7 +1935,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3)
         if type(ns.char.vendor) ~= "table" then ns.char.vendor = {} end
         for name, p in pairs(ns.char.profs) do if empty(p) then ns.char.profs[name] = nil end end
         ns.Listen(self, { "TRADE_SKILL_SHOW", "TRADE_SKILL_CLOSE", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_UPDATE",
-                          "MERCHANT_SHOW", "TRAINER_SHOW", "BAG_UPDATE_DELAYED", "MAIL_INBOX_UPDATE",
+                          "MERCHANT_SHOW", "TRAINER_SHOW", "MAIL_INBOX_UPDATE",
                           "AUCTION_HOUSE_SHOW", "COMMODITY_SEARCH_RESULTS_UPDATED",
                           "AUCTION_ITEM_LIST_UPDATE", "BANKFRAME_OPENED",
                           "MAIL_SHOW", "COMMODITY_PRICE_UPDATED", "COMMODITY_PRICE_UNAVAILABLE",
@@ -1952,6 +1952,10 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3)
         -- every way a place closes, walking away too: the stop and the window beside it follow
         if ns.Skin and ns.Skin.ClosesWith then
             for place, fn in pairs(ns.PLACE_CLOSED) do ns.Skin.ClosesWith(place, fn) end
+        end
+        -- bag changes come through the skin, after its one reading of the bags
+        if ns.Skin and ns.Skin.OnBags then
+            ns.Skin.OnBags("CraftProfit", function() onEvent(self, "BAG_UPDATE_DELAYED") end)
         end
         local api = auctionator()
         if api and api.RegisterForDBUpdate then
@@ -2023,7 +2027,8 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3)
         end
         ns.Rebuild(false, "event")
     end)
-end)
+end
+f:SetScript("OnEvent", onEvent)
 
 -- For other addons (Chores' cooldowns, Tooltip's reagent line): what this character's professions
 -- are and which recipes it learned, as copies, read only. A new field is optional for readers;

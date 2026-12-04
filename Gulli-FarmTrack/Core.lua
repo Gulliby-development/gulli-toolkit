@@ -33,7 +33,6 @@ ns.KINDS = {
 -- Game API wrappers -----------------------------------------------------------------------------
 
 local CI = C_Item or {}
-local CC = C_Container or {}
 
 function ns.ItemName(id)
     local n = CI.GetItemNameByID and CI.GetItemNameByID(id)
@@ -47,38 +46,13 @@ function ns.ItemIcon(id)
         or "Interface\\Icons\\INV_Misc_QuestionMark"
 end
 
-local function numSlots(bag)
-    if CC.GetContainerNumSlots then return CC.GetContainerNumSlots(bag) or 0 end
-    return GetContainerNumSlots and GetContainerNumSlots(bag) or 0
-end
-
--- id, count of one bag slot.
-local function slotInfo(bag, slot)
-    if CC.GetContainerItemInfo then
-        local i = CC.GetContainerItemInfo(bag, slot)
-        if i then return i.itemID, i.stackCount or 1 end
-        return
-    end
-    if GetContainerItemInfo then
-        local _, count, _, _, _, _, _, _, _, id = GetContainerItemInfo(bag, slot)
-        return id, count
-    end
-end
-
 local money = ns.Game.PlayerMoney
 local function now() return GetTime and GetTime() or time() end
 
--- Item id -> count over the backpack, the bags and the reagent bag (the last worn bag the game
--- names, so a client with another bag count is counted whole).
+-- Item id -> count over the backpack, the bags and the reagent bag: the skin's one reading of
+-- the bags, shared with every Gulli addon. Never change it.
 function ns.CountBags()
-    local out = {}
-    for bag = 0, NUM_TOTAL_EQUIPPED_BAG_SLOTS or ((NUM_BAG_SLOTS or 4) + 1) do
-        for slot = 1, numSlots(bag) do
-            local id, n = slotInfo(bag, slot)
-            if id then out[id] = (out[id] or 0) + (n or 1) end
-        end
-    end
-    return out
+    return ns.Skin.Bags().count
 end
 
 -- An item from what the player typed: a link, an item id, or the name of an item in the bags,
@@ -89,7 +63,8 @@ function ns.ParseItem(text)
     local id = tonumber(text:match("item:(%d+)") or text:match("^#?(%d+)$"))
     if id then return id end
     local want = text:lower()
-    local seen = ns.CountBags()
+    local seen = {}
+    for i in pairs(ns.CountBags()) do seen[i] = true end
     for i in pairs(ns.s and ns.s.items or {}) do seen[i] = true end
     for i in pairs(seen) do
         local n = CI.GetItemNameByID and CI.GetItemNameByID(i)
@@ -786,10 +761,15 @@ f:SetScript("OnEvent", function(self, event, a1, a2, ...)
         if not ns.db.hudHidden then ns.db.panel, ns.db.hudHidden = false, true end
         ns.db.locked = nil
         if type(ns.cdb.targets) ~= "table" then ns.cdb.targets = {} end
-        local events = { "PLAYER_ENTERING_WORLD", "PLAYER_LOGOUT", "BAG_UPDATE_DELAYED", "PLAYER_MONEY", "CURSOR_CHANGED",
+        local events = { "PLAYER_ENTERING_WORLD", "PLAYER_LOGOUT", "PLAYER_MONEY", "CURSOR_CHANGED",
                          "LOOT_READY", "LOOT_CLOSED" }
         for e in pairs(BUSY) do events[#events + 1] = e end
         for _, e in ipairs(events) do self:RegisterEvent(e) end
+        -- bag changes come through the skin, after its one reading of the bags
+        ns.Skin.OnBags("FarmTrack", function()
+            ns.OnBags()
+            if ns.Refresh then ns.Refresh() end
+        end)
         for e in pairs(CAST) do
             if self.RegisterUnitEvent then self:RegisterUnitEvent(e, "player") else self:RegisterEvent(e) end
         end
@@ -821,7 +801,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2, ...)
         if ns.Skin.NewSession(a1, a2, ns.s.seen) then ns.Start() else ns.last, ns.lastMoney = ns.CountBags(), money() end
     elseif event == "PLAYER_LOGOUT" then
         ns.s.seen = time()
-    elseif event == "BAG_UPDATE_DELAYED" or event == "CURSOR_CHANGED" then
+    elseif event == "CURSOR_CHANGED" then
         ns.OnBags()
     elseif event == "PLAYER_MONEY" then
         ns.OnMoney()
