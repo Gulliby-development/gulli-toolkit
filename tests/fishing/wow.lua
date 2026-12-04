@@ -233,4 +233,6 @@ function Load()
     return W.Load("Gulli-Fishing", { "Locales.lua", "Core.lua", "Skin.lua", "UI.lua", "Bar.lua" })
 end
 
+dofile("tests/protected.lua")(W)
+
 return W

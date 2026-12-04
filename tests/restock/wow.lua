@@ -200,4 +200,6 @@ function Load()
     return W.Load("Gulli-Restock", { "Locales.lua", "Core.lua", "Skin.lua", "UI.lua" })
 end
 
+dofile("tests/protected.lua")(W)
+
 return W

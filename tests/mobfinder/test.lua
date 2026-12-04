@@ -318,6 +318,7 @@ test("the card's Target button gets a /targetexact macro out of combat, and wait
     ns.db.names = { "Bob", "Alice" }
     ns.Tick()
     eq(btn:GetAttribute("macrotext1") or btn:GetAttribute("macrotext"), "/targetexact Bob", "unchanged in combat")
+    eq(#W.blocked, 0, "a second find in a fight touches no secure frame")
     W.combat = false
     Fire("PLAYER_REGEN_ENABLED")
     eq(btn:GetAttribute("macrotext1") or btn:GetAttribute("macrotext"), "/targetexact Alice", "applied after combat")
@@ -331,13 +332,16 @@ test("a find in a fight says Target waits, and the line drops it once Target sho
     Fire("PLAYER_LOGIN")
     local cardF, btn = W.named.GulliMobFinderCard, W.named.GulliMobFinderTarget
     assert(cardF:IsShown(), "the card shows in a fight")
-    assert(not btn:IsShown(), "Target waits for the end of the fight")
+    assert(not (btn and btn:IsShown()), "Target waits for the end of the fight")
+    eq(#W.blocked, 0, "nothing the game would block")
     local L = ns.L
     assert(cardF.text:GetText():find(L.AFTER_COMBAT, 1, true), "the line says Target waits")
     eq(cardF.title:GetText(), "Nascent Pylon Protector", "the whole name is the title")
     W.combat = false
     Fire("PLAYER_REGEN_ENABLED")
-    assert(btn:IsShown(), "Target shows after the fight")
+    btn = W.named.GulliMobFinderTarget
+    assert(btn and btn:IsShown(), "Target shows after the fight")
+    eq(btn:GetAttribute("macrotext1") or btn:GetAttribute("macrotext"), "/targetexact Nascent Pylon Protector")
     assert(not cardF.text:GetText():find(L.AFTER_COMBAT, 1, true), "the line no longer says it waits")
 end)
 

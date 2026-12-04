@@ -851,7 +851,7 @@ local function click(main, down)
             return (UnitExists(unit) and not UnitIsDeadOrGhost(unit)) and "ok" or nil
         end,
     })
-    return f(main, "LeftButton", down or false)
+    return W.SecureRun(f, main, "LeftButton", down or false)
 end
 
 test("out of combat the button is aimed at the next buff and the key is bound", function()

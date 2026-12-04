@@ -4836,3 +4836,48 @@ function S.NewSession(isLogin, isReload, seen, now)
     seen = tonumber(seen)
     return not seen or (now or time()) - seen > S.RELOG_KEEP
 end
+
+-- ---------- after the fight ----------
+-- The game refuses an addon's change to a secure frame (attributes, show, hide, place, size) while
+-- InCombatLockdown() is true. S.AfterCombat(key, fn) runs fn at once out of combat, else once the
+-- fight ends; a second call with the same key in the same fight replaces the first, so only the
+-- last wish counts. Each runs in a pcall, so one broken action never stops the others.
+local combatWait, combatOrder, combatFrame = {}, {}, nil
+
+function S.InCombat()
+    return InCombatLockdown and InCombatLockdown() and true or false
+end
+
+local function flushCombat()
+    if S.InCombat() then return end
+    if combatFrame then combatFrame:UnregisterEvent("PLAYER_REGEN_ENABLED") end
+    local order, wait = combatOrder, combatWait
+    combatOrder, combatWait = {}, {}
+    for _, key in ipairs(order) do
+        local fn = wait[key]
+        if fn then
+            local ok, err = pcall(fn)
+            if not ok and geterrorhandler then geterrorhandler()(err) end
+        end
+    end
+end
+
+function S.AfterCombat(key, fn)
+    if not S.InCombat() then
+        combatWait[key] = nil
+        fn()
+        return true
+    end
+    if not combatWait[key] then combatOrder[#combatOrder + 1] = key end
+    combatWait[key] = fn
+    if not combatFrame then
+        combatFrame = CreateFrame("Frame")
+        combatFrame:SetScript("OnEvent", flushCombat)
+    end
+    combatFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
+    return false
+end
+
+-- Whether an action waits for the fight to end, and dropping it.
+function S.CombatWaits(key) return combatWait[key] ~= nil end
+function S.CombatCancel(key) combatWait[key] = nil end
