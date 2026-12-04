@@ -546,5 +546,40 @@ test("a find comes only from the group, and its name stays plain text", function
     UnitExists, UnitName = exists, name
 end)
 
+test("enemy plates come back as the player had them: off, pause, logout, a player's own change", function()
+    Fake { db = { names = { "Bob" }, enabled = true }, enemies = "0" }
+    local ns = Load()
+    Fire("PLAYER_LOGIN")
+    eq(W.cvars.nameplateShowEnemies, "1", "on while the search runs")
+    ns.Pause(true)
+    eq(W.cvars.nameplateShowEnemies, "0", "the pause gives the player's value back")
+    ns.Pause(false)
+    eq(W.cvars.nameplateShowEnemies, "1")
+    Fire("PLAYER_LOGOUT")
+    eq(W.cvars.nameplateShowEnemies, "0", "leaving the game gives it back")
+    ns.Start()
+    W.cvars.nameplateShowEnemies = "1"
+    ns.SetEnabled(false)
+    eq(W.cvars.nameplateShowEnemies, "0", "switched off")
+    ns.SetEnabled(true)
+    W.cvars.nameplateShowEnemies = "0"
+    ns.SetEnabled(false)
+    eq(W.cvars.nameplateShowEnemies, "0", "the player's own change since stays")
+    W.combat = true
+    ns.SetEnabled(true)
+    eq(W.cvars.nameplateShowEnemies, "0", "nothing changes in a fight")
+    W.combat = false
+    Fire("PLAYER_REGEN_ENABLED")
+    eq(W.cvars.nameplateShowEnemies, "1", "after it")
+end)
+
+test("a crash with the plates still on: the next login with the search off gives them back", function()
+    Fake { db = { names = { "Bob" }, enabled = false, cvars = { nameplateShowEnemies = { owner = "MobFinder", was = "0", set = "1" } } },
+           enemies = "1" }
+    Load()
+    Fire("PLAYER_LOGIN")
+    eq(W.cvars.nameplateShowEnemies, "0")
+end)
+
 io.write(string.format("\n%d tests, %d failed\n", count, failed))
 os.exit(failed == 0 and 0 or 1)
