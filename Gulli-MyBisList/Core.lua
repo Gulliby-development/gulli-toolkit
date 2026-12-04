@@ -164,6 +164,15 @@ function ns.EnchantProgress(list)
     return have, of
 end
 
+-- The slots of a list whose enchant is not on the worn item, in the list's order.
+function ns.EnchantMissing(list)
+    local out = {}
+    for _, slot in ipairs(D.slots) do
+        if list.ench[slot] and ns.EnchantState(slot) ~= "on" then out[#out + 1] = slot end
+    end
+    return out
+end
+
 -- Specs and stages ----------------------------------------------------------------------------------
 
 local SPEC = {}
@@ -1110,17 +1119,35 @@ function ns.TipLines(id)
             shown = true
         end
         local e = (shown or r.worn == id) and r.counted and ns.Enchant(list, r.slot) or nil
-        if e then
-            out[#out + 1] = { group = "note", icon = e.icon, left = S_cap(L.TIP_ENCH), right = e.name,
-                              color = S.MUTED, rcolor = S.TEXT, sub = #out > 0 }
-            if r.worn == id and e.state then
-                local on = e.state == "on"
-                out[#out + 1] = { group = "note", left = on and L.ENCH_ON or L.ENCH_NONE,
-                                  color = on and S.GOOD or S.WARN, sub = true }
-            end
+        if e and not ns.tipNoEnch then
+            for _, l in ipairs(ns.EnchantTipLines(e, r.worn == id)) do out[#out + 1] = l end
         end
     end
     return #out > 0 and out or nil
+end
+
+-- The game writes an enchant on an item in this green, so a player knows the colour.
+ns.ENCH_TEXT = { 0.118, 1, 0, 1 }
+ns.ENCH_MARK = { on = "Interface\\RaidFrame\\ReadyCheck-Ready", none = "Interface\\RaidFrame\\ReadyCheck-NotReady" }
+
+-- The enchant's own block at the end of the Gulli block: a big icon with the head and, for the
+-- worn item, a mark and a word for what it has; the enchant's name; who makes it.
+function ns.EnchantTipLines(e, worn)
+    local S = ns.Skin
+    local state = worn and e.state or nil
+    local right
+    if state then
+        right = "|T" .. ns.ENCH_MARK[state] .. ":0|t " .. (state == "on" and L.ENCH_HAS or L.ENCH_MISSING)
+    end
+    local out = {
+        { group = "enchant", icon = e.icon, big = true, left = S.Upper and S.Upper(L.TIP_ENCH) or L.TIP_ENCH,
+          right = right, state = state, color = S.GOLD, rcolor = state == "on" and S.GOOD or S.BAD },
+        { group = "enchant", big = true, sub = true, left = e.name, color = ns.ENCH_TEXT },
+    }
+    if e.kind ~= "other" then
+        out[#out + 1] = { group = "enchant", big = true, sub = true, left = L["ENCH_SRC_" .. e.kind:upper()], color = S.FAINT }
+    end
+    return out
 end
 
 local function toast(o)

@@ -371,6 +371,13 @@ test("the lines of several modules make one block, in the groups' order", functi
                      { group = "quest", sub = true, icon = "Interface\\Icons\\X", left = "B" } })
     assert(drawn[1]:find("Icons\\X", 1, true), "a line that leads its group shows its icon")
     assert(not drawn[2]:find("Icons\\X", 1, true) and drawn[2]:find("|T", 1, true), "the next stands under it")
+    drawn = {}
+    S.TipDraw(tip, { { group = "enchant", big = true, icon = "Interface\\Icons\\E", left = "BEST ENCHANT" },
+                     { group = "enchant", big = true, sub = true, left = "Crusader" } })
+    assert(drawn[1]:find(":" .. S.TIP_BIG .. ":" .. S.TIP_BIG .. ":", 1, true), "a big icon")
+    assert(drawn[2]:find(":" .. S.TIP_BIG .. ":", 1, true), "the line under it keeps clear of the big icon")
+    eq(S.TIP_GROUPS[#S.TIP_GROUPS], "enchant", "the enchant block stands last")
+    eq(S.TIP_STRONG.enchant, true, "under a gold line of its own")
     eq(S.TipDraw({ IsForbidden = function() return true end }, {}), 0)
     eq(S.Cap("junk"), "Junk"); eq(S.Cap("хлам"), "Хлам"); eq(S.Cap(""), "")
     for i, g in ipairs(S.TIP_GROUPS) do assert(type(g) == "string" and i, "a group key") end

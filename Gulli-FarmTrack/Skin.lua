@@ -16,7 +16,7 @@ for k, v in pairs(ns.Game or {}) do S[k] = v end
 -- checks the stamp). Modules released apart run copies of different ages side by side: copies
 -- of one version share their Media and font files and one font watcher, and each shared table
 -- of GulliHUD is laid out by the newest version.
-local SKIN_V = 202612041246 -- stamp d5841c00829c
+local SKIN_V = 202612041257 -- stamp d7c610091397
 S.VERSION = SKIN_V
 local function hudState()
     GulliHUD = GulliHUD or {}
@@ -3935,13 +3935,19 @@ end
 -- in one look: a gold line above it, a faint line between its groups, a game icon on the first
 -- line of a group. A module gives a provider; one shared hook asks them all and draws once.
 -- The groups in the order they show; a new kind of line joins one of them or gets a key here.
-S.TIP_GROUPS = { "state", "quest", "stock", "price", "craft", "source", "note", "id" }
+-- "enchant" stands last and apart (a gold line, a big icon), so a player finds it at a glance.
+S.TIP_GROUPS = { "state", "quest", "stock", "price", "craft", "source", "note", "id", "enchant" }
+-- The groups that start under a gold line of their own instead of a faint one.
+S.TIP_STRONG = { enchant = true }
 -- The modules in the order their lines stand inside a group; any other comes after, by name.
 S.TIP_ORDER = { "Tooltip", "QuestCleaner", "Junk", "PartyQuests", "CraftProfit", "CraftsmansWrit", "Attune" }
-local TIP_V = 2
+local TIP_V = 3
 local TIP_RULE, TIP_RULE_FAINT = { 1, 0.82, 0, 0.34 }, { 1, 0.925, 0.784, 0.13 }
 -- An empty picture as wide as an icon (a clear corner of a game texture), for lines under one.
 local TIP_BLANK = "|TInterface\\RaidFrame\\ReadyCheck-Ready:0:0:0:0:64:64:0:2:0:2|t "
+-- A big icon (`big` on a line) is this high, and the lines under it keep clear of it.
+S.TIP_BIG = 20
+local TIP_BLANK_BIG = "|TInterface\\RaidFrame\\ReadyCheck-Ready:" .. S.TIP_BIG .. ":" .. S.TIP_BIG .. ":0:0:64:64:0:2:0:2|t "
 
 local function tipState()
     GulliHUD = GulliHUD or {}
@@ -3955,12 +3961,13 @@ end
 
 -- A small game icon in a tooltip line, as high as the text. Item and spell icons lose their
 -- frame; other pictures (the quest mark, the map's auctioneer) are shown whole.
-function S.TipIcon(path)
+function S.TipIcon(path, size)
     if not path then return "" end
+    size = size or 0
     if tostring(path):lower():find("interface\\icons\\", 1, true) or type(path) == "number" then
-        return "|T" .. path .. ":0:0:0:0:64:64:5:59:5:59|t "
+        return "|T" .. path .. ":" .. size .. ":" .. size .. ":0:0:64:64:5:59:5:59|t "
     end
-    return "|T" .. path .. ":0|t "
+    return "|T" .. path .. ":" .. size .. "|t "
 end
 
 -- The first letter as a capital, so a module's short phrase can start a line.
@@ -4092,8 +4099,9 @@ function S.TipDraw(tt, lines)
         local g = l.group or "note"
         local c, r = l.color or S.TEXT, l.rcolor or S.TEXT
         -- A line under another keeps its icon only when it turns out to lead its group.
-        local icon = l.icon and (not l.sub or g ~= group) and S.TipIcon(l.icon)
-        local left = (icon or (l.sub and TIP_BLANK or "")) .. tostring(l.left or "")
+        local icon = l.icon and (not l.sub or g ~= group) and S.TipIcon(l.icon, l.big and S.TIP_BIG or nil)
+        local blank = l.big and TIP_BLANK_BIG or TIP_BLANK
+        local left = (icon or (l.sub and blank or "")) .. tostring(l.left or "")
         if l.right ~= nil and l.right ~= "" and tt.AddDoubleLine then
             tt:AddDoubleLine(left, tostring(l.right), c[1], c[2], c[3], r[1], r[2], r[3])
         elseif tt.AddLine then
@@ -4101,7 +4109,7 @@ function S.TipDraw(tt, lines)
         end
         if g ~= group then
             -- The ids are a footnote of the group above, not a group of their own.
-            if at == first then tipRule(T, tt, at, false)
+            if at == first or S.TIP_STRONG[g] then tipRule(T, tt, at, false)
             elseif g ~= "id" then tipRule(T, tt, at, true) end
             group = g
         end
