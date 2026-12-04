@@ -954,31 +954,89 @@ test("/gulli move unlocks every module's frames, reset goes back to defaults", f
     eq(ns.Reset(byKey(ns.List()).Broken), false, "no reset: nothing to do")
 end)
 
-test("export and import every Gulli setting as one line, and refuse anything else", function()
+test("export carries settings only, and import checks, limits and waits for the reload", function()
     Fake({ addons = { { name = "Gulli-XP", enabled = true, loaded = true,
-        meta = { ["X-Gulli-Module"] = "XP", SavedVariables = "GulliXPDB", SavedVariablesPerCharacter = "GulliXPCharDB" } } } })
+        meta = { ["X-Gulli-Module"] = "XP", SavedVariables = "GulliXPDB", SavedVariablesPerCharacter = "GulliXPCharDB" } },
+        { name = "Gulli-Merchant", enabled = true, loaded = true,
+        meta = { ["X-Gulli-Module"] = "Merchant", SavedVariables = "GulliMerchantDB" } } } })
     local ns = Load()
-    GulliXPDB = { bar = true, alpha = 80, name = 'a "b" | c\\n', list = { 1, 2.5, -3 }, nested = { x = { y = false } } }
-    GulliXPCharDB = { point = { "CENTER", 0, -120 } }
+    local XPDEF = { bar = false, alpha = 100, text = "all" }
+    GulliToolkit.Register({ key = "XP", open = function() end,
+        export = function() return { { db = "GulliXPDB", keys = XPDEF } } end })
+    GulliToolkit.Register({ key = "Merchant", open = function() end,
+        export = function() return { { db = "GulliMerchantDB", path = "prefs", keys = { sell = true } },
+                                     { db = "GulliMerchantDB", also = { "junk" } } } end })
+    GulliXPDB = { bar = true, alpha = 80, text = 'a "b" | c\\n', point = { "CENTER", 0, -120 } }
+    GulliXPCharDB = { s = { gained = 999 }, levels = { 1, 2 } }
+    GulliMerchantDB = { prefs = { sell = false }, junk = { [6948] = true, [2.5] = -3 },
+        history = { { at = 1 } }, markets = { x = 1 }, chars = { a = 1 } }
     GulliToolkitDB.protected = { [6948] = true }
+    GulliToolkitDB.feed = { { text = "x" } }
     local line = ns.Export()
-    assert(line:sub(1, 7) == "GULLI1:", "has the prefix")
+    eq(line:sub(1, 7), "GULLI2:", "the new prefix")
     assert(not line:find("|", 1, true), "no | that the edit box would eat")
     assert(not line:find("\n", 1, true), "one line")
-    local before = GulliXPDB
-    GulliXPDB, GulliXPCharDB, GulliToolkitDB = nil, nil, nil
-    eq(ns.Import("  " .. line .. "\n"), 3, "the toolkit's and both XP tables")
+    for _, word in ipairs({ "markets", "history", "chars", "point", "feed", "GulliXPCharDB", "levels" }) do
+        assert(not line:find(word, 1, true), "no data in the export: " .. word)
+    end
+    -- importing changes nothing live: it waits for the reload
+    local liveXP, liveM = GulliXPDB, GulliMerchantDB
+    liveXP.alpha, liveM.prefs.sell, liveM.junk = 50, true, {}
+    GulliToolkitDB.protected = {}
+    eq(ns.Import("  " .. line .. "\n"), 3, "the toolkit's, XP's and Merchant's tables")
+    eq(GulliXPDB.alpha, 50, "live table untouched before the reload")
+    assert(GulliToolkitDB.pendingImport, "waits in pendingImport")
+    -- the reload: each table gets its part when its addon loads
+    ns.ApplyImport()
+    eq(GulliXPDB, liveXP, "the same table, filled in place")
     eq(GulliXPDB.alpha, 80)
-    eq(GulliXPDB.name, before.name, "quotes, pipes and backslashes survive")
-    eq(GulliXPDB.list[2], 2.5)
-    eq(GulliXPDB.list[3], -3)
-    eq(GulliXPDB.nested.x.y, false)
-    eq(GulliXPCharDB.point[3], -120)
+    eq(GulliXPDB.text, 'a "b" | c\\n', "quotes, pipes and backslashes survive")
+    eq(GulliMerchantDB.prefs.sell, false, "a setting inside a table")
+    eq(GulliMerchantDB.junk[6948], true)
+    eq(GulliMerchantDB.junk[2.5], -3)
+    eq(GulliMerchantDB.history[1].at, 1, "data stays as it was")
     eq(GulliToolkitDB.protected[6948], true)
+    eq(GulliToolkitDB.pendingImport, nil, "all laid in")
+
+    -- a table whose addon has not loaded yet waits for it
+    GulliXPDB = nil
+    ns.Import(line)
+    ns.ApplyImport()
+    assert(GulliToolkitDB.pendingImport, "XP's part still waits")
+    GulliXPDB = {}
+    ns.ApplyImport()
+    eq(GulliXPDB.alpha, 80)
+    eq(GulliToolkitDB.pendingImport, nil)
+
+    -- types, unknown keys, numbers and limits
+    GulliToolkitDB.pendingImport = nil
+    eq(ns.Import('GULLI2:{"GulliXPDB"={"alpha"="big";"bar"=T;"spy"=1;};}'), 1)
+    local list = GulliToolkitDB.pendingImport.list
+    eq(#list, 1, "a wrong type and an unknown key are dropped")
+    eq(list[1].key, "bar")
+    eq(ns.Import('GULLI2:{"GulliXPDB"={"alpha"=1e999;};}'), nil, "inf is refused")
+    eq(ns.Import('GULLI2:{"GulliXPDB"={"alpha"=-1e999;};}'), nil, "-inf is refused")
+    local n, why = ns.Import("GULLI2:" .. string.rep("x", 1024 * 1024))
+    eq(n, nil); eq(why, "big", "a line of 1 MB is refused with its own reason")
+    local nodes = { "GULLI2:{" }
+    for i = 1, 60000 do nodes[#nodes + 1] = i .. "=T;" end
+    nodes[#nodes + 1] = "}"
+    eq(ns.Import(table.concat(nodes)), nil, "too many values")
+    eq(ns.Import('GULLI2:{"GulliX"={"a"="' .. string.rep("y", 5000) .. '";};}'), nil, "a text too long")
+    eq(ns.Import('GULLI2:{"GulliEvilDB"={"a"=1;};}'), 0, "a table no module names is not set")
+    eq(GulliEvilDB, nil)
+
+    -- an old GULLI1 line held whole tables: only the settings come through
+    GulliToolkitDB.pendingImport = nil
+    eq(ns.Import('GULLI1:{"GulliMerchantDB"={"junk"={7=T;};"markets"={"x"=1;};};}'), 1)
+    GulliMerchantDB = { history = {} }
+    ns.ApplyImport()
+    eq(GulliMerchantDB.junk[7], true)
+    eq(GulliMerchantDB.markets, nil, "the old line's data stays out")
+
     eq(ns.Import("hello"), nil)
-    eq(ns.Import("GULLI1:{\"a\"=os.exit();}"), nil, "never runs code")
-    eq(ns.Import("GULLI1:{\"a\"=1;"), nil, "broken text")
-    eq(ns.Import('GULLI1:{"print"={};"GulliX"={};}'), 0, "only Gulli...DB names are set")
+    eq(ns.Import("GULLI2:{\"a\"=os.exit();}"), nil, "never runs code")
+    eq(ns.Import("GULLI2:{\"a\"=1;"), nil, "broken text")
     eq(print ~= nil and type(print), "function")
 end)
 
@@ -1147,6 +1205,33 @@ test("every module gives its window to the hub, in a size the hub has room for",
             assert(all:find("function ns.Window", 1, true), name .. ": no ns.Window")
             assert(all:find("S.NARROW_W", 1, true) or all:find("S.WIDE_W", 1, true),
                 name .. ": the window is not S.NARROW_W or S.WIDE_W wide")
+        end
+    end
+    p:close()
+    assert(n > 0, "found the modules")
+end)
+
+test("every module names the settings Export takes, only from its own saved variables", function()
+    local p = io.popen("ls -d Gulli-*/")
+    local n = 0
+    for dir in p:lines() do
+        local name = dir:gsub("/$", "")
+        if name ~= "Gulli-Toolkit" then
+            n = n + 1
+            local all = ""
+            for _, f in ipairs({ "Core.lua", "UI.lua" }) do
+                local fh = io.open(name .. "/" .. f)
+                if fh then all = all .. fh:read("*a"); fh:close() end
+            end
+            local spec = all:match("export = function%(%) return (%b{}) end")
+            assert(spec, name .. ": Register has no export")
+            local toc = io.open(name .. "/" .. name .. ".toc"):read("*a")
+            for db in spec:gmatch('db = "([%w_]+)"') do
+                assert(toc:find(db, 1, true), name .. ": exports " .. db .. ", which its TOC does not save")
+            end
+            for _, data in ipairs({ '"history"', '"markets"', '"chars"', '"log"', '"session"', '"lots"' }) do
+                assert(not spec:find(data, 1, true), name .. ": exports data " .. data)
+            end
         end
     end
     p:close()

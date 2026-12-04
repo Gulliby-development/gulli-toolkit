@@ -1155,6 +1155,8 @@ end
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliRemindersDB", keys = ns.DEFAULTS } } end,
         key = "Reminders",
         icon = "Interface\\AddOns\\Gulli-Reminders\\icon",
         slash = "/grm",

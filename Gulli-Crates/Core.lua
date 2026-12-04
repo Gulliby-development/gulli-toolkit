@@ -1216,6 +1216,8 @@ end
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliCratesDB", keys = ns.DEFAULTS, also = { "picked" } } } end,
         key = "Crates",
         icon = "Interface\\AddOns\\Gulli-Crates\\icon",
         slash = "/gcr",

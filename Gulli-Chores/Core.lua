@@ -1860,6 +1860,8 @@ ns.Option = option
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliChoresDB", keys = ns.DEFAULTS, also = { "off" } } } end,
         key = "Chores",
         icon = "Interface\\AddOns\\Gulli-Chores\\icon",
         slash = "/gch",

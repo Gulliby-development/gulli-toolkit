@@ -1328,6 +1328,8 @@ do
                  set = function(v) ns.SetPref(key, v) end }
     end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliWorthItDB", keys = ns.DEFAULTS } } end,
         key = "WorthIt",
         icon = ns.ICON,
         slash = "/gwi",

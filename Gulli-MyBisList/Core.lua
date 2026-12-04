@@ -1682,6 +1682,8 @@ do
                  set = function(v) ns.SetPref(key, v) end }
     end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliMyBisListDB", keys = ns.DEFAULTS, also = { "fav", "own" } } } end,
         key = "MyBisList",
         icon = ns.ICON,
         slash = "/gbis",

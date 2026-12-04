@@ -629,6 +629,8 @@ function GulliFishing_Toggle() ns.Toggle() end
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliFishingDB", keys = ns.DEFAULTS, also = { "castKey" } } } end,
         key = "Fishing",
         icon = "Interface\\AddOns\\Gulli-Fishing\\icon",
         slash = "/gfi",

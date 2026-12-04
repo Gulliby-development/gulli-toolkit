@@ -847,6 +847,8 @@ ns.OPT_ICON = {
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliPartyQuestsDB", keys = ns.DEFAULTS } } end,
         key = "PartyQuests",
         icon = "Interface\\AddOns\\Gulli-PartyQuests\\icon",
         slash = "/gpq",

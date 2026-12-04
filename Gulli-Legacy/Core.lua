@@ -1121,6 +1121,8 @@ function GulliLegacy_Toggle() ns.Toggle() end
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliLegacyDB", keys = ns.DEFAULTS, also = { "pins" } } } end,
         key = "Legacy",
         icon = "Interface\\AddOns\\Gulli-Legacy\\icon",
         slash = "/glg",

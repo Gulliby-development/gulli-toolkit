@@ -537,6 +537,8 @@ function GulliXP_Toggle() ns.Toggle() end
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliXPDB", keys = ns.DEFAULTS } } end,
         key = "XP",
         icon = "Interface\\AddOns\\Gulli-XP\\icon",
         slash = "/gxp",
