@@ -19,9 +19,9 @@ local function instanceInfo()
     return name, kind, mapID
 end
 local function inGroup() return IsInGroup and IsInGroup() or false end
-local function money() return GetMoney and GetMoney() or 0 end
+local money = ns.Game.PlayerMoney
 local function xp() return UnitXP and UnitXP("player") or 0, UnitXPMax and UnitXPMax("player") or 0 end
-local function secret(v) return issecretvalue and issecretvalue(v) end
+local secret = ns.Game.Secret
 local function sendAddon(text, channel, target)
     local send = (C_ChatInfo and C_ChatInfo.SendAddonMessage) or SendAddonMessage
     if send then send(ns.PREFIX, text, channel, target) end

@@ -267,7 +267,7 @@ end
 -- ns.PET_FULL levels or less under the pet gives the most happiness (classic's bands).
 ns.PET_FULL = 10
 
-local function secret(v) return issecretvalue and issecretvalue(v) end
+local secret = ns.Game.Secret
 
 local function bagItems()
     local ids, seen = {}, {}

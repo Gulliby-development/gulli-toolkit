@@ -1475,21 +1475,8 @@ function ns.OnAuction(event, a1, a2)
     if ns.Refresh then ns.Refresh() end
 end
 
-function ns.Money(copper)
-    copper = math.floor(copper or 0)
-    local neg = copper < 0
-    copper = math.abs(copper)
-    local text
-    if GetCoinTextureString then text = GetCoinTextureString(copper >= 10000 and copper - copper % 100 or copper) else
-        local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
-        local parts = {}
-        if g > 0 then parts[#parts + 1] = g .. "g" end
-        if s > 0 then parts[#parts + 1] = s .. "s" end
-        if (c > 0 and g == 0) or #parts == 0 then parts[#parts + 1] = c .. "c" end
-        text = table.concat(parts, " ")
-    end
-    return (neg and "-" or "") .. text
-end
+-- Money for chat lines, a loss with a minus: the game layer's one rule (Game.lua).
+ns.Money = ns.Game.ChatMoney
 
 -- ---------- what was paid, and the history ----------
 

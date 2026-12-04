@@ -29,7 +29,7 @@ local staleAt
 local lootOpen, lootUntil, lastMoney
 
 local function now() return GetTime and GetTime() or 0 end
-local function secret(v) return issecretvalue and issecretvalue(v) end
+local secret = ns.Game.Secret
 
 function ns.FeedOn() return ns.db ~= nil and ns.db.feed == true and not ns.paused end
 

@@ -51,7 +51,7 @@ function ns.TrainPlan(money)
     return out, total, #list - #out
 end
 
-local function money() return GetMoney and GetMoney() or 0 end
+local money = ns.Game.PlayerMoney
 
 local function refresh()
     if not button then return end

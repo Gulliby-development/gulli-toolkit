@@ -196,7 +196,7 @@ local function buffs()
     end
     return have, hidden
 end
-local function secret(v) return issecretvalue and issecretvalue(v) or false end
+local secret = ns.Game.Secret
 local function now() return GetTime and GetTime() or 0 end
 -- A buff the game would not show: neither there nor missing, so nothing is asked for.
 local UNSURE = "?"

@@ -243,12 +243,8 @@ function ns.StartMerges(moves)
     if idle and #queue > 0 then step() end
 end
 
-function ns.Money(copper)
-    local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
-    if g > 0 then return string.format("%dg %ds %dc", g, s, c) end
-    if s > 0 then return string.format("%ds %dc", s, c) end
-    return string.format("%dc", c)
-end
+-- Money for chat lines: the game layer's one rule (Game.lua), no copper from 1 gold up.
+ns.Money = ns.Game.ChatMoney
 
 -- Unticking an item in the plan keeps it out of later plans, until /gbs reset; ticking it
 -- again takes it back.

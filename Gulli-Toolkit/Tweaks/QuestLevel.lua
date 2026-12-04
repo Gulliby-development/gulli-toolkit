@@ -5,9 +5,7 @@ local _, ns = ...
 
 local active, hooked
 
-local function readable(v)
-    return v ~= nil and not (issecretvalue and issecretvalue(v))
-end
+local readable = ns.Game.Readable
 
 -- "53 (+3)", "50 (-2)" or "52" for the character's own level; nil without a level.
 function ns.QuestLevelText(level, mine)

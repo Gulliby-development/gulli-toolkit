@@ -9,20 +9,12 @@ local BATCH = J.BATCH
 local STEP = J.STEP
 local LEARN = 2 -- an item sold by hand this often is suggested for the "always sell" list
 
-local function money() return GetMoney and GetMoney() or 0 end
+local money = ns.Game.PlayerMoney
 local function say(msg) print("|cff9ad0ffGulli Merchant|r: " .. msg) end
 local function notify(msg) if GulliToolkit and GulliToolkit.Notify then GulliToolkit.Notify("Merchant", msg) end end
 
-function ns.Money(copper)
-    copper = math.floor(copper or 0)
-    if GetCoinTextureString then return GetCoinTextureString(copper >= 10000 and copper - copper % 100 or copper) end
-    local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
-    local parts = {}
-    if g > 0 then parts[#parts + 1] = g .. "g" end
-    if s > 0 then parts[#parts + 1] = s .. "s" end
-    if (c > 0 and g == 0) or #parts == 0 then parts[#parts + 1] = c .. "c" end
-    return table.concat(parts, " ")
-end
+-- Money for chat lines: the game layer's one rule (Game.lua).
+ns.Money = ns.Game.ChatMoney
 
 -- For the stat tiles: copper is left out once there is gold, so the value stays big.
 function ns.ShortMoney(copper)

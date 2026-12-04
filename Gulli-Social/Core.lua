@@ -6,11 +6,11 @@
 local ADDON, ns = ...
 local L = ns.L
 
-local function secret(v) return issecretvalue and issecretvalue(v) end
+local secret = ns.Game.Secret
 local function say(msg) print("|cff9ad0ffGulli Social|r: " .. msg) end
 local function short(name) return (name or ""):gsub("%-.*$", ""):lower() end
 local function hide(which) if StaticPopup_Hide then StaticPopup_Hide(which) end end
-local function inCombat() return InCombatLockdown and InCombatLockdown() end
+local inCombat = ns.Game.InCombat
 local function notify(msg)
     if GulliToolkit and GulliToolkit.Notify then GulliToolkit.Notify("Social", msg) end
 end

@@ -588,9 +588,7 @@ function ns.TargetMacro(names, first, keep)
     return table.concat(lines, "\n")
 end
 
-local function readable(v)
-    return v ~= nil and not (issecretvalue and issecretvalue(v))
-end
+local readable = ns.Game.Readable
 
 -- The place in names of the target's name while the target is a living mob, else nil: then a
 -- press goes on from it to the next mob of that name (ns.TargetMacro's keep).

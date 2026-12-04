@@ -709,7 +709,7 @@ function ns.TrackForAll(id)
 end
 
 -- The tooltip: what the group has of a mob or an item that one of my quests asks for.
-local function secret(v) return issecretvalue and issecretvalue(v) end
+local secret = ns.Game.Secret
 
 function ns.TooltipLines(name)
     if not name or secret(name) or type(name) ~= "string" or name == "" or not ns.Get("tooltip") then return {} end

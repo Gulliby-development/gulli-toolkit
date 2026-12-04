@@ -39,7 +39,7 @@ ns.BOOST = {
 
 local CI = C_Item or {}
 local function now() return GetTime and GetTime() or time() end
-local function combat() return InCombatLockdown and InCombatLockdown() end
+local combat = ns.Game.InCombat
 
 local function getCVar(name)
     if C_CVar and C_CVar.GetCVar then return C_CVar.GetCVar(name) end

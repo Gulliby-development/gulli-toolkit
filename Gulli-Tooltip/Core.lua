@@ -15,7 +15,7 @@ local function itemInfo(id)
     local name, _, _, _, _, _, _, maxStack, _, _, price = ((C_Item and C_Item.GetItemInfo) or GetItemInfo)(id)
     return name, maxStack or 1, price or 0
 end
-local function secret(v) return issecretvalue and issecretvalue(v) end
+local secret = ns.Game.Secret
 -- How many this character has: in the bags, in the bank.
 local function ownCount(id)
     local count = (C_Item and C_Item.GetItemCount) or GetItemCount

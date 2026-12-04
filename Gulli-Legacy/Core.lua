@@ -70,7 +70,7 @@ function ns.SkillLevel(need)
 end
 ns.SAMPLE = 900 -- XP's session counts as your pace after this many seconds of play
 
-local function secret(v) return issecretvalue and issecretvalue(v) end
+local secret = ns.Game.Secret
 
 -- Game API wrappers ---------------------------------------------------------------------------
 

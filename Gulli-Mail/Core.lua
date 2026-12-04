@@ -121,7 +121,7 @@ local function bound(bag, slot)
     return false
 end
 local function useItem(bag, slot) (C.UseContainerItem or UseContainerItem)(bag, slot) end
-local function money() return GetMoney and GetMoney() or 0 end
+local money = ns.Game.PlayerMoney
 local function checkInbox() if CheckInbox then CheckInbox() end end
 local function say(msg) print("|cff9ad0ffGulli Mail|r: " .. msg) end
 local function notify(msg) if GulliToolkit and GulliToolkit.Notify then GulliToolkit.Notify("Mail", msg) end end
@@ -157,7 +157,7 @@ ns.Header = header
 -- joins the surname on such a client and leaves the name alone elsewhere.
 local function me()
     local first = UnitName("player")
-    local function readable(v) return type(v) == "string" and not (issecretvalue and issecretvalue(v)) and v ~= "" end
+    local function readable(v) return type(v) == "string" and not ns.Game.Secret(v) and v ~= "" end
     if NameUtil and NameUtil.GetUnmodifiedUnitFullName then
         local ok, full = pcall(NameUtil.GetUnmodifiedUnitFullName, "player")
         if ok and readable(full) and (not readable(first) or full ~= first) then return full end
@@ -177,16 +177,8 @@ local function protected(id)
 end
 local function sendOpen() return SendMailFrame and SendMailFrame.IsShown and SendMailFrame:IsShown() end
 
-function ns.Money(copper)
-    copper = math.floor(copper or 0)
-    if GetCoinTextureString then return GetCoinTextureString(copper >= 10000 and copper - copper % 100 or copper) end
-    local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
-    local parts = {}
-    if g > 0 then parts[#parts + 1] = g .. "g" end
-    if s > 0 then parts[#parts + 1] = s .. "s" end
-    if (c > 0 and g == 0) or #parts == 0 then parts[#parts + 1] = c .. "c" end
-    return table.concat(parts, " ")
-end
+-- Money for chat lines: the game layer's one rule (Game.lua).
+ns.Money = ns.Game.ChatMoney
 
 -- The kind of a letter: "sold", "bought", "expired" (other auction house mail: expired,
 -- cancelled, outbid), "player", or "system" (GM and other letters nobody can answer).
