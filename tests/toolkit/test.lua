@@ -3190,6 +3190,54 @@ test("hide quest tracker: always, or only in the places that are on", function()
     ObjectiveTrackerFrame, IsInInstance = nil, nil
 end)
 
+test("hide quest tracker: a guide of ours or of a guide addon leads", function()
+    local ns = tweakNs()
+    local hud = GulliHUD
+    GulliHUD = {}
+    eq(ns.GuideLeads(), nil, "no guide")
+    local shown = { IsShown = function() return true end }
+    local hidden = { IsShown = function() return false end }
+    GulliHUD = { guide = { owner = "WorthIt" } }
+    eq(ns.GuideLeads(), "Gulli")
+    GulliHUD = {}
+    QuestonForever = { GuideBroker = { Owner = function() return nil end } }
+    eq(ns.GuideLeads(), nil, "Queston with no guide picked")
+    QuestonForever.GuideBroker.Owner = function() return { id = "plan" } end
+    eq(ns.GuideLeads(), "Queston")
+    QuestonForever = nil
+    local step = 3
+    Polestar = { Paused = function() return nil end,
+        Engine = { GetGuide = function() return {} end, GetStepIndex = function() return step end } }
+    eq(ns.GuideLeads(), "Polestar")
+    step = nil
+    eq(ns.GuideLeads(), nil, "a Polestar guide with no step left")
+    step = 1
+    Polestar.Paused = function() return "inside" end
+    eq(ns.GuideLeads(), nil, "Polestar paused itself")
+    Polestar = nil
+    RXP = { currentGuide = {}, settings = { profile = { hideGuideWindow = true } } }
+    eq(ns.GuideLeads(), nil, "RestedXP with its window hidden")
+    RXP.settings.profile.hideGuideWindow = false
+    eq(ns.GuideLeads(), "RestedXP")
+    RXP = nil
+    GuidelimeDataChar, GuidelimeWindow = { currentGuide = "Guide" }, hidden
+    eq(ns.GuideLeads(), nil, "Guidelime's window closed")
+    GuidelimeWindow = shown
+    eq(ns.GuideLeads(), "Guidelime")
+    GuidelimeDataChar, GuidelimeWindow = nil, nil
+    ZygorGuidesViewer = { CurrentGuide = {}, Frame = shown }
+    eq(ns.GuideLeads(), "Zygor")
+    ZygorGuidesViewer = nil
+    WoWPro = { GuideLoaded = true, MainFrame = shown }
+    eq(ns.GuideLeads(), "WoWPro")
+    WoWPro = nil
+    -- One addon that breaks never stops the others.
+    QuestonForever = { GuideBroker = { Owner = function() error("changed") end } }
+    WoWPro = { GuideLoaded = true, MainFrame = shown }
+    eq(ns.GuideLeads(), "WoWPro")
+    QuestonForever, WoWPro, GulliHUD = nil, nil, hud
+end)
+
 test("quest marks on mobs: an open objective or a rare, never a player or a secret line", function()
     local ns = tweakNs()
     eq(ns.OpenObjective({ type = 8, leftText = " - Kobold slain: 3/10" }), true)
