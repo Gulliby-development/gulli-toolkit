@@ -14,7 +14,7 @@ ns.BAR_KEYS = { bar = true, barHide = true, barOne = true }
 local SAMPLE = { made = 12, of = 40, left = 84, frac = 0.3125, cast = 0.5 }
 
 local function now() return GetTime and GetTime() or time() end
-local function secret(v) return issecretvalue and issecretvalue(v) end
+local secret = ns.Game.Secret
 
 -- The player's own setting: the simulation has its own copy of the settings, and the bar is
 -- about the crafts the character really makes.

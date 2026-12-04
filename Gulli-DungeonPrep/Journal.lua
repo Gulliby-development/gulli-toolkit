@@ -39,7 +39,7 @@ local function spellIcon(id)
     if C_Spell and C_Spell.GetSpellTexture then return C_Spell.GetSpellTexture(id) end
     return GetSpellTexture and GetSpellTexture(id) or nil
 end
-local function secret(v) return issecretvalue and issecretvalue(v) end
+local secret = ns.Game.Secret
 
 -- The npc id inside a creature GUID ("Creature-0-1-2-3-<npc>-<spawn>"), or nil.
 function ns.NpcOf(guid)
@@ -547,7 +547,7 @@ end
 function ns.NoteWing(key)
     local inst = key and ns.WINGS[key]
     if not (inst and ns.db) then return end
-    ns.db.wing = ns.db.wing or {}
+    if type(ns.db.wing) ~= "table" then ns.db.wing = {} end
     ns.db.wing[inst] = key
 end
 

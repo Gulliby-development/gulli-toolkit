@@ -6,11 +6,11 @@
 local ADDON, ns = ...
 local L = ns.L
 
-local function secret(v) return issecretvalue and issecretvalue(v) end
+local secret = ns.Game.Secret
 local function say(msg) print("|cff9ad0ffGulli Social|r: " .. msg) end
 local function short(name) return (name or ""):gsub("%-.*$", ""):lower() end
 local function hide(which) if StaticPopup_Hide then StaticPopup_Hide(which) end end
-local function inCombat() return InCombatLockdown and InCombatLockdown() end
+local inCombat = ns.Game.InCombat
 local function notify(msg)
     if GulliToolkit and GulliToolkit.Notify then GulliToolkit.Notify("Social", msg) end
 end
@@ -450,9 +450,9 @@ ns.DEFAULTS = { invite = true, words = "inv, invite, 123", match = "WHOLE", invi
                 busyMinutes = 5, busyText = "" }
 
 function ns.Defaults()
-    for k, v in pairs(ns.DEFAULTS) do if ns.db[k] == nil then ns.db[k] = v end end
-    ns.db.log = ns.db.log or {}
-    ns.db.stats = ns.db.stats or {}
+    ns.Skin.Fill(ns.db, ns.DEFAULTS)
+    if type(ns.db.log) ~= "table" then ns.db.log = {} end
+    if type(ns.db.stats) ~= "table" then ns.db.stats = {} end
 end
 
 function ns.ResetSettings()
@@ -463,10 +463,11 @@ end
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 f:SetScript("OnEvent", function(self, event, a1, a2)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliSocialDB = GulliSocialDB or {}
+        if type(GulliSocialDB) ~= "table" then GulliSocialDB = {} end
         ns.db = GulliSocialDB
         ns.Defaults()
         for _, e in ipairs({ "CHAT_MSG_WHISPER", "PARTY_INVITE_REQUEST", "DUEL_REQUESTED", "GUILD_INVITE_REQUEST",

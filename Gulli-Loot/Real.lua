@@ -54,7 +54,7 @@ local baseQty          -- the Real count before the first pending kill's pull
 local hidden = {}      -- encounter ids already reminded on this visit
 
 local function now() return time and time() or 0 end
-local function secret(v) return issecretvalue and issecretvalue(v) end
+local secret = ns.Game.Secret
 
 function ns.RealOn() return ns.db ~= nil and ns.db.real == true and not ns.paused end
 
@@ -159,10 +159,10 @@ local function got(n)
     for _ = 1, math.max(1, n or 1) do
         local p = table.remove(pending, 1)
         if not p then break end
-        ns.cdb.realGot = ns.cdb.realGot or {}
+        if type(ns.cdb.realGot) ~= "table" then ns.cdb.realGot = {} end
         ns.cdb.realGot[p.id] = resetAt()
         if p.instance and not ns.REAL_DUNGEONS[p.instance] then
-            ns.db.realLearned = ns.db.realLearned or {}
+            if type(ns.db.realLearned) ~= "table" then ns.db.realLearned = {} end
             ns.db.realLearned[p.instance] = true
         end
     end

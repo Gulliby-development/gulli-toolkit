@@ -25,7 +25,7 @@ ns.DEFAULTS = {
 }
 
 local function db()
-    GulliPartyQuestsDB = GulliPartyQuestsDB or {}
+    if type(GulliPartyQuestsDB) ~= "table" then GulliPartyQuestsDB = {} end
     return GulliPartyQuestsDB
 end
 function ns.Get(key)
@@ -709,7 +709,7 @@ function ns.TrackForAll(id)
 end
 
 -- The tooltip: what the group has of a mob or an item that one of my quests asks for.
-local function secret(v) return issecretvalue and issecretvalue(v) end
+local secret = ns.Game.Secret
 
 function ns.TooltipLines(name)
     if not name or secret(name) or type(name) ~= "string" or name == "" or not ns.Get("tooltip") then return {} end
@@ -769,6 +769,7 @@ end
 local known = nil -- names in the group at the last roster update
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end

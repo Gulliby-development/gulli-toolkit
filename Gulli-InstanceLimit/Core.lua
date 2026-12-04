@@ -19,9 +19,9 @@ local function instanceInfo()
     return name, kind, mapID
 end
 local function inGroup() return IsInGroup and IsInGroup() or false end
-local function money() return GetMoney and GetMoney() or 0 end
+local money = ns.Game.PlayerMoney
 local function xp() return UnitXP and UnitXP("player") or 0, UnitXPMax and UnitXPMax("player") or 0 end
-local function secret(v) return issecretvalue and issecretvalue(v) end
+local secret = ns.Game.Secret
 local function sendAddon(text, channel, target)
     local send = (C_ChatInfo and C_ChatInfo.SendAddonMessage) or SendAddonMessage
     if send then send(ns.PREFIX, text, channel, target) end
@@ -666,7 +666,7 @@ ns.DEFAULTS = { badgeMode = "HIDDEN", badgeScale = 100, badgeAlpha = 100, warnAt
 -- day limit in WoW Forever that anyone confirmed, and an entry counts from the entry.
 local GONE = { "dayLimit", "warnDayAt", "fromExit", "confirmed" }
 function ns.Defaults()
-    for k, v in pairs(ns.DEFAULTS) do if ns.db[k] == nil then ns.db[k] = v end end
+    ns.Skin.Fill(ns.db, ns.DEFAULTS)
     -- Frames on the screen start hidden (owner's decision): a counter shown before is hidden
     -- once; the hub's Unlock mode or the Show choice brings it back. The per-frame lock is gone.
     if not ns.db.hudHidden then
@@ -696,6 +696,7 @@ end
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 -- The unit events that show a creature's GUID, only while the copy of a dungeon is not known.
 local UNIT_EVENTS = { "NAME_PLATE_UNIT_ADDED", "PLAYER_TARGET_CHANGED", "UPDATE_MOUSEOVER_UNIT", "PLAYER_FOCUS_CHANGED" }
 function ns.Listen(on)
@@ -724,11 +725,11 @@ end
 f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4, ...)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliInstanceLimitDB = GulliInstanceLimitDB or {}
+        if type(GulliInstanceLimitDB) ~= "table" then GulliInstanceLimitDB = {} end
         ns.db = GulliInstanceLimitDB
         local db = ns.db
-        db.entries = db.entries or {}
-        db.open = db.open or {}
+        if type(db.entries) ~= "table" then db.entries = {} end
+        if type(db.open) ~= "table" then db.open = {} end
         db.limit = db.limit or ns.DEFAULT_LIMIT
         -- The old on/off counter switch becomes a mode.
         if db.badgeMode == nil then db.badgeMode = (db.badge == false) and "HIDDEN" or "ALWAYS" end

@@ -66,6 +66,10 @@ end
 -- Runs the addon files in TOC order with one shared addon table, then ADDON_LOADED.
 function W.Load(addon, files)
     local ns = {}
+    -- the game layer loads first, as in every TOC
+    if files[1] ~= "Game.lua" and io.open(addon .. "/Game.lua") then
+        assert(loadfile(addon .. "/Game.lua"))(addon, ns)
+    end
     for _, f in ipairs(files) do
         assert(loadfile(addon .. "/" .. f))(addon, ns)
     end
@@ -161,7 +165,7 @@ function Fake(spec)
         return c[1] + (bank and c[2] or 0)
     end
     GulliTooltipDB = spec.db
-    GulliChoresDB, GulliCraftProfitCharDB, Auctionator, IsShiftKeyDown, GulliDungeonJournal = nil, nil, nil, nil, nil
+    GulliChoresDB, GulliCraftProfit, Auctionator, IsShiftKeyDown, GulliDungeonJournal = nil, nil, nil, nil, nil
     return W
 end
 

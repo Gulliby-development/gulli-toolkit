@@ -211,7 +211,7 @@ end
 ns.MAIL_DAYS = 30
 function ns.NoteMailed(id, n)
     if not (ns.db and id and n and n > 0) then return end
-    ns.db.mail = ns.db.mail or {}
+    if type(ns.db.mail) ~= "table" then ns.db.mail = {} end
     local key = ns.CharKey()
     local mine = ns.db.mail[key] or {}
     ns.db.mail[key] = mine
@@ -350,7 +350,7 @@ end
 function ns.NotePouch(rank, copper)
     if not ns.db or not ns.POUCH_AVG[rank] or not copper or copper <= 0 then return false end
     if copper > 20 * ns.POUCH_AVG[rank] then return false end
-    ns.db.pouches = ns.db.pouches or {}
+    if type(ns.db.pouches) ~= "table" then ns.db.pouches = {} end
     local r = ns.db.pouches[rank] or { n = 0, total = 0 }
     r.n, r.total = r.n + 1, r.total + copper
     ns.Invalidate()
@@ -1475,21 +1475,8 @@ function ns.OnAuction(event, a1, a2)
     if ns.Refresh then ns.Refresh() end
 end
 
-function ns.Money(copper)
-    copper = math.floor(copper or 0)
-    local neg = copper < 0
-    copper = math.abs(copper)
-    local text
-    if GetCoinTextureString then text = GetCoinTextureString(copper >= 10000 and copper - copper % 100 or copper) else
-        local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
-        local parts = {}
-        if g > 0 then parts[#parts + 1] = g .. "g" end
-        if s > 0 then parts[#parts + 1] = s .. "s" end
-        if (c > 0 and g == 0) or #parts == 0 then parts[#parts + 1] = c .. "c" end
-        text = table.concat(parts, " ")
-    end
-    return (neg and "-" or "") .. text
-end
+-- Money for chat lines, a loss with a minus: the game layer's one rule (Game.lua).
+ns.Money = ns.Game.ChatMoney
 
 -- ---------- what was paid, and the history ----------
 
@@ -1899,22 +1886,23 @@ end
 local money
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 f:SetScript("OnEvent", function(self, event, a1, a2)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliCraftsmansWritDB = GulliCraftsmansWritDB or {}
-        GulliCraftsmansWritCharDB = GulliCraftsmansWritCharDB or {}
+        if type(GulliCraftsmansWritDB) ~= "table" then GulliCraftsmansWritDB = {} end
+        if type(GulliCraftsmansWritCharDB) ~= "table" then GulliCraftsmansWritCharDB = {} end
         ns.db, ns.cdb = GulliCraftsmansWritDB, GulliCraftsmansWritCharDB
         -- Sealed Writs in the plan start off since 1.8.1: older saves move once
         if not GulliCraftsmansWritDB.sealedOff then
             GulliCraftsmansWritDB.sealed, GulliCraftsmansWritDB.sealedOff = false, true
         end
-        for k, v in pairs(ns.DEFAULTS) do if ns.db[k] == nil then ns.db[k] = v end end
-        ns.db.history = ns.db.history or {}
-        ns.db.lots = ns.db.lots or {}
-        ns.db.spots = ns.db.spots or {}
-        ns.db.chars = ns.db.chars or {}
-        ns.db.pouches = ns.db.pouches or {}
+        ns.Skin.Fill(ns.db, ns.DEFAULTS)
+        if type(ns.db.history) ~= "table" then ns.db.history = {} end
+        if type(ns.db.lots) ~= "table" then ns.db.lots = {} end
+        if type(ns.db.spots) ~= "table" then ns.db.spots = {} end
+        if type(ns.db.chars) ~= "table" then ns.db.chars = {} end
+        if type(ns.db.pouches) ~= "table" then ns.db.pouches = {} end
         ns.MergeRealmless()
         listen(self, { "AUCTION_HOUSE_SHOW", "BAG_UPDATE_DELAYED", "GET_ITEM_INFO_RECEIVED",
                        "PLAYER_ENTERING_WORLD", "QUEST_TURNED_IN", "QUEST_ACCEPTED", "QUEST_LOG_UPDATE",

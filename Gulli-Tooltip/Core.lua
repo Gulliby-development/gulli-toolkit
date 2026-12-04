@@ -15,7 +15,7 @@ local function itemInfo(id)
     local name, _, _, _, _, _, _, maxStack, _, _, price = ((C_Item and C_Item.GetItemInfo) or GetItemInfo)(id)
     return name, maxStack or 1, price or 0
 end
-local function secret(v) return issecretvalue and issecretvalue(v) end
+local secret = ns.Game.Secret
 -- How many this character has: in the bags, in the bank.
 local function ownCount(id)
     local count = (C_Item and C_Item.GetItemCount) or GetItemCount
@@ -100,25 +100,15 @@ local function auctionPrice(id)
     return ns.Skin and ns.Skin.AuctionPrice and (ns.Skin.AuctionPrice(id)) or nil
 end
 
--- How many the other characters hold, from Gulli Chores' snapshots (read only):
+-- How many the other characters hold, from Gulli Chores (its GulliChores.Chars, read only):
 -- { { name, class, bags, bank } }, the most first. This character is counted by the game.
 function ns.AltCounts(id)
     local out = {}
-    local db = GulliChoresDB
-    if type(db) ~= "table" or type(db.chars) ~= "table" then return out end
-    -- this character: an empty realm name from the game means the realm Chores saved last
-    local name = UnitName("player") or ""
-    local realm = GetRealmName and GetRealmName() or ""
-    if realm == "" then realm = type(db.realm) == "string" and db.realm or "" end
-    local me, bare = name .. "-" .. realm, name .. "-"
-    -- Chores 1.17.1 keys a character by its whole name with the surname: it tells which key is this one
-    local ok, ck = pcall(function() return GulliChores and GulliChores.CharKey and GulliChores.CharKey() end)
-    if ok and type(ck) == "string" then me, bare = ck, ck end
-    for key, c in pairs(db.chars) do
-        local bags = c.items and c.items[id] or 0
-        local bank = c.bank and c.bank[id] or 0
-        if key ~= me and key ~= bare and bags + bank > 0 then
-            out[#out + 1] = { name = c.name or key, class = c.class, bags = bags, bank = bank }
+    for _, c in ipairs(ns.Skin.AccountChars()) do
+        local bags = tonumber(c.items[id]) or 0
+        local bank = tonumber(c.bank[id]) or 0
+        if not c.me and bags + bank > 0 then
+            out[#out + 1] = { name = c.full or c.name or c.key, class = c.class, bags = bags, bank = bank }
         end
     end
     table.sort(out, function(a, b)
@@ -134,15 +124,14 @@ local reagentOf
 function ns.ReagentFor(id)
     if not reagentOf then
         reagentOf = {}
-        local db = GulliCraftProfitCharDB
-        for prof, p in pairs(type(db) == "table" and type(db.profs) == "table" and db.profs or {}) do
-            -- A recipe keeps its reagents as r = { [itemID] = count }; only learned ones count.
-            for _, r in pairs(type(p) == "table" and type(p.recipes) == "table" and p.recipes or {}) do
-                if type(r) == "table" and r.learned and type(r.r) == "table" then
-                    for rid in pairs(r.r) do
-                        reagentOf[rid] = reagentOf[rid] or {}
-                        reagentOf[rid][prof] = p.icon or true
-                    end
+        local api = GulliCraftProfit and GulliCraftProfit.Learned
+        local ok, learned = false, nil
+        if type(api) == "function" then ok, learned = pcall(api) end
+        for _, r in pairs(ok and type(learned) == "table" and learned or {}) do
+            if type(r) == "table" and type(r.prof) == "string" and type(r.reagents) == "table" then
+                for id in pairs(r.reagents) do
+                    reagentOf[id] = reagentOf[id] or {}
+                    reagentOf[id][r.prof] = r.icon or true
                 end
             end
         end
@@ -331,15 +320,14 @@ end
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 f:SetScript("OnEvent", function(self, event, a1)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliTooltipDB = GulliTooltipDB or {}
+        if type(GulliTooltipDB) ~= "table" then GulliTooltipDB = {} end
         ns.db = GulliTooltipDB
         local fresh = next(ns.db) == nil
-        for k, v in pairs(ns.DEFAULTS) do
-            if ns.db[k] == nil then ns.db[k] = v end
-        end
+        ns.Skin.Fill(ns.db, ns.DEFAULTS)
         if fresh then ns.db.defaultsV = ns.DEFAULTS_V else ns.Migrate(ns.db) end
         self:RegisterEvent("QUEST_LOG_UPDATE")
         self:RegisterEvent("MODIFIER_STATE_CHANGED")

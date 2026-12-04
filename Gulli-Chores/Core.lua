@@ -65,7 +65,7 @@ ns.CYCLE_SLACK = 60
 ns.FILTERS = { "all", "realm", "faction" }
 
 -- Game API wrappers.
-local function secret(v) return issecretvalue and issecretvalue(v) end
+local secret = ns.Game.Secret
 local function knows(spell) return IsPlayerSpell and IsPlayerSpell(spell) or false end
 -- The start and length of a spell's cooldown; nil while the game hides them (in a fight the
 -- client gives secret values, which must not be tested or counted with).
@@ -135,9 +135,13 @@ local function professions()
         end
         if #out > 0 then return out end
     end
-    local db = GulliCraftProfitCharDB
-    for name, p in pairs(type(db) == "table" and type(db.profs) == "table" and db.profs or {}) do
-        if type(p) == "table" and p.skill then out[#out + 1] = { name = name, icon = p.icon, skill = p.skill, cap = p.cap or 0 } end
+    local api = GulliCraftProfit and GulliCraftProfit.Professions
+    local ok, list = false, nil
+    if type(api) == "function" then ok, list = pcall(api) end
+    for _, p in ipairs(ok and type(list) == "table" and list or {}) do
+        if type(p) == "table" and type(p.name) == "string" and p.skill then
+            out[#out + 1] = { name = p.name, icon = p.icon, skill = p.skill, cap = p.cap or 0 }
+        end
     end
     table.sort(out, function(a, b) return a.name < b.name end)
     return out
@@ -228,24 +232,12 @@ local function liveRealm()
     if type(r) == "string" and r ~= "" then return r end
 end
 
--- The one realm saved for this name, or nil when there is none or more than one.
-local function savedRealm(chars, name)
-    local found
-    for key in pairs(chars or {}) do
-        local n, r = key:match("^(.-)%-(.+)$")
-        if n == name then
-            if found and found ~= r then return nil end
-            found = r
-        end
-    end
-    return found
-end
-
 -- The one realm every saved character has, or nil when there are none or several.
 local function onlyRealm(chars)
     local found
-    for key in pairs(chars or {}) do
-        local r = key:match("^.-%-(.+)$")
+    for key, c in pairs(chars or {}) do
+        local r = type(c) == "table" and type(c.realm) == "string" and c.realm ~= "" and c.realm
+            or (not tostring(key):match("^Player%-") and tostring(key):match("^.-%-(.+)$"))
         if r then
             if found and found ~= r then return nil end
             found = r
@@ -254,52 +246,22 @@ local function onlyRealm(chars)
     return found
 end
 
--- This character's realm: the game's, else the one saved for this name, else the last one seen,
--- else the one realm all saved characters share (a save from before the last one seen was kept).
+-- This character's realm: the game's, else the last one seen, else the one realm all saved
+-- characters share (a save from before the last one seen was kept).
 function ns.Realm()
-    local realm = liveRealm()
-    if realm then
-        if ns.db then ns.db.realm = realm end
-        return realm
-    end
-    if not ns.db then return nil end
-    if not ns.db.realm then ns.db.realm = onlyRealm(ns.db.chars) end
-    return savedRealm(ns.db.chars, ns.FullName() or UnitName("player")) or ns.db.realm
+    if ns.db and not ns.db.realm and not liveRealm() then ns.db.realm = onlyRealm(ns.db.chars) end
+    return ns.Skin.Char(ns.db).realm
 end
 
 -- The whole name: WoW Forever names have a surname ("Bullet Rainy") that UnitName leaves out.
-function ns.FullName()
-    local first = UnitName("player")
-    local function readable(v) return type(v) == "string" and not secret(v) and v ~= "" end
-    if NameUtil and NameUtil.GetUnmodifiedUnitFullName then
-        local ok, full = pcall(NameUtil.GetUnmodifiedUnitFullName, "player")
-        if ok and readable(full) and full ~= first then return full end
-    end
-    local consts = Constants and Constants.CharacterNameSeparatorConsts
-    local sep = consts and consts.CHARACTERNAME_SURNAME_SEPARATOR
-    if readable(first) and type(sep) == "string" then
-        local _, surname = UnitName("player")
-        if readable(surname) then return first .. sep .. surname end
-    end
-end
+function ns.FullName() return ns.Skin.FullName() end
 
 -- The name a character shows with: the whole name, with its surname, when it is known.
 function ns.Who(c) return c and (c.full or c.name) or nil end
 
--- A character's key: its whole name (with the surname) and realm.
--- The whole name read once this session stands for that first name, so a moment where the
--- game gives only the first name (logging out) never writes a second entry under it.
-local fullOf = {}
-function ns.CharKey()
-    local realm = ns.Realm() or ""
-    local first = UnitName("player")
-    local full = ns.FullName()
-    if full then
-        if first then fullOf[first .. "-" .. realm] = full end
-        return full .. "-" .. realm
-    end
-    return (first and fullOf[first .. "-" .. realm] or first or "?") .. "-" .. realm
-end
+-- A character's key: its GUID (the skin's S.Char), so two characters with one first name never
+-- share an entry, and an empty realm name or a moment without the surname changes nothing.
+function ns.CharKey() return ns.Skin.Char(ns.db).key end
 
 -- Moves the marks of one character key to another: hidden, quiet, and the told and muted
 -- cooldowns and the tasks not wanted for it ("<key>:<cooldown or task>").
@@ -342,45 +304,39 @@ local function moveChar(from, to)
     return chars[to]
 end
 
--- Moves entries saved with an empty realm ("Name-") onto that name's realm.
+-- What older versions saved under this character's name moves to its GUID once: the whole name
+-- ("Bullet Rainy-Realm", 1.17.1), the first name (1.17.0 and older), an empty realm ("Bullet-")
+-- or "?". An entry whose surname or class says it is another character stays; the marks go along.
 function ns.MergeRealmless()
     local chars = ns.db and ns.db.chars
     if not chars then return end
     ns.Realm() -- notes the realm the game gives now
-    local moves = {}
-    for key in pairs(chars) do
-        local name = key:match("^(.-)%-$")
-        local realm = name and (savedRealm(chars, name) or ns.db.realm)
-        if realm then moves[#moves + 1] = { key, name .. "-" .. realm, realm } end
+    local me = ns.Skin.Char(ns.db)
+    if not me.id then return end
+    for _, from in ipairs(ns.Skin.OldCharKeys(chars, me)) do
+        local o = chars[from]
+        if type(o) == "table" and not (o.full and me.full and o.full ~= me.full)
+            and not (o.class and me.class and o.class ~= me.class) then
+            local realm = from:match("%-(.+)$")
+            moveChar(from, me.key)
+            local c = chars[me.key]
+            if (c.realm or "") == "" then c.realm = (realm and realm ~= "?") and realm or me.realm end
+        end
     end
-    for _, m in ipairs(moves) do moveChar(m[1], m[2]).realm = m[3] end
 end
 
--- Chores 1.17.0 and older keyed a character by its first name alone, so two characters with one
--- first name and different surnames shared one entry. The first one that logs in with its whole
--- name takes the old entry, when its surname and class do not say it is another character.
-function ns.MoveFirstName(key)
-    local full = ns.FullName()
-    local first = UnitName("player")
-    if not (full and first) or ns.db.chars[key] then return end
-    local realm = key:sub(#full + 2)
-    local from = first .. "-" .. realm
-    local o = ns.db.chars[from]
-    if type(o) ~= "table" then return end
-    local _, class = UnitClass("player")
-    if (o.full and o.full ~= full) or (o.class and class and o.class ~= class) then return end
-    moveChar(from, key)
-end
+-- 1.17.1 moved first-name entries by hand; MergeRealmless does it now for every older key.
+function ns.MoveFirstName() ns.MergeRealmless() end
 
 -- The learned recipes with a cooldown that Gulli Craft Profit saw: recipe spell -> { name, prof, cd, ready }.
 local function craftProfitCooldowns()
     local out = {}
-    local db = GulliCraftProfitCharDB
-    for prof, p in pairs(type(db) == "table" and type(db.profs) == "table" and db.profs or {}) do
-        for rid, r in pairs(type(p) == "table" and type(p.recipes) == "table" and p.recipes or {}) do
-            if type(rid) == "number" and type(r) == "table" and r.learned then
-                out[rid] = { name = r.name, prof = prof, cd = tonumber(r.cd), ready = tonumber(r.cdReady) }
-            end
+    local api = GulliCraftProfit and GulliCraftProfit.Learned
+    local ok, learned = false, nil
+    if type(api) == "function" then ok, learned = pcall(api) end
+    for rid, r in pairs(ok and type(learned) == "table" and learned or {}) do
+        if type(rid) == "number" and type(r) == "table" then
+            out[rid] = { name = r.name, prof = r.prof, cd = tonumber(r.cd), ready = tonumber(r.ready) }
         end
     end
     return out
@@ -615,7 +571,7 @@ function ns.Snapshot(light)
     local _, class = UnitClass("player")
     local now, clock = time(), GetTime()
     local level = UnitLevel("player")
-    local c = { name = UnitName("player"), full = ns.FullName() or old.full, class = class or old.class,
+    local c = { name = (UnitName("player")), full = ns.FullName() or old.full, class = class or old.class,
                 level = (level and level > 0) and level or old.level or 0, t = now,
                 realm = ns.Realm() or old.realm, faction = faction() or old.faction,
                 trainer = old.trainer, note = old.note, bank = old.bank, mailUntil = old.mailUntil,
@@ -1006,7 +962,7 @@ function ns.Skipped(charKey, taskKey)
     return charKey ~= nil and ns.db ~= nil and ns.db.skip ~= nil and ns.db.skip[charKey .. ":" .. taskKey] == true
 end
 function ns.SetSkip(charKey, taskKey, skip)
-    ns.db.skip = ns.db.skip or {}
+    if type(ns.db.skip) ~= "table" then ns.db.skip = {} end
     ns.db.skip[charKey .. ":" .. taskKey] = skip and true or nil
     if ns.UpdateHud then ns.UpdateHud() end
     if ns.Refresh then ns.Refresh() end
@@ -1242,7 +1198,7 @@ function ns.RealmGold()
 end
 
 function ns.SetHidden(key, hide)
-    ns.db.hidden = ns.db.hidden or {}
+    if type(ns.db.hidden) ~= "table" then ns.db.hidden = {} end
     ns.db.hidden[key] = hide and true or nil
     if ns.Refresh then ns.Refresh() end
 end
@@ -1261,7 +1217,7 @@ function ns.SetPref(key, value)
 end
 
 function ns.SetTask(key, value)
-    ns.db.off = ns.db.off or {}
+    if type(ns.db.off) ~= "table" then ns.db.off = {} end
     ns.db.off[key] = (not value) and true or nil
     if ns.Refresh then ns.Refresh() end
 end
@@ -1350,13 +1306,13 @@ function ns.AlertsOn(charKey, cdKey)
     return not (cdKey and ns.db.mute and ns.db.mute[charKey .. ":" .. cdKey])
 end
 function ns.SetQuiet(charKey, quiet)
-    ns.db.quiet = ns.db.quiet or {}
+    if type(ns.db.quiet) ~= "table" then ns.db.quiet = {} end
     ns.db.quiet[charKey] = quiet and true or nil
     if ns.UpdateHud then ns.UpdateHud() end
     if ns.Refresh then ns.Refresh() end
 end
 function ns.SetMute(charKey, cdKey, mute)
-    ns.db.mute = ns.db.mute or {}
+    if type(ns.db.mute) ~= "table" then ns.db.mute = {} end
     ns.db.mute[charKey .. ":" .. cdKey] = mute and true or nil
     if ns.UpdateHud then ns.UpdateHud() end
     if ns.Refresh then ns.Refresh() end
@@ -1551,7 +1507,7 @@ function ns.CheckAlerts(now, quiet)
         ns.alertWait = true
         return {}, {}
     end
-    ns.db.alerted = ns.db.alerted or {}
+    if type(ns.db.alerted) ~= "table" then ns.db.alerted = {} end
     local told = ns.db.alerted
     local out = {}
     local soon = (tonumber(pref("soonMin")) or 0) * 60
@@ -1709,15 +1665,16 @@ end
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 f:SetScript("OnEvent", function(self, event, a1, ...)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliChoresDB = GulliChoresDB or {}
+        if type(GulliChoresDB) ~= "table" then GulliChoresDB = {} end
         ns.db = GulliChoresDB
-        ns.db.chars = ns.db.chars or {}
+        if type(ns.db.chars) ~= "table" then ns.db.chars = {} end
         ns.db.off, ns.db.hidden, ns.db.alerted = ns.db.off or {}, ns.db.hidden or {}, ns.db.alerted or {}
-        ns.db.skip = ns.db.skip or {}
-        for k, v in pairs(ns.DEFAULTS) do if ns.db[k] == nil then ns.db[k] = v end end
+        if type(ns.db.skip) ~= "table" then ns.db.skip = {} end
+        ns.Skin.Fill(ns.db, ns.DEFAULTS)
         ns.MergeRealmless()
         ns.FixCooldowns()
         ns.HideGhosts()
@@ -1820,9 +1777,30 @@ SlashCmdList.GULLICHORES = function() ns.Toggle() end
 
 function GulliChores_Toggle() ns.Toggle() end
 
--- For the modules that read GulliChoresDB (Gulli Tooltip, Gulli Craft Profit): this character's
--- key there, with its surname. api 1; a new field is optional for readers.
+-- For the modules that read the characters (Gulli Tooltip, Craft Profit, Mail). api 1; a new
+-- field is optional for readers. CharKey: this character's key (its GUID since 1.18; kept for
+-- older readers of GulliChoresDB). Chars(): every character as a new table each call: key, me,
+-- name, full, realm, faction, class, level, items and bank (item id -> count, read only) and
+-- profs ({ { line, skill } }). Readers use Chars, never GulliChoresDB.
 GulliChores = { api = 1, CharKey = function() return ns.db and ns.CharKey() or nil end }
+function GulliChores.Chars()
+    local out = {}
+    if not (ns.db and type(ns.db.chars) == "table") then return out end
+    local me = ns.CharKey()
+    for key, c in pairs(ns.db.chars) do
+        if type(c) == "table" and not tostring(key):match("%-$") then
+            local profs = {}
+            for _, p in ipairs(type(c.profs) == "table" and c.profs or {}) do
+                if type(p) == "table" and p.line then profs[#profs + 1] = { line = p.line, skill = p.skill or 0 } end
+            end
+            out[#out + 1] = { key = key, me = key == me, name = c.name, full = c.full or c.name, realm = c.realm,
+                              faction = c.faction, class = c.class, level = c.level,
+                              items = type(c.items) == "table" and c.items or {},
+                              bank = type(c.bank) == "table" and c.bank or {}, profs = profs }
+        end
+    end
+    return out
+end
 
 -- The game icon of each switch, in the window and in the hub.
 ns.OPT_ICON = {

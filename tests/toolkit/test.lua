@@ -1211,6 +1211,52 @@ test("every module gives its window to the hub, in a size the hub has room for",
     assert(n > 0, "found the modules")
 end)
 
+test("the game layer: secret values, combat, money, and every module loads it first", function()
+    Fake({ addons = {} })
+    local ns = Load()
+    local G = ns.Game
+    assert(G and ns.Skin.Secret == G.Secret, "the layer, also as S.<Name>")
+    local secretBox = {}
+    issecretvalue = function(v) return v == secretBox end
+    eq(G.Secret(secretBox), true); eq(G.Secret("Bob"), false); eq(G.Secret(nil), false)
+    eq(G.Readable("Bob"), true); eq(G.Readable(secretBox), false); eq(G.Readable(nil), false)
+    eq(G.Plain(secretBox), nil); eq(G.Plain(5), 5)
+    issecretvalue = nil
+    eq(G.Secret("Bob"), false, "a client without secret values")
+    InCombatLockdown = function() return true end
+    eq(G.InCombat(), true)
+    InCombatLockdown = nil
+    eq(G.InCombat(), false)
+    local coins = GetCoinTextureString
+    GetCoinTextureString = nil
+    eq(G.ChatMoney(12345), "1g 23s", "no copper from 1 gold up")
+    eq(G.ChatMoney(2345), "23s 45c")
+    eq(G.ChatMoney(0), "0c")
+    eq(G.ChatMoney(-12345), "-1g 23s", "a loss with a minus")
+    GetCoinTextureString = coins
+    local money = GetMoney
+    GetMoney = nil
+    eq(G.PlayerMoney(), 0)
+    GetMoney = money
+    -- every folder carries the same Game.lua as the first file of its TOC
+    local orig = io.open("Gulli-Toolkit/Game.lua"):read("*a")
+    local p = io.popen("ls -d Gulli-*/")
+    for dir in p:lines() do
+        local name = dir:gsub("/$", "")
+        local fh = io.open(name .. "/Game.lua")
+        assert(fh, name .. ": no Game.lua (tools/skin/sync.sh)")
+        eq(fh:read("*a"), orig, name .. ": Game.lua differs (tools/skin/sync.sh)"); fh:close()
+        for line in io.lines(name .. "/" .. name .. ".toc") do
+            line = line:gsub("\r", "")
+            if line:match("%S") and not line:match("^#") then
+                eq(line, "Game.lua", name .. ": Game.lua is the first file of the TOC")
+                break
+            end
+        end
+    end
+    p:close()
+end)
+
 test("every module names the settings Export takes, only from its own saved variables", function()
     local p = io.popen("ls -d Gulli-*/")
     local n = 0
@@ -3818,6 +3864,94 @@ test("game strings: one reader of the game's format strings for every module", f
     issecretvalue = function(v) return v == "secret" end
     eq(S.FormatMatch("%s", "secret"), nil, "a secret line is left alone")
     issecretvalue = nil
+end)
+
+test("saved variables: broken values take their defaults, a broken start stops only its module", function()
+    Fake({ addons = { { name = "Gulli-Toolkit", enabled = true, loaded = true,
+        meta = { SavedVariables = "GulliToolkitDB", SavedVariablesPerCharacter = "GulliToolkitCharDB" } } } })
+    GulliToolkitDB, GulliToolkitCharDB = 5, "x"
+    local ns = Load()
+    eq(type(GulliToolkitDB), "table", "a root that is no table starts anew")
+    eq(type(GulliToolkitCharDB) ~= "string", true, "a per-character root that is no table is dropped")
+    eq(#W.handled, 0, "and the start does not fail")
+    local S = ns.Skin
+    local list = { 1 }
+    local db = { a = 5, b = "x", c = {}, d = 0 / 0, e = true, g = 1 / 0 }
+    S.Fill(db, { a = {}, b = 1, c = 2, d = 3, e = false, f = { list = list }, g = 4, h = "auto" })
+    eq(type(db.a), "table", "a value where a table belongs")
+    eq(db.b, "x", "another kind of value stays (special values such as auto)")
+    eq(db.c, 2, "a table where a value belongs")
+    eq(db.d, 3, "NaN")
+    eq(db.g, 4, "infinity")
+    eq(db.e, true, "a false default takes any value")
+    eq(db.h, "auto")
+    eq(db.f.list[1], 1); eq(db.f.list ~= list, true, "a table default is copied")
+    -- a module whose start fails stops alone, with one error in the log
+    local frame = CreateFrame("Frame")
+    local heard = 0
+    frame:SetScript("OnEvent", function(_, event, name)
+        heard = heard + 1
+        if name == "Gulli-Test" then error("broken start") end
+    end)
+    local m = { events = frame }
+    assert(loadfile("Gulli-Toolkit/Skin.lua"))("Gulli-Test", m)
+    local run = frame:GetScript("OnEvent")
+    run(frame, "ADDON_LOADED", "Gulli-Other")
+    eq(heard, 1, "another addon's load passes through")
+    run(frame, "ADDON_LOADED", "Gulli-Test")
+    eq(m.broken, true)
+    eq(#W.handled, 1, "one error")
+    eq(tostring(W.handled[1]):find("broken start", 1, true) ~= nil, true)
+    run(frame, "BAG_UPDATE_DELAYED")
+    eq(heard, 2, "a broken module hears nothing more")
+    eq(#W.handled, 1)
+end)
+
+test("bags: one reading for every copy of the skin, the reagent bag in it, listeners after the reading", function()
+    Fake { addons = {} }
+    local ns = Load()
+    local S = ns.Skin
+    -- a second module with its own copy of the skin
+    local other = {}
+    assert(loadfile("Gulli-Toolkit/Skin.lua"))("Gulli-Other", other)
+    local bags = { [0] = { { 100, 3 } }, [5] = { { 200, 20 }, { 100, 2 } } }
+    local walks = 0
+    NUM_TOTAL_EQUIPPED_BAG_SLOTS = 5
+    C_Container = {
+        GetContainerNumSlots = function(b) if b == 0 then walks = walks + 1 end return bags[b] and 4 or 0 end,
+        GetContainerItemInfo = function(b, s)
+            local e = bags[b] and bags[b][s]
+            return e and { itemID = e[1], stackCount = e[2] } or nil
+        end,
+        GetContainerNumFreeSlots = function(b)
+            if not bags[b] then return 0, 0 end
+            return 4 - #bags[b], b == 5 and 1024 or 0
+        end,
+    }
+    local seen = {}
+    S.OnBags("A", function() seen[#seen + 1] = "A" .. S.BagCount(100) end)
+    other.Skin.OnBags("B", function() seen[#seen + 1] = "B" .. other.Skin.BagCount(100) end)
+    eq(S.BagCount(100), 5, "the reagent bag counts")
+    eq(S.BagCount(200), 20)
+    eq(S.BagFree(), 3, "plain bags only")
+    eq(other.Skin.Bags().free[1024], 2)
+    eq(walks, 1, "read once for both copies")
+    eq(#S.Bags().slots, 3)
+    -- a bag change: both copies hear it, the bags are walked once and both see the new count
+    bags[0][1][2] = 10
+    fire("BAG_UPDATE_DELAYED")
+    eq(table.concat(seen, ","), "A12,B12")
+    eq(walks, 2, "one walk for the change")
+    -- the same copy hearing it again is a new change
+    bags[0][1][2] = 1
+    fire("BAG_UPDATE_DELAYED")
+    eq(seen[3], "A3")
+    eq(walks, 3)
+    -- a forced read sees what changed without an event
+    bags[0][1][2] = 4
+    eq(S.BagCount(100), 3, "kept until an event")
+    eq(S.Bags(true).count[100], 6)
+    C_Container, NUM_TOTAL_EQUIPPED_BAG_SLOTS = nil, nil
 end)
 
 io.write(string.format("%d/%d passed\n", count - failed, count))

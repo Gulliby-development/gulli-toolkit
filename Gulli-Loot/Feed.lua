@@ -29,7 +29,7 @@ local staleAt
 local lootOpen, lootUntil, lastMoney
 
 local function now() return GetTime and GetTime() or 0 end
-local function secret(v) return issecretvalue and issecretvalue(v) end
+local secret = ns.Game.Secret
 
 function ns.FeedOn() return ns.db ~= nil and ns.db.feed == true and not ns.paused end
 
@@ -172,14 +172,10 @@ end
 
 -- The farm goal of Gulli Farm Tracker for the item: gained, goal; nil without one.
 local function farmGoal(id)
-    local c = GulliFarmTrackCharDB
-    if type(c) ~= "table" or type(c.targets) ~= "table" then return nil end
-    for _, t in ipairs(c.targets) do
-        if type(t) == "table" and t.kind == "item" and t.id == id and (tonumber(t.goal) or 0) > 0 then
-            local got = type(c.s) == "table" and type(c.s.items) == "table" and c.s.items[id] or 0
-            return got, t.goal
-        end
-    end
+    local api = GulliFarmTrack and GulliFarmTrack.Goal
+    if type(api) ~= "function" then return nil end
+    local ok, got, goal = pcall(api, id)
+    if ok and tonumber(got) and tonumber(goal) then return got, goal end
 end
 
 local function inBags(id)

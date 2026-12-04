@@ -11,7 +11,7 @@ local function tracker()
     return rawget(_G, "ObjectiveTrackerFrame") or rawget(_G, "QuestWatchFrame") or rawget(_G, "WatchFrame")
 end
 
-local function combat() return InCombatLockdown and InCombatLockdown() end
+local combat = ns.Game.InCombat
 
 -- Whether the tracker goes away now, from the settings and what the game says.
 function ns.TrackerHidden(g, state)

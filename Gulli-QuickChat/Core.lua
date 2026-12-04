@@ -20,7 +20,7 @@ local CHANNEL_NAMES = {
     GENERAL = { "general", "общий", "allgemein", "general", "général", "ogólny", "geral", "综合", "綜合" },
 }
 
-local function secret(v) return issecretvalue and issecretvalue(v) end
+local secret = ns.Game.Secret
 
 -- Lower case for Latin-1 and Cyrillic too (string.lower knows only A-Z).
 local function lowerUtf8(s)
@@ -451,13 +451,13 @@ end
 
 function ns.Defaults()
     local db = ns.db
-    for k, v in pairs(ns.DEFAULTS) do if db[k] == nil then db[k] = v end end
+    ns.Skin.Fill(db, ns.DEFAULTS)
     -- Frames on the screen start hidden (owner's decision): a panel shown before is hidden once;
     -- the hub's Unlock mode or the switch shows it again. The panel has no lock of its own.
     if not db.hudHidden then db.panelShow, db.hudHidden = false, true end
     db.panelLocked = nil
-    db.fav = db.fav or {}
-    db.orderOf = db.orderOf or {}
+    if type(db.fav) ~= "table" then db.fav = {} end
+    if type(db.orderOf) ~= "table" then db.orderOf = {} end
     if not db.order then
         db.order = copy(OLD[db.channel or "AUTO"] or ns.DEFAULT_ORDER)
         for text, ch in pairs(db.chan or {}) do
@@ -492,10 +492,11 @@ end
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 f:SetScript("OnEvent", function(self, event, a1, a2)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliQuickChatDB = GulliQuickChatDB or {}
+        if type(GulliQuickChatDB) ~= "table" then GulliQuickChatDB = {} end
         ns.db = GulliQuickChatDB
         ns.Defaults()
         self:RegisterEvent("CHAT_MSG_WHISPER")

@@ -39,7 +39,7 @@ ns.BOOST = {
 
 local CI = C_Item or {}
 local function now() return GetTime and GetTime() or time() end
-local function combat() return InCombatLockdown and InCombatLockdown() end
+local combat = ns.Game.InCombat
 
 local function getCVar(name)
     if C_CVar and C_CVar.GetCVar then return C_CVar.GetCVar(name) end
@@ -285,7 +285,7 @@ end
 -- Sets what the switches ask for and keeps the player's own values to put back.
 function ns.Boost()
     if ns.paused then return end
-    ns.db.saved = ns.db.saved or {}
+    if type(ns.db.saved) ~= "table" then ns.db.saved = {} end
     for key, set in pairs(ns.BOOST) do
         if ns.db[key] then
             for cvar, v in pairs(set) do
@@ -572,15 +572,14 @@ end
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 f:SetScript("OnEvent", function(self, event, a1, a2, a3)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliFishingDB = GulliFishingDB or {}
-        GulliFishingCharDB = GulliFishingCharDB or {}
+        if type(GulliFishingDB) ~= "table" then GulliFishingDB = {} end
+        if type(GulliFishingCharDB) ~= "table" then GulliFishingCharDB = {} end
         ns.db, ns.cdb = GulliFishingDB, GulliFishingCharDB
-        for k, v in pairs(ns.DEFAULTS) do
-            if ns.db[k] == nil then ns.db[k] = v end
-        end
+        ns.Skin.Fill(ns.db, ns.DEFAULTS)
         -- the game closed while fishing: the player's own sound comes back
         ns.Restore()
         for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_STOP", "LOOT_READY", "LOOT_CLOSED",
