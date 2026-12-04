@@ -160,7 +160,7 @@ function Fake(spec)
     GetAchievementCriteriaInfo = function(id, i)
         local c = ((W.ach[id] or {}).crit or {})[i]
         if not c then return nil end
-        return c[1], c[2], c[3] == true, c[4] or 0, c[5] or 1, "", 0, c[6], "", i
+        return c[1], c[2], c[3] == true, c[4] or 0, c[5] or 1, "", 0, c[6], "", c[7] or i
     end
     C_Traits = {
         GetTraitCurrencyForAchievement = function(cur, id)
@@ -240,7 +240,7 @@ function W.World(extra)
 end
 
 function Load()
-    return W.Load("Gulli-Legacy", { "Locales.lua", "Core.lua", "Skin.lua", "UI.lua" })
+    return W.Load("Gulli-Legacy", { "Locales.lua", "Core.lua", "ExploreData.lua", "Explore.lua", "Skin.lua", "UI.lua" })
 end
 
 dofile("tests/protected.lua")(W)
