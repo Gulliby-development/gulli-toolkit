@@ -37,8 +37,12 @@ local CARD_W, CARD_H, CARD_PAD = 420, 100, 12
 local cardMeta, cardWaiting
 
 local function layoutCard()
-    if not card or not rawget(card, "target") then return end
-    card:SetSize(CARD_W, CARD_H)
+    if not card then return end
+    local tb = rawget(card, "target")
+    -- The Target button hangs on the card: in a fight the game refuses to move or size either of
+    -- them, so only the texts and the other buttons change there.
+    local locked = S.InCombat()
+    if not locked then card:SetSize(CARD_W, CARD_H) end
     card.ico:ClearAllPoints()
     card.ico:SetPoint("TOPLEFT", 13, -12)
     card.title:ClearAllPoints()
@@ -55,10 +59,12 @@ local function layoutCard()
     card.text:SetPoint("RIGHT", card.close, "LEFT", -4, 0)
     -- Target sits at the right end of the row while it shows; in a fight it waits, and the other
     -- buttons take its place instead of leaving a gap.
-    local on = card.target:IsShown() and (tonumber((card.target:GetAlpha())) or 1) > 0
-    card.target:ClearAllPoints()
-    card.target:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -CARD_PAD, CARD_PAD)
-    local last = on and card.target or nil
+    local on = tb and tb:IsShown() and (tonumber((tb:GetAlpha())) or 1) > 0
+    if tb and not locked then
+        tb:ClearAllPoints()
+        tb:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -CARD_PAD, CARD_PAD)
+    end
+    local last = on and tb or nil
     for _, b in ipairs(card.buttons) do
         if b:IsShown() then
             b:ClearAllPoints()
@@ -81,9 +87,9 @@ end
 
 local function showTarget(on)
     if not card then return end
-    if InCombatLockdown() then
+    if InCombatLockdown() or not rawget(card, "target") then
         targetPending = on
-        if not on then pcall(card.target.SetAlpha, card.target, 0) end
+        if not on and rawget(card, "target") then pcall(card.target.SetAlpha, card.target, 0) end
         return
     end
     targetPending = nil
@@ -101,7 +107,7 @@ ns.HideCard = hideCard
 -- The Target button runs /targetexact; its macro may change only out of combat.
 local function aimTarget(name)
     local macro = name and ns.TargetMacro(name) or nil
-    if InCombatLockdown() then pendingMacro = macro or false; return false end
+    if InCombatLockdown() or not rawget(card, "target") then pendingMacro = macro or false; return false end
     pendingMacro = nil
     card.target:SetAttribute("type", "macro")
     card.target:SetAttribute("macrotext", macro)
@@ -129,8 +135,35 @@ local function buildCard()
     S.Mover(card, { label = L.TITLE, save = function(p, rp, x, y) ns.db.cardPoint = { p, x, y, rp } end,
         reset = function() ns.db.cardPoint = nil; placeCard() end })
     card:HookScript("OnHide", function() stopRepeat(); showTarget(false) end)
+    ns.BuildTarget()
+end
 
-    -- The secure Target button, drawn like S.Primary, with the key on it.
+-- The Target button's text and the width it needs: the key's name changes it.
+local function targetText()
+    local t = rawget(card, "target")
+    if not t then return end
+    local key = ns.db and ns.db.key and S.ShortKey(ns.db.key)
+    t.text:SetText(L.TARGET .. (key and key ~= "" and ("  " .. S.Hex(S.HEAD) .. key .. "|r") or ""))
+    if not S.InCombat() then
+        t:SetWidth(math.max(80, math.floor((tonumber((t.text:GetStringWidth())) or 60) + 24)))
+    end
+end
+
+-- The secure Target button, drawn like S.Primary, with the key on it. The game refuses to set up a
+-- secure frame in a fight, so a card built then gets its button once the fight ends.
+function ns.BuildTarget()
+    if not card or rawget(card, "target") then return end
+    if S.InCombat() then
+        S.AfterCombat("mobfinder-target", function()
+            ns.BuildTarget()
+            if pendingMacro ~= nil then
+                aimTarget(pendingMacro ~= false and card.hit and card.hit.name or nil)
+                if cardWaiting then cardWaiting = nil; cardLine() end
+            end
+            if targetPending ~= nil then showTarget(targetPending and card:IsShown()) end
+        end)
+        return
+    end
     local t = CreateFrame("Button", BUTTON, UIParent, "SecureActionButtonTemplate")
     t:SetSize(96, 28)
     t:SetFrameStrata("HIGH")
@@ -145,6 +178,8 @@ local function buildCard()
     t:HookScript("OnClick", function() stopRepeat() end)
     t:Hide()
     card.target = t
+    targetText()
+    layoutCard()
 end
 
 -- The card while the hub's Unlock mode places it: a sample find with its mover.
@@ -224,9 +259,7 @@ function ns.ShowFind(hits)
     if #hits > 1 then parts[#parts + 1] = L.MORE:format(#hits - 1) end
     cardMeta = parts
     cardWaiting = not aimTarget(h.name) or nil
-    local key = ns.db.key and S.ShortKey(ns.db.key)
-    card.target.text:SetText(L.TARGET .. (key and key ~= "" and ("  " .. S.Hex(S.HEAD) .. key .. "|r") or ""))
-    card.target:SetWidth(math.max(80, math.floor((tonumber((card.target.text:GetStringWidth())) or 60) + 24)))
+    targetText()
     local buttons = {}
     if IsInGroup and IsInGroup() then
         buttons[#buttons + 1] = { text = L.TELL_BTN, keep = true,
@@ -257,6 +290,7 @@ function ns.ApplyKey()
     keyOwner = keyOwner or CreateFrame("Frame")
     ClearOverrideBindings(keyOwner)
     if ns.db.key then S.BindKey(keyOwner, true, ns.db.key, BUTTON, "LeftButton") end
+    targetText()
 end
 
 local MODIFIER = { LSHIFT = true, RSHIFT = true, LCTRL = true, RCTRL = true, LALT = true, RALT = true }
@@ -691,6 +725,8 @@ regen:SetScript("OnEvent", function(_, event)
         if ns.db and ns.db.key then ns.ApplyKey() end
         return
     end
+    if card then ns.BuildTarget() end
+    if card and rawget(card, "target") then targetText(); layoutCard() end
     if pendingMacro ~= nil and card then
         aimTarget(pendingMacro ~= false and card.hit and card.hit.name or nil)
         if cardWaiting then cardWaiting = nil; cardLine() end

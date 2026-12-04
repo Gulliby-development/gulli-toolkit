@@ -4837,6 +4837,130 @@ function S.NewSession(isLogin, isReload, seen, now)
     return not seen or (now or time()) - seen > S.RELOG_KEEP
 end
 
+-- ---------- after the fight ----------
+-- The game refuses an addon's change to a secure frame (attributes, show, hide, place, size) while
+-- InCombatLockdown() is true. S.AfterCombat(key, fn) runs fn at once out of combat, else once the
+-- fight ends; a second call with the same key in the same fight replaces the first, so only the
+-- last wish counts. Each runs in a pcall, so one broken action never stops the others.
+local combatWait, combatOrder, combatFrame = {}, {}, nil
+
+function S.InCombat()
+    return InCombatLockdown and InCombatLockdown() and true or false
+end
+
+local function flushCombat()
+    if S.InCombat() then return end
+    if combatFrame then combatFrame:UnregisterEvent("PLAYER_REGEN_ENABLED") end
+    local order, wait = combatOrder, combatWait
+    combatOrder, combatWait = {}, {}
+    for _, key in ipairs(order) do
+        local fn = wait[key]
+        if fn then
+            local ok, err = pcall(fn)
+            if not ok and geterrorhandler then geterrorhandler()(err) end
+        end
+    end
+end
+
+function S.AfterCombat(key, fn)
+    if not S.InCombat() then
+        combatWait[key] = nil
+        fn()
+        return true
+    end
+    if not combatWait[key] then combatOrder[#combatOrder + 1] = key end
+    combatWait[key] = fn
+    if not combatFrame then
+        combatFrame = CreateFrame("Frame")
+        combatFrame:SetScript("OnEvent", flushCombat)
+    end
+    combatFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
+    return false
+end
+
+-- Whether an action waits for the fight to end, and dropping it.
+function S.CombatWaits(key) return combatWait[key] ~= nil end
+function S.CombatCancel(key) combatWait[key] = nil end
+
+-- ---------- addon messages ----------
+-- Anyone can whisper an addon message, so a module reads one only through S.CommAccept: a plain
+-- string of at most S.COMM_MAX bytes, on the group's channels from a member of the group, on
+-- GUILD only when the module asks for it, by whisper only from a member of the group (or of the
+-- guild, when the module asks for it). Every text of a message the player sees goes through
+-- S.Plain. The message formats themselves stay as they are: they are a contract between versions.
+S.COMM_MAX = 255
+
+local function hidden(v)
+    return issecretvalue and issecretvalue(v) and true or false
+end
+
+-- "Name-Realm" -> "Name"; a WoW Forever name may have a surname ("Bullet Rainy").
+local function baseName(s)
+    return (s:match("^([^%-]+)") or s)
+end
+
+local function sameName(sender, name)
+    if type(name) ~= "string" or hidden(name) or name == "" then return false end
+    name = baseName(name)
+    return sender == name or sender:sub(1, #name + 1) == name .. " " or name:sub(1, #sender + 1) == sender .. " "
+end
+
+-- Whether the sender of a message is in the player's party or raid.
+function S.InGroup(sender)
+    if type(sender) ~= "string" or hidden(sender) or not UnitExists then return false end
+    local who = baseName(sender)
+    local raid = IsInRaid and IsInRaid()
+    local n = raid and 40 or 4
+    for i = 1, n do
+        local unit = (raid and "raid" or "party") .. i
+        if UnitExists(unit) then
+            local ok, name = pcall(UnitName, unit)
+            if ok and sameName(who, name) then return true end
+        end
+    end
+    return false
+end
+
+-- Whether the sender is in the player's guild (its roster as the game has it now).
+function S.InGuild(sender)
+    if type(sender) ~= "string" or hidden(sender) then return false end
+    if not (IsInGuild and IsInGuild() and GetNumGuildMembers and GetGuildRosterInfo) then return false end
+    local who = baseName(sender)
+    for i = 1, (tonumber((GetNumGuildMembers())) or 0) do
+        local ok, name = pcall(GetGuildRosterInfo, i)
+        if ok and sameName(who, name) then return true end
+    end
+    return false
+end
+
+-- opts.guild: the module shares with its guild too (GUILD, and whispers from guild members).
+function S.CommAccept(msg, channel, sender, opts)
+    if type(msg) ~= "string" or type(sender) ~= "string" or type(channel) ~= "string" then return false end
+    if hidden(msg) or hidden(sender) or hidden(channel) or #msg > S.COMM_MAX then return false end
+    local guild = opts and opts.guild
+    if channel == "PARTY" or channel == "RAID" or channel == "INSTANCE_CHAT" then return S.InGroup(sender) end
+    if channel == "GUILD" or channel == "OFFICER" then return guild and true or false end
+    if channel == "WHISPER" then return S.InGroup(sender) or (guild and S.InGuild(sender)) or false end
+    return false
+end
+
+-- A text from someone else as plain text: no colour, link or picture codes, no line breaks, and
+-- at most `max` bytes (cut on a whole UTF-8 character).
+function S.Plain(text, max)
+    if type(text) ~= "string" or hidden(text) then return "" end
+    text = text:gsub("[%c]", " ")
+    if max and #text > max then
+        local cut = max
+        while cut > 0 do
+            local b = text:byte(cut + 1)
+            if not b or b < 0x80 or b >= 0xC0 then break end
+            cut = cut - 1
+        end
+        text = text:sub(1, cut)
+    end
+    return (text:gsub("|", "||"))
+end
+
 -- ---------- game strings ----------
 -- One reader of the game's format strings ("%s won: %s", "%2$s ... %1$s", "%d |4point:points;"),
 -- for every module: a Lua pattern of the whole line and, for each capture, the argument it stands

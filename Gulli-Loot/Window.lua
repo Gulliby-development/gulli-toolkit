@@ -77,15 +77,12 @@ function ns.QuietLoot()
     return quiet
 end
 
--- What Fast loot could not take: the game's window, or ours when the game's cannot open.
+-- What Fast loot could not take shows in our own window, also while its switch is off: an addon
+-- that writes a field of LootFrame or calls its Open taints it, and the game may then block master
+-- loot or the bind question. The game's window hears LOOT_OPENED again from the next loot on.
 function ns.ShowLeftover()
     if not ns.quiet or not ns.lootOpen or #ns.LootRows() == 0 then return false end
     ns.quiet = false
-    local f = LootFrame
-    if f and f.Open and not (f.IsShown and f:IsShown()) then
-        f.isAutoLoot = false
-        if pcall(f.Open, f) then return true end
-    end
     ns.ShowLoot(false)
     return true
 end
