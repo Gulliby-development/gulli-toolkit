@@ -14,7 +14,7 @@ ns.Skin = S
 -- checks the stamp). Modules released apart run copies of different ages side by side: copies
 -- of one version share their Media and font files and one font watcher, and each shared table
 -- of GulliHUD is laid out by the newest version.
-local SKIN_V = 202612040027 -- stamp aafc09d23884
+local SKIN_V = 202612040050 -- stamp 7616b5ec55dc
 S.VERSION = SKIN_V
 local function hudState()
     GulliHUD = GulliHUD or {}
