@@ -661,7 +661,6 @@ f:SetScript("OnEvent", function(_, event, name)
     elseif event == "PLAYER_LOGIN" then
         ns.HookTooltip()
         ns.AddQuestLogButton()
-        ns.ApplyKey()
     elseif event == "MERCHANT_SHOW" then
         ns.atMerchant = true
     elseif event == "MERCHANT_CLOSED" then
@@ -673,6 +672,7 @@ f:SetScript("OnEvent", function(_, event, name)
         local d = db()
         if d.quests == nil then d.quests = true end
         if d.items == nil then d.items = true end
+        d.key = nil -- the key to open the window is gone (1.17.0)
         charDB()
     end
 end)
@@ -782,7 +782,7 @@ function ns.HookTooltip()
     ns.Skin.TipProvider("item", "QuestCleaner", function(id) return ns.TipLines(id) end)
 end
 
----- Quest log button and key ---------------------------------------------------
+---- Quest log button -----------------------------------------------------------
 
 -- Opens the window and plans only the quests of the zone the player is in.
 function ns.OpenForZone(zone)
@@ -814,31 +814,13 @@ function ns.AddQuestLogButton()
     return b
 end
 
--- The key that opens the window, through an override binding on a hidden button (an addon
--- may not add to the game's Key Bindings list without an XML file).
-function ns.ApplyKey()
-    if InCombatLockdown and InCombatLockdown() then return end
-    if not ns.keyButton then
-        ns.keyButton = CreateFrame("Button", "GulliQuestCleanerKey", UIParent)
-        ns.keyButton:SetScript("OnClick", function() ns.Toggle() end)
-    end
-    if ClearOverrideBindings then ClearOverrideBindings(ns.keyButton) end
-    local key = db().key
-    if key and key ~= "" and SetOverrideBindingClick then
-        -- On every keyboard layout (Skin.lua loads after this file, so it is looked up here).
-        local S = ns.Skin
-        if S and S.BindKey then S.BindKey(ns.keyButton, true, key, "GulliQuestCleanerKey")
-        else SetOverrideBindingClick(ns.keyButton, true, key, "GulliQuestCleanerKey") end
-    end
-end
-
 -- In the Gulli Toolkit hub when it is installed; the addon works the same without it.
 -- With the hub: its row and button there; alone: its own minimap button (Skin.lua).
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
         -- what Export / import of the hub carries: settings only, never data
-        export = function() return { { db = "GulliQuestCleanerDB", also = { "quests", "items", "offerFailed", "zoneOnly", "keep", "keepQuests", "keepComplete", "keepClass", "keepDungeon", "keepElite", "keepGroup", "tooltip", "key" } } } end,
+        export = function() return { { db = "GulliQuestCleanerDB", also = { "quests", "items", "offerFailed", "zoneOnly", "keep", "keepQuests", "keepComplete", "keepClass", "keepDungeon", "keepElite", "keepGroup", "tooltip" } } } end,
         key = "QuestCleaner",
         icon = "Interface\\AddOns\\Gulli-QuestCleaner\\icon",
         slash = "/gqc",
