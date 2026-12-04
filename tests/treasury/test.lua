@@ -1,4 +1,5 @@
 -- Run from the repository root: lua5.1 tests/treasury/test.lua
+local G = "Player-1-0000000A" -- the fake client's GUID of this character
 local W = dofile("tests/treasury/wow.lua")
 local test, eq = W.test, W.eq
 
@@ -405,7 +406,7 @@ test("what the game said once about a recipe stays for the next session", functi
     Fake({ db = db, profs = { [TAILORING] = 300 } })
     ns = Load()
     eq(ns.RecipeState(ns.bySpell[12086]), "known", "saved")
-    eq(db.chars["Tester-Realm"].skills[TAILORING], 300, "the skill is saved")
+    eq(db.chars[G].skills[TAILORING], 300, "the skill is saved")
 end)
 
 test("an empty realm name: the saved realm is used, and a Name- entry is merged", function()
@@ -414,11 +415,13 @@ test("an empty realm name: the saved realm is used, and a Name- entry is merged"
         ["Tester-"] = { name = "Tester", skills = { [TAILORING] = 200 }, known = { [12086] = true } } } }
     Fake({ db = db, realm = "" })
     local ns = Load()
-    eq(ns.CharKey(), "Tester-Realm", "key")
+    eq(ns.CharKey(), G, "the key is the GUID, whatever the realm")
+    eq(ns.Realm(), "Realm", "the saved realm stands in")
     W.Fire("PLAYER_ENTERING_WORLD", true, false)
     eq(db.chars["Tester-"], nil, "the realmless entry is gone")
-    eq(db.chars["Tester-Realm"].known[12086], true, "its recipes moved")
-    eq(db.chars["Tester-Realm"].skills[TAILORING], 200, "the higher skill wins")
+    eq(db.chars["Tester-Realm"], nil, "and the old name entry moved too")
+    eq(db.chars[G].known[12086], true, "its recipes moved")
+    eq(db.chars[G].skills[TAILORING], 200, "the higher skill wins")
 end)
 
 test("where a recipe comes from, and the pin on the map", function()
@@ -2077,6 +2080,18 @@ test("it registers with the hub, and alone keeps its own entry", function()
     ns = Load()
     eq(ns.alone.key, "Treasury", "alone")
     assert(SlashCmdList.GULLITREASURY, "slash command")
+end)
+
+test("two characters of one first name keep their own recipes (audit A2)", function()
+    Fake({ name = "Bullet", surname = "Rainy", guid = "Player-1-000000B1" })
+    local ns = Load()
+    local c = ns.Me()
+    c.known[12086] = true
+    eq(c.name, "Bullet Rainy")
+    Fake({ name = "Bullet", surname = "Storm", guid = "Player-1-000000B2", db = GulliTreasuryDB })
+    ns = Load()
+    eq(ns.Me().known[12086], nil, "the other Bullet's recipe is not this one's")
+    eq(ns.AltKnows(12086), "Bullet Rainy")
 end)
 
 W.finish()

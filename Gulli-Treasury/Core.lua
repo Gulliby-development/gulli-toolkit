@@ -208,56 +208,22 @@ local function now() return GetTime and GetTime() or 0 end
 
 -- Characters ------------------------------------------------------------------------------------
 
-local function liveRealm()
-    local r = GetRealmName and GetRealmName()
-    if type(r) == "string" and r ~= "" then return r end
-end
-local function savedRealm(chars, name)
-    local found
-    for key in pairs(chars or {}) do
-        local n, r = key:match("^(.-)%-(.+)$")
-        if n == name then
-            if found and found ~= r then return nil end
-            found = r
-        end
-    end
-    return found
-end
--- This character's realm: the game's, else the one saved for this name, else the last one seen.
-function ns.Realm()
-    local realm = liveRealm()
-    if realm then
-        if ns.db then ns.db.realm = realm end
-        return realm
-    end
-    return ns.db and (savedRealm(ns.db.chars, UnitName("player")) or ns.db.realm) or nil
-end
-function ns.CharKey()
-    return (UnitName("player") or "?") .. "-" .. (ns.Realm() or "")
-end
--- Moves an entry saved with an empty realm ("Name-") onto that name's realm.
+-- This character (the skin's S.Char): kept by its GUID, since two characters may share a first
+-- name; the realm the game gives, else the last one seen.
+function ns.Realm() return ns.db and ns.Skin.Char(ns.db).realm or nil end
+function ns.CharKey() return ns.Skin.Char(ns.db).key end
+-- What an older version saved under this character's name ("Bullet-Realm", "Bullet-") moves to
+-- its GUID once, when its class fits: the higher skill and every known recipe of both stay.
 function ns.MergeRealmless()
-    local chars = ns.db and ns.db.chars
-    if not chars then return end
-    ns.Realm()
-    local moves = {}
-    for key in pairs(chars) do
-        local name = key:match("^(.-)%-$")
-        local realm = name and (savedRealm(chars, name) or ns.db.realm)
-        if realm then moves[#moves + 1] = { key, name .. "-" .. realm } end
-    end
-    for _, m in ipairs(moves) do
-        local c, other = chars[m[1]], chars[m[2]]
-        if other then
-            for line, rank in pairs(c.skills or {}) do
-                if (other.skills[line] or 0) < rank then other.skills[line] = rank end
-            end
-            for spell in pairs(c.known or {}) do other.known[spell] = true end
-        else
-            chars[m[2]] = c
+    if not (ns.db and ns.db.chars) then return end
+    ns.Skin.CharMove(ns.db.chars, ns.Skin.Char(ns.db), nil, function(c, other)
+        other.skills, other.known = other.skills or {}, other.known or {}
+        for line, rank in pairs(c.skills or {}) do
+            if (other.skills[line] or 0) < rank then other.skills[line] = rank end
         end
-        chars[m[1]] = nil
-    end
+        for spell in pairs(c.known or {}) do other.known[spell] = true end
+        return other
+    end)
 end
 -- This character's saved entry: its professions and the recipes the game said it knows.
 function ns.Me()
@@ -268,8 +234,9 @@ function ns.Me()
         c = { skills = {}, known = {} }
         chars[key] = c
     end
-    c.name = UnitName("player")
-    c.class = select(2, UnitClass("player"))
+    local me = ns.Skin.Char(ns.db)
+    c.name, c.realm = me.full, me.realm
+    c.class = me.class
     return c, key
 end
 

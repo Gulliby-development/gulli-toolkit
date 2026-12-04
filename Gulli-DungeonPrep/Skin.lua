@@ -16,7 +16,7 @@ for k, v in pairs(ns.Game or {}) do S[k] = v end
 -- checks the stamp). Modules released apart run copies of different ages side by side: copies
 -- of one version share their Media and font files and one font watcher, and each shared table
 -- of GulliHUD is laid out by the newest version.
-local SKIN_V = 202612040055 -- stamp 46e91a85fd3d
+local SKIN_V = 202612040124 -- stamp 6b0f24b34d49
 S.VERSION = SKIN_V
 local function hudState()
     GulliHUD = GulliHUD or {}
@@ -5287,7 +5287,8 @@ end
 -- Moves what map holds under this character's older keys to char.key, once. `fits(entry)` may
 -- refuse an entry of another character (its class or surname differ); an entry that carries
 -- `class` or `full` is checked against them anyway. `merge(old, new)` joins two entries (by
--- default the one under the new key wins and keeps the fields only the old one has).
+-- default the newer by its `t`, else the one under the new key, wins and keeps the fields only
+-- the other one has).
 function S.CharMove(map, char, fits, merge)
     if type(map) ~= "table" or not (char and char.id) then return 0 end
     local moved = 0
@@ -5306,7 +5307,11 @@ function S.CharMove(map, char, fits, merge)
             elseif merge then
                 map[char.key] = merge(e, cur)
             elseif type(cur) == "table" and type(e) == "table" then
-                for f, v in pairs(e) do if cur[f] == nil then cur[f] = v end end
+                local newer, older = cur, e
+                if (tonumber(e.t) or 0) > (tonumber(cur.t) or 0) then newer, older = e, cur end
+                for f, v in pairs(older) do if newer[f] == nil then newer[f] = v end end
+                if newer.realm == "" and plainText(older.realm) then newer.realm = older.realm end
+                map[char.key] = newer
             end
             map[k] = nil
             moved = moved + 1

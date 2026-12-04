@@ -44,7 +44,10 @@ function W.Base(spec)
     W.combat = spec.combat or false
     W.level = spec.level or 60
     GetLocale = function() return spec.locale or "enUS" end
-    UnitName = function(u) if u == "player" then return spec.name or "Tester" end end
+    -- spec.surname: WoW Forever's second value of UnitName; spec.guid (false: none yet)
+    UnitName = function(u) if u == "player" then return spec.name or "Tester", spec.surname end end
+    UnitGUID = function(u) if u == "player" and spec.guid ~= false then return spec.guid or "Player-1-0000000A" end end
+    Constants = { CharacterNameSeparatorConsts = { CHARACTERNAME_SURNAME_SEPARATOR = " " } }
     UnitClass = function() return "Priest", spec.class or "PRIEST", spec.classId end
     UnitLevel = function(u) if u == "player" then return W.level end return 60 end
     UnitRace = function() return "Human", spec.race or "Human" end
