@@ -360,7 +360,7 @@ end
 -- Favor picks the counts that reach the goal for the least gold. Then one pass settles the
 -- picked crates against the shared stock, cheapest first, for the rows and the real total.
 
-ns.GOALS = { 5, 15, 20, 30, 45, 50, 180 }
+ns.GOALS = { 30, 100, 250, 500, 1000 }
 ns.GOAL_MAX = 1000
 local UNIT = 5 -- every crate pays a multiple of 5
 

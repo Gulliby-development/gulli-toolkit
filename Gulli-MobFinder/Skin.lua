@@ -16,7 +16,7 @@ for k, v in pairs(ns.Game or {}) do S[k] = v end
 -- checks the stamp). Modules released apart run copies of different ages side by side: copies
 -- of one version share their Media and font files and one font watcher, and each shared table
 -- of GulliHUD is laid out by the newest version.
-local SKIN_V = 202612040138 -- stamp 907cc2ac5152
+local SKIN_V = 202612041246 -- stamp d5841c00829c
 S.VERSION = SKIN_V
 local function hudState()
     GulliHUD = GulliHUD or {}
@@ -2585,16 +2585,74 @@ function S.Stepper(parent, get, set, step, min, max, fmt, width, limit)
         S.MotionIn(f.value, -5, S.BASE)
         if limit and rawget(f.inf, "hover") and f.inf:GetScript("OnEnter") then f.inf:GetScript("OnEnter")(f.inf) end
     end
+    -- Shift on - or + takes ten steps at once.
+    local function stride()
+        return step * ((IsShiftKeyDown and IsShiftKeyDown()) and 10 or 1)
+    end
     -- The new number drops in from a few pixels above.
     f.minus:SetScript("OnClick", function()
-        if off() then back() else set(math.max(min, get() - step)) end
+        if off() then back() else set(math.max(min, get() - stride())) end
         moved()
     end)
     f.plus:SetScript("OnClick", function()
         if off() then return end
-        set(math.min(max, get() + step))
+        set(math.min(max, get() + stride()))
         moved()
     end)
+    -- The number can be typed: a click on it opens a box with the number, Enter or a click
+    -- elsewhere keeps what was typed (within min and max), Escape keeps the old one. tip names it.
+    function f:AllowTyping(tip)
+        if rawget(self, "edit") then return end
+        local e = S.Edit(self, 40, 24)
+        e:SetPoint("LEFT", self.minus, "RIGHT", 2, 0)
+        e:SetPoint("RIGHT", self.plus, "LEFT", -2, 0)
+        if e.SetNumeric then e:SetNumeric(true) end
+        if e.SetMaxLetters then e:SetMaxLetters(#tostring(math.floor(max))) end
+        e:Hide()
+        self.edit = e
+        local hit = CreateFrame("Button", nil, self)
+        hit:SetPoint("LEFT", self.minus, "RIGHT", 2, 0)
+        hit:SetPoint("RIGHT", self.plus, "LEFT", -2, 0)
+        hit:SetHeight(28)
+        self.typeHit = hit
+        local function keep(text)
+            local n = tonumber(text)
+            if n then set(math.max(min, math.min(max, math.floor(n)))) end
+        end
+        hit:SetScript("OnClick", function()
+            if off() or rawget(f, "locked") then return end
+            rawset(e, "cancel", nil)
+            e:SetText(tostring(get()))
+            f.value:Hide()
+            e:Show()
+            e:SetFocus()
+            if e.HighlightText then e:HighlightText() end
+        end)
+        hit:SetScript("OnEnter", function(b)
+            if off() or rawget(f, "locked") then return end
+            local a = S.Accent()
+            f.value:SetTextColor(a[1], a[2], a[3], 1)
+            if tip and GameTooltip and GameTooltip.SetOwner then
+                GameTooltip:SetOwner(b, "ANCHOR_TOP")
+                GameTooltip:SetText(tip)
+                GameTooltip:Show()
+            end
+        end)
+        hit:SetScript("OnLeave", function()
+            f:Refresh()
+            if GameTooltip then GameTooltip:Hide() end
+        end)
+        e:SetScript("OnEnterPressed", function(b) b:ClearFocus() end)
+        e:SetScript("OnEscapePressed", function(b) rawset(b, "cancel", true); b:ClearFocus() end)
+        e:SetScript("OnEditFocusLost", function(b)
+            S.SetBorder(b, S.EDGE)
+            if not rawget(b, "cancel") then keep(b:GetText()) end
+            rawset(b, "cancel", nil)
+            b:Hide()
+            f.value:Show()
+            f:Refresh()
+        end)
+    end
     if limit then
         f.inf:SetScript("OnClick", function(self)
             if limit.menu then
@@ -4534,11 +4592,11 @@ end
 -- minimap, tip() -> { { title = text } or { text = text } } and dense(on) around the tooltip.
 
 -- How far from the minimap's centre a button of ring 1, 2, ... sits.
-S.MAP_RING = 36
+S.MAP_RING = 30
 
 function S.MapRadius(ring)
     local w = Minimap and Minimap.GetWidth and Minimap:GetWidth() or 140
-    return (w or 140) / 2 + 6 + ((ring or 1) - 1) * S.MAP_RING
+    return (w or 140) / 2 + 5 + ((ring or 1) - 1) * S.MAP_RING
 end
 
 function S.MapSquare()
@@ -4558,7 +4616,7 @@ end
 
 -- Two buttons side by side on this ring are this many degrees apart.
 function S.MapStep(ring)
-    return math.ceil(math.deg(34 / S.MapRadius(ring)))
+    return math.ceil(math.deg((S.MAP_BUTTON + 2) / S.MapRadius(ring)))
 end
 
 local function mapCursorAngle()
@@ -4569,21 +4627,26 @@ local function mapCursorAngle()
     return math.floor(math.deg(math.atan2(py / scale - cy, px / scale - cx)) % 360 + 0.5)
 end
 
+-- About the size of the usual minimap buttons of other addons (a 31 unit frame round an
+-- icon of about 20), so ours never stand out bigger beside them.
+S.MAP_BUTTON = 26
+
 function S.MapButton(o)
+    local z = S.MAP_BUTTON
     local b = CreateFrame("Button", o.name, Minimap)
-    b:SetSize(32, 32)
+    b:SetSize(z, z)
     b:SetFrameStrata("MEDIUM")
     b:SetFrameLevel((Minimap:GetFrameLevel() or 1) + 8)
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     b:RegisterForDrag("LeftButton")
     -- The gold rim, then a dark edge, then the icon cut round.
-    b.rim = S.Circle(b, 32, S.GOLD_DIM, "BACKGROUND", 1)
+    b.rim = S.Circle(b, z, S.GOLD_DIM, "BACKGROUND", 1)
     b.rim:SetPoint("CENTER")
     S.PaintRim(b.rim)
-    b.edge = S.Circle(b, 29, S.INPUT, "BACKGROUND", 2)
+    b.edge = S.Circle(b, z - 3, S.INPUT, "BACKGROUND", 2)
     b.edge:SetPoint("CENTER")
     local icon = b:CreateTexture(nil, "ARTWORK")
-    local function rest() icon:ClearAllPoints(); icon:SetPoint("CENTER"); icon:SetSize(28, 28) end
+    local function rest() icon:ClearAllPoints(); icon:SetPoint("CENTER"); icon:SetSize(z - 5, z - 5) end
     rest()
     icon:SetTexture(o.icon)
     -- The icon is square with dark corners: a round mask fits it to the minimap.
@@ -4593,7 +4656,7 @@ function S.MapButton(o)
     glow:SetAllPoints()
     glow:SetTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
     glow:SetBlendMode("ADD")
-    b:SetScript("OnMouseDown", function() icon:SetSize(26, 26) end)
+    b:SetScript("OnMouseDown", function() icon:SetSize(z - 7, z - 7) end)
     b:SetScript("OnMouseUp", rest)
     b:SetScript("OnClick", o.click)
     local function follow()
