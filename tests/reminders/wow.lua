@@ -307,4 +307,6 @@ function Load()
     return W.Load("Gulli-Reminders", { "Locales.lua", "Core.lua", "PetData.lua", "Pets.lua", "Skin.lua", "UI.lua" })
 end
 
+dofile("tests/protected.lua")(W)
+
 return W

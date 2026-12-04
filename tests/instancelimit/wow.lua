@@ -191,4 +191,6 @@ function W.Plate(map, copy, npc)
     W.Fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
 end
 
+dofile("tests/protected.lua")(W)
+
 return W

@@ -3424,6 +3424,16 @@ function ns.MapPlaceMe()
         ns.LocateStop()
         return
     end
+    -- the player came onto another floor: the map shows it
+    local here, sure, z = ns.LocateFloor(d.view, d.key)
+    if sure then ns.NoteFloorZ(d.key, here, z) end
+    if ns.MapFollow(here, sure, GetTime()) then
+        fillMapPage()
+        d, cam = p.drawn, p.drawnCam
+        if not (d and cam) then me:Hide() return end
+    end
+    -- another floor than the player's is shown (picked by its tab): no arrow there
+    if here and sure and here ~= d.floor then me:Hide() return end
     local u, w, face = ns.PlayerOnFloor(d.v, GetTime())
     if not u then me:Hide() return end
     local x, y = ns.MapAt(cam, u, w)
@@ -3445,6 +3455,7 @@ fillMapPage = function()
     if not view then return end
     if ns.mapKey ~= key then
         ns.mapKey, ns.mapFloor, ns.mapSel, ns.mapCameFrom = key, ns.MapFloor(view), nil, nil
+        ns.MapFollowReset()
     end
     local floor = math.min(ns.mapFloor or 1, #view)
     local v = view[floor]

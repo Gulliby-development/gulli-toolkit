@@ -145,4 +145,6 @@ function Load()
     return W.Load("Gulli-Bulletin", { "Locales.lua", "Core.lua", "Skin.lua", "UI.lua" })
 end
 
+dofile("tests/protected.lua")(W)
+
 return W

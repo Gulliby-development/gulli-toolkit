@@ -257,4 +257,6 @@ function Load()
     return W.Load("Gulli-CraftsmansWrit", { "Locales.lua", "Data.lua", "Core.lua", "Pin.lua", "Fetch.lua", "Skin.lua", "UI.lua", "PinUI.lua" })
 end
 
+dofile("tests/protected.lua")(W)
+
 return W

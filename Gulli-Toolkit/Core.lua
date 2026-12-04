@@ -1646,8 +1646,10 @@ events:SetScript("OnEvent", function(self, event, a, b, c, d)
         return
     end
     if event == "CHAT_MSG_ADDON" then
-        local who = type(d) == "string" and d:match("^[^%-]+")
-        if a == ns.VERSION_PREFIX and who and who ~= player() then ns.OnVersions(b) end
+        -- Only a member of the group tells us of a newer version (anyone can whisper one).
+        if a ~= ns.VERSION_PREFIX or not ns.Skin.CommAccept(b, c, d) then return end
+        local who = d:match("^[^%-]+")
+        if who and who ~= player() then ns.OnVersions(b) end
         return
     end
     if event == "PLAYER_ENTERING_WORLD" then

@@ -240,4 +240,6 @@ function Load()
     return W.Load("Gulli-VendorFlip", { "Locales.lua", "Prices.lua", "Core.lua", "Skin.lua", "UI.lua" })
 end
 
+dofile("tests/protected.lua")(W)
+
 return W

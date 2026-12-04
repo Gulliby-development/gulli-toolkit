@@ -244,4 +244,6 @@ function Load()
     return W.Load("Gulli-Mail", { "Locales.lua", "Core.lua", "Writs.lua", "Skin.lua", "UI.lua" })
 end
 
+dofile("tests/protected.lua")(W)
+
 return W

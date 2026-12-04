@@ -2743,6 +2743,78 @@ test("where am I: in the Vault of the Ravenian the Scholomance map opens on its 
     eq(ns.MapFloor(view), floor)
 end)
 
+test("where am I: the map follows the player from floor to floor, a floor picked by its tab stays", function()
+    Fake({})
+    local ns = Load()
+    journal(ns)
+    ns.Set("arrow", true)
+    local box = ns.Data.pos.floors[250]
+    -- a spot of ForeverDungeonRoutes' rebuilt spire maps (frame of map 250) as a world point
+    local function at(u, w) return { box[3] - w * (box[3] - box[2]), box[5] - u * (box[5] - box[4]) } end
+    inside(ns, 229, { 0, 0, 0 }, { direct = { 78.4, -226 } })
+    ns.NoteWing("UBRS")
+    ns.home, ns.selected = false, "UBRS"
+    ns.Toggle(); ns.ShowTab(5); ns.Refresh()
+    local page = ns.MapPage()
+    eq(page.drawn.key, "UBRS")
+    local function tick(secs) for _ = 1, math.floor(secs / 0.1) do W.now = W.now + 0.1; ns.MapPlaceMe() end end
+    tick(1.5)
+    eq(ns.mapFloor, 1, "at the door: floor 1")
+    -- Rend's arena (Blackrock Stadium)
+    local rend = at(0.4842, 0.2551)
+    UnitPosition = function() return rend[1], rend[2] end
+    local f, sure = ns.LocateFloor(page.drawn.view)
+    eq(f, 3, "Rend's arena is floor 3")
+    assert(sure, "and that is sure")
+    tick(0.5)
+    eq(ns.mapFloor, 1, "not before it held a moment")
+    tick(1)
+    eq(ns.mapFloor, 3, "the map went to floor 3")
+    eq(page.drawn.floor, 3, "and drew it")
+    assert(page.canvas.me:IsShown(), "the arrow shows there")
+    -- the player looks at floor 2 by its tab: it stays, without an arrow
+    ns.MapShowFloor(2); ns.Refresh()
+    tick(2)
+    eq(ns.mapFloor, 2, "a floor picked by its tab stays")
+    assert(not page.canvas.me:IsShown(), "no arrow on a floor the player is not on")
+    -- the Beast's hall: the player's floor changed, the map follows again
+    local beast = at(0.6349, 0.3102)
+    UnitPosition = function() return beast[1], beast[2] end
+    tick(1.5)
+    eq(ns.mapFloor, 4, "the Beast's floor")
+end)
+
+test("where am I: where two drawn floors lie over each other, the height learned on each tells them apart", function()
+    Fake({})
+    local ns = Load()
+    local view = ns.MapView("SCHOLO", {})
+    local floor, stop
+    for f, v in ipairs(view) do
+        for _, s in ipairs(v.stops) do if s.npc == 10504 then floor, stop = f, s end end
+    end
+    eq(floor, 4, "Lord Alexi Barov's hall is floor 4")
+    local g = view[floor].geo
+    local det = g[2] * g[6] - g[3] * g[5]
+    local a, b = stop.x - g[4], stop.y - g[7]
+    local x, y = (a * g[6] - g[3] * b) / det, (g[2] * b - a * g[5]) / det
+    inside(ns, g[1], { 0, 0, 0 }, { direct = { x, y } })
+    UnitPosition = function() return x, y, 82 end
+    local f, sure = ns.LocateFloor(view, "SCHOLO")
+    eq(f, 4)
+    assert(not sure, "floor 3's way runs over the same spot: not sure without heights")
+    -- heights seen where each floor was sure
+    ns.NoteFloorZ("SCHOLO", 3, 95); ns.NoteFloorZ("SCHOLO", 3, 99)
+    ns.NoteFloorZ("SCHOLO", 4, 80); ns.NoteFloorZ("SCHOLO", 4, 84)
+    f, sure = ns.LocateFloor(view, "SCHOLO")
+    eq(f, 4); assert(sure, "the height says floor 4")
+    UnitPosition = function() return x, y, 97 end
+    f, sure = ns.LocateFloor(view, "SCHOLO")
+    eq(f, 3); assert(sure, "the height says floor 3")
+    UnitPosition = function() return x, y, 90 end
+    f, sure = ns.LocateFloor(view, "SCHOLO")
+    assert(not sure, "a height between the two tells nothing")
+end)
+
 test("where am I: at the door of Upper Blackrock Spire the map opens on floor 1 at its way in", function()
     Fake({})
     local ns = Load()

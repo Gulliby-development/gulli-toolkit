@@ -155,6 +155,11 @@ function Fake(spec)
         return not (i and W.party[i] and W.party[i].offline)
     end
     UnitIsGroupLeader = function(u) return u == "party1" end
+    UnitExists = function(u)
+        local i = tonumber((u or ""):match("^party(%d)$"))
+        if i then return W.party[i] ~= nil end
+        return u == "player"
+    end
     GetRealZoneText = function() return spec.zone or "Westfall" end
     W.bags = spec.bags or {}
     C_Container = {
@@ -185,5 +190,7 @@ end
 function Load()
     return W.Load("Gulli-PartyQuests", { "Locales.lua", "Events.lua", "Core.lua", "Skin.lua", "UI.lua" })
 end
+
+dofile("tests/protected.lua")(W)
 
 return W
