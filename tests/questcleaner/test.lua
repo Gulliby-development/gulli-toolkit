@@ -432,17 +432,20 @@ test("the tooltip says why an item stays or goes", function()
     eq(#ns.TipLines(5), 0, "not a quest item: no line")
 end)
 
-test("the quest log button, the key, the gamepad and the hub fields", function()
+test("the quest log button, the gamepad and the hub fields", function()
     Fake { quests = QUESTS, bag = bag() }
     local reg
     GulliToolkit = { Register = function(t) reg = t end, Notify = function() end }
     QuestLogFrame = W.frames[1] or CreateFrame("Frame")
     local ns = Load()
     fakeData(ns, {})
-    ns.db().key = "CTRL-Q"
+    GulliQuestCleanerDB = { key = "CTRL-Q" } -- an older save with the removed key
+    Fire("ADDON_LOADED", "Gulli-QuestCleaner")
     Fire("PLAYER_LOGIN")
     assert(ns.logButton, "a button on the quest log")
-    eq(W.bindings["CTRL-Q"], "GulliQuestCleanerKey")
+    eq(ns.db().key, nil, "the old key is dropped")
+    eq(W.bindings["CTRL-Q"], nil, "no key opens the window")
+    eq(ns.ApplyKey, nil)
     ns.OpenForZone("Zone")
     eq(ns.Pad("PADDDOWN"), true)
     ns.Pad("PAD1")

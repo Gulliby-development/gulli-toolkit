@@ -488,27 +488,6 @@ local function build()
             return d.keepGroup
         end, function(v) ns.db().keepGroup = v and true or false end, icon = I .. "Spell_Holy_PrayerOfHealing" },
     }
-    local keyButton = S.Button(right, 110, 24)
-    keyButton:EnableKeyboard(false)
-    local function showKey() keyButton:SetText(ns.db().key or L.KEY_NONE) end
-    keyButton:SetScript("OnClick", function(self)
-        self:SetText(L.KEY_PRESS)
-        self:EnableKeyboard(true)
-    end)
-    keyButton:SetScript("OnKeyDown", function(self, key)
-        if key == "LSHIFT" or key == "RSHIFT" or key == "LCTRL" or key == "RCTRL" or key == "LALT" or key == "RALT" then return end
-        self:EnableKeyboard(false)
-        if key == "ESCAPE" then ns.db().key = nil
-        else
-            local mod = (IsShiftKeyDown and IsShiftKeyDown() and "SHIFT-" or "") ..
-                        (IsControlKeyDown and IsControlKeyDown() and "CTRL-" or "") ..
-                        (IsAltKeyDown and IsAltKeyDown() and "ALT-" or "")
-            ns.db().key = S.KeyBase(mod .. key)
-        end
-        ns.ApplyKey()
-        showKey()
-    end)
-    showKey()
     local locks = S.Button(right, 110, 24)
     say(locks, "RESET")
     locks:SetScript("OnClick", function()
@@ -521,7 +500,6 @@ local function build()
         { L.LOCKED, { { L.LOCKED_N:format(0, 0), nil, control = locks, icon = I .. "INV_Box_01" } } },
         { L.SEC_MORE, {
             setting("tooltip", "OPT_TOOLTIP", "INV_Misc_Note_01"),
-            { L.KEY, L.KEY_D, control = keyButton, icon = I .. "INV_Misc_Key_04" },
         } } }, 1)
     for _, c in ipairs(grid.cells) do if c.control == locks then locksRow = { desc = c.text } end end
     rt:Add(more, mh)

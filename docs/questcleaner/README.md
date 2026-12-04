@@ -40,7 +40,6 @@ After a few zones, your quest log is full of grey quests, and your bags are full
 - **Reminds you.** When your quest log is almost full, one line in the chat says how many old quests `/gqc` can clean. `/gqc last` shows what the last cleaning removed.
 - **Small and quick.** One window, with the main button at the bottom right. Open it with `/gqc`, from the addon button on the minimap, or from the [Gulli Toolkit](../../README.md) window (`/gulli`).
 - **Made for handhelds.** Big buttons and check boxes, so it works with a mouse and with touch on WoW Forever for Android. With a gamepad: up and down move through the list, A ticks, X presses **Clear** or **OK**, B goes back.
-- **Your own key.** Pick a key that opens the window, right in the window.
 - **In the Gulli Toolkit feed.** What the last cleaning removed shows in `/gulli`.
 - **Looks like the game.** A dark brown window with gold names, in the same look as every Gulli module.
 - **Your language.** English, German, Spanish, French, Polish, Portuguese, Russian and Chinese. It follows the language of your game.
