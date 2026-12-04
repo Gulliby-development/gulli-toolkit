@@ -8,12 +8,6 @@
   "ru": "Добудьте 15 Silithus Venom Samples и 20 золотых и принесите их вместе с комплектом Beaststalker's Bindings Mokvar в Orgrimmar.",
   "zh": "收集 15 个 Silithus Venom Samples 和 20 金币，连同一套 Beaststalker's Bindings 交给 Orgrimmar 的 Mokvar。"
  },
- "Acquire 15 Silithus Venom Samples and 20 gold and bring them along with a set of Bindings of Elements to Mokvar in Orgrimmar.": {
-  "_need": [
-   "pl"
-  ],
-  "pl": "Zdobądź 15 Silithus Venom Samples i 20 sztuk złota, a potem zanieś je razem z kompletem Bindings of Elements do Mokvara w Orgrimmarze."
- },
  "Acquire 15 Silithus Venom Samples and 20 gold and bring them along with a set of Bindings of the Elements to Mokvar in Orgrimmar.": {
   "de": "Besorgt 15 Silithus Venom Samples und 20 Gold und bringt sie zusammen mit einem Satz Bindings of the Elements zu Mokvar in Orgrimmar.",
   "es": "Consigue 15 Silithus Venom Samples y 20 de oro y llévalos junto con un juego de Bindings of the Elements a Mokvar en Orgrimmar.",
@@ -577,12 +571,6 @@
   "pt": "Leve um Belt of Valor e um par de Gauntlets of Valor para Mokvar em Orgrimmar.",
   "ru": "Принесите Belt of Valor и Gauntlets of Valor Mokvar в Orgrimmar.",
   "zh": "把一条 Belt of Valor 和一副 Gauntlets of Valor 交给 Orgrimmar 的 Mokvar。"
- },
- "Bring a Cord of Elements and a set of Gauntlets of Elements to Mokvar in Orgrimmar.": {
-  "_need": [
-   "pl"
-  ],
-  "pl": "Przynieś Cord of Elements i Gauntlets of Elements do Mokvara w Orgrimmarze."
  },
  "Bring a Cord of the Elements and a set of Gauntlets of the Elements to Deliana in Ironforge.": {
   "de": "Bringt eine Cord of the Elements und Gauntlets of the Elements zu Deliana in Ironforge.",
@@ -2087,11 +2075,11 @@
   "ru": "Соберите бесцветный Drained Crystal Fragment у Achromatic Crystal в Shaper's Terrace.",
   "zh": "在 Shaper's Terrace 的 Achromatic Crystal 附近收集一块无色的 Drained Crystal Fragment。"
  },
- "Gather the Incendicite of Incendius, the Ember of Emberseer and the Cinder of Cynders, along with a Hallowed Brazier, and return them to Bodley inside Blackrock Mountain.": {
+ "Gather the Incendicite of Incendius, the Ember of Emberseer and the Ash of Asharell, along with a Hallowed Brazier, and return them to Bodley inside Blackrock Mountain.": {
   "_need": [
    "pl"
   ],
-  "pl": "Zbierz Incendicite of Incendius, Ember of Emberseer i Cinder of Cynders oraz Hallowed Brazier i zanieś je do Bodleya w Blackrock Mountain."
+  "pl": "Zbierz Incendicite of Incendius, Ember of Emberseer i Ash of Asharell oraz Hallowed Brazier i zanieś je Bodleyowi w Blackrock Mountain."
  },
  "Gather the materials Furen Longbeard requires, and bring them to him in Stormwind.": {
   "_need": [
@@ -2126,17 +2114,32 @@
   "ru": "Отдайте Deliana ваши Beaststalker's Cap и Beaststalker's Tunic.",
   "zh": "把你的 Beaststalker's Cap 和 Beaststalker's Tunic 交给 Deliana。"
  },
+ "Give Deliana your Coif of Elements and Vest of Elements.": {
+  "de": "Gebt Deliana Euer Coif of Elements und Euer Vest of Elements.",
+  "es": "Entrega a Deliana tu Coif of Elements y tu Vest of Elements.",
+  "fr": "Donnez à Deliana votre Coif of Elements et votre Vest of Elements.",
+  "pl": "Daj Delianie swoje Coif of Elements i Vest of Elements.",
+  "pt": "Entregue a Deliana seu Coif of Elements e seu Vest of Elements.",
+  "ru": "Отдайте Делиане Coif of Elements и Vest of Elements.",
+  "zh": "将你的Coif of Elements和Vest of Elements交给Deliana。"
+ },
  "Give Deliana your Devout Crown and Devout Robe.": {
-  "_need": [
-   "pl"
-  ],
-  "pl": "Oddaj Delianie swoje Devout Crown i Devout Robe."
+  "de": "Gebt Deliana Euer Devout Crown und Euer Devout Robe.",
+  "es": "Entrega a Deliana tu Devout Crown y tu Devout Robe.",
+  "fr": "Donnez à Deliana votre Devout Crown et votre Devout Robe.",
+  "pl": "Oddaj Delianie swoje Devout Crown i Devout Robe.",
+  "pt": "Entregue a Deliana seu Devout Crown e seu Devout Robe.",
+  "ru": "Отдайте Делиане Devout Crown и Devout Robe.",
+  "zh": "将你的Devout Crown和Devout Robe交给Deliana。"
  },
  "Give Deliana your Dreadmist Mask and Dreadmist Robe.": {
-  "_need": [
-   "pl"
-  ],
-  "pl": "Oddaj Delianie swoje Dreadmist Mask i Dreadmist Robe."
+  "de": "Gebt Deliana Euer Dreadmist Mask und Euer Dreadmist Robe.",
+  "es": "Entrega a Deliana tu Dreadmist Mask y tu Dreadmist Robe.",
+  "fr": "Donnez à Deliana votre Dreadmist Mask et votre Dreadmist Robe.",
+  "pl": "Oddaj Delianie swoje Dreadmist Mask i Dreadmist Robe.",
+  "pt": "Entregue a Deliana seu Dreadmist Mask e seu Dreadmist Robe.",
+  "ru": "Отдайте Делиане Dreadmist Mask и Dreadmist Robe.",
+  "zh": "将你的Dreadmist Mask和Dreadmist Robe交给Deliana。"
  },
  "Give Deliana your Helm of Valor and Breastplate of Valor.": {
   "de": "Gebt Deliana Euren Helm of Valor und Eure Breastplate of Valor.",
@@ -2157,10 +2160,13 @@
   "zh": "把你的 Lightforge Helm 和 Lightforge Breastplate 交给 Deliana。"
  },
  "Give Deliana your Magister's Crown and Magister's Robes.": {
-  "_need": [
-   "pl"
-  ],
-  "pl": "Oddaj Delianie swoje Magister's Crown i Magister's Robes."
+  "de": "Gebt Deliana Euer Magister's Crown und Euer Magister's Robes.",
+  "es": "Entrega a Deliana tu Magister's Crown y tu Magister's Robes.",
+  "fr": "Donnez à Deliana votre Magister's Crown et votre Magister's Robes.",
+  "pl": "Oddaj Delianie swoje Magister's Crown i Magister's Robes.",
+  "pt": "Entregue a Deliana seu Magister's Crown e seu Magister's Robes.",
+  "ru": "Отдайте Делиане Magister's Crown и Magister's Robes.",
+  "zh": "将你的Magister's Crown和Magister's Robes交给Deliana。"
  },
  "Give Deliana your Shadowcraft Cap and Shadowcraft Tunic.": {
   "de": "Gebt Deliana Eure Shadowcraft Cap und Shadowcraft Tunic.",
@@ -2205,16 +2211,22 @@
   "zh": "把你的 Coif of Elements 和 Vest of Elements 交给 Mokvar。"
  },
  "Give Mokvar your Devout Crown and Devout Robe.": {
-  "_need": [
-   "pl"
-  ],
-  "pl": "Oddaj Mokvarowi swoje Devout Crown i Devout Robe."
+  "de": "Gebt Mokvar Euer Devout Crown und Euer Devout Robe.",
+  "es": "Entrega a Mokvar tu Devout Crown y tu Devout Robe.",
+  "fr": "Donnez à Mokvar votre Devout Crown et votre Devout Robe.",
+  "pl": "Oddaj Mokvarowi swoje Devout Crown i Devout Robe.",
+  "pt": "Entregue a Mokvar seu Devout Crown e seu Devout Robe.",
+  "ru": "Отдайте Мокквару Devout Crown и Devout Robe.",
+  "zh": "将你的Devout Crown和Devout Robe交给Mokvar。"
  },
  "Give Mokvar your Dreadmist Mask and Dreadmist Robe.": {
-  "_need": [
-   "pl"
-  ],
-  "pl": "Oddaj Mokvarowi swoje Dreadmist Mask i Dreadmist Robe."
+  "de": "Gebt Mokvar Euer Dreadmist Mask und Euer Dreadmist Robe.",
+  "es": "Entrega a Mokvar tu Dreadmist Mask y tu Dreadmist Robe.",
+  "fr": "Donnez à Mokvar votre Dreadmist Mask et votre Dreadmist Robe.",
+  "pl": "Oddaj Mokvarowi swoje Dreadmist Mask i Dreadmist Robe.",
+  "pt": "Entregue a Mokvar seu Dreadmist Mask e seu Dreadmist Robe.",
+  "ru": "Отдайте Мокквару Dreadmist Mask и Dreadmist Robe.",
+  "zh": "将你的Dreadmist Mask和Dreadmist Robe交给Mokvar。"
  },
  "Give Mokvar your Helm of Valor and Breastplate of Valor.": {
   "de": "Gebt Mokvar Euren Helm of Valor und Eure Breastplate of Valor.",
@@ -2235,10 +2247,13 @@
   "zh": "把你的 Lightforge Helm 和 Lightforge Breastplate 交给 Mokvar。"
  },
  "Give Mokvar your Magister's Crown and Magister's Robes.": {
-  "_need": [
-   "pl"
-  ],
-  "pl": "Oddaj Mokvarowi swoje Magister's Crown i Magister's Robes."
+  "de": "Gebt Mokvar Euer Magister's Crown und Euer Magister's Robes.",
+  "es": "Entrega a Mokvar tu Magister's Crown y tu Magister's Robes.",
+  "fr": "Donnez à Mokvar votre Magister's Crown et votre Magister's Robes.",
+  "pl": "Oddaj Mokvarowi swoje Magister's Crown i Magister's Robes.",
+  "pt": "Entregue a Mokvar seu Magister's Crown e seu Magister's Robes.",
+  "ru": "Отдайте Мокквару Magister's Crown и Magister's Robes.",
+  "zh": "将你的Magister's Crown和Magister's Robes交给Mokvar。"
  },
  "Give Mokvar your Shadowcraft Cap and Shadowcraft Tunic.": {
   "de": "Gebt Mokvar Eure Shadowcraft Cap und Eure Shadowcraft Tunic.",
@@ -3060,10 +3075,13 @@
   "zh": "带着 Devout Sandals、Devout Skirt 和 Devout Mantle 回到 Ironforge 的 Deliana 处。"
  },
  "Return to Deliana in Ironforge with a set of Dreadmist Sandals, Dreadmist Leggings and Dreadmist Mantle.": {
-  "_need": [
-   "pl"
-  ],
-  "pl": "Wróć do Deliany w Ironforge z kompletem Dreadmist Sandals, Dreadmist Leggings i Dreadmist Mantle."
+  "de": "Kehrt mit einem Satz aus Dreadmist Sandals, Dreadmist Leggings und Dreadmist Mantle zu Deliana in Ironforge zurück.",
+  "es": "Vuelve con Deliana en Ironforge con un juego de Dreadmist Sandals, Dreadmist Leggings y Dreadmist Mantle.",
+  "fr": "Retournez voir Deliana à Ironforge avec un ensemble Dreadmist Sandals, Dreadmist Leggings et Dreadmist Mantle.",
+  "pl": "Wróć do Deliany w Ironforge z kompletem Dreadmist Sandals, Dreadmist Leggings i Dreadmist Mantle.",
+  "pt": "Volte a Deliana em Ironforge com um conjunto de Dreadmist Sandals, Dreadmist Leggings e Dreadmist Mantle.",
+  "ru": "Вернитесь к Делиане в Стальгорн с комплектом Dreadmist Sandals, Dreadmist Leggings и Dreadmist Mantle.",
+  "zh": "带着一套Dreadmist Sandals、Dreadmist Leggings和Dreadmist Mantle回到铁炉堡的Deliana那里。"
  },
  "Return to Deliana in Ironforge with a set of Lightforge Boots, Lightforge Legplates and Lightforge Spaulders.": {
   "de": "Kehrt mit Lightforge Boots, Lightforge Legplates und Lightforge Spaulders zu Deliana in Ironforge zurück.",
@@ -3196,18 +3214,6 @@
   "pt": "Volte a Mokvar em Orgrimmar com Magister's Boots, Magister's Leggings e Magister's Mantle.",
   "ru": "Вернитесь к Mokvar в Orgrimmar с Magister's Boots, Magister's Leggings и Magister's Mantle.",
   "zh": "带着 Magister's Boots、Magister's Leggings 和 Magister's Mantle 回到 Orgrimmar 的 Mokvar 处。"
- },
- "Return to Mokvar in Orgimmar with a set of Shadowcraft Boots, Shadowcraft Pants and Shadowcraft Spaulders.": {
-  "_need": [
-   "pl"
-  ],
-  "de": "Kehrt mit Shadowcraft Boots, Shadowcraft Pants und Shadowcraft Spaulders zu Mokvar in Orgrimmar zurück.",
-  "es": "Vuelve con Mokvar en Orgrimmar con unas Shadowcraft Boots, unos Shadowcraft Pants y unas Shadowcraft Spaulders.",
-  "fr": "Retournez voir Mokvar à Orgrimmar avec des Shadowcraft Boots, un Shadowcraft Pants et des Shadowcraft Spaulders.",
-  "pl": "Wróć do Mokvara w Orgrimmarze z kompletem Shadowcraft Boots, Shadowcraft Pants i Shadowcraft Spaulders.",
-  "pt": "Volte a Mokvar em Orgrimmar com Shadowcraft Boots, Shadowcraft Pants e Shadowcraft Spaulders.",
-  "ru": "Вернитесь к Mokvar в Orgrimmar с Shadowcraft Boots, Shadowcraft Pants и Shadowcraft Spaulders.",
-  "zh": "带着 Shadowcraft Boots、Shadowcraft Pants 和 Shadowcraft Spaulders 回到 Orgrimmar 的 Mokvar 处。"
  },
  "Return to Mokvar in Orgimmar with a set of Wildheart Boots, a Wildheart Kilt and Wildheart Spaulders.": {
   "de": "Kehrt mit Wildheart Boots, einem Wildheart Kilt und Wildheart Spaulders zu Mokvar in Orgrimmar zurück.",

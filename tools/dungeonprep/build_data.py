@@ -240,6 +240,16 @@ def add_class_masks(quests):
                 q[Q_CLASSES] = w["classes"]
 
 
+def drop_replaced_set(quests):
+    """WoW Forever gives the tier 0.5 hand-ins under its own ids (84147-84210, 974xx, from the
+    new Deliana and Mokvar; QuestieDB's Forever corrections), so the Era quests 8905-9022 of the
+    same name are gone from the game: they would show twice, with no place to take them."""
+    forever = {q.get(Q_NAME) for qid, q in quests.items() if qid >= 84000 and q.get(Q_NAME) in SET_QUESTS}
+    for qid in range(8905, 9023):
+        if qid in quests and quests[qid].get(Q_NAME) in forever:
+            del quests[qid]
+
+
 def add_set_masks(quests):
     """WoW Forever's copies of the tier 0.5 quests have no class mask either: each asks for
     pieces of one class's set, so it takes the mask of the original quests that ask for the
@@ -543,6 +553,7 @@ def main(root, att_root=None, gdq_root=None):
     add_att_links(quests, att_links)
     add_starters(quests)
     add_class_masks(quests)
+    drop_replaced_set(quests)
     add_set_masks(quests)
     guide_tips = {}
     guide_quests = load_guides(gdq_root, guide_tips)
@@ -863,12 +874,24 @@ def main(root, att_root=None, gdq_root=None):
     # along the longest way of quests for the same faction.
     def chain(qid):
         side = faction(quests[qid], qid)
+        mask = quests[qid].get(Q_CLASSES) or 0
+
+        # Of several quests before (any one of them opens the step: the tier 0.5 hand-ins of every
+        # class and side), the one of the quest's own class and side.
+        def fits(p):
+            pm = quests[p].get(Q_CLASSES) or 0
+            ps = faction(quests[p], p)
+            return (not mask or not pm or bool(mask & pm)) and ps in ("", side)
+
         path, cur = [qid], qid
         while len(path) < 15:
             back = [p for p in pres(cur) if p in quests and p not in path]
+            singles = [p for p in seq(quests[cur].get(Q_PRE_SINGLE) or {}) if p in quests and p not in path]
+            if singles and singles[0] in back and not fits(singles[0]):
+                back = [p for p in back if p != singles[0]] + [p for p in singles if fits(p)][:1]
             if not back:
                 break
-            cur = max(back, key=lambda p: (depth(p), -p))
+            cur = max(back, key=lambda p: (fits(p), depth(p), -p))
             path.insert(0, cur)
         cur = qid
         while len(path) < 15:
