@@ -1430,7 +1430,7 @@ function ns.StatOfKey(k)
     return nil
 end
 
-local function secret(v) return v ~= nil and issecretvalue ~= nil and issecretvalue(v) end
+local secret = ns.Game.Secret
 -- A number from the game, or nil when it gives none or hides it.
 local function num(f, ...)
     if not f then return nil end

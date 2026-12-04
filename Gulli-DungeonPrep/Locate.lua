@@ -20,7 +20,7 @@ ns.LOC = { SETTLE = 0.15, TIMEOUT = 1.0, SAME = 1.0, MAX_AGE = 3.0, MOVING_AGE =
 local TAXI_PIN = 2   -- Enum.SuperTrackingMapPinType.TaxiNode
 local TRACK_PIN = 6  -- Enum.SuperTrackingType.MapPin
 
-local function secret(v) return issecretvalue ~= nil and issecretvalue(v) == true end
+local secret = ns.Game.Secret
 local function number(v) return not secret(v) and type(v) == "number" and v == v end
 
 -- Game calls, each optional on a client that lacks it.

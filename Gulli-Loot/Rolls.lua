@@ -30,7 +30,7 @@ ns.ROLLERS_ICON = ICON
 local rolls = {}        -- rollID -> { id, link, at, by = { name -> entry }, drop }
 
 local function now() return GetTime and GetTime() or 0 end
-local function secret(v) return issecretvalue and issecretvalue(v) end
+local secret = ns.Game.Secret
 local function itemId(link) return type(link) == "string" and tonumber(link:match("item:(%d+)")) or nil end
 local function short(name) return type(name) == "string" and (name:match("^([^%-]+)") or name) or nil end
 

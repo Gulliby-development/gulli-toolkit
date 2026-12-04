@@ -656,7 +656,7 @@ end)
 
 -- The tooltip of a player: their attunements, when they told them.
 -- The world cursor tooltip can carry secret unit tokens and names (WoW 12): never pass one on.
-local function secret(v) return issecretvalue and issecretvalue(v) end
+local secret = ns.Game.Secret
 local function safe(fn, ...)
     if not fn then return nil end
     local ok, v = pcall(fn, ...)

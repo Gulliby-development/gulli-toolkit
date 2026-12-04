@@ -1753,7 +1753,7 @@ function ns.WishCost(w)
     return nil
 end
 
-local function money() return (GetMoney and GetMoney()) or 0 end
+local money = ns.Game.PlayerMoney
 ns.Money = money
 
 -- The whole wish list's price, one row per currency, money first: { cur, need, have, short,

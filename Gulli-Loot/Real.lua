@@ -54,7 +54,7 @@ local baseQty          -- the Real count before the first pending kill's pull
 local hidden = {}      -- encounter ids already reminded on this visit
 
 local function now() return time and time() or 0 end
-local function secret(v) return issecretvalue and issecretvalue(v) end
+local secret = ns.Game.Secret
 
 function ns.RealOn() return ns.db ~= nil and ns.db.real == true and not ns.paused end
 

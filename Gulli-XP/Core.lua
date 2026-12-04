@@ -14,7 +14,7 @@ ns.IDLE = 600
 ns.BUCKET = 600 -- the session graph: XP per 10 minutes
 ns.LEVELS_KEPT = 60
 
-local function secret(v) return issecretvalue and issecretvalue(v) end
+local secret = ns.Game.Secret
 
 -- Game API wrappers -----------------------------------------------------------------------------
 

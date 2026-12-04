@@ -9,6 +9,8 @@ local addon, ns = ...
 
 local S = {}
 ns.Skin = S
+-- The game layer (Game.lua, loaded first) is offered here too: S.Secret, S.ChatMoney, ...
+for k, v in pairs(ns.Game or {}) do S[k] = v end
 
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 -- Fonts by face: "body" (Fira Sans Medium), "bold" (Fira Sans Bold) and "title" (the game's
