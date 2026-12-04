@@ -829,6 +829,17 @@ GulliFarmTrack = {
         for id, n in pairs(ns.s.items) do out[id] = n end
         return out
     end,
+    -- the item's farm target: what the session looted of it and the goal; nil without one
+    Goal = function(id)
+        local c = ns.cdb
+        if type(c) ~= "table" or type(c.targets) ~= "table" then return nil end
+        for _, t in ipairs(c.targets) do
+            if type(t) == "table" and t.kind == "item" and t.id == id and (tonumber(t.goal) or 0) > 0 then
+                local got = type(c.s) == "table" and type(c.s.items) == "table" and c.s.items[id] or 0
+                return got, t.goal
+            end
+        end
+    end,
     -- the worth of { item id -> count } in copper, and how many the client does not know yet
     Worth = function(items)
         if type(items) ~= "table" or not ns.db then return nil end

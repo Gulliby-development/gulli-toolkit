@@ -124,15 +124,14 @@ local reagentOf
 function ns.ReagentFor(id)
     if not reagentOf then
         reagentOf = {}
-        local db = GulliCraftProfitCharDB
-        for prof, p in pairs(type(db) == "table" and type(db.profs) == "table" and db.profs or {}) do
-            -- A recipe keeps its reagents as r = { [itemID] = count }; only learned ones count.
-            for _, r in pairs(type(p) == "table" and type(p.recipes) == "table" and p.recipes or {}) do
-                if type(r) == "table" and r.learned and type(r.r) == "table" then
-                    for rid in pairs(r.r) do
-                        reagentOf[rid] = reagentOf[rid] or {}
-                        reagentOf[rid][prof] = p.icon or true
-                    end
+        local api = GulliCraftProfit and GulliCraftProfit.Learned
+        local ok, learned = false, nil
+        if type(api) == "function" then ok, learned = pcall(api) end
+        for _, r in pairs(ok and type(learned) == "table" and learned or {}) do
+            if type(r) == "table" and type(r.prof) == "string" and type(r.reagents) == "table" then
+                for id in pairs(r.reagents) do
+                    reagentOf[id] = reagentOf[id] or {}
+                    reagentOf[id][r.prof] = r.icon or true
                 end
             end
         end

@@ -2029,3 +2029,38 @@ local function onEvent(self, event, a1, a2, a3)
     end)
 end
 f:SetScript("OnEvent", onEvent)
+
+-- For other addons (Chores' cooldowns, Tooltip's reagent line): what this character's professions
+-- are and which recipes it learned, as copies, read only. A new field is optional for readers;
+-- a breaking change raises `api`.
+GulliCraftProfit = {
+    api = 1,
+    -- { { name, icon, skill, cap } } of the professions saved for this character
+    Professions = function()
+        local out = {}
+        local profs = ns.char and type(ns.char.profs) == "table" and ns.char.profs or {}
+        for name, p in pairs(profs) do
+            if type(p) == "table" and p.skill then
+                out[#out + 1] = { name = name, icon = p.icon, skill = p.skill, cap = p.cap or 0 }
+            end
+        end
+        table.sort(out, function(a, b) return a.name < b.name end)
+        return out
+    end,
+    -- recipe id -> { name, prof, icon, reagents = { item id -> count }, cd, ready } of the learned ones
+    Learned = function()
+        local out = {}
+        local profs = ns.char and type(ns.char.profs) == "table" and ns.char.profs or {}
+        for prof, p in pairs(profs) do
+            for rid, r in pairs(type(p) == "table" and type(p.recipes) == "table" and p.recipes or {}) do
+                if type(rid) == "number" and type(r) == "table" and r.learned then
+                    local reagents = {}
+                    for id, n in pairs(type(r.r) == "table" and r.r or {}) do reagents[id] = n end
+                    out[rid] = { name = r.name, prof = prof, icon = p.icon, reagents = reagents,
+                                 cd = tonumber(r.cd), ready = tonumber(r.cdReady) }
+                end
+            end
+        end
+        return out
+    end,
+}
