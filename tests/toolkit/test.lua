@@ -1758,6 +1758,19 @@ test("Ready: repairs, bags, food and drink apart, the hearthstone and class supp
     eq(by.REPAIR.label, ns.L.RD_L_REPAIR, "a short name beside the bar")
     assert(by.HEARTH.frac > 0.16 and by.HEARTH.frac < 0.17, "the hearthstone's bar fills as the cooldown runs out")
     eq(by.HEARTH.mark, nil)
+    -- in a fight the game may hide the cooldown: no error, the row read last stays
+    local SECRET = {}
+    local getCd = C_Container.GetItemCooldown
+    C_Container.GetItemCooldown = function() return SECRET, SECRET end
+    issecretvalue = function(v) return v == SECRET end
+    by = {}
+    for _, c in ipairs(ns.Readiness()) do by[c.key] = c end
+    eq(by.HEARTH and by.HEARTH.text, "Hearthstone in 25 min", "a hidden cooldown keeps the row read last")
+    ns.lastHearth = nil
+    by = {}
+    for _, c in ipairs(ns.Readiness()) do by[c.key] = c end
+    eq(by.HEARTH, nil, "a hidden cooldown never read before shows no row")
+    C_Container.GetItemCooldown, issecretvalue = getCd, nil
     eq(by.REAGENT.ok, false, "a priest of 50 has no candles")
     -- Legacy's Reagent Economy: the priest needs no candles, and the switch is per character
     ns.SetReagentEconomy(true)
@@ -3396,6 +3409,102 @@ test("compact settings: a card of sections keeps the long name and the descripti
     eq(grid.cells[3].opt.tip, "A hint for the section")
     a:GetScript("OnClick")(a)
     eq(db.a, false)
+end)
+
+test("after the fight: an action waits for the fight's end, the last wish of a key wins, an error stops nothing", function()
+    Fake { addons = {} }
+    local ns = Load()
+    local S = ns.Skin
+    local fight, ran = false, {}
+    InCombatLockdown = function() return fight end
+    eq(S.AfterCombat("a", function() ran[#ran + 1] = "a0" end), true, "out of combat it runs at once")
+    eq(ran[1], "a0")
+    fight = true
+    eq(S.AfterCombat("a", function() ran[#ran + 1] = "a1" end), false)
+    S.AfterCombat("b", function() error("broken") end)
+    S.AfterCombat("a", function() ran[#ran + 1] = "a2" end)
+    S.AfterCombat("c", function() ran[#ran + 1] = "c" end)
+    eq(S.CombatWaits("a"), true)
+    local errors = {}
+    geterrorhandler = function() return function(e) errors[#errors + 1] = e end end
+    local function regen()
+        for _, f in ipairs(W.frames) do
+            local h = rawget(f, "_OnEvent")
+            if h then h(f, "PLAYER_REGEN_ENABLED") end
+        end
+    end
+    regen()
+    eq(#ran, 1, "nothing runs while the fight goes on")
+    fight = false
+    regen()
+    eq(table.concat(ran, ","), "a0,a2,c", "the last wish of a key, in order")
+    eq(#errors, 1, "the broken action is reported once")
+    eq(S.CombatWaits("a"), false)
+    regen()
+    eq(#ran, 3, "each runs once")
+    geterrorhandler, InCombatLockdown = nil, nil
+end)
+
+test("the fake clients refuse a change to a secure frame, its anchor or its parent in a fight", function()
+    Fake { addons = {} }
+    local fight = false
+    InCombatLockdown = function() return fight end
+    local parent = CreateFrame("Frame", "P", UIParent)
+    local anchor = CreateFrame("Frame", "A", UIParent)
+    local b = CreateFrame("Button", "B", parent, "SecureActionButtonTemplate")
+    b:SetPoint("LEFT", anchor, "RIGHT", 0, 0)
+    fight = true
+    for _, call in ipairs({ function() b:SetAttribute("type", "macro") end, function() b:Show() end,
+                            function() anchor:SetWidth(10) end, function() parent:Hide() end }) do
+        eq(pcall(call), false, "refused")
+    end
+    eq(#W.blocked, 4)
+    eq(pcall(function() anchor:Show() end), true, "an anchor may show")
+    eq(W.SecureRun(function() b:SetAttribute("type", "spell"); return 1 end), 1, "secure code may")
+    fight = false
+    b:SetAttribute("type", "macro")
+    InCombatLockdown = nil
+end)
+
+test("addon messages: only the group (and the guild when asked), plain text, never a secret", function()
+    Fake { addons = {} }
+    local ns = Load()
+    local S = ns.Skin
+    local party = { "Ann", "Bullet" }
+    UnitExists = function(u) return party[tonumber(u:match("party(%d)") or 0)] ~= nil end
+    UnitName = function(u) if u == "player" then return "Tester" end return party[tonumber(u:match("party(%d)") or 0)] end
+    IsInRaid = function() return false end
+    IsInGuild = function() return true end
+    GetNumGuildMembers = function() return 1 end
+    GetGuildRosterInfo = function() return "Gil-Realm" end
+    eq(S.CommAccept("x", "PARTY", "Ann-Realm"), true)
+    eq(S.CommAccept("x", "PARTY", "Bullet Rainy-Realm"), true, "a surname")
+    eq(S.CommAccept("x", "PARTY", "Eve-Realm"), false, "not in the group")
+    eq(S.CommAccept("x", "WHISPER", "Eve"), false)
+    eq(S.CommAccept("x", "WHISPER", "Ann"), true)
+    eq(S.CommAccept("x", "GUILD", "Gil-Realm"), false, "guild only when asked")
+    eq(S.CommAccept("x", "GUILD", "Gil-Realm", { guild = true }), true)
+    eq(S.CommAccept("x", "WHISPER", "Gil-Realm", { guild = true }), true)
+    eq(S.CommAccept(string.rep("x", 300), "PARTY", "Ann"), false, "too long")
+    issecretvalue = function(v) return v == "SECRET" end
+    eq(S.CommAccept("SECRET", "PARTY", "Ann"), false)
+    eq(S.Plain("SECRET"), "")
+    issecretvalue = nil
+    eq(S.Plain("a|Tb\nc"), "a||Tb c")
+    eq(S.Plain("\208\159\208\176", 3), "\208\159", "cut on a whole character")
+    local told = 0
+    local on = ns.OnVersions
+    ns.OnVersions = function() told = told + 1 end
+    for _, f in ipairs(W.frames) do
+        local h = rawget(f, "_OnEvent")
+        if h then
+            h(f, "CHAT_MSG_ADDON", ns.VERSION_PREFIX, "V|Core=99.0.0", "WHISPER", "Eve-Realm")
+            h(f, "CHAT_MSG_ADDON", ns.VERSION_PREFIX, "V|Core=99.0.0", "PARTY", "Ann-Realm")
+        end
+    end
+    eq(told, 1, "a newer version is told only by a member of the group")
+    ns.OnVersions = on
+    UnitExists, UnitName, IsInRaid, IsInGuild, GetNumGuildMembers, GetGuildRosterInfo = nil, nil, nil, nil, nil, nil
 end)
 
 test("saved variables: broken values take their defaults, a broken start stops only its module", function()

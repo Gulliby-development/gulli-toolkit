@@ -289,12 +289,14 @@ test("with fast loot the game's loot window stays shut, and opens for what could
     W.slots = { { "i1", "Ruby", 1, 3 } }
     W.Fire("LOOT_READY")
     W.Fire("LOOT_OPENED", true)
-    eq(opened, 0, "not at once")
+    eq(ns.LootWindowFrame():IsShown(), false, "not at once")
     for _, fn in ipairs(W.timers) do fn() end
     W.timers = {}
-    eq(opened, 1)
-    eq(LootFrame.isAutoLoot, false)
+    eq(ns.LootWindowFrame():IsShown(), true, "our window shows what is left")
+    eq(opened, 0, "the game's window is never opened by us")
+    eq(rawget(LootFrame, "isAutoLoot"), nil, "no field of LootFrame is written")
     W.Fire("LOOT_CLOSED")
+    eq(ns.LootWindowFrame():IsShown(), false, "and closes with the loot")
     -- the modifier turns auto loot off: the game's window as always
     IsModifiedClick = function() return true end
     W.Fire("LOOT_READY")

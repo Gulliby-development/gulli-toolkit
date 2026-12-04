@@ -390,9 +390,9 @@ STRATL = {
     { "boss", 1, 0.731, 0.179, 10516, 472 }, -- The Unforgiven
     { "boss", 1, 0.35, 0.2511, 10808, 474 }, -- Timmy the Cruel
     { "boss", 1, 0.2984, 0.4102, 11032, 476 }, -- Malor the Zealous
-    { "optional", 1, 0.078, 0.46, 11120, 2796 }, -- Crimson Hammersmith
-    { "boss", 1, 0.0382, 0.4954, 10997, 475 }, -- Cannon Master Willey
-    { "boss", 1, 0.2774, 0.7397, 10811, 477 }, -- Archivist Galford
+    { "optional", 1, 0.0998, 0.489, 11120, 2796 }, -- Crimson Hammersmith
+    { "boss", 1, 0.0466, 0.509, 10997, 475 }, -- Cannon Master Willey
+    { "boss", 1, 0.2515, 0.7465, 10811, 477 }, -- Archivist Galford
     { "boss", 1, 0.2047, 0.8205, 10812, 478 }, -- Balnazzar
     { "optional", 1, 0.5728, 0.7045, 11058, 2797 }, -- Ezra Grimm
   },

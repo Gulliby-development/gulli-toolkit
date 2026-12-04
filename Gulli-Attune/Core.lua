@@ -445,8 +445,20 @@ function ns.AskGuild()
     return send("H", "GUILD")
 end
 
+-- What others told is kept for at most OTHERS_MAX players, the newest.
+ns.OTHERS_MAX = 300
+
+function ns.PruneOthers()
+    local list = {}
+    for name, o in pairs(ns.others) do list[#list + 1] = { name, o.t or 0 } end
+    if #list <= ns.OTHERS_MAX then return end
+    table.sort(list, function(a, b) return a[2] > b[2] end)
+    for i = ns.OTHERS_MAX + 1, #list do ns.others[list[i][1]] = nil end
+end
+
 function ns.Receive(prefix, msg, channel, sender)
-    if prefix ~= ns.PREFIX or not ns.Get("groupMsg") then return end
+    if prefix ~= ns.PREFIX or not ns.Get("groupMsg") or type(msg) ~= "string" or type(sender) ~= "string" then return end
+    if issecretvalue and (issecretvalue(msg) or issecretvalue(sender)) then return end
     local name = (sender or ""):match("^[^-]+") or sender
     if name == UnitName("player") then return end
     if msg == "H" then
@@ -456,6 +468,7 @@ function ns.Receive(prefix, msg, channel, sender)
     local short = msg:match("^S\t(.*)$")
     if short then
         ns.others[name] = { raids = ns.ParseShort(short), t = time(), channel = channel }
+        ns.PruneOthers()
         if ns.Refresh then ns.Refresh() end
     end
 end
@@ -641,7 +654,12 @@ f:SetScript("OnEvent", function(self, event, a1, ...)
         if reg then reg(ns.PREFIX) end
         return
     end
-    if event == "CHAT_MSG_ADDON" then return ns.Receive(a1, ...) end
+    if event == "CHAT_MSG_ADDON" then
+        -- The group and the guild share: anyone else can whisper an addon message.
+        local msg, channel, sender = ...
+        if a1 ~= ns.PREFIX or not ns.Skin.CommAccept(msg, channel, sender, { guild = true }) then return end
+        return ns.Receive(a1, msg, channel, sender)
+    end
     if event == "PLAYER_LOGIN" then return ns.HookTooltip() end
     if event == "GROUP_ROSTER_UPDATE" then
         local channel = groupChannel()

@@ -591,6 +591,8 @@ function ns.Receive(prefix, text, sender, now)
     if who == UnitName("player") then return end
     local kind, a, _, c = strsplit("\t", text)
     if kind == "RESET" and a then
+        a = ns.Skin.Plain(a, 80)
+        if a == "" then return end
         ns.Reopen(a)
         say(L.GROUP_RESET:format(who, a))
     elseif kind == "STATE" then
@@ -599,6 +601,14 @@ function ns.Receive(prefix, text, sender, now)
         ns.Share()
     end
     if ns.Refresh then ns.Refresh() end
+end
+
+-- Forgets what a player who left the group shared.
+function ns.PruneGroup()
+    local S = ns.Skin
+    for name in pairs(ns.group) do
+        if not S.InGroup(name) then ns.group[name] = nil end
+    end
 end
 
 -- The group for the window: the members who share their counter, the fewest left first
@@ -761,7 +771,8 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4, ...)
     elseif event == "UI_ERROR_MESSAGE" then
         ns.System(a2)
     elseif event == "CHAT_MSG_ADDON" then
-        ns.Receive(a1, a2, a4)
+        -- Only the group shares its counter: anyone can whisper an addon message.
+        if a1 == ns.PREFIX and ns.Skin.CommAccept(a2, a3, a4) then ns.Receive(a1, a2, a4) end
     elseif event == "CHAT_MSG_COMBAT_XP_GAIN" then
         ns.Killed(a1)
     elseif event == "ENCOUNTER_END" then
@@ -780,7 +791,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4, ...)
         if ok and guid and not secret(guid) then ns.SawGUID(guid) end
         return
     elseif event == "GROUP_ROSTER_UPDATE" then
-        if not inGroup() then wipe(ns.group) end
+        if not inGroup() then wipe(ns.group) else ns.PruneGroup() end
     elseif event == "GROUP_LEFT" or event == "GROUP_JOINED" then
         ns.Reopen()
         wipe(ns.group)

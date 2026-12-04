@@ -95,10 +95,12 @@ local function itemIcon(id)
     local get = (C_Item and C_Item.GetItemIconByID) or GetItemIcon
     return get and get(id) or nil
 end
+-- nil while the game hides the cooldown (a secret value in a fight): no sum or compare on it.
 local function itemCooldown(id)
     local f = (C_Container and C_Container.GetItemCooldown) or GetItemCooldown
     if not f then return 0, 0 end
     local start, duration = f(id)
+    if issecretvalue and (issecretvalue(start) or issecretvalue(duration)) then return nil end
     return start or 0, duration or 0
 end
 
@@ -225,14 +227,20 @@ function ns.Readiness()
     end
 
     local start, duration = itemCooldown(HEARTHSTONE)
-    local left = (start > 0 and duration > 0 and GetTime) and math.ceil(start + duration - GetTime()) or 0
-    if left > 0 then
+    local left = start and (start > 0 and duration > 0 and GetTime) and math.ceil(start + duration - GetTime()) or 0
+    if not start then
+        -- hidden in a fight: the row read last stays, none before that
+        if ns.lastHearth then out[#out + 1] = ns.lastHearth end
+    elseif left > 0 then
         local min = math.ceil(left / 60)
         -- the bar fills as the cooldown runs out
         add("HEARTH", false, L.RD_MIN:format(min), L.RD_HEARTH_CD:format(min), nil,
             math.max(0, math.min(1, 1 - left / duration)))
     else
         add("HEARTH", true, L.RD_OK, L.RD_HEARTH)
+    end
+    if start then
+        for _, c in ipairs(out) do if c.key == "HEARTH" then ns.lastHearth = c end end
     end
 
     if ns.ReadyGet("classCheck") then

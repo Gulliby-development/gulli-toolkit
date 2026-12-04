@@ -317,9 +317,36 @@ function ns.Add(msg, author, channel, guid)
     table.insert(ns.posts, 1, post)
     while #ns.posts > ns.MAX_POSTS do table.remove(ns.posts) end
     if not repost then ns.Watch(post) end
+    ns.RedrawSoon()
+    return post
+end
+
+-- A busy channel brings many posts a minute: the board and the feed draw once, ns.REDRAW_WAIT
+-- after the last one, and never in a fight (after it instead). The watched word rings at once.
+ns.REDRAW_WAIT = 0.3
+
+local function fighting() return InCombatLockdown and InCombatLockdown() or false end
+local function clock() return GetTime and GetTime() or time() end
+
+function ns.Redraw()
+    ns.redrawPending = nil
+    if fighting() then ns.redrawAfterFight = true return end
+    ns.redrawAfterFight = nil
     if ns.Feed then ns.Feed() end
     if ns.Refresh then ns.Refresh() end
-    return post
+end
+
+function ns.RedrawSoon()
+    if fighting() then ns.redrawAfterFight = true return end
+    ns.lastPost = clock()
+    if ns.redrawPending then return end
+    if not (C_Timer and C_Timer.After) then ns.Redraw() return end
+    ns.redrawPending = true
+    local function wait()
+        local left = (ns.lastPost or 0) + ns.REDRAW_WAIT - clock()
+        if left > 0.01 then C_Timer.After(left, wait) else ns.Redraw() end
+    end
+    C_Timer.After(ns.REDRAW_WAIT, wait)
 end
 
 -- A post that has a word the player watches (an item, a dungeon, a profession...): a sound, a
@@ -560,6 +587,11 @@ f:SetScript("OnEvent", function(self, event, a1, a2, _, _, _, _, _, _, a9, _, _,
         self:RegisterEvent("CHAT_MSG_YELL")
         self:RegisterEvent("PLAYER_ENTERING_WORLD")
         self:RegisterEvent("PLAYER_LOGOUT")
+        self:RegisterEvent("PLAYER_REGEN_ENABLED")
+        return
+    end
+    if event == "PLAYER_REGEN_ENABLED" then
+        if ns.redrawAfterFight then ns.Redraw() end
         return
     end
     if event == "PLAYER_LOGOUT" then
