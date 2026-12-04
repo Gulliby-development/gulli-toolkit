@@ -380,6 +380,7 @@ D.also = {
 [5722] = {{5719,52,"Morphaz"}},
 [8443] = {{8440,50,"Shade of Hakkar"},{5708,51,"Spawn of Hakkar"}},
 [9041] = {{9042,55,"Verek"}},
+[16102] = {{16101,62,"Jarien"}},
 }
 -- D.group[dungeon] = { { key, { npc ids }, reals } }: small bosses shown as one row;
 --   reals -1 = each gives its Real, 1 = one for the group, 0 = none.

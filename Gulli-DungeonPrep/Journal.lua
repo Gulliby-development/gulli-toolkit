@@ -448,6 +448,18 @@ end
 -- Loot from a corpse: counts the kill of a known boss once per corpse, keeps what dropped, and
 -- tells about a wished item. Called on LOOT_READY.
 local looted, runSeen = {}, {}
+-- Bosses fought as one entry (D.also) die together, and only one corpse may hold the loot
+-- (Jarien, not Sothos, when she dies last): the first of them looted counts the entry's kill,
+-- the others looted within ns.PAIR_GAP seconds are the same fight.
+ns.PAIR_GAP = 300
+local entryAt = {}
+function ns.CountsKill(npc, raw)
+    if raw == npc and not (data().also or {})[npc] then return true end
+    local t, last = time(), entryAt[npc]
+    if last and last.raw ~= raw and t - last.at < ns.PAIR_GAP then return false end
+    entryAt[npc] = { at = t, raw = raw }
+    return true
+end
 local realSeen = {}
 function ns.OnLoot()
     if not (GetNumLootItems and GetLootSlotLink) then return end
@@ -475,7 +487,7 @@ function ns.OnLoot()
                 if not looted[guid] then
                     looted[guid] = true
                     counted[guid] = true
-                    if raw == npc then db("kills")[npc] = ns.Kills(npc) + 1 end
+                    if ns.CountsKill(npc, raw) then db("kills")[npc] = ns.Kills(npc) + 1 end
                 end
                 if item and counted[guid] and (quality or 0) >= 2 then
                     local d = db("drops")

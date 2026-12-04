@@ -994,41 +994,19 @@ function ns.Fits(classID, subclassID, equipLoc, class, level)
     return true
 end
 
--- The gear slots an equip location fills, to compare with what is worn.
-local SLOTS = {
-    INVTYPE_HEAD = { 1 }, INVTYPE_NECK = { 2 }, INVTYPE_SHOULDER = { 3 }, INVTYPE_CHEST = { 5 },
-    INVTYPE_ROBE = { 5 }, INVTYPE_WAIST = { 6 }, INVTYPE_LEGS = { 7 }, INVTYPE_FEET = { 8 },
-    INVTYPE_WRIST = { 9 }, INVTYPE_HAND = { 10 }, INVTYPE_FINGER = { 11, 12 }, INVTYPE_TRINKET = { 13, 14 },
-    INVTYPE_CLOAK = { 15 }, INVTYPE_WEAPON = { 16, 17 }, INVTYPE_2HWEAPON = { 16 }, INVTYPE_WEAPONMAINHAND = { 16 },
-    INVTYPE_SHIELD = { 17 }, INVTYPE_WEAPONOFFHAND = { 17 }, INVTYPE_HOLDABLE = { 17 }, INVTYPE_RANGED = { 18 },
-    INVTYPE_RANGEDRIGHT = { 18 }, INVTYPE_THROWN = { 18 },
-}
-
--- The lowest item level worn in the slots, 0 for an empty one.
-local function wornLevel(slots)
-    local low
-    for _, slot in ipairs(slots) do
-        local link = GetInventoryItemLink and GetInventoryItemLink("player", slot)
-        local ilvl = 0
-        if link then ilvl = select(4, itemInfo(link)) or 0 end
-        low = low and math.min(low, ilvl) or ilvl
-    end
-    return low or 0
-end
-
--- Whether an item is for this class, and whether it beats what is worn there (a higher item
--- level). Both nil until the game has the item.
+-- Whether an item is for this class, and whether it is an upgrade of the player's My BiS List
+-- (ns.BisUpgrade; never by item level alone, owner's request of 2026-12-04). Both nil until the
+-- game has the item.
 function ns.ItemFor(id)
-    local name, _, _, ilvl, equipLoc, _, classID, subclassID = itemInfo(id)
+    local name, _, _, _, equipLoc, _, classID, subclassID = itemInfo(id)
     if not name then return nil, nil end
     local _, class = UnitClass("player")
     local fits = ns.Fits(classID, subclassID, equipLoc, class, UnitLevel("player") or 1)
-    local slots = SLOTS[equipLoc or ""]
-    return fits, fits and slots ~= nil and (ilvl or 0) > wornLevel(slots)
+    return fits, fits ~= false and ns.BisUpgrade ~= nil and ns.BisUpgrade(id) or false
 end
 
--- A quest's reward items: { id, name, link, icon, quality, fits, better }. `better` is an item
--- for this class with a higher item level than what is worn there. Names come once the game
+-- A quest's reward items: { id, name, link, icon, quality, fits, better }. `better` is an
+-- upgrade of the player's My BiS List (ns.ItemFor). Names come once the game
 -- has the item; until then only the id.
 function ns.Rewards(entry)
     local out = {}

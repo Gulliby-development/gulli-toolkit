@@ -211,10 +211,29 @@ end
 -- the list the character has better than in that slot (owner's request of 2026-12-02: a head
 -- worn at place 3 counts places 1 and 2, the rest only shows apart). Read once and kept until
 -- ns.BisStale().
-local bis
-function ns.BisStale() bis = nil; if ns.RunBisStale then ns.RunBisStale() end end
+local bis, upgrades
+function ns.BisStale() bis, upgrades = nil, nil; if ns.RunBisStale then ns.RunBisStale() end end
 function ns.HasBis()
     return type(GulliMyBisList) == "table" and type(GulliMyBisList.Wants) == "function"
+end
+
+-- Whether an item is an upgrade of the player's My BiS List: on its main list, better than what
+-- is worn in that slot and not carried. The only "better than yours" mark of the window (owner's
+-- request of 2026-12-04: an item level alone said it of things nobody wanted); without My BiS
+-- List nothing is marked. Kept until ns.BisStale().
+function ns.BisUpgrade(item)
+    if not upgrades then
+        upgrades = {}
+        if ns.HasBis() then
+            local ok, wants = pcall(GulliMyBisList.Wants, { level = true })
+            if ok and type(wants) == "table" then
+                for _, w in ipairs(wants) do
+                    if type(w) == "table" and type(w.item) == "number" and not w.worse then upgrades[w.item] = true end
+                end
+            end
+        end
+    end
+    return upgrades[item] == true
 end
 function ns.BisByDungeon()
     if bis then return bis end
