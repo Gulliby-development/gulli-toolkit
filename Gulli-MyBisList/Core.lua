@@ -976,27 +976,20 @@ function ns.SetTurn(id, code, n)
     if ns.Refresh then ns.Refresh() end
 end
 
--- "(%d) Set: %s" -> a pattern.
-local function linePattern(fmt)
-    local p = fmt:gsub("[%(%)%.%+%-%*%?%[%]%^%$]", "%%%0")
-    p = p:gsub("%%d", "(%%d+)"):gsub("%%s", "(.+)")
-    return "^" .. p .. "$"
-end
-
 -- The bonuses of a set: { count, text, on }. The texts are the game's (read from a piece's
 -- tooltip); until the game gives them, only the piece counts of the data, without a text.
 function ns.SetBonuses(info)
     local out = {}
-    local grey = linePattern(ITEM_SET_BONUS_GRAY or "(%d) Set: %s")
-    local lit = linePattern(ITEM_SET_BONUS or "Set: %s")
+    local grey = ITEM_SET_BONUS_GRAY or "(%d) Set: %s"
+    local lit = ITEM_SET_BONUS or "Set: %s"
     -- any piece tells them: the first one whose tooltip the client has
     for _, g in ipairs(info.groups) do
         for _, line in ipairs(tipLines(g.id) or {}) do
             local text = line.leftText
             if type(text) == "string" and not (issecretvalue and issecretvalue(text)) then
                 text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
-                local n, what = text:match(grey)
-                if not n then what = text:match(lit) end
+                local n, what = ns.Skin.FormatMatch(grey, text)
+                if not n then what = ns.Skin.FormatMatch(lit, text) end
                 if what then out[#out + 1] = { count = tonumber(n), text = what } end
             end
         end

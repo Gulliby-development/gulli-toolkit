@@ -153,14 +153,9 @@ end
 
 -- The game's line for a reset instance (INSTANCE_RESET_SUCCESS, "%s has been reset."), in the
 -- client's language; a secret text is never read.
-local resetPat
 function ns.IsResetText(text)
     if type(text) ~= "string" or (issecretvalue and issecretvalue(text)) then return false end
-    if not resetPat then
-        local s = _G.INSTANCE_RESET_SUCCESS or "%s has been reset."
-        resetPat = "^" .. s:gsub("[%^%$%(%)%.%[%]%*%+%-%?]", "%%%0"):gsub("%%s", ".+"):gsub("%%%d%$s", ".+") .. "$"
-    end
-    return text:find(resetPat) ~= nil
+    return ns.Skin.FormatMatch(_G.INSTANCE_RESET_SUCCESS or "%s has been reset.", text) ~= nil
 end
 
 -- Whether a boss died in the dungeon's run: itself, or for a group that is one stop of the
