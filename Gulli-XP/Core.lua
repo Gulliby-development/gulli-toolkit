@@ -512,6 +512,17 @@ end
 
 function GulliXP_Toggle() ns.Toggle() end
 
+-- For other addons (Legacy's time guesses): the session's XP and its time of play, read only.
+-- A new field is optional for readers; a breaking change raises `api`.
+GulliXP = {
+    api = 1,
+    Session = function()
+        local s = ns.cdb and ns.cdb.s
+        if type(s) ~= "table" then return nil end
+        return { gained = tonumber(s.gained) or 0, active = tonumber(s.active) or 0 }
+    end,
+}
+
 -- With the hub: its row and button there; alone: its own minimap button (Skin.lua).
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end

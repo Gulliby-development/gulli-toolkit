@@ -642,6 +642,14 @@ function ns.Missing()
 end
 GulliRestock = GulliRestock or {}
 GulliRestock.Missing = function() return ns.char and ns.Missing() or {} end
+-- the item ids of this character's list (a copy): BagSpace's bank helper keeps them in the bags
+GulliRestock.ListIds = function()
+    local out = {}
+    for key in pairs(ns.char and type(ns.char.list) == "table" and ns.char.list or {}) do
+        if type(key) == "number" then out[key] = true end
+    end
+    return out
+end
 GulliRestock.ReagentEconomy = function() return ns.ReagentEconomy() end
 GulliRestock.SetReagentEconomy = function(on, quiet) if ns.char then ns.SetReagentEconomy(on, quiet) end end
 

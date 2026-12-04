@@ -1,3 +1,4 @@
+local FakeApi = dofile("tests/fakeapis.lua")
 -- Run from the repository root: lua5.1 tests/chores/test.lua
 local W = dofile("tests/chores/wow.lua")
 local test, eq = W.test, W.eq
@@ -306,7 +307,7 @@ test("profession skill comes from Gulli Craft Profit when the game has no API", 
     Fake({})
     local ns = Load()
     GetProfessions = nil
-    GulliCraftProfitCharDB = { profs = { Leatherworking = { skill = 150, cap = 150 } } }
+    FakeApi.CraftProfit({ profs = { Leatherworking = { skill = 150, cap = 150 } } })
     assert(has(ns.Tasks(ns.Snapshot()), "PROF"))
 end)
 
@@ -1052,9 +1053,9 @@ end)
 
 test("a cooldown that Gulli Craft Profit found joins its profession", function()
     Fake({ now = 50000 })
-    GulliCraftProfitCharDB = { profs = { Alchemy = { recipes = {
+    FakeApi.CraftProfit({ profs = { Alchemy = { recipes = {
         [1400001] = { name = "Transmute: Starmetal", learned = true, cd = 86400, cdReady = 50000 + 3600 },
-        [1400002] = { name = "Swiftness Potion", learned = true } } } } }
+        [1400002] = { name = "Swiftness Potion", learned = true } } } } })
     local ns = Load()
     W.char.profs = { { "Alchemy", 300, 300, "alc", 171 } }
     local c = ns.Snapshot()

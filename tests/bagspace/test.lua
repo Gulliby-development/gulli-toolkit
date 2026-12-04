@@ -1,3 +1,4 @@
+local FakeApi = dofile("tests/fakeapis.lua")
 -- Run from the repository root: lua5.1 tests/bagspace/test.lua
 local W = dofile("tests/bagspace/wow.lua")
 local test, eq = W.test, W.eq
@@ -552,13 +553,13 @@ end)
 test("bank: never quest items, junk, the hearthstone, protected or restocked items", function()
     bankFake()
     GulliToolkit = { Register = function() end, IsProtected = function(id) return id == 20 end }
-    GulliRestockCharDB = { list = { [26] = 20, ["best:food"] = 10 } }
+    FakeApi.Restock({ list = { [26] = 20, ["best:food"] = 10 } })
     local ns = Load()
     local plan = whys(ns.BankPlan())
     for _, id in ipairs({ 1, 7, 6948, 20, 26, 24 }) do
         assert(not plan:find("%f[%d]" .. id .. ":"), id .. " must stay: " .. plan)
     end
-    GulliToolkit, GulliRestockCharDB = nil, nil
+    GulliToolkit = nil; FakeApi.Restock(nil)
 end)
 
 test("bank: off by default, shows at the bank with the switch", function()

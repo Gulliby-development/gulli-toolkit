@@ -184,7 +184,7 @@ function Fake(spec)
             end
         end,
     }
-    GulliFarmTrackCharDB = nil
+    GulliFarmTrack = nil
     GetMoney = function() return W.money end
     W.looted, W.lootN = {}, 0
     GetNumLootItems = function() return W.lootN end

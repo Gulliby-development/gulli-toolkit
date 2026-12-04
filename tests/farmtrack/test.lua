@@ -572,4 +572,14 @@ test("older saves hide the panel once and lose the lock", function()
     eq(ns.db.hudHidden, true, "a reset does not hide it again later")
 end)
 
+test("GulliFarmTrack.Goal gives what the session looted against the item's goal (audit C2)", function()
+    Fake({ bags = {}, now = 0 })
+    local ns = Load()
+    ns.cdb.targets = { { kind = "item", id = CLOTH, goal = 20 } }
+    W.now = 60; W.Loot(CLOTH, 3)
+    local got, goal = GulliFarmTrack.Goal(CLOTH)
+    eq(got, 3); eq(goal, 20)
+    eq(GulliFarmTrack.Goal(ORE), nil, "no goal")
+end)
+
 W.finish()

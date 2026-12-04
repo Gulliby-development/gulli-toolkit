@@ -5009,4 +5009,19 @@ test("craft bar: materials for the rest, the skill gained, and the sample in the
     eq(n.BarFrame():IsShown(), false)
 end)
 
+test("GulliCraftProfit gives the professions and learned recipes as copies (audit C2)", function()
+    Fake({})
+    local ns = Load()
+    ns.char.profs = { Alchemy = { skill = 150, cap = 225, icon = "alc", recipes = {
+        [11] = { name = "Elixir", learned = true, r = { [7] = 2 }, cd = 60, cdReady = 99 },
+        [12] = { name = "Unknown", learned = false, r = { [8] = 1 } } } } }
+    local p = GulliCraftProfit.Professions()
+    eq(#p, 1); eq(p[1].name, "Alchemy"); eq(p[1].skill, 150); eq(p[1].cap, 225)
+    local l = GulliCraftProfit.Learned()
+    eq(l[12], nil, "only learned ones")
+    eq(l[11].prof, "Alchemy"); eq(l[11].reagents[7], 2); eq(l[11].ready, 99)
+    l[11].reagents[7] = 9
+    eq(ns.char.profs.Alchemy.recipes[11].r[7], 2, "a copy")
+end)
+
 W.finish()
