@@ -201,18 +201,18 @@ OWN = {
             ("boss", 4, 465, 363, "Lord Alexi Barov"), ("boss", 4, 388, 270, "Lady Illucia Barov"),
             ("boss", 4, 395, 363, "Darkmaster Gandling"),
         ],
-        # where each stop and way stands on the drawings (owner's review of 2026-12-02)
+        # where each stop and way stands on the drawings (owner's reviews of 2026-12-02 and 2026-12-04)
         "px": {
             "paths": [
                 (1, [(752, 334), (900, 340), (745, 215), (774, 105), (650, 300), (548, 338)]),
                 (2, [(335, 525), (800, 450), (1236, 334)]),
-                (1, [(548, 338), (605, 485), (740, 455), (785, 470), (660, 690), (657, 800), (862, 478)]),
+                (1, [(548, 338), (605, 485), (724, 454), (767, 457), (658, 718), (655, 833), (862, 478)]),
                 (3, [(470, 500), (655, 210), (920, 495), (660, 780), (1060, 462)]),
                 (4, [(520, 520), (605, 750), (865, 495), (600, 240), (600, 515)]),
             ],
             "stops": {"Kirtonos the Herald": (774, 105), "Jandice Barov": (1236, 334), "Rattlegore": (605, 485),
-                      "Marduk Blackpool": (740, 455), "Vectus": (785, 470), "Kormok": (660, 690),
-                      "Ras Frostwhisper": (657, 800), "Lorekeeper Polkelt": (655, 210),
+                      "Marduk Blackpool": (724, 454), "Vectus": (767, 457), "Kormok": (658, 718),
+                      "Ras Frostwhisper": (655, 833), "Lorekeeper Polkelt": (655, 210),
                       "Doctor Theolen Krastinov": (920, 495), "Instructor Malicia": (660, 780),
                       "The Ravenian": (605, 750), "Lord Alexi Barov": (865, 495),
                       "Lady Illucia Barov": (600, 240), "Darkmaster Gandling": (600, 515)},
@@ -230,21 +230,27 @@ OWN = {
             (1, [(285, 40), (258, 152), (459, 152), (172, 152), (316, 303), (316, 152), (407, 303)]),
         ],
         "stops": [
-            ("boss", 1, 258, 152, "Gasher"), ("optional", 2, 117, 355, "Atal'alarion"),
+            ("boss", 1, 258, 152, "Gasher"), ("boss", 1, 258, 152, "Hukku"), ("boss", 1, 258, 152, "Loro"),
+            ("boss", 1, 258, 152, "Mijan"), ("boss", 1, 258, 152, "Zolo"), ("boss", 1, 258, 152, "Zul'Lor"),
+            ("optional", 2, 117, 355, "Atal'alarion"),
             ("boss", 1, 459, 152, "Jammal'an the Prophet"), ("optional", 1, 172, 152, "Avatar of Hakkar"),
             ("boss", 1, 316, 303, "Hazzas and Morphaz"), ("boss", 1, 316, 152, "Dreamscythe and Weaver"),
             ("boss", 1, 407, 303, "Shade of Eranikus"),
         ],
-        # owner's review of 2026-12-02: the entrance at the top, each boss in the middle of its own room
+        # owner's reviews: the entrance at the top, each boss in its own room (2026-12-02); the balcony's six
+        # trolls each in its alcove round the hall, Jammal'an at the top of his room, Hazzas and Morphaz
+        # in the west of theirs, Dreamscythe and Weaver at the hall's south door (2026-12-04)
         "px": {
             "paths": [
                 (1, [(750, 85), (691, 230)]),
                 (2, [(765, 150), (765, 430), (765, 565)]),
-                (1, [(691, 230), (636, 455), (1100, 405), (420, 405), (753, 758), (753, 455), (987, 792)]),
+                (1, [(691, 230), (620, 409), (1099, 334), (420, 405), (701, 787), (753, 517), (987, 792)]),
             ],
-            "stops": {"Gasher": (636, 455), "Atal'alarion": (765, 565), "Jammal'an the Prophet": (1100, 405),
-                      "Avatar of Hakkar": (420, 405), "Hazzas and Morphaz": (753, 758),
-                      "Dreamscythe and Weaver": (753, 455), "Shade of Eranikus": (987, 792)},
+            "stops": {"Gasher": (620, 409), "Hukku": (691, 283), "Loro": (833, 282), "Mijan": (902, 408),
+                      "Zolo": (830, 526), "Zul'Lor": (693, 523), "Atal'alarion": (765, 565),
+                      "Jammal'an the Prophet": (1099, 334), "Avatar of Hakkar": (420, 405),
+                      "Hazzas and Morphaz": (701, 787), "Dreamscythe and Weaver": (753, 517),
+                      "Shade of Eranikus": (987, 792)},
         },
         "encounters": {"Atal'alarion": 2814, "Jammal'an the Prophet": 488, "Dreamscythe and Weaver": 486,
                        "Hazzas and Morphaz": 491, "Avatar of Hakkar": 492, "Shade of Eranikus": 493},
@@ -272,10 +278,11 @@ OWN = {
             ("boss", 3, 410, 102, "Warchief Rend Blackhand"), ("boss", 4, 475, 348, "The Beast"),
             ("optional", 4, 462, 375, "Lord Valthalak"), ("boss", 4, 190, 437, "General Drakkisath"),
         ],
-        # floor 4 as the drawing has it: the Beast in the long hall, Valthalak's small room above it
+        # floor 4 as the drawing has it (owner's review of 2026-12-04): the Beast in the small room up
+        # in the east, Valthalak in the hall under it, Drakkisath in the west of his hall
         "px": {
-            "paths": {3: [(920, 700), (1128, 640), (1188, 410), (700, 690), (430, 740)]},
-            "stops": {"The Beast": (1128, 640), "Lord Valthalak": (1188, 410), "General Drakkisath": (430, 740)},
+            "paths": {3: [(920, 700), (1195, 450), (1096, 699), (700, 690), (376, 676)]},
+            "stops": {"The Beast": (1195, 450), "Lord Valthalak": (1096, 699), "General Drakkisath": (376, 676)},
         },
         "encounters": {"Pyroguard Emberseer": 3062, "Warchief Rend Blackhand": 3063, "The Beast": 3068,
                        "Lord Valthalak": 3070, "General Drakkisath": 3069},
