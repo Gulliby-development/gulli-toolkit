@@ -968,6 +968,22 @@ function ns.Fillable()
     return out
 end
 
+-- The bag and slot of the stack of an item the strip's click puts into a crate: the smallest
+-- stack that holds n, else the biggest one.
+function ns.StackOf(item, n)
+    if not item then return nil end
+    local best
+    for _, it in ipairs(ns.Skin.Bags().slots) do
+        if it.id == item then
+            local enough = it.count >= (n or 1)
+            if not best then best = it
+            elseif enough and (best.count < (n or 1) or it.count < best.count) then best = it
+            elseif not enough and best.count < (n or 1) and it.count > best.count then best = it end
+        end
+    end
+    if best then return best.bag, best.slot end
+end
+
 ns.STRIP_DONE = 3  -- seconds the strip says that every crate is filled
 ns.STRIP_CLICK = 5 -- seconds a click waits for its crate to leave the bags
 ns.fill = { done = 0 }

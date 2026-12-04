@@ -1081,4 +1081,83 @@ test("with a bag addon the game's open and close calls are followed", function()
     OpenAllBags, CloseAllBags, ToggleAllBags = nil, nil, nil
 end)
 
+-- A bag addon's window with one item button, and the game's own window kept out of sight.
+local function bagAddon(ns)
+    local win, button = W.stub(), W.stub()
+    rawset(button, "_parent", win); rawset(button, "_shown", true)
+    rawset(button, "GetBagID", function() return 0 end)
+    rawset(button, "IsObjectType", function(_, t) return t == "Button" end)
+    rawset(button, "IsVisible", function() return win:IsShown() end)
+    local other = W.stub()
+    rawset(other, "_shown", true)
+    EnumerateFrames = function(f)
+        if f == nil then return other end
+        if f == other then return button end
+    end
+    return win, button
+end
+
+test("a bag addon's window is found by its item buttons, and the strip stands on it", function()
+    local ns = stripSpec({ [FLOWER] = 1, [WB] = 10 })
+    local hooks = {}
+    hooksecurefunc = function(name, fn) hooks[name] = fn end
+    ToggleAllBags = function() end
+    ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD")
+    local win = bagAddon(ns)
+    rawset(UIParent, "GetWidth", function() return 1400 end)
+    -- the game's window is "shown" under a hidden parent: not on the screen
+    rawset(ContainerFrameCombinedBags, "_shown", true); rawset(ContainerFrameCombinedBags, "_under", false)
+    win:Show()
+    hooks.ToggleAllBags(); W.RunTimers()
+    local frame, addon = ns.BagFrame()
+    eq(frame, win, "the addon's window, not the game's hidden one"); eq(addon, true)
+    assert(ns.StripFrame():IsShown())
+    eq(rawget(ns.StripFrame(), "_point")[2], win, "anchored to the bag window")
+    assert(not ns.StripFrame().close:IsShown(), "a window we follow: no cross of our own")
+    -- the window closes with no call of the game's: the strip goes with it
+    win:Hide()
+    rawget(win, "_OnHide")(win); W.RunTimers()
+    eq(ns.BagsOpen(), false)
+    assert(not ns.StripFrame():IsShown(), "closed with the bags")
+    win:Show()
+    rawget(win, "_OnShow")(win); W.RunTimers()
+    assert(ns.StripFrame():IsShown(), "and back with them")
+    EnumerateFrames, ToggleAllBags = nil, nil
+end)
+
+test("a bag window we cannot find: the game's hidden window tells open and closed", function()
+    local ns = stripSpec({ [FLOWER] = 1, [WB] = 10 })
+    rawset(ContainerFrameCombinedBags, "_shown", true); rawset(ContainerFrameCombinedBags, "_under", false)
+    eq(ns.BagFrame(), nil, "a window out of sight is no place for the strip")
+    ns.RefreshStrip()
+    assert(ns.StripFrame():IsShown())
+    assert(ns.StripFrame().close:IsShown(), "its own cross")
+    -- the bags close: the strip's own watch hides it
+    ContainerFrameCombinedBags:Hide()
+    rawget(ns.StripFrame(), "_OnUpdate")(ns.StripFrame(), 1)
+    assert(not ns.StripFrame():IsShown(), "gone with the bags")
+    -- the cross puts it away until the bags open again
+    rawset(ContainerFrameCombinedBags, "_shown", true)
+    ns.RefreshStrip()
+    assert(ns.StripFrame():IsShown())
+    rawget(ns.StripFrame().close, "_OnClick")(ns.StripFrame().close)
+    assert(not ns.StripFrame():IsShown(), "closed by its cross")
+end)
+
+test("the click puts the bundle's item into the crate by itself", function()
+    local ns = stripSpec({ [FLOWER] = 1, [WB] = 10, [AT] = 3 })
+    W.order = { AT, FLOWER, WB }
+    W.Fire("BAG_UPDATE_DELAYED")
+    openBags(ns)
+    local b = ns.FillButton()
+    eq(b:GetAttribute("item"), "item:" .. FLOWER)
+    eq(b:GetAttribute("target-bag"), 0)
+    eq(b:GetAttribute("target-slot"), 3, "the slot of the Wintersbite")
+    local bag, slot = ns.StackOf(WB, 10)
+    eq(bag, 0); eq(slot, 3)
+    eq(ns.StackOf(12345, 1), nil, "an item the bags lack has no slot")
+    W.order = nil
+end)
+
 W.finish()
