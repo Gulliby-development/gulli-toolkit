@@ -1667,7 +1667,7 @@ end
 local function claim()
     GulliHUD = GulliHUD or {}
     local g = GulliHUD.guide
-    if g and g.owner ~= "CraftsmansWrit" and g.stop then pcall(g.stop) end
+    if type(g) == "table" and g.owner ~= "CraftsmansWrit" and type(g.stop) == "function" then pcall(g.stop) end
     GulliHUD.guide = { owner = "CraftsmansWrit", stop = function() ns.StopGuide() end }
 end
 

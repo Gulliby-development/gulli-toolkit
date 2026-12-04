@@ -10,6 +10,30 @@ local addon, ns = ...
 local S = {}
 ns.Skin = S
 
+-- The skin's version, stamped by tools/skin/sync.sh whenever this file or Media changes (CI
+-- checks the stamp). Modules released apart run copies of different ages side by side: copies
+-- of one version share their Media and font files and one font watcher, and each shared table
+-- of GulliHUD is laid out by the newest version.
+local SKIN_V = 202612040015 -- stamp c2cc04c90348
+S.VERSION = SKIN_V
+local function hudState()
+    GulliHUD = GulliHUD or {}
+    return GulliHUD
+end
+-- The first loaded copy of this version lends its folder to the others: the same files then
+-- load once, not once per module.
+local function skinHome()
+    local H = hudState()
+    if type(H.skinHome) ~= "table" then H.skinHome = {} end
+    local home = H.skinHome[SKIN_V]
+    if type(home) ~= "string" or home == "" then
+        home = tostring(addon)
+        H.skinHome[SKIN_V] = home
+    end
+    return "Interface\\AddOns\\" .. home .. "\\"
+end
+local HOME = skinHome()
+
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 -- Fonts by face: "body" (Fira Sans Medium), "bold" (Fira Sans Bold) and "title" (the game's
 -- Friz Quadrata). Paths are explicit: STANDARD_TEXT_FONT is replaced by other UI addons. Fira
@@ -17,7 +41,7 @@ local WHITE = "Interface\\Buttons\\WHITE8X8"
 -- game's fonts. A font file the client cannot load falls back to the game's font.
 local GAME_FONT = "Fonts\\FRIZQT__.TTF"
 local GAME_CYR = "Fonts\\FRIZQT___CYR.TTF"
-local FONT_DIR = "Interface\\AddOns\\" .. tostring(addon) .. "\\Media\\Fonts\\"
+local FONT_DIR = HOME .. "Media\\Fonts\\"
 local FACES = {
     body = { roman = FONT_DIR .. "FiraSans-Medium.ttf", russian = FONT_DIR .. "FiraSans-Medium.ttf" },
     bold = { roman = FONT_DIR .. "FiraSans-Bold.ttf", russian = FONT_DIR .. "FiraSans-Bold.ttf" },
@@ -34,8 +58,20 @@ S.MIN_TEXT = 12
 -- refuse a file it has not read yet and take it later in the same session, so a refusal is
 -- never final: the file is asked again at login and then at longer and longer waits, and the
 -- families that were built without it get it once it loads.
-local loads, waiting, scratch, watcher, tries = {}, {}, nil, nil, 0
-local redress
+-- Every copy of this version shares that state (GulliHUD.fontWatch), so one watcher asks for
+-- the files and tells every copy's families when one loads.
+local fontWatch
+do
+    local H = hudState()
+    if type(H.fontWatch) ~= "table" then H.fontWatch = {} end
+    fontWatch = H.fontWatch[SKIN_V]
+    if type(fontWatch) ~= "table" or type(fontWatch.loads) ~= "table" then
+        fontWatch = { loads = {}, waiting = {}, warm = {}, tries = 0, redress = {} }
+        H.fontWatch[SKIN_V] = fontWatch
+    end
+end
+local loads, waiting, warm = fontWatch.loads, fontWatch.waiting, fontWatch.warm
+local scratch
 local WAITS = { 1, 2, 5, 10, 20, 30, 60, 60, 120, 120, 300 }
 local function probe(file)
     if not scratch then
@@ -49,7 +85,6 @@ end
 -- The client reads an addon's font file only once a shown text uses it, and refuses it until
 -- then (seen on WoW Forever 1.60.1: refused at first, taken three seconds after a shown text
 -- asked for it). So a refused file gets a nearly clear text on the screen until it loads.
-local warm = {}
 local function warmUp(file)
     if warm[file] ~= nil then return end
     warm[file] = false
@@ -77,22 +112,24 @@ local function retry()
             if holder and holder.Show then holder:Show() end
         end
     end
-    if got and redress then redress() end
+    if got then
+        for _, fn in ipairs(fontWatch.redress) do pcall(fn) end
+    end
     return next(waiting) ~= nil
 end
 local again
 again = function()
-    tries = tries + 1
-    local wait = WAITS[tries]
+    fontWatch.tries = fontWatch.tries + 1
+    local wait = WAITS[fontWatch.tries]
     if not wait or not (C_Timer and C_Timer.After) then return end
     pcall(C_Timer.After, wait, function() if retry() then again() end end)
 end
 local function arm()
-    if watcher ~= nil then return end
-    watcher = false
+    if fontWatch.watcher ~= nil then return end
+    fontWatch.watcher = false
     local ok, w = pcall(CreateFrame, "Frame")
     if not ok or not w or not w.RegisterEvent then again() return end
-    watcher = w
+    fontWatch.watcher = w
     for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "LOADING_SCREEN_DISABLED" }) do
         pcall(w.RegisterEvent, w, e)
     end
@@ -114,7 +151,7 @@ local function canLoad(file)
     return loads[file]
 end
 S.CanLoadFont = canLoad
-S.FontState = function() return loads, waiting, tries end
+S.FontState = function() return loads, waiting, fontWatch.tries end
 local function fileFor(face, alphabet)
     local f = (FACES[face] or FACES.body)[alphabet] or OTHER[alphabet]
     if f and not canLoad(f) then f = FALLBACK[alphabet] or GAME_FONT end
@@ -140,7 +177,7 @@ local function dress(key)
         end
     end)
 end
-redress = function() for key in pairs(built) do dress(key) end end
+table.insert(fontWatch.redress, function() for key in pairs(built) do dress(key) end end)
 local function family(size, flags, face)
     if not CreateFontFamily then return nil end
     flags = flags or ""
@@ -236,7 +273,7 @@ S.XP = { 0.79, 0.63, 1.00, 1 }
 S.KILLS = { 0.95, 0.55, 0.50, 1 }
 -- The dot is a texture, not the "·" sign: the game's fonts (Friz Quadrata Cyrillic, the fallback
 -- when a font file cannot load) draw that sign as an empty box. S.DOT_MARK is the dot alone.
-S.DOT_MARK = "|TInterface\\AddOns\\" .. tostring(addon) .. "\\Media\\Round:5:5:0:0:64:64:0:64:0:64:156:143:124|t"
+S.DOT_MARK = "|T" .. HOME .. "Media\\Round:5:5:0:0:64:64:0:64:0:64:156:143:124|t"
 S.DOT = "  " .. S.DOT_MARK .. "  "
 -- A window, a HUD panel or a notice: the dense brown of S.BG (the names stay from Gulli Glass,
 -- so older calls keep working). A frame that must hide what is behind it uses S.SOLID.
@@ -301,9 +338,12 @@ local function canScale(f)
     if not (InCombatLockdown and InCombatLockdown()) then return true end
     return not (f.IsProtected and f:IsProtected())
 end
+-- The lines of every box are snapped again when the scale really changed.
 function S.ApplyScale(f, k)
-    if canScale(f) then f:SetScale(k) end
-    if S.SnapLines then S.SnapLines() end
+    if not canScale(f) then return end
+    local was = f.GetScale and tonumber((f:GetScale()))
+    f:SetScale(k)
+    if was ~= k and S.SnapLines then S.SnapLines() end
 end
 -- A window that stands alone gets S.FitScale on each show and when the screen changes.
 local function scaleWindow(f)
@@ -411,7 +451,7 @@ S.Tex = tex
 -- Round shapes are white textures from the addon's Media folder, tinted: Round is a disc, Glow
 -- a soft halo, Ring<R> the 1 pixel border of a corner of radius R (tools/skin/media.py draws
 -- them; RADII lists the ones there are).
-local MEDIA = "Interface\\AddOns\\" .. tostring(addon) .. "\\Media\\"
+local MEDIA = HOME .. "Media\\"
 S.ROUND, S.ROUND_SQ, S.GLOW_TEX = MEDIA .. "Round", MEDIA .. "RoundSq", MEDIA .. "Glow"
 S.SHEEN, S.RADIAL = MEDIA .. "Sheen", MEDIA .. "Radial"
 local RADII = { 2, 3, 4, 6, 8, 9, 10, 11, 14 }
@@ -468,11 +508,22 @@ end
 -- Hairlines: the 1 unit edges of a box. The game snaps every texture to the pixel grid, so where
 -- a unit is less than a screen pixel a 1 unit line can round to no pixel at all and leave a gap
 -- in a border. Each box keeps its lines at exactly one pixel for the scale it shows at
--- (PixelUtil), checked when it is made, when a scale changes and a few times a second.
-local boxes = setmetatable({}, { __mode = "k" })
+-- (PixelUtil), checked when it is made, when a scale changes (S.ApplyScale, the UI scale, the
+-- screen size) and when a window docks or leaves the hub. Never on a timer: a frame's scale
+-- changes only through S.ApplyScale. The boxes of every copy of this file are one list
+-- (GulliHUD.hairBoxes), so the copy that changes a scale snaps them all, hidden ones too.
+local function hairBoxes()
+    local H = hudState()
+    local b = H.hairBoxes
+    if type(b) ~= "table" then
+        b = setmetatable({}, { __mode = "k" })
+        H.hairBoxes = b
+    end
+    return b
+end
 local function snapBox(f, force)
     local list = rawget(f, "hair")
-    if not list or not f.GetEffectiveScale then return end
+    if type(list) ~= "table" or not f.GetEffectiveScale then return end
     local k = tonumber((f:GetEffectiveScale()))
     if not k or k <= 0 or (not force and rawget(f, "hairScale") == k) then return end
     rawset(f, "hairScale", k)
@@ -482,12 +533,14 @@ local function snapBox(f, force)
         if ok and tonumber(v) and v > 0 then px = v end
     end
     for _, h in ipairs(list) do
-        if h[2] == "v" then h[1]:SetWidth(px) else h[1]:SetHeight(px) end
+        if type(h) == "table" and h[1] then
+            if h[2] == "v" then h[1]:SetWidth(px) else h[1]:SetHeight(px) end
+        end
     end
 end
 function S.SnapLines()
-    for f in pairs(boxes) do
-        if not f.IsVisible or f:IsVisible() then snapBox(f) end
+    for f in pairs(hairBoxes()) do
+        if type(f) == "table" then snapBox(f) end
     end
 end
 local function hairline(f, t, dir)
@@ -495,21 +548,19 @@ local function hairline(f, t, dir)
     if not list then
         list = {}
         rawset(f, "hair", list)
-        boxes[f] = true
+        hairBoxes()[f] = true
     end
     list[#list + 1] = { t, dir }
     if dir == "v" then t:SetWidth(1) else t:SetHeight(1) end
 end
-do
+-- One copy listens for every copy (the list is shared).
+if not hudState().hairEvent then
     local ok, ev = pcall(CreateFrame, "Frame")
-    if ok and ev and ev.SetScript and PixelUtil then
-        local wait = 0
-        ev:SetScript("OnUpdate", function(_, dt)
-            wait = wait - (tonumber(dt) or 0)
-            if wait > 0 then return end
-            wait = 0.25
-            S.SnapLines()
-        end)
+    if ok and ev and ev.RegisterEvent then
+        GulliHUD.hairEvent = true
+        pcall(ev.RegisterEvent, ev, "UI_SCALE_CHANGED")
+        pcall(ev.RegisterEvent, ev, "DISPLAY_SIZE_CHANGED")
+        ev:SetScript("OnEvent", function() S.SnapLines() end)
     end
 end
 
@@ -1766,7 +1817,7 @@ function S.PickMenu(owner, items, width)
         owner:HookScript("OnHide", function(self) if m.owner == self then m:Hide() end end)
     end
     local a, b = owner:GetEffectiveScale(), UIParent:GetEffectiveScale()
-    if type(a) == "number" and type(b) == "number" and b > 0 then m:SetScale(a / b) end
+    if type(a) == "number" and type(b) == "number" and b > 0 then S.ApplyScale(m, a / b) end
     m.catch:SetFrameLevel(1)
     m:SetFrameLevel(10)
     local w, withIcon = width or 120, false
@@ -2588,7 +2639,7 @@ function S.LimitMenu(stepper, items)
     end
     m.owner = stepper
     local a, b = stepper:GetEffectiveScale(), UIParent:GetEffectiveScale()
-    if type(a) == "number" and type(b) == "number" and b > 0 then m:SetScale(a / b) end
+    if type(a) == "number" and type(b) == "number" and b > 0 then S.ApplyScale(m, a / b) end
     m.catch:SetFrameLevel(1)
     m:SetFrameLevel(10)
     local w = stepper:GetWidth()
@@ -2846,6 +2897,7 @@ local function dock(f, host, opts)
     end
     f:Show()
     refitHeader(f)
+    S.SnapLines()
 end
 
 -- Takes a window out of the hub again: back to its own size in the middle of the screen. It
@@ -2876,6 +2928,7 @@ local function undock(f)
     end
     if f.back then f.back:Hide() end
     f.close:Show()
+    S.SnapLines()
     f.iconBox:ClearAllPoints()
     f.iconBox:SetPoint("LEFT", 14, 0)
     local first = rawget(f.close, "dockNext")
@@ -3512,21 +3565,22 @@ function S.ToastFrame(name, parent)
 end
 
 -- Notices of every Gulli addon share one stack at the top of the screen, so they never cover
--- each other. Each copy of this file uses the same global list.
+-- each other. Each copy of this file uses the same global list; the newest skin version lays
+-- it out (GulliHUD.restack), older copies only add their cards.
 local function stack()
-    GulliHUD = GulliHUD or {}
-    GulliHUD.toasts = GulliHUD.toasts or {}
-    return GulliHUD
+    local H = hudState()
+    if type(H.toasts) ~= "table" then H.toasts = {} end
+    return H
 end
 
 local function restack()
     local H = stack()
     -- The hub's Unlock mode can move the stack (GulliHUD.toastAt, from S.ToastPlace).
-    local at = H.toastAt
+    local at = type(H.toastAt) == "table" and H.toastAt or nil
     local x0, y = tonumber(at and at[1]) or 0, tonumber(at and at[2]) or -150
     local keep = {}
     for _, t in ipairs(H.toasts) do
-        if t:IsShown() then
+        if type(t) == "table" and t.IsShown and t:IsShown() then
             keep[#keep + 1] = t
             -- y counts in screen units; each card has its own scale.
             local k = tonumber((t:GetScale())) or 1
@@ -3543,7 +3597,17 @@ local function restack()
     end
     H.toasts = keep
 end
-S.RestackToasts = restack
+do
+    local H = stack()
+    if type(H.restack) ~= "function" or (tonumber(H.restackV) or -1) <= SKIN_V then
+        H.restack, H.restackV = restack, SKIN_V
+    end
+end
+local function relayToasts()
+    local H = stack()
+    if type(H.restack) == "function" then H.restack() else restack() end
+end
+S.RestackToasts = relayToasts
 
 -- Shows a notice in the shared stack; the same key replaces its card. Returns the card.
 -- o as in ToastFrame:Set, plus key.
@@ -3555,8 +3619,8 @@ function S.Toast(o)
     if not t then
         t = S.ToastFrame(nil, UIParent)
         H.byKey[key] = t
-        t.restack = restack
-        t:HookScript("OnHide", function() restack() end)
+        t.restack = relayToasts
+        t:HookScript("OnHide", function() relayToasts() end)
     end
     local onClose = o.onClose
     local fresh = not t:IsShown()
@@ -3567,7 +3631,7 @@ function S.Toast(o)
     local found = false
     for _, x in ipairs(H.toasts) do if x == t then found = true end end
     if not found then table.insert(H.toasts, 1, t) end
-    restack()
+    relayToasts()
     -- A new card comes down into its place.
     if fresh then S.MotionIn(t, -14, S.SLOW) end
     return t
@@ -3577,12 +3641,14 @@ end
 
 -- Every placeable frame of every Gulli addon goes into one list that all copies of this file
 -- share, so the hub's Unlock mode can select, nudge, snap and put back any of them.
+-- Movers made by an older copy have the same fields; each one is read with a check.
 local function hud()
-    GulliHUD = GulliHUD or {}
-    GulliHUD.movers = GulliHUD.movers or {}
-    GulliHUD.touched = GulliHUD.touched or {}
-    return GulliHUD
+    local H = hudState()
+    if type(H.movers) ~= "table" then H.movers = {} end
+    if type(H.touched) ~= "table" then H.touched = {} end
+    return H
 end
+local function isMover(m) return type(m) == "table" and type(m.frame) == "table" and m.SetSelected ~= nil end
 
 -- f's scale against UIParent's: the offsets of f's points count in f's own units.
 local function ratio(f)
@@ -3750,7 +3816,7 @@ end
 function S.SelectMover(m)
     local H = hud()
     for _, x in ipairs(H.movers) do
-        if x ~= m and x.selected then x:SetSelected(false) end
+        if x ~= m and isMover(x) and x.selected then x:SetSelected(false) end
     end
     if m then m:SetSelected(true) end
     H.selected = m
@@ -3778,8 +3844,11 @@ end
 function S.MoversRestore()
     local H = hud()
     for m, at in pairs(H.touched) do
-        setPoint(m.frame, at)
-        if m.opts.save then m.opts.save(at[1], at[3], at[4], at[5]) end
+        if isMover(m) and type(at) == "table" then
+            setPoint(m.frame, at)
+            local save = type(m.opts) == "table" and m.opts.save
+            if type(save) == "function" then save(at[1], at[3], at[4], at[5]) end
+        end
     end
     H.touched = {}
     S.SelectMover(nil)
@@ -3809,7 +3878,7 @@ end
 S.TIP_GROUPS = { "state", "quest", "stock", "price", "craft", "source", "note", "id" }
 -- The modules in the order their lines stand inside a group; any other comes after, by name.
 S.TIP_ORDER = { "Tooltip", "QuestCleaner", "Junk", "PartyQuests", "CraftProfit", "CraftsmansWrit", "Attune" }
-local TIP_V = 1
+local TIP_V = 2
 local TIP_RULE, TIP_RULE_FAINT = { 1, 0.82, 0, 0.34 }, { 1, 0.925, 0.784, 0.13 }
 -- An empty picture as wide as an icon (a clear corner of a game texture), for lines under one.
 local TIP_BLANK = "|TInterface\\RaidFrame\\ReadyCheck-Ready:0:0:0:0:64:64:0:2:0:2|t "
@@ -3847,35 +3916,76 @@ end
 -- color, rcolor, icon, sub, tag, unless, wrap }: `sub` stands under the line with the icon (and
 -- shows its own icon only when it leads its group), and a line with `unless` is left out when
 -- another line carries that `tag` (it would repeat it).
-function S.TipCollect(kind, ...)
-    local T = tipState()
+-- The providers of a kind in their order, sorted when one is added (S.TipProvider, or an older
+-- copy of the skin writing T.fns itself: the table tells), never on a show. Kept per copy, since
+-- each copy has its own S.TIP_ORDER.
+local tipSorted = setmetatable({}, { __mode = "k" })
+local function tipWatch(T, kind)
+    local fns = T.fns[kind]
+    if type(fns) ~= "table" then return nil end
+    if not getmetatable(fns) then
+        setmetatable(fns, { __newindex = function(t, k, v)
+            rawset(t, k, v)
+            T.gen = (tonumber(T.gen) or 0) + 1
+        end })
+    end
+    return fns
+end
+local function tipOrder(T, kind)
+    local fns = tipWatch(T, kind)
+    if not fns then return nil end
+    local mine = tipSorted[T]
+    if not mine then mine = {}; tipSorted[T] = mine end
+    local gen = tonumber(T.gen) or 0
+    local c = mine[kind]
+    if c and c.gen == gen and c.fns == fns then return c.keys end
     local keys = {}
-    for k in pairs(T.fns[kind] or {}) do keys[#keys + 1] = k end
+    for k in pairs(fns) do keys[#keys + 1] = k end
     local rank = {}
     for i, k in ipairs(S.TIP_ORDER) do rank[k] = i end
-    table.sort(keys, function(a, b)
-        local x, y = rank[a] or 99, rank[b] or 99
-        if x ~= y then return x < y end
-        return a < b
+    table.sort(keys, function(x, y)
+        local i, j = rank[x] or 99, rank[y] or 99
+        if i ~= j then return i < j end
+        return tostring(x) < tostring(y)
     end)
-    local all, tags = {}, {}
+    mine[kind] = { gen = gen, fns = fns, keys = keys }
+    return keys
+end
+-- Buffers for one show, emptied each time: a tooltip comes up many times a second over bags.
+local tipAll, tipTags = {}, {}
+function S.TipCollect(kind, ...)
+    local T = tipState()
+    local keys = tipOrder(T, kind)
+    local out = {}
+    if not keys then return out end
+    local fns = T.fns[kind]
+    local all, tags = tipAll, tipTags
+    for i = #all, 1, -1 do all[i] = nil end
+    for k in pairs(tags) do tags[k] = nil end
     for _, k in ipairs(keys) do
-        local ok, lines = pcall(T.fns[kind][k], ...)
-        if ok then
-            for _, l in ipairs(type(lines) == "table" and lines or {}) do
-                all[#all + 1] = l
-                if l.tag then tags[l.tag] = true end
+        local fn = fns[k]
+        if fn then
+            local ok, lines = pcall(fn, ...)
+            if ok then
+                if type(lines) == "table" then
+                    for _, l in ipairs(lines) do
+                        if type(l) == "table" then
+                            all[#all + 1] = l
+                            if l.tag then tags[l.tag] = true end
+                        end
+                    end
+                end
+            elseif geterrorhandler then
+                geterrorhandler()(lines)
             end
-        elseif geterrorhandler then
-            geterrorhandler()(lines)
         end
     end
-    local out = {}
     for _, g in ipairs(S.TIP_GROUPS) do
         for _, l in ipairs(all) do
             if (l.group or "note") == g and not (l.unless and tags[l.unless]) then out[#out + 1] = l end
         end
     end
+    for i = #all, 1, -1 do all[i] = nil end
     return out
 end
 
@@ -4000,7 +4110,9 @@ end
 function S.TipProvider(kind, key, fn)
     local T = tipState()
     T.fns[kind] = T.fns[kind] or {}
+    tipWatch(T, kind)
     T.fns[kind][key] = fn
+    T.gen = (tonumber(T.gen) or 0) + 1
     -- The newest copy of the skin draws for every module.
     if (T.v or 0) < TIP_V then T.v, T.run = TIP_V, tipRun end
     tipHook(T)
@@ -4538,8 +4650,8 @@ function S.AloneAngle(used, ring)
         local a = (200 - i * step) % 360
         local free = true
         for _, u in ipairs(used) do
-            if (u.ring or 1) == ring then
-                local d = math.abs(a - u.angle) % 360
+            if type(u) == "table" and tonumber(u.angle) and (tonumber(u.ring) or 1) == ring then
+                local d = math.abs(a - tonumber(u.angle)) % 360
                 if math.min(d, 360 - d) < step - 0.5 then free = false end
             end
         end
@@ -4551,8 +4663,8 @@ end
 
 function S.AloneButton(info)
     if not info or type(info.open) ~= "function" or not rawget(_G, "Minimap") then return nil end
-    GulliHUD = GulliHUD or {}
-    GulliHUD.alone = GulliHUD.alone or {}
+    local H = hudState()
+    if type(H.alone) ~= "table" then H.alone = {} end
     local db = aloneDB() or {}
     local used = {}
     for _, u in pairs(GulliHUD.alone) do used[#used + 1] = u end

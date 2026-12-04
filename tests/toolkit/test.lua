@@ -3466,5 +3466,175 @@ test("the fake clients refuse a change to a secure frame, its anchor or its pare
     InCombatLockdown = nil
 end)
 
+-- Skin copies (audit B1, B8, C3) ---------------------------------------------------------------
+
+local SKIN_TEXT = io.open("Gulli-Toolkit/Skin.lua"):read("*a")
+local SKIN_V = tonumber(SKIN_TEXT:match("\nlocal SKIN_V = (%d+)"))
+-- Loads Skin.lua as the copy of `folder`; `v` stands in for its version (an older or newer copy).
+local function loadSkin(folder, v)
+    local text = SKIN_TEXT
+    if v then text = text:gsub("\nlocal SKIN_V = %d+", "\nlocal SKIN_V = " .. v, 1) end
+    local ns = {}
+    assert(loadstring(text, "@" .. folder .. "/Skin.lua"))(folder, ns)
+    return ns.Skin
+end
+
+test("the skin has a stamped version", function()
+    assert(SKIN_V and SKIN_V > 202612000000, "sync.sh stamped the version")
+    Fake({})
+    eq(loadSkin("Gulli-A").VERSION, SKIN_V)
+end)
+
+test("a loaded skin leaves no frame ticking: lines snap on scale changes, not on a timer", function()
+    Fake({})
+    GulliHUD = nil
+    local before = #W.frames
+    loadSkin("Gulli-A")
+    loadSkin("Gulli-B")
+    for i = before + 1, #W.frames do
+        eq(rawget(W.frames[i], "_OnUpdate"), nil, "frame " .. i .. " has no OnUpdate")
+    end
+end)
+
+test("copies of one skin version share Media, fonts and one font watcher", function()
+    Fake({})
+    GulliHUD = nil
+    local a = loadSkin("Gulli-A")
+    local b = loadSkin("Gulli-B")
+    assert(b.DOT_MARK:find("AddOns\\Gulli-A\\Media", 1, true), "the second copy takes the first one's Media")
+    eq(b.FontFile("body", "roman"), a.FontFile("body", "roman"), "and its font files")
+    assert(a.FontFile("body", "roman"):find("Gulli-A", 1, true))
+    local la = a.FontState()
+    local lb = b.FontState()
+    eq(la, lb, "one font state for both")
+    eq(#GulliHUD.fontWatch[SKIN_V].redress, 2, "the one watcher tells both copies")
+    -- another version keeps its own folder and state
+    local c = loadSkin("Gulli-C", SKIN_V - 1)
+    assert(c.DOT_MARK:find("AddOns\\Gulli-C\\Media", 1, true), "an older copy keeps its own Media")
+    assert(c.FontState() ~= la, "and its own font state")
+end)
+
+test("a refused font file is asked again by one watcher for every copy", function()
+    Fake({})
+    GulliHUD = nil
+    local ok = false
+    local oldCF = CreateFrame
+    local timers = {}
+    C_Timer = C_Timer or {}
+    local oldAfter = C_Timer.After
+    C_Timer.After = function(_, fn) timers[#timers + 1] = fn end
+    CreateFrame = function(...)
+        local f = oldCF(...)
+        rawset(f, "CreateFontString", function()
+            local fs = stubText()
+            fs.SetFont = function(_, file) if file:find("FiraSans") then return ok end return true end
+            return fs
+        end)
+        return f
+    end
+    local a = loadSkin("Gulli-A")
+    local b = loadSkin("Gulli-B")
+    eq(a.CanLoadFont(a.FontFile("body", "roman"):gsub("FRIZQT__", "x")), true)
+    local file = "Interface\\AddOns\\Gulli-A\\Media\\Fonts\\FiraSans-Medium.ttf"
+    eq(a.CanLoadFont(file), false, "refused at first")
+    eq(b.CanLoadFont(file), false, "the other copy knows it waits")
+    eq(#timers, 1, "one watcher, not one per copy")
+    ok = true
+    timers[1]()
+    eq(a.CanLoadFont(file), true, "taken once the client reads it")
+    eq(b.CanLoadFont(file), true)
+    CreateFrame, C_Timer.After = oldCF, oldAfter
+end)
+
+test("a scale change snaps the lines of every copy's boxes, hidden ones too, and only when it changed", function()
+    Fake({})
+    GulliHUD = nil
+    local a = loadSkin("Gulli-A")
+    local b = loadSkin("Gulli-B")
+    local oldPU = PixelUtil
+    PixelUtil = { GetNearestPixelSize = function(u, k) return 1 / k end }
+    local scale = 1
+    local function box(S)
+        local f = { GetEffectiveScale = function() return scale end, IsVisible = function() return false end }
+        function f:CreateTexture()
+            local t = {}
+            for _, m in ipairs({ "SetTexture", "SetVertexColor", "SetPoint", "SetAllPoints", "SetTexCoord", "SetColorTexture" }) do t[m] = function() end end
+            function t:SetWidth(v) self.w = v end; function t:SetHeight(v) self.h = v end
+            function t:SetSize(x, y) self.w, self.h = x, y end
+            return t
+        end
+        S.Box(f)
+        return f
+    end
+    local fa, fb = box(a), box(b)
+    scale = 2
+    local w = { GetScale = function(self) return self.k or 1 end, SetScale = function(self, k) self.k = k end }
+    a.ApplyScale(w, 2)
+    for _, f in ipairs({ fa, fb }) do
+        local h = f.hair[1]
+        eq(h[2] == "v" and h[1].w or h[1].h, 0.5, "one pixel at the new scale, hidden and of the other copy too")
+    end
+    scale = 3
+    a.ApplyScale(w, 2)
+    local h = fa.hair[1]
+    eq(h[2] == "v" and h[1].w or h[1].h, 0.5, "the same scale snaps nothing")
+    PixelUtil = oldPU
+end)
+
+test("the newest skin lays out the notices; entries of any copy are read with care", function()
+    Fake({})
+    GulliHUD = nil
+    loadSkin("Gulli-New", SKIN_V + 1)
+    local newest = GulliHUD.restack
+    local old = loadSkin("Gulli-Old", SKIN_V)
+    eq(GulliHUD.restack, newest, "an older copy loaded later leaves the layout to the newest")
+    eq(GulliHUD.restackV, SKIN_V + 1)
+    GulliHUD.toasts[#GulliHUD.toasts + 1] = "junk"
+    GulliHUD.toastAt = 5
+    old.RestackToasts()
+    eq(#GulliHUD.toasts, 0, "a stray entry is dropped, not an error")
+    -- movers and minimap places of other copies
+    GulliHUD.movers = { "junk", { selected = true } }
+    GulliHUD.touched = { [{}] = "x" }
+    old.SelectMover(nil)
+    old.MoversRestore()
+    local angle = old.AloneAngle({ "junk", { angle = "x" }, { angle = 200 } }, 1)
+    assert(angle ~= 200, "a place of another copy still counts, a broken one is skipped")
+end)
+
+test("the tooltip block sorts its providers when one comes, not on each show", function()
+    Fake({})
+    GulliHUD = nil
+    local S = loadSkin("Gulli-A")
+    S.TipProvider("item", "Zeta", function() return { { left = "z" } } end)
+    S.TipProvider("item", "Tooltip", function() return { { left = "t" } } end)
+    local sorts, oldSort = 0, table.sort
+    table.sort = function(...) sorts = sorts + 1; return oldSort(...) end
+    local first = S.TipCollect("item", 1)
+    for _ = 1, 200 do S.TipCollect("item", 1) end
+    eq(sorts, 1, "sorted once")
+    eq(first[1].left, "t"); eq(first[2].left, "z")
+    -- an older copy of the skin writes the table itself
+    GulliHUD.tip.fns.item.Attune = function() return { { left = "a" } } end
+    local again = S.TipCollect("item", 1)
+    table.sort = oldSort
+    eq(sorts, 2, "a provider added by an older copy sorts again")
+    eq(#again, 3); eq(again[2].left, "a", "Attune by S.TIP_ORDER, before modules it does not name")
+    -- what the block itself leaves, beside the providers' own lines (it was about 0.9 KB a show)
+    local function garbage(fn)
+        collectgarbage("collect")
+        local was = collectgarbage("count")
+        collectgarbage("stop")
+        for _ = 1, 1000 do fn() end
+        local grew = collectgarbage("count") - was
+        collectgarbage("restart")
+        return grew
+    end
+    local fns = GulliHUD.tip.fns.item
+    local own = garbage(function() fns.Zeta(); fns.Tooltip(); fns.Attune() end)
+    local all = garbage(function() S.TipCollect("item", 1) end)
+    assert(all - own < 250, "1000 shows leave little garbage of the block's own, got " .. (all - own) .. " KB")
+end)
+
 io.write(string.format("%d/%d passed\n", count - failed, count))
 os.exit(failed == 0 and 0 or 1)
