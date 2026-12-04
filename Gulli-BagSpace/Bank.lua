@@ -44,12 +44,10 @@ end
 
 -- What Gulli Restock keeps in the bags (its list for this character), item id -> true.
 local function restocked()
-    local out = {}
-    local list = GulliRestockCharDB and GulliRestockCharDB.list
-    if type(list) == "table" then
-        for key in pairs(list) do if type(key) == "number" then out[key] = true end end
-    end
-    return out
+    local api = GulliRestock and GulliRestock.ListIds
+    local ok, ids = false, nil
+    if type(api) == "function" then ok, ids = pcall(api) end
+    return ok and type(ids) == "table" and ids or {}
 end
 
 local function cannotWear(it)

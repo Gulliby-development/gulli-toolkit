@@ -165,7 +165,7 @@ function Fake(spec)
         return c[1] + (bank and c[2] or 0)
     end
     GulliTooltipDB = spec.db
-    GulliChoresDB, GulliCraftProfitCharDB, Auctionator, IsShiftKeyDown, GulliDungeonJournal = nil, nil, nil, nil, nil
+    GulliChoresDB, GulliCraftProfit, Auctionator, IsShiftKeyDown, GulliDungeonJournal = nil, nil, nil, nil, nil
     return W
 end
 

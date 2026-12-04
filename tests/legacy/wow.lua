@@ -196,6 +196,7 @@ function Fake(spec)
     LegacySystemFrame = nil
     GulliLegacyDB = spec.db
     GulliXPCharDB = spec.xpdb
+    dofile("tests/fakeapis.lua").XP(spec.xpdb)
     return W
 end
 

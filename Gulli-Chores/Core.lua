@@ -135,9 +135,13 @@ local function professions()
         end
         if #out > 0 then return out end
     end
-    local db = GulliCraftProfitCharDB
-    for name, p in pairs(type(db) == "table" and type(db.profs) == "table" and db.profs or {}) do
-        if type(p) == "table" and p.skill then out[#out + 1] = { name = name, icon = p.icon, skill = p.skill, cap = p.cap or 0 } end
+    local api = GulliCraftProfit and GulliCraftProfit.Professions
+    local ok, list = false, nil
+    if type(api) == "function" then ok, list = pcall(api) end
+    for _, p in ipairs(ok and type(list) == "table" and list or {}) do
+        if type(p) == "table" and type(p.name) == "string" and p.skill then
+            out[#out + 1] = { name = p.name, icon = p.icon, skill = p.skill, cap = p.cap or 0 }
+        end
     end
     table.sort(out, function(a, b) return a.name < b.name end)
     return out
@@ -327,12 +331,12 @@ function ns.MoveFirstName() ns.MergeRealmless() end
 -- The learned recipes with a cooldown that Gulli Craft Profit saw: recipe spell -> { name, prof, cd, ready }.
 local function craftProfitCooldowns()
     local out = {}
-    local db = GulliCraftProfitCharDB
-    for prof, p in pairs(type(db) == "table" and type(db.profs) == "table" and db.profs or {}) do
-        for rid, r in pairs(type(p) == "table" and type(p.recipes) == "table" and p.recipes or {}) do
-            if type(rid) == "number" and type(r) == "table" and r.learned then
-                out[rid] = { name = r.name, prof = prof, cd = tonumber(r.cd), ready = tonumber(r.cdReady) }
-            end
+    local api = GulliCraftProfit and GulliCraftProfit.Learned
+    local ok, learned = false, nil
+    if type(api) == "function" then ok, learned = pcall(api) end
+    for rid, r in pairs(ok and type(learned) == "table" and learned or {}) do
+        if type(rid) == "number" and type(r) == "table" then
+            out[rid] = { name = r.name, prof = r.prof, cd = tonumber(r.cd), ready = tonumber(r.ready) }
         end
     end
     return out

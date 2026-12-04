@@ -1,3 +1,4 @@
+local FakeApi = dofile("tests/fakeapis.lua")
 -- Run from the repository root: lua5.1 tests/loot/test.lua
 local W = dofile("tests/loot/wow.lua")
 local test, eq = W.test, W.eq
@@ -540,10 +541,10 @@ test("a feed line names the quest, the count in the bags, better gear and a farm
     C_PlayerInfo = nil
     f = facts(1)
     eq(f.notes[1].key, "junk")
-    GulliFarmTrackCharDB = { targets = { { kind = "item", id = 2, goal = 60 } }, s = { items = { [2] = 43 } } }
+    FakeApi.FarmTrack({ targets = { { kind = "item", id = 2, goal = 60 } }, s = { items = { [2] = 43 } } })
     f = facts(2, 3)
     eq(f.notes[1].key, "goal"); assert(f.notes[1].text:find("43/60", 1, true))
-    GulliFarmTrackCharDB = nil
+    FakeApi.FarmTrack(nil)
     -- secret quest text is left alone
     issecretvalue = function(v) return type(v) == "string" and v:find("Hatchlings") ~= nil end
     eq(facts(4).notes[1].key, "questitem")

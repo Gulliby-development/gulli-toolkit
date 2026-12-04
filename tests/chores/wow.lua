@@ -263,7 +263,7 @@ function Fake(spec)
     }
     W.sounds = 0
     PlaySound = function() W.sounds = W.sounds + 1 end
-    GulliCraftProfitCharDB, GulliToolkit = nil, nil
+    GulliCraftProfit, GulliToolkit = nil, nil
     GulliChoresDB = spec.db
     return W
 end

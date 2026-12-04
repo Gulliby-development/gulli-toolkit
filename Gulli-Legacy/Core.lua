@@ -330,8 +330,10 @@ end
 
 -- The pace from the XP module when its session is long enough: XP per hour, or nil.
 function ns.MeasuredRate()
-    local s = GulliXPCharDB and GulliXPCharDB.s
-    if type(s) == "table" and (tonumber(s.active) or 0) >= ns.SAMPLE and (tonumber(s.gained) or 0) > 0 then
+    local api = GulliXP and GulliXP.Session
+    local ok, s = false, nil
+    if type(api) == "function" then ok, s = pcall(api) end
+    if ok and type(s) == "table" and (tonumber(s.active) or 0) >= ns.SAMPLE and (tonumber(s.gained) or 0) > 0 then
         return s.gained * 3600 / s.active
     end
 end
