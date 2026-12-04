@@ -1429,7 +1429,11 @@ test("the tier 0.5 set: hidden while levelling, its own folded list at the top l
         local ns = Load()
         ns.Set("mainOnly", mainOnly)
         local setOf = ns.SetSet("STRATU")
-        assert(setOf[8937], "Just Compensation is in the set chain")
+        assert(setOf[84170], "Just Compensation is in the set chain")
+        -- WoW Forever's own hand-ins: the chain takes the quest before of its own class and side.
+        eq(ns.Data.chain[84170][1], 84154, "the warrior's An Earnest Proposition starts it")
+        eq(ns.Data.chain[84178][2], 8923, "the Horde chain goes through Mokvar's A Supernatural Device")
+        assert(not ns.Data.quest[8937], "the Era quest WoW Forever replaced is gone")
         local q = ns.Quests("STRATU", 59)
         for id in pairs(ids(q)) do assert(not setOf[id], "no set quest while levelling: " .. id) end
         eq(#q.set.take + #q.set.later + #q.set.log, 0, "no set list below the top level")
@@ -1511,12 +1515,12 @@ test("Lead me at the top level: the set quests in the log, the ones to take once
             for _, m in ipairs(x.members or {}) do if m == id then return true end end
         end
     end
-    Fake({ level = 59, raceID = 1, faction = "Alliance", classID = 1, className = "WARRIOR" })
+    Fake({ level = 59, raceID = 3, faction = "Alliance", classID = 3, className = "HUNTER" })
     local ns = Load()
     local g = ns.GuideQuests("STRATU", 59)
     eq(#g.take, #ns.Quests("STRATU", 59).take, "nothing of the set while levelling")
     -- At 60, never started: the guide leaves the set's quests to take alone.
-    Fake({ level = 60, raceID = 1, faction = "Alliance", classID = 1, className = "WARRIOR" })
+    Fake({ level = 60, raceID = 3, faction = "Alliance", classID = 3, className = "HUNTER" })
     ns = Load()
     local q = ns.Quests("STRATU", 60)
     assert(#q.set.take > 0, "set quests to take at 60")
@@ -1533,7 +1537,7 @@ test("Lead me at the top level: the set quests in the log, the ones to take once
     assert(found and total > 0, "the tracker has the set quest")
     ns.showSet = nil
     -- A set quest in the log: the guide follows the set, also with its list folded.
-    Fake({ level = 60, raceID = 1, faction = "Alliance", classID = 1, className = "WARRIOR",
+    Fake({ level = 60, raceID = 3, faction = "Alliance", classID = 3, className = "HUNTER",
            active = { [first] = true } })
     ns = Load()
     q = ns.Quests("STRATU", 60)
