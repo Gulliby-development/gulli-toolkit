@@ -157,7 +157,7 @@ ns.Header = header
 -- joins the surname on such a client and leaves the name alone elsewhere.
 local function me()
     local first = UnitName("player")
-    local function readable(v) return type(v) == "string" and not (issecretvalue and issecretvalue(v)) and v ~= "" end
+    local function readable(v) return type(v) == "string" and not ns.Game.Secret(v) and v ~= "" end
     if NameUtil and NameUtil.GetUnmodifiedUnitFullName then
         local ok, full = pcall(NameUtil.GetUnmodifiedUnitFullName, "player")
         if ok and readable(full) and (not readable(first) or full ~= first) then return full end

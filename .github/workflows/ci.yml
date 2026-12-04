@@ -75,6 +75,9 @@ jobs:
           done
           exit $rc
 
+      - name: No module keeps its own copy of a game layer helper
+        run: python3 tools/ci/game_layer.py
+
       - name: On/off settings are switches, not Yes/No buttons
         run: |
           if grep -nE '\{ *(true, *false|false, *true) *\}|L\.(YES|NO)\b' Gulli-*/UI.lua; then

@@ -97,7 +97,7 @@ ns.QUALITY_ICON = { [3] = TI .. "INV_Misc_Gem_Sapphire_02", [4] = TI .. "INV_Mis
 local CI = C_Item or {}
 local MAP = C_Map or {}
 
-local function readable(v) return not (issecretvalue and issecretvalue(v)) end
+local function readable(v) return not ns.Game.Secret(v) end
 
 local function spellName(id)
     local name
