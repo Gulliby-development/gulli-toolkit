@@ -8,6 +8,11 @@ local function stub()
         if k == "GetCenter" then return function() return 200, 150 end end
         if k == "GetStringWidth" or k == "GetValue" then return function() return 0 end end
         if k == "IsShown" then return function() return rawget(t, "_shown") == true end end
+        if k == "IsVisible" then return function() return rawget(t, "_shown") == true and rawget(t, "_under") ~= false end end
+        if k == "GetParent" then return function() return rawget(t, "_parent") end end
+        if k == "SetAttribute" then return function(_, n, v) rawset(t, "_a_" .. n, v) end end
+        if k == "GetAttribute" then return function(_, n) return rawget(t, "_a_" .. n) end end
+        if k == "SetPoint" then return function(_, ...) rawset(t, "_point", { ... }) end end
         if k == "Show" then return function() rawset(t, "_shown", true) end end
         if k == "Hide" then return function() rawset(t, "_shown", false) end end
         if k == "SetShown" then return function(_, v) rawset(t, "_shown", v and true or false) end end

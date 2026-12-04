@@ -14,9 +14,18 @@ local strip, fillBtn
 local inCombat = ns.Game.InCombat
 
 -- ---------- are the bags open ----------
+-- A bag addon replaces the game's bag windows, each in its own way, and we know none by name:
+-- its window is found by what every bag window has, item buttons of the worn bags that show
+-- on the screen (found once, then only asked whether it shows). A game bag window counts only
+-- while it is really on the screen: a bag addon may keep the game's windows "shown" under a
+-- hidden parent or without alpha.
 
-local sawGame = false -- the game's own bag windows showed at least once
-local guess = false   -- with a bag addon: what the game's open and close calls say
+local sawGame = false  -- one of the game's own bag windows was on the screen at least once
+local guess = false    -- no window known: what the game's open and close calls say
+local addonBag         -- a bag addon's window
+local look = false     -- the bags may have opened: worth a search for the addon's window
+local sawPhantom, dismissed = false, false
+local hookedWin = {}
 
 local function gameBags()
     local list = {}
@@ -28,32 +37,134 @@ local function gameBags()
     return list
 end
 
--- The game's bag window that shows, the highest on the screen; nil when none shows.
+local function num(v) return type(v) == "number" and v or nil end
+local function px(f, v) -- a frame's own length in screen pixels
+    local sc = f.GetEffectiveScale and num(f:GetEffectiveScale()) or 1
+    return num(v) and v * sc or nil
+end
+
+-- Whether a frame is really on the screen: visible with its parents, not transparent, not moved away.
+local function onScreen(f)
+    if type(f) ~= "table" or not f.IsVisible then return false end
+    if f.IsForbidden and f:IsForbidden() == true then return false end
+    if f:IsVisible() ~= true then return false end
+    local a = f.GetEffectiveAlpha and num(f:GetEffectiveAlpha())
+    if a and a <= 0.05 then return false end
+    local l, r = px(f, f.GetLeft and f:GetLeft()), px(f, f.GetRight and f:GetRight())
+    local t, b = px(f, f.GetTop and f:GetTop()), px(f, f.GetBottom and f:GetBottom())
+    local sw, sh = px(UIParent, UIParent:GetWidth()), px(UIParent, UIParent:GetHeight())
+    if l and r and t and b and sw and sh and (r <= 0 or l >= sw or t <= 0 or b >= sh) then return false end
+    return true
+end
+
+-- An item button of a worn bag that shows.
+local function bagButton(f)
+    if type(f) ~= "table" then return false end
+    if f.IsForbidden and f:IsForbidden() == true then return false end
+    local get = f.GetBagID
+    if type(get) ~= "function" then return false end
+    if not (f.IsObjectType and f:IsObjectType("Button") == true) then return false end
+    local ok, bag = pcall(get, f)
+    if not (ok and type(bag) == "number" and bag >= 0 and bag <= S.LastBag()) then return false end
+    return onScreen(f)
+end
+
+-- The window a bag button stands in: its highest parent that is not as wide as the screen.
+local function windowOf(button)
+    local sw = px(UIParent, UIParent:GetWidth())
+    local f, win = button, nil
+    for _ = 1, 20 do
+        local p = f.GetParent and f:GetParent()
+        if type(p) ~= "table" or p == UIParent or p == WorldFrame then break end
+        if p.IsForbidden and p:IsForbidden() == true then break end
+        local w = px(p, p.GetWidth and p:GetWidth())
+        if sw and w and w > sw * 0.8 then break end
+        f, win = p, p
+    end
+    return win
+end
+
+local refreshSoon
+
+-- Looks once over the frames for a bag addon's window. A walk over every frame: only after a
+-- sign that the bags opened, and no more once the window is known.
+local function findAddonBag()
+    if addonBag or type(EnumerateFrames) ~= "function" then return addonBag end
+    local f = EnumerateFrames()
+    local guard = 0
+    while f and guard < 200000 do
+        guard = guard + 1
+        if bagButton(f) then
+            local win = windowOf(f)
+            local game = false
+            for _, g in ipairs(gameBags()) do if g == win then game = true end end
+            if win and not game then addonBag = win break end
+        end
+        f = EnumerateFrames(f)
+    end
+    if addonBag and not hookedWin[addonBag] and addonBag.HookScript then
+        hookedWin[addonBag] = true
+        pcall(addonBag.HookScript, addonBag, "OnShow", function() refreshSoon() end)
+        pcall(addonBag.HookScript, addonBag, "OnHide", function() refreshSoon() end)
+    end
+    return addonBag
+end
+
+-- A game bag window that is shown but not on the screen: a bag addon keeps it so while its
+-- own window is open.
+local function phantom()
+    for _, f in ipairs(gameBags()) do
+        if f.IsShown and f:IsShown() == true and not onScreen(f) then return true end
+    end
+    return false
+end
+
+-- The bag window on the screen the strip stands over: the game's highest one, else a bag
+-- addon's; nil when none shows. The second value is true for a bag addon's.
 function ns.BagFrame()
     local best, top
     for _, f in ipairs(gameBags()) do
-        if f.IsShown and f:IsShown() then
-            local t = f.GetTop and tonumber((f:GetTop())) or 0
-            if not best or (t or 0) > top then best, top = f, t or 0 end
+        if onScreen(f) then
+            sawGame = true
+            local t = px(f, f.GetTop and f:GetTop()) or 0
+            if not best or t > top then best, top = f, t end
         end
     end
-    return best
+    if best then return best, false end
+    if look and not addonBag and ns.db and ns.db.strip and not ns.paused then
+        look = false
+        findAddonBag()
+    end
+    if addonBag and onScreen(addonBag) then return addonBag, true end
+    return nil
 end
 
--- Whether the bags show. A bag addon that replaces the game's windows is followed by the
--- game's open and close calls alone, so the strip then has a cross of its own.
+-- Whether the bags show. With a bag addon whose window we could not find, the game's windows
+-- kept out of sight and the game's open and close calls tell, and the strip has a cross.
 function ns.BagsOpen()
-    if ns.BagFrame() then return true end
-    if sawGame then return false end
+    if ns.BagFrame() then dismissed = false return true end
+    if addonBag or sawGame then return false end
+    if phantom() then sawPhantom = true return not dismissed end
+    dismissed = false
+    if sawPhantom then guess = false return false end
     return guess
 end
 
 local soon = false
-local function refreshSoon()
+function refreshSoon()
     if soon then return end
     soon = true
     local run = function() soon = false; ns.RefreshStrip() end
     if C_Timer and C_Timer.After then C_Timer.After(0, run) else run() end
+end
+
+-- A sign that the bags opened or closed. A bag addon may show its window a moment later.
+local function sign()
+    look = true
+    refreshSoon()
+    if not addonBag and C_Timer and C_Timer.After then
+        C_Timer.After(0.3, function() look = true; ns.RefreshStrip() end)
+    end
 end
 
 local hooked = false
@@ -62,21 +173,24 @@ function ns.HookBags()
     hooked = true
     for _, f in ipairs(gameBags()) do
         if f.HookScript then
-            f:HookScript("OnShow", function() sawGame = true; refreshSoon() end)
-            f:HookScript("OnHide", function() refreshSoon() end)
+            f:HookScript("OnShow", sign)
+            f:HookScript("OnHide", sign)
         end
     end
     if type(hooksecurefunc) ~= "function" then return end
-    local function follow(name, to)
+    local function follow(name, to, keep)
         if type(_G[name]) ~= "function" then return end
         hooksecurefunc(name, function()
-            if to == nil then guess = not guess else guess = to end
-            refreshSoon()
+            if not keep then
+                if to == nil then guess = not guess else guess = to end
+            end
+            sign()
         end)
     end
     follow("OpenAllBags", true); follow("OpenBackpack", true)
     follow("CloseAllBags", false); follow("CloseBackpack", false); follow("CloseAllWindows", false)
     follow("ToggleAllBags"); follow("ToggleBackpack")
+    follow("ToggleBag", nil, true); follow("OpenBag", nil, true); follow("CloseBag", nil, true)
 end
 
 -- ---------- the frame ----------
@@ -87,7 +201,12 @@ function ns.PlaceStrip()
     local p = ns.db and ns.db.stripPoint
     local bag = ns.BagFrame()
     if type(p) == "table" then strip:SetPoint(p[1], UIParent, p[2], p[3], p[4])
-    elseif bag and not ns.moving then strip:SetPoint("BOTTOMRIGHT", bag, "TOPRIGHT", 0, 6)
+    elseif bag and not ns.moving then
+        -- over the bag window; under it when the window reaches the top of the screen
+        local top, sh = px(bag, bag.GetTop and bag:GetTop()), px(UIParent, UIParent:GetHeight())
+        local need = px(strip, STRIP_H + 6) or 0
+        if top and sh and top + need > sh then strip:SetPoint("TOPRIGHT", bag, "BOTTOMRIGHT", 0, -6)
+        else strip:SetPoint("BOTTOMRIGHT", bag, "TOPRIGHT", 0, 6) end
     else strip:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -60, 500) end
 end
 
@@ -122,7 +241,7 @@ local function build()
     strip.close = S.Button(strip, 28, 28)
     strip.close:SetPoint("RIGHT", -8, 0)
     strip.close:SetText("x")
-    strip.close:SetScript("OnClick", function() guess = false; ns.RefreshStrip() end)
+    strip.close:SetScript("OnClick", function() guess = false; dismissed = true; ns.RefreshStrip() end)
     strip.title = S.Text(strip, 13, S.GOLD, nil, "bold")
     strip.title:SetPoint("TOPLEFT", strip.icon, "TOPRIGHT", 9, 1)
     strip.title:SetText(L.STRIP_TITLE)
@@ -141,6 +260,19 @@ local function build()
     end)
     strip:RegisterEvent("PLAYER_REGEN_DISABLED")
     strip:RegisterEvent("PLAYER_REGEN_ENABLED")
+    -- only while it shows: a bag window may close or move without a sign
+    local since, at = 0, nil
+    strip:SetScript("OnUpdate", function(self, dt)
+        since = since + (tonumber(dt) or 0)
+        if since < 0.3 then return end
+        since = 0
+        if ns.moving then return end
+        if not ns.BagsOpen() then ns.RefreshStrip() return end
+        local x, y = self:GetCenter()
+        local now = (tonumber(x) or 0) * 10000 + (tonumber(y) or 0)
+        if at and now ~= at then ns.RefreshStrip() end
+        at = now
+    end)
     strip:Hide()
 end
 
@@ -163,7 +295,7 @@ end
 
 -- Puts the secure button over the strip's button for the crate `id`, or takes it away (id nil).
 -- Only out of combat: in a fight it is hidden already and comes back after it.
-local function aim(id)
+local function aim(id, item, n)
     if inCombat() or ns.fighting then return end
     if not id then
         ns.aimed = nil
@@ -180,6 +312,11 @@ local function aim(id)
     fillBtn:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x, y)
     fillBtn:SetSize(over:GetWidth(), over:GetHeight())
     fillBtn:SetAttribute("item", "item:" .. id)
+    -- using a crate asks which item goes in: the game's secure click then uses this slot, and
+    -- only while the crate waits for an item (SpellCanTargetItem), so nothing else is ever used
+    local bag, slot = ns.StackOf(item, n)
+    fillBtn:SetAttribute("target-bag", bag)
+    fillBtn:SetAttribute("target-slot", slot)
     fillBtn.crate = id
     ns.aimed = id
     fillBtn:Show()
@@ -188,7 +325,7 @@ function ns.FillButton() return fillBtn end
 
 local function paint(v)
     local good = v.state == "done"
-    local addon = not ns.moving and not ns.BagFrame() -- a bag addon: the strip has its own cross
+    local addon = not ns.moving and not ns.BagFrame() -- no bag window found: the strip has its own cross
     strip.close:SetShown(addon and not good)
     strip.btn:SetShown(not good)
     strip.btn:ClearAllPoints()
@@ -235,7 +372,8 @@ function ns.RefreshStrip()
     if ns.fighting then return end -- the secure button hid itself; it comes back after the fight
     S.AfterCombat("CratesFill", function()
         local now = strip and strip.view
-        aim(now and now.state ~= "done" and not now.sample and now.next.crate or nil)
+        local go = now and now.state ~= "done" and not now.sample and now.next
+        aim(go and go.crate or nil, go and go.item, go and go.n)
     end)
     -- the "all filled" line goes by itself
     if v.state == "done" and C_Timer and C_Timer.After then
