@@ -30,6 +30,15 @@ ns.FIXED_ICON = {
     ALL_FOCUS = "Interface\\Icons\\Ability_Hunter_MarkedForDeath",
     ALL_ASSIST = "Interface\\Icons\\Ability_Hunter_Pathfinding",
     ALL_HEARTH = "Interface\\Icons\\INV_Misc_Rune_01",
+    HUN_PETATTACK = "Interface\\Icons\\Ability_GhoulFrenzy",
+    HUN_PETFOLLOW = "Interface\\Icons\\Ability_Tracking",
+    HUN_PETMOVE = "Interface\\Icons\\Ability_Hunter_Pet_Goto",
+}
+-- A macro that casts no spell gets this picture on the bar; the question mark would stay a "?".
+ns.BAR_ICON = {
+    ALL_NEXT = "Ability_Hunter_SniperShot", ALL_FOCUS = "Ability_Hunter_MarkedForDeath",
+    ALL_ASSIST = "Ability_Hunter_Pathfinding", HUN_PETATTACK = "Ability_GhoulFrenzy",
+    HUN_PETFOLLOW = "Ability_Tracking", HUN_PETMOVE = "Ability_Hunter_Pet_Goto", HUN_GROWL = "Ability_Physical_Taunt",
 }
 -- The macros that use one worn item: the window shows that item's own icon while one is worn.
 ns.SLOT_OF = { ALL_TRINKET1 = 13, ALL_TRINKET2 = 14 }
@@ -397,6 +406,22 @@ local LINE_TOKENS = {
     ["{CF}"] = { "cancel", "/cancelform" },
 }
 
+-- A clause holds always when it has no group, or only an empty one or one on yourself.
+local function hasCondition(groups)
+    for _, g in ipairs(groups) do
+        if g == "[]" or g == "[@player]" then return false end
+    end
+    return #groups > 0
+end
+
+-- The macro's main spell when the line casts it, else the line's first spell.
+local function tipName(def, names)
+    local m = ns.Main(def)
+    local main = type(m) == "number" and ns.SpellName(m)
+    for _, n in ipairs(names) do if n == main then return n end end
+    return names[1]
+end
+
 -- Which options a template has.
 function ns.Applies(def)
     local t = def.text
@@ -421,6 +446,9 @@ function ns.Build(def, opt, mod, pick)
     local order = ns.ModOrder(mod)
     local chanName = def.chan and opt("chan") and ns.Known(def.chan) and ns.SpellName(def.chan)
     local lines, parts, seen = {}, { rows = {} }, {}
+    -- the spell #showtooltip names: only when the first /cast has a condition on every spell,
+    -- since the game shows a "?" while none of them holds (no target)
+    local tip
     local function part(p, row)
         if p and p ~= "" and not seen[p] then
             seen[p] = true
@@ -449,11 +477,13 @@ function ns.Build(def, opt, mod, pick)
             end)
             local cmd, rest = line:match("^(/%a+)%s*(.*)$")
             if cmd == "/cast" or cmd == "/use" then
-                local kept = {}
+                local kept, names, always = {}, {}, false
                 for clause in (rest .. ";"):gmatch("([^;]*);") do
                     local groups, arg = splitClause(clause)
                     local text = resolve(arg, def, pick)
                     if text and text ~= "" then
+                        names[#names + 1] = (text:gsub("^!", ""))
+                        if not hasCondition(groups) then always = true end
                         if chanName and cmd == "/cast" then groups = addCondition(groups, "nochanneling:" .. chanName) end
                         kept[#kept + 1] = table.concat(groups) .. (#groups > 0 and " " or "") .. text
                         if cmd == "/cast" then
@@ -463,7 +493,10 @@ function ns.Build(def, opt, mod, pick)
                         end
                     end
                 end
-                if #kept > 0 then lines[#lines + 1] = cmd .. " " .. table.concat(kept, "; ") end
+                if #kept > 0 then
+                    lines[#lines + 1] = cmd .. " " .. table.concat(kept, "; ")
+                    if tip == nil and cmd == "/cast" then tip = not always and tipName(def, names) or false end
+                end
             elseif cmd == "/castsequence" then
                 local groups, arg = splitClause(rest)
                 local reset, list = arg:match("^(reset=%S+)%s+(.*)$")
@@ -487,7 +520,10 @@ function ns.Build(def, opt, mod, pick)
         end
     end
     if #lines == 0 then return nil, "empty" end
-    local body = "#showtooltip\n" .. table.concat(lines, "\n")
+    local text = table.concat(lines, "\n")
+    local body = "#showtooltip" .. (tip and (" " .. tip) or "") .. "\n" .. text
+    -- the name is a help, never worth losing a line for
+    if #body > ns.MAX_BODY then body = "#showtooltip\n" .. text end
     if #body > ns.MAX_BODY then return nil, "long", parts end
     return body, parts
 end
@@ -732,18 +768,20 @@ local function write(def)
             ns.cdb.made[key], ns.cdb.on[key] = nil, false
             return "gone"
         end
-        if edited or not body or body == made.body then return end
-        EditMacro(idx, made.name, nil, body)
-        made.body = body
+        local icon = ns.BAR_ICON[key]
+        if edited or not body or (body == made.body and made.icon == icon) then return end
+        EditMacro(idx, made.name, icon, body)
+        made.body, made.icon = body, icon
         return "edit"
     end
     if not body then return end
     if charMacros() >= ns.MaxChar() then return "full" end
     local name = uniqueName(ns.Label(def))
     if not name then return "full" end
-    local idx = CreateMacro(name, ns.ICON, body, true)
+    local icon = ns.BAR_ICON[key]
+    local idx = CreateMacro(name, icon or ns.ICON, body, true)
     if not idx then return "full" end
-    ns.cdb.made[key] = { name = name, body = body }
+    ns.cdb.made[key] = { name = name, body = body, icon = icon }
     return "new", name, idx
 end
 

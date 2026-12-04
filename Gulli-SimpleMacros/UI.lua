@@ -104,7 +104,7 @@ local function showTip(owner, info, anchor)
     local body = info.def and ns.CardOf(info).body or info.body
     if body then
         for line in body:gmatch("[^\n]+") do
-            if line ~= "#showtooltip" then GameTooltip:AddLine(line, S.MUTED[1], S.MUTED[2], S.MUTED[3], true) end
+            if not line:find("^#showtooltip") then GameTooltip:AddLine(line, S.MUTED[1], S.MUTED[2], S.MUTED[3], true) end
         end
     end
     local state = info.def and ns.StateOf(info) or nil

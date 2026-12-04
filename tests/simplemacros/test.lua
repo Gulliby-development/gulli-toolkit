@@ -90,18 +90,18 @@ end)
 W.test("mouseover and focus can be turned off", function()
     Fake({ class = "PRIEST", known = { 589, 15487 }, names = { [589] = "Pain", [15487] = "Silence" } })
     local ns = Load()
-    W.eq(ns.Build(ns.Def("PRI_PAIN"), opts({ mouse = false }), "shift"), "#showtooltip\n/cast [harm,nodead] Pain")
+    W.eq(ns.Build(ns.Def("PRI_PAIN"), opts({ mouse = false }), "shift"), "#showtooltip Pain\n/cast [harm,nodead] Pain")
     -- a focus macro: the focus, then the unit under the mouse, then the target; the key goes
     -- straight to the target
     W.eq(ns.Build(ns.Def("PRI_SILENCE"), on(ns), "ctrl"),
-        "#showtooltip\n/stopcasting\n/cast [mod:ctrl][@focus,harm,nodead][@mouseover,harm,nodead][harm,nodead] Silence")
+        "#showtooltip Silence\n/stopcasting\n/cast [mod:ctrl][@focus,harm,nodead][@mouseover,harm,nodead][harm,nodead] Silence")
     W.eq(ns.Build(ns.Def("PRI_SILENCE"), opts({ mouse = false }), "ctrl"),
-        "#showtooltip\n/stopcasting\n/cast [mod:ctrl][@focus,harm,nodead][harm,nodead] Silence")
+        "#showtooltip Silence\n/stopcasting\n/cast [mod:ctrl][@focus,harm,nodead][harm,nodead] Silence")
     -- who never uses the focus: only the mouseover, and no key
     W.eq(ns.Build(ns.Def("PRI_SILENCE"), opts({ focus = false }), "ctrl"),
-        "#showtooltip\n/stopcasting\n/cast [@mouseover,harm,nodead][harm,nodead] Silence")
+        "#showtooltip Silence\n/stopcasting\n/cast [@mouseover,harm,nodead][harm,nodead] Silence")
     W.eq(ns.Build(ns.Def("PRI_SILENCE"), opts({ focus = false, mouse = false }), "ctrl"),
-        "#showtooltip\n/stopcasting\n/cast [harm,nodead] Silence")
+        "#showtooltip Silence\n/stopcasting\n/cast [harm,nodead] Silence")
 end)
 
 W.test("a macro follows the general key and targets until it has its own", function()
@@ -219,16 +219,16 @@ W.test("the hunter's one button: a shot from afar, a strike up close", function(
            names = { [2973] = "Raptor Strike", [75] = "Auto Shot", [1495] = "Mongoose Bite" } })
     local ns = Load()
     local def = ns.Def("HUN_HYBRID")
-    W.eq(ns.Build(def, on(ns), "shift"), "#showtooltip\n/targetenemy [noharm][dead]\n"
+    W.eq(ns.Build(def, on(ns), "shift"), "#showtooltip Raptor Strike\n/targetenemy [noharm][dead]\n/petattack [harm,nodead]\n"
         .. "/cast [@mouseover,harm,nodead][harm,nodead] Raptor Strike\n/cast !Auto Shot\n/startattack [harm,nodead]")
     W.known[1495] = true
     local body = ns.Build(def, opts({ mouse = false, attack = false }), "shift")
-    W.eq(body, "#showtooltip\n/targetenemy [noharm][dead]\n/cast [harm,nodead] Raptor Strike\n"
+    W.eq(body, "#showtooltip Raptor Strike\n/targetenemy [noharm][dead]\n/petattack [harm,nodead]\n/cast [harm,nodead] Raptor Strike\n"
         .. "/cast Mongoose Bite\n/cast !Auto Shot")
     local info = ns.Info(def)
     W.eq(info.label, ns.L.T_HYBRID, "its title")
     local own = table.concat(ns.OptionsOf(info), ",")
-    W.eq(own, "attack", "its own option")
+    W.eq(own, "attack,pet", "its own options")
     W.eq(ns.SharedOf(info)[1].key, "mouse", "and the mouseover")
 end)
 
@@ -247,7 +247,7 @@ W.test("do not clip the channel adds nochanneling to every cast", function()
     W.eq(ns.Build(ns.Def("PRI_BLASTFLAY"), on(ns), "shift"),
         "#showtooltip\n/cast [nochanneling:Mind Flay] Mind Blast\n/cast [nochanneling:Mind Flay] Mind Flay")
     W.eq(ns.Build(ns.Def("PRI_FLAY"), on(ns), "shift"),
-        "#showtooltip\n/cast [@mouseover,harm,nodead,nochanneling:Mind Flay][harm,nodead,nochanneling:Mind Flay] Mind Flay")
+        "#showtooltip Mind Flay\n/cast [@mouseover,harm,nodead,nochanneling:Mind Flay][harm,nodead,nochanneling:Mind Flay] Mind Flay")
     W.eq(ns.Build(ns.Def("PRI_BLASTFLAY"), opts({ chan = false }), "shift"),
         "#showtooltip\n/cast Mind Blast\n/cast Mind Flay")
 end)
@@ -256,15 +256,15 @@ W.test("whole-line options: attack, focus line, form", function()
     Fake({ class = "WARRIOR", known = { 7386 }, names = { [7386] = "Sunder" } })
     local ns = Load()
     W.eq(ns.Build(ns.Def("WAR_SUNDER"), on(ns), "shift"),
-        "#showtooltip\n/startattack [harm,nodead]\n/cast [@mouseover,harm,nodead][harm,nodead] Sunder")
+        "#showtooltip Sunder\n/startattack [harm,nodead]\n/cast [@mouseover,harm,nodead][harm,nodead] Sunder")
     W.eq(ns.Build(ns.Def("WAR_SUNDER"), opts({ attack = false }), "shift"),
-        "#showtooltip\n/cast [@mouseover,harm,nodead][harm,nodead] Sunder")
+        "#showtooltip Sunder\n/cast [@mouseover,harm,nodead][harm,nodead] Sunder")
 end)
 
 W.test("stance numbers come from the game's form bar", function()
     Fake({ class = "DRUID", known = { 5487, 768 }, forms = { 5487, 1066, 768 }, names = { [768] = "Cat" } })
     local ns = Load()
-    W.eq(ns.Build(ns.Def("DRU_CAT"), on(ns), "shift"), "#showtooltip\n/cancelform [form:3]\n/cast [noform:3] Cat")
+    W.eq(ns.Build(ns.Def("DRU_CAT"), on(ns), "shift"), "#showtooltip Cat\n/cancelform [form:3]\n/cast [noform:3] Cat")
 end)
 
 W.test("castsequence keeps the known spells only", function()
@@ -414,11 +414,54 @@ W.test("a macro the player edited is never written again", function()
     assert(W.Macro("Spell 589"), "an edited macro is never deleted")
 end)
 
+W.test("a macro whose spells all wait for a condition names its spell, so the bar shows no question mark", function()
+    Fake({ class = "HUNTER", known = { 1130, 1978, 883, 136 },
+        names = { [1130] = "Hunter's Mark", [1978] = "Serpent Sting", [883] = "Call Pet", [136] = "Mend Pet" } })
+    local ns = Load()
+    W.eq(ns.Build(ns.Def("HUN_MARK"), on(ns), "shift"),
+        "#showtooltip Hunter's Mark\n/cast [@mouseover,harm,nodead][harm,nodead] Hunter's Mark")
+    local body = ns.Build(ns.Def("HUN_SERPENT"), on(ns), "shift")
+    assert(body:find("^#showtooltip Serpent Sting\n"), body)
+    -- a spell without a condition shows by itself
+    body = ns.Build(ns.Def("HUN_MEND"), on(ns), "shift")
+    assert(body:find("^#showtooltip\n"), body)
+end)
+
+W.test("pet follow, pet move to, and the shots send the pet in", function()
+    Fake({ class = "HUNTER", known = { 883, 19434, 75 }, names = { [883] = "Call Pet", [19434] = "Aimed Shot", [75] = "Auto Shot" } })
+    local ns = Load()
+    W.eq(ns.Build(ns.Def("HUN_PETFOLLOW"), on(ns), "shift"), "#showtooltip\n/petfollow")
+    W.eq(ns.Build(ns.Def("HUN_PETMOVE"), on(ns), "alt"), "#showtooltip\n/petmoveto [mod:alt,@cursor][]")
+    W.eq(ns.Build(ns.Def("HUN_AIMED"), on(ns), "shift"),
+        "#showtooltip\n/petattack [harm,nodead]\n/cast Aimed Shot\n/cast !Auto Shot")
+    W.eq(ns.Build(ns.Def("HUN_AIMED"), opts({ pet = false }), "shift"), "#showtooltip\n/cast Aimed Shot\n/cast !Auto Shot")
+    for _, key in ipairs({ "HUN_ARCANE", "HUN_AIMED", "HUN_MULTI", "HUN_AUTO", "HUN_HYBRID", "HUN_MELEE",
+            "HUN_RAPID", "HUN_VOLLEY", "HUN_STINGSHOT" }) do
+        assert(ns.Applies(ns.Def(key)).pet, key .. " has the pet switch")
+    end
+end)
+
+W.test("a macro that casts nothing gets its picture on the bar, also one made before", function()
+    Fake({ class = "HUNTER", known = { 883 }, names = { [883] = "Call Pet" } })
+    local ns = Load()
+    ns.SetOn("HUN_PETFOLLOW", true)
+    local m = W.Macro(ns.Name(ns.L.T_PET_FOLLOW))
+    W.eq(m.icon, "Ability_Tracking")
+    -- an older version made it with the question mark: the next write gives it the picture
+    m.icon = ns.ICON
+    ns.cdb.made.HUN_PETFOLLOW.icon = nil
+    ns.SetPref("mod", "ctrl")
+    W.eq(m.icon, "Ability_Tracking")
+    -- a macro that casts a spell keeps the question mark, which shows that spell
+    ns.SetOn("HUN_PETCALL", true)
+    W.eq(W.Macro(ns.Name(ns.Label(ns.Def("HUN_PETCALL")))).icon, ns.ICON)
+end)
+
 W.test("an option change rewrites our macro", function()
     Fake({ class = "PRIEST", known = { 589 }, points = { 0, 0, 21 } })
     local ns = Load()
     ns.SetOpt("PRI_PAIN", "mouse", false)
-    W.eq(W.Macro("Spell 589").body, "#showtooltip\n/cast [harm,nodead] Spell 589")
+    W.eq(W.Macro("Spell 589").body, "#showtooltip Spell 589\n/cast [harm,nodead] Spell 589")
     ns.SetPref("mod", "ctrl")
     ns.SetOn("PRI_PAIN", false)
     W.eq(W.Macro("Spell 589"), nil, "turned off deletes ours")

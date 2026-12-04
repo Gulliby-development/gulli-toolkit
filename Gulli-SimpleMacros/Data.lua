@@ -97,22 +97,26 @@ add(H, "HUN_WYVERN", "f", nil, "{FS}|/cast {F} $19386")
 add(H, "HUN_TRAP", "c", nil, "/stopattack [{M}]|/petfollow [{M}]|/cast $1499")
 add(H, "HUN_MEND", "p", "d", "/cast [@pet,dead][{M}] $982; [nopet] $883; $136", { main = 883, title = "T_PET_CARE" })
 add(H, "HUN_ARCANE", "c", "d", "{PET}|/cast $3044|/cast !$75", { main = 3044 })
-add(H, "HUN_AIMED", "c", nil, "/cast $19434|/cast !$75", { main = 19434 })
-add(H, "HUN_MULTI", "c", "d", "/cast $2643|/cast !$75", { main = 2643 })
-add(H, "HUN_AUTO", "c", "d", "/targetenemy [noharm][dead]|/cast !$75")
+add(H, "HUN_AIMED", "c", nil, "{PET}|/cast $19434|/cast !$75", { main = 19434 })
+add(H, "HUN_MULTI", "c", "d", "{PET}|/cast $2643|/cast !$75", { main = 2643 })
+add(H, "HUN_AUTO", "c", "d", "/targetenemy [noharm][dead]|{PET}|/cast !$75")
 -- one button at any range: Raptor Strike at the enemy under the mouse (else the target) and
 -- Mongoose Bite up close, Auto Shot from afar; whatever is out of its range does nothing
-add(H, "HUN_HYBRID", "c", "d", "/targetenemy [noharm][dead]|/cast {X} $2973|/cast $1495|/cast !$75|{ATK}",
+add(H, "HUN_HYBRID", "c", "d", "/targetenemy [noharm][dead]|{PET}|/cast {X} $2973|/cast $1495|/cast !$75|{ATK}",
     { title = "T_HYBRID" })
-add(H, "HUN_MELEE", "c", nil, "{ATK}|/cast $1495|/cast $2973", { main = 2973 })
-add(H, "HUN_RAPID", "c", nil, "/use 13|/use 14|/cast $3045", { main = 3045 })
+add(H, "HUN_MELEE", "c", nil, "{ATK}|{PET}|/cast $1495|/cast $2973", { main = 2973 })
+add(H, "HUN_RAPID", "c", nil, "{PET}|/use 13|/use 14|/cast $3045", { main = 3045 })
 add(H, "HUN_FEIGN", "c", nil, "/stopcasting|/petfollow [{M}]|/cast $5384", { main = 5384 })
-add(H, "HUN_VOLLEY", "c", nil, "/cast [@cursor] $1510", { chan = 1510 })
+add(H, "HUN_VOLLEY", "c", nil, "{PET}|/cast [@cursor] $1510", { chan = 1510 })
 add(H, "HUN_STINGSHOT", "c", nil, "{PET}|/castsequence reset=target $1978, $3044|/cast !$75",
     { main = 3044, title = "T_STINGSHOT" })
 add(H, "HUN_ASPECT", "s", "d", "/cast [{M}] !$13163; [combat] !$13165; !$5118", { main = 13163, title = "T_ASPECT" })
 add(H, "HUN_PACK", "s", nil, "/cast [btn:2] !$13159; !$5118", { main = 5118, title = "T_PACK" })
 add(H, "HUN_PETATTACK", "p", "d", "/petfollow [{M}]|/stopmacro [{M}]|/petattack {X}", { main = 883, title = "T_PET_ATTACK" })
+-- the pet stops and comes back to you
+add(H, "HUN_PETFOLLOW", "p", nil, "/petfollow", { main = 883, title = "T_PET_FOLLOW" })
+-- the pet runs to a spot: a press shows the circle to click on the ground, with the key held at the cursor
+add(H, "HUN_PETMOVE", "p", nil, "/petmoveto [{M},@cursor][]", { main = 883, title = "T_PET_MOVE", note = "N_PET_MOVE" })
 add(H, "HUN_PETCALL", "p", nil, "/cast [nopet] $883; $2641", { main = 883 })
 add(H, "HUN_GROWL", "p", nil, "/petautocaston [nogroup] $p2649|/petautocastoff [group] $p2649", { main = 883, title = "T_GROWL" })
 add(H, "HUN_INTIM", "p", nil, "/cast $19577")
