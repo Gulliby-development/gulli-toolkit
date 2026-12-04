@@ -316,13 +316,19 @@ function ns.Share(name, map, x, y)
     C_ChatInfo.SendAddonMessage(ns.PREFIX, msg:sub(1, 250), channel)
 end
 
+-- The longest mob name a shared find may carry.
+ns.NAME_MAX = 60
+
 function ns.Receive(prefix, msg, sender)
     if ns.paused or prefix ~= ns.PREFIX or type(msg) ~= "string" then return nil end
     local me = UnitName and UnitName("player")
     local who = sender and sender:match("^[^%-]+") or sender
     if who == me then return nil end
     local kind, name, map, x, y = msg:match("^(%w+)\t([^\t]*)\t([^\t]*)\t([^\t]*)\t([^\t]*)$")
-    if kind ~= "F1" or not name or name == "" then return nil end
+    -- The name is someone else's text: shown as plain text, never as codes.
+    if kind ~= "F1" or not name then return nil end
+    name = ns.Skin.Plain(name, ns.NAME_MAX)
+    if name == "" then return nil end
     map, x, y = tonumber(map), tonumber(x), tonumber(y)
     local zone = map and C_Map and C_Map.GetMapInfo and (C_Map.GetMapInfo(map) or {}).name or ""
     ns.Remember(name, map, x, y, zone, who)
@@ -407,14 +413,27 @@ function ns.Stop()
     ticker = nil
 end
 
--- Nameplates exist only while the game shows them, so the enemy plates are turned on
--- (outside combat, where the game allows it).
+-- Nameplates exist only while the game shows them, so the enemy plates are turned on while the
+-- search runs. The player's own value is kept (db.cvars) and comes back when the search stops,
+-- pauses or the player leaves the game; a change in a fight waits for its end.
+local function cvars()
+    ns.db.cvars = type(ns.db.cvars) == "table" and ns.db.cvars or {}
+    return ns.db.cvars
+end
+
 local function showEnemyPlates()
-    if GetCVar and SetCVar and GetCVar("nameplateShowEnemies") ~= "1"
-       and not (InCombatLockdown and InCombatLockdown()) then
-        SetCVar("nameplateShowEnemies", "1")
+    local S = ns.Skin
+    if not (S and S.CVar) then return end
+    local _, changed = S.CVar("MobFinder", "nameplateShowEnemies", "1", cvars())
+    if changed and not ns.db.platesTold then
+        ns.db.platesTold = true
         print("|cff9ad0ffGulli-MobFinder|r: " .. L.PLATES_ON)
     end
+end
+
+function ns.RestorePlates()
+    local S = ns.Skin
+    if ns.db and S and S.CVarRestore then S.CVarRestore("MobFinder", cvars()) end
 end
 
 function ns.Start()
@@ -430,7 +449,7 @@ function ns.Running() return ticker ~= nil end
 
 function ns.SetEnabled(on)
     ns.db.enabled = on and true or false
-    if ns.db.enabled then ns.Start() else ns.Stop() end
+    if ns.db.enabled then ns.Start() else ns.Stop(); ns.RestorePlates() end
     if ns.OnState then ns.OnState() end
 end
 
@@ -439,6 +458,7 @@ function ns.Pause(on)
     ns.paused = on and true or nil
     if ns.paused then
         ns.Stop()
+        ns.RestorePlates()
         if ns.HideCard then ns.HideCard() end
     elseif ns.db then
         ns.Start()
@@ -556,7 +576,7 @@ end
 
 local f = CreateFrame("Frame")
 for _, e in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "NAME_PLATE_UNIT_ADDED", "UPDATE_MOUSEOVER_UNIT",
-                     "PLAYER_TARGET_CHANGED", "VIGNETTE_MINIMAP_UPDATED", "CHAT_MSG_ADDON" }) do
+                     "PLAYER_TARGET_CHANGED", "VIGNETTE_MINIMAP_UPDATED", "CHAT_MSG_ADDON", "PLAYER_LOGOUT" }) do
     f:RegisterEvent(e)
 end
 f:SetScript("OnEvent", function(self, event, a1, ...)
@@ -568,10 +588,15 @@ f:SetScript("OnEvent", function(self, event, a1, ...)
     elseif event == "PLAYER_LOGIN" then
         if ns.db then
             ns.Start()
+            -- A search that does not run (off, or a crash before it gave the value back).
+            if not ns.Running() then ns.RestorePlates() end
         end
+    elseif event == "PLAYER_LOGOUT" then
+        ns.RestorePlates()
     elseif event == "CHAT_MSG_ADDON" then
-        local msg, _, sender = ...
-        ns.Receive(a1, msg, sender)
+        local msg, channel, sender = ...
+        -- Finds come only from the group: anyone can whisper an addon message.
+        if a1 == ns.PREFIX and ns.Skin.CommAccept(msg, channel, sender) then ns.Receive(a1, msg, sender) end
     elseif event == "NAME_PLATE_UNIT_ADDED" then
         -- A plate that appears between two polls alerts at once.
         if ticker then ns.Tick() end

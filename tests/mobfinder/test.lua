@@ -318,6 +318,7 @@ test("the card's Target button gets a /targetexact macro out of combat, and wait
     ns.db.names = { "Bob", "Alice" }
     ns.Tick()
     eq(btn:GetAttribute("macrotext1") or btn:GetAttribute("macrotext"), "/targetexact Bob", "unchanged in combat")
+    eq(#W.blocked, 0, "a second find in a fight touches no secure frame")
     W.combat = false
     Fire("PLAYER_REGEN_ENABLED")
     eq(btn:GetAttribute("macrotext1") or btn:GetAttribute("macrotext"), "/targetexact Alice", "applied after combat")
@@ -331,13 +332,16 @@ test("a find in a fight says Target waits, and the line drops it once Target sho
     Fire("PLAYER_LOGIN")
     local cardF, btn = W.named.GulliMobFinderCard, W.named.GulliMobFinderTarget
     assert(cardF:IsShown(), "the card shows in a fight")
-    assert(not btn:IsShown(), "Target waits for the end of the fight")
+    assert(not (btn and btn:IsShown()), "Target waits for the end of the fight")
+    eq(#W.blocked, 0, "nothing the game would block")
     local L = ns.L
     assert(cardF.text:GetText():find(L.AFTER_COMBAT, 1, true), "the line says Target waits")
     eq(cardF.title:GetText(), "Nascent Pylon Protector", "the whole name is the title")
     W.combat = false
     Fire("PLAYER_REGEN_ENABLED")
-    assert(btn:IsShown(), "Target shows after the fight")
+    btn = W.named.GulliMobFinderTarget
+    assert(btn and btn:IsShown(), "Target shows after the fight")
+    eq(btn:GetAttribute("macrotext1") or btn:GetAttribute("macrotext"), "/targetexact Nascent Pylon Protector")
     assert(not cardF.text:GetText():find(L.AFTER_COMBAT, 1, true), "the line no longer says it waits")
 end)
 
@@ -521,6 +525,60 @@ test("every language has every key, with the same placeholders", function()
             end
         end
     end
+end)
+
+test("a find comes only from the group, and its name stays plain text", function()
+    Fake {}
+    local ns = Load()
+    local exists, name = UnitExists, UnitName
+    UnitExists = function(u) if u == "party1" then return true end return exists(u) end
+    UnitName = function(u) if u == "party1" then return "Ann" end return name(u) end
+    Fire("CHAT_MSG_ADDON", "GulliMF", "F1\tBob\t1431\t0.5\t0.25", "WHISPER", "Eve-Realm")
+    eq(#ns.db.history, 0, "a stranger's whisper changes nothing")
+    Fire("CHAT_MSG_ADDON", "GulliMF", "F1\tBob\t1431\t0.5\t0.25", "PARTY", "Eve-Realm")
+    eq(#ns.db.history, 0, "nor does a sender outside the group")
+    Fire("CHAT_MSG_ADDON", "GulliMF", "F1\t|TInterface\\Icons\\X:999|tBob\t1431\t0.5\t0.25", "PARTY", "Ann-Realm")
+    eq(#ns.db.history, 1)
+    eq(ns.db.history[1].name:sub(1, 3), "||T", "the picture code is escaped")
+    eq(W.printed[#W.printed]:find("||T", 1, true) ~= nil, true, "the code shows as text")
+    Fire("CHAT_MSG_ADDON", "GulliMF", "F1\t" .. string.rep("x", 200) .. "\t1431\t0.5\t0.25", "PARTY", "Ann")
+    eq(#ns.db.history[1].name <= ns.NAME_MAX, true, "a long name is cut")
+    UnitExists, UnitName = exists, name
+end)
+
+test("enemy plates come back as the player had them: off, pause, logout, a player's own change", function()
+    Fake { db = { names = { "Bob" }, enabled = true }, enemies = "0" }
+    local ns = Load()
+    Fire("PLAYER_LOGIN")
+    eq(W.cvars.nameplateShowEnemies, "1", "on while the search runs")
+    ns.Pause(true)
+    eq(W.cvars.nameplateShowEnemies, "0", "the pause gives the player's value back")
+    ns.Pause(false)
+    eq(W.cvars.nameplateShowEnemies, "1")
+    Fire("PLAYER_LOGOUT")
+    eq(W.cvars.nameplateShowEnemies, "0", "leaving the game gives it back")
+    ns.Start()
+    W.cvars.nameplateShowEnemies = "1"
+    ns.SetEnabled(false)
+    eq(W.cvars.nameplateShowEnemies, "0", "switched off")
+    ns.SetEnabled(true)
+    W.cvars.nameplateShowEnemies = "0"
+    ns.SetEnabled(false)
+    eq(W.cvars.nameplateShowEnemies, "0", "the player's own change since stays")
+    W.combat = true
+    ns.SetEnabled(true)
+    eq(W.cvars.nameplateShowEnemies, "0", "nothing changes in a fight")
+    W.combat = false
+    Fire("PLAYER_REGEN_ENABLED")
+    eq(W.cvars.nameplateShowEnemies, "1", "after it")
+end)
+
+test("a crash with the plates still on: the next login with the search off gives them back", function()
+    Fake { db = { names = { "Bob" }, enabled = false, cvars = { nameplateShowEnemies = { owner = "MobFinder", was = "0", set = "1" } } },
+           enemies = "1" }
+    Load()
+    Fire("PLAYER_LOGIN")
+    eq(W.cvars.nameplateShowEnemies, "0")
 end)
 
 io.write(string.format("\n%d tests, %d failed\n", count, failed))

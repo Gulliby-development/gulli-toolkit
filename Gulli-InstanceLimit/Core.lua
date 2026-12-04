@@ -382,6 +382,7 @@ local function count(e, now)
     end
     warn(s)
     ns.Share()
+    if ns.Watch then ns.Watch() end
     if ns.Refresh then ns.Refresh() end
 end
 
@@ -538,6 +539,21 @@ function ns.ResetSettings()
     if ns.Refresh then ns.Refresh() end
 end
 
+-- The ticker runs only while an entry of the hour is counted: nothing else frees a slot.
+local ticker
+function ns.Watch()
+    if ticker or not (C_Timer and C_Timer.NewTicker) then return end
+    if ns.Status().hour == 0 then return end
+    ticker = C_Timer.NewTicker(5, function()
+        local s = ns.Tick()
+        if s.hour == 0 and ticker then
+            if ticker.Cancel then ticker:Cancel() end
+            ticker = nil
+        end
+    end)
+end
+function ns.Watching() return ticker ~= nil end
+
 -- Watches the counter: when no entry was free and one frees, says so once.
 function ns.Tick(now)
     local s = ns.Status(now)
@@ -591,6 +607,8 @@ function ns.Receive(prefix, text, sender, now)
     if who == UnitName("player") then return end
     local kind, a, _, c = strsplit("\t", text)
     if kind == "RESET" and a then
+        a = ns.Skin.Plain(a, 80)
+        if a == "" then return end
         ns.Reopen(a)
         say(L.GROUP_RESET:format(who, a))
     elseif kind == "STATE" then
@@ -599,6 +617,14 @@ function ns.Receive(prefix, text, sender, now)
         ns.Share()
     end
     if ns.Refresh then ns.Refresh() end
+end
+
+-- Forgets what a player who left the group shared.
+function ns.PruneGroup()
+    local S = ns.Skin
+    for name in pairs(ns.group) do
+        if not S.InGroup(name) then ns.group[name] = nil end
+    end
 end
 
 -- The group for the window: the members who share their counter, the fewest left first
@@ -748,7 +774,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4, ...)
             self:RegisterEvent(e)
         end
         ns.lastLeft = ns.Status().left
-        if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(5, function() ns.Tick() end) end
+        ns.Watch()
         return
     end
     if event == "PLAYER_LOGOUT" then
@@ -760,7 +786,8 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4, ...)
     elseif event == "UI_ERROR_MESSAGE" then
         ns.System(a2)
     elseif event == "CHAT_MSG_ADDON" then
-        ns.Receive(a1, a2, a4)
+        -- Only the group shares its counter: anyone can whisper an addon message.
+        if a1 == ns.PREFIX and ns.Skin.CommAccept(a2, a3, a4) then ns.Receive(a1, a2, a4) end
     elseif event == "CHAT_MSG_COMBAT_XP_GAIN" then
         ns.Killed(a1)
     elseif event == "ENCOUNTER_END" then
@@ -779,7 +806,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4, ...)
         if ok and guid and not secret(guid) then ns.SawGUID(guid) end
         return
     elseif event == "GROUP_ROSTER_UPDATE" then
-        if not inGroup() then wipe(ns.group) end
+        if not inGroup() then wipe(ns.group) else ns.PruneGroup() end
     elseif event == "GROUP_LEFT" or event == "GROUP_JOINED" then
         ns.Reopen()
         wipe(ns.group)
