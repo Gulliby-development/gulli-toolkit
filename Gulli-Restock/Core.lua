@@ -664,13 +664,14 @@ end
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 f:SetScript("OnEvent", function(self, event, a1)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliRestockDB = GulliRestockDB or {}
+        if type(GulliRestockDB) ~= "table" then GulliRestockDB = {} end
         ns.db = GulliRestockDB
-        for k, v in pairs(ns.DEFAULTS) do if ns.db[k] == nil then ns.db[k] = v end end
-        GulliRestockCharDB = GulliRestockCharDB or {}
+        ns.Skin.Fill(ns.db, ns.DEFAULTS)
+        if type(GulliRestockCharDB) ~= "table" then GulliRestockCharDB = {} end
         ns.char = GulliRestockCharDB
         -- Lists come in sets; an older save's one list becomes the first set.
         if not ns.char.sets then
@@ -679,8 +680,8 @@ f:SetScript("OnEvent", function(self, event, a1)
         end
         if not ns.char.sets[ns.char.set or ""] then ns.char.set = ns.SetNames()[1] end
         ns.char.list = ns.char.sets[ns.char.set]
-        ns.char.warned = ns.char.warned or {}
-        ns.char.use = ns.char.use or {}
+        if type(ns.char.warned) ~= "table" then ns.char.warned = {} end
+        if type(ns.char.use) ~= "table" then ns.char.use = {} end
         ns.char.played = ns.char.played or 0
         self:RegisterEvent("MERCHANT_SHOW")
         self:RegisterEvent("BANKFRAME_OPENED")

@@ -1006,7 +1006,7 @@ function ns.Skipped(charKey, taskKey)
     return charKey ~= nil and ns.db ~= nil and ns.db.skip ~= nil and ns.db.skip[charKey .. ":" .. taskKey] == true
 end
 function ns.SetSkip(charKey, taskKey, skip)
-    ns.db.skip = ns.db.skip or {}
+    if type(ns.db.skip) ~= "table" then ns.db.skip = {} end
     ns.db.skip[charKey .. ":" .. taskKey] = skip and true or nil
     if ns.UpdateHud then ns.UpdateHud() end
     if ns.Refresh then ns.Refresh() end
@@ -1242,7 +1242,7 @@ function ns.RealmGold()
 end
 
 function ns.SetHidden(key, hide)
-    ns.db.hidden = ns.db.hidden or {}
+    if type(ns.db.hidden) ~= "table" then ns.db.hidden = {} end
     ns.db.hidden[key] = hide and true or nil
     if ns.Refresh then ns.Refresh() end
 end
@@ -1261,7 +1261,7 @@ function ns.SetPref(key, value)
 end
 
 function ns.SetTask(key, value)
-    ns.db.off = ns.db.off or {}
+    if type(ns.db.off) ~= "table" then ns.db.off = {} end
     ns.db.off[key] = (not value) and true or nil
     if ns.Refresh then ns.Refresh() end
 end
@@ -1350,13 +1350,13 @@ function ns.AlertsOn(charKey, cdKey)
     return not (cdKey and ns.db.mute and ns.db.mute[charKey .. ":" .. cdKey])
 end
 function ns.SetQuiet(charKey, quiet)
-    ns.db.quiet = ns.db.quiet or {}
+    if type(ns.db.quiet) ~= "table" then ns.db.quiet = {} end
     ns.db.quiet[charKey] = quiet and true or nil
     if ns.UpdateHud then ns.UpdateHud() end
     if ns.Refresh then ns.Refresh() end
 end
 function ns.SetMute(charKey, cdKey, mute)
-    ns.db.mute = ns.db.mute or {}
+    if type(ns.db.mute) ~= "table" then ns.db.mute = {} end
     ns.db.mute[charKey .. ":" .. cdKey] = mute and true or nil
     if ns.UpdateHud then ns.UpdateHud() end
     if ns.Refresh then ns.Refresh() end
@@ -1551,7 +1551,7 @@ function ns.CheckAlerts(now, quiet)
         ns.alertWait = true
         return {}, {}
     end
-    ns.db.alerted = ns.db.alerted or {}
+    if type(ns.db.alerted) ~= "table" then ns.db.alerted = {} end
     local told = ns.db.alerted
     local out = {}
     local soon = (tonumber(pref("soonMin")) or 0) * 60
@@ -1709,15 +1709,16 @@ end
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 f:SetScript("OnEvent", function(self, event, a1, ...)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliChoresDB = GulliChoresDB or {}
+        if type(GulliChoresDB) ~= "table" then GulliChoresDB = {} end
         ns.db = GulliChoresDB
-        ns.db.chars = ns.db.chars or {}
+        if type(ns.db.chars) ~= "table" then ns.db.chars = {} end
         ns.db.off, ns.db.hidden, ns.db.alerted = ns.db.off or {}, ns.db.hidden or {}, ns.db.alerted or {}
-        ns.db.skip = ns.db.skip or {}
-        for k, v in pairs(ns.DEFAULTS) do if ns.db[k] == nil then ns.db[k] = v end end
+        if type(ns.db.skip) ~= "table" then ns.db.skip = {} end
+        ns.Skin.Fill(ns.db, ns.DEFAULTS)
         ns.MergeRealmless()
         ns.FixCooldowns()
         ns.HideGhosts()

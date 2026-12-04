@@ -450,9 +450,9 @@ ns.DEFAULTS = { invite = true, words = "inv, invite, 123", match = "WHOLE", invi
                 busyMinutes = 5, busyText = "" }
 
 function ns.Defaults()
-    for k, v in pairs(ns.DEFAULTS) do if ns.db[k] == nil then ns.db[k] = v end end
-    ns.db.log = ns.db.log or {}
-    ns.db.stats = ns.db.stats or {}
+    ns.Skin.Fill(ns.db, ns.DEFAULTS)
+    if type(ns.db.log) ~= "table" then ns.db.log = {} end
+    if type(ns.db.stats) ~= "table" then ns.db.stats = {} end
 end
 
 function ns.ResetSettings()
@@ -463,10 +463,11 @@ end
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 f:SetScript("OnEvent", function(self, event, a1, a2)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliSocialDB = GulliSocialDB or {}
+        if type(GulliSocialDB) ~= "table" then GulliSocialDB = {} end
         ns.db = GulliSocialDB
         ns.Defaults()
         for _, e in ipairs({ "CHAT_MSG_WHISPER", "PARTY_INVITE_REQUEST", "DUEL_REQUESTED", "GUILD_INVITE_REQUEST",

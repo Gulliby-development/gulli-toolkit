@@ -175,7 +175,7 @@ end
 
 function ns.Set(key, value)
     if not ns.db then return end
-    ns.db.settings = ns.db.settings or {}
+    if type(ns.db.settings) ~= "table" then ns.db.settings = {} end
     ns.db.settings[key] = value
     if ns.Refresh then ns.Refresh() end
 end
@@ -635,14 +635,15 @@ end
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 local sentTo = {}
 f:SetScript("OnEvent", function(self, event, a1, ...)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliAttuneDB = GulliAttuneDB or {}
+        if type(GulliAttuneDB) ~= "table" then GulliAttuneDB = {} end
         ns.db = GulliAttuneDB
-        ns.db.chars = ns.db.chars or {}
-        ns.db.settings = ns.db.settings or {}
+        if type(ns.db.chars) ~= "table" then ns.db.chars = {} end
+        if type(ns.db.settings) ~= "table" then ns.db.settings = {} end
         ns.MergeRealmless()
         for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "QUEST_TURNED_IN", "QUEST_ACCEPTED", "BAG_UPDATE_DELAYED",
                              "PLAYER_LEVEL_UP", "CHAT_MSG_ADDON", "GROUP_ROSTER_UPDATE", "PLAYER_LOGIN" }) do

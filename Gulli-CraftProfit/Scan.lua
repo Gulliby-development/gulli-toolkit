@@ -638,7 +638,7 @@ end
 -- back. Saved by recipe for every character.
 function ns.SkipSet()
     if ns.sim then return ns.sim.skip end
-    ns.db.skip = ns.db.skip or {}
+    if type(ns.db.skip) ~= "table" then ns.db.skip = {} end
     return ns.db.skip
 end
 function ns.SetSkip(rid, on)
@@ -1921,27 +1921,28 @@ ns.PLACE_CLOSED = {
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 f:SetScript("OnEvent", function(self, event, a1, a2, a3)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliCraftProfitDB = GulliCraftProfitDB or {}
+        if type(GulliCraftProfitDB) ~= "table" then GulliCraftProfitDB = {} end
         ns.db = GulliCraftProfitDB
         -- the craft bar became smaller and starts in the middle: a place saved for the big one goes
         if ns.db.barV ~= 2 then ns.db.barV = 2; ns.db.barPoint = nil end
-        ns.db.prefs = ns.db.prefs or {}
-        ns.db.vendor = ns.db.vendor or {}
-        ns.db.trainer = ns.db.trainer or {}
-        ns.db.trainerReq = ns.db.trainerReq or {}
-        ns.db.tools = ns.db.tools or {}
-        ns.db.gather = ns.db.gather or {}
-        ns.db.skip = ns.db.skip or {}
-        ns.db.lots = ns.db.lots or {}
-        ns.db.pins = ns.db.pins or {}
-        GulliCraftProfitCharDB = GulliCraftProfitCharDB or {}
+        if type(ns.db.prefs) ~= "table" then ns.db.prefs = {} end
+        if type(ns.db.vendor) ~= "table" then ns.db.vendor = {} end
+        if type(ns.db.trainer) ~= "table" then ns.db.trainer = {} end
+        if type(ns.db.trainerReq) ~= "table" then ns.db.trainerReq = {} end
+        if type(ns.db.tools) ~= "table" then ns.db.tools = {} end
+        if type(ns.db.gather) ~= "table" then ns.db.gather = {} end
+        if type(ns.db.skip) ~= "table" then ns.db.skip = {} end
+        if type(ns.db.lots) ~= "table" then ns.db.lots = {} end
+        if type(ns.db.pins) ~= "table" then ns.db.pins = {} end
+        if type(GulliCraftProfitCharDB) ~= "table" then GulliCraftProfitCharDB = {} end
         ns.char = GulliCraftProfitCharDB
-        ns.char.profs = ns.char.profs or {}
-        ns.char.log = ns.char.log or {}
-        ns.char.vendor = ns.char.vendor or {}
+        if type(ns.char.profs) ~= "table" then ns.char.profs = {} end
+        if type(ns.char.log) ~= "table" then ns.char.log = {} end
+        if type(ns.char.vendor) ~= "table" then ns.char.vendor = {} end
         for name, p in pairs(ns.char.profs) do if empty(p) then ns.char.profs[name] = nil end end
         ns.Listen(self, { "TRADE_SKILL_SHOW", "TRADE_SKILL_CLOSE", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_UPDATE",
                           "MERCHANT_SHOW", "TRAINER_SHOW", "BAG_UPDATE_DELAYED", "MAIL_INBOX_UPDATE",

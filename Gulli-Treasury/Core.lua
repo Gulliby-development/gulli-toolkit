@@ -1075,7 +1075,7 @@ function ns.IsFav(id)
     return ns.MAIN_FACTIONS[id] == true
 end
 function ns.SetFav(id, on)
-    ns.db.fav = ns.db.fav or {}
+    if type(ns.db.fav) ~= "table" then ns.db.fav = {} end
     ns.db.fav[id] = on and true or false
     ns.Invalidate()
     if ns.Refresh then ns.Refresh() end
@@ -1822,7 +1822,7 @@ function ns.MerchantOffers()
         if item then want[item] = key end
     end
     local out = {}
-    ns.db.seen = ns.db.seen or {}
+    if type(ns.db.seen) ~= "table" then ns.db.seen = {} end
     for i = 1, merchantCount() do
         local id, price, can, extended = merchantItem(i)
         local key = id and want[id]
@@ -2001,17 +2001,16 @@ end
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 f:SetScript("OnEvent", function(self, event, a1, a2)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliTreasuryDB = GulliTreasuryDB or {}
-        GulliTreasuryCharDB = GulliTreasuryCharDB or {}
+        if type(GulliTreasuryDB) ~= "table" then GulliTreasuryDB = {} end
+        if type(GulliTreasuryCharDB) ~= "table" then GulliTreasuryCharDB = {} end
         ns.db, ns.cdb = GulliTreasuryDB, GulliTreasuryCharDB
-        for k, v in pairs(ns.DEFAULTS) do
-            if ns.db[k] == nil then ns.db[k] = v end
-        end
-        ns.db.chars = ns.db.chars or {}
-        ns.cdb.want = ns.cdb.want or {}
+        ns.Skin.Fill(ns.db, ns.DEFAULTS)
+        if type(ns.db.chars) ~= "table" then ns.db.chars = {} end
+        if type(ns.cdb.want) ~= "table" then ns.cdb.want = {} end
         for _, e in ipairs(EVENTS) do
             local ok = not (C_EventUtils and C_EventUtils.IsEventValid) or C_EventUtils.IsEventValid(e)
             if ok then pcall(self.RegisterEvent, self, e) end

@@ -2152,7 +2152,7 @@ end
 function ns.SavedPrefs()
     if ns.sim then return ns.sim.prefs end
     if not ns.db then return nil end
-    ns.db.prefs = ns.db.prefs or {}
+    if type(ns.db.prefs) ~= "table" then ns.db.prefs = {} end
     return ns.db.prefs
 end
 

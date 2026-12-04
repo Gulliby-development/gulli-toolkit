@@ -3866,5 +3866,46 @@ test("game strings: one reader of the game's format strings for every module", f
     issecretvalue = nil
 end)
 
+test("saved variables: broken values take their defaults, a broken start stops only its module", function()
+    Fake({ addons = { { name = "Gulli-Toolkit", enabled = true, loaded = true,
+        meta = { SavedVariables = "GulliToolkitDB", SavedVariablesPerCharacter = "GulliToolkitCharDB" } } } })
+    GulliToolkitDB, GulliToolkitCharDB = 5, "x"
+    local ns = Load()
+    eq(type(GulliToolkitDB), "table", "a root that is no table starts anew")
+    eq(type(GulliToolkitCharDB) ~= "string", true, "a per-character root that is no table is dropped")
+    eq(#W.handled, 0, "and the start does not fail")
+    local S = ns.Skin
+    local list = { 1 }
+    local db = { a = 5, b = "x", c = {}, d = 0 / 0, e = true, g = 1 / 0 }
+    S.Fill(db, { a = {}, b = 1, c = 2, d = 3, e = false, f = { list = list }, g = 4, h = "auto" })
+    eq(type(db.a), "table", "a value where a table belongs")
+    eq(db.b, "x", "another kind of value stays (special values such as auto)")
+    eq(db.c, 2, "a table where a value belongs")
+    eq(db.d, 3, "NaN")
+    eq(db.g, 4, "infinity")
+    eq(db.e, true, "a false default takes any value")
+    eq(db.h, "auto")
+    eq(db.f.list[1], 1); eq(db.f.list ~= list, true, "a table default is copied")
+    -- a module whose start fails stops alone, with one error in the log
+    local frame = CreateFrame("Frame")
+    local heard = 0
+    frame:SetScript("OnEvent", function(_, event, name)
+        heard = heard + 1
+        if name == "Gulli-Test" then error("broken start") end
+    end)
+    local m = { events = frame }
+    assert(loadfile("Gulli-Toolkit/Skin.lua"))("Gulli-Test", m)
+    local run = frame:GetScript("OnEvent")
+    run(frame, "ADDON_LOADED", "Gulli-Other")
+    eq(heard, 1, "another addon's load passes through")
+    run(frame, "ADDON_LOADED", "Gulli-Test")
+    eq(m.broken, true)
+    eq(#W.handled, 1, "one error")
+    eq(tostring(W.handled[1]):find("broken start", 1, true) ~= nil, true)
+    run(frame, "BAG_UPDATE_DELAYED")
+    eq(heard, 2, "a broken module hears nothing more")
+    eq(#W.handled, 1)
+end)
+
 io.write(string.format("%d/%d passed\n", count - failed, count))
 os.exit(failed == 0 and 0 or 1)

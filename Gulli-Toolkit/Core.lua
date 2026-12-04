@@ -161,8 +161,8 @@ function Toolkit.IsPaused(key)
 end
 
 local function setPaused(info, key, on)
-    GulliToolkitDB = GulliToolkitDB or {}
-    GulliToolkitDB.paused = GulliToolkitDB.paused or {}
+    if type(GulliToolkitDB) ~= "table" then GulliToolkitDB = {} end
+    if type(GulliToolkitDB.paused) ~= "table" then GulliToolkitDB.paused = {} end
     GulliToolkitDB.paused[key] = on or nil
     if info and type(info.pause) == "function" then pcall(info.pause, on) end
 end
@@ -183,8 +183,8 @@ end
 function Toolkit.Protect(item, on)
     local id = itemID(item)
     if not id then return false end
-    GulliToolkitDB = GulliToolkitDB or {}
-    GulliToolkitDB.protected = GulliToolkitDB.protected or {}
+    if type(GulliToolkitDB) ~= "table" then GulliToolkitDB = {} end
+    if type(GulliToolkitDB.protected) ~= "table" then GulliToolkitDB.protected = {} end
     GulliToolkitDB.protected[id] = on and true or nil
     if ns.Refresh then ns.Refresh() end
     return true
@@ -234,7 +234,7 @@ end
 ns.FEED_MAX = 20
 function Toolkit.Notify(key, text)
     if type(text) ~= "string" or text == "" then return false end
-    GulliToolkitDB = GulliToolkitDB or {}
+    if type(GulliToolkitDB) ~= "table" then GulliToolkitDB = {} end
     local feed = GulliToolkitDB.feed or {}
     GulliToolkitDB.feed = feed
     table.insert(feed, 1, { t = time(), key = key, text = text })
@@ -477,8 +477,8 @@ function ns.MinimapShown()
 end
 
 function ns.SetMinimap(field, value)
-    GulliToolkitDB = GulliToolkitDB or {}
-    GulliToolkitDB.minimap = GulliToolkitDB.minimap or {}
+    if type(GulliToolkitDB) ~= "table" then GulliToolkitDB = {} end
+    if type(GulliToolkitDB.minimap) ~= "table" then GulliToolkitDB.minimap = {} end
     GulliToolkitDB.minimap[field] = value
     if ns.PlaceMinimap then ns.PlaceMinimap() end
 end
@@ -489,7 +489,7 @@ function ns.Calm()
 end
 
 function ns.SetCalm(on)
-    GulliToolkitDB = GulliToolkitDB or {}
+    if type(GulliToolkitDB) ~= "table" then GulliToolkitDB = {} end
     GulliToolkitDB.calm = on and true or nil
     if ns.SyncCalm then ns.SyncCalm() end
 end
@@ -573,8 +573,8 @@ end
 
 function ns.SetPinned(key, on, step)
     if not key then return end
-    GulliToolkitDB = GulliToolkitDB or {}
-    GulliToolkitDB.pins = GulliToolkitDB.pins or {}
+    if type(GulliToolkitDB) ~= "table" then GulliToolkitDB = {} end
+    if type(GulliToolkitDB.pins) ~= "table" then GulliToolkitDB.pins = {} end
     if on then
         if not tonumber(GulliToolkitDB.pins[key]) then
             local a, ring = ns.FreeAngle(step or ns.pinStep, ns.pinStep2)
@@ -592,11 +592,11 @@ end
 -- player had taken it away (SetPinned puts it back).
 function ns.SetPinAngle(key, angle, ring, force)
     if not force and not ns.Pinned(key) then return end
-    GulliToolkitDB = GulliToolkitDB or {}
-    GulliToolkitDB.pins = GulliToolkitDB.pins or {}
+    if type(GulliToolkitDB) ~= "table" then GulliToolkitDB = {} end
+    if type(GulliToolkitDB.pins) ~= "table" then GulliToolkitDB.pins = {} end
     GulliToolkitDB.pins[key] = angle
     if ring then
-        GulliToolkitDB.pinRings = GulliToolkitDB.pinRings or {}
+        if type(GulliToolkitDB.pinRings) ~= "table" then GulliToolkitDB.pinRings = {} end
         GulliToolkitDB.pinRings[key] = ring > 1 and ring or nil
     end
 end
@@ -950,15 +950,15 @@ function ns.Last()
 end
 
 function ns.SetLast(key)
-    GulliToolkitDB = GulliToolkitDB or {}
+    if type(GulliToolkitDB) ~= "table" then GulliToolkitDB = {} end
     GulliToolkitDB.last = key
 end
 
 -- The player opened the module: it is no longer new.
 function ns.MarkSeen(row)
     if not (row and row.version) then return end
-    GulliToolkitDB = GulliToolkitDB or {}
-    GulliToolkitDB.seen = GulliToolkitDB.seen or {}
+    if type(GulliToolkitDB) ~= "table" then GulliToolkitDB = {} end
+    if type(GulliToolkitDB.seen) ~= "table" then GulliToolkitDB.seen = {} end
     GulliToolkitDB.seen[row.key] = row.version
 end
 
@@ -1092,7 +1092,7 @@ function ns.SetMoving(on, cancel)
                 if shown(b.fr) ~= b.on then pcall(b.fr.set, b.on) end
             end
             if ns.toastBefore ~= nil then
-                GulliToolkitDB = GulliToolkitDB or {}
+                if type(GulliToolkitDB) ~= "table" then GulliToolkitDB = {} end
                 GulliToolkitDB.toastAt = ns.toastBefore or nil
                 ns.ApplyToastPlace()
             end
@@ -1529,8 +1529,8 @@ end
 ns.ERRORS_MAX = 50
 
 local function errorList()
-    GulliToolkitDB = GulliToolkitDB or {}
-    GulliToolkitDB.errors = GulliToolkitDB.errors or {}
+    if type(GulliToolkitDB) ~= "table" then GulliToolkitDB = {} end
+    if type(GulliToolkitDB.errors) ~= "table" then GulliToolkitDB.errors = {} end
     return GulliToolkitDB.errors
 end
 
@@ -1621,6 +1621,7 @@ end
 
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
+ns.events = events -- the skin guards its start (S.GuardStart)
 events:RegisterEvent("GET_ITEM_INFO_RECEIVED")
 events:RegisterEvent("GROUP_ROSTER_UPDATE")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
@@ -1677,8 +1678,8 @@ events:SetScript("OnEvent", function(self, event, a, b, c, d)
     end
     -- No saved settings yet: the toolkit runs for the first time, so the setup window opens.
     ns.firstRun = GulliToolkitDB == nil
-    GulliToolkitDB = GulliToolkitDB or {}
-    GulliToolkitDB.seen = GulliToolkitDB.seen or {}
+    if type(GulliToolkitDB) ~= "table" then GulliToolkitDB = {} end
+    if type(GulliToolkitDB.seen) ~= "table" then GulliToolkitDB.seen = {} end
     -- The hub sizes itself to the screen since Gulli Hearth: a scale saved before would now
     -- push it past the screen, so it starts from 100% once.
     if (GulliToolkitDB.scaleV or 0) < 1 then GulliToolkitDB.scale, GulliToolkitDB.scaleV = nil, 1 end

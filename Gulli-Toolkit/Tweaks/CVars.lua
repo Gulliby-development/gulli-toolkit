@@ -5,8 +5,8 @@
 local _, ns = ...
 
 local function store()
-    GulliToolkitDB = GulliToolkitDB or {}
-    GulliToolkitDB.tweakCVars = GulliToolkitDB.tweakCVars or {}
+    if type(GulliToolkitDB) ~= "table" then GulliToolkitDB = {} end
+    if type(GulliToolkitDB.tweakCVars) ~= "table" then GulliToolkitDB.tweakCVars = {} end
     return GulliToolkitDB.tweakCVars
 end
 
