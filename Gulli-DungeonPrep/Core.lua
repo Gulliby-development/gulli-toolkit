@@ -1380,7 +1380,10 @@ local function onEvent(self, event, a1, ...)
         self:RegisterEvent("ENCOUNTER_END")
         self:RegisterEvent("CHAT_MSG_SYSTEM")
         self:RegisterEvent("CHAT_MSG_ADDON")
-        if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then C_ChatInfo.RegisterAddonMessagePrefix(ns.GROUP_PREFIX) end
+        if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then
+            C_ChatInfo.RegisterAddonMessagePrefix(ns.GROUP_PREFIX)
+            C_ChatInfo.RegisterAddonMessagePrefix(ns.KILL_PREFIX)
+        end
         self:RegisterEvent("QUEST_ACCEPTED")
         self:RegisterEvent("QUEST_TURNED_IN")
         self:RegisterEvent("PLAYER_MONEY")
@@ -1438,6 +1441,8 @@ local function onEvent(self, event, a1, ...)
     -- The leader reset the instances: the game tells only the leader, Instance Limit tells us.
     if event == "CHAT_MSG_ADDON" then
         if ns.IsGroupReset and ns.IsGroupReset(a1, ...) and ns.ResetRun() and ns.Refresh then ns.Refresh() end
+        -- a member killed a boss of this instance: it is dead in our run too
+        if ns.OnGroupKill and ns.OnGroupKill(a1, ...) and ns.Refresh then ns.Refresh() end
         return
     end
     -- A boss of the run that fights again lives again: a new run.

@@ -3029,6 +3029,48 @@ test("the contents: inside a dungeon its row and its instance's other wings come
     GetInstanceInfo, W.instance = nil, "none"
 end)
 
+test("a boss a member of the group killed is dead in our run too, but never tells our wing", function()
+    Fake({ level = 60 })
+    local ns = Load()
+    local living, undead = ns.Bosses("STRATL")[1], ns.Bosses("STRATU")[1]
+    local sent = {}
+    local oldInfo, oldChat, oldGroup = GetInstanceInfo, C_ChatInfo, IsInGroup
+    local oldExists, oldName = UnitExists, UnitName
+    GetInstanceInfo = function() return "Stratholme", "party", 1, "", 5, 0, false, 329 end
+    C_ChatInfo = { SendAddonMessage = function(p, m, c) sent[#sent + 1] = p .. ":" .. c .. ":" .. m end,
+        RegisterAddonMessagePrefix = function() end }
+    IsInGroup = function() return true end
+    UnitExists = function(u) return u == "party1" end
+    UnitName = function(u) if u == "party1" then return "Bob" end return oldName(u) end
+    -- our own kill goes to the group once, and tells our wing
+    ns.NoteRunKill(living.npc)
+    eq(sent[1], ("GulliDJ:PARTY:K\t%d\t329"):format(living.npc))
+    ns.NoteRunKill(living.npc)
+    eq(#sent, 1, "the same kill is told once")
+    eq(ns.RunWing(ns.db.run), "STRATL")
+    -- from outside the group, of another instance or garbled: nothing
+    W.Fire("CHAT_MSG_ADDON", "GulliDJ", ("K\t%d\t329"):format(undead.npc), "WHISPER", "Eve-Realm")
+    assert(not ns.RunKilled("STRATU", undead.npc), "a whisper from outside the group changes nothing")
+    W.Fire("CHAT_MSG_ADDON", "GulliDJ", ("K\t%d\t1"):format(undead.npc), "PARTY", "Bob-Realm")
+    assert(not ns.RunKilled("STRATU", undead.npc), "a kill in another instance changes nothing")
+    W.Fire("CHAT_MSG_ADDON", "GulliDJ", "K\tx\t329", "PARTY", "Bob-Realm")
+    -- Bob killed the undead side's boss: dead here too, not told back, and our wing stays
+    W.Fire("CHAT_MSG_ADDON", "GulliDJ", ("K\t%d\t329"):format(undead.npc), "PARTY", "Bob-Realm")
+    assert(ns.RunKilled("STRATU", undead.npc), "a member's kill joins the run")
+    assert(ns.RunKilled("STRATL", living.npc), "our own kill stays")
+    eq(#sent, 1, "a kill we were told of is not told again")
+    eq(ns.RunWing(ns.db.run), "STRATL", "a member's kill never tells the wing we stand in")
+    -- a run only members told of has no wing of ours
+    ns.ResetRun()
+    W.Fire("CHAT_MSG_ADDON", "GulliDJ", ("K\t%d\t329"):format(undead.npc), "PARTY", "Bob-Realm")
+    assert(ns.RunKilled("STRATU", undead.npc))
+    eq(ns.RunWing(ns.db.run), nil)
+    -- an old save without the wing kept apart takes its last kill
+    eq(ns.RunWing({ key = "STRATU", at = time(), killed = { [1] = true } }), "STRATU")
+    GetInstanceInfo, C_ChatInfo, IsInGroup = oldInfo, oldChat, oldGroup
+    UnitExists, UnitName = oldExists, oldName
+end)
+
 test("the boss list tells this run only: skulls for the dead, cleared by a reset, the wings share a run", function()
     Fake({ level = 60 })
     local ns = Load()
