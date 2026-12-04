@@ -68,10 +68,11 @@ end
 local function money() return GetMoney and GetMoney() or 0 end
 local function now() return GetTime and GetTime() or time() end
 
--- Item id -> count over the backpack, the bags and the reagent bag.
+-- Item id -> count over the backpack, the bags and the reagent bag (the last worn bag the game
+-- names, so a client with another bag count is counted whole).
 function ns.CountBags()
     local out = {}
-    for bag = 0, 5 do
+    for bag = 0, NUM_TOTAL_EQUIPPED_BAG_SLOTS or ((NUM_BAG_SLOTS or 4) + 1) do
         for slot = 1, numSlots(bag) do
             local id, n = slotInfo(bag, slot)
             if id then out[id] = (out[id] or 0) + (n or 1) end

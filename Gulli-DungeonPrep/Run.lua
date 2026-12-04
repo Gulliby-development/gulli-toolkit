@@ -178,7 +178,8 @@ wingMobs("DMN", { 11441, 11444, 11445, 11448, 11450, 13036 }, ns.WING_MOBS)
 -- Rage Talon and Blackhand's own above (the Scarshield stand at the door of both)
 wingMobs("LBRS", { 9197, 9198, 9199, 9200, 9201, 9216, 9239, 9240, 9241, 9259, 9261, 9262, 9264, 9265, 9266, 9267,
                    9268, 9269, 9583, 9692, 9693, 9696, 9716, 9717, 10374, 10375 }, ns.WING_MOBS)
-wingMobs("UBRS", { 9096, 9818, 9819 }, ns.WING_MOBS)
+wingMobs("UBRS", { 9096, 9817, 9818, 9819, 10083, 10161, 10258, 10316, 10317, 10318, 10319, 10366, 10371, 10372,
+                   10442, 10447, 10683, 10742 }, ns.WING_MOBS)
 
 -- The rooms of one wing by the game's English name, lower case (the text under the minimap).
 -- Another language learns its rooms from the bosses killed in them (ns.LearnRoom).
@@ -263,10 +264,49 @@ local function sign(key, how)
     return changed
 end
 
--- The player walked into another room: its wing, when the room has one.
+-- Instances whose wings lie over each other: the game names a room by the ground under the
+-- player, so the upper wing's bridges read as the lower wing's rooms (Hordemar City under the
+-- way to Drakkisath). There a room only tells the wing while no kill and no creature has.
+ns.WING_ROOMS_WEAK = { ["Blackrock Spire"] = true }
+
+-- The player walked into another room: its wing, when the room has one. A room that speaks
+-- against the wing already known is an indirect sign: it takes the wing only once the player
+-- stayed in that wing's rooms for ns.ROOM_HOLD seconds (owner, 2026-12-04), a kill at once.
+ns.ROOM_HOLD = 60
+local roomWait
+local function knownWing(inst)
+    local seen = ns.seenWing and ns.WINGS[ns.seenWing] == inst and ns.seenWing or nil
+    local run = ns.db.run
+    local killed = run and run.key and ns.WINGS[run.key] == inst and next(run.killed or {})
+        and (time() - (run.at or 0)) <= ns.RUN_GAP and run.key or nil
+    if seen and killed then
+        if (ns.seenAt or 0) > (run.at or 0) then return seen, ns.seenHow end
+        return killed, "kill"
+    end
+    if seen then return seen, ns.seenHow end
+    return killed, killed and "kill" or nil
+end
 function ns.NoteRoom()
     if not (ns.db and ns.inRun) then return false end
-    return sign(ns.RoomWing(), "room")
+    local key = ns.RoomWing()
+    local inst = key and ns.WINGS[key]
+    if not inst then roomWait = nil return false end
+    local known, how = knownWing(inst)
+    if known and known ~= key then
+        if ns.WING_ROOMS_WEAK[inst] and how ~= "room" then roomWait = nil return false end
+        if not (roomWait and roomWait.key == key) then
+            roomWait = { key = key, at = time() }
+            if C_Timer and C_Timer.After then
+                C_Timer.After(ns.ROOM_HOLD + 1, function()
+                    if ns.inRun and ns.NoteRoom() and ns.Refresh then ns.Refresh() end
+                end)
+            end
+            return false
+        end
+        if time() - roomWait.at < ns.ROOM_HOLD then return false end
+    end
+    roomWait = nil
+    return sign(key, "room")
 end
 
 -- The instance was reset, or the player started a new run by hand: from zero.

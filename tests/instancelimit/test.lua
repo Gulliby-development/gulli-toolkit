@@ -636,4 +636,18 @@ test("every language has every key, with the same placeholders", function()
     W.CheckLocales(Load())
 end)
 
+
+test("the five second ticker runs only while an entry of the hour is counted", function()
+    Fake({})
+    local ns = Load()
+    eq(ns.Watching(), false, "no entry: no ticker")
+    eq(#W.timers, 0, "nothing ticks")
+    W.Go("The Deadmines", "party", 36)
+    eq(ns.Watching(), true, "an entry starts it")
+    W.Go("Westfall", "none", 0)
+    W.now = W.now + 3700
+    W.RunTimers()
+    eq(ns.Watching(), false, "the hour is over: it stops")
+end)
+
 W.finish()
