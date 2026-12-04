@@ -4836,3 +4836,107 @@ function S.NewSession(isLogin, isReload, seen, now)
     seen = tonumber(seen)
     return not seen or (now or time()) - seen > S.RELOG_KEEP
 end
+
+-- ---------- bags ----------
+-- What the bags hold is read once per bag change for every Gulli addon: S.Bags() walks the bags
+-- from the backpack to the last worn one (NUM_TOTAL_EQUIPPED_BAG_SLOTS, so WoW Forever's reagent
+-- bag 5 is in it) and keeps the result in GulliHUD for every copy of the skin, until a bag event
+-- says the bags changed. A module hears bag changes through S.OnBags(key, fn), never through its
+-- own BAG_UPDATE_DELAYED: the skin marks the reading old before it calls anyone, so nobody reads
+-- an old one. The reading is shared: never change its tables.
+local BAGS_V = 1
+local BAGS_COPY = {}          -- this copy of the skin, to tell one bag event from the next
+local bagFns, bagFrame = {}, nil
+
+local function bagState()
+    GulliHUD = GulliHUD or {}
+    local key = "bags" .. BAGS_V
+    local T = GulliHUD[key]
+    if not T then T = { dirty = true, seen = {} }; GulliHUD[key] = T end
+    return T
+end
+do -- a copy that loads never trusts a reading or a bag event it did not see
+    local T = bagState()
+    T.dirty, T.at = true, nil
+end
+
+function S.LastBag() return NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4 end
+
+local function readBags()
+    local CC = C_Container or {}
+    local numSlots = CC.GetContainerNumSlots or GetContainerNumSlots
+    local freeSlots = CC.GetContainerNumFreeSlots or GetContainerNumFreeSlots
+    local count, free, slots = {}, {}, {}
+    for bag = 0, S.LastBag() do
+        for slot = 1, numSlots and numSlots(bag) or 0 do
+            local id, n, link, quality
+            if CC.GetContainerItemInfo then
+                local info = CC.GetContainerItemInfo(bag, slot)
+                if info then id, n, link, quality = info.itemID, info.stackCount, info.hyperlink, info.quality end
+            elseif GetContainerItemInfo then
+                local _, c, _, q, _, _, l, _, _, i = GetContainerItemInfo(bag, slot)
+                id, n, link, quality = i, c, l, q
+            end
+            if id then
+                n = n or 1
+                count[id] = (count[id] or 0) + n
+                slots[#slots + 1] = { bag = bag, slot = slot, id = id, count = n, link = link, quality = quality }
+            end
+        end
+        if freeSlots then
+            local f, family = freeSlots(bag)
+            if f then family = family or 0; free[family] = (free[family] or 0) + f end
+        end
+    end
+    return { count = count, free = free, slots = slots }
+end
+
+local function onBagEvent(_, event)
+    local T = bagState()
+    if event ~= "BAG_UPDATE_DELAYED" then T.dirty = true return end
+    -- Every copy hears the same BAG_UPDATE_DELAYED in the same frame: only the first marks the
+    -- reading old, so the bags are walked once. The same copy hearing it again is a new change.
+    local now = GetTime and GetTime() or 0
+    if T.at ~= now or T.seen[BAGS_COPY] then T.dirty, T.at, T.seen = true, now, {} end
+    T.seen[BAGS_COPY] = true
+    for _, fn in pairs(bagFns) do
+        local ok, err = pcall(fn)
+        if not ok then
+            local h = geterrorhandler and geterrorhandler()
+            if h then h(err) else error(err) end
+        end
+    end
+end
+
+local function bagListen()
+    if bagFrame or not CreateFrame then return end
+    bagFrame = CreateFrame("Frame")
+    for _, e in ipairs({ "BAG_UPDATE", "BAG_UPDATE_DELAYED", "BAG_CONTAINER_UPDATE", "PLAYER_ENTERING_WORLD" }) do
+        pcall(bagFrame.RegisterEvent, bagFrame, e)
+    end
+    bagFrame:SetScript("OnEvent", onBagEvent)
+end
+
+-- { count = { [item id] = n }, free = { [bag family] = free slots }, slots = { { bag, slot, id,
+-- count, link, quality } } }. fresh = true reads the bags again (before a step that acts on them).
+function S.Bags(fresh)
+    bagListen()
+    local T = bagState()
+    if fresh or T.dirty or not T.snap then
+        T.snap, T.dirty = readBags(), false
+    end
+    return T.snap
+end
+
+-- How many of an item the bags hold (not the bank).
+function S.BagCount(id) return S.Bags().count[id] or 0 end
+
+-- Free slots in plain bags (family 0), the ones every item fits in.
+function S.BagFree() return S.Bags().free[0] or 0 end
+
+-- fn() runs after every bag change (BAG_UPDATE_DELAYED), once S.Bags() gives the new reading.
+-- nil takes it away.
+function S.OnBags(key, fn)
+    bagListen()
+    bagFns[key] = fn
+end

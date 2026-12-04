@@ -692,7 +692,8 @@ f:SetScript("OnEvent", function(self, event, a1)
             S.ClosesWith("bank", ns.BankClosed)
             S.ClosesWith("mail", function() ns.atMail = false end)
         end
-        self:RegisterEvent("BAG_UPDATE_DELAYED")
+        -- bag changes come through the skin, after its one reading of the bags
+        if S and S.OnBags then S.OnBags("Restock", function() if not ns.paused then ns.OnBags() end end) end
         self:RegisterEvent("PLAYER_LOGOUT")
         if MerchantItemButton_OnModifiedClick then
             hooksecurefunc("MerchantItemButton_OnModifiedClick", function(btn)
@@ -726,17 +727,20 @@ f:SetScript("OnEvent", function(self, event, a1)
         ns.atMail = true
     elseif event == "PLAYER_LOGOUT" then
         ns.char.played = ns.Played()
-    elseif event == "BAG_UPDATE_DELAYED" then
-        ns.TrackUse()
-        if pending then return end
-        pending = true
-        C_Timer.After(1, function()
-            pending = false
-            ns.CheckLow()
-            if ns.Refresh then ns.Refresh() end
-        end)
     end
 end)
+
+-- The bags changed: the use is counted at once, the low stock and the window a second later.
+function ns.OnBags()
+    ns.TrackUse()
+    if pending then return end
+    pending = true
+    C_Timer.After(1, function()
+        pending = false
+        ns.CheckLow()
+        if ns.Refresh then ns.Refresh() end
+    end)
+end
 
 SLASH_GULLIRESTOCK1 = "/grs"
 SLASH_GULLIRESTOCK2 = "/gullirestock"
