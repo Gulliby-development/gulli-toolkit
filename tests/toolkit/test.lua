@@ -3398,5 +3398,35 @@ test("compact settings: a card of sections keeps the long name and the descripti
     eq(db.a, false)
 end)
 
+test("game strings: one reader of the game's format strings for every module", function()
+    Fake { addons = {} }
+    local S = Load().Skin
+    local who, item = S.FormatMatch("%s won: %s", "Bob won: [Sword] (x)")
+    eq(who, "Bob"); eq(item, "[Sword] (x)")
+    -- numbered arguments come back in argument order
+    who, item = S.FormatMatch("%2$s получает %1$s", "Вася получает [Меч]")
+    eq(who, "[Меч]", "argument 1 is the item"); eq(item, "Вася")
+    -- a plural form is any one word, the number stays a capture
+    local mob, xp = S.FormatMatch("%s погибает, вы получаете %d |4очко:очка:очков; опыта.",
+                                  "Кабан погибает, вы получаете 45 очков опыта.")
+    eq(mob, "Кабан"); eq(tonumber(xp), 45)
+    eq(S.FormatMatch("%s погибает, вы получаете %d |4очко:очка:очков; опыта.", "Вы получаете 45 опыта."), nil)
+    -- `start`: a bonus the game adds at the end still matches
+    local _, gain = S.FormatMatch("%s dies, you gain %d experience.", "Boar dies, you gain 120 experience. (+60 exp Rested bonus)", true)
+    eq(tonumber(gain), 120)
+    eq(S.FormatMatch("%s dies, you gain %d experience.", "Boar dies, you gain 120 experience. (+60)"), nil, "without it the whole line")
+    -- |1 choice, escapes and a literal %%
+    eq(tonumber((S.FormatMatch("%d |1Slot;Slots; %s (%%)", "16 Slots Bag (%)"))), 16)
+    eq(S.FormatMatch("You receive loot: %sx%d.", "You receive loot: [Ore]x3."), "[Ore]")
+    eq(select(2, S.FormatMatch("You receive loot: %sx%d.", "You receive loot: [Ore]x3.")), "3")
+    -- the pattern is kept, and odd input is nil, never an error
+    local p1 = S.FormatPattern("%s has been reset.")
+    eq(S.FormatPattern("%s has been reset."), p1)
+    eq(S.FormatPattern(nil), nil); eq(S.FormatMatch("%s", nil), nil); eq(S.FormatMatch(nil, "x"), nil)
+    issecretvalue = function(v) return v == "secret" end
+    eq(S.FormatMatch("%s", "secret"), nil, "a secret line is left alone")
+    issecretvalue = nil
+end)
+
 io.write(string.format("%d/%d passed\n", count - failed, count))
 os.exit(failed == 0 and 0 or 1)
