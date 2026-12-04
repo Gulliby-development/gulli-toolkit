@@ -65,6 +65,7 @@ jobs:
       - name: Every module has the same Skin.lua, Game.lua and Media as the core
         run: |
           rc=0
+          sh tools/skin/sync.sh --check || rc=1
           for f in Gulli-*/Skin.lua; do
             cmp -s Gulli-Toolkit/Skin.lua "$f" || { echo "::error::$f differs from Gulli-Toolkit/Skin.lua. Run tools/skin/sync.sh."; rc=1; }
             d=$(dirname "$f")

@@ -464,7 +464,7 @@ local function showFlyout(row, it)
     else
         flyout:SetPoint("TOPRIGHT", row, "TOPLEFT", -6, 0)
     end
-    flyout:SetScale(tracker.GetScale and tracker:GetScale() or 1)
+    S.ApplyScale(flyout, tracker.GetScale and tracker:GetScale() or 1)
     flyout:Show()
 end
 

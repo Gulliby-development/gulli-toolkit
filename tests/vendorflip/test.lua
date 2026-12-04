@@ -910,4 +910,41 @@ test("the sound rings from the gain the player set", function()
     eq(rang, 0, "nothing gains that much")
 end)
 
+test("two characters of one first name keep their own lists (audit A2)", function()
+    Fake({ name = "Bullet", surname = "Rainy", guid = "Player-1-000000B1" })
+    local ns = Load()
+    W.Fire("PLAYER_LOGIN")
+    ns.Owed()[ORE] = 5
+    Fake({ name = "Bullet", surname = "Storm", guid = "Player-1-000000B2", db = GulliVendorFlipDB })
+    ns = Load()
+    W.Fire("PLAYER_LOGIN")
+    eq(ns.Owed()[ORE], nil, "the other Bullet's purchases are not this one's")
+    eq(GulliVendorFlipDB.owed["Player-1-000000B1"][ORE], 5)
+end)
+
+test("an empty realm keeps the same key and market; old name keys move once", function()
+    Fake({ name = "Bullet", guid = "Player-1-000000B1", db = { owed = { ["Bullet-Realm"] = { [ORE] = 3 }, ["Bullet-?"] = { [FANG] = 2 },
+                                   ["Other-?"] = {} },
+                          markets = { ["?|Alliance"] = { items = {} } },
+                          history = { { at = 1, id = ORE, n = 3, paid = 1, value = 30, sold = 0, who = "Bullet-Realm" } } } })
+    local ns = Load()
+    W.Fire("PLAYER_LOGIN")
+    local key = "Player-1-000000B1"
+    eq(ns.CharKey(), key)
+    eq(GulliVendorFlipDB.owed[key][ORE], 3)
+    eq(GulliVendorFlipDB.owed[key][FANG], 2)
+    eq(GulliVendorFlipDB.owed["Bullet-Realm"], nil)
+    eq(GulliVendorFlipDB.owed["Bullet-?"], nil)
+    eq(GulliVendorFlipDB.owed["Other-?"], nil, "an empty stray goes")
+    eq(GulliVendorFlipDB.markets["?|Alliance"], nil, "a market without prices goes")
+    eq(GulliVendorFlipDB.history[1].who, key)
+    -- a reload and a session with an empty realm change nothing
+    Fake({ name = "Bullet", guid = "Player-1-000000B1", realm = "", db = GulliVendorFlipDB })
+    ns = Load()
+    W.Fire("PLAYER_LOGIN")
+    eq(ns.CharKey(), key)
+    eq(GulliVendorFlipDB.owed[key][ORE], 3, "moved once, not twice")
+    eq(ns.MarketKey(), "Realm|Alliance", "the last realm seen stands in")
+end)
+
 W.finish()

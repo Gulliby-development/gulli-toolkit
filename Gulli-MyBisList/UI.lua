@@ -400,7 +400,7 @@ function ns.CardItems(list, r)
     local out = {}
     local ref = list.own and ns.RefOf(list) or nil
     for i, id in ipairs(r.ids) do
-        out[#out + 1] = { rank = i, id = id, worn = r.worn == id, have = ns.Carried(id),
+        out[#out + 1] = { rank = i, id = id, worn = r.worn == id or ns.Worn(id), have = ns.Carried(id),
                           ref = ref, slot = r.slot, last = i == #r.ids }
     end
     if r.worn and not r.rank and r.state ~= "covered" then
