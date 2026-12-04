@@ -9,12 +9,14 @@ local addon, ns = ...
 
 local S = {}
 ns.Skin = S
+-- The game layer (Game.lua, loaded first) is offered here too: S.Secret, S.ChatMoney, ...
+for k, v in pairs(ns.Game or {}) do S[k] = v end
 
 -- The skin's version, stamped by tools/skin/sync.sh whenever this file or Media changes (CI
 -- checks the stamp). Modules released apart run copies of different ages side by side: copies
 -- of one version share their Media and font files and one font watcher, and each shared table
 -- of GulliHUD is laid out by the newest version.
-local SKIN_V = 202612040027 -- stamp aafc09d23884
+local SKIN_V = 202612040040 -- stamp 679b2e04027c
 S.VERSION = SKIN_V
 local function hudState()
     GulliHUD = GulliHUD or {}

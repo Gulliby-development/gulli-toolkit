@@ -18,6 +18,7 @@
 ## Category: Gulli
 ## X-License: GPL-3.0
 
+Game.lua
 Locales.lua
 Core.lua
 Tweaks.lua

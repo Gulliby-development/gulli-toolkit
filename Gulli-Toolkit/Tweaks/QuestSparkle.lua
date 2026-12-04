@@ -40,7 +40,7 @@ local BAG_GLOW = "Interface\\Buttons\\UI-ActionButton-Border"
 
 -- Game wrappers --------------------------------------------------------------------------------
 
-local function secret(v) return issecretvalue and issecretvalue(v) end
+local secret = ns.Game.Secret
 
 local function getCVar(name)
     local get = (C_CVar and C_CVar.GetCVar) or GetCVar

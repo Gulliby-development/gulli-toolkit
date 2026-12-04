@@ -23,7 +23,7 @@ ns.SES_ICON = {
     empty = "Interface\\Icons\\INV_Misc_PocketWatch_01",
 }
 
-local function secret(v) return issecretvalue ~= nil and issecretvalue(v) end
+local secret = ns.Game.Secret
 local function money()
     local m = GetMoney and GetMoney() or 0
     if secret(m) then return nil end
