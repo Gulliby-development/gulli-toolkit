@@ -235,8 +235,14 @@ function ns.ItemLines(id)
                   rcolor = done and C("GOOD") or C("TEXT") })
         end
     end
+    local stock = 0
     if ns.db.alts then
-        for _, l in ipairs(ns.StockLines(id, maxStack)) do add(l) end
+        for _, l in ipairs(ns.StockLines(id, maxStack)) do add(l); stock = stock + 1 end
+    end
+    -- How many fit in one bag slot: the game's tooltip never says it.
+    if ns.db.stack and maxStack > 1 then
+        add({ group = "stock", icon = stock == 0 and ns.OPT_ICON.stack or nil, left = L.STACK,
+              right = tostring(maxStack), color = C("MUTED") })
     end
     local times = maxStack > 1 and hex("FAINT", " x" .. maxStack) or ""
     local vendor = price * maxStack
@@ -361,6 +367,7 @@ ns.OPT_ICON = {
     quest = "Interface\\Icons\\INV_Misc_Note_01",
     protect = "Interface\\Icons\\INV_Misc_Key_03",
     alts = "Interface\\Icons\\INV_Misc_Bag_08",
+    stack = "Interface\\Icons\\INV_Fabric_Linen_01",
     drops = "Interface\\Icons\\INV_Misc_Bone_HumanSkull_01",
     reagent = "Interface\\Icons\\Trade_Tailoring",
     id = "Interface\\Icons\\INV_Misc_Gear_01",
@@ -370,11 +377,11 @@ ns.OPT_ICON = {
 }
 
 -- The switches in window order; a new line gets its key here, a default, a text and a test.
-ns.LINES = { "protect", "quest", "alts", "price", "auction", "reagent", "drops", "id" }
+ns.LINES = { "protect", "quest", "alts", "stack", "price", "auction", "reagent", "drops", "id" }
 ns.LOOK = { "shift", "quality", "cursor" }
 -- Auctionator shows its own auction line and the game says "Crafting Reagent", so those lines
 -- start off.
-ns.DEFAULTS = { price = true, auction = false, quest = true, protect = true, alts = true, drops = true,
+ns.DEFAULTS = { price = true, auction = false, quest = true, protect = true, alts = true, stack = true, drops = true,
                 reagent = false, id = false, shift = false, quality = false, cursor = false }
 -- Raise when a default changes for players who already have saved settings; ns.Migrate turns
 -- the changed lines to their new default once.

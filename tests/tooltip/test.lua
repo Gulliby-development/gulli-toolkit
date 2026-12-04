@@ -9,6 +9,14 @@ local LOG = {
     { 102, "Done", objectives = { { type = "item", text = "Wolf Pelt: 5/5", numFulfilled = 5, numRequired = 5, finished = true } } },
 }
 
+-- The Max stack line is on by default; the older tests count the lines without it.
+local loadAll = Load
+Load = function(keep)
+    local ns = loadAll()
+    if not keep and ns and ns.db then ns.db.stack = false end
+    return ns
+end
+
 test("every language has every text", function()
     Fake({})
     W.CheckLocales(Load())
@@ -272,10 +280,10 @@ test("summary, reset and the hub options", function()
     local ns = Load()
     eq(reg.key, "Tooltip")
     eq(#reg.options, 6)
-    eq(reg.summary(), "5 of 8 tooltip lines on")
+    eq(reg.summary(), "5 of 9 tooltip lines on")
     reg.options[1].set(false)
     eq(ns.db.protect, false)
-    eq(reg.summary(), "4 of 8 tooltip lines on")
+    eq(reg.summary(), "4 of 9 tooltip lines on")
     reg.reset()
     eq(ns.db.protect, true)
     for _, k in ipairs(ns.LINES) do
@@ -381,6 +389,23 @@ test("the lines of several modules make one block, in the groups' order", functi
     eq(S.TipDraw({ IsForbidden = function() return true end }, {}), 0)
     eq(S.Cap("junk"), "Junk"); eq(S.Cap("хлам"), "Хлам"); eq(S.Cap(""), "")
     for i, g in ipairs(S.TIP_GROUPS) do assert(type(g) == "string" and i, "a group key") end
+end)
+
+test("Max stack: how many fit in one slot, only for items that stack, behind its switch", function()
+    Fake({ items = { [1] = { "Linen", 20, 13 }, [2] = { "Sword", 1, 500 } } })
+    local ns = Load(true)
+    eq(ns.db.stack, true, "on at first")
+    local function find(id)
+        for _, l in ipairs(ns.ItemLines(id)) do if l.left == ns.L.STACK then return l end end
+    end
+    local l = find(1)
+    assert(l, "no Max stack line on a stack item")
+    eq(l.right, "20")
+    eq(l.group, "stock")
+    assert(l.icon, "alone in its group it has the icon")
+    assert(not find(2), "an item that does not stack has no line")
+    ns.Set("stack", false)
+    assert(not find(1), "the switch takes it away")
 end)
 
 W.finish()
