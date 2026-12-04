@@ -1094,4 +1094,24 @@ test("stats: the bar beside the page tabs, only on the Gear page, with the cap i
     eq(bar.shown, 0, "nothing fits")
 end)
 
+
+test("the tooltip event is heard only while a set waits for its bonus texts", function()
+    Fake({ class = "WARRIOR", worn = { [11] = 503 }, items = { [503] = 1, [101] = 1 }, equip = SET_EQUIP,
+           setOf = { [503] = 77 }, setNames = { [77] = "Neues Set" },
+           tipLines = { [501] = { "Helm", "(2) Set: +10 Armor." } } })
+    local ns = Load()
+    fakeData(ns)
+    fakeSets(ns)
+    eq(ns.ListeningTips(), false, "nothing waits after the login")
+    W.tipLines[501] = nil
+    ns.db.bonus = {}
+    ns.SetBonuses(ns.SetInfo(9002))
+    eq(ns.bonusWait, 9002, "the set waits")
+    eq(ns.ListeningTips(), true, "so the tooltips are heard")
+    W.tipLines[501] = { "Helm", "(2) Set: +10 Armor." }
+    ns.SetBonuses(ns.SetInfo(9002))
+    eq(ns.bonusWait, nil, "the texts came")
+    eq(ns.ListeningTips(), false, "and the tooltips are not heard any more")
+end)
+
 W.finish()
