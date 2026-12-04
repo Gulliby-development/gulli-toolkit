@@ -259,6 +259,19 @@ test("rewards: which fit the class and which beat what is worn", function()
     eq(r[1].fits, false, "a warrior below 40 wears mail, not leather")
     eq(r[2].fits, true, "warriors can learn staves")
     eq(r[3].fits, true); eq(r[3].better, false, "worn legs have a higher item level")
+    eq(r[2].better, false, "an item level alone is no upgrade: without My BiS List nothing is better")
+    -- only an upgrade of My BiS List's main list is "better than yours" (owner, 2026-12-04)
+    GulliMyBisList = { api = 1, Wants = function() return { { item = 2042, slot = "MAINHAND", rank = 1 },
+        { item = 6087, slot = "LEGS", rank = 3, worse = true } } end }
+    ns.BisStale()
+    r = ns.Rewards({ reward = { 2041, 2042, 6087 } })
+    eq(r[2].better, true, "on the BiS list and better than worn")
+    eq(r[3].better, false, "on the list, but what is worn is better")
+    GulliMyBisList.Wants = function() error("boom") end
+    ns.BisStale()
+    eq(ns.Rewards({ reward = { 2042 } })[1].better, false, "a broken list marks nothing")
+    GulliMyBisList = nil
+    ns.BisStale()
     eq(ns.Fits(4, 4, "INVTYPE_CHEST", "WARRIOR", 40), true, "plate from 40")
     eq(ns.Fits(4, 1, "INVTYPE_CLOAK", "WARRIOR", 20), true, "a cloak fits everyone")
     eq(ns.Fits(2, 19, "INVTYPE_RANGEDRIGHT", "WARRIOR", 20), false, "no wands for warriors")
@@ -647,6 +660,29 @@ test("own drops: kills count once per corpse, chances take over after 10, unknow
     corpse("Creature-0-1-2-3-644-1", { { "|Hitem:872::|h", 3 } })
     W.Fire("LOOT_READY")
     eq(ns.Kills(644), 0, "the switch stops the counting")
+end)
+
+test("Jarien and Sothos: the partner's corpse counts the entry's kill, once per fight", function()
+    local W = Fake({})
+    local ns = Load()
+    eq(ns.BossMain(16101), 16102, "Jarien stands for the entry named by Sothos")
+    eq(ns.MainName("Jarien and Sothos", "Jarien"), "Sothos", "the main's own name for the target macro")
+    eq(ns.MainName("Dreamscythe and Weaver", "Weaver"), "Dreamscythe")
+    -- Jarien dies last and holds the loot (owner's report of 2026-12-04)
+    corpse("Creature-0-1-2-3-16101-1", { { "|Hitem:22329::|h", 3 } })
+    W.Fire("LOOT_READY")
+    eq(ns.Kills(16102), 1, "the kill counts for the entry")
+    local key = ns.BossDungeon(16102)
+    eq(ns.RunKilled(key, 16102), true, "and the run marks the entry dead")
+    corpse("Creature-0-1-2-3-16102-1", { { "|Hitem:22327::|h", 3 } })
+    W.Fire("LOOT_READY")
+    eq(ns.Kills(16102), 1, "Sothos's corpse of the same fight is no second kill")
+    local real = time
+    time = function() return real() + ns.PAIR_GAP + 1 end
+    corpse("Creature-0-1-2-3-16102-2", { { "|Hitem:22327::|h", 3 } })
+    W.Fire("LOOT_READY")
+    time = real
+    eq(ns.Kills(16102), 2, "the next fight counts again")
 end)
 
 test("a boss without a model in the data: the model the game shows is noted once and kept", function()
