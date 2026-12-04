@@ -271,8 +271,8 @@ ns.WING_ROOMS_WEAK = { ["Blackrock Spire"] = true }
 
 -- The player walked into another room: its wing, when the room has one. A room that speaks
 -- against the wing already known is an indirect sign: it takes the wing only once the player
--- stayed in that wing's rooms for ns.ROOM_HOLD seconds (owner, 2026-12-04), a kill at once.
-ns.ROOM_HOLD = 60
+-- stayed in that wing's rooms for ns.ROOM_HOLD seconds (owner, 2026-12-04: 20), a kill at once.
+ns.ROOM_HOLD = 20
 local roomWait
 local function knownWing(inst)
     local seen = ns.seenWing and ns.WINGS[ns.seenWing] == inst and ns.seenWing or nil
