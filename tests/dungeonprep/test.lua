@@ -3408,6 +3408,13 @@ test("the run tracker: Stratholme's wing by the gate's room, a wing's mob and a 
     -- walking on into the undead side
     room = "Elders' Square"
     W.Fire("ZONE_CHANGED")
+    eq(ns.CurrentDungeon().key, "STRATL", "a room against the known wing does not take it at once")
+    do
+        local real = time
+        time = function() return real() + ns.ROOM_HOLD + 1 end
+        W.Fire("ZONE_CHANGED")
+        time = real
+    end
     d, how = ns.CurrentDungeon()
     eq(d.key, "STRATU", "the room of the other wing")
     eq(how, "room")
@@ -3460,6 +3467,44 @@ test("the run tracker: Stratholme's wing by the gate's room, a wing's mob and a 
     -- /gdj run tells what the wing is known by
     local text = table.concat(ns.RunStatus(), "\n")
     assert(text:find("dungeon"), "the status names the dungeon and how it is known")
+    GetInstanceInfo, GetSubZoneText = nil, nil
+end)
+
+test("the run tracker: in Blackrock Spire a lower room under an upper bridge never takes the wing from a kill or a mob", function()
+    local W = Fake({ level = 60, areas = AREAS, instance = "raid" })
+    GetInstanceInfo = function() return "Blackrock Spire", "raid", 1, "", 10, 0, false, 229 end
+    local room = "Hordemar City"
+    GetSubZoneText = function() return room end
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    local d, how = ns.CurrentDungeon()
+    eq(d.key, "LBRS", "nothing else known: the room")
+    eq(how, "room")
+    -- a Blackhand Elite in the target: the upper wing, and the room under the bridge keeps quiet
+    W.guids = { target = "Creature-0-4170-229-55-10317-00001111" }
+    W.Fire("PLAYER_TARGET_CHANGED")
+    eq(ns.CurrentDungeon().key, "UBRS", "a mob only the upper wing has")
+    local real = time
+    time = function() return real() + 60 end
+    W.Fire("ZONE_CHANGED")
+    d, how = ns.CurrentDungeon()
+    eq(d.key, "UBRS", "the room under the bridge does not take the wing back")
+    eq(how, "seen")
+    -- after a reload only the kill is known: the room still keeps quiet
+    ns.seenWing, ns.seenAt, ns.seenHow = nil, nil, nil
+    time = real
+    ns.NoteRunKill(ns.Data.boss.UBRS[1][1])
+    ns.seenWing, ns.seenAt, ns.seenHow = nil, nil, nil
+    time = function() return real() + 120 end
+    W.Fire("ZONE_CHANGED_INDOORS")
+    d, how = ns.CurrentDungeon()
+    eq(d.key, "UBRS", "a kill of the upper wing stands over a lower room")
+    eq(how, "kill")
+    -- going down for real: a mob of the lower wing says so
+    W.guids = { target = "Creature-0-4170-229-55-9197-00003333" }
+    W.Fire("PLAYER_TARGET_CHANGED")
+    eq(ns.CurrentDungeon().key, "LBRS", "a mob only the lower wing has")
+    time = real
     GetInstanceInfo, GetSubZoneText = nil, nil
 end)
 
