@@ -426,6 +426,8 @@ end
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliTooltipDB", keys = ns.DEFAULTS } } end,
         key = "Tooltip",
         icon = "Interface\\AddOns\\Gulli-Tooltip\\icon",
         slash = "/gtt",

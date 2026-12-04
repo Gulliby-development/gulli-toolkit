@@ -753,6 +753,8 @@ function GulliMobFinder_Toggle() ns.Toggle() end
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliMobFinderDB", also = { "enabled", "names", "mobs", "sound", "flash", "repeatSound", "key" } } } end,
         key = "MobFinder",
         title = L.TITLE,
         desc = L.DESC,

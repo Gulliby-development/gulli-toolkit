@@ -869,6 +869,8 @@ GulliFarmTrack = {
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliFarmTrackDB", keys = ns.DEFAULTS } } end,
         key = "FarmTrack",
         icon = "Interface\\AddOns\\Gulli-FarmTrack\\icon",
         slash = "/gft",
