@@ -2590,6 +2590,7 @@ end
 -- tools/dungeonprep/digits.py (which prints ns.DIGIT_W, each digit's width per its height).
 ns.DIGIT_ART = { path = "Interface\\AddOns\\Gulli-DungeonPrep\\Art\\Digits", cell = 200, w = 2048, h = 256 }
 ns.DIGIT_W = { 0.762, 0.547, 0.688, 0.672, 0.750, 0.676, 0.719, 0.699, 0.719, 0.703 }
+ns.PLAQUE = 1.9 -- the plaque under a floor's number, per the digits' height
 
 -- A row of digit pictures on `parent`; :Set(number, height) lays them out round its centre and
 -- gives back the width they take.
@@ -3206,6 +3207,11 @@ local function buildMapPage(parent)
     canvas.art:SetAllPoints()
     canvas.digitBox = CreateFrame("Frame", nil, canvas)
     canvas.digitBox:SetSize(1, 1)
+    -- The number stands on a square plaque of its own (owner's request of 2026-12-04, in place of
+    -- the long scroll), drawn by tools/dungeonprep/art.py.
+    canvas.plaque = canvas.digitBox:CreateTexture(nil, "ARTWORK")
+    canvas.plaque:SetTexture("Interface\\AddOns\\Gulli-DungeonPrep\\Art\\Plaque")
+    canvas.plaque:SetPoint("CENTER")
     canvas.digits = newDigits(canvas.digitBox)
     canvas.label = canvas:CreateFontString(nil, "OVERLAY")
     S.SetFont(canvas.label, 18, nil, "title")
@@ -3311,7 +3317,10 @@ local function drawMap(cam)
         canvas.digitBox:SetPoint("CENTER", canvas, "TOPLEFT", lx, -ly)
         if bare and not v.title then
             canvas.label:Hide()
-            canvas.digits:Set(d.floor, math.min(56, math.max(28, room * 0.5)))
+            local h = math.min(48, math.max(24, room * 0.4))
+            local w = canvas.digits:Set(d.floor, h)
+            local side = math.max(h * ns.PLAQUE, w + h * 0.6)
+            canvas.plaque:SetSize(side, side)
             canvas.digitBox:Show()
         else
             canvas.digitBox:Hide()

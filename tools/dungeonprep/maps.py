@@ -84,28 +84,14 @@ PASSAGE = {
 ROOM = {}
 # the name scroll of a floor without one: (drawing it comes from, its box in frame pixels[, how much
 # wider it is drawn, for long floor names])
+# Only a floor that shows a name: a floor shown by its number stands on the plaque of UI.lua.
 BANNER = {
-    "DM2": ("DM1", (508, 30, 1068, 132)),
     "THANES1": ("RFC1", (66, 55, 896, 166), 1.6),
     "LORDAERON1": ("RFC1", (66, 55, 896, 166), 1.6),
-    "BLACKMAW1": ("RFC1", (66, 55, 896, 166), 1.6),
-    "BLACKMAW2": ("RFC1", (66, 55, 896, 166), 1.6),
-    "BLACKMAW3": ("RFC1", (66, 55, 896, 166), 1.6),
-    "BLACKMAW4": ("RFC1", (66, 55, 896, 166), 1.6),
-    "BLACKMAW5": ("RFC1", (66, 55, 896, 166), 1.6),
-    "BLACKMAW6": ("RFC1", (66, 55, 896, 166), 1.6),
-    "ALCAZ1": ("RFC1", (66, 55, 896, 166), 1.6),
-    "ALCAZ2": ("RFC1", (66, 55, 896, 166), 1.6),
-    "DALARAN1": ("RFC1", (66, 55, 896, 166), 1.6),
-    "DROWNED1": ("RFC1", (66, 55, 896, 166), 1.6),
-    "DROWNED2": ("RFC1", (66, 55, 896, 166), 1.6),
     "EXCAVATION1": ("RFC1", (66, 55, 896, 166), 1.6),
     "KROLDOK1": ("RFC1", (66, 55, 896, 166), 1.6),
     "SHAPERS1": ("RFC1", (66, 55, 896, 166), 1.6),
     "ZF1": ("RFC1", (66, 55, 896, 166), 1.6),
-    "UBRS1": ("RFC1", (66, 55, 896, 166), 0.9),
-    "UBRS2": ("RFC1", (66, 55, 896, 166), 0.9),
-    "UBRS3": ("RFC1", (66, 55, 896, 166), 1.6),
 }
 BANNER_SCALE = 0.65
 # a drawing that came out shifted or scaled against the game's map of its floor, as measured by edge
