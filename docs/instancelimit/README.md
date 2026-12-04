@@ -26,7 +26,7 @@ The game lets you enter only a few new dungeons per hour. Gulli Instance Limit c
 - **Learns the real limit.** The addon starts with 5 entries per hour. If the game says "too many instances" earlier, or lets you in more often, the addon changes the number by itself. There is nothing to set.
 - **Run stats.** Time inside, XP, money, kills and deaths for each run, with a short line in chat when you leave.
 - **Run journal.** The **Runs** page keeps your last runs, so you can compare them: how long each run took, when each boss died (its split time), your deaths, gold, XP and the rare or epic items you looted. Pick one dungeon to see your best and average time, how far each run and each boss is behind your best, and your gold per hour. Point at a run to see every boss by name and every item.
-- **Works with your group.** After **Reset dungeons** the group gets a chat line, and group members with the addon also reset their counters. They share how many entries they have left, so you see it for every member. Reset works at once, like the game's own menu: someone still inside keeps the old copy, and the others get a new one.
+- **Works with your group.** When you lead the group and reset, with **Reset dungeons** or the game's own menu, the group gets a chat line, and group members with the addon also reset their counters. They share how many entries they have left, so you see it for every member. Reset works at once, like the game's own menu: someone still inside keeps the old copy, and the others get a new one.
 - **Your counter, your way.** Show it always or only in a group or dungeon; hide it in **Unlock frames** in `/gulli`. Change its size and opacity. It gets a red edge at 0.
 
 ## Install

@@ -158,6 +158,15 @@ function ns.IsResetText(text)
     return ns.Skin.FormatMatch(_G.INSTANCE_RESET_SUCCESS or "%s has been reset.", text) ~= nil
 end
 
+-- Only who reset sees the game's line. A leader with Gulli Instance Limit tells the group on its
+-- prefix ("RESET\t<instance>", a contract of that module), so a member's run goes too. Only from a
+-- member of the group (S.CommAccept), never a whisper from outside it.
+ns.GROUP_PREFIX = "GulliIL"
+function ns.IsGroupReset(prefix, msg, channel, sender)
+    if prefix ~= ns.GROUP_PREFIX or not ns.Skin.CommAccept(msg, channel, sender) then return false end
+    return msg:match("^RESET\t[^\t]") ~= nil
+end
+
 -- Whether a boss died in the dungeon's run: itself, or for a group that is one stop of the
 -- run (the arena) any boss of it; `each` keeps every boss that died by its own id.
 function ns.RunKilled(key, npc)

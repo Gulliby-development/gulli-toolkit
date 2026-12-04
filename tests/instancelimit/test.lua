@@ -389,6 +389,22 @@ test("a reset tells the group and the leader's reset reaches us", function()
     eq(#ns.db.entries, 3, "the switch stops it")
 end)
 
+test("a leader who reset through the game's menu tells the group too", function()
+    Fake({})
+    local ns = Load()
+    W.group, W.leader = true, false
+    local n = #W.addon
+    W.Fire("CHAT_MSG_SYSTEM", "The Deadmines has been reset.")
+    eq(#W.addon, n, "a member does not tell")
+    W.leader = true
+    W.Fire("CHAT_MSG_SYSTEM", "The Deadmines has been reset.")
+    eq(W.addon[#W.addon], "PARTY:RESET\tThe Deadmines", "the leader's line goes to the group's addons")
+    W.group = false
+    local before = #W.addon
+    W.Fire("CHAT_MSG_SYSTEM", "The Deadmines has been reset.")
+    eq(#W.addon, before, "alone nobody is told")
+end)
+
 test("Reset resets at once, also with members inside, and every dungeon counts again", function()
     Fake({ now = 1000 })
     local ns = Load()
