@@ -1372,6 +1372,7 @@ local function onEvent(self, event, a1, ...)
         self:RegisterEvent("ZONE_CHANGED_NEW_AREA")
         self:RegisterEvent("ZONE_CHANGED")
         self:RegisterEvent("ZONE_CHANGED_INDOORS")
+        self:RegisterEvent("PLAYER_LEAVING_WORLD")
         self:RegisterEvent("LOOT_READY")
         self:RegisterEvent("PLAYER_TARGET_CHANGED")
         self:RegisterEvent("UPDATE_MOUSEOVER_UNIT")
@@ -1400,12 +1401,20 @@ local function onEvent(self, event, a1, ...)
     end
     if event == "QUEST_TURNED_IN" and ns.RunQuestMoney then ns.RunQuestMoney((select(2, ...))) end
     -- Another room: inside an instance of wings it may tell the wing; outside it is nothing.
+    -- Outside, the spot before a loading screen: the door of a wing (Run.lua, ns.RunGate).
+    if event == "PLAYER_LEAVING_WORLD" then
+        if ns.NoteOutside then ns.NoteOutside() end
+        return
+    end
+    if event == "ZONE_CHANGED" or event == "ZONE_CHANGED_INDOORS" or event == "ZONE_CHANGED_NEW_AREA" then
+        if ns.NoteOutside then ns.NoteOutside() end
+    end
     if event == "ZONE_CHANGED" or event == "ZONE_CHANGED_INDOORS" then
         if ns.inRun and ns.NoteRoom and ns.NoteRoom() and ns.Refresh then ns.Refresh() end
         return
     end
     if event == "ZONE_CHANGED_NEW_AREA" or event == "PLAYER_ENTERING_WORLD" then
-        if event == "PLAYER_ENTERING_WORLD" then ns.here = nil end
+        if event == "PLAYER_ENTERING_WORLD" then ns.here, ns.reloading = nil, (...) == true end
         if ns.RunEnter then ns.RunEnter(event == "PLAYER_ENTERING_WORLD") end
         if ns.Get("worldMap") and ns.HookWorldMap then ns.HookWorldMap() end
         checkLeave()

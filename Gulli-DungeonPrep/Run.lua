@@ -150,6 +150,7 @@ function ns.RunEnter(loading)
     elseif map and not s.map then
         s.map = map
     end
+    ns.RunGate(loading)
     if ns.NoteRoom then ns.NoteRoom() end
     ns.RunLootSync()   -- what Farm Tracker counted before this moment is not the run's
 end
@@ -306,6 +307,80 @@ function ns.NoteRoom()
     end
     roomWait = nil
     return sign(key, "room")
+end
+
+-- The portals of an instance of wings, outside: each wing's door on its zone's map, in percent
+-- (area id of the zone, then { wing, x, y }). The spot the player stood at when the loading
+-- screen came tells the wing at once, before any room, mob or kill (owner's request of
+-- 2026-12-04: Dire Maul's three doors).
+ns.WING_GATES = {
+    ["Dire Maul"] = { area = 357, { "DMN", 62.5, 24.9 }, { "DMW", 60.3, 30.2 }, { "DME", 64.8, 30.2 } },
+    ["Stratholme"] = { area = 139, { "STRATL", 31.3, 15.7 }, { "STRATU", 47.9, 23.9 } },
+}
+ns.GATE_NEAR = 3      -- percent of the zone's map from a door
+ns.GATE_FRESH = 120   -- seconds from the spot outside to the loading screen
+
+-- Where the player stands outside, kept for the next loading screen: the zone map's name (and
+-- its parent's) and the spot in percent. Nothing inside an instance, nothing secret.
+function ns.NoteOutside()
+    if inside() then return end
+    local MAP = C_Map
+    if not (MAP and MAP.GetBestMapForUnit and MAP.GetPlayerMapPosition) then return end
+    local ok, id = pcall(MAP.GetBestMapForUnit, "player")
+    if not ok or type(id) ~= "number" or secret(id) then return end
+    local okP, pos = pcall(MAP.GetPlayerMapPosition, id, "player")
+    if not (okP and pos and pos.GetXY) then return end
+    local x, y = pos:GetXY()
+    if type(x) ~= "number" or type(y) ~= "number" or secret(x) or secret(y) or (x == 0 and y == 0) then return end
+    local names = {}
+    local info = MAP.GetMapInfo and MAP.GetMapInfo(id)
+    if info and type(info.name) == "string" then names[#names + 1] = info.name end
+    local up = info and info.parentMapID and MAP.GetMapInfo and MAP.GetMapInfo(info.parentMapID)
+    if up and type(up.name) == "string" then names[#names + 1] = up.name end
+    ns.door = { names = names, x = x * 100, y = y * 100, at = time() }
+end
+
+-- The wing whose door the player stood at just before this loading screen, or nil.
+function ns.GateWing()
+    local door = ns.door
+    if not door or time() - (door.at or 0) > ns.GATE_FRESH then return nil end
+    local inst = instanceOfWings()
+    local gates = inst and ns.WING_GATES[inst]
+    if not gates then return nil end
+    local zone = ns.AreaName and ns.AreaName(gates.area)
+    local fits = false
+    for _, n in ipairs(door.names or {}) do
+        if n == zone or n == ns.WINGS_ZONE_EN[gates.area] then fits = true end
+    end
+    if not fits then return nil end
+    local best, bestD
+    for _, g in ipairs(gates) do
+        local dx, dy = door.x - g[2], door.y - g[3]
+        local d = math.sqrt(dx * dx + dy * dy)
+        if d <= ns.GATE_NEAR and (not bestD or d < bestD) then best, bestD = g[1], d end
+    end
+    return best
+end
+ns.WINGS_ZONE_EN = { [357] = "Feralas", [139] = "Eastern Plaguelands" }
+
+-- A loading screen into an instance of wings: the door tells the wing, kept in the run's numbers
+-- so a /reload inside keeps it. A door seen once is used once.
+function ns.RunGate(loading)
+    local s = ns.db and ns.db.runStat
+    if not s then return end
+    -- the first sign of the visit uses the door, whether the loading screen or the new area
+    -- comes first
+    local key = ns.GateWing()
+    if key or loading then ns.door = nil end
+    if key then
+        s.gate, s.gateAt, s.gateMap = key, time(), instanceMap()
+        sign(key, "gate")
+        ns.seenAt = s.gateAt
+    elseif ns.reloading and s.gate and s.gateMap == instanceMap() then
+        ns.seenWing, ns.seenAt, ns.seenHow = s.gate, s.gateAt, "gate"
+    elseif loading then
+        s.gate, s.gateAt, s.gateMap = nil, nil, nil
+    end
 end
 
 -- The instance was reset, or the player started a new run by hand: from zero.

@@ -158,6 +158,10 @@ function ns.RunStatus()
     if ns.CurrentDungeon then cur, how = ns.CurrentDungeon() end
     out[#out + 1] = ("dungeon %s by %s; seen %s (%s, %s s ago)"):format(tostring(cur and cur.key), tostring(how),
         tostring(ns.seenWing), tostring(ns.seenHow), ns.seenAt and tostring(time() - ns.seenAt) or "-")
+    local door = ns.door
+    out[#out + 1] = ("door outside %s; gate %s"):format(door and ("%s %.1f %.1f, %d s ago"):format(
+        tostring((door.names or {})[1]), door.x, door.y, time() - (door.at or 0)) or "-",
+        tostring(s and s.gate))
     return out
 end
 

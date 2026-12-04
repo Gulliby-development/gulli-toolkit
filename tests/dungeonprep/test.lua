@@ -3557,6 +3557,87 @@ test("the run tracker: Stratholme's wing by the gate's room, a wing's mob and a 
     GetInstanceInfo, GetSubZoneText = nil, nil
 end)
 
+test("the run tracker: Dire Maul's wing by the door the player stood at before the loading screen", function()
+    local spec = { level = 60, instance = "none",
+                   areas = { [357] = "Feralas" },
+                   map = { best = 1444, maps = { [1444] = { "Feralas", 3, 1414 } }, pos = { 0.623, 0.251 } } }
+    local W = Fake(spec)
+    GetInstanceInfo = function()
+        if W.instance == "none" then return "Kalimdor", "none", 0, "", 0, 0, false, 1 end
+        return "Dire Maul", "party", 1, "", 5, 0, false, 429
+    end
+    GetSubZoneText = function() return "" end
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    -- at the north door, then the loading screen
+    W.Fire("PLAYER_LEAVING_WORLD")
+    W.instance = "party"
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    local d, how = ns.CurrentDungeon()
+    eq(d.key, "DMN", "the north door: Dire Maul North at once")
+    eq(how, "gate")
+    assert(not ns.RunTrackerView().guess, "no guess")
+    eq(ns.db.runStat.gate, "DMN")
+    -- a /reload inside keeps it
+    ns.seenWing, ns.seenAt, ns.seenHow, ns.inRun = nil, nil, nil, nil
+    W.Fire("PLAYER_ENTERING_WORLD", false, true)
+    eq(ns.CurrentDungeon().key, "DMN", "after a reload")
+    -- out, and in through the east door: the earlier kill of the north does not hold it
+    ns.NoteRunKill(ns.Data.boss.DMN[1][1])
+    W.instance = "none"
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    spec.map.pos = { 0.648, 0.302 }
+    W.Fire("ZONE_CHANGED")
+    local real = time
+    time = function() return real() + 30 end
+    W.Fire("PLAYER_LEAVING_WORLD")
+    W.instance = "party"
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    d, how = ns.CurrentDungeon()
+    eq(d.key, "DME", "the east door wins over the kill before it")
+    eq(how, "gate")
+    time = real
+    -- the west door
+    W.instance = "none"
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    spec.map.pos = { 0.603, 0.303 }
+    W.Fire("PLAYER_LEAVING_WORLD")
+    W.instance = "party"
+    ns.db.run = nil
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    eq(ns.CurrentDungeon().key, "DMW", "the west door")
+    -- far from every door (a summon from elsewhere): no gate, a guess until a sign comes
+    W.instance = "none"
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    spec.map.pos = { 0.40, 0.60 }
+    W.Fire("PLAYER_LEAVING_WORLD")
+    W.instance = "party"
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    eq(select(2, ns.CurrentDungeon()), "guess", "no door, no gate")
+    eq(ns.db.runStat.gate, nil, "the old gate goes with the loading screen")
+    -- an old spot outside tells nothing
+    W.instance = "none"
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    spec.map.pos = { 0.623, 0.251 }
+    W.Fire("PLAYER_LEAVING_WORLD")
+    time = function() return real() + ns.GATE_FRESH + 5 end
+    W.instance = "party"
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    eq(select(2, ns.CurrentDungeon()), "guess", "a door seen too long ago")
+    time = real
+    -- a secret spot is never read
+    W.instance = "none"
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    ns.door = nil
+    local was = issecretvalue
+    issecretvalue = function(v) return v == 0.623 end
+    W.Fire("PLAYER_LEAVING_WORLD")
+    eq(ns.door, nil)
+    issecretvalue = was
+    assert(table.concat(ns.RunStatus(), "\n"):find("door outside"), "/gdj run names the door")
+    GetInstanceInfo, GetSubZoneText = nil, nil
+end)
+
 test("the run tracker: in Blackrock Spire a lower room under an upper bridge never takes the wing from a kill or a mob", function()
     local W = Fake({ level = 60, areas = AREAS, instance = "raid" })
     GetInstanceInfo = function() return "Blackrock Spire", "raid", 1, "", 10, 0, false, 229 end
