@@ -132,7 +132,10 @@ HAND = {"ST": [("boss", 220, 0.585, 0.475, "Gasher")],
 # A stop ForeverDungeonRoutes puts where our drawing has no room: our key -> its name there -> x, y on
 # our drawing; a way through the old spot goes through the new one. Blackrock Depths (owner's review of
 # 2026-12-02): Stilgiss and Verek in the Vault drawn off the ring, Angerforge on the landing under the stairs
-MOVE = {"BRD": {"Warder Stilgiss & Verek": (0.5961, 0.6547), "General Angerforge": (0.364, 0.778)}}
+MOVE = {"BRD": {"Warder Stilgiss & Verek": (0.5961, 0.6547), "General Angerforge": (0.364, 0.778)},
+        # ForeverDungeonRoutes puts these beside the drawn rooms (game rooms of WMOAreaTable agree with the drawing)
+        "STRATL": {"Archivist Galford": (0.2515, 0.7465), "Crimson Hammersmith": (0.0998, 0.489),
+                   "Cannon Master Willey": (0.0466, 0.509)}}
 MISSING = []
 
 # A map of our own instead of ForeverDungeonRoutes' (owner's request of 2026-12-02): Lower Blackrock
