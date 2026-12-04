@@ -3068,6 +3068,18 @@ test("the boss list tells this run only: skulls for the dead, cleared by a reset
     local _, d2 = ns.RunProgress("STRATL")
     eq(d2, 0)
     eq(ns.Kills(first.npc), 5, "the lifetime count stays")
+    -- only the leader sees that line: Instance Limit tells the group, and that clears it too
+    ns.NoteRunKill(first.npc)
+    W.Fire("CHAT_MSG_ADDON", "GulliIL", "RESET\tStratholme", "WHISPER", "Eve-Realm")
+    assert(ns.RunKilled("STRATL", first.npc), "a whisper from outside the group changes nothing")
+    W.Fire("CHAT_MSG_ADDON", "GulliIL", "STATE\t3\t99\t0", "PARTY", "Eve-Realm")
+    assert(ns.RunKilled("STRATL", first.npc), "another message of that prefix changes nothing")
+    local oldExists, oldName = UnitExists, UnitName
+    UnitExists = function(u) return u == "party1" end
+    UnitName = function(u) if u == "party1" then return "Bob" end return oldName(u) end
+    W.Fire("CHAT_MSG_ADDON", "GulliIL", "RESET\tStratholme", "PARTY", "Bob-Realm")
+    assert(not ns.RunKilled("STRATL", first.npc), "the leader's reset reached the run")
+    UnitExists, UnitName = oldExists, oldName
     -- a boss of the run that fights again lives again: a new run
     W.Fire("ENCOUNTER_END", 2741, "Rhahk'Zor", 1, 5, 1)
     ns.NoteRunKill(1763)

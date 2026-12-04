@@ -651,8 +651,11 @@ function ns.System(msg)
     local name = ns.Skin.FormatMatch(INSTANCE_RESET_SUCCESS or "%s has been reset.", msg)
     if name then
         ns.Reopen(name)
-        -- Our own reset: tell the group, in chat and to their addons.
-        if ns.resetting and time() - ns.resetting < 10 and inGroup() then
+        -- Only who reset sees this line, so the others learn it from us: our own button, and a
+        -- leader's reset through the game's menu (the portrait's Reset all instances) too.
+        local ours = ns.resetting and time() - ns.resetting < 10
+        local leader = UnitIsGroupLeader and UnitIsGroupLeader("player")
+        if (ours or leader) and inGroup() then
             if ns.db.tellGroup and SendChatMessage then SendChatMessage(L.RESET_SAY:format(name), groupChannel()) end
             if ns.db.sync then sendAddon("RESET\t" .. name, groupChannel()) end
         end
