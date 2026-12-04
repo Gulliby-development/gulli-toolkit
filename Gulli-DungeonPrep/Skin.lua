@@ -4961,6 +4961,81 @@ function S.Plain(text, max)
     return (text:gsub("|", "||"))
 end
 
+-- ---------- game settings (CVars) ----------
+-- A module that changes a game setting keeps the player's own value in a table of its saved
+-- variables (`store`: name -> { owner, was, set }) and gives it back with S.CVarRestore when it
+-- stops, unless the player changed the setting since. A setting the client lacks is never
+-- touched, and a change the game refuses in a fight is tried again once the fight ends.
+local function cvarApi()
+    local get = (C_CVar and C_CVar.GetCVar) or GetCVar
+    local set = (C_CVar and C_CVar.SetCVar) or SetCVar
+    return get, set
+end
+
+function S.HasCVar(name)
+    if C_CVar and C_CVar.GetCVarInfo then
+        local ok, value = pcall(C_CVar.GetCVarInfo, name)
+        return ok and value ~= nil
+    end
+    local get = cvarApi()
+    if not get then return false end
+    local ok, value = pcall(get, name)
+    return ok and value ~= nil
+end
+
+function S.GetCVar(name)
+    local get = cvarApi()
+    if not get or not S.HasCVar(name) then return nil end
+    local ok, value = pcall(get, name)
+    if ok then return value end
+end
+
+local function cvarSet(name, value)
+    local _, set = cvarApi()
+    if not set then return false end
+    local ok = pcall(set, name, value)
+    return ok and S.GetCVar(name) == value
+end
+
+-- Sets `name` to `value` for `owner`; returns true when the setting is there, and as a second
+-- value whether it changed now.
+function S.CVar(owner, name, value, store)
+    if not store or not S.HasCVar(name) then return false end
+    value = tostring(value)
+    local cur = S.GetCVar(name)
+    if not store[name] then store[name] = { owner = owner, was = cur } end
+    store[name].owner, store[name].set = owner, value
+    if cur == value then return true, false end
+    if S.InCombat() then
+        S.AfterCombat("cvar:" .. name, function()
+            local s = store[name]
+            if s and s.set == value and S.GetCVar(name) ~= value then cvarSet(name, value) end
+        end)
+        return true, false
+    end
+    return true, cvarSet(name, value)
+end
+
+-- Gives one setting back, unless the player changed it since we set it.
+function S.CVarRestoreOne(name, store)
+    local s = store and store[name]
+    if not s then return end
+    store[name] = nil
+    if s.was == nil or not S.HasCVar(name) then return end
+    local function back()
+        if s.set == nil or S.GetCVar(name) == s.set then cvarSet(name, s.was) end
+    end
+    if S.InCombat() then S.AfterCombat("cvar:" .. name, back) else back() end
+end
+
+-- Every setting `owner` changed goes back.
+function S.CVarRestore(owner, store)
+    if not store then return end
+    for name, s in pairs(store) do
+        if s.owner == owner then S.CVarRestoreOne(name, store) end
+    end
+end
+
 -- ---------- game strings ----------
 -- One reader of the game's format strings ("%s won: %s", "%2$s ... %1$s", "%d |4point:points;"),
 -- for every module: a Lua pattern of the whole line and, for each capture, the argument it stands
