@@ -26,11 +26,12 @@ A Waylaid Crate takes any one bundle from its list: 10 Wintersbite, 10 Firebloom
 - **Buy what is missing.** Press **Buy** to go through the list. For each line, the first press asks the auction house for the real price and shows it on the button. The second press buys.
 - **No surprises.** If the real price is much higher than Auctionator's, the line turns orange. Press **Skip** to leave a line out.
 - **History.** The History tab lists every crate you filled: which bundle, when, and what you paid at the auction house for it. Filter by today, 7 days or all, with the totals on top.
+- **Fill from the bags.** Open your bags: when a crate in them can be filled from what the bags hold, a slim strip stands over the bags with a count ("3 of 12") and one button. Each click on **Fill crate** fills the next crate. When all are filled, the strip says so and goes away. In a fight the button waits. A switch on the Settings tab turns the strip off, and you can move it in the toolkit's Unlock mode.
 - **Bought is bought.** A crate whose items are already in your bags leaves the plan and waits at the top of the History as ready to fill, with what you paid. When you come back to the auction house, the plan is made again, so nothing is offered twice.
 - **Old prices.** When Auctionator's prices are more than 4 hours old, a yellow note at the top of the window asks you to run a full scan first. Its cross closes it until your next visit to the auction house.
 - **Refresh.** The round arrow at the top looks at your bags again and calculates anew. When no crate is left, or all is bought and you left the auction house, the old plan is cleared by itself.
 - **A Favor goal.** The Favor tab asks how much Merchant's Favor you want: pick 30, 100, 250, 500 or 1000, click the number and type any goal up to 1000, or step with **-** and **+** (hold Shift to step by 50). Each crate pays its own Favor: Apprentice 5, Journeyman 10, Expert 15, Artisan 20, and crafted crates (fabrics, ingots, parts) twice as much. **Calculate** looks at every crate up to your level, in your bags and on the auction house, and finds the mix that reaches your goal for the least gold, each crate with its cheapest bundle. It shows how many crates, the total and the price of one Favor. **Buy** buys the crates and their bundles, two presses a line as always.
-- **Settings.** The Settings tab holds the switches every tab uses: open at the auction house, use the bank, and read the auction listings.
+- **Settings.** The Settings tab holds the switches every tab uses: open at the auction house, use the bank, read the auction listings, and the strip over the bags.
 - **All 30 crates.** Apprentice, Journeyman, Expert and Artisan: herbs, ore, textiles, curiosities, fabrics, ingots and parts.
 
 ## Install
@@ -46,7 +47,7 @@ You also need a price addon for the prices: [Auctionator](https://www.curseforge
 1. Put the crates in your bags and go to the auction house.
 2. Untick the crates you do not want, press **Calculate**.
 3. Press **Buy** until the list is done.
-4. Use each crate: it takes the bundle from your bags. Then hand the sealed crate in at your trade hub.
+4. Open your bags and press **Fill crate** on the strip over them, once for each crate (or use each crate yourself): it takes the bundle from your bags. Then hand the sealed crate in at your trade hub.
 
 Type `/gcr` to open the window anywhere.
 

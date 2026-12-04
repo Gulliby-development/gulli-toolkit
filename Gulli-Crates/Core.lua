@@ -9,7 +9,7 @@ local L = ns.L
 local CALLER = "Gulli-Crates"
 local QUOTE_WAIT = 6 -- seconds the auction house has to answer a price request
 
-ns.DEFAULTS = { auto = true, bank = true, live = true, goal = 30 }
+ns.DEFAULTS = { auto = true, bank = true, live = true, goal = 30, strip = true }
 
 local function say(msg) print("|cff9ad0ffCrates|r: " .. msg) end
 local function notify(msg) if GulliToolkit and GulliToolkit.Notify then GulliToolkit.Notify("Crates", msg) end end
@@ -950,6 +950,79 @@ function ns.Ready()
     return out
 end
 
+-- ---------- filling from the strip over the bags ----------
+
+-- The crate copies the bags alone can fill now, the next one first: { { crate, item, n } }. The
+-- same rule as ns.Ready, without the bank: a crate is used where the player stands.
+function ns.Fillable()
+    if not ns.db then return {} end
+    local picks = {}
+    for _, c in ipairs(ns.Crates()) do picks[#picks + 1] = { id = c.id, count = c.count } end
+    if #picks == 0 then return {} end
+    local plan = ns.Plan(picks, ns.Bundles, function(id) return itemCount(id, false), 0 end,
+                         function() return nil end, false)
+    local out = {}
+    for _, e in ipairs(plan.crates) do
+        if not e.none then out[#out + 1] = { crate = e.crate, item = e.bundle[1], n = e.bundle[2] } end
+    end
+    return out
+end
+
+ns.STRIP_DONE = 3  -- seconds the strip says that every crate is filled
+ns.STRIP_CLICK = 5 -- seconds a click waits for its crate to leave the bags
+ns.fill = { done = 0 }
+
+-- The strip's click used a crate: its copies are counted when the bags change.
+function ns.FillClicked(id)
+    if not id then return end
+    ns.fill.clicked = { id = id, had = ns.Skin.BagCount(id), t = time() }
+end
+
+-- After a bag change: the crate copies that left since the click count as filled.
+function ns.FillNote()
+    local c = ns.fill.clicked
+    if not c then return end
+    if time() - c.t > ns.STRIP_CLICK then ns.fill.clicked = nil return end
+    local left = c.had - ns.Skin.BagCount(c.id)
+    if left > 0 then
+        ns.fill.done = ns.fill.done + left
+        ns.fill.clicked = nil
+    end
+end
+
+-- What the strip over the bags shows, or nil when it hides: { state = "ready" (a crate to fill),
+-- "combat" (the button waits for the fight to end) or "done" (all filled, for ns.STRIP_DONE
+-- seconds), done, total, next = { crate, item, n }, left = crates after the next one }.
+-- open: the bags show. In the hub's Unlock mode (ns.moving) it is a sample.
+function ns.StripView(open)
+    if not ns.db then return nil end
+    if ns.moving then
+        return { state = "ready", done = 3, total = 12, left = 8, sample = true,
+                 next = { crate = 248691, item = 3819, n = 10 } }
+    end
+    if ns.paused or not ns.db.strip or not open then return nil end
+    local fill = ns.Fillable()
+    local f = ns.fill
+    if #fill == 0 then
+        if f.done > 0 and not f.clicked then
+            f.doneAt = f.doneAt or time()
+            if time() - f.doneAt < ns.STRIP_DONE then
+                return { state = "done", done = f.done, total = f.done, left = 0 }
+            end
+            f.done, f.doneAt = 0, nil
+        end
+        return nil
+    end
+    f.doneAt = nil
+    return { state = (ns.fighting or ns.Game.InCombat()) and "combat" or "ready", done = f.done, total = f.done + #fill,
+             next = fill[1], left = #fill - 1 }
+end
+
+function ns.Move(on)
+    ns.moving = on and true or false
+    if ns.RefreshStrip then ns.RefreshStrip() end
+end
+
 local snap, pendCrates, pendItems = nil, {}, {}
 
 -- Bag counts of every crate in the bags and of every item their bundles name, and which are crates.
@@ -1116,6 +1189,8 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
             if ns.paused then return end
             ns.Track()
             ns.Tidy()
+            ns.FillNote()
+            if ns.RefreshStrip then ns.RefreshStrip() end
             if ns.Refresh then ns.Refresh() end
         end)
         nameIndex() -- asks the client for the bundle names early
@@ -1123,7 +1198,10 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
         if ns.Skin and ns.Skin.ClosesWith then ns.Skin.ClosesWith("auction", ns.AuctionClosed) end
         return
     end
-    if event == "PLAYER_ENTERING_WORLD" then ns.MoveOldKeys() end
+    if event == "PLAYER_ENTERING_WORLD" then
+        ns.MoveOldKeys()
+        if ns.HookBags then ns.HookBags() end
+    end
     if ns.paused then return end
     if event == "AUCTION_HOUSE_SHOW" then
         ns.atAH = true
@@ -1169,12 +1247,17 @@ ns.OPT_ICON = {
     auto = "Interface\\Minimap\\Tracking\\Auctioneer",
     bank = "Interface\\Minimap\\Tracking\\Banker",
     live = "Interface\\Icons\\INV_Misc_Spyglass_03",
+    strip = "Interface\\Icons\\INV_Crate_01",
 }
 
 local function option(key)
     return { label = L["OPT_" .. key], icon = ns.OPT_ICON[key], tip = L["TIP_" .. key],
              get = function() return ns.db ~= nil and ns.db[key] == true end,
-             set = function(on) if ns.db then ns.db[key] = on and true or false end end }
+             set = function(on)
+                 if not ns.db then return end
+                 ns.db[key] = on and true or false
+                 if key == "strip" and ns.RefreshStrip then ns.RefreshStrip() end
+             end }
 end
 
 -- With the hub: its row and button there; alone: its own minimap button (Skin.lua).
@@ -1188,10 +1271,20 @@ do
         slash = "/gcr",
         open = function() if ns.Toggle then ns.Toggle() end end,
         window = function() return ns.Window and ns.Window() end,
-        options = { option("auto"), option("bank"), option("live") },
+        options = { option("auto"), option("bank"), option("live"), option("strip") },
+        -- the strip over the bags: placed in the hub's Unlock mode, shown by the same switch
+        move = function(on) ns.Move(on) end,
+        frames = { { key = "strip", label = L.STRIP_NAME, icon = ns.OPT_ICON.strip,
+                     get = function() return ns.db ~= nil and ns.db.strip == true end,
+                     set = function(v)
+                         if ns.db then ns.db.strip = v and true or false end
+                         if ns.RefreshStrip then ns.RefreshStrip() end
+                     end,
+                     frame = function() return ns.StripFrame and ns.StripFrame() end } },
         pause = function(on)
             ns.paused = on
             if on and ns.HideAtAH then ns.HideAtAH(true) end
+            if ns.RefreshStrip then ns.RefreshStrip() end
         end,
         summary = function()
             if not ns.db then return nil end
@@ -1205,6 +1298,7 @@ do
             for k, v in pairs(ns.DEFAULTS) do ns.db[k] = v end
             for k in pairs(ns.picked) do ns.picked[k] = nil end
             if ns.tokenPlan and not busy() then ns.TokenCalculate() end
+            if ns.RefreshStrip then ns.RefreshStrip() end
             if ns.Refresh then ns.Refresh() end
         end,
     })
