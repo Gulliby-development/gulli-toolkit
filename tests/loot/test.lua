@@ -807,8 +807,9 @@ test("the Real reminder stays quiet below 60, at the cap, for low bosses and out
     W.level = 60
     W.real.qty = 250
     kill(1); eq(#ns.RealPending(), 0, "at the cap")
-    W.real.qty, W.real.max = 250, 0
-    kill(1); eq(#ns.RealPending(), 0, "the cap of 250 when the game names none")
+    W.real.qty, W.real.max = 165, 0
+    kill(1); eq(#ns.RealPending(), 0, "the cap of 165 when the game names none")
+    eq(ns.REAL_CAP, 165)
     W.real.qty = 10
     W.bossLevel = 50
     kill(1); eq(#ns.RealPending(), 0, "a boss below 52")
