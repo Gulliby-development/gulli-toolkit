@@ -316,13 +316,19 @@ function ns.Share(name, map, x, y)
     C_ChatInfo.SendAddonMessage(ns.PREFIX, msg:sub(1, 250), channel)
 end
 
+-- The longest mob name a shared find may carry.
+ns.NAME_MAX = 60
+
 function ns.Receive(prefix, msg, sender)
     if ns.paused or prefix ~= ns.PREFIX or type(msg) ~= "string" then return nil end
     local me = UnitName and UnitName("player")
     local who = sender and sender:match("^[^%-]+") or sender
     if who == me then return nil end
     local kind, name, map, x, y = msg:match("^(%w+)\t([^\t]*)\t([^\t]*)\t([^\t]*)\t([^\t]*)$")
-    if kind ~= "F1" or not name or name == "" then return nil end
+    -- The name is someone else's text: shown as plain text, never as codes.
+    if kind ~= "F1" or not name then return nil end
+    name = ns.Skin.Plain(name, ns.NAME_MAX)
+    if name == "" then return nil end
     map, x, y = tonumber(map), tonumber(x), tonumber(y)
     local zone = map and C_Map and C_Map.GetMapInfo and (C_Map.GetMapInfo(map) or {}).name or ""
     ns.Remember(name, map, x, y, zone, who)
@@ -570,8 +576,9 @@ f:SetScript("OnEvent", function(self, event, a1, ...)
             ns.Start()
         end
     elseif event == "CHAT_MSG_ADDON" then
-        local msg, _, sender = ...
-        ns.Receive(a1, msg, sender)
+        local msg, channel, sender = ...
+        -- Finds come only from the group: anyone can whisper an addon message.
+        if a1 == ns.PREFIX and ns.Skin.CommAccept(msg, channel, sender) then ns.Receive(a1, msg, sender) end
     elseif event == "NAME_PLATE_UNIT_ADDED" then
         -- A plate that appears between two polls alerts at once.
         if ticker then ns.Tick() end

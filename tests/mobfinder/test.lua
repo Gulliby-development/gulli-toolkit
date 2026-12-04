@@ -527,5 +527,24 @@ test("every language has every key, with the same placeholders", function()
     end
 end)
 
+test("a find comes only from the group, and its name stays plain text", function()
+    Fake {}
+    local ns = Load()
+    local exists, name = UnitExists, UnitName
+    UnitExists = function(u) if u == "party1" then return true end return exists(u) end
+    UnitName = function(u) if u == "party1" then return "Ann" end return name(u) end
+    Fire("CHAT_MSG_ADDON", "GulliMF", "F1\tBob\t1431\t0.5\t0.25", "WHISPER", "Eve-Realm")
+    eq(#ns.db.history, 0, "a stranger's whisper changes nothing")
+    Fire("CHAT_MSG_ADDON", "GulliMF", "F1\tBob\t1431\t0.5\t0.25", "PARTY", "Eve-Realm")
+    eq(#ns.db.history, 0, "nor does a sender outside the group")
+    Fire("CHAT_MSG_ADDON", "GulliMF", "F1\t|TInterface\\Icons\\X:999|tBob\t1431\t0.5\t0.25", "PARTY", "Ann-Realm")
+    eq(#ns.db.history, 1)
+    eq(ns.db.history[1].name:sub(1, 3), "||T", "the picture code is escaped")
+    eq(W.printed[#W.printed]:find("||T", 1, true) ~= nil, true, "the code shows as text")
+    Fire("CHAT_MSG_ADDON", "GulliMF", "F1\t" .. string.rep("x", 200) .. "\t1431\t0.5\t0.25", "PARTY", "Ann")
+    eq(#ns.db.history[1].name <= ns.NAME_MAX, true, "a long name is cut")
+    UnitExists, UnitName = exists, name
+end)
+
 io.write(string.format("\n%d tests, %d failed\n", count, failed))
 os.exit(failed == 0 and 0 or 1)
