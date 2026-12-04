@@ -1034,14 +1034,11 @@ function ns.ProfsOf(name)
     local r, faction = realm(), UnitFactionGroup("player") or "?"
     local own = ns.db.profs and ns.db.profs[r] and ns.db.profs[r][faction] and ns.db.profs[r][faction][name]
     if own then return own end
-    local db = GulliChoresDB
-    if type(db) ~= "table" or type(db.chars) ~= "table" then return {} end
-    for key, c in pairs(db.chars) do
-        local n, kr = tostring(key):match("^(.-)%-(.*)$")
-        if (n == name or n == first(name)) and (kr == r or kr == "") and type(c) == "table" and type(c.profs) == "table"
+    for _, c in ipairs(ns.Skin.AccountChars()) do
+        if (c.full == name or c.name == name or c.name == first(name)) and (c.realm == r or not c.realm or c.realm == "")
             and (not c.faction or c.faction == faction) then
             local out = {}
-            for _, p in ipairs(c.profs) do if p.line then out[p.line] = p.skill or 0 end end
+            for _, p in ipairs(c.profs) do out[p.line] = p.skill end
             return out
         end
     end

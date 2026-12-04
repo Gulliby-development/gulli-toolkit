@@ -100,25 +100,15 @@ local function auctionPrice(id)
     return ns.Skin and ns.Skin.AuctionPrice and (ns.Skin.AuctionPrice(id)) or nil
 end
 
--- How many the other characters hold, from Gulli Chores' snapshots (read only):
+-- How many the other characters hold, from Gulli Chores (its GulliChores.Chars, read only):
 -- { { name, class, bags, bank } }, the most first. This character is counted by the game.
 function ns.AltCounts(id)
     local out = {}
-    local db = GulliChoresDB
-    if type(db) ~= "table" or type(db.chars) ~= "table" then return out end
-    -- this character: an empty realm name from the game means the realm Chores saved last
-    local name = UnitName("player") or ""
-    local realm = GetRealmName and GetRealmName() or ""
-    if realm == "" then realm = type(db.realm) == "string" and db.realm or "" end
-    local me, bare = name .. "-" .. realm, name .. "-"
-    -- Chores 1.17.1 keys a character by its whole name with the surname: it tells which key is this one
-    local ok, ck = pcall(function() return GulliChores and GulliChores.CharKey and GulliChores.CharKey() end)
-    if ok and type(ck) == "string" then me, bare = ck, ck end
-    for key, c in pairs(db.chars) do
-        local bags = c.items and c.items[id] or 0
-        local bank = c.bank and c.bank[id] or 0
-        if key ~= me and key ~= bare and bags + bank > 0 then
-            out[#out + 1] = { name = c.name or key, class = c.class, bags = bags, bank = bank }
+    for _, c in ipairs(ns.Skin.AccountChars()) do
+        local bags = tonumber(c.items[id]) or 0
+        local bank = tonumber(c.bank[id]) or 0
+        if not c.me and bags + bank > 0 then
+            out[#out + 1] = { name = c.full or c.name or c.key, class = c.class, bags = bags, bank = bank }
         end
     end
     table.sort(out, function(a, b)

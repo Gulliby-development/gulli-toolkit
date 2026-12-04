@@ -604,22 +604,12 @@ end
 -- Units of an item on this account's other characters, from Gulli Chores (read only), and the
 -- character with the most.
 function ns.AltCount(id)
-    local db = GulliChoresDB
-    if type(db) ~= "table" or type(db.chars) ~= "table" then return 0, nil end
-    -- this character: an empty realm name from the game means the realm Chores saved last
-    local name = UnitName("player") or ""
-    local realm = GetRealmName and GetRealmName() or ""
-    if realm == "" then realm = type(db.realm) == "string" and db.realm or "" end
-    local me, bare = name .. "-" .. realm, name .. "-"
-    -- Chores 1.17.1 keys a character by its whole name with the surname: it tells which key is this one
-    local ok, ck = pcall(function() return GulliChores and GulliChores.CharKey and GulliChores.CharKey() end)
-    if ok and type(ck) == "string" then me, bare = ck, ck end
     local n, who, most = 0, nil, 0
-    for key, c in pairs(db.chars) do
-        if key ~= me and key ~= bare and type(c) == "table" then
-            local k = (c.items and c.items[id] or 0) + (c.bank and c.bank[id] or 0)
+    for _, c in ipairs(ns.Skin.AccountChars()) do
+        if not c.me then
+            local k = (tonumber(c.items[id]) or 0) + (tonumber(c.bank[id]) or 0)
             n = n + k
-            if k > most then who, most = c.name or key, k end
+            if k > most then who, most = c.full or c.name or c.key, k end
         end
     end
     return n, who
