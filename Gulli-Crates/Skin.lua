@@ -16,7 +16,7 @@ for k, v in pairs(ns.Game or {}) do S[k] = v end
 -- checks the stamp). Modules released apart run copies of different ages side by side: copies
 -- of one version share their Media and font files and one font watcher, and each shared table
 -- of GulliHUD is laid out by the newest version.
-local SKIN_V = 202612040110 -- stamp f3c7a2f3d338
+local SKIN_V = 202612040138 -- stamp 907cc2ac5152
 S.VERSION = SKIN_V
 local function hudState()
     GulliHUD = GulliHUD or {}
@@ -5287,7 +5287,8 @@ end
 -- Moves what map holds under this character's older keys to char.key, once. `fits(entry)` may
 -- refuse an entry of another character (its class or surname differ); an entry that carries
 -- `class` or `full` is checked against them anyway. `merge(old, new)` joins two entries (by
--- default the one under the new key wins and keeps the fields only the old one has).
+-- default the newer by its `t`, else the one under the new key, wins and keeps the fields only
+-- the other one has).
 function S.CharMove(map, char, fits, merge)
     if type(map) ~= "table" or not (char and char.id) then return 0 end
     local moved = 0
@@ -5306,13 +5307,127 @@ function S.CharMove(map, char, fits, merge)
             elseif merge then
                 map[char.key] = merge(e, cur)
             elseif type(cur) == "table" and type(e) == "table" then
-                for f, v in pairs(e) do if cur[f] == nil then cur[f] = v end end
+                local newer, older = cur, e
+                if (tonumber(e.t) or 0) > (tonumber(cur.t) or 0) then newer, older = e, cur end
+                for f, v in pairs(older) do if newer[f] == nil then newer[f] = v end end
+                if newer.realm == "" and plainText(older.realm) then newer.realm = older.realm end
+                map[char.key] = newer
             end
             map[k] = nil
             moved = moved + 1
         end
     end
     return moved
+end
+
+-- ---------- saved variables ----------
+-- Saved variables are read back as the player's file has them, and that file can be broken or
+-- old: a number where a table belongs, a word where a switch belongs, a NaN. S.Fill puts each
+-- setting of `defaults` in `db`: a missing one, one of another kind (a table for a value, a
+-- value for a table) and a number that is no number (NaN, infinity) take the default. A false
+-- default takes any value; a value default takes any value that is not a table or function.
+local function copyDeep(v)
+    if type(v) ~= "table" then return v end
+    local t = {}
+    for k, x in pairs(v) do t[k] = copyDeep(x) end
+    return t
+end
+
+local function badNumber(v)
+    return type(v) == "number" and (v ~= v or v == math.huge or v == -math.huge)
+end
+
+function S.Fill(db, defaults)
+    if type(db) ~= "table" or type(defaults) ~= "table" then return db end
+    for k, v in pairs(defaults) do
+        local have = db[k]
+        local bad = have == nil or badNumber(have)
+        if not bad and v ~= false then
+            if type(v) == "table" then bad = type(have) ~= "table"
+            else bad = type(have) == "table" or type(have) == "function" end
+        end
+        if bad then db[k] = copyDeep(v) end
+    end
+    return db
+end
+
+-- The saved variables of an addon (its TOC's SavedVariables and SavedVariablesPerCharacter)
+-- that are not tables are dropped before the addon reads them, so `X = X or {}` starts anew.
+function S.MendSaved(name)
+    local meta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+    if not meta then return end
+    for _, field in ipairs({ "SavedVariables", "SavedVariablesPerCharacter" }) do
+        local ok, list = pcall(meta, name, field)
+        if ok and type(list) == "string" then
+            for var in list:gmatch("[%w_]+") do
+                local v = _G[var]
+                if v ~= nil and type(v) ~= "table" then _G[var] = nil end
+            end
+        end
+    end
+end
+
+-- One module's broken start never spoils the game: the module's ADDON_LOADED (its frame is
+-- `ns.events`) runs in an xpcall after S.MendSaved. When it fails, the module stops: its
+-- frame hears no event any more, the error goes once to the game's error handler (the hub's
+-- error log keeps it) and `ns.broken` is set.
+function S.GuardStart(frame, name)
+    if type(frame) ~= "table" or not frame.GetScript or not frame.SetScript then return end
+    if ns.gulliGuard then return end
+    local run = frame:GetScript("OnEvent")
+    if type(run) ~= "function" then return end
+    ns.gulliGuard = true
+    frame:SetScript("OnEvent", function(self, event, ...)
+        if ns.broken then return end
+        if event ~= "ADDON_LOADED" or (...) ~= name then return run(self, event, ...) end
+        S.MendSaved(name)
+        local n, args = select("#", ...), { ... }
+        local ok, err = xpcall(function() return run(self, event, unpack(args, 1, n)) end,
+            function(e) return e end)
+        if ok then return end
+        ns.broken = true
+        if self.UnregisterAllEvents then self:UnregisterAllEvents() end
+        local handler = geterrorhandler and geterrorhandler()
+        if handler then pcall(handler, err) end
+    end)
+end
+
+S.GuardStart(ns.events, addon)
+
+-- The account's characters as Gulli Chores saved them (audit C2): its public GulliChores.Chars()
+-- when there is one, else (an older Chores) its saved variables read with care. Each entry:
+-- { key, me, name, full, realm, faction, class, level, items, bank, profs = { { line, skill } } }.
+-- Empty without Chores. Never writes anything.
+function S.AccountChars()
+    local api = GulliChores
+    if type(api) == "table" and type(api.Chars) == "function" then
+        local ok, list = pcall(api.Chars)
+        if ok and type(list) == "table" then return list end
+    end
+    local out, db = {}, GulliChoresDB
+    if type(db) ~= "table" or type(db.chars) ~= "table" then return out end
+    local me
+    if type(api) == "table" and type(api.CharKey) == "function" then
+        local ok, k = pcall(api.CharKey)
+        if ok and type(k) == "string" then me = k end
+    end
+    if not me then
+        local c = S.Char()
+        me = (c.name or "") .. "-" .. (c.realm or (type(db.realm) == "string" and db.realm) or "")
+    end
+    for key, c in pairs(db.chars) do
+        if type(key) == "string" and type(c) == "table" and not key:match("%-$") then
+            local profs = {}
+            for _, p in ipairs(type(c.profs) == "table" and c.profs or {}) do
+                if type(p) == "table" and p.line then profs[#profs + 1] = { line = p.line, skill = tonumber(p.skill) or 0 } end
+            end
+            out[#out + 1] = { key = key, me = key == me, name = c.name or key:match("^(.-)%-"), full = c.full or c.name,
+                              realm = c.realm or key:match("%-(.+)$"), faction = c.faction, class = c.class,
+                              level = c.level, items = type(c.items) == "table" and c.items or {},
+                              bank = type(c.bank) == "table" and c.bank or {}, profs = profs }
+        end
+    end
+    return out
 end
 
 -- ---------- bags ----------
@@ -5417,5 +5532,5 @@ function S.BagFree() return S.Bags().free[0] or 0 end
 -- nil takes it away.
 function S.OnBags(key, fn)
     bagListen()
-    bagFns[key] = fn
+    bagFns[key] = fn and function() if not ns.broken then return fn() end end
 end

@@ -135,7 +135,7 @@ function ns.BankQueued() return #queue end
 
 -- Right-click: never offer this item again (until /gbs reset).
 function ns.NeverBank(id)
-    ns.db.bankNever = ns.db.bankNever or {}
+    if type(ns.db.bankNever) ~= "table" then ns.db.bankNever = {} end
     ns.db.bankNever[id] = true
     if ns.RefreshBank then ns.RefreshBank() end
 end

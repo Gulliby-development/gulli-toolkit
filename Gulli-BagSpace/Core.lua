@@ -447,15 +447,16 @@ end
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 f:SetScript("OnEvent", function(self, event, a1, ...)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliBagSpaceDB = GulliBagSpaceDB or {}
+        if type(GulliBagSpaceDB) ~= "table" then GulliBagSpaceDB = {} end
         ns.db = GulliBagSpaceDB
-        for k, v in pairs(ns.DEFAULTS) do if ns.db[k] == nil then ns.db[k] = v end end
-        ns.db.keep = ns.db.keep or {}
-        ns.db.junk = ns.db.junk or {}
-        ns.db.bankNever = ns.db.bankNever or {}
+        ns.Skin.Fill(ns.db, ns.DEFAULTS)
+        if type(ns.db.keep) ~= "table" then ns.db.keep = {} end
+        if type(ns.db.junk) ~= "table" then ns.db.junk = {} end
+        if type(ns.db.bankNever) ~= "table" then ns.db.bankNever = {} end
         J.Attach(ns.db.junk)
         J.OnChange(function() if ns.Refresh then ns.Refresh(true) end end)
         J.InstallMarks({ JUNK_TIP = L.JUNK_TIP, ALWAYS_TIP = L.ALWAYS_TIP, MARKED = L.MARKED, UNMARKED = L.UNMARKED })

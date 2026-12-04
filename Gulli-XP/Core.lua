@@ -284,7 +284,7 @@ function ns.LevelUp(newLevel_, now)
     local entry = { level = (tonumber(newLevel_) or UnitLevel("player")) - 1, time = cur.active,
                     kills = cur.kills, killXP = cur.killXP, questXP = cur.questXP, at = now,
                     partial = cur.partial or nil }
-    cdb.levels = cdb.levels or {}
+    if type(cdb.levels) ~= "table" then cdb.levels = {} end
     table.insert(cdb.levels, 1, entry)
     while #cdb.levels > ns.LEVELS_KEPT do table.remove(cdb.levels) end
     cdb.cur = { level = entry.level + 1, active = 0, kills = 0, killXP = 0, questXP = 0, t = now }
@@ -451,15 +451,14 @@ end
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 f:SetScript("OnEvent", function(self, event, a1, a2)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliXPDB = GulliXPDB or {}
-        GulliXPCharDB = GulliXPCharDB or {}
+        if type(GulliXPDB) ~= "table" then GulliXPDB = {} end
+        if type(GulliXPCharDB) ~= "table" then GulliXPCharDB = {} end
         ns.db, ns.cdb = GulliXPDB, GulliXPCharDB
-        for k, v in pairs(ns.DEFAULTS) do
-            if ns.db[k] == nil then ns.db[k] = v end
-        end
+        ns.Skin.Fill(ns.db, ns.DEFAULTS)
         -- Frames on the screen start hidden: older saves hide the bar once.
         if not ns.db.hudHidden then ns.db.bar, ns.db.hudHidden = false, true end
         ns.db.locked = nil

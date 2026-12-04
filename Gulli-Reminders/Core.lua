@@ -1057,14 +1057,13 @@ end
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 f:SetScript("OnEvent", function(self, event, a1, a2, a3)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliRemindersDB = GulliRemindersDB or {}
+        if type(GulliRemindersDB) ~= "table" then GulliRemindersDB = {} end
         ns.db = GulliRemindersDB
-        for k, v in pairs(ns.DEFAULTS) do
-            if ns.db[k] == nil then ns.db[k] = type(v) == "table" and {} or v end
-        end
+        ns.Skin.Fill(ns.db, ns.DEFAULTS)
         migrate(ns.db)
         if ns.PetInit then ns.PetInit() end
         for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "UNIT_AURA", "UNIT_INVENTORY_CHANGED", "BAG_UPDATE_DELAYED",

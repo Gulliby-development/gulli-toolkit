@@ -249,7 +249,7 @@ function ns.LearnRoom(key)
     local room = ns.RoomHere()
     if not room or (ns.WING_ROOMS[inst] or {})[room] then return end
     local loc = (GetLocale and GetLocale()) or "enUS"
-    ns.db.rooms = ns.db.rooms or {}
+    if type(ns.db.rooms) ~= "table" then ns.db.rooms = {} end
     ns.db.rooms[loc] = ns.db.rooms[loc] or {}
     ns.db.rooms[loc][inst] = ns.db.rooms[loc][inst] or {}
     local t = ns.db.rooms[loc][inst]
@@ -410,7 +410,7 @@ function ns.NoteSeen(unit)
     if not key then return sign(npc and ns.WING_MOBS[npc], "seen") end
     local okName, name = pcall(UnitName, unit)
     if okName and type(name) == "string" and not secret(name) and name ~= "" then
-        ns.db.names = ns.db.names or {}
+        if type(ns.db.names) ~= "table" then ns.db.names = {} end
         ns.db.names[npc] = name
     end
     -- a boss of the run that stands alive again, still an enemy: the instance was reset

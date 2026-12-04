@@ -1093,17 +1093,18 @@ end
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 f:SetScript("OnEvent", function(self, event, a1, a2)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliCratesDB = GulliCratesDB or {}
+        if type(GulliCratesDB) ~= "table" then GulliCratesDB = {} end
         ns.db = GulliCratesDB
-        for k, v in pairs(ns.DEFAULTS) do if ns.db[k] == nil then ns.db[k] = v end end
+        ns.Skin.Fill(ns.db, ns.DEFAULTS)
         ns.db.favor = nil -- 1.4.0 asked for it; the table knows it now
-        ns.db.picked = ns.db.picked or {}
+        if type(ns.db.picked) ~= "table" then ns.db.picked = {} end
         ns.picked = ns.db.picked
-        ns.db.history = ns.db.history or {}
-        ns.db.lots = ns.db.lots or {}
+        if type(ns.db.history) ~= "table" then ns.db.history = {} end
+        if type(ns.db.lots) ~= "table" then ns.db.lots = {} end
         ns.MoveOldKeys()
         listen(self, { "AUCTION_HOUSE_SHOW", "GET_ITEM_INFO_RECEIVED",
                        "PLAYER_ENTERING_WORLD",

@@ -1648,18 +1648,17 @@ function ns.ListenTips(on)
 end
 function ns.ListeningTips() return tipsOn end
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 f:SetScript("OnEvent", function(self, event, a1)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliMyBisListDB = GulliMyBisListDB or {}
-        GulliMyBisListCharDB = GulliMyBisListCharDB or {}
+        if type(GulliMyBisListDB) ~= "table" then GulliMyBisListDB = {} end
+        if type(GulliMyBisListCharDB) ~= "table" then GulliMyBisListCharDB = {} end
         ns.db, ns.cdb = GulliMyBisListDB, GulliMyBisListCharDB
-        for k, v in pairs(ns.DEFAULTS) do
-            if ns.db[k] == nil then ns.db[k] = v end
-        end
-        ns.db.fav = ns.db.fav or {}
-        ns.db.own = ns.db.own or {}
-        ns.cdb.told = ns.cdb.told or {}
+        ns.Skin.Fill(ns.db, ns.DEFAULTS)
+        if type(ns.db.fav) ~= "table" then ns.db.fav = {} end
+        if type(ns.db.own) ~= "table" then ns.db.own = {} end
+        if type(ns.cdb.told) ~= "table" then ns.cdb.told = {} end
         ns.cdb.main = ns.cdb.main or "auto"
         for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED",
                              "PLAYER_EQUIPMENT_CHANGED", "PLAYER_LEVEL_UP", "GET_ITEM_INFO_RECEIVED", "LOOT_READY",

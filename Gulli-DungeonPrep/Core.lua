@@ -52,7 +52,7 @@ function ns.Hidden(id) return ns.db and ns.db.hidden and ns.db.hidden[id] == tru
 
 function ns.SetHidden(id, on)
     if not ns.db then return end
-    ns.db.hidden = ns.db.hidden or {}
+    if type(ns.db.hidden) ~= "table" then ns.db.hidden = {} end
     ns.db.hidden[id] = on and true or nil
     if ns.Refresh then ns.Refresh() end
 end
@@ -1354,12 +1354,13 @@ end
 ns.ITEM_REFRESH = 0.5
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 local function onEvent(self, event, a1, ...)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliDungeonPrepDB = GulliDungeonPrepDB or {}
+        if type(GulliDungeonPrepDB) ~= "table" then GulliDungeonPrepDB = {} end
         ns.db = GulliDungeonPrepDB
-        ns.db.hidden = ns.db.hidden or {}
+        if type(ns.db.hidden) ~= "table" then ns.db.hidden = {} end
         -- Frames on the screen start hidden: older saves hide the tracker once. The hub's
         -- Unlock mode places it, so it has no lock of its own.
         if not ns.db.hudHidden then ns.db.tracker, ns.db.hudHidden = nil, true end

@@ -1116,7 +1116,7 @@ end
 function ns.CheckBooks()
     if not ns.cdb or ns.paused then return 0 end
     local first = ns.cdb.bookTold == nil
-    ns.cdb.bookTold = ns.cdb.bookTold or {}
+    if type(ns.cdb.bookTold) ~= "table" then ns.cdb.bookTold = {} end
     local told, news = ns.cdb.bookTold, {}
     local lib = ns.Library()
     for _, e in ipairs(lib.books) do
@@ -1166,7 +1166,7 @@ end
 function ns.CheckNew()
     if not ns.cdb or ns.paused then return 0 end
     local first = ns.cdb.told == nil
-    ns.cdb.told = ns.cdb.told or {}
+    if type(ns.cdb.told) ~= "table" then ns.cdb.told = {} end
     local fresh = {}
     for _, e in ipairs(ns.Targets()) do
         if e.state == "take" and not ns.cdb.told[e.quest] then
@@ -1265,17 +1265,16 @@ ns.Later = later
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 f:SetScript("OnEvent", function(self, event, a1, a2)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliWorthItDB = GulliWorthItDB or {}
-        GulliWorthItCharDB = GulliWorthItCharDB or {}
+        if type(GulliWorthItDB) ~= "table" then GulliWorthItDB = {} end
+        if type(GulliWorthItCharDB) ~= "table" then GulliWorthItCharDB = {} end
         ns.db, ns.cdb = GulliWorthItDB, GulliWorthItCharDB
-        for k, v in pairs(ns.DEFAULTS) do
-            if ns.db[k] == nil then ns.db[k] = v end
-        end
-        ns.db.hidden = ns.db.hidden or {}
-        ns.db.slots = ns.db.slots or {}
+        ns.Skin.Fill(ns.db, ns.DEFAULTS)
+        if type(ns.db.hidden) ~= "table" then ns.db.hidden = {} end
+        if type(ns.db.slots) ~= "table" then ns.db.slots = {} end
         for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "QUEST_ACCEPTED", "QUEST_TURNED_IN", "QUEST_LOG_UPDATE",
                              "PLAYER_LEVEL_UP", "BAG_UPDATE_DELAYED", "ZONE_CHANGED_NEW_AREA",
                              "GET_ITEM_INFO_RECEIVED" }) do

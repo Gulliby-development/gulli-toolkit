@@ -42,11 +42,9 @@ local db
 
 function ns.DB()
     if not db then
-        GulliGroupBuffsCharDB = GulliGroupBuffsCharDB or {}
+        if type(GulliGroupBuffsCharDB) ~= "table" then GulliGroupBuffsCharDB = {} end
         db = GulliGroupBuffsCharDB
-        for k, v in pairs(ns.DEFAULTS) do
-            if db[k] == nil then db[k] = v end
-        end
+        ns.Skin.Fill(db, ns.DEFAULTS)
         -- Frames on the screen start hidden: older saves hide the bar once and keep their
         -- choice for the hub's switch. The hub's Unlock mode places it, so no lock of its own.
         if not db.hudHidden then
@@ -59,9 +57,9 @@ function ns.DB()
             db.whoTarget = true
             if db.who == "group" then db.who = "target" end
         end
-        db.watch = db.watch or {}
-        db.bless = db.bless or {}
-        db.size = db.size or {}
+        if type(db.watch) ~= "table" then db.watch = {} end
+        if type(db.bless) ~= "table" then db.bless = {} end
+        if type(db.size) ~= "table" then db.size = {} end
         for _, k in ipairs(ns.SIZES) do db.size[k] = db.size[k] or {} end
     end
     return db

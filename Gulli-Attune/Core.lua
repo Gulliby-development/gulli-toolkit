@@ -175,7 +175,7 @@ end
 
 function ns.Set(key, value)
     if not ns.db then return end
-    ns.db.settings = ns.db.settings or {}
+    if type(ns.db.settings) ~= "table" then ns.db.settings = {} end
     ns.db.settings[key] = value
     if ns.Refresh then ns.Refresh() end
 end
@@ -237,62 +237,15 @@ function ns.Where(step)
 end
 
 -- The realm the game gives now, or nil: some WoW Forever sessions give an empty realm name.
-local function liveRealm()
-    local r = GetRealmName and GetRealmName()
-    if type(r) == "string" and r ~= "" then return r end
-end
+-- This character's key: its GUID (the skin's S.Char), since two characters may share a first
+-- name; an empty realm name changes nothing.
+function ns.CharKey() return ns.Skin.Char(ns.db).key end
 
--- The one realm saved for this name, or nil when there is none or more than one.
-local function savedRealm(chars, name)
-    local found
-    for key in pairs(chars or {}) do
-        local n, r = key:match("^(.-)%-(.+)$")
-        if n == name then
-            if found and found ~= r then return nil end
-            found = r
-        end
-    end
-    return found
-end
-
--- Name-Realm. Without a realm from the game, the realm saved for this name stands in, then the
--- last one seen, so one character never gets a second entry.
-function ns.CharKey()
-    local name = UnitName("player") or "?"
-    local realm = liveRealm()
-    if realm then
-        if ns.db then ns.db.realm = realm end
-    elseif ns.db then
-        realm = savedRealm(ns.db.chars, name) or ns.db.realm
-    end
-    return name .. "-" .. (realm or "")
-end
-
--- Moves entries saved with an empty realm ("Name-") onto that name's realm: the newer entry wins
--- and keeps what only the older one has.
+-- What an older version saved under this character's name ("Bullet-Realm", "Bullet-") moves to
+-- its GUID once, when its class fits; the newer entry wins.
 function ns.MergeRealmless()
-    local chars = ns.db and ns.db.chars
-    if not chars then return end
-    ns.CharKey() -- notes the realm the game gives now
-    local moves = {}
-    for key, c in pairs(chars) do
-        local name = key:match("^(.-)%-$")
-        local realm = name and (savedRealm(chars, name) or ns.db.realm)
-        if realm then moves[#moves + 1] = { key, name .. "-" .. realm, c } end
-    end
-    for _, m in ipairs(moves) do
-        local from, to, c = m[1], m[2], m[3]
-        local other = chars[to]
-        if other then
-            local new, old = c, other
-            if (other.t or 0) > (c.t or 0) then new, old = other, c end
-            for k, v in pairs(old) do if new[k] == nil then new[k] = v end end
-            chars[to] = new
-        else
-            chars[to] = c
-        end
-        chars[from] = nil
-    end
+    if not (ns.db and ns.db.chars) then return end
+    ns.Skin.CharMove(ns.db.chars, ns.Skin.Char(ns.db))
 end
 
 -- Saves this character's progress.
@@ -305,13 +258,13 @@ function ns.Scan()
     for _, r in ipairs(ns.RAIDS) do
         if r.item and itemCount(r.item) > 0 then items[r.item] = true end
     end
-    local _, class = UnitClass("player")
     ns.MergeRealmless()
-    local old = ns.db.chars[ns.CharKey()]
-    ns.db.chars[ns.CharKey()] = { name = UnitName("player"), class = class, level = UnitLevel("player"),
-                                  faction = UnitFactionGroup("player"), done = done, active = active,
-                                  items = items, t = time() }
-    if old then ns.Announce(old, ns.db.chars[ns.CharKey()]) end
+    local me = ns.Skin.Char(ns.db)
+    local old = ns.db.chars[me.key]
+    ns.db.chars[me.key] = { name = me.full, realm = me.realm, class = me.class, level = UnitLevel("player"),
+                            faction = UnitFactionGroup("player"), done = done, active = active,
+                            items = items, t = time() }
+    if old then ns.Announce(old, ns.db.chars[me.key]) end
     if ns.Refresh then ns.Refresh() end
 end
 
@@ -509,7 +462,7 @@ function ns.Missing(key)
     local c = myChar()
     if c then
         for _, r in ipairs(ns.RaidsFor(c)) do
-            if r.key == key and not ns.Progress(c, r).ready then table.insert(out, 1, UnitName("player")) end
+            if r.key == key and not ns.Progress(c, r).ready then table.insert(out, 1, (UnitName("player"))) end
         end
     end
     return out
@@ -545,7 +498,8 @@ end
 function ns.Export()
     local parts = { "GAT1" }
     for _, e in ipairs(ns.Chars()) do
-        parts[#parts + 1] = e.key .. ":" .. (e.char.class or "") .. ":" .. (e.char.level or 0) .. ":" .. ns.Short(e.char)
+        local who = e.char.name and (e.char.name .. "-" .. (e.char.realm or "")) or e.key
+        parts[#parts + 1] = who .. ":" .. (e.char.class or "") .. ":" .. (e.char.level or 0) .. ":" .. ns.Short(e.char)
     end
     return table.concat(parts, ";")
 end
@@ -635,14 +589,15 @@ end
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 local sentTo = {}
 f:SetScript("OnEvent", function(self, event, a1, ...)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliAttuneDB = GulliAttuneDB or {}
+        if type(GulliAttuneDB) ~= "table" then GulliAttuneDB = {} end
         ns.db = GulliAttuneDB
-        ns.db.chars = ns.db.chars or {}
-        ns.db.settings = ns.db.settings or {}
+        if type(ns.db.chars) ~= "table" then ns.db.chars = {} end
+        if type(ns.db.settings) ~= "table" then ns.db.settings = {} end
         ns.MergeRealmless()
         for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "QUEST_TURNED_IN", "QUEST_ACCEPTED", "BAG_UPDATE_DELAYED",
                              "PLAYER_LEVEL_UP", "CHAT_MSG_ADDON", "GROUP_ROSTER_UPDATE", "PLAYER_LOGIN" }) do
