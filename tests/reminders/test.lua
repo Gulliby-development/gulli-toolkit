@@ -1131,6 +1131,98 @@ test("pet skills: another class builds no data, keeps nothing and listens to not
     eq(loads, 0, "no pet out, no data")
 end)
 
+-- A hunter's hungry pet ---------------------------------------------------------------------------
+
+-- A hunter who knows Feed Pet (6991) with a pet of happiness h; the bags hold W.bag (item ids),
+-- the pet eats W.eats[id], W.ilvl[id] is each food's level.
+local function feeder(h, spec)
+    spec = spec or {}
+    spec.known = spec.known or { 6991 }
+    spec.petSpells = spec.petSpells or { { spellID = 17257, name = "Spell17253", subName = "Rank 5" } }
+    local ns = hunter(spec)
+    W.happy, W.bag = h, spec.bag or { 4540, 117, 2287 }
+    W.eats = spec.eats or { [4540] = true, [117] = true, [2287] = true }
+    W.ilvl = spec.ilvl or { [4540] = 5, [117] = 5, [2287] = 25 }
+    C_PetInfo = {
+        GetPetHappiness = function() if W.happy then return W.happy, ({ 75, 100, 125 })[W.happy], 0 end end,
+        CanPetEatItem = function(id) return W.eats[id] == true end,
+    }
+    C_Container.GetContainerNumSlots = function(bag) return bag == 0 and #W.bag or 0 end
+    C_Container.GetContainerItemID = function(bag, slot) return bag == 0 and W.bag[slot] or nil end
+    C_Item.GetItemInfo = function(id) return "I", nil, 1, W.ilvl[id], 1 end
+    return ns
+end
+local function find(ns, key)
+    for _, m in ipairs(ns.Missing()) do if m.key == key then return m end end
+end
+
+test("hungry pet: yellow or red shows, a click casts Feed Pet with the food that suits the pet", function()
+    local ns = feeder(2)
+    local m = find(ns, "PETFEED")
+    assert(m, "a content (yellow) pet is a reminder")
+    eq(m.text, ns.L.PETFEED:format(100))
+    eq(m.act.type, "macro")
+    -- Pet level 32: food of level 22 or more makes it happy, so the level 25 one, not the low ones.
+    eq(m.act.macrotext, "/cast Spell6991\n/use item:2287")
+    eq(m.icon, "icon2287")
+    ns = feeder(1)
+    eq(find(ns, "PETFEED").text, ns.L.PETFEED:format(75), "red: 75%")
+    -- Happy (green): nothing.
+    ns = feeder(3)
+    eq(find(ns, "PETFEED"), nil)
+    -- Only low food: the highest of it. Food the pet does not eat never.
+    ns = feeder(2, { bag = { 4540, 117, 999 }, eats = { [4540] = true, [117] = true }, ilvl = { [4540] = 5, [117] = 15, [999] = 40 } })
+    eq(find(ns, "PETFEED").act.macrotext, "/cast Spell6991\n/use item:117")
+    -- Nothing it eats: shown, with no click and the "none in your bags" line.
+    ns = feeder(2, { eats = {} })
+    m = find(ns, "PETFEED")
+    eq(m.none, true); eq(m.act, nil)
+end)
+
+test("hungry pet: the switch, no pet, a dead pet, eating now, a fight and another class stop it", function()
+    local ns = feeder(2, { db = { petFeed = false } })
+    eq(find(ns, "PETFEED"), nil, "the switch off")
+    ns = feeder(2)
+    W.pet = false
+    eq(find(ns, "PETFEED"), nil, "no pet")
+    ns = feeder(2)
+    UnitIsDead = function(u) return u == "pet" end
+    eq(find(ns, "PETFEED"), nil, "a dead pet")
+    UnitIsDead = function() return false end
+    ns = feeder(2)
+    W.auras = { "Spell1539" }
+    eq(find(ns, "PETFEED"), nil, "eating now")
+    W.auras = {}
+    ns = feeder(2, { known = {} })
+    eq(find(ns, "PETFEED"), nil, "Feed Pet not learned")
+    ns = feeder(2)
+    W.fight = true
+    InCombatLockdown = function() return true end
+    eq(find(ns, "PETFEED"), nil, "never in a fight")
+    InCombatLockdown = function() return false end
+    -- The game hides the happiness: nothing, and no error.
+    ns = feeder(2)
+    issecretvalue = function(v) return v == 2 end
+    eq(find(ns, "PETFEED"), nil)
+    issecretvalue = nil
+    -- A priest has no such reminder.
+    Fake({ class = "PRIEST", pet = true, known = { 6991 } })
+    ns = Load()
+    C_PetInfo = { GetPetHappiness = function() return 1, 75, 0 end, CanPetEatItem = function() return true end }
+    eq(find(ns, "PETFEED"), nil)
+    eq(ns.Extras("PRIEST").petFeed, nil)
+end)
+
+test("pet skills: the switch on the card stops the hints and empties the card", function()
+    local ns = hunter()
+    ns.Window()
+    ns.SetPref("petSkills", false)
+    W.petLevel = 40
+    ns.PetDirty()
+    eq(#ns.CheckPetSkills(), 0, "nothing told once off")
+    eq(#ns.PetHints(), 0, "no panel icon")
+end)
+
 test("pet skills: the data is whole", function()
     local ns = hunter()
     local d = ns.PetData()

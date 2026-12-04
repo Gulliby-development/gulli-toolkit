@@ -459,6 +459,26 @@ end
 local petList
 local function petCard(parent)
     local card = S.Card(parent, L.SEC_PETSKILLS, nil, ns.OPT_ICON.petSkills)
+    -- The card's own switch: the same setting as the cell under Class supplies, so hints can be
+    -- turned off where they show.
+    local onOff = S.MiniSwitch(card)
+    onOff:SetPoint("TOPRIGHT", -2, -6)
+    card.hint:ClearAllPoints()
+    card.hint:SetPoint("RIGHT", onOff, "LEFT", 2, 0)
+    onOff:SetScript("OnClick", function(self)
+        local on = not self:GetChecked()
+        ns.SetPref("petSkills", on)
+        if on then ns.CheckPetSkills() end
+        if frame and frame.grids then for _, g in ipairs(frame.grids) do g:Refresh() end end
+    end)
+    onOff:SetScript("OnEnter", function(self)
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(L.OPT_PETSKILLS)
+        GameTooltip:AddLine(L.OPT_PETSKILLS_D, 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    onOff:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     local listH = PET_ROWS * PET_ROW_H
     local list = S.List(card.body, PET_ROW_H, function(r)
         r:EnableMouse(true)
@@ -528,10 +548,14 @@ local function petCard(parent)
     list:SetHeight(listH)
     local empty = S.Empty(list)
     function list:Refresh()
-        local items, why = ns.PetSkills(true)
+        local on = ns.db.petSkills == true
+        onOff:SetChecked(on)
+        local items, why = {}, "off"
+        if on then items, why = ns.PetSkills(true) end
         self:SetData(items)
         empty:SetShown(#items == 0)
-        if #items == 0 then empty:Set(why == "nopet" and L.PS_NOPET or L.PS_NONE) end
+        if #items == 0 then empty:Set(why == "off" and L.PS_OFF or why == "nopet" and L.PS_NOPET or L.PS_NONE) end
+        if not on then card:SetTitle(L.SEC_PETSKILLS, ""); return end
         local level = not why and UnitLevel and UnitLevel("pet")
         local known = type(level) == "number" and not (issecretvalue and issecretvalue(level))
         card:SetTitle(L.SEC_PETSKILLS, known and L.PS_PETLEVEL:format(level) or "")
@@ -617,6 +641,11 @@ local function build()
         local r = switch("petSkills", L.OPT_PETSKILLS, L.OPT_PETSKILLS_D)
         local set = r[4]
         r[4] = function(v) set(v); if v then ns.CheckPetSkills() end end
+        mine[#mine + 1] = r
+    end
+    if e.petFeed then
+        local r = switch("petFeed", L.OPT_PETFEED, L.OPT_PETFEED_D)
+        r.icon = ns.SpellIconOf(6991) or r.icon
         mine[#mine + 1] = r
     end
     if e.ammo then mine[#mine + 1] = switch("ammo", L.OPT_AMMO, nil, numberEdit(body, "ammoMin")) end

@@ -52,6 +52,7 @@ ns.PET_SPELL = { HUNTER = 883, WARLOCK = 688 } -- Call Pet, Summon Imp
 -- The pets a warlock can pick to be summoned by a click: Imp, Voidwalker, Succubus, Felhunter.
 ns.WARLOCK_PETS = { 688, 697, 712, 691 }
 local REVIVE_PET = 982
+local FEED_PET, FEED_PET_EFFECT = 6991, 1539
 local WELL_FED = 19705 -- any Well Fed buff has this name
 -- Buff foods, best first; the food the player set comes before them.
 ns.FOOD = { 21023, 20452, 13928, 13931, 18254, 12218, 18045, 12216, 21217, 13929, 21072 }
@@ -145,6 +146,8 @@ ns.DEFAULTS = {
     durability = true, durMin = 20, bags = true, bagsMin = 2, weaponSkill = true, skillGap = 25, others = false, custom = {},
     -- A hunter's pet: hints for a higher rank of its skills (Pets.lua), and the skills turned off.
     petSkills = true, petOff = {},
+    -- A hunter's pet that is not happy (yellow or red, less than full damage): a click feeds it.
+    petFeed = true,
     gear = true, swapBack = {},
 }
 ns.PANEL_POINT = { "TOP", 0, -190 }
@@ -586,7 +589,7 @@ function ns.Extras(class)
     if class == "HUNTER" then e.ammo = true end
     if class == "WARLOCK" then e.shards = true end
     if ns.PET_SPELL[class] then e.pet = true end
-    if class == "HUNTER" then e.petSkills = true end
+    if class == "HUNTER" then e.petSkills = true; e.petFeed = true end
     return e
 end
 
@@ -801,6 +804,11 @@ function ns.Missing()
         local id = petAction(class)
         out[#out + 1] = { key = "PET", text = L.PET, icon = spellIcon(id), act = cast(id) }
     end
+    -- A hunter's pet that is not happy: a click casts Feed Pet with the food that suits it
+    -- (the game layer's G.PetFood, the same as Simple Macros' feed macro). Feeding waits for the
+    -- end of a fight, and a pet that is eating now is left alone.
+    local hungry = class == "HUNTER" and db.petFeed and here and not fight and ns.PetHungry()
+    if hungry then out[#out + 1] = hungry end
     -- A higher rank the hunter's pet can learn now: to teach, or its beast or trainer in this zone.
     if class == "HUNTER" and db.petSkills and here and ns.PetHints then
         for _, m in ipairs(ns.PetHints()) do out[#out + 1] = m end
@@ -907,6 +915,25 @@ function ns.Missing()
         out = sure
     end
     return out, fight
+end
+
+-- The pet's feed entry when the hunter's pet is out, alive, known to be content or unhappy and
+-- not eating: { key = "PETFEED", text, icon, act, none, cap }; else nil.
+function ns.PetHungry()
+    if not knows(FEED_PET) or not (UnitExists and UnitExists("pet")) or (UnitIsDead and UnitIsDead("pet")) then return nil end
+    local happy, dmg = ns.Game.PetHappiness()
+    if not happy or happy >= 3 then return nil end
+    local eating = spellName(FEED_PET_EFFECT)
+    if eating and C_UnitAuras and C_UnitAuras.GetAuraDataBySpellName then
+        local ok, a = pcall(C_UnitAuras.GetAuraDataBySpellName, "pet", eating)
+        if ok and a then return nil end
+    end
+    if not dmg then dmg = happy == 2 and 100 or 75 end
+    local food = ns.Game.PetFood()
+    local feed = spellName(FEED_PET)
+    return { key = "PETFEED", text = L.PETFEED:format(dmg), cap = L.CAP_PETFEED,
+             icon = food and itemIcon(food) or spellIcon(FEED_PET), none = not food,
+             act = food and feed and { type = "macro", macrotext = "/cast " .. feed .. "\n/use item:" .. food } or nil }
 end
 
 -- The name of a living, online group member of this class, or nil.
@@ -1036,6 +1063,9 @@ function ns.Sample()
     if e.petSkills and ns.db.petSkills then
         out[#out + 1] = { key = "PETSKILL", text = L.OPT_PETSKILLS, icon = ns.OPT_ICON.petSkills, sample = true }
     end
+    if e.petFeed and ns.db.petFeed then
+        out[#out + 1] = { key = "PETFEED", text = L.OPT_PETFEED, cap = L.CAP_PETFEED, icon = spellIcon(FEED_PET), sample = true }
+    end
     if e.ammo and ns.db.ammo then out[#out + 1] = { key = "AMMO", text = L.OPT_AMMO, icon = "Interface\\Icons\\INV_Ammo_Arrow_02", sample = true } end
     if e.shards and ns.db.shards then out[#out + 1] = { key = "SHARDS", text = L.OPT_SHARDS, icon = "Interface\\Icons\\INV_Misc_Gem_Amethyst_02", sample = true } end
     if ns.db.food then
@@ -1148,7 +1178,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3)
                              "GROUP_ROSTER_UPDATE", "ZONE_CHANGED_NEW_AREA", "UPDATE_INVENTORY_DURABILITY",
                              "MERCHANT_SHOW", "MERCHANT_CLOSED", "PLAYER_ROLES_ASSIGNED", "UI_ERROR_MESSAGE",
                              "PLAYER_MOUNT_DISPLAY_CHANGED", "PLAYER_EQUIPMENT_CHANGED", "ZONE_CHANGED",
-                             "UNIT_SPELLCAST_SUCCEEDED" }) do
+                             "UNIT_SPELLCAST_SUCCEEDED", "UNIT_HAPPINESS" }) do
             self:RegisterEvent(e)
         end
         -- Buffs and weapon buffs run out without an event.
@@ -1214,6 +1244,7 @@ ns.OPT_ICON = {
     alert = "Interface\\Icons\\INV_Misc_Bell_01",
     ammo = "Interface\\Icons\\INV_Ammo_Arrow_02",
     petSkills = "Interface\\Icons\\Ability_Hunter_BeastCall02",
+    petFeed = "Interface\\Icons\\Ability_Hunter_BeastTraining",
     shards = "Interface\\Icons\\INV_Misc_Gem_Amethyst_02",
     soonMin = "Interface\\Icons\\INV_Misc_PocketWatch_01",
     size = "Interface\\Icons\\INV_Misc_Spyglass_03",

@@ -65,3 +65,69 @@ function G.ChatMoney(copper)
     end
     return neg and ("-" .. text) or text
 end
+
+---- Pets ----------------------------------------------------------------------------------
+
+-- The food a hunter's pet should eat now (Simple Macros' feed macro, Reminders' hungry pet):
+-- of what the bags hold (the reagent bag too), what the game says the pet eats
+-- (C_PetInfo.CanPetEatItem, so its diet and any rule of the client count) that still makes it
+-- fully happy, the lowest such level first so better food is kept, the bigger stack on a tie;
+-- else the highest level it eats. A food G.PET_FULL levels or less under the pet gives the
+-- most happiness (classic's bands). Returns the item id or nil, and true as the second value
+-- when a food's level is not loaded yet (ask again later).
+G.PET_FULL = 10
+
+function G.PetFood(level)
+    local P = C_PetInfo
+    if not (P and P.CanPetEatItem) then return nil end
+    if type(level) ~= "number" or G.Secret(level) or level < 1 then
+        local l = UnitLevel and UnitLevel("pet")
+        if type(l) ~= "number" or G.Secret(l) or l < 1 then l = UnitLevel and UnitLevel("player") end
+        level = type(l) == "number" and not G.Secret(l) and l or 60
+    end
+    local C = C_Container
+    local count = (C_Item and C_Item.GetItemCount) or GetItemCount
+    local full, low, wait
+    local seen = {}
+    for bag = 0, (NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4) do
+        local n = C and C.GetContainerNumSlots and C.GetContainerNumSlots(bag)
+            or (GetContainerNumSlots and GetContainerNumSlots(bag)) or 0
+        for slot = 1, n do
+            local id
+            if C and C.GetContainerItemID then id = C.GetContainerItemID(bag, slot)
+            elseif GetContainerItemID then id = GetContainerItemID(bag, slot) end
+            if id and not seen[id] then
+                seen[id] = true
+                local ok, can = pcall(P.CanPetEatItem, id)
+                if ok and can == true then
+                    local r = C_Item and C_Item.GetItemInfo and { pcall(C_Item.GetItemInfo, id) } or {}
+                    local lvl = r[1] and type(r[5]) == "number" and r[5] or nil
+                    if not lvl then
+                        wait = true
+                    else
+                        local e = { id = id, level = lvl, n = count and count(id) or 0 }
+                        if lvl >= level - G.PET_FULL then
+                            if not full or lvl < full.level or (lvl == full.level and (e.n > full.n
+                                or (e.n == full.n and id < full.id))) then full = e end
+                        elseif not low or lvl > low.level or (lvl == low.level and e.n > low.n) then
+                            low = e
+                        end
+                    end
+                end
+            end
+        end
+    end
+    local best = full or low
+    return best and best.id, wait
+end
+
+-- How happy the hunter's pet is: 1 unhappy (red), 2 content (yellow), 3 happy (green), and its
+-- damage in percent (125 when happy). nil without a hunter pet or when the game does not tell.
+function G.PetHappiness()
+    local get = (C_PetInfo and C_PetInfo.GetPetHappiness) or GetPetHappiness
+    if not get then return nil end
+    local ok, h, dmg = pcall(get)
+    if not ok or type(h) ~= "number" or G.Secret(h) then return nil end
+    if type(dmg) ~= "number" or G.Secret(dmg) then dmg = nil end
+    return h, dmg
+end
