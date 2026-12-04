@@ -164,30 +164,11 @@ end
 
 -- The client's kill message ("%s dies, you gain %d experience.") as a pattern. The same event
 -- also brings quest XP ("You gain 4200 experience."), which is no kill.
-local killPattern
-local function makeKillPattern()
-    local fmt = COMBATLOG_XPGAIN_FIRSTPERSON
-    if type(fmt) ~= "string" or fmt == "" then fmt = "%s dies, you gain %d experience." end
-    local parts, i = {}, 1
-    while i <= #fmt do
-        local spec, nextI = fmt:match("^(%%%d?%$?[sd])()", i)
-        if spec then
-            parts[#parts + 1] = spec:sub(-1) == "d" and "%d+" or ".+"
-            i = nextI
-        else
-            local c = fmt:sub(i, i)
-            if c == "%" and fmt:sub(i + 1, i + 1) == "%" then i = i + 1 end
-            parts[#parts + 1] = c:match("%w") and c or ("%" .. c)
-            i = i + 1
-        end
-    end
-    return "^" .. table.concat(parts):gsub("%%%.$", "")
-end
-
 function ns.IsKill(msg)
     if type(msg) ~= "string" or (issecretvalue and issecretvalue(msg)) then return false end
-    killPattern = killPattern or makeKillPattern()
-    return msg:match(killPattern) ~= nil
+    local fmt = COMBATLOG_XPGAIN_FIRSTPERSON
+    if type(fmt) ~= "string" or fmt == "" then fmt = "%s dies, you gain %d experience." end
+    return ns.Skin.FormatMatch(fmt, msg, true) ~= nil
 end
 
 function ns.Killed(msg)
@@ -236,14 +217,6 @@ function ns.Died(now)
     if e and not e.out then push(e, "died", now or time(), ns.DIED_MAX) end
 end
 
--- A Lua pattern from a game format string such as "You receive loot: %sx%d.".
-local function pattern(fmt)
-    if type(fmt) ~= "string" or fmt == "" then return nil end
-    local p = fmt:gsub("%%(%d)%$", "%%"):gsub("([%(%)%.%+%-%*%?%[%]%^%$])", "%%%1")
-    p = p:gsub("%%s", "(.+)"):gsub("%%d", "(%%d+)")
-    return "^" .. p .. "$"
-end
-
 -- The quality of an item link: the client's colour mark, else the game's answer.
 local HEX_QUALITY = { ["9d9d9d"] = 0, ["ffffff"] = 1, ["1eff00"] = 2, ["0070dd"] = 3, ["a335ee"] = 4,
                       ["ff8000"] = 5, ["e6cc80"] = 6, ["00ccff"] = 7 }
@@ -265,8 +238,7 @@ function ns.ParseLoot(msg)
     if type(msg) ~= "string" or secret(msg) then return nil end
     local link
     for _, fmt in ipairs({ LOOT_ITEM_SELF_MULTIPLE, LOOT_ITEM_SELF }) do
-        local p = pattern(fmt)
-        link = p and msg:match(p)
+        link = ns.Skin.FormatMatch(fmt, msg)
         if link then break end
     end
     if not link then
@@ -382,6 +354,7 @@ local function count(e, now)
     end
     warn(s)
     ns.Share()
+    if ns.Watch then ns.Watch() end
     if ns.Refresh then ns.Refresh() end
 end
 
@@ -538,6 +511,21 @@ function ns.ResetSettings()
     if ns.Refresh then ns.Refresh() end
 end
 
+-- The ticker runs only while an entry of the hour is counted: nothing else frees a slot.
+local ticker
+function ns.Watch()
+    if ticker or not (C_Timer and C_Timer.NewTicker) then return end
+    if ns.Status().hour == 0 then return end
+    ticker = C_Timer.NewTicker(5, function()
+        local s = ns.Tick()
+        if s.hour == 0 and ticker then
+            if ticker.Cancel then ticker:Cancel() end
+            ticker = nil
+        end
+    end)
+end
+function ns.Watching() return ticker ~= nil end
+
 -- Watches the counter: when no entry was free and one frees, says so once.
 function ns.Tick(now)
     local s = ns.Status(now)
@@ -651,11 +639,8 @@ end
 
 ---- Events --------------------------------------------------------------------------------------
 
-local resetPattern, refusedText
+local refusedText
 local function patterns()
-    if resetPattern then return end
-    local s = INSTANCE_RESET_SUCCESS or "%s has been reset."
-    resetPattern = "^" .. s:gsub("([%(%)%.%+%-%*%?%[%]%^%$])", "%%%1"):gsub("%%s", "(.+)") .. "$"
     refusedText = TRANSFER_ABORT_TOO_MANY_INSTANCES or "You have entered too many instances recently."
 end
 
@@ -663,7 +648,7 @@ function ns.System(msg)
     -- System and error lines can be secret values (in a fight, in an instance): leave them alone.
     if type(msg) ~= "string" or secret(msg) then return end
     patterns()
-    local name = msg:match(resetPattern)
+    local name = ns.Skin.FormatMatch(INSTANCE_RESET_SUCCESS or "%s has been reset.", msg)
     if name then
         ns.Reopen(name)
         -- Our own reset: tell the group, in chat and to their addons.
@@ -759,7 +744,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4, ...)
             self:RegisterEvent(e)
         end
         ns.lastLeft = ns.Status().left
-        if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(5, function() ns.Tick() end) end
+        ns.Watch()
         return
     end
     if event == "PLAYER_LOGOUT" then

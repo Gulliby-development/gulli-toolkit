@@ -976,27 +976,20 @@ function ns.SetTurn(id, code, n)
     if ns.Refresh then ns.Refresh() end
 end
 
--- "(%d) Set: %s" -> a pattern.
-local function linePattern(fmt)
-    local p = fmt:gsub("[%(%)%.%+%-%*%?%[%]%^%$]", "%%%0")
-    p = p:gsub("%%d", "(%%d+)"):gsub("%%s", "(.+)")
-    return "^" .. p .. "$"
-end
-
 -- The bonuses of a set: { count, text, on }. The texts are the game's (read from a piece's
 -- tooltip); until the game gives them, only the piece counts of the data, without a text.
 function ns.SetBonuses(info)
     local out = {}
-    local grey = linePattern(ITEM_SET_BONUS_GRAY or "(%d) Set: %s")
-    local lit = linePattern(ITEM_SET_BONUS or "Set: %s")
+    local grey = ITEM_SET_BONUS_GRAY or "(%d) Set: %s"
+    local lit = ITEM_SET_BONUS or "Set: %s"
     -- any piece tells them: the first one whose tooltip the client has
     for _, g in ipairs(info.groups) do
         for _, line in ipairs(tipLines(g.id) or {}) do
             local text = line.leftText
             if type(text) == "string" and not (issecretvalue and issecretvalue(text)) then
                 text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
-                local n, what = text:match(grey)
-                if not n then what = text:match(lit) end
+                local n, what = ns.Skin.FormatMatch(grey, text)
+                if not n then what = ns.Skin.FormatMatch(lit, text) end
                 if what then out[#out + 1] = { count = tonumber(n), text = what } end
             end
         end
@@ -1026,6 +1019,7 @@ function ns.SetBonuses(info)
             for _, g in ipairs(info.groups) do pcall(ask, g.id) end
         end
     end
+    if ns.ListenTips then ns.ListenTips(ns.bonusWait ~= nil) end
     if #out == 0 then
         for _, n in ipairs(info.counts or {}) do out[#out + 1] = { count = n } end
     end
@@ -1623,6 +1617,20 @@ end
 ns.Later = later
 
 local f = CreateFrame("Frame")
+
+-- TOOLTIP_DATA_UPDATE comes for every tooltip the game draws, so the module listens only while a
+-- set waits for its bonus texts (ns.bonusWait).
+local tipsOn = false
+function ns.ListenTips(on)
+    on = on and true or false
+    if on == tipsOn then return end
+    if on and C_EventUtils and C_EventUtils.IsEventValid and not C_EventUtils.IsEventValid("TOOLTIP_DATA_UPDATE") then
+        return
+    end
+    tipsOn = on
+    if on then pcall(f.RegisterEvent, f, "TOOLTIP_DATA_UPDATE") else pcall(f.UnregisterEvent, f, "TOOLTIP_DATA_UPDATE") end
+end
+function ns.ListeningTips() return tipsOn end
 f:RegisterEvent("ADDON_LOADED")
 ns.events = f -- the skin guards its start (S.GuardStart)
 f:SetScript("OnEvent", function(self, event, a1)
@@ -1641,10 +1649,6 @@ f:SetScript("OnEvent", function(self, event, a1)
                              "START_LOOT_ROLL" }) do
             self:RegisterEvent(e)
         end
-        -- the client has a tooltip it lacked: only a set that waits for its bonuses listens
-        if not (C_EventUtils and C_EventUtils.IsEventValid) or C_EventUtils.IsEventValid("TOOLTIP_DATA_UPDATE") then
-            pcall(self.RegisterEvent, self, "TOOLTIP_DATA_UPDATE")
-        end
         return
     end
     if event == "PLAYER_LOGIN" then
@@ -1653,6 +1657,7 @@ f:SetScript("OnEvent", function(self, event, a1)
         return
     end
     if event == "TOOLTIP_DATA_UPDATE" then
+        if not ns.bonusWait then ns.ListenTips(false); return end
         if ns.bonusWait and not ns.paused and ns.SetsShown and ns.SetsShown() then later() end
         return
     end

@@ -4961,6 +4961,143 @@ function S.Plain(text, max)
     return (text:gsub("|", "||"))
 end
 
+-- ---------- game settings (CVars) ----------
+-- A module that changes a game setting keeps the player's own value in a table of its saved
+-- variables (`store`: name -> { owner, was, set }) and gives it back with S.CVarRestore when it
+-- stops, unless the player changed the setting since. A setting the client lacks is never
+-- touched, and a change the game refuses in a fight is tried again once the fight ends.
+local function cvarApi()
+    local get = (C_CVar and C_CVar.GetCVar) or GetCVar
+    local set = (C_CVar and C_CVar.SetCVar) or SetCVar
+    return get, set
+end
+
+function S.HasCVar(name)
+    if C_CVar and C_CVar.GetCVarInfo then
+        local ok, value = pcall(C_CVar.GetCVarInfo, name)
+        return ok and value ~= nil
+    end
+    local get = cvarApi()
+    if not get then return false end
+    local ok, value = pcall(get, name)
+    return ok and value ~= nil
+end
+
+function S.GetCVar(name)
+    local get = cvarApi()
+    if not get or not S.HasCVar(name) then return nil end
+    local ok, value = pcall(get, name)
+    if ok then return value end
+end
+
+local function cvarSet(name, value)
+    local _, set = cvarApi()
+    if not set then return false end
+    local ok = pcall(set, name, value)
+    return ok and S.GetCVar(name) == value
+end
+
+-- Sets `name` to `value` for `owner`; returns true when the setting is there, and as a second
+-- value whether it changed now.
+function S.CVar(owner, name, value, store)
+    if not store or not S.HasCVar(name) then return false end
+    value = tostring(value)
+    local cur = S.GetCVar(name)
+    if not store[name] then store[name] = { owner = owner, was = cur } end
+    store[name].owner, store[name].set = owner, value
+    if cur == value then return true, false end
+    if S.InCombat() then
+        S.AfterCombat("cvar:" .. name, function()
+            local s = store[name]
+            if s and s.set == value and S.GetCVar(name) ~= value then cvarSet(name, value) end
+        end)
+        return true, false
+    end
+    return true, cvarSet(name, value)
+end
+
+-- Gives one setting back, unless the player changed it since we set it.
+function S.CVarRestoreOne(name, store)
+    local s = store and store[name]
+    if not s then return end
+    store[name] = nil
+    if s.was == nil or not S.HasCVar(name) then return end
+    local function back()
+        if s.set == nil or S.GetCVar(name) == s.set then cvarSet(name, s.was) end
+    end
+    if S.InCombat() then S.AfterCombat("cvar:" .. name, back) else back() end
+end
+
+-- Every setting `owner` changed goes back.
+function S.CVarRestore(owner, store)
+    if not store then return end
+    for name, s in pairs(store) do
+        if s.owner == owner then S.CVarRestoreOne(name, store) end
+    end
+end
+
+-- ---------- game strings ----------
+-- One reader of the game's format strings ("%s won: %s", "%2$s ... %1$s", "%d |4point:points;"),
+-- for every module: a Lua pattern of the whole line and, for each capture, the argument it stands
+-- for. Numbered arguments come back in argument order, a plural (|4..;) or choice (|1..;) is any
+-- one word. Kept by format, since the game's strings do not change in a session. With `start`
+-- only the start of a line must match, without the last full stop (the kill line, whose rested
+-- and group bonuses the game adds at its end).
+local formatCache = {}
+
+function S.FormatPattern(fmt, start)
+    if type(fmt) ~= "string" or fmt == "" or (issecretvalue and issecretvalue(fmt)) then return nil end
+    local key = start and fmt .. "\0start" or fmt
+    local hit = formatCache[key]
+    if hit then return hit[1], hit[2] end
+    local pat, order, i, n = "^", {}, 1, 0
+    while i <= #fmt do
+        local a, b, pos, prec, conv = fmt:find("^%%(%d*)%$?(%.?%d*)([sdf])", i)
+        if a then
+            n = n + 1
+            order[n] = tonumber(pos) or n
+            if conv == "s" then pat = pat .. "(.+)"
+            elseif conv == "d" then pat = pat .. "(%-?%d+)"
+            else pat = pat .. "(%-?[%d%.]+)" end
+            i = b + 1
+        elseif fmt:sub(i, i + 1) == "%%" then
+            pat, i = pat .. "%%", i + 2
+        elseif fmt:find("^|[14]", i) then
+            local close = fmt:find(";", i + 2, true)
+            if close and fmt:sub(i + 1, i + 1) == "1" then
+                local second = fmt:find(";", close + 1, true)
+                if second then close = second end
+            end
+            pat = pat .. "%S+"
+            i = (close or #fmt) + 1
+        else
+            local c = fmt:sub(i, i)
+            if c:find("[%^%$%(%)%%%.%[%]%*%+%-%?]") then c = "%" .. c end
+            pat, i = pat .. c, i + 1
+        end
+    end
+    if start then pat = (pat:gsub("%%%.$", "")) else pat = pat .. "$" end
+    formatCache[key] = { pat, order }
+    return pat, order
+end
+
+-- The arguments of a game line made from fmt, in argument order (nil when it is another line).
+-- A number stays text: the caller reads it with tonumber.
+function S.FormatMatch(fmt, text, start)
+    if type(text) ~= "string" or (issecretvalue and issecretvalue(text)) then return nil end
+    local pat, order = S.FormatPattern(fmt, start)
+    if not pat then return nil end
+    local caps = { text:match(pat) }
+    if caps[1] == nil then return nil end
+    local out, n = {}, 0
+    for k, v in ipairs(caps) do
+        local at = order[k] or k
+        out[at] = v
+        if at > n then n = at end
+    end
+    return unpack(out, 1, n)
+end
+
 -- ---------- saved variables ----------
 -- Saved variables are read back as the player's file has them, and that file can be broken or
 -- old: a number where a table belongs, a word where a switch belongs, a NaN. S.Fill puts each
