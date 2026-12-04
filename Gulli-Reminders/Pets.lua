@@ -355,7 +355,7 @@ end
 
 -- A skill the player does not want hints for (on = false), or wants again.
 function ns.SetPetSkill(key, on)
-    ns.db.petOff = ns.db.petOff or {}
+    if type(ns.db.petOff) ~= "table" then ns.db.petOff = {} end
     ns.db.petOff[key] = (not on) and true or nil
     ns.PetDirty()
     if ns.Refresh then ns.Refresh() end
@@ -510,7 +510,7 @@ end
 -- Only a hunter listens, keeps anything per character or builds the data.
 function ns.PetInit()
     if not UnitClass or select(2, UnitClass("player")) ~= "HUNTER" then return end
-    GulliRemindersCharDB = GulliRemindersCharDB or {}
+    if type(GulliRemindersCharDB) ~= "table" then GulliRemindersCharDB = {} end
     ns.cdb = GulliRemindersCharDB
     ns.cdb.petKnown = ns.cdb.petKnown or {} -- skill -> rank -> true: what the hunter can teach
     ns.cdb.petTold = ns.cdb.petTold or {}   -- pet name -> skill -> the rank told (and a half once told as teachable)

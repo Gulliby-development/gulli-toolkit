@@ -331,15 +331,14 @@ end
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 f:SetScript("OnEvent", function(self, event, a1)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliTooltipDB = GulliTooltipDB or {}
+        if type(GulliTooltipDB) ~= "table" then GulliTooltipDB = {} end
         ns.db = GulliTooltipDB
         local fresh = next(ns.db) == nil
-        for k, v in pairs(ns.DEFAULTS) do
-            if ns.db[k] == nil then ns.db[k] = v end
-        end
+        ns.Skin.Fill(ns.db, ns.DEFAULTS)
         if fresh then ns.db.defaultsV = ns.DEFAULTS_V else ns.Migrate(ns.db) end
         self:RegisterEvent("QUEST_LOG_UPDATE")
         self:RegisterEvent("MODIFIER_STATE_CHANGED")

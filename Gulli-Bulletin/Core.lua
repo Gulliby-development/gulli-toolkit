@@ -523,10 +523,11 @@ end
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 f:SetScript("OnEvent", function(self, event, a1, a2, _, _, _, _, _, _, a9, _, _, a12)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliBulletinDB = GulliBulletinDB or {}
+        if type(GulliBulletinDB) ~= "table" then GulliBulletinDB = {} end
         ns.db = GulliBulletinDB
         -- 2.0: the board lasts the session unless the player picked minutes.
         if not ns.db.sessionV then ns.db.minutes, ns.db.sessionV = 0, 1 end
@@ -535,22 +536,22 @@ f:SetScript("OnEvent", function(self, event, a1, a2, _, _, _, _, _, _, a9, _, _,
         if ns.db.myLevel == nil then ns.db.myLevel = true end
         if ns.db.other == nil then ns.db.other = false end
         ns.db.only, ns.db.alert = nil, nil
-        ns.db.craftProfs = ns.db.craftProfs or {}
+        if type(ns.db.craftProfs) ~= "table" then ns.db.craftProfs = {} end
         ns.db.craftMode = ns.db.craftMode or "ALL"
         if ns.db.sound == nil then ns.db.sound = true end
         if ns.db.chat == nil then ns.db.chat = true end
-        ns.db.blockNames = ns.db.blockNames or {}
+        if type(ns.db.blockNames) ~= "table" then ns.db.blockNames = {} end
         ns.db.blockWords = ns.db.blockWords or ""
         ns.db.watch = ns.db.watch or ""
         ns.db.role = ns.db.role or "DPS"
-        ns.db.feed = ns.db.feed or {}
+        if type(ns.db.feed) ~= "table" then ns.db.feed = {} end
         local feed = ns.db.feed
         if feed.alpha == nil then feed.alpha = 80 end
         -- Frames on the screen start hidden (owner's decision): hidden once by this update; the
         -- hub's Unlock mode or the switch shows it again. The per-frame lock is gone.
         if not feed.hudHidden then feed.show, feed.hudHidden = false, true end
         feed.locked = nil
-        ns.db.posts = ns.db.posts or {}
+        if type(ns.db.posts) ~= "table" then ns.db.posts = {} end
         ns.posts = ns.db.posts
         ns.Expire()
         if ns.SetupFeed then ns.SetupFeed() end

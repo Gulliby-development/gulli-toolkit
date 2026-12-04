@@ -18,8 +18,8 @@ function ns.ReadyGet(key)
 end
 
 function ns.ReadySet(key, value)
-    GulliToolkitDB = GulliToolkitDB or {}
-    GulliToolkitDB.ready = GulliToolkitDB.ready or {}
+    if type(GulliToolkitDB) ~= "table" then GulliToolkitDB = {} end
+    if type(GulliToolkitDB.ready) ~= "table" then GulliToolkitDB.ready = {} end
     GulliToolkitDB.ready[key] = value
     if ns.Refresh then ns.Refresh() end
 end
@@ -32,7 +32,7 @@ function ns.ReagentEconomy()
     return GulliToolkitCharDB ~= nil and GulliToolkitCharDB.reagentEconomy == true
 end
 function ns.SetReagentEconomy(on, quiet)
-    GulliToolkitCharDB = GulliToolkitCharDB or {}
+    if type(GulliToolkitCharDB) ~= "table" then GulliToolkitCharDB = {} end
     GulliToolkitCharDB.reagentEconomy = on and true or nil
     if not quiet and GulliRestock and GulliRestock.SetReagentEconomy then GulliRestock.SetReagentEconomy(on, true) end
     if ns.Refresh then ns.Refresh() end

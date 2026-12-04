@@ -368,7 +368,7 @@ end
 -- off the list stays off. Returns how many were new; says so in one chat line.
 function ns.AddRares(list, from)
     if not (ns.db and type(list) == "table") then return 0 end
-    ns.db.given = ns.db.given or {}
+    if type(ns.db.given) ~= "table" then ns.db.given = {} end
     local n, names = 0, {}
     for _, r in ipairs(list) do
         local id, name = type(r) == "table" and tonumber(r[1]), type(r) == "table" and r[2]
@@ -545,11 +545,9 @@ end
 ---- Saved settings and events -------------------------------------------------
 
 local function loadDB()
-    GulliMobFinderDB = GulliMobFinderDB or {}
+    if type(GulliMobFinderDB) ~= "table" then GulliMobFinderDB = {} end
     local d = GulliMobFinderDB
-    for k, v in pairs(DEFAULTS) do
-        if d[k] == nil then d[k] = type(v) == "table" and {} or v end
-    end
+    ns.Skin.Fill(d, DEFAULTS)
     for _, k in ipairs(GONE) do d[k] = nil end
     ns.db = d
 end

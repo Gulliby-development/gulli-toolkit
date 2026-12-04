@@ -263,18 +263,17 @@ end
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 f:SetScript("OnEvent", function(self, event, a1)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliMerchantDB = GulliMerchantDB or {}
+        if type(GulliMerchantDB) ~= "table" then GulliMerchantDB = {} end
         ns.db = GulliMerchantDB
-        for k, v in pairs(ns.DEFAULTS) do
-            if ns.db[k] == nil then ns.db[k] = v end
-        end
-        ns.db.junk = ns.db.junk or {}
-        ns.db.manual = ns.db.manual or {}
-        ns.db.dismissed = ns.db.dismissed or {}
-        ns.db.visits = ns.db.visits or {}
+        ns.Skin.Fill(ns.db, ns.DEFAULTS)
+        if type(ns.db.junk) ~= "table" then ns.db.junk = {} end
+        if type(ns.db.manual) ~= "table" then ns.db.manual = {} end
+        if type(ns.db.dismissed) ~= "table" then ns.db.dismissed = {} end
+        if type(ns.db.visits) ~= "table" then ns.db.visits = {} end
         local t = ns.db.total or {}
         ns.db.total = { sold = t.sold or 0, value = t.value or 0, repair = t.repair or 0, visits = t.visits or 0 }
         J.Attach(ns.db.junk)

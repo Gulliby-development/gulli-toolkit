@@ -320,23 +320,22 @@ end
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 f:SetScript("OnEvent", function(self, event, a1, a2)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliLootDB = GulliLootDB or {}
+        if type(GulliLootDB) ~= "table" then GulliLootDB = {} end
         ns.db = GulliLootDB
         ns.db.quality = ns.db.quality or { [0] = "pass", [1] = "ask", [2] = "ask" }
-        ns.db.items = ns.db.items or {}
-        ns.db.types = ns.db.types or {}
-        ns.db.log = ns.db.log or {}
-        GulliLootCharDB = GulliLootCharDB or {}
+        if type(ns.db.items) ~= "table" then ns.db.items = {} end
+        if type(ns.db.types) ~= "table" then ns.db.types = {} end
+        if type(ns.db.log) ~= "table" then ns.db.log = {} end
+        if type(GulliLootCharDB) ~= "table" then GulliLootCharDB = {} end
         ns.cdb = GulliLootCharDB
         -- Before the switch, a placed roll frame was moved: it stays so.
         if ns.db.rollMove == nil and ns.db.rollPoint then ns.db.rollMove = true end
         ns.Migrate(ns.db)
-        for k, v in pairs(ns.DEFAULTS) do
-            if ns.db[k] == nil then ns.db[k] = v end
-        end
+        ns.Skin.Fill(ns.db, ns.DEFAULTS)
         for _, e in ipairs({ "START_LOOT_ROLL", "CONFIRM_LOOT_ROLL", "CHAT_MSG_LOOT", "LOOT_READY", "LOOT_BIND_CONFIRM",
                              "LOOT_OPENED", "LOOT_SLOT_CLEARED", "LOOT_SLOT_CHANGED", "LOOT_CLOSED",
                              "PLAYER_MONEY", "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "QUEST_LOG_UPDATE" }) do

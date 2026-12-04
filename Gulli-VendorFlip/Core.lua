@@ -182,7 +182,7 @@ end
 
 function ns.Market()
     if not ns.db then return nil end
-    ns.db.markets = ns.db.markets or {}
+    if type(ns.db.markets) ~= "table" then ns.db.markets = {} end
     local key = ns.MarketKey()
     local m = ns.db.markets[key]
     if not m then
@@ -1053,16 +1053,17 @@ end
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 f:SetScript("OnEvent", function(self, event, a1, a2)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliVendorFlipDB = GulliVendorFlipDB or {}
+        if type(GulliVendorFlipDB) ~= "table" then GulliVendorFlipDB = {} end
         ns.db = GulliVendorFlipDB
         ns.Migrate(ns.db)
-        for k, v in pairs(ns.DEFAULTS) do if ns.db[k] == nil then ns.db[k] = v end end
-        ns.db.history = ns.db.history or {}
-        ns.db.owed = ns.db.owed or {}
-        ns.db.markets = ns.db.markets or {}
+        ns.Skin.Fill(ns.db, ns.DEFAULTS)
+        if type(ns.db.history) ~= "table" then ns.db.history = {} end
+        if type(ns.db.owed) ~= "table" then ns.db.owed = {} end
+        if type(ns.db.markets) ~= "table" then ns.db.markets = {} end
         for _, m in pairs(ns.db.markets) do ns.PrunePrices(m, ns.Today()) end
         -- what was saved under an empty realm name joins this character's
         local key = charKey()

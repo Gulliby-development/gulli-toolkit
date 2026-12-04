@@ -547,7 +547,7 @@ end
 function ns.NoteWing(key)
     local inst = key and ns.WINGS[key]
     if not (inst and ns.db) then return end
-    ns.db.wing = ns.db.wing or {}
+    if type(ns.db.wing) ~= "table" then ns.db.wing = {} end
     ns.db.wing[inst] = key
 end
 

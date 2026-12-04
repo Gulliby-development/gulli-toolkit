@@ -1072,21 +1072,22 @@ local EVENTS = { "PLAYER_ENTERING_WORLD", "ACHIEVEMENT_EARNED", "CRITERIA_UPDATE
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 f:SetScript("OnEvent", function(self, event, a1)
     if event == "ADDON_LOADED" then
         if a1 == "Blizzard_LegacySystem" and ns.HookGameWindow then ns.HookGameWindow() end
         if a1 ~= ADDON then return end
-        GulliLegacyDB = GulliLegacyDB or {}
+        if type(GulliLegacyDB) ~= "table" then GulliLegacyDB = {} end
         ns.db = GulliLegacyDB
-        for k, v in pairs(ns.DEFAULTS) do if ns.db[k] == nil then ns.db[k] = v end end
+        ns.Skin.Fill(ns.db, ns.DEFAULTS)
         -- Frames on the screen start hidden (owner's decision): a tracker shown before is hidden
         -- once; the hub's Unlock mode or the switch shows it again. The per-frame lock is gone.
         if not ns.db.hudHidden then ns.db.tracker, ns.db.hudHidden = false, true end
         ns.db.locked = nil
-        ns.db.chars = ns.db.chars or {}
+        if type(ns.db.chars) ~= "table" then ns.db.chars = {} end
         ns.MergeRealmless()
-        ns.db.pins = ns.db.pins or {}
-        ns.db.skillNames = ns.db.skillNames or {}
+        if type(ns.db.pins) ~= "table" then ns.db.pins = {} end
+        if type(ns.db.skillNames) ~= "table" then ns.db.skillNames = {} end
         -- An event the client does not know must not stop the rest.
         local ok = C_EventUtils and C_EventUtils.IsEventValid
         for _, e in ipairs(EVENTS) do

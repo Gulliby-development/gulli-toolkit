@@ -159,10 +159,10 @@ local function got(n)
     for _ = 1, math.max(1, n or 1) do
         local p = table.remove(pending, 1)
         if not p then break end
-        ns.cdb.realGot = ns.cdb.realGot or {}
+        if type(ns.cdb.realGot) ~= "table" then ns.cdb.realGot = {} end
         ns.cdb.realGot[p.id] = resetAt()
         if p.instance and not ns.REAL_DUNGEONS[p.instance] then
-            ns.db.realLearned = ns.db.realLearned or {}
+            if type(ns.db.realLearned) ~= "table" then ns.db.realLearned = {} end
             ns.db.realLearned[p.instance] = true
         end
     end

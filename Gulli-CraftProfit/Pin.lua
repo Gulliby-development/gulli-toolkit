@@ -28,7 +28,7 @@ end
 
 function ns.Pins()
     if not ns.db then return {} end
-    ns.db.pins = ns.db.pins or {}
+    if type(ns.db.pins) ~= "table" then ns.db.pins = {} end
     return ns.db.pins
 end
 

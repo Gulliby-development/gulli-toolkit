@@ -62,7 +62,7 @@ local function realNotes(make)
     if not ns.db then return {} end
     local guid = UnitGUID and UnitGUID("player")
     if type(guid) ~= "string" or guid == "" then return {} end
-    ns.db.reals = ns.db.reals or {}
+    if type(ns.db.reals) ~= "table" then ns.db.reals = {} end
     if not ns.db.reals[guid] and not make then return {} end
     ns.db.reals[guid] = ns.db.reals[guid] or {}
     return ns.db.reals[guid]

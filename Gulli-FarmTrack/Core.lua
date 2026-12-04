@@ -773,19 +773,18 @@ local CAST = {
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 f:SetScript("OnEvent", function(self, event, a1, a2, ...)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliFarmTrackDB = GulliFarmTrackDB or {}
-        GulliFarmTrackCharDB = GulliFarmTrackCharDB or {}
+        if type(GulliFarmTrackDB) ~= "table" then GulliFarmTrackDB = {} end
+        if type(GulliFarmTrackCharDB) ~= "table" then GulliFarmTrackCharDB = {} end
         ns.db, ns.cdb = GulliFarmTrackDB, GulliFarmTrackCharDB
-        for k, v in pairs(ns.DEFAULTS) do
-            if ns.db[k] == nil then ns.db[k] = v end
-        end
+        ns.Skin.Fill(ns.db, ns.DEFAULTS)
         -- Frames on the screen start hidden: older saves hide the panel once.
         if not ns.db.hudHidden then ns.db.panel, ns.db.hudHidden = false, true end
         ns.db.locked = nil
-        ns.cdb.targets = ns.cdb.targets or {}
+        if type(ns.cdb.targets) ~= "table" then ns.cdb.targets = {} end
         local events = { "PLAYER_ENTERING_WORLD", "PLAYER_LOGOUT", "BAG_UPDATE_DELAYED", "PLAYER_MONEY", "CURSOR_CHANGED",
                          "LOOT_READY", "LOOT_CLOSED" }
         for e in pairs(BUSY) do events[#events + 1] = e end
