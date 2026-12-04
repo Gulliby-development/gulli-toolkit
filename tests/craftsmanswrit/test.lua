@@ -520,17 +520,34 @@ test("a customer the data lacks is learned at the turn-in, never from a secret n
     issecretvalue = nil
 end)
 
-test("an empty realm name saves nothing under Name- and joins the realm on load", function()
-    Fake({ bags = { [OGRE] = 1 }, db = { chars = { ["Tester-"] = { side = "A", writs = { [OGRE] = 3 } } } } })
-    GetRealmName = function() return "" end
+test("old name keys move to the character's GUID once; an empty realm changes nothing (audit A2)", function()
+    local G = "Player-1-0000000A"
+    Fake({ realm = "", db = { realm = "Realm", chars = { ["Tester-"] = { side = "A", writs = { [OGRE] = 3 } } },
+                              lots = { ["Tester-Realm"] = { [OGRE] = { { 1, 500 } } }, ["Tester-"] = { [OGRE] = { { 2, 800 } } } } } })
+    local ns = Load()
+    eq(ns.CharKey(), G)
+    eq(ns.db.chars["Tester-"], nil)
+    eq(ns.db.chars[G].writs[OGRE], 3)
+    eq(#ns.db.lots[G][OGRE], 2, "the lots of both old keys join")
+    eq(ns.db.lots["Tester-Realm"], nil)
+    W.Fire("PLAYER_ENTERING_WORLD")
+    eq(#ns.db.lots[G][OGRE], 2, "moved once, not again")
+    eq(ns.db.chars[G].realm, "Realm", "the last realm seen stands in")
+end)
+
+test("two characters of one first name keep their own entries (audit A2)", function()
+    Fake({ name = "Bullet", surname = "Rainy", guid = "Player-1-000000B1", bags = { [OGRE] = 1 } })
     local ns = Load()
     W.Fire("PLAYER_ENTERING_WORLD")
-    eq(ns.db.chars["Tester-"] ~= nil, true, "no realm known: the stray entry stays")
-    Fake({ db = { realm = "Realm", chars = { ["Tester-"] = { side = "A", writs = { [OGRE] = 3 } } } } })
-    GetRealmName = function() return "" end
+    ns.AddLot(OGRE_ITEM, 1, 100)
+    Fake({ name = "Bullet", surname = "Storm", guid = "Player-1-000000B2", db = GulliCraftsmansWritDB })
     ns = Load()
-    eq(ns.db.chars["Tester-"], nil)
-    eq(ns.db.chars["Tester-Realm"].writs[OGRE], 3)
+    W.Fire("PLAYER_ENTERING_WORLD")
+    eq(ns.db.lots["Player-1-000000B2"], nil, "the other Bullet's lots are not this one's")
+    eq(ns.db.chars["Player-1-000000B1"].name, "Bullet Rainy")
+    local found
+    for _, l in ipairs(ns.TipLines(OGRE)) do if l.group == "stock" and l.left == "Bullet Rainy" then found = l.right end end
+    eq(found, "1", "the other Bullet shows by its whole name")
 end)
 
 test("other characters' writs show in the tooltip", function()
@@ -562,7 +579,8 @@ test("tooltip lines for a writ, a Sealed Writ, a pouch and a needed item", funct
 end)
 
 test("the guide pins the nearest customer and takes over another module's guide", function()
-    Fake({ bags = { [OGRE] = 1, [OGRE_ITEM] = 1, [WISDOM] = 1, [WISDOM_ITEM] = 1 }, map = 1416, x = 0.38, y = 0.61 })
+    Fake({ bags = { [OGRE] = 1, [OGRE_ITEM] = 1, [WISDOM] = 1, [WISDOM_ITEM] = 1 }, map = 1416, x = 0.38, y = 0.61,
+           log = { [OGRE_Q] = true, [WISDOM_Q] = true } })
     local ns = Load()
     local stopped
     GulliHUD = GulliHUD or {}
@@ -577,6 +595,67 @@ test("the guide pins the nearest customer and takes over another module's guide"
     eq(#ns.TrackerItems(), 2)
     ns.StopGuide()
     eq(GulliHUD.guide, nil)
+end)
+
+test("the guide walks the customers in a route from the player, one after another", function()
+    local ASH, ASH_ITEM, ASH_Q = 264013, 3385, 94213
+    Fake({ bags = { [OGRE] = 1, [OGRE_ITEM] = 1, [WISDOM] = 1, [WISDOM_ITEM] = 1, [ASH] = 1, [ASH_ITEM] = 1,
+                    [KEY] = 1, [15869] = 1 }, map = 1416, x = 0.38, y = 0.61,
+           log = { [OGRE_Q] = true, [WISDOM_Q] = true, [ASH_Q] = true, [94223] = true } })
+    local ns = Load()
+    assert(ns.StartGuide())
+    local keys = {}
+    for _, st in ipairs(ns.stops) do keys[#keys + 1] = st.spot and st.spot.map or "?" end
+    eq(table.concat(keys, " "), "1416 1417 1440 ?", "here, the same continent, Kalimdor, unknown last")
+    local i, of = ns.GuideStep()
+    eq(i, 1); eq(of, 4)
+    local items, more = ns.TrackerItems()
+    eq(items[1].n, 1); eq(items[4].n, 4); eq(more, 0)
+    eq(items[4].note, ns.L.TR_NOSPOT, "a customer with no place says so")
+    W.done[OGRE_Q] = true
+    W.Fire("QUEST_TURNED_IN", OGRE_Q)
+    eq(ns.stop.spot.map, 1417, "the next customer after a hand-in")
+    eq(W.waypoints[#W.waypoints].map, 1417)
+    i, of = ns.GuideStep()
+    eq(i, 2); eq(of, 4)
+    eq(ns.TrackerItems()[1].n, 2)
+    -- walking somewhere else does not change the order
+    W.Fire("ZONE_CHANGED_NEW_AREA")
+    eq(ns.stop.spot.map, 1417)
+    for _, q in ipairs({ WISDOM_Q, ASH_Q, 94223 }) do W.done[q] = true; W.Fire("QUEST_TURNED_IN", q) end
+    eq(ns.Guiding(), false, "the guide ends with the last customer")
+end)
+
+test("what was bought at the auction house counts for the guide, the mailbox is not waited for", function()
+    Fake({ bags = {} })
+    local ns = Load()
+    eq(ns.StartGuide(), false)
+    ns.NoteMailed(OGRE, 1)
+    ns.NoteMailed(OGRE_ITEM, 1)
+    local s = ns.StateOf(ns.Writ(OGRE))
+    eq(s.lead, true); eq(s.fetch, "mail"); eq(s.status, "none")
+    eq(ns.Today().lead, 1)
+    assert(ns.StartGuide(), "bought is enough")
+    eq(ns.TrackerItems()[1].note, ns.L.TR_FETCH_MAIL)
+    -- taken from the mailbox: nothing on the way any more
+    W.bags[OGRE], W.bags[OGRE_ITEM] = 1, 1
+    ns.Invalidate()
+    s = ns.StateOf(ns.Writ(OGRE))
+    eq(s.status, "ready"); eq(s.fetch, nil); eq(ns.OnTheWay(OGRE), 0)
+    eq(next(ns.db.mail[ns.CharKey()]), nil, "the entries go once the items came")
+    -- an item in the bank: the guide leads, with a note to take it first
+    W.bags[OGRE_ITEM], W.bank[OGRE_ITEM] = nil, 1
+    ns.Invalidate()
+    s = ns.StateOf(ns.Writ(OGRE))
+    eq(s.lead, true); eq(s.fetch, "bank")
+    ns.StopGuide()
+end)
+
+test("a writ whose item is neither owned nor bought keeps the guide's line quiet", function()
+    Fake({ bags = { [OGRE] = 1, [WISDOM] = 1, [WISDOM_ITEM] = 1 } })
+    local ns = Load()
+    local t = ns.Today()
+    eq(t.lead, 1); eq(t.short, 1)
 end)
 
 test("no guide without a writ ready", function()
@@ -609,7 +688,7 @@ end)
 
 test("a long plan is calculated over several frames, with its share for the bar", function()
     local prices = {}
-    Fake({ rep = { 5, 3000 }, db = { days = 13, goal = 7, sealed = true, live = false }, prices = prices })
+    Fake({ rep = { 5, 3000 }, db = { days = 13, goal = 7, sealed = true, sealedOff = true, live = false }, prices = prices })
     local ns = Load()
     for id, d in pairs(ns.WRITS) do prices[id] = 20000 + id % 97 * 1000; prices[d[4]] = 5000 + d[4] % 53 * 2000 end
     -- the game's frame clock: each look at it is a millisecond later
@@ -881,6 +960,295 @@ test("a pinned plan works with an empty realm name", function()
     ns.Calculate()
     local pin = ns.PinNow()
     assert(pin and ns.PinFor() == pin)
+end)
+
+-- ---------- the mailbox and the guide's stages ----------
+
+test("the plan says what each day lacks, for the mailbox", function()
+    local ns = threeDays({ bags = { [WISDOM] = 1, [WISDOM_ITEM] = 1 } })
+    eq(ns.MailPlan({}), nil, "no plan pinned and nothing of a writ in the letters")
+    local loose = ns.MailPlan({ [WISDOM] = 2, [WISDOM_ITEM] = 3, [777] = 5 })
+    eq(loose.pinned, false)
+    eq(loose.needs[1].id, WISDOM); eq(loose.needs[1].n, 2); eq(#loose.needs, 1, "the held writ has its item")
+    ns.PinNow()
+    local plan = GulliCraftsmansWrit.MailPlan({})
+    eq(plan.pinned, true); eq(plan.today, 1); eq(#plan.days, 3)
+    eq(#plan.days[1].needs, 0, "today's writ and item are in the bags")
+    eq(plan.days[1].writs, 1)
+    eq(plan.days[2].needs[1].id, WISDOM); eq(plan.days[2].needs[1].writ, true)
+    eq(plan.days[2].needs[2].id, WISDOM_ITEM); eq(plan.days[2].needs[2].n, 1)
+    eq(#plan.days[3].needs, 2)
+    -- a day on: the plan starts at that day
+    nextDay(); ns.Invalidate()
+    plan = ns.MailPlan()
+    eq(plan.today, 2); eq(plan.days[1].d, 2)
+    assert(ns.TomorrowLine():find("3", 1, true))
+    ns.paused = true
+    eq(GulliCraftsmansWrit.MailPlan({}), nil, "a paused module has no plan to give")
+    ns.paused = false
+end)
+
+test("the guide asks to accept the writs before the route, one click a writ", function()
+    Fake({ bags = { [OGRE] = 1, [OGRE_ITEM] = 1, [WISDOM] = 1, [WISDOM_ITEM] = 1 }, map = 1416, x = 0.38, y = 0.61 })
+    GulliMail = nil
+    local accepted = 0
+    AcceptQuest = function() accepted = accepted + 1 end
+    local shown = OGRE_Q
+    GetQuestID = function() return shown end
+    local ns = Load()
+    eq(ns.OnQuestDetail(), false, "no guide, no accepting")
+    assert(ns.StartGuide())
+    local stage, info = ns.GuideStage()
+    eq(stage, "accept"); eq(info.done, 0); eq(info.of, 2)
+    eq(ns.stop, nil, "no customer is pinned before the writs are accepted")
+    eq(#W.waypoints, 0)
+    local v = ns.StageView()
+    eq(v.act, "accept"); eq(v.writ.id, info.next.id)
+    assert(ns.AcceptButton(), "the secure button was built")
+    eq(ns.OnQuestDetail(), false, "a quest window the button did not open is left alone")
+    eq(accepted, 0)
+    ns.AcceptArmed()
+    shown = 12345
+    eq(ns.OnQuestDetail(), false, "another quest is never accepted")
+    ns.AcceptArmed()
+    W.now = W.now + ns.ACCEPT_WAIT + 1
+    shown = OGRE_Q
+    eq(ns.OnQuestDetail(), false, "too long after the click")
+    ns.AcceptArmed()
+    W.Fire("QUEST_DETAIL")
+    eq(accepted, 1)
+    W.log[OGRE_Q] = true
+    W.Fire("QUEST_ACCEPTED", OGRE_Q)
+    stage, info = ns.GuideStage()
+    eq(stage, "accept"); eq(info.done, 1); eq(info.next.id, WISDOM)
+    W.log[WISDOM_Q] = true
+    W.Fire("QUEST_ACCEPTED", WISDOM_Q)
+    eq((ns.GuideStage()), "route")
+    assert(ns.stop, "now the route leads")
+    eq(ns.StageView(), nil)
+    ns.StopGuide()
+    -- Skip goes on without accepting
+    W.log = {}
+    ns.Invalidate()
+    assert(ns.StartGuide())
+    eq((ns.GuideStage()), "accept")
+    ns.SkipStage("accept")
+    eq((ns.GuideStage()), "route")
+    assert(ns.stop)
+    ns.StopGuide()
+    -- a full quest log: nothing to accept, the route says so
+    C_QuestLog.GetMaxNumQuestsCanAccept = function() return 25 end
+    C_QuestLog.GetNumQuestLogEntries = function() return 30, 25 end
+    eq(ns.LogRoom(), 0)
+    AcceptQuest, GetQuestID = nil, nil
+end)
+
+test("in a fight the accept button is not built or moved", function()
+    Fake({ bags = { [OGRE] = 1, [OGRE_ITEM] = 1 }, combat = true })
+    GulliMail = nil
+    local ns = Load()
+    assert(ns.StartGuide())
+    eq((ns.GuideStage()), "accept")
+    eq(ns.AcceptButton(), nil)
+    ns.StopGuide()
+end)
+
+test("the mailbox is a stage only with Gulli Mail there; without it the route leads as before", function()
+    Fake({ bags = {} })
+    GulliMail = nil
+    local ns = Load()
+    ns.NoteMailed(OGRE, 1)
+    ns.NoteMailed(OGRE_ITEM, 1)
+    assert(ns.StartGuide())
+    eq((ns.GuideStage()), "route", "no Gulli Mail: no mailbox stage")
+    eq(ns.StageView(), nil)
+    eq(ns.CanTakeMail(), false); eq(ns.TakeMail(), false)
+    eq(GulliCraftsmansWrit.WantsMail(), false)
+    -- an older or odd Gulli Mail is no Gulli Mail
+    for _, odd in ipairs({ 5, "x", {}, { TakeWrits = 1, IsOpen = 2 }, { TakeWrits = function() end },
+                           { TakeWrits = function() end, IsOpen = function() return true end,
+                             Paused = function() return true end },
+                           { TakeWrits = function() end, IsOpen = function() return true end,
+                             Paused = function() error("broken") end } }) do
+        GulliMail = odd
+        eq(ns.HasMail(), false)
+        eq((ns.GuideStage()), "route")
+        ns.RefreshTracker()
+    end
+    -- Gulli Mail there, the mailbox closed: the stage says where to go and has no button
+    local open, took = false, nil
+    GulliMail = { api = 1, IsOpen = function() return open end, Paused = function() return false end,
+                  TakeWrits = function(what) took = what; return true end }
+    local stage, info = ns.GuideStage()
+    eq(stage, "mail"); eq(info.writs, 1); eq(info.items, 1)
+    eq(GulliCraftsmansWrit.WantsMail(), true)
+    local v = ns.StageView()
+    eq(v.button, nil); eq(v.sub, ns.L.TR_MAIL_GO)
+    eq(ns.TakeMail(), false); eq(took, nil)
+    ns.StepGuide()
+    eq(ns.stop, nil, "no customer before the mailbox")
+    open = true
+    v = ns.StageView()
+    eq(v.act, "mail"); eq(v.button, ns.L.TR_MAIL_BTN)
+    eq(ns.TakeMail(), true); eq(took, "today")
+    -- a Gulli Mail that breaks inside takes nothing and breaks nothing
+    GulliMail.TakeWrits = function() error("broken") end
+    eq(ns.TakeMail(), false)
+    GulliMail.IsOpen = function() error("broken") end
+    eq(ns.CanTakeMail(), false)
+    ns.RefreshTracker()
+    -- the things came: on to accepting
+    GulliMail.IsOpen = function() return true end
+    W.bags[OGRE], W.bags[OGRE_ITEM] = 1, 1
+    ns.Invalidate()
+    eq((ns.GuideStage()), "accept")
+    -- Skip on the mailbox stage goes on too
+    W.bags[OGRE], W.bags[OGRE_ITEM] = nil, nil
+    ns.NoteMailed(OGRE, 1); ns.NoteMailed(OGRE_ITEM, 1)
+    ns.Invalidate()
+    eq((ns.GuideStage()), "mail")
+    ns.SkipStage("mail")
+    eq((ns.GuideStage()), "route")
+    ns.StopGuide()
+    GulliMail = nil
+end)
+
+test("Sealed Writs in the plan start off, and an older save moves once", function()
+    Fake({ rep = { 5, 8925 } })
+    local ns = Load()
+    eq(ns.db.sealed, false, "a new save")
+    Fake({ rep = { 5, 8925 }, db = { sealed = true } })
+    ns = Load()
+    eq(ns.db.sealed, false, "an older save moves")
+    Fake({ rep = { 5, 8925 }, db = { sealed = true, sealedOff = true } })
+    ns = Load()
+    eq(ns.db.sealed, true, "the player's later choice stays")
+end)
+
+-- Customers on a line: A (0), B (100 yards), C (5000), all in Kalimdor; D across the sea.
+local function routeInput(extra)
+    local pos = { A = 0, B = 100, C = 5000 }
+    local input = { need = 150, days = 1,
+        writs = { writ(1, { item = 11, at = "A", cont = "K" }), writ(2, { item = 12, at = "B", cont = "K" }),
+                  writ(3, { item = 13, at = "C", cont = "K" }), writ(4, { item = 14, at = "D", cont = "E" }) },
+        price = prices({ [1] = 100, [2] = 100, [3] = 100, [4] = 100, [11] = 50, [12] = 900, [13] = 100, [14] = 60 }),
+        stock = stock(),
+        dist = function(a, b) return pos[a.at] and pos[b.at] and math.abs(pos[a.at] - pos[b.at]) or nil end }
+    for k, v in pairs(extra or {}) do input[k] = v end
+    return input
+end
+local function ids(plan)
+    local out = {}
+    for _, l in ipairs(plan.lines) do out[#out + 1] = l.id end
+    table.sort(out)
+    return table.concat(out, ",")
+end
+
+test("the route rules are off at first: the plan is the least gold", function()
+    Fake({})
+    local ns = Load()
+    eq(ns.DEFAULTS.near, false); eq(ns.DEFAULTS.oneCont, false)
+    eq(ns.db.near, false); eq(ns.db.oneCont, false)
+    local plan = ns.Plan(routeInput())
+    eq(ids(plan), "1,4", "the two cheapest, on two continents")
+    eq(plan.route, nil)
+end)
+
+test("run less: the cheapest customer first, then the nearest ones, as many as the goal needs", function()
+    Fake({})
+    local ns = Load()
+    local plan = ns.Plan(routeInput({ near = true }))
+    eq(ids(plan), "1,2", "A is cheapest, B stands beside it, though C and D are cheaper")
+    eq(plan.short, 0)
+    eq(plan.route.customers, 2); eq(plan.route.near, true)
+    -- more days: one customer is enough
+    local input = routeInput({ near = true, days = 2 })
+    plan = ns.Plan(input)
+    eq(ids(plan), "1,1")
+    eq(plan.route.customers, 1)
+    -- a farther goal grows the circle
+    plan = ns.Plan(routeInput({ near = true, need = 225 }))
+    eq(ids(plan), "1,2,3")
+    eq(plan.route.customers, 3)
+    -- the other continent comes after every customer of this one
+    plan = ns.Plan(routeInput({ near = true, need = 300 }))
+    eq(ids(plan), "1,2,3,4")
+    -- what cannot be reached is planned the plain way and says so
+    plan = ns.Plan(routeInput({ near = true, need = 375 }))
+    eq(plan.route.miss, true)
+    eq(plan.short, 75)
+end)
+
+test("one continent: the plan stays on a continent that reaches the goal alone", function()
+    Fake({})
+    local ns = Load()
+    local plan = ns.Plan(routeInput({ oneCont = true }))
+    eq(ids(plan), "1,3", "the cheapest two of Kalimdor; D is left out")
+    eq(plan.route.cont, "K")
+    eq(plan.short, 0)
+    -- the goal needs both continents: the plain plan, marked
+    plan = ns.Plan(routeInput({ oneCont = true, need = 300 }))
+    eq(ids(plan), "1,2,3,4")
+    eq(plan.route.miss, true)
+    -- of two continents that reach it, the cheaper one
+    local input = routeInput({ oneCont = true, need = 75 })
+    input.price = prices({ [1] = 100, [2] = 100, [3] = 100, [4] = 100, [11] = 500, [12] = 900, [13] = 400, [14] = 60 })
+    plan = ns.Plan(input)
+    eq(ids(plan), "4"); eq(plan.route.cont, "E")
+    -- both rules: near customers of one continent
+    plan = ns.Plan(routeInput({ oneCont = true, near = true }))
+    eq(ids(plan), "1,2"); eq(plan.route.cont, "K"); eq(plan.route.customers, 2)
+end)
+
+test("a route rule plans no Sealed Writ, and a customer with no known spot comes last", function()
+    Fake({})
+    local ns = Load()
+    local function sealedIn(plan)
+        for _, l in ipairs(plan.lines) do if l.kind == "sealed" then return true end end
+        return false
+    end
+    local input = routeInput({ near = true, need = 300, sealed = { { id = 900, rank = "J", own = 5 } } })
+    input.price = prices({ [1] = 100, [2] = 100, [3] = 100, [4] = 100, [11] = 50, [12] = 9000, [13] = 100, [14] = 60 })
+    eq(sealedIn(ns.Plan(input)), false)
+    input.near = nil
+    eq(sealedIn(ns.Plan(input)), true, "without the rule a held Sealed Writ beats the dear writ")
+    input = routeInput({ near = true, need = 225 })
+    input.writs[2].at, input.writs[2].cont = nil, nil
+    eq(ids(ns.Plan(input)), "1,3,4", "the unknown customer waits behind the other continent")
+end)
+
+test("the route switches mark a shown plan outdated and reach the planner's input", function()
+    Fake({ rep = { 5, 8925 } })
+    local ns = Load()
+    ns.plan = { lines = {} }
+    ns.SetPref("near", true)
+    eq(ns.stale, true)
+    local input = ns.PlanInput()
+    eq(input.near, true); eq(input.oneCont, false)
+    local with
+    for _, w in ipairs(input.writs) do
+        if w.at then with = w; assert(w.cont == "K" or w.cont == "E", "continent of " .. w.id) end
+    end
+    assert(with, "customers have their spots")
+    ns.SetPref("near", false)
+    eq(ns.PlanInput().writs[1].at, nil, "no spots read while the rules are off")
+end)
+
+test("the Settings tab shows every switch as a small cell with its tooltip", function()
+    Fake({ rep = { 5, 8925 } })
+    local ns = Load()
+    local seen = {}
+    for _, g in ipairs(ns.SETTING_GROUPS) do
+        assert(ns.L["SET_" .. g.key], "group text")
+        for _, key in ipairs(g) do
+            seen[key] = true
+            assert(ns.L["OPT_" .. key] and ns.L["TIP_" .. key] and ns.OPT_ICON[key], "texts and icon of " .. key)
+            assert(ns.DEFAULTS[key] ~= nil, "default of " .. key)
+        end
+    end
+    for _, key in ipairs({ "near", "oneCont", "sealed", "bank", "pouch", "live", "auto", "tooltip", "autoPin", "planNote" }) do
+        assert(seen[key], key .. " is on the tab")
+    end
 end)
 
 W.finish()

@@ -1,0 +1,4 @@
+Use your image generation tool to create exactly one image, landscape 1536x1024, then copy the resulting PNG into the current directory as flourish.png. Do not create or modify any other file. Do not draw it with code; use the image generation tool. Make one attempt only.
+
+Image prompt:
+One horizontal ornamental divider on a pure black background, centred, spanning about 90 percent of the picture width and very thin: a fine embossed gold line that tapers to a point at both ends, with a small symmetrical knot of two curling branches and three tiny leaves in its middle. Warm old gold with a soft highlight along the top, semi-3D embossed look. Nothing else in the picture, pure black #000000 everywhere else, no glow, no text, no letters, no watermark.

@@ -14,7 +14,7 @@ test("the data lists the dungeons in level order, each with its quests", functio
     local ns = Load()
     local d = ns.Dungeons(20)
     eq(d[1].key, "RFC")
-    eq(#d, 28, "19 classic and 9 Forever dungeons")
+    eq(#d, 32, "19 classic dungeons (Blackrock Spire, Dire Maul and Stratholme by wing) and 9 Forever ones")
     for _, x in ipairs(d) do assert(ns.Data.byDungeon[x.key], "no quests for " .. x.key) end
     for i = 2, #d do assert(d[i].min >= d[i - 1].min, "level order") end
     -- Quests filed under a dungeon's second zone id (Uldaman 1517, Razorfen Kraul 1717).
@@ -89,6 +89,16 @@ test("Gnomeregan for a Horde tauren: no Alliance quests, no repeatable or machin
     for id, x in pairs(ns.Data.quest) do
         assert(x[1] ~= "More Sparklematic Action" and x[1] ~= "The Sparklematic 5200!", "machine quest " .. id)
     end
+end)
+
+test("a quest for every Horde race of the data is open to a race WoW Forever added", function()
+    Fake({ level = 15, raceID = 10, faction = "Horde", className = "HUNTER" })
+    local ns = Load()
+    local q = ns.Quests("RFC", 15)
+    assert(#q.take + #q.later + #q.log > 0, "Ragefire Chasm has quests for a blood elf hunter")
+    ns.Data.byDungeon.TEST = { 1 }
+    ns.Data.quest[1] = { "Orcs only", 20, 15, 2, 0, "Someone", 1637, {}, {}, {}, "H", 50, 50 }
+    eq(#ns.Quests("TEST", 20).take, 0, "a quest for one race stays that race's")
 end)
 
 test("a quest for one faction only is left out for the other, even with an open race mask", function()
@@ -534,9 +544,25 @@ test("the journal data: bosses in the order of the way, the skull boss at level 
     eq(names[#names], "Cookie", "the cook comes after him, before the rares")
     -- Scholomance: the bosses of the ring before Gandling, which Wowhead's zone page does not rank.
     local scholo = {}
-    for _, b in ipairs(ns.Bosses("SCHOLO")) do scholo[#scholo + 1] = b.name end
-    eq(table.concat(scholo, ", ", #scholo - 5), "Instructor Malicia, Doctor Theolen Krastinov, Lorekeeper Polkelt, "
-        .. "The Ravenian, Lord Alexi Barov, Darkmaster Gandling", "the ring, then Gandling last")
+    for _, b in ipairs(ns.Bosses("SCHOLO")) do if not b.rare and not b.off then scholo[#scholo + 1] = b.name end end
+    eq(table.concat(scholo, ", ", #scholo - 6), "Instructor Malicia, Doctor Theolen Krastinov, Lorekeeper Polkelt, "
+        .. "Lady Illucia Barov, The Ravenian, Lord Alexi Barov, Darkmaster Gandling", "the ring, then Gandling last")
+    -- the bosses summoned for a quest stand after the way, say why, and count in no progress
+    local offs, last, way = {}, nil, 0
+    for i, b in ipairs(ns.Bosses("SCHOLO")) do
+        if b.off then offs[b.name] = ns.OffTag(b.off); last = last or i
+        elseif not b.rare then assert(not last, b.name .. " comes before the bosses off the way"); way = way + 1 end
+    end
+    eq(offs["Kormok"], ns.L.OFF_SET, "a Tier 0.5 summon")
+    local paladin = (LOCALIZED_CLASS_NAMES_MALE or {}).PALADIN or "Paladin"
+    eq(offs["Death Knight Darkreaver"], ns.L.OFF_CLASS:format(paladin), "the paladin's quest")
+    eq(select(2, ns.BossProgress("SCHOLO")), way, "only the bosses on the way count")
+    local stratl = {}
+    for _, b in ipairs(ns.Bosses("STRATL")) do if b.off then stratl[b.name] = ns.OffTag(b.off) end end
+    eq(stratl["Crimson Hammersmith"], ns.L.OFF_SMITH); eq(stratl["Jarien and Sothos"], ns.L.OFF_SET)
+    local bfd = {}
+    for _, b in ipairs(ns.Bosses("BFD")) do if b.off then bfd[b.name] = ns.OffTag(b.off) end end
+    eq(bfd["Baron Aquanis"], ns.L.OFF_QUEST, "a quest's summon")
     local zf = ns.Bosses("ZF")
     eq(zf[1].name, "Theka the Martyr", "not Sergeant Bly, the lowest level")
     eq(zf[10].name, "Chief Ukorz Sandscalp", "the last boss last")
@@ -572,7 +598,8 @@ test("the journal data: bosses in the order of the way, the skull boss at level 
             seen[b[2]] = true
             for _, l in ipairs(b[9]) do
                 assert(l[1] ~= 1210 and l[1] ~= 7909, key .. ": " .. b[2] .. " has a world drop")
-                assert((l[3] >= 1 or (l[2] == 0 and l[3] == 0)) and l[3] <= 100, key .. ": a chance out of range")
+                -- 0 is no known chance (the window shows a dash); an item AllTheThings lists may be rarer than 1%.
+                assert(l[3] >= 0 and l[3] <= 100, key .. ": a chance out of range")
             end
             for _, s in ipairs(b[8]) do assert(s ~= 1604, "Dazed is no boss spell") end
         end
@@ -626,6 +653,7 @@ test("a boss without a model in the data: the model the game shows is noted once
     local W = Fake({})
     local ns = Load()
     journal(ns)
+    table.insert(ns.Data.boss.DM, { 599, "Marisa du'Paige", "", 18, 18, 0, 1, {}, {} })
     local units = { target = "Creature-0-1-2-3-596-7", mouseover = "Creature-0-1-2-3-639-1", nameplate1 = "Player-1-2" }
     UnitGUID = function(u) return units[u] end
     local reads, shows = 0, 4321
@@ -660,6 +688,21 @@ test("a boss without a model in the data: the model the game shows is noted once
     ns.Set("learn", false)
     W.Fire("PLAYER_TARGET_CHANGED")
     eq(ns.db.models and ns.db.models[596], nil, "the learn switch stops it")
+    ns.Set("learn", true)
+    W.RunTimers()   -- the read that waited for a model ends
+    -- The game loads the model a moment after SetUnit: asked again until it shows.
+    W.timers = {}
+    units.target = "Creature-0-1-2-3-599-9"
+    shows = 0
+    W.Fire("PLAYER_TARGET_CHANGED")
+    eq(ns.db.models and ns.db.models[599], nil, "not loaded yet")
+    eq(#W.timers, 1, "asked again later")
+    W.RunTimers()
+    eq(ns.db.models and ns.db.models[599], nil, "still loading")
+    shows = 5555
+    W.RunTimers()
+    eq(ns.db.models[599], 5555, "kept once the model loaded")
+    eq(#W.timers, 0, "and no more reads")
     CreateFrame, UnitGUID = make, nil
 end)
 
@@ -862,7 +905,7 @@ test("the journal window: every tab with and without boss data", function()
     local ns = Load()
     journal(ns)
     SlashCmdList.GULLIDUNGEONPREP("dm")
-    for i = 1, 5 do ns.ShowTab(i); ns.Refresh() end
+    for i = 1, 6 do ns.ShowTab(i); ns.Refresh() end
     ns.boss = 644
     ns.ShowTab(1); ns.Refresh()
     ns.selected = "RFC"
@@ -919,22 +962,313 @@ test("dungeon pictures: the loading screen, then the journal banner, then ours",
     for key in pairs(ns.ART) do assert(ns.ICONS[key], "an icon behind the picture of " .. key) end
 end)
 
-test("the journal opens on the dungeon grid, those for the level first; a tile opens the dungeon", function()
+test("the journal opens on the contents, the dungeons for the level first; a slash key opens one", function()
     Fake({ level = 20, areas = AREAS, map = { best = 1454, maps = MAPS, pos = { 0.5, 0.5 } } })
     local ns = Load()
     journal(ns)
     ns.Toggle()
-    eq(ns.home, true, "the grid first")
-    local order = ns.GridOrder(ns.Dungeons(20))
-    assert(order[1].fits, "a dungeon for the level comes first")
-    local seenOther = false
-    for _, d in ipairs(order) do
-        if not d.fits then seenOther = true end
-        assert(not (seenOther and d.fits), "every fitting dungeon before the others")
+    eq(ns.home, true, "the contents first")
+    local rows, peek, mode = ns.HomeState()
+    eq(mode, "level", "below the top level the order is the level")
+    assert(rows[1].head, "a group's head first")
+    assert(rows[2].d and rows[2].d.fits, "a dungeon for the level comes first")
+    eq(peek, rows[2].d.key, "the title page shows the first dungeon")
+    local fold
+    for _, r in ipairs(rows) do
+        if r.fold then fold = r end
+        assert(not (fold and r.d), "the other dungeons are folded into one row")
     end
+    assert(fold and fold.n > 0 and not fold.open, "the fold counts them")
+    ns.foldOpen = true
+    ns.Refresh()
+    local n = 0
+    for _, r in ipairs((ns.HomeState())) do if r.d then n = n + 1 end end
+    eq(n, #ns.Dungeons(20), "unfolded, every dungeon is listed")
+    eq(table.concat(ns.SortModes(20), ","), "level,quests", "no Reals below 60, no BiS without My BiS List")
     SlashCmdList.GULLIDUNGEONPREP("dm")
     eq(ns.home, false, "a slash key opens the dungeon")
     eq(ns.selected, "DM")
+end)
+
+test("the contents: a click chooses a dungeon, a click on the chosen one opens it; the mouse alone changes nothing", function()
+    Fake({ level = 20, areas = AREAS, map = { best = 1454, maps = MAPS, pos = { 0.5, 0.5 } } })
+    local ns = Load()
+    journal(ns)
+    ns.Toggle()
+    local first, other
+    for _, r in ipairs(ns.HomeRows()) do
+        if r.item and r.item.d and r:IsShown() then
+            if not first then first = r elseif not other then other = r end
+        end
+    end
+    assert(first and other, "two dungeons are listed")
+    local _, peek = ns.HomeState()
+    eq(peek, first.item.d.key, "the first dungeon is chosen when the journal opens")
+    other.click:GetScript("OnEnter")(other.click)
+    eq(select(2, ns.HomeState()), first.item.d.key, "pointing at a row does not choose it")
+    other.click:GetScript("OnClick")(other.click)
+    eq(select(2, ns.HomeState()), other.item.d.key, "a click chooses it")
+    eq(ns.home, true, "and the contents stay")
+    other.click:GetScript("OnClick")(other.click)
+    eq(ns.home, false, "a click on the chosen dungeon opens it")
+    eq(ns.selected, other.item.d.key)
+    -- the orders are bookmarks of the book
+    ns.home = true
+    ns.Refresh()
+    if ns.IsBook() then
+        assert(ns.BookSort(1) and ns.BookSort(1).on, "the picked order's bookmark is pulled out")
+        assert(ns.BookSort(2) and not ns.BookSort(2).on)
+        ns.BookSort(2):GetScript("OnClick")(ns.BookSort(2))
+        eq(select(3, ns.HomeState()), "quests", "a click on a bookmark picks its order")
+        assert(ns.BookSort(2).on and not ns.BookSort(1).on)
+    end
+end)
+
+test("Reals: only the bosses Wowhead lists, in the Real dungeons; a looted boss is taken until the reset", function()
+    Fake({ level = 60, guid = "Player-1-AAAA" })
+    C_DateAndTime = { GetSecondsUntilDailyReset = function() return 3600 end }
+    local ns = Load()
+    ns.Toggle()
+    eq(ns.SortMode(60), "reals", "at the top level the contents open by Reals")
+    for key in pairs(ns.Data.boss) do
+        local r = ns.Reals(key)
+        eq(r.total > 0, ns.REAL_DUNGEONS[key] == true, "Reals only in the Real dungeons: " .. key)
+        for _, b in ipairs(r.bosses) do
+            local listed = ns.REAL_BOSSES[b.npc]
+            for _, a in ipairs(ns.Data.also[b.npc] or {}) do listed = listed or ns.REAL_BOSSES[a[1]] end
+            assert(listed, key .. ": " .. b.name .. " is not on the list")
+        end
+    end
+    -- what Wowhead and Method agree on, whatever the level
+    local function gives(key, npc)
+        for _, b in ipairs(ns.Data.boss[key]) do if b[1] == npc then return ns.RealBoss(key, b) end end
+        error("no " .. npc .. " in " .. key)
+    end
+    eq(gives("ST", 8580), true, "Atal'alarion, level 50, gives one")
+    eq(gives("ST", 5711), false, "Ogom gives none")
+    eq(gives("BRD", 9018), false, "High Interrogator Gerstahn gives none")
+    eq(gives("BRD", 8929), false, "Princess Moira gives none")
+    eq(gives("BRD", 9019), true, "Thaurissan gives")
+    eq(gives("DMN", 14326), false, "the Gordok guards give none")
+    eq(gives("DMN", 11501), true, "King Gordok gives")
+    eq(gives("UBRS", 10264), false, "Solakar Flamewreath gives none")
+    eq(gives("SHAPERS", 262081), false, "the Shaper's minibosses give none")
+    eq(gives("SHAPERS", 253214), true, "Izha'Rel and Tor'Rel give one")
+    eq(ns.NoteReal(261811), true, "Tor'Rel's corpse gives his pair's")
+    eq(ns.RealTaken(253214), true, "noted under the pair's entry")
+    eq(ns.RealBoss("ZF", { 1, "x", "", 60, 60, 0, 0 }), false, "not in Zul'Farrak, whatever the level")
+    eq(ns.RealBoss("BRD", { 1, "x", "", 55, 55, 0, 1 }), false, "a rare gives none")
+    -- a looted boss
+    local brd = ns.Reals("BRD")
+    local npc = brd.bosses[1].npc
+    eq(ns.NoteReal(npc), true)
+    eq(ns.Reals("BRD").left, brd.total - 1, "one less to take")
+    eq(ns.RealTaken(npc), true)
+    local rows = ns.Contents(ns.Dungeons(60), "reals", 60, {})
+    assert(rows[1].head and rows[2].d, "the dungeons with Reals left first")
+    for i = 3, #rows do
+        if rows[i].d and rows[i - 1].d then assert(rows[i - 1].n >= rows[i].n or rows[i].n == 0, "the most Reals left first") end
+    end
+    local folded
+    for _, r in ipairs(rows) do if r.fold then folded = r end end
+    eq(folded.n, #ns.Dungeons(60) - 12, "the dungeons without Reals are folded")
+    -- another character has its own notes
+    UnitGUID = function() return "Player-1-BBBB" end
+    eq(ns.RealTaken(npc), false, "another character did not take it")
+    UnitGUID = function() return "Player-1-AAAA" end
+    -- after the reset it is there again
+    local t = time() + 4000
+    local real = time
+    time = function() return t end
+    eq(ns.RealTaken(npc), false, "after the daily reset")
+    time = real
+    -- below the top level nothing is noted
+    UnitLevel = function() return 59 end
+    eq(ns.NoteReal(brd.bosses[2].npc), false)
+end)
+
+test("boss groups: one row with faces for the arena, the temple's trolls and Scholomance's ring; their Reals", function()
+    Fake({ level = 60, guid = "Player-1-AAAA" })
+    C_DateAndTime = { GetSecondsUntilDailyReset = function() return 3600 end }
+    local ns = Load()
+    ns.Toggle()
+    local function row(key, group)
+        ns.selected = key
+        local found, names = nil, {}
+        for _, it in ipairs(ns.BossItems(ns.Bosses(key))) do
+            if it.b then names[it.b.name] = true end
+            if it.group and it.b.group.key == group then found = it end
+        end
+        return found, names
+    end
+    -- Blackrock Depths: Grimstone only talks, the six of the arena are one row
+    local law, names = row("BRD", "LAW")
+    eq(names["High Justice Grimstone"], nil, "Grimstone is no boss")
+    eq(#law.group, 6, "six faces")
+    eq(law.b.name, "Anub'shiah", "the row stands for its first boss")
+    eq(names["Eviscerator"], nil, "the others have no row of their own")
+    eq(ns.GroupName(law.b.group), ns.L.GROUP_LAW)
+    local n = {}
+    for _, b in ipairs(ns.Bosses("BRD")) do if b.group then n[b.n] = true end end
+    local places = 0
+    for _ in pairs(n) do places = places + 1 end
+    eq(places, 1, "the arena is one place in the order")
+    -- the arena gives no Real (Method lists its six at 0, owner 2026-12-01)
+    local each = 0
+    for _, b in ipairs(ns.Data.boss.BRD) do if ns.RealBoss("BRD", b) then each = each + 1 end end
+    local r = ns.Reals("BRD")
+    eq(r.total, each + 1, "one a boss; Thaurissan gives two")
+    for _, b in ipairs(law.group) do eq(ns.NoteReal(b.npc), false, b.name .. " gives none") end
+    eq(ns.Reals("BRD").got, 0)
+    for _, b in ipairs(ns.Reals("BRD").bosses) do eq(b.group, nil, "no arena line among the Reals") end
+    -- Scholomance: grouped the same way, but each gives its own
+    local ring = row("SCHOLO", "VIEWING")
+    eq(#ring.group, 6)
+    local sch = ns.Reals("SCHOLO")
+    local own = 0
+    for _, b in ipairs(sch.bosses) do if ns.BossGroup(b.npc) then own = own + 1 end end
+    eq(own, 6, "a Real each")
+    -- the Sunken Temple: the six trolls share a row and a loot table and give no Real
+    local trolls = row("ST", "DEFENDERS")
+    eq(#trolls.group, 6)
+    for _, b in ipairs(trolls.group) do
+        eq(#b.loot, #trolls.group[1].loot, b.name .. " has the same loot")
+        eq(ns.NoteReal(b.npc), false, b.name .. " gives no Real")
+    end
+    for _, b in ipairs(ns.Reals("ST").bosses) do eq(ns.BossGroup(b.npc), nil, "no troll among the temple's Reals") end
+    -- the dragons are two entries of two names; the second dragon counts for its entry
+    local _, st = row("ST", "DEFENDERS")
+    assert(st["Dreamscythe and Weaver"] and st["Hazzas and Morphaz"], "two pairs")
+    eq(st["Weaver"], nil); eq(st["Morphaz"], nil)
+    eq(ns.BossMain(5719), 5722); eq(ns.BossMain(5722), 5722)
+    local before = ns.Reals("ST").got
+    eq(ns.NoteReal(5719), true, "Morphaz is 52: his own Real")
+    eq(ns.Reals("ST").got, before + 1)
+    eq(ns.NoteReal(5720), false, "Weaver is 51: none")
+    -- the order of the temple: the pit, the balcony, Jammal'an, the dragons, Eranikus last
+    local order = {}
+    for i, b in ipairs(ns.Bosses("ST")) do order[b.npc] = i end
+    assert(order[5713] < order[8580] and order[8580] < order[5710] and order[5710] < order[5721]
+        and order[5721] < order[5722] and order[5722] < order[8443] and order[8443] < order[5709], "the temple's order")
+    -- the Shade, the Spawns and the Avatar of Hakkar are one boss
+    eq(st["Shade of Hakkar"], nil); eq(st["Spawn of Hakkar"], nil)
+    assert(st["Avatar of Hakkar"], "the Avatar stays")
+    eq(ns.BossMain(8440), 8443); eq(ns.BossMain(5708), 8443)
+    eq(ns.NoteReal(8440), true, "the Shade's corpse gives the Avatar's Real")
+    eq(ns.NoteReal(8443), true, "the Avatar's corpse too (AllTheThings)")
+    eq(ns.NoteReal(10813), true, "Balnazzar's corpse notes Dathrohan's entry")
+    eq(ns.RealTaken(10812), true)
+    -- the trolls borrow a model, so their row and faces are not empty
+    for _, b in ipairs(trolls.group) do assert(b.display and b.display > 0, b.name .. " has a model") end
+    -- the Real mark of a row: what is left today
+    eq(ns.RealMark("ST", { 5713, 5715 }), nil, "the trolls have none")
+    eq(ns.RealMark("BRD", { 9031, 9029, 9027, 9028, 9032, 9030 }), nil, "the arena has none")
+    local hm = ns.RealMark("ST", { 5722 })
+    eq(hm.total, 1); eq(hm.left, 0, "the pair gives one, Morphaz's, taken above")
+    eq(ns.NoteReal(5722), false, "Hazzas gives none of his own")
+    -- the last bosses that give more than one coin
+    local tm = ns.RealMark("BRD", { 9019 })
+    eq(tm.total, 2, "Thaurissan gives two")
+    eq(ns.RealMark("DMN", { 11501 }).total, 3, "King Gordok three")
+    eq(ns.NoteReal(9019), true)
+    eq(ns.RealMark("BRD", { 9019 }).left, 0, "both taken with his corpse")
+    local vm = ns.RealMark("SCHOLO", { 10502, 10504, 10507, 10901, 11261, 10505 })
+    eq(vm.total, 6); eq(vm.left, 6)
+    local lvl = UnitLevel
+    UnitLevel = function() return 59 end
+    eq(ns.RealMark("SCHOLO", { 10502 }), nil, "below 60 no mark")
+    UnitLevel = lvl
+    -- the map: one stop for the arena and one for the balcony, a kill of any of them marks it
+    local stops = {}
+    for _, s in ipairs(ns.Data.map.ST.stops) do stops[s[5]] = true end
+    assert(stops[5713] and stops[5721] and stops[5722] and not stops[5720] and not stops[5719], "the temple's stops")
+    eq(ns.NoteRunKill(9030), true, "Ok'thor stands for the arena's stop")
+    eq(ns.Run("BRD").killed[9031], true)
+    eq(ns.NoteRunKill(5719), true)
+    eq(ns.Run("ST").killed[5722], true, "Morphaz stands for his pair")
+end)
+
+test("My BiS: the dungeons by the wanted items they drop, the top picks first; nothing without My BiS List", function()
+    Fake({ level = 60 })
+    local ns = Load()
+    ns.Toggle()
+    eq(ns.HasBis(), false)
+    eq(next(ns.BisByDungeon().by), nil, "nothing without the list")
+    local function drop(key, n) local b = ns.Data.boss[key][n]; return b[9][1][1], b[1] end
+    local a, boss = drop("BRD", 1)
+    local b2 = drop("STRATL", 1)
+    local c = drop("STRATL", 2)
+    GulliMyBisList = { api = 1, ListName = function() return "My list" end,
+        Wants = function(opts) assert(opts and opts.level, "the list of the level's stage"); return { { item = a, slot = "HEAD", slotName = "Head", rank = 1 },
+                                    { item = b2, slot = "NECK", slotName = "Neck", rank = 3 },
+                                    { item = c, slot = "RING1", slotName = "Ring", rank = 2 },
+                                    { item = 1, slot = "X", slotName = "X", rank = 1 } } end }
+    ns.BisStale()
+    eq(ns.HasBis(), true)
+    eq(table.concat(ns.SortModes(60), ","), "reals,bis,level,quests", "at the top level Reals and My BiS first, the quests last")
+    eq(table.concat(ns.SortModes(40), ","), "level,quests,bis", "while levelling the level, the quests, then My BiS")
+    local by = ns.BisByDungeon()
+    eq(by.name, "My list")
+    eq(#by.by.BRD, 1)
+    eq(by.by.BRD[1].npc, boss, "the boss that drops it")
+    eq(#by.by.STRATL, 2)
+    eq(by.by.STRATL[1].rank, 2, "the better place first")
+    local rows = ns.Contents(ns.Dungeons(60), "bis", 60, {})
+    eq(rows[2].d.key, "BRD", "a first pick beats two lower ones")
+    eq(rows[3].d.key, "STRATL")
+    eq(rows[3].metric, "2")
+    ns.SetSort("bis")
+    local _, _, mode = ns.HomeState()
+    eq(mode, "bis", "the pick is kept")
+    eq(ns.db.sort, "bis")
+    local page = ns.TitlePage(rows[2].d, 60, "bis", {})
+    eq(page.block.kind, "bis")
+    eq(page.block.rows[1].item, a)
+    -- a dungeon with nothing from the list shows its Reals instead, never an empty page
+    local other
+    for _, d in ipairs(ns.Dungeons(60)) do if d.key == "SCHOLO" then other = d end end
+    eq(ns.TitlePage(other, 60, "bis", {}).block.kind, "reals")
+    -- a broken list never breaks the journal
+    GulliMyBisList.Wants = function() error("boom") end
+    ns.BisStale()
+    eq(next(ns.BisByDungeon().by), nil)
+    GulliMyBisList = nil
+end)
+
+test("standing alone the journal is a book; in the hub the same pages without the cover", function()
+    Fake({ level = 60 })
+    local ns = Load()
+    eq(ns.IsBook(), false, "no cover before the window opens")
+    ns.Toggle()
+    eq(ns.IsBook(), true)
+    local f = ns.Window()
+    assert(not f.close:IsShown(), "the cover's stud closes it")
+    local insets = {}
+    rawset(f, "SetClampRectInsets", function(_, l, r, t, b) insets = { l, r, t, b } end)
+    ns.home, ns.selected = false, "BRD"
+    ns.Refresh()
+    eq(ns.IsBook(), true)
+    eq(insets[1], -ns.BOOK.left, "alone the cover may not leave the screen")
+    eq(ns.bookOrnate, true, "the book wears its painted frames")
+    -- the page tabs are bookmarks, one colour each; the open one stands higher
+    local tabs = {}
+    for i = 1, #ns.BOOK_RIBBONS do tabs[i] = ns.BookTab(i) end
+    eq(#tabs, 6, "a bookmark per page tab")
+    local open, shut
+    for _, t in ipairs(tabs) do if t.on then open = t else shut = t end end
+    assert(open and shut, "one bookmark is the open page's")
+    assert(ns.RIBBON_OPEN_H > ns.RIBBON_H, "the open page's bookmark is pulled out")
+    -- in the hub
+    local host = CreateFrame("Frame", nil, UIParent)
+    f:Dock(host, {})
+    ns.Refresh()
+    eq(ns.IsBook(), false, "no cover inside the hub")
+    eq(ns.bookOrnate, false, "and none of the book's painted ornaments")
+    eq(insets[1], 0, "in the hub the cover's room no longer counts at the screen's edge")
+    eq(insets[2], 0)
+    f:Undock()
+    f:Show()
+    eq(ns.IsBook(), true, "and a book again on its own")
 end)
 
 test("a quest card lists its chain's steps under each other; a single quest has none", function()
@@ -1094,12 +1428,16 @@ test("the tier 0.5 set: hidden while levelling, its own folded list at the top l
         Fake({ level = 59, raceID = 1, faction = "Alliance", classID = 1, className = "WARRIOR" })
         local ns = Load()
         ns.Set("mainOnly", mainOnly)
-        local setOf = ns.SetSet("STRAT")
-        assert(setOf[8937], "Just Compensation is in the set chain")
-        local q = ns.Quests("STRAT", 59)
+        local setOf = ns.SetSet("STRATU")
+        assert(setOf[84170], "Just Compensation is in the set chain")
+        -- WoW Forever's own hand-ins: the chain takes the quest before of its own class and side.
+        eq(ns.Data.chain[84170][1], 84154, "the warrior's An Earnest Proposition starts it")
+        eq(ns.Data.chain[84178][2], 8923, "the Horde chain goes through Mokvar's A Supernatural Device")
+        assert(not ns.Data.quest[8937], "the Era quest WoW Forever replaced is gone")
+        local q = ns.Quests("STRATU", 59)
         for id in pairs(ids(q)) do assert(not setOf[id], "no set quest while levelling: " .. id) end
         eq(#q.set.take + #q.set.later + #q.set.log, 0, "no set list below the top level")
-        local before = ns.Quests("STRAT", 60)
+        local before = ns.Quests("STRATU", 60)
         for id in pairs(ids(before)) do assert(not setOf[id], "never in the normal lists: " .. id) end
         local set = ids(before.set)
         local n = 0
@@ -1114,7 +1452,7 @@ test("the tier 0.5 set: hidden while levelling, its own folded list at the top l
             local mask = ns.Data.quest[id][5]
             assert(mask == 0 or mask % 2 == 1, "a warrior quest: " .. id)
         end
-        eq(ns.Counts("STRAT", 60).take, #before.take, "the counts leave the set out")
+        eq(ns.Counts("STRATU", 60).take, #before.take, "the counts leave the set out")
     end
 end)
 
@@ -1141,7 +1479,7 @@ test("Lost Thunderbrew Recipe: its work is in the Grim Guzzler, with the way to 
         assert(ns.Data.tips[id] and ns.Data.tips[id].d, id .. ": the kegs and Hurley")
     end
     -- INSIDE_WORK: work the data cannot place, marked by hand.
-    assert(ns.Inside("BRS", 4735).work, "Egg Collection in the Rookery")
+    assert(ns.Inside("UBRS", 4735).work, "Egg Collection in the Rookery")
     assert(ns.Inside("ST", 3528).work, "The God Hakkar at the altar")
     assert(ns.Inside("ZF", 2770).work, "Gahz'rilla, summoned at the pool")
 end)
@@ -1177,36 +1515,36 @@ test("Lead me at the top level: the set quests in the log, the ones to take once
             for _, m in ipairs(x.members or {}) do if m == id then return true end end
         end
     end
-    Fake({ level = 59, raceID = 1, faction = "Alliance", classID = 1, className = "WARRIOR" })
+    Fake({ level = 59, raceID = 3, faction = "Alliance", classID = 3, className = "HUNTER" })
     local ns = Load()
-    local g = ns.GuideQuests("STRAT", 59)
-    eq(#g.take, #ns.Quests("STRAT", 59).take, "nothing of the set while levelling")
+    local g = ns.GuideQuests("STRATU", 59)
+    eq(#g.take, #ns.Quests("STRATU", 59).take, "nothing of the set while levelling")
     -- At 60, never started: the guide leaves the set's quests to take alone.
-    Fake({ level = 60, raceID = 1, faction = "Alliance", classID = 1, className = "WARRIOR" })
+    Fake({ level = 60, raceID = 3, faction = "Alliance", classID = 3, className = "HUNTER" })
     ns = Load()
-    local q = ns.Quests("STRAT", 60)
+    local q = ns.Quests("STRATU", 60)
     assert(#q.set.take > 0, "set quests to take at 60")
     local first = q.set.take[1].id
-    g = ns.GuideQuests("STRAT", 60)
+    g = ns.GuideQuests("STRATU", 60)
     assert(not has(g.take, first), "not led to a set nobody began")
     -- With its list open, Lead me and the tracker take them.
     ns.showSet = true
-    g = ns.GuideQuests("STRAT", 60)
+    g = ns.GuideQuests("STRATU", 60)
     assert(has(g.take, first), "led to the set once its list is open")
     local found
-    for _, it in ipairs(select(1, ns.TrackerItems("STRAT", 60))) do if it.id == first then found = true end end
-    local _, _, total = ns.TrackerItems("STRAT", 60)
+    for _, it in ipairs(select(1, ns.TrackerItems("STRATU", 60))) do if it.id == first then found = true end end
+    local _, _, total = ns.TrackerItems("STRATU", 60)
     assert(found and total > 0, "the tracker has the set quest")
     ns.showSet = nil
     -- A set quest in the log: the guide follows the set, also with its list folded.
-    Fake({ level = 60, raceID = 1, faction = "Alliance", classID = 1, className = "WARRIOR",
+    Fake({ level = 60, raceID = 3, faction = "Alliance", classID = 3, className = "HUNTER",
            active = { [first] = true } })
     ns = Load()
-    q = ns.Quests("STRAT", 60)
+    q = ns.Quests("STRATU", 60)
     assert(#q.set.log > 0, "the set quest is in the log")
-    g = ns.GuideQuests("STRAT", 60)
+    g = ns.GuideQuests("STRATU", 60)
     assert(has(g.log, first), "the set quest in the log is led to")
-    eq(ns.StartGuide("STRAT"), true, "Lead me starts on the set")
+    eq(ns.StartGuide("STRATU"), true, "Lead me starts on the set")
 end)
 
 test("levelling chains: only the guide's chains while mainOnly is on, every quest without it", function()
@@ -1816,6 +2154,1476 @@ test("a quest's way: guide tips per stage, quest items, the boss a quest needs, 
     assert(sum:find("More Valuable Than Gold", 1, true), sum)
     d.bossRows[1]:GetScript("OnClick")(d.bossRows[1])
     eq(ns.boss, 256236, "the boss page shows The Questioner")
+end)
+
+test("the map: the run's kills cut the route into done, skipped, next and later parts", function()
+    Fake({ level = 20, areas = AREAS, map = { best = 1454, maps = MAPS, pos = { 0.5, 0.5 } } })
+    local ns = Load()
+    assert(ns.MapOf("DM"), "Deadmines has a map")
+    eq(ns.MapOf("NOPE"), nil)
+    -- every dungeon of the journal has its map, Scarlet Monastery one map of all its wings
+    for _, key in ipairs({ "RFC", "WC", "SFK", "BFD", "GNOMER", "ULDA", "MARA", "BRD", "SCHOLO", "STRATL", "STRATU", "SHAPERS" }) do
+        assert(ns.MapOf(key), key .. " has a map")
+    end
+    eq(#ns.MapView("SM", {}), 4)
+    eq(#ns.MapView("DMW", {}), 3)
+    eq(#ns.MapView("LBRS", {}), 5)
+    eq(#ns.MapView("UBRS", {}), 4)
+    -- Maraudon's first floor has two ways in, the orange and the purple side
+    local doors = 0
+    for _, l in ipairs(ns.MapView("MARA", {})[1].links) do if l.door then doors = doors + 1 end end
+    eq(doors, 2)
+    -- a wing shown as a dungeon of its own names itself, not the whole instance
+    eq(ns.MapView("DMN", {})[1].title, "Dire Maul: North")
+    -- A dungeon of one floor names itself on its scroll in English; one of more floors names none.
+    eq(ns.MapView("RFC", {})[1].title, "Ragefire Chasm")
+    eq(ns.MapView("THANES", {})[1].title, "The Hall of Thanes")
+    eq(ns.MapView("DM", {})[1].title, nil)
+    -- no map names its parts (owner's request of 2026-12-02: the Sunken Temple's names said nothing)
+    eq(ns.MapView("ST", {})[1].areas, nil)
+    -- Lower Blackrock Spire is our own map of five floors (owner's request of 2026-12-02): every
+    -- floor shows its bosses whole, and the game's floors still name the wing
+    for f, v in ipairs(ns.MapView("LBRS", {})) do
+        local box = ns.MapBox(v)
+        assert(#v.stops > 0, "floor " .. f .. " has its bosses")
+        for _, s in ipairs(v.stops) do assert(s.x >= box[1] and s.x <= box[3] and s.y >= box[2] and s.y <= box[4], "its bosses in view") end
+    end
+    -- Blackmaw's way goes back and forth (1, 2, 1, 3, 5, 6, 5, 4, 3): every floor has a way to
+    -- each floor it meets, and the first floor's start is the door.
+    local bm = ns.MapView("BLACKMAW", {})
+    eq(#bm, 6)
+    local to = {}
+    for f = 1, 6 do
+        to[f] = {}
+        for _, l in ipairs(bm[f].links) do if l.to then to[f][l.to] = true end end
+    end
+    assert(to[1][2] and to[1][3] and to[2][1] and to[3][1] and to[3][5] and to[5][6] and to[6][5]
+        and to[5][4] and to[4][3], "Blackmaw links every pair of floors it walks between")
+    local door = false
+    for _, l in ipairs(bm[1].links) do door = door or l.door end
+    assert(door, "Blackmaw's first floor has its door")
+    eq(ns.MapView("BLACKMAW", {})[2].title, nil)
+    -- a boss's fight zone comes with its stop (Varrox's purple magic circle)
+    local varrox
+    for _, st in ipairs(bm[6].stops) do if st.npc == 247234 then varrox = st end end
+    assert(varrox and varrox.zone and varrox.zone.kind == "arcane", "Varrox has his circle")
+    -- Nothing killed: the first boss is next, the rest later, the side ways off the route.
+    local v = ns.MapView("DM", {})
+    eq(#v, 2)
+    local st = {}
+    for f = 1, 2 do for _, s in ipairs(v[f].stops) do st[s.npc] = s.state end end
+    eq(st[644], "next"); eq(st[642], "ahead"); eq(st[639], "ahead"); eq(st[3586], "side"); eq(st[645], "side")
+    eq(ns.MapFloor(v), 1)
+    -- The floors lead to each other: floor 1 begins at the entrance and goes down at its end,
+    -- floor 2 begins where floor 1 comes down; each knows its game map and its name's spot.
+    eq(v[1].up, nil); eq(v[1].down, 2); eq(v[2].up, 1); eq(v[2].down, nil)
+    eq(v[1].map, 291); eq(v[2].map, 292)
+    assert(v[1].label and v[2].label, "each floor has a spot for its name")
+    -- A floor's name is the game's own (here unknown to the fake client), else "Floor n".
+    eq(ns.FloorName(v, 2), "2")
+    -- A way's icon under the floor tabs moves out from under them, and its plate takes the
+    -- side that covers nothing: here the floor's name holds the right, so the plate goes left.
+    if ns.MapPlaceLink then
+        local taken = { { 2, 2, 200, 34, fixed = true }, { 240, 40, 400, 70 } }
+        local y = ns.MapPlaceLink(60, 20, taken)
+        assert(y - 13 >= 34, "the icon leaves the floor tabs")
+        eq(#taken, 3) -- its icon is taken now
+        eq(ns.MapPlaceLink(300, 55, { { 2, 2, 200, 34, fixed = true } }), 55) -- free: it stays
+        -- a boss at the way's end keeps its pin: the stairs step aside (Blackmaw's sixth floor)
+        local ly, lx = ns.MapPlaceLink(100, 100, { { 84, 84, 116, 116, pin = true } })
+        eq(ly, 100); assert(lx - 12 >= 116, "the icon leaves the boss pin")
+    end
+    eq(v[1].start[1], ns.Data.map.DM.paths[1][3][1])
+    local p1 = ns.Data.map.DM.paths[1][3]
+    eq(v[1].finish[1], p1[#p1 - 1]); eq(v[2].start[2], ns.Data.map.DM.paths[2][3][2])
+    -- Rhahk'Zor and Gilnid dead, Sneed's Shredder left behind: skipped, Mr. Smite on floor 2 is next.
+    v = ns.MapView("DM", { [644] = true, [1763] = true })
+    st = {}
+    for f = 1, 2 do for _, s in ipairs(v[f].stops) do st[s.npc] = s.state end end
+    eq(st[644], "done"); eq(st[642], "skip"); eq(st[1763], "done"); eq(st[646], "next"); eq(st[639], "ahead")
+    eq(ns.MapFloor(v), 1, "the first floor, wherever the next boss is")
+    local seen = {}
+    for _, s in ipairs(v[1].segs) do if not s.side then seen[#seen + 1] = s.state end end
+    eq(table.concat(seen, ","), "done,skip,done,next")
+    eq(v[2].segs[1].state, "next")
+    -- Forks: each side way leaves a main part at one of its points (never the last one, where
+    -- the next part starts), so the map puts an arrow there.
+    for f = 1, 2 do
+        local forks = 0
+        for _, s in ipairs(v[f].segs) do
+            for _, at in ipairs(s.forks or {}) do
+                assert(not s.side, "only a main part forks")
+                assert(at >= 1 and at < #s.pts / 2, "a fork is not the part's last point")
+                forks = forks + 1
+            end
+        end
+        eq(forks, 1) -- Miner Johnson on floor 1, Cookie on floor 2
+    end
+    for f = 1, 2 do
+        for _, s in ipairs(v[f].segs) do assert(#s.pts >= 4 and #s.pts % 2 == 0, "a part has whole points") end
+    end
+    -- Everyone dead: the whole route is ink, the way past the last boss too.
+    local all = {}
+    for _, s in ipairs(ns.Data.map.DM.stops) do all[s[5]] = true end
+    v = ns.MapView("DM", all)
+    for f = 1, 2 do for _, s in ipairs(v[f].segs) do eq(s.state, "done") end end
+end)
+
+test("the map draws no route: a green mark shows where the player came onto a floor", function()
+    Fake({ level = 20 })
+    local ns = Load()
+    local v = ns.MapView("DM", {})
+    ns.mapFloor, ns.mapCameFrom = 1, nil
+    local l = ns.MapCameFrom(v, 1)
+    assert(l and l.door, "on the first floor the player came in at the entrance")
+    ns.MapGoFloor(2)
+    eq(ns.mapFloor, 2); eq(ns.mapCameFrom, 1)
+    l = ns.MapCameFrom(v, 2)
+    assert(l and l.to == 1, "on the second floor: the way back up")
+    ns.MapGoFloor(2)
+    eq(ns.mapCameFrom, 1, "showing the same floor again changes nothing")
+    -- a floor reached by its tab from a floor it has no way to: the way down from above
+    local lb = ns.MapView("LBRS", {})
+    ns.mapFloor, ns.mapCameFrom = 1, nil
+    ns.MapShowFloor(4)
+    l = ns.MapCameFrom(lb, 4)
+    assert(l and l.to and l.to < 4, "the way from the floor above")
+    eq(ns.MapCameFrom(ns.MapView("DMN", {}), 1), nil, "a map of one floor has no mark")
+    ns.mapFloor, ns.mapCameFrom = nil, nil
+end)
+
+test("Blackrock Spire, Dire Maul and Stratholme are wings of their own", function()
+    local W = Fake({ level = 60, instance = "party", map = { maps = {} } })
+    local ns = Load()
+    local own = {}
+    for _, b in ipairs(ns.Bosses("UBRS")) do own[b.npc] = true end
+    assert(own[10363], "Drakkisath is Upper Blackrock Spire's")
+    assert(not own[9568], "Wyrmthalak is not")
+    own = {}
+    for _, b in ipairs(ns.Bosses("LBRS")) do own[b.npc] = true end
+    assert(own[9568] and not own[10363], "and the other way round")
+    eq(ns.DungeonName("DMN"), ns.L.DG_DMN)
+    -- each wing has its own name and shows its own picture first
+    local seen, pics = {}, {}
+    for _, key in ipairs({ "LBRS", "UBRS", "DME", "DMW", "DMN", "STRATL", "STRATU" }) do
+        local name, pic = ns.DungeonName(key), ns.Banners(key, 2.6)[1][1]
+        assert(not seen[name], "a name of its own: " .. name)
+        assert(not pics[pic] and pic:find("Banners\\" .. key, 1, true), "a picture of its own: " .. key)
+        seen[name], pics[pic] = true, true
+    end
+    eq(ns.L.DG_STRATL, "Stratholme: Living")
+    -- inside: the wing whose floors hold the player's map, by id or by the floor's name
+    GetInstanceInfo = function() return "Blackrock Spire" end
+    eq(ns.CurrentDungeon().key, "LBRS", "a map we cannot place: the first wing")
+    W.map = nil
+    C_Map.GetBestMapForUnit = function() return 252 end
+    eq(ns.CurrentDungeon().key, "LBRS")
+    C_Map.GetBestMapForUnit = function() return 9999 end
+    C_Map.GetMapInfo = function(id) return id == 9999 and { mapID = id, name = "Hall of Binding" } or nil end
+    eq(ns.CurrentDungeon().key, "UBRS", "Upper Blackrock Spire by its floor's name")
+    GetInstanceInfo = nil
+end)
+
+test("the map's run: a number in a GUID never clears it, a dead boss alive again does (a reset by anyone)", function()
+    Fake({ level = 20, areas = AREAS, map = { best = 1454, maps = MAPS, pos = { 0.5, 0.5 } }, instance = "party" })
+    local ns = Load()
+    eq(ns.CopyOf("Creature-0-4170-36-2000-644-0000ABCD"), 36)
+    eq(select(2, ns.CopyOf("Creature-0-4170-36-2000-644-0000ABCD")), "2000")
+    eq(ns.CopyOf("Player-1-00000001"), nil, "a player is no creature of a copy")
+    eq(ns.CopyOf(nil), nil)
+    -- in copy 2000 the group kills Rhahk'Zor: the run keeps its copy
+    W.guids = { target = "Creature-0-4170-36-2000-646-00001111" }
+    W.Fire("PLAYER_TARGET_CHANGED")
+    W.Fire("ENCOUNTER_END", 2741, "Rhahk'Zor", 1, 5, 1)
+    assert(ns.Run("DM").killed[644], "Rhahk'Zor in the run")
+    eq(ns.Run("DM").copy, "2000")
+    -- a loading screen and the same copy again: the marks stay
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    W.Fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+    W.guids = { nameplate1 = "Creature-0-4170-36-2000-647-00002222" }
+    W.Fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+    assert(ns.Run("DM").killed[644], "the same copy keeps the run")
+    -- out and in again, creatures with another number: a number proves nothing (the rooms
+    -- of one copy differ on WoW Forever), the marks stay
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    for i = 3, 8 do
+        W.guids = { mouseover = "Creature-0-4170-36-3105-646-0000333" .. i }
+        W.Fire("UPDATE_MOUSEOVER_UNIT")
+    end
+    assert(ns.Run("DM").killed[644], "another number resets nothing")
+    -- the leader reset without a word to us: Rhahk'Zor stands alive again, a new run
+    UnitIsDead = function() return false end
+    UnitCanAttack = function() return true end
+    W.guids = { mouseover = "Creature-0-4170-36-3105-644-00003339" }
+    W.Fire("UPDATE_MOUSEOVER_UNIT")
+    eq(next(ns.Run("DM").killed), nil, "a dead boss alive again: a new run")
+    UnitIsDead, UnitCanAttack = nil, nil
+    -- a creature of another instance never touches the run
+    ns.NoteRunKill(644)
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    W.guids = { target = "Creature-0-4170-389-777-11517-00004444" }
+    W.Fire("PLAYER_TARGET_CHANGED")
+    assert(ns.Run("DM").killed[644], "another dungeon's creature leaves the run alone")
+    -- a secret GUID is never read
+    local old = issecretvalue
+    issecretvalue = function(v) return v == "hidden" end
+    eq(ns.CopyOf("hidden"), nil)
+    issecretvalue = old
+    W.guids = nil
+end)
+
+test("the map's run: a won encounter or a looted boss marks it, an old run or New run clears it", function()
+    Fake({ level = 20, areas = AREAS, map = { best = 1454, maps = MAPS, pos = { 0.5, 0.5 } } })
+    local ns = Load()
+    assert(not ns.OnEncounterEnd(2741, 0), "a wipe marks nothing")
+    W.Fire("ENCOUNTER_END", 2741, "Rhahk'Zor", 1, 5, 1)
+    assert(ns.Run("DM").killed[644], "Rhahk'Zor in the run")
+    assert(ns.NoteRunKill(643), "Sneed counts for his Shredder")
+    assert(ns.Run("DM").killed[642])
+    assert(not ns.NoteRunKill(12345), "a mob of no map")
+    eq(next(ns.Run("RFC").killed), nil, "the run belongs to its dungeon")
+    W.now = W.now + ns.RUN_GAP + 1
+    eq(next(ns.Run("DM").killed), nil, "an old run is over")
+    ns.NoteRunKill(1763)
+    assert(ns.Run("DM").killed[1763] and not ns.Run("DM").killed[644], "a kill after the gap starts a new run")
+    ns.NewRun("DM")
+    eq(next(ns.Run("DM").killed), nil, "New run clears it")
+    -- The window: the Map tab draws the route and a pin per boss; a dungeon without a map says so.
+    journal(ns)
+    ns.home, ns.selected = false, "DM"
+    ns.Toggle(); ns.ShowTab(5); ns.Refresh()
+    ns.selected = "RFC"; ns.Refresh()
+    ns.selected = "DM"; ns.mapFloor = 2; ns.Refresh()
+end)
+
+test("the map's boss strip and camera: two clicks on a boss, many floors and bosses still fit", function()
+    Fake({ level = 20, areas = AREAS, map = { best = 1454, maps = MAPS, pos = { 0.5, 0.5 } } })
+    local ns = Load()
+    local v = ns.MapView("DM", { [644] = true, [1763] = true }) -- Mr. Smite on floor 2 is next
+    -- Two clicks: the first shows the boss (its floor, picked), the second opens its page.
+    ns.mapSel, ns.mapFloor = nil, 1
+    eq(ns.MapClick(v, 646), "show")
+    eq(ns.mapSel, 646); eq(ns.mapFloor, 2)
+    eq(ns.MapClick(v, 646), "page")
+    eq(ns.MapClick(v, 644), "show") -- another boss: shown first
+    eq(ns.mapSel, 644); eq(ns.mapFloor, 1)
+    ns.MapShowFloor(2)
+    eq(ns.mapSel, nil); eq(ns.mapFloor, 2)
+    -- The window: a pin or a face clicked twice opens the boss page.
+    journal(ns)
+    ns.home, ns.selected = false, "DM"
+    ns.Toggle(); ns.ShowTab(5); ns.Refresh()
+    eq(ns.mapSel, nil, "the tab opens on the whole floor")
+    ns.MapClick(ns.MapView("DM"), 642); ns.Refresh()
+    eq(ns.mapFloor, 1)
+    -- Deadmines (two floors, eight faces) fits whole: both pills open.
+    local groups, width = ns.MapStrip(v, 2, 780)
+    eq(#groups, 2); assert(groups[1].open and groups[2].open, "both floors open")
+    assert(width <= 780, "it fits")
+    eq(#groups[1].faces + #groups[2].faces, #v[1].stops + #v[2].stops)
+    -- the next boss is bigger, a rare smaller
+    for _, g in ipairs(groups) do
+        for _, f in ipairs(g.faces) do
+            if f.stop.state == "next" then eq(f.size, ns.STRIP.next) end
+            if f.stop.kind ~= "boss" then eq(f.size, ns.STRIP.side) end
+        end
+    end
+    -- In a narrow card only the shown floor stays open, the other folds to its tab and count.
+    groups = ns.MapStrip(v, 2, 300)
+    assert(not groups[1].open and groups[2].open, "floor 1 folds")
+    eq(#groups[1].faces, 0); eq(groups[1].killed, 2); eq(groups[1].bosses, 3)
+    -- Five floors, twenty bosses on the third: the others fold, the row scrolls, and the next
+    -- boss stays in view.
+    local big = {}
+    for f = 1, 5 do
+        big[f] = { stops = {}, segs = {} }
+        local n = f == 3 and 20 or 2
+        for i = 1, n do
+            big[f].stops[i] = { kind = "boss", npc = f * 100 + i, x = i / (n + 1), y = 0.5,
+                state = (f < 3 or (f == 3 and i < 15)) and "done" or ((f == 3 and i == 15) and "next" or "ahead") }
+        end
+    end
+    local room = 700
+    groups, width = ns.MapStrip(big, 3, room)
+    for _, g in ipairs(groups) do eq(g.open, g.floor == 3) end
+    assert(width > room, "twenty faces do not fit")
+    local at = ns.MapStripFocus(groups, 3, nil)
+    local off = ns.MapStripOffset(width, room, at, 0)
+    assert(off > 0 and off <= width - room, "the row scrolls, never past its end")
+    assert(at - off >= 0 and at - off <= room, "the next boss is in view")
+    eq(ns.MapStripOffset(width, room, nil, -50), 0)
+    eq(ns.MapStripOffset(width, room, nil, 99999), width - room)
+    eq(ns.MapStripOffset(400, room, at, 120), 0) -- a row that fits never scrolls
+    -- A floor with no boss (Scholomance's first) gets its check once a later floor has a
+    -- kill, and not before.
+    local scholo = { { stops = {}, segs = {} },
+        { stops = { { kind = "boss", npc = 1, x = 0.5, y = 0.5, state = "ahead" } }, segs = {} } }
+    groups = ns.MapStrip(scholo, 1, 780)
+    assert(not groups[1].passed, "nothing killed yet: no check on the empty floor")
+    scholo[2].stops[1].state = "done"
+    groups = ns.MapStrip(scholo, 1, 780)
+    assert(groups[1].passed, "a kill further on marks the empty floor done")
+    assert(not groups[2].passed, "a floor with bosses counts its kills")
+    -- The camera: the whole floor lies in the part above the strip; a picked boss comes 1.7
+    -- times closer and stands in the middle of that part.
+    local bw, bh, ah = 800, 520, 448
+    for f = 1, 2 do
+        local box = ns.MapBox(v[f])
+        local cam = ns.MapCamera(bw, bh, ah, box)
+        local x0, y0 = ns.MapAt(cam, box[1], box[2])
+        local x1, y1 = ns.MapAt(cam, box[3], box[4])
+        x0, x1, y0, y1 = x0 + cam.x, x1 + cam.x, y0 + cam.y, y1 + cam.y
+        -- only what the picture shows of the box counts: the build cuts the frame away
+        local _, e0, _, e1 = ns.MapDrawn(box)
+        y0, y1 = math.max(y0, cam.y + e0 * cam.s), math.min(y1, cam.y + e1 * cam.s)
+        assert(x0 >= -1e-6 and x1 <= bw + 1e-6 and y0 >= -1e-6 and y1 <= ah + 1e-6, "floor " .. f .. " lies above the strip")
+        -- and the card shows nothing past the look where the drawing is big enough: no plain
+        -- sheet round the floor (its ring is drawn all round it)
+        local l0, m0, l1, m1 = ns.MapLook(box, bw, ah)
+        assert(cam.x + l0 * cam.s <= 1e-6 and cam.x + l1 * cam.s >= bw - 1e-6, "floor " .. f .. ": only the drawing shows")
+        if (m1 - m0) * cam.s >= ah then
+            assert(cam.y + m0 * cam.s <= 1e-6 and cam.y + m1 * cam.s >= ah - 1e-6, "floor " .. f .. ": nor above or under it")
+        end
+        -- the whole drawn dungeon shows, not only its way (owner's request of 2026-11-29)
+        local e = ns.MAP_EXTENT.DM[f]
+        assert(v[f].extent == e and box[1] <= e[1] and box[2] <= e[2] and box[3] >= e[3] and box[4] >= e[4],
+            "floor " .. f .. ": the box holds the drawing")
+        local s = v[f].stops[1]
+        local near = ns.MapCamera(bw, bh, ah, box, { s.x, s.y })
+        assert(math.abs(near.s / cam.s - ns.MAP_ZOOM) < 1e-6, "closer by MAP_ZOOM")
+        local fx, fy = ns.MapAt(near, s.x, s.y)
+        fx, fy = fx + near.x, fy + near.y
+        assert(fx >= ns.MAP_PAD and fx <= bw - ns.MAP_PAD and fy >= ns.MAP_PAD and fy <= ah - ns.MAP_PAD,
+            "the picked boss is in view above the strip")
+    end
+end)
+
+test("the map's free look: the wheel zooms round the cursor, a drag moves it, both within bounds", function()
+    Fake({ level = 20, areas = AREAS, map = { best = 1454, maps = MAPS, pos = { 0.5, 0.5 } } })
+    local ns = Load()
+    local v = ns.MapView("DM")
+    local bw, ah = 800, 448
+    local box = ns.MapBox(v[1])
+    local base = ns.MapCamera(bw, 520, ah, box)
+    -- a notch closer keeps the point under the cursor where it was
+    local px, py = 300, 200
+    local u = (px - base.x) / base.s
+    local near = ns.MapZoomAt(base, 1, px, py, base.s, bw, ah, box)
+    assert(math.abs(near.s / base.s - ns.MAP_WHEEL) < 1e-6, "one notch is MAP_WHEEL closer")
+    assert(math.abs(near.x + u * near.s - px) < 1e-6, "the point under the cursor stays")
+    -- never closer than MAP_ZOOM_MAX, and a notch back to the whole floor gives the normal camera
+    local cam = base
+    for _ = 1, 40 do cam = ns.MapZoomAt(cam, 1, px, py, base.s, bw, ah, box) end
+    assert(math.abs(cam.s / base.s - ns.MAP_ZOOM_MAX) < 1e-6, "at most MAP_ZOOM_MAX")
+    eq(ns.MapZoomAt(near, -1, px, py, base.s, bw, ah, box), nil, "back to the whole floor")
+    -- a drag moves the map along the floor's contour: closer, the view never leaves the look
+    -- (the box and MAP_LOOK round it, as far as the drawing goes), and at the whole floor the
+    -- box stays whole in view
+    for _ = 1, 4 do near = ns.MapZoomAt(near, 1, px, py, base.s, bw, ah, box) end
+    local moved = ns.MapPan(near, 10, -6, bw, ah, box)
+    assert(math.abs(moved.x - near.x - 10) < 1e-6 and math.abs(moved.y - near.y + 6) < 1e-6, "it moves")
+    local K = ns.MAP_KEEP
+    local l0, m0, l1, m1 = ns.MapLook(box, bw, ah)
+    local u0 = ns.MapAt(near, box[1], box[2]) / near.s
+    assert(l0 < u0 - 100, "the look reaches past the box")
+    local far = ns.MapPan(near, 99999, 99999, bw, ah, box)
+    assert(math.abs(l0 * far.s + far.x) < 1e-6 and math.abs(m0 * far.s + far.y) < 1e-6, "it stops at the look's edge")
+    far = ns.MapPan(near, -99999, -99999, bw, ah, box)
+    assert(math.abs(l1 * far.s + far.x - bw) < 1e-6 and math.abs(m1 * far.s + far.y - ah) < 1e-6, "on both sides")
+    -- every floor has its ring, so the look may reach the texture's edges, never past them
+    local d0, e0, d1, e1 = ns.MapDrawn(box)
+    assert(d0 == 0 and e0 == 0 and d1 == ns.MAP_PIC_W and e1 == ns.MAP_PIC_H, "the ring is drawn to the edges")
+    assert(l0 >= -1e-6 and m0 >= -1e-6 and l1 <= ns.MAP_PIC_W + 1e-6 and m1 <= ns.MAP_PIC_H + 1e-6, "within the texture")
+    local whole = ns.MapPan(base, 99999, -99999, bw, ah, box)
+    local a0, b0 = ns.MapAt(whole, box[1], box[2])
+    local a1, b1 = ns.MapAt(whole, box[3], box[4])
+    local _, e0, _, e1 = ns.MapDrawn(box)
+    b0, b1 = math.max(b0, e0 * whole.s), math.min(b1, e1 * whole.s)
+    assert(a0 + whole.x >= K - 1e-6 and a1 + whole.x <= bw - K + 1e-6 and b0 + whole.y >= -1e-6
+        and b1 + whole.y <= ah + 1e-6, "the whole floor stays whole in view")
+    -- an outdoor floor (drawn to the frame's edges) fills the free part, never a cut rectangle
+    local ob = ns.MapBox({ segs = {}, stops = {}, extent = { 0.003, 0.004, 0.997, 0.996 } })
+    eq(ob[1], ns.MAP_CUT[1]) -- the build cuts the frame away: the box is what the picture shows
+    assert(ns.MapOutdoor(ob) and not ns.MapOutdoor(box), "only a floor drawn to the edges is outdoor")
+    local oc = ns.MapCamera(bw, 520, ah, ob)
+    local p0, q0 = ns.MapAt(oc, ob[1], ob[2])
+    local p1, q1 = ns.MapAt(oc, ob[3], ob[4])
+    assert(p0 + oc.x <= 1e-6 and p1 + oc.x >= bw - 1e-6 and math.abs(q0 + oc.y) < 1e-6 and q1 + oc.y >= 520 - 1e-6,
+        "it covers the whole card, its top at the card's top")
+    local od = ns.MapPan(ns.MapZoomAt(oc, 2, 100, 100, oc.s, bw, ah, ob, 520), 0, -99999, bw, ah, ob, 520)
+    local _, q2 = ns.MapAt(od, ob[3], ob[4])
+    local _, _, _, om1 = ns.MapLook(ob, bw, 520)
+    assert(q2 + od.y < 520 and math.abs(om1 * od.s + od.y - 520) < 1e-6,
+        "dragged up, it shows its ring under the floor and stops at the look's edge, under the strip")
+    -- the window: the wheel keeps a free camera, a click on a boss or Whole floor lets it go
+    journal(ns)
+    ns.home, ns.selected = false, "DM"
+    ns.Toggle(); ns.ShowTab(5); ns.Refresh()
+    local page = ns.MapPage()
+    page.Zoom(1)
+    assert(ns.mapFree and ns.mapFree.key == "DM" and ns.mapFree.floor == ns.mapFloor, "a free camera")
+    assert(page.whole:IsShown(), "Whole floor shows while looking around")
+    page.Zoom(-1)
+    eq(ns.mapFree, nil, "zoomed out to the whole floor")
+    page.Zoom(1)
+    ns.MapClick(ns.MapView("DM"), 642)
+    eq(ns.mapFree, nil, "a boss click lets it go")
+    page.Zoom(2)
+    ns.MapShowFloor()
+    eq(ns.mapFree, nil, "so does Whole floor")
+end)
+
+-- A player inside an instance where the game gives no position: the fake navigation measures
+-- the distance from `at` to the taxi node the locator tracks. spec.refuse: node -> true for a
+-- pin the game will not track; spec.quest: what the player tracked before.
+local function inside(ns, inst, at, spec)
+    spec = spec or {}
+    local P = ns.Data.pos
+    W.track = { pin = nil, quest = spec.quest, sets = 0, alpha = {} }
+    IsInInstance = function() return true, "party" end
+    GetInstanceInfo = function() return "Dungeon", "party", 1, "", 5, 0, false, inst end
+    UnitPosition = function() return spec.direct and spec.direct[1], spec.direct and spec.direct[2] end
+    GetPlayerFacing = function() return spec.facing end
+    GetUnitSpeed = function() return 0 end
+    Enum = { NavigationState = { Occluded = 1, InRange = 2 } }
+    SuperTrackedFrame = { SetTargetAlphaForState = function(_, st, a) W.track.alpha[st] = a end }
+    C_SuperTrack = {
+        SetSuperTrackedMapPin = function(kind, id)
+            W.track.sets = W.track.sets + 1
+            if not (spec.refuse and spec.refuse[id]) then W.track.pin = { kind, id }; W.track.quest = nil end
+        end,
+        GetSuperTrackedMapPin = function() if W.track.pin then return W.track.pin[1], W.track.pin[2] end end,
+        ClearSuperTrackedMapPin = function() W.track.pin = nil end,
+        GetHighestPrioritySuperTrackingType = function() return W.track.pin and 6 or (W.track.quest and 0) or nil end,
+        GetSuperTrackedQuestID = function() return W.track.quest end,
+        SetSuperTrackedQuestID = function(q) W.track.quest = q end,
+        IsSuperTrackingUserWaypoint = function() return false end,
+        SetSuperTrackedUserWaypoint = function() end,
+    }
+    C_Navigation = { GetDistance = function()
+        local pin = W.track.pin
+        local n = pin and P.nodes[pin[2]]
+        if not n then return 0 end
+        local dx, dy, dz = at[1] - n[1], at[2] - n[2], at[3] - n[3]
+        return math.sqrt(dx * dx + dy * dy + dz * dz)
+    end }
+end
+
+-- Runs the locator for `secs` seconds of game time in steps of a frame.
+local function walk(ns, v, secs)
+    local u, w, face, how
+    for _ = 1, math.floor(secs / 0.05) do
+        W.now = W.now + 0.05
+        u, w, face, how = ns.PlayerOnFloor(v, W.now)
+    end
+    return u, w, face, how
+end
+
+test("where am I: the distances to flight masters meet at the player, even with a yard of noise", function()
+    Fake({})
+    local ns = Load()
+    local P = ns.Data.pos
+    local truth = { -250, 2180, 75 }
+    for _, noise in ipairs({ 0, 1 }) do
+        local r = {}
+        for i, id in ipairs(P.anchors[33].a) do
+            if i > 5 then break end
+            local n = P.nodes[id]
+            local dx, dy, dz = truth[1] - n[1], truth[2] - n[2], truth[3] - n[3]
+            local e = noise * (i % 2 == 0 and 1 or -1)
+            r[#r + 1] = { n[1], n[2], n[3], math.sqrt(dx * dx + dy * dy + dz * dz) + e, 1 }
+        end
+        local x, y = ns.LocateSolve(r)
+        assert(math.abs(x - truth[1]) < 3 + 6 * noise and math.abs(y - truth[2]) < 3 + 6 * noise,
+            ("noise %d: %.1f, %.1f"):format(noise, x, y))
+    end
+    -- every floor the journal draws with a game map has its box and its instance anchors
+    for key, m in pairs(ns.Data.map) do
+        for _, ui in ipairs(m.maps or {}) do
+            if ui ~= 0 then
+                local box = P.floors[ui]
+                assert(box, key .. " floor " .. ui .. " has a box")
+                assert(#P.anchors[box[1]].a >= 5 and #P.anchors[box[1]].h >= 5, key .. " has anchors for both sides")
+            end
+        end
+    end
+end)
+
+test("where am I: inside Shadowfang Keep the arrow finds the player, and the tracking comes back", function()
+    Fake({})
+    local ns = Load()
+    local P = ns.Data.pos
+    local view = ns.MapView("SFK", {})
+    local v = view[1]
+    local box = P.floors[v.map]
+    -- a spot in the middle of the first floor's frame
+    local at = { (box[2] + box[3]) / 2, (box[4] + box[5]) / 2, 60 }
+    inside(ns, box[1], at, { quest = 4242, facing = 1.5, refuse = { [P.anchors[33].a[2]] = true } })
+    assert(ns.CanLocate(view), "the map of the dungeon the player is in")
+    local u, w, face, how = walk(ns, v, 6)
+    assert(u and math.abs(u - 0.5) < 0.02 and math.abs(w - 0.5) < 0.02, ("found in the middle: %s, %s"):format(tostring(u), tostring(w)))
+    eq(face, 1.5, "the game's facing turns the arrow")
+    eq(how, "measured")
+    assert(ns.loc.bad[P.anchors[33].a[2]], "a node the game refused makes way for the next")
+    eq(W.track.alpha[2], 0, "the on-screen marker hides while it measures")
+    eq(ns.LocateFloor(view), 1, "the map opens on the floor the player stands on")
+    ns.LocateStop()
+    eq(W.track.pin, nil, "our pin goes")
+    eq(W.track.quest, 4242, "the quest the player tracked comes back")
+    eq(W.track.alpha[2], 1, "and the marker")
+    -- the player moves: the arrow follows
+    at[1] = at[1] + 30
+    u, w = walk(ns, v, 6)
+    local _, w2 = ns.WorldToFloor(box, at[1], at[2])
+    assert(math.abs(w - w2) < 0.02, "it follows the player")
+    ns.LocateStop()
+    -- outside the instance, or in another one, nothing is measured
+    IsInInstance = function() return false end
+    local sets = W.track.sets
+    eq(walk(ns, v, 1), nil)
+    eq(W.track.sets, sets, "no tracking outside")
+end)
+
+test("where am I: on our own drawing of Lower Blackrock Spire the arrow stands at the boss", function()
+    Fake({})
+    local ns = Load()
+    local P = ns.Data.pos
+    local view = ns.MapView("LBRS", {})
+    -- Overlord Wyrmthalak where ForeverDungeonRoutes puts him on the game's map 255
+    local box = P.floors[255]
+    local at = { box[3] - 0.6093 * (box[3] - box[2]), box[5] - 0.5758 * (box[5] - box[4]), 100 }
+    inside(ns, box[1], { 0, 0, 0 }, { direct = { at[1], at[2] }, facing = 0 })
+    assert(ns.CanLocate(view), "our own floors can show the arrow")
+    eq(ns.LocateFloor(view), 5, "their levels lie over each other, so the floor whose way is nearest wins")
+    local v = view[5]
+    local boss
+    for _, s in ipairs(v.stops) do if s.npc == 9568 then boss = s end end
+    local u, w, face = walk(ns, v, 0.2)
+    assert(u and math.abs(u - boss.x) < 0.06 and math.abs(w - boss.y) < 0.06,
+        ("near the boss: %s, %s against %s, %s"):format(tostring(u), tostring(w), boss.x, boss.y))
+    assert(math.abs(face) < 0.3, "north is up on the drawing too")
+end)
+
+test("where am I: on our own drawings every boss's place opens the map on that boss's floor", function()
+    Fake({})
+    local ns = Load()
+    local miss, n = {}, 0
+    for key, m in pairs(ns.Data.map) do
+        if m.geo then
+            local view = ns.MapView(key, {})
+            for f, v in ipairs(view) do
+                local g = v.geo
+                for _, s in ipairs(g and v.stops or {}) do
+                    -- the world point the drawing puts at this stop
+                    local det = g[2] * g[6] - g[3] * g[5]
+                    local a, b = s.x - g[4], s.y - g[7]
+                    local x, y = (a * g[6] - g[3] * b) / det, (g[2] * b - a * g[5]) / det
+                    inside(ns, g[1], { 0, 0, 0 }, { direct = { x, y } })
+                    n = n + 1
+                    local got = ns.LocateFloor(view)
+                    if got ~= f then miss[#miss + 1] = ("%s %d npc %s: %s"):format(key, f, tostring(s.npc), tostring(got)) end
+                end
+            end
+        end
+    end
+    assert(n > 10, "the drawings have stops")
+    eq(#miss, 0, table.concat(miss, "; "))
+end)
+
+test("where am I: in the Vault of the Ravenian the Scholomance map opens on its floor", function()
+    Fake({})
+    local ns = Load()
+    local view = ns.MapView("SCHOLO", {})
+    local floor, stop
+    for f, v in ipairs(view) do
+        for _, s in ipairs(v.stops) do if s.npc == 10507 then floor, stop = f, s end end
+    end
+    assert(floor and floor > 1, "The Ravenian stands on a lower floor")
+    local g = view[floor].geo
+    local det = g[2] * g[6] - g[3] * g[5]
+    local a, b = stop.x - g[4], stop.y - g[7]
+    inside(ns, g[1], { 0, 0, 0 }, { direct = { (a * g[6] - g[3] * b) / det, (g[2] * b - a * g[5]) / det } })
+    eq(ns.LocateFloor(view), floor, "not the first floor")
+    eq(ns.MapFloor(view), floor)
+end)
+
+test("where am I: the map follows the player from floor to floor, a floor picked by its tab stays", function()
+    Fake({})
+    local ns = Load()
+    journal(ns)
+    ns.Set("arrow", true)
+    local box = ns.Data.pos.floors[250]
+    -- a spot of ForeverDungeonRoutes' rebuilt spire maps (frame of map 250) as a world point
+    local function at(u, w) return { box[3] - w * (box[3] - box[2]), box[5] - u * (box[5] - box[4]) } end
+    inside(ns, 229, { 0, 0, 0 }, { direct = { 78.4, -226 } })
+    ns.NoteWing("UBRS")
+    ns.home, ns.selected = false, "UBRS"
+    ns.Toggle(); ns.ShowTab(5); ns.Refresh()
+    local page = ns.MapPage()
+    eq(page.drawn.key, "UBRS")
+    local function tick(secs) for _ = 1, math.floor(secs / 0.1) do W.now = W.now + 0.1; ns.MapPlaceMe() end end
+    tick(1.5)
+    eq(ns.mapFloor, 1, "at the door: floor 1")
+    -- Rend's arena (Blackrock Stadium)
+    local rend = at(0.4842, 0.2551)
+    UnitPosition = function() return rend[1], rend[2] end
+    local f, sure = ns.LocateFloor(page.drawn.view)
+    eq(f, 3, "Rend's arena is floor 3")
+    assert(sure, "and that is sure")
+    tick(0.5)
+    eq(ns.mapFloor, 1, "not before it held a moment")
+    tick(1)
+    eq(ns.mapFloor, 3, "the map went to floor 3")
+    eq(page.drawn.floor, 3, "and drew it")
+    assert(page.canvas.me:IsShown(), "the arrow shows there")
+    -- the player looks at floor 2 by its tab: it stays, without an arrow
+    ns.MapShowFloor(2); ns.Refresh()
+    tick(2)
+    eq(ns.mapFloor, 2, "a floor picked by its tab stays")
+    assert(not page.canvas.me:IsShown(), "no arrow on a floor the player is not on")
+    -- the Beast's hall: the player's floor changed, the map follows again
+    local beast = at(0.6349, 0.3102)
+    UnitPosition = function() return beast[1], beast[2] end
+    tick(1.5)
+    eq(ns.mapFloor, 4, "the Beast's floor")
+end)
+
+test("where am I: where two drawn floors lie over each other, the height learned on each tells them apart", function()
+    Fake({})
+    local ns = Load()
+    local view = ns.MapView("SCHOLO", {})
+    local floor, stop
+    for f, v in ipairs(view) do
+        for _, s in ipairs(v.stops) do if s.npc == 10504 then floor, stop = f, s end end
+    end
+    eq(floor, 4, "Lord Alexi Barov's hall is floor 4")
+    local g = view[floor].geo
+    local det = g[2] * g[6] - g[3] * g[5]
+    local a, b = stop.x - g[4], stop.y - g[7]
+    local x, y = (a * g[6] - g[3] * b) / det, (g[2] * b - a * g[5]) / det
+    inside(ns, g[1], { 0, 0, 0 }, { direct = { x, y } })
+    UnitPosition = function() return x, y, 82 end
+    local f, sure = ns.LocateFloor(view, "SCHOLO")
+    eq(f, 4)
+    assert(not sure, "floor 3's way runs over the same spot: not sure without heights")
+    -- heights seen where each floor was sure
+    ns.NoteFloorZ("SCHOLO", 3, 95); ns.NoteFloorZ("SCHOLO", 3, 99)
+    ns.NoteFloorZ("SCHOLO", 4, 80); ns.NoteFloorZ("SCHOLO", 4, 84)
+    f, sure = ns.LocateFloor(view, "SCHOLO")
+    eq(f, 4); assert(sure, "the height says floor 4")
+    UnitPosition = function() return x, y, 97 end
+    f, sure = ns.LocateFloor(view, "SCHOLO")
+    eq(f, 3); assert(sure, "the height says floor 3")
+    UnitPosition = function() return x, y, 90 end
+    f, sure = ns.LocateFloor(view, "SCHOLO")
+    assert(not sure, "a height between the two tells nothing")
+end)
+
+test("where am I: at the door of Upper Blackrock Spire the map opens on floor 1 at its way in", function()
+    Fake({})
+    local ns = Load()
+    local view = ns.MapView("UBRS", {})
+    -- where the instance puts a player who comes in (map 229)
+    inside(ns, 229, { 0, 0, 0 }, { direct = { 78.4, -226 } })
+    eq(ns.LocateFloor(view), 1, "the first floor, not the second one over it")
+    eq(ns.MapFloor(view), 1)
+    local u, w = ns.GeoToFloor(view[1].geo, 78.4, -226)
+    local s = view[1].start
+    local d = math.sqrt(((u - s[1]) * 1503) ^ 2 + ((w - s[2]) * 1002) ^ 2)
+    assert(d < 60, ("the arrow stands at the drawn way in, %d pixels off"):format(d))
+    -- along the ways of the first two floors, which lie over each other, each floor stays its own
+    for f = 1, 2 do
+        local g = view[f].geo
+        local det = g[2] * g[6] - g[3] * g[5]
+        for _, sg in ipairs(view[f].segs) do
+            local pts = sg.pts
+            for i = 1, #pts - 3, 2 do
+                local a, b = (pts[i] + pts[i + 2]) / 2 - g[4], (pts[i + 1] + pts[i + 3]) / 2 - g[7]
+                inside(ns, 229, { 0, 0, 0 }, { direct = { (a * g[6] - g[3] * b) / det, (g[2] * b - a * g[5]) / det } })
+                eq(ns.LocateFloor(view), f, "floor " .. f .. " half way along its route")
+            end
+        end
+    end
+end)
+
+test("where am I: where the game gives the position, it is used as is and nothing is tracked", function()
+    Fake({})
+    local ns = Load()
+    local v = ns.MapView("RFC", {})[1]
+    local box = ns.Data.pos.floors[v.map]
+    inside(ns, box[1], { 0, 0, 0 }, { direct = { box[3], box[5] } })
+    local u, w, _, how = walk(ns, v, 0.2)
+    eq(how, "game")
+    assert(math.abs(u) < 1e-9 and math.abs(w) < 1e-9, "the frame's top left")
+    eq(W.track.sets, 0, "no pin set")
+end)
+
+test("where am I: the Map tab draws the arrow on the shown floor and stops measuring when it hides", function()
+    Fake({})
+    local ns = Load()
+    journal(ns)
+    local view = ns.MapView("DM", {})
+    local box = ns.Data.pos.floors[view[1].map]
+    local at = { box[2] + 0.25 * (box[3] - box[2]), box[4] + 0.75 * (box[5] - box[4]), 20 }
+    inside(ns, box[1], at, {})
+    ns.home, ns.selected = false, "DM"
+    ns.Toggle(); ns.ShowTab(5); ns.Refresh()
+    local page = ns.MapPage()
+    local me = page.canvas.me
+    eq(ns.Get("arrow"), false, "off by default (alpha)")
+    for _ = 1, 20 do W.now = W.now + 0.05; ns.MapPlaceMe() end
+    assert(not me:IsShown() and not ns.loc.on and W.track.sets == 0, "off: no arrow, nothing tracked")
+    ns.Set("arrow", true)
+    for _ = 1, 120 do W.now = W.now + 0.05; ns.MapPlaceMe() end
+    assert(me:IsShown(), "the arrow shows")
+    local x, y = ns.MapAt(page.drawnCam, 0.25, 0.75)
+    assert(math.abs(me.at[1] - x) < 0.02 * ns.MAP_PIC_W and math.abs(me.at[2] - y) < 0.02 * ns.MAP_PIC_H, "where the player stands")
+    assert(not me.arrow:IsShown() and me.dot:IsShown(), "a dot while the facing is not known")
+    assert(ns.loc.on, "measuring")
+    page:GetScript("OnHide")()
+    assert(not ns.loc.on, "the page hid: measuring stops")
+end)
+
+test("the dungeon map in the world map: off by default, on M inside a dungeon, the game's map back", function()
+    local W = Fake({ level = 20, instance = "party" })
+    GetInstanceInfo = function() return "The Deadmines" end
+    local ns = Load()
+    journal(ns)
+    local mapID, hidden = 291, 0
+    WorldMapFrame = W.stub()
+    rawset(WorldMapFrame, "GetMapID", function() return mapID end)
+    rawset(WorldMapFrame, "ScrollContainer", W.stub())
+    local opened = 0
+    OpenWorldMap = function() opened = opened + 1 end
+    HideUIPanel = function() hidden = hidden + 1 end
+    eq(ns.Get("worldMap"), false, "off by default (alpha)")
+    ns.db.runTracker = false -- the run tracker builds its own panel on entering
+    local before = #W.frames
+    W.Fire("PLAYER_ENTERING_WORLD")
+    eq(#W.frames, before, "off: nothing is built on the world map")
+    ns.Set("worldMap", true)
+    ns.HookWorldMap()
+    local poll = W.frames[#W.frames]
+    local function open() poll:GetScript("OnShow")(poll); poll:GetScript("OnUpdate")(poll, 1) end
+    open()
+    eq(ns.WorldMapShown(), "DM", "M inside the dungeon shows our map")
+    local page = ns.MapPage()
+    assert(page:IsShown() and page.gameMap:IsShown(), "the page lies on the world map with Game map")
+    eq(page.drawn and page.drawn.key, "DM", "drawn for the dungeon the player is in")
+    -- the player goes to another map in the world map: the game's map comes back, and ours again
+    mapID = 1414
+    poll:GetScript("OnUpdate")(poll, 1)
+    eq(ns.WorldMapShown(), nil, "another map: the game's")
+    assert(not page.gameMap:IsShown(), "Game map goes with it")
+    mapID = 291
+    poll:GetScript("OnUpdate")(poll, 1)
+    eq(ns.WorldMapShown(), "DM", "back on the dungeon's map: ours")
+    -- Game map: the game's map until the world map opens again
+    page.gameMap:GetScript("OnClick")(page.gameMap)
+    poll:GetScript("OnUpdate")(poll, 1)
+    eq(ns.WorldMapShown(), nil, "Game map gives the game's map")
+    poll:GetScript("OnHide")(poll)
+    open()
+    eq(ns.WorldMapShown(), "DM", "the next M shows ours again")
+    -- a second click on a boss opens its page in the journal and closes the world map
+    ns.WorldMapToJournal()
+    eq(ns.WorldMapShown(), nil)
+    eq(hidden, 1, "the world map closes")
+    eq(ns.TabNow(), 1, "on the bosses page")
+    eq(ns.selected, "DM")
+    -- outside a dungeon, or with the switch off: always the game's map
+    W.instance = "none"
+    open()
+    eq(ns.WorldMapShown(), nil, "outside: the game's map")
+    W.instance = "party"
+    ns.Set("worldMap", false)
+    open()
+    eq(ns.WorldMapShown(), nil, "the switch stops it")
+    eq(opened, 0, "the world map is never opened by us")
+    WorldMapFrame, OpenWorldMap, HideUIPanel, GetInstanceInfo = nil, nil, nil, nil
+end)
+
+test("inside a dungeon the journal always opens on that dungeon's bosses", function()
+    Fake({ level = 60 })
+    local ns = Load()
+    ns.Toggle()
+    W.instance = "party"
+    GetInstanceInfo = function() return "Scholomance" end
+    ns.home = true
+    ns.ShowTab(3)
+    ns.Toggle()                       -- closed
+    ns.Toggle()                       -- and opened again, inside
+    eq(ns.selected, "SCHOLO"); eq(ns.home, false); eq(ns.TabNow(), 1)
+    ns.ShowTab(2); ns.home = true
+    ns.Toggle(); ns.Toggle()
+    eq(ns.selected, "SCHOLO", "every time"); eq(ns.home, false); eq(ns.TabNow(), 1)
+    -- an open that asks for another dungeon keeps it
+    ns.Toggle()
+    SlashCmdList.GULLIDUNGEONPREP("BRD")
+    eq(ns.selected, "BRD", "/gdj KEY wins")
+    GetInstanceInfo, W.instance = nil, "none"
+end)
+
+test("Scholomance's viewing room shares one loot pool, each boss keeps its own piece", function()
+    Fake({ level = 60 })
+    local ns = Load()
+    local own = { [10505] = 16710, [11261] = 16684, [10901] = 16705, [10507] = 16716, [10504] = 16722 }
+    local n = 0
+    for _, b in ipairs(ns.Bosses("SCHOLO")) do
+        if own[b.npc] or b.npc == 10502 then
+            n = n + 1
+            local has = {}
+            for _, l in ipairs(b.loot) do has[l.item] = true end
+            assert(has[14620] and has[18680], b.name .. " has the shared pool")
+            for npc, item in pairs(own) do
+                eq(has[item] == true, npc == b.npc, b.name .. ": only its own set piece")
+            end
+        end
+    end
+    eq(n, 6)
+end)
+
+test("inside an instance of several wings: the wing of the last kill, else the one opened last", function()
+    Fake({ level = 60 })
+    local ns = Load()
+    W.instance = "party"
+    GetInstanceInfo = function() return "Dire Maul" end
+    eq(ns.CurrentDungeon().key, "DME", "nothing known: the first wing")
+    ns.NoteWing("DMW")
+    eq(ns.CurrentDungeon().key, "DMW", "the wing the player opened last")
+    -- a boss of the north wing dies: the run is there
+    local north = ns.Bosses("DMN")[1].npc
+    assert(ns.NoteRunKill(north), "a boss of the map")
+    eq(ns.CurrentDungeon().key, "DMN", "the last kill wins")
+    local west = ns.Bosses("DMW")[1].npc
+    ns.NoteRunKill(west)
+    eq(ns.CurrentDungeon().key, "DMW", "then the next wing's kill")
+    ns.NoteWing("DME")
+    eq(ns.CurrentDungeon().key, "DMW", "a kill wins over what was opened")
+    ns.db.run.at = time() - ns.RUN_GAP - 1
+    eq(ns.CurrentDungeon().key, "DME", "an old run tells nothing")
+    GetInstanceInfo, W.instance = nil, "none"
+end)
+
+test("the contents: inside a dungeon its row and its instance's other wings come first, in every order", function()
+    Fake({ level = 60 })
+    local ns = Load()
+    local all = ns.Dungeons(60)
+    eq(ns.Contents(all, "level", 60, {})[1].head, ns.L.GRID_FITS, "outside: no such group")
+    W.instance = "party"
+    GetInstanceInfo = function() return "Stratholme" end
+    ns.NoteWing("STRATU")
+    for _, mode in ipairs({ "level", "reals", "bis", "quests" }) do
+        local rows = ns.Contents(all, mode, 60, {}, true)
+        eq(rows[1].head, ns.L.G_INSIDE, mode)
+        eq(rows[2].d.key, "STRATU", mode .. ": where the player is")
+        eq(rows[3].d.key, "STRATL", mode .. ": then the other wing")
+        assert(rows[4].head or rows[4].fold, mode .. ": then the usual groups")
+        local seen = 0
+        for _, r in ipairs(rows) do if r.d and (r.d.key == "STRATU" or r.d.key == "STRATL") then seen = seen + 1 end end
+        eq(seen, 2, mode .. ": each once")
+    end
+    GetInstanceInfo = function() return "Scholomance" end
+    local rows = ns.Contents(all, "level", 60, {})
+    eq(rows[2].d.key, "SCHOLO"); assert(rows[3].head, "one dungeon alone")
+    GetInstanceInfo, W.instance = nil, "none"
+end)
+
+test("the boss list tells this run only: skulls for the dead, cleared by a reset, the wings share a run", function()
+    Fake({ level = 60 })
+    local ns = Load()
+    ns.db.kills = {}
+    local list = ns.Bosses("STRATL")
+    local first, second = list[1], list[2]
+    ns.db.kills[first.npc] = 5                         -- killed five times before, not in this run
+    local b = ns.Bosses("STRATL")[1]
+    eq(b.kills, 5); eq(b.run, false, "a lifetime kill is no mark of the run")
+    local run, dead = ns.RunProgress("STRATL")
+    eq(dead, 0); assert(#run >= 5, "a skull per boss of the way")
+    assert(ns.NoteRunKill(first.npc), "a boss of the journal joins the run")
+    eq(ns.Bosses("STRATL")[1].run, true)
+    run, dead = ns.RunProgress("STRATL")
+    eq(dead, 1); eq(run[1], true); eq(run[2], false)
+    -- the other wing of the instance keeps the marks, and its kill is the run's wing
+    local undead = ns.Bosses("STRATU")[1]
+    ns.NoteRunKill(undead.npc)
+    eq(ns.db.run.key, "STRATU")
+    assert(ns.RunKilled("STRATL", first.npc), "the first wing's skull stays")
+    assert(ns.RunKilled("STRATU", undead.npc))
+    assert(not ns.RunKilled("SCHOLO", first.npc), "another dungeon's run is empty")
+    -- the window draws it (the list, the header's skulls, the stamp)
+    ns.home, ns.selected, ns.boss = false, "STRATL", first.npc
+    ns.Toggle(); ns.ShowTab(1); ns.Refresh()
+    -- the game says the instance was reset: every mark goes; another system line changes nothing
+    W.Fire("CHAT_MSG_SYSTEM", "You have joined the party.")
+    assert(ns.RunKilled("STRATL", first.npc))
+    assert(ns.IsResetText("Stratholme has been reset."))
+    assert(not ns.IsResetText("Stratholme has been reset. Really?"))
+    local old = issecretvalue
+    issecretvalue = function(v) return v == "hidden" end
+    assert(not ns.IsResetText("hidden"), "a secret line is never read")
+    issecretvalue = old
+    W.Fire("CHAT_MSG_SYSTEM", "Stratholme has been reset.")
+    assert(not ns.RunKilled("STRATL", first.npc), "the reset cleared the run")
+    local _, d2 = ns.RunProgress("STRATL")
+    eq(d2, 0)
+    eq(ns.Kills(first.npc), 5, "the lifetime count stays")
+    -- a boss of the run that fights again lives again: a new run
+    W.Fire("ENCOUNTER_END", 2741, "Rhahk'Zor", 1, 5, 1)
+    ns.NoteRunKill(1763)
+    assert(ns.RunKilled("DM", 644) and ns.RunKilled("DM", 1763))
+    W.Fire("ENCOUNTER_START", 2741, "Rhahk'Zor", 1, 5)
+    assert(not ns.RunKilled("DM", 644) and not ns.RunKilled("DM", 1763), "the pull of a dead boss starts a new run")
+    -- the arena is one stop: any of its bosses is the whole group's; the viewing room's six each their own
+    local ring = ns.BossGroup(9027) or ns.BossGroup(9031)
+    if ring and ring.reals == 1 then
+        ns.NoteRunKill(ring.npcs[2])
+        for _, n in ipairs(ring.npcs) do assert(ns.RunKilled("BRD", n), "the arena is done") end
+    end
+    ns.NewRun("SCHOLO")
+    ns.NoteRunKill(10505)
+    assert(ns.RunKilled("SCHOLO", 10505) and not ns.RunKilled("SCHOLO", 10901), "each of the six has its own mark")
+    eq(ns.QualityRing(1), ns.Skin.RING, "a plain item keeps the ring")
+    assert(ns.QualityRing(3) ~= ns.Skin.RING, "a rare item's ring has its colour")
+    ns.Toggle()
+end)
+
+test("the run: a number in a creature GUID never resets it (Scholomance), a dead boss alive again does", function()
+    local W = Fake({ level = 20, areas = AREAS, map = { best = 1454, maps = MAPS, pos = { 0.5, 0.5 } }, instance = "party" })
+    local money = 500
+    GetMoney = function() return money end
+    GetInstanceInfo = function() return "The Deadmines", "party", 1, "", 5, 0, false, 36 end
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    W.guids = { target = "Creature-0-4170-36-2000-646-00001111" }
+    W.Fire("PLAYER_TARGET_CHANGED")
+    W.Fire("ENCOUNTER_END", 2741, "Rhahk'Zor", 1, 5, 1)
+    W.Fire("CHAT_MSG_MONEY", "x"); money = 600; W.Fire("PLAYER_MONEY")
+    local at = ns.db.runStat.at
+    eq(ns.RunTrackerView().money, 100)
+    -- the next room: a new area, and its creatures carry another number, in every way a
+    -- creature is seen (target, mouseover, nameplate, a looted corpse) and however many
+    W.now = W.now + 600
+    W.Fire("ZONE_CHANGED_NEW_AREA")
+    for i = 1, 6 do
+        W.guids = { target = "Creature-0-4170-36-2417-647-0000222" .. i }
+        W.Fire("PLAYER_TARGET_CHANGED")
+        W.guids = { mouseover = "Creature-0-4170-36-2418-647-0000333" .. i }
+        W.Fire("UPDATE_MOUSEOVER_UNIT")
+        ns.SawCopy("Creature-0-4170-36-2419-647-0000444" .. i)
+    end
+    assert(ns.Run("DM").killed[644], "the kill stays")
+    eq(ns.RunTrackerView().money, 100, "the coins stay")
+    eq(ns.db.runStat.at, at, "the time in the dungeon goes on")
+    ns.NoteRunKill(645)
+    assert(ns.Run("DM").killed[644] and ns.Run("DM").killed[645], "a kill in the next room joins the same run")
+    -- a companion that came along from the world tells nothing
+    eq(ns.SawCopy("Creature-0-4170-0-9-7555-00005555"), false)
+    assert(ns.Run("DM").killed[644])
+    -- out and in again, only numbers never seen: still no reset, a number proves nothing
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    for i = 1, 6 do ns.SawCopy("Creature-0-4170-36-3105-646-0000777" .. i) end
+    assert(ns.Run("DM").killed[644] and ns.Run("DM").killed[645], "unknown numbers after coming back in reset nothing")
+    eq(ns.RunTrackerView().money, 100)
+    -- the boss that died lies dead under the mouse: nothing
+    local dead, foe = true, true
+    UnitIsDead = function() return dead end
+    UnitCanAttack = function() return foe end
+    W.guids = { mouseover = "Creature-0-4170-36-2000-644-00001111" }
+    W.Fire("UPDATE_MOUSEOVER_UNIT")
+    assert(ns.Run("DM").killed[644], "a corpse resets nothing")
+    -- it stands alive again: the instance was reset, a new run from zero
+    dead = false
+    W.Fire("UPDATE_MOUSEOVER_UNIT")
+    eq(next(ns.Run("DM").killed), nil, "a dead boss alive again: a new run")
+    eq(ns.RunTrackerView().money, 0)
+    UnitIsDead, UnitCanAttack = nil, nil
+    GetInstanceInfo, W.guids = nil, nil
+end)
+
+test("the run tracker: coins picked up and experience of one run, zero after a reset", function()
+    local W = Fake({ level = 20, areas = AREAS, instance = "party" })
+    local money, xp, max = 500, 100, 1000
+    GetMoney = function() return money end
+    UnitXP = function() return xp end
+    UnitXPMax = function() return max end
+    GetInstanceInfo = function() return "The Deadmines", "party", 1, "", 5, 0, false, 36 end
+    local ns = Load()
+    local before = #W.frames
+    eq(ns.Get("runTracker"), true, "on at first (owner's decision)")
+    W.instance = "none"
+    eq(ns.RunTrackerView(), nil, "nothing before the character is inside")
+    W.instance = "party"
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    assert(#W.frames > before and ns.RunFrame():IsShown(), "inside a dungeon it shows by itself")
+    local function view() return ns.RunTrackerView() end
+    eq(view().key, "DM")
+    -- money with no loot line is no loot; the line makes it count, before or after
+    money = 600; W.Fire("PLAYER_MONEY")
+    eq(view().money, 0, "a gain alone waits")
+    W.Fire("CHAT_MSG_MONEY", "You loot 1 Silver")
+    eq(view().money, 100, "the loot line counts it")
+    W.now = W.now + 30
+    W.Fire("CHAT_MSG_MONEY", "Your share of the loot is 50 Copper.")
+    money = 650; W.Fire("PLAYER_MONEY")
+    eq(view().money, 150, "the line first, then the money")
+    -- a sale, a trade: no loot line near it
+    W.now = W.now + 30
+    money = money + 5000; W.Fire("PLAYER_MONEY")
+    W.now = W.now + 30
+    W.Fire("CHAT_MSG_MONEY", "You loot 1 Copper")
+    eq(view().money, 150, "money long before a loot line is not loot")
+    money = money + 1; W.Fire("PLAYER_MONEY")
+    eq(view().money, 151)
+    -- a vendor window open: never
+    W.now = W.now + 30
+    MerchantFrame = { IsShown = function() return true end }
+    W.Fire("CHAT_MSG_MONEY", "x"); money = money + 900; W.Fire("PLAYER_MONEY")
+    MerchantFrame = nil
+    eq(view().money, 151, "nothing at a vendor")
+    -- a quest's reward is no loot, also with a loot line beside it
+    W.now = W.now + 30
+    W.Fire("QUEST_TURNED_IN", 1, 100, 300)
+    W.Fire("CHAT_MSG_MONEY", "x"); money = money + 300; W.Fire("PLAYER_MONEY")
+    eq(view().money, 151, "a quest reward is not counted")
+    -- experience: what the bar gained, a level up adds the rest of the old level
+    xp = 400; W.Fire("PLAYER_XP_UPDATE", "player")
+    eq(view().xp, 300)
+    xp, max = 50, 2000; W.Fire("PLAYER_XP_UPDATE", "player")
+    eq(view().xp, 950, "a level up: the rest of the old level and the new bar")
+    assert(view().showXP, "a levelling character sees experience")
+    W.level = 60
+    assert(not view().showXP, "at the top level the experience tile goes")
+    W.level = 20
+    -- the copy: the first creature seen names it, the same copy keeps the numbers
+    W.guids = { target = "Creature-0-4170-36-2000-646-00001111" }
+    W.Fire("PLAYER_TARGET_CHANGED")
+    eq(view().money, 151, "the copy is known: the numbers stay")
+    W.Fire("PLAYER_ENTERING_WORLD", false, true)
+    W.guids = { target = "Creature-0-4170-36-2000-647-00002222" }
+    W.Fire("PLAYER_TARGET_CHANGED")
+    eq(view().money, 151, "a reload in the same copy keeps them")
+    eq(view().xp, 950)
+    -- another number after coming back in proves nothing; the game's reset line starts from zero
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    for i = 3, 8 do
+        W.guids = { mouseover = "Creature-0-4170-36-3105-646-0000333" .. i }
+        W.Fire("UPDATE_MOUSEOVER_UNIT")
+    end
+    eq(view().money, 151, "another number: the coins stay")
+    W.Fire("CHAT_MSG_SYSTEM", "The Deadmines has been reset.")
+    eq(view().money, 0, "a reset: the coins start from zero")
+    eq(view().xp, 0)
+    -- a secret amount is never counted
+    local old = issecretvalue
+    issecretvalue = function(v) return v == 777777 end
+    W.Fire("CHAT_MSG_MONEY", "x"); money = 777777; W.Fire("PLAYER_MONEY")
+    issecretvalue = old
+    eq(view().money, 0, "a secret amount is left alone")
+    -- outside: nothing shows, nothing counts
+    W.instance = "none"
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    assert(not ns.RunFrame():IsShown(), "outside a dungeon the tracker hides")
+    eq(ns.RunTrackerView(), nil)
+    W.guids, GetMoney, UnitXP, UnitXPMax, GetInstanceInfo = nil, nil, nil, nil, nil
+end)
+
+test("the run tracker: the loot's worth from Farm Tracker and today's Reals in the corner", function()
+    local W = Fake({ level = 60, areas = AREAS, instance = "party" })
+    local money = 500
+    GetMoney = function() return money end
+    GetInstanceInfo = function() return "Blackrock Depths", "party", 1, "", 5, 0, false, 230 end
+    GulliFarmTrack = nil
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    local v = ns.RunTrackerView()
+    eq(v.key, "BRD")
+    eq(v.loot, nil, "without Farm Tracker there is no worth")
+    -- today's Reals of the dungeon
+    local all = ns.Reals("BRD")
+    assert(all.total > 0)
+    eq(v.reals.got, 0); eq(v.reals.total, all.total)
+    eq(ns.NoteReal(all.bosses[1].npc), true)
+    eq(ns.RunTrackerView().reals.got, 1, "a looted boss counts")
+    -- Farm Tracker: what it had before the character came in is not the run's
+    local items, asked = { [100] = 5 }, 0
+    GulliFarmTrack = { api = 1,
+        Items = function() local o = {} for k, n in pairs(items) do o[k] = n end return o end,
+        Worth = function(list)
+            asked = asked + 1
+            local t = 0
+            for _, n in pairs(list) do t = t + n * 10 end
+            return t, 0
+        end }
+    eq(ns.RunTrackerView().loot.total, 0, "the first look only notes what was there")
+    items[100], items[200] = 7, 1
+    v = ns.RunTrackerView()
+    eq(v.loot.items, 30, "two more of one and a new one"); eq(v.loot.total, 30)
+    local n = asked
+    ns.RunTrackerView()
+    eq(asked, n, "the worth is not asked again while nothing came")
+    money = 600; W.Fire("PLAYER_MONEY"); W.Fire("CHAT_MSG_MONEY", "x")
+    v = ns.RunTrackerView()
+    eq(v.loot.coins, 100); eq(v.loot.total, 130, "coins and items together")
+    -- Farm Tracker's session started anew: the run keeps what it had
+    items = {}
+    eq(ns.RunTrackerView().loot.items, 30)
+    items[100] = 1
+    eq(ns.RunTrackerView().loot.items, 40)
+    -- the panel draws the tile and the corner
+    ns.RefreshRun(true)
+    local f = ns.RunFrame()
+    assert(f.loot:IsShown() and f.reals:IsShown())
+    -- a reset starts from zero
+    ns.RunStatReset()
+    eq(ns.RunTrackerView().loot.total, 0)
+    -- a broken or older Farm Tracker is no error
+    GulliFarmTrack = { api = 1, Items = function() error("x") end, Worth = function() error("y") end }
+    eq(ns.RunTrackerView().loot, nil)
+    GulliFarmTrack = { api = 1 }
+    eq(ns.RunTrackerView().loot, nil)
+    -- below the top level and in a dungeon without Reals there is no corner
+    W.level = 50
+    eq(ns.RunReals("BRD"), nil)
+    W.level = 60
+    eq(ns.RunReals("DM"), nil)
+    GulliFarmTrack, GetMoney, GetInstanceInfo = nil, nil, nil
+end)
+
+test("the run tracker: circles, the wing by a boss seen, My BiS List's count, switch, combat", function()
+    local W = Fake({ level = 60, areas = AREAS, instance = "party" })
+    GetInstanceInfo = function() return "Stratholme", "party", 1, "", 5, 0, false, 329 end
+    local ns = Load()
+    local outside = #W.frames
+    W.instance = "none"
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    eq(#W.frames, outside, "outside a dungeon nothing is built")
+    W.instance = "party"
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    local v = ns.RunTrackerView()
+    eq(v.key, "STRATL", "nothing tells the wing: the first one")
+    assert(v.guess, "and it says it is a guess")
+    assert(not v.showXP, "level 60: no experience")
+    -- a boss of the other wing in the target: its wing, and its name for the macro
+    local undead = ns.Data.boss.STRATU[1]
+    UnitName = function(u) if u == "target" then return "Барон" end if u == "player" then return "Tester" end end
+    W.guids = { target = "Creature-0-4170-329-55-" .. undead[1] .. "-00001111" }
+    W.Fire("PLAYER_TARGET_CHANGED")
+    v = ns.RunTrackerView()
+    eq(v.key, "STRATU", "a boss seen tells the wing")
+    assert(not v.guess, "no guess any more")
+    eq(v.bosses[1].names[1], "Барон", "the name seen on the creature goes into the macro")
+    eq(ns.RunMacro(v.bosses[1].names):sub(1, 13), "/targetexact ")
+    -- a kill in the first wing wins over what was seen
+    local living = ns.Data.boss.STRATL[1]
+    ns.NoteRunKill(living[1])
+    v = ns.RunTrackerView()
+    eq(v.key, "STRATL", "the wing of the last kill")
+    assert(v.bosses[1].dead and not v.bosses[1].next, "the killed boss stays, marked dead")
+    assert(v.bosses[2].next, "the next boss is the first one alive")
+    eq(v.dead, 1)
+    for _, c in ipairs(v.bosses) do assert(not c.rare, "bosses and rares apart") end
+    for _, c in ipairs(v.rares) do assert(c.rare) end
+    -- My BiS List: only upgrades not owned count, per boss
+    local second = ns.Data.boss.STRATL[2]
+    local a, b = second[9][1][1], second[9][2][1]
+    GulliMyBisList = { api = 1, Wants = function(opts)
+        assert(opts.level, "the list of the character's stage")
+        return { { item = a, slot = "HEAD", slotName = "Head", rank = 1 },
+                 { item = b, slot = "NECK", slotName = "Neck", rank = 2, worse = true } }
+    end }
+    ns.BisStale()
+    v = ns.RunTrackerView()
+    eq(#v.bosses[2].bis, 1, "one upgrade drops from the boss; a worse item is not counted")
+    eq(v.bosses[2].bis[1].item, a)
+    local tip = ns.RunTip(v.bosses[2], v.total)
+    local found
+    for _, line in ipairs(tip) do if line.item == a then found = true end end
+    assert(found, "the tooltip names the item")
+    GulliMyBisList.Wants = function() error("boom") end
+    ns.BisStale()
+    eq(#ns.RunTrackerView().bosses[2].bis, 0, "a broken list is no error")
+    GulliMyBisList = nil
+    ns.BisStale()
+    -- the panel: a secure button per circle, out of combat only
+    ns.RefreshRun(true)
+    local frame, secure = ns.RunFrame(), ns.RunSecure()
+    assert(frame:IsShown(), "shown")
+    local circles = 0
+    for _, c in ipairs(frame.circles) do if c:IsShown() then circles = circles + 1 end end
+    eq(circles, #v.bosses + #v.rares)
+    local aimed = 0
+    for _, s in ipairs(secure) do if rawget(s, "c") then aimed = aimed + 1 end end
+    eq(aimed, circles, "a target button over every circle")
+    W.combat = true
+    local had = rawget(secure[1], "c")
+    ns.NoteRunKill(undead[1])
+    ns.RefreshRun(true)
+    eq(ns.RunTrackerView().key, "STRATU")
+    eq(rawget(secure[1], "c"), had, "in a fight the secure buttons are left alone")
+    eq(ns.AimRun(), false)
+    W.combat = false
+    W.Fire("PLAYER_REGEN_ENABLED")
+    assert(rawget(secure[1], "c") ~= had, "after the fight they follow the circles")
+    -- the cross hides it for this visit; the next entry shows it again
+    ns.runClosed = true
+    ns.RefreshRun(true)
+    assert(not frame:IsShown(), "closed by its cross")
+    W.instance = "none"; W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    W.instance = "party"; W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    assert(frame:IsShown(), "the next visit shows it again")
+    -- the switch stops it
+    ns.Set("runTracker", false)
+    assert(not frame:IsShown(), "switched off: hidden")
+    for _, s in ipairs(secure) do assert(not rawget(s, "c"), "and no target button stays") end
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    assert(not frame:IsShown(), "switched off: entering shows nothing")
+    -- the Unlock mode shows a sample to place, also outside
+    W.instance = "none"; W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    ns.MoveRun(true)
+    assert(frame:IsShown() and ns.RunTrackerView(true).sample, "a sample in the Unlock mode")
+    ns.MoveRun(false)
+    assert(not frame:IsShown())
+    GetInstanceInfo = nil
+end)
+
+test("the run tracker: Stratholme's wing by the gate's room, a wing's mob and a kill; it never goes inside", function()
+    local W = Fake({ level = 60, areas = AREAS, instance = "party" })
+    -- the game's name of the instance may be anything: its id tells it
+    GetInstanceInfo = function() return "Stratholme - Main Gate", "party", 1, "", 5, 0, false, 329 end
+    local room = "King's Square"
+    GetSubZoneText = function() return room end
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    local d, how = ns.CurrentDungeon()
+    eq(d.key, "STRATL", "through the main gate: the living side")
+    eq(how, "room", "known by the room, not a guess")
+    assert(not ns.RunTrackerView().guess)
+    ns.RefreshRun(true)
+    local frame = ns.RunFrame()
+    assert(frame:IsShown())
+    -- a moment where the game says "not inside", with no loading screen: the tracker stays
+    W.instance = "none"
+    W.Fire("ZONE_CHANGED_NEW_AREA")
+    W.instance = "party"
+    W.Fire("ZONE_CHANGED")
+    assert(frame:IsShown(), "the tracker never goes while the player is inside")
+    eq(ns.RunTrackerView().key, "STRATL")
+    -- walking on into the undead side
+    room = "Elders' Square"
+    W.Fire("ZONE_CHANGED")
+    eq(ns.CurrentDungeon().key, "STRATL", "a room against the known wing does not take it at once")
+    do
+        local real = time
+        time = function() return real() + ns.ROOM_HOLD + 1 end
+        W.Fire("ZONE_CHANGED")
+        time = real
+    end
+    d, how = ns.CurrentDungeon()
+    eq(d.key, "STRATU", "the room of the other wing")
+    eq(how, "room")
+    assert(frame:IsShown())
+    -- a room no wing owns keeps what was known; a Crimson mob in the target says living
+    room = "Stratholme"
+    W.Fire("ZONE_CHANGED")
+    eq(ns.CurrentDungeon().key, "STRATU")
+    W.guids = { target = "Creature-0-4170-329-55-10418-00001111" }
+    W.Fire("PLAYER_TARGET_CHANGED")
+    d, how = ns.CurrentDungeon()
+    eq(d.key, "STRATL", "a mob only the living side has")
+    eq(how, "seen")
+    -- a kill of an undead boss wins, and its room is learned for this language
+    room = "Some Room"
+    local undead = ns.Data.boss.STRATU[1]
+    ns.NoteRunKill(undead[1])
+    d, how = ns.CurrentDungeon()
+    eq(d.key, "STRATU", "the boss killed last")
+    eq(how, "kill")
+    eq(ns.db.rooms.enUS.Stratholme["some room"], "STRATU", "the room of the kill is learned")
+    -- a newer sign than the kill wins over it: a mob of the living side seen later
+    local real = time
+    time = function() return real() + 60 end
+    W.guids = { mouseover = "Creature-0-4170-329-55-10420-00002222" }
+    W.Fire("UPDATE_MOUSEOVER_UNIT")
+    eq(ns.CurrentDungeon().key, "STRATL", "what was seen after the kill")
+    time = real
+    -- a kill of the other wing in a learned room: the room tells nothing any more
+    ns.NoteRunKill(ns.Data.boss.STRATL[1][1])
+    eq(ns.db.rooms.enUS.Stratholme["some room"], "shared")
+    -- through the service gate after a reload: the room alone
+    ns.db.run = nil
+    ns.seenWing, ns.seenAt, ns.seenHow = nil, nil, nil
+    room = "The Gauntlet"
+    d, how = ns.CurrentDungeon()
+    eq(d.key, "STRATU", "through the service gate: the undead side")
+    eq(how, "room")
+    -- a secret room name is never read
+    local was = issecretvalue
+    issecretvalue = function(v) return v == room end
+    eq(ns.RoomHere(), nil)
+    eq(select(2, ns.CurrentDungeon()), "guess")
+    issecretvalue = was
+    -- leaving through a loading screen ends the visit
+    W.instance = "none"
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    assert(not frame:IsShown(), "outside it hides")
+    eq(ns.RunTrackerView(), nil)
+    -- /gdj run tells what the wing is known by
+    local text = table.concat(ns.RunStatus(), "\n")
+    assert(text:find("dungeon"), "the status names the dungeon and how it is known")
+    GetInstanceInfo, GetSubZoneText = nil, nil
+end)
+
+test("the run tracker: in Blackrock Spire a lower room under an upper bridge never takes the wing from a kill or a mob", function()
+    local W = Fake({ level = 60, areas = AREAS, instance = "raid" })
+    GetInstanceInfo = function() return "Blackrock Spire", "raid", 1, "", 10, 0, false, 229 end
+    local room = "Hordemar City"
+    GetSubZoneText = function() return room end
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    local d, how = ns.CurrentDungeon()
+    eq(d.key, "LBRS", "nothing else known: the room")
+    eq(how, "room")
+    -- a Blackhand Elite in the target: the upper wing, and the room under the bridge keeps quiet
+    W.guids = { target = "Creature-0-4170-229-55-10317-00001111" }
+    W.Fire("PLAYER_TARGET_CHANGED")
+    eq(ns.CurrentDungeon().key, "UBRS", "a mob only the upper wing has")
+    local real = time
+    time = function() return real() + 60 end
+    W.Fire("ZONE_CHANGED")
+    d, how = ns.CurrentDungeon()
+    eq(d.key, "UBRS", "the room under the bridge does not take the wing back")
+    eq(how, "seen")
+    -- after a reload only the kill is known: the room still keeps quiet
+    ns.seenWing, ns.seenAt, ns.seenHow = nil, nil, nil
+    time = real
+    ns.NoteRunKill(ns.Data.boss.UBRS[1][1])
+    ns.seenWing, ns.seenAt, ns.seenHow = nil, nil, nil
+    time = function() return real() + 120 end
+    W.Fire("ZONE_CHANGED_INDOORS")
+    d, how = ns.CurrentDungeon()
+    eq(d.key, "UBRS", "a kill of the upper wing stands over a lower room")
+    eq(how, "kill")
+    -- going down for real: a mob of the lower wing says so
+    W.guids = { target = "Creature-0-4170-229-55-9197-00003333" }
+    W.Fire("PLAYER_TARGET_CHANGED")
+    eq(ns.CurrentDungeon().key, "LBRS", "a mob only the lower wing has")
+    time = real
+    GetInstanceInfo, GetSubZoneText = nil, nil
+end)
+
+test("the run tracker: closed by its cross, it opens again from the journal, the minimap button and the slash", function()
+    local W = Fake({ level = 60, areas = AREAS, instance = "party" })
+    GetInstanceInfo = function() return "Stratholme", "party", 1, "", 5, 0, false, 329 end
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    ns.RefreshRun(true)
+    local f = ns.RunFrame()
+    assert(f:IsShown(), "inside: the tracker shows")
+    f.close:GetScript("OnClick")(f.close)
+    assert(not f:IsShown(), "its cross hides it")
+    eq(ns.ToggleRun(), true, "the toggle shows it again")
+    assert(f:IsShown())
+    eq(ns.ToggleRun(), false, "and puts it away")
+    assert(not f:IsShown())
+    -- the minimap button's right click is the same toggle
+    assert(type(ns.alone.alt) == "table" and ns.alone.alt.text == ns.L.RUN_ALT)
+    ns.alone.alt.run()
+    assert(f:IsShown(), "a right click on the minimap button shows it")
+    SlashCmdList.GULLIDUNGEONPREP("tracker")
+    assert(not f:IsShown(), "/gdj tracker toggles it too")
+    -- switched off in the settings: the toggle turns it on
+    ns.Set("runTracker", false)
+    eq(ns.ToggleRun(), true)
+    eq(ns.Get("runTracker"), true, "the toggle turns the switch on")
+    -- outside a dungeon there is nothing to show
+    W.instance = "none"
+    GetInstanceInfo = function() return "Azeroth", "none", 0, "", 0, 0, false, 0 end
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    eq(ns.ToggleRun(), false, "outside: nothing to show")
+    assert(not f:IsShown())
+end)
+
+test("the run tracker gives the dungeon's rares to Mob Finder once, behind its switch", function()
+    local W = Fake({ level = 60, areas = AREAS, instance = "party" })
+    GetInstanceInfo = function() return "Stratholme", "party", 1, "", 5, 0, false, 329 end
+    local calls = {}
+    GulliMobFinder = { api = 1, AddRares = function(list, from)
+        calls[#calls + 1] = { list = list, from = from }
+        return #list
+    end }
+    local ns = Load()
+    eq(ns.DEFAULTS.runRares, true, "on at first")
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    ns.RefreshRun(true)
+    eq(#calls, 1, "the tracker showed the dungeon: its rares went to Mob Finder")
+    local want = 0
+    for _, b in ipairs(ns.Data.boss.STRATL) do if (b[7] or 0) == 1 then want = want + 1 end end
+    assert(want > 0, "Stratholme has rares")
+    eq(#calls[1].list, want, "every rare of the wing, no boss")
+    for _, r in ipairs(calls[1].list) do
+        assert(type(r[1]) == "number" and type(r[2]) == "string", "an npc id and a name")
+    end
+    assert(calls[1].from and calls[1].from ~= "", "named by the dungeon")
+    ns.RefreshRun(true)
+    eq(#calls, 1, "once a session for a dungeon")
+    -- switched off: another wing gives nothing
+    ns.Set("runRares", false)
+    ns.NoteRunKill(ns.Data.boss.STRATU[1][1])
+    ns.RefreshRun(true)
+    eq(ns.RunTrackerView().key, "STRATU")
+    eq(#calls, 1, "the switch stops it")
+    eq(ns.RaresToFinder("STRATU"), 0)
+    -- under the tracker: with the tracker off nothing goes either
+    ns.Set("runRares", true)
+    ns.Set("runTracker", false)
+    eq(ns.RaresToFinder("STRATU"), 0, "the tracker is off")
+    ns.Set("runTracker", true)
+    eq(#calls, 2, "both on again: the tracker shows the other wing and its rares go")
+    -- without Mob Finder, or a broken one, nothing happens and nothing breaks
+    GulliMobFinder = nil
+    eq(ns.RaresToFinder("SCHOLO"), 0)
+    GulliMobFinder = { AddRares = function() error("boom") end }
+    eq(ns.RaresToFinder("SFK"), 0, "a broken Mob Finder is no error")
+    GulliMobFinder, GetInstanceInfo = nil, nil
+end)
+
+test("the run tracker: a group that is one stop is one circle, a macro of several names", function()
+    Fake({ level = 60, areas = AREAS })
+    local ns = Load()
+    ns.db = ns.db or {}
+    local bosses = ns.RunCircles("BRD")
+    local law
+    for _, c in ipairs(bosses) do
+        if c.group == "LAW" then assert(not law, "one circle for the arena"); law = c end
+    end
+    assert(law and law.of == 6 and #law.names == 6, "its six bosses in one circle")
+    assert(not law.dead)
+    local m = ns.RunMacro(law.names)
+    assert(m:find("^/cleartarget %[nocombat%]\n/targetexact ") and m:find("%[noexists%]"), "one name after another")
+    assert(#m <= 255, "within the game's macro length")
+    ns.NoteRunKill(law.npcs[3])
+    for _, c in ipairs(ns.RunCircles("BRD")) do
+        if c.group == "LAW" then assert(c.dead, "one of the arena's bosses died: the stop is done") end
+    end
+    -- the balcony's trolls are done only when all six died
+    ns.db.run = nil
+    local trolls
+    for _, c in ipairs(ns.RunCircles("ST")) do if c.group == "DEFENDERS" then trolls = c end end
+    assert(trolls and trolls.of == 6)
+    ns.NoteRunKill(trolls.npcs[1])
+    for _, c in ipairs(ns.RunCircles("ST")) do
+        if c.group == "DEFENDERS" then assert(not c.dead and c.killed == 1, "one of six is not the stop") end
+    end
+    eq(ns.RunMacro({}), "")
+    eq(ns.RunMacro({ "Edwin VanCleef" }), "/targetexact Edwin VanCleef")
+    -- a boss off the way (summoned for a quest) has no circle
+    local n = 0
+    for _, b in ipairs(ns.Data.boss.SCHOLO) do if (b[7] or 0) == 2 then n = n + 1 end end
+    local bs, rs = ns.RunCircles("SCHOLO")
+    for _, list in ipairs({ bs, rs }) do
+        for _, c in ipairs(list) do assert(not ns.Data.off[c.npc], "no summoned boss") end
+    end
 end)
 
 W.finish()

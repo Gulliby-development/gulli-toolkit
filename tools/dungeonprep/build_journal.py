@@ -46,7 +46,7 @@ WALK = os.path.join(HERE, "att-walk.json")
 OUT = os.path.join(HERE, "..", "..", "Gulli-DungeonPrep", "JournalData.lua")
 sys.path.insert(0, HERE)
 import att  # noqa: E402
-from build_data import ATT_FILES, DUNGEONS  # noqa: E402
+from build_data import ATT_FILES, DUNGEONS, WINGS, inst  # noqa: E402
 
 def as_int(v):
     try:
@@ -105,15 +105,17 @@ LEVELS = {
 # NPCs) stays out; a boss of the order the journal misses gets its level here.
 CLASSIC = {
     # Scholomance: the bosses of the Viewing Room ring before Gandling, and Darkreaver
-    10505: 60, 11261: 60, 10507: 60, 10504: 60, 14516: 62,
+    10505: 60, 11261: 60, 10507: 60, 10504: 60, 10502: 60, 14516: 62,
     12876: 28,                                  # Blackfathom Deeps: Baron Aquanis
-    10096: 59, 16059: 60, 9476: 60, 9039: 58,   # Blackrock Depths: Grimstone, Theldren, Doomgrip, Doom'rel
+    16059: 60, 9476: 60, 9039: 58,              # Blackrock Depths: Theldren, Doomgrip, Doom'rel
+    # (High Justice Grimstone only talks: no boss, owner 2026-12-01)
     10264: 60,                                  # Blackrock Spire: Solakar Flamewreath
     14349: 57, 14326: 59, 14321: 59, 14323: 59, 14322: 59, 11467: 59,  # Dire Maul
     599: 18, 596: 18,                           # Deadmines: Marisa du'Paige, Brainwashed Noble
     6231: 26,                                   # Gnomeregan: Techbot
     7057: 38,                                   # Uldaman: Digmaster Shovelphlange
     8443: 55, 5722: 53, 5719: 52, 5720: 51,     # Sunken Temple: Avatar of Hakkar, the dragons
+    5712: 51, 5713: 51, 5714: 51, 5715: 52, 5716: 52, 5717: 52,  # its six trolls of the balcony
     11143: 60, 16102: 62,                       # Stratholme: Postmaster Malown, Sothos
 }
 LEVELS.update(CLASSIC)
@@ -124,10 +126,80 @@ NAMES = {253214: "Izha'Rel and Tor'Rel",  # ATT: Ravasaur Hunters
 SKIP = {262688}                         # the second Ravasaur Hunter of that encounter
 # Bosses and rares the game shows that neither Wowhead's zone page nor ATT lists:
 # dungeon -> [(npc, name, rare)], placed after the others.
+TROLL_LOOT = [10783, 10784, 10785, 10786, 10787, 10788]
 EXTRA = {
     "KROLDOK": [(262716, "Kroog", True)],
     "BLACKMAW": [(269111, "Gortek the Apprentice", True)],
+    # The trolls of the balcony: one loot table for all six (the Atal'ai greens), no source lists them.
+    "ST": [(npc, name, False, TROLL_LOOT) for npc, name in (
+        (5713, "Gasher"), (5715, "Hukku"), (5714, "Loro"), (5717, "Mijan"), (5712, "Zolo"), (5716, "Zul'Lor"))],
 }
+# Bosses fought as one that the list shows as one entry (owner, 2026-12-01): dungeon ->
+# [(main npc, the other npc)]. The entry has both names and both loot tables as one; D.also
+# keeps the other npc, so its kill and its Real still count.
+MERGE = {
+    # Verek is Warder Stilgiss's hound: they guard the Vault's door together (owner's question of
+    # 2026-12-02: Verek had no pin, since the map's one spot is both of them)
+    "BRD": [(9041, 9042)],
+    "ST": [(5721, 5720), (5722, 5719),   # Dreamscythe and Weaver, Hazzas and Morphaz
+           # one fight: the Shade is called, the Spawns come, the Avatar is the boss (a third
+           # value names the entry and keeps the main boss's level)
+           (8443, 8440, "Avatar of Hakkar"), (8443, 5708, "Avatar of Hakkar")],
+}
+# A boss without a model in the data borrows one until Wowhead's is read (owner, 2026-12-01: one
+# troll's model for all of them): npc -> display id. None waits now: the temple's trolls have theirs.
+MODELS = {}
+# Small bosses the list folds into one row with a strip of faces (owner, 2026-12-01):
+# dungeon -> [(group key (a GROUP_<KEY> text of the addon), npc ids in the row's order, reals)].
+# reals: -1 each boss gives its own Real, 1 the whole group gives one, 0 none.
+GROUPS = {
+    "BRD": [("LAW", [9031, 9029, 9027, 9028, 9032, 9030], 0)],   # no Real: Method lists the six at 0
+    "SCHOLO": [("VIEWING", [10502, 10504, 10507, 10901, 11261, 10505], -1)],
+    "ST": [("DEFENDERS", [5713, 5715, 5714, 5717, 5712, 5716], 0)],
+}
+# Groups whose bosses share one loot pool (owner, 2026-12-01; Wowhead shows the same set pieces
+# and relics on Scholomance's six): an item at least two of them drop shows on every one, with
+# the best chance seen; an item only one drops (its dungeon set piece) stays its own.
+POOL = {"VIEWING"}
+# Bosses off the way (owner, 2026-12-01): summoned for a quest, rarely killed on a normal run.
+# npc -> (kind, detail): SET a Tier 0.5 summon (a Brazier of Beckoning, the Banner of Provocation),
+# CLASS a class quest's boss (detail: the class), SMITH summoned from Blacksmithing Plans, QUEST
+# another quest's summon. Their row says why (D.off); they count in no progress and no Real.
+# Source: AllTheThings' notes on each (summoned with the brazier, the Divination Scryer, ...).
+OFF_ROUTE = {
+    16059: ("SET", ""),          # Theldren (Blackrock Depths, the Banner of Provocation)
+    16080: ("SET", ""),          # Mor Grayhoof (Blackrock Spire)
+    16042: ("SET", ""),          # Lord Valthalak (Blackrock Spire)
+    16097: ("SET", ""),          # Isalien (Dire Maul East)
+    16102: ("SET", ""),          # Jarien and Sothos (Stratholme)
+    16118: ("SET", ""),          # Kormok (Scholomance)
+    14516: ("CLASS", "PALADIN"), # Death Knight Darkreaver (Scholomance, the paladin's charger)
+    14506: ("CLASS", "WARLOCK"), # Lord Hel'nurath (Dire Maul West, the warlock's dreadsteed)
+    11120: ("SMITH", ""),        # Crimson Hammersmith (Stratholme)
+    11121: ("SMITH", ""),        # Black Guard Swordsmith (Stratholme)
+    12876: ("QUEST", ""),        # Baron Aquanis (Blackfathom Deeps, Amongst the Ruins, Horde)
+}
+# The order a group meets the bosses where AllTheThings' walk has it wrong, as the owner plays it
+# (2026-12-01): dungeon -> npc ids, first met first; build_maps.py numbers the map's stops by it too.
+ORDER = {
+    # Withermaw, Impaan, Bonesnout, the Unbound Spirit, Bloodmane, the Behemoth, then Gortek and
+    # Varrox Bleakhoof last, on the lowest floor
+    "BLACKMAW": [247195, 247206, 247198, 247231, 247209, 247207, 269111, 247234],
+    # Sunken Temple: the six trolls of the balcony first (they open the way), Atal'alarion in
+    # the pit, Ogom and Jammal'an, the two dragon pairs that come into the pit when he dies,
+    # then the Avatar's event and Eranikus
+    "ST": [5713, 5715, 5714, 5717, 5712, 5716, 8580, 5711, 5710, 5721, 5722, 8443, 5709],
+}
+
+
+def by_order(key, rows, npc_of):
+    """rows in ORDER[key], the ones it does not name after them as they were"""
+    order = ORDER.get(key)
+    if not order:
+        return rows
+    return sorted(rows, key=lambda r: (order.index(npc_of(r)) if npc_of(r) in order else len(order), rows.index(r)))
+
+
 MAX_DROPS = 30        # per boss, best first
 MAX_SPELLS = 6
 
@@ -217,19 +289,38 @@ def att_boss(npc, name, loot, rare):
             "att": [{"id": i, "quality": 0, "pct": 0} for i in loot]}
 
 
-def boss_row(b, rare, own, wing=""):
+def boss_row(b, rare, own, wing="", att_items=()):
     if "att" in b:
         drops = b["att"][:MAX_DROPS]
     else:
         drops = sorted((d for d in b.get("drops") or [] if as_int(d.get("id")) > 0 and keep_drop(d, own)),
                        key=lambda d: (-(d.get("quality") or 0), -pct_of(d), as_int(d["id"])))[:MAX_DROPS]
+    # What AllTheThings lists for the boss always shows: with Wowhead's chance when its page has
+    # the item (also a rare one), else without a chance (quality 0: the game says what it is).
+    got = {as_int(d["id"]) for d in drops}
+    raw = {as_int(d.get("id")): d for d in b.get("drops") or []}
+    extra = []
+    for i in att_items:
+        i = as_int(i)
+        if i <= 0 or i in got:
+            continue
+        got.add(i)
+        d = raw.get(i)
+        if d is not None and (d.get("quality") or 0) < MIN_QUALITY:
+            continue   # a white item: no boss lists one
+        if d is not None and (d.get("outof") or 0) >= MIN_OUTOF:
+            extra.append({"id": i, "quality": d.get("quality") or 0, "pct": pct_of(d)})
+        else:
+            extra.append({"id": i, "quality": (d.get("quality") or 0) if d else 0, "pct": 0})
+    if extra:
+        drops = sorted(drops + extra, key=lambda d: (-(d.get("quality") or 0), -pct_of(d), as_int(d["id"])))
     loot = ",".join("{%d,%d,%s}" % (as_int(d["id"]), as_int(d.get("quality")),
                                     ("%.1f" % pct_of(d)).rstrip("0").rstrip("."))
                     for d in drops)
     spells = ",".join(str(s) for s in spells_of(b))
     return "{%d,%s,%s,%d,%d,%d,%d,{%s},{%s},%s}" % (
         as_int(b["id"]), lua_str(NAMES.get(as_int(b["id"]), b.get("name"))), lua_str(b.get("tag")),
-        level(b.get("minLevel"), b["id"]), level(b.get("maxLevel"), b["id"]), as_int(b.get("displayId")), 1 if rare else 0, spells, loot, lua_str(wing))
+        level(b.get("minLevel"), b["id"]), level(b.get("maxLevel"), b["id"]), as_int(b.get("displayId")) or MODELS.get(as_int(b["id"]), 0), 1 if rare else (2 if as_int(b["id"]) in OFF_ROUTE else 0), spells, loot, lua_str(wing))
 
 
 def build(snapshot, walk=None):
@@ -242,14 +333,15 @@ def build(snapshot, walk=None):
         "local D = ns.Data",
         "-- D.boss[dungeon] = { { npc, name, tag, min level, max level, display id, rare (1),",
         "--   { ability spell ids }, { { item, quality, drop chance in percent } }, wing } }: the bosses",
-        "--   in the order a group meets them, then the rares.",
+        "--   in the order a group meets them, then the rares; rare (1) is 2 for a boss off the way (D.off).",
         "D.boss = {",
     ]
-    missing, walked, zones = [], [], []
+    missing, walked, zones, also = [], [], [], []
     for key in known:
-        d = data.get(key) or {}
+        # A wing of WINGS reads its instance's page and ATT file and keeps its own bosses.
+        d = data.get(inst(key)) or {}
         own = {as_int(z.get("id")) for z in d.get("zoneDrops") or []}
-        w = walk.get(key) or {}
+        w = walk.get(inst(key)) or {}
         place = {npc: (n, wing) for n, (npc, wing) in enumerate(w.get("order") or [])}
         bosses = [b for b in d.get("bosses") or [] if as_int(b.get("id")) > 0 and is_boss(b, own)
                   and as_int(b.get("id")) not in SKIP]
@@ -281,7 +373,7 @@ def build(snapshot, walk=None):
         snap = {as_int(b.get("id")): b for b in (d.get("bosses") or []) + (d.get("rares") or [])}
         have = {as_int(b.get("id")) for b in bosses + rares}
         seen_names = {NAMES.get(as_int(b.get("id")), b.get("name")) for b in bosses + rares}
-        names, att_loot = w.get("names") or {}, w.get("loot") or {}
+        names, att_loot = w.get("names") or {}, dict(w.get("loot") or {})
         for npc, _ in w.get("order") or []:
             if npc in have or npc in SKIP or npc in NOT_BOSSES:
                 continue
@@ -299,27 +391,89 @@ def build(snapshot, walk=None):
                 seen_names.add(b["name"])
                 (rares if npc in RARES else bosses).append(b)
                 have.add(npc)
-        for npc, name, rare in EXTRA.get(key) or []:
+        for row in EXTRA.get(key) or []:
+            npc, name, rare = row[:3]
             if npc not in have:
-                (rares if rare else bosses).append(att_boss(npc, name, [], rare))
+                b = att_boss(npc, name, [], rare)
+                # its model from its Wowhead page, merged into the snapshot (merge_npcs.py)
+                if npc in snap:
+                    b["displayId"] = snap[npc].get("displayId")
+                # loot named by hand: uncommon gear, no chance known
+                zq = {as_int(z.get("id")): as_int(z.get("quality")) for z in d.get("zoneDrops") or []}
+                b["att"] = [{"id": i, "quality": zq.get(i) or MIN_QUALITY, "pct": 0} for i in (row[3] if len(row) > 3 else [])]
+                b["hand"] = True
+                (rares if rare else bosses).append(b)
+        # Two bosses shown as one entry: both names, the loot of both, the levels of both.
+        for main, other, *named in MERGE.get(key) or []:
+            a = next((b for b in bosses if as_int(b.get("id")) == main), None)
+            o = next((b for b in bosses if as_int(b.get("id")) == other), None)
+            if not (a and o):
+                print("%s: cannot merge %d and %d" % (key, main, other))
+                continue
+            lv = [level(x.get("minLevel"), x["id"]) for x in (a, o)] + [level(x.get("maxLevel"), x["id"]) for x in (a, o)]
+            best = {}
+            for x in (a.get("drops") or []) + (o.get("drops") or []):
+                i = as_int(x.get("id"))
+                if i not in best or pct_of(x) > pct_of(best[i]):
+                    best[i] = x
+            m = dict(a, name="%s and %s" % (NAMES.get(main, a.get("name")), NAMES.get(other, o.get("name"))),
+                     minLevel=min(v for v in lv if v > 0), maxLevel=max(lv), drops=list(best.values()))
+            if named:
+                m.update(name=named[0], minLevel=a.get("minLevel"), maxLevel=a.get("maxLevel"),
+                         abilities=(a.get("abilities") or []) + (o.get("abilities") or []))
+            if "att" in a or "att" in o:
+                m["att"] = (a.get("att") or []) + [x for x in o.get("att") or [] if x not in (a.get("att") or [])]
+            if named and "att" in m:  # the chances Wowhead has for either of them
+                m["att"] = [dict(x, quality=best[as_int(x["id"])].get("quality") or x["quality"], pct=pct_of(best[as_int(x["id"])]))
+                            if as_int(x["id"]) in best else x for x in m["att"]]
+            att_loot[str(main)] = (att_loot.get(str(main)) or []) + (att_loot.get(str(other)) or [])
+            also.append((key, main, other, max(level(o.get("minLevel"), other), level(o.get("maxLevel"), other)),
+                         NAMES.get(other, o.get("name"))))
+            bosses = [m if b is a else b for b in bosses if b is not o]
+        for g, ids, _reals in GROUPS.get(key) or []:
+            if g not in POOL:
+                continue
+            members = [b for b in bosses if as_int(b.get("id")) in ids]
+            seen, best = {}, {}
+            for b in members:
+                for x in b.get("drops") or []:
+                    i = as_int(x.get("id"))
+                    if i > 0 and keep_drop(x, own):
+                        seen[i] = seen.get(i, 0) + 1
+                        if i not in best or pct_of(x) > pct_of(best[i]):
+                            best[i] = x
+            pool = [best[i] for i in best if seen[i] > 1]
+            for b in members:
+                has = {as_int(x.get("id")) for x in b.get("drops") or []}
+                b["drops"] = (b.get("drops") or []) + [x for x in pool if as_int(x["id"]) not in has]
         bosses.sort(key=by_walk)
         rares.sort(key=by_walk)
-        rows = [boss_row(b, False, own, wing_of(b)) for b in bosses]
-        rows += [boss_row(b, True, own, wing_of(b)) for b in rares]
+        bosses = by_order(key, bosses, lambda b: as_int(b.get("id")))
+        rares = by_order(key, rares, lambda b: as_int(b.get("id")))
+        every = bosses + rares  # the whole instance's, for the zone drops
+        if key in WINGS:
+            bosses = [b for b in bosses if wing_of(b) in ("", WINGS[key][1])]
+            rares = [b for b in rares if wing_of(b) in ("", WINGS[key][1])]
+        def att_of(b):
+            return att_loot.get(str(as_int(b.get("id")))) or []
+        rows = [boss_row(b, False, own, wing_of(b), att_of(b)) for b in bosses]
+        rows += [boss_row(b, True, own, wing_of(b), att_of(b)) for b in rares]
         if not rows:
             missing.append(key)
             continue
-        if bosses and all(as_int(b.get("id")) in place for b in bosses):
+        if bosses and all(as_int(b.get("id")) in place or as_int(b.get("id")) in (ORDER.get(key) or ()) for b in bosses):
             walked.append(key)
         elif place:
             print("%s: not in the AllTheThings order: %s" % (key, ", ".join(
-                str(b.get("name")) for b in bosses if as_int(b.get("id")) not in place)))
+                str(b.get("name")) for b in bosses
+                if as_int(b.get("id")) not in place and as_int(b.get("id")) not in (ORDER.get(key) or ()))))
         # What the ordinary mobs drop: zone drops no boss or rare has.
         listed = set()
-        for b in bosses + rares:
+        for b in every:
             listed.update(as_int(x.get("id")) for x in b.get("drops") or [] if keep_drop(x, own))
             listed.update(as_int(x.get("id")) for x in b.get("att") or [])
-        named = {as_int(b.get("id")) for b in bosses + rares}
+            listed.update(as_int(i) for i in att_loot.get(str(as_int(b.get("id")))) or [])
+        named = {as_int(b.get("id")) for b in every if not b.get("hand")}
         zone, got = [], set()
         for z in d.get("zoneDrops") or []:
             zid = as_int(z.get("id"))
@@ -339,11 +493,34 @@ def build(snapshot, walk=None):
     lines.append("}")
     lines.append("-- The dungeons whose bosses are all in the order a group meets them.")
     lines.append("D.walk = {%s}" % ",".join("%s=true" % k for k in walked))
+    lines.append("-- D.also[npc of a merged entry] = { { the other npc, its level, its name } }.")
+    lines.append("D.also = {")
+    mains = []
+    for _, main, _o, _l, _n in also:
+        if main not in mains:
+            mains.append(main)
+    for main in mains:
+        lines.append("[%d] = {%s}," % (main, ",".join(
+            "{%d,%d,%s}" % (other, lv, lua_str(name)) for _, m, other, lv, name in also if m == main)))
+    lines.append("}")
+    lines.append("-- D.group[dungeon] = { { key, { npc ids }, reals } }: small bosses shown as one row;")
+    lines.append("--   reals -1 = each gives its Real, 1 = one for the group, 0 = none.")
+    lines.append("D.group = {")
+    for key in known:
+        if GROUPS.get(key):
+            lines.append("%s = {%s}," % (key, ",".join(
+                "{%s,{%s},%d}" % (lua_str(g), ",".join(str(n) for n in ids), reals) for g, ids, reals in GROUPS[key])))
+    lines.append("}")
+    lines.append("-- D.off[npc] = { kind, detail }: a boss off the way (rare flag 2), summoned for a quest.")
+    lines.append("D.off = {")
+    for npc, (kind, detail) in sorted(OFF_ROUTE.items()):
+        lines.append("[%d] = {%s,%s}," % (npc, lua_str(kind), lua_str(detail)))
+    lines.append("}")
     lines.append("-- D.zone[dungeon] = { { item, quality } }: what the ordinary mobs drop; quality 0 = ask the game.")
     lines.append("D.zone = {")
     lines.extend(zones)
     lines.append("}")
-    unknown = sorted(set(data) - set(known))
+    unknown = sorted(set(data) - {inst(k) for k in known})
     return "\n".join(lines) + "\n", missing, unknown
 
 

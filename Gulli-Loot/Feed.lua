@@ -29,7 +29,7 @@ local staleAt
 local lootOpen, lootUntil, lastMoney
 
 local function now() return GetTime and GetTime() or 0 end
-local function secret(v) return issecretvalue and issecretvalue(v) end
+local secret = ns.Game.Secret
 
 function ns.FeedOn() return ns.db ~= nil and ns.db.feed == true and not ns.paused end
 
@@ -44,24 +44,13 @@ function ns.FeedRows()
     return math.max(1, math.min(ns.FEED_ROWS_MAX, math.floor(n)))
 end
 
--- A Lua pattern from a game format string such as "You receive loot: %sx%d.".
-local function pattern(fmt)
-    if type(fmt) ~= "string" then return nil end
-    local p = fmt:gsub("%%(%d)%$", "%%"):gsub("([%(%)%.%+%-%*%?%[%]%^%$])", "%%%1")
-    p = p:gsub("%%s", "(.+)"):gsub("%%d", "(%%d+)")
-    return "^" .. p .. "$"
-end
-
 -- The item link and count of a loot chat line of the player, or nil.
 function ns.FeedParse(msg)
     if type(msg) ~= "string" or secret(msg) then return nil end
-    local many = pattern(LOOT_ITEM_SELF_MULTIPLE)
-    if many then
-        local link, n = msg:match(many)
-        if link then return link, tonumber(n) or 1 end
-    end
-    local one = pattern(LOOT_ITEM_SELF)
-    local link = one and msg:match(one)
+    local S = ns.Skin
+    local link, n = S.FormatMatch(LOOT_ITEM_SELF_MULTIPLE, msg)
+    if link then return link, tonumber(n) or 1 end
+    link = S.FormatMatch(LOOT_ITEM_SELF, msg)
     if link then return link, 1 end
     return nil
 end
@@ -114,7 +103,10 @@ end
 -- The player knows Enchanting (skill line 333).
 local function enchanter()
     if not (GetProfessions and GetProfessionInfo) then return false end
-    for _, i in ipairs({ GetProfessions() }) do
+    -- a slot without a profession is nil, so the answer has gaps: every slot, never ipairs
+    local list = { GetProfessions() }
+    for k = 1, 6 do
+        local i = list[k]
         if i then
             local _, _, _, _, _, _, line = GetProfessionInfo(i)
             if line == 333 then return true end
@@ -180,14 +172,10 @@ end
 
 -- The farm goal of Gulli Farm Tracker for the item: gained, goal; nil without one.
 local function farmGoal(id)
-    local c = GulliFarmTrackCharDB
-    if type(c) ~= "table" or type(c.targets) ~= "table" then return nil end
-    for _, t in ipairs(c.targets) do
-        if type(t) == "table" and t.kind == "item" and t.id == id and (tonumber(t.goal) or 0) > 0 then
-            local got = type(c.s) == "table" and type(c.s.items) == "table" and c.s.items[id] or 0
-            return got, t.goal
-        end
-    end
+    local api = GulliFarmTrack and GulliFarmTrack.Goal
+    if type(api) ~= "function" then return nil end
+    local ok, got, goal = pcall(api, id)
+    if ok and tonumber(got) and tonumber(goal) then return got, goal end
 end
 
 local function inBags(id)

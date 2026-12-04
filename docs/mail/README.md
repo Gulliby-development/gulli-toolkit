@@ -20,6 +20,7 @@ Ten letters from the auction house mean ten taps per letter. Gulli Mail takes th
 
 - **Take all.** Money and items from every letter, one after the other.
 - **Take one kind.** Under **Take all**, the same tiles as for sending: cloth, herbs, ore, leather, elemental, dust, gems, consumables (potions, elixirs, flasks, scrolls, oils and stones, handy for what you bought at the auction) or all goods. Tap one and only those items come out of every letter, and no money. Each tile shows how many wait in the mail; hover it to see the list.
+- **Craftsman's Writ plan.** With [Craftsman's Writ](../craftsmanswrit/README.md) installed and a plan pinned, a **Craftsman's Writs** card shows under the tiles while the letters hold things of the plan. **Take for today** takes only what today's writs need. The days of the plan are a row of buttons: tap a day to take that day's things (a tick: you have it all, a number: how much waits in the mail). **All** takes everything of the plan, or **What fits** takes whole days while your bags have room. A long plan (up to 31 days) shows a week at a time. A warning tells you when letters run out before their day (mail from the auction lasts 30 days). Without Craftsman's Writ, or without a plan and writs in the mail, the card is not there.
 - **Safe.** Letters with cash on delivery are left alone. It stops when your bags are full. An item the game will not give you (a unique item you already have) stays in its letter, and you are told how many.
 - **More than 50 letters.** The game shows 50 letters at a time. When more wait on the server, Take all asks for them and goes on (the server sends them about once a minute).
 - **Every letter in a list.** Who sent it, what is in it, how many days are left. **Take** one letter, **Return** a player's letter, or tick several and **Take selected**.
@@ -51,7 +52,7 @@ Ten letters from the auction house mean ten taps per letter. Gulli Mail takes th
 <details>
 <summary><b>The list of names is empty</b></summary>
 
-It fills by itself. Your other characters on the realm show up after you log in with each of them once, with the addon on. Players you send mail to, and players whose letters you take, show up too. Until then the list says **No names yet**. A character with a surname shows by its whole name (such as Bullet Rainy) once you log in with it after the update.
+It fills by itself. Your other characters on the realm show up after you log in with each of them once, with the addon on. Players you send mail to, and players whose letters you take, show up too. Until then the list says **No names yet**. A character with a surname shows by its whole name (such as Bullet Rainy) once you log in with it, or as soon as the addon has seen that whole name once (a letter from it, your guild, your friends, or a name you wrote to).
 </details>
 
 <details>

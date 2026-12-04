@@ -8,9 +8,14 @@ local frame, tabs, pages, stats, pauseRow, keyTabs, ignoreList, ignoreEmpty, foo
 local current = 1
 local H = S.DOCK_H
 
+local function short(key)
+    local s = L["S_" .. key]
+    return s ~= "S_" .. key and s or nil
+end
+
 local function row(key, label, desc)
     return { label, desc, function() return ns.db[key] end, function(v) ns.db[key] = v; ns.Refresh() end,
-             icon = ns.OPT_ICON[key] }
+             icon = ns.OPT_ICON[key], short = short(key) }
 end
 
 local function pausedText()
@@ -29,7 +34,7 @@ function ns.Refresh()
     stats.tiles[1]:Set(tostring(s.taken or 0))
     stats.tiles[2]:Set(tostring(s.done or 0))
     stats.tiles[3]:Set(tostring(s.clicks or 0))
-    pauseRow:SetChecked(ns.db.paused)
+    pauseRow:Refresh()
     for i, k in ipairs(ns.KEYS) do if k == ns.db.pauseKey then keyTabs:Select(i, true) end end
     for i, p in ipairs(pages) do p:SetShown(i == current) end
     local text, color = pausedText()
@@ -56,21 +61,18 @@ local function mainPage(body)
 
     local five = S.FitButton(p, L.PAUSE_5, 28, 70)
     five:SetScript("OnClick", function() ns.PauseFor(ns.PAUSE_MINUTES) end)
-    keyTabs = S.Tabs(p, { L.KEY_SHIFT, L.KEY_CTRL, L.KEY_ALT, L.KEY_NONE }, 60, function(i)
+    keyTabs = S.Tabs(p, { L.KEY_SHIFT, L.KEY_CTRL, L.KEY_ALT, L.KEY_NONE }, 66, function(i)
         ns.db.pauseKey = ns.KEYS[i]; ns.Refresh()
     end, 28)
-    local card, h = S.SettingsCard(p, nil, {
+    local card, h, grid = S.CompactCard(p, frame.inner[1], { { nil, {
         { L.OPT_PAUSED, L.OPT_PAUSED_D, function() return ns.db.paused end, function(v) ns.SetPaused(v) end,
           icon = ns.OPT_ICON.paused, extra = five },
-        { L.PAUSE_KEY, nil, control = keyTabs.frame, icon = "Interface\\Icons\\INV_Misc_Key_04" },
-    })
-    pauseRow = card.rows[1]
-    st:Add(card, h)
-    local main, mh = S.SettingsCard(p, nil, {
         row("accept", L.OPT_ACCEPT), row("turnIn", L.OPT_TURNIN), row("skipTrivial", L.OPT_TRIVIAL),
         row("shared", L.OPT_SHARED, L.OPT_SHARED_D),
-    })
-    st:Add(main, mh)
+        { L.PAUSE_KEY, nil, control = keyTabs.frame, icon = "Interface\\Icons\\INV_Misc_Key_04" },
+    } } })
+    pauseRow = grid.cells[1]
+    st:Add(card, h)
     return p
 end
 
@@ -78,23 +80,20 @@ local function rulesPage(body)
     local page = S.ScrollPage(body, frame.inner[1])
     local p = page.inner
     local st = S.Stack(p)
-    local mobs, mh = S.SettingsCard(p, nil, {
-        { L.TARGET_KEY, L.TARGET_KEY_D, control = ns.KeyButton(p), icon = ns.OPT_ICON.targetKey },
-        { L.OPT_ROWS, L.OPT_ROWS_D, icon = "Interface\\Icons\\INV_Misc_Note_01",
-          control = S.Stepper(p, function() return ns.db.mobRows end, function(v) ns.SetMobRows(v) end, 1, 0, ns.LIST_MAX,
-              function(v) return v == 0 and L.OFF or tostring(v) end) },
-    })
-    st:Add(mobs, mh)
     local free = S.Stepper(p, function() return ns.db.minFree end, function(v) ns.db.minFree = v end, 1, 0, 10,
-        function(v) return v == 0 and L.OFF or tostring(v) end)
-    local card, h = S.SettingsCard(p, nil, {
+        function(v) return v == 0 and L.OFF or tostring(v) end, 104)
+    local card, h = S.CompactCard(p, frame.inner[1] - 10, { { nil, {
+        { L.TARGET_KEY, L.TARGET_KEY_D, control = ns.KeyButton(p), icon = ns.OPT_ICON.targetKey },
+        { L.OPT_ROWS, L.OPT_ROWS_D, icon = "Interface\\Icons\\INV_Misc_Note_01", short = short("mobRows"),
+          control = S.Stepper(p, function() return ns.db.mobRows end, function(v) ns.SetMobRows(v) end, 1, 0, ns.LIST_MAX,
+              function(v) return v == 0 and L.OFF or tostring(v) end, 104) },
         row("itemQuests", L.OPT_ITEMS, L.OPT_ITEMS_D),
         row("skipElite", L.OPT_ELITE), row("skipDungeon", L.OPT_DUNGEON), row("skipGroup", L.OPT_GROUP),
-        { L.OPT_FREE, L.OPT_FREE_D, control = free, icon = ns.OPT_ICON.minFree },
         row("pickBest", L.OPT_BEST, L.OPT_BEST_D),
         row("gossip", L.OPT_GOSSIP, L.OPT_GOSSIP_D),
         row("chat", L.OPT_CHAT),
-    })
+        { L.OPT_FREE, L.OPT_FREE_D, control = free, icon = ns.OPT_ICON.minFree, short = short("minFree") },
+    } } })
     st:Add(card, h)
     local tip, th = S.Paragraph(p, L.NOTE, frame.inner[1] - 10)
     st:Add(tip, th)

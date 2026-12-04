@@ -72,6 +72,10 @@ end
 -- Runs the addon files in TOC order with one shared addon table, then ADDON_LOADED.
 function W.Load(addon, files)
     local ns = {}
+    -- the game layer loads first, as in every TOC
+    if files[1] ~= "Game.lua" and io.open(addon .. "/Game.lua") then
+        assert(loadfile(addon .. "/Game.lua"))(addon, ns)
+    end
     for _, f in ipairs(files) do
         assert(loadfile(addon .. "/" .. f))(addon, ns)
     end
@@ -230,5 +234,7 @@ function Load()
     ns.Skin.Toast = function(o) W.toasts[#W.toasts + 1] = o end
     return ns
 end
+
+dofile("tests/protected.lua")(W)
 
 return W

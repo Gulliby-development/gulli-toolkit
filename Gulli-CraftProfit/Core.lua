@@ -487,14 +487,51 @@ end
 -- A recipe that needs a tool in the bags (an enchanting rod, a blacksmith hammer, an arclight
 -- spanner): the tool is not used up, so it costs the plan once, the first time a stretch needs
 -- it. `r.tools`: the item ids; `r.toolBlocked`: the game names a tool no one can get here.
+
+-- A recipe still to learn that makes a tool (the Runed Truesilver Rod at the trainer): getting
+-- the tool is then part of the way (learn it, make it), never a reason to leave out every recipe
+-- that needs the tool. Only one the skill `s` can learn now, that needs no tool the plan lacks.
+local function toolMaker(state, P, st, known, acc, id, s)
+    local best, bestCost
+    for rid in pairs(known) do
+        local r = state.recipes[rid]
+        if r.out == id and not r.learned and not r.cd and not r.other and (r.count or 1) >= 1
+            and r.skill and r.skill[1] <= s then
+            local ok = not r.toolBlocked
+            for _, t in ipairs(r.tools or {}) do
+                if not acc.tools[t] and left(st, t) <= 0 then ok = false end
+            end
+            if ok then
+                local c = reagentCost(state, P, st, known, rid) / (r.count or 1)
+                if not acc.buyRecipes[rid] then c = c + ((r.src and r.src.cost) or 0) end
+                if c < math.huge and (not best or c < bestCost - 1e-9
+                    or (math.abs(c - bestCost) <= 1e-9 and tostring(rid) < tostring(best))) then
+                    best, bestCost = rid, c
+                end
+            end
+        end
+    end
+    return best, bestCost
+end
+ns.ToolMaker = toolMaker
+
+-- How the plan gets one tool now: bought or made by a known recipe ("take"), or learned and
+-- made ("learn", with that recipe); nil when neither works.
+local function toolWay(state, P, st, known, acc, id, s)
+    local c = unitCost(state, P, st, known, id)
+    local rid, lc = toolMaker(state, P, st, known, acc, id, s or state.skill)
+    if rid and lc < c then return "learn", lc, rid end
+    if c < math.huge then return "take", c end
+end
+
 -- The ids the plan must still get for the recipe, with what they cost; nil when one cannot be had.
-local function toolsToGet(state, P, st, known, acc, r)
+local function toolsToGet(state, P, st, known, acc, r, s)
     if r.toolBlocked then return nil end
     local list, sum
     for _, id in ipairs(r.tools or {}) do
         if not acc.tools[id] and left(st, id) <= 0 then
-            local c = unitCost(state, P, st, known, id)
-            if c == math.huge then return nil end
+            local how, c = toolWay(state, P, st, known, acc, id, s)
+            if not how then return nil end
             list = list or {}
             list[#list + 1] = id
             sum = (sum or 0) + c
@@ -505,25 +542,38 @@ end
 ns.ToolsToGet = toolsToGet
 
 -- Gets the tools of a recipe once: one bought or made, or the own one taken from the bank, the
--- mailbox or another character (it stays the player's, so it costs nothing then).
-local function getTools(state, P, st, known, acc, r)
+-- mailbox or another character (it stays the player's, so it costs nothing then). A tool made
+-- by a recipe still to learn adds that recipe (the trainer stop) and the craft (a prep stop).
+local function getTools(state, P, st, known, acc, r, s)
     for _, id in ipairs(r.tools or {}) do
         if not acc.tools[id] then
-            acc.tools[id] = true
-            local s = st[id]
-            if s and s.bags > 0 then
-                -- in the bags already
-            elseif s and left(st, id) > 0 then
+            local sv = st[id]
+            if sv and sv.bags > 0 then
+                acc.tools[id] = true
+            elseif sv and left(st, id) > 0 then
+                acc.tools[id] = true
                 for _, pool in ipairs({ "bank", "mail", "alts" }) do
-                    if (s[pool] or 0) > 0 then
-                        s[pool] = s[pool] - 1
+                    if (sv[pool] or 0) > 0 then
+                        sv[pool] = sv[pool] - 1
                         acc[pool] = acc[pool] or {}
                         add(acc[pool], id, 1)
                         break
                     end
                 end
             else
-                take(state, P, st, known, acc, id, 1)
+                local how, _, rid = toolWay(state, P, st, known, acc, id, s)
+                acc.tools[id] = true
+                if how == "learn" then
+                    local m = state.recipes[rid]
+                    acc.buyRecipes[rid] = true
+                    acc.toolRecipes = acc.toolRecipes or {}
+                    acc.toolRecipes[rid] = true
+                    local n = 1 / (m.count or 1)
+                    add(acc.prep, rid, n)
+                    for rid2, k in pairs(m.r) do take(state, P, st, known, acc, rid2, k * n) end
+                else
+                    take(state, P, st, known, acc, id, 1)
+                end
                 acc.toolsGot = acc.toolsGot or {}
                 acc.toolsGot[id] = true
             end
@@ -680,7 +730,7 @@ local function planWith(state, P, allowed)
                 -- a tool no one can get here leaves the recipe out
                 local toolsNew, toolCost
                 if ch > 0 then
-                    toolsNew, toolCost = toolsToGet(state, P, st, allowed, acc, r)
+                    toolsNew, toolCost = toolsToGet(state, P, st, allowed, acc, r, s)
                     if not toolsNew then ch = 0 end
                 end
                 if ch > 0 then
@@ -717,7 +767,7 @@ local function planWith(state, P, allowed)
             local r = state.recipes[best.rid]
             local why
             if not (last and last.rid == best.rid and last.to == s) then why = ns.Why(state, P, st, allowed, best, cands, w, s) end
-            getTools(state, P, st, allowed, acc, r)
+            getTools(state, P, st, allowed, acc, r, s)
             for id, k in pairs(r.r) do take(state, P, st, allowed, acc, id, k * best.n) end
             if r.out then add(acc.made, r.out, best.n * (r.count or 1)) end
             acc.crafts = acc.crafts + best.n
@@ -1263,12 +1313,30 @@ function ns.Route(state, plan)
     for _, rid in ipairs(sortedIds(plan.prep)) do
         prep[#prep + 1] = { recipe = rid, name = state.recipes[rid].name, n = ceil(plan.prep[rid]), src = "prep" }
     end
-    if #prep > 0 then push({ kind = "craft", title = "STOP_PREP", lines = prep, prep = true }) end
-
     -- the trainer teaches a recipe only once the skill reaches it: the visit sits before the
     -- first craft that needs it
     local first = {}
     for i, sg in ipairs(plan.segs) do if not first[sg.rid] then first[sg.rid] = i end end
+    -- a recipe learned only to make a tool (the Runed Truesilver Rod) is learned before the
+    -- preparation, which makes the tool; with the first trainer visit when the way starts there
+    local early = {}
+    for _, rid in ipairs(rids) do
+        local r = state.recipes[rid]
+        if r.src.t == "trainer" and not first[rid] then
+            early[#early + 1] = { recipe = rid, name = r.name, n = 1, src = "trainer", price = r.src.cost,
+                                  who = r.src.who and r.src.who[1], npc = r.src.npc }
+        end
+    end
+    local prepDone = false
+    local function pushPrep(trainer)
+        if prepDone then return end
+        prepDone = true
+        if #early > 0 and not trainer then
+            push({ kind = "trainer", title = "STOP_TRAINER", at = plan.segs[1] and plan.segs[1].from or state.skill,
+                   lines = early, cost = total(early) })
+        end
+        if #prep > 0 then push({ kind = "craft", title = "STOP_PREP", lines = prep, prep = true }) end
+    end
     local run, rankDone = {}, false
     local function flush()
         if #run == 0 then return end
@@ -1292,13 +1360,17 @@ function ns.Route(state, plan)
                                  who = r.src.who and r.src.who[1], npc = r.src.npc }
             end
         end
+        local withEarly = i == 1 and #ls > 0 and #early > 0
+        if withEarly then for _, l in ipairs(early) do ls[#ls + 1] = l end end
         if #ls > 0 then
             flush()
             push({ kind = "trainer", title = rank and "STOP_RANK" or "STOP_TRAINER", at = sg.from, rank = rank,
                    lines = ls, cost = total(ls) })
         end
+        if i == 1 then pushPrep(withEarly) end
         run[#run + 1] = sg
     end
+    pushPrep(false)
     flush()
     local sa = lines(state, plan.sellAH, "sellah", function(it) return it.ah end)
     if #sa > 0 then push({ kind = "sell", title = "STOP_AH_SELL", lines = sa, cost = total(sa) }) end
@@ -1581,11 +1653,27 @@ function ns.Dear(unit, planned, guard)
     return unit > planned * (1 + (guard or 0) / 100)
 end
 
--- The clicks of an auction stop: two per line (ask the price, buy). Returns the click the
--- button is at and how many there are in all.
+-- The clicks of an auction stop: two per commodity line (ask the price, buy), and for an item
+-- sold one auction at a time (`mode` "i") one search and then one click per unit. `lines` is the
+-- queue, or a number of commodity lines. Returns the click the button is at and how many in all.
 function ns.BuyClicks(lines, i, priced)
-    local all = 2 * lines
-    return math.min(all, 2 * ((i or 1) - 1) + (priced and 2 or 1)), all
+    i = i or 1
+    if type(lines) ~= "table" then
+        local all = 2 * lines
+        return math.min(all, 2 * (i - 1) + (priced and 2 or 1)), all
+    end
+    local all, at = 0, 0
+    for k, l in ipairs(lines) do
+        l.want = l.want or l.n
+        local each = l.mode == "i" and (l.want or 1) + 1 or 2
+        if k < i then at = at + each
+        elseif k == i then
+            local got = l.mode == "i" and math.max(0, (l.want or 0) - (l.n or 0)) or 0
+            at = at + (priced and 2 + got or 1 + (got > 0 and 1 + got or 0))
+        end
+        all = all + each
+    end
+    return math.min(all, at), all
 end
 
 -- What one click buys at the open vendor for a vendor stop. `goods`: what the vendor sells,
@@ -2064,7 +2152,7 @@ end
 function ns.SavedPrefs()
     if ns.sim then return ns.sim.prefs end
     if not ns.db then return nil end
-    ns.db.prefs = ns.db.prefs or {}
+    if type(ns.db.prefs) ~= "table" then ns.db.prefs = {} end
     return ns.db.prefs
 end
 
@@ -2167,6 +2255,8 @@ end
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliCraftProfitDB", path = "prefs", keys = ns.DEFAULTS }, { db = "GulliCraftProfitDB", also = { "skip", "gather", "onlyMine" } } } end,
         key = "CraftProfit",
         icon = "Interface\\AddOns\\Gulli-CraftProfit\\icon",
         slash = "/gcp",

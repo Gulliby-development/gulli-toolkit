@@ -1,3 +1,5 @@
+> Since 2026-12-02 the module icons are made in the warm Hearth style from `tools/icons/PROMPT.md` and `tools/icons/emblems.json`; the teal template below is history (the wordmarks and previews still come from it).
+
 # Gulli Toolkit logo prompts
 
 Generator: Codex CLI 0.167.0-alpha.3.2 (`codex exec --sandbox workspace-write`) with its built-in image generation tool, on 2026-11-12.
@@ -67,6 +69,8 @@ Wide 2:1 preview banner, flat minimal vector style, for Gulli-`<Name>`, a World 
 | WorthIt | lists the quests that reward a bag, a quiver or an ammo pouch and leads the player to them | a brown leather backpack with a gold buckle standing on a cream parchment quest scroll, a small cream quiver with gold-tipped arrows leaning on it, and a curved gold dotted path leading up to the backpack from a small gold map pin |
 | MyBisList | shows the best gear for each class, spec and level against what the player wears | a polished steel knight's helmet with gold trim in front of an unrolled cream parchment list with a few ranked lines, a gold wax seal with a star |
 | CraftsmansWrit | tracks the daily Craftsman's Writs and plans the cheapest way to reach a reputation standing with the trade camp | a cream parchment work order sealed with a gold wax seal, rolled half open, with a small brown leather coin pouch tied with gold string beside it and a small gold upward arrow above them |
+| Treasury | is a catalog of every profession recipe and reputation reward outside the dungeons, with a wish list | an open brown wooden treasure chest with gold fittings, a cream recipe scroll with a gold ribbon and a small cream banner pennant rising out of it, a gold star on the pennant, and two small gold sparkles above |
+| SimpleMacros | makes ready class macros with mouseover and focus and keeps them up to date | a cream parchment scroll with gold rune lines, two curved gold refresh arrows around it and a small round gold action button with a lightning bolt |
 | XP | shows XP per hour and time to the next level | a gold star above a cream progress bar that is two thirds filled with gold |
 | GroupBuffs | shows which party members miss which buffs | five small round cream portrait frames in an arc with small glowing gold buff auras (a sun, a shield, a leaf) above them |
 | MobFinder | finds named mobs nearby by their nameplates | a gold crosshair compass ring over a cream wolf head silhouette, with a small magnifying glass |

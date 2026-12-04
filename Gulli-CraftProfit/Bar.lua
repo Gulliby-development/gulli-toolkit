@@ -14,7 +14,7 @@ ns.BAR_KEYS = { bar = true, barHide = true, barOne = true }
 local SAMPLE = { made = 12, of = 40, left = 84, frac = 0.3125, cast = 0.5 }
 
 local function now() return GetTime and GetTime() or time() end
-local function secret(v) return issecretvalue and issecretvalue(v) end
+local secret = ns.Game.Secret
 
 -- The player's own setting: the simulation has its own copy of the settings, and the bar is
 -- about the crafts the character really makes.
@@ -121,7 +121,7 @@ function ns.BarCastStart()
     local r = ns.run
     if not c or not c.trade then
         -- another spell while the batch waits for its next craft: the batch is over
-        if c and r and r.state == "run" then halt(r, r.made > 0 and "stop" or "done"); if r.made == 0 then ns.run = nil end end
+        if c and r and r.state == "run" then halt(r, r.made > 0 and "stop" or "done"); r.broken = true; if r.made == 0 then ns.run = nil end end
         return c ~= nil and r ~= nil
     end
     local left = recasts()
@@ -133,6 +133,13 @@ function ns.BarCastStart()
     -- from the game the next cast in time is all there is to go by.
     local same = r and r.spell == c.spell and r.state == "run"
     if same and r.known then same = (r.leftAt or 0) - (r.cast and 1 or 0) > 0 end
+    -- The game may say its batch stopped before the last craft starts (its queue is empty, or
+    -- the profession window was closed): a batch that stopped with crafts left goes on when the
+    -- next one of them starts in time, so the last craft is counted in it.
+    if not same and r and r.spell == c.spell and r.state == "stop" and not r.broken and r.known
+        and (r.leftAt or 0) > 0 and t - (r.doneAt or r.endAt or t) <= ns.BAR_GAP then
+        same = true
+    end
     if not same then
         r = { spell = c.spell, name = c.name, icon = ns.BarIcon(c.spell) or c.icon, of = left or 1, made = 0, known = left ~= nil,
               began = t, starts = 0 }
@@ -180,6 +187,7 @@ function ns.BarCastBreak(id, spell)
     local mine = r.cast.id
     if mine ~= nil and id ~= nil and not secret(mine) and not secret(id) and id ~= mine then return false end
     halt(r, "stop")
+    r.broken = true
     return true
 end
 
@@ -207,7 +215,10 @@ function ns.BarState(t)
         elseif t > r.cast.to then since = t - r.cast.to end
         if since and (since > ns.BAR_GAP or (not r.cast and r.haltAt and t - r.haltAt > ns.BAR_HALT)) then
             -- a cast that ran to its end and was never cut was made, also when nobody said so
-            if r.cast then r.made, r.cast = r.made + 1, nil end
+            if r.cast then
+                r.made, r.cast = r.made + 1, nil
+                if r.leftAt then r.leftAt = r.leftAt - 1 end
+            end
             if r.made == 0 then ns.run = nil; return nil end
             halt(r, (r.made >= r.of or not r.known) and "done" or "stop")
         end

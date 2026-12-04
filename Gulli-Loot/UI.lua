@@ -302,14 +302,26 @@ local function switch(key, label, desc)
     return { label, desc, function() return ns.db[key] end, function(v) ns.SetPref(key, v) end, icon = ns.OPT_ICON[key] }
 end
 
+local function short(key)
+    local s = L["S_" .. key]
+    return s ~= "S_" .. key and s or nil
+end
+
 local function stepper(page, key, label, desc, get, step, min, max, fmt)
-    return { label, desc, icon = ns.OPT_ICON[key],
-             control = S.Stepper(page, get, function(v) ns.SetPref(key, v) end, step, min, max, fmt, 110) }
+    return { label, desc, icon = ns.OPT_ICON[key], short = short(key),
+             control = S.Stepper(page, get, function(v) ns.SetPref(key, v) end, step, min, max, fmt, 104) }
 end
 
 local function buildRolls(page, width)
     local st = S.Stack(page)
-    local main, mh = S.SettingsCard(page, nil, { switch("on", L.OPT_ON, L.OPT_ON_D) })
+    local main, mh = S.CompactCard(page, width, {
+        { nil, { switch("on", L.OPT_ON, L.OPT_ON_D) } },
+        { L.SEC_ROLLWIN, {
+            switch("rollers", L.OPT_ROLLERS, L.OPT_ROLLERS_D),
+            stepper(page, "rollScale", L.OPT_ROLL_SCALE, L.OPT_ROLL_SCALE_D, function() return ns.db.rollScale or 100 end,
+                10, 70, 150, function(v) return L.PCT:format(v) end),
+        } },
+    })
     st:Add(main, mh)
 
     local rows = { { "", nil, control = colHead() } }
@@ -329,22 +341,16 @@ local function buildRolls(page, width)
     local note, nh = S.Paragraph(page, L.NOTE_ROLLS, width)
     st:Add(note, nh)
 
-    local wc, wh = S.SettingsCard(page, L.SEC_ROLLWIN, {
-        switch("rollers", L.OPT_ROLLERS, L.OPT_ROLLERS_D),
-        stepper(page, "rollScale", L.OPT_ROLL_SCALE, L.OPT_ROLL_SCALE_D, function() return ns.db.rollScale or 100 end,
-            10, 70, 150, function(v) return L.PCT:format(v) end),
-    })
-    st:Add(wc, wh)
     return st:Height()
 end
 
 local function buildPickup(page, width)
     local st = S.Stack(page)
-    local pc, ph = S.SettingsCard(page, L.SEC_PICKUP, {
+    local pc, ph = S.CompactCard(page, width, { { L.SEC_PICKUP, {
         switch("fastLoot", L.OPT_FAST, L.OPT_FAST_D),
         switch("window", L.OPT_WINDOW, L.OPT_WINDOW_D),
         switch("soloConfirm", L.OPT_SOLO, L.OPT_SOLO_D),
-    })
+    } } })
     st:Add(pc, ph)
 
     -- the feed's card: its example on top, then the settings that change it
@@ -352,22 +358,21 @@ local function buildPickup(page, width)
     local fs = S.Stack(fc.body, 0)
     sampleBox = buildSample(fc.body)
     fs:Add(sampleBox, SAMPLE_H, 6)
-    local rows = {
-        switch("feedCompact", L.OPT_FEED_COMPACT, L.OPT_FEED_COMPACT_D),
-        switch("feedBare", L.OPT_FEED_BARE, L.OPT_FEED_BARE_D),
-        stepper(page, "feedRows", L.OPT_FEED_ROWS, L.OPT_FEED_ROWS_D, function() return ns.FeedRows() end,
-            1, 1, ns.FEED_ROWS_MAX),
-        stepper(page, "feedWidth", L.OPT_FEED_WIDTH, L.OPT_FEED_WIDTH_D, function() return ns.FeedWidth() end,
-            ns.FEED_WIDTH_STEP, ns.FEED_WIDTH_MIN, ns.FEED_WIDTH_MAX),
-    }
-    S.rowWidth = S.GuessWidth(page) - 2 * S.INSET
-    for n, r in ipairs(rows) do
-        local row = r.control and S.SettingRow(fc.body, r[1], r[2], r.control, nil, r.icon)
-            or S.SwitchRow(fc.body, r[1], r[2], r[3], r[4], nil, r.icon)
-        fs:Add(row, row.height)
-        row.line:SetShown(n < #rows)
+    local function cell(r)
+        local tip = r[2]
+        if r.short then tip = r[1] .. "\n" .. (tip or "") end
+        return { label = r.short or r[1], tip = tip, icon = r.icon, control = r.control,
+                 get = not r.control and r[3] or nil, set = not r.control and r[4] or nil }
     end
-    S.rowWidth = nil
+    local grid, gh = S.SettingGrid(fc.body, width - 2 * S.INSET, {
+        cell(switch("feedCompact", L.OPT_FEED_COMPACT, L.OPT_FEED_COMPACT_D)),
+        cell(switch("feedBare", L.OPT_FEED_BARE, L.OPT_FEED_BARE_D)),
+        cell(stepper(page, "feedRows", L.OPT_FEED_ROWS, L.OPT_FEED_ROWS_D, function() return ns.FeedRows() end,
+            1, 1, ns.FEED_ROWS_MAX)),
+        cell(stepper(page, "feedWidth", L.OPT_FEED_WIDTH, L.OPT_FEED_WIDTH_D, function() return ns.FeedWidth() end,
+            ns.FEED_WIDTH_STEP, ns.FEED_WIDTH_MIN, ns.FEED_WIDTH_MAX)),
+    })
+    fs:Add(grid, gh + 6)
     st:Add(fc, fc:Fit(fs:Height() - 6))
     local note, nh = S.Paragraph(page, L.NOTE_FEED, width)
     st:Add(note, nh)

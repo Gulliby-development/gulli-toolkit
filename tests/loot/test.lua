@@ -1,3 +1,4 @@
+local FakeApi = dofile("tests/fakeapis.lua")
 -- Run from the repository root: lua5.1 tests/loot/test.lua
 local W = dofile("tests/loot/wow.lua")
 local test, eq = W.test, W.eq
@@ -289,12 +290,14 @@ test("with fast loot the game's loot window stays shut, and opens for what could
     W.slots = { { "i1", "Ruby", 1, 3 } }
     W.Fire("LOOT_READY")
     W.Fire("LOOT_OPENED", true)
-    eq(opened, 0, "not at once")
+    eq(ns.LootWindowFrame():IsShown(), false, "not at once")
     for _, fn in ipairs(W.timers) do fn() end
     W.timers = {}
-    eq(opened, 1)
-    eq(LootFrame.isAutoLoot, false)
+    eq(ns.LootWindowFrame():IsShown(), true, "our window shows what is left")
+    eq(opened, 0, "the game's window is never opened by us")
+    eq(rawget(LootFrame, "isAutoLoot"), nil, "no field of LootFrame is written")
     W.Fire("LOOT_CLOSED")
+    eq(ns.LootWindowFrame():IsShown(), false, "and closes with the loot")
     -- the modifier turns auto loot off: the game's window as always
     IsModifiedClick = function() return true end
     W.Fire("LOOT_READY")
@@ -505,7 +508,8 @@ test("a feed line prices its item at a vendor or the auction, whichever pays mor
     v, how = ns.FeedValue(3); eq(v, 2000); eq(how, "vendor", "without a price addon: the vendor")
     -- an enchanter: gear as dust when that brings most; a green of 40 on the safe side, 85% of 1.5
     -- Vision Dust, 13% of 1.5 Lesser Nether Essence, the shard without a price
-    GetProfessions = function() return 1 end
+    -- no first profession: the game's answer starts with nil
+    GetProfessions = function() return nil, 1 end
     GetProfessionInfo = function() return "Enchanting", nil, 1, 1, 0, 0, 333 end
     S.AuctionPrice = function(id) if id == 11137 then return 30000 elseif id == 11135 then return 26000 end end
     v, how = ns.FeedValue(3); assert(math.abs(v - (0.85 * 1.5 * 30000 + 0.13 * 1.5 * 26000)) < 1e-6, v); eq(how, "disenchant")
@@ -537,10 +541,10 @@ test("a feed line names the quest, the count in the bags, better gear and a farm
     C_PlayerInfo = nil
     f = facts(1)
     eq(f.notes[1].key, "junk")
-    GulliFarmTrackCharDB = { targets = { { kind = "item", id = 2, goal = 60 } }, s = { items = { [2] = 43 } } }
+    FakeApi.FarmTrack({ targets = { { kind = "item", id = 2, goal = 60 } }, s = { items = { [2] = 43 } } })
     f = facts(2, 3)
     eq(f.notes[1].key, "goal"); assert(f.notes[1].text:find("43/60", 1, true))
-    GulliFarmTrackCharDB = nil
+    FakeApi.FarmTrack(nil)
     -- secret quest text is left alone
     issecretvalue = function(v) return type(v) == "string" and v:find("Hatchlings") ~= nil end
     eq(facts(4).notes[1].key, "questitem")
@@ -729,7 +733,7 @@ end)
 test("a format with numbered arguments is read in its own order", function()
     Fake({})
     local ns = Load()
-    local pat, order = ns.CompileFormat("%2$s : %1$s a choisi Besoin")
+    local pat, order = ns.Skin.FormatPattern("%2$s : %1$s a choisi Besoin")
     local a, b = ("[Item] : Bob a choisi Besoin"):match(pat)
     eq(a, "[Item]"); eq(b, "Bob"); eq(order[1], 2); eq(order[2], 1)
 end)
@@ -807,7 +811,15 @@ test("the Real reminder stays quiet below 60, at the cap, for low bosses and out
     kill(1); eq(#ns.RealPending(), 0, "the cap of 250 when the game names none")
     W.real.qty = 10
     W.bossLevel = 50
-    kill(1); eq(#ns.RealPending(), 0, "a boss below 55")
+    kill(1); eq(#ns.RealPending(), 0, "a boss below 52")
+    W.bossLevel = 52
+    kill(11); eq(#ns.RealPending(), 1, "a boss of 52 counts")
+    ns.RealClear()
+    local was = W.inst
+    W.inst = { "Sunken Temple", "party", 1, "Normal", 5, 0, false, 109 }
+    kill(12); eq(#ns.RealPending(), 1, "Sunken Temple drops them")
+    ns.RealClear()
+    W.inst = was
     W.bossLevel = -1
     kill(1); eq(#ns.RealPending(), 1, "a skull counts")
     ns.RealClear()
@@ -907,6 +919,60 @@ test("a boss whose loot had no Real ends its reminder; another corpse's loot doe
     eq(f:IsShown(), false, "without a boss GUID the next loot is taken as the boss's")
     W.slots, W.lootN = {}, 0
     UnitGUID, GetLootSourceInfo = nil, nil
+end)
+
+test("the Real reminder follows the list of bosses that give one, whatever their level", function()
+    realWorld({ db = { real = true }, level = 60 })
+    W.guid = {}
+    UnitGUID = function(u) return W.guid[u] end
+    local ns = Load()
+    W.inst = { "Blackrock Depths", "party", 1, "Normal", 5, 0, false, 230 }
+    W.guid.boss1 = "Creature-0-1-1-1-9018-A"   -- High Interrogator Gerstahn, level 52
+    W.bossLevel = 52
+    kill(401); eq(#ns.RealPending(), 0, "Gerstahn gives none")
+    W.guid.boss1 = "Creature-0-1-1-1-9019-B"   -- Thaurissan
+    W.bossLevel = 59
+    kill(402); eq(#ns.RealPending(), 1, "Thaurissan gives")
+    ns.RealClear()
+    W.guid.boss1 = "Creature-0-1-1-1-9027-C"   -- a boss of the arena
+    W.bossLevel = 54
+    kill(403); eq(#ns.RealPending(), 0, "the arena gives none")
+    W.inst = { "Sunken Temple", "party", 1, "Normal", 5, 0, false, 109 }
+    W.guid.boss1 = "Creature-0-1-1-1-8580-D"   -- Atal'alarion, level 50
+    W.bossLevel = 50
+    kill(404); eq(#ns.RealPending(), 1, "Atal'alarion gives one below 52")
+    ns.RealClear()
+    W.guid.boss1 = "Creature-0-1-1-1-5713-E"   -- Gasher, a troll of the balcony
+    W.bossLevel = 52
+    kill(405); eq(#ns.RealPending(), 0, "the trolls give none")
+    W.inst = { "Dire Maul", "party", 1, "Normal", 5, 0, false, 429 }
+    W.guid.boss1 = "Creature-0-1-1-1-14326-F"  -- Guard Mol'dar
+    W.bossLevel = 59
+    kill(406); eq(#ns.RealPending(), 0, "the Gordok guards give none")
+    W.guid = {}
+    W.bossLevel = 52
+    kill(407); eq(#ns.RealPending(), 1, "no boss named by the game: the level decides")
+    ns.RealClear()
+    UnitGUID = nil
+end)
+
+test("the Sunken Temple's six trolls never remind of a Real", function()
+    realWorld({ db = { real = true }, level = 60 })
+    W.inst = { "Sunken Temple", "party", 1, "Normal", 5, 0, false, 109 }
+    W.guid = { boss1 = "Creature-0-1-1-1-5713-A" }
+    UnitGUID = function(u) return W.guid[u] end
+    UnitExists = function(u) return W.guid[u] ~= nil end
+    local ns = Load()
+    kill(401)
+    eq(#ns.RealPending(), 0, "a troll of the balcony")
+    W.guid = { boss1 = "Creature-0-1-1-1-5713-A", boss2 = "Creature-0-1-1-1-5710-B" }
+    kill(402)
+    eq(#ns.RealPending(), 1, "a real boss beside it still counts")
+    ns.RealClear()
+    W.guid = {}
+    kill(403)
+    eq(#ns.RealPending(), 1, "no boss named: it reminds as before")
+    UnitGUID, UnitExists = nil, nil
 end)
 
 W.finish()

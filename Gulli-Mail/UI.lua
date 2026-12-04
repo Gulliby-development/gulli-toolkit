@@ -276,6 +276,202 @@ local function refreshRules()
     layoutTools(#list)
 end
 
+-- The plan of Gulli Craftsman's Writ ---------------------------------------------------------
+
+-- The card under the take-by-kind tiles: today's things in one click, a day at a time on the
+-- ribbon, everything, or as many days as the bags hold. It is built when a plan first shows and
+-- hidden (no height) whenever ns.WritCard gives nil: no Craftsman's Writ, no plan, nothing of it
+-- in the letters.
+local writs, writPage = nil, 1
+local WRIT_ICON = "Interface\\Icons\\INV_Scroll_03"
+local WRIT_PAD, WRIT_HEAD, WRIT_BTN, WRIT_DAY_H, WRIT_ROW, WRIT_PER = 8, 28, 30, 50, 32, 7
+local TICK = "|TInterface\\RaidFrame\\ReadyCheck-Ready:14:14|t"
+
+-- A button whose text changes takes its text's width again.
+local function refit(b, min)
+    local w = b.text and b.text.GetStringWidth and b.text:GetStringWidth()
+    if type(w) == "number" then b:SetWidth(math.max(min or 60, math.floor(w + 24))) end
+end
+
+local function writDayTip(self)
+    local day = self.day
+    if not (day and GameTooltip and GameTooltip.SetOwner) then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetText(L.WRIT_TIP_DAY:format(day.d, day.writs))
+    if day.ready then GameTooltip:AddLine(L.WRIT_TIP_READY, S.GOOD[1], S.GOOD[2], S.GOOD[3], true)
+    elseif day.units > 0 then
+        GameTooltip:AddLine(L.WRIT_TIP_MAIL:format(day.units, day.stacks), 1, 1, 1, true)
+    end
+    if day.miss > 0 then GameTooltip:AddLine(L.WRIT_TIP_NONE:format(day.miss), 0.7, 0.7, 0.7, true) end
+    if day.late then
+        GameTooltip:AddLine(L.WRIT_LATE:format(day.d, math.max(0, math.floor(day.expire))), S.BAD[1], S.BAD[2], S.BAD[3], true)
+    end
+    if day.units > 0 then GameTooltip:AddLine(L.WRIT_TIP_CLICK, 1, 0.82, 0, true) end
+    GameTooltip:Show()
+end
+
+local function writAllTip(self)
+    local card = self.card
+    if not (card and GameTooltip and GameTooltip.SetOwner) then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetText(L.WRIT_DAY:format(card.today.d, card.last))
+    GameTooltip:AddLine(L.WRIT_ROOM:format(card.stacks, card.free), 1, 1, 1, true)
+    if self.what == "fit" then GameTooltip:AddLine(L.WRIT_TIP_FIT, 1, 0.82, 0, true) end
+    GameTooltip:Show()
+end
+
+local function buildWrits(p)
+    local f = CreateFrame("Frame", nil, p)
+    S.Box(f, S.SURFACE, S.CARD_EDGE, S.R_LG)
+    S.Depth(f, S.R_LG)
+    local w = PANEL_W - 2 * S.PAD - 2 * WRIT_PAD
+    -- the head: the title, with everything (or what fits in the bags) at its right
+    f.all = S.Ghost(S.FitButton(f, L.WRIT_ALL:format(0), WRIT_HEAD, 60))
+    f.all:SetPoint("TOPRIGHT", -WRIT_PAD, -WRIT_PAD)
+    f.all:SetScript("OnClick", function(self) ns.TakeWrits(self.what or "all"); ns.Refresh() end)
+    f.all:HookScript("OnEnter", writAllTip)
+    f.all:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    f.icon = S.IconBox(f, 16, WRIT_ICON)
+    f.icon:SetPoint("LEFT", f, "TOPLEFT", WRIT_PAD, -(WRIT_PAD + WRIT_HEAD / 2))
+    f.title = S.Text(f, 12, S.GOLD_DIM, nil, "bold")
+    f.title:SetPoint("LEFT", f.icon, "RIGHT", 6, 0)
+    f.title:SetPoint("RIGHT", f.all, "LEFT", -6, 0)
+    f.title:SetJustifyH("LEFT")
+    f.title:SetWordWrap(false)
+    f.title:SetText(S.Upper(L.WRIT_TITLE))
+    f.today = S.Primary(S.Button(f, w, WRIT_BTN))
+    f.today:SetPoint("TOPLEFT", WRIT_PAD, -(WRIT_PAD + WRIT_HEAD + 4))
+    f.today:SetScript("OnClick", function(self) ns.TakeWrits(self.what or "today"); ns.Refresh() end)
+    -- the ribbon: seven days a page
+    f.ribbon = CreateFrame("Frame", nil, f)
+    f.ribbon:SetPoint("TOPLEFT", f.today, "BOTTOMLEFT", 0, -6)
+    f.ribbon:SetSize(w, WRIT_DAY_H)
+    local function arrow(text, step)
+        local b = S.Button(f.ribbon, 20, WRIT_DAY_H)
+        b:SetText(text)
+        b:SetScript("OnClick", function() writPage = writPage + step; ns.Refresh() end)
+        return b
+    end
+    f.prev, f.next = arrow("«", -1), arrow("»", 1)
+    f.prev:SetPoint("LEFT")
+    f.next:SetPoint("RIGHT")
+    f.cells = {}
+    for i = 1, WRIT_PER do
+        local b = CreateFrame("Button", nil, f.ribbon)
+        S.Box(b, S.RAISED, S.EDGE, S.R_MD)
+        b.kind = "normal"
+        b.wd = S.Text(b, 12, S.MUTED)
+        b.wd:SetPoint("TOP", 0, -3)
+        b.dn = S.Text(b, 13, nil, nil, "bold")
+        b.dn:SetPoint("TOP", 0, -17)
+        b.mark = S.Text(b, 12)
+        b.mark:SetPoint("BOTTOM", 0, 3)
+        b:SetScript("OnClick", function(self) if self.day then ns.TakeWrits(self.day.d); ns.Refresh() end end)
+        b:SetScript("OnEnter", writDayTip)
+        b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+        S.FollowEnabled(b, function(self, on) self.wd:SetAlpha(on and 1 or 0.5); self.dn:SetAlpha(on and 1 or 0.5) end)
+        f.cells[i] = b
+    end
+    -- letters that run out before their day
+    f.lateBtn = S.Ghost(S.FitButton(f, L.WRIT_LATE_TAKE, WRIT_ROW - 2, 60))
+    f.lateBtn:SetScript("OnClick", function() ns.TakeWrits("late"); ns.Refresh() end)
+    f.late = S.Text(f, 12, S.WARN)
+    f.late:SetJustifyH("LEFT")
+    f.late:SetWordWrap(true)
+    f.late:SetMaxLines(2)
+    return f
+end
+
+-- Shows the card for what ns.WritCard says, or hides it; the stats under it follow.
+local function refreshWrits()
+    local ok, card = pcall(ns.WritCard)
+    if not ok then card = nil end
+    local p = pages[1]
+    if card and not writs then
+        writs = buildWrits(p)
+        writs:SetPoint("TOPLEFT", takeRow, "BOTTOMLEFT", 0, -8)
+        writs:SetPoint("TOPRIGHT", takeRow, "BOTTOMRIGHT", 0, -8)
+    end
+    local under = card and writs or takeRow
+    stats:ClearAllPoints()
+    stats:SetPoint("TOPLEFT", under, "BOTTOMLEFT", 0, -8)
+    stats:SetPoint("TOPRIGHT", under, "BOTTOMRIGHT", 0, -8)
+    if not writs then return end
+    writs:SetShown(card ~= nil)
+    if not card then return end
+    local f, busy = writs, ns.taking ~= nil
+    local w = PANEL_W - 2 * S.PAD - 2 * WRIT_PAD
+    local h = WRIT_PAD + WRIT_HEAD + 4 + WRIT_BTN
+    local today = card.today
+    f.ribbon:SetShown(card.pinned)
+    f.all:SetShown(card.pinned)
+    f.all.card = card
+    f.late:Hide()
+    f.lateBtn:Hide()
+    if not card.pinned then
+        f.today.what = "all"
+        f.today:SetText(L.WRIT_TAKE:format(card.units))
+        f.today:SetEnabled(not busy)
+        f:SetHeight(h + WRIT_PAD)
+        return
+    end
+    f.today.what = "today"
+    f.today:SetText(today.ready and L.WRIT_TODAY_READY or L.WRIT_TODAY:format(today.units))
+    f.today:SetEnabled(not busy and today.units > 0)
+    -- everything, or the days that fit in the bags
+    local n = #card.days
+    local fits = card.fit >= n
+    f.all.what = fits and "all" or "fit"
+    f.all:SetText(fits and L.WRIT_ALL:format(card.units) or L.WRIT_FIT:format(card.fit))
+    refit(f.all)
+    f.all:SetEnabled(not busy and (fits or card.fit > 0))
+    -- the ribbon
+    local pagesN = math.max(1, math.ceil(n / WRIT_PER))
+    writPage = math.max(1, math.min(pagesN, writPage))
+    local paged = pagesN > 1
+    f.prev:SetShown(paged)
+    f.next:SetShown(paged)
+    f.prev:SetEnabled(writPage > 1)
+    f.next:SetEnabled(writPage < pagesN)
+    local left = paged and 24 or 0
+    local shown = paged and WRIT_PER or math.max(1, n)
+    local cw = math.floor((w - 2 * left - (shown - 1) * 4) / shown)
+    for i, b in ipairs(f.cells) do
+        local day = card.days[(writPage - 1) * WRIT_PER + i]
+        b.day = day
+        b:SetShown(day ~= nil and i <= shown)
+        if day then
+            b:ClearAllPoints()
+            b:SetPoint("TOPLEFT", left + (i - 1) * (cw + 4), 0)
+            b:SetSize(cw, WRIT_DAY_H)
+            b.wd:SetText(day.wd)
+            b.dn:SetText(tostring(day.dn))
+            if day.ready then b.mark:SetText(TICK)
+            elseif day.units > 0 then b.mark:SetText((day.late and "|cffff5a4a!|r " or "") .. "x" .. day.units)
+            else b.mark:SetText("|cff808080-|r") end
+            b:SetEnabled(not busy and day.units > 0)
+        end
+    end
+    h = h + 6 + WRIT_DAY_H
+    local late = card.late[1]
+    if late then
+        f.late:Show()
+        f.lateBtn:Show()
+        f.lateBtn:SetEnabled(not busy)
+        f.lateBtn:ClearAllPoints()
+        f.lateBtn:SetPoint("TOPRIGHT", -WRIT_PAD, -(h + 4))
+        f.late:ClearAllPoints()
+        f.late:SetPoint("LEFT", f, "TOPLEFT", WRIT_PAD, -(h + 4 + (WRIT_ROW - 2) / 2))
+        f.late:SetPoint("RIGHT", f.lateBtn, "LEFT", -6, 0)
+        f.late:SetText(L.WRIT_LATE:format(late.d, math.max(0, math.floor(late.expire))))
+        h = h + 4 + WRIT_ROW - 2
+    end
+    f:SetHeight(h + WRIT_PAD)
+end
+ns.RefreshWrits = refreshWrits
+-- For the tests and previews: the card's frame, once it was built.
+function ns.WritFrame() return writs end
+
 -- Refresh -------------------------------------------------------------------------------------
 
 function ns.Refresh()
@@ -301,6 +497,8 @@ function ns.Refresh()
         b:Set({ icon = info.icon, title = L["KIND_" .. b.kind:upper()], count = info.total })
         b:SetEnabled(not ns.taking and info.stacks > 0)
     end
+
+    refreshWrits()
 
     local list = ns.Letters()
     local n, keep = 0, {}

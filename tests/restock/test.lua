@@ -405,4 +405,16 @@ test("the hub's Tweaks page gets rows on the window's own saved keys", function(
     assert(seen.auto)
 end)
 
+test("GulliRestock.ListIds gives a copy of the list's item ids (audit C2)", function()
+    Fake({ bags = {} })
+    local ns = Load()
+    ns.Set(100, 20)
+    ns.char.list["best:food"] = 10
+    local ids = GulliRestock.ListIds()
+    eq(ids[100], true)
+    eq(ids["best:food"], nil, "a kind is no item id")
+    ids[100] = nil
+    eq(GulliRestock.ListIds()[100], true, "a copy")
+end)
+
 W.finish()

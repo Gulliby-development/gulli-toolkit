@@ -503,7 +503,9 @@ local function itemFor(state, id)
     local bags = count(id)
     local bank = math.max(0, count(id, true) - bags)
     local alts, who = ns.AltCount(id)
-    local mail, gather = ns.char.mail and ns.char.mail[id] or 0, ns.Gathered()[id] == true
+    -- the mailbox as read last, and what our buttons bought at the auction since: it waits there
+    local mail, gather = (ns.char.mail and ns.char.mail[id] or 0) + ns.OnWay(id, ns.char.mailSeq or 0),
+        ns.Gathered()[id] == true
     -- the simulation with empty bags: a new character owns nothing and gathers nothing
     if ns.sim and ns.sim.empty then bags, bank, alts, who, mail, gather = 0, 0, 0, nil, 0, false end
     local seen = ns.VendorPrice(id)
@@ -545,25 +547,69 @@ local function snapshotMail()
         end
     end
     ns.char.mail = out
+    ns.ClampOnWay(out)
+    ns.char.mailSeq = ns.char.waySeq or 0
 end
 ns.SnapshotMail = snapshotMail
+
+-- What our buttons bought at the auction house goes to the mailbox, not into the bags. Until it
+-- is taken it counts as had, so leaving and coming back, another run on the bar or a new plan
+-- never asks to buy it again. GulliCraftProfitCharDB.onWay: item id -> { { n, seq, at } },
+-- `seq` counts purchases (a plan or a mailbox read notes the count it saw), `at` is time().
+local ARRIVE_WAIT = 30 -- seconds a letter may take before the mailbox read counts against it
+function ns.NoteOnWay(id, n)
+    if not id or not n or n <= 0 or ns.sim then return end
+    local c = ns.char
+    if not c then return end
+    c.onWay = c.onWay or {}
+    c.waySeq = (c.waySeq or 0) + 1
+    local list = c.onWay[id] or {}
+    list[#list + 1] = { n = n, seq = c.waySeq, at = time and time() or 0 }
+    c.onWay[id] = list
+end
+-- Units of an item bought after purchase number `since` and not taken from the mail yet.
+function ns.OnWay(id, since)
+    local list = ns.char and ns.char.onWay and ns.char.onWay[id]
+    local n = 0
+    for _, e in ipairs(list or {}) do if (e.seq or 0) > (since or 0) then n = n + e.n end end
+    return n
+end
+-- The mailbox was read: what it no longer holds was taken (it is in the bags now), oldest first.
+-- A purchase of the last moments may not have arrived yet, so it is left alone.
+function ns.ClampOnWay(inbox)
+    local c = ns.char
+    if not c or not c.onWay then return end
+    local now = time and time() or 0
+    for id, list in pairs(c.onWay) do
+        local total = 0
+        for _, e in ipairs(list) do if now - (e.at or 0) >= ARRIVE_WAIT then total = total + e.n end end
+        local extra = total - (inbox[id] or 0)
+        local keep = {}
+        for _, e in ipairs(list) do
+            if extra > 0 and now - (e.at or 0) >= ARRIVE_WAIT then
+                local cut = math.min(extra, e.n)
+                e.n, extra = e.n - cut, extra - cut
+            end
+            if e.n > 0 then keep[#keep + 1] = e end
+        end
+        c.onWay[id] = #keep > 0 and keep or nil
+    end
+end
+-- What the bags hold, and what was bought for the plan at the auction since it was made.
+function ns.HaveFor(state)
+    local since = state and state.waySeq or 0
+    return function(id) return count(id) + ns.OnWay(id, since) end
+end
 
 -- Units of an item on this account's other characters, from Gulli Chores (read only), and the
 -- character with the most.
 function ns.AltCount(id)
-    local db = GulliChoresDB
-    if type(db) ~= "table" or type(db.chars) ~= "table" then return 0, nil end
-    -- this character: an empty realm name from the game means the realm Chores saved last
-    local name = UnitName("player") or ""
-    local realm = GetRealmName and GetRealmName() or ""
-    if realm == "" then realm = type(db.realm) == "string" and db.realm or "" end
-    local me, bare = name .. "-" .. realm, name .. "-"
     local n, who, most = 0, nil, 0
-    for key, c in pairs(db.chars) do
-        if key ~= me and key ~= bare and type(c) == "table" then
-            local k = (c.items and c.items[id] or 0) + (c.bank and c.bank[id] or 0)
+    for _, c in ipairs(ns.Skin.AccountChars()) do
+        if not c.me then
+            local k = (tonumber(c.items[id]) or 0) + (tonumber(c.bank[id]) or 0)
             n = n + k
-            if k > most then who, most = c.name or key, k end
+            if k > most then who, most = c.full or c.name or c.key, k end
         end
     end
     return n, who
@@ -582,7 +628,7 @@ end
 -- back. Saved by recipe for every character.
 function ns.SkipSet()
     if ns.sim then return ns.sim.skip end
-    ns.db.skip = ns.db.skip or {}
+    if type(ns.db.skip) ~= "table" then ns.db.skip = {} end
     return ns.db.skip
 end
 function ns.SetSkip(rid, on)
@@ -754,13 +800,6 @@ end
 
 -- ---------- reputation ----------
 
--- "Requires %s - %s" of the client's language as a Lua pattern that catches the faction and the standing.
-local function repPattern()
-    local f = (ITEM_REQ_REPUTATION or "Requires %s - %s"):gsub("%%%d?%$?s", "\1")
-    f = f:gsub("([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1"):gsub("\1", "(.+)")
-    return "^" .. f .. "$"
-end
-
 local function standingId(label)
     for i = 1, 8 do
         if label == _G["FACTION_STANDING_LABEL" .. i] or label == _G["FACTION_STANDING_LABEL" .. i .. "_FEMALE"] then return i end
@@ -826,11 +865,11 @@ function ns.RepMissing(item)
         if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, item) end
         return false
     end
-    local pat = repPattern()
+    local repFmt = ITEM_REQ_REPUTATION or "Requires %s - %s"
     for _, line in ipairs(data.lines) do
         local text = line.leftText
         if type(text) == "string" and not (issecretvalue and issecretvalue(text)) then
-            local fac, label = text:match(pat)
+            local fac, label = ns.Skin.FormatMatch(repFmt, text)
             if fac then
                 -- the simulated character is new: it has no reputation at all
                 if ns.sim then return true, text end
@@ -970,6 +1009,7 @@ function ns.State()
     -- no auction price addon: reagents at a guessed price, and no profit routes
     state.noPrices = not ns.HasPrices() or nil
     state.now = time and time() or nil -- how old the lots read at the auction are (ns.MarketTake)
+    state.waySeq = ns.char and ns.char.waySeq or 0 -- purchases after this one came after the plan
     local gone = ns.Data and ns.Data.gone or {}
     local sim = prof.sim
     -- a simulated character has no other profession to disenchant with
@@ -1235,7 +1275,7 @@ function ns.RunProgress()
     local skill = skillNow(v)
     local learned = learnedNow(v)
     local leg = v.leg or 1
-    if leg == 1 then return ns.Progress(v.route, v.state, count, v.made, v.marks, skill, learned) end
+    if leg == 1 then return ns.Progress(v.route, v.state, ns.HaveFor(v.state), v.made, v.marks, skill, learned) end
     if not v.legs or not v.legs[leg] then return {} end
     local all = {}
     for k = 1, leg - 1 do
@@ -1248,7 +1288,7 @@ function ns.RunProgress()
     end
     local at = #all
     for _, n in ipairs(v.route) do all[#all + 1] = n end
-    local prog = ns.Progress(all, v.state, count, v.made, v.marks, skill, learned)
+    local prog = ns.Progress(all, v.state, ns.HaveFor(v.state), v.made, v.marks, skill, learned)
     local out = {}
     for i in ipairs(v.route) do out[i] = prog[at + i] end
     return out
@@ -1319,8 +1359,24 @@ function ns.BatchStart(rid, n)
 end
 function ns.Batch()
     local b = ns.batch
-    if b and not b.cast and GetTime and GetTime() - b.at > BATCH_QUIET then ns.batch, b = nil, nil end
+    local t = GetTime and GetTime()
+    -- a cast long past its end that the game never reported (full bags: no item, no success)
+    if b and b.cast and t and t * 1000 > b.cast.to + ns.BAR_GAP * 1000 then
+        b.at, b.cast = math.max(b.at, b.cast.to / 1000), nil
+    end
+    if b and not b.cast and t and (t - b.at > BATCH_QUIET or (b.closedAt and t - b.closedAt > ns.BAR_GAP)
+        or (b.haltAt and t - b.haltAt > ns.BAR_GAP)) then ns.batch, b = nil, nil end
     return b
+end
+-- The game said its batch stopped (full bags, out of reagents, the player moved): unless the
+-- next craft starts soon, the batch ends, and the craft button wakes up again.
+function ns.BatchHalted()
+    local b = ns.batch
+    if not b then return end
+    b.haltAt = GetTime and GetTime() or 0
+    if C_Timer and C_Timer.After then
+        C_Timer.After(ns.BAR_GAP + 0.2, function() if ns.Refresh then ns.Refresh() end end)
+    end
 end
 -- A cast started or stopped: `event` UNIT_SPELLCAST_START, _INTERRUPTED or _FAILED.
 function ns.OnBatchCast(event, spell)
@@ -1331,6 +1387,7 @@ function ns.OnBatchCast(event, spell)
         local from, to
         if UnitCastingInfo then from, to = select(4, UnitCastingInfo("player")) end
         b.cast = (from and to and to > from) and { from = from, to = to } or nil
+        b.closedAt, b.haltAt, b.started = nil, nil, true
     else
         ns.batch = nil
     end
@@ -1362,6 +1419,7 @@ function ns.BuyReset(node, p)
     local b = ns.buy
     cancelQuote()
     b.queue, b.byHand = ns.BuyQueue(node, p)
+    if ns.BuyMode then for _, line in ipairs(b.queue) do ns.BuyMode(line) end end
     b.sig, b.plan = node and node.sig, ns.view.plan
     b.i, b.quote, b.err, b.spent, b.bought, b.token = 1, nil, nil, 0, 0, nil
     b.phase = #b.queue > 0 and "idle" or "done"
@@ -1387,21 +1445,33 @@ local function nextLine()
     b.phase = ns.BuyLine() and "idle" or "done"
 end
 
--- Not sold as a commodity (gear, a pattern): bought as an auction of its own.
-local function notCommodity(id)
+-- "c" a commodity, "i" sold one auction at a time (gear, a pattern), nil while the client does
+-- not know: WoW Forever often answers Unknown for gear, so weapons, armour and recipes count as
+-- items by their class, and anything else is tried as a commodity first.
+local ITEM_CLASSES = { [2] = true, [4] = true, [9] = true }
+local function modeOf(line)
+    if line.mode then return line.mode end
+    if line.pattern then line.mode = "i"; return "i" end
     local a = AH()
-    if not a or not a.GetItemCommodityStatus then return false end
-    local ok, status = pcall(a.GetItemCommodityStatus, id)
-    return ok and status == 1
+    if a and a.GetItemCommodityStatus then
+        local ok, status = pcall(a.GetItemCommodityStatus, line.id)
+        if ok and status == 1 then line.mode = "i" elseif ok and status == 2 then line.mode = "c" end
+    end
+    if not line.mode and C_Item and C_Item.GetItemInfoInstant then
+        local ok, _, _, _, _, _, class = pcall(C_Item.GetItemInfoInstant, line.id)
+        if ok and ITEM_CLASSES[class] then line.mode = "i" end
+    end
+    return line.mode
 end
+ns.BuyMode = modeOf
 local function canBuyItems()
     local a = AH()
     return a and a.MakeItemKey and a.SendSearchQuery and a.GetNumItemSearchResults and a.GetItemSearchResultInfo
         and a.PlaceBid and true or false
 end
 
--- The cheapest auction of the line's item that has a buyout and is not the player's own: one
--- that holds no more than the line needs first, by its whole price.
+-- The cheapest auction of the line's item that has a buyout, is not the player's own and was
+-- not bought or lost before. A result of an item search is the price of one, and PlaceBid buys one.
 function ns.ItemQuote(line)
     local a = AH()
     if not line or not line.key or not canBuyItems() then return nil end
@@ -1409,55 +1479,25 @@ function ns.ItemQuote(line)
     local ok, num = pcall(a.GetNumItemSearchResults, line.key)
     for i = 1, ok and tonumber(num) or 0 do
         local okr, r = pcall(a.GetItemSearchResultInfo, line.key, i)
-        if okr and type(r) == "table" and r.auctionID and (r.buyoutAmount or 0) > 0 and not r.containsOwnerItem then
-            local qty = math.max(1, r.quantity or 1)
-            local fits = qty <= line.n
-            local better = not best or (fits and not best.fits)
-                or (fits == best.fits and r.buyoutAmount < best.total)
-            if better then
-                best = { auction = r.auctionID, total = r.buyoutAmount, qty = qty, unit = r.buyoutAmount / qty, fits = fits }
+        if okr and type(r) == "table" and r.auctionID and (r.buyoutAmount or 0) > 0 and not r.containsOwnerItem
+            and not (line.gone and line.gone[r.auctionID]) then
+            if not best or r.buyoutAmount < best.total then
+                best = { auction = r.auctionID, total = r.buyoutAmount, qty = 1, unit = r.buyoutAmount }
             end
         end
     end
     return best
 end
 
--- The answer to the search of the line's item: its price is known now, or nobody sells it.
-local function itemAnswer(final)
-    local b, line = ns.buy, ns.BuyLine()
-    if b.phase ~= "quote" or not line or not line.item then return end
-    local q = ns.ItemQuote(line)
-    if q then b.phase, b.quote = "ready", q
-    elseif final then b.phase, b.err = "idle", "BUY_ERR_SOLD" end
+local function fullResults(line)
+    local a = AH()
+    if not (a and a.HasFullItemSearchResults) then return true end
+    local ok, full = pcall(a.HasFullItemSearchResults, line.key)
+    return not ok or full
 end
 
-local function ask()
-    local b, line = ns.buy, ns.BuyLine()
-    if not line then b.phase = "done"; return end
-    if (line.pattern or notCommodity(line.id)) and canBuyItems() then
-        local a = AH()
-        local okk, key = pcall(a.MakeItemKey, line.id)
-        line.item, line.key = true, okk and key or nil
-        b.phase, b.quote, b.err = "quote", nil, nil
-        local sort = { { sortOrder = 0, reverseSort = false } }
-        if not line.key or not pcall(a.SendSearchQuery, line.key, sort, true) then
-            b.phase, b.err = "idle", "BUY_ERR_START"
-            return
-        end
-        itemAnswer(false) -- the client may have the auctions already
-    elseif line.pattern or notCommodity(line.id) then
-        line.hand = true
-        b.byHand = b.byHand + 1
-        nextLine()
-        b.err = "BUY_ERR_HAND"
-        return
-    else
-        b.phase, b.quote, b.err = "quote", nil, nil
-        local ok = pcall(AH().StartCommoditiesPurchase, line.id, line.n)
-        if not ok then b.phase, b.err = "idle", "BUY_ERR_START"; return end
-    end
-    if b.phase ~= "quote" then return end
-    local token = {}
+local function wait()
+    local b, token = ns.buy, {}
     b.token = token
     C_Timer.After(QUOTE_WAIT, function()
         if b.token == token and b.phase == "quote" then
@@ -1465,6 +1505,58 @@ local function ask()
             if ns.Refresh then ns.Refresh() end
         end
     end)
+end
+
+-- The answer to the search of the line's item: its price is known now, or nobody sells it.
+local function itemAnswer(final)
+    local b, line = ns.buy, ns.BuyLine()
+    if b.phase ~= "quote" or not line or line.mode ~= "i" then return end
+    local q = ns.ItemQuote(line)
+    if q then b.phase, b.quote, b.err = "ready", q, nil
+    elseif final and fullResults(line) then b.phase, b.err = "idle", "BUY_ERR_SOLD" end
+end
+
+-- An item line: the next auction from the results the client holds, else a new search. A search
+-- is no purchase, so it may run from an event too.
+local function askItem(line)
+    local b = ns.buy
+    line.mode = "i"
+    if not canBuyItems() then
+        line.hand = true
+        b.byHand = b.byHand + 1
+        nextLine()
+        b.err = "BUY_ERR_HAND"
+        return
+    end
+    if not line.key then
+        local ok, key = pcall(AH().MakeItemKey, line.id)
+        line.key = ok and key or nil
+    end
+    local q = line.searched and ns.ItemQuote(line)
+    if q then b.phase, b.quote, b.err = "ready", q, nil; return end
+    b.phase, b.quote, b.err = "quote", nil, nil
+    line.searched = true
+    if not line.key or not pcall(AH().SendSearchQuery, line.key, { { sortOrder = 0, reverseSort = false } }, true) then
+        b.phase, b.err = "idle", "BUY_ERR_START"
+        return
+    end
+    itemAnswer() -- the client may have the auctions already
+    if b.phase == "quote" then wait() end
+end
+
+local function ask()
+    local b, line = ns.buy, ns.BuyLine()
+    if not line then b.phase = "done"; return end
+    local mode = modeOf(line)
+    if mode == "i" then return askItem(line) end
+    line.guess = mode == nil
+    b.phase, b.quote, b.err = "quote", nil, nil
+    if not pcall(AH().StartCommoditiesPurchase, line.id, line.n) then
+        if line.guess then return askItem(line) end
+        b.phase, b.err = "idle", "BUY_ERR_START"
+        return
+    end
+    wait()
 end
 
 -- The stop's button at the auction house: one step a click.
@@ -1476,7 +1568,7 @@ function ns.BuyClick()
         local line = ns.BuyLine()
         b.phase = "buying"
         local ok
-        if line.item then ok = pcall(AH().PlaceBid, b.quote.auction, b.quote.total)
+        if line.mode == "i" then ok = pcall(AH().PlaceBid, b.quote.auction, b.quote.total)
         else ok = pcall(AH().ConfirmCommoditiesPurchase, line.id, line.n) end
         if not ok then b.phase, b.err = "idle", "BUY_ERR_BUY" end
     end
@@ -1499,30 +1591,40 @@ function ns.OnBuy(event, a1, a2)
     if event == "COMMODITY_PRICE_UPDATED" then
         if b.phase == "quote" then b.phase, b.quote = "ready", { unit = a1 or 0, total = a2 or 0 } end
     elseif event == "COMMODITY_PRICE_UNAVAILABLE" then
-        if b.phase == "quote" then b.phase, b.err = "idle", "BUY_ERR_SOLD" end
+        local line = ns.BuyLine()
+        if b.phase == "quote" and line and line.mode ~= "i" then
+            -- not known as a commodity: it is sold one auction at a time, search it as such
+            if line.guess then line.guess = nil; askItem(line)
+            else b.phase, b.err = "idle", "BUY_ERR_SOLD" end
+        end
     elseif event == "COMMODITY_PURCHASE_SUCCEEDED" then
         if b.phase == "buying" then
             local line = ns.BuyLine()
             b.spent = b.spent + (b.quote and b.quote.total or (line.unit or 0) * line.n)
             b.bought = b.bought + 1
-            if ns.SimShopOn() then ns.SimNoteBought(line.id, line.n) end
+            if ns.SimShopOn() then ns.SimNoteBought(line.id, line.n) else ns.NoteOnWay(line.id, line.n) end
             line.done = true
             nextLine()
             ns.AutoPin()
         end
     elseif event == "COMMODITY_PURCHASE_FAILED" then
         if b.phase == "buying" then b.phase, b.err = "idle", "BUY_ERR_BUY" end
-    elseif event == "ITEM_SEARCH_RESULTS_UPDATED" then
+    elseif event == "ITEM_SEARCH_RESULTS_UPDATED" or event == "ITEM_SEARCH_RESULTS_ADDED" then
         itemAnswer(true)
     elseif event == "AUCTION_HOUSE_PURCHASE_COMPLETED" then
         local line = ns.BuyLine()
-        if b.phase == "buying" and line and line.item and b.quote and a1 == b.quote.auction then
+        if b.phase == "buying" and line and line.mode == "i" and b.quote and a1 == b.quote.auction then
             b.spent = b.spent + b.quote.total
-            if ns.SimShopOn() then ns.SimNoteBought(line.id, math.min(line.n, b.quote.qty)) end
-            line.n = line.n - b.quote.qty
+            if ns.SimShopOn() then ns.SimNoteBought(line.id, 1) else ns.NoteOnWay(line.id, 1) end
+            line.gone = line.gone or {}
+            line.gone[a1] = true
+            line.n = line.n - 1
             if line.n > 0 then
-                -- an auction held fewer than the line needs: the next click searches again
-                b.phase, b.quote = "idle", nil
+                -- the next unit: the next auction of the same results, else the item searched again
+                -- at once (the auction just bought is gone from a grouped row), so each click buys one
+                local q = ns.ItemQuote(line)
+                if q then b.phase, b.quote = "ready", q
+                else line.searched = nil; askItem(line) end
             else
                 b.bought = b.bought + 1
                 line.done = true
@@ -1533,7 +1635,11 @@ function ns.OnBuy(event, a1, a2)
     elseif event == "AUCTION_HOUSE_SHOW_ERROR" then
         -- the auction is gone or the game refused the bid
         local line = ns.BuyLine()
-        if b.phase == "buying" and line and line.item then b.phase, b.quote, b.err = "idle", nil, "BUY_ERR_BUY" end
+        if b.phase == "buying" and line and line.mode == "i" and b.quote then
+            line.gone = line.gone or {}
+            line.gone[b.quote.auction] = true
+            b.phase, b.quote, b.err = "idle", nil, "BUY_ERR_BUY"
+        end
     end
     if ns.Refresh then ns.Refresh() end
 end
@@ -1805,35 +1911,37 @@ ns.PLACE_CLOSED = {
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
-f:SetScript("OnEvent", function(self, event, a1, a2, a3)
+ns.events = f -- the skin guards its start (S.GuardStart)
+local function onEvent(self, event, a1, a2, a3)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliCraftProfitDB = GulliCraftProfitDB or {}
+        if type(GulliCraftProfitDB) ~= "table" then GulliCraftProfitDB = {} end
         ns.db = GulliCraftProfitDB
         -- the craft bar became smaller and starts in the middle: a place saved for the big one goes
         if ns.db.barV ~= 2 then ns.db.barV = 2; ns.db.barPoint = nil end
-        ns.db.prefs = ns.db.prefs or {}
-        ns.db.vendor = ns.db.vendor or {}
-        ns.db.trainer = ns.db.trainer or {}
-        ns.db.trainerReq = ns.db.trainerReq or {}
-        ns.db.tools = ns.db.tools or {}
-        ns.db.gather = ns.db.gather or {}
-        ns.db.skip = ns.db.skip or {}
-        ns.db.lots = ns.db.lots or {}
-        ns.db.pins = ns.db.pins or {}
-        GulliCraftProfitCharDB = GulliCraftProfitCharDB or {}
+        if type(ns.db.prefs) ~= "table" then ns.db.prefs = {} end
+        if type(ns.db.vendor) ~= "table" then ns.db.vendor = {} end
+        if type(ns.db.trainer) ~= "table" then ns.db.trainer = {} end
+        if type(ns.db.trainerReq) ~= "table" then ns.db.trainerReq = {} end
+        if type(ns.db.tools) ~= "table" then ns.db.tools = {} end
+        if type(ns.db.gather) ~= "table" then ns.db.gather = {} end
+        if type(ns.db.skip) ~= "table" then ns.db.skip = {} end
+        if type(ns.db.lots) ~= "table" then ns.db.lots = {} end
+        if type(ns.db.pins) ~= "table" then ns.db.pins = {} end
+        if type(GulliCraftProfitCharDB) ~= "table" then GulliCraftProfitCharDB = {} end
         ns.char = GulliCraftProfitCharDB
-        ns.char.profs = ns.char.profs or {}
-        ns.char.log = ns.char.log or {}
-        ns.char.vendor = ns.char.vendor or {}
+        if type(ns.char.profs) ~= "table" then ns.char.profs = {} end
+        if type(ns.char.log) ~= "table" then ns.char.log = {} end
+        if type(ns.char.vendor) ~= "table" then ns.char.vendor = {} end
         for name, p in pairs(ns.char.profs) do if empty(p) then ns.char.profs[name] = nil end end
         ns.Listen(self, { "TRADE_SKILL_SHOW", "TRADE_SKILL_CLOSE", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_UPDATE",
-                          "MERCHANT_SHOW", "TRAINER_SHOW", "BAG_UPDATE_DELAYED", "MAIL_INBOX_UPDATE",
+                          "MERCHANT_SHOW", "TRAINER_SHOW", "MAIL_INBOX_UPDATE",
                           "AUCTION_HOUSE_SHOW", "COMMODITY_SEARCH_RESULTS_UPDATED",
                           "AUCTION_ITEM_LIST_UPDATE", "BANKFRAME_OPENED",
                           "MAIL_SHOW", "COMMODITY_PRICE_UPDATED", "COMMODITY_PRICE_UNAVAILABLE",
                           "COMMODITY_PURCHASE_SUCCEEDED", "COMMODITY_PURCHASE_FAILED", "GET_ITEM_INFO_RECEIVED",
-                          "ITEM_SEARCH_RESULTS_UPDATED", "AUCTION_HOUSE_PURCHASE_COMPLETED", "AUCTION_HOUSE_SHOW_ERROR",
+                          "ITEM_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_ADDED", "AUCTION_HOUSE_PURCHASE_COMPLETED",
+                          "AUCTION_HOUSE_SHOW_ERROR",
                           "UPDATE_FACTION", "PLAYER_ENTERING_WORLD", "UPDATE_TRADESKILL_CAST_STOPPED" })
         if self.RegisterUnitEvent then
             pcall(self.RegisterUnitEvent, self, "UNIT_SPELLCAST_SUCCEEDED", "player")
@@ -1845,6 +1953,10 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3)
         if ns.Skin and ns.Skin.ClosesWith then
             for place, fn in pairs(ns.PLACE_CLOSED) do ns.Skin.ClosesWith(place, fn) end
         end
+        -- bag changes come through the skin, after its one reading of the bags
+        if ns.Skin and ns.Skin.OnBags then
+            ns.Skin.OnBags("CraftProfit", function() onEvent(self, "BAG_UPDATE_DELAYED") end)
+        end
         local api = auctionator()
         if api and api.RegisterForDBUpdate then
             pcall(api.RegisterForDBUpdate, CALLER, function() ns.Rebuild(false, "event") end)
@@ -1853,7 +1965,12 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3)
     end
     if next(ns.nameWaiting) then ns.CheckNames() end
     if event == "GET_ITEM_INFO_RECEIVED" then return end
-    if event == "UPDATE_TRADESKILL_CAST_STOPPED" then ns.OnBarEvent(event); return end
+    if event == "UPDATE_TRADESKILL_CAST_STOPPED" then
+        ns.OnBarEvent(event)
+        ns.BatchHalted()
+        if ns.Refresh then ns.Refresh() end
+        return
+    end
     if event == "UNIT_SPELLCAST_SUCCEEDED" then
         if a1 == "player" then ns.OnBarEvent(event, a2, a3) end
         if a1 == "player" and ns.OnCast(a3) and ns.Refresh then ns.Refresh() end
@@ -1875,8 +1992,13 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3)
     if event == "TRAINER_SHOW" then learnTrainer(); return end
     if event == "TRADE_SKILL_CLOSE" then
         ns.profOpen, ns.pendingRecipe, ns.helperOpen = false, nil, nil
-        -- a batch with no cast running stops with the window; a cast that runs goes on and tells
-        if ns.batch and not ns.batch.cast then ns.batch = nil end
+        -- the window closed between two crafts: the next one may still start (the game goes on
+        -- with its batch, or closed the window at the last craft), so the batch waits a moment
+        -- for it before it ends; a cast that runs goes on and tells
+        local b = ns.batch
+        if b and not b.cast then
+            if b.started then b.closedAt = GetTime and GetTime() or 0 else ns.batch = nil end
+        end
         if ns.Refresh then ns.Refresh() end
         return
     end
@@ -1884,7 +2006,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3)
     if event == "MAIL_INBOX_UPDATE" then snapshotMail(); return end
     if event == "AUCTION_HOUSE_SHOW" then ns.atAH = true; ns.Arrive("ah"); return end
     if event:sub(1, 10) == "COMMODITY_" and event ~= "COMMODITY_SEARCH_RESULTS_UPDATED" then ns.OnBuy(event, a1, a2); return end
-    if event == "ITEM_SEARCH_RESULTS_UPDATED" or event == "AUCTION_HOUSE_PURCHASE_COMPLETED"
+    if event == "ITEM_SEARCH_RESULTS_UPDATED" or event == "ITEM_SEARCH_RESULTS_ADDED" or event == "AUCTION_HOUSE_PURCHASE_COMPLETED"
         or event == "AUCTION_HOUSE_SHOW_ERROR" then ns.OnBuy(event, a1, a2); return end
     if event == "COMMODITY_SEARCH_RESULTS_UPDATED" or event == "AUCTION_ITEM_LIST_UPDATE" then ns.OnLots(); return end
     -- the run's progress follows the bags at once; the plan itself only goes stale
@@ -1905,4 +2027,40 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3)
         end
         ns.Rebuild(false, "event")
     end)
-end)
+end
+f:SetScript("OnEvent", onEvent)
+
+-- For other addons (Chores' cooldowns, Tooltip's reagent line): what this character's professions
+-- are and which recipes it learned, as copies, read only. A new field is optional for readers;
+-- a breaking change raises `api`.
+GulliCraftProfit = {
+    api = 1,
+    -- { { name, icon, skill, cap } } of the professions saved for this character
+    Professions = function()
+        local out = {}
+        local profs = ns.char and type(ns.char.profs) == "table" and ns.char.profs or {}
+        for name, p in pairs(profs) do
+            if type(p) == "table" and p.skill then
+                out[#out + 1] = { name = name, icon = p.icon, skill = p.skill, cap = p.cap or 0 }
+            end
+        end
+        table.sort(out, function(a, b) return a.name < b.name end)
+        return out
+    end,
+    -- recipe id -> { name, prof, icon, reagents = { item id -> count }, cd, ready } of the learned ones
+    Learned = function()
+        local out = {}
+        local profs = ns.char and type(ns.char.profs) == "table" and ns.char.profs or {}
+        for prof, p in pairs(profs) do
+            for rid, r in pairs(type(p) == "table" and type(p.recipes) == "table" and p.recipes or {}) do
+                if type(rid) == "number" and type(r) == "table" and r.learned then
+                    local reagents = {}
+                    for id, n in pairs(type(r.r) == "table" and r.r or {}) do reagents[id] = n end
+                    out[rid] = { name = r.name, prof = prof, icon = p.icon, reagents = reagents,
+                                 cd = tonumber(r.cd), ready = tonumber(r.cdReady) }
+                end
+            end
+        end
+        return out
+    end,
+}

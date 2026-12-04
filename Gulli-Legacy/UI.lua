@@ -684,7 +684,7 @@ function ns.Refresh()
         for i, k in ipairs(ns.SORTS) do if k == (ns.db.sort or "progress") then sortTabs:Select(i, true) end end
         chalList:SetData(challenges())
     else
-        for _, x in ipairs(switchRows) do x.row:SetChecked(x.get()) end
+        for _, g in ipairs(switchRows) do g:Refresh() end
     end
     footer:SetStatus(not ready and L.LOADING or hidden > 0 and L.HIDDEN:format(hidden) or "")
 end
@@ -789,19 +789,11 @@ local function build()
     local alpha = S.Stepper(p4, function() return ns.db.alpha end, function(v) ns.SetPref("alpha", v) end,
         10, 20, 100, function(v) return v .. "%" end)
     screen[#screen + 1] = { L.OPT_ALPHA, L.OPT_ALPHA_D, control = alpha, icon = ns.OPT_ICON.alpha }
-    -- Two columns: what the plan suggests on the left, the screen on the right.
-    local c1, h1 = S.SettingsCard(p4, L.SUGGEST, suggest)
+    local c1, h1, g1 = S.CompactCard(p4, S.WIDE_W - 2 * S.PAD, { { L.SUGGEST, suggest }, { L.ON_SCREEN, screen } }, 2)
     c1:SetPoint("TOPLEFT")
-    c1:SetPoint("TOPRIGHT", p4, "TOP", -S.GAP / 2, 0)
+    c1:SetPoint("TOPRIGHT")
     c1:SetHeight(h1)
-    local c2, h2 = S.SettingsCard(p4, L.ON_SCREEN, screen)
-    c2:SetPoint("TOPLEFT", p4, "TOP", S.GAP / 2, 0)
-    c2:SetPoint("TOPRIGHT")
-    c2:SetHeight(h2)
-    for i, row in ipairs(c1.rows) do switchRows[#switchRows + 1] = { row = row, get = suggest[i][3] } end
-    for i, row in ipairs(c2.rows) do
-        if screen[i][3] then switchRows[#switchRows + 1] = { row = row, get = screen[i][3] } end
-    end
+    switchRows[1] = g1
 
     -- The detail page: not a tab, the last page; a step or a challenge opens it.
     detail = buildDetail(page(body))
@@ -1005,16 +997,14 @@ local function buildCompact()
         end
         return out
     end
-    local sst = S.Stack(set.inner, 8)
-    local switches = {}
-    for _, g in ipairs({ { L.SUGGEST, rows({ { "dungeon", L.OPT_DUNGEON }, { "raid", L.OPT_RAID }, { "pvp", L.OPT_PVP },
-                                             { "alts", L.OPT_ALTS }, { "newClass", L.OPT_NEW } }) },
-                         { L.ON_SCREEN, rows({ { "beside", L.OPT_BESIDE }, { "announce", L.OPT_ANNOUNCE } }) } }) do
-        local card, h = S.SettingsCard(set.inner, g[1], g[2])
-        sst:Add(card, h)
-        for i, row in ipairs(card.rows) do switches[#switches + 1] = { row = row, get = g[2][i][3] } end
-    end
-    set:SetContent(sst:Height())
+    local scard, sh, sgrid = S.CompactCard(set.inner, ns.COMPACT_W - 2 * S.PAD, {
+        { L.SUGGEST, rows({ { "dungeon", L.OPT_DUNGEON }, { "raid", L.OPT_RAID }, { "pvp", L.OPT_PVP },
+                            { "alts", L.OPT_ALTS }, { "newClass", L.OPT_NEW } }) },
+        { L.ON_SCREEN, rows({ { "beside", L.OPT_BESIDE }, { "announce", L.OPT_ANNOUNCE } }) } }, 1)
+    scard:SetPoint("TOPLEFT")
+    scard:SetPoint("TOPRIGHT")
+    scard:SetHeight(sh)
+    set:SetContent(sh)
 
     function w.ShowSettings(on)
         set:SetShown(on)
@@ -1024,7 +1014,7 @@ local function buildCompact()
     end
 
     function w.Fill(steps, p, hidden)
-        for _, x in ipairs(switches) do x.row:SetChecked(x.get()) end
+        sgrid:Refresh()
         local nextR, later = nil, {}
         for _, r in ipairs(ns.Rewards(p.earned)) do
             if not r.got then

@@ -42,11 +42,9 @@ local db
 
 function ns.DB()
     if not db then
-        GulliGroupBuffsCharDB = GulliGroupBuffsCharDB or {}
+        if type(GulliGroupBuffsCharDB) ~= "table" then GulliGroupBuffsCharDB = {} end
         db = GulliGroupBuffsCharDB
-        for k, v in pairs(ns.DEFAULTS) do
-            if db[k] == nil then db[k] = v end
-        end
+        ns.Skin.Fill(db, ns.DEFAULTS)
         -- Frames on the screen start hidden: older saves hide the bar once and keep their
         -- choice for the hub's switch. The hub's Unlock mode places it, so no lock of its own.
         if not db.hudHidden then
@@ -59,9 +57,9 @@ function ns.DB()
             db.whoTarget = true
             if db.who == "group" then db.who = "target" end
         end
-        db.watch = db.watch or {}
-        db.bless = db.bless or {}
-        db.size = db.size or {}
+        if type(db.watch) ~= "table" then db.watch = {} end
+        if type(db.bless) ~= "table" then db.bless = {} end
+        if type(db.size) ~= "table" then db.size = {} end
         for _, k in ipairs(ns.SIZES) do db.size[k] = db.size[k] or {} end
     end
     return db
@@ -120,10 +118,7 @@ ns.BestKnown = bestKnown
 
 -- Usable now, or only short of mana (worth waiting for). False without the reagent.
 -- A game answer, or nil when it is a secret value (the game hides it in some places).
-local function val(v)
-    if issecretvalue and issecretvalue(v) then return nil end
-    return v
-end
+local val = ns.Game.Plain
 
 -- Calls a game function; nil when it fails or answers with a secret value.
 local function ask(fn, ...)
@@ -154,9 +149,7 @@ end
 
 local function now() return GetTime and GetTime() or 0 end
 
-local function secret(v)
-    return issecretvalue and issecretvalue(v) or false
-end
+local secret = ns.Game.Secret
 
 -- The unit's buffs as name -> seconds left (math.huge: no end), and how many of them the
 -- game hides (secret values). One hidden aura must not hide the rest.
@@ -1013,6 +1006,8 @@ end
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliGroupBuffsCharDB", keys = ns.DEFAULTS, also = { "key", "size", "watch", "bless" } } } end,
         key = "GroupBuffs",
         desc = ns.L.DESC,
         icon = "Interface\\AddOns\\Gulli-GroupBuffs\\icon",

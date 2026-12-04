@@ -1,0 +1,4 @@
+Use your image generation tool to create exactly one image, landscape, 1536x1024, then copy the resulting PNG into the current directory as ribbon-1.png. Do not create or modify any other file. Do not draw it with code; use the image generation tool. Make one attempt only.
+
+Image prompt:
+Top-down flat scan of a piece of old ivory-white silk grosgrain ribbon fabric filling the whole frame edge to edge, no background, no perspective, no folds. Fine horizontal woven ribs clearly visible, a soft silky sheen, slight age: faint uneven wear, a few tiny loose threads, subtle variation in tone. Neutral pale ivory colour with almost no saturation so it can be tinted later. Even soft lighting, no strong shadows, no vignette, no pattern, no embroidery, no text, no letters, no watermark. Painterly but detailed, classic fantasy RPG interface art style.

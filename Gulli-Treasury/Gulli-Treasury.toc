@@ -1,0 +1,28 @@
+## Interface: 16001
+## Title: |cff9ad0ffGulli|r-Treasury
+## Notes: A catalog of what the game gives outside the dungeons: every profession recipe by slot with where it comes from, what each reputation gives at each standing, and a wish list. /gtr
+## Notes-ruRU: Каталог того, что игра даёт вне подземелий: все рецепты профессий по слотам с источником, награды каждой репутации по уровням и список желаний. /gtr
+## Notes-deDE: Ein Katalog für alles außerhalb der Dungeons: jedes Berufsrezept nach Platz mit seiner Quelle, die Belohnungen jedes Rufs nach Stufe und eine Wunschliste. /gtr
+## Notes-esES: Un catálogo de lo que el juego da fuera de las mazmorras: cada receta de profesión por ranura y su fuente, lo que da cada reputación en cada nivel y una lista de deseos. /gtr
+## Notes-esMX: Un catálogo de lo que el juego da fuera de las mazmorras: cada receta de profesión por ranura y su fuente, lo que da cada reputación en cada nivel y una lista de deseos. /gtr
+## Notes-frFR: Un catalogue de ce que le jeu donne hors des donjons : chaque recette de métier par emplacement avec sa source, ce que donne chaque réputation à chaque rang et une liste de souhaits. /gtr
+## Notes-ptBR: Um catálogo do que o jogo dá fora das masmorras: cada receita de profissão por espaço com a fonte, o que cada reputação dá em cada posição e uma lista de desejos. /gtr
+## Notes-zhCN: 地下城之外的收藏目录：按部位列出每个专业配方及其来源，每个声望在各等级提供的奖励，以及心愿单。 /gtr
+## Notes-zhTW: 地下城之外的收藏目录：按部位列出每个专业配方及其来源，每个声望在各等级提供的奖励，以及心愿单。 /gtr
+## Author: Gulliby
+## Version: 1.9.2
+## IconTexture: Interface\AddOns\Gulli-Treasury\icon
+## OptionalDeps: Gulli-Toolkit, Gulli-VendorFlip, Auctionator, auxForever, NaowhForever, TradeSkillMaster, Hammerprice
+## X-Gulli-Module: Treasury
+## SavedVariables: GulliTreasuryDB
+## SavedVariablesPerCharacter: GulliTreasuryCharDB
+## AddonCompartmentFunc: GulliTreasury_Toggle
+## Category: Gulli
+## X-License: GPL-3.0
+
+Game.lua
+Locales.lua
+Data.lua
+Core.lua
+Skin.lua
+UI.lua

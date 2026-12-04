@@ -99,7 +99,7 @@ local function plain(s)
     return s
 end
 local function ulen(s) local _, n = s:gsub("[^\128-\191]", ""); return n end
-local EM = { body = 0.53, bold = 0.55, title = 0.6 }
+local EM = { body = 0.53, bold = 0.55, title = 0.6, display = 0.6, heavy = 0.62 }
 local function textWidth(s, size, face)
     local w, em = 0, EM[face or "body"] or 0.5
     for line in (plain(s) .. "\n"):gmatch("(.-)\n") do
@@ -301,7 +301,8 @@ function Region:GetChecked() return self.__checked end
 
 function Region:SetTexture(path)
     self.__tex = path
-    if type(path) == "number" then self.__tex = "file" .. path end
+    -- a file id: the fake client has no such file, so a caller falls back to a path
+    if type(path) == "number" then self.__tex = "file" .. path; return false end
 end
 function Region:SetAtlas(a) self.__tex = "atlas:" .. tostring(a) end
 function Region:GetTexture() return self.__tex end
@@ -330,9 +331,18 @@ local function faceOf(file)
     file = tostring(file or "")
     if file:find("FiraSans%-Bold") then return "bold" end
     if file:find("FiraSans") then return "body" end
+    -- Dungeon Journal's display font (Alegreya SC)
+    if file:find("AlegreyaSC%-ExtraBold") then return "heavy" end
+    if file:find("AlegreyaSC") then return "display" end
     return "title"
 end
+-- The game refuses any flag but these (a face name such as "bold" in the flags place raised).
+local FONT_FLAGS = { OUTLINE = true, THICKOUTLINE = true, MONOCHROME = true, FILTER = true,
+                     FIXEDHEIGHT = true, NEVERCULL = true, SLUG = true }
 function Region:SetFont(file, size, flags)
+    for f in tostring(flags or ""):gmatch("[^,%s]+") do
+        if not FONT_FLAGS[f] then error("bad argument #3 to 'SetFont' (flag " .. f .. ")", 2) end
+    end
     self.__fontSize, self.__flags, self.__face = size, flags, faceOf(file)
     changed()
     return true
@@ -475,6 +485,10 @@ local function richText(s)
                 local pic, mark = picture(path), plainMark(path)
                 if coin then
                     out[#out + 1] = '<span class="ti" style="background:' .. coin .. ';border-radius:50%"></span>'
+                elseif path and path:find("Media\\Round$") and body:find("^[^:]+:5:5:") then
+                    -- the skin's dot between the parts of a line (S.DOT)
+                    out[#out + 1] = '<span style="display:inline-block;width:4px;height:4px;border-radius:50%;'
+                        .. 'background:#9c8f7c;vertical-align:middle"></span>'
                 elseif blank then
                     out[#out + 1] = '<span class="ti" style="background:none;border-color:transparent"></span>'
                 elseif pic then
@@ -549,8 +563,19 @@ function picture(path)
     if track and exists(CACHE .. "tracking/" .. track .. ".png") then return CACHE .. "tracking/" .. track .. ".png" end
     local mark = path:match("interface\\gossipframe\\([%w_]+)")
     if mark and exists(CACHE .. "gossip/" .. mark .. ".png") then return CACHE .. "gossip/" .. mark .. ".png" end
+    local tf = path:match("interface\\targetingframe\\([%w_%-]+)")
+    if tf and exists(CACHE .. "target/" .. tf .. ".png") then return CACHE .. "target/" .. tf .. ".png" end
     local addon = path:match("interface\\addons\\([%w%-]+)\\icon")
     if addon and exists(CACHE .. "addons/" .. addon .. ".png") then return CACHE .. "addons/" .. addon .. ".png" end
+    -- the journal's dungeon pictures and an addon's own art (Art/, Banners/), cut by the
+    -- texture's own coordinates
+    local ej = path:match("interface\\encounterjournal\\ui%-ej%-dungeonbutton%-([%w_]+)")
+    if ej and exists(CACHE .. "ej/" .. ej .. ".png") then return CACHE .. "ej/" .. ej .. ".png", true end
+    local own, dir, name = path:match("interface\\addons\\([%w%-]+)\\(%a+)\\([%w_]+)$")
+    if own and (dir == "art" or dir == "banners") then
+        local f = CACHE .. "art/" .. own .. "/" .. (dir == "banners" and "banners-" or "") .. name .. ".png"
+        if exists(f) then return f, true end
+    end
 end
 
 local function texHtml(t, rect, prect)
@@ -598,6 +623,22 @@ local function texHtml(t, rect, prect)
             return string.format('<div class="tx" style="%s%sbackground:%s"></div>', box(rect, prect), rad, css(c))
         end
     end
+    -- A Dungeon Journal map: its source picture is the part of the texture the window shows.
+    local mapArt = tostring(tex):match("Gulli%-DungeonPrep\\Maps\\(%w+)$")
+    if mapArt == "Sheet" then
+        -- the plain sheet round a map: a tile repeated as often as the texture's cut says
+        local tc = t.__tc or { 0, 1, 0, 1 }
+        return string.format('<div class="tx" style="%sbackground:url(\'file://%s/tools/preview/.cache/maps/Sheet.png\') 0 0/%.3f%% %.3f%% repeat"></div>',
+            box(rect, prect), os.getenv("PWD") or ".", 100 / math.max(0.01, tc[2] - tc[1]), 100 / math.max(0.01, tc[4] - tc[3]))
+    end
+    if mapArt then
+        -- the PNG copy of Maps/<KEY><floor>.tga (icons.sh), with the texture's cut
+        local tc = t.__tc or { 0, 1, 0, 1 }
+        local sw, sh = 1 / math.max(0.01, tc[2] - tc[1]), 1 / math.max(0.01, tc[4] - tc[3])
+        local function pos(lo, scale) return scale > 1.0001 and lo * scale / (scale - 1) * 100 or 0 end
+        return string.format('<div class="tx" style="%sbackground:url(\'file://%s/tools/preview/.cache/maps/%s.png\') %.3f%% %.3f%%/%.3f%% %.3f%% no-repeat"></div>',
+            box(rect, prect), os.getenv("PWD") or ".", mapArt, pos(tc[1], sw), pos(tc[3], sh), sw * 100, sh * 100)
+    end
     -- One mark of the Ready ring: a short piece of a ring, turned around the centre.
     if tostring(tex):find("\\Art\\Arc$") then
         local at = -math.deg(t.__rot or 0)
@@ -621,10 +662,45 @@ local function texHtml(t, rect, prect)
         return string.format('<div class="tx" style="%sbackground:url(\'file://%s/tools/preview/fishing-mouse.png\') 0 0/100%% 100%% no-repeat"></div>',
             box(rect, prect), os.getenv("PWD") or ".")
     end
+    -- Dungeon Journal's own pictures (tools/dungeonprep/art.py writes their PNG copies).
+    local djArt = tostring(tex):match("Gulli%-DungeonPrep\\Art\\(%w+)$")
+    if djArt and exists((os.getenv("PWD") or ".") .. "/tools/preview/.cache/art/" .. djArt .. ".png") then
+        local tc = t.__tc
+        if tc and (tc[2] - tc[1]) < 1 then
+            -- a cut of an atlas (the floor digits): the picture scaled so the cut fills the box
+            local w, h = math.max(0.001, tc[2] - tc[1]), math.max(0.001, tc[4] - tc[3])
+            local px = tc[1] / (1 - w) * 100
+            local py = h < 1 and tc[3] / (1 - h) * 100 or 0
+            return string.format('<div class="tx" style="%sbackground:url(\'file://%s/tools/preview/.cache/art/%s.png\') %.3f%% %.3f%%/%.3f%% %.3f%% no-repeat"></div>',
+                box(rect, prect), os.getenv("PWD") or ".", djArt, px, py, 100 / w, 100 / h)
+        end
+        return string.format('<div class="tx" style="%s%sbackground:url(\'file://%s/tools/preview/.cache/art/%s.png\') center/118%% no-repeat"></div>',
+            box(rect, prect), round, os.getenv("PWD") or ".", djArt)
+    end
     if tostring(tex):find("WHITE8X8") or tostring(tex):find("WHITE8x8") then
         return string.format('<div class="tx" style="%s%sbackground:%s"></div>', box(rect, prect), round, css(c))
     end
-    local pic = picture(tex)
+    local pic, exact = picture(tex)
+    if pic and exact then
+        local tc = t.__tc or { 0, 1, 0, 1 }
+        local w, h = math.max(0.001, tc[2] - tc[1]), math.max(0.001, tc[4] - tc[3])
+        local px = w < 1 and tc[1] / (1 - w) * 100 or 0
+        local py = h < 1 and tc[3] / (1 - h) * 100 or 0
+        local place = string.format("%.3f%% %.3f%%/%.3f%% %.3f%% no-repeat", px, py, 100 / w, 100 / h)
+        -- a tinted picture is a shape: its alpha, filled with the tint
+        if c[1] + c[2] + c[3] == 0 then
+            -- a black shape (a shadow): the picture itself, as strong as the tint's alpha
+            return string.format('<div class="tx" style="%s%sbackground:url(\'file://%s\') %s;opacity:%.3f"></div>',
+                box(rect, prect), round, pic, place, c[4] or 1)
+        elseif c[1] ~= 1 or c[2] ~= 1 or c[3] ~= 1 or (c[4] or 1) ~= 1 then
+            -- the tint multiplies the picture, as in the game; its alpha stays the shape
+            local m = string.format("url('file://%s') %s", pic, place)
+            return string.format('<div class="tx" style="%s%sbackground:%s, %s;background-blend-mode:multiply;-webkit-mask:%s;mask:%s;opacity:%.3f"></div>',
+                box(rect, prect), round, m, css({ c[1], c[2], c[3], 1 }), m, m, c[4] or 1)
+        end
+        return string.format('<div class="tx" style="%s%sbackground:url(\'file://%s\') %s"></div>',
+            box(rect, prect), round, pic, place)
+    end
     if pic then
         local crop = t.__crop and "background-size:118%;background-position:center;" or "background-size:100% 100%;"
         return string.format('<div class="tx" style="%s%sbackground-image:url(\'file://%s\');%s%s"></div>',
@@ -710,10 +786,14 @@ local STYLE = [[
 @font-face{font-family:"Fira Sans";font-weight:500;src:url("ROOT/Gulli-Toolkit/Media/Fonts/FiraSans-Medium.ttf")}
 @font-face{font-family:"Fira Sans";font-weight:700;src:url("ROOT/Gulli-Toolkit/Media/Fonts/FiraSans-Bold.ttf")}
 @font-face{font-family:"Title";font-weight:700;src:url("ROOT/tools/preview/.cache/fonts/Philosopher-Bold.ttf")}
+@font-face{font-family:"Display";font-weight:700;src:url("ROOT/Gulli-DungeonPrep/Art/Fonts/AlegreyaSC-Bold.ttf")}
+@font-face{font-family:"Display";font-weight:800;src:url("ROOT/Gulli-DungeonPrep/Art/Fonts/AlegreyaSC-ExtraBold.ttf")}
 body{margin:0;background:#1d2229;background-image:radial-gradient(circle at 30%% 20%%,#3a4a3c 0,#1b2027 60%%);
   font-family:"Fira Sans","Liberation Sans","DejaVu Sans",sans-serif;font-weight:500}
 .fs.bold{font-weight:700}
 .fs.title{font-family:"Title","Fira Sans",serif;font-weight:700}
+.fs.display{font-family:"Display","Title",serif;font-weight:700}
+.fs.heavy{font-family:"Display","Title",serif;font-weight:800}
 .ui{position:relative;width:%dpx;height:%dpx;overflow:hidden}
 .fr,.tx,.ic,.fs{position:absolute;box-sizing:border-box}
 .fs{display:flex;text-shadow:1px -1px 0 rgba(0,0,0,.8)}
@@ -760,23 +840,38 @@ end
 
 -- Every pair of shown, non-empty texts that overlap inside one window: the "glued" look.
 function R.Overlaps(root)
-    local texts = {}
-    local function walk(f)
+    local texts, rects = {}, {}
+    -- clip: the window of the nearest frame that clips its children; a text shows only inside it
+    local function walk(f, clip)
         if not f.__shown then return end
+        if f.__kind == "ScrollFrame" or f.__clips then
+            local c = R.Rect(f)
+            clip = clip and { l = math.max(clip.l, c.l), r = math.min(clip.r, c.r), t = math.min(clip.t, c.t),
+                              b = math.max(clip.b, c.b) } or c
+        end
         for _, r in ipairs(f.__regions) do
-            if r.__kind == "FontString" and r.__shown and r.__text and r.__text ~= "" then
-                texts[#texts + 1] = r
+            if r.__kind == "FontString" and r.__shown and r.__text and r.__text ~= "" and not rawget(r, "gulliTwin") then
+                local a = R.Rect(r)
+                local x = math.min(a.r, a.l + textWidth(r.__text, r.__fontSize or 12, r.__face))
+                local box = { l = a.l, r = x, t = a.t, b = a.b }
+                if clip then
+                    box = { l = math.max(a.l, clip.l), r = math.min(x, clip.r), t = math.min(a.t, clip.t),
+                            b = math.max(a.b, clip.b) }
+                end
+                if box.l < box.r and box.b < box.t then
+                    texts[#texts + 1] = r
+                    rects[#rects + 1] = box
+                end
             end
         end
-        for _, c in ipairs(f.__children) do walk(c) end
+        for _, c in ipairs(f.__children) do walk(c, clip) end
     end
     walk(root)
     local found = {}
     for i = 1, #texts do
         for j = i + 1, #texts do
-            local a, b = R.Rect(texts[i]), R.Rect(texts[j])
-            local ax = math.min(a.r, a.l + textWidth(texts[i].__text, texts[i].__fontSize or 12, texts[i].__face))
-            local bx = math.min(b.r, b.l + textWidth(texts[j].__text, texts[j].__fontSize or 12, texts[j].__face))
+            local a, b = rects[i], rects[j]
+            local ax, bx = a.r, b.r
             if a.l < bx - 1 and b.l < ax - 1 and a.b < b.t - 1 and b.b < a.t - 1 then
                 found[#found + 1] = { texts[i].__text, texts[j].__text }
             end
@@ -791,7 +886,7 @@ function R.Outside(root)
     local box, found = R.Rect(root), {}
     local function walk(f, clipped)
         if not f.__shown then return end
-        clipped = clipped or f.__kind == "ScrollFrame" or f.__clips
+        clipped = clipped or f.__kind == "ScrollFrame" or f.__clips or rawget(f, "gulliOutside")
         if not clipped then
             for _, r in ipairs(f.__regions) do
                 if r.__kind == "FontString" and r.__shown and r.__text and r.__text ~= "" then

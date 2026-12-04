@@ -4,19 +4,20 @@
 
 local _, ns = ...
 
+local function store()
+    if type(GulliToolkitDB) ~= "table" then GulliToolkitDB = {} end
+    if type(GulliToolkitDB.tweakCVars) ~= "table" then GulliToolkitDB.tweakCVars = {} end
+    return GulliToolkitDB.tweakCVars
+end
+
 local function api()
     local get = (C_CVar and C_CVar.GetCVar) or GetCVar
     local set = (C_CVar and C_CVar.SetCVar) or SetCVar
     return get, set
 end
 
-local function store()
-    GulliToolkitDB = GulliToolkitDB or {}
-    GulliToolkitDB.tweakCVars = GulliToolkitDB.tweakCVars or {}
-    return GulliToolkitDB.tweakCVars
-end
-
--- Whether the client has this setting.
+-- Whether the client has this setting. The tweak files ask at load, before the skin is there,
+-- so this reads the game itself; the changes go through the skin's S.CVar.
 function ns.HasCVar(name)
     if C_CVar and C_CVar.GetCVarInfo then
         local ok, value = pcall(C_CVar.GetCVarInfo, name)
@@ -35,35 +36,20 @@ function ns.GetCVarValue(name)
     if ok then return value end
 end
 
--- Sets a CVar for a tweak (owner: its key), keeping the player's value the first time.
+-- Sets a CVar for a tweak (owner: its key), keeping the player's value the first time; a change
+-- the game refuses in a fight is tried again after it.
 function ns.TweakCVar(owner, name, value)
-    local _, set = api()
-    if not set or not ns.HasCVar(name) then return false end
-    value = tostring(value)
-    local cur = ns.GetCVarValue(name)
-    local all = store()
-    if not all[name] then all[name] = { owner = owner, was = cur } end
-    all[name].owner, all[name].set = owner, value
-    if cur ~= value then pcall(set, name, value) end
-    return true
+    return (ns.Skin.CVar(owner, name, value, store()))
 end
 
 -- Gives the player's value back, unless the player changed the setting since.
 function ns.TweakCVarRestore(name)
-    local all = store()
-    local s = all[name]
-    if not s then return end
-    all[name] = nil
-    local _, set = api()
-    if not set or s.was == nil or not ns.HasCVar(name) then return end
-    if s.set == nil or ns.GetCVarValue(name) == s.set then pcall(set, name, s.was) end
+    ns.Skin.CVarRestoreOne(name, store())
 end
 
 -- Every setting a tweak (owner) changed goes back.
 function ns.TweakCVarsRestore(owner)
-    for name, s in pairs(store()) do
-        if s.owner == owner then ns.TweakCVarRestore(name) end
-    end
+    ns.Skin.CVarRestore(owner, store())
 end
 
 -- After the tweaks started: a setting whose tweak no longer runs (switched off before a crash)

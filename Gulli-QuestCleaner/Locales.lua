@@ -76,6 +76,7 @@ T.en = {
     KEY_D = "Click, then press a key. Esc clears it.",
     LOCKED = "Kept quests and items",
     LOCKED_N = "%d quests, %d items",
+    SEC_MORE = "Other",
 }
 
 T.de = {
@@ -145,6 +146,7 @@ T.de = {
     KEY_D = "Klicken, dann eine Taste drücken. Esc löscht sie.",
     LOCKED = "Behaltene Quests und Gegenstände",
     LOCKED_N = "%d Quests, %d Gegenstände",
+    SEC_MORE = "Sonstiges",
 }
 
 T.es = {
@@ -214,6 +216,7 @@ T.es = {
     KEY_D = "Pulsa aquí y luego una tecla. Esc la borra.",
     LOCKED = "Misiones y objetos conservados",
     LOCKED_N = "%d misiones, %d objetos",
+    SEC_MORE = "Otros",
 }
 
 T.fr = {
@@ -283,6 +286,7 @@ T.fr = {
     KEY_D = "Cliquez, puis appuyez sur une touche. Échap l'efface.",
     LOCKED = "Quêtes et objets gardés",
     LOCKED_N = "%d quêtes, %d objets",
+    SEC_MORE = "Autres",
 }
 
 T.pl = {
@@ -352,6 +356,7 @@ T.pl = {
     KEY_D = "Kliknij, potem naciśnij klawisz. Esc go usuwa.",
     LOCKED = "Zachowane zadania i przedmioty",
     LOCKED_N = "zadania: %d, przedmioty: %d",
+    SEC_MORE = "Inne",
 }
 
 T.pt = {
@@ -421,6 +426,7 @@ T.pt = {
     KEY_D = "Clique e aperte uma tecla. Esc apaga.",
     LOCKED = "Missões e itens mantidos",
     LOCKED_N = "%d missões, %d itens",
+    SEC_MORE = "Outros",
 }
 
 T.ru = {
@@ -490,6 +496,7 @@ T.ru = {
     KEY_D = "Нажмите и выберите клавишу, Esc убирает.",
     LOCKED = "Оставленные квесты и предметы",
     LOCKED_N = "квестов: %d, предметов: %d",
+    SEC_MORE = "Прочее",
 }
 
 T.zh = {
@@ -559,6 +566,7 @@ T.zh = {
     KEY_D = "点击后按一个键。Esc 清除。",
     LOCKED = "保留的任务和物品",
     LOCKED_N = "任务 %d，物品 %d",
+    SEC_MORE = "其他",
 }
 
 ns.T = T

@@ -406,4 +406,15 @@ test("the tooltip comes in blocks and the bar can be filled or a thin line", fun
     for _, k in ipairs(ns.STYLES) do assert(ns.L["STYLE_" .. k:upper()], k) end
 end)
 
+test("GulliXP.Session gives the session's XP and play time (audit C2)", function()
+    Fake({ level = 20, now = 0 })
+    Load()
+    W.now = 600; W.Gain(500)
+    local s = GulliXP.Session()
+    eq(s.gained, 500)
+    assert(s.active > 0)
+    s.gained = 0
+    eq(GulliXP.Session().gained, 500, "a copy")
+end)
+
 W.finish()

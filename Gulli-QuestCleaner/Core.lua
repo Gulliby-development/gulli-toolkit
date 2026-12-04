@@ -38,7 +38,7 @@ end
 
 -- Account-wide: what to clean and what to protect, items the player kept.
 local function db()
-    GulliQuestCleanerDB = GulliQuestCleanerDB or {}
+    if type(GulliQuestCleanerDB) ~= "table" then GulliQuestCleanerDB = {} end
     local d = GulliQuestCleanerDB
     d.keep = d.keep or {}
     d.keepQuests = d.keepQuests or {} -- quest id -> title: quests the player unticked
@@ -49,7 +49,7 @@ ns.db = db
 -- Per character: the level and the last cleaning. A character without a level takes the
 -- one saved account-wide by older versions.
 local function charDB()
-    GulliQuestCleanerCharDB = GulliQuestCleanerCharDB or {}
+    if type(GulliQuestCleanerCharDB) ~= "table" then GulliQuestCleanerCharDB = {} end
     local c = GulliQuestCleanerCharDB
     if c.level == nil then c.level = db().level end
     return c
@@ -283,12 +283,24 @@ local function hasBit(mask, id)
     return math.floor(mask / 2 ^ (id - 1)) % 2 == 1
 end
 
+-- A race mask with every original race of the player's side is a quest for that whole side:
+-- the new races WoW Forever added (none of the data's bits) take it too.
+local SIDE_RACES = { Horde = { 2, 5, 6, 8 }, Alliance = { 1, 3, 4, 7 } }
+local function raceFits(mask)
+    local race = select(3, UnitRace("player"))
+    if hasBit(mask, race) then return true end
+    local all = SIDE_RACES[UnitFactionGroup and UnitFactionGroup("player") or ""]
+    if not all then return false end
+    for _, r in ipairs(all) do if not hasBit(mask, r) then return false end end
+    return true
+end
+
 -- A quest the player can still take: not done, not closed by a quest they did, and open
 -- to their race, class and level.
 local function canTake(questID)
     local q = data().quest[questID]
     if not q or questDone(questID) then return false end
-    if not hasBit(q[2], select(3, UnitRace("player"))) then return false end
+    if not raceFits(q[2]) then return false end
     if not hasBit(q[3], select(3, UnitClass("player"))) then return false end
     if q[4] > 0 and (UnitLevel("player") or 1) > q[4] then return false end
     for _, other in ipairs(q[5] or {}) do
@@ -630,6 +642,7 @@ ns.LogHint = logHint
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 f:RegisterEvent("MERCHANT_SHOW")
 f:RegisterEvent("MERCHANT_CLOSED")
 f:RegisterEvent("QUEST_ACCEPTED")
@@ -824,6 +837,8 @@ end
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliQuestCleanerDB", also = { "quests", "items", "offerFailed", "zoneOnly", "keep", "keepQuests", "keepComplete", "keepClass", "keepDungeon", "keepElite", "keepGroup", "tooltip", "key" } } } end,
         key = "QuestCleaner",
         icon = "Interface\\AddOns\\Gulli-QuestCleaner\\icon",
         slash = "/gqc",

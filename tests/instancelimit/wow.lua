@@ -66,6 +66,10 @@ end
 -- Runs the addon files in TOC order with one shared addon table, then ADDON_LOADED.
 function W.Load(addon, files)
     local ns = {}
+    -- the game layer loads first, as in every TOC
+    if files[1] ~= "Game.lua" and io.open(addon .. "/Game.lua") then
+        assert(loadfile(addon .. "/Game.lua"))(addon, ns)
+    end
     for _, f in ipairs(files) do
         assert(loadfile(addon .. "/" .. f))(addon, ns)
     end
@@ -160,6 +164,8 @@ function Fake(spec)
     SendChatMessage = function(msg, kind) W.said[#W.said + 1] = kind .. ":" .. msg end
     C_ChatInfo = { RegisterAddonMessagePrefix = function() end,
                    SendAddonMessage = function(_, text, kind) W.addon[#W.addon + 1] = kind .. ":" .. text end }
+    W.guids = {}
+    UnitGUID = function(u) return W.guids[u] end
     GulliInstanceLimitDB = spec.db
     return W
 end
@@ -178,5 +184,13 @@ function W.Go(name, kind, mapID)
     W.where = { name, kind, mapID }
     W.Fire("PLAYER_ENTERING_WORLD")
 end
+
+-- A creature of copy `copy` of dungeon `map` shows on a name plate.
+function W.Plate(map, copy, npc)
+    W.guids.nameplate1 = ("Creature-0-4170-%d-%d-%d-0000ABCDEF"):format(map, copy, npc or 10000)
+    W.Fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+end
+
+dofile("tests/protected.lua")(W)
 
 return W

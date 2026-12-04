@@ -81,7 +81,7 @@ end
 function ns.OpenTracked(key, id, from)
     ns.selected, ns.home = key, false
     local f = ns.Window()
-    if not f:IsShown() then ns.Toggle() end
+    if not f:IsShown() then ns.aimed = true; ns.Toggle() end
     ns.ShowTab(3)
     ns.OpenQuest(id, from)
 end
@@ -464,7 +464,7 @@ local function showFlyout(row, it)
     else
         flyout:SetPoint("TOPRIGHT", row, "TOPLEFT", -6, 0)
     end
-    flyout:SetScale(tracker.GetScale and tracker:GetScale() or 1)
+    S.ApplyScale(flyout, tracker.GetScale and tracker:GetScale() or 1)
     flyout:Show()
 end
 

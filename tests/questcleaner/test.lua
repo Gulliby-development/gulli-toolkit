@@ -276,6 +276,19 @@ test("a Forever race mask past 2^32 still matches its race", function()
     eq(has(future, "Old Note") ~= nil, true, "kept for race 34")
 end)
 
+test("a quest for every old Horde race is open to a race WoW Forever added", function()
+    Fake { quests = QUESTS, bag = bag(), race = 10 }
+    UnitFactionGroup = function() return "Horde" end
+    local ns = Load()
+    fakeData(ns, { need = { [4] = { 900 } }, quest = { [900] = { 35, 8589934770, 0, 0 } } })
+    local _, _, future = planned(ns, 10)
+    eq(has(future, "Old Note") ~= nil, true, "kept for a blood elf")
+    fakeData(ns, { need = { [4] = { 900 } }, quest = { [900] = { 35, 2, 0, 0 } } })
+    _, _, future = planned(ns, 10)
+    eq(has(future, "Old Note"), nil, "an orcs-only quest is not")
+    UnitFactionGroup = nil
+end)
+
 test("the data links items to quests in the log even when no text names them", function()
     Fake { quests = QUESTS, bag = bag() }
     local ns = Load()

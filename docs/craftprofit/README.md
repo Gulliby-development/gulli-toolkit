@@ -93,7 +93,7 @@ Yes. CraftProfit reads your recipes from the game, not from the window, so any p
 <details>
 <summary><b>What about rods, hammers and other tools?</b></summary>
 
-Some recipes need a tool in your bags: an enchanting rod (Runed Copper, Silver, Golden, Truesilver or Arcanite Rod), a Blacksmith Hammer, an Arclight Spanner, a Gyromatic Micro-Adjustor or a Philosopher's Stone. CraftProfit reads which tool each recipe needs from the game. When you do not have it, the route gets it once, before the crafts that need it: it buys it, makes it when that is cheaper, or takes yours from the bank. A recipe whose tool you cannot get is left out of the route. Crafts now shows such a recipe with nothing to make, and its tooltip says which tool is missing.
+Some recipes need a tool in your bags: an enchanting rod (Runed Copper, Silver, Golden, Truesilver or Arcanite Rod), a Blacksmith Hammer, an Arclight Spanner, a Gyromatic Micro-Adjustor or a Philosopher's Stone. CraftProfit reads which tool each recipe needs from the game. When you do not have it, the route gets it once, before the crafts that need it: it buys it, makes it when that is cheaper, or takes yours from the bank. When nobody sells the tool, the route learns its recipe at the trainer and makes it first (learn the Runed Truesilver Rod, make it, then the enchants that need it). A recipe whose tool you cannot get is left out of the route. Crafts now shows such a recipe with nothing to make, and its tooltip says which tool is missing.
 </details>
 
 <details>

@@ -23,7 +23,7 @@ ns.SES_ICON = {
     empty = "Interface\\Icons\\INV_Misc_PocketWatch_01",
 }
 
-local function secret(v) return issecretvalue ~= nil and issecretvalue(v) end
+local secret = ns.Game.Secret
 local function money()
     local m = GetMoney and GetMoney() or 0
     if secret(m) then return nil end
@@ -100,7 +100,7 @@ end
 
 function ns.SesStart(t)
     t = t or time()
-    GulliToolkitCharDB = GulliToolkitCharDB or {}
+    if type(GulliToolkitCharDB) ~= "table" then GulliToolkitCharDB = {} end
     ns.ses = fresh(t)
     ns.ses.hk0 = lifetimeKills()
     GulliToolkitCharDB.session = ns.ses
@@ -109,7 +109,7 @@ end
 
 -- After a /reload the saved session goes on.
 function ns.SesResume(t)
-    GulliToolkitCharDB = GulliToolkitCharDB or {}
+    if type(GulliToolkitCharDB) ~= "table" then GulliToolkitCharDB = {} end
     local s = GulliToolkitCharDB.session
     if type(s) ~= "table" or not tonumber(s.t) then return ns.SesStart(t) end
     local d = fresh(s.t)
@@ -409,6 +409,9 @@ end
 ns.SESSION_OWN = { Honor = honorSource, Gold = goldSource }
 -- Who leads the card (the first that gained in the last ns.SES_RECENT seconds, else the first
 -- with a number), and the order of the tiles under it. Honor and Gold are the core's own.
+-- The module a click on the core's own source opens (its row must run): the gold is Farm
+-- Tracker's job.
+ns.SESSION_OPENS = { Gold = "FarmTrack" }
 ns.SESSION_FIRST = { "XP", "Honor", "InstanceLimit", "Gold", "FarmTrack" }
 ns.SESSION_TILES = { "Gold", "Honor", "InstanceLimit", "FarmTrack", "XP" }
 
@@ -443,7 +446,15 @@ function ns.SessionCard(rows, t)
     if s then
         for key, fn in pairs(ns.SESSION_OWN) do
             local src = fn(s, t, worth)
-            if src then by[key] = src; all[#all + 1] = src end
+            if src then
+                local opens = ns.SESSION_OPENS[key]
+                if opens then
+                    for _, r in ipairs(rows) do
+                        if r.key == opens and r.running and not r.paused then src.row = r; break end
+                    end
+                end
+                by[key] = src; all[#all + 1] = src
+            end
         end
     end
     table.sort(all, function(a, b) return a.key < b.key end)

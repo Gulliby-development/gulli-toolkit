@@ -1,3 +1,4 @@
+local FakeApi = dofile("tests/fakeapis.lua")
 -- Run from the repository root: lua5.1 tests/tooltip/test.lua
 local W = dofile("tests/tooltip/wow.lua")
 local test, eq = W.test, W.eq
@@ -152,6 +153,16 @@ test("who holds the item: you from the game, the others from Gulli Chores", func
     GulliChoresDB.chars["Tester-"] = { name = "Tester", items = { [7] = 50 } }
     eq(#W.HoverItem(7), 5)
     GetRealmName = realmName
+    -- Chores keys by the whole name with the surname and tells its key; another character of
+    -- the same first name is one of the others
+    GulliChoresDB.chars["Tester-"] = nil
+    GulliChoresDB.chars["Tester Gray-Realm"] = { name = "Tester", full = "Tester Gray", items = { [7] = 70 } }
+    GulliChores = { CharKey = function() return "Tester Gray-Realm" end }
+    lines = W.HoverItem(7)
+    local all = table.concat(lines, "|")
+    assert(not all:find("=70", 1, true), "the key Chores names is this character: " .. all)
+    assert(all:find("Tester=99", 1, true), all)
+    GulliChores = nil
     GulliChoresDB = nil
     lines = W.HoverItem(7)
     eq(lines[1], "You have=10")
@@ -182,13 +193,13 @@ test("a reagent of a learned recipe names the profession with its icon", functio
     local ns = Load()
     eq(ns.db.reagent, false, "off by default: the game says Crafting Reagent")
     ns.db.reagent = true
-    GulliCraftProfitCharDB = { profs = {
+    FakeApi.CraftProfit({ profs = {
         Leatherworking = { icon = "Interface\\Icons\\Trade_LeatherWorking", recipes = { { learned = true, r = { [7] = 2 } } } },
         Tailoring = { recipes = { { learned = false, r = { [7] = 1 } } } },
-    } }
+    } })
     eq(W.HoverItem(7)[1], "Leatherworking=")
     eq(ns.ItemLines(7)[1].icon, "Interface\\Icons\\Trade_LeatherWorking")
-    GulliCraftProfitCharDB = nil
+    FakeApi.CraftProfit(nil)
 end)
 
 test("where an item drops comes from the Dungeon Journal", function()
@@ -222,7 +233,7 @@ test("the lines stand in the block's order, whatever is on", function()
     GulliToolkit = { IsProtected = function() return true end }
     W.counts[7] = { 3, 0 }
     Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function() return 50 end } } }
-    GulliCraftProfitCharDB = { profs = { Skinning = { recipes = { { learned = true, r = { [7] = 1 } } } } } }
+    FakeApi.CraftProfit({ profs = { Skinning = { recipes = { { learned = true, r = { [7] = 1 } } } } } })
     GulliDungeonJournal = { DropsOf = function() return { { key = "K", boss = "Boss", pct = 2 } } end }
     local lines = W.HoverItem(7)
     local want = { "Protected=", "Wolves=3/10", "You have=3", "Vendor x20=1s", "Auction x20=10s", "Skinning=", "Boss=2%", "ID 7=" }
@@ -231,7 +242,7 @@ test("the lines stand in the block's order, whatever is on", function()
     eq(W.rules[1], "gold", "one gold line over the block")
     eq(#W.rules, 6, "a faint line over each further group but the id")
     for i = 2, #W.rules do eq(W.rules[i], "faint") end
-    Auctionator, GulliCraftProfitCharDB, GulliDungeonJournal = nil, nil, nil
+    Auctionator, GulliDungeonJournal = nil, nil; FakeApi.CraftProfit(nil)
 end)
 
 test("with Shift mode prices and ids wait for Shift", function()
