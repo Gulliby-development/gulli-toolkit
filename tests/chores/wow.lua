@@ -19,7 +19,24 @@ local function stub()
         if k == "HookScript" then return function(_, n, f) rawset(t, "_" .. n, f) end end
         if k == "GetScript" then return function(_, n) return rawget(t, "_" .. n) end end
         if k == "RegisterEvent" then return function(_, e) rawget(t, "_events")[e] = true end end
+        -- a unit event comes only for its units
+        if k == "RegisterUnitEvent" then return function(_, e, ...) rawget(t, "_events")[e] = { ... } end end
         if k == "UnregisterEvent" then return function(_, e) rawget(t, "_events")[e] = nil end end
+        if k == "IsEventRegistered" then return function(_, e) return (rawget(t, "_events") or {})[e] ~= nil end end
+        -- an edit box keeps the focus until it is cleared, as in the game
+        if k == "HasFocus" then return function() return rawget(t, "_focus") == true end end
+        if k == "SetFocus" then return function(self)
+            if rawget(t, "_focus") then return end
+            rawset(t, "_focus", true)
+            local fn = rawget(t, "_OnEditFocusGained")
+            if fn then fn(self) end
+        end end
+        if k == "ClearFocus" then return function(self)
+            if not rawget(t, "_focus") then return end
+            rawset(t, "_focus", false)
+            local fn = rawget(t, "_OnEditFocusLost")
+            if fn then fn(self) end
+        end end
         return function() return stub() end
     end })
 end
@@ -32,15 +49,25 @@ function W.Base(spec)
     W.combat = spec.combat or false
     W.level = spec.level or 60
     GetLocale = function() return spec.locale or "enUS" end
-    UnitName = function(u) if u == "player" then return spec.name or "Tester" end end
+    -- spec.surname: WoW Forever's second value of UnitName; spec.guid (false: none yet)
+    UnitName = function(u) if u == "player" then return spec.name or "Tester", spec.surname end end
+    -- the GUID follows the name a test gives the player, so two surnames are two characters
+    UnitGUID = function(u)
+        if u ~= "player" or spec.guid == false then return nil end
+        local n, sur = UnitName("player")
+        return spec.guid or ("Player-1-" .. tostring(n) .. (sur or ""))
+    end
     UnitClass = function() return "Priest", spec.class or "PRIEST" end
     UnitLevel = function(u) if u == "player" then return W.level end return 60 end
     UnitRace = function() return "Human", spec.race or "Human" end
     UnitFactionGroup = function() return spec.faction or "Alliance" end
-    GetRealmName = function() return "Realm" end
+    GetRealmName = function() return spec.realm or "Realm" end
     InCombatLockdown = function() return W.combat end
-    time = function() return W.now end
-    GetTime = function() return W.now end
+    -- time() is whole seconds; GetTime() counts from the computer's start (W.boot seconds
+    -- before 0) with fractions, so the two never agree to the second in a test that sets W.boot.
+    W.boot = 0
+    time = function() return math.floor(W.now) end
+    GetTime = function() return W.now - W.boot end
     SlashCmdList = {}
     CreateFrame = function()
         local f = stub()
@@ -66,6 +93,10 @@ end
 -- Runs the addon files in TOC order with one shared addon table, then ADDON_LOADED.
 function W.Load(addon, files)
     local ns = {}
+    -- the game layer loads first, as in every TOC
+    if files[1] ~= "Game.lua" and io.open(addon .. "/Game.lua") then
+        assert(loadfile(addon .. "/Game.lua"))(addon, ns)
+    end
     for _, f in ipairs(files) do
         assert(loadfile(addon .. "/" .. f))(addon, ns)
     end
@@ -77,7 +108,14 @@ end
 function W.Fire(event, ...)
     for _, f in ipairs(W.frames) do
         local on = rawget(f, "_OnEvent")
-        if on and (event == "ADDON_LOADED" or rawget(f, "_events")[event]) then on(f, event, ...) end
+        local reg = rawget(f, "_events")[event]
+        local unit = (...)
+        if type(reg) == "table" then
+            local mine = false
+            for _, u in ipairs(reg) do if u == unit then mine = true end end
+            reg = mine
+        end
+        if on and (event == "ADDON_LOADED" or reg) then on(f, event, ...) end
     end
 end
 
@@ -137,10 +175,28 @@ function Fake(spec)
         if d then return d, 100 end
     end
     IsPlayerSpell = function(id) return W.char.spells[id] == true end
+    -- W.char.secretCd: the game hides spell cooldowns (a fight); the values then are W.SECRET,
+    -- which issecretvalue knows and which no comparison or arithmetic accepts.
+    W.SECRET = {}
+    issecretvalue = function(v) return v == W.SECRET end
     C_Spell = { GetSpellCooldown = function(id)
+        if W.char.secretCd then return { startTime = W.SECRET, duration = W.SECRET } end
         local c = W.char.cooldowns[id] or { 0, 0 }
         return { startTime = c[1], duration = c[2] }
     end }
+    -- W.char.talents: Legacy talent spell -> rank of its node (0: there, not taken); nil: the
+    -- game tells nothing about the Legacy trees.
+    C_Traits = {
+        GetConfigIDByTreeID = function(tree) if W.char.talents and tree == 1187 then return 7 end end,
+        GetTreeNodes = function()
+            local out = {}
+            for spell in pairs(W.char.talents) do out[#out + 1] = spell end
+            return out
+        end,
+        GetNodeInfo = function(_, node) return { entryIDs = { node }, currentRank = W.char.talents[node] } end,
+        GetEntryInfo = function(_, entry) return { definitionID = entry } end,
+        GetDefinitionInfo = function(def) return { spellID = def } end,
+    }
     C_Container = {
         GetContainerNumFreeSlots = function(bag) if bag == 0 then return W.char.free, 0 end return 0, 0 end,
         GetItemCooldown = function(id) local c = W.char.cooldowns[id] or { 0, 0 }; return c[1], c[2], 1 end,
@@ -164,11 +220,13 @@ function Fake(spec)
         return nil, nil, "Someone", "Subject", m[1], m[2], m[3], m[4]
     end
     GetBindLocation = function() return W.char.bind end
+    -- A slot without a profession is nil, as in the game (WoW Forever has no archaeology):
+    -- profs = { { ... }, false, { ... } } gives 1, nil, 3.
     GetProfessions = function()
         if not W.char.profs then return end
-        local idx = {}
-        for i = 1, #W.char.profs do idx[i] = i end
-        return unpack(idx)
+        local idx, n = {}, #W.char.profs
+        for i = 1, n do idx[i] = W.char.profs[i] and i or nil end
+        return unpack(idx, 1, n)
     end
     -- profs: { { name, skill, cap, icon, skill line } }
     GetProfessionInfo = function(i) local p = W.char.profs[i]; return p[1], p[4] or "icon", p[2], p[3], 0, 0, p[5] end
@@ -176,14 +234,44 @@ function Fake(spec)
     GetSavedInstanceInfo = function(i) local l = W.char.saved[i]; return l[1], 1, l[2], 1, l[3] end
     W.playedAsked = 0
     RequestTimePlayed = function() W.playedAsked = W.playedAsked + 1 end
-    ChatFrame_DisplayTimePlayed = function() W.printed[#W.printed + 1] = "played shown" end
-    GulliCraftProfitCharDB, GulliToolkit = nil, nil
+    -- The client has no ChatFrame_DisplayTimePlayed: its chat frames print the played time from
+    -- their own handler of TIME_PLAYED_MSG.
+    ChatFrame_DisplayTimePlayed = nil
+    NUM_CHAT_WINDOWS = 1
+    ChatFrame1 = CreateFrame("Frame")
+    ChatFrame1:RegisterEvent("TIME_PLAYED_MSG")
+    ChatFrame1:SetScript("OnEvent", function() W.printed[#W.printed + 1] = "played shown" end)
+    IsTradeskillTrainer = function() return W.char.tradeTrainer == true end
+    -- ilvl: the worn average; weekLeft: seconds to the weekly reset; reps: { { id, name, reaction,
+    -- low, high, standing } }; auctions: { { status, timeLeftSeconds, quantity, buyoutAmount } }.
+    W.char.ilvl, W.char.weekLeft, W.char.reps, W.char.auctions = nil, nil, {}, {}
+    GetAverageItemLevel = function() return W.char.ilvl, W.char.ilvl end
+    C_DateAndTime = { GetSecondsUntilWeeklyReset = function() return W.char.weekLeft end }
+    C_Reputation = {
+        GetNumFactions = function() return #W.char.reps end,
+        GetFactionDataByIndex = function(i)
+            local r = W.char.reps[i]
+            return { factionID = r[1], name = r[2], reaction = r[3], currentReactionThreshold = r[4],
+                     nextReactionThreshold = r[5], currentStanding = r[6], isHeader = r[7] }
+        end,
+    }
+    W.auctionQueries = 0
+    C_AuctionHouse = {
+        QueryOwnedAuctions = function() W.auctionQueries = W.auctionQueries + 1 end,
+        GetNumOwnedAuctions = function() return #W.char.auctions end,
+        GetOwnedAuctionInfo = function(i) return W.char.auctions[i] end,
+    }
+    W.sounds = 0
+    PlaySound = function() W.sounds = W.sounds + 1 end
+    GulliCraftProfit, GulliToolkit = nil, nil
     GulliChoresDB = spec.db
     return W
 end
 
 function Load()
-    return W.Load("Gulli-Chores", { "Locales.lua", "Core.lua", "Skin.lua", "UI.lua" })
+    return W.Load("Gulli-Chores", { "Locales.lua", "Core.lua", "Skin.lua", "UI.lua", "Hud.lua" })
 end
+
+dofile("tests/protected.lua")(W)
 
 return W

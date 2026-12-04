@@ -83,6 +83,10 @@
 226902,
 "mail"
 ],
+"Beastmaster's Mantle": [
+226884,
+"mail"
+],
 "Beaststalker's Belt": [
 16680,
 "mail"
@@ -161,10 +165,6 @@
 ],
 "Blessed Plate Chest": [
 250594,
-"plate"
-],
-"Blessed Plate Helm": [
-250593,
 "plate"
 ],
 "Blessed Plate Leggings": [
@@ -831,10 +831,6 @@
 21404,
 ""
 ],
-"Dal'Rend's Tribal Guardian": [
-12939,
-""
-],
 "Darkmantle Boots": [
 226851,
 "leather"
@@ -919,8 +915,20 @@
 239544,
 "mail"
 ],
+"Deathbone Chestplate": [
+14624,
+"plate"
+],
 "Deathbone Gauntlets": [
 14622,
+"plate"
+],
+"Deathbone Girdle": [
+14620,
+"plate"
+],
+"Deathbone Legguards": [
+14623,
 "plate"
 ],
 "Deathbone Sabatons": [
@@ -2003,16 +2011,8 @@
 16949,
 "mail"
 ],
-"Green Dragonscale Breastplate": [
-15045,
-"mail"
-],
 "Green Dragonscale Gauntlets": [
 20296,
-"mail"
-],
-"Green Dragonscale Leggings": [
-15046,
 "mail"
 ],
 "Gri'lek's Charm of Might": [
@@ -2049,6 +2049,10 @@
 ],
 "Hazza'rah's Charm of Healing": [
 19958,
+""
+],
+"Hazza'rah's Charm of Magic": [
+19959,
 ""
 ],
 "Helm of Heroism": [
@@ -3255,18 +3259,6 @@
 231605,
 "cloth"
 ],
-"Necropile Leggings": [
-14632,
-"cloth"
-],
-"Necropile Mantle": [
-14633,
-"cloth"
-],
-"Necropile Robe": [
-14626,
-"cloth"
-],
 "Nemesis Belt": [
 16933,
 "cloth"
@@ -3475,22 +3467,6 @@
 273410,
 "leather"
 ],
-"Premier Chain Boots": [
-272496,
-"mail"
-],
-"Premier Chain Breastplate": [
-272490,
-"mail"
-],
-"Premier Chain Gauntlets": [
-272495,
-"mail"
-],
-"Premier Chain Headguard": [
-272491,
-"mail"
-],
 "Premier Chain Leggings": [
 272492,
 "mail"
@@ -3551,6 +3527,10 @@
 273411,
 "leather"
 ],
+"Premier Chevalier Breastplate": [
+272742,
+"plate"
+],
 "Premier Dreadweave Boots": [
 272794,
 "cloth"
@@ -3598,22 +3578,6 @@
 "Premier Dreamhide Tunic": [
 273380,
 "leather"
-],
-"Premier Felweave Cowl": [
-272643,
-"cloth"
-],
-"Premier Felweave Gloves": [
-272553,
-"cloth"
-],
-"Premier Felweave Legguards": [
-272630,
-"cloth"
-],
-"Premier Felweave Shoulders": [
-272549,
-"cloth"
 ],
 "Premier Field Marshal's Beasthide Breastplate": [
 272761,
@@ -3758,10 +3722,6 @@
 "Premier General's Linked Spaulders": [
 272545,
 "mail"
-],
-"Premier General's Magus Amice": [
-272501,
-"cloth"
 ],
 "Premier General's Mail Spaulders": [
 273343,
@@ -4015,26 +3975,6 @@
 274217,
 "mail"
 ],
-"Premier Luminous Breastplate": [
-272852,
-"plate"
-],
-"Premier Luminous Headguard": [
-272854,
-"plate"
-],
-"Premier Luminous Leggings": [
-272853,
-"plate"
-],
-"Premier Luminous Sabatons": [
-273365,
-"plate"
-],
-"Premier Luminous Shoulders": [
-272855,
-"plate"
-],
 "Premier Lunarhide Footwraps": [
 273370,
 "leather"
@@ -4059,24 +3999,8 @@
 273371,
 "leather"
 ],
-"Premier Magus Footwraps": [
-272453,
-"cloth"
-],
-"Premier Magus Gloves": [
-272455,
-"cloth"
-],
-"Premier Magus Hood": [
-272457,
-"cloth"
-],
 "Premier Magus Mantle": [
 272680,
-"cloth"
-],
-"Premier Magus Pants": [
-272458,
 "cloth"
 ],
 "Premier Mail Chestpiece": [
@@ -4271,18 +4195,6 @@
 272569,
 "cloth"
 ],
-"Premier Satin Shoulderpads": [
-272565,
-"cloth"
-],
-"Premier Satin Trousers": [
-272563,
-"cloth"
-],
-"Premier Satin Vestments": [
-272564,
-"cloth"
-],
 "Premier Scaled Breastplate": [
 274230,
 "plate"
@@ -4331,24 +4243,8 @@
 274176,
 "mail"
 ],
-"Premier Shadowhide Hauberk": [
-272473,
-"leather"
-],
-"Premier Shadowhide Headguard": [
-272474,
-"leather"
-],
-"Premier Shadowhide Leggings": [
-272476,
-"leather"
-],
 "Premier Shadowhide Vices": [
 272467,
-"leather"
-],
-"Premier Shadowhide Walkers": [
-272608,
 "leather"
 ],
 "Premier Silk Boots": [
@@ -4377,26 +4273,6 @@
 ],
 "Premier Silken Handwraps": [
 272619,
-"cloth"
-],
-"Premier Silken Hood": [
-272649,
-"cloth"
-],
-"Premier Silken Legguards": [
-272663,
-"cloth"
-],
-"Premier Silken Mantle": [
-272650,
-"cloth"
-],
-"Premier Silken Tunic": [
-272634,
-"cloth"
-],
-"Premier Silken Walkers": [
-272611,
 "cloth"
 ],
 "Premier Voidcloth Amice": [
@@ -4613,10 +4489,6 @@
 ],
 "Robes of Transcendence": [
 16923,
-"cloth"
-],
-"Rotmender's Leggings": [
-271207,
 "cloth"
 ],
 "Sabatons of Might": [
@@ -5063,6 +4935,14 @@
 16902,
 "leather"
 ],
+"Stormshroud Pants": [
+15057,
+"leather"
+],
+"Stormshroud Shoulders": [
+15058,
+"leather"
+],
 "Striker's Diadem": [
 21366,
 "mail"
@@ -5449,6 +5329,10 @@
 ],
 "Waywatcher Wristguards": [
 240084,
+"leather"
+],
+"Wildheart Kilt": [
+16719,
 "leather"
 ],
 "Wristguards of Undead Slaying": [

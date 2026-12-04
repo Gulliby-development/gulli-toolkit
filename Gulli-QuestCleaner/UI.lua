@@ -462,22 +462,22 @@ local function build()
     levelRow = levelCard.rows[1]
     st:Add(levelCard, h)
 
-    local what, wh = S.SettingsCard(setup, L.SEC_WHAT, {
+    local half = math.floor((width - S.GAP) / 2)
+    local what, wh = S.CompactCard(setup, half, { { L.SEC_WHAT, {
         setting("quests", "DO_QUESTS", "INV_Scroll_03"),
         setting("items", "DO_ITEMS", "INV_Misc_Bag_10"),
         setting("offerFailed", "DO_FAILED", "Spell_ChargeNegative"),
         { L.ZONE_ONLY, nil, function() return ns.db().zoneOnly == true end,
           function(v) ns.db().zoneOnly = v and true or false end, icon = I .. "INV_Misc_Map_01" },
-    })
+    } } }, 1)
     st:Add(what, wh)
 
     -- The right column: what always stays, and the rest.
     local right = CreateFrame("Frame", nil, setup)
-    local half = math.floor((width - S.GAP) / 2)
     right:SetPoint("TOPLEFT", half + S.GAP, 0)
     right:SetPoint("BOTTOMRIGHT")
     local rt = S.Stack(right)
-    local keep, kh = S.SettingsCard(right, L.SEC_KEEP, {
+    local keepRows = {
         setting("keepComplete", "KEEP_COMPLETE", "INV_Misc_Book_09"),
         setting("keepClass", "KEEP_CLASS", "INV_Misc_Book_11"),
         setting("keepDungeon", "KEEP_DUNGEON", "INV_Misc_Key_14"),
@@ -487,9 +487,8 @@ local function build()
             if d.keepGroup == nil then return d.keepElite ~= false end
             return d.keepGroup
         end, function(v) ns.db().keepGroup = v and true or false end, icon = I .. "Spell_Holy_PrayerOfHealing" },
-    })
-    rt:Add(keep, kh)
-    local keyButton = S.Button(right, 110, 28)
+    }
+    local keyButton = S.Button(right, 110, 24)
     keyButton:EnableKeyboard(false)
     local function showKey() keyButton:SetText(ns.db().key or L.KEY_NONE) end
     keyButton:SetScript("OnClick", function(self)
@@ -510,18 +509,21 @@ local function build()
         showKey()
     end)
     showKey()
-    local locks = S.Button(right, 110, 28)
+    local locks = S.Button(right, 110, 24)
     say(locks, "RESET")
     locks:SetScript("OnClick", function()
         SlashCmdList.GULLIQUESTCLEANER("reset")
         ns.ShowLocks()
     end)
-    local more, mh = S.SettingsCard(right, nil, {
-        setting("tooltip", "OPT_TOOLTIP", "INV_Misc_Note_01"),
-        { L.KEY, L.KEY_D, control = keyButton, icon = I .. "INV_Misc_Key_04" },
-        { L.LOCKED, L.LOCKED_N:format(0, 0), control = locks, icon = I .. "INV_Box_01" },
-    })
-    locksRow = more.rows[3]
+    -- One card: what always stays, the rest, and the kept list with its count as the cell's name.
+    local more, mh, grid = S.CompactCard(right, half, {
+        { L.SEC_KEEP, keepRows },
+        { L.LOCKED, { { L.LOCKED_N:format(0, 0), nil, control = locks, icon = I .. "INV_Box_01" } } },
+        { L.SEC_MORE, {
+            setting("tooltip", "OPT_TOOLTIP", "INV_Misc_Note_01"),
+            { L.KEY, L.KEY_D, control = keyButton, icon = I .. "INV_Misc_Key_04" },
+        } } }, 1)
+    for _, c in ipairs(grid.cells) do if c.control == locks then locksRow = { desc = c.text } end end
     rt:Add(more, mh)
     what:SetPoint("TOPRIGHT", setup, "TOPLEFT", half, -(st.y - wh - st.gap))
     levelCard:SetPoint("TOPRIGHT", setup, "TOPLEFT", half, 0)

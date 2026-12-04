@@ -25,6 +25,7 @@ Every time you open a vendor, you sell the gray junk and press Repair. Gulli Mer
 - **Learns a little.** Sell the same item by hand twice and the **Suggested** tab offers to add it to your list. It never adds it by itself.
 - **Marks in the bags.** A coin on junk items and a line in their tooltip.
 - **Gear you cannot use.** A switch also sells bound armour and weapons your class can never wear. Off at first.
+- **What it did for you.** The window shows what this session sold and the repairs, how worn your gear is (the whole of it and the most worn piece), and your last vendor visits with what each one sold and cost. Point at **Recent visits** for the totals of all time.
 - **Never the wrong item.** Quest items, keys, profession tools, equipment set items and items you protected in the toolkit are never sold.
 - **Your choice.** A switch for selling, one for repairing, one for guild money, one for the 12 limit. Hold **Shift** when you open a vendor to skip it once.
 
@@ -37,7 +38,7 @@ Every time you open a vendor, you sell the gray junk and press Repair. Gulli Mer
 ## How to use it
 
 1. It works on its own when you open a vendor.
-2. Type `/gmc` to see what will be sold, your list and the switches.
+2. Type `/gmc` to see what will be sold, your list, the switches, your gear and your last visits.
 3. Skipped a vendor with Shift? Press **Sell junk** on the vendor's window, or type `/gmc sell`.
 
 ## FAQ

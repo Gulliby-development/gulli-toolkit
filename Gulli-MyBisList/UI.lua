@@ -1,7 +1,7 @@
 -- The window: the gear page (the slots worn round a card with the chosen slot's list), the sets
 -- page (the sets of a class, and the chosen one piece by piece) and the settings. It only shows what Core.lua worked out.
 
-local _, ns = ...
+local addonName, ns = ...
 local L = ns.L
 local S = ns.Skin
 local D = ns.Data
@@ -38,6 +38,8 @@ function ns.ClassIcon(class)
 end
 
 local function colour(text, c) return S.Hex(c) .. text .. "|r" end
+-- A whole change with its sign, rounded away from nothing (-40 stays -40).
+local function signed(v) return ("%+d"):format(v < 0 and -math.floor(-v + 0.5) or math.floor(v + 0.5)) end
 
 -- The state of a slot as a short line and its colour (never by colour alone: a word goes with it).
 -- Where the list's first item is: its colour and the word for the tooltip.
@@ -398,7 +400,7 @@ function ns.CardItems(list, r)
     local out = {}
     local ref = list.own and ns.RefOf(list) or nil
     for i, id in ipairs(r.ids) do
-        out[#out + 1] = { rank = i, id = id, worn = r.worn == id, have = ns.Carried(id),
+        out[#out + 1] = { rank = i, id = id, worn = r.worn == id or ns.Worn(id), have = ns.Carried(id),
                           ref = ref, slot = r.slot, last = i == #r.ids }
     end
     if r.worn and not r.rank and r.state ~= "covered" then
@@ -762,13 +764,31 @@ end
 function ns.StatGain(key, v)
     local small = PERCENT[key] and 0.05 or 0.5
     if not v or math.abs(v) < small then return colour("0", S.FAINT) end
-    local text = PERCENT[key] and ("%+.1f"):format(v) or ("%+d"):format(math.floor(v + (v > 0 and 0.5 or -0.5)))
+    local text = PERCENT[key] and ("%+.1f"):format(v) or signed(v)
     return colour(text, v > 0 and S.GOOD or S.BAD)
 end
--- One cell's text: short label, the value now, the change.
+-- An arrow head in a line of text, tinted (the game's fonts lack the arrow signs).
+local ART = "Interface\\AddOns\\" .. tostring(addonName) .. "\\Art\\"
+function ns.StatArrow(up, c)
+    local function b(v) return math.floor(v * 255 + 0.5) end
+    return "|T" .. ART .. (up and "Up" or "Down") .. ":12:12:0:0:32:32:0:32:0:32:"
+        .. b(c[1]) .. ":" .. b(c[2]) .. ":" .. b(c[3]) .. "|t"
+end
+-- What a stat will be with the list on (owner's request of 2026-12-03): the value after, green
+-- with an arrow up when it grows, red with an arrow down when it falls, the change in brackets.
+-- Nothing changes: the value alone. The value now is in the tooltip.
+function ns.StatResult(key, now, gain)
+    local small = PERCENT[key] and 0.05 or 0.5
+    local with = now and (now + (gain or 0)) or nil
+    if not gain or math.abs(gain) < small then return colour(ns.StatNumber(key, with), S.TEXT) end
+    local up = gain > 0
+    local c = up and S.GOOD or S.BAD
+    local change = PERCENT[key] and ("%+.1f"):format(gain) or signed(gain)
+    return colour(ns.StatNumber(key, with), c) .. " " .. ns.StatArrow(up, c) .. " " .. colour("(" .. change .. ")", c)
+end
+-- One cell's text: short label, then what the stat will be with the list.
 function ns.StatCell(st)
-    return colour(L["STATS_" .. st.key:upper()], S.MUTED) .. " " .. colour(ns.StatNumber(st.key, st.now), S.TEXT)
-        .. " " .. ns.StatGain(st.key, st.gain)
+    return colour(L["STATS_" .. st.key:upper()], S.MUTED) .. " " .. ns.StatResult(st.key, st.now, st.gain)
 end
 
 -- The tooltip of one stat: now, with the list, the hit cap, the items behind the change.
@@ -776,7 +796,7 @@ function ns.StatTipLines(sum, st, list)
     local out = {}
     local with = st.now and (st.now + st.gain) or nil
     out[#out + 1] = { L.STATS_NOW, ns.StatNumber(st.key, st.now) }
-    out[#out + 1] = { L.STATS_WITH, ns.StatNumber(st.key, with) .. " " .. ns.StatGain(st.key, st.gain) }
+    out[#out + 1] = { L.STATS_WITH, ns.StatResult(st.key, st.now, st.gain) }
     if st.cap then
         local cap = ("%d%%"):format(st.cap)
         local base = with or st.now
@@ -786,6 +806,15 @@ function ns.StatTipLines(sum, st, list)
                 or colour(L.STATS_CAP_LEFT:format(("%.1f%%"):format(st.cap - base)), S.WARN)
         end
         out[#out + 1] = { L.STATS_CAP:format(cap), state }
+        if st.talent then
+            local pct = ("%d%%"):format(st.talent)
+            if st.talentSchool then
+                out[#out + 1] = { L.STATS_TALENT_SCHOOL:format(pct, L["SCHOOL_" .. st.talentSchool]) }
+            else
+                out[#out + 1] = { L.STATS_TALENT:format(pct, ("%d%%"):format(st.cap - st.talent)) }
+            end
+        end
+        if st.dual then out[#out + 1] = { L.STATS_DUAL:format(("%d%%"):format(st.dual)) } end
     end
     local items = sum.items[st.key] or {}
     if #items > 0 then
@@ -1465,7 +1494,7 @@ local function settingsPage(body, width)
         return { L["OPT_" .. up], L["OPT_" .. up .. "_TIP"], function() return ns.db[key] end,
                  function(v) ns.SetPref(key, v) end, icon = ns.OPT_ICON[key] }
     end
-    for _, sec in ipairs({ { L.SEC_MAIN, { "real" } }, { L.SEC_NOTICES, { "tooltip", "notify", "drop" } } }) do
+    for _, sec in ipairs({ { L.SEC_MAIN, { "real" } }, { L.SEC_NOTICES, { "tooltip", "notify", "drop", "dropTop" } } }) do
         local rows = {}
         for _, k in ipairs(sec[2]) do rows[#rows + 1] = row(k) end
         local card, h = S.SettingsCard(page.inner, sec[1], rows)

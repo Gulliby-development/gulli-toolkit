@@ -130,6 +130,10 @@ BOOK_PLACES = {79953: [(8, 61.2, 22.2)]}  # A Luddite's Guide: caged in Fallow S
 KALIMDOR = [14, 15, 16, 17, 141, 148, 215, 331, 357, 361, 400, 405, 406, 440, 490, 493, 618, 1377,
             1637, 1638, 1657, 2548]
 ALLIANCE, HORDE = 1 + 4 + 8 + 64, 2 + 16 + 32 + 128
+FOREVER_IDS = 84000  # WoW Forever's own quest ids start here
+# Era quests WoW Forever gives under its own ids (QuestieDB's Forever corrections say so): the
+# tier 0.5 hand-ins. Only these ranges, since other Era quests have Forever copies beside them.
+FOREVER_REPLACED = set(range(8905, 9023))
 
 
 def seq(t):
@@ -175,11 +179,28 @@ def points(rec, spawns_key):
     return out
 
 
+def forever_twin(quests, qid, mask):
+    """The quest WoW Forever gives in place of an Era quest of the snapshot, else the quest itself.
+
+    Forever replaces some Era class quests with its own ids (the tier 0.5 hand-ins 8905-9022 by
+    84147-84210 and 974xx, given by the new Deliana and Mokvar): the quest of the same name, class
+    and side in Forever's own id range. The rewards stay the snapshot's."""
+    q = quests.get(qid)
+    if not q or qid not in FOREVER_REPLACED:
+        return qid
+    side = (q.get(Q_RACES) or 0) & (ALLIANCE | HORDE)
+    for fid, f in quests.items():
+        if (fid >= FOREVER_IDS and f.get(Q_NAME) == q.get(Q_NAME) and (f.get(Q_CLASSES) or 0) == mask
+                and (f.get(Q_RACES) or 0) & (ALLIANCE | HORDE) == side):
+            return fid
+    return qid
+
+
 def class_links(quests, items, snapshot):
     """(quest, class mask, items) for every class quest of the snapshot worth listing."""
     out = []
     for row in snapshot:
-        qid, mask = row["id"], row["classes"]
+        qid, mask = forever_twin(quests, row["id"], row["classes"]), row["classes"]
         if row["category"] in CLOSED_RAIDS or row["level"] > MAX_LEVEL:
             continue
         if row["category"] not in CLASS_SORTS and bin(mask).count("1") > 1:
@@ -324,12 +345,25 @@ def build(quests, npcs, objects, items, classq=()):
         return max([1 + depth(p, seen + (qid,)) for p in pres(qid) if p in quests] or [0])
 
     def chain(qid):
+        mask = (quests.get(qid) or {}).get(Q_CLASSES) or 0
+        side = ((quests.get(qid) or {}).get(Q_RACES) or 0) % 2 ** 32 & (ALLIANCE | HORDE)
+
+        # Of several quests before (any one opens the step: the tier 0.5 hand-ins of every class
+        # and side), one of the quest's own class and side.
+        def fits(p):
+            pq = quests.get(p) or {}
+            pm, ps = pq.get(Q_CLASSES) or 0, (pq.get(Q_RACES) or 0) % 2 ** 32 & (ALLIANCE | HORDE)
+            return (not mask or not pm or bool(mask & pm)) and (not side or not ps or bool(side & ps))
+
         path, cur = [qid], qid
         while len(path) < 15:
             back = [p for p in pres(cur) if p in quests and p not in path]
+            singles = [p for p in seq((quests.get(cur) or {}).get(Q_PRE_SINGLE) or {}) if p in quests and p not in path]
+            if singles and singles[0] in back and not fits(singles[0]):
+                back = [p for p in back if p != singles[0]] + [p for p in singles if fits(p)][:1]
             if not back:
                 break
-            cur = max(back, key=lambda p: (depth(p), -p))
+            cur = max(back, key=lambda p: (fits(p), depth(p), -p))
             path.insert(0, cur)
         return path
 

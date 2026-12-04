@@ -71,6 +71,19 @@ jobs:
           { echo "MODULE=$module"; echo "FOLDER=$folder"; echo "VERSION=$v"; echo "TAG=$tag"; } >> "$GITHUB_ENV"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
+      # Dungeon Journal's maps are built, not committed: maps.py --blp draws every floor from
+      # tools/dungeonprep/maps/ as the game's BLP (DXT1), about 1 MB each in the zip, and the
+      # TGAs of the repository stay out, so the game never meets two textures of one name.
+      - name: Dungeon maps
+        if: env.FOLDER == 'Gulli-DungeonPrep'
+        run: |
+          sudo apt-get install -y python3-pil python3-numpy > /dev/null
+          python3 tools/dungeonprep/maps.py --blp
+          rm -f Gulli-DungeonPrep/Maps/*.tga
+          want=$(( $(ls tools/dungeonprep/maps/*.jpg | wc -l) + 1 ))
+          have=$(ls Gulli-DungeonPrep/Maps/*.blp | wc -l)
+          [ "$have" = "$want" ] || { echo "::error::$have map textures, want $want."; exit 1; }
+
       - name: Package
         run: |
           zip -r "$FOLDER-$VERSION-forever.zip" "$FOLDER"
@@ -85,8 +98,15 @@ jobs:
           if gh release view "$TAG" --repo "$REPO" > /dev/null 2>&1; then
             echo "::error::Release $TAG already exists. Bump ## Version in $FOLDER/$FOLDER.toc."; exit 1
           fi
+          # docs/<module>/release-notes/<version>.md, when there is one, heads the notes (and the
+          # CurseForge changelog, which takes the release's notes).
+          notes=()
+          lower=$(echo "$MODULE" | tr '[:upper:]' '[:lower:]')
+          [ "$MODULE" = "Core" ] && lower=toolkit
+          own="docs/$lower/release-notes/$VERSION.md"
+          [ -f "$own" ] && notes=(--notes-file "$own")
           gh release create "$TAG" "$FOLDER-$VERSION-forever.zip" release.json \
-            --repo "$REPO" --target "$GITHUB_SHA" --title "$FOLDER $VERSION" --generate-notes
+            --repo "$REPO" --target "$GITHUB_SHA" --title "$FOLDER $VERSION" --generate-notes "${notes[@]}"
 
   # Rebuild the all-in-one zip with the release that was just published.
   bundle:

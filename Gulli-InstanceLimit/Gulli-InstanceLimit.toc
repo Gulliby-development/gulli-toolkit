@@ -10,7 +10,7 @@
 ## Notes-zhCN: 统计本小时进入副本的次数，并显示下一次何时可用。 /gil
 ## Notes-zhTW: 统计本小时进入副本的次数，并显示下一次何时可用。 /gil
 ## Author: Gulliby
-## Version: 1.17.2
+## Version: 1.20.2
 ## IconTexture: Interface\AddOns\Gulli-InstanceLimit\icon
 ## OptionalDeps: Gulli-Toolkit
 ## X-Gulli-Module: InstanceLimit
@@ -19,6 +19,7 @@
 ## Category: Gulli
 ## X-License: GPL-3.0
 
+Game.lua
 Locales.lua
 Core.lua
 Skin.lua

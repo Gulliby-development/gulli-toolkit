@@ -8,11 +8,12 @@ function ns.Dot() return ns.Skin and ns.Skin.DOT or ", " end
 local L = ns.L
 local D = ns.Data
 
-ns.DEFAULTS = { tooltip = true, notify = true, real = false, drop = true }
+ns.DEFAULTS = { tooltip = true, notify = true, real = false, drop = true, dropTop = false }
 ns.ICON = "Interface\\AddOns\\Gulli-MyBisList\\icon"
 ns.OPT_ICON = {
     tooltip = "Interface\\Icons\\INV_Misc_Note_01", notify = "Interface\\Icons\\INV_Misc_Bell_01",
     real = "Interface\\Icons\\INV_Misc_Coin_02", drop = "Interface\\Icons\\INV_Box_02",
+    dropTop = "Interface\\Icons\\INV_Box_01",
 }
 ns.TOP = 3              -- a bag item this high on the list is worth a notice
 -- The game's inventory slot of each list slot.
@@ -20,6 +21,7 @@ ns.INV = { head = 1, neck = 2, shoulder = 3, back = 15, chest = 5, wrist = 9, ha
            feet = 8, finger1 = 11, finger2 = 12, trinket1 = 13, trinket2 = 14, main = 16, off = 17, ranged = 18 }
 -- Two slots that take the same items: what is worn goes where it ranks best.
 ns.PAIR = { finger1 = "finger2", trinket1 = "trinket2" }
+local PAIR_BACK = { finger2 = "finger1", trinket2 = "trinket1" }
 -- The talent tabs of each class, in the game's order, as our spec keys.
 ns.TABS = {
     WARRIOR = { "WARRIOR_ARMS", "WARRIOR_FURY", "WARRIOR_PROTECTION" },
@@ -307,6 +309,15 @@ function ns.SetMain(ref)
     if ns.Refresh then ns.Refresh() end
 end
 function ns.Main() return ns.Resolve(ns.MainRef()) or ns.Resolve("auto") end
+-- The main list's spec at the stage of the character's level (`Wants{ level = true }`, owner's
+-- request of 2026-12-02: Dungeon Journal's order follows the level the player is at, whatever stage
+-- the main list shows).
+function ns.LevelList()
+    local main = ns.Main()
+    local _, stage = ns.ParseRef("auto")
+    if not main or not stage or main.stage == stage then return main end
+    return ns.Resolve(ns.Ref(main.spec, stage)) or main
+end
 
 -- The star: favourite lists, for the whole account.
 function ns.IsFav(ref) return ns.db ~= nil and ns.db.fav[ref] == true end
@@ -329,8 +340,8 @@ end
 -- A copy of a site list the player edits, for the whole account: db.own[n] = { name, spec, stage,
 -- slots = { slot -> ids }, from = the site ref, snap = { slot -> the site's first item then } }.
 
-ns.OWN_MAX = 8          -- items a slot of an own list holds
-ns.COPY_MAX = 5         -- items a copy takes from the site, like the site's own lists
+ns.OWN_MAX = 12         -- items a slot of an own list holds
+ns.COPY_MAX = 10        -- items a copy takes from the site, like the site's own lists
 
 -- Own lists in the order they were made: { ref, n, name, spec, stage }.
 function ns.OwnLists()
@@ -632,6 +643,14 @@ function ns.Carried(id)
     return n > 0
 end
 
+-- Whether an item is worn in any slot. A ring or trinket worn in one slot of a pair is had for
+-- the other slot too: a second copy is never wanted (most are Unique-Equipped).
+function ns.Worn(id)
+    if not id then return false end
+    for _, slot in ipairs(D.slots) do if wornItem(slot) == id then return true end end
+    return false
+end
+
 local function isTwoHand(id) local it = id and D.item[id]; return it ~= nil and it[1] == "2h" end
 
 -- One row per slot: { slot, ids, worn, rank, have, haveRank, counted, state }.
@@ -664,7 +683,8 @@ function ns.SlotRows(list)
         -- where the list's first item is: worn, in the bags or the bank, or not found
         r.top = ids[1]
         if r.top then
-            r.topAt = (r.rank == 1 and "worn") or (itemCount(r.top) - (wornIds[r.top] or 0) > 0 and "bag") or "miss"
+            local partner = ns.PAIR[slot] or PAIR_BACK[slot]
+            r.topAt = ((r.rank == 1 or (partner and worn[partner] == r.top)) and "worn") or (itemCount(r.top) - (wornIds[r.top] or 0) > 0 and "bag") or "miss"
             -- not the first, but another item of the list is worn or carried: "alt", with the best one
             if r.topAt == "miss" and (r.rank or r.haveRank) then
                 if r.rank and (not r.haveRank or r.rank <= r.haveRank) then
@@ -966,27 +986,20 @@ function ns.SetTurn(id, code, n)
     if ns.Refresh then ns.Refresh() end
 end
 
--- "(%d) Set: %s" -> a pattern.
-local function linePattern(fmt)
-    local p = fmt:gsub("[%(%)%.%+%-%*%?%[%]%^%$]", "%%%0")
-    p = p:gsub("%%d", "(%%d+)"):gsub("%%s", "(.+)")
-    return "^" .. p .. "$"
-end
-
 -- The bonuses of a set: { count, text, on }. The texts are the game's (read from a piece's
 -- tooltip); until the game gives them, only the piece counts of the data, without a text.
 function ns.SetBonuses(info)
     local out = {}
-    local grey = linePattern(ITEM_SET_BONUS_GRAY or "(%d) Set: %s")
-    local lit = linePattern(ITEM_SET_BONUS or "Set: %s")
+    local grey = ITEM_SET_BONUS_GRAY or "(%d) Set: %s"
+    local lit = ITEM_SET_BONUS or "Set: %s"
     -- any piece tells them: the first one whose tooltip the client has
     for _, g in ipairs(info.groups) do
         for _, line in ipairs(tipLines(g.id) or {}) do
             local text = line.leftText
             if type(text) == "string" and not (issecretvalue and issecretvalue(text)) then
                 text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
-                local n, what = text:match(grey)
-                if not n then what = text:match(lit) end
+                local n, what = ns.Skin.FormatMatch(grey, text)
+                if not n then what = ns.Skin.FormatMatch(lit, text) end
                 if what then out[#out + 1] = { count = tonumber(n), text = what } end
             end
         end
@@ -1016,6 +1029,7 @@ function ns.SetBonuses(info)
             for _, g in ipairs(info.groups) do pcall(ask, g.id) end
         end
     end
+    if ns.ListenTips then ns.ListenTips(ns.bonusWait ~= nil) end
     if #out == 0 then
         for _, n in ipairs(info.counts or {}) do out[#out + 1] = { count = n } end
     end
@@ -1087,12 +1101,12 @@ function ns.TipLines(id)
         local shown = false
         if rank and r.counted then
             local right
-            if r.worn == id then right = L.TIP_WORN
+            if r.worn == id or ns.Worn(id) then right = L.TIP_WORN
             elseif r.rank then right = L.TIP_YOURS:format(r.rank)
             else right = L.TIP_YOURS_OFF end
             out[#out + 1] = { group = "note", icon = ns.ICON, left = S_cap(L.TIP_RANK:format(L["SLOT_" .. r.slot], rank, #r.ids)),
                               right = right, color = rank == 1 and S.GOLD or S.TEXT,
-                              rcolor = r.worn == id and S.GOOD or S.MUTED, sub = #out > 0 }
+                              rcolor = (r.worn == id or ns.Worn(id)) and S.GOOD or S.MUTED, sub = #out > 0 }
             shown = true
         end
         local e = (shown or r.worn == id) and r.counted and ns.Enchant(list, r.slot) or nil
@@ -1138,36 +1152,124 @@ function ns.CheckBags(first)
 end
 
 -- A wanted item: on the main list, better than what is worn there and not carried yet.
--- Returns the slot and its place.
+-- Returns the slot and its place, the best place when it is on two slots (rings, trinkets).
 function ns.Wanted(id)
     if not id then return nil end
     local list = ns.Main()
-    if not list or ns.Carried(id) then return nil end
+    if not list or ns.Carried(id) or ns.Worn(id) then return nil end
+    local slot, best
     for _, r in ipairs(ns.SlotRows(list)) do
         local rank = rankOf(r.ids, id)
-        if rank and r.state ~= "covered" and (not r.rank or rank < r.rank) then return r.slot, rank end
+        if rank and r.state ~= "covered" and (not r.rank or rank < r.rank) and (not best or rank < best) then
+            slot, best = r.slot, rank
+        end
     end
+    return slot, best
+end
+
+-- The item level of an item: the data's, else the game's (nil when neither knows it).
+local function itemLevel(id)
+    local it = id and D.item[id]
+    if it and (it[3] or 0) > 0 then return it[3] end
+    if id and CI.GetDetailedItemLevelInfo then
+        local ok, lvl = pcall(CI.GetDetailedItemLevelInfo, id)
+        if ok and type(lvl) == "number" and lvl > 0 then return lvl end
+    end
+end
+
+-- Every wanted item of the main list (ns.Wanted), best place first: { item, slot, rank }.
+-- Only what beats what the character has in that slot (owner's request of 2026-12-02): the worn
+-- item's place on the list, or a better one in the bags or the bank; when what is worn is not on
+-- the list, an item of a lower item level than it does not beat it. With `all` the other items of
+-- the list come too, marked `worse` (the character has better), so a reader can show them apart.
+function ns.Wants(list, all)
+    list = list or ns.Main()
+    local out, at = {}, {}
+    if not list then return out end
+    for _, r in ipairs(ns.SlotRows(list)) do
+        if r.state ~= "covered" then
+            local limit = r.rank
+            if r.haveRank and (not limit or r.haveRank < limit) then limit = r.haveRank end
+            local wornLevel = not r.rank and r.worn and itemLevel(r.worn) or nil
+            for rank, id in ipairs(r.ids or {}) do
+                local worse = (limit and rank >= limit) or false
+                if not worse and wornLevel then
+                    local lvl = itemLevel(id)
+                    worse = lvl ~= nil and lvl < wornLevel
+                end
+                if (all or not worse) and not ns.Worn(id) and not ns.Carried(id) then
+                    local w = at[id]
+                    if not w then
+                        w = { item = id, slot = r.slot, rank = rank, worse = worse or nil }
+                        at[id] = w
+                        out[#out + 1] = w
+                    elseif (w.worse and not worse) or (not w.worse == not worse and rank < w.rank) then
+                        -- an upgrade anywhere wins over a place where the character has better
+                        w.slot, w.rank, w.worse = r.slot, rank, worse or nil
+                    end
+                end
+            end
+        end
+    end
+    table.sort(out, function(x, y)
+        if not x.worse ~= not y.worse then return not x.worse end
+        if x.rank ~= y.rank then return x.rank < y.rank end
+        return x.item < y.item
+    end)
+    return out
+end
+
+-- For other addons (Dungeon Journal orders its dungeons by it): the wanted items of the main
+-- list with the slot's name, and that list's name. A new field is optional for a reader.
+-- opts (optional): `level` the main list's spec at the character's stage, `all` also the items of
+-- the list the character has better than, marked `worse`.
+GulliMyBisList = GulliMyBisList or {}
+GulliMyBisList.api = 1
+function GulliMyBisList.Wants(opts)
+    if not ns.db or ns.paused then return {} end
+    opts = type(opts) == "table" and opts or {}
+    local out = ns.Wants(opts.level and ns.LevelList() or nil, opts.all == true)
+    for _, w in ipairs(out) do w.slotName = L["SLOT_" .. w.slot] end
+    return out
+end
+function GulliMyBisList.ListName()
+    local list = ns.db and ns.Main()
+    return list and ns.ListName(list) or nil
 end
 
 local function linkId(link)
     return type(link) == "string" and tonumber(link:match("item:(%d+)")) or nil
 end
 
+-- Which drop notice an item gets: "mine" for the first item of its slot on the main list (the
+-- player's pick, `drop`), "top" for any other item of that slot's list that beats what is worn
+-- (`dropTop`, off by default; owner's decision of 2026-11-26). Nil when its switch is off.
+function ns.DropKind(id)
+    local slot, rank = ns.Wanted(id)
+    if not slot then return nil end
+    if rank == 1 then
+        if ns.db.drop then return "mine", slot, rank end
+    elseif ns.db.dropTop then
+        return "top", slot, rank
+    end
+end
+
 -- A wanted item in the loot window (also master loot) or in a roll: a sound and a notice, once a
 -- minute per item.
 function ns.CheckDrop(links)
-    if not ns.db or not ns.db.drop or ns.paused then return 0 end
+    if not ns.db or not (ns.db.drop or ns.db.dropTop) or ns.paused then return 0 end
     ns.dropAt = ns.dropAt or {}
     local now, n = GetTime and GetTime() or 0, 0
     for _, link in ipairs(links) do
         local id = linkId(link)
-        local slot, rank = ns.Wanted(id)
-        if slot and not (ns.dropAt[id] and now - ns.dropAt[id] < 60) then
+        local kind, slot, rank = ns.DropKind(id)
+        if kind and not (ns.dropAt[id] and now - ns.dropAt[id] < 60) then
             ns.dropAt[id] = now
             n = n + 1
             if n == 1 then
                 if PlaySound then PlaySound((SOUNDKIT and SOUNDKIT.RAID_WARNING) or 8959, "Master") end
-                local text = L.DROP:format(ns.ItemName(id), rank, L["SLOT_" .. slot])
+                local text = kind == "mine" and L.DROP_MINE:format(ns.ItemName(id), L["SLOT_" .. slot])
+                    or L.DROP:format(ns.ItemName(id), rank, L["SLOT_" .. slot])
                 if GulliToolkit and GulliToolkit.Notify then GulliToolkit.Notify("MyBisList", text) end
                 toast({ key = "drop", icon = ns.ItemIcon(id), title = L.TITLE, text = text, seconds = 12 })
             end
@@ -1223,6 +1325,13 @@ function ns.Slash(msg)
     if cmd == "reset" then
         ns.Reset()
         print(L.TITLE .. ": " .. L.RESET_DONE)
+    elseif cmd:find("^stats") then
+        -- the raw stat keys of an item, to check how the client names them
+        local id = tonumber(msg:match("item:(%d+)") or msg:match("(%d+)"))
+        local ok, t = pcall(C_Item.GetItemStats, id and ("item:" .. id) or "")
+        if ok and type(t) == "table" then
+            for k, v in pairs(t) do print(L.TITLE .. ": " .. tostring(k) .. " = " .. tostring(v) .. " -> " .. tostring(ns.StatOfKey(k))) end
+        end
     elseif cmd == "help" then
         print(L.TITLE .. ": " .. L.HELP)
     else
@@ -1248,8 +1357,40 @@ ns.STAT_ORDER = {
     melee = { "hit", "crit", "ap" }, ranged = { "hit", "crit", "ap" },
     spell = { "hit", "crit", "sd" }, heal = { "crit", "heal", "sd" },
 }
--- Hit a raid boss three levels up asks for, from the classic rules (not checked in WoW Forever).
-ns.HIT_CAP = { melee = 9, ranged = 9, spell = 16 }
+-- The schools of a caster spec's main spells, the main one first: its spell damage is the best of
+-- them (GetSpellBonusDamage), and an item's "+X Frost damage" counts as spell damage for a Frost
+-- mage. From the WoW Forever class guides: Destruction is a Fire caster there, Demonology casts
+-- Shadow or Fire, Balance Arcane (Starfire) and Nature (Wrath). A spec not listed counts generic damage.
+ns.SPEC_SCHOOL = {
+    MAGE_ARCANE = { 7 }, MAGE_FIRE = { 3 }, MAGE_FROST = { 5 },
+    WARLOCK_AFFLICTION = { 6 }, WARLOCK_DEMONOLOGY = { 6, 3 }, WARLOCK_DESTRUCTION = { 3, 6 },
+    PRIEST_SHADOW = { 6 }, SHAMAN_ELEMENTAL = { 4, 3 }, DRUID_BALANCE = { 7, 4 }, PALADIN_SHOCKADIN = { 2 },
+}
+-- Hit a raid boss three levels up asks for in WoW Forever: 8% for attacks, 17% for spells (its
+-- client tables, as the Forever guides of Method, ConquestCapped and MmonsteR give them; not the
+-- classic 9% and 16%). One Hit Chance on gear counts for both.
+ns.HIT_CAP = { melee = 8, ranged = 8, spell = 17 }
+-- The hit talent each spec takes in the Forever guides: { percent, school }. A talent for every
+-- spell or attack is in the game's own hit number (GetHitModifier, GetSpellHitModifier); one for a
+-- single school is not, so for those the cap shown is what gear must give (17 - the talent),
+-- counted as learned. Healers are left out: a heal never misses.
+ns.SPEC_HIT = {
+    MAGE_ARCANE = { 6 }, MAGE_FIRE = { 6 }, MAGE_FROST = { 6 },           -- Precision, 3 points in Frost
+    WARLOCK_AFFLICTION = { 5 }, WARLOCK_DESTRUCTION = { 5 },             -- Suppression
+    DRUID_BALANCE = { 4 },                                               -- Nature's Reach
+    PRIEST_SHADOW = { 5, 6 },                                            -- Shadow Focus, Shadow only
+    PALADIN_SHOCKADIN = { 8, 2 },                                        -- Divine Precision, Holy only
+    PALADIN_PROTECTION = { 3 }, PALADIN_RETRIBUTION = { 3 },             -- Precision
+    ROGUE_COMBAT = { 3 }, HUNTER_SURVIVAL = { 3 }, HUNTER_SURVIVALMELEE = { 3 },
+}
+-- Specs that fight with two weapons: their specials need the 8%, the white hits far more.
+ns.DUAL_WIELD = {
+    WARRIOR_FURY = true, ROGUE_ASSASSINATION = true, ROGUE_COMBAT = true, ROGUE_SUBTLETY = true,
+    SHAMAN_ENHANCEMENT = true,
+}
+ns.DUAL_CAP = 27
+-- Feral attack power on a weapon counts only in cat and bear form.
+ns.FERAL = { DRUID_FERALDPS = true, DRUID_FERALTANK = true }
 
 function ns.StatKind(spec)
     local info = spec and SPEC[spec]
@@ -1258,7 +1399,7 @@ function ns.StatKind(spec)
 end
 
 -- C_Item.GetItemStats keys -> our stat names. Hit and crit "ratings" are percent on a client
--- without ratings (see ratingPct).
+-- without ratings (see ratingPct). A key not listed is read by its words (statOfKey).
 local STAT_KEYS = {
     ITEM_MOD_STRENGTH_SHORT = "str", ITEM_MOD_AGILITY_SHORT = "agi", ITEM_MOD_INTELLECT_SHORT = "int",
     ITEM_MOD_ATTACK_POWER_SHORT = "ap", ITEM_MOD_MELEE_ATTACK_POWER_SHORT = "map",
@@ -1271,7 +1412,29 @@ local STAT_KEYS = {
     ITEM_MOD_CRIT_RANGED_RATING_SHORT = "critr", ITEM_MOD_CRIT_SPELL_RATING_SHORT = "crits",
 }
 
-local function secret(v) return v ~= nil and issecretvalue ~= nil and issecretvalue(v) end
+local SCHOOLS = { HOLY = 2, FIRE = 3, NATURE = 4, FROST = 5, SHADOW = 6, ARCANE = 7 }
+-- A stat key by its words, for the keys the client names its own way (WoW Forever's "Shadow
+-- Damage", "Critical Strike Chance"): nil for what the line does not show.
+function ns.StatOfKey(k)
+    if STAT_KEYS[k] then return STAT_KEYS[k] end
+    if type(k) ~= "string" then return nil end
+    local u = k:upper()
+    if u:find("FERAL") then return "fap" end
+    if u:find("RESIST") or u:find("HEALTH") then return nil end
+    for word, school in pairs(SCHOOLS) do
+        if u:find(word) and (u:find("DAMAGE") or u:find("POWER")) then return "school" .. school end
+    end
+    if u:find("HEAL") then return "heal" end
+    if u:find("SPELL_POWER") then return "sp" end
+    if u:find("SPELL_DAMAGE") or u:find("BONUS_DAMAGE") then return "sd" end
+    if u:find("CRIT") then return "crit" end
+    if u:find("HIT") then return "hit" end
+    if u:find("RANGED_ATTACK_POWER") then return "rap" end
+    if u:find("ATTACK_POWER") then return "ap" end
+    return nil
+end
+
+local secret = ns.Game.Secret
 -- A number from the game, or nil when it gives none or hides it.
 local function num(f, ...)
     if not f then return nil end
@@ -1298,7 +1461,7 @@ function ns.ItemStats(id)
     end
     local s = {}
     for k, v in pairs(t) do
-        local key = STAT_KEYS[k]
+        local key = ns.StatOfKey(k)
         if key and type(v) == "number" then s[key] = (s[key] or 0) + v end
     end
     ns.itemStats[id] = s
@@ -1324,33 +1487,39 @@ local function conv(f, stat, v)
     return v > 0 and r or -r
 end
 
--- What a set of item stats is worth in the shown stats of a kind.
-function ns.StatValue(kind, s)
+-- What a set of item stats is worth in the shown stats of a kind. In WoW Forever one Hit Chance
+-- and one Critical Strike Chance on gear count for spells and attacks alike, so every hit and
+-- crit key adds to every kind; school damage counts only for the spec's school.
+function ns.StatValue(kind, s, schools, feral)
     local out = {}
+    local hit = (s.hit or 0) + (s.hitm or 0) + (s.hitr or 0) + (s.hits or 0)
+    local crit = (s.crit or 0) + (s.critm or 0) + (s.critr or 0) + (s.crits or 0)
     if kind == "melee" or kind == "ranged" then
         local ranged = kind == "ranged"
-        out.hit = (s[ranged and "hitr" or "hitm"] or 0) + ratingPct(ranged and "CR_HIT_RANGED" or "CR_HIT_MELEE", s.hit)
-        out.crit = conv(GetCritChanceFromStat, 2, s.agi) * 100 + (s[ranged and "critr" or "critm"] or 0)
-            + ratingPct(ranged and "CR_CRIT_RANGED" or "CR_CRIT_MELEE", s.crit)
+        out.hit = ratingPct(ranged and "CR_HIT_RANGED" or "CR_HIT_MELEE", hit)
+        out.crit = conv(GetCritChanceFromStat, 2, s.agi) * 100
+            + ratingPct(ranged and "CR_CRIT_RANGED" or "CR_CRIT_MELEE", crit)
         if ranged then
             out.ap = conv(GetRangedAttackPowerForStat, 1, s.str) + conv(GetRangedAttackPowerForStat, 2, s.agi)
                 + (s.ap or 0) + (s.rap or 0)
         else
             out.ap = conv(GetAttackPowerForStat, 1, s.str) + conv(GetAttackPowerForStat, 2, s.agi)
-                + (s.ap or 0) + (s.map or 0)
+                + (s.ap or 0) + (s.map or 0) + (feral and s.fap or 0)
         end
     else
-        out.hit = (s.hits or 0) + ratingPct("CR_HIT_SPELL", s.hit)
-        out.crit = conv(GetSpellCritChanceFromStat, 4, s.int) * 100 + (s.crits or 0)
-            + ratingPct("CR_CRIT_SPELL", s.crit)
-        out.sd = (s.sp or 0) + (s.sd or 0)
+        out.hit = ratingPct("CR_HIT_SPELL", hit)
+        out.crit = conv(GetSpellCritChanceFromStat, 4, s.int) * 100 + ratingPct("CR_CRIT_SPELL", crit)
+        -- school damage: the best of the spec's schools
+        local best = 0
+        for _, sc in ipairs(schools or {}) do best = math.max(best, s["school" .. sc] or 0) end
+        out.sd = (s.sp or 0) + (s.sd or 0) + best
     end
     out.heal = (s.sp or 0) + (s.heal or 0)
     return out
 end
 
 -- What the character has now, as the game's character window says it.
-function ns.StatNow(kind)
+function ns.StatNow(kind, schools)
     local now = {}
     local function rating(cr) return _G[cr] and num(GetCombatRatingBonus, _G[cr]) or 0 end
     if kind == "melee" then
@@ -1372,10 +1541,10 @@ function ns.StatNow(kind)
             now.ap = base + (pos or 0) + (neg or 0)
         end
     end
-    -- spell damage: the best school, so +shadow damage counts for a shadow priest
+    -- spell damage: the best of the spec's schools, else of all
     local best
-    for school = 2, 7 do
-        local v = num(GetSpellBonusDamage, school)
+    for _, i in ipairs(schools or { 2, 3, 4, 5, 6, 7 }) do
+        local v = num(GetSpellBonusDamage, i)
         if v and (not best or v > best) then best = v end
     end
     now.sd = best
@@ -1388,11 +1557,13 @@ end
 function ns.StatSummary(list)
     if not list then return nil end
     local kind = ns.StatKind(list.spec)
+    local schools = ns.SPEC_SCHOOL[list.spec]
+    local feral = ns.FERAL[list.spec]
     local gains, items, wait = {}, {}, false
     local function add(id, sign)
         local s = ns.ItemStats(id)
         if not s then wait = true; return end
-        for key, v in pairs(ns.StatValue(kind, s)) do
+        for key, v in pairs(ns.StatValue(kind, s, schools, feral)) do
             if v ~= 0 then
                 gains[key] = (gains[key] or 0) + sign * v
                 items[key] = items[key] or {}
@@ -1400,16 +1571,22 @@ function ns.StatSummary(list)
             end
         end
     end
-    for _, r in ipairs(ns.SlotRows(list)) do
+    local rows, taken = ns.SlotRows(list), {}
+    -- one copy of an item: the first of two lists of a pair that is worn, or already counted for
+    -- the other slot, leaves this slot as it is (rings and trinkets are mostly Unique-Equipped)
+    for _, r in ipairs(rows) do if r.worn then taken[r.worn] = true end end
+    for _, r in ipairs(rows) do
         local top = r.top
         if r.state == "covered" then top = nil end
+        if top and top ~= r.worn and taken[top] then top = r.worn end
+        if top then taken[top] = true end
         -- a slot the list has nothing for keeps what is worn
         if (top or r.state == "covered") and top ~= r.worn then
             if top then add(top, 1) end
             if r.worn then add(r.worn, -1) end
         end
     end
-    local now = ns.StatNow(kind)
+    local now = ns.StatNow(kind, schools)
     local keys = {}
     for _, k in ipairs(ns.STAT_ORDER[kind]) do keys[#keys + 1] = k end
     local heal = now.heal or 0
@@ -1421,8 +1598,18 @@ function ns.StatSummary(list)
     end
     local stats = {}
     for _, k in ipairs(keys) do
-        local cap = k == "hit" and ns.HIT_CAP[kind] or nil
-        stats[#stats + 1] = { key = k, now = now[k], gain = gains[k] or 0, cap = cap }
+        local st = { key = k, now = now[k], gain = gains[k] or 0 }
+        if k == "hit" and ns.HIT_CAP[kind] then
+            st.cap = ns.HIT_CAP[kind]
+            local t = ns.SPEC_HIT[list.spec]
+            if t then
+                st.talent, st.talentSchool = t[1], t[2]
+                -- a talent for one school is not in the game's number: gear must give the rest
+                if t[2] then st.cap = st.cap - t[1] end
+            end
+            if ns.DUAL_WIELD[list.spec] then st.dual = ns.DUAL_CAP end
+        end
+        stats[#stats + 1] = st
     end
     -- the biggest changes first in the tooltip
     for _, t in pairs(items) do table.sort(t, function(a, b) return math.abs(a.gain) > math.abs(b.gain) end) end
@@ -1446,28 +1633,37 @@ end
 ns.Later = later
 
 local f = CreateFrame("Frame")
+
+-- TOOLTIP_DATA_UPDATE comes for every tooltip the game draws, so the module listens only while a
+-- set waits for its bonus texts (ns.bonusWait).
+local tipsOn = false
+function ns.ListenTips(on)
+    on = on and true or false
+    if on == tipsOn then return end
+    if on and C_EventUtils and C_EventUtils.IsEventValid and not C_EventUtils.IsEventValid("TOOLTIP_DATA_UPDATE") then
+        return
+    end
+    tipsOn = on
+    if on then pcall(f.RegisterEvent, f, "TOOLTIP_DATA_UPDATE") else pcall(f.UnregisterEvent, f, "TOOLTIP_DATA_UPDATE") end
+end
+function ns.ListeningTips() return tipsOn end
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 f:SetScript("OnEvent", function(self, event, a1)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliMyBisListDB = GulliMyBisListDB or {}
-        GulliMyBisListCharDB = GulliMyBisListCharDB or {}
+        if type(GulliMyBisListDB) ~= "table" then GulliMyBisListDB = {} end
+        if type(GulliMyBisListCharDB) ~= "table" then GulliMyBisListCharDB = {} end
         ns.db, ns.cdb = GulliMyBisListDB, GulliMyBisListCharDB
-        for k, v in pairs(ns.DEFAULTS) do
-            if ns.db[k] == nil then ns.db[k] = v end
-        end
-        ns.db.fav = ns.db.fav or {}
-        ns.db.own = ns.db.own or {}
-        ns.cdb.told = ns.cdb.told or {}
+        ns.Skin.Fill(ns.db, ns.DEFAULTS)
+        if type(ns.db.fav) ~= "table" then ns.db.fav = {} end
+        if type(ns.db.own) ~= "table" then ns.db.own = {} end
+        if type(ns.cdb.told) ~= "table" then ns.cdb.told = {} end
         ns.cdb.main = ns.cdb.main or "auto"
         for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED",
                              "PLAYER_EQUIPMENT_CHANGED", "PLAYER_LEVEL_UP", "GET_ITEM_INFO_RECEIVED", "LOOT_READY",
                              "START_LOOT_ROLL" }) do
             self:RegisterEvent(e)
-        end
-        -- the client has a tooltip it lacked: only a set that waits for its bonuses listens
-        if not (C_EventUtils and C_EventUtils.IsEventValid) or C_EventUtils.IsEventValid("TOOLTIP_DATA_UPDATE") then
-            pcall(self.RegisterEvent, self, "TOOLTIP_DATA_UPDATE")
         end
         return
     end
@@ -1477,6 +1673,7 @@ f:SetScript("OnEvent", function(self, event, a1)
         return
     end
     if event == "TOOLTIP_DATA_UPDATE" then
+        if not ns.bonusWait then ns.ListenTips(false); return end
         if ns.bonusWait and not ns.paused and ns.SetsShown and ns.SetsShown() then later() end
         return
     end
@@ -1505,6 +1702,8 @@ do
                  set = function(v) ns.SetPref(key, v) end }
     end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliMyBisListDB", keys = ns.DEFAULTS, also = { "fav", "own" } } } end,
         key = "MyBisList",
         icon = ns.ICON,
         slash = "/gbis",
@@ -1513,6 +1712,6 @@ do
         summary = function() return ns.Summary() end,
         pause = function(on) ns.Pause(on) end,
         reset = function() ns.Reset() end,
-        options = { opt("tooltip"), opt("notify"), opt("drop"), opt("real") },
+        options = { opt("tooltip"), opt("notify"), opt("drop"), opt("dropTop"), opt("real") },
     })
 end

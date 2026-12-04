@@ -25,7 +25,7 @@ ns.DEFAULTS = {
 }
 
 local function db()
-    GulliPartyQuestsDB = GulliPartyQuestsDB or {}
+    if type(GulliPartyQuestsDB) ~= "table" then GulliPartyQuestsDB = {} end
     return GulliPartyQuestsDB
 end
 function ns.Get(key)
@@ -511,7 +511,7 @@ function ns.Receive(msg, sender)
         if id and short(target) == UnitName("player") then ns.OnRequest(who, tonumber(id)) end
     elseif kind == "X" then
         local id, title = rest:match("^(%d+):(.*)$")
-        if id then ns.OnEscortAsk(who, tonumber(id), title) end
+        if id then ns.OnEscortAsk(who, tonumber(id), ns.Skin.Plain(title, 120)) end
     elseif kind == "Y" then
         local id, yes = rest:match("^(%d+):([01])$")
         if id then ns.OnEscortAnswer(who, tonumber(id), yes == "1") end
@@ -654,17 +654,14 @@ local SHARE_REPLIES = {
     { "ERR_QUEST_PUSH_LOG_FULL_S", "full" }, { "ERR_QUEST_PUSH_BUSY_S", "busy" },
     { "ERR_QUEST_PUSH_DECLINED_S", "declined" }, { "ERR_QUEST_PUSH_NOT_IN_PARTY_S", "invalid" },
 }
-local function toPattern(s)
-    return "^" .. s:gsub("([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1"):gsub("%%%%s", "(.+)") .. "$"
-end
 
 -- Reads one system message; returns the member and what happened when it is a share reply.
 function ns.ShareReply(msg)
-    if type(msg) ~= "string" then return end
+    if type(msg) ~= "string" or (issecretvalue and issecretvalue(msg)) then return end
     for _, r in ipairs(SHARE_REPLIES) do
         local g = _G[r[1]]
         if type(g) == "string" then
-            local name = msg:match(toPattern(g))
+            local name = ns.Skin.FormatMatch(g, msg)
             if name then
                 name = short(name)
                 if r[2] == "turned" and ns.lastShare then
@@ -712,7 +709,7 @@ function ns.TrackForAll(id)
 end
 
 -- The tooltip: what the group has of a mob or an item that one of my quests asks for.
-local function secret(v) return issecretvalue and issecretvalue(v) end
+local secret = ns.Game.Secret
 
 function ns.TooltipLines(name)
     if not name or secret(name) or type(name) ~= "string" or name == "" or not ns.Get("tooltip") then return {} end
@@ -772,6 +769,7 @@ end
 local known = nil -- names in the group at the last roster update
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
@@ -787,7 +785,8 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4)
         return
     end
     if event == "CHAT_MSG_ADDON" then
-        if a1 == PREFIX then ns.Receive(a2, a4) end
+        -- Only the group shares its quests: anyone can whisper an addon message.
+        if a1 == PREFIX and ns.Skin.CommAccept(a2, a3, a4) then ns.Receive(a2, a4) end
         return
     end
     if event == "QUEST_DETAIL" then
@@ -817,6 +816,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4)
             if known and not known[m.name] then joined = true end
         end
         for name in pairs(ns.remote) do if not here[name] then ns.remote[name] = nil end end
+        for name in pairs(incoming) do if not here[name] then incoming[name] = nil end end
         known = here
         if joined and ns.Get("autoShare") then C_Timer.After(3, function() ns.ShareAll() end) end
     end
@@ -847,6 +847,8 @@ ns.OPT_ICON = {
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliPartyQuestsDB", keys = ns.DEFAULTS } } end,
         key = "PartyQuests",
         icon = "Interface\\AddOns\\Gulli-PartyQuests\\icon",
         slash = "/gpq",

@@ -143,6 +143,8 @@ ns.DEFAULTS = {
     size = 40, alpha = 100, labels = true, vertical = false, classes = {},
     food = true, where = "always", whereItems = "instance", alert = "instance",
     durability = true, durMin = 20, bags = true, bagsMin = 2, weaponSkill = true, skillGap = 25, others = false, custom = {},
+    -- A hunter's pet: hints for a higher rank of its skills (Pets.lua), and the skills turned off.
+    petSkills = true, petOff = {},
     gear = true, swapBack = {},
 }
 ns.PANEL_POINT = { "TOP", 0, -190 }
@@ -156,14 +158,26 @@ local function spellIcon(id)
     if C_Spell and C_Spell.GetSpellTexture then return C_Spell.GetSpellTexture(id) end
     return GetSpellInfo and select(3, GetSpellInfo(id)) or nil
 end
--- Known by id, or by name in the spellbook (a client may know a higher rank only).
+-- Known by id, or by name in the spellbook (a client may know a higher rank only). The
+-- spellbook also lists spells still to learn (a level 7 hunter's Aspect of the Hawk): such a
+-- slot is never known, whatever else says so, or the click would cast a spell the player lacks.
+local FUTURE = Enum and Enum.SpellBookItemType and Enum.SpellBookItemType.FutureSpell or 2
+local function bookSlot(id)
+    if not (C_SpellBook and C_SpellBook.FindSpellBookSlotForSpell) then return nil end
+    local ok, slot, bank = pcall(C_SpellBook.FindSpellBookSlotForSpell, id, false, true, true)
+    if not ok or not slot or (issecretvalue and issecretvalue(slot)) then return nil end
+    if C_SpellBook.GetSpellBookItemType then
+        local ok2, kind = pcall(C_SpellBook.GetSpellBookItemType, slot, bank)
+        if ok2 and kind == FUTURE then return "future" end
+    end
+    return "known"
+end
 local function knows(id)
+    local book = bookSlot(id)
+    if book == "future" then return false end
     if IsPlayerSpell and IsPlayerSpell(id) then return true end
     if IsSpellKnown and IsSpellKnown(id) then return true end
-    if C_SpellBook and C_SpellBook.FindSpellBookSlotForSpell then
-        return C_SpellBook.FindSpellBookSlotForSpell(id) ~= nil
-    end
-    return false
+    return book == "known"
 end
 ns.Knows = knows
 ns.SpellNameOf, ns.SpellIconOf = spellName, spellIcon
@@ -191,7 +205,7 @@ local function buffs()
     end
     return have, hidden
 end
-local function secret(v) return issecretvalue and issecretvalue(v) or false end
+local secret = ns.Game.Secret
 local function now() return GetTime and GetTime() or 0 end
 -- A buff the game would not show: neither there nor missing, so nothing is asked for.
 local UNSURE = "?"
@@ -321,7 +335,8 @@ end
 
 -- Called with each UI error; a refused cast right after a click blocks that reminder.
 function ns.OnError(msg)
-    if msg and msg == _G.SPELL_FAILED_AURA_BOUNCED and lastClick.key and now() - (lastClick.t or 0) < 1.5 then
+    if type(msg) ~= "string" or secret(msg) then return false end
+    if msg == _G.SPELL_FAILED_AURA_BOUNCED and lastClick.key and now() - (lastClick.t or 0) < 1.5 then
         ns.Bounced(lastClick.key)
         lastClick.key = nil
         return true
@@ -571,6 +586,7 @@ function ns.Extras(class)
     if class == "HUNTER" then e.ammo = true end
     if class == "WARLOCK" then e.shards = true end
     if ns.PET_SPELL[class] then e.pet = true end
+    if class == "HUNTER" then e.petSkills = true end
     return e
 end
 
@@ -585,14 +601,22 @@ function ns.FormOn(ids)
             local s = spellName(id)
             if s then names[s] = true end
         end
-        local onBar
+        -- The form the game names as active, when it says so plainly.
+        local cur = GetShapeshiftForm()
+        if secret(cur) then cur = nil end
+        local onBar, blind
         for i = 1, n do
             local ok, _, active, _, sid = pcall(GetShapeshiftFormInfo, i)
-            if ok and sid and not secret(sid) and names[spellName(sid) or ""] then
+            if not ok or secret(sid) then
+                blind = true -- the game hides this slot: it may be the form
+            elseif sid and names[spellName(sid) or ""] then
                 onBar = true
-                if active and not secret(active) then return true end
+                if cur == i then return true end
+                if secret(active) then blind = true elseif active then return true end
             end
         end
+        -- A hidden answer (a boss fight) is no proof that the form is off.
+        if blind then return nil end
         if onBar then return false end
         return nil
     end
@@ -699,11 +723,14 @@ function ns.Missing()
     local have, hidden = buffs()
     -- The game says when it hides auras (C_Secrets, a boss fight); a client without the call is
     -- taken as hiding them in every fight.
+    -- It turns true at a boss pull before the fight starts, so it is asked out of a fight too.
     local hiding = fight and true
-    if fight and C_Secrets and C_Secrets.ShouldAurasBeSecret then
+    if C_Secrets and C_Secrets.ShouldAurasBeSecret then
         local ok, v = pcall(C_Secrets.ShouldAurasBeSecret)
-        if ok and v == false then hiding = false end
+        if ok and v == true then hiding = true
+        elseif ok and v == false and fight then hiding = false end
     end
+    local told = hiding and C_Secrets and C_Secrets.ShouldAurasBeSecret and true
     local function look(name) return lookup(have, hidden, name, hiding) end
     local here, items = ns.PlaceOK(db.where), ns.PlaceOK(db.whereItems)
     local function cast(id) return { type = "spell", spell = spellName(id) } end
@@ -721,7 +748,9 @@ function ns.Missing()
                 -- stance bar, so there no form is sure even in a fight. A buff that is not on the bar
                 -- (Shadowform on some clients) is left to its aura.
                 local on = ns.FormOn(b.ids)
-                if on then best = false elseif on == false then unsure = nil end
+                -- While the game says it hides auras, a form that reads as off is not sure either:
+                -- Shadowform showed as gone on bosses although it was on.
+                if on then best = false elseif on == false and not told then unsure = nil end
             end
             if best == nil and unsure and ns.CastInFight(b.ids) then
                 best = false -- cast in this fight and the game hides the aura: it is on
@@ -771,6 +800,10 @@ function ns.Missing()
         and (not UnitExists("pet") or UnitIsDead("pet")) then
         local id = petAction(class)
         out[#out + 1] = { key = "PET", text = L.PET, icon = spellIcon(id), act = cast(id) }
+    end
+    -- A higher rank the hunter's pet can learn now: to teach, or its beast or trainer in this zone.
+    if class == "HUNTER" and db.petSkills and here and ns.PetHints then
+        for _, m in ipairs(ns.PetHints()) do out[#out + 1] = m end
     end
     if db.ammo and here and class == "HUNTER" then
         local n = GetInventoryItemCount("player", AMMO_SLOT) or 0
@@ -1000,6 +1033,9 @@ function ns.Sample()
         end
     end
     if e.pet and ns.db.pet then out[#out + 1] = { key = "PET", text = L.PET, icon = spellIcon(ns.PET_SPELL[class]), sample = true } end
+    if e.petSkills and ns.db.petSkills then
+        out[#out + 1] = { key = "PETSKILL", text = L.OPT_PETSKILLS, icon = ns.OPT_ICON.petSkills, sample = true }
+    end
     if e.ammo and ns.db.ammo then out[#out + 1] = { key = "AMMO", text = L.OPT_AMMO, icon = "Interface\\Icons\\INV_Ammo_Arrow_02", sample = true } end
     if e.shards and ns.db.shards then out[#out + 1] = { key = "SHARDS", text = L.OPT_SHARDS, icon = "Interface\\Icons\\INV_Misc_Gem_Amethyst_02", sample = true } end
     if ns.db.food then
@@ -1097,15 +1133,15 @@ end
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 f:SetScript("OnEvent", function(self, event, a1, a2, a3)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliRemindersDB = GulliRemindersDB or {}
+        if type(GulliRemindersDB) ~= "table" then GulliRemindersDB = {} end
         ns.db = GulliRemindersDB
-        for k, v in pairs(ns.DEFAULTS) do
-            if ns.db[k] == nil then ns.db[k] = type(v) == "table" and {} or v end
-        end
+        ns.Skin.Fill(ns.db, ns.DEFAULTS)
         migrate(ns.db)
+        if ns.PetInit then ns.PetInit() end
         for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "UNIT_AURA", "UNIT_INVENTORY_CHANGED", "BAG_UPDATE_DELAYED",
                              "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "PLAYER_UPDATE_RESTING", "UNIT_PET",
                              "PLAYER_DEAD", "PLAYER_UNGHOST", "PLAYER_ALIVE", "SPELLS_CHANGED",
@@ -1177,6 +1213,7 @@ ns.OPT_ICON = {
     whereItems = "Interface\\Icons\\INV_Drink_05",
     alert = "Interface\\Icons\\INV_Misc_Bell_01",
     ammo = "Interface\\Icons\\INV_Ammo_Arrow_02",
+    petSkills = "Interface\\Icons\\Ability_Hunter_BeastCall02",
     shards = "Interface\\Icons\\INV_Misc_Gem_Amethyst_02",
     soonMin = "Interface\\Icons\\INV_Misc_PocketWatch_01",
     size = "Interface\\Icons\\INV_Misc_Spyglass_03",
@@ -1195,6 +1232,8 @@ end
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliRemindersDB", keys = ns.DEFAULTS } } end,
         key = "Reminders",
         icon = "Interface\\AddOns\\Gulli-Reminders\\icon",
         slash = "/grm",
@@ -1214,6 +1253,7 @@ do
             for k in pairs(ns.db) do ns.db[k] = nil end
             for k, v in pairs(ns.DEFAULTS) do ns.db[k] = type(v) == "table" and {} or v end
             ns.db.hudHidden = true
+            if ns.PetDirty then ns.PetDirty() end
             if ns.Refresh then ns.Refresh() end
             if ns.RebuildWindow then ns.RebuildWindow() end
         end,

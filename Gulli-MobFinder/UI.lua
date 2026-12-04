@@ -37,8 +37,12 @@ local CARD_W, CARD_H, CARD_PAD = 420, 100, 12
 local cardMeta, cardWaiting
 
 local function layoutCard()
-    if not card or not rawget(card, "target") then return end
-    card:SetSize(CARD_W, CARD_H)
+    if not card then return end
+    local tb = rawget(card, "target")
+    -- The Target button hangs on the card: in a fight the game refuses to move or size either of
+    -- them, so only the texts and the other buttons change there.
+    local locked = S.InCombat()
+    if not locked then card:SetSize(CARD_W, CARD_H) end
     card.ico:ClearAllPoints()
     card.ico:SetPoint("TOPLEFT", 13, -12)
     card.title:ClearAllPoints()
@@ -55,10 +59,12 @@ local function layoutCard()
     card.text:SetPoint("RIGHT", card.close, "LEFT", -4, 0)
     -- Target sits at the right end of the row while it shows; in a fight it waits, and the other
     -- buttons take its place instead of leaving a gap.
-    local on = card.target:IsShown() and (tonumber((card.target:GetAlpha())) or 1) > 0
-    card.target:ClearAllPoints()
-    card.target:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -CARD_PAD, CARD_PAD)
-    local last = on and card.target or nil
+    local on = tb and tb:IsShown() and (tonumber((tb:GetAlpha())) or 1) > 0
+    if tb and not locked then
+        tb:ClearAllPoints()
+        tb:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -CARD_PAD, CARD_PAD)
+    end
+    local last = on and tb or nil
     for _, b in ipairs(card.buttons) do
         if b:IsShown() then
             b:ClearAllPoints()
@@ -81,9 +87,9 @@ end
 
 local function showTarget(on)
     if not card then return end
-    if InCombatLockdown() then
+    if InCombatLockdown() or not rawget(card, "target") then
         targetPending = on
-        if not on then pcall(card.target.SetAlpha, card.target, 0) end
+        if not on and rawget(card, "target") then pcall(card.target.SetAlpha, card.target, 0) end
         return
     end
     targetPending = nil
@@ -101,7 +107,7 @@ ns.HideCard = hideCard
 -- The Target button runs /targetexact; its macro may change only out of combat.
 local function aimTarget(name)
     local macro = name and ns.TargetMacro(name) or nil
-    if InCombatLockdown() then pendingMacro = macro or false; return false end
+    if InCombatLockdown() or not rawget(card, "target") then pendingMacro = macro or false; return false end
     pendingMacro = nil
     card.target:SetAttribute("type", "macro")
     card.target:SetAttribute("macrotext", macro)
@@ -129,8 +135,35 @@ local function buildCard()
     S.Mover(card, { label = L.TITLE, save = function(p, rp, x, y) ns.db.cardPoint = { p, x, y, rp } end,
         reset = function() ns.db.cardPoint = nil; placeCard() end })
     card:HookScript("OnHide", function() stopRepeat(); showTarget(false) end)
+    ns.BuildTarget()
+end
 
-    -- The secure Target button, drawn like S.Primary, with the key on it.
+-- The Target button's text and the width it needs: the key's name changes it.
+local function targetText()
+    local t = rawget(card, "target")
+    if not t then return end
+    local key = ns.db and ns.db.key and S.ShortKey(ns.db.key)
+    t.text:SetText(L.TARGET .. (key and key ~= "" and ("  " .. S.Hex(S.HEAD) .. key .. "|r") or ""))
+    if not S.InCombat() then
+        t:SetWidth(math.max(80, math.floor((tonumber((t.text:GetStringWidth())) or 60) + 24)))
+    end
+end
+
+-- The secure Target button, drawn like S.Primary, with the key on it. The game refuses to set up a
+-- secure frame in a fight, so a card built then gets its button once the fight ends.
+function ns.BuildTarget()
+    if not card or rawget(card, "target") then return end
+    if S.InCombat() then
+        S.AfterCombat("mobfinder-target", function()
+            ns.BuildTarget()
+            if pendingMacro ~= nil then
+                aimTarget(pendingMacro ~= false and card.hit and card.hit.name or nil)
+                if cardWaiting then cardWaiting = nil; cardLine() end
+            end
+            if targetPending ~= nil then showTarget(targetPending and card:IsShown()) end
+        end)
+        return
+    end
     local t = CreateFrame("Button", BUTTON, UIParent, "SecureActionButtonTemplate")
     t:SetSize(96, 28)
     t:SetFrameStrata("HIGH")
@@ -145,6 +178,8 @@ local function buildCard()
     t:HookScript("OnClick", function() stopRepeat() end)
     t:Hide()
     card.target = t
+    targetText()
+    layoutCard()
 end
 
 -- The card while the hub's Unlock mode places it: a sample find with its mover.
@@ -224,9 +259,7 @@ function ns.ShowFind(hits)
     if #hits > 1 then parts[#parts + 1] = L.MORE:format(#hits - 1) end
     cardMeta = parts
     cardWaiting = not aimTarget(h.name) or nil
-    local key = ns.db.key and S.ShortKey(ns.db.key)
-    card.target.text:SetText(L.TARGET .. (key and key ~= "" and ("  " .. S.Hex(S.HEAD) .. key .. "|r") or ""))
-    card.target:SetWidth(math.max(80, math.floor((tonumber((card.target.text:GetStringWidth())) or 60) + 24)))
+    targetText()
     local buttons = {}
     if IsInGroup and IsInGroup() then
         buttons[#buttons + 1] = { text = L.TELL_BTN, keep = true,
@@ -257,6 +290,7 @@ function ns.ApplyKey()
     keyOwner = keyOwner or CreateFrame("Frame")
     ClearOverrideBindings(keyOwner)
     if ns.db.key then S.BindKey(keyOwner, true, ns.db.key, BUTTON, "LeftButton") end
+    targetText()
 end
 
 local MODIFIER = { LSHIFT = true, RSHIFT = true, LCTRL = true, RCTRL = true, LALT = true, RALT = true }
@@ -301,13 +335,23 @@ end
 
 ---- Refresh ------------------------------------------------------------------------
 
+-- The quest mobs nearby first (from Auto Quest's quest mob button, each with Add), under a head
+-- with Add all, then the player's own list under its head; no heads without quest mobs.
 local function mobItems()
     local items = {}
+    local quest = ns.QuestMobs()
+    if #quest > 0 then
+        items[1] = { head = "quest", n = #quest }
+        for _, m in ipairs(quest) do items[#items + 1] = { quest = m, name = m.name } end
+        items[#items + 1] = { head = "list" }
+    end
+    local mine = #items
     for i, n in ipairs(ns.db.names) do items[#items + 1] = { name = n, i = i } end
     local ids = {}
     for id, name in pairs(ns.db.ids) do ids[#ids + 1] = { name = name, id = id } end
     table.sort(ids, function(a, b) return a.name < b.name end)
     for _, e in ipairs(ids) do items[#items + 1] = e end
+    if mine > 0 and #items == mine then items[mine] = nil end
     return items
 end
 
@@ -430,7 +474,29 @@ local function buildSettings(page, width)
     return st:Height()
 end
 
+local HEAD_H, ROW_H = 30, 40
+local KILL_ICON = "Interface\\Icons\\INV_Sword_04"
+
 local function makeMobRow(r)
+    r.head = S.Text(r, 12, S.GOLD_DIM, nil, "bold")
+    r.head:SetPoint("LEFT", 2, 0)
+    r.head:SetWordWrap(false)
+    r.addAll = S.FitButton(r, L.ADD_ALL, 26, 80)
+    r.addAll:SetPoint("RIGHT", 0, 0)
+    r.addAll:SetScript("OnClick", function()
+        ns.AddQuestMobs()
+        ns.Refresh()
+    end)
+    r.head:SetPoint("RIGHT", r.addAll, "LEFT", -8, 0)
+    r.add = S.FitButton(r, L.ADD, 28, 80)
+    r.add:SetPoint("RIGHT", 0, 0)
+    r.add:SetScript("OnClick", function(self)
+        local e = self:GetParent().entry
+        if e and e.quest then ns.AddName(e.quest.name) end
+        ns.Refresh()
+    end)
+    r.icon = S.IconBox(r, 26)
+    r.icon:SetPoint("LEFT", 6, 0)
     r.toggle = S.Switch(r)
     r.toggle:SetPoint("LEFT", 0, 0)
     r.remove = S.Close(r, function(self)
@@ -459,8 +525,45 @@ local function makeMobRow(r)
     r.sub:SetWordWrap(false)
 end
 
+local function showParts(r, kind)
+    r.head:SetShown(kind == "head")
+    r.addAll:SetShown(kind == "head" and r.entry.head == "quest")
+    r.add:SetShown(kind == "quest")
+    r.icon:SetShown(kind == "quest")
+    r.text:SetShown(kind ~= "head")
+    r.sub:SetShown(kind ~= "head")
+    r.remove:SetShown(kind == "mob")
+    -- Text and the line under it end before the button of the row.
+    local right = kind == "quest" and r.add or r.remove
+    r.text:ClearAllPoints()
+    r.text:SetPoint("TOPLEFT", kind == "quest" and r.icon or r.toggle, "TOPRIGHT", 10, kind == "quest" and 2 or 0)
+    r.text:SetPoint("RIGHT", right, "LEFT", -8, 0)
+    r.sub:ClearAllPoints()
+    r.sub:SetPoint("TOPLEFT", r.text, "BOTTOMLEFT", 0, -2)
+    r.sub:SetPoint("RIGHT", right, "LEFT", -8, 0)
+end
+
 local function fillMobRow(r, e)
     r.entry = e
+    if e.head then
+        showParts(r, "head")
+        r.toggle:Hide()
+        r.head:SetText(S.Upper(e.head == "quest" and L.QUEST_HEAD or L.LIST_HEAD))
+        return
+    end
+    if e.quest then
+        showParts(r, "quest")
+        r.toggle:Hide()
+        local m = e.quest
+        local icon = m.drop and C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(m.drop)
+        r.icon:SetIcon(icon or KILL_ICON)
+        r.text:SetText(m.name)
+        local line = m.drop and L.QUEST_DROP or L.QUEST_KILL
+        if m.have and m.need then line = line .. S.DOT .. m.have .. "/" .. m.need end
+        r.sub:SetText(line)
+        return
+    end
+    showParts(r, "mob")
     r.text:SetText(e.name)
     if e.id then
         r.toggle:Hide()
@@ -525,7 +628,8 @@ local function buildMobs(page, width)
     hint:SetPoint("RIGHT")
     hint:SetWordWrap(false)
     hint:SetText(L.QUICK_HINT)
-    mobList = S.List(page, 40, makeMobRow, fillMobRow)
+    mobList = S.List(page, ROW_H, makeMobRow, fillMobRow)
+    mobList.heightOf = function(item) return item.head and HEAD_H or ROW_H end
     mobList:SetPoint("TOPLEFT", 0, -(top + 98))
     mobList:SetPoint("BOTTOMRIGHT", -10, 0)
     mobEmpty = S.Empty(mobList)
@@ -601,6 +705,17 @@ function ns.ShowPage(i)
     ns.Refresh()
 end
 
+-- The quest mobs follow the quest log and the zone while the window shows; a burst redraws once.
+local questWatch = CreateFrame("Frame")
+for _, e in ipairs({ "QUEST_LOG_UPDATE", "ZONE_CHANGED_NEW_AREA" }) do questWatch:RegisterEvent(e) end
+local questSoon
+questWatch:SetScript("OnEvent", function()
+    if questSoon or not frame or not frame:IsShown() or not pages[1]:IsShown() then return end
+    questSoon = true
+    local function go() questSoon = nil; ns.Refresh() end
+    if C_Timer and C_Timer.After then C_Timer.After(0.5, go) else go() end
+end)
+
 -- Applies a Target macro and the key that waited for the end of a fight.
 local regen = CreateFrame("Frame")
 regen:RegisterEvent("PLAYER_REGEN_ENABLED")
@@ -610,6 +725,8 @@ regen:SetScript("OnEvent", function(_, event)
         if ns.db and ns.db.key then ns.ApplyKey() end
         return
     end
+    if card then ns.BuildTarget() end
+    if card and rawget(card, "target") then targetText(); layoutCard() end
     if pendingMacro ~= nil and card then
         aimTarget(pendingMacro ~= false and card.hit and card.hit.name or nil)
         if cardWaiting then cardWaiting = nil; cardLine() end
@@ -636,6 +753,8 @@ function GulliMobFinder_Toggle() ns.Toggle() end
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliMobFinderDB", also = { "enabled", "names", "mobs", "sound", "flash", "repeatSound", "key" } } } end,
         key = "MobFinder",
         title = L.TITLE,
         desc = L.DESC,

@@ -68,6 +68,10 @@ end
 -- Runs the addon files in TOC order with one shared addon table, then ADDON_LOADED.
 function W.Load(addon, files)
     local ns = {}
+    -- the game layer loads first, as in every TOC
+    if files[1] ~= "Game.lua" and io.open(addon .. "/Game.lua") then
+        assert(loadfile(addon .. "/Game.lua"))(addon, ns)
+    end
     for _, f in ipairs(files) do
         assert(loadfile(addon .. "/" .. f))(addon, ns)
     end
@@ -143,8 +147,57 @@ function Fake(spec)
         return 1, W.form == i, true, id
     end
     IsPlayerSpell = function(id) for _, k in ipairs(W.known) do if k == id then return true end end return false end
+    -- W.book[id]: "spell" or "future" (the spellbook lists a spell still to learn too).
+    W.book = spec.book or {}
+    C_SpellBook = {
+        FindSpellBookSlotForSpell = function(id, _, _, future)
+            local kind = W.book[id]
+            if kind == "spell" or (kind == "future" and future) then return id, 0 end
+        end,
+        GetSpellBookItemType = function(slot) return W.book[slot] == "future" and 2 or 1, slot, slot end,
+    }
     C_Spell = { GetSpellName = function(id) return "Spell" .. id end, GetSpellTexture = function() return 1 end }
     W.left, W.pet, W.dead = spec.left or {}, spec.pet or false, false
+    -- A hunter's pet: W.petSpells = { { spellID =, name =, subName = } } (its spellbook), W.petLevel,
+    -- W.petName; W.trainer = { type = 3 (Beast Training), rows = { { name, kind, texture, level, sub } } }
+    -- in the retail order of GetTrainerServiceInfo; W.mapId and W.parents[map] for the player's place.
+    W.petSpells, W.petLevel, W.petName = spec.petSpells, spec.petLevel or 60, spec.petName or "Rex"
+    W.trainer, W.mapId, W.parents, W.zone = nil, spec.mapId, spec.parents or {}, spec.zone
+    W.maps, W.waypoint, W.tainted = {}, nil, nil
+    Enum = { SpellBookSpellBank = { Player = 0, Pet = 1 }, TrainerType = { Class = 0, Mount = 1, Tradeskill = 2, Pet = 3 } }
+    C_SpellBook.HasPetSpells = function() if W.petSpells then return #W.petSpells, "PET" end end
+    local findSlot = C_SpellBook.GetSpellBookItemInfo
+    C_SpellBook.GetSpellBookItemInfo = function(i, bank)
+        if bank == Enum.SpellBookSpellBank.Pet then return W.petSpells and W.petSpells[i] end
+        return findSlot and findSlot(i, bank)
+    end
+    UnitLevel = function(u)
+        if u == "player" then return W.level end
+        if u == "pet" then return W.petLevel end
+        return 60
+    end
+    C_Trainer = { GetTrainerType = function() return W.trainer and W.trainer.type or 0 end }
+    IsTradeskillTrainer = function() return W.trainer ~= nil and W.trainer.type == 2 end
+    GetNumTrainerServices = function() return W.trainer and #W.trainer.rows or 0 end
+    GetTrainerServiceInfo = function(i)
+        local r = W.trainer.rows[i]
+        return r[1], r[2], r[3], r[4], r[5]
+    end
+    ERR_LEARN_SPELL_S = "You have learned a new spell: %s."
+    ERR_LEARN_ABILITY_S = "You have learned a new ability: %s."
+    C_Map = {
+        GetBestMapForUnit = function() return W.mapId end,
+        GetMapInfo = function(m) return { name = "Map" .. m, parentMapID = W.parents[m] } end,
+        GetAreaInfo = function(a) return "Area" .. a end,
+        SetUserWaypoint = function(point) W.waypoint = point end,
+        OpenWorldMap = function(id) W.maps[#W.maps + 1] = id end,
+    }
+    UiMapPoint = { CreateFromCoordinates = function(map, x, y) return { map = map, x = x, y = y } end }
+    C_SuperTrack = { SetSuperTrackedUserWaypoint = function(on) W.tracked = on end }
+    -- An addon's own call of the global taints the map's pins: the tests check nobody makes it.
+    OpenWorldMap = function(id) W.tainted = id end
+    GetRealZoneText = function() return W.zone end
+    GulliRemindersCharDB = spec.cdb
     -- W.secret[name]: the game refuses that aura by index, as in a fight (an error, like the client);
     -- W.byName = false: asking by name finds nothing either.
     W.secret, W.byName = {}, true
@@ -205,6 +258,7 @@ function Fake(spec)
     end
     UnitName = function(u)
         if u == "player" then return "Tester" end
+        if u == "pet" then return W.pet and W.petName or nil end
         local m = W.group[tonumber((u or ""):match("%d+") or 0)]
         return m and m.name
     end
@@ -251,7 +305,9 @@ function W.Keys(list)
 end
 
 function Load()
-    return W.Load("Gulli-Reminders", { "Locales.lua", "Core.lua", "Skin.lua", "UI.lua" })
+    return W.Load("Gulli-Reminders", { "Locales.lua", "Core.lua", "PetData.lua", "Pets.lua", "Skin.lua", "UI.lua" })
 end
+
+dofile("tests/protected.lua")(W)
 
 return W

@@ -31,7 +31,7 @@ SLOTS = ["head", "neck", "shoulder", "back", "chest", "wrist", "hands", "waist",
 # The site's slot names of the pre-raid lists.
 PRE_SLOT = {"finger 1": "finger1", "finger 2": "finger2", "trinket 1": "trinket1", "trinket 2": "trinket2",
             "weapon": "main", "off hand": "off"}
-KEEP = 5  # items per slot (owner's decision of 2026-11-21)
+KEEP = 10  # items per slot (owner's decision of 2026-11-26; 5 before)
 # Item slot codes in the data (the game's equip location, short).
 ITEM_SLOT = {"head": "head", "neck": "neck", "shoulder": "shoulder", "back": "back", "chest": "chest",
              "wrist": "wrist", "hands": "hands", "waist": "waist", "legs": "legs", "feet": "feet",
@@ -45,15 +45,42 @@ DUNGEON = {
     "Ruins of Lordaeron / Shadowfang Keep": "SFK", "Blackfathom Deeps": "BFD", "The Stockade": "STOCKS",
     "Gnomeregan": "GNOMER", "Razorfen Kraul": "RFK", "Razorfen Downs": "RFD", "Uldaman": "ULDA",
     "Zul'Farrak": "ZF", "Maraudon": "MARA", "The Temple of Atal'Hakkar": "ST", "Blackrock Depths": "BRD",
-    "Blackrock Spire": "BRS", "Blackrock Spire: Upper": "BRS", "Blackrock Spire: Lower": "BRS",
-    "Dire Maul": "DIREMAUL", "Dire Maul: West": "DIREMAUL", "Dire Maul: East": "DIREMAUL",
-    "Dire Maul: North": "DIREMAUL", "Scholomance": "SCHOLO", "Stratholme": "STRAT",
+    "Blackrock Spire": "BRS", "Blackrock Spire: Upper": "UBRS", "Blackrock Spire: Lower": "LBRS",
+    "Dire Maul": "DIREMAUL", "Dire Maul: West": "DMW", "Dire Maul: East": "DME",
+    "Dire Maul: North": "DMN", "Scholomance": "SCHOLO", "Stratholme": "STRAT",
     "Scarlet Monastery": "SM", "Scarlet Monastery: Cathedral": "SM", "Scarlet Monastery: Graveyard": "SM",
     "Scarlet Monastery: Library": "SM", "Scarlet Monastery: Armory": "SM", "Hall of Thanes": "THANES",
     "Ruins of Lordaeron": "LORDAERON", "Excavation Site: Wetlands": "EXCAVATION", "City of Dalaran": "DALARAN",
     "The Drowned City": "DROWNED", "Krol'dok Stronghold": "KROLDOK", "Alcaz Prison": "ALCAZ",
     "Blackmaw Hold": "BLACKMAW", "Shaper's Terrace": "SHAPERS",
 }
+# Instances whose wings are Dungeon Journal's dungeons (WINGS in tools/dungeonprep/build_data.py):
+# a drop of the whole instance goes to the wing of its boss, else keeps the instance's key.
+WHOLE = {"BRS", "DIREMAUL", "STRAT"}
+_wings = None
+
+
+def journal_wings():
+    """Boss name -> the Dungeon Journal key it stands in, for the bosses of WHOLE's wings."""
+    global _wings
+    if _wings is None:
+        import re
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "Gulli-DungeonPrep",
+                            "JournalData.lua")
+        _wings, key = {}, None
+        for line in open(path, encoding="utf-8"):
+            m = re.match(r"^(\w+) = \{$", line)
+            if m:
+                key = m.group(1)
+            m = re.match(r'^\{\d+,"([^"]*)"', line)
+            if m and key in ("LBRS", "UBRS", "DME", "DMW", "DMN", "STRATL", "STRATU"):
+                _wings[m.group(1)] = key
+        # names of the site that are no boss of the journal
+        _wings.update({"Gordok Mastiff": "DMN", "Mizzle the Crafty": "DMN", "Gordok Tribute": "DMN",
+                       "Balnazzar": "STRATL", "Sothon and Jarien's Heirlooms": "STRATL"})
+    return _wings
+
+
 ALLIANCE_REP = {"The League of Arathor", "Stormpike Guard", "Silverwing Sentinels", "Theramore Expeditionary Force"}
 HORDE_REP = {"Warsong Outriders", "Frostwolf Clan", "The Defilers", "Darkspear Raiders"}
 # PvP ranks in item names.
@@ -167,6 +194,18 @@ def build_sets(snap, extra):
             side = sides.pop()
         ids_of[name] = s[0]
         rows.append([s[0], name, kind, cls or False, armor, side or False, T05.get(name) or False, pieces, s[3]])
+    # A tier 0.5 piece the snapshot does not list has no source quest there. Each step gives the
+    # same slots to every class, so the piece takes the step of the listed pieces whose name ends
+    # in the same word (Mantle, Bindings, ...).
+    by_word = {}
+    for iid, step in steps.items():
+        by_word.setdefault(snap["items"][str(iid)][0].split()[-1], set()).add(step)
+    for r in rows:
+        if r[2] == "t05":
+            for iid in r[7]:
+                word_steps = by_word.get(names[iid].split()[-1]) if iid in names else None
+                if iid not in steps and word_steps and len(word_steps) == 1:
+                    steps[iid] = next(iter(word_steps))
     for r in rows:
         r[6] = ids_of.get(r[6]) or False
     rows.sort(key=lambda r: (SET_KINDS.index(r[2]), CLASS_ORDER.index(r[3]) if r[3] else 99, r[0]))
@@ -237,7 +276,12 @@ def source(name, src, kind):
     if kind == "Fishing":
         return ("fish", "", "")
     if kind in DUNGEON:
-        return ("boss", "" if src.startswith("Multiple") or src == "Trash drop" else src, DUNGEON[kind])
+        boss = "" if src.startswith("Multiple") or src == "Trash drop" else src
+        key = DUNGEON[kind]
+        # Dungeon Journal shows the wings of these as dungeons of their own: the boss names it.
+        if key in WHOLE:
+            key = journal_wings().get(boss, key)
+        return ("boss", boss, key)
     if kind == "Dungeons":
         return ("boss", "", "")
     if "Rare Spawn" in kind:
@@ -384,6 +428,9 @@ def build(snap, extra=None):
         if " / " not in name and ":" not in name and key not in names:
             names[key] = name
     names["SM"], names["BRS"], names["DIREMAUL"] = "Scarlet Monastery", "Blackrock Spire", "Dire Maul"
+    names.update({"LBRS": "Lower Blackrock Spire", "UBRS": "Upper Blackrock Spire", "DME": "Dire Maul East",
+                  "DMW": "Dire Maul West", "DMN": "Dire Maul North", "STRATL": "Stratholme Living",
+                  "STRATU": "Stratholme Undead"})
     out += ["}", "", "-- Dungeon Journal keys -> English name, for a client without Dungeon Journal.",
             "D.dungeons = {" + ",".join(k + "=" + lua(v) for k, v in sorted(names.items())) + "}"]
     out += ["", "-- Items: id -> { slot, quality, item level, required level, source, faction (A/H), English name, type }.",

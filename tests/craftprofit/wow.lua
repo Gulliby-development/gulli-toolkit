@@ -73,6 +73,10 @@ end
 -- Runs the addon files in TOC order with one shared addon table, then ADDON_LOADED.
 function W.Load(addon, files)
     local ns = {}
+    -- the game layer loads first, as in every TOC
+    if files[1] ~= "Game.lua" and io.open(addon .. "/Game.lua") then
+        assert(loadfile(addon .. "/Game.lua"))(addon, ns)
+    end
     for _, f in ipairs(files) do
         assert(loadfile(addon .. "/" .. f))(addon, ns)
     end
@@ -145,7 +149,11 @@ function Fake(spec)
         GetItemIconByID = function(id) return W.items[id] and W.items[id].icon or ("icon" .. id) end,
         GetItemInfo = function(id)
             local it = W.items[id] or {}
-            return it.name or ("Item" .. id), nil, it.quality or 1, nil, nil, nil, nil, nil, nil, nil, it.sell or 0, nil, nil, it.bind or 0
+            return it.name or ("Item" .. id), nil, it.quality or 1, it.ilvl, nil, nil, nil, nil, nil, nil, it.sell or 0, it.class, nil, it.bind or 0
+        end,
+        GetItemInfoInstant = function(id)
+            local it = W.items[id] or {}
+            return id, nil, nil, nil, nil, it.class or 7, 0
         end,
         GetItemCount = function(id, bank)
             local it = W.items[id] or {}
@@ -258,6 +266,17 @@ function Fake(spec)
                     end
                 end
             end,
+            -- `tools`: { { name, met } }: the tools the recipe needs in the bags
+            GetRecipeRequirements = function(id)
+                for _, r in ipairs(prof.recipes) do
+                    if r.id == id then
+                        local out = {}
+                        for _, t in ipairs(r.tools or {}) do out[#out + 1] = { name = t[1], met = t[2] and true or false, type = 1 } end
+                        return out
+                    end
+                end
+                return {}
+            end,
             GetRecipeCooldown = function(id)
                 for _, r in ipairs(prof.recipes) do if r.id == id then return r.cooldown or 0, false end end
                 return 0, false
@@ -307,10 +326,15 @@ function Fake(spec)
         W.items[v[1]] = W.items[v[1]] or {}
         W.items[v[1]].bags = (W.items[v[1]].bags or 0) + units
     end
-    local hand = spec.handOnly or {}
+    -- spec.unknown: item id -> true, the client answers Unknown (0) for it, as WoW Forever often
+    -- does for gear; the commodity purchase of such an item then has no price.
+    local hand, unknown = spec.handOnly or {}, spec.unknown or {}
     C_AuctionHouse = spec.noBuy and nil or {
-        GetItemCommodityStatus = function(id) return hand[id] and 1 or 2 end,
-        StartCommoditiesPurchase = function(id, n) W.calls[#W.calls + 1] = { "start", id, n } end,
+        GetItemCommodityStatus = function(id) return unknown[id] and 0 or hand[id] and 1 or 2 end,
+        StartCommoditiesPurchase = function(id, n)
+            W.calls[#W.calls + 1] = { "start", id, n }
+            if unknown[id] and W.Fire then W.Fire("COMMODITY_PRICE_UNAVAILABLE") end
+        end,
         ConfirmCommoditiesPurchase = function(id, n) W.calls[#W.calls + 1] = { "confirm", id, n } end,
         CancelCommoditiesPurchase = function() W.calls[#W.calls + 1] = { "cancel" } end,
     }
@@ -335,10 +359,12 @@ function Fake(spec)
 end
 
 function Load()
-    return W.Load("Gulli-CraftProfit", { "Locales.lua", "Data.lua", "Book.lua", "Core.lua", "Scan.lua", "Sim.lua", "Pin.lua", "Skin.lua", "UI.lua", "SimUI.lua", "PinUI.lua" })
+    return W.Load("Gulli-CraftProfit", { "Locales.lua", "Data.lua", "Book.lua", "Core.lua", "Scan.lua", "Sim.lua", "Pin.lua", "Bar.lua", "Skin.lua", "UI.lua", "SimUI.lua", "PinUI.lua", "BarUI.lua" })
 end
 
 -- Calls a frame's script as a click or a press would.
 function W.Click(f, script) local fn = rawget(f, "_" .. (script or "OnClick")); assert(fn, "no script"); fn(f) end
+
+dofile("tests/protected.lua")(W)
 
 return W

@@ -138,4 +138,6 @@ function Load(dir)
     return ns
 end
 
+dofile("tests/protected.lua")(W)
+
 return W

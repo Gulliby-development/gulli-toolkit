@@ -133,6 +133,22 @@ test("own items count at what they would sell for; bolts are made when that is c
     eq(how, "craft"); near(v, 4 * own)
 end)
 
+test("own reagents count at the auction even while nothing is sold there", function()
+    Fake({})
+    local n = Load()
+    local robe = 14152
+    -- Strange Dust: a copper at a vendor, a silver at the auction
+    local st = { items = { [10940] = { ah = 100, vend = 1, age = 0, bags = 5 }, [robe] = { ah = 1000, vend = 100, age = 0 } } }
+    local off = n.Prefs({ sellAH = false })
+    assert(n.IsReagent(10940))
+    eq(n.SellValue(st, off, 10940, 0), 1, "what a route sells still goes to a vendor")
+    near(n.OwnValue(st, off, 10940), 100 * 0.95, "own dust costs what it brings at the auction")
+    eq(n.OwnValue(st, off, robe), 100, "a finished good: the vendor")
+    near(n.OwnValue(st, n.Prefs({}), 10940), n.SellValue(st, n.Prefs({}), 10940, 0), "selling there on: the same")
+    st.items[10940].age = 99
+    eq(n.OwnValue(st, off, 10940), 1, "no fresh price: the vendor")
+end)
+
 test("crafting materials always sell; the share that sells is for finished goods", function()
     Fake({})
     local n = Load()
@@ -193,6 +209,15 @@ test("thresholds come from the data and follow the colours the game shows", func
     t, guess = c.Thresholds(nil, { [173] = 1 }, nil, true)
     eq(guess, true); eq(t[1], 0); eq(t[2], 173); eq(t[3], 193)
     eq(c.Thresholds(nil, {}, nil, true), nil)
+    -- the game's grey moves the whole recipe: Stormcloth Headband is 255/270/285 in the data
+    -- and grey at 245 in WoW Forever, so it never counts as orange past its grey
+    t = c.Thresholds({ 255, 270, 285 }, nil, 245, false)
+    eq(t[3], 245); eq(t[2], 215); eq(t[1], 205)
+    eq(c.Chance({ skill = t }, 245), 0, "grey gives no point")
+    near(c.Chance({ skill = t }, 243), 2 / 30)
+    assert(c.Chance({ skill = t }, 230) < 1, "past yellow a craft is no sure point")
+    t = c.Thresholds({ 180, 200, 215, 230 }, nil, 250, false)
+    eq(t[1], 200); eq(t[2], 220); eq(t[3], 250)
 end)
 
 test("Data.lua knows the recipes by spell and by item", function()
@@ -228,6 +253,10 @@ test("Data.lua takes the WoW Forever skill levels, recipes and trainer prices fr
     eq(c.Data.gone[16960], true, "Thorium Greatsword")
     -- the engineering trainers teach these despite the pattern
     eq(c.Data.gone[11454], nil)
+    -- Wowhead gives only green and grey for some recipes: they still win over Classic's levels
+    local hat = c.Data.spell[12081]
+    eq(hat[3], 245, "Admiral's Hat grey"); eq(hat[2], 240); eq(hat[1], 235)
+    eq(c.Data.spell[3304][3], 75, "Smelt Tin grey"); eq(c.Data.spell[3304][2], 65)
     for sid in pairs(c.Data.train) do
         assert(not c.Data.src[sid] and not c.Data.gone[sid] and c.Data.spell[sid], "trainer price of " .. sid)
     end
@@ -834,6 +863,168 @@ test("Enchanting: enchants make no item, so they only level; a wand can also ear
     end
 end)
 
+-- An enchant that needs a rod in the bags: dust from the bags, the rod bought once or made.
+local function rodState(rod, extra)
+    local st = { skill = 150, cap = 175, level = 40, items = {
+        dust = { name = "Soul Dust", ah = 100, age = 0.1, vend = 10, bags = 400 },
+        rod = { name = "Runed Golden Rod", ah = 5000, age = 0.1, vend = 500 },
+        rodBase = { name = "Golden Rod", ah = 300, age = 0.1, vend = 50, bags = 1 },
+        wand = { name = "Lesser Mystic Wand", ah = 200, age = 0.1, vend = 20 },
+    }, recipes = {
+        boots = { name = "Enchant Boots - Lesser Agility", skill = { 150, 170, 190 }, r = { dust = 1 }, learned = true, tools = { "rod" } },
+    } }
+    for k, v in pairs(rod or {}) do st.items.rod[k] = v end
+    for k, v in pairs(extra or {}) do st.recipes[k] = v end
+    return st
+end
+
+test("tools: a recipe that needs a rod gets it once, before its crafts", function()
+    local c = core()
+    -- no rod: bought once at the auction, then the enchant levels
+    local st = rodState()
+    local plan = c.Plan(st, prefs())
+    eq(plan.reached, 175)
+    eq(plan.segs[1].rid, "boots")
+    eq(plan.ahBuy.rod, 1, "one rod, not one a craft")
+    local route = c.Route(st, plan)
+    local buy = has(route, "STOP_AH_BUY")
+    local found
+    for _, l in ipairs(buy.lines) do if l.id == "rod" then found = l end end
+    assert(found, "the auction stop buys the rod")
+    -- the reasons say so
+    local saw
+    for _, x in ipairs(plan.segs[1].why.reasons) do if x[1] == "TOOL_get" then saw = x end end
+    assert(saw and saw[2][1] == "rod", "the stretch says it gets the rod")
+    c.view.state = st
+    assert(not c.WhyText(saw):find("%%s"))
+    -- a rod in the bags: nothing to buy, and the reason says it is there
+    st = rodState({ bags = 1 })
+    plan = c.Plan(st, prefs())
+    eq(plan.ahBuy.rod, nil)
+    eq(plan.reached, 175)
+    saw = nil
+    for _, x in ipairs(plan.segs[1].why.reasons) do if x[1] == "TOOL_have" then saw = true end end
+    assert(saw, "the tool you have")
+    -- a rod in the bank: taken from there, not bought
+    local inBags = plan.own
+    st = rodState({ bank = 1 })
+    plan = c.Plan(st, prefs())
+    eq(plan.ahBuy.rod, nil)
+    eq(plan.bank.rod, 1)
+    near(plan.own, inBags, "taking your own tool costs nothing")
+end)
+
+test("tools: no way to get the tool leaves the recipe out; another recipe levels", function()
+    local c = core()
+    local wand = { name = "Lesser Mystic Wand", skill = { 150, 165, 185 }, r = { dust = 3 }, out = "wand", learned = true }
+    -- the rod cannot be bought (bound, no auction) and no known recipe makes it
+    local st = rodState({ ah = nil, bop = true }, { wand = wand })
+    local plan = c.Plan(st, prefs())
+    for _, sg in ipairs(plan.segs) do assert(sg.rid ~= "boots", "no rod, no enchant") end
+    eq(plan.segs[1].rid, "wand")
+    -- a tool the game names that no row knows, and not in the bags: left out the same way
+    st = rodState(nil, { wand = wand })
+    st.recipes.boots.tools, st.recipes.boots.toolBlocked = nil, true
+    plan = c.Plan(st, prefs())
+    for _, sg in ipairs(plan.segs) do assert(sg.rid ~= "boots") end
+    -- the rod made by a learned recipe is an intermediate when that is cheaper
+    st = rodState({ ah = 99999 }, { makeRod = { name = "Runed Golden Rod", skill = { 150, 155, 160 }, r = { rodBase = 1, dust = 2 },
+                                                 out = "rod", learned = true } })
+    plan = c.Plan(st, prefs())
+    eq(plan.prep.makeRod, 1, "the rod is made once")
+    eq(plan.ahBuy.rod, nil)
+    -- Crafts now: a recipe whose tool is not in the bags makes none
+    st = rodState()
+    local rows = c.Crafts(st, prefs())
+    for _, r in ipairs(rows) do if r.recipe == "boots" then eq(r.can, 0); eq(r.tool[1], "rod") end end
+    st = rodState({ bags = 1 })
+    rows = c.Crafts(st, prefs())
+    for _, r in ipairs(rows) do if r.recipe == "boots" then assert(r.can > 0); eq(r.tool, nil) end end
+end)
+
+test("tools: a rod no one sells is learned at the trainer and made first, never a reason to skip its enchants", function()
+    local c = core()
+    -- the enchants of the trainer need the rod; the only other way costs a fortune (a vendor pattern)
+    local dear = { name = "Enchant Chest - Absorption", skill = { 150, 160, 200 }, r = { dust = 40 }, learned = true }
+    local makeRod = { name = "Runed Golden Rod", skill = { 120, 130, 150 }, r = { rodBase = 1, dust = 2 }, out = "rod",
+                      src = { t = "trainer", cost = 1500 } }
+    local st = rodState({ bop = true }, { dear = dear, makeRod = makeRod })
+    st.items.rod.ah = nil
+    st.recipes.boots.learned, st.recipes.boots.src = false, { t = "trainer", cost = 1000 }
+    local plan = c.Plan(st, prefs())
+    eq(plan.reached, 175)
+    for _, sg in ipairs(plan.segs) do assert(sg.rid ~= "dear", "the cheap trainer enchant wins once the rod can be made") end
+    eq(plan.prep.makeRod, 1, "the rod is made once")
+    assert(plan.buyRecipes.makeRod, "the rod's recipe is learned")
+    -- the route: learn (the rod with the enchant), make the rod, then the enchant
+    local route = c.Route(st, plan)
+    local kinds = {}
+    for _, n in ipairs(route) do kinds[#kinds + 1] = n.kind .. (n.prep and "-prep" or "") end
+    local tr, pr, cr
+    for i, n in ipairs(route) do
+        if n.kind == "trainer" and not tr then tr = i end
+        if n.prep and not pr then pr = i end
+        if n.kind == "craft" and not n.prep and not cr then cr = i end
+    end
+    assert(tr and pr and cr and tr < pr and pr < cr, "trainer, then the rod, then the enchant: " .. table.concat(kinds, " "))
+    local taught = {}
+    for _, l in ipairs(route[tr].lines) do if l.recipe then taught[l.recipe] = true end end
+    assert(taught.makeRod and taught.boots, "one trainer visit teaches the rod and the enchant")
+    -- a rod recipe the skill cannot learn yet is no way to the rod
+    st = rodState({ bop = true }, { dear = dear, makeRod = makeRod })
+    st.items.rod.ah = nil
+    st.recipes.makeRod.skill = { 160, 165, 175 }
+    st.recipes.boots.learned, st.recipes.boots.src = false, { t = "trainer", cost = 1000 }
+    plan = c.Plan(st, prefs())
+    eq(plan.prep.makeRod, nil)
+    for _, sg in ipairs(plan.segs) do if sg.from < 160 then assert(sg.rid ~= "boots", "no rod before 160") end end
+    -- without trainer recipes the rod cannot be learned
+    st = rodState({ bop = true }, { dear = dear, makeRod = makeRod })
+    st.items.rod.ah = nil
+    st.recipes.boots.learned = true
+    plan = c.Plan(st, prefs({ trainer = false }))
+    eq(plan.prep.makeRod, nil)
+    for _, sg in ipairs(plan.segs) do assert(sg.rid ~= "boots") end
+end)
+
+test("tools: a later run has the rod the first run got", function()
+    local c = core()
+    local st = rodState(nil, { boots2 = { name = "Enchant Boots - Stamina", skill = { 165, 175, 195 }, r = { dust = 2 }, learned = true, tools = { "rod" } } })
+    st.cap = 190
+    local legs = c.Legs(st, prefs())
+    local bought = 0
+    for _, leg in ipairs(legs) do bought = bought + ((leg.plan or leg).ahBuy and (leg.plan or leg).ahBuy.rod or 0) end
+    eq(bought, 1, "the rod is bought in one run only")
+end)
+
+test("tools: the game's requirement lines name the rod; an unknown tool blocks, the ids are kept for every character", function()
+    local n = game({
+        items = { [8] = { name = "Soul Dust", sell = 10, bags = 50 }, [11130] = { name = "Runed Golden Rod", sell = 500 },
+                  [9] = { name = "Lesser Magic Wand", sell = 100 } },
+        prof = { name = "Enchanting", skill = 160, cap = 225, recipes = {
+            { id = 13637, name = "Enchant Boots - Lesser Agility", learned = true, diff = 1, grey = 190, r = { [8] = 1 },
+              tools = { { "Runed Golden Rod", false } } },
+            { id = 202, name = "Lesser Magic Wand", learned = true, diff = 1, grey = 190, out = 9, r = { [8] = 1 },
+              tools = { { "Magic Thing Nobody Has", false } } },
+            { id = 203, name = "Enchant Bracer - Minor Health", learned = true, diff = 1, grey = 190, r = { [8] = 1 },
+              tools = { { "Magic Thing Nobody Has", true } } },
+        } },
+        spellbook = { { "Enchanting", 160, 225 } } })
+    n.Toggle()
+    local st = n.State()
+    eq(st.recipes[13637].tools[1], 11130)
+    eq(st.recipes[13637].toolBlocked, nil)
+    assert(st.items[11130], "the rod's price and count are read")
+    eq(st.recipes[202].toolBlocked, true, "a tool we cannot get and do not have")
+    eq(st.recipes[203].toolBlocked, nil, "an unknown tool in the bags is fine")
+    eq(n.db.tools[13637][1], 11130)
+    eq(n.db.tools[202], nil, "a blocked recipe is not saved for others")
+    -- the simulation and other characters read the saved ids
+    n.char.profs.Enchanting.recipes[13637].tools = nil
+    eq(n.State().recipes[13637].tools[1], 11130)
+    eq(n.ToolId("RUNED GOLDEN ROD"), 11130)
+end)
+
 test("a result of the profession chosen before never shows after a switch", function()
     local n = game({ spellbook = { { "Tailoring", SKILL, 225 }, { "Cooking", 50, 75 } } })
     n.char.profs.Cooking = { skill = 50, cap = 75, recipes = {} }
@@ -1179,8 +1370,14 @@ test("mode buttons, the target stepper and reset", function()
     W.Click(n.ui.modes.l1)
     eq(n.view.prefs.mode, "l1")
     eq(n.view.mode, "l1")
+    -- no limit is the stepper's own button: + does nothing there, the button gives a number back
     W.Click(n.ui.budget.plus)
-    eq(n.view.prefs.budget, 10000)
+    eq(n.view.prefs.budget, 0)
+    eq(n.ui.budget.plus:IsEnabled(), false)
+    W.Click(n.ui.budget.inf)
+    eq(n.view.prefs.budget, 50000)
+    W.Click(n.ui.budget.plus)
+    eq(n.view.prefs.budget, 100000)
     -- the target only marks the plan outdated: Recalculate plans it (owner's decision)
     W.Click(n.ui.target.minus)
     eq(n.db.prefs.target, 220)
@@ -1196,13 +1393,25 @@ test("mode buttons, the target stepper and reset", function()
     eq(n.view.prefs.maxSell, 21)
     W.Click(n.ui.maxBuy.minus)
     eq(n.view.prefs.maxBuy, 30)
-    -- one step past the top is "no limit", saved as 0, and back down from it
+    -- + stops at the top (no hidden step past it); the button is no limit, saved as 0, and - or
+    -- the button again bring back the number shown before
     for _ = 1, 25 do W.Click(n.ui.maxSell.plus) end
-    eq(n.view.prefs.maxSell, 0)
-    W.Click(n.ui.maxSell.minus)
     eq(n.view.prefs.maxSell, 40)
-    for _ = 1, 20 do W.Click(n.ui.maxBuy.plus) end
+    eq(n.ui.maxSell.plus:IsEnabled(), false)
+    W.Click(n.ui.maxSell.minus); W.Click(n.ui.maxSell.minus)
+    W.Click(n.ui.maxSell.inf)
+    eq(n.view.prefs.maxSell, 0)
+    eq(n.ui.maxSell.value:GetText(), n.L.NO_LIMIT)
+    W.Click(n.ui.maxSell.minus)
+    eq(n.view.prefs.maxSell, 38, "the number from before")
+    W.Click(n.ui.maxBuy.inf)
     eq(n.view.prefs.maxBuy, 0)
+    W.Click(n.ui.maxBuy.inf)
+    eq(n.view.prefs.maxBuy, 30)
+    W.Click(n.ui.maxBuy.inf)
+    W.Click(n.ui.minGain.inf)
+    eq(n.view.prefs.minGain, 0)
+    eq(n.ui.minGain.value:GetText(), n.L.GAIN_ANY)
     W.Click(n.ui.reset)
     eq(n.view.prefs.mode, "auto"); eq(n.view.plan.full.target, 225); eq(n.view.prefs.chance, 80); eq(n.view.prefs.budget, 0)
 end)
@@ -1315,22 +1524,60 @@ test("settings before Calculate never read the whole profession", function()
     eq(n.ui.target.value:GetText(), tostring(n.Target(n.Skill(), n.Prefs(n.db.prefs))))
 end)
 
-test("the crafts stepper starts on auto and binds to it again", function()
+test("the crafts stepper: auto, a number of its own and no limit from its button's list", function()
     local n = game()
     n.Toggle(); n.Calculate()
     local st = n.ui.steppers.maxCrafts
     local auto = n.CraftCap(n.view.state, n.Prefs({}))
     eq(st.value:GetText(), n.L.CRAFTS_AUTO:format(auto))
     W.Click(st.plus)
-    eq(n.db.prefs.maxCrafts, auto + 5, "a number of its own")
-    eq(st.value:GetText(), tostring(auto + 5))
+    local own = n.db.prefs.maxCrafts
+    assert(own > 0 and own > auto - 5, "a number of its own: " .. tostring(own))
+    eq(st.value:GetText(), tostring(own))
     W.Click(st.minus)
-    eq(n.db.prefs.maxCrafts, 0, "back on the auto value: auto again")
-    n.db.prefs.maxCrafts = 500
-    st:Refresh()
-    W.Click(st.plus)
+    assert(n.db.prefs.maxCrafts > 0, "- stays a number: auto is picked from the list")
+    -- the button opens a list of three; the chosen one is marked
+    W.Click(st.inf)
+    local m = n.Skin.limitMenu
+    assert(m and m:IsShown(), "the list shows")
+    eq(m.rows[1]:GetText(), n.L.CRAFTS_AUTO:format(auto))
+    eq(m.rows[3]:GetText(), n.L.NO_LIMIT)
+    W.Click(m.rows[3])
     eq(n.db.prefs.maxCrafts, -1)
     eq(st.value:GetText(), n.L.NO_LIMIT)
+    assert(not m:IsShown())
+    eq(st.plus:IsEnabled(), false, "+ does nothing without a limit")
+    W.Click(st.inf); W.Click(m.rows[2])
+    eq(n.db.prefs.maxCrafts, own - 5, "own: the number shown before")
+    W.Click(st.inf); W.Click(m.rows[1])
+    eq(n.db.prefs.maxCrafts, 0, "auto again")
+    -- - from no limit brings the number back too
+    n.db.prefs.maxCrafts = -1
+    st:Refresh()
+    W.Click(st.minus)
+    assert(n.db.prefs.maxCrafts > 0)
+end)
+
+test("the guard's button is never ask: no price is dear then", function()
+    local n = game()
+    n.Toggle(); n.Calculate()
+    local st = n.ui.steppers.guard
+    W.Click(st.inf)
+    eq(n.db.prefs.guard, -1)
+    eq(st.value:GetText(), n.L.GUARD_NEVER)
+    eq(n.Dear(1000, 10, n.Prefs(n.db.prefs).guard), false)
+    eq(n.Dear(1000, 10, 0), true, "0% still asks at any rise")
+    W.Click(st.inf)
+    eq(n.db.prefs.guard, 10, "back to the number")
+end)
+
+test("a locked stepper greys its no limit button too", function()
+    local n = game()
+    n.Toggle(); n.Calculate()
+    n.SetPref("level", false)
+    n.Tab(5)
+    local st = n.ui.steppers.budget
+    eq(st.inf:IsEnabled(), false); eq(st.minus:IsEnabled(), false); eq(st.plus:IsEnabled(), false)
 end)
 
 test("the leg chips pick a later run; many stops scroll beside the chosen stop", function()
@@ -2121,10 +2368,46 @@ test("the auction stop buys by clicks: two a line, never from an event", functio
     else
         eq(a.primary[2], nil, "all bought: the button rests")
     end
-    -- leaving the auction house ends the buying; the button waits again
+    -- leaving the auction house ends the buying; what was bought waits in the mailbox and stays
+    -- bought: coming back, another run on the bar or a new queue never asks for it again
     W.Fire("AUCTION_HOUSE_CLOSED")
     a = n.StopAction(ah)
-    eq(a.primary[2], nil); eq(a.hint, n.L.HINT_AH_AWAY)
+    eq(a.primary[2], nil)
+    eq(n.RunProgress()[ah].lines[1].done, true, "bought, on its way by mail")
+    W.Fire("AUCTION_HOUSE_SHOW")
+    n.BuyReset(n.view.route[ah], n.RunProgress()[ah])
+    for _, q in ipairs(n.buy.queue) do assert(q.id ~= line.id or q.n < line.n, "not asked again") end
+    -- a new plan counts it as mail, so no stop buys it
+    n.Calculate()
+    eq(n.State().items[line.id].mail, line.n)
+    -- the mailbox read and empty (the letter taken into the bags): nothing waits any more
+    W.now = (W.now or 0) + 60
+    n.ClampOnWay({})
+    eq(n.OnWay(line.id, 0), 0)
+end)
+
+test("a purchase in the mailbox counts until it is taken, a new one waits for its letter", function()
+    local n = game()
+    n.char.onWay, n.char.waySeq, n.char.mailSeq = nil, 0, 0
+    n.NoteOnWay(5, 10)
+    local have = n.HaveFor({ waySeq = 0 })
+    eq(n.OnWay(5, 0), 10)
+    eq(n.OnWay(5, 1), 0, "bought before the plan: the plan counts it as mail")
+    -- the mailbox read at once: the letter may still be coming
+    n.ClampOnWay({})
+    eq(n.OnWay(5, 0), 10)
+    -- half of it taken later
+    n.char.onWay[5][1].at = -100
+    n.ClampOnWay({ [5] = 4 })
+    eq(n.OnWay(5, 0), 4)
+    assert(have(5) >= 4)
+    n.ClampOnWay({})
+    eq(n.char.onWay[5], nil)
+    -- the simulation never notes a purchase
+    n.sim = { }
+    n.NoteOnWay(5, 3)
+    n.sim = nil
+    eq(n.char.onWay[5], nil)
 end)
 
 test("a price above the plan asks first; Skip leaves the line; a refusal is told", function()
@@ -2203,12 +2486,13 @@ test("a pattern on the auction is bought by clicks: search, then the cheapest bu
     n.db.vendor[6] = 9000
     local st = n.State()
     eq(st.recipes[104].src.t, "ah")
+    -- at the auction house first: arriving there builds the first run's stops anew
+    W.Fire("AUCTION_HOUSE_SHOW")
     local line = { recipe = 104, name = "Thing", n = 1, src = "ah", price = 500, pattern = 6, pname = "Pattern: Thing" }
     n.view.route = { { kind = "ah", title = "STOP_AH_BUY", index = 1, sig = "p", cost = 500, lines = { line } } }
     local q, hand = n.BuyQueue(n.view.route[1], nil)
     eq(#q, 1); eq(hand, 0); eq(q[1].id, 6); eq(q[1].pattern, true); eq(q[1].name, "Pattern: Thing")
     eq(n.Shopping(n.view.route)[1].name, "Pattern: Thing", "the Auctionator list searches the pattern")
-    W.Fire("AUCTION_HOUSE_SHOW")
     n.Select(1)
     W.calls = {}
     -- first click: the search, no purchase
@@ -2231,7 +2515,8 @@ test("a pattern on the auction is bought by clicks: search, then the cheapest bu
     eq(W.calls[2][1], "bid"); eq(W.calls[2][2], 14); eq(W.calls[2][3], 450)
     W.Fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 14)
     eq(n.buy.bought, 1); eq(n.buy.spent, 450); eq(n.buy.phase, "done")
-    -- nobody sells it: told, and the button asks again
+    -- nobody sells it: told, and the button asks again (the bought one forgotten for the test)
+    n.char.onWay = nil
     n.view.route[1].sig = "p2"
     n.Refresh()
     W.itemLots[6] = {}
@@ -2244,6 +2529,62 @@ test("a pattern on the auction is bought by clicks: search, then the cheapest bu
     W.Click(n.ui.act1)
     W.Fire("AUCTION_HOUSE_SHOW_ERROR")
     eq(n.StopAction(1).hint, n.L.BUY_ERR_BUY); eq(n.buy.bought, 0)
+end)
+
+test("gear the client calls Unknown is bought one auction a click, not told sold out", function()
+    -- a belt (armour) and a thing the client cannot place: neither is a commodity
+    local n = game({ itemAH = true, unknown = { [6] = true, [7] = true }, items = { [6] = { class = 4 } } })
+    n.Toggle(); n.Calculate()
+    n.db.prefs.autoPin = false
+    W.Fire("AUCTION_HOUSE_SHOW")
+    n.view.route = { { kind = "ah", title = "STOP_AH_BUY", index = 1, sig = "belts", cost = 2400, lines = {
+        { id = 6, name = "Fine Leather Belt", n = 3, src = "ah", price = 400 },
+        { id = 7, name = "Thing", n = 2, src = "ah", price = 100 },
+    } } }
+    n.Select(1)
+    W.calls = {}
+    -- the belt is armour: the first click searches it, no commodity purchase
+    local a = n.StopAction(1)
+    eq(a.counter.at, 1); eq(a.counter.of, 4 + 2)
+    W.Click(n.ui.act1)
+    eq(W.calls[1][1], "search"); eq(#W.calls, 1); eq(n.buy.phase, "quote")
+    -- one grouped row: 197 belts at 3s99c each; its buyout is the price of one
+    W.itemLots[6] = { { auctionID = 31, buyoutAmount = 399, quantity = 197 } }
+    W.Fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 6 })
+    eq(n.buy.phase, "ready"); eq(n.buy.quote.total, 399)
+    eq(n.StopAction(1).counter.at, 2)
+    for k = 1, 3 do
+        local id = 30 + k
+        W.Click(n.ui.act1)
+        eq(W.calls[#W.calls][1], "bid"); eq(W.calls[#W.calls][2], id); eq(W.calls[#W.calls][3], 399)
+        -- the bought auction is gone: the rest of the row comes under a new id after a new search,
+        -- sent at once, so the next click buys again
+        W.Fire("AUCTION_HOUSE_PURCHASE_COMPLETED", id)
+        if k < 3 then
+            eq(W.calls[#W.calls][1], "search", "searched again by itself")
+            W.itemLots[6] = { { auctionID = id + 1, buyoutAmount = 399, quantity = 197 - k } }
+            W.Fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 6 })
+            eq(n.buy.phase, "ready"); eq(n.buy.quote.auction, id + 1)
+            eq(n.StopAction(1).counter.at, 2 + k)
+        end
+    end
+    eq(n.buy.spent, 3 * 399); eq(n.buy.bought, 1); eq(n.buy.i, 2)
+    eq(n.OnWay(6), 3, "three belts on the way by mail")
+    -- the thing: tried as a commodity, the auction has no commodity price, so it is searched
+    W.calls = {}
+    W.Click(n.ui.act1)
+    eq(W.calls[1][1], "start"); eq(W.calls[2][1], "search")
+    assert(n.StopAction(1).hint ~= n.L.BUY_ERR_SOLD)
+    W.itemLots[7] = { { auctionID = 41, buyoutAmount = 90, quantity = 1 }, { auctionID = 42, buyoutAmount = 95, quantity = 1 } }
+    W.Fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 7 })
+    W.Click(n.ui.act1)
+    eq(W.calls[#W.calls][2], 41)
+    W.Fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 41)
+    -- the second one comes from the same results: no search, one click
+    eq(n.buy.phase, "ready"); eq(n.buy.quote.auction, 42)
+    W.Click(n.ui.act1)
+    W.Fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 42)
+    eq(n.buy.phase, "done"); eq(n.buy.bought, 2)
 end)
 
 test("a pattern a vendor sells is bought with the vendor stop's click", function()
@@ -2592,6 +2933,56 @@ test("the ahead switch changes the buy stops, not the plan", function()
     eq(n.view.plan, plan)
 end)
 
+test("with ahead a purchase shows once, in its own stage, and the first stage buys ahead at the place", function()
+    local n = game({
+        items = {
+            [1] = { name = "Silk Cloth", ah = 160, sell = 38 },
+            [2] = { name = "Bolt of Silk Cloth", ah = 900, sell = 150 },
+            [3] = { name = "Blue Dye", sell = 12 },
+            [4] = { name = "Azure Silk Hood", ah = 1500, sell = 420, quality = 2 },
+            [5] = { name = "Fine Thread", sell = 25 },
+            [6] = { name = "Silk Headband", ah = 2600, sell = 520, quality = 2 },
+            [8] = { name = "Bolt of Mageweave", ah = 4000, sell = 250 },
+            [9] = { name = "Black Mageweave Vest", ah = 2400, sell = 900, quality = 2 },
+        },
+        prof = { name = "Tailoring", skill = SKILL, cap = 225, recipes = {
+            { id = 101, name = "Bolt of Silk Cloth", learned = true, diff = 3, grey = 145, out = 2, r = { [1] = 4 } },
+            { id = 102, name = "Azure Silk Hood", learned = true, diff = 0, grey = 175, out = 4, r = { [2] = 2, [3] = 2 } },
+            { id = 103, name = "Silk Headband", learned = true, diff = 0, grey = 185, out = 6, r = { [2] = 3, [5] = 2 } },
+            { id = 105, name = "Black Mageweave Vest", learned = true, diff = 0, grey = 230, out = 9, r = { [2] = 2, [8] = 1 } },
+        } },
+    })
+    n.db.prefs.ahead, n.db.prefs.target = true, 225
+    n.Toggle(); n.Calculate()
+    local legs = n.view.legs or {}
+    local function aheadLines()
+        local c = 0
+        for _, s in ipairs(n.view.route) do
+            for _, l in ipairs(s.lines or {}) do if l.ahead then c = c + 1 end end
+        end
+        return c
+    end
+    -- away from the auction house each stage shows only its own purchases, once
+    eq(aheadLines(), 0, "the first stage shows only its own purchases")
+    local own = false
+    for i = 2, #legs do
+        if legs[i].plan then
+            n.SelectLeg(i)
+            for _, s in ipairs(n.view.route) do
+                if s.kind == "ah" and s.title == "STOP_AH_BUY" then own = true end
+            end
+        end
+    end
+    assert(own, "a later stage shows its own purchases")
+    -- at the auction house the first stage buys for the whole way at once
+    n.SelectLeg(1)
+    n.atAH = true; n.Arrive("ah")
+    assert(aheadLines() > 0, "at the auction house it buys ahead")
+    for k, s in ipairs(n.view.route) do eq(s.index, k) end
+    n.atAH = false; n.Arrive(nil)
+    eq(aheadLines(), 0, "and away from it again only its own")
+end)
+
 test("a later stage's buy stop buys for that stage now; what came in goes to the stages before it first", function()
     -- a second stage: past 185 only the vest raises the skill
     local n = game({
@@ -2651,6 +3042,160 @@ test("a later stage's buy stop buys for that stage now; what came in goes to the
     eq(n.RunProgress()[stop].lines[at].done, false)
     W.items[line.id].bags = before + line.n
     eq(n.RunProgress()[stop].lines[at].done, true)
+end)
+
+-- Two stages: past 185 only the vest raises the skill.
+local function twoStages()
+    return game({
+        items = {
+            [1] = { name = "Silk Cloth", ah = 160, sell = 38 },
+            [2] = { name = "Bolt of Silk Cloth", ah = 900, sell = 150 },
+            [3] = { name = "Blue Dye", sell = 12 },
+            [4] = { name = "Azure Silk Hood", ah = 1500, sell = 420, quality = 2 },
+            [5] = { name = "Fine Thread", sell = 25 },
+            [6] = { name = "Silk Headband", ah = 2600, sell = 520, quality = 2 },
+            [8] = { name = "Bolt of Mageweave", ah = 4000, sell = 250 },
+            [9] = { name = "Black Mageweave Vest", ah = 2400, sell = 900, quality = 2 },
+        },
+        prof = { name = "Tailoring", skill = SKILL, cap = 225, recipes = {
+            { id = 101, name = "Bolt of Silk Cloth", learned = true, diff = 3, grey = 145, out = 2, r = { [1] = 4 } },
+            { id = 102, name = "Azure Silk Hood", learned = true, diff = 0, grey = 175, out = 4, r = { [2] = 2, [3] = 2 } },
+            { id = 103, name = "Silk Headband", learned = true, diff = 0, grey = 185, out = 6, r = { [2] = 3, [5] = 2 } },
+            { id = 105, name = "Black Mageweave Vest", learned = true, diff = 0, grey = 230, out = 9, r = { [2] = 2, [8] = 1 } },
+        } },
+    })
+end
+
+test("the bug of 2026-11-25: a later stage the skill has reached is walked like the first, crafts and Mark done too", function()
+    local n = twoStages()
+    n.db.prefs.target = 225
+    n.Toggle(); n.Calculate()
+    local legs = n.view.legs or {}
+    local leg, cs
+    for i = 2, #legs do
+        if legs[i].plan then
+            n.SelectLeg(i)
+            for k, s in ipairs(n.view.route) do
+                for _, sg in ipairs(s.segs or {}) do if sg.rid == 105 then leg, cs = i, cs or k end end
+            end
+            if cs then break end
+        end
+    end
+    assert(cs, "a later stage crafts the vest")
+    local function markTool(a) for _, t in ipairs(a.tools) do if t.mark ~= nil then return t end end end
+    -- not reached yet: only a plan, but Mark done is there
+    eq(n.LegNow(n.view, leg), false)
+    assert(markTool(n.StopAction(cs)), "Mark done on a craft stop of a later stage")
+    -- the skill went on since the plan: this stage is the one to walk now
+    n.char.profs.Tailoring.skill = legs[leg].from
+    eq(n.LegNow(n.view, leg), true)
+    local a = n.StopAction(cs)
+    eq(a.pill[1], n.L.CRAFT_WAITS:format(1), "it waits for its own purchases, as the first stage does")
+    assert(markTool(a) and markTool(a).mark, "Mark done on the craft of the stage now")
+    -- the crafts the game makes count for it
+    local sg = n.view.route[cs].segs[1]
+    eq(sg.rid, 105)
+    for _ = 1, n.Ceil(sg.n) do W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 105) end
+    assert(n.RunProgress()[cs].segs[1].done, "the vests made tick the stretch off")
+    -- and the skill reached does too, without casts
+    n.view.made = {}
+    eq(n.RunProgress()[cs].segs[1].done, false)
+    n.char.profs.Tailoring.skill = sg.to
+    assert(n.RunProgress()[cs].segs[1].done, "the skill is past the stretch")
+    -- Mark done ticks it off and back
+    n.char.profs.Tailoring.skill = legs[leg].from
+    markTool(n.StopAction(cs))[2]()
+    assert(n.RunProgress()[cs].done and n.RunProgress()[cs].marked)
+    markTool(n.StopAction(cs))[2]()
+    eq(n.RunProgress()[cs].marked, nil)
+end)
+
+test("a pattern bought ahead and learned since counts as bought, although it left the bags", function()
+    local c = core()
+    local node = { kind = "ah", title = "STOP_AH_BUY", sig = "ah", lines = {
+        { recipe = 300, name = "Runecloth Headband", n = 1, src = "ah", price = 14900, pattern = 14630 } } }
+    local st = { items = { [14630] = { bags = 0 } } }
+    local none = function() return 0 end
+    eq(c.Progress({ node }, st, none)[1].done, false)
+    eq(c.Progress({ node }, st, none, nil, nil, nil, function() return false end)[1].done, false)
+    local p = c.Progress({ node }, st, none, nil, nil, nil, function(rid) return rid == 300 end)
+    eq(p[1].done, true); eq(p[1].lines[1].got, 1)
+end)
+
+test("Make N shows a bar of the batch: the crafts made, then it ends; the game stopping it ends it too", function()
+    local n = twoStages()
+    local crafted
+    C_TradeSkillUI.CraftRecipe = function(rid, k) crafted = { rid, k } end
+    n.db.prefs.useBags, n.db.prefs.useBank = false, false
+    n.Toggle(); n.Calculate()
+    local cs
+    for i, s in ipairs(n.view.route) do if s.segs then cs = cs or i end end
+    n.Select(cs)
+    local rid = n.NextCraft(n.view.route[cs], n.RunProgress()[cs])
+    eq(n.StopAction(cs).counter, nil, "no bar before Make")
+    assert(n.Craft(rid, 3)); eq(crafted[2], 3)
+    local a = n.StopAction(cs)
+    assert(a.counter and a.counter.bar, "the bar")
+    eq(a.counter.text, n.L.CRAFTED_OF:format(0, 3)); eq(a.primary[1], n.L.CRAFT_BUSY); eq(a.primary[2], nil)
+    eq(a.hint, n.L.HINT_CRAFTING)
+    n.Select(cs)
+    assert(n.ui.panel.bar:IsShown(), "the panel shows it")
+    W.Fire("UNIT_SPELLCAST_START", "player", "guid", rid)
+    W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", rid)
+    eq(n.StopAction(cs).counter.text, n.L.CRAFTED_OF:format(1, 3))
+    W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", rid)
+    W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", rid)
+    eq(n.batch, nil, "all made: the bar goes")
+    -- another batch the game stops
+    n.Craft(rid, 2)
+    W.Fire("UNIT_SPELLCAST_START", "player", "guid", 999)
+    assert(n.batch, "another spell leaves it alone")
+    W.Fire("UNIT_SPELLCAST_INTERRUPTED", "player", "guid", rid)
+    eq(n.batch, nil)
+    -- nothing came of it for a while
+    n.Craft(rid, 2)
+    W.now = W.now + 60
+    eq(n.Batch(), nil)
+    -- the profession window closes before the last craft: the last craft still counts
+    n.Craft(rid, 2)
+    W.Fire("UNIT_SPELLCAST_START", "player", "guid", rid)
+    W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", rid)
+    W.Fire("TRADE_SKILL_CLOSE")
+    W.now = W.now + 0.5
+    assert(n.Batch(), "the batch waits a moment for its next craft")
+    W.Fire("UNIT_SPELLCAST_START", "player", "guid", rid)
+    W.now = W.now + 5
+    assert(n.Batch(), "a cast that runs keeps it")
+    W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", rid)
+    eq(n.batch, nil, "both made")
+    -- closed with no next craft: it ends soon
+    n.Craft(rid, 2)
+    W.Fire("UNIT_SPELLCAST_START", "player", "guid", rid)
+    W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", rid)
+    W.Fire("TRADE_SKILL_CLOSE")
+    W.now = W.now + n.BAR_GAP + 0.1
+    eq(n.Batch(), nil)
+    -- the bags are full: the game stops its batch and the next craft never comes, so the
+    -- button wakes up again instead of saying Crafting for ever
+    n.Craft(rid, 70)
+    W.Fire("UNIT_SPELLCAST_START", "player", "guid", rid)
+    W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", rid)
+    W.Fire("UPDATE_TRADESKILL_CAST_STOPPED")
+    W.now = W.now + 0.5
+    assert(n.Batch(), "the next craft may still start")
+    W.now = W.now + n.BAR_GAP
+    eq(n.Batch(), nil)
+    local a2 = n.StopAction(cs)
+    assert(a2.primary[1] ~= n.L.CRAFT_BUSY and a2.hint ~= n.L.HINT_CRAFTING, "the button is no longer Crafting")
+    eq(a2.counter, nil)
+    -- a cast the game never ends (no success, no failure): over once its time has long passed
+    n.Craft(rid, 70)
+    W.Fire("UNIT_SPELLCAST_START", "player", "guid", rid)
+    n.batch.cast = { from = W.now * 1000, to = W.now * 1000 + 2000 }
+    W.now = W.now + 1
+    assert(n.Batch(), "the cast runs")
+    W.now = W.now + 2 + n.BAR_GAP + 15 + 1
+    eq(n.Batch(), nil)
 end)
 
 test("an item the client had not loaded gets its name once the game sends it", function()
@@ -2731,6 +3276,46 @@ test("a trade supply has its vendor price before the player saw it at a vendor",
     n.db.vendor[3] = 50
     st = n.State()
     eq(st.items[3].buy, 50); eq(st.items[3].buyEst, nil)
+end)
+
+test("Legacy's Bartering lowers every vendor price, per character", function()
+    local n = game({ vendor = {} })
+    n.VENDOR_ITEMS[5] = true
+    local function later() W.now = (W.now or 0) + 10 end
+    eq(n.BarterRank(), 0)
+    eq(n.State().items[5].buy, 100, "no node: four times what a vendor pays")
+    -- the spell known: one rank, 5% off
+    W.spells[n.BARTER_SPELL] = true; later()
+    eq(n.BarterRank(), 1)
+    near(n.VendorDiscount(), 0.05)
+    eq(n.State().items[5].buy, 95)
+    -- with the standing: the two shares one after the other (Honored 10%, then 5%)
+    W.standing = { [72] = 6 }; later()
+    near(n.VendorDiscount(), 0.145)
+    eq(n.State().items[5].buy, 86)
+    W.standing = nil
+    -- the Legacy tree says how many ranks
+    C_Traits = { GetConfigIDByTreeID = function(tree) return tree == 1187 and 7 or nil end,
+                 GetTreeNodes = function(tree) return tree == 1187 and { 40, 41 } or {} end,
+                 GetNodeInfo = function(cfg, node) return { entryIDs = { node * 10 }, currentRank = node == 41 and 2 or 1 } end,
+                 GetEntryInfo = function(cfg, e) return { definitionID = e } end,
+                 GetDefinitionInfo = function(d) return { spellID = d == 410 and n.BARTER_SPELL or 99 } end }
+    later()
+    eq(n.BarterRank(), 2)
+    eq(n.State().items[5].buy, 90)
+    -- a price seen at a vendor is this character's own; the account keeps it without Bartering
+    C_Traits = nil; later()
+    W.vendor = { { 5, 95 } }
+    W.Fire("MERCHANT_SHOW")
+    eq(n.char.vendor[5], 95)
+    eq(n.db.vendor[5], 100, "without the 5% of this character")
+    local st = n.State()
+    eq(st.items[5].buy, 95); eq(st.items[5].buyEst, nil)
+    -- another character without the node pays the full price the first saw
+    n.char.vendor = {}
+    W.spells[n.BARTER_SPELL] = nil; later()
+    eq(n.State().items[5].buy, 100)
+    W.spells = {}
 end)
 
 test("the skill a trainer asks for wins over the data's learning level", function()
@@ -3604,6 +4189,25 @@ test("the first purchase or craft pins the route, with Undo; the switch turns th
     eq(select(2, e.PinNow()), "none")
 end)
 
+test("a pinned route is calculated again once the game shows one of its recipes grey", function()
+    local n = pinGame()
+    local pin = n.PinNow()
+    local prof = n.char.profs.Tailoring
+    eq(n.PinGreyed(pin, prof), nil, "nothing grey yet")
+    local sg = pin.segs[1]
+    local s = math.max(sg.from, prof.skill)
+    -- the profession window shows the first stretch's recipe grey at the skill the route crafts it at
+    local rec = prof.recipes[sg.rid]
+    rec.obs = rec.obs or {}
+    rec.obs[s] = 3
+    eq(n.PinGreyed(pin, prof), sg.rid)
+    n.Rebuild(false, "event")
+    local first = (n.view.plan.full or n.view.plan).segs[1]
+    assert(first and not (first.rid == sg.rid and first.from <= s and s < first.to), "the grey recipe no longer takes that point")
+    eq(n.view.pin, pin, "the route stays pinned")
+    rec.obs[s] = nil
+end)
+
 test("a pinned route survives a reload, ends at its target, and ten go on at most", function()
     local n = pinGame()
     local segs = segsOf(n)
@@ -3897,6 +4501,527 @@ test("a character with the profession walks a saved simulation as its own pinned
     -- below its start or past its end there is nothing to walk
     saved.from = SKILL + 10
     eq(n.PinAdoptable(saved), nil)
+end)
+
+test("every skill point counts its chance: Wizardweave Robe from 256 to 295 takes about 65 crafts", function()
+    local c = core()
+    -- the Forever data: orange 255, yellow 270, green 285, grey 300
+    eq(c.Thresholds({ 255, 270, 285, 300 })[1], 255)
+    local st = { skill = 256, cap = 300, level = 60, items = {
+        bolt = { name = "Bolt of Runecloth", ah = 3000, age = 0.1, vend = 400 },
+        dust = { name = "Dream Dust", ah = 1000, age = 0.1, vend = 100 },
+        thread = { name = "Rune Thread", buy = 2500, vend = 625 },
+        robe = { name = "Wizardweave Robe", vend = 1500 } },
+        recipes = { robe = { name = "Wizardweave Robe", skill = { 255, 270, 300 }, r = { bolt = 8, dust = 2, thread = 1 },
+                             out = "robe", learned = true } } }
+    local plan = c.Plan(st, prefs({ target = 295, sellAH = false }))
+    eq(plan.reached, 295)
+    -- 14 orange points at one craft each, then 30 / (300 - skill) crafts a point from 270 to 294
+    local want = 14
+    for s = 270, 294 do want = want + 30 / (300 - s) end
+    near(plan.crafts, want)
+    assert(plan.crafts > 65 and plan.crafts < 66, plan.crafts)
+    -- yellow at 280 is two thirds, green at 290 one third
+    near(c.Chance(st.recipes.robe, 280), 20 / 30); near(c.Chance(st.recipes.robe, 290), 10 / 30)
+end)
+
+-- ---------- disenchanting ----------
+
+test("disenchanting: the materials by item level, worth them at the auction, only for an enchanter", function()
+    local c = core()
+    -- green armour of level 57 on the safe side: dust 85% of 1.5, essence 13% of 1.5, a shard 2%
+    local m = c.DisenchantMats({ class = 4, quality = 2, ilvl = 57 })
+    eq(m[1][1], 16204); near(m[1][2], 0.85 * 1.5); eq(m[2][1], 16203); near(m[2][2], 0.13 * 1.5); eq(m[3][1], 14344); near(m[3][2], 0.02)
+    -- a weapon: dust 50%, essence 48%, a shard 2%
+    local w = c.DisenchantMats({ class = 2, quality = 2, ilvl = 57 })
+    near(w[1][2], 0.5 * 1.5); near(w[2][2], 0.48 * 1.5); near(w[3][2], 0.02)
+    -- blue gear one shard; no gear, white gear or a bag nothing
+    eq(c.DisenchantMats({ class = 4, quality = 3, ilvl = 45 })[1][1], 11177)
+    -- purple gear: three shards up to item level 55, then a Nexus Crystal (1.5 from 61)
+    local e = c.DisenchantMats({ class = 4, quality = 4, ilvl = 52 })
+    eq(e[1][1], 14343); eq(e[1][2], 3)
+    eq(c.DisenchantMats({ class = 2, quality = 4, ilvl = 60 })[1][1], 20725)
+    eq(c.DisenchantMats({ class = 2, quality = 4, ilvl = 65 })[1][2], 1.5)
+    eq(c.DisenchantMats({ class = 4, quality = 1, ilvl = 57 }), nil)
+    eq(c.DisenchantMats({ class = 1, quality = 2, ilvl = 57 }), nil)
+    eq(c.DisenchantMats({ class = 7, quality = 2, ilvl = 57 }), nil)
+    local st = state()
+    st.items.robe = { name = "Wizardweave Robe", vend = 1500, ah = 2000, age = 0.1, class = 4, quality = 2, ilvl = 57 }
+    st.items[16204] = { name = "Illusion Dust", ah = 4000, age = 0.1 }
+    st.items[16203] = { name = "Greater Eternal Essence", ah = 20000, age = 0.1 }
+    local P = prefs({ chance = 100, disenchant = true })
+    local de = c.DisenchantValue(st, P, "robe")
+    near(de, (0.85 * 1.5 * 4000 + 0.13 * 1.5 * 20000) * 0.95, "the shard has no price and counts nothing")
+    -- an enchanter disenchants when it brings more; without Enchanting or the switch it sells
+    eq(select(2, c.SellValue(st, P, "robe", 0)), "ah")
+    st.enchanter = true
+    local v, how = c.SellValue(st, P, "robe", 0)
+    eq(how, "de"); near(v, de)
+    eq(select(2, c.SellValue(st, prefs({ chance = 100 }), "robe", 0)), "ah", "the switch is off by default")
+    st.items[16204].ah, st.items[16203].ah = 100, 100
+    eq(select(2, c.SellValue(st, P, "robe", 0)), "ah", "cheap dust: the robe sells")
+end)
+
+test("a plan that disenchants lists a Disenchant stop with what the materials bring", function()
+    local c = core()
+    local st = state()
+    st.enchanter = true
+    for _, id in ipairs({ "hood", "band", "shirt", "pants" }) do
+        local it = st.items[id]
+        it.class, it.quality, it.ilvl = 4, 2, 30
+    end
+    st.items[11083] = { name = "Soul Dust", ah = 5000, age = 0.1 }
+    st.items[11082] = { name = "Greater Astral Essence", ah = 9000, age = 0.1 }
+    local P = prefs({ disenchant = true })
+    local plan = c.Plan(st, P)
+    assert(next(plan.sellDE), "something is disenchanted")
+    local route = c.Route(st, plan)
+    local stop
+    for _, n in ipairs(route) do if n.title == "STOP_DE" then stop = n end end
+    assert(stop and stop.kind == "sell", kinds(route))
+    for _, l in ipairs(stop.lines) do
+        eq(l.src, "de"); assert(l.price and l.price > 0)
+        eq(plan.sellAH[l.id], nil, "a disenchanted item is not sold too")
+        eq(plan.sellVendor[l.id], nil)
+    end
+    -- without the switch the same plan sells everything
+    local off = c.Plan(st, prefs())
+    eq(next(off.sellDE), nil)
+    assert(off.net < plan.net, "disenchanting pays here")
+end)
+
+test("the Disenchant switch: grey without Enchanting, works with it", function()
+    local n = game()
+    n.Toggle(); n.Calculate()
+    n.Tab(5)
+    eq(n.ui.checks.disenchant:IsEnabled(), false, "no Enchanting on this character")
+    eq(n.view.state.enchanter or false, false)
+    n.Tab(1)
+    n = game({ spellbook = { { "Tailoring", SKILL, 225, "picon", 197 }, { "Enchanting", 150, 225, "eicon", 333 } } })
+    n.Toggle(); n.Calculate()
+    eq(n.view.state.enchanter, true)
+    n.Tab(5)
+    eq(n.ui.checks.disenchant:IsEnabled(), true)
+    W.Click(n.ui.checks.disenchant)
+    eq(n.db.prefs.disenchant, true)
+    eq(n.view.prefs.disenchant, true, "the plan is made again with it")
+    n.Tab(1)
+end)
+
+test("Use again shows at once, also while the calculation it starts still runs or the shown result is old", function()
+    local n = game()
+    n.Toggle(); n.Calculate()
+    local rid = 103
+    n.SetSkip(rid, true)
+    n.Tab(5)
+    eq(#n.SkipRows(), 1)
+    -- a result kept from before (another profession, the simulation) still has the old mark
+    W.Click(n.ui.skipRows[1].btn)
+    eq(n.db.skip[rid], nil)
+    n.view.state.recipes[rid].skip = true
+    local rows, note = n.SkipRows()
+    eq(#rows, 0, "the saved marks decide what the card shows"); eq(note, n.L.SKIP_EMPTY)
+    assert(not n.ui.skipRows[1]:IsShown(), "the row went at the click")
+    -- a second click on an old row never puts it back by mistake
+    n.ui.skipEdit:SetText(n.view.state.recipes[rid].name)
+    rows = n.SkipRows()
+    eq(rows[1].skip, false)
+    W.Click(n.ui.skipRows[1].btn)
+    eq(n.db.skip[rid], true, "the button adds it, as its text said")
+    n.ui.skipEdit:SetText("")
+    n.Tab(1)
+end)
+
+-- ---------- the craft bar ----------
+
+-- A craft cast of the player begins: what UnitCastingInfo says, then the event. len in seconds.
+local function barCast(spell, len, left, o)
+    o = o or {}
+    local from = W.now
+    UnitCastingInfo = function()
+        return o.name or "Bolt of Runecloth", "", "icon", from * 1000, (from + len) * 1000, o.trade ~= false, "guid" .. from, false, spell
+    end
+    C_TradeSkillUI.GetRemainingRecasts = left and function() return left end or nil
+    W.Fire("UNIT_SPELLCAST_START", "player", "guid" .. from, spell)
+    return "guid" .. from
+end
+local function barMade(spell, len)
+    W.now = W.now + len
+    W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "x", spell)
+end
+
+-- The bar starts off, like every frame on the screen: these tests switch it on.
+local function barGame()
+    local n = game()
+    n.SetBarPref("bar", true)
+    return n
+end
+
+test("craft bar: a batch counts its crafts, tells the time left and ends as done", function()
+    local n = barGame()
+    date = function(_, t) return "t" .. t end
+    barCast(101, 3, 5)
+    eq(n.BarState(), "run")
+    assert(n.BarFrame():IsShown(), "the bar is on the screen")
+    local v = n.BarView("run")
+    eq(v.made, 0); eq(v.of, 5); eq(v.name, "Bolt of Runecloth"); eq(v.ticks, 5)
+    eq(v.left, n.L.BAR_S:format(15)); eq(v.foot, n.L.BAR_LEFT)
+    eq(v.right, n.L.BAR_END:format("t" .. (W.now + 15)))
+    W.now = W.now + 1.5
+    v = n.BarView("run")
+    eq(v.cast, 0.5); eq(v.frac, 0.1); eq(v.doneFrac, 0)
+    W.now = W.now - 1.5
+    -- half a second passes between two crafts: the rest is counted at that pace
+    barMade(101, 3); W.now = W.now + 0.5
+    barCast(101, 3, 4)
+    v = n.BarView("run")
+    eq(v.made, 1); eq(v.of, 5)
+    eq(v.left, n.L.BAR_S:format(14), "3 for this one and 3 times 3.5")
+    for left = 3, 1, -1 do barMade(101, 3); W.now = W.now + 0.5; barCast(101, 3, left) end
+    barMade(101, 3)
+    eq(n.BarState(), "done")
+    v = n.BarView("done")
+    eq(v.made, 5); eq(v.tone, "good"); eq(v.foot, n.L.BAR_DONE); eq(v.frac, 1)
+    eq(v.right, n.L.BAR_TOOK:format(n.L.BAR_S:format(17)))
+    W.now = W.now + n.BAR_HOLD + 0.1
+    eq(n.BarState(), nil, "a finished batch leaves after a moment")
+    n.TickBar()
+    eq(n.BarFrame():IsShown(), false)
+end)
+
+test("craft bar: a batch of hours shows hours and minutes, no seconds, and one smooth bar", function()
+    local n = barGame()
+    eq(n.BarSpan(24), n.L.BAR_S:format(24))
+    eq(n.BarSpan(760), n.L.BAR_MS:format(12, 40))
+    eq(n.BarSpan(3600), n.L.BAR_HM:format(1, 0))
+    eq(n.BarSpan(4841), n.L.BAR_HM:format(1, 21))
+    eq(n.BarSpan(3 * 3600 + 59 * 60 + 30), n.L.BAR_HM:format(4, 0), "minutes round up, never 60")
+    barCast(101, 30, 400)
+    local v = n.BarView(n.BarState())
+    eq(v.of, 400); eq(v.ticks, nil, "too many crafts for a cut each")
+    eq(v.left, n.L.BAR_HM:format(3, 20))
+    n.run = nil
+    barCast(101, 30, n.BAR_TICKS)
+    eq(n.BarView("run").of, n.BAR_TICKS)
+end)
+
+test("craft bar: a cut cast, a cast that never comes and the game's stop end the batch as stopped", function()
+    local n = barGame()
+    local id = barCast(101, 3, 4)
+    barMade(101, 3)
+    id = barCast(101, 3, 3)
+    W.Fire("UNIT_SPELLCAST_FAILED", "player", "another", 101)
+    eq(n.BarState(), "run", "another cast's failure is not ours")
+    W.Fire("UNIT_SPELLCAST_INTERRUPTED", "player", id, 101)
+    eq(n.BarState(), "stop")
+    local v = n.BarView("stop")
+    eq(v.tone, "warn"); eq(v.foot, n.L.BAR_STOPPED); eq(v.right, n.L.BAR_STOP_D:format(1, 3)); eq(v.left, "")
+    W.now = W.now + n.BAR_HOLD + 0.1
+    eq(n.BarState(), nil)
+    -- the materials ran out: no next cast comes
+    barCast(101, 3, 4); barMade(101, 3)
+    W.now = W.now + n.BAR_GAP - 0.5
+    eq(n.BarState(), "run", "the next craft may still come")
+    W.now = W.now + 1
+    eq(n.BarState(), "stop")
+    -- the game says at once that its batch stopped
+    W.now = W.now + 60
+    barCast(101, 3, 4); barMade(101, 3)
+    W.Fire("UPDATE_TRADESKILL_CAST_STOPPED", false)
+    W.now = W.now + n.BAR_HALT + 0.1
+    eq(n.BarState(), "stop")
+end)
+
+test("craft bar: the game's stop before the last craft never loses it", function()
+    local n = barGame()
+    -- the game says its batch stopped once its queue is empty (or the profession window was
+    -- closed) while the last craft is still to come: that craft is part of the batch
+    barCast(101, 3, 3)
+    for left = 2, 1, -1 do barMade(101, 3); W.now = W.now + 0.5; barCast(101, 3, left) end
+    eq(n.run.made, 2)
+    n.run.cast = nil; n.run.made = 1; n.run.leftAt = 2 -- back to after the first craft
+    W.Fire("UPDATE_TRADESKILL_CAST_STOPPED", false)
+    W.now = W.now + n.BAR_HALT + 0.1
+    eq(n.BarState(), "stop", "it looks stopped for a moment")
+    W.now = W.now + 0.1
+    barCast(101, 3, 2)
+    eq(n.BarState(), "run", "the next craft of the batch goes on with it")
+    eq(n.run.made, 1); eq(n.run.of, 3)
+    barMade(101, 3); W.now = W.now + 0.4
+    W.Fire("UPDATE_TRADESKILL_CAST_STOPPED", false)
+    W.now = W.now + n.BAR_HALT + 0.1
+    barCast(101, 3, 1)
+    eq(n.BarState(), "run")
+    barMade(101, 3)
+    eq(n.BarState(), "done"); eq(n.run.made, 3)
+    -- a craft the game never reports, after the stop: counted once, not twice
+    n.run = nil
+    barCast(101, 3, 2); W.Fire("UPDATE_TRADESKILL_CAST_STOPPED", false)
+    W.now = W.now + 3 + n.BAR_GAP + 0.1
+    eq(n.BarState(), "stop"); eq(n.run.made, 1)
+    barCast(101, 3, 1)
+    eq(n.run.made, 1, "the craft before is not counted again")
+    barMade(101, 3)
+    eq(n.BarState(), "done"); eq(n.run.made, 2)
+    -- a cut cast stays stopped: a press after it is a craft of its own
+    n.run = nil
+    local id = barCast(101, 3, 3); barMade(101, 3); W.now = W.now + 0.5
+    id = barCast(101, 3, 2)
+    W.Fire("UNIT_SPELLCAST_INTERRUPTED", "player", id, 101)
+    W.now = W.now + 0.5
+    barCast(101, 3, 2)
+    eq(n.run.made, 0, "a new batch")
+    -- and a stop long ago does not come back
+    n.run = nil
+    barCast(101, 3, 3); barMade(101, 3); W.Fire("UPDATE_TRADESKILL_CAST_STOPPED", false)
+    W.now = W.now + n.BAR_GAP + 1
+    eq(n.BarState(), "stop")
+    barCast(101, 3, 2)
+    eq(n.run.made, 0)
+end)
+
+test("craft bar: crafts pressed one by one never add up to a batch", function()
+    local n = barGame()
+    -- Enchant, Enchant, Enchant: the game repeats nothing (0), each press is a craft of its own
+    for _ = 1, 5 do
+        barCast(101, 3, 0)
+        eq(n.run.made, 0); eq(n.run.of, 1); eq(n.run.known, true)
+        eq(n.BarState(), nil, "one craft alone shows no bar")
+        barMade(101, 3)
+        eq(n.BarState(), nil)
+        W.now = W.now + 0.4
+    end
+    -- the same when the game never said the craft before was made
+    n.run = nil
+    barCast(101, 3, 1); W.now = W.now + 3.2
+    barCast(101, 3, 1)
+    eq(n.run.made, 0); eq(n.run.of, 1)
+    -- asked for, one craft shows cleanly: 0 of 1, then done, and the next press starts anew
+    n.run = nil
+    n.SetBarPref("barOne", true)
+    barCast(101, 3, 1)
+    local v = n.BarView(n.BarState())
+    eq(v.made, 0); eq(v.of, 1); eq(v.ticks, nil)
+    barMade(101, 3)
+    eq(n.BarState(), "done")
+    W.now = W.now + 0.5
+    barCast(101, 3, 1)
+    v = n.BarView(n.BarState())
+    eq(v.made, 0); eq(v.of, 1); eq(v.ticks, nil)
+    -- a batch the game repeats, started right after single crafts, counts from its own start
+    barMade(101, 3); W.now = W.now + 0.5
+    barCast(101, 3, 3)
+    v = n.BarView(n.BarState())
+    eq(v.made, 0); eq(v.of, 3)
+end)
+
+test("craft bar: the switches keep it away; one craft alone only when asked; other spells never", function()
+    local n = game()
+    eq(n.BarPref("bar"), false, "the bar starts off, like every frame on the screen (owner's decision)")
+    barCast(101, 3, 3)
+    eq(n.BarState(), nil, "off until the player switches it on")
+    n.run = nil
+    n.SetBarPref("bar", true)
+    eq(n.BarPref("barHide"), true); eq(n.BarPref("barOne"), false)
+    barCast(101, 3, 1)
+    eq(n.BarState(), nil, "one craft alone")
+    n.SetPref("barOne", true)
+    eq(n.db.prefs.barOne, true)
+    eq(n.BarState(), "run")
+    n.SetBarPref("bar", false)
+    eq(n.BarState(), nil, "the switch")
+    eq(n.BarFrame():IsShown(), false)
+    n.SetBarPref("bar", true)
+    -- a spell that is no craft is not a batch
+    n.run = nil
+    barCast(5, 3, nil, { trade = false, name = "Fireball" })
+    eq(n.run, nil)
+    -- a secret name: nothing is read
+    issecretvalue = function(v) return v == "Secret" end
+    barCast(101, 3, 5, { name = "Secret" })
+    eq(n.run, nil)
+    issecretvalue = nil
+    -- the simulation has its own settings; the bar keeps the player's
+    n.SetBarPref("barOne", false)
+    n.sim = { prefs = {} }
+    n.SetPref("barOne", true)
+    eq(n.sim.prefs.barOne, nil); eq(n.db.prefs.barOne, true)
+    n.sim = nil
+    -- the hub's frame entry and its Tweaks row are the same switch
+    eq(n.ResetPrefs and true, true)
+end)
+
+test("craft bar: without the game's count the Make button's batch gives it, else only what is made shows", function()
+    local n = barGame()
+    n.BatchStart(101, 6)
+    n.CastRecipe = function(spell) return spell end
+    barCast(101, 3, nil)
+    eq(n.BarView(n.BarState()).of, 6)
+    n.run, n.batch = nil, nil
+    barCast(101, 3, nil); barMade(101, 3); barCast(101, 3, nil)
+    local v = n.BarView(n.BarState())
+    eq(v.of, nil); eq(v.made, 1); eq(v.left, ""); eq(v.foot, n.L.BAR_GOING)
+end)
+
+test("craft bar: the game's cast bar hides only while a batch runs and the switch is on", function()
+    local n = barGame()
+    local alpha = 1
+    PlayerCastingBarFrame = { GetAlpha = function() return alpha end, SetAlpha = function(_, a) alpha = a end }
+    n.SetBarPref("barHide", false)
+    barCast(101, 3, 3)
+    n.TickBar()
+    eq(alpha, 1, "the switch is off")
+    n.SetBarPref("barHide", true)
+    eq(alpha, 0)
+    barMade(101, 3); barCast(101, 3, 2)
+    W.Fire("UNIT_SPELLCAST_INTERRUPTED", "player", nil, 101)
+    W.RunTimers()
+    eq(alpha, 1, "the batch stopped: the game's bar is back")
+    PlayerCastingBarFrame = nil
+end)
+
+test("craft bar: another addon's cast bar of the player hides too and gets its own alpha back", function()
+    local n = barGame()
+    local function fake(alpha, extra)
+        local f = { a = alpha, GetAlpha = function(self) return self.a end, SetAlpha = function(self, a) self.a = a end,
+            IsObjectType = function(_, t) return t == "StatusBar" end, IsVisible = function() return true end }
+        for k, v in pairs(extra or {}) do f[k] = v end
+        return f
+    end
+    local named = fake(0.8)
+    local ouf = fake(0.9, { __owner = { unit = "player" }, casting = true })
+    local target = fake(1, { __owner = { unit = "target" }, casting = true })
+    local health = fake(1, { unit = "player" })
+    ElvUF_Player_CastBar = named
+    local list = { ouf, target, health }
+    EnumerateFrames = function(f)
+        if not f then return list[1] end
+        for i, g in ipairs(list) do if g == f then return list[i + 1] end end
+    end
+    barCast(101, 3, 3)
+    W.now = W.now + 1
+    n.TickBar()
+    eq(named.a, 0, "a bar known by its name")
+    eq(ouf.a, 0, "a bar found on the screen")
+    eq(target.a, 1, "the target's cast bar stays")
+    eq(health.a, 1, "a bar of the player that is no cast bar stays")
+    W.Fire("UNIT_SPELLCAST_INTERRUPTED", "player", nil, 101)
+    W.RunTimers()
+    eq(named.a, 0.8); eq(ouf.a, 0.9)
+    ElvUF_Player_CastBar, EnumerateFrames = nil, nil
+end)
+
+test("craft bar: a cast bar its addon fades (EllesmereUI) is hidden only while the batch runs and comes back as its addon left it", function()
+    local n = barGame()
+    local oldHook = hooksecurefunc
+    hooksecurefunc = function(t, name, fn)
+        local was = t[name]
+        t[name] = function(...) was(...); fn(...) end
+    end
+    local erb = { a = 1, GetAlpha = function(self) return self.a end, SetAlpha = function(self, a) self.a = a end }
+    ERB_CastBarFrame = erb
+    -- the unit frame's cast bar: no name, kept as the frame's Castbar on a backing of its own
+    local unitFrame = { _euiUnit = "player" }
+    local backing = { a = 1, GetAlpha = erb.GetAlpha, SetAlpha = erb.SetAlpha, GetParent = function() return unitFrame end }
+    local castbar = { a = 1, __owner = unitFrame, GetAlpha = erb.GetAlpha, SetAlpha = erb.SetAlpha,
+        IsObjectType = function(_, t) return t == "StatusBar" end, IsVisible = function() return true end,
+        GetParent = function() return backing end }
+    unitFrame.Castbar = castbar
+    EnumerateFrames = function(f) if not f then return castbar end end
+    barCast(101, 3, 3)
+    W.now = W.now + 1
+    n.TickBar()
+    eq(erb.a, 0, "hidden while the craft runs")
+    eq(backing.a, 0, "the unit frame's cast bar goes with its backing")
+    eq(castbar.a, 1)
+    erb:SetAlpha(1) -- its addon lights it for the next cast
+    eq(erb.a, 0, "and it stays hidden")
+    -- the craft is cut: the bar is back at once after the game's own fade
+    W.Fire("UNIT_SPELLCAST_INTERRUPTED", "player", nil, 101)
+    W.RunTimers()
+    eq(erb.a, 1, "back when the craft is cut")
+    eq(backing.a, 1)
+    erb:SetAlpha(0.4)
+    eq(erb.a, 0.4, "and its addon owns it again")
+    -- a batch during which its addon put the bar to rest: it does not come back lit
+    barCast(101, 3, 3)
+    W.now = W.now + 1
+    n.TickBar()
+    eq(erb.a, 0)
+    erb:SetAlpha(1); erb:SetAlpha(0)
+    W.Fire("UNIT_SPELLCAST_INTERRUPTED", "player", nil, 101)
+    W.RunTimers()
+    eq(erb.a, 0, "an idle bar stays as its addon left it")
+    ERB_CastBarFrame, EnumerateFrames, hooksecurefunc = nil, nil, oldHook
+end)
+
+test("craft bar: a craft the game never reported counts when the next one starts; the picture is the made item's", function()
+    local n = barGame()
+    barCast(101, 3, 3)
+    W.now = W.now + 3
+    barCast(101, 3, 2) -- no UNIT_SPELLCAST_SUCCEEDED came
+    eq(n.run.made, 1); eq(n.run.of, 3)
+    barMade(101, 3)
+    eq(n.run.made, 2)
+    barCast(101, 3, 1)
+    eq(n.run.made, 2, "a reported craft is not counted twice"); eq(n.run.of, 3)
+    -- the game names the made craft by another spell id: the cast id counts it
+    W.now = W.now + 3
+    W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", n.run.cast.id, 999)
+    eq(n.run.made, 3); eq(n.BarState(), "done")
+    -- no report at all, without the game's count: every cast that ran to its end counts, the last too
+    n.run = nil
+    n.SetBarPref("barOne", true)
+    barCast(102, 3); W.now = W.now + 3
+    barCast(102, 3); W.now = W.now + 3 + n.BAR_GAP + 0.1
+    eq(n.BarState(), "done"); eq(n.run.made, 2)
+    -- the picture is the one of what the craft makes, not the spell's
+    n.run = nil
+    barCast(101, 3, 2)
+    eq(n.run.icon ~= "icon", true)
+end)
+
+test("craft bar: materials for the rest, the skill gained, and the sample in the Unlock mode", function()
+    local n = barGame()
+    local skill = 150
+    C_TradeSkillUI.GetProfessionInfoByRecipeID = function() return { professionName = "Tailoring", skillLevel = skill } end
+    n.char.profs = { Tailoring = { recipes = { [101] = { r = { [1] = 4 } } } } }
+    local have = 40
+    C_Item = C_Item or {}
+    C_Item.GetItemCount = function() return have end
+    barCast(101, 3, 5)
+    local v = n.BarView("run")
+    eq(v.sub, "Tailoring 150" .. n.Dot() .. n.L.BAR_MATS_ALL)
+    have = 9
+    v = n.BarView("run")
+    eq(v.sub, "Tailoring 150" .. n.Dot() .. "|cffff9f40" .. n.L.BAR_MATS_N:format(2) .. "|r"); eq(v.subTone, "warn")
+    skill = 152
+    for left = 4, 1, -1 do barMade(101, 3); barCast(101, 3, left) end
+    barMade(101, 3)
+    v = n.BarView("done")
+    eq(v.right, n.L.BAR_TOOK:format(n.L.BAR_S:format(15)) .. n.Dot() .. n.L.BAR_SKILL:format(152, 2))
+    W.now = W.now + 60
+    eq(n.BarState(), nil)
+    n.Move(true)
+    assert(n.BarFrame():IsShown(), "the Unlock mode shows it to place")
+    eq(n.BarView(nil).of, 40)
+    n.Move(false)
+    eq(n.BarFrame():IsShown(), false)
+end)
+
+test("GulliCraftProfit gives the professions and learned recipes as copies (audit C2)", function()
+    Fake({})
+    local ns = Load()
+    ns.char.profs = { Alchemy = { skill = 150, cap = 225, icon = "alc", recipes = {
+        [11] = { name = "Elixir", learned = true, r = { [7] = 2 }, cd = 60, cdReady = 99 },
+        [12] = { name = "Unknown", learned = false, r = { [8] = 1 } } } } }
+    local p = GulliCraftProfit.Professions()
+    eq(#p, 1); eq(p[1].name, "Alchemy"); eq(p[1].skill, 150); eq(p[1].cap, 225)
+    local l = GulliCraftProfit.Learned()
+    eq(l[12], nil, "only learned ones")
+    eq(l[11].prof, "Alchemy"); eq(l[11].reagents[7], 2); eq(l[11].ready, 99)
+    l[11].reagents[7] = 9
+    eq(ns.char.profs.Alchemy.recipes[11].r[7], 2, "a copy")
 end)
 
 W.finish()

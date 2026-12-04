@@ -39,7 +39,7 @@ local function spellIcon(id)
     if C_Spell and C_Spell.GetSpellTexture then return C_Spell.GetSpellTexture(id) end
     return GetSpellTexture and GetSpellTexture(id) or nil
 end
-local function secret(v) return issecretvalue and issecretvalue(v) end
+local secret = ns.Game.Secret
 
 -- The npc id inside a creature GUID ("Creature-0-1-2-3-<npc>-<spawn>"), or nil.
 function ns.NpcOf(guid)
@@ -62,6 +62,112 @@ end
 function ns.BossDungeon(npc)
     local x = npcIndex()[npc]
     return x and x.key
+end
+
+-- Two bosses the list shows as one entry (D.also): the npc that entry is named by, for either.
+local mainOf
+function ns.BossMain(npc)
+    if not mainOf then
+        mainOf = {}
+        for main, list in pairs(data().also or {}) do
+            for _, a in ipairs(list) do mainOf[a[1]] = main end
+        end
+    end
+    return mainOf[npc] or npc
+end
+
+-- Small bosses the list folds into one row (D.group): { dungeon, key, npcs, reals, one } of the
+-- group a boss is in. reals: -1 each gives its Real, 1 one for the whole group, 0 none; `one`:
+-- the group is one stop of a run (the arena, the balcony), not a boss each.
+local groupOf
+function ns.BossGroup(npc)
+    if not groupOf then
+        groupOf = {}
+        for key, list in pairs(data().group or {}) do
+            for _, g in ipairs(list) do
+                local x = { dungeon = key, key = g[1], npcs = g[2], reals = g[3], one = g[3] ~= -1 }
+                for _, n in ipairs(g[2]) do groupOf[n] = x end
+            end
+        end
+    end
+    return groupOf[npc]
+end
+function ns.GroupName(g) return ns.L["GROUP_" .. g.key] end
+
+-- The model of a boss the data has none for: the display id the game showed for that unit,
+-- read once through a hidden model (SetUnit, then GetDisplayInfo) and kept in `models`, so
+-- the boss shows its model from then on, and the ids can go into the data for everyone.
+function ns.SeenModel(npc) return ns.db and ns.db.models and ns.db.models[npc] end
+function ns.DisplayOf(row)
+    local d = row[6] or 0
+    if d > 0 then return d end
+    return ns.SeenModel(row[1]) or 0
+end
+
+-- The hidden model sits on the screen (a model off the screen never loads), and the game loads
+-- a unit's model a moment after SetUnit: GetDisplayInfo is 0 until then, so it is asked again
+-- after ns.MODEL_WAIT seconds, up to ns.MODEL_TRIES times, while the unit is still that NPC.
+ns.MODEL_WAIT, ns.MODEL_TRIES = 0.4, 6
+local reader
+local function newReader()
+    if reader then return reader end
+    local ok, m = pcall(CreateFrame, "PlayerModel", nil, UIParent)
+    if not ok or type(m) ~= "table" then return nil end
+    reader = m
+    if m.SetSize then m:SetSize(4, 4) end
+    if m.SetAlpha then m:SetAlpha(0) end
+    if m.EnableMouse then m:EnableMouse(false) end
+    if m.SetPoint then m:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 0, 0) end
+    return m
+end
+local function displayNow()
+    if not (reader and reader.GetDisplayInfo) then return nil end
+    local fine, id = pcall(reader.GetDisplayInfo, reader)
+    if not fine or type(id) ~= "number" or secret(id) or id <= 0 then return nil end
+    return id
+end
+
+local function npcIn(unit)
+    local guid = UnitGUID(unit)
+    if secret(guid) then return nil end
+    return ns.NpcOf(guid)
+end
+
+local reading   -- the NPC the hidden model is loading now
+local function keep(npc, id)
+    db("models")[npc] = id
+    reading = nil
+    if reader and reader.ClearModel then pcall(reader.ClearModel, reader) end
+    if ns.Refresh then ns.Refresh() end
+end
+
+-- Notes the model of a boss in `unit` (target, mouseover, a nameplate, boss1..) once, when the
+-- data lacks it. Behind the learn switch, like the kills.
+function ns.NoteModel(unit)
+    if type(unit) ~= "string" or not ns.Get("learn") or not UnitGUID then return end
+    local npc = npcIn(unit)
+    local x = npc and npcIndex()[npc]
+    if not x or (x.row[6] or 0) > 0 or ns.SeenModel(npc) or reading == npc then return end
+    local m = newReader()
+    if not (m and m.SetUnit and m.GetDisplayInfo) then return end
+    if m.Show then m:Show() end
+    if not pcall(m.SetUnit, m, unit) then return end
+    local id = displayNow()
+    if id then keep(npc, id) return end
+    if not (C_Timer and C_Timer.After) then return end
+    reading = npc
+    local tries = 0
+    local function again()
+        if reading ~= npc then return end
+        id = displayNow()
+        if id then keep(npc, id) return end
+        tries = tries + 1
+        if tries >= ns.MODEL_TRIES then reading = nil return end
+        -- The model may have been dropped: set it again while the unit still is that NPC.
+        if npcIn(unit) == npc then pcall(m.SetUnit, m, unit) end
+        C_Timer.After(ns.MODEL_WAIT, again)
+    end
+    C_Timer.After(ns.MODEL_WAIT, again)
 end
 
 -- The player's own numbers for one boss: kills, and drops by item.
@@ -149,11 +255,25 @@ local function lootOrder(a, c)
     return a.item < c.item
 end
 
--- How many of a dungeon's bosses (not its rares) the player has killed: killed, all.
+-- Why a boss is off the way (D.off: { kind, detail }): a short tag for its row and page.
+function ns.OffTag(off)
+    if not off then return nil end
+    if off[1] == "SET" then return L.OFF_SET end
+    if off[1] == "SMITH" then return L.OFF_SMITH end
+    if off[1] == "CLASS" then
+        local names = LOCALIZED_CLASS_NAMES_MALE or {}
+        local class = names[off[2]] or (off[2]:sub(1, 1) .. off[2]:sub(2):lower())
+        return L.OFF_CLASS:format(class)
+    end
+    return L.OFF_QUEST
+end
+
+-- How many of a dungeon's bosses (not its rares, nor the ones off the way) the player has
+-- killed: killed, all.
 function ns.BossProgress(key)
     local killed, all = 0, 0
     for _, b in ipairs((data().boss or {})[key] or {}) do
-        if b[7] ~= 1 then
+        if (b[7] or 0) == 0 then
             all = all + 1
             if ns.Kills(b[1]) > 0 then killed = killed + 1 end
         end
@@ -168,8 +288,14 @@ function ns.Bosses(key)
     local out = {}
     for i, b in ipairs((data().boss or {})[key] or {}) do
         local x = { npc = b[1], name = b[2], tag = b[3] or "", min = b[4] or 0, max = b[5] or 0,
-                    display = b[6] or 0, rare = b[7] == 1, n = i, wing = b[10] or "", spells = {}, loot = {} }
+                    display = ns.DisplayOf(b), rare = b[7] == 1, n = i, wing = b[10] or "", spells = {}, loot = {} }
+        -- a boss summoned for a quest: off the way, with why (rare flag 2)
+        if b[7] == 2 then x.off = (data().off or {})[b[1]] or { "QUEST", "" } end
         x.kills = ns.Kills(x.npc)
+        -- dead in this run (Map.lua): what the list marks; `kills` is the lifetime count
+        x.run = ns.RunKilled and ns.RunKilled(key, x.npc) or false
+        x.group = ns.BossGroup(x.npc)
+        x.also = (data().also or {})[x.npc]
         -- One line per name: the data has a spell's ranks under several ids.
         local named = {}
         for _, s in ipairs(b[8] or {}) do
@@ -192,10 +318,24 @@ function ns.Bosses(key)
         table.sort(x.loot, lootOrder)
         out[#out + 1] = x
     end
-    -- Bosses in the order of the data, rares after them.
-    local bosses, rares = {}, {}
-    for _, x in ipairs(out) do if x.rare then rares[#rares + 1] = x else bosses[#bosses + 1] = x end end
-    for i, x in ipairs(bosses) do x.n, x.of = i, #bosses end
+    -- Bosses in the order of the data, then the ones off the way, rares last.
+    local bosses, offs, rares = {}, {}, {}
+    for _, x in ipairs(out) do
+        if x.rare then rares[#rares + 1] = x elseif x.off then offs[#offs + 1] = x else bosses[#bosses + 1] = x end
+    end
+    -- a group is one place in the order
+    local n, at = 0, {}
+    for _, x in ipairs(bosses) do
+        if x.group and at[x.group] then
+            x.n = at[x.group]
+        else
+            n = n + 1
+            x.n = n
+            if x.group then at[x.group] = n end
+        end
+    end
+    for _, x in ipairs(bosses) do x.of = n end
+    for _, x in ipairs(offs) do bosses[#bosses + 1] = x end
     for _, x in ipairs(rares) do bosses[#bosses + 1] = x end
     return bosses
 end
@@ -231,7 +371,7 @@ function ns.Loot(key, filter, text)
     if filter ~= "mobs" then
         for _, b in ipairs(ns.Bosses(key)) do
             for _, l in ipairs(b.loot) do
-                l.bossN, l.rare = b.n, b.rare
+                l.bossN, l.rare, l.off = b.n, b.rare, b.off
                 add(l, b.name)
             end
         end
@@ -280,10 +420,11 @@ end
 
 -- Loot from a corpse: counts the kill of a known boss once per corpse, keeps what dropped, and
 -- tells about a wished item. Called on LOOT_READY.
-local looted = {}
+local looted, runSeen = {}, {}
+local realSeen = {}
 function ns.OnLoot()
     if not (GetNumLootItems and GetLootSlotLink) then return end
-    local counted = {}
+    local counted, joined = {}, false
     for slot = 1, GetNumLootItems() do
         local link = GetLootSlotLink(slot)
         local item = type(link) == "string" and not secret(link) and tonumber(link:match("item:(%d+)"))
@@ -292,12 +433,22 @@ function ns.OnLoot()
         local sources = GetLootSourceInfo and { GetLootSourceInfo(slot) } or {}
         for i = 1, #sources, 2 do
             local guid = sources[i]
-            local npc = ns.NpcOf(guid)
+            if ns.SawCopy then ns.SawCopy(guid) end
+            -- the second boss of a merged entry counts for that entry, but is one kill with it
+            local raw = ns.NpcOf(guid)
+            local npc = raw and ns.BossMain(raw)
+            -- its Real of today (Contents.lua), whatever the counting switch says
+            if npc and npcIndex()[npc] and not realSeen[guid] then
+                realSeen[guid] = true
+                if ns.NoteReal then ns.NoteReal(raw) end
+            end
+            -- The map's run counts every boss corpse once, also without learn.
+            if npc and not runSeen[guid] and ns.NoteRunKill and ns.NoteRunKill(raw) then runSeen[guid] = true; joined = true end
             if npc and npcIndex()[npc] and ns.Get("learn") then
                 if not looted[guid] then
                     looted[guid] = true
                     counted[guid] = true
-                    db("kills")[npc] = ns.Kills(npc) + 1
+                    if raw == npc then db("kills")[npc] = ns.Kills(npc) + 1 end
                 end
                 if item and counted[guid] and (quality or 0) >= 2 then
                     local d = db("drops")
@@ -308,6 +459,7 @@ function ns.OnLoot()
         end
         if item and ns.Wished(item) and ns.Get("wishAlert") then ns.WishDropped(item, link) end
     end
+    return joined
 end
 
 function ns.WishDropped(item, link)
@@ -321,16 +473,82 @@ function ns.WishDropped(item, link)
     end
 end
 
--- The dungeon the player is in (by the instance's name), or nil.
+-- The dungeon the player is in (by the instance's name, for an instance of wings also by its
+-- id), or nil. The wings of one instance (ns.WINGS) share its name; what tells the wing, the
+-- newest sign first: the boss killed last in this run or what was seen since (a boss, a rare
+-- or an ordinary mob of one wing, the room walked into: Run.lua), then the room the player
+-- stands in, the floor's map, the wing opened last, else the first wing. The second value
+-- says how it is known: "name", "kill", "seen", "room", "floor", or "guess".
+ns.WING_MAPS = { [229] = "Blackrock Spire", [429] = "Dire Maul", [329] = "Stratholme" }
 function ns.CurrentDungeon()
     if not (IsInInstance and GetInstanceInfo) then return nil end
     local inside, kind = IsInInstance()
     if not inside or (kind ~= "party" and kind ~= "raid") then return nil end
-    local name = GetInstanceInfo()
-    if type(name) ~= "string" or name == "" then return nil end
-    for _, d in ipairs(ns.Dungeons(UnitLevel("player") or 1)) do
-        if ns.DungeonName(d) == name or d.en == name then return d end
+    local name, _, _, _, _, _, _, mapId = GetInstanceInfo()
+    local byId = type(mapId) == "number" and ns.WING_MAPS[mapId] or nil
+    if (type(name) ~= "string" or name == "") and not byId then return nil end
+    local MAP = C_Map or {}
+    local floor = MAP.GetBestMapForUnit and MAP.GetBestMapForUnit("player")
+    local info = floor and MAP.GetMapInfo and MAP.GetMapInfo(floor)
+    local floorName = info and info.name
+    local wing
+    local saved = ns.db or {}
+    local run = saved.run
+    local killedIn = run and next(run.killed or {}) and (time() - (run.at or 0)) <= ns.RUN_GAP and run.key
+    local all = ns.Dungeons(UnitLevel("player") or 1)
+    local function here(d)
+        local inst = ns.WINGS[d.key]
+        return inst and (inst == byId or ns.AreaName(d.areas and d.areas[1]) == name or inst == name)
     end
+    local function find(key)
+        for _, d in ipairs(all) do
+            if key and key == d.key and here(d) then return d end
+        end
+    end
+    -- A kill and what was seen since the player came in: the newer of the two.
+    local seen = find(ns.seenWing)
+    local killed = find(killedIn)
+    if seen and killed and (ns.seenAt or 0) > (run.at or 0) then return seen, ns.seenHow or "seen" end
+    if killed then return killed, "kill" end
+    if seen then return seen, ns.seenHow or "seen" end
+    -- The room the player stands in (after a reload nothing was seen yet).
+    local room = find(ns.RoomWing and ns.RoomWing())
+    if room then return room, "room" end
+    local picked
+    for _, d in ipairs(all) do
+        if not byId and (ns.DungeonName(d) == name or d.en == name) then return d, "name" end
+        if here(d) then
+            -- nothing tells the wing: the one the player opened last (ns.NoteWing)
+            if saved.wing and saved.wing[ns.WINGS[d.key]] == d.key then picked = d end
+            local m = ns.Data and ns.Data.map and ns.Data.map[d.key]
+            for _, id in ipairs((m and m.also) or {}) do
+                if floor and id == floor then return d, "floor" end
+            end
+            for _, names in ipairs((m and m.alsoNames) or {}) do
+                for _, n in pairs(names) do
+                    if floorName and n == floorName then return d, "floor" end
+                end
+            end
+            for f, id in ipairs((m and m.maps) or {}) do
+                if floor and id == floor then return d, "floor" end
+                for _, n in pairs((m.names and m.names[f]) or {}) do
+                    if floorName and n == floorName then return d, "floor" end
+                end
+            end
+            wing = wing or d
+        end
+    end
+    -- nothing told the wing: a guess, until a kill, a mob seen, the room or the floor says more
+    return picked or wing, (picked or wing) and "guess" or nil
+end
+
+-- The player opened a dungeon: for a wing, it is the one to show inside its instance while
+-- neither a kill nor the floor tells which wing the player is in.
+function ns.NoteWing(key)
+    local inst = key and ns.WINGS[key]
+    if not (inst and ns.db) then return end
+    if type(ns.db.wing) ~= "table" then ns.db.wing = {} end
+    ns.db.wing[inst] = key
 end
 
 -- Entering a dungeon whose quests wait to be taken outside it: one line in chat and a notice
@@ -369,7 +587,7 @@ function ns.StartGuide(key)
     -- One guide leads at a time, whatever module it is of (GulliHUD.guide = { owner, stop }).
     GulliHUD = GulliHUD or {}
     local other = GulliHUD.guide
-    if other and other.owner ~= "DungeonPrep" and other.stop then pcall(other.stop) end
+    if type(other) == "table" and other.owner ~= "DungeonPrep" and type(other.stop) == "function" then pcall(other.stop) end
     GulliHUD.guide = { owner = "DungeonPrep", stop = function() ns.StopGuide() end }
     ns.guide = { key = key }
     if ns.ShowTracker then ns.ShowTracker(key) end

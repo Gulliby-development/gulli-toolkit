@@ -15,9 +15,10 @@ local repCard, repBar, repText, repSub, todayStats, todayCard, todayList, todayE
 local goalTabs, planCard, planStats, planList, planEmpty
 local writTabs, sortTabs, writCard, writList, writFind, writEmpty
 local stepStrip
+local V = {} -- the free plan's view and the Today tab's plan card
 local SORT_W = 170
 local periodTabs, histStats, histList, histEmpty
-local setCard, pouchStats, pouchNote, histCard
+local setCells, pouchStats, pouchNote, histCard
 local tab, period, rankFilter = 1, "all", nil
 local ROW, HEAD, HIST_ROW = 38, 26, 38
 
@@ -35,8 +36,9 @@ local STATUS = {
     item = { "ST_ITEM", "WARN" },
     bank = { "ST_BANK", "WARN" },
     done = { "ST_DONE", "FAINT" },
+    none = { "PS_BUY", "MUTED" },
 }
-local STATUS_ORDER = { ready = 1, item = 2, bank = 3, done = 4 }
+local STATUS_ORDER = { ready = 1, item = 2, bank = 3, none = 4, done = 5 }
 
 local fmtDate = date or (os and os.date)
 
@@ -105,10 +107,23 @@ end
 
 -- ---------- Today ----------
 
+-- While a plan is pinned the groups are the plan's writs of today, the ones not from the plan
+-- and the ones handed in today (a plan writ still to buy shows too).
+local GROUP_ORDER = { plan = 1, offplan = 2, done = 3 }
 function ns.TodayRows(states)
     local list = {}
-    for _, s in ipairs(states or ns.States()) do if s.status ~= "none" then list[#list + 1] = s end end
+    local ids = ns.PinTodayIds and ns.PinTodayIds()
+    for _, s in ipairs(states or ns.States()) do
+        if s.status ~= "none" or (ids and ids[s.w.id]) then list[#list + 1] = s end
+    end
+    local function group(s)
+        if not ids then return s.status end
+        if s.status == "done" then return "done" end
+        return ids[s.w.id] and "plan" or "offplan"
+    end
     table.sort(list, function(a, b)
+        local ga, gb = group(a), group(b)
+        if ga ~= gb then return (GROUP_ORDER[ga] or STATUS_ORDER[ga]) < (GROUP_ORDER[gb] or STATUS_ORDER[gb]) end
         if a.status ~= b.status then return STATUS_ORDER[a.status] < STATUS_ORDER[b.status] end
         return a.w.id < b.w.id
     end)
@@ -116,12 +131,13 @@ function ns.TodayRows(states)
     -- adds them up while every one of them has a price.
     local rows, last, head = {}, nil, nil
     for _, s in ipairs(list) do
-        if s.status ~= last then
-            head = { head = L["GROUP_" .. s.status], cost = s.status ~= "done" and 0 or nil }
+        local g = group(s)
+        if g ~= last then
+            head = { head = L["GROUP_" .. g], cost = g ~= "done" and 0 or nil }
             rows[#rows + 1] = head
-            last = s.status
+            last = g
         end
-        local c = ns.CloseCost(s)
+        local c = s.status == "none" and ns.CostOf(s.w, true) or ns.CloseCost(s)
         if head.cost then
             if c and c.total then head.cost = head.cost + c.total; head.estimate = head.estimate or c.estimate
             else head.cost = nil end
@@ -187,6 +203,7 @@ end
 function ns.PlanRows(plan)
     local rows = {}
     if not plan then return rows end
+    if plan.route then rows[#rows + 1] = { route = plan.route } end
     local ways = ns.Ways(plan)
     if #ways > 1 then rows[#rows + 1] = { ways = ways } end
     local day
@@ -200,6 +217,15 @@ function ns.PlanRows(plan)
     end
     if plan.short > 0 then rows[#rows + 1] = { short = plan.short } end
     return rows
+end
+
+-- The plan's first row while a route rule is on: what it kept the plan to, or that it could not.
+function ns.RouteText(route)
+    if route.miss then return L.ROUTE_MISS, L.ROUTE_MISS_SUB end
+    local parts = {}
+    if route.cont then parts[#parts + 1] = L["CONT_" .. route.cont] end
+    if route.customers then parts[#parts + 1] = L.ROUTE_CUSTOMERS:format(route.customers) end
+    return L.ROUTE, table.concat(parts, S.DOT)
 end
 
 -- "Writ 2g · Item 1g 20s · - Pouch 35s": every part of a line's cost, the pouch always shown.
@@ -219,6 +245,83 @@ function ns.CostText(cost, estimate, short)
     if cost < 0 then return S.Hex(S.GOOD) .. "+|r" .. S.MoneyText(-cost, short) end
     if cost > 0 then return S.Hex(S.BAD) .. "-|r" .. S.MoneyText(cost, short) end
     return S.MoneyText(0, short)
+end
+
+-- The Settings tab's switches, in two columns of small cells (owner's request of 2026-12-02): a
+-- cell is the icon, the name on one line and a small switch; what the setting does is its
+-- tooltip. A new setting joins the group of its question.
+ns.SETTING_GROUPS = {
+    { key = "CALC", icon = REP_ICON, "bank", "pouch", "sealed", "live", "near", "oneCont" },
+    { key = "WINDOW", icon = S.TAB.settings, "auto", "tooltip", "autoPin", "planNote" },
+}
+local SET_ROW = 30
+
+-- The same pill as S.Switch, lower; its button is wider and higher than the pill.
+local function miniSwitch(parent)
+    local s = CreateFrame("Button", nil, parent)
+    s:SetSize(40, 28)
+    local track = CreateFrame("Frame", nil, s)
+    track:SetSize(30, 16)
+    track:SetPoint("CENTER")
+    S.Box(track, S.OFF, S.CLEAR, 8)
+    s.track = track
+    s.knob = track:CreateTexture(nil, "ARTWORK", nil, 1)
+    s.knob:SetTexture(S.ROUND)
+    s.knob:SetSize(12, 12)
+    function s:SetChecked(on)
+        self.on = on and true or false
+        self.knob:ClearAllPoints()
+        if self.on then
+            self.knob:SetPoint("RIGHT", -2, 0)
+            self.knob:SetVertexColor(1, 1, 1, 1)
+            S.Fill(self.track, S.FILL)
+            S.SetBorder(self.track, S.FILL_EDGE)
+        else
+            self.knob:SetPoint("LEFT", 2, 0)
+            self.knob:SetVertexColor(S.OFF_KNOB[1], S.OFF_KNOB[2], S.OFF_KNOB[3], 1)
+            S.Fill(self.track, S.OFF)
+            S.SetBorder(self.track, S.CLEAR)
+        end
+    end
+    function s:GetChecked() return self.on end
+    s:SetChecked(false)
+    return s
+end
+
+local function settingCell(parent, key)
+    local c = CreateFrame("Button", nil, parent)
+    c:SetHeight(SET_ROW)
+    c.key = key
+    c.icon = S.IconBox(c, 18, ns.OPT_ICON[key])
+    c.icon:SetPoint("LEFT")
+    c.switch = miniSwitch(c)
+    c.switch:SetPoint("RIGHT", 5, 0)
+    c.text = S.Text(c, 12)
+    c.text:SetPoint("LEFT", 24, 0)
+    c.text:SetPoint("RIGHT", c.switch, "LEFT", -2, 0)
+    c.text:SetJustifyH("LEFT")
+    c.text:SetWordWrap(false)
+    c.text:SetText(L["OPT_" .. key])
+    local function click()
+        ns.SetPref(key, not (ns.db[key] == true))
+        c.switch:SetChecked(ns.db[key] == true)
+    end
+    local function enter()
+        if not (GameTooltip and GameTooltip.SetOwner) then return end
+        GameTooltip:SetOwner(c, "ANCHOR_TOP")
+        GameTooltip:AddLine(L["OPT_" .. key], 1, 1, 1, true)
+        GameTooltip:AddLine(L["TIP_" .. key], S.MUTED[1], S.MUTED[2], S.MUTED[3], true)
+        GameTooltip:Show()
+    end
+    c:SetScript("OnClick", click)
+    c.switch:SetScript("OnClick", click)
+    c:SetScript("OnEnter", enter)
+    c:SetScript("OnLeave", hideTip)
+    c.switch:SetScript("OnEnter", enter)
+    c.switch:SetScript("OnLeave", hideTip)
+    c:SetScript("OnShow", function() c.switch:SetChecked(ns.db[key] == true) end)
+    c.switch:SetChecked(ns.db ~= nil and ns.db[key] == true)
+    return c
 end
 
 local function planHeight(row)
@@ -243,6 +346,15 @@ local function fillPlan(r, row)
             parts[#parts + 1] = L[w.key] .. " " .. ns.CostText(w.cost, w.estimate, true)
         end
         r.note:SetText(table.concat(parts, S.DOT))
+        r.value:SetText("")
+        r.sub:SetText("")
+        return
+    end
+    if row.route then
+        local name, note = ns.RouteText(row.route)
+        r.icon:Set(ns.OPT_ICON[row.route.near and "near" or "oneCont"], nil, 1)
+        r.name:SetText(row.route.miss and (S.Hex(S.WARN) .. name .. "|r") or name)
+        r.note:SetText(note)
         r.value:SetText("")
         r.sub:SetText("")
         return
@@ -462,7 +574,10 @@ end
 -- What the strip shows now: the current line's step, or the last one when all is bought.
 function ns.StepView()
     local b = ns.buy
-    if not ns.plan or ns.stale or not b.steps or #b.steps == 0 or #b.queue == 0 then return nil end
+    if ns.compare or ns.pinPage == "list" then return nil end
+    local pinned = ns.PinShown and ns.PinShown()
+    if not pinned and (not ns.plan or ns.stale) then return nil end
+    if not b.steps or #b.steps == 0 or #b.queue == 0 then return nil end
     local line = ns.Current() or b.queue[#b.queue]
     local i, of = ns.StepOf(line)
     if not i then return nil end
@@ -513,12 +628,55 @@ local function refreshFooter()
         label(leadBtn, ns.Guiding() and L.STOP_LEAD or L.LEAD:format(n), 140)
         leadBtn:SetEnabled(ns.Guiding() or n > 0)
         local t = ns.Today()
-        frame.footer:SetStatus(t.ready > 0 and L.READY_LINE:format(t.ready, t.readyRep) or L.TODAY_HOW,
-            t.ready > 0 and S.GOOD or nil)
+        local i, of = ns.GuideStep()
+        local stage, info = ns.GuideStage()
+        if stage == "mail" then frame.footer:SetStatus(L.TR_MAIL, S.WARN)
+        elseif stage == "accept" then frame.footer:SetStatus(L.TR_ACCEPT:format(info.done, info.of), S.WARN)
+        elseif i then frame.footer:SetStatus(L.LEAD_STEP:format(i, of), S.GOOD)
+        elseif t.lead > 0 and t.short == 0 then frame.footer:SetStatus(L.LEAD_READY:format(t.lead, t.leadRep), S.GOOD)
+        else
+            frame.footer:SetStatus(t.ready > 0 and L.READY_LINE:format(t.ready, t.readyRep) or L.TODAY_HOW,
+                t.ready > 0 and S.GOOD or nil)
+        end
         return
     end
     if not onPlan then frame.footer:SetStatus(""); return end
     local calculating, share = ns.Calculating()
+    if ns.RefreshPinButton then ns.RefreshPinButton(onPlan) end
+    if ns.pinPage == "list" then
+        calcBtn:Hide(); buyBtn:Hide(); skipBtn:Hide()
+        frame.footer:SetStatus(L.LIST_STATUS)
+        return
+    end
+    local pin = ns.PinShown()
+    if pin then
+        local mine = pin.key == ns.CharKey()
+        if ns.compare then
+            skipBtn:Hide()
+            label(calcBtn, L.CMP_KEEP, 110)
+            calcBtn:SetEnabled(true)
+            label(buyBtn, L.CMP_SWITCH, 140)
+            buyBtn:SetEnabled(ns.fresh ~= nil and not calculating)
+            frame.footer:SetStatus(ns.PinStatus())
+            return
+        end
+        calcBtn:SetShown(mine)
+        local scanning = ns.Scanning()
+        label(calcBtn, L.RECALC_PRICES, 110)
+        calcBtn:SetEnabled(not scanning and not ns.Busy() and not calculating)
+        local idle = b.phase == "idle" and not b.err
+        label(buyBtn, idle and (ns.db.pinScope == "all" and L.BUY_ALL_PLAN or L.BUY_TODAY) or buyText(), 160)
+        local busy = b.phase == "quote" or b.phase == "buying" or scanning or calculating
+        buyBtn:SetEnabled(#b.queue > 0 and b.phase ~= "done" and not busy and ns.atAH and ns.CanBuy())
+        if scanning then frame.footer:SetStatus(L.SCANNING:format(math.min(ns.scan.done + 1, ns.scan.n), ns.scan.n), S.Accent())
+        elseif b.err and ns.Current() then frame.footer:SetStatus(lineText(ns.Current()) .. ": " .. L[b.err], S.BAD)
+        elseif b.phase == "ready" and ns.Dear() then frame.footer:SetStatus(lineText(ns.Current()) .. ": " .. L.DEAR, S.WARN)
+        elseif b.phase == "done" and b.bought > 0 then frame.footer:SetStatus(L.BUY_DONE .. ": " .. S.MoneyText(b.spent), S.GOOD)
+        elseif ns.atAH and (b.phase == "quote" or b.phase == "ready" or b.phase == "buying") then
+            frame.footer:SetStatus(lineText(ns.Current()))
+        else frame.footer:SetStatus(ns.PinStatus()) end
+        return
+    end
     local busy = b.phase == "quote" or b.phase == "buying" or ns.Scanning() or calculating
     label(calcBtn, calculating and L.CALC_BUSY:format(math.floor(share * 100)) or (plan and L.RECALC or L.CALCULATE), 110)
     calcBtn:SetEnabled(not ns.Scanning() and not ns.Busy() and not calculating)
@@ -550,6 +708,9 @@ local function refreshToday()
     repSub:SetText(L.RESET_IN:format(timeText(ns.ResetIn())))
     local states = ns.States()
     local t = ns.Today(states)
+    local info = ns.PinCardInfo and ns.PinCardInfo()
+    V.pinCard:SetInfo(info)
+    todayStats:SetShown(info == nil)
     todayStats.tiles[1]:Set(tostring(t.ready), t.ready > 0 and S.GOOD or nil)
     todayStats.tiles[2]:Set(tostring(t.item), t.item > 0 and S.WARN or nil)
     todayStats.tiles[3]:Set(S.MoneyText(t.pouchGold, true))
@@ -559,6 +720,9 @@ local function refreshToday()
 end
 
 local function refreshPlan()
+    local pinned = ns.RefreshPin and ns.RefreshPin()
+    V.free:SetShown(not pinned)
+    if pinned then return end
     goalTabs.sync()
     planCard.days:Refresh()
     local plan = ns.plan
@@ -599,7 +763,7 @@ local function refreshHistory()
 end
 
 local function refreshSettings()
-    for _, row in ipairs(setCard.rows or {}) do if row.control and row.control.Refresh then row.control:Refresh() end end
+    for _, cell in ipairs(setCells or {}) do cell.switch:SetChecked(ns.db[cell.key] == true) end
     local seen = 0
     for i, r in ipairs(ns.RANKS) do
         local avg, n = ns.PouchAvg(r)
@@ -643,16 +807,83 @@ local function goalLabels()
     return out
 end
 
+local function buildPinParts(W, ft)
+    ns.BuildPin({ frame = frame, page = pages[2], W = W, footer = ft, makeRow = makeRow, asHead = asHead,
+                  asItem = asItem, listCard = listCard, ROW = ROW, HEAD = HEAD })
+end
+
+local function buildWritsAndHistory(W)
+    -- Writs
+    local wp = pages[3]
+    writTabs = S.Tabs(wp, { L.ALL, L.RANK_J, L.RANK_E, L.RANK_A }, nil, function(i)
+        rankFilter = i > 1 and ns.RANKS[i - 1] or nil
+        ns.Refresh()
+    end, 28)
+    writTabs.frame:ClearAllPoints()
+    writTabs.frame:SetPoint("TOPLEFT")
+    writTabs.frame:SetPoint("TOPRIGHT", -(SORT_W + S.GAP), 0)
+    local sorts = { "gain", "prof" }
+    sortTabs = S.Tabs(wp, { L.SORT_GAIN, L.SORT_PROF }, nil, function(i)
+        ns.db.writSort = sorts[i]
+        ns.Refresh()
+    end, 28)
+    sortTabs.frame:ClearAllPoints()
+    sortTabs.frame:SetPoint("TOPRIGHT")
+    sortTabs.frame:SetWidth(SORT_W)
+    sortTabs:Select(ns.db.writSort == "prof" and 2 or 1, true)
+    writFind = S.Edit(wp, 100, 28)
+    writFind:SetPoint("TOPLEFT", 0, -(28 + S.GAP))
+    writFind:SetPoint("TOPRIGHT", 0, -(28 + S.GAP))
+    writFind:SetJustifyH("LEFT")
+    S.Placeholder(writFind, L.WRIT_FIND)
+    writFind:SetScript("OnTextChanged", function() ns.Refresh() end)
+    writFind:SetScript("OnEscapePressed", function(self) self:SetText(""); self:ClearFocus() end)
+    writCard, writList = listCard(wp, L.WRITS, WRIT_ICON, makeRow, fillWrit)
+    writCard:SetPoint("TOPLEFT", 0, -2 * (28 + S.GAP))
+    writCard:SetPoint("BOTTOMRIGHT")
+    writEmpty = S.Empty(writList)
+    writEmpty:Set(L.FIND_NONE, "")
+
+    -- History
+    local hp = pages[4]
+    local hs = S.Stack(hp)
+    periodTabs = S.Tabs(hp, { L.PERIOD_day, L.PERIOD_week, L.PERIOD_all }, nil, function(i)
+        period = ns.PERIODS[i]
+        ns.Refresh()
+    end, 28)
+    periodTabs:Select(3, true)
+    periodTabs.frame:ClearAllPoints()
+    periodTabs.frame:SetPoint("TOPLEFT")
+    hs:Space(28 + S.GAP)
+    histStats = S.StatRow(hp, { L.ST_COUNT, L.ST_POUCHES, L.ST_PER100 }, 62,
+        { WRIT_ICON, POUCH_ICON, AH_ICON })
+    hs:Add(histStats, 62)
+    histStats:Layout(W)
+    histCard, histList = listCard(hp, L.HISTORY, S.TAB.recent, makeRow, fillHist)
+    histList.step = HIST_ROW
+    histCard:SetPoint("TOPLEFT", 0, -hs.y)
+    histCard:SetPoint("BOTTOMRIGHT")
+    histEmpty = S.Empty(histList)
+    histEmpty:Set(L.HIST_EMPTY, L.HIST_EMPTY_SUB)
+end
+
 local function build()
     frame = S.Window("GulliCraftsmansWritFrame", L.TITLE, S.NARROW_W, S.DOCK_H)
     local ft = S.Footer(frame)
     buyBtn = S.Primary(S.Button(ft, 200, 32))
     ft:Add(buyBtn)
-    buyBtn:SetScript("OnClick", function() ns.BuyClick() end)
+    buyBtn:SetScript("OnClick", function()
+        if ns.compare then if ns.fresh and not ns.Calculating() then ns.PinSwitch() end
+        else ns.BuyClick() end
+    end)
     calcBtn = S.Button(ft, 120, 32)
     ft:Add(calcBtn)
     label(calcBtn, L.CALCULATE, 110)
-    calcBtn:SetScript("OnClick", function() ns.Calculate() end)
+    calcBtn:SetScript("OnClick", function()
+        if ns.compare then ns.PinCompareStop()
+        elseif ns.PinShown() then ns.PinRecalc()
+        else ns.Calculate() end
+    end)
     skipBtn = S.Ghost(S.Button(ft, 80, 32))
     ft:Add(skipBtn)
     label(skipBtn, L.SKIP, 72)
@@ -706,6 +937,7 @@ local function build()
     -- Today
     local tp = pages[1]
     local st = S.Stack(tp)
+    V.pinCard = ns.BuildPinCard(tp)
     repCard = S.Card(tp, L.CAMP, "", REP_ICON)
     repBar = S.Progress(repCard.body, 8)
     repBar:SetPoint("TOPLEFT", 0, -2)
@@ -723,6 +955,8 @@ local function build()
         { WRIT_ICON, "Interface\\Icons\\Trade_BlackSmithing", POUCH_ICON })
     st:Add(todayStats, 62)
     todayStats:Layout(W)
+    V.pinCard:SetPoint("TOPLEFT", todayStats, "TOPLEFT")
+    V.pinCard:SetPoint("BOTTOMRIGHT", todayStats, "BOTTOMRIGHT")
     todayCard, todayList = listCard(tp, L.TODAY, WRIT_ICON, makeRow, fillToday,
         function(row) return row.head and HEAD or ROW end)
     todayCard:SetPoint("TOPLEFT", 0, -st.y)
@@ -730,8 +964,10 @@ local function build()
     todayEmpty = S.Empty(todayList)
     todayEmpty:Set(L.TODAY_EMPTY, L.TODAY_EMPTY_SUB)
 
-    -- Plan
-    local pp = pages[2]
+    -- Plan: the free plan; a pinned plan (PinUI.lua) takes the page instead
+    V.free = CreateFrame("Frame", nil, pages[2])
+    V.free:SetAllPoints()
+    local pp = V.free
     local ps = S.Stack(pp)
     goalTabs = S.Tabs(pp, goalLabels(), nil, function(i) ns.SetPref("goal", i == 1 and 0 or ns.GOALS[i - 1]) end, 28)
     goalTabs.frame:ClearAllPoints()
@@ -774,70 +1010,32 @@ local function build()
         frame.footer:SetStatus(L.CALC_LINE:format(math.floor(share * 100)), S.Accent())
     end)
 
-    -- Writs
-    local wp = pages[3]
-    writTabs = S.Tabs(wp, { L.ALL, L.RANK_J, L.RANK_E, L.RANK_A }, nil, function(i)
-        rankFilter = i > 1 and ns.RANKS[i - 1] or nil
-        ns.Refresh()
-    end, 28)
-    writTabs.frame:ClearAllPoints()
-    writTabs.frame:SetPoint("TOPLEFT")
-    writTabs.frame:SetPoint("TOPRIGHT", -(SORT_W + S.GAP), 0)
-    local sorts = { "gain", "prof" }
-    sortTabs = S.Tabs(wp, { L.SORT_GAIN, L.SORT_PROF }, nil, function(i)
-        ns.db.writSort = sorts[i]
-        ns.Refresh()
-    end, 28)
-    sortTabs.frame:ClearAllPoints()
-    sortTabs.frame:SetPoint("TOPRIGHT")
-    sortTabs.frame:SetWidth(SORT_W)
-    sortTabs:Select(ns.db.writSort == "prof" and 2 or 1, true)
-    writFind = S.Edit(wp, 100, 28)
-    writFind:SetPoint("TOPLEFT", 0, -(28 + S.GAP))
-    writFind:SetPoint("TOPRIGHT", 0, -(28 + S.GAP))
-    writFind:SetJustifyH("LEFT")
-    S.Placeholder(writFind, L.WRIT_FIND)
-    writFind:SetScript("OnTextChanged", function() ns.Refresh() end)
-    writFind:SetScript("OnEscapePressed", function(self) self:SetText(""); self:ClearFocus() end)
-    writCard, writList = listCard(wp, L.WRITS, WRIT_ICON, makeRow, fillWrit)
-    writCard:SetPoint("TOPLEFT", 0, -2 * (28 + S.GAP))
-    writCard:SetPoint("BOTTOMRIGHT")
-    writEmpty = S.Empty(writList)
-    writEmpty:Set(L.FIND_NONE, "")
+    buildPinParts(W, ft)
 
-    -- History
-    local hp = pages[4]
-    local hs = S.Stack(hp)
-    periodTabs = S.Tabs(hp, { L.PERIOD_day, L.PERIOD_week, L.PERIOD_all }, nil, function(i)
-        period = ns.PERIODS[i]
-        ns.Refresh()
-    end, 28)
-    periodTabs:Select(3, true)
-    periodTabs.frame:ClearAllPoints()
-    periodTabs.frame:SetPoint("TOPLEFT")
-    hs:Space(28 + S.GAP)
-    histStats = S.StatRow(hp, { L.ST_COUNT, L.ST_POUCHES, L.ST_PER100 }, 62,
-        { WRIT_ICON, POUCH_ICON, AH_ICON })
-    hs:Add(histStats, 62)
-    histStats:Layout(W)
-    histCard, histList = listCard(hp, L.HISTORY, S.TAB.recent, makeRow, fillHist)
-    histList.step = HIST_ROW
-    histCard:SetPoint("TOPLEFT", 0, -hs.y)
-    histCard:SetPoint("BOTTOMRIGHT")
-    histEmpty = S.Empty(histList)
-    histEmpty:Set(L.HIST_EMPTY, L.HIST_EMPTY_SUB)
+    buildWritsAndHistory(W)
 
     -- Settings
     local sp = S.ScrollPage(pages[5], W)
     sp:SetAllPoints()
     local ss = S.Stack(sp.inner)
-    local rows = {}
-    for _, key in ipairs({ "auto", "bank", "sealed", "pouch", "live", "tooltip" }) do
-        rows[#rows + 1] = { L["OPT_" .. key], L["TIP_" .. key], function() return ns.db[key] end,
-                            function(v) ns.SetPref(key, v) end, icon = ns.OPT_ICON[key] }
+    -- the switches as small cells in two columns; what each does is its tooltip
+    setCells = {}
+    for _, g in ipairs(ns.SETTING_GROUPS) do
+        local card = S.Card(sp.inner, L["SET_" .. g.key], "", g.icon)
+        for i, key in ipairs(g) do
+            local cell = settingCell(card.body, key)
+            local y = -math.floor((i - 1) / 2) * SET_ROW
+            if i % 2 == 1 then
+                cell:SetPoint("TOPLEFT", 0, y)
+                cell:SetPoint("TOPRIGHT", card.body, "TOP", -S.GAP / 2, y)
+            else
+                cell:SetPoint("TOPLEFT", card.body, "TOP", S.GAP / 2, y)
+                cell:SetPoint("TOPRIGHT", 0, y)
+            end
+            setCells[#setCells + 1] = cell
+        end
+        ss:Add(card, card:Fit(math.ceil(#g / 2) * SET_ROW))
     end
-    setCard, h = S.SettingsCard(sp.inner, nil, rows)
-    ss:Add(setCard, h)
     local pouchCard = S.Card(sp.inner, L.POUCHES, "", POUCH_ICON)
     pouchStats = S.StatRow(pouchCard.body, { L.RANK_J, L.RANK_E, L.RANK_A }, 62, { POUCH_ICON, POUCH_ICON, POUCH_ICON })
     pouchStats:SetPoint("TOPLEFT")
@@ -911,8 +1109,90 @@ S.SideAdd({ key = "CraftsmansWrit", order = 15, title = function() return L.TITL
 
 -- ---------- the tracker on the screen ----------
 
-local TW, T_HEAD, T_ROW = 290, 28, 44
+local TW, T_HEAD, T_ROW, T_NOTE, T_MORE = 340, 28, 44, 16, 20
+local T_STAGES, T_ACT = 22, 38
+local STAGES = { "mail", "accept", "route" }
+local STAGE_ICON = { mail = "Interface\\Icons\\INV_Letter_15", accept = "Interface\\Icons\\INV_Scroll_03" }
 local tracker
+
+-- The accept step's click must use an item, which only a secure button may do. One secure button
+-- on UIParent lies over the tracker's own button while the step shows, out of combat: it uses the
+-- next writ, and the quest the game then shows is taken (ns.OnQuestDetail). It hides when a
+-- fight starts, and its place and item change only out of combat.
+local acceptBtn
+local inCombat = ns.Game.InCombat
+local function buildAccept()
+    acceptBtn = CreateFrame("Button", "GulliCraftsmansWritAccept", UIParent, "SecureActionButtonTemplate")
+    acceptBtn:SetFrameStrata("HIGH")
+    acceptBtn:RegisterForClicks("AnyUp", "AnyDown")
+    acceptBtn:SetAttribute("type", "item")
+    acceptBtn:SetScript("PostClick", function(_, _, down)
+        if down then return end
+        ns.AcceptArmed()
+    end)
+    acceptBtn:SetScript("OnEvent", function(self) self:Hide() end)
+    acceptBtn:RegisterEvent("PLAYER_REGEN_DISABLED")
+    acceptBtn:Hide()
+end
+-- Puts the secure button over `over` for the writ `w`, or takes it away (w nil).
+local function placeAccept(over, w)
+    if inCombat() then return end
+    if not w or not over then
+        if acceptBtn then acceptBtn:Hide() end
+        return
+    end
+    if not acceptBtn then buildAccept() end
+    local x, y = over:GetCenter()
+    local sc, ui = over:GetEffectiveScale(), UIParent:GetEffectiveScale()
+    if type(x) ~= "number" or type(y) ~= "number" then acceptBtn:Hide() return end
+    if type(sc) == "number" and type(ui) == "number" and ui > 0 then
+        acceptBtn:SetScale(sc / ui) -- the same scale as the tracker, so GetCenter's numbers fit
+    end
+    acceptBtn:ClearAllPoints()
+    acceptBtn:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x, y)
+    acceptBtn:SetSize(over:GetWidth(), over:GetHeight())
+    acceptBtn:SetAttribute("item", "item:" .. w.id)
+    acceptBtn.writ = w
+    acceptBtn:Show()
+end
+function ns.AcceptButton() return acceptBtn end
+
+-- The line of the three stages, the one the guide is at in the accent colour and in brackets.
+function ns.StagesText(stage)
+    local at
+    for i, k in ipairs(STAGES) do if k == stage then at = i end end
+    local parts = {}
+    for i, k in ipairs(STAGES) do
+        local name = L["STG_" .. k:upper()]
+        if i == at then parts[#parts + 1] = S.Hex(S.Accent()) .. "[" .. i .. ". " .. name .. "]|r"
+        elseif at and i < at then parts[#parts + 1] = S.Hex(S.GOOD) .. i .. ". " .. name .. "|r"
+        else parts[#parts + 1] = S.Hex(S.FAINT) .. i .. ". " .. name .. "|r" end
+    end
+    return table.concat(parts, "  »  "), at
+end
+
+-- What the tracker's stage block shows before the route: { stage, title, sub, icon, button,
+-- act = "mail"|"accept", writ }, or nil on the route.
+function ns.StageView()
+    local stage, info = ns.GuideStage()
+    if not stage or stage == "route" then return nil end
+    local v = { stage = stage, icon = STAGE_ICON[stage] }
+    if stage == "mail" then
+        v.title = L.TR_MAIL
+        if ns.CanTakeMail() then
+            v.sub = L.TR_MAIL_SUB:format(info.writs, info.items)
+            v.button, v.act = L.TR_MAIL_BTN, "mail"
+        else
+            v.sub = L.TR_MAIL_GO
+        end
+    else
+        v.title = L.TR_ACCEPT:format(info.done, info.of)
+        v.sub = info.full and L.TR_LOG_FULL or L.TR_ACCEPT_SUB:format(ns.WritName(info.next))
+        v.icon = ns.ItemIcon(info.next.id)
+        v.button, v.act, v.writ = L.TR_ACCEPT_BTN, "accept", info.next
+    end
+    return v
+end
 
 function ns.PlaceTracker()
     if not tracker then return end
@@ -922,17 +1202,25 @@ function ns.PlaceTracker()
     else tracker:SetPoint("RIGHT", UIParent, "RIGHT", -260, -120) end
 end
 
--- The tracker's rows: one per customer, nearest first; the one the pin is on is first.
+-- The tracker's rows: one per customer in the route's order, the one the pin is on first,
+-- each with its step number; what does not fit is counted in the footer line.
 function ns.TrackerItems()
     local out = {}
-    for i, st in ipairs(ns.stops or {}) do
+    local first = (ns.GuideStep()) or 1
+    local stops = ns.stops or {}
+    for i, st in ipairs(stops) do
         if i > ns.TRACK_MAX then break end
         local names = {}
         for _, w in ipairs(st.writs) do names[#names + 1] = ns.WritName(w) end
-        out[#out + 1] = { first = st == ns.stop, who = st.who or L.UNKNOWN_SPOT, zone = st.zone,
-                          what = table.concat(names, ", "), rep = st.rep, stop = st, icon = st.writs[1].id }
+        local note
+        if not st.spot then note = L.TR_NOSPOT
+        elseif st.fetch == "mail" then note = L.TR_FETCH_MAIL
+        elseif st.fetch == "bank" then note = L.TR_FETCH_BANK end
+        out[#out + 1] = { first = st == ns.stop, n = first + i - 1, who = st.who or L.UNKNOWN_SPOT, zone = st.zone,
+                          what = table.concat(names, ", "), rep = st.rep, stop = st, icon = st.writs[1].id,
+                          note = note }
     end
-    return out
+    return out, math.max(0, #stops - ns.TRACK_MAX)
 end
 
 local function trackerRow(parent)
@@ -959,6 +1247,7 @@ local function trackerRow(parent)
     end
     r.name = text(-6)
     r.what = text(-22, S.MUTED)
+    r.note = text(-38, S.WARN)
     return r
 end
 
@@ -989,8 +1278,45 @@ local function buildTracker()
     tracker.empty:SetPoint("RIGHT", -10, 0)
     tracker.empty:SetJustifyH("LEFT")
     tracker.empty:SetText(L.TR_EMPTY)
+    -- the stages before the route: a line of the three, what to do now, its button and Skip
+    tracker.stages = S.Text(tracker, 12)
+    tracker.stages:SetPoint("TOPLEFT", 10, -T_HEAD - 5)
+    tracker.stages:SetPoint("RIGHT", -10, 0)
+    tracker.stages:SetJustifyH("LEFT")
+    tracker.stages:SetWordWrap(false)
+    local sb = CreateFrame("Frame", nil, tracker)
+    sb:SetPoint("TOPLEFT", 1, -T_HEAD - T_STAGES)
+    sb:SetPoint("TOPRIGHT", -1, -T_HEAD - T_STAGES)
+    sb.icon = S.IconBox(sb, 24)
+    sb.icon:SetPoint("TOPLEFT", 8, -8)
+    sb.title = S.Text(sb, 12, S.GOLD)
+    sb.title:SetPoint("TOPLEFT", 40, -6)
+    sb.title:SetPoint("RIGHT", -8, 0)
+    sb.title:SetJustifyH("LEFT")
+    sb.title:SetWordWrap(false)
+    sb.sub = S.Text(sb, 12, S.MUTED)
+    sb.sub:SetPoint("TOPLEFT", 40, -22)
+    sb.sub:SetPoint("RIGHT", -8, 0)
+    sb.sub:SetJustifyH("LEFT")
+    sb.sub:SetWordWrap(false)
+    sb.skip = S.Ghost(S.FitButton(sb, L.TR_SKIP, 28, 60))
+    sb.skip:SetPoint("TOPRIGHT", -8, -T_ROW - 2)
+    sb.skip:SetScript("OnClick", function() if sb.view then ns.SkipStage(sb.view.stage) end end)
+    sb.act = S.Primary(S.Button(sb, 1, 28))
+    sb.act:SetPoint("TOPLEFT", 8, -T_ROW - 2)
+    sb.act:SetPoint("RIGHT", sb.skip, "LEFT", -6, 0)
+    sb.act:SetScript("OnClick", function()
+        if sb.view and sb.view.act == "mail" then ns.TakeMail(); ns.RefreshTracker() end
+    end)
+    tracker.stage = sb
     tracker.rows = {}
     for i = 1, ns.TRACK_MAX do tracker.rows[i] = trackerRow(tracker) end
+    tracker:HookScript("OnHide", function() placeAccept(nil) end)
+    tracker.more = S.Text(tracker, 12, S.FAINT)
+    tracker.more:SetPoint("LEFT", 10, 0)
+    tracker.more:SetPoint("RIGHT", -10, 0)
+    tracker.more:SetJustifyH("LEFT")
+    tracker.more:SetWordWrap(false)
     S.Mover(tracker, { label = L.TR_TITLE,
         save = function(p, rp, x, y) if ns.db then ns.db.trackerPoint = { p, rp, x, y } end end,
         reset = function() if ns.db then ns.db.trackerPoint = nil end; ns.PlaceTracker() end })
@@ -1007,12 +1333,36 @@ function ns.RefreshTracker()
     local moving = ns.movingTracker
     if not ((ns.Guiding() and not ns.paused) or moving) then
         if tracker then tracker:SetMoving(false); tracker:Hide() end
+        placeAccept(nil)
         return
     end
     if not tracker then buildTracker() end
     ns.PlaceTracker()
-    local items = ns.Guiding() and ns.TrackerItems() or {}
+    local items, more = {}, 0
+    if ns.Guiding() then items, more = ns.TrackerItems() end
+    local info = ns.PinCardInfo and ns.PinCardInfo()
+    local step, of = ns.GuideStep()
+    local view = ns.Guiding() and ns.StageView() or nil
+    local stagesText, at = ns.StagesText(view and view.stage or "route")
+    tracker.title:SetText(view and L.TR_STAGE:format(at, #STAGES) or (step and L.TR_STEP:format(step, of))
+        or (info and L.TR_PIN:format(info.title, info.done, info.of)) or L.TR_TITLE)
     local y = T_HEAD + 2
+    local sb = tracker.stage
+    sb.view = view
+    sb:SetShown(view ~= nil)
+    tracker.stages:SetShown(view ~= nil)
+    if view then
+        tracker.stages:SetText(stagesText)
+        sb.icon:SetIcon(view.icon)
+        sb.title:SetText(view.title)
+        sb.sub:SetText(view.sub)
+        sb.act:SetShown(view.button ~= nil)
+        sb.skip:SetShown(true)
+        if view.button then sb.act:SetText(view.button) end
+        local h = T_ROW + T_ACT
+        sb:SetHeight(h)
+        y = T_HEAD + T_STAGES + h
+    end
     for i, r in ipairs(tracker.rows) do
         local it = items[i]
         r.item = it
@@ -1021,19 +1371,32 @@ function ns.RefreshTracker()
             r:ClearAllPoints()
             r:SetPoint("TOPLEFT", 1, -y)
             r:SetPoint("TOPRIGHT", -1, -y)
-            y = y + T_ROW
+            local h = T_ROW + (it.note and T_NOTE or 0)
+            r:SetHeight(h)
+            y = y + h
             r.icon:SetIcon(ns.ItemIcon(it.icon))
             local where = it.zone and L.WHO_WHERE:format(it.who, it.zone) or it.who
-            r.name:SetText(where)
+            r.name:SetText(it.n .. ". " .. where)
+            r.note:SetShown(it.note ~= nil)
+            r.note:SetText(it.note or "")
             r.name:SetTextColor(unpack(it.first and S.Accent() or S.GOLD))
             r.what:SetText(L.TIP_REP:format(it.rep) .. S.DOT .. it.what)
             r.pin:SetShown(it.stop.spot ~= nil)
         end
     end
-    tracker.empty:SetShown(#items == 0)
-    tracker:SetHeight(#items > 0 and (y + 4) or (T_HEAD + 40))
+    tracker.more:SetShown(more > 0)
+    if more > 0 then
+        tracker.more:ClearAllPoints()
+        tracker.more:SetPoint("TOPLEFT", 10, -y - 2)
+        tracker.more:SetPoint("RIGHT", -10, 0)
+        tracker.more:SetText(L.TR_MORE:format(more))
+        y = y + T_MORE
+    end
+    tracker.empty:SetShown(#items == 0 and not view)
+    tracker:SetHeight((#items > 0 or view) and (y + 4) or (T_HEAD + 40))
     tracker:SetMoving(moving and not (InCombatLockdown and InCombatLockdown()))
     tracker:Show()
+    placeAccept(sb.act, view and view.act == "accept" and not moving and view.writ or nil)
 end
 
 function ns.TrackerFrame()

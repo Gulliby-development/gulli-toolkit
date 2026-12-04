@@ -33,6 +33,10 @@ function W.Base(spec)
     W.level = spec.level or 60
     GetLocale = function() return spec.locale or "enUS" end
     UnitName = function(u) if u == "player" then return spec.name or "Tester" end end
+    -- WoW Forever: UnitName gives the first name, the game's NameUtil the whole name
+    NameUtil = spec.surname and { GetUnmodifiedUnitFullName = function(u)
+        if u == "player" then return (spec.name or "Tester") .. " " .. spec.surname end
+    end } or nil
     UnitClass = function() return "Priest", spec.class or "PRIEST" end
     UnitLevel = function(u) if u == "player" then return W.level end return 60 end
     UnitRace = function() return "Human", spec.race or "Human" end
@@ -66,6 +70,10 @@ end
 -- Runs the addon files in TOC order with one shared addon table, then ADDON_LOADED.
 function W.Load(addon, files)
     local ns = {}
+    -- the game layer loads first, as in every TOC
+    if files[1] ~= "Game.lua" and io.open(addon .. "/Game.lua") then
+        assert(loadfile(addon .. "/Game.lua"))(addon, ns)
+    end
     for _, f in ipairs(files) do
         assert(loadfile(addon .. "/" .. f))(addon, ns)
     end
@@ -210,6 +218,15 @@ function Fake(spec)
         local old = _G[name]
         if type(old) == "function" then _G[name] = function(...) old(...); fn(...) end end
     end
+    -- spec.profs = { { name, rank, max, icon, skill line } }
+    W.profs = spec.profs or {}
+    -- a slot without a profession is nil, as in the game: profs = { false, { ... } } gives nil, 2
+    GetProfessions = function()
+        local o, n = {}, #W.profs
+        for i = 1, n do o[i] = W.profs[i] and i or nil end
+        return unpack(o, 1, n)
+    end
+    GetProfessionInfo = function(i) local p = W.profs[i]; return p[1], p[4] or "icon", p[2], p[3], 0, 0, p[5] end
     GulliMailDB = spec.db
     return W
 end
@@ -224,7 +241,9 @@ function W.Drain()
 end
 
 function Load()
-    return W.Load("Gulli-Mail", { "Locales.lua", "Core.lua", "Skin.lua", "UI.lua" })
+    return W.Load("Gulli-Mail", { "Locales.lua", "Core.lua", "Writs.lua", "Skin.lua", "UI.lua" })
 end
+
+dofile("tests/protected.lua")(W)
 
 return W

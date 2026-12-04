@@ -29,7 +29,7 @@ local staleAt
 local lootOpen, lootUntil, lastMoney
 
 local function now() return GetTime and GetTime() or 0 end
-local function secret(v) return issecretvalue and issecretvalue(v) end
+local secret = ns.Game.Secret
 
 function ns.FeedOn() return ns.db ~= nil and ns.db.feed == true and not ns.paused end
 
@@ -44,24 +44,13 @@ function ns.FeedRows()
     return math.max(1, math.min(ns.FEED_ROWS_MAX, math.floor(n)))
 end
 
--- A Lua pattern from a game format string such as "You receive loot: %sx%d.".
-local function pattern(fmt)
-    if type(fmt) ~= "string" then return nil end
-    local p = fmt:gsub("%%(%d)%$", "%%"):gsub("([%(%)%.%+%-%*%?%[%]%^%$])", "%%%1")
-    p = p:gsub("%%s", "(.+)"):gsub("%%d", "(%%d+)")
-    return "^" .. p .. "$"
-end
-
 -- The item link and count of a loot chat line of the player, or nil.
 function ns.FeedParse(msg)
     if type(msg) ~= "string" or secret(msg) then return nil end
-    local many = pattern(LOOT_ITEM_SELF_MULTIPLE)
-    if many then
-        local link, n = msg:match(many)
-        if link then return link, tonumber(n) or 1 end
-    end
-    local one = pattern(LOOT_ITEM_SELF)
-    local link = one and msg:match(one)
+    local S = ns.Skin
+    local link, n = S.FormatMatch(LOOT_ITEM_SELF_MULTIPLE, msg)
+    if link then return link, tonumber(n) or 1 end
+    link = S.FormatMatch(LOOT_ITEM_SELF, msg)
     if link then return link, 1 end
     return nil
 end
@@ -90,12 +79,6 @@ end
 local GEAR = { [2] = true, [4] = true }
 local AUCTION = { [5] = true, [7] = true, [9] = true }   -- reagents, trade goods, recipes
 local QUEST_CLASS = 12
--- Disenchanting green gear: the dust and the lesser essence for its item level (Vanilla tiers).
-ns.FEED_DE = {
-    { 15, 10940, 10938 }, { 20, 10940, 10939 }, { 25, 11083, 10998 }, { 30, 11083, 11082 },
-    { 35, 11137, 11134 }, { 40, 11137, 11135 }, { 45, 11176, 11174 }, { 50, 11176, 11175 },
-    { 55, 16204, 16202 }, { 999, 16204, 16203 },
-}
 ns.FEED_SRC_ICON = {
     vendor = "Interface\\Icons\\INV_Misc_Coin_02",
     auction = "Interface\\Minimap\\Tracking\\Auctioneer",
@@ -120,7 +103,10 @@ end
 -- The player knows Enchanting (skill line 333).
 local function enchanter()
     if not (GetProfessions and GetProfessionInfo) then return false end
-    for _, i in ipairs({ GetProfessions() }) do
+    -- a slot without a profession is nil, so the answer has gaps: every slot, never ipairs
+    local list = { GetProfessions() }
+    for k = 1, 6 do
+        local i = list[k]
         if i then
             local _, _, _, _, _, _, line = GetProfessionInfo(i)
             if line == 333 then return true end
@@ -129,20 +115,16 @@ local function enchanter()
     return false
 end
 
-local function disenchant(ilvl)
-    for _, t in ipairs(ns.FEED_DE) do
-        if ilvl <= t[1] then
-            local a, b = auction(t[2]), auction(t[3])
-            if a and b then return math.min(a, b) end
-            return a or b
-        end
-    end
+-- What disenchanting one gives at the auction: the skin's table shared by every module (a green
+-- on the safe side, a blue its shard, a purple shards or a Nexus Crystal).
+local function disenchant(f)
+    return S.DisenchantWorth and S.DisenchantWorth(f.quality, f.ilvl, f.class, auction) or nil
 end
 
 -- What one of the item brings and where: "vendor", "auction" or "disenchant", the most of them.
 -- Grey things and bound gear only go to a vendor; cloth, leather, ore, reagents, recipes and gear
--- that binds when equipped may go to the auction; green gear of an enchanter may be worth more as
--- dust. nil when it brings nothing or the client does not know the item yet.
+-- that binds when equipped may go to the auction; an enchanter's gear may be worth more as dust,
+-- shards or a Nexus Crystal. nil when it brings nothing or the client does not know the item yet.
 function ns.FeedValue(id)
     local f = id and info(id)
     if not f then return nil end
@@ -155,8 +137,8 @@ function ns.FeedValue(id)
             local ah = auction(id)
             if ah and ah > best then best, how = ah, "auction" end
         end
-        if gear and f.quality == 2 and enchanter() then
-            local de = disenchant(f.ilvl)
+        if gear and f.quality >= 2 and enchanter() then
+            local de = disenchant(f)
             if de and de > best then best, how = de, "disenchant" end
         end
     end
@@ -190,14 +172,10 @@ end
 
 -- The farm goal of Gulli Farm Tracker for the item: gained, goal; nil without one.
 local function farmGoal(id)
-    local c = GulliFarmTrackCharDB
-    if type(c) ~= "table" or type(c.targets) ~= "table" then return nil end
-    for _, t in ipairs(c.targets) do
-        if type(t) == "table" and t.kind == "item" and t.id == id and (tonumber(t.goal) or 0) > 0 then
-            local got = type(c.s) == "table" and type(c.s.items) == "table" and c.s.items[id] or 0
-            return got, t.goal
-        end
-    end
+    local api = GulliFarmTrack and GulliFarmTrack.Goal
+    if type(api) ~= "function" then return nil end
+    local ok, got, goal = pcall(api, id)
+    if ok and tonumber(got) and tonumber(goal) then return got, goal end
 end
 
 local function inBags(id)

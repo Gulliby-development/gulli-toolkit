@@ -156,6 +156,18 @@ local function hasBit(mask, id)
     return math.floor(mask / 2 ^ (id - 1)) % 2 == 1
 end
 
+-- A race mask with every original race of the player's side is a quest for that whole side:
+-- the new races WoW Forever added (none of the data's bits) take it too.
+local SIDE_RACES = { Horde = { 2, 5, 6, 8 }, Alliance = { 1, 3, 4, 7 } }
+local function raceFits(mask)
+    local race = select(3, UnitRace("player"))
+    if hasBit(mask, race) then return true end
+    local all = SIDE_RACES[UnitFactionGroup and UnitFactionGroup("player") or ""]
+    if not all then return false end
+    for _, r in ipairs(all) do if not hasBit(mask, r) then return false end end
+    return true
+end
+
 local FACTION = { Alliance = "A", Horde = "H" }
 -- While another class's quests are looked at: { class (id), side ("A", "H" or nil for both) };
 -- any race of that class counts then.
@@ -168,21 +180,10 @@ local function forMe(q)
     end
     local mine = FACTION[UnitFactionGroup("player") or ""]
     if side ~= "" and mine and side ~= mine then return false end
-    return hasBit(q[4], select(3, UnitRace("player"))) and hasBit(q[5], select(3, UnitClass("player")))
+    return raceFits(q[4]) and hasBit(q[5], select(3, UnitClass("player")))
 end
 
 -- Bags ------------------------------------------------------------------------------------------
-
--- The pattern of a bag's "16 Slot Bag" tooltip line, from the client's own text.
-local slotsPattern
-local function pattern()
-    if slotsPattern then return slotsPattern end
-    local f = type(CONTAINER_SLOTS) == "string" and CONTAINER_SLOTS or "%d Slot %s"
-    f = f:gsub("([%(%)%.%+%-%*%?%[%]%^])", "%%%1")
-    f = f:gsub("%%(%d?%$?)([ds])", function(_, t) return t == "d" and "(%d+)" or ".+" end)
-    slotsPattern = "^" .. f .. "$"
-    return slotsPattern
-end
 
 -- How many slots a bag item has: read once from its tooltip and kept (the data has no counts).
 function ns.Slots(item)
@@ -192,7 +193,7 @@ function ns.Slots(item)
     for _, line in ipairs(data and data.lines or {}) do
         local text = line.leftText
         if type(text) == "string" and not (issecretvalue and issecretvalue(text)) then
-            local n = tonumber(text:match(pattern()))
+            local n = tonumber((ns.Skin.FormatMatch(type(CONTAINER_SLOTS) == "string" and CONTAINER_SLOTS or "%d Slot %s", text)))
             if n and n > 0 then
                 if known then known[item] = n end
                 return n
@@ -731,7 +732,7 @@ end
 local function claim()
     GulliHUD = GulliHUD or {}
     local g = GulliHUD.guide
-    if g and g.owner ~= "WorthIt" and g.stop then pcall(g.stop) end
+    if type(g) == "table" and g.owner ~= "WorthIt" and type(g.stop) == "function" then pcall(g.stop) end
     GulliHUD.guide = { owner = "WorthIt", stop = function() ns.StopGuide() end }
 end
 
@@ -1115,7 +1116,7 @@ end
 function ns.CheckBooks()
     if not ns.cdb or ns.paused then return 0 end
     local first = ns.cdb.bookTold == nil
-    ns.cdb.bookTold = ns.cdb.bookTold or {}
+    if type(ns.cdb.bookTold) ~= "table" then ns.cdb.bookTold = {} end
     local told, news = ns.cdb.bookTold, {}
     local lib = ns.Library()
     for _, e in ipairs(lib.books) do
@@ -1165,7 +1166,7 @@ end
 function ns.CheckNew()
     if not ns.cdb or ns.paused then return 0 end
     local first = ns.cdb.told == nil
-    ns.cdb.told = ns.cdb.told or {}
+    if type(ns.cdb.told) ~= "table" then ns.cdb.told = {} end
     local fresh = {}
     for _, e in ipairs(ns.Targets()) do
         if e.state == "take" and not ns.cdb.told[e.quest] then
@@ -1264,17 +1265,16 @@ ns.Later = later
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 f:SetScript("OnEvent", function(self, event, a1, a2)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliWorthItDB = GulliWorthItDB or {}
-        GulliWorthItCharDB = GulliWorthItCharDB or {}
+        if type(GulliWorthItDB) ~= "table" then GulliWorthItDB = {} end
+        if type(GulliWorthItCharDB) ~= "table" then GulliWorthItCharDB = {} end
         ns.db, ns.cdb = GulliWorthItDB, GulliWorthItCharDB
-        for k, v in pairs(ns.DEFAULTS) do
-            if ns.db[k] == nil then ns.db[k] = v end
-        end
-        ns.db.hidden = ns.db.hidden or {}
-        ns.db.slots = ns.db.slots or {}
+        ns.Skin.Fill(ns.db, ns.DEFAULTS)
+        if type(ns.db.hidden) ~= "table" then ns.db.hidden = {} end
+        if type(ns.db.slots) ~= "table" then ns.db.slots = {} end
         for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "QUEST_ACCEPTED", "QUEST_TURNED_IN", "QUEST_LOG_UPDATE",
                              "PLAYER_LEVEL_UP", "BAG_UPDATE_DELAYED", "ZONE_CHANGED_NEW_AREA",
                              "GET_ITEM_INFO_RECEIVED" }) do
@@ -1316,6 +1316,8 @@ do
                  set = function(v) ns.SetPref(key, v) end }
     end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliWorthItDB", keys = ns.DEFAULTS } } end,
         key = "WorthIt",
         icon = ns.ICON,
         slash = "/gwi",

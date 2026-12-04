@@ -232,7 +232,7 @@ function ns.Layout()
 end
 
 local function textEdit(width, get, set)
-    local e = S.Edit(frame.body, width, 28)
+    local e = S.Edit(frame.body, width, 24)
     e:SetJustifyH("LEFT")
     e:SetMaxLetters(200)
     e:SetScript("OnShow", function(self) self:SetText(get() or "") end)
@@ -293,58 +293,47 @@ local function buildSetup(body, width)
     local right = scroll.child
     right:SetWidth(rightW - 12)
     local st = S.Stack(right)
-    local alerts, h1 = S.SettingsCard(right, L.SEC_ALERTS, {
-        { L.OPT_POPUP, nil, function() return ns.db.popup end, function(v) ns.db.popup = v end,
-          icon = I .. "INV_Misc_Note_06" },
-        { L.OPT_SOUND, nil, function() return ns.db.sound end, function(v) ns.db.sound = v end,
-          icon = I .. "INV_Misc_Bell_01" },
-        { L.OPT_CHAT, nil, function() return ns.db.chat end, function(v) ns.db.chat = v end,
-          icon = I .. "INV_Letter_15" },
-    })
-    st:Add(alerts, h1)
-
     local keep = S.Stepper(right, function()
             for i, v in ipairs(KEEP) do if v == ns.db.minutes then return i end end
             return 1
         end, function(i) ns.db.minutes = KEEP[i]; ns.Refresh() end, 1, 1, #KEEP,
         function(i) return keepText(KEEP[i]) end, 130)
-    local board, hb = S.SettingsCard(right, L.SEC_BOARD, {
-        { L.KEEP_POSTS, L.KEEP_POSTS_D, control = keep, icon = I .. "INV_Misc_PocketWatch_01" },
-        { L.OPT_OTHER, nil, function() return ns.db.other end, function(v) ns.db.other = v end,
-          icon = S.TAB.chat },
-    })
-    st:Add(board, hb)
-
     local alpha = S.Stepper(right, function() return ns.db.feed.alpha end,
         function(v) ns.db.feed.alpha = v; if ns.Feed then ns.Feed() end end, 10, 30, 100,
         function(v) return v .. "%" end, 110)
-    local feedCard, h3 = S.SettingsCard(right, L.SEC_FEED, {
-        { L.OPT_THROUGH, nil, function() return ns.db.feed.through end,
-          function(v) ns.db.feed.through = v; if ns.Feed then ns.Feed() end end, icon = I .. "Spell_Nature_Invisibilty" },
-        { L.FEED_ALPHA, nil, control = alpha, icon = I .. "Spell_Shadow_Twilight" },
-    })
-    st:Add(feedCard, h3)
-
-    local roleLabels = {}
-    for i, r in ipairs(ns.ROLES) do roleLabels[i] = L["ROLE_" .. r] end
-    local roleHolder = CreateFrame("Frame", nil, right)
-    roleHolder:SetSize(3 * 72 + 4, 30)
-    local roleIcons = {}
-    for i, r in ipairs(ns.ROLES) do roleIcons[i] = S.ROLE_ICON[r] end
-    local roles = S.Tabs(roleHolder, roleLabels, 72, function(i) ns.db.role = ns.ROLES[i] end, nil, roleIcons)
-    roleHolder:SetScript("OnShow", function()
-        for i, r in ipairs(ns.ROLES) do if r == ns.db.role then roles:Select(i, true) end end
-    end)
-    local clear = S.Button(right, 90, 28)
+    local clear = S.Button(right, 124, 24)
     clear:SetText(L.UNBLOCK)
     clear:SetScript("OnClick", function() wipe(ns.db.blockNames); ns.Refresh() end)
-    local me, h2 = S.SettingsCard(right, L.SEC_ME, {
-        { L.MY_ROLE, nil, control = roleHolder, icon = I .. "Ability_Warrior_DefensiveStance" },
-        { L.BLOCK_WORDS, nil, control = textEdit(150, function() return ns.db.blockWords end,
-            function(v) ns.db.blockWords = v; ns.Refresh() end), icon = I .. "Ability_Warrior_ShieldWall" },
-        { L.BLOCKED_N:format(0), nil, control = clear, icon = I .. "Spell_Holy_Silence" },
-    })
-    blockedRow = me.rows[3]
+    local me, h2, grid = S.CompactCard(right, rightW - 12, {
+        { L.SEC_ALERTS, {
+            { L.OPT_POPUP, nil, function() return ns.db.popup end, function(v) ns.db.popup = v end,
+              icon = I .. "INV_Misc_Note_06" },
+            { L.OPT_SOUND, nil, function() return ns.db.sound end, function(v) ns.db.sound = v end,
+              icon = I .. "INV_Misc_Bell_01" },
+            { L.OPT_CHAT, nil, function() return ns.db.chat end, function(v) ns.db.chat = v end,
+              icon = I .. "INV_Letter_15" },
+        } },
+        { L.SEC_BOARD, {
+            { L.KEEP_POSTS, L.KEEP_POSTS_D, control = keep, icon = I .. "INV_Misc_PocketWatch_01" },
+            { L.OPT_OTHER, nil, function() return ns.db.other end, function(v) ns.db.other = v end,
+              icon = S.TAB.chat },
+        } },
+        { L.SEC_FEED, {
+            { L.OPT_THROUGH, nil, function() return ns.db.feed.through end,
+              function(v) ns.db.feed.through = v; if ns.Feed then ns.Feed() end end, icon = I .. "Spell_Nature_Invisibilty" },
+            { L.FEED_ALPHA, nil, control = alpha, icon = I .. "Spell_Shadow_Twilight" },
+        } },
+        { L.SEC_ME, {
+            { L.MY_ROLE, nil, function() return ns.db.role end, function(v) ns.db.role = v end,
+              values = ns.ROLES, text = function(v) return L["ROLE_" .. v] end,
+              icon = I .. "Ability_Warrior_DefensiveStance" },
+            { L.BLOCK_WORDS, nil, control = textEdit(130, function() return ns.db.blockWords end,
+                function(v) ns.db.blockWords = v; ns.Refresh() end), icon = I .. "Ability_Warrior_ShieldWall" },
+            { L.BLOCKED_N:format(0), nil, control = clear, icon = I .. "Spell_Holy_Silence" },
+        } },
+    }, 1)
+    local last = grid.cells[#grid.cells]
+    blockedRow = { label = last.text, control = clear }
     st:Add(me, h2)
     channelHint = S.Note(right, 12)
     channelHint:SetTextColor(S.WARN[1], S.WARN[2], S.WARN[3], 1)

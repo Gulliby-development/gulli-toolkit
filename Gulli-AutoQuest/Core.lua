@@ -551,6 +551,18 @@ function ns.QuestMobs()
     return names
 end
 
+-- For other modules (Mob Finder): the quest mobs nearby as copies { name, have, need, item },
+-- never the tables the button keeps.
+GulliAutoQuest = GulliAutoQuest or {}
+function GulliAutoQuest.QuestMobs()
+    if not ns.db then return {} end
+    local out = {}
+    for i, m in ipairs(ns.QuestMobList()) do
+        out[i] = { name = m.name, have = m.have, need = m.need, item = m.item }
+    end
+    return out
+end
+
 -- The macro for names, tried from names[first] on, round the list. Out of a fight it starts with
 -- no target, so a target that is none of the names never stops it; in a fight the target stays
 -- (clearing it would stop the attack). /targetexact takes the nearest of a name, a corpse too, so
@@ -576,9 +588,7 @@ function ns.TargetMacro(names, first, keep)
     return table.concat(lines, "\n")
 end
 
-local function readable(v)
-    return v ~= nil and not (issecretvalue and issecretvalue(v))
-end
+local readable = ns.Game.Readable
 
 -- The place in names of the target's name while the target is a living mob, else nil: then a
 -- press goes on from it to the next mob of that name (ns.TargetMacro's keep).
@@ -720,18 +730,17 @@ end
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 f:SetScript("OnEvent", function(self, event, a1, ...)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliAutoQuestDB = GulliAutoQuestDB or {}
+        if type(GulliAutoQuestDB) ~= "table" then GulliAutoQuestDB = {} end
         ns.db = GulliAutoQuestDB
-        for k, v in pairs(ns.DEFAULTS) do
-            if ns.db[k] == nil then ns.db[k] = v end
-        end
-        ns.db.ignoreNpc = ns.db.ignoreNpc or {}
-        ns.db.ignoreQuest = ns.db.ignoreQuest or {}
-        ns.db.session = ns.db.session or {}
-        ns.db.mobIds = ns.db.mobIds or {}
+        ns.Skin.Fill(ns.db, ns.DEFAULTS)
+        if type(ns.db.ignoreNpc) ~= "table" then ns.db.ignoreNpc = {} end
+        if type(ns.db.ignoreQuest) ~= "table" then ns.db.ignoreQuest = {} end
+        if type(ns.db.session) ~= "table" then ns.db.session = {} end
+        if type(ns.db.mobIds) ~= "table" then ns.db.mobIds = {} end
         -- 1.23.0 picks talk lines by default; older saves had the switch off by default.
         if not ns.db.talkOn then ns.db.gossip, ns.db.talkOn = true, true end
         for _, e in ipairs({ "GOSSIP_SHOW", "GOSSIP_CLOSED", "QUEST_GREETING", "QUEST_DETAIL", "QUEST_ACCEPT_CONFIRM",
@@ -802,6 +811,8 @@ end
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliAutoQuestDB", keys = ns.DEFAULTS, also = { "ignoreNpc", "ignoreQuest" } } } end,
         pause = function(on) ns.paused = on; if ns.ApplyTargetKey then ns.ApplyTargetKey() end end,
         move = function(on) if ns.MoveTarget then ns.MoveTarget(on) end end,
         frames = { { key = "target", label = ns.L.TARGET_BTN, icon = ns.OPT_ICON.targetKey,

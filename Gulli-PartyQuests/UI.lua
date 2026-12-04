@@ -258,6 +258,9 @@ function ns.Refresh()
     head:SetShown(current == 1)
     listTheirs:SetShown(current == 2)
     shareAll:SetShown(current == 1)
+    -- Settings has nothing for the footer: it hides, so the page reaches the bottom
+    footer:SetShown(current ~= 3)
+    frame.body:SetPoint("BOTTOMRIGHT", -S.PAD, (current ~= 3 and S.FOOTER_H or 0) + S.PAD)
     card:SetPoint("BOTTOMRIGHT", 0, current == 1 and (DETAIL_H + S.GAP) or 0)
     if current == 1 then
         for _, r in ipairs(rows) do r.party = party end
@@ -293,24 +296,24 @@ local function buildSettings(body)
     local function row(key, label, desc, icon)
         return { label, desc, function() return ns.Get(key) end, function(v) ns.Set(key, v) end, icon = icon }
     end
-    local group = S.SettingsCard(settings, L.SET_GROUP, {
+    local half = (S.WIDE_W - 2 * S.PAD - S.GAP) / 2
+    local group = S.CompactCard(settings, half, { { L.SET_GROUP, {
         row("zoneOnly", L.OPT_ZONE, L.OPT_ZONE_D, "Interface\\Icons\\INV_Misc_Map_01"),
         row("autoShare", L.OPT_AUTOSHARE, L.OPT_AUTOSHARE_D, ns.OPT_ICON.autoShare),
         row("track", L.OPT_TRACK, L.OPT_TRACK_D, "Interface\\Icons\\INV_Misc_Spyglass_02"),
         row("tooltip", L.OPT_TOOLTIP, L.OPT_TOOLTIP_D, ns.OPT_ICON.tooltip),
         row("escort", L.OPT_ESCORT, L.OPT_ESCORT_D, ns.OPT_ICON.escort),
-    })
-    local half = (S.WIDE_W - 2 * S.PAD - S.GAP) / 2
+    } } }, 1)
     group:SetPoint("TOPLEFT")
     group:SetWidth(half)
-    local note = S.SettingsCard(settings, L.SET_NOTIFY, {
+    local note = S.CompactCard(settings, half, { { L.SET_NOTIFY, {
         row("sound", L.OPT_SOUND, nil, "Interface\\Icons\\INV_Misc_Bell_01"),
         row("nAccept", L.N_ACCEPT, nil, "Interface\\Icons\\INV_Scroll_03"),
         row("nObjective", L.N_OBJECTIVE, nil, "Interface\\Icons\\INV_Misc_Bag_10"),
         row("nComplete", L.N_COMPLETE, nil, "Interface\\Icons\\INV_Misc_Book_09"),
         row("nTurnin", L.N_TURNIN, nil, "Interface\\Icons\\INV_Misc_Coin_01"),
         row("nAll", L.N_ALL, nil, "Interface\\Icons\\Ability_Warrior_BattleShout"),
-    })
+    } } }, 1)
     note:SetPoint("TOPRIGHT")
     note:SetWidth(half)
 end

@@ -61,21 +61,52 @@ DUNGEONS = [
     ("MARA", [2100], "Maraudon", 46, 55),
     ("ST", [1477, 1417], "Sunken Temple", 50, 56),
     ("BRD", [1584, 1585, 17803], "Blackrock Depths", 52, 60),
-    ("BRS", [1583, 17804], "Blackrock Spire", 55, 60),
-    ("DIREMAUL", [2557], "Dire Maul", 56, 60),
+    ("LBRS", [1583, 17804], "Lower Blackrock Spire", 55, 60),
+    ("UBRS", [1583, 17804], "Upper Blackrock Spire", 58, 60),
+    ("DME", [2557], "Dire Maul: East", 55, 60),
+    ("DMW", [2557], "Dire Maul: West", 57, 60),
+    ("DMN", [2557], "Dire Maul: North", 57, 60),
     ("SCHOLO", [2057], "Scholomance", 58, 60),
-    ("STRAT", [2017], "Stratholme", 58, 60),
+    ("STRATL", [2017], "Stratholme: Living", 58, 60),
+    ("STRATU", [2017], "Stratholme: Undead", 58, 60),
     # WoW Forever's own dungeons (levels from Blizzard's list of September 15, 2026).
     ("THANES", [16919], "The Hall of Thanes", 13, 18),
     ("LORDAERON", [16611, 16612, 16614, 16615, 16617], "Ruins of Lordaeron", 15, 20),
     ("EXCAVATION", [16732, 16877, 16878, 16879, 16880], "Excavation Site: Wetlands", 24, 29),
     ("DALARAN", [16544, 16558, 16559, 16562], "City of Dalaran", 28, 33),
-    ("DROWNED", [], "The Drowned City", 35, 40),
-    ("KROLDOK", [17780], "Krol'dok Stronghold", 40, 45),
-    ("ALCAZ", [], "Alcaz Prison", 48, 53),
-    ("BLACKMAW", [], "Blackmaw Hold", 55, 60),
-    ("SHAPERS", [16985], "Shaper's Terrace", 58, 60),
+    ("DROWNED", [16550], "The Drowned City", 35, 40),
+    ("KROLDOK", [17780, 16842], "Krol'dok Stronghold", 40, 45),
+    ("ALCAZ", [16620], "Alcaz Prison", 48, 53),
+    ("BLACKMAW", [16554], "Blackmaw Hold", 55, 60),
+    ("SHAPERS", [16985, 16667], "Shaper's Terrace", 58, 60),
 ]
+
+# The wings the journal shows as dungeons of their own (owner's decision of 2026-12-01): each
+# wing -> its instance key, ATT's wing (att.WINGS) and the instance's English name. The wings of
+# an instance share its area ids, so the generator finds the instance's quests first and then
+# gives each one its wing (wings_of in main): its levelling guide, the wing of the mobs, items
+# and NPCs it names (ATT's order), the steps of its chain, WING_QUESTS, else every wing.
+WINGS = {
+    "LBRS": ("BRS", "LOWER", "Blackrock Spire"), "UBRS": ("BRS", "UPPER", "Blackrock Spire"),
+    "DME": ("DIREMAUL", "EAST", "Dire Maul"), "DMW": ("DIREMAUL", "WEST", "Dire Maul"),
+    "DMN": ("DIREMAUL", "NORTH", "Dire Maul"),
+    "STRATL": ("STRAT", "MAIN", "Stratholme"), "STRATU": ("STRAT", "SERVICE", "Stratholme"),
+}
+# Quests the rules above cannot give a wing: wing -> quest ids. The tier 0.5 set steps that
+# name no boss stay in every wing.
+WING_QUESTS = {
+    "UBRS": [7761, 84377, 97883],  # Blackhand's Command, End of the Dark Horde (Rend and Drakkisath)
+    "DME": [5526, 5527],  # Shards of the Felvine, A Reliquary of Purity: Alzzin the Wildshaper
+    # The library of Dire Maul West: the compendiums, Quel'Serrar and the warlock's Dreadsteed.
+    "DMW": [7507, 7508, 7581, 7631, 84555],
+    "STRATU": [5463, 8945],  # Menethil's Gift, Dead Man's Plea: the Scourge side
+}
+
+
+def inst(key):
+    """The instance of a dungeon key: the key itself, or the instance a wing is part of."""
+    return WINGS[key][0] if key in WINGS else key
+
 
 # The Forever dungeons' mobs have no spawns in the data, so they are named here: the bosses
 # and the mobs whose drops quests ask for, by npc id. A Forever quest (id 90000 and up) that
@@ -97,8 +128,8 @@ NPCS = {
             9537, 9541],  # Hurley Blackbreath and his cronies, called in the Grim Guzzler (no spawns)
     # Bosses the data has no spawns for: they come by an event or a summon inside.
     "ZF": [7273, 7796],  # Gahz'rilla, Nekrum Gutchewer
-    "BRS": [10339, 10442, 10447],  # Gyth, the Chromatic Whelps and Dragonspawn of Upper Blackrock Spire
-    "DIREMAUL": [14502],  # the Xorothian Dreadsteed, summoned in Dire Maul
+    "UBRS": [10339, 10442, 10447],  # Gyth, the Chromatic Whelps and Dragonspawn of Upper Blackrock Spire
+    "DMW": [14502],  # the Xorothian Dreadsteed, summoned in Dire Maul West
 }
 # Givers the data does not name, by npc id: Mason Connery, chained at the end of Alcaz Prison,
 # gives The Man in the Iron Chains (ATT and the players' reports; not offered once The
@@ -118,7 +149,7 @@ FINISHERS = {96335: 264770}
 # Quests the data cannot tie to their dungeon (their item has no drop data).
 QUESTS = {"BLACKMAW": [92065],
           # Class mount steps done in the dungeon whose objective the data cannot place there.
-          "DIREMAUL": [7643],  # Ancient Equine Spirit (Paladin): the spirit in Dire Maul East
+          "DME": [7643],  # Ancient Equine Spirit (Paladin): the spirit in Dire Maul East
           "SCHOLO": [7629]}  # Imp Delivery (Warlock): the parchment is made in Scholomance
 WORDS = {
     "THANES": ["Hall of Thanes"], "LORDAERON": ["Ruins of Lordaeron"], "EXCAVATION": ["Excavation Site"],
@@ -209,6 +240,16 @@ def add_class_masks(quests):
                 q[Q_CLASSES] = w["classes"]
 
 
+def drop_replaced_set(quests):
+    """WoW Forever gives the tier 0.5 hand-ins under its own ids (84147-84210, 974xx, from the
+    new Deliana and Mokvar; QuestieDB's Forever corrections), so the Era quests 8905-9022 of the
+    same name are gone from the game: they would show twice, with no place to take them."""
+    forever = {q.get(Q_NAME) for qid, q in quests.items() if qid >= 84000 and q.get(Q_NAME) in SET_QUESTS}
+    for qid in range(8905, 9023):
+        if qid in quests and quests[qid].get(Q_NAME) in forever:
+            del quests[qid]
+
+
 def add_set_masks(quests):
     """WoW Forever's copies of the tier 0.5 quests have no class mask either: each asks for
     pieces of one class's set, so it takes the mask of the original quests that ask for the
@@ -281,9 +322,9 @@ GDQ_FILES = {
     "DROWNED": ["The_Drowned_City"], "RFD": ["Razorfen_Downs"], "KROLDOK": ["Krol_dok_Stronghold"],
     "ULDA": ["Uldaman"], "ZF": ["Zul_Farrak"], "ALCAZ": ["Alcaz_Prison"], "MARA": ["Maraudon"],
     "ST": ["The_Temple_of_Atal_Hakkar"], "BRD": ["Blackrock_Depths"], "BLACKMAW": ["Blackmaw_Hold"],
-    "DIREMAUL": ["Dire_Maul_East", "Dire_Maul_North", "Dire_Maul_West"],
-    "BRS": ["Lower_Blackrock_Spire", "Upper_Blackrock_Spire"], "SCHOLO": ["Scholomance"],
-    "SHAPERS": ["The_Shapers_Terrace"], "STRAT": ["Stratholme_Living", "Stratholme_Undead"],
+    "DME": ["Dire_Maul_East"], "DMN": ["Dire_Maul_North"], "DMW": ["Dire_Maul_West"],
+    "LBRS": ["Lower_Blackrock_Spire"], "UBRS": ["Upper_Blackrock_Spire"], "SCHOLO": ["Scholomance"],
+    "SHAPERS": ["The_Shapers_Terrace"], "STRATL": ["Stratholme_Living"], "STRATU": ["Stratholme_Undead"],
 }
 
 # The way in of each dungeon: the zone's area id and the spot on its map in percent. Read
@@ -292,8 +333,9 @@ ENTRANCES = {
     "RFC": (1637, 52.0, 49.6), "WC": (17, 46.0, 36.4), "DM": (40, 42.5, 71.7), "SFK": (130, 44.8, 67.8),
     "BFD": (331, 14.2, 13.9), "STOCKS": (1519, 40.5, 55.9), "GNOMER": (1, 24.3, 39.8), "RFK": (17, 42.3, 89.9),
     "SM": (85, 82.9, 33.2), "RFD": (17, 49.0, 93.9), "ULDA": (3, 44.0, 12.3), "ZF": (440, 38.7, 20.0),
-    "MARA": (405, 29.1, 62.5), "ST": (8, 69.9, 53.5), "BRD": (46, 29.4, 37.6), "BRS": (46, 29.4, 37.6),
-    "DIREMAUL": (357, 59.0, 44.9), "SCHOLO": (28, 69.4, 73.2), "STRAT": (139, 27.4, 11.6),
+    "MARA": (405, 29.1, 62.5), "ST": (8, 69.9, 53.5), "BRD": (46, 29.4, 37.6), "LBRS": (46, 29.4, 37.6),
+    "UBRS": (46, 29.4, 37.6), "DME": (357, 59.0, 44.9), "DMW": (357, 59.0, 44.9), "DMN": (357, 59.0, 44.9),
+    "SCHOLO": (28, 69.4, 73.2), "STRATL": (139, 27.4, 11.6), "STRATU": (139, 27.4, 11.6),
     # Forever: Krol'dok from the Riverglades guide run; the rest stand at the NPC next to the way
     # in (QuestieDB has no entrances and no site gives numbers yet), so check them in the game.
     "THANES": (1537, 33.2, 48.0), "LORDAERON": (85, 61.9, 66.0), "EXCAVATION": (11, 38.8, 52.4),
@@ -511,6 +553,7 @@ def main(root, att_root=None, gdq_root=None):
     add_att_links(quests, att_links)
     add_starters(quests)
     add_class_masks(quests)
+    drop_replaced_set(quests)
     add_set_masks(quests)
     guide_tips = {}
     guide_quests = load_guides(gdq_root, guide_tips)
@@ -524,7 +567,7 @@ def main(root, att_root=None, gdq_root=None):
     area_to_key = {}
     for key, areas, _, _, _ in DUNGEONS:
         for a in areas:
-            area_to_key[a] = key
+            area_to_key[a] = inst(key)
 
     # A mob or object belongs to a dungeon when every place it spawns is inside it.
     def inside(zones):
@@ -532,7 +575,7 @@ def main(root, att_root=None, gdq_root=None):
         if len(keys) == 1 and None not in keys:
             return keys.pop()
 
-    named = {n: k for k, ids in NPCS.items() for n in ids}
+    named = {n: inst(k) for k, ids in NPCS.items() for n in ids}
 
     def npc_key(nid):
         if nid in named:
@@ -580,8 +623,12 @@ def main(root, att_root=None, gdq_root=None):
                 out.update(twins.get(it.get(I_NAME), [i]))
         return sorted(out)
 
-    ranges = {k: (lo, hi) for k, _, _, lo, hi in DUNGEONS}
-    by_dungeon = {k: [] for k, *_ in DUNGEONS}
+    # By instance: the wings of one share its quests until wings_of splits them.
+    ranges = {}
+    for k, _, _, lo, hi in DUNGEONS:
+        was = ranges.get(inst(k), (lo, hi))
+        ranges[inst(k)] = (min(lo, was[0]), max(hi, was[1]))
+    by_dungeon = {k: [] for k in ranges}
     def exchange(q):
         sb, fb = q.get(Q_STARTED_BY) or {}, q.get(Q_FINISHED_BY) or {}
         objs = seq(sb.get(2) or {})
@@ -611,7 +658,7 @@ def main(root, att_root=None, gdq_root=None):
                 keys.add(k)
         for k, ids in QUESTS.items():
             if qid in ids:
-                keys.add(k)
+                keys.add(inst(k))
         keys.discard(None)
         for k in keys:
             lo, hi = ranges[k]
@@ -624,8 +671,8 @@ def main(root, att_root=None, gdq_root=None):
                 by_dungeon[k].append(qid)
         # A step of a levelling chain for the dungeon, also the ones outside it (the key quests).
         for k, listed in guide_quests.items():
-            if qid in listed and qid not in by_dungeon[k]:
-                by_dungeon[k].append(qid)
+            if qid in listed and qid not in by_dungeon[inst(k)]:
+                by_dungeon[inst(k)].append(qid)
 
     # The first spawn in the zone, in map percent; 0, 0 when it is not on a map (inside).
     def spot(rec, spawns_key, zone):
@@ -749,8 +796,9 @@ def main(root, att_root=None, gdq_root=None):
     # during the run, as Celebras the Redeemed does), or the starting item drops there. Done
     # inside: a mob, object or item of its objectives is the dungeon's, or its objective names
     # the dungeon. When the data cannot tell, there is no flag: the mark is only ever a hint.
-    names = {k: [n[4:] if n.startswith("The ") else n] + WORDS.get(k, []) for k, _, n, _, _ in DUNGEONS}
-    areas_of = {k: a for k, a, _, _, _ in DUNGEONS}
+    names = {inst(k): [n[4:] if n.startswith("The ") else n] + WORDS.get(k, [])
+             for k, _, n, _, _ in DUNGEONS for n in [WINGS[k][2] if k in WINGS else n]}
+    areas_of = {inst(k): a for k, a, _, _, _ in DUNGEONS}
 
     def stands_in(side, key, qid):
         for nid in seq(side.get(1) or {}):
@@ -826,12 +874,24 @@ def main(root, att_root=None, gdq_root=None):
     # along the longest way of quests for the same faction.
     def chain(qid):
         side = faction(quests[qid], qid)
+        mask = quests[qid].get(Q_CLASSES) or 0
+
+        # Of several quests before (any one of them opens the step: the tier 0.5 hand-ins of every
+        # class and side), the one of the quest's own class and side.
+        def fits(p):
+            pm = quests[p].get(Q_CLASSES) or 0
+            ps = faction(quests[p], p)
+            return (not mask or not pm or bool(mask & pm)) and ps in ("", side)
+
         path, cur = [qid], qid
         while len(path) < 15:
             back = [p for p in pres(cur) if p in quests and p not in path]
+            singles = [p for p in seq(quests[cur].get(Q_PRE_SINGLE) or {}) if p in quests and p not in path]
+            if singles and singles[0] in back and not fits(singles[0]):
+                back = [p for p in back if p != singles[0]] + [p for p in singles if fits(p)][:1]
             if not back:
                 break
-            cur = max(back, key=lambda p: (depth(p), -p))
+            cur = max(back, key=lambda p: (fits(p), depth(p), -p))
             path.insert(0, cur)
         cur = qid
         while len(path) < 15:
@@ -841,6 +901,78 @@ def main(root, att_root=None, gdq_root=None):
             cur = max(nxt, key=lambda n: (rest(n), -n))
             path.append(cur)
         return path if len(path) > 1 else []
+
+    # Each wing's quests out of its instance's (see WINGS).
+    walks = {}
+    if att_root:
+        folder = os.path.join(att_root, ".contrib", ".db", "forever", "dungeons & raids")
+        for i in {w[0] for w in WINGS.values()}:
+            path = os.path.join(folder, ATT_FILES[i] + ".lua")
+            if os.path.exists(path):
+                walks[i] = att.walk(path)
+
+    def wing_hints(qid, key):
+        """The wings of an instance the mobs, items and NPCs a quest names stand in (ATT)."""
+        w = walks.get(key) or {}
+        npc_wing = {n: g for n, g in w.get("order") or [] if g}
+        item_wing = {}
+        for n, its in (w.get("loot") or {}).items():
+            for i in its:
+                if int(n) in npc_wing:
+                    item_wing.setdefault(i, set()).add(npc_wing[int(n)])
+        q = quests[qid]
+        obj = q.get(Q_OBJECTIVES) or {}
+        found = set()
+        for o in seq(obj.get(1) or {}):
+            if o.get(1) in npc_wing:
+                found.add(npc_wing[o.get(1)])
+        for o in seq(obj.get(3) or {}):
+            it = items.get(o.get(1)) or {}
+            for n in seq(it.get(I_NPC_DROPS) or {}):
+                if n in npc_wing:
+                    found.add(npc_wing[n])
+            found |= item_wing.get(o.get(1), set())
+        for side in (Q_STARTED_BY, Q_FINISHED_BY):
+            for n in seq((q.get(side) or {}).get(1) or {}):
+                if n in npc_wing:
+                    found.add(npc_wing[n])
+        return found
+
+    def wings_of(key):
+        """Wing key -> its quests, for an instance of WINGS."""
+        children = [k for k, *_ in DUNGEONS if k in WINGS and WINGS[k][0] == key]
+        by_att = {WINGS[c][1]: c for c in children}
+        own = {}
+        ids = by_dungeon[key]
+        for qid in ids:
+            got = {c for c in children if qid in guide_quests.get(c, ())}
+            got |= {c for c in children if qid in WING_QUESTS.get(c, ()) or qid in QUESTS.get(c, ())}
+            if not got:
+                got = {by_att[g] for g in wing_hints(qid, key) if g in by_att}
+            if got:
+                own[qid] = got
+        # A step of a chain goes where the chain's other steps of this instance go.
+        for _ in range(4):
+            for qid in ids:
+                if qid in own:
+                    continue
+                near = set()
+                for n in pres(qid) + after.get(qid, []) + chain(qid):
+                    near |= own.get(n, set())
+                if near:
+                    own[qid] = near
+        alone = [qid for qid in ids if qid not in own]
+        if alone:
+            print("%s: no wing, in every wing: %s" % (key, ", ".join(
+                "%d %s" % (q, quests[q].get(Q_NAME)) for q in sorted(alone))))
+        return {c: sorted(q for q in ids if c in own.get(q, children)) for c in children}
+
+    split = {}
+    for key in {w[0] for w in WINGS.values()}:
+        split.update(wings_of(key))
+
+    def quests_of(key):
+        return split[key] if key in split else sorted(by_dungeon[key])
 
     def objective(q):
         texts = [t for t in seq(q.get(Q_TEXT) or {}) if isinstance(t, str) and t.strip()]
@@ -868,14 +1000,14 @@ def main(root, att_root=None, gdq_root=None):
     lines.append("D.byDungeon = {")
     used = set()
     for key, *_ in DUNGEONS:
-        ids = sorted(by_dungeon[key])
+        ids = quests_of(key)
         used.update(ids)
         lines.append("%s=%s," % (key, lua_list(ids)))
     lines.append("}")
     lines.append("-- Dungeon -> the quests of its levelling chains (from Guidelime_DungeonQuests, GPLv3).")
     lines.append("D.main = {")
     for key, *_ in DUNGEONS:
-        ids = sorted(q for q in by_dungeon[key]
+        ids = sorted(q for q in quests_of(key)
                      if (q in guide_quests.get(key, ()) or q in MAIN_EXTRA.get(key, ())
                      or class_quest(q, quests[q])) and q not in set_ids)
         if ids:
@@ -884,7 +1016,7 @@ def main(root, att_root=None, gdq_root=None):
     lines.append("-- Dungeon -> the quests of the tier 0.5 set chain, shown only at the top level.")
     lines.append("D.set = {")
     for key, *_ in DUNGEONS:
-        ids = sorted(q for q in by_dungeon[key] if q in set_ids)
+        ids = sorted(q for q in quests_of(key) if q in set_ids)
         if ids:
             lines.append("%s=%s," % (key, lua_list(ids)))
     lines.append("}")
@@ -894,7 +1026,7 @@ def main(root, att_root=None, gdq_root=None):
     lines.append("--   who takes it back, the area id there, x, y, chain step, chain length }.")
     lines.append("D.quest = {")
     key_of = {}
-    for key, *_ in DUNGEONS:
+    for key in by_dungeon:
         for qid in by_dungeon[key]:
             key_of.setdefault(qid, key)
     for qid in sorted(used):
@@ -962,8 +1094,8 @@ def main(root, att_root=None, gdq_root=None):
     lines.append("-- Dungeon -> quest -> what of it happens inside the dungeon: t taken, d done, h handed in.")
     lines.append("D.inside = {")
     for key, *_ in DUNGEONS:
-        parts = ["[%d]=%s" % (qid, lua_str(f)) for qid in sorted(by_dungeon[key])
-                 for f in [inside_flags(qid, key)] if f]
+        parts = ["[%d]=%s" % (qid, lua_str(f)) for qid in quests_of(key)
+                 for f in [inside_flags(qid, inst(key))] if f]
         if parts:
             lines.append("%s={%s}," % (key, ",".join(parts)))
     lines.append("}")
@@ -998,7 +1130,7 @@ def main(root, att_root=None, gdq_root=None):
         f.write("\n".join(lines) + "\n")
     write_translations({qid: objective(quests[qid]) for qid in used},
                        {qid: guide_tips[qid] for qid in used if qid in guide_tips}, game_objectives(root))
-    print(", ".join("%s %d" % (k, len(by_dungeon[k])) for k, *_ in DUNGEONS))
+    print(", ".join("%s %d" % (k, len(quests_of(k))) for k, *_ in DUNGEONS))
     print("quests %d, %d bytes; left out %d repeatable or exchange quests" % (
         len(used), os.path.getsize(OUT), len(dropped)))
 

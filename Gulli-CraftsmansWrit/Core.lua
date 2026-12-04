@@ -11,8 +11,8 @@ local L = ns.L
 local CALLER = "Gulli-CraftsmansWrit"
 local QUOTE_WAIT = 8 -- seconds the auction house has to answer a price request
 
-ns.DEFAULTS = { bank = true, sealed = true, pouch = true, live = true, auto = true, tooltip = true,
-                goal = 0, days = 3, writSort = "gain" }
+ns.DEFAULTS = { bank = true, sealed = false, near = false, oneCont = false, pouch = true, live = true, auto = true, tooltip = true,
+                goal = 0, days = 3, writSort = "gain", autoPin = true, planNote = true, pinScope = "today" }
 
 local function say(msg) print("|cff9ad0ffCraftsman's Writ|r: " .. msg) end
 local function notify(msg) if GulliToolkit and GulliToolkit.Notify then GulliToolkit.Notify("CraftsmansWrit", msg) end end
@@ -94,6 +94,7 @@ local function inLog(quest)
     return false
 end
 ns.InLog = inLog
+ns.DoneToday = doneToday
 
 -- Seconds to the daily reset, or nil.
 function ns.ResetIn()
@@ -203,18 +204,56 @@ function ns.Stock(id)
     return bags, math.max(0, itemCount(id, true) - bags)
 end
 
--- Where a writ stands now: { w, bags, bank, log, done, have, haveBank, status }. status:
--- done (handed in today), ready (taken or carried, the item is in the bags), item (taken or
--- carried, the item is missing), bank (only in the bank), none.
+-- What was bought at the auction house and waits in the mailbox: db.mail[char][id] =
+-- { n = units bought, base = bags and bank when the first of them was bought, at }. The units
+-- that came into the bags since are no longer on the way; an entry goes once they all did, or
+-- after the mail's 30 days. The guide counts them as owned: it never waits for the mailbox.
+ns.MAIL_DAYS = 30
+function ns.NoteMailed(id, n)
+    if not (ns.db and id and n and n > 0) then return end
+    if type(ns.db.mail) ~= "table" then ns.db.mail = {} end
+    local key = ns.CharKey()
+    local mine = ns.db.mail[key] or {}
+    ns.db.mail[key] = mine
+    local e = mine[id]
+    if e then e.n, e.at = e.n + n, time()
+    else
+        local b, k = ns.Stock(id)
+        mine[id] = { n = n, base = b + k, at = time() }
+    end
+    ns.Invalidate()
+end
+function ns.OnTheWay(id)
+    local mine = ns.db and ns.db.mail and ns.db.mail[ns.CharKey()]
+    local e = mine and mine[id]
+    if not e then return 0 end
+    local b, k = ns.Stock(id)
+    local left = e.n - math.max(0, b + k - (e.base or 0))
+    if left <= 0 or time() - (e.at or 0) > ns.MAIL_DAYS * 86400 then mine[id] = nil; return 0 end
+    return math.min(left, e.n)
+end
+
+-- Where a writ stands now: { w, bags, bank, log, done, have, haveBank, mail, mailItem, status,
+-- lead, fetch }. status: done (handed in today), ready (taken or carried, the item is in the
+-- bags), item (taken or carried, the item is missing), bank (only in the bank), none. lead: the
+-- writ and its item are owned, also in the bank or on the way by mail, so the guide leads to its
+-- customer; fetch says where something still is ("bank" or "mail") when not all is in the bags.
 function ns.StateOf(w)
     local bags, bank = ns.Stock(w.id)
     local have, haveBank = ns.Stock(w.item)
     local s = { w = w, bags = bags, bank = bank, log = inLog(w.quest), done = doneToday(w.quest),
-                have = have, haveBank = haveBank }
+                have = have, haveBank = haveBank, mail = ns.OnTheWay(w.id), mailItem = ns.OnTheWay(w.item) }
     if s.done then s.status = "done"
     elseif s.log or bags > 0 then s.status = have >= w.count and "ready" or "item"
     elseif bank > 0 then s.status = "bank"
     else s.status = "none" end
+    if not s.done and (s.log or bags + bank + s.mail > 0) and have + haveBank + s.mailItem >= w.count then
+        s.lead = true
+        local writAt = (s.log or bags > 0) and "bags" or (bank > 0 and "bank" or "mail")
+        local itemAt = have >= w.count and "bags" or (have + haveBank >= w.count and "bank" or "mail")
+        if writAt == "mail" or itemAt == "mail" then s.fetch = "mail"
+        elseif writAt == "bank" or itemAt == "bank" then s.fetch = "bank" end
+    end
     return s
 end
 
@@ -271,12 +310,14 @@ end
 -- What today looks like: counts for the tiles.
 function ns.Today(states)
     states = states or ns.States()
-    local t = { done = 0, doneRep = 0, ready = 0, readyRep = 0, item = 0, itemRep = 0 }
+    local t = { done = 0, doneRep = 0, ready = 0, readyRep = 0, item = 0, itemRep = 0, lead = 0, leadRep = 0, short = 0 }
     for _, s in ipairs(states) do
         local r = math.floor(s.w.rep * ns.Mult() + 0.5)
         if s.status == "done" then t.done, t.doneRep = t.done + 1, t.doneRep + r
         elseif s.status == "ready" then t.ready, t.readyRep = t.ready + 1, t.readyRep + r
         elseif s.status == "item" then t.item, t.itemRep = t.item + 1, t.itemRep + r end
+        if s.lead then t.lead, t.leadRep = t.lead + 1, t.leadRep + r
+        elseif not s.done and (s.log or s.bags + s.bank + (s.mail or 0) > 0) then t.short = t.short + 1 end
     end
     local sealed = ns.SealedHeld(false)
     t.sealed = (sealed.J or 0) + (sealed.E or 0) + (sealed.A or 0)
@@ -309,7 +350,7 @@ end
 function ns.NotePouch(rank, copper)
     if not ns.db or not ns.POUCH_AVG[rank] or not copper or copper <= 0 then return false end
     if copper > 20 * ns.POUCH_AVG[rank] then return false end
-    ns.db.pouches = ns.db.pouches or {}
+    if type(ns.db.pouches) ~= "table" then ns.db.pouches = {} end
     local r = ns.db.pouches[rank] or { n = 0, total = 0 }
     r.n, r.total = r.n + 1, r.total + copper
     ns.Invalidate()
@@ -427,56 +468,33 @@ end
 
 -- ---------- other characters ----------
 -- Each character's writs and the items writs ask for (bags and bank), for the tooltips and the
--- list: db.chars[Name-Realm] = { side, class, at, writs = { id = n }, items = { id = n } }.
+-- list: db.chars[GUID] = { side, class, at, name, realm, writs = { id = n }, items = { id = n } }.
 
-local function charKey()
-    local name = UnitName and UnitName("player") or "?"
-    local r = GetRealmName and GetRealmName()
-    if type(r) == "string" and r ~= "" then
-        if ns.db then ns.db.realm = r end
-    else
-        r = ns.db and ns.db.realm
-        if not r and ns.db then
-            for key in pairs(ns.db.chars or {}) do
-                local n, kr = key:match("^(.-)%-(.+)$")
-                if n == name then
-                    if r and r ~= kr then r = nil; break end
-                    r = kr
-                end
-            end
-        end
-    end
-    return name .. "-" .. (r or "")
-end
+-- This character (the skin's S.Char): kept by its GUID, since two characters may share a first
+-- name; an empty realm name changes nothing. The name is a field for showing.
+local function charKey() return ns.Skin.Char(ns.db).key end
 ns.CharKey = charKey
 
--- An entry saved as "Name-" (an empty realm) joins the realm one on load.
+-- What an older version saved under this character's name ("Bullet-Realm", "Bullet-") moves to
+-- its GUID once: the snapshot (when its class fits) and the lots.
 function ns.MergeRealmless()
     if not ns.db then return end
-    local key = charKey()
-    local name = key:match("^(.-)%-")
-    local stray = ns.db.chars[name .. "-"]
-    if stray and key ~= name .. "-" then
-        if not ns.db.chars[key] then ns.db.chars[key] = stray end
-        ns.db.chars[name .. "-"] = nil
-    end
-    for _, key2 in ipairs({ "lots" }) do
-        local t = ns.db[key2]
-        if t and t[name .. "-"] and key ~= name .. "-" then
-            t[key] = t[key] or {}
-            for id, list in pairs(t[name .. "-"]) do
-                t[key][id] = t[key][id] or {}
-                for _, lot in ipairs(list) do table.insert(t[key][id], lot) end
+    local c = ns.Skin.Char(ns.db)
+    ns.Skin.CharMove(ns.db.chars, c)
+    ns.Skin.CharMove(ns.db.lots, c, nil, function(o, n)
+            for id, list in pairs(o) do
+                n[id] = n[id] or {}
+                for _, lot in ipairs(list) do table.insert(n[id], lot) end
             end
-            t[name .. "-"] = nil
-        end
-    end
+            return n
+        end)
 end
 
 function ns.Snapshot()
     if not ns.db then return end
-    local key = charKey()
-    if key:sub(-1) == "-" then return end -- no realm known yet: nothing is saved under "Name-"
+    local c = ns.Skin.Char(ns.db)
+    if not c.id then return end -- before the game gives the GUID nothing is saved
+    local key = c.key
     local writs, items = {}, {}
     for id in pairs(ns.WRITS) do
         local n = itemCount(id, true)
@@ -486,7 +504,8 @@ function ns.Snapshot()
         if k > 0 then items[w.item] = k end
     end
     local _, class = UnitClass("player")
-    ns.db.chars[key] = { side = side(), class = class, at = time(), writs = writs, items = items }
+    ns.db.chars[key] = { side = side(), class = class, at = time(), writs = writs, items = items,
+                         name = c.full, realm = c.realm }
 end
 
 -- Looting sends a bag update per item: the snapshot (300 counts with the bank) waits for the
@@ -504,7 +523,7 @@ function ns.AltCounts(id)
     for key, c in pairs(ns.db and ns.db.chars or {}) do
         if key ~= me and key:sub(-1) ~= "-" and (not mine or c.side == mine) then
             local n = (c.writs and c.writs[id]) or (c.items and c.items[id]) or 0
-            if n > 0 then out[#out + 1] = { name = key:match("^(.-)%-") or key, class = c.class, n = n } end
+            if n > 0 then out[#out + 1] = { name = c.name or key:match("^(.-)%-") or key, class = c.class, n = n } end
         end
     end
     table.sort(out, function(a, b) return a.n > b.n end)
@@ -623,17 +642,21 @@ end
 --   own = writs held, done = handed in today } }, sealed = { { id, rank, own = held } },
 --   price = function(id, n, skip) mean unit price or nil, stock = function(item) -> held,
 --   pouch = function(rank) -> copper, tick = optional function(share 0..1) called in the long loops,
---   which lets a job give the frame back }
+--   which lets a job give the frame back,
+--   near, oneCont = the two route rules below (each writ then has at = its customer, cont = its
+--   continent, and dist(writ, writ) gives the yards between two customers or nil) }
 -- returns { lines = { { kind = "writ"|"sealed", id, w, k, day, writ, item, pouch, cost,
 --   writFrom = "own"|"ah", itemFrom = "own"|"ah", estimate } }, total, buy, pouch, rep, short,
---   byDay = { [d] = { n, rep, cost } }, profit = n }
+--   byDay = { [d] = { n, rep, cost } }, profit = n,
+--   route = { cont, customers, near } when a route rule shaped the plan, { miss = true } when it could not }
 
 function ns.Plan(input)
     local days = math.max(1, math.min(ns.DAYS_MAX, input.days or 1))
     local mult = input.mult or 1
     local U = math.max(0, math.ceil((input.need or 0) / mult / UNIT))
-    local result = { lines = {}, total = 0, buy = 0, pouch = 0, rep = 0, short = 0, byDay = {}, profit = 0 }
-    if U == 0 then return result end
+    if U == 0 then
+        return { lines = {}, total = 0, buy = 0, pouch = 0, rep = 0, short = 0, byDay = {}, profit = 0 }
+    end
     local price, stock, pouch = input.price, input.stock, input.pouch or function() return 0 end
 
     -- one pool of the items the bags hold, shared by the writ types as they are settled
@@ -678,7 +701,8 @@ function ns.Plan(input)
                                   cost = wc + ic - p, writFrom = wfrom, itemFrom = mine and "own" or "ah", itemN = need }
         end
         if #steps > 0 then
-            types[#types + 1] = { kind = "writ", id = w.id, w = w, u = math.floor(w.rep / UNIT), steps = steps }
+            types[#types + 1] = { kind = "writ", id = w.id, w = w, u = math.floor(w.rep / UNIT), steps = steps,
+                                  at = w.at, cont = w.cont }
         end
         tick(0.25 * wi / nWrits)
     end
@@ -715,67 +739,167 @@ function ns.Plan(input)
         end
     end
 
-    -- knapsack: dp[x] = least gold for at least x units (x capped at U)
-    local INF = math.huge
-    local dp, picks = { [0] = 0 }, {}
-    for x = 1, U do dp[x] = INF end
-    for t, ty in ipairs(types) do
-        local nd, np = {}, {}
-        for x = 0, U do nd[x], np[x] = dp[x], 0 end
-        for x = 0, U do
-            if x % 64 == 0 then tick() end
-            if dp[x] < INF then
-                local sum = 0
-                for k, st in ipairs(ty.steps) do
-                    sum = sum + st.cost
-                    local y = math.min(U, x + k * ty.u)
-                    if dp[x] + sum < nd[y] then nd[y], np[y] = dp[x] + sum, k * 1000000 + x end
+    -- knapsack over a set of types: dp[x] = least gold for at least x units (x capped at U)
+    local function solve(types, from, span)
+        local result = { lines = {}, total = 0, buy = 0, pouch = 0, rep = 0, short = 0, byDay = {}, profit = 0 }
+        local INF = math.huge
+        local dp, picks = { [0] = 0 }, {}
+        for x = 1, U do dp[x] = INF end
+        for t, ty in ipairs(types) do
+            local nd, np = {}, {}
+            for x = 0, U do nd[x], np[x] = dp[x], 0 end
+            for x = 0, U do
+                if x % 64 == 0 then tick() end
+                if dp[x] < INF then
+                    local sum = 0
+                    for k, st in ipairs(ty.steps) do
+                        sum = sum + st.cost
+                        local y = math.min(U, x + k * ty.u)
+                        if dp[x] + sum < nd[y] then nd[y], np[y] = dp[x] + sum, k * 1000000 + x end
+                    end
                 end
             end
+            dp, picks[t] = nd, np
+            tick(from + span * t / #types)
         end
-        dp, picks[t] = nd, np
-        tick(0.3 + 0.7 * t / #types)
+        -- the best reachable: the goal, else the most units the priced copies give
+        local best = U
+        if dp[U] == INF then
+            best = 0
+            for x = U, 0, -1 do if dp[x] < INF then best = x; break end end
+            result.short = (U - best) * UNIT
+        end
+        local count = {}
+        local x = best
+        for t = #types, 1, -1 do
+            local v = picks[t][x] or 0
+            local k = math.floor(v / 1000000)
+            if k > 0 then count[t] = k; x = v % 1000000 end
+        end
+        for t, ty in ipairs(types) do
+            for k = 1, count[t] or 0 do
+                local st = ty.steps[k]
+                local line = { kind = ty.kind, id = ty.id, w = ty.w, rank = ty.w and ty.w.rank or ty.rank, k = k,
+                               day = st.day, writ = st.writ, item = st.item, pouch = st.pouch, cost = st.cost,
+                               writFrom = st.writFrom, itemFrom = st.itemFrom, itemN = st.itemN, estimate = st.estimate,
+                               rep = math.floor(ty.u * UNIT * mult + 0.5) }
+                result.lines[#result.lines + 1] = line
+                result.total = result.total + st.cost
+                result.buy = result.buy + st.writ + st.item
+                result.pouch = result.pouch + st.pouch
+                result.rep = result.rep + line.rep
+                if st.cost < 0 then result.profit = result.profit + 1 end
+                if st.estimate then result.estimate = true end
+                local d = result.byDay[st.day] or { n = 0, rep = 0, cost = 0 }
+                d.n, d.rep, d.cost = d.n + 1, d.rep + line.rep, d.cost + st.cost
+                result.byDay[st.day] = d
+            end
+        end
+        table.sort(result.lines, function(a, b)
+            if a.day ~= b.day then return a.day < b.day end
+            if (a.writFrom == "own") ~= (b.writFrom == "own") then return a.writFrom == "own" end
+            if a.cost ~= b.cost then return a.cost < b.cost end
+            return a.id < b.id
+        end)
+        return result
     end
-    -- the best reachable: the goal, else the most units the priced copies give
-    local best = U
-    if dp[U] == INF then
-        best = 0
-        for x = U, 0, -1 do if dp[x] < INF then best = x; break end end
-        result.short = (U - best) * UNIT
+
+    -- Fewer customers and one continent (both off at first: the plan is then the least gold over
+    -- every writ). A Sealed Writ holds a random writ, so neither rule plans one.
+    --  near: the customer whose writs give reputation cheapest is the start, the others follow by
+    --    their distance from it (the same continent first, a customer with no known spot last),
+    --    and only as many of them are planned as the goal needs in these days.
+    --  oneCont: the writs of one continent alone, when they reach the goal in these days; of two
+    --    continents that do, the cheaper plan.
+    -- When a rule cannot reach the goal the plan is the plain one, marked route.miss.
+    local function units(list)
+        local n = 0
+        for _, ty in ipairs(list) do n = n + #ty.steps * ty.u end
+        return n
     end
-    local count = {}
-    local x = best
-    for t = #types, 1, -1 do
-        local v = picks[t][x] or 0
-        local k = math.floor(v / 1000000)
-        if k > 0 then count[t] = k; x = v % 1000000 end
+    local function nearest(list)
+        local by, order = {}, {}
+        for _, ty in ipairs(list) do
+            local key = ty.at or false
+            local c = by[key]
+            if not c then
+                c = { key = key, types = {}, best = math.huge, cont = ty.cont, w = ty.w }
+                by[key] = c
+                order[#order + 1] = c
+            end
+            c.types[#c.types + 1] = ty
+            c.best = math.min(c.best, ty.steps[1].cost / math.max(1, ty.u))
+        end
+        local seed
+        for _, c in ipairs(order) do
+            if c.key and (not seed or c.best < seed.best) then seed = c end
+        end
+        if not seed then return nil end
+        local dist = input.dist
+        for i, c in ipairs(order) do
+            c.i = i
+            if c == seed then c.tier, c.d = 0, 0
+            elseif not c.key then c.tier, c.d = 4, 0
+            else
+                local d = dist and dist(seed.w, c.w)
+                if d then c.tier, c.d = 1, d
+                elseif c.cont ~= nil and c.cont == seed.cont then c.tier, c.d = 2, 0
+                else c.tier, c.d = 3, 0 end
+            end
+        end
+        table.sort(order, function(a, b)
+            if a.tier ~= b.tier then return a.tier < b.tier end
+            if a.d ~= b.d then return a.d < b.d end
+            if a.best ~= b.best then return a.best < b.best end
+            return a.i < b.i
+        end)
+        local out, n, got = {}, 0, 0
+        for _, c in ipairs(order) do
+            for _, ty in ipairs(c.types) do out[#out + 1] = ty end
+            n, got = n + 1, got + units(c.types)
+            if got >= U then return out, n end
+        end
+        return nil
     end
-    for t, ty in ipairs(types) do
-        for k = 1, count[t] or 0 do
-            local st = ty.steps[k]
-            local line = { kind = ty.kind, id = ty.id, w = ty.w, rank = ty.w and ty.w.rank or ty.rank, k = k,
-                           day = st.day, writ = st.writ, item = st.item, pouch = st.pouch, cost = st.cost,
-                           writFrom = st.writFrom, itemFrom = st.itemFrom, itemN = st.itemN, estimate = st.estimate,
-                           rep = math.floor(ty.u * UNIT * mult + 0.5) }
-            result.lines[#result.lines + 1] = line
-            result.total = result.total + st.cost
-            result.buy = result.buy + st.writ + st.item
-            result.pouch = result.pouch + st.pouch
-            result.rep = result.rep + line.rep
-            if st.cost < 0 then result.profit = result.profit + 1 end
-            if st.estimate then result.estimate = true end
-            local d = result.byDay[st.day] or { n = 0, rep = 0, cost = 0 }
-            d.n, d.rep, d.cost = d.n + 1, d.rep + line.rep, d.cost + st.cost
-            result.byDay[st.day] = d
+
+    if not (input.near or input.oneCont) then return solve(types, 0.3, 0.7) end
+    local writs = {}
+    for _, ty in ipairs(types) do if ty.kind == "writ" then writs[#writs + 1] = ty end end
+    local sets = {}
+    if input.oneCont then
+        local by, order = {}, {}
+        for _, ty in ipairs(writs) do
+            if ty.cont ~= nil then
+                if not by[ty.cont] then by[ty.cont] = {}; order[#order + 1] = ty.cont end
+                table.insert(by[ty.cont], ty)
+            end
+        end
+        for _, cont in ipairs(order) do
+            if units(by[cont]) >= U then sets[#sets + 1] = { types = by[cont], cont = cont } end
         end
     end
-    table.sort(result.lines, function(a, b)
-        if a.day ~= b.day then return a.day < b.day end
-        if (a.writFrom == "own") ~= (b.writFrom == "own") then return a.writFrom == "own" end
-        if a.cost ~= b.cost then return a.cost < b.cost end
-        return a.id < b.id
-    end)
-    return result
+    if #sets == 0 and input.near then sets[1] = { types = writs } end
+    local ready = {}
+    for _, set in ipairs(sets) do
+        if input.near then
+            local list, n = nearest(set.types)
+            if list then ready[#ready + 1] = { types = list, cont = set.cont, customers = n, near = true } end
+        else
+            ready[#ready + 1] = set
+        end
+    end
+    local best
+    for i, set in ipairs(ready) do
+        local r = solve(set.types, 0.3 + 0.7 * (i - 1) / #ready, 0.7 / #ready)
+        if r.short == 0 and (not best or r.total < best.total) then
+            r.route = { cont = set.cont, customers = set.customers, near = set.near }
+            best = r
+        end
+    end
+    if best then return best end
+    local r = solve(types, 0.3, 0.7)
+    r.route = { miss = true }
+    return r
 end
 
 -- What a plan buys at the auction house, one line per item: { { id, n, unit, cost } }.
@@ -816,16 +940,21 @@ function ns.Ways(plan)
     return out
 end
 
--- The planner's input from the game now.
-function ns.PlanInput()
+-- The planner's input from the game now. over = { goal, days } plans to another goal and days
+-- than the settings (the comparison beside a pinned plan).
+function ns.PlanInput(over)
     local useBank = ns.db.bank
+    local route = ns.db.near or ns.db.oneCont
     local writs = {}
     for _, w in ipairs(ns.Writs()) do
         local bags, bank = ns.Stock(w.id)
         local own = bags + (useBank and bank or 0)
         if inLog(w.quest) then own = own + 1 end -- a taken writ needs no writ item
+        local spot = route and ns.Spot(w)
         writs[#writs + 1] = { id = w.id, rank = w.rank, rep = w.rep, item = w.item, count = w.count,
-                              own = own, done = doneToday(w.quest), w = w }
+                              own = own, done = doneToday(w.quest), w = w, spot = spot,
+                              at = spot and (spot.npc or (spot.map .. ":" .. math.floor(spot.x) .. ":" .. math.floor(spot.y))) or nil,
+                              cont = spot and (ns.OnKalimdor(spot.map) and "K" or "E") or nil }
     end
     local sealed = {}
     if ns.db.sealed then
@@ -834,9 +963,11 @@ function ns.PlanInput()
             sealed[#sealed + 1] = { id = ns.SealedOf(r), rank = r, own = held[r] or 0 }
         end
     end
-    local need, goal = ns.Need(ns.Rep(), ns.db.goal)
-    return { need = need, goal = goal, days = ns.db.days, mult = ns.Mult(), writs = writs, sealed = sealed,
+    local need, goal = ns.Need(ns.Rep(), over and over.goal or ns.db.goal)
+    return { need = need, goal = goal, days = over and over.days or ns.db.days, mult = ns.Mult(), writs = writs, sealed = sealed,
              price = ns.Price, pouch = ns.PouchOf,
+             near = ns.db.near and true or false, oneCont = ns.db.oneCont and true or false,
+             dist = function(a, b) return ns.SpotDist(a.spot, b.spot) end,
              stock = function(id) local b, k = ns.Stock(id); return b + (useBank and k or 0) end }
 end
 
@@ -865,8 +996,12 @@ function ns.Calculating()
     if not (S and S.JobRunning) then return false, 0 end
     return S.JobRunning(JOB)
 end
-function ns.Calculate(round)
+-- mode "compare" plans aside for the comparison with the pinned plan (ns.compare): the result
+-- goes to ns.fresh and the plan of the Plan tab and its purchases stay.
+function ns.Calculate(round, mode)
     if not ns.db or ns.paused then return end
+    local over = mode == "compare" and ns.compare or nil
+    if mode == "compare" and not over then return end
     if not round then
         if busy() then cancelQuote() end
         if ns.atAH and ns.db.live and canSearch() then ns.lots = {}; ns.StopScan() end
@@ -877,7 +1012,7 @@ function ns.Calculate(round)
     local S = ns.Skin
     local t0 = debugprofilestop and debugprofilestop()
     local function work()
-        local input = ns.PlanInput()
+        local input = ns.PlanInput(over)
         -- each price once: the knapsack asks for the same copies again and again
         local memo, price = {}, input.price
         input.price = function(id, n, skip)
@@ -898,11 +1033,15 @@ function ns.Calculate(round)
             if not lots or time() - lots.t > ns.LOTS_FRESH then plan.estimate = true; break end
         end
         plan.goal, plan.need, plan.days = input.goal, input.need, input.days
-        ns.plan, ns.stale = plan, nil
         if t0 and debugprofilestop then ns.perf.calc = debugprofilestop() - t0 end
-        ns.ResetBuy()
         result = plan
-        if live then live(round) end
+        if over then
+            if ns.compare == over then ns.fresh = plan end
+        else
+            ns.plan, ns.stale = plan, nil
+            ns.ResetBuy()
+        end
+        if live then live(round, mode, plan) end
         if ns.Refresh then ns.Refresh() end
     end
     if S and S.Job then
@@ -915,11 +1054,14 @@ function ns.Calculate(round)
 end
 
 -- A change of the goal or the days marks the plan outdated; Calculate plans anew.
+-- Settings that never change what a plan buys.
+ns.NO_PLAN = { autoPin = true, planNote = true, pinScope = true, tooltip = true, auto = true }
+
 function ns.SetPref(key, value)
     if not ns.db then return end
     ns.db[key] = value
     ns.Invalidate()
-    if ns.plan then ns.stale = true end
+    if ns.plan and not ns.NO_PLAN[key] then ns.stale = true end
     if ns.Refresh then ns.Refresh() end
 end
 
@@ -1003,10 +1145,10 @@ end
 function ns.StopScan() scan.queue, scan.busy, scan.after, scan.n, scan.done = {}, nil, nil, 0, 0 end
 function ns.Scanning() return scan.busy ~= nil end
 
-live = function(round)
+live = function(round, mode, plan)
     if not ns.db.live or not ns.atAH or not canSearch() or round > LIVE_ROUNDS then return end
     local ids = {}
-    for _, line in ipairs(ns.ShoppingList(ns.plan)) do
+    for _, line in ipairs(ns.ShoppingList(plan or ns.plan)) do
         if ns.flat[line.id] and not ns.tried[line.id] then
             ns.tried[line.id] = true
             ids[#ids + 1] = line.id
@@ -1014,7 +1156,7 @@ live = function(round)
     end
     ns.ScanLots(ids, function()
         if ns.Busy() then return end
-        ns.Calculate(round + 1)
+        ns.Calculate(round + 1, mode)
     end)
 end
 
@@ -1104,7 +1246,7 @@ ns.Left = left
 function ns.ResetBuy()
     local b = ns.buy
     cancelQuote()
-    b.steps = ns.BuySteps(ns.plan)
+    b.steps = ns.BuySteps(ns.BuyPlan and ns.BuyPlan() or ns.plan)
     b.queue = {}
     for _, s in ipairs(b.steps) do
         if s.writ.n > 0 then b.queue[#b.queue + 1] = s.writ end
@@ -1277,6 +1419,8 @@ local function gotUnits(line, n, paid)
     b.spent, b.bought = b.spent + paid, b.bought + n
     line.got = math.min(line.n, line.got + n)
     ns.AddLot(line.id, n, paid)
+    ns.NoteMailed(line.id, n)
+    if ns.AutoPin then ns.AutoPin("buy") end
 end
 
 function ns.OnAuction(event, a1, a2)
@@ -1331,21 +1475,8 @@ function ns.OnAuction(event, a1, a2)
     if ns.Refresh then ns.Refresh() end
 end
 
-function ns.Money(copper)
-    copper = math.floor(copper or 0)
-    local neg = copper < 0
-    copper = math.abs(copper)
-    local text
-    if GetCoinTextureString then text = GetCoinTextureString(copper >= 10000 and copper - copper % 100 or copper) else
-        local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
-        local parts = {}
-        if g > 0 then parts[#parts + 1] = g .. "g" end
-        if s > 0 then parts[#parts + 1] = s .. "s" end
-        if (c > 0 and g == 0) or #parts == 0 then parts[#parts + 1] = c .. "c" end
-        text = table.concat(parts, " ")
-    end
-    return (neg and "-" or "") .. text
-end
+-- Money for chat lines, a loss with a minus: the game layer's one rule (Game.lua).
+ns.Money = ns.Game.ChatMoney
 
 -- ---------- what was paid, and the history ----------
 
@@ -1388,6 +1519,7 @@ function ns.TurnedIn(quest)
     while #h > ns.HISTORY_MAX do table.remove(h) end
     ns.pendingRep = { base = w.rep, entry = e }
     ns.LearnFromTurnIn(quest)
+    if ns.PinTurnIn then ns.PinTurnIn(w) end
     if ns.StepGuide then ns.StepGuide() end
     return e
 end
@@ -1428,48 +1560,39 @@ local function worldPos(map, x, y)
     if ok and cont and pos then local a, b = pos:GetXY(); return cont, a, b end
 end
 
-function ns.Stops(states)
-    local stops, at = {}, {}
-    for _, s in ipairs(states or ns.States()) do
-        if s.status == "ready" then
-            local spot = ns.Spot(s.w)
-            local key = spot and (spot.npc or (spot.map .. ":" .. spot.x .. ":" .. spot.y)) or ("?" .. s.w.id)
-            local stop = at[key]
-            if not stop then
-                stop = { key = tostring(key), spot = spot, who = ns.Customer(s.w), zone = spot and ns.ZoneName(spot.map),
-                         writs = {}, rep = 0 }
-                at[key] = stop
-                stops[#stops + 1] = stop
-            end
-            stop.writs[#stop.writs + 1] = s.w
-            stop.rep = stop.rep + math.floor(s.w.rep * ns.Mult() + 0.5)
-        end
+-- The writs the guide works on: owned ones (ns.StateOf's lead); while a plan is pinned, today's
+-- writs of the plan (all owned ones when none of them is).
+function ns.GuideSet(states)
+    states = states or ns.States()
+    local ids = ns.PinTodayIds and ns.PinTodayIds()
+    if ids then
+        local any
+        for _, s in ipairs(states) do if s.lead and ids[s.w.id] then any = true end end
+        if not any then ids = nil end
     end
-    return stops
+    local out = {}
+    for _, s in ipairs(states) do
+        if s.lead and (not ids or ids[s.w.id]) then out[#out + 1] = s end
+    end
+    return out
 end
 
-function ns.RankStops(stops, here)
-    for i, st in ipairs(stops) do
-        st.order = i
-        if not st.spot then st.tier, st.dist = 3, 0
-        else
-            local k = onKalimdor(st.spot.map)
-            st.tier = (here.map and here.kalimdor ~= nil and k ~= here.kalimdor) and 2 or 1
-            st.dist = 0
-            if here.cont then
-                local c, x, y = worldPos(st.spot.map, st.spot.x, st.spot.y)
-                if c == here.cont and x then st.dist = math.sqrt((x - here.wx) ^ 2 + (y - here.wy) ^ 2)
-                elseif c then st.tier = 2 end
-            elseif here.map == st.spot.map and here.x then
-                st.dist = math.sqrt((here.x - st.spot.x) ^ 2 + (here.y - st.spot.y) ^ 2)
-            elseif here.map ~= st.spot.map then st.dist = 1000 end
+function ns.Stops(states)
+    local stops, at = {}, {}
+    for _, s in ipairs(ns.GuideSet(states)) do
+        local spot = ns.Spot(s.w)
+        local key = spot and (spot.npc or (spot.map .. ":" .. spot.x .. ":" .. spot.y)) or ("?" .. s.w.id)
+        local stop = at[key]
+        if not stop then
+            stop = { key = tostring(key), spot = spot, who = ns.Customer(s.w), zone = spot and ns.ZoneName(spot.map),
+                     writs = {}, rep = 0 }
+            at[key] = stop
+            stops[#stops + 1] = stop
         end
+        stop.writs[#stop.writs + 1] = s.w
+        if s.fetch == "mail" or (s.fetch and not stop.fetch) then stop.fetch = s.fetch end
+        stop.rep = stop.rep + math.floor(s.w.rep * ns.Mult() + 0.5)
     end
-    table.sort(stops, function(a, b)
-        if a.tier ~= b.tier then return a.tier < b.tier end
-        if a.dist ~= b.dist then return a.dist < b.dist end
-        return a.order < b.order
-    end)
     return stops
 end
 
@@ -1509,17 +1632,83 @@ end
 local function claim()
     GulliHUD = GulliHUD or {}
     local g = GulliHUD.guide
-    if g and g.owner ~= "CraftsmansWrit" and g.stop then pcall(g.stop) end
+    if type(g) == "table" and g.owner ~= "CraftsmansWrit" and type(g.stop) == "function" then pcall(g.stop) end
     GulliHUD.guide = { owner = "CraftsmansWrit", stop = function() ns.StopGuide() end }
 end
 
 function ns.Guiding() return ns.guide ~= nil end
 
+-- The yards between two customer spots: in the world when the game tells, on one map a rough
+-- figure from the map's own scale, else nil (the planner then goes by the continent).
+function ns.SpotDist(a, b)
+    if not (a and b) then return nil end
+    local ca, ax, ay = worldPos(a.map, a.x, a.y)
+    local cb, bx, by = worldPos(b.map, b.x, b.y)
+    if ca and cb then
+        if ca ~= cb then return nil end
+        return math.sqrt((ax - bx) ^ 2 + (ay - by) ^ 2)
+    end
+    if a.map == b.map then return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) * 40 end
+    return nil
+end
+
+-- The stops in the order the guide walks them: from where the player stands, each time the
+-- nearest stop to the one before (the same continent first, by distance in the world), the other
+-- continent after, and the customers with no known spot last.
+function ns.RouteOrder(stops, here)
+    local left = {}
+    for i, st in ipairs(stops) do
+        st.order = st.order or i
+        local p = { st = st }
+        if st.spot then
+            p.kalimdor = onKalimdor(st.spot.map)
+            p.cont, p.wx, p.wy = worldPos(st.spot.map, st.spot.x, st.spot.y)
+        end
+        left[#left + 1] = p
+    end
+    local at = { map = here.map, x = here.x, y = here.y, kalimdor = here.kalimdor,
+                 cont = here.cont, wx = here.wx, wy = here.wy }
+    local out = {}
+    local function cost(p)
+        local st = p.st
+        if not st.spot then return 3, 0 end
+        if at.cont and p.cont then
+            if p.cont ~= at.cont then return 2, 0 end
+            return 1, math.sqrt((p.wx - at.wx) ^ 2 + (p.wy - at.wy) ^ 2)
+        end
+        if at.kalimdor ~= nil and p.kalimdor ~= at.kalimdor then return 2, 0 end
+        if at.map == st.spot.map and at.x then
+            return 1, math.sqrt((at.x - st.spot.x) ^ 2 + (at.y - st.spot.y) ^ 2)
+        end
+        return 1, at.map and 1000 or 0
+    end
+    while #left > 0 do
+        local best, bt, bd
+        for i, p in ipairs(left) do
+            local t, d = cost(p)
+            if not best or t < bt or (t == bt and (d < bd or (d == bd and p.st.order < left[best].st.order))) then
+                best, bt, bd = i, t, d
+            end
+        end
+        local p = table.remove(left, best)
+        p.st.tier, p.st.dist = bt, bd
+        out[#out + 1] = p.st
+        if p.st.spot then
+            at = { map = p.st.spot.map, x = p.st.spot.x, y = p.st.spot.y, kalimdor = p.kalimdor,
+                   cont = p.cont, wx = p.wx, wy = p.wy }
+        end
+    end
+    return out
+end
+
 function ns.StartGuide()
     if ns.paused then return false end
-    if #ns.Stops() == 0 then return false end
+    local stops = ns.Stops()
+    if #stops == 0 then return false end
     claim()
-    ns.guide = { last = nil }
+    ns.guide = { last = nil, done = 0, order = {} }
+    for i, st in ipairs(ns.RouteOrder(stops, ns.Here())) do ns.guide.order[st.key] = i end
+    ns.guide.total = #stops
     return ns.StepGuide()
 end
 
@@ -1527,34 +1716,70 @@ function ns.StopGuide()
     ns.guide = nil
     if GulliHUD and GulliHUD.guide and GulliHUD.guide.owner == "CraftsmansWrit" then GulliHUD.guide = nil end
     if ns.pinned and MAP.ClearUserWaypoint then MAP.ClearUserWaypoint() end
-    ns.pinned, ns.stop = nil, nil
+    ns.pinned, ns.stop, ns.stops = nil, nil, nil
     if ns.RefreshTracker then ns.RefreshTracker() end
     if ns.Refresh then ns.Refresh() end
 end
 
--- Pins the nearest stop; the stop it leads to stays while it is still in the same group, so
--- walking nearer to another one never moves the pin back and forth.
+-- Leads stop by stop in the route's order: a stop leaves once its writs are handed in, and the
+-- next one gets the pin. A stop that was not on the route when it began (a writ bought or
+-- taken since) joins at the end, in the nearest order from the last one.
 function ns.StepGuide()
-    if not ns.guide then return false end
-    local stops = ns.RankStops(ns.Stops(), ns.Here())
+    local g = ns.guide
+    if not g then return false end
+    local stops = ns.Stops()
     if #stops == 0 then
-        say(L.GUIDE_DONE)
+        local next = ns.TomorrowLine and ns.TomorrowLine()
+        say(next and (L.GUIDE_DONE .. " " .. next) or L.GUIDE_DONE)
         ns.StopGuide()
         return false
     end
-    local pick = stops[1]
+    local known, new = {}, {}
     for _, st in ipairs(stops) do
-        if st.tier ~= pick.tier then break end
-        if st.key == ns.guide.last then pick = st break end
+        if g.order[st.key] then known[#known + 1] = st else new[#new + 1] = st end
     end
-    if pick.key ~= ns.guide.last then
-        ns.guide.last = pick.key
+    table.sort(known, function(a, b) return g.order[a.key] < g.order[b.key] end)
+    if #new > 0 then
+        local from = known[#known]
+        local here = ns.Here()
+        if from and from.spot then
+            here = { map = from.spot.map, x = from.spot.x, y = from.spot.y, kalimdor = onKalimdor(from.spot.map) }
+            local c, wx, wy = worldPos(from.spot.map, from.spot.x, from.spot.y)
+            if c then here.cont, here.wx, here.wy = c, wx, wy end
+        end
+        local n = 0
+        for _, i in pairs(g.order) do n = math.max(n, i) end
+        for _, st in ipairs(ns.RouteOrder(new, here)) do
+            n = n + 1
+            g.order[st.key] = n
+            known[#known + 1] = st
+        end
+        g.total = (g.total or 0) + #new
+    end
+    -- the stops handed in since the start: the route's total less what is left
+    g.done = math.max(0, (g.total or #known) - #known)
+    -- before the route: the mailbox, then the writs' quests (Fetch.lua); no pin until then
+    local stage = ns.GuideStage and ns.GuideStage() or "route"
+    g.stage = stage
+    local pick = known[1]
+    if stage ~= "route" then
+        if ns.pinned and MAP.ClearUserWaypoint then MAP.ClearUserWaypoint() end
+        ns.pinned, g.last, pick = nil, nil, nil
+    elseif pick.key ~= g.last then
+        g.last = pick.key
         if pick.spot then ns.SetPin(pick) end
     end
-    ns.stop, ns.stops = pick, stops
+    ns.stop, ns.stops = pick, known
     if ns.RefreshTracker then ns.RefreshTracker() end
     if ns.Refresh then ns.Refresh() end
     return true
+end
+
+-- Where the guide stands: step i of n (the stop it leads to now), or nil.
+function ns.GuideStep()
+    local g = ns.guide
+    if not (g and ns.stops and #ns.stops > 0) then return nil end
+    return g.done + 1, g.done + #ns.stops
 end
 
 -- ---------- tooltips ----------
@@ -1653,7 +1878,7 @@ end
 -- Something to do at the auction house: the plan buys something, or writs in the bags lack
 -- their item.
 function ns.WorkAtAH()
-    if ns.plan and #ns.buy.queue > 0 and ns.buy.phase ~= "done" then return true end
+    if #ns.buy.queue > 0 and ns.buy.phase ~= "done" then return true end
     for _, s in ipairs(ns.States()) do if s.status == "item" then return true end end
     return false
 end
@@ -1661,29 +1886,38 @@ end
 local money
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 f:SetScript("OnEvent", function(self, event, a1, a2)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliCraftsmansWritDB = GulliCraftsmansWritDB or {}
-        GulliCraftsmansWritCharDB = GulliCraftsmansWritCharDB or {}
+        if type(GulliCraftsmansWritDB) ~= "table" then GulliCraftsmansWritDB = {} end
+        if type(GulliCraftsmansWritCharDB) ~= "table" then GulliCraftsmansWritCharDB = {} end
         ns.db, ns.cdb = GulliCraftsmansWritDB, GulliCraftsmansWritCharDB
-        for k, v in pairs(ns.DEFAULTS) do if ns.db[k] == nil then ns.db[k] = v end end
-        ns.db.history = ns.db.history or {}
-        ns.db.lots = ns.db.lots or {}
-        ns.db.spots = ns.db.spots or {}
-        ns.db.chars = ns.db.chars or {}
-        ns.db.pouches = ns.db.pouches or {}
+        -- Sealed Writs in the plan start off since 1.8.1: older saves move once
+        if not GulliCraftsmansWritDB.sealedOff then
+            GulliCraftsmansWritDB.sealed, GulliCraftsmansWritDB.sealedOff = false, true
+        end
+        ns.Skin.Fill(ns.db, ns.DEFAULTS)
+        if type(ns.db.history) ~= "table" then ns.db.history = {} end
+        if type(ns.db.lots) ~= "table" then ns.db.lots = {} end
+        if type(ns.db.spots) ~= "table" then ns.db.spots = {} end
+        if type(ns.db.chars) ~= "table" then ns.db.chars = {} end
+        if type(ns.db.pouches) ~= "table" then ns.db.pouches = {} end
         ns.MergeRealmless()
         listen(self, { "AUCTION_HOUSE_SHOW", "BAG_UPDATE_DELAYED", "GET_ITEM_INFO_RECEIVED",
                        "PLAYER_ENTERING_WORLD", "QUEST_TURNED_IN", "QUEST_ACCEPTED", "QUEST_LOG_UPDATE",
                        "UPDATE_FACTION", "PLAYER_MONEY", "LOOT_OPENED", "LOOT_CLOSED", "MERCHANT_SHOW",
                        "MERCHANT_CLOSED", "ZONE_CHANGED_NEW_AREA", "BANKFRAME_OPENED",
+                       "QUEST_DETAIL", "MAIL_SHOW", "MAIL_INBOX_UPDATE",
                        "COMMODITY_PRICE_UPDATED", "COMMODITY_PRICE_UNAVAILABLE",
                        "COMMODITY_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_ADDED",
                        "COMMODITY_PURCHASE_SUCCEEDED", "COMMODITY_PURCHASE_FAILED",
                        "AUCTION_HOUSE_PURCHASE_COMPLETED", "AUCTION_HOUSE_SHOW_ERROR" })
         if ns.Skin then
             if ns.Skin.ClosesWith then ns.Skin.ClosesWith("auction", ns.AuctionClosed) end
+            if ns.Skin.ClosesWith then
+                ns.Skin.ClosesWith("mail", function() if ns.guide and ns.RefreshTracker then ns.RefreshTracker() end end)
+            end
             if ns.Skin.TipProvider then ns.Skin.TipProvider("item", "CraftsmansWrit", function(id) return ns.TipLines(id) end) end
         end
         money = GetMoney and GetMoney() or 0
@@ -1705,7 +1939,12 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
     if event == "UPDATE_FACTION" or event == "PLAYER_ENTERING_WORLD" then
         local r = ns.Rep()
         ns.NoteRep(r and r.value)
-        if event == "PLAYER_ENTERING_WORLD" then ns.PouchReset(); ns.Snapshot(); ns.Prefetch() end
+        if event == "PLAYER_ENTERING_WORLD" then
+            ns.MergeRealmless(); ns.PouchReset(); ns.Snapshot(); ns.Prefetch()
+            -- the plan's day, once a game day, after the loading screen
+            if C_Timer and C_Timer.After then C_Timer.After(6, ns.PinLoginNote) else ns.PinLoginNote() end
+            ns.ResetBuy()
+        end
         ns.Invalidate()
         ns.RefreshSoon()
         return
@@ -1720,14 +1959,24 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
         return
     elseif event == "QUEST_ACCEPTED" then
         ns.LearnFromMarker(a2 or a1)
+        ns.Invalidate()
         if ns.guide then ns.StepGuide() end
+        return
+    elseif event == "QUEST_DETAIL" then
+        if ns.OnQuestDetail then ns.OnQuestDetail() end
+        return
+    elseif event == "MAIL_SHOW" or event == "MAIL_INBOX_UPDATE" then
+        -- the tracker's mailbox step gets its button while the mailbox is open
+        if ns.guide and ns.RefreshTracker then ns.RefreshTracker() end
         return
     end
     if ns.paused then return end
     if event == "AUCTION_HOUSE_SHOW" then
         ns.atAH = true
         ns.Invalidate()
-        if ns.plan and not busy() then ns.Calculate() end
+        if not busy() then
+            if ns.PinFor() then ns.PinRecalc() elseif ns.plan then ns.Calculate() end
+        end
         if ns.db.auto and ns.WorkAtAH() and ns.ShowAtAH then ns.ShowAtAH() end
         if ns.Refresh then ns.Refresh() end
     elseif event == "COMMODITY_SEARCH_RESULTS_UPDATED" or event == "ITEM_SEARCH_RESULTS_UPDATED" then
@@ -1787,6 +2036,10 @@ ns.OPT_ICON = {
     live = "Interface\\Icons\\INV_Misc_Spyglass_03",
     auto = "Interface\\Minimap\\Tracking\\Auctioneer",
     tooltip = "Interface\\Icons\\INV_Misc_Note_01",
+    autoPin = "Interface\\Icons\\INV_Misc_Map_01",
+    planNote = "Interface\\Icons\\INV_Misc_PocketWatch_01",
+    near = "Interface\\Icons\\Ability_Rogue_Sprint",
+    oneCont = "Interface\\Icons\\INV_Misc_Map02",
 }
 
 local function option(key)
@@ -1798,6 +2051,8 @@ end
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliCraftsmansWritDB", keys = ns.DEFAULTS } } end,
         key = "CraftsmansWrit",
         icon = "Interface\\AddOns\\Gulli-CraftsmansWrit\\icon",
         slash = "/gcw",
@@ -1817,6 +2072,8 @@ do
         end,
         summary = function()
             if not ns.db then return nil end
+            local line, tile = ns.PinSummary()
+            if line then return line, ns.OPT_ICON.sealed, tile end
             local t = ns.Today()
             if t.ready == 0 then return nil end
             return L.SUMMARY:format(t.ready), ns.OPT_ICON.sealed
@@ -1824,7 +2081,7 @@ do
         reset = function()
             if not ns.db then return end
             for k, v in pairs(ns.DEFAULTS) do ns.db[k] = v end
-            ns.plan = nil
+            ns.plan, ns.compare, ns.fresh = nil, nil, nil
             ns.ResetBuy()
             if ns.Refresh then ns.Refresh() end
         end,

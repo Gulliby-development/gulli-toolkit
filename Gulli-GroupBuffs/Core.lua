@@ -42,11 +42,9 @@ local db
 
 function ns.DB()
     if not db then
-        GulliGroupBuffsCharDB = GulliGroupBuffsCharDB or {}
+        if type(GulliGroupBuffsCharDB) ~= "table" then GulliGroupBuffsCharDB = {} end
         db = GulliGroupBuffsCharDB
-        for k, v in pairs(ns.DEFAULTS) do
-            if db[k] == nil then db[k] = v end
-        end
+        ns.Skin.Fill(db, ns.DEFAULTS)
         -- Frames on the screen start hidden: older saves hide the bar once and keep their
         -- choice for the hub's switch. The hub's Unlock mode places it, so no lock of its own.
         if not db.hudHidden then
@@ -59,9 +57,9 @@ function ns.DB()
             db.whoTarget = true
             if db.who == "group" then db.who = "target" end
         end
-        db.watch = db.watch or {}
-        db.bless = db.bless or {}
-        db.size = db.size or {}
+        if type(db.watch) ~= "table" then db.watch = {} end
+        if type(db.bless) ~= "table" then db.bless = {} end
+        if type(db.size) ~= "table" then db.size = {} end
         for _, k in ipairs(ns.SIZES) do db.size[k] = db.size[k] or {} end
     end
     return db
@@ -110,12 +108,17 @@ local function known(id)
 end
 ns.Known = known
 
+-- The highest rank you know of a spell (rank 1 id, then its higher ranks), nil when none.
+local function bestKnown(id, ranks)
+    local best = id and known(id) and id or nil
+    for _, r in ipairs(ranks or {}) do if known(r) then best = r end end
+    return best
+end
+ns.BestKnown = bestKnown
+
 -- Usable now, or only short of mana (worth waiting for). False without the reagent.
 -- A game answer, or nil when it is a secret value (the game hides it in some places).
-local function val(v)
-    if issecretvalue and issecretvalue(v) then return nil end
-    return v
-end
+local val = ns.Game.Plain
 
 -- Calls a game function; nil when it fails or answers with a secret value.
 local function ask(fn, ...)
@@ -146,9 +149,7 @@ end
 
 local function now() return GetTime and GetTime() or 0 end
 
-local function secret(v)
-    return issecretvalue and issecretvalue(v) or false
-end
+local secret = ns.Game.Secret
 
 -- The unit's buffs as name -> seconds left (math.huge: no end), and how many of them the
 -- game hides (secret values). One hidden aura must not hide the rest.
@@ -402,8 +403,8 @@ function ns.Families()
                         local names = { spellName(b.id) }
                         for _, a in ipairs(b.also) do names[#names + 1] = spellName(a) end
                         local o = { name = spellName(b.id), id = b.id, names = names }
-                        local g = b.also[1]
-                        if g and known(g) and spellName(g) then o.group, o.groupId = spellName(g), g end
+                        local g = bestKnown(b.also[1], b.alsoRanks)
+                        if g and spellName(g) then o.group, o.groupId = spellName(g), g end
                         fam.options[b.key] = o
                     end
                 end
@@ -422,10 +423,12 @@ function ns.Families()
                 if id and known(id) and spellName(id) then
                     fam.id, fam.name = id, spellName(id)
                     fam.names = { fam.name }
-                    if f.group and known(f.group) and spellName(f.group) then
-                        fam.group, fam.groupId = spellName(f.group), f.group
-                        fam.names[2] = fam.group
-                    end
+                    -- The group version counts as this buff whoever gave it, so its name is
+                    -- watched even when you cannot cast it; it is cast only when you know it.
+                    local gname = f.group and spellName(f.group)
+                    if gname and gname ~= fam.name then fam.names[2] = gname end
+                    local g = bestKnown(f.group, f.groupRanks)
+                    if g and spellName(g) then fam.group, fam.groupId = spellName(g), g end
                     if f.anyOf then
                         for _, c in ipairs(B.CHOICES[f.choice]) do
                             local n = known(c.id) and spellName(c.id)
@@ -846,6 +849,14 @@ function ns.Plan()
         end
     end
 
+    -- A group spell covers several people at once, so it goes before every single cast.
+    local groups, singles = {}, {}
+    for _, e in ipairs(need) do
+        if e.group then groups[#groups + 1] = e else singles[#singles + 1] = e end
+    end
+    for _, e in ipairs(singles) do groups[#groups + 1] = e end
+    need = groups
+
     -- Low on mana: only what goes on you.
     local share = d.mana and d.mana > 0 and manaShare()
     if share and share < d.mana then
@@ -995,6 +1006,8 @@ end
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliGroupBuffsCharDB", keys = ns.DEFAULTS, also = { "key", "size", "watch", "bless" } } } end,
         key = "GroupBuffs",
         desc = ns.L.DESC,
         icon = "Interface\\AddOns\\Gulli-GroupBuffs\\icon",

@@ -1,7 +1,8 @@
 -- The panel next to the mailbox, in two tabs: Letters (Take all, the summary, each letter
 -- with Take and Return, ticks for Take selected) and Write (names to tap with a search,
 -- quick attach by kind, all gold, and a Send button with a line that says what the letter
--- holds). /gml away from a mailbox opens the settings window: the panel's switch and the log.
+-- holds, and the letters the mailing rules would send). /gml away from a mailbox opens the
+-- settings window: the panel's switch, the mailing rules and the log.
 
 local _, ns = ...
 local L = ns.L
@@ -10,13 +11,15 @@ local S = ns.Skin
 local panel, tabs, pages = nil, nil, {}
 local summary, stats, takeBtn, takeRow, letters, noLetters, takeSel
 local names, noNames, search, attachRow, goldBtn, sendBtn, sendLine
-local settings, logList, logEmpty
+local tools, rulesBox, ruleRows, rulesMore = nil, nil, {}, nil
+local settings, logList, logEmpty, setTabs, setPages, rulesList, rulesEmpty, addBtn
 local selected = {}
 
 local PANEL_W, PANEL_H = 380, 728
 local TILE_H = 52
 local GOLD_ICON = "Interface\\Icons\\INV_Misc_Coin_01"
 local SEND_W, SEND_H = 116, 36
+local RULE_H, RULES_MAX, RULES_HEAD = 38, 3, 22
 
 -- The tooltip of a quick-attach tile: what goes, most first, and how many fit.
 local function kindTip(self)
@@ -204,6 +207,271 @@ function ns.RefreshSend()
     end
 end
 
+-- The letters of the mailing rules: a row each (the kind, how many, who gets them), Fill puts
+-- one letter together. Shown only while a rule has something to send.
+local function makeRuleRow(parent)
+    local r = CreateFrame("Frame", nil, parent)
+    r:SetHeight(RULE_H)
+    S.Box(r, S.SURFACE, S.CARD_EDGE, S.R_MD)
+    r.icon = S.IconBox(r, 26)
+    r.icon:SetPoint("LEFT", 6, 0)
+    r.fill = S.FitButton(r, L.FILL, 28, 64)
+    r.fill:SetPoint("RIGHT", -5, 0)
+    r.fill:SetScript("OnClick", function(self) ns.FillRule(self:GetParent().index); ns.Refresh() end)
+    r.what = S.Text(r, 12)
+    r.what:SetPoint("BOTTOMLEFT", r.icon, "RIGHT", 8, 1)
+    r.what:SetPoint("RIGHT", r.fill, "LEFT", -6, 0)
+    r.what:SetWordWrap(false)
+    r.to = S.Text(r, 12, S.MUTED)
+    r.to:SetPoint("TOPLEFT", r.icon, "RIGHT", 8, -1)
+    r.to:SetPoint("RIGHT", r.fill, "LEFT", -6, 0)
+    r.to:SetWordWrap(false)
+    r:EnableMouse(true)
+    r:SetScript("OnEnter", function(self)
+        if not (GameTooltip and GameTooltip.SetOwner and self.entry) then return end
+        local e = self.entry
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(L["KIND_" .. e.kind:upper()] .. " » " .. e.to)
+        if e.rule.auto then GameTooltip:AddLine(ns.RuleWhy(e.rule), 0.8, 0.8, 0.8, true) end
+        GameTooltip:AddLine(L.RULE_LETTERS:format(e.letters), 1, 0.82, 0)
+        GameTooltip:Show()
+    end)
+    r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    return r
+end
+
+-- Why a profession rule sends there: "By profession: Alchemy 250".
+function ns.RuleWhy(rule)
+    if not rule.auto then return nil end
+    local prof = L["PROF_" .. tostring(rule.line)] or ""
+    return L.RULE_AUTO:format(prof .. (rule.rank and rule.rank > 0 and (" " .. rule.rank) or ""))
+end
+
+local function layoutTools(n)
+    local shown = math.min(n, RULES_MAX)
+    local h = shown > 0 and (RULES_HEAD + shown * (RULE_H + 4) + 4) or 0
+    rulesBox:SetHeight(math.max(1, h))
+    rulesBox:SetShown(shown > 0)
+    attachRow:ClearAllPoints()
+    attachRow:SetPoint("TOPLEFT", 0, -h)
+    attachRow:SetPoint("TOPRIGHT", 0, -h)
+    tools:SetHeight(h + attachRow:GetHeight() + (30 + 6) + (SEND_H + 8))
+end
+
+local function refreshRules()
+    local list = ns.RuleLetters()
+    for i, r in ipairs(ruleRows) do
+        local e = list[i]
+        r:SetShown(e ~= nil)
+        if e then
+            r.entry, r.index = e, i
+            r.icon:SetIcon(ns.KindInfo(e.kind).icon or ns.KindIcon(e.kind))
+            r.what:SetText(L["KIND_" .. e.kind:upper()] .. "  " .. S.Emph("x" .. e.total))
+            local why = e.rule.auto and (S.Hex(S.FAINT) .. "  " .. L.RULE_AUTO_SHORT .. "|r") or ""
+            r.to:SetText("» " .. S.Hex(S.Accent()) .. e.to .. "|r" .. why)
+            r.fill:SetEnabled(not ns.paused)
+        end
+    end
+    rulesMore:SetText(#list > RULES_MAX and L.RULES_MORE:format(#list - RULES_MAX) or "")
+    layoutTools(#list)
+end
+
+-- The plan of Gulli Craftsman's Writ ---------------------------------------------------------
+
+-- The card under the take-by-kind tiles: today's things in one click, a day at a time on the
+-- ribbon, everything, or as many days as the bags hold. It is built when a plan first shows and
+-- hidden (no height) whenever ns.WritCard gives nil: no Craftsman's Writ, no plan, nothing of it
+-- in the letters.
+local writs, writPage = nil, 1
+local WRIT_ICON = "Interface\\Icons\\INV_Scroll_03"
+local WRIT_PAD, WRIT_HEAD, WRIT_BTN, WRIT_DAY_H, WRIT_ROW, WRIT_PER = 8, 28, 30, 50, 32, 7
+local TICK = "|TInterface\\RaidFrame\\ReadyCheck-Ready:14:14|t"
+
+-- A button whose text changes takes its text's width again.
+local function refit(b, min)
+    local w = b.text and b.text.GetStringWidth and b.text:GetStringWidth()
+    if type(w) == "number" then b:SetWidth(math.max(min or 60, math.floor(w + 24))) end
+end
+
+local function writDayTip(self)
+    local day = self.day
+    if not (day and GameTooltip and GameTooltip.SetOwner) then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetText(L.WRIT_TIP_DAY:format(day.d, day.writs))
+    if day.ready then GameTooltip:AddLine(L.WRIT_TIP_READY, S.GOOD[1], S.GOOD[2], S.GOOD[3], true)
+    elseif day.units > 0 then
+        GameTooltip:AddLine(L.WRIT_TIP_MAIL:format(day.units, day.stacks), 1, 1, 1, true)
+    end
+    if day.miss > 0 then GameTooltip:AddLine(L.WRIT_TIP_NONE:format(day.miss), 0.7, 0.7, 0.7, true) end
+    if day.late then
+        GameTooltip:AddLine(L.WRIT_LATE:format(day.d, math.max(0, math.floor(day.expire))), S.BAD[1], S.BAD[2], S.BAD[3], true)
+    end
+    if day.units > 0 then GameTooltip:AddLine(L.WRIT_TIP_CLICK, 1, 0.82, 0, true) end
+    GameTooltip:Show()
+end
+
+local function writAllTip(self)
+    local card = self.card
+    if not (card and GameTooltip and GameTooltip.SetOwner) then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetText(L.WRIT_DAY:format(card.today.d, card.last))
+    GameTooltip:AddLine(L.WRIT_ROOM:format(card.stacks, card.free), 1, 1, 1, true)
+    if self.what == "fit" then GameTooltip:AddLine(L.WRIT_TIP_FIT, 1, 0.82, 0, true) end
+    GameTooltip:Show()
+end
+
+local function buildWrits(p)
+    local f = CreateFrame("Frame", nil, p)
+    S.Box(f, S.SURFACE, S.CARD_EDGE, S.R_LG)
+    S.Depth(f, S.R_LG)
+    local w = PANEL_W - 2 * S.PAD - 2 * WRIT_PAD
+    -- the head: the title, with everything (or what fits in the bags) at its right
+    f.all = S.Ghost(S.FitButton(f, L.WRIT_ALL:format(0), WRIT_HEAD, 60))
+    f.all:SetPoint("TOPRIGHT", -WRIT_PAD, -WRIT_PAD)
+    f.all:SetScript("OnClick", function(self) ns.TakeWrits(self.what or "all"); ns.Refresh() end)
+    f.all:HookScript("OnEnter", writAllTip)
+    f.all:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    f.icon = S.IconBox(f, 16, WRIT_ICON)
+    f.icon:SetPoint("LEFT", f, "TOPLEFT", WRIT_PAD, -(WRIT_PAD + WRIT_HEAD / 2))
+    f.title = S.Text(f, 12, S.GOLD_DIM, nil, "bold")
+    f.title:SetPoint("LEFT", f.icon, "RIGHT", 6, 0)
+    f.title:SetPoint("RIGHT", f.all, "LEFT", -6, 0)
+    f.title:SetJustifyH("LEFT")
+    f.title:SetWordWrap(false)
+    f.title:SetText(S.Upper(L.WRIT_TITLE))
+    f.today = S.Primary(S.Button(f, w, WRIT_BTN))
+    f.today:SetPoint("TOPLEFT", WRIT_PAD, -(WRIT_PAD + WRIT_HEAD + 4))
+    f.today:SetScript("OnClick", function(self) ns.TakeWrits(self.what or "today"); ns.Refresh() end)
+    -- the ribbon: seven days a page
+    f.ribbon = CreateFrame("Frame", nil, f)
+    f.ribbon:SetPoint("TOPLEFT", f.today, "BOTTOMLEFT", 0, -6)
+    f.ribbon:SetSize(w, WRIT_DAY_H)
+    local function arrow(text, step)
+        local b = S.Button(f.ribbon, 20, WRIT_DAY_H)
+        b:SetText(text)
+        b:SetScript("OnClick", function() writPage = writPage + step; ns.Refresh() end)
+        return b
+    end
+    f.prev, f.next = arrow("«", -1), arrow("»", 1)
+    f.prev:SetPoint("LEFT")
+    f.next:SetPoint("RIGHT")
+    f.cells = {}
+    for i = 1, WRIT_PER do
+        local b = CreateFrame("Button", nil, f.ribbon)
+        S.Box(b, S.RAISED, S.EDGE, S.R_MD)
+        b.kind = "normal"
+        b.wd = S.Text(b, 12, S.MUTED)
+        b.wd:SetPoint("TOP", 0, -3)
+        b.dn = S.Text(b, 13, nil, nil, "bold")
+        b.dn:SetPoint("TOP", 0, -17)
+        b.mark = S.Text(b, 12)
+        b.mark:SetPoint("BOTTOM", 0, 3)
+        b:SetScript("OnClick", function(self) if self.day then ns.TakeWrits(self.day.d); ns.Refresh() end end)
+        b:SetScript("OnEnter", writDayTip)
+        b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+        S.FollowEnabled(b, function(self, on) self.wd:SetAlpha(on and 1 or 0.5); self.dn:SetAlpha(on and 1 or 0.5) end)
+        f.cells[i] = b
+    end
+    -- letters that run out before their day
+    f.lateBtn = S.Ghost(S.FitButton(f, L.WRIT_LATE_TAKE, WRIT_ROW - 2, 60))
+    f.lateBtn:SetScript("OnClick", function() ns.TakeWrits("late"); ns.Refresh() end)
+    f.late = S.Text(f, 12, S.WARN)
+    f.late:SetJustifyH("LEFT")
+    f.late:SetWordWrap(true)
+    f.late:SetMaxLines(2)
+    return f
+end
+
+-- Shows the card for what ns.WritCard says, or hides it; the stats under it follow.
+local function refreshWrits()
+    local ok, card = pcall(ns.WritCard)
+    if not ok then card = nil end
+    local p = pages[1]
+    if card and not writs then
+        writs = buildWrits(p)
+        writs:SetPoint("TOPLEFT", takeRow, "BOTTOMLEFT", 0, -8)
+        writs:SetPoint("TOPRIGHT", takeRow, "BOTTOMRIGHT", 0, -8)
+    end
+    local under = card and writs or takeRow
+    stats:ClearAllPoints()
+    stats:SetPoint("TOPLEFT", under, "BOTTOMLEFT", 0, -8)
+    stats:SetPoint("TOPRIGHT", under, "BOTTOMRIGHT", 0, -8)
+    if not writs then return end
+    writs:SetShown(card ~= nil)
+    if not card then return end
+    local f, busy = writs, ns.taking ~= nil
+    local w = PANEL_W - 2 * S.PAD - 2 * WRIT_PAD
+    local h = WRIT_PAD + WRIT_HEAD + 4 + WRIT_BTN
+    local today = card.today
+    f.ribbon:SetShown(card.pinned)
+    f.all:SetShown(card.pinned)
+    f.all.card = card
+    f.late:Hide()
+    f.lateBtn:Hide()
+    if not card.pinned then
+        f.today.what = "all"
+        f.today:SetText(L.WRIT_TAKE:format(card.units))
+        f.today:SetEnabled(not busy)
+        f:SetHeight(h + WRIT_PAD)
+        return
+    end
+    f.today.what = "today"
+    f.today:SetText(today.ready and L.WRIT_TODAY_READY or L.WRIT_TODAY:format(today.units))
+    f.today:SetEnabled(not busy and today.units > 0)
+    -- everything, or the days that fit in the bags
+    local n = #card.days
+    local fits = card.fit >= n
+    f.all.what = fits and "all" or "fit"
+    f.all:SetText(fits and L.WRIT_ALL:format(card.units) or L.WRIT_FIT:format(card.fit))
+    refit(f.all)
+    f.all:SetEnabled(not busy and (fits or card.fit > 0))
+    -- the ribbon
+    local pagesN = math.max(1, math.ceil(n / WRIT_PER))
+    writPage = math.max(1, math.min(pagesN, writPage))
+    local paged = pagesN > 1
+    f.prev:SetShown(paged)
+    f.next:SetShown(paged)
+    f.prev:SetEnabled(writPage > 1)
+    f.next:SetEnabled(writPage < pagesN)
+    local left = paged and 24 or 0
+    local shown = paged and WRIT_PER or math.max(1, n)
+    local cw = math.floor((w - 2 * left - (shown - 1) * 4) / shown)
+    for i, b in ipairs(f.cells) do
+        local day = card.days[(writPage - 1) * WRIT_PER + i]
+        b.day = day
+        b:SetShown(day ~= nil and i <= shown)
+        if day then
+            b:ClearAllPoints()
+            b:SetPoint("TOPLEFT", left + (i - 1) * (cw + 4), 0)
+            b:SetSize(cw, WRIT_DAY_H)
+            b.wd:SetText(day.wd)
+            b.dn:SetText(tostring(day.dn))
+            if day.ready then b.mark:SetText(TICK)
+            elseif day.units > 0 then b.mark:SetText((day.late and "|cffff5a4a!|r " or "") .. "x" .. day.units)
+            else b.mark:SetText("|cff808080-|r") end
+            b:SetEnabled(not busy and day.units > 0)
+        end
+    end
+    h = h + 6 + WRIT_DAY_H
+    local late = card.late[1]
+    if late then
+        f.late:Show()
+        f.lateBtn:Show()
+        f.lateBtn:SetEnabled(not busy)
+        f.lateBtn:ClearAllPoints()
+        f.lateBtn:SetPoint("TOPRIGHT", -WRIT_PAD, -(h + 4))
+        f.late:ClearAllPoints()
+        f.late:SetPoint("LEFT", f, "TOPLEFT", WRIT_PAD, -(h + 4 + (WRIT_ROW - 2) / 2))
+        f.late:SetPoint("RIGHT", f.lateBtn, "LEFT", -6, 0)
+        f.late:SetText(L.WRIT_LATE:format(late.d, math.max(0, math.floor(late.expire))))
+        h = h + 4 + WRIT_ROW - 2
+    end
+    f:SetHeight(h + WRIT_PAD)
+end
+ns.RefreshWrits = refreshWrits
+-- For the tests and previews: the card's frame, once it was built.
+function ns.WritFrame() return writs end
+
 -- Refresh -------------------------------------------------------------------------------------
 
 function ns.Refresh()
@@ -230,6 +498,8 @@ function ns.Refresh()
         b:SetEnabled(not ns.taking and info.stacks > 0)
     end
 
+    refreshWrits()
+
     local list = ns.Letters()
     local n, keep = 0, {}
     for _, h in ipairs(list) do if selected[h.i] then n = n + 1; keep[h.i] = true end end
@@ -253,6 +523,7 @@ function ns.Refresh()
     local gold = ns.GoldToSend()
     goldBtn:SetEnabled(gold > 0)
     goldBtn:SetText(L.ALL_GOLD:format(S.MoneyText(gold)))
+    refreshRules()
     ns.RefreshSend()
 end
 
@@ -318,13 +589,31 @@ local function buildPanel()
     search:SetJustifyH("LEFT")
     S.Placeholder(search, L.SEARCH)
     search:SetScript("OnTextChanged", function() ns.Refresh() end)
-    local tools = CreateFrame("Frame", nil, p)
+    tools = CreateFrame("Frame", nil, p)
     tools:SetPoint("BOTTOMLEFT")
     tools:SetPoint("BOTTOMRIGHT")
+    rulesBox = CreateFrame("Frame", nil, tools)
+    rulesBox:SetPoint("TOPLEFT")
+    rulesBox:SetPoint("TOPRIGHT")
+    local head = S.Text(rulesBox, 12, S.GOLD_DIM, nil, "bold")
+    head:SetPoint("TOPLEFT", 2, -3)
+    head:SetText(S.Upper(L.RULES_TITLE))
+    local edit = S.Ghost(S.FitButton(rulesBox, L.RULES_EDIT, 20, 40))
+    edit:SetPoint("TOPRIGHT", 0, 0)
+    edit:SetScript("OnClick", function() ns.ShowRules() end)
+    rulesMore = S.Text(rulesBox, 12, S.FAINT)
+    rulesMore:SetPoint("RIGHT", edit, "LEFT", -6, 0)
+    head:SetPoint("RIGHT", rulesMore, "LEFT", -6, 0)
+    head:SetWordWrap(false)
+    head:SetJustifyH("LEFT")
+    for i = 1, RULES_MAX do
+        local r = makeRuleRow(rulesBox)
+        r:SetPoint("TOPLEFT", 0, -(RULES_HEAD + (i - 1) * (RULE_H + 4)))
+        r:SetPoint("TOPRIGHT", 0, -(RULES_HEAD + (i - 1) * (RULE_H + 4)))
+        ruleRows[i] = r
+    end
     attachRow = kindTiles(tools, ns.AttachKind, kindTip, true)
-    tools:SetHeight(attachRow:GetHeight() + (30 + 6) + (SEND_H + 8))
-    attachRow:SetPoint("TOPLEFT")
-    attachRow:SetPoint("TOPRIGHT")
+    layoutTools(0)
     goldBtn = S.Button(tools, 1, 30)
     S.SetButtonIcon(goldBtn, GOLD_ICON)
     goldBtn:SetPoint("TOPLEFT", attachRow, "BOTTOMLEFT", 0, -6)
@@ -406,13 +695,90 @@ local function fillLog(r, e)
     r.text:SetText(S.Hex(S.FAINT) .. when .. "|r  " .. e.sender .. "  " .. table.concat(what, ", "))
 end
 
+-- A mailing rule: the kind (a click turns to the next, a right-click back), the recipient
+-- (typed, or the next own character from the button beside it), an on/off switch, and Remove
+-- for the player's own rules. The line under it says where a rule comes from.
+local function makeRule(r)
+    r.kind = S.Button(r, 150, 30)
+    r.kind:SetPoint("TOPLEFT", 4, -6)
+    r.kind:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    r.kind:SetScript("OnClick", function(self, button)
+        local rule = self:GetParent().rule
+        if rule and not rule.auto then ns.CycleRuleKind(rule.index, button == "RightButton"); ns.Refresh() end
+    end)
+    r.arrow = S.Text(r, 14, S.FAINT)
+    r.arrow:SetPoint("LEFT", r.kind, "RIGHT", 6, 0)
+    r.arrow:SetText("»")
+    r.on = S.Switch(r)
+    r.on:SetPoint("RIGHT", -4, 0)
+    r.on:SetScript("OnClick", function(self)
+        local rule = self:GetParent().rule
+        ns.SetRuleOn(rule, rule.off and true or false)
+        ns.Refresh()
+    end)
+    r.pick = S.Button(r, 30, 30)
+    r.pick:SetPoint("RIGHT", r.on, "LEFT", -10, 0)
+    r.pick:SetPoint("TOP", r.kind, "TOP")
+    S.SetButtonIcon(r.pick, S.TAB.char)
+    r.pick.btnIcon:ClearAllPoints()
+    r.pick.btnIcon:SetPoint("CENTER")
+    r.pick:SetScript("OnClick", function(self) ns.CycleRuleTo(self:GetParent().rule); ns.Refresh() end)
+    r.pick:SetScript("OnEnter", function(self)
+        if GameTooltip and GameTooltip.SetOwner then
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(L.PICK_OWN)
+            GameTooltip:Show()
+        end
+    end)
+    r.pick:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    r.to = S.Edit(r, 120, 30)
+    r.to:SetPoint("LEFT", r.arrow, "RIGHT", 6, 0)
+    r.to:SetPoint("RIGHT", r.pick, "LEFT", -6, 0)
+    r.to:SetJustifyH("LEFT")
+    S.Placeholder(r.to, L.RULE_NAME)
+    local function save(self)
+        local rule = self:GetParent().rule
+        if rule and strtrim(self:GetText() or "") ~= (rule.to or "") then ns.SetRuleTo(rule, self:GetText()); ns.Refresh() end
+    end
+    r.to:SetScript("OnEnterPressed", function(self) save(self); self:ClearFocus() end)
+    r.to:SetScript("OnEditFocusLost", save)
+    r.to:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    r.why = S.Text(r, 12, S.FAINT)
+    r.why:SetPoint("TOPLEFT", r.kind, "BOTTOMLEFT", 4, -4)
+    r.why:SetWordWrap(false)
+    r.del = S.Ghost(S.FitButton(r, L.REMOVE, 20, 40))
+    r.del:SetPoint("TOPRIGHT", r.pick, "BOTTOMRIGHT", 0, -2)
+    r.del:SetScript("OnClick", function(self) ns.RemoveRule(self:GetParent().rule.index); ns.Refresh() end)
+    r.why:SetPoint("RIGHT", r.del, "LEFT", -6, 0)
+end
+
+local function fillRule(r, rule)
+    r.rule = rule
+    r.kind:SetText(L["KIND_" .. rule.kind:upper()])
+    S.SetButtonIcon(r.kind, ns.KindIcon(rule.kind))
+    if not (r.to.HasFocus and r.to:HasFocus()) and r.to:GetText() ~= rule.to then r.to:SetText(rule.to or "") end
+    r.on:SetChecked(not rule.off)
+    r.del:SetShown(not rule.auto)
+    local why
+    if rule.off then why = L.RULE_OFF
+    elseif rule.auto then why = ns.RuleWhy(rule)
+    elseif (rule.to or "") == "" then why = L.RULE_NO_NAME
+    else why = L.RULE_OWN end
+    r.why:SetText(why)
+    r:SetAlpha(rule.off and 0.6 or 1)
+end
+
 function ns.RefreshSettings()
     if not settings then return end
+    local rules = ns.Rules()
+    rulesList:SetData(rules)
+    rulesEmpty:SetShown(#rules == 0)
     logList:SetData(ns.db.log)
     logEmpty:SetShown(#ns.db.log == 0)
 end
 
--- One switch, the log, and one line about Take all: there is nothing else to set.
+-- The panel's switch on top, then two pages: the mailing rules (Add a rule in the footer) and
+-- the log with one line about Take all.
 local function buildSettings()
     settings = S.Window("GulliMailFrame", L.TITLE, S.NARROW_W, S.DOCK_H)
     local body, width = settings.body, settings.inner[1]
@@ -423,20 +789,61 @@ local function buildSettings()
     card:SetPoint("TOPLEFT")
     card:SetPoint("TOPRIGHT")
     card:SetHeight(h)
-    local hint = S.Note(body, 12)
+    local footer = S.Footer(settings)
+    addBtn = footer:Add(S.Primary(S.FitButton(footer, L.ADD_RULE, 32, 140)))
+    addBtn:SetScript("OnClick", function() ns.AddRule(); ns.Refresh() end)
+    setPages = {}
+    setTabs = S.PageTabs(body, { L.TAB_RULES, L.TAB_LOG }, math.floor((width - 4) / 2), function(i)
+        for j, pg in ipairs(setPages) do pg:SetShown(i == j) end
+        footer:SetShown(i == 1)
+        ns.RefreshSettings()
+    end, nil, { S.TAB.rules, S.TAB.recent })
+    setTabs.frame:ClearAllPoints()
+    setTabs.frame:SetPoint("TOPLEFT", card, "BOTTOMLEFT", 0, -S.GAP)
+    for i = 1, 2 do
+        local pg = CreateFrame("Frame", nil, body)
+        pg:SetPoint("TOPLEFT", setTabs.frame, "BOTTOMLEFT", 0, -S.GAP)
+        pg:SetPoint("BOTTOMRIGHT")
+        setPages[i] = pg
+    end
+
+    local rcard = S.Card(setPages[1], nil)
+    rcard:SetAllPoints()
+    local help = S.Note(rcard.body, 12)
+    help:SetPoint("TOPLEFT", 2, 0)
+    help:SetPoint("TOPRIGHT", -2, 0)
+    help:SetText(L.RULES_HELP)
+    help:SetMaxLines(3)
+    rulesList = S.List(rcard.body, 62, makeRule, fillRule)
+    rulesList:SetPoint("TOPLEFT", 0, -52)
+    rulesList:SetPoint("BOTTOMRIGHT", -10, 0)
+    rulesEmpty = S.Empty(rcard.body)
+    rulesEmpty:Set(L.RULES_EMPTY, L.RULES_EMPTY_SUB)
+
+    local hint = S.Note(setPages[2], 12)
     hint:SetPoint("BOTTOMLEFT", 2, 0)
     hint:SetPoint("BOTTOMRIGHT", -2, 0)
     hint:SetWidth(width - 4)
     hint:SetText(L.TAKE_HINT)
-    local lcard = S.Card(body, L.LOG_TITLE, nil, "Interface\\Icons\\INV_Misc_PocketWatch_01")
-    lcard:SetPoint("TOPLEFT", card, "BOTTOMLEFT", 0, -S.GAP)
+    local lcard = S.Card(setPages[2], L.LOG_TITLE, nil, "Interface\\Icons\\INV_Misc_PocketWatch_01")
+    lcard:SetPoint("TOPLEFT")
     lcard:SetPoint("BOTTOMRIGHT", 0, 40)
     logList = S.List(lcard.body, 26, makeLog, fillLog)
     logList:SetPoint("TOPLEFT")
     logList:SetPoint("BOTTOMRIGHT", -10, 0)
     logEmpty = S.Empty(lcard.body)
     logEmpty:Set(L.LOG_EMPTY, "")
+    setTabs:Select(1)
     settings:SetScript("OnShow", function() ns.RefreshSettings() end)
+end
+
+function ns.ShowLogTab() if setTabs then setTabs:Select(2) end end
+
+-- The settings window on its Rules page (the link on the Write tab).
+function ns.ShowRules()
+    local w = ns.Window()
+    if not w:IsShown() then S.ToggleWindow(w) end
+    if setTabs then setTabs:Select(1) end
 end
 
 function ns.Toggle()

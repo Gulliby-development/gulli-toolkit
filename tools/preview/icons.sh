@@ -30,20 +30,54 @@ grep -ohE 'Interface\\\\+Buttons\\\\+UI-(GroupLoot-[A-Za-z-]+|RefreshButton)' Gu
     { rm -f "$dir/buttons/$low.png"; echo "no button: $n" >&2; }
 done
 { grep -ohE 'Interface\\\\+Icons\\\\+[A-Za-z0-9_]+' Gulli-*/*.lua tools/preview/scenes.lua | sed -E 's/.*\\//'
-  grep -ohE '"(INV|Spell|Ability|Trade|Racial)_[A-Za-z0-9_]+"' Gulli-*/*.lua | tr -d '"'; } | sort -u | while read -r n; do
+  grep -ohE '"(INV|Inv|Spell|Ability|Trade|Racial|Achievement|achievement)_[A-Za-z0-9_]+"' Gulli-*/*.lua tools/preview/simplemacros.lua | tr -d '"'; } | sort -u | while read -r n; do
   low=$(echo "$n" | tr 'A-Z' 'a-z')
   [ -s "$dir/icons/$low.png" ] && continue
-  curl -fsS -o "$dir/icons/$low.png" "https://raw.githubusercontent.com/Gethe/wow-ui-textures/classic/ICONS/$n.PNG" ||
+  # the WoW Forever client has the whole retail icon set: an icon the classic branch lacks
+  # (a faction's crest, an achievement) comes from the forever branch
+  curl -fsS -o "$dir/icons/$low.png" "https://raw.githubusercontent.com/Gethe/wow-ui-textures/classic/ICONS/$n.PNG" 2>/dev/null ||
+    curl -fsS -o "$dir/icons/$low.png" "https://raw.githubusercontent.com/Gethe/wow-ui-textures/forever/ICONS/$n.PNG" ||
     { rm -f "$dir/icons/$low.png"; echo "no icon: $n" >&2; }
 done
+# the journal's dungeon pictures (Dungeon Journal's banners) and each addon's own art as PNG
+mkdir -p "$dir/ej"
+grep -ohE '\{ [0-9]+, "[A-Za-z]+"' Gulli-DungeonPrep/Core.lua | sed -E 's/.*"([A-Za-z]+)"/\1/' | sort -u | while read -r n; do
+  low=$(echo "$n" | tr 'A-Z' 'a-z')
+  [ -s "$dir/ej/$low.png" ] && continue
+  curl -fsS -o "$dir/ej/$low.png" "https://raw.githubusercontent.com/Gethe/wow-ui-textures/classic/EncounterJournal/UI-EJ-DUNGEONBUTTON-$n.PNG" 2>/dev/null ||
+    curl -fsS -o "$dir/ej/$low.png" "https://raw.githubusercontent.com/Gethe/wow-ui-textures/forever/EncounterJournal/UI-EJ-DUNGEONBUTTON-$n.PNG" ||
+    { rm -f "$dir/ej/$low.png"; echo "no dungeon picture: $n" >&2; }
+done
+python3 - "$dir/art" <<'P'
+import sys, glob, os
+from PIL import Image
+for t in glob.glob("Gulli-*/Art/*.tga") + glob.glob("Gulli-*/Banners/*.tga"):
+    addon, kind, name = t.split("/")
+    out = os.path.join(sys.argv[1], addon.lower())
+    os.makedirs(out, exist_ok=True)
+    name = name[:-4].lower()
+    Image.open(t).save(os.path.join(out, ("banners-" if kind == "Banners" else "") + name + ".png"))
+P
 python3 - "$dir/addons" <<'P'
 import sys, glob, os
 from PIL import Image
 for t in glob.glob("Gulli-*/icon.tga"):
     name = t.split("/")[0].lower()
     Image.open(t).save(os.path.join(sys.argv[1], name + ".png"))
+# Dungeon Journal's maps, as the window shows them
+os.makedirs(os.path.join(sys.argv[1], "..", "maps"), exist_ok=True)
+for t in glob.glob("Gulli-DungeonPrep/Maps/*.tga"):
+    Image.open(t).save(os.path.join(sys.argv[1], "..", "maps", os.path.basename(t)[:-4] + ".png"))
+os.makedirs(os.path.join(sys.argv[1], "..", "art"), exist_ok=True)
+for t in glob.glob("Gulli-DungeonPrep/Art/*.tga"):
+    Image.open(t).save(os.path.join(sys.argv[1], "..", "art", os.path.basename(t)[:-4] + ".png"))
 P
 # A stand-in for the game's Friz Quadrata in the title texts (it may not be embedded).
 mkdir -p "$dir/fonts"
 [ -s "$dir/fonts/Philosopher-Bold.ttf" ] || curl -fsS -o "$dir/fonts/Philosopher-Bold.ttf" \
   "https://raw.githubusercontent.com/google/fonts/main/ofl/philosopher/Philosopher-Bold.ttf" || echo "no title font" >&2
+# the game's skull (a boss that died in the run, Dungeon Journal)
+mkdir -p "$dir/target"
+[ -s "$dir/target/ui-targetingframe-skull.png" ] ||
+  curl -fsS -o "$dir/target/ui-targetingframe-skull.png" "https://raw.githubusercontent.com/Gethe/wow-ui-textures/forever/TARGETINGFRAME/UI-TargetingFrame-Skull.PNG" ||
+  echo "no skull picture" >&2

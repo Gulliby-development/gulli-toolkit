@@ -82,6 +82,45 @@ test("class reagents follow the level and keep only the best seed", function()
     eq(Load().AddPreset(), 0)
 end)
 
+test("class reagents follow the highest rank the priest knows", function()
+    Fake({ class = "PRIEST", level = 58 })
+    local ns = Load()
+    local known = { [21562] = true, [27683] = true }
+    IsPlayerSpell = function(id) return known[id] == true end
+    eq(ns.AddPreset(), 2, "Prayer of Fortitude 1 and Prayer of Shadow Protection")
+    eq(ns.char.list[17028], 20, "Holy Candle for Prayer of Fortitude 1")
+    eq(ns.char.list[17029], 20, "Sacred Candle for Prayer of Shadow Protection")
+    ns.char.list[17028], ns.char.list[17029] = nil, nil
+    known[21564] = true
+    eq(ns.AddPreset(), 1, "rank 2 takes a Sacred Candle too")
+    eq(ns.char.list[17028], nil, "no Holy Candle once rank 2 is known")
+    known = {}
+    ns.char.list[17029] = nil
+    eq(ns.AddPreset(), 0, "no prayer known, no candles, whatever the level")
+    IsPlayerSpell = nil
+end)
+
+test("Legacy's Reagent Economy: class reagents are not bought, checked or added; Flash Powder stays", function()
+    Fake({ class = "MAGE", level = 60, bags = { [17020] = 0 } })
+    local ns = Load()
+    local hub
+    GulliToolkit = { SetReagentEconomy = function(on, quiet) hub = on; assert(quiet) end }
+    ns.SetReagentEconomy(true)
+    eq(ns.char.reagentEconomy, true, "saved for this character")
+    eq(hub, true, "the hub's Ready card follows")
+    eq(GulliRestock.ReagentEconomy(), true)
+    eq(ns.AddPreset(), 0, "no mage reagent is added")
+    ns.Set(17020, 20)
+    eq(#GulliRestock.Missing(), 0, "Arcane Powder is not missing")
+    eq(ns.CheckLow(), nil, "and not low")
+    eq(ns.List()[1].free, true, "the list says it is not needed")
+    assert(ns.VENDOR_REAGENTS[17031] and not ns.VENDOR_REAGENTS[5140], "Vanish still takes Flash Powder")
+    ns.SetReagentEconomy(false)
+    eq(ns.char.reagentEconomy, nil)
+    eq(#GulliRestock.Missing(), 1)
+    GulliToolkit = nil
+end)
+
 test("one low-stock warning until the item is restocked", function()
     Fake({ bags = { [7] = 20 } })
     local ns = Load()
@@ -364,6 +403,18 @@ test("the hub's Tweaks page gets rows on the window's own saved keys", function(
         o.set(false); eq(ns.db[o.key], false, o.key .. " off"); eq(o.get(), false)
     end
     assert(seen.auto)
+end)
+
+test("GulliRestock.ListIds gives a copy of the list's item ids (audit C2)", function()
+    Fake({ bags = {} })
+    local ns = Load()
+    ns.Set(100, 20)
+    ns.char.list["best:food"] = 10
+    local ids = GulliRestock.ListIds()
+    eq(ids[100], true)
+    eq(ids["best:food"], nil, "a kind is no item id")
+    ids[100] = nil
+    eq(GulliRestock.ListIds()[100], true, "a copy")
 end)
 
 W.finish()

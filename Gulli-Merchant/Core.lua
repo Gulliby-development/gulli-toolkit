@@ -9,20 +9,12 @@ local BATCH = J.BATCH
 local STEP = J.STEP
 local LEARN = 2 -- an item sold by hand this often is suggested for the "always sell" list
 
-local function money() return GetMoney and GetMoney() or 0 end
+local money = ns.Game.PlayerMoney
 local function say(msg) print("|cff9ad0ffGulli Merchant|r: " .. msg) end
 local function notify(msg) if GulliToolkit and GulliToolkit.Notify then GulliToolkit.Notify("Merchant", msg) end end
 
-function ns.Money(copper)
-    copper = math.floor(copper or 0)
-    if GetCoinTextureString then return GetCoinTextureString(copper >= 10000 and copper - copper % 100 or copper) end
-    local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
-    local parts = {}
-    if g > 0 then parts[#parts + 1] = g .. "g" end
-    if s > 0 then parts[#parts + 1] = s .. "s" end
-    if (c > 0 and g == 0) or #parts == 0 then parts[#parts + 1] = c .. "c" end
-    return table.concat(parts, " ")
-end
+-- Money for chat lines: the game layer's one rule (Game.lua).
+ns.Money = ns.Game.ChatMoney
 
 -- For the stat tiles: copper is left out once there is gold, so the value stays big.
 function ns.ShortMoney(copper)
@@ -36,6 +28,61 @@ ns.session = { sold = 0, value = 0, repair = 0 }
 ns.DEFAULTS = { sell = true, repair = true, guild = true, safe = false, unusable = false }
 -- Items unticked in the window: kept this session.
 ns.skip = {}
+
+-- The visits to vendors, newest first (at most VISITS_MAX): when, who, what was sold and what the
+-- repair cost. A visit that sold and repaired nothing is not kept. db.total adds up every visit.
+ns.VISITS_MAX = 20
+local visit
+
+local function npcName()
+    if not UnitName then return nil end
+    local ok, name = pcall(UnitName, "npc")
+    if not ok or (issecretvalue and issecretvalue(name)) or type(name) ~= "string" or name == "" then return nil end
+    return name
+end
+
+-- A vendor opens: a new visit starts, kept once something is counted on it. A sale that ends
+-- after the vendor closed still counts on it.
+function ns.StartVisit()
+    visit = { at = time and time() or 0, who = npcName(), sold = 0, value = 0, repair = 0 }
+end
+
+-- Counts a sale (n items for copper) or a repair (copper) on this visit and on the totals.
+function ns.CountVisit(kind, n, copper)
+    if not ns.db then return end
+    local t = ns.db.total
+    if not visit then ns.StartVisit() end
+    if kind == "sold" then
+        visit.sold, visit.value = visit.sold + n, visit.value + copper
+        t.sold, t.value = t.sold + n, t.value + copper
+    else
+        visit.repair = visit.repair + copper
+        t.repair = t.repair + copper
+    end
+    local list = ns.db.visits
+    if list[1] ~= visit then
+        table.insert(list, 1, visit)
+        t.visits = t.visits + 1
+        while #list > ns.VISITS_MAX do table.remove(list) end
+    end
+end
+
+-- How worn the gear is: the whole of it and the most worn piece, in percent; nil without gear
+-- that wears.
+function ns.Durability()
+    if not GetInventoryItemDurability then return nil end
+    local cur, max, low = 0, 0, nil
+    for slot = 1, 19 do
+        local c, m = GetInventoryItemDurability(slot)
+        if c and m and m > 0 then
+            cur, max = cur + c, max + m
+            local p = c / m
+            if not low or p < low then low = p end
+        end
+    end
+    if max == 0 then return nil end
+    return math.floor(cur / max * 100 + 0.5), math.floor(low * 100 + 0.5)
+end
 
 -- What a sale sells: gray items and the "always sell" list, and bound gear the class cannot
 -- use while that switch is on; only items with a price, never protected ones.
@@ -80,6 +127,7 @@ function ns.SellJunk(done, quiet)
     J.Sell(junk, function(sold, value)
         ns.session.sold = ns.session.sold + sold
         ns.session.value = ns.session.value + value
+        if sold > 0 then ns.CountVisit("sold", sold, value) end
         if not quiet and sold > 0 then
             local msg = L.SOLD:format(sold, ns.Money(value))
             if sold > BATCH then msg = msg .. " " .. L.BUYBACK end
@@ -103,6 +151,7 @@ function ns.Repair(quiet)
         if limit == -1 or limit >= cost then
             RepairAllItems(true)
             ns.session.repair = ns.session.repair + cost
+            ns.CountVisit("repair", 1, cost)
             if not quiet then say(L.REPAIRED_GUILD:format(ns.Money(cost))) end
             notify(L.REPAIRED_GUILD:format(ns.Money(cost)))
             return cost, "guild"
@@ -114,6 +163,7 @@ function ns.Repair(quiet)
     end
     RepairAllItems()
     ns.session.repair = ns.session.repair + cost
+    ns.CountVisit("repair", 1, cost)
     if not quiet then say(L.REPAIRED:format(ns.Money(cost))) end
     return cost, "own"
 end
@@ -205,17 +255,19 @@ end
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 f:SetScript("OnEvent", function(self, event, a1)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliMerchantDB = GulliMerchantDB or {}
+        if type(GulliMerchantDB) ~= "table" then GulliMerchantDB = {} end
         ns.db = GulliMerchantDB
-        for k, v in pairs(ns.DEFAULTS) do
-            if ns.db[k] == nil then ns.db[k] = v end
-        end
-        ns.db.junk = ns.db.junk or {}
-        ns.db.manual = ns.db.manual or {}
-        ns.db.dismissed = ns.db.dismissed or {}
+        ns.Skin.Fill(ns.db, ns.DEFAULTS)
+        if type(ns.db.junk) ~= "table" then ns.db.junk = {} end
+        if type(ns.db.manual) ~= "table" then ns.db.manual = {} end
+        if type(ns.db.dismissed) ~= "table" then ns.db.dismissed = {} end
+        if type(ns.db.visits) ~= "table" then ns.db.visits = {} end
+        local t = ns.db.total or {}
+        ns.db.total = { sold = t.sold or 0, value = t.value or 0, repair = t.repair or 0, visits = t.visits or 0 }
         J.Attach(ns.db.junk)
         J.OnChange(function() if ns.Refresh then ns.Refresh() end end)
         J.InstallMarks({ JUNK_TIP = L.JUNK_TIP, ALWAYS_TIP = L.ALWAYS_TIP, MARKED = L.MARKED, UNMARKED = L.UNMARKED })
@@ -223,6 +275,7 @@ f:SetScript("OnEvent", function(self, event, a1)
         self:RegisterEvent("MERCHANT_SHOW")
         self:RegisterEvent("MERCHANT_CLOSED")
         self:RegisterEvent("BAG_UPDATE_DELAYED")
+        self:RegisterEvent("UPDATE_INVENTORY_DURABILITY")
         return
     end
     -- Paused from the hub: only the closing events still run, so nothing stays open.
@@ -230,6 +283,7 @@ f:SetScript("OnEvent", function(self, event, a1)
     if event == "MERCHANT_SHOW" then
         ns.atVendor = true
         J.atVendor = true
+        ns.StartVisit()
         if ns.ShowVendorButton then ns.ShowVendorButton() end
         -- Shift skips everything once.
         if not (IsShiftKeyDown and IsShiftKeyDown()) then ns.Visit() end
@@ -277,6 +331,8 @@ end
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliMerchantDB", keys = ns.DEFAULTS, also = { "junk" } } } end,
         pause = function(on)
             ns.paused = on
             if on and ns.HideVendorButton then ns.HideVendorButton() end

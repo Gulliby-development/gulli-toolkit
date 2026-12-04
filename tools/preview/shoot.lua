@@ -33,7 +33,7 @@ if not crop then
     crop = best
 end
 local fh = assert(io.open(out, "w"))
-fh:write(R.Html(crop, 24))
+fh:write(R.Html(crop, s and s.margin or 24))
 fh:close()
 for _, o in ipairs(R.Overlaps(crop or R.UIParent)) do
     io.stderr:write(name .. ": overlap: " .. o[1]:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") .. " / " ..
@@ -41,6 +41,9 @@ for _, o in ipairs(R.Overlaps(crop or R.UIParent)) do
 end
 for _, t in ipairs(R.Outside(crop or R.UIParent)) do
     io.stderr:write(name .. ": outside: " .. t:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") .. "\n")
+end
+for _, t in ipairs(R.Empty(crop or R.UIParent)) do
+    io.stderr:write(name .. ": empty: " .. t .. "\n")
 end
 -- CUT=1: also the texts the game would cut with "..." (an item name may, with a tooltip)
 if os.getenv("CUT") then

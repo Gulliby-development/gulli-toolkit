@@ -128,17 +128,21 @@ local function build()
     left:SetPoint("BOTTOMLEFT")
     left:SetWidth(LEFT_W)
     local st = S.Stack(left)
-    local lineRows = {}
+    local lineRows, lookRows = {}, {}
     for _, k in ipairs(ns.LINES) do lineRows[#lineRows + 1] = row(k) end
-    local lines, h1 = S.SettingsCard(left, L.SEC_LINES, lineRows)
-    st:Add(lines, h1)
-    local lookRows = {}
     for _, k in ipairs(ns.LOOK) do lookRows[#lookRows + 1] = row(k) end
-    local look, h2 = S.SettingsCard(left, L.SEC_LOOK, lookRows)
-    st:Add(look, h2)
+    local card, h, grid = S.CompactCard(left, LEFT_W, { { L.SEC_LINES, lineRows }, { L.SEC_LOOK, lookRows } }, 1)
+    st:Add(card, h)
+    -- a row per switch, for ns.Refresh: its key, its switch and what it shows
     frame.rows = {}
-    for i, r in ipairs(lines.rows) do r.key = ns.LINES[i]; frame.rows[#frame.rows + 1] = r end
-    for i, r in ipairs(look.rows) do r.key = ns.LOOK[i]; frame.rows[#frame.rows + 1] = r end
+    local keys = {}
+    for _, k in ipairs(ns.LINES) do keys[#keys + 1] = k end
+    for _, k in ipairs(ns.LOOK) do keys[#keys + 1] = k end
+    for i, cell in ipairs(grid.cells) do
+        local sw = cell.switch
+        frame.rows[i] = { key = keys[i], switch = sw, SetChecked = function(_, on) sw:SetChecked(on) end,
+                          GetChecked = function() return sw:GetChecked() end }
+    end
 
     example = S.Card(body, L.SEC_EXAMPLE)
     example:SetPoint("TOPLEFT", left, "TOPRIGHT", S.GAP, 0)

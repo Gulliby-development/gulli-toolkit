@@ -26,7 +26,7 @@ win:Hide()
 local key = name
 for _, k in ipairs({ "QuestCleaner", "MobFinder", "GroupBuffs", "Bulletin", "PartyQuests", "InstanceLimit",
     "Attune", "BagSpace", "DungeonPrep", "QuickChat", "Chores", "Restock", "Merchant", "Mail", "AutoQuest",
-    "Tooltip", "XP", "Loot", "Social", "Reminders", "CraftProfit", "Legacy", "Crates", "FarmTrack", "Fishing", "WorthIt", "VendorFlip", "MyBisList", "CraftsmansWrit" }) do
+    "Tooltip", "XP", "Loot", "Social", "Reminders", "CraftProfit", "Legacy", "Crates", "FarmTrack", "Fishing", "WorthIt", "VendorFlip", "MyBisList", "CraftsmansWrit", "Treasury" }) do
     if k:lower() == name then key = k end
 end
 local addons = { { "Gulli-Toolkit" }, { "Gulli-" .. key, key } }
@@ -72,4 +72,7 @@ for _, o in ipairs(R.Overlaps(_G.GulliToolkitFrame)) do
 end
 for _, t in ipairs(R.Outside(_G.GulliToolkitFrame)) do
     io.stderr:write(name .. ": outside: " .. t:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") .. "\n")
+end
+for _, t in ipairs(R.Empty(_G.GulliToolkitFrame)) do
+    io.stderr:write(name .. ": empty: " .. t .. "\n")
 end

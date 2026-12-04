@@ -1,5 +1,5 @@
--- The window, wide: on the left what the visits earned and the switches in two groups (selling,
--- repair); on the right one list at a time, picked by its tab: what the next sale sells (untick
+-- The window, wide: on the left what this session sold and repaired and how worn the gear is,
+-- the switches in two groups (selling, repair) and the last vendor visits; on the right one list at a time, picked by its tab: what the next sale sells (untick
 -- to keep an item this session), the "always sell" list with a place to drop an item, and the
 -- suggestions. Sell now in the footer. A Sell junk button also sits on the vendor's own window.
 
@@ -9,7 +9,10 @@ local S = ns.Skin
 local J = ns.J
 
 local frame, sellBtn, stats, list, empty, listCard, vendorBtn, tabs, headLine, headSum, drop
-local subRows = {}
+local visitsCard, visitsEmpty
+local subRows, visitRows = {}, {}
+
+ns.VISIT_ROW_H = 22
 
 -- The tabs of the list: in the bags, always sell, suggested.
 ns.TABS = { "bags", "always", "suggest" }
@@ -182,6 +185,13 @@ function ns.Refresh()
     else empty:Set(L.EMPTY_SUGGEST, L.EMPTY_SUGGEST_SUB) end
     stats.tiles[1]:Set(S.MoneyText(ns.session.value, true), nil, L.STAT_SOLD:format(ns.session.sold))
     stats.tiles[2]:Set(S.MoneyText(ns.session.repair, true))
+    local all, low = ns.Durability()
+    if all then
+        stats.tiles[3]:Set(all .. "%", ns.GearColor(low), L.GEAR_LOW:format(low))
+    else
+        stats.tiles[3]:Set("-", S.MUTED, L.STAT_GEAR)
+    end
+    ns.FillVisits()
     -- A setting under a switch that is off does nothing: dim it.
     for _, sub in ipairs(subRows) do sub.row:SetAlpha(ns.db[sub.under] and 1 or 0.45) end
     local status, color, n = ns.StatusLine()
@@ -198,35 +208,126 @@ local function dropItem()
     ns.Refresh()
 end
 
+-- The colour of the gear tile, by its most worn piece: green while it holds, yellow when it
+-- wears thin, red when it is about to break. The tile says the number too.
+function ns.GearColor(low)
+    if low >= 50 then return S.GOOD elseif low >= 20 then return S.WARN end
+    return S.BAD
+end
+
+-- "12 min ago", "3 h ago": when a visit was.
+function ns.Ago(at)
+    local d = math.max(0, ((time and time()) or at) - at)
+    if d < 60 then return L.AGO_NOW end
+    if d < 3600 then return L.AGO_M:format(math.floor(d / 60)) end
+    if d < 86400 then return L.AGO_H:format(math.floor(d / 3600)) end
+    return L.AGO_D:format(math.floor(d / 86400))
+end
+
+-- The right side of a visit row: what was sold and what the repair cost, each with its icon.
+function ns.VisitText(v)
+    local parts = {}
+    if v.value > 0 then parts[#parts + 1] = S.IconTag(ns.OPT_ICON.sell) .. " " .. S.MoneyText(v.value) end
+    if v.repair > 0 then parts[#parts + 1] = S.IconTag(ns.OPT_ICON.repair) .. " " .. S.MoneyText(v.repair) end
+    return table.concat(parts, "   ")
+end
+
+-- How many visit rows the card has room for.
+local function visitRoom()
+    local h = visitsCard and tonumber((visitsCard:GetHeight())) or 0
+    if h <= 0 then return 3 end
+    return math.max(1, math.min(ns.VISITS_MAX, math.floor((h - 36 - S.INSET) / ns.VISIT_ROW_H)))
+end
+
+local function visitRow(i)
+    local r = visitRows[i]
+    if r then return r end
+    r = CreateFrame("Frame", nil, visitsCard.body)
+    r:SetHeight(ns.VISIT_ROW_H)
+    r:SetPoint("TOPLEFT", 0, -(i - 1) * ns.VISIT_ROW_H)
+    r:SetPoint("TOPRIGHT", 0, -(i - 1) * ns.VISIT_ROW_H)
+    r.value = S.Text(r, 12)
+    r.value:SetPoint("RIGHT", 0, 0)
+    r.value:SetJustifyH("RIGHT")
+    -- The time stays whole; a long vendor name ends in "..." and the row's tooltip has it.
+    r.ago = S.Text(r, 12, S.FAINT)
+    r.ago:SetPoint("RIGHT", r.value, "LEFT", -10, 0)
+    r.ago:SetWordWrap(false)
+    r.who = S.Text(r, 12)
+    r.who:SetPoint("LEFT", 0, 0)
+    r.who:SetPoint("RIGHT", r.ago, "LEFT", -6, 0)
+    r.who:SetJustifyH("LEFT")
+    r.who:SetWordWrap(false)
+    if r.EnableMouse then r:EnableMouse(true) end
+    r:SetScript("OnEnter", function(self)
+        if not (self.name and GameTooltip and GameTooltip.SetOwner) then return end
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(self.name, 1, 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    r:SetScript("OnLeave", hideTip)
+    r.line = S.Divider(r)
+    r.line:SetPoint("BOTTOMLEFT")
+    r.line:SetPoint("BOTTOMRIGHT")
+    r.line:SetHeight(1)
+    visitRows[i] = r
+    return r
+end
+
+function ns.FillVisits()
+    if not visitsCard then return end
+    local list, total = ns.db.visits, ns.db.total
+    visitsCard:SetTitle(L.GROUP_VISITS, total.visits > 0 and L.VISITS_TOTAL:format(S.MoneyText(total.value, true)) or "")
+    local n = math.min(#list, visitRoom())
+    for i = 1, n do
+        local r, v = visitRow(i), list[i]
+        r.name = v.who or L.VENDOR
+        r.who:SetText(r.name)
+        r.ago:SetText(ns.Ago(v.at))
+        r.value:SetText(ns.VisitText(v))
+        r.line:SetShown(i < n)
+        r:Show()
+    end
+    for i = n + 1, #visitRows do visitRows[i]:Hide() end
+    visitsEmpty:SetShown(n == 0)
+end
+
 local INDENT = 38 -- a setting under another one starts where that one's text starts
 local SUB_ICON = 26
+local ROW_H = 36   -- a switch row here: lower than elsewhere, so the visits get room
+local ROW_PAD = 6 -- above and under the text of a row with a line under its name
 
 -- A card of switches: the first is the group's own, the others stand under it, indented.
 -- defs: { key, label, desc, under = the key it depends on }.
-local function group(parent, title, defs, width)
-    local card = S.Card(parent, title)
+local function group(parent, title, defs, width, hint)
+    local card = S.Card(parent, title, hint)
     local st = S.Stack(card.body, 0)
     for i, d in ipairs(defs) do
         local key = d[1]
-        S.rowWidth = width - 2 * S.INSET - (d.under and INDENT + SUB_ICON + 12 or 0)
+        S.rowWidth = width - 2 * S.INSET - (d.under and INDENT or 0) -- SettingRow takes the icon off itself
         local row = S.SwitchRow(card.body, d[2], d[3], function() return ns.db[key] end,
             function(v) ns.db[key] = v; ns.Refresh() end, nil, ns.OPT_ICON[key])
+        -- A setting under another one: its icon starts where the parent's text starts.
+        local text = d.under and (INDENT + SUB_ICON + 12) or (row.icon and 38 or 0)
         if d.under then
-            -- The icon starts where the parent's text starts; the text after it.
-            local text = INDENT + SUB_ICON + 12
             if row.icon then
                 row.icon:ClearAllPoints()
                 row.icon:SetPoint("LEFT", INDENT, 0)
             end
-            row.label:ClearAllPoints()
-            if row.desc then
-                row.label:SetPoint("TOPLEFT", text, -9)
-                row.label:SetPoint("TOPRIGHT", -56, -9)
-            else
-                row.label:SetPoint("LEFT", text, 0)
-                row.label:SetPoint("RIGHT", -56, 0)
-            end
             subRows[#subRows + 1] = { row = row, under = d.under }
+        end
+        row.label:ClearAllPoints()
+        if row.desc then
+            local lines = row.height > S.ROW_DESC_H and 2 or 1
+            row.height = 14 + 3 + 14 * lines + 2 * ROW_PAD
+            -- The name stands just above the middle and its line just under it, so both sit beside
+            -- the icon whether the line wraps or not (the guess of the wrap may be wrong).
+            row.label:SetPoint("BOTTOMLEFT", row, "LEFT", text, 1)
+            row.label:SetPoint("BOTTOMRIGHT", row, "RIGHT", -56, 1)
+        else
+            row.height = ROW_H
+            row.label:SetPoint("LEFT", text, 0)
+            row.label:SetPoint("RIGHT", -56, 0)
         end
         st:Add(row, row.height)
         row.line:SetShown(i < #defs)
@@ -249,22 +350,36 @@ local function build()
     left:SetPoint("BOTTOMLEFT")
     left:SetWidth(leftW)
     local st = S.Stack(left)
-    stats = S.StatRow(left, { L.STAT_SOLD:format(0), L.STAT_REPAIR }, 62)
-    st:Add(stats, 62)
+    stats = S.StatRow(left, { L.STAT_SOLD:format(0), L.STAT_REPAIR, L.STAT_GEAR }, 56)
+    st:Add(stats, 56)
     stats:Layout(leftW)
     local card, h = group(left, L.GROUP_SELL, {
         { "sell", L.OPT_SELL },
         { "unusable", L.ROW_UNUSABLE, L.DESC_UNUSABLE, under = "sell" },
-        { "safe", L.OPT_SAFE, L.BUYBACK, under = "sell" } }, leftW)
+        { "safe", L.OPT_SAFE, L.BUYBACK, under = "sell" } }, leftW, L.SHIFT_SHORT)
     st:Add(card, h)
     card, h = group(left, L.GROUP_REPAIR, {
         { "repair", L.OPT_REPAIR },
         { "guild", L.ROW_GUILD, nil, under = "repair" } }, leftW)
     st:Add(card, h)
-    local hint = S.Text(left, 12, S.FAINT)
-    hint:SetJustifyH("LEFT")
-    hint:SetText(L.SHIFT)
-    st:Add(hint, 30)
+    -- The last visits take the rest of the column.
+    visitsCard = S.Card(left, L.GROUP_VISITS, "")
+    visitsCard:SetPoint("TOPLEFT", card, "BOTTOMLEFT", 0, -S.GAP)
+    visitsCard:SetPoint("BOTTOMRIGHT", left, "BOTTOMRIGHT")
+    visitsEmpty = S.Text(visitsCard.body, 12, S.FAINT)
+    visitsEmpty:SetPoint("TOPLEFT", 0, -4)
+    visitsEmpty:SetPoint("TOPRIGHT", 0, -4)
+    visitsEmpty:SetJustifyH("LEFT")
+    visitsEmpty:SetText(L.VISITS_EMPTY)
+    if visitsCard.EnableMouse then visitsCard:EnableMouse(true) end
+    visitsCard:SetScript("OnEnter", function(self)
+        local t = ns.db.total
+        if t.visits == 0 or not (GameTooltip and GameTooltip.SetOwner) then return end
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(L.TIP_TOTAL:format(t.visits, t.sold, S.MoneyText(t.value), S.MoneyText(t.repair)), 1, 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    visitsCard:SetScript("OnLeave", hideTip)
 
     listCard = S.Card(body)
     listCard:SetPoint("TOPLEFT", left, "TOPRIGHT", S.GAP, 0)

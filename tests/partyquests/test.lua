@@ -158,6 +158,16 @@ test("a member who turned in a quest is not offered it; the game's share reply t
     eq(ns.turnedByShare.Bob[155], true)
 end)
 
+test("a secret system line is no share reply", function()
+    Fake({ quests = LOG, party = { { name = "Ann", quests = {} } } })
+    local ns = Load()
+    issecretvalue = function(v) return type(v) == "string" and v:find("completed") ~= nil end
+    local who = ns.ShareReply("Bob has completed that quest.")
+    W.Fire("CHAT_MSG_SYSTEM", "Bob has completed that quest.")
+    issecretvalue = nil
+    eq(who, nil)
+end)
+
 test("Share all shares each missing quest one second apart; auto share waits for its switch", function()
     Fake({ quests = LOG, party = { { name = "Ann", quests = {} } } })
     local ns = Load()
@@ -430,6 +440,21 @@ test("the hub's Tweaks page gets rows on the window's own saved keys", function(
         o.set(false); eq(GulliPartyQuestsDB[o.key], false, o.key .. " off"); eq(o.get(), false)
     end
     assert(seen.autoShare and seen.track)
+end)
+
+test("only the group shares quests: a stranger's whisper asks for nothing", function()
+    local W = Fake({ party = { { name = "Ann" } } })
+    local ns = Load()
+    W.Fire("CHAT_MSG_ADDON", "GulliPQ", "R155:Tester", "WHISPER", "Eve-Realm")
+    eq(#ns.requests, 0, "no share for a stranger")
+    W.Fire("CHAT_MSG_ADDON", "GulliPQ", "B", "WHISPER", "Eve")
+    W.Fire("CHAT_MSG_ADDON", "GulliPQ", "Q155", "WHISPER", "Eve")
+    W.Fire("CHAT_MSG_ADDON", "GulliPQ", "E", "WHISPER", "Eve")
+    eq(ns.remote.Eve, nil, "nothing kept for a stranger")
+    W.Fire("CHAT_MSG_ADDON", "GulliPQ", "B", "PARTY", "Ann-Realm")
+    W.Fire("CHAT_MSG_ADDON", "GulliPQ", "Q155", "PARTY", "Ann-Realm")
+    W.Fire("CHAT_MSG_ADDON", "GulliPQ", "E", "PARTY", "Ann-Realm")
+    eq(ns.remote.Ann ~= nil, true, "a member shares")
 end)
 
 W.finish()

@@ -90,6 +90,59 @@ test("names: own characters of this faction first, then recent recipients", func
     eq(W.to, "Bank"); eq(W.tab, 2)
 end)
 
+test("names: a character with a surname is saved and offered by its whole name", function()
+    Fake({ name = "Bullet", surname = "Rainy", faction = "Horde", db = {
+        alts = { Realm = { Horde = { Bullet = true, Hero = true } } },
+        chars = { Realm = { Bullet = { seen = 5, ends = {} } } },
+        recent = { Realm = { "bullet rainy", "Niviera Smiles" } } } })
+    local ns = Load()
+    W.Fire("PLAYER_LOGIN")
+    eq(ns.db.alts.Realm.Horde.Bullet, nil, "the first name alone is gone")
+    eq(ns.db.alts.Realm.Horde["Bullet Rainy"], true)
+    eq(ns.db.chars.Realm.Bullet, nil); eq(ns.db.chars.Realm["Bullet Rainy"].seen, 5)
+    local names = ns.Names()
+    eq(#names, 2, "the player is never listed, in any case")
+    eq(names[1].name, "Hero"); eq(names[2].name, "Niviera Smiles")
+    -- on the other character the whole name is the one to write to
+    Fake({ name = "Hero", faction = "Horde", db = { alts = { Realm = { Horde = { ["Bullet Rainy"] = true } } } } })
+    ns = Load()
+    W.Fire("PLAYER_LOGIN")
+    W.Fire("MAIL_SHOW")
+    names = ns.Names()
+    eq(names[1].name, "Bullet Rainy"); eq(names[1].alt, true)
+    ns.Pick(names[1].name)
+    eq(W.to, "Bullet Rainy")
+end)
+
+test("names: an alt saved by its first name takes its whole name from a known name", function()
+    Fake({ name = "Hero", faction = "Horde", db = {
+        alts = { Realm = { Horde = { Hero = true, Bullet = true, Dali = true, Sam = true } } },
+        chars = { Realm = { Bullet = { seen = 7, ends = {} } } },
+        recent = { Realm = { "bullet rainy", "Sam One", "Sam Two" } },
+        log = { { kind = "player", sender = "Bullet Rainy", t = 1, items = 1, money = 0 } } } })
+    local ns = Load()
+    W.Fire("PLAYER_LOGIN")
+    W.Fire("MAIL_SHOW")
+    local names = ns.Names()
+    eq(names[1].name, "Bullet Rainy", "the game's spelling wins"); eq(names[1].alt, true)
+    eq(names[2].name, "Dali"); eq(names[3].name, "Sam", "two Sams: no guess")
+    eq(ns.db.alts.Realm.Horde.Bullet, nil); eq(ns.db.alts.Realm.Horde["Bullet Rainy"], true)
+    eq(ns.db.chars.Realm["Bullet Rainy"].seen, 7)
+    for _, n in ipairs(names) do assert(n.name:lower() ~= "bullet rainy" or n.alt, "listed once") end
+    ns.Pick(names[1].name)
+    eq(W.to, "Bullet Rainy")
+end)
+
+test("names: a client with surnames gives the surname as UnitName's second value", function()
+    Fake({ name = "Bullet", faction = "Horde" })
+    UnitName = function(u) if u == "player" then return "Bullet", "Rainy" end end
+    Constants = { CharacterNameSeparatorConsts = { CHARACTERNAME_SURNAME_SEPARATOR = " " } }
+    local ns = Load()
+    W.Fire("PLAYER_LOGIN")
+    Constants = nil
+    eq(ns.db.alts.Realm.Horde["Bullet Rainy"], true)
+end)
+
 test("names: a player whose letter was taken is someone to write back to", function()
     Fake({ inbox = { { sender = "Pen Pal", items = { 1 } } } })
     local ns = Load()
@@ -160,9 +213,10 @@ test("Take all takes everything but cash on delivery and GM letters; old switche
            inbox = { { sender = "AH", invoice = "seller", money = 100 }, { sender = "Bob", money = 50, items = { 1 } },
                      { sender = "Cod", cod = 10, items = { 2 } } } })
     local ns = Load()
-    for _, k in ipairs({ "money", "player", "sold", "keepFree", "keepGold", "subject", "rules" }) do
+    for _, k in ipairs({ "money", "player", "sold", "keepFree", "keepGold", "subject" }) do
         eq(ns.db[k], nil, k .. " is gone from the save")
     end
+    eq(ns.db.rules[1].to, "Bob", "the mailing rules stay")
     eq(ns.db.panel, true)
     W.Fire("MAIL_SHOW")
     local s = ns.Summary()
@@ -618,6 +672,283 @@ test("a letter of gold alone gets a subject, which the player can change", funct
     SendMailFrame:Hide()
     eq(ns.AutoSubject(), nil, "only on the send tab")
     SendMailSubjectEditBox, MoneyInputFrame_GetCopper, SendMailFrame_Update = nil, nil, nil
+end)
+
+test("a kind goes to the own character whose profession uses it, never to this one", function()
+    Fake({ profs = { { "Mining", 120, 300, nil, 186 } },
+           db = { alts = { Realm = { Alliance = { Zot = true, Amy = true, Kim = true } } },
+                  profs = { Realm = { Alliance = { Zot = { [171] = 120 }, Amy = { [171] = 250, [197] = 75 }, Kim = { [164] = 90 } } } } },
+           bags = { [0] = { [1] = { id = 10, count = 20 }, [2] = { id = 12, count = 5 }, [3] = { id = 14, count = 8 } } },
+           classes = { [10] = { 7, 9 }, [12] = { 7, 5 }, [14] = { 7, 7 } } })
+    local ns = Load()
+    W.Fire("PLAYER_LOGIN")
+    eq(ns.db.profs.Realm.Alliance.Tester[186], 120, "this character's professions are noted at login")
+    eq((ns.ProfAlt("herb")), "Amy", "the highest skill")
+    eq((ns.ProfAlt("ore")), "Kim", "blacksmith or engineer")
+    eq(ns.ProfAlt("gem"), nil, "a kind no profession is tied to")
+    local letters = ns.RuleLetters()
+    eq(#letters, 3, "herbs and cloth to Amy, ore to Kim")
+    eq(letters[1].kind, "cloth", "in the order of the kinds"); eq(letters[2].to, "Amy"); eq(letters[2].total, 20)
+    ns.db.profs.Realm.Alliance.Tester[171] = 1
+    eq(ns.ProfAlt("herb"), nil, "an alchemist keeps their own herbs")
+end)
+
+test("the player's rules come first, a default can go off and comes back", function()
+    Fake({ db = { alts = { Realm = { Alliance = { Amy = true, Bob = true } } }, profs = { Realm = { Alliance = { Amy = { [171] = 50 } } } } },
+           bags = { [0] = { [1] = { id = 10 }, [2] = { id = 11 } } }, classes = { [10] = { 7, 9 }, [11] = { 7, 9 } } })
+    local ns = Load()
+    local rules = ns.Rules()
+    eq(#rules, 1); eq(rules[1].auto, true); eq(rules[1].to, "Amy")
+    ns.SetRuleOn(rules[1], false)
+    eq(#ns.RuleLetters(), 0, "turned off")
+    eq(ns.Rules()[1].off, true, "still listed, to turn on again")
+    ns.SetRuleOn(ns.Rules()[1], true)
+    eq(#ns.RuleLetters(), 1)
+    ns.SetRuleTo(ns.Rules()[1], "Bob")
+    rules = ns.Rules()
+    eq(#rules, 1, "the default became the player's own rule"); eq(rules[1].auto, nil); eq(rules[1].to, "Bob")
+    ns.AddRule("herb", "Cy")
+    eq(ns.RuleLetters()[1].total, 2, "an item goes to the first rule only")
+    eq(#ns.RuleLetters(), 1)
+    ns.RemoveRule(1); ns.RemoveRule(1)
+    eq(ns.Rules()[1].auto, true, "no rule of its own: the profession rule is back")
+    ns.AddRule("herb", "Tester")
+    eq(#ns.RuleLetters(), 0, "nothing goes to the character playing, and the default stays behind the own rule")
+end)
+
+test("fill puts one letter of a rule together, up to twelve; the player sends it", function()
+    local bag = {}
+    for i = 1, 14 do bag[i] = { id = 10 } end
+    Fake({ db = { rules = { { kind = "cloth", to = "Bob" } } }, bags = { [0] = bag }, classes = { [10] = { 7, 5 } } })
+    local ns = Load()
+    eq(ns.FillRule(1), 0, "away from a mailbox nothing happens")
+    W.Fire("MAIL_SHOW")
+    eq(ns.RuleLetters()[1].letters, 2)
+    eq(ns.FillRule(1), 12)
+    eq(W.to, "Bob"); eq(SendMailFrame:IsShown(), true)
+    eq(W.sends, 0, "never sent without the player's click")
+    eq(ns.RuleLetters()[1].stacks, 2)
+end)
+
+test("Chores' snapshot fills in a character Mail has not seen yet", function()
+    Fake({ db = { alts = { Realm = { Alliance = { ["Amy Rose"] = true } } } } })
+    GulliChoresDB = { chars = { ["Amy-Realm"] = { name = "Amy", faction = "Alliance", profs = { { name = "Tailoring", line = 197, skill = 80 } } } } }
+    local ns = Load()
+    eq((ns.ProfAlt("cloth")), "Amy Rose")
+    GulliChoresDB = nil
+end)
+
+-- ---------- the Craftsman's Writ plan at the mailbox ----------
+
+local WRIT, ITEM, WRIT2 = 264011, 3391, 264012
+-- A stand-in for Gulli Craftsman's Writ: a plan of three days from day 3.
+local function fakePlan(days)
+    GulliCraftsmansWrit = { api = 1, MailPlan = function(inbox)
+        W.asked = inbox
+        return { pinned = true, today = 3, last = 5, days = days or {
+            { d = 3, wd = "Mo", dn = 14, writs = 1, needs = { { id = WRIT, n = 1, writ = true }, { id = ITEM, n = 2 } } },
+            { d = 4, wd = "Tu", dn = 15, writs = 1, needs = { { id = WRIT, n = 1, writ = true }, { id = ITEM, n = 2 } } },
+            { d = 5, wd = "We", dn = 16, writs = 1, needs = { { id = WRIT2, n = 1, writ = true } } },
+        } }
+    end }
+end
+local function letters(...)
+    local out = {}
+    for _, id in ipairs({ ... }) do out[#out + 1] = { sender = "AH", items = { id } } end
+    return out
+end
+
+test("without Craftsman's Writ the mailbox shows no writ card and nothing breaks", function()
+    Fake({ inbox = letters(WRIT, ITEM, ITEM) })
+    GulliCraftsmansWrit = nil
+    local ns = Load()
+    W.Fire("MAIL_SHOW")
+    eq(ns.WritCard(), nil)
+    eq(ns.WritFrame(), nil, "the card is not even built")
+    eq(ns.TakeWrits("today"), false)
+    eq(GulliMail.TakeWrits("all"), false)
+    eq(#W.taken, 0)
+    -- an addon that answers anything odd is no plan either
+    local odd = {
+        5, "text", {}, { MailPlan = 7 }, { MailPlan = function() error("broken") end },
+        { MailPlan = function() return "plan" end }, { MailPlan = function() return {} end },
+        { MailPlan = function() return { pinned = true } end },
+        { MailPlan = function() return { pinned = true, today = 3, days = "x" } end },
+        { MailPlan = function() return { pinned = true, today = 3, days = { 1, { d = "a" } } } end },
+        { MailPlan = function() return { pinned = true, today = "3", days = { { d = 3, needs = {} } } } end },
+        { MailPlan = function() return { pinned = true, today = 3, days = { { d = 3, needs = { 1, { id = "x", n = 1 }, { id = 5 } } } } } end },
+        { MailPlan = function() return { pinned = false, needs = { { id = -1, n = 0 } } } end },
+    }
+    for i, api in ipairs(odd) do
+        GulliCraftsmansWrit = api
+        eq(ns.WritCard(), nil, "odd answer " .. i)
+        eq(ns.TakeWrits("today"), false)
+        ns.Refresh()
+    end
+    eq(ns.WritFrame(), nil)
+    eq(#W.taken, 0)
+    -- Take all works as ever
+    ns.TakeAll(); W.Drain()
+    eq(#W.taken, 3)
+    GulliCraftsmansWrit = nil
+end)
+
+test("the writ card sets the plan's days beside the letters", function()
+    Fake({ inbox = letters(WRIT, ITEM, ITEM, WRIT, ITEM, 777), free = 20 })
+    fakePlan()
+    local ns = Load()
+    eq(ns.WritCard(), nil, "no card away from a mailbox")
+    W.Fire("MAIL_SHOW")
+    local card = ns.WritCard()
+    eq(card.pinned, true); eq(#card.days, 3)
+    eq(W.asked[ITEM], 3, "the plan is asked with what the letters hold")
+    eq(card.today.units, 3); eq(card.today.stacks, 3); eq(card.today.miss, 0)
+    eq(card.days[2].units, 2); eq(card.days[2].miss, 1, "one item of day 4 is in no letter")
+    eq(card.days[3].units, 0); eq(card.days[3].miss, 1)
+    eq(card.units, 5); eq(card.fit, 3)
+    ns.Refresh()
+    assert(ns.WritFrame() and rawget(ns.WritFrame(), "_shown") == true, "the card shows")
+    -- the plan goes away: the card hides
+    GulliCraftsmansWrit = nil
+    ns.Refresh()
+    eq(rawget(ns.WritFrame(), "_shown"), false)
+end)
+
+test("take for today takes only today's things, a day's click only that day's", function()
+    Fake({ inbox = letters(WRIT, ITEM, ITEM, WRIT, ITEM, 777) })
+    fakePlan()
+    local ns = Load()
+    W.Fire("MAIL_SHOW")
+    eq(ns.TakeWrits("today"), true)
+    W.Drain()
+    table.sort(W.taken)
+    eq(table.concat(W.taken, " "), ITEM .. " " .. ITEM .. " " .. WRIT)
+    eq(#W.inbox, 3, "the other days and other things stay")
+    eq(ns.taking, nil)
+end)
+
+test("a day of the ribbon, everything, and what fits in the bags", function()
+    Fake({ inbox = letters(WRIT, ITEM, ITEM, WRIT, ITEM, ITEM, WRIT2, 777), free = 20 })
+    fakePlan()
+    local ns = Load()
+    W.Fire("MAIL_SHOW")
+    -- day 4 gets the things after today's
+    eq(GulliMail.TakeWrits(4), true)
+    W.Drain()
+    eq(#W.taken, 3); eq(#W.inbox, 5)
+    eq(ns.TakeWrits(9), false, "a day the plan does not have")
+    Fake({ inbox = letters(WRIT, ITEM, ITEM, WRIT, ITEM, ITEM, WRIT2, 777), free = 6 })
+    fakePlan()
+    ns = Load()
+    W.Fire("MAIL_SHOW")
+    local card = ns.WritCard()
+    eq(card.fit, 1, "six free slots less two kept: today's three things fit, day 4 does not")
+    ns.TakeWrits("fit"); W.Drain()
+    eq(#W.taken, 3)
+    Fake({ inbox = letters(WRIT, ITEM, ITEM, WRIT, ITEM, ITEM, WRIT2, 777), free = 20 })
+    fakePlan()
+    ns = Load()
+    W.Fire("MAIL_SHOW")
+    ns.TakeWrits("all"); W.Drain()
+    eq(#W.taken, 7); eq(#W.inbox, 1); eq(W.inbox[1].items[1], 777, "what is not of the plan is never taken")
+end)
+
+test("the stock a whole stack brings counts for the next day; letters that run out early are told", function()
+    Fake({ inbox = { { sender = "AH", items = { ITEM }, days = 0.5 }, { sender = "AH", items = { WRIT2 }, days = 1.2 },
+                     { sender = "AH", items = { WRIT }, days = 20 } } })
+    GetInboxItem = function(i, j)
+        local id = W.inbox[i].items and W.inbox[i].items[j]
+        if id then return "Item" .. id, id, 1, id == ITEM and 5 or 1 end
+    end
+    fakePlan()
+    local ns = Load()
+    W.Fire("MAIL_SHOW")
+    local card = ns.WritCard()
+    eq(card.today.take[ITEM], 2); eq(card.today.stacks, 2)
+    eq(card.days[2].take[ITEM], nil, "the stack of five covers day 4 too")
+    eq(card.days[2].miss, 1, "its writ is in no letter")
+    eq(card.days[3].late, true, "a letter with a day left for a day two days away")
+    eq(#card.late, 1)
+    ns.TakeWrits("late"); W.Drain()
+    eq(#W.taken, 1); eq(W.taken[1], WRIT2)
+end)
+
+test("a thing the game refuses is left and counted, the rest is taken", function()
+    Fake({ inbox = letters(WRIT, ITEM, ITEM), refuse = { [WRIT] = true } })
+    fakePlan()
+    local ns = Load()
+    W.Fire("MAIL_SHOW")
+    ns.TakeWrits("today"); W.Drain()
+    eq(#W.taken, 2)
+    eq(ns.taking, nil)
+    assert(W.printed[#W.printed]:find("1", 1, true))
+end)
+
+test("full bags stop the take; cash on delivery is never taken for a plan", function()
+    Fake({ inbox = { { sender = "AH", items = { ITEM } }, { sender = "X", cod = 50, items = { WRIT } },
+                     { sender = "AH", items = { ITEM } } }, free = 1 })
+    fakePlan()
+    local ns = Load()
+    W.Fire("MAIL_SHOW")
+    eq(ns.WritCard().today.miss, 1, "a cash on delivery letter holds nothing for the plan")
+    ns.TakeWrits("today"); W.Drain()
+    eq(#W.taken, 1)
+    assert(W.printed[#W.printed]:find("bags are full", 1, true))
+    eq(#W.inbox, 2)
+end)
+
+test("today's things past the fifty letters shown: later days go first, then the server's letters", function()
+    local inbox, server = {}, { { sender = "AH", items = { WRIT } } }
+    for i = 1, 48 do inbox[i] = { sender = "Friend", text = true, items = { 777 } } end
+    inbox[49], inbox[50] = { sender = "AH", items = { ITEM } }, { sender = "AH", items = { WRIT2 } }
+    Fake({ inbox = inbox, server = server, free = 30 })
+    fakePlan({
+        { d = 3, wd = "Mo", dn = 14, writs = 1, needs = { { id = WRIT, n = 1, writ = true }, { id = ITEM, n = 1 } } },
+        { d = 4, wd = "Tu", dn = 15, writs = 1, needs = { { id = WRIT2, n = 1, writ = true } } },
+    })
+    local ns = Load()
+    W.Fire("MAIL_SHOW")
+    eq(ns.TakeWrits("today"), true)
+    for _ = 1, 400 do
+        if #W.timers == 0 then break end
+        W.now = W.now + 5
+        W.RunTimers()
+    end
+    table.sort(W.taken)
+    eq(table.concat(W.taken, " "), ITEM .. " " .. WRIT .. " " .. WRIT2)
+    assert(W.checks > 0, "asked the server for the letters it holds")
+    eq(ns.taking, nil)
+end)
+
+test("without a pinned plan one button takes what the writs need; paused or closed nothing", function()
+    Fake({ inbox = letters(WRIT, ITEM, 777) })
+    GulliCraftsmansWrit = { api = 1, MailPlan = function()
+        return { pinned = false, needs = { { id = WRIT, n = 1, writ = true }, { id = ITEM, n = 1 } } }
+    end }
+    local ns = Load()
+    eq(GulliMail.IsOpen(), false)
+    eq(ns.TakeWrits("all"), false, "no mailbox")
+    W.Fire("MAIL_SHOW")
+    eq(GulliMail.IsOpen(), true)
+    local card = ns.WritCard()
+    eq(card.pinned, false); eq(card.units, 2)
+    ns.paused = true
+    eq(ns.WritCard(), nil); eq(GulliMail.IsOpen(), false); eq(GulliMail.Paused(), true)
+    eq(GulliMail.TakeWrits("all"), false)
+    ns.paused = false
+    eq(GulliMail.TakeWrits("all"), true); W.Drain()
+    eq(#W.taken, 2); eq(#W.inbox, 1)
+    GulliCraftsmansWrit = nil
+end)
+
+test("a profession slot the character lacks hides none of the others", function()
+    -- no first profession and no archaeology: the game's answer has gaps
+    Fake({ profs = { false, { "Tailoring", 210, 300, nil, 197 }, false, { "Fishing", 40, 75, nil, 356 } } })
+    local ns = Load()
+    W.Fire("PLAYER_LOGIN")
+    local mine = ns.db.profs.Realm.Alliance.Tester
+    eq(mine[197], 210)
+    eq(mine[356], 40)
 end)
 
 W.finish()

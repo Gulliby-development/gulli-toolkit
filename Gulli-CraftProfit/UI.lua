@@ -18,7 +18,7 @@ local TILE_H, WAY_H, ROW_GAP = 58, 44, 8
 local STOPS_W, STOP_H, STOP_GAP, LEDGER_H = 264, 56, 6, 90
 -- a row of the chosen stop, and the column at its right end for "Bought" or "Next"
 local LINE_H, MARK_W = 48, 76
-local STEP_W = 150
+local STEP_W = 130
 
 -- Icons from the game for the stops; a craft stop shows the profession's own icon.
 ns.STOP_ICONS = {
@@ -28,6 +28,7 @@ ns.STOP_ICONS = {
     mail = "Interface\\Icons\\INV_Letter_15", gather = "Interface\\Icons\\Trade_Herbalism",
 }
 local PATTERN_ICON = "Interface\\Icons\\INV_Scroll_03"
+local DE_ICON = "Interface\\Icons\\INV_Enchant_Disenchant"
 local RANK_ICON = "Interface\\Icons\\INV_Misc_Book_09"
 local REFRESH_ICON = "Interface\\Buttons\\UI-RefreshButton"
 local GOLD = S.WARN -- warnings (stale prices, no Auctionator); gold is for names only
@@ -86,12 +87,15 @@ local function segColor(key) return ns.COLORS[key or "gy"] or ns.COLORS.gy end
 
 -- ---------- the Settings tab ----------
 
--- The loss budgets the stepper offers, in copper; 0 is no limit.
--- count settings whose stepper ends in "no limit"
+-- The loss budgets the stepper offers, in copper; no limit (0) is the stepper's own button.
+local BUDGETS = { 10000, 20000, 50000, 100000, 200000, 500000, 1000000, 2000000, 5000000, 10000000 }
+-- The least gain of one profit craft the stepper offers, in copper; any gain (0) is the button.
+local GAINS = { 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000 }
+-- Count settings with a "no limit" button, saved as 0 (owner's decision of 2026-11-25: no limit
+-- is a button beside the number, never a step past the top).
 local UNLIMITED = { maxSell = true, maxBuy = true }
-local BUDGETS = { 0, 10000, 20000, 50000, 100000, 200000, 500000, 1000000, 2000000, 5000000, 10000000 }
--- The least gain of one profit craft the stepper offers, in copper; 0 is any gain.
-local GAINS = { 0, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000 }
+-- A stepper with that button is a little wider, so the button never takes the number's room.
+local LIMIT_W = STEP_W + S.LIMIT_W
 
 -- The saved settings, not the ones of the last result: a calculation may still be running.
 local function pref(key)
@@ -109,91 +113,129 @@ local function sw(key)
              function(on) ns.SetPref(key, on and true or false) end, icon = ns.OPT_ICON[key], key = key }
 end
 
--- What a stepper reads, writes and shows for a setting.
+-- The place of a value in a list of steps: the last one not above it.
+local function listAt(list, v, fallback)
+    local at = nil
+    for i, x in ipairs(list) do if x <= v then at = i end end
+    return at or fallback or 1
+end
+
+-- What a stepper reads, writes and shows for a setting, and its "no limit" button.
 local function stepper(parent, key, step, min, max, fmt, width)
     local get = function() return pref(key) or ns.DEFAULTS[key] end
     local set = function(v) ns.SetPref(key, v) end
+    local limit
+    local function none(saved, word)
+        return { off = function() return (pref(key) or 0) == saved end,
+                 setOff = function() ns.SetPref(key, saved) end,
+                 word = word or L.NO_LIMIT, tip = L.LIMIT_TIP, back = L.LIMIT_BACK }
+    end
     if key == "budget" then
         -- the stepper walks the BUDGETS list, the setting keeps copper
-        get = function()
-            local b, at = pref("budget") or 0, 1
-            for i, x in ipairs(BUDGETS) do if x <= b then at = i end end
-            return at
-        end
+        get = function() return listAt(BUDGETS, pref("budget") or 0) end
         set = function(i) ns.SetPref("budget", BUDGETS[i]) end
+        limit = none(0)
+        limit.default = listAt(BUDGETS, 50000)
     elseif key == "minGain" then
-        get = function()
-            local g, at = pref("minGain") or 0, 1
-            for i, x in ipairs(GAINS) do if x <= g then at = i end end
-            return at
-        end
+        get = function() return listAt(GAINS, pref("minGain") or 0) end
         set = function(i) ns.SetPref("minGain", GAINS[i]) end
+        limit = none(0, L.GAIN_ANY)
+        limit.default = listAt(GAINS, ns.DEFAULTS.minGain)
+        limit.tip = L.LIMIT_TIP_ANY
+    elseif key == "guard" then
+        -- never ask: saved as -1; 0% stays "ask at any rise"
+        limit = { off = function() return (pref(key) or 0) < 0 end,
+                  setOff = function() ns.SetPref(key, -1) end,
+                  word = L.GUARD_NEVER, tip = L.LIMIT_TIP_NEVER, back = L.LIMIT_BACK, default = ns.DEFAULTS.guard }
+        get = function() local v = pref(key) or ns.DEFAULTS[key]; return v < 0 and ns.DEFAULTS[key] or v end
     elseif key == "maxCrafts" then
-        -- auto (0) shows and steps from the limit it stands for; stepping back onto that value
-        -- binds it to the target again; one step past the top is "no limit" (-1)
-        local top = max
+        -- three states, so the button opens a short list: auto (0, the limit the target gives),
+        -- a number of its own, no limit (-1); - and + from auto give a number of its own
         local function auto()
             local st = ns.view.state or (ns.Skill and ns.Skill())
             local P = ns.Prefs(ns.SavedPrefs())
             P.maxCrafts = 0
             return st and ns.CraftCap(st, P) or ns.CRAFTS_SPARE
         end
+        -- the simulation's long way has no automatic limit
+        local function isNone() local v = pref(key) or 0; return v < 0 or (v == 0 and ns.sim ~= nil) end
         get = function()
             local v = pref(key) or 0
-            -- the simulation's long way has no automatic limit
-            if v < 0 or (v == 0 and ns.sim) then return top + step end
-            return v == 0 and auto() or v
+            if v <= 0 then return math.max(min, math.min(max, math.floor(auto() / step + 0.5) * step)) end
+            return v
         end
-        set = function(v) ns.SetPref(key, (v > top and -1) or (v == auto() and 0) or v) end
-        fmt = function(v)
-            if v > top then return L.NO_LIMIT end
-            return (pref(key) or 0) == 0 and L.CRAFTS_AUTO:format(v) or tostring(v)
+        local function show()
+            local v = pref(key) or 0
+            return v == 0 and L.CRAFTS_AUTO:format(auto()) or tostring(v)
         end
-        max = top + step
+        fmt = function(v) return (pref(key) or 0) == 0 and show() or tostring(v) end
+        local holder = {}
+        limit = { off = isNone, setOff = function() ns.SetPref(key, -1) end, word = L.NO_LIMIT,
+                  tip = L.LIMIT_TIP_CRAFTS, back = L.LIMIT_TIP_CRAFTS }
+        limit.menu = function()
+            local v = pref(key) or 0
+            local own = holder.st and rawget(holder.st, "last") or (v > 0 and v) or get()
+            return {
+                { text = L.CRAFTS_AUTO:format(auto()), on = v == 0 and not ns.sim, pick = function() ns.SetPref(key, 0) end },
+                { text = L.CRAFTS_OWN:format(own), on = v > 0, pick = function() ns.SetPref(key, own) end },
+                { text = L.NO_LIMIT, on = isNone(), pick = function() ns.SetPref(key, -1) end },
+            }
+        end
+        local st = S.Stepper(parent, get, set, step, min, max, fmt, width, limit)
+        holder.st = st
+        return st
     elseif UNLIMITED[key] then
-        -- one step past the top is "no limit", saved as 0
-        local top, show = max, fmt
-        get = function() local v = pref(key) or ns.DEFAULTS[key]; return v == 0 and top + step or v end
-        set = function(v) ns.SetPref(key, v > top and 0 or v) end
-        fmt = function(v) return v > top and L.NO_LIMIT or show(v) end
-        max = top + step
+        get = function() local v = pref(key) or ns.DEFAULTS[key]; return v == 0 and ns.DEFAULTS[key] or v end
+        limit = none(0)
+        limit.default = ns.DEFAULTS[key]
     end
-    return S.Stepper(parent, get, set, step, min, max, fmt, width)
+    return S.Stepper(parent, get, set, step, min, max, fmt, width, limit)
 end
 
--- A row with the label on the left (two lines when it is long) and a - value + stepper.
+-- The settings whose stepper has the "no limit" button (Target skill and the share do not).
+local LIMITED = { budget = true, minGain = true, guard = true, maxCrafts = true, maxBuy = true, maxSell = true }
+local function st_width(key) return LIMITED[key] and LIMIT_W or STEP_W end
+
+-- What a setting does, for its cell's tooltip.
+local function tipOf(key)
+    for _, k in ipairs({ "D_" .. key, "TIP_" .. key }) do
+        local t = L[k]
+        if t ~= k then return t end
+    end
+end
+
+-- A stepper setting for a card of settings; the cell is built by rowsCard.
 local function stepRow(parent, key, step, min, max, fmt)
-    local st = stepper(parent, key, step, min, max, fmt, STEP_W)
-    local row = S.SettingRow(parent, key == "target" and L.SIDE_TARGET or L["P_" .. key], nil, st, STEP_W, ns.OPT_ICON[key])
-    row.label:SetWordWrap(true)
-    row.label:SetMaxLines(2)
-    row.isRow = true
-    ui.rows = ui.rows or {}
-    ui.rows[key] = row
+    local w = st_width(key)
+    local st = stepper(parent, key, step, min, max, fmt, w)
     ui.steppers[key] = st
     if key ~= "target" then ui[key] = st end
-    return row
+    return { key == "target" and L.SIDE_TARGET or L["P_" .. key], key = key, icon = ns.OPT_ICON[key], control = st }
 end
 
--- A card of rows: switch rows (tables) and ready frames (stepRow), stacked.
+-- A card of settings as small cells, one under another: switches (sw) and steppers (stepRow).
+-- refreshSettings owns what each shows and whether it is dim, so a cell never refreshes itself.
 local function rowsCard(parent, title, rows)
     local card = S.Card(parent, title)
-    local st = S.Stack(card.body, 0)
-    for i, r in ipairs(rows) do
-        local row = r
-        if r.isRow then r:SetParent(card.body) end
-        if not r.isRow then
-            row = S.SwitchRow(card.body, r[1], r[2], r[3], r[4], nil, r.icon)
-            row.label:SetWordWrap(true)
-            row.label:SetMaxLines(2)
-            ui.checks[r.key] = row.switch
-            ui.rows = ui.rows or {}
-            ui.rows[r.key] = row
-        end
-        st:Add(row, row.height)
-        row.line:SetShown(i < #rows)
+    local width = S.GuessWidth(parent) - 2 * S.INSET
+    local y = 0
+    ui.rows = ui.rows or {}
+    for _, r in ipairs(rows) do
+        local short, tip = L["S_" .. r.key], tipOf(r.key)
+        if short == "S_" .. r.key or short == r[1] then short = nil end
+        if short then tip = tip and (r[1] .. "\n" .. tip) or r[1] end
+        local o = { label = short or r[1], tip = tip, icon = r.icon, control = r.control }
+        if not r.control then o.get, o.set = r[3], r[4] end
+        local cell = S.SettingCell(card.body, o)
+        local switch = not r.control and cell.switch or nil
+        cell.Refresh = function() if switch then switch:SetChecked(o.get() == true) end end
+        cell:SetPoint("TOPLEFT", 0, -y)
+        cell:SetWidth(width)
+        y = y + S.CELL_H
+        if not r.control then ui.checks[r.key] = cell.switch end
+        ui.rows[r.key] = cell
     end
-    return card, card:Fit(st:Height() - 6)
+    return card, card:Fit(y)
 end
 
 -- The crafts the player keeps out of the routes: a name box to find a recipe, then the avoided
@@ -204,10 +246,12 @@ local function toggleSkip(rid)
     local st = ns.view.state
     local r = st and st.recipes[rid]
     if not r then return end
-    local on = not r.skip
+    -- the saved mark decides: the shown state is old until the calculation it starts ends
+    local on = ns.SkipSet()[rid] ~= true
     local text = (on and L.SKIP_ON or L.SKIP_OFF):format(r.name)
     ns.SetSkip(rid, on)
     ns.Toast(text)
+    refreshSkip()
 end
 local function skipCard(parent)
     local card = S.Card(parent, L.SIDE_SKIP)
@@ -257,8 +301,9 @@ function ns.SkipRows()
     if type(text) ~= "string" then text = "" end
     text = text:match("^%s*(.-)%s*$")
     local rows, all
-    if text ~= "" then rows, all = ns.FindRecipes(st, text, SKIP_ROWS)
-    else rows = ns.Skipped(st); all = #rows end
+    local set = ns.SkipSet()
+    if text ~= "" then rows, all = ns.FindRecipes(st, text, SKIP_ROWS, set)
+    else rows = ns.Skipped(st, set); all = #rows end
     local note
     if all == 0 then note = text ~= "" and L.SKIP_NONE or L.SKIP_EMPTY
     elseif all > SKIP_ROWS then
@@ -319,7 +364,7 @@ local function buildSettings(box)
 
     add(1, rowsCard(cols[1], L.SIDE_TARGET, { sw("level"), stepRow(cols[1], "target", 5, 1, 300),
         stepRow(cols[1], "maxCrafts", 5, 5, 500),
-        stepRow(cols[1], "budget", 1, 1, #BUDGETS, function(i) return BUDGETS[i] == 0 and L.NO_LIMIT or ns.Money(BUDGETS[i]) end) }))
+        stepRow(cols[1], "budget", 1, 1, #BUDGETS, function(i) return ns.Money(BUDGETS[i]) end) }))
     add(1, skipCard(cols[1]))
     add(1, rowsCard(cols[1], L.SIDE_BUYING, { stepRow(cols[1], "guard", 5, 0, 100, function(v) return v .. "%" end), sw("side"), sw("ahead"), sw("autoPin") }))
     add(1, rowsCard(cols[1], L.SIDE_LEARN, { sw("buyRecipes"), sw("trainer") }))
@@ -329,7 +374,11 @@ local function buildSettings(box)
     add(2, rowsCard(cols[2], L.SIDE_SELL, { sw("sellAH"), sw("neutral"), sw("freshOnly"),
         stepRow(cols[2], "chance", 5, 30, 100, function(v) return v .. "%" end),
         stepRow(cols[2], "maxSell", 1, 1, 40, function(v) return L.UNITS:format(v) end),
-        stepRow(cols[2], "minGain", 1, 1, #GAINS, function(i) return GAINS[i] == 0 and L.GAIN_ANY or ns.Money(GAINS[i]) end) }))
+        stepRow(cols[2], "minGain", 1, 1, #GAINS, function(i) return ns.Money(GAINS[i]) end) }))
+    -- disenchanting what is made: one switch, with what it needs in a line under it
+    add(2, rowsCard(cols[2], L.SIDE_DE, { sw("disenchant") }))
+    -- the craft bar on the screen while a batch of crafts runs
+    add(2, rowsCard(cols[2], L.SIDE_BAR, { sw("bar"), sw("barHide"), sw("barOne") }))
 
     -- the run log: what the plan promised against what the run really did
     local log = S.Card(cols[1], L.SIDE_LOG)
@@ -357,34 +406,41 @@ local function buildSettings(box)
 end
 
 -- The settings that need auction prices.
-local AH_SWITCH = { buyAH = true, sellAH = true, neutral = true, freshOnly = true }
+local AH_SWITCH = { buyAH = true, sellAH = true, neutral = true, freshOnly = true, disenchant = true }
 local AH_STEP = { maxBuy = true, chance = true, maxSell = true, minGain = true }
 
 local function refreshSettings()
     local P = ns.Prefs(ns.SavedPrefs())
     local priced = ns.HasPrices()
+    -- disenchanting needs Enchanting on this character; the choice is kept for when it has it
+    local function idle(k) return (AH_SWITCH[k] and not priced) or (k == "disenchant" and not ns.Enchanter()) end
     for k, c in pairs(ui.checks) do
         -- without a price addon the auction switches can do nothing: off and grey
-        local ah = AH_SWITCH[k] and not priced
-        c:SetChecked(not ah and P[k] and true or false)
+        local ah = idle(k)
+        local on = P[k]
+        if ns.BAR_KEYS[k] then on = ns.BarPref(k) end
+        c:SetChecked(not ah and on and true or false)
         c:SetEnabled(not ah)
     end
-    for _, st in ipairs({ ui.target, ui.steppers.target, ui.steppers.maxCrafts, ui.steppers.budget }) do
-        st.minus:SetEnabled(P.level and true or false)
-        st.plus:SetEnabled(P.level and true or false)
+    -- a stepper is grey when its setting can do nothing now: the levelling ones without levelling,
+    -- the auction ones without prices, the ones the simulation does not read
+    local LEVEL = { target = true, maxCrafts = true, budget = true }
+    local function locked(k)
+        return (LEVEL[k] and not P.level) or (AH_STEP[k] and not priced) or (ns.sim ~= nil and ns.SIM_IGNORED[k]) or false
     end
-    for _, s in pairs(ui.steppers) do s:Refresh() end
+    ui.target:SetLocked(not P.level)
+    for k, s in pairs(ui.steppers) do s:SetLocked(locked(k)) end
     for k in pairs(AH_STEP) do
         local st = ui.steppers[k]
-        if st then st.minus:SetEnabled(priced); st.plus:SetEnabled(priced); st:SetAlpha(priced and 1 or 0.4) end
+        if st then st:SetAlpha(priced and 1 or 0.4) end
     end
     -- the settings the simulation does not read: dim and locked while it runs
     for k, row in pairs(ui.rows or {}) do
         local off = ns.sim ~= nil and ns.SIM_IGNORED[k] or false
+        -- the bar's own settings wait for the bar
+        if (k == "barHide" or k == "barOne") and not ns.BarPref("bar") then off = true end
         row:SetAlpha(off and 0.4 or 1)
-        if ui.checks[k] then ui.checks[k]:SetEnabled(not off and not (AH_SWITCH[k] and not priced)) end
-        local st = ui.steppers[k]
-        if st and off then st.minus:SetEnabled(false); st.plus:SetEnabled(false) end
+        if ui.checks[k] then ui.checks[k]:SetEnabled(not off and not idle(k)) end
     end
     ui.target:Refresh()
     refreshSkip()
@@ -422,14 +478,15 @@ local WHY_ICON = {
     CD = "Interface\\Icons\\Spell_Nature_TimeStop", FROM_bags = "Interface\\Icons\\INV_Misc_Bag_08",
     FROM_bank = ns.STOP_ICONS.bank, FROM_mail = ns.STOP_ICONS.mail, FROM_alts = "Interface\\Icons\\INV_Misc_GroupNeedMore",
     FROM_gather = ns.STOP_ICONS.gather, FROM_own = "Interface\\Icons\\INV_Misc_Bag_08", FROM_vendor = ns.STOP_ICONS.vendor,
-    FROM_ah = ns.STOP_ICONS.ah, SELL_AH = ns.STOP_ICONS.ah, SELL_VENDOR = ns.STOP_ICONS.sell,
+    FROM_ah = ns.STOP_ICONS.ah, SELL_AH = ns.STOP_ICONS.ah, SELL_VENDOR = ns.STOP_ICONS.sell, SELL_DE = DE_ICON,
     COST = "Interface\\Icons\\INV_Misc_Coin_01", EARN = "Interface\\Icons\\INV_Misc_Coin_01", GAIN = "Interface\\Icons\\INV_Misc_Coin_01",
     CHEAPEST = "Interface\\Icons\\INV_Misc_Coin_03", BEST_RUN = "Interface\\Icons\\INV_Misc_Coin_03",
     FAST = "Interface\\Icons\\INV_Misc_PocketWatch_01", RECIPE_trainer = ns.STOP_ICONS.trainer,
     RECIPE_vendor = "Interface\\Icons\\INV_Scroll_03", RECIPE_ah = "Interface\\Icons\\INV_Scroll_03",
+    TOOL_get = "Interface\\Icons\\INV_Staff_Goldfeathered_01", TOOL_have = "Interface\\Icons\\INV_Staff_Goldfeathered_01",
 }
 -- the reasons that are good news get a green key number; the rest stay plain
-local WHY_GOOD = { EARN = true, GAIN = true, SELL_AH = true, SELL_VENDOR = true, CHEAPEST = true, BEST_RUN = true,
+local WHY_GOOD = { EARN = true, GAIN = true, SELL_AH = true, SELL_VENDOR = true, SELL_DE = true, CHEAPEST = true, BEST_RUN = true,
                    FROM_bags = true, FROM_bank = true, FROM_mail = true, FROM_alts = true, FROM_gather = true, FROM_own = true }
 
 -- Item names of a reason, in their quality colour: at most three, then "+n".
@@ -456,7 +513,7 @@ function ns.WhyText(x)
     local function num(v) return good and (color(GOOD) .. v .. "|r") or S.Emph(v) end
     local t
     if key == "CHANCE" then t = L.WHY_CHANCE:format(x[2], num(("%.1f"):format(x[3])))
-    elseif key:sub(1, 5) == "FROM_" then t = L["WHY_" .. key]:format(whyItems(x[2]))
+    elseif key:sub(1, 5) == "FROM_" or key:sub(1, 5) == "TOOL_" then t = L["WHY_" .. key]:format(whyItems(x[2]))
     elseif key == "FAST" then t = L.WHY_FAST:format(recipeName(x[2]), S.MoneyText(math.floor(x[3] + 0.5)))
     elseif type(x[2]) == "number" then t = L["WHY_" .. key]:format(S.MoneyText(math.floor(x[2] + 0.5)))
     else t = L["WHY_" .. key] end
@@ -507,6 +564,7 @@ local function stopIcon(n)
         if r and r.out then return ns.ItemIcon(r.out) end
     end
     if n.kind == "craft" and ns.view.state.icon then return ns.view.state.icon end
+    if n.title == "STOP_DE" then return DE_ICON end
     return ns.STOP_ICONS[n.kind]
 end
 
@@ -528,7 +586,7 @@ end
 -- What a stop is for, as "label: number", so no language needs plural forms.
 local SUB = { STOP_BANK = "SUB_TAKE", STOP_MAIL = "SUB_TAKE", STOP_AH_BUY = "SUB_BUY", STOP_VENDOR_BUY = "SUB_BUY",
               STOP_PREP = "SUB_MAKE", STOP_TRAINER = "SUB_LEARN", STOP_RANK = "SUB_LEARN", STOP_AH_SELL = "SUB_LIST",
-              STOP_VENDOR_SELL = "SUB_SELL", STOP_GATHER = "SUB_GATHER" }
+              STOP_VENDOR_SELL = "SUB_SELL", STOP_GATHER = "SUB_GATHER", STOP_DE = "SUB_DE" }
 local function stopSub(n)
     if n.segs then return runName(n) .. " x" .. n.crafts end
     return L[SUB[n.title] or "SUB_BUY"]:format(#(n.lines or {}))
@@ -703,7 +761,8 @@ end
 -- ---------- the chosen stop ----------
 
 local SRC = { bank = "SRC_bank", ah = "SRC_ah", vendor = "SRC_vendor", trainer = "SRC_trainer", prep = "SRC_prep",
-              sellah = "SRC_sellah", sellv = "SRC_sellv", mail = "SRC_mail", alts = "SRC_alts", gather = "SRC_gather" }
+              sellah = "SRC_sellah", sellv = "SRC_sellv", mail = "SRC_mail", alts = "SRC_alts", gather = "SRC_gather",
+              de = "SRC_de" }
 
 -- The pin of a stop: who sells or teaches the first line that is still open, when the data
 -- knows where that is.
@@ -720,6 +779,13 @@ end
 function ns.ShowOnMap(spot)
     local text = (ns.SetPin(spot, true) and L.PIN_SET or L.PIN_FAIL):format(spot.label)
     ns.Print(text); ns.Toast(text)
+end
+
+-- The craft stop makes this recipe (a stretch of the skill, or an intermediate).
+function ns.StopMakes(n, rid)
+    for _, sg in ipairs(n and n.segs or {}) do if sg.rid == rid then return true end end
+    for _, l in ipairs(n and n.lines or {}) do if l.recipe == rid then return true end end
+    return false
 end
 
 -- What the stop's buttons do now. Returns { primary = { text, run, warn = true }, second =
@@ -739,7 +805,8 @@ function ns.StopAction(i, aside)
     end
     local prog = ns.RunProgress()
     local p = prog[i]
-    local now = (v.leg or 1) == 1 -- a later run of the way is only a plan
+    -- the run the skill is in: the first one, or a later one the skill has reached since the plan
+    local now = ns.LegNow(v)
     local done = p and p.done or false
     local a = { tools = {} }
     local onward = (not aside and v.route[i + 1]) and { L.NEXT_STOP, function() ns.Select(i + 1) end } or nil
@@ -770,10 +837,13 @@ function ns.StopAction(i, aside)
                 a.primary, a.second = { L.BUY_DONE }, onward
                 a.hint = b.byHand > 0 and L.HINT_HAND:format(b.byHand) or L.HINT_BOUGHT
                 a.bad = b.byHand > 0
-                if b.bought > 0 then a.counter = { text = L.BOUGHT_OF:format(b.bought, all), at = 2 * all + 1, of = 2 * all,
-                                                   right = L.PAID:format(S.MoneyText(b.spent)) } end
+                if b.bought > 0 then
+                    local _, of = ns.BuyClicks(b.queue, #b.queue + 1, false)
+                    a.counter = { text = L.BOUGHT_OF:format(b.bought, all), at = of + 1, of = of,
+                                  right = L.PAID:format(S.MoneyText(b.spent)) }
+                end
             else
-                local at, of = ns.BuyClicks(all, b.i, b.phase == "ready" or b.phase == "buying")
+                local at, of = ns.BuyClicks(b.queue, b.i, b.phase == "ready" or b.phase == "buying")
                 a.counter = { text = L.CLICK_OF:format(at, of), at = at, of = of, right = L.ITEM_OF:format(b.i, all) }
                 a.second = { L.BUY_SKIP, ns.BuySkip }
                 if b.phase == "quote" then
@@ -862,17 +932,25 @@ function ns.StopAction(i, aside)
             end
         end
         a.hint = done and L.HINT_MADE or (closed and L.HINT_CRAFT_OPEN or L.HINT_CRAFT)
+        -- the batch the Make button started: a bar of the crafts made, the cast that runs moving in it
+        local b = not done and ns.Batch()
+        if b and ns.StopMakes(n, b.rid) then
+            a.counter = { text = L.CRAFTED_OF:format(b.made, b.of), at = b.made, of = b.of, bar = true, cast = b.cast }
+            a.primary, a.hint = { L.CRAFT_BUSY }, L.HINT_CRAFTING
+        end
     elseif n.kind == "trainer" then
         local spot = stopPin(n, p)
         if spot then a.tools[#a.tools + 1] = { L.SHOW_ON_MAP, function() ns.ShowOnMap(spot) end, pin = spot } end
         a.hint = L.HINT_TRAINER
     elseif n.kind == "gather" then
         a.hint = L.HINT_GATHER
+    elseif n.title == "STOP_DE" then
+        a.hint = L.HINT_DE
     else
         a.hint = L.HINT_SELL
     end
-    -- any stop of the run now can be ticked off by hand (made or bought elsewhere), and back
-    if now and #a.tools < 2 then
+    -- any stop can be ticked off by hand (made or bought elsewhere), and back
+    if #a.tools < 2 then
         if p and p.marked then
             a.tools[#a.tools + 1] = { L.MARK_UNDO, function() ns.MarkDone(i, false) end, mark = false }
             a.hint, a.bad = L.HINT_MARKED, false
@@ -1120,6 +1198,11 @@ local function makePanel(card, width)
     p.pipBox:SetSize(10, 6)
     p.pipBox:SetPoint("LEFT", p.counter, "RIGHT", 10, 0)
     p.count2:SetPoint("LEFT", p.pipBox, "RIGHT", 10, 0)
+    -- the bar of a batch of crafts: the crafts made, and the cast that runs growing in it
+    p.bar = S.Progress(card, 6)
+    p.bar:SetWidth(150)
+    p.bar:SetPoint("LEFT", p.counter, "RIGHT", 10, 0)
+    p.bar:Hide()
     for k = 1, 2 do
         local b = S.Ghost(S.FitButton(card, " ", 28, 60))
         b:SetScript("OnClick", function(self) flash = nil; if self.run then self.run() end end)
@@ -1154,7 +1237,7 @@ local function makePanel(card, width)
         local n = ns.view.route and ns.view.route[i]
         self.none:SetShown(not n)
         for _, x in ipairs(self.parts) do x:SetShown(n ~= nil) end
-        if not n then return end
+        if not n then self.bar:Hide(); self.bar:SetScript("OnUpdate", nil); return end
         local a = ns.StopAction(i, aside)
         self.action = a
         self.icon:SetIcon(stopIcon(n))
@@ -1166,7 +1249,25 @@ local function makePanel(card, width)
         local c = a.counter
         self.counter:SetText(c and c.text or "")
         self.count2:SetText(c and c.right or "")
-        local of = c and c.of or 0
+        local of = (c and not c.bar) and c.of or 0
+        self.bar:SetShown(c and c.bar or false)
+        self.bar:SetScript("OnUpdate", nil)
+        if c and c.bar then
+            local whole = c.of > 0 and c.at / c.of or 0
+            self.bar:Set(whole)
+            -- the cast that runs moves the fill toward the next craft (still with Reduce motion: a step per craft)
+            local cast = c.cast
+            if cast and not S.Calm() and GetTime then
+                local bar, step = self.bar, 1 / c.of
+                bar:SetScript("OnUpdate", function()
+                    local share = (GetTime() * 1000 - cast.from) / (cast.to - cast.from)
+                    share = math.max(0, math.min(1, share))
+                    local w = (tonumber(bar:GetWidth()) or 0) - 2
+                    bar.fill:SetWidth(math.max(2, w * math.min(1, whole + step * share)))
+                    bar.fill:SetShown(true)
+                end)
+            end
+        end
         local pw = of > 0 and math.max(4, math.min(22, math.floor((150 - (of - 1) * 4) / of))) or 0
         if of > 24 then of = 0 end
         for k = 1, math.max(of, #self.pips) do
@@ -1188,6 +1289,7 @@ local function makePanel(card, width)
             end
         end
         self.pipBox:SetWidth(math.max(1, of * (pw + 4) - 4))
+        if c and c.bar then self.pipBox:SetWidth(self.bar:GetWidth()) end
         -- the buttons: the main one takes the width the second leaves
         setButton(self.act1, a.primary)
         setButton(self.act2, a.second)
@@ -1278,6 +1380,12 @@ local function recipeTip(r)
         local it = st.items[id] or {}
         local each = ns.UnitCost(st, P, stock, known, id)
         tip[#tip + 1] = { (it.name or tostring(id)) .. " x" .. r.r[id], each < math.huge and ns.Money(each * r.r[id]) or L.NO_PRICE }
+    end
+    -- the tools it needs in the bags, and whether they are there
+    for _, id in ipairs(r.tools or {}) do
+        local it = st.items[id] or {}
+        local have = (it.bags or 0) > 0
+        tip[#tip + 1] = { L.TIP_TOOL:format(it.name or tostring(id)), have and L.TOOL_HAVE or L.TOOL_MISSING }
     end
     if r.src and r.src.text then tip[#tip + 1] = { (r.src.text:gsub("|n", "\n")), nil, nil, nil, true } end
     return tip
@@ -2018,7 +2126,7 @@ local function refreshRoute()
     end
     if selected > #v.route then selected = 1 end
     local prog = ns.RunProgress()
-    drawStops(prog, ((v.leg or 1) == 1 or ns.SimShopOn(v)) and ns.Here(v.route, prog, ns.Place()) or nil)
+    drawStops(prog, (ns.LegNow(v) or ns.SimShopOn(v)) and ns.Here(v.route, prog, ns.Place()) or nil)
     if unknown then ui.unknown:SetText(L.LEG_UNKNOWN:format(leg.from, leg.to)) end
     ui.panel:Set(selected)
     if not v.route[selected] and not unknown then ui.unknown:SetText(plan.earn and L.WARN_EARN or "") end
@@ -2298,6 +2406,11 @@ end
 -- or the vendor gets the small window beside it.
 function ns.Arrive(place)
     local v = ns.view
+    -- the first run buys ahead only at the place the player stands at (ns.LegRoute)
+    if v.route and v.plan and (v.leg or 1) == 1 and not ns.sim and v.legs and #v.legs > 1
+        and ns.Prefs(ns.SavedPrefs()).ahead then
+        v.route = ns.LegRoute(v)
+    end
     if place and v.route and (v.leg or 1) == 1 and not ns.sim then
         local here = ns.Here(v.route, ns.RunProgress(), place)
         if here then selected, flash = here, nil end
@@ -2397,6 +2510,13 @@ function ns.Rebuild(flash, why)
         -- nothing new: the last result stays
     elseif why == "event" then
         if v.plan then v.stale = v.stale or true end
+        -- a pinned route never goes stale on its own: calculate it again once a recipe it still
+        -- crafts turned grey in the game, so it never levels on a grey recipe
+        local pin = v.plan and not runner and not ns.sim and v.pin
+        if pin and ns.PinGreyed(pin, ns.char and ns.char.profs and ns.char.profs[pin.prof]) then
+            ns.Calculate(false)
+            return
+        end
     elseif why == "pick" or why == "target" then
         -- another profession or target: nothing is calculated until the player asks
         if runner then runner:Cancel(); runner = nil; driver:Hide() end

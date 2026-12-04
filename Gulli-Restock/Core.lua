@@ -6,19 +6,81 @@
 local ADDON, ns = ...
 local L = ns.L
 
--- Class reagents: item, amount to keep, level the spell that needs it comes at.
--- A later entry with the same group replaces an earlier one once the level is reached.
+-- Class reagents: the spell families of each class, their ranks as { spell, item, level }, and
+-- how many of each item to keep. The highest rank of a family the character knows says which item
+-- it needs (Prayer of Fortitude takes a Holy Candle at rank 1 and a Sacred Candle at rank 2, which
+-- Prayer of Shadow Protection takes from its first rank). The level is only for a client that
+-- cannot tell which spells are known. The hub's Ready card keeps the same ranks.
 ns.PRESETS = {
-    MAGE = { { 17031, 10, 20 }, { 17032, 10, 40 }, { 17020, 20, 56 } },
-    PRIEST = { { 17028, 20, 48, "candle" }, { 17029, 20, 56, "candle" } },
-    PALADIN = { { 17033, 5, 30 }, { 21177, 40, 52 } },
-    DRUID = { { 17034, 5, 20, "seed" }, { 17035, 5, 30, "seed" }, { 17036, 5, 40, "seed" },
-              { 17037, 5, 50, "seed" }, { 17038, 5, 60, "seed" },
-              { 17021, 20, 50, "gift" }, { 17026, 20, 60, "gift" } },
-    SHAMAN = { { 17030, 5, 30 } },
-    WARLOCK = { { 5565, 5, 50 }, { 16583, 2, 60 } },
-    ROGUE = { { 5140, 10, 22 } },
+    MAGE = {
+        { { 3561, 17031, 20 }, { 3562, 17031, 20 }, { 3563, 17031, 20 }, { 3565, 17031, 20 },  -- Teleports
+          { 3566, 17031, 20 }, { 3567, 17031, 20 } },
+        { { 10059, 17032, 40 }, { 11416, 17032, 40 }, { 11417, 17032, 40 }, { 11418, 17032, 40 },  -- Portals
+          { 11419, 17032, 40 }, { 11420, 17032, 40 } },
+        { { 23028, 17020, 56 } } },                                 -- Arcane Brilliance
+    PRIEST = {
+        { { 21562, 17028, 48 }, { 21564, 17029, 60 } },  -- Prayer of Fortitude: Holy, then Sacred Candle
+        { { 27683, 17029, 56 } },                        -- Prayer of Shadow Protection
+        { { 27681, 17029, 60 } } },                      -- Prayer of Spirit
+    PALADIN = {
+        { { 19752, 17033, 30 } },                        -- Divine Intervention
+        { { 25782, 21177, 52 }, { 25894, 21177, 54 }, { 25898, 21177, 60 }, { 25895, 21177, 60 },  -- Greater
+          { 25890, 21177, 60 }, { 25899, 21177, 60 }, { 25916, 21177, 60 }, { 25918, 21177, 60 } } },
+    DRUID = {
+        { { 20484, 17034, 20 }, { 20739, 17035, 30 }, { 20742, 17036, 40 },  -- Rebirth: a seed per rank
+          { 20747, 17037, 50 }, { 20748, 17038, 60 } },
+        { { 21849, 17021, 50 }, { 21850, 17026, 60 } } },                    -- Gift of the Wild
+    SHAMAN = { { { 20608, 17030, 30 } } },                                   -- Reincarnation
+    WARLOCK = { { { 1122, 5565, 50 } }, { { 18540, 16583, 60 } } },          -- Inferno, Ritual of Doom
+    ROGUE = { { { 1856, 5140, 22 }, { 1857, 5140, 42 } } },                  -- Vanish
 }
+ns.PRESET_AMOUNT = {
+    [17031] = 10, [17032] = 10, [17020] = 20, [17028] = 20, [17029] = 20, [17033] = 5, [21177] = 40,
+    [17034] = 5, [17035] = 5, [17036] = 5, [17037] = 5, [17038] = 5, [17021] = 20, [17026] = 20,
+    [17030] = 5, [5565] = 5, [16583] = 2, [5140] = 10,
+}
+
+-- Whether the character knows a spell: true, false, or nil when the client cannot tell.
+local function knows(id)
+    if C_SpellBook and C_SpellBook.IsSpellKnown then return C_SpellBook.IsSpellKnown(id) and true or false end
+    if IsPlayerSpell then return IsPlayerSpell(id) and true or false end
+    if IsSpellKnown then return IsSpellKnown(id) and true or false end
+end
+
+-- The reagent items a class needs now, in the order of its families, each once.
+function ns.ClassReagents(class, level)
+    local out, seen = {}, {}
+    for _, family in ipairs(ns.PRESETS[class or ""] or {}) do
+        local item
+        for _, r in ipairs(family) do
+            local k = knows(r[1])
+            if k == nil then k = (level or 1) >= r[3] end
+            if k then item = r[2] end
+        end
+        if item and not seen[item] then seen[item] = true; out[#out + 1] = item end
+    end
+    return out
+end
+
+-- Legacy's Reagent Economy (a node each character takes on its own): class spells need no reagent
+-- a vendor sells. The game gives no way to read it yet, so the player says so (`reagentEconomy`
+-- in the character's save, shared with the hub's Ready card). Flash Powder stays: Vanish still
+-- uses it with the node (a WoW Forever bug of 2026-11).
+ns.ECONOMY_KEEPS = { [5140] = true }
+ns.VENDOR_REAGENTS = {}
+for id in pairs(ns.PRESET_AMOUNT) do
+    if not ns.ECONOMY_KEEPS[id] then ns.VENDOR_REAGENTS[id] = true end
+end
+function ns.ReagentEconomy() return ns.char ~= nil and ns.char.reagentEconomy == true end
+function ns.SetReagentEconomy(on, quiet)
+    ns.char.reagentEconomy = on and true or nil
+    if not quiet and GulliToolkit and GulliToolkit.SetReagentEconomy then GulliToolkit.SetReagentEconomy(on, true) end
+    if ns.Refresh then ns.Refresh() end
+end
+-- An entry the character does not need while Reagent Economy is taken.
+function ns.NotNeeded(key)
+    return ns.ReagentEconomy() and ns.VENDOR_REAGENTS[key] == true
+end
 
 -- "Best for my level" entries: vendor items by the level they need. The entry counts and buys
 -- only the newest tier for the character's level (with `lower`, also the tier before it), so a
@@ -71,7 +133,7 @@ local function merchantItem(i)
     return id, price or 0, stack or 1, available or -1, extended
 end
 local function maxStack(i) return GetMerchantItemMaxStack and GetMerchantItemMaxStack(i) or 20 end
-local function money() return GetMoney and GetMoney() or 0 end
+local money = ns.Game.PlayerMoney
 local function numSlots(bag) return (C.GetContainerNumSlots or GetContainerNumSlots)(bag) or 0 end
 local function freeSlots(bag)
     local free, family = (C.GetContainerNumFreeSlots or GetContainerNumFreeSlots)(bag)
@@ -173,7 +235,7 @@ function ns.List()
     for id, want in pairs(ns.char.list) do
         local have = ns.Have(id)
         out[#out + 1] = { id = id, want = want, have = have, bank = ns.Have(id, true) - have, best = isBest(id) and true or false,
-                          hours = ns.Lasts(id) }
+                          hours = ns.Lasts(id), free = ns.NotNeeded(id) or nil }
     end
     table.sort(out, function(a, b) return ns.EntryName(a.id) < ns.EntryName(b.id) end)
     return out
@@ -202,21 +264,15 @@ function ns.AddFromText(text, amount)
     return key
 end
 
--- Adds the reagents of the player's class for its level. Returns how many were added.
+-- Adds the reagents of the player's class for the spells it knows. Returns how many were added.
 function ns.AddPreset()
     local _, class = UnitClass("player")
-    local level = UnitLevel("player")
-    local best = {}
     local added = 0
-    for _, p in ipairs(ns.PRESETS[class] or {}) do
-        if level >= p[3] then
-            if p[4] then best[p[4]] = p else
-                if not ns.char.list[p[1]] then ns.char.list[p[1]] = p[2]; added = added + 1 end
-            end
+    for _, id in ipairs(ns.ClassReagents(class, UnitLevel("player"))) do
+        if not ns.NotNeeded(id) and not ns.char.list[id] then
+            ns.char.list[id] = ns.PRESET_AMOUNT[id] or 5
+            added = added + 1
         end
-    end
-    for _, p in pairs(best) do
-        if not ns.char.list[p[1]] then ns.char.list[p[1]] = p[2]; added = added + 1 end
     end
     if ns.Refresh then ns.Refresh() end
     return added
@@ -318,7 +374,7 @@ function ns.Plan()
         local kind = isBest(key)
         local id = kind and ns.BestItem(kind, offer) or key
         local v = id and index[id] and list[index[id]]
-        if v then
+        if v and not ns.NotNeeded(key) then
             local need = want - ns.Have(key)
             if need > 0 then
                 local purchases = math.ceil(need / v.stack)
@@ -437,7 +493,7 @@ function ns.BankPlan()
         local ids = {}
         local kind = isBest(key)
         if kind then ids = ns.BestIds(kind) else ids[key] = true end
-        local take = math.max(0, math.min(want - have, bank))
+        local take = ns.NotNeeded(key) and 0 or math.max(0, math.min(want - have, bank))
         local put = ns.db.deposit and math.max(0, have - want) or 0
         if take > 0 or put > 0 then sum[#sum + 1] = { key = key, take = take, put = put } end
         local function collect(bags, left, dir)
@@ -557,7 +613,9 @@ function ns.CheckLow()
     for id, want in pairs(ns.char.list) do
         local have = ns.Have(id)
         local hours = ns.db.forecast and ns.Lasts(id)
-        if have <= math.floor(want * LOW_SHARE) or (hours and hours < EARLY_HOURS) then
+        if ns.NotNeeded(id) then
+            ns.char.warned[id] = nil
+        elseif have <= math.floor(want * LOW_SHARE) or (hours and hours < EARLY_HOURS) then
             if not ns.char.warned[id] then
                 ns.char.warned[id] = true
                 low[#low + 1] = ns.EntryName(id) .. " (" .. have .. ")"
@@ -578,12 +636,22 @@ end
 function ns.Missing()
     local out = {}
     for _, e in ipairs(ns.List()) do
-        if e.have < e.want then out[#out + 1] = { name = ns.EntryName(e.id), have = e.have, want = e.want } end
+        if e.have < e.want and not e.free then out[#out + 1] = { name = ns.EntryName(e.id), have = e.have, want = e.want } end
     end
     return out
 end
 GulliRestock = GulliRestock or {}
 GulliRestock.Missing = function() return ns.char and ns.Missing() or {} end
+-- the item ids of this character's list (a copy): BagSpace's bank helper keeps them in the bags
+GulliRestock.ListIds = function()
+    local out = {}
+    for key in pairs(ns.char and type(ns.char.list) == "table" and ns.char.list or {}) do
+        if type(key) == "number" then out[key] = true end
+    end
+    return out
+end
+GulliRestock.ReagentEconomy = function() return ns.ReagentEconomy() end
+GulliRestock.SetReagentEconomy = function(on, quiet) if ns.char then ns.SetReagentEconomy(on, quiet) end end
 
 -- Events -------------------------------------------------------------------------------------
 
@@ -604,13 +672,14 @@ end
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 f:SetScript("OnEvent", function(self, event, a1)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliRestockDB = GulliRestockDB or {}
+        if type(GulliRestockDB) ~= "table" then GulliRestockDB = {} end
         ns.db = GulliRestockDB
-        for k, v in pairs(ns.DEFAULTS) do if ns.db[k] == nil then ns.db[k] = v end end
-        GulliRestockCharDB = GulliRestockCharDB or {}
+        ns.Skin.Fill(ns.db, ns.DEFAULTS)
+        if type(GulliRestockCharDB) ~= "table" then GulliRestockCharDB = {} end
         ns.char = GulliRestockCharDB
         -- Lists come in sets; an older save's one list becomes the first set.
         if not ns.char.sets then
@@ -619,8 +688,8 @@ f:SetScript("OnEvent", function(self, event, a1)
         end
         if not ns.char.sets[ns.char.set or ""] then ns.char.set = ns.SetNames()[1] end
         ns.char.list = ns.char.sets[ns.char.set]
-        ns.char.warned = ns.char.warned or {}
-        ns.char.use = ns.char.use or {}
+        if type(ns.char.warned) ~= "table" then ns.char.warned = {} end
+        if type(ns.char.use) ~= "table" then ns.char.use = {} end
         ns.char.played = ns.char.played or 0
         self:RegisterEvent("MERCHANT_SHOW")
         self:RegisterEvent("BANKFRAME_OPENED")
@@ -632,7 +701,8 @@ f:SetScript("OnEvent", function(self, event, a1)
             S.ClosesWith("bank", ns.BankClosed)
             S.ClosesWith("mail", function() ns.atMail = false end)
         end
-        self:RegisterEvent("BAG_UPDATE_DELAYED")
+        -- bag changes come through the skin, after its one reading of the bags
+        if S and S.OnBags then S.OnBags("Restock", function() if not ns.paused then ns.OnBags() end end) end
         self:RegisterEvent("PLAYER_LOGOUT")
         if MerchantItemButton_OnModifiedClick then
             hooksecurefunc("MerchantItemButton_OnModifiedClick", function(btn)
@@ -666,17 +736,20 @@ f:SetScript("OnEvent", function(self, event, a1)
         ns.atMail = true
     elseif event == "PLAYER_LOGOUT" then
         ns.char.played = ns.Played()
-    elseif event == "BAG_UPDATE_DELAYED" then
-        ns.TrackUse()
-        if pending then return end
-        pending = true
-        C_Timer.After(1, function()
-            pending = false
-            ns.CheckLow()
-            if ns.Refresh then ns.Refresh() end
-        end)
     end
 end)
+
+-- The bags changed: the use is counted at once, the low stock and the window a second later.
+function ns.OnBags()
+    ns.TrackUse()
+    if pending then return end
+    pending = true
+    C_Timer.After(1, function()
+        pending = false
+        ns.CheckLow()
+        if ns.Refresh then ns.Refresh() end
+    end)
+end
 
 SLASH_GULLIRESTOCK1 = "/grs"
 SLASH_GULLIRESTOCK2 = "/gullirestock"
@@ -706,6 +779,7 @@ ns.OPT_ICON = {
     forecast = "Interface\\Icons\\INV_Misc_PocketWatch_01",
     reserve = "Interface\\Icons\\INV_Misc_Coin_02",
     lower = "Interface\\Icons\\INV_Drink_07",
+    economy = "Interface\\Icons\\INV_Misc_Dust_02",
 }
 
 local function option(key, label)
@@ -717,6 +791,8 @@ end
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliRestockDB", keys = ns.DEFAULTS } } end,
         pause = function(on)
             ns.paused = on
             if on then

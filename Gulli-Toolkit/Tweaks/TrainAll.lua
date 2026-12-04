@@ -5,15 +5,39 @@ local _, ns = ...
 
 local frame, button
 
--- The trainer's available skills that the money covers, cheapest first: { { index, cost } }.
+local KINDS = { available = true, unavailable = true, used = true }
+
+-- The service's state. The retail client gives (name, type, texture, ...), a classic one
+-- (name, subText, type, ...): the one that names a state wins.
+function ns.TrainKind(i)
+    local _, a, b = GetTrainerServiceInfo(i)
+    if KINDS[a] then return a end
+    if KINDS[b] then return b end
+end
+
+local function petTrainer()
+    local C = rawget(_G, "C_Trainer")
+    local E = rawget(_G, "Enum")
+    if not (C and C.GetTrainerType and E and E.TrainerType and E.TrainerType.Pet) then return false end
+    local ok, kind = pcall(C.GetTrainerType)
+    return ok and kind == E.TrainerType.Pet
+end
+
+-- The trainer's available skills and recipes that the money covers, cheapest first:
+-- { { index, cost } }, their total, and how many more are available that the money does not cover.
+-- A pet trainer costs training points, not money, and a new profession or its next rank
+-- (the game asks before it takes a profession slot) stays for the game's own Train button.
 function ns.TrainPlan(money)
     local list = {}
-    if not GetNumTrainerServices or not GetTrainerServiceInfo then return list, 0 end
+    if not GetNumTrainerServices or not GetTrainerServiceInfo or petTrainer() then return list, 0, 0 end
+    local step = GetTrainerServiceStepIndex and GetTrainerServiceStepIndex()
     for i = 1, GetNumTrainerServices() or 0 do
-        local _, _, kind = GetTrainerServiceInfo(i)
-        if kind == "available" then
-            local cost = GetTrainerServiceCost and GetTrainerServiceCost(i) or 0
-            list[#list + 1] = { index = i, cost = tonumber(cost) or 0 }
+        if ns.TrainKind(i) == "available" then
+            local cost, isProfession
+            if GetTrainerServiceCost then cost, isProfession = GetTrainerServiceCost(i) end
+            if not (isProfession and (step == nil or step == i)) then
+                list[#list + 1] = { index = i, cost = tonumber(cost) or 0 }
+            end
         end
     end
     table.sort(list, function(a, b)
@@ -24,18 +48,18 @@ function ns.TrainPlan(money)
     for _, s in ipairs(list) do
         if total + s.cost <= (money or 0) then out[#out + 1] = s; total = total + s.cost end
     end
-    return out, total
+    return out, total, #list - #out
 end
 
-local function money() return GetMoney and GetMoney() or 0 end
+local money = ns.Game.PlayerMoney
 
 local function refresh()
     if not button then return end
     local plan, total = ns.TrainPlan(money())
     local S = ns.Skin
-    button:SetText(#plan > 0 and ns.L.TW_TRAIN_BTN:format(S.MoneyIcons(total, true)) or ns.L.TW_TRAIN_NONE)
+    button:SetText(#plan > 0 and ns.L.TW_TRAIN_BTN:format(#plan, S.MoneyIcons(total, true)) or ns.L.TW_TRAIN_NONE)
     button:SetEnabled(#plan > 0)
-    button:SetWidth(math.max(150, math.ceil((button.text:GetStringWidth() or 0) + 24)))
+    button:SetWidth(math.max(140, math.ceil((button.text:GetStringWidth() or 0) + 28)))
 end
 
 -- Buys from the highest index down, so the indexes still to buy do not move.
@@ -58,23 +82,24 @@ local function build()
     if button or not f or not S then return end
     button = S.Button(f, 170, 28)
     S.Primary(button)
-    -- Beside the game's Train button, else over the window's bottom right corner.
-    local train = rawget(_G, "ClassTrainerTrainButton")
-    if train then
-        button:SetHeight(math.max(28, train:GetHeight() or 0))
-        button:SetPoint("RIGHT", train, "LEFT", -4, 0)
-    else
-        button:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", 0, 4)
-    end
+    -- Under the window's bottom right corner: the footer beside the game's Train button holds
+    -- the money and has no room left for a second button.
+    button:SetPoint("TOPRIGHT", f, "BOTTOMRIGHT", 0, -4)
     button:SetScript("OnClick", function()
         ns.TrainAll()
         if C_Timer and C_Timer.After then C_Timer.After(0.3, refresh) end
     end)
     button:HookScript("OnEnter", function(self)
-        local plan, total = ns.TrainPlan(money())
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText(ns.L.TW_TRAINALL)
-        GameTooltip:AddLine(ns.L.TW_TRAIN_TIP:format(#plan, S.MoneyText(total)), 1, 1, 1, true)
+        local plan, total, short = ns.TrainPlan(money())
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetText(ns.L.TW_TRAIN_HEAD)
+        GameTooltip:AddLine(ns.L.TW_TRAIN_HOW, 0.82, 0.78, 0.68, true)
+        if #plan > 0 then
+            GameTooltip:AddLine(ns.L.TW_TRAIN_TIP:format(#plan, S.MoneyText(total)), 1, 1, 1, true)
+        else
+            GameTooltip:AddLine(ns.L.TW_TRAIN_EMPTY, 1, 1, 1, true)
+        end
+        if short > 0 then GameTooltip:AddLine(ns.L.TW_TRAIN_SHORT:format(short), 1, 0.45, 0.4, true) end
         GameTooltip:Show()
     end)
     button:HookScript("OnLeave", function() GameTooltip:Hide() end)

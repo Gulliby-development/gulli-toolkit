@@ -93,6 +93,7 @@ local function reset()
     bag.Items = { b1, b2 }
     ContainerFrame1, ContainerFrameCombinedBags = bag, nil
     W.b1, W.b2 = b1, b2
+    assert(loadfile("Gulli-Toolkit/Game.lua"))("Gulli-Toolkit", ns)
     assert(loadfile("Gulli-Toolkit/Tweaks/QuestSparkle.lua"))("Gulli-Toolkit", ns)
     return ns.Sparkle
 end

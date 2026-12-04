@@ -96,6 +96,47 @@ test("no group spell without its reagent, below the threshold, or when not learn
     eq(ns.Plan()[1].spell, "Power Word: Fortitude", "not learned")
 end)
 
+test("a group buff another player gave counts, also when you cannot cast it", function()
+    -- Prayer of Fortitude rank 2 (from another priest) on everybody; you know only the single spell.
+    local units = party()
+    for _, x in pairs(units) do x.auras = { ["Prayer of Fortitude"] = 3000 } end
+    Fake { known = { [1243] = true, [14752] = true }, units = units, db = { groupMin = 3 } }
+    local ns = Load()
+    eq(show(ns.Plan()), "Divine Spirit@player,Divine Spirit@party2", "no Fortitude for anybody")
+    -- Gift of the Wild and Arcane Brilliance count the same way for a druid and a mage.
+    for _, x in pairs(units) do x.auras = { ["Gift of the Wild"] = 3000, ["Arcane Brilliance"] = 3000 } end
+    Fake { class = "DRUID", known = { [1126] = true }, units = units, db = { groupMin = 3 } }
+    eq(show(Load().Plan()), "", "druid")
+    Fake { class = "MAGE", known = { [1459] = true }, units = units, db = { groupMin = 3 } }
+    eq(show(Load().Plan()), "", "mage")
+end)
+
+test("a group buff hidden by the game is asked for by name too", function()
+    local units = party()
+    for _, x in pairs(units) do x.auras = { ["Prayer of Fortitude"] = 3000 }; x.hidden = true end
+    Fake { known = { [1243] = true }, units = units, byName = true, db = { groupMin = 3 } }
+    eq(show(Load().Plan()), "")
+end)
+
+test("a higher rank of the group spell is enough to cast it; one group cast, no single ones", function()
+    Fake { known = { [1243] = true, [21564] = true }, units = party(), db = { groupMin = 3 } }
+    local ns = Load()
+    local plan = ns.Plan()
+    eq(show(plan), "Prayer of Fortitude@player")
+    eq(plan[1].id, 21564)
+    eq(plan[1].covers, 4)
+end)
+
+test("group casts go before every single cast", function()
+    local units = party()
+    units.player.auras = { ["Power Word: Fortitude"] = 3000 }
+    Fake { known = PRIEST, units = units, db = { groupMin = 3 } }
+    local plan = Load().Plan()
+    eq(plan[1].spell, "Prayer of Fortitude")
+    eq(plan[1].covers, 3)
+    eq(show(plan), "Prayer of Fortitude@party1,Divine Spirit@player,Inner Fire@player,Divine Spirit@party2")
+end)
+
 test("dead and offline members are skipped, those out of range go to the second list", function()
     local units = party()
     units.party1.dead = true
@@ -810,7 +851,7 @@ local function click(main, down)
             return (UnitExists(unit) and not UnitIsDeadOrGhost(unit)) and "ok" or nil
         end,
     })
-    return f(main, "LeftButton", down or false)
+    return W.SecureRun(f, main, "LeftButton", down or false)
 end
 
 test("out of combat the button is aimed at the next buff and the key is bound", function()
@@ -965,16 +1006,39 @@ test("the settings window builds for every class and its buttons cycle", functio
     local ns = Load()
     Fire("PLAYER_LOGIN")
     ns.Toggle()
+    -- a setting with several values is a cell with a drop-down list
     local who
     for _, f in ipairs(W.frames) do
-        if rawget(f, "text") and f.text._text == "Group and target" then who = f end
+        if rawget(f, "value") and f.value._text == "Group and target" then who = f end
     end
-    assert(who, "no 'Who it buffs' button")
-    who.scripts.OnClick(who, "LeftButton")
+    assert(who, "no 'Who it buffs' cell")
+    local function pick(text)
+        who.scripts.OnClick(who, "LeftButton")
+        local menu = ns.Skin.pickMenu
+        eq(menu.shown, true, "the list opens")
+        for _, r in ipairs(menu.rows) do
+            if r.shown and r.text._text == text then r.scripts.OnClick(r, "LeftButton"); return end
+        end
+        error("no '" .. text .. "' in the list")
+    end
+    pick("Off")
     eq(ns.DB().who, "off")
-    who.scripts.OnClick(who, "RightButton")
-    eq(ns.DB().who, "target", "right-click goes back")
-    eq(who.text._text, "Group and target")
+    eq(who.value._text, "Off")
+    eq(ns.Skin.pickMenu.shown, false, "a pick closes the list")
+    pick("Group and target")
+    eq(ns.DB().who, "target")
+    -- an on/off setting is a cell with a small switch
+    local combat
+    for _, f in ipairs(W.frames) do
+        if rawget(f, "switch") and rawget(f, "opt") and f.opt.label == ns.L.COMBAT then combat = f end
+    end
+    assert(combat, "no 'in combat' cell")
+    local was = ns.DB().combat
+    combat.scripts.OnClick(combat, "LeftButton")
+    eq(ns.DB().combat, not was)
+    eq(combat.switch:GetChecked(), not was)
+    combat.switch.scripts.OnClick(combat.switch, "LeftButton")
+    eq(ns.DB().combat, was)
     eq(ns.DB().locked, nil, "no lock of its own")
     local unlocked = false
     GulliToolkit = { Unlock = function() unlocked = true end }
