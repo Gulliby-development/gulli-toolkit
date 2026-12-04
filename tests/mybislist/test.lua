@@ -950,10 +950,10 @@ end)
 
 -- Worn: head 103, ring 203, main 302, off 401 (inventory slots 1, 11, 16, 17).
 local STATS = {
-    [101] = { ITEM_MOD_STRENGTH_SHORT = 20, ITEM_MOD_HIT_RATING_SHORT = 1 },
+    [101] = { ITEM_MOD_STRENGTH_SHORT = 20, ITEM_MOD_HIT_RATING_SHORT = 10 },
     [103] = { ITEM_MOD_STRENGTH_SHORT = 10 },
     [201] = { ITEM_MOD_AGILITY_SHORT = 20 },
-    [202] = { ITEM_MOD_CRIT_RATING_SHORT = 1 },
+    [202] = { ITEM_MOD_CRIT_RATING_SHORT = 14 },
     [301] = { ITEM_MOD_STRENGTH_SHORT = 30 },
     [302] = { ITEM_MOD_STRENGTH_SHORT = 10 },
     [401] = { ITEM_MOD_STRENGTH_SHORT = 5 },
@@ -1019,8 +1019,8 @@ end)
 test("stats: WoW Forever's own keys, one hit and crit for all, school damage for the spec's school", function()
     -- a shadow priest swaps a +1% crit, 68 spell power blade for one with +88 Shadow damage
     Fake({ class = "PRIEST", worn = { [16] = 302 }, char = { shit = 1, scrit = 6, schools = { [6] = 268, [3] = 200 } },
-           stats = { [302] = { ITEM_MOD_SPELL_POWER_SHORT = 68, ITEM_MOD_CRIT_CHANCE_SHORT = 1 },
-                     [301] = { ITEM_MOD_SHADOW_DAMAGE_SHORT = 88, ITEM_MOD_HIT_CHANCE_SHORT = 1 } } })
+           stats = { [302] = { ITEM_MOD_SPELL_POWER_SHORT = 68, ITEM_MOD_CRIT_CHANCE_SHORT = 14 },
+                     [301] = { ITEM_MOD_SHADOW_DAMAGE_SHORT = 88, ITEM_MOD_HIT_CHANCE_SHORT = 10 } } })
     local ns = Load()
     eq(ns.StatOfKey("ITEM_MOD_SHADOW_DAMAGE_SHORT"), "school6", "shadow damage by its words")
     eq(ns.StatOfKey("ITEM_MOD_FIRE_RESISTANCE_SHORT"), nil, "a resistance is no damage")
@@ -1136,6 +1136,73 @@ test("stats: the bar beside the page tabs, only on the Gear page, with the cap i
     eq(bar.shown, 0, "nothing fits")
 end)
 
+
+test("stats: WoW Forever's ratings on gear are converted by the game, not read as percent", function()
+    -- the owner's report: +81% hit where gear gives 8.1%; a priest's robe of +1% crit is 14 rating
+    Fake({ class = "PRIEST", worn = { [16] = 302 }, char = { scrit = 5.4, sd = 200, heal = 500 },
+           stats = { [302] = { ITEM_MOD_SPELL_HEALING_DONE_SHORT = 127, ITEM_MOD_SPELL_DAMAGE_DONE_SHORT = 42 },
+                     [301] = { ITEM_MOD_SPELL_HEALING_DONE_SHORT = 135, ITEM_MOD_SPELL_DAMAGE_DONE_SHORT = 45,
+                               ITEM_MOD_CRIT_RATING_SHORT = 14 } } })
+    local ns = Load()
+    ns.Data.item[301], ns.Data.item[302] = { "mh", 3, 30, 30, 1, nil, "New" }, { "mh", 3, 30, 30, 1, nil, "Old" }
+    ns.Data.lists.PRIEST_HOLY.PRE = { main = { 301 } }
+    local sum = ns.StatSummary(ns.Resolve("site:PRIEST_HOLY:PRE"))
+    eq(statOf(sum, "crit").gain, 1, "14 crit rating is 1%")
+    eq(statOf(sum, "heal").gain, 8, "the main hand counts: 135 against 127")
+    eq(statOf(sum, "sd").gain, 3, "and its damage")
+    eq(ns.StatValue("melee", { hit = 81 }).hit, 8.1, "81 hit rating is 8.1%")
+    -- a client without the conversion and without a rating of its own reads the number as percent
+    GetCombatRatingBonusForCombatRatingValue = nil
+    eq(ns.StatValue("melee", { hit = 1 }).hit, 1, "classic rule")
+end)
+
+test("stats: an item the client loads later is counted once it is there, not kept as empty", function()
+    Fake({ worn = { [1] = 103 }, stats = STATS, notLoaded = { [101] = true }, char = { ap = 900 } })
+    local ns = Load()
+    fakeData(ns)
+    local first = ns.StatSummary(ns.Resolve(REF))
+    eq(first.wait, true, "waits")
+    eq(ns.itemStats[101], nil, "the empty answer is not kept")
+    W.notLoaded[101] = nil
+    local again = ns.StatSummary(ns.Resolve(REF))
+    eq(again.wait, false, "loaded")
+    eq(statOf(again, "hit").gain, 1, "its hit counts now")
+end)
+
+test("stats: tanks see their defense first, with the raid boss cap", function()
+    Fake({ worn = { [1] = 103 }, char = { hit = 2, crit = 5, ap = 900, def = 400, defMod = 20 },
+           stats = { [103] = { ITEM_MOD_DEFENSE_SKILL_RATING_SHORT = 5 },
+                     [101] = { ITEM_MOD_DEFENSE_SKILL_RATING_SHORT = 15, ITEM_MOD_HIT_RATING_SHORT = 10 } } })
+    local ns = Load()
+    for spec in pairs(ns.TANK) do assert(ns.Data.lists[spec], "a tank spec of the data: " .. spec) end
+    ns.Data.item[101], ns.Data.item[103] = { "head", 3, 30, 30, 1, nil, "New" }, { "head", 3, 30, 30, 1, nil, "Old" }
+    ns.Data.lists.WARRIOR_PROTECTION.PRE = { head = { 101 } }
+    local sum = ns.StatSummary(ns.Resolve("site:WARRIOR_PROTECTION:PRE"))
+    eq(keys(sum), "def,hit,crit,ap", "defense first")
+    eq(statOf(sum, "def").now, 420, "skill and what gear and talents add")
+    eq(statOf(sum, "def").gain, 10, "15 against 5")
+    eq(statOf(sum, "def").cap, 440, "uncrittable at 440")
+    eq(ns.StatOfKey("ITEM_MOD_DEFENSE_SKILL_SHORT"), "def", "defense by its words")
+    local lines = ns.StatTipLines(sum, statOf(sum, "def"))
+    local capped
+    for _, l in ipairs(lines) do if l[1] == ns.L.STATS_DEF_CAP:format("440") then capped = l[2] end end
+    assert(capped and capped:find(ns.L.STATS_CAP_LEFT:format("10"), 1, true), "10 to go")
+    eq(ns.StatNumber("def", 430), "430", "a whole number, no percent")
+    -- other specs see no defense
+    ns.Data.lists.WARRIOR_ARMS.PRE = { head = { 101 } }
+    eq(keys(ns.StatSummary(ns.Resolve("site:WARRIOR_ARMS:PRE"))), "hit,crit,ap", "an arms warrior")
+    -- the tank's four stats on a narrow row drop the brackets before a stat gives way
+    ns.Window():Show()
+    ns.ShowTab(1)
+    ns.ViewList("WARRIOR_PROTECTION", "PRE")
+    local bar = ns.StatBar()
+    ns.PaintStats(bar, ns.Shown(), 40)   -- the fake texts have no width: three gaps are 48
+    eq(bar.compact, true, "compact cells")
+    assert(not bar.cells[1].text:GetText():find("(", 1, true), "no change in brackets")
+    ns.PaintStats(bar, ns.Shown(), 500)
+    eq(bar.compact, false, "room enough: the changes show")
+    eq(bar.shown, 4, "all four")
+end)
 
 test("the tooltip event is heard only while a set waits for its bonus texts", function()
     Fake({ class = "WARRIOR", worn = { [11] = 503 }, items = { [503] = 1, [101] = 1 }, equip = SET_EQUIP,

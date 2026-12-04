@@ -824,18 +824,19 @@ end
 -- What a stat will be with the list on (owner's request of 2026-12-03): the value after, green
 -- with an arrow up when it grows, red with an arrow down when it falls, the change in brackets.
 -- Nothing changes: the value alone. The value now is in the tooltip.
-function ns.StatResult(key, now, gain)
+function ns.StatResult(key, now, gain, compact)
     local small = PERCENT[key] and 0.05 or 0.5
     local with = now and (now + (gain or 0)) or nil
     if not gain or math.abs(gain) < small then return colour(ns.StatNumber(key, with), S.TEXT) end
     local up = gain > 0
     local c = up and S.GOOD or S.BAD
     local change = PERCENT[key] and ("%+.1f"):format(gain) or signed(gain)
+    if compact then return colour(ns.StatNumber(key, with), c) .. " " .. ns.StatArrow(up, c) end
     return colour(ns.StatNumber(key, with), c) .. " " .. ns.StatArrow(up, c) .. " " .. colour("(" .. change .. ")", c)
 end
 -- One cell's text: short label, then what the stat will be with the list.
-function ns.StatCell(st)
-    return colour(L["STATS_" .. st.key:upper()], S.MUTED) .. " " .. ns.StatResult(st.key, st.now, st.gain)
+function ns.StatCell(st, compact)
+    return colour(L["STATS_" .. st.key:upper()], S.MUTED) .. " " .. ns.StatResult(st.key, st.now, st.gain, compact)
 end
 
 -- The tooltip of one stat: now, with the list, the hit cap, the items behind the change.
@@ -845,14 +846,16 @@ function ns.StatTipLines(sum, st, list)
     out[#out + 1] = { L.STATS_NOW, ns.StatNumber(st.key, st.now) }
     out[#out + 1] = { L.STATS_WITH, ns.StatResult(st.key, st.now, st.gain) }
     if st.cap then
-        local cap = ("%d%%"):format(st.cap)
+        local pct = PERCENT[st.key]
+        local cap = pct and ("%d%%"):format(st.cap) or tostring(st.cap)
         local base = with or st.now
         local state = ""
         if base then
-            state = base >= st.cap - 0.05 and colour(L.STATS_CAP_DONE, S.GOOD)
-                or colour(L.STATS_CAP_LEFT:format(("%.1f%%"):format(st.cap - base)), S.WARN)
+            local left = pct and ("%.1f%%"):format(st.cap - base) or tostring(math.ceil(st.cap - base - 0.5))
+            state = base >= st.cap - (pct and 0.05 or 0.5) and colour(L.STATS_CAP_DONE, S.GOOD)
+                or colour(L.STATS_CAP_LEFT:format(left), S.WARN)
         end
-        out[#out + 1] = { L.STATS_CAP:format(cap), state }
+        out[#out + 1] = { (pct and L.STATS_CAP or L.STATS_DEF_CAP):format(cap), state }
         if st.talent then
             local pct = ("%d%%"):format(st.talent)
             if st.talentSchool then
@@ -931,13 +934,25 @@ local function paintStats(bar, list, room)
     if not sum then bar:Hide(); return end
     bar:Show()
     local widths, total, gap = {}, 0, 16
-    for i, c in ipairs(bar.cells) do
-        local st = sum.stats[i]
-        c.st, c.sum, c.list = st, sum, list
-        if st then
-            c.text:SetText(ns.StatCell(st))
-            widths[i] = math.ceil(c.text:GetStringWidth() or 0)
+    -- a tank shows four stats: when the changes in brackets leave no room for all of them, the
+    -- cells drop the brackets (the change stays in the tooltip) before a stat gives way
+    local function measure(compact)
+        local sumw = 0
+        for i, c in ipairs(bar.cells) do
+            local st = sum.stats[i]
+            c.st, c.sum, c.list = st, sum, list
+            if st then
+                c.text:SetText(ns.StatCell(st, compact))
+                widths[i] = math.ceil(c.text:GetStringWidth() or 0)
+                sumw = sumw + widths[i] + (i > 1 and gap or 0)
+            end
         end
+        return sumw
+    end
+    bar.compact = false
+    if room and measure(false) > room then
+        bar.compact = true
+        measure(true)
     end
     -- the last stats give way when the row is too narrow
     local n = 0

@@ -1418,6 +1418,11 @@ ns.DUAL_WIELD = {
 ns.DUAL_CAP = 27
 -- Feral attack power on a weapon counts only in cat and bear form.
 ns.FERAL = { DRUID_FERALDPS = true, DRUID_FERALTANK = true }
+-- Tanks see their defense skill first (owner's request of 2026-12-04).
+ns.TANK = { WARRIOR_PROTECTION = true, PALADIN_PROTECTION = true, DRUID_FERALTANK = true }
+-- Defense a tank needs so that a raid boss three levels up never lands a critical hit: 140
+-- points over the 300 of level 60 (0.04% each), as the WoW Forever tank guides give it.
+ns.DEF_CAP = 440
 
 function ns.StatKind(spec)
     local info = spec and SPEC[spec]
@@ -1437,6 +1442,7 @@ local STAT_KEYS = {
     ITEM_MOD_HIT_RANGED_RATING_SHORT = "hitr", ITEM_MOD_HIT_SPELL_RATING_SHORT = "hits",
     ITEM_MOD_CRIT_RATING_SHORT = "crit", ITEM_MOD_CRIT_MELEE_RATING_SHORT = "critm",
     ITEM_MOD_CRIT_RANGED_RATING_SHORT = "critr", ITEM_MOD_CRIT_SPELL_RATING_SHORT = "crits",
+    ITEM_MOD_DEFENSE_SKILL_RATING_SHORT = "def",
 }
 
 local SCHOOLS = { HOLY = 2, FIRE = 3, NATURE = 4, FROST = 5, SHADOW = 6, ARCANE = 7 }
@@ -1451,6 +1457,7 @@ function ns.StatOfKey(k)
     for word, school in pairs(SCHOOLS) do
         if u:find(word) and (u:find("DAMAGE") or u:find("POWER")) then return "school" .. school end
     end
+    if u:find("DEFENSE") then return "def" end
     if u:find("HEAL") then return "heal" end
     if u:find("SPELL_POWER") then return "sp" end
     if u:find("SPELL_DAMAGE") or u:find("BONUS_DAMAGE") then return "sd" end
@@ -1479,13 +1486,15 @@ function ns.ItemStats(id)
     local get = C_Item and C_Item.GetItemStats
     if not get then return {} end
     local loaded = not (C_Item.IsItemDataCachedByID) or C_Item.IsItemDataCachedByID(id)
-    local ok, t = pcall(get, "item:" .. id)
-    if not ok then return {} end
-    if type(t) ~= "table" then
-        if not loaded and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
-        if loaded then ns.itemStats[id] = {} return ns.itemStats[id] end
+    -- an item the client has not loaded gives an empty table: keeping that counted the item as
+    -- nothing until a reload, so the sums jumped from one look to the next
+    if not loaded then
+        if C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
         return nil
     end
+    local ok, t = pcall(get, "item:" .. id)
+    if not ok then return {} end
+    if type(t) ~= "table" then ns.itemStats[id] = {} return ns.itemStats[id] end
     local s = {}
     for k, v in pairs(t) do
         local key = ns.StatOfKey(k)
@@ -1495,11 +1504,15 @@ function ns.ItemStats(id)
     return s
 end
 
--- A hit or crit rating as percent: through the character's own rating when it has some, else
--- the number is the percent itself (an item of the classic rules: "+1% hit").
+-- A rating on gear as what it gives: WoW Forever's items carry real ratings ("+1% critical
+-- strike" is 14 crit rating at 60, "+1% hit" 10 hit rating), so the game converts them
+-- (GetCombatRatingBonusForCombatRatingValue); else through the character's own rating when it
+-- has some, else the number is the percent itself (an item of the classic rules).
 local function ratingPct(crName, n)
     if not n or n == 0 then return 0 end
     local cr = _G[crName]
+    local direct = cr and num(GetCombatRatingBonusForCombatRatingValue, cr, n)
+    if direct then return direct end
     local rating = cr and num(GetCombatRating, cr)
     local bonus = cr and num(GetCombatRatingBonus, cr)
     if rating and bonus and rating > 0 then return n * bonus / rating end
@@ -1517,8 +1530,9 @@ end
 -- What a set of item stats is worth in the shown stats of a kind. In WoW Forever one Hit Chance
 -- and one Critical Strike Chance on gear count for spells and attacks alike, so every hit and
 -- crit key adds to every kind; school damage counts only for the spec's school.
-function ns.StatValue(kind, s, schools, feral)
+function ns.StatValue(kind, s, schools, feral, tank)
     local out = {}
+    if tank then out.def = ratingPct("CR_DEFENSE_SKILL", s.def) end
     local hit = (s.hit or 0) + (s.hitm or 0) + (s.hitr or 0) + (s.hits or 0)
     local crit = (s.crit or 0) + (s.critm or 0) + (s.critr or 0) + (s.crits or 0)
     if kind == "melee" or kind == "ranged" then
@@ -1546,8 +1560,15 @@ function ns.StatValue(kind, s, schools, feral)
 end
 
 -- What the character has now, as the game's character window says it.
-function ns.StatNow(kind, schools)
+function ns.StatNow(kind, schools, tank)
     local now = {}
+    if tank then
+        -- the character window's defense: the skill and what gear and talents add
+        local ok, base, mod = pcall(UnitDefenseSkill or function() end, "player")
+        if ok and type(base) == "number" and not secret(base) and not secret(mod) then
+            now.def = base + (type(mod) == "number" and mod or 0)
+        end
+    end
     local function rating(cr) return _G[cr] and num(GetCombatRatingBonus, _G[cr]) or 0 end
     if kind == "melee" then
         local m = num(GetHitModifier)
@@ -1586,11 +1607,12 @@ function ns.StatSummary(list)
     local kind = ns.StatKind(list.spec)
     local schools = ns.SPEC_SCHOOL[list.spec]
     local feral = ns.FERAL[list.spec]
+    local tank = ns.TANK[list.spec]
     local gains, items, wait = {}, {}, false
     local function add(id, sign)
         local s = ns.ItemStats(id)
         if not s then wait = true; return end
-        for key, v in pairs(ns.StatValue(kind, s, schools, feral)) do
+        for key, v in pairs(ns.StatValue(kind, s, schools, feral, tank)) do
             if v ~= 0 then
                 gains[key] = (gains[key] or 0) + sign * v
                 items[key] = items[key] or {}
@@ -1613,8 +1635,9 @@ function ns.StatSummary(list)
             if r.worn then add(r.worn, -1) end
         end
     end
-    local now = ns.StatNow(kind, schools)
+    local now = ns.StatNow(kind, schools, tank)
     local keys = {}
+    if tank then keys[1] = "def" end
     for _, k in ipairs(ns.STAT_ORDER[kind]) do keys[#keys + 1] = k end
     local heal = now.heal or 0
     if kind == "heal" then
@@ -1626,6 +1649,7 @@ function ns.StatSummary(list)
     local stats = {}
     for _, k in ipairs(keys) do
         local st = { key = k, now = now[k], gain = gains[k] or 0 }
+        if k == "def" then st.cap = ns.DEF_CAP end
         if k == "hit" and ns.HIT_CAP[kind] then
             st.cap = ns.HIT_CAP[kind]
             local t = ns.SPEC_HIT[list.spec]
