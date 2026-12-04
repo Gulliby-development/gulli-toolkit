@@ -149,35 +149,45 @@ local function protected(id)
     return GulliToolkit and GulliToolkit.IsProtected and GulliToolkit.IsProtected(id) or false
 end
 
--- The realm the game gives now; some WoW Forever sessions give an empty name, and then the last
--- realm seen, else the one realm saved for this name, stands in, so one character keeps one key.
-local function charKey()
-    local name = UnitName and UnitName("player") or "?"
-    local r = GetRealmName and GetRealmName()
-    if type(r) == "string" and r ~= "" then
-        if ns.db then ns.db.realm = r end
-    else
-        r = ns.db and ns.db.realm
-        if not r and ns.db then
-            for key in pairs(ns.db.owed or {}) do
-                local n, kr = key:match("^(.-)%-(.+)$")
-                if n == name then
-                    if r and r ~= kr then r = nil; break end
-                    r = kr
-                end
-            end
+-- This character (the skin's S.Char): kept by its GUID, since two characters may share a first
+-- name; the realm the game gives, else the last one seen.
+local function me() return ns.Skin.Char(ns.db) end
+local function charKey() return me().key end
+ns.CharKey = charKey
+
+-- Moves what an older version saved under this character's name ("Bullet-Realm", "Bullet-",
+-- "Bullet-?") to its GUID, once, and drops the empty entries an unknown realm left behind.
+function ns.MoveOldKeys()
+    local db = ns.db
+    if not db then return end
+    local c = me()
+    if c.id then
+        local old = {}
+        for _, k in ipairs(ns.Skin.OldCharKeys(db.owed, c)) do old[k] = true end
+        ns.Skin.CharMove(db.owed, c, nil, function(o, n)
+            for id, k in pairs(o) do n[id] = (n[id] or 0) + k end
+            return n
+        end)
+        for _, e in ipairs(db.history or {}) do
+            if e.who and old[e.who] then e.who = c.key end
         end
     end
-    return name .. "-" .. (r or "?")
+    for k, o in pairs(db.owed) do
+        if type(o) ~= "table" or next(o) == nil then db.owed[k] = nil end
+    end
+    for k, m in pairs(db.markets or {}) do
+        if type(k) == "string" and k:match("^%??|") and not (type(m) == "table" and type(m.items) == "table" and next(m.items)) then
+            db.markets[k] = nil
+        end
+    end
 end
 
 -- ---------- own prices ----------
 
 -- The prices of this character's auction house: one list per realm and faction.
 function ns.MarketKey()
-    local realm = charKey():match("%-(.+)$") or "?"
-    local faction = UnitFactionGroup and UnitFactionGroup("player")
-    return realm .. "|" .. (type(faction) == "string" and faction or "?")
+    local c = me()
+    return (c.realm or "") .. "|" .. (c.faction or "")
 end
 
 function ns.Market()
@@ -187,9 +197,13 @@ function ns.Market()
     local m = ns.db.markets[key]
     if not m then
         -- prices noted while the realm name was still unknown join the real list
-        local realm = key:match("^(.-)|")
-        local stray = realm ~= "?" and ns.db.markets[key:gsub("^.-|", "?|")]
-        if stray then ns.db.markets[key:gsub("^.-|", "?|")] = nil end
+        local realm, side = key:match("^(.-)|(.*)$")
+        local stray
+        if realm ~= "" then
+            for _, sk in ipairs({ "|" .. side, "?|" .. side }) do
+                if not stray and ns.db.markets[sk] then stray = ns.db.markets[sk]; ns.db.markets[sk] = nil end
+            end
+        end
         m = stray or ns.NewMarket()
         ns.db.markets[key] = m
     end
@@ -1064,20 +1078,9 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
         ns.db.owed = ns.db.owed or {}
         ns.db.markets = ns.db.markets or {}
         for _, m in pairs(ns.db.markets) do ns.PrunePrices(m, ns.Today()) end
-        -- what was saved under an empty realm name joins this character's
-        local key = charKey()
-        local name = key:match("^(.-)%-")
-        local strayKey = name .. "-"
-        if key ~= strayKey then
-            local stray = ns.db.owed[strayKey]
-            if stray then
-                local mine = ns.db.owed[key] or {}
-                ns.db.owed[key] = mine
-                for id, n in pairs(stray) do mine[id] = (mine[id] or 0) + n end
-                ns.db.owed[strayKey] = nil
-            end
-            for _, e in ipairs(ns.db.history) do if e.who == strayKey then e.who = key end end
-        end
+        -- the old name keys move to the GUID once the game gives it
+        ns.MoveOldKeys()
+        self:RegisterEvent("PLAYER_LOGIN")
         listen(self, { "AUCTION_HOUSE_SHOW", "MERCHANT_SHOW",
                        "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", "AUCTION_HOUSE_BROWSE_RESULTS_ADDED",
                        "AUCTION_HOUSE_THROTTLED_SYSTEM_READY",
@@ -1093,6 +1096,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
         end
         return
     end
+    if event == "PLAYER_LOGIN" then ns.MoveOldKeys(); return end
     if ns.paused then return end
     if event == "AUCTION_HOUSE_SHOW" then
         ns.atAH = true

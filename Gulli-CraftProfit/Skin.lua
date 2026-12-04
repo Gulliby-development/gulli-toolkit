@@ -5097,3 +5097,106 @@ function S.FormatMatch(fmt, text, start)
     end
     return unpack(out, 1, n)
 end
+-- ---------- the character ----------
+-- The character playing now, one rule for every module (audit A2). WoW Forever names have a
+-- surname that UnitName leaves out, two characters of one account may share a first name, and
+-- some sessions give an empty realm name. So a character is kept by its GUID, and its names and
+-- realm are fields for showing. `saved` (optional) is the module's saved table: the last realm
+-- the game gave is noted there as `realm` and stands in while the game gives none. Never "?".
+local function plainText(v)
+    return type(v) == "string" and v ~= "" and not (issecretvalue and issecretvalue(v))
+end
+
+-- The whole name, "Bullet Rainy", or nil when the game does not tell a surname.
+function S.FullName()
+    local first = UnitName and UnitName("player")
+    if NameUtil and NameUtil.GetUnmodifiedUnitFullName then
+        local ok, full = pcall(NameUtil.GetUnmodifiedUnitFullName, "player")
+        if ok and plainText(full) and full ~= first then return full end
+    end
+    local consts = Constants and Constants.CharacterNameSeparatorConsts
+    local sep = consts and consts.CHARACTERNAME_SURNAME_SEPARATOR
+    if plainText(first) and type(sep) == "string" then
+        local _, surname = UnitName("player")
+        if plainText(surname) then return first .. sep .. surname end
+    end
+end
+
+-- { id = GUID, key, name, full, realm, faction, class }. `key` is the GUID; only before the game
+-- gives one (very early at a first login) it is the whole name and realm, which S.CharMove
+-- moves to the GUID later.
+function S.Char(saved)
+    local first = UnitName and UnitName("player")
+    if not plainText(first) then first = nil end
+    local full = S.FullName() or first
+    local realm = GetRealmName and GetRealmName()
+    if plainText(realm) then
+        if type(saved) == "table" then saved.realm = realm end
+    else
+        realm = type(saved) == "table" and plainText(saved.realm) and saved.realm or nil
+    end
+    local guid = UnitGUID and UnitGUID("player")
+    if not plainText(guid) then guid = nil end
+    local class
+    if UnitClass then class = select(2, UnitClass("player")) end
+    local faction = UnitFactionGroup and UnitFactionGroup("player")
+    return {
+        id = guid, name = first, full = full, realm = realm,
+        key = guid or (full and full .. "-" .. (realm or "")) or nil,
+        class = type(class) == "string" and class or nil,
+        faction = plainText(faction) and faction or nil,
+    }
+end
+
+-- The keys an older version saved this character under: the first or whole name with the
+-- realm, with an empty realm and with "?". Without a realm, a name with one realm saved only.
+function S.OldCharKeys(map, char)
+    local out, seen = {}, {}
+    local function add(k) if k and not seen[k] and k ~= char.key then seen[k] = true; out[#out + 1] = k end end
+    for _, n in ipairs({ char.full, char.name }) do
+        if char.realm then add(n .. "-" .. char.realm) end
+        add(n .. "-"); add(n .. "-?")
+        if not char.realm and type(map) == "table" then
+            local one
+            for k in pairs(map) do
+                if type(k) == "string" and k:sub(1, #n + 1) == n .. "-" and k ~= n .. "-" and k ~= n .. "-?" then
+                    if one then one = false; break end
+                    one = k
+                end
+            end
+            if one then add(one) end
+        end
+    end
+    return out
+end
+
+-- Moves what map holds under this character's older keys to char.key, once. `fits(entry)` may
+-- refuse an entry of another character (its class or surname differ); an entry that carries
+-- `class` or `full` is checked against them anyway. `merge(old, new)` joins two entries (by
+-- default the one under the new key wins and keeps the fields only the old one has).
+function S.CharMove(map, char, fits, merge)
+    if type(map) ~= "table" or not (char and char.id) then return 0 end
+    local moved = 0
+    for _, k in ipairs(S.OldCharKeys(map, char)) do
+        local e = map[k]
+        local ok = e ~= nil
+        if ok and type(e) == "table" then
+            if e.class and char.class and e.class ~= char.class then ok = false end
+            if e.full and char.full and e.full ~= char.full then ok = false end
+        end
+        if ok and fits and not fits(e, k) then ok = false end
+        if ok then
+            local cur = map[char.key]
+            if cur == nil then
+                map[char.key] = e
+            elseif merge then
+                map[char.key] = merge(e, cur)
+            elseif type(cur) == "table" and type(e) == "table" then
+                for f, v in pairs(e) do if cur[f] == nil then cur[f] = v end end
+            end
+            map[k] = nil
+            moved = moved + 1
+        end
+    end
+    return moved
+end

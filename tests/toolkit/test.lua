@@ -3466,6 +3466,7 @@ test("the fake clients refuse a change to a secure frame, its anchor or its pare
     InCombatLockdown = nil
 end)
 
+<<<<<<< HEAD
 test("addon messages: only the group (and the guild when asked), plain text, never a secret", function()
     Fake { addons = {} }
     local ns = Load()
@@ -3505,6 +3506,34 @@ test("addon messages: only the group (and the guild when asked), plain text, nev
     eq(told, 1, "a newer version is told only by a member of the group")
     ns.OnVersions = on
     UnitExists, UnitName, IsInRaid, IsInGuild, GetNumGuildMembers, GetGuildRosterInfo = nil, nil, nil, nil, nil, nil
+=======
+test("S.Char keys a character by its GUID; S.CharMove moves old name keys once (audit A2)", function()
+    Fake({})
+    local S = Load().Skin
+    local saved = {}
+    UnitName = function() return "Bullet", "Rainy" end
+    Constants = { CharacterNameSeparatorConsts = { CHARACTERNAME_SURNAME_SEPARATOR = " " } }
+    GetRealmName = function() return "Realm One" end
+    UnitClass = function() return "Mage", "MAGE" end
+    local c = S.Char(saved)
+    eq(c.key, W.GUID)
+    eq(c.full, "Bullet Rainy")
+    eq(saved.realm, "Realm One")
+    GetRealmName = function() return "" end
+    eq(S.Char(saved).realm, "Realm One", "an empty realm takes the last one seen")
+    eq(S.Char(saved).key, W.GUID, "and the key stays")
+    GetRealmName = function() return "Realm One" end
+    local map = { ["Bullet-Realm One"] = { class = "MAGE", n = 1 }, ["Bullet-?"] = { n = 2 },
+                  ["Bullet Storm-Realm One"] = { n = 3 }, ["Other-Realm One"] = { n = 4 } }
+    eq(S.CharMove(map, c), 2)
+    eq(map[W.GUID].n, 1)
+    eq(map["Bullet-?"], nil)
+    eq(map["Bullet Storm-Realm One"].n, 3, "another surname stays")
+    eq(map["Other-Realm One"].n, 4)
+    eq(S.CharMove(map, c), 0, "nothing moves twice")
+    map = { ["Bullet-Realm One"] = { class = "WARRIOR" } }
+    eq(S.CharMove(map, c), 0, "another class stays")
+>>>>>>> 6e1c6d3 (Keep a character by its GUID: S.Char in the skin; Vendor Flip, Crates, Craftsman's Writ (audit A2))
 end)
 
 test("game strings: one reader of the game's format strings for every module", function()
