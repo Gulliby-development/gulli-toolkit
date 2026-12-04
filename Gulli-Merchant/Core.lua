@@ -9,20 +9,12 @@ local BATCH = J.BATCH
 local STEP = J.STEP
 local LEARN = 2 -- an item sold by hand this often is suggested for the "always sell" list
 
-local function money() return GetMoney and GetMoney() or 0 end
+local money = ns.Game.PlayerMoney
 local function say(msg) print("|cff9ad0ffGulli Merchant|r: " .. msg) end
 local function notify(msg) if GulliToolkit and GulliToolkit.Notify then GulliToolkit.Notify("Merchant", msg) end end
 
-function ns.Money(copper)
-    copper = math.floor(copper or 0)
-    if GetCoinTextureString then return GetCoinTextureString(copper >= 10000 and copper - copper % 100 or copper) end
-    local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
-    local parts = {}
-    if g > 0 then parts[#parts + 1] = g .. "g" end
-    if s > 0 then parts[#parts + 1] = s .. "s" end
-    if (c > 0 and g == 0) or #parts == 0 then parts[#parts + 1] = c .. "c" end
-    return table.concat(parts, " ")
-end
+-- Money for chat lines: the game layer's one rule (Game.lua).
+ns.Money = ns.Game.ChatMoney
 
 -- For the stat tiles: copper is left out once there is gold, so the value stays big.
 function ns.ShortMoney(copper)
@@ -263,18 +255,17 @@ end
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 f:SetScript("OnEvent", function(self, event, a1)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliMerchantDB = GulliMerchantDB or {}
+        if type(GulliMerchantDB) ~= "table" then GulliMerchantDB = {} end
         ns.db = GulliMerchantDB
-        for k, v in pairs(ns.DEFAULTS) do
-            if ns.db[k] == nil then ns.db[k] = v end
-        end
-        ns.db.junk = ns.db.junk or {}
-        ns.db.manual = ns.db.manual or {}
-        ns.db.dismissed = ns.db.dismissed or {}
-        ns.db.visits = ns.db.visits or {}
+        ns.Skin.Fill(ns.db, ns.DEFAULTS)
+        if type(ns.db.junk) ~= "table" then ns.db.junk = {} end
+        if type(ns.db.manual) ~= "table" then ns.db.manual = {} end
+        if type(ns.db.dismissed) ~= "table" then ns.db.dismissed = {} end
+        if type(ns.db.visits) ~= "table" then ns.db.visits = {} end
         local t = ns.db.total or {}
         ns.db.total = { sold = t.sold or 0, value = t.value or 0, repair = t.repair or 0, visits = t.visits or 0 }
         J.Attach(ns.db.junk)
@@ -340,6 +331,8 @@ end
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliMerchantDB", keys = ns.DEFAULTS, also = { "junk" } } } end,
         pause = function(on)
             ns.paused = on
             if on and ns.HideVendorButton then ns.HideVendorButton() end

@@ -1653,11 +1653,27 @@ function ns.Dear(unit, planned, guard)
     return unit > planned * (1 + (guard or 0) / 100)
 end
 
--- The clicks of an auction stop: two per line (ask the price, buy). Returns the click the
--- button is at and how many there are in all.
+-- The clicks of an auction stop: two per commodity line (ask the price, buy), and for an item
+-- sold one auction at a time (`mode` "i") one search and then one click per unit. `lines` is the
+-- queue, or a number of commodity lines. Returns the click the button is at and how many in all.
 function ns.BuyClicks(lines, i, priced)
-    local all = 2 * lines
-    return math.min(all, 2 * ((i or 1) - 1) + (priced and 2 or 1)), all
+    i = i or 1
+    if type(lines) ~= "table" then
+        local all = 2 * lines
+        return math.min(all, 2 * (i - 1) + (priced and 2 or 1)), all
+    end
+    local all, at = 0, 0
+    for k, l in ipairs(lines) do
+        l.want = l.want or l.n
+        local each = l.mode == "i" and (l.want or 1) + 1 or 2
+        if k < i then at = at + each
+        elseif k == i then
+            local got = l.mode == "i" and math.max(0, (l.want or 0) - (l.n or 0)) or 0
+            at = at + (priced and 2 + got or 1 + (got > 0 and 1 + got or 0))
+        end
+        all = all + each
+    end
+    return math.min(all, at), all
 end
 
 -- What one click buys at the open vendor for a vendor stop. `goods`: what the vendor sells,
@@ -2136,7 +2152,7 @@ end
 function ns.SavedPrefs()
     if ns.sim then return ns.sim.prefs end
     if not ns.db then return nil end
-    ns.db.prefs = ns.db.prefs or {}
+    if type(ns.db.prefs) ~= "table" then ns.db.prefs = {} end
     return ns.db.prefs
 end
 
@@ -2239,6 +2255,8 @@ end
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliCraftProfitDB", path = "prefs", keys = ns.DEFAULTS }, { db = "GulliCraftProfitDB", also = { "skip", "gather", "onlyMine" } } } end,
         key = "CraftProfit",
         icon = "Interface\\AddOns\\Gulli-CraftProfit\\icon",
         slash = "/gcp",

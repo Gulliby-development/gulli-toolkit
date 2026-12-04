@@ -1,2 +1,4 @@
 # Items of BagQuests (tools/worthit/bagquests.py) that Worth It leaves out on purpose.
 211527 # Cozy Sleeping Bag: a toy, not a bag (the Old Toolbox and Sturdy Lunchbox of the same chain are listed)
+19291 # Darkmoon Storage Box: a repeatable ticket redemption at the Darkmoon Faire (quest 7934), no quest a levelling player does once
+22679 # Supply Bag: one choice of the repeatable Argent Dawn insignia caches (9221 and its twins); 9223 is in EXCLUDE of build_data.py

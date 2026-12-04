@@ -144,7 +144,7 @@ end
 
 -- The setup is done: the window does not open by itself again (/gulli setup opens it).
 function ns.SetupDone()
-    GulliToolkitDB = GulliToolkitDB or {}
+    if type(GulliToolkitDB) ~= "table" then GulliToolkitDB = {} end
     GulliToolkitDB.setup = true
 end
 

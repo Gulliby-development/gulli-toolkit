@@ -28,6 +28,9 @@ jobs:
           git clone -q --depth 1 --filter=blob:none --sparse https://github.com/ATTWoWAddon/AllTheThings /tmp/att
           git -C /tmp/att sparse-checkout set .contrib/.db/forever .contrib/.db/shared/constants
           git clone -q --depth 1 https://github.com/JanRK/Guidelime_DungeonQuests /tmp/gdq
+          # Petopia Forever's pet skill lists as Easy Pet Moves wrote them down; without it the
+          # snapshot tools/reminders/pet-skills.json stays
+          git clone -q --depth 1 https://github.com/GREYsaurus/EasyPetMoves /tmp/epm || true
           curl -sSfL -o /tmp/SkillLevelData1.lua https://raw.githubusercontent.com/b-morgan/Skillet-Classic/master/SkillLevelData1.lua
           echo "QUESTIEDB=$(git -C /tmp/questiedb log -1 --format='%h %cs')" >> "$GITHUB_ENV"
 
@@ -42,6 +45,7 @@ jobs:
           python3 tools/partyquests/build_events.py /tmp/questiedb
           python3 tools/autoquest/build_drops.py /tmp/questiedb
           python3 tools/craftsmanswrit/build_data.py /tmp/att
+          python3 tools/reminders/build_pets.py /tmp/questiedb /tmp/att /tmp/epm
           # after craftprofit: it reads Craft Profit's Book.lua and Data.lua
           python3 tools/treasury/build_data.py /tmp/att
 

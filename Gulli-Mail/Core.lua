@@ -121,7 +121,7 @@ local function bound(bag, slot)
     return false
 end
 local function useItem(bag, slot) (C.UseContainerItem or UseContainerItem)(bag, slot) end
-local function money() return GetMoney and GetMoney() or 0 end
+local money = ns.Game.PlayerMoney
 local function checkInbox() if CheckInbox then CheckInbox() end end
 local function say(msg) print("|cff9ad0ffGulli Mail|r: " .. msg) end
 local function notify(msg) if GulliToolkit and GulliToolkit.Notify then GulliToolkit.Notify("Mail", msg) end end
@@ -149,12 +149,15 @@ local function realm()
     return ns.db and (ns.db.realm or savedRealm()) or ""
 end
 ns.Realm = realm
+ns.FreeSlots = freeSlots
+ns.NumMail = numMail
+ns.Header = header
 -- The player's whole name. WoW Forever names have a surname ("Bullet Rainy"): UnitName gives the
 -- first name alone, and a letter to the first name alone finds nobody. The game's own NameUtil
 -- joins the surname on such a client and leaves the name alone elsewhere.
 local function me()
     local first = UnitName("player")
-    local function readable(v) return type(v) == "string" and not (issecretvalue and issecretvalue(v)) and v ~= "" end
+    local function readable(v) return type(v) == "string" and not ns.Game.Secret(v) and v ~= "" end
     if NameUtil and NameUtil.GetUnmodifiedUnitFullName then
         local ok, full = pcall(NameUtil.GetUnmodifiedUnitFullName, "player")
         if ok and readable(full) and (not readable(first) or full ~= first) then return full end
@@ -174,16 +177,8 @@ local function protected(id)
 end
 local function sendOpen() return SendMailFrame and SendMailFrame.IsShown and SendMailFrame:IsShown() end
 
-function ns.Money(copper)
-    copper = math.floor(copper or 0)
-    if GetCoinTextureString then return GetCoinTextureString(copper >= 10000 and copper - copper % 100 or copper) end
-    local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
-    local parts = {}
-    if g > 0 then parts[#parts + 1] = g .. "g" end
-    if s > 0 then parts[#parts + 1] = s .. "s" end
-    if (c > 0 and g == 0) or #parts == 0 then parts[#parts + 1] = c .. "c" end
-    return table.concat(parts, " ")
-end
+-- Money for chat lines: the game layer's one rule (Game.lua).
+ns.Money = ns.Game.ChatMoney
 
 -- The kind of a letter: "sold", "bought", "expired" (other auction house mail: expired,
 -- cancelled, outbid), "player", or "system" (GM and other letters nobody can answer).
@@ -243,10 +238,37 @@ end
 -- amount, letter }, "full" when the next one is an item and the bags are full, or nil.
 -- `skip` holds the keys the game refused; `only` limits it to one letter (its index).
 -- `kind` (a key of ns.ATTACH_KINDS) takes only the items of that kind, and no money.
-function ns.Next(skip, only, kind)
+-- `items` (item id -> units still wanted) takes only those items, the letter that runs out first
+-- before the others, and no money.
+function ns.Next(skip, only, kind, items)
     local want = kind and ns.KindOf(kind)
     if kind and not want then return nil end
     skip = skip or {}
+    if items then
+        local best
+        local shown = numMail()
+        -- from the last letter back: of letters that run out together the last one goes first,
+        -- so a letter that leaves never moves another one into its place
+        for i = shown, 1, -1 do
+            local h = header(i)
+            local lk = ns.Kind(i, h)
+            if ns.Allowed(lk, h) and h.items > 0 then
+                for j = 1, ATTACH do
+                    local name, id, _, count = GetInboxItem(i, j)
+                    if name and id and (items[id] or 0) > 0 then
+                        local k, what = takeKey(i, h, j .. ":" .. tostring(id))
+                        if not skip[k] and (not best or h.days < best.days) then
+                            best = { i = i, j = j, kind = "item", key = k, what = what, letter = lk, id = id,
+                                     sender = h.sender, name = name, count = count or 1, days = h.days,
+                                     shown = shown, held = h.items }
+                        end
+                    end
+                end
+            end
+        end
+        if best and freeSlots() <= 0 then return "full" end
+        return best
+    end
     local from, to = numMail(), 1
     if only then
         if only > from then return nil end
@@ -282,6 +304,18 @@ function ns.Next(skip, only, kind)
     return nil
 end
 
+-- Is the thing of a take still in its letter (the game has not taken it, or refused it)?
+function ns.StillThere(c)
+    if not (c and c.i and c.j) then return false end
+    -- a letter that left, or one that holds fewer things, gave its thing away; the place alone
+    -- proves nothing, since the next letter of the same purchase looks the same
+    if c.shown and (numMail()) ~= c.shown then return false end
+    if c.held and header(c.i).items ~= c.held then return false end
+    local name, id = GetInboxItem(c.i, c.j)
+    if not name then return false end
+    return (takeKey(c.i, header(c.i), c.j .. ":" .. tostring(id or name))) == c.key
+end
+
 -- One take. Returns "money", "item", "full" or nil when nothing is left.
 function ns.TakeOne(skip)
     local c = ns.Next(skip)
@@ -312,6 +346,7 @@ end
 
 -- A take worked: count it.
 local function done(t, c)
+    if t.want and c.id then t.want[c.id] = (t.want[c.id] or 0) - (c.count or 1) end
     if c.kind == "item" then
         t.items = t.items + 1
         ns.visit.items = ns.visit.items + 1
@@ -328,9 +363,13 @@ end
 -- server holds, it asks for the rest and goes on. `letters` (indices, any order) limits it to
 -- those letters, whatever the switches say. `kind` (a key of ns.ATTACH_KINDS) takes only
 -- the items of that kind from every letter, whatever the switches say, and no money.
-function ns.TakeAll(letters, kind)
+-- `want` (item id -> units) takes only those items, up to those units (a stack is taken whole);
+-- when the letters shown hold no more of them and the server has more letters, `more()` may add
+-- to `want` (it returns true then), so that taking further things makes room for those letters.
+function ns.TakeAll(letters, kind, want, more)
     if ns.taking then return end
-    local t = { items = 0, failed = 0, skip = {}, refused = {}, start = money(), tries = 0, kind = kind }
+    local t = { items = 0, failed = 0, skip = {}, refused = {}, start = money(), tries = 0, kind = kind,
+                want = want, more = more }
     if letters then
         t.queue = {}
         for _, i in ipairs(letters) do t.queue[#t.queue + 1] = i end
@@ -344,6 +383,12 @@ function ns.TakeAll(letters, kind)
         local msg = L.TAKEN:format(t.items, ns.Money(got))
         if t.failed > 0 then msg = msg .. " " .. L.FAILED:format(t.failed) end
         if why == "full" then msg = msg .. " " .. L.FULL end
+        if t.want then
+            local left = 0
+            for _, n in pairs(t.want) do if n > 0 then left = left + n end end
+            if (t.extra or 0) > 0 then msg = msg .. " " .. L.WRIT_ALSO:format(t.extra) end
+            if left > 0 and why ~= "full" then msg = msg .. " " .. L.WRIT_LEFT:format(left) end
+        end
         say(msg)
         if ns.Refresh then ns.Refresh() end
     end
@@ -373,6 +418,13 @@ function ns.TakeAll(letters, kind)
                 if c ~= nil then break end
                 table.remove(t.queue, 1)
             end
+        elseif t.want then
+            -- the last take is through when its thing left its letter; else the game refused it
+            if t.last and ns.StillThere(t.last) then c = t.last
+            else
+                if t.last then done(t, t.last); t.last, t.tries = nil, 0 end
+                c = ns.Next(t.skip, nil, nil, t.want)
+            end
         else
             c = ns.Next(t.skip, nil, t.kind)
         end
@@ -399,8 +451,13 @@ function ns.TakeAll(letters, kind)
             later()
             return
         end
-        if c == nil and not t.queue then
+        local wanting = false
+        if t.want then for _, n in pairs(t.want) do if n > 0 then wanting = true end end end
+        if c == nil and not t.queue and (wanting or not t.want) then
             local shown, total = numMail()
+            -- the letters shown hold nothing more of what is wanted: taking further things
+            -- makes room for the letters the server still holds
+            if t.want and total > shown and t.more and t.more(t) then return step() end
             if total > shown then
                 t.waitSince = t.waitSince or GetTime()
                 if GetTime() - t.waitSince < WAIT_MAX then
@@ -955,12 +1012,17 @@ local function first(name) return name and (name:match("^(%S+)") or name) end
 function ns.NoteProfs()
     if not (GetProfessions and GetProfessionInfo) then return end
     local out = {}
-    for _, i in ipairs({ GetProfessions() }) do
-        local _, _, rank, _, _, _, line = GetProfessionInfo(i)
-        if line then out[line] = rank or 0 end
+    -- a slot without a profession is nil, so the answer has gaps: every slot, never ipairs
+    local list = { GetProfessions() }
+    for k = 1, 6 do
+        local i = list[k]
+        if i then
+            local _, _, rank, _, _, _, line = GetProfessionInfo(i)
+            if line then out[line] = rank or 0 end
+        end
     end
     local r, faction = realm(), UnitFactionGroup("player") or "?"
-    ns.db.profs = ns.db.profs or {}
+    if type(ns.db.profs) ~= "table" then ns.db.profs = {} end
     ns.db.profs[r] = ns.db.profs[r] or {}
     ns.db.profs[r][faction] = ns.db.profs[r][faction] or {}
     ns.db.profs[r][faction][me()] = out
@@ -972,14 +1034,11 @@ function ns.ProfsOf(name)
     local r, faction = realm(), UnitFactionGroup("player") or "?"
     local own = ns.db.profs and ns.db.profs[r] and ns.db.profs[r][faction] and ns.db.profs[r][faction][name]
     if own then return own end
-    local db = GulliChoresDB
-    if type(db) ~= "table" or type(db.chars) ~= "table" then return {} end
-    for key, c in pairs(db.chars) do
-        local n, kr = tostring(key):match("^(.-)%-(.*)$")
-        if (n == name or n == first(name)) and (kr == r or kr == "") and type(c) == "table" and type(c.profs) == "table"
+    for _, c in ipairs(ns.Skin.AccountChars()) do
+        if (c.full == name or c.name == name or c.name == first(name)) and (c.realm == r or not c.realm or c.realm == "")
             and (not c.faction or c.faction == faction) then
             local out = {}
-            for _, p in ipairs(c.profs) do if p.line then out[p.line] = p.skill or 0 end end
+            for _, p in ipairs(c.profs) do out[p.line] = p.skill end
             return out
         end
     end
@@ -1076,7 +1135,7 @@ end
 
 -- Editing. A profession rule becomes the player's own once its recipient changes.
 function ns.AddRule(kind, to)
-    ns.db.rules = ns.db.rules or {}
+    if type(ns.db.rules) ~= "table" then ns.db.rules = {} end
     ns.db.rules[#ns.db.rules + 1] = { kind = kind or ns.ATTACH_KINDS[1].key, to = to or "" }
     return #ns.db.rules
 end
@@ -1093,7 +1152,7 @@ function ns.SetRuleTo(r, to)
 end
 function ns.SetRuleOn(r, on)
     if r.auto then
-        ns.db.ruleOff = ns.db.ruleOff or {}
+        if type(ns.db.ruleOff) ~= "table" then ns.db.ruleOff = {} end
         ns.db.ruleOff[r.kind] = (not on) or nil
     elseif ns.db.rules[r.index] then
         ns.db.rules[r.index].off = (not on) or nil
@@ -1133,20 +1192,21 @@ local GONE = { "money", "sold", "bought", "expired", "player", "keepFree", "keep
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 f:SetScript("OnEvent", function(self, event, a1)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliMailDB = GulliMailDB or {}
+        if type(GulliMailDB) ~= "table" then GulliMailDB = {} end
         ns.db = GulliMailDB
-        ns.db.recent = ns.db.recent or {}
-        ns.db.alts = ns.db.alts or {}
-        ns.db.chars = ns.db.chars or {}
-        ns.db.log = ns.db.log or {}
-        ns.db.rules = ns.db.rules or {}
-        ns.db.ruleOff = ns.db.ruleOff or {}
-        ns.db.profs = ns.db.profs or {}
+        if type(ns.db.recent) ~= "table" then ns.db.recent = {} end
+        if type(ns.db.alts) ~= "table" then ns.db.alts = {} end
+        if type(ns.db.chars) ~= "table" then ns.db.chars = {} end
+        if type(ns.db.log) ~= "table" then ns.db.log = {} end
+        if type(ns.db.rules) ~= "table" then ns.db.rules = {} end
+        if type(ns.db.ruleOff) ~= "table" then ns.db.ruleOff = {} end
+        if type(ns.db.profs) ~= "table" then ns.db.profs = {} end
         for _, k in ipairs(GONE) do ns.db[k] = nil end
-        for k, v in pairs(ns.DEFAULTS) do if ns.db[k] == nil then ns.db[k] = v end end
+        ns.Skin.Fill(ns.db, ns.DEFAULTS)
         ns.MergeRealmless()
         self:RegisterEvent("PLAYER_LOGIN")
         self:RegisterEvent("MAIL_SHOW")
@@ -1226,6 +1286,8 @@ end
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliMailDB", keys = ns.DEFAULTS, also = { "rules", "ruleOff" } } } end,
         pause = function(on)
             ns.paused = on
             if on then

@@ -851,7 +851,7 @@ local function click(main, down)
             return (UnitExists(unit) and not UnitIsDeadOrGhost(unit)) and "ok" or nil
         end,
     })
-    return f(main, "LeftButton", down or false)
+    return W.SecureRun(f, main, "LeftButton", down or false)
 end
 
 test("out of combat the button is aimed at the next buff and the key is bound", function()
@@ -1006,16 +1006,39 @@ test("the settings window builds for every class and its buttons cycle", functio
     local ns = Load()
     Fire("PLAYER_LOGIN")
     ns.Toggle()
+    -- a setting with several values is a cell with a drop-down list
     local who
     for _, f in ipairs(W.frames) do
-        if rawget(f, "text") and f.text._text == "Group and target" then who = f end
+        if rawget(f, "value") and f.value._text == "Group and target" then who = f end
     end
-    assert(who, "no 'Who it buffs' button")
-    who.scripts.OnClick(who, "LeftButton")
+    assert(who, "no 'Who it buffs' cell")
+    local function pick(text)
+        who.scripts.OnClick(who, "LeftButton")
+        local menu = ns.Skin.pickMenu
+        eq(menu.shown, true, "the list opens")
+        for _, r in ipairs(menu.rows) do
+            if r.shown and r.text._text == text then r.scripts.OnClick(r, "LeftButton"); return end
+        end
+        error("no '" .. text .. "' in the list")
+    end
+    pick("Off")
     eq(ns.DB().who, "off")
-    who.scripts.OnClick(who, "RightButton")
-    eq(ns.DB().who, "target", "right-click goes back")
-    eq(who.text._text, "Group and target")
+    eq(who.value._text, "Off")
+    eq(ns.Skin.pickMenu.shown, false, "a pick closes the list")
+    pick("Group and target")
+    eq(ns.DB().who, "target")
+    -- an on/off setting is a cell with a small switch
+    local combat
+    for _, f in ipairs(W.frames) do
+        if rawget(f, "switch") and rawget(f, "opt") and f.opt.label == ns.L.COMBAT then combat = f end
+    end
+    assert(combat, "no 'in combat' cell")
+    local was = ns.DB().combat
+    combat.scripts.OnClick(combat, "LeftButton")
+    eq(ns.DB().combat, not was)
+    eq(combat.switch:GetChecked(), not was)
+    combat.switch.scripts.OnClick(combat.switch, "LeftButton")
+    eq(ns.DB().combat, was)
     eq(ns.DB().locked, nil, "no lock of its own")
     local unlocked = false
     GulliToolkit = { Unlock = function() unlocked = true end }

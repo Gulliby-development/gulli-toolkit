@@ -1116,7 +1116,7 @@ local function applyScale()
 end
 
 local function nudgeScale(step)
-    GulliToolkitDB = GulliToolkitDB or {}
+    if type(GulliToolkitDB) ~= "table" then GulliToolkitDB = {} end
     local v = (GulliToolkitDB.scale or 1) + step
     GulliToolkitDB.scale = math.max(0.7, math.min(1.3, math.floor(v * 10 + 0.5) / 10))
     applyScale()
@@ -1318,14 +1318,17 @@ local function buildTransfer()
         status(L.COPY_HINT)
     end)
     import:SetScript("OnClick", function()
-        local n = ns.Import(memo.edit:GetText())
-        if n then
-            status(L.IMPORT_OK:format(n), GOOD)
-            reload:Show()
-        else
-            status(L.IMPORT_BAD, BAD)
-            reload:Hide()
-        end
+        import:Disable()
+        ns.ImportJob(memo.edit:GetText(), function(n, why)
+            import:Enable()
+            if n then
+                status(L.IMPORT_OK:format(n), GOOD)
+                reload:Show()
+            else
+                status(why == "big" and L.IMPORT_BIG or L.IMPORT_BAD, BAD)
+                reload:Hide()
+            end
+        end)
     end)
     transfer:SetScript("OnShow", function()
         memo.edit:SetText("")
@@ -2254,7 +2257,11 @@ local function buildHome()
     open:SetScript("OnClick", function()
         local d = ses.data
         local row = d and d.hero and d.hero.row
-        if row then enter(row) end
+        if not row then return end
+        enter(row)
+        -- the module's own session page, when it has one
+        local fn = row.info and row.info.sessionPage
+        if type(fn) == "function" then ns.CallModule(row, "sessionPage", fn) end
     end)
     open:SetScript("OnEnter", function(self) S.Fill(ses, S.RAISED); sessionTip(self) end)
     open:SetScript("OnLeave", function() S.Fill(ses, S.SURFACE); GameTooltip:Hide() end)
@@ -2675,7 +2682,24 @@ function ns.PinTip(row)
     local lines = { { title = row.title } }
     local sum = ns.SummaryOf(row)
     if sum then lines[#lines + 1] = { text = sum } end
+    -- a module's own lines (Chores: what is ready on which character), at most ten
+    local info = row.info
+    if info and type(info.tip) == "function" then
+        local ok, more = pcall(info.tip)
+        if ok and type(more) == "table" then
+            for i, l in ipairs(more) do
+                if i > 10 then break end
+                if type(l) == "table" and type(l.text) == "string" then
+                    local c = l.color and S[l.color]
+                    lines[#lines + 1] = { text = c and (S.Hex(c) .. l.text .. "|r") or l.text }
+                end
+            end
+        end
+    end
     lines[#lines + 1] = { text = key .. L.MM_CLICK_KEY .. "|r " .. L.MM_OPEN }
+    if info and type(info.alt) == "table" and type(info.alt.text) == "string" then
+        lines[#lines + 1] = { text = key .. L.MM_RIGHT_KEY .. "|r " .. info.alt.text }
+    end
     lines[#lines + 1] = { text = key .. L.MM_DRAG_KEY .. "|r " .. L.MM_DRAG }
     return lines
 end
@@ -2688,7 +2712,16 @@ local function pinButton(key)
     if b then return b end
     b = mapRound({
         name = "GulliToolkitMinimap" .. key,
-        click = function(self) if self.row and self.row.info then self.row.info.open() end end,
+        -- a right click is the module's own short action (`alt` of Register), when it gives one
+        click = function(self, mouse)
+            local info = self.row and self.row.info
+            if not info then return end
+            if mouse == "RightButton" and type(info.alt) == "table" and type(info.alt.run) == "function" then
+                pcall(info.alt.run)
+            else
+                info.open()
+            end
+        end,
         drag = function(a)
             ns.SetPinAngle(key, a)
             ns.PlacePins(true)
@@ -2734,7 +2767,7 @@ function ns.BuildMinimap()
         name = "GulliToolkitMinimapButton", icon = "Interface\\AddOns\\Gulli-Toolkit\\icon",
         click = ns.MinimapClick,
         drag = function(a)
-            GulliToolkitDB.minimap = GulliToolkitDB.minimap or {}
+            if type(GulliToolkitDB.minimap) ~= "table" then GulliToolkitDB.minimap = {} end
             GulliToolkitDB.minimap.angle = a
             ns.PlaceMinimap()
         end,
@@ -2757,8 +2790,8 @@ local PANEL_W, PANEL_H = 420, 600
 local STEPS = { 16, 32, 64 }
 
 local function unlockDB()
-    GulliToolkitDB = GulliToolkitDB or {}
-    GulliToolkitDB.unlock = GulliToolkitDB.unlock or {}
+    if type(GulliToolkitDB) ~= "table" then GulliToolkitDB = {} end
+    if type(GulliToolkitDB.unlock) ~= "table" then GulliToolkitDB.unlock = {} end
     local u = GulliToolkitDB.unlock
     if u.snap == nil then u.snap = true end
     if not u.step then u.step = 32 end
@@ -2837,12 +2870,12 @@ local function buildSample()
     sample:Hide()
     S.Mover(sample, { label = L.FR_TOASTS,
         save = function()
-            GulliToolkitDB = GulliToolkitDB or {}
+            if type(GulliToolkitDB) ~= "table" then GulliToolkitDB = {} end
             GulliToolkitDB.toastAt = S.ToastPlace(sample)
             ns.ApplyToastPlace()
         end,
         reset = function()
-            GulliToolkitDB = GulliToolkitDB or {}
+            if type(GulliToolkitDB) ~= "table" then GulliToolkitDB = {} end
             GulliToolkitDB.toastAt = nil
             placeSample()
             ns.ApplyToastPlace()

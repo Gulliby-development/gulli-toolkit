@@ -12,7 +12,7 @@ local STAR = "Interface\\AddOns\\Gulli-Toolkit\\Art\\Star"
 local LT = Enum and Enum.TooltipDataLineType or {}
 local OBJECTIVE = LT.QuestObjective or 8
 
-local function secret(v) return issecretvalue and issecretvalue(v) end
+local secret = ns.Game.Secret
 
 -- An objective line still to do: "Kobold Vermin slain: 3/10", or a line the game marks as such.
 function ns.OpenObjective(line)

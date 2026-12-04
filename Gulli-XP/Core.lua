@@ -14,7 +14,7 @@ ns.IDLE = 600
 ns.BUCKET = 600 -- the session graph: XP per 10 minutes
 ns.LEVELS_KEPT = 60
 
-local function secret(v) return issecretvalue and issecretvalue(v) end
+local secret = ns.Game.Secret
 
 -- Game API wrappers -----------------------------------------------------------------------------
 
@@ -284,7 +284,7 @@ function ns.LevelUp(newLevel_, now)
     local entry = { level = (tonumber(newLevel_) or UnitLevel("player")) - 1, time = cur.active,
                     kills = cur.kills, killXP = cur.killXP, questXP = cur.questXP, at = now,
                     partial = cur.partial or nil }
-    cdb.levels = cdb.levels or {}
+    if type(cdb.levels) ~= "table" then cdb.levels = {} end
     table.insert(cdb.levels, 1, entry)
     while #cdb.levels > ns.LEVELS_KEPT do table.remove(cdb.levels) end
     cdb.cur = { level = entry.level + 1, active = 0, kills = 0, killXP = 0, questXP = 0, t = now }
@@ -365,35 +365,15 @@ function ns.Span(sec)
     return L.M:format(math.max(1, math.floor(sec / 60)))
 end
 
--- The pattern of the client's kill message ("%s dies, you gain %d experience."), with the mob name
--- and the XP as captures. The same event also brings quest and other XP ("You gain 5000
--- experience."), which must never count as a kill.
-local killPattern
-local function makeKillPattern()
-    local fmt = COMBATLOG_XPGAIN_FIRSTPERSON
-    if type(fmt) ~= "string" or fmt == "" then fmt = "%s dies, you gain %d experience." end
-    local parts, i = {}, 1
-    while i <= #fmt do
-        local spec, nextI = fmt:match("^(%%%d?%$?[sd])()", i)
-        if spec then
-            parts[#parts + 1] = spec:sub(-1) == "d" and "(%d+)" or ".+"
-            i = nextI
-        else
-            local c = fmt:sub(i, i)
-            if c == "%" and fmt:sub(i + 1, i + 1) == "%" then i = i + 1 end
-            parts[#parts + 1] = c:match("%w") and c or ("%" .. c)
-            i = i + 1
-        end
-    end
-    -- The bonus variants (rested, group, raid) add to the end, so only the start must match.
-    return "^" .. table.concat(parts):gsub("%%%.$", "")
-end
-
+-- The client's kill message ("%s dies, you gain %d experience."). The same event also brings
+-- quest and other XP ("You gain 5000 experience."), which must never count as a kill; the bonus
+-- variants (rested, group, raid) add to the end, so only the start must match.
 -- The XP of a kill message, or nil when the message is not a kill (a quest, exploring, ...).
 function ns.KillXP(msg)
     if not msg or secret(msg) then return nil end
-    killPattern = killPattern or makeKillPattern()
-    return tonumber(msg:match(killPattern))
+    local fmt = COMBATLOG_XPGAIN_FIRSTPERSON
+    if type(fmt) ~= "string" or fmt == "" then fmt = "%s dies, you gain %d experience." end
+    return tonumber((select(2, ns.Skin.FormatMatch(fmt, msg, true))))
 end
 
 -- One line for the hub's home page.
@@ -471,15 +451,14 @@ end
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+ns.events = f -- the skin guards its start (S.GuardStart)
 f:SetScript("OnEvent", function(self, event, a1, a2)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        GulliXPDB = GulliXPDB or {}
-        GulliXPCharDB = GulliXPCharDB or {}
+        if type(GulliXPDB) ~= "table" then GulliXPDB = {} end
+        if type(GulliXPCharDB) ~= "table" then GulliXPCharDB = {} end
         ns.db, ns.cdb = GulliXPDB, GulliXPCharDB
-        for k, v in pairs(ns.DEFAULTS) do
-            if ns.db[k] == nil then ns.db[k] = v end
-        end
+        ns.Skin.Fill(ns.db, ns.DEFAULTS)
         -- Frames on the screen start hidden: older saves hide the bar once.
         if not ns.db.hudHidden then ns.db.bar, ns.db.hudHidden = false, true end
         ns.db.locked = nil
@@ -533,10 +512,23 @@ end
 
 function GulliXP_Toggle() ns.Toggle() end
 
+-- For other addons (Legacy's time guesses): the session's XP and its time of play, read only.
+-- A new field is optional for readers; a breaking change raises `api`.
+GulliXP = {
+    api = 1,
+    Session = function()
+        local s = ns.cdb and ns.cdb.s
+        if type(s) ~= "table" then return nil end
+        return { gained = tonumber(s.gained) or 0, active = tonumber(s.active) or 0 }
+    end,
+}
+
 -- With the hub: its row and button there; alone: its own minimap button (Skin.lua).
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
+        -- what Export / import of the hub carries: settings only, never data
+        export = function() return { { db = "GulliXPDB", keys = ns.DEFAULTS } } end,
         key = "XP",
         icon = "Interface\\AddOns\\Gulli-XP\\icon",
         slash = "/gxp",

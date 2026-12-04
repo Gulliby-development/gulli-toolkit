@@ -277,8 +277,8 @@ function ns.BestBuffFood(level, have, stats)
 end
 
 local function db()
-    GulliToolkitDB = GulliToolkitDB or {}
-    GulliToolkitDB.tweakMacros = GulliToolkitDB.tweakMacros or {}
+    if type(GulliToolkitDB) ~= "table" then GulliToolkitDB = {} end
+    if type(GulliToolkitDB.tweakMacros) ~= "table" then GulliToolkitDB.tweakMacros = {} end
     return GulliToolkitDB.tweakMacros
 end
 

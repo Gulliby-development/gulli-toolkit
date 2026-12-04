@@ -712,9 +712,9 @@ test("the window has no show switch and no move button: both are the hub's", fun
     local ns = Load()
     local f = ns.Window()
     eq(rawget(f, "move"), nil)
-    for _, card in ipairs(f.cards) do
-        for _, row in ipairs(card.rows or {}) do
-            local label = row.label and row.label:GetText()
+    for _, g in ipairs(f.grids) do
+        for _, c in ipairs(g.cells) do
+            local label = c.opt.label
             assert(label ~= "Show the panel" and label ~= "Position", "found " .. tostring(label))
         end
     end
@@ -799,6 +799,318 @@ test("a hunter's aspect click casts the aspect the hunter knows, not one still t
     Fake({ class = "HUNTER", book = { [13163] = "spell" } })
     ns = Load()
     for _, b in ipairs(ns.ClassBuffs("HUNTER")) do if b.key == "ASPECT" then eq(b.known, 13163) end end
+end)
+
+-- Hunter pet skills --------------------------------------------------------------------------------
+
+-- A hunter with a pet that has Bite 3 (17253 is Bite, 2649 Growl), in Arathi (map 1417).
+local BITE, GROWL = 17253, 2649
+local function hunter(spec)
+    spec = spec or {}
+    spec.class = "HUNTER"
+    if spec.pet == nil then spec.pet = true end
+    spec.petSpells = spec.petSpells or { { spellID = 17256, name = "Spell17253", subName = "Rank 3" } }
+    spec.petLevel = spec.petLevel or 32
+    spec.level = spec.level or 40
+    spec.mapId = spec.mapId or 1417
+    spec.parents = spec.parents or { [1417] = 1415, [1453] = 1415, [1411] = 1414 }
+    Fake(spec)
+    local ns = Load()
+    W.toasts = {}
+    ns.Skin.Toast = function(o) W.toasts[#W.toasts + 1] = o end
+    return ns
+end
+local function hint(ns, key, all)
+    for _, e in ipairs(ns.PetSkills(all)) do if e.key == key then return e end end
+end
+
+test("pet skills: a higher rank the pet's level allows is a hint with the beast that teaches it", function()
+    local ns = hunter()
+    local e = hint(ns, BITE)
+    eq(e.rank, 5, "Bite 5 at pet level 32"); eq(e.have, 3); eq(e.how, "tame")
+    eq(e.npc, 2563, "Plains Creeper lives in this zone"); eq(e.map, 1417); eq(e.here, true)
+    eq(e.label, "Spell17253 5"); eq(e.levels, "32-33"); eq(e.zone, "Area45")
+    assert(#e.others > 0 and #e.others <= ns.PET_OTHERS, "other beasts for the tooltip")
+    eq(ns.PetWhere(e), "Tame Plains Creeper (level 32-33), Area45")
+    -- A pet one level lower: only Bite 4, and nothing once it has it but the rank it waits for.
+    ns = hunter({ petLevel = 31 })
+    eq(hint(ns, BITE).rank, 4)
+    ns = hunter({ petLevel = 31, petSpells = { { spellID = 17257, name = "Spell17253", subName = "Rank 4" } } })
+    eq(hint(ns, BITE), nil, "nothing to learn now")
+    e = hint(ns, BITE, true)
+    eq(e.how, "later"); eq(e.rank, 5); eq(e.level, 32)
+    eq(ns.PetWhere(e), ns.L.PS_LATER:format(32))
+    eq(#ns.PetHints(), 0, "a rank for later is no panel icon")
+    -- The rank comes from the spell's id when the game shows no rank text, or from the name and text.
+    ns = hunter({ petSpells = { { spellID = 17257, name = "Spell17253" } } })
+    eq(hint(ns, BITE).have, 4)
+    ns = hunter({ petSpells = { { name = "Spell17253", subName = "Rank 4" } } })
+    eq(hint(ns, BITE).have, 4)
+end)
+
+test("pet skills: never a beast above the hunter's level, the nearest place first", function()
+    -- Level 31: every beast with Bite 5 is 32 or more, so the hint is the rank a beast can give.
+    local ns = hunter({ level = 31 })
+    local d = ns.PetData()
+    local e = hint(ns, BITE)
+    eq(e.rank, 4)
+    for level = 10, 60, 7 do
+        ns = hunter({ level = level, petLevel = level })
+        for _, h in ipairs(ns.PetSkills()) do
+            if h.how == "tame" then assert(ns.PetData().npc[h.npc][2] <= level, "a beast the hunter can tame") end
+        end
+    end
+    -- In Kalimdor the beast is one of that continent, not the Arathi spider.
+    ns = hunter({ mapId = 1411 })
+    e = hint(ns, BITE)
+    eq(e.rank, 5)
+    eq(d.map[e.area][2], 1414, "a Kalimdor beast")
+    eq(e.here, false)
+    eq(#ns.PetHints(), 0, "a beast in another zone is no panel icon")
+end)
+
+test("pet skills: a rank the hunter knows is taught, a trainer's skill sends to the pet trainer", function()
+    local ns = hunter({ cdb = { petKnown = { [BITE] = { [5] = true } } }, known = { 5149 } })
+    local e = hint(ns, BITE)
+    eq(e.how, "teach"); eq(e.rank, 5); eq(e.here, true)
+    eq(ns.PetWhere(e), ns.L.PS_TEACH:format("Spell5149"))
+    local m
+    for _, x in ipairs(ns.Missing()) do if x.key == "PETSKILL" .. BITE then m = x end end
+    assert(m, "the panel shows it")
+    eq(m.act.spell, "Spell5149", "a click opens Beast Training")
+    eq(m.hint, ns.PetWhere(e)); eq(m.pin, nil)
+    -- The game says the hunter knows the rank's spell: the same.
+    ns = hunter({ known = { 17258 } })
+    eq(hint(ns, BITE).how, "teach")
+    -- Growl comes from a pet trainer of the hunter's side, the nearest one.
+    ns = hunter({ petSpells = { { spellID = 2649, name = "Spell2649", subName = "Rank 1" } }, petLevel = 20, mapId = 1453 })
+    e = hint(ns, GROWL)
+    eq(e.how, "trainer"); eq(e.rank, 3); eq(e.who, "Karrina Mekenda"); eq(e.map, 1453); eq(e.here, true)
+    eq(ns.PetWhere(e), ns.L.PS_TRAINER:format("Karrina Mekenda") .. ", Area1519")
+    for _, x in ipairs(ns.Missing()) do if x.key == "PETSKILL" .. GROWL then m = x end end
+    eq(m.pin, e, "a click pins the trainer"); eq(m.act, nil)
+    ns = hunter({ petSpells = { { spellID = 2649, name = "Spell2649" } }, petLevel = 20, mapId = 1411, faction = "Horde" })
+    e = hint(ns, GROWL)
+    eq(e.who, "Harruk", "a Horde trainer for a Horde hunter")
+end)
+
+test("pet skills: each hint is told once per pet and rank; the switch and a muted skill stop it", function()
+    local ns = hunter()
+    local told = ns.CheckPetSkills()
+    eq(#told, 1); eq(#W.toasts, 1)
+    eq(W.toasts[1].title, ns.L.PS_NEW:format("Spell17253 5"))
+    eq(W.toasts[1].buttons[1].text, ns.L.PS_MAP)
+    eq(ns.cdb.petTold.Rex[BITE], 5)
+    eq(#ns.CheckPetSkills(), 0, "not twice"); eq(#W.toasts, 1)
+    -- The pet grows into the next rank: told again. Another pet of another name: told for itself.
+    W.petLevel = 40
+    ns.PetDirty()
+    eq(ns.CheckPetSkills()[1].rank, 6); eq(#W.toasts, 2)
+    W.petName, W.petLevel = "Fang", 32
+    ns.PetDirty()
+    eq(ns.CheckPetSkills()[1].rank, 5); eq(#W.toasts, 3)
+    -- The button of a single hint sets the pin and opens the map through the game's own call.
+    W.toasts[3].buttons[1].onClick()
+    eq(W.maps[1], 1417); eq(W.tainted, nil, "never the global OpenWorldMap")
+    -- Several at once are one notice.
+    ns = hunter({ petSpells = { { spellID = 17256, name = "Spell17253" }, { spellID = 16827, name = "Spell16827" } } })
+    eq(#ns.CheckPetSkills(), 2); eq(#W.toasts, 1)
+    eq(W.toasts[1].title, ns.L.PS_NEW_N:format(2)); eq(W.toasts[1].buttons[1].text, ns.L.PS_SHOW)
+    -- The switch off: no hint on the panel, nothing told.
+    ns = hunter({ db = { petSkills = false } })
+    eq(#ns.CheckPetSkills(), 0); eq(#W.toasts, 0)
+    for _, x in ipairs(ns.Missing()) do assert(not x.key:find("PETSKILL"), "no panel icon") end
+    eq(ns.cdb.petTold.Rex, nil, "nothing marked, so it is told once the switch is on")
+    -- A skill the player unticked: listed as off in the window, never told or shown.
+    ns = hunter()
+    ns.SetPetSkill(BITE, false)
+    eq(hint(ns, BITE), nil); eq(hint(ns, BITE, true).off, true)
+    eq(#ns.CheckPetSkills(), 0); eq(#W.toasts, 0)
+    ns.SetPetSkill(BITE, true)
+    eq(#ns.CheckPetSkills(), 1)
+    -- The hub's Recent feed gets the same news.
+    local news = {}
+    ns = hunter()
+    GulliToolkit = { Notify = function(key, text) news[#news + 1] = key .. ": " .. text end }
+    ns.CheckPetSkills()
+    eq(#news, 1); assert(news[1]:find("Reminders: ", 1, true))
+    GulliToolkit = nil
+end)
+
+test("pet skills: the trainer window, the learn line and the learn event say what the hunter knows", function()
+    -- Beast Training lists what the hunter can teach: every row is known, whatever its state.
+    local ns = hunter()
+    W.trainer = { type = 3, rows = {
+        { "Spell17253", "available", 1, 32, "Rank 5" }, { "Spell17253", "used", 1, 24, "Rank 4" },
+        { "Header", "header" }, { "Spell999999", "available", 1, 1, "Rank 1" } } }
+    eq(ns.ReadPetTrainer(), 2)
+    eq(ns.cdb.petKnown[BITE][5], true); eq(ns.cdb.petKnown[BITE][4], true)
+    eq(ns.ReadPetTrainer(), 0, "nothing new the second time")
+    eq(hint(ns, BITE).how, "teach")
+    -- A pet trainer: only what was bought ("used") is known. A profession trainer: nothing.
+    ns = hunter()
+    W.trainer = { type = 0, rows = { { "Spell2649", "available", 1, 20, "Rank 3" }, { "Spell2649", "used", 1, 10, "Rank 2" } } }
+    eq(ns.ReadPetTrainer(), 1)
+    eq(ns.cdb.petKnown[GROWL][2], true); eq(ns.cdb.petKnown[GROWL][3], nil)
+    ns = hunter()
+    W.trainer = { type = 2, rows = { { "Spell2649", "used", 1, 10, "Rank 2" } } }
+    eq(ns.ReadPetTrainer(), 0)
+    -- The window opening tells the new hint a moment later, once.
+    -- The rank was told with its beast before: it is told once more now that it can be taught.
+    ns = hunter()
+    W.RunTimers()
+    eq(#W.toasts, 1); eq(ns.cdb.petTold.Rex[BITE], 5)
+    W.trainer = { type = 3, rows = { { "Spell17253", "available", 1, 32, "Rank 5" } } }
+    local before = #W.timers
+    W.Fire("TRAINER_SHOW")
+    W.Fire("TRAINER_UPDATE")
+    ns.OnPetEvent("UNIT_PET", "player")
+    eq(#W.timers, before + 1, "a burst of events checks once")
+    W.RunTimers()
+    eq(#W.toasts, 2); eq(W.toasts[2].text, ns.L.PS_TEACH:format("Spell5149"))
+    eq(#ns.CheckPetSkills(), 0, "and not again")
+    -- The learn line, as plain text and as a link; a line about something else is left alone.
+    ns = hunter()
+    eq(ns.OnPetChat("You have learned a new ability: Spell17253 (Rank 5)."), true)
+    eq(ns.cdb.petKnown[BITE][5], true)
+    eq(ns.OnPetChat("You have learned a new spell: |cff71d5ff|Hspell:17259|h[Bite]|h|r."), true)
+    eq(ns.cdb.petKnown[BITE][6], true)
+    eq(ns.OnPetChat("You have learned a new spell: Spell13163."), false)
+    eq(ns.OnPetChat("Rex is hungry."), false)
+    ns = hunter()
+    W.Fire("LEARNED_SPELL_IN_SKILL_LINE", 17258, 5)
+    eq(ns.cdb.petKnown[BITE][5], true)
+    W.Fire("LEARNED_SPELL_IN_SKILL_LINE", 13163, 5)
+end)
+
+test("pet skills: secret values and a fight never break it; the last list stays in a fight", function()
+    local SECRET = {}
+    local ns = hunter()
+    issecretvalue = function(v) return v == SECRET end
+    eq(ns.OnPetChat(SECRET), false)
+    W.Fire("CHAT_MSG_SYSTEM", SECRET)
+    W.Fire("LEARNED_SPELL_IN_SKILL_LINE", SECRET)
+    W.petLevel = SECRET
+    local list, why = ns.PetSkills()
+    eq(#list, 0); eq(why, "nopet")
+    eq(#ns.CheckPetSkills(), 0)
+    eq(ns.petError, nil, "no error on the way")
+    -- A secret pet name: the hints are kept under "?".
+    ns = hunter()
+    issecretvalue = function(v) return v == SECRET end
+    W.petName = SECRET
+    eq(#ns.CheckPetSkills(), 1); eq(ns.cdb.petTold["?"][BITE], 5)
+    -- A secret spell id and name in the pet's spellbook: that spell is skipped.
+    ns = hunter({ petSpells = { { spellID = SECRET, name = SECRET, subName = SECRET }, { spellID = 17256, name = "Spell17253" } } })
+    issecretvalue = function(v) return v == SECRET end
+    eq(hint(ns, BITE).rank, 5)
+    issecretvalue = nil
+    -- In a fight the list is the one from before it, and nothing is told until the fight ends.
+    ns = hunter({ petLevel = 31 })
+    eq(hint(ns, BITE).rank, 4)
+    ns.cdb.petTold.Rex = { [BITE] = 4 }
+    W.combat, W.petLevel = true, 32
+    W.Fire("UNIT_LEVEL", "pet")
+    W.RunTimers()
+    eq(hint(ns, BITE).rank, 4, "the list from before the fight"); eq(#W.toasts, 0)
+    eq(ns.petWait, true)
+    eq(ns.OpenMap(1417), false, "no map in a fight")
+    W.combat = false
+    W.Fire("PLAYER_REGEN_ENABLED")
+    W.RunTimers()
+    eq(#W.toasts, 1); eq(hint(ns, BITE).rank, 5)
+    -- No pet out, or a dead one: nothing, and the window says so.
+    ns = hunter({ pet = false })
+    list, why = ns.PetSkills(true)
+    eq(#list, 0); eq(why, "nopet"); eq(#ns.CheckPetSkills(), 0)
+    -- An event about somebody else's pet or level does nothing.
+    ns = hunter()
+    W.RunTimers()
+    local before = #W.timers
+    ns.OnPetEvent("UNIT_PET", "party1"); ns.OnPetEvent("UNIT_LEVEL", "target")
+    eq(#W.timers, before)
+end)
+
+test("pet skills: the pin goes on the beast and the map opens through the game's own call", function()
+    local ns = hunter()
+    local e = hint(ns, BITE)
+    eq(ns.PetShowOnMap(e), true)
+    eq(W.waypoint.map, 1417); eq(W.tracked, true)
+    assert(math.abs(W.waypoint.x - 0.487) < 1e-9 and math.abs(W.waypoint.y - 0.508) < 1e-9, "the spot as a share of the map")
+    eq(W.maps[1], 1417); eq(W.tainted, nil, "the global OpenWorldMap is never called")
+    -- A beast with no known spot: only its zone's map, no pin.
+    W.waypoint, W.maps = nil, {}
+    eq(ns.PetShowOnMap({ map = 1445, x = 0, y = 0, who = "Darkfang Spider" }), true)
+    eq(W.waypoint, nil); eq(W.maps[1], 1445)
+    eq(ns.PetShowOnMap({ who = "A dungeon beast" }), false, "no map, nothing to open")
+    -- The window builds for a hunter with the pet card, and with no pet out.
+    ns.Toggle()
+    ns = hunter({ pet = false })
+    ns.Toggle()
+    eq(ns.Extras("HUNTER").petSkills, true)
+    local sample = false
+    for _, m in ipairs(ns.Sample()) do if m.key == "PETSKILL" then sample = true end end
+    eq(sample, true, "the Unlock mode shows a sample icon")
+end)
+
+test("pet skills: another class builds no data, keeps nothing and listens to nothing", function()
+    Fake({ class = "PRIEST", pet = true, petSpells = { { spellID = 17256, name = "Spell17253" } } })
+    local ns = Load()
+    local loads = 0
+    local load = ns.PetDataLoad
+    ns.PetDataLoad = function() loads = loads + 1; return load() end
+    ns.Missing(); ns.Sample(); ns.Toggle()
+    W.Fire("UNIT_PET", "player"); W.Fire("TRAINER_SHOW"); W.Fire("CHAT_MSG_SYSTEM", "You have learned a new spell: Spell17253 (Rank 5).")
+    W.RunTimers()
+    eq(loads, 0, "the data is never built"); eq(ns.cdb, nil); eq(GulliRemindersCharDB, nil)
+    eq(ns.Extras("PRIEST").petSkills, nil)
+    eq(#ns.PetSkills(), 0); eq(#ns.CheckPetSkills(), 0); eq(#ns.PetHints(), 0)
+    -- A hunter builds it only once a pet is asked about.
+    Fake({ class = "HUNTER" })
+    ns = Load()
+    load = ns.PetDataLoad
+    ns.PetDataLoad = function() loads = loads + 1; return load() end
+    ns.Missing()
+    eq(loads, 0, "no pet out, no data")
+end)
+
+test("pet skills: the data is whole", function()
+    local ns = hunter()
+    local d = ns.PetData()
+    local skills, ranks = 0, 0
+    for key, list in pairs(d.skills) do
+        skills = skills + 1
+        eq(list[1][1], key, "a skill is named by its rank 1 spell")
+        local before = 0
+        for n, r in ipairs(list) do
+            ranks = ranks + 1
+            assert(type(r[1]) == "number" and type(r[2]) == "number", "rank " .. n .. " of " .. key)
+            assert(r[2] >= before and r[2] >= 1 and r[2] <= 60, "pet levels go up: " .. key)
+            before = r[2]
+            eq(d.bySpell[r[1]][1], key); eq(d.bySpell[r[1]][2], n)
+        end
+    end
+    assert(skills >= 30 and ranks >= 150, "the skills are there: " .. skills .. ", " .. ranks)
+    local beasts = 0
+    for spell, list in pairs(d.teach) do
+        local at = d.bySpell[spell]
+        assert(at, "a taught spell is a rank of a skill: " .. spell)
+        assert(not d.skills[at[1]].t, "a trainer's skill has no beasts: " .. spell)
+        for _, id in ipairs(list) do
+            local b = d.npc[id]
+            assert(b, "a beast without a row: " .. id)
+            assert(type(b[1]) == "string" and b[1] ~= "" and b[2] <= b[3], "a beast's name and levels: " .. id)
+            assert(b[4] == 0 or d.map[b[4]] or b[7] == 1 or b[5] == 0, "a beast with a spot has a map: " .. id)
+        end
+    end
+    for _ in pairs(d.npc) do beasts = beasts + 1 end
+    assert(beasts >= 300, "the beasts are there: " .. beasts)
+    assert(#d.trainers >= 10, "the pet trainers are there")
+    for _, t in ipairs(d.trainers) do
+        assert(t[2] == "A" or t[2] == "H" or t[2] == "AH", "a trainer's side: " .. t[1])
+        assert(d.map[t[3]], "a trainer's zone has a map: " .. t[1])
+    end
+    for _, m in pairs(d.map) do assert(type(m[1]) == "number", "a map id") end
 end)
 
 W.finish()

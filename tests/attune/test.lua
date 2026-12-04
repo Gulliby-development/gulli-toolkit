@@ -1,4 +1,5 @@
 -- Run from the repository root: lua5.1 tests/attune/test.lua
+local G = "Player-1-0000000A" -- the fake client's GUID of this character
 local W = dofile("tests/attune/wow.lua")
 local test, eq = W.test, W.eq
 
@@ -18,7 +19,7 @@ test("a scan saves done and active quests for this character", function()
     Fake({ done = { [4742] = true, [4743] = true, [4182] = true }, active = { [4183] = true } })
     local ns = Load()
     ns.Scan()
-    local c = ns.db.chars["Tester-Realm"]
+    local c = ns.db.chars[G]
     eq(c.done[4742], true)
     eq(c.active[4183], true)
     eq(c.faction, "Alliance")
@@ -34,7 +35,7 @@ test("each faction sees its own Onyxia chain", function()
     Fake({ faction = "Horde" })
     local ns = Load()
     ns.Scan()
-    local c = ns.db.chars["Tester-Realm"]
+    local c = ns.db.chars[G]
     local ony = raid(ns, c, "ONY")
     eq(ony.steps[1].step[1], 4903)
     eq(ony.total, 14)
@@ -44,7 +45,7 @@ test("the amulet or the key in the bags means ready", function()
     Fake({ items = { [16309] = 1, [12344] = 1 } })
     local ns = Load()
     ns.Scan()
-    local c = ns.db.chars["Tester-Realm"]
+    local c = ns.db.chars[G]
     eq(raid(ns, c, "ONY").ready, true)
     eq(raid(ns, c, "UBRS").ready, true)
     eq(raid(ns, c, "BRD").ready, false)
@@ -57,7 +58,7 @@ test("other characters stay; this one comes first; forget removes one", function
     local ns = Load()
     ns.Scan()
     local list = ns.Chars()
-    eq(list[1].key, "Tester-Realm"); eq(list[2].key, "Alt-Realm"); eq(list[3].key, "Low-Realm")
+    eq(list[1].key, G); eq(list[2].key, "Alt-Realm"); eq(list[3].key, "Low-Realm")
     ns.Forget("Low-Realm")
     eq(#ns.Chars(), 2)
 end)
@@ -71,33 +72,29 @@ test("an empty realm name never makes a second entry for one character", functio
     GetRealmName = function() return "" end
     local ns = Load()
     eq(ns.db.chars["Tester-"], nil, "the entry without a realm is merged on load")
-    local c = ns.db.chars["Tester-Realm"]
+    local c = ns.db.chars[G]
     eq(c.done[1], true, "the newer entry wins")
     eq(c.old, true, "and keeps what only the older one had")
     ns.Scan()
     eq(ns.db.chars["Tester-"], nil, "a scan without a realm keeps the saved realm")
     eq(#ns.Chars(), 2)
-    eq(ns.Chars()[1].key, "Tester-Realm")
-    -- a new character while the game gives no realm takes the last realm seen
-    GetRealmName = function() return "Realm" end
-    ns.CharKey()
-    GetRealmName = function() return "" end
-    UnitName = function() return "Fresh" end
-    eq(ns.CharKey(), "Fresh-Realm")
+    eq(ns.Chars()[1].key, G)
+    eq(ns.db.chars["Tester-Realm"], nil, "the old name entry moved to the GUID")
 end)
 
-test("a character saved only without a realm moves to it once the game gives one", function()
-    Fake({ db = { chars = { ["Tester-"] = { name = "Tester", level = 60, faction = "Alliance", done = {}, active = {},
-                                            t = 1 } } } })
-    GetRealmName = function() return "" end
+test("two characters of one first name keep their own progress (audit A2)", function()
+    Fake({ name = "Bullet", surname = "Rainy", guid = "Player-1-000000B1", done = { [4742] = true },
+           db = { chars = { ["Bullet-Realm"] = { name = "Bullet", class = "WARRIOR", level = 60, faction = "Alliance",
+                                                 done = {}, active = {}, t = 1 } } } })
     local ns = Load()
     ns.Scan()
-    eq(ns.CharKey(), "Tester-")
-    GetRealmName = function() return "Realm" end
+    eq(ns.db.chars["Bullet-Realm"] ~= nil, true, "a warrior's old entry is not this priest's")
+    eq(ns.db.chars["Player-1-000000B1"].name, "Bullet Rainy")
+    Fake({ name = "Bullet", surname = "Storm", guid = "Player-1-000000B2", db = GulliAttuneDB })
+    ns = Load()
     ns.Scan()
-    eq(ns.db.chars["Tester-"], nil)
-    assert(ns.db.chars["Tester-Realm"])
-    eq(#ns.Chars(), 1)
+    eq(ns.db.chars["Player-1-000000B2"].done[4742], nil, "the other Bullet's quests are not this one's")
+    eq(ns.db.chars["Player-1-000000B1"].done[4742], true)
 end)
 
 test("names: the game's quest and zone names first, then English", function()
@@ -117,7 +114,7 @@ test("events scan after a short pause; the window opens", function()
     W.Fire("QUEST_ACCEPTED")
     eq(#W.timers, 1)
     W.RunTimers()
-    assert(ns.db.chars["Tester-Realm"])
+    assert(ns.db.chars[G])
     SlashCmdList.GULLIATTUNE("")
     ns.Refresh()
 end)
@@ -126,7 +123,7 @@ test("dungeon keys: the chain or the key in the bags; Scholomance has a chain pe
     Fake({ done = { [3801] = true, [3802] = true }, items = { [17191] = 1 } })
     local ns = Load()
     ns.Scan()
-    local c = ns.db.chars["Tester-Realm"]
+    local c = ns.db.chars[G]
     eq(raid(ns, c, "BRD").ready, true)
     eq(raid(ns, c, "MARA").ready, true, "the Scepter of Celebras in the bags")
     local sch = raid(ns, c, "SCHOLO")
@@ -135,7 +132,7 @@ test("dungeon keys: the chain or the key in the bags; Scholomance has a chain pe
     Fake({ faction = "Horde", items = { [13704] = 1 } })
     ns = Load()
     ns.Scan()
-    c = ns.db.chars["Tester-Realm"]
+    c = ns.db.chars[G]
     sch = raid(ns, c, "SCHOLO")
     eq(sch.steps[1].step[1], 5096)
     eq(sch.ready, true, "the Skeleton Key in the bags")
@@ -145,7 +142,7 @@ test("City of Dalaran (Forever): the sewer key chain per faction, or the key in 
     Fake({ faction = "Horde", done = { [544] = true, [93680] = true } })
     local ns = Load()
     ns.Scan()
-    local c = ns.db.chars["Tester-Realm"]
+    local c = ns.db.chars[G]
     local d = raid(ns, c, "DALARAN")
     eq(d.total, 5)
     eq(d.steps[1].step[1], 544, "Prison Break In for the Horde")
@@ -153,7 +150,7 @@ test("City of Dalaran (Forever): the sewer key chain per faction, or the key in 
     Fake({ faction = "Alliance", items = { [277507] = 1 } })
     ns = Load()
     ns.Scan()
-    c = ns.db.chars["Tester-Realm"]
+    c = ns.db.chars[G]
     d = raid(ns, c, "DALARAN")
     eq(d.steps[1].step[1], 92432, "An Alarming Request for the Alliance")
     eq(d.ready, true, "the Dalaran Sewer Key in the bags")
@@ -182,7 +179,7 @@ test("steps side by side: the four Tests of Skulls open together, Ascension afte
                                        [6568] = true, [6569] = true, [6570] = true, [6583] = true } })
     local ns = Load()
     ns.Scan()
-    local ony = raid(ns, ns.db.chars["Tester-Realm"], "ONY")
+    local ony = raid(ns, ns.db.chars[G], "ONY")
     local open = {}
     for _, s in ipairs(ony.nexts) do open[#open + 1] = s[1] end
     eq(table.concat(open, ","), "6582,6584,6585", "three tests left, all open at once")
@@ -213,7 +210,7 @@ test("only reachable chains: a level 30 sees no Onyxia until it starts it", func
     Fake({ level = 30 })
     local ns = Load()
     ns.Scan()
-    local c = ns.db.chars["Tester-Realm"]
+    local c = ns.db.chars[G]
     eq(ns.Available(c, def(ns, "ONY", "Alliance")), false)
     eq(ns.Available(c, def(ns, "MARA")), false, "Maraudon from 41 is too far at 30")
     c.level = 36
@@ -343,6 +340,25 @@ test("a secret unit on the world cursor tooltip is skipped, a plain one gets its
     eq(lines[1].left, "Onyxia's Lair: 9 of 16 steps")
     eq(lines[1].group, "note")
     issecretvalue = nil
+end)
+
+test("group and guild only: a stranger's whisper gets no answer and is not kept", function()
+    local W = Fake({ party = { "Bob" } })
+    local ns = Load()
+    ns.Scan()
+    W.Fire("CHAT_MSG_ADDON", "GulliAT", "H", "WHISPER", "Eve-Realm")
+    eq(#W.addon, 0, "no answer to a stranger")
+    W.Fire("CHAT_MSG_ADDON", "GulliAT", "S\tONY=R", "WHISPER", "Eve-Realm")
+    eq(ns.others.Eve, nil)
+    W.Fire("CHAT_MSG_ADDON", "GulliAT", "S\tONY=R", "GUILD", "Eve-Realm")
+    eq(ns.others.Eve ~= nil, true, "the guild shares")
+    W.Fire("CHAT_MSG_ADDON", "GulliAT", "H", "WHISPER", "Bob-Realm")
+    eq(#W.addon, 1, "a group member gets an answer")
+    for i = 1, ns.OTHERS_MAX + 5 do ns.others["P" .. i] = { raids = {}, t = i } end
+    ns.PruneOthers()
+    local n = 0
+    for _ in pairs(ns.others) do n = n + 1 end
+    eq(n, ns.OTHERS_MAX, "at most OTHERS_MAX players are kept")
 end)
 
 W.finish()

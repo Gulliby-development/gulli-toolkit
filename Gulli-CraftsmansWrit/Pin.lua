@@ -22,7 +22,7 @@ ns.pinUndone = {} -- character -> true: an auto-pin was undone, so not again thi
 
 local function plans()
     if not ns.db then return {} end
-    ns.db.plans = ns.db.plans or {}
+    if type(ns.db.plans) ~= "table" then ns.db.plans = {} end
     return ns.db.plans
 end
 function ns.Plans() return plans() end

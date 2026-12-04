@@ -674,6 +674,7 @@ local function gbOpen(ns) ns.Toggle() end
 S.groupbuffs = {
     default = { spec = { units = gbUnits("PRIEST") }, open = gbOpen, crop = "GulliGroupBuffsSettings" },
     shaman = { spec = { units = gbUnits("SHAMAN") }, open = gbOpen, crop = "GulliGroupBuffsSettings" },
+    paladin = { spec = { units = gbUnits("PALADIN") }, open = gbOpen, crop = "GulliGroupBuffsSettings" },
 }
 
 local function choresChars(W)
@@ -681,14 +682,21 @@ local function choresChars(W)
     W.char.spells[18560], W.char.rested = true, 600
     W.char.cooldowns[18560] = { W.now - 3600, 4 * 86400 }
     W.char.items[6948], W.char.bind = 1, "Goldshire"
+    -- Dedicated Study (a Legacy talent): the game's own picture of the spell
+    C_Spell.GetSpellTexture = function(id) if id == 1225469 then return "Interface\\Icons\\INV_Misc_Book_08" end end
     W.char.profs = { { "Tailoring", 150, 150, "Interface\\Icons\\Trade_Tailoring", 197 }, { "Cooking", 112, 225, "Interface\\Icons\\INV_Misc_Food_15" },
                      { "First Aid", 1, 75, "Interface\\Icons\\Spell_Holy_SealOfSacrifice" } }
     W.char.inbox = { { 0, 0, 1.6, 2 } }
-    GulliChoresDB = { chars = {
+    W.char.reps = { { 69, "Darnassus", 5, 3000, 9000, 5100 }, { 72, "Stormwind", 6, 9000, 21000, 15500 },
+                    { 529, "Argent Dawn", 4, 0, 3000, 400 } }
+    GulliChoresDB = { cdFix = 1, ghostFix = 1, chars = {
         ["Lirra-Realm"] = { name = "Lirra", class = "MAGE", level = 38, t = W.now - 30 * 3600, realm = "Realm",
             faction = "Alliance", rested = 0.9, resting = true, money = 1234500, durability = 88, free = 9,
-            trainer = 38, cooldowns = { CD_MOONCLOTH = W.now - 60 }, cdProf = { CD_MOONCLOTH = "Tailoring" }, hearth = W.now - 10, bind = "Shadowprey Village",
-            played = 3 * 86400 + 14 * 3600, mailUntil = W.now + 2 * 86400, mailItems = 3,
+            trainer = 38, mail = true, cooldowns = { CD_MOONCLOTH = W.now - 60 }, cdProf = { CD_MOONCLOTH = "Tailoring" }, hearth = W.now - 10, bind = "Shadowprey Village",
+            played = 3 * 86400 + 14 * 3600, mailUntil = W.now + 2 * 86400, mailItems = 3, ilvl = 41,
+            auctions = { active = 4, sold = 2, money = 186000, ends = W.now + 5 * 3600, endsAll = { W.now + 5 * 3600 }, t = W.now - 3600 },
+            reps = { [69] = { n = "Darnassus", r = 6, v = 4200, m = 12000 }, [72] = { n = "Stormwind", r = 5, v = 2100, m = 6000 },
+                     [21] = { n = "Booty Bay", r = 4, v = 800, m = 3000 } },
             profs = { { name = "Tailoring", icon = "Interface\\Icons\\Trade_Tailoring", skill = 171, cap = 225 },
                       { name = "Enchanting", icon = "Interface\\Icons\\Trade_Engraving", skill = 164, cap = 225 },
                       { name = "Fishing", icon = "Interface\\Icons\\Trade_Fishing", skill = 198, cap = 225 },
@@ -699,22 +707,69 @@ local function choresChars(W)
             trainer = 6, cooldowns = {}, note = "bank" },
         ["Thorn-Realm"] = { name = "Thorn", class = "WARRIOR", level = 60, maxLevel = true, t = W.now - 2 * 86400,
             realm = "Realm", faction = "Alliance", money = 8705000, durability = 54, free = 14, trainer = 60,
-            cooldowns = { CD_TRANSMUTE = W.now + 9 * 3600, CD_LEGIONITE = W.now - 600 },
+            cooldowns = { CD_TRANSMUTE = W.now + 9 * 3600, CD_LEGIONITE = W.now - 600, CD_STUDY = W.now + 14 * 3600 }, ilvl = 62,
+            cdSpells = { [1225469] = true },
+            reps = { [69] = { n = "Darnassus", r = 8, v = 999, m = 1000 }, [529] = { n = "Argent Dawn", r = 7, v = 9000, m = 21000 },
+                     [21] = { n = "Booty Bay", r = 3, v = 100, m = 3000 } },
             cdProf = { CD_TRANSMUTE = "Alchemy", CD_LEGIONITE = "Alchemy" },
             profs = { { name = "Alchemy", icon = "Interface\\Icons\\Trade_Alchemy", skill = 300, cap = 300 },
                       { name = "Herbalism", icon = "Interface\\Icons\\Spell_Nature_NatureTouchGrow", skill = 300, cap = 300 } } },
-    } }
+        ["Vexa-Realm"] = { name = "Vexa", class = "HUNTER", level = 52, t = W.now - 4 * 86400, realm = "Realm",
+            faction = "Alliance", rested = 1.2, resting = false, money = 310000, durability = 71, free = 22, trainer = 52,
+            cooldowns = { CD_HIDE = W.now + 2 * 86400, CD_SALT = W.now - 2 * 86400 }, ilvl = 50,
+            cdProf = { CD_HIDE = "Leatherworking", CD_SALT = "Leatherworking" },
+            reps = { [69] = { n = "Darnassus", r = 4, v = 1500, m = 3000 }, [72] = { n = "Stormwind", r = 7, v = 3000, m = 21000 },
+                     [576] = { n = "Timbermaw Hold", r = 2, v = 1200, m = 3000 } },
+            profs = { { name = "Leatherworking", icon = "Interface\\Icons\\INV_Misc_ArmorKit_17", skill = 285, cap = 300 },
+                      { name = "Skinning", icon = "Interface\\Icons\\INV_Misc_Pelt_Wolf_01", skill = 300, cap = 300 } } },
+    }, hidden = { ["Bankie-Realm"] = true }, mute = { ["Thorn-Realm:CD_TRANSMUTE"] = true },
+       skip = { ["Lirra-Realm:MAIL"] = true } }
 end
 local function choresTab(i)
     return function(ns) ns.Toggle(); ns.ReadMail(); ns.Tabs():Select(i) end
+end
+-- A notice of each kind, as ns.CheckAlerts makes them. "long" is the longest name of the data
+-- for a character with a surname.
+local function choresAlert(kind)
+    return function(ns)
+        local L = ns.L
+        local function note(who, what, key, charKey, soon)
+            return { text = L.ALERT:format(who, what), who = who, what = what, key = key, charKey = charKey, soon = soon }
+        end
+        local list
+        if kind == "ready" then
+            list = { note("Thorn", L.CD_MOONCLOTH, "CD_MOONCLOTH", "Thorn-Realm") }
+        elseif kind == "soon" then
+            list = { note("Thorn", L.SOON:format(L.CRAFT_MOONCLOTH, ns.Span(14 * 60)), "CD_MOONCLOTH", "Thorn-Realm", true) }
+        elseif kind == "long" then
+            list = { note("Bullet Rainy", L.SOON:format(L.CRAFT_HIDE, ns.SpanExact(119 * 60)), "CD_HIDE", "Vexa-Realm", true) }
+        else
+            list = { note("Lirra", L.TASK_EXPIRE:format(ns.Span(23 * 3600)), "EXPIRE", "Lirra-Realm"),
+                     note("Thorn", L.TASK_AUCTION, "AUCTION", "Thorn-Realm"),
+                     note("Vexa", L.TASK_RESTED, "RESTED", "Vexa-Realm") }
+        end
+        ns.ShowAlert(list)
+    end
 end
 S.chores = {
     default = { spec = { level = 42, class = "PRIEST" }, before = choresChars, open = choresTab(1) },
     cooldowns = { spec = { level = 42, class = "PRIEST" }, before = choresChars, open = choresTab(2) },
     overview = { spec = { level = 42, class = "PRIEST" }, before = choresChars, open = choresTab(3) },
-    settings = { spec = { level = 42, class = "PRIEST" }, before = choresChars, open = choresTab(4) },
+    reputation = { spec = { level = 42, class = "PRIEST" }, before = choresChars, open = choresTab(4) },
+    settings = { spec = { level = 42, class = "PRIEST" }, before = choresChars, open = choresTab(5) },
     thorn = { spec = { level = 42, class = "PRIEST" }, before = choresChars,
               open = function(ns) ns.Toggle(); ns.Select("Thorn-Realm") end },
+    lirra = { spec = { level = 42, class = "PRIEST" }, before = choresChars,
+              open = function(ns) ns.Toggle(); ns.Select("Lirra-Realm") end },
+    hidden = { spec = { level = 42, class = "PRIEST" }, before = choresChars,
+               open = function(ns) ns.Toggle(); ns.Select("Bankie-Realm") end },
+    allchars = { spec = { level = 42, class = "PRIEST" }, before = choresChars,
+                 open = function(ns) ns.Toggle(); ns.SetPref("showHidden", true); ns.Tabs():Select(3) end },
+    -- The notice card: who on top, what and when under it, in the client's language.
+    alert = { spec = { level = 42, class = "PRIEST" }, before = choresChars, open = choresAlert("ready") },
+    alertsoon = { spec = { level = 42, class = "PRIEST" }, before = choresChars, open = choresAlert("soon") },
+    alertlong = { spec = { level = 42, class = "PRIEST" }, before = choresChars, open = choresAlert("long") },
+    alertmany = { spec = { level = 42, class = "PRIEST" }, before = choresChars, open = choresAlert("many") },
 }
 
 S.craftprofit = { default = {
@@ -1089,7 +1144,39 @@ S.craftprofit.craftopen = { spec = S.craftprofit.default.spec, before = S.craftp
         ns.Refresh()
     end }
 
-S.mail = { panel = {
+-- The mailbox with a Craftsman's Writ plan: `n` days from day 3, the things of the first days in
+-- the letters, one day's letter about to run out.
+local function mailWrits(locale, n)
+    local WD = { enUS = { "Mo", "Tu", "We", "Th", "Fr", "Sa", "Su" }, ruRU = { "Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс" },
+                 deDE = { "Mo", "Di", "Mi", "Do", "Fr", "Sa", "So" } }
+    local inbox = { { sender = "Bob", subject = "Herbs", items = { 765 }, days = 12 } }
+    for d = 1, math.min(n, 9) do
+        inbox[#inbox + 1] = { sender = "Auction House", subject = "Auction won: Craftsman's Writ", invoice = "buyer",
+                              items = { 264011 }, days = d == 6 and 1.5 or 29 }
+        inbox[#inbox + 1] = { sender = "Auction House", subject = "Auction won: Elixir", invoice = "buyer",
+                              items = { 3391 }, days = d == 6 and 1.5 or 29 }
+    end
+    return { spec = { locale = locale, inbox = inbox, free = 14, classes = { [765] = { 7, 9 }, [3391] = { 0, 2 } } },
+        open = function(ns, W)
+            local icons = { [765] = "Interface\\Icons\\INV_Misc_Flower_02", [3391] = "Interface\\Icons\\INV_Potion_61",
+                            [264011] = "Interface\\Icons\\INV_Scroll_03" }
+            C_Item.GetItemIconByID = function(id) return icons[id] end
+            GulliCraftsmansWrit = { api = 1, MailPlan = function()
+                local days = {}
+                for i = 1, n do
+                    days[i] = { d = 2 + i, wd = (WD[locale] or WD.enUS)[(i - 1) % 7 + 1], dn = (13 + i - 1) % 30 + 1, writs = 1,
+                                needs = i == 1 and {} or { { id = 264011, n = 1, writ = true }, { id = 3391, n = 1 } } }
+                end
+                return { pinned = true, today = 3, last = 2 + n, days = days }
+            end }
+            W.Fire("PLAYER_LOGIN"); W.Fire("MAIL_SHOW"); ns.Refresh()
+        end,
+        crop = "GulliMailPanel" }
+end
+
+S.mail = { writs = mailWrits("enUS", 5), writs_ru = mailWrits("ruRU", 5), writs_de = mailWrits("deDE", 5),
+    writs_long = mailWrits("enUS", 30), writs_long_ru = mailWrits("ruRU", 30), writs_long_de = mailWrits("deDE", 30),
+    panel = {
     spec = { inbox = { { sender = "Auction House", subject = "Auction successful: Linen Cloth", invoice = "seller", money = 4210 },
                        { sender = "Auction House", subject = "Auction won: Silk Cloth", invoice = "buyer", items = { 2589, 13446 } },
                        { sender = "Bob", subject = "Herbs", items = { 765, 785 }, days = 2.4 },
@@ -1220,14 +1307,17 @@ local function dpBis(ns)
             local D = ns.Data
             local out, slots = {}, { "Head", "Neck", "Chest", "Hands", "Ring", "Trinket", "Main hand", "Legs", "Feet", "Waist" }
             local n = 0
-            for _, key in ipairs({ "BRD", "BRD", "BRD", "BRS", "BRS", "STRAT", "STRAT", "SCHOLO", "DIREMAUL" }) do
+            -- three items a dungeon; every third one the character has better than (worse)
+            for _, key in ipairs({ "BRD", "LBRS", "UBRS", "STRATL", "STRATU", "SCHOLO", "DMW" }) do
+                local got = 0
                 for _, b in ipairs(D.boss[key] or {}) do
                     local drop = b[9] and b[9][1]
-                    if drop and not out[drop[1]] and b[7] ~= 1 then
+                    if got < 3 and drop and not out[drop[1]] and b[7] ~= 1 then
                         n = n + 1
+                        got = got + 1
                         out[drop[1]] = true
-                        table.insert(out, { item = drop[1], slot = "S" .. n, slotName = slots[(n - 1) % #slots + 1], rank = (n - 1) % 4 + 1 })
-                        break
+                        table.insert(out, { item = drop[1], slot = "S" .. n, slotName = slots[(n - 1) % #slots + 1],
+                                            rank = (n - 1) % 4 + 1, worse = n % 3 == 0 or nil })
                     end
                 end
             end
@@ -1244,14 +1334,58 @@ S.dungeonprep = {
     end },
     -- The same with My BiS List installed: the dungeons by the wanted items they drop.
     bis = { spec = dp60, margin = 70, open = function(ns) dpBis(ns); ns.db.sort = "bis"; ns.Toggle() end },
+    homeinside = { spec = dp60, margin = 70, open = function(ns)
+        IsInInstance = function() return true, "party" end
+        GetInstanceInfo = function() return "Stratholme" end
+        ns.Toggle(); ns.home = true; ns.Refresh()
+    end },
     book = { spec = dp60, margin = 70, open = function(ns) ns.home = false; ns.selected = "BRD"; ns.Toggle() end },
     default = { spec = dpSpec, open = function(ns) dpBosses(ns); ns.home = false; ns.selected = "GNOMER"; ns.Toggle() end },
-    boss = { spec = dpSpec, open = function(ns) dpBosses(ns); ns.home = false; ns.selected = "GNOMER"; ns.boss = 7800; ns.modelBoss = 7800; ns.Toggle() end },
+    boss = { spec = dpSpec, margin = 70, open = function(ns) dpBosses(ns); ns.home = false; ns.selected = "GNOMER"; ns.boss = 7800; ns.modelBoss = 7800; ns.Toggle() end },
+    -- A group of bosses: one row with a strip of faces (the Ring of Law, the temple's trolls).
+    group = { spec = dp60, margin = 70, open = function(ns)
+        ns.NoteReal(9029); ns.NoteReal(9019)
+        ns.home = false; ns.selected = os.getenv("MAPKEY") or "BRD"; ns.Toggle()
+    end },
+    -- A run under way: the first bosses dead (skulls in the list and the header), one Real taken.
+    run = { spec = dp60, margin = 70, open = function(ns)
+        local key = os.getenv("MAPKEY") or "STRATL"
+        local list = ns.Bosses(key)
+        for i = 1, 3 do if list[i] then ns.NoteRunKill(list[i].npc) end end
+        if list[1] then ns.NoteReal(list[1].npc); ns.db.kills = { [list[1].npc] = 7 } end
+        ns.home = false; ns.selected = key; ns.boss = list[1] and list[1].npc; ns.Toggle()
+    end },
     wings = { spec = dpSpec, open = function(ns) ns.home = false; ns.selected = "SM"; ns.Toggle() end },
     loot = { spec = dpSpec, open = function(ns) dpBosses(ns); ns.home = false; ns.selected = "GNOMER"; ns.Toggle(); ns.ShowTab(2) end },
     lootmine = { spec = dpSpec, open = function(ns) dpBosses(ns); ns.home = false; ns.selected = "GNOMER"; ns.lootFilter = "mine"; ns.Toggle(); ns.ShowTab(2) end },
     quests = { spec = dpSpec, open = function(ns) ns.home = false; ns.selected = "GNOMER"; ns.Toggle(); ns.ShowTab(3) end },
-    settings = { spec = dpSpec, open = function(ns) ns.home = false; ns.selected = "GNOMER"; ns.Toggle(); ns.ShowTab(5) end },
+    settings = { spec = dpSpec, open = function(ns) ns.home = false; ns.selected = "GNOMER"; ns.Toggle(); ns.ShowTab(6) end },
+    -- The Deadmines map: Rhahk'Zor killed, Sneed's Shredder skipped, Gilnid killed, Mr. Smite next.
+    map = { spec = dpSpec, open = function(ns)
+        ns.NoteRunKill(644); ns.NoteRunKill(1763)
+        ns.home = false; ns.selected = "DM"; ns.Toggle(); ns.ShowTab(5); ns.mapFloor = 1; ns.Refresh()
+    end },
+    -- Rhahk'Zor killed, Sneed's Shredder next.
+    mapnext = { spec = dpSpec, open = function(ns)
+        ns.NoteRunKill(644)
+        ns.home = false; ns.selected = "DM"; ns.Toggle(); ns.ShowTab(5); ns.mapFloor = 1; ns.Refresh()
+    end },
+    -- Mr. Smite picked in the strip: floor 2, the map closer on him.
+    mappick = { spec = dpSpec, open = function(ns)
+        ns.NoteRunKill(644); ns.NoteRunKill(1763)
+        ns.home = false; ns.selected = "DM"; ns.Toggle(); ns.ShowTab(5); ns.mapFloor = 1; ns.Refresh()
+        ns.MapClick(ns.MapView("DM"), 646); ns.Refresh()
+    end },
+    -- Any dungeon's map, nothing killed: MAPKEY=RFC MAPFLOOR=1 (the Deadmines' floor 1 without them).
+    mapof = { spec = dpSpec, open = function(ns)
+        local key = os.getenv("MAPKEY") or "DM"
+        ns.home = false; ns.selected = key; ns.Toggle(); ns.ShowTab(5)
+        ns.mapFloor = tonumber(os.getenv("MAPFLOOR") or "1"); ns.Refresh()
+    end },
+    map2 = { spec = dpSpec, open = function(ns)
+        ns.NoteRunKill(644); ns.NoteRunKill(1763)
+        ns.home = false; ns.selected = "DM"; ns.Toggle(); ns.ShowTab(5); ns.mapFloor = 2; ns.Refresh()
+    end },
     chains = { spec = { level = 54, raceID = 2, faction = "Horde", className = "WARRIOR",
                         done = { [3906] = true, [3981] = true }, active = { [3982] = true, [3907] = true, [4134] = true } },
                open = function(ns) ns.home = false; ns.selected = "BRD"; ns.Toggle(); ns.ShowTab(4) end },
@@ -1270,14 +1404,14 @@ S.dungeonprep = {
                open = function(ns) ns.home = false; ns.selected = "SCHOLO"; ns.Toggle(); ns.ShowTab(3) end },
     -- The tier 0.5 set at the top level, folded and open; a class quest of the Sunken Temple.
     set = { spec = { level = 60, raceID = 1, faction = "Alliance", className = "WARRIOR", classID = 1 },
-            open = function(ns) ns.home = false; ns.selected = "STRAT"; ns.Toggle(); ns.ShowTab(3) end },
+            open = function(ns) ns.home = false; ns.selected = "STRATU"; ns.Toggle(); ns.ShowTab(3) end },
     setopen = { spec = { level = 60, raceID = 1, faction = "Alliance", className = "WARRIOR", classID = 1 },
             open = function(ns)
                 -- The levelling chains done, so the open set shows on the first screen.
                 local done, was = {}, C_QuestLog.IsQuestFlaggedCompleted
-                for _, id in ipairs(ns.Data.main.STRAT) do done[id] = true end
+                for _, id in ipairs(ns.Data.main.STRATU) do done[id] = true end
                 C_QuestLog.IsQuestFlaggedCompleted = function(id) return done[id] or was(id) end
-                ns.home = false; ns.selected = "STRAT"; ns.showSet = true; ns.Toggle(); ns.ShowTab(3)
+                ns.home = false; ns.selected = "STRATU"; ns.showSet = true; ns.Toggle(); ns.ShowTab(3)
             end },
     classquest = { spec = { level = 52, raceID = 1, faction = "Alliance", className = "WARRIOR", classID = 1 },
             open = function(ns) ns.home = false; ns.selected = "ST"; ns.Toggle(); ns.ShowTab(3) end },
@@ -1311,6 +1445,40 @@ S.dungeonprep = {
                 open = function(ns)
                     ns.db.trackerPoint = { "CENTER", "CENTER", 0, 0 }
                     ns.ShowTracker("MARA")
+                end },
+    -- The run tracker inside a dungeon: coins, experience, the bosses as circles, two dead,
+    -- My BiS List's counts on two of them, the rares under them.
+    runtracker = { spec = { level = tonumber(os.getenv("RUNLEVEL")) or 58, raceID = 1, className = "WARRIOR", instance = "party" },
+                crop = "GulliDungeonPrepTrackerStage",
+                before = function()
+                    local stage = CreateFrame("Frame", "GulliDungeonPrepTrackerStage", UIParent)
+                    stage:SetSize(320, 400)
+                    stage:SetPoint("CENTER")
+                    local bg = stage:CreateTexture(nil, "BACKGROUND")
+                    bg:SetAllPoints()
+                    bg:SetColorTexture(0.16, 0.2, 0.16, 1)
+                end,
+                open = function(ns)
+                    local key = os.getenv("MAPKEY") or "STRATL"
+                    local name = ({ STRATL = "Stratholme", STRATU = "Stratholme", BRD = "Blackrock Depths" })[key] or key
+                    GetInstanceInfo = function() return name, "party", 1, "", 5, 0, false, 329 end
+                    UnitXPMax = function() return 150000 end
+                    local rows = ns.Data.boss[key]
+                    GulliMyBisList = { api = 1, Wants = function()
+                        local out = {}
+                        for _, i in ipairs({ 3, 3, 4 }) do
+                            local l = rows[i] and rows[i][9] and rows[i][9][#out + 1]
+                            if l then out[#out + 1] = { item = l[1], slot = "HEAD", slotName = "Head", rank = #out + 1 } end
+                        end
+                        return out
+                    end }
+                    ns.db.runPoint = { "CENTER", "CENTER", 0, 0 }
+                    ns.RunEnter()
+                    if not os.getenv("RUNGUESS") then
+                        ns.NoteRunKill(rows[1][1]); ns.NoteRunKill(rows[2][1])
+                    end
+                    ns.db.runStat.money, ns.db.runStat.xp, ns.db.runStat.at = 184250, 41800, time() - 24 * 60
+                    ns.RefreshRun(true)
                 end },
     -- The tracker of Lead me on its own, on a dark stand-in screen.
     tracker = { spec = dpSpec, crop = "GulliDungeonPrepTrackerStage",
@@ -1418,12 +1586,22 @@ local REM_SPELLS = { [8232] = { "Windfury Weapon", "Interface\\Icons\\Spell_Natu
     [759] = { "Conjure Mana Agate", "Interface\\Icons\\INV_Misc_Gem_Emerald_01" },
     [1459] = { "Arcane Intellect", "Interface\\Icons\\Spell_Holy_MagicalSentry" },
     [168] = { "Frost Armor", "Interface\\Icons\\Spell_Frost_FrostArmor02" },
-    [324] = { "Lightning Shield", "Interface\\Icons\\Spell_Nature_LightningShield" } }
+    [324] = { "Lightning Shield", "Interface\\Icons\\Spell_Nature_LightningShield" },
+    -- a hunter's pet skills (rank 1 spells) and Beast Training
+    [17253] = { "Bite", "Interface\\Icons\\Ability_Racial_Cannibalize" },
+    [16827] = { "Claw", "Interface\\Icons\\Ability_Druid_Rake" },
+    [2649] = { "Growl", "Interface\\Icons\\Ability_Physical_Taunt" },
+    [1742] = { "Cower", "Interface\\Icons\\Ability_Druid_Cower" },
+    [23099] = { "Dash", "Interface\\Icons\\Ability_Druid_Dash" },
+    [5149] = { "Beast Training", "Interface\\Icons\\Ability_Hunter_BeastCall02" } }
+local REM_AREAS = { [45] = "Arathi Highlands", [1519] = "Stormwind City", [3] = "Badlands", [16591] = "Riverglades",
+    [400] = "Thousand Needles", [15] = "Dustwallow Marsh" }
 local function remIcons()
     C_Spell.GetSpellTexture = function(id) return REM_ICONS[id] or (REM_SPELLS[id] or {})[2] end
     C_Spell.GetSpellName = function(id) return (REM_SPELLS[id] or {})[1] or ("Spell" .. id) end
     C_Item.GetItemIconByID = function(id) return (REM_ITEMS[id] or {})[2] end
     C_Item.GetItemNameByID = function(id) return (REM_ITEMS[id] or {})[1] or ("Item" .. id) end
+    C_Map.GetAreaInfo = function(id) return REM_AREAS[id] or ("Area " .. id) end
 end
 -- The panel on a dark stand-in screen, with room for its names.
 local function remStage(W)
@@ -1452,7 +1630,16 @@ S.reminders = {
                           db = { vertical = true } },
                  before = remStage, open = function(ns) ns.db.point = { "CENTER", -60, 0 }; ns.Move(true) end,
                  crop = "GulliRemindersStage" },
-    hunter = { spec = { class = "HUNTER", known = { 13165, 19506, 883 }, ammo = 120,
+    -- A hunter with a level 32 pet in Arathi: a rank to teach, a beast in this zone, a pet
+    -- trainer elsewhere and the ranks that wait for a pet level.
+    hunter = { spec = { class = "HUNTER", known = { 13165, 19506, 883, 5149 }, ammo = 120, level = 40,
+                        pet = true, petLevel = 32, mapId = 1417, parents = { [1417] = 1415 },
+                        petSpells = { { spellID = 17256, name = "Bite", subName = "Rank 3" },
+                                      { spellID = 16830, name = "Claw", subName = "Rank 4" },
+                                      { spellID = 14917, name = "Growl", subName = "Rank 3" },
+                                      { spellID = 1754, name = "Cower", subName = "Rank 3" },
+                                      { spellID = 23099, name = "Dash", subName = "Rank 1" } },
+                        cdb = { petKnown = { [16827] = { [5] = true } } },
                         db = { point = { "BOTTOMLEFT", 0, 0 } } }, before = remIcons },
     -- Class supplies: the picks show the item or imbue a click uses.
     rogue = { spec = { class = "ROGUE", items = { [6949] = 5, [2892] = 5, [13928] = 3 }, offHand = 50,
@@ -1486,7 +1673,30 @@ S.instancelimit = { default = { spec = { name = "Gulliby" },
         ns.group = { Bob = { leftHour = 1, wait = 0, t = now }, Fernard = { leftHour = 4, wait = 0, t = now } }
         ns.Toggle()
     end,
-}, settings = { open = function(ns) ns.ShowPage(2) end } }
+}, runs = { spec = { name = "Gulliby" },
+    open = function(ns, W)
+        local now = W.now
+        local function b(n, t0, s) return { n = n, at = t0 + s } end
+        local t1, t2, t3, t4 = now - 90000, now - 7000, now - 3000, now - 400
+        ns.db.entries = {
+            { t = t1, name = "The Deadmines", char = "Gulliby", class = "MAGE", out = t1 + 1980, secs = 1980, xp = 5100, money = 15400, kills = 48,
+              bosses = { b("Rhahk'Zor", t1, 260), b("Sneed", t1, 640), b("Gilnid", t1, 900), b("Mr. Smite", t1, 1400), b("Captain Greenskin", t1, 1600), b("Edwin VanCleef", t1, 1930) },
+              died = { t1 + 700 }, drops = { { id = 5196, q = 3, at = t1 + 1400 } } },
+            { t = t2, name = "The Deadmines", char = "Gulliby", class = "MAGE", out = t2 + 1560, secs = 1560, xp = 4800, money = 13250, kills = 44,
+              bosses = { b("Rhahk'Zor", t2, 230), b("Sneed", t2, 590), b("Gilnid", t2, 860), b("Mr. Smite", t2, 1210), b("Captain Greenskin", t2, 1350), b("Edwin VanCleef", t2, 1520) },
+              drops = { { id = 872, q = 4, at = t2 + 1500 }, { id = 5191, q = 3, at = t2 + 1510 } } },
+            { t = t3, name = "Wailing Caverns", char = "Gulliby", class = "MAGE", out = t3 + 2200, secs = 2200, xp = 6100, money = 8700, kills = 61,
+              bosses = { b("Lady Anacondra", t3, 420), b("Lord Cobrahn", t3, 900) }, died = { t3 + 500, t3 + 1500 } },
+            { t = t4, name = "The Deadmines", char = "Gulliby", class = "MAGE", bosses = { b("Rhahk'Zor", t4, 250) } },
+        }
+        ns.ShowPage(2)
+    end,
+}, dungeon = { spec = { name = "Gulliby" },
+    open = function(ns, W)
+        S.instancelimit.runs.open(ns, W)
+        ns.SetRunFilter("The Deadmines")
+    end,
+}, settings = { open = function(ns) ns.ShowPage(3) end } }
 
 local RESTOCK_SPEC = { level = 42, class = "MAGE", money = 254000,
     bags = { [17031] = 3, [17032] = 8, [17020] = 34, [1708] = 12, [4599] = 30, [8766] = 0 },
@@ -2310,7 +2520,24 @@ local function wrLead(tracker)
         ns.Invalidate()
         wrOpen(1)(ns)
         ns.StartGuide()
+        ns.SkipStage("accept")
         if tracker then ns.Window():Hide() end
+        ns.Refresh()
+    end
+end
+-- The guide before the route: at the mailbox with Gulli Mail there, or accepting the writs.
+local function wrStage(stage)
+    return function(ns, W)
+        if stage == "mail" then
+            GulliMail = { api = 1, IsOpen = function() return true end, Paused = function() return false end,
+                          TakeWrits = function() return true end }
+            ns.NoteMailed(6050, 1)
+            ns.NoteMailed(264056, 1)
+        end
+        ns.Invalidate()
+        wrOpen(1)(ns)
+        ns.StartGuide()
+        ns.Window():Hide()
         ns.Refresh()
     end
 end
@@ -2336,6 +2563,12 @@ S.craftsmanswrit = { default = { spec = wrSpec(), open = wrOpen(1) },
     tracker = { spec = wrSpec(), open = wrLead(true), crop = "GulliCraftsmansWritTracker" },
     tracker_ru = { spec = wrSpec("ruRU"), open = wrLead(true), crop = "GulliCraftsmansWritTracker" },
     tracker_de = { spec = wrSpec("deDE"), open = wrLead(true), crop = "GulliCraftsmansWritTracker" },
+    stage_mail = { spec = wrSpec(), open = wrStage("mail"), crop = "GulliCraftsmansWritTracker" },
+    stage_mail_ru = { spec = wrSpec("ruRU"), open = wrStage("mail"), crop = "GulliCraftsmansWritTracker" },
+    stage_mail_de = { spec = wrSpec("deDE"), open = wrStage("mail"), crop = "GulliCraftsmansWritTracker" },
+    stage_accept = { spec = wrSpec(), open = wrStage("accept"), crop = "GulliCraftsmansWritTracker" },
+    stage_accept_ru = { spec = wrSpec("ruRU"), open = wrStage("accept"), crop = "GulliCraftsmansWritTracker" },
+    stage_accept_de = { spec = wrSpec("deDE"), open = wrStage("accept"), crop = "GulliCraftsmansWritTracker" },
     pin_days = { spec = wrSpec(), open = wrPinned("days") },
     pin_days_ru = { spec = wrSpec("ruRU"), open = wrPinned("days") },
     pin_days_de = { spec = wrSpec("deDE"), open = wrPinned("days") },
@@ -2364,7 +2597,8 @@ S.craftsmanswrit = { default = { spec = wrSpec(), open = wrOpen(1) },
     writs = { spec = wrSpec(), open = wrOpen(3) },
     history = { spec = wrSpec(), open = wrOpen(4) },
     settings = { spec = wrSpec(), open = wrOpen(5) },
-    settings_ru = { spec = wrSpec("ruRU"), open = wrOpen(5) } }
+    settings_ru = { spec = wrSpec("ruRU"), open = wrOpen(5) },
+    settings_de = { spec = wrSpec("deDE"), open = wrOpen(5) } }
 
 -- Treasury: a tailor and enchanter, Friendly with the trade camp. The fake client names a recipe
 -- "Spell<id>"; the names of tools/preview/.cache/treasury-names.lua show when that file is there.
@@ -2401,6 +2635,21 @@ local TR_TYPES = {
         [208] = "双手剑", [210] = "法杖", [213] = "拳套", [215] = "匕首", [216] = "投掷武器", [218] = "弩",
         [219] = "魔杖" } },
 }
+-- The game's class names where the previews show another language.
+local TR_CLASSES = {
+    ruRU = { WARRIOR = "Воин", PALADIN = "Паладин", HUNTER = "Охотник", ROGUE = "Разбойник", PRIEST = "Жрец",
+             SHAMAN = "Шаман", MAGE = "Маг", WARLOCK = "Чернокнижник", DRUID = "Друид" },
+    deDE = { WARRIOR = "Krieger", PALADIN = "Paladin", HUNTER = "Jäger", ROGUE = "Schurke", PRIEST = "Priester",
+             SHAMAN = "Schamane", MAGE = "Magier", WARLOCK = "Hexenmeister", DRUID = "Druide" },
+}
+-- A level 60 character with some Reals, for the page of what they buy.
+local function trReal(locale, class, reals)
+    local spec = trSpec(locale)
+    spec.level, spec.class = 60, class or "DRUID"
+    spec.currency[3469] = reals or 85
+    spec.items[272406] = 1
+    return spec
+end
 local function trOpen(page, more)
     return function(ns, W)
         local types = TR_TYPES[GetLocale()] or TR_TYPES.en
@@ -2418,8 +2667,15 @@ local function trOpen(page, more)
             if d and ns.factionRow[id] then d.name = ns.factionRow[id][2] end
             return d
         end
-        C_CurrencyInfo.GetCurrencyInfo = function(id) return { quantity = W.currency[id] or 0, name = "Merchant's Favor" } end
-        C_Map.GetMapInfo = function(id) return { mapType = 3, name = id == 1433 and "Redridge Mountains" or ("Map" .. id) } end
+        C_CurrencyInfo.GetCurrencyInfo = function(id)
+            if id == 3469 then
+                return { quantity = W.currency[id] or 0, name = "Tarnished Undermine Real", maxQuantity = 250 }
+            end
+            return { quantity = W.currency[id] or 0, name = "Merchant's Favor" }
+        end
+        local maps = { [1433] = "Redridge Mountains", [1434] = "Stranglethorn Vale" }
+        C_Map.GetMapInfo = function(id) return { mapType = 3, name = maps[id] or ("Map" .. id) } end
+        LOCALIZED_CLASS_NAMES_MALE = TR_CLASSES[GetLocale()]
         -- a price addon with a price for most items, and what a vendor pays, so the panel shows its sums
         Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function(_, id)
             if id % 11 == 0 then return nil end
@@ -2436,7 +2692,7 @@ local function trOpen(page, more)
         end
         ns.Toggle()
         ns.ShowPage(page)
-        if more then more(ns) end
+        if more then more(ns, W) end
     end
 end
 local function trWish(ns)
@@ -2453,6 +2709,33 @@ local function trWish(ns)
     end
     ns.Invalidate()
     ns.Refresh()
+end
+-- At a vendor who sells some of the wishes: their patterns on his list, and a faction's pattern
+-- wished too, so the strip shows money and Merchant's Favor.
+local function trVendor(pick)
+    return function(ns, W)
+        trWish(ns)
+        for _, e in ipairs(ns.repRows[2586]) do
+            if e.spell > 0 and e.cur > 0 then ns.cdb.want[ns.WishKey(e)] = 1; break end
+        end
+        W.money, W.merchant = 520000, {}
+        for key in pairs(ns.cdb.want) do
+            local id = tonumber(key:match("^s(%d+)$"))
+            local r = id and ns.bySpell[id]
+            local pattern = r and ns.PatternOf(r)
+            if pattern and #W.merchant < 3 then W.merchant[#W.merchant + 1] = { pattern, 4000 + 1500 * #W.merchant } end
+        end
+        W.Fire("MERCHANT_SHOW")
+        ns.Invalidate()
+        ns.Refresh()
+        if pick then
+            local _, P = ns.Parts()
+            for _, v in ipairs(P.views) do
+                if v.note == ns.L.NOTE_HERE then P.selected = v.key; break end
+            end
+            ns.Refresh()
+        end
+    end
 end
 local function trPick(ns)
     local _, P = ns.Parts()
@@ -2496,6 +2779,21 @@ S.treasury = { default = { spec = trSpec(), open = trOpen(1) },
     rep_de = { spec = trSpec("deDE"), open = trOpen(2, function(ns) ns.PickFaction(2586) end) },
     rep_line = { spec = trSpec(), open = trOpen(2, function(ns) ns.PickFaction(2586); ns.PickRepLine(197) end) },
     rep_small = { spec = trSpec(), open = trOpen(2, function(ns) ns.PickFaction(609) end) },
+    -- what the Undermine Trader sells for Reals: this class's, every class's, a chosen row
+    reals = { spec = trReal(), open = trOpen("real") },
+    reals_ru = { spec = trReal("ruRU"), open = trOpen("real") },
+    reals_de = { spec = trReal("deDE"), open = trOpen("real") },
+    reals_all = { spec = trReal(), open = trOpen("real", function(ns) ns.PickRealClass(0) end) },
+    reals_all_ru = { spec = trReal("ruRU"), open = trOpen("real", function(ns) ns.PickRealClass(0) end) },
+    reals_all_de = { spec = trReal("deDE"), open = trOpen("real", function(ns) ns.PickRealClass(0) end) },
+    reals_picked = { spec = trReal(), open = trOpen("real", trPick) },
+    reals_picked_ru = { spec = trReal("ruRU"), open = trOpen("real", trPick) },
+    reals_picked_de = { spec = trReal("deDE"), open = trOpen("real", trPick) },
+    reals_menu = { spec = trReal(nil, "MAGE", 0), open = trOpen("real", function(ns)
+        local _, _, _, drops = ns.Parts()
+        ns.OpenMenu(drops[1], drops[1].items())
+    end) },
+    reals_slot_ru = { spec = trReal("ruRU", "SHAMAN", 240), open = trOpen("real", function(ns) ns.PickRealSlot("ranged") end) },
     -- the battlegrounds: Alterac Valley (no standing in the data), Warsong Gulch (an item per level
     -- bracket), Arathi Basin
     pvp = { spec = trSpec(), open = trOpen(2, function(ns) ns.PickFaction(730) end) },
@@ -2521,6 +2819,16 @@ S.treasury = { default = { spec = trSpec(), open = trOpen(1) },
     world_epic = { spec = trSpec(), open = trOpen("world", function(ns) ns.PickDropQuality(4) end) },
     world_picked = { spec = trSpec(), open = trOpen("world", function(ns) ns.PickDropSlot("twohand"); trPick(ns) end) },
     world_picked_ru = { spec = trSpec("ruRU"), open = trOpen("world", function(ns) ns.PickDropSlot("twohand"); trPick(ns) end) },
+    -- tier 0: the filter on, the mark after the names, a piece in the panel
+    world_t0 = { spec = trSpec(), open = trOpen("world", function(ns) ns.PickDropT0(true) end) },
+    world_t0_ru = { spec = trSpec("ruRU"), open = trOpen("world", function(ns) ns.PickDropT0(true) end) },
+    world_t0_waist_ru = { spec = trSpec("ruRU"), open = trOpen("world", function(ns) ns.PickDropSlot("waist") end) },
+    world_t0_picked = { spec = trSpec(), open = trOpen("world", function(ns)
+        ns.PickDropT0(true); local _, P = ns.Parts(); P.selected = "i16737"; ns.Refresh() end) },
+    world_t0_picked_ru = { spec = trSpec("ruRU"), open = trOpen("world", function(ns)
+        ns.PickDropT0(true); local _, P = ns.Parts(); P.selected = "i16737"; ns.Refresh() end) },
+    world_t0_picked_de = { spec = trSpec("deDE"), open = trOpen("world", function(ns)
+        ns.PickDropT0(true); local _, P = ns.Parts(); P.selected = "i16737"; ns.Refresh() end) },
     world_menu = { spec = trSpec(), open = trOpen("world", function(ns)
         local _, _, _, drops = ns.Parts()
         ns.OpenMenu(drops[1], drops[1].items())
@@ -2529,6 +2837,11 @@ S.treasury = { default = { spec = trSpec(), open = trOpen(1) },
     wish_ru = { spec = trSpec("ruRU"), open = trOpen("wish", trWish) },
     wish_de = { spec = trSpec("deDE"), open = trOpen("wish", trWish) },
     wish_picked = { spec = trSpec(), open = trOpen("wish", function(ns) trWish(ns); trPick(ns) end) },
+    wish_vendor = { spec = trSpec(), open = trOpen("wish", trVendor()) },
+    wish_vendor_ru = { spec = trSpec("ruRU"), open = trOpen("wish", trVendor()) },
+    wish_vendor_de = { spec = trSpec("deDE"), open = trOpen("wish", trVendor()) },
+    wish_vendor_picked = { spec = trSpec(), open = trOpen("wish", trVendor(true)) },
+    wish_vendor_picked_ru = { spec = trSpec("ruRU"), open = trOpen("wish", trVendor(true)) },
     wish_empty_ru = { spec = trSpec("ruRU"), open = trOpen(3) },
     wish_empty = { spec = trSpec(), open = trOpen(3) } }
 

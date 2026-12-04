@@ -172,6 +172,33 @@ test("a worn ring counts in the slot where it ranks best", function()
     eq(row(rows, "finger2").state, "rank", "second finger state")
 end)
 
+test("a ring or trinket worn in one slot of a pair is had for the other slot too", function()
+    -- 202 is on both finger lists; worn in one finger, it is never wanted for the other (Unique-Equipped)
+    Fake({ hub = true, worn = { [11] = 202 }, items = { [202] = 1 }, cdb = { main = REF } })
+    local ns = Load()
+    fakeData(ns)
+    local list = ns.Resolve(REF)
+    local rows = ns.SlotRows(list)
+    eq(row(rows, "finger2").state, "bis", "it counts where it ranks best")
+    local other = row(rows, "finger1")
+    eq(other.worn, nil, "the other finger is empty")
+    local seen
+    for _, it in ipairs(ns.CardItems(list, other)) do if it.id == 202 then seen = it end end
+    eq(seen and seen.worn, true, "the other finger's card shows it worn, not missing")
+    eq(ns.Wanted(202), nil, "a worn ring is not wanted again")
+    for _, w in ipairs(GulliMyBisList.Wants({ all = true })) do
+        assert(w.item ~= 202, "a worn ring is never listed for the other finger")
+    end
+    local want201
+    for _, w in ipairs(GulliMyBisList.Wants()) do if w.item == 201 then want201 = w end end
+    eq(want201 and want201.slot, "finger1", "the other finger still wants its own first ring")
+    -- the same item first on both lists: the other slot's first is worn, not missing
+    ns.Data.lists.WARRIOR_ARMS.L40.finger1 = { 202, 201 }
+    local both = ns.SlotRows(ns.Resolve(REF))
+    eq(row(both, "finger1").worn, 202, "a tie keeps it in its own finger")
+    eq(row(both, "finger2").topAt, "worn", "worn in the other finger, not missing")
+end)
+
 test("a two-hander as the first weapon leaves the off hand out of the count", function()
     Fake({})
     local ns = Load()
@@ -537,6 +564,51 @@ test("what the main list still wants, for other addons: better than worn, not ca
     ns.paused = true
     eq(#GulliMyBisList.Wants(), 0, "a paused module says nothing")
     ns.paused = nil
+end)
+
+test("Wants{ level = true }: the main list's spec at the stage of the character's level", function()
+    Fake({ hub = true, level = 38, worn = { [1] = 103 }, cdb = { main = "site:WARRIOR_ARMS:L20" } })
+    local ns = Load()
+    fakeData(ns)
+    ns.Data.lists.WARRIOR_ARMS.L20 = { head = { 103 } }
+    eq(#GulliMyBisList.Wants(), 0, "the L20 list has nothing better than what is worn")
+    local head
+    for _, w in ipairs(GulliMyBisList.Wants({ level = true })) do if w.item == 101 then head = w end end
+    assert(head, "at level 38 the L40 list of the same spec counts")
+    W.level = 18
+    eq(#GulliMyBisList.Wants({ level = true }), 0, "back at L20 the main list's own stage")
+end)
+
+test("Wants: only what beats what the character has; with all the rest marked worse", function()
+    Fake({ hub = true, worn = { [1] = 103 }, cdb = { main = REF } })
+    local ns = Load()
+    fakeData(ns)
+    ns.Data.item[104] = { "head", 3, 30, 30, 1, nil, "Item" }
+    ns.Data.lists.WARRIOR_ARMS.L40.head = { 101, 103, 104 }
+    local ids = {}
+    for _, w in ipairs(GulliMyBisList.Wants()) do ids[w.item] = w end
+    assert(ids[101], "place 1 beats the head worn at place 2")
+    eq(ids[104], nil, "place 3 does not")
+    ids = {}
+    local all = GulliMyBisList.Wants({ all = true })
+    for _, w in ipairs(all) do ids[w.item] = w end
+    eq(ids[104] and ids[104].worse, true, "with all it comes, marked worse")
+    eq(ids[101].worse, nil)
+    eq(ids[103], nil, "what is worn is never listed")
+    eq(all[#all].worse, true, "the upgrades first")
+    -- a better one in the bags: nothing under it is wanted
+    W.items[101] = 1
+    for _, w in ipairs(GulliMyBisList.Wants({ all = true })) do
+        assert(w.item ~= 101, "an item in the bags is not listed")
+        if w.slot == "head" then eq(w.worse, true, "the bags hold better") end
+    end
+    W.items[101] = nil
+    -- worn off the list: an item of a lower item level is not better
+    ns.Data.item[999] = { "head", 3, 40, 40, 1, nil, "Worn" }
+    W.worn[1] = 999
+    ids = {}
+    for _, w in ipairs(GulliMyBisList.Wants({ all = true })) do ids[w.item] = w end
+    eq(ids[101].worse, true, "item level 30 under the worn 40")
 end)
 
 test("a wanted item in the loot or a roll rings once, behind its switch", function()
@@ -1024,7 +1096,18 @@ test("stats: the bar beside the page tabs, only on the Gear page, with the cap i
     local bar = ns.StatBar()
     eq(bar:IsShown(), true, "on the Gear page")
     eq(bar.shown, 3, "three stats")
-    assert(bar.cells[1].text:GetText():find("+1.0", 1, true), "the change of hit")
+    local cell = bar.cells[1].text:GetText()
+    assert(cell:find("3.0%", 1, true), "hit as it will be: 2% now and 1% more")
+    assert(cell:find("(+1.0)", 1, true), "the change in brackets")
+    assert(cell:find("Art\\Up", 1, true), "an arrow up")
+    -- each way a stat can go: up green, down red, the same plain
+    local up, down, same = ns.StatResult("ap", 900, 60), ns.StatResult("ap", 900, -40), ns.StatResult("ap", 900, 0)
+    assert(up:find("960", 1, true) and up:find("(+60)", 1, true) and up:find("Up", 1, true), "up: " .. up)
+    assert(up:find(ns.Skin.Hex(ns.Skin.GOOD), 1, true), "up is green")
+    assert(down:find("860", 1, true) and down:find("(-40)", 1, true) and down:find("Down", 1, true), "down: " .. down)
+    assert(down:find(ns.Skin.Hex(ns.Skin.BAD), 1, true), "down is red")
+    assert(same:find("900", 1, true) and not same:find("(", 1, true) and not same:find("|T", 1, true), "same: " .. same)
+    eq(ns.StatResult("crit", 10.5, -0.5):find("10.0%", 1, true) ~= nil, true, "a percent stat falls")
     local lines = ns.StatTipLines(bar.cells[1].sum, bar.cells[1].st)
     local capped
     for _, l in ipairs(lines) do if l[1] == ns.L.STATS_CAP:format("8%") then capped = l[2] end end
@@ -1036,6 +1119,26 @@ test("stats: the bar beside the page tabs, only on the Gear page, with the cap i
     -- too narrow a row: the last stats give way
     ns.PaintStats(bar, ns.Shown(), -1)
     eq(bar.shown, 0, "nothing fits")
+end)
+
+
+test("the tooltip event is heard only while a set waits for its bonus texts", function()
+    Fake({ class = "WARRIOR", worn = { [11] = 503 }, items = { [503] = 1, [101] = 1 }, equip = SET_EQUIP,
+           setOf = { [503] = 77 }, setNames = { [77] = "Neues Set" },
+           tipLines = { [501] = { "Helm", "(2) Set: +10 Armor." } } })
+    local ns = Load()
+    fakeData(ns)
+    fakeSets(ns)
+    eq(ns.ListeningTips(), false, "nothing waits after the login")
+    W.tipLines[501] = nil
+    ns.db.bonus = {}
+    ns.SetBonuses(ns.SetInfo(9002))
+    eq(ns.bonusWait, 9002, "the set waits")
+    eq(ns.ListeningTips(), true, "so the tooltips are heard")
+    W.tipLines[501] = { "Helm", "(2) Set: +10 Armor." }
+    ns.SetBonuses(ns.SetInfo(9002))
+    eq(ns.bonusWait, nil, "the texts came")
+    eq(ns.ListeningTips(), false, "and the tooltips are not heard any more")
 end)
 
 W.finish()
