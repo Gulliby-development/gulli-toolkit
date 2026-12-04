@@ -463,6 +463,8 @@ local function build()
         { L.OPT_goal, L.TIP_goal, control = S.Stepper(tp, function() return ns.db.goal end, function(v) ns.SetGoal(v) end,
             5, 5, ns.GOAL_MAX, nil, 120), icon = FAVOR_ICON },
     })
+    goalCard.rows[1].control:AllowTyping(L.TYPE_goal)
+    ns.goalStepper = goalCard.rows[1].control
     ts:Add(goalCard, h)
     tokStats = S.StatRow(tp, { L.ST_CRATES, L.ST_TOTAL, L.ST_PER_FAVOR }, 62,
         { "Interface\\Icons\\INV_Crate_01", "Interface\\Minimap\\Tracking\\Auctioneer", FAVOR_ICON })

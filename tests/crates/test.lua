@@ -873,6 +873,40 @@ test("a line shows the item's name, never its id", function()
     eq(ns.namesPending, nil, "the redraw ran")
 end)
 
+test("a big Favor goal can be typed, picked or stepped by 50", function()
+    Fake({ level = 60, names = names() })
+    local ns = Load()
+    ns.Window():Show()
+    ns.ShowTab(2)
+    eq(ns.GOALS[#ns.GOALS], ns.GOAL_MAX, "the biggest quick pick is the most a goal can be")
+    local st = ns.goalStepper
+    local e = st.edit
+    st.typeHit:GetScript("OnClick")(st.typeHit)
+    eq(e:IsShown(), true, "a click on the number opens the box")
+    e:SetText("1000")
+    e:GetScript("OnEnterPressed")(e)
+    e:GetScript("OnEditFocusLost")(e)
+    eq(ns.db.goal, 1000, "the typed goal is kept")
+    eq(e:IsShown(), false)
+    st.typeHit:GetScript("OnClick")(st.typeHit)
+    e:SetText("99999")
+    e:GetScript("OnEditFocusLost")(e)
+    eq(ns.db.goal, ns.GOAL_MAX, "a typed goal stops at the most")
+    st.typeHit:GetScript("OnClick")(st.typeHit)
+    e:SetText("7")
+    e:GetScript("OnEscapePressed")(e)
+    e:GetScript("OnEditFocusLost")(e)
+    eq(ns.db.goal, ns.GOAL_MAX, "Escape keeps the old goal")
+    ns.SetGoal(100)
+    IsShiftKeyDown = function() return true end
+    st.plus:GetScript("OnClick")(st.plus)
+    eq(ns.db.goal, 150, "Shift steps by 50")
+    IsShiftKeyDown = function() return false end
+    st.minus:GetScript("OnClick")(st.minus)
+    eq(ns.db.goal, 145, "a plain click steps by 5")
+    IsShiftKeyDown = nil
+end)
+
 test("two characters of one first name keep their own lots; old keys move once (audit A2)", function()
     Fake({ name = "Bullet", surname = "Rainy", guid = "Player-1-000000B1",
            db = { lots = { ["Bullet-Realm"] = { [WB] = { { 10, 500 } } } } } })

@@ -16,7 +16,7 @@ for k, v in pairs(ns.Game or {}) do S[k] = v end
 -- checks the stamp). Modules released apart run copies of different ages side by side: copies
 -- of one version share their Media and font files and one font watcher, and each shared table
 -- of GulliHUD is laid out by the newest version.
-local SKIN_V = 202612040250 -- stamp 1b63f96a9412
+local SKIN_V = 202612041246 -- stamp d5841c00829c
 S.VERSION = SKIN_V
 local function hudState()
     GulliHUD = GulliHUD or {}
@@ -2585,16 +2585,74 @@ function S.Stepper(parent, get, set, step, min, max, fmt, width, limit)
         S.MotionIn(f.value, -5, S.BASE)
         if limit and rawget(f.inf, "hover") and f.inf:GetScript("OnEnter") then f.inf:GetScript("OnEnter")(f.inf) end
     end
+    -- Shift on - or + takes ten steps at once.
+    local function stride()
+        return step * ((IsShiftKeyDown and IsShiftKeyDown()) and 10 or 1)
+    end
     -- The new number drops in from a few pixels above.
     f.minus:SetScript("OnClick", function()
-        if off() then back() else set(math.max(min, get() - step)) end
+        if off() then back() else set(math.max(min, get() - stride())) end
         moved()
     end)
     f.plus:SetScript("OnClick", function()
         if off() then return end
-        set(math.min(max, get() + step))
+        set(math.min(max, get() + stride()))
         moved()
     end)
+    -- The number can be typed: a click on it opens a box with the number, Enter or a click
+    -- elsewhere keeps what was typed (within min and max), Escape keeps the old one. tip names it.
+    function f:AllowTyping(tip)
+        if rawget(self, "edit") then return end
+        local e = S.Edit(self, 40, 24)
+        e:SetPoint("LEFT", self.minus, "RIGHT", 2, 0)
+        e:SetPoint("RIGHT", self.plus, "LEFT", -2, 0)
+        if e.SetNumeric then e:SetNumeric(true) end
+        if e.SetMaxLetters then e:SetMaxLetters(#tostring(math.floor(max))) end
+        e:Hide()
+        self.edit = e
+        local hit = CreateFrame("Button", nil, self)
+        hit:SetPoint("LEFT", self.minus, "RIGHT", 2, 0)
+        hit:SetPoint("RIGHT", self.plus, "LEFT", -2, 0)
+        hit:SetHeight(28)
+        self.typeHit = hit
+        local function keep(text)
+            local n = tonumber(text)
+            if n then set(math.max(min, math.min(max, math.floor(n)))) end
+        end
+        hit:SetScript("OnClick", function()
+            if off() or rawget(f, "locked") then return end
+            rawset(e, "cancel", nil)
+            e:SetText(tostring(get()))
+            f.value:Hide()
+            e:Show()
+            e:SetFocus()
+            if e.HighlightText then e:HighlightText() end
+        end)
+        hit:SetScript("OnEnter", function(b)
+            if off() or rawget(f, "locked") then return end
+            local a = S.Accent()
+            f.value:SetTextColor(a[1], a[2], a[3], 1)
+            if tip and GameTooltip and GameTooltip.SetOwner then
+                GameTooltip:SetOwner(b, "ANCHOR_TOP")
+                GameTooltip:SetText(tip)
+                GameTooltip:Show()
+            end
+        end)
+        hit:SetScript("OnLeave", function()
+            f:Refresh()
+            if GameTooltip then GameTooltip:Hide() end
+        end)
+        e:SetScript("OnEnterPressed", function(b) b:ClearFocus() end)
+        e:SetScript("OnEscapePressed", function(b) rawset(b, "cancel", true); b:ClearFocus() end)
+        e:SetScript("OnEditFocusLost", function(b)
+            S.SetBorder(b, S.EDGE)
+            if not rawget(b, "cancel") then keep(b:GetText()) end
+            rawset(b, "cancel", nil)
+            b:Hide()
+            f.value:Show()
+            f:Refresh()
+        end)
+    end
     if limit then
         f.inf:SetScript("OnClick", function(self)
             if limit.menu then
