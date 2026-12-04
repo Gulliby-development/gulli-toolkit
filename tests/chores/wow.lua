@@ -49,12 +49,19 @@ function W.Base(spec)
     W.combat = spec.combat or false
     W.level = spec.level or 60
     GetLocale = function() return spec.locale or "enUS" end
-    UnitName = function(u) if u == "player" then return spec.name or "Tester" end end
+    -- spec.surname: WoW Forever's second value of UnitName; spec.guid (false: none yet)
+    UnitName = function(u) if u == "player" then return spec.name or "Tester", spec.surname end end
+    -- the GUID follows the name a test gives the player, so two surnames are two characters
+    UnitGUID = function(u)
+        if u ~= "player" or spec.guid == false then return nil end
+        local n, sur = UnitName("player")
+        return spec.guid or ("Player-1-" .. tostring(n) .. (sur or ""))
+    end
     UnitClass = function() return "Priest", spec.class or "PRIEST" end
     UnitLevel = function(u) if u == "player" then return W.level end return 60 end
     UnitRace = function() return "Human", spec.race or "Human" end
     UnitFactionGroup = function() return spec.faction or "Alliance" end
-    GetRealmName = function() return "Realm" end
+    GetRealmName = function() return spec.realm or "Realm" end
     InCombatLockdown = function() return W.combat end
     -- time() is whole seconds; GetTime() counts from the computer's start (W.boot seconds
     -- before 0) with fractions, so the two never agree to the second in a test that sets W.boot.

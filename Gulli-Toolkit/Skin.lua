@@ -5393,3 +5393,39 @@ function S.GuardStart(frame, name)
 end
 
 S.GuardStart(ns.events, addon)
+
+-- The account's characters as Gulli Chores saved them (audit C2): its public GulliChores.Chars()
+-- when there is one, else (an older Chores) its saved variables read with care. Each entry:
+-- { key, me, name, full, realm, faction, class, level, items, bank, profs = { { line, skill } } }.
+-- Empty without Chores. Never writes anything.
+function S.AccountChars()
+    local api = GulliChores
+    if type(api) == "table" and type(api.Chars) == "function" then
+        local ok, list = pcall(api.Chars)
+        if ok and type(list) == "table" then return list end
+    end
+    local out, db = {}, GulliChoresDB
+    if type(db) ~= "table" or type(db.chars) ~= "table" then return out end
+    local me
+    if type(api) == "table" and type(api.CharKey) == "function" then
+        local ok, k = pcall(api.CharKey)
+        if ok and type(k) == "string" then me = k end
+    end
+    if not me then
+        local c = S.Char()
+        me = (c.name or "") .. "-" .. (c.realm or (type(db.realm) == "string" and db.realm) or "")
+    end
+    for key, c in pairs(db.chars) do
+        if type(key) == "string" and type(c) == "table" and not key:match("%-$") then
+            local profs = {}
+            for _, p in ipairs(type(c.profs) == "table" and c.profs or {}) do
+                if type(p) == "table" and p.line then profs[#profs + 1] = { line = p.line, skill = tonumber(p.skill) or 0 } end
+            end
+            out[#out + 1] = { key = key, me = key == me, name = c.name or key:match("^(.-)%-"), full = c.full or c.name,
+                              realm = c.realm or key:match("%-(.+)$"), faction = c.faction, class = c.class,
+                              level = c.level, items = type(c.items) == "table" and c.items or {},
+                              bank = type(c.bank) == "table" and c.bank or {}, profs = profs }
+        end
+    end
+    return out
+end
