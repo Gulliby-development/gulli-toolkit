@@ -89,7 +89,7 @@ LABELS = {
     "ZF": [(0.8, 0.88, 0.27)],
     "LBRS": [(0.15, 0.08, 0.2)] * 5,
     "SCHOLO": [(0.15, 0.08, 0.2)] * 4,
-    "ST": [(0.15, 0.08, 0.2)] * 2,
+    "ST": [(0.15, 0.08, 0.2)] * 5,
     "UBRS": [(0.15, 0.08, 0.2)] * 4,
     "MARA": [(0.67, 0.06, 0.17), (0.54, 0.06, 0.2)],
     "BRD": [(0.53, 0.07, 0.3), (0.29, 0.075, 0.22)],
@@ -146,6 +146,8 @@ MISSING = []
 # 17 Halycon and Gizrul, 18 Ghok, 19 Wyrmthalak), the way from the passage a level is entered by
 # (A the door, then C, D, E, F) past its bosses to the next one. `also` keeps the game's maps of the
 # spire, which tell the wing (ns.CurrentDungeon), since no floor of ours is one of them.
+# map 220's frame (PosData: x north from -718.52 to -255.17, y west from -252.27 to 442.76) as a geo row
+GEO_220 = (109, 0, -1 / (442.76 + 252.27), 442.76 / (442.76 + 252.27), -1 / (-255.17 + 718.52), 0, -255.17 / (-255.17 + 718.52))
 OWN = {
     "LBRS": {
         "also": [253, 252, 251, 250, 254, 255],
@@ -222,36 +224,36 @@ OWN = {
                        "Doctor Theolen Krastinov": 2802, "Instructor Malicia": 2803, "The Ravenian": 2812,
                        "Lord Alexi Barov": 2807, "Lady Illucia Barov": 2806, "Darkmaster Gandling": 2801},
     },
+    # The Sunken Temple as Reyes' four levels of the game's map 220, redrawn in our style (owner's
+    # pick of 2026-12-05), and our own drawing of the main level (Jammal'an, the Avatar, the dragons,
+    # the Shade) as the fifth, since Reyes has no level for those bosses. Points are pixels of the
+    # drawing itself (1503 x 1002); `geo` per floor: Reyes' levels lie on the frame of map 220
+    # (its world box in PosData.lua), the fifth keeps the fit of the overview it was drawn from.
     "ST": {
-        "game": [("sunkentemple", [220])],
+        "drawing": True,
+        "also": [220],
+        "geo": [GEO_220] * 4 + [(109, 0.000136584, -0.00128033, 0.702602, -0.00180286, 0.000212205, -0.42404)],
         "paths": [
-            (1, [(307, 12), (285, 40)]),
-            (2, [(75, 218), (100, 300), (117, 355)]),
-            (1, [(285, 40), (258, 152), (459, 152), (172, 152), (316, 303), (316, 152), (407, 303)]),
+            # the entrance (the portal), down the hall to the lower ring
+            (1, [(755, 258), (750, 340), (760, 450), (750, 700)]),
+            # the Hall of Serpents: round the ring to the stairs down
+            (2, [(795, 40), (795, 175), (1090, 440), (930, 790)]),
+            # the Pit of Refuse: down to Atal'alarion's pool and back
+            (3, [(690, 215), (760, 90), (910, 100), (910, 450), (915, 560), (902, 681), (910, 300)]),
+            # the balcony of the Hall of the Cursed: the six trolls each at his statue
+            (4, [(745, 60), (750, 250), (540, 528), (655, 355), (852, 350), (965, 528), (855, 700), (655, 700),
+                 (745, 900)]),
+            # the main level
+            (5, [(750, 85), (691, 230), (1099, 334), (420, 405), (701, 787), (753, 517), (987, 792)]),
         ],
         "stops": [
-            ("boss", 1, 258, 152, "Gasher"), ("boss", 1, 258, 152, "Hukku"), ("boss", 1, 258, 152, "Loro"),
-            ("boss", 1, 258, 152, "Mijan"), ("boss", 1, 258, 152, "Zolo"), ("boss", 1, 258, 152, "Zul'Lor"),
-            ("optional", 2, 117, 355, "Atal'alarion"),
-            ("boss", 1, 459, 152, "Jammal'an the Prophet"), ("optional", 1, 172, 152, "Avatar of Hakkar"),
-            ("boss", 1, 316, 303, "Hazzas and Morphaz"), ("boss", 1, 316, 152, "Dreamscythe and Weaver"),
-            ("boss", 1, 407, 303, "Shade of Eranikus"),
+            ("optional", 3, 902, 681, "Atal'alarion"),
+            ("boss", 4, 540, 528, "Gasher"), ("boss", 4, 655, 355, "Hukku"), ("boss", 4, 852, 350, "Loro"),
+            ("boss", 4, 965, 528, "Mijan"), ("boss", 4, 855, 700, "Zolo"), ("boss", 4, 655, 700, "Zul'Lor"),
+            ("boss", 5, 1099, 334, "Jammal'an the Prophet"), ("optional", 5, 420, 405, "Avatar of Hakkar"),
+            ("boss", 5, 701, 787, "Hazzas and Morphaz"), ("boss", 5, 753, 517, "Dreamscythe and Weaver"),
+            ("boss", 5, 987, 792, "Shade of Eranikus"),
         ],
-        # owner's reviews: the entrance at the top, each boss in its own room (2026-12-02); the balcony's six
-        # trolls each in its alcove round the hall, Jammal'an at the top of his room, Hazzas and Morphaz
-        # in the west of theirs, Dreamscythe and Weaver at the hall's south door (2026-12-04)
-        "px": {
-            "paths": [
-                (1, [(750, 85), (691, 230)]),
-                (2, [(765, 150), (765, 430), (765, 565)]),
-                (1, [(691, 230), (620, 409), (1099, 334), (420, 405), (701, 787), (753, 517), (987, 792)]),
-            ],
-            "stops": {"Gasher": (620, 409), "Hukku": (691, 283), "Loro": (833, 282), "Mijan": (902, 408),
-                      "Zolo": (830, 526), "Zul'Lor": (693, 523), "Atal'alarion": (765, 565),
-                      "Jammal'an the Prophet": (1099, 334), "Avatar of Hakkar": (420, 405),
-                      "Hazzas and Morphaz": (701, 787), "Dreamscythe and Weaver": (753, 517),
-                      "Shade of Eranikus": (987, 792)},
-        },
         "encounters": {"Atal'alarion": 2814, "Jammal'an the Prophet": 488, "Dreamscythe and Weaver": 486,
                        "Hazzas and Morphaz": 491, "Avatar of Hakkar": 492, "Shade of Eranikus": 493},
     },
@@ -395,10 +397,18 @@ def drawn(key, o):
 
 def own(key, o, fdr_src, pictures=""):
     from wowpeek import spot
+    fit = geo
+    if o.get("drawing"):
+        # points in pixels of the drawing itself, geo given per floor
+        def spot(_, fl, x, y):
+            return round(x / 1503, 4), round(y / 1002, 4)
+
+        def fit(*_):
+            return o["geo"]
     npcs = journal_npcs(key)
     floors = len({fl for fl, _ in o["paths"]})
     lines = ["%s = {" % key, "  floors = %d," % floors, "  maps = %s," % lua_list([0] * floors),
-             "  geo = { %s }," % ", ".join("{ %d, %s }" % (g[0], ", ".join("%.6g" % v for v in g[1:])) for g in geo(key, o, fdr_src)),
+             "  geo = { %s }," % ", ".join("{ %d, %s }" % (g[0], ", ".join("%.6g" % v for v in g[1:])) for g in fit(key, o, fdr_src)),
              "  labels = { %s }," % ", ".join(lua_list(xy) for xy in LABELS[key])]
     # the game's maps of the instance and their names: only ns.CurrentDungeon reads them, to name the wing
     also = o.get("also") or [f for _, part in o["game"] for f in part]
