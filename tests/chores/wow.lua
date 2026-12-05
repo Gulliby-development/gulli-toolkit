@@ -201,7 +201,11 @@ function Fake(spec)
         GetContainerNumFreeSlots = function(bag) if bag == 0 then return W.char.free, 0 end return 0, 0 end,
         GetItemCooldown = function(id) local c = W.char.cooldowns[id] or { 0, 0 }; return c[1], c[2], 1 end,
     }
-    C_Item = { GetItemCount = function(id) return W.char.items[id] or 0 end }
+    -- W.char.banked: item id -> count in the bank (GetItemCount with the bank counts it too)
+    C_Item = { GetItemCount = function(id, bank)
+                   return (W.char.items[id] or 0) + (bank and (W.char.banked or {})[id] or 0)
+               end,
+               GetItemSpell = function(id) if id == 15846 then return "Salt Shaker", 19566 end end }
     -- W.char.bags / bank: bag -> { { id, count } }; inbox: { { money, cod, days, items } };
     -- profs: { { name, skill, cap } }; saved: { { name, reset, locked } }.
     W.char.bags, W.char.bank, W.char.inbox, W.char.profs, W.char.saved = {}, {}, {}, nil, nil

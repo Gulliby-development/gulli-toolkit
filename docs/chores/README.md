@@ -70,6 +70,8 @@ The game shows mail times only at the mailbox, and the bank only at the bank. Op
 <summary><b>A crafting cooldown is missing</b></summary>
 
 Log in on that character once, and open its profession window or make the craft once. Then the addon knows the recipe and its cooldown, counts it down by itself and shows it on every character.
+
+A cooldown shows the wrong time? Point at the Salt Shaker (or the spell) on that character: the addon reads the game's own cooldown again and puts its count right, on every character's list. A running cooldown the game shows always wins over the addon's own count.
 </details>
 
 <details>
