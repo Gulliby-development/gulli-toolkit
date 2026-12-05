@@ -1530,7 +1530,7 @@ ns.OPT_ICON = {
     tomtom = "Interface\\Icons\\INV_Misc_Map_01", hideLater = "Interface\\Icons\\INV_Misc_PocketWatch_01",
     warnEnter = "Interface\\Icons\\Ability_Warrior_BattleShout", wishAlert = "Interface\\Icons\\INV_Misc_Gem_Pearl_04",
     learn = "Interface\\Icons\\INV_Misc_Book_09", arrow = "Interface\\Icons\\INV_Misc_Spyglass_02",
-    worldMap = "Interface\\Icons\\INV_Misc_Map_02",
+    worldMap = "Interface\\Icons\\INV_Misc_Map08",
     runTracker = "Interface\\Icons\\Ability_Hunter_SniperShot",
     runRares = "Interface\\Icons\\Ability_Hunter_MarkedForDeath",
 }
@@ -1552,7 +1552,7 @@ do
             if ns.MoveTracker then ns.MoveTracker(on) end
             if ns.MoveRun then ns.MoveRun(on) end
         end,
-        frames = { { key = "tracker", label = L.TR_TITLE, icon = "Interface\\Icons\\INV_Misc_Map_02",
+        frames = { { key = "tracker", label = L.TR_TITLE, icon = "Interface\\Icons\\INV_Misc_Map08",
                      get = function() return ns.db ~= nil and ns.db.tracker ~= nil end,
                      set = function(on) if ns.SetTrackerShown then ns.SetTrackerShown(on) end end,
                      frame = function() return ns.TrackerFrame and ns.TrackerFrame() end },

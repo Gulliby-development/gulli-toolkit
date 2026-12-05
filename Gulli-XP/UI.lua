@@ -454,7 +454,7 @@ local function barPage(body)
         { L.OPT_ALPHA, nil, control = alpha, icon = "Interface\\Icons\\Spell_Magic_LesserInvisibilty" },
         { L.OPT_SCALE, nil, control = scale, icon = "Interface\\Icons\\INV_Misc_Spyglass_03" },
         { L.OPT_WIDE, nil, function() return ns.db.wide end, function(v) ns.SetPref("wide", v) end,
-          icon = "Interface\\Icons\\INV_Misc_Map_02" },
+          icon = "Interface\\Icons\\INV_Misc_Map08" },
         { L.OPT_REP, nil, function() return ns.db.rep end, function(v) ns.SetPref("rep", v) end,
           icon = ns.OPT_ICON.rep },
     })

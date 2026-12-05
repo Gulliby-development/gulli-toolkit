@@ -28,7 +28,7 @@ local POUCH_ICON = "Interface\\Icons\\INV_Misc_Coin_02"
 local REP_ICON = "Interface\\Icons\\INV_Misc_Ribbon_01"
 local TIME_ICON = "Interface\\Icons\\INV_Misc_PocketWatch_01"
 local AH_ICON = "Interface\\Minimap\\Tracking\\Auctioneer"
-local MAP_ICON = "Interface\\Icons\\INV_Misc_Map_02"
+local MAP_ICON = "Interface\\Icons\\INV_Misc_Map08"
 
 -- What a row of the Today list says about its writ: a word and its colour.
 local STATUS = {
