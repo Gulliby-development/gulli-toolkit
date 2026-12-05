@@ -260,6 +260,14 @@ test("Data.lua takes the WoW Forever skill levels, recipes and trainer prices fr
     for sid in pairs(c.Data.train) do
         assert(not c.Data.src[sid] and not c.Data.gone[sid] and c.Data.spell[sid], "trainer price of " .. sid)
     end
+    -- no trainer teaches these: never a guessed trainer price (#1013)
+    eq(c.Data.how[24266], "o", "Gurubashi Mojo Madness"); eq(c.Data.how[28221], "o", "Polar Bracers")
+    eq(c.Data.how[9972], "q", "Ornate Mithril Breastplate")
+    eq(c.Data.how[10841], nil, "Heavy Mageweave Bandage: the First Aid doctors teach it")
+    eq(c.Data.how[3865], nil, "Bolt of Mageweave: the trainer's")
+    for sid in pairs(c.Data.how) do
+        assert(not c.Data.train[sid] and not c.Data.src[sid] and not c.Data.gone[sid], "how of " .. sid)
+    end
 end)
 
 -- ---------- the plan and the route ----------
@@ -1255,6 +1263,17 @@ test("a pattern's source and price come from the data; no pattern: the trainer",
     assert(src.cost > 0)
     eq(n.CanGet({ src = src }, n.Prefs({})), true)
     eq(n.CanGet({ src = src }, n.Prefs({ trainer = false })), false, "the trainer switch still stops it")
+    -- no trainer teaches it (Data.how): never the trainer's, never planned (#1013)
+    for how, t in pairs({ q = "quest", d = "drop", o = "text" }) do
+        n.Data.how = { [104] = how }
+        src = n.State().recipes[104].src
+        eq(src.t, t); eq(src.cost, nil); eq(n.CanGet({ src = src }, n.Prefs({})), false)
+    end
+    -- a price seen at a trainer still wins
+    n.db.trainer[r.name] = 555
+    eq(n.State().recipes[104].src.t, "trainer")
+    n.db.trainer[r.name] = nil
+    n.Data.how = nil
     n.db.trainer[r.name] = 777
     src = n.State().recipes[104].src
     eq(src.cost, 777); eq(src.est, false)
