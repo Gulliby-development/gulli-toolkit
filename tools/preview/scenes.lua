@@ -1689,6 +1689,16 @@ S.reminders = {
                before = remIcons },
     mage = { spec = { class = "MAGE", known = { 1459, 168, 759, 3552 }, items = { [20749] = 2 },
                       db = { point = { "BOTTOMLEFT", 0, 0 } } }, before = remIcons },
+    -- A hunter's hawk bar: two hawks, one about to fly off.
+    hawks = { spec = { class = "HUNTER", known = { 1293241 }, db = { hawks = true, point = { "BOTTOMLEFT", 0, 0 } } },
+              open = function(ns, W)
+                  C_Spell.GetSpellTexture = function() return "Interface\\Icons\\Ability_Hunter_Pet_Owl" end
+                  W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "a", 1293241)
+                  W.now = W.now + 14
+                  W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "b", 1293241)
+                  W.now = W.now + 2
+                  ns.RefreshHawks()
+              end, crop = "GulliRemindersHawks", margin = 12 },
 }
 
 S.autoquest = {

@@ -1300,4 +1300,116 @@ test("attractor: the switch, outside a dungeon, no item in the bags and a hidden
     eq(ns.DEFAULTS.attractor, true, "on at first")
 end)
 
+-- A hunter's hawk bar --------------------------------------------------------------------------
+
+local HAWK, DISMISS = 1293241, 2641
+
+test("the hawk bar is off at first, only a hunter gets it, and the switch shows it", function()
+    local got
+    Fake({ class = "PRIEST", fresh = true })
+    GulliToolkit = { Register = function(m) got = m end }
+    local ns = Load()
+    eq(#got.frames, 1, "a priest has only the panel")
+    eq(ns.DEFAULTS.hawks, false, "off at first")
+    Fake({ class = "HUNTER", fresh = true, known = { HAWK } })
+    GulliToolkit = { Register = function(m) got = m end }
+    ns = Load()
+    eq(#got.frames, 2, "a hunter also has the hawk bar")
+    eq(got.frames[2].key, "hawks")
+    eq(got.frames[2].get(), false)
+    eq(ns.HawkBarShown(), false)
+    eq(ns.HawkFrame() ~= nil, true, "built for the Unlock mode when asked")
+    got.frames[2].set(true)
+    eq(ns.db.hawks, true)
+    eq(ns.HawkBarShown(), true)
+    eq(_G.GulliRemindersHawks:IsShown(), true)
+    W.known = {}
+    eq(ns.HawkBarShown(), false, "not without the spell")
+    GulliToolkit = nil
+end)
+
+test("loading builds no hawk bar while it is off", function()
+    _G.GulliRemindersHawks = nil
+    Fake({ class = "HUNTER", fresh = true, known = { HAWK } })
+    Load()
+    W.Fire("PLAYER_ENTERING_WORLD")
+    W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "x", HAWK)
+    eq(_G.GulliRemindersHawks, nil)
+end)
+
+test("without the totem slots the casts count: two at most, 18 seconds, Dismiss Pet ends them", function()
+    Fake({ class = "HUNTER", known = { HAWK }, db = { hawks = true } })
+    local ns = Load()
+    eq(#ns.Hawks(), 0)
+    W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "a", HAWK)
+    W.now = W.now + 4
+    W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "b", HAWK)
+    local v = ns.HawkView()
+    eq(v.count, 2)
+    eq(math.floor(v.slots[1].left + 0.5), 18, "the newest first")
+    eq(math.floor(v.slots[2].left + 0.5), 14)
+    W.now = W.now + 2
+    W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "c", HAWK)
+    v = ns.HawkView()
+    eq(v.count, 2, "a third replaces the oldest")
+    eq(math.floor(v.slots[2].left + 0.5), 16)
+    W.now = W.now + 17
+    eq(ns.HawkView().count, 1, "the older one flew off")
+    W.Fire("UNIT_SPELLCAST_SUCCEEDED", "party1", "d", HAWK)
+    eq(ns.HawkView().count, 1, "another player's hawk does not count")
+    W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "e", DISMISS)
+    eq(ns.HawkView().count, 0, "Dismiss Pet sends the hawks away")
+    W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "f", HAWK)
+    W.Fire("PLAYER_DEAD")
+    eq(ns.HawkView().count, 0, "nothing flies on after a death")
+end)
+
+test("another rank counts by its name", function()
+    Fake({ class = "HUNTER", known = { HAWK }, db = { hawks = true } })
+    local name = C_Spell.GetSpellName
+    C_Spell.GetSpellName = function(id) if id == 1293400 then return name(HAWK) end return name(id) end
+    local ns = Load()
+    W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "a", 1293400)
+    eq(ns.HawkView().count, 1)
+end)
+
+test("the totem slots are the game's truth once a hawk was read there; secret values are left alone", function()
+    Fake({ class = "HUNTER", known = { HAWK }, db = { hawks = true } })
+    W.totems = {}
+    GetTotemInfo = function(slot)
+        local t = W.totems[slot]
+        if not t then return false, "", 0, 0, "" end
+        return true, t.name, t.start, t.dur, t.icon, 1, t.spell or 0
+    end
+    local ns = Load()
+    W.totems[1] = { name = "Searing Totem", start = W.now, dur = 30, icon = 5 }
+    W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "a", HAWK)
+    eq(ns.HawkView().count, 1, "no hawk in the slots yet: the cast counts")
+    W.totems[2] = { name = "Spell" .. HAWK, start = W.now - 10, dur = 18, icon = 9 }
+    local v = ns.HawkView()
+    eq(v.count, 1, "the slot's hawk, not another totem")
+    eq(math.floor(v.slots[1].left + 0.5), 8, "its time from the slot")
+    W.totems[2] = { name = "Hawk", start = W.now - 10, dur = 18, icon = 9, spell = 1293527 }
+    eq(ns.HawkView().count, 1, "a slot of another name is a hawk by its spell id")
+    W.totems[2] = nil
+    eq(ns.HawkView().count, 0, "a hawk gone from the slots is gone, the cast does not hold it")
+    issecretvalue = function(x) return x == "SECRET" end
+    W.totems[3] = { name = "SECRET", start = "SECRET", dur = 18, icon = 1 }
+    eq(ns.HawkView().count, 0, "a secret slot is skipped")
+    issecretvalue = nil
+end)
+
+test("the Unlock mode shows sample hawks to place the bar", function()
+    Fake({ class = "HUNTER", fresh = true, known = { HAWK } })
+    local ns = Load()
+    ns.Move(true)
+    eq(ns.HawkBarShown(), true)
+    local v = ns.HawkView()
+    eq(v.sample, true)
+    eq(v.count, 2)
+    ns.Move(false)
+    eq(ns.HawkBarShown(), false, "off again after the mode")
+    eq(_G.GulliRemindersHawks:IsShown(), false)
+end)
+
 W.finish()
