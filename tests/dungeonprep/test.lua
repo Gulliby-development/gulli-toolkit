@@ -2749,6 +2749,26 @@ test("where am I: inside Shadowfang Keep the arrow finds the player, and the tra
     eq(W.track.sets, sets, "no tracking outside")
 end)
 
+test("where am I: where the game gives no distance, the locator stops and gives the tracking back", function()
+    Fake({})
+    local ns = Load()
+    local P = ns.Data.pos
+    local view = ns.MapView("SFK", {})
+    local v = view[1]
+    local box = P.floors[v.map]
+    inside(ns, box[1], { (box[2] + box[3]) / 2, (box[4] + box[5]) / 2, 60 }, { quest = 4242 })
+    -- build 71309: GetDistance returns nothing while the player's position is restricted
+    C_Navigation.GetDistance = function() end
+    eq(walk(ns, v, 10), nil, "no arrow")
+    eq(ns.loc.on, false, "it stopped")
+    eq(W.track.pin, nil, "our pin goes")
+    eq(W.track.quest, 4242, "the quest the player tracked comes back")
+    eq(W.track.alpha[2], 1, "and the marker")
+    local sets = W.track.sets
+    walk(ns, v, 5)
+    eq(W.track.sets, sets, "it does not start again in that instance")
+end)
+
 test("where am I: on our own drawing of Lower Blackrock Spire the arrow stands at the boss", function()
     Fake({})
     local ns = Load()

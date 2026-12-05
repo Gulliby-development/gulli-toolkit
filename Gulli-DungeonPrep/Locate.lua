@@ -235,13 +235,16 @@ function ns.LocateStart(inst, now)
     if L.on and L.inst == inst then return true end
     if L.on then ns.LocateStop() end
     if not (C_SuperTrack and C_SuperTrack.SetSuperTrackedMapPin and C_Navigation and C_Navigation.GetDistance) then return false end
+    -- since build 71309 the game may give no distance where it hides the player's position
+    L.blind = L.blind or {}
+    if L.blind[inst] then return false end
     L.bad = L.inst == inst and L.bad or {}
     local list = anchorsFor(inst)
     if not list or #list < ns.LOC.MIN_READINGS then return false end
     L.on, L.inst, L.list, L.cur, L.readings, L.fix = true, inst, list, 1, {}, nil
     L.ours = {}
     for _, id in ipairs(list) do L.ours[id] = true end
-    L.pauseUntil, L.last = 0, nil
+    L.pauseUntil, L.last, L.empty, L.got = 0, nil, 0, false
     save()
     marker(false)
     switch(now or GetTime())
@@ -315,9 +318,21 @@ function ns.LocateStep(now)
     local fresh = number(d) and d > 0
     if fresh and L.last and L.last.id ~= id and math.abs(d - L.last.d) < ns.LOC.SAME then fresh = false end
     if not fresh then
-        if waited >= ns.LOC.TIMEOUT then nextNode(now) end
+        if waited >= ns.LOC.TIMEOUT then
+            -- no number at all from a whole round of nodes: the game keeps the distance from
+            -- us here, so stop and give the player's tracking back for this session
+            if d == nil and not L.got then
+                L.empty = L.empty + 1
+                if L.empty >= math.min(ns.LOC.ACTIVE, #L.list) then
+                    L.blind[L.inst] = true
+                    return ns.LocateStop()
+                end
+            end
+            nextNode(now)
+        end
         return
     end
+    L.got = true
     L.readings[id] = { d = d, t = now }
     L.last = { id = id, d = d }
     solveNow(now)
@@ -513,6 +528,8 @@ function ns.LocateStatus()
         local bad = {}
         for id in pairs(L.bad or {}) do bad[#bad + 1] = id end
         if #bad > 0 then lines[#lines + 1] = "refused: " .. table.concat(bad, " ") end
+    elseif inst and L.blind and L.blind[inst] then
+        lines[#lines + 1] = "measuring: off (the game gives no distance here)"
     else
         lines[#lines + 1] = "measuring: off (open the Map tab of this dungeon)"
     end
