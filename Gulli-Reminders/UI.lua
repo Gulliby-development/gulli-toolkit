@@ -648,6 +648,13 @@ local function build()
         r.icon = ns.SpellIconOf(6991) or r.icon
         mine[#mine + 1] = r
     end
+    -- The hawk bar's show switch, here too, since a hunter looks for it in the window
+    -- (owner's request of 2026-12-05); the place is set in the hub's Unlock mode.
+    if e.hawks then
+        local r = switch("hawks", L.FR_HAWKS, L.OPT_HAWKS_D)
+        r.icon = ns.HawkIcon and ns.HawkIcon() or r.icon
+        mine[#mine + 1] = r
+    end
     if e.ammo then mine[#mine + 1] = switch("ammo", L.OPT_AMMO, nil, numberEdit(body, "ammoMin")) end
     if e.shards then mine[#mine + 1] = switch("shards", L.OPT_SHARDS, nil, numberEdit(body, "shardsMin")) end
     local other = {}

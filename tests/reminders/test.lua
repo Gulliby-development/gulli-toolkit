@@ -1105,6 +1105,7 @@ test("pet skills: the pin goes on the beast and the map opens through the game's
     ns = hunter({ pet = false })
     ns.Toggle()
     eq(ns.Extras("HUNTER").petSkills, true)
+    eq(ns.Extras("HUNTER").hawks, true, "the hawk bar's switch is on the hunter's class card")
     local sample = false
     for _, m in ipairs(ns.Sample()) do if m.key == "PETSKILL" then sample = true end end
     eq(sample, true, "the Unlock mode shows a sample icon")
@@ -1211,6 +1212,7 @@ test("hungry pet: the switch, no pet, a dead pet, eating now, a fight and anothe
     C_PetInfo = { GetPetHappiness = function() return 1, 75, 0 end, CanPetEatItem = function() return true end }
     eq(find(ns, "PETFEED"), nil)
     eq(ns.Extras("PRIEST").petFeed, nil)
+    eq(ns.Extras("PRIEST").hawks, nil, "only a hunter's window has the hawk bar switch")
 end)
 
 test("pet skills: the switch on the card stops the hints and empties the card", function()
@@ -1396,6 +1398,32 @@ test("the totem slots are the game's truth once a hawk was read there; secret va
     issecretvalue = function(x) return x == "SECRET" end
     W.totems[3] = { name = "SECRET", start = "SECRET", dur = 18, icon = 1 }
     eq(ns.HawkView().count, 0, "a secret slot is skipped")
+    issecretvalue = nil
+end)
+
+test("in a fight the game hides the totem slots: the bar goes on from the casts", function()
+    Fake({ class = "HUNTER", known = { HAWK }, db = { hawks = true } })
+    W.totems = {}
+    GetTotemInfo = function(slot)
+        local t = W.totems[slot]
+        if not t then return false, "", 0, 0, "" end
+        return t.have == nil and true or t.have, t.name, t.start, t.dur, t.icon, 1, t.spell or 0
+    end
+    local ns = Load()
+    W.totems[1] = { name = "Hawk", start = W.now - 4, dur = 18, icon = 9, spell = HAWK }
+    eq(ns.HawkView().count, 1, "out of a fight the slot is read")
+    -- The fight starts: every slot comes back secret.
+    issecretvalue = function(x) return x == "SECRET" end
+    W.totems[1] = { have = "SECRET", name = "SECRET", start = "SECRET", dur = "SECRET", icon = "SECRET" }
+    local v = ns.HawkView()
+    eq(v.count, 1, "the hawk read before the fight still flies")
+    eq(math.floor(v.slots[1].left + 0.5), 14, "with its time")
+    W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "a", HAWK)
+    eq(ns.HawkView().count, 2, "a hawk cast in the fight counts at once")
+    W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "b", HAWK)
+    eq(ns.HawkView().count, 2, "a third replaces the oldest")
+    W.now = W.now + 19
+    eq(ns.HawkView().count, 0, "they run out in the fight too")
     issecretvalue = nil
 end)
 

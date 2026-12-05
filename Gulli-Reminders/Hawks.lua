@@ -61,16 +61,19 @@ function ns.HawkKnown()
     return false
 end
 
--- The hawks in the totem slots: a list of { start, duration } or nil when none is there.
+-- The hawks in the totem slots: a list of { start, duration } or nil when none is there, and as a
+-- second value true when the game hid a slot (in a fight it hands the totem slots back as secret
+-- values), so the slots tell nothing now.
 function ns.HawkTotems()
     if not GetTotemInfo then return nil end
     local name, icon = hawkLook()
-    local out
+    local out, hidden
     local slots = GetNumTotemSlots and tonumber((GetNumTotemSlots())) or tonumber(MAX_TOTEMS) or 4
     for slot = 1, slots do
         local ok, have, tName, start, dur, tIcon, _, tSpell = pcall(GetTotemInfo, slot)
-        if ok and have and not secret(have) and not secret(start) and not secret(dur)
-            and type(start) == "number" and type(dur) == "number" and dur > 0 then
+        if ok and (secret(have) or (have and (secret(start) or secret(dur)))) then
+            hidden = true
+        elseif ok and have and type(start) == "number" and type(dur) == "number" and dur > 0 then
             local hawk = (tSpell and ns.IsHawkSpell(tSpell))
                 or (name and not secret(tName) and tName == name)
                 or (icon and not secret(tIcon) and tIcon == icon)
@@ -80,7 +83,7 @@ function ns.HawkTotems()
             end
         end
     end
-    return out
+    return out, hidden
 end
 
 local function prune(t)
@@ -118,13 +121,21 @@ function ns.HawksGone() ns.hawkCasts = {} end
 function ns.Hawks(t)
     t = t or now()
     local out = {}
-    local totems = ns.HawkTotems()
+    local totems, hidden = ns.HawkTotems()
     if totems then ns.hawkTotems = true end
-    if ns.hawkTotems then
+    if ns.hawkTotems and not hidden then
+        -- The slots are the truth; the casts follow them, so a fight that hides the slots
+        -- goes on from the same hawks.
+        local casts = {}
         for _, h in ipairs(totems or {}) do
             local left = h.start + h.dur - t
-            if left > 0 then out[#out + 1] = { left = left, frac = left / h.dur } end
+            if left > 0 then
+                out[#out + 1] = { left = left, frac = left / h.dur }
+                casts[#casts + 1] = t + left - ns.HAWK_SECONDS
+            end
         end
+        table.sort(casts)
+        ns.hawkCasts = casts
     else
         prune(t)
         for _, s in ipairs(ns.hawkCasts) do
