@@ -1897,7 +1897,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
         if not GulliCraftsmansWritDB.sealedOff then
             GulliCraftsmansWritDB.sealed, GulliCraftsmansWritDB.sealedOff = false, true
         end
-        ns.Skin.Fill(ns.db, ns.DEFAULTS)
+        ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
         if type(ns.db.history) ~= "table" then ns.db.history = {} end
         if type(ns.db.lots) ~= "table" then ns.db.lots = {} end
         if type(ns.db.spots) ~= "table" then ns.db.spots = {} end

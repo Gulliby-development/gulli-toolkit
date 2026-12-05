@@ -261,7 +261,7 @@ f:SetScript("OnEvent", function(self, event, a1)
         if a1 ~= ADDON then return end
         if type(GulliMerchantDB) ~= "table" then GulliMerchantDB = {} end
         ns.db = GulliMerchantDB
-        ns.Skin.Fill(ns.db, ns.DEFAULTS)
+        ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
         if type(ns.db.junk) ~= "table" then ns.db.junk = {} end
         if type(ns.db.manual) ~= "table" then ns.db.manual = {} end
         if type(ns.db.dismissed) ~= "table" then ns.db.dismissed = {} end

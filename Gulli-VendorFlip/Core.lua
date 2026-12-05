@@ -1074,7 +1074,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
         if type(GulliVendorFlipDB) ~= "table" then GulliVendorFlipDB = {} end
         ns.db = GulliVendorFlipDB
         ns.Migrate(ns.db)
-        ns.Skin.Fill(ns.db, ns.DEFAULTS)
+        ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
         if type(ns.db.history) ~= "table" then ns.db.history = {} end
         if type(ns.db.owed) ~= "table" then ns.db.owed = {} end
         if type(ns.db.markets) ~= "table" then ns.db.markets = {} end

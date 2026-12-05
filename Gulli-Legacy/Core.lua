@@ -1035,7 +1035,7 @@ f:SetScript("OnEvent", function(self, event, a1)
         if a1 ~= ADDON then return end
         if type(GulliLegacyDB) ~= "table" then GulliLegacyDB = {} end
         ns.db = GulliLegacyDB
-        ns.Skin.Fill(ns.db, ns.DEFAULTS)
+        ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
         -- Frames on the screen start hidden (owner's decision): a tracker shown before is hidden
         -- once; the hub's Unlock mode or the switch shows it again. The per-frame lock is gone.
         if not ns.db.hudHidden then ns.db.tracker, ns.db.hudHidden = false, true end

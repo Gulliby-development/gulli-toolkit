@@ -450,7 +450,7 @@ ns.DEFAULTS = { invite = true, words = "inv, invite, 123", match = "WHOLE", invi
                 busyMinutes = 5, busyText = "" }
 
 function ns.Defaults()
-    ns.Skin.Fill(ns.db, ns.DEFAULTS)
+    ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
     if type(ns.db.log) ~= "table" then ns.db.log = {} end
     if type(ns.db.stats) ~= "table" then ns.db.stats = {} end
 end

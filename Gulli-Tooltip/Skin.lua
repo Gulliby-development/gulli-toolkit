@@ -16,7 +16,7 @@ for k, v in pairs(ns.Game or {}) do S[k] = v end
 -- checks the stamp). Modules released apart run copies of different ages side by side: copies
 -- of one version share their Media and font files and one font watcher, and each shared table
 -- of GulliHUD is laid out by the newest version.
-local SKIN_V = 202612041257 -- stamp d7c610091397
+local SKIN_V = 202612052148 -- stamp 501ec75f323e
 S.VERSION = SKIN_V
 local function hudState()
     GulliHUD = GulliHUD or {}
@@ -5393,7 +5393,7 @@ end
 
 -- ---------- saved variables ----------
 -- Saved variables are read back as the player's file has them, and that file can be broken or
--- old: a number where a table belongs, a word where a switch belongs, a NaN. S.Fill puts each
+-- old: a number where a table belongs, a word where a switch belongs, a NaN. S.FillDefaults puts each
 -- setting of `defaults` in `db`: a missing one, one of another kind (a table for a value, a
 -- value for a table) and a number that is no number (NaN, infinity) take the default. A false
 -- default takes any value; a value default takes any value that is not a table or function.
@@ -5408,7 +5408,7 @@ local function badNumber(v)
     return type(v) == "number" and (v ~= v or v == math.huge or v == -math.huge)
 end
 
-function S.Fill(db, defaults)
+function S.FillDefaults(db, defaults)
     if type(db) ~= "table" or type(defaults) ~= "table" then return db end
     for k, v in pairs(defaults) do
         local have = db[k]
