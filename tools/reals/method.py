@@ -44,6 +44,7 @@ NAMES = {
     "Izha'Rel and Tor'Rel": [253214, 261811],
     "Slugger Spazzring": [9499],
     "The Seven": [9039],
+    "Warder Stilgiss": [9041, 9042],
 }
 
 
