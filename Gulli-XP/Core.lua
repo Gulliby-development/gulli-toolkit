@@ -458,7 +458,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
         if type(GulliXPDB) ~= "table" then GulliXPDB = {} end
         if type(GulliXPCharDB) ~= "table" then GulliXPCharDB = {} end
         ns.db, ns.cdb = GulliXPDB, GulliXPCharDB
-        ns.Skin.Fill(ns.db, ns.DEFAULTS)
+        ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
         -- Frames on the screen start hidden: older saves hide the bar once.
         if not ns.db.hudHidden then ns.db.bar, ns.db.hudHidden = false, true end
         ns.db.locked = nil

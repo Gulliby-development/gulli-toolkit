@@ -579,7 +579,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3)
         if type(GulliFishingDB) ~= "table" then GulliFishingDB = {} end
         if type(GulliFishingCharDB) ~= "table" then GulliFishingCharDB = {} end
         ns.db, ns.cdb = GulliFishingDB, GulliFishingCharDB
-        ns.Skin.Fill(ns.db, ns.DEFAULTS)
+        ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
         -- the game closed while fishing: the player's own sound comes back
         ns.Restore()
         for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_STOP", "LOOT_READY", "LOOT_CLOSED",

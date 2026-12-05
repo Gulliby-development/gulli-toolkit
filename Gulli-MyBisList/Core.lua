@@ -1706,7 +1706,7 @@ f:SetScript("OnEvent", function(self, event, a1)
         if type(GulliMyBisListDB) ~= "table" then GulliMyBisListDB = {} end
         if type(GulliMyBisListCharDB) ~= "table" then GulliMyBisListCharDB = {} end
         ns.db, ns.cdb = GulliMyBisListDB, GulliMyBisListCharDB
-        ns.Skin.Fill(ns.db, ns.DEFAULTS)
+        ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
         if type(ns.db.fav) ~= "table" then ns.db.fav = {} end
         if type(ns.db.own) ~= "table" then ns.db.own = {} end
         if type(ns.cdb.told) ~= "table" then ns.cdb.told = {} end

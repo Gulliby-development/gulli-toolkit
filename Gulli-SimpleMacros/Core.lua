@@ -1175,7 +1175,7 @@ f:SetScript("OnEvent", function(self, event, a1)
         if type(GulliSimpleMacrosDB) ~= "table" then GulliSimpleMacrosDB = {} end
         if type(GulliSimpleMacrosCharDB) ~= "table" then GulliSimpleMacrosCharDB = {} end
         ns.db, ns.cdb = GulliSimpleMacrosDB, GulliSimpleMacrosCharDB
-        ns.Skin.Fill(ns.db, ns.DEFAULTS)
+        ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
         for _, k in ipairs({ "on", "made", "seen", "opts", "picks" }) do ns.cdb[k] = ns.cdb[k] or {} end
         ns.Migrate()
         ns.fresh = {}

@@ -4132,6 +4132,34 @@ test("game strings: one reader of the game's format strings for every module", f
     issecretvalue = nil
 end)
 
+test("S.Fill paints a box, and the skin defines each S function once", function()
+    local ns = Load()
+    local S = ns.Skin
+    local f = CreateFrame("Frame")
+    S.Box(f, S.SURFACE, S.EDGE, S.R_MD)
+    local parts = rawget(f, "fills") or { rawget(f, "bg") }
+    eq(#parts > 0, true, "a box has fill textures")
+    local seen = {}
+    for i, t in ipairs(parts) do
+        rawset(t, "SetVertexColor", function(_, r, g, b, a) seen[i] = { r, g, b, a } end)
+    end
+    S.Fill(f, { 0.1, 0.2, 0.3, 0.4 })
+    for i = 1, #parts do
+        eq(seen[i] and seen[i][1], 0.1, "fill " .. i .. " takes the new colour")
+        eq(seen[i] and seen[i][4], 0.4)
+    end
+    eq(rawget(f, 1), nil, "no colour is written into the frame")
+    -- a second definition of one name in Skin.lua replaces the first for every caller (#947)
+    local names = {}
+    for line in io.lines("Gulli-Toolkit/Skin.lua") do
+        local name = line:match("^function S%.([%w_]+)%(")
+        if name then
+            eq(names[name], nil, "S." .. name .. " is defined twice in Skin.lua")
+            names[name] = true
+        end
+    end
+end)
+
 test("saved variables: broken values take their defaults, a broken start stops only its module", function()
     Fake({ addons = { { name = "Gulli-Toolkit", enabled = true, loaded = true,
         meta = { SavedVariables = "GulliToolkitDB", SavedVariablesPerCharacter = "GulliToolkitCharDB" } } } })
@@ -4143,7 +4171,7 @@ test("saved variables: broken values take their defaults, a broken start stops o
     local S = ns.Skin
     local list = { 1 }
     local db = { a = 5, b = "x", c = {}, d = 0 / 0, e = true, g = 1 / 0 }
-    S.Fill(db, { a = {}, b = 1, c = 2, d = 3, e = false, f = { list = list }, g = 4, h = "auto" })
+    S.FillDefaults(db, { a = {}, b = 1, c = 2, d = 3, e = false, f = { list = list }, g = 4, h = "auto" })
     eq(type(db.a), "table", "a value where a table belongs")
     eq(db.b, "x", "another kind of value stays (special values such as auto)")
     eq(db.c, 2, "a table where a value belongs")

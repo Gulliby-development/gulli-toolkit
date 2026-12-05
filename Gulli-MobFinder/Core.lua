@@ -595,7 +595,7 @@ end
 local function loadDB()
     if type(GulliMobFinderDB) ~= "table" then GulliMobFinderDB = {} end
     local d = GulliMobFinderDB
-    ns.Skin.Fill(d, DEFAULTS)
+    ns.Skin.FillDefaults(d, DEFAULTS)
     for _, k in ipairs(GONE) do d[k] = nil end
     ns.db = d
 end

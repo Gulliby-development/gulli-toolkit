@@ -1188,7 +1188,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3)
         if a1 ~= ADDON then return end
         if type(GulliRemindersDB) ~= "table" then GulliRemindersDB = {} end
         ns.db = GulliRemindersDB
-        ns.Skin.Fill(ns.db, ns.DEFAULTS)
+        ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
         migrate(ns.db)
         if ns.PetInit then ns.PetInit() end
         for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "UNIT_AURA", "UNIT_INVENTORY_CHANGED", "BAG_UPDATE_DELAYED",

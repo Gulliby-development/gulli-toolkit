@@ -451,7 +451,7 @@ end
 
 function ns.Defaults()
     local db = ns.db
-    ns.Skin.Fill(db, ns.DEFAULTS)
+    ns.Skin.FillDefaults(db, ns.DEFAULTS)
     -- Frames on the screen start hidden (owner's decision): a panel shown before is hidden once;
     -- the hub's Unlock mode or the switch shows it again. The panel has no lock of its own.
     if not db.hudHidden then db.panelShow, db.hudHidden = false, true end
