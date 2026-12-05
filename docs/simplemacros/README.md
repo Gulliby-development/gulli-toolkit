@@ -14,7 +14,7 @@
 
 ---
 
-Simple Macros has about two hundred macros for the nine classes of WoW Forever: heals on the unit under the mouse, damage over time on the mouseover, kicks and crowd control on the focus, stances, totems, pets, teleports and more. Turn one on and it is in your character's macros at once, in your client's language. When you learn a new rank or a new spell, the macro follows by itself.
+Simple Macros has over two hundred macros for the nine classes of WoW Forever, the new Forever spells too (Summon Hawk, Shank, Riptide, Ice Lance and more): heals on the unit under the mouse, damage over time on the mouseover, kicks and crowd control on the focus, stances, totems, pets, teleports and more. Turn one on and it is in your character's macros at once, in your client's language. When you learn a new rank or a new spell, the macro follows by itself.
 
 ## Features
 

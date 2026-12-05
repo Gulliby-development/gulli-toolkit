@@ -733,9 +733,12 @@ W.test("every class's list fits the window, and every macro's keys and options i
         for _, look in ipairs(CLASSES) do
             ns.SetView(look)
             local view = ns.View()
-            local places, height = ns.Place(view.blocks)
+            local places, height, row = ns.Place(view.blocks)
             W.eq(#places, #view.blocks, "a place per block")
             assert(height <= ns.ROWS_H, look .. " needs " .. height)
+            -- rows grow lower only as far as a touch still hits them
+            assert(row >= 18 and row <= 20, look .. " rows " .. tostring(row))
+            if class == look and os.getenv("ROWS") then io.write(look, " rows ", row, " height ", height, "\n") end
             for _, p in ipairs(places) do
                 assert(p.y + p.h <= ns.ROWS_H, look .. " " .. p.block.kind .. " ends at " .. (p.y + p.h))
             end
