@@ -150,6 +150,7 @@ function ns.RunEnter(loading)
     elseif map and not s.map then
         s.map = map
     end
+    ns.RunGate(loading)
     if ns.NoteRoom then ns.NoteRoom() end
     ns.RunLootSync()   -- what Farm Tracker counted before this moment is not the run's
 end
@@ -256,9 +257,26 @@ function ns.LearnRoom(key)
     if t[room] == nil then t[room] = key elseif t[room] ~= key then t[room] = "shared" end
 end
 
+-- A door the player came in by that no gate names yet (ns.RunGate): the first wing a kill or a
+-- creature of this visit tells is kept as that door's wing in db.gates (owner, 2026-12-04:
+-- Dire Maul East has three doors, and the data names only one).
+local doorMiss
+local function learnDoor(key)
+    local m = doorMiss
+    if not (m and key and ns.WINGS[key] == m.inst and m.map == instanceMap()) then return end
+    doorMiss = nil
+    if type(ns.db.gates) ~= "table" then ns.db.gates = {} end
+    if type(ns.db.gates[m.inst]) ~= "table" then ns.db.gates[m.inst] = {} end
+    local t = ns.db.gates[m.inst]
+    if #t >= ns.GATES_LEARN_MAX then return end
+    t[#t + 1] = { key, m.x, m.y }
+end
+ns.LearnDoor = learnDoor
+
 -- A sign of the wing seen now (`how`: "seen" a creature, "room"). Returns true when it changed.
 local function sign(key, how)
     if not (key and ns.WINGS[key]) then return false end
+    if how == "seen" then learnDoor(key) end
     local changed = ns.seenWing ~= key
     ns.seenWing, ns.seenAt, ns.seenHow = key, time(), how
     return changed
@@ -306,6 +324,101 @@ function ns.NoteRoom()
     end
     roomWait = nil
     return sign(key, "room")
+end
+
+-- The portals of an instance of wings, outside: each wing's door on its zone's map, in percent
+-- (area id of the zone, then { wing, x, y }). The spot the player stood at when the loading
+-- screen came tells the wing at once, before any room, mob or kill (owner's request of
+-- 2026-12-04: Dire Maul's three doors).
+ns.WING_GATES = {
+    -- Dire Maul East: the courtyard door from AzerothCompendium, the back door under Lariss
+    -- Pavilion (Crescent Key) at Azj'Tordin above it, AllTheThings; its second front door, from
+    -- Eldreth Row, is learned (ns.LearnDoor)
+    ["Dire Maul"] = { area = 357, { "DMN", 62.5, 24.9 }, { "DMW", 60.3, 30.2 }, { "DME", 64.8, 30.2 },
+        { "DME", 76.7, 37.2 } },
+    ["Stratholme"] = { area = 139, { "STRATL", 31.3, 15.7 }, { "STRATU", 47.9, 23.9 } },
+}
+ns.GATE_NEAR = 3      -- percent of the zone's map from a door
+ns.GATE_LEARN = 6     -- a spot this near a known door may be another door of the instance
+ns.GATES_LEARN_MAX = 8
+ns.GATE_FRESH = 120   -- seconds from the spot outside to the loading screen
+
+-- Where the player stands outside, kept for the next loading screen: the zone map's name (and
+-- its parent's) and the spot in percent. Nothing inside an instance, nothing secret.
+function ns.NoteOutside()
+    if inside() then return end
+    local MAP = C_Map
+    if not (MAP and MAP.GetBestMapForUnit and MAP.GetPlayerMapPosition) then return end
+    local ok, id = pcall(MAP.GetBestMapForUnit, "player")
+    if not ok or type(id) ~= "number" or secret(id) then return end
+    local okP, pos = pcall(MAP.GetPlayerMapPosition, id, "player")
+    if not (okP and pos and pos.GetXY) then return end
+    local x, y = pos:GetXY()
+    if type(x) ~= "number" or type(y) ~= "number" or secret(x) or secret(y) or (x == 0 and y == 0) then return end
+    local names = {}
+    local info = MAP.GetMapInfo and MAP.GetMapInfo(id)
+    if info and type(info.name) == "string" then names[#names + 1] = info.name end
+    local up = info and info.parentMapID and MAP.GetMapInfo and MAP.GetMapInfo(info.parentMapID)
+    if up and type(up.name) == "string" then names[#names + 1] = up.name end
+    ns.door = { names = names, x = x * 100, y = y * 100, at = time() }
+end
+
+local function nearest(list, x, y, best, bestD, limit)
+    for _, g in ipairs(list or {}) do
+        if type(g) == "table" and type(g[2]) == "number" and type(g[3]) == "number" and ns.WINGS[g[1]] then
+            local dx, dy = x - g[2], y - g[3]
+            local d = math.sqrt(dx * dx + dy * dy)
+            if d <= limit and (not bestD or d < bestD) then best, bestD = g[1], d end
+        end
+    end
+    return best, bestD
+end
+
+-- The wing whose door the player stood at just before this loading screen, or nil; as its
+-- second value the spot when it lies near the instance's doors but on none (a door to learn).
+function ns.GateWing()
+    local door = ns.door
+    if not door or time() - (door.at or 0) > ns.GATE_FRESH then return nil end
+    local inst = instanceOfWings()
+    local gates = inst and ns.WING_GATES[inst]
+    if not gates then return nil end
+    local zone = ns.AreaName and ns.AreaName(gates.area)
+    local fits = false
+    for _, n in ipairs(door.names or {}) do
+        if n == zone or n == ns.WINGS_ZONE_EN[gates.area] then fits = true end
+    end
+    if not fits then return nil end
+    local learned = type(ns.db and ns.db.gates) == "table" and ns.db.gates[inst] or nil
+    local best, bestD = nearest(gates, door.x, door.y, nil, nil, ns.GATE_NEAR)
+    best = nearest(type(learned) == "table" and learned or nil, door.x, door.y, best, bestD, ns.GATE_NEAR)
+    if best then return best end
+    if nearest(gates, door.x, door.y, nil, nil, ns.GATE_LEARN) then
+        return nil, { inst = inst, x = door.x, y = door.y }
+    end
+    return nil
+end
+ns.WINGS_ZONE_EN = { [357] = "Feralas", [139] = "Eastern Plaguelands" }
+
+-- A loading screen into an instance of wings: the door tells the wing, kept in the run's numbers
+-- so a /reload inside keeps it. A door seen once is used once.
+function ns.RunGate(loading)
+    local s = ns.db and ns.db.runStat
+    if not s then return end
+    -- the first sign of the visit uses the door, whether the loading screen or the new area
+    -- comes first
+    local key, miss = ns.GateWing()
+    if key or miss or loading then ns.door = nil end
+    if miss then miss.map = instanceMap() end
+    doorMiss = miss
+    if key then
+        s.gate, s.gateAt, s.gateMap = key, time(), instanceMap()
+        sign(key, "gate")
+        ns.seenAt = s.gateAt
+    elseif ns.reloading and s.gate and s.gateMap == instanceMap() then
+        ns.seenWing, ns.seenAt, ns.seenHow = s.gate, s.gateAt, "gate"
+    elseif loading then
+        s.gate, s.gateAt, s.gateMap = nil, nil, nil
+    end
 end
 
 -- The instance was reset, or the player started a new run by hand: from zero.
