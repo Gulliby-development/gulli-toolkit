@@ -1401,6 +1401,32 @@ test("the totem slots are the game's truth once a hawk was read there; secret va
     issecretvalue = nil
 end)
 
+test("in a fight the game hides the totem slots: the bar goes on from the casts", function()
+    Fake({ class = "HUNTER", known = { HAWK }, db = { hawks = true } })
+    W.totems = {}
+    GetTotemInfo = function(slot)
+        local t = W.totems[slot]
+        if not t then return false, "", 0, 0, "" end
+        return t.have == nil and true or t.have, t.name, t.start, t.dur, t.icon, 1, t.spell or 0
+    end
+    local ns = Load()
+    W.totems[1] = { name = "Hawk", start = W.now - 4, dur = 18, icon = 9, spell = HAWK }
+    eq(ns.HawkView().count, 1, "out of a fight the slot is read")
+    -- The fight starts: every slot comes back secret.
+    issecretvalue = function(x) return x == "SECRET" end
+    W.totems[1] = { have = "SECRET", name = "SECRET", start = "SECRET", dur = "SECRET", icon = "SECRET" }
+    local v = ns.HawkView()
+    eq(v.count, 1, "the hawk read before the fight still flies")
+    eq(math.floor(v.slots[1].left + 0.5), 14, "with its time")
+    W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "a", HAWK)
+    eq(ns.HawkView().count, 2, "a hawk cast in the fight counts at once")
+    W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "b", HAWK)
+    eq(ns.HawkView().count, 2, "a third replaces the oldest")
+    W.now = W.now + 19
+    eq(ns.HawkView().count, 0, "they run out in the fight too")
+    issecretvalue = nil
+end)
+
 test("the Unlock mode shows sample hawks to place the bar", function()
     Fake({ class = "HUNTER", fresh = true, known = { HAWK } })
     local ns = Load()
