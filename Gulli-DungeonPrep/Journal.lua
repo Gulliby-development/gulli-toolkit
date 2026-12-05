@@ -517,7 +517,10 @@ end
 -- newest sign first: the boss killed last in this run or what was seen since (a boss, a rare
 -- or an ordinary mob of one wing, the room walked into: Run.lua), then the room the player
 -- stands in, the floor's map, the wing opened last, else the first wing. The second value
--- says how it is known: "name", "kill", "seen", "room", "floor", or "guess".
+-- says how it is known: "name", "kill", "seen", "room", "floor", "gate", "manual" or "guess".
+-- A wing the player picked on the tracker (ns.StepWing, Run.lua: ns.manualWing, in memory only)
+-- stands until a sign newer than the pick comes, a kill or what was seen since (owner's
+-- request of 2026-12-05): the tracker then follows that sign again.
 ns.WING_MAPS = { [229] = "Blackrock Spire", [429] = "Dire Maul", [329] = "Stratholme" }
 function ns.CurrentDungeon()
     if not (IsInInstance and GetInstanceInfo) then return nil end
@@ -547,6 +550,14 @@ function ns.CurrentDungeon()
     -- A kill and what was seen since the player came in: the newer of the two.
     local seen = find(ns.seenWing)
     local killed = find(killedIn)
+    local manual = find(ns.manualWing)
+    if ns.manualWing then
+        local at = ns.manualAt or 0
+        if manual and not ((seen and (ns.seenAt or 0) > at) or (killed and (killedAt or 0) > at)) then
+            return manual, "manual"
+        end
+        ns.manualWing, ns.manualAt = nil, nil
+    end
     if seen and killed and (ns.seenAt or 0) > (killedAt or 0) then return seen, ns.seenHow or "seen" end
     if killed then return killed, "kill" end
     if seen then return seen, ns.seenHow or "seen" end

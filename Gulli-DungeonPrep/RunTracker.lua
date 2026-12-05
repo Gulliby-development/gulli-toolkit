@@ -14,6 +14,13 @@ local SIZE, GAP = 40, 6
 local TILE_H, LABEL_H, GUESS_H, FOOT_H = 40, 20, 18, 20
 local CHECK = "Interface\\RaidFrame\\ReadyCheck-Ready"
 local RARE_RING = { 0.72, 0.76, 0.82, 1 }
+local ARROW = "Interface\\ChatFrame\\ChatFrameExpandArrow"
+local ARROW_W = 18
+-- The line under the name of a dungeon of wings: how the wing is known, as a mark and words.
+local HOW = { guess = { "RUN_GUESS", "RUN_GUESS_TIP", "WARN", "ring" },
+              manual = { "RUN_MANUAL", "RUN_MANUAL_TIP", "TEXT", "dot" },
+              kill = { "RUN_HOW_KILL" }, seen = { "RUN_HOW_SEEN" }, room = { "RUN_HOW_ROOM" },
+              gate = { "RUN_HOW_GATE" }, floor = { "RUN_HOW_FLOOR" } }
 
 local frame, dirty, needAim, last
 local secure = {}
@@ -151,6 +158,41 @@ local function label(parent)
     return t
 end
 
+-- An arrow beside the name: the wing before or the next one (ns.StepWing). The circles' secure
+-- buttons cannot follow in a fight, so a click there waits for its end.
+local function makeArrow(parent, dir)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(ARROW_W, 22)
+    b.over = S.Circle(b, ARROW_W, S.RAISED, "BACKGROUND", 1)
+    b.over:SetPoint("CENTER")
+    b.over:Hide()
+    b.tex = b:CreateTexture(nil, "ARTWORK")
+    b.tex:SetTexture(ARROW)
+    b.tex:SetSize(12, 12)
+    b.tex:SetPoint("CENTER")
+    if dir < 0 then b.tex:SetTexCoord(1, 0, 0, 1) end
+    if b.tex.SetDesaturated then b.tex:SetDesaturated(true) end
+    function b:Paint(strong, over)
+        local c = (over or strong) and S.Accent() or S.FAINT
+        self.tex:SetVertexColor(c[1], c[2], c[3], 1)
+        self.over:SetShown(over and true or false)
+    end
+    b:SetScript("OnEnter", function(self)
+        self:Paint(self.strong, true)
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
+        GameTooltip:AddLine(dir < 0 and L.RUN_WING_PREV or L.RUN_WING_NEXT, 1, 1, 1)
+        GameTooltip:AddLine(L.RUN_WING_TIP, S.MUTED[1], S.MUTED[2], S.MUTED[3], true)
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function(self) self:Paint(self.strong, false); hideTip() end)
+    b:SetScript("OnClick", function()
+        S.AfterCombat("GulliDungeonPrepWing", function() ns.StepWing(dir) end)
+    end)
+    b:Hide()
+    return b
+end
+
 local function build()
     frame = CreateFrame("Frame", "GulliDungeonPrepRun", UIParent)
     frame:SetSize(W, 120)
@@ -171,6 +213,7 @@ local function build()
     frame.title:SetPoint("RIGHT", frame.close, "LEFT", -6, 0)
     frame.title:SetJustifyH("LEFT")
     frame.title:SetWordWrap(false)
+    frame.prev, frame.next = makeArrow(frame, -1), makeArrow(frame, 1)
     local line = S.Divider(frame)
     line:SetPoint("TOPLEFT", 1, -HEAD_H)
     line:SetPoint("TOPRIGHT", -1, -HEAD_H)
@@ -179,6 +222,8 @@ local function build()
     frame.guess = CreateFrame("Frame", nil, frame)
     frame.guess:SetSize(W - 2 * PAD, GUESS_H)
     frame.guess:EnableMouse(true)
+    frame.guess.dot = S.Circle(frame.guess, 8, S.TEXT, "ARTWORK", 1)
+    frame.guess.dot:SetPoint("LEFT", 1, 0)
     frame.guess.ring = S.Circle(frame.guess, 10, S.WARN, "ARTWORK", 1)
     frame.guess.ring:SetPoint("LEFT", 0, 0)
     frame.guess.hole = S.Circle(frame.guess, 6, { 0.1, 0.08, 0.06, 1 }, "ARTWORK", 2)
@@ -192,8 +237,10 @@ local function build()
     frame.guess:SetScript("OnEnter", function(self)
         if not GameTooltip then return end
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
-        GameTooltip:AddLine(L.RUN_GUESS, S.WARN[1], S.WARN[2], S.WARN[3])
-        GameTooltip:AddLine(L.RUN_GUESS_TIP, 1, 1, 1, true)
+        local h = HOW[self.how or "guess"] or HOW.guess
+        local c = S[h[3] or "MUTED"]
+        GameTooltip:AddLine(L[h[1]], c[1], c[2], c[3])
+        if h[2] then GameTooltip:AddLine(L[h[2]], 1, 1, 1, true) end
         GameTooltip:Show()
     end)
     frame.guess:SetScript("OnLeave", hideTip)
@@ -342,9 +389,49 @@ function ns.DrawRun()
     if v.key and not v.sample then ns.RaresToFinder(v.key) end
     frame.icon:SetIcon(v.key and ns.Icon(v.key) or ns.OPT_ICON.runTracker)
     frame.title:SetText(v.name)
+    -- a dungeon of wings: an arrow on each side of its name; a name too long for the room
+    -- between them takes the icon's place too
+    local wings = v.wings and not v.sample
+    frame.prev:SetShown(wings and true or false)
+    frame.next:SetShown(wings and true or false)
+    frame.title:ClearAllPoints()
+    frame.icon:Show()
+    if wings then
+        local room = W - 8 - 18 - 2 - ARROW_W - 4 - 4 - ARROW_W - 26
+        local tw = tonumber((frame.title:GetStringWidth())) or 0
+        local tight = tw > room
+        frame.icon:SetShown(not tight)
+        frame.prev:ClearAllPoints()
+        if tight then frame.prev:SetPoint("TOPLEFT", 4, -3)
+        else frame.prev:SetPoint("LEFT", frame.icon, "RIGHT", 2, 0) end
+        frame.next:ClearAllPoints()
+        frame.next:SetPoint("RIGHT", frame.close, "LEFT", 0, 0)
+        frame.title:SetPoint("LEFT", frame.prev, "RIGHT", 4, 0)
+        frame.title:SetPoint("RIGHT", frame.next, "LEFT", -4, 0)
+        frame.title:SetJustifyH("CENTER")
+        local strong = v.how == "guess" or v.how == "manual"
+        for _, b in ipairs({ frame.prev, frame.next }) do b.strong = strong; b:Paint(strong, false) end
+    else
+        frame.title:SetPoint("LEFT", frame.icon, "RIGHT", 8, 0)
+        frame.title:SetPoint("RIGHT", frame.close, "LEFT", -6, 0)
+        frame.title:SetJustifyH("LEFT")
+    end
     local y = HEAD_H + 8
-    frame.guess:SetShown(v.guess and true or false)
-    if v.guess then
+    -- how the wing is known: a guess (a hollow ring), the player's pick (a dot), else the sign
+    local how = (wings and HOW[v.how] and v.how) or (v.guess and "guess") or nil
+    frame.guess:SetShown(how ~= nil)
+    if how then
+        local h = HOW[how]
+        local c = S[h[3] or "MUTED"]
+        frame.guess.how = how
+        frame.guess.text:SetText(L[h[1]])
+        frame.guess.text:SetTextColor(c[1], c[2], c[3], 1)
+        frame.guess.ring:SetShown(h[4] == "ring")
+        frame.guess.hole:SetShown(h[4] == "ring")
+        frame.guess.dot:SetShown(h[4] == "dot")
+        frame.guess.text:ClearAllPoints()
+        frame.guess.text:SetPoint("LEFT", h[4] and 16 or 0, 0)
+        frame.guess.text:SetPoint("RIGHT", 0, 0)
         frame.guess:ClearAllPoints()
         frame.guess:SetPoint("TOPLEFT", PAD, -y)
         y = y + GUESS_H + 4

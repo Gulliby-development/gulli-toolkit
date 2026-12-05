@@ -3293,6 +3293,53 @@ local function buildMapPage(parent)
     p.gameMap:SetScript("OnLeave", function() GameTooltip:Hide() end)
     p.gameMap:Hide()
     p.gameMap.plate:Hide()
+    -- The wings of the instance, at the top right (ns.MapWings): a click shows that wing's map
+    -- and nothing else; a gold dot marks the wing the run tracker follows.
+    local wings = CreateFrame("Frame", nil, body)
+    wings:SetHeight(26)
+    wings:SetFrameLevel((tonumber(body:GetFrameLevel()) or 1) + 30)
+    S.Box(wings, S.SOLID, S.EDGE, S.R_MD)
+    wings.parts = {}
+    wings:Hide()
+    p.wings = wings
+    function wings:Part(i)
+        local b = self.parts[i]
+        if b then return b end
+        b = CreateFrame("Button", nil, self)
+        b:SetHeight(22)
+        b:SetFrameLevel((tonumber(self:GetFrameLevel()) or 1) + 2)
+        b.sel = CreateFrame("Frame", nil, self)
+        b.sel:SetFrameLevel((tonumber(self:GetFrameLevel()) or 1) + 1)
+        b.sel:SetAllPoints(b)
+        S.Box(b.sel, S.FILL, S.CLEAR, S.R_SM)
+        b.text = S.Text(b, 12, S.MUTED)
+        b.text:SetPoint("CENTER")
+        b.text:SetWordWrap(false)
+        b.dot = S.Circle(b, 6, S.GOLD, "OVERLAY", 2)
+        b.dot:SetPoint("TOPRIGHT", -2, -2)
+        b:SetScript("OnClick", function(self) GameTooltip:Hide(); ns.MapPickWing(self.key) end)
+        b:SetScript("OnEnter", function(self)
+            if not self.on then self.text:SetTextColor(S.TEXT[1], S.TEXT[2], S.TEXT[3], 1) end
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:AddLine(ns.DungeonName(self.key), S.GOLD[1], S.GOLD[2], S.GOLD[3])
+            if self.here then GameTooltip:AddLine(L.MAP_WING_TRACKED, 1, 1, 1, true) end
+            if not self.on then GameTooltip:AddLine(L.MAP_WING_VIEW, S.MUTED[1], S.MUTED[2], S.MUTED[3], true) end
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", function(self)
+            local c = self.on and S.TEXT or S.MUTED
+            self.text:SetTextColor(c[1], c[2], c[3], 1)
+            GameTooltip:Hide()
+        end)
+        self.parts[i] = b
+        return b
+    end
+    -- Another wing than the player's shows: the way back to it.
+    p.wingBack = S.Return(plated(" ", 24, 80))
+    p.wingBack:SetPoint("TOPRIGHT", wings, "BOTTOMRIGHT", 0, -6)
+    p.wingBack:SetScript("OnClick", function(self) ns.MapPickWing(self.key) end)
+    p.wingBack:Hide()
+    p.wingBack.plate:Hide()
     buildStrip(p, body)
     -- the player's arrow follows ten times a second while the page shows; the locator stops
     -- (and gives the game's tracking back) when it hides
@@ -3412,6 +3459,14 @@ local function drawMap(cam)
         taken[#taken + 1] = { x - r, y - r, x + r, y + r, pin = true }
     end
     local nw, nh = size(p.newRun)
+    -- the wing picker stands right of New run, the way back to the player's wing under it
+    if p.wings:IsShown() then
+        nw = nw + 6 + size(p.wings)
+        if p.wingBack:IsShown() then
+            local bw2, bh2 = size(p.wingBack)
+            nw, nh = math.max(nw, bw2), nh + 6 + bh2
+        end
+    end
     taken[#taken + 1] = { d.bw - MAP_EDGE - nw - 4 - cam.x, MAP_EDGE - 4 - cam.y, d.bw - MAP_EDGE + 4 - cam.x,
         MAP_EDGE + nh + 4 - cam.y, fixed = true }
     if ns.mapSel or ns.mapFree then
@@ -3461,6 +3516,8 @@ function ns.MapPlaceMe()
         ns.LocateStop()
         return
     end
+    -- another wing than the player's is looked at: no arrow there
+    if p.otherWing == true then me:Hide() return end
     -- the player came onto another floor: the map shows it
     local here, sure, z = ns.LocateFloor(d.view, d.key)
     if sure then ns.NoteFloorZ(d.key, here, z) end
@@ -3484,12 +3541,67 @@ function ns.MapPlaceMe()
     me:Show()
 end
 
+-- A click on the map's wing picker: that wing's map shows. In the world map only our layer
+-- changes, in the journal the wing's own page opens on its Map tab; the run tracker's wing and
+-- the wing the journal takes for a guess stay as they are.
+function ns.MapPickWing(key)
+    if not (key and ns.WINGS[key] and ns.MapView(key)) then return false end
+    if wm.on then
+        wm.on.key = key
+        return fillMapPage() or true
+    end
+    ns.selected, ns.openQuest, ns.home = key, nil, false
+    ns.boss, ns.modelBoss = nil, nil
+    ns.Refresh()
+    return true
+end
+
+-- The picker's parts for the wings of `key`, and what stands beside it.
+function wm.fillWings(p, key)
+    local list, here = ns.MapWings(key)
+    local wings, body = p.wings, p.card.body
+    wings:SetShown(list ~= nil)
+    local x = 2
+    for i, w in ipairs(list or {}) do
+        local b = wings:Part(i)
+        b.key, b.on, b.here = w.key, w.on, w.here
+        b.text:SetText(w.name)
+        local c = w.on and S.TEXT or S.MUTED
+        b.text:SetTextColor(c[1], c[2], c[3], 1)
+        b.sel:SetShown(w.on)
+        b.dot:SetShown(w.here)
+        b:SetWidth(math.floor((tonumber((b.text:GetStringWidth())) or 40) + 22))
+        b:ClearAllPoints()
+        b:SetPoint("LEFT", wings, "LEFT", x, 0)
+        b:Show()
+        x = x + (tonumber((b:GetWidth())) or 60) + 2
+    end
+    for i = #(list or {}) + 1, #wings.parts do wings.parts[i]:Hide(); wings.parts[i].sel:Hide() end
+    wings:SetWidth(x)
+    wings:ClearAllPoints()
+    wings:SetPoint("TOPRIGHT", body, "TOPRIGHT", -MAP_EDGE, -MAP_EDGE)
+    p.newRun:ClearAllPoints()
+    if list then p.newRun:SetPoint("TOPRIGHT", wings, "TOPLEFT", -6, 0)
+    else p.newRun:SetPoint("TOPRIGHT", body, "TOPRIGHT", -MAP_EDGE, -MAP_EDGE) end
+    local other = list ~= nil and here ~= nil and here ~= key
+    p.otherWing = other and true or false
+    p.wingBack:SetShown(other)
+    p.wingBack.plate:SetShown(other)
+    if other then
+        local short = ns.WING_SHORT[here]
+        p.wingBack.key = here
+        p.wingBack:SetText(L.MAP_WING_BACK:format(short and L[short] or ns.DungeonName(here)))
+        p.wingBack:SetWidth(math.floor((tonumber((p.wingBack.text:GetStringWidth())) or 80) + 24))
+    end
+end
+
 fillMapPage = function()
     local p, key = mapPage, wm.mapKey()
     local view = ns.MapView(key)
     p.empty:SetShown(view == nil)
     p.card:SetShown(view ~= nil)
     if not view then return end
+    wm.fillWings(p, key)
     if ns.mapKey ~= key then
         ns.mapKey, ns.mapFloor, ns.mapSel, ns.mapCameFrom = key, ns.MapFloor(view), nil, nil
         ns.MapFollowReset()

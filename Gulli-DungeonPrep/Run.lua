@@ -132,6 +132,7 @@ end
 local function forget()
     lootBase, lootAt, lootWorth = nil, nil, nil
     ns.inRun, ns.runClosed, ns.seenWing, ns.seenAt, ns.seenHow = nil, nil, nil, nil, nil
+    ns.manualWing, ns.manualAt = nil, nil
 end
 function ns.RunEnter(loading)
     if not ns.db then return end
@@ -143,6 +144,7 @@ function ns.RunEnter(loading)
     -- a new area inside the same instance changes nothing
     if ns.inRun and s and (not map or s.map == map) then return end
     ns.inRun, ns.seenWing, ns.seenAt, ns.seenHow = true, nil, nil, nil
+    ns.manualWing, ns.manualAt = nil, nil
     baseline()
     lootBase, lootAt, lootWorth = nil, nil, nil
     if not s or s.who ~= me() or (map and s.map and s.map ~= map) then
@@ -282,6 +284,37 @@ local function sign(key, how)
     return changed
 end
 
+local roomWait
+-- The wings of the instance the player is in, in the journal's order (the same whatever wing
+-- shows), or an empty list where the dungeon has no wings.
+function ns.WingKeys()
+    local here = inside() and ns.CurrentDungeon()
+    local inst = here and ns.WINGS[here.key]
+    local keys = {}
+    if not inst then return keys end
+    for _, d in ipairs(ns.Dungeons(UnitLevel("player") or 1)) do
+        if ns.WINGS[d.key] == inst then keys[#keys + 1] = d.key end
+    end
+    return keys, here.key
+end
+
+-- The arrows beside the tracker's name (owner's request of 2026-12-05): the next (dir 1) or
+-- the wing before (-1), round the list. The pick is kept in memory only, for this visit, and
+-- only until a newer sign tells the wing (ns.CurrentDungeon). Returns the wing now shown.
+function ns.StepWing(dir)
+    if not (ns.db and ns.RunEnsure()) or ns.paused then return nil end
+    local keys, cur = ns.WingKeys()
+    if #keys < 2 then return nil end
+    local at = 1
+    for i, k in ipairs(keys) do if k == cur then at = i end end
+    local key = keys[(at - 1 + (dir == -1 and -1 or 1)) % #keys + 1]
+    ns.manualWing, ns.manualAt = key, time()
+    roomWait = nil
+    if ns.RefreshRun then ns.RefreshRun(true) end
+    if ns.Refresh then ns.Refresh() end
+    return key
+end
+
 -- Instances whose wings lie over each other: the game names a room by the ground under the
 -- player, so the upper wing's bridges read as the lower wing's rooms (Hordemar City under the
 -- way to Drakkisath). There a room only tells the wing while no kill and no creature has.
@@ -291,8 +324,12 @@ ns.WING_ROOMS_WEAK = { ["Blackrock Spire"] = true }
 -- against the wing already known is an indirect sign: it takes the wing only once the player
 -- stayed in that wing's rooms for ns.ROOM_HOLD seconds (owner, 2026-12-04: 20), a kill at once.
 ns.ROOM_HOLD = 20
-local roomWait
 local function knownWing(inst)
+    -- a wing picked by hand is the known one: a room against it waits like against any other
+    if ns.manualWing and ns.WINGS[ns.manualWing] == inst then
+        local d, how = ns.CurrentDungeon()
+        if d and how == "manual" then return d.key, how end
+    end
     local seen = ns.seenWing and ns.WINGS[ns.seenWing] == inst and ns.seenWing or nil
     local wing, wingAt = ns.RunWing(ns.db.run)
     local killed = wing and ns.WINGS[wing] == inst and wing or nil
@@ -700,7 +737,9 @@ function ns.RunTrackerView(moving)
     local max = UnitXPMax and UnitXPMax("player")
     local pct = 0
     if type(max) == "number" and not secret(max) and max > 0 then pct = (s.xp or 0) / max * 100 end
-    return { key = d.key, name = ns.DungeonName(d), guess = how == "guess",
+    local wings = ns.WingKeys()
+    return { key = d.key, name = ns.DungeonName(d), guess = how == "guess", how = how,
+             wings = #wings > 1 and wings or nil,
              money = s.money or 0, xp = s.xp or 0, xpPct = pct, showXP = ns.RunLevels(),
              bosses = bosses, rares = rares, dead = dead, total = #bosses,
              loot = ns.RunLoot(), reals = ns.RunReals(d.key),
