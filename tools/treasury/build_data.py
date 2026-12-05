@@ -127,7 +127,7 @@ EFFECTS = (("winter", "frost"), ("fire resist", "fire_res"), ("frost resist", "f
 KINDS = {"starter": 1, "trainer": 2, "vendor": 3, "rep": 4, "quest": 5, "drop": 6, "other": 7}
 # what a reputation item is: recipe, mount, pet, toy, gear, bag, other
 ITEM_KINDS = ("r", "m", "p", "t", "g", "b", "o")
-WH_DROP, WH_QUEST, WH_VENDOR = 2, 4, 5
+WH_DROP, WH_QUEST, WH_VENDOR, WH_TRAINER, WH_FISHED = 2, 4, 5, 6, 16
 STANDING = {"NEUTRAL": 4, "FRIENDLY": 5, "HONORED": 6, "REVERED": 7, "EXALTED": 8}
 # Factions ATT names by a bare id, and names its comments lack.
 NAMES = {2586: "Azeroth Commerce Authority", 2587: "Durotar Supply and Logistics"}
@@ -781,7 +781,18 @@ def build(att):
             if free:
                 kind, ref = "starter", 0
             elif not has_pattern:
-                kind, ref = "trainer", train.get(spell) or w.get("trainingcost") or 0
+                # A trainer only when something says so (a price or Wowhead's trainer source):
+                # a recipe nobody knows a source for is "other", never a trainer's.
+                codes = w.get("source") or []
+                cost = train.get(spell) or w.get("trainingcost") or 0
+                if cost or WH_TRAINER in codes:
+                    kind, ref = "trainer", cost
+                elif WH_QUEST in codes:
+                    kind, ref = "quest", 0
+                elif WH_DROP in codes or WH_FISHED in codes:
+                    kind, ref = "drop", 0
+                else:
+                    kind, ref = "other", 0
             else:
                 codes = w.get("source") or []
                 ref = pattern

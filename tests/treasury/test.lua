@@ -39,6 +39,8 @@ test("the data: every recipe has a slot, a kind and levels; every faction item a
             assert(r.kind, "kind of " .. r.spell)
             assert(r.learn >= 1 and r.learn <= 375, "learn of " .. r.spell)
             assert(#r.reagents >= 1, "reagents of " .. r.spell)
+            -- a trainer only with a price: a recipe nobody knows a source for is no trainer's
+            if r.kind == "trainer" then assert(r.ref > 0, "trainer price of " .. r.spell) end
         end
     end
     assert(n > 2000, "recipes in all")
@@ -63,6 +65,8 @@ test("the data: every recipe has a slot, a kind and levels; every faction item a
     -- an enchant goes where its name says
     eq(ns.bySpell[7418].slot, "wrist", "Enchant Bracer - Minor Health")
     eq(ns.bySpell[23800].slot, "weapon", "Enchant Weapon - Agility")
+    -- Gurubashi Mojo Madness (Zul'Gurub) has no known source: not the trainer's
+    eq(ns.bySpell[24266].kind, "other", "Gurubashi Mojo Madness")
 end)
 
 test("the trade camps: both sides, patterns at several standings, paid in Merchant's Favor", function()
