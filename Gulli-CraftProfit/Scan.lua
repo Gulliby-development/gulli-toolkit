@@ -907,7 +907,7 @@ end
 -- four times its sell price until the vendor was seen. A pattern on the auction costs its
 -- Auctionator price. A recipe with no pattern comes from the trainer, whose price is known
 -- once a trainer window was open, else from Wowhead (Data.train), and guessed from the skill
--- until then.
+-- until then; a recipe Data.how names (no trainer teaches it) is no trainer's.
 local function recipeSource(state, rid, rec, skill)
     -- a recipe the trainer teaches is learned there, even when a vendor also sells its pattern
     local cost = rec.name and ns.db.trainer[rec.name]
@@ -944,6 +944,9 @@ local function recipeSource(state, rid, rec, skill)
         if missing then src = { t = "rep", item = item, text = line } end
         return src
     end
+    -- nothing says a trainer teaches it (no price, no trainer source): never a guessed trainer price
+    local how = ns.Data and ns.Data.how and rid ~= rec.out and ns.Data.how[rid]
+    if how then return { t = how == "q" and "quest" or how == "d" and "drop" or "text", text = rec.source } end
     if (rec.book and not rec.pattern) or (ns.Data and ns.Data.spell and rid ~= rec.out and ns.Data.spell[rid]) then
         return { t = "trainer", cost = ns.TrainerGuess(skill and skill[1]), est = true }
     end
