@@ -21,7 +21,7 @@ local ui = {}
 -- The body is 800 by 548; everything below is counted from that, so nothing overlaps.
 local W, H = S.WIDE_W - 2 * S.PAD, S.DOCK_H - S.HEADER_H - 2 * S.PAD
 local G = { TOOL = 28, TOP = 36, SIDE = 268, GAP = 8, CHIPS = 32, CHIP = 24, PAD = 6, BOTTOM = 2, COL_GAP = 6, BLOCK_GAP = 4,
-            HEAD = 22, ROW = 20, KEY = 22, SHARED = 26, HINT = 38, SET = 26, CARD_PAD = 8, MENU_ROW = 24 }
+            HEAD = 22, ROW = 20, ROW_MIN = 18, KEY = 22, SHARED = 26, HINT = 38, SET = 26, CARD_PAD = 8, MENU_ROW = 24 }
 local MAIN_H = H - G.TOP
 local LIST_W = W - G.SIDE - G.GAP
 local ROWS_W = LIST_W - 2 * G.PAD
@@ -615,29 +615,40 @@ end
 
 -- The list -------------------------------------------------------------------------------------------
 -- The kinds as blocks in two columns on one sheet behind a clipping window. A class's whole
--- list fits without scrolling; the wheel moves the sheet only if a list ever grows past it.
+-- list fits without scrolling (rows lower a little for a long list); the wheel moves the sheet only past that.
 
--- Where each block stands: { block, x, y, w, h, cols, per } and the height of the taller column.
--- One block alone takes the whole width, its rows in two columns.
-function ns.Place(blocks)
+-- Where each block stands: { block, x, y, w, h, cols, per, row }, the height of the taller column
+-- and the row height. Rows are G.ROW high, lower down to G.ROW_MIN when that makes the whole list
+-- fit (a class with many macros); past that the sheet scrolls. One block alone takes the whole
+-- width, its rows in two columns.
+local function placeAt(blocks, row)
     local out = {}
     if #blocks == 1 then
         local per = math.ceil(#blocks[1].items / 2)
-        out[1] = { block = blocks[1], x = 0, y = 0, w = ROWS_W, h = G.HEAD + per * G.ROW, cols = 2, per = per }
+        out[1] = { block = blocks[1], x = 0, y = 0, w = ROWS_W, h = G.HEAD + per * row, cols = 2, per = per, row = row }
         return out, out[1].h
     end
     local heights = {}
-    for i, b in ipairs(blocks) do heights[i] = G.HEAD + #b.items * G.ROW end
+    for i, b in ipairs(blocks) do heights[i] = G.HEAD + #b.items * row end
     local left, right, top = ns.SplitColumns(heights, G.BLOCK_GAP, ns.ROWS_H)
     for c, list in ipairs({ left, right }) do
         local y = 0
         for _, i in ipairs(list) do
             out[#out + 1] = { block = blocks[i], x = (c - 1) * (COL_W + G.COL_GAP), y = y, w = COL_W, h = heights[i],
-                              cols = 1, per = #blocks[i].items }
+                              cols = 1, per = #blocks[i].items, row = row }
             y = y + heights[i] + G.BLOCK_GAP
         end
     end
     return out, top
+end
+
+function ns.Place(blocks)
+    local out, top
+    for row = G.ROW, G.ROW_MIN, -1 do
+        out, top = placeAt(blocks, row)
+        if top <= ns.ROWS_H then return out, top, row end
+    end
+    return out, top, G.ROW_MIN
 end
 
 local function newBox(g)
@@ -844,9 +855,9 @@ local function paintList(view)
             end
             local col, line = math.floor((j - 1) / p.per), (j - 1) % p.per
             local rw = cw - (p.cols > 1 and 2 or 0)
-            r:SetWidth(rw)
+            r:SetSize(rw, p.row)
             r:ClearAllPoints()
-            r:SetPoint("TOPLEFT", g.sheet, "TOPLEFT", p.x + 1 + col * (cw + (col > 0 and 1 or 0)), -(p.y + G.HEAD + line * G.ROW))
+            r:SetPoint("TOPLEFT", g.sheet, "TOPLEFT", p.x + 1 + col * (cw + (col > 0 and 1 or 0)), -(p.y + G.HEAD + line * p.row))
             fillRow(r, info, rw)
         end
     end

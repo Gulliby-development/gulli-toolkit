@@ -1206,7 +1206,7 @@ f:SetScript("OnEvent", function(self, event, a1)
         if type(ns.db.ruleOff) ~= "table" then ns.db.ruleOff = {} end
         if type(ns.db.profs) ~= "table" then ns.db.profs = {} end
         for _, k in ipairs(GONE) do ns.db[k] = nil end
-        ns.Skin.Fill(ns.db, ns.DEFAULTS)
+        ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
         ns.MergeRealmless()
         self:RegisterEvent("PLAYER_LOGIN")
         self:RegisterEvent("MAIL_SHOW")

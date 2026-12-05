@@ -20,12 +20,13 @@ T.en = {
 [93176] = {
     "Amaryllis Webb in the west of Swamp of Sorrows, 25, 53, gives the quest and an Entomology Starter Kit, from level 25.",
     "Catch one of each with the kit: an Arbor Tarantula at the logging camp of northern Stranglethorn, 44, 20, a Hay Weevil on the Arathi farms, 31, 28, and a Flesh Picker at Desolace's Kodo Graveyard, 52, 58.",
+    "To find them, turn on the nameplates of critters (Options, Nameplates) or type /target Arbor, /target Hay or /target Flesh. Keep a free bag slot for each catch.",
     "Bring the three specimens back to Amaryllis for the pet Weevil K. Neevil.",
 },
 [97029] = {
     "Get the Ancient Heirloom ring: Skyborne take Coming of Age from Ailee Farheart; anyone else loots it on the top floor of the building at Zephras Isle 41.7, 23.4.",
     "Take a Night Watchman's Torch from the guard's body in Duskwood (An Unfortunate End), light it and use it in the Ruins of Ban'aethal, Zephras Isle 58, 24, while the dragon there sleeps. The Ancient Hilt appears.",
-    "Bring the hilt to Ealaane Nimbuswalker in Valanaar, 66, 74, then find the Ancient Skyborne Blade: one at a time lies at 49, 73, 50, 44, 66, 43 or 60, 82.",
+    "Bring the hilt to Ealaane Nimbuswalker in Valanaar, 66, 74, then find the Ancient Skyborne Blade: one at a time lies at 49, 73, 50, 44, 66, 43 or 60, 82. Never destroy the hilt: it cannot be got back.",
     "Bring the blade back to Ealaane for Eluvi'ana. The rest of the Dawn Waker secret is not solved yet: keep the sword and the ring.",
 },
 [-221315] = {
@@ -141,11 +142,11 @@ T.en = {
 [79192] = {
     "Horde: take the note from the burned-out fire in the Barrens, 46, 73, and bring it to the same kind of fire in Westfall, 37, 50. Alliance: the other way round.",
     "The next note sends you to Stonetalon. From the road at about 51, 51 go through the opening into the mountains and follow the path up to the camp.",
-    "The Pocket Litter that ends the quest lies at that camp.",
+    "The Pocket Litter that ends the quest lies at that camp. If the next quest does not show up, turn on low-level quests on the minimap or relog.",
 },
 [79976] = {
     "First do Stepping Stones (see that reward). The camp's next note, Scramble, sends you north up the hill to a Mound of Dirt in Stonetalon, 39, 49.",
-    "Wet Job: in Loch Modan go to the middle of the big dam in the north and drop onto the ledge with the Carved Figurine, 49, 12. Horde: the guards there are strong.",
+    "Wet Job: in Loch Modan go to the middle of the big dam in the north and drop onto the ledge with the Carved Figurine, 49, 12. Horde: the guards there are strong. Set your hearthstone in Thelsamar first.",
     "Eagle's Fist: the Messenger Bag is on Thoradin's Wall, Arathi 22, 24. North of the gate, on the Hillsbrad side, jump from a broken cart: the barrel, the plank on the right, the cart, the ladder, then the rocks.",
     "Hand it in and open the Hastily Rolled-Up Satchel beside it for the Cozy Sleeping Bag. Each minute of sleep in it gives +1% XP, up to +3%.",
 },
@@ -195,14 +196,15 @@ T.en = {
     "The Hinterlands: the chest is under the big waterfall on the coast, 81, 47. Follow the river east, jump down from the rocks at the top and leave with the hearthstone.",
 },
 [3628] = {
-    "Kirith is a level 55 elite in a cave in the east of the Blasted Lands. Do not loot on the way in, so the cave stays empty longer. Then talk to his spirit.",
+    "Kirith is a level 55 elite in a cave in the east of the Blasted Lands. Do not loot on the way in, so the cave stays empty longer. Then talk to his spirit. The cave is at 65, 32.",
     "Azshara: Loramus is on an island at 60, 66, Lord Arkkoroc in his temple at 77, 42. Hetaera swims past 56, 44 about every 15 minutes. The azsharite is on the southern cliffs around 51, 71.",
     "Galvan in Stranglethorn, 50, 20, forges the weapon. You need not wield it: tell the Fallen Hero you lost it and he gives a Fel Salve that works as well.",
-    "In the Blasted Lands Allistarj is at 65, 33, Lady Sevine at 40, 30 and Grol at 43, 14. Bring five players for Razelikh.",
+    "In the Blasted Lands Allistarj is at 65, 33, Lady Sevine at 40, 30 and Grol at 43, 14. Bring five players for Razelikh. These three resist fire, shadow and frost.",
 },
 [84146] = {
-    "Nami gives the quest only after a hidden chain. It starts on the south shore of Tanaris at 59, 91: walk along the shore from 63, 64.",
-    "Keep the swim potion from the first quest. Swim south toward the lighthouse, then to the island: behind it is an oil rig with Sebastian Jurgens. Swim on through the fatigue with a healing potion ready.",
+    "Nami gives the quest only after a hidden chain. It starts on the south shore of Tanaris at 59, 91: walk along the shore from 63, 64. Just click the Beach Bot: no rock is needed. From level 55.",
+    "From 59, 95 go straight south past the lighthouse to the island: Sebastian Jurgens is on the oil rig behind it, 59, 99.7. Not in a sandstorm: you cannot see the island.",
+    "Fastest is a Draught of Water Walking, which works mounted. The swim potion makes you run nonstop, blocks healing potions and does not stack with swim speed gear.",
     "Then fly to Everlook, where Nami is. The bag lies up a hill beside a tent in the Burning Steppes.",
 },
 }
@@ -222,12 +224,13 @@ T.de = {
 [93176] = {
     "Amaryllis Webb im Westen der Sümpfe des Elends, 25, 53, gibt ab Stufe 25 die Quest und ein Entomology Starter Kit.",
     "Fange mit dem Kit je eins: eine Arbor Tarantula am Holzfällerlager im Norden von Stranglethorn, 44, 20, einen Hay Weevil auf den Höfen von Arathi, 31, 28, und einen Flesh Picker auf dem Kodofriedhof in Desolace, 52, 58.",
+    "Um sie zu finden, schalte die Namensplaketten für Kleintiere ein (Optionen, Namensplaketten) oder tippe /target Arbor, /target Hay oder /target Flesh. Halte für jeden Fang einen Taschenplatz frei.",
     "Bring die drei Proben zu Amaryllis zurück: dafür gibt es das Haustier Weevil K. Neevil.",
 },
 [97029] = {
     "Hol dir den Ring Ancient Heirloom: Skyborne nehmen Coming of Age bei Ailee Farheart an, alle anderen finden ihn im obersten Stock des Gebäudes auf Zephras Isle, 41.7, 23.4.",
     "Nimm eine Night Watchman's Torch von der Leiche der Wache in Duskwood (An Unfortunate End), entzünde sie und benutze sie in den Ruins of Ban'aethal, Zephras Isle 58, 24, während der Drache dort schläft. Der Ancient Hilt erscheint.",
-    "Bring den Griff zu Ealaane Nimbuswalker in Valanaar, 66, 74, und suche dann die Ancient Skyborne Blade: sie liegt immer an einer Stelle von 49, 73, 50, 44, 66, 43 oder 60, 82.",
+    "Bring den Griff zu Ealaane Nimbuswalker in Valanaar, 66, 74, und suche dann die Ancient Skyborne Blade: sie liegt immer an einer Stelle von 49, 73, 50, 44, 66, 43 oder 60, 82. Zerstöre den Griff nie: Du bekommst ihn nicht wieder.",
     "Bring die Klinge zu Ealaane zurück: dafür gibt es Eluvi'ana. Der Rest des Dawn-Waker-Geheimnisses ist noch ungelöst: behalte Schwert und Ring.",
 },
 [-221315] = {
@@ -343,11 +346,11 @@ T.de = {
 [79192] = {
     "Horde: Nimm die Notiz am erloschenen Feuer im Brachland, 46, 73, und bring sie zum gleichen Feuer in Westfall, 37, 50. Allianz: andersherum.",
     "Die nächste Notiz schickt dich ins Steinkrallengebirge. Geh von der Straße bei etwa 51, 51 durch die Öffnung in die Berge und folge dem Pfad hinauf zum Lager.",
-    "Das Pocket Litter, das die Quest abschließt, liegt in diesem Lager.",
+    "Das Pocket Litter, das die Quest abschließt, liegt in diesem Lager. Zeigt sich die nächste Quest nicht, schalte an der Minikarte niedrigstufige Quests ein oder logge neu ein.",
 },
 [79976] = {
     "Mach zuerst Stepping Stones (siehe diese Belohnung). Die nächste Notiz im Lager, Scramble, schickt dich nach Norden den Hügel hinauf zu einem Mound of Dirt im Steinkrallengebirge, 39, 49.",
-    "Wet Job: Geh in Loch Modan zur Mitte des großen Damms im Norden und lass dich auf den Vorsprung mit der Carved Figurine fallen, 49, 12. Horde: Die Wachen dort sind stark.",
+    "Wet Job: Geh in Loch Modan zur Mitte des großen Damms im Norden und lass dich auf den Vorsprung mit der Carved Figurine fallen, 49, 12. Horde: Die Wachen dort sind stark. Binde vorher deinen Ruhestein in Thelsamar.",
     "Eagle's Fist: Die Messenger Bag liegt auf Thoradins Wall, Arathi 22, 24. Nördlich des Tores, auf der Seite von Hillsbrad, spring von einem kaputten Karren hoch: Fass, Brett rechts, Karren, Leiter, dann die Felsen.",
     "Gib sie ab und öffne die Hastily Rolled-Up Satchel daneben: darin ist der Cozy Sleeping Bag. Jede Minute Schlaf darin gibt +1% EP, bis zu +3%.",
 },
@@ -397,14 +400,15 @@ T.de = {
     "Hinterland: Die Truhe steht unter dem großen Wasserfall an der Küste, 81, 47. Folge dem Fluss nach Osten, spring oben von den Felsen und geh mit dem Ruhestein.",
 },
 [3628] = {
-    "Kirith ist ein Elitegegner der Stufe 55 in einer Höhle im Osten der Verwüsteten Lande. Plündere auf dem Weg hinein nicht, dann bleibt die Höhle länger leer. Sprich danach mit seinem Geist.",
+    "Kirith ist ein Elitegegner der Stufe 55 in einer Höhle im Osten der Verwüsteten Lande. Plündere auf dem Weg hinein nicht, dann bleibt die Höhle länger leer. Sprich danach mit seinem Geist. Die Höhle liegt bei 65, 32.",
     "Azshara: Loramus ist auf einer Insel bei 60, 66, Lord Arkkoroc in seinem Tempel bei 77, 42. Hetaera schwimmt etwa alle 15 Minuten bei 56, 44 vorbei. Das Azsharit liegt auf den südlichen Klippen um 51, 71.",
     "Galvan im Schlingendorntal, 50, 20, schmiedet die Waffe. Du musst sie nicht tragen: Sag dem Fallen Hero, du hast sie verloren, und er gibt dir eine Fel Salve, die genauso wirkt.",
-    "In den Verwüsteten Landen ist Allistarj bei 65, 33, Lady Sevine bei 40, 30 und Grol bei 43, 14. Nimm für Razelikh fünf Spieler mit.",
+    "In den Verwüsteten Landen ist Allistarj bei 65, 33, Lady Sevine bei 40, 30 und Grol bei 43, 14. Nimm für Razelikh fünf Spieler mit. Diese drei widerstehen Feuer, Schatten und Frost.",
 },
 [84146] = {
-    "Nami gibt die Quest erst nach einer versteckten Kette. Sie beginnt am Südufer von Tanaris bei 59, 91: Geh ab 63, 64 am Ufer entlang.",
-    "Behalte den Schwimmtrank aus der ersten Quest. Schwimm nach Süden zum Leuchtturm, dann zur Insel: Dahinter liegt eine Bohrinsel mit Sebastian Jurgens. Schwimm durch die Erschöpfung weiter und halte einen Heiltrank bereit.",
+    "Nami gibt die Quest erst nach einer versteckten Kette. Sie beginnt am Südufer von Tanaris bei 59, 91: Geh ab 63, 64 am Ufer entlang. Klick einfach den Beach Bot an: Ein Stein ist nicht nötig. Ab Stufe 55.",
+    "Geh ab 59, 95 geradeaus nach Süden am Leuchtturm vorbei zur Insel: Sebastian Jurgens steht auf der Bohrinsel dahinter, 59, 99.7. Nicht im Sandsturm: Dann siehst du die Insel nicht.",
+    "Am schnellsten geht es mit einem Trank des Wasserwandelns, der auch beritten wirkt. Der Schwimmtrank lässt dich ohne Pause laufen, sperrt Heiltränke und wirkt nicht zusammen mit Schwimmtempo-Ausrüstung.",
     "Flieg dann zur Ewigen Warte, dort ist Nami. Die Tasche liegt auf einem Hügel neben einem Zelt in der Brennenden Steppe.",
 },
 }
@@ -424,12 +428,13 @@ T.es = {
 [93176] = {
     "Amaryllis Webb, al oeste del Pantano de las Penas, 25, 53, da la misión y un Entomology Starter Kit desde el nivel 25.",
     "Atrapa uno de cada con el kit: una Arbor Tarantula en el campamento maderero del norte de Tuercespina, 44, 20, un Hay Weevil en las granjas de Arathi, 31, 28, y un Flesh Picker en el Cementerio de Kodos de Desolace, 52, 58.",
+    "Para encontrarlos, activa las placas de nombre de las alimañas (Opciones, Placas de nombre) o escribe /target Arbor, /target Hay o /target Flesh. Deja un hueco libre en las bolsas para cada captura.",
     "Lleva los tres ejemplares a Amaryllis para conseguir la mascota Weevil K. Neevil.",
 },
 [97029] = {
     "Consigue el anillo Ancient Heirloom: los Skyborne hacen Coming of Age de Ailee Farheart; los demás lo cogen en el piso de arriba del edificio de Zephras Isle, 41.7, 23.4.",
     "Toma una Night Watchman's Torch del cuerpo del guardia en Bosque del Ocaso (An Unfortunate End), enciéndela y úsala en las Ruins of Ban'aethal, Zephras Isle 58, 24, mientras el dragón de allí duerme. Aparece el Ancient Hilt.",
-    "Lleva la empuñadura a Ealaane Nimbuswalker en Valanaar, 66, 74, y busca la Ancient Skyborne Blade: aparece en un solo sitio cada vez, 49, 73, 50, 44, 66, 43 o 60, 82.",
+    "Lleva la empuñadura a Ealaane Nimbuswalker en Valanaar, 66, 74, y busca la Ancient Skyborne Blade: aparece en un solo sitio cada vez, 49, 73, 50, 44, 66, 43 o 60, 82. Nunca destruyas la empuñadura: no se puede recuperar.",
     "Devuelve la hoja a Ealaane para obtener Eluvi'ana. El resto del secreto Dawn Waker aún no se ha resuelto: guarda la espada y el anillo.",
 },
 [-221315] = {
@@ -545,11 +550,11 @@ T.es = {
 [79192] = {
     "Horda: toma la nota de la hoguera apagada de Los Baldíos, 46, 73, y llévala a una hoguera igual en Páramos de Poniente, 37, 50. Alianza: al revés.",
     "La nota siguiente te manda a Sierra Espolón. Desde el camino, hacia 51, 51, entra por la abertura en las montañas y sigue el sendero hasta el campamento.",
-    "El Pocket Litter que termina la misión está en ese campamento.",
+    "El Pocket Litter que termina la misión está en ese campamento. Si la misión siguiente no aparece, activa las misiones de bajo nivel en el minimapa o vuelve a conectarte.",
 },
 [79976] = {
     "Haz primero Stepping Stones (mira esa recompensa). La nota siguiente del campamento, Scramble, te manda al norte, cuesta arriba, a un Mound of Dirt en Sierra Espolón, 39, 49.",
-    "Wet Job: en Loch Modan ve al centro de la gran presa del norte y déjate caer a la cornisa con la Carved Figurine, 49, 12. Horda: los guardias de allí son fuertes.",
+    "Wet Job: en Loch Modan ve al centro de la gran presa del norte y déjate caer a la cornisa con la Carved Figurine, 49, 12. Horda: los guardias de allí son fuertes. Antes, fija tu piedra de hogar en Thelsamar.",
     "Eagle's Fist: la Messenger Bag está en la Muralla de Thoradin, Arathi 22, 24. Al norte de la puerta, del lado de Trabalomas, sube desde un carro roto: el barril, el tablón de la derecha, el carro, la escalera y las rocas.",
     "Entrégala y abre la Hastily Rolled-Up Satchel de al lado: dentro está el Cozy Sleeping Bag. Cada minuto de sueño en él da +1% de PX, hasta +3%.",
 },
@@ -599,14 +604,15 @@ T.es = {
     "Tierras del Interior: el cofre está bajo la gran cascada de la costa, 81, 47. Sigue el río al este, salta desde las rocas de arriba y sal con la piedra de hogar.",
 },
 [3628] = {
-    "Kirith es un élite de nivel 55 en una cueva al este de Las Tierras Devastadas. No saquees al entrar, así la cueva sigue vacía más tiempo. Luego habla con su espíritu.",
+    "Kirith es un élite de nivel 55 en una cueva al este de Las Tierras Devastadas. No saquees al entrar, así la cueva sigue vacía más tiempo. Luego habla con su espíritu. La cueva está en 65, 32.",
     "Azshara: Loramus está en una isla en 60, 66 y Lord Arkkoroc en su templo en 77, 42. Hetaera pasa nadando por 56, 44 cada 15 minutos más o menos. La azsharita está en los acantilados del sur, hacia 51, 71.",
     "Galvan, en Tuercespina, 50, 20, forja el arma. No hace falta empuñarla: di al Fallen Hero que la perdiste y te da una Fel Salve que sirve igual.",
-    "En Las Tierras Devastadas, Allistarj está en 65, 33, Lady Sevine en 40, 30 y Grol en 43, 14. Lleva cinco jugadores para Razelikh.",
+    "En Las Tierras Devastadas, Allistarj está en 65, 33, Lady Sevine en 40, 30 y Grol en 43, 14. Lleva cinco jugadores para Razelikh. Estos tres resisten fuego, sombras y escarcha.",
 },
 [84146] = {
-    "Nami solo da la misión tras una cadena oculta. Empieza en la orilla sur de Tanaris, 59, 91: camina por la orilla desde 63, 64.",
-    "Guarda la poción de nado de la primera misión. Nada al sur hacia el faro y luego a la isla: detrás hay una plataforma petrolífera con Sebastian Jurgens. Sigue nadando con la fatiga y ten lista una poción de sanación.",
+    "Nami solo da la misión tras una cadena oculta. Empieza en la orilla sur de Tanaris, 59, 91: camina por la orilla desde 63, 64. Basta con hacer clic en el Beach Bot: no hace falta ninguna roca. Desde el nivel 55.",
+    "Desde 59, 95 ve recto al sur, pasando el faro, hasta la isla: Sebastian Jurgens está en la plataforma petrolífera de detrás, 59, 99.7. No en una tormenta de arena: no verás la isla.",
+    "Lo más rápido es un Trago de caminar sobre el agua, que funciona montado. La poción de nado te hace correr sin parar, bloquea las pociones de sanación y no se suma al equipo de velocidad de nado.",
     "Después vuela a Vista Eterna, donde está Nami. La bolsa está en lo alto de una colina, junto a una tienda, en Las Estepas Ardientes.",
 },
 }
@@ -626,12 +632,13 @@ T.fr = {
 [93176] = {
     "Amaryllis Webb, à l'ouest du marais des Chagrins, 25, 53, donne la quête et un Entomology Starter Kit dès le niveau 25.",
     "Attrapez-en un de chaque avec le kit : une Arbor Tarantula au camp de bûcherons au nord de Strangleronce, 44, 20, un Hay Weevil dans les fermes d'Arathi, 31, 28, et un Flesh Picker au cimetière des Kodos en Désolace, 52, 58.",
+    "Pour les trouver, activez les barres de nom des bestioles (Options, Barres de nom) ou tapez /target Arbor, /target Hay ou /target Flesh. Gardez une place libre dans les sacs pour chaque prise.",
     "Rapportez les trois spécimens à Amaryllis pour la mascotte Weevil K. Neevil.",
 },
 [97029] = {
     "Obtenez l'anneau Ancient Heirloom : les Skyborne font Coming of Age d'Ailee Farheart, les autres le ramassent au dernier étage du bâtiment de Zephras Isle, 41.7, 23.4.",
     "Prenez une Night Watchman's Torch sur le corps du garde au bois de la Pénombre (An Unfortunate End), allumez-la et utilisez-la aux Ruins of Ban'aethal, Zephras Isle 58, 24, pendant que le dragon y dort. L'Ancient Hilt apparaît.",
-    "Apportez la poignée à Ealaane Nimbuswalker à Valanaar, 66, 74, puis trouvez l'Ancient Skyborne Blade : elle est à un seul endroit à la fois, 49, 73, 50, 44, 66, 43 ou 60, 82.",
+    "Apportez la poignée à Ealaane Nimbuswalker à Valanaar, 66, 74, puis trouvez l'Ancient Skyborne Blade : elle est à un seul endroit à la fois, 49, 73, 50, 44, 66, 43 ou 60, 82. Ne détruisez jamais la poignée : on ne peut pas la récupérer.",
     "Rapportez la lame à Ealaane pour Eluvi'ana. La suite du secret Dawn Waker n'est pas encore résolue : gardez l'épée et l'anneau.",
 },
 [-221315] = {
@@ -747,11 +754,11 @@ T.fr = {
 [79192] = {
     "Horde : prenez la note au feu éteint des Tarides, 46, 73, et portez-la au même genre de feu dans la Marche de l'Ouest, 37, 50. Alliance : dans l'autre sens.",
     "La note suivante vous envoie dans les Serres-Rocheuses. Depuis la route, vers 51, 51, passez par l'ouverture dans les montagnes et suivez le sentier jusqu'au camp.",
-    "Le Pocket Litter qui termine la quête se trouve dans ce camp.",
+    "Le Pocket Litter qui termine la quête se trouve dans ce camp. Si la quête suivante n'apparaît pas, activez les quêtes de bas niveau sur la minicarte ou reconnectez-vous.",
 },
 [79976] = {
     "Faites d'abord Stepping Stones (voir cette récompense). La note suivante du camp, Scramble, vous envoie au nord, en haut de la colline, vers un Mound of Dirt dans les Serres-Rocheuses, 39, 49.",
-    "Wet Job : dans le Loch Modan, allez au milieu du grand barrage au nord et laissez-vous tomber sur la corniche de la Carved Figurine, 49, 12. Horde : les gardes y sont forts.",
+    "Wet Job : dans le Loch Modan, allez au milieu du grand barrage au nord et laissez-vous tomber sur la corniche de la Carved Figurine, 49, 12. Horde : les gardes y sont forts. Liez d'abord votre pierre de foyer à Thelsamar.",
     "Eagle's Fist : le Messenger Bag est sur le mur de Thoradin, Arathi 22, 24. Au nord de la porte, côté Hautebrande, montez depuis une charrette cassée : le tonneau, la planche à droite, la charrette, l'échelle, puis les rochers.",
     "Rendez-la et ouvrez la Hastily Rolled-Up Satchel à côté : le Cozy Sleeping Bag est dedans. Chaque minute de sommeil dedans donne +1% d'XP, jusqu'à +3%.",
 },
@@ -801,14 +808,15 @@ T.fr = {
     "Les Hinterlands : le coffre est sous la grande cascade de la côte, 81, 47. Suivez la rivière vers l'est, sautez des rochers du haut et repartez avec la pierre de foyer.",
 },
 [3628] = {
-    "Kirith est un élite de niveau 55 dans une grotte à l'est des Terres Foudroyées. Ne fouillez pas les corps en entrant, la grotte reste vide plus longtemps. Parlez ensuite à son esprit.",
+    "Kirith est un élite de niveau 55 dans une grotte à l'est des Terres Foudroyées. Ne fouillez pas les corps en entrant, la grotte reste vide plus longtemps. Parlez ensuite à son esprit. La grotte est en 65, 32.",
     "Azshara : Loramus est sur une île en 60, 66, Lord Arkkoroc dans son temple en 77, 42. Hetaera passe à la nage vers 56, 44 toutes les 15 minutes environ. L'azsharite est sur les falaises du sud, vers 51, 71.",
     "Galvan, à Strangleronce, 50, 20, forge l'arme. Inutile de la manier : dites au Fallen Hero que vous l'avez perdue et il donne une Fel Salve qui marche aussi bien.",
-    "Dans les Terres Foudroyées, Allistarj est en 65, 33, Lady Sevine en 40, 30 et Grol en 43, 14. Venez à cinq pour Razelikh.",
+    "Dans les Terres Foudroyées, Allistarj est en 65, 33, Lady Sevine en 40, 30 et Grol en 43, 14. Venez à cinq pour Razelikh. Ces trois-là résistent au feu, à l'ombre et au givre.",
 },
 [84146] = {
-    "Nami ne donne la quête qu'après une suite cachée. Elle commence sur la rive sud de Tanaris en 59, 91 : longez la rive depuis 63, 64.",
-    "Gardez la potion de nage de la première quête. Nagez au sud vers le phare, puis vers l'île : derrière se trouve une plateforme pétrolière avec Sebastian Jurgens. Continuez à nager malgré la fatigue, une potion de soins à portée de main.",
+    "Nami ne donne la quête qu'après une suite cachée. Elle commence sur la rive sud de Tanaris en 59, 91 : longez la rive depuis 63, 64. Cliquez simplement sur le Beach Bot : aucun rocher n'est nécessaire. À partir du niveau 55.",
+    "Depuis 59, 95, allez tout droit au sud, après le phare, jusqu'à l'île : Sebastian Jurgens est sur la plateforme pétrolière derrière, 59, 99.7. Pas pendant une tempête de sable : vous ne verriez pas l'île.",
+    "Le plus rapide est un Breuvage de marche sur l'eau, qui marche aussi en monture. La potion de nage vous fait courir sans arrêt, bloque les potions de soins et ne se cumule pas avec l'équipement de vitesse de nage.",
     "Volez ensuite à Long-Guet, où se trouve Nami. Le sac est en haut d'une colline, près d'une tente, dans les Steppes Ardentes.",
 },
 }
@@ -828,12 +836,13 @@ T.pl = {
 [93176] = {
     "Amaryllis Webb na zachodzie Swamp of Sorrows, 25, 53, daje zadanie i Entomology Starter Kit od poziomu 25.",
     "Złap zestawem po jednym: Arbor Tarantula przy obozie drwali na północy Stranglethorn, 44, 20, Hay Weevil na farmach Arathi, 31, 28, i Flesh Picker na Cmentarzysku Kodo w Desolace, 52, 58.",
+    "Aby je znaleźć, włącz paski nazw stworzonek (Opcje, Paski nazw) albo wpisz /target Arbor, /target Hay lub /target Flesh. Zostaw wolne miejsce w torbach na każdy połów.",
     "Zanieś trzy okazy do Amaryllis, a dostaniesz zwierzaka Weevil K. Neevil.",
 },
 [97029] = {
     "Zdobądź pierścień Ancient Heirloom: Skyborne robią Coming of Age od Ailee Farheart, reszta podnosi go na najwyższym piętrze budynku na Zephras Isle, 41.7, 23.4.",
     "Weź Night Watchman's Torch z ciała strażnika w Duskwood (An Unfortunate End), zapal ją i użyj w Ruins of Ban'aethal, Zephras Isle 58, 24, gdy smok tam śpi. Pojawi się Ancient Hilt.",
-    "Zanieś rękojeść do Ealaane Nimbuswalker w Valanaar, 66, 74, a potem znajdź Ancient Skyborne Blade: leży naraz tylko w jednym z miejsc 49, 73, 50, 44, 66, 43 lub 60, 82.",
+    "Zanieś rękojeść do Ealaane Nimbuswalker w Valanaar, 66, 74, a potem znajdź Ancient Skyborne Blade: leży naraz tylko w jednym z miejsc 49, 73, 50, 44, 66, 43 lub 60, 82. Nigdy nie niszcz rękojeści: nie da się jej odzyskać.",
     "Oddaj ostrze Ealaane, a dostaniesz Eluvi'ana. Reszta sekretu Dawn Waker nie jest jeszcze rozwiązana: zachowaj miecz i pierścień.",
 },
 [-221315] = {
@@ -949,11 +958,11 @@ T.pl = {
 [79192] = {
     "Horda: weź notatkę z wypalonego ogniska w Barrens, 46, 73, i zanieś ją do takiego samego ogniska w Westfall, 37, 50. Przymierze: odwrotnie.",
     "Następna notatka wysyła cię do Stonetalon. Z drogi koło 51, 51 wejdź w przejście w górach i idź ścieżką w górę do obozu.",
-    "Pocket Litter, który kończy zadanie, leży w tym obozie.",
+    "Pocket Litter, który kończy zadanie, leży w tym obozie. Jeśli następne zadanie się nie pojawia, włącz zadania niskopoziomowe na minimapie albo zaloguj się ponownie.",
 },
 [79976] = {
     "Najpierw zrób Stepping Stones (zobacz tę nagrodę). Następna notatka z obozu, Scramble, wysyła cię na północ, w górę wzgórza, do Mound of Dirt w Stonetalon, 39, 49.",
-    "Wet Job: w Loch Modan idź na środek dużej tamy na północy i zeskocz na półkę z Carved Figurine, 49, 12. Horda: tamtejsi strażnicy są silni.",
+    "Wet Job: w Loch Modan idź na środek dużej tamy na północy i zeskocz na półkę z Carved Figurine, 49, 12. Horda: tamtejsi strażnicy są silni. Najpierw ustaw kamień powrotu w Thelsamar.",
     "Eagle's Fist: Messenger Bag leży na Thoradin's Wall, Arathi 22, 24. Na północ od bramy, po stronie Hillsbrad, wskocz z rozbitego wozu: beczka, deska po prawej, wóz, drabina, potem skały.",
     "Oddaj zadanie i otwórz Hastily Rolled-Up Satchel obok: w środku jest Cozy Sleeping Bag. Każda minuta snu w nim daje +1% PD, do +3%.",
 },
@@ -1003,14 +1012,15 @@ T.pl = {
     "Hinterlands: skrzynia jest pod wielkim wodospadem na wybrzeżu, 81, 47. Idź rzeką na wschód, zeskocz ze skał na górze i wróć kamieniem powrotu.",
 },
 [3628] = {
-    "Kirith to elita 55. poziomu w jaskini na wschodzie Blasted Lands. Po drodze nie zbieraj łupów, wtedy jaskinia dłużej jest pusta. Potem porozmawiaj z jego duchem.",
+    "Kirith to elita 55. poziomu w jaskini na wschodzie Blasted Lands. Po drodze nie zbieraj łupów, wtedy jaskinia dłużej jest pusta. Potem porozmawiaj z jego duchem. Jaskinia jest na 65, 32.",
     "Azshara: Loramus jest na wyspie na 60, 66, Lord Arkkoroc w swojej świątyni na 77, 42. Hetaera przepływa koło 56, 44 mniej więcej co 15 minut. Azsharyt jest na południowych klifach koło 51, 71.",
     "Galvan w Stranglethorn, 50, 20, wykuwa broń. Nie musisz jej nosić: powiedz Fallen Hero, że ją zgubiłeś, a da Fel Salve, która działa tak samo.",
-    "W Blasted Lands Allistarj jest na 65, 33, Lady Sevine na 40, 30, a Grol na 43, 14. Na Razelikha weź pięciu graczy.",
+    "W Blasted Lands Allistarj jest na 65, 33, Lady Sevine na 40, 30, a Grol na 43, 14. Na Razelikha weź pięciu graczy. Ci trzej są odporni na ogień, cień i mróz.",
 },
 [84146] = {
-    "Nami daje zadanie dopiero po ukrytym łańcuchu. Zaczyna się na południowym brzegu Tanaris na 59, 91: idź brzegiem od 63, 64.",
-    "Zachowaj miksturę pływania z pierwszego zadania. Płyń na południe do latarni, potem do wyspy: za nią jest platforma wiertnicza z Sebastianem Jurgensem. Płyń dalej mimo zmęczenia, z miksturą leczenia pod ręką.",
+    "Nami daje zadanie dopiero po ukrytym łańcuchu. Zaczyna się na południowym brzegu Tanaris na 59, 91: idź brzegiem od 63, 64. Wystarczy kliknąć Beach Bota: żaden kamień nie jest potrzebny. Od 55. poziomu.",
+    "Od 59, 95 idź prosto na południe, obok latarni, do wyspy: Sebastian Jurgens stoi na platformie wiertniczej za nią, 59, 99.7. Nie w czasie burzy piaskowej: nie zobaczysz wyspy.",
+    "Najszybciej z Draught of Water Walking, który działa też na wierzchowcu. Mikstura pływania każe biec bez przerwy, blokuje mikstury leczenia i nie sumuje się z ekwipunkiem na szybkość pływania.",
     "Potem leć do Everlook, tam jest Nami. Torba leży na wzgórzu obok namiotu w Burning Steppes.",
 },
 }
@@ -1030,12 +1040,13 @@ T.pt = {
 [93176] = {
     "Amaryllis Webb, no oeste do Pântano das Mágoas, 25, 53, dá a missão e um Entomology Starter Kit a partir do nível 25.",
     "Capture um de cada com o kit: uma Arbor Tarantula no acampamento madeireiro do norte de Selva do Espinhaço, 44, 20, um Hay Weevil nas fazendas de Arathi, 31, 28, e um Flesh Picker no Cemitério dos Kodos em Desolação, 52, 58.",
+    "Para achá-los, ative as placas de nome de bichos (Opções, Placas de nome) ou digite /target Arbor, /target Hay ou /target Flesh. Deixe um espaço livre nas bolsas para cada captura.",
     "Leve os três espécimes de volta a Amaryllis para ganhar o mascote Weevil K. Neevil.",
 },
 [97029] = {
     "Pegue o anel Ancient Heirloom: os Skyborne fazem Coming of Age de Ailee Farheart; os outros o pegam no último andar do prédio em Zephras Isle, 41.7, 23.4.",
     "Pegue uma Night Watchman's Torch do corpo do guarda em Floresta do Crepúsculo (An Unfortunate End), acenda e use nas Ruins of Ban'aethal, Zephras Isle 58, 24, enquanto o dragão de lá dorme. O Ancient Hilt aparece.",
-    "Leve o punho a Ealaane Nimbuswalker em Valanaar, 66, 74, e depois encontre a Ancient Skyborne Blade: ela fica em um lugar por vez, 49, 73, 50, 44, 66, 43 ou 60, 82.",
+    "Leve o punho a Ealaane Nimbuswalker em Valanaar, 66, 74, e depois encontre a Ancient Skyborne Blade: ela fica em um lugar por vez, 49, 73, 50, 44, 66, 43 ou 60, 82. Nunca destrua o punho: não dá para pegá-lo de novo.",
     "Devolva a lâmina a Ealaane para ganhar Eluvi'ana. O resto do segredo Dawn Waker ainda não foi resolvido: guarde a espada e o anel.",
 },
 [-221315] = {
@@ -1151,11 +1162,11 @@ T.pt = {
 [79192] = {
     "Horda: pegue o bilhete na fogueira apagada dos Sertões, 46, 73, e leve-o a uma fogueira igual em Cerro Oeste, 37, 50. Aliança: o contrário.",
     "O bilhete seguinte manda você à Serra das Torres de Pedra. Da estrada, perto de 51, 51, entre pela abertura nas montanhas e siga a trilha até o acampamento.",
-    "O Pocket Litter que termina a missão fica nesse acampamento.",
+    "O Pocket Litter que termina a missão fica nesse acampamento. Se a missão seguinte não aparecer, ative as missões de nível baixo no minimapa ou reconecte.",
 },
 [79976] = {
     "Faça primeiro Stepping Stones (veja essa recompensa). O bilhete seguinte do acampamento, Scramble, manda você ao norte, morro acima, até um Mound of Dirt na Serra das Torres de Pedra, 39, 49.",
-    "Wet Job: em Loch Modan vá ao meio da grande represa do norte e desça até a saliência com a Carved Figurine, 49, 12. Horda: os guardas de lá são fortes.",
+    "Wet Job: em Loch Modan vá ao meio da grande represa do norte e desça até a saliência com a Carved Figurine, 49, 12. Horda: os guardas de lá são fortes. Antes, vincule sua pedra de regresso em Thelsamar.",
     "Eagle's Fist: a Messenger Bag fica na Muralha de Thoradin, Arathi 22, 24. Ao norte do portão, do lado de Eira dos Montes, suba por uma carroça quebrada: o barril, a tábua à direita, a carroça, a escada e as rochas.",
     "Entregue e abra a Hastily Rolled-Up Satchel ao lado: dentro está o Cozy Sleeping Bag. Cada minuto de sono nele dá +1% de XP, até +3%.",
 },
@@ -1205,14 +1216,15 @@ T.pt = {
     "Terras Agrestes: a arca fica sob a grande cachoeira da costa, 81, 47. Siga o rio para leste, pule das pedras do alto e saia com a pedra de regresso.",
 },
 [3628] = {
-    "Kirith é um elite de nível 55 em uma caverna no leste da Barreira do Inferno. Não saqueie na entrada, assim a caverna fica vazia por mais tempo. Depois fale com o espírito dele.",
+    "Kirith é um elite de nível 55 em uma caverna no leste da Barreira do Inferno. Não saqueie na entrada, assim a caverna fica vazia por mais tempo. Depois fale com o espírito dele. A caverna fica em 65, 32.",
     "Azshara: Loramus fica em uma ilha em 60, 66 e Lord Arkkoroc em seu templo em 77, 42. Hetaera passa nadando por 56, 44 a cada 15 minutos mais ou menos. A azsharita fica nos penhascos do sul, perto de 51, 71.",
     "Galvan, na Selva do Espinhaço, 50, 20, forja a arma. Não é preciso empunhá-la: diga ao Fallen Hero que a perdeu e ele dá uma Fel Salve que funciona igual.",
-    "Na Barreira do Inferno, Allistarj fica em 65, 33, Lady Sevine em 40, 30 e Grol em 43, 14. Leve cinco jogadores para Razelikh.",
+    "Na Barreira do Inferno, Allistarj fica em 65, 33, Lady Sevine em 40, 30 e Grol em 43, 14. Leve cinco jogadores para Razelikh. Esses três resistem a fogo, sombra e gelo.",
 },
 [84146] = {
-    "Nami só dá a missão depois de uma cadeia oculta. Ela começa na margem sul de Tanaris, 59, 91: ande pela margem a partir de 63, 64.",
-    "Guarde a poção de natação da primeira missão. Nade para o sul até o farol e depois até a ilha: atrás dela há uma plataforma de petróleo com Sebastian Jurgens. Continue nadando mesmo com fadiga, com uma poção de cura à mão.",
+    "Nami só dá a missão depois de uma cadeia oculta. Ela começa na margem sul de Tanaris, 59, 91: ande pela margem a partir de 63, 64. Basta clicar no Beach Bot: não é preciso nenhuma pedra. A partir do nível 55.",
+    "De 59, 95 siga direto para o sul, passando o farol, até a ilha: Sebastian Jurgens está na plataforma de petróleo atrás dela, 59, 99.7. Não durante uma tempestade de areia: você não verá a ilha.",
+    "O mais rápido é um Trago de Caminhar sobre as Águas, que funciona montado. A poção de natação faz você correr sem parar, bloqueia poções de cura e não se soma a equipamento de velocidade de nado.",
     "Depois voe para Visteterna, onde está Nami. A bolsa fica no alto de uma colina, ao lado de uma tenda, nas Estepes Ardentes.",
 },
 }
@@ -1232,12 +1244,13 @@ T.ru = {
 [93176] = {
     "Amaryllis Webb на западе Болота Печали, 25, 53, с 25 уровня даёт задание и Entomology Starter Kit.",
     "Поймайте набором по одному: Arbor Tarantula у лагеря лесорубов на севере Тернистой долины, 44, 20, Hay Weevil на фермах Арати, 31, 28, и Flesh Picker на Кладбище кодо в Пустошах, 52, 58.",
+    "Чтобы их найти, включите индикаторы зверьков (Настройки, Индикаторы) или наберите /target Arbor, /target Hay или /target Flesh. Держите свободное место в сумках на каждый улов.",
     "Принесите три образца Amaryllis: за них дают питомца Weevil K. Neevil.",
 },
 [97029] = {
     "Добудьте кольцо Ancient Heirloom: Skyborne получают его за Coming of Age у Ailee Farheart, остальные подбирают на верхнем этаже здания на Zephras Isle, 41.7, 23.4.",
     "Возьмите Night Watchman's Torch с тела стражника в Сумеречном лесу (An Unfortunate End), зажгите и примените в Ruins of Ban'aethal, Zephras Isle 58, 24, пока дракон там спит. Появится Ancient Hilt.",
-    "Отнесите рукоять Ealaane Nimbuswalker в Valanaar, 66, 74, и найдите Ancient Skyborne Blade: он лежит в одном месте за раз, 49, 73, 50, 44, 66, 43 или 60, 82.",
+    "Отнесите рукоять Ealaane Nimbuswalker в Valanaar, 66, 74, и найдите Ancient Skyborne Blade: он лежит в одном месте за раз, 49, 73, 50, 44, 66, 43 или 60, 82. Не уничтожайте рукоять: вернуть её нельзя.",
     "Принесите клинок Ealaane: награда Eluvi'ana. Остальная часть секрета Dawn Waker ещё не разгадана: не выбрасывайте меч и кольцо.",
 },
 [-221315] = {
@@ -1353,11 +1366,11 @@ T.ru = {
 [79192] = {
     "Орда: возьмите записку у потухшего костра в Степях, 46, 73, и отнесите к такому же костру в Западном Крае, 37, 50. Альянс: наоборот.",
     "Следующая записка ведёт в Когтистые горы. С дороги примерно на 51, 51 сверните в проход в горы и поднимайтесь по тропе до лагеря.",
-    "Pocket Litter, которым завершается задание, лежит в этом лагере.",
+    "Pocket Litter, которым завершается задание, лежит в этом лагере. Если следующее задание не появилось, включите задания низкого уровня на миникарте или перезайдите.",
 },
 [79976] = {
     "Сначала пройдите Stepping Stones (см. эту награду). Следующая записка в лагере, Scramble, ведёт на север вверх по холму к Mound of Dirt в Когтистых горах, 39, 49.",
-    "Wet Job: в Лок Модане идите на середину большой плотины на севере и спрыгните на уступ с Carved Figurine, 49, 12. Орде: стража там сильная.",
+    "Wet Job: в Лок Модане идите на середину большой плотины на севере и спрыгните на уступ с Carved Figurine, 49, 12. Орде: стража там сильная. Сначала привяжите камень возвращения в Тельсамаре.",
     "Eagle's Fist: Messenger Bag на Стене Торадина, Арати 22, 24. К северу от ворот, со стороны Хилсбрада, лезьте со сломанной телеги: бочка, доска справа, телега, лестница, потом камни.",
     "Сдайте задание и откройте Hastily Rolled-Up Satchel рядом: в нём Cozy Sleeping Bag. Каждая минута сна в нём даёт +1% опыта, до +3%.",
 },
@@ -1407,14 +1420,15 @@ T.ru = {
     "Внутренние земли: сундук под большим водопадом на побережье, 81, 47. Идите по реке на восток, спрыгните со скал наверху и уходите камнем возвращения.",
 },
 [3628] = {
-    "Kirith, элитный 55-го уровня, сидит в пещере на востоке Выжженных земель. По пути не обыскивайте трупы, тогда пещера дольше пуста. Затем поговорите с его духом.",
+    "Kirith, элитный 55-го уровня, сидит в пещере на востоке Выжженных земель. По пути не обыскивайте трупы, тогда пещера дольше пуста. Затем поговорите с его духом. Пещера на 65, 32.",
     "Азшара: Loramus на острове, 60, 66, Lord Arkkoroc в своём храме, 77, 42. Hetaera проплывает у 56, 44 примерно раз в 15 минут. Азшарит на южных скалах около 51, 71.",
     "Galvan в Тернистой долине, 50, 20, куёт оружие. Носить его не обязательно: скажите Fallen Hero, что потеряли, и он даст Fel Salve, она работает так же.",
-    "В Выжженных землях Allistarj на 65, 33, Lady Sevine на 40, 30, Grol на 43, 14. На Razelikh зовите пятерых.",
+    "В Выжженных землях Allistarj на 65, 33, Lady Sevine на 40, 30, Grol на 43, 14. На Razelikh зовите пятерых. Эти трое неуязвимы к огню, тьме и льду.",
 },
 [84146] = {
-    "Nami даёт задание только после скрытой цепочки. Она начинается на южном берегу Танариса, 59, 91: идите вдоль берега от 63, 64.",
-    "Сохраните зелье плавания из первого задания. Плывите на юг к маяку, затем к острову: за ним нефтяная вышка с Sebastian Jurgens. Плывите сквозь усталость, держите зелье здоровья наготове.",
+    "Nami даёт задание только после скрытой цепочки. Она начинается на южном берегу Танариса, 59, 91: идите вдоль берега от 63, 64. Просто кликните по Beach Bot: камень искать не нужно. С 55 уровня.",
+    "От 59, 95 идите прямо на юг мимо маяка к острову: Sebastian Jurgens на нефтяной вышке за ним, 59, 99.7. Не в песчаную бурю: острова не видно.",
+    "Быстрее всего с Настойкой хождения по воде, она работает и верхом. Зелье плавания заставляет бежать без остановки, блокирует зелья здоровья и не складывается с вещами на скорость плавания.",
     "Потом летите в Круговзор, там Nami. Сумка лежит на холме у палатки в Пылающих степях.",
 },
 }
@@ -1434,12 +1448,13 @@ T.zh = {
 [93176] = {
     "悲伤沼泽西部的 Amaryllis Webb，25, 53，25 级起给任务和一个 Entomology Starter Kit。",
     "用工具包各抓一只：荆棘谷北部伐木营地的 Arbor Tarantula，44, 20；阿拉希农场的 Hay Weevil，31, 28；凄凉之地科多兽坟场的 Flesh Picker，52, 58。",
+    "要找到它们，在设置的姓名板里打开小动物的姓名板，或者输入 /target Arbor、/target Hay、/target Flesh。每抓一只都要留一个空背包格。",
     "把三个标本带回给 Amaryllis，奖励宠物 Weevil K. Neevil。",
 },
 [97029] = {
     "拿到戒指 Ancient Heirloom：Skyborne 做 Ailee Farheart 的 Coming of Age，其他人到 Zephras Isle 41.7, 23.4 那座建筑的顶层拾取。",
     "从暮色森林卫兵的尸体上拿 Night Watchman's Torch（An Unfortunate End），点燃后趁那里的龙睡着时在 Ruins of Ban'aethal（Zephras Isle 58, 24）使用。Ancient Hilt 会出现。",
-    "把剑柄交给 Valanaar 的 Ealaane Nimbuswalker，66, 74，然后寻找 Ancient Skyborne Blade：每次只在一处出现，49, 73、50, 44、66, 43 或 60, 82。",
+    "把剑柄交给 Valanaar 的 Ealaane Nimbuswalker，66, 74，然后寻找 Ancient Skyborne Blade：每次只在一处出现，49, 73、50, 44、66, 43 或 60, 82。 千万别摧毁剑柄：丢了就拿不回来。",
     "把剑刃交回 Ealaane，得到 Eluvi'ana。Dawn Waker 秘密的其余部分还没人解开：留着这把剑和戒指。",
 },
 [-221315] = {
@@ -1555,11 +1570,11 @@ T.zh = {
 [79192] = {
     "部落：在贫瘠之地 46, 73 熄灭的营火处拿纸条，送到西部荒野 37, 50 同样的营火处。联盟：顺序相反。",
     "下一张纸条指向石爪山脉。从大约 51, 51 的路边穿过山口进山，沿小路上到营地。",
-    "结束任务的 Pocket Litter 就在那个营地里。",
+    "结束任务的 Pocket Litter 就在那个营地里。 如果下一个任务没出现，在小地图上打开低等级任务追踪，或者重新登录。",
 },
 [79976] = {
     "先完成 Stepping Stones（见那个奖励）。营地里的下一张纸条 Scramble 让你往北上山，到石爪山脉 39, 49 的 Mound of Dirt。",
-    "Wet Job：在洛克莫丹走到北边大坝的中间，跳到放着 Carved Figurine 的岩架上，49, 12。部落：那里的卫兵很强。",
+    "Wet Job：在洛克莫丹走到北边大坝的中间，跳到放着 Carved Figurine 的岩架上，49, 12。部落：那里的卫兵很强。 先把炉石绑在塞尔萨玛。",
     "Eagle's Fist：Messenger Bag 在索拉丁之墙上，阿拉希 22, 24。大门北边、希尔斯布莱德一侧，从破马车往上跳：木桶、右边的木板、马车、梯子，再爬石头。",
     "交任务后打开旁边的 Hastily Rolled-Up Satchel，里面就是 Cozy Sleeping Bag。在里面每睡一分钟经验值 +1%，最多 +3%。",
 },
@@ -1609,14 +1624,15 @@ T.zh = {
     "辛特兰：宝箱在海岸大瀑布下面，81, 47。沿河向东，从顶上的岩石跳下去，用炉石离开。",
 },
 [3628] = {
-    "Kirith 是 55 级精英，在诅咒之地东部的山洞里。进去时不要拾取尸体，这样洞里空得更久。之后与他的灵魂交谈。",
+    "Kirith 是 55 级精英，在诅咒之地东部的山洞里。进去时不要拾取尸体，这样洞里空得更久。之后与他的灵魂交谈。 山洞在 65, 32。",
     "艾萨拉：Loramus 在 60, 66 的岛上，Lord Arkkoroc 在 77, 42 的神殿里。Hetaera 大约每 15 分钟游过 56, 44。艾萨拉水晶在南边的悬崖上，51, 71 附近。",
     "荆棘谷 50, 20 的 Galvan 打造武器。不必装备它：告诉 Fallen Hero 你弄丢了，他会给一份效果相同的 Fel Salve。",
-    "在诅咒之地，Allistarj 在 65, 33，Lady Sevine 在 40, 30，Grol 在 43, 14。打 Razelikh 要带五个人。",
+    "在诅咒之地，Allistarj 在 65, 33，Lady Sevine 在 40, 30，Grol 在 43, 14。打 Razelikh 要带五个人。 这三个对火焰、暗影和冰霜免疫。",
 },
 [84146] = {
-    "Nami 要在一条隐藏任务线之后才给这个任务。起点在塔纳利斯南岸 59, 91：从 63, 64 沿岸走过去。",
-    "留着第一个任务给的游泳药水。向南游向灯塔，再游到小岛：岛后面的石油平台上有 Sebastian Jurgens。顶着疲劳继续游，备好治疗药水。",
+    "Nami 要在一条隐藏任务线之后才给这个任务。起点在塔纳利斯南岸 59, 91：从 63, 64 沿岸走过去。 直接点击 Beach Bot 即可，不需要找石头。55 级起。",
+    "从 59, 95 一直向南，经过灯塔到小岛：Sebastian Jurgens 在岛后面的石油平台上，59, 99.7。别在沙尘暴里去：看不到小岛。",
+    "最快的是水上行走药剂，骑着坐骑也能用。游泳药水会让你一直往前跑，会占用治疗药水的冷却，也不能和游泳速度装备叠加。",
     "然后飞到永望镇找 Nami。包在燃烧平原一座小山上的帐篷旁。",
 },
 }

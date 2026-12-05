@@ -3533,6 +3533,149 @@ test("the run tracker: circles, the wing by a boss seen, My BiS List's count, sw
     GetInstanceInfo = nil
 end)
 
+test("the run tracker: the arrows pick a wing by hand, a newer sign takes it back, nothing is saved", function()
+    local W = Fake({ level = 60, areas = AREAS, instance = "party" })
+    GetInstanceInfo = function() return "Dire Maul", "party", 1, "", 5, 0, false, 429 end
+    local realTime, now = time, os.time()
+    time = function() return now end
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    local v = ns.RunTrackerView()
+    eq(v.how, "guess")
+    eq(#v.wings, 3, "Dire Maul has three wings")
+    local order = { v.wings[1], v.wings[2], v.wings[3] }
+    local at
+    for i, k in ipairs(order) do if k == v.key then at = i end end
+    -- the arrow to the right: the next wing of the list, by hand
+    eq(ns.StepWing(1), order[at % 3 + 1])
+    v = ns.RunTrackerView()
+    eq(v.key, order[at % 3 + 1], "the tracker shows the wing picked")
+    eq(v.how, "manual", "and says it is the player's pick")
+    assert(not v.guess, "no guess")
+    eq(ns.RunTrackerView().wings[1], order[1], "the list keeps its order whatever wing shows")
+    eq(ns.StepWing(-1), order[at], "the arrow to the left goes back")
+    eq(ns.StepWing(-1), order[(at - 2) % 3 + 1], "and round the list")
+    local picked = ns.RunTrackerView().key
+    eq(ns.db.wing and ns.db.wing["Dire Maul"], nil, "the pick is no saved wing")
+    for k, x in pairs(ns.db) do assert(x ~= picked or k == "tracker", "nothing saved names the pick: " .. tostring(k)) end
+    -- the panel: an arrow on each side of the name, and the line under it
+    ns.RefreshRun(true)
+    local frame = ns.RunFrame()
+    assert(frame.prev:IsShown() and frame.next:IsShown(), "the arrows show in a dungeon of wings")
+    assert(frame.guess:IsShown(), "the line says how the wing is known")
+    eq(frame.guess.text:GetText(), ns.L.RUN_MANUAL)
+    frame.next:GetScript("OnClick")(frame.next)
+    eq(ns.RunTrackerView().key, order[at], "a click on the arrow steps")
+    -- in a fight the circles' secure buttons cannot follow: the click waits for its end
+    W.combat = true
+    frame.next:GetScript("OnClick")(frame.next)
+    eq(ns.RunTrackerView().key, order[at], "nothing in a fight")
+    eq(#W.blocked, 0, "and nothing the game would refuse")
+    W.combat = false
+    W.Fire("PLAYER_REGEN_ENABLED")
+    eq(ns.RunTrackerView().key, order[at % 3 + 1], "after the fight it steps")
+    -- a sign in the same second as the pick is not newer; a later one takes the wing back
+    local other = order[(at + 1) % 3 + 1]
+    local boss = ns.Data.boss[other][1]
+    UnitName = function(u) if u == "target" then return "Boss" end if u == "player" then return "Tester" end end
+    now = now + 5
+    W.guids = { target = "Creature-0-4170-429-55-" .. boss[1] .. "-00001111" }
+    W.Fire("PLAYER_TARGET_CHANGED")
+    v = ns.RunTrackerView()
+    eq(v.key, other, "a boss of another wing seen after the pick: its wing")
+    eq(v.how, "seen")
+    eq(ns.manualWing, nil, "the pick is gone")
+    -- a pick against that sign holds while nothing new comes
+    now = now + 5
+    ns.StepWing(1)
+    local mine = ns.RunTrackerView().key
+    assert(mine ~= other)
+    now = now + 60
+    eq(ns.RunTrackerView().key, mine, "an old sign never takes the pick back")
+    -- a kill after the pick does
+    now = now + 5
+    ns.NoteRunKill(boss[1])
+    v = ns.RunTrackerView()
+    eq(v.key, other, "a kill after the pick: its wing")
+    eq(v.how, "kill")
+    -- leaving through a loading screen forgets a pick
+    now = now + 5
+    ns.StepWing(1)
+    assert(ns.manualWing)
+    W.instance = "none"
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    eq(ns.manualWing, nil, "outside: no pick")
+    -- a dungeon without wings has no arrows and no line
+    W.instance = "party"
+    GetInstanceInfo = function() return "Scholomance", "party", 1, "", 5, 0, false, 289 end
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    v = ns.RunTrackerView()
+    eq(v.wings, nil)
+    eq(ns.StepWing(1), nil, "nothing to step through")
+    ns.RefreshRun(true)
+    assert(not frame.prev:IsShown() and not frame.next:IsShown() and not frame.guess:IsShown())
+    time, GetInstanceInfo = realTime, nil
+end)
+
+test("the map's wing picker shows another wing's map, in the journal and on M; the tracker stays", function()
+    local W = Fake({ level = 60, areas = AREAS, instance = "party" })
+    GetInstanceInfo = function() return "Stratholme", "party", 1, "", 5, 0, false, 329 end
+    local ns = Load()
+    ns.db.runTracker = false
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    local living = ns.Data.boss.STRATL[1]
+    ns.NoteRunKill(living[1])
+    eq(ns.CurrentDungeon().key, "STRATL")
+    eq(ns.MapWings("SCHOLO"), nil, "a dungeon without wings has no picker")
+    local list, here = ns.MapWings("STRATL")
+    eq(#list, 2)
+    eq(here, "STRATL")
+    assert(list[1].on and list[1].here and not list[2].on, "the wing shown and the tracker's wing")
+    eq(list[2].name, ns.L.WING_UNDEAD)
+    -- the journal's Map tab
+    ns.home, ns.selected = false, "STRATL"
+    ns.Toggle(); ns.ShowTab(5); ns.Refresh()
+    local page = ns.MapPage()
+    assert(page.wings:IsShown(), "the picker shows")
+    assert(not page.wingBack:IsShown(), "on the player's wing there is no way back to show")
+    local wing = ns.db.wing and ns.db.wing.Stratholme
+    page.wings.parts[2]:GetScript("OnClick")(page.wings.parts[2])
+    eq(page.drawn.key, "STRATU", "the other wing's map")
+    eq(ns.selected, "STRATU", "the journal is on that wing")
+    eq(ns.CurrentDungeon().key, "STRATL", "the tracker's wing stays")
+    eq(ns.db.wing and ns.db.wing.Stratholme, wing, "and it is no pick of the wing to guess")
+    assert(page.wingBack:IsShown() and page.otherWing == true, "the way back shows, and no arrow is drawn there")
+    assert(page.wingBack.text:GetText():find(ns.L.WING_LIVING, 1, true), "it names the player's wing")
+    page.wingBack:GetScript("OnClick")(page.wingBack)
+    eq(page.drawn.key, "STRATL", "back on the player's wing")
+    ns.Toggle()
+    -- on the world map: only our layer changes, and the next open forgets it
+    local mapID = 317
+    WorldMapFrame = W.stub()
+    rawset(WorldMapFrame, "GetMapID", function() return mapID end)
+    rawset(WorldMapFrame, "ScrollContainer", W.stub())
+    ns.Set("worldMap", true)
+    ns.HookWorldMap()
+    local poll = W.frames[#W.frames]
+    local function open() poll:GetScript("OnShow")(poll); poll:GetScript("OnUpdate")(poll, 1) end
+    open()
+    eq(ns.WorldMapShown(), "STRATL", "M shows the player's wing")
+    ns.selected = "STRATL"
+    ns.MapPickWing("STRATU")
+    eq(ns.WorldMapShown(), "STRATU", "the picker shows the other wing in the world map")
+    eq(page.drawn.key, "STRATU")
+    eq(ns.selected, "STRATL", "the journal behind it is untouched")
+    eq(ns.CurrentDungeon().key, "STRATL", "and so is the tracker")
+    poll:GetScript("OnUpdate")(poll, 1)
+    eq(ns.WorldMapShown(), "STRATU", "it stays while the world map shows")
+    poll:GetScript("OnHide")(poll)
+    open()
+    eq(ns.WorldMapShown(), "STRATL", "the next M is the player's wing again")
+    poll:GetScript("OnHide")(poll)
+    eq(ns.MapPickWing("SCHOLO"), false, "only a wing can be picked")
+    WorldMapFrame, GetInstanceInfo = nil, nil
+end)
+
 test("the run tracker: Stratholme's wing by the gate's room, a wing's mob and a kill; it never goes inside", function()
     local W = Fake({ level = 60, areas = AREAS, instance = "party" })
     -- the game's name of the instance may be anything: its id tells it

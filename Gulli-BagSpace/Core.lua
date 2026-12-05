@@ -453,7 +453,7 @@ f:SetScript("OnEvent", function(self, event, a1, ...)
         if a1 ~= ADDON then return end
         if type(GulliBagSpaceDB) ~= "table" then GulliBagSpaceDB = {} end
         ns.db = GulliBagSpaceDB
-        ns.Skin.Fill(ns.db, ns.DEFAULTS)
+        ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
         if type(ns.db.keep) ~= "table" then ns.db.keep = {} end
         if type(ns.db.junk) ~= "table" then ns.db.junk = {} end
         if type(ns.db.bankNever) ~= "table" then ns.db.bankNever = {} end

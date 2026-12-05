@@ -1406,6 +1406,14 @@ S.dungeonprep = {
         ns.home = false; ns.selected = key; ns.Toggle(); ns.ShowTab(5)
         ns.mapFloor = tonumber(os.getenv("MAPFLOOR") or "1"); ns.Refresh()
     end },
+    -- The wing picker of the map: inside Stratholme's living side, the undead side looked at.
+    mapwing = { spec = { level = 60, raceID = 1, className = "WARRIOR", instance = "party" }, open = function(ns)
+        GetInstanceInfo = function() return "Stratholme", "party", 1, "", 5, 0, false, 329 end
+        ns.db.runTracker = false
+        ns.RunEnter()
+        ns.NoteRunKill(ns.Data.boss.STRATL[1][1])
+        ns.home = false; ns.selected = os.getenv("MAPKEY") or "STRATU"; ns.Toggle(); ns.ShowTab(5); ns.Refresh()
+    end },
     map2 = { spec = dpSpec, open = function(ns)
         ns.NoteRunKill(644); ns.NoteRunKill(1763)
         ns.home = false; ns.selected = "DM"; ns.Toggle(); ns.ShowTab(5); ns.mapFloor = 2; ns.Refresh()
@@ -1484,8 +1492,11 @@ S.dungeonprep = {
                 end,
                 open = function(ns)
                     local key = os.getenv("MAPKEY") or "STRATL"
-                    local name = ({ STRATL = "Stratholme", STRATU = "Stratholme", BRD = "Blackrock Depths" })[key] or key
-                    GetInstanceInfo = function() return name, "party", 1, "", 5, 0, false, 329 end
+                    local name = ({ STRATL = "Stratholme", STRATU = "Stratholme", BRD = "Blackrock Depths",
+                        DMN = "Dire Maul", DME = "Dire Maul", DMW = "Dire Maul", LBRS = "Blackrock Spire",
+                        UBRS = "Blackrock Spire" })[key] or key
+                    local id = ({ ["Dire Maul"] = 429, ["Blackrock Spire"] = 229 })[name] or 329
+                    GetInstanceInfo = function() return name, "party", 1, "", 5, 0, false, id end
                     UnitXPMax = function() return 150000 end
                     local rows = ns.Data.boss[key]
                     GulliMyBisList = { api = 1, Wants = function()
@@ -1502,6 +1513,8 @@ S.dungeonprep = {
                         ns.NoteRunKill(rows[1][1]); ns.NoteRunKill(rows[2][1])
                     end
                     ns.db.runStat.money, ns.db.runStat.xp, ns.db.runStat.at = 184250, 41800, time() - 24 * 60
+                    -- RUNSTEP=1: a wing picked by the arrows (the line under the name says so)
+                    for _ = 1, tonumber(os.getenv("RUNSTEP") or "0") do ns.StepWing(1) end
                     ns.RefreshRun(true)
                 end },
     -- The tracker of Lead me on its own, on a dark stand-in screen.
