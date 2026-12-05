@@ -509,6 +509,17 @@ function ns.RunLevels()
     return level < top
 end
 
+-- The main boss's own name in an entry "A and B" whose other boss is `other`, whichever side it
+-- stands on ("Jarien and Sothos" is named by Sothos, Jarien is the partner).
+function ns.MainName(entry, other)
+    if type(entry) ~= "string" or type(other) ~= "string" then return entry end
+    local tail = " and " .. other
+    if entry:sub(-#tail) == tail then return entry:sub(1, -#tail - 1) end
+    local head = other .. " and "
+    if entry:sub(1, #head) == head then return entry:sub(#head + 1) end
+    return entry:match("^(.-) and ") or entry
+end
+
 -- A boss or a rare of the journal in `unit` (target, mouseover, a nameplate): its name in the
 -- client's language is kept for the target macro, and in an instance of several wings it tells
 -- the wing until a kill does. Returns true when the wing changed.
@@ -631,7 +642,7 @@ function ns.RunCircles(key)
             c.npcs[#c.npcs + 1] = b[1]
             -- two bosses shown as one entry ("A and B"): each by its own name
             local also = (data().also or {})[b[1]]
-            c.names[#c.names + 1] = ns.BossTargetName(b[1], also and b[2]:match("^(.-) and ") or b[2])
+            c.names[#c.names + 1] = ns.BossTargetName(b[1], also and ns.MainName(b[2], also[1][3]) or b[2])
             for _, a in ipairs(also or {}) do c.names[#c.names + 1] = ns.BossTargetName(a[1], a[3]) end
             if died(b[1]) then c.killed = c.killed + 1 end
             local seen = {}

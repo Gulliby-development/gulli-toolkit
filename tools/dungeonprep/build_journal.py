@@ -146,6 +146,13 @@ MERGE = {
            # value names the entry and keeps the main boss's level)
            (8443, 8440, "Avatar of Hakkar"), (8443, 5708, "Avatar of Hakkar")],
 }
+# A boss fought with a partner that has no page of its own in the snapshot (owner's report of
+# 2026-12-04: Jarien died last, so her corpse held the loot, and the entry, named by Sothos only,
+# never counted the kill): dungeon -> [(main npc, the partner, its level, its name)]. D.also
+# keeps the partner like a MERGE's other npc, so its kill, its loot and its Real count.
+PARTNERS = {
+    "STRATL": [(16102, 16101, 62, "Jarien")],
+}
 # A boss without a model in the data borrows one until Wowhead's is read (owner, 2026-12-01: one
 # troll's model for all of them): npc -> display id. None waits now: the temple's trolls have theirs.
 MODELS = {}
@@ -435,6 +442,11 @@ def build(snapshot, walk=None):
             also.append((key, main, other, max(level(o.get("minLevel"), other), level(o.get("maxLevel"), other)),
                          NAMES.get(other, o.get("name"))))
             bosses = [m if b is a else b for b in bosses if b is not o]
+        for main, other, lv, name in PARTNERS.get(key) or []:
+            if not any(as_int(b.get("id")) == main for b in bosses):
+                print("%s: no boss %d for the partner %d" % (key, main, other))
+                continue
+            also.append((key, main, other, lv, name))
         for g, ids, _reals in GROUPS.get(key) or []:
             if g not in POOL:
                 continue
