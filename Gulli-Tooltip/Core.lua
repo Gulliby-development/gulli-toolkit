@@ -333,7 +333,7 @@ f:SetScript("OnEvent", function(self, event, a1)
         if type(GulliTooltipDB) ~= "table" then GulliTooltipDB = {} end
         ns.db = GulliTooltipDB
         local fresh = next(ns.db) == nil
-        ns.Skin.Fill(ns.db, ns.DEFAULTS)
+        ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
         if fresh then ns.db.defaultsV = ns.DEFAULTS_V else ns.Migrate(ns.db) end
         self:RegisterEvent("QUEST_LOG_UPDATE")
         self:RegisterEvent("MODIFIER_STATE_CHANGED")

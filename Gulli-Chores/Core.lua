@@ -1743,7 +1743,7 @@ f:SetScript("OnEvent", function(self, event, a1, ...)
         if type(ns.db.chars) ~= "table" then ns.db.chars = {} end
         ns.db.off, ns.db.hidden, ns.db.alerted = ns.db.off or {}, ns.db.hidden or {}, ns.db.alerted or {}
         if type(ns.db.skip) ~= "table" then ns.db.skip = {} end
-        ns.Skin.Fill(ns.db, ns.DEFAULTS)
+        ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
         ns.MergeRealmless()
         ns.FixCooldowns()
         ns.HideGhosts()

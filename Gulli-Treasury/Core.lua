@@ -1975,7 +1975,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
         if type(GulliTreasuryDB) ~= "table" then GulliTreasuryDB = {} end
         if type(GulliTreasuryCharDB) ~= "table" then GulliTreasuryCharDB = {} end
         ns.db, ns.cdb = GulliTreasuryDB, GulliTreasuryCharDB
-        ns.Skin.Fill(ns.db, ns.DEFAULTS)
+        ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
         if type(ns.db.chars) ~= "table" then ns.db.chars = {} end
         if type(ns.cdb.want) ~= "table" then ns.cdb.want = {} end
         for _, e in ipairs(EVENTS) do

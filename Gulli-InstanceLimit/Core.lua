@@ -669,7 +669,7 @@ ns.DEFAULTS = { badgeMode = "HIDDEN", badgeScale = 100, badgeAlpha = 100, warnAt
 -- day limit in WoW Forever that anyone confirmed, and an entry counts from the entry.
 local GONE = { "dayLimit", "warnDayAt", "fromExit", "confirmed" }
 function ns.Defaults()
-    ns.Skin.Fill(ns.db, ns.DEFAULTS)
+    ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
     -- Frames on the screen start hidden (owner's decision): a counter shown before is hidden
     -- once; the hub's Unlock mode or the Show choice brings it back. The per-frame lock is gone.
     if not ns.db.hudHidden then
