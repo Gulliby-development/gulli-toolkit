@@ -157,6 +157,9 @@ ns.DEFAULTS = {
     -- its buff, Magical Awareness, is not on: a click uses it.
     attractor = true,
     gear = true, swapBack = {},
+    -- A hunter's hawk bar (Hawks.lua): how many hawks fly and their time left. A frame on the
+    -- screen, so off at first; the hub's Unlock mode shows and places it.
+    hawks = false,
 }
 ns.PANEL_POINT = { "TOP", 0, -190 }
 
@@ -1110,6 +1113,7 @@ end
 function ns.SetPref(key, value)
     ns.db[key] = value
     if ns.Refresh then ns.Refresh() end
+    if ns.RefreshHawks then ns.RefreshHawks() end
 end
 
 function ns.SetTracked(key, on)
@@ -1172,6 +1176,7 @@ ns.moving = false
 function ns.Move(on)
     ns.moving = on and true or false
     if ns.Refresh then ns.Refresh() end
+    if ns.RefreshHawks then ns.RefreshHawks() end
 end
 
 -- Opens the hub's Unlock mode, when the hub is there.
@@ -1200,10 +1205,24 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3)
                              "UNIT_SPELLCAST_SUCCEEDED", "UNIT_HAPPINESS" }) do
             self:RegisterEvent(e)
         end
+        -- The hawks sit in the totem slots; a client without the event still has the casts.
+        if not (C_EventUtils and C_EventUtils.IsEventValid) or C_EventUtils.IsEventValid("PLAYER_TOTEM_UPDATE") then
+            pcall(self.RegisterEvent, self, "PLAYER_TOTEM_UPDATE")
+        end
         -- Buffs and weapon buffs run out without an event.
         C_Timer.NewTicker(10, soon)
         return
     end
+    if event == "PLAYER_TOTEM_UPDATE" then
+        if ns.RefreshHawks then ns.RefreshHawks() end
+        return
+    end
+    if event == "UNIT_SPELLCAST_SUCCEEDED" and a1 == "player" and ns.OnHawkCast and ns.OnHawkCast(a3) then
+        if ns.RefreshHawks then ns.RefreshHawks() end
+    end
+    if event == "PLAYER_DEAD" and ns.HawksGone then ns.HawksGone() end
+    if (event == "SPELLS_CHANGED" or event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_DEAD")
+        and ns.RefreshHawks then ns.RefreshHawks() end
     if (event == "UNIT_AURA" or event == "UNIT_INVENTORY_CHANGED" or event == "UNIT_SPELLCAST_SUCCEEDED")
         and a1 ~= "player" then return end
     if event == "UNIT_SPELLCAST_SUCCEEDED" then
@@ -1271,6 +1290,7 @@ ns.OPT_ICON = {
     alpha = "Interface\\Icons\\Spell_Magic_LesserInvisibilty",
     labels = "Interface\\Icons\\INV_Misc_Note_01",
     vertical = "Interface\\Icons\\Ability_Rogue_Sprint",
+    hawks = "Interface\\Icons\\Ability_Hunter_Pet_Owl",
 }
 
 -- The same switches as in the window, so the Gulli Toolkit hub can show them.
@@ -1282,6 +1302,18 @@ end
 -- With the hub: its row and button there; alone: its own minimap button (Skin.lua).
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
+    local frames = { { key = "panel", label = ns.L.FR_PANEL, icon = ns.OPT_ICON.show,
+                       get = function() return ns.db ~= nil and ns.db.show == true end,
+                       set = function(on) if ns.db then ns.SetPref("show", on and true or false) end end,
+                       frame = function() return ns.PanelFrame and ns.PanelFrame() end } }
+    -- A hunter's hawk bar: only a hunter gets it in the Unlock mode.
+    local _, class = UnitClass("player")
+    if class == "HUNTER" then
+        frames[2] = { key = "hawks", label = ns.L.FR_HAWKS, icon = ns.OPT_ICON.hawks,
+                      get = function() return ns.db ~= nil and ns.db.hawks == true end,
+                      set = function(on) if ns.db then ns.SetPref("hawks", on and true or false) end end,
+                      frame = function() return ns.HawkFrame and ns.HawkFrame() end }
+    end
     register({
         -- what Export / import of the hub carries: settings only, never data
         export = function() return { { db = "GulliRemindersDB", keys = ns.DEFAULTS } } end,
@@ -1294,10 +1326,7 @@ do
             option("inRest", ns.L.OPT_REST),
             option("food", ns.L.OPT_FOOD),
         },
-        frames = { { key = "panel", icon = ns.OPT_ICON.show,
-                     get = function() return ns.db ~= nil and ns.db.show == true end,
-                     set = function(on) if ns.db then ns.SetPref("show", on and true or false) end end,
-                     frame = function() return ns.PanelFrame and ns.PanelFrame() end } },
+        frames = frames,
         move = function(on) ns.Move(on) end,
         reset = function()
             if not ns.db then return end
@@ -1306,6 +1335,8 @@ do
             ns.db.hudHidden = true
             if ns.PetDirty then ns.PetDirty() end
             if ns.Refresh then ns.Refresh() end
+            if ns.PlaceHawks then ns.PlaceHawks() end
+            if ns.RefreshHawks then ns.RefreshHawks() end
             if ns.RebuildWindow then ns.RebuildWindow() end
         end,
         summary = function()

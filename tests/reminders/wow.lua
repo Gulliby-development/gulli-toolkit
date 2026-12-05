@@ -305,7 +305,7 @@ function W.Keys(list)
 end
 
 function Load()
-    return W.Load("Gulli-Reminders", { "Locales.lua", "Core.lua", "PetData.lua", "Pets.lua", "Skin.lua", "UI.lua" })
+    return W.Load("Gulli-Reminders", { "Locales.lua", "Core.lua", "PetData.lua", "Pets.lua", "Hawks.lua", "Skin.lua", "UI.lua", "HawkBar.lua" })
 end
 
 dofile("tests/protected.lua")(W)
