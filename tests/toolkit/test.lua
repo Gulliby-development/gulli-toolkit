@@ -4274,5 +4274,36 @@ test("icon search: the picker keeps only the icons whose names match, and all ag
     hooksecurefunc, IconSelectorPopupFrameTemplateMixin, GenerateClosure, C_SpellBook, C_Container = nil, nil, nil, nil, nil
 end)
 
+test("shop dot: off at first, hides the Shop's dot, the option every dot, and gives each alpha back", function()
+    local ns = tweakNs()
+    eq(ns.TweakOn("shopDot"), false, "a new player has it off")
+    local function dot(a)
+        local o = { a = a }
+        function o:GetAlpha() return self.a end
+        function o:SetAlpha(v) self.a = v end
+        return o
+    end
+    StoreMicroButton = { NotificationOverlay = dot(1) }
+    CharacterMicroButton = { NotificationOverlay = dot(0.8) }
+    local other = { NotificationOverlay = dot(1) }
+    MicroMenu = { GetChildren = function() return StoreMicroButton, other, { } end }
+    ns.ShopDotApply()
+    eq(StoreMicroButton.NotificationOverlay.a, 1, "off: nothing changes")
+    ns.SetTweak("shopDot", true)
+    for _, e in ipairs(GulliToolkitDB.errors or {}) do error("the tweak broke: " .. tostring(e.msg or e.text or e[1])) end
+    eq(StoreMicroButton.NotificationOverlay.a, 0, "the Shop's dot hides")
+    eq(CharacterMicroButton.NotificationOverlay.a, 0.8, "another button keeps its dot")
+    eq(other.NotificationOverlay.a, 1)
+    ns.SetTweakOpt("shopDot", "all", true)
+    eq(CharacterMicroButton.NotificationOverlay.a, 0, "with the option every dot hides")
+    eq(other.NotificationOverlay.a, 0, "also a button of the micro menu we do not name")
+    ns.SetTweakOpt("shopDot", "all", false)
+    eq(CharacterMicroButton.NotificationOverlay.a, 0.8, "its own alpha back")
+    eq(StoreMicroButton.NotificationOverlay.a, 0)
+    ns.SetTweak("shopDot", false)
+    eq(StoreMicroButton.NotificationOverlay.a, 1, "off gives the dot back")
+    StoreMicroButton, CharacterMicroButton, MicroMenu = nil, nil, nil
+end)
+
 io.write(string.format("%d/%d passed\n", count - failed, count))
 os.exit(failed == 0 and 0 or 1)

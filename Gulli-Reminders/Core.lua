@@ -136,6 +136,11 @@ ns.SWAPS = {
 -- Alliance's; both cast spell 1297774, ItemXItemEffect of the 1.60.1 client).
 ns.ATTRACTORS = { 281371, 275730 }
 ns.ATTRACT_BUFF = 1297774
+-- WoW Forever's campfires tell through the player's auras: Campfire Nearby, and Welcoming
+-- Campfire (a player's fire, an NPC's fire) while the character rests there, which runs until
+-- Camp Benefits (ns.CAMP_SPELL) comes.
+ns.CAMP_NEAR = { 1283391 }
+ns.CAMP_RESTING = { 1229739, 1289723 }
 ns.PLACES = { "always", "group", "instance" }
 ns.ALERTS = { "off", "always", "instance" }
 local MAIN_HAND = 16
@@ -156,6 +161,8 @@ ns.DEFAULTS = {
     -- Inside a dungeon or raid: the Elemental Attractor (or the Arcane Censer) is in the bags and
     -- its buff, Magical Awareness, is not on: a click uses it.
     attractor = true,
+    -- Near a campfire without Camp Benefits: a click sits the character down (off at first).
+    camp = false,
     gear = true, swapBack = {},
 }
 ns.PANEL_POINT = { "TOP", 0, -190 }
@@ -238,6 +245,32 @@ local function lookup(have, hidden, name, fight)
         if ok and not fight then return nil end
     end
     return UNSURE
+end
+
+---- The campfire ------------------------------------------------------------------------
+
+-- Near a campfire, out of an instance, without Camp Benefits: an entry whose click sits the
+-- character down. While it rests there it shows the time left to Camp Benefits. Nothing when the
+-- game would not tell one of these auras (look gives UNSURE).
+function ns.CampEntry(look)
+    if ns.PlaceOK("instance") then return nil end
+    local near, left
+    for _, id in ipairs(ns.CAMP_RESTING) do
+        local v = look(spellName(id))
+        if v == UNSURE then return nil end
+        if v ~= nil then near = true; if v and (not left or v < left) then left = v end end
+    end
+    for _, id in ipairs(ns.CAMP_NEAR) do
+        local v = look(spellName(id))
+        if v == UNSURE then return nil end
+        if v ~= nil then near = true end
+    end
+    if not near then return nil end
+    local have = look(spellName(ns.CAMP_SPELL))
+    if have ~= nil then return nil end -- on, or the game would not say
+    return { key = "CAMP", text = left and L.CAMP_RESTING or L.CAMP, cap = L.CAP_CAMP,
+             icon = spellIcon(ns.CAMP_SPELL) or "Interface\\Icons\\Spell_Fire_Fire", left = left,
+             act = { type = "macro", macrotext = "/sit" } }
 end
 
 ---- Camp Benefits and other auras that block a weaker buff ------------------------
@@ -856,6 +889,8 @@ function ns.Missing()
                               left = left or nil, act = { type = "item", item = "item:" .. attract }, unsure = unsure }
         end
     end
+    local camp = db.camp and here and not fight and ns.CampEntry(look)
+    if camp then out[#out + 1] = camp end
     for i, c in ipairs(items and db.custom or {}) do
         local key = "CUSTOM" .. i
         if c.spell then
@@ -1265,6 +1300,7 @@ ns.OPT_ICON = {
     petSkills = "Interface\\Icons\\Ability_Hunter_BeastCall02",
     petFeed = "Interface\\Icons\\Ability_Hunter_BeastTraining",
     attractor = "Interface\\Icons\\Spell_Arcane_ArcanePotency",
+    camp = "Interface\\Icons\\Spell_Fire_Fire",
     shards = "Interface\\Icons\\INV_Misc_Gem_Amethyst_02",
     soonMin = "Interface\\Icons\\INV_Misc_PocketWatch_01",
     size = "Interface\\Icons\\INV_Misc_Spyglass_03",

@@ -1300,4 +1300,43 @@ test("attractor: the switch, outside a dungeon, no item in the bags and a hidden
     eq(ns.DEFAULTS.attractor, true, "on at first")
 end)
 
+-- The campfire ----------------------------------------------------------------------------------
+
+test("camp: near a campfire without Camp Benefits a click sits you down, with the time to the buff", function()
+    Fake({ class = "WARRIOR", db = { food = false, camp = true } })
+    local ns = Load()
+    eq(W.Keys(ns.Missing()), "", "no fire near")
+    W.auras = { "Spell1283391" }
+    local m = ns.Missing()[1]
+    eq(W.Keys(ns.Missing()), "CAMP")
+    eq(m.act.type, "macro"); eq(m.act.macrotext, "/sit"); eq(m.text, ns.L.CAMP); eq(m.left, nil)
+    -- Resting at the fire: the welcoming aura runs until Camp Benefits comes.
+    W.auras = { "Spell1283391", "Spell1289723" }
+    W.left["Spell1289723"] = 40
+    m = ns.Missing()[1]
+    eq(m.key, "CAMP"); eq(m.text, ns.L.CAMP_RESTING); eq(math.floor(m.left + 0.5), 40)
+    W.auras = { "Spell1229739" }
+    eq(W.Keys(ns.Missing()), "CAMP", "a player's fire alone counts as near")
+    W.auras = { "Spell1283391", "Spell1229741" }
+    eq(W.Keys(ns.Missing()), "", "Camp Benefits is on")
+end)
+
+test("camp: off at first; the switch, an instance, a fight and a hidden aura stop it", function()
+    Fake({ class = "WARRIOR", db = { food = false }, auras = { "Spell1283391" } })
+    local ns = Load()
+    eq(ns.DEFAULTS.camp, false, "off at first")
+    eq(W.Keys(ns.Missing()), "", "the switch off")
+    ns.SetPref("camp", true)
+    eq(W.Keys(ns.Missing()), "CAMP")
+    W.instance = "party"
+    eq(W.Keys(ns.Missing()), "", "in a dungeon")
+    W.instance = nil
+    W.combat = true
+    eq(W.Keys(ns.Missing()), "", "in a fight")
+    W.combat = false
+    W.secret["Spell1283391"] = true
+    W.byName = false
+    eq(W.Keys(ns.Missing()), "", "the game hides the fire's aura")
+end)
+
 W.finish()
