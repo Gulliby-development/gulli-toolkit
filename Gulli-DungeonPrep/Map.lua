@@ -73,6 +73,30 @@ function ns.RunWing(run)
     return key, at or run.at
 end
 
+-- The map's wing picker (owner's request of 2026-12-05): the short name of each wing, and the
+-- wings of the instance of `key` in the journal's order as { key, name, on, here }: `on` the
+-- one the map shows, `here` the one the run tracker follows while the player is inside. It
+-- only chooses what the map shows: the tracker's wing never follows it, and it is no pick of
+-- the player's wing (no ns.NoteWing). nil for a dungeon without wings.
+ns.WING_SHORT = { DMN = "WING_NORTH", DME = "WING_EAST", DMW = "WING_WEST", LBRS = "WING_LOWER",
+                  UBRS = "WING_UPPER", STRATL = "WING_LIVING", STRATU = "WING_UNDEAD" }
+function ns.MapWings(key)
+    local inst = key and ns.WINGS[key]
+    if not inst then return nil end
+    local cur = ns.CurrentDungeon and ns.CurrentDungeon()
+    local here = cur and ns.WINGS[cur.key] == inst and cur.key or nil
+    local out = {}
+    for _, d in ipairs(ns.Dungeons(UnitLevel("player") or 1)) do
+        if ns.WINGS[d.key] == inst and ns.MapView(d.key) then
+            local text = ns.WING_SHORT[d.key]
+            out[#out + 1] = { key = d.key, name = text and ns.L[text] or ns.DungeonName(d),
+                              on = d.key == key, here = d.key == here }
+        end
+    end
+    if #out < 2 then return nil end
+    return out, here
+end
+
 function ns.NewRun(key)
     db().run = { key = key, at = time(), killed = {} }
     if ns.RunStatReset then ns.RunStatReset() end
