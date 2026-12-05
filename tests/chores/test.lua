@@ -93,6 +93,90 @@ test("a cooldown is tracked once the game, its running cooldown or the window sa
     for _, t in ipairs(ns.Tasks(ns.Snapshot())) do texts[t.text] = true end
     assert(texts["Salt Shaker is ready"])
 end)
+test("pointing at the Salt Shaker puts a wrong count right, saved and shown", function()
+    Fake({ now = 50000 })
+    local ns = Load()
+    W.char.items[15846] = 1
+    W.char.cooldowns[15846] = { 50000 - 3600, 3 * 86400 }
+    local ready = 50000 - 3600 + 3 * 86400
+    eq(ns.Snapshot().cooldowns.CD_SALT, ready)
+    local c = ns.db.chars[ns.CharKey()]
+    c.cooldowns.CD_SALT = 50000 -- a wrong count: "ready"
+    local drawn = 0
+    ns.Refresh = function() drawn = drawn + 1 end
+    eq(ns.TipSync("item", 15846), nil, "no line of its own")
+    eq(c.cooldowns.CD_SALT, ready, "the game's cooldown wins")
+    eq(drawn, 1, "the window shows it at once")
+    c.cooldowns.CD_SALT = 1
+    ns.TipSync("item", 15846)
+    eq(c.cooldowns.CD_SALT, 1, "at most once a second")
+    W.now = W.now + 2
+    ns.TipSync("item", 6948) -- another item reads nothing
+    eq(c.cooldowns.CD_SALT, 1)
+    ns.TipSync("item", 15846)
+    eq(c.cooldowns.CD_SALT, ready)
+    -- a secret id, and a paused module, are left alone
+    W.now = W.now + 2
+    eq(ns.TipSync("item", W.SECRET), nil)
+    ns.paused = true
+    c.cooldowns.CD_SALT = 1
+    ns.TipSync("item", 15846)
+    eq(c.cooldowns.CD_SALT, 1)
+    ns.paused = false
+end)
+
+test("the Salt Shaker in the bank keeps its cooldown; used, the snapshot reads it", function()
+    Fake({ now = 50000 })
+    local ns = Load()
+    W.char.items[15846] = 1
+    W.char.cooldowns[15846] = { 50000, 3 * 86400 }
+    eq(ns.Snapshot().cooldowns.CD_SALT, 50000 + 3 * 86400)
+    W.char.items[15846], W.char.banked = nil, { [15846] = 1 }
+    W.char.cooldowns[15846] = nil -- the game tells nothing about the bank
+    eq(ns.Snapshot().cooldowns.CD_SALT, 50000 + 3 * 86400, "kept while it is in the bank")
+    W.char.banked = nil
+    eq(ns.Snapshot().cooldowns.CD_SALT, nil, "gone with the item")
+    eq(ns.OnCast(19566), true, "its use is a cooldown cast")
+    eq(ns.OnCast(12345), false)
+end)
+
+test("the transmutes share one cooldown: after Arcanite the group waits two days", function()
+    Fake({ now = 50000 })
+    local ns = Load()
+    W.char.profs = { { "Alchemy", 300, 300, "a", 171 } }
+    W.char.spells[17187], W.char.spells[17559] = true, true -- Arcanite, Air to Fire
+    W.char.items[6948] = 1
+    ns.Snapshot()
+    eq(ns.OnCast(17187), true)
+    -- the game shows the shared cooldown on both spells
+    W.char.cooldowns[17187] = { 50000, 2 * 86400 }
+    W.char.cooldowns[17559] = { 50000, 2 * 86400 }
+    eq(ns.Snapshot().cooldowns.CD_TRANSMUTE, 50000 + 2 * 86400, "not cut to the one day of Air to Fire")
+    -- a client that shows no spell cooldown: the craft's note still holds the group
+    W.char.cooldowns[17187], W.char.cooldowns[17559] = nil, nil
+    eq(ns.Snapshot().cooldowns.CD_TRANSMUTE, 50000 + 2 * 86400)
+end)
+
+test("the game's running cooldown puts a craft's count right", function()
+    Fake({ now = 50000 })
+    local ns = Load()
+    W.char.spells[18560] = true
+    W.char.items[6948] = 1
+    ns.Snapshot()
+    eq(ns.OnCast(18560), true) -- our table says four days
+    local c = ns.db.chars[ns.CharKey()]
+    eq(c.cdTrade[18560], 50000 + 4 * 86400)
+    W.char.cooldowns[18560] = { 50000, 3 * 86400 } -- the game says three
+    c = ns.Snapshot()
+    eq(c.cooldowns.CD_MOONCLOTH, 50000 + 3 * 86400)
+    eq(c.cdTrade[18560], 50000 + 3 * 86400, "the note follows the game")
+    -- pointing at the spell reads it again too
+    W.now = W.now + 5
+    c.cooldowns.CD_MOONCLOTH = 1
+    ns.TipSync("spell", 18560)
+    eq(c.cooldowns.CD_MOONCLOTH, 50000 + 3 * 86400)
+end)
+
 test("a start past the game's clock wrapped, and time left never passes the cooldown", function()
     Fake({ now = 50000 })
     local ns = Load()

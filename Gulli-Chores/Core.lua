@@ -13,8 +13,10 @@ local DAY = 86400
 -- which learns it from the game. A new cooldown goes here, with its CRAFT_ text. An entry
 -- without a line is no craft of a profession but a talent of a Legacy tree (group names it,
 -- icon is its picture): Legacy points are spent per character, so each one has its own.
+-- shared: its spells share one cooldown, so the longest one read is the group's (after an
+-- Arcanite the elemental transmutes wait two days too).
 ns.CRAFTS = {
-    { key = "CD_TRANSMUTE", line = 171, spells = {
+    { key = "CD_TRANSMUTE", line = 171, shared = true, spells = {
         [11479] = 2 * DAY, [11480] = 2 * DAY, [17187] = 2 * DAY,          -- Iron to Gold, Mithril to Truesilver, Arcanite
         [17559] = DAY, [17560] = DAY, [17561] = DAY, [17562] = DAY,       -- the elemental transmutes
         [17563] = DAY, [17564] = DAY, [17565] = DAY, [17566] = DAY,
@@ -26,11 +28,17 @@ ns.CRAFTS = {
     { key = "CD_STUDY", group = "GROUP_LEGACY", icon = 133740, spells = { [1225469] = 23 * 3600 } }, -- Dedicated Study
 }
 -- recipe spell -> its cooldown's key and seconds; cooldown key -> the text key of its group
-ns.CD_KEY, ns.CD_SECONDS, ns.CD_GROUP = {}, {}, {}
+-- cooldown key -> the longest cooldown of its spells (a reading is never longer than that);
+-- cooldown item -> its entry
+ns.CD_KEY, ns.CD_SECONDS, ns.CD_GROUP, ns.CD_LONGEST, ns.CD_ITEM = {}, {}, {}, {}, {}
 ns.LEGACY_TREES = { 1187, 1188, 1189 } -- the Professions, Adventure and Progression trees
 for _, cr in ipairs(ns.CRAFTS) do
     ns.CD_GROUP[cr.key] = cr.group
-    for spell, sec in pairs(cr.spells or {}) do ns.CD_KEY[spell], ns.CD_SECONDS[spell] = cr.key, sec end
+    if cr.item then ns.CD_ITEM[cr.item] = cr end
+    for spell, sec in pairs(cr.spells or {}) do
+        ns.CD_KEY[spell], ns.CD_SECONDS[spell] = cr.key, sec
+        if sec > (ns.CD_LONGEST[cr.key] or 0) then ns.CD_LONGEST[cr.key] = sec end
+    end
 end
 
 local RESTED_PER_8H = 0.05 -- of a level, in an inn; a quarter of it outside
@@ -90,8 +98,20 @@ local function itemCooldown(id)
     if secret(start) or secret(duration) then return nil end
     return start or 0, duration or 0
 end
-local function itemCount(id)
-    return ((C_Item and C_Item.GetItemCount) or GetItemCount)(id) or 0
+local function itemCount(id, bank)
+    return ((C_Item and C_Item.GetItemCount) or GetItemCount)(id, bank) or 0
+end
+-- The spell an item casts when used (the Salt Shaker's), or nil.
+local itemSpells = {}
+local function itemSpell(id)
+    if itemSpells[id] == nil then
+        local get = (C_Item and C_Item.GetItemSpell) or GetItemSpell
+        local _, spell = nil, nil
+        if get then _, spell = get(id) end
+        if type(spell) ~= "number" or secret(spell) then return nil end
+        itemSpells[id] = spell
+    end
+    return itemSpells[id]
 end
 local function numSlots(bag)
     local get = (C_Container and C_Container.GetContainerNumSlots) or GetContainerNumSlots
@@ -435,16 +455,29 @@ function ns.ReadCooldowns(c, old, now, clock)
     c.cooldowns, c.cdProf, c.cdNames, c.cdSpells, c.cdTrade = {}, {}, {}, {}, {}
     local was = old.cooldowns or {}
     -- ready, running, hidden: hidden when the game would not tell (a fight) and nothing else did
+    -- The game's own running cooldown wins over what a craft or the profession window noted
+    -- (a wrong count, or a cooldown the game made longer or shorter, puts itself right); what
+    -- they noted counts only while the spell cooldown shows nothing.
     local function spellReady(spell)
         local s, d = spellCooldown(spell)
-        local r, running = readyAt(s, d, now, clock, ns.CD_SECONDS[spell])
+        local key = ns.CD_KEY[spell]
+        local r, running = readyAt(s, d, now, clock, key and ns.CD_LONGEST[key])
         local hidden = r == nil
         local t = trade[spell]
-        if t and t > now then
+        if running then
+            if t and t > now then c.cdTrade[spell] = r end
+        elseif t and t > now then
             c.cdTrade[spell] = t
             if not r or t > r then r = t end
         end
         return r, running, hidden
+    end
+    -- the soonest of a craft's spells, or the latest of spells that share one cooldown
+    local function pick(cr, best, r)
+        if not r then return best end
+        if not best then return r end
+        if cr.shared then return math.max(best, r) end
+        return math.min(best, r)
     end
     for _, cr in ipairs(ns.CRAFTS) do
         local best, hidden
@@ -453,6 +486,9 @@ function ns.ReadCooldowns(c, old, now, clock)
                 local s, d = itemCooldown(cr.item)
                 best = readyAt(s, d, now, clock)
                 hidden = best == nil
+            elseif itemCount(cr.item, true) > 0 then
+                -- in the bank: the game may not tell its cooldown there, so the last reading stays
+                hidden = true
             end
         elseif not cr.line then
             -- A talent: taken (the tree or the spellbook says so, its cooldown runs, or it was
@@ -463,7 +499,7 @@ function ns.ReadCooldowns(c, old, now, clock)
                 if known or (known == nil and (running or spells[spell] or c.cdTrade[spell])) then
                     c.cdSpells[spell] = true
                     if hid then hidden = true end
-                    if r and (not best or r < best) then best = r end
+                    best = pick(cr, best, r)
                 else
                     c.cdTrade[spell] = nil
                 end
@@ -474,7 +510,7 @@ function ns.ReadCooldowns(c, old, now, clock)
                 if knows(spell) or running or spells[spell] or cp[spell] or c.cdTrade[spell] then
                     c.cdSpells[spell] = true
                     if hid then hidden = true end
-                    if r and (not best or r < best) then best = r end
+                    best = pick(cr, best, r)
                 end
             end
         end
@@ -511,6 +547,35 @@ function ns.ReadCooldowns(c, old, now, clock)
         local before = was[key]
         if before and before <= now and ready <= now then c.cooldowns[key] = before end
     end
+end
+
+-- The cooldowns of this character read again at once, when the player points at a cooldown
+-- item or spell (its tooltip): what the game says then puts a wrong count right, in the saved
+-- data and in the window. At most once a second; nothing while paused or leaving.
+ns.SYNC_GAP = 1
+function ns.SyncCooldowns()
+    if ns.paused or ns.leaving or not ns.db then return false end
+    local c = ns.db.chars[ns.CharKey()]
+    if not (c and c.t) then return false end
+    local clock = GetTime and GetTime() or 0
+    if ns.syncAt and clock >= ns.syncAt and clock - ns.syncAt < ns.SYNC_GAP then return false end
+    ns.syncAt = clock
+    local old = { cooldowns = c.cooldowns, cdSpells = c.cdSpells, cdTrade = c.cdTrade, cdOther = c.cdOther }
+    ns.ReadCooldowns(c, old, time(), clock)
+    local changed = false
+    for k, v in pairs(c.cooldowns) do if (old.cooldowns or {})[k] ~= v then changed = true end end
+    for k in pairs(old.cooldowns or {}) do if c.cooldowns[k] == nil then changed = true end end
+    if changed then
+        if ns.Refresh then ns.Refresh() end
+        if ns.UpdateHud then ns.UpdateHud() end
+    end
+    return changed
+end
+-- The tooltip of a cooldown item or of a cooldown spell: it adds no line, it only reads again.
+function ns.TipSync(kind, id)
+    if type(id) ~= "number" or secret(id) then return nil end
+    if (kind == "item" and ns.CD_ITEM[id]) or (kind == "spell" and ns.CD_KEY[id]) then ns.SyncCooldowns() end
+    return nil
 end
 
 -- Once: 1.14.0 and 1.14.1 did not undo the game's clock wrap, so they saved cooldowns of
@@ -733,6 +798,10 @@ end
 -- A craft of this character that has a cooldown: it is learned and waits from now on.
 function ns.OnCast(spell)
     if secret(spell) then return false end
+    -- a cooldown item used (the Salt Shaker): the snapshot that follows reads its cooldown
+    for id in pairs(ns.CD_ITEM) do
+        if spell ~= nil and itemSpell(id) == spell then return true end
+    end
     local sec = ns.CD_SECONDS[spell]
     if not sec then
         local r = craftProfitCooldowns()[spell]
@@ -1759,6 +1828,11 @@ f:SetScript("OnEvent", function(self, event, a1, ...)
                 C_Timer.After(5, function() ns.AskPlayed() end)
             end
             if RequestRaidInfo then RequestRaidInfo() end
+            local S = ns.Skin
+            if S and S.TipProvider then
+                S.TipProvider("item", "Chores", function(id) return ns.TipSync("item", id) end)
+                S.TipProvider("spell", "Chores", function(id) return ns.TipSync("spell", id) end)
+            end
             local pruned
             C_Timer.NewTicker(60, function()
                 if not pruned then pruned = true; ns.PruneAlerted() end
