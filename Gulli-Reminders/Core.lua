@@ -600,7 +600,7 @@ function ns.Extras(class)
     if class == "HUNTER" then e.ammo = true end
     if class == "WARLOCK" then e.shards = true end
     if ns.PET_SPELL[class] then e.pet = true end
-    if class == "HUNTER" then e.petSkills = true; e.petFeed = true end
+    if class == "HUNTER" then e.petSkills = true; e.petFeed = true; e.hawks = true end
     return e
 end
 

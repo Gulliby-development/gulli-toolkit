@@ -1105,6 +1105,7 @@ test("pet skills: the pin goes on the beast and the map opens through the game's
     ns = hunter({ pet = false })
     ns.Toggle()
     eq(ns.Extras("HUNTER").petSkills, true)
+    eq(ns.Extras("HUNTER").hawks, true, "the hawk bar's switch is on the hunter's class card")
     local sample = false
     for _, m in ipairs(ns.Sample()) do if m.key == "PETSKILL" then sample = true end end
     eq(sample, true, "the Unlock mode shows a sample icon")
@@ -1211,6 +1212,7 @@ test("hungry pet: the switch, no pet, a dead pet, eating now, a fight and anothe
     C_PetInfo = { GetPetHappiness = function() return 1, 75, 0 end, CanPetEatItem = function() return true end }
     eq(find(ns, "PETFEED"), nil)
     eq(ns.Extras("PRIEST").petFeed, nil)
+    eq(ns.Extras("PRIEST").hawks, nil, "only a hunter's window has the hawk bar switch")
 end)
 
 test("pet skills: the switch on the card stops the hints and empties the card", function()
