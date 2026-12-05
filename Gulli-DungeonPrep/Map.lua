@@ -238,6 +238,8 @@ function ns.NoteRunKill(npc, remote)
     db().run = r
     -- the room of the kill is its wing's (Run.lua)
     if ns.LearnRoom and not remote then ns.LearnRoom(key) end
+    -- and so is the door we came in by, when no gate names it (Run.lua)
+    if ns.LearnDoor and not remote then ns.LearnDoor(key) end
     if not remote then ns.TellKill(said) end
     return true
 end
