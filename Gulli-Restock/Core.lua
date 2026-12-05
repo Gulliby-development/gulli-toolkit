@@ -678,7 +678,7 @@ f:SetScript("OnEvent", function(self, event, a1)
         if a1 ~= ADDON then return end
         if type(GulliRestockDB) ~= "table" then GulliRestockDB = {} end
         ns.db = GulliRestockDB
-        ns.Skin.Fill(ns.db, ns.DEFAULTS)
+        ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
         if type(GulliRestockCharDB) ~= "table" then GulliRestockCharDB = {} end
         ns.char = GulliRestockCharDB
         -- Lists come in sets; an older save's one list becomes the first set.

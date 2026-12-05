@@ -1188,7 +1188,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
         if a1 ~= ADDON then return end
         if type(GulliCratesDB) ~= "table" then GulliCratesDB = {} end
         ns.db = GulliCratesDB
-        ns.Skin.Fill(ns.db, ns.DEFAULTS)
+        ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
         ns.db.favor = nil -- 1.4.0 asked for it; the table knows it now
         if type(ns.db.picked) ~= "table" then ns.db.picked = {} end
         ns.picked = ns.db.picked

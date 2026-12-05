@@ -736,7 +736,7 @@ f:SetScript("OnEvent", function(self, event, a1, ...)
         if a1 ~= ADDON then return end
         if type(GulliAutoQuestDB) ~= "table" then GulliAutoQuestDB = {} end
         ns.db = GulliAutoQuestDB
-        ns.Skin.Fill(ns.db, ns.DEFAULTS)
+        ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
         if type(ns.db.ignoreNpc) ~= "table" then ns.db.ignoreNpc = {} end
         if type(ns.db.ignoreQuest) ~= "table" then ns.db.ignoreQuest = {} end
         if type(ns.db.session) ~= "table" then ns.db.session = {} end
