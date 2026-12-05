@@ -2975,12 +2975,18 @@ test("the dungeon map in the world map: off by default, on M inside a dungeon, t
     local page = ns.MapPage()
     assert(page:IsShown() and page.gameMap:IsShown(), "the page lies on the world map with Game map")
     eq(page.drawn and page.drawn.key, "DM", "drawn for the dungeon the player is in")
+    -- a map addon (OpenMap) sets its own map a moment after the world map opened: ours stays
+    W.now = W.now + 0.1
+    mapID = 1415
+    poll:GetScript("OnUpdate")(poll, 1)
+    eq(ns.WorldMapShown(), "DM", "another addon's map in the first moment: ours stays")
     -- the player goes to another map in the world map: the game's map comes back, and ours again
+    W.now = W.now + 3
     mapID = 1414
     poll:GetScript("OnUpdate")(poll, 1)
     eq(ns.WorldMapShown(), nil, "another map: the game's")
     assert(not page.gameMap:IsShown(), "Game map goes with it")
-    mapID = 291
+    mapID = 1415
     poll:GetScript("OnUpdate")(poll, 1)
     eq(ns.WorldMapShown(), "DM", "back on the dungeon's map: ours")
     -- Game map: the game's map until the world map opens again
@@ -2988,6 +2994,7 @@ test("the dungeon map in the world map: off by default, on M inside a dungeon, t
     poll:GetScript("OnUpdate")(poll, 1)
     eq(ns.WorldMapShown(), nil, "Game map gives the game's map")
     poll:GetScript("OnHide")(poll)
+    mapID = 291
     open()
     eq(ns.WorldMapShown(), "DM", "the next M shows ours again")
     -- a second click on a boss opens its page in the journal and closes the world map

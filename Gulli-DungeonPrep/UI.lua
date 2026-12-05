@@ -3626,13 +3626,22 @@ function ns.WorldMapWants(shown, opened, key, shut)
     return key
 end
 
+-- Seconds after the world map opened in which a change of its map is another addon's, not the
+-- player's: a map addon (OpenMap) sets its own map of the dungeon a moment after the game opened it,
+-- and our map gave way to it at once (owner's report of 2026-12-05).
+wm.SETTLE = 2
+
+function wm.now() return GetTime and GetTime() or 0 end
+
 -- Four times a second while the world map shows.
 function ns.WorldMapTick()
     local shown = wm.mapID()
     if wm.opened == nil then
-        wm.opened = shown or false
+        wm.opened, wm.openedAt = shown or false, wm.now()
         local here = ns.Get("worldMap") and ns.CurrentDungeon and ns.CurrentDungeon()
         wm.key = here and here.key or false
+    elseif shown and shown ~= wm.opened and wm.now() - (wm.openedAt or 0) < wm.SETTLE then
+        wm.opened = shown
     end
     local want = ns.WorldMapWants(shown, wm.opened or nil, wm.key or nil, wm.shut)
     if want and not wm.on then

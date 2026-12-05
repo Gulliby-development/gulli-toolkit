@@ -1327,7 +1327,7 @@ do
         pause = function(on) ns.Pause(on) end,
         reset = function() ns.Reset() end,
         move = function(on) if ns.MoveTracker then ns.MoveTracker(on) end end,
-        frames = { { key = "tracker", icon = "Interface\\Icons\\INV_Misc_Map_02",
+        frames = { { key = "tracker", icon = "Interface\\Icons\\INV_Misc_Map08",
                      frame = function() return ns.TrackerFrame and ns.TrackerFrame() end } },
         options = { opt("better"), opt("notify"), opt("showDone") },
     })

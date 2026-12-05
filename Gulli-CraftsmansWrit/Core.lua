@@ -2061,7 +2061,7 @@ do
         window = function() return ns.Window and ns.Window() end,
         options = { option("bank"), option("sealed"), option("pouch"), option("live") },
         move = function(on) if ns.MoveTracker then ns.MoveTracker(on) end end,
-        frames = { { key = "tracker", icon = "Interface\\Icons\\INV_Misc_Map_02",
+        frames = { { key = "tracker", icon = "Interface\\Icons\\INV_Misc_Map08",
                      frame = function() return ns.TrackerFrame and ns.TrackerFrame() end } },
         pause = function(on)
             ns.paused = on
