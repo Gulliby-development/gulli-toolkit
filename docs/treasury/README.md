@@ -34,6 +34,7 @@ Atlas Treasury is a catalog for WoW Forever. It shows what the game gives outsid
 - **What Reals buy.** The **For Reals** page lists everything Pix Xizzix, the Undermine Trader in Booty Bay, sells for Tarnished Undermine Reals: class belts, rings, cloaks, trinkets, idols, totems and librams. A strip on top shows how many Reals you have and where the trader stands, with a **Map** button. The list starts with what your class can use; the list of classes shows another class or all of them. Each row has its price and a mark: you have it, you have enough Reals, or how many you still need.
 - **World drops.** The **World drops** page lists the rare (blue) and epic (purple) gear that drops from mobs all over the world and binds when you equip it, so you can buy and sell it. Pick a slot in the chips, a type (cloth, plate, daggers, bows and so on) and a quality. Each row shows the level the item needs, red while you are below it, and with a price addon what the auction asks for it. The belts, bracers and gloves of the tier 0 sets (Dungeon Set 1) bind when equipped too, so they are here as well, marked **T0**: the **Tier 0 set** chip shows only them, and a click on one tells its set and which boss or dungeon drops it.
 - **Three states.** **All**, **Missing** (what you do not have) and **Can get now**. The search finds a recipe by its name in every profession at once.
+- **Only what the game has.** Recipes from raids and events that WoW Forever has not opened yet (Zul'Gurub, Ahn'Qiraj, Molten Core, Naxxramas and the like) are hidden. Turn on **Show** under **Not in the game yet** in the state list to see them, with a note why.
 - **Wish list.** Right-click a row, or press **Want** in the panel. A gold star marks a wish. The **Wish list** page sorts your wishes: can get now, needs skill or reputation, and to find. Each wish says in a few words what it waits for, and what it costs.
 - **It cleans itself.** When you buy a wished item, a wished pattern or learn a wished recipe, it leaves the wish list at once, with a line in the chat. You do not need to open the window or your profession for it.
 - **What the wish list costs.** A strip under the list adds up every wish you still have to pay for, for gold and for each currency (Merchant's Favor, Reals), and says how much you have or how much you still need.
@@ -80,6 +81,12 @@ Trainers, factions and Reals have their price in the game's data. For an item a 
 <summary><b>Why does a recipe I know show as not learned?</b></summary>
 
 The game tells an addon about your recipes only after you opened that profession's window. Open it once, and Atlas Treasury remembers.
+</details>
+
+<details>
+<summary><b>Why is a recipe I know of missing?</b></summary>
+
+It may come from something WoW Forever does not have yet, such as Zul'Gurub or Lokhtos Darkbargainer in Blackrock Depths. Open the state list and turn on **Show** under **Not in the game yet**. Only what is sure to be missing is hidden: a recipe nobody has confirmed yet still shows.
 </details>
 
 <details>

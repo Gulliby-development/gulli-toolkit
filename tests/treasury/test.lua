@@ -154,12 +154,45 @@ test("a reputation pattern waits for the standing, then can be taken", function(
     eq(ns.RepState(ns.Entry(e.item)), "noprof", "a pattern of a profession the character lacks")
 end)
 
+test("what the game does not have yet: hidden at first, a switch shows it, a wish of it stays", function()
+    Fake({ faction = "Alliance", profs = { [TAILORING] = 300, [164] = 300 } })
+    local ns = Load()
+    eq(ns.db.showGone, false, "off at first")
+    local vest = ns.bySpell[24091]   -- Bloodvine Vest: its pattern comes from Zul'Gurub, not open
+    eq(ns.Gone(vest), 1, "a raid that is not open")
+    eq(ns.Gone(ns.bySpell[20848]), 2, "Lokhtos is not in Blackrock Depths yet")
+    eq(ns.Gone(ns.bySpell[22921]), nil, "Dire Maul's patterns are only unconfirmed: shown as usual")
+    local function has(rows, spell)
+        for _, r in ipairs(rows) do if r.spell == spell then return true end end
+        return false
+    end
+    local rows, _, total = ns.Recipes(TAILORING, {})
+    assert(not has(rows, 24091), "hidden from the list")
+    assert(not has(ns.Recipes(0, { find = "Bloodvine Vest" }), 24091), "and from a search")
+    ns.SetWish(vest, true)
+    local _, _, wishes = ns.Wishes()
+    eq(wishes, 1, "the wish stays on the list")
+    local facts = ns.FactsOf({ recipe = vest, state = "hunt" })
+    assert(find(facts, function(f) return f[1] == ns.L.F_GONE and f[2] == ns.L.GONE_1 end), "the tooltip says why")
+    ns.SetPref("showGone", true)
+    local all, _, more = ns.Recipes(TAILORING, {})
+    assert(has(all, 24091), "the switch shows it")
+    assert(more > total, "and counts it")
+    ns.SetPref("showGone", false)
+    assert(not has(ns.Recipes(TAILORING, {}), 24091), "and hides it again")
+    local n = 0
+    for _ in pairs(ns.Data.gone.s) do n = n + 1 end
+    assert(n >= 80 and n <= 130, "about ninety recipes are sure: " .. n)
+end)
+
 test("the slot filter: counts per slot, and only that slot's recipes", function()
     Fake({ profs = { [ENCHANTING] = 300 } })
     local ns = Load()
     local all, slots, total = ns.Recipes(ENCHANTING, {})
     eq(#all, total, "all rows")
-    eq(total, #ns.lineRows[ENCHANTING], "nothing filtered")
+    local shown = 0
+    for _, r in ipairs(ns.lineRows[ENCHANTING]) do if not ns.Gone(r) then shown = shown + 1 end end
+    eq(total, shown, "nothing filtered but what the game does not have yet")
     local sum = 0
     for _, s in ipairs(ns.SlotList(slots)) do sum = sum + s.count end
     eq(sum, total, "the slots add up")
@@ -653,8 +686,10 @@ test("every profession at once: one list, the same filters, sorted by skill", fu
     local ns = Load()
     local all, slots, total = ns.Recipes(0, {})
     local sum = 0
-    for _, line in ipairs(ns.Data.lines) do sum = sum + #ns.lineRows[line] end
-    eq(#all, sum, "every recipe of every profession")
+    for _, line in ipairs(ns.Data.lines) do
+        for _, r in ipairs(ns.lineRows[line]) do if not ns.Gone(r) then sum = sum + 1 end end
+    end
+    eq(#all, sum, "every recipe of every profession the game has")
     eq(total, sum, "the total")
     for i = 2, #all do assert(all[i - 1].learn >= all[i].learn, "highest skill first") end
     local wrists = ns.Recipes(0, { slot = "wrist" })
@@ -725,7 +760,7 @@ test("the list: blocks of three cells a line, frames only for what is in sight, 
     items[1 + 3].pick()
     local _, P2 = ns.Parts()
     eq(P2.line, ns.Data.lines[3], "a pick changes the profession")
-    eq(#drops[2].items(), #ns.FILTERS, "the states")
+    eq(#drops[2].items(), #ns.FILTERS + 2, "the states, then the switch for what the game does not have yet")
     eq(drops[3], nil, "the slot is no drop-down list any more")
     ns.OpenMenu(drops[2], drops[2].items())
     ns.CloseMenu()
@@ -1566,7 +1601,7 @@ test("world drops, the page: chips of slots, lists of types and qualities, a row
     ns.ClickRow(P, row, "LeftButton")
     -- the other pages keep their own lists
     ns.ShowPage("prof")
-    eq(#drops[2].items(), #ns.FILTERS, "the state filter is back")
+    eq(#drops[2].items(), #ns.FILTERS + 2, "the state filter is back")
     ns.ShowPage("world")
     eq(#drops[2].items(), 3, "and the quality here")
 end)
