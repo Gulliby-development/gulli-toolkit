@@ -43,7 +43,11 @@ function Fake(spec)
     W.mouseover, W.alt = spec.mouseover, spec.alt or false
     IsAltKeyDown = function() return W.alt end
     UnitIsUnit = function(a, b)
-        local function of(u) if u == "target" then return W.target elseif u == "mouseover" then return W.mouseover end end
+        local function of(u)
+            if u == "target" then return W.target elseif u == "mouseover" then return W.mouseover end
+            local i = tonumber(u:match("^nameplate(%d+)$") or "")
+            return i and W.plates[i]
+        end
         return of(a) ~= nil and of(a) == of(b)
     end
     -- The unit menus: Menu.ModifyMenu keeps the callbacks, W.OpenMenu(tag, unit) runs them and
@@ -69,6 +73,13 @@ function Fake(spec)
             return list
         end,
     }
+    -- The client's names of npc ids, as a unit link's tooltip gives them.
+    W.creatures = spec.creatures or {}
+    C_TooltipInfo = { GetHyperlink = function(link)
+        local id = tonumber(link:match("^unit:Creature%-0%-0%-0%-0%-(%d+)%-") or "")
+        local name = id and W.creatures[id]
+        return name and { lines = { { leftText = name } } } or nil
+    end }
     issecretvalue = function(v) return type(v) == "table" and v.secret == SECRET end
     UnitName = function(unit)
         if unit == "target" then return W.target and W.target.name end

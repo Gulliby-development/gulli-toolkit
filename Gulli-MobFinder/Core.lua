@@ -150,6 +150,26 @@ local function isRare(unit)
     local ok, c = pcall(UnitClassification or function() end, unit)
     return ok and readable(c) and RARE_CLASS[c] or false
 end
+ns.IsRare = isRare
+
+-- The client's own name of a creature by its npc id, read from a unit link's tooltip, which is
+-- no live unit, so the game gives it readable inside an instance too. Kept for the session.
+local creatureNames = {}
+function ns.CreatureName(npc)
+    if not npc then return nil end
+    if creatureNames[npc] then return creatureNames[npc] end
+    local get = C_TooltipInfo and C_TooltipInfo.GetHyperlink
+    if not get then return nil end
+    local ok, info = pcall(get, ("unit:Creature-0-0-0-0-%d-0000000000"):format(npc))
+    local line = ok and type(info) == "table" and type(info.lines) == "table" and info.lines[1]
+    local text = type(line) == "table" and line.leftText
+    if type(text) == "string" and readable(text) and text ~= "" and text ~= UNKNOWNOBJECT
+        and text ~= RETRIEVING_DATA then
+        creatureNames[npc] = text
+        return text
+    end
+    return nil
+end
 
 -- Visible mobs whose name is on the list, or whose npc id is in the rare list, and inside a
 -- dungeon every rare: { unit, name, entry, key, hidden, auto }. `auto` is such a rare that is on
@@ -169,6 +189,8 @@ function ns.Scan(list)
         -- In a dungeon the name is often secret while the GUID is not: a rare of `ids` is
         -- then found by its npc id and shown by the name we keep for it.
         local ok, name = pcall(UnitName, unit)
+        -- A secret name cannot be read, but the card can still show it as it is.
+        local secretName = ok and name ~= nil and not readable(name) and name or nil
         if not (ok and readable(name)) then name = nil end
         if UnitExists(unit) and not flag(UnitIsDead, unit) and not skip(unit) then
             local okG, guid = pcall(UnitGUID or function() end, unit)
@@ -191,6 +213,8 @@ function ns.Scan(list)
             local hidden, auto
             if not entry and dungeon and isRare(unit) then
                 auto = true
+                -- The name hidden, the GUID not: the client names the npc id itself.
+                if not name and npc then name = ns.CreatureName(npc) end
                 if name then
                     entry, key = name, guid or (name .. "@" .. unit)
                 else
@@ -202,7 +226,8 @@ function ns.Scan(list)
             end
             if (entry or hidden) and not seenKey[key] then
                 seenKey[key] = true
-                found[#found + 1] = { unit = unit, name = name, entry = entry, key = key, hidden = hidden, auto = auto }
+                found[#found + 1] = { unit = unit, name = name, entry = entry, key = key, hidden = hidden, auto = auto,
+                                      secretName = hidden and secretName or nil }
             end
         end
     end
@@ -327,9 +352,24 @@ function ns.TellText(name)
     return L.TELL_NOPOS:format(name, zone)
 end
 
-function ns.TellGroup(name)
+-- A rare whose name the game hides is told by the chat's own %t (the target's name, filled in
+-- by the game) while the player targets it; else by the word Rare.
+function ns.HiddenTellName(hit)
+    if not (hit and hit.hidden) then return hit and hit.name end
+    if not UnitExists or not UnitExists("target") or flag(UnitIsDead, "target") or skip("target") then return hit.name end
+    local same
+    if hit.unit then
+        local ok, v = pcall(UnitIsUnit or function() end, "target", hit.unit)
+        if ok and readable(v) then same = v and true or false end
+    end
+    if same == nil then same = isRare("target") end
+    return same and "%t" or hit.name
+end
+
+function ns.TellGroup(name, hit)
     local channel = (IsInRaid and IsInRaid()) and "RAID" or ((IsInGroup and IsInGroup()) and "PARTY") or nil
     if not channel then return false end
+    if hit and hit.hidden then name = ns.HiddenTellName(hit) end
     SendChatMessage(ns.TellText(name), channel)
     return true
 end

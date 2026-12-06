@@ -614,5 +614,34 @@ test("inside a dungeon every rare alerts, also on no list and with its name and 
     eq(#W.sounds, 0, "outside only the list counts")
 end)
 
+test("a rare with a hidden name: named by its npc id, shown as the game gives it, told by %t", function()
+    local G = "Creature-0-1-2-3-%d-0000"
+    -- The GUID readable: the client names the npc itself.
+    Fake { instance = "party", group = true, db = { enabled = true }, creatures = { [9960] = "Crystal Fang" },
+           plates = { { secret = true, guid = G:format(9960), class = "rare" } } }
+    local ns = Load()
+    Fire("PLAYER_LOGIN")
+    local hits = ns.Scan({})
+    eq(hits[1].name, "Crystal Fang", "named by the npc id")
+    eq(hits[1].hidden, nil)
+    eq(ns.db.history[1].name, "Crystal Fang")
+    eq(#W.addon, 1, "shared by its name")
+    -- Name and GUID hidden: the card shows the secret name, Tell uses %t once it is the target.
+    Fake { instance = "party", group = true, db = { enabled = true },
+           plates = { { secret = true, secretGuid = true, class = "rare" } } }
+    ns = Load()
+    Fire("PLAYER_LOGIN")
+    hits = ns.Scan({})
+    eq(hits[1].hidden, true)
+    assert(issecretvalue(hits[1].secretName), "the secret name is kept for the card")
+    assert(issecretvalue(W.named.GulliMobFinderCard.title:GetText()), "the card shows the game's name")
+    ns.TellGroup(hits[1].name, hits[1])
+    assert(W.said[#W.said][1]:find(ns.L.RARE, 1, true), "no target: the word Rare")
+    W.target = W.plates[1]
+    ns.TellGroup(hits[1].name, hits[1])
+    assert(W.said[#W.said][1]:find("%t", 1, true), "targeted: the chat fills in the name")
+    eq(#W.addon, 0, "a hidden find is still not shared")
+end)
+
 io.write(string.format("\n%d tests, %d failed\n", count, failed))
 os.exit(failed == 0 and 0 or 1)

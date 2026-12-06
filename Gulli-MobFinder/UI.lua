@@ -266,7 +266,7 @@ function ns.ShowFind(hits)
     local buttons = {}
     if IsInGroup and IsInGroup() then
         buttons[#buttons + 1] = { text = L.TELL_BTN, keep = true,
-            onClick = function() if card.hit then ns.TellGroup(card.hit.name) end end }
+            onClick = function() if card.hit then ns.TellGroup(card.hit.name, card.hit) end end }
     end
     buttons[#buttons + 1] = { text = L.PIN, keep = true, onClick = function()
         local last = ns.db.history[1]
@@ -274,6 +274,8 @@ function ns.ShowFind(hits)
     end }
     card:Set({ icon = "Interface\\Icons\\Ability_Hunter_SniperShot", portrait = portrait, title = h.name,
                text = " ", kind = "bad", buttons = buttons, seconds = ns.CARD_SECONDS })
+    -- A hidden name still shows as the game gives it: a widget may draw a secret value.
+    if h.secretName then pcall(card.title.SetText, card.title, h.secretName) end
     cardLine()
     showTarget(not h.hidden)
     layoutCard()
