@@ -15,7 +15,7 @@ local function data() return ns.Data and ns.Data.pos end
 -- node after TIMEOUT, keep a reading MAX_AGE seconds (MOVING_AGE while the player moves), and
 -- solve from at least MIN_READINGS of ACTIVE nodes at a time.
 ns.LOC = { SETTLE = 0.15, TIMEOUT = 1.0, SAME = 1.0, MAX_AGE = 3.0, MOVING_AGE = 1.6, ACTIVE = 5,
-    MIN_READINGS = 4, MAX_RESIDUAL = 12, PAUSE = 2.0, FIX_AGE = 4.0, HEADING_MOVE = 3 }
+    MIN_READINGS = 4, MAX_RESIDUAL = 12, PAUSE = 2.0, FIX_AGE = 4.0, HEADING_MOVE = 3, BLIND_RETRY = 60 }
 
 local TAXI_PIN = 2   -- Enum.SuperTrackingMapPinType.TaxiNode
 local TRACK_PIN = 6  -- Enum.SuperTrackingType.MapPin
@@ -236,8 +236,10 @@ function ns.LocateStart(inst, now)
     if L.on then ns.LocateStop() end
     if not (C_SuperTrack and C_SuperTrack.SetSuperTrackedMapPin and C_Navigation and C_Navigation.GetDistance) then return false end
     -- since build 71309 the game may give no distance where it hides the player's position
+    -- a dungeon where it gave none is tried again a minute later: the first round may fall in
+    -- a moment the game keeps it back (a loading screen, a flight master not known yet)
     L.blind = L.blind or {}
-    if L.blind[inst] then return false end
+    if L.blind[inst] and (now or GetTime()) < L.blind[inst] then return false end
     L.bad = L.inst == inst and L.bad or {}
     local list = anchorsFor(inst)
     if not list or #list < ns.LOC.MIN_READINGS then return false end
@@ -324,7 +326,13 @@ function ns.LocateStep(now)
             if d == nil and not L.got then
                 L.empty = L.empty + 1
                 if L.empty >= math.min(ns.LOC.ACTIVE, #L.list) then
-                    L.blind[L.inst] = true
+                    L.blind[L.inst] = now + ns.LOC.BLIND_RETRY
+                    -- say once per dungeon and session why the arrow does not come
+                    L.told = L.told or {}
+                    if not L.told[L.inst] then
+                        L.told[L.inst] = true
+                        print("|cff9ad0ffGulli-DungeonPrep|r: " .. ns.L.LOC_BLIND)
+                    end
                     return ns.LocateStop()
                 end
             end
@@ -528,8 +536,8 @@ function ns.LocateStatus()
         local bad = {}
         for id in pairs(L.bad or {}) do bad[#bad + 1] = id end
         if #bad > 0 then lines[#lines + 1] = "refused: " .. table.concat(bad, " ") end
-    elseif inst and L.blind and L.blind[inst] then
-        lines[#lines + 1] = "measuring: off (the game gives no distance here)"
+    elseif inst and L.blind and L.blind[inst] and GetTime() < L.blind[inst] then
+        lines[#lines + 1] = ("measuring: off (the game gives no distance here, again in %.0f s)"):format(L.blind[inst] - GetTime())
     else
         lines[#lines + 1] = "measuring: off (open the Map tab of this dungeon)"
     end

@@ -2765,8 +2765,19 @@ test("where am I: where the game gives no distance, the locator stops and gives 
     eq(W.track.quest, 4242, "the quest the player tracked comes back")
     eq(W.track.alpha[2], 1, "and the marker")
     local sets = W.track.sets
+    local said = 0
+    for _, line in ipairs(W.printed) do if line:find(ns.L.LOC_BLIND, 1, true) then said = said + 1 end end
+    eq(said, 1, "one chat line says why")
     walk(ns, v, 5)
-    eq(W.track.sets, sets, "it does not start again in that instance")
+    eq(W.track.sets, sets, "it does not start again at once")
+    W.now = W.now + ns.LOC.BLIND_RETRY
+    walk(ns, v, 0.2)
+    assert(W.track.sets > sets, "a minute later it tries again")
+    walk(ns, v, 10)
+    eq(ns.loc.on, false, "and stops again")
+    said = 0
+    for _, line in ipairs(W.printed) do if line:find(ns.L.LOC_BLIND, 1, true) then said = said + 1 end end
+    eq(said, 1, "without a second chat line")
 end)
 
 test("where am I: on our own drawing of Lower Blackrock Spire the arrow stands at the boss", function()
