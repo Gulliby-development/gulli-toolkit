@@ -244,6 +244,7 @@ function ns.LocateStart(inst, now)
     local list = anchorsFor(inst)
     if not list or #list < ns.LOC.MIN_READINGS then return false end
     L.on, L.inst, L.list, L.cur, L.readings, L.fix = true, inst, list, 1, {}, nil
+    L.diag = {}
     L.ours = {}
     for _, id in ipairs(list) do L.ours[id] = true end
     L.pauseUntil, L.last, L.empty, L.got = 0, nil, 0, false
@@ -305,25 +306,32 @@ function ns.LocateStep(now)
     if not L.checked then
         L.checked = true
         local pt, pid = call(st.GetSuperTrackedMapPin)
+        L.diag = L.diag or {}
+        L.diag.pin = tostring(pt) .. ":" .. tostring(pid)
         if pt ~= nil and (pt ~= TAXI_PIN or pid ~= id) then
             if not refuse(id) then ns.LocateStop() return end
             return switch(now)
         end
         local top = call(st.GetHighestPrioritySuperTrackingType)
+        L.diag.top = tostring(top)
         if top ~= nil and top ~= TRACK_PIN then
+            L.diag.outranked = (L.diag.outranked or 0) + 1
             -- something the player tracks outranks the pin: wait and try again
             L.pauseUntil = now + ns.LOC.PAUSE
             return switch(now + ns.LOC.PAUSE)
         end
     end
     local d = call(C_Navigation.GetDistance)
+    L.diag = L.diag or {}
+    L.diag.d = secret(d) and "secret" or tostring(d)
     local fresh = number(d) and d > 0
     if fresh and L.last and L.last.id ~= id and math.abs(d - L.last.d) < ns.LOC.SAME then fresh = false end
     if not fresh then
         if waited >= ns.LOC.TIMEOUT then
             -- no number at all from a whole round of nodes: the game keeps the distance from
             -- us here, so stop and give the player's tracking back for this session
-            if d == nil and not L.got then
+            if not number(d) or d <= 0 then L.diag.misses = (L.diag.misses or 0) + 1 end
+            if (d == nil or (number(d) and d <= 0)) and not L.got then
                 L.empty = L.empty + 1
                 if L.empty >= math.min(ns.LOC.ACTIVE, #L.list) then
                     L.blind[L.inst] = now + ns.LOC.BLIND_RETRY
@@ -540,6 +548,11 @@ function ns.LocateStatus()
         lines[#lines + 1] = ("measuring: off (the game gives no distance here, again in %.0f s)"):format(L.blind[inst] - GetTime())
     else
         lines[#lines + 1] = "measuring: off (open the Map tab of this dungeon)"
+    end
+    if L.diag then
+        local g = L.diag
+        lines[#lines + 1] = ("game: distance %s, pin %s, top %s, outranked %d, misses %d"):format(
+            g.d or "-", g.pin or "-", g.top or "-", g.outranked or 0, g.misses or 0)
     end
     local f = L.fix
     if f then

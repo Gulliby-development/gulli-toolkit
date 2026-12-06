@@ -2780,6 +2780,21 @@ test("where am I: where the game gives no distance, the locator stops and gives 
     eq(said, 1, "without a second chat line")
 end)
 
+test("where am I: a distance of 0 from every flight master counts as none, and /gdj where shows what the game said", function()
+    Fake({})
+    local ns = Load()
+    local P = ns.Data.pos
+    local view = ns.MapView("SFK", {})
+    local v = view[1]
+    local box = P.floors[v.map]
+    inside(ns, box[1], { (box[2] + box[3]) / 2, (box[4] + box[5]) / 2, 60 }, {})
+    C_Navigation.GetDistance = function() return 0 end
+    eq(walk(ns, v, 10), nil, "no arrow")
+    eq(ns.loc.on, false, "it stopped")
+    local text = table.concat(ns.LocateStatus(), "\n")
+    assert(text:find("distance 0", 1, true), text)
+end)
+
 test("where am I: on our own drawing of Lower Blackrock Spire the arrow stands at the boss", function()
     Fake({})
     local ns = Load()
