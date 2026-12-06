@@ -1214,13 +1214,15 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3)
         return
     end
     if event == "PLAYER_TOTEM_UPDATE" then
+        if ns.OnHawkTotem then ns.OnHawkTotem() end
         if ns.RefreshHawks then ns.RefreshHawks() end
         return
     end
-    if event == "UNIT_SPELLCAST_SUCCEEDED" and a1 == "player" and ns.OnHawkCast and ns.OnHawkCast(a3) then
+    if event == "UNIT_SPELLCAST_SUCCEEDED" and a1 == "player" and ns.OnHawkCast and ns.OnHawkCast(a3, a2) then
         if ns.RefreshHawks then ns.RefreshHawks() end
     end
     if event == "PLAYER_DEAD" and ns.HawksGone then ns.HawksGone() end
+    if event == "PLAYER_REGEN_DISABLED" and ns.HawksFightStart then ns.HawksFightStart() end
     if (event == "SPELLS_CHANGED" or event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_DEAD")
         and ns.RefreshHawks then ns.RefreshHawks() end
     if (event == "UNIT_AURA" or event == "UNIT_INVENTORY_CHANGED" or event == "UNIT_SPELLCAST_SUCCEEDED")
