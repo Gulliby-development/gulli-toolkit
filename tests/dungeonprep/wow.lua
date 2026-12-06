@@ -232,7 +232,7 @@ function Fake(spec)
 end
 
 function Load()
-    return W.Load("Gulli-DungeonPrep", { "Locales.lua", "Data.lua", "Data_de.lua", "Data_es.lua", "Data_fr.lua", "Data_pl.lua", "Data_pt.lua", "Data_ru.lua", "Data_zh.lua", "JournalData.lua", "MapData.lua", "PosData.lua", "Core.lua", "Journal.lua", "Contents.lua", "Map.lua", "Run.lua", "Locate.lua", "Skin.lua", "Book.lua", "Home.lua", "UI.lua", "Tracker.lua", "RunTracker.lua" })
+    return W.Load("Gulli-DungeonPrep", { "Locales.lua", "Data.lua", "Data_de.lua", "Data_es.lua", "Data_fr.lua", "Data_pl.lua", "Data_pt.lua", "Data_ru.lua", "Data_zh.lua", "JournalData.lua", "MapData.lua", "Core.lua", "Journal.lua", "Contents.lua", "Map.lua", "Run.lua", "Skin.lua", "Book.lua", "Home.lua", "UI.lua", "Tracker.lua", "RunTracker.lua" })
 end
 
 dofile("tests/protected.lua")(W)

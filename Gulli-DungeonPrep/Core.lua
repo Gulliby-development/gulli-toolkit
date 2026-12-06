@@ -13,9 +13,6 @@ end
 ns.DEFAULTS = {
     keys = true, remind = true, tomtom = true, hideLater = false,
     warnEnter = true, wishAlert = true, learn = true, mainOnly = true,
-    -- the player's arrow on the Map tab (Locate.lua) stays off until it is proven in the game
-    -- (owner's request of 2026-12-01: off by default, marked alpha)
-    arrow = false,
     -- the dungeon map inside the game's world map (M), off until proven in the game
     -- (owner's request of 2026-12-02: off by default, marked alpha)
     worldMap = false,
@@ -1343,6 +1340,9 @@ local function onEvent(self, event, a1, ...)
         -- Unlock mode places it, so it has no lock of its own.
         if not ns.db.hudHidden then ns.db.tracker, ns.db.hudHidden = nil, true end
         ns.db.trackerLocked = nil
+        -- the player arrow is gone (owner's decision of 2026-12-06: the game gives no position
+        -- or distance inside a dungeon), and so are its switch and the floor heights it learned
+        ns.db.arrow, ns.db.floorZ = nil, nil
         self:RegisterEvent("QUEST_LOG_UPDATE")
         self:RegisterEvent("PLAYER_ENTERING_WORLD")
         self:RegisterEvent("GET_ITEM_INFO_RECEIVED")
@@ -1486,10 +1486,6 @@ SlashCmdList.GULLIDUNGEONPREP = function(msg)
         if ns.Refresh then ns.Refresh() end
         return
     end
-    if msg == "WHERE" and ns.LocateStatus then
-        for _, line in ipairs(ns.LocateStatus()) do print("|cffffd100gdj where|r " .. line) end
-        return
-    end
     if msg == "TRACKER" and ns.ToggleRun then
         ns.ToggleRun()
         return
@@ -1529,7 +1525,7 @@ ns.OPT_ICON = {
     remind = "Interface\\Icons\\INV_Letter_15", keys = "Interface\\Icons\\INV_Misc_Key_04",
     tomtom = "Interface\\Icons\\INV_Misc_Map_01", hideLater = "Interface\\Icons\\INV_Misc_PocketWatch_01",
     warnEnter = "Interface\\Icons\\Ability_Warrior_BattleShout", wishAlert = "Interface\\Icons\\INV_Misc_Gem_Pearl_04",
-    learn = "Interface\\Icons\\INV_Misc_Book_09", arrow = "Interface\\Icons\\INV_Misc_Spyglass_02",
+    learn = "Interface\\Icons\\INV_Misc_Book_09",
     worldMap = "Interface\\Icons\\INV_Misc_Map08",
     runTracker = "Interface\\Icons\\Ability_Hunter_SniperShot",
     runRares = "Interface\\Icons\\Ability_Hunter_MarkedForDeath",

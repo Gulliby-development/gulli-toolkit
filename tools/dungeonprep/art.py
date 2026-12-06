@@ -2,8 +2,8 @@
 StairsDown.tga and StairsUp.tga, the round icon of the way to another floor (stone stairs on
 dark stone with a gold arrow). The icon box crops 8% of each edge and rounds the rest, so the
 picture fills the whole square. Plaque.tga is the square under a floor's number on the map: dark
-leather in a bevelled gold frame with a stud in each corner, on a soft shadow. Me.tga is the player's arrow on the map: a gold arrowhead
-pointing up (north) with a dark casing on a clear ground, turned by the player's facing. Also writes tools/preview/.cache/art/ for the window previews.
+leather in a bevelled gold frame with a stud in each corner, on a soft shadow.
+Also writes tools/preview/.cache/art/ for the window previews.
 
 Needs Pillow. Run from the repository root: python3 tools/dungeonprep/art.py
 """
@@ -79,21 +79,6 @@ def picture(down):
     return img.resize((SIZE, SIZE), Image.LANCZOS)
 
 
-def me():
-    """The player's arrow: a gold arrowhead with a notch, pointing up, cased in dark brown."""
-    img = Image.new("RGBA", (BIG, BIG), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    c = BIG / 2
-    pts = [(c, BIG * 0.08), (BIG * 0.80, BIG * 0.88), (c, BIG * 0.68), (BIG * 0.20, BIG * 0.88)]
-    d.polygon(pts, fill=GOLD_EDGE + (255,))
-    d.line(pts + [pts[0]], fill=GOLD_EDGE + (255,), width=SS * 7, joint="curve")
-    inner = [(c, BIG * 0.17), (BIG * 0.71, BIG * 0.80), (c, BIG * 0.62), (BIG * 0.29, BIG * 0.80)]
-    d.polygon(inner, fill=GOLD + (255,))
-    # the lit half, so the arrow reads as a raised shape at any turn
-    d.polygon([(c, BIG * 0.17), (c, BIG * 0.62), (BIG * 0.29, BIG * 0.80)], fill=(255, 232, 160, 255))
-    return img.resize((SIZE, SIZE), Image.LANCZOS)
-
-
 def rounded(size, box, r, fill=255):
     m = Image.new("L", (size, size), 0)
     ImageDraw.Draw(m).rounded_rectangle(box, radius=r, fill=fill)
@@ -150,10 +135,6 @@ def main():
     img.save(OUT / "Plaque.tga", format="TGA", rle=False)
     img.save(PREVIEW / "Plaque.png")
     print((OUT / "Plaque.tga").relative_to(ROOT))
-    img = me()
-    img.save(OUT / "Me.tga", format="TGA", rle=False)
-    img.save(PREVIEW / "Me.png")
-    print((OUT / "Me.tga").relative_to(ROOT))
 
 
 if __name__ == "__main__":

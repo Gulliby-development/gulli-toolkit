@@ -10,7 +10,6 @@ frame); the art in Maps/ has the same frame (tools/dungeonprep/maps.py).
 A new map: a row in MAPS and LABELS, the floor art in tools/dungeonprep/maps/<KEY><n>.jpg, then this
 script and maps.py.
 """
-import os
 import pathlib
 import re
 import sys
@@ -21,7 +20,6 @@ from build_journal import by_order  # noqa: E402
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 OUT = ROOT / "Gulli-DungeonPrep" / "MapData.lua"
 JOURNAL = ROOT / "Gulli-DungeonPrep" / "JournalData.lua"
-POS = ROOT / "Gulli-DungeonPrep" / "PosData.lua"
 
 # our dungeon key -> [(ForeverDungeonRoutes key, its floor map ids)], the parts in our floor order:
 # a dungeon of several wings (Scarlet Monastery, Dire Maul, Blackrock Spire) has one part per wing
@@ -146,12 +144,10 @@ MISSING = []
 # 17 Halycon and Gizrul, 18 Ghok, 19 Wyrmthalak), the way from the passage a level is entered by
 # (A the door, then C, D, E, F) past its bosses to the next one. `also` keeps the game's maps of the
 # spire, which tell the wing (ns.CurrentDungeon), since no floor of ours is one of them.
-# map 220's frame (PosData: x north from -718.52 to -255.17, y west from -252.27 to 442.76) as a geo row
-GEO_220 = (109, 0, -1 / (442.76 + 252.27), 442.76 / (442.76 + 252.27), -1 / (-255.17 + 718.52), 0, -255.17 / (-255.17 + 718.52))
 OWN = {
     "LBRS": {
         "also": [253, 252, 251, 250, 254, 255],
-        # where ForeverDungeonRoutes puts the same bosses on the game's maps: the arrow's anchors
+        # the game's maps of the spire, which name the wing
         "game": [("lowerblackrock", [253, 252, 251, 250, 254, 255])],
         "paths": [
             (1, [(133, 122), (172, 116), (200, 150), (232, 175), (230, 213), (245, 232), (285, 222), (315, 217), (343, 201)]),
@@ -227,12 +223,10 @@ OWN = {
     # The Sunken Temple as Reyes' four levels of the game's map 220, redrawn in our style (owner's
     # pick of 2026-12-05), and our own drawing of the main level (Jammal'an, the Avatar, the dragons,
     # the Shade) as the fifth, since Reyes has no level for those bosses. Points are pixels of the
-    # drawing itself (1503 x 1002); `geo` per floor: Reyes' levels lie on the frame of map 220
-    # (its world box in PosData.lua), the fifth keeps the fit of the overview it was drawn from.
+    # drawing itself (1503 x 1002).
     "ST": {
         "drawing": True,
         "also": [220],
-        "geo": [GEO_220] * 4 + [(109, 0.000136584, -0.00128033, 0.702602, -0.00180286, 0.000212205, -0.42404)],
         "paths": [
             # the entrance (the portal), down the hall to the lower ring
             (1, [(755, 258), (750, 340), (760, 450), (750, 700)]),
@@ -259,15 +253,6 @@ OWN = {
     },
     "UBRS": {
         "game": [("upperblackrock", [1002295, 1002296, 1002297])],
-        # ForeverDungeonRoutes rebuilt the spire's floors itself, on the frame of the game's spire maps
-        "boxes": {1002295: 250, 1002296: 250, 1002297: 250},
-        # the first part has no boss: its way in and the passage to the next part. The way in is
-        # where the instance puts a player who comes in (world 78.4, -226 on map 229, the spot
-        # the arrow showed at the door in the game); ForeverDungeonRoutes' first floor starts
-        # more than 100 yards from it, which put the arrow beside the drawing and on floor 2
-        "anchors": [(1, 12, 190, 1002295, 0.2668, 0.3824), (1, 62, 40, 1002295, 0.302, 0.215)],
-        # the first part has only these two points: a weak pull toward the shared fit keeps them
-        "pull": {1: 0.2},
         "paths": [
             (1, [(12, 190), (60, 190), (110, 150), (80, 90), (62, 40)]),
             (2, [(45, 268), (45, 325), (120, 400), (75, 420), (22, 410)]),
@@ -290,83 +275,6 @@ OWN = {
                        "Lord Valthalak": 3070, "General Drakkisath": 3069},
     },
 }
-
-
-def pos_boxes():
-    """uiMapID -> the world box of its frame and its instance, from PosData.lua"""
-    text = POS.read_text(encoding="utf-8")
-    return {int(m.group(1)): [float(v) for v in m.group(2).split(",")[:5]]
-            for m in re.finditer(r"P\.floors\[(\d+)\] = \{ ([^}]*) \}", text)}
-
-
-def game_spots(fdr_src, parts):
-    """English boss name -> (uiMapID, x, y) where ForeverDungeonRoutes puts it on the game's map"""
-    out = {}
-    for fdr_key, part in parts:
-        for m in re.finditer(r'\{kind="\w+", floor=(\d+), x=([\d.]+), y=([\d.]+), name="([^"]+)"', route_block(fdr_src, fdr_key)):
-            if int(m.group(1)) in part:
-                out.setdefault(ALIASES.get(m.group(4), m.group(4)), (int(m.group(1)), float(m.group(2)), float(m.group(3))))
-    return out
-
-
-def geo(key, o, fdr_src):
-    """Per floor of an own map: { instance, a, b, c, d, e, f }, the world point (x north, y west) to
-    0..1 of the floor's frame, u = a x + b y + c, w = d x + e y + f. Fitted from the bosses ForeverDungeonRoutes
-    places on the game's maps: one linear part for the whole overview, each part's own shift, and each
-    part's linear part pulled toward the shared one (an overview is drawn by hand, not to scale)."""
-    import numpy as np
-    from wowpeek import OVERVIEWS, scale
-    boxes, spots = pos_boxes(), game_spots(fdr_src, o["game"])
-    rows, inst = [], None
-    for kind, fl, x, y, name in o["stops"]:
-        g = spots.get(name)
-        box = g and boxes.get(o.get("boxes", {}).get(g[0], g[0]))
-        if not box:
-            continue
-        inst = int(box[0])
-        # the inverse of ns.WorldToFloor
-        wy, wx = box[4] - g[1] * (box[4] - box[3]), box[2] - g[2] * (box[2] - box[1])
-        rows.append((fl, x, y, wx, wy))
-    for fl, x, y, ui, gx, gy in o.get("anchors", []):
-        box = boxes[o.get("boxes", {}).get(ui, ui)]
-        inst = int(box[0])
-        rows.append((fl, x, y, box[2] - gy * (box[2] - box[1]), box[4] - gx * (box[4] - box[3])))
-    nparts = len(OVERVIEWS[key][1])
-    parts = sorted({r[0] for r in rows})
-    if not rows or len(parts) < nparts:
-        sys.exit("%s: every floor needs a boss on the game's map for the arrow" % key)
-    # world in hundreds of yards, so the pull toward the shared part weighs alike everywhere
-    k = 0.01
-    n = 4 + 2 * len(parts)
-    a, b = [], []
-    for fl, x, y, wx, wy in rows:
-        i = parts.index(fl)
-        r = [0.0] * n; r[0], r[1], r[4 + 2 * i] = wx * k, wy * k, 1; a.append(r); b.append(x)
-        r = [0.0] * n; r[2], r[3], r[5 + 2 * i] = wx * k, wy * k, 1; a.append(r); b.append(y)
-    shared = np.linalg.lstsq(np.array(a), np.array(b), rcond=None)[0]
-    out, worst = [], 0.0
-    for fl in range(1, nparts + 1):
-        pts = [r for r in rows if r[0] == fl]
-        lam = o.get("pull", {}).get(fl, 2.0)
-        a, b = [], []
-        for _, x, y, wx, wy in pts:
-            a.append([wx * k, wy * k, 1, 0, 0, 0]); b.append(x)
-            a.append([0, 0, 0, wx * k, wy * k, 1]); b.append(y)
-        for j, c in zip((0, 1, 3, 4), shared[:4]):
-            r = [0.0] * 6; r[j] = lam; a.append(r); b.append(lam * c)
-        m = np.linalg.lstsq(np.array(a), np.array(b), rcond=None)[0]
-        for _, x, y, wx, wy in pts:
-            if os.environ.get("GEO_DEBUG"):
-                print("  %s %d: %.0f, %.0f at %d, %d" % (key, fl, m[0] * wx * k + m[1] * wy * k + m[2] - x, m[3] * wx * k + m[4] * wy * k + m[5] - y, x, y))
-            worst = max(worst, abs(m[0] * wx * k + m[1] * wy * k + m[2] - x), abs(m[3] * wx * k + m[4] * wy * k + m[5] - y))
-        # then the overview's pixel to the frame, as wowpeek.spot does
-        s, ox, oy = scale(key, fl)
-        x0, y0 = OVERVIEWS[key][1][fl - 1][:2]
-        su, sw = s / 1536, s / 1024
-        out.append([inst, m[0] * k * su, m[1] * k * su, (ox + (m[2] - x0) * s) / 1536,
-                    m[3] * k * sw, m[4] * k * sw, (oy + (m[5] - y0) * s) / 1024])
-    print("%s: the arrow's fit misses a boss by at most %.0f pixels of the overview" % (key, worst))
-    return out
 
 
 def drawn(key, o):
@@ -397,18 +305,13 @@ def drawn(key, o):
 
 def own(key, o, fdr_src, pictures=""):
     from wowpeek import spot
-    fit = geo
     if o.get("drawing"):
-        # points in pixels of the drawing itself, geo given per floor
+        # points in pixels of the drawing itself
         def spot(_, fl, x, y):
             return round(x / 1503, 4), round(y / 1002, 4)
-
-        def fit(*_):
-            return o["geo"]
     npcs = journal_npcs(key)
     floors = len({fl for fl, _ in o["paths"]})
     lines = ["%s = {" % key, "  floors = %d," % floors, "  maps = %s," % lua_list([0] * floors),
-             "  geo = { %s }," % ", ".join("{ %d, %s }" % (g[0], ", ".join("%.6g" % v for v in g[1:])) for g in fit(key, o, fdr_src)),
              "  labels = { %s }," % ", ".join(lua_list(xy) for xy in LABELS[key])]
     # the game's maps of the instance and their names: only ns.CurrentDungeon reads them, to name the wing
     also = o.get("also") or [f for _, part in o["game"] for f in part]
@@ -589,7 +492,6 @@ def main():
         "--   labels = { { x, y, room } per floor }, names = { the floor's name by language, or false } (only",
         "--   where the game has no map, so no name of its own), title = the English name on the scroll of",
         "--   a dungeon of one floor, also = the game's maps of a dungeon whose floors are our own drawings,",
-        "--   geo = { { instance, a, b, c, d, e, f } per floor } of such a dungeon: the world point to the frame,",
         "--   paths = { { main, floor, { x1, y1, x2, y2, ... } } }, doors = { { floor, x, y } }: more entrances,",
         "--   stops = { { kind (boss, rare, optional), floor, x, y, npc, encounter id } } }: the route",
         "--   of a group, floor by floor, and where each boss stands, as 0..1 of the floor's map.",
