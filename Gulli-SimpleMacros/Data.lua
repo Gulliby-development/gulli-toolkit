@@ -120,6 +120,9 @@ add(H, "HUN_HYBRID", "c", "d", "/targetenemy [noharm][dead]|{PET}|/cast {X} $297
 add(H, "HUN_MELEE", "c", nil, "{ATK}|{PET}|/cast $1495|/cast $2973", { main = 2973 })
 add(H, "HUN_RAPID", "c", nil, "{PET}|/use 13|/use 14|/cast $3045", { main = 3045 })
 add(H, "HUN_FEIGN", "c", nil, "/stopcasting|/petfollow [{M}]|/cast $5384", { main = 5384 })
+-- Eagle Eye looks at the spot under the cursor; "!" keeps a second press from ending it, so each
+-- press looks farther (the popular "spammable Eagle Eye"). With the key a plain cast ends it.
+add(H, "HUN_EAGLE", "u", nil, "/cast [{M}] $6197; [@cursor] !$6197", { main = 6197, note = "N_EAGLE" })
 add(H, "HUN_VOLLEY", "c", nil, "{PET}|/cast [@cursor] $1510", { chan = 1510 })
 add(H, "HUN_STINGSHOT", "c", nil, "{PET}|/castsequence reset=target $1978, $3044|/cast !$75",
     { main = 3044, title = "T_STINGSHOT" })
