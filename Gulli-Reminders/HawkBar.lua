@@ -1,15 +1,15 @@
 -- The hawk bar on the screen (a hunter's Summon Hawk): an icon per hawk with its seconds left and a
--- thin bar that drains under it, and how many fly of the most. Hawks.lua says what it shows; this
--- file only draws it. Off at first; the hub's Unlock mode shows and places it.
+-- thin bar that drains under it, nothing else (owner's request of 2026-12-06: no background, no
+-- count, no label). Hawks.lua says what it shows; this file only draws it. Off at first; the hub's
+-- Unlock mode shows and places it.
 
 local _, ns = ...
 local L = ns.L
 local S = ns.Skin
 
-local ICON, GAP, PAD = 36, 6, 8
-local COUNT_W = 68
-local W = PAD + ICON * 2 + GAP + 10 + COUNT_W + PAD
-local H = PAD + ICON + 4 + 4 + PAD
+local ICON, GAP = 36, 6
+local W = ICON * 2 + GAP
+local H = ICON + 4 + 4
 local STEP = 0.1 -- seconds between two repaints while a hawk flies
 
 local bar
@@ -26,12 +26,11 @@ local function build()
     bar = CreateFrame("Frame", "GulliRemindersHawks", UIParent)
     bar:SetSize(W, H)
     bar:SetFrameStrata("MEDIUM")
-    S.HudPanel(bar)
     bar.slots = {}
     for i = 1, ns.HAWK_MAX do
         local b = CreateFrame("Frame", nil, bar)
         S.HudIcon(b, ICON)
-        b:SetPoint("TOPLEFT", PAD + (i - 1) * (ICON + GAP), -PAD)
+        b:SetPoint("TOPLEFT", (i - 1) * (ICON + GAP), 0)
         b:SetIcon(ns.HawkIcon())
         local track = CreateFrame("Frame", nil, bar)
         track:SetPoint("TOPLEFT", b, "BOTTOMLEFT", 0, -4)
@@ -44,16 +43,6 @@ local function build()
         b.track, b.fill = track, fill
         bar.slots[i] = b
     end
-    bar.count = S.Text(bar, 20, S.TEXT, "OUTLINE", "bold")
-    bar.count:SetPoint("TOPRIGHT", -PAD, -PAD - 2)
-    bar.count:SetWidth(COUNT_W)
-    bar.count:SetJustifyH("CENTER")
-    bar.label = S.Text(bar, 12, S.MUTED)
-    bar.label:SetPoint("TOP", bar.count, "BOTTOM", 0, -2)
-    bar.label:SetWidth(COUNT_W + 4)
-    bar.label:SetJustifyH("CENTER")
-    bar.label:SetWordWrap(false)
-    bar.label:SetText(L.HAWKS)
     S.Mover(bar, { label = L.FR_HAWKS,
         save = function(p, rp, x, y) ns.db.hawkPoint = { p, rp, x, y } end,
         reset = function() ns.db.hawkPoint = nil; ns.PlaceHawks() end })
@@ -88,9 +77,6 @@ local function paint(v)
             b.fill:SetShown(false)
         end
     end
-    bar.count:SetText(v.count .. "/" .. v.max)
-    local c = v.count > 0 and S.TEXT or S.MUTED
-    bar.count:SetTextColor(c[1], c[2], c[3], 1)
 end
 
 -- Shows, hides and repaints the bar: on a cast, a totem change, a setting, the Unlock mode, and
