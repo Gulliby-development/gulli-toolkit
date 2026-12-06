@@ -35,6 +35,7 @@ local PROF, REP, REAL, WORLD, WISH = 1, 2, 3, 4, 5
 ns.PAGES = { prof = PROF, rep = REP, real = REAL, reals = REAL, world = WORLD, wish = WISH, want = WISH }
 local PAGE_ICON = { TI .. "INV_Scroll_03", TI .. "INV_BannerPVP_02", ns.REAL_ICON, TI .. "INV_Misc_Bag_10", WISH_ICON }
 local RELIC_ICON = TI .. "INV_Relics_IdolofFerocity"
+local GONE_ICON = TI .. "INV_Misc_Spyglass_02"   -- what the game does not have yet
 local FILTER_ICON = { all = S.TAB.list, miss = TI .. "INV_Misc_QuestionMark", can = TI .. "INV_Misc_Coin_02" }
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local AH_ICON = "Interface\\Minimap\\Tracking\\Auctioneer"   -- the game's own picture of the auction house
@@ -495,9 +496,19 @@ local function entryFacts(e, state)
     return out, spot, r and r.reagents or {}
 end
 
+-- What WoW Forever does not have yet says so before the state, the last fact.
+local function goneFact(out, x)
+    local g = ns.Gone(x)
+    if g then table.insert(out, math.max(1, #out), { L.F_GONE, L["GONE_" .. g], S.WARN }) end
+    return out
+end
 local function factsOf(v)
-    if v.recipe then return recipeFacts(v.recipe, v.state, v.arg) end
-    return entryFacts(v.entry, v.state)
+    if v.recipe then
+        local out, spot, mats = recipeFacts(v.recipe, v.state, v.arg)
+        return goneFact(out, v.recipe), spot, mats
+    end
+    local out, spot, mats = entryFacts(v.entry, v.state)
+    return goneFact(out, v.entry), spot, mats
 end
 ns.FactsOf = factsOf
 
@@ -572,6 +583,8 @@ local function textTip(f)
     f:HookScript("OnLeave", hideTip)
 end
 
+local function goneSig() return ns.db and ns.db.showGone and "g" or "" end
+
 -- Drop-down lists -------------------------------------------------------------------------------------
 -- One menu for every filter: a frame of UIParent over everything (the hub is a toplevel window
 -- whose level climbs, so a child of the window would end up under its cards). A long list
@@ -588,6 +601,11 @@ local function menuRow(m)
     r.icon:SetPoint("LEFT", 6, 0)
     r.right = S.Text(r, 12, S.FAINT)
     r.right:SetPoint("RIGHT", -8, 0)
+    -- an on/off row (`switch`) shows a small switch at the right; the row takes the click
+    r.sw = S.MiniSwitch(r)
+    r.sw:SetPoint("RIGHT", -2, 0)
+    r.sw:EnableMouse(false)
+    r.sw:Hide()
     r.right:SetJustifyH("RIGHT")
     r.right:SetWordWrap(false)
     r.text = S.Text(r, 12)
@@ -622,13 +640,21 @@ local function menuRow(m)
             end
             return
         end
+        if it.switch ~= nil then
+            -- a switch keeps the list open, drawn again with its new state
+            local owner = m.owner
+            if it.pick then it.pick() end
+            if owner and m:IsShown() then m.owner = nil; openMenu(owner, owner.items()) end
+            return
+        end
         m:Hide()
         if it.pick then it.pick() end
     end)
     return r
 end
 
--- items: { { text, right, icon, on, tip, pick } or { head = text } }.
+-- items: { { text, right, icon, on, tip, pick, switch } or { head = text } }; an item with
+-- `switch` (true or false) is an on/off setting: a switch at its right, a click flips it.
 function openMenu(owner, items)
     if menu and menu:IsShown() and menu.owner == owner then menu:Hide(); return end
     local m = menu
@@ -700,6 +726,10 @@ function openMenu(owner, items)
         r.text:SetText(head and S.Upper(it.head) or it.text)
         r.text:SetTextColor(unpack((head and S.GOLD_DIM) or (it.on and S.Accent()) or S.TEXT))
         r.right:SetText(it.right or "")
+        r.sw:SetShown(it.switch ~= nil)
+        if it.switch ~= nil then r.sw:SetChecked(it.switch) end
+        r.right:ClearAllPoints()
+        r.right:SetPoint("RIGHT", it.switch ~= nil and -44 or -8, 0)
         S.Fill(r, it.on and { S.FILL[1], S.FILL[2], S.FILL[3], 0.34 } or S.CLEAR)
         r:Show()
     end
@@ -1427,6 +1457,11 @@ local function inspectFacts(v)
     if e and (e.world or (e.real and e.class == 4)) and e.ilvl > 0 then
         rows[#rows + 1] = { icon = ns.TYPE_ICON[e.type] or ns.SLOT_ICON[e.slot], label = L.F_ILVL, value = tostring(e.ilvl) }
     end
+    local gone = ns.Gone(v.recipe or e)
+    if gone then
+        rows[#rows + 1] = { icon = GONE_ICON, label = L.F_GONE, value = colour(L["GONE_" .. gone], S.WARN),
+                            short = colour(L.GONE_SHORT, S.WARN) }
+    end
     -- an item with no standing in the data: the row above says so already
     if v.state ~= "sold" then
         local text, c = ns.StateText(v.state, v.entry or v.arg)
@@ -1847,7 +1882,7 @@ local function paintProfessions()
     drops[1].menuW, drops[1].menuFill = nil, nil
     countText:SetText(S.Emph(L.COUNT_RECIPES:format(#rows) .. ", " .. L.COUNT_KNOWN:format(known)))
 end
-profP.sig = function() return table.concat({ profP.line or "", profP.slot or "", ns.db.filter, find }, "|") end
+profP.sig = function() return table.concat({ profP.line or "", profP.slot or "", ns.db.filter, find, goneSig() }, "|") end
 
 local function professionItems()
     local profs = ns.Professions()
@@ -1869,6 +1904,9 @@ local function filterItems()
         items[i] = { text = L["FILTER_" .. key:upper()], icon = FILTER_ICON[key], on = ns.db.filter == key,
                      tip = L["FILTER_" .. key:upper() .. "_TIP"], pick = function() ns.SetPref("filter", key) end }
     end
+    items[#items + 1] = { head = L.GONE_HEAD }
+    items[#items + 1] = { text = L.SHOW_GONE, icon = GONE_ICON, tip = L.SHOW_GONE_TIP, switch = ns.db.showGone == true,
+                          pick = function() ns.SetPref("showGone", not ns.db.showGone) end }
     return items
 end
 
@@ -2015,7 +2053,7 @@ local function paintReputations()
         countText:SetText(S.Emph(L.COUNT:format(shown)))
     end
 end
-repP.sig = function() return table.concat({ repP.faction or "", tostring(repP.line), ns.db.filter, find }, "|") end
+repP.sig = function() return table.concat({ repP.faction or "", tostring(repP.line), ns.db.filter, find, goneSig() }, "|") end
 
 local function factionItems()
     local items, group = {}, nil
@@ -2184,7 +2222,7 @@ local function paintReals()
     countText:SetText(S.Emph(L.COUNT:format(#rows)))
 end
 realP.sig = function()
-    return table.concat({ realP.slot or "", tostring(realP.class), ns.db.filter, find }, "|")
+    return table.concat({ realP.slot or "", tostring(realP.class), ns.db.filter, find, goneSig() }, "|")
 end
 
 -- This character's class, every class, then each class with how many items it can use.
@@ -2320,7 +2358,7 @@ local function paintWorld()
 end
 worldP.sig = function()
     return table.concat({ worldP.slot or "", worldP.type or "", worldP.quality or "", worldP.t0 and "t0" or "",
-                          find }, "|")
+                          find, goneSig() }, "|")
 end
 
 -- The types of the chosen slot: armour, then weapons, each under the game's own word for it.

@@ -7,7 +7,7 @@
 local ADDON, ns = ...
 local L = ns.L
 
-ns.DEFAULTS = { filter = "all" }
+ns.DEFAULTS = { filter = "all", showGone = false }
 ns.FILTERS = { "all", "miss", "can" }
 ns.ICON = "Interface\\AddOns\\Gulli-Treasury\\icon"
 local TI = "Interface\\Icons\\"
@@ -778,7 +778,24 @@ function ns.ReadState(r)
     return "hunt"
 end
 
-local function passes(state, filter)
+-- What WoW Forever does not have yet (Data.gone, written by the generator from what
+-- AllTheThings keeps commented out for sure: a raid or event that is not open, an NPC that is
+-- not in the game). 1 closed content, 2 its NPC is not in the game; nil when it is in the game.
+-- Only sure cases are there: anything ATT keeps out "until confirmed" shows as usual (owner's
+-- decision of 2026-12-06). Such things stay in the data and in the wish list; the lists hide
+-- them while "Show what is not in the game yet" (showGone) is off.
+function ns.Gone(x)
+    local g = ns.Data.gone
+    if not (g and x) then return nil end
+    if x.spell and x.spell > 0 and g.s[x.spell] then return g.s[x.spell] end
+    return x.item and g.i[x.item] or nil
+end
+function ns.Hides(x)
+    return not (ns.db and ns.db.showGone) and ns.Gone(x) ~= nil
+end
+
+local function passes(state, filter, x)
+    if x and ns.Hides(x) then return false end
     if filter == "miss" then return not ns.GOT[state] end
     if filter == "can" then return state == "can" end
     return true
@@ -790,13 +807,14 @@ end
 function ns.Recipes(line, opts)
     opts = opts or {}
     local memo = ns.Cached("recipes", function() return {} end, "skills", "rep", "names")
-    local sig = table.concat({ line, opts.slot or "", opts.filter or "", opts.find or "" }, "|")
+    local sig = table.concat({ line, opts.slot or "", opts.filter or "", opts.find or "",
+                              ns.db and ns.db.showGone and "g" or "" }, "|")
     if memo.sig == sig then return memo.out, memo.slots, memo.total end
     local out, slots, total = {}, {}, 0
     local words = ns.Words(opts.find)
     for i, r in ipairs(ns.lineRows[line] or {}) do
         local state, arg, arg2 = ns.RecipeState(r)
-        if passes(state, opts.filter) and (not words or ns.HasWords(ns.RecipeFold(r), words)) then
+        if passes(state, opts.filter, r) and (not words or ns.HasWords(ns.RecipeFold(r), words)) then
             slots[r.slot] = (slots[r.slot] or 0) + 1
             total = total + 1
             if not opts.slot or opts.slot == r.slot then
@@ -1061,7 +1079,7 @@ function ns.Factions()
                 local can, n = 0, 0
                 for _, e in ipairs(ns.repRows[f[1]]) do
                     n = n + 1
-                    if ns.RepState(e) == "can" then can = can + 1 end
+                    if not ns.Hides(e) and ns.RepState(e) == "can" then can = can + 1 end
                 end
                 out[#out + 1] = { id = f[1], name = st.name, group = ns.FactionGroup(f[1]), reaction = st.reaction,
                                   earned = st.earned, met = st.met, count = n, can = can,
@@ -1099,7 +1117,7 @@ function ns.Ladder(id, opts)
     local bands, lines, shown = {}, {}, 0
     for _, e in ipairs(ns.repRows[id] or {}) do
         e.state = ns.RepState(e)
-        if passes(e.state, opts.filter) and ns.Matches(ns.ItemName(e.item), opts.find) then
+        if passes(e.state, opts.filter, e) and ns.Matches(ns.ItemName(e.item), opts.find) then
             lines[e.line] = (lines[e.line] or 0) + 1
             if opts.line == nil or opts.line == e.line then
                 local b = bands[e.standing]
@@ -1228,12 +1246,13 @@ function ns.Drops(opts)
     opts = opts or {}
     local memo = ns.Cached("drops", function() return {} end, "bags", "names")
     local sig = table.concat({ opts.slot or "", opts.type or "", opts.quality or "", opts.t0 and "t0" or "",
-                               opts.find or "" }, "|")
+                               opts.find or "", ns.db and ns.db.showGone and "g" or "" }, "|")
     if memo.sig == sig then return memo.out, memo.slots, memo.types, memo.total, memo.t0 end
     local out, slots, types, total, t0 = {}, {}, {}, 0, 0
     local words = ns.Words(opts.find)
     for _, d in ipairs(drops()) do
         local fits = (not opts.quality or d.quality == opts.quality) and (not words or ns.HasWords(dropFold(d), words))
+            and not ns.Hides(d)
         if fits and d.set and (not opts.type or opts.type == d.type) then t0 = t0 + 1 end
         if fits and (not opts.t0 or d.set) then
             local inSlot = not opts.slot or opts.slot == d.slot
@@ -1415,7 +1434,7 @@ function ns.RealList(opts)
     local out, slots, classes, total = {}, {}, { [0] = 0 }, 0
     for _, e in ipairs(reals()) do
         local state = ns.RealState(e)
-        if passes(state, opts.filter) and (not words or ns.HasWords(ns.Fold(ns.ItemName(e.item)), words)) then
+        if passes(state, opts.filter, e) and (not words or ns.HasWords(ns.Fold(ns.ItemName(e.item)), words)) then
             local inSlot = not opts.slot or opts.slot == e.slot
             if inSlot then
                 if e.classes == 0 then
@@ -1891,6 +1910,7 @@ end
 
 function ns.SetPref(key, value)
     ns.db[key] = value
+    if key == "showGone" then ns.Invalidate() end
     if ns.Refresh then ns.Refresh() end
 end
 
