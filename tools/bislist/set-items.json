@@ -91,10 +91,6 @@
 16680,
 "mail"
 ],
-"Beaststalker's Gloves": [
-16676,
-"mail"
-],
 "Beaststalker's Mantle": [
 16679,
 "mail"
@@ -915,26 +911,6 @@
 239544,
 "mail"
 ],
-"Deathbone Chestplate": [
-14624,
-"plate"
-],
-"Deathbone Gauntlets": [
-14622,
-"plate"
-],
-"Deathbone Girdle": [
-14620,
-"plate"
-],
-"Deathbone Legguards": [
-14623,
-"plate"
-],
-"Deathbone Sabatons": [
-14621,
-"plate"
-],
 "Deathdealer's Boots": [
 21359,
 "leather"
@@ -1343,10 +1319,6 @@
 18203,
 ""
 ],
-"Fang of the Crystal Spider": [
-13218,
-""
-],
 "Felheart Belt": [
 16806,
 "cloth"
@@ -1751,10 +1723,6 @@
 23078,
 "plate"
 ],
-"Gauntlets of Valor": [
-16737,
-"plate"
-],
 "Gauntlets of Wrath": [
 16964,
 "plate"
@@ -2055,10 +2023,6 @@
 19958,
 ""
 ],
-"Hazza'rah's Charm of Magic": [
-19959,
-""
-],
 "Helm of Heroism": [
 226877,
 "plate"
@@ -2149,10 +2113,6 @@
 ],
 "Highlander's Lizardhide Girdle": [
 20046,
-"leather"
-],
-"Highlander's Lizardhide Shoulders": [
-20060,
 "leather"
 ],
 "Highlander's Mail Greaves": [
@@ -3075,10 +3035,6 @@
 239512,
 "plate"
 ],
-"Lightforge Bracers": [
-16722,
-"plate"
-],
 "Lightforge Gauntlets": [
 16724,
 "plate"
@@ -3261,6 +3217,14 @@
 ],
 "Marshal's Silk Leggings": [
 231605,
+"cloth"
+],
+"Necropile Leggings": [
+14632,
+"cloth"
+],
+"Necropile Mantle": [
+14633,
 "cloth"
 ],
 "Nemesis Belt": [
@@ -3726,6 +3690,10 @@
 "Premier General's Linked Spaulders": [
 272545,
 "mail"
+],
+"Premier General's Magus Amice": [
+272501,
+"cloth"
 ],
 "Premier General's Mail Spaulders": [
 273343,
@@ -4246,10 +4214,6 @@
 "Premier Scalemail Walkers": [
 274176,
 "mail"
-],
-"Premier Shadowhide Vices": [
-272467,
-"leather"
 ],
 "Premier Silk Boots": [
 272701,
@@ -4941,10 +4905,6 @@
 ],
 "Stormshroud Pants": [
 15057,
-"leather"
-],
-"Stormshroud Shoulders": [
-15058,
 "leather"
 ],
 "Striker's Diadem": [
