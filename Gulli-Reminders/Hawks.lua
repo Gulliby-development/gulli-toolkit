@@ -114,6 +114,7 @@ end
 -- cast whose spell cannot be read and a totem slot change at the same moment are a new hawk:
 -- whichever comes first waits ns.HAWK_PAIR seconds for the other.
 ns.HAWK_PAIR = 0.5
+ns.HAWK_GRACE = 1.5 -- seconds a cast waits for its totem slot
 local pendCast, pendTotem = false, false
 
 local function pair(t)
@@ -153,14 +154,21 @@ end
 function ns.OnHawkTotem()
     if not isHunter() then return false end
     local _, hidden = ns.HawkTotems()
-    if not hidden then pendTotem = false; return false end
+    if not hidden then pendTotem = false; ns.Hawks(); return false end
     local t = now()
-    -- A hawk that runs out now changes its slot too: that is no new hawk.
+    -- A hawk that runs out now, or one whose cast was just counted, changes its slot too: that
+    -- is no new hawk.
     for _, c in ipairs(ns.hawkCasts) do
         if math.abs(c + ns.HAWK_SECONDS - t) <= ns.HAWK_PAIR then return false end
+        if t - c >= 0 and t - c <= ns.HAWK_PAIR then return false end
     end
     pendTotem = t
     return pair(t)
+end
+
+-- A fight begins: note the hawks from the slots while they can still be read.
+function ns.HawksFightStart()
+    if isHunter() then ns.Hawks() end
 end
 
 -- The hunter died: no hawk flies on.
@@ -183,7 +191,24 @@ function ns.Hawks(t)
                 casts[#casts + 1] = t + left - ns.HAWK_SECONDS
             end
         end
+        -- A hawk cast a moment ago that the slots do not show yet stays (owner's report of
+        -- 2026-12-06: a hawk that started the fight was read away before its slot came, and the
+        -- fight then hid the slots).
+        for _, c in ipairs(ns.hawkCasts) do
+            if t - c >= 0 and t - c < ns.HAWK_GRACE then
+                local seen = false
+                for _, k in ipairs(casts) do
+                    if math.abs(k - c) <= ns.HAWK_GRACE then seen = true; break end
+                end
+                if not seen then
+                    casts[#casts + 1] = c
+                    local left = c + ns.HAWK_SECONDS - t
+                    out[#out + 1] = { left = left, frac = left / ns.HAWK_SECONDS }
+                end
+            end
+        end
         table.sort(casts)
+        while #casts > ns.HAWK_MAX do table.remove(casts, 1) end
         ns.hawkCasts = casts
     else
         prune(t)

@@ -1222,6 +1222,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3)
         if ns.RefreshHawks then ns.RefreshHawks() end
     end
     if event == "PLAYER_DEAD" and ns.HawksGone then ns.HawksGone() end
+    if event == "PLAYER_REGEN_DISABLED" and ns.HawksFightStart then ns.HawksFightStart() end
     if (event == "SPELLS_CHANGED" or event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_DEAD")
         and ns.RefreshHawks then ns.RefreshHawks() end
     if (event == "UNIT_AURA" or event == "UNIT_INVENTORY_CHANGED" or event == "UNIT_SPELLCAST_SUCCEEDED")

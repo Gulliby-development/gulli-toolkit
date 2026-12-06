@@ -1387,6 +1387,7 @@ test("the totem slots are the game's truth once a hawk was read there; secret va
     W.totems[1] = { name = "Searing Totem", start = W.now, dur = 30, icon = 5 }
     W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "a", HAWK)
     eq(ns.HawkView().count, 1, "no hawk in the slots yet: the cast counts")
+    W.now = W.now + 2
     W.totems[2] = { name = "Spell" .. HAWK, start = W.now - 10, dur = 18, icon = 9 }
     local v = ns.HawkView()
     eq(v.count, 1, "the slot's hawk, not another totem")
@@ -1470,6 +1471,37 @@ test("in a fight the game hides the spell of a cast too: a cast and a totem chan
     W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "SECRET", "SECRET")
     W.Fire("PLAYER_TOTEM_UPDATE", 2)
     eq(ns.HawkView().count, 1, "the hawk that ran out is gone, no new one came")
+    issecretvalue = nil
+end)
+
+test("a hawk that starts the fight counts, though its slot comes only after the fight hid them", function()
+    Fake({ class = "HUNTER", known = { HAWK }, db = { hawks = true } })
+    W.totems = {}
+    GetTotemInfo = function(slot)
+        local t = W.totems[slot]
+        if not t then return false, "", 0, 0, "" end
+        return t.have == nil and true or t.have, t.name, t.start, t.dur, t.icon, 1, t.spell or 0
+    end
+    local ns = Load()
+    -- A hawk was read from the slots earlier, so the slots are the truth while readable.
+    W.totems[1] = { name = "Hawk", start = W.now - 17, dur = 18, icon = 9, spell = HAWK }
+    eq(ns.HawkView().count, 1)
+    W.now = W.now + 2
+    W.totems[1] = nil
+    eq(ns.HawkView().count, 0, "it ran out")
+    -- Out of a fight the cast is read, the bar repaints before the slot is filled.
+    W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "a", HAWK)
+    eq(ns.HawkView().count, 1, "the cast counts before its slot shows")
+    -- The fight starts and hides the slots; the slot's own change is no second hawk.
+    issecretvalue = function(x) return x == "SECRET" end
+    W.Fire("PLAYER_REGEN_DISABLED")
+    W.totems[1] = { have = "SECRET", name = "SECRET", start = "SECRET", dur = "SECRET", icon = "SECRET" }
+    W.Fire("PLAYER_TOTEM_UPDATE", 1)
+    W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "SECRET", "SECRET")
+    W.now = W.now + 3
+    local v = ns.HawkView()
+    eq(v.count, 1, "one hawk flies in the fight")
+    eq(math.floor(v.slots[1].left + 0.5), 15, "with its time")
     issecretvalue = nil
 end)
 
