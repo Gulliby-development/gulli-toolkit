@@ -2275,7 +2275,7 @@ local function buildSettings(parent)
     for _, o in ipairs({ { "warnEnter", L.OPT_ENTER, L.OPT_ENTER_D }, { "remind", L.OPT_REMIND, L.OPT_REMIND_D },
                          { "wishAlert", L.OPT_WISH, L.OPT_WISH_D }, { "learn", L.OPT_LEARN, L.OPT_LEARN_D },
                          { "keys", L.OPT_KEYS, L.OPT_KEYS_D }, { "tomtom", L.OPT_TOMTOM, L.OPT_TOMTOM_D },
-                         { "hideLater", L.OPT_LATER, L.OPT_LATER_D }, { "arrow", L.OPT_ARROW, L.OPT_ARROW_D },
+                         { "hideLater", L.OPT_LATER, L.OPT_LATER_D },
                          { "worldMap", L.OPT_WORLDMAP, L.OPT_WORLDMAP_D },
                          { "runTracker", L.OPT_RUN, L.OPT_RUN_D },
                          { "runRares", L.OPT_RUN_RARES, L.OPT_RUN_RARES_D, under = "runTracker" } }) do
@@ -2754,31 +2754,6 @@ local function cameMark(canvas, big)
     return b
 end
 
--- The player on the map (Locate.lua): the gold arrow turned by the facing, or a gold dot while
--- the facing is not known.
-local ME_ART = "Interface\\AddOns\\Gulli-DungeonPrep\\Art\\Me" -- tools/dungeonprep/art.py
-local function meMark(canvas)
-    local b = CreateFrame("Button", nil, canvas)
-    b:SetSize(30, 30)
-    b:SetFrameLevel((tonumber(canvas:GetFrameLevel()) or 1) + 9)
-    b.arrow = b:CreateTexture(nil, "OVERLAY")
-    b.arrow:SetTexture(ME_ART)
-    b.arrow:SetSize(30, 30)
-    b.arrow:SetPoint("CENTER")
-    b.dot = S.Circle(b, 14, S.GOLD, "OVERLAY", 1)
-    b.dot:SetPoint("CENTER")
-    b.casing = S.Circle(b, 18, CASING, "ARTWORK", 1)
-    b.casing:SetPoint("CENTER")
-    b:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine(L.MAP_YOU, S.GOLD[1], S.GOLD[2], S.GOLD[3])
-        GameTooltip:Show()
-    end)
-    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    b:Hide()
-    return b
-end
-
 local function fillLink(b, x, y, icon, text, floor, ring, taken)
     b.floor = floor
     b.tip = text
@@ -3228,7 +3203,6 @@ local function buildMapPage(parent)
     canvas.lines, canvas.used, canvas.pins = {}, 0, {}
     canvas.came = cameMark(canvas)
     canvas.doors = { cameMark(canvas, true) }
-    canvas.me = meMark(canvas)
     canvas.dots, canvas.dotsUsed = {}, 0
     canvas.zones = {}
     canvas.art = canvas:CreateTexture(nil, "BACKGROUND")
@@ -3341,16 +3315,6 @@ local function buildMapPage(parent)
     p.wingBack:Hide()
     p.wingBack.plate:Hide()
     buildStrip(p, body)
-    -- the player's arrow follows ten times a second while the page shows; the locator stops
-    -- (and gives the game's tracking back) when it hides
-    local since = 0
-    p:SetScript("OnUpdate", function(_, elapsed)
-        since = since + (elapsed or 0)
-        if since < 0.1 then return end
-        since = 0
-        ns.MapPlaceMe()
-    end)
-    p:SetScript("OnHide", function() ns.LocateStop() end)
     return p
 end
 
@@ -3506,41 +3470,6 @@ local function drawMap(cam)
     end
 end
 
--- Puts the player's arrow on the floor shown, where Locate.lua knows the player is on it.
-function ns.MapPlaceMe()
-    local p = mapPage
-    if not p then return end
-    local d, cam, me = p.drawn, p.drawnCam, p.canvas.me
-    if not (d and cam and p:IsShown() and ns.Get("arrow") and ns.CanLocate(d.view)) then
-        me:Hide()
-        ns.LocateStop()
-        return
-    end
-    -- another wing than the player's is looked at: no arrow there
-    if p.otherWing == true then me:Hide() return end
-    -- the player came onto another floor: the map shows it
-    local here, sure, z = ns.LocateFloor(d.view, d.key)
-    if sure then ns.NoteFloorZ(d.key, here, z) end
-    if ns.MapFollow(here, sure, GetTime()) then
-        fillMapPage()
-        d, cam = p.drawn, p.drawnCam
-        if not (d and cam) then me:Hide() return end
-    end
-    -- another floor than the player's is shown (picked by its tab): no arrow there
-    if here and sure and here ~= d.floor then me:Hide() return end
-    local u, w, face = ns.PlayerOnFloor(d.v, GetTime())
-    if not u then me:Hide() return end
-    local x, y = ns.MapAt(cam, u, w)
-    me:ClearAllPoints()
-    me:SetPoint("CENTER", p.canvas, "TOPLEFT", x, -y)
-    me.arrow:SetShown(face ~= nil)
-    me.dot:SetShown(face == nil)
-    me.casing:SetShown(face == nil)
-    if face and me.arrow.SetRotation then me.arrow:SetRotation(face) end
-    me.at = { x, y, face }
-    me:Show()
-end
-
 -- A click on the map's wing picker: that wing's map shows. In the world map only our layer
 -- changes, in the journal the wing's own page opens on its Map tab; the run tracker's wing and
 -- the wing the journal takes for a guess stay as they are.
@@ -3584,7 +3513,6 @@ function wm.fillWings(p, key)
     if list then p.newRun:SetPoint("TOPRIGHT", wings, "TOPLEFT", -6, 0)
     else p.newRun:SetPoint("TOPRIGHT", body, "TOPRIGHT", -MAP_EDGE, -MAP_EDGE) end
     local other = list ~= nil and here ~= nil and here ~= key
-    p.otherWing = other and true or false
     p.wingBack:SetShown(other)
     p.wingBack.plate:SetShown(other)
     if other then
@@ -3604,7 +3532,6 @@ fillMapPage = function()
     wm.fillWings(p, key)
     if ns.mapKey ~= key then
         ns.mapKey, ns.mapFloor, ns.mapSel, ns.mapCameFrom = key, ns.MapFloor(view), nil, nil
-        ns.MapFollowReset()
     end
     local floor = math.min(ns.mapFloor or 1, #view)
     local v = view[floor]
@@ -3703,7 +3630,7 @@ function ns.WorldMapOff()
     p:SetPoint("BOTTOMRIGHT")
     p:SetShown(tabs ~= nil and tabs.selected == 5)
     ns.mapKey, ns.mapFree, ns.mapSel = nil, nil, nil
-    if frame and frame:IsShown() then ns.Refresh() else ns.LocateStop() end
+    if frame and frame:IsShown() then ns.Refresh() end
 end
 
 -- Our page over the world map's scroll area, for the dungeon of key.
