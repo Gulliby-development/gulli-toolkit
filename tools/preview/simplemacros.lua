@@ -107,6 +107,7 @@ add(1463, I .. "Spell_Shadow_DetectLesserInvisibility", "Mana Shield", "Manaschi
 add(1495, I .. "Ability_Hunter_SwiftStrike", "Mongoose Bite", nil, "Укус мангуста")
 add(1499, I .. "Spell_Frost_ChainsOfIce", "Freezing Trap", nil, "Замораживающая ловушка")
 add(1510, I .. "Ability_Marksmanship", "Volley", nil, "Град стрел")
+add(6197, I .. "Ability_Hunter_EagleEye", "Eagle Eye", "Adlerauge", "Орлиный глаз")
 add(1535, I .. "Spell_Fire_SealOfFire", "Fire Nova Totem", "Totem der Feuernova", "Тотем кольца огня")
 add(1680, I .. "Ability_Whirlwind", "Whirlwind", "Wirbelwind", "Вихрь")
 add(1706, I .. "Spell_Holy_LayOnHands", "Levitate", "Levitieren", "Левитация")

@@ -441,6 +441,16 @@ W.test("pet follow, pet move to, and the shots send the pet in", function()
     end
 end)
 
+W.test("Eagle Eye looks farther at the cursor on each press, and the key ends it", function()
+    Fake({ class = "HUNTER", known = { 6197 }, names = { [6197] = "Eagle Eye" } })
+    local ns = Load()
+    W.eq(ns.Build(ns.Def("HUN_EAGLE"), on(ns), "shift"),
+        "#showtooltip Eagle Eye\n/cast [mod:shift] Eagle Eye; [@cursor] !Eagle Eye")
+    W.eq(ns.Build(ns.Def("HUN_EAGLE"), on(ns), "alt"),
+        "#showtooltip Eagle Eye\n/cast [mod:alt] Eagle Eye; [@cursor] !Eagle Eye")
+    assert(ns.Def("HUN_EAGLE").note == "N_EAGLE")
+end)
+
 W.test("a macro that casts nothing gets its picture on the bar, also one made before", function()
     Fake({ class = "HUNTER", known = { 883 }, names = { [883] = "Call Pet" } })
     local ns = Load()
