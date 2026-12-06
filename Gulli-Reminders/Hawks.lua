@@ -71,7 +71,7 @@ function ns.HawkTotems()
     local slots = GetNumTotemSlots and tonumber((GetNumTotemSlots())) or tonumber(MAX_TOTEMS) or 4
     for slot = 1, slots do
         local ok, have, tName, start, dur, tIcon, _, tSpell = pcall(GetTotemInfo, slot)
-        if ok and (secret(have) or (have and (secret(start) or secret(dur)))) then
+        if not ok or secret(have) or (have and (secret(start) or secret(dur))) then
             hidden = true
         elseif ok and have and type(start) == "number" and type(dur) == "number" and dur > 0 then
             local hawk = (tSpell and ns.IsHawkSpell(tSpell))
@@ -95,16 +95,50 @@ local function prune(t)
     ns.hawkCasts = keep
 end
 
+local function addHawk(t)
+    ns.hawkCast = true
+    prune(t)
+    ns.hawkCasts[#ns.hawkCasts + 1] = t
+    prune(t)
+end
+
+-- The spell id of a cast from its cast GUID ("Cast-3-0-0-0-<spell>-<id>"), when the game left
+-- the GUID readable.
+local function spellOfGUID(guid)
+    if type(guid) ~= "string" or secret(guid) then return nil end
+    return tonumber(guid:match("^Cast%-%d+%-%d+%-%d+%-%d+%-(%d+)%-"))
+end
+
+-- In a fight the game may hide the spell id of the player's own casts and the totem slots alike
+-- (owner's report of 2026-12-06: a third hawk cast in a fight did not replace the oldest). Then a
+-- cast whose spell cannot be read and a totem slot change at the same moment are a new hawk:
+-- whichever comes first waits ns.HAWK_PAIR seconds for the other.
+ns.HAWK_PAIR = 0.5
+local pendCast, pendTotem = false, false
+
+local function pair(t)
+    if pendCast and pendTotem and math.abs(pendCast - pendTotem) <= ns.HAWK_PAIR then
+        pendCast, pendTotem = false, false
+        addHawk(t)
+        return true
+    end
+    return false
+end
+
 -- The game confirmed a cast of the player: a hawk, or Dismiss Pet, which sends the hawks away
 -- too. Returns true when the bar has something new to show.
-function ns.OnHawkCast(spellID)
+function ns.OnHawkCast(spellID, castGUID)
     if not isHunter() then return false end
+    local t = now()
+    if spellID == nil or secret(spellID) then spellID = spellOfGUID(castGUID) end
+    if spellID == nil then
+        if not ns.HawkKnown() then return false end
+        pendCast = t
+        return pair(t)
+    end
     if ns.IsHawkSpell(spellID) then
-        ns.hawkCast = true
-        local t = now()
-        prune(t)
-        ns.hawkCasts[#ns.hawkCasts + 1] = t
-        prune(t)
+        pendCast, pendTotem = false, false
+        addHawk(t)
         return true
     end
     if sameSpell(spellID, { ns.DISMISS_PET }, ns.SpellNameOf and ns.SpellNameOf(ns.DISMISS_PET)) then
@@ -114,8 +148,23 @@ function ns.OnHawkCast(spellID)
     return false
 end
 
+-- A totem slot changed. While the game hides the slots, it is a new hawk when a cast the game
+-- would not name came at the same moment. Returns true when it counted one.
+function ns.OnHawkTotem()
+    if not isHunter() then return false end
+    local _, hidden = ns.HawkTotems()
+    if not hidden then pendTotem = false; return false end
+    local t = now()
+    -- A hawk that runs out now changes its slot too: that is no new hawk.
+    for _, c in ipairs(ns.hawkCasts) do
+        if math.abs(c + ns.HAWK_SECONDS - t) <= ns.HAWK_PAIR then return false end
+    end
+    pendTotem = t
+    return pair(t)
+end
+
 -- The hunter died: no hawk flies on.
-function ns.HawksGone() ns.hawkCasts = {} end
+function ns.HawksGone() ns.hawkCasts = {}; pendCast, pendTotem = false, false end
 
 -- The hawks that fly now, the one with the most time left first: { left, frac } each.
 function ns.Hawks(t)

@@ -1427,6 +1427,52 @@ test("in a fight the game hides the totem slots: the bar goes on from the casts"
     issecretvalue = nil
 end)
 
+test("in a fight the game hides the spell of a cast too: a cast and a totem change make a hawk", function()
+    Fake({ class = "HUNTER", known = { HAWK }, db = { hawks = true } })
+    W.totems = {}
+    GetTotemInfo = function(slot)
+        local t = W.totems[slot]
+        if not t then return false, "", 0, 0, "" end
+        return t.have == nil and true or t.have, t.name, t.start, t.dur, t.icon, 1, t.spell or 0
+    end
+    local ns = Load()
+    W.totems[1] = { name = "Hawk", start = W.now - 10, dur = 18, icon = 9, spell = HAWK }
+    W.totems[2] = { name = "Hawk", start = W.now - 4, dur = 18, icon = 9, spell = HAWK }
+    eq(ns.HawkView().count, 2, "two hawks before the fight")
+    issecretvalue = function(x) return x == "SECRET" end
+    for i = 1, 2 do W.totems[i] = { have = "SECRET", name = "SECRET", start = "SECRET", dur = "SECRET", icon = "SECRET" } end
+    -- A cast whose spell the game hides, with no totem change: some other spell, nothing counts.
+    W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "SECRET", "SECRET")
+    W.now = W.now + 2
+    local v = ns.HawkView()
+    eq(v.count, 2, "another spell changes nothing")
+    eq(math.floor(v.slots[2].left + 0.5), 6, "the oldest keeps its time")
+    -- The third hawk: a hidden cast and a totem change at once replace the oldest.
+    W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "SECRET", "SECRET")
+    W.Fire("PLAYER_TOTEM_UPDATE", 1)
+    v = ns.HawkView()
+    eq(v.count, 2, "still two")
+    eq(math.floor(v.slots[1].left + 0.5), 18, "the new hawk has its full time")
+    eq(math.floor(v.slots[2].left + 0.5), 12, "the oldest went, the younger one stays")
+    -- The totem change may come first too.
+    W.now = W.now + 1
+    W.Fire("PLAYER_TOTEM_UPDATE", 2)
+    W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "SECRET", "SECRET")
+    eq(math.floor(ns.HawkView().slots[2].left + 0.5), 17, "a fourth replaces the oldest again")
+    -- A readable cast GUID names the spell even when its id is hidden.
+    W.now = W.now + 1
+    W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-3-0-0-0-" .. HAWK .. "-0001", "SECRET")
+    v = ns.HawkView()
+    eq(math.floor(v.slots[1].left + 0.5), 18, "the GUID's spell counts at once")
+    eq(math.floor(v.slots[2].left + 0.5), 17)
+    -- A hawk that runs out while another spell is cast is no new hawk.
+    W.now = W.now + 17
+    W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "SECRET", "SECRET")
+    W.Fire("PLAYER_TOTEM_UPDATE", 2)
+    eq(ns.HawkView().count, 1, "the hawk that ran out is gone, no new one came")
+    issecretvalue = nil
+end)
+
 test("the Unlock mode shows sample hawks to place the bar", function()
     Fake({ class = "HUNTER", fresh = true, known = { HAWK } })
     local ns = Load()
