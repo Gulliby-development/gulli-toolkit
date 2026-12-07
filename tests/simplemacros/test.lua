@@ -358,7 +358,7 @@ W.test("a macro for each trinket, apart from the one for both", function()
     local seen = 0
     for _, info in ipairs(ns.View().list) do
         local note = info.def.note
-        if note then
+        if note and info.key:find("TRINKET", 1, true) then
             local rows = ns.CardOf(info).rows
             W.eq(rows[#rows].hint, ns.L[note], info.key)
             seen = seen + 1
@@ -449,6 +449,38 @@ W.test("Eagle Eye looks farther at the cursor on each press, and the key ends it
     W.eq(ns.Build(ns.Def("HUN_EAGLE"), on(ns), "alt"),
         "#showtooltip Eagle Eye\n/cast [mod:alt] Eagle Eye; [@cursor] !Eagle Eye")
     assert(ns.Def("HUN_EAGLE").note == "N_EAGLE")
+end)
+
+W.test("the attack macro only starts the attack: melee, a hunter's shot, a wand", function()
+    Fake({ class = "WARRIOR", known = {} })
+    local ns = Load()
+    local d = ns.Def("ALL_ATTACK")
+    W.eq(ns.Build(d, on(ns), "shift"),
+        "#showtooltip\n/targetenemy [noharm][dead]\n/startattack [@mouseover,harm,nodead][harm,nodead]")
+    W.eq(ns.Build(d, function(o) return o ~= "mouse" end, "shift"),
+        "#showtooltip\n/targetenemy [noharm][dead]\n/startattack [harm,nodead]")
+    assert(not ns.Build(d, on(ns), "shift"):find("stopattack", 1, true), "never stops")
+    W.eq(ns.BarIcon("ALL_ATTACK", ns.Build(d, on(ns), "shift")), "INV_Sword_04")
+    W.eq(ns.Icon(d), "Interface\\Icons\\INV_Sword_04")
+    assert(ns.Applies(d).mouse, "the mouseover setting applies")
+
+    Fake({ class = "HUNTER", known = { 75 }, names = { [75] = "Auto Shot" } })
+    ns = Load()
+    d = ns.Def("ALL_ATTACK")
+    local body = ns.Build(d, on(ns), "shift")
+    W.eq(body, "#showtooltip Auto Shot\n/targetenemy [noharm][dead]\n"
+        .. "/cast [@mouseover,harm,nodead][harm,nodead] !Auto Shot\n/startattack [@mouseover,harm,nodead][harm,nodead]")
+    W.eq(ns.BarIcon("ALL_ATTACK", body), nil, "the shot shows its own picture")
+
+    -- the wand classes get their wand macro instead, spammable with "!"
+    for _, class in ipairs({ "PRIEST", "MAGE", "WARLOCK" }) do
+        Fake({ class = class, known = { 5019 }, names = { [5019] = "Shoot" } })
+        ns = Load()
+        for _, info in ipairs(ns.View().list) do assert(info.key ~= "ALL_ATTACK", class .. " has no melee macro") end
+        local key = ({ PRIEST = "PRI_WAND", MAGE = "MAG_WAND", WARLOCK = "WLK_WAND" })[class]
+        W.eq(ns.Build(ns.Def(key), on(ns), "shift"), "#showtooltip Shoot\n/targetenemy [noharm][dead]\n"
+            .. "/cast [@mouseover,harm,nodead][harm,nodead] !Shoot", key)
+    end
 end)
 
 W.test("a macro that casts nothing gets its picture on the bar, also one made before", function()

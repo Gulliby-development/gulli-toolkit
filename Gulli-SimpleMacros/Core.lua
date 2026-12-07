@@ -26,6 +26,7 @@ ns.FIXED_ICON = {
     ALL_TRINKETS = "Interface\\Icons\\INV_Jewelry_Talisman_07",
     ALL_TRINKET1 = "Interface\\Icons\\INV_Jewelry_Talisman_01",
     ALL_TRINKET2 = "Interface\\Icons\\INV_Jewelry_Talisman_05",
+    ALL_ATTACK = "Interface\\Icons\\INV_Sword_04",
     ALL_NEXT = "Interface\\Icons\\Ability_Hunter_SniperShot",
     ALL_FOCUS = "Interface\\Icons\\Ability_Hunter_MarkedForDeath",
     ALL_ASSIST = "Interface\\Icons\\Ability_Hunter_Pathfinding",
@@ -40,6 +41,14 @@ ns.BAR_ICON = {
     ALL_ASSIST = "Ability_Hunter_Pathfinding", HUN_PETATTACK = "Ability_GhoulFrenzy",
     HUN_PETFOLLOW = "Ability_Tracking", HUN_PETMOVE = "Ability_Hunter_Pet_Goto", HUN_GROWL = "Ability_Physical_Taunt",
 }
+-- A macro whose body may cast nothing (the melee case of ALL_ATTACK) gets this picture only
+-- then; else #showtooltip shows the spell it shoots.
+ns.BAR_ICON_NOCAST = { ALL_ATTACK = "INV_Sword_04" }
+function ns.BarIcon(key, body)
+    if ns.BAR_ICON[key] then return ns.BAR_ICON[key] end
+    local icon = ns.BAR_ICON_NOCAST[key]
+    if icon and not (body and body:find("\n/cast ", 1, true)) then return icon end
+end
 -- The macros that use one worn item: the window shows that item's own icon while one is worn.
 ns.SLOT_OF = { ALL_TRINKET1 = 13, ALL_TRINKET2 = 14 }
 ns.KIND_ICON = {
@@ -540,6 +549,9 @@ function ns.Icon(def)
     local slot = ns.SLOT_OF[def.key]
     local worn = slot and GetInventoryItemTexture and GetInventoryItemTexture("player", slot)
     if worn then return worn end
+    for _, id in ipairs(def.pickIcon or {}) do
+        if ns.Known(id) then return ns.SpellIcon(id) end
+    end
     if ns.FIXED_ICON[def.key] then return ns.FIXED_ICON[def.key] end
     local m = ns.Main(def)
     if type(m) == "number" then return ns.SpellIcon(m) end
@@ -650,7 +662,7 @@ function ns.Defs(class)
     class = class or ns.Class()
     local out = {}
     for _, d in ipairs(ns.MACROS) do
-        if (d.class == class or d.class == "ALL") and (not d.faction or d.faction == side) then out[#out + 1] = d end
+        if (d.class == class or (d.class == "ALL" and not (d.notFor and d.notFor[class]))) and (not d.faction or d.faction == side) then out[#out + 1] = d end
     end
     return out
 end
@@ -720,7 +732,7 @@ local function write(def)
             ns.cdb.made[key], ns.cdb.on[key] = nil, false
             return "gone"
         end
-        local icon = ns.BAR_ICON[key]
+        local icon = ns.BarIcon(key, body)
         if edited or not body or (body == made.body and made.icon == icon) then return end
         EditMacro(idx, made.name, icon, body)
         made.body, made.icon = body, icon
@@ -730,7 +742,7 @@ local function write(def)
     if charMacros() >= ns.MaxChar() then return "full" end
     local name = uniqueName(ns.Label(def))
     if not name then return "full" end
-    local icon = ns.BAR_ICON[key]
+    local icon = ns.BarIcon(key, body)
     local idx = CreateMacro(name, icon or ns.ICON, body, true)
     if not idx then return "full" end
     ns.cdb.made[key] = { name = name, body = body, icon = icon }
