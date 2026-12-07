@@ -29,6 +29,9 @@ end
 
 -- The Target button lives on UIParent, not on the card: the game blocks showing a frame with a
 -- secure child in combat, and a find often comes in combat. It shows and hides only out of combat.
+-- It is not anchored to the card either: a frame a secure button hangs on is protected too, and
+-- the game then refused card:Show() and card:Hide() in a fight (#1037). placeTarget puts it on
+-- the card's corner by the card's own coordinates, out of combat.
 local targetPending
 
 -- The card is wider than a notice and keeps its buttons on a row of their own under the name,
@@ -36,11 +39,48 @@ local targetPending
 local CARD_W, CARD_H, CARD_PAD = 420, 100, 12
 local cardMeta, cardWaiting
 
+-- Below the top of the screen, where the XP bar, guide arrows and the notice stack sit.
+local CARD_POINT = { "TOP", 0, -200 }
+
+local function edge(point, size)
+    point = point or "CENTER"
+    if point:find("LEFT") then return 0 elseif point:find("RIGHT") then return size end
+    return size / 2
+end
+
+local function height(point, size)
+    point = point or "CENTER"
+    if point:find("TOP") then return size elseif point:find("BOTTOM") then return 0 end
+    return size / 2
+end
+
+-- The Target button at the card's bottom right corner, on UIParent at the card's scale, so the
+-- offsets are in the card's own units.
+local function placeTarget()
+    local tb = card and rawget(card, "target")
+    if not tb or InCombatLockdown() then return end
+    local cs = tonumber(card.GetEffectiveScale and card:GetEffectiveScale()) or 1
+    local us = tonumber(UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()) or 1
+    if tb.SetScale and us > 0 then tb:SetScale(cs / us) end
+    tb:ClearAllPoints()
+    local r = card.GetRight and tonumber((card:GetRight()))
+    local b = card.GetBottom and tonumber((card:GetBottom()))
+    if r and b then
+        tb:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", r - CARD_PAD, b + CARD_PAD)
+        return
+    end
+    -- not laid out yet: from the card's own place on UIParent
+    local p = ns.db and ns.db.cardPoint or CARD_POINT
+    local w, h = tonumber((card:GetWidth())) or CARD_W, tonumber((card:GetHeight())) or CARD_H
+    tb:SetPoint("BOTTOMRIGHT", UIParent, p[4] or p[1], (p[2] or 0) + w - edge(p[1], w) - CARD_PAD,
+                (p[3] or 0) - height(p[1], h) + CARD_PAD)
+end
+
 local function layoutCard()
     if not card then return end
     local tb = rawget(card, "target")
-    -- The Target button hangs on the card: in a fight the game refuses to move or size either of
-    -- them, so only the texts and the other buttons change there.
+    -- In a fight the game refuses to move or size the Target button, so only the texts and the
+    -- other buttons change there.
     local locked = S.InCombat()
     if not locked then card:SetSize(CARD_W, CARD_H) end
     card.ico:ClearAllPoints()
@@ -60,10 +100,7 @@ local function layoutCard()
     -- Target sits at the right end of the row while it shows; in a fight it waits, and the other
     -- buttons take its place instead of leaving a gap.
     local on = tb and tb:IsShown() and (tonumber((tb:GetAlpha())) or 1) > 0
-    if tb and not locked then
-        tb:ClearAllPoints()
-        tb:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -CARD_PAD, CARD_PAD)
-    end
+    if tb and not locked then placeTarget() end
     local last = on and tb or nil
     for _, b in ipairs(card.buttons) do
         if b:IsShown() then
@@ -114,13 +151,11 @@ local function aimTarget(name)
     return true
 end
 
--- Below the top of the screen, where the XP bar, guide arrows and the notice stack sit.
-local CARD_POINT = { "TOP", 0, -200 }
-
 local function placeCard()
     local p = ns.db.cardPoint or CARD_POINT
     card:ClearAllPoints()
     card:SetPoint(p[1], UIParent, p[4] or p[1], p[2], p[3])
+    placeTarget()
 end
 
 local function buildCard()
@@ -132,9 +167,10 @@ local function buildCard()
     S.SetFont(card.title, 15, nil, "bold")
     card.title:SetTextColor(S.GOLD[1], S.GOLD[2], S.GOLD[3], 1)
     placeCard()
-    S.Mover(card, { label = L.TITLE, save = function(p, rp, x, y) ns.db.cardPoint = { p, x, y, rp } end,
+    S.Mover(card, { label = L.TITLE, save = function(p, rp, x, y) ns.db.cardPoint = { p, x, y, rp }; placeTarget() end,
         reset = function() ns.db.cardPoint = nil; placeCard() end })
     card:HookScript("OnHide", function() stopRepeat(); showTarget(false) end)
+    card:HookScript("OnShow", function() placeTarget() end)
     ns.BuildTarget()
 end
 
@@ -168,7 +204,6 @@ function ns.BuildTarget()
     t:SetSize(96, 28)
     t:SetFrameStrata("HIGH")
     t:SetFrameLevel((tonumber((card:GetFrameLevel())) or 0) + 10)
-    t:SetPoint("RIGHT", card, "RIGHT", -32, 0)
     S.Box(t, S.Accent(), S.EDGE, S.R_MD)
     t.text = S.Text(t, 12, S.BG)
     t.text:SetShadowColor(0, 0, 0, 0)
