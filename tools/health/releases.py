@@ -21,6 +21,9 @@ import subprocess
 import sys
 import urllib.request
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "bundle"))
+import build_bundle as B  # noqa: E402
+
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 INDEX_URL = "https://raw.githubusercontent.com/Gulliby-development/runeloader-index/gh-pages/index.json"
 RELEASE_HOURS = 24
@@ -118,7 +121,7 @@ def main():
         if g not in newest or vkey(v) > vkey(newest[g]["version"]):
             newest[g] = {"version": v, "tag": r["tag_name"], "at": parse_time(r["published_at"])}
 
-    index = json.load(urllib.request.urlopen(INDEX_URL, timeout=60))
+    index = json.loads(B.read(urllib.request.Request(INDEX_URL), 60))
     generated = parse_time(index["generated"])
     in_index = {}
     for a in index.get("addons", []):

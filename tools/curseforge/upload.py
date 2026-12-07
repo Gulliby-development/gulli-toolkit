@@ -126,6 +126,9 @@ def cf(path, token, data=None, ctype=None):
     req = urllib.request.Request(CF + path, data=data, headers={"X-Api-Token": token, "User-Agent": "gulli-toolkit"})
     if ctype:
         req.add_header("Content-Type", ctype)
+    if data is None:
+        return json.loads(B.read(req, 120))
+    # An upload is sent once: CurseForge may have taken it before the error came back.
     with urllib.request.urlopen(req, timeout=120) as r:
         return json.loads(r.read())
 

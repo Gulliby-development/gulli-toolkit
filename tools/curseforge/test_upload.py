@@ -126,5 +126,57 @@ class Upload(unittest.TestCase):
         self.assertEqual(lines, ["- Gulli-Toolkit 1.0.0", "- Gulli-XP 1.0.0"])
 
 
+class Retries(unittest.TestCase):
+    """GitHub answers 502 now and then; one such answer failed a toolkit upload (#1020)."""
+
+    def opener(self, answers):
+        calls = []
+
+        class Body:
+            def __init__(self, data):
+                self.data = data
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def read(self):
+                return self.data
+
+        def open_(req, timeout):
+            calls.append(req)
+            a = answers.pop(0)
+            if isinstance(a, Exception):
+                raise a
+            return Body(a)
+        return open_, calls
+
+    def err(self, code):
+        import urllib.error
+        return urllib.error.HTTPError("https://api.github.com/x", code, "x", {}, None)
+
+    def test_a_server_error_is_tried_again(self):
+        import urllib.error
+        open_, calls = self.opener([self.err(502), urllib.error.URLError("reset"), b"ok"])
+        waits = []
+        self.assertEqual(U.B.read("req", 60, sleep=waits.append, opener=open_), b"ok")
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(waits, [U.B.WAIT, U.B.WAIT * 2])
+
+    def test_a_missing_release_is_an_answer(self):
+        open_, calls = self.opener([self.err(404), b"never"])
+        with self.assertRaises(Exception):
+            U.B.read("req", 60, sleep=lambda s: None, opener=open_)
+        self.assertEqual(len(calls), 1)
+
+    def test_it_gives_up_after_the_retries(self):
+        open_, calls = self.opener([self.err(503)] * (U.B.RETRIES + 1))
+        with self.assertRaises(Exception):
+            U.B.read("req", 60, sleep=lambda s: None, opener=open_)
+        self.assertEqual(len(calls), U.B.RETRIES + 1)
+
+
 if __name__ == "__main__":
     unittest.main()
