@@ -45,6 +45,9 @@ local RESTED_PER_8H = 0.05 -- of a level, in an inn; a quarter of it outside
 local RESTED_MAX = 1.5
 local HEARTHSTONE = 6948
 ns.RESTED_MAX = RESTED_MAX
+-- Legacy's Well Rested (Adventure tree): each rank makes rested XP grow 4% faster and raises
+-- its cap by 4% (20% at 5/5). Kept per character as `c.wellRested`, since an alt is offline.
+ns.WELL_RESTED, ns.WELL_RESTED_STEP, ns.WELL_RESTED_RANKS = 1225478, 0.04, 5
 
 -- The tasks in the order the list shows them; each one has a switch in the settings.
 ns.TASKS = { "EXPIRE", "CD", "AUCTION", "TRAINER", "PROF", "MAIL", "RESTED", "REPAIR", "BAGS" }
@@ -393,15 +396,15 @@ end
 -- Whether this character took the Legacy talent that teaches a spell: true, false (its node has
 -- no rank: the points were taken back), or nil when the game does not tell. The trees are walked
 -- at most every few seconds, since a snapshot follows many events.
-local talents = { at = -100, known = {} }
+local talents = { at = -100, known = {}, ranks = {} }
 local function call(fn, ...)
     if type(fn) ~= "function" then return nil end
     local ok, a = pcall(fn, ...)
     if ok then return a end
 end
 local function readTalents()
-    local T, known = C_Traits, {}
-    if not T then return known end
+    local T, known, ranks = C_Traits, {}, {}
+    if not T then return known, ranks end
     for _, tree in ipairs(ns.LEGACY_TREES) do
         local cfg = call(T.GetConfigIDByTreeID, tree)
         local nodes = cfg and call(T.GetTreeNodes, tree)
@@ -411,24 +414,61 @@ local function readTalents()
                 local e = call(T.GetEntryInfo, cfg, entry)
                 local d = type(e) == "table" and e.definitionID and call(T.GetDefinitionInfo, e.definitionID)
                 local spell = type(d) == "table" and d.spellID
-                if type(spell) == "number" and not secret(spell) and ns.CD_KEY[spell] then
+                if type(spell) == "number" and not secret(spell) and (ns.CD_KEY[spell] or spell == ns.WELL_RESTED) then
                     local rank = tonumber(info.currentRank or info.activeRank or info.ranksPurchased) or 0
                     known[spell] = known[spell] or rank > 0
+                    ranks[spell] = math.max(ranks[spell] or 0, rank)
                 end
             end
         end
     end
-    return known
+    return known, ranks
+end
+local function freshTalents()
+    local clock = GetTime and GetTime() or 0
+    if clock - talents.at > 5 or clock < talents.at then
+        talents.at = clock
+        talents.known, talents.ranks = readTalents()
+    end
 end
 function ns.TalentKnown(spell)
-    local clock = GetTime and GetTime() or 0
-    if clock - talents.at > 5 or clock < talents.at then talents.at, talents.known = clock, readTalents() end
+    freshTalents()
     local tree = talents.known[spell]
     if tree ~= nil then return tree end
     if knows(spell) or call(C_SpellBook and C_SpellBook.IsSpellKnown, spell) then return true end
     return nil
 end
 function ns.ForgetTalents() talents.at = -100 end
+
+-- This character's rank of Well Rested: the node's rank in the Legacy trees (also 0 there),
+-- else 1 when only the spellbook knows it ("guess" as the second value), else nil: the game
+-- tells nothing, and the rank read before stays.
+function ns.WellRestedRank()
+    freshTalents()
+    local rank = talents.ranks[ns.WELL_RESTED]
+    if rank then return math.max(0, math.min(rank, ns.WELL_RESTED_RANKS)) end
+    if knows(ns.WELL_RESTED) or call(C_SpellBook and C_SpellBook.IsSpellKnown, ns.WELL_RESTED) then return 1, "guess" end
+    return nil
+end
+
+-- What Well Rested gives a character: 1 without it, 1.2 at 5/5 (speed and cap alike).
+function ns.RestedBonus(c)
+    return 1 + math.max(0, math.min(tonumber(c and c.wellRested) or 0, ns.WELL_RESTED_RANKS)) * ns.WELL_RESTED_STEP
+end
+-- The rested tile's label ("Rested 120%" with Well Rested, so the talent shows) and the line
+-- that explains it (nil without the talent).
+function ns.RestedLabel(c)
+    local rank = math.max(0, math.min(tonumber(c and c.wellRested) or 0, ns.WELL_RESTED_RANKS))
+    if rank == 0 then return L.TILE_RESTED, nil end
+    local pct = math.floor(ns.RestedBonus(c) * 100 + 0.5)
+    local name = (C_Spell and C_Spell.GetSpellName) and C_Spell.GetSpellName(ns.WELL_RESTED)
+        or (GetSpellInfo and GetSpellInfo(ns.WELL_RESTED))
+    if type(name) ~= "string" or name == "" or secret(name) then name = L.WELL_RESTED end
+    return L.TILE_RESTED_BONUS:format(pct),
+        L.TIP_WELL_RESTED:format(name, rank, ns.WELL_RESTED_RANKS, pct - 100, math.floor(ns.RestedMax(c) * 100 + 0.5))
+end
+-- The most rested XP a character can hold, as a share of a level (1.5, 1.8 at 5/5).
+function ns.RestedMax(c) return RESTED_MAX * ns.RestedBonus(c) end
 
 -- The game's name of a cooldown, saved so another character shows it in the same words.
 local function gameName(cr)
@@ -645,6 +685,9 @@ function ns.Snapshot(light)
     local max = UnitXPMax and UnitXPMax("player") or 0
     local rested = GetXPExhaustion and GetXPExhaustion() or 0
     c.rested = max > 0 and (rested or 0) / max or 0
+    local wr, guess = ns.WellRestedRank()
+    if guess and (old.wellRested or 0) > 0 then wr = old.wellRested end
+    c.wellRested = wr or old.wellRested
     c.resting = IsResting and IsResting() or false
     c.maxLevel = (GetMaxPlayerLevel and GetMaxPlayerLevel() or 60) <= c.level
     c.mail = HasNewMail and HasNewMail() or false
@@ -997,18 +1040,18 @@ function ns.Span(sec)
     return L.MINUTES:format(math.max(1, math.floor(sec / 60)))
 end
 
-local function restRate(c) return RESTED_PER_8H / 8 * (c.resting and 1 or 0.25) end
+local function restRate(c) return RESTED_PER_8H / 8 * (c.resting and 1 or 0.25) * ns.RestedBonus(c) end
 
 -- Rested XP now, as a share of a level, counting the time since the snapshot.
 function ns.RestedNow(c, now)
     local hours = math.max(0, (now or time()) - c.t) / 3600
-    return math.min(RESTED_MAX, (c.rested or 0) + hours * restRate(c))
+    return math.min(ns.RestedMax(c), (c.rested or 0) + hours * restRate(c))
 end
 
 -- Seconds until rested XP is full (0 when it is; nil at the top level).
 function ns.RestedFullIn(c, now)
     if c.maxLevel then return nil end
-    local left = RESTED_MAX - ns.RestedNow(c, now)
+    local left = ns.RestedMax(c) - ns.RestedNow(c, now)
     if left <= 0 then return 0 end
     return math.ceil(left / restRate(c) * 3600)
 end
@@ -1074,7 +1117,7 @@ function ns.Tasks(c, now, charKey)
         end
     end
     if c.mail then add("MAIL", L.TASK_MAIL) end
-    if not c.maxLevel and ns.RestedNow(c, now) >= RESTED_MAX then add("RESTED", L.TASK_RESTED) end
+    if not c.maxLevel and ns.RestedNow(c, now) >= ns.RestedMax(c) then add("RESTED", L.TASK_RESTED) end
     if (c.durability or 100) < pref("repairAt") then add("REPAIR", L.TASK_REPAIR:format(c.durability)) end
     if (c.free or 99) <= pref("bagsAt") then add("BAGS", L.TASK_BAGS:format(c.free)) end
     return out, skipped
@@ -1138,7 +1181,7 @@ function ns.Overview(col, desc, now)
         local c = e.char
         rows[#rows + 1] = { key = e.key, char = c, me = e.me, hidden = e.hidden,
             name = ns.Who(c) or e.key, level = c.level or 0, ilvl = c.ilvl or 0,
-            rested = c.maxLevel and -1 or ns.RestedNow(c, now), money = c.money or 0,
+            rested = c.maxLevel and -1 or ns.RestedNow(c, now), restedMax = ns.RestedMax(c), money = c.money or 0,
             durability = c.durability or 100, free = c.free or 0,
             cd = ns.NextReady(c, now) or math.huge, tasks = #ns.Tasks(c, now, e.key) }
         for _, ready in pairs(c.cooldowns or {}) do
@@ -1159,7 +1202,7 @@ end
 -- Gear and bags turn red at the player's own task limits, or below a floor that always warns.
 ns.TONE_GEAR_GOOD, ns.TONE_FREE_GOOD, ns.TONE_FREE_BAD = 90, 10, 5
 ns.TONE_TASKS_WARN, ns.TONE_TASKS_BAD = 3, 6
-function ns.Tone(col, v)
+function ns.Tone(col, v, max)
     if col == "durability" then
         if v >= ns.TONE_GEAR_GOOD then return "GOOD" end
         return v < pref("repairAt") and "BAD" or "WARN"
@@ -1170,7 +1213,7 @@ function ns.Tone(col, v)
         if v >= ns.TONE_TASKS_BAD then return "BAD" end
         return v >= ns.TONE_TASKS_WARN and "WARN" or nil
     elseif col == "rested" then
-        if v >= RESTED_MAX then return "GOOD" end
+        if v >= (max or RESTED_MAX) then return "GOOD" end
         return v <= 0 and "MUTED" or nil
     elseif col == "cd" then
         -- a cooldown that runs is the normal state: only a ready one has a colour

@@ -322,6 +322,62 @@ test("rested XP says when it is full", function()
     eq(ns.RestedFullIn(c, W.now), nil)
 end)
 
+test("Legacy's Well Rested makes rested XP grow faster and hold more, per character", function()
+    local WELL = 1225478
+    local function near(a, b, msg) assert(math.abs(a - b) < 1e-6, (msg or "") .. ": " .. tostring(a) .. " ~= " .. tostring(b)) end
+    Fake({ level = 30, now = 100000, db = { chars = {
+        ["Alt-Realm"] = { name = "Alt", level = 20, t = 100000, rested = 0, resting = true, wellRested = 5 },
+    } } })
+    local ns = Load()
+    W.char.rested, W.char.resting = 1000, true -- one level
+    -- without the talent: as before, no mark on the tile
+    local c = ns.Snapshot()
+    eq(c.wellRested, nil)
+    eq(ns.RestedMax(c), 1.5)
+    eq(ns.RestedLabel(c), ns.L.TILE_RESTED)
+    eq(select(2, ns.RestedLabel(c)), nil)
+    -- 5/5 in the tree: 20% faster and a cap of 180%
+    W.char.talents = { [WELL] = 5 }
+    W.Fire("TRAIT_CONFIG_UPDATED")
+    c = ns.Snapshot()
+    eq(c.wellRested, 5)
+    near(ns.RestedMax(c), 1.8, "cap")
+    near(ns.RestedNow(c, W.now + 8 * 3600), 1 + 0.05 * 1.2, "faster")
+    near(ns.RestedFullIn(c, W.now), 0.8 / (0.05 * 1.2) * 8 * 3600, "full later, at the higher cap")
+    assert(not has(ns.Tasks(c, W.now + 20 * 8 * 3600 * 0.5 / 1.2 + 60), "RESTED"), "150% is no longer full")
+    assert(has(ns.Tasks(c, W.now + 0.8 / 0.06 * 8 * 3600 + 60), "RESTED"))
+    eq(ns.RestedLabel(c), ns.L.TILE_RESTED_BONUS:format(120))
+    local _, line = ns.RestedLabel(c)
+    eq(line, ns.L.TIP_WELL_RESTED:format(ns.L.WELL_RESTED, 5, 5, 20, 180))
+    eq(ns.Tone("rested", 1.5, ns.RestedMax(c)), nil, "150% is not full with the talent")
+    eq(ns.Tone("rested", 1.8, ns.RestedMax(c)), "GOOD")
+    -- 2/5: 108%
+    W.char.talents = { [WELL] = 2 }
+    ns.ForgetTalents()
+    c = ns.Snapshot()
+    eq(ns.RestedLabel(c), ns.L.TILE_RESTED_BONUS:format(108))
+    -- the game tells nothing: the rank read before stays; the spellbook alone never lowers it
+    W.char.talents = nil
+    ns.ForgetTalents()
+    eq(ns.Snapshot().wellRested, 2)
+    W.char.spells[WELL] = true
+    ns.ForgetTalents()
+    eq(ns.Snapshot().wellRested, 2)
+    -- points taken back: the node has no rank
+    W.char.spells[WELL] = nil
+    W.char.talents = { [WELL] = 0 }
+    ns.ForgetTalents()
+    eq(ns.Snapshot().wellRested, 0)
+    -- an offline alt keeps its own rank: its card and overview use it
+    local alt = ns.db.chars["Alt-Realm"]
+    near(ns.RestedMax(alt), 1.8, "alt cap")
+    local info = ns.CardInfo(alt, "Alt-Realm", 100000)
+    eq(info.restedLabel, ns.L.TILE_RESTED_BONUS:format(120))
+    local row
+    for _, r in ipairs(ns.Overview("name", false, 100000)) do if r.key == "Alt-Realm" then row = r end end
+    near(row.restedMax, 1.8, "overview")
+end)
+
 test("bags, bank, hearthstone, professions, lockouts and played time are saved", function()
     Fake({})
     local ns = Load()

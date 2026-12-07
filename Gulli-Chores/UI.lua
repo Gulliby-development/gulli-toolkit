@@ -239,9 +239,11 @@ function ns.CardInfo(c, key, now)
         local r = ns.RestedNow(c, now)
         local full = ns.RestedFullIn(c, now)
         local sub = (full and full > 0) and L.FULL_IN:format(ns.Span(full)) or L.RESTED_FULL
-        local tone = ns.Tone("rested", r)
-        info.rested = { math.floor(r * 100) .. "%", tone and S[tone] or S.TEXT, sub, r / ns.RESTED_MAX }
+        local max = ns.RestedMax(c)
+        local tone = ns.Tone("rested", r, max)
+        info.rested = { math.floor(r * 100) .. "%", tone and S[tone] or S.TEXT, sub, r / max }
     end
+    info.restedLabel, info.restedTip = ns.RestedLabel(c)
     local total = realmMoney(c)
     -- Without copper, and the realm's total in whole gold, so both fit the tile. The realm's
     -- name is already in the card's head.
@@ -328,6 +330,8 @@ local TILE_H, HEAD_H = 80, 58
 local function fillCard(c)
     local info = ns.CardInfo(c, selected)
     tiles.rested:Set(info.rested[1], info.rested[2], info.rested[3], info.rested[4], { 0.36, 0.55, 0.88, 1 })
+    tiles.rested.label:SetText(S.Upper(info.restedLabel) or "")
+    tiles.rested.tipText = info.restedTip
     tiles.money:Set(info.money[1], nil, info.money[3])
     tiles.hearth.icon:SetIcon(itemIcon(HEARTH_ID))
     tiles.hearth:Set(info.hearth[1], info.hearth[2], info.hearth[3])
@@ -538,6 +542,12 @@ local function buildChars(page)
         hearth = S.InfoTile(row, L.TILE_HEARTH, itemIcon(HEARTH_ID)),
         played = S.InfoTile(row, L.TILE_PLAYED, TILE_ICON.played),
     }
+    -- Well Rested: its rank's speed and cap
+    tiles.rested:EnableMouse(true)
+    tiles.rested:SetScript("OnEnter", function(self)
+        if self.tipText then tip(self, L.TILE_RESTED, self.tipText) end
+    end)
+    tiles.rested:SetScript("OnLeave", untip)
     local order = { tiles.rested, tiles.money, tiles.hearth, tiles.played }
     local function layout()
         local w = tonumber(row:GetWidth()) or 0
@@ -746,7 +756,10 @@ local function makeOver(r)
     r.click:SetScript("OnEnter", function(self)
         local e = self:GetParent().entry
         if not e then return end
-        tip(self, classColor(e.char.class) .. e.name .. "|r", e.char.note, "ANCHOR_CURSOR")
+        local _, well = ns.RestedLabel(e.char)
+        local text = e.char.note
+        if well then text = text and (text .. "\n" .. well) or well end
+        tip(self, classColor(e.char.class) .. e.name .. "|r", text, "ANCHOR_CURSOR")
     end)
     r.click:SetScript("OnLeave", untip)
 end
@@ -769,7 +782,7 @@ local function fillOver(r, e)
     cell[3]:SetText(e.ilvl > 0 and tostring(e.ilvl) or "-")
     tint(cell[3], e.ilvl > 0 and nil or "MUTED")
     cell[4]:SetText(e.rested < 0 and "-" or (math.floor(e.rested * 100) .. "%"))
-    tint(cell[4], e.rested < 0 and "MUTED" or ns.Tone("rested", e.rested))
+    tint(cell[4], e.rested < 0 and "MUTED" or ns.Tone("rested", e.rested, e.restedMax))
     cell[5]:SetText(S.MoneyText(e.money))
     cell[6]:SetText(e.durability .. "%")
     tint(cell[6], ns.Tone("durability", e.durability))
