@@ -191,6 +191,25 @@ test("a start past the game's clock wrapped, and time left never passes the cool
     eq(ns.Snapshot().hearth, 50000 + 1200, "the hearthstone wraps the same way")
 end)
 
+test("a cooldown that began before the computer started still runs after a relog", function()
+    -- the PC is up an hour; the Salt Shaker (3 days) was used 27 hours ago, before it started
+    Fake({ now = 500000 })
+    W.boot = 500000 - 3600
+    local ns = Load()
+    W.char.items[15846] = 1
+    local start = 3600 - 27 * 3600
+    W.char.cooldowns[15846] = { start, 3 * 86400 }
+    eq(ns.Snapshot().cooldowns.CD_SALT, 500000 + 45 * 3600, "a start below 0 runs")
+    W.char.cooldowns[15846] = { start + 4294967.296, 3 * 86400 }
+    eq(ns.Snapshot().cooldowns.CD_SALT, 500000 + 45 * 3600, "a wrapped start below 0 runs")
+    W.char.spells[18560] = true
+    W.char.cooldowns[18560] = { 3600 - 86400 + 4294967.296, 4 * 86400 }
+    eq(ns.Snapshot().cooldowns.CD_MOONCLOTH, 500000 + 3 * 86400, "a spell the same way")
+    W.char.cooldowns[15846] = { 0, 0 }
+    local c = ns.Snapshot()
+    assert(c.cooldowns.CD_SALT <= 500000, "a start of 0 is ready")
+end)
+
 test("cooldowns of 50 days saved by 1.14.0 are dropped once", function()
     Fake({ name = "Me", now = 50000, db = { chars = {
         ["Alt-Realm"] = { name = "Alt", level = 54, t = 40000, cdSpells = { [18560] = true },

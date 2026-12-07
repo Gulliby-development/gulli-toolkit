@@ -1921,6 +1921,14 @@ test("Ready: repairs, bags, food and drink apart, the hearthstone and class supp
     for _, c in ipairs(ns.Readiness()) do by[c.key] = c end
     eq(by.HEARTH, nil, "a hidden cooldown never read before shows no row")
     C_Container.GetItemCooldown, issecretvalue = getCd, nil
+    -- a cooldown that began before the computer started: below 0, or wrapped past the clock
+    for _, start in ipairs({ -500, -500 + 4294967.296 }) do
+        C_Container.GetItemCooldown = function() return start, 1800 end
+        by = {}
+        for _, c in ipairs(ns.Readiness()) do by[c.key] = c end
+        eq(by.HEARTH.text, "Hearthstone in 15 min", "a cooldown begun before the computer runs")
+    end
+    C_Container.GetItemCooldown = getCd
     eq(by.REAGENT.ok, false, "a priest of 50 has no candles")
     -- Legacy's Reagent Economy: the priest needs no candles, and the switch is per character
     ns.SetReagentEconomy(true)
