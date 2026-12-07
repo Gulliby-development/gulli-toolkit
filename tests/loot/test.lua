@@ -748,6 +748,9 @@ local function realWorld(spec)
     end }
     C_DateAndTime = { GetSecondsUntilDailyReset = function() return 3600 end }
     W.inst = spec.inst or { "Scholomance", "party", 1, "Normal", 5, 0, false, 289 }
+    -- a boss that gives a Real is in sight: Darkmaster Gandling
+    W.guid = { boss1 = "Creature-0-1-1-1-1853-Z" }
+    UnitGUID = function(u) return W.guid[u] end
     GetInstanceInfo = function() return unpack(W.inst) end
     W.bossLevel = spec.bossLevel or 61
     UnitExists = function(u) return u == "boss1" end
@@ -811,19 +814,18 @@ test("the Real reminder stays quiet below 60, at the cap, for low bosses and out
     kill(1); eq(#ns.RealPending(), 0, "the cap of 165 when the game names none")
     eq(ns.REAL_CAP, 165)
     W.real.qty = 10
-    W.bossLevel = 50
-    kill(1); eq(#ns.RealPending(), 0, "a boss below 52")
-    W.bossLevel = 52
-    kill(11); eq(#ns.RealPending(), 1, "a boss of 52 counts")
+    local boss = W.guid
+    W.guid = {}
+    W.bossLevel = 61
+    kill(1); eq(#ns.RealPending(), 0, "no listed boss in sight: no reminder, whatever the level")
+    W.guid = boss
+    kill(11); eq(#ns.RealPending(), 1, "a listed boss counts")
     ns.RealClear()
     local was = W.inst
     W.inst = { "Sunken Temple", "party", 1, "Normal", 5, 0, false, 109 }
     kill(12); eq(#ns.RealPending(), 1, "Sunken Temple drops them")
     ns.RealClear()
     W.inst = was
-    W.bossLevel = -1
-    kill(1); eq(#ns.RealPending(), 1, "a skull counts")
-    ns.RealClear()
     W.inst = { "Zul'Farrak", "party", 1, "Normal", 5, 0, false, 209 }
     kill(2); eq(#ns.RealPending(), 0, "a dungeon without Reals")
     W.inst = { "Blackmaw Hold", "party", 1, "Normal", 5, 0, false, 9001 }
@@ -834,7 +836,7 @@ test("the Real reminder stays quiet below 60, at the cap, for low bosses and out
     eq(#ns.RealPending(), 0, "a wipe is no kill")
     issecretvalue = function() return true end
     W.inst = { "Scholomance", "party", 1, "Normal", 5, 0, false, 289 }
-    kill(5)
+    kill(2801) -- Gandling by his encounter: a secret GUID tells nothing
     issecretvalue = nil
     eq(#ns.RealPending(), 1, "secret values are left alone: it still reminds")
     ns.RealClear()
@@ -849,7 +851,7 @@ end)
 
 test("the Real reminder goes however the Real came: no event, before the end, the chat, the loot window, a click", function()
     realWorld({ db = { real = true }, level = 60 })
-    UnitGUID = function(u) return u == "player" and "Player-1" or "Player-2" end
+    UnitGUID = function(u) if u == "player" then return "Player-1" end return W.guid[u] end
     local ns = Load()
     local f = ns.RealFrame()
     kill(201)
@@ -913,7 +915,7 @@ test("a boss whose loot had no Real ends its reminder; another corpse's loot doe
     eq(ns.RealLootedToday(301), false, "no Real came: nothing is marked")
     -- a boss the game names no GUID for: the next loot window counts
     W.guid = {}
-    kill(302)
+    kill(368)
     W.source = "Creature-0-1-1-1-999-C"
     W.Fire("LOOT_OPENED")
     W.Fire("LOOT_CLOSED")
@@ -952,8 +954,7 @@ test("the Real reminder follows the list of bosses that give one, whatever their
     kill(406); eq(#ns.RealPending(), 0, "the Gordok guards give none")
     W.guid = {}
     W.bossLevel = 52
-    kill(407); eq(#ns.RealPending(), 1, "no boss named by the game: the level decides")
-    ns.RealClear()
+    kill(407); eq(#ns.RealPending(), 0, "no boss named by the game: no reminder by level")
     kill(362); eq(#ns.RealPending(), 0, "Guard Mol'dar's encounter gives none, also with no boss named")
     kill(363); eq(#ns.RealPending(), 0, "nor Stomper Kreeg's")
     kill(368); eq(#ns.RealPending(), 1, "King Gordok's encounter gives one with no boss named")
@@ -979,7 +980,7 @@ test("the Sunken Temple's six trolls never remind of a Real", function()
     ns.RealClear()
     W.guid = {}
     kill(403)
-    eq(#ns.RealPending(), 1, "no boss named: it reminds as before")
+    eq(#ns.RealPending(), 0, "no boss named: no reminder")
     UnitGUID, UnitExists = nil, nil
 end)
 

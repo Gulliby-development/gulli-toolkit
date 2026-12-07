@@ -13,7 +13,6 @@ local S = ns.Skin
 ns.REAL_CURRENCY = 3469
 ns.REAL_CAP = 165          -- the cap when the game gives none: Wowhead's "Total cap: 165" and Method's
 ns.REAL_LEVEL = 60         -- the character's level the Real drops at
-ns.REAL_BOSS_MIN = 52      -- a fight with no boss the game names: one below this level never drops one
 ns.REAL_WAIT = 300         -- the icon goes after this long when no Real came
 ns.REAL_ICON = "Interface\\Icons\\INV_Misc_Coin_19"
 -- Dungeons that drop it, by the instance id of GetInstanceInfo: Sunken Temple (109) and up
@@ -49,8 +48,9 @@ for _, npc in ipairs({
 
 -- The encounter ids of ENCOUNTER_END (Dungeon Journal's MapData, from ForeverDungeonRoutes) that
 -- tell without a boss GUID: in WoW Forever the Gordok guards have no boss frame, so a healer's fight
--- named no boss and the level alone called every guard a Real (2026-12-07). true gives one, false
--- never; an encounter not here falls back to the GUIDs, then the level. Hazzas and Morphaz (491)
+-- named no boss and a level rule called every guard a Real (2026-12-07). true gives one, false
+-- never; another encounter counts only with a boss of REAL_BOSSES in sight. Nothing is judged by
+-- level: only the bosses Dungeon Journal shows a Real for (owner, 2026-12-07). Hazzas and Morphaz (491)
 -- stay out: MapData names Hazzas, the list Morphaz.
 ns.REAL_ENCOUNTERS = {}
 for _, id in ipairs({
@@ -73,7 +73,7 @@ for _, id in ipairs({
 
 local frame, icon, caption
 local moving
-local fight            -- { id, level } of the encounter that runs
+local fight            -- { id, qty, guids } of the encounter that runs
 local pending = {}     -- kills waiting for their Real, oldest first: { id, at, instance }
 local baseQty          -- the Real count before the first pending kill's pull
 local hidden = {}      -- encounter ids already reminded on this visit
@@ -106,38 +106,15 @@ function ns.RealDungeon()
     return name ~= nil and not secret(name) and ns.REAL_NAMES[name] == true
 end
 
--- The highest level of the bosses in sight; -1 (a skull) counts as high enough.
-function ns.RealBossLevel()
-    local best
-    for _, u in ipairs({ "boss1", "boss2", "boss3", "boss4", "boss5", "target" }) do
-        if UnitExists and UnitExists(u) and (not UnitCanAttack or UnitCanAttack("player", u)) then
-            local lv = UnitLevel(u)
-            if lv ~= nil and not secret(lv) then
-                if lv < 0 then return -1 end
-                if not best or lv > best then best = lv end
-            end
-        end
-    end
-    return best
-end
-
--- Whether the bosses seen in a fight give a Real: true when one of them is listed, false when
--- none is, nil when the game named no boss (then the level decides).
+-- Whether the bosses seen in a fight give a Real: true when one of them is listed.
 function ns.RealListed(guids)
-    local any = false
     for g in pairs(guids or {}) do
         local id = tonumber(type(g) == "string" and g:match("^%a+%-%d+%-%d+%-%d+%-%d+%-(%d+)") or nil)
         if id then
             if ns.REAL_BOSSES[id] then return true end
-            any = true
         end
     end
-    if any then return false end
-    return nil
-end
-
-function ns.RealBossCounts(level)
-    return level == nil or level < 0 or level >= ns.REAL_BOSS_MIN
+    return false
 end
 
 -- The end of today for the "looted today" marks: the game's daily reset.
@@ -160,11 +137,10 @@ function ns.RealPrune()
 end
 
 -- Whether a boss just killed should get the reminder.
-function ns.RealWanted(id, level)
+function ns.RealWanted(id)
     if not ns.RealOn() or id == nil then return false end
     if (UnitLevel("player") or 0) < ns.REAL_LEVEL then return false end
     if not ns.RealDungeon() then return false end
-    if not ns.RealBossCounts(level) then return false end
     if ns.RealLootedToday(id) then return false end
     for _, p in ipairs(pending) do if p.id == id then return false end end
     return not ns.RealAtCap()
@@ -270,26 +246,21 @@ end
 
 function ns.OnRealEvent(event, a1, _, _, _, a5, ...)
     if event == "ENCOUNTER_START" then
-        fight = { id = a1, level = ns.RealBossLevel(), qty = ns.RealCount(), guids = bossGuids({}) }
+        fight = { id = a1, qty = ns.RealCount(), guids = bossGuids({}) }
         -- the boss frames come a moment after the pull
         if C_Timer and C_Timer.After then
             C_Timer.After(1, function()
-                if fight and fight.id == a1 then
-                    local lv = ns.RealBossLevel()
-                    if lv and (lv < 0 or not fight.level or lv > fight.level) then fight.level = lv end
-                    bossGuids(fight.guids)
-                end
+                if fight and fight.id == a1 then bossGuids(fight.guids) end
             end)
         end
     elseif event == "ENCOUNTER_END" then
-        local level = fight and fight.id == a1 and fight.level or nil
         local before = fight and fight.id == a1 and fight.qty or nil
         local guids = bossGuids(fight and fight.id == a1 and fight.guids or {})
         fight = nil
+        -- only a boss Dungeon Journal shows a Real for: its encounter, else a listed boss in sight
         local listed = ns.REAL_ENCOUNTERS[a1]
         if listed == nil then listed = ns.RealListed(guids) end
-        if listed then level = -1 end
-        if a5 ~= 1 or hidden[a1] or listed == false or not ns.RealWanted(a1, level) then return end
+        if a5 ~= 1 or hidden[a1] or not listed or not ns.RealWanted(a1) then return end
         hidden[a1] = true
         local _, _, _, _, _, _, _, inst = GetInstanceInfo()
         if #pending == 0 then baseQty = before or ns.RealCount() end
