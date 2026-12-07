@@ -2023,7 +2023,7 @@ test("a click on a chain step opens that step's page and sets no pin, also for a
     eq(opened, nil, "and no map")
     local q = d.q
     eq(q.outside, true); eq(q.name, "Passing the Blame"); eq(q.state, "later", "Rot and Regret comes first")
-    eq(q.step, 9); eq(#q.chain, 11, "the same chain, at its own step")
+    eq(q.step, 9); eq(#q.chain, 12, "the same chain, at its own step")
     eq(q.chain[9].this, true); eq(q.chain[8].this, false)
     click(11)
     eq(ns.openQuest, 93606, "from a step outside to the next one")
