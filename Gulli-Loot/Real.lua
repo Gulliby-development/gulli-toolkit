@@ -47,6 +47,30 @@ for _, npc in ipairs({
     253201, 261813, 261812, 262127, 253214, 261811, 261809,
 }) do ns.REAL_BOSSES[npc] = true end
 
+-- The encounter ids of ENCOUNTER_END (Dungeon Journal's MapData, from ForeverDungeonRoutes) that
+-- tell without a boss GUID: in WoW Forever the Gordok guards have no boss frame, so a healer's fight
+-- named no boss and the level alone called every guard a Real (2026-12-07). true gives one, false
+-- never; an encounter not here falls back to the GUIDs, then the level. Hazzas and Morphaz (491)
+-- stay out: MapData names Hazzas, the list Morphaz.
+ns.REAL_ENCOUNTERS = {}
+for _, id in ipairs({
+    488, 486, 493,                                          -- Sunken Temple
+    235, 232, 234, 236, 237, 238, 239, 242, 244, 2790,      -- Blackrock Depths
+    267, 268, 269, 270, 271, 274, 273, 275,                 -- Lower Blackrock Spire
+    3062, 3063, 3068, 3069,                                 -- Upper Blackrock Spire
+    2792, 345, 344, 343, 346, 368, 350, 347, 348, 349, 361, -- Dire Maul
+    2804, 2811, 2809, 2813, 2810, 2808, 2803, 2802, 2812, 2807, 2806, 2801, -- Scholomance
+    472, 474, 476, 475, 477, 478, 480, 479, 481, 482, 483, 484, -- Stratholme
+    3315, 3322, 3336, 3327, 3323, 3334,                     -- Blackmaw Hold
+    3498, 3507, 3500, 3501, 3502,                           -- The Shaper's Terrace
+}) do ns.REAL_ENCOUNTERS[id] = true end
+for _, id in ipairs({
+    227, 229, 228, 230, 231, 241, 243,  -- Blackrock Depths: Gerstahn, Grebmar, Roccor, the arena, Loregrain, Plugger, the Seven
+    272,                                -- Quartermaster Zigris
+    362, 363, 364, 365, 366, 367,       -- the Gordok guards and Cho'Rush
+    473,                                -- Hearthsinger Forresten
+}) do ns.REAL_ENCOUNTERS[id] = false end
+
 local frame, icon, caption
 local moving
 local fight            -- { id, level } of the encounter that runs
@@ -262,7 +286,8 @@ function ns.OnRealEvent(event, a1, _, _, _, a5, ...)
         local before = fight and fight.id == a1 and fight.qty or nil
         local guids = bossGuids(fight and fight.id == a1 and fight.guids or {})
         fight = nil
-        local listed = ns.RealListed(guids)
+        local listed = ns.REAL_ENCOUNTERS[a1]
+        if listed == nil then listed = ns.RealListed(guids) end
         if listed then level = -1 end
         if a5 ~= 1 or hidden[a1] or listed == false or not ns.RealWanted(a1, level) then return end
         hidden[a1] = true
