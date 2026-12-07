@@ -227,7 +227,10 @@ function ns.Readiness()
     end
 
     local start, duration = itemCooldown(HEARTHSTONE)
-    local left = start and (start > 0 and duration > 0 and GetTime) and math.ceil(start + duration - GetTime()) or 0
+    -- a start past the clock wrapped (2^32 ms); one below 0 began before the computer did
+    local clock = GetTime and GetTime()
+    if start and clock and start > clock then start = start - 4294967.296 end
+    local left = start and (start ~= 0 and duration > 0 and clock) and math.min(duration, math.ceil(start + duration - clock)) or 0
     if not start then
         -- hidden in a fight: the row read last stays, none before that
         if ns.lastHearth then out[#out + 1] = ns.lastHearth end

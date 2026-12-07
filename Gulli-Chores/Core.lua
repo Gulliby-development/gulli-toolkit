@@ -367,11 +367,13 @@ end
 
 -- GetTime counts milliseconds in 32 bits: a start the game gives ahead of the clock began
 -- 2^32 ms (about 49.7 days) earlier. Time left is never more than the cooldown itself (max).
+-- A start of 0 is no cooldown; a start below 0 (after the wrap or as the game gives it) is a
+-- cooldown that began before the computer did, so it runs (the Salt Shaker after a relog).
 ns.CLOCK_WRAP = 4294967.296
 local function readyAt(start, duration, now, clock, max)
     if start == nil or duration == nil or secret(start) or secret(duration) then return nil end
     if start > clock then start = start - ns.CLOCK_WRAP end
-    local left = (start > 0 and duration > 1.5) and (start + duration - clock) or 0
+    local left = (start ~= 0 and duration > 1.5) and (start + duration - clock) or 0
     left = math.min(left, duration, max or duration)
     return now + math.max(0, math.floor(left)), left > 0
 end
