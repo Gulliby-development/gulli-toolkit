@@ -324,6 +324,25 @@ test("the card's Target button gets a /targetexact macro out of combat, and wait
     eq(btn:GetAttribute("macrotext1") or btn:GetAttribute("macrotext"), "/targetexact Alice", "applied after combat")
 end)
 
+test("the card hides and shows in a fight while its Target button is set up (#1037)", function()
+    Fake { db = { names = { "Bob" }, enabled = true }, plates = { { name = "Bob", guid = "G", level = 30, class = "rare" } } }
+    local ns = Load()
+    Fire("PLAYER_LOGIN")
+    local cardF, btn = W.named.GulliMobFinderCard, W.named.GulliMobFinderTarget
+    assert(btn and btn:IsShown() and cardF:IsShown(), "card and Target out of a fight")
+    local _, rel = btn:GetPoint(1)
+    assert(rel ~= cardF, "Target does not hang on the card")
+    W.combat = true
+    cardF:Dismiss()
+    assert(not cardF:IsShown(), "the timer or the cross closes the card in a fight")
+    W.now = W.now + 100
+    W.plates = { { name = "Bob", guid = "H", level = 30, class = "rare" } }
+    ns.Tick()
+    assert(cardF:IsShown(), "a new find shows the card in a fight")
+    eq(#W.blocked, 0, "nothing the game would block")
+    W.combat = false
+end)
+
 test("a find in a fight says Target waits, and the line drops it once Target shows", function()
     Fake { db = { names = { "Nascent Pylon Protector" }, enabled = true },
            plates = { { name = "Nascent Pylon Protector", guid = "G", level = 43, class = "elite" } } }

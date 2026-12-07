@@ -3855,8 +3855,9 @@ test("the fake clients refuse a change to a secure frame, its anchor or its pare
                             function() anchor:SetWidth(10) end, function() parent:Hide() end }) do
         eq(pcall(call), false, "refused")
     end
-    eq(#W.blocked, 4)
-    eq(pcall(function() anchor:Show() end), true, "an anchor may show")
+    -- the game refuses even Show and Hide of an anchor (MobFinder's card in the error log)
+    eq(pcall(function() anchor:Show() end), false, "an anchor may not show")
+    eq(#W.blocked, 5)
     eq(W.SecureRun(function() b:SetAttribute("type", "spell"); return 1 end), 1, "secure code may")
     fight = false
     b:SetAttribute("type", "macro")

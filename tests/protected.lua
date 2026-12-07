@@ -8,8 +8,6 @@
 
 local OWN = { "SetAttribute", "Show", "Hide", "SetShown", "SetPoint", "ClearAllPoints", "SetAllPoints",
               "SetSize", "SetWidth", "SetHeight", "SetScale", "SetParent", "EnableMouse", "RegisterForClicks" }
-local MOVE = { "SetPoint", "ClearAllPoints", "SetAllPoints", "SetSize", "SetWidth", "SetHeight", "SetScale",
-               "SetParent" }
 local PARENT = { "Show", "Hide", "SetShown", "SetPoint", "ClearAllPoints", "SetAllPoints", "SetSize", "SetWidth",
                  "SetHeight", "SetScale", "SetParent" }
 
@@ -51,7 +49,8 @@ return function(W)
             end
         end
 
-        -- A protected frame protects what it hangs on: its anchor and its parents.
+        -- A protected frame protects what it hangs on: its anchor and its parents. The game refuses even
+        -- Show and Hide of a frame a secure frame is anchored to (MobFinder's card, #1037).
         local secure = setmetatable({}, { __mode = "k" })
         local function protectParents(p)
             local n = 0
@@ -65,9 +64,9 @@ return function(W)
             if not secure[self] then return end
             if m == "SetPoint" then
                 local rel = type(a) == "table" and a or (type(b) == "table" and b or nil)
-                if rel then guard(rel, MOVE, "anchor of a secure frame") end
+                if rel then guard(rel, PARENT, "anchor of a secure frame") end
             elseif m == "SetAllPoints" and type(a) == "table" then
-                guard(a, MOVE, "anchor of a secure frame")
+                guard(a, PARENT, "anchor of a secure frame")
             elseif m == "SetParent" then
                 protectParents(a)
             end
