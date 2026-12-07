@@ -20,7 +20,9 @@
 --   %e2:15                       an item subclass name in the client's language (Daggers)
 -- extra: main (the spell that must be known: an id, "a1", a list of ids or true; else the first
 -- $ id), title (a text key for a macro that is more than one spell), chan (a channelled spell:
--- the "do not clip the channel" option), alts, picks, faction (A or H).
+-- the "do not clip the channel" option), alts, picks, faction (A or H), pickIcon (the window's
+-- icon: the first of these spells the character knows, else ns.FIXED_ICON), notFor (classes
+-- that do not get a macro of every class).
 
 local _, ns = ...
 
@@ -195,7 +197,7 @@ add(PR, "PRI_MANABURN", "x", nil, "/cast {X} $8129")
 add(PR, "PRI_CHASTISE", "x", nil, "/cast {X} $1277331")
 add(PR, "PRI_SHACKLE", "f", nil, "{FS}|/cast {F} $9484")
 add(PR, "PRI_SILENCE", "f", nil, "/stopcasting|/cast {F} $15487")
-add(PR, "PRI_WAND", "c", "d", "/cast [harm,nodead] !$5019", { title = "T_WAND" })
+add(PR, "PRI_WAND", "c", "d", "/targetenemy [noharm][dead]|/cast {X} !$5019", { title = "T_WAND" })
 add(PR, "PRI_BLAST", "c", "d", "/cast [{M}] $14914; $8092", { main = 8092 })
 add(PR, "PRI_FLAY", "c", "d", "/cast {X} $15407", { chan = 15407 })
 add(PR, "PRI_BLASTFLAY", "c", "d", "/cast $8092|/cast $15407", { main = 15407, chan = 15407, title = "T_BLASTFLAY" })
@@ -263,6 +265,7 @@ add(MA, "MAG_WARDS", "c", nil, "/cast [{M}] $6143; $543", { main = { 543, 6143 }
 add(MA, "MAG_BARRIER", "c", nil, "/cast [{M}] $1463; $11426", { main = { 11426, 1463 } })
 add(MA, "MAG_POM", "c", nil, "/cast $12043|/cast $11366", { main = 12043 })
 add(MA, "MAG_POWER", "c", nil, "/use 13|/use 14|/cast $12042", { main = 12042 })
+add(MA, "MAG_WAND", "c", "d", "/targetenemy [noharm][dead]|/cast {X} !$5019", { title = "T_WAND" })
 add(MA, "MAG_OPENER", "c", nil, "/castsequence reset=combat/target $122, $116, $116", { main = 122, title = "T_OPENER" })
 add(MA, "MAG_ARMOR", "s", "d", "/cast [{M}] $6117; $a1", { main = "a1", alts = { { 7302, 168 } } })
 add(MA, "MAG_GEM", "u", "d", "/cast [{M}] $12051|/stopmacro [{M}]|/use &mana", { main = 759, title = "T_MANA_GEM" })
@@ -301,7 +304,7 @@ add(WL, "WLK_FIRESHIELD", "h", nil, "/cast {H} $p2947", { main = 688 })
 add(WL, "WLK_DEVOUR", "h", nil, "/cast {HX} $p19505", { main = 691 })
 add(WL, "WLK_BOLT", "c", "d", "/petfollow [{M}]|/stopmacro [{M}]|{PET}|/cast $686", { main = 686 })
 add(WL, "WLK_DOTS", "c", "d", "{PET}|/castsequence reset=target $348, $980, $172, $5019", { main = 172, title = "T_DOTS" })
-add(WL, "WLK_WAND", "c", "d", "/cast !$5019", { title = "T_WAND" })
+add(WL, "WLK_WAND", "c", "d", "/targetenemy [noharm][dead]|/cast {X} !$5019", { title = "T_WAND" })
 add(WL, "WLK_TAP", "c", "d", "/cast [nopet] $697; $1454", { main = 1454 })
 add(WL, "WLK_HOWL", "c", nil, "/stopcasting|/cast $5484")
 add(WL, "WLK_DEMON", "p", "d", "/cast [{M}] $688; [{M2}] $712; [{M3}] $691; $697", { main = 688, title = "T_DEMON" })
@@ -359,6 +362,12 @@ add(ALL, "ALL_TRINKET1", "u", nil, "/use 13", { main = true, title = "T_TRINKET1
 add(ALL, "ALL_TRINKET2", "u", nil, "/use 14", { main = true, title = "T_TRINKET2", note = "N_TRINKET2" })
 add(ALL, "ALL_RACIAL", "u", nil, "/cast $a1", { main = "a1", title = "T_RACIAL",
     alts = { { 20554, 26296, 26297, 20572, 33697, 33702, 20594, 7744, 20589, 20549, 20580, 20577, 20600 } } })
+-- one button to spam at low levels: it only starts the attack, never stops it. A hunter's Auto
+-- Shot shoots from afar (the line drops for the others) and up close the melee attack starts.
+-- The wand classes have their wand macro instead (PRI_WAND, MAG_WAND, WLK_WAND).
+add(ALL, "ALL_ATTACK", "c", "a", "/targetenemy [noharm][dead]|/cast {X} !$75|/startattack {X}",
+    { main = true, title = "T_ATTACK", note = "N_ATTACK", pickIcon = { 75 },
+      notFor = { PRIEST = true, MAGE = true, WARLOCK = true } })
 add(ALL, "ALL_NEXT", "u", nil, "/cleartarget [dead]|/targetenemy [noharm]|{ATK}", { main = true, title = "T_NEXT" })
 add(ALL, "ALL_FOCUS", "u", "a", "/clearfocus [{M}]|/focus [{NM}]", { main = true, title = "T_FOCUS" })
 add(ALL, "ALL_ASSIST", "u", nil, "/assist [@mouseover,help][]", { main = true, title = "T_ASSIST" })
