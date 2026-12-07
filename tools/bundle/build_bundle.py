@@ -12,6 +12,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
 import zipfile
@@ -26,8 +27,28 @@ def get(url, token, accept="application/vnd.github+json"):
     # The token goes only to the API host; asset downloads redirect to signed URLs.
     if token and url.startswith(API):
         req.add_header("Authorization", "Bearer " + token)
-    with urllib.request.urlopen(req, timeout=60) as r:
-        return r.read()
+    return read(req, 60)
+
+
+RETRIES = 4  # GitHub answers 502 or 503 now and then (#1020); one such answer failed a whole upload
+WAIT = 5     # seconds before the first retry, doubled each time
+
+
+def read(req, timeout, sleep=time.sleep, opener=None):
+    """The body of req. A server error (5xx) or a dropped connection is tried again up to RETRIES
+    times; a 4xx is an answer (a 404 means no such release) and raises at once."""
+    opener = opener or urllib.request.urlopen
+    for attempt in range(RETRIES + 1):
+        try:
+            with opener(req, timeout=timeout) as r:
+                return r.read()
+        except urllib.error.HTTPError as e:
+            if e.code < 500 or attempt == RETRIES:
+                raise
+        except (urllib.error.URLError, TimeoutError, ConnectionError):
+            if attempt == RETRIES:
+                raise
+        sleep(WAIT * 2 ** attempt)
 
 
 def newest_per_group(releases):
