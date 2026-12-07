@@ -954,6 +954,13 @@ test("the Real reminder follows the list of bosses that give one, whatever their
     W.bossLevel = 52
     kill(407); eq(#ns.RealPending(), 1, "no boss named by the game: the level decides")
     ns.RealClear()
+    kill(362); eq(#ns.RealPending(), 0, "Guard Mol'dar's encounter gives none, also with no boss named")
+    kill(363); eq(#ns.RealPending(), 0, "nor Stomper Kreeg's")
+    kill(368); eq(#ns.RealPending(), 1, "King Gordok's encounter gives one with no boss named")
+    ns.RealClear()
+    W.guid.boss1 = "Creature-0-1-1-1-11501-G"  -- the encounter id wins over a GUID
+    kill(364); eq(#ns.RealPending(), 0, "Guard Fengus's encounter, whatever the target")
+    W.guid = {}
     UnitGUID = nil
 end)
 
