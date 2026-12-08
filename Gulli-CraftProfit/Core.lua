@@ -49,7 +49,7 @@ ns.FRESH_DAYS = 3
 -- What a craft is worth in time, in copper, by mode: speed counts crafts before money.
 ns.TIME = { money = 0, balance = 300, speed = 1e6 }
 -- The routes the window offers side by side, in tab order.
-ns.MODES = { "l1", "l2", "l3", "l4", "own", "earn" }
+ns.MODES = { "l1", "l2", "l3", "l4", "way", "own", "earn" }
 -- Time weights tried for the levelling routes: from money only to speed only.
 ns.SWEEP = { 0, 30, 100, 300, 1000, 3000, 1e6 }
 ns.LEVEL_ROUTES = 4
@@ -57,7 +57,14 @@ ns.LEVEL_ROUTES = 4
 ns.OLD_MODES = { money = "l1", balance = "auto", speed = "l4" }
 -- The two profit routes: "own" crafts from the bags and the bank (vendor thread and dye allowed),
 -- "earn" may also buy reagents at the auction and buy recipes when they pay back.
-ns.EARN = { own = true, earn = true }
+-- "way" earns on the recipes the chosen levelling route crafts, so levelling never farms them
+-- itself (owner's decision of 2026-12-08).
+ns.EARN = { own = true, earn = true, way = true }
+-- Levelling crafts only what the points need (owner's decision of 2026-12-08): each craft costs at
+-- least this much, in copper, and a recipe's profit counts for at most one craft a point, less as
+-- its chance falls, never for the extra crafts a low chance takes, so a green recipe that sells
+-- well is not crafted twenty times for one point. That profit has its own route, "way" (ns.EarnOnWay).
+ns.LEVEL_FLOOR = 100
 -- A change of recipe costs a little, so the plan does not hop between two recipes for a point.
 ns.SWITCH = 600
 -- The most crafts of the product one profit run plans, fixed (owner's decision of 2026-11-20):
@@ -763,7 +770,9 @@ local function planWith(state, P, allowed)
                     local rc = reagentCost(state, P, st, allowed, rid)
                     local cost = n * (rc - value)
                     if cost < math.huge then
-                        local raw = cost + n * w
+                        -- what the choice weighs: the money, less the profit of the extra crafts
+                        local lv = n * (math.max(rc - value, 0) + ns.LEVEL_FLOOR) + math.min(rc - value, 0) * ch
+                        local raw = lv + n * w
                         -- in the simulation every recipe is still to learn: its price counts in the
                         -- choice, spread over the points it is good for (ns.Plan would otherwise try
                         -- the plan again without each of them, which takes minutes there)
@@ -958,7 +967,7 @@ end
 -- `own`: only what is in the bags and the bank, plus vendor reagents; otherwise reagents from the
 -- auction and recipes that can be bought now (and crafted at this skill) count too. The run is
 -- the one recipe whose series gains the most; the window plans the next run after it.
-function ns.Earn(state, P, own)
+function ns.Earn(state, P, own, only)
     local Q = P
     if own then
         Q = {}
@@ -968,7 +977,7 @@ function ns.Earn(state, P, own)
     local known, cands = {}, {}
     for rid, r in pairs(state.recipes) do
         if r.learned and not r.skip then known[rid] = true end
-        if r.out and not r.skip and not r.other and (r.learned or (not own and r.src and r.src.cost and ns.CanGet(r, Q) and r.skill and state.skill >= r.skill[1])) then
+        if r.out and not r.skip and not r.other and (not only or only[rid]) and (r.learned or (not own and r.src and r.src.cost and ns.CanGet(r, Q) and r.skill and state.skill >= r.skill[1])) then
             cands[#cands + 1] = rid
         end
     end
@@ -1002,6 +1011,19 @@ function ns.Earn(state, P, own)
         if #tried > 1 then why.reasons[#why.reasons + 1] = { "BEST_RUN", best.net } end
     end
     return best or earnWith(state, Q, known, nil)
+end
+
+-- Earn on the way: the best profit run on the recipes a levelling route crafts, nil when none of
+-- them gains. The levelling itself crafts only what the points need.
+function ns.EarnOnWay(state, P, plan)
+    local full = plan and (plan.full or plan)
+    if not full or not full.segs then return nil end
+    local only, any = {}, false
+    for _, sg in ipairs(full.segs) do only[sg.rid] = true; any = true end
+    if not any then return nil end
+    local p = ns.Earn(state, P, false, only)
+    if p and #p.segs > 0 and p.net >= 1 then p.onWay = true; return p end
+    return nil
 end
 
 -- The levelling routes worth a choice: plans for each weight of ns.SWEEP, keeping only those
@@ -1294,7 +1316,12 @@ function ns.Variants(state, P)
     -- profit from guessed prices would only mislead: without a price addon only levelling shows
     for _, m in ipairs(ns.MODES) do
         -- nor in the simulation: it asks what the levelling costs, the profit comes after the target
-        if ns.EARN[m] and not state.noPrices and not state.sim then out[#out + 1] = { mode = m, plan = ns.Earn(state, P, m == "own") } end
+        if m == "way" then
+            -- without a gain on the way the entry has no plan and its tile hides
+            if not state.noPrices and not state.sim then
+                out[#out + 1] = { mode = m, plan = best and ns.EarnOnWay(state, P, out[best].plan) or nil }
+            end
+        elseif ns.EARN[m] and not state.noPrices and not state.sim then out[#out + 1] = { mode = m, plan = ns.Earn(state, P, m == "own") } end
     end
     return out
 end

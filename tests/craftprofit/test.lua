@@ -597,10 +597,13 @@ test("every route side by side; with levelling off only the profit ones", functi
     local c, st = core(), state()
     local v = c.Variants(st, prefs({}))
     eq(#v, #c.MODES)
-    assert(v[1].plan and v[5].plan and v[6].plan)
+    local by = {}
+    for _, x in ipairs(v) do by[x.mode] = x end
+    assert(by.l1.plan and by.own.plan and by.earn.plan)
     local off = c.Variants(st, prefs({ level = false }))
     for _, x in ipairs(off) do
-        if c.EARN[x.mode] then assert(x.plan, x.mode) else eq(x.plan, nil, x.mode) end
+        -- "way" earns on the levelling route's recipes: no levelling, no such route
+        if c.EARN[x.mode] and x.mode ~= "way" then assert(x.plan, x.mode) else eq(x.plan, nil, x.mode) end
     end
     st.skill = 225
     local top = c.Variants(st, prefs({}))
@@ -2126,6 +2129,38 @@ test("bolts made on an early run are kept for the later runs, not sold and bough
     end
     assert(stop, "a stop names what is kept")
     eq(stop.cost, 0, "keeping costs and brings nothing")
+end)
+
+-- Levelling crafts only what the points need: a green recipe that sells well is not crafted twenty
+-- times for one point. Its profit is a route of its own, "On the way", on the levelling route's
+-- recipes (owner's decision of 2026-12-08).
+test("levelling does not farm a green recipe for its profit; that profit is the On the way route", function()
+    local ns = core()
+    local st = { skill = 100, cap = 300, level = 60, items = {
+            cloth = { name = "Cloth", ah = 100, age = 0.1, vend = 10, bags = 500 },
+            gem = { name = "Gem", ah = 5000, age = 0.1, vend = 20 },
+            junk = { name = "Junk", ah = 50, age = 0.1, vend = 5 },
+        }, recipes = {
+            -- green at 100: one point in about nine crafts, each worth far more than its cloth
+            farm = { name = "Farm", skill = { 40, 60, 105 }, r = { cloth = 1 }, out = "gem", learned = true },
+            -- yellow: a point most crafts, worth little
+            plain = { name = "Plain", skill = { 80, 100, 120 }, r = { cloth = 2 }, out = "junk", learned = true },
+        } }
+    local P = prefs({ target = 101, maxSell = 0, chance = 100 })
+    local plan = ns.Plan(st, P)
+    eq(plan.segs[1].rid, "plain", "the point is levelled with the yellow recipe")
+    assert(plan.crafts < 3, "a few crafts for one point, not " .. plan.crafts)
+    local by = {}
+    for _, x in ipairs(ns.Variants(st, P)) do by[x.mode] = x end
+    eq(by.way and by.way.plan, nil, "the farm is not on the levelling route: nothing to earn on the way")
+    -- once the route crafts it, its profit is the On the way route
+    st.recipes.plain = nil
+    ns.ForgetMakers(st.recipes)
+    by = {}
+    for _, x in ipairs(ns.Variants(st, P)) do by[x.mode] = x end
+    local way = by.way and by.way.plan
+    assert(way and way.onWay and way.net > 0, "the profit on the way")
+    eq(way.segs[1].rid, "farm")
 end)
 
 -- Past the auction's limit of one item (maxSell) the rest goes to a vendor; its line says what
@@ -3751,7 +3786,8 @@ test("each stretch of a route says why its recipe was chosen, and the next best 
     -- speed: an orange craft beats a cheaper green one that needs more crafts
     local s4 = two({ rc = { name = "Slow", skill = { 50, 60, 104 }, r = {}, out = "a", learned = true } })
     s4.recipes.rb = nil
-    s4.recipes.ra.r = { cloth = 2 }
+    -- each craft costs ns.LEVEL_FLOOR at least, so the orange one must cost more than the green's crafts
+    s4.recipes.ra.r = { cloth = 20 }
     c.ForgetMakers(s4.recipes)
     local P4 = prefs({ target = 101 }); P4.w = 1e6
     local p4 = c.Plan(s4, P4)

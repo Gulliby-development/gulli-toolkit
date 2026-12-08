@@ -1675,13 +1675,16 @@ local function buildRoute(route, height)
         b.sub:SetPoint("BOTTOMLEFT", 10, 5)
         b.sub:SetPoint("RIGHT", -10, 0)
         b.sub:SetWordWrap(false)
+        -- a tile shows the route of its place in the result, which may be another mode than m
+        b.mode = m
         b:SetScript("OnClick", function(self)
-            if ns.EARN[m] then ns.ChooseMode(m); return end
+            local mode = self.mode
+            if ns.EARN[mode] then ns.ChooseMode(mode); return end
             -- the best route within the budget stays automatic; a levelling tile turns levelling on
-            ns.ChooseMode((self.best and (ns.Prefs(ns.SavedPrefs()).budget or 0) > 0) and "auto" or m)
+            ns.ChooseMode((self.best and (ns.Prefs(ns.SavedPrefs()).budget or 0) > 0) and "auto" or mode)
         end)
-        b:SetScript("OnEnter", function(self) if ns.view.mode ~= m then S.SetBorder(self, S.Accent()) end end)
-        b:SetScript("OnLeave", function(self) if ns.view.mode ~= m then S.SetBorder(self, S.CARD_EDGE) end end)
+        b:SetScript("OnEnter", function(self) if ns.view.mode ~= self.mode then S.SetBorder(self, S.Accent()) end end)
+        b:SetScript("OnLeave", function(self) if ns.view.mode ~= self.mode then S.SetBorder(self, S.CARD_EDGE) end end)
         ui.varTiles[i] = b
         ui.modes[m] = b
     end
@@ -2095,7 +2098,8 @@ local function refreshRoute()
         b:SetSize(vw, TILE_H)
         local on = x.mode == v.mode
         local p = x.plan
-        b.best, b.on = x.best, on
+        b.best, b.on, b.mode = x.best, on, x.mode
+        b.kind:SetText(S.Upper(ns.EARN[x.mode] and L.KIND_PROFIT or L.KIND_LEVEL))
         S.Fill(b, on and CHOSEN or S.SURFACE)
         S.SetBorder(b, on and S.Accent() or S.CARD_EDGE)
         b.label:SetText(routeName(x.mode, levels))
