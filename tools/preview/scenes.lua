@@ -902,6 +902,44 @@ do
             for i, n in ipairs(ns.view.route or {}) do if n.kind == "ah" then ns.Select(i) end end
         end }
 end
+-- Cooking to 260: the rank quest in Gadgetzan (Clamlette Surprise), its items bought with the route
+local function cpCooking(title)
+    return {
+        spec = {
+            items = {
+                [12207] = { name = "Giant Egg", ah = 300, sell = 50, icon = "Interface\\Icons\\INV_Egg_01" },
+                [7974] = { name = "Zesty Clam Meat", ah = 200, sell = 20, icon = "Interface\\Icons\\INV_Misc_Food_Fish_11" },
+                [8932] = { name = "Alterac Swiss", sell = 100, icon = "Interface\\Icons\\INV_Cheese_02" },
+                [16072] = { name = "Expert Cookbook", sell = 2500, icon = "Interface\\Icons\\INV_Misc_Book_08" },
+                [21] = { name = "Raptor Flesh", ah = 60, sell = 5, icon = "Interface\\Icons\\INV_Misc_Food_14" },
+                [22] = { name = "Raptor Steak", ah = 90, sell = 15, icon = "Interface\\Icons\\INV_Misc_Food_15" },
+                [23] = { name = "Tender Wolf Meat", ah = 70, sell = 5, icon = "Interface\\Icons\\INV_Misc_Food_07" },
+                [24] = { name = "Monster Omelet", ah = 120, sell = 25, icon = "Interface\\Icons\\INV_Misc_Food_12" },
+            },
+            prof = { name = "Cooking", skill = 215, cap = 225, recipes = {
+                { id = 201, name = "Monster Omelet", learned = true, diff = 1, grey = 265, out = 24, r = { [23] = 1 } },
+                { id = 202, name = "Raptor Steak", learned = true, diff = 2, grey = 225, out = 22, r = { [21] = 1 } },
+            } },
+            vendor = { { 8932, 400 } },
+        },
+        before = function()
+            GetProfessions = function() return nil, nil, nil, nil, 1 end
+            GetProfessionInfo = function(i)
+                if i == 1 then return "Cooking", "Interface\\Icons\\INV_Misc_Food_15", 215, 225, 0, 0, 185 end
+            end
+        end,
+        open = function(ns, W)
+            W.Fire("MERCHANT_SHOW")
+            W.Fire("TRADE_SKILL_SHOW")
+            W.RunTimers()
+            ns.Toggle(); ns.SetPref("target", 260); ns.Calculate()
+            ns.SelectLeg(2)
+            for i, n in ipairs(ns.view.route or {}) do if n.title == title then ns.Select(i) break end end
+        end,
+    }
+end
+S.craftprofit.rankquest = cpCooking("STOP_RANK_QUEST")
+S.craftprofit.rankbuy = cpCooking("STOP_AH_BUY")
 S.craftprofit.legs = { spec = S.craftprofit.default.spec, before = S.craftprofit.default.before,
     open = function(ns, W) S.craftprofit.default.open(ns, W); ns.SelectLeg(2) end }
 S.craftprofit.nolimit = { spec = S.craftprofit.default.spec, before = S.craftprofit.default.before,

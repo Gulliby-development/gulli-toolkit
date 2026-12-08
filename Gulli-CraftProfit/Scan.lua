@@ -11,6 +11,12 @@ local OBS_MAX = 8 -- colours kept per recipe, newest skills first
 -- before the player ever saw one at a vendor: a vendor asks four times what it pays, less the
 -- reputation discount (an estimate until seen).
 ns.VENDOR_ITEMS = (ns.Data and ns.Data.vend) or {}
+-- a rank quest's item that vendors sell (Alterac Swiss): priced at a vendor like a trade supply
+for _, ways in pairs(ns.RANK_WAYS or {}) do
+    for _, w in pairs(ways) do
+        for _, it in ipairs(w.items or {}) do if it.vendor then ns.VENDOR_ITEMS[it[1]] = true end end
+    end
+end
 -- The capital factions: a trade vendor in a city gives the discount of the standing with it.
 local CITY = { Horde = { 76, 68, 81, 530 }, Alliance = { 72, 47, 69, 54 } }
 local function standingById(id)
@@ -472,6 +478,8 @@ function ns.ScanProfession()
     local prof = db.profs[name]
     prof.skill, prof.cap, prof.seen = skill, cap, time()
     prof.icon = professionIcon(name) or prof.icon
+    -- its skill line, for the rank books and quests while the spellbook does not tell (ns.Skill)
+    prof.line = (ns.SkillLineOf and ns.SkillLineOf(name)) or prof.line
     local n
     if C_TradeSkillUI and C_TradeSkillUI.GetAllRecipeIDs then n = scanModern(prof, skill, name)
     elseif GetNumTradeSkills then n = scanClassic(prof, skill)
@@ -775,6 +783,13 @@ function ns.NpcSpot(name)
     return { who = name, area = d[1], zone = zone, x = d[2], y = d[3], label = zone and (name .. ", " .. zone) or name }
 end
 
+-- A rank quest's name: the game's own in the client's language, else ours (Locales).
+function ns.QuestName(l)
+    local t = l.quest and C_QuestLog and C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(l.quest)
+    if type(t) == "string" and t ~= "" then return t end
+    return (l.qname and ns.L[l.qname]) or ""
+end
+
 -- The one of `names` to go to: the one in the player's zone, else the first with a known place,
 -- else only the first name. Returns { who, label, [area, zone, x, y] }.
 function ns.PickNpc(names)
@@ -1037,8 +1052,11 @@ function ns.Skill()
     local name, prof = current()
     if not name then return nil end
     -- the simulation plans the whole way: the level a rank asks for is told, not a stop
+    -- the skill line and the side name the rank books, quests and trainers (ns.RankWay)
+    local line = prof.sim and ns.sim and ns.sim.line or (ns.SkillLineOf and ns.SkillLineOf(name)) or prof.line
+    local side = (UnitFactionGroup and UnitFactionGroup("player")) == "Horde" and "H" or "A"
     return { name = name, skill = prof.skill or 0, cap = prof.cap or 0, level = prof.sim and 60 or (UnitLevel("player") or 0),
-             icon = prof.icon, items = {}, recipes = {}, sim = prof.sim or nil }
+             icon = prof.icon, items = {}, recipes = {}, sim = prof.sim or nil, line = line, side = side }
 end
 
 -- The profession the window shows, as a plain table for Core.lua; nil before any scan.
@@ -1082,6 +1100,8 @@ function ns.State()
             if rec.out then itemFor(state, rec.out) end
         end
     end
+    -- the rank books and the items of the rank quests (Clamlette Surprise)
+    for _, id in ipairs(ns.RankItems(state.line)) do itemFor(state, id) end
     -- the character's other professions that make a reagent here (Smelting for Blacksmithing and
     -- Engineering): the plan may make that reagent itself when that is cheaper, never levels with it
     local need = {}

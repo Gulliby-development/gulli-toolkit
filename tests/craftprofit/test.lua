@@ -5401,4 +5401,160 @@ test("the mail stop gets its button only with Gulli Mail, and asks it for the st
     GulliMail = nil
 end)
 
+-- Cooking with the rank books and quests (ns.RANK_WAYS): Giant Egg, Zesty Clam Meat, Alterac Swiss.
+local function cooking(skill, cap, side)
+    local items = {
+        [12207] = { name = "Giant Egg", ah = 300, age = 0.1, vend = 50 },
+        [7974] = { name = "Zesty Clam Meat", ah = 200, age = 0.1, vend = 20 },
+        [8932] = { name = "Alterac Swiss", buy = 400, vend = 100 },
+        [16072] = { name = "Expert Cookbook", buy = 10500, vend = 2500 },
+        m1 = { name = "Meat 1", ah = 50, age = 0.1, vend = 5 }, m2 = { name = "Meat 2", ah = 60, age = 0.1, vend = 5 },
+        m3 = { name = "Meat 3", ah = 70, age = 0.1, vend = 5 }, m0 = { name = "Meat 0", ah = 40, age = 0.1, vend = 5 },
+        f0 = { name = "Food 0", ah = 10, age = 0.1, vend = 3 }, f1 = { name = "Food 1", ah = 10, age = 0.1, vend = 3 },
+        f2 = { name = "Food 2", ah = 10, age = 0.1, vend = 3 }, f3 = { name = "Food 3", ah = 10, age = 0.1, vend = 3 },
+    }
+    local recipes = {
+        r0 = { name = "Food 0", skill = { 130, 145, 175 }, r = { m0 = 1 }, out = "f0", learned = true },
+        r1 = { name = "Food 1", skill = { 175, 215, 230 }, r = { m1 = 1 }, out = "f1", learned = true },
+        r2 = { name = "Food 2", skill = { 225, 240, 255 }, r = { m2 = 1 }, out = "f2", learned = true },
+        r3 = { name = "Food 3", skill = { 250, 265, 280 }, r = { m3 = 1 }, out = "f3", learned = true },
+    }
+    return { skill = skill, cap = cap, level = 40, line = 185, side = side or "H", items = items, recipes = recipes }
+end
+local function line(stop, key, val)
+    for _, l in ipairs(stop and stop.lines or {}) do if l[key] == val then return l end end
+end
+
+test("rank quest: Cooking 300 is Clamlette Surprise at Dirge, its items bought with the route", function()
+    local c = core()
+    local st = cooking(200, 225)
+    local plan = c.Plan(st, prefs({ target = 260 }))
+    eq(plan.reached, 260)
+    local route = c.Route(st, plan)
+    local q = has(route, "STOP_RANK_QUEST")
+    assert(q, "a quest stop")
+    eq(q.rank.cap, 300); eq(q.at, 225)
+    eq(has(route, "STOP_RANK"), nil)
+    local ql = line(q, "src", "quest")
+    eq(ql.quest, 6610); eq(ql.npc[1], "Dirge Quikcleave")
+    eq(line(q, "id", 12207).n, 12); eq(line(q, "id", 7974).n, 10); eq(line(q, "id", 8932).n, 20)
+    local tr = line(q, "src", "trainer")
+    eq(tr.rank, 300); eq(tr.npc[1], "Dirge Quikcleave")
+    -- the stop comes before the crafts past 225
+    local qi, ci
+    for i, n in ipairs(route) do
+        if n == q then qi = i end
+        if n.segs and n.to > 225 and not ci then ci = i end
+    end
+    assert(qi < ci, "quest before the crafts past 225")
+    -- the items join the auction and the vendor stops, marked for the rank
+    local ah, vend = has(route, "STOP_AH_BUY"), has(route, "STOP_VENDOR_BUY")
+    eq(line(ah, "id", 12207).n, 12); eq(line(ah, "id", 12207).forRank, 300)
+    eq(line(ah, "id", 7974).n, 10)
+    eq(line(vend, "id", 8932).n, 20); eq(line(vend, "id", 8932).forRank, 300)
+    -- and its cost: the items and the trainer
+    assert(plan.rankCost >= 50000)
+    -- the Alliance hands in the same quest at the same cook
+    local a = c.Route(cooking(200, 225, "A"), c.Plan(cooking(200, 225, "A"), prefs({ target = 260 })))
+    eq(line(has(a, "STOP_RANK_QUEST"), "src", "quest").quest, 6610)
+end)
+
+test("rank quest: below level 35 the route stops at 225 and says why", function()
+    local c = core()
+    local st = cooking(200, 225)
+    st.level = 30
+    local plan = c.Plan(st, prefs({ target = 260 }))
+    eq(plan.reached, 225); eq(plan.warn[1], "WARN_LEVEL_QUEST"); eq(plan.warn[3], 35)
+    eq(next(plan.forRank or {}), nil)
+    eq(line(has(c.Route(st, plan), "STOP_AH_BUY"), "id", 12207), nil)
+end)
+
+test("rank quest: what the bags hold is not bought again", function()
+    local c = core()
+    local st = cooking(200, 225)
+    st.items[12207].bags = 12
+    local plan = c.Plan(st, prefs({ target = 260 }))
+    eq(line(has(c.Route(st, plan), "STOP_AH_BUY"), "id", 12207), nil)
+end)
+
+test("rank book: Cooking 225 is the Expert Cookbook from a vendor of the side, also with the trainer off", function()
+    local c = core()
+    local st = cooking(140, 150)
+    local plan = c.Plan(st, prefs({ target = 160 }))
+    eq(plan.reached, 160)
+    local route = c.Route(st, plan)
+    local b = has(route, "STOP_RANK_BOOK")
+    assert(b, "a book stop")
+    eq(b.rank.cap, 225)
+    local bl = b.lines[1]
+    eq(bl.id, 16072); eq(bl.npc[1], "Wulan"); eq(bl.price, 10500); eq(#b.lines, 1)
+    local a = cooking(140, 150, "A")
+    eq(has(c.Route(a, c.Plan(a, prefs({ target = 160 }))), "STOP_RANK_BOOK").lines[1].npc[1], "Shandrina")
+    -- a book is no trainer visit
+    plan = c.Plan(cooking(140, 150), prefs({ target = 160, trainer = false }))
+    eq(plan.reached, 160)
+    -- the quest after it still needs the trainer
+    plan = c.Plan(cooking(200, 225), prefs({ target = 260, trainer = false }))
+    eq(plan.reached, 225); eq(plan.warn[1], "WARN_TRAINER")
+end)
+
+test("rank ways: Triage by side with no items, Artisan trainers named, other professions as before", function()
+    local c = core()
+    local st = cooking(200, 225, "A")
+    st.line = 129
+    local q = has(c.Route(st, c.Plan(st, prefs({ target = 260 }))), "STOP_RANK_QUEST")
+    eq(line(q, "src", "quest").quest, 6624); eq(line(q, "src", "quest").npc[1], "Doctor Gustaf VanHowzen")
+    eq(line(q, "id", 12207), nil)
+    st = cooking(200, 225, "H"); st.line = 129
+    eq(line(has(c.Route(st, c.Plan(st, prefs({ target = 260 }))), "STOP_RANK_QUEST"), "src", "quest").quest, 6622)
+    -- Blacksmithing: Artisan only at Brikk Keencraft, at the trainer stop as before
+    st = cooking(200, 225); st.line = 164
+    local route = c.Route(st, c.Plan(st, prefs({ target = 260 })))
+    eq(has(route, "STOP_RANK_QUEST"), nil)
+    local rk = has(route, "STOP_RANK")
+    eq(rk.rank.cap, 300); eq(line(rk, "rank", 300).npc[1], "Brikk Keencraft")
+    -- Alchemy names each side's own master
+    st = cooking(200, 225, "A"); st.line = 171
+    eq(line(has(c.Route(st, c.Plan(st, prefs({ target = 260 }))), "STOP_RANK"), "rank", 300).npc[1], "Kylanna Windwhisper")
+    -- a profession with no way (Mining) and no known line: any trainer, no one named
+    st = cooking(200, 225); st.line = nil
+    eq(line(has(c.Route(st, c.Plan(st, prefs({ target = 260 }))), "STOP_RANK"), "rank", 300).npc, nil)
+    -- every named NPC has a place on the map, but Annora inside Uldaman
+    for _, ways in pairs(c.RANK_WAYS) do
+        for _, w in pairs(ways) do
+            for _, side in pairs(w.npc) do
+                for _, name in ipairs(side) do
+                    if name ~= "Annora" then assert(c.Data.npc[name], name .. " has a place") end
+                end
+            end
+            for _, it in ipairs(w.items or {}) do assert(it[2] > 0) end
+        end
+    end
+    eq(c.RANK_WAYS[356], nil) -- Fishing is not shown
+end)
+
+test("rank quest: its items are bought ahead with the first run's buy stops", function()
+    local c = core()
+    local st = cooking(200, 225)
+    local P = prefs({ target = 260 })
+    local first = c.NextRun(st, P, c.Plan(st, P))
+    local legs = c.Legs(st, P, first)
+    assert(#legs >= 2, "runs: " .. #legs)
+    local merged = c.BuyAhead(c.Route(st, first), legs)
+    local egg = line(has(merged, "STOP_AH_BUY"), "id", 12207)
+    assert(egg, "the eggs are bought on the first visit")
+    eq(egg.n, 12); eq(egg.forRank, 300)
+    eq(line(has(merged, "STOP_VENDOR_BUY"), "id", 8932).n, 20)
+end)
+
+test("rank stops: the window names them, a quest by the game's title else ours", function()
+    local c = core()
+    local L = c.L
+    for _, k in ipairs({ "STOP_RANK_BOOK", "STOP_RANK_QUEST", "SRC_FOR_RANK" }) do assert(L[k]:find("%%d"), k) end
+    eq(c.QuestName({ quest = 6610, qname = "QUEST_CLAMLETTE" }) ~= "", true)
+    eq(c.RankItems(185)[1], 7974)
+    eq(#c.RankItems(185), 4)
+    eq(#c.RankItems(164), 0)
+end)
+
 W.finish()

@@ -95,6 +95,50 @@ end
 -- Rank caps: the cap, the skill the trainer teaches it from, the level it needs, its cost.
 ns.RANKS = { { 75, 0, 5, 10 }, { 150, 50, 10, 500 }, { 225, 125, 20, 10000 }, { 300, 200, 35, 50000 } }
 
+-- Ranks that are no plain visit to any trainer (owner's decision of 2026-12-08): skill line ->
+-- the rank cap -> how it is learned. `book`: a vendor sells a book to read (`item`, `price` until
+-- the vendor is seen, `npc` by side A/H); `quest`: a quest hands the rank, its `items` bought with
+-- the route, ahead of time, then the quest giver (`npc`) teaches it at the trainer's price;
+-- `trainer`: only these trainers teach it. `skill`: the skill the book or the quest asks for
+-- (else the one of ns.RANKS). Fishing is left out (Craft Profit does not level it). A new way is a
+-- row here, with its names in NAMED_TRAINERS of tools/craftprofit/build_data.py and a test.
+ns.RANK_WAYS = {
+    [185] = { -- Cooking: the Expert Cookbook, then Clamlette Surprise in Gadgetzan
+        [225] = { kind = "book", item = 16072, price = 10000, npc = { A = { "Shandrina" }, H = { "Wulan" } } },
+        [300] = { kind = "quest", quest = { A = 6610, H = 6610 }, skill = 225, name = "QUEST_CLAMLETTE",
+                  npc = { A = { "Dirge Quikcleave" }, H = { "Dirge Quikcleave" } },
+                  items = { { 12207, 12 }, { 7974, 10 }, { 8932, 20, vendor = true } } },
+    },
+    [129] = { -- First Aid: Under Wraps, then Triage at Theramore or Hammerfall
+        [225] = { kind = "book", item = 16084, price = 10000, npc = { A = { "Deneb Walker" }, H = { "Balai Lok'Wein" } } },
+        [300] = { kind = "quest", quest = { A = 6624, H = 6622 }, skill = 225, name = "QUEST_TRIAGE",
+                  npc = { A = { "Doctor Gustaf VanHowzen" }, H = { "Doctor Gregory Victor" } }, items = {} },
+    },
+    [164] = { [300] = { kind = "trainer", npc = { A = { "Brikk Keencraft" }, H = { "Brikk Keencraft" } } } },
+    [333] = { [300] = { kind = "trainer", npc = { A = { "Annora" }, H = { "Annora" } } } },
+    [197] = { [300] = { kind = "trainer", npc = { A = { "Timothy Worthington", "Meilosh" }, H = { "Daryl Stack", "Meilosh" } } } },
+    [171] = { [300] = { kind = "trainer", npc = { A = { "Kylanna Windwhisper", "Master Mycologist Shurome" },
+                                                   H = { "Rogvar", "Master Mycologist Shurome" } } } },
+    [165] = { [300] = { kind = "trainer", npc = { A = { "Drakk Stonehand" }, H = { "Hahrana Ironhide" } } } },
+    [202] = { [300] = { kind = "trainer", npc = { A = { "Buzzek Bracketswing", "Kaylaena Springwhisper" },
+                                                   H = { "Buzzek Bracketswing", "Kaylaena Springwhisper" } } } },
+}
+-- How the rank `cap` of the state's profession is learned, or nil for any trainer.
+function ns.RankWay(state, cap)
+    local w = state and state.line and ns.RANK_WAYS[state.line]
+    return w and w[cap] or nil
+end
+-- The items a profession's rank books and quests need, for the state's item table.
+function ns.RankItems(line)
+    local out = {}
+    for _, w in pairs(ns.RANK_WAYS[line] or {}) do
+        if w.item then out[#out + 1] = w.item end
+        for _, it in ipairs(w.items or {}) do out[#out + 1] = it[1] end
+    end
+    table.sort(out)
+    return out
+end
+
 -- What a trainer asks for a recipe before any trainer window was open: the most a recipe of
 -- that skill costs (skill below -> copper). The price seen at a trainer is kept for good and
 -- replaces it.
@@ -753,16 +797,43 @@ local function planWith(state, P, allowed)
         if sk and sk[3] > s and sk[1] < target then ids[#ids + 1] = rid end
     end
     table.sort(ids, function(a, b) return tostring(a) < tostring(b) end)
+    local split = false
     while s < target do
         ns.Tick()
         if s >= cap then
             local nxt = rankAbove(cap)
-            if not P.trainer then acc.warn = { "WARN_TRAINER", cap }; break end
-            if not nxt or (state.level or 0) < nxt[3] then acc.warn = { "WARN_LEVEL", cap, nxt and nxt[3] or 0 }; break end
-            acc.rank = { at = nxt[2], cap = nxt[1], level = nxt[3], cost = nxt[4] }
-            acc.spend = acc.spend + nxt[4]
-            acc.rankCost = (acc.rankCost or 0) + nxt[4]
+            local way = nxt and ns.RankWay(state, nxt[1])
+            -- a book comes from a vendor; any other rank from a trainer, after its quest too
+            if not P.trainer and not (way and way.kind == "book") then acc.warn = { "WARN_TRAINER", cap }; break end
+            if not nxt or (state.level or 0) < nxt[3] then
+                acc.warn = { way and way.kind == "quest" and "WARN_LEVEL_QUEST" or "WARN_LEVEL", cap, nxt and nxt[3] or 0 }
+                break
+            end
+            local side = state.side == "H" and "H" or "A"
+            local rk = { at = (way and way.skill) or nxt[2], cap = nxt[1], level = nxt[3], cost = nxt[4],
+                         kind = way and way.kind or nil, npc = way and way.npc and way.npc[side] or nil }
+            if way and way.kind == "book" then
+                local it = state.items[way.item] or {}
+                rk.item, rk.cost = way.item, it.buy or way.price
+            elseif way and way.kind == "quest" then
+                rk.quest, rk.name, rk.items = way.quest[side], way.name, way.items
+                -- its items join the route's buying (owner's decision of 2026-12-08: bought ahead)
+                acc.forRank = acc.forRank or {}
+                for _, q in ipairs(way.items or {}) do
+                    if state.items[q[1]] then
+                        acc.forRank[q[1]] = nxt[1]
+                        take(state, P, st, allowed, acc, q[1], q[2])
+                    end
+                end
+            end
+            acc.rank = rk
+            acc.ranks = acc.ranks or {}
+            acc.ranks[#acc.ranks + 1] = rk
+            acc.spend = acc.spend + rk.cost
+            acc.rankCost = (acc.rankCost or 0) + rk.cost
             cap = nxt[1]
+            -- the crafts after a rank are a stretch of their own, so its stop comes between them
+            split = true
         else
             local best
             local last = acc.segs[#acc.segs]
@@ -816,7 +887,7 @@ local function planWith(state, P, allowed)
             best = pinned or best
             local r = state.recipes[best.rid]
             local why
-            if not (last and last.rid == best.rid and last.to == s) then why = ns.Why(state, P, st, allowed, best, cands, w, s) end
+            if split or not (last and last.rid == best.rid and last.to == s) then why = ns.Why(state, P, st, allowed, best, cands, w, s) end
             getTools(state, P, st, allowed, acc, r, s)
             for id, k in pairs(r.r) do take(state, P, st, allowed, acc, id, k * best.n) end
             if r.out then add(acc.made, r.out, best.n * (r.count or 1)) end
@@ -824,11 +895,12 @@ local function planWith(state, P, allowed)
             acc.level = (acc.level or 0) + best.n
             if r.cd then acc.cdUsed[best.rid] = (acc.cdUsed[best.rid] or 0) + best.n end
             if not r.learned then acc.buyRecipes[best.rid] = true end
-            if last and last.rid == best.rid and last.to == s then
+            if last and last.rid == best.rid and last.to == s and not split then
                 last.to = s + 1; last.n = last.n + best.n
             else
                 acc.segs[#acc.segs + 1] = { rid = best.rid, from = s, to = s + 1, n = best.n, color = ns.Color(r, s), why = why }
             end
+            split = false
             s = s + 1
         end
     end
@@ -1378,6 +1450,24 @@ local function seal(nodes)
     return nodes
 end
 
+-- The lines of a rank stop: the book with its vendor; the quest, its items and the trainer
+-- after it; else the rank at the trainer (named when only some teach it).
+local function rankLines(state, rk)
+    if rk.kind == "book" then
+        return { { rank = rk.cap, id = rk.item, name = (state.items[rk.item] or {}).name or ("#" .. rk.item), n = 1,
+                   src = "vendor", price = rk.cost, npc = rk.npc } }
+    end
+    local ls = {}
+    if rk.kind == "quest" then
+        ls[1] = { rank = rk.cap, quest = rk.quest, qname = rk.name, name = "", n = 1, src = "quest", npc = rk.npc }
+        for _, q in ipairs(rk.items or {}) do
+            ls[#ls + 1] = { id = q[1], name = (state.items[q[1]] or {}).name or ("#" .. q[1]), n = q[2], src = "quest" }
+        end
+    end
+    ls[#ls + 1] = { rank = rk.cap, name = "", n = 1, src = "trainer", price = rk.cost, npc = rk.npc }
+    return ls
+end
+
 -- The stops in walking order: bank, auction, vendor, intermediates, then crafts split by the
 -- trainer visits they need, then selling. Each stop: { kind, title, lines, cost, from, to, segs }.
 function ns.Route(state, plan)
@@ -1401,6 +1491,10 @@ function ns.Route(state, plan)
         if g then l.price, l.guess = g, true end
     end
     local vend = lines(state, plan.vendorBuy, "vendor", function(it) return it.buy end)
+    -- bought for a rank quest: the line says which rank it is for
+    for _, list in ipairs({ ah, vend }) do
+        for _, l in ipairs(list) do l.forRank = plan.forRank and plan.forRank[l.id] or nil end
+    end
     local rids = sortedIds(plan.buyRecipes)
     for _, rid in ipairs(rids) do
         local r = state.recipes[rid]
@@ -1440,7 +1534,8 @@ function ns.Route(state, plan)
         end
         if #prep > 0 then push({ kind = "craft", title = "STOP_PREP", lines = prep, prep = true }) end
     end
-    local run, rankDone = {}, false
+    local run, ranks = {}, plan.ranks or (plan.rank and { plan.rank }) or {}
+    local rankNext = 1
     local function flush()
         if #run == 0 then return end
         local n = 0
@@ -1452,9 +1547,19 @@ function ns.Route(state, plan)
     for i, sg in ipairs(plan.segs) do
         local ls = {}
         local rank
-        if plan.rank and not rankDone and sg.from >= plan.rank.at then
-            rankDone, rank = true, plan.rank
-            ls[#ls + 1] = { rank = plan.rank.cap, name = "", n = 1, src = "trainer", price = plan.rank.cost }
+        -- a rank a book or a quest gives is a stop of its own, before the trainer's recipes
+        while ranks[rankNext] and sg.from >= ranks[rankNext].at do
+            local rk = ranks[rankNext]
+            rankNext = rankNext + 1
+            local rl = rankLines(state, rk)
+            if rk.kind == "book" or rk.kind == "quest" then
+                flush()
+                push({ kind = "trainer", title = rk.kind == "book" and "STOP_RANK_BOOK" or "STOP_RANK_QUEST", at = sg.from,
+                       rank = rk, lines = rl, cost = total(rl) })
+            else
+                rank = rk
+                for _, l in ipairs(rl) do ls[#ls + 1] = l end
+            end
         end
         for _, rid in ipairs(rids) do
             local r = state.recipes[rid]
@@ -1539,6 +1644,7 @@ function ns.BuyAhead(route, legs, at)
                             if same then
                                 same.n = same.n + x.n
                                 same.ahead = same.ahead or l.to
+                                same.forRank = same.forRank or x.forRank
                             else
                                 local c = {}
                                 for k, v in pairs(x) do c[k] = v end

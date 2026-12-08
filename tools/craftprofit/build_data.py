@@ -117,7 +117,13 @@ PREFIX = re.compile(r"^(Pattern|Plans|Recipe|Formula|Schematic|Manual): (.+)$")
 I_NAME, I_NPC_DROPS, I_OBJECT_DROPS, I_ITEM_DROPS, I_REWARD_OF, I_VENDORS = 1, 2, 3, 4, 6, 14
 N_NAME, N_SPAWNS, N_ZONE, N_FRIENDLY = 1, 7, 9, 13
 # Trainers the addon names (ns.TRAINERS in Scan.lua): their places are written too.
-NAMED_TRAINERS = ("Josephine Lister", "Jalane Ayrole")
+# and the NPCs of the rank books, rank quests and Artisan trainers (ns.RANK_WAYS in Core.lua)
+NAMED_TRAINERS = ("Josephine Lister", "Jalane Ayrole",
+                  "Shandrina", "Wulan", "Dirge Quikcleave", "Deneb Walker", "Balai Lok'Wein",
+                  "Doctor Gustaf VanHowzen", "Doctor Gregory Victor", "Brikk Keencraft", "Annora",
+                  "Timothy Worthington", "Daryl Stack", "Meilosh", "Kylanna Windwhisper", "Rogvar",
+                  "Master Mycologist Shurome", "Drakk Stonehand", "Hahrana Ironhide",
+                  "Buzzek Bracketswing", "Kaylaena Springwhisper")
 MAX_VENDORS = 3
 # Skillet lists the Season of Discovery recipes after the Classic ones; their spell ids start here.
 SOD_SPELL = 400000
