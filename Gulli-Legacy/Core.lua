@@ -351,6 +351,11 @@ function ns.Snapshot()
     c.xp = playerXP()
     c.skills = readSkills() or c.skills or {}
     c.rate = ns.MeasuredRate() or c.rate
+    if ns.ReadPvp then
+        local rank, foh = ns.ReadPvp()
+        if rank then c.pvpRank = rank end
+        if foh then c.foh = foh end
+    end
     local avail, spent = treePoints()
     if avail then c.avail, c.spent = avail, spent end
     c.t = time()
@@ -395,7 +400,7 @@ end
 -- The plan -------------------------------------------------------------------------------------
 
 -- Settings; a new one gets its default here and a row in the window.
-ns.DEFAULTS = { dungeon = true, raid = false, pvp = false, alts = true, newClass = true, beside = true,
+ns.DEFAULTS = { dungeon = true, raid = false, pvp = true, alts = true, newClass = true, beside = true,
                 tracker = false, announce = true, alpha = 80, goal = 0, sort = "progress" }
 ns.OPT_ICON = {
     dungeon = "Interface\\Icons\\INV_Misc_Key_14",
@@ -484,6 +489,20 @@ function ns.Ways(ch)
                       eta = (ch.need - 1) * ns.TIME.skill + ns.TIME.shop + ns.TIME.train }, ns.SkillLevel(ch.need)))
             end
         end
+    elseif ch.pvp then
+        -- PvP: each character's own rank and quests; one below the level levels first.
+        for _, e in ipairs(chars) do
+            local lvl = e.char.level or 0
+            if e.me or lvl >= (ch.minLevel or 0) then
+                local eta, info = ns.PvpEta(ch, e.char, e.me)
+                if eta then
+                    local w = { char = e.char, key = e.key, me = e.me, eta = eta, pvpInfo = info,
+                                wait = info.wait and info.wait > 0 and info.wait or nil }
+                    if lvl < (ch.minLevel or 0) then levelFirst(w, ch.minLevel) end
+                    add(w)
+                end
+            end
+        end
     else
         local per = ch.activity == "dungeon" and ns.TIME.dungeon or ch.activity == "raid" and ns.TIME.boss
             or ch.activity ~= "pvp" and ns.TIME.task or nil
@@ -501,8 +520,10 @@ function ns.Ways(ch)
     return ways
 end
 
--- Faster first; a step without a time guess last; this character before the others.
+-- What can be done now first (a PvP rank or week that opens later waits); then faster first;
+-- a step without a time guess last; this character before the others.
 local function better(a, b)
+    if (a.wait ~= nil) ~= (b.wait ~= nil) then return a.wait == nil end
     if (a.eta ~= nil) ~= (b.eta ~= nil) then return a.eta ~= nil end
     if a.eta and a.eta ~= b.eta then return a.eta < b.eta end
     if (a.me == true) ~= (b.me == true) then return a.me == true end
@@ -560,6 +581,20 @@ function ns.GoalPlan(steps, earned)
         total = steps[i].eta and total and total + steps[i].eta or nil
     end
     return out, need, total
+end
+
+-- More ideas beside the plan: the next fastest steps that are not shown yet, so the player
+-- picks what suits them. shown: the steps already on the screen; n: how many at most.
+ns.IDEAS = 4
+ns.IDEAS_FULL = 8 -- in the full window, under the plan to the goal
+function ns.Ideas(steps, shown, n)
+    local seen, out = {}, {}
+    for _, s in ipairs(shown or {}) do seen[s.ch.id] = true end
+    for _, s in ipairs(steps or {}) do
+        if #out >= (n or ns.IDEAS) then break end
+        if not seen[s.ch.id] then out[#out + 1] = s end
+    end
+    return out
 end
 
 function ns.SetGoal(level)
@@ -682,6 +717,8 @@ function ns.Detail(s)
         return who .. first .. L.D_SKILL:format(s.to - s.from, s.from, s.to)
     end
     local first = s.needLevel and L.D_FROM_LEVEL:format(s.needLevel, ns.Span(s.levelEta or 0)) or ""
+    local pvp = ch.pvp and ns.PvpDetail and ns.PvpDetail(s)
+    if pvp then return who .. first .. pvp end
     if ch.zones then
         return who .. first .. L.D_ZONES:format(ch.open, ch.zonesAbove or 0)
     end
@@ -828,6 +865,7 @@ function ns.Refine(ch)
         end
         ch.eta = sec
     end
+    if ch.activity == "pvp" and ns.PvpRefine then ns.PvpRefine(ch) end
 end
 
 -- Which guide a challenge gets on its detail page.
@@ -859,7 +897,7 @@ function ns.Guide(ch, step)
     elseif k == "raid" then
         out[#out + 1] = L.G_RAID
     elseif k == "pvp" then
-        out[#out + 1] = L.G_PVP
+        out = ns.PvpGuide(ch)
     elseif k == "explore" then
         out[#out + 1] = L.G_EXPLORE
         out[#out + 1] = L.G_EXPLORE_2
@@ -969,7 +1007,7 @@ function ns.SetPref(key, value)
 end
 
 function ns.Reset()
-    local keep = { chars = ns.db.chars, pins = ns.db.pins, skillNames = ns.db.skillNames, hudHidden = true }
+    local keep = { chars = ns.db.chars, pins = ns.db.pins, skillNames = ns.db.skillNames, hudHidden = true, pvpOn = true }
     for k in pairs(ns.db) do ns.db[k] = nil end
     for k, v in pairs(ns.DEFAULTS) do ns.db[k] = v end
     for k, v in pairs(keep) do ns.db[k] = v end
@@ -1024,7 +1062,8 @@ end
 
 local EVENTS = { "PLAYER_ENTERING_WORLD", "ACHIEVEMENT_EARNED", "CRITERIA_UPDATE", "RECEIVED_ACHIEVEMENT_LIST",
                  "PLAYER_LEVEL_UP", "SKILL_LINES_CHANGED", "TRAIT_CONFIG_UPDATED", "TRAIT_TREE_CURRENCY_INFO_UPDATED",
-                 "MAJOR_FACTION_RENOWN_LEVEL_CHANGED", "PLAYER_LOGOUT" }
+                 "MAJOR_FACTION_RENOWN_LEVEL_CHANGED", "PLAYER_LOGOUT",
+                 "PLAYER_PVP_RANK_CHANGED", "QUEST_TURNED_IN" }
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
@@ -1040,6 +1079,8 @@ f:SetScript("OnEvent", function(self, event, a1)
         -- once; the hub's Unlock mode or the switch shows it again. The per-frame lock is gone.
         if not ns.db.hudHidden then ns.db.tracker, ns.db.hudHidden = false, true end
         ns.db.locked = nil
+        -- PvP was off at first until 1.14.0; the owner asked for it (2026-12-08): on once.
+        if not ns.db.pvpOn then ns.db.pvp, ns.db.pvpOn = true, true end
         if type(ns.db.chars) ~= "table" then ns.db.chars = {} end
         ns.MergeRealmless()
         if type(ns.db.pins) ~= "table" then ns.db.pins = {} end

@@ -97,7 +97,7 @@ test("the next steps: fastest first, hidden ones counted", function()
     ns.Scan()
     ns.Snapshot()
     local steps, hidden = ns.Steps()
-    eq(hidden, 2, "raid and PvP are off by default")
+    eq(hidden, 1, "raid is off by default, PvP on since 1.14.0")
     local first = ids(steps)
     eq(first[1], 70040, "two areas of one zone to explore")
     eq(first[2], 70001, "18 tailoring points")
@@ -129,9 +129,8 @@ test("the settings decide what is suggested", function()
     eq(raid.eta, ns.TIME.boss + raid.levelEta)
     assert(raid.levelEta > 20 * 3600, "23 levels take long")
     assert(ns.Detail(raid):find("From level 60", 1, true), ns.Detail(raid))
-    ns.SetPref("pvp", true)
     local pvp = has(ns.Steps(), 70030)
-    eq(pvp.eta, nil, "PvP has no time guess")
+    eq(pvp.eta, nil, "a PvP challenge of no known kind has no time guess")
     local steps = ns.Steps()
     eq(steps[#steps].ch.id, 70030, "a step without a guess comes last")
 end)
@@ -760,6 +759,135 @@ test("a zone row of the detail page shows where to stand and leads on a click", 
     eq(ns.ExploreLeads(728), true, "a click leads")
     row:GetScript("OnMouseUp")(row)
     eq(ns.explore, nil, "a second click stops")
+end)
+
+-- PvP --------------------------------------------------------------------------------------
+
+local WEEK = 7 * 24 * 3600
+local SEASON = 1793718000 -- the first weekly reset of season 1 (Americas)
+
+-- An account at week 6 of the season: rank, Field of Honor and battleground reputation challenges.
+local function pvpWorld(extra)
+    local spec = world({ level = 60, now = SEASON + 5 * WEEK + 3600 })
+    table.insert(spec.cats, { id = 15597, parent = 15595, achs = { 70031, 70032, 70033, 70034, 70035 } })
+    spec.ach[70031] = { name = "Rank 3", points = 1, crit = { { "Sergeant", 0, false, 0, 1 } } }
+    spec.ach[70032] = { name = "Rank 10", points = 1, crit = { { "Lieutenant Commander", 0, false, 0, 1 } } }
+    spec.ach[70033] = { name = "Field of Honor: Week 4", points = 1, crit = {
+        { "Week 4", 27, false, 0, 1, 96915 } } }
+    spec.ach[70034] = { name = "Warsong Outriders", points = 1, crit = { { "Exalted", 46, false, 12000, 42000, 889 } } }
+    spec.ach[70035] = { name = "Field of Honor: Week 7", points = 1, crit = { { "Week 7", 27, false, 0, 1, 96918 } } }
+    for k, v in pairs(extra or {}) do spec[k] = v end
+    return spec
+end
+
+local function pvpFake(spec, done)
+    Fake(spec)
+    C_QuestLog = { IsQuestFlaggedCompleted = function(id) return done and done[id] or false end,
+                   GetTitleForQuestID = function(id) return "Field of Honor: Week " .. (id - 96911) end }
+    GetPVPLifetimeStats = function() return 10, spec.pvpEnum or 0 end
+    C_DateAndTime = nil
+end
+
+test("PvP is suggested by default, and an old save that had it off turns it on once", function()
+    pvpFake(pvpWorld())
+    local ns = Load()
+    eq(ns.db.pvp, true)
+    pvpFake(pvpWorld({ db = { pvp = false } }))
+    ns = Load()
+    eq(ns.db.pvp, true, "turned on once")
+    eq(ns.db.pvpOn, true)
+    ns.SetPref("pvp", false)
+    W.Fire("ADDON_LOADED", "Gulli-Legacy")
+    eq(ns.db.pvp, false, "the player's own choice stays after that")
+end)
+
+test("the season week follows the weekly reset; a later week says in how many days it opens", function()
+    pvpFake(pvpWorld())
+    local ns = Load()
+    eq(ns.SeasonWeek(), 6)
+    eq(ns.DaysUntilWeek(6), 0)
+    eq(ns.DaysUntilWeek(7), 7, "the next reset is 7 days minus an hour away")
+    -- the game's reset wins; an hour's shift of the reset time changes nothing
+    C_DateAndTime = { GetSecondsUntilWeeklyReset = function() return SEASON + 6 * WEEK - W.now - 3 * 3600 end }
+    eq(ns.SeasonWeek(), 6)
+    C_DateAndTime = { GetSecondsUntilWeeklyReset = function() return SEASON + 7 * WEEK - W.now end }
+    eq(ns.SeasonWeek(), 7, "a reset a week later: week 7")
+    C_DateAndTime = nil
+end)
+
+test("PvP challenges: kinds, their times and the quests this character has not done", function()
+    pvpFake(pvpWorld(), { [96912] = true, [96913] = true })
+    local ns = Load()
+    ns.Scan()
+    ns.Snapshot()
+    local c = ns.byID
+    eq(c[70031].pvp, "rank"); eq(c[70031].rank, 3); eq(c[70031].minLevel, 10)
+    eq(c[70032].pvp, "rank"); eq(c[70032].minLevel, 60)
+    eq(c[70033].pvp, "foh"); eq(c[70033].weeks[1].week, 4)
+    eq(c[70034].pvp, "rep"); eq(c[70034].repLeft, 30000)
+    local me = ns.db.chars[G]
+    eq(me.foh[96912], true); eq(me.foh[96914], nil)
+    local steps = ns.Steps()
+    local r3 = has(steps, 70031)
+    -- weeks 3..6 are open and not done: 750-point quests first, then the rest
+    assert(r3.pvpInfo.quests >= 1, "Field of Honor quests count first at level 60")
+    assert(r3.eta < 6 * 3600, "rank 3 at 60 is quick: " .. r3.eta)
+    assert(ns.Detail(r3):find("Field of Honor", 1, true), ns.Detail(r3))
+    local foh = has(steps, 70033)
+    eq(foh.eta, ns.FOH[4].min * 60 + ns.PVP.FOH_TRAVEL)
+    assert(ns.Detail(foh):find("Weeks left: 4", 1, true), ns.Detail(foh))
+    eq(foh.wait, nil, "week 4 is open")
+    local rep = has(steps, 70034)
+    eq(rep.eta, math.floor(30000 / ns.PVP.REP_HOUR * 3600))
+    assert(ns.Detail(rep):find("30k reputation", 1, true), ns.Detail(rep))
+    local r10, w7 = has(steps, 70032), has(steps, 70035)
+    eq(r10.wait, 7, "rank 10's cap opens in week 7")
+    eq(w7.wait, 7, "week 7 opens in a week")
+    assert(ns.Detail(w7):find("Opens in 7 d", 1, true), ns.Detail(w7))
+    -- what can be done now comes before what waits
+    local seenWait = false
+    for _, s in ipairs(steps) do
+        if s.wait then seenWait = true else assert(not seenWait, s.ch.name .. " after a step that waits") end
+    end
+    local _, kind = ns.Guide(c[70033], foh)
+    eq(kind, "pvp")
+    local lines = ns.Guide(c[70033], foh)
+    assert(lines[2]:find("Week 4: 3 Arathi Basin battles (open now)", 1, true), lines[2])
+end)
+
+test("rank: the rank reached counts, and a low character levels first", function()
+    pvpFake(pvpWorld({ level = 30, pvpEnum = 6 }))
+    local ns = Load()
+    ns.Scan()
+    ns.Snapshot()
+    eq(ns.db.chars[G].pvpRank, 2)
+    local r3 = has(ns.Steps(), 70031)
+    eq(r3.pvpInfo.rp, ns.PVP.RP[3] - ns.PVP.RP[2], "only the points from rank 2")
+    eq(r3.pvpInfo.quests, 0, "no Field of Honor below 60")
+    local foh = has(ns.Steps(), 70033)
+    eq(foh.needLevel, 60, "the Field of Honor levels first")
+end)
+
+test("a goal of few steps still shows more ideas to pick from", function()
+    pvpFake(pvpWorld())
+    local ns = Load()
+    ns.Scan()
+    ns.Snapshot()
+    ns.SetGoal(15)
+    local steps = ns.Steps()
+    local plan = ns.GoalPlan(steps, 13)
+    eq(#plan, 2)
+    local ideas = ns.Ideas(steps, plan, 3)
+    eq(#ideas, 3)
+    eq(ideas[1], steps[3], "the next fastest beside the plan")
+    W.renown = 13
+    local c = ns.Compact()
+    c:Show()
+    ns.Refresh()
+    eq(#c.shown, 2, "the plan to the goal")
+    eq(#c.ideas, ns.COMPACT_STEPS - 3, "and ideas in the free rows, under their head")
+    ns.SetGoal(0)
+    eq(#c.ideas, 0, "without a goal the list is the fastest steps already")
 end)
 
 W.finish()
