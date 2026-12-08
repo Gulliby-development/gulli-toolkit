@@ -719,6 +719,24 @@ function ns.Why(state, P, st, known, best, cands, w, s0)
     return out
 end
 
+-- Why no recipe takes skill point s, for the line under the route (owner's decision of 2026-12-08):
+-- a gap where no recipe of the book gives points (WoW Forever's smelting stops giving Mining points
+-- at 140 until Mithril), the end of the book, or recipes that give points here but cannot be used
+-- with these settings (no pattern, no reagents to buy).
+function ns.WhyNone(state, s, allowed)
+    local here, nextAt = false, nil
+    for rid, r in pairs(state.recipes) do
+        local sk = r.skill
+        if sk and not r.other and sk[3] > s then
+            if sk[1] <= s then here = true
+            elseif not nextAt or sk[1] < nextAt then nextAt = sk[1] end
+        end
+    end
+    if here then return { "WARN_NONE", s } end
+    if nextAt then return { "WARN_GAP", s, nextAt } end
+    return { "WARN_END", s }
+end
+
 -- One pass: at each skill point the recipe with the lowest expected cost per point (plus time
 -- by mode). `allowed`: the recipes it may use.
 local function planWith(state, P, allowed)
@@ -794,7 +812,7 @@ local function planWith(state, P, allowed)
                     end
                 end
             end
-            if not best then acc.warn = { "WARN_NONE", s }; break end
+            if not best then acc.warn = ns.WhyNone(state, s, allowed); break end
             best = pinned or best
             local r = state.recipes[best.rid]
             local why

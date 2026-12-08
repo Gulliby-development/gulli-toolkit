@@ -2163,6 +2163,27 @@ test("levelling does not farm a green recipe for its profit; that profit is the 
     eq(way.segs[1].rid, "farm")
 end)
 
+-- A route that stops short says why: a gap no recipe of the book gives points in (WoW Forever's
+-- smelting between 140 and Mithril), the end of the book, or settings (owner's decision of 2026-12-08).
+test("a route that stops short says why: a gap in the book, its end, or the settings", function()
+    local ns = core()
+    local st = { skill = 130, cap = 300, level = 60, items = {
+            ore = { name = "Ore", ah = 100, age = 0.1, vend = 10, bags = 500 },
+            bar = { name = "Bar", ah = 150, age = 0.1, vend = 10 },
+            mbar = { name = "Mithril Bar", ah = 400, age = 0.1, vend = 20 },
+        }, recipes = {
+            bar = { name = "Bar", skill = { 100, 125, 140 }, r = { ore = 1 }, out = "bar", learned = true },
+            mbar = { name = "Mithril Bar", skill = { 175, 185, 200 }, r = { ore = 2 }, out = "mbar", learned = true },
+        } }
+    local plan = ns.Plan(st, prefs({ target = 200 }))
+    eq(plan.reached, 140)
+    eq(plan.warn[1], "WARN_GAP"); eq(plan.warn[2], 140); eq(plan.warn[3], 175)
+    assert(ns.L.WARN_GAP:format(140, 175):find("175"), "the text names where the book goes on")
+    st.recipes.mbar = nil
+    ns.ForgetMakers(st.recipes)
+    eq(ns.Plan(st, prefs({ target = 200 })).warn[1], "WARN_END")
+end)
+
 -- Past the auction's limit of one item (maxSell) the rest goes to a vendor; its line says what
 -- it would bring at the auction later, so the player can choose (owner's decision of 2026-12-08).
 test("the surplus over the auction limit says what it brings there later", function()
