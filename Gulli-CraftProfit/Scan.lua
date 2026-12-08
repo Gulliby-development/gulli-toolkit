@@ -169,6 +169,7 @@ local function count(id, bank)
     local f = (C_Item and C_Item.GetItemCount) or GetItemCount
     return f and (f(id, bank) or 0) or 0
 end
+ns.CountItem = count
 local function idFromLink(link)
     return link and tonumber(link:match("item:(%d+)"))
 end
@@ -504,15 +505,18 @@ local function itemFor(state, id)
     local bank = math.max(0, count(id, true) - bags)
     local alts, who = ns.AltCount(id)
     -- the mailbox as read last, and what our buttons bought at the auction since: it waits there
-    local mail, gather = (ns.char.mail and ns.char.mail[id] or 0) + ns.OnWay(id, ns.char.mailSeq or 0),
+    -- `way`: what our buttons bought and the mailbox still holds. A mailbox read that did not
+    -- show its letter (it was still coming, or the mailbox shows only 50 letters) never forgets it.
+    local way = ns.sim and 0 or ns.OnWay(id, 0)
+    local mail, gather = math.max((ns.char.mail and ns.char.mail[id] or 0) + ns.OnWay(id, ns.char.mailSeq or 0), way),
         ns.Gathered()[id] == true
     -- the simulation with empty bags: a new character owns nothing and gathers nothing
-    if ns.sim and ns.sim.empty then bags, bank, alts, who, mail, gather = 0, 0, 0, nil, 0, false end
+    if ns.sim and ns.sim.empty then bags, bank, alts, who, mail, way, gather = 0, 0, 0, nil, 0, 0, false end
     local seen = ns.VendorPrice(id)
     local buy = seen or (ns.VENDOR_ITEMS[id] and ns.VendorGuess(sell)) or nil
     state.items[id] = { name = nameFor(id), vend = sell, bop = bind == 1, quality = quality,
                         ah = ah, age = age, buy = buy, buyEst = not seen and buy ~= nil or nil, bags = bags, bank = bank,
-                        mail = mail, alts = alts, altWho = who,
+                        mail = mail, way = way > 0 and way or nil, alts = alts, altWho = who,
                         gather = gather, lots = ns.db.lots[id], ilvl = ilvl, class = class }
     -- crafted gear an enchanter may disenchant: its materials need their prices too
     if state.enchanter then
@@ -536,8 +540,9 @@ end
 -- What the mailbox holds: attachments of letters without cash on delivery. Read at the mailbox.
 local function snapshotMail()
     if not GetInboxNumItems then return end
+    local shown, total = GetInboxNumItems()
     local out = {}
-    for i = 1, GetInboxNumItems() do
+    for i = 1, (shown or 0) do
         local _, _, _, _, _, cod = GetInboxHeaderInfo(i)
         if (cod or 0) == 0 then
             for a = 1, (ATTACHMENTS_MAX_RECEIVE or 16) do
@@ -546,8 +551,12 @@ local function snapshotMail()
             end
         end
     end
+    -- the mailbox shows 50 letters and the server may hold more: then this is only a part of it
+    local partial = type(total) == "number" and type(shown) == "number" and total > shown
+    ns.mailPartial = partial
     ns.char.mail = out
-    ns.ClampOnWay(out)
+    -- a part of the mailbox proves nothing about what it does not show
+    if not partial then ns.ClampOnWay(out) end
     ns.char.mailSeq = ns.char.waySeq or 0
 end
 ns.SnapshotMail = snapshotMail
@@ -566,6 +575,7 @@ function ns.NoteOnWay(id, n)
     local list = c.onWay[id] or {}
     list[#list + 1] = { n = n, seq = c.waySeq, at = time and time() or 0 }
     c.onWay[id] = list
+    if ns.StagesBought then ns.StagesBought() end
 end
 -- Units of an item bought after purchase number `since` and not taken from the mail yet.
 function ns.OnWay(id, since)
@@ -573,6 +583,19 @@ function ns.OnWay(id, since)
     local n = 0
     for _, e in ipairs(list or {}) do if (e.seq or 0) > (since or 0) then n = n + e.n end end
     return n
+end
+-- Units taken from the mailbox: the oldest purchases first.
+function ns.CutOnWay(id, n)
+    local c = ns.char
+    local list = c and c.onWay and c.onWay[id]
+    if not list then return end
+    local keep = {}
+    for _, e in ipairs(list) do
+        local cut = math.min(n, e.n)
+        e.n, n = e.n - cut, n - cut
+        if e.n > 0 then keep[#keep + 1] = e end
+    end
+    c.onWay[id] = #keep > 0 and keep or nil
 end
 -- The mailbox was read: what it no longer holds was taken (it is in the bags now), oldest first.
 -- A purchase of the last moments may not have arrived yet, so it is left alone.
@@ -1903,7 +1926,7 @@ local pending = false
 ns.PLACE_CLOSED = {
     merchant = function() ns.atVendor = false; ns.Arrive(nil) end,
     bank = function() ns.atBank = false; ns.Arrive(nil) end,
-    mail = function() ns.atMail = false; ns.Arrive(nil) end,
+    mail = function() ns.atMail = false; ns.mailBags, ns.takeFor, ns.mailPartial = nil, nil, nil; ns.Arrive(nil) end,
     auction = function()
         cancelQuote()
         if ns.buy.phase ~= "done" then ns.buy.phase, ns.buy.quote = "idle", nil end
@@ -1991,7 +2014,7 @@ local function onEvent(self, event, a1, a2, a3)
     end
     if event == "MERCHANT_SHOW" then learnVendor(); ns.atVendor = true; ns.Arrive("vendor"); return end
     if event == "BANKFRAME_OPENED" then ns.atBank = true; ns.Arrive("bank"); return end
-    if event == "MAIL_SHOW" then ns.atMail = true; ns.Arrive("mail"); return end
+    if event == "MAIL_SHOW" then ns.atMail = true; if ns.MailArrive then ns.MailArrive() end; ns.Arrive("mail"); return end
     if event == "TRAINER_SHOW" then learnTrainer(); return end
     if event == "TRADE_SKILL_CLOSE" then
         ns.profOpen, ns.pendingRecipe, ns.helperOpen = false, nil, nil
@@ -2013,6 +2036,7 @@ local function onEvent(self, event, a1, a2, a3)
         or event == "AUCTION_HOUSE_SHOW_ERROR" then ns.OnBuy(event, a1, a2); return end
     if event == "COMMODITY_SEARCH_RESULTS_UPDATED" or event == "AUCTION_ITEM_LIST_UPDATE" then ns.OnLots(); return end
     -- the run's progress follows the bags at once; the plan itself only goes stale
+    if event == "BAG_UPDATE_DELAYED" and ns.atMail and ns.MailBags then ns.MailBags() end
     if event == "BAG_UPDATE_DELAYED" and ns.Refresh then ns.Refresh() end
     if pending then return end
     pending = true
@@ -2038,6 +2062,10 @@ f:SetScript("OnEvent", onEvent)
 -- a breaking change raises `api`.
 GulliCraftProfit = {
     api = 1,
+    -- The routes whose things wait in the mailbox, stage by stage (Mail.lua): see ns.MailPlan.
+    MailPlan = function() return ns.MailPlan and ns.MailPlan() or nil end,
+    -- Gulli Mail says which stages its take is for: (profession, { stage numbers }).
+    MailTaking = function(prof, stages) if ns.MailTaking then ns.MailTaking(prof, stages) end end,
     -- { { name, icon, skill, cap } } of the professions saved for this character
     Professions = function()
         local out = {}

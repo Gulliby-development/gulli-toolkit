@@ -941,6 +941,197 @@ test("without a pinned plan one button takes what the writs need; paused or clos
     GulliCraftsmansWrit = nil
 end)
 
+-- ---------- the Craft Profit route at the mailbox ----------
+
+local LINEN, WOOL, SILK = 2589, 2592, 4306
+-- A stand-in for Gulli Craft Profit: First Aid in three stages.
+local function fakeRoute(routes)
+    W.told = {}
+    GulliCraftProfit = { api = 1,
+        MailPlan = function()
+            return { routes = routes or { { prof = "First Aid", icon = "x", from = 1, to = 150, skill = 1, pinned = true, stages = {
+                { k = 1, from = 1, to = 59, name = "Linen Bandage", out = 1251, needs = { { id = LINEN, n = 2 } } },
+                { k = 2, from = 59, to = 115, name = "Heavy Linen Bandage", out = 2581, needs = { { id = LINEN, n = 1 }, { id = WOOL, n = 1 } } },
+                { k = 3, from = 115, to = 150, name = "Wool Bandage", out = 3530, needs = { { id = WOOL, n = 1 }, { id = SILK, n = 1 } } },
+            } } } }
+        end,
+        MailTaking = function(prof, ks) W.told[#W.told + 1] = prof .. ":" .. table.concat(ks, ",") end }
+end
+
+test("without Craft Profit the mailbox shows no route card and nothing breaks", function()
+    Fake({ inbox = letters(LINEN, LINEN, WOOL) })
+    GulliCraftProfit = nil
+    local ns = Load()
+    W.Fire("MAIL_SHOW")
+    eq(ns.RouteCard(), nil)
+    ns.Refresh()
+    eq(ns.RouteFrame(), nil, "the card is not even built")
+    eq(ns.TakeRoute("First Aid", "next"), false)
+    eq(GulliMail.TakeRoute("First Aid", 1), false)
+    local odd = {
+        5, "text", {}, { MailPlan = 7 }, { MailPlan = function() error("broken") end },
+        { MailPlan = function() return "plan" end }, { MailPlan = function() return {} end },
+        { MailPlan = function() return { routes = "x" } end },
+        { MailPlan = function() return { routes = { 1, { prof = 5 }, { prof = "A" }, { prof = "A", stages = "x" } } } end },
+        { MailPlan = function() return { routes = { { prof = "A", stages = { 1, { k = "a" }, { k = 1, from = 1 } } } } } end },
+        { MailPlan = function() return { routes = { { prof = "A", stages = { { k = 1, from = 1, to = 5, needs = { 1, { id = "x", n = 1 }, { id = -1, n = 0 } } } } } } } end },
+        { MailPlan = function() return { routes = { { prof = "A", stages = { { k = 1, from = 1, to = 5, needs = 9 } } } } } end },
+    }
+    for i, api in ipairs(odd) do
+        GulliCraftProfit = api
+        eq(ns.RouteCard(), nil, "odd answer " .. i)
+        eq(ns.TakeRoute(nil, "all"), false)
+        ns.Refresh()
+    end
+    eq(ns.RouteFrame(), nil)
+    eq(#W.taken, 0)
+    ns.TakeAll(); W.Drain()
+    eq(#W.taken, 3, "Take all works as ever")
+    GulliCraftProfit = nil
+end)
+
+test("the route card sets the stages beside the letters; one stage is taken at a time", function()
+    Fake({ inbox = letters(LINEN, LINEN, LINEN, WOOL, 777), free = 20 })
+    fakeRoute()
+    local ns = Load()
+    eq(ns.RouteCard(), nil, "no card away from a mailbox")
+    W.Fire("MAIL_SHOW")
+    local card = ns.RouteCard()
+    eq(card.prof, "First Aid"); eq(#card.stages, 3); eq(#card.routes, 1)
+    eq(card.next.k, 1); eq(card.next.units, 2); eq(card.next.stacks, 2)
+    eq(card.stages[2].units, 2); eq(card.stages[2].miss, 0)
+    eq(card.stages[3].units, 0); eq(card.stages[3].miss, 2); eq(card.short.k, 3)
+    eq(card.units, 4); eq(card.fit, 3)
+    ns.Refresh()
+    assert(ns.RouteFrame() and rawget(ns.RouteFrame(), "_shown") == true, "the card shows")
+    eq(GulliMail.TakeRoute("First Aid", "next"), true)
+    W.Drain()
+    eq(table.concat(W.taken, " "), LINEN .. " " .. LINEN, "only the first stage's things")
+    eq(W.told[1], "First Aid:1", "Craft Profit is told which stage the take is for")
+    eq(#W.inbox, 3)
+    eq(ns.TakeRoute("Tailoring", "next"), false, "a profession with no route here")
+    eq(ns.TakeRoute("First Aid", 9), false, "a stage the route does not have")
+    -- a later stage by its number takes only that stage
+    Fake({ inbox = letters(LINEN, LINEN, LINEN, WOOL, 777), free = 20 })
+    fakeRoute()
+    ns = Load()
+    W.Fire("MAIL_SHOW")
+    eq(ns.TakeRoute("First Aid", 2), true); W.Drain()
+    table.sort(W.taken)
+    eq(table.concat(W.taken, " "), LINEN .. " " .. WOOL)
+    eq(W.told[1], "First Aid:2")
+    -- the plan goes away: the card hides
+    GulliCraftProfit = nil
+    ns.Refresh()
+    eq(rawget(ns.RouteFrame(), "_shown"), false)
+end)
+
+test("the route: everything, what fits, paused, and never cash on delivery or other things", function()
+    local function box() return { { sender = "AH", items = { LINEN } }, { sender = "AH", items = { LINEN } },
+        { sender = "X", cod = 50, items = { LINEN } }, { sender = "AH", items = { WOOL } }, { sender = "AH", items = { WOOL } },
+        { sender = "AH", items = { SILK } }, { sender = "Bob", items = { 777 } } } end
+    Fake({ inbox = box(), free = 4 })
+    fakeRoute()
+    local ns = Load()
+    W.Fire("MAIL_SHOW")
+    local card = ns.RouteCard()
+    eq(card.stages[2].miss, 1, "a cash on delivery letter holds nothing for the route")
+    eq(card.fit, 1, "four free slots less two kept: the first stage's two stacks fit")
+    ns.paused = true
+    eq(ns.RouteCard(), nil); eq(GulliMail.TakeRoute("First Aid", "all"), false)
+    ns.paused = false
+    ns.TakeRoute("First Aid", "fit"); W.Drain()
+    eq(#W.taken, 2)
+    Fake({ inbox = box(), free = 20 })
+    fakeRoute()
+    ns = Load()
+    W.Fire("MAIL_SHOW")
+    ns.TakeRoute(nil, "all"); W.Drain()
+    eq(#W.taken, 5); eq(#W.inbox, 2)
+    eq(W.told[1], "First Aid:1,2,3")
+end)
+
+test("the route: a whole stack counts for the next stage; letters about to run out are told", function()
+    Fake({ inbox = { { sender = "AH", items = { LINEN }, days = 20 }, { sender = "AH", items = { WOOL }, days = 2 },
+                     { sender = "AH", items = { SILK }, days = 2.5 } } })
+    GetInboxItem = function(i, j)
+        local id = W.inbox[i].items and W.inbox[i].items[j]
+        if id then return "Item" .. id, id, 1, id == LINEN and 20 or 1 end
+    end
+    fakeRoute()
+    local ns = Load()
+    W.Fire("MAIL_SHOW")
+    local card = ns.RouteCard()
+    eq(card.stages[1].take[LINEN], 2); eq(card.stages[1].stacks, 1)
+    eq(card.stages[2].take[LINEN], nil, "the stack of twenty covers the second stage's linen")
+    eq(card.stages[2].items[1].have, 1)
+    eq(card.stages[2].miss, 0)
+    eq(card.stages[2].late, true); eq(#card.late, 2)
+    ns.Refresh()
+    ns.TakeRoute("First Aid", "late"); W.Drain()
+    table.sort(W.taken)
+    eq(table.concat(W.taken, " "), WOOL .. " " .. SILK)
+end)
+
+test("the route: two professions, the picked one shows; a stage past the fifty letters shown", function()
+    Fake({ inbox = letters(LINEN, 4306), free = 20 })
+    fakeRoute({
+        { prof = "First Aid", stages = { { k = 1, from = 1, to = 59, needs = { { id = LINEN, n = 1 } } } } },
+        { prof = "Tailoring", stages = { { k = 2, from = 130, to = 145, needs = { { id = SILK, n = 1 } } } } },
+        { prof = "Cooking", stages = { { k = 1, from = 1, to = 40, needs = { { id = 999, n = 1 } } } } },
+    })
+    local ns = Load()
+    W.Fire("MAIL_SHOW")
+    local card = ns.RouteCard()
+    eq(card.prof, "First Aid"); eq(#card.routes, 2, "a route with nothing in the letters is not offered")
+    ns.routeProf = "Tailoring"
+    eq(ns.RouteCard().prof, "Tailoring")
+    ns.Refresh()
+    eq(ns.TakeRoute(nil, "next"), true); W.Drain()
+    eq(W.taken[1], SILK); eq(W.told[1], "Tailoring:2")
+    -- the first stage's wool is among the letters the server still holds
+    local inbox, server = {}, { { sender = "AH", items = { WOOL } } }
+    for i = 1, 48 do inbox[i] = { sender = "Friend", text = true, items = { 777 } } end
+    inbox[49], inbox[50] = { sender = "AH", items = { LINEN } }, { sender = "AH", items = { SILK } }
+    Fake({ inbox = inbox, server = server, free = 30 })
+    fakeRoute({ { prof = "First Aid", stages = {
+        { k = 1, from = 1, to = 59, needs = { { id = LINEN, n = 1 }, { id = WOOL, n = 1 } } },
+        { k = 2, from = 59, to = 115, needs = { { id = SILK, n = 1 } } } } } })
+    ns = Load()
+    W.Fire("MAIL_SHOW")
+    eq(ns.TakeRoute("First Aid", "next"), true)
+    for _ = 1, 400 do
+        if #W.timers == 0 then break end
+        W.now = W.now + 5
+        W.RunTimers()
+    end
+    table.sort(W.taken)
+    eq(table.concat(W.taken, " "), LINEN .. " " .. WOOL .. " " .. SILK)
+    eq(W.told[#W.told], "First Aid:1,2", "the later stage taken too is told")
+    eq(ns.taking, nil)
+    GulliCraftProfit = nil
+end)
+
+test("the route as Craft Profit's saves give it: what a stage already took is not asked for again", function()
+    local FakeApi = dofile("tests/fakeapis.lua")
+    local char = { stages = { ["First Aid"] = { from = 1, to = 115, list = {
+        { k = 1, from = 1, to = 59, needs = { [LINEN] = 2 }, got = { [LINEN] = 2 } },
+        { k = 2, from = 59, to = 115, needs = { [LINEN] = 1, [WOOL] = 1 }, got = {} },
+    } } } }
+    Fake({ inbox = letters(LINEN, LINEN, WOOL), free = 20 })
+    FakeApi.CraftProfit(char)
+    local ns = Load()
+    W.Fire("MAIL_SHOW")
+    local card = ns.RouteCard()
+    eq(card.stages[1].ready, true); eq(card.next.k, 2)
+    eq(GulliMail.TakeRoute("First Aid", "next"), true); W.Drain()
+    table.sort(W.taken)
+    eq(table.concat(W.taken, " "), LINEN .. " " .. WOOL)
+    eq(char.takeFor.prof, "First Aid"); eq(char.takeFor.stages[1], 2)
+    eq(#W.inbox, 1, "the spare linen stays in its letter")
+    FakeApi.CraftProfit(nil)
+end)
+
 test("a profession slot the character lacks hides none of the others", function()
     -- no first profession and no archaeology: the game's answer has gaps
     Fake({ profs = { false, { "Tailoring", 210, 300, nil, 197 }, false, { "Fishing", 40, 75, nil, 356 } } })

@@ -386,7 +386,7 @@ function ns.TakeAll(letters, kind, want, more)
         if t.want then
             local left = 0
             for _, n in pairs(t.want) do if n > 0 then left = left + n end end
-            if (t.extra or 0) > 0 then msg = msg .. " " .. L.WRIT_ALSO:format(t.extra) end
+            if (t.extra or 0) > 0 then msg = msg .. " " .. L[t.also or "WRIT_ALSO"]:format(t.extra) end
             if left > 0 and why ~= "full" then msg = msg .. " " .. L.WRIT_LEFT:format(left) end
         end
         say(msg)

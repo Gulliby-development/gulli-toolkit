@@ -28,6 +28,8 @@ local function needs(list)
     return out
 end
 
+ns.PlanNeeds, ns.PlainValue = needs, plain
+
 -- What the mailbox holds, by item: id -> { units, stacks = { { n, days } } }, the stack of the
 -- letter that runs out first before the others. Cash on delivery and GM letters hold nothing.
 function ns.InboxStacks()

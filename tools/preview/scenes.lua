@@ -1196,7 +1196,56 @@ local function mailWrits(locale, n)
         crop = "GulliMailPanel" }
 end
 
-S.mail = { writs = mailWrits("enUS", 5), writs_ru = mailWrits("ruRU", 5), writs_de = mailWrits("deDE", 5),
+-- The mailbox with a Craft Profit route bought whole: First Aid in `n` stages, the cloth of every
+-- stage in the letters, the silk short and two letters about to run out. `second`: a second
+-- profession with a route here, so the head is the list to pick from.
+local function mailRoute(locale, n, second)
+    local PROF = { enUS = { "First Aid", "Tailoring" }, ruRU = { "Первая помощь", "Портняжное дело" },
+                   deDE = { "Erste Hilfe", "Schneiderei" }, frFR = { "Secourisme", "Couture" },
+                   esES = { "Primeros auxilios", "Sastrería" }, ptBR = { "Primeiros Socorros", "Alfaiataria" },
+                   plPL = { "Pierwsza pomoc", "Krawiectwo" }, zhCN = { "急救", "裁缝" } }
+    local names = PROF[locale] or PROF.enUS
+    local CLOTH = { 2589, 2589, 2592, 4306, 4306, 4338, 4338, 14047, 14047, 14047, 14047, 14047 }
+    local OUT = { 1251, 2581, 3530, 6450, 6451, 8544, 8545, 14529, 14530, 14530, 14530, 14530 }
+    local AT = { 1, 59, 115, 150, 180, 210, 240, 260, 290, 300, 310, 320, 330 }
+    local inbox = { { sender = "Bob", subject = "Herbs", items = { 765 }, days = 12 } }
+    for i = 1, n do
+        inbox[#inbox + 1] = { sender = "Auction House", subject = "Auction won", invoice = "buyer",
+                              items = { CLOTH[i], CLOTH[i] }, days = i >= 8 and 2.4 or 29 }
+    end
+    return { spec = { locale = locale, inbox = inbox, free = 9,
+                      classes = { [765] = { 7, 9 }, [2589] = { 7, 5 }, [2592] = { 7, 5 }, [4306] = { 7, 5 }, [4338] = { 7, 5 }, [14047] = { 7, 5 } } },
+        open = function(ns, W)
+            local icons = { [765] = "Interface\\Icons\\INV_Misc_Flower_02", [2589] = "Interface\\Icons\\INV_Fabric_Linen_01",
+                            [2592] = "Interface\\Icons\\INV_Fabric_Wool_01", [4306] = "Interface\\Icons\\INV_Fabric_Silk_01",
+                            [4338] = "Interface\\Icons\\INV_Fabric_Mageweave_01", [14047] = "Interface\\Icons\\INV_Fabric_PurpleFire_01",
+                            [1251] = "Interface\\Icons\\INV_Misc_Bandage_15", [2581] = "Interface\\Icons\\INV_Misc_Bandage_18",
+                            [3530] = "Interface\\Icons\\INV_Misc_Bandage_14", [6450] = "Interface\\Icons\\INV_Misc_Bandage_01",
+                            [6451] = "Interface\\Icons\\INV_Misc_Bandage_02", [8544] = "Interface\\Icons\\INV_Misc_Bandage_19",
+                            [8545] = "Interface\\Icons\\INV_Misc_Bandage_20", [14529] = "Interface\\Icons\\INV_Misc_Bandage_11",
+                            [14530] = "Interface\\Icons\\INV_Misc_Bandage_12" }
+            C_Item.GetItemIconByID = function(id) return icons[id] end
+            local stages = {}
+            for i = 1, n do
+                stages[i] = { k = i, from = AT[i], to = AT[i + 1], out = OUT[i],
+                              needs = i == 1 and {} or { { id = CLOTH[i], n = i == 4 and 5 or 2 } } }
+            end
+            local routes = { { prof = names[1], icon = "Interface\\Icons\\Spell_Holy_SealOfSacrifice", stages = stages } }
+            if second then
+                routes[2] = { prof = names[2], icon = "Interface\\Icons\\Trade_Tailoring",
+                              stages = { { k = 1, from = 130, to = 145, needs = { { id = 4306, n = 1 } } } } }
+            end
+            GulliCraftProfit = { api = 1, MailPlan = function() return { routes = routes } end }
+            W.Fire("PLAYER_LOGIN"); W.Fire("MAIL_SHOW"); ns.Refresh()
+        end,
+        crop = "GulliMailPanel" }
+end
+
+S.mail = { route = mailRoute("enUS", 4), route_long = mailRoute("enUS", 12, true),
+    route_ru = mailRoute("ruRU", 12, true), route_de = mailRoute("deDE", 12, true), route_fr = mailRoute("frFR", 12, true),
+    route_es = mailRoute("esES", 12, true), route_pt = mailRoute("ptBR", 12, true), route_pl = mailRoute("plPL", 12, true),
+    route_zh = mailRoute("zhCN", 12, true),
+    writs = mailWrits("enUS", 5), writs_ru = mailWrits("ruRU", 5), writs_de = mailWrits("deDE", 5),
     writs_long = mailWrits("enUS", 30), writs_long_ru = mailWrits("ruRU", 30), writs_long_de = mailWrits("deDE", 30),
     panel = {
     spec = { inbox = { { sender = "Auction House", subject = "Auction successful: Linen Cloth", invoice = "seller", money = 4210 },

@@ -392,10 +392,7 @@ local function refreshWrits()
         writs:SetPoint("TOPLEFT", takeRow, "BOTTOMLEFT", 0, -8)
         writs:SetPoint("TOPRIGHT", takeRow, "BOTTOMRIGHT", 0, -8)
     end
-    local under = card and writs or takeRow
-    stats:ClearAllPoints()
-    stats:SetPoint("TOPLEFT", under, "BOTTOMLEFT", 0, -8)
-    stats:SetPoint("TOPRIGHT", under, "BOTTOMRIGHT", 0, -8)
+    ns.cardsUnder = card and writs or takeRow
     if not writs then return end
     writs:SetShown(card ~= nil)
     if not card then return end
@@ -472,6 +469,242 @@ ns.RefreshWrits = refreshWrits
 -- For the tests and previews: the card's frame, once it was built.
 function ns.WritFrame() return writs end
 
+-- The route of Gulli Craft Profit ---------------------------------------------------------------
+
+-- The card under the writs' card (or the tiles): the nearest stage's things in one click, a
+-- stage at a time on the ribbon, everything, or the stages that fit in the bags. Built when a
+-- route first shows and hidden (no height) whenever ns.RouteCard gives nil: no Craft Profit, no
+-- route with purchases, nothing of it in the letters.
+local route, routePage = nil, 1
+local ROUTE_ICON = "Interface\\Icons\\INV_Misc_Map_01"
+local ROUTE_CELL_H, ROUTE_PER, ROUTE_LINE = 58, 5, 18
+
+local function span(s) return s.from .. "-" .. s.to end
+
+local function routeItemName(id)
+    local f = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+    local name = f and f(id)
+    return type(name) == "string" and name or ("#" .. id)
+end
+local function routeIcon(id)
+    if not id then return nil end
+    if C_Item and C_Item.GetItemIconByID then return C_Item.GetItemIconByID(id) end
+    return GetItemIcon and GetItemIcon(id) or nil
+end
+
+local function routeStageTip(self)
+    local s = self.stage
+    if not (s and GameTooltip and GameTooltip.SetOwner) then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetText(L.ROUTE_TIP_STAGE:format(span(s)) .. (s.name and (": " .. s.name) or ""))
+    if s.ready then GameTooltip:AddLine(L.ROUTE_TIP_READY, S.GOOD[1], S.GOOD[2], S.GOOD[3], true) end
+    for _, it in ipairs(s.items) do
+        local c = it.have >= it.need and S.TEXT or S.WARN
+        GameTooltip:AddDoubleLine(routeItemName(it.id), it.have .. " / " .. it.need, 1, 1, 1, c[1], c[2], c[3])
+    end
+    if s.units > 0 then GameTooltip:AddLine(L.WRIT_TIP_MAIL:format(s.units, s.stacks), 1, 1, 1, true) end
+    if s.miss > 0 then GameTooltip:AddLine(L.WRIT_TIP_NONE:format(s.miss), 0.7, 0.7, 0.7, true) end
+    if s.late then
+        GameTooltip:AddLine(L.ROUTE_LATE:format(span(s), math.max(0, math.floor(s.expire))), S.BAD[1], S.BAD[2], S.BAD[3], true)
+    end
+    if s.units > 0 then GameTooltip:AddLine(L.ROUTE_TIP_CLICK, 1, 0.82, 0, true) end
+    GameTooltip:Show()
+end
+
+local function routeAllTip(self)
+    local card = self.card
+    if not (card and GameTooltip and GameTooltip.SetOwner) then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetText(card.prof .. " " .. card.from .. "-" .. card.to)
+    GameTooltip:AddLine(L.WRIT_ROOM:format(card.stacks, card.free), 1, 1, 1, true)
+    if self.what == "fit" then GameTooltip:AddLine(L.ROUTE_TIP_FIT, 1, 0.82, 0, true) end
+    GameTooltip:Show()
+end
+
+local function hideTip() if GameTooltip then GameTooltip:Hide() end end
+
+local function buildRoute(p)
+    local f = CreateFrame("Frame", nil, p)
+    S.Box(f, S.SURFACE, S.CARD_EDGE, S.R_LG)
+    S.Depth(f, S.R_LG)
+    local w = PANEL_W - 2 * S.PAD - 2 * WRIT_PAD
+    f.all = S.Ghost(S.FitButton(f, L.WRIT_ALL:format(0), WRIT_HEAD, 60))
+    f.all:SetPoint("TOPRIGHT", -WRIT_PAD, -WRIT_PAD)
+    f.all:SetScript("OnClick", function(self) ns.TakeRoute(f.prof, self.what or "all"); ns.Refresh() end)
+    f.all:HookScript("OnEnter", routeAllTip)
+    f.all:HookScript("OnLeave", hideTip)
+    f.icon = S.IconBox(f, 16, ROUTE_ICON)
+    f.icon:SetPoint("LEFT", f, "TOPLEFT", WRIT_PAD, -(WRIT_PAD + WRIT_HEAD / 2))
+    -- the head names the profession; with two routes here it is the list to pick one from
+    f.head = CreateFrame("Button", nil, f)
+    f.head:SetHeight(WRIT_HEAD)
+    f.head:SetPoint("LEFT", f.icon, "RIGHT", 6, 0)
+    f.head:SetPoint("RIGHT", f.all, "LEFT", -6, 0)
+    f.title = S.Text(f.head, 12, S.GOLD_DIM, nil, "bold")
+    f.title:SetAllPoints()
+    f.title:SetJustifyH("LEFT")
+    f.title:SetWordWrap(false)
+    f.head:SetScript("OnClick", function(self)
+        local items = {}
+        for _, r in ipairs(self.routes or {}) do
+            items[#items + 1] = { text = r.prof, icon = r.icon, on = r.on,
+                                  pick = function() ns.routeProf = r.prof; routePage = 1; ns.Refresh() end }
+        end
+        if #items > 1 then S.PickMenu(self, items, 200) end
+    end)
+    f.head:SetScript("OnEnter", function(self)
+        if #(self.routes or {}) > 1 and GameTooltip and GameTooltip.SetOwner then
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(L.ROUTE_PICK)
+            GameTooltip:Show()
+        end
+    end)
+    f.head:SetScript("OnLeave", hideTip)
+    f.take = S.Primary(S.Button(f, w, WRIT_BTN))
+    f.take:SetPoint("TOPLEFT", WRIT_PAD, -(WRIT_PAD + WRIT_HEAD + 4))
+    f.take:SetScript("OnClick", function() ns.TakeRoute(f.prof, "next"); ns.Refresh() end)
+    -- the ribbon: five stages a page
+    f.ribbon = CreateFrame("Frame", nil, f)
+    f.ribbon:SetPoint("TOPLEFT", f.take, "BOTTOMLEFT", 0, -6)
+    f.ribbon:SetSize(w, ROUTE_CELL_H)
+    local function arrow(text, step)
+        local b = S.Button(f.ribbon, 20, ROUTE_CELL_H)
+        b:SetText(text)
+        b:SetScript("OnClick", function() routePage = routePage + step; ns.Refresh() end)
+        return b
+    end
+    f.prev, f.next = arrow("«", -1), arrow("»", 1)
+    f.prev:SetPoint("LEFT")
+    f.next:SetPoint("RIGHT")
+    f.cells = {}
+    for i = 1, ROUTE_PER do
+        local b = CreateFrame("Button", nil, f.ribbon)
+        S.Box(b, S.RAISED, S.EDGE, S.R_MD)
+        b.kind = "normal"
+        b.span = S.Text(b, 12, S.MUTED)
+        b.span:SetPoint("TOP", 0, -3)
+        b.pic = S.IconBox(b, 18, ROUTE_ICON)
+        b.pic:SetPoint("TOP", 0, -18)
+        b.mark = S.Text(b, 12)
+        b.mark:SetPoint("BOTTOM", 0, 3)
+        b:SetScript("OnClick", function(self) if self.stage then ns.TakeRoute(f.prof, self.stage.k); ns.Refresh() end end)
+        b:SetScript("OnEnter", routeStageTip)
+        b:SetScript("OnLeave", hideTip)
+        S.FollowEnabled(b, function(self, on) self.span:SetAlpha(on and 1 or 0.5); self.pic:SetAlpha(on and 1 or 0.5) end)
+        f.cells[i] = b
+    end
+    local function line(color)
+        local t = S.Text(f, 12, color)
+        t:SetJustifyH("LEFT")
+        t:SetWordWrap(false)
+        return t
+    end
+    f.bags, f.miss = line(S.MUTED), line(S.WARN)
+    f.lateBtn = S.Ghost(S.FitButton(f, L.WRIT_LATE_TAKE, WRIT_ROW - 2, 60))
+    f.lateBtn:SetScript("OnClick", function() ns.TakeRoute(f.prof, "late"); ns.Refresh() end)
+    f.late = S.Text(f, 12, S.WARN)
+    f.late:SetJustifyH("LEFT")
+    f.late:SetWordWrap(true)
+    f.late:SetMaxLines(2)
+    return f
+end
+
+-- Shows the card for what ns.RouteCard says, or hides it; returns the frame the stats follow.
+local function refreshRoute(above)
+    local ok, card = pcall(ns.RouteCard)
+    if not ok then card = nil end
+    local p = pages[1]
+    if card and not route then route = buildRoute(p) end
+    if not route then return above end
+    route:SetShown(card ~= nil)
+    if not card then return above end
+    route:ClearAllPoints()
+    route:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -8)
+    route:SetPoint("TOPRIGHT", above, "BOTTOMRIGHT", 0, -8)
+    local f, busy = route, ns.taking ~= nil
+    local w = PANEL_W - 2 * S.PAD - 2 * WRIT_PAD
+    local h = WRIT_PAD + WRIT_HEAD + 4 + WRIT_BTN
+    f.prof = card.prof
+    f.head.routes = card.routes
+    f.icon.tex:SetTexture(card.icon or ROUTE_ICON)
+    local nxt = card.next
+    f.take:SetText(L.ROUTE_TAKE:format(span(nxt), nxt.units))
+    f.take:SetEnabled(not busy)
+    -- everything, or the stages that fit in the bags
+    local n = #card.stages
+    local fits = card.fit >= n
+    f.all.card = card
+    f.all.what = fits and "all" or "fit"
+    f.all:SetText(fits and L.WRIT_ALL:format(card.units) or L.ROUTE_FIT:format(card.fit))
+    refit(f.all)
+    f.all:SetEnabled(not busy and (fits or card.fit > 0))
+    -- the head: the profession with the route's range, the range dropped where it would be cut
+    local more = #card.routes > 1 and "  »" or ""
+    f.title:SetText(S.Upper(card.prof) .. " " .. card.from .. "-" .. card.to .. more)
+    local tw, aw = f.title.GetStringWidth and f.title:GetStringWidth(), f.all:GetWidth()
+    if type(tw) == "number" and type(aw) == "number" and tw > w - 16 - 12 - aw then f.title:SetText(S.Upper(card.prof) .. more) end
+    -- the ribbon
+    local pagesN = math.max(1, math.ceil(n / ROUTE_PER))
+    routePage = math.max(1, math.min(pagesN, routePage))
+    local paged = pagesN > 1
+    f.prev:SetShown(paged)
+    f.next:SetShown(paged)
+    f.prev:SetEnabled(routePage > 1)
+    f.next:SetEnabled(routePage < pagesN)
+    local left = paged and 24 or 0
+    local shown = paged and ROUTE_PER or math.max(1, n)
+    local cw = math.floor((w - 2 * left - (shown - 1) * 4) / shown)
+    for i, b in ipairs(f.cells) do
+        local s = card.stages[(routePage - 1) * ROUTE_PER + i]
+        b.stage = s
+        b:SetShown(s ~= nil and i <= shown)
+        if s then
+            b:ClearAllPoints()
+            b:SetPoint("TOPLEFT", left + (i - 1) * (cw + 4), 0)
+            b:SetSize(cw, ROUTE_CELL_H)
+            b.span:SetText(span(s))
+            local pic = routeIcon(s.out)
+            b.pic.tex:SetTexture(pic or ROUTE_ICON)
+            if s.ready then b.mark:SetText(TICK)
+            elseif s.units > 0 then
+                b.mark:SetText((s.late and "|cffff5a4a!|r " or "") .. (s.miss > 0 and (S.Hex(S.WARN) .. "x" .. s.units .. "|r") or ("x" .. s.units)))
+            else b.mark:SetText("|cff808080-|r") end
+            b:SetEnabled(not busy and s.units > 0)
+        end
+    end
+    h = h + 6 + ROUTE_CELL_H
+    local function put(t, text, color)
+        t:SetShown(text ~= nil)
+        if not text then return end
+        t:ClearAllPoints()
+        t:SetPoint("TOPLEFT", WRIT_PAD, -(h + 5))
+        t:SetPoint("RIGHT", -WRIT_PAD, 0)
+        t:SetText(text)
+        if color then t:SetTextColor(color[1], color[2], color[3], 1) end
+        h = h + 5 + ROUTE_LINE - 5
+    end
+    put(f.bags, L.ROUTE_BAGS:format(card.free, nxt.stacks), nxt.stacks > card.free and S.WARN or S.MUTED)
+    local short = card.short
+    put(f.miss, short and L.ROUTE_MISS:format(span(short), short.miss) or nil)
+    local late = card.late[1]
+    f.late:SetShown(late ~= nil)
+    f.lateBtn:SetShown(late ~= nil)
+    if late then
+        f.lateBtn:SetEnabled(not busy)
+        f.lateBtn:ClearAllPoints()
+        f.lateBtn:SetPoint("TOPRIGHT", -WRIT_PAD, -(h + 4))
+        f.late:ClearAllPoints()
+        f.late:SetPoint("LEFT", f, "TOPLEFT", WRIT_PAD, -(h + 4 + (WRIT_ROW - 2) / 2))
+        f.late:SetPoint("RIGHT", f.lateBtn, "LEFT", -6, 0)
+        f.late:SetText(L.ROUTE_LATE:format(span(late), math.max(0, math.floor(late.expire))))
+        h = h + 4 + WRIT_ROW - 2
+    end
+    f:SetHeight(h + WRIT_PAD)
+    return f
+end
+-- For the tests and previews: the card's frame, once it was built.
+function ns.RouteFrame() return route end
+
 -- Refresh -------------------------------------------------------------------------------------
 
 function ns.Refresh()
@@ -499,6 +732,11 @@ function ns.Refresh()
     end
 
     refreshWrits()
+    -- the route's card stands under the writs' card, and the stats under both
+    local under = refreshRoute(ns.cardsUnder or takeRow)
+    stats:ClearAllPoints()
+    stats:SetPoint("TOPLEFT", under, "BOTTOMLEFT", 0, -8)
+    stats:SetPoint("TOPRIGHT", under, "BOTTOMRIGHT", 0, -8)
 
     local list = ns.Letters()
     local n, keep = 0, {}

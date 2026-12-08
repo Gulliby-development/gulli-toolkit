@@ -28,6 +28,27 @@ function A.CraftProfit(char)
             end
             return out
         end,
+        -- the stages of the saved routes (char.stages), as Mail.lua of Craft Profit gives them
+        MailPlan = function()
+            local routes = {}
+            for prof, rec in pairs(char.stages or {}) do
+                local stages = {}
+                for _, st in ipairs(rec.list or {}) do
+                    local needs = {}
+                    for id, n in pairs(st.needs or {}) do
+                        local left = n - ((st.got or {})[id] or 0)
+                        if left > 0 then needs[#needs + 1] = { id = id, n = left } end
+                    end
+                    table.sort(needs, function(a, b) return a.id < b.id end)
+                    stages[#stages + 1] = { k = st.k, from = st.from, to = st.to, name = st.name, out = st.out,
+                                            done = #needs == 0, needs = needs }
+                end
+                routes[#routes + 1] = { prof = prof, from = rec.from, to = rec.to, stages = stages }
+            end
+            table.sort(routes, function(a, b) return a.prof < b.prof end)
+            return #routes > 0 and { routes = routes } or nil
+        end,
+        MailTaking = function(prof, stages) char.takeFor = { prof = prof, stages = stages } end,
     }
 end
 
