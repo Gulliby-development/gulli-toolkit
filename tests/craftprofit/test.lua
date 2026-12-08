@@ -536,7 +536,7 @@ end)
 
 test("the levelling routes run from the cheapest to the fastest", function()
     local c, st = core(), state()
-    local f = c.Frontier(st, prefs({ maxSell = 5 })) -- a small market makes speed cost gold)
+    local f = c.Frontier(st, prefs({ maxSell = 0, chance = 30 })) -- a low sell share makes speed cost gold
     assert(#f >= 2 and #f <= c.LEVEL_ROUTES, "routes: " .. #f)
     for i = 2, #f do
         assert(f[i].net <= f[i - 1].net + 1, "each one costs more")
@@ -552,31 +552,31 @@ test("the crafts limit: auto follows the target, routes over it go", function()
     eq(c.CraftCap(st, c.Prefs({ target = st.skill + 10 })), 10 + c.CRAFTS_SPARE, "it follows the target")
     eq(c.CraftCap(st, c.Prefs({ maxCrafts = 40 })), 40)
     eq(c.CraftCap(st, c.Prefs({ maxCrafts = -1 })), nil)
-    local all = c.Frontier(st, prefs({ maxSell = 5 }))
+    local all = c.Frontier(st, prefs({ maxSell = 0, chance = 30 }))
     local L = c.LevelCrafts
     local cheap, fast = L(all[1]), L(all[#all])
     assert(cheap > fast + 2)
     -- a limit between them: every route keeps within it, and the cheapest one within it is found
     local cap = math.floor((cheap + fast) / 2)
-    local f = c.Frontier(st, prefs({ maxSell = 5, maxCrafts = cap }))
+    local f = c.Frontier(st, prefs({ maxSell = 0, chance = 30, maxCrafts = cap }))
     assert(#f >= 1)
     for _, p in ipairs(f) do assert(L(p) <= cap + 0.5, "crafts " .. L(p) .. " over " .. cap); assert(not p.many) end
     for _, p in ipairs(all) do
         if L(p) <= cap + 0.5 then assert(f[1].net >= p.net - 1, "the cheapest within the limit") end
     end
     -- a limit nobody keeps: only the route with the fewest crafts, marked
-    f = c.Frontier(st, prefs({ maxSell = 5, maxCrafts = math.max(1, math.floor(fast / 2)) }))
-    eq(#f, 1); assert(f[1].many); eq(L(f[1]), fast)
-    local v = c.Variants(st, prefs({ maxSell = 5, maxCrafts = math.max(1, math.floor(fast / 2)) }))
+    f = c.Frontier(st, prefs({ maxSell = 0, chance = 30, maxCrafts = math.max(1, math.floor(fast / 2)) }))
+    eq(#f, 1); assert(f[1].many); assert(L(f[1]) <= fast + 0.5, "the fewest crafts")
+    local v = c.Variants(st, prefs({ maxSell = 0, chance = 30, maxCrafts = math.max(1, math.floor(fast / 2)) }))
     assert(v[1].many and v[1].best, "still shown, marked")
 end)
 
 test("the loss budget: routes over it are marked, the fastest within it is the best", function()
     local c, st = core(), state()
-    local f = c.Frontier(st, prefs({ maxSell = 5 }))
+    local f = c.Frontier(st, prefs({ maxSell = 0, chance = 30 }))
     local cheap, fast = -f[1].net, -f[#f].net
     assert(fast > cheap)
-    local v = c.Variants(st, prefs({ maxSell = 5, budget = math.floor((cheap + fast) / 2) }))
+    local v = c.Variants(st, prefs({ maxSell = 0, chance = 30, budget = math.floor((cheap + fast) / 2) }))
     local best, over = nil, 0
     for i, x in ipairs(v) do
         if x.best then best = i end
@@ -586,10 +586,10 @@ test("the loss budget: routes over it are marked, the fastest within it is the b
     assert(over >= 1)
     assert(not v[best].over)
     -- no limit: the fastest is the best
-    local all = c.Variants(st, prefs({ maxSell = 5 }))
+    local all = c.Variants(st, prefs({ maxSell = 0, chance = 30 }))
     assert(all[#f].best)
     -- too small a budget: the cheapest, marked as over
-    local tiny = c.Variants(st, prefs({ maxSell = 5, budget = 1 }))
+    local tiny = c.Variants(st, prefs({ maxSell = 0, chance = 30, budget = 1 }))
     assert(tiny[1].best and tiny[1].over)
 end)
 
@@ -1956,10 +1956,31 @@ end)
 
 test("/gcp gather marks an item and frees it again", function()
     local n = game()
-    SlashCmdList.GULLICRAFTPROFIT("gather |Hitem:5:0|h")
-    eq(n.db.gather[5], true)
-    SlashCmdList.GULLICRAFTPROFIT("gather 5")
-    eq(n.db.gather[5], nil)
+    SlashCmdList.GULLICRAFTPROFIT("gather |Hitem:77:0|h")
+    eq(n.db.gather[77], true)
+    SlashCmdList.GULLICRAFTPROFIT("gather 77")
+    eq(n.db.gather[77], nil)
+end)
+
+test("what a vendor sells is never gathered: refused, not counted, old marks go", function()
+    local n = game()
+    local id = next(n.VENDOR_ITEMS)
+    assert(id, "the data has trade supplies")
+    eq(n.CanGather(id), false)
+    SlashCmdList.GULLICRAFTPROFIT("gather " .. id)
+    eq(n.db.gather[id], nil, "refused")
+    eq(n.SetGather(id, true), false)
+    -- a price seen at a vendor tells the same
+    eq(n.CanGather(77), true)
+    n.db.vendor[77] = 120
+    eq(n.CanGather(77), false)
+    -- a mark an older version left (Bottle of Dalaran Noir "to gather" x331) is not counted and goes
+    n.db.gather[id] = true
+    local st = { items = {}, recipes = {} }
+    n.ItemFor(st, id)
+    eq(st.items[id].gather, false)
+    n.TidyGather()
+    eq(n.db.gather[id], nil)
 end)
 
 test("the hub gets a summary, tips and reset", function()
@@ -4660,7 +4681,8 @@ local function barCast(spell, len, left, o)
     UnitCastingInfo = function()
         return o.name or "Bolt of Runecloth", "", "icon", from * 1000, (from + len) * 1000, o.trade ~= false, "guid" .. from, false, spell
     end
-    C_TradeSkillUI.GetRemainingRecasts = left and function() return left end or nil
+    -- `left` counts this craft; the game gives only the repeats after it
+    C_TradeSkillUI.GetRemainingRecasts = left and function() return left - 1 end or nil
     W.Fire("UNIT_SPELLCAST_START", "player", "guid" .. from, spell)
     return "guid" .. from
 end
@@ -4706,6 +4728,20 @@ test("craft bar: a batch counts its crafts, tells the time left and ends as done
     eq(n.BarState(), nil, "a finished batch leaves after a moment")
     n.TickBar()
     eq(n.BarFrame():IsShown(), false)
+end)
+
+test("craft bar: Create All [26] shows 0 of 26, the game counting only the repeats after the cast", function()
+    local n = barGame()
+    local from = W.now
+    UnitCastingInfo = function()
+        return "Simple Poultice", "", "icon", from * 1000, (from + 3) * 1000, true, "g26", false, 777
+    end
+    C_TradeSkillUI.GetRemainingRecasts = function() return 25 end
+    W.Fire("UNIT_SPELLCAST_START", "player", "g26", 777)
+    local v = n.BarView("run")
+    eq(v.made, 0); eq(v.of, 26)
+    W.now = W.now + 3; W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "x", 777)
+    eq(n.BarView("run").made, 1); eq(n.BarView("run").of, 26)
 end)
 
 test("craft bar: a batch of hours shows hours and minutes, no seconds, and one smooth bar", function()

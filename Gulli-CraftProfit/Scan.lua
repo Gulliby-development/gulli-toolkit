@@ -509,7 +509,7 @@ local function itemFor(state, id)
     -- show its letter (it was still coming, or the mailbox shows only 50 letters) never forgets it.
     local way = ns.sim and 0 or ns.OnWay(id, 0)
     local mail, gather = math.max((ns.char.mail and ns.char.mail[id] or 0) + ns.OnWay(id, ns.char.mailSeq or 0), way),
-        ns.Gathered()[id] == true
+        ns.Gathered()[id] == true and ns.CanGather(id)
     -- the simulation with empty bags: a new character owns nothing and gathers nothing
     if ns.sim and ns.sim.empty then bags, bank, alts, who, mail, way, gather = 0, 0, 0, nil, 0, 0, false end
     local seen = ns.VendorPrice(id)
@@ -523,6 +523,7 @@ local function itemFor(state, id)
         for _, m in ipairs(ns.DisenchantMats(state.items[id]) or {}) do itemFor(state, m[1]) end
     end
 end
+ns.ItemFor = itemFor
 
 -- The character knows Enchanting (skill line 333), so it can disenchant what it makes.
 function ns.Enchanter()
@@ -641,10 +642,24 @@ end
 -- Marks an item the player gathers (herbs, ore, skins): the plan never buys it.
 -- In the simulation the marks are the simulation's own copy and go with it.
 function ns.Gathered() return ns.sim and ns.sim.gather or ns.db.gather end
+-- What a vendor sells (a trade supply, or a price seen at a vendor) is never gathered: a mark on
+-- it would hide the purchase (Bottle of Dalaran Noir "to gather" x331).
+function ns.CanGather(id)
+    return id ~= nil and not ns.VENDOR_ITEMS[id] and not ns.VendorPrice(id)
+end
+-- false when the item cannot be marked
 function ns.SetGather(id, on)
-    if not id then return end
+    if not id then return false end
+    if on and not ns.CanGather(id) then return false end
     ns.Gathered()[id] = on and true or nil
     ns.Rebuild(true)
+    return true
+end
+-- Marks of older versions on what a vendor sells go.
+function ns.TidyGather()
+    for id in pairs(ns.db.gather) do
+        if not ns.CanGather(id) then ns.db.gather[id] = nil end
+    end
 end
 
 -- Takes a craft out of every route (learned, from a trainer or from a pattern alike), or puts it
@@ -1957,6 +1972,7 @@ local function onEvent(self, event, a1, a2, a3)
         if type(GulliCraftProfitCharDB) ~= "table" then GulliCraftProfitCharDB = {} end
         ns.char = GulliCraftProfitCharDB
         if type(ns.char.profs) ~= "table" then ns.char.profs = {} end
+        ns.TidyGather()
         if type(ns.char.log) ~= "table" then ns.char.log = {} end
         if type(ns.char.vendor) ~= "table" then ns.char.vendor = {} end
         for name, p in pairs(ns.char.profs) do if empty(p) then ns.char.profs[name] = nil end end

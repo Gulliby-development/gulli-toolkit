@@ -1098,7 +1098,10 @@ local function makeLine(r)
         local e = r.entry
         if not e then return end
         if button == "RightButton" and e.id then
-            ns.SetGather(e.id, not ns.Gathered()[e.id])
+            if not ns.SetGather(e.id, not ns.Gathered()[e.id]) then
+                local it = ns.view and ns.view.state and ns.view.state.items[e.id]
+                ns.Print(L.GATHER_NO:format(it and it.name or ("#" .. e.id)))
+            end
         elseif e.rid then
             if not ns.OpenRecipe(e.rid) then ns.Print(L.OPEN_PROF) end
         elseif e.pin then
@@ -1111,7 +1114,9 @@ local function makeLine(r)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         if e.id then
             GameTooltip:SetItemByID(e.id)
-            GameTooltip:AddLine(ns.Gathered()[e.id] and L.GATHER_TIP_OFF or L.GATHER_TIP, 0.6, 0.6, 0.6, true)
+            if ns.Gathered()[e.id] or ns.CanGather(e.id) then
+                GameTooltip:AddLine(ns.Gathered()[e.id] and L.GATHER_TIP_OFF or L.GATHER_TIP, 0.6, 0.6, 0.6, true)
+            end
         elseif e.rid then
             if ns.ItemTip(e.out) then GameTooltip:AddLine(L.RECIPE_TIP, 0.6, 0.6, 0.6, true)
             else GameTooltip:SetText(L.RECIPE_TIP, 1, 1, 1, 1, true) end

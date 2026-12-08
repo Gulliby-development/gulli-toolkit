@@ -197,6 +197,19 @@ function ns.SellValue(state, P, id, sold)
     return v, how
 end
 
+-- Mean value of one of `units` more units when `sold` are listed already: the units past what the
+-- market takes go to a vendor (a batch of crafts that crosses the limit is not all worth the
+-- auction price).
+function ns.BatchValue(state, P, id, sold, units)
+    local v, how = ns.SellValue(state, P, id, sold)
+    if how ~= "ah" or not units or units <= 0 then return v, how end
+    local left = ns.MarketTake(state, P, id) - (sold or 0)
+    if units <= left then return v, how end
+    local rest = ns.SellValue(state, P, id, ns.MarketTake(state, P, id))
+    left = math.max(0, left)
+    return (v * left + rest * (units - left)) / units, how
+end
+
 -- What an own item (bags, bank, mail, alts, gathered) costs the plan: what it would bring. A
 -- reagent of the book (dust, essences, cloth, bars) sells at the auction even while the player
 -- sells nothing there (`sellAH` off, owner's request of 2026-11-25): its vendor price, often a
@@ -737,7 +750,7 @@ local function planWith(state, P, allowed)
                 if ch > 0 then
                     local n = 1 / ch
                     local value, how = 0, nil
-                    if r.out then value, how = ns.SellValue(state, P, r.out, acc.made[r.out] or 0); value = value * (r.count or 1) end
+                    if r.out then value, how = ns.BatchValue(state, P, r.out, acc.made[r.out] or 0, n * (r.count or 1)); value = value * (r.count or 1) end
                     local rc = reagentCost(state, P, st, allowed, rid)
                     local cost = n * (rc - value)
                     if cost < math.huge then
@@ -794,20 +807,22 @@ local function planWith(state, P, allowed)
     for _, n in pairs(acc.prep) do acc.crafts = acc.crafts + n; acc.prepCrafts = acc.prepCrafts + n end
     acc.income, acc.sellAH, acc.sellVendor, acc.sellDE = 0, {}, {}, {}
     for id, n in pairs(acc.made) do
-        n = ceil(n)
+        -- the income counts the units expected, the lists show whole ones
+        local k = ceil(n)
         local v, how = ns.SellValue(state, P, id, 0)
         if how == "de" then
             -- disenchanted: every unit goes, the materials to the auction
             acc.income = acc.income + n * v
-            add(acc.sellDE, id, n)
+            add(acc.sellDE, id, k)
             acc.deEach = acc.deEach or {}
             acc.deEach[id] = v
-            n = 0
+            n, k = 0, 0
         end
-        local toAH = how == "ah" and math.min(n, ns.MarketTake(state, P, id)) or 0
+        local take = how == "ah" and ns.MarketTake(state, P, id) or 0
+        local toAH, kAH = math.min(n, take), math.min(k, take)
         acc.income = acc.income + toAH * v + (n - toAH) * ((state.items[id] or {}).vend or 0)
-        add(acc.sellAH, id, toAH)
-        add(acc.sellVendor, id, n - toAH)
+        add(acc.sellAH, id, kAH)
+        add(acc.sellVendor, id, k - kAH)
     end
     acc.net = acc.income - acc.spend - acc.own
     -- falling short of the target outweighs any money
@@ -903,20 +918,22 @@ local function earnWith(state, P, known, rid)
     for _, n in pairs(acc.prep) do acc.crafts = acc.crafts + n; acc.prepCrafts = acc.prepCrafts + n end
     acc.income, acc.sellAH, acc.sellVendor, acc.sellDE = 0, {}, {}, {}
     for id, n in pairs(acc.made) do
-        n = ceil(n)
+        -- the income counts the units expected, the lists show whole ones
+        local k = ceil(n)
         local v, how = ns.SellValue(state, P, id, 0)
         if how == "de" then
             -- disenchanted: every unit goes, the materials to the auction
             acc.income = acc.income + n * v
-            add(acc.sellDE, id, n)
+            add(acc.sellDE, id, k)
             acc.deEach = acc.deEach or {}
             acc.deEach[id] = v
-            n = 0
+            n, k = 0, 0
         end
-        local toAH = how == "ah" and math.min(n, ns.MarketTake(state, P, id)) or 0
+        local take = how == "ah" and ns.MarketTake(state, P, id) or 0
+        local toAH, kAH = math.min(n, take), math.min(k, take)
         acc.income = acc.income + toAH * v + (n - toAH) * ((state.items[id] or {}).vend or 0)
-        add(acc.sellAH, id, toAH)
-        add(acc.sellVendor, id, n - toAH)
+        add(acc.sellAH, id, kAH)
+        add(acc.sellVendor, id, k - kAH)
     end
     acc.net = acc.income - acc.spend - acc.own
     if #acc.segs == 0 then acc.warn = { "WARN_EARN" } end
@@ -2241,9 +2258,12 @@ SlashCmdList.GULLICRAFTPROFIT = function(msg)
         local id = tonumber(msg:match("item:(%d+)")) or tonumber(msg:match("(%d+)"))
         if id and ns.SetGather then
             local on = not ns.Gathered()[id]
-            ns.SetGather(id, on)
             local name = C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(id)
-            ns.Print((on and ns.L.GATHER_ON or ns.L.GATHER_OFF):format(name or ("#" .. id)))
+            if ns.SetGather(id, on) then
+                ns.Print((on and ns.L.GATHER_ON or ns.L.GATHER_OFF):format(name or ("#" .. id)))
+            else
+                ns.Print(ns.L.GATHER_NO:format(name or ("#" .. id)))
+            end
         else
             ns.Print(ns.L.GATHER_HELP)
         end
