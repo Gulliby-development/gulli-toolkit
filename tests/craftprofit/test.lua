@@ -939,7 +939,8 @@ test("tools: no way to get the tool leaves the recipe out; another recipe levels
     st = rodState({ ah = 99999 }, { makeRod = { name = "Runed Golden Rod", skill = { 150, 155, 160 }, r = { rodBase = 1, dust = 2 },
                                                  out = "rod", learned = true } })
     plan = c.Plan(st, prefs())
-    eq(plan.prep.makeRod, 1, "the rod is made once")
+    -- made once: as an intermediate, or taken from what the way made for its skill
+    near((plan.prep.makeRod or 0) + (plan.fromMade.rod or 0), 1, "the rod is made once")
     eq(plan.ahBuy.rod, nil)
     -- Crafts now: a recipe whose tool is not in the bags makes none
     st = rodState()
@@ -962,7 +963,8 @@ test("tools: a rod no one sells is learned at the trainer and made first, never 
     local plan = c.Plan(st, prefs())
     eq(plan.reached, 175)
     for _, sg in ipairs(plan.segs) do assert(sg.rid ~= "dear", "the cheap trainer enchant wins once the rod can be made") end
-    eq(plan.prep.makeRod, 1, "the rod is made once")
+    -- made once: as an intermediate, or taken from what the way made for its skill
+    near((plan.prep.makeRod or 0) + (plan.fromMade.rod or 0), 1, "the rod is made once")
     assert(plan.buyRecipes.makeRod, "the rod's recipe is learned")
     -- the route: learn (the rod with the enchant), make the rod, then the enchant
     local route = c.Route(st, plan)
@@ -2096,6 +2098,49 @@ test("a big profession is planned in reasonable time", function()
     ns.Legs(st, P, plan)
     local secs = os.clock() - t
     assert(secs < 4, "took " .. secs .. " s")
+end)
+
+-- What an earlier run of the way makes and a later run crafts with stays in the bags: the run
+-- does not sell it and the later run does not buy it again. The sale stop names it as kept
+-- (owner's decision of 2026-12-08).
+test("bolts made on an early run are kept for the later runs, not sold and bought again", function()
+    local ns = core()
+    local st = state()
+    st.skill = 125
+    local P = prefs({ target = 175, maxSell = 0, chance = 80 })
+    local plan = ns.Variants(st, P)[1].plan
+    local legs = ns.Legs(st, P, plan)
+    assert(#legs >= 2, "several runs")
+    local first = legs[1].plan
+    assert((first.kept and first.kept.bSilk or 0) > 0, "the first run keeps its bolts")
+    eq(first.sellAH.bSilk, nil, "the first run does not sell the bolts")
+    local later = 0
+    for i = 2, #legs do
+        later = later + (legs[i].plan.bags.bSilk or 0)
+        eq(legs[i].plan.ahBuy and legs[i].plan.ahBuy.bSilk, nil, "a later run does not buy bolts")
+    end
+    near(later, first.kept.bSilk, "the later runs take what was kept")
+    local stop
+    for _, n in ipairs(ns.Route(st, first)) do
+        for _, l in ipairs(n.lines or {}) do if l.src == "keep" then stop = n; eq(l.keepFor, legs[2].to, "named for its run") end end
+    end
+    assert(stop, "a stop names what is kept")
+    eq(stop.cost, 0, "keeping costs and brings nothing")
+end)
+
+-- Past the auction's limit of one item (maxSell) the rest goes to a vendor; its line says what
+-- it would bring at the auction later, so the player can choose (owner's decision of 2026-12-08).
+test("the surplus over the auction limit says what it brings there later", function()
+    local ns = core()
+    local P = prefs({ target = 175, maxSell = 2, chance = 100 })
+    local st = state()
+    local r = ns.Route(st, ns.Variants(st, P)[1].plan)
+    local line
+    for _, n in ipairs(r) do
+        if n.title == "STOP_VENDOR_SELL" then for _, l in ipairs(n.lines) do if l.over then line = l end end end
+    end
+    assert(line, "a vendor line past the limit")
+    assert(line.later and line.later > line.price, "it names the auction's price for later")
 end)
 
 -- The fastest route weighs each craft heavily. A bought recipe whose reagents take many crafts

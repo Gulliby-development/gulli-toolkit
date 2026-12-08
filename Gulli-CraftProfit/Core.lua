@@ -103,7 +103,7 @@ end
 ns.STOPS = {
     bank = { 0.71, 0.55, 1.00 }, ah = { 0.95, 0.79, 0.30 }, vendor = { 0.36, 0.82, 0.48 },
     trainer = { 0.25, 0.78, 0.92 }, craft = { 1.00, 0.62, 0.26 }, sell = { 0.95, 0.79, 0.30 },
-    mail = { 0.83, 0.75, 0.55 }, gather = { 0.45, 0.80, 0.35 },
+    mail = { 0.83, 0.75, 0.55 }, gather = { 0.45, 0.80, 0.35 }, keep = { 0.71, 0.55, 1.00 },
 }
 -- Auction lots a ladder price may use: newer than this, in seconds.
 ns.LOTS_FRESH = 24 * 3600
@@ -474,6 +474,15 @@ local function take(state, P, st, known, acc, id, n, depth)
         if used > 0 then acc.own = acc.own + used * ns.OwnValue(state, P, id) end
     end
     if n <= 1e-9 then return end
+    -- what the way made earlier for its skill goes into the later steps before anything is bought
+    -- or made again (owner's decision of 2026-12-08: bolts made at 1-29 are not sold and bought back)
+    local m = acc.made[id]
+    if m and m > 1e-9 then
+        local c = math.min(n, m)
+        acc.made[id] = m - c; n = n - c
+        add(acc.fromMade, id, c)
+        if n <= 1e-9 then return end
+    end
     local b, how = ns.BuyOption(state, P, id)
     local rid = (depth or 0) < 2 and maker(state, known, id)
     local craft = rid and reagentCost(state, P, st, known, rid, (depth or 0) + 1) or math.huge
@@ -707,7 +716,7 @@ end
 -- by mode). `allowed`: the recipes it may use.
 local function planWith(state, P, allowed)
     local st = ns.Stock(state, P)
-    local acc = { bags = {}, bank = {}, ahBuy = {}, vendorBuy = {}, prep = {}, missing = {}, made = {},
+    local acc = { bags = {}, bank = {}, ahBuy = {}, vendorBuy = {}, prep = {}, missing = {}, made = {}, fromMade = {},
                   segs = {}, buyRecipes = {}, spend = 0, own = 0, crafts = 0, cdUsed = {}, tools = {} }
     local s, cap, target = state.skill, ns.Cap(state), ns.Target(state, P)
     local w = P.w or ns.TIME[P.mode] or 0
@@ -806,7 +815,11 @@ local function planWith(state, P, allowed)
     acc.level, acc.prepCrafts = acc.level or 0, 0
     for _, n in pairs(acc.prep) do acc.crafts = acc.crafts + n; acc.prepCrafts = acc.prepCrafts + n end
     acc.income, acc.sellAH, acc.sellVendor, acc.sellDE = 0, {}, {}, {}
+    acc.kept = {}
     for id, n in pairs(acc.made) do
+        -- what a later run of the way uses stays in the bags for it (`P.keep`, from ns.Legs)
+        local keep = P.keep and math.min(n, P.keep[id] or 0) or 0
+        if keep > 1e-9 then add(acc.kept, id, keep); n = n - keep end
         -- the income counts the units expected, the lists show whole ones
         local k = ceil(n)
         local v, how = ns.SellValue(state, P, id, 0)
@@ -823,6 +836,8 @@ local function planWith(state, P, allowed)
         acc.income = acc.income + toAH * v + (n - toAH) * ((state.items[id] or {}).vend or 0)
         add(acc.sellAH, id, kAH)
         add(acc.sellVendor, id, k - kAH)
+        -- past the auction's limit: what each would bring there later, for the sale stop's line
+        if how == "ah" and k > kAH then acc.overEach = acc.overEach or {}; acc.overEach[id] = v end
     end
     acc.net = acc.income - acc.spend - acc.own
     -- falling short of the target outweighs any money
@@ -872,7 +887,7 @@ end
 local function earnWith(state, P, known, rid)
     local st = ns.Stock(state, P)
     local ids = { rid }
-    local acc = { bags = {}, bank = {}, ahBuy = {}, vendorBuy = {}, prep = {}, missing = {}, made = {},
+    local acc = { bags = {}, bank = {}, ahBuy = {}, vendorBuy = {}, prep = {}, missing = {}, made = {}, fromMade = {},
                   segs = {}, buyRecipes = {}, spend = 0, own = 0, crafts = 0, earn = true, cdUsed = {}, tools = {},
                   reached = state.skill, target = state.skill }
     local Q = {}
@@ -1085,6 +1100,8 @@ function ns.NextRun(state, P, full)
     local Q = {}
     for k, v in pairs(P) do Q[k] = v end
     Q.target, Q.only = first.to, first.rid
+    -- what the whole way takes later from what this run makes stays in the bags
+    Q.keep = full.fromMade
     local run = ns.Plan(state, Q)
     run.full = full
     borrowWhy(run, full)
@@ -1116,6 +1133,8 @@ local function after(st, run)
         for k, v in pairs(it) do c[k] = v end
         c.bags = math.max(0, (c.bags or 0) - ((run.bags or {})[id] or 0))
         c.bank = math.max(0, (c.bank or 0) - ((run.bank or {})[id] or 0))
+        -- what the run made and kept for the runs after it
+        c.bags = c.bags + ((run.kept or {})[id] or 0)
         -- a tool the run got is in the bags for the runs after it
         if (run.tools or {})[id] then c.bags = math.max(c.bags, 1) end
         nst.items[id] = c
@@ -1154,6 +1173,10 @@ function ns.Legs(state, P, first)
     Q.target = target
     -- the way the route's tile shows: the runs follow it, so a run is never missing where it goes
     local whole = first and (first.full or first)
+    -- what the way takes from its own crafts: kept back from the sale for the runs that use it
+    local keepLeft = {}
+    for id, n in pairs(whole and whole.fromMade or {}) do keepLeft[id] = n end
+    Q.keep = keepLeft
     local legs, s = {}, state.skill
     -- the simulation shows the whole way of a new character, which is longer
     local most = state.sim and ns.SIM_LEGS or ns.MAX_LEGS
@@ -1208,13 +1231,30 @@ function ns.Legs(state, P, first)
                 if merged.reached ~= run.reached then merged = nil else borrowWhy(merged, whole) end
             end
             if merged then
+                -- the run it joins kept nothing yet: its plan is replaced
+                for id, n in pairs(last.plan.kept or {}) do keepLeft[id] = (keepLeft[id] or 0) + n end
                 last.to, last.plan = run.reached, merged
                 st = after(last.state, merged)
+                run = merged
             else
                 legs[#legs + 1] = { from = s, to = run.reached, plan = run, state = st }
                 st = after(st, run)
             end
+            for id, n in pairs(run.kept or {}) do keepLeft[id] = math.max(0, (keepLeft[id] or 0) - n) end
             s = run.reached
+        end
+    end
+    -- the run that takes what a run kept: its sale stop names it
+    for i, leg in ipairs(legs) do
+        for id in pairs(leg.plan and leg.plan.kept or {}) do
+            for j = i + 1, #legs do
+                local p = legs[j].plan
+                if p and ((p.bags or {})[id] or 0) > 0 then
+                    leg.plan.keepFor = leg.plan.keepFor or {}
+                    leg.plan.keepFor[id] = legs[j].to
+                    break
+                end
+            end
         end
     end
     return legs
@@ -1394,8 +1434,22 @@ function ns.Route(state, plan)
     if #sa > 0 then push({ kind = "sell", title = "STOP_AH_SELL", lines = sa, cost = total(sa) }) end
     local sv = lines(state, plan.sellVendor, "sellv", function(it) return it.vend end)
     -- the units the auction would sell too, past what it takes of one item (maxSell)
-    for _, l in ipairs(sv) do l.over = (plan.sellAH[l.id] or 0) > 0 end
+    for _, l in ipairs(sv) do
+        l.over = (plan.sellAH[l.id] or 0) > 0
+        -- the surplus brings more at the auction later than at the vendor now (owner's decision of 2026-12-08)
+        local later = plan.overEach and plan.overEach[l.id]
+        if l.over and later and later > (l.price or 0) then l.later = later end
+    end
     if #sv > 0 then push({ kind = "vendor", title = "STOP_VENDOR_SELL", lines = sv, cost = total(sv) }) end
+    -- what a later run uses stays in the bags: named on the sale stop (owner's decision of 2026-12-08)
+    local kp = lines(state, plan.kept or {}, "keep")
+    for _, l in ipairs(kp) do l.keepFor = plan.keepFor and plan.keepFor[l.id] end
+    if #kp > 0 then
+        local stop
+        for _, x in ipairs(nodes) do if x.kind == "sell" or x.title == "STOP_VENDOR_SELL" then stop = x; break end end
+        if stop then for _, l in ipairs(kp) do stop.lines[#stop.lines + 1] = l end
+        else push({ kind = "keep", title = "STOP_KEEP", lines = kp, cost = 0 }) end
+    end
     -- disenchanting: the crafted gear, worth what its materials bring at the auction
     local de = lines(state, plan.sellDE or {}, "de")
     for _, l in ipairs(de) do l.price = plan.deEach and plan.deEach[l.id] end
