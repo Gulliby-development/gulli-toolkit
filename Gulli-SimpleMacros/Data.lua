@@ -15,12 +15,14 @@
 --            &petfood the food the pet eats (ns.ITEM_PICK in Core.lua)
 --   {H} {HO} {HX} {X} {F} {D}   target conditions (Core.lua, ns.Targets), with {X:extra}
 --   {FS} {ATK} {PET} {CF}       whole lines: set the focus, attack, pet attack, leave the form
+--   {NX}                         next target: a dead target goes, the nearest enemy comes
 --   {M} {M2} {M3} {NM}          the modifiers (the chosen one first), nomod
 --   %f768 %f5487+9634            the stance or form number of these spells
 --   %e2:15                       an item subclass name in the client's language (Daggers)
 -- extra: main (the spell that must be known: an id, "a1", a list of ids or true; else the first
--- $ id), title (a text key for a macro that is more than one spell), chan (a channelled spell:
--- the "do not clip the channel" option), alts, picks, faction (A or H), pickIcon (the window's
+-- $ id), title (a text key for a macro that is more than one spell), chan (a channelled spell, or a
+-- list of them: the "do not clip the channel" option waits while any known one runs; chanOff
+-- starts that option off, for a macro that only waits for another spell's channel), alts, picks, faction (A or H), pickIcon (the window's
 -- icon: the first of these spells the character knows, else ns.FIXED_ICON), notFor (classes
 -- that do not get a macro of every class).
 
@@ -35,7 +37,7 @@ end
 
 -- Warrior ---------------------------------------------------------------------------------------
 local W = "WARRIOR"
-add(W, "WAR_REND", "x", "d", "/cast [nocombat,nostance:%f2457/%f71] $2457|/cast {X} $772", { main = 772 })
+add(W, "WAR_REND", "x", "d", "{NX}|/cast [nocombat,nostance:%f2457/%f71] $2457|/cast {X} $772", { main = 772 })
 add(W, "WAR_SUNDER", "x", "t", "{ATK}|/cast {X} $7386")
 add(W, "WAR_TAUNT", "x", "t", "/cast [nostance:%f71] $71|/cast {X} $355", { main = 355 })
 add(W, "WAR_MOCK", "x", nil, "/cast [nostance:%f2457] $2457|/cast {X} $694", { main = 694 })
@@ -44,8 +46,8 @@ add(W, "WAR_KICK", "f", "d", "/cast {F:stance:%f2458} $6552; {F} $72",
 add(W, "WAR_DISARM", "f", nil, "/cast [nostance:%f71] $71|/cast {F} $676", { main = 676 })
 add(W, "WAR_CHARGE", "c", "d", "{ATK}|/cast [nocombat,stance:%f2457] $100; [combat,stance:%f2458] $20252; [nocombat] $2457; $2458",
     { main = 100 })
-add(W, "WAR_HS", "c", "d", "{ATK}|/cast [{M}] $845; $78", { main = 78 })
-add(W, "WAR_EXECUTE", "c", "d", "{ATK}|/cast $5308|/cast $12294|/cast $23881", { main = 5308 })
+add(W, "WAR_HS", "c", "d", "{NX}|{ATK}|/cast [{M}] $845; $78", { main = 78 })
+add(W, "WAR_EXECUTE", "c", "d", "{NX}|{ATK}|/cast $5308|/cast $12294|/cast $23881", { main = 5308 })
 add(W, "WAR_OVERPOWER", "c", nil, "{ATK}|/cast [stance:%f2457] $7384; [stance:%f71] $6572", { main = { 7384, 6572 } })
 add(W, "WAR_VICTORY", "c", "d", "/targetenemy [noharm][dead]|{ATK}|/cast $402927")
 add(W, "WAR_THUNDER", "c", "t", "{ATK}|/cast [{M}] $1160; [stance:%f2457/%f71] $6343; $2457", { main = 6343 })
@@ -78,12 +80,12 @@ add(P, "PAL_SACRIFICE", "h", nil, "/cast {HO} $6940")
 add(P, "PAL_REDEMPTION", "h", nil, "/cast {D} $7328")
 add(P, "PAL_VIGIL", "h", nil, "/cast {H} $1310911")
 add(P, "PAL_OATH", "h", nil, "/cast {H} $1328548")
-add(P, "PAL_WRATH", "x", "d", "/stopcasting|/cast {X} $24275")
-add(P, "PAL_EXORCISM", "x", nil, "/cast {X} $879")
+add(P, "PAL_WRATH", "x", "d", "{NX}|/stopcasting|/cast {X} $24275")
+add(P, "PAL_EXORCISM", "x", nil, "{NX}|/cast {X} $879")
 add(P, "PAL_HOJ", "f", nil, "/stopcasting|/cast {F} $853")
 add(P, "PAL_REPENT", "f", nil, "/cast {F} $20066")
 add(P, "PAL_TURN", "f", nil, "{FS}|/cast {F} $2878")
-add(P, "PAL_JUDGE", "c", "d", "{ATK}|/cast [{M}] $20154; [harm] $20271", { main = 20271 })
+add(P, "PAL_JUDGE", "c", "d", "{NX}|{ATK}|/cast [{M}] $20154; [harm] $20271", { main = 20271 })
 add(P, "PAL_SEALS", "c", nil, "/cast [{M}] $20166; [{M2}] $20165; [{M3}] $20164; $a1",
     { main = "a1", alts = { { 20375, 20154 } }, title = "T_SEALS" })
 add(P, "PAL_HOTR", "c", "t", "{ATK}|/cast [{M}] $26573; $407632", { main = 407632 })
@@ -91,7 +93,7 @@ add(P, "PAL_HSHIELD", "c", "t", "/cast [harm] $20271|/cast $20925", { main = 209
 add(P, "PAL_DSHIELD", "c", nil, "/cancelaura [{M}] $642|/cast [{NM}] $642")
 add(P, "PAL_FAVOR", "c", nil, "/cast $20216|/cast {H} $635")
 -- WoW Forever's own paladin spells
-add(P, "PAL_HOLYSTRIKE", "c", "d", "{ATK}|/cast $10333")
+add(P, "PAL_HOLYSTRIKE", "c", "d", "{NX}|{ATK}|/cast $10333")
 add(P, "PAL_SWIFTJUDGE", "c", nil, "{ATK}|/cast $1310994")
 add(P, "PAL_BULWARK", "c", "t", "/cast $1311015")
 add(P, "PAL_VOICE", "c", nil, "/cast $1310897")
@@ -99,20 +101,22 @@ add(P, "PAL_AURAS", "s", nil, "/cast [{M}] $7294; [{M2}] $19746; $465", { main =
 
 -- Hunter ----------------------------------------------------------------------------------------
 local H = "HUNTER"
-add(H, "HUN_MARK", "x", "d", "/cast {X} $1130")
-add(H, "HUN_SERPENT", "x", "d", "/cast {X:{M}} $3034; {X} $1978", { main = 1978 })
+-- the channels the damage macros wait for with "do not clip the channel" (Volley)
+local HUN_CH = { 1510 }
+add(H, "HUN_MARK", "x", "d", "/cast {X} $1130", { chan = HUN_CH, chanOff = true })
+add(H, "HUN_SERPENT", "x", "d", "{NX}|/cast {X:{M}} $3034; {X} $1978", { main = 1978, chan = HUN_CH, chanOff = true })
 add(H, "HUN_CONCUSSIVE", "x", nil, "/cast {X} $5116")
 add(H, "HUN_TRANQ", "f", nil, "/cast {F} $19801")
 add(H, "HUN_SCATTER", "f", nil, "/cast {F} $19503")
 add(H, "HUN_WYVERN", "f", nil, "{FS}|/cast {F} $19386")
 add(H, "HUN_TRAP", "c", nil, "/stopattack [{M}]|/petfollow [{M}]|/cast $1499")
 add(H, "HUN_MEND", "p", "d", "/cast [@pet,dead][{M}] $982; [nopet] $883; $136", { main = 883, title = "T_PET_CARE" })
-add(H, "HUN_ARCANE", "c", "d", "{PET}|/cast $3044|/cast !$75", { main = 3044 })
-add(H, "HUN_AIMED", "c", nil, "{PET}|/cast $19434|/cast !$75", { main = 19434 })
-add(H, "HUN_MULTI", "c", "d", "{PET}|/cast $2643|/cast !$75", { main = 2643 })
+add(H, "HUN_ARCANE", "c", "d", "{NX}|{PET}|/cast $3044|/cast !$75", { main = 3044, chan = HUN_CH, chanOff = true })
+add(H, "HUN_AIMED", "c", nil, "{NX}|{PET}|/cast $19434|/cast !$75", { main = 19434, chan = HUN_CH, chanOff = true })
+add(H, "HUN_MULTI", "c", "d", "{NX}|{PET}|/cast $2643|/cast !$75", { main = 2643, chan = HUN_CH, chanOff = true })
 -- WoW Forever's own hunter spells: the Beast Mastery hawk (two charges), Sniper Shot, Wild Strider
-add(H, "HUN_HAWK", "x", "d", "{PET}|/cast {X} $1293241")
-add(H, "HUN_SNIPER", "c", nil, "{PET}|/cast $1310687|/cast !$75", { main = 1310687 })
+add(H, "HUN_HAWK", "x", "d", "{NX}|{PET}|/cast {X} $1293241", { chan = HUN_CH, chanOff = true })
+add(H, "HUN_SNIPER", "c", nil, "{NX}|{PET}|/cast $1310687|/cast !$75", { main = 1310687, chan = HUN_CH, chanOff = true })
 add(H, "HUN_STRIDER", "c", nil, "{ATK}|/cast $1317257")
 add(H, "HUN_AUTO", "c", "d", "/targetenemy [noharm][dead]|{PET}|/cast !$75")
 -- one button at any range: Raptor Strike at the enemy under the mouse (else the target) and
@@ -152,13 +156,13 @@ add(R, "ROG_GOUGE", "f", nil, "/cast {F} $1776")
 add(R, "ROG_EXPOSE", "x", nil, "/cast {X} $8647")
 add(R, "ROG_OPEN", "c", "d", "{ATK}|/cast [stealth,equipped:%e2:15] $8676; [stealth] $1833; $1752",
     { main = 1752, title = "T_OPENER" })
-add(R, "ROG_BACKSTAB", "c", "d", "{ATK}|/cast [equipped:%e2:15] $53; $1752", { main = 53 })
+add(R, "ROG_BACKSTAB", "c", "d", "{NX}|{ATK}|/cast [equipped:%e2:15] $53; $1752", { main = 53 })
 add(R, "ROG_GARROTE", "c", nil, "{ATK}|/cast [stealth] $703; $1752", { main = 703 })
 add(R, "ROG_MUTILATE", "c", nil, "{ATK}|/cast $399960")
 -- WoW Forever's own rogue spells
-add(R, "ROG_SHANK", "c", "d", "{ATK}|/cast $1329283")
+add(R, "ROG_SHANK", "c", "d", "{NX}|{ATK}|/cast $1329283")
 add(R, "ROG_DEATHMARK", "c", nil, "{ATK}|/cast $1316709")
-add(R, "ROG_EVISCERATE", "c", "d", "/cast [{M}] $5171; $2098", { main = 2098 })
+add(R, "ROG_EVISCERATE", "c", "d", "{NX}|/cast [{M}] $5171; $2098", { main = 2098 })
 add(R, "ROG_KIDNEY", "c", nil, "/cast [{M}] $1943; $408", { main = 408 })
 add(R, "ROG_RIPOSTE", "c", nil, "{ATK}|/cast $14251")
 add(R, "ROG_VANISH", "c", "d", "/stopattack|/cast [combat] $1856; [nostealth] $1784", { main = 1856 })
@@ -172,6 +176,8 @@ add(R, "ROG_PICKPOCKET", "u", nil, "/cast [nostealth] $1784; $921", { main = 921
 
 -- Priest ----------------------------------------------------------------------------------------
 local PR = "PRIEST"
+-- the channels the damage macros wait for with "do not clip the channel" (Mind Flay)
+local PRI_FLAY_CH = { 15407 }
 add(PR, "PRI_FLASH", "h", "h", "/cast {H} $2061")
 add(PR, "PRI_HEAL", "h", "h", "/cast {H:{M}} $2060; {H} $a1", { main = "a1", alts = { { 2054, 2050 } } })
 add(PR, "PRI_RENEW", "h", "h", "/cast {H} $139")
@@ -189,25 +195,26 @@ add(PR, "PRI_GRACE", "h", nil, "/cast {H} $1277370")
 add(PR, "PRI_CONTINGENCY", "h", nil, "/cast {H} $1277462")
 add(PR, "PRI_LEVITATE", "h", nil, "/cast {H} $1706")
 add(PR, "PRI_RES", "h", "h", "/cast {D} $2006")
-add(PR, "PRI_PAIN", "x", "d", "/cast {X} $589")
-add(PR, "PRI_PLAGUE", "x", "d", "/cast {X} $2944")
-add(PR, "PRI_EMBRACE", "x", "d", "/cast {X} $15286")
-add(PR, "PRI_DEATH", "x", nil, "/stopcasting|/cast {X} $401955")
-add(PR, "PRI_MANABURN", "x", nil, "/cast {X} $8129")
-add(PR, "PRI_CHASTISE", "x", nil, "/cast {X} $1277331")
+add(PR, "PRI_PAIN", "x", "d", "{NX}|/cast {X} $589", { chan = PRI_FLAY_CH })
+add(PR, "PRI_PLAGUE", "x", "d", "{NX}|/cast {X} $2944", { chan = PRI_FLAY_CH })
+add(PR, "PRI_EMBRACE", "x", "d", "{NX}|/cast {X} $15286", { chan = PRI_FLAY_CH })
+add(PR, "PRI_DEATH", "x", nil, "{NX}|/stopcasting|/cast {X} $401955", { chan = PRI_FLAY_CH })
+add(PR, "PRI_MANABURN", "x", nil, "{NX}|/cast {X} $8129", { chan = PRI_FLAY_CH })
+add(PR, "PRI_CHASTISE", "x", nil, "{NX}|/cast {X} $1277331", { chan = PRI_FLAY_CH })
 add(PR, "PRI_SHACKLE", "f", nil, "{FS}|/cast {F} $9484")
 add(PR, "PRI_SILENCE", "f", nil, "/stopcasting|/cast {F} $15487")
-add(PR, "PRI_WAND", "c", "d", "/targetenemy [noharm][dead]|/cast {X} !$5019", { title = "T_WAND" })
-add(PR, "PRI_BLAST", "c", "d", "/cast [{M}] $14914; $8092", { main = 8092 })
-add(PR, "PRI_FLAY", "c", "d", "/cast {X} $15407", { chan = 15407 })
-add(PR, "PRI_BLASTFLAY", "c", "d", "/cast $8092|/cast $15407", { main = 15407, chan = 15407, title = "T_BLASTFLAY" })
+add(PR, "PRI_WAND", "c", "d", "/targetenemy [noharm][dead]|/cast {X} !$5019", { title = "T_WAND", chan = PRI_FLAY_CH })
+add(PR, "PRI_MB", "c", nil, "{NX}|/cast $8092", { chan = PRI_FLAY_CH, title = "T_MB_TARGET" })
+add(PR, "PRI_BLAST", "c", "d", "{NX}|/cast [{M}] $14914; $8092", { main = 8092, chan = PRI_FLAY_CH })
+add(PR, "PRI_FLAY", "c", "d", "{NX}|/cast {X} $15407", { chan = 15407 })
+add(PR, "PRI_BLASTFLAY", "c", "d", "{NX}|/cast $8092|/cast $15407", { main = 15407, chan = 15407, title = "T_BLASTFLAY" })
 add(PR, "PRI_FOCUS", "c", nil, "/cast $14751|/cast {H} $2060", { main = 14751 })
 add(PR, "PRI_SCREAM", "c", nil, "/stopcasting|/cast [{M}] $586; $8122", { main = 8122 })
 add(PR, "PRI_SACRIFICE", "c", nil, "/cast $1277324")
 add(PR, "PRI_CONFOUND", "c", nil, "/cast $1277455")
 add(PR, "PRI_OPENER", "c", nil, "/castsequence [harm,nodead] reset=target/combat $14914, $589, $8092, $5019",
-    { main = 589, title = "T_OPENER" })
-add(PR, "PRI_INNER", "s", nil, "/cast [{M}] $15473; $588", { main = 588 })
+    { main = 589, title = "T_OPENER", chan = PRI_FLAY_CH })
+add(PR, "PRI_INNER", "u", nil, "/cast [{M}] $15473; $588", { main = 588 })
 
 -- Shaman ----------------------------------------------------------------------------------------
 local SH = "SHAMAN"
@@ -217,12 +224,12 @@ add(SH, "SHA_RIPTIDE", "h", "h", "{CF}|/cast {H} $408521")
 add(SH, "SHA_CURE", "h", "h", "/cast {H:{M}} $2870; {H} $526", { main = 526 })
 add(SH, "SHA_WATER", "h", nil, "/cast {H:{M}} $546; {H} $131", { main = 131 })
 add(SH, "SHA_SPIRIT", "h", "h", "/cast {D} $2008")
-add(SH, "SHA_FLAME", "x", "d", "/cast {X} $8050")
-add(SH, "SHA_FROST", "x", nil, "/cast {X} $8056")
+add(SH, "SHA_FLAME", "x", "d", "{NX}|/cast {X} $8050")
+add(SH, "SHA_FROST", "x", nil, "{NX}|/cast {X} $8056")
 add(SH, "SHA_PURGE", "x", nil, "/cast {X} $370")
 add(SH, "SHA_KICK", "f", "d", "/stopcasting|/cast {F} $r8042", { title = "T_INTERRUPT" })
-add(SH, "SHA_BOLT", "c", "d", "/cast [{M}] $421; $403", { main = 403 })
-add(SH, "SHA_SHOCK", "c", "d", "{ATK}|/cast $8042")
+add(SH, "SHA_BOLT", "c", "d", "{NX}|/cast [{M}] $421; $403", { main = 403 })
+add(SH, "SHA_SHOCK", "c", "d", "{NX}|{ATK}|/cast $8042")
 add(SH, "SHA_STORM", "c", nil, "{ATK}|/cast $17364")
 add(SH, "SHA_NS", "c", nil, "/cast $16188|/cast {H} $331", { main = 16188 })
 add(SH, "SHA_MANATIDE", "c", nil, "/cast $16190")
@@ -241,16 +248,18 @@ add(SH, "SHA_WOLF", "s", "d", "/cancelform [form]|/cast [noform] $2645")
 
 -- Mage ------------------------------------------------------------------------------------------
 local MA = "MAGE"
-add(MA, "MAG_FROSTBOLT", "x", "d", "/cast {X} $116")
-add(MA, "MAG_FIREBALL", "x", "d", "/cast {X} $133")
-add(MA, "MAG_FIREBLAST", "x", "d", "/stopcasting|/cast {X} $2136")
-add(MA, "MAG_SCORCH", "x", nil, "/cast {X} $2948")
-add(MA, "MAG_MISSILES", "x", "d", "/cast {X} $5143", { chan = 5143 })
+-- the channels the damage macros wait for with "do not clip the channel" (Arcane Missiles, Blizzard)
+local MAG_CH = { 5143, 10 }
+add(MA, "MAG_FROSTBOLT", "x", "d", "{NX}|/cast {X} $116", { chan = MAG_CH, chanOff = true })
+add(MA, "MAG_FIREBALL", "x", "d", "{NX}|/cast {X} $133", { chan = MAG_CH, chanOff = true })
+add(MA, "MAG_FIREBLAST", "x", "d", "{NX}|/stopcasting|/cast {X} $2136", { chan = MAG_CH, chanOff = true })
+add(MA, "MAG_SCORCH", "x", nil, "{NX}|/cast {X} $2948", { chan = MAG_CH, chanOff = true })
+add(MA, "MAG_MISSILES", "x", "d", "{NX}|/cast {X} $5143", { chan = 5143 })
 -- WoW Forever's own mage spells
-add(MA, "MAG_ABLAST", "x", "d", "/cast {X} $400574")
-add(MA, "MAG_AWRATH", "x", nil, "/cast {X} $1326079")
-add(MA, "MAG_FFB", "x", nil, "/cast {X} $401502")
-add(MA, "MAG_ICELANCE", "x", nil, "/cast {X} $1312002")
+add(MA, "MAG_ABLAST", "x", "d", "{NX}|/cast {X} $400574", { chan = MAG_CH, chanOff = true })
+add(MA, "MAG_AWRATH", "x", nil, "{NX}|/cast {X} $1326079", { chan = MAG_CH, chanOff = true })
+add(MA, "MAG_FFB", "x", nil, "{NX}|/cast {X} $401502", { chan = MAG_CH, chanOff = true })
+add(MA, "MAG_ICELANCE", "x", nil, "{NX}|/cast {X} $1312002", { chan = MAG_CH, chanOff = true })
 add(MA, "MAG_COUNTER", "f", "d", "/stopcasting|/cast {F} $2139")
 add(MA, "MAG_POLY", "f", "d", "{FS}|/cast {F} $118")
 add(MA, "MAG_DECURSE", "h", nil, "/cast {H} $475")
@@ -258,15 +267,15 @@ add(MA, "MAG_INTELLECT", "h", "d", "/cast [{M}] $23028; {H} $1459", { main = 145
 add(MA, "MAG_DAMPEN", "h", nil, "/cast {H:{M}} $1008; {H} $604", { main = 604 })
 add(MA, "MAG_SLOWFALL", "h", nil, "/cast {H} $130")
 add(MA, "MAG_NOVA", "c", "d", "/stopcasting|/cast [{M}] $1953; $122", { main = 122 })
-add(MA, "MAG_CONE", "c", nil, "/cast [{M}] $1449; $120", { main = { 120, 1449 } })
+add(MA, "MAG_CONE", "c", nil, "/cast [{M}] $1449; $120", { main = { 120, 1449 }, chan = MAG_CH, chanOff = true })
 add(MA, "MAG_BLIZZARD", "c", nil, "/cast [{M},@cursor] $2120; [@cursor] $10", { main = 10, chan = 10 })
 add(MA, "MAG_BLOCK", "c", nil, "/cancelaura $11958|/cast $11958", { main = 11958 })
 add(MA, "MAG_WARDS", "c", nil, "/cast [{M}] $6143; $543", { main = { 543, 6143 } })
 add(MA, "MAG_BARRIER", "c", nil, "/cast [{M}] $1463; $11426", { main = { 11426, 1463 } })
 add(MA, "MAG_POM", "c", nil, "/cast $12043|/cast $11366", { main = 12043 })
 add(MA, "MAG_POWER", "c", nil, "/use 13|/use 14|/cast $12042", { main = 12042 })
-add(MA, "MAG_WAND", "c", "d", "/targetenemy [noharm][dead]|/cast {X} !$5019", { title = "T_WAND" })
-add(MA, "MAG_OPENER", "c", nil, "/castsequence reset=combat/target $122, $116, $116", { main = 122, title = "T_OPENER" })
+add(MA, "MAG_WAND", "c", "d", "/targetenemy [noharm][dead]|/cast {X} !$5019", { title = "T_WAND", chan = MAG_CH, chanOff = true })
+add(MA, "MAG_OPENER", "c", nil, "/castsequence reset=combat/target $122, $116, $116", { main = 122, title = "T_OPENER", chan = MAG_CH, chanOff = true })
 add(MA, "MAG_ARMOR", "s", "d", "/cast [{M}] $6117; $a1", { main = "a1", alts = { { 7302, 168 } } })
 add(MA, "MAG_GEM", "u", "d", "/cast [{M}] $12051|/stopmacro [{M}]|/use &mana", { main = 759, title = "T_MANA_GEM" })
 add(MA, "MAG_TELEPORT_A", "u", nil, "/cast [{M}] $3562; [{M2}] $3565; [{M3}] $1297659; $3561",
@@ -280,20 +289,22 @@ add(MA, "MAG_PORTAL_H", "u", nil, "/cast [{M}] $11418; [{M2}] $11420; $11417",
 
 -- Warlock ---------------------------------------------------------------------------------------
 local WL = "WARLOCK"
-add(WL, "WLK_AGONY", "x", "d", "/cast {X} $980")
-add(WL, "WLK_CORRUPTION", "x", "d", "/cast {X} $172")
-add(WL, "WLK_IMMOLATE", "x", "d", "/cast {X} $348")
-add(WL, "WLK_SIPHON", "x", nil, "/cast {X} $18265")
-add(WL, "WLK_DRAIN", "x", nil, "/cast {X} $689", { chan = 689 })
-add(WL, "WLK_SOUL", "x", nil, "/cast {X} $1120", { chan = 1120 })
-add(WL, "WLK_CURSE", "x", "d", "/cast {X:{M}} $702; {X} $P", { main = 702, title = "T_CURSE",
-    picks = { { 440892 }, { 702 }, { 704 }, { 1714 }, { 18223 }, { 603 } } })
-add(WL, "WLK_SHADOWBURN", "x", nil, "/stopcasting|/cast {X} $17877")
+-- the channels the damage macros wait for with "do not clip the channel" (Drain Life, Drain Soul, Wrack)
+local WLK_CH = { 689, 1120, 1316697 }
+add(WL, "WLK_AGONY", "x", "d", "{NX}|/cast {X} $980", { chan = WLK_CH, chanOff = true })
+add(WL, "WLK_CORRUPTION", "x", "d", "{NX}|/cast {X} $172", { chan = WLK_CH, chanOff = true })
+add(WL, "WLK_IMMOLATE", "x", "d", "{NX}|/cast {X} $348", { chan = WLK_CH, chanOff = true })
+add(WL, "WLK_SIPHON", "x", nil, "{NX}|/cast {X} $18265", { chan = WLK_CH, chanOff = true })
+add(WL, "WLK_DRAIN", "x", nil, "{NX}|/cast {X} $689", { chan = 689 })
+add(WL, "WLK_SOUL", "x", nil, "{NX}|/cast {X} $1120", { chan = 1120 })
+add(WL, "WLK_CURSE", "x", "d", "{NX}|/cast {X:{M}} $702; {X} $P", { main = 702, title = "T_CURSE",
+    picks = { { 440892 }, { 702 }, { 704 }, { 1714 }, { 18223 }, { 603 } }, chan = WLK_CH, chanOff = true })
+add(WL, "WLK_SHADOWBURN", "x", nil, "{NX}|/stopcasting|/cast {X} $17877", { chan = WLK_CH, chanOff = true })
 -- WoW Forever's own warlock spells
-add(WL, "WLK_INCINERATE", "x", nil, "/cast {X} $412758")
-add(WL, "WLK_CONFLAG", "x", nil, "/cast {X} $1293817")
-add(WL, "WLK_WRACK", "x", nil, "/cast {X} $1316697", { chan = 1316697 })
-add(WL, "WLK_HAVOC", "x", nil, "/cast {X} $1225228")
+add(WL, "WLK_INCINERATE", "x", nil, "{NX}|/cast {X} $412758", { chan = WLK_CH, chanOff = true })
+add(WL, "WLK_CONFLAG", "x", nil, "{NX}|/cast {X} $1293817", { chan = WLK_CH, chanOff = true })
+add(WL, "WLK_WRACK", "x", nil, "{NX}|/cast {X} $1316697", { chan = 1316697 })
+add(WL, "WLK_HAVOC", "x", nil, "{NX}|/cast {X} $1225228", { chan = WLK_CH, chanOff = true })
 add(WL, "WLK_FEAR", "f", "d", "{FS}|/cast {F} $5782")
 add(WL, "WLK_BANISH", "f", nil, "{FS}|/cast {F} $710")
 add(WL, "WLK_SEDUCE", "f", nil, "{FS}|/cast {F} $p6358", { main = 712 })
@@ -302,9 +313,9 @@ add(WL, "WLK_COIL", "f", nil, "/stopcasting|/cast {F} $6789")
 add(WL, "WLK_BREATH", "h", nil, "/cast {H:{M}} $132; {H} $5697", { main = 5697 })
 add(WL, "WLK_FIRESHIELD", "h", nil, "/cast {H} $p2947", { main = 688 })
 add(WL, "WLK_DEVOUR", "h", nil, "/cast {HX} $p19505", { main = 691 })
-add(WL, "WLK_BOLT", "c", "d", "/petfollow [{M}]|/stopmacro [{M}]|{PET}|/cast $686", { main = 686 })
-add(WL, "WLK_DOTS", "c", "d", "{PET}|/castsequence reset=target $348, $980, $172, $5019", { main = 172, title = "T_DOTS" })
-add(WL, "WLK_WAND", "c", "d", "/targetenemy [noharm][dead]|/cast {X} !$5019", { title = "T_WAND" })
+add(WL, "WLK_BOLT", "c", "d", "{NX}|/petfollow [{M}]|/stopmacro [{M}]|{PET}|/cast $686", { main = 686, chan = WLK_CH, chanOff = true })
+add(WL, "WLK_DOTS", "c", "d", "{PET}|/castsequence reset=target $348, $980, $172, $5019", { main = 172, title = "T_DOTS", chan = WLK_CH, chanOff = true })
+add(WL, "WLK_WAND", "c", "d", "/targetenemy [noharm][dead]|/cast {X} !$5019", { title = "T_WAND", chan = WLK_CH, chanOff = true })
 add(WL, "WLK_TAP", "c", "d", "/cast [nopet] $697; $1454", { main = 1454 })
 add(WL, "WLK_HOWL", "c", nil, "/stopcasting|/cast $5484")
 add(WL, "WLK_DEMON", "p", "d", "/cast [{M}] $688; [{M2}] $712; [{M3}] $691; $697", { main = 688, title = "T_DEMON" })
@@ -316,6 +327,8 @@ add(WL, "WLK_SOULSTONE", "u", nil, "/cast [{M},nocombat] $693|/stopmacro [{M}]|/
 -- Druid -----------------------------------------------------------------------------------------
 local DR = "DRUID"
 local BEAR, CAT = "%f5487+9634", "%f768"
+-- the channels the damage macros wait for with "do not clip the channel" (Hurricane)
+local DRU_CH = { 16914 }
 add(DR, "DRU_REJUV", "h", "h", "{CF}|/cast {H} $774")
 add(DR, "DRU_REGROWTH", "h", "h", "{CF}|/cast {H} $8936")
 add(DR, "DRU_TOUCH", "h", "h", "{CF}|/cast {H} $5185")
@@ -326,18 +339,18 @@ add(DR, "DRU_CLEANSE", "h", "h", "{CF}|/cast {H:{M}} $a1; {H} $2782", { main = {
 add(DR, "DRU_MARK", "h", "h", "/cast [{M}] $21849; {H:{M2}} $467; {H} $1126", { main = 1126 })
 add(DR, "DRU_INNERVATE", "h", "h", "/cast {H} $29166")
 add(DR, "DRU_REBIRTH", "h", "h", "{CF}|/cast {D:combat} $20484; {D} $437138", { main = { 20484, 437138 } })
-add(DR, "DRU_MOONFIRE", "x", "d", "/cast {X} $8921")
-add(DR, "DRU_SWARM", "x", nil, "/cast {X} $5570")
+add(DR, "DRU_MOONFIRE", "x", "d", "{NX}|/cast {X} $8921", { chan = DRU_CH, chanOff = true })
+add(DR, "DRU_SWARM", "x", nil, "{NX}|/cast {X} $5570", { chan = DRU_CH, chanOff = true })
 add(DR, "DRU_FAERIE", "x", "d", "/cast {X:form:" .. BEAR .. "/" .. CAT .. "} $16857; {X} $770", { main = 770 })
 add(DR, "DRU_GROWL", "x", "t", "/cast {X} $6795")
 add(DR, "DRU_ROOTS", "f", nil, "{CF}|/cast {F} $339")
 add(DR, "DRU_HIBERNATE", "f", nil, "{FS}|{CF}|/cast {F} $2637")
 -- WoW Forever's Feral Charge works in cat and bear form; the classic one only in bear form
 add(DR, "DRU_CHARGE", "f", "t", "/cast {F:form:" .. BEAR .. "/" .. CAT .. "} $a1", { main = "a1", alts = { { 1238122, 16979 } } })
-add(DR, "DRU_WRATH", "c", "d", "{CF}|/cast [{M}] $2912; $5176", { main = 5176 })
-add(DR, "DRU_SHRED", "c", "d", "{ATK}|/cast [{M}] $1082; $5221", { main = 1082, title = "T_CAT_ATTACK" })
+add(DR, "DRU_WRATH", "c", "d", "{NX}|{CF}|/cast [{M}] $2912; $5176", { main = 5176, chan = DRU_CH, chanOff = true })
+add(DR, "DRU_SHRED", "c", "d", "{NX}|{ATK}|/cast [{M}] $1082; $5221", { main = 1082, title = "T_CAT_ATTACK" })
 add(DR, "DRU_RAVAGE", "c", nil, "/cast [{M}] $9005; $6785", { main = { 6785, 9005 } })
-add(DR, "DRU_BITE", "c", "d", "/cast [{M}] $1079; $a1", { main = 1079, alts = { { 1328618, 22568 } }, title = "T_FINISHER" })
+add(DR, "DRU_BITE", "c", "d", "{NX}|/cast [{M}] $1079; $a1", { main = 1079, alts = { { 1328618, 22568 } }, title = "T_FINISHER" })
 add(DR, "DRU_MAUL", "c", "t", "{ATK}|/cast [{M}] $a1; $6807", { main = 6807, alts = { { 779, 411128 } } })
 add(DR, "DRU_LACERATE", "c", "t", "{ATK}|/cast $414647")
 add(DR, "DRU_PRIMAL", "c", "t", "{ATK}|/cast $407995")
@@ -346,7 +359,7 @@ add(DR, "DRU_ROAR", "c", "t", "/cast [{M}] $5229; $99", { main = 99 })
 add(DR, "DRU_TRANQ", "c", nil, "/cast $22812|/cast $740", { main = 740, chan = 740 })
 add(DR, "DRU_HURRICANE", "c", nil, "/cast [@cursor] $16914", { chan = 16914 })
 add(DR, "DRU_NS", "c", nil, "{CF}|/cast $17116|/cast {H} $5185", { main = 17116 })
-add(DR, "DRU_OPENER", "c", nil, "{CF}|/castsequence reset=target $770, $8921, $5176", { main = 8921, title = "T_OPENER" })
+add(DR, "DRU_OPENER", "c", nil, "{CF}|/castsequence reset=target $770, $8921, $5176", { main = 8921, title = "T_OPENER", chan = DRU_CH, chanOff = true })
 add(DR, "DRU_CAT", "s", "d", "/cancelform [form:" .. CAT .. "]|/cast [noform:" .. CAT .. "] $768", { main = 768 })
 add(DR, "DRU_BEAR", "s", "t", "/cancelform [form:" .. BEAR .. "]|/cast [noform:" .. BEAR .. "] $a1",
     { main = "a1", alts = { { 9634, 5487 } } })
