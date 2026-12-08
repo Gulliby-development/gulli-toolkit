@@ -49,7 +49,7 @@ ns.FRESH_DAYS = 3
 -- What a craft is worth in time, in copper, by mode: speed counts crafts before money.
 ns.TIME = { money = 0, balance = 300, speed = 1e6 }
 -- The routes the window offers side by side, in tab order.
-ns.MODES = { "l1", "l2", "l3", "l4", "own", "earn" }
+ns.MODES = { "l1", "l2", "l3", "l4", "way", "own", "earn" }
 -- Time weights tried for the levelling routes: from money only to speed only.
 ns.SWEEP = { 0, 30, 100, 300, 1000, 3000, 1e6 }
 ns.LEVEL_ROUTES = 4
@@ -57,7 +57,14 @@ ns.LEVEL_ROUTES = 4
 ns.OLD_MODES = { money = "l1", balance = "auto", speed = "l4" }
 -- The two profit routes: "own" crafts from the bags and the bank (vendor thread and dye allowed),
 -- "earn" may also buy reagents at the auction and buy recipes when they pay back.
-ns.EARN = { own = true, earn = true }
+-- "way" earns on the recipes the chosen levelling route crafts, so levelling never farms them
+-- itself (owner's decision of 2026-12-08).
+ns.EARN = { own = true, earn = true, way = true }
+-- Levelling crafts only what the points need (owner's decision of 2026-12-08): each craft costs at
+-- least this much, in copper, and a recipe's profit counts for at most one craft a point, less as
+-- its chance falls, never for the extra crafts a low chance takes, so a green recipe that sells
+-- well is not crafted twenty times for one point. That profit has its own route, "way" (ns.EarnOnWay).
+ns.LEVEL_FLOOR = 100
 -- A change of recipe costs a little, so the plan does not hop between two recipes for a point.
 ns.SWITCH = 600
 -- The most crafts of the product one profit run plans, fixed (owner's decision of 2026-11-20):
@@ -103,7 +110,7 @@ end
 ns.STOPS = {
     bank = { 0.71, 0.55, 1.00 }, ah = { 0.95, 0.79, 0.30 }, vendor = { 0.36, 0.82, 0.48 },
     trainer = { 0.25, 0.78, 0.92 }, craft = { 1.00, 0.62, 0.26 }, sell = { 0.95, 0.79, 0.30 },
-    mail = { 0.83, 0.75, 0.55 }, gather = { 0.45, 0.80, 0.35 },
+    mail = { 0.83, 0.75, 0.55 }, gather = { 0.45, 0.80, 0.35 }, keep = { 0.71, 0.55, 1.00 },
 }
 -- Auction lots a ladder price may use: newer than this, in seconds.
 ns.LOTS_FRESH = 24 * 3600
@@ -474,6 +481,15 @@ local function take(state, P, st, known, acc, id, n, depth)
         if used > 0 then acc.own = acc.own + used * ns.OwnValue(state, P, id) end
     end
     if n <= 1e-9 then return end
+    -- what the way made earlier for its skill goes into the later steps before anything is bought
+    -- or made again (owner's decision of 2026-12-08: bolts made at 1-29 are not sold and bought back)
+    local m = acc.made[id]
+    if m and m > 1e-9 then
+        local c = math.min(n, m)
+        acc.made[id] = m - c; n = n - c
+        add(acc.fromMade, id, c)
+        if n <= 1e-9 then return end
+    end
     local b, how = ns.BuyOption(state, P, id)
     local rid = (depth or 0) < 2 and maker(state, known, id)
     local craft = rid and reagentCost(state, P, st, known, rid, (depth or 0) + 1) or math.huge
@@ -703,11 +719,29 @@ function ns.Why(state, P, st, known, best, cands, w, s0)
     return out
 end
 
+-- Why no recipe takes skill point s, for the line under the route (owner's decision of 2026-12-08):
+-- a gap where no recipe of the book gives points (WoW Forever's smelting stops giving Mining points
+-- at 140 until Mithril), the end of the book, or recipes that give points here but cannot be used
+-- with these settings (no pattern, no reagents to buy).
+function ns.WhyNone(state, s, allowed)
+    local here, nextAt = false, nil
+    for rid, r in pairs(state.recipes) do
+        local sk = r.skill
+        if sk and not r.other and sk[3] > s then
+            if sk[1] <= s then here = true
+            elseif not nextAt or sk[1] < nextAt then nextAt = sk[1] end
+        end
+    end
+    if here then return { "WARN_NONE", s } end
+    if nextAt then return { "WARN_GAP", s, nextAt } end
+    return { "WARN_END", s }
+end
+
 -- One pass: at each skill point the recipe with the lowest expected cost per point (plus time
 -- by mode). `allowed`: the recipes it may use.
 local function planWith(state, P, allowed)
     local st = ns.Stock(state, P)
-    local acc = { bags = {}, bank = {}, ahBuy = {}, vendorBuy = {}, prep = {}, missing = {}, made = {},
+    local acc = { bags = {}, bank = {}, ahBuy = {}, vendorBuy = {}, prep = {}, missing = {}, made = {}, fromMade = {},
                   segs = {}, buyRecipes = {}, spend = 0, own = 0, crafts = 0, cdUsed = {}, tools = {} }
     local s, cap, target = state.skill, ns.Cap(state), ns.Target(state, P)
     local w = P.w or ns.TIME[P.mode] or 0
@@ -754,7 +788,9 @@ local function planWith(state, P, allowed)
                     local rc = reagentCost(state, P, st, allowed, rid)
                     local cost = n * (rc - value)
                     if cost < math.huge then
-                        local raw = cost + n * w
+                        -- what the choice weighs: the money, less the profit of the extra crafts
+                        local lv = n * (math.max(rc - value, 0) + ns.LEVEL_FLOOR) + math.min(rc - value, 0) * ch
+                        local raw = lv + n * w
                         -- in the simulation every recipe is still to learn: its price counts in the
                         -- choice, spread over the points it is good for (ns.Plan would otherwise try
                         -- the plan again without each of them, which takes minutes there)
@@ -776,7 +812,7 @@ local function planWith(state, P, allowed)
                     end
                 end
             end
-            if not best then acc.warn = { "WARN_NONE", s }; break end
+            if not best then acc.warn = ns.WhyNone(state, s, allowed); break end
             best = pinned or best
             local r = state.recipes[best.rid]
             local why
@@ -806,7 +842,11 @@ local function planWith(state, P, allowed)
     acc.level, acc.prepCrafts = acc.level or 0, 0
     for _, n in pairs(acc.prep) do acc.crafts = acc.crafts + n; acc.prepCrafts = acc.prepCrafts + n end
     acc.income, acc.sellAH, acc.sellVendor, acc.sellDE = 0, {}, {}, {}
+    acc.kept = {}
     for id, n in pairs(acc.made) do
+        -- what a later run of the way uses stays in the bags for it (`P.keep`, from ns.Legs)
+        local keep = P.keep and math.min(n, P.keep[id] or 0) or 0
+        if keep > 1e-9 then add(acc.kept, id, keep); n = n - keep end
         -- the income counts the units expected, the lists show whole ones
         local k = ceil(n)
         local v, how = ns.SellValue(state, P, id, 0)
@@ -823,6 +863,8 @@ local function planWith(state, P, allowed)
         acc.income = acc.income + toAH * v + (n - toAH) * ((state.items[id] or {}).vend or 0)
         add(acc.sellAH, id, kAH)
         add(acc.sellVendor, id, k - kAH)
+        -- past the auction's limit: what each would bring there later, for the sale stop's line
+        if how == "ah" and k > kAH then acc.overEach = acc.overEach or {}; acc.overEach[id] = v end
     end
     acc.net = acc.income - acc.spend - acc.own
     -- falling short of the target outweighs any money
@@ -872,7 +914,7 @@ end
 local function earnWith(state, P, known, rid)
     local st = ns.Stock(state, P)
     local ids = { rid }
-    local acc = { bags = {}, bank = {}, ahBuy = {}, vendorBuy = {}, prep = {}, missing = {}, made = {},
+    local acc = { bags = {}, bank = {}, ahBuy = {}, vendorBuy = {}, prep = {}, missing = {}, made = {}, fromMade = {},
                   segs = {}, buyRecipes = {}, spend = 0, own = 0, crafts = 0, earn = true, cdUsed = {}, tools = {},
                   reached = state.skill, target = state.skill }
     local Q = {}
@@ -943,7 +985,7 @@ end
 -- `own`: only what is in the bags and the bank, plus vendor reagents; otherwise reagents from the
 -- auction and recipes that can be bought now (and crafted at this skill) count too. The run is
 -- the one recipe whose series gains the most; the window plans the next run after it.
-function ns.Earn(state, P, own)
+function ns.Earn(state, P, own, only)
     local Q = P
     if own then
         Q = {}
@@ -953,7 +995,7 @@ function ns.Earn(state, P, own)
     local known, cands = {}, {}
     for rid, r in pairs(state.recipes) do
         if r.learned and not r.skip then known[rid] = true end
-        if r.out and not r.skip and not r.other and (r.learned or (not own and r.src and r.src.cost and ns.CanGet(r, Q) and r.skill and state.skill >= r.skill[1])) then
+        if r.out and not r.skip and not r.other and (not only or only[rid]) and (r.learned or (not own and r.src and r.src.cost and ns.CanGet(r, Q) and r.skill and state.skill >= r.skill[1])) then
             cands[#cands + 1] = rid
         end
     end
@@ -987,6 +1029,19 @@ function ns.Earn(state, P, own)
         if #tried > 1 then why.reasons[#why.reasons + 1] = { "BEST_RUN", best.net } end
     end
     return best or earnWith(state, Q, known, nil)
+end
+
+-- Earn on the way: the best profit run on the recipes a levelling route crafts, nil when none of
+-- them gains. The levelling itself crafts only what the points need.
+function ns.EarnOnWay(state, P, plan)
+    local full = plan and (plan.full or plan)
+    if not full or not full.segs then return nil end
+    local only, any = {}, false
+    for _, sg in ipairs(full.segs) do only[sg.rid] = true; any = true end
+    if not any then return nil end
+    local p = ns.Earn(state, P, false, only)
+    if p and #p.segs > 0 and p.net >= 1 then p.onWay = true; return p end
+    return nil
 end
 
 -- The levelling routes worth a choice: plans for each weight of ns.SWEEP, keeping only those
@@ -1085,6 +1140,8 @@ function ns.NextRun(state, P, full)
     local Q = {}
     for k, v in pairs(P) do Q[k] = v end
     Q.target, Q.only = first.to, first.rid
+    -- what the whole way takes later from what this run makes stays in the bags
+    Q.keep = full.fromMade
     local run = ns.Plan(state, Q)
     run.full = full
     borrowWhy(run, full)
@@ -1116,6 +1173,8 @@ local function after(st, run)
         for k, v in pairs(it) do c[k] = v end
         c.bags = math.max(0, (c.bags or 0) - ((run.bags or {})[id] or 0))
         c.bank = math.max(0, (c.bank or 0) - ((run.bank or {})[id] or 0))
+        -- what the run made and kept for the runs after it
+        c.bags = c.bags + ((run.kept or {})[id] or 0)
         -- a tool the run got is in the bags for the runs after it
         if (run.tools or {})[id] then c.bags = math.max(c.bags, 1) end
         nst.items[id] = c
@@ -1154,6 +1213,10 @@ function ns.Legs(state, P, first)
     Q.target = target
     -- the way the route's tile shows: the runs follow it, so a run is never missing where it goes
     local whole = first and (first.full or first)
+    -- what the way takes from its own crafts: kept back from the sale for the runs that use it
+    local keepLeft = {}
+    for id, n in pairs(whole and whole.fromMade or {}) do keepLeft[id] = n end
+    Q.keep = keepLeft
     local legs, s = {}, state.skill
     -- the simulation shows the whole way of a new character, which is longer
     local most = state.sim and ns.SIM_LEGS or ns.MAX_LEGS
@@ -1208,13 +1271,30 @@ function ns.Legs(state, P, first)
                 if merged.reached ~= run.reached then merged = nil else borrowWhy(merged, whole) end
             end
             if merged then
+                -- the run it joins kept nothing yet: its plan is replaced
+                for id, n in pairs(last.plan.kept or {}) do keepLeft[id] = (keepLeft[id] or 0) + n end
                 last.to, last.plan = run.reached, merged
                 st = after(last.state, merged)
+                run = merged
             else
                 legs[#legs + 1] = { from = s, to = run.reached, plan = run, state = st }
                 st = after(st, run)
             end
+            for id, n in pairs(run.kept or {}) do keepLeft[id] = math.max(0, (keepLeft[id] or 0) - n) end
             s = run.reached
+        end
+    end
+    -- the run that takes what a run kept: its sale stop names it
+    for i, leg in ipairs(legs) do
+        for id in pairs(leg.plan and leg.plan.kept or {}) do
+            for j = i + 1, #legs do
+                local p = legs[j].plan
+                if p and ((p.bags or {})[id] or 0) > 0 then
+                    leg.plan.keepFor = leg.plan.keepFor or {}
+                    leg.plan.keepFor[id] = legs[j].to
+                    break
+                end
+            end
         end
     end
     return legs
@@ -1254,7 +1334,12 @@ function ns.Variants(state, P)
     -- profit from guessed prices would only mislead: without a price addon only levelling shows
     for _, m in ipairs(ns.MODES) do
         -- nor in the simulation: it asks what the levelling costs, the profit comes after the target
-        if ns.EARN[m] and not state.noPrices and not state.sim then out[#out + 1] = { mode = m, plan = ns.Earn(state, P, m == "own") } end
+        if m == "way" then
+            -- without a gain on the way the entry has no plan and its tile hides
+            if not state.noPrices and not state.sim then
+                out[#out + 1] = { mode = m, plan = best and ns.EarnOnWay(state, P, out[best].plan) or nil }
+            end
+        elseif ns.EARN[m] and not state.noPrices and not state.sim then out[#out + 1] = { mode = m, plan = ns.Earn(state, P, m == "own") } end
     end
     return out
 end
@@ -1394,8 +1479,22 @@ function ns.Route(state, plan)
     if #sa > 0 then push({ kind = "sell", title = "STOP_AH_SELL", lines = sa, cost = total(sa) }) end
     local sv = lines(state, plan.sellVendor, "sellv", function(it) return it.vend end)
     -- the units the auction would sell too, past what it takes of one item (maxSell)
-    for _, l in ipairs(sv) do l.over = (plan.sellAH[l.id] or 0) > 0 end
+    for _, l in ipairs(sv) do
+        l.over = (plan.sellAH[l.id] or 0) > 0
+        -- the surplus brings more at the auction later than at the vendor now (owner's decision of 2026-12-08)
+        local later = plan.overEach and plan.overEach[l.id]
+        if l.over and later and later > (l.price or 0) then l.later = later end
+    end
     if #sv > 0 then push({ kind = "vendor", title = "STOP_VENDOR_SELL", lines = sv, cost = total(sv) }) end
+    -- what a later run uses stays in the bags: named on the sale stop (owner's decision of 2026-12-08)
+    local kp = lines(state, plan.kept or {}, "keep")
+    for _, l in ipairs(kp) do l.keepFor = plan.keepFor and plan.keepFor[l.id] end
+    if #kp > 0 then
+        local stop
+        for _, x in ipairs(nodes) do if x.kind == "sell" or x.title == "STOP_VENDOR_SELL" then stop = x; break end end
+        if stop then for _, l in ipairs(kp) do stop.lines[#stop.lines + 1] = l end
+        else push({ kind = "keep", title = "STOP_KEEP", lines = kp, cost = 0 }) end
+    end
     -- disenchanting: the crafted gear, worth what its materials bring at the auction
     local de = lines(state, plan.sellDE or {}, "de")
     for _, l in ipairs(de) do l.price = plan.deEach and plan.deEach[l.id] end

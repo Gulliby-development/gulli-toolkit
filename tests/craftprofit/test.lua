@@ -597,10 +597,13 @@ test("every route side by side; with levelling off only the profit ones", functi
     local c, st = core(), state()
     local v = c.Variants(st, prefs({}))
     eq(#v, #c.MODES)
-    assert(v[1].plan and v[5].plan and v[6].plan)
+    local by = {}
+    for _, x in ipairs(v) do by[x.mode] = x end
+    assert(by.l1.plan and by.own.plan and by.earn.plan)
     local off = c.Variants(st, prefs({ level = false }))
     for _, x in ipairs(off) do
-        if c.EARN[x.mode] then assert(x.plan, x.mode) else eq(x.plan, nil, x.mode) end
+        -- "way" earns on the levelling route's recipes: no levelling, no such route
+        if c.EARN[x.mode] and x.mode ~= "way" then assert(x.plan, x.mode) else eq(x.plan, nil, x.mode) end
     end
     st.skill = 225
     local top = c.Variants(st, prefs({}))
@@ -939,7 +942,8 @@ test("tools: no way to get the tool leaves the recipe out; another recipe levels
     st = rodState({ ah = 99999 }, { makeRod = { name = "Runed Golden Rod", skill = { 150, 155, 160 }, r = { rodBase = 1, dust = 2 },
                                                  out = "rod", learned = true } })
     plan = c.Plan(st, prefs())
-    eq(plan.prep.makeRod, 1, "the rod is made once")
+    -- made once: as an intermediate, or taken from what the way made for its skill
+    near((plan.prep.makeRod or 0) + (plan.fromMade.rod or 0), 1, "the rod is made once")
     eq(plan.ahBuy.rod, nil)
     -- Crafts now: a recipe whose tool is not in the bags makes none
     st = rodState()
@@ -962,7 +966,8 @@ test("tools: a rod no one sells is learned at the trainer and made first, never 
     local plan = c.Plan(st, prefs())
     eq(plan.reached, 175)
     for _, sg in ipairs(plan.segs) do assert(sg.rid ~= "dear", "the cheap trainer enchant wins once the rod can be made") end
-    eq(plan.prep.makeRod, 1, "the rod is made once")
+    -- made once: as an intermediate, or taken from what the way made for its skill
+    near((plan.prep.makeRod or 0) + (plan.fromMade.rod or 0), 1, "the rod is made once")
     assert(plan.buyRecipes.makeRod, "the rod's recipe is learned")
     -- the route: learn (the rod with the enchant), make the rod, then the enchant
     local route = c.Route(st, plan)
@@ -2096,6 +2101,102 @@ test("a big profession is planned in reasonable time", function()
     ns.Legs(st, P, plan)
     local secs = os.clock() - t
     assert(secs < 4, "took " .. secs .. " s")
+end)
+
+-- What an earlier run of the way makes and a later run crafts with stays in the bags: the run
+-- does not sell it and the later run does not buy it again. The sale stop names it as kept
+-- (owner's decision of 2026-12-08).
+test("bolts made on an early run are kept for the later runs, not sold and bought again", function()
+    local ns = core()
+    local st = state()
+    st.skill = 125
+    local P = prefs({ target = 175, maxSell = 0, chance = 80 })
+    local plan = ns.Variants(st, P)[1].plan
+    local legs = ns.Legs(st, P, plan)
+    assert(#legs >= 2, "several runs")
+    local first = legs[1].plan
+    assert((first.kept and first.kept.bSilk or 0) > 0, "the first run keeps its bolts")
+    eq(first.sellAH.bSilk, nil, "the first run does not sell the bolts")
+    local later = 0
+    for i = 2, #legs do
+        later = later + (legs[i].plan.bags.bSilk or 0)
+        eq(legs[i].plan.ahBuy and legs[i].plan.ahBuy.bSilk, nil, "a later run does not buy bolts")
+    end
+    near(later, first.kept.bSilk, "the later runs take what was kept")
+    local stop
+    for _, n in ipairs(ns.Route(st, first)) do
+        for _, l in ipairs(n.lines or {}) do if l.src == "keep" then stop = n; eq(l.keepFor, legs[2].to, "named for its run") end end
+    end
+    assert(stop, "a stop names what is kept")
+    eq(stop.cost, 0, "keeping costs and brings nothing")
+end)
+
+-- Levelling crafts only what the points need: a green recipe that sells well is not crafted twenty
+-- times for one point. Its profit is a route of its own, "On the way", on the levelling route's
+-- recipes (owner's decision of 2026-12-08).
+test("levelling does not farm a green recipe for its profit; that profit is the On the way route", function()
+    local ns = core()
+    local st = { skill = 100, cap = 300, level = 60, items = {
+            cloth = { name = "Cloth", ah = 100, age = 0.1, vend = 10, bags = 500 },
+            gem = { name = "Gem", ah = 5000, age = 0.1, vend = 20 },
+            junk = { name = "Junk", ah = 50, age = 0.1, vend = 5 },
+        }, recipes = {
+            -- green at 100: one point in about nine crafts, each worth far more than its cloth
+            farm = { name = "Farm", skill = { 40, 60, 105 }, r = { cloth = 1 }, out = "gem", learned = true },
+            -- yellow: a point most crafts, worth little
+            plain = { name = "Plain", skill = { 80, 100, 120 }, r = { cloth = 2 }, out = "junk", learned = true },
+        } }
+    local P = prefs({ target = 101, maxSell = 0, chance = 100 })
+    local plan = ns.Plan(st, P)
+    eq(plan.segs[1].rid, "plain", "the point is levelled with the yellow recipe")
+    assert(plan.crafts < 3, "a few crafts for one point, not " .. plan.crafts)
+    local by = {}
+    for _, x in ipairs(ns.Variants(st, P)) do by[x.mode] = x end
+    eq(by.way and by.way.plan, nil, "the farm is not on the levelling route: nothing to earn on the way")
+    -- once the route crafts it, its profit is the On the way route
+    st.recipes.plain = nil
+    ns.ForgetMakers(st.recipes)
+    by = {}
+    for _, x in ipairs(ns.Variants(st, P)) do by[x.mode] = x end
+    local way = by.way and by.way.plan
+    assert(way and way.onWay and way.net > 0, "the profit on the way")
+    eq(way.segs[1].rid, "farm")
+end)
+
+-- A route that stops short says why: a gap no recipe of the book gives points in (WoW Forever's
+-- smelting between 140 and Mithril), the end of the book, or settings (owner's decision of 2026-12-08).
+test("a route that stops short says why: a gap in the book, its end, or the settings", function()
+    local ns = core()
+    local st = { skill = 130, cap = 300, level = 60, items = {
+            ore = { name = "Ore", ah = 100, age = 0.1, vend = 10, bags = 500 },
+            bar = { name = "Bar", ah = 150, age = 0.1, vend = 10 },
+            mbar = { name = "Mithril Bar", ah = 400, age = 0.1, vend = 20 },
+        }, recipes = {
+            bar = { name = "Bar", skill = { 100, 125, 140 }, r = { ore = 1 }, out = "bar", learned = true },
+            mbar = { name = "Mithril Bar", skill = { 175, 185, 200 }, r = { ore = 2 }, out = "mbar", learned = true },
+        } }
+    local plan = ns.Plan(st, prefs({ target = 200 }))
+    eq(plan.reached, 140)
+    eq(plan.warn[1], "WARN_GAP"); eq(plan.warn[2], 140); eq(plan.warn[3], 175)
+    assert(ns.L.WARN_GAP:format(140, 175):find("175"), "the text names where the book goes on")
+    st.recipes.mbar = nil
+    ns.ForgetMakers(st.recipes)
+    eq(ns.Plan(st, prefs({ target = 200 })).warn[1], "WARN_END")
+end)
+
+-- Past the auction's limit of one item (maxSell) the rest goes to a vendor; its line says what
+-- it would bring at the auction later, so the player can choose (owner's decision of 2026-12-08).
+test("the surplus over the auction limit says what it brings there later", function()
+    local ns = core()
+    local P = prefs({ target = 175, maxSell = 2, chance = 100 })
+    local st = state()
+    local r = ns.Route(st, ns.Variants(st, P)[1].plan)
+    local line
+    for _, n in ipairs(r) do
+        if n.title == "STOP_VENDOR_SELL" then for _, l in ipairs(n.lines) do if l.over then line = l end end end
+    end
+    assert(line, "a vendor line past the limit")
+    assert(line.later and line.later > line.price, "it names the auction's price for later")
 end)
 
 -- The fastest route weighs each craft heavily. A bought recipe whose reagents take many crafts
@@ -3706,7 +3807,8 @@ test("each stretch of a route says why its recipe was chosen, and the next best 
     -- speed: an orange craft beats a cheaper green one that needs more crafts
     local s4 = two({ rc = { name = "Slow", skill = { 50, 60, 104 }, r = {}, out = "a", learned = true } })
     s4.recipes.rb = nil
-    s4.recipes.ra.r = { cloth = 2 }
+    -- each craft costs ns.LEVEL_FLOOR at least, so the orange one must cost more than the green's crafts
+    s4.recipes.ra.r = { cloth = 20 }
     c.ForgetMakers(s4.recipes)
     local P4 = prefs({ target = 101 }); P4.w = 1e6
     local p4 = c.Plan(s4, P4)

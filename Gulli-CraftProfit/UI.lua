@@ -26,6 +26,7 @@ ns.STOP_ICONS = {
     vendor = "Interface\\Icons\\INV_Misc_Bag_11", trainer = "Interface\\Icons\\INV_Misc_Book_11",
     craft = "Interface\\Icons\\Trade_Tailoring", sell = "Interface\\Icons\\INV_Misc_Coin_02",
     mail = "Interface\\Icons\\INV_Letter_15", gather = "Interface\\Icons\\Trade_Herbalism",
+    keep = "Interface\\Icons\\INV_Misc_Bag_08",
 }
 local PATTERN_ICON = "Interface\\Icons\\INV_Scroll_03"
 local DE_ICON = "Interface\\Icons\\INV_Enchant_Disenchant"
@@ -586,10 +587,13 @@ end
 -- What a stop is for, as "label: number", so no language needs plural forms.
 local SUB = { STOP_BANK = "SUB_TAKE", STOP_MAIL = "SUB_TAKE", STOP_AH_BUY = "SUB_BUY", STOP_VENDOR_BUY = "SUB_BUY",
               STOP_PREP = "SUB_MAKE", STOP_TRAINER = "SUB_LEARN", STOP_RANK = "SUB_LEARN", STOP_AH_SELL = "SUB_LIST",
-              STOP_VENDOR_SELL = "SUB_SELL", STOP_GATHER = "SUB_GATHER", STOP_DE = "SUB_DE" }
+              STOP_VENDOR_SELL = "SUB_SELL", STOP_GATHER = "SUB_GATHER", STOP_DE = "SUB_DE", STOP_KEEP = "SUB_KEEP" }
 local function stopSub(n)
     if n.segs then return runName(n) .. " x" .. n.crafts end
-    return L[SUB[n.title] or "SUB_BUY"]:format(#(n.lines or {}))
+    -- a sale stop counts what it sells, not what it keeps for later
+    local k = 0
+    for _, l in ipairs(n.lines or {}) do if l.src ~= "keep" or n.title == "STOP_KEEP" then k = k + 1 end end
+    return L[SUB[n.title] or "SUB_BUY"]:format(k)
 end
 -- The number at the right end of a waiting stop: the skill a craft covers, else its money.
 local function stopSide(n)
@@ -762,7 +766,7 @@ end
 
 local SRC = { bank = "SRC_bank", ah = "SRC_ah", vendor = "SRC_vendor", trainer = "SRC_trainer", prep = "SRC_prep",
               sellah = "SRC_sellah", sellv = "SRC_sellv", mail = "SRC_mail", alts = "SRC_alts", gather = "SRC_gather",
-              de = "SRC_de" }
+              de = "SRC_de", keep = "SRC_keep" }
 
 -- The pin of a stop: who sells or teaches the first line that is still open, when the data
 -- knows where that is.
@@ -954,6 +958,8 @@ function ns.StopAction(i, aside)
         a.hint = L.HINT_GATHER
     elseif n.title == "STOP_DE" then
         a.hint = L.HINT_DE
+    elseif n.title == "STOP_KEEP" then
+        a.hint = L.HINT_KEEP
     else
         a.hint = L.HINT_SELL
     end
@@ -1024,6 +1030,10 @@ local function detailRows(n, i, a)
         local name = l.rank and L.STOP_RANK:format(l.rank) or l.name
         local note = l.over and L.SRC_OVER:format(ns.view.prefs.maxSell) or L[SRC[l.src] or ""] or ""
         if l.src == "alts" then note = L.SRC_alts:format(l.who or "?") end
+        -- kept in the bags for a later run of the way
+        if l.src == "keep" and l.keepFor then note = L.SRC_KEEP_AT:format(l.keepFor) end
+        -- the surplus past the auction's limit: what it would bring there later
+        if l.later then note = L.SRC_OVER_LATER:format(S.MoneyText(l.later * l.n)) end
         if l.src == "trainer" and l.who then note = l.who end -- only this trainer teaches it
         -- who sells or teaches it, and where: a click on the line pins the map there
         local spot = l.npc and ns.PickNpc(l.npc)
@@ -1665,13 +1675,16 @@ local function buildRoute(route, height)
         b.sub:SetPoint("BOTTOMLEFT", 10, 5)
         b.sub:SetPoint("RIGHT", -10, 0)
         b.sub:SetWordWrap(false)
+        -- a tile shows the route of its place in the result, which may be another mode than m
+        b.mode = m
         b:SetScript("OnClick", function(self)
-            if ns.EARN[m] then ns.ChooseMode(m); return end
+            local mode = self.mode
+            if ns.EARN[mode] then ns.ChooseMode(mode); return end
             -- the best route within the budget stays automatic; a levelling tile turns levelling on
-            ns.ChooseMode((self.best and (ns.Prefs(ns.SavedPrefs()).budget or 0) > 0) and "auto" or m)
+            ns.ChooseMode((self.best and (ns.Prefs(ns.SavedPrefs()).budget or 0) > 0) and "auto" or mode)
         end)
-        b:SetScript("OnEnter", function(self) if ns.view.mode ~= m then S.SetBorder(self, S.Accent()) end end)
-        b:SetScript("OnLeave", function(self) if ns.view.mode ~= m then S.SetBorder(self, S.CARD_EDGE) end end)
+        b:SetScript("OnEnter", function(self) if ns.view.mode ~= self.mode then S.SetBorder(self, S.Accent()) end end)
+        b:SetScript("OnLeave", function(self) if ns.view.mode ~= self.mode then S.SetBorder(self, S.CARD_EDGE) end end)
         ui.varTiles[i] = b
         ui.modes[m] = b
     end
@@ -2085,7 +2098,8 @@ local function refreshRoute()
         b:SetSize(vw, TILE_H)
         local on = x.mode == v.mode
         local p = x.plan
-        b.best, b.on = x.best, on
+        b.best, b.on, b.mode = x.best, on, x.mode
+        b.kind:SetText(S.Upper(ns.EARN[x.mode] and L.KIND_PROFIT or L.KIND_LEVEL))
         S.Fill(b, on and CHOSEN or S.SURFACE)
         S.SetBorder(b, on and S.Accent() or S.CARD_EDGE)
         b.label:SetText(routeName(x.mode, levels))
