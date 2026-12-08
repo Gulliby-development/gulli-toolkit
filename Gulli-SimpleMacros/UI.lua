@@ -1293,6 +1293,9 @@ local function paintCard(info)
             r.text:SetPoint("RIGHT", r.switch, "LEFT", -2, 0)
             r.act = function() ns.SetOpt(info.key, o, not ns.Opt(info.key, o)); ns.Refresh() end
             r.tip, r.tip2 = L["OPT_" .. o], L["D_" .. o]
+            -- name the channels it waits for: a Mind Blast macro waits for Mind Flay
+            local chans = o == "chan" and ns.ChanNames(info.def)
+            if chans then r.tip2 = L.D_chan_of:format((chans:gsub("/", ", "))) end
         end
         -- a macro the player changed is theirs: its options change nothing
         r:SetAlpha(info.edited and 0.45 or 1)
@@ -1323,7 +1326,7 @@ local function paintCard(info)
         local o = sh.key
         r.key, r.opt = info.key, o
         r.icon:SetIcon(ns.OPT_ICON[o])
-        r.text:SetText(o == "mod" and L.KEY or (o == "self" and L.SH_self or L["OPT_" .. o]))
+        r.text:SetText(o == "mod" and L.KEY or (ns.T.en["SH_" .. o] and L["SH_" .. o]) or L["OPT_" .. o])
         local long = o == "mod" and L.OPT_mod or L["OPT_" .. o]
         r.tip, r.tip2 = long, L["D_" .. o]
         r.drop.tip, r.drop.tip2 = long, sh.own == nil and L.D_GEN or L.D_OWNV
@@ -1402,7 +1405,7 @@ local function buildGlobal(side)
         r.act = function() ns.SetPref(o, not (ns.db[o] ~= false)) end
         c.rows[#c.rows + 1] = r
     end
-    for _, o in ipairs({ "mouse", "focus", "self" }) do switchRow(o) end
+    for _, o in ipairs({ "mouse", "focus", "self", "next" }) do switchRow(o) end
 
     -- the macros that have a value of their own, and the way back to the general ones
     y = y + 4

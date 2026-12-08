@@ -10,7 +10,7 @@
 ## Notes-zhCN: 为你的职业准备好的宏，自动创建并保持更新：鼠标指向、焦点、不打断引导。 /gsm
 ## Notes-zhTW: 为你的职业准备好的宏，自动创建并保持更新：鼠标指向、焦点、不打断引导。 /gsm
 ## Author: Gulliby
-## Version: 1.9.0
+## Version: 1.10.0
 ## IconTexture: Interface\AddOns\Gulli-SimpleMacros\icon
 ## OptionalDeps: Gulli-Toolkit
 ## X-Gulli-Module: SimpleMacros

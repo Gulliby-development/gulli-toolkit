@@ -13,7 +13,8 @@ local function allIds(ns)
         for _, p in ipairs(d.picks or {}) do for _, id in ipairs(p) do ids[#ids + 1] = id end end
         if type(d.main) == "number" then ids[#ids + 1] = d.main end
         if type(d.main) == "table" then for _, id in ipairs(d.main) do ids[#ids + 1] = id end end
-        if d.chan then ids[#ids + 1] = d.chan end
+        if type(d.chan) == "number" then ids[#ids + 1] = d.chan end
+        if type(d.chan) == "table" then for _, id in ipairs(d.chan) do ids[#ids + 1] = id end end
     end
     for _, list in pairs(ns.ITEMS) do for _, it in ipairs(list) do ids[#ids + 1] = it[2] end end
     return ids
@@ -48,6 +49,8 @@ W.test("every template fits 255 bytes with long names and every option on", func
         W.forms = { 2457, 71, 2458 }
         for _, d in ipairs(ns.MACROS) do
             local body, why = ns.Build(d, on(ns), "shift", d.picks and 1)
+            -- the next target and the channel wait are the first to go (ns.BodyOf)
+            if why == "long" then body, why = ns.Build(d, opts({ next = false, chan = false }), "shift", d.picks and 1) end
             assert(body, d.key .. " gave no body: " .. tostring(why))
             assert(#body <= 255, d.key .. " is " .. #body .. " bytes")
             assert(not body:find("[{}$&%%]"), d.key .. " left a token: " .. body)
@@ -90,7 +93,7 @@ end)
 W.test("mouseover and focus can be turned off", function()
     Fake({ class = "PRIEST", known = { 589, 15487 }, names = { [589] = "Pain", [15487] = "Silence" } })
     local ns = Load()
-    W.eq(ns.Build(ns.Def("PRI_PAIN"), opts({ mouse = false }), "shift"), "#showtooltip Pain\n/cast [harm,nodead] Pain")
+    W.eq(ns.Build(ns.Def("PRI_PAIN"), opts({ mouse = false, next = false }), "shift"), "#showtooltip Pain\n/cast [harm,nodead] Pain")
     -- a focus macro: the focus, then the unit under the mouse, then the target; the key goes
     -- straight to the target
     W.eq(ns.Build(ns.Def("PRI_SILENCE"), on(ns), "ctrl"),
@@ -163,7 +166,7 @@ W.test("the card's shared settings: what a macro has, its own and the general va
         for i, sh in ipairs(list) do out[i] = sh.key; out[sh.key] = sh end
         return table.concat(out, ","), out
     end
-    W.eq(shared("PRI_PAIN"), "mouse", "a damage spell has the mouseover only")
+    W.eq(shared("PRI_PAIN"), "mouse,next", "a damage spell has the mouseover and the next target")
     W.eq(shared("PRI_SILENCE"), "mod,mouse,focus", "a focus macro: the key, the mouseover, the focus")
     local _, flash = shared("PRI_FLASH")
     assert(flash.mouse and flash.self, "a heal: the mouseover and Alt on yourself")
@@ -241,15 +244,52 @@ W.test("alt on yourself goes with its switch and with Alt as the modifier", func
     assert(not ns.Build(def, on(ns), "alt"):find("mod:alt,@player", 1, true))
 end)
 
-W.test("do not clip the channel adds nochanneling to every cast", function()
-    Fake({ class = "PRIEST", known = { 8092, 15407 }, names = { [8092] = "Mind Blast", [15407] = "Mind Flay" } })
+W.test("do not clip the channel: the whole macro waits for the channel", function()
+    Fake({ class = "PRIEST", known = { 8092, 15407, 589, 401955 },
+           names = { [8092] = "Mind Blast", [15407] = "Mind Flay", [589] = "Pain", [401955] = "Death" } })
     local ns = Load()
-    W.eq(ns.Build(ns.Def("PRI_BLASTFLAY"), on(ns), "shift"),
-        "#showtooltip\n/cast [nochanneling:Mind Flay] Mind Blast\n/cast [nochanneling:Mind Flay] Mind Flay")
-    W.eq(ns.Build(ns.Def("PRI_FLAY"), on(ns), "shift"),
-        "#showtooltip Mind Flay\n/cast [@mouseover,harm,nodead,nochanneling:Mind Flay][harm,nodead,nochanneling:Mind Flay] Mind Flay")
-    W.eq(ns.Build(ns.Def("PRI_BLASTFLAY"), opts({ chan = false }), "shift"),
+    W.eq(ns.Build(ns.Def("PRI_BLASTFLAY"), opts({ next = false }), "shift"),
+        "#showtooltip\n/stopmacro [channeling:Mind Flay]\n/cast Mind Blast\n/cast Mind Flay")
+    W.eq(ns.Build(ns.Def("PRI_FLAY"), opts({ next = false }), "shift"),
+        "#showtooltip Mind Flay\n/stopmacro [channeling:Mind Flay]\n/cast [@mouseover,harm,nodead][harm,nodead] Mind Flay")
+    W.eq(ns.Build(ns.Def("PRI_BLASTFLAY"), opts({ chan = false, next = false }), "shift"),
         "#showtooltip\n/cast Mind Blast\n/cast Mind Flay")
+    -- every damage macro of the priest waits for Mind Flay, also a /stopcasting in it
+    W.eq(ns.Build(ns.Def("PRI_DEATH"), opts({ mouse = false }), "shift"),
+        "#showtooltip Death\n/stopmacro [channeling:Mind Flay]\n/targetenemy [noexists][dead]\n/stopcasting\n/cast [harm,nodead] Death")
+    W.eq(ns.Build(ns.Def("PRI_MB"), on(ns), "shift"),
+        "#showtooltip\n/stopmacro [channeling:Mind Flay]\n/targetenemy [noexists][dead]\n/cast Mind Blast")
+    for _, key in ipairs({ "PRI_PAIN", "PRI_PLAGUE", "PRI_EMBRACE", "PRI_DEATH", "PRI_MANABURN", "PRI_CHASTISE",
+            "PRI_WAND", "PRI_BLAST", "PRI_MB", "PRI_OPENER" }) do
+        W.eq(ns.Opt(key, "chan"), true, key .. " waits by default")
+        assert(ns.Applies(ns.Def(key)).chan, key .. " has the option")
+    end
+    -- the Mind Flay channel is not known: nothing waits
+    W.known[15407] = nil
+    W.eq(ns.Build(ns.Def("PRI_MB"), opts({ next = false }), "shift"), "#showtooltip\n/cast Mind Blast")
+end)
+
+W.test("other classes: the damage macros may wait for their channels, off at first", function()
+    Fake({ class = "MAGE", known = { 116, 5143, 10 }, names = { [116] = "Frostbolt", [5143] = "Arcane Missiles", [10] = "Blizzard" } })
+    local ns = Load()
+    W.eq(ns.Opt("MAG_FROSTBOLT", "chan"), false, "off at first")
+    W.eq(ns.Opt("MAG_MISSILES", "chan"), true, "a channel's own macro waits for itself as before")
+    W.eq(ns.Build(ns.Def("MAG_FROSTBOLT"), opts({ mouse = false, next = false }), "shift"),
+        "#showtooltip Frostbolt\n/stopmacro [channeling:Arcane Missiles/Blizzard]\n/cast [harm,nodead] Frostbolt")
+    ns.SetOpt("MAG_FROSTBOLT", "chan", true)
+    W.eq(ns.Opt("MAG_FROSTBOLT", "chan"), true, "the player turns it on")
+end)
+
+W.test("next target: a dead target goes and the nearest enemy comes, on by default", function()
+    Fake({ class = "PRIEST", known = { 589, 2061 }, names = { [589] = "Pain", [2061] = "Flash" } })
+    local ns = Load()
+    W.eq(ns.General("next"), true, "on at first")
+    assert(ns.BodyOf(ns.Def("PRI_PAIN")):find("/targetenemy [noexists][dead]", 1, true))
+    assert(not ns.BodyOf(ns.Def("PRI_FLASH")):find("targetenemy", 1, true), "a heal keeps its target")
+    ns.SetPref("next", false)
+    assert(not ns.BodyOf(ns.Def("PRI_PAIN")):find("targetenemy", 1, true), "the general switch")
+    ns.SetOpt("PRI_PAIN", "next", true)
+    assert(ns.BodyOf(ns.Def("PRI_PAIN")):find("targetenemy", 1, true), "a macro's own value")
 end)
 
 W.test("whole-line options: attack, focus line, form", function()
@@ -433,8 +473,8 @@ W.test("pet follow, pet move to, and the shots send the pet in", function()
     W.eq(ns.Build(ns.Def("HUN_PETFOLLOW"), on(ns), "shift"), "#showtooltip\n/petfollow")
     W.eq(ns.Build(ns.Def("HUN_PETMOVE"), on(ns), "alt"), "#showtooltip\n/petmoveto [mod:alt,@cursor][]")
     W.eq(ns.Build(ns.Def("HUN_AIMED"), on(ns), "shift"),
-        "#showtooltip\n/petattack [harm,nodead]\n/cast Aimed Shot\n/cast !Auto Shot")
-    W.eq(ns.Build(ns.Def("HUN_AIMED"), opts({ pet = false }), "shift"), "#showtooltip\n/cast Aimed Shot\n/cast !Auto Shot")
+        "#showtooltip\n/targetenemy [noexists][dead]\n/petattack [harm,nodead]\n/cast Aimed Shot\n/cast !Auto Shot")
+    W.eq(ns.Build(ns.Def("HUN_AIMED"), opts({ pet = false, next = false }), "shift"), "#showtooltip\n/cast Aimed Shot\n/cast !Auto Shot")
     for _, key in ipairs({ "HUN_ARCANE", "HUN_AIMED", "HUN_MULTI", "HUN_AUTO", "HUN_HYBRID", "HUN_MELEE",
             "HUN_RAPID", "HUN_VOLLEY", "HUN_STINGSHOT" }) do
         assert(ns.Applies(ns.Def(key)).pet, key .. " has the pet switch")
@@ -503,7 +543,7 @@ W.test("an option change rewrites our macro", function()
     Fake({ class = "PRIEST", known = { 589 }, points = { 0, 0, 21 } })
     local ns = Load()
     ns.SetOpt("PRI_PAIN", "mouse", false)
-    W.eq(W.Macro("Spell 589").body, "#showtooltip Spell 589\n/cast [harm,nodead] Spell 589")
+    W.eq(W.Macro("Spell 589").body, "#showtooltip Spell 589\n/targetenemy [noexists][dead]\n/cast [harm,nodead] Spell 589")
     ns.SetPref("mod", "ctrl")
     ns.SetOn("PRI_PAIN", false)
     W.eq(W.Macro("Spell 589"), nil, "turned off deletes ours")
