@@ -496,7 +496,7 @@ function ns.Build(def, opt, mod, pick)
         end
     end
     if #lines == 0 then return nil, "empty" end
-    -- do not clip the channel: the whole macro waits, so a /stopcasting or a target change
+    -- do not clip the channel: the whole macro waits, so a target change
     -- in it waits too
     if chanName then table.insert(lines, 1, "/stopmacro [channeling:" .. chanName .. "]") end
     local text = table.concat(lines, "\n")
