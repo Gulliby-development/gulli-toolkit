@@ -562,39 +562,87 @@ test("bank: never quest items, junk, the hearthstone, protected or restocked ite
     GulliToolkit = nil; FakeApi.Restock(nil)
 end)
 
-test("bank: off by default, shows at the bank with the switch", function()
+-- A bank window on the screen, as a bank addon draws it.
+local function bankWindow(name)
+    local f = W.stub()
+    rawset(f, "IsVisible", function() return rawget(f, "_shown") == true end)
+    rawset(f, "_shown", true)
+    _G[name] = f
+    return f
+end
+
+test("bank: off by default, a column on the bank window with the switch", function()
     bankFake()
+    local win = bankWindow("BankFrame")
     local ns = Load()
     eq(ns.db.bank, false)
     W.Fire("BANKFRAME_OPENED")
-    assert(not ns.BankFrame():IsShown(), "off: no list")
+    assert(not ns.BankFrame():IsShown(), "off: no column")
     ns.db.bank = true
     W.Fire("BANKFRAME_OPENED")
-    assert(ns.BankFrame():IsShown(), "on: the list shows")
-    eq(ns.BankFrame().title:GetText(), ns.L.BANK_TITLE:format(7))
+    assert(ns.BankFrame():IsShown(), "on: the column shows")
+    eq(ns.BankWindow(), win)
+    eq(ns.BankFrame().all.n, 7)
+    win:GetScript("OnHide")()
+    assert(not ns.BankFrame():IsShown(), "hides with the bank window")
+    win:GetScript("OnShow")()
+    assert(ns.BankFrame():IsShown(), "comes back with it")
     W.Fire("BANKFRAME_CLOSED")
     assert(not ns.BankFrame():IsShown(), "closes with the bank")
+    BankFrame = nil
 end)
 
-test("bank: a click banks one, right-click never offers it again, Bank all steps", function()
+test("bank: a bank addon's window by name wins, the game's hidden one does not count", function()
     bankFake({ db = { bank = true } })
+    local game = bankWindow("BankFrame")
+    rawset(game, "IsVisible", function() return false end)
+    local eui = bankWindow("EUI_BankFrame")
     local ns = Load()
     W.Fire("BANKFRAME_OPENED")
-    local row = ns.BankFrame().rows[1]
-    eq(row.entry.id, 23)
-    row:GetScript("OnClick")(row, "LeftButton")
+    eq(ns.BankWindow(), eui)
+    assert(ns.BankFrame():IsShown())
+    EUI_BankFrame, BankFrame = nil, nil
+end)
+
+test("bank: one icon per item with the stacks added up", function()
+    bankFake()
+    local bags = bankBags()
+    bags[0].slots[12] = { id = 4, count = 20 }
+    Fake({ bags = bags, items = BANK_ITEMS, level = 30 })
+    BANK_CONTAINER, NUM_BAG_SLOTS, NUM_TOTAL_EQUIPPED_BAG_SLOTS, NUM_BANKBAGSLOTS = -1, 4, 5, 0
+    C_Item.IsBound = function() return false end
+    local ns = Load()
+    local groups = ns.BankGroups()
+    local seen = {}
+    for _, g in ipairs(groups) do
+        assert(not seen[g.id], "one icon per item"); seen[g.id] = true
+        if g.id == 4 then eq(g.count, 30); eq(#g.entries, 2) end
+    end
+    eq(#groups, 7)
+end)
+
+test("bank: a click banks every stack of the item, right-click never offers it, Bank all steps", function()
+    bankFake({ db = { bank = true } })
+    bankWindow("BankFrame")
+    local ns = Load()
+    W.Fire("BANKFRAME_OPENED")
+    local icon = ns.BankFrame().icons[1]
+    eq(icon.group.id, 23)
+    icon:GetScript("OnClick")(icon, "LeftButton")
     eq(W.sold[1], 23, "moved into the bank")
     ns.RefreshBank()
-    row = ns.BankFrame().rows[1]
-    row:GetScript("OnClick")(row, "RightButton")
+    icon = ns.BankFrame().icons[1]
+    icon:GetScript("OnClick")(icon, "RightButton")
     assert(ns.db.bankNever[26], "kept out")
     eq(ns.BankPlan()[1].id, 4)
-    ns.BankAll()
+    local all = ns.BankFrame().all
+    all:GetScript("OnClick")(all)
     for _ = 1, 10 do W.RunTimers() end
     eq(#ns.BankPlan(), 0, "everything banked")
     eq(#W.sold, 6)
     SlashCmdList.GULLIBAGSPACE("reset")
     eq(next(ns.db.bankNever), nil, "reset brings it back")
+    BankFrame = nil
 end)
 
 test("bank: nothing moves away from the bank or in a fight", function()
