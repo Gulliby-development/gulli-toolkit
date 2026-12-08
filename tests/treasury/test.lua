@@ -369,6 +369,58 @@ test("the wish list: what it costs, by currency, and Buy at a vendor who sells a
     eq(#ns.MerchantOffers(), 0, "nothing to buy")
 end)
 
+test("recipes at a vendor: a notice for what this character or an alt can learn now", function()
+    Fake({})
+    local ns = Load()
+    -- three vendor patterns of one profession, the lowest skill first
+    local line = TAILORING
+    local picks = {}
+    for i = #ns.lineRows[line], 1, -1 do
+        local x = ns.lineRows[line][i]
+        if x.kind == "vendor" and ns.PatternOf(x) and not ns.Gone(x) and x.learn <= 250 then picks[#picks + 1] = x end
+        if #picks == 4 then break end
+    end
+    assert(#picks == 4, "four vendor patterns")
+    local mineR, knownR, altR, noneR = picks[1], picks[2], picks[3], picks[4]
+    eq(ns.RecipeOfPattern(ns.PatternOf(mineR)).spell, mineR.spell, "a pattern names its recipe")
+    eq(ns.RecipeOfPattern(12345), nil, "an item that teaches nothing")
+    -- the alt has Tailoring and the game told its recipes once (it knows knownR), not altR
+    local db = { chars = { ["Player-1-0000000B"] = { name = "Bullet Storm", class = 8,
+                 skills = { [line] = 300 }, known = { [knownR.spell] = true, [mineR.spell] = true, [noneR.spell] = true } },
+                 -- another alt with the profession whose recipes the game never told: says nothing
+                 ["Player-1-0000000C"] = { name = "Quiet", class = 1, skills = { [line] = 300 }, known = {} } } }
+    Fake({ profs = { [line] = 300 }, spells = { [knownR.spell] = true, [noneR.spell] = true, [altR.spell] = true }, money = 100000, db = db })
+    ns = Load()
+    W.merchant = { { ns.PatternOf(mineR), 500, left = 1 }, { ns.PatternOf(knownR), 500 }, { ns.PatternOf(altR), 500 },
+                   { ns.PatternOf(noneR), 500 }, { 12345, 10 } }
+    W.Fire("MERCHANT_SHOW")
+    local list = ns.VendorRecipes()
+    eq(#list, 2, "mine and the alt's; the ones everyone knows stay out")
+    eq(list[1].recipe.spell, mineR.spell, "this character's first")
+    assert(list[1].mine and list[1].limited, "mine, limited supply")
+    eq(list[2].who, "Bullet Storm", "the alt who can learn it")
+    assert(ns.offerToast, "a notice")
+    -- Buy all buys only this character's own
+    eq(ns.BuyAllHere(), 1, "one bought")
+    eq(W.bought[1][1], ns.PatternOf(mineR), "this character's pattern")
+    -- the pattern in the bags: no more an offer; a second visit tells nothing new
+    W.items[ns.PatternOf(mineR)] = 1
+    eq(#ns.VendorRecipes(), 1, "bought: only the alt's left")
+    W.Fire("MERCHANT_CLOSED")
+    ns.offerToast = nil
+    W.Fire("MERCHANT_SHOW")
+    eq(ns.offerToast, nil, "told once a session")
+    W.Fire("MERCHANT_CLOSED")
+    -- the switch stops it
+    ns.toldRecipes = {}
+    ns.SetPref("vendorRecipes", false)
+    W.Fire("MERCHANT_SHOW")
+    eq(#ns.VendorRecipes(), 0, "switched off: nothing")
+    eq(ns.offerToast, nil, "no notice")
+    W.Fire("MERCHANT_CLOSED")
+    eq(#ns.VendorRecipes(), 0, "away from a vendor: nothing")
+end)
+
 test("a wish leaves the list on purchase and on learning, with the window closed", function()
     Fake({})
     local ns = Load()
@@ -760,7 +812,7 @@ test("the list: blocks of three cells a line, frames only for what is in sight, 
     items[1 + 3].pick()
     local _, P2 = ns.Parts()
     eq(P2.line, ns.Data.lines[3], "a pick changes the profession")
-    eq(#drops[2].items(), #ns.FILTERS + 2, "the states, then the switch for what the game does not have yet")
+    eq(#drops[2].items(), #ns.FILTERS + 4, "the states, then the switches for what the game does not have yet")
     eq(drops[3], nil, "the slot is no drop-down list any more")
     ns.OpenMenu(drops[2], drops[2].items())
     ns.CloseMenu()
@@ -1601,7 +1653,7 @@ test("world drops, the page: chips of slots, lists of types and qualities, a row
     ns.ClickRow(P, row, "LeftButton")
     -- the other pages keep their own lists
     ns.ShowPage("prof")
-    eq(#drops[2].items(), #ns.FILTERS + 2, "the state filter is back")
+    eq(#drops[2].items(), #ns.FILTERS + 4, "the state filter is back")
     ns.ShowPage("world")
     eq(#drops[2].items(), 3, "and the quality here")
 end)
