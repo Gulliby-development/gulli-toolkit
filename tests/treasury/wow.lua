@@ -236,7 +236,7 @@ function Fake(spec)
     C_MerchantFrame = { GetItemInfo = function(i)
         local m = W.merchant[i]
         if not m then return nil end
-        return { price = m[2], stackCount = 1, numAvailable = -1, isPurchasable = m.purchasable ~= false,
+        return { price = m[2], stackCount = 1, numAvailable = m.left or -1, isPurchasable = m.purchasable ~= false,
                  hasExtendedCost = m[3] == true }
     end }
     GetMerchantItemInfo = nil

@@ -7,7 +7,7 @@
 local ADDON, ns = ...
 local L = ns.L
 
-ns.DEFAULTS = { filter = "all", showGone = false }
+ns.DEFAULTS = { filter = "all", showGone = false, vendorRecipes = true }
 ns.FILTERS = { "all", "miss", "can" }
 ns.ICON = "Interface\\AddOns\\Gulli-Treasury\\icon"
 local TI = "Interface\\Icons\\"
@@ -463,6 +463,36 @@ ns.lineRows = lazy(function(line)
     table.sort(rows, bySkill)
     return rows
 end)
+-- pattern item -> the recipe spell it teaches: one pass over the raw rows, made at the first
+-- vendor that is asked about, never at load
+local patternOf
+function ns.RecipeOfPattern(item)
+    if not patternOf then
+        if not rawOf then where() end
+        patternOf = {}
+        for spell, raw in pairs(rawOf) do
+            local kind = ns.KINDS[raw[8]]
+            if kind ~= "trainer" and kind ~= "starter" and type(raw[9]) == "number" and raw[9] > 0 then
+                patternOf[raw[9]] = spell
+            end
+        end
+    end
+    local spell = item and patternOf[item]
+    return spell and ns.bySpell[spell] or nil
+end
+-- Has a character's known list been read for a profession: the game tells a character's recipes
+-- only after its profession window was open, so an empty list says nothing.
+local function readLine(c, line)
+    for spell in pairs(c.known or {}) do
+        if lineOf[spell] == line then return true end
+    end
+    return false
+end
+ns.ReadLine = function(c, line)
+    if not rawOf then where() end
+    return readLine(c, line)
+end
+
 -- The factions: their rows of the data, what each gives, and every entry of an item.
 local function factions()
     local D = ns.Data
@@ -1788,10 +1818,11 @@ local function merchantItem(i)
     if C_MerchantFrame and C_MerchantFrame.GetItemInfo then
         local ok, t = pcall(C_MerchantFrame.GetItemInfo, i)
         if not (ok and type(t) == "table") then return id end
-        return id, t.price or 0, t.isPurchasable ~= false, t.hasExtendedCost == true
+        return id, t.price or 0, t.isPurchasable ~= false, t.hasExtendedCost == true,
+               type(t.numAvailable) == "number" and t.numAvailable >= 0
     elseif GetMerchantItemInfo then
-        local _, _, price, _, _, _, _, extended = GetMerchantItemInfo(i)
-        return id, price or 0, true, extended == true
+        local _, _, price, _, avail, _, _, extended = GetMerchantItemInfo(i)
+        return id, price or 0, true, extended == true, type(avail) == "number" and avail >= 0
     end
     return id
 end
@@ -1822,6 +1853,57 @@ function ns.MerchantOffers()
     end
     return out
 end
+-- Who of the account can learn a recipe now and does not know it yet: "me", or the name and
+-- class of another character (one whose recipes of that profession the game told once), or nil.
+function ns.LearnerOf(r)
+    if ns.Hides(r) then return nil end
+    local state = ns.RecipeState(r)
+    if state == "can" then return "me" end
+    local mine = ns.CharKey()
+    for key, c in pairs(ns.db and ns.db.chars or {}) do
+        if key ~= mine and not key:match("%-$") and type(c.skills) == "table"
+           and (c.skills[r.line] or 0) >= r.learn and not (c.known and c.known[r.spell])
+           and ns.ReadLine(c, r.line) then
+            return c.name or key, c.class
+        end
+    end
+end
+
+-- The recipes the open vendor sells that this character or another one can learn now and does
+-- not know (a wish is the wish list's offer, not one of these): { index, item, recipe, who,
+-- class, mine, wish, price, extended, limited }, this character's first.
+function ns.VendorRecipes()
+    if not (ns.merchant and ns.db and ns.db.vendorRecipes) then return {} end
+    local out = {}
+    for i = 1, merchantCount() do
+        local id, price, can, extended, limited = merchantItem(i)
+        local r = can and id and ns.RecipeOfPattern(id)
+        if r and not (ns.cdb and ns.cdb.want[ns.WishKey(r)]) and itemCount(id) == 0 then
+            local who, class = ns.LearnerOf(r)
+            if who then
+                local name = ns.RecipeName(r)
+                out[#out + 1] = { index = i, item = id, recipe = r, who = who, class = class, mine = who == "me",
+                                  wish = { recipe = r, name = name }, price = price or 0, extended = extended,
+                                  limited = limited }
+            end
+        end
+    end
+    table.sort(out, function(a, b)
+        if a.mine ~= b.mine then return a.mine end
+        return a.index < b.index
+    end)
+    return out
+end
+-- Buys every recipe of the open vendor this character can learn, and every wish he sells.
+-- Only from a click. Returns how many.
+function ns.BuyAllHere()
+    local n, spent = ns.BuyAllWishes(), {}
+    for _, o in ipairs(ns.VendorRecipes()) do
+        if o.mine and ns.BuyOffer(o, spent) then n = n + 1 end
+    end
+    return n
+end
+
 -- The offer of a wish at the open vendor, or nil.
 function ns.OfferOf(key)
     for _, o in ipairs(ns.MerchantOffers()) do
@@ -1870,23 +1952,39 @@ local function closeOffer()
     if ns.offerToast and ns.offerToast:IsShown() then ns.offerToast:Dismiss() end
     ns.offerToast = nil
 end
--- At a vendor who sells wishes: one notice with Buy all and the way to the wish list.
+-- At a vendor who sells wishes or recipes for the account: one notice with Buy all. A recipe is
+-- told once a session, so a second visit to the same vendor stays quiet.
+ns.toldRecipes = {}
 function ns.OnMerchant()
     ns.merchant = true
     local offers = ns.MerchantOffers()
+    local recipes, fresh = ns.VendorRecipes(), false
+    for _, o in ipairs(recipes) do
+        if not ns.toldRecipes[o.item] then fresh = true end
+        ns.toldRecipes[o.item] = true
+    end
     if ns.Shown and ns.Shown() and ns.Refresh then ns.Refresh() end
     local S = ns.Skin
-    if not (offers[1] and S and S.Toast) then return end
-    local names = {}
-    for i, o in ipairs(offers) do
-        if i > 3 then names[#names + 1] = "..." break end
-        names[#names + 1] = o.wish.name
+    if not ((offers[1] or fresh) and S and S.Toast) then return end
+    local names, mine = {}, #offers
+    local function add(text)
+        if #names == 3 then names[4] = "..." elseif #names < 3 then names[#names + 1] = text end
     end
+    for _, o in ipairs(offers) do add(o.wish.name) end
+    for _, o in ipairs(recipes) do
+        local text = o.mine and o.wish.name or L.RECIPE_FOR:format(o.wish.name, o.who)
+        if o.limited then text = text .. " (" .. L.LIMITED .. ")" end
+        add(text)
+        if o.mine then mine = mine + 1 end
+    end
+    local title = offers[1] and L.TOAST_VENDOR:format(#offers) or L.TOAST_RECIPES:format(#recipes)
+    local buttons = {}
+    if mine > 0 then
+        buttons[1] = { text = L.BUY_ALL_SHORT, primary = true, onClick = function() ns.BuyAllHere() end }
+    end
+    closeOffer()
     ns.offerToast = S.Toast({
-        key = "vendor", icon = ns.ICON, title = L.TOAST_VENDOR:format(#offers), text = table.concat(names, ", "),
-        buttons = {
-            { text = L.BUY_ALL_SHORT, primary = true, onClick = function() ns.BuyAllWishes() end },
-        },
+        key = "vendor", icon = ns.ICON, title = title, text = table.concat(names, ", "), buttons = buttons,
     })
 end
 function ns.OnMerchantClosed()
@@ -2011,7 +2109,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
         later()
     elseif event == "MERCHANT_SHOW" then
         ns.merchant = true
-        if next(ns.cdb.want) then ns.OnMerchant() end
+        if next(ns.cdb.want) or ns.db.vendorRecipes then ns.OnMerchant() end
     elseif event == "GET_ITEM_INFO_RECEIVED" then
         if ns.OnItemInfo(a1, a2) then later(event) end
     else

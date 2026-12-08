@@ -36,6 +36,7 @@ ns.PAGES = { prof = PROF, rep = REP, real = REAL, reals = REAL, world = WORLD, w
 local PAGE_ICON = { TI .. "INV_Scroll_03", TI .. "INV_BannerPVP_02", ns.REAL_ICON, TI .. "INV_Misc_Bag_10", WISH_ICON }
 local RELIC_ICON = TI .. "INV_Relics_IdolofFerocity"
 local GONE_ICON = TI .. "INV_Misc_Spyglass_02"   -- what the game does not have yet
+local VENDOR_ICON = TI .. "INV_Scroll_03"         -- recipes at a vendor
 local FILTER_ICON = { all = S.TAB.list, miss = TI .. "INV_Misc_QuestionMark", can = TI .. "INV_Misc_Coin_02" }
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local AH_ICON = "Interface\\Minimap\\Tracking\\Auctioneer"   -- the game's own picture of the auction house
@@ -1907,6 +1908,10 @@ local function filterItems()
     items[#items + 1] = { head = L.GONE_HEAD }
     items[#items + 1] = { text = L.SHOW_GONE, icon = GONE_ICON, tip = L.SHOW_GONE_TIP, switch = ns.db.showGone == true,
                           pick = function() ns.SetPref("showGone", not ns.db.showGone) end }
+    items[#items + 1] = { head = L.VENDOR_HEAD }
+    items[#items + 1] = { text = L.VENDOR_RECIPES, icon = VENDOR_ICON, tip = L.VENDOR_RECIPES_TIP,
+                          switch = ns.db.vendorRecipes == true,
+                          pick = function() ns.SetPref("vendorRecipes", not ns.db.vendorRecipes) end }
     return items
 end
 
