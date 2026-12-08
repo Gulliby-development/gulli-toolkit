@@ -31,6 +31,7 @@ ns.STOP_ICONS = {
 local PATTERN_ICON = "Interface\\Icons\\INV_Scroll_03"
 local DE_ICON = "Interface\\Icons\\INV_Enchant_Disenchant"
 local RANK_ICON = "Interface\\Icons\\INV_Misc_Book_09"
+local QUEST_ICON = "Interface\\GossipFrame\\AvailableQuestIcon"
 local REFRESH_ICON = "Interface\\Buttons\\UI-RefreshButton"
 local GOLD = S.WARN -- warnings (stale prices, no Auctionator); gold is for names only
 local GOOD, BAD = S.GOOD, S.BAD
@@ -566,13 +567,24 @@ local function stopIcon(n)
     end
     if n.kind == "craft" and ns.view.state.icon then return ns.view.state.icon end
     if n.title == "STOP_DE" then return DE_ICON end
+    if n.title == "STOP_RANK_BOOK" then return ns.ItemIcon(n.rank.item) or RANK_ICON end
+    if n.title == "STOP_RANK_QUEST" then return QUEST_ICON end
     return ns.STOP_ICONS[n.kind]
+end
+
+-- The kind a stop shows: a rank book is bought at a vendor, a rank quest is a quest.
+local function stopKind(n)
+    if n.title == "STOP_RANK_BOOK" then return L.KIND_vendor end
+    if n.title == "STOP_RANK_QUEST" then return L.KIND_quest end
+    return L["KIND_" .. n.kind] or n.kind
 end
 
 local function stopTitle(n)
     if n.title == "STOP_CRAFT" then return L.STOP_CRAFT:format(n.from, n.to) end
     if n.title == "STOP_EARN" then return L.STOP_EARN end
-    if n.title == "STOP_RANK" then return L.STOP_RANK:format(n.rank.cap) end
+    if n.title == "STOP_RANK" or n.title == "STOP_RANK_BOOK" or n.title == "STOP_RANK_QUEST" then
+        return L[n.title]:format(n.rank.cap)
+    end
     return L[n.title]
 end
 
@@ -586,10 +598,14 @@ end
 
 -- What a stop is for, as "label: number", so no language needs plural forms.
 local SUB = { STOP_BANK = "SUB_TAKE", STOP_MAIL = "SUB_TAKE", STOP_AH_BUY = "SUB_BUY", STOP_VENDOR_BUY = "SUB_BUY",
-              STOP_PREP = "SUB_MAKE", STOP_TRAINER = "SUB_LEARN", STOP_RANK = "SUB_LEARN", STOP_AH_SELL = "SUB_LIST",
+              STOP_PREP = "SUB_MAKE", STOP_TRAINER = "SUB_LEARN", STOP_RANK = "SUB_LEARN", STOP_RANK_BOOK = "SUB_BUY",
+              STOP_RANK_QUEST = "SUB_LEARN", STOP_AH_SELL = "SUB_LIST",
               STOP_VENDOR_SELL = "SUB_SELL", STOP_GATHER = "SUB_GATHER", STOP_DE = "SUB_DE", STOP_KEEP = "SUB_KEEP" }
 local function stopSub(n)
     if n.segs then return runName(n) .. " x" .. n.crafts end
+    -- a rank book or quest: its name
+    if n.title == "STOP_RANK_BOOK" and n.lines[1] then return n.lines[1].name end
+    if n.title == "STOP_RANK_QUEST" and n.lines[1] then return ns.QuestName(n.lines[1]) end
     -- a sale stop counts what it sells, not what it keeps for later
     local k = 0
     for _, l in ipairs(n.lines or {}) do if l.src ~= "keep" or n.title == "STOP_KEEP" then k = k + 1 end end
@@ -604,7 +620,8 @@ local function stopSide(n)
 end
 
 local function lineIcon(l)
-    if l.rank then return RANK_ICON, 1 end
+    if l.quest then return QUEST_ICON, 1 end
+    if l.rank and not l.id then return RANK_ICON, 1 end
     if l.id then return ns.ItemIcon(l.id), (ns.view.state.items[l.id] or {}).quality end
     local r = l.recipe and ns.view.state.recipes[l.recipe]
     if l.src == "prep" and r and r.out then return ns.ItemIcon(r.out), 1 end
@@ -704,7 +721,7 @@ local function fillNode(b, n, p, here)
     b.icon:SetGlow(kc)
     local done = p and p.done or false
     b.icon:SetAlpha(done and 0.6 or 1)
-    b.head:SetText(n.index .. S.DOT .. (L["KIND_" .. n.kind] or n.kind))
+    b.head:SetText(n.index .. S.DOT .. stopKind(n))
     b.sub:SetText(stopSub(n))
     b.tick:SetShown(done)
     b.here:SetShown(here and not done)
@@ -953,7 +970,8 @@ function ns.StopAction(i, aside)
     elseif n.kind == "trainer" then
         local spot = stopPin(n, p)
         if spot then a.tools[#a.tools + 1] = { L.SHOW_ON_MAP, function() ns.ShowOnMap(spot) end, pin = spot } end
-        a.hint = L.HINT_TRAINER
+        a.hint = n.title == "STOP_RANK_BOOK" and L.HINT_RANK_BOOK or n.title == "STOP_RANK_QUEST" and L.HINT_RANK_QUEST
+            or L.HINT_TRAINER
     elseif n.kind == "gather" then
         a.hint = L.HINT_GATHER
     elseif n.title == "STOP_DE" then
@@ -1027,7 +1045,8 @@ local function detailRows(n, i, a)
     local taken = n.kind == "bank" or n.kind == "mail"
     for k, l in ipairs(n.lines or {}) do
         local icon, q = lineIcon(l)
-        local name = l.rank and L.STOP_RANK:format(l.rank) or l.name
+        local name = (l.rank and not l.id) and L.STOP_RANK:format(l.rank) or l.name
+        if l.quest then name = ns.QuestName(l) end
         local note = l.over and L.SRC_OVER:format(ns.view.prefs.maxSell) or L[SRC[l.src] or ""] or ""
         if l.src == "alts" then note = L.SRC_alts:format(l.who or "?") end
         -- kept in the bags for a later run of the way
@@ -1052,6 +1071,9 @@ local function detailRows(n, i, a)
         e.done = (p and p.lines[k] and p.lines[k].done) or (q1 and q1.done) or false
         -- bought for a later run of the way
         if l.ahead and not spot and not l.guess then note = L.SRC_AHEAD:format(l.ahead) end
+        -- an item a rank quest asks for, bought with the route
+        if l.forRank and not l.guess then note = L.SRC_FOR_RANK:format(l.forRank) end
+        if l.src == "quest" and l.id then note = L.SRC_QUEST_ITEM end
         if n.kind == "craft" and l.recipe then
             craftMark(e, p and p.lines[k], n, p, l.recipe)
         elseif e.done then
@@ -1264,7 +1286,7 @@ local function makePanel(card, width)
         local a = ns.StopAction(i, aside)
         self.action = a
         self.icon:SetIcon(stopIcon(n))
-        self.title:SetText(L["KIND_" .. n.kind] or n.kind)
+        self.title:SetText(stopKind(n))
         self.sub:SetText(n.segs and (stopTitle(n) .. S.DOT .. L.CRAFTS_N:format(n.crafts)) or stopTitle(n))
         self.pill:Set(a.pill and a.pill[1], a.pill and a.pill[2])
         self.list:SetData(detailRows(n, i, a))
