@@ -268,7 +268,8 @@ function ns.Stock(state, P)
     for id, it in pairs(state.items) do
         local b = P.useBags and (it.bags or 0) or 0
         local k = P.useBank and (it.bank or 0) or 0
-        local m = P.useMail and (it.mail or 0) or 0
+        -- what our buttons bought for the plan waits in the mailbox whatever the mail setting says
+        local m = P.useMail and (it.mail or 0) or math.min(it.mail or 0, it.way or 0)
         local a = P.useAlts and (it.alts or 0) or 0
         -- an item the player gathers never runs out; it costs what it would sell for
         local g = it.gather and math.huge or 0
@@ -1439,6 +1440,32 @@ function ns.BuyAhead(route, legs, at)
     return added and seal(route) or route
 end
 
+-- The way as stages for the mailbox: one per run, with the units it takes from letters (what it
+-- buys at the auction, which comes by mail, and what the plan counts in the mailbox; patterns
+-- too). { { k, from, to, rid, name, out, needs = { [item] = units } } }; an unknown run has none.
+function ns.Stages(legs, state)
+    local out = {}
+    for k, l in ipairs(legs or {}) do
+        if l.plan and not l.unknown then
+            local st = l.state or state
+            local needs = {}
+            for _, n in ipairs(ns.Route(st, l.plan)) do
+                if (n.kind == "ah" and n.title == "STOP_AH_BUY") or n.kind == "mail" then
+                    for _, x in ipairs(n.lines or {}) do
+                        local id = x.id or x.pattern
+                        -- what another character holds is not in this mailbox
+                        if type(id) == "number" and not x.who and (x.n or 0) > 0 then needs[id] = (needs[id] or 0) + x.n end
+                    end
+                end
+            end
+            local rid = one(l.plan)
+            local r = rid and st.recipes and st.recipes[rid]
+            out[#out + 1] = { k = k, from = l.from, to = l.to, rid = rid, name = r and r.name or nil, out = r and r.out or nil, needs = needs }
+        end
+    end
+    return out
+end
+
 -- ---------- the run outside the window ----------
 
 -- The cost of n units bought from auction lots { { unit price, count } }, cheapest first.
@@ -1992,6 +2019,7 @@ local function apply(out)
     v.stale, v.compare = nil, nil
     if ns.nameLate then ns.nameLate = nil; ns.FixNames(v) end
     if v.pin then ns.PinNote(v) end
+    if ns.SaveStages then ns.SaveStages(v) end
     return v
 end
 -- Shows a result that was built aside (the new calculation of a comparison).
@@ -2074,6 +2102,7 @@ function ns.LegsJob(mode)
             ns.view.legs, ns.view.leg = legs, state.sim and 0 or 1
             -- the buy stops may now take the later runs in
             ns.view.route = ns.LegRoute(ns.view)
+            if ns.SaveStages then ns.SaveStages(ns.view) end
         end
     end)
 end
@@ -2097,6 +2126,7 @@ function ns.PickMode(want)
     v.legs, v.leg = v.legsBy[mode], v.state.sim and 0 or 1
     v.route = ns.LegRoute(v)
     v.changed, v.delta = {}, nil
+    if ns.SaveStages then ns.SaveStages(v) end
     return true, v.legs == nil
 end
 

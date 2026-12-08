@@ -898,6 +898,14 @@ function ns.StopAction(i, aside)
         a.pill = done and { L.STOP_DONE, GOOD } or (open and { L["OPEN_" .. n.kind], GOOD } or { L["AWAY_" .. n.kind] })
         a.second = done and onward or nil
         a.hint = done and L.HINT_TAKEN or L.HINT_TAKE
+        -- with Gulli Mail the stage's things come out of the letters by one button
+        if n.kind == "mail" and not done and ns.MailTaker() then
+            local prof, k = v.state.name, math.max(1, v.leg or 1)
+            a.primary = open and { L.STOP_MAIL, function()
+                ns.TakeFromMail(prof, k)
+                ns.Refresh()
+            end } or { L.STOP_MAIL }
+        end
     elseif n.kind == "craft" then
         -- a craft waits for the stops before it that bring its items
         local waits = 0

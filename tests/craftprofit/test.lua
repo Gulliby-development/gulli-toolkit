@@ -5043,4 +5043,224 @@ test("GulliCraftProfit gives the professions and learned recipes as copies (audi
     eq(ns.char.profs.Alchemy.recipes[11].r[7], 2, "a copy")
 end)
 
+-- ---------- the route's things in the mailbox, stage by stage ----------
+
+local function stageGame()
+    local n = twoStages()
+    n.db.prefs.target = 225
+    n.Toggle(); n.Calculate()
+    return n
+end
+local function aged(n) for _, list in pairs(n.char.onWay or {}) do for _, e in ipairs(list) do e.at = -100 end end end
+local function inboxOf(shown, total, items)
+    GetInboxNumItems = function() return shown, total end
+    GetInboxHeaderInfo = function() return nil, nil, nil, nil, nil, 0 end
+    GetInboxItem = function(i, a) local e = items[i]; if e and a == 1 then return "x", e[1], nil, e[2] end end
+end
+local function noInbox() GetInboxNumItems, GetInboxHeaderInfo, GetInboxItem = nil, nil, nil end
+
+test("mail stages: every calculation saves the way's stages; only a pinned or bought route is offered", function()
+    local n = stageGame()
+    local rec = n.char.stages.Tailoring
+    eq(#rec.list, #n.view.legs); eq(rec.list[1].from, 150); eq(rec.list[#rec.list].to, 225)
+    eq(rec.list[1].needs[1], 24, "the first stage's cloth comes by mail")
+    assert(rec.list[2].needs[8] and rec.list[2].needs[8] > 0, "the later stage's bolts too")
+    eq(n.MailPlan(), nil, "a route only looked at offers nothing at the mailbox")
+    eq(GulliCraftProfit.MailPlan(), nil)
+    -- our Buy button bought for it
+    n.NoteOnWay(1, 24)
+    eq(rec.bought, true)
+    local plan = GulliCraftProfit.MailPlan()
+    eq(#plan.routes, 1); eq(plan.routes[1].prof, "Tailoring"); eq(#plan.routes[1].stages, 2)
+    eq(plan.routes[1].stages[1].needs[1].id, 1); eq(plan.routes[1].stages[1].needs[1].n, 24)
+    assert(plan.routes[1].stages[1] ~= rec.list[1], "copies")
+    -- a pinned route is offered without a purchase
+    n.char.onWay, rec.bought = nil, nil
+    eq(n.MailPlan(), nil)
+    n.PinNow()
+    assert(n.MailPlan(), "pinned")
+    -- paused: nothing
+    n.paused = true
+    eq(n.MailPlan(), nil)
+    n.paused = false
+end)
+
+test("mail stages: what comes out of the mailbox is noted on its stage, also when two stages share an item", function()
+    local n = stageGame()
+    n.NoteOnWay(1, 24)
+    local rec = n.char.stages.Tailoring
+    local share = rec.list[2].needs[1]
+    assert(share and share > 0, "both stages take silk cloth")
+    W.Fire("MAIL_SHOW")
+    -- Gulli Mail takes for the second stage first
+    GulliCraftProfit.MailTaking("Tailoring", { 2 })
+    W.items[1].bags = 10
+    W.Fire("BAG_UPDATE_DELAYED")
+    eq(rec.list[2].got[1], 10); eq(rec.list[1].got[1], nil, "the first stage still waits for all of its cloth")
+    local plan = n.MailPlan()
+    eq(plan.routes[1].stages[1].needs[1].n, 24)
+    eq(plan.routes[1].stages[2].needs[1].n, share - 10)
+    -- then for the first: a whole stack holds more, the rest goes on to the next stage
+    GulliCraftProfit.MailTaking("Tailoring", { 1 })
+    W.items[1].bags = 10 + 30
+    W.Fire("BAG_UPDATE_DELAYED")
+    eq(rec.list[1].got[1], 24); eq(rec.list[2].got[1], 16)
+    eq(n.MailPlan().routes[1].stages[1].done, true)
+    -- bags that only lose things note nothing
+    W.items[1].bags = 5
+    W.Fire("BAG_UPDATE_DELAYED")
+    eq(rec.list[1].got[1], 24)
+    -- away from the mailbox a gain is no letter
+    W.Fire("MAIL_CLOSED")
+    if n.PLACE_CLOSED then n.PLACE_CLOSED.mail() end
+    W.items[1].bags = 500
+    W.Fire("BAG_UPDATE_DELAYED")
+    eq(rec.list[2].got[1], 16)
+    -- odd calls from another addon change nothing
+    GulliCraftProfit.MailTaking(5, "x"); GulliCraftProfit.MailTaking("Tailoring"); GulliCraftProfit.MailTaking()
+end)
+
+test("mail stages: looking around keeps the notes; a reload keeps them; a stage the skill passed leaves", function()
+    local n = stageGame()
+    n.PinNow()
+    n.NoteOnWay(1, 24)
+    local rec = n.char.stages.Tailoring
+    rec.list[1].got[1] = 7
+    -- another run on the bar, the tiles, the window closed and opened, the auction house again
+    n.SelectLeg(2); n.SelectLeg(1)
+    n.PickMode(n.view.mode)
+    n.Toggle(); n.Toggle()
+    W.Fire("AUCTION_HOUSE_SHOW"); W.Fire("AUCTION_HOUSE_CLOSED")
+    eq(n.char.stages.Tailoring, rec, "the same record")
+    eq(rec.list[1].got[1], 7)
+    eq(n.OnWay(1, 0), 24, "what was bought is still known")
+    -- a reload: the view is gone, the saved stages and purchases are not
+    for k in pairs(n.view) do n.view[k] = nil end
+    n.view.route, n.view.changed = {}, {}
+    n.stagesOf = nil
+    local plan = n.MailPlan()
+    eq(#plan.routes[1].stages, 2); eq(plan.routes[1].stages[1].needs[1].n, 17)
+    eq(plan.routes[1].pinned, true)
+    -- a new calculation counts from the bags as they are and starts the notes anew
+    n.Recalc(false)
+    local fresh = n.char.stages.Tailoring
+    assert(fresh ~= rec, "a new record")
+    eq(next(fresh.list[1].got), nil)
+    eq(fresh.bought, true, "still bought: the mailbox holds it")
+    eq(n.OnWay(1, 0), 24)
+    -- the skill passed the first stage
+    n.char.profs.Tailoring.skill = fresh.list[1].to
+    plan = n.MailPlan()
+    eq(#plan.routes[1].stages, 1); eq(plan.routes[1].stages[1].k, 2)
+    -- the way walked: the record goes
+    n.char.profs.Tailoring.skill = fresh.to
+    eq(n.MailPlan(), nil)
+    eq(n.char.stages.Tailoring, nil)
+end)
+
+test("mail stages: a simulation and a profit route save nothing; a broken record is dropped", function()
+    local n = stageGame()
+    local rec = n.char.stages.Tailoring
+    n.sim = {}
+    n.stagesOf = nil
+    n.SaveStages(n.view)
+    n.NoteOnWay(1, 5)
+    n.sim = nil
+    eq(n.char.stages.Tailoring, rec); eq(rec.bought, nil)
+    n.stagesOf = nil
+    n.SaveStages({ state = n.view.state, plan = { earn = true }, legs = n.view.legs, mode = "earn" })
+    eq(n.char.stages.Tailoring, rec)
+    n.char.stages.Tailoring = { list = { 5, "x" }, to = 300, bought = true }
+    n.char.stages.Other = "text"
+    eq(n.MailPlan(), nil)
+    eq(n.char.stages.Tailoring, nil)
+    n.MailTook(1, 5)
+    n.char.stages = "broken"
+    eq(n.MailPlan(), nil)
+end)
+
+test("purchases stay known: with the mail setting off a new plan still counts what our buttons bought", function()
+    local n = stageGame()
+    n.db.prefs.useMail = false
+    n.NoteOnWay(1, 24)
+    aged(n)
+    n.Calculate()
+    eq(n.State().items[1].mail, 24); eq(n.State().items[1].way, 24)
+    for _, l in ipairs(n.view.legs) do
+        for _, s in ipairs(l.plan and n.Route(l.state or n.view.state, l.plan) or {}) do
+            if s.title == "STOP_AH_BUY" and l.from == 150 then
+                for _, x in ipairs(s.lines) do assert(x.id ~= 1, "the first stage's cloth is not bought twice") end
+            end
+        end
+    end
+    eq(n.char.stages.Tailoring.list[1].needs[1], 24, "and the stage takes it from the mailbox")
+    -- the mailbox's other things stay out while the setting is off
+    n.char.mail = { [1] = 500 }
+    n.char.mailSeq = n.char.waySeq
+    local st = n.State()
+    eq(st.items[1].mail, 500)
+    eq(n.Stock(st, { useMail = false })[1].mail, 24, "only the purchases")
+    eq(n.Stock(st, { useMail = true })[1].mail, 500)
+end)
+
+test("purchases stay known: a mailbox read before the letter came, and one that shows a part of its letters", function()
+    local n = stageGame()
+    n.NoteOnWay(1, 24)
+    -- read at once and empty: the letter is still coming
+    inboxOf(0, 0, {})
+    W.Fire("MAIL_SHOW"); W.Fire("MAIL_INBOX_UPDATE")
+    eq(n.OnWay(1, 0), 24)
+    eq(n.State().items[1].mail, 24, "the plan still counts it though the mailbox was read since")
+    -- fifty letters shown of sixty, none with the cloth: that proves nothing
+    aged(n)
+    inboxOf(50, 60, {})
+    W.Fire("MAIL_INBOX_UPDATE")
+    eq(n.OnWay(1, 0), 24)
+    eq(n.State().items[1].mail, 24)
+    -- taking from such a mailbox: what came into the bags is no longer on its way
+    W.items[1].bags = 0
+    n.MailArrive()
+    W.items[1].bags = 10
+    W.Fire("BAG_UPDATE_DELAYED")
+    eq(n.OnWay(1, 0), 14)
+    -- the whole mailbox read, with four left
+    inboxOf(1, 1, { { 1, 4 } })
+    W.Fire("MAIL_INBOX_UPDATE")
+    eq(n.OnWay(1, 0), 4)
+    inboxOf(0, 0, {})
+    W.Fire("MAIL_INBOX_UPDATE")
+    eq(n.OnWay(1, 0), 0)
+    noInbox()
+end)
+
+test("the mail stop gets its button only with Gulli Mail, and asks it for the stage shown", function()
+    local n = stageGame()
+    n.NoteOnWay(1, 24)
+    aged(n)
+    n.Calculate()
+    local i = stopOf(n, "STOP_MAIL")
+    assert(i, "what was bought is a mail stop of the new plan")
+    GulliMail = nil
+    eq(n.StopAction(i).primary, nil, "no Gulli Mail: as before")
+    local asked = {}
+    GulliMail = { api = 1, Paused = function() return false end,
+                  TakeRoute = function(prof, k) asked[#asked + 1] = prof .. ":" .. tostring(k); return true end }
+    local a = n.StopAction(i)
+    eq(a.primary[1], n.L.STOP_MAIL); eq(a.primary[2], nil, "away from a mailbox the button rests")
+    W.Fire("MAIL_SHOW")
+    a = n.StopAction(i)
+    a.primary[2]()
+    eq(asked[1], "Tailoring:1")
+    -- an older Gulli Mail, a paused one, one that breaks
+    GulliMail = { api = 1 }
+    eq(n.StopAction(i).primary, nil)
+    GulliMail = { api = 1, Paused = function() return true end, TakeRoute = function() end }
+    eq(n.StopAction(i).primary, nil)
+    GulliMail = { api = 1, TakeRoute = function() error("broken") end }
+    n.StopAction(i).primary[2]()
+    GulliMail = "text"
+    eq(n.StopAction(i).primary, nil)
+    GulliMail = nil
+end)
+
 W.finish()
