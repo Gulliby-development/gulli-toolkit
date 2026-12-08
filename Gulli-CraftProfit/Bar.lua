@@ -43,15 +43,16 @@ local function castInfo()
     return { name = name, icon = icon, from = from / 1000, to = to / 1000, trade = trade == true, id = id, spell = spell }
 end
 
--- The crafts the game still repeats, this one counted; nil when it does not tell. A craft the
--- game repeats nothing after (one press of Create or Enchant) is 1.
+-- The crafts left in the batch, this one counted; nil when the game does not tell. The game
+-- gives the repeats after the cast that runs (Create All [26] says 25 at its first cast), so a
+-- craft it repeats nothing after (one press of Create or Enchant) is 1.
 local function recasts()
     local T = C_TradeSkillUI
     if not (T and T.GetRemainingRecasts) then return nil end
     local ok, n = pcall(T.GetRemainingRecasts)
     if not ok or secret(n) then return nil end
     n = tonumber(n)
-    return n and n > 1 and n or 1
+    return n and n > 0 and n + 1 or 1
 end
 
 -- The profession of a recipe and its skill now.
