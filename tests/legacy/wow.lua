@@ -240,7 +240,7 @@ function W.World(extra)
 end
 
 function Load()
-    return W.Load("Gulli-Legacy", { "Locales.lua", "Core.lua", "ExploreData.lua", "Explore.lua", "Skin.lua", "UI.lua" })
+    return W.Load("Gulli-Legacy", { "Locales.lua", "Core.lua", "Pvp.lua", "ExploreData.lua", "Explore.lua", "Skin.lua", "UI.lua" })
 end
 
 dofile("tests/protected.lua")(W)
