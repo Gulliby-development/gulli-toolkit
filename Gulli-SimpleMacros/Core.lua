@@ -6,13 +6,13 @@
 local ADDON, ns = ...
 local L = ns.L
 
-ns.DEFAULTS = { mod = "shift", mouse = true, focus = true, self = true, auto = true, toast = true }
+ns.DEFAULTS = { mod = "shift", mouse = true, focus = true, self = true, next = true, auto = true, toast = true }
 -- A macro's own options, in the order its card shows them.
 ns.OPTS = { "attack", "pet", "cancel", "chan" }
 -- The key and the targets: one general value for every macro (ns.db), which a macro follows
 -- until the player gives it a value of its own (ns.cdb.opts[key]).
-ns.SHARED = { "mod", "mouse", "focus", "self" }
-ns.GLOBAL_OPTS = { mouse = true, focus = true, self = true }
+ns.SHARED = { "mod", "mouse", "focus", "self", "next" }
+ns.GLOBAL_OPTS = { mouse = true, focus = true, self = true, next = true }
 ns.MODS = { "shift", "ctrl", "alt" }
 ns.ICON = "INV_MISC_QUESTIONMARK"
 ns.MAX_BODY = 255
@@ -62,6 +62,7 @@ ns.OPT_ICON = {
     mouse = "Interface\\Icons\\Ability_Hunter_SniperShot",
     focus = "Interface\\Icons\\Ability_Hunter_MarkedForDeath",
     self = "Interface\\Icons\\Spell_Holy_Renew",
+    next = "Interface\\Icons\\Ability_Rogue_FindWeakness",
     attack = "Interface\\Icons\\Ability_DualWield",
     pet = "Interface\\Icons\\Ability_Hunter_BeastCall",
     cancel = "Interface\\Icons\\Ability_Druid_CatForm",
@@ -365,6 +366,8 @@ local LINE_TOKENS = {
     ["{ATK}"] = { "attack", "/startattack [harm,nodead]" },
     ["{PET}"] = { "pet", "/petattack [harm,nodead]" },
     ["{CF}"] = { "cancel", "/cancelform" },
+    -- spamming a damage macro: a dead target goes, and the nearest enemy comes
+    ["{NX}"] = { "next", "/targetenemy [noexists][dead]" },
 }
 
 -- A clause holds always when it has no group, or only an empty one or one on yourself.
@@ -383,6 +386,18 @@ local function tipName(def, names)
     return names[1]
 end
 
+-- The channelled spells a macro waits for (def.chan: one id or a list), by name: the ones the
+-- character knows, joined by "/", which [channeling:A/B] reads as any of them.
+function ns.ChanNames(def)
+    local ids = type(def.chan) == "table" and def.chan or { def.chan }
+    local out = {}
+    for _, id in ipairs(ids) do
+        local n = ns.Known(id) and ns.SpellName(id)
+        if n then out[#out + 1] = n end
+    end
+    return #out > 0 and table.concat(out, "/") or nil
+end
+
 -- Which options a template has.
 function ns.Applies(def)
     local t = def.text
@@ -395,6 +410,7 @@ function ns.Applies(def)
         pet = t:find("{PET}", 1, true) or nil,
         cancel = t:find("{CF}", 1, true) or nil,
         chan = def.chan and true or nil,
+        next = t:find("{NX}", 1, true) or nil,
     }
 end
 
@@ -405,7 +421,7 @@ function ns.Build(def, opt, mod, pick)
     if not ns.Main(def) then return nil, "unknown" end
     mod = mod or "shift"
     local order = ns.ModOrder(mod)
-    local chanName = def.chan and opt("chan") and ns.Known(def.chan) and ns.SpellName(def.chan)
+    local chanName = def.chan and opt("chan") and ns.ChanNames(def)
     local lines, parts, seen = {}, { rows = {} }, {}
     -- the spell #showtooltip names: only when the first /cast has a condition on every spell,
     -- since the game shows a "?" while none of them holds (no target)
@@ -445,7 +461,6 @@ function ns.Build(def, opt, mod, pick)
                     if text and text ~= "" then
                         names[#names + 1] = (text:gsub("^!", ""))
                         if not hasCondition(groups) then always = true end
-                        if chanName and cmd == "/cast" then groups = addCondition(groups, "nochanneling:" .. chanName) end
                         kept[#kept + 1] = table.concat(groups) .. (#groups > 0 and " " or "") .. text
                         if cmd == "/cast" then
                             local name = text:gsub("^!", "")
@@ -481,6 +496,9 @@ function ns.Build(def, opt, mod, pick)
         end
     end
     if #lines == 0 then return nil, "empty" end
+    -- do not clip the channel: the whole macro waits, so a /stopcasting or a target change
+    -- in it waits too
+    if chanName then table.insert(lines, 1, "/stopmacro [channeling:" .. chanName .. "]") end
     local text = table.concat(lines, "\n")
     local body = "#showtooltip" .. (tip and (" " .. tip) or "") .. "\n" .. text
     -- the name is a help, never worth losing a line for
@@ -582,6 +600,11 @@ function ns.Opt(key, o)
     local own = ns.OptOwn(key, o)
     if own ~= nil then return own end
     if o == "mod" or ns.GLOBAL_OPTS[o] then return ns.General(o) end
+    -- a macro that only waits for another spell's channel starts without it (chanOff)
+    if o == "chan" then
+        local d = ns.Def(key)
+        if d and d.chanOff then return false end
+    end
     return true
 end
 
@@ -671,9 +694,10 @@ function ns.Def(key)
     for _, d in ipairs(ns.MACROS) do if d.key == key then return d end end
 end
 
--- A body too long with long spell names drops Alt on yourself, then the mouseover, before it
--- gives up.
-local SHORTER = { {}, { self = true }, { self = true, mouse = true } }
+-- A body too long with long spell names drops Alt on yourself, then the mouseover, then the
+-- next target and the channel wait, before it gives up.
+local SHORTER = { {}, { self = true }, { self = true, mouse = true }, { self = true, mouse = true, next = true },
+    { self = true, mouse = true, next = true, chan = true } }
 function ns.BodyOf(def)
     local pick = ns.Pick(def, ns.cdb.picks)
     local body, why, parts
@@ -1250,7 +1274,7 @@ do
             ns.paused = on
             if not on and ns.cdb then ns.Soon() end
         end,
-        options = { option("mouse"), option("focus"), option("self"), option("auto") },
+        options = { option("mouse"), option("focus"), option("self"), option("next"), option("auto") },
         summary = function()
             if not ns.cdb then return nil end
             local n = ns.Count()

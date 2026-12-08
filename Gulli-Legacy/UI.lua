@@ -45,6 +45,43 @@ local function stepIcon(s)
     return s.ch.icon or ACTIVITY_ICON[s.ch.kind] or DEFAULT_ICON
 end
 
+-- A row of a step list may be a head ({ head = text }): the "more ideas" line between the plan
+-- to the goal and the other steps. It hides the row's parts and shows only its text.
+local HEAD_H = 24
+local function headHeight(item) return item and item.head and HEAD_H or nil end
+local function setHead(r, item)
+    local t = rawget(r, "headText")
+    if not t then
+        t = S.Text(r, 12, S.GOLD_DIM, nil, "bold")
+        t:SetPoint("LEFT", 6, -2)
+        t:SetPoint("RIGHT", -6, -2)
+        t:SetWordWrap(false)
+        rawset(r, "headText", t)
+    end
+    local head = item.head ~= nil
+    t:SetShown(head)
+    for _, k in ipairs({ "click", "icon", "helper", "game", "pin", "eta", "etaSub", "name", "tag", "sub", "bar" }) do
+        local part = rawget(r, k)
+        if part and part.SetShown then part:SetShown(not head) end
+    end
+    if head then
+        t:SetText(S.Upper(item.head))
+        r.step = nil
+        S.Fill(r, S.CLEAR)
+    end
+    return head
+end
+
+-- The plan's steps and, under a head, more ideas beside them.
+local function withIdeas(plan, ideas)
+    if #ideas == 0 then return plan end
+    local out = {}
+    for _, s in ipairs(plan) do out[#out + 1] = s end
+    out[#out + 1] = { head = L.IDEAS }
+    for _, s in ipairs(ideas) do out[#out + 1] = s end
+    return out
+end
+
 -- The Progress Track ------------------------------------------------------------------------
 
 local function buildTrack(parent)
@@ -191,6 +228,7 @@ local function stepFraction(s)
 end
 
 local function fillStep(r, s)
+    if setHead(r, s) then return end
     r.step = s
     r.icon:SetIcon(stepIcon(s))
     r.name:SetText(s.ch.name)
@@ -703,7 +741,8 @@ function ns.Refresh()
             if need == 0 then goalSub:SetText(S.Hex(S.GOOD) .. L.GOAL_DONE .. "|r")
             else goalSub:SetText(L.GOAL_LEFT:format(need, #plan, ns.Span(total))) end
             stepsCard:SetTitle(L.GOAL_STEPS, L.BY_TIME)
-            stepList:SetData(need > 0 and plan or {})
+            -- the plan reaches the goal; more ideas under it let the player pick what suits
+            stepList:SetData(need > 0 and withIdeas(plan, ns.Ideas(steps, plan, ns.IDEAS_FULL)) or {})
         else
             goalText:SetText(L.NO_GOAL)
             goalSub:SetText(L.NO_GOAL_D)
@@ -776,6 +815,7 @@ local function build()
     stepsCard:SetPoint("TOPLEFT", 0, -st.y)
     stepsCard:SetPoint("BOTTOMRIGHT")
     stepList = S.List(stepsCard.body, 48, makeStep, fillStep)
+    rawset(stepList, "heightOf", function(item) return headHeight(item) or 48 end)
     stepList:SetPoint("TOPLEFT")
     stepList:SetPoint("BOTTOMRIGHT", -10, 0)
     emptySteps = S.Empty(stepsCard.body)
@@ -904,6 +944,7 @@ local function makeShort(r)
 end
 
 local function fillShort(r, s)
+    if setHead(r, s) then return end
     r.step = s
     r.icon:SetIcon(stepIcon(s))
     r.name:SetText(s.ch.name)
@@ -1018,6 +1059,7 @@ local function buildCompact()
     sc:SetPoint("TOPLEFT", 0, -st.y)
     sc:SetPoint("BOTTOMRIGHT")
     local list = S.List(sc.body, 42, makeShort, fillShort)
+    rawset(list, "heightOf", function(item) return headHeight(item) or 42 end)
     list:SetPoint("TOPLEFT")
     list:SetPoint("BOTTOMRIGHT")
     local empty = S.Empty(sc.body)
@@ -1086,8 +1128,13 @@ local function buildCompact()
         end
         local shown, pinned = ns.CompactSteps(steps, pool)
         w.shown = shown
+        -- With a goal of few steps the free rows show more ideas, so the player picks.
+        -- (the head takes a row; at least two ideas, the list scrolls for them when it must)
+        local room = math.max(2, ns.COMPACT_STEPS - #shown - 1)
+        local ideas = (g > 0 and need > 0) and ns.Ideas(steps, shown, room) or {}
+        w.ideas = ideas
         sc:SetTitle(L.NEXT_STEPS, pinned > 0 and L.PINNED_FASTEST:format(pinned, #shown - pinned) or L.BY_TIME)
-        list:SetData(shown)
+        list:SetData(withIdeas(shown, ideas))
         local ready = ns.list and #ns.list > 0
         empty:SetShown(#shown == 0)
         if not ready then empty:Set(L.LOADING, L.LOADING_D)
