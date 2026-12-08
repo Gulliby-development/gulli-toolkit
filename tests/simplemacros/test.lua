@@ -97,14 +97,14 @@ W.test("mouseover and focus can be turned off", function()
     -- a focus macro: the focus, then the unit under the mouse, then the target; the key goes
     -- straight to the target
     W.eq(ns.Build(ns.Def("PRI_SILENCE"), on(ns), "ctrl"),
-        "#showtooltip Silence\n/stopcasting\n/cast [mod:ctrl][@focus,harm,nodead][@mouseover,harm,nodead][harm,nodead] Silence")
+        "#showtooltip Silence\n/cast [mod:ctrl][@focus,harm,nodead][@mouseover,harm,nodead][harm,nodead] Silence")
     W.eq(ns.Build(ns.Def("PRI_SILENCE"), opts({ mouse = false }), "ctrl"),
-        "#showtooltip Silence\n/stopcasting\n/cast [mod:ctrl][@focus,harm,nodead][harm,nodead] Silence")
+        "#showtooltip Silence\n/cast [mod:ctrl][@focus,harm,nodead][harm,nodead] Silence")
     -- who never uses the focus: only the mouseover, and no key
     W.eq(ns.Build(ns.Def("PRI_SILENCE"), opts({ focus = false }), "ctrl"),
-        "#showtooltip Silence\n/stopcasting\n/cast [@mouseover,harm,nodead][harm,nodead] Silence")
+        "#showtooltip Silence\n/cast [@mouseover,harm,nodead][harm,nodead] Silence")
     W.eq(ns.Build(ns.Def("PRI_SILENCE"), opts({ focus = false, mouse = false }), "ctrl"),
-        "#showtooltip Silence\n/stopcasting\n/cast [harm,nodead] Silence")
+        "#showtooltip Silence\n/cast [harm,nodead] Silence")
 end)
 
 W.test("a macro follows the general key and targets until it has its own", function()
@@ -254,9 +254,9 @@ W.test("do not clip the channel: the whole macro waits for the channel", functio
         "#showtooltip Mind Flay\n/stopmacro [channeling:Mind Flay]\n/cast [@mouseover,harm,nodead][harm,nodead] Mind Flay")
     W.eq(ns.Build(ns.Def("PRI_BLASTFLAY"), opts({ chan = false, next = false }), "shift"),
         "#showtooltip\n/cast Mind Blast\n/cast Mind Flay")
-    -- every damage macro of the priest waits for Mind Flay, also a /stopcasting in it
+    -- every damage macro of the priest waits for Mind Flay
     W.eq(ns.Build(ns.Def("PRI_DEATH"), opts({ mouse = false }), "shift"),
-        "#showtooltip Death\n/stopmacro [channeling:Mind Flay]\n/targetenemy [noexists][dead]\n/stopcasting\n/cast [harm,nodead] Death")
+        "#showtooltip Death\n/stopmacro [channeling:Mind Flay]\n/targetenemy [noexists][dead]\n/cast [harm,nodead] Death")
     W.eq(ns.Build(ns.Def("PRI_MB"), on(ns), "shift"),
         "#showtooltip\n/stopmacro [channeling:Mind Flay]\n/targetenemy [noexists][dead]\n/cast Mind Blast")
     for _, key in ipairs({ "PRI_PAIN", "PRI_PLAGUE", "PRI_EMBRACE", "PRI_DEATH", "PRI_MANABURN", "PRI_CHASTISE",

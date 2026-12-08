@@ -91,7 +91,7 @@ Yes. Open the settings with the gear and turn **Focus** or **Mouseover** off: ev
 </details>
 
 <details>
-<summary><b>Why is there no stopcasting option?</b></summary>
+<summary><b>Why do the macros have no stopcasting?</b></summary>
 
-Kicks and other spells that must go off at once already start with `/stopcasting`. For everything else it would only cut your own casts.
+No macro starts with `/stopcasting`, not even a kick. To stop a cast, take a step: moving cancels it at once. So a macro never cuts your own cast by mistake.
 </details>
