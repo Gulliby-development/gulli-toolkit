@@ -786,7 +786,8 @@ def main(root, att_root=None, gdq_root=None):
                 for n in drops:
                     found[n] = True
         out = [(npcs.get(n) or {}) for n in found]
-        out = [n for n in out if n.get(N_NAME)]
+        # "[DNT] Kill Credit: ..." are the game's hidden credit dummies, nobody a player meets.
+        out = [n for n in out if n.get(N_NAME) and not n[N_NAME].startswith("[DNT]")]
         out.sort(key=lambda n: (n.get(N_MAX_LEVEL) or 0, n.get(N_NAME)))
         return [n[N_NAME] for n in out][:4]
 
