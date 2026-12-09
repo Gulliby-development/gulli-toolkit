@@ -4,7 +4,8 @@
 -- row keeps only its own words. A slot is a row of chips, the other filters are drop-down
 -- lists, the marks are named in the line under the list, and a click opens the chosen row in a
 -- panel of three zones there. Its pages: the professions, the reputations, what is sold for
--- Reals, the world drops and the wish list. It only shows what Core.lua worked out.
+-- Reals, the world drops and the PvP gear; the wish list stands at the right of every page. It
+-- only shows what Core.lua worked out.
 
 local _, ns = ...
 local L = ns.L
@@ -14,7 +15,7 @@ local TI = "Interface\\Icons\\"
 local frame, tabs, search, countText, insp
 local drops = {}
 local pages = {}
-local page
+local page, shownPage
 local current = 1
 local find = ""
 
@@ -22,8 +23,13 @@ local find = ""
 local D = { LINE = 20, HEAD = 22, GAP = 5, BAR = 10, CHIP = 24, CHIP_GAP = 4, CHIPS = 32, LEGEND = 20, INSPECT = 112,
             STRIP = 44,
             LINE_MIN = 17, ROW_GAP = 8, ZONE_A = 276, ZONE_C = 214, ZONE_C2 = 250, PAD = 6, TOP = 74, WHEEL = 60, FADE = 14 }
-local LIST_W = S.WIDE_W - 2 * S.PAD - 2 * D.PAD                    -- the inside of the list's card
-local BOX_W = LIST_W - D.BAR - 2                                    -- a block
+-- The wish list stands at the right of every page (owner's request of 2026-12-09), open or folded
+-- to a narrow strip; the pages take the rest of the width.
+local SIDE_W, SIDE_MINI, SIDE_GAP = 236, 36, 8
+local function sideW() return (ns.db and ns.db.wishOpen == false) and SIDE_MINI or SIDE_W end
+local function pageW() return S.WIDE_W - 2 * S.PAD - sideW() - SIDE_GAP end                -- a page beside it
+local function listW() return pageW() - 2 * D.PAD end                                      -- the inside of the list's card
+local function boxW() return listW() - D.BAR - 2 end                                       -- a block
 local PAGE_H = S.DOCK_H - S.HEADER_H - 2 * S.PAD - D.TOP            -- a page under the filters
 local MENU_ROW, MENU_ROWS = 24, 16        -- a drop-down list: a row's height, rows in a column
 local MARK = { good = S.GOOD, wait = S.WARN, bad = S.BAD }
@@ -31,9 +37,11 @@ local WISH_ICON = TI .. "INV_Misc_Note_01"
 local ACT_ICON = { map = TI .. "INV_Misc_Map_01", wish = WISH_ICON, other = TI .. "INV_Misc_Bag_10",
                    price = TI .. "INV_Misc_Coin_02" }
 -- The pages in tab order, and the names ns.ShowPage and /gtr take for them.
-local PROF, REP, REAL, WORLD, WISH = 1, 2, 3, 4, 5
-ns.PAGES = { prof = PROF, rep = REP, real = REAL, reals = REAL, world = WORLD, wish = WISH, want = WISH }
-local PAGE_ICON = { TI .. "INV_Scroll_03", TI .. "INV_BannerPVP_02", ns.REAL_ICON, TI .. "INV_Misc_Bag_10", WISH_ICON }
+-- BG is no tab: the PvP tab shows it while a battleground faction is chosen.
+local PROF, REP, REAL, WORLD, PVP, BG = 1, 2, 3, 4, 5, 6
+ns.PAGES = { prof = PROF, rep = REP, real = REAL, reals = REAL, world = WORLD, pvp = PVP }
+local PAGE_ICON = { TI .. "INV_Scroll_03", TI .. "INV_Shirt_GuildTabard_01", ns.REAL_ICON, TI .. "INV_Misc_Bag_10",
+                    TI .. "INV_BannerPVP_02" }
 local RELIC_ICON = TI .. "INV_Relics_IdolofFerocity"
 local GONE_ICON = TI .. "INV_Misc_Spyglass_02"   -- what the game does not have yet
 local VENDOR_ICON = TI .. "INV_Scroll_03"         -- recipes at a vendor
@@ -49,7 +57,6 @@ local STANDING_COLOR = { [4] = { 0.85, 0.75, 0.25, 1 }, [5] = { 0.50, 0.79, 0.29
 -- The colours a recipe has in the profession window, for its four skill levels.
 local SKILL_COLOR = { { 1, 0.5, 0.25, 1 }, { 1, 1, 0, 1 }, { 0.25, 0.75, 0.25, 1 }, { 0.56, 0.56, 0.56, 1 } }
 
-local paintWishFoot
 local profP = { cols = 3 }      -- line, slot, selected (a wish key)
 local repP = { cols = 3 }       -- faction, line, selected
 local realP = { cols = 3 }      -- slot, class ("mine", 0 for every class, or a class id), selected
@@ -57,7 +64,8 @@ local worldP = { cols = 3 }     -- slot, type, quality, t0, selected
 -- Tier 0: the mark after a piece's name, and the picture of its filter chip.
 local T0_MARK = "T0"
 local T0_ICON = "Interface\\Icons\\INV_Chest_Plate03"
-local wishP = { cols = 2 }      -- selected
+local pvpP = { cols = 2 }       -- class, chip ("set<n>", "weapon", "reward" or nil), rank, selected
+local bgP = { cols = 3 }        -- faction (a battleground's), line, selected
 
 local function colour(text, c) return S.Hex(c) .. text .. "|r" end
 local function number(n)
@@ -65,7 +73,11 @@ local function number(n)
     local out = s:reverse():gsub("(%d%d%d)", "%1 "):reverse()
     return (out:gsub("^ ", ""))
 end
+ns.PageW = pageW
 ns.Number = number
+-- A count of marks of honor with the mark's picture.
+local function marksTag(mark, n, size) return S.IconTag(ns.ItemIcon(mark), size or 12) .. " " .. number(n) end
+local wishView, placeSide   -- the wish list at the right (below)
 
 -- "Learned", "Needs skill 250", "Needs Honored"... with its colour and mark. A state always has
 -- its word, never the colour alone.
@@ -75,7 +87,11 @@ function ns.StateText(state, arg)
     if state == "learn" then return L.S_LEARN, S.GOOD, MARK.good end
     if state == "alt" then return L.S_ALT:format(tostring(arg)), S.GOOD, MARK.good end
     local real = type(arg) == "table" and arg.real
-    if state == "can" then return real and L.S_BUY or L.S_CAN, S.WARN, MARK.wait end
+    local pvp = type(arg) == "table" and (arg.pvp or arg.honor ~= nil)
+    if state == "can" then return (pvp and L.S_PVP_BUY) or (real and L.S_BUY) or L.S_CAN, S.WARN, MARK.wait end
+    if state == "cost" and pvp then return L.S_PVP_SHORT, S.BAD, MARK.bad end
+    if state == "rank" then return L.S_RANK:format(type(arg) == "table" and arg.rank or tonumber(arg) or 0), S.BAD, MARK.bad end
+    if state == "side" then return L.S_SIDE, S.FAINT end
     if state == "skill" then return L.S_SKILL:format(arg or 0), S.BAD, MARK.bad end
     if state == "rep" then
         return L.S_REP:format(ns.StandingName(type(arg) == "table" and arg.standing or 5)), S.BAD, MARK.bad
@@ -255,7 +271,7 @@ ns.SkillW = skillW
 -- standing that is still closed.
 
 local MARK_OF = { known = "check", have = "check", alt = "check", can = "dot", learn = "dot", skill = "ring", rep = "ring",
-                  cost = "ring", class = "lock" }
+                  cost = "ring", class = "lock", rank = "lock", side = "lock" }
 local MARK_COLOR = { check = S.GOOD, dot = S.WARN, ring = S.BAD, lock = S.FAINT }
 function ns.MarkOf(state)
     local kind = MARK_OF[state]
@@ -337,7 +353,7 @@ local function decorate(v)
         name = ns.ItemName(e.item)
         -- a world drop's quality (and a Real item's) is the data's: the client may not have the item yet
         v.icon, v.full = ns.ItemIcon(e.item), name
-        quality = (e.world or e.real) and e.quality or ns.ItemQuality(e.item)
+        quality = (e.world or e.real or (e.pvp and e.quality > 0)) and e.quality or ns.ItemQuality(e.item)
         -- one of several items of a name (a ring for each level bracket): its level tells them
         -- apart, in the number column, so a long name never cuts it away. A world drop always
         -- shows the level it asks for.
@@ -347,21 +363,36 @@ local function decorate(v)
             v.numBad = (UnitLevel("player") or 0) < level
         end
         if e.world then v.lineIcon = ns.TYPE_ICON[e.type] end
+        -- a piece of a PvP set: its block names the set, the row its slot
+        if e.pvp and e.set then
+            name = L["SLOT_" .. e.slot:upper()] or name
+            extra = e.role == "epic" and L.PVP_EPIC or L.PVP_RARE
+        end
         -- an item of one class shows that class's picture while the list mixes classes
         local classes = e.real and ns.RealClasses(e) or nil
         if classes and #classes == 1 then v.lineIcon = ns.ClassIcon(classes[1]) end
     end
     v.made = r
     -- a tier 0 piece says so with a word after its name, not with a colour
-    if e and e.set then extra = colour(T0_MARK, S.GOLD) end
+    if e and e.world and e.set then extra = colour(T0_MARK, S.GOLD) end
     v.label = (quality and (S.QualityHex(quality) .. name .. "|r") or name)
-        .. (extra and ("  " .. (e and e.set and extra or colour(extra, S.FAINT))) or "")
+        .. (extra and ("  " .. (e and e.world and e.set and extra or colour(extra, S.FAINT))) or "")
     v.name = quality and (S.QualityHex(quality) .. v.full .. "|r") or v.full
-    if e and e.set then v.name = v.name .. "  " .. colour(T0_MARK, S.GOLD) end
+    if e and e.world and e.set then v.name = v.name .. "  " .. colour(T0_MARK, S.GOLD) end
     if v.recipe then v.kindIcon = ns.KIND_ICON[r.kind] end
     if e and e.cost > 0 then
         v.price = e.cur > 0 and number(e.cost) or S.MoneyText(e.cost, true)
         v.priceBad = v.state == "cost"
+    end
+    if e and e.pvp then
+        -- honor (or money) in the price column, the marks beside it, the rank in the number column
+        v.price = (e.honor > 0 and number(e.honor)) or (e.copper > 0 and S.MoneyText(e.copper, true)) or nil
+        v.priceBad = v.state == "cost"
+        v.note = e.marks > 0 and marksTag(e.mark, e.marks) or nil
+        if e.rank > 0 then
+            v.num = tostring(e.rank)
+            v.numBad = (ns.PvpRank() or 0) < e.rank
+        end
     end
     v.mark, v.markColor = ns.MarkOf(v.state)
     v.dim = ns.GOT[v.state]
@@ -464,7 +495,9 @@ local function realFacts(e, state)
     return out, spot, {}
 end
 
-local function entryFacts(e, state)
+local pvpFacts
+local function entryFacts(e, state, arg)
+    if e.pvp then return pvpFacts(e, state, arg) end
     if e.world then return dropFacts(e, state) end
     if e.real then return realFacts(e, state) end
     local st = ns.Standing(e.faction)
@@ -508,7 +541,7 @@ local function factsOf(v)
         local out, spot, mats = recipeFacts(v.recipe, v.state, v.arg)
         return goneFact(out, v.recipe), spot, mats
     end
-    local out, spot, mats = entryFacts(v.entry, v.state)
+    local out, spot, mats = entryFacts(v.entry, v.state, v.arg)
     return goneFact(out, v.entry), spot, mats
 end
 ns.FactsOf = factsOf
@@ -798,7 +831,7 @@ end
 
 local function buildChips(parent)
     local f = CreateFrame("Frame", nil, parent)
-    f:SetSize(LIST_W, D.CHIP)
+    f:SetSize(listW(), D.CHIP)
     f.pool = {}
     local function chip(i)
         local b = f.pool[i]
@@ -830,16 +863,25 @@ local function buildChips(parent)
     -- items: { { key, label, icon, count, on, all (the "All" chip), pick } }.
     function f:Set(items)
         self.items = items
+        self:SetWidth(listW())
         local function lay(level, rows, apply)
             local pad, gap = level >= 3 and 4 or 6, level >= 3 and 3 or 4
-            local x, row = 0, 1
-            for i, it in ipairs(items) do
+            local function width(it)
                 local label = level == 1 or it.all or (it.on and level < 4)
                 local count = it.count ~= nil and (level <= 2 or it.all or it.on)
                 local lw = label and measure(it.label) or 0
                 local cw = count and measure(tostring(it.count)) or 0
-                local w = pad + 16 + (label and 5 + lw or 0) + (count and 6 + cw or 0) + pad + ((label or count) and 2 or 0)
-                if rows > 1 and x > 0 and x + w > LIST_W then x, row = 0, row + 1 end
+                return pad + 16 + (label and 5 + lw or 0) + (count and 6 + cw or 0) + pad + ((label or count) and 2 or 0),
+                    label, count, lw
+            end
+            -- a chip at the right of the first row keeps its room there
+            local rightW = 0
+            for _, it in ipairs(items) do if it.right then rightW = width(it) + gap end end
+            local x, row = 0, 1
+            for i, it in ipairs(items) do
+                local w, label, count, lw = width(it)
+                local limit = listW() - (row == 1 and not it.right and rightW or 0)
+                if rows > 1 and x > 0 and not it.right and x + w > limit then x, row = 0, row + 1 end
                 if apply then
                     local b = chip(i)
                     b.it, b.tip, b.tip2 = it, it.label, it.count and L.COUNT:format(it.count) or nil
@@ -870,15 +912,18 @@ local function buildChips(parent)
             end
             return x - gap, row
         end
-        -- every chip keeps its name: in one row, else in two; only a list too long for two rows
-        -- goes back to one row of icons with counts
+        -- every chip keeps its name: in one row, else in up to CHIP_ROWS (the wish panel takes
+        -- some width); only a list too long for them goes back to one row of icons with counts
         local level, rows = 1, 1
-        if lay(1, 1) > LIST_W then
-            if select(2, lay(1, 2)) <= 2 then
-                rows = 2
+        if lay(1, 1) > listW() then
+            local need = select(2, lay(1, ns.CHIP_ROWS))
+            if need <= ns.CHIP_ROWS then
+                rows = need
             else
                 level = 2
-                while level < 4 and lay(level, 1) > LIST_W do level = level + 1 end
+                while level < 4 and lay(level, 1) > listW() do level = level + 1 end
+                -- even icons alone do not fit one row: they wrap
+                if lay(level, 1) > listW() then rows = math.min(ns.CHIP_ROWS, select(2, lay(level, ns.CHIP_ROWS))) end
             end
         end
         self.level, self.rows = level, rows
@@ -895,6 +940,9 @@ end
 -- Blocks under each other on one sheet behind a clipping window; the wheel and the bar move the
 -- sheet by pixels. A block is a box with a head and its rows in columns. Only the cells in sight
 -- have frames: the list holds hundreds of recipes.
+
+ns.CHIP_ROWS = 3
+local SEARCH_MIN = 110
 
 local function newCell(g, P)
     local c = CreateFrame("Button", nil, g.sheet)
@@ -1070,9 +1118,9 @@ local function buildList(card, P)
     if g.SetClipsChildren then g:SetClipsChildren(true) end
     g.blocks, g.cells, g.boxes = {}, {}, {}
     g.offset, g.total, g.shown, g.line = 0, 0, 0, D.LINE
-    g.cols, g.colW = P.cols, BOX_W / P.cols
+    g.cols, g.colW = P.cols, boxW() / P.cols
     g.sheet = CreateFrame("Frame", nil, g)
-    g.sheet:SetSize(BOX_W, 1)
+    g.sheet:SetSize(boxW(), 1)
     g.sheet:SetPoint("TOPLEFT")
     local bar = CreateFrame("Slider", nil, card)
     bar:SetWidth(6)
@@ -1132,7 +1180,7 @@ local function buildList(card, P)
         local top, bottom = self.offset, self.offset + self:ViewH() + 2 * L
         self.sheet:ClearAllPoints()
         self.sheet:SetPoint("TOPLEFT", self, "TOPLEFT", 0, self.offset)
-        self.sheet:SetHeight(math.max(1, self.total))
+        self.sheet:SetSize(boxW(), math.max(1, self.total))
         local k = 0
         for i, b in ipairs(self.blocks) do
             local f = self.boxes[i]
@@ -1142,7 +1190,7 @@ local function buildList(card, P)
             end
             f:ClearAllPoints()
             f:SetPoint("TOPLEFT", 0, -b.y)
-            f:SetSize(BOX_W, b.h)
+            f:SetSize(boxW(), b.h)
             fillBox(f, b, self)
             if b.y + b.h > top and b.y < bottom then
                 local first = math.max(1, math.floor((top - b.y - D.HEAD) / L) + 1)
@@ -1193,7 +1241,7 @@ local function buildList(card, P)
     -- whose names are long shows two).
     function g:SetData(blocks, keep, cols)
         self.cols = cols or P.cols
-        self.colW = BOX_W / self.cols
+        self.colW = boxW() / self.cols
         -- A list a few pixels taller than its window gets lower rows (down to D.LINE_MIN) rather
         -- than a scroll bar for the last half row; one that does not fit even so keeps D.LINE.
         -- Counted with the legend under the list, so the rows keep their height when a row's
@@ -1225,8 +1273,9 @@ local function buildList(card, P)
     -- Brings the row of a key into sight (the panel under the list just took some of its room).
     function g:Reveal(key)
         for _, b in ipairs(self.blocks) do
-            for i, v in ipairs(b.views) do
-                if v.key == key then
+            for i = 1, #b.views do
+                local v = b.views[i]
+                if v and v.key == key then
                     local L = self.line
                     local y = b.y + D.HEAD + (math.ceil(i / self.cols) - 1) * L
                     if y + L + D.FADE > self.offset + self:ViewH() then
@@ -1248,7 +1297,7 @@ end
 -- Three columns, or two when more than an eighth of the names would be cut in three: two rows
 -- that end in "..." at the same place cannot be told apart.
 local function fitCols(P, views)
-    local room = math.floor(BOX_W / 3) - 1 - 24 - 22 - (P.priceW and (P.priceW + 6) or 0) - (P.skill and skillW() or 0)
+    local room = math.floor(boxW() / 3) - 1 - 24 - 22 - (P.priceW and (P.priceW + 6) or 0) - (P.skill and skillW() or 0)
         - (P.showProf and 18 or 0) - (P.showKind and 18 or 0)
     local cut = 0
     for _, v in ipairs(views) do
@@ -1273,6 +1322,7 @@ function ns.ClickRow(P, v, button)
         return
     end
     P.selected = (P.selected ~= v.key) and v.key or nil
+    ns.wishPick = nil
     ns.Refresh()
 end
 
@@ -1323,7 +1373,7 @@ local function buildLegend(parent)
             end
             return x - gap
         end
-        local avail, gap = S.WIDE_W - 2 * S.PAD - 6, 14
+        local avail, gap = pageW() - 6, 14
         while total(gap) > avail do
             if gap > 9 then
                 gap = 9
@@ -1334,8 +1384,13 @@ local function buildLegend(parent)
                 end
                 if not at then break end
                 table.remove(list, at)
+                -- a line never starts or ends with a separator
+                while list[1] and list[1].sep do table.remove(list, 1) end
+                while list[#list] and list[#list].sep do table.remove(list) end
             end
         end
+        while list[1] and list[1].sep do table.remove(list, 1) end
+        while list[#list] and list[#list].sep do table.remove(list) end
         total(gap)
         self.entries = list
         local x = 3
@@ -1370,6 +1425,7 @@ end
 -- The rows of the middle zone: { icon | mark, label, value, short (shown when the value does not
 -- fit; the row's tooltip keeps the whole) }, and the place on the map.
 local function inspectFacts(v)
+    if v.entry and v.entry.pvp then return ns.PvpInspect(v) end
     local rows = {}
     local e, r = v.entry, v.made
     local src = v.recipe and ns.Source(v.recipe) or nil
@@ -1513,6 +1569,7 @@ local function buildInspector(body)
     d.link.tip = L.WOWHEAD
     d.close = S.Close(d, function()
         if d.page then d.page.selected = nil end
+        ns.wishPick = nil
         ns.Refresh()
     end)
     d.close:SetPoint("BOTTOMLEFT", D.ZONE_A - 36, 9)
@@ -1769,18 +1826,28 @@ end
 local function paintList(P, blocks, chips)
     local byKey, views = {}, {}
     for _, b in ipairs(blocks) do
-        for _, v in ipairs(b.views) do
-            byKey[v.key] = v
-            views[#views + 1] = v
-            v.main = b.main or false
+        for i = 1, #b.views do
+            local v = b.views[i]
+            -- false: an empty place (a PvP set's pair without its rare piece)
+            if v then
+                byKey[v.key] = v
+                views[#views + 1] = v
+                v.main = b.main or false
+            end
         end
     end
     if not byKey[P.selected] then P.selected = nil end
     local chosen = byKey[P.selected]
+    -- a wish chosen in the wish list shows in the same panel while no row is chosen
+    if chosen then ns.wishPick = nil
+    elseif ns.wishPick then
+        chosen = wishView(ns.wishPick)
+        if not chosen then ns.wishPick = nil end
+    end
     P.views, P.blocks = views, blocks
     P.bottom = chosen and D.INSPECT or D.LEGEND
     P.card:SetPoint("BOTTOMRIGHT", 0, P.bottom + D.ROW_GAP)
-    P.chipsOn = chips ~= nil and #chips > 2
+    P.chipsOn = chips ~= nil and #chips > (P.chipsMin or 2)
     P.chips:SetShown(P.chipsOn)
     if P.chipsOn then P.chips:Set(chips) end
     P.list:Place()
@@ -1792,6 +1859,7 @@ local function paintList(P, blocks, chips)
     P.empty:SetShown(#views == 0)
     P.legend:SetShown(chosen == nil and #views > 0)
     paintInspector(chosen, P)
+    placeSide(chosen ~= nil)
 end
 
 -- The professions ---------------------------------------------------------------------------------
@@ -1939,9 +2007,22 @@ local function ownFaction(id)
     return row[3] == "" or mine == "" or row[3] == mine
 end
 
-local function paintReputations()
-    if not ownFaction(repP.faction) then
-        local factions = ns.Factions()
+-- The factions a page lists: the battlegrounds' live on the PvP tab (owner's request of
+-- 2026-12-09), every other one on Reputations.
+local function pageFactions(P)
+    if P == bgP then return ns.PvpFactions() end
+    local out = {}
+    for _, f in ipairs(ns.Factions()) do
+        if not ns.PVP_FACTIONS[f.id] then out[#out + 1] = f end
+    end
+    return out
+end
+
+-- What a faction gives, standing by standing (the Reputations page, and a battleground's on the
+-- PvP tab).
+local function paintLadder(repP)
+    if not ownFaction(repP.faction) or (ns.PVP_FACTIONS[repP.faction] and true or false) ~= (repP == bgP) then
+        local factions = pageFactions(repP)
         repP.faction, repP.line = factions[1] and factions[1].id or nil, nil
     end
     local st = repP.faction and ns.Standing(repP.faction)
@@ -2022,13 +2103,13 @@ local function paintReputations()
     local chips
     if #profs > 1 then
         chips = { { label = L.STRIP_ALL, icon = S.TAB.list, count = nil, on = repP.line == nil, all = true,
-                    pick = function() ns.PickRepLine(nil) end } }
+                    pick = function() ns.PickRepLine(nil, repP) end } }
         local all = 0
         for _, pr in ipairs(profs) do
             local text, icon = repLineLabel(pr.line)
             all = all + pr.count
             chips[#chips + 1] = { key = pr.line, label = text, icon = icon, count = pr.count, on = repP.line == pr.line,
-                                  pick = function() ns.PickRepLine(pr.line) end }
+                                  pick = function() ns.PickRepLine(pr.line, repP) end }
         end
         chips[1].count = all
     end
@@ -2047,10 +2128,12 @@ local function paintReputations()
     legend[#legend + 1] = { mark = "dot", text = L.S_CAN }
     legend[#legend + 1] = { mark = "ring", text = L.LEG_LOCKED }
     repP.legend:Set(legend)
-    drops[1]:Set(st and st.name or "", repP.faction and ns.FactionIcon(repP.faction) or PAGE_ICON[2],
-                 st and (st.met and ns.StandingName(st.reaction) or L.NOT_MET) or nil,
-                 st and st.met and STANDING_COLOR[st.reaction] or S.FAINT)
-    drops[1].menuW, drops[1].menuFill = 290, S.WIDE_W - 2 * S.PAD
+    if repP ~= bgP then
+        drops[1]:Set(st and st.name or "", repP.faction and ns.FactionIcon(repP.faction) or PAGE_ICON[2],
+                     st and (st.met and ns.StandingName(st.reaction) or L.NOT_MET) or nil,
+                     st and st.met and STANDING_COLOR[st.reaction] or S.FAINT)
+        drops[1].menuW, drops[1].menuFill = 290, pageW()
+    end
     if c then
         countText:SetText((c.icon and (S.IconTag(c.icon, 14) .. " ") or "")
             .. colour(number(c.have), S.TEXT) .. " " .. (c.name or L.CURRENCY))
@@ -2058,11 +2141,13 @@ local function paintReputations()
         countText:SetText(S.Emph(L.COUNT:format(shown)))
     end
 end
+local function paintReputations() paintLadder(repP) end
 repP.sig = function() return table.concat({ repP.faction or "", tostring(repP.line), ns.db.filter, find, goneSig() }, "|") end
+bgP.sig = function() return table.concat({ bgP.faction or "", tostring(bgP.line), ns.db.filter, find, goneSig() }, "|") end
 
 local function factionItems()
     local items, group = {}, nil
-    for _, f in ipairs(ns.Factions()) do
+    for _, f in ipairs(pageFactions(repP)) do
         if f.group ~= group then
             group = f.group
             items[#items + 1] = { head = L["GROUP_" .. group:upper()] }
@@ -2097,7 +2182,7 @@ end
 local function buildRealStrip(card)
     local f = CreateFrame("Frame", nil, card)
     f:SetPoint("TOPLEFT", D.PAD, -5)
-    f:SetSize(LIST_W, D.STRIP)
+    f:SetSize(listW(), D.STRIP)
     f:EnableMouse(true)
     S.Box(f, { 1, 0.925, 0.784, 0.05 }, S.LINE, S.R_MD)
     f.icon = S.IconBox(f, 32)
@@ -2158,7 +2243,8 @@ local function paintRealStrip()
     local left = 48 + math.max(measure(r.name, 14, "bold"), measure(have) + (r.cap and 92 or 0))
     local right = 8 + f.map:GetWidth() + 10
         + (spot and math.max(measure(spot.who, 13), measure(spot.zone or "")) or 0)
-    local room = LIST_W - left - right - 40
+    f:SetWidth(listW())
+    local room = listW() - left - right - 40
     -- the tooltip always says it; the strip only while two lines of it fit
     local fits = room >= 150 and measure(L.REAL_HOW) <= 2 * room - 24
     f.how:SetShown(fits)
@@ -2215,12 +2301,12 @@ local function paintReals()
     realP.classes = classes
     paintList(realP, memo.blocks, chips)
     paintRealStrip()
-    local legend = { { sample = "100", color = S.GOLD_DIM, text = L.LEG_REALS },
+    local legend = { { sample = "100", color = S.GOLD_DIM, text = L.LEG_REALS, opt = true },
                      { sep = true },
                      { mark = "check", text = L.S_HAVE },
                      { mark = "dot", text = L.S_BUY },
                      { mark = "ring", text = L.LEG_SHORT } }
-    if memo.other then legend[#legend + 1] = { mark = "lock", text = L.S_CLASS, opt = true } end
+    if memo.other then legend[#legend + 1] = { mark = "lock", text = L.S_CLASS } end
     realP.legend:Set(legend)
     drops[1]:Set(classLabel(realP.class))
     drops[1].menuW, drops[1].menuFill = nil, nil
@@ -2267,7 +2353,7 @@ end
 -- Three columns, or two when more than an eighth of the names would be cut in three. The names
 -- are measured as the list knows them now: nothing is asked of the game for a row out of sight.
 local function dropCols(P, rows)
-    local room = math.floor(BOX_W / 3) - 1 - 24 - 22 - (P.priceW and (P.priceW + 6) or 0) - skillW()
+    local room = math.floor(boxW() / 3) - 1 - 24 - 22 - (P.priceW and (P.priceW + 6) or 0) - skillW()
         - (P.showProf and 18 or 0)
     local cut = 0
     for _, d in ipairs(rows) do
@@ -2394,6 +2480,408 @@ local function qualityItems()
     return items
 end
 
+-- PvP -----------------------------------------------------------------------------------------------
+-- The Premier PvP gear by rank (owner's request of 2026-12-09). On top a strip: the rank with its
+-- title, honor against its cap, the marks of honor, the vendors. Under it the ladder of the
+-- fourteen ranks: a click shows only what that rank opens. A set is a block of pairs, the rare
+-- piece at the left and at the right the epic one the rank's seal makes of it. The first list
+-- also leads to the battleground factions, whose ladder of standings then takes the page.
+
+local LADDER_H = 24
+pvpP.top = D.STRIP + 5 + LADDER_H + 4
+pvpP.chipsMin = 1   -- "All" and one set still show: the chips name the parts of the page
+local RANK_BADGE = "Interface\\PvPRankBadges\\PvPRank%02d"
+local MARK_ITEMS = { 20560, 20559, 20558, 274895 }   -- Alterac Valley, Arathi Basin, Warsong Gulch, Darkspear Islands
+
+local function rankBadge(r) return (r and r > 0) and RANK_BADGE:format(r) or ns.HONOR_ICON end
+-- Honor, marks and money as one text: "2 650  [AV] 15".
+local function pvpCostText(honor, mark, marks, copper)
+    local parts = {}
+    if honor > 0 then parts[#parts + 1] = S.IconTag(ns.Honor().icon, 12) .. " " .. number(honor) end
+    if marks > 0 then parts[#parts + 1] = marksTag(mark, marks) end
+    if copper > 0 then parts[#parts + 1] = S.MoneyText(copper, true) end
+    return table.concat(parts, "  ")
+end
+ns.PvpCostText = pvpCostText
+-- "12, General" in the colour of reached (good), not reached (bad) or unknown.
+local function rankText(rank)
+    local mine = ns.PvpRank()
+    local text = L.PVP_RANK_N:format(rank) .. ", " .. ns.PvpTitle(rank)
+    if mine == nil then return text end
+    return colour(text, mine >= rank and S.GOOD or S.BAD)
+end
+-- A set's name without what every set of the side shares: "Refuge" of "Field Marshal's Refuge".
+local function setShort(set)
+    local name = ns.PvpSetName(set, true)
+    return name:match("'s%s+(.+)$") or name
+end
+
+-- The rows of the chosen PvP item's panel: an epic piece as its three steps (the rare piece, the
+-- seal of its rank, the vendor), the others as where, what rank and what it costs.
+local function pvpInspect(v)
+    local e = v.entry
+    local rows = {}
+    local spot = ns.Spot(e.npc)
+    local where = spot and spot.who ~= "" and (colour(spot.who, S.GOLD) .. (spot.zone and (", " .. spot.zone) or "")) or nil
+    if e.role == "epic" then
+        local rare = ns.Pvp(e.pair)
+        local had = rare and (C_Item.GetItemCount and C_Item.GetItemCount(rare.item, true) or 0) > 0
+        if rare then
+            rows[#rows + 1] = { icon = ns.ItemIcon(rare.item), label = L.F_STEP_RARE,
+                                value = had and colour(L.F_IN_BAGS, S.GOOD)
+                                    or pvpCostText(rare.honor, rare.mark, rare.marks, 0),
+                                short = had and colour(L.F_IN_BAGS, S.GOOD) or nil }
+        end
+        if e.seal then
+            rows[#rows + 1] = { icon = ns.ItemIcon(e.seal), label = L.F_STEP_SEAL,
+                                value = rankText(e.rank) .. "  " .. pvpCostText(e.honor, 0, 0, 0),
+                                short = rankText(e.rank) }
+        end
+    else
+        if e.rank > 0 then
+            rows[#rows + 1] = { icon = rankBadge(e.rank), label = L.F_RANK, value = rankText(e.rank) }
+        end
+        local cost = pvpCostText(e.honor, e.mark, e.marks, e.copper)
+        if cost ~= "" then rows[#rows + 1] = { icon = ns.Honor().icon, label = L.F_COST, value = cost } end
+        if e.role == "rare" then
+            local epic = ns.Pvp(e.pair)
+            if epic then
+                rows[#rows + 1] = { icon = ns.ItemIcon(epic.item), label = L.F_THEN,
+                                    value = L.F_THEN_V:format(epic.rank), short = L.PVP_RANK_N:format(epic.rank) }
+            end
+        end
+    end
+    if where then
+        rows[#rows + 1] = { icon = ns.KIND_ICON.vendor, label = L.F_SOURCE, value = where, short = colour(spot.who, S.GOLD) }
+    end
+    local text, c = ns.StateText(v.state, v.arg or e)
+    rows[#rows + 1] = { mark = v.mark or "none", markColor = v.markColor, label = L.F_STATE, value = colour(text, c) }
+    return rows, spot
+end
+ns.PvpInspect = pvpInspect
+
+-- The facts of a PvP item for its tooltip: { label, value, colour }.
+function pvpFacts(e, state, arg)
+    local out = {}
+    if e.set then
+        local set = ns.PvpSets()[e.set]
+        out[#out + 1] = { L.F_SET, ns.PvpSetName(set, e.role == "epic") }
+    end
+    if e.role == "epic" then
+        local rare = ns.Pvp(e.pair)
+        if rare then out[#out + 1] = { L.F_STEP_RARE, ns.ItemName(rare.item) } end
+        if e.seal then out[#out + 1] = { L.F_STEP_SEAL, ns.ItemName(e.seal) } end
+    end
+    if e.rank > 0 then
+        local mine = ns.PvpRank()
+        out[#out + 1] = { L.F_RANK, L.PVP_RANK_N:format(e.rank) .. ", " .. ns.PvpTitle(e.rank),
+                          mine and (mine >= e.rank and S.GOOD or S.BAD) or nil }
+    end
+    local need = ns.PvpNeeds(e)
+    local cost = pvpCostText(need.honor, need.mark, need.marks, need.copper)
+    if cost ~= "" then out[#out + 1] = { L.F_COST, cost } end
+    local spot = ns.Spot(e.npc)
+    if spot and spot.who ~= "" then
+        out[#out + 1] = { L.F_WHO, spot.zone and (spot.who .. ", " .. spot.zone) or spot.who }
+    end
+    local text, c = ns.StateText(state, arg or e)
+    out[#out + 1] = { L.F_STATE, text, c }
+    return out, spot, {}
+end
+
+-- The strip over the ladder.
+local function buildPvpStrip(card)
+    local f = CreateFrame("Frame", nil, card)
+    f:SetPoint("TOPLEFT", D.PAD, -5)
+    f:SetSize(listW(), D.STRIP)
+    f:EnableMouse(true)
+    S.Box(f, { 1, 0.925, 0.784, 0.05 }, S.LINE, S.R_MD)
+    f.badge = f:CreateTexture(nil, "ARTWORK")
+    f.badge:SetSize(30, 30)
+    f.badge:SetPoint("LEFT", 9, 0)
+    f.name = S.Text(f, 14, S.GOLD, nil, "bold")
+    f.name:SetPoint("TOPLEFT", 48, -6)
+    f.name:SetWordWrap(false)
+    f.rank = S.Text(f, 12, S.MUTED)
+    f.rank:SetPoint("BOTTOMLEFT", 48, 6)
+    f.rank:SetWordWrap(false)
+    f.honor = CreateFrame("Frame", nil, f)
+    f.honor:SetSize(150, 18)
+    f.honor:EnableMouse(true)
+    f.honor.icon = S.IconBox(f.honor, 16)
+    f.honor.icon:SetPoint("LEFT")
+    f.honor.text = S.Text(f.honor, 12, S.TEXT)
+    f.honor.text:SetPoint("LEFT", 22, 0)
+    f.honor.text:SetWordWrap(false)
+    textTip(f.honor)
+    f.bar = S.Progress(f, 6)
+    f.bar:SetWidth(120)
+    f.marks = {}
+    for i, item in ipairs(MARK_ITEMS) do
+        local m = CreateFrame("Frame", nil, f)
+        m:SetSize(44, 16)
+        m:EnableMouse(true)
+        m.icon = S.IconBox(m, 14)
+        m.icon:SetPoint("LEFT")
+        m.text = S.Text(m, 12, S.TEXT)
+        m.text:SetPoint("LEFT", 18, 0)
+        m.text:SetWordWrap(false)
+        m.item = item
+        textTip(m)
+        f.marks[i] = m
+    end
+    f.map = S.Button(f, 80, 28)
+    f.map:SetPoint("RIGHT", -8, 0)
+    S.SetButtonIcon(f.map, ACT_ICON.map)
+    f.map:SetText(L.MAP)
+    f.map:SetWidth(27 + measure(L.MAP, 13) + 10)
+    textTip(f.map)
+    f.map:SetScript("OnClick", function()
+        if f.spot then ns.SetPin(f.spot, true) end
+    end)
+    textTip(f)
+    -- the ladder: a button per rank
+    local lad = CreateFrame("Frame", nil, card)
+    lad:SetPoint("TOPLEFT", D.PAD, -5 - D.STRIP - 5)
+    lad:SetSize(listW(), LADDER_H)
+    lad.steps = {}
+    for r = 1, ns.PVP_RANKS do
+        local b = CreateFrame("Button", nil, lad)
+        b:SetHeight(LADDER_H)
+        S.Box(b, S.CLEAR, S.LINE, S.R_SM)
+        b.badge = b:CreateTexture(nil, "ARTWORK")
+        b.badge:SetSize(16, 16)
+        b.badge:SetPoint("LEFT", 3, 0)
+        b.badge:SetTexture(rankBadge(r))
+        b.num = S.Text(b, 12, S.MUTED, nil, "bold")
+        b.num:SetPoint("LEFT", 21, 0)
+        b.num:SetText(tostring(r))
+        b.rank = r
+        b:SetScript("OnClick", function(self)
+            hideTip()
+            ns.PickPvpRank(pvpP.rank ~= self.rank and self.rank or nil)
+        end)
+        textTip(b)
+        lad.steps[r] = b
+    end
+    f.ladder = lad
+    return f
+end
+
+local function paintPvpStrip(counts)
+    local f = pvpP.strip
+    local rank = ns.PvpRank()
+    local sd = ns.Side()
+    f.badge:SetTexture(rankBadge(rank))
+    f.name:SetText(rank and rank > 0 and ns.PvpTitle(rank) or L.PVP_NO_RANK)
+    f.rank:SetText(rank == nil and L.PVP_RANK_UNKNOWN or L.PVP_RANK_OF:format(rank, ns.PVP_RANKS))
+    local h = ns.Honor()
+    local text = h.cap and L.REAL_HAVE_CAP:format(number(h.have), number(h.cap)) or number(h.have)
+    local left = 48 + math.max(measure(f.name:GetText() or "", 14, "bold"), measure(f.rank:GetText() or "")) + 18
+    f.honor:ClearAllPoints()
+    f.honor:SetPoint("TOPLEFT", left, -5)
+    f.honor.icon:SetIcon(h.icon)
+    f.honor.text:SetText(S.Emph(text))
+    f.honor.tip, f.honor.tip2 = h.name, L.PVP_HONOR_TIP
+    f.bar:SetShown(h.cap ~= nil)
+    f.bar:ClearAllPoints()
+    f.bar:SetPoint("LEFT", f.honor, "LEFT", 22 + measure(text) + 8, 0)
+    if h.cap then f.bar:Set(math.min(1, h.have / math.max(1, h.cap)), S.GOOD) end
+    -- the marks under it, as far as they fit before the map button
+    local x = left
+    local limit = listW() - 8 - f.map:GetWidth() - 8
+    for _, m in ipairs(f.marks) do
+        local n = ns.Marks(m.item)
+        local w = 18 + measure(tostring(n)) + 10
+        m:ClearAllPoints()
+        m:SetPoint("BOTTOMLEFT", x, 6)
+        m:SetWidth(w)
+        m.icon:SetIcon(ns.ItemIcon(m.item))
+        m.text:SetText(tostring(n))
+        m.tip, m.tip2 = ns.ItemName(m.item), L.PVP_MARK_TIP
+        m:SetShown(x + w <= limit)
+        x = x + w + 4
+    end
+    local v = ns.Data.pvp and ns.Data.pvp.vendors[sd ~= "" and sd or "H"] or {}
+    local spot = ns.Spot(v.armor)
+    f.spot = spot
+    f.map:SetEnabled(spot ~= nil)
+    local names = {}
+    for _, k in ipairs({ "armor", "weapon", "acc", "mount" }) do
+        local s = ns.Spot(v[k])
+        if s and s.who ~= "" then names[#names + 1] = s.who end
+    end
+    f.map.tip = spot and L.SHOW_MAP_TIP:format(spot.who) or L.NO_PLACE
+    f.map.tip2 = names[1] and (L.PVP_VENDORS .. ": " .. table.concat(names, ", ")) or nil
+    f.tip, f.tip2 = L.TAB_PVP, L.PVP_STRIP_TIP
+    -- the ladder
+    local lad = f.ladder
+    lad:SetWidth(listW())
+    local gap = 3
+    local w = (listW() - gap * (ns.PVP_RANKS - 1)) / ns.PVP_RANKS
+    for r, b in ipairs(lad.steps) do
+        b:ClearAllPoints()
+        b:SetPoint("LEFT", math.floor((r - 1) * (w + gap)), 0)
+        b:SetWidth(math.floor(w))
+        local on, reached = pvpP.rank == r, (rank or 0) >= r
+        S.Fill(b, on and SELECTED or (reached and { S.GOOD[1], S.GOOD[2], S.GOOD[3], 0.12 }) or S.CLEAR)
+        S.SetBorder(b, (rank == r and S.GOLD) or (on and S.FILL_EDGE) or S.LINE)
+        b.num:SetTextColor(unpack((on or rank == r) and S.TEXT or reached and S.GOOD or S.MUTED))
+        b.badge:SetAlpha(reached and 1 or 0.45)
+        local n = counts[r] or 0
+        b.tip = L.PVP_RANK_N:format(r) .. ", " .. ns.PvpTitle(r)
+        b.tip2 = L.PVP_LADDER_TIP:format(n) .. (reached and ("\n" .. colour(L.PVP_REACHED, S.GOOD)) or "")
+    end
+end
+
+local function pvpClassLabel(c)
+    local id = (c == nil or c == "mine") and ns.MyClass() or c
+    local name = ns.PlayerClassName(id)
+    return (c == nil or c == "mine") and L.CLASS_MINE:format(name) or name, ns.ClassIcon(id) or S.TAB.list
+end
+
+local function paintPvpGear()
+    if pvpP.class == nil then pvpP.class = "mine" end
+    local opts = { class = pvpP.class, filter = ns.db.filter, find = find, rank = pvpP.rank }
+    local chip = pvpP.chip
+    if chip then
+        local n = chip:match("^set(%d+)$")
+        if n then opts.part, opts.set = "set", tonumber(n) else opts.part = chip end
+    end
+    local blocks, parts, ranks = ns.PvpList(opts)
+    local memo = pvpP.memo
+    local stamp = pvpP.sig() .. "|" .. ns.version
+    if not (memo and memo.stamp == stamp) then
+        memo = { stamp = stamp, blocks = {}, shown = 0 }
+        pvpP.memo = memo
+        local mine = ns.PvpRank() or 0
+        local longest, notes = "", ""
+        for _, b in ipairs(blocks) do
+            local blk = { views = {}, main = false }
+            if b.part == "set" then
+                blk.icon = ns.ClassIcon(b.set.class)
+                blk.title = ns.PvpSetName(b.set, true)
+                blk.right, blk.rightColor = L.PVP_PAIR, S.FAINT
+            elseif b.part == "weapon" then
+                blk.icon = ns.PVP_PART_ICON.weapon
+                blk.title = L.PVP_WEAPONS
+            else
+                blk.icon = ns.PVP_PART_ICON.reward
+                blk.title = L.PVP_RANK_N:format(b.rank) .. ": " .. ns.PvpTitle(b.rank)
+            end
+            if b.rank then
+                if mine >= b.rank then blk.right, blk.rightColor, blk.rmark = L.BAND_OPEN, S.GOOD, "check"
+                else
+                    blk.right, blk.rightColor, blk.rmark = L.PVP_NEEDS:format(b.rank), S.FAINT, "lock"
+                    blk.dimmed = b.part == "reward" and pvpP.rank == nil
+                end
+            end
+            local n = 0
+            for i = 1, #b.rows do
+                local e = b.rows[i]
+                if e then
+                    local v = newView(e, e.state, select(2, ns.PvpState(e)))
+                    blk.views[i] = v
+                    n = n + 1
+                    decorate(v)
+                    if v.price and measure(v.price) > measure(longest) then longest = v.price end
+                    if v.note and #v.note > #notes then notes = v.note end
+                else
+                    blk.views[i] = false
+                end
+            end
+            blk.count = n
+            memo.shown = memo.shown + n
+            memo.blocks[#memo.blocks + 1] = blk
+        end
+        memo.priceW = longest ~= "" and math.max(24, measure(longest) + 2) or nil
+        memo.noteW = notes ~= "" and math.min(60, measure(notes) + 8) or nil
+    end
+    pvpP.skill, pvpP.showKind, pvpP.showProf = true, false, false
+    pvpP.priceW, pvpP.noteW, pvpP.colsNow = memo.priceW, memo.noteW, 2
+    -- the chips: every set of the class, the weapons, the rank rewards
+    local all = (parts.set or 0) + (parts.weapon or 0) + (parts.reward or 0)
+    local chips = { { label = L.SLOT_ALL, icon = S.TAB.list, count = all, on = chip == nil, all = true,
+                      pick = function() ns.PickPvpChip(nil) end } }
+    for _, set in ipairs(ns.PvpClassSets(pvpP.class)) do
+        local key = "set" .. set.index
+        chips[#chips + 1] = { key = key, label = setShort(set), icon = ns.PVP_PART_ICON.set, on = chip == key,
+                              pick = function() ns.PickPvpChip(key) end }
+    end
+    if (parts.weapon or 0) > 0 then
+        chips[#chips + 1] = { key = "weapon", label = L.PVP_WEAPONS, icon = ns.PVP_PART_ICON.weapon,
+                              count = parts.weapon, on = chip == "weapon", pick = function() ns.PickPvpChip("weapon") end }
+    end
+    if (parts.reward or 0) > 0 then
+        chips[#chips + 1] = { key = "reward", label = L.PVP_REWARDS, icon = ns.PVP_PART_ICON.reward,
+                              count = parts.reward, on = chip == "reward", pick = function() ns.PickPvpChip("reward") end }
+    end
+    paintList(pvpP, memo.blocks, chips)
+    paintPvpStrip(ranks)
+    pvpP.legend:Set({ { sample = "12", text = L.LEG_RANK },
+                      { sample = "2650", color = S.GOLD_DIM, text = L.LEG_HONOR, opt = true },
+                      { icon = ns.ItemIcon(MARK_ITEMS[1]), text = L.LEG_MARKS, opt = true },
+                      { sep = true },
+                      { mark = "check", text = L.S_HAVE },
+                      { mark = "dot", text = L.S_PVP_BUY },
+                      { mark = "ring", text = L.S_PVP_SHORT },
+                      { mark = "lock", text = L.LEG_RANK_LOCK, opt = true } })
+    drops[1]:Set(pvpClassLabel(pvpP.class))
+    drops[1].menuW, drops[1].menuFill = 260, nil
+    countText:SetText(S.Emph(L.COUNT:format(memo.shown)))
+end
+pvpP.sig = function()
+    return table.concat({ tostring(pvpP.class), pvpP.chip or "", tostring(pvpP.rank), ns.db.filter, find, goneSig() }, "|")
+end
+
+local function paintPvp()
+    if pvpP.bg then
+        bgP.faction = pvpP.bg
+        paintLadder(bgP)
+        pvpP.bg = bgP.faction
+        local st = bgP.faction and ns.Standing(bgP.faction)
+        drops[1]:Set(st and st.name or "", bgP.faction and ns.FactionIcon(bgP.faction) or ns.HONOR_ICON,
+                     st and (st.met and ns.StandingName(st.reaction) or L.NOT_MET) or nil,
+                     st and st.met and STANDING_COLOR[st.reaction] or S.FAINT)
+        drops[1].menuW, drops[1].menuFill = 260, nil
+    else
+        paintPvpGear()
+    end
+end
+
+-- The first list of the PvP tab: the rank gear by class (this character's first), then the
+-- battleground factions with their standings.
+local function pvpItems()
+    local items = { { head = L.PVP_GEAR } }
+    local mine = ns.MyClass()
+    local seen = {}
+    local function add(c)
+        local id = c == "mine" and mine or c
+        if seen[id] then return end
+        seen[id] = true
+        local text, icon = pvpClassLabel(c)
+        items[#items + 1] = { text = text, icon = icon, on = not pvpP.bg and (pvpP.class == c),
+                              pick = function() ns.PickPvpClass(c) end }
+    end
+    if mine > 0 then add("mine") end
+    local have = {}
+    for _, set in ipairs(ns.PvpSets()) do
+        if set.side == ns.Side() or ns.Side() == "" then have[set.class] = true end
+    end
+    for _, id in ipairs(ns.CLASS_IDS) do
+        if have[id] then add(id) end
+    end
+    items[#items + 1] = { head = L.PVP_BG }
+    for _, f in ipairs(ns.PvpFactions()) do
+        local standing = f.met and ns.StandingName(f.reaction) or L.NOT_MET
+        items[#items + 1] = { text = f.name, icon = f.icon, on = pvpP.bg == f.id,
+                              right = f.can > 0 and (standing .. "  " .. colour(f.can, S.WARN)) or standing,
+                              tip = f.can > 0 and L.TIP_CAN:format(f.can) or L.TIP_ITEMS:format(f.count),
+                              pick = function() ns.PickFaction(f.id) end }
+    end
+    return items
+end
+
 -- The wish list -------------------------------------------------------------------------------------
 
 -- What a wish waits for, in a few words: who has it and where, the skill or the reputation
@@ -2427,168 +2915,429 @@ end
 
 local WISH_SIGN = { can = "dot", grow = "ring", got = "check" }
 
--- The strip under the wish list (owner's request of 2026-12-02): what the wishes still to get
--- cost, one cell per currency with what the character has or still lacks, and at a vendor who
--- sells some of them Buy all here; elsewhere a line says where that button comes.
+-- The wish list at the right of every page (owner's request of 2026-12-09) ------------------------
+-- Open: the wishes in their groups, a row each with what it waits for and what it costs, and
+-- under them what all of them cost, with Buy all here at a vendor who sells some of them. Folded:
+-- a narrow strip with the count of each group, which a click opens again. A click on a wish shows
+-- it in the panel under the list, as a row of the page would; a right click takes it off.
+
 local MONEY_ICON = TI .. "INV_Misc_Coin_01"
-wishP.foot = D.STRIP + 4
-wishP.buildFoot = function(card)
-    local f = CreateFrame("Frame", nil, card)
-    f:SetPoint("BOTTOMLEFT", D.PAD, 5)
-    f:SetSize(LIST_W, D.STRIP)
-    f:EnableMouse(true)
-    S.Box(f, { 1, 0.925, 0.784, 0.05 }, S.LINE, S.R_MD)
-    f.head = S.Text(f, 12, S.GOLD_DIM, nil, "bold")
-    f.head:SetPoint("TOPLEFT", 10, -7)
-    f.head:SetText(S.Upper(L.TOTAL_HEAD))
-    f.head:SetWordWrap(false)
-    f.sub = S.Text(f, 12, S.MUTED)
-    f.sub:SetPoint("BOTTOMLEFT", 10, 7)
-    f.sub:SetWordWrap(false)
-    f.cells = {}
-    f.buy = S.Button(f, 140, 28)
-    f.buy:SetPoint("RIGHT", -8, 0)
-    S.SetButtonIcon(f.buy, ACT_ICON.price)
-    S.Primary(f.buy)
-    textTip(f.buy)
-    f.buy:SetScript("OnClick", function() ns.BuyAllWishes() end)
-    f.hint = S.Text(f, 12, S.FAINT)
-    f.hint:SetPoint("RIGHT", -10, 0)
-    f.hint:SetJustifyH("RIGHT")
-    f.hint:SetJustifyV("MIDDLE")
-    f.hint:SetWordWrap(true)
-    if f.hint.SetMaxLines then f.hint:SetMaxLines(2) end
-    textTip(f)
-    return f
-end
-local function footCell(f, i)
-    local c = f.cells[i]
+local side
+local SIDE_ROW, SIDE_HEAD, SIDE_TOP = 34, 22, 34
+
+local function sideRow(f, i)
+    local c = f.rows[i]
     if c then return c end
-    c = CreateFrame("Frame", nil, f)
-    c:SetHeight(D.STRIP - 8)
+    c = CreateFrame("Button", nil, f.sheet)
+    c:SetFrameLevel((tonumber(f.sheet:GetFrameLevel()) or 0) + 2)
+    S.Box(c, S.CLEAR, S.CLEAR, S.R_SM)
     c.icon = S.IconBox(c, 22)
-    c.icon:SetPoint("LEFT")
-    c.need = S.Text(c, 13, S.TEXT, nil, "bold")
-    c.need:SetPoint("TOPLEFT", 28, -2)
-    c.need:SetWordWrap(false)
-    c.have = S.Text(c, 12, S.MUTED)
-    c.have:SetPoint("BOTTOMLEFT", 28, 2)
-    c.have:SetWordWrap(false)
-    f.cells[i] = c
+    c.icon:SetPoint("LEFT", 4, 0)
+    c.sign = newMark(c)
+    c.sign:SetPoint("LEFT", 7, 0)
+    c.head = S.Text(c, 12, S.GOLD_DIM, nil, "bold")
+    c.head:SetPoint("LEFT", 24, 0)
+    c.head:SetPoint("RIGHT", -6, 0)
+    c.head:SetJustifyH("LEFT")
+    c.head:SetWordWrap(false)
+    c.mark = newMark(c)
+    c.mark:SetPoint("TOPRIGHT", -5, -5)
+    c.name = S.Text(c, 12)
+    c.name:SetPoint("TOPLEFT", 31, -3)
+    c.name:SetPoint("TOPRIGHT", -20, -3)
+    c.name:SetJustifyH("LEFT")
+    c.name:SetWordWrap(false)
+    c.cost = S.Text(c, 12, S.GOLD_DIM)
+    c.cost:SetPoint("BOTTOMRIGHT", -6, 3)
+    c.cost:SetJustifyH("RIGHT")
+    c.cost:SetWordWrap(false)
+    c.note = S.Text(c, 12, S.MUTED)
+    c.note:SetPoint("BOTTOMLEFT", 31, 3)
+    c.note:SetPoint("RIGHT", c.cost, "LEFT", -6, 0)
+    c.note:SetJustifyH("LEFT")
+    c.note:SetWordWrap(false)
+    if c.RegisterForClicks then c:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+    c:SetScript("OnEnter", function(self)
+        if self.view and self.view.key ~= ns.wishPick then S.Fill(self, S.RAISED_HOVER) end
+    end)
+    c:SetScript("OnLeave", function(self)
+        if self.view and self.view.key ~= ns.wishPick then S.Fill(self, S.CLEAR) end
+    end)
+    c:SetScript("OnClick", function(self, button) ns.ClickWish(self.view, button) end)
+    rawset(c, "tipClicks", true)
+    f.rows[i] = c
     return c
 end
-function paintWishFoot(list, total)
-    local f = wishP.footer
-    if not f then return end
-    f:SetShown(total > 0)
-    if total == 0 then return end
-    local rows, unpriced = ns.WishTotals(list)
-    local offers = ns.merchant and ns.MerchantOffers() or {}
-    -- the right end: Buy all here at a vendor who sells wishes, else where it comes
-    local right
-    if offers[1] then
-        local text = L.BUY_ALL_HERE:format(#offers)
-        local sum = 0
-        for _, o in ipairs(offers) do sum = sum + o.price end
-        f.buy:SetText(text)
-        f.buy:SetWidth(27 + measure(text, 13) + 12)
-        f.buy.tip = text .. (sum > 0 and ("  " .. S.MoneyText(sum, true)) or "")
-        f.buy.tip2 = L.BUY_ALL_TIP
-        right = f.buy:GetWidth() + 16
-    end
-    f.buy:SetShown(offers[1] ~= nil)
-    f.sub:SetText(unpriced > 0 and L.TOTAL_UNPRICED:format(unpriced) or "")
-    local x = 10 + math.max(measure(S.Upper(L.TOTAL_HEAD), 12, "bold"), measure(f.sub:GetText() or "")) + 18
-    local limit = LIST_W - (right or 0) - 8
-    local lines = {}
-    for i, t in ipairs(rows) do
-        local c = footCell(f, i)
-        local cur = t.cur > 0 and ns.Currency(t.cur) or nil
-        local function amount(n) return t.cur > 0 and number(n) or S.MoneyText(n, true) end
-        local need = amount(t.need)
-        local have = t.short > 0 and colour(L.TOTAL_SHORT:format(amount(t.short)), S.BAD)
-            or colour(L.TOTAL_ENOUGH, S.GOOD) .. ", " .. L.TOTAL_HAVE:format(amount(t.have))
-        local w = 28 + math.max(measure(need, 13, "bold"), measure(have)) + 18
-        local name = cur and (cur.name or L.CURRENCY) or L.MONEY
-        lines[#lines + 1] = name .. ": " .. need .. ", " .. L.TOTAL_HAVE:format(amount(t.have))
-        if x + w <= limit then
-            c:ClearAllPoints()
-            c:SetPoint("LEFT", x, 0)
-            c:SetWidth(w)
-            c.icon:SetIcon(cur and cur.icon or (t.cur > 0 and ns.REAL_ICON) or MONEY_ICON)
-            c.need:SetText(need)
-            c.have:SetText(have)
-            c:Show()
-            x = x + w
-        else
-            c:Hide()
-        end
-    end
-    for i = #rows + 1, #f.cells do f.cells[i]:Hide() end
-    if not rows[1] then
-        local c = footCell(f, 1)
-        c:ClearAllPoints()
-        c:SetPoint("LEFT", x, 0)
-        c:SetWidth(200)
-        c.icon:SetIcon(MONEY_ICON)
-        c.need:SetText(L.TOTAL_NONE)
-        c.have:SetText("")
-        c:Show()
-        x = x + 200
-    end
-    -- the place for Buy all, said while no vendor sells a wish
-    f.hint:SetShown(not offers[1])
-    if not offers[1] then f.hint:SetWidth(math.max(1, LIST_W - x - 20)) end
-    f.hint:SetText(L.VENDOR_HINT)
-    f.hint:SetShown(not offers[1] and LIST_W - x - 20 >= 120)
-    f.tip = L.TOTAL_HEAD
-    f.tip2 = table.concat(lines, "\n") .. "\n" .. L.TOTAL_TIP
+
+-- One line of the strip under the wishes: a currency, what all wishes ask of it, what is short.
+local function sideLine(foot, i)
+    local l = foot.lines[i]
+    if l then return l end
+    l = CreateFrame("Frame", nil, foot)
+    l:SetHeight(18)
+    l:EnableMouse(true)
+    l.icon = S.IconBox(l, 16)
+    l.icon:SetPoint("LEFT")
+    l.need = S.Text(l, 12, S.TEXT, nil, "bold")
+    l.need:SetPoint("LEFT", 22, 0)
+    l.need:SetWordWrap(false)
+    l.have = S.Text(l, 12, S.MUTED)
+    l.have:SetPoint("RIGHT")
+    l.have:SetJustifyH("RIGHT")
+    l.have:SetWordWrap(false)
+    textTip(l)
+    foot.lines[i] = l
+    return l
 end
 
-local function paintWishes()
-    local list, counts, total = ns.Wishes()
-    local blocks, cur = {}, nil
-    local longest, width, priceW = "", 0, 0
-    for _, w in ipairs(list) do
-        if w.head then
-            cur = { views = {}, title = L["WISH_" .. w.head:upper()], sign = WISH_SIGN[w.head], main = false,
-                    icon = w.head == "hunt" and ns.KIND_ICON.drop or nil }
-        elseif cur and ns.Matches(w.name, find) then
-            local v = newView(w.recipe or w.entry, w.state, w.arg)
-            v.note = ns.WishNote(w)
-            -- the price column: what the wish still costs, in money or its currency
-            decorate(v)
-            local cost, curId = ns.WishCost(w)
-            v.price = cost and ns.CostText(cost, curId) or nil
-            v.priceBad = false
-            if v.price then priceW = math.max(priceW, measure(v.price) + (curId > 0 and 18 or 0)) end
-            if #v.note > #longest then longest = v.note end
-            cur.views[#cur.views + 1] = v
-            cur.count = #cur.views
-            -- a head with nothing under it (the search) never shows
-            if #cur.views == 1 then blocks[#blocks + 1] = cur end
+local function buildSide(body)
+    local f = S.Card(body)
+    f.rows, f.items, f.offset, f.total = {}, {}, 0, 0
+    -- open
+    local o = CreateFrame("Frame", nil, f)
+    o:SetAllPoints()
+    f.open = o
+    o.star = o:CreateTexture(nil, "ARTWORK")
+    o.star:SetTexture(WISH_STAR)
+    o.star:SetVertexColor(S.GOLD[1], S.GOLD[2], S.GOLD[3], 1)
+    o.star:SetSize(14, 14)
+    o.star:SetPoint("TOPLEFT", 10, -10)
+    o.title = S.Text(o, 12, S.GOLD_DIM, nil, "bold")
+    o.title:SetPoint("TOPLEFT", 30, -10)
+    o.title:SetPoint("RIGHT", -36, 0)
+    o.title:SetJustifyH("LEFT")
+    o.title:SetWordWrap(false)
+    f.fold = S.Button(f, 26, 26)
+    f.fold:SetPoint("TOPRIGHT", -5, -5)
+    f.fold:SetText("»")
+    f.fold.tip = L.WISH_FOLD
+    textTip(f.fold)
+    f.fold:SetScript("OnClick", function() ns.SetWishOpen(not (ns.db.wishOpen ~= false)) end)
+    o.rule = S.Divider(o)
+    o.rule:SetHeight(1)
+    o.rule:SetPoint("TOPLEFT", 1, -SIDE_TOP)
+    o.rule:SetPoint("TOPRIGHT", -1, -SIDE_TOP)
+    f.clip = CreateFrame("Frame", nil, o)
+    if f.clip.SetClipsChildren then f.clip:SetClipsChildren(true) end
+    f.sheet = CreateFrame("Frame", nil, f.clip)
+    f.sheet:SetPoint("TOPLEFT")
+    f.sheet:SetSize(SIDE_W - 8, 1)
+    f.clip:EnableMouseWheel(true)
+    f.clip:SetScript("OnMouseWheel", function(_, delta) ns.ScrollWishes(f.offset - delta * D.WHEEL) end)
+    f.empty = S.Text(o, 12, S.MUTED)
+    f.empty:SetPoint("TOPLEFT", 12, -SIDE_TOP - 12)
+    f.empty:SetPoint("RIGHT", -12, 0)
+    f.empty:SetJustifyH("LEFT")
+    f.empty:SetWordWrap(true)
+    -- what all wishes cost
+    local foot = CreateFrame("Frame", nil, o)
+    foot:SetPoint("BOTTOMLEFT", 6, 6)
+    foot:SetPoint("BOTTOMRIGHT", -6, 6)
+    foot:EnableMouse(true)
+    S.Box(foot, { 1, 0.925, 0.784, 0.05 }, S.LINE, S.R_MD)
+    foot.head = S.Text(foot, 12, S.GOLD_DIM, nil, "bold")
+    foot.head:SetPoint("TOPLEFT", 8, -7)
+    foot.head:SetPoint("RIGHT", -8, 0)
+    foot.head:SetJustifyH("LEFT")
+    foot.head:SetWordWrap(false)
+    foot.head:SetText(S.Upper(L.TOTAL_HEAD))
+    foot.lines = {}
+    foot.sub = S.Text(foot, 12, S.FAINT)
+    foot.sub:SetJustifyH("LEFT")
+    foot.sub:SetWordWrap(false)
+    foot.buy = S.Button(foot, 100, 28)
+    foot.buy:SetPoint("BOTTOMLEFT", 6, 6)
+    foot.buy:SetPoint("BOTTOMRIGHT", -6, 6)
+    S.SetButtonIcon(foot.buy, ACT_ICON.price)
+    S.Primary(foot.buy)
+    textTip(foot.buy)
+    foot.buy:SetScript("OnClick", function() ns.BuyAllWishes() end)
+    textTip(foot)
+    f.foot = foot
+    -- folded: the strip
+    local m = CreateFrame("Button", nil, f)
+    m:SetAllPoints()
+    f.mini = m
+    m.star = m:CreateTexture(nil, "ARTWORK")
+    m.star:SetTexture(WISH_STAR)
+    m.star:SetVertexColor(S.GOLD[1], S.GOLD[2], S.GOLD[3], 1)
+    m.star:SetSize(14, 14)
+    m.star:SetPoint("TOP", 0, -42)
+    m.total = S.Text(m, 13, S.TEXT, nil, "bold")
+    m.total:SetPoint("TOP", m.star, "BOTTOM", 0, -4)
+    m.groups = {}
+    for i, g in ipairs(ns.WISH_GROUPS) do
+        local it = CreateFrame("Frame", nil, m)
+        it:SetSize(SIDE_MINI, 34)
+        it:SetPoint("TOP", 0, -84 - (i - 1) * 38)
+        it.mark = newMark(it)
+        it.mark:SetPoint("TOP", 0, -2)
+        it.icon = S.IconBox(it, 14)
+        it.icon:SetPoint("TOP", 0, -1)
+        it.count = S.Text(it, 12, S.MUTED)
+        it.count:SetPoint("TOP", 0, -18)
+        it.group = g
+        m.groups[i] = it
+    end
+    m:SetScript("OnClick", function() ns.SetWishOpen(true) end)
+    m.tip, m.tip2 = L.TAB_WISHES, L.WISH_UNFOLD
+    textTip(m)
+    return f
+end
+
+-- Where the panel stands: beside the filter row and the page, down to the bottom, or to the
+-- panel of the chosen row, which takes the whole width under both.
+function placeSide(chosen)
+    if not side then return end
+    side:ClearAllPoints()
+    side:SetPoint("TOPRIGHT", frame.body, "TOPRIGHT", 0, -38)
+    side:SetPoint("BOTTOMRIGHT", frame.body, "BOTTOMRIGHT", 0, chosen and (D.INSPECT + D.ROW_GAP) or 0)
+    side:SetWidth(sideW())
+end
+
+-- The wish of a key as a view for the panel under the list, while it is on the list.
+function wishView(key)
+    if not (key and ns.cdb and ns.cdb.want and ns.cdb.want[key]) then return nil end
+    local w = ns.WishOf(key)
+    if not w then return nil end
+    local v = newView(w.recipe or w.entry, w.state, w.arg)
+    v.wish = true
+    return v
+end
+
+-- The list's room: under the head, over the strip of what it all costs.
+local function sideViewH()
+    if not side then return 0 end
+    local h = tonumber(side:GetHeight()) or 0
+    if h <= 1 then h = S.DOCK_H - S.HEADER_H - 2 * S.PAD - 38 end
+    return math.max(0, h - SIDE_TOP - 2 - (side.footH or 0) - 12)
+end
+
+function ns.ScrollWishes(to)
+    local f = side
+    if not f then return end
+    local view = sideViewH()
+    local max = math.max(0, f.total - view)
+    f.offset = math.max(0, math.min(max, math.floor((to or 0) + 0.5)))
+    f.sheet:ClearAllPoints()
+    f.sheet:SetPoint("TOPLEFT", f.clip, "TOPLEFT", 0, f.offset)
+    local k = 0
+    for _, it in ipairs(f.items) do
+        if it.y + it.h > f.offset and it.y < f.offset + view + SIDE_ROW then
+            k = k + 1
+            local c = sideRow(f, k)
+            c:ClearAllPoints()
+            c:SetPoint("TOPLEFT", 0, -it.y)
+            c:SetSize(SIDE_W - 10, it.h)
+            c.view = it.view
+            local head = it.head ~= nil
+            c.sign:Set(head and WISH_SIGN[it.head] or nil)
+            c.head:SetShown(head)
+            c.icon:SetShown(not head or (it.head == "hunt"))
+            c.name:SetShown(not head)
+            c.note:SetShown(not head)
+            c.cost:SetShown(not head)
+            c:EnableMouse(not head)
+            if head then
+                c.icon:ClearAllPoints()
+                c.icon:SetPoint("LEFT", 4, 0)
+                c.icon:SetSize(14, 14)
+                if it.head == "hunt" then c.icon:SetIcon(ns.KIND_ICON.drop) end
+                c.head:SetText(S.Upper(L["WISH_" .. it.head:upper()]) .. "  " .. colour(it.count, S.FAINT))
+                c.mark:Set(nil)
+                S.Fill(c, S.CLEAR)
+                S.SetBorder(c, S.CLEAR)
+                rawset(c, "tipOf", nil)
+            else
+                local v = it.view
+                decorate(v)
+                c.icon:SetSize(22, 22)
+                c.icon:SetIcon(v.icon)
+                c.icon:SetAlpha(v.dim and 0.6 or 1)
+                c.name:SetText(v.name)
+                c.note:SetText(it.note or "")
+                c.cost:SetText(it.cost or "")
+                c.cost:SetTextColor(unpack(it.costBad and S.BAD or S.GOLD_DIM))
+                c.mark:Set(v.mark, v.markColor)
+                local on = v.key == ns.wishPick
+                S.Fill(c, on and SELECTED or S.CLEAR)
+                S.SetBorder(c, on and S.FILL_EDGE or S.CLEAR)
+                tipOn(c, v)
+            end
+            c:Show()
         end
     end
-    if longest ~= "" then width = math.max(60, math.min(230, measure(longest) + 4)) end
-    -- one column while every wish fits in it (a name, its note and its price side by side),
-    -- else two with narrower notes and prices
-    local need = 0
-    for _, bl in ipairs(blocks) do need = need + D.HEAD + 2 + D.GAP + #bl.views * D.LINE_MIN end
-    local one = wishP.list == nil or need - D.GAP <= wishP.list:ViewH() + (wishP.bottom or D.LEGEND) - D.LEGEND
-    wishP.colsNow = one and 1 or 2
-    wishP.showProf = true
-    wishP.noteW = width > 0 and math.min(one and 230 or 130, width) or nil
-    wishP.priceW = priceW > 0 and math.min(one and 130 or 90, priceW) or nil
-    paintList(wishP, blocks)
-    paintWishFoot(list, total)
-    local none = total == 0
-    wishP.empty:Set(none and L.WISH_EMPTY or L.EMPTY, none and L.WISH_EMPTY_SUB or L.EMPTY_SUB)
-    wishP.empty.icon:SetShown(none)
-    wishP.empty.go:SetShown(none)
-    wishP.legend:Set({ { text = L.LEG_WISH } })
-    countText:SetText(S.Emph(L.COUNT_WISHES:format(total) .. ", " .. L.COUNT_CAN:format(counts.can or 0)))
+    for i = k + 1, #f.rows do
+        f.rows[i]:Hide()
+        f.rows[i].view = nil
+    end
 end
-wishP.sig = function() return find end
+
+-- The strip under the wishes: one line per currency (money, honor, marks, Reals) with what all
+-- the wishes still to get ask and what is short; at a vendor who sells some of them, Buy all here.
+local function paintSideFoot(list, total)
+    local foot = side.foot
+    foot:SetShown(total > 0)
+    if total == 0 then
+        side.footH = 0
+        return
+    end
+    local rows, unpriced = ns.WishTotals(list)
+    local offers = ns.merchant and ns.MerchantOffers() or {}
+    local lines, tip = 0, {}
+    local w = SIDE_W - 12 - 16
+    for i, t in ipairs(rows) do
+        if i > 5 then break end
+        local l = sideLine(foot, i)
+        local icon, name
+        if t.cur > 0 then
+            local cur = ns.Currency(t.cur)
+            icon, name = cur.icon or ns.REAL_ICON, cur.name or L.CURRENCY
+        elseif t.cur < 0 then
+            icon, name = ns.ItemIcon(-t.cur), ns.ItemName(-t.cur)
+        else
+            icon, name = MONEY_ICON, L.MONEY
+        end
+        local function amount(n) return t.cur ~= 0 and number(n) or S.MoneyText(n, true) end
+        l:ClearAllPoints()
+        l:SetPoint("TOPLEFT", 8, -24 - (i - 1) * 18)
+        l:SetWidth(w)
+        l.icon:SetIcon(icon)
+        l.need:SetText(amount(t.need))
+        l.have:SetText(t.short > 0 and colour(L.TOTAL_SHORT:format(amount(t.short)), S.BAD)
+            or colour(L.TOTAL_ENOUGH, S.GOOD))
+        l.tip = name
+        l.tip2 = L.TOTAL_HAVE:format(amount(t.have)) .. "\n" .. L.TOTAL_TIP
+        tip[#tip + 1] = name .. ": " .. amount(t.need) .. ", " .. L.TOTAL_HAVE:format(amount(t.have))
+        l:Show()
+        lines = i
+    end
+    for i = lines + 1, #foot.lines do foot.lines[i]:Hide() end
+    local y = 24 + lines * 18
+    if lines == 0 then
+        local l = sideLine(foot, 1)
+        l:ClearAllPoints()
+        l:SetPoint("TOPLEFT", 8, -24)
+        l:SetWidth(w)
+        l.icon:SetIcon(MONEY_ICON)
+        l.need:SetText(L.TOTAL_NONE)
+        l.have:SetText("")
+        l.tip, l.tip2 = nil, nil
+        l:Show()
+        y = y + 18
+    end
+    foot.sub:SetShown(unpriced > 0)
+    if unpriced > 0 then
+        foot.sub:ClearAllPoints()
+        foot.sub:SetPoint("TOPLEFT", 8, -y - 2)
+        foot.sub:SetPoint("RIGHT", -8, 0)
+        foot.sub:SetText(L.TOTAL_UNPRICED:format(unpriced))
+        y = y + 18
+    end
+    foot.buy:SetShown(offers[1] ~= nil)
+    if offers[1] then
+        local sum = 0
+        for _, of in ipairs(offers) do sum = sum + of.price end
+        local text = L.BUY_ALL_HERE:format(#offers)
+        foot.buy:SetText(text)
+        foot.buy.tip = text .. (sum > 0 and ("  " .. S.MoneyText(sum, true)) or "")
+        foot.buy.tip2 = L.BUY_ALL_TIP
+        y = y + 34
+    end
+    side.footH = y + 6
+    foot:SetHeight(side.footH)
+    foot.tip = L.TOTAL_HEAD
+    foot.tip2 = table.concat(tip, "\n") .. "\n" .. (offers[1] and L.TOTAL_TIP or L.VENDOR_HINT)
+end
+
+local function paintSide()
+    local f = side
+    if not f then return end
+    local open = ns.db.wishOpen ~= false
+    local list, counts, total = ns.Wishes()
+    f.open:SetShown(open)
+    f.mini:SetShown(not open)
+    f.fold:SetText(open and "»" or "«")
+    f.fold.tip = open and L.WISH_FOLD or L.WISH_UNFOLD
+    f.fold:SetShown(true)
+    f.list, f.counts, f.count = list, counts, total
+    if not open then
+        f.mini.total:SetText(tostring(total))
+        local y = 0
+        for _, it in ipairs(f.mini.groups) do
+            local n = counts[it.group] or 0
+            it:SetShown(n > 0)
+            if n > 0 then
+                it:ClearAllPoints()
+                it:SetPoint("TOP", 0, -84 - y)
+                y = y + 38
+                it.mark:Set(WISH_SIGN[it.group])
+                it.icon:SetShown(it.group == "hunt")
+                if it.group == "hunt" then it.icon:SetIcon(ns.KIND_ICON.drop) end
+                it.count:SetText(tostring(n))
+            end
+        end
+        local parts = {}
+        for _, g in ipairs(ns.WISH_GROUPS) do
+            if (counts[g] or 0) > 0 then parts[#parts + 1] = L["WISH_" .. g:upper()] .. ": " .. counts[g] end
+        end
+        f.mini.tip2 = (parts[1] and (table.concat(parts, "\n") .. "\n") or "") .. L.WISH_UNFOLD
+        return
+    end
+    f.open.title:SetText(S.Upper(L.TAB_WISHES) .. "  " .. colour(total, S.FAINT))
+    paintSideFoot(list, total)
+    f.clip:ClearAllPoints()
+    f.clip:SetPoint("TOPLEFT", 4, -SIDE_TOP - 4)
+    f.clip:SetPoint("BOTTOMRIGHT", -4, (f.footH or 0) + 10)
+    -- the rows: a head per group, a wish with what it waits for and its price
+    local items, y = {}, 0
+    if ns.wishPick and not (ns.cdb.want and ns.cdb.want[ns.wishPick]) then ns.wishPick = nil end
+    for _, w in ipairs(list) do
+        if w.head then
+            items[#items + 1] = { head = w.head, count = w.count, y = y, h = SIDE_HEAD }
+            y = y + SIDE_HEAD
+        else
+            local v = newView(w.recipe or w.entry, w.state, w.arg)
+            local cost, cur = ns.WishCost(w)
+            v.wishNote = ns.WishNote(w)
+            local it = { view = v, note = v.wishNote, y = y, h = SIDE_ROW }
+            if cost then
+                local short = w.state == "cost"
+                it.cost = (cur > 0 and (S.IconTag(ns.Currency(cur).icon or ns.REAL_ICON, 12) .. " " .. number(cost)))
+                    or S.MoneyText(cost, true)
+                it.costBad = short
+            end
+            items[#items + 1] = it
+            y = y + SIDE_ROW
+        end
+    end
+    local views = {}
+    for _, it in ipairs(items) do if it.view then views[#views + 1] = it.view end end
+    f.items, f.total, f.views = items, y, views
+    f.empty:SetShown(total == 0)
+    f.empty:SetText(total == 0 and (colour(L.WISH_EMPTY, S.TEXT) .. "\n\n" .. L.WISH_EMPTY_SUB) or "")
+    ns.ScrollWishes(f.offset)
+end
+
+-- A click on a wish: the left button shows it in the panel under the list (again closes it), with
+-- Shift it goes into the chat as a link; the right button takes it off the list.
+function ns.ClickWish(v, button)
+    if not v then return end
+    local x = v.recipe or v.entry
+    if button == "RightButton" then
+        if ns.wishPick == v.key then ns.wishPick = nil end
+        ns.SetWish(x, false)
+        return
+    end
+    if IsShiftKeyDown and IsShiftKeyDown() then
+        ns.LinkToChat(x)
+        return
+    end
+    ns.wishPick = (ns.wishPick ~= v.key) and v.key or nil
+    local P = ns.CurrentPage and ns.CurrentPage()
+    if P and ns.wishPick then P.selected = nil end
+    ns.Refresh()
+end
 
 -- The window ----------------------------------------------------------------------------------------
 
@@ -2600,21 +3349,27 @@ end
 function ns.Refresh()
     if not ns.db then return end
     if not ns.Shown() then return end
-    local wish, world, real = current == WISH, current == WORLD, current == REAL
-    drops[1]:SetShown(not wish)
-    drops[2]:SetShown(not wish)
-    drops[1]:SetWidth(current == REP and 320 or real and 220 or 196)
-    drops[2]:SetWidth(current == REP and 132 or world and 190 or 150)
+    local world, real, pvp = current == WORLD, current == REAL, current == PVP
+    -- the two lists keep the search at least SEARCH_MIN wide beside them: narrower while the
+    -- wish panel is open
+    local w1 = current == REP and 300 or (real or pvp) and 220 or 196
+    local w2 = current == REP and 132 or world and 190 or 150
+    local room = pageW() - 12 - SEARCH_MIN
+    if w1 + w2 > room then
+        local k = room / (w1 + w2)
+        w1, w2 = math.floor(w1 * k), math.floor(w2 * k)
+    end
+    drops[1]:SetWidth(w1)
+    drops[2]:SetWidth(w2)
     drops[2].tip = world and L.F_QUALITY or L.F_STATE
-    search:ClearAllPoints()
-    if wish then search:SetPoint("LEFT") else search:SetPoint("LEFT", drops[2], "RIGHT", 6, 0) end
-    search:SetPoint("RIGHT", countText, "LEFT", -10, 0)
-    if not (wish or world) then drops[2]:Set(L["FILTER_" .. ns.db.filter:upper()], FILTER_ICON[ns.db.filter]) end
+    if not world then drops[2]:Set(L["FILTER_" .. ns.db.filter:upper()], FILTER_ICON[ns.db.filter]) end
+    for j, p in pairs(pages) do p:SetShown(j == shownPage()) end
     if current == PROF then paintProfessions()
     elseif current == REP then paintReputations()
     elseif real then paintReals()
     elseif world then paintWorld()
-    else paintWishes() end
+    else paintPvp() end
+    paintSide()
     ns.Warm()
 end
 
@@ -2627,12 +3382,20 @@ function ns.PickSlot(key)
     profP.slot, profP.selected = key, nil
     ns.Refresh()
 end
+-- A battleground's faction opens on the PvP tab, any other on Reputations.
 function ns.PickFaction(id)
-    repP.faction, repP.line, repP.selected = id, nil, nil
+    if id and ns.PVP_FACTIONS[id] then
+        pvpP.bg, bgP.faction, bgP.line, bgP.selected = id, id, nil, nil
+        if current ~= PVP and tabs then tabs:Select(PVP) return end
+    else
+        repP.faction, repP.line, repP.selected = id, nil, nil
+        if current ~= REP and tabs then tabs:Select(REP) return end
+    end
     ns.Refresh()
 end
-function ns.PickRepLine(line)
-    repP.line, repP.selected = line, nil
+function ns.PickRepLine(line, P)
+    P = P or (current == PVP and bgP) or repP
+    P.line, P.selected = line, nil
     ns.Refresh()
 end
 function ns.PickRealSlot(key)
@@ -2663,52 +3426,84 @@ function ns.PickDropQuality(q)
     worldP.quality, worldP.selected = q, nil
     ns.Refresh()
 end
+-- The PvP tab: the rank gear of a class ("mine" or a class id), a part of it (a chip: "set<n>",
+-- "weapon", "reward" or nil), what one rank opens (nil for every rank).
+function ns.PickPvpClass(class)
+    pvpP.bg, pvpP.class, pvpP.chip, pvpP.selected = nil, class, nil, nil
+    ns.Refresh()
+end
+function ns.PickPvpChip(key)
+    pvpP.chip, pvpP.selected = key, nil
+    ns.Refresh()
+end
+function ns.PickPvpRank(rank)
+    pvpP.bg, pvpP.rank, pvpP.selected = nil, rank, nil
+    ns.Refresh()
+end
 function ns.SetFind(text)
     find = strtrim(text or "")
+    ns.Refresh()
+end
+
+-- The page the window shows: the tab's, or on the PvP tab a battleground's ladder.
+function shownPage()
+    if current == PVP and pvpP.bg then return BG end
+    return current
+end
+local PAGE_STATE = { profP, repP, realP, worldP, pvpP, bgP }
+-- The state of the page shown (for the tests and the previews too).
+function ns.CurrentPage() return PAGE_STATE[shownPage()] end
+
+-- The pages and the filter row take the width the wish list leaves.
+local function layout()
+    local right = -(sideW() + SIDE_GAP)
+    frame.row:SetPoint("RIGHT", right, 0)
+    for _, p in pairs(pages) do p:SetPoint("BOTTOMRIGHT", right, 0) end
+    for _, P in ipairs(PAGE_STATE) do P.memo, P.lastSig = nil, nil end
+    placeSide(insp and insp:IsShown())
+end
+
+-- Opens (true) or folds (false) the wish list.
+function ns.SetWishOpen(on)
+    ns.db.wishOpen = on and true or false
+    if not frame then return end
+    layout()
     ns.Refresh()
 end
 
 -- A page's frames are made the first time the page shows: the window opens with one page built.
 function page(i)
     if pages[i] then return pages[i] end
-    local P = ({ profP, repP, realP, worldP, wishP })[i]
+    local P = PAGE_STATE[i]
     pages[i] = listPage(frame.body, P)
+    pages[i]:SetPoint("BOTTOMRIGHT", -(sideW() + SIDE_GAP), 0)
     if P == realP then realP.strip = buildRealStrip(realP.card) end
-    if P == wishP then
-        -- the empty wish list says how a wish gets there, with a way to the professions
-        local e = wishP.empty
-        e.icon = S.IconBox(e, 40, WISH_ICON)
-        e.icon:SetPoint("BOTTOM", e.title, "TOP", 0, 10)
-        e.go = S.Button(e, 190, 28)
-        e.go:SetText(L.OPEN_PROFESSIONS)
-        e.go:SetWidth(math.max(150, measure(L.OPEN_PROFESSIONS, 13) + 32))
-        e.go:SetPoint("TOP", e.sub, "BOTTOM", 0, -14)
-        e.go:SetScript("OnClick", function() ns.ShowPage(PROF) end)
-    end
+    if P == pvpP then pvpP.strip = buildPvpStrip(pvpP.card) end
     return pages[i]
 end
 
 local function build()
     frame = S.Window("GulliTreasuryFrame", L.TITLE, S.WIDE_W, S.DOCK_H)
     local body = frame.body
-    tabs = S.PageTabs(body, { L.TAB_PROFESSIONS, L.TAB_REPUTATIONS, L.TAB_REALS, L.TAB_WORLD, L.TAB_WISHES }, nil, function(i)
+    tabs = S.PageTabs(body, { L.TAB_PROFESSIONS, L.TAB_REPUTATIONS, L.TAB_REALS, L.TAB_WORLD, L.TAB_PVP }, nil, function(i)
         current = i
         closeMenu()
         page(i)
-        for j, p in pairs(pages) do p:SetShown(j == i) end
+        if i == PVP then page(BG) end
         ns.Refresh()
     end, nil, PAGE_ICON)
     tabs.frame:ClearAllPoints()
     tabs.frame:SetPoint("TOPLEFT", 0, 0)
     local row = CreateFrame("Frame", nil, body)
     row:SetPoint("TOPLEFT", 0, -38)
-    row:SetPoint("RIGHT")
+    row:SetPoint("RIGHT", -(sideW() + SIDE_GAP), 0)
     row:SetHeight(28)
-    -- what (a profession, a faction, a class or an item type) with the skill or the standing at
-    -- its right, then the state (for world drops: the quality)
+    frame.row = row
+    -- what (a profession, a faction, a class or an item type; on PvP a class or a battleground)
+    -- with the skill or the standing at its right, then the state (for world drops: the quality)
     drops[1] = dropdown(row, 196, nil, function()
         return (current == REP and factionItems()) or (current == REAL and classItems())
-            or (current == WORLD and typeItems()) or professionItems()
+            or (current == WORLD and typeItems()) or (current == PVP and pvpItems()) or professionItems()
     end)
     drops[2] = dropdown(row, 150, L.F_STATE, function()
         return current == WORLD and qualityItems() or filterItems()
@@ -2717,18 +3512,22 @@ local function build()
     drops[2]:SetPoint("LEFT", drops[1], "RIGHT", 6, 0)
     drops[1]:HookScript("OnEnter", function(self)
         self.tip = (current == REP and L.F_FACTION) or (current == REAL and L.F_CLASS)
-            or (current == WORLD and L.F_TYPE) or L.F_PROF
+            or (current == WORLD and L.F_TYPE) or (current == PVP and L.F_PVP) or L.F_PROF
     end)
-    countText = S.Text(row, 12, S.MUTED)
-    countText:SetPoint("RIGHT", -2, 0)
+    -- the count stands on the row of the page tabs, over the wish panel, so the search keeps its room
+    countText = S.Text(body, 12, S.MUTED)
+    countText:SetPoint("TOPRIGHT", body, "TOPRIGHT", -4, -10)
+    countText:SetWidth(SIDE_W + SIDE_GAP)
     countText:SetJustifyH("RIGHT")
     countText:SetWordWrap(false)
     search = S.Edit(row, 160, 28)
     search:SetPoint("LEFT", drops[2], "RIGHT", 6, 0)
-    search:SetPoint("RIGHT", countText, "LEFT", -10, 0)
+    search:SetPoint("RIGHT", row, "RIGHT", 0, 0)
     search:SetJustifyH("LEFT")
     S.Placeholder(search, L.SEARCH)
     search:HookScript("OnTextChanged", function(self) ns.SetFind(self:GetText()) end)
+    side = buildSide(body)
+    placeSide(false)
     page(1)
     frame:HookScript("OnShow", function() ns.Refresh() end)
     frame:HookScript("OnHide", closeMenu)
@@ -2738,11 +3537,16 @@ function ns.Toggle()
     if S.ToggleWindow(ns.Window()) then ns.Refresh() end
 end
 
--- Opens the window on a page: a key of ns.PAGES (prof, rep, real, world, wish) or its number.
+-- Opens the window on a page: a key of ns.PAGES (prof, rep, real, world, pvp) or its number;
+-- "wish" (or "want") opens the wish list at the right instead.
 function ns.ShowPage(i)
-    i = ns.PAGES[i] or i
     local f = ns.Window()
     if not f:IsShown() then ns.Toggle() end
+    if i == "wish" or i == "want" then
+        if ns.db.wishOpen == false then ns.SetWishOpen(true) else ns.Refresh() end
+        return
+    end
+    i = ns.PAGES[i] or i
     tabs:Select(i)
 end
 
@@ -2753,9 +3557,8 @@ function ns.Window()
 end
 
 -- For the tests and the previews: the window, the page's state (its list, chips, legend, blocks
--- and views), the tabs, the drop-down buttons, the search box and the chosen row's panel.
+-- and views), the tabs, the drop-down buttons, the search box, the chosen row's panel and the
+-- wish list at the right.
 function ns.Parts()
-    local P = (current == REP and repP) or (current == REAL and realP) or (current == WORLD and worldP)
-        or (current == WISH and wishP) or profP
-    return frame, P, tabs, drops, search, insp
+    return frame, ns.CurrentPage(), tabs, drops, search, insp, side
 end
