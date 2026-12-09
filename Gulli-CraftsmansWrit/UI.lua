@@ -204,6 +204,7 @@ function ns.PlanRows(plan)
     local rows = {}
     if not plan then return rows end
     if plan.route then rows[#rows + 1] = { route = plan.route } end
+    if plan.bonus then rows[#rows + 1] = { bonus = plan.bonus } end
     local ways = ns.Ways(plan)
     if #ways > 1 then rows[#rows + 1] = { ways = ways } end
     local day
@@ -355,6 +356,14 @@ local function fillPlan(r, row)
         r.icon:Set(ns.OPT_ICON[row.route.near and "near" or "oneCont"], nil, 1)
         r.name:SetText(row.route.miss and (S.Hex(S.WARN) .. name .. "|r") or name)
         r.note:SetText(note)
+        r.value:SetText("")
+        r.sub:SetText("")
+        return
+    end
+    if row.bonus then
+        r.icon:Set("Interface\\Icons\\INV_Letter_15", nil, 1)
+        r.name:SetText(S.Hex(S.GOOD) .. L.BONUS:format(row.bonus.rep) .. "|r")
+        r.note:SetText(L.BONUS_SUB:format(row.bonus.after))
         r.value:SetText("")
         r.sub:SetText("")
         return

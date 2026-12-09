@@ -14,7 +14,7 @@
 
 ---
 
-In WoW Forever a Craftsman's Writ is a one-time quest: bring one crafted item to a customer and the trade camp (Azeroth Commerce Authority or Durotar Supply and Logistics) gives you reputation and a Coin Pouch. There are 150 writs in three ranks: Journeyman (175 reputation), Expert (225, from level 20) and Artisan (300, from level 35). Each writ can be handed in once. Craftsman's Writ tells you what you can hand in now, finds the cheapest writs to the standing you want, buys them and leads you to the customers.
+In WoW Forever a Craftsman's Writ is a one-time quest: bring one crafted item to a customer and the trade camp (Azeroth Commerce Authority or Durotar Supply and Logistics) gives you reputation and a Coin Pouch. There are 150 writs in three ranks: Journeyman (175 reputation), Expert (225, from level 20) and Artisan (300, from level 35). Each writ can be handed in once. Once you finished You're Hired!, the plan also counts the 4000 reputation of Special Deliveries, which comes after three more writs. Craftsman's Writ tells you what you can hand in now, finds the cheapest writs to the standing you want, buys them and leads you to the customers.
 
 ## Features
 
