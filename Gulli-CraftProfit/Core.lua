@@ -772,14 +772,15 @@ function ns.Why(state, P, st, known, best, cands, w, s0)
 end
 
 -- Why no recipe takes skill point s, for the line under the route (owner's decision of 2026-12-08):
--- a gap where no recipe of the book gives points (WoW Forever's smelting stops giving Mining points
--- at 140 until Mithril), the end of the book, or recipes that give points here but cannot be used
+-- a gap where no recipe of the book gives points (WoW Forever's smelting gives Mining points only up
+-- to 140 (Iron) and from 155 to 185 (Gold); Steel, Mithril, Truesilver and Thorium are grey when
+-- learned, so a recipe whose orange is its grey never ends a gap), the end of the book, or recipes that give points here but cannot be used
 -- with these settings (no pattern, no reagents to buy).
 function ns.WhyNone(state, s, allowed, P)
     local here, nextAt, usable, pattern = false, nil, false, false
     for rid, r in pairs(state.recipes) do
         local sk = r.skill
-        if sk and not r.other and not r.skip and sk[3] > s then
+        if sk and not r.other and not r.skip and sk[3] > s and sk[1] < sk[3] then
             if sk[1] <= s then
                 here = true
                 if allowed and allowed[rid] then usable = true

@@ -2238,6 +2238,10 @@ test("a route that stops short says why: a gap in the book, its end, or the sett
     eq(plan.reached, 140)
     eq(plan.warn[1], "WARN_GAP"); eq(plan.warn[2], 140); eq(plan.warn[3], 175)
     assert(ns.L.WARN_GAP:format(140, 175):find("175"), "the text names where the book goes on")
+    -- a smelt grey once learned (Forever's Mithril, Truesilver) never gives a point, so no gap ends at it
+    st.recipes.tbar = { name = "Truesilver Bar", skill = { 150, 150, 150 }, r = { ore = 1 }, out = "bar", learned = true }
+    eq(ns.Plan(st, prefs({ target = 200 })).warn[3], 175)
+    st.recipes.tbar = nil
     st.recipes.mbar = nil
     ns.ForgetMakers(st.recipes)
     eq(ns.Plan(st, prefs({ target = 200 })).warn[1], "WARN_END")
