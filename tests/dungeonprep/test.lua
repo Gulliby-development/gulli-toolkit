@@ -685,6 +685,31 @@ test("Jarien and Sothos: the partner's corpse counts the entry's kill, once per 
     eq(ns.Kills(16102), 2, "the next fight counts again")
 end)
 
+test("Jarien and Sothos: the heirloom chest or a spirit's corpse counts the kill", function()
+    local W = Fake({})
+    local ns = Load()
+    local key = ns.BossDungeon(16102)
+    -- the loot lies in Sothos and Jarien's Heirlooms (181083), not on a corpse (owner, 2026-12-09)
+    corpse("GameObject-0-1-2-3-181083-1", { { "|Hitem:22329::|h", 3 } })
+    W.Fire("LOOT_READY")
+    eq(ns.Kills(16102), 1, "the chest counts the entry's kill")
+    eq(ns.RunKilled(key, 16102), true, "and the run marks it dead")
+    eq(ns.ObjectBoss("GameObject-0-1-2-3-999-1"), nil, "another object is no boss")
+    corpse("Creature-0-1-2-3-16101-5", {})
+    W.Fire("LOOT_READY")
+    eq(ns.Kills(16102), 1, "a corpse of the same fight is no second kill")
+    eq(ns.BossMain(16103), 16102, "the Spirit of Jarien stands for the entry")
+    eq(ns.BossMain(16104), 16102, "and the Spirit of Sothos")
+    ns.NewRun(key)
+    local real = time
+    time = function() return real() + ns.PAIR_GAP + 1 end
+    corpse("Creature-0-1-2-3-16104-1", { { "|Hitem:22327::|h", 3 } })
+    W.Fire("LOOT_READY")
+    time = real
+    eq(ns.Kills(16102), 2, "a spirit's corpse of a new fight counts")
+    eq(ns.RunKilled(key, 16102), true)
+end)
+
 test("a boss without a model in the data: the model the game shows is noted once and kept", function()
     local W = Fake({})
     local ns = Load()
@@ -2958,6 +2983,11 @@ test("the run: a number in a creature GUID never resets it (Scholomance), a dead
     W.guids = { mouseover = "Creature-0-4170-36-2000-644-00001111" }
     W.Fire("UPDATE_MOUSEOVER_UNIT")
     assert(ns.Run("DM").killed[644], "a corpse resets nothing")
+    -- a boss's corpse nobody of us looted marks it dead in the run (owner's report of 2026-12-09)
+    W.guids = { mouseover = "Creature-0-4170-36-2000-646-00001111" }
+    W.Fire("UPDATE_MOUSEOVER_UNIT")
+    assert(ns.Run("DM").killed[646], "a corpse in sight is a kill of the run")
+    W.guids = { mouseover = "Creature-0-4170-36-2000-644-00001111" }
     -- it stands alive again: the instance was reset, a new run from zero
     dead = false
     W.Fire("UPDATE_MOUSEOVER_UNIT")

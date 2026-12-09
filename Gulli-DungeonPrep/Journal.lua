@@ -65,10 +65,23 @@ function ns.BossDungeon(npc)
 end
 
 -- Two bosses the list shows as one entry (D.also): the npc that entry is named by, for either.
+-- Creatures of a fight that the data does not list, which stand for its boss: the spirits that
+-- rise from Jarien and Sothos (16103, 16104), so a spirit's corpse or a look at it counts too.
+ns.KILL_ALIAS = { [16103] = 16102, [16104] = 16102 }
+-- Objects that hold a boss's loot: the chest that comes after Jarien and Sothos both died
+-- (Sothos and Jarien's Heirlooms, 181083, owner's report of 2026-12-09). Opening it is the kill.
+ns.LOOT_OBJECTS = { [181083] = 16102 }
+function ns.ObjectBoss(guid)
+    if type(guid) ~= "string" or secret(guid) then return nil end
+    local kind, _, _, _, _, id = strsplit("-", guid)
+    if kind ~= "GameObject" then return nil end
+    return ns.LOOT_OBJECTS[tonumber(id) or 0]
+end
 local mainOf
 function ns.BossMain(npc)
     if not mainOf then
         mainOf = {}
+        for alias, main in pairs(ns.KILL_ALIAS) do mainOf[alias] = main end
         for main, list in pairs(data().also or {}) do
             for _, a in ipairs(list) do mainOf[a[1]] = main end
         end
@@ -476,13 +489,16 @@ function ns.OnLoot()
             -- the second boss of a merged entry counts for that entry, but is one kill with it
             local raw = ns.NpcOf(guid)
             local npc = raw and ns.BossMain(raw)
+            -- a boss's chest: the boss died; its own key in CountsKill keeps it apart from a corpse
+            local chest = not raw and ns.ObjectBoss(guid)
+            if chest then raw, npc = -chest, chest end
             -- its Real of today (Contents.lua), whatever the counting switch says
             if npc and npcIndex()[npc] and not realSeen[guid] then
                 realSeen[guid] = true
-                if ns.NoteReal then ns.NoteReal(raw) end
+                if ns.NoteReal then ns.NoteReal(chest or raw) end
             end
             -- The map's run counts every boss corpse once, also without learn.
-            if npc and not runSeen[guid] and ns.NoteRunKill and ns.NoteRunKill(raw) then runSeen[guid] = true; joined = true end
+            if npc and not runSeen[guid] and ns.NoteRunKill and ns.NoteRunKill(chest or raw) then runSeen[guid] = true; joined = true end
             if npc and npcIndex()[npc] and ns.Get("learn") then
                 if not looted[guid] then
                     looted[guid] = true

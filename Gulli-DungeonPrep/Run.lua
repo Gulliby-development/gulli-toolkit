@@ -577,6 +577,12 @@ function ns.NoteSeen(unit)
     local okDead, dead = pcall(UnitIsDead, unit)
     local okFoe, foe = pcall(UnitCanAttack, "player", unit)
     if okDead and dead == false and okFoe and foe == true and ns.SeenAlive and ns.SeenAlive(npc) then return true end
+    -- a boss's corpse in sight: it died in this run, also when somebody else looted it or its
+    -- loot lies in a chest (Jarien and Sothos); a reset brings the corpses back alive
+    if okDead and dead == true and ns.NoteRunKill and ns.RunKilled then
+        local main = ns.BossMain(npc)
+        if not ns.RunKilled(key, main) and ns.NoteRunKill(npc) then return true end
+    end
     return sign(key, "seen")
 end
 
