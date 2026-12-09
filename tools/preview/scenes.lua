@@ -2837,9 +2837,11 @@ local function trOpen(page, more, rank)
             if id == 3469 then
                 return { quantity = W.currency[id] or 0, name = "Tarnished Undermine Real", maxQuantity = 250 }
             end
+            if id == 515 then return { quantity = W.currency[id] or 0, name = "Darkmoon Prize Ticket" } end
             return { quantity = W.currency[id] or 0, name = "Merchant's Favor" }
         end
-        local maps = { [1433] = "Redridge Mountains", [1434] = "Stranglethorn Vale" }
+        local maps = { [1433] = "Redridge Mountains", [1434] = "Stranglethorn Vale", [1429] = "Elwynn Forest",
+                       [1412] = "Mulgore" }
         C_Map.GetMapInfo = function(id) return { mapType = 3, name = maps[id] or ("Map" .. id) } end
         LOCALIZED_CLASS_NAMES_MALE = TR_CLASSES[GetLocale()]
         -- a price addon with a price for most items, and what a vendor pays, so the panel shows its sums
@@ -2931,7 +2933,37 @@ local function trPvpPick(ns)
     end
     ns.Refresh()
 end
+-- At the Darkmoon Faire: some tickets, a few cards of two decks, things to hand in, tier 1 passed.
+local function trFair(locale)
+    local spec = trSpec(locale)
+    spec.level = 60
+    spec.currency[515] = 64
+    spec.rep[909] = { 4, 640 }
+    for _, id in ipairs({ 19227, 19230, 19231, 19232, 19233, 19268, 19269, 19295, 11407 }) do spec.items[id] = 1 end
+    spec.items[11407], spec.items[2314] = 5, 3
+    return spec
+end
+-- A deck's trinket chosen: its panel lists the cards.
+local function trFairPick(ns)
+    local _, P = ns.Parts()
+    for _, v in ipairs(P.views) do
+        if v and v.entry and v.entry.item == 19288 then P.selected = v.key; break end
+    end
+    ns.Refresh()
+end
 S.treasury = { default = { spec = trSpec(), open = trOpen(1) },
+    -- the Darkmoon Faire: everything, the deck trinkets with one chosen, the turn-ins, the site list
+    fair = { spec = trFair(), open = trOpen("fair") },
+    fair_ru = { spec = trFair("ruRU"), open = trOpen("fair") },
+    fair_de = { spec = trFair("deDE"), open = trOpen("fair") },
+    fair_picked = { spec = trFair(), open = trOpen("fair", trFairPick) },
+    fair_picked_ru = { spec = trFair("ruRU"), open = trOpen("fair", trFairPick) },
+    fair_picked_de = { spec = trFair("deDE"), open = trOpen("fair", trFairPick) },
+    fair_turnin_ru = { spec = trFair("ruRU"), open = trOpen("fair", function(ns) ns.PickFairPart("turnin") end) },
+    fair_menu = { spec = trFair(), open = trOpen("fair", function(ns)
+        local _, _, _, drops = ns.Parts()
+        ns.OpenMenu(drops[1], drops[1].items())
+    end) },
     ru = { spec = trSpec("ruRU"), open = trOpen(1) },
     de = { spec = trSpec("deDE"), open = trOpen(1) },
     all = { spec = trSpec(), open = trOpen(1, function(ns) ns.PickLine(0) end) },

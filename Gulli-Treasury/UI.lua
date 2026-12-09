@@ -38,10 +38,10 @@ local ACT_ICON = { map = TI .. "INV_Misc_Map_01", wish = WISH_ICON, other = TI .
                    price = TI .. "INV_Misc_Coin_02" }
 -- The pages in tab order, and the names ns.ShowPage and /gtr take for them.
 -- BG is no tab: the PvP tab shows it while a battleground faction is chosen.
-local PROF, REP, REAL, WORLD, PVP, BG = 1, 2, 3, 4, 5, 6
-ns.PAGES = { prof = PROF, rep = REP, real = REAL, reals = REAL, world = WORLD, pvp = PVP }
+local PROF, REP, REAL, WORLD, PVP, FAIR, BG = 1, 2, 3, 4, 5, 6, 7
+ns.PAGES = { prof = PROF, rep = REP, real = REAL, reals = REAL, world = WORLD, pvp = PVP, fair = FAIR, faire = FAIR }
 local PAGE_ICON = { TI .. "INV_Scroll_03", TI .. "INV_Shirt_GuildTabard_01", ns.REAL_ICON, TI .. "INV_Misc_Bag_10",
-                    TI .. "INV_BannerPVP_02" }
+                    TI .. "INV_BannerPVP_02", ns.FAIR_ICON }
 local RELIC_ICON = TI .. "INV_Relics_IdolofFerocity"
 local GONE_ICON = TI .. "INV_Misc_Spyglass_02"   -- what the game does not have yet
 local VENDOR_ICON = TI .. "INV_Scroll_03"         -- recipes at a vendor
@@ -64,6 +64,7 @@ local profP = { cols = 3 }      -- line, slot, selected (a wish key)
 local repP = { cols = 3 }       -- faction, line, selected
 local realP = { cols = 3 }      -- slot, class ("mine", 0 for every class, or a class id), selected
 local worldP = { cols = 3 }     -- slot, type, quality, t0, selected
+local fairP = { cols = 3 }      -- part (a key of ns.FAIR_PARTS), selected
 -- Tier 0: the mark after a piece's name, and the picture of its filter chip.
 local T0_MARK = "T0"
 local T0_ICON = "Interface\\Icons\\INV_Chest_Plate03"
@@ -90,6 +91,19 @@ function ns.StateText(state, arg)
     if state == "learn" then return L.S_LEARN, S.GOOD, MARK.good end
     if state == "alt" then return L.S_ALT:format(tostring(arg)), S.GOOD, MARK.good end
     local real = type(arg) == "table" and arg.real
+    local fair = type(arg) == "table" and arg.fair and arg or nil
+    if fair then
+        local _, n = ns.FairState(fair)
+        if state == "can" then
+            return (fair.part == "turnin" and L.S_FAIR_HAND) or (fair.part == "deck" and L.S_FAIR_DECK)
+                or (fair.cost > 0 and L.S_FAIR_ENOUGH) or L.S_FAIR_SOLD, S.WARN, MARK.wait
+        end
+        if state == "cost" then return L.S_FAIR_SHORT:format(number(n or 0)), S.BAD, MARK.bad end
+        if state == "hunt" and fair.part == "deck" then return L.S_FAIR_CARDS:format(n or 0, #fair.cards), S.MUTED end
+        if state == "hunt" then return L.S_FAIR_NEED:format(n or 0, fair.n or 1), S.MUTED end
+        if state == "closed" then return L.S_FAIR_CLOSED, S.FAINT end
+        if state == "low" then return L.S_FAIR_LOW:format(fair.ql or 0), S.FAINT end
+    end
     local pvp = type(arg) == "table" and (arg.pvp or arg.honor ~= nil)
     if state == "can" then return (pvp and L.S_PVP_BUY) or (real and L.S_BUY) or L.S_CAN, S.WARN, MARK.wait end
     if state == "cost" and pvp then return L.S_PVP_SHORT, S.BAD, MARK.bad end
@@ -257,6 +271,15 @@ local function measure(text, size, face)
     return w
 end
 
+-- The count at the right of the page tabs: as wide as its text and never over the last tab; a
+-- long one gives way to its short form.
+local function showCount(text, short)
+    local room = S.WIDE_W - 2 * S.PAD - (tabs and tabs.frame:GetWidth() or 0) - 16
+    if short and measure(text) > room then text = short end
+    countText:SetText(text)
+    countText:SetWidth(math.max(1, math.min(room, measure(text) + 4)))
+end
+
 -- The room a row keeps for a skill level: three of the widest digits in the row's font and the
 -- gap to what stands left of it.
 local skillRoom
@@ -274,7 +297,7 @@ ns.SkillW = skillW
 -- standing that is still closed.
 
 local MARK_OF = { known = "check", have = "check", alt = "check", can = "dot", learn = "dot", skill = "ring", rep = "ring",
-                  cost = "ring", class = "lock", rank = "lock", side = "lock" }
+                  cost = "ring", class = "lock", rank = "lock", side = "lock", closed = "lock", low = "lock" }
 local MARK_COLOR = { check = S.GOOD, dot = S.WARN, ring = S.BAD, lock = S.FAINT }
 function ns.MarkOf(state)
     local kind = MARK_OF[state]
@@ -356,7 +379,7 @@ local function decorate(v)
         name = ns.ItemName(e.item)
         -- a world drop's quality (and a Real item's) is the data's: the client may not have the item yet
         v.icon, v.full = ns.ItemIcon(e.item), name
-        quality = (e.world or e.real or (e.pvp and e.quality > 0)) and e.quality or ns.ItemQuality(e.item)
+        quality = (e.world or e.real or e.fair or (e.pvp and e.quality > 0)) and e.quality or ns.ItemQuality(e.item)
         -- one of several items of a name (a ring for each level bracket): its level tells them
         -- apart, in the number column, so a long name never cuts it away. A world drop always
         -- shows the level it asks for.
@@ -387,6 +410,13 @@ local function decorate(v)
         v.price = e.cur > 0 and number(e.cost) or S.MoneyText(e.cost, true)
         v.priceBad = v.state == "cost"
     end
+    if e and e.fair then
+        -- a deck's trinket: the cards had; a turn-in: how many it takes, and the tickets it gives
+        v.price, v.priceBad = ns.FairPrice(e), v.state == "cost"
+        if e.part == "turnin" then
+            v.label = v.label .. "  " .. colour("x" .. e.n, S.FAINT)
+        end
+    end
     if e and e.pvp then
         -- honor (or money) in the price column, the marks beside it, the rank in the number column
         v.price = (e.honor > 0 and number(e.honor)) or (e.copper > 0 and S.MoneyText(e.copper, true)) or nil
@@ -398,7 +428,7 @@ local function decorate(v)
         end
     end
     v.mark, v.markColor = ns.MarkOf(v.state)
-    v.dim = ns.GOT[v.state]
+    v.dim = ns.GOT[v.state] or v.state == "closed"
     return v
 end
 
@@ -498,9 +528,56 @@ local function realFacts(e, state)
     return out, spot, {}
 end
 
+-- What a row of the faire shows in its price column: a price in tickets, the cards had of a
+-- deck, the tickets a turn-in gives.
+function ns.FairPrice(e)
+    if e.cost > 0 then return number(e.cost) end
+    if e.part == "deck" then
+        local have, of = ns.FairCards(e)
+        return have .. "/" .. of
+    end
+    if e.part == "turnin" then return "+" .. e.give end
+    return nil
+end
+-- "500 reputation (yours: 320)": where a tier of turn-ins closes.
+local function fairUntil(e)
+    return L.FAIR_UNTIL:format(number(e.cap), number(ns.FairRep().earned))
+end
+-- An entry of the Darkmoon Faire: what it takes, what it gives, who has it.
+local function fairFacts(e, state)
+    local out = {}
+    if e.kind == "gear" then
+        out[#out + 1] = { L.F_TYPE, ns.TypeName(e.type) }
+        out[#out + 1] = { L.F_SLOT, L["SLOT_" .. e.slot:upper()] }
+    end
+    local level, mine = e.part == "turnin" and (e.ql or 0) or ns.ReqLevel(e), UnitLevel("player") or 0
+    if level > 1 then out[#out + 1] = { L.F_LEVEL, tostring(level), mine < level and S.BAD or nil } end
+    if e.part == "deck" then
+        local have, of = ns.FairCards(e)
+        out[#out + 1] = { L.F_FAIR_DECK, ns.ItemName(e.deck) .. ", " .. L.S_FAIR_CARDS:format(have, of),
+                          have >= of and S.GOOD or nil }
+    elseif e.part == "turnin" then
+        out[#out + 1] = { L.F_FAIR_HAND, ns.ItemName(e.item) .. " x" .. e.n }
+        out[#out + 1] = { L.F_FAIR_GIVES, L.FAIR_GIVE:format(e.give), S.GOLD }
+        out[#out + 1] = { L.F_FAIR_TIER, fairUntil(e), state == "closed" and S.BAD or nil }
+    elseif e.cost > 0 then
+        local have = ns.FairTickets().have
+        out[#out + 1] = { L.F_COST, L.F_OF_YOURS:format(ns.CostText(e.cost, e.cur), ns.Number(have)),
+                          have >= e.cost and S.GOOD or S.BAD }
+    end
+    local spot = ns.Spot(e.npc)
+    if spot and spot.who ~= "" then
+        out[#out + 1] = { L.F_WHO, spot.zone and (spot.who .. ", " .. spot.zone) or spot.who }
+    end
+    local text, c = ns.StateText(state, e)
+    out[#out + 1] = { L.F_STATE, text, c }
+    return out, spot, {}
+end
+
 local pvpFacts
 local function entryFacts(e, state, arg)
     if e.pvp then return pvpFacts(e, state, arg) end
+    if e.fair then return fairFacts(e, state) end
     if e.world then return dropFacts(e, state) end
     if e.real then return realFacts(e, state) end
     local st = ns.Standing(e.faction)
@@ -1427,8 +1504,81 @@ end
 
 -- The rows of the middle zone: { icon | mark, label, value, short (shown when the value does not
 -- fit; the row's tooltip keeps the whole) }, and the place on the map.
+-- The rows of a chosen faire entry's panel.
+local function fairInspect(v)
+    local e = v.entry
+    local rows = {}
+    local spot = ns.Spot(e.npc)
+    if e.part == "deck" then
+        local have, of = ns.FairCards(e)
+        local cards = colour(L.S_FAIR_CARDS:format(have, of), have >= of and S.GOOD or S.MUTED)
+        rows[#rows + 1] = { icon = ns.ItemIcon(e.deck), label = L.F_FAIR_DECK,
+                            value = colour(ns.ItemName(e.deck), S.GOLD) .. ", " .. cards,
+                            short = colour(ns.ItemName(e.deck), S.GOLD) }
+        local deck, left = ns.AuctionPrice(e.deck), ns.FairDeckCost(e)
+        if deck or left then
+            rows[#rows + 1] = { icon = AH_ICON, label = L.F_AUCTION, value = S.MoneyText(deck or left, true) }
+        end
+    elseif e.part == "turnin" then
+        rows[#rows + 1] = { icon = ns.FairTickets().icon, label = L.F_FAIR_GIVES,
+                            value = colour(L.FAIR_GIVE:format(e.give), S.GOLD) }
+        rows[#rows + 1] = { icon = PAGE_ICON[2], label = L.F_FAIR_TIER,
+                            value = colour(fairUntil(e), v.state == "closed" and S.BAD or S.TEXT),
+                            short = number(e.cap) }
+        if (e.ql or 0) > 1 then
+            local low = (UnitLevel("player") or 0) < e.ql
+            rows[#rows + 1] = { icon = TI .. "Achievement_Level_10", label = L.F_LEVEL,
+                                value = low and colour(e.ql, S.BAD) or tostring(e.ql) }
+        end
+        local a = ns.AuctionPrice(e.item)
+        if a then
+            rows[#rows + 1] = { icon = AH_ICON, label = L.F_AUCTION, value = S.MoneyText(a * e.n, true) }
+        end
+    else
+        if e.cost > 0 then
+            local c = ns.FairTickets()
+            rows[#rows + 1] = { icon = c.icon, label = L.F_COST,
+                                value = colour(L.F_OF_YOURS:format(number(e.cost), number(c.have)),
+                                               c.have >= e.cost and S.GOOD or S.BAD) }
+        end
+        local level = ns.ReqLevel(e)
+        if level > 1 then
+            local low = (UnitLevel("player") or 0) < level
+            rows[#rows + 1] = { icon = TI .. "Achievement_Level_10", label = L.F_LEVEL,
+                                value = low and colour(level, S.BAD) or tostring(level) }
+        end
+        if e.kind == "gear" and e.ilvl > 0 then
+            rows[#rows + 1] = { icon = ns.TYPE_ICON[e.type] or ns.SLOT_ICON[e.slot], label = L.F_ILVL, value = tostring(e.ilvl) }
+        end
+    end
+    if spot and spot.who ~= "" then
+        rows[#rows + 1] = { icon = ns.KIND_ICON.vendor, label = L.F_SOURCE,
+                            value = colour(spot.who, S.GOLD) .. (spot.zone and (", " .. spot.zone) or ""),
+                            short = colour(spot.who, S.GOLD) }
+    end
+    local text, c = ns.StateText(v.state, e)
+    rows[#rows + 1] = { mark = v.mark or "none", markColor = v.markColor, label = L.F_STATE, value = colour(text, c) }
+    return rows, spot
+end
+ns.FairInspect = fairInspect
+-- How many bytes the names of these items share at their end, from a space on ("Ace of Beasts",
+-- "Two of Beasts": " of Beasts" is too much, the last word " Beasts" goes); 0 when a name is not
+-- loaded or nothing is shared.
+function ns.SharedTail(mats)
+    local first = mats[1] and ns.ItemName(mats[1][1])
+    if not first or first == "..." then return 0 end
+    local tail = first:match("( [^ ]+)$")
+    if not tail then return 0 end
+    for _, m in ipairs(mats) do
+        local name = ns.ItemName(m[1])
+        if #name <= #tail or name:sub(-#tail) ~= tail then return 0 end
+    end
+    return #tail
+end
+
 local function inspectFacts(v)
     if v.entry and v.entry.pvp then return ns.PvpInspect(v) end
+    if v.entry and v.entry.fair then return fairInspect(v) end
     local rows = {}
     local e, r = v.entry, v.made
     local src = v.recipe and ns.Source(v.recipe) or nil
@@ -1743,20 +1893,26 @@ local function paintInspector(v, P)
         d.map.tip2 = word and nil or L.MAP
     end
     -- the reagents: one column up to five, two above
-    local mats = r and r.reagents or {}
+    -- a deck's cards and what a turn-in takes stand where a recipe's reagents do
+    local mats = r and r.reagents or (x.fair and x.mats) or {}
+    local priced = r or (x.fair and x.mats and { reagents = x.mats }) or nil
+    local title = (x.fair and x.cards and L.FAIR_CARDS) or (x.fair and L.FAIR_TAKES) or L.REAGENTS
+    d.mats.title:SetText(S.Upper(title))
     local n = math.min(#mats, 10)
     local zone = n == 0 and 0 or (n > 5 and D.ZONE_C2 or D.ZONE_C)
     d.mats:SetShown(n > 0)
     d.rule2:SetShown(n > 0)
     d.mats:SetWidth(math.max(1, zone))
     local colW = n > 5 and math.floor((zone - 24 - 10) / 2) or (zone - 24)
-    local cost = n > 0 and ns.CraftCost(r) or nil
+    local cost = n > 0 and ns.CraftCost(priced) or nil
     local sum, money = ns.CraftCostText(cost)
     -- "from" goes when the title leaves it no room
-    if sum and measure(S.Upper(L.REAGENTS), 12, "bold") + measure(sum) + 12 > zone - 24 then sum = money end
+    if sum and measure(S.Upper(title), 12, "bold") + measure(sum) + 12 > zone - 24 then sum = money end
     d.mats.sum:SetText(sum or "")
     d.mats.head.tip = sum and L.COST_SUM or nil
     d.mats.head.tip2 = sum and (L.COST_TIP .. ((cost.missing > 0) and ("\n" .. L.COST_MISSING:format(cost.missing)) or "")) or nil
+    -- a deck's cards share the deck's word ("Ace of Beasts"): the column keeps what differs
+    local cut = (x.fair and x.cards) and ns.SharedTail(mats) or 0
     for i, row in ipairs(d.mats.rows) do
         local m = mats[i]
         row:SetShown(i <= n)
@@ -1767,7 +1923,8 @@ local function paintInspector(v, P)
             row:SetWidth(colW)
             local have = C_Item.GetItemCount and C_Item.GetItemCount(m[1], true) or 0
             row.icon:SetIcon(ns.ItemIcon(m[1]))
-            row.name:SetText(ns.ItemName(m[1]))
+            local name = ns.ItemName(m[1])
+            row.name:SetText(cut > 0 and #name > cut and name:sub(1, #name - cut) or name)
             row.have:SetText(colour(have .. "/" .. m[2], have >= m[2] and S.GOOD or S.BAD))
             local price = ns.ReagentPriceText(m[1])
             row.tip, row.tip2 = ns.ItemName(m[1]), have .. "/" .. m[2] .. (price and ("\n" .. price) or "")
@@ -1954,7 +2111,8 @@ local function paintProfessions()
     local own = profs[profP.line]
     drops[1]:Set(text, icon, own and tostring(own[1]) or nil)
     drops[1].menuW, drops[1].menuFill = nil, nil
-    countText:SetText(S.Emph(L.COUNT_RECIPES:format(#rows) .. ", " .. L.COUNT_KNOWN:format(known)))
+    showCount(S.Emph(L.COUNT_RECIPES:format(#rows) .. ", " .. L.COUNT_KNOWN:format(known)),
+              S.Emph(L.COUNT_RECIPES:format(#rows)))
 end
 profP.sig = function()
     return table.concat({ profP.line or "", profP.slot or "", ns.db.filter, find, goneSig(), profP.high and "h" or "",
@@ -2178,10 +2336,10 @@ local function paintLadder(repP)
         drops[1].menuW, drops[1].menuFill = 290, pageW()
     end
     if c then
-        countText:SetText((c.icon and (S.IconTag(c.icon, 14) .. " ") or "")
+        showCount((c.icon and (S.IconTag(c.icon, 14) .. " ") or "")
             .. colour(number(c.have), S.TEXT) .. " " .. (c.name or L.CURRENCY))
     else
-        countText:SetText(S.Emph(L.COUNT:format(shown)))
+        showCount(S.Emph(L.COUNT:format(shown)))
     end
 end
 local function paintReputations() paintLadder(repP) end
@@ -2353,7 +2511,7 @@ local function paintReals()
     realP.legend:Set(legend)
     drops[1]:Set(classLabel(realP.class))
     drops[1].menuW, drops[1].menuFill = nil, nil
-    countText:SetText(S.Emph(L.COUNT:format(#rows)))
+    showCount(S.Emph(L.COUNT:format(#rows)))
 end
 realP.sig = function()
     return table.concat({ realP.slot or "", tostring(realP.class), ns.db.filter, find, goneSig() }, "|")
@@ -2375,6 +2533,199 @@ local function classItems()
         local text, icon = classLabel(id)
         items[#items + 1] = { text = text, icon = icon, right = tostring((counts[id] or 0) + (counts[0] or 0)),
                               on = realP.class == id, pick = function() ns.PickRealClass(id) end }
+    end
+    return items
+end
+
+-- The Darkmoon Faire ---------------------------------------------------------------------------------
+-- What the Darkmoon Faire gives (owner's request of 2026-12-09). On top a strip says the tickets
+-- held, the reputation with the faire and which turn-ins it still has open, and where the ticket
+-- vendor stands; the first drop-down list is where the faire stands this month (the game does not
+-- tell an addon), the parts are the chips: the decks' trinkets, the tickets' goods, what is sold
+-- for gold, and the turn-ins that give tickets, a block per tier.
+
+fairP.top = D.STRIP + 5
+local FAIR_PART_ICON = { deck = TI .. "INV_Misc_Ticket_Tarot_BlueDragon_01", ticket = ns.FAIR_ICON,
+                         gold = TI .. "INV_Misc_Coin_02", turnin = TI .. "INV_Misc_Bag_10" }
+local FAIR_SITE_NAME = { L.FAIR_ELWYNN, L.FAIR_MULGORE }
+
+local function siteLabel(i)
+    local s = ns.FairSites()[i]
+    return (s and s.zone) or FAIR_SITE_NAME[i] or "", ACT_ICON.map
+end
+
+local function buildFairStrip(card)
+    local f = CreateFrame("Frame", nil, card)
+    f:SetPoint("TOPLEFT", D.PAD, -5)
+    f:SetSize(listW(), D.STRIP)
+    f:EnableMouse(true)
+    S.Box(f, { 1, 0.925, 0.784, 0.05 }, S.LINE, S.R_MD)
+    f.icon = S.IconBox(f, 32)
+    f.icon:SetPoint("LEFT", 8, 0)
+    f.name = S.Text(f, 14, S.GOLD, nil, "bold")
+    f.name:SetPoint("TOPLEFT", f.icon, "TOPRIGHT", 8, 0)
+    f.name:SetWordWrap(false)
+    f.have = S.Text(f, 12, S.MUTED)
+    f.have:SetPoint("BOTTOMLEFT", f.icon, "BOTTOMRIGHT", 8, 0)
+    f.have:SetWordWrap(false)
+    f.map = S.Button(f, 80, 28)
+    f.map:SetPoint("RIGHT", -8, 0)
+    S.SetButtonIcon(f.map, ACT_ICON.map)
+    f.map:SetText(L.MAP)
+    f.map:SetWidth(27 + measure(L.MAP, 13) + 10)
+    textTip(f.map)
+    f.map:SetScript("OnClick", function()
+        if f.spot then ns.SetPin(f.spot, true) end
+    end)
+    f.who = S.Text(f, 13, S.GOLD)
+    f.who:SetPoint("TOPRIGHT", f.map, "LEFT", -10, 15)
+    f.who:SetJustifyH("RIGHT")
+    f.who:SetWordWrap(false)
+    f.zone = S.Text(f, 12, S.MUTED)
+    f.zone:SetPoint("BOTTOMRIGHT", f.map, "LEFT", -10, -15)
+    f.zone:SetJustifyH("RIGHT")
+    f.zone:SetWordWrap(false)
+    -- in the room between: the standing, and which turn-ins it leaves open
+    f.rep = S.Text(f, 12, S.TEXT)
+    f.rep:SetJustifyH("LEFT")
+    f.rep:SetWordWrap(false)
+    f.tier = S.Text(f, 12, S.MUTED)
+    f.tier:SetJustifyH("LEFT")
+    f.tier:SetWordWrap(false)
+    textTip(f)
+    return f
+end
+
+-- Who sells for tickets, at the site chosen.
+local function fairVendor()
+    for _, raw in ipairs(ns.Data.fair and ns.Data.fair.rows or {}) do
+        if raw[3] > 0 then
+            local e = ns.Fair(raw[1])
+            return e and ns.Spot(e.npc) or nil
+        end
+    end
+    return nil
+end
+
+local function paintFairStrip()
+    local f = fairP.strip
+    local t, r = ns.FairTickets(), ns.FairRep()
+    f.icon:SetIcon(t.icon)
+    f.name:SetText(t.name)
+    local have = L.REAL_HAVE:format(number(t.have))
+    f.have:SetText(S.Emph(have))
+    local spot = fairVendor()
+    f.spot = spot
+    f.who:SetText(spot and spot.who or "")
+    f.zone:SetText(spot and spot.zone or "")
+    f.map:SetEnabled(spot ~= nil)
+    f.map.tip = spot and L.SHOW_MAP_TIP:format(spot.who) or L.NO_PLACE
+    local standing = L.FAIR_REP:format(ns.StandingName(r.reaction), number(r.earned))
+    local tier = r.tier and L.FAIR_TIERS_OPEN:format(r.tier) or L.FAIR_TIERS_NONE
+    -- the tickets' own name is long, so the strip names them shortly and the tooltip in full
+    f.name:SetText(L.FAIR_TICKETS_SHORT)
+    local left = 48 + math.max(measure(L.FAIR_TICKETS_SHORT, 14, "bold"), measure(have))
+    local right = 8 + f.map:GetWidth() + 10
+        + (spot and math.max(measure(spot.who, 13, "bold"), measure(spot.zone or "")) or 0)
+    f:SetWidth(listW())
+    local room = listW() - left - right - 48
+    -- each line shows while it fits; the tooltip always has both, and a tier's block says its own
+    f.rep:SetShown(room >= measure(standing))
+    f.tier:SetShown(room >= measure(tier))
+    f.rep:ClearAllPoints()
+    f.rep:SetPoint("TOPLEFT", left + 20, -8)
+    f.rep:SetWidth(math.max(1, room))
+    f.rep:SetText(standing)
+    f.tier:ClearAllPoints()
+    f.tier:SetPoint("BOTTOMLEFT", left + 20, 8)
+    f.tier:SetWidth(math.max(1, room))
+    f.tier:SetText(colour(tier, r.tier and S.MUTED or S.WARN))
+    f.tip, f.tip2 = t.name, have .. "\n" .. standing .. "\n" .. tier .. "\n\n" .. L.FAIR_HOW
+end
+
+local function paintFair()
+    local opts = { part = fairP.part, filter = ns.db.filter, find = find }
+    local rows, parts, total = ns.FairList(opts)
+    if fairP.part and not parts[fairP.part] then
+        fairP.part, opts.part = nil, nil
+        rows, parts, total = ns.FairList(opts)
+    end
+    local memo = fairP.memo
+    local stamp = fairP.sig() .. "|" .. ns.version
+    if not (memo and memo.stamp == stamp) then
+        memo = { stamp = stamp, blocks = {}, closed = false }
+        fairP.memo = memo
+        local longest, every = "", {}
+        for _, b in ipairs(ns.FairBlocks(rows)) do
+            local blk = { views = {}, count = #b.rows, main = false, icon = FAIR_PART_ICON[b.key],
+                          title = L["FAIR_PART_" .. b.key:upper()] }
+            if b.tier then
+                blk.title = L.FAIR_TIER:format(b.tier) .. ", " .. L.FAIR_GIVE:format(b.give)
+                if b.open then
+                    blk.right, blk.rightColor = L.FAIR_TIER_UNTIL:format(number(b.cap)), S.FAINT
+                else
+                    blk.right, blk.rightColor, blk.rmark = L.S_FAIR_CLOSED, S.FAINT, "lock"
+                    blk.dimmed, memo.closed = true, true
+                end
+            elseif b.have > 0 then
+                blk.right, blk.rmark = tostring(b.have), "check"
+            end
+            for i, e in ipairs(b.rows) do
+                local v = newView(e)
+                blk.views[i], every[#every + 1] = v, v
+                local text = ns.FairPrice(e) or ""
+                if #text > #longest then longest = text end
+            end
+            memo.blocks[#memo.blocks + 1] = blk
+        end
+        memo.priceW = longest ~= "" and math.max(24, measure(longest) + 2) or nil
+        fairP.priceW, fairP.showProf, fairP.skill, fairP.showKind = memo.priceW, false, false, false
+        memo.cols = fitCols(fairP, every)
+    end
+    fairP.skill, fairP.showKind = false, false
+    fairP.priceW, fairP.showProf, fairP.colsNow = memo.priceW, false, memo.cols
+    local chips = { { label = L.FILTER_ALL, icon = S.TAB.list, count = total, on = fairP.part == nil, all = true,
+                      pick = function() ns.PickFairPart(nil) end } }
+    for _, key in ipairs(ns.FAIR_PARTS) do
+        if parts[key] then
+            chips[#chips + 1] = { key = key, label = L["FAIR_PART_" .. key:upper()], icon = FAIR_PART_ICON[key],
+                                  count = parts[key], on = fairP.part == key,
+                                  pick = function() ns.PickFairPart(key) end }
+        end
+    end
+    paintList(fairP, memo.blocks, chips)
+    paintFairStrip()
+    local legend = {}
+    if not fairP.part or fairP.part == "ticket" then
+        legend[#legend + 1] = { sample = "50", color = S.GOLD_DIM, text = L.LEG_FAIR_TICKETS, opt = true }
+    end
+    if not fairP.part or fairP.part == "deck" then
+        legend[#legend + 1] = { sample = "3/8", color = S.GOLD_DIM, text = L.LEG_FAIR_CARDS, opt = true }
+    end
+    if not fairP.part or fairP.part == "turnin" then
+        legend[#legend + 1] = { sample = "+8", color = S.GOLD_DIM, text = L.LEG_FAIR_GIVE, opt = true }
+    end
+    legend[#legend + 1] = { sep = true }
+    legend[#legend + 1] = { mark = "check", text = L.S_HAVE }
+    legend[#legend + 1] = { mark = "dot", text = L.LEG_FAIR_CAN }
+    legend[#legend + 1] = { mark = "ring", text = L.LEG_FAIR_SHORT }
+    if memo.closed then legend[#legend + 1] = { mark = "lock", text = L.S_FAIR_CLOSED } end
+    fairP.legend:Set(legend)
+    drops[1]:Set(siteLabel(ns.FairSite()))
+    drops[1].menuW, drops[1].menuFill = nil, nil
+    showCount(S.Emph(L.COUNT:format(#rows)))
+end
+fairP.sig = function()
+    return table.concat({ fairP.part or "", ns.db.filter, find, goneSig(), tostring(ns.FairSite()) }, "|")
+end
+
+-- Where the faire stands this month: its two sites.
+local function siteItems()
+    local items = {}
+    for i in ipairs(ns.FairSites()) do
+        local text, icon = siteLabel(i)
+        items[#items + 1] = { text = text, icon = icon, on = ns.FairSite() == i,
+                              pick = function() ns.SetFairSite(i) end }
     end
     return items
 end
@@ -2487,7 +2838,7 @@ local function paintWorld()
     drops[1]:Set(typeLabel(worldP.type))
     drops[1].menuW, drops[1].menuFill = nil, nil
     drops[2]:Set(qualityLabel(worldP.quality))
-    countText:SetText(S.Emph(L.COUNT:format(#rows)))
+    showCount(S.Emph(L.COUNT:format(#rows)))
     ns.AskDrops()
 end
 worldP.sig = function()
@@ -2871,7 +3222,7 @@ local function paintPvpGear()
                       { mark = "lock", text = L.LEG_RANK_LOCK, opt = true } })
     drops[1]:Set(pvpClassLabel(pvpP.class))
     drops[1].menuW, drops[1].menuFill = 260, nil
-    countText:SetText(S.Emph(L.COUNT:format(memo.shown)))
+    showCount(S.Emph(L.COUNT:format(memo.shown)))
 end
 pvpP.sig = function()
     return table.concat({ tostring(pvpP.class), pvpP.chip or "", tostring(pvpP.rank), ns.db.filter, find, goneSig() }, "|")
@@ -2960,7 +3311,7 @@ function ns.WishNote(w)
 end
 
 local SECTION_TEXT = { prof = "TAB_PROFESSIONS", rep = "TAB_REPUTATIONS", real = "TAB_REALS", world = "TAB_WORLD",
-                       pvp = "TAB_PVP" }
+                       pvp = "TAB_PVP", fair = "TAB_FAIR" }
 local WISH_SIGN = { can = "dot", grow = "ring", got = "check" }
 
 -- The wish list at the right of every page (owner's request of 2026-12-09) ------------------------
@@ -3305,7 +3656,7 @@ end
 
 -- The panel shows the wishes of the page it stands beside, and only those (the battlegrounds
 -- are the PvP page's second part).
-local PAGE_SECTION = { "prof", "rep", "real", "world", "pvp", "pvp" }
+local PAGE_SECTION = { "prof", "rep", "real", "world", "pvp", "fair", "pvp" }
 function ns.SideSection() return PAGE_SECTION[shownPage and shownPage() or 1] or "prof" end
 
 local function paintSide()
@@ -3410,11 +3761,11 @@ end
 function ns.Refresh()
     if not ns.db then return end
     if not ns.Shown() then return end
-    local world, real, pvp = current == WORLD, current == REAL, current == PVP
+    local world, real, pvp, fair = current == WORLD, current == REAL, current == PVP, current == FAIR
     -- the two lists keep the search at least SEARCH_MIN wide beside them: narrower while the
     -- wish panel is open
     local facs = current == REP or (pvp and pvpP.bg ~= nil)     -- a faction with its standing
-    local w1 = facs and 300 or (real or pvp) and 220 or 196
+    local w1 = facs and 300 or (real or pvp or fair) and 220 or 196
     local w2 = facs and 132 or world and 190 or 150
     -- on the rank gear a third list, the ranks, stands between them
     local ranked = pvp and not pvpP.bg
@@ -3456,6 +3807,7 @@ function ns.Refresh()
     elseif current == REP then paintReputations()
     elseif real then paintReals()
     elseif world then paintWorld()
+    elseif fair then paintFair()
     else paintPvp() end
     paintSide()
     ns.Warm()
@@ -3511,6 +3863,10 @@ end
 -- class: "mine" (this character's), 0 (every class) or a class id.
 function ns.PickRealClass(class)
     realP.class, realP.selected = class, nil
+    ns.Refresh()
+end
+function ns.PickFairPart(key)
+    fairP.part, fairP.selected = key, nil
     ns.Refresh()
 end
 function ns.PickDropSlot(key)
@@ -3571,7 +3927,7 @@ function shownPage()
     if current == PVP and pvpP.bg then return BG end
     return current
 end
-local PAGE_STATE = { profP, repP, realP, worldP, pvpP, bgP }
+local PAGE_STATE = { profP, repP, realP, worldP, pvpP, fairP, bgP }
 -- The state of the page shown (for the tests and the previews too).
 function ns.CurrentPage() return PAGE_STATE[shownPage()] end
 
@@ -3599,6 +3955,7 @@ function page(i)
     pages[i] = listPage(frame.body, P)
     pages[i]:SetPoint("BOTTOMRIGHT", -(sideW() + SIDE_GAP), 0)
     if P == realP then realP.strip = buildRealStrip(realP.card) end
+    if P == fairP then fairP.strip = buildFairStrip(fairP.card) end
     if P == pvpP then pvpP.strip = buildPvpStrip(pvpP.card) end
     if P == pvpP or P == bgP then P.nav = buildPvpNav(P.card) end
     return pages[i]
@@ -3607,7 +3964,7 @@ end
 local function build()
     frame = S.Window("GulliTreasuryFrame", L.TITLE, S.WIDE_W, S.DOCK_H)
     local body = frame.body
-    tabs = S.PageTabs(body, { L.TAB_PROFESSIONS, L.TAB_REPUTATIONS, L.TAB_REALS, L.TAB_WORLD, L.TAB_PVP }, nil, function(i)
+    tabs = S.PageTabs(body, { L.TAB_PROFESSIONS, L.TAB_REPUTATIONS, L.TAB_REALS, L.TAB_WORLD, L.TAB_PVP, L.TAB_FAIR }, nil, function(i)
         current = i
         closeMenu()
         page(i)
@@ -3625,7 +3982,8 @@ local function build()
     -- with the skill or the standing at its right, then the state (for world drops: the quality)
     drops[1] = dropdown(row, 196, nil, function()
         return (current == REP and factionItems()) or (current == REAL and classItems())
-            or (current == WORLD and typeItems()) or (current == PVP and pvpItems()) or professionItems()
+            or (current == WORLD and typeItems()) or (current == PVP and pvpItems())
+            or (current == FAIR and siteItems()) or professionItems()
     end)
     drops[2] = dropdown(row, 150, L.F_STATE, function()
         return current == WORLD and qualityItems() or filterItems()
@@ -3634,7 +3992,9 @@ local function build()
     drops[2]:SetPoint("LEFT", drops[1], "RIGHT", 6, 0)
     drops[1]:HookScript("OnEnter", function(self)
         self.tip = (current == REP and L.F_FACTION) or (current == REAL and L.F_CLASS)
-            or (current == WORLD and L.F_TYPE) or (current == PVP and (pvpP.bg and L.F_FACTION or L.F_CLASS)) or L.F_PROF
+            or (current == WORLD and L.F_TYPE) or (current == PVP and (pvpP.bg and L.F_FACTION or L.F_CLASS))
+            or (current == FAIR and L.FAIR_SITE) or L.F_PROF
+        self.tip2 = current == FAIR and L.FAIR_SITE_TIP or nil
     end)
     -- the count stands on the row of the page tabs, over the wish panel, so the search keeps its room
     countText = S.Text(body, 12, S.MUTED)

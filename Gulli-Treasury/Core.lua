@@ -620,6 +620,7 @@ end
 -- Real), slot, class, sub, type, quality, ilvl, level, classes (the class mask, 0 for every
 -- class), npc, real = true }. Made the first time its item is asked for.
 local realRaw, realList
+local fairRaw, fairList      -- the Darkmoon Faire's rows (below)
 ns.realOf = lazy(function(item)
     local D = ns.Data
     local R = D.real
@@ -647,7 +648,7 @@ local function reals()
 end
 -- Has anything of the data been indexed yet (the load check reads it).
 function ns.Indexed()
-    return rawOf ~= nil or dropRaw ~= nil or realRaw ~= nil or getmetatable(ns.repRows) == nil
+    return rawOf ~= nil or dropRaw ~= nil or realRaw ~= nil or fairRaw ~= nil or getmetatable(ns.repRows) == nil
 end
 
 -- The faction entry of an item for this character: a faction of its side, the lowest standing
@@ -1576,6 +1577,201 @@ function ns.RealBlocks(rows)
     return out
 end
 
+-- The Darkmoon Faire -------------------------------------------------------------------------------
+-- What the Darkmoon Faire gives (owner's request of 2026-12-09), in four parts (ns.FAIR_PARTS):
+-- `deck` the trinket a deck of eight cards is handed in for, `ticket` what is sold for Darkmoon
+-- Prize Tickets, `gold` what its vendors sell for money (and the Jubling's egg), `turnin` the
+-- things handed in for tickets, each tier closing at a reputation. Nothing asks for a standing.
+-- An entry is shaped like a faction's: { item, part, cost, cur, slot, class, sub, type, quality,
+-- ilvl, level, npcs (the same NPC at both sites), npc (at the site chosen), fair = true, mats
+-- ({ item, count }: a deck's cards, what a turn-in or a quest takes), and deck, cards, cap, quest
+-- (a deck), n, tier, cap, give, quest, ql (a turn-in) }.
+ns.FAIR_PARTS = { "deck", "ticket", "gold", "turnin" }
+ns.FAIR_ICON = "Interface\\Icons\\INV_Misc_Ticket_Darkmoon_01"
+-- The faire stands in Elwynn Forest (1) or in Mulgore (2), a month each; the game does not tell
+-- an addon which, so the player's pick counts, else the site of the character's side.
+function ns.FairSite()
+    if ns.fairSite then return ns.fairSite end
+    return side() == "H" and 2 or 1
+end
+ns.fairOf = lazy(function(item)
+    local D = ns.Data
+    local F = D.fair
+    if not F then return nil end
+    if not fairRaw then
+        fairRaw = {}
+        for _, raw in ipairs(F.rows) do fairRaw[raw[1]] = raw end
+    end
+    local raw = fairRaw[item]
+    if not raw then return nil end
+    local part = ns.FAIR_PARTS[raw[2]]
+    local e = { item = raw[1], part = part, cost = raw[3], cur = raw[3] > 0 and F.cur or 0, slot = D.slots[raw[4]],
+                class = raw[5], sub = raw[6], type = raw[5] * 100 + raw[6], quality = raw[7], ilvl = raw[8],
+                level = raw[9], npcs = { raw[10], raw[11] }, fair = true, classes = 0,
+                kind = (raw[5] == 2 or raw[5] == 4) and "gear" or (raw[5] == 15 and raw[6] == 2 and "pet")
+                    or (raw[5] == 1 and "bag") or (raw[5] == 9 and "recipe") or "other",
+                spell = 0, line = 0, standing = 0,
+                deck = raw.deck, cards = raw.cards, cap = raw.cap, quest = raw.quest, n = raw.n, tier = raw.tier,
+                give = raw.give, ql = raw.ql }
+    if raw.cards then
+        e.mats = {}
+        for i, card in ipairs(raw.cards) do e.mats[i] = { card, 1 } end
+    elseif part == "turnin" then
+        e.mats = { { raw[1], raw.n } }
+    else
+        e.mats = raw.mats
+    end
+    e.npc = e.npcs[ns.FairSite()]
+    return e
+end)
+function ns.Fair(item) return item and ns.fairOf[item] or nil end
+-- Everything of the faire, in the data's order: part by part.
+local function fairs()
+    if not fairList then
+        fairList = {}
+        local F = ns.Data.fair
+        for i, raw in ipairs(F and F.rows or {}) do fairList[i] = ns.fairOf[raw[1]] end
+    end
+    return fairList
+end
+-- The player says where the faire stands this month: every entry then leads there.
+function ns.SetFairSite(i)
+    ns.fairSite = (i == 2) and 2 or 1
+    for _, e in ipairs(fairs()) do e.npc = e.npcs[ns.fairSite] end
+    ns.version = (ns.version or 0) + 1
+    if ns.Refresh then ns.Refresh() end
+end
+-- The two sites: { { map, zone (the client's name, nil when it does not tell), on }, ... }.
+function ns.FairSites()
+    local F, out = ns.Data.fair, {}
+    for i, map in ipairs(F and F.maps or {}) do
+        local info = MAP.GetMapInfo and MAP.GetMapInfo(map)
+        out[i] = { map = map, zone = info and info.name or nil, on = ns.FairSite() == i }
+    end
+    return out
+end
+-- The tickets held: { have, cap, name, icon }.
+function ns.FairTickets()
+    local F = ns.Data.fair
+    local c = ns.Currency(F and F.cur or 0)
+    return { have = c.have, cap = c.cap, name = c.name or L.FAIR_TICKETS, icon = c.icon or ns.FAIR_ICON }
+end
+-- The reputation with the faire, counted from Neutral, and which tier of turn-ins it has open:
+-- { earned, reaction, name, met, tier (the lowest tier still open, nil when all closed), tiers }.
+function ns.FairRep()
+    local F = ns.Data.fair
+    local st = ns.Standing(F and F.faction or 0)
+    local earned = math.max(0, st.earned or 0)
+    local out = { earned = earned, reaction = st.reaction, name = st.name, met = st.met, tiers = F and F.tiers or {} }
+    for i, cap in ipairs(out.tiers) do
+        if earned < cap then
+            out.tier = i
+            break
+        end
+    end
+    return out
+end
+-- How many of a deck's cards the character has (bags and bank), of how many; all of them when
+-- the deck itself is there.
+function ns.FairCards(e)
+    if not e.cards then return 0, 0 end
+    if itemCount(e.deck) > 0 then return #e.cards, #e.cards end
+    local have = 0
+    for _, card in ipairs(e.cards) do
+        if itemCount(card) > 0 then have = have + 1 end
+    end
+    return have, #e.cards
+end
+-- An entry of the faire for this character, with one more value where it helps:
+-- have (in the bags or the bank); for a deck's trinket `can` (the deck or all its cards are
+-- there) or `hunt` (the cards had); for the tickets' goods `cost` (the tickets missing) or `can`;
+-- for a turn-in `closed` (the reputation passed its tier), `low` (the level it asks for),
+-- `can` (the things are in the bags) or `hunt` (how many are there); anything else `can`.
+function ns.FairState(e)
+    local states = ns.Cached("fairStates", function() return {} end, "currency", "bags", "rep")
+    local s = states[e.item]
+    if not s then
+        if e.part == "turnin" then
+            local have = itemCount(e.item)
+            if ns.FairRep().earned >= e.cap then
+                s = { "closed" }
+            elseif (UnitLevel("player") or 0) < (e.ql or 0) then
+                s = { "low", e.ql }
+            elseif have >= e.n then
+                s = { "can" }
+            else
+                s = { "hunt", have }
+            end
+        elseif itemCount(e.item) > 0 then
+            s = { "have" }
+        elseif e.part == "deck" then
+            local have, of = ns.FairCards(e)
+            s = have >= of and { "can" } or { "hunt", have }
+        elseif e.cost > 0 then
+            local have = ns.FairTickets().have
+            s = e.cost > have and { "cost", e.cost - have } or { "can" }
+        else
+            s = { "can" }
+        end
+        states[e.item] = s
+    end
+    return s[1], s[2]
+end
+-- What the faire gives. opts: part (a key of ns.FAIR_PARTS), filter, find. Returns the rows
+-- (each with its state), the count of each part before the part filter and the total.
+function ns.FairList(opts)
+    opts = opts or {}
+    local words = ns.Words(opts.find)
+    local out, parts, total = {}, {}, 0
+    for _, e in ipairs(fairs()) do
+        local state, arg = ns.FairState(e)
+        if passes(state, opts.filter, e) and (not words or ns.HasWords(ns.Fold(ns.ItemName(e.item)), words)) then
+            parts[e.part] = (parts[e.part] or 0) + 1
+            total = total + 1
+            if not opts.part or opts.part == e.part then
+                e.state, e.arg = state, arg
+                out[#out + 1] = e
+            end
+        end
+    end
+    return out, parts, total
+end
+-- The rows in blocks: a part each, and the turn-ins a block per tier: { { key (the part), tier,
+-- rows, have, can, cap, open (a tier the reputation has not passed), give }, ... }.
+function ns.FairBlocks(rows)
+    local by, out = {}, {}
+    local earned = ns.FairRep().earned
+    for _, e in ipairs(rows) do
+        local key = e.part .. (e.tier or "")
+        local b = by[key]
+        if not b then
+            b = { key = e.part, tier = e.tier, rows = {}, have = 0, can = 0, cap = e.tier and e.cap or nil,
+                  give = e.give }
+            if e.tier then b.open = earned < e.cap end
+            by[key] = b
+            out[#out + 1] = b
+        end
+        b.rows[#b.rows + 1] = e
+        if e.state == "have" then b.have = b.have + 1 elseif e.state == "can" then b.can = b.can + 1 end
+    end
+    return out
+end
+-- What a deck's missing cards cost at the auction, or the whole deck when that is less or a
+-- card has no price; nil without a price.
+function ns.FairDeckCost(e)
+    if not e.cards or not ns.HasPrices() then return nil end
+    local sum, all = 0, true
+    for _, card in ipairs(e.cards) do
+        if itemCount(card) == 0 then
+            local a = ns.AuctionPrice(card)
+            if a then sum = sum + a else all = false end
+        end
+    end
+    local deck = ns.AuctionPrice(e.deck)
+    if all and (not deck or sum <= deck) then return sum end
+    return deck
+end
+
 -- PvP ----------------------------------------------------------------------------------------------
 -- WoW Forever's Premier PvP gear (owner's request of 2026-12-09): the rare set pieces ask for
 -- honor and marks and no rank; a rank opens the seal of a slot, which makes the rare piece the
@@ -2031,6 +2227,10 @@ function ns.WishOf(key)
         local e = ns.Real(id)
         local state, short = ns.RealState(e)
         w = { entry = e, state = state, arg = short, name = ns.ItemName(id), key = key }
+    elseif kind == "i" and ns.Fair(id) then
+        local e = ns.Fair(id)
+        local state, arg = ns.FairState(e)
+        w = { entry = e, state = state, arg = arg, name = ns.ItemName(id), key = key }
     elseif kind == "i" and ns.Drop(id) then
         local d = ns.Drop(id)
         w = { entry = d, state = ns.DropState(d), name = ns.ItemName(id), key = key }
@@ -2064,7 +2264,7 @@ end
 ns.WISH_GROUPS = { "can", "grow", "hunt", "got" }
 local WISH_GROUP = { can = "can", learn = "can", skill = "grow", rep = "grow", noprof = "grow", cost = "grow",
                      alt = "grow", hunt = "hunt", sold = "hunt", class = "hunt", known = "got", have = "got",
-                     rank = "grow", side = "hunt" }
+                     rank = "grow", side = "hunt", closed = "hunt", low = "grow" }
 
 -- The wishes page by page (owner's request of 2026-12-09): a `head` per section of
 -- ns.WISH_SECTIONS that has wishes, and under it its wishes by what stands in the way (the
@@ -2075,12 +2275,13 @@ local WISH_GROUP = { can = "can", learn = "can", skill = "grow", rep = "grow", n
 -- Each page has its own wish list (owner's request of 2026-12-09): with `only`, a section, the
 -- list, the counts by group and the total are that section's alone; the counts by section and
 -- the fifth value, the number of all wishes, stay whole.
-ns.WISH_SECTIONS = { "prof", "rep", "real", "world", "pvp" }
+ns.WISH_SECTIONS = { "prof", "rep", "real", "world", "pvp", "fair" }
 function ns.WishSection(w)
     if w.recipe then return "prof" end
     local e = w.entry
     if e.pvp or (e.faction and ns.PVP_FACTIONS[e.faction]) then return "pvp" end
     if e.real then return "real" end
+    if e.fair then return "fair" end
     if e.world then return "world" end
     return "rep"
 end
@@ -2143,6 +2344,13 @@ function ns.WishCost(w)
     end
     if r then e = ns.RecipeRep(r) end
     if e and e.cur and e.cur > 0 and (e.cost or 0) > 0 then return e.cost, e.cur, "data" end
+    if e and e.fair and e.cards then
+        local a = ns.FairDeckCost(e)
+        if a and a > 0 then return a, 0, "auction" end
+        return nil
+    end
+    -- a turn-in is no thing to buy
+    if e and e.fair and e.part == "turnin" then return nil end
     local item = r and ns.PatternOf(r) or (e and e.item)
     if not item then return nil end
     local seen = ns.db and ns.db.seen and ns.db.seen[item]
