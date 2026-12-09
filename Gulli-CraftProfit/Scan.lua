@@ -989,7 +989,10 @@ local function recipeSource(state, rid, rec, skill)
             src = { t = "vendor", cost = seen or ns.VendorGuess(it.vend), est = not seen, who = #who > 0 and who or nil,
                     npc = #who > 0 and who or nil }
         end
-        if it.ah and (not src or not src.cost or it.ah < src.cost) then src = { t = "ah", cost = it.ah } end
+        -- an old auction price of a pattern is only an estimate, like an old reagent price
+        if it.ah and (not src or not src.cost or it.ah < src.cost) then
+            src = { t = "ah", cost = it.ah, est = (it.age or 0) > ns.FRESH_DAYS or nil }
+        end
         src = src or { t = d[1] == "q" and "quest" or "drop" }
         src.item, src.text = item, rec.source
         -- a pattern this character cannot learn yet for want of reputation is no way to get it

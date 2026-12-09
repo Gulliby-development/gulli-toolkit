@@ -311,7 +311,7 @@ test("without the auction nothing is bought there; the plan stops where own silk
     local plan = c.Plan(st, prefs({ buyAH = false }))
     eq(next(plan.ahBuy), nil)
     eq(has(c.Route(st, plan), "STOP_AH_BUY"), nil)
-    eq(plan.warn[1], "WARN_NONE")
+    eq(plan.warn[1], "WARN_NOAH", "the window says the auction is off")
     assert(plan.reached < 225)
 end)
 
@@ -2222,6 +2222,23 @@ test("a route that stops short says why: a gap in the book, its end, or the sett
     st.recipes.mbar = nil
     ns.ForgetMakers(st.recipes)
     eq(ns.Plan(st, prefs({ target = 200 })).warn[1], "WARN_END")
+    -- the auction switched off: the recipe is there, its reagents are not
+    local st2 = { skill = 100, cap = 300, level = 60, items = {
+            ore = { name = "Ore", ah = 100, age = 0.1, vend = 10 },
+            bar = { name = "Bar", ah = 150, age = 0.1, vend = 10 },
+            silk = { name = "Silk", ah = 100, age = 0.1, vend = 10 },
+            hood = { name = "Hood", ah = 100, age = 0.1, vend = 10 },
+        }, recipes = {
+            bar = { name = "Bar", skill = { 100, 125, 140 }, r = { ore = 1 }, out = "bar", learned = true },
+        } }
+    local w = ns.Plan(st2, prefs({ target = 140, buyAH = false })).warn
+    eq(w[1], "WARN_NOAH"); eq(w[2], 100)
+    -- only a pattern would go on, and buying patterns is off
+    st2.recipes.bar = nil
+    st2.recipes.hood = { name = "Hood", skill = { 100, 125, 140 }, r = { silk = 1 }, out = "hood", src = { t = "vendor", cost = 500 } }
+    ns.ForgetMakers(st2.recipes)
+    eq(ns.Plan(st2, prefs({ target = 140, buyRecipes = false })).warn[1], "WARN_PATTERN")
+    for _, k in ipairs({ "WARN_NOAH", "WARN_PATTERN" }) do assert(ns.L[k]:format(100):find("100"), k) end
 end)
 
 -- Past the auction's limit of one item (maxSell) the rest goes to a vendor; its line says what

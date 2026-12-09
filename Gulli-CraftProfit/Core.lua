@@ -775,15 +775,22 @@ end
 -- a gap where no recipe of the book gives points (WoW Forever's smelting stops giving Mining points
 -- at 140 until Mithril), the end of the book, or recipes that give points here but cannot be used
 -- with these settings (no pattern, no reagents to buy).
-function ns.WhyNone(state, s, allowed)
-    local here, nextAt = false, nil
+function ns.WhyNone(state, s, allowed, P)
+    local here, nextAt, usable, pattern = false, nil, false, false
     for rid, r in pairs(state.recipes) do
         local sk = r.skill
-        if sk and not r.other and sk[3] > s then
-            if sk[1] <= s then here = true
+        if sk and not r.other and not r.skip and sk[3] > s then
+            if sk[1] <= s then
+                here = true
+                if allowed and allowed[rid] then usable = true
+                elseif P and not P.buyRecipes and r.src and (r.src.t == "vendor" or r.src.t == "ah") then pattern = true end
             elseif not nextAt or sk[1] < nextAt then nextAt = sk[1] end
         end
     end
+    -- a recipe is there but its reagents cannot be bought: the auction is switched off
+    if usable and P and not P.buyAH then return { "WARN_NOAH", s } end
+    -- only recipes from patterns would go on, and buying patterns is off
+    if not usable and pattern then return { "WARN_PATTERN", s } end
     if here then return { "WARN_NONE", s } end
     if nextAt then return { "WARN_GAP", s, nextAt } end
     return { "WARN_END", s }
@@ -894,7 +901,7 @@ local function planWith(state, P, allowed0)
                     end
                 end
             end
-            if not best then acc.warn = ns.WhyNone(state, s, allowed); break end
+            if not best then acc.warn = ns.WhyNone(state, s, allowed, P); break end
             best = pinned or best
             local r = state.recipes[best.rid]
             local why
