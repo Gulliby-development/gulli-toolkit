@@ -77,50 +77,40 @@ test("the plan takes the cheapest writs to the goal", function()
     eq(plan.short, 0)
 end)
 
-test("a writ goes at most once a day, so fewer days fall short", function()
+test("a writ is a one-time quest: one copy, and none once it was handed in", function()
     Fake({})
     local ns = Load()
-    local input = { need = 225, writs = { writ(1, { item = 11 }) }, price = prices({ [1] = 100, [11] = 100 }), stock = stock() }
+    local input = { need = 525, writs = { writ(1, { item = 11 }) }, price = prices({ [1] = 100, [11] = 100 }), stock = stock() }
     input.days = 3
     local plan = ns.Plan(input)
-    eq(#plan.lines, 3)
-    eq(plan.lines[1].day, 1); eq(plan.lines[3].day, 3)
-    input.days = 1
+    eq(#plan.lines, 1, "more days give no second copy")
+    eq(plan.lines[1].day, 1)
+    eq(plan.short, 450)
+    input.writs[1].done = true
     plan = ns.Plan(input)
-    eq(#plan.lines, 1)
-    eq(plan.short, 150)
+    eq(#plan.lines, 0, "a writ handed in is never planned again")
 end)
 
-test("a writ handed in today starts tomorrow", function()
+test("the bags come first, then the cheapest lot", function()
     Fake({})
     local ns = Load()
-    local plan = ns.Plan({ need = 75, days = 2, writs = { writ(1, { item = 11, done = true }) },
-        price = prices({ [1] = 100, [11] = 100 }), stock = stock() })
-    eq(#plan.lines, 1)
-    eq(plan.lines[1].day, 2)
-end)
-
-test("the k-th copy pays the k-th cheapest lot, and the bags come first", function()
-    Fake({})
-    local ns = Load()
-    local plan = ns.Plan({ need = 225, days = 3, writs = { writ(1, { item = 11, own = 1 }) },
-        price = prices({ [1] = { 100, 300 }, [11] = { 10, 20, 30 } }), stock = stock({ [11] = 1 }) })
+    local plan = ns.Plan({ need = 225, writs = { writ(1, { item = 11, own = 1 }), writ(2, { item = 11 }), writ(3, { item = 11 }) },
+        price = prices({ [2] = { 100 }, [3] = { 300 }, [11] = { 10, 20, 30 } }), stock = stock({ [11] = 1 }) })
     eq(#plan.lines, 3)
     local l = plan.lines
     eq(l[1].writFrom, "own"); eq(l[1].writ, 0); eq(l[1].itemFrom, "own"); eq(l[1].item, 0)
-    eq(l[2].writ, 100); eq(l[2].item, 10)
-    eq(l[3].writ, 300); eq(l[3].item, 20)
-    local list = ns.ShoppingList(plan)
-    eq(#list, 2)
+    local writs = 0
+    for _, x in ipairs(l) do writs = writs + x.writ end
+    eq(writs, 400, "the two writs not held, each at its own lot")
 end)
 
 test("the Coin Pouch is taken off every line, and a writ that pays is always taken", function()
     Fake({})
     local ns = Load()
-    local plan = ns.Plan({ need = 75, days = 3, writs = { writ(1, { item = 11 }), writ(2, { item = 12 }) },
-        price = prices({ [1] = 100, [11] = 100, [2] = 5000, [12] = 5000 }), stock = stock(),
+    local plan = ns.Plan({ need = 75, days = 3, writs = { writ(1, { item = 11 }), writ(2, { item = 12 }), writ(3, { item = 13 }), writ(4, { item = 14 }) },
+        price = prices({ [1] = 100, [11] = 100, [2] = 100, [12] = 100, [3] = 100, [13] = 100, [4] = 5000, [14] = 5000 }), stock = stock(),
         pouch = function() return 3000 end })
-    -- writ 1 costs 200 and pays 3000: every copy is taken, beyond the goal
+    -- writs 1 to 3 cost 200 and pay 3000: every one is taken, beyond the goal
     eq(#plan.lines, 3)
     eq(plan.buy, 600); eq(plan.pouch, 9000); eq(plan.total, 600 - 9000)
     eq(plan.profit, 3)
@@ -157,26 +147,35 @@ test("Today sorts the writs held: ready, missing their item, handed in", functio
     local ns = Load()
     local t = ns.Today()
     eq(t.ready, 1); eq(t.item, 1); eq(t.done, 1)
-    eq(t.readyRep, 75)
+    eq(t.readyRep, 175)
     local rows = ns.TodayRows()
     eq(rows[1].head, ns.L.GROUP_ready)
     eq(rows[2].s.w.id, OGRE)
     eq(rows[4].s.w.id, WISDOM)
 end)
 
-test("a writ handed in today says when it can be handed in again, not just Handed in", function()
+test("a writ handed in says Handed in: it is a one-time quest", function()
     Fake({ bags = { [WISDOM] = 1 }, done = { [WISDOM_Q] = true }, reset = 4 * 3600 + 33 * 60 })
     local ns = Load()
     ns.Toggle()
-    eq(ns.DoneText(), "Again in 4 h 33 min")
+    eq(ns.DoneText(), "Handed in")
     local found
     for _, l in ipairs(ns.TipLines and ns.TipLines(WISDOM) or {}) do
-        if l.right == "Again in 4 h 33 min" then found = true; eq(l.rcolor, ns.Skin.BAD, "in red") end
+        if l.right == "Handed in" then found = true; eq(l.rcolor, ns.Skin.BAD, "in red") end
     end
-    assert(found, "the tooltip names the time to the reset")
-    local before = #W.timers
-    ns.TickClock(); ns.TickClock()
-    eq(#W.timers, before + 1, "one clock counts the time down while the window shows")
+    assert(found, "the tooltip says it was handed in")
+    local n, all = ns.HandedIn()
+    eq(n, 1); eq(all > 100, true)
+end)
+
+test("an Expert writ needs level 20 and an Artisan writ level 35", function()
+    Fake({ bags = { [FROST] = 1, [FROST_ITEM] = 1 }, level = 15 })
+    local ns = Load()
+    eq(ns.LevelOK("J"), true); eq(ns.LevelOK("E"), false); eq(ns.LevelOK("A"), false)
+    local input = ns.PlanInput()
+    for _, w in ipairs(input.writs) do assert(w.rank == "J", "only Journeyman writs at level 15") end
+    local s = ns.StateOf(ns.Writ(FROST))
+    eq(s.low, true); eq(s.lead, nil, "the guide does not lead to a writ the character cannot take")
 end)
 
 test("Today shows what handing in each held writ costs: the item less its pouch", function()
@@ -299,35 +298,37 @@ test("buying: price, then purchase, in two clicks, and the history pays it", fun
     eq(ns.buy.spent, 350)
     local e = ns.TurnedIn(WISDOM_Q)
     eq(e.paid, 350)
-    eq(e.rep, 75)
+    eq(e.rep, 175)
     eq(#ns.db.history, 1)
     local _, sum = ns.History("all")
     eq(sum.count, 1)
 end)
 
--- Three days of Elixir of Wisdom: the writ and the elixir are sold one auction at a time.
+-- One writ of Elixir of Wisdom, made to ask for three elixirs here (WoW Forever's writs ask for
+-- one; the Solid Shot writ for 200): the writ and the elixirs are sold one auction at a time.
 local function threeDays(extra)
-    local spec = { rep = { 5, 8775 }, prices = { [WISDOM] = 100, [WISDOM_ITEM] = 200 },
-                   db = { days = 3, sealed = false, live = false },
+    local spec = { rep = { 5, 8825 }, prices = { [WISDOM] = 100, [WISDOM_ITEM] = 200 },
+                   db = { sealed = false, live = false },
                    auctions = { [WISDOM] = { { 11, 120 }, { 12, 130 }, { 13, 140 } },
                                 [WISDOM_ITEM] = { { 21, 200, 2 }, { 22, 210 }, { 23, 220 } } } }
     for k, v in pairs(extra or {}) do spec[k] = v end
     Fake(spec)
     local ns = Load()
+    ns.WRITS[WISDOM][5] = 3
     W.Fire("AUCTION_HOUSE_SHOW")
     ns.Calculate()
     return ns
 end
 
-test("the plan is bought in steps: a writ type a step, writs first, a node a day", function()
+test("the plan is bought in steps: a writ type a step, its writ first, then its item", function()
     local ns = threeDays({ bags = { [WISDOM_ITEM] = 1 } })
     eq(#ns.buy.steps, 1)
     local s = ns.buy.steps[1]
-    eq(s.copies, 3)
-    eq(s.writ.n, 3)
+    eq(s.copies, 1)
+    eq(s.writ.n, 1)
     eq(s.item.n, 2, "the elixir in the bags is one less to buy")
     local n = ns.StepNodes(s)
-    eq(n.writ.done, 0); eq(n.item.done, 1, "the one in the bags is a filled node")
+    eq(n.writ.done, 0); eq(n.item.done, 0, "a node is a whole copy: two elixirs still missing")
     eq(ns.Current().part, "writ")
     eq(ns.ShoppingList(ns.plan)[2].n, 2)
 end)
@@ -338,27 +339,23 @@ test("items that are no commodity: one click finds the lot, then one click a uni
     eq(W.itemSearches[1], WISDOM, "the first click searches the writ's auctions")
     W.Fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = WISDOM })
     eq(ns.buy.phase, "ready")
-    for i = 1, 3 do
-        ns.BuyClick()
-        eq(W.bids[i], (10 + i) .. " " .. (110 + 10 * i))
-        W.Fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 10 + i)
-        if i < 3 then eq(ns.buy.phase, "ready", "the next lot is ready at once, without the one just bought") end
-    end
-    eq(ns.StepNodes(ns.buy.steps[1]).writ.done, 3)
+    ns.BuyClick()
+    eq(W.bids[1], "11 120")
+    W.Fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 11)
+    eq(ns.StepNodes(ns.buy.steps[1]).writ.done, 1)
     eq(ns.Current().part, "item")
-    eq(#W.itemSearches, 1, "no search while the results still have lots")
     ns.BuyClick()
     W.Fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = WISDOM_ITEM })
-    ns.BuyClick()
-    W.Fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 21)
-    ns.BuyClick()
-    eq(W.bids[5], "22 210")
-    W.Fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 22)
-    ns.BuyClick()
-    W.Fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 23)
+    for i = 1, 3 do
+        ns.BuyClick()
+        eq(W.bids[1 + i], (20 + i) .. " " .. (190 + 10 * i))
+        W.Fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 20 + i)
+        if i < 3 then eq(ns.buy.phase, "ready", "the next lot is ready at once, without the one just bought") end
+    end
+    eq(#W.itemSearches, 2, "no search while the results still have lots")
     eq(ns.buy.phase, "done")
-    eq(ns.buy.bought, 6)
-    eq(ns.buy.spent, 120 + 130 + 140 + 200 + 210 + 220)
+    eq(ns.buy.bought, 4)
+    eq(ns.buy.spent, 120 + 200 + 210 + 220)
 end)
 
 test("a lot sold to someone else: the next click takes the next one", function()
@@ -376,7 +373,7 @@ end)
 test("an item the client does not know yet: no commodity, so it is searched as an item", function()
     local ns = threeDays()
     ns.BuyClick()
-    eq(W.calls[1], "start " .. WISDOM .. " 3")
+    eq(W.calls[1], "start " .. WISDOM .. " 1")
     W.Fire("COMMODITY_PRICE_UNAVAILABLE")
     eq(ns.buy.err, nil)
     eq(W.itemSearches[1], WISDOM)
@@ -398,13 +395,17 @@ end)
 test("a commodity of several units is bought at once, and the step's nodes fill", function()
     local ns = threeDays({ status = { [WISDOM] = 2, [WISDOM_ITEM] = 2 } })
     ns.BuyClick()
-    eq(W.calls[1], "start " .. WISDOM .. " 3")
-    W.Fire("COMMODITY_PRICE_UPDATED", 110, 330)
+    W.Fire("COMMODITY_PRICE_UPDATED", 110, 110)
     ns.BuyClick()
-    eq(W.calls[2], "buy " .. WISDOM .. " 3")
     W.Fire("COMMODITY_PURCHASE_SUCCEEDED")
-    eq(ns.StepNodes(ns.buy.steps[1]).writ.done, 3)
     eq(ns.Current().part, "item")
+    ns.BuyClick()
+    eq(W.calls[3], "start " .. WISDOM_ITEM .. " 3")
+    W.Fire("COMMODITY_PRICE_UPDATED", 200, 600)
+    ns.BuyClick()
+    eq(W.calls[4], "buy " .. WISDOM_ITEM .. " 3")
+    W.Fire("COMMODITY_PURCHASE_SUCCEEDED")
+    eq(ns.StepNodes(ns.buy.steps[1]).item.done, 1)
 end)
 
 test("Recalculate at the auction house reads every lot again; away from it no lot counts", function()
@@ -477,10 +478,21 @@ test("an opened Coin Pouch teaches what it holds", function()
     W.Fire("PLAYER_MONEY")
     local avg, n = ns.PouchAvg("J")
     eq(n, 1)
-    eq(avg, math.floor((10 * 3490 + 5000) / 11 + 0.5))
+    eq(avg, math.floor((10 * ns.POUCH_AVG.J + 5000) / 11 + 0.5))
     eq(ns.Today().pouchGold, 5000)
     ns.SetPref("pouch", false)
     eq(ns.PouchOf("J"), 0, "the switch takes the pouch out of the plan")
+end)
+
+test("pouches noted before the hotfix of 2026-12-08 are dropped once", function()
+    Fake({ db = { pouches = { J = { n = 40, total = 40 * 3490 } } } })
+    local ns = Load()
+    local _, n = ns.PouchAvg("J")
+    eq(n, 0, "the old pouches held far less")
+    eq(ns.db.pouchV, ns.POUCH_V)
+    ns.db.pouches.J = { n = 1, total = 7000 }
+    W.Fire("ADDON_LOADED", "Gulli-CraftsmansWrit")
+    eq(select(2, ns.PouchAvg("J")), 1, "only once")
 end)
 
 test("money from a vendor is no pouch", function()
@@ -501,10 +513,10 @@ test("the Diplomat bonus is learned from the reputation a turn-in gives", functi
     local ns = Load()
     W.Fire("PLAYER_ENTERING_WORLD")
     ns.TurnedIn(OGRE_Q)
-    W.rep = { 5, 4000 + 81 }
+    W.rep = { 5, 4000 + 189 }
     W.Fire("UPDATE_FACTION")
     eq(ns.Mult(), 1.08)
-    eq(ns.db.history[1].rep, 81)
+    eq(ns.db.history[1].rep, 189)
 end)
 
 test("a customer the data lacks is learned at the turn-in, never from a secret name", function()
@@ -745,18 +757,36 @@ end)
 
 -- ---------- the pinned plan ----------
 
+local MANA, MANA_ITEM, MANA_Q = 264013, 3385, 94213
 local DAY = 86400
-local function nextDay() W.now = W.now + DAY; W.done = {} end
+-- a game day on; a writ handed in stays handed in (a one-time quest)
+local function nextDay() W.now = W.now + DAY end
 local function handIn(q) W.done[q] = true; W.Fire("QUEST_TURNED_IN", q) end
 local function buyOne(ns)
     ns.BuyClick()
-    W.Fire("COMMODITY_PRICE_UPDATED", 120, 360)
+    W.Fire("COMMODITY_PRICE_UPDATED", 120, 120)
     ns.BuyClick()
     W.Fire("COMMODITY_PURCHASE_SUCCEEDED")
 end
+-- Three Journeyman writs, 525 reputation to the next standing: the plan takes all three.
+local function threeWrits(extra)
+    local spec = { rep = { 5, 8475 }, db = { sealed = false, live = false },
+                   prices = { [OGRE] = 100, [OGRE_ITEM] = 150, [WISDOM] = 100, [WISDOM_ITEM] = 200,
+                              [MANA] = 100, [MANA_ITEM] = 250 } }
+    for k, v in pairs(extra or {}) do spec[k] = v end
+    Fake(spec)
+    local ns = Load()
+    W.Fire("AUCTION_HOUSE_SHOW")
+    ns.Calculate()
+    return ns
+end
+local function copyOf(pin, id)
+    for _, c in ipairs(pin.copies) do if c.id == id and not c.dropped then return c end end
+end
+local FROST_Q = 0 -- set below from the data
 
 test("a plan pins itself at the first purchase, and Undo keeps it off for the session", function()
-    local ns = threeDays()
+    local ns = threeWrits()
     eq(ns.PinFor(), nil)
     local toasts = {}
     ns.Skin.Toast = function(o) toasts[#toasts + 1] = o end
@@ -764,7 +794,7 @@ test("a plan pins itself at the first purchase, and Undo keeps it off for the se
     local pin = ns.PinFor()
     assert(pin, "pinned by the purchase")
     eq(#pin.copies, 3)
-    eq(pin.copies[1].p, 1); eq(pin.copies[3].p, 3)
+    for _, c in ipairs(pin.copies) do eq(c.p, 1, "every writ on the first day") end
     eq(toasts[1].buttons[1].text, ns.L.UNDO)
     toasts[1].buttons[1].onClick()
     eq(ns.PinFor(), nil, "Undo takes it away")
@@ -774,7 +804,7 @@ test("a plan pins itself at the first purchase, and Undo keeps it off for the se
 end)
 
 test("the switch stops the plan from pinning itself, and keeps the plan up to date", function()
-    local ns = threeDays()
+    local ns = threeWrits()
     ns.Skin.Toast = function() end
     ns.SetPref("autoPin", false)
     eq(ns.stale, nil, "the switch does not make the plan outdated")
@@ -786,52 +816,60 @@ test("the switch stops the plan from pinning itself, and keeps the plan up to da
 end)
 
 test("a plan pins itself at the first hand-in of one of its writs", function()
-    local ns = threeDays()
+    local ns = threeWrits()
     ns.Skin.Toast = function() end
-    handIn(OGRE_Q)
+    FROST_Q = ns.Writ(FROST).quest
+    handIn(FROST_Q)
     eq(ns.PinFor(), nil, "a writ the plan does not have pins nothing")
     handIn(WISDOM_Q)
     local pin = ns.PinFor()
     assert(pin, "pinned by the hand-in")
-    eq(pin.copies[1].done.day, 1, "and the copy of today is done")
+    eq(copyOf(pin, WISDOM).done.day, 1, "and its copy is done")
+    eq(pin.off or 0, 0, "the hand-in counts for the plan, not beside it")
 end)
 
-test("days count from the pin, a miss shifts its queue, Do not catch up drops it", function()
-    local ns = threeDays()
+test("what is not handed in moves on a day, Do not catch up drops it", function()
+    local ns = threeWrits()
     local pin = ns.PinNow()
     eq(ns.PinDay(pin), 1)
     handIn(WISDOM_Q)
     local v = ns.PinView(pin)
-    eq(v.doneToday, 1); eq(v.ofToday, 1)
+    eq(v.doneToday, 1); eq(v.ofToday, 3)
     nextDay()
-    eq(ns.PinDay(pin), 2)
-    nextDay() -- day 2 went by without a hand-in
     ns.PinFor()
     v = ns.PinView(pin)
-    eq(v.today, 3)
-    eq(pin.days[2].n, 1); eq(pin.days[2].done, 0)
-    eq(#v.miss, 1, "yesterday's writ is missed")
-    eq(v.missYesterday.n, 1)
-    eq(pin.copies[2].day, 3, "the missed copy moves to today")
-    eq(pin.copies[3].day, 4, "and the one after it a day on")
-    eq(v.endDay, 4); eq(v.planEnd, 3)
-    eq(v.behindN, 1)
-    eq(ns.PinNoCatchUp(pin), 1)
+    eq(v.today, 2)
+    eq(pin.days[1].n, 3); eq(pin.days[1].done, 1)
+    eq(#v.miss, 2, "yesterday's two writs are missed")
+    eq(v.missYesterday.n, 2)
+    eq(copyOf(pin, OGRE).day, 2, "a missed writ moves to today")
+    eq(v.behindN, 2)
+    eq(ns.PinNoCatchUp(pin), 2)
     v = ns.PinView(pin)
-    eq(pin.copies[2].dropped, true)
-    eq(pin.copies[3].day, 3, "the next copy goes back to its own day")
-    eq(v.endDay, 3)
+    eq(copyOf(pin, OGRE), nil, "dropped")
     eq(#v.miss, 0)
-    -- the frozen day 2 still says what happened
-    eq(pin.days[2].done, 0)
-    local days = ns.PinDays(pin)
-    eq(days[2].miss, 1)
+    eq(pin.days[1].done, 1, "the frozen day still says what happened")
+    eq(ns.PinDays(pin)[1].miss, 2)
+end)
+
+test("a writ handed in without the plan knowing is done, and copies of a pin made before the hotfix go", function()
+    local ns = threeWrits()
+    local pin = ns.PinNow()
+    pin.copies[#pin.copies + 1] = { kind = "writ", id = WISDOM, quest = WISDOM_Q, k = 2, p = 2, day = 2, rep = 175 }
+    W.done[OGRE_Q] = true
+    ns.PinFor()
+    eq(copyOf(pin, OGRE).done ~= nil, true, "seen done")
+    local n = 0
+    for _, c in ipairs(pin.copies) do if c.id == WISDOM and c.dropped then n = n + 1 end end
+    eq(n, 1, "a second copy of one writ leaves the plan")
+    W.Fire("QUEST_TURNED_IN", OGRE_Q)
+    eq(pin.off or 0, 0, "the late event is the same hand-in")
 end)
 
 test("a hand-in the plan does not have counts its reputation; the goal reached ends the plan", function()
-    local ns = threeDays()
+    local ns = threeWrits()
     local pin = ns.PinNow()
-    eq(ns.PinHandIn(ns.Writ(OGRE)), nil)
+    eq(ns.PinHandIn(ns.Writ(FROST)), nil)
     eq(pin.off, 1)
     W.rep = { 6, 9000 }
     eq(ns.PinFor(), nil, "the goal is reached")
@@ -842,47 +880,41 @@ test("a hand-in the plan does not have counts its reputation; the goal reached e
 end)
 
 test("one running plan per character; Recalculate prices keeps the steps", function()
-    local ns = threeDays()
+    local ns = threeWrits()
     local pin = ns.PinNow()
     eq(ns.PinNow(), nil, "a second plan of the same character")
     local ids = {}
     for i, c in ipairs(pin.copies) do ids[i] = c.id .. ":" .. c.p end
     W.prices[WISDOM_ITEM] = 400
-    W.auctions[WISDOM_ITEM] = { { 31, 400 }, { 32, 400 }, { 33, 400 } }
     ns.PinRecalc()
     assert(pin.priced, "prices were read")
     for i, c in ipairs(pin.copies) do eq(c.id .. ":" .. c.p, ids[i], "the steps stay") end
     local buys = ns.PinBuys(pin, "all")
     local item
     for _, l in ipairs(buys.lines) do if l.id == WISDOM_ITEM then item = l end end
-    eq(item.left, 3)
+    eq(item.left, 1)
     eq(item.dear ~= nil, true, "dearer than the plan")
     eq(buys.left > buys.planLeft, true)
 end)
 
-test("the purchases give the bags to the earliest copies, today or the whole plan", function()
-    local ns = threeDays({ bags = { [WISDOM_ITEM] = 1 } })
+test("the purchases give the bags to the copies, and the Buy button works through the pin", function()
+    local ns = threeWrits({ bags = { [WISDOM_ITEM] = 1 } })
     local pin = ns.PinNow()
     local today = ns.PinBuys(pin, "today")
     local writ, item
     for _, l in ipairs(today.lines) do if l.id == WISDOM then writ = l elseif l.id == WISDOM_ITEM then item = l end end
     eq(writ.need, 1); eq(writ.left, 1)
-    eq(item.have, 1); eq(item.left, 0, "today's elixir is in the bags")
-    local all = ns.PinBuys(pin, "all")
-    for _, l in ipairs(all.lines) do if l.id == WISDOM_ITEM then item = l end end
-    eq(item.need, 3); eq(item.left, 2)
-    -- the Buy button works through the pinned plan's purchases
+    eq(item.have, 1); eq(item.left, 0, "the elixir is in the bags")
     ns.db.pinScope = "all"
     ns.ResetBuy()
-    eq(ns.buy.steps[1].copies, 3)
-    eq(ns.buy.steps[1].item.n, 2)
+    eq(#ns.buy.steps, 3)
 end)
 
 test("Is there a cheaper plan: the same plan again is about the same, Go over keeps what was done", function()
-    local ns = threeDays()
+    local ns = threeWrits()
     local pin = ns.PinNow()
     handIn(WISDOM_Q)
-    W.rep = { 5, 8850 }
+    W.rep = { 5, 8650 }
     ns.PinCompareStart()
     assert(ns.fresh, "the calculation aside")
     eq(ns.plan ~= ns.fresh, true, "the plan of the Plan tab stays")
@@ -892,14 +924,15 @@ test("Is there a cheaper plan: the same plan again is about the same, Go over ke
     ns.PinSwitch()
     eq(ns.compare, nil)
     local done, open = 0, 0
-    for _, x in ipairs(pin.copies) do if x.done then done = done + 1 else open = open + 1 end end
+    for _, x in ipairs(pin.copies) do
+        if not x.dropped then if x.done then done = done + 1 else open = open + 1 end end
+    end
     eq(done, 1, "the hand-in stays")
-    eq(open, #c.changes == 0 and 2 or open)
-    for _, x in ipairs(pin.copies) do if not x.done then assert(x.day >= 2, "never today again") end end
+    eq(open, 2)
 end)
 
 test("another character's plan is kept, shown from the list and never pinned over", function()
-    local ns = threeDays()
+    local ns = threeWrits()
     local pin = ns.PinNow()
     pin.key, pin.who = "Other-Realm", "Other"
     eq(ns.PinFor(), nil)
@@ -913,7 +946,7 @@ test("another character's plan is kept, shown from the list and never pinned ove
 end)
 
 test("the login note tells the plan's day once a game day", function()
-    local ns = threeDays({ cdb = {} })
+    local ns = threeWrits({ cdb = {} })
     ns.PinNow()
     local n = 0
     ns.Skin.Toast = function(o) n = n + 1; assert(o.title and o.text) end
@@ -929,13 +962,13 @@ test("the login note tells the plan's day once a game day", function()
 end)
 
 test("the hub's tile, the Today card and the window while a plan is pinned", function()
-    local ns = threeDays({ bags = { [WISDOM] = 1, [WISDOM_ITEM] = 1 } })
+    local ns = threeWrits({ bags = { [WISDOM] = 1, [WISDOM_ITEM] = 1 } })
     local pin = ns.PinNow()
     local line, icon, tile = ns.alone.summary()
     assert(line and icon and tile, "a line and a tile")
-    eq(tile.pips[1], 0); eq(tile.pips[2], 1)
+    eq(tile.pips[1], 0); eq(tile.pips[2], 3)
     local info = ns.PinCardInfo()
-    eq(info.of, 1)
+    eq(info.of, 3)
     local rows = ns.TodayRows()
     eq(rows[1].head, ns.L.GROUP_plan)
     eq(#ns.Stops(), 1)
@@ -946,7 +979,7 @@ test("the hub's tile, the Today card and the window while a plan is pinned", fun
     eq(ns.RefreshPin(), true)
     ns.pinMode = "buys"; ns.Refresh()
     ns.PinShowList(true)
-    eq(#ns.PinListRows(), 2)
+    eq(#ns.PinListRows() >= 1, true)
     ns.PinShowList(false)
     ns.PinCompareStart(); ns.Refresh(); ns.PinCompareStop()
     handIn(WISDOM_Q)
@@ -957,7 +990,7 @@ test("the hub's tile, the Today card and the window while a plan is pinned", fun
 end)
 
 test("a pinned plan works with an empty realm name", function()
-    Fake({ rep = { 5, 8775 }, prices = { [WISDOM] = 100, [WISDOM_ITEM] = 200 }, db = { days = 3, sealed = false, live = false } })
+    Fake({ rep = { 5, 8775 }, prices = { [WISDOM] = 100, [WISDOM_ITEM] = 200 }, db = { sealed = false, live = false } })
     GetRealmName = function() return "" end
     local ns = Load()
     ns.Calculate()
@@ -968,24 +1001,25 @@ end)
 -- ---------- the mailbox and the guide's stages ----------
 
 test("the plan says what each day lacks, for the mailbox", function()
-    local ns = threeDays({ bags = { [WISDOM] = 1, [WISDOM_ITEM] = 1 } })
+    local ns = threeWrits({ bags = { [WISDOM] = 1, [WISDOM_ITEM] = 1 } })
     eq(ns.MailPlan({}), nil, "no plan pinned and nothing of a writ in the letters")
     local loose = ns.MailPlan({ [WISDOM] = 2, [WISDOM_ITEM] = 3, [777] = 5 })
     eq(loose.pinned, false)
     eq(loose.needs[1].id, WISDOM); eq(loose.needs[1].n, 2); eq(#loose.needs, 1, "the held writ has its item")
     ns.PinNow()
     local plan = GulliCraftsmansWrit.MailPlan({})
-    eq(plan.pinned, true); eq(plan.today, 1); eq(#plan.days, 3)
-    eq(#plan.days[1].needs, 0, "today's writ and item are in the bags")
-    eq(plan.days[1].writs, 1)
-    eq(plan.days[2].needs[1].id, WISDOM); eq(plan.days[2].needs[1].writ, true)
-    eq(plan.days[2].needs[2].id, WISDOM_ITEM); eq(plan.days[2].needs[2].n, 1)
-    eq(#plan.days[3].needs, 2)
-    -- a day on: the plan starts at that day
+    eq(plan.pinned, true); eq(plan.today, 1); eq(#plan.days, 1, "every writ on one day")
+    eq(plan.days[1].writs, 3)
+    local writs, items = 0, 0
+    for _, n in ipairs(plan.days[1].needs) do
+        assert(n.id ~= WISDOM and n.id ~= WISDOM_ITEM, "the writ and the elixir in the bags are not asked for")
+        if n.writ then writs = writs + 1 else items = items + 1 end
+    end
+    eq(writs, 2); eq(items, 2)
+    -- a day on: what was not handed in moves to that day
     nextDay(); ns.Invalidate()
     plan = ns.MailPlan()
     eq(plan.today, 2); eq(plan.days[1].d, 2)
-    assert(ns.TomorrowLine():find("3", 1, true))
     ns.paused = true
     eq(GulliCraftsmansWrit.MailPlan({}), nil, "a paused module has no plan to give")
     ns.paused = false
@@ -1164,11 +1198,9 @@ test("run less: the cheapest customer first, then the nearest ones, as many as t
     eq(ids(plan), "1,2", "A is cheapest, B stands beside it, though C and D are cheaper")
     eq(plan.short, 0)
     eq(plan.route.customers, 2); eq(plan.route.near, true)
-    -- more days: one customer is enough
-    local input = routeInput({ near = true, days = 2 })
-    plan = ns.Plan(input)
-    eq(ids(plan), "1,1")
-    eq(plan.route.customers, 1)
+    -- more days change nothing: a writ is a one-time quest
+    plan = ns.Plan(routeInput({ near = true, days = 2 }))
+    eq(ids(plan), "1,2")
     -- a farther goal grows the circle
     plan = ns.Plan(routeInput({ near = true, need = 225 }))
     eq(ids(plan), "1,2,3")

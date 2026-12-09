@@ -74,9 +74,20 @@ local function schedule(pin, today)
     for _, t in ipairs(order) do
         table.sort(t, function(a, b) return a.k < b.k end)
         local prev = 0
-        -- handed in today before the plan knew (before it was pinned): the first copy waits
         local first = t[1]
-        if mine and first.kind == "writ" and first.quest and ns.DoneToday(first.quest) then prev = today end
+        if first.kind == "writ" then
+            -- a writ is a one-time quest (hotfix of 2026-12-08): one copy of it, and a plan pinned
+            -- before that loses the others; handed in without the plan knowing, it is done
+            local kept
+            for _, c in ipairs(t) do
+                if not c.dropped then
+                    if kept then c.dropped = true else kept = c end
+                end
+            end
+            if kept and not kept.done and mine and kept.quest and ns.DoneToday(kept.quest) then
+                kept.done, kept.day = { at = time(), day = today, seen = true }, today
+            end
+        end
         for _, c in ipairs(t) do
             if c.done then prev = math.max(prev, c.done.day)
             elseif not c.dropped then
@@ -245,6 +256,12 @@ function ns.PinHandIn(w)
     local today = ns.PinDay(pin)
     local best
     for _, c in ipairs(pin.copies) do
+        -- the roll saw the quest done just before this hand-in got here: it is this copy
+        if c.kind == "writ" and c.id == w.id and c.done and c.done.seen then
+            c.done.seen = nil
+            ns.Invalidate()
+            return c, pin
+        end
         if pending(c) and c.kind == "writ" and c.id == w.id and (not best or c.k < best.k) then best = c end
     end
     if not best then
