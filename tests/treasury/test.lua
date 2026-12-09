@@ -2594,4 +2594,58 @@ test("the wish panel at the right of every page folds into a strip, and the page
     eq(select(3, ns.Wishes()), 0, "a right-click takes it off")
 end)
 
+test("an item's colour comes once the client has the item, also with no event for it", function()
+    Fake({ faction = "Alliance" })
+    local ns = Load()
+    local known = {}
+    C_Item.GetItemQualityByID = function(id) return known[id] end
+    ns.ShowPage(2)
+    ns.PickFaction(890)
+    local _, R = ns.Parts()
+    local cell = find(R.list.cells, function(c) return c:IsShown() and c.view and c.view.entry end)
+    local item = cell.view.entry.item
+    local green = ns.Skin.QualityHex(2)
+    assert(not cell.view.label:find(green, 1, true), "white while the client does not have it")
+    assert(find(W.asked, function(id) return id == item end), "the item is asked for")
+    -- the game's event draws the row again
+    known[item] = 2
+    W.Fire("GET_ITEM_INFO_RECEIVED", item, true)
+    W.now = W.now + 1
+    W.RunTimers()
+    _, R = ns.Parts()
+    local v = find(R.views, function(x) return x.entry and x.entry.item == item end)
+    ns.Parts()
+    cell = find(R.list.cells, function(c) return c:IsShown() and c.view and c.view.entry and c.view.entry.item == item end)
+    assert(cell and cell.view.label:find(green, 1, true), "its colour after the event: " .. tostring(cell and cell.view.label))
+    assert(v, "the row is there")
+    -- no event at all: a look of our own finds it
+    Fake({ faction = "Alliance" })
+    ns = Load()
+    known = {}
+    C_Item.GetItemQualityByID = function(id) return known[id] end
+    ns.ShowPage(2)
+    ns.PickFaction(890)
+    _, R = ns.Parts()
+    cell = find(R.list.cells, function(c) return c:IsShown() and c.view and c.view.entry end)
+    item = cell.view.entry.item
+    for id in pairs(ns.noQuality) do known[id] = 2 end
+    W.now = W.now + 2
+    W.RunTimers()
+    _, R = ns.Parts()
+    cell = find(R.list.cells, function(c) return c:IsShown() and c.view and c.view.entry and c.view.entry.item == item end)
+    assert(cell and cell.view.label:find(green, 1, true), "its colour with no event")
+    eq(next(ns.noQuality), nil, "nothing waits any more")
+    W.now = W.now + 10
+    W.RunTimers()
+    eq(#W.timers, 0, "and no timer goes on")
+    -- an item that never comes: the looks end
+    Fake({ faction = "Alliance" })
+    ns = Load()
+    C_Item.GetItemQualityByID = function() return nil end
+    ns.ShowPage(2)
+    ns.PickFaction(890)
+    for _ = 1, 20 do W.now = W.now + 2; W.RunTimers() end
+    eq(#W.timers, 0, "the looks end by themselves")
+end)
+
 W.finish()
