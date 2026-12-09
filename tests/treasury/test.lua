@@ -1408,6 +1408,22 @@ test("every faction has a picture and, where it is known, a level; the menu cove
         by[f.id] = f
         assert(f.icon, "the row carries it: " .. f.id)
     end
+    -- The Watchers: ATT lists no vendor yet, so the items come from the client's item export
+    -- and the quartermaster's place by hand (the generator's QUARTERMASTERS).
+    assert(by[2819], "The Watchers are a faction of the list")
+    eq(by[2819].level, 60, "The Watchers are a raid's faction")
+    local per, spot = {}, nil
+    for _, r in ipairs(ns.Data.rep[2819]) do
+        per[r[2]] = (per[r[2]] or 0) + 1
+        spot = spot or ns.Spot(r[5])
+        assert(ns.Data.names[r[1]], "a name for " .. r[1])
+    end
+    eq(per[5], 4, "four signets at Friendly")
+    eq(per[6], 6, "four signets, the filigree and the jewel at Honored")
+    eq(per[7], 4, "four signets at Revered")
+    eq(per[8], 4, "four signets at Exalted")
+    eq(spot and spot.who, "Nelanna Keeneye", "the quartermaster")
+    eq(spot and spot.map, 1452, "she stands in Winterspring")
     eq(by[2827].level, 45, "Powderfuse is worked on in Riverglades")
     eq(by[729].level, 60, "a battleground's faction is for the top level")
     assert(by[576].icon:find("timbermaw"), "Timbermaw Hold shows a furbolg")
