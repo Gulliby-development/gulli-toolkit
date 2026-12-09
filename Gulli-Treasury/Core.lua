@@ -824,6 +824,21 @@ function ns.Hides(x)
     return not (ns.db and ns.db.showGone) and ns.Gone(x) ~= nil
 end
 
+-- The filters of the Professions page beside the slot and the state (owner's request of
+-- 2026-12-09): only the high-end recipes (learned at ns.HIGH_SKILL or more), only what WoW
+-- Forever added, only one kind of source. A starter recipe comes with the profession, so it
+-- counts as the trainer's.
+ns.HIGH_SKILL = 300
+ns.SOURCES = { "trainer", "vendor", "rep", "quest", "drop", "other" }
+ns.FOREVER_SPELL, ns.FOREVER_ITEM = 1000000, 245000   -- WoW Forever's own ids start here
+function ns.IsHigh(r) return r.learn >= ns.HIGH_SKILL end
+-- A recipe WoW Forever added: its spell, or the pattern that teaches it, is one of Forever's own.
+function ns.IsForever(r)
+    if r.spell >= ns.FOREVER_SPELL then return true end
+    return r.kind ~= "trainer" and r.kind ~= "starter" and (r.ref or 0) >= ns.FOREVER_ITEM
+end
+function ns.SourceOf(r) return r.kind == "starter" and "trainer" or r.kind end
+
 local function passes(state, filter, x)
     if x and ns.Hides(x) then return false end
     if filter == "miss" then return not ns.GOT[state] end
@@ -831,30 +846,47 @@ local function passes(state, filter, x)
     return true
 end
 
--- The recipes of a profession (line 0: of every profession). opts: slot (a key of Data.slots), filter (ns.FILTERS), find.
--- Returns the rows (each with state, arg) and the count of each slot before the slot filter.
+-- The recipes of a profession (line 0: of every profession). opts: slot (a key of Data.slots),
+-- filter (ns.FILTERS), find, high (only from ns.HIGH_SKILL), forever (only WoW Forever's own),
+-- source (a key of ns.SOURCES).
+-- Returns the rows (each with state, arg), the count of each slot before the slot filter, the
+-- total, and what each of the three filters would show with the others as they are:
+-- { high, forever, sources = { key -> count }, any }.
 -- The last list asked for is kept (a click on a row asks for the same one again).
 function ns.Recipes(line, opts)
     opts = opts or {}
     local memo = ns.Cached("recipes", function() return {} end, "skills", "rep", "names")
     local sig = table.concat({ line, opts.slot or "", opts.filter or "", opts.find or "",
-                              ns.db and ns.db.showGone and "g" or "" }, "|")
-    if memo.sig == sig then return memo.out, memo.slots, memo.total end
+                              ns.db and ns.db.showGone and "g" or "", opts.high and "h" or "",
+                              opts.forever and "f" or "", opts.source or "" }, "|")
+    if memo.sig == sig then return memo.out, memo.slots, memo.total, memo.extra end
     local out, slots, total = {}, {}, 0
+    local extra = { high = 0, forever = 0, sources = {}, any = 0 }
     local words = ns.Words(opts.find)
     for i, r in ipairs(ns.lineRows[line] or {}) do
         local state, arg, arg2 = ns.RecipeState(r)
         if passes(state, opts.filter, r) and (not words or ns.HasWords(ns.RecipeFold(r), words)) then
-            slots[r.slot] = (slots[r.slot] or 0) + 1
-            total = total + 1
-            if not opts.slot or opts.slot == r.slot then
-                r.state, r.arg, r.arg2 = state, arg, arg2
-                out[#out + 1] = r
+            local high, forever, src = ns.IsHigh(r), ns.IsForever(r), ns.SourceOf(r)
+            local okH, okF = high or not opts.high, forever or not opts.forever
+            local okS = not opts.source or opts.source == src
+            if okF and okS and high then extra.high = extra.high + 1 end
+            if okH and okS and forever then extra.forever = extra.forever + 1 end
+            if okH and okF then
+                extra.sources[src] = (extra.sources[src] or 0) + 1
+                extra.any = extra.any + 1
+            end
+            if okH and okF and okS then
+                slots[r.slot] = (slots[r.slot] or 0) + 1
+                total = total + 1
+                if not opts.slot or opts.slot == r.slot then
+                    r.state, r.arg, r.arg2 = state, arg, arg2
+                    out[#out + 1] = r
+                end
             end
         end
     end
-    memo.sig, memo.out, memo.slots, memo.total = sig, out, slots, total
-    return out, slots, total
+    memo.sig, memo.out, memo.slots, memo.total, memo.extra = sig, out, slots, total, extra
+    return out, slots, total, extra
 end
 
 -- Once the window showed, the rest of the book is read in the background, a slice a frame
@@ -972,8 +1004,7 @@ function ns.Source(r)
     return src
 end
 
--- The lines under the game's tooltip of a recipe: its skill levels (the window has no skill
--- filter: the levels show on the mouse).
+-- The lines under the game's tooltip of a recipe: its skill levels.
 function ns.SkillLines(r)
     local out = { { L.TIP_LEARN, tostring(r.learn) } }
     if r.yellow > 0 and r.grey > 0 then
@@ -1996,35 +2027,55 @@ local WISH_GROUP = { can = "can", learn = "can", skill = "grow", rep = "grow", n
                      alt = "grow", hunt = "hunt", sold = "hunt", class = "hunt", known = "got", have = "got",
                      rank = "grow", side = "hunt" }
 
--- The wishes in groups: what can be taken now, what waits for skill or reputation, what must be
--- found, what the character had when it was wished. Returns the list (a `head` per group) and
--- the counts. A wish the character got since leaves the list here.
+-- The wishes page by page (owner's request of 2026-12-09): a `head` per section of
+-- ns.WISH_SECTIONS that has wishes, and under it its wishes by what stands in the way (the
+-- order of ns.WISH_GROUPS: what can be taken now, what waits for skill, reputation, a rank or
+-- a currency, what must be found, what the character had when it was wished), then by name.
+-- Each wish has `section` and `group`. Returns the list, the counts by group, the total and the
+-- counts by section. A wish the character got since leaves the list here.
+ns.WISH_SECTIONS = { "prof", "rep", "real", "world", "pvp" }
+function ns.WishSection(w)
+    if w.recipe then return "prof" end
+    local e = w.entry
+    if e.pvp or (e.faction and ns.PVP_FACTIONS[e.faction]) then return "pvp" end
+    if e.real then return "real" end
+    if e.world then return "world" end
+    return "rep"
+end
 function ns.Wishes()
-    local by, counts, got = {}, {}, {}
+    local by, counts, got, sections = {}, {}, {}, {}
+    local rank = {}
+    for i, g in ipairs(ns.WISH_GROUPS) do rank[g] = i end
     for key, at in pairs(ns.cdb and ns.cdb.want or {}) do
         local w = ns.WishOf(key)
         -- a recipe whose pattern is in the bags is bought: it leaves the list too
         if w and (ns.GOT[w.state] or w.state == "learn") and at >= 0 then
             got[#got + 1] = w
         elseif w then
-            local g = WISH_GROUP[w.state] or "hunt"
-            by[g] = by[g] or {}
-            by[g][#by[g] + 1] = w
+            local g, sec = WISH_GROUP[w.state] or "hunt", ns.WishSection(w)
+            w.group, w.section = g, sec
+            by[sec] = by[sec] or {}
+            by[sec][#by[sec] + 1] = w
             counts[g] = (counts[g] or 0) + 1
+            sections[sec] = (sections[sec] or 0) + 1
         end
     end
     table.sort(got, function(a, b) return a.name < b.name end)
     prune(got)
     local out, total = {}, 0
-    for _, g in ipairs(ns.WISH_GROUPS) do
-        if by[g] then
-            table.sort(by[g], function(a, b) return a.name < b.name end)
-            out[#out + 1] = { head = g, count = #by[g] }
-            for _, w in ipairs(by[g]) do out[#out + 1] = w end
-            total = total + #by[g]
+    for _, sec in ipairs(ns.WISH_SECTIONS) do
+        if by[sec] then
+            table.sort(by[sec], function(a, b)
+                if a.group ~= b.group then return rank[a.group] < rank[b.group] end
+                if a.name ~= b.name then return a.name < b.name end
+                return a.key < b.key
+            end)
+            out[#out + 1] = { head = sec, count = #by[sec] }
+            for _, w in ipairs(by[sec]) do out[#out + 1] = w end
+            total = total + #by[sec]
         end
     end
-    return out, counts, total
+    return out, counts, total, sections
 end
 
 -- What a wish still costs: cost, cur (a currency's id, 0 for money) and where the price is from

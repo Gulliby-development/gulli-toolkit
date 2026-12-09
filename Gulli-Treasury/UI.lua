@@ -45,6 +45,9 @@ local PAGE_ICON = { TI .. "INV_Scroll_03", TI .. "INV_Shirt_GuildTabard_01", ns.
 local RELIC_ICON = TI .. "INV_Relics_IdolofFerocity"
 local GONE_ICON = TI .. "INV_Misc_Spyglass_02"   -- what the game does not have yet
 local VENDOR_ICON = TI .. "INV_Scroll_03"         -- recipes at a vendor
+local HIGH_ICON = TI .. "INV_Misc_Gem_Diamond_01"     -- the high-end recipes
+local FOREVER_ICON = TI .. "Spell_Arcane_StarFire"   -- what WoW Forever added
+local CLEAR_ICON = TI .. "Spell_ChargeNegative"
 local FILTER_ICON = { all = S.TAB.list, miss = TI .. "INV_Misc_QuestionMark", can = TI .. "INV_Misc_Coin_02" }
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local AH_ICON = "Interface\\Minimap\\Tracking\\Auctioneer"   -- the game's own picture of the auction house
@@ -884,7 +887,7 @@ local function buildChips(parent)
                 if rows > 1 and x > 0 and not it.right and x + w > limit then x, row = 0, row + 1 end
                 if apply then
                     local b = chip(i)
-                    b.it, b.tip, b.tip2 = it, it.label, it.count and L.COUNT:format(it.count) or nil
+                    b.it, b.tip, b.tip2 = it, it.label, it.tip or (it.count and L.COUNT:format(it.count)) or nil
                     b:SetWidth(w)
                     b:ClearAllPoints()
                     if it.right and row == 1 then
@@ -1894,14 +1897,16 @@ local function paintProfessions()
     end
     -- a search looks through every profession: the name is what the player knows
     local line = find ~= "" and ALL or profP.line
-    local opts = { slot = profP.slot, filter = ns.db.filter, find = find }
-    local rows, slots, total = ns.Recipes(line, opts)
+    local opts = { slot = profP.slot, filter = ns.db.filter, find = find, high = profP.high,
+                   forever = profP.forever, source = profP.source }
+    local rows, slots, total, extra = ns.Recipes(line, opts)
     if profP.slot and not slots[profP.slot] then
         -- the chosen slot has nothing under this filter: back to every slot
         profP.slot = nil
         opts.slot = nil
-        rows, slots, total = ns.Recipes(line, opts)
+        rows, slots, total, extra = ns.Recipes(line, opts)
     end
+    profP.extra = extra
     local mode = ns.BlockMode(line, profP.slot, find)
     -- the blocks stand until something they show changes: a click on a row builds nothing
     local memo = profP.memo
@@ -1951,7 +1956,10 @@ local function paintProfessions()
     drops[1].menuW, drops[1].menuFill = nil, nil
     countText:SetText(S.Emph(L.COUNT_RECIPES:format(#rows) .. ", " .. L.COUNT_KNOWN:format(known)))
 end
-profP.sig = function() return table.concat({ profP.line or "", profP.slot or "", ns.db.filter, find, goneSig() }, "|") end
+profP.sig = function()
+    return table.concat({ profP.line or "", profP.slot or "", ns.db.filter, find, goneSig(), profP.high and "h" or "",
+                          profP.forever and "f" or "", profP.source or "" }, "|")
+end
 
 local function professionItems()
     local profs = ns.Professions()
@@ -1967,11 +1975,29 @@ local function professionItems()
     return items
 end
 
+-- How many of the Professions page's own filters are on (the number beside the state).
+function ns.FiltersOn()
+    return (profP.high and 1 or 0) + (profP.forever and 1 or 0) + (profP.source and 1 or 0)
+end
+
 local function filterItems()
     local items = {}
     for i, key in ipairs(ns.FILTERS) do
         items[i] = { text = L["FILTER_" .. key:upper()], icon = FILTER_ICON[key], on = ns.db.filter == key,
                      tip = L["FILTER_" .. key:upper() .. "_TIP"], pick = function() ns.SetPref("filter", key) end }
+    end
+    local prof = current == PROF
+    if prof then
+        -- the page's own filters: each shows how many recipes it would leave
+        local extra = profP.extra or { high = 0, forever = 0, sources = {}, any = 0 }
+        items[#items + 1] = { head = L.HIGH_HEAD:format(ns.HIGH_SKILL) }
+        items[#items + 1] = { text = L.ONLY_THESE, icon = HIGH_ICON, tip = L.HIGH_TIP:format(ns.HIGH_SKILL),
+                              right = tostring(extra.high), switch = profP.high == true,
+                              pick = function() ns.PickHigh(not profP.high) end }
+        items[#items + 1] = { head = L.FOREVER_HEAD }
+        items[#items + 1] = { text = L.ONLY_THESE, icon = FOREVER_ICON, tip = L.FOREVER_TIP,
+                              right = tostring(extra.forever), switch = profP.forever == true,
+                              pick = function() ns.PickForever(not profP.forever) end }
     end
     items[#items + 1] = { head = L.GONE_HEAD }
     items[#items + 1] = { text = L.SHOW_GONE, icon = GONE_ICON, tip = L.SHOW_GONE_TIP, switch = ns.db.showGone == true,
@@ -1980,6 +2006,23 @@ local function filterItems()
     items[#items + 1] = { text = L.VENDOR_RECIPES, icon = VENDOR_ICON, tip = L.VENDOR_RECIPES_TIP,
                           switch = ns.db.vendorRecipes == true,
                           pick = function() ns.SetPref("vendorRecipes", not ns.db.vendorRecipes) end }
+    if prof then
+        -- where a recipe comes from, in a column of its own
+        local extra = profP.extra or { sources = {}, any = 0 }
+        items[#items + 1] = { head = L.F_SOURCE, col = true }
+        items[#items + 1] = { text = L.SOURCE_ANY, icon = S.TAB.list, on = profP.source == nil,
+                              right = tostring(extra.any), pick = function() ns.PickSource(nil) end }
+        for _, key in ipairs(ns.SOURCES) do
+            items[#items + 1] = { text = key == "other" and L.LEG_OTHER or L["SRC_" .. key:upper()],
+                                  icon = ns.KIND_ICON[key], on = profP.source == key,
+                                  right = tostring(extra.sources[key] or 0),
+                                  pick = function() ns.PickSource(key) end }
+        end
+        if ns.FiltersOn() > 0 then
+            items[#items + 1] = { text = L.FILTERS_CLEAR, icon = CLEAR_ICON, tip = L.FILTERS_CLEAR_TIP,
+                                  pick = function() ns.ClearFilters() end }
+        end
+    end
     return items
 end
 
@@ -2482,13 +2525,15 @@ end
 
 -- PvP -----------------------------------------------------------------------------------------------
 -- The Premier PvP gear by rank (owner's request of 2026-12-09). On top a strip: the rank with its
--- title, honor against its cap, the marks of honor, the vendors. Under it the ladder of the
--- fourteen ranks: a click shows only what that rank opens. A set is a block of pairs, the rare
--- piece at the left and at the right the epic one the rank's seal makes of it. The first list
--- also leads to the battleground factions, whose ladder of standings then takes the page.
+-- title, honor against its cap, the marks of honor, the vendors. A set is a block of pairs, the
+-- rare piece at the left and at the right the epic one the rank's seal makes of it. Over the
+-- strip two chips cut the tab in two (owner's request of 2026-12-09): the rank gear, and the
+-- battleground factions, whose ladder of standings then takes the page. The fourteen ranks are
+-- a drop-down list on the filter row: a rank there shows only what it opens.
 
-local LADDER_H = 24
-pvpP.top = D.STRIP + 5 + LADDER_H + 4
+local NAV_H = D.CHIPS
+pvpP.top = NAV_H + D.STRIP + 5
+bgP.top = NAV_H
 pvpP.chipsMin = 1   -- "All" and one set still show: the chips name the parts of the page
 local RANK_BADGE = "Interface\\PvPRankBadges\\PvPRank%02d"
 local MARK_ITEMS = { 20560, 20559, 20558, 274895 }   -- Alterac Valley, Arathi Basin, Warsong Gulch, Darkspear Islands
@@ -2589,10 +2634,24 @@ function pvpFacts(e, state, arg)
     return out, spot, {}
 end
 
--- The strip over the ladder.
+-- The two parts of the tab as chips over a page's card: the rank gear and the battlegrounds.
+local function buildPvpNav(card)
+    local f = buildChips(card)
+    f:SetPoint("TOPLEFT", D.PAD, -5)
+    return f
+end
+local function paintPvpNav(P)
+    local bg = pvpP.bg ~= nil
+    P.nav:Set({ { label = L.PVP_GEAR, icon = ns.PVP_PART_ICON.set, on = not bg, tip = L.PVP_GEAR_TIP,
+                  pick = function() ns.PickPvpSection("gear") end },
+                { label = L.PVP_BG, icon = PAGE_ICON[2], on = bg, tip = L.PVP_BG_TIP,
+                  pick = function() ns.PickPvpSection("bg") end } })
+end
+
+-- The strip under the chips.
 local function buildPvpStrip(card)
     local f = CreateFrame("Frame", nil, card)
-    f:SetPoint("TOPLEFT", D.PAD, -5)
+    f:SetPoint("TOPLEFT", D.PAD, -5 - NAV_H)
     f:SetSize(listW(), D.STRIP)
     f:EnableMouse(true)
     S.Box(f, { 1, 0.925, 0.784, 0.05 }, S.LINE, S.R_MD)
@@ -2640,36 +2699,12 @@ local function buildPvpStrip(card)
         if f.spot then ns.SetPin(f.spot, true) end
     end)
     textTip(f)
-    -- the ladder: a button per rank
-    local lad = CreateFrame("Frame", nil, card)
-    lad:SetPoint("TOPLEFT", D.PAD, -5 - D.STRIP - 5)
-    lad:SetSize(listW(), LADDER_H)
-    lad.steps = {}
-    for r = 1, ns.PVP_RANKS do
-        local b = CreateFrame("Button", nil, lad)
-        b:SetHeight(LADDER_H)
-        S.Box(b, S.CLEAR, S.LINE, S.R_SM)
-        b.badge = b:CreateTexture(nil, "ARTWORK")
-        b.badge:SetSize(16, 16)
-        b.badge:SetPoint("LEFT", 3, 0)
-        b.badge:SetTexture(rankBadge(r))
-        b.num = S.Text(b, 12, S.MUTED, nil, "bold")
-        b.num:SetPoint("LEFT", 21, 0)
-        b.num:SetText(tostring(r))
-        b.rank = r
-        b:SetScript("OnClick", function(self)
-            hideTip()
-            ns.PickPvpRank(pvpP.rank ~= self.rank and self.rank or nil)
-        end)
-        textTip(b)
-        lad.steps[r] = b
-    end
-    f.ladder = lad
     return f
 end
 
-local function paintPvpStrip(counts)
+local function paintPvpStrip()
     local f = pvpP.strip
+    f:SetWidth(listW())     -- the wish panel folds and opens beside it
     local rank = ns.PvpRank()
     local sd = ns.Side()
     f.badge:SetTexture(rankBadge(rank))
@@ -2714,24 +2749,29 @@ local function paintPvpStrip(counts)
     f.map.tip = spot and L.SHOW_MAP_TIP:format(spot.who) or L.NO_PLACE
     f.map.tip2 = names[1] and (L.PVP_VENDORS .. ": " .. table.concat(names, ", ")) or nil
     f.tip, f.tip2 = L.TAB_PVP, L.PVP_STRIP_TIP
-    -- the ladder
-    local lad = f.ladder
-    lad:SetWidth(listW())
-    local gap = 3
-    local w = (listW() - gap * (ns.PVP_RANKS - 1)) / ns.PVP_RANKS
-    for r, b in ipairs(lad.steps) do
-        b:ClearAllPoints()
-        b:SetPoint("LEFT", math.floor((r - 1) * (w + gap)), 0)
-        b:SetWidth(math.floor(w))
-        local on, reached = pvpP.rank == r, (rank or 0) >= r
-        S.Fill(b, on and SELECTED or (reached and { S.GOOD[1], S.GOOD[2], S.GOOD[3], 0.12 }) or S.CLEAR)
-        S.SetBorder(b, (rank == r and S.GOLD) or (on and S.FILL_EDGE) or S.LINE)
-        b.num:SetTextColor(unpack((on or rank == r) and S.TEXT or reached and S.GOOD or S.MUTED))
-        b.badge:SetAlpha(reached and 1 or 0.45)
+end
+
+-- The rank list's own text: every rank, or the one chosen.
+local function paintRankDrop()
+    local r = pvpP.rank
+    local d = pvpP.rankDrop
+    d:Set(r and L.PVP_RANK_N:format(r) or L.PVP_RANK_ALL, rankBadge(r))
+    d.tip2 = r and (L.PVP_RANK_N:format(r) .. ", " .. ns.PvpTitle(r)) or L.F_RANK_TIP
+end
+-- The ranks as a list: every rank, then each with its title and how many items it opens.
+local function rankItems()
+    local counts = pvpP.ranks or {}
+    local mine = ns.PvpRank() or 0
+    local items = { { text = L.PVP_RANK_ALL, icon = ns.HONOR_ICON, on = pvpP.rank == nil,
+                      pick = function() ns.PickPvpRank(nil) end } }
+    for r = 1, ns.PVP_RANKS do
         local n = counts[r] or 0
-        b.tip = L.PVP_RANK_N:format(r) .. ", " .. ns.PvpTitle(r)
-        b.tip2 = L.PVP_LADDER_TIP:format(n) .. (reached and ("\n" .. colour(L.PVP_REACHED, S.GOOD)) or "")
+        items[#items + 1] = { text = L.PVP_RANK_N:format(r) .. ", " .. ns.PvpTitle(r), icon = rankBadge(r),
+                              right = n > 0 and tostring(n) or nil, on = pvpP.rank == r,
+                              tip = L.PVP_LADDER_TIP:format(n) .. (mine >= r and ("\n" .. L.PVP_REACHED) or ""),
+                              pick = function() ns.PickPvpRank(r) end }
     end
+    return items
 end
 
 local function pvpClassLabel(c)
@@ -2817,7 +2857,10 @@ local function paintPvpGear()
                               count = parts.reward, on = chip == "reward", pick = function() ns.PickPvpChip("reward") end }
     end
     paintList(pvpP, memo.blocks, chips)
-    paintPvpStrip(ranks)
+    pvpP.ranks = ranks
+    paintPvpNav(pvpP)
+    paintPvpStrip()
+    paintRankDrop()
     pvpP.legend:Set({ { sample = "12", text = L.LEG_RANK },
                       { sample = "2650", color = S.GOLD_DIM, text = L.LEG_HONOR, opt = true },
                       { icon = ns.ItemIcon(MARK_ITEMS[1]), text = L.LEG_MARKS, opt = true },
@@ -2839,6 +2882,7 @@ local function paintPvp()
         bgP.faction = pvpP.bg
         paintLadder(bgP)
         pvpP.bg = bgP.faction
+        paintPvpNav(bgP)
         local st = bgP.faction and ns.Standing(bgP.faction)
         drops[1]:Set(st and st.name or "", bgP.faction and ns.FactionIcon(bgP.faction) or ns.HONOR_ICON,
                      st and (st.met and ns.StandingName(st.reaction) or L.NOT_MET) or nil,
@@ -2849,10 +2893,20 @@ local function paintPvp()
     end
 end
 
--- The first list of the PvP tab: the rank gear by class (this character's first), then the
--- battleground factions with their standings.
+-- The first list of the PvP tab: on the rank gear the classes (this character's first), on the
+-- battlegrounds their factions with the standings.
 local function pvpItems()
-    local items = { { head = L.PVP_GEAR } }
+    local items = {}
+    if pvpP.bg then
+        for _, f in ipairs(ns.PvpFactions()) do
+            local standing = f.met and ns.StandingName(f.reaction) or L.NOT_MET
+            items[#items + 1] = { text = f.name, icon = f.icon, on = pvpP.bg == f.id,
+                                  right = f.can > 0 and (standing .. "  " .. colour(f.can, S.WARN)) or standing,
+                                  tip = f.can > 0 and L.TIP_CAN:format(f.can) or L.TIP_ITEMS:format(f.count),
+                                  pick = function() ns.PickFaction(f.id) end }
+        end
+        return items
+    end
     local mine = ns.MyClass()
     local seen = {}
     local function add(c)
@@ -2860,7 +2914,7 @@ local function pvpItems()
         if seen[id] then return end
         seen[id] = true
         local text, icon = pvpClassLabel(c)
-        items[#items + 1] = { text = text, icon = icon, on = not pvpP.bg and (pvpP.class == c),
+        items[#items + 1] = { text = text, icon = icon, on = pvpP.class == c,
                               pick = function() ns.PickPvpClass(c) end }
     end
     if mine > 0 then add("mine") end
@@ -2870,14 +2924,6 @@ local function pvpItems()
     end
     for _, id in ipairs(ns.CLASS_IDS) do
         if have[id] then add(id) end
-    end
-    items[#items + 1] = { head = L.PVP_BG }
-    for _, f in ipairs(ns.PvpFactions()) do
-        local standing = f.met and ns.StandingName(f.reaction) or L.NOT_MET
-        items[#items + 1] = { text = f.name, icon = f.icon, on = pvpP.bg == f.id,
-                              right = f.can > 0 and (standing .. "  " .. colour(f.can, S.WARN)) or standing,
-                              tip = f.can > 0 and L.TIP_CAN:format(f.can) or L.TIP_ITEMS:format(f.count),
-                              pick = function() ns.PickFaction(f.id) end }
     end
     return items
 end
@@ -2913,6 +2959,8 @@ function ns.WishNote(w)
     return (ns.StateText(state, e or w.arg))
 end
 
+local SECTION_TEXT = { prof = "TAB_PROFESSIONS", rep = "TAB_REPUTATIONS", real = "TAB_REALS", world = "TAB_WORLD",
+                       pvp = "TAB_PVP" }
 local WISH_SIGN = { can = "dot", grow = "ring", got = "check" }
 
 -- The wish list at the right of every page (owner's request of 2026-12-09) ------------------------
@@ -2958,12 +3006,15 @@ local function sideRow(f, i)
     c.note:SetWordWrap(false)
     if c.RegisterForClicks then c:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
     c:SetScript("OnEnter", function(self)
-        if self.view and self.view.key ~= ns.wishPick then S.Fill(self, S.RAISED_HOVER) end
+        if rawget(self, "section") or (self.view and self.view.key ~= ns.wishPick) then S.Fill(self, S.RAISED_HOVER) end
     end)
     c:SetScript("OnLeave", function(self)
-        if self.view and self.view.key ~= ns.wishPick then S.Fill(self, S.CLEAR) end
+        if rawget(self, "section") or (self.view and self.view.key ~= ns.wishPick) then S.Fill(self, S.CLEAR) end
     end)
-    c:SetScript("OnClick", function(self, button) ns.ClickWish(self.view, button) end)
+    c:SetScript("OnClick", function(self, button)
+        local section = rawget(self, "section")
+        if section then ns.ShowPage(section) else ns.ClickWish(self.view, button) end
+    end)
     rawset(c, "tipClicks", true)
     f.rows[i] = c
     return c
@@ -3131,19 +3182,21 @@ function ns.ScrollWishes(to)
             c:SetSize(SIDE_W - 10, it.h)
             c.view = it.view
             local head = it.head ~= nil
-            c.sign:Set(head and WISH_SIGN[it.head] or nil)
+            c.sign:Set(nil)
             c.head:SetShown(head)
-            c.icon:SetShown(not head or (it.head == "hunt"))
+            c.icon:SetShown(true)
             c.name:SetShown(not head)
             c.note:SetShown(not head)
             c.cost:SetShown(not head)
-            c:EnableMouse(not head)
+            -- a section's head opens its page
+            rawset(c, "section", head and it.head or nil)
             if head then
                 c.icon:ClearAllPoints()
                 c.icon:SetPoint("LEFT", 4, 0)
                 c.icon:SetSize(14, 14)
-                if it.head == "hunt" then c.icon:SetIcon(ns.KIND_ICON.drop) end
-                c.head:SetText(S.Upper(L["WISH_" .. it.head:upper()]) .. "  " .. colour(it.count, S.FAINT))
+                c.icon:SetAlpha(1)
+                c.icon:SetIcon(PAGE_ICON[ns.PAGES[it.head]])
+                c.head:SetText(S.Upper(L[SECTION_TEXT[it.head]]) .. "  " .. colour(it.count, S.FAINT))
                 c.mark:Set(nil)
                 S.Fill(c, S.CLEAR)
                 S.SetBorder(c, S.CLEAR)
@@ -3352,17 +3405,44 @@ function ns.Refresh()
     local world, real, pvp = current == WORLD, current == REAL, current == PVP
     -- the two lists keep the search at least SEARCH_MIN wide beside them: narrower while the
     -- wish panel is open
-    local w1 = current == REP and 300 or (real or pvp) and 220 or 196
-    local w2 = current == REP and 132 or world and 190 or 150
-    local room = pageW() - 12 - SEARCH_MIN
-    if w1 + w2 > room then
-        local k = room / (w1 + w2)
-        w1, w2 = math.floor(w1 * k), math.floor(w2 * k)
+    local facs = current == REP or (pvp and pvpP.bg ~= nil)     -- a faction with its standing
+    local w1 = facs and 300 or (real or pvp) and 220 or 196
+    local w2 = facs and 132 or world and 190 or 150
+    -- on the rank gear a third list, the ranks, stands between them
+    local ranked = pvp and not pvpP.bg
+    local rd = pvpP.rankDrop
+    if ranked and not rd then
+        rd = dropdown(frame.row, 150, L.F_RANK, rankItems)
+        rd.menuW = 260
+        pvpP.rankDrop = rd
+    end
+    local w3 = ranked and 150 or 0
+    local room = pageW() - (ranked and 18 or 12) - SEARCH_MIN
+    if ranked and w1 + w2 + w3 > room then
+        -- beside the open wish panel the class keeps its name, the ranks and the state give way
+        w1, w3, w2 = 200, 125, 111
+    end
+    if w1 + w2 + w3 > room then
+        local k = room / (w1 + w2 + w3)
+        w1, w2, w3 = math.floor(w1 * k), math.floor(w2 * k), math.floor(w3 * k)
     end
     drops[1]:SetWidth(w1)
     drops[2]:SetWidth(w2)
+    drops[2]:ClearAllPoints()
+    if rd then
+        rd:SetShown(ranked)
+        rd:SetWidth(math.max(1, w3))
+        rd:ClearAllPoints()
+        rd:SetPoint("LEFT", drops[1], "RIGHT", 6, 0)
+    end
+    drops[2]:SetPoint("LEFT", ranked and rd or drops[1], "RIGHT", 6, 0)
     drops[2].tip = world and L.F_QUALITY or L.F_STATE
-    if not world then drops[2]:Set(L["FILTER_" .. ns.db.filter:upper()], FILTER_ICON[ns.db.filter]) end
+    if not world then
+        -- the Professions page's own filters that are on show as a gold number beside the state
+        local n = current == PROF and ns.FiltersOn() or 0
+        drops[2]:Set(L["FILTER_" .. ns.db.filter:upper()], FILTER_ICON[ns.db.filter], n > 0 and "+" .. n or nil, S.GOLD)
+    end
+    drops[2].menuW = current == PROF and 200 or nil
     for j, p in pairs(pages) do p:SetShown(j == shownPage()) end
     if current == PROF then paintProfessions()
     elseif current == REP then paintReputations()
@@ -3380,6 +3460,24 @@ function ns.PickLine(line)
 end
 function ns.PickSlot(key)
     profP.slot, profP.selected = key, nil
+    ns.Refresh()
+end
+-- The Professions page's own filters; they stay while the profession or the slot changes.
+function ns.PickHigh(on)
+    profP.high, profP.selected = on and true or nil, nil
+    ns.Refresh()
+end
+function ns.PickForever(on)
+    profP.forever, profP.selected = on and true or nil, nil
+    ns.Refresh()
+end
+-- key: one of ns.SOURCES, or nil for any source.
+function ns.PickSource(key)
+    profP.source, profP.selected = key, nil
+    ns.Refresh()
+end
+function ns.ClearFilters()
+    profP.high, profP.forever, profP.source, profP.selected = nil, nil, nil, nil
     ns.Refresh()
 end
 -- A battleground's faction opens on the PvP tab, any other on Reputations.
@@ -3440,6 +3538,21 @@ function ns.PickPvpRank(rank)
     pvpP.bg, pvpP.rank, pvpP.selected = nil, rank, nil
     ns.Refresh()
 end
+-- The part of the PvP tab: "gear" the rank gear, "bg" the battlegrounds (the one shown last,
+-- else the first).
+function ns.PickPvpSection(key)
+    if key == "bg" then
+        if not pvpP.bg then
+            local first = ns.PvpFactions()[1]
+            local id = bgP.faction or (first and first.id)
+            if id then ns.PickFaction(id) end
+            return
+        end
+    else
+        pvpP.bg, pvpP.selected = nil, nil
+    end
+    ns.Refresh()
+end
 function ns.SetFind(text)
     find = strtrim(text or "")
     ns.Refresh()
@@ -3479,6 +3592,7 @@ function page(i)
     pages[i]:SetPoint("BOTTOMRIGHT", -(sideW() + SIDE_GAP), 0)
     if P == realP then realP.strip = buildRealStrip(realP.card) end
     if P == pvpP then pvpP.strip = buildPvpStrip(pvpP.card) end
+    if P == pvpP or P == bgP then P.nav = buildPvpNav(P.card) end
     return pages[i]
 end
 
@@ -3512,7 +3626,7 @@ local function build()
     drops[2]:SetPoint("LEFT", drops[1], "RIGHT", 6, 0)
     drops[1]:HookScript("OnEnter", function(self)
         self.tip = (current == REP and L.F_FACTION) or (current == REAL and L.F_CLASS)
-            or (current == WORLD and L.F_TYPE) or (current == PVP and L.F_PVP) or L.F_PROF
+            or (current == WORLD and L.F_TYPE) or (current == PVP and (pvpP.bg and L.F_FACTION or L.F_CLASS)) or L.F_PROF
     end)
     -- the count stands on the row of the page tabs, over the wish panel, so the search keeps its room
     countText = S.Text(body, 12, S.MUTED)
