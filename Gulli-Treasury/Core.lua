@@ -2036,6 +2036,9 @@ local WISH_GROUP = { can = "can", learn = "can", skill = "grow", rep = "grow", n
 -- a currency, what must be found, what the character had when it was wished), then by name.
 -- Each wish has `section` and `group`. Returns the list, the counts by group, the total and the
 -- counts by section. A wish the character got since leaves the list here.
+-- Each page has its own wish list (owner's request of 2026-12-09): with `only`, a section, the
+-- list, the counts by group and the total are that section's alone; the counts by section and
+-- the fifth value, the number of all wishes, stay whole.
 ns.WISH_SECTIONS = { "prof", "rep", "real", "world", "pvp" }
 function ns.WishSection(w)
     if w.recipe then return "prof" end
@@ -2045,8 +2048,9 @@ function ns.WishSection(w)
     if e.world then return "world" end
     return "rep"
 end
-function ns.Wishes()
+function ns.Wishes(only)
     local by, counts, got, sections = {}, {}, {}, {}
+    local all = 0
     local rank = {}
     for i, g in ipairs(ns.WISH_GROUPS) do rank[g] = i end
     for key, at in pairs(ns.cdb and ns.cdb.want or {}) do
@@ -2057,10 +2061,13 @@ function ns.Wishes()
         elseif w then
             local g, sec = WISH_GROUP[w.state] or "hunt", ns.WishSection(w)
             w.group, w.section = g, sec
-            by[sec] = by[sec] or {}
-            by[sec][#by[sec] + 1] = w
-            counts[g] = (counts[g] or 0) + 1
+            all = all + 1
             sections[sec] = (sections[sec] or 0) + 1
+            if not only or only == sec then
+                by[sec] = by[sec] or {}
+                by[sec][#by[sec] + 1] = w
+                counts[g] = (counts[g] or 0) + 1
+            end
         end
     end
     table.sort(got, function(a, b) return a.name < b.name end)
@@ -2078,7 +2085,7 @@ function ns.Wishes()
             total = total + #by[sec]
         end
     end
-    return out, counts, total, sections
+    return out, counts, total, sections, all
 end
 
 -- What a wish still costs: cost, cur (a currency's id, 0 for money) and where the price is from

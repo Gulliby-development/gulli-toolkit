@@ -3303,11 +3303,17 @@ local function paintSideFoot(list, total)
     foot.tip2 = table.concat(tip, "\n") .. "\n" .. (offers[1] and L.TOTAL_TIP or L.VENDOR_HINT)
 end
 
+-- The panel shows the wishes of the page it stands beside, and only those (the battlegrounds
+-- are the PvP page's second part).
+local PAGE_SECTION = { "prof", "rep", "real", "world", "pvp", "pvp" }
+function ns.SideSection() return PAGE_SECTION[shownPage and shownPage() or 1] or "prof" end
+
 local function paintSide()
     local f = side
     if not f then return end
     local open = ns.db.wishOpen ~= false
-    local list, counts, total = ns.Wishes()
+    local list, counts, total, _, all = ns.Wishes(ns.SideSection())
+    local elsewhere = (all or total) - total
     f.open:SetShown(open)
     f.mini:SetShown(not open)
     f.fold:SetText(open and "»" or "«")
@@ -3368,7 +3374,9 @@ local function paintSide()
     for _, it in ipairs(items) do if it.view then views[#views + 1] = it.view end end
     f.items, f.total, f.views = items, y, views
     f.empty:SetShown(total == 0)
-    f.empty:SetText(total == 0 and (colour(L.WISH_EMPTY, S.TEXT) .. "\n\n" .. L.WISH_EMPTY_SUB) or "")
+    f.empty:SetText(total > 0 and "" or elsewhere > 0
+        and (colour(L.WISH_EMPTY_HERE, S.TEXT) .. "\n\n" .. L.WISH_ELSEWHERE:format(elsewhere))
+        or (colour(L.WISH_EMPTY, S.TEXT) .. "\n\n" .. L.WISH_EMPTY_SUB))
     ns.ScrollWishes(f.offset)
 end
 

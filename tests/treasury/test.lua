@@ -1134,6 +1134,8 @@ test("a faction: a block per standing, open, next and closed, and the wish list 
     ns.SetWish(r, true)
     if far then ns.SetWish(far, true) end
     ns.Refresh()
+    eq(#Wp.views, 0, "a recipe is no wish of the Reputations page")
+    ns.ShowPage("prof")
     assert(#Wp.views >= 1, "the wishes")
     for _, v in ipairs(Wp.views) do
         assert(v.wishNote and v.wishNote ~= "", "a wish says what it waits for")
@@ -1426,16 +1428,23 @@ test("every faction has a picture and, where it is known, a level; the menu cove
     eq(spot and spot.who, "Nelanna Keeneye", "the quartermaster")
     eq(spot and spot.map, 1452, "she stands in Winterspring")
     -- Guardians of Hyjal: Aisarra Nightmeadow sells the crafted tier patterns for the faction
-    -- (the generator's FACTION_VENDORS); no source names their standing, so it is 0 ("sold")
+    -- (the generator's FACTION_VENDORS); no source names a standing for a pattern, so it asks
+    -- for none: Neutral, open to everyone (owner, 2026-12-09), never "standing not known"
     local hyjal, sold = 0, 0
     for _, r in ipairs(ns.Data.rep[2765]) do
         if r[5] == 264797 then
             hyjal = hyjal + 1
-            if r[2] == 0 then sold = sold + 1 end
+            if r[2] == 4 then sold = sold + 1 end
         end
     end
     assert(hyjal >= 56, "the 56 tier patterns of Method's guide are the Guardians': " .. hyjal)
-    eq(sold, hyjal, "with no standing of ours")
+    eq(sold, hyjal, "each at Neutral")
+    for fid, rows in pairs(ns.Data.rep) do
+        for _, r in ipairs(rows) do
+            assert(not (r[6] == "r" and r[2] == 0), "no pattern without a standing: " .. fid .. " " .. r[1])
+        end
+    end
+    eq(ns.RepState(ns.Entry(273968)) ~= "sold", true, "a Neutral pattern is not just sold")
     eq(ns.Entry(273968) and ns.Entry(273968).faction, 2765, "a pattern finds its faction")
     eq(by[2827].level, 45, "Powderfuse is worked on in Riverglades")
     eq(by[729].level, 60, "a battleground's faction is for the top level")
@@ -2514,14 +2523,29 @@ test("the wish list is cut by section: professions, reputations, Reals, world dr
     eq(ns.WishSection({ entry = { faction = 730 } }), "pvp", "a battleground faction's item")
     eq(ns.WishSection({ entry = { faction = 59 } }), "rep")
     for _, k in ipairs(ns.WISH_SECTIONS) do assert(ns.PAGES[k], "a section is a page: " .. k) end
-    -- the panel: a head per section, and a click on it opens that page
+    -- each page has its own wish list (owner's request of 2026-12-09): the panel shows only the
+    -- wishes of the page it stands beside, and adds up only those
+    local only, counts, n, _, all = ns.Wishes("pvp")
+    eq(n, 1, "one PvP wish") eq(all, 4, "of four")
+    eq(only[1].head, "pvp") eq(only[2].section, "pvp") eq(#only, 2)
+    eq(#ns.WishTotals(only), #ns.WishTotals(ns.Wishes("pvp")))
+    eq(select(3, ns.Wishes("rep")), 0, "none on Reputations")
     ns.Toggle()
     local _, _, tabs, _, _, _, side = ns.Parts()
-    ns.ScrollWishes(1000)
-    local row = find(side.rows, function(c) return c:IsShown() and rawget(c, "section") == "pvp" end)
-    assert(row, "the PvP head in the panel")
-    row:GetScript("OnClick")(row, "LeftButton")
-    eq(tabs.selected, ns.PAGES.pvp, "its page opens")
+    for _, k in ipairs(ns.WISH_SECTIONS) do
+        ns.ShowPage(k)
+        eq(ns.SideSection(), k)
+        eq(side.count, k == "rep" and 0 or 1, "the panel beside " .. k)
+        for _, v in ipairs(side.views) do
+            local w = ns.WishOf(ns.WishKey(v.recipe or v.entry))
+            eq(ns.WishSection(w), k, "only this page's wishes")
+        end
+        for _, c in ipairs(side.rows) do
+            if c:IsShown() and rawget(c, "section") then eq(rawget(c, "section"), k, "one head") end
+        end
+    end
+    ns.ShowPage("rep")
+    assert(side.empty:IsShown() and side.empty:GetText():find("4"), "empty here, four on the other tabs")
 end)
 
 test("PvP wishes: they wait for a rank or for honor, and the panel adds up honor and marks", function()
@@ -2553,6 +2577,7 @@ test("the wish panel at the right of every page folds into a strip, and the page
         ns.ShowPage(key)
         assert(select(7, ns.Parts()).open:IsShown(), "the panel beside " .. key)
     end
+    ns.ShowPage("prof")
     side.fold:GetScript("OnClick")(side.fold)
     eq(ns.db.wishOpen, false, "folded, and kept")
     assert(side.mini:IsShown() and not side.open:IsShown(), "the strip")
