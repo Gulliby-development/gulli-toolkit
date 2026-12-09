@@ -705,10 +705,9 @@ function ns.PinStatus()
         elseif b.left < b.planLeft - 100 then line = line .. " " .. L.CHEAPER_BY:format(S.MoneyText(b.planLeft - b.left, true)) end
         return line, b.left > b.planLeft + 100 and S.WARN or nil
     end
-    local reset = ns.TimeText and ns.TimeText(ns.ResetIn()) or ""
-    if v.behindN > 0 then return L.STATUS_BEHIND:format(v.behindN, reset), S.WARN end
-    if v.ofToday > 0 and v.doneToday >= v.ofToday then return L.STATUS_DONE_TODAY:format(reset), S.GOOD end
-    return L.STATUS_ON_PLAN:format(reset), nil
+    if v.behindN > 0 then return L.STATUS_BEHIND:format(v.behindN), S.WARN end
+    if v.ofToday > 0 and v.doneToday >= v.ofToday then return L.STATUS_DONE_TODAY, S.GOOD end
+    return L.STATUS_ON_PLAN, nil
 end
 
 -- The Today tab's plan card: { title, hint, line, done, of, missN } or nil.

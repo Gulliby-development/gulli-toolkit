@@ -1,6 +1,7 @@
--- Craftsman's Writ: the Craftsman's Writs of WoW Forever. Each writ is a daily quest that asks for one
--- crafted item and pays reputation with the trade camp (75, 125 or 200) and a Coin Pouch. This
--- file tracks what is done today, plans the cheapest way to a standing in a number of days from
+-- Craftsman's Writ: the Craftsman's Writs of WoW Forever. Each writ is a one-time quest (a daily
+-- until the hotfix of 2026-12-08) that asks for one crafted item and pays reputation with the
+-- trade camp (175, 225 or 300) and a Coin Pouch. This file tracks what is handed in, plans the
+-- cheapest way to a standing from
 -- the bags, the bank and the auction house, buys what the plan needs (one click a step), learns
 -- what the pouches pay and where the customers stand, and leads to them. The planner (ns.Plan)
 -- is plain Lua; the game calls go through the wrappers at the top.
@@ -21,11 +22,17 @@ ns.Say = say
 -- ---------- the rules of the writs ----------
 
 ns.RANKS = { "J", "E", "A" }
-ns.REP = { J = 75, E = 125, A = 200 }
--- The Coin Pouch each rank's turn-in gives, and what one holds (Wowhead's average, 2026-11-19)
--- until the pouches opened on this account tell more: the average counts as POUCH_PRIOR pouches.
+-- Reputation of a turn-in since the hotfix of 2026-12-08 (was 75, 125, 200), and the level a rank
+-- asks for (the same hotfix).
+ns.REP = { J = 175, E = 225, A = 300 }
+ns.RANK_LEVEL = { J = 1, E = 20, A = 35 }
+-- The Coin Pouch each rank's turn-in gives, and what one holds until the pouches opened on this
+-- account tell more: the average counts as POUCH_PRIOR pouches. Wowhead's average of 2026-11-19
+-- times what the hotfix of 2026-12-08 did to the most a pouch holds (50s to 1g, 1g to 2g 50s,
+-- 2g to 6g); the pouches noted before it are dropped once (POUCH_V).
 ns.POUCH = { J = 284584, E = 284585, A = 284586 }
-ns.POUCH_AVG = { J = 3490, E = 7507, A = 15179 }
+ns.POUCH_AVG = { J = 6980, E = 18768, A = 45537 }
+ns.POUCH_V = 2
 ns.POUCH_PRIOR = 10
 local POUCH_RANK = {}
 for r, id in pairs(ns.POUCH) do POUCH_RANK[id] = r end
@@ -35,7 +42,7 @@ ns.FACTION = { Alliance = 2586, Horde = 2587 }
 ns.REACTION_AT = { [4] = 0, [5] = 3000, [6] = 9000, [7] = 21000, [8] = 42000 }
 ns.GOALS = { 5, 6, 7, 8 }
 ns.DAYS_MAX = 31
-local UNIT = 25 -- 75, 125 and 200 are all multiples of 25
+local UNIT = 25 -- 175, 225 and 300 are all multiples of 25
 
 -- ---------- game wrappers ----------
 
@@ -96,18 +103,33 @@ end
 ns.InLog = inLog
 ns.DoneToday = doneToday
 
--- Seconds to the daily reset, or nil.
+-- Seconds to the daily reset, or nil (pinned plans still count game days).
 function ns.ResetIn()
     local D = C_DateAndTime
     if D and D.GetSecondsUntilDailyReset then return D.GetSecondsUntilDailyReset() end
     return GetQuestResetTime and GetQuestResetTime() or nil
 end
 
--- What a writ handed in today says: when it can be handed in again, else "Handed in".
+-- What a writ handed in says: a writ is a one-time quest, so it is simply "Handed in".
 function ns.DoneText()
-    local r = ns.ResetIn()
-    if r and r > 0 and ns.TimeText then return L.AGAIN_IN:format(ns.TimeText(r)) end
     return L.ST_DONE
+end
+
+-- How many writs of the character's side are handed in, of all of them.
+function ns.HandedIn()
+    local n, all = 0, 0
+    for _, w in ipairs(ns.Writs()) do
+        all = all + 1
+        if doneToday(w.quest) then n = n + 1 end
+    end
+    return n, all
+end
+
+-- Can this character take a writ of the rank (the level the hotfix of 2026-12-08 asks for)?
+function ns.LevelOK(rank)
+    local lvl = UnitLevel and UnitLevel("player") or 0
+    if type(lvl) ~= "number" or lvl <= 0 then return true end
+    return lvl >= (ns.RANK_LEVEL[rank] or 1)
 end
 
 local function side()
@@ -247,7 +269,8 @@ function ns.StateOf(w)
     elseif s.log or bags > 0 then s.status = have >= w.count and "ready" or "item"
     elseif bank > 0 then s.status = "bank"
     else s.status = "none" end
-    if not s.done and (s.log or bags + bank + s.mail > 0) and have + haveBank + s.mailItem >= w.count then
+    s.low = not ns.LevelOK(w.rank)
+    if not s.done and not s.low and (s.log or bags + bank + s.mail > 0) and have + haveBank + s.mailItem >= w.count then
         s.lead = true
         local writAt = (s.log or bags > 0) and "bags" or (bank > 0 and "bank" or "mail")
         local itemAt = have >= w.count and "bags" or (have + haveBank >= w.count and "bank" or "mail")
@@ -684,7 +707,8 @@ function ns.Plan(input)
     local types = {}
     for wi, w in ipairs(input.writs or {}) do
         local take = pool()
-        local cap = days - (w.done and 1 or 0)
+        -- a writ is a one-time quest: one copy, none once it was handed in
+        local cap = w.done and 0 or 1
         local own, got, steps = w.own or 0, 0, {}
         for k = 1, cap do
             local wc, wfrom
@@ -697,7 +721,7 @@ function ns.Plan(input)
             local ic, mine, need = take(w.item, w.count)
             if not ic then break end
             local p = pouch(w.rank)
-            steps[#steps + 1] = { k = k, day = k + (w.done and 1 or 0), writ = wc, item = ic, pouch = p,
+            steps[#steps + 1] = { k = k, day = k, writ = wc, item = ic, pouch = p,
                                   cost = wc + ic - p, writFrom = wfrom, itemFrom = mine and "own" or "ah", itemN = need }
         end
         if #steps > 0 then
@@ -721,7 +745,7 @@ function ns.Plan(input)
             local itemMean = math.floor(m.sum / m.n + 0.5)
             local rep = ns.REP[s.rank]
             local steps, own, got = {}, s.own or 0, 0
-            for k = 1, math.ceil(U * UNIT / rep) do
+            for k = 1, math.min(math.ceil(U * UNIT / rep), s.left or math.huge) do
                 local wc, wfrom
                 if own > 0 then wc, wfrom, own = 0, "own", own - 1
                 else
@@ -946,21 +970,29 @@ function ns.PlanInput(over)
     local useBank = ns.db.bank
     local route = ns.db.near or ns.db.oneCont
     local writs = {}
+    local left = {}
     for _, w in ipairs(ns.Writs()) do
         local bags, bank = ns.Stock(w.id)
         local own = bags + (useBank and bank or 0)
+        local done = doneToday(w.quest)
+        if not done then left[w.rank] = (left[w.rank] or 0) + 1 end
         if inLog(w.quest) then own = own + 1 end -- a taken writ needs no writ item
         local spot = route and ns.Spot(w)
+        if ns.LevelOK(w.rank) then
         writs[#writs + 1] = { id = w.id, rank = w.rank, rep = w.rep, item = w.item, count = w.count,
-                              own = own, done = doneToday(w.quest), w = w, spot = spot,
+                              own = own, done = done, w = w, spot = spot,
                               at = spot and (spot.npc or (spot.map .. ":" .. math.floor(spot.x) .. ":" .. math.floor(spot.y))) or nil,
                               cont = spot and (ns.OnKalimdor(spot.map) and "K" or "E") or nil }
+        end
     end
     local sealed = {}
     if ns.db.sealed then
         local held = ns.SealedHeld(useBank)
         for _, r in ipairs(ns.RANKS) do
-            sealed[#sealed + 1] = { id = ns.SealedOf(r), rank = r, own = held[r] or 0 }
+            -- a Sealed Writ holds a random writ of its rank: at most as many as are left to hand in
+            if ns.LevelOK(r) and (left[r] or 0) > 0 then
+                sealed[#sealed + 1] = { id = ns.SealedOf(r), rank = r, own = held[r] or 0, left = left[r] }
+            end
         end
     end
     local need, goal = ns.Need(ns.Rep(), over and over.goal or ns.db.goal)
@@ -1903,6 +1935,8 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
         if type(ns.db.spots) ~= "table" then ns.db.spots = {} end
         if type(ns.db.chars) ~= "table" then ns.db.chars = {} end
         if type(ns.db.pouches) ~= "table" then ns.db.pouches = {} end
+        -- pouches noted before the hotfix of 2026-12-08 held far less: start again once
+        if ns.db.pouchV ~= ns.POUCH_V then ns.db.pouches, ns.db.pouchV = {}, ns.POUCH_V end
         ns.MergeRealmless()
         listen(self, { "AUCTION_HOUSE_SHOW", "BAG_UPDATE_DELAYED", "GET_ITEM_INFO_RECEIVED",
                        "PLAYER_ENTERING_WORLD", "QUEST_TURNED_IN", "QUEST_ACCEPTED", "QUEST_LOG_UPDATE",

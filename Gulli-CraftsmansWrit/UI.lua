@@ -1,5 +1,5 @@
 -- The window, narrow, with five tabs. Today: the camp's standing, what is ready to hand in and
--- what still lacks its item. Plan: a goal and a number of days, and the cheapest writs that reach
+-- what still lacks its item. Plan: a goal, and the cheapest writs (each one once) that reach
 -- it, day by day, with every Coin Pouch taken off in plain sight (purchases - pouches = total).
 -- Writs: every writ of the character's side. History: the writs handed in. Settings: the
 -- switches and what the pouches paid. At the auction house it opens beside the auction window;
@@ -705,7 +705,8 @@ local function refreshToday()
         repBar:Set(0)
         repText:SetText(L.NO_REP)
     end
-    repSub:SetText(L.RESET_IN:format(timeText(ns.ResetIn())))
+    local nDone, nAll = ns.HandedIn()
+    repSub:SetText(L.DONE_OF:format(nDone, nAll))
     local states = ns.States()
     local t = ns.Today(states)
     local info = ns.PinCardInfo and ns.PinCardInfo()
@@ -724,7 +725,6 @@ local function refreshPlan()
     V.free:SetShown(not pinned)
     if pinned then return end
     goalTabs.sync()
-    planCard.days:Refresh()
     local plan = ns.plan
     -- as money flows: what the purchases take (red), what the pouches give back (green), the sum
     planStats.tiles[1]:Set(plan and ns.CostText(plan.buy, nil, true) or "-")
@@ -735,7 +735,7 @@ local function refreshPlan()
     if plan and plan.need == 0 then planEmpty:Set(L.AT_GOAL, L.AT_GOAL_SUB)
     elseif plan then planEmpty:Set(L.PLAN_NONE, L.PLAN_NONE_SUB)
     else planEmpty:Set(L.PLAN_EMPTY, L.PLAN_EMPTY_SUB) end
-    planCard:SetTitle(L.PLAN, plan and #plan.lines > 0 and L.PLAN_HINT:format(plan.rep, plan.days) or "")
+    planCard:SetTitle(L.PLAN, plan and #plan.lines > 0 and L.TIP_REP:format(plan.rep) or "")
     local calculating, share = ns.Calculating()
     planCard.calcBar:SetShown(calculating)
     if calculating then
@@ -979,15 +979,11 @@ local function build()
         if goalTabs.selected ~= want then goalTabs:Select(want, true) end
     end
     ps:Space(28 + S.GAP)
-    local days = S.Stepper(pp, function() return ns.db.days end, function(v) ns.SetPref("days", v) end,
-        1, 1, ns.DAYS_MAX, nil, 130)
-    local dayCard, h = S.SettingsCard(pp, nil, { { L.OPT_days, nil, control = days, icon = TIME_ICON } })
-    ps:Add(dayCard, h)
+    -- no days: a writ is a one-time quest since the hotfix of 2026-12-08
     planStats = S.StatRow(pp, { L.ST_BUY, L.ST_POUCHES, L.ST_TOTAL }, 62, { AH_ICON, POUCH_ICON, REP_ICON })
     ps:Add(planStats, 62)
     planStats:Layout(W)
     planCard, planList = listCard(pp, L.PLAN, AH_ICON, makeRow, fillPlan, planHeight)
-    planCard.days = days
     planCard:SetPoint("TOPLEFT", 0, -ps.y)
     planCard:SetPoint("BOTTOMRIGHT")
     planEmpty = S.Empty(planList)
