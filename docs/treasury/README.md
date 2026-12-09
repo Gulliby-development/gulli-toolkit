@@ -2,7 +2,7 @@
 
 <h1 align="center">Atlas Treasury</h1>
 
-<p align="center"><b>Every recipe, every reputation reward, what Reals buy, the world drops and the PvP gear, in one window.</b></p>
+<p align="center"><b>Every recipe, every reputation reward, what Reals buy, the world drops, the PvP gear and the Darkmoon Faire, in one window.</b></p>
 
 <p align="center">
   <a href="https://github.com/Gulliby-development/gulli-toolkit/releases"><img src="https://img.shields.io/github/v/release/Gulliby-development/gulli-toolkit?filter=Treasury-*&label=download&color=d9a441&style=for-the-badge" alt="Download the latest release"></a>
@@ -14,7 +14,7 @@
 
 ---
 
-Atlas Treasury is a catalog for WoW Forever. It shows what the game gives outside the dungeons: the recipes of every profession, the rewards of every reputation, what the Undermine Trader sells for Reals, the rare gear that drops in the open world and the PvP gear of every rank. It knows your character, so it also says what you already have, what you can get now and what you still need for the rest.
+Atlas Treasury is a catalog for WoW Forever. It shows what the game gives outside the dungeons: the recipes of every profession, the rewards of every reputation, what the Undermine Trader sells for Reals, the rare gear that drops in the open world, the PvP gear of every rank and what the Darkmoon Faire gives. It knows your character, so it also says what you already have, what you can get now and what you still need for the rest.
 
 ## Features
 
@@ -37,6 +37,7 @@ Atlas Treasury is a catalog for WoW Forever. It shows what the game gives outsid
 - **Three states.** **All**, **Missing** (what you do not have) and **Can get now**. The search finds a recipe by its name in every profession at once.
 - **Only what the game has.** Recipes from raids and events that WoW Forever has not opened yet (Zul'Gurub, Ahn'Qiraj, Molten Core, Naxxramas and the like) are hidden. Turn on **Show** under **Not in the game yet** in the state list to see them, with a note why.
 - **PvP gear by rank.** The **PvP** page shows the Premier gear of your class. A strip on top shows your rank, your honor and your marks of honor. The **All ranks** list on top holds the 14 ranks: pick a rank to see only what it opens. Each set shows its rare piece (honor and marks, no rank) beside its epic piece (the seal your rank opens). Click an epic piece to see the two steps: buy the rare piece, then the seal. The weapons (rank 14) and the rewards of each rank are there too.
+- **The Darkmoon Faire.** The **Faire** page shows the four epic trinkets you get for a deck of cards (Blue Dragon, Heroism, Maelstrom, Twisting Nether), each with how many of its eight cards you hold. Click a trinket to see its cards and what the missing ones cost at the auction. The page also shows what is sold for prize tickets, what is sold for gold, and the goods you can hand in for tickets. The hand-ins stand in five tiers: each tier says how many tickets it gives and at which reputation it closes. No reward of the faire needs a reputation. The faire stands in Elwynn Forest one month and in Mulgore the next: pick the place in the list on top, so **Map** leads to the right spot.
 - **Wish list beside every page.** Right-click a row, or press **Want** in the panel. A gold star marks a wish. The wish list stands at the right of every page and shows the wishes of that page only: professions beside Professions, PvP gear beside PvP, and so on. What you can get now comes first. When a page has no wishes, the panel says how many wait on the other tabs. Each wish says in a few words what it waits for, and what it costs. Click **»** to fold it into a thin strip with its counts, and the page gets the room.
 - **It cleans itself.** When you buy a wished item, a wished pattern or learn a wished recipe, it leaves the wish list at once, with a line in the chat. You do not need to open the window or your profession for it.
 - **What the wish list costs.** A strip under the wish list adds up every wish of that page you still have to pay for, for gold and for each currency (Merchant's Favor, Reals, honor, marks), and says how much you have or how much you still need.
@@ -64,9 +65,10 @@ Atlas Treasury works on its own. With the Gulli Toolkit hub it also shows in `/g
 6. On **Reals**, see what your Reals buy. Pick another class or a slot if you like.
 7. On **World drops**, pick a slot, a type or a quality, or search by name.
 8. On **PvP**, see what your rank opens, or press **Battlegrounds** for the battleground reputations.
-9. Look at the wish list on the right from time to time. At a vendor who sells a wish, press **Buy**.
+9. On **Faire**, see the deck trinkets, the ticket prices and what to hand in for tickets.
+10. Look at the wish list on the right from time to time. At a vendor who sells a wish, press **Buy**.
 
-`/gtr rep` opens the reputations, `/gtr reals` what Reals buy, `/gtr world` the world drops, `/gtr pvp` the PvP gear, `/gtr want` opens the wish list, `/gtr reset` clears the wish list and the filter.
+`/gtr rep` opens the reputations, `/gtr reals` what Reals buy, `/gtr world` the world drops, `/gtr pvp` the PvP gear, `/gtr fair` the Darkmoon Faire, `/gtr want` opens the wish list, `/gtr reset` clears the wish list and the filter.
 
 ## FAQ
 
@@ -115,7 +117,7 @@ For a few rewards no data says which standing they need (a battle tabard, some n
 <details>
 <summary><b>Where are the sets and the world events?</b></summary>
 
-They are planned. Today it has the professions, the reputations, what Reals buy, the world drops, the PvP gear with the battlegrounds and the wish list.
+They are planned. Today it has the professions, the reputations, what Reals buy, the world drops, the PvP gear with the battlegrounds, the Darkmoon Faire and the wish list.
 </details>
 
 <details>

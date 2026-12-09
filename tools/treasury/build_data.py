@@ -35,7 +35,13 @@ Inputs, all read as text and never run:
   and where that vendor stands. An item's quality, levels and classes come from the client's
   ItemSearchName table, else from ATT's export of the client's items (.config/exports/ItemDB.lua,
   which has the rings, trinkets and relics the table lacks); a relic with no class there takes
-  the class of its kind (RELIC_CLASS).
+  the class of its kind (RELIC_CLASS);
+- the Darkmoon Faire's file of the same data (holidays/darkmoon faire.lua): the four decks and
+  their cards with the trinket each deck gives, what the vendors sell for Darkmoon Prize Tickets
+  (the price) and for gold, and the goods the faire's folk take, each with the reputation its
+  quest closes at (`maxReputation`). How many tickets a hand-in gives is not in that data: it is
+  FAIR_TICKETS by tier, from the WoW Forever guides of Method and Warcraft Tavern, which agree.
+  The faire stands at two sites (FAIR_SITES), so each row has its NPC at both.
 
 Out comes ns.Data:
 
@@ -82,6 +88,11 @@ Out comes ns.Data:
   the Alliance half, so the Horde's come from it by slot or weapon inventory type, and the
   generator stops when two pieces of one slot differ. The rank rewards that are no set piece are
   PVP_REWARDS (the Forever PvP guides and ATT's vendor files), the vendors PVP_VENDORS.
+  fair       { cur, faction, maps (the two sites' uiMapIDs), tiers (the reputation each tier of
+             hand-ins closes at), rows = { { item, part (an index of FAIR_PARTS: deck, ticket,
+             gold, turnin), cost in tickets, slot index, class, subclass, quality, item level,
+             required level, npc at the first site, npc at the second, and by name: deck, cards,
+             cap, quest, n, tier, give, ql, mats } } }: what the Darkmoon Faire gives.
 
 A new faction needs nothing here when ATT lists it with a FACTION_ constant; one ATT names by a
 bare id gets its name in NAMES. A new battleground needs nothing either when its file names its
@@ -719,6 +730,178 @@ def reals(att, table, search, maps, slot_of):
     return cur, rows, spots, unknown
 
 
+# The Darkmoon Faire (owner's request of 2026-12-09): ATT's holiday file gives the vendors, the
+# deck quests and the turn-in quests with the reputation each closes at. What ATT does not say is
+# by hand: the tickets a turn-in gives by its tier (Method's and Warcraft Tavern's WoW Forever
+# guides agree: 1, 4, 8, 12, 20) and who takes the decks (the deck quests name no NPC).
+FAIR_FILE = os.path.join("holidays", "darkmoon faire.lua")
+FAIR_CUR, FAIR_FACTION = 515, 909
+FAIR_SITES = ("ELWYNN_FOREST", "MULGORE")
+FAIR_TICKETS = {1: 1, 2: 4, 3: 8, 4: 12, 5: 20}
+FAIR_DECK_NPC = (14847, "Professor Thaddeus Paleo")
+FAIR_REP_BASE = {"NEUTRAL": 0, "FRIENDLY": 3000, "HONORED": 9000, "REVERED": 21000, "EXALTED": 42000}
+FAIR_PARTS = ("deck", "ticket", "gold", "turnin")
+FAIR_NPC_BASE = (9100000, 9200000)   # npc keys of the two sites: Elwynn Forest, Mulgore
+FAIR_TAG = re.compile(r"\s*\((?:[A-Z ]+!|Not Really)\)\s*")
+
+
+def faire(att, table, search, maps, slot_of):
+    """The Darkmoon Faire: the rows of ns.Data.fair (what the decks give, what is sold for prize
+    tickets and for gold, the turn-ins that give tickets), the reputation each tier closes at,
+    where everybody stands at both sites, and the English names."""
+    path = os.path.join(att, ".contrib", ".db", "forever", FAIR_FILE)
+    if not os.path.exists(path):
+        return None
+    with open(path, encoding="utf-8", errors="replace") as f:
+        text = f.read()
+    caps = {}
+    for m in re.finditer(r"local (\w+_MAX_REPUTATION) = \{ \d+, (\w+)(?: \+ (\d+))? \}", text):
+        caps[m.group(1)] = FAIR_REP_BASE.get(m.group(2), 0) + int(m.group(3) or 0)
+    names, npc_names, spots = {}, {FAIR_DECK_NPC[0]: FAIR_DECK_NPC[1]}, {}
+
+    def clean(s):
+        return FAIR_TAG.sub("", s).strip()
+
+    def place(npc, line):
+        m = re.search(r"\{\s*([\d.]+),\s*([\d.]+),\s*MAP\.([A-Z_0-9]+)", line)
+        if m and npc and m.group(3) in FAIR_SITES and m.group(3) in maps:
+            site = FAIR_SITES.index(m.group(3))
+            spots.setdefault(FAIR_NPC_BASE[site] + npc, (maps[m.group(3)], float(m.group(1)), float(m.group(2))))
+
+    section, quests, sold, decks = None, [], [], {}
+    q = npc = last = deck = None
+    for line in text.splitlines():
+        if re.search(r"\bn\((QUESTS|REWARDS|VENDORS)\b", line):
+            section, q, npc, last = re.search(r"\bn\((\w+)", line).group(1), None, None, None
+            continue
+        if re.search(r"\bcategory\(", line):
+            section, q, npc, last = "DECKS", None, None, None
+            continue
+        m = re.search(r'\{\s*"i",\s*(\d+),\s*(\d+)\s*\}[^\n]*?--\s*(.+)$', line)
+        if m:
+            names.setdefault(int(m.group(1)), clean(m.group(3)))
+        m = re.search(r"\bi\((\d+)[^\n]*?--\s*(.+)$", line)
+        if m:
+            names.setdefault(int(m.group(1)), clean(m.group(2)))
+        if section == "QUESTS":
+            m = re.search(r"\bq\((\d+),\s*\{\s*--\s*(.+)$", line)
+            if m:
+                q = {"id": int(m.group(1)), "name": m.group(2).strip(), "coords": [], "npc": 0, "lvl": 1,
+                     "cap": None, "cost": None, "cur": False, "item": 0, "qs": 0}
+                quests.append(q)
+                continue
+            if not q:
+                continue
+            m = re.search(r"\bqg\s*=\s*(\d+),\s*--\s*(.+)$", line)
+            if m:
+                q["npc"] = int(m.group(1))
+                npc_names[q["npc"]] = re.sub(r"\s*<[^>]*>\s*$", "", m.group(2).strip())
+            m = re.search(r"\bqs\s*=\s*(\d+)", line)
+            if m:
+                q["qs"] = int(m.group(1))
+            if re.search(r"MAP\.[A-Z_]+\s*\}", line):
+                q["coords"].append(line)
+            m = re.search(r"\bmaxReputation\s*=\s*(\w+)", line)
+            if m:
+                q["cap"] = caps.get(m.group(1))
+            m = re.search(r'\bcost\s*=\s*\{\s*\{\s*"i",\s*(\d+),\s*(\d+)', line)
+            if m:
+                q["cost"] = (int(m.group(1)), int(m.group(2)))
+            m = re.search(r"\blvl\s*=\s*(\d+)", line)
+            if m:
+                q["lvl"] = int(m.group(1))
+            if re.search(r"\bcurrency\(%d\)" % FAIR_CUR, line):
+                q["cur"] = True
+            m = re.search(r"\bi\((\d+)", line)
+            if m and not q["item"]:
+                q["item"] = int(m.group(1))
+        elif section == "VENDORS":
+            m = re.search(r"\bn\((\d+),\s*\{\s*--\s*(.+)$", line)
+            if m:
+                npc, last = int(m.group(1)), None
+                npc_names[npc] = re.sub(r"\s*<[^>]*>\s*$", "", m.group(2).strip())
+                continue
+            place(npc, line)
+            m = re.search(r"\bi\((\d+)", line)
+            if m and npc:
+                last = [int(m.group(1)), 0, npc]
+                sold.append(last)
+                continue
+            m = re.match(r"\s*(\d+),\s*--\s*(.+)$", line)      # an item of a `sym` list
+            if m and npc:
+                names.setdefault(int(m.group(1)), clean(m.group(2)))
+                sold.append([int(m.group(1)), 0, npc])
+                continue
+            m = re.search(r'\bcost\s*=\s*\{\s*\{\s*"c",\s*%d,\s*(\d+)' % FAIR_CUR, line)
+            if m and last:
+                last[1] = int(m.group(1))
+        elif section == "DECKS":
+            m = re.search(r"\bi\((\d+),\s*\{", line)
+            if m:
+                deck = decks.setdefault(int(m.group(1)), [])
+                continue
+            m = re.search(r'\{\s*"i",\s*(\d+),\s*1\s*\}', line)
+            if m and deck is not None:
+                deck.append(int(m.group(1)))
+    rows = []
+    wanted = set()
+
+    def keys(npc):
+        return [FAIR_NPC_BASE[i] + npc if (FAIR_NPC_BASE[i] + npc) in spots else 0 for i in (0, 1)]
+
+    for q in quests:
+        if q["name"].startswith("More ") or "Not Really" in q["name"]:
+            continue
+        tier = re.search(r"\[Tier (\d)\]", q["name"])
+        giver = q["npc"] or (FAIR_DECK_NPC[0] if q["qs"] in decks else 0)
+        for line in q["coords"]:
+            place(giver, line)
+        if q["cur"] and q["cost"] and tier and q["cap"]:
+            t = int(tier.group(1))
+            rows.append([q["cost"][0], "turnin", 0, keys(giver),
+                         "n=%d,tier=%d,cap=%d,give=%d,quest=%d,ql=%d" % (q["cost"][1], t, q["cap"], FAIR_TICKETS[t],
+                                                                        q["id"], q["lvl"])])
+        elif q["qs"] in decks and q["item"]:
+            rows.append([q["item"], "deck", 0, keys(giver),
+                         "deck=%d,cap=%d,quest=%d,cards={%s}" % (q["qs"], q["cap"] or 0, q["id"],
+                                                                ",".join(str(c) for c in decks[q["qs"]]))])
+        elif q["cost"] and q["item"] and giver:
+            rows.append([q["item"], "gold", 0, keys(giver),
+                         "quest=%d,ql=%d,mats={{%d,%d}}" % (q["id"], q["lvl"], q["cost"][0], q["cost"][1])])
+    for item, cost, npc in sold:
+        rows.append([item, "ticket" if cost else "gold", cost, keys(npc), ""])
+    wanted = {r[0] for r in rows}
+    db = item_db(att, wanted)
+    out, seen = [], set()
+    for item, part, cost, npcs, extra in rows:
+        if (item, part) in seen:
+            continue
+        seen.add((item, part))
+        c, s, d = table.get(item, (15, 0, 0)), search.get(item), db.get(item)
+        quality, ilvl, level = (s[3], s[4], s[2]) if s else (d[0], d[1], d[2]) if d else (1, 0, 0)
+        out.append([item, FAIR_PARTS.index(part) + 1, cost, SLOTS.index(slot_of(item, table)) + 1, c[0], c[1],
+                    quality, ilvl, level, npcs[0], npcs[1], extra])
+
+    def order(r):
+        tier = re.search(r"tier=(\d)", r[11])
+        return (r[1], int(tier.group(1)) if tier else 0, -r[2], r[9], r[3], r[0])
+    out.sort(key=order)
+    for rows_ in decks.values():
+        wanted.update(rows_)
+    wanted.update(decks)
+    tiers = [caps[k] for k in ("TIER_ONE_MAX_REPUTATION", "TIER_TWO_MAX_REPUTATION", "TIER_THREE_MAX_REPUTATION",
+                               "TIER_FOUR_MAX_REPUTATION", "TIER_FIVE_MAX_REPUTATION") if k in caps]
+    places = {}
+    for key, (m, x, y) in spots.items():
+        places[key] = (npc_names.get(key % 100000, ""), m, x, y, "")
+    extra_names = set()
+    for r in out:
+        extra_names.update(int(v) for v in re.findall(r"mats=\{\{(\d+)", r[11]))
+    return {"rows": out, "tiers": tiers, "places": places,
+            "names": {i: n for i, n in names.items() if i in wanted or i in extra_names},
+            "maps": [maps.get(k, 0) for k in FAIR_SITES]}
+
+
 PVP_FILE = os.path.join("pvp", "premier gear.lua")
 PVP_HONOR = 1792
 # the marks of honor, in the window's order: Alterac Valley, Arathi Basin, Warsong Gulch, Darkspear Islands
@@ -1200,11 +1383,16 @@ def build(att):
     for item, name in pv_names.items():
         names.setdefault(item, name)
     pv["bad"] = pv_bad
+    fair = faire(att, table, search, walk.maps, slot_of)
+    if fair:
+        npcs.update(fair["places"])
+        for item, name in fair["names"].items():
+            names.setdefault(item, name)
     return (recipes, pat, factions, rep, npcs, names, fx, vend, world, unknown, (cur, real, lost),
-            (t0_sets, t0_drops), gone, pv)
+            (t0_sets, t0_drops), gone, pv, fair)
 
 
-def lua(recipes, pat, factions, rep, npcs, names, fx, vend, world, real, t0, gone, pv):
+def lua(recipes, pat, factions, rep, npcs, names, fx, vend, world, real, t0, gone, pv, fair=None):
     out = [
         "-- Generated by tools/treasury/build_data.py from the WoW Forever profession pages of Wowhead,",
         "-- the QuestieDB Forever data (GPLv3, https://github.com/Questie/QuestieDB) as Craft Profit",
@@ -1286,14 +1474,21 @@ def lua(recipes, pat, factions, rep, npcs, names, fx, vend, world, real, t0, gon
     for sd in sorted(pv["vendors"]):
         v = pv["vendors"][sd]
         out.append("%s={armor=%d,weapon=%d,acc=%d,mount=%d}," % (sd, v["armor"], v["weapon"], v["acc"], v["mount"]))
-    out.append("} } }")
+    out.append("} }")
+    if fair:
+        out.append(", fair = { cur = %d, faction = %d, maps = {%s}, tiers = {%s}, rows = {" % (
+            FAIR_CUR, FAIR_FACTION, ",".join(str(m) for m in fair["maps"]), ",".join(str(t) for t in fair["tiers"])))
+        for row in fair["rows"]:
+            out.append("{%s%s}," % (",".join(str(v) for v in row[:11]), row[11] and ("," + row[11]) or ""))
+        out.append("} }")
+    out.append("}")
     return "\n".join(out) + "\n"
 
 
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
-    recipes, pat, factions, rep, npcs, names, fx, vend, world, unknown, real, t0, gone, pv = build(sys.argv[1])
+    recipes, pat, factions, rep, npcs, names, fx, vend, world, unknown, real, t0, gone, pv, fair = build(sys.argv[1])
     total = sum(len(v) for v in recipes.values())
     items = sum(len(v) for v in rep.values())
     if pv["bad"]:
@@ -1305,8 +1500,13 @@ def main():
         sys.exit("too little data (%d recipes, %d factions, %d reputation items, %d world drops, "
                  "%d items for Reals): are the inputs right?"
                  % (total, len(factions), items, len(world), len(real[1])))
+    if fair:
+        parts = [sum(1 for r in fair["rows"] if r[1] == i + 1) for i in range(len(FAIR_PARTS))]
+        if parts[0] != 4 or parts[1] < 10 or parts[3] < 20 or len(fair["tiers"]) != 5:
+            sys.exit("too little Darkmoon Faire data (decks, tickets, gold, turn-ins: %s)" % parts)
+        print("Darkmoon Faire: %d deck trinkets, %d for tickets, %d for gold, %d turn-ins" % tuple(parts))
     with open(OUT, "w", encoding="utf-8", newline="\n") as f:
-        f.write(lua(recipes, pat, factions, rep, npcs, names, fx, vend, world, real, t0, gone, pv))
+        f.write(lua(recipes, pat, factions, rep, npcs, names, fx, vend, world, real, t0, gone, pv, fair))
     print("not in the game yet: %d recipes, %d items" % (len(gone["s"]), len(gone["i"])))
     print("%d recipes, %d factions with %d items, %d places, %d world drops, %d items for Reals -> %s"
           % (total, len(factions), items, len(npcs), len(world), len(real[1]), OUT))

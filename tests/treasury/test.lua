@@ -2299,6 +2299,190 @@ test("for Reals cost nothing before their page shows", function()
     eq(#W.timers, before, "no redraw waits while the window is closed")
 end)
 
+-- The Darkmoon Faire ----------------------------------------------------------------------------
+
+local TICKET, FAIRE = 515, 909
+local BLUE_DRAGON, BEASTS = 19288, 19228
+local BEAST_CARDS = { 19227, 19230, 19231, 19232, 19233, 19234, 19235, 19236 }
+local AMULET, ORB, FLOWER = 19426, 19491, 19295
+local STONES, EMBOSSED = 5134, 2309 -- Small Furry Paws x5 and Embossed Leather Boots x3, tier 1
+
+test("the Darkmoon Faire, the data: four deck trinkets with their cards, the ticket goods, the turn-ins by tier", function()
+    Fake({})
+    local ns = Load()
+    local F = ns.Data.fair
+    eq(F.cur, TICKET) eq(F.faction, FAIRE)
+    eq(#F.tiers, 5, "five tiers of turn-ins")
+    local parts, decks = {}, {}
+    for _, row in ipairs(F.rows) do
+        local e = ns.Fair(row[1])
+        assert(e and e.fair, "an entry for " .. row[1])
+        parts[e.part] = (parts[e.part] or 0) + 1
+        assert(ns.Data.names[e.item], "a name for " .. e.item)
+        assert(ns.Data.npc[e.npcs[1]] and ns.Data.npc[e.npcs[2]], "its trader at both sites: " .. e.item)
+        if e.part == "deck" then
+            decks[e.item] = true
+            eq(#e.cards, 8, "eight cards a deck")
+            eq(e.quality, 4) eq(e.slot, "trinket")
+            assert(ns.Data.names[e.deck], "the deck's name")
+        elseif e.part == "ticket" then
+            assert(e.cost > 0, "a price in tickets") eq(e.cur, TICKET)
+        elseif e.part == "turnin" then
+            assert(e.n > 0 and e.give > 0 and e.tier >= 1 and e.tier <= 5, "what a turn-in takes and gives")
+            eq(e.cap, F.tiers[e.tier], "a tier closes at its reputation")
+        end
+    end
+    eq(parts.deck, 4)
+    assert(decks[19287] and decks[19288] and decks[19289] and decks[19290], "Heroism, Blue Dragon, Maelstrom, Twisting Nether")
+    assert(parts.ticket >= 10 and parts.gold >= 20 and parts.turnin >= 20, "every part has its goods")
+    eq(ns.Fair(AMULET).cost, 1200) eq(ns.Fair(ORB).cost, 1200) eq(ns.Fair(FLOWER).cost, 5)
+    eq(ns.Fair(AMULET).slot, "neck") eq(ns.Fair(ORB).slot, "neck", "the Orb is a neck piece")
+    -- more tickets for a higher tier
+    local give = {}
+    for _, row in ipairs(F.rows) do
+        local e = ns.Fair(row[1])
+        if e.tier then give[e.tier] = e.give end
+    end
+    for i = 2, 5 do assert(give[i] > give[i - 1], "tier " .. i .. " gives more") end
+    eq(ns.PAGES.fair, ns.PAGES.faire, "both words open the page")
+end)
+
+test("the Darkmoon Faire, the states: tickets, cards, a tier closed by reputation, a level, what is in the bags", function()
+    local items = { [STONES] = 5, [EMBOSSED] = 1, [FLOWER] = 1 }
+    for i = 1, 3 do items[BEAST_CARDS[i]] = 1 end
+    Fake({ currency = { [TICKET] = 100 }, items = items, rep = { [FAIRE] = { 4, 600 } }, level = 25 })
+    local ns = Load()
+    eq(ns.FairTickets().have, 100)
+    local rep = ns.FairRep()
+    eq(rep.earned, 600) eq(rep.tier, 2, "tier 1 closed at 500, tier 2 is the first open")
+    local st, n = ns.FairState(ns.Fair(AMULET))
+    eq(st, "cost") eq(n, 1100, "the tickets missing")
+    eq((ns.FairState(ns.Fair(19291))), "can", "50 tickets are there")
+    eq((ns.FairState(ns.Fair(FLOWER))), "have")
+    st, n = ns.FairState(ns.Fair(BLUE_DRAGON))
+    eq(st, "hunt") eq(n, 3, "three of eight cards")
+    eq((ns.FairState(ns.Fair(STONES))), "closed", "tier 1 is passed, also with the things in the bags")
+    st, n = ns.FairState(ns.Fair(2314))
+    eq(st, "hunt") eq(n, 0)
+    st, n = ns.FairState(ns.Fair(7945))
+    eq(st, "low") eq(n, 30, "tier 4 asks for level 30")
+    eq((ns.FairState(ns.Fair(19221))), "can", "a thing for gold is just sold")
+    -- words and marks
+    assert(ns.StateText("cost", ns.Fair(AMULET), 1100):find("1", 1, true))
+    eq((ns.StateText("closed", ns.Fair(STONES))), ns.L.S_FAIR_CLOSED)
+    eq(ns.MarkOf("closed"), "lock") eq(ns.MarkOf("low"), "lock")
+    -- the whole deck, or every card, is a trinket to take
+    items[BEASTS] = 1
+    Fake({ items = items })
+    ns = Load()
+    eq((ns.FairState(ns.Fair(BLUE_DRAGON))), "can")
+    local have, of = ns.FairCards(ns.Fair(BLUE_DRAGON))
+    eq(have, 8) eq(of, 8)
+end)
+
+test("the Darkmoon Faire, the list: the parts with their counts, the search, the blocks by tier, the site", function()
+    Fake({ faction = "Horde", rep = { [FAIRE] = { 4, 1100 } } })
+    local ns = Load()
+    local rows, parts, total = ns.FairList()
+    eq(#rows, total)
+    eq(parts.deck, 4)
+    local decks = ns.FairList({ part = "deck" })
+    eq(#decks, 4)
+    local _, p2 = ns.FairList({ part = "deck" })
+    eq(p2.turnin, parts.turnin, "the counts stay while a part is picked")
+    local blocks = ns.FairBlocks(rows)
+    eq(blocks[1].key, "deck") eq(blocks[2].key, "ticket") eq(blocks[3].key, "gold")
+    local tiers = {}
+    for _, b in ipairs(blocks) do if b.key == "turnin" then tiers[#tiers + 1] = b end end
+    eq(#tiers, 5, "a block per tier")
+    eq(tiers[1].open, false) eq(tiers[2].open, false, "1050 passed") eq(tiers[3].open, true)
+    eq(tiers[3].give, 8) eq(tiers[3].cap, 1700)
+    -- the Horde's faire stands in Mulgore until the player says otherwise
+    eq(ns.FairSite(), 2)
+    local e = ns.Fair(AMULET)
+    eq(e.npc, e.npcs[2])
+    eq(ns.Data.npc[e.npc][2], 1412, "in Mulgore")
+    ns.SetFairSite(1)
+    e = ns.Fair(AMULET)
+    eq(e.npc, e.npcs[1])
+    eq(ns.Data.npc[e.npc][2], 1429, "in Elwynn Forest")
+end)
+
+test("the Darkmoon Faire, the page: the strip, the site list, chips of the parts, prices, cards and the legend", function()
+    local items = { [BEAST_CARDS[1]] = 1, [BEAST_CARDS[2]] = 1 }
+    Fake({ currency = { [TICKET] = 60 }, items = items, rep = { [FAIRE] = { 4, 600 } } })
+    local ns = Load()
+    ns.ShowPage("fair")
+    local _, P, tabs, drops = ns.Parts()
+    eq(tabs.selected, ns.PAGES.fair, "the sixth tab")
+    local strip = P.strip
+    assert(strip, "the strip is built with the page")
+    assert(rawget(strip.have, "_text"):find("60", 1, true), "the tickets held")
+    assert(strip.map:IsEnabled(), "the map button")
+    strip.map:GetScript("OnClick")(strip.map)
+    eq(#W.pins, 1, "a pin on the ticket trader")
+    assert(strip.tip2:find(ns.L.FAIR_HOW, 1, true), "the tooltip says how tickets come")
+    assert(P.top and P.top > 40, "room for the strip")
+    assert(P.chipsOn, "the parts as chips")
+    eq(#P.chips.items, 5, "All and the four parts")
+    eq(P.chips.items[2].key, "deck") eq(P.chips.items[2].count, 4)
+    local dragon = find(P.views, function(v) return v.entry.item == BLUE_DRAGON end)
+    assert(dragon, "the Blue Dragon card's trinket")
+    assert(tostring(dragon.price):find("2/8", 1, true), "its cards: " .. tostring(dragon.price))
+    assert(dragon.label:find(ns.Skin.QualityHex(4), 1, true), "an epic in its colour")
+    local amulet = find(P.views, function(v) return v.entry.item == AMULET end)
+    assert(tostring(amulet.price):find("1200", 1, true) or tostring(amulet.price):find("1,200", 1, true)
+           or tostring(amulet.price):find("1 200", 1, true), "the price in tickets: " .. tostring(amulet.price))
+    eq(ns.MarkOf(amulet.state), "ring")
+    local closed = find(P.views, function(v) return v.entry.item == STONES end)
+    eq(closed.state, "closed") assert(closed.dim, "a closed turn-in is dim")
+    assert(closed.label:find("x5", 1, true), "how many it takes")
+    -- one part alone
+    ns.PickFairPart("deck")
+    _, P = ns.Parts()
+    eq(#P.views, 4)
+    ns.PickFairPart(nil)
+    -- the first list is where the faire stands
+    ns.SetFairSite(2)
+    eq(ns.FairSite(), 2)
+    -- a wish for a deck trinket lives in the faire's section and waits for its cards
+    ns.SetWish(ns.Fair(BLUE_DRAGON), true)
+    local only, _, n = ns.Wishes("fair")
+    eq(n, 1) eq(only[1].head, "fair") eq(only[2].group, "hunt", "it waits for its cards")
+    eq(ns.SideSection(), "fair")
+end)
+
+test("the Darkmoon Faire: a deck's price is its missing cards at the auction, or the deck when that is less", function()
+    local prices = { [BEASTS] = 5000000 }
+    for _, c in ipairs(BEAST_CARDS) do prices[c] = 100000 end
+    Fake({ prices = prices, items = { [BEAST_CARDS[1]] = 1 } })
+    local ns = Load()
+    eq(ns.FairDeckCost(ns.Fair(BLUE_DRAGON)), 700000, "seven cards still to buy")
+    prices[BEASTS] = 300000
+    Fake({ prices = prices })
+    ns = Load()
+    eq(ns.FairDeckCost(ns.Fair(BLUE_DRAGON)), 300000, "the whole deck is cheaper")
+    Fake({})
+    ns = Load()
+    eq(ns.FairDeckCost(ns.Fair(BLUE_DRAGON)), nil, "nothing without a price addon")
+end)
+
+test("the Darkmoon Faire costs nothing before its page shows", function()
+    Fake({})
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    local function made()
+        local n = 0
+        for _ in pairs(ns.fairOf) do n = n + 1 end
+        return n
+    end
+    eq(made(), 0, "no entry is made at login")
+    ns.Toggle()
+    eq(made(), 0, "nor with another page open")
+    ns.ShowPage("fair")
+    assert(made() > 40, "the page makes them")
+end)
+
 test("it registers with the hub, and alone keeps its own entry", function()
     Fake({ hub = true })
     local ns = Load()
@@ -2513,12 +2697,13 @@ test("the wish list is cut by section: professions, reputations, Reals, world dr
     ns.SetWish(real, true)
     ns.SetWish(drop, true)
     ns.SetWish(ns.Pvp(PRIEST_HEAD), true)
+    ns.SetWish(ns.Fair(19288), true)
     local list, _, total, sections = ns.Wishes()
-    eq(total, 4)
+    eq(total, 5)
     local heads = {}
     for _, w in ipairs(list) do if w.head then heads[#heads + 1] = w.head end end
-    eq(table.concat(heads, ","), "prof,real,world,pvp", "the sections in the tabs' order, only those with wishes")
-    eq(sections.prof, 1) eq(sections.real, 1) eq(sections.world, 1) eq(sections.pvp, 1)
+    eq(table.concat(heads, ","), "prof,real,world,pvp,fair", "the sections in the tabs' order, only those with wishes")
+    eq(sections.prof, 1) eq(sections.real, 1) eq(sections.world, 1) eq(sections.pvp, 1) eq(sections.fair, 1)
     eq(ns.WishSection({ entry = { pvp = true } }), "pvp")
     eq(ns.WishSection({ entry = { faction = 730 } }), "pvp", "a battleground faction's item")
     eq(ns.WishSection({ entry = { faction = 59 } }), "rep")
@@ -2526,7 +2711,7 @@ test("the wish list is cut by section: professions, reputations, Reals, world dr
     -- each page has its own wish list (owner's request of 2026-12-09): the panel shows only the
     -- wishes of the page it stands beside, and adds up only those
     local only, counts, n, _, all = ns.Wishes("pvp")
-    eq(n, 1, "one PvP wish") eq(all, 4, "of four")
+    eq(n, 1, "one PvP wish") eq(all, 5, "of five")
     eq(only[1].head, "pvp") eq(only[2].section, "pvp") eq(#only, 2)
     eq(#ns.WishTotals(only), #ns.WishTotals(ns.Wishes("pvp")))
     eq(select(3, ns.Wishes("rep")), 0, "none on Reputations")
