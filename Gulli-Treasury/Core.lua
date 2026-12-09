@@ -392,8 +392,44 @@ end
 function ns.ItemIcon(id)
     return (CI.GetItemIconByID and CI.GetItemIconByID(id)) or TI .. "INV_Misc_QuestionMark"
 end
+-- An item's quality, white while the client does not have the item yet. Such an item is asked
+-- for (its name may be known from the data, so nothing else asks), and the rows are drawn again
+-- once the quality is there: on the game's event, or, since the client does not always send one
+-- for an item it half knows, on a few looks of our own while the window shows.
+ns.QUALITY_LOOKS, ns.QUALITY_WAIT = 6, 1.5
+ns.noQuality = {}
+local function lookAgain(left)
+    if ns.qualityLook or not (C_Timer and C_Timer.After) then return end
+    ns.qualityLook = true
+    C_Timer.After(ns.QUALITY_WAIT, function()
+        ns.qualityLook = nil
+        if not (ns.Shown and ns.Shown()) then ns.noQuality = {} return end
+        local came, waits = false, false
+        for id in pairs(ns.noQuality) do
+            if CI.GetItemQualityByID(id) then
+                ns.noQuality[id], came = nil, true
+            elseif ns.failed[id] then
+                ns.noQuality[id] = nil
+            else
+                waits = true
+            end
+        end
+        if came then
+            ns.Invalidate("names")
+            if ns.Refresh then ns.Refresh() end
+        end
+        if (waits or next(ns.noQuality)) and left > 1 then lookAgain(left - 1) end
+    end)
+end
 function ns.ItemQuality(id)
-    return (CI.GetItemQualityByID and CI.GetItemQualityByID(id)) or 1
+    local q = CI.GetItemQualityByID and CI.GetItemQualityByID(id)
+    if q then return q end
+    if id and id > 0 and CI.GetItemQualityByID and not ns.failed[id] then
+        ns.Ask(id)
+        ns.noQuality[id] = true
+        lookAgain(ns.QUALITY_LOOKS)
+    end
+    return 1
 end
 
 -- The data, indexed -------------------------------------------------------------------------------
