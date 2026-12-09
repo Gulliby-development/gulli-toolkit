@@ -223,7 +223,7 @@ end)
 test("Data.lua knows the recipes by spell and by item", function()
     local c = core()
     eq(c.Data.spell[8764][3], 185, "Earthen Vest turns grey at 185 in WoW Forever")
-    eq(c.Data.item[4238][1], 5, "Linen Bag is learned at 5 in WoW Forever")
+    eq(c.Data.item[4238][1], 1, "Linen Bag is learned at 1 in WoW Forever (Wowhead, 2026-12-09)")
     local n = 0
     for _ in pairs(c.Data.spell) do n = n + 1 end
     assert(n > 1000)
@@ -254,8 +254,8 @@ test("Data.lua takes the WoW Forever skill levels, recipes and trainer prices fr
     -- the engineering trainers teach these despite the pattern
     eq(c.Data.gone[11454], nil)
     -- Wowhead gives only green and grey for some recipes: they still win over Classic's levels
-    local hat = c.Data.spell[12081]
-    eq(hat[3], 245, "Admiral's Hat grey"); eq(hat[2], 240); eq(hat[1], 235)
+    local cloak = c.Data.spell[18422]
+    eq(cloak[3], 280, "Cloak of Fire grey"); eq(cloak[2], 275); eq(cloak[1], 270)
     eq(c.Data.spell[3304][3], 75, "Smelt Tin grey"); eq(c.Data.spell[3304][2], 65)
     for sid in pairs(c.Data.train) do
         assert(not c.Data.src[sid] and not c.Data.gone[sid] and c.Data.spell[sid], "trainer price of " .. sid)
@@ -3506,7 +3506,7 @@ test("Shadoweave is learned from skill 200 while the game bug lasts", function()
     } }, trainer = {} })
     local r = n.State().recipes[12052]
     eq(r.skill[1], 200, "the learn level is raised")
-    eq(r.skill[2], 190); eq(r.skill[3], 220)
+    eq(r.skill[2], 200); eq(r.skill[3], 220)
     eq(n.Chance(r, 199), 0, "nothing to learn below 200")
     assert(n.Chance(r, 200) > 0, "a skill point from 200")
     eq(n.State().recipes[12055].skill[1], 0, "a recipe the character knows is not touched")

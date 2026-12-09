@@ -91,6 +91,39 @@ test("a writ is a one-time quest: one copy, and none once it was handed in", fun
     eq(#plan.lines, 0, "a writ handed in is never planned again")
 end)
 
+test("Special Deliveries: 4000 reputation once 3 more writs are handed in", function()
+    Fake({})
+    local ns = Load()
+    local function input(need, n)
+        local ws = {}
+        for i = 1, n do ws[i] = writ(i, { item = 10 + i, rep = 175 }) end
+        return { need = need, days = 1, writs = ws, bonus = { rep = 4000, after = 3, quest = 100362 },
+                 price = prices({ [1] = 100, [2] = 100, [3] = 100, [4] = 100, [11] = 100, [12] = 200, [13] = 300, [14] = 400 }),
+                 stock = stock() }
+    end
+    local plan = ns.Plan(input(4300, 4))
+    eq(#plan.lines, 3, "three writs and the quest reach 4300")
+    eq(plan.short, 0); eq(plan.rep, 3 * 175 + 4000); eq(plan.bonus.rep, 4000)
+    -- a goal the writs alone reach cheaper: no third writ for the quest
+    plan = ns.Plan(input(175, 4))
+    eq(#plan.lines, 1); eq(plan.bonus, nil)
+    -- fewer than three writs to hand in: no quest
+    plan = ns.Plan(input(4300, 2))
+    eq(#plan.lines, 2); eq(plan.bonus, nil); eq(plan.short, 4300 - 350)
+    -- the game: after You're Hired!, the count from the quest log; nothing before it or once done
+    Fake({})
+    ns = Load()
+    eq(ns.Bonus(), nil, "You're Hired! not done")
+    W.done[100360] = true
+    eq(ns.Bonus().after, 3, "not taken yet: three writs")
+    W.log[100362] = true
+    C_QuestLog.GetQuestObjectives = function() return { { numFulfilled = 2, numRequired = 3 } } end
+    eq(ns.Bonus().after, 1)
+    eq(ns.PlanInput().bonus.after, 1)
+    W.done[100362] = true
+    eq(ns.Bonus(), nil, "done")
+end)
+
 test("the bags come first, then the cheapest lot", function()
     Fake({})
     local ns = Load()

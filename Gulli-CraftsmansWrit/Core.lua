@@ -673,11 +673,12 @@ end
 --   byDay = { [d] = { n, rep, cost } }, profit = n,
 --   route = { cont, customers, near } when a route rule shaped the plan, { miss = true } when it could not }
 
-function ns.Plan(input)
+local function plainPlan(input)
     local days = math.max(1, math.min(ns.DAYS_MAX, input.days or 1))
     local mult = input.mult or 1
     local U = math.max(0, math.ceil((input.need or 0) / mult / UNIT))
-    if U == 0 then
+    local min = input.min or 0
+    if U == 0 and min == 0 then
         return { lines = {}, total = 0, buy = 0, pouch = 0, rep = 0, short = 0, byDay = {}, profit = 0 }
     end
     local price, stock, pouch = input.price, input.stock, input.pouch or function() return 0 end
@@ -799,6 +800,21 @@ function ns.Plan(input)
             local v = picks[t][x] or 0
             local k = math.floor(v / 1000000)
             if k > 0 then count[t] = k; x = v % 1000000 end
+        end
+        -- at least `min` writs handed in (a quest that rewards so many writs): the cheapest more
+        if min > 0 then
+            local have = 0
+            for t in pairs(count) do have = have + count[t] end
+            while have < min do
+                local bt, bc
+                for t, ty in ipairs(types) do
+                    local st = ty.steps[(count[t] or 0) + 1]
+                    if st and (not bc or st.cost < bc) then bt, bc = t, st.cost end
+                end
+                if not bt then break end
+                count[bt], have = (count[bt] or 0) + 1, have + 1
+            end
+            result.copies = have
         end
         for t, ty in ipairs(types) do
             for k = 1, count[t] or 0 do
@@ -926,6 +942,28 @@ function ns.Plan(input)
     return r
 end
 
+-- input.bonus = { rep, after, quest }: a one-time quest that gives rep once `after` more writs are
+-- handed in (Special Deliveries, hotfix of 2026-12-08: 4000 reputation for 3 writs). The plan takes
+-- it when it hands in that many writs: the goal is then rep less, with at least `after` writs.
+function ns.Plan(input)
+    local b = input.bonus
+    if not (b and (b.rep or 0) > 0 and (input.need or 0) > 0) then return plainPlan(input) end
+    local after = math.max(1, b.after or 3)
+    local got = math.floor(b.rep * (input.mult or 1) + 0.5)
+    local alt = {}
+    for k, v in pairs(input) do alt[k] = v end
+    alt.need, alt.min, alt.bonus = math.max(0, input.need - got), after, nil
+    local r, plain = plainPlan(alt), plainPlan(input)
+    -- the plain plan when it reaches the goal for less gold without the quest's writs
+    if plain.short == 0 and plain.total <= r.total then return plain end
+    if (r.copies or 0) >= after then
+        r.rep = r.rep + got
+        r.bonus = { rep = got, after = after, quest = b.quest }
+        return r
+    end
+    return plain
+end
+
 -- What a plan buys at the auction house, one line per item: { { id, n, unit, cost } }.
 function ns.ShoppingList(plan)
     local out, at = {}, {}
@@ -964,6 +1002,25 @@ function ns.Ways(plan)
     return out
 end
 
+-- Special Deliveries (hotfix of 2026-12-08): after You're Hired!, one-time, 4000 reputation for
+-- 3 writs, counted from writs handed in after the hotfix. Its count comes from the quest log while
+-- it is there; before it is taken no writ counts yet. nil once done or before You're Hired!.
+ns.BONUS = { rep = 4000, writs = 3, A = { hired = 100360, quest = 100362 }, H = { hired = 100361, quest = 100363 } }
+function ns.Bonus()
+    local q = ns.BONUS[UnitFactionGroup and UnitFactionGroup("player") == "Horde" and "H" or "A"]
+    if not doneToday(q.hired) or doneToday(q.quest) then return nil end
+    local after = ns.BONUS.writs
+    if inLog(q.quest) and Q.GetQuestObjectives then
+        local ok, objs = pcall(Q.GetQuestObjectives, q.quest)
+        local o = ok and type(objs) == "table" and objs[1]
+        if type(o) == "table" and type(o.numFulfilled) == "number" then
+            after = math.max(0, (o.numRequired or after) - o.numFulfilled)
+        end
+    end
+    if after <= 0 then return nil end
+    return { rep = ns.BONUS.rep, after = after, quest = q.quest }
+end
+
 -- The planner's input from the game now. over = { goal, days } plans to another goal and days
 -- than the settings (the comparison beside a pinned plan).
 function ns.PlanInput(over)
@@ -996,7 +1053,7 @@ function ns.PlanInput(over)
         end
     end
     local need, goal = ns.Need(ns.Rep(), over and over.goal or ns.db.goal)
-    return { need = need, goal = goal, days = over and over.days or ns.db.days, mult = ns.Mult(), writs = writs, sealed = sealed,
+    return { need = need, goal = goal, bonus = ns.Bonus(), days = over and over.days or ns.db.days, mult = ns.Mult(), writs = writs, sealed = sealed,
              price = ns.Price, pouch = ns.PouchOf,
              near = ns.db.near and true or false, oneCont = ns.db.oneCont and true or false,
              dist = function(a, b) return ns.SpotDist(a.spot, b.spot) end,

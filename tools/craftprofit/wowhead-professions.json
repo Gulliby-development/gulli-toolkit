@@ -107,7 +107,7 @@
       185
      ],
      "learnedat": 115,
-     "trainingcost": 1000,
+     "trainingcost": 1052,
      "source": [
       6
      ],
@@ -130,7 +130,7 @@
       210
      ],
      "learnedat": 150,
-     "trainingcost": 5000,
+     "trainingcost": 5263,
      "source": [
       6
      ],
@@ -183,7 +183,7 @@
       150
      ],
      "learnedat": 80,
-     "trainingcost": 250,
+     "trainingcost": 263,
      "source": [
       6
      ],
@@ -472,12 +472,12 @@
       "3357": 1
      },
      "colors": [
-      0,
+      155,
       175,
       195,
       215
      ],
-     "learnedat": 175,
+     "learnedat": 155,
      "trainingcost": null,
      "source": [
       2
@@ -512,12 +512,12 @@
       "8838": 1
      },
      "colors": [
-      0,
+      215,
       230,
       250,
       270
      ],
-     "learnedat": 230,
+     "learnedat": 215,
      "trainingcost": null,
      "source": [
       2
@@ -552,12 +552,12 @@
       "13464": 1
      },
      "colors": [
-      0,
+      275,
       290,
       310,
       330
      ],
-     "learnedat": 290,
+     "learnedat": 275,
      "trainingcost": null,
      "source": [
       4,
@@ -599,12 +599,12 @@
       "8343": 2
      },
      "colors": [
-      0,
+      265,
       280,
       310,
       340
      ],
-     "learnedat": 280,
+     "learnedat": 265,
      "trainingcost": null,
      "source": [
       2
@@ -638,12 +638,12 @@
       "4291": 2
      },
      "colors": [
-      0,
+      200,
       220,
       250,
       280
      ],
-     "learnedat": 220,
+     "learnedat": 200,
      "trainingcost": null,
      "source": [
       2
@@ -702,12 +702,12 @@
       "2594": 1
      },
      "colors": [
-      0,
+      280,
       295,
       325,
       355
      ],
-     "learnedat": 295,
+     "learnedat": 280,
      "trainingcost": null,
      "source": [
       4
@@ -741,12 +741,12 @@
       "2596": 1
      },
      "colors": [
-      0,
+      210,
       225,
       255,
       285
      ],
-     "learnedat": 225,
+     "learnedat": 210,
      "trainingcost": null,
      "source": [
       2
@@ -781,12 +781,12 @@
       "2686": 1
      },
      "colors": [
-      0,
+      140,
       160,
       190,
       220
      ],
-     "learnedat": 160,
+     "learnedat": 140,
      "trainingcost": null,
      "source": [
       2
@@ -844,12 +844,12 @@
       "255645": 1
      },
      "colors": [
-      0,
+      215,
       230,
       260,
       290
      ],
-     "learnedat": 230,
+     "learnedat": 215,
      "trainingcost": null,
      "source": [
       2
@@ -1131,12 +1131,12 @@
       "3470": 2
      },
      "colors": [
-      80,
+      55,
       95,
       115,
       135
      ],
-     "learnedat": 80,
+     "learnedat": 55,
      "trainingcost": null,
      "source": [
       2,
@@ -1585,12 +1585,12 @@
       "2319": 2
      },
      "colors": [
-      125,
+      100,
       130,
       145,
       160
      ],
-     "learnedat": 125,
+     "learnedat": 100,
      "trainingcost": null,
      "source": [
       2
@@ -1648,12 +1648,12 @@
       "2319": 2
      },
      "colors": [
-      145,
+      120,
       150,
       165,
       180
      ],
-     "learnedat": 145,
+     "learnedat": 120,
      "trainingcost": null,
      "source": [
       2
@@ -1904,12 +1904,12 @@
       "3478": 2
      },
      "colors": [
-      125,
+      100,
       130,
       145,
       160
      ],
-     "learnedat": 125,
+     "learnedat": 100,
      "trainingcost": null,
      "source": [
       2
@@ -1987,12 +1987,12 @@
       "2605": 1
      },
      "colors": [
-      145,
+      120,
       150,
       165,
       180
      ],
-     "learnedat": 145,
+     "learnedat": 120,
      "trainingcost": null,
      "source": [
       2
@@ -2020,12 +2020,12 @@
       "2605": 1
      },
      "colors": [
-      150,
+      125,
       155,
       170,
       185
      ],
-     "learnedat": 150,
+     "learnedat": 125,
      "trainingcost": null,
      "source": [
       2
@@ -2104,12 +2104,12 @@
       "4234": 3
      },
      "colors": [
-      160,
+      135,
       160,
       172,
       185
      ],
-     "learnedat": 160,
+     "learnedat": 135,
      "trainingcost": null,
      "source": [
       5
@@ -2138,12 +2138,12 @@
       "4234": 3
      },
      "colors": [
-      175,
+      150,
       175,
       187,
       200
      ],
-     "learnedat": 175,
+     "learnedat": 150,
      "trainingcost": null,
      "source": [
       2
@@ -2172,12 +2172,12 @@
       "4234": 2
      },
      "colors": [
-      155,
+      130,
       155,
       167,
       180
      ],
-     "learnedat": 155,
+     "learnedat": 130,
      "trainingcost": null,
      "source": [
       5
@@ -2207,12 +2207,12 @@
       "3486": 2
      },
      "colors": [
-      170,
+      145,
       170,
       182,
       195
      ],
-     "learnedat": 170,
+     "learnedat": 145,
      "trainingcost": null,
      "source": [
       2
@@ -2241,12 +2241,12 @@
       "4234": 3
      },
      "colors": [
-      180,
+      155,
       180,
       192,
       205
      ],
-     "learnedat": 180,
+     "learnedat": 155,
      "trainingcost": null,
      "source": [
       5
@@ -2284,12 +2284,12 @@
       "4234": 4
      },
      "colors": [
-      200,
+      175,
       200,
       212,
       225
      ],
-     "learnedat": 200,
+     "learnedat": 175,
      "trainingcost": null,
      "source": [
       2
@@ -2319,12 +2319,12 @@
       "4234": 2
      },
      "colors": [
-      185,
+      160,
       185,
       197,
       210
      ],
-     "learnedat": 185,
+     "learnedat": 160,
      "trainingcost": null,
      "source": [
       5
@@ -2360,12 +2360,12 @@
       "4234": 3
      },
      "colors": [
-      200,
+      175,
       200,
       212,
       225
      ],
-     "learnedat": 200,
+     "learnedat": 175,
      "trainingcost": null,
      "source": [
       2
@@ -2441,12 +2441,12 @@
       "3486": 2
      },
      "colors": [
-      190,
+      165,
       190,
       202,
       215
      ],
-     "learnedat": 190,
+     "learnedat": 165,
      "trainingcost": null,
      "source": [
       5
@@ -2481,12 +2481,12 @@
       "2605": 1
      },
      "colors": [
-      160,
+      135,
       160,
       172,
       185
      ],
-     "learnedat": 160,
+     "learnedat": 135,
      "trainingcost": null,
      "source": [
       2
@@ -2513,12 +2513,12 @@
       "3486": 1
      },
      "colors": [
-      175,
+      150,
       175,
       187,
       200
      ],
-     "learnedat": 175,
+     "learnedat": 150,
      "trainingcost": null,
      "source": [
       2
@@ -2570,12 +2570,12 @@
       "3486": 1
      },
      "colors": [
-      170,
+      145,
       170,
       182,
       195
      ],
-     "learnedat": 170,
+     "learnedat": 145,
      "trainingcost": null,
      "source": [
       2
@@ -2630,12 +2630,12 @@
       "1529": 2
      },
      "colors": [
-      195,
+      170,
       195,
       207,
       220
      ],
-     "learnedat": 195,
+     "learnedat": 170,
      "trainingcost": null,
      "source": [
       2
@@ -2663,12 +2663,12 @@
       "3486": 2
      },
      "colors": [
-      185,
+      160,
       185,
       197,
       210
      ],
-     "learnedat": 185,
+     "learnedat": 160,
      "trainingcost": null,
      "source": [
       2
@@ -2696,12 +2696,12 @@
       "3864": 1
      },
      "colors": [
-      200,
+      175,
       200,
       212,
       225
      ],
-     "learnedat": 200,
+     "learnedat": 175,
      "trainingcost": null,
      "source": [
       2
@@ -2730,12 +2730,12 @@
       "2319": 2
      },
      "colors": [
-      140,
+      115,
       145,
       160,
       175
      ],
-     "learnedat": 140,
+     "learnedat": 115,
      "trainingcost": null,
      "source": [
       2
@@ -2805,12 +2805,12 @@
       "1705": 1
      },
      "colors": [
-      130,
+      105,
       135,
       150,
       165
      ],
-     "learnedat": 130,
+     "learnedat": 105,
      "trainingcost": null,
      "source": [
       2
@@ -2837,12 +2837,12 @@
       "4234": 4
      },
      "colors": [
-      190,
+      165,
       190,
       202,
       215
      ],
-     "learnedat": 190,
+     "learnedat": 165,
      "trainingcost": null,
      "source": [
       2
@@ -2892,12 +2892,12 @@
       "3478": 4
      },
      "colors": [
-      150,
+      125,
       155,
       170,
       185
      ],
-     "learnedat": 150,
+     "learnedat": 125,
      "trainingcost": null,
      "source": [
       2,
@@ -2926,12 +2926,12 @@
       "1705": 1
      },
      "colors": [
-      165,
+      140,
       165,
       177,
       190
      ],
-     "learnedat": 165,
+     "learnedat": 140,
      "trainingcost": null,
      "source": [
       2
@@ -3156,12 +3156,12 @@
       "3486": 2
      },
      "colors": [
-      160,
+      135,
       160,
       172,
       185
      ],
-     "learnedat": 160,
+     "learnedat": 135,
      "trainingcost": null,
      "source": [
       4
@@ -3194,12 +3194,12 @@
       "3486": 4
      },
      "colors": [
-      160,
+      135,
       160,
       172,
       185
      ],
-     "learnedat": 160,
+     "learnedat": 135,
      "trainingcost": null,
      "source": [
       4
@@ -3233,12 +3233,12 @@
       "5635": 2
      },
      "colors": [
-      175,
+      150,
       175,
       187,
       200
      ],
-     "learnedat": 175,
+     "learnedat": 150,
      "trainingcost": null,
      "source": [
       4
@@ -3273,12 +3273,12 @@
       "3486": 2
      },
      "colors": [
-      180,
+      155,
       180,
       192,
       205
      ],
-     "learnedat": 180,
+     "learnedat": 155,
      "trainingcost": null,
      "source": [
       4
@@ -3312,12 +3312,12 @@
       "5637": 2
      },
      "colors": [
-      185,
+      160,
       185,
       197,
       210
      ],
-     "learnedat": 185,
+     "learnedat": 160,
      "trainingcost": null,
      "source": [
       4
@@ -3514,12 +3514,12 @@
       "1705": 2
      },
      "colors": [
-      0,
-      210,
+      185,
+      205,
       215,
       225
      ],
-     "learnedat": 210,
+     "learnedat": 185,
      "trainingcost": null,
      "source": [
       2
@@ -3569,12 +3569,12 @@
       "3864": 2
      },
      "colors": [
-      0,
-      215,
+      190,
+      210,
       220,
       230
      ],
-     "learnedat": 215,
+     "learnedat": 190,
      "trainingcost": null,
      "source": [
       5
@@ -3692,12 +3692,12 @@
       "7966": 1
      },
      "colors": [
-      0,
-      220,
+      195,
+      215,
       225,
       235
      ],
-     "learnedat": 220,
+     "learnedat": 195,
      "trainingcost": null,
      "source": [
       4
@@ -3731,12 +3731,12 @@
       "4304": 6
      },
      "colors": [
-      0,
-      225,
+      200,
+      220,
       230,
       240
      ],
-     "learnedat": 225,
+     "learnedat": 200,
      "trainingcost": null,
      "source": [
       4
@@ -3797,12 +3797,12 @@
       "7067": 1
      },
      "colors": [
-      0,
-      230,
+      205,
+      225,
       235,
       245
      ],
-     "learnedat": 230,
+     "learnedat": 205,
      "trainingcost": null,
      "source": [
       4
@@ -3900,12 +3900,12 @@
       "3864": 4
      },
      "colors": [
-      0,
-      235,
+      210,
+      230,
       240,
       250
      ],
-     "learnedat": 235,
+     "learnedat": 210,
      "trainingcost": null,
      "source": [
       2
@@ -3955,12 +3955,12 @@
       "7909": 1
      },
      "colors": [
-      0,
-      0,
-      245,
+      220,
+      230,
+      240,
       250
      ],
-     "learnedat": 245,
+     "learnedat": 220,
      "trainingcost": null,
      "source": [
       2
@@ -4221,12 +4221,12 @@
       "4304": 4
      },
      "colors": [
-      220,
+      195,
       220,
       232,
       245
      ],
-     "learnedat": 220,
+     "learnedat": 195,
      "trainingcost": null,
      "source": [
       2
@@ -4254,12 +4254,12 @@
       "4304": 2
      },
      "colors": [
-      225,
+      200,
       225,
       237,
       250
      ],
-     "learnedat": 225,
+     "learnedat": 200,
      "trainingcost": null,
      "source": [
       2
@@ -4345,12 +4345,12 @@
       "4338": 2
      },
      "colors": [
-      240,
+      215,
       240,
       252,
       265
      ],
-     "learnedat": 240,
+     "learnedat": 215,
      "trainingcost": null,
      "source": [
       2
@@ -4407,12 +4407,12 @@
       "4304": 4
      },
      "colors": [
-      245,
+      220,
       245,
       257,
       270
      ],
-     "learnedat": 245,
+     "learnedat": 220,
      "trainingcost": null,
      "source": [
       2
@@ -4468,12 +4468,12 @@
       "4304": 2
      },
      "colors": [
-      255,
+      230,
       255,
       267,
       280
      ],
-     "learnedat": 255,
+     "learnedat": 230,
      "trainingcost": null,
      "source": [
       5
@@ -4537,12 +4537,12 @@
       "3864": 1
      },
      "colors": [
-      0,
-      205,
+      180,
+      200,
       210,
       220
      ],
-     "learnedat": 205,
+     "learnedat": 180,
      "trainingcost": null,
      "source": [
       4
@@ -4597,12 +4597,12 @@
       "3478": 2
      },
      "colors": [
-      155,
+      130,
       155,
       167,
       180
      ],
-     "learnedat": 155,
+     "learnedat": 130,
      "trainingcost": null,
      "source": [
       2
@@ -4715,12 +4715,12 @@
       "7077": 8
      },
      "colors": [
-      0,
-      285,
+      260,
+      280,
       290,
       300
      ],
-     "learnedat": 285,
+     "learnedat": 260,
      "trainingcost": null,
      "source": [
       2
@@ -4781,12 +4781,12 @@
       "7077": 4
      },
      "colors": [
-      0,
-      265,
+      240,
+      260,
       270,
       280
      ],
-     "learnedat": 265,
+     "learnedat": 240,
      "trainingcost": null,
      "source": [
       2
@@ -4820,12 +4820,12 @@
       "7077": 4
      },
      "colors": [
-      0,
-      275,
+      250,
+      270,
       280,
       290
      ],
-     "learnedat": 275,
+     "learnedat": 250,
      "trainingcost": null,
      "source": [
       2
@@ -4913,12 +4913,12 @@
       "4234": 2
      },
      "colors": [
-      190,
+      165,
       190,
       202,
       215
      ],
-     "learnedat": 190,
+     "learnedat": 165,
      "trainingcost": null,
      "source": [
       2
@@ -5014,12 +5014,12 @@
       "11188": 4
      },
      "colors": [
-      0,
-      250,
+      225,
+      245,
       255,
       265
      ],
-     "learnedat": 250,
+     "learnedat": 225,
      "trainingcost": null,
      "source": [
       2
@@ -5045,12 +5045,12 @@
       "11186": 4
      },
      "colors": [
-      0,
-      250,
+      225,
+      245,
       255,
       265
      ],
-     "learnedat": 250,
+     "learnedat": 225,
      "trainingcost": null,
      "source": [
       2
@@ -5076,12 +5076,12 @@
       "11184": 4
      },
      "colors": [
-      0,
-      255,
+      230,
+      250,
       260,
       270
      ],
-     "learnedat": 255,
+     "learnedat": 230,
      "trainingcost": null,
      "source": [
       2
@@ -5107,12 +5107,12 @@
       "7077": 2
      },
      "colors": [
-      0,
-      260,
+      235,
+      255,
       265,
       275
      ],
-     "learnedat": 260,
+     "learnedat": 235,
      "trainingcost": null,
      "source": [
       2
@@ -5139,12 +5139,12 @@
       "3864": 2
      },
      "colors": [
-      0,
-      265,
+      240,
+      260,
       270,
       280
      ],
-     "learnedat": 265,
+     "learnedat": 240,
      "trainingcost": null,
      "source": [
       4
@@ -5178,12 +5178,12 @@
       "7909": 1
      },
      "colors": [
-      0,
-      265,
+      240,
+      260,
       270,
       280
      ],
-     "learnedat": 265,
+     "learnedat": 240,
      "trainingcost": null,
      "source": [
       4
@@ -5217,12 +5217,12 @@
       "7910": 1
      },
      "colors": [
-      0,
-      270,
+      245,
+      265,
       275,
       285
      ],
-     "learnedat": 270,
+     "learnedat": 245,
      "trainingcost": null,
      "source": [
       2
@@ -5248,12 +5248,12 @@
       "7910": 1
      },
      "colors": [
-      0,
-      270,
+      245,
+      265,
       275,
       285
      ],
-     "learnedat": 270,
+     "learnedat": 245,
      "trainingcost": null,
      "source": [
       4
@@ -5319,12 +5319,12 @@
       "11185": 4
      },
      "colors": [
-      0,
-      280,
+      255,
+      275,
       285,
       295
      ],
-     "learnedat": 280,
+     "learnedat": 255,
      "trainingcost": null,
      "source": [
       2
@@ -5351,12 +5351,12 @@
       "11188": 4
      },
      "colors": [
-      0,
-      280,
+      255,
+      275,
       285,
       295
      ],
-     "learnedat": 280,
+     "learnedat": 255,
      "trainingcost": null,
      "source": [
       2
@@ -5382,12 +5382,12 @@
       "7077": 4
      },
      "colors": [
-      0,
-      285,
+      260,
+      280,
       290,
       300
      ],
-     "learnedat": 285,
+     "learnedat": 260,
      "trainingcost": null,
      "source": [
       2
@@ -5415,12 +5415,12 @@
       "7910": 4
      },
      "colors": [
-      0,
-      285,
+      270,
+      280,
       290,
       300
      ],
-     "learnedat": 285,
+     "learnedat": 270,
      "trainingcost": null,
      "source": [
       4
@@ -5453,12 +5453,12 @@
       "7077": 4
      },
      "colors": [
-      0,
-      290,
+      265,
+      285,
       295,
       305
      ],
-     "learnedat": 290,
+     "learnedat": 265,
      "trainingcost": null,
      "source": [
       2
@@ -5486,12 +5486,12 @@
       "7080": 2
      },
      "colors": [
-      0,
-      290,
+      265,
+      285,
       295,
       305
      ],
-     "learnedat": 290,
+     "learnedat": 265,
      "trainingcost": null,
      "source": [
       5
@@ -5519,12 +5519,12 @@
       "7910": 4
      },
      "colors": [
-      0,
-      290,
+      265,
+      285,
       295,
       305
      ],
-     "learnedat": 290,
+     "learnedat": 265,
      "trainingcost": null,
      "source": [
       4
@@ -5558,12 +5558,12 @@
       "7909": 1
      },
      "colors": [
-      0,
-      295,
+      270,
+      290,
       300,
       310
      ],
-     "learnedat": 295,
+     "learnedat": 270,
      "trainingcost": null,
      "source": [
       4
@@ -5596,12 +5596,12 @@
       "7910": 2
      },
      "colors": [
-      0,
-      295,
+      270,
+      290,
       300,
       310
      ],
-     "learnedat": 295,
+     "learnedat": 270,
      "trainingcost": null,
      "source": [
       4
@@ -5634,12 +5634,12 @@
       "7077": 4
      },
      "colors": [
-      0,
-      295,
+      270,
+      290,
       300,
       310
      ],
-     "learnedat": 295,
+     "learnedat": 270,
      "trainingcost": null,
      "source": [],
      "pattern": 12702,
@@ -5661,12 +5661,12 @@
       "11186": 4
      },
      "colors": [
-      0,
-      300,
+      275,
+      295,
       305,
       315
      ],
-     "learnedat": 300,
+     "learnedat": 275,
      "trainingcost": null,
      "source": [
       2
@@ -5692,12 +5692,12 @@
       "7910": 2
      },
      "colors": [
-      0,
-      300,
+      275,
+      295,
       305,
       315
      ],
-     "learnedat": 300,
+     "learnedat": 275,
      "trainingcost": null,
      "source": [
       4
@@ -5731,12 +5731,12 @@
       "3577": 6
      },
      "colors": [
-      0,
-      300,
+      275,
+      295,
       305,
       315
      ],
-     "learnedat": 300,
+     "learnedat": 275,
      "trainingcost": null,
      "source": [],
      "pattern": 12706,
@@ -5759,12 +5759,12 @@
       "2842": 10
      },
      "colors": [
-      0,
-      300,
+      275,
+      295,
       305,
       315
      ],
-     "learnedat": 300,
+     "learnedat": 275,
      "trainingcost": null,
      "source": [],
      "pattern": 12707,
@@ -5789,12 +5789,12 @@
       "12800": 2
      },
      "colors": [
-      300,
+      290,
       310,
       320,
       330
      ],
-     "learnedat": 300,
+     "learnedat": 290,
      "trainingcost": null,
      "source": [
       2
@@ -5820,12 +5820,12 @@
       "7077": 4
      },
      "colors": [
-      300,
+      280,
       300,
       310,
       320
      ],
-     "learnedat": 300,
+     "learnedat": 280,
      "trainingcost": null,
      "source": [
       2
@@ -5853,12 +5853,12 @@
       "12364": 1
      },
      "colors": [
-      300,
+      280,
       300,
       310,
       320
      ],
-     "learnedat": 300,
+     "learnedat": 280,
      "trainingcost": null,
      "source": [],
      "pattern": 12714,
@@ -5880,12 +5880,12 @@
       "7910": 2
      },
      "colors": [
-      300,
+      280,
       300,
       310,
       320
      ],
-     "learnedat": 300,
+     "learnedat": 280,
      "trainingcost": null,
      "source": [
       4
@@ -5953,12 +5953,12 @@
       "7910": 1
      },
      "colors": [
-      300,
+      285,
       305,
       315,
       325
      ],
-     "learnedat": 300,
+     "learnedat": 285,
      "trainingcost": null,
      "source": [],
      "pattern": 12718,
@@ -5981,12 +5981,12 @@
       "7910": 1
      },
      "colors": [
-      300,
+      285,
       305,
       315,
       325
      ],
-     "learnedat": 300,
+     "learnedat": 285,
      "trainingcost": null,
      "source": [
       2
@@ -6246,12 +6246,12 @@
       "8170": 4
      },
      "colors": [
-      275,
+      250,
       275,
       287,
       300
      ],
-     "learnedat": 275,
+     "learnedat": 250,
      "trainingcost": null,
      "source": [
       5
@@ -6289,12 +6289,12 @@
       "8170": 4
      },
      "colors": [
-      275,
+      250,
       275,
       287,
       300
      ],
-     "learnedat": 275,
+     "learnedat": 250,
      "trainingcost": null,
      "source": [
       4
@@ -6328,12 +6328,12 @@
       "8170": 6
      },
      "colors": [
-      280,
+      255,
       280,
       292,
       305
      ],
-     "learnedat": 280,
+     "learnedat": 255,
      "trainingcost": null,
      "source": [
       5
@@ -6370,12 +6370,12 @@
       "8170": 4
      },
      "colors": [
-      280,
+      255,
       280,
       292,
       305
      ],
-     "learnedat": 280,
+     "learnedat": 255,
      "trainingcost": null,
      "source": [
       4
@@ -6404,12 +6404,12 @@
       "12644": 2
      },
      "colors": [
-      280,
+      255,
       280,
       292,
       305
      ],
-     "learnedat": 280,
+     "learnedat": 255,
      "trainingcost": null,
      "source": [
       4
@@ -6465,12 +6465,12 @@
       "12364": 1
      },
      "colors": [
-      285,
+      260,
       285,
       297,
       310
      ],
-     "learnedat": 285,
+     "learnedat": 260,
      "trainingcost": null,
      "source": [],
      "pattern": 12827,
@@ -6494,12 +6494,12 @@
       "8170": 4
      },
      "colors": [
-      290,
+      265,
       290,
       302,
       315
      ],
-     "learnedat": 290,
+     "learnedat": 265,
      "trainingcost": null,
      "source": [
       2
@@ -6537,12 +6537,12 @@
       "8170": 4
      },
      "colors": [
-      290,
+      265,
       290,
       302,
       315
      ],
-     "learnedat": 290,
+     "learnedat": 265,
      "trainingcost": null,
      "source": [],
      "pattern": 12830,
@@ -6967,7 +6967,7 @@
       260
      ],
      "learnedat": 250,
-     "trainingcost": 10000,
+     "trainingcost": 10526,
      "source": [
       6
      ],
@@ -6991,7 +6991,7 @@
       260
      ],
      "learnedat": 250,
-     "trainingcost": 10000,
+     "trainingcost": 10526,
      "source": [
       6
      ],
@@ -7010,12 +7010,12 @@
       "17011": 2
      },
      "colors": [
-      0,
-      295,
+      270,
+      290,
       300,
       310
      ],
-     "learnedat": 295,
+     "learnedat": 270,
      "trainingcost": null,
      "source": [
       5
@@ -7050,12 +7050,12 @@
       "17011": 3
      },
      "colors": [
-      0,
-      295,
+      270,
+      290,
       300,
       310
      ],
-     "learnedat": 295,
+     "learnedat": 270,
      "trainingcost": null,
      "source": [
       5
@@ -7297,12 +7297,12 @@
       "4234": 2
      },
      "colors": [
-      190,
+      165,
       190,
       202,
       215
      ],
-     "learnedat": 190,
+     "learnedat": 165,
      "trainingcost": null,
      "source": [],
      "pattern": 17706,
@@ -7364,12 +7364,12 @@
       "12811": 1
      },
      "colors": [
-      0,
-      290,
+      265,
+      285,
       295,
       305
      ],
-     "learnedat": 290,
+     "learnedat": 265,
      "trainingcost": null,
      "source": [
       5
@@ -19160,13 +19160,13 @@
       "8172": 2
      },
      "colors": [
-      0,
-      225,
+      200,
+      220,
       230,
       240
      ],
-     "learnedat": 225,
-     "trainingcost": 9000,
+     "learnedat": 200,
+     "trainingcost": 10000,
      "source": [
       6
      ],
@@ -19738,13 +19738,13 @@
       "8172": 4
      },
      "colors": [
-      0,
-      255,
+      230,
+      250,
       260,
       270
      ],
-     "learnedat": 255,
-     "trainingcost": 9000,
+     "learnedat": 230,
+     "trainingcost": 10000,
      "source": [
       6
      ],
@@ -22441,12 +22441,12 @@
       "2321": 1
      },
      "colors": [
-      0,
-      0,
-      0,
-      150
+      125,
+      125,
+      130,
+      135
      ],
-     "learnedat": 150,
+     "learnedat": 125,
      "trainingcost": null,
      "source": [
       5
@@ -22637,12 +22637,12 @@
       "14341": 2
      },
      "colors": [
-      300,
+      295,
       315,
       325,
       335
      ],
-     "learnedat": 300,
+     "learnedat": 295,
      "trainingcost": null,
      "source": [
       5
@@ -23042,13 +23042,13 @@
       "14341": 2
      },
      "colors": [
-      0,
-      280,
+      255,
+      275,
       285,
       295
      ],
-     "learnedat": 280,
-     "trainingcost": 27000,
+     "learnedat": 255,
+     "trainingcost": 30000,
      "source": [
       6
      ],
@@ -23068,13 +23068,13 @@
       "14341": 2
      },
      "colors": [
-      300,
+      290,
       310,
       320,
       330
      ],
-     "learnedat": 300,
-     "trainingcost": 45000,
+     "learnedat": 290,
+     "trainingcost": 50000,
      "source": [
       6
      ],
@@ -29833,7 +29833,7 @@
       40
      ],
      "learnedat": 35,
-     "trainingcost": 526,
+     "trainingcost": 500,
      "source": [
       5,
       6
@@ -29874,7 +29874,7 @@
       40
      ],
      "learnedat": 35,
-     "trainingcost": 526,
+     "trainingcost": 500,
      "source": [
       5,
       6
@@ -29956,7 +29956,7 @@
       40
      ],
      "learnedat": 35,
-     "trainingcost": 526,
+     "trainingcost": 500,
      "source": [
       5,
       6
@@ -29994,12 +29994,12 @@
       "14341": 1
      },
      "colors": [
-      0,
-      270,
+      245,
+      265,
       275,
       285
      ],
-     "learnedat": 270,
+     "learnedat": 245,
      "trainingcost": null,
      "source": [
       2
@@ -30027,12 +30027,12 @@
       "14341": 1
      },
      "colors": [
-      0,
-      290,
+      265,
+      285,
       295,
       305
      ],
-     "learnedat": 290,
+     "learnedat": 265,
      "trainingcost": null,
      "source": [
       5
@@ -30069,12 +30069,12 @@
       "14341": 1
      },
      "colors": [
-      0,
-      295,
+      270,
+      290,
       300,
       310
      ],
-     "learnedat": 295,
+     "learnedat": 270,
      "trainingcost": null,
      "source": [
       2,
@@ -30114,12 +30114,12 @@
       "14341": 1
      },
      "colors": [
-      0,
-      300,
+      290,
+      290,
       300,
       310
      ],
-     "learnedat": 300,
+     "learnedat": 290,
      "trainingcost": null,
      "source": [
       2
@@ -30155,12 +30155,12 @@
       "14341": 1
      },
      "colors": [
-      300,
+      295,
       300,
       310,
       320
      ],
-     "learnedat": 300,
+     "learnedat": 295,
      "trainingcost": null,
      "source": [
       5
@@ -30198,12 +30198,12 @@
       "14341": 2
      },
      "colors": [
-      0,
-      300,
+      295,
+      295,
       302,
       310
      ],
-     "learnedat": 300,
+     "learnedat": 295,
      "trainingcost": null,
      "source": [
       2
@@ -35296,7 +35296,7 @@
       285
      ],
      "learnedat": 230,
-     "trainingcost": 4500,
+     "trainingcost": 5000,
      "source": [
       6
      ],
@@ -35321,7 +35321,7 @@
       290
      ],
      "learnedat": 235,
-     "trainingcost": 9000,
+     "trainingcost": 10000,
      "source": [
       6
      ],
@@ -35378,7 +35378,7 @@
       290
      ],
      "learnedat": 235,
-     "trainingcost": 10800,
+     "trainingcost": 12000,
      "source": [
       6
      ],
@@ -35441,7 +35441,7 @@
       295
      ],
      "learnedat": 240,
-     "trainingcost": 10800,
+     "trainingcost": 12000,
      "source": [
       6
      ],
@@ -35622,7 +35622,7 @@
       305
      ],
      "learnedat": 250,
-     "trainingcost": 12600,
+     "trainingcost": 14000,
      "source": [
       6
      ],
@@ -35749,7 +35749,7 @@
       285
      ],
      "learnedat": 230,
-     "trainingcost": 9000,
+     "trainingcost": 10000,
      "source": [
       6
      ],
@@ -35812,7 +35812,7 @@
       260
      ],
      "learnedat": 250,
-     "trainingcost": 13500,
+     "trainingcost": 15000,
      "source": [
       6
      ],
@@ -36635,12 +36635,12 @@
       "13468": 4
      },
      "colors": [
-      300,
+      275,
       315,
       322,
       330
      ],
-     "learnedat": 300,
+     "learnedat": 275,
      "trainingcost": null,
      "source": [
       5
@@ -37472,12 +37472,12 @@
       "730": 1
      },
      "colors": [
-      250,
+      270,
       290,
       310,
       330
      ],
-     "learnedat": 250,
+     "learnedat": 270,
      "trainingcost": 10000,
      "source": [
       6
@@ -37541,12 +37541,12 @@
       "730": 1
      },
      "colors": [
-      0,
+      55,
       85,
       105,
       125
      ],
-     "learnedat": 85,
+     "learnedat": 55,
      "trainingcost": 100,
      "source": [
       6
@@ -37566,12 +37566,12 @@
       "730": 1
      },
      "colors": [
-      0,
+      110,
       135,
       155,
       175
      ],
-     "learnedat": 135,
+     "learnedat": 110,
      "trainingcost": 500,
      "source": [
       6
@@ -37591,12 +37591,12 @@
       "730": 1
      },
      "colors": [
-      0,
+      155,
       175,
       195,
       215
      ],
-     "learnedat": 175,
+     "learnedat": 155,
      "trainingcost": 1500,
      "source": [
       6
@@ -37616,12 +37616,12 @@
       "730": 1
      },
      "colors": [
-      0,
+      215,
       230,
       250,
       270
      ],
-     "learnedat": 230,
+     "learnedat": 215,
      "trainingcost": 5000,
      "source": [
       6
@@ -37714,7 +37714,7 @@
       155
      ],
      "learnedat": 120,
-     "trainingcost": 1578,
+     "trainingcost": 1500,
      "source": [
       6
      ],
@@ -42817,12 +42817,12 @@
       "4470": 1
      },
      "colors": [
-      0,
-      0,
-      0,
-      20
+      1,
+      1,
+      3,
+      5
      ],
-     "learnedat": 20,
+     "learnedat": 1,
      "trainingcost": 105,
      "source": [
       6
@@ -44758,7 +44758,7 @@
       315
      ],
      "learnedat": 300,
-     "trainingcost": 52631,
+     "trainingcost": 50000,
      "source": [
       6
      ],
@@ -44782,7 +44782,7 @@
       275
      ],
      "learnedat": 275,
-     "trainingcost": 52631,
+     "trainingcost": 50000,
      "source": [
       6
      ],
@@ -46289,12 +46289,12 @@
       "2320": 3
      },
      "colors": [
-      5,
+      1,
       30,
       47,
       65
      ],
-     "learnedat": 5,
+     "learnedat": 1,
      "trainingcost": 100,
      "source": [
       6
@@ -47748,12 +47748,12 @@
       "8343": 1
      },
      "colors": [
-      175,
-      190,
+      0,
+      200,
       205,
       220
      ],
-     "learnedat": 175,
+     "learnedat": 200,
      "trainingcost": 5000,
      "source": [
       6
@@ -47797,12 +47797,12 @@
       "8343": 1
      },
      "colors": [
-      180,
-      195,
+      0,
+      200,
       210,
       225
      ],
-     "learnedat": 180,
+     "learnedat": 200,
      "trainingcost": 5500,
      "source": [
       6
@@ -48201,12 +48201,12 @@
       "8343": 2
      },
      "colors": [
-      190,
+      200,
       205,
       220,
       235
      ],
-     "learnedat": 190,
+     "learnedat": 200,
      "trainingcost": 6000,
      "source": [
       6
@@ -48225,12 +48225,12 @@
       "8343": 2
      },
      "colors": [
-      190,
+      200,
       205,
       220,
       235
      ],
-     "learnedat": 190,
+     "learnedat": 200,
      "trainingcost": 6000,
      "source": [
       6
@@ -48250,12 +48250,12 @@
       "4304": 2
      },
      "colors": [
-      190,
+      200,
       205,
       220,
       235
      ],
-     "learnedat": 190,
+     "learnedat": 200,
      "trainingcost": 6000,
      "source": [
       6
@@ -48274,12 +48274,12 @@
       "8343": 2
      },
      "colors": [
-      190,
+      200,
       205,
       220,
       235
      ],
-     "learnedat": 190,
+     "learnedat": 200,
      "trainingcost": 6000,
      "source": [
       6
@@ -48331,12 +48331,12 @@
       "8343": 2
      },
      "colors": [
-      195,
+      200,
       210,
       225,
       240
      ],
-     "learnedat": 195,
+     "learnedat": 200,
      "trainingcost": 6500,
      "source": [
       6
@@ -48357,12 +48357,12 @@
       "2324": 1
      },
      "colors": [
-      195,
+      200,
       200,
       205,
       210
      ],
-     "learnedat": 195,
+     "learnedat": 200,
      "trainingcost": 5000,
      "source": [
       6
@@ -48414,12 +48414,12 @@
       "8343": 2
      },
      "colors": [
-      195,
+      200,
       210,
       225,
       240
      ],
-     "learnedat": 195,
+     "learnedat": 200,
      "trainingcost": 6500,
      "source": [
       6
@@ -48471,12 +48471,12 @@
       "8343": 2
      },
      "colors": [
-      0,
-      0,
-      240,
+      200,
+      215,
+      230,
       245
      ],
-     "learnedat": 240,
+     "learnedat": 200,
      "trainingcost": null,
      "source": [
       2,
@@ -48641,12 +48641,12 @@
       "8343": 2
      },
      "colors": [
-      0,
-      0,
-      245,
+      200,
+      215,
+      230,
       245
      ],
-     "learnedat": 245,
+     "learnedat": 200,
      "trainingcost": null,
      "source": [
       4
@@ -51083,12 +51083,12 @@
       "14227": 2
      },
      "colors": [
-      0,
-      0,
-      290,
+      255,
+      270,
+      285,
       300
      ],
-     "learnedat": 290,
+     "learnedat": 255,
      "trainingcost": null,
      "source": [
       5
@@ -51156,12 +51156,12 @@
       "14227": 2
      },
      "colors": [
-      300,
+      290,
       305,
       320,
       335
      ],
-     "learnedat": 300,
+     "learnedat": 290,
      "trainingcost": null,
      "source": [
       5
@@ -51575,12 +51575,12 @@
       "14341": 1
      },
      "colors": [
-      0,
-      0,
-      250,
+      205,
+      220,
+      235,
       250
      ],
-     "learnedat": 250,
+     "learnedat": 205,
      "trainingcost": null,
      "source": [
       4
@@ -51615,12 +51615,12 @@
       "14341": 1
      },
      "colors": [
-      0,
-      0,
-      250,
+      205,
+      220,
+      235,
       250
      ],
-     "learnedat": 250,
+     "learnedat": 205,
      "trainingcost": null,
      "source": [
       4
@@ -58768,12 +58768,12 @@
       "2840": 1
      },
      "colors": [
-      0,
+      1,
       30,
       45,
       60
      ],
-     "learnedat": 30,
+     "learnedat": 1,
      "trainingcost": null,
      "source": [],
      "pattern": null,
@@ -63129,12 +63129,12 @@
       "9060": 1
      },
      "colors": [
-      0,
+      260,
       285,
       295,
       305
      ],
-     "learnedat": 285,
+     "learnedat": 260,
      "trainingcost": null,
      "source": [],
      "pattern": null,
@@ -63154,12 +63154,12 @@
       "10586": 1
      },
      "colors": [
-      0,
+      260,
       285,
       295,
       305
      ],
-     "learnedat": 285,
+     "learnedat": 260,
      "trainingcost": null,
      "source": [],
      "pattern": null,
@@ -66794,12 +66794,12 @@
       "247786": 1
      },
      "colors": [
-      0,
+      1,
       20,
       22,
       25
      ],
-     "learnedat": 20,
+     "learnedat": 1,
      "trainingcost": null,
      "source": [],
      "pattern": null,
@@ -66883,12 +66883,12 @@
       "10938": 1
      },
      "colors": [
-      0,
+      1,
       80,
       100,
       120
      ],
-     "learnedat": 80,
+     "learnedat": 1,
      "trainingcost": null,
      "source": [],
      "pattern": null,
@@ -71006,12 +71006,12 @@
       "3371": 1
      },
      "colors": [
-      0,
-      45,
+      5,
+      30,
       47,
       65
      ],
-     "learnedat": 45,
+     "learnedat": 5,
      "trainingcost": null,
      "source": [
       5
