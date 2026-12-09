@@ -1,0 +1,731 @@
+{
+ "_source": "WoW Forever crafted tier 1 sets: the patterns Aisarra Nightmeadow sells for the Guardians of Hyjal. Set ids and names from Wowhead's WoW Forever item pages (2026-12-09), pieces, slots, levels and classes from AllTheThings' WoW Forever item export, the trade from Atlas Treasury's data. Bonus counts from the Battlegear of Glory tooltip (each set has 6 places, 4 of them crafted); the game's tooltip wins.",
+ "counts": [
+  2,
+  3,
+  4,
+  5
+ ],
+ "sets": {
+  "2098": {
+   "name": "Manaflare Regalia",
+   "class": "MAGE",
+   "armor": "cloth",
+   "profession": "Tailoring",
+   "pieces": [
+    [
+     273904,
+     "Manaflare Pants",
+     "legs",
+     4,
+     60,
+     60
+    ],
+    [
+     273905,
+     "Manaflare Gloves",
+     "hands",
+     4,
+     60,
+     60
+    ],
+    [
+     273906,
+     "Manaflare Mantle",
+     "shoulder",
+     4,
+     60,
+     60
+    ],
+    [
+     273907,
+     "Manaflare Boots",
+     "feet",
+     4,
+     60,
+     60
+    ]
+   ]
+  },
+  "2099": {
+   "name": "Grimstitch Armor",
+   "class": "ROGUE",
+   "armor": "leather",
+   "profession": "Leatherworking",
+   "pieces": [
+    [
+     273928,
+     "Grimstitch Pants",
+     "legs",
+     4,
+     60,
+     60
+    ],
+    [
+     273929,
+     "Grimstitch Gloves",
+     "hands",
+     4,
+     60,
+     60
+    ],
+    [
+     273930,
+     "Grimstitch Spaulders",
+     "shoulder",
+     4,
+     60,
+     60
+    ],
+    [
+     273931,
+     "Grimstitch Boots",
+     "feet",
+     4,
+     60,
+     60
+    ]
+   ]
+  },
+  "2100": {
+   "name": "Demonheart Raiment",
+   "class": "WARLOCK",
+   "armor": "cloth",
+   "profession": "Tailoring",
+   "pieces": [
+    [
+     273940,
+     "Demonheart Leggings",
+     "legs",
+     4,
+     60,
+     60
+    ],
+    [
+     273941,
+     "Demonheart Gloves",
+     "hands",
+     4,
+     60,
+     60
+    ],
+    [
+     273942,
+     "Demonheart Spaulders",
+     "shoulder",
+     4,
+     60,
+     60
+    ],
+    [
+     273943,
+     "Demonheart Boots",
+     "feet",
+     4,
+     60,
+     60
+    ]
+   ]
+  },
+  "2101": {
+   "name": "Wildstalker Armor",
+   "class": "HUNTER",
+   "armor": "mail",
+   "profession": "Leatherworking",
+   "pieces": [
+    [
+     273900,
+     "Wildstalker's Legguards",
+     "legs",
+     4,
+     60,
+     60
+    ],
+    [
+     273901,
+     "Wildstalker's Gauntlets",
+     "hands",
+     4,
+     60,
+     60
+    ],
+    [
+     273902,
+     "Wildstalker's Spaulders",
+     "shoulder",
+     4,
+     60,
+     60
+    ],
+    [
+     273903,
+     "Wildstalker's Greaves",
+     "feet",
+     4,
+     60,
+     60
+    ]
+   ]
+  },
+  "2102": {
+   "name": "Battlegear of Glory",
+   "class": "WARRIOR",
+   "armor": "plate",
+   "profession": "Blacksmithing",
+   "pieces": [
+    [
+     273944,
+     "Legplates of Glory",
+     "legs",
+     4,
+     60,
+     60
+    ],
+    [
+     273945,
+     "Gauntlets of Glory",
+     "hands",
+     4,
+     60,
+     60
+    ],
+    [
+     273946,
+     "Shoulders of Glory",
+     "shoulder",
+     4,
+     60,
+     60
+    ],
+    [
+     273947,
+     "Greaves of Glory",
+     "feet",
+     4,
+     60,
+     60
+    ]
+   ]
+  },
+  "2103": {
+   "name": "Battleplate of Glory",
+   "class": "WARRIOR",
+   "armor": "plate",
+   "profession": "Blacksmithing",
+   "pieces": [
+    [
+     273948,
+     "Legguards of Glory",
+     "legs",
+     4,
+     60,
+     60
+    ],
+    [
+     273949,
+     "Handguards of Glory",
+     "hands",
+     4,
+     60,
+     60
+    ],
+    [
+     273950,
+     "Pauldrons of Glory",
+     "shoulder",
+     4,
+     60,
+     60
+    ],
+    [
+     273951,
+     "Sabatons of Glory",
+     "feet",
+     4,
+     60,
+     60
+    ]
+   ]
+  },
+  "2104": {
+   "name": "Vestments of Conviction",
+   "class": "PRIEST",
+   "armor": "cloth",
+   "profession": "Tailoring",
+   "pieces": [
+    [
+     273924,
+     "Leggings of Conviction",
+     "legs",
+     4,
+     60,
+     60
+    ],
+    [
+     273925,
+     "Handguards of Conviction",
+     "hands",
+     4,
+     60,
+     60
+    ],
+    [
+     273926,
+     "Pauldrons of Conviction",
+     "shoulder",
+     4,
+     60,
+     60
+    ],
+    [
+     273927,
+     "Boots of Conviction",
+     "feet",
+     4,
+     60,
+     60
+    ]
+   ]
+  },
+  "2105": {
+   "name": "Raiments of Conviction",
+   "class": "PRIEST",
+   "armor": "cloth",
+   "profession": "Tailoring",
+   "pieces": [
+    [
+     273920,
+     "Pants of Conviction",
+     "legs",
+     4,
+     60,
+     60
+    ],
+    [
+     273921,
+     "Gloves of Conviction",
+     "hands",
+     4,
+     60,
+     60
+    ],
+    [
+     273922,
+     "Mantle of Conviction",
+     "shoulder",
+     4,
+     60,
+     60
+    ],
+    [
+     273923,
+     "Treads of Conviction",
+     "feet",
+     4,
+     60,
+     60
+    ]
+   ]
+  },
+  "2106": {
+   "name": "Justice Battlegear",
+   "class": "PALADIN",
+   "armor": "plate",
+   "profession": "Blacksmithing",
+   "pieces": [
+    [
+     273908,
+     "Justice Leggings",
+     "legs",
+     4,
+     60,
+     60
+    ],
+    [
+     273909,
+     "Justice Gauntlets",
+     "hands",
+     4,
+     60,
+     60
+    ],
+    [
+     273910,
+     "Justice Spaulders",
+     "shoulder",
+     4,
+     60,
+     60
+    ],
+    [
+     273911,
+     "Justice Greaves",
+     "feet",
+     4,
+     60,
+     60
+    ]
+   ]
+  },
+  "2107": {
+   "name": "Justice Armor",
+   "class": "PALADIN",
+   "armor": "plate",
+   "profession": "Blacksmithing",
+   "pieces": [
+    [
+     273912,
+     "Justice Legplates",
+     "legs",
+     4,
+     60,
+     60
+    ],
+    [
+     273913,
+     "Justice Gloves",
+     "hands",
+     4,
+     60,
+     60
+    ],
+    [
+     273914,
+     "Justice Epaulets",
+     "shoulder",
+     4,
+     60,
+     60
+    ],
+    [
+     273915,
+     "Justice Treads",
+     "feet",
+     4,
+     60,
+     60
+    ]
+   ]
+  },
+  "2108": {
+   "name": "Justice Battleplate",
+   "class": "PALADIN",
+   "armor": "plate",
+   "profession": "Blacksmithing",
+   "pieces": [
+    [
+     273916,
+     "Justice Legguards",
+     "legs",
+     4,
+     60,
+     60
+    ],
+    [
+     273917,
+     "Justice Handguards",
+     "hands",
+     4,
+     60,
+     60
+    ],
+    [
+     273918,
+     "Justice Pauldrons",
+     "shoulder",
+     4,
+     60,
+     60
+    ],
+    [
+     273919,
+     "Justice Sabatons",
+     "feet",
+     4,
+     60,
+     60
+    ]
+   ]
+  },
+  "2109": {
+   "name": "The Spiritcaller",
+   "class": "SHAMAN",
+   "armor": "mail",
+   "profession": "Leatherworking",
+   "pieces": [
+    [
+     273936,
+     "Spiritcaller Pants",
+     "legs",
+     4,
+     60,
+     60
+    ],
+    [
+     273937,
+     "Spiritcaller Gauntlets",
+     "hands",
+     4,
+     60,
+     60
+    ],
+    [
+     273938,
+     "Spiritcaller Epaulets",
+     "shoulder",
+     4,
+     60,
+     60
+    ],
+    [
+     273939,
+     "Spiritcaller Greaves",
+     "feet",
+     4,
+     60,
+     60
+    ]
+   ]
+  },
+  "2110": {
+   "name": "The Spiritcaller's Rage",
+   "class": "SHAMAN",
+   "armor": "mail",
+   "profession": "Leatherworking",
+   "pieces": [
+    [
+     273932,
+     "Spiritcaller Leggings",
+     "legs",
+     4,
+     60,
+     60
+    ],
+    [
+     273933,
+     "Spiritcaller Grips",
+     "hands",
+     4,
+     60,
+     60
+    ],
+    [
+     273934,
+     "Spiritcaller Spaulders",
+     "shoulder",
+     4,
+     60,
+     60
+    ],
+    [
+     273935,
+     "Spiritcaller Treads",
+     "feet",
+     4,
+     60,
+     60
+    ]
+   ]
+  },
+  "2111": {
+   "name": "The Spiritcaller's Storm",
+   "class": "SHAMAN",
+   "armor": "mail",
+   "profession": "Leatherworking",
+   "pieces": [
+    [
+     276538,
+     "Spiritcaller Kilt",
+     "legs",
+     4,
+     60,
+     60
+    ],
+    [
+     276539,
+     "Spiritcaller Gloves",
+     "hands",
+     4,
+     60,
+     60
+    ],
+    [
+     276540,
+     "Spiritcaller Mantle",
+     "shoulder",
+     4,
+     60,
+     60
+    ],
+    [
+     276541,
+     "Spiritcaller Boots",
+     "feet",
+     4,
+     60,
+     60
+    ]
+   ]
+  },
+  "2112": {
+   "name": "Grovekeeper Raiment",
+   "class": "DRUID",
+   "armor": "leather",
+   "profession": "Leatherworking",
+   "pieces": [
+    [
+     273892,
+     "Grovekeeper Legguards",
+     "legs",
+     4,
+     60,
+     60
+    ],
+    [
+     273893,
+     "Grovekeeper Handguards",
+     "hands",
+     4,
+     60,
+     60
+    ],
+    [
+     273894,
+     "Grovekeeper Pauldrons",
+     "shoulder",
+     4,
+     60,
+     60
+    ],
+    [
+     273895,
+     "Grovekeeper Boots",
+     "feet",
+     4,
+     60,
+     60
+    ]
+   ]
+  },
+  "2113": {
+   "name": "Grovekeeper Rage",
+   "class": "DRUID",
+   "armor": "leather",
+   "profession": "Leatherworking",
+   "pieces": [
+    [
+     273896,
+     "Grovekeeper Leggings",
+     "legs",
+     4,
+     60,
+     60
+    ],
+    [
+     273897,
+     "Grovekeeper Gauntlets",
+     "hands",
+     4,
+     60,
+     60
+    ],
+    [
+     273898,
+     "Grovekeeper Spaulders",
+     "shoulder",
+     4,
+     60,
+     60
+    ],
+    [
+     273899,
+     "Grovekeeper Treads",
+     "feet",
+     4,
+     60,
+     60
+    ]
+   ]
+  },
+  "2114": {
+   "name": "Grovekeeper Eclipse",
+   "class": "DRUID",
+   "armor": "leather",
+   "profession": "Leatherworking",
+   "pieces": [
+    [
+     273884,
+     "Grovekeeper Trousers",
+     "legs",
+     4,
+     60,
+     60
+    ],
+    [
+     273885,
+     "Grovekeeper Grips",
+     "hands",
+     4,
+     60,
+     60
+    ],
+    [
+     273886,
+     "Grovekeeper Shoulderpads",
+     "shoulder",
+     4,
+     60,
+     60
+    ],
+    [
+     273887,
+     "Grovekeeper Stompers",
+     "feet",
+     4,
+     60,
+     60
+    ]
+   ]
+  },
+  "2115": {
+   "name": "Grovekeeper Ferocity",
+   "class": "DRUID",
+   "armor": "leather",
+   "profession": "Leatherworking",
+   "pieces": [
+    [
+     273888,
+     "Grovekeeper Kilt",
+     "legs",
+     4,
+     60,
+     60
+    ],
+    [
+     273889,
+     "Grovekeeper Mitts",
+     "hands",
+     4,
+     60,
+     60
+    ],
+    [
+     273890,
+     "Grovekeeper Mantle",
+     "shoulder",
+     4,
+     60,
+     60
+    ],
+    [
+     273891,
+     "Grovekeeper Sandals",
+     "feet",
+     4,
+     60,
+     60
+    ]
+   ]
+  }
+ }
+}

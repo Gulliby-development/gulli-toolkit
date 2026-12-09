@@ -750,6 +750,45 @@ test("the data: every set has a known kind, pieces, bonus counts and a class or 
     end
 end)
 
+test("the crafted tier 1 sets: four crafted pieces each, every class, in their own group", function()
+    Fake({ class = "PALADIN", faction = "Horde" })
+    local ns = Load()
+    local D = ns.Data
+    local per = {}
+    for _, r in ipairs(D.sets) do
+        if r[3] == "craft" then
+            per[r[4]] = (per[r[4]] or 0) + 1
+            eq(#r[8], 4, r[2] .. ": legs, hands, shoulders and feet")
+            for _, piece in ipairs(r[8]) do
+                local it = D.item[piece]
+                assert(it and it[5], r[2] .. ": a piece without an item row, " .. piece)
+                local _, kind = ns.SourceText(piece)
+                eq(kind, "craft", r[2] .. ": a piece is crafted")
+            end
+        end
+    end
+    for _, class in ipairs(ns.CLASSES) do assert(per[class], class .. " has no crafted set") end
+    for _, src in ipairs(D.src) do
+        if src[1] == "craft" then
+            assert(ns.L["PROF_" .. src[2]] ~= "PROF_" .. src[2], "no text for the trade " .. src[2])
+        end
+    end
+    eq(per.PALADIN, 3, "Justice comes in three")
+    eq(per.DRUID, 4, "Grovekeeper comes in four")
+    local got = {}
+    for _, it in ipairs(ns.SetList("PALADIN")) do
+        if it.head then got[#got + 1] = it.head end
+    end
+    eq(got[2], "CRAFT", "after the dungeon sets")
+    local n = 0
+    for _, it in ipairs(ns.SetList("PALADIN")) do
+        if it.set and D.sets then
+            for _, r in ipairs(D.sets) do if r[1] == it.set and r[3] == "craft" then n = n + 1 end end
+        end
+    end
+    eq(n, 3, "a Horde paladin sees the three Justice sets")
+end)
+
 test("the sets of a class: its own, and any-class sets of its best armour and faction", function()
     Fake({ class = "WARRIOR", faction = "Alliance" })
     local ns = Load()
