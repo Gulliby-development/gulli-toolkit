@@ -21,13 +21,14 @@ Atlas Treasury is a catalog for WoW Forever. It shows what the game gives outsid
 - **A lot on one screen.** One line per recipe, in three columns: about sixty recipes without scrolling. The list is cut into blocks with a head: a slot, a skill tier, a profession or a standing.
 - **Every profession.** All nine professions, also the ones you do not have, one by one or **All professions** at once: Alchemy, Blacksmithing, Enchanting, Engineering, Leatherworking, Tailoring, Cooking, First Aid and Mining. More than 2000 recipes, with WoW Forever's own ones.
 - **Slots as chips.** The slots are over the list: head, shoulders, weapon, bag and so on, each with its name and its count. One click shows only that slot, sorted by skill tier. For Enchanting the slot is where the enchant goes.
+- **More filters.** The state list on top (it says **All** at first) also has two switches, **Skill 300 and up** (the high-end crafts) and **New in WoW Forever**, and a list of sources: trainer, vendor, reputation, quest, drop. A gold number on the button says how many are on, and **Clear filters** turns them off.
 - **Short names.** A block's head says "Wrists", so its rows say only "Spell Power" or "Greater Stamina", not "Enchant Bracer - ..." thirty times. A pattern that a faction sells shows as the thing it teaches.
 - **An icon for each enchant.** The game shows every enchant with the same picture. Here an enchant has the picture of what it gives: stamina, fire resistance, spell power and so on.
 - **Marks you can read.** A green tick is what you have, a yellow dot is what you can get now, a red ring is what needs more skill or reputation. A line under the list names the marks and the source icons.
 - **A panel for the chosen row.** Click a row: under the list you see its full name, the four skill levels, the source, the price, what stands in your way and the reagents with what your bags hold. Click the row again to close the panel.
 - **What a craft costs.** With a price addon (Auctionator and others), the panel adds up the reagents: auction prices, and the vendor's price for what a vendor sells. It also shows what the auction asks for the finished item and for the recipe that teaches it.
 - **Reputations as a ladder.** Pick a faction and see a block for each standing: open, next (with a bar and how much is left) or closed with a padlock.
-- **The battlegrounds in full.** On the **PvP** page, Alterac Valley, Arathi Basin and Warsong Gulch show everything their supply officers sell, each thing under the standing it needs: the mount, the rings, the off-hands, the weapons and the rest. An item that comes once for each level bracket shows its level beside the name.
+- **The battlegrounds in full.** On the **PvP** page, press **Battlegrounds**: Alterac Valley, Arathi Basin and Warsong Gulch show everything their supply officers sell, each thing under the standing it needs: the mount, the rings, the off-hands, the weapons and the rest. An item that comes once for each level bracket shows its level beside the name.
 - **A picture for each faction.** A city has its crest, Timbermaw Hold a furbolg, Booty Bay a goblin, so you find a faction at a glance.
 - **Factions in order.** The trade camp is on top with a star. Then come the factions that sell recipes, the other ones and the cities, each group from the highest level down. Right-click a faction in the list to give it a star of your own.
 - **The trade camp by profession.** The Azeroth Commerce Authority and Durotar Supply and Logistics sell hundreds of patterns for Merchant's Favor. Chips over the list show only the patterns of one profession.
@@ -35,8 +36,8 @@ Atlas Treasury is a catalog for WoW Forever. It shows what the game gives outsid
 - **World drops.** The **World drops** page lists the rare (blue) and epic (purple) gear that drops from mobs all over the world and binds when you equip it, so you can buy and sell it. Pick a slot in the chips, a type (cloth, plate, daggers, bows and so on) and a quality. Each row shows the level the item needs, red while you are below it, and with a price addon what the auction asks for it. The belts, bracers and gloves of the tier 0 sets (Dungeon Set 1) bind when equipped too, so they are here as well, marked **T0**: the **Tier 0 set** chip shows only them, and a click on one tells its set and which boss or dungeon drops it.
 - **Three states.** **All**, **Missing** (what you do not have) and **Can get now**. The search finds a recipe by its name in every profession at once.
 - **Only what the game has.** Recipes from raids and events that WoW Forever has not opened yet (Zul'Gurub, Ahn'Qiraj, Molten Core, Naxxramas and the like) are hidden. Turn on **Show** under **Not in the game yet** in the state list to see them, with a note why.
-- **PvP gear by rank.** The **PvP** page shows the Premier gear of your class. A strip on top shows your rank, your honor and your marks of honor. Under it a ladder of the 14 ranks: click a rank to see only what it opens. Each set shows its rare piece (honor and marks, no rank) beside its epic piece (the seal your rank opens). Click an epic piece to see the two steps: buy the rare piece, then the seal. The weapons (rank 14) and the rewards of each rank are there too.
-- **Wish list beside every page.** Right-click a row, or press **Want** in the panel. A gold star marks a wish. The wish list stands at the right of every page and sorts your wishes: can get now, needs skill, reputation, rank or honor, and to find. Each wish says in a few words what it waits for, and what it costs. Click **»** to fold it into a thin strip with its counts, and the page gets the room.
+- **PvP gear by rank.** The **PvP** page shows the Premier gear of your class. A strip on top shows your rank, your honor and your marks of honor. The **All ranks** list on top holds the 14 ranks: pick a rank to see only what it opens. Each set shows its rare piece (honor and marks, no rank) beside its epic piece (the seal your rank opens). Click an epic piece to see the two steps: buy the rare piece, then the seal. The weapons (rank 14) and the rewards of each rank are there too.
+- **Wish list beside every page.** Right-click a row, or press **Want** in the panel. A gold star marks a wish. The wish list stands at the right of every page, cut by section: professions, reputations, Reals, world drops and PvP. In each section what you can get now comes first. Click a section's name to open its page. Each wish says in a few words what it waits for, and what it costs. Click **»** to fold it into a thin strip with its counts, and the page gets the room.
 - **It cleans itself.** When you buy a wished item, a wished pattern or learn a wished recipe, it leaves the wish list at once, with a line in the chat. You do not need to open the window or your profession for it.
 - **What the wish list costs.** A strip under the wish list adds up every wish you still have to pay for, for gold and for each currency (Merchant's Favor, Reals, honor, marks), and says how much you have or how much you still need.
 - **Buy at the vendor.** Open a vendor who sells something from your wish list. A notice says so, with **Buy all**. On the wish list the row says "Sold here", the button in its panel turns into **Buy**, and the strip has **Buy all here**. It buys only when you press the button.
@@ -57,12 +58,13 @@ Atlas Treasury works on its own. With the Gulli Toolkit hub it also shows in `/g
 
 1. Type `/gtr`.
 2. On **Professions**, pick a profession (or **All professions**) in the list on top, then a slot in the row of chips.
-3. Click a row to open its panel under the list. Right-click a row to wish it. Shift-click links it in chat.
-4. On **Reputations**, pick a faction to see its ladder.
-5. On **Reals**, see what your Reals buy. Pick another class or a slot if you like.
-6. On **World drops**, pick a slot, a type or a quality, or search by name.
-7. On **PvP**, see what your rank opens, or pick a battleground faction in the list on top.
-8. Look at the wish list on the right from time to time. At a vendor who sells a wish, press **Buy**.
+3. To see only the high-end crafts, open the state list (**All**) and turn on **Skill 300 and up**.
+4. Click a row to open its panel under the list. Right-click a row to wish it. Shift-click links it in chat.
+5. On **Reputations**, pick a faction to see its ladder.
+6. On **Reals**, see what your Reals buy. Pick another class or a slot if you like.
+7. On **World drops**, pick a slot, a type or a quality, or search by name.
+8. On **PvP**, see what your rank opens, or press **Battlegrounds** for the battleground reputations.
+9. Look at the wish list on the right from time to time. At a vendor who sells a wish, press **Buy**.
 
 `/gtr rep` opens the reputations, `/gtr reals` what Reals buy, `/gtr world` the world drops, `/gtr pvp` the PvP gear, `/gtr want` opens the wish list, `/gtr reset` clears the wish list and the filter.
 

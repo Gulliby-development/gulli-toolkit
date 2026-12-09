@@ -225,6 +225,99 @@ test("the filters: missing leaves out what is known, can keeps what a trainer or
     eq(#found, 1, "search by name")
 end)
 
+test("high-end, new in WoW Forever and the source: each cuts the list, and counts what it would leave", function()
+    Fake({ profs = { [ENCHANTING] = 300 } })
+    local ns = Load()
+    local all, slots, total, extra = ns.Recipes(ENCHANTING, {})
+    local high, forever, src = 0, 0, {}
+    for _, r in ipairs(all) do
+        if r.learn >= ns.HIGH_SKILL then high = high + 1 end
+        if ns.IsForever(r) then forever = forever + 1 end
+        src[ns.SourceOf(r)] = (src[ns.SourceOf(r)] or 0) + 1
+    end
+    assert(high > 0 and high < total, "a part is high-end: " .. high)
+    assert(forever > 0 and forever < total, "a part is WoW Forever's own: " .. forever)
+    eq(extra.high, high, "the count of the high-end ones")
+    eq(extra.forever, forever, "the count of Forever's own")
+    eq(extra.any, total, "any source")
+    for _, key in ipairs(ns.SOURCES) do eq(extra.sources[key] or 0, src[key] or 0, "the count of " .. key) end
+    eq(src.starter, nil, "a starter recipe counts as the trainer's")
+    -- only the high-end ones
+    local rows, slots2, total2, extra2 = ns.Recipes(ENCHANTING, { high = true })
+    eq(#rows, high, "high-end rows")
+    eq(total2, high, "and the total")
+    for _, r in ipairs(rows) do assert(r.learn >= 300, "skill of " .. r.spell) end
+    local sum = 0
+    for _, n in pairs(slots2) do sum = sum + n end
+    eq(sum, high, "the slots count only them")
+    eq(extra2.high, high, "its own count stays")
+    assert(extra2.forever < forever, "the other filter counts inside it")
+    -- only WoW Forever's own, and both together
+    rows = ns.Recipes(ENCHANTING, { forever = true })
+    eq(#rows, forever, "Forever rows")
+    for _, r in ipairs(rows) do assert(ns.IsForever(r), "Forever's own: " .. r.spell) end
+    rows = ns.Recipes(ENCHANTING, { forever = true, high = true })
+    eq(#rows, extra2.forever, "both together")
+    -- one source, with a slot
+    local drop, _, _, extra3 = ns.Recipes(ENCHANTING, { source = "drop" })
+    eq(#drop, src.drop, "the drops")
+    for _, r in ipairs(drop) do eq(r.kind, "drop", "kind of " .. r.spell) end
+    eq(extra3.any, total, "the source list keeps its counts while one is picked")
+    eq(extra3.sources.trainer, src.trainer, "also of the others")
+    local one = ns.Recipes(ENCHANTING, { source = "drop", slot = drop[1].slot })
+    assert(#one > 0 and #one <= #drop, "with a slot")
+    -- a classic trainer recipe is not Forever's, a Forever spell is, a Forever pattern is
+    assert(not ns.IsForever({ spell = 7421, kind = "trainer", ref = 300000 }), "a trainer's price is no pattern")
+    assert(ns.IsForever({ spell = 1249019, kind = "trainer", ref = 100 }), "a Forever spell")
+    assert(ns.IsForever({ spell = 20025, kind = "vendor", ref = 245001 }), "a Forever pattern")
+    assert(not ns.IsForever({ spell = 20025, kind = "vendor", ref = 16221 }), "a classic pattern")
+end)
+
+test("the page's own filters: switches in the state list, a number beside the state, and a reset", function()
+    Fake({ profs = { [ENCHANTING] = 300 } })
+    local ns = Load()
+    ns.Toggle()
+    ns.PickLine(ENCHANTING)
+    local _, P, _, drops = ns.Parts()
+    local all = #P.views
+    local function item(fn) return find(drops[2].items(), fn) end
+    local high = item(function(it) return it.switch ~= nil and it.tip == ns.L.HIGH_TIP:format(ns.HIGH_SKILL) end)
+    assert(high, "the high-end switch")
+    eq(high.switch, false, "off at first")
+    eq(rawget(drops[2].right, "_text") or "", "", "no number while none is on")
+    eq(item(function(it) return it.text == ns.L.FILTERS_CLEAR end), nil, "nothing to reset")
+    high.pick()
+    assert(#P.views > 0 and #P.views < all, "fewer rows: " .. #P.views)
+    eq(#P.views, tonumber(high.right), "as many as the switch said")
+    for _, v in ipairs(P.views) do assert(v.recipe.learn >= 300, "only high-end rows") end
+    eq(rawget(drops[2].right, "_text"), "+1", "one filter is on")
+    eq(item(function(it) return it.switch ~= nil and it.tip == ns.L.HIGH_TIP:format(ns.HIGH_SKILL) end).switch, true, "the switch is on")
+    -- it stays for another profession and a slot
+    ns.PickLine(TAILORING)
+    for _, v in ipairs(P.views) do assert(v.recipe.learn >= 300, "still high-end") end
+    ns.PickSlot(P.views[1].recipe.slot)
+    for _, v in ipairs(P.views) do assert(v.recipe.learn >= 300, "with a slot too") end
+    ns.PickSlot(nil)
+    local n = #P.views
+    -- the source and WoW Forever join it
+    item(function(it) return it.text == ns.L.SRC_DROP end).pick()
+    assert(#P.views < n, "the drops among them")
+    for _, v in ipairs(P.views) do eq(v.recipe.kind, "drop", "a drop") end
+    assert(item(function(it) return it.text == ns.L.SRC_DROP end).on, "the source is chosen")
+    item(function(it) return it.switch ~= nil and it.tip == ns.L.FOREVER_TIP end).pick()
+    eq(rawget(drops[2].right, "_text"), "+3", "three filters")
+    for _, v in ipairs(P.views) do assert(ns.IsForever(v.recipe), "Forever's own") end
+    -- the other pages have no such rows, and their state shows no number
+    ns.ShowPage("rep")
+    eq(item(function(it) return it.text == ns.L.SRC_DROP end), nil, "not on Reputations")
+    eq(rawget(drops[2].right, "_text") or "", "", "no number there")
+    ns.ShowPage("prof")
+    eq(rawget(drops[2].right, "_text"), "+3", "back on Professions they are still on")
+    item(function(it) return it.text == ns.L.FILTERS_CLEAR end).pick()
+    eq(ns.FiltersOn(), 0, "reset")
+    eq(#P.views, #ns.Recipes(TAILORING, {}), "every recipe again")
+end)
+
 test("search: every word, Cyrillic in any case", function()
     Fake({})
     local ns = Load()
@@ -294,7 +387,12 @@ test("the wish list: groups by what stands in the way, one wish for a pattern on
     eq(counts.can, 1, "the trainer's")
     eq(counts.grow, 1, "the reputation one")
     eq(counts.hunt, 1, "the drop")
-    eq(list[1].head, "can", "what can be taken comes first")
+    eq(list[1].head, "prof", "the list is cut by section")
+    eq(list[2].group, "can", "what can be taken comes first in its section")
+    eq(list[1].count, 3, "the section's count")
+    for _, w in ipairs(list) do
+        if not w.head then eq(w.section, "prof", "a recipe, also one a faction sells, is a profession wish") end
+    end
     local line, _, tile = ns.Summary()
     assert(line and tile.tone == "good" and tile.value == "1", "the hub's line")
     ns.SetWish(trainer, false)
@@ -813,7 +911,7 @@ test("the list: blocks of three cells a line, frames only for what is in sight, 
     items[1 + 3].pick()
     local _, P2 = ns.Parts()
     eq(P2.line, ns.Data.lines[3], "a pick changes the profession")
-    eq(#drops[2].items(), #ns.FILTERS + 4, "the states, then the switches for what the game does not have yet")
+    eq(#drops[2].items(), #ns.FILTERS + 10 + #ns.SOURCES, "the states, the page's own filters, the switches, the sources")
     eq(drops[3], nil, "the slot is no drop-down list any more")
     ns.OpenMenu(drops[2], drops[2].items())
     ns.CloseMenu()
@@ -1115,9 +1213,10 @@ test("the battlegrounds: the whole list of the supply officers, each at the stan
     local at
     for i, w in ipairs(wishes) do if w.entry and w.entry.item == TABARD then at = i end end
     assert(at, "the wish")
-    local group
-    for i = at, 1, -1 do if wishes[i].head then group = wishes[i].head break end end
-    eq(group, "hunt", "its group")
+    local section
+    for i = at, 1, -1 do if wishes[i].head then section = wishes[i].head break end end
+    eq(wishes[at].group, "hunt", "its group")
+    eq(section, "pvp", "a battleground faction's item is a PvP wish")
     local officer = ns.Spot(entry(SILVERWING, TABARD).npc).who
     assert(officer and officer ~= "", "the officer has a name")
     -- the window: a block for them with its note, and same-named items show their level
@@ -1656,7 +1755,7 @@ test("world drops, the page: chips of slots, lists of types and qualities, a row
     ns.ClickRow(P, row, "LeftButton")
     -- the other pages keep their own lists
     ns.ShowPage("prof")
-    eq(#drops[2].items(), #ns.FILTERS + 4, "the state filter is back")
+    eq(#drops[2].items(), #ns.FILTERS + 10 + #ns.SOURCES, "the state filter is back, with the page's own filters")
     ns.ShowPage("world")
     eq(#drops[2].items(), 3, "and the quality here")
 end)
@@ -2294,7 +2393,7 @@ test("PvP, the list: my class's sets as pairs, the weapons, rewards by rank, a r
     eq(ns.PvpClassSets(1)[1].class, 1)
 end)
 
-test("PvP, the page: the strip, the ladder, chips of sets, the legend, and the battlegrounds beside the gear", function()
+test("PvP, the page: the strip, the rank list, chips of sets, the legend, and the battlegrounds beside the gear", function()
     pvpFake({ rank = 10, currency = { [HONOR] = 5000 }, hub = true })
     local ns = Load()
     ns.Toggle()
@@ -2302,19 +2401,36 @@ test("PvP, the page: the strip, the ladder, chips of sets, the legend, and the b
     local _, P, tabs, drops = ns.Parts()
     eq(tabs.selected, ns.PAGES.pvp, "the PvP tab")
     assert(P.strip, "the strip on top")
-    eq(#P.strip.ladder.steps, 14, "a step per rank")
+    eq(rawget(P.strip, "ladder"), nil, "no ladder of rank buttons any more")
+    assert(P.rankDrop and P.rankDrop:IsShown(), "the ranks are a drop-down list on the filter row")
+    local ranks = P.rankDrop.items()
+    eq(#ranks, 15, "every rank, then the fourteen")
+    assert(ranks[1].on, "every rank at first")
+    eq(ranks[2].text, ns.L.PVP_RANK_N:format(1) .. ", Private", "a rank with its title")
     assert(P.chipsOn and #P.chips.items >= 4, "chips: all, the sets, weapons, rewards")
     assert(#P.views > 10, "rows")
     local texts = {}
     for _, e in ipairs(P.legend.entries) do if e.text then texts[e.text] = true end end
     assert(texts[ns.L.LEG_HONOR], "the legend names honor")
-    -- a rank on the ladder: only what it opens
-    local step = P.strip.ladder.steps[13]
-    step:GetScript("OnClick")(step)
+    -- a rank of the list: only what it opens
+    ranks[14].pick()
     eq(P.rank, 13)
     for _, v in ipairs(P.views) do if v then eq(v.entry.rank, 13) end end
-    step:GetScript("OnClick")(step)
-    eq(P.rank, nil, "a second click lets go")
+    assert(P.rankDrop.items()[14].on, "the list marks it")
+    eq(P.rankDrop.text:GetText(), ns.L.PVP_RANK_N:format(13), "and its button names it")
+    P.rankDrop.items()[1].pick()
+    eq(P.rank, nil, "every rank again")
+    -- the strip is as wide as the list, also once the wish panel folds
+    local function stripW() return rawget(P.strip, "_width") end
+    local wide = stripW()
+    ns.SetWishOpen(false)
+    assert(stripW() > wide + 100, "the strip takes the room the folded wish panel leaves")
+    ns.SetWishOpen(true)
+    eq(stripW(), wide, "and gives it back")
+    -- the class list holds classes only: the battlegrounds have their own chip
+    for _, it in ipairs(drops[1].items()) do assert(not it.head, "no heads: one kind of entry") end
+    eq(#P.nav.items, 2, "two parts of the tab as chips")
+    assert(P.nav.items[1].on and not P.nav.items[2].on, "the rank gear shows")
     -- a row's panel says how to get it: the rare piece, then the seal
     local v = find(P.views, function(x) return x and x.entry.item == PRIEST_HEAD_EPIC end)
     assert(v, "the epic head on the list")
@@ -2334,9 +2450,49 @@ test("PvP, the page: the strip, the ladder, chips of sets, the legend, and the b
     eq(tabs.selected, ns.PAGES.pvp, "a battleground faction opens the PvP page")
     eq(B.faction, 730)
     assert(#B.views > 0, "its ladder")
-    ns.PickPvpClass("mine")
+    eq(#B.nav.items, 2, "the same two chips over the battlegrounds")
+    assert(B.nav.items[2].on, "the battlegrounds chosen")
+    assert(not P.rankDrop:IsShown(), "no rank list beside a battleground")
+    local list = drops[1].items()
+    eq(#list, #ns.PvpFactions(), "the list there holds the battleground factions only")
+    assert(find(list, function(it) return it.on end), "the shown one marked")
+    B.nav.items[1].pick()
     local _, G = ns.Parts()
-    assert(G.strip, "back to the gear")
+    assert(G.strip and G.rankDrop:IsShown(), "the first chip leads back to the gear")
+    G.nav.items[2].pick()
+    eq((select(2, ns.Parts())).faction, 730, "the second one to the battleground shown last")
+    ns.PickPvpClass("mine")
+    assert((select(2, ns.Parts())).strip, "a class leads back to the gear too")
+end)
+
+test("the wish list is cut by section: professions, reputations, Reals, world drops, PvP", function()
+    pvpFake({ rank = 0, currency = { [HONOR] = 1000 } })
+    local ns = Load()
+    local recipe = find(ns.lineRows[ns.Data.lines[1]], function(x) return x.kind == "trainer" end)
+    local real = ns.Real(ns.Data.real.rows[1][1])
+    local drop = ns.Drop(ns.Data.world[1][1])
+    ns.SetWish(recipe, true)
+    ns.SetWish(real, true)
+    ns.SetWish(drop, true)
+    ns.SetWish(ns.Pvp(PRIEST_HEAD), true)
+    local list, _, total, sections = ns.Wishes()
+    eq(total, 4)
+    local heads = {}
+    for _, w in ipairs(list) do if w.head then heads[#heads + 1] = w.head end end
+    eq(table.concat(heads, ","), "prof,real,world,pvp", "the sections in the tabs' order, only those with wishes")
+    eq(sections.prof, 1) eq(sections.real, 1) eq(sections.world, 1) eq(sections.pvp, 1)
+    eq(ns.WishSection({ entry = { pvp = true } }), "pvp")
+    eq(ns.WishSection({ entry = { faction = 730 } }), "pvp", "a battleground faction's item")
+    eq(ns.WishSection({ entry = { faction = 59 } }), "rep")
+    for _, k in ipairs(ns.WISH_SECTIONS) do assert(ns.PAGES[k], "a section is a page: " .. k) end
+    -- the panel: a head per section, and a click on it opens that page
+    ns.Toggle()
+    local _, _, tabs, _, _, _, side = ns.Parts()
+    ns.ScrollWishes(1000)
+    local row = find(side.rows, function(c) return c:IsShown() and rawget(c, "section") == "pvp" end)
+    assert(row, "the PvP head in the panel")
+    row:GetScript("OnClick")(row, "LeftButton")
+    eq(tabs.selected, ns.PAGES.pvp, "its page opens")
 end)
 
 test("PvP wishes: they wait for a rank or for honor, and the panel adds up honor and marks", function()

@@ -2949,6 +2949,23 @@ S.treasury = { default = { spec = trSpec(), open = trOpen(1) },
     slot_ru = { spec = trSpec("ruRU"), open = trOpen(1, function(ns) ns.PickLine(333); ns.PickSlot("weapon") end) },
     slot_de = { spec = trSpec("deDE"), open = trOpen(1, function(ns) ns.PickLine(197); ns.PickSlot("chest") end) },
     missing = { spec = trSpec(), open = trOpen(1, function(ns) ns.SetPref("filter", "miss") end) },
+    -- the page's own filters: only the high-end recipes, and the state list with its switches
+    high = { spec = trSpec(), open = trOpen(1, function(ns) ns.PickHigh(true) end) },
+    filters = { spec = trSpec(), open = trOpen(1, function(ns)
+        ns.PickLine(333); ns.PickHigh(true); ns.PickSource("drop")
+        local _, _, _, drops = ns.Parts()
+        ns.OpenMenu(drops[2], drops[2].items())
+    end) },
+    filters_ru = { spec = trSpec("ruRU"), open = trOpen(1, function(ns)
+        ns.PickLine(333); ns.PickHigh(true)
+        local _, _, _, drops = ns.Parts()
+        ns.OpenMenu(drops[2], drops[2].items())
+    end) },
+    filters_de = { spec = trSpec("deDE"), open = trOpen(1, function(ns)
+        ns.PickForever(true)
+        local _, _, _, drops = ns.Parts()
+        ns.OpenMenu(drops[2], drops[2].items())
+    end) },
     noprof = { spec = trSpec(), open = trOpen(1, function(ns) ns.PickLine(164) end) },
     rep = { spec = trSpec(), open = trOpen(2, function(ns) ns.PickFaction(2586) end) },
     rep_ru = { spec = trSpec("ruRU"), open = trOpen(2, function(ns) ns.PickFaction(2586) end) },
@@ -3032,6 +3049,20 @@ S.treasury = { default = { spec = trSpec(), open = trOpen(1) },
     pvp_weapons = { spec = trPvp(), open = trOpen("pvp", function(ns) ns.PickPvpChip("weapon") end, 10) },
     pvp_rewards_ru = { spec = trPvp("ruRU"), open = trOpen("pvp", function(ns) ns.PickPvpChip("reward") end, 10) },
     pvp_new = { spec = trPvp(), open = trOpen("pvp", nil, 0) },
+    -- the wish list by section (recipes, world drops, PvP, Reals), and the PvP tab with it folded
+    pvp_sections_ru = { spec = trPvp("ruRU"), open = trOpen("pvp", function(ns)
+        trWish(ns)
+        ns.cdb.want["i" .. ns.Data.real.rows[1][1]] = 1
+        for _, set in ipairs(ns.PvpClassSets("mine")) do
+            local e = set.pieces[1] and set.pieces[1].epic
+            if e then ns.cdb.want["i" .. (type(e) == "table" and e.item or e)] = 1 break end
+        end
+        ns.Invalidate(); ns.Refresh()
+    end, 0) },
+    pvp_folded_ru = { spec = trPvp("ruRU"), open = trOpen("pvp", function(ns) ns.SetWishOpen(false) end, 0) },
+    pvp_folded = { spec = trPvp(), open = trOpen("pvp", function(ns) ns.SetWishOpen(false) end, 0) },
+    pvp_bg_ru = { spec = trPvp("ruRU"), open = trOpen("pvp", function(ns) ns.PickPvpSection("bg") end, 10) },
+    pvp_bg_de = { spec = trPvp("deDE"), open = trOpen("pvp", function(ns) ns.PickPvpSection("bg") end, 10) },
     pvp_epic_picked = { spec = trPvp(), open = trOpen("pvp", trPvpPick, 10) },
     pvp_epic_picked_ru = { spec = trPvp("ruRU"), open = trOpen("pvp", trPvpPick, 10) },
     pvp_epic_picked_de = { spec = trPvp("deDE"), open = trOpen("pvp", trPvpPick, 10) },
