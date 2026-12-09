@@ -309,7 +309,10 @@ function ns.BuyOption(state, P, id)
     local room = not P.ahBought or (P.ahBought[id] or 0) < ns.Limit(P.maxBuy)
     if P.buyAH and room and ns.Fresh(it, P) and (not v or it.ah < v) then v, how = it.ah, "ah" end
     -- no usable auction price: a guess, so a route always exists (the line says it is a guess)
-    if P.buyAH and room and not v then
+    -- an item the auction never showed and no vendor sells is not there to buy (Molten Core's
+    -- leather and cores while Forever keeps it closed); only with no price addon at all is every
+    -- item guessed, so a route still exists
+    if P.buyAH and room and not v and (it.ah or it.buy or state.noPrices) then
         local g = ns.Guess(it, P)
         if g then v, how = g, "ah" end
     end
@@ -356,7 +359,7 @@ local function maker(state, known, id)
         idx = {}
         for rid, r in pairs(state.recipes) do
             -- a cooldown craft never makes intermediates: one a few days is no supply
-            if r.out and (r.count or 1) == 1 and r.learned and not r.cd then
+            if r.out and (r.count or 1) == 1 and not r.cd then
                 idx[r.out] = idx[r.out] or {}
                 table.insert(idx[r.out], rid)
             end
@@ -364,7 +367,12 @@ local function maker(state, known, id)
         for _, l in pairs(idx) do table.sort(l, function(a, b) return tostring(a) < tostring(b) end) end
         makers[state.recipes] = idx
     end
-    for _, rid in ipairs(idx[id] or {}) do if known[rid] then return rid end end
+    -- a recipe makes intermediates once it is learned, or learned on this route already
+    -- (`known[rid] == 2`, set by planWith)
+    for _, rid in ipairs(idx[id] or {}) do
+        local k = known[rid]
+        if k and (k == 2 or state.recipes[rid].learned) then return rid end
+    end
 end
 -- A recipes table changed in place (tests, a new scan) gets a new index.
 function ns.ForgetMakers(recipes) makers[recipes] = nil end
@@ -767,15 +775,22 @@ end
 -- a gap where no recipe of the book gives points (WoW Forever's smelting stops giving Mining points
 -- at 140 until Mithril), the end of the book, or recipes that give points here but cannot be used
 -- with these settings (no pattern, no reagents to buy).
-function ns.WhyNone(state, s, allowed)
-    local here, nextAt = false, nil
+function ns.WhyNone(state, s, allowed, P)
+    local here, nextAt, usable, pattern = false, nil, false, false
     for rid, r in pairs(state.recipes) do
         local sk = r.skill
-        if sk and not r.other and sk[3] > s then
-            if sk[1] <= s then here = true
+        if sk and not r.other and not r.skip and sk[3] > s then
+            if sk[1] <= s then
+                here = true
+                if allowed and allowed[rid] then usable = true
+                elseif P and not P.buyRecipes and r.src and (r.src.t == "vendor" or r.src.t == "ah") then pattern = true end
             elseif not nextAt or sk[1] < nextAt then nextAt = sk[1] end
         end
     end
+    -- a recipe is there but its reagents cannot be bought: the auction is switched off
+    if usable and P and not P.buyAH then return { "WARN_NOAH", s } end
+    -- only recipes from patterns would go on, and buying patterns is off
+    if not usable and pattern then return { "WARN_PATTERN", s } end
     if here then return { "WARN_NONE", s } end
     if nextAt then return { "WARN_GAP", s, nextAt } end
     return { "WARN_END", s }
@@ -783,8 +798,11 @@ end
 
 -- One pass: at each skill point the recipe with the lowest expected cost per point (plus time
 -- by mode). `allowed`: the recipes it may use.
-local function planWith(state, P, allowed)
+local function planWith(state, P, allowed0)
     local st = ns.Stock(state, P)
+    -- a copy: the recipes this route learns are marked 2 in it, so later steps make with them
+    local allowed = {}
+    for rid in pairs(allowed0) do allowed[rid] = true end
     local acc = { bags = {}, bank = {}, ahBuy = {}, vendorBuy = {}, prep = {}, missing = {}, made = {}, fromMade = {},
                   segs = {}, buyRecipes = {}, spend = 0, own = 0, crafts = 0, cdUsed = {}, tools = {} }
     local s, cap, target = state.skill, ns.Cap(state), ns.Target(state, P)
@@ -883,7 +901,7 @@ local function planWith(state, P, allowed)
                     end
                 end
             end
-            if not best then acc.warn = ns.WhyNone(state, s, allowed); break end
+            if not best then acc.warn = ns.WhyNone(state, s, allowed, P); break end
             best = pinned or best
             local r = state.recipes[best.rid]
             local why
@@ -894,7 +912,7 @@ local function planWith(state, P, allowed)
             acc.crafts = acc.crafts + best.n
             acc.level = (acc.level or 0) + best.n
             if r.cd then acc.cdUsed[best.rid] = (acc.cdUsed[best.rid] or 0) + best.n end
-            if not r.learned then acc.buyRecipes[best.rid] = true end
+            if not r.learned then acc.buyRecipes[best.rid] = true; allowed[best.rid] = 2 end
             if last and last.rid == best.rid and last.to == s and not split then
                 last.to = s + 1; last.n = last.n + best.n
             else
