@@ -1149,6 +1149,7 @@
       "skill": 55,
       "source": [
        2,
+       16,
        21
       ]
      },
@@ -2036,7 +2037,8 @@
       "name": "Plans: Green Iron Gauntlets",
       "skill": 125,
       "source": [
-       2
+       2,
+       16
       ]
      },
      "unavailable": false
@@ -2154,7 +2156,8 @@
       "name": "Plans: Jade Serpentblade",
       "skill": 150,
       "source": [
-       2
+       2,
+       16
       ]
      },
      "unavailable": false
@@ -3971,7 +3974,8 @@
       "name": "Plans: Heavy Mithril Helm",
       "skill": 220,
       "source": [
-       2
+       2,
+       16
       ]
      },
      "unavailable": false
@@ -4767,7 +4771,17 @@
       "item": 11614,
       "name": "Plans: Dark Iron Mail",
       "skill": 245,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "object",
+        "id": 173232,
+        "name": "Blacksmithing Plans",
+        "zone": 1584
+       }
+      ]
      },
      "unavailable": false
     },
@@ -5233,7 +5247,8 @@
       "name": "Plans: Radiant Breastplate",
       "skill": 245,
       "source": [
-       2
+       2,
+       16
       ]
      },
      "unavailable": false
@@ -5469,7 +5484,8 @@
       "name": "Plans: Radiant Boots",
       "skill": 265,
       "source": [
-       2
+       2,
+       16
       ]
      },
      "unavailable": false
@@ -5647,7 +5663,9 @@
       "item": 12702,
       "name": "Plans: Radiant Circlet",
       "skill": 270,
-      "source": []
+      "source": [
+       2
+      ]
      },
      "unavailable": false
     },
@@ -5744,7 +5762,17 @@
       "item": 12706,
       "name": "Plans: Runic Plate Shoulders",
       "skill": 275,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "npc",
+        "id": 4366,
+        "name": "Strashaz Serpent Guard",
+        "zone": 15
+       }
+      ]
      },
      "unavailable": false
     },
@@ -5772,7 +5800,17 @@
       "item": 12707,
       "name": "Plans: Runic Plate Boots",
       "skill": 275,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "npc",
+        "id": 1836,
+        "name": "Scarlet Cavalier",
+        "zone": 28
+       }
+      ]
      },
      "unavailable": false
     },
@@ -5866,7 +5904,17 @@
       "item": 12714,
       "name": "Plans: Runic Plate Helm",
       "skill": 280,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "npc",
+        "id": 4364,
+        "name": "Strashaz Warrior",
+        "zone": 15
+       }
+      ]
      },
      "unavailable": false
     },
@@ -5966,7 +6014,15 @@
       "item": 12718,
       "name": "Plans: Runic Breastplate",
       "skill": 285,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "zone",
+        "zone": 15
+       }
+      ]
      },
      "unavailable": false
     },
@@ -6478,7 +6534,17 @@
       "item": 12827,
       "name": "Plans: Serenity",
       "skill": 260,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "object",
+        "id": 176325,
+        "name": "Blacksmithing Plans",
+        "zone": 2017
+       }
+      ]
      },
      "unavailable": false
     },
@@ -6550,7 +6616,17 @@
       "item": 12830,
       "name": "Plans: Corruption",
       "skill": 265,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "object",
+        "id": 176327,
+        "name": "Blacksmithing Plans",
+        "zone": 2017
+       }
+      ]
      },
      "unavailable": false
     },
@@ -6749,7 +6825,17 @@
       "item": 12836,
       "name": "Plans: Frostguard",
       "skill": 300,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "npc",
+        "id": 1844,
+        "name": "Foreman Marcrid",
+        "zone": 28
+       }
+      ]
      },
      "unavailable": false
     },
@@ -8016,7 +8102,16 @@
       "item": 20554,
       "name": "Plans: Darkrune Breastplate",
       "skill": 300,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "item",
+        "id": 20469,
+        "name": "Decoded True Believer Clippings"
+       }
+      ]
      },
      "unavailable": false
     },
@@ -12823,7 +12918,15 @@
       "item": 251445,
       "name": "Plans: Blessed Plate Helm",
       "skill": 275,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "zone",
+        "zone": 28
+       }
+      ]
      },
      "unavailable": false
     },
@@ -16054,7 +16157,8 @@
       "name": "Pattern: Fine Leather Boots",
       "skill": 65,
       "source": [
-       2
+       2,
+       16
       ]
      },
      "unavailable": false
@@ -16529,7 +16633,7 @@
       "skill": 75,
       "source": [
        2,
-       16
+       21
       ]
      },
      "unavailable": false
@@ -17953,6 +18057,7 @@
       "skill": 30,
       "source": [
        2,
+       16,
        21
       ]
      },
@@ -18381,7 +18486,8 @@
       "name": "Pattern: Dusky Leather Leggings",
       "skill": 140,
       "source": [
-       2
+       2,
+       16
       ]
      },
      "unavailable": false
@@ -20541,7 +20647,9 @@
       "item": 15742,
       "name": "Pattern: Warbear Harness",
       "skill": 250,
-      "source": []
+      "source": [
+       2
+      ]
      },
      "unavailable": false
     },
@@ -20918,7 +21026,17 @@
       "item": 15753,
       "name": "Pattern: Stormshroud Armor",
       "skill": 260,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "npc",
+        "id": 6138,
+        "name": "Arkkoran Oracle",
+        "zone": 16
+       }
+      ]
      },
      "unavailable": false
     },
@@ -21193,7 +21311,8 @@
       "name": "Pattern: Wicked Leather Pants",
       "skill": 265,
       "source": [
-       2
+       2,
+       16
       ]
      },
      "unavailable": false
@@ -21346,7 +21465,17 @@
       "item": 15764,
       "name": "Pattern: Stormshroud Shoulders",
       "skill": 270,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "npc",
+        "id": 6144,
+        "name": "Son of Arkkoroc",
+        "zone": 16
+       }
+      ]
      },
      "unavailable": false
     },
@@ -21457,7 +21586,16 @@
       "item": 15771,
       "name": "Pattern: Living Breastplate",
       "skill": 290,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "npc",
+        "id": 1813,
+        "name": "Decaying Horror"
+       }
+      ]
      },
      "unavailable": false
     },
@@ -21851,7 +21989,17 @@
       "item": 15777,
       "name": "Pattern: Runic Leather Shoulders",
       "skill": 285,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "npc",
+        "id": 10425,
+        "name": "Crimson Battle Mage",
+        "zone": 2017
+       }
+      ]
      },
      "unavailable": false
     },
@@ -22238,7 +22386,17 @@
       "item": 18514,
       "name": "Pattern: Girdle of Insight",
       "skill": 290,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "object",
+        "id": 179501,
+        "name": "Knot Thimblejack's Cache",
+        "zone": 2557
+       }
+      ]
      },
      "unavailable": false
     },
@@ -22268,7 +22426,17 @@
       "item": 18515,
       "name": "Pattern: Mongoose Boots",
       "skill": 290,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "object",
+        "id": 179501,
+        "name": "Knot Thimblejack's Cache",
+        "zone": 2557
+       }
+      ]
      },
      "unavailable": false
     },
@@ -22427,7 +22595,17 @@
       "item": 18519,
       "name": "Pattern: Shifting Cloak",
       "skill": 300,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "object",
+        "id": 179501,
+        "name": "Knot Thimblejack's Cache",
+        "zone": 2557
+       }
+      ]
      },
      "unavailable": false
     },
@@ -23324,7 +23502,17 @@
       "item": 21548,
       "name": "Pattern: Stormshroud Gloves",
       "skill": 290,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "npc",
+        "id": 14454,
+        "name": "The Windreaver",
+        "zone": 1377
+       }
+      ]
      },
      "unavailable": false
     },
@@ -24552,7 +24740,17 @@
       "item": 252917,
       "name": "Pattern: Charged Scorpid Shoulders",
       "skill": 250,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "npc",
+        "id": 950,
+        "name": "Swamp Talker",
+        "zone": 8
+       }
+      ]
      },
      "unavailable": false
     },
@@ -25464,7 +25662,17 @@
       "item": 252892,
       "name": "Pattern: Dawn Armor",
       "skill": 300,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "npc",
+        "id": 11443,
+        "name": "Gordok Ogre-Mage",
+        "zone": 357
+       }
+      ]
      },
      "unavailable": false
     },
@@ -25657,7 +25865,17 @@
       "item": 252887,
       "name": "Pattern: Tooled Leather Epaulets",
       "skill": 275,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "npc",
+        "id": 9777,
+        "name": "Flamekin Sprite",
+        "zone": 46
+       }
+      ]
      },
      "unavailable": false
     },
@@ -25766,7 +25984,17 @@
       "item": 252884,
       "name": "Pattern: Wicked Leather Shoulders",
       "skill": 270,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "npc",
+        "id": 8523,
+        "name": "Scourge Soldier",
+        "zone": 139
+       }
+      ]
      },
      "unavailable": false
     },
@@ -33794,6 +34022,43 @@
       "source": []
      },
      "unavailable": true
+    },
+    {
+     "spell": 1294289,
+     "name": "Centaur Hoofwarmers",
+     "item": 274490,
+     "count": 1,
+     "reagents": {
+      "4304": 12,
+      "8343": 2
+     },
+     "colors": [
+      165,
+      170,
+      175,
+      180
+     ],
+     "learnedat": 165,
+     "trainingcost": null,
+     "source": [
+      5
+     ],
+     "pattern": 274491,
+     "unavailable": false,
+     "patternSource": {
+      "item": 274491,
+      "name": "Pattern: Centaur Hoofwarmers",
+      "skill": 165,
+      "source": [
+       5
+      ],
+      "from": [
+       {
+        "kind": "zone",
+        "zone": 405
+       }
+      ]
+     }
     }
    ],
    "unmatchedPatterns": [
@@ -33810,8 +34075,7 @@
     251756,
     251757,
     251758,
-    252849,
-    274491
+    252849
    ]
   },
   "171": {
@@ -35940,7 +36204,15 @@
       "item": 13479,
       "name": "Recipe: Elixir of the Sages",
       "skill": 270,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "zone",
+        "zone": 139
+       }
+      ]
      },
      "unavailable": false
     },
@@ -36371,7 +36643,9 @@
       "item": 13493,
       "name": "Recipe: Greater Arcane Elixir",
       "skill": 285,
-      "source": []
+      "source": [
+       2
+      ]
      },
      "unavailable": false
     },
@@ -36477,7 +36751,9 @@
       "item": 13496,
       "name": "Recipe: Greater Nature Protection Potion",
       "skill": 290,
-      "source": []
+      "source": [
+       2
+      ]
      },
      "unavailable": false
     },
@@ -36545,7 +36821,15 @@
       "item": 13499,
       "name": "Recipe: Greater Shadow Protection Potion",
       "skill": 290,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "zone",
+        "zone": 139
+       }
+      ]
      },
      "unavailable": false
     },
@@ -36692,6 +36976,7 @@
       "name": "Recipe: Flask of Petrification",
       "skill": 300,
       "source": [
+       2,
        5
       ],
       "from": [
@@ -37518,13 +37803,20 @@
       "name": "Recipe: Distilled Firewater",
       "skill": 250,
       "source": [
-       4
+       4,
+       5
       ],
       "from": [
        {
         "kind": "quest",
         "id": 86927,
         "name": "Running Firewater"
+       },
+       {
+        "kind": "npc",
+        "id": 11555,
+        "name": "Gorn One Eye",
+        "zone": 361
        }
       ]
      },
@@ -45399,6 +45691,7 @@
       "skill": 80,
       "source": [
        2,
+       16,
        21
       ]
      },
@@ -45459,6 +45752,7 @@
       "skill": 75,
       "source": [
        2,
+       16,
        21
       ]
      },
@@ -45571,7 +45865,8 @@
       "name": "Pattern: Phoenix Pants",
       "skill": 100,
       "source": [
-       2
+       2,
+       16
       ]
      },
      "unavailable": false
@@ -46273,7 +46568,6 @@
       "skill": 75,
       "source": [
        2,
-       16,
        21
       ]
      },
@@ -46652,6 +46946,7 @@
       "skill": 35,
       "source": [
        2,
+       16,
        21
       ]
      },
@@ -46799,7 +47094,8 @@
       "name": "Pattern: Stylish Blue Shirt",
       "skill": 95,
       "source": [
-       2
+       2,
+       16
       ]
      },
      "unavailable": false
@@ -48398,7 +48694,8 @@
       "name": "Pattern: Red Mageweave Shoulders",
       "skill": 195,
       "source": [
-       2
+       2,
+       16
       ]
      },
      "unavailable": false
@@ -49110,7 +49407,8 @@
       "name": "Pattern: Runecloth Tunic",
       "skill": 215,
       "source": [
-       2
+       2,
+       16
       ]
      },
      "unavailable": false
@@ -49516,7 +49814,17 @@
       "item": 14482,
       "name": "Pattern: Cindercloth Cloak",
       "skill": 230,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "npc",
+        "id": 7037,
+        "name": "Thaurissan Firewalker",
+        "zone": 46
+       }
+      ]
      },
      "unavailable": false
     },
@@ -49616,7 +49924,17 @@
       "item": 14485,
       "name": "Pattern: Wizardweave Leggings",
       "skill": 230,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "npc",
+        "id": 8551,
+        "name": "Dark Summoner",
+        "zone": 139
+       }
+      ]
      },
      "unavailable": false
     },
@@ -50110,7 +50428,17 @@
       "item": 14500,
       "name": "Pattern: Wizardweave Robe",
       "skill": 255,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "npc",
+        "id": 8526,
+        "name": "Dark Caster",
+        "zone": 139
+       }
+      ]
      },
      "unavailable": false
     },
@@ -50311,7 +50639,9 @@
       "item": 14509,
       "name": "Pattern: Mooncloth Circlet",
       "skill": 280,
-      "source": []
+      "source": [
+       2
+      ]
      },
      "unavailable": false
     },
@@ -50819,7 +51149,17 @@
       "item": 18414,
       "name": "Pattern: Belt of the Archmage",
       "skill": 295,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "object",
+        "id": 179501,
+        "name": "Knot Thimblejack's Cache",
+        "zone": 2557
+       }
+      ]
      },
      "unavailable": false
     },
@@ -51016,9 +51356,16 @@
       "name": "Pattern: Mooncloth Robe",
       "skill": 275,
       "source": [
+       2,
        5
       ],
       "from": [
+       {
+        "kind": "npc",
+        "id": 11457,
+        "name": "Wildspawn Hellcaller",
+        "zone": 2557
+       },
        {
         "kind": "npc",
         "id": 14371,
@@ -51413,7 +51760,16 @@
       "item": 20548,
       "name": "Pattern: Runed Stygian Belt",
       "skill": 285,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "item",
+        "id": 20469,
+        "name": "Decoded True Believer Clippings"
+       }
+      ]
      },
      "unavailable": false
     },
@@ -51443,7 +51799,16 @@
       "item": 20547,
       "name": "Pattern: Runed Stygian Boots",
       "skill": 285,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "item",
+        "id": 20469,
+        "name": "Decoded True Believer Clippings"
+       }
+      ]
      },
      "unavailable": false
     },
@@ -51472,7 +51837,16 @@
       "item": 20546,
       "name": "Pattern: Runed Stygian Leggings",
       "skill": 285,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "item",
+        "id": 20469,
+        "name": "Decoded True Believer Clippings"
+       }
+      ]
      },
      "unavailable": false
     },
@@ -56620,7 +56994,17 @@
       "item": 254128,
       "name": "Pattern: Ghostweave Mantle",
       "skill": 250,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "npc",
+        "id": 5978,
+        "name": "Dreadmaul Warlock",
+        "zone": 4
+       }
+      ]
      },
      "unavailable": false
     },
@@ -56650,7 +57034,17 @@
       "item": 254130,
       "name": "Pattern: Ghostweave Boots",
       "skill": 255,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "npc",
+        "id": 8520,
+        "name": "Plague Ravager",
+        "zone": 139
+       }
+      ]
      },
      "unavailable": false
     },
@@ -56678,7 +57072,17 @@
       "item": 254132,
       "name": "Pattern: Earthenweave Cuffs",
       "skill": 255,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "npc",
+        "id": 12178,
+        "name": "Tortured Druid",
+        "zone": 1377
+       }
+      ]
      },
      "unavailable": false
     },
@@ -56750,7 +57154,17 @@
       "item": 254136,
       "name": "Pattern: Ghostweave Hood",
       "skill": 260,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "npc",
+        "id": 7149,
+        "name": "Withered Protector",
+        "zone": 361
+       }
+      ]
      },
      "unavailable": false
     },
@@ -58981,6 +59395,7 @@
       "skill": 75,
       "source": [
        2,
+       16,
        21
       ]
      },
@@ -60290,7 +60705,8 @@
       "name": "Schematic: EZ-Thro Dynamite",
       "skill": 100,
       "source": [
-       2
+       2,
+       21
       ]
      },
      "unavailable": false
@@ -60367,16 +60783,7 @@
       "name": "Schematic: Gnomish Universal Remote",
       "skill": 125,
       "source": [
-       2,
        5
-      ],
-      "from": [
-       {
-        "kind": "npc",
-        "id": 7800,
-        "name": "Mekgineer Thermaplugg",
-        "zone": 721
-       }
       ]
      },
      "unavailable": false
@@ -62374,7 +62781,17 @@
       "item": 16054,
       "name": "Schematic: Arcanite Dragonling",
       "skill": 300,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "npc",
+        "id": 7437,
+        "name": "Cobalt Mageweaver",
+        "zone": 618
+       }
+      ]
      },
      "unavailable": false
     },
@@ -62402,7 +62819,17 @@
       "item": 16053,
       "name": "Schematic: Master Engineer's Goggles",
       "skill": 290,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "npc",
+        "id": 8900,
+        "name": "Doomforge Arcanasmith",
+        "zone": 1584
+       }
+      ]
      },
      "unavailable": false
     },
@@ -62948,9 +63375,16 @@
       "name": "Schematic: Powerful Seaforium Charge",
       "skill": 275,
       "source": [
+       2,
        5
       ],
       "from": [
+       {
+        "kind": "npc",
+        "id": 1827,
+        "name": "Scarlet Sentinel",
+        "zone": 28
+       },
        {
         "kind": "npc",
         "id": 11185,
@@ -65184,7 +65618,17 @@
       "item": 264225,
       "name": "Schematic: EZ-Thro Shell",
       "skill": 285,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "npc",
+        "id": 7372,
+        "name": "Deadwind Warlock",
+        "zone": 41
+       }
+      ]
      },
      "unavailable": false
     },
@@ -65256,7 +65700,17 @@
       "item": 264227,
       "name": "Schematic: EZ-Thro Dark Bomb",
       "skill": 300,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "npc",
+        "id": 8545,
+        "name": "Abomination",
+        "zone": 139
+       }
+      ]
      },
      "unavailable": false
     },
@@ -65324,7 +65778,17 @@
       "item": 264229,
       "name": "Schematic: EZ-Thro Field Transporter: Gadgetzan",
       "skill": 300,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "npc",
+        "id": 10498,
+        "name": "Spectral Tutor",
+        "zone": 2057
+       }
+      ]
      },
      "unavailable": false
     },
@@ -65351,7 +65815,17 @@
       "item": 264230,
       "name": "Schematic: SAF-T Emergency Ripper: Everlook",
       "skill": 300,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "npc",
+        "id": 10426,
+        "name": "Crimson Inquisitor",
+        "zone": 2017
+       }
+      ]
      },
      "unavailable": false
     },
@@ -65379,7 +65853,9 @@
       "item": 264231,
       "name": "Schematic: EZ and SAF Field Transporter: Mt. Hyjal",
       "skill": 300,
-      "source": []
+      "source": [
+       2
+      ]
      },
      "unavailable": false
     },
@@ -67023,7 +67499,8 @@
       "skill": 60,
       "source": [
        2,
-       16
+       16,
+       21
       ]
      },
      "unavailable": false
@@ -67077,8 +67554,7 @@
       "name": "Formula: Enchant Chest - Lesser Intellect",
       "skill": 80,
       "source": [
-       2,
-       5
+       2
       ],
       "from": [
        {
@@ -68698,7 +69174,8 @@
       "name": "Formula: Enchant Bracer - Greater Spirit",
       "skill": 220,
       "source": [
-       2
+       2,
+       16
       ]
      },
      "unavailable": false
@@ -69647,7 +70124,8 @@
       "name": "Formula: Enchant Boots - Spirit",
       "skill": 275,
       "source": [
-       2
+       2,
+       16
       ]
      },
      "unavailable": false
@@ -69678,9 +70156,16 @@
       "name": "Formula: Enchant Chest - Major Stamina",
       "skill": 275,
       "source": [
+       2,
        5
       ],
       "from": [
+       {
+        "kind": "npc",
+        "id": 7026,
+        "name": "Blackrock Sorcerer",
+        "zone": 46
+       },
        {
         "kind": "npc",
         "id": 11189,
@@ -69714,7 +70199,17 @@
       "item": 16222,
       "name": "Formula: Enchant Shield - Superior Spirit",
       "skill": 280,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "npc",
+        "id": 9447,
+        "name": "Scarlet Warder",
+        "zone": 139
+       }
+      ]
      },
      "unavailable": false
     },
@@ -69743,7 +70238,17 @@
       "item": 16223,
       "name": "Formula: Enchant Weapon - Icy Chill",
       "skill": 285,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "npc",
+        "id": 7524,
+        "name": "Anguished Highborne",
+        "zone": 618
+       }
+      ]
      },
      "unavailable": false
     },
@@ -69772,9 +70277,16 @@
       "name": "Formula: Enchant Cloak - Superior Defense",
       "skill": 285,
       "source": [
+       2,
        5
       ],
       "from": [
+       {
+        "kind": "npc",
+        "id": 11444,
+        "name": "Gordok Mage-Lord",
+        "zone": 2557
+       },
        {
         "kind": "npc",
         "id": 12022,
@@ -69808,7 +70320,17 @@
       "item": 16242,
       "name": "Formula: Enchant Chest - Major Intellect",
       "skill": 290,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "npc",
+        "id": 9452,
+        "name": "Scarlet Enchanter",
+        "zone": 139
+       }
+      ]
      },
      "unavailable": false
     },
@@ -72945,7 +73467,17 @@
       "item": 249519,
       "name": "Formula: Frozen Heart of the Mountain",
       "skill": 265,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "npc",
+        "id": 16080,
+        "name": "Mor Grayhoof",
+        "zone": 1583
+       }
+      ]
      },
      "unavailable": false
     },
@@ -73053,7 +73585,17 @@
       "item": 249522,
       "name": "Formula: Greater Eternal Wand",
       "skill": 275,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "npc",
+        "id": 9778,
+        "name": "Flamekin Torcher",
+        "zone": 46
+       }
+      ]
      },
      "unavailable": false
     },
