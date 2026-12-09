@@ -1267,6 +1267,7 @@ test("the factions: the trade camp first with a star, crafting, world, PvP and c
     end
     eq(by[730].group, "pvp", "Stormpike Guard is a battleground's")
     eq(by[509].group, "pvp", "the League of Arathor too")
+    eq(by[2819].group, "raid", "The Watchers are a raid's faction")
     eq(by[72].group, "city", "Stormwind is a city")
     eq(by[576].group, "craft", "Timbermaw Hold sells recipes")
     eq(by[529].group, "craft", "the Argent Dawn sells its patterns for reputation")
