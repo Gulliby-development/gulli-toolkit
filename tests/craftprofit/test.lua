@@ -666,6 +666,7 @@ end
 
 test("no auction prices at all: the route still goes on, at guessed auction prices", function()
     local c, st = core(), smith()
+    st.noPrices = true
     local P = prefs({ target = 225 })
     local plan = c.Plan(st, P)
     eq(plan.reached, 225, "the whole way, not a stop at 170")
@@ -730,6 +731,45 @@ test("a guessed price: an old price first, else the sell price times AH_GUESS; n
     for _, l in ipairs(has(c.Route(st, plan), "STOP_AH_BUY").lines) do
         if l.id == "iron" then eq(l.guess, nil); eq(l.price, 500) end
     end
+end)
+
+test("an item the auction never showed and no vendor sells is not bought: its recipe is left out", function()
+    local c = core()
+    local function st()
+        return { skill = 1, cap = 75, level = 10,
+            items = { core = { name = "Fiery Core", vend = 1 }, leather = { name = "Light Leather", ah = 100, age = 0, vend = 5 },
+                      a = { name = "Core Boots", vend = 1 }, b = { name = "Leather Boots", vend = 1 } },
+            recipes = { a = { name = "Core Boots", skill = { 1, 30, 50 }, r = { core = 1 }, out = "a", learned = true },
+                        b = { name = "Leather Boots", skill = { 1, 30, 50 }, r = { leather = 1 }, out = "b", learned = true } } }
+    end
+    local s1 = st()
+    local plan = c.Plan(s1, prefs({ target = 30 }))
+    eq(plan.reached, 30)
+    eq(plan.ahBuy.core, nil, "never seen at the auction, no vendor: not there to buy")
+    for _, sg in ipairs(plan.segs) do eq(sg.rid, "b") end
+    -- an old price says it was there once: then it is a guess as before
+    s1.items.core.ah, s1.items.core.age = 5, 30
+    plan = c.Plan(s1, prefs({ target = 30 }))
+    assert((plan.ahBuy.core or 0) > 0, "an old price is a guess")
+    -- no price addon at all: everything is a guess, so a route still exists
+    local s2 = st()
+    s2.noPrices = true
+    plan = c.Plan(s2, prefs({ target = 30 }))
+    assert((plan.ahBuy.core or 0) > 0, "with no prices at all the guess stays")
+end)
+
+test("a recipe the route learned makes the intermediates of the later steps", function()
+    local c = core()
+    local s = { skill = 1, cap = 75, level = 10,
+        items = { cloth = { name = "Linen Cloth", ah = 10, age = 0, vend = 1 }, bolt = { name = "Bolt of Linen", ah = 1000, age = 0, vend = 1 },
+                  shirt = { name = "Linen Shirt", vend = 1 } },
+        recipes = { bolt = { name = "Bolt of Linen", skill = { 1, 15, 25 }, r = { cloth = 2 }, out = "bolt", src = { t = "trainer", cost = 50 } },
+                    shirt = { name = "Linen Shirt", skill = { 20, 40, 60 }, r = { bolt = 1 }, out = "shirt", learned = true } } }
+    local plan = c.Plan(s, prefs({ target = 55 }))
+    eq(plan.reached, 55)
+    assert(plan.buyRecipes.bolt, "the bolt recipe is learned on the way")
+    eq(plan.ahBuy.bolt, nil, "no bolt bought at 10 times what it costs to make")
+    assert((plan.prep.bolt or 0) > 0, "the shirts' bolts are made")
 end)
 
 test("every price addon is read: auxForever, Naowh Forever, TSM, Hammerprice; a fresh price wins", function()
@@ -857,7 +897,7 @@ end)
 
 test("Enchanting: enchants make no item, so they only level; a wand can also earn", function()
     local n = game({
-        items = { [8] = { name = "Strange Dust", sell = 10 }, [9] = { name = "Lesser Magic Wand", sell = 100 } },
+        items = { [8] = { name = "Strange Dust", sell = 10, ah = 40, age = 30 }, [9] = { name = "Lesser Magic Wand", sell = 100 } },
         prof = { name = "Enchanting", skill = 100, cap = 150, recipes = {
             { id = 201, name = "Enchant Bracer - Minor Health", learned = true, diff = 0, grey = 125, r = { [8] = 1 } },
             { id = 202, name = "Lesser Magic Wand", learned = true, diff = 1, grey = 130, out = 9, r = { [8] = 1 } },
