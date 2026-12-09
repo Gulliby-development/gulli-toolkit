@@ -19,6 +19,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 SNAP = os.path.join(ROOT, "tools", "bislist", "wowtbc.json")
 OUT = os.path.join(ROOT, "Gulli-MyBisList", "Data.lua")
 SET_ITEMS = os.path.join(ROOT, "tools", "bislist", "set-items.json")
+# WoW Forever's crafted tier 1 sets, which the site does not list (hand-made snapshot, see its _source).
+CRAFTED = os.path.join(ROOT, "tools", "bislist", "crafted-sets.json")
 
 CLASS_ORDER = ["WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID"]
 TANKS = {"feral tank", "protection"}
@@ -110,7 +112,7 @@ PVP_CLASS = {"Battlegear": "WARRIOR", "Threads": "WARLOCK", "Pursuit": "HUNTER",
 # Other sets of one class (Zul'Gurub, Ahn'Qiraj).
 CLASS_SETS = {"Predator's Armor": "HUNTER", "Demoniac's Threads": "WARLOCK", "Illusionist's Attire": "MAGE",
               "Doomcaller's Malevolence": "WARLOCK"}
-SET_KINDS = ["t0", "t05", "pvp", "class", "any"]
+SET_KINDS = ["t0", "t05", "craft", "pvp", "class", "any"]
 ARMOR_SUB = {1: "cloth", 2: "leather", 3: "mail", 4: "plate"}
 ARMOR_RANK = {"": 0, "cloth": 1, "leather": 2, "mail": 3, "plate": 4}
 
@@ -349,9 +351,28 @@ def stage_lists(info, items):
     return lists
 
 
-def build(snap, extra=None):
+def add_crafted(snap, crafted, rows, listed):
+    """The crafted tier 1 sets: their rows (kind craft; one the site lists by the same id gives way)
+    and their pieces as snapshot items, so they get an item row and a craft source."""
+    ids = {int(k) for k in crafted.get("sets", {})}
+    rows[:] = [r for r in rows if r[0] not in ids]
+    for sid, s in sorted(crafted.get("sets", {}).items(), key=lambda kv: int(kv[0])):
+        pieces = []
+        for iid, name, slot, quality, ilvl, level in s["pieces"]:
+            pieces.append(iid)
+            listed.add(iid)
+            snap["items"].setdefault(str(iid), [name, slot, s["armor"], {2: "uncommon", 3: "rare", 4: "epic"}[quality],
+                                                ilvl, level, "boe", s["profession"], "Crafted"])
+        rows.append([int(sid), s["name"], "craft", s["class"], s["armor"], False, False, pieces,
+                     s.get("counts") or crafted["counts"]])
+    rows.sort(key=lambda r: (SET_KINDS.index(r[2]), CLASS_ORDER.index(r[3]) if r[3] else 99, r[0]))
+
+
+def build(snap, extra=None, crafted=None):
     items = snap["items"]
     set_rows, set_listed, set_names, set_steps = build_sets(snap, extra or {})
+    if crafted:
+        add_crafted(snap, crafted, set_rows, set_listed)
     specs = []
     for slug, info in snap["specs"].items():
         specs.append((CLASS_ORDER.index(info["class"].upper()), slug, info))
@@ -454,7 +475,11 @@ def main():
     if os.path.exists(SET_ITEMS):
         with open(SET_ITEMS, encoding="utf-8") as f:
             extra = json.load(f)
-    text = build(data, extra)
+    crafted = None
+    if os.path.exists(CRAFTED):
+        with open(CRAFTED, encoding="utf-8") as f:
+            crafted = json.load(f)
+    text = build(data, extra, crafted)
     with open(dest, "w", encoding="utf-8") as f:
         f.write(text)
     print("wrote", dest, len(text) // 1024, "KB")

@@ -733,6 +733,12 @@ function ns.Progress(list)
     return have, of
 end
 
+-- A trade's name in the client's language (the data names it in English).
+local function tradeName(what)
+    local t = L["PROF_" .. what]
+    return t ~= "PROF_" .. what and t or what
+end
+
 -- Where an item comes from, as one short line and the kind of source.
 function ns.SourceText(id)
     local it = D.item[id]
@@ -748,7 +754,7 @@ function ns.SourceText(id)
     elseif kind == "rep" then
         return where ~= "" and (what .. ns.Dot() .. where) or what, kind
     elseif kind == "craft" then
-        return L.SRC_CRAFT:format(what), kind
+        return L.SRC_CRAFT:format(tradeName(what)), kind
     elseif kind == "pvp" then
         return L.SRC_PVP, kind
     elseif kind == "vendor" then
@@ -775,7 +781,9 @@ function ns.SourcePlace(id)
     if not s then return "" end
     if s[1] == "boss" and s[3] ~= "" then
         return GulliDungeonJournal and GulliDungeonJournal.Name and GulliDungeonJournal.Name(s[3]) or D.dungeons[s[3]] or ""
-    elseif s[1] == "rep" or s[1] == "craft" then
+    elseif s[1] == "craft" then
+        return tradeName(s[2])
+    elseif s[1] == "rep" then
         return s[2]
     elseif s[1] == "zone" then
         return s[3]
@@ -799,7 +807,7 @@ end
 -- Item sets ------------------------------------------------------------------------------------------
 
 -- The groups of the Sets tab, in the window's order, and the kinds of the data in each.
-ns.SET_GROUPS = { { "DUNGEON", { t0 = true, t05 = true } }, { "PVP", { pvp = true } },
+ns.SET_GROUPS = { { "DUNGEON", { t0 = true, t05 = true } }, { "CRAFT", { craft = true } }, { "PVP", { pvp = true } },
                   { "CLASS", { class = true } }, { "ANY", { any = true } } }
 ns.SET_ICON = "Interface\\Icons\\INV_Helmet_08"
 ns.CLASSES = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }

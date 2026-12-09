@@ -2572,6 +2572,17 @@ S.mybislist = { default = { spec = mbSpec(), open = function(ns, W) mbOpen(ns, W
         ns.setId = 1778
         ns.ShowTab(2)
     end },
+    -- a crafted tier 1 set (Guardians of Hyjal patterns): a paladin with one Justice piece worn
+    setscraft = { spec = { level = 60, class = "PALADIN", faction = "Horde", spec = 70 }, open = function(ns, W)
+        mbOpen(ns, W); W.worn = { [10] = 273909 }; W.items = { [273909] = 1, [273911] = 1 }
+        ns.SetMySpec("PALADIN_RETRIBUTION"); ns.SetMain("auto")
+        local D = ns.Data
+        C_Item.GetItemNameByID = function(id) return D.item[id] and D.item[id][7] or D.names[id] or ("Item " .. id) end
+        W.tipLines[273908] = { "(2) Set: Increases your attack speed and casting speed by 1%.",
+            "(3) Set: +20 Stamina.", "(4) Set: +12 Strength.", "(5) Set: +10 Holy damage." }
+        ns.setId = 2106
+        ns.ShowTab(2)
+    end },
     setsmage = { spec = { level = 60, class = "MAGE", faction = "Horde", spec = 63 }, open = function(ns, W)
         mbOpen(ns, W); W.worn = {}; ns.SetMySpec("MAGE_FIRE"); ns.SetMain("auto")
         local D = ns.Data
