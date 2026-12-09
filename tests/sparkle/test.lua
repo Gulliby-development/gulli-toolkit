@@ -501,6 +501,92 @@ test("bags: quest items glow, quest starters only with their switch, nothing whe
     assert(not o1.shown, "glow left after disable")
 end)
 
+test("chests: lit only with their own switch, in their own colour, without a sound", function()
+    local Q = reset()
+    W.plate = frame()
+    W.soft = { guid = "GameObject-0-1-2-3-176224-9", name = "Supply Crate", related = false, lines = { { type = 0 } } }
+    Q.Enable(Q.Get)
+    Q.Refresh()
+    assert(not (_G.GulliSparkleMarker and _G.GulliSparkleMarker.shown), "a chest lit while the switch is off")
+    Q.Disable()
+    -- the chests' switch alone: the quest marks off, the game still picks objects
+    W.opts.loot, W.opts.world, W.opts.crosshair, W.opts.sound = true, false, false, false
+    Q.Enable(Q.Get)
+    assert(W.cvars.SoftTargetInteract == "3" and W.cvars.SoftTargetNameplateInteract == "1", "no object picking")
+    Q.Refresh()
+    local m = _G.GulliSparkleMarker
+    assert(m and m.shown, "the supply crate is not lit")
+    assert(m.v.kind == "loot", "kind")
+    local blue = Q.COLORS.blue
+    assert(m.v.color[1] == blue[1] and m.v.color[3] == blue[3], "not in the chests' colour")
+    assert(#W.sounds == 0, "a chest rang")
+    W.soft = { guid = "GameObject-0-1-2-3-555-1", name = "Mailbox" }
+    Q.Refresh()
+    assert(not m.shown or m.v.leaving, "a mailbox kept the light")
+    Q.Disable()
+end)
+
+test("a quest object wins over a chest and keeps its colour and sound", function()
+    local Q = reset()
+    W.opts.loot = true
+    Q.Enable(Q.Get)
+    W.plate = frame()
+    W.soft = { guid = "GameObject-0-1-2-3-17-1", name = "Battered Chest", related = true }
+    Q.Refresh()
+    local m = _G.GulliSparkleMarker
+    assert(m.shown and m.v.kind == "quest", "not a quest mark")
+    assert(m.v.color[1] == Q.COLORS.gold[1], "quest colour")
+    assert(#W.sounds == 1, "no sound for the quest")
+    Q.Disable()
+end)
+
+test("chest names: whole words, word ends, anywhere, and words that keep it dark", function()
+    local Q = reset()
+    assert(Q.LootName("Supply Crate") and Q.LootName("Large Iron Bound Chest") and Q.LootName("Battered Footlocker"))
+    assert(not Q.LootName("Mailbox") and not Q.LootName("Copper Vein") and not Q.LootName(nil))
+    local de = { "*truhe", "*kiste", "-brief" }
+    assert(Q.LootName("Vorratskiste", de) and Q.LootName("Große Truhe", de) and not Q.LootName("Briefkasten", de))
+    local ru = {}
+    for w in ("*сундук,ящик,-почтов"):gmatch("[^,]+") do ru[#ru + 1] = Q.Fold(w) end
+    assert(Q.LootName("Ящик с припасами", ru), "capital Cyrillic")
+    assert(Q.LootName("Окованный СУНДУК", ru), "upper case Cyrillic")
+    assert(not Q.LootName("Почтовый ящик", ru), "a mailbox")
+    local zh = { "~箱", "-~邮" }
+    assert(Q.LootName("补给箱", zh) and not Q.LootName("邮箱", zh))
+    assert(Q.Fold("ÄÖÜ") == "äöü" and Q.Fold("ЁЖ") == "ёж")
+end)
+
+test("a chest looted once is known by its id; gathering and fishing teach nothing", function()
+    local Q = reset()
+    W.opts.loot = true
+    Q.Enable(Q.Get)
+    W.plate = frame()
+    local src = "GameObject-0-1-2-3-4242-7"
+    GetNumLootItems = function() return 1 end
+    GetLootSourceInfo = function() return src, 1 end
+    IsFishingLoot = function() return false end
+    C_Spell = { GetSpellName = function(id) return ({ [2575] = "Mining", [2366] = "Herb Gathering", [3365] = "Opening" })[id] end }
+    -- a mining cast, then its loot: no chest
+    local ev = W.frames[#W.frames]
+    for _, f in ipairs(W.frames) do if f.events.LOOT_READY then ev = f end end
+    ev.scripts.OnEvent(ev, "UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 2575)
+    ev.scripts.OnEvent(ev, "LOOT_READY")
+    assert(not (GulliToolkitDB.sparkleLoot and GulliToolkitDB.sparkleLoot[4242]), "an ore vein learned")
+    W.time = W.time + 20
+    IsFishingLoot = function() return true end
+    ev.scripts.OnEvent(ev, "LOOT_READY")
+    assert(not (GulliToolkitDB.sparkleLoot and GulliToolkitDB.sparkleLoot[4242]), "a fishing pool learned")
+    IsFishingLoot = function() return false end
+    ev.scripts.OnEvent(ev, "UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 3365)
+    ev.scripts.OnEvent(ev, "LOOT_READY")
+    assert(GulliToolkitDB.sparkleLoot[4242], "the opened chest was not learned")
+    W.soft = { guid = "GameObject-0-9-9-9-4242-8", name = "Odd Thing" }
+    Q.Refresh()
+    assert(_G.GulliSparkleMarker and _G.GulliSparkleMarker.shown, "a known chest is not lit")
+    Q.Disable()
+    GetNumLootItems, GetLootSourceInfo, IsFishingLoot, C_Spell = nil, nil, nil, nil
+end)
+
 test("texts: every key the tweak reads is in every language", function()
     local Q = reset()
     local lns = {}
@@ -517,6 +603,7 @@ test("texts: every key the tweak reads is in every language", function()
         for k in pairs(keys) do assert(t[k], lang .. " lacks " .. k) end
         assert(select(2, t.TWP_SPARKLE_YD:gsub("%%d", "")) == 1, lang .. " YD")
         assert(select(2, t.TWP_SPARKLE_PRESS:gsub("%%s", "")) == 2, lang .. " PRESS")
+        assert(t.TWP_SPARKLE_LOOT_WORDS:find("-", 1, true), lang .. " has no word that keeps a mailbox dark")
     end
 end)
 

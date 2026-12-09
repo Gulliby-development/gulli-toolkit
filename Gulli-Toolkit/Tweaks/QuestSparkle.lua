@@ -16,7 +16,7 @@ Q.KEY = "questSparkle"
 Q.DEFAULTS = {
     world = true, style = "glow", bright = 4, size = 3, color = "gold", pulse = true,
     crosshair = true, sound = true, range = 15, around = true, icons = true,
-    bags = true, bagsStart = true,
+    bags = true, bagsStart = true, loot = false, lootColor = "blue",
 }
 Q.STYLES = { "glow", "ring", "beam", "arrow", "stars" }
 Q.COLORS = {
@@ -107,7 +107,7 @@ end
 function Q.CVars(g)
     g = g or get
     local want = {}
-    if g("world") or g("crosshair") or g("sound") then
+    if g("world") or g("loot") or g("crosshair") or g("sound") then
         want.SoftTargetInteract = "3"            -- keyboard and gamepad pick objects
         want.SoftTargetNameplateInteract = "1"   -- the picked object gets a nameplate
         local r = tonumber(g("range")) or Q.DEFAULTS.range
@@ -275,6 +275,145 @@ function Q.IsObject(guid)
     return type(guid) == "string" and guid:find("^GameObject%-") ~= nil
 end
 
+-- Chests and loot boxes ---------------------------------------------------------------------------
+-- The game does not tell an addon what kind of object it picked, so a chest is known by its name
+-- (the words of the client's language in TWP_SPARKLE_LOOT_WORDS, English always) or by its
+-- object id once the player looted one like it (GulliToolkitDB.sparkleLoot, account-wide).
+-- A word matches a whole word of the name; "*w" the end of a word (German compounds), "~w"
+-- anywhere (Chinese), and "-w" anywhere keeps the object dark (a mailbox).
+
+Q.LOOT_WORDS_EN = "chest,crate,box,coffer,strongbox,footlocker,lockbox,cache,trunk,treasure,-mailbox"
+
+-- Lower case for Latin-1 and Cyrillic letters too, which string.lower leaves alone.
+function Q.Fold(text)
+    text = text:lower()
+    text = text:gsub("\195([\128-\158])", function(c)
+        local b = c:byte()
+        if b == 151 then return "\195" .. c end
+        return "\195" .. string.char(b + 32)
+    end)
+    text = text:gsub("\208([\144-\175])", function(c)
+        local b = c:byte()
+        if b < 160 then return "\208" .. string.char(b + 32) end
+        return "\209" .. string.char(b - 32)
+    end)
+    text = text:gsub("\208\129", "\209\145")
+    return text
+end
+
+local function wordList(text)
+    local list = {}
+    for w in (text or ""):gmatch("[^,]+") do
+        w = Q.Fold(w:gsub("^%s+", ""):gsub("%s+$", ""))
+        if w ~= "" then list[#list + 1] = w end
+    end
+    return list
+end
+
+function Q.LootWords()
+    if st.lootWords then return st.lootWords end
+    local list = wordList(Q.LOOT_WORDS_EN)
+    if L.TWP_SPARKLE_LOOT_WORDS and L.TWP_SPARKLE_LOOT_WORDS ~= Q.LOOT_WORDS_EN then
+        for _, w in ipairs(wordList(L.TWP_SPARKLE_LOOT_WORDS)) do list[#list + 1] = w end
+    end
+    st.lootWords = list
+    return list
+end
+
+-- Whether a name reads as a chest or a loot box.
+function Q.LootName(name, words)
+    if type(name) ~= "string" or secret(name) or name == "" then return false end
+    local low = Q.Fold(name)
+    words = words or Q.LootWords()
+    local found = false
+    for _, w in ipairs(words) do
+        local first, rest = w:sub(1, 1), w:sub(2)
+        if first == "-" then
+            if rest:sub(1, 1) == "~" then rest = rest:sub(2) end
+            if low:find(rest, 1, true) then return false end
+        elseif not found then
+            if first == "~" then
+                found = low:find(rest, 1, true) ~= nil
+            else
+                for part in low:gmatch("[^%s%p]+") do
+                    if first == "*" then
+                        if #part >= #rest and part:sub(-#rest) == rest then found = true; break end
+                    elseif part == w then
+                        found = true; break
+                    end
+                end
+            end
+        end
+    end
+    return found
+end
+
+-- The object id inside a GameObject guid: GameObject-0-server-instance-zone-ID-spawn.
+function Q.ObjectId(guid)
+    if type(guid) ~= "string" or secret(guid) then return nil end
+    return tonumber(guid:match("^GameObject%-%d+%-%d+%-%d+%-%d+%-(%d+)"))
+end
+
+local function lootIds()
+    if type(GulliToolkitDB) ~= "table" then GulliToolkitDB = {} end
+    if type(GulliToolkitDB.sparkleLoot) ~= "table" then GulliToolkitDB.sparkleLoot = {} end
+    return GulliToolkitDB.sparkleLoot
+end
+
+function Q.IsLootObject(guid, name)
+    local id = Q.ObjectId(guid)
+    if id and type(GulliToolkitDB) == "table" and type(GulliToolkitDB.sparkleLoot) == "table"
+        and GulliToolkitDB.sparkleLoot[id] then
+        return true
+    end
+    return Q.LootName(name)
+end
+
+-- Gathering also opens a loot window from an object: herbs and ore are no chests.
+Q.GATHER_SPELLS = { 2366, 2575, 8613, 7620, 131474 }
+
+local function spellName(id)
+    if C_Spell and C_Spell.GetSpellName then
+        local ok, n = pcall(C_Spell.GetSpellName, id)
+        if ok then return n end
+    elseif GetSpellInfo then
+        local ok, n = pcall(GetSpellInfo, id)
+        if ok then return n end
+    end
+end
+
+function Q.IsGather(spellID)
+    if not spellID or secret(spellID) then return false end
+    local name = spellName(spellID)
+    for _, id in ipairs(Q.GATHER_SPELLS) do
+        if id == spellID then return true end
+        local n = name and spellName(id)
+        if n and not secret(n) and not secret(name) and n == name then return true end
+    end
+    return false
+end
+
+-- A loot window from a world object teaches its id, unless a gathering cast opened it.
+function Q.LearnLoot()
+    if not (GetLootSourceInfo and GetNumLootItems) then return end
+    if st.gatherAt and now() - st.gatherAt < 6 then return end
+    if IsFishingLoot then
+        local ok, fish = pcall(IsFishingLoot)
+        if ok and fish == true then return end
+    end
+    local ok, n = pcall(GetNumLootItems)
+    if not ok or type(n) ~= "number" or secret(n) then return end
+    for slot = 1, n do
+        local sources = { pcall(GetLootSourceInfo, slot) }
+        if sources[1] then
+            for i = 2, #sources, 2 do
+                local id = Q.ObjectId(sources[i])
+                if id then lootIds()[id] = true end
+            end
+        end
+    end
+end
+
 -- The object the game picked, when a quest needs it: a key (its guid, else its name), name.
 function Q.QuestObject()
     local guid = ask(UnitGUID, "softinteract")
@@ -292,6 +431,28 @@ function Q.QuestObject()
     if not need then need = Q.NamedInObjectives(name) end
     if not need then return nil end
     return key, name
+end
+
+-- The object to light and why: key, name and "quest" or "loot". A quest wins over a chest.
+function Q.PickedObject()
+    local key, name
+    if Q.Get("world") or Q.Get("crosshair") or Q.Get("sound") then key, name = Q.QuestObject() end
+    if key then return key, name, "quest" end
+    if not Q.Get("loot") then return nil end
+    local guid = ask(UnitGUID, "softinteract")
+    if not Q.IsObject(guid) then return nil end
+    name = ask(UnitName, "softinteract")
+    if type(name) ~= "string" then name = nil end
+    if not Q.IsLootObject(guid, name) then return nil end
+    key = guid or (name and "obj:" .. name)
+    if not key then return nil end
+    return key, name, "loot"
+end
+
+-- The colour of what is lit: the quest colour, or the chests' own.
+function Q.KindColor(kind)
+    if kind == "loot" then return Q.Color(Q.Get("lootColor")) end
+    return Q.Color(Q.Get("color"))
 end
 
 -- What a bag slot shows: "quest" (an item a quest needs), "start" (it starts a quest) or nil.
@@ -419,7 +580,8 @@ end
 function Q.Style(m, g)
     g = g or Q.Get
     m.v.style, m.v.size = g("style"), Q.Scale(g("size")) * 96
-    m.v.color, m.v.alpha, m.v.pulse = Q.Color(g("color")), Q.Alpha(g("bright")), g("pulse")
+    m.v.color = m.v.kind == "loot" and Q.Color(g("lootColor")) or Q.Color(g("color"))
+    m.v.alpha, m.v.pulse = Q.Alpha(g("bright")), g("pulse")
     for _, t in ipairs(m.parts) do t:Hide() end
     for _, w in ipairs(m.waves) do w.age = nil end
     for _, gl in ipairs(m.glints) do gl.age, gl.life = nil, nil end
@@ -755,8 +917,8 @@ function Q.PlaceCross(f, m)
     f.onMarker = m ~= nil
 end
 
-local function paintCross(f, name)
-    local c, a = Q.Color(Q.Get("color")), Q.Alpha(Q.Get("bright"))
+local function paintCross(f, name, kind)
+    local c, a = Q.KindColor(kind), Q.Alpha(Q.Get("bright"))
     -- the thin ring closer to white than the soft band under it, as on the marker
     f.ring:SetVertexColor(c[1] + (1 - c[1]) * 0.55, c[2] + (1 - c[2]) * 0.55, c[3] + (1 - c[3]) * 0.55, a)
     f.halo:SetVertexColor(c[1], c[2], c[3], a * 0.45)
@@ -767,10 +929,11 @@ end
 
 -- Follows what the game picked: shows the marker over its plate, the crosshair and the sound.
 function Q.Refresh()
-    local guid, name
-    if st.on then guid, name = Q.QuestObject() end
+    local guid, name, kind
+    if st.on then guid, name, kind = Q.PickedObject() end
+    local show = guid and (kind == "loot" or Q.Get("world"))
     local m = st.marker
-    local plate = guid and Q.Get("world") and plateOf("softinteract")
+    local plate = show and plateOf("softinteract")
     local t = now()
     if plate then
         st.lostAt = nil
@@ -784,13 +947,14 @@ function Q.Refresh()
             end
         end
         m.v.leaving = nil
+        if m.v.kind ~= kind then m.v.kind, m.v.dirty = kind, true end
         if m.v.style ~= Q.Get("style") or m.v.dirty then Q.Style(m); m.v.dirty = false end
         if m.SetScale then m:SetScale(Q.PlateScale(plate)) end
         m:ClearAllPoints()
         m:SetPoint("TOP", plate, "BOTTOM", 0, 0)
         st.plate = plate
         m:Show()
-    elseif m and m:IsShown() and not m.v.leaving and guid and guid == m.v.guid and Q.Get("world")
+    elseif m and m:IsShown() and not m.v.leaving and guid and guid == m.v.guid and show
         and (not st.lostAt or t - st.lostAt < Q.HOLD) then
         -- the plate went for a moment (far off, or handed over): the light waits where it stood
         if not st.lostAt then
@@ -805,13 +969,13 @@ function Q.Refresh()
     local onMarker = m and m:IsShown() and not m.v.leaving and m.v.guid ~= nil
     if guid and Q.Get("crosshair") then
         local f = buildCross()
-        paintCross(f, name)
+        paintCross(f, name, kind)
         Q.PlaceCross(f, onMarker and m or nil)
         f:Show()
     elseif st.cross then
         st.cross:Hide()
     end
-    if guid and guid ~= st.guid and Q.Get("sound") then
+    if guid and kind == "quest" and guid ~= st.guid and Q.Get("sound") then
         local t = now()
         if not st.rung[guid] or t - st.rung[guid] > Q.SOUND_GAP then
             st.rung[guid] = t
@@ -906,14 +1070,23 @@ end
 local events = {
     "PLAYER_SOFT_INTERACT_CHANGED", "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED",
     "QUEST_LOG_UPDATE", "BAG_UPDATE_DELAYED", "UPDATE_BINDINGS", "CURSOR_CHANGED",
+    "LOOT_READY", "UNIT_SPELLCAST_SUCCEEDED",
 }
 
 local function listen()
     if st.ev then return st.ev end
     local f = CreateFrame("Frame")
-    f:SetScript("OnEvent", function(_, event)
+    f:SetScript("OnEvent", function(_, event, unit, _, spellID)
         if not st.on then return end
         if event == "BAG_UPDATE_DELAYED" then Q.SoonBags(); return end
+        if event == "UNIT_SPELLCAST_SUCCEEDED" then
+            if unit == "player" and Q.Get("loot") and Q.IsGather(spellID) then st.gatherAt = now() end
+            return
+        end
+        if event == "LOOT_READY" then
+            if Q.Get("loot") then Q.LearnLoot() end
+            return
+        end
         if event == "QUEST_LOG_UPDATE" then st.objectives = nil; Q.SoonBags() end
         if event == "CURSOR_CHANGED" then Q.LearnFromCursor() end
         Q.Refresh()
@@ -945,7 +1118,7 @@ end
 
 function Q.Changed(opt, value, g)
     if not st.on then return end
-    if opt == "world" or opt == "crosshair" or opt == "sound" or opt == "range" or opt == "around" or opt == "icons" then
+    if opt == "world" or opt == "loot" or opt == "crosshair" or opt == "sound" or opt == "range" or opt == "around" or opt == "icons" then
         Q.ApplyCVars(Q.CVars(g or Q.Get))
     end
     if st.marker then st.marker.v.dirty = true end
@@ -969,22 +1142,27 @@ local function choices(list, prefix)
 end
 
 local function world(g) return g("world") end
+local function lit(g) return g("world") or g("loot") end
+local function loot(g) return g("loot") end
 local function bags(g) return g("bags") end
 
 Q.PANEL = {
     { kind = "head", label = L.TWP_SPARKLE_WORLD },
     { kind = "switch", key = "world", label = L.TWP_SPARKLE_MARK, tip = L.TWP_SPARKLE_MARK_T },
-    { kind = "choice", key = "style", label = L.TWP_SPARKLE_STYLE, values = choices(Q.STYLES, "TWP_SPARKLE_S_"), when = world },
-    { kind = "step", key = "bright", label = L.TWP_SPARKLE_BRIGHT, step = 1, min = 1, max = 5, when = world },
-    { kind = "step", key = "size", label = L.TWP_SPARKLE_SIZE, step = 1, min = 1, max = 5, when = world },
+    { kind = "choice", key = "style", label = L.TWP_SPARKLE_STYLE, values = choices(Q.STYLES, "TWP_SPARKLE_S_"), when = lit },
+    { kind = "step", key = "bright", label = L.TWP_SPARKLE_BRIGHT, step = 1, min = 1, max = 5, when = lit },
+    { kind = "step", key = "size", label = L.TWP_SPARKLE_SIZE, step = 1, min = 1, max = 5, when = lit },
     { kind = "choice", key = "color", label = L.TWP_SPARKLE_COLOR, values = choices(Q.COLOR_ORDER, "TWP_SPARKLE_C_") },
-    { kind = "switch", key = "pulse", label = L.TWP_SPARKLE_PULSE, when = world },
+    { kind = "switch", key = "pulse", label = L.TWP_SPARKLE_PULSE, when = lit },
     { kind = "switch", key = "crosshair", label = L.TWP_SPARKLE_CROSS, tip = L.TWP_SPARKLE_CROSS_T },
     { kind = "switch", key = "sound", label = L.TWP_SPARKLE_SOUND },
     { kind = "step", key = "range", label = L.TWP_SPARKLE_RANGE, step = 1, min = Q.RANGE_MIN, max = Q.RANGE_MAX,
       fmt = function(v) return string.format(L.TWP_SPARKLE_YD, v) end, tip = L.TWP_SPARKLE_RANGE_T },
     { kind = "switch", key = "around", label = L.TWP_SPARKLE_AROUND, tip = L.TWP_SPARKLE_AROUND_T },
     { kind = "switch", key = "icons", label = L.TWP_SPARKLE_ICONS },
+    { kind = "head", label = L.TWP_SPARKLE_LOOTHEAD },
+    { kind = "switch", key = "loot", label = L.TWP_SPARKLE_LOOT, tip = L.TWP_SPARKLE_LOOT_T },
+    { kind = "choice", key = "lootColor", label = L.TWP_SPARKLE_COLOR, values = choices(Q.COLOR_ORDER, "TWP_SPARKLE_C_"), when = loot },
     { kind = "head", label = L.TWP_SPARKLE_BAGS },
     { kind = "switch", key = "bags", label = L.TWP_SPARKLE_BAGGLOW, tip = L.TWP_SPARKLE_BAGGLOW_T },
     { kind = "switch", key = "bagsStart", label = L.TWP_SPARKLE_START, when = bags },
