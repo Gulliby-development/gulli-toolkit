@@ -1049,10 +1049,11 @@ end
 -- top with a star (the trade camp is one until the player takes the star away), then the
 -- factions that sell recipes, the other ones of the world, the battlegrounds' and the cities';
 -- inside a group the one for the highest level first.
-ns.FACTION_GROUPS = { "fav", "craft", "world", "pvp", "city" }
+ns.FACTION_GROUPS = { "fav", "craft", "world", "raid", "pvp", "city" }
 ns.MAIN_FACTIONS = { [2586] = true, [2587] = true }       -- the trade camps (Craftsman's Writs)
 ns.PVP_FACTIONS = { [729] = true, [730] = true, [509] = true, [510] = true, [889] = true, [890] = true,
                     [2798] = true, [2799] = true }        -- Alterac, Arathi, Warsong, Darkspear Islands
+ns.RAID_FACTIONS = { [2819] = true }                      -- The Watchers (Barrow Deeps)
 ns.CRAFT_MIN = 3                                          -- recipes that make a faction a crafting one
 -- The level a faction is worked on at, where the data cannot tell (an estimate, only for the order).
 ns.FACTION_LEVEL = { [609] = 60, [529] = 60, [576] = 60, [589] = 60, [2765] = 60, [2747] = 60, [2819] = 60,
@@ -1106,6 +1107,7 @@ end
 function ns.FactionGroup(id)
     if ns.IsFav(id) then return "fav" end
     if ns.PVP_FACTIONS[id] then return "pvp" end
+    if ns.RAID_FACTIONS[id] then return "raid" end
     local row = ns.factionRow[id]
     if row and row[4] == "city" then return "city" end
     local recipes = 0
