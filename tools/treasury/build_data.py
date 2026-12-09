@@ -648,9 +648,11 @@ def item_db(att, wanted):
 # items are the ones the client's item export ties to it (`minReputation`), so only the place is
 # by hand (The Watchers: Method's WoW Forever guide, /way #1452 52.89 40.38).
 # A vendor ATT lists with no reputation on his items who sells for a faction (npc -> faction):
-# his items join that faction with standing 0 unless one names a standing. Aisarra Nightmeadow,
+# his items join that faction with standing 0 unless one names a standing (a pattern then
+# counts as Neutral, see NEUTRAL). Aisarra Nightmeadow,
 # the Guardians of Hyjal's pattern vendor (Method's guide of 2026-12-09; ATT has no standings).
 FACTION_VENDORS = {264797: 2765}
+NEUTRAL = 4
 QUARTERMASTERS = {2819: ("Nelanna Keeneye", 1452, 52.9, 40.4, "")}
 REP_AMOUNT = {3000: 5, 9000: 6, 21000: 7, 42000: 8}
 
@@ -1137,6 +1139,10 @@ def build(att):
             else:
                 kind = "o"
             line, spell = by_pattern.get(item, (0, 0))
+            # a pattern a faction's vendor sells with no standing named asks for none (owner,
+            # 2026-12-09: Aisarra Nightmeadow sells hers to anyone): Neutral, never "not known"
+            if not standing and kind == "r":
+                standing = NEUTRAL
             out.append([item, standing, cost, cur, npc, kind, SLOTS.index(slot_of(item, table)) + 1, line, spell,
                         level])
             if item in att_items:
