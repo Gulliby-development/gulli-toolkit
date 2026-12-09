@@ -641,6 +641,34 @@ def item_db(att, wanted):
     return out
 
 
+# A faction whose quartermaster ATT does not list yet: faction -> (name, uiMapID, x, y, side). Its
+# items are the ones the client's item export ties to it (`minReputation`), so only the place is
+# by hand (The Watchers: Method's WoW Forever guide, /way #1452 52.89 40.38).
+QUARTERMASTERS = {2819: ("Nelanna Keeneye", 1452, 52.9, 40.4, "")}
+REP_AMOUNT = {3000: 5, 9000: 6, 21000: 7, 42000: 8}
+
+
+def rep_items(att, fids):
+    """faction -> item -> (standing, required level, English name), from ATT's export of the
+    client's items, for the factions asked for."""
+    out = {}
+    path = os.path.join(att, ".contrib", ".db", "forever", ".config", "exports", "ItemDB.lua")
+    if not os.path.exists(path):
+        return out
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            m = re.match(r"\[(\d+)\]=\{(.*)\},?\s*$", line)
+            rep = m and re.search(r"\bminReputation=\{(\d+),(\d+)\}", m.group(2))
+            if not rep or int(rep.group(1)) not in fids:
+                continue
+            level = re.search(r"\blvl=(\d+)", m.group(2))
+            name = re.search(r'\bname="((?:\\.|[^"\\])*)"', m.group(2))
+            out.setdefault(int(rep.group(1)), {})[int(m.group(1))] = (
+                REP_AMOUNT.get(int(rep.group(2)), 0), int(level.group(1)) if level else 0,
+                name.group(1).replace('\\"', '"') if name else "")
+    return out
+
+
 def reals(att, table, search, maps, slot_of):
     """What is sold for Tarnished Undermine Reals: the currency, the rows of ns.Data.real, where
     the vendors stand, the vendors' names and the items no table knows."""
@@ -1005,6 +1033,18 @@ def build(att):
         officers = json.load(f)["factions"]
     faction_names.update(NAMES)
 
+    # a faction ATT has no vendor for yet: its items from the client's item export
+    hand_level = {}
+    for fid, found in rep_items(att, set(QUARTERMASTERS)).items():
+        who = QUARTERMASTERS[fid]
+        rows = walk.rows.setdefault(fid, {})
+        for item, (standing, level, name) in found.items():
+            if item not in rows:
+                rows[item] = [item, standing, 0, 0, who[0], who[4]]
+                hand_level[item] = level
+                if name:
+                    att_items.setdefault(item, name)
+
     # a pattern's reputation: pattern item -> (faction, standing)
     rep_of = {}
     for fid, rows in walk.rows.items():
@@ -1069,6 +1109,7 @@ def build(att):
         out = []
         for item, (_, standing, cost, cur, npc, side) in rows.items():
             standing, level = standing_of(item, fid, standing, search, officers)
+            level = level or hand_level.get(item, 0)
             # the officer outside the battleground is the one a player can walk to
             if walk.subs.get(npc) in walk.npcs:
                 npc = walk.subs[npc]
@@ -1093,7 +1134,9 @@ def build(att):
                         level])
             if item in att_items:
                 names[item] = att_items[item]
-            if npc and npc in walk.npcs:
+            if isinstance(npc, str) and fid in QUARTERMASTERS:
+                npcs[npc] = QUARTERMASTERS[fid]
+            elif npc and npc in walk.npcs:
                 m, x, y, s = walk.npcs[npc]
                 npcs[npc] = (att_npcs.get(npc, ""), m, x, y, s or side)
         rep[fid] = sorted(out, key=lambda r: (r[1] or 99, r[5], r[7], names.get(r[0], ""), r[9], r[0]))
