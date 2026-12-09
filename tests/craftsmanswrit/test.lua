@@ -9,7 +9,7 @@ local WISDOM_ITEM, WISDOM_Q = 3383, 94212
 local FROST = 264056    -- E, 1 Frost Protection Potion
 local FROST_ITEM = 6050
 local SHOT = 264037     -- J, 200 Crafted Solid Shot
-local BOOTS = 264052    -- J, Alliance only
+local BOOTS = 264052    -- J; made Alliance only below, since the data has no one-sided writ today
 local KEY = 264023      -- J, no customer in the data
 local SEALED_J, SEALED_E = 262888, 262889
 local POUCH_J = 284584
@@ -246,11 +246,14 @@ test("a writ taken into the log needs no writ item", function()
 end)
 
 test("the other side's writs are left out", function()
+    -- AllTheThings opened every writ to both sides (2026-12-09): mark one for the rule
     Fake({ faction = "Horde" })
     local ns = Load()
+    ns.WRITS[BOOTS][6] = "A"
     for _, w in ipairs(ns.Writs()) do assert(w.id ~= BOOTS, "an Alliance writ for the Horde") end
     Fake({ faction = "Alliance" })
     ns = Load()
+    ns.WRITS[BOOTS][6] = "A"
     local found
     for _, w in ipairs(ns.Writs()) do if w.id == BOOTS then found = true end end
     assert(found, "the Alliance writ")
