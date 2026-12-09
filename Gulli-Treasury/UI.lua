@@ -3417,8 +3417,11 @@ function ns.Refresh()
         pvpP.rankDrop = rd
     end
     local w3 = ranked and 150 or 0
-    if ranked then w1 = 190 end
     local room = pageW() - (ranked and 18 or 12) - SEARCH_MIN
+    if ranked and w1 + w2 + w3 > room then
+        -- beside the open wish panel the class keeps its name, the ranks and the state give way
+        w1, w3, w2 = 204, 126, 106
+    end
     if w1 + w2 + w3 > room then
         local k = room / (w1 + w2 + w3)
         w1, w2, w3 = math.floor(w1 * k), math.floor(w2 * k), math.floor(w3 * k)
