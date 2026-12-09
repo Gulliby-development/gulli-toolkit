@@ -251,8 +251,14 @@ test("Data.lua takes the WoW Forever skill levels, recipes and trainer prices fr
     eq(c.Data.spell[1244434][1], 175); eq(c.Data.src[1244434][2], 255723, "Manual: Greater Healing Potion")
     -- a recipe Wowhead marks unavailable is gone
     eq(c.Data.gone[16960], true, "Thorium Greatsword")
-    -- the engineering trainers teach these despite the pattern
-    eq(c.Data.gone[11454], nil)
+    -- the specialization trainers teach these to their own engineers; the others buy the pattern
+    -- such an engineer makes, so it is no trainer's recipe for them
+    eq(c.Data.gone[11454], nil); eq(c.Data.src[11454][1], "c"); eq(c.Data.src[11456][1], "c")
+    eq(c.Data.train[11454], nil)
+    -- content WoW Forever keeps closed (AllTheThings): Zul'Gurub's Rin'wosho, Molten Core, Naxxramas
+    eq(c.Data.gone[24365], true, "Mageblood Elixir"); eq(c.Data.gone[24367], true, "Living Action Potion")
+    eq(c.Data.gone[20848], true, "Flarecore Mantle"); eq(c.Data.gone[28221], true, "Polar Bracers")
+    eq(c.Data.spell[24365], nil)
     -- Wowhead gives only green and grey for some recipes: they still win over Classic's levels
     local cloak = c.Data.spell[18422]
     eq(cloak[3], 280, "Cloak of Fire grey"); eq(cloak[2], 275); eq(cloak[1], 270)
@@ -261,7 +267,7 @@ test("Data.lua takes the WoW Forever skill levels, recipes and trainer prices fr
         assert(not c.Data.src[sid] and not c.Data.gone[sid] and c.Data.spell[sid], "trainer price of " .. sid)
     end
     -- no trainer teaches these: never a guessed trainer price (#1013)
-    eq(c.Data.how[24266], "o", "Gurubashi Mojo Madness"); eq(c.Data.how[28221], "o", "Polar Bracers")
+    eq(c.Data.gone[24266], true, "Gurubashi Mojo Madness: Zul'Gurub is closed")
     eq(c.Data.how[9972], "q", "Ornate Mithril Breastplate")
     eq(c.Data.how[10841], nil, "Heavy Mageweave Bandage: the First Aid doctors teach it")
     eq(c.Data.how[3865], nil, "Bolt of Mageweave: the trainer's")
@@ -1350,6 +1356,19 @@ test("a pattern's source and price come from the data; no pattern: the trainer",
     n.Data.src[104] = nil
     n.Data.spell[104] = nil
     eq(n.State().recipes[104].src.t, "text", "no data at all: the game's own text")
+    -- a pattern only another profession's specialists make ("c"): the auction, never a trainer
+    n.Data.src[104] = { "c", 6 }
+    n.Data.spell[104] = { 160, 170, 180 }
+    eq(n.State().recipes[104].src.t, "ah", "bought at the auction")
+    local hasSpec = n.HasSpec
+    n.SPEC_TEACHES[104] = 20219
+    n.HasSpec = function(spec) return spec == 20219 end
+    src = n.State().recipes[104].src
+    eq(src.t, "trainer", "the specialization's own trainer teaches it"); eq(src.est, true)
+    n.HasSpec = hasSpec
+    n.SPEC_TEACHES[104] = nil
+    n.Data.src[104] = nil
+    n.Data.spell[104] = nil
     -- a recipe WoW Forever does not give is left out until the character knows it
     n.Data.gone[104] = true
     eq(n.State().recipes[104], nil, "not offered")

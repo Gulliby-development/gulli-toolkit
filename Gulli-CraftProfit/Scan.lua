@@ -721,18 +721,19 @@ end
 -- offered only when the character chose that specialization; with none, or another, never).
 -- Key: the specialization's own spell (what the game gives when it is chosen). The Weaponsmith's
 -- masters need the Weaponsmith too, which their spell implies. Tailoring has none in WoW Forever.
+-- A recipe of content WoW Forever keeps closed (Data.gone: Thorium Brotherhood, Molten Core, Zul'Gurub)
+-- is left out; it comes back here when that content opens.
 ns.SPECS = {
     [20219] = { 12899, 12895, 12897, 12902, 12903, 12905, 12906, 12907, 12759, 23489, 23129, 1266937 }, -- Gnomish Engineer
     [20222] = { 12718, 12717, 12716, 12715, 12760, 8895, 12755, 12754, 12908, 12758, 23486 }, -- Goblin Engineer
-    [10656] = { 10619, 10650, 19060, 20855, 22926 }, -- Dragonscale Leatherworking
+    [10656] = { 10619, 10650, 19060, 22926 }, -- Dragonscale Leatherworking
     [10658] = { 10630, 10632, 19078 }, -- Elemental Leatherworking
-    [10660] = { 10621, 10647, 19073, 19080, 19086, 19104, 23709 }, -- Tribal Leatherworking
-    [9788] = { 23637, 23636, 20876, 24399, 20873, 20872, 20874, 16745, 16742, 16744, 16741, 27829, 16724, 16729,
-               16660, 16655, 16667, 15296, 9974, 9954 }, -- Armorsmith
-    [9787] = { 23638, 23639, 16995, 15294, 10007, 15292, 10015, 10003 }, -- Weaponsmith
-    [17041] = { 23653, 16991, 16994, 20897, 16970 }, -- Master Axesmith
-    [17039] = { 16990, 23652, 20890, 27832, 16985, 16978 }, -- Master Swordsmith
-    [17040] = { 23650, 16988, 16993, 27830, 16983, 16973 }, -- Master Hammersmith
+    [10660] = { 10621, 10647, 19073, 19080, 19086, 19104 }, -- Tribal Leatherworking
+    [9788] = { 16745, 16742, 16744, 16741, 27829, 16724, 16729, 16660, 16655, 16667, 15296, 9974, 9954 }, -- Armorsmith
+    [9787] = { 16995, 15294, 10007, 15292, 10015, 10003 }, -- Weaponsmith
+    [17041] = { 16991, 16994, 16970 }, -- Master Axesmith
+    [17039] = { 16990, 27832, 16985, 16978 }, -- Master Swordsmith
+    [17040] = { 16988, 16993, 27830, 16983, 16973 }, -- Master Hammersmith
 }
 ns.SPEC_OF = {}
 for spec, list in pairs(ns.SPECS) do for _, rid in ipairs(list) do ns.SPEC_OF[rid] = spec end end
@@ -761,6 +762,10 @@ function ns.HasSpec(spec)
     end
     return false
 end
+
+-- Recipes the specialization's trainer teaches its own engineers, while the others buy the pattern
+-- such an engineer makes (Data.src kind "c"): recipe spell -> specialization spell.
+ns.SPEC_TEACHES = { [11454] = 20219, [11456] = 20222 } -- Inlaid Mithril Cylinder, Goblin Rocket Fuel
 
 -- The specialization's name in the client's language.
 function ns.SpecName(spec)
@@ -969,6 +974,10 @@ local function recipeSource(state, rid, rec, skill)
     if cost then return { t = "trainer", cost = cost, est = false, who = who, npc = npc } end
     local train = ns.Data and ns.Data.train and rid ~= rec.out and ns.Data.train[rid]
     if train then return { t = "trainer", cost = train, est = false, who = who, npc = npc } end
+    local spec = rid ~= rec.out and ns.SPEC_TEACHES[rid]
+    if spec and ns.HasSpec(spec) then
+        return { t = "trainer", cost = ns.TrainerGuess(skill and skill[1]), est = true, who = who, npc = npc }
+    end
     local D = ns.Data and ns.Data.src
     local d = D and rid ~= rec.out and D[rid]
     if d then
@@ -993,7 +1002,8 @@ local function recipeSource(state, rid, rec, skill)
         if it.ah and (not src or not src.cost or it.ah < src.cost) then
             src = { t = "ah", cost = it.ah, est = (it.age or 0) > ns.FRESH_DAYS or nil }
         end
-        src = src or { t = d[1] == "q" and "quest" or "drop" }
+        -- a pattern another profession makes ("c") comes only from the auction: no price, no way
+        src = src or { t = d[1] == "q" and "quest" or d[1] == "c" and "text" or "drop" }
         src.item, src.text = item, rec.source
         -- a pattern this character cannot learn yet for want of reputation is no way to get it
         local missing, line = ns.RepMissing(item)
