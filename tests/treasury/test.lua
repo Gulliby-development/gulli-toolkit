@@ -1424,6 +1424,18 @@ test("every faction has a picture and, where it is known, a level; the menu cove
     eq(per[8], 4, "four signets at Exalted")
     eq(spot and spot.who, "Nelanna Keeneye", "the quartermaster")
     eq(spot and spot.map, 1452, "she stands in Winterspring")
+    -- Guardians of Hyjal: Aisarra Nightmeadow sells the crafted tier patterns for the faction
+    -- (the generator's FACTION_VENDORS); no source names their standing, so it is 0 ("sold")
+    local hyjal, sold = 0, 0
+    for _, r in ipairs(ns.Data.rep[2765]) do
+        if r[5] == 264797 then
+            hyjal = hyjal + 1
+            if r[2] == 0 then sold = sold + 1 end
+        end
+    end
+    assert(hyjal >= 56, "the 56 tier patterns of Method's guide are the Guardians': " .. hyjal)
+    eq(sold, hyjal, "with no standing of ours")
+    eq(ns.Entry(273968) and ns.Entry(273968).faction, 2765, "a pattern finds its faction")
     eq(by[2827].level, 45, "Powderfuse is worked on in Riverglades")
     eq(by[729].level, 60, "a battleground's faction is for the top level")
     assert(by[576].icon:find("timbermaw"), "Timbermaw Hold shows a furbolg")
