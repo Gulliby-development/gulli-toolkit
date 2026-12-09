@@ -7177,7 +7177,7 @@ ns.Data = { spell = {
 ["Outfitter Eric"]={1537,43.37,29.31},
 ["Pawani"]={17,49.6,29.66},
 ["Penney Copperpinch"]={1637,53.21,65.89},
-["Pexmit"]={616,48.21,33.73},
+["Pexmit"]={616,56.33,44.01},
 ["Pratt McGrubben"]={357,30.63,42.71},
 ["Qia"]={618,61.2,37.21},
 ["Quartermaster Miranda Breechlock"]={139,71.79,50.25},
