@@ -3420,7 +3420,7 @@ function ns.Refresh()
     local room = pageW() - (ranked and 18 or 12) - SEARCH_MIN
     if ranked and w1 + w2 + w3 > room then
         -- beside the open wish panel the class keeps its name, the ranks and the state give way
-        w1, w3, w2 = 204, 126, 106
+        w1, w3, w2 = 200, 125, 111
     end
     if w1 + w2 + w3 > room then
         local k = room / (w1 + w2 + w3)
