@@ -2803,8 +2803,10 @@ local function trReal(locale, class, reals)
     spec.items[272406] = 1
     return spec
 end
-local function trOpen(page, more)
+local function trOpen(page, more, rank)
     return function(ns, W)
+        UnitPVPRank = function() return rank and rank > 0 and rank + 4 or 0 end
+        GetPVPRankInfo = nil
         local types = TR_TYPES[GetLocale()] or TR_TYPES.en
         C_Item.GetItemClassInfo = function(class) return class == 4 and types[1] or types[2] end
         C_Item.GetItemSubClassInfo = function(class, sub) return types[3][class * 100 + sub] end
@@ -2882,11 +2884,10 @@ local function trVendor(pick)
         ns.Invalidate()
         ns.Refresh()
         if pick then
-            local _, P = ns.Parts()
-            for _, v in ipairs(P.views) do
-                if v.note == ns.L.NOTE_HERE then P.selected = v.key; break end
+            local side = select(7, ns.Parts())
+            for _, v in ipairs(side.views or {}) do
+                if v.wishNote == ns.L.NOTE_HERE then ns.ClickWish(v, "LeftButton"); break end
             end
-            ns.Refresh()
         end
     end
 end
@@ -2894,6 +2895,28 @@ local function trPick(ns)
     local _, P = ns.Parts()
     for _, v in ipairs(P.views) do
         if v.key and (v.recipe and #v.recipe.reagents > 2 or v.entry) then P.selected = v.key; break end
+    end
+    ns.Refresh()
+end
+-- A wish chosen in the panel at the right.
+local function trSideWish(ns)
+    local side = select(7, ns.Parts())
+    if side and side.views and side.views[1] then ns.ClickWish(side.views[1], "LeftButton") end
+end
+-- A level 60 priest with honor and marks, for the PvP gear.
+local function trPvp(locale)
+    local spec = trSpec(locale)
+    spec.level, spec.class = 60, "PRIEST"
+    spec.currency[1792] = 14200
+    spec.items[20560], spec.items[20559], spec.items[20558] = 12, 31, 8
+    spec.items[272678] = 1
+    return spec
+end
+-- The epic chest chosen: its panel tells the two steps.
+local function trPvpPick(ns)
+    local _, P = ns.Parts()
+    for _, v in ipairs(P.views) do
+        if v and v.entry and v.entry.role == "epic" and v.entry.slot == "chest" then P.selected = v.key; break end
     end
     ns.Refresh()
 end
@@ -2986,16 +3009,35 @@ S.treasury = { default = { spec = trSpec(), open = trOpen(1) },
         local _, _, _, drops = ns.Parts()
         ns.OpenMenu(drops[1], drops[1].items())
     end) },
-    wish = { spec = trSpec(), open = trOpen("wish", trWish) },
-    wish_ru = { spec = trSpec("ruRU"), open = trOpen("wish", trWish) },
-    wish_de = { spec = trSpec("deDE"), open = trOpen("wish", trWish) },
-    wish_picked = { spec = trSpec(), open = trOpen("wish", function(ns) trWish(ns); trPick(ns) end) },
-    wish_vendor = { spec = trSpec(), open = trOpen("wish", trVendor()) },
-    wish_vendor_ru = { spec = trSpec("ruRU"), open = trOpen("wish", trVendor()) },
-    wish_vendor_de = { spec = trSpec("deDE"), open = trOpen("wish", trVendor()) },
-    wish_vendor_picked = { spec = trSpec(), open = trOpen("wish", trVendor(true)) },
-    wish_vendor_picked_ru = { spec = trSpec("ruRU"), open = trOpen("wish", trVendor(true)) },
-    wish_empty_ru = { spec = trSpec("ruRU"), open = trOpen(3) },
-    wish_empty = { spec = trSpec(), open = trOpen(3) } }
+    -- the wish list is a panel at the right of every page; folded it is a strip
+    wish = { spec = trSpec(), open = trOpen(1, trWish) },
+    wish_ru = { spec = trSpec("ruRU"), open = trOpen(1, trWish) },
+    wish_de = { spec = trSpec("deDE"), open = trOpen(1, trWish) },
+    wish_picked = { spec = trSpec(), open = trOpen(1, function(ns) trWish(ns); trSideWish(ns) end) },
+    wish_vendor = { spec = trSpec(), open = trOpen(1, trVendor()) },
+    wish_vendor_ru = { spec = trSpec("ruRU"), open = trOpen(1, trVendor()) },
+    wish_vendor_de = { spec = trSpec("deDE"), open = trOpen(1, trVendor()) },
+    wish_vendor_picked = { spec = trSpec(), open = trOpen(1, trVendor(true)) },
+    wish_vendor_picked_ru = { spec = trSpec("ruRU"), open = trOpen(1, trVendor(true)) },
+    wish_folded = { spec = trSpec(), open = trOpen(1, function(ns) trWish(ns); ns.SetWishOpen(false) end) },
+    wish_folded_ru = { spec = trSpec("ruRU"), open = trOpen("pvp", function(ns) trWish(ns); ns.SetWishOpen(false) end, 10) },
+    wish_empty_ru = { spec = trSpec("ruRU"), open = trOpen(1) },
+    wish_empty = { spec = trSpec(), open = trOpen(1) },
+    -- the PvP gear: a priest of rank 10 with honor and some marks
+    pvp_gear = { spec = trPvp(), open = trOpen("pvp", nil, 10) },
+    pvp_gear_ru = { spec = trPvp("ruRU"), open = trOpen("pvp", nil, 10) },
+    pvp_gear_de = { spec = trPvp("deDE"), open = trOpen("pvp", nil, 10) },
+    pvp_gear_zh = { spec = trPvp("zhCN"), open = trOpen("pvp", nil, 10) },
+    pvp_rank13 = { spec = trPvp(), open = trOpen("pvp", function(ns) ns.PickPvpRank(13) end, 10) },
+    pvp_weapons = { spec = trPvp(), open = trOpen("pvp", function(ns) ns.PickPvpChip("weapon") end, 10) },
+    pvp_rewards_ru = { spec = trPvp("ruRU"), open = trOpen("pvp", function(ns) ns.PickPvpChip("reward") end, 10) },
+    pvp_new = { spec = trPvp(), open = trOpen("pvp", nil, 0) },
+    pvp_epic_picked = { spec = trPvp(), open = trOpen("pvp", trPvpPick, 10) },
+    pvp_epic_picked_ru = { spec = trPvp("ruRU"), open = trOpen("pvp", trPvpPick, 10) },
+    pvp_epic_picked_de = { spec = trPvp("deDE"), open = trOpen("pvp", trPvpPick, 10) },
+    pvp_menu = { spec = trPvp(), open = trOpen("pvp", function(ns)
+        local _, _, _, drops = ns.Parts()
+        ns.OpenMenu(drops[1], drops[1].items())
+    end, 10) } }
 
 return S

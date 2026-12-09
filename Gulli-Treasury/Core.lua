@@ -7,7 +7,7 @@
 local ADDON, ns = ...
 local L = ns.L
 
-ns.DEFAULTS = { filter = "all", showGone = false, vendorRecipes = true }
+ns.DEFAULTS = { filter = "all", showGone = false, vendorRecipes = true, wishOpen = true }
 ns.FILTERS = { "all", "miss", "can" }
 ns.ICON = "Interface\\AddOns\\Gulli-Treasury\\icon"
 local TI = "Interface\\Icons\\"
@@ -543,7 +543,7 @@ ns.T0_AREAS = { [1583] = "Blackrock Spire", [2017] = "Stratholme", [2057] = "Sch
                 [1584] = "Blackrock Depths", [2557] = "Dire Maul" }
 function ns.T0(d)
     local T = ns.Data.t0
-    local set = d and d.set and T and T.sets[d.set]
+    local set = d and d.world and d.set and T and T.sets[d.set]
     if not set then return nil end
     local spots = {}
     for i, s in ipairs(T.drops[d.item] or {}) do spots[i] = { area = s[1], boss = s[2] ~= "" and s[2] or nil } end
@@ -1026,7 +1026,7 @@ ns.CRAFT_MIN = 3                                          -- recipes that make a
 -- The level a faction is worked on at, where the data cannot tell (an estimate, only for the order).
 ns.FACTION_LEVEL = { [609] = 60, [529] = 60, [576] = 60, [589] = 60, [2765] = 60, [2747] = 60,
                      [729] = 60, [730] = 60, [509] = 60, [510] = 60, [889] = 60, [890] = 60,
-                     [2827] = 45, [87] = 45, [21] = 45, [92] = 35, [93] = 35, [470] = 25 }
+                     [2827] = 45, [87] = 45, [21] = 45, [92] = 35, [93] = 35, [470] = 25, [630] = 55 }
 -- A faction's picture. The game has none per faction, so each one gets a game icon that shows
 -- who they are: a city its crest, Timbermaw a furbolg, Booty Bay a goblin. Every icon is in the
 -- WoW Forever client (checked against the `forever` branch of wow-ui-textures). A new faction of
@@ -1038,7 +1038,7 @@ ns.FACTION_ICON = {
     [76] = FI .. "Inv_Misc_Tournaments_Symbol_Orc", [81] = FI .. "Inv_Misc_Tournaments_Symbol_Tauren",
     [530] = FI .. "Inv_Misc_Tournaments_Symbol_Troll", [68] = FI .. "Inv_Misc_Tournaments_Symbol_Scourge",
     [576] = FI .. "Achievement_Reputation_timbermaw", [21] = FI .. "achievement_Goblinhead",
-    [470] = FI .. "achievement_FemaleGoblinhead", [87] = FI .. "INV_Helmet_66",
+    [470] = FI .. "achievement_FemaleGoblinhead", [87] = FI .. "INV_Helmet_66", [630] = FI .. "Ability_Hunter_Pet_Raptor",
     [92] = FI .. "INV_Misc_Head_Centaur_01", [93] = FI .. "INV_Misc_Foot_Centaur",
     [589] = FI .. "Ability_Mount_PinkTiger", [529] = FI .. "INV_Misc_Token_ArgentDawn",
     [609] = FI .. "INV_Misc_Tabard_GuardiansofHyjal", [2765] = FI .. "Achievement_Reputation_GuardiansofCenarius",
@@ -1506,6 +1506,284 @@ function ns.RealBlocks(rows)
     return out
 end
 
+-- PvP ----------------------------------------------------------------------------------------------
+-- WoW Forever's Premier PvP gear (owner's request of 2026-12-09): the rare set pieces ask for
+-- honor and marks and no rank; a rank opens the seal of a slot, which makes the rare piece the
+-- epic one; the weapons ask for rank 14; each rank also opens a reward of its own. The
+-- battleground factions live on the same page, beside the gear.
+
+ns.PVP_RANKS = 14
+ns.PVP_PARTS = { "set", "weapon", "reward" }
+ns.PVP_PART_ICON = { set = TI .. "INV_Chest_Plate03", weapon = TI .. "INV_Sword_39",
+                     reward = TI .. "INV_BannerPVP_02" }
+ns.HONOR_ICON = TI .. "INV_BannerPVP_02"
+-- The rank titles, by side: names of the game, shown in English when the client does not name them.
+ns.PVP_TITLES = {
+    A = { "Private", "Corporal", "Sergeant", "Master Sergeant", "Sergeant Major", "Knight", "Knight-Lieutenant",
+          "Knight-Captain", "Knight-Champion", "Lieutenant Commander", "Commander", "Marshal", "Field Marshal",
+          "Grand Marshal" },
+    H = { "Scout", "Grunt", "Sergeant", "Senior Sergeant", "First Sergeant", "Stone Guard", "Blood Guard",
+          "Legionnaire", "Centurion", "Champion", "Lieutenant General", "General", "Warlord", "High Warlord" },
+}
+ns.PVP_KIND = { m = "mount", g = "gear", o = "other" }
+
+function ns.Side() return side() end
+
+-- The character's PvP rank (0 before the first), or nil when the game does not tell. WoW
+-- Forever's ranks are a track that never falls, so the highest rank reached is the rank.
+function ns.PvpRank()
+    return ns.Cached("pvpRank", function()
+        if UnitPVPRank then
+            local ok, r = pcall(UnitPVPRank, "player")
+            if ok and type(r) == "number" and readable(r) then return { r >= 5 and r - 4 or 0 } end
+        end
+        if GetPVPLifetimeStats then
+            local ok, _, top = pcall(GetPVPLifetimeStats)
+            if ok and type(top) == "number" and readable(top) then return { top >= 5 and top - 4 or 0 } end
+        end
+        return { false }
+    end, "currency")[1] or nil
+end
+-- A rank's title for this character's side: the game's own, else the English one.
+function ns.PvpTitle(rank, sd)
+    sd = sd or side()
+    if rank < 1 then return "" end
+    if GetPVPRankInfo then
+        local ok, name = pcall(GetPVPRankInfo, rank + 4, sd == "A" and 1 or 0)
+        if ok and type(name) == "string" and name ~= "" then return name end
+    end
+    return (ns.PVP_TITLES[sd] or ns.PVP_TITLES.H)[rank] or ""
+end
+-- Honor: { have, cap }; a mark: how many the bags and the bank hold.
+function ns.Honor()
+    local P = ns.Data.pvp
+    local c = ns.Currency(P and P.honor or 0)
+    return { have = c.have, cap = c.cap, name = c.name or L.HONOR, icon = c.icon or ns.HONOR_ICON }
+end
+function ns.Marks(item)
+    local memo = ns.Cached("marks", function() return {} end, "bags")
+    if memo[item] == nil then memo[item] = itemCount(item) end
+    return memo[item]
+end
+
+-- Every PvP item, shaped like a faction's entry: { item, pvp = true, role (rare, epic, weapon,
+-- reward), side, class (the class of a set piece, 0 for anyone), slot, quality, rank (0: none),
+-- honor, mark, marks, copper, npc, set (the index of its set), pair (the other piece of the
+-- pair), seal (the seal that makes an epic piece), kind }. Made the first time one is asked for.
+local pvpRaw, pvpSets
+local function pvpIndex()
+    if pvpRaw then return pvpRaw end
+    pvpRaw, pvpSets = {}, {}
+    local P = ns.Data.pvp
+    if not P then return pvpRaw end
+    local slots = ns.Data.slots
+    local seals = {}
+    for _, s in ipairs(P.seals) do seals[s[1]] = { item = s[2], rank = s[3], honor = s[4] } end
+    local function add(e)
+        e.pvp, e.spell, e.line, e.standing = true, 0, 0, 0
+        e.cost, e.cur = e.honor, P.honor
+        e.kind = e.kind or "gear"
+        pvpRaw[e.item] = pvpRaw[e.item] or e
+        return e
+    end
+    for si, s in ipairs(P.sets) do
+        local set = { index = si, side = s[1], class = s[2], rare = s[3], epic = s[4], pieces = {} }
+        pvpSets[si] = set
+        for _, p in ipairs(s[5]) do
+            local slot = slots[p[1]]
+            local seal = seals[p[1]]
+            local rare = add({ item = p[2], role = "rare", side = s[1], class = s[2], slot = slot, quality = 3,
+                               rank = 0, honor = p[4], mark = p[5], marks = p[6], copper = 0, set = si,
+                               pair = p[3], npc = P.vendors[s[1]].armor })
+            local epic = add({ item = p[3], role = "epic", side = s[1], class = s[2], slot = slot, quality = 4,
+                               rank = seal and seal.rank or P.rank, honor = seal and seal.honor or 0, mark = 0,
+                               marks = 0, copper = 0, set = si, pair = p[2], seal = seal and seal.item,
+                               npc = P.vendors[s[1]].armor })
+            set.pieces[#set.pieces + 1] = { rare = rare, epic = epic }
+        end
+    end
+    for _, w in ipairs(P.weapons) do
+        add({ item = w[1], role = "weapon", side = w[2], class = 0, slot = slots[w[3]], type = w[4] * 100 + w[5],
+              quality = 4, rank = P.rank, honor = w[6], mark = w[7], marks = w[8], copper = 0, ilvl = w[9],
+              npc = P.vendors[w[2]:sub(1, 1)].weapon })
+    end
+    for _, r in ipairs(P.rewards) do
+        local sd = r[2]
+        local kind = ns.PVP_KIND[r[4]] or "other"
+        local v = P.vendors[sd:sub(1, 1)]
+        add({ item = r[3], role = "reward", side = sd, class = 0, slot = "misc", quality = 0, rank = r[1],
+              honor = r[5], mark = r[6], marks = r[7], copper = r[8], kind = kind,
+              npc = kind == "mount" and v.mount or (r[1] == 3 or r[1] == 4) and v.armor or v.acc })
+    end
+    return pvpRaw
+end
+function ns.Pvp(item) return item and pvpIndex()[item] or nil end
+-- The sets of a side, for the set list: { index, side, class, rare, epic (English names), pieces }.
+function ns.PvpSets()
+    pvpIndex()
+    return pvpSets
+end
+-- The name of a set: the game's own (through a piece's set id), else the data's English one.
+function ns.PvpSetName(set, epic)
+    local piece = set.pieces[1]
+    local item = piece and (epic and piece.epic.item or piece.rare.item)
+    if item and CI.GetItemInfo and GetItemSetInfo then
+        local info = { pcall(CI.GetItemInfo, item) }
+        local id = info[1] and info[17]
+        if type(id) == "number" and id > 0 then
+            local ok, name = pcall(GetItemSetInfo, id)
+            if ok and type(name) == "string" and name ~= "" then return name end
+        end
+    end
+    return epic and set.epic or set.rare
+end
+-- Is the item for this character's side.
+function ns.PvpMine(e)
+    local mine = side()
+    return mine == "" or e.side:find(mine, 1, true) ~= nil
+end
+
+-- What getting an item still takes from what the character has: { honor, mark, marks, copper,
+-- rare (the rare piece to buy first for an epic one) }. An epic piece is its seal, and its rare
+-- piece when the bags do not hold it.
+function ns.PvpNeeds(e)
+    local out = { honor = e.honor, mark = e.mark, marks = e.marks, copper = e.copper }
+    if e.role == "epic" then
+        local rare = ns.Pvp(e.pair)
+        if rare and itemCount(rare.item) == 0 then
+            out.rare = rare
+            out.honor = out.honor + rare.honor
+            out.mark, out.marks = rare.mark, rare.marks
+        end
+    end
+    return out
+end
+
+-- An item's state for this character: have (in the bags or the bank; a rare piece also once its
+-- epic piece is there), side (the other side's), rank (the rank is not reached: the second value
+-- is the rank), cost (honor, marks or money are short: the second value is what is short,
+-- { honor, marks, copper }) or can.
+function ns.PvpState(e)
+    local states = ns.Cached("pvpStates", function() return {} end, "currency", "bags")
+    local s = states[e.item]
+    if not s then
+        local rank = ns.PvpRank() or 0
+        if itemCount(e.item) > 0 or (e.role == "rare" and itemCount(e.pair) > 0) then
+            s = { "have" }
+        elseif not ns.PvpMine(e) then
+            s = { "side" }
+        elseif e.rank > rank then
+            s = { "rank", e.rank }
+        else
+            local need = ns.PvpNeeds(e)
+            local short = { honor = math.max(0, need.honor - ns.Honor().have),
+                            marks = need.mark > 0 and math.max(0, need.marks - ns.Marks(need.mark)) or 0,
+                            copper = math.max(0, need.copper - ns.Money()), mark = need.mark }
+            if short.honor > 0 or short.marks > 0 or short.copper > 0 then s = { "cost", short } else s = { "can" } end
+        end
+        states[e.item] = s
+    end
+    return s[1], s[2]
+end
+
+-- The PvP gear for the window. opts: part (a key of ns.PVP_PARTS or nil for all), class
+-- ("mine", the default, or a class id: the sets of that class; weapons and rank rewards are
+-- anyone's), set (a set's index, or nil for every set of the class), rank (only what that rank
+-- opens: the epic pieces whose seal it opens, the weapons at 14, its rewards), filter, find.
+-- Returns the blocks { key, part, set, rank, rows } in window order (the sets of the class, then
+-- the weapons, then the rank rewards by rank), the count of each part before the part filter,
+-- and the count of what each rank opens (for the ladder, before the rank filter).
+function ns.PvpList(opts)
+    opts = opts or {}
+    pvpIndex()
+    local class = opts.class
+    if class == nil or class == "mine" then class = ns.MyClass() end
+    local words = ns.Words(opts.find)
+    local parts, ranks = {}, {}
+    local function keep(e)
+        if not ns.PvpMine(e) or ns.Hides(e) then return false end
+        local state = ns.PvpState(e)
+        if not passes(state, opts.filter, e) then return false end
+        if words and not ns.HasWords(ns.Fold(ns.ItemName(e.item)), words) then return false end
+        e.state = state
+        return true
+    end
+    local blocks = {}
+    local function part(key, e)
+        parts[key] = (parts[key] or 0) + 1
+        if e.rank > 0 then ranks[e.rank] = (ranks[e.rank] or 0) + 1 end
+        return (opts.part == nil or opts.part == key) and (not opts.rank or e.rank == opts.rank)
+    end
+    for _, set in ipairs(pvpSets) do
+        if (set.side == side() or side() == "") and set.class == class and (not opts.set or opts.set == set.index) then
+            local rows = {}
+            for _, p in ipairs(set.pieces) do
+                local r, e = keep(p.rare), keep(p.epic)
+                -- a pair stays together: the rare piece and the epic one beside it
+                if r or e then
+                    local inR = r and part("set", p.rare)
+                    local inE = e and part("set", p.epic)
+                    if opts.rank then inR = false end
+                    if inR or inE then
+                        rows[#rows + 1] = inR and p.rare or false
+                        rows[#rows + 1] = inE and p.epic or false
+                    end
+                end
+            end
+            if rows[1] ~= nil then blocks[#blocks + 1] = { key = "set" .. set.index, part = "set", set = set, rows = rows } end
+        end
+    end
+    local weapons = {}
+    for _, w in ipairs(ns.Data.pvp and ns.Data.pvp.weapons or {}) do
+        local e = pvpRaw[w[1]]
+        if keep(e) and part("weapon", e) then weapons[#weapons + 1] = e end
+    end
+    if weapons[1] then blocks[#blocks + 1] = { key = "weapon", part = "weapon", rank = ns.Data.pvp.rank, rows = weapons } end
+    local byRank = {}
+    for _, r in ipairs(ns.Data.pvp and ns.Data.pvp.rewards or {}) do
+        local e = pvpRaw[r[3]]
+        if keep(e) and part("reward", e) then
+            byRank[e.rank] = byRank[e.rank] or {}
+            local b = byRank[e.rank]
+            b[#b + 1] = e
+        end
+    end
+    for rank = 1, ns.PVP_RANKS do
+        if byRank[rank] then blocks[#blocks + 1] = { key = "reward" .. rank, part = "reward", rank = rank, rows = byRank[rank] } end
+    end
+    return blocks, parts, ranks
+end
+
+-- The sets of a class on this character's side, for the set list.
+function ns.PvpClassSets(class)
+    pvpIndex()
+    if class == nil or class == "mine" then class = ns.MyClass() end
+    local out = {}
+    for _, set in ipairs(pvpSets) do
+        if (set.side == side() or side() == "") and set.class == class then out[#out + 1] = set end
+    end
+    return out
+end
+
+-- The ladder: each rank with its title and what it opens ({ rank, title, open (reached), count }).
+function ns.PvpLadder(counts)
+    local rank = ns.PvpRank() or 0
+    local out = {}
+    for r = 1, ns.PVP_RANKS do
+        out[r] = { rank = r, title = ns.PvpTitle(r), open = r <= rank, here = r == rank, count = counts and counts[r] or 0 }
+    end
+    return out
+end
+
+-- The battleground factions of this character's side, as ns.Factions gives them.
+function ns.PvpFactions()
+    local out = {}
+    for _, f in ipairs(ns.Factions()) do
+        if ns.PVP_FACTIONS[f.id] then out[#out + 1] = f end
+    end
+    return out
+end
+
 -- Prices ----------------------------------------------------------------------------------------
 -- What a craft costs and what the auction asks (owner's request of 2026-11-29). Prices come only
 -- through the skin's reader (S.AuctionPrice), and nothing here shows without a price addon.
@@ -1675,6 +1953,10 @@ function ns.WishOf(key)
     elseif kind == "i" and ns.Entry(id) then
         local e = ns.Entry(id)
         w = { entry = e, state = ns.RepState(e), name = ns.ItemName(id), key = key }
+    elseif kind == "i" and ns.Pvp(id) then
+        local e = ns.Pvp(id)
+        local state, arg = ns.PvpState(e)
+        w = { entry = e, state = state, arg = arg, name = ns.ItemName(id), key = key }
     elseif kind == "i" and ns.Real(id) then
         local e = ns.Real(id)
         local state, short = ns.RealState(e)
@@ -1711,7 +1993,8 @@ end
 
 ns.WISH_GROUPS = { "can", "grow", "hunt", "got" }
 local WISH_GROUP = { can = "can", learn = "can", skill = "grow", rep = "grow", noprof = "grow", cost = "grow",
-                     alt = "grow", hunt = "hunt", sold = "hunt", class = "hunt", known = "got", have = "got" }
+                     alt = "grow", hunt = "hunt", sold = "hunt", class = "hunt", known = "got", have = "got",
+                     rank = "grow", side = "hunt" }
 
 -- The wishes in groups: what can be taken now, what waits for skill or reputation, what must be
 -- found, what the character had when it was wished. Returns the list (a `head` per group) and
@@ -1755,6 +2038,12 @@ function ns.WishCost(w)
         return nil
     end
     if r and r.kind == "starter" then return nil end
+    if e and e.pvp then
+        local need = ns.PvpNeeds(e)
+        if need.honor > 0 then return need.honor, e.cur, "data" end
+        if need.copper > 0 then return need.copper, 0, "data" end
+        return nil
+    end
     if r then e = ns.RecipeRep(r) end
     if e and e.cur and e.cur > 0 and (e.cost or 0) > 0 then return e.cost, e.cur, "data" end
     local item = r and ns.PatternOf(r) or (e and e.item)
@@ -1781,14 +2070,23 @@ function ns.WishTotals(list)
     for _, w in ipairs(list) do
         if not w.head and not ns.GOT[w.state] and w.state ~= "learn" then
             local cost, cur, how = ns.WishCost(w)
-            if cost then
-                local t = by[cur]
+            local function count(key, amount, kind)
+                local t = by[key]
                 if not t then
-                    t = { cur = cur, need = 0, n = 0, auction = 0 }
-                    by[cur] = t
+                    t = { cur = key, need = 0, n = 0, auction = 0 }
+                    by[key] = t
                 end
-                t.need, t.n = t.need + cost, t.n + 1
-                if how == "auction" then t.auction = t.auction + 1 end
+                t.need, t.n = t.need + amount, t.n + 1
+                if kind == "auction" then t.auction = t.auction + 1 end
+            end
+            if cost then
+                count(cur, cost, how)
+                -- a PvP piece also asks for marks of honor and money beside its honor
+                if w.entry and w.entry.pvp then
+                    local need = ns.PvpNeeds(w.entry)
+                    if need.marks > 0 then count(-need.mark, need.marks) end
+                    if need.copper > 0 and cur ~= 0 then count(0, need.copper) end
+                end
             else
                 unpriced = unpriced + 1
             end
@@ -1796,13 +2094,15 @@ function ns.WishTotals(list)
     end
     local rows = {}
     for cur, t in pairs(by) do
-        t.have = cur == 0 and money() or ns.Currency(cur).have
+        -- a negative key is an item (a mark of honor), counted in the bags and the bank
+        t.have = (cur == 0 and money()) or (cur < 0 and ns.Marks(-cur)) or ns.Currency(cur).have
         t.short = math.max(0, t.need - t.have)
         rows[#rows + 1] = t
     end
     table.sort(rows, function(a, b)
         if (a.cur == 0) ~= (b.cur == 0) then return a.cur == 0 end
-        return a.cur < b.cur
+        if (a.cur > 0) ~= (b.cur > 0) then return a.cur > 0 end
+        return math.abs(a.cur) < math.abs(b.cur)
     end)
     return rows, unpriced
 end
@@ -2028,7 +2328,7 @@ function ns.Slash(msg)
         return
     end
     ns.Toggle()
-    if ns.ShowPage and ns.PAGES and ns.PAGES[msg] then ns.ShowPage(msg) end
+    if ns.ShowPage and ns.PAGES and (ns.PAGES[msg] or msg == "wish" or msg == "want") then ns.ShowPage(msg) end
 end
 
 -- Events ----------------------------------------------------------------------------------------

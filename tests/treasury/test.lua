@@ -335,10 +335,11 @@ test("the wish list: what it costs, by currency, and Buy at a vendor who sells a
     eq(rows[1].cur, 0, "money first")
     -- the page: a price column and the strip under the list
     ns.ShowPage("wish")
-    local _, Wp = ns.Parts()
-    assert(Wp.priceW, "a price column")
-    assert(Wp.footer and Wp.footer:IsShown(), "the strip of what it costs")
-    assert(not Wp.footer.buy:IsShown(), "no Buy all away from a vendor")
+    local Wp = select(7, ns.Parts())
+    assert(Wp.open:IsShown(), "the wish panel is open")
+    assert(find(Wp.items, function(x) return x.cost end), "a price beside a wish")
+    assert(Wp.foot and Wp.foot:IsShown(), "the strip of what it costs")
+    assert(not Wp.foot.buy:IsShown(), "no Buy all away from a vendor")
     -- at a vendor who sells the pattern: its price is noted, the notice offers Buy all
     W.merchant = { { 12345, 10 }, { pattern, 400 } }
     W.Fire("MERCHANT_SHOW")
@@ -346,12 +347,12 @@ test("the wish list: what it costs, by currency, and Buy at a vendor who sells a
     eq(#ns.MerchantOffers(), 1, "one wish sold here")
     assert(ns.offerToast, "a notice at the vendor")
     eq(select(2, ns.WishTotals()), 0, "every wish priced now")
-    _, Wp = ns.Parts()
-    assert(Wp.footer.buy:IsShown(), "Buy all here")
+    Wp = select(7, ns.Parts())
+    assert(Wp.foot.buy:IsShown(), "Buy all here")
     local v = find(Wp.views, function(x) return x.key == ns.WishKey(vendor) end)
-    eq(v.note, ns.L.NOTE_HERE, "the row says it is sold here")
+    eq(v.wishNote, ns.L.NOTE_HERE, "the row says it is sold here")
     -- the row's panel: its map button buys
-    ns.ClickRow(Wp, v, "LeftButton")
+    ns.ClickWish(v, "LeftButton")
     local insp = select(6, ns.Parts())
     eq(insp.map:GetText(), ns.L.BUY, "the panel's button buys")
     insp.map:GetScript("OnClick")(insp.map)
@@ -1027,7 +1028,7 @@ test("a faction: a block per standing, open, next and closed, and the wish list 
     assert(heads >= 2, "the factions in groups")
     -- the wish list: empty with a way to the professions, then blocks by what a wish waits for
     ns.ShowPage("wish")
-    local _, Wp = ns.Parts()
+    local Wp = select(7, ns.Parts())
     eq(#Wp.views, 0, "empty")
     assert(Wp.empty:IsShown(), "the empty state")
     local _, r = campRecipe(ns, CAMP_A, 5)
@@ -1037,7 +1038,7 @@ test("a faction: a block per standing, open, next and closed, and the wish list 
     ns.Refresh()
     assert(#Wp.views >= 1, "the wishes")
     for _, v in ipairs(Wp.views) do
-        assert(v.note and v.note ~= "", "a wish says what it waits for")
+        assert(v.wishNote and v.wishNote ~= "", "a wish says what it waits for")
     end
     if far then
         local list = ns.Wishes()
@@ -1045,9 +1046,6 @@ test("a faction: a block per standing, open, next and closed, and the wish list 
         local note = ns.WishNote(w)
         assert(note:find(ns.StandingName(7), 1, true), "the standing still to reach: " .. note)
     end
-    Wp.empty.go:GetScript("OnClick")(Wp.empty.go)
-    local _, back = ns.Parts()
-    assert(back.list and back.cols == 3, "the button leads to the professions")
 end)
 
 test("the battlegrounds: the whole list of the supply officers, each at the standing the officer asks", function()
@@ -1215,22 +1213,23 @@ test("the chips keep their names: one row, else two, and only a list too long fo
     local _, P = ns.Parts()
     local chips = P.chips
     eq(chips.level, 1, "every chip has its name")
-    eq(chips.rows, 2, "the slots of enchanting take two rows")
+    eq(chips.rows, 3, "the slots of enchanting take three rows beside the wish panel")
     local two = P.list:ViewH()
-    eq(chips:Room(), 2 * 24 + 4 + 8, "the room of two rows")
-    -- a slot of few tiers has no chips to lose; a short list of chips stays in one row
+    eq(chips:Room(), 3 * 24 + 2 * 4 + 8, "the room of three rows")
+    -- the wish panel folded: the list is wider and two rows hold them
+    ns.SetWishOpen(false)
+    eq(P.chips.rows, 2, "two rows with the panel folded")
+    ns.SetWishOpen(true)
+    -- a short list of chips stays in one row, with its names
     ns.ShowPage(2)
-    local short = 0
-    for _, f in ipairs(ns.Factions()) do
-        ns.PickFaction(f.id)
-        local _, R = ns.Parts()
-        if R.chipsOn and #R.chips.items <= 4 then
-            short = short + 1
-            eq(R.chips.rows, 1, "a few professions fit in one row")
-            eq(R.chips.level, 1, "with their names")
-        end
-    end
-    assert(short > 0, "a faction with a few professions was checked")
+    ns.PickFaction(609)
+    local _, R = ns.Parts()
+    assert(R.chipsOn, "a faction with patterns of several professions has chips")
+    local few = {}
+    for i = 1, 3 do few[i] = R.chips.items[i] end
+    R.chips:Set(few)
+    eq(R.chips.rows, 1, "a few professions fit in one row")
+    eq(R.chips.level, 1, "with their names")
     -- a font so wide that two rows are not enough: one row, names only where they must be
     Fake({ faction = "Alliance", profs = { [ENCHANTING] = 150 } })
     W.textWidth = function(text) return #text * 30 end
@@ -1238,9 +1237,13 @@ test("the chips keep their names: one row, else two, and only a list too long fo
     ns.Toggle()
     ns.PickLine(ENCHANTING)
     _, P = ns.Parts()
-    eq(P.chips.rows, 1, "back to one row")
     assert(P.chips.level >= 2, "without the names")
-    assert(P.list:ViewH() > two, "and the list has the room of the second row")
+    if P.chips.level < 4 then
+        eq(P.chips.rows, 1, "back to one row")
+        assert(P.list:ViewH() > two, "and the list has the room of the other rows")
+    else
+        assert(P.chips.rows <= ns.CHIP_ROWS, "icons alone wrap, at most the rows chips may take")
+    end
 end)
 
 test("the list fades where it goes on, and a chosen row is not under the fade", function()
@@ -1326,7 +1329,7 @@ test("every faction has a picture and, where it is known, a level; the menu cove
     assert(rows > 15, "the factions of the side")
     local S = ns.Skin
     local m = ns.OpenMenu(drops[1], items)
-    eq(rawget(m, "_width"), S.WIDE_W - 2 * S.PAD, "the menu is as wide as the list under it")
+    eq(rawget(m, "_width"), ns.PageW(), "the menu is as wide as the list under it")
     assert(m.veil:IsShown(), "the window behind it is veiled")
     ns.CloseMenu()
     -- the button shows the chosen faction's picture
@@ -1765,9 +1768,9 @@ test("world drops: what the character has, a wish, and the auction's price", fun
     ns.ClickRow(P, v, "RightButton")
     -- the wish list shows it, and once it is in the bags it is got
     ns.ShowPage("wish")
-    local _, Wp = ns.Parts()
+    local Wp = select(7, ns.Parts())
     eq(#Wp.views, 1, "on the wish list")
-    eq(Wp.views[1].note, ns.L.SRC_WORLD)
+    eq(Wp.views[1].wishNote, ns.L.SRC_WORLD)
     W.items[FLURRY] = 1
     W.Fire("BAG_UPDATE_DELAYED")
     eq(select(3, ns.Wishes()), 0, "in the bags now: off the wish list")
@@ -2122,7 +2125,7 @@ test("for Reals: a wish waits for Reals, for another class, and is got once it i
     assert(not ns.Wished(ring), "and taken away by the next")
     -- on the wish list, and got once it is in the bags
     ns.ShowPage("wish")
-    local _, Wp = ns.Parts()
+    local Wp = select(7, ns.Parts())
     eq(#Wp.views, 2)
     W.items[PRIEST_BELT] = 1
     W.Fire("BAG_UPDATE_DELAYED")
@@ -2183,6 +2186,202 @@ test("two characters of one first name keep their own recipes (audit A2)", funct
     ns = Load()
     eq(ns.Me().known[12086], nil, "the other Bullet's recipe is not this one's")
     eq(ns.AltKnows(12086), "Bullet Rainy")
+end)
+
+-- PvP (owner's request of 2026-12-09) ----------------------------------------------------------------
+
+local HONOR, AV_MARK = 1792, 20560
+local PRIEST_HEAD, PRIEST_HEAD_EPIC, HEAD_SEAL = 272677, 273421, 275241
+local function pvpFake(spec)
+    spec = spec or {}
+    spec.faction = spec.faction or "Alliance"
+    spec.class, spec.classId = spec.class or "PRIEST", spec.classId or 5
+    Fake(spec)
+    local rank = spec.rank
+    UnitPVPRank = function() return rank and rank > 0 and rank + 4 or 0 end
+end
+
+test("PvP, the data: the sets of each side by class, the seals by rank, the weapons at 14, the rank rewards", function()
+    pvpFake()
+    local ns = Load()
+    local P = ns.Data.pvp
+    eq(P.honor, HONOR, "honor is the currency")
+    eq(P.rank, 14, "weapons ask for the top rank")
+    eq(#P.seals, 8, "a seal for each slot of a set")
+    local ranks = {}
+    for _, s in ipairs(P.seals) do ranks[ns.Data.slots[s[1]]] = s[3] end
+    eq(ranks.wrist, 8); eq(ranks.waist, 8); eq(ranks.feet, 9); eq(ranks.hands, 10)
+    eq(ranks.shoulder, 12); eq(ranks.legs, 12); eq(ranks.head, 13); eq(ranks.chest, 13)
+    assert(#P.sets >= 18, "sets of both sides")
+    for _, set in ipairs(ns.PvpSets()) do
+        eq(#set.pieces, 8, "eight pieces of " .. set.rare)
+        for _, p in ipairs(set.pieces) do
+            eq(p.rare.rank, 0, "a rare piece needs no rank")
+            assert(p.rare.honor > 0 and p.rare.marks > 0, "a rare piece costs honor and marks")
+            assert(p.epic.rank >= 8 and p.epic.seal, "an epic piece is its seal's rank")
+            eq(ns.Pvp(p.epic.pair), p.rare, "the pair")
+        end
+    end
+    assert(#P.weapons >= 20, "weapons")
+    for _, w in ipairs(P.weapons) do eq(ns.Pvp(w[1]).rank, 14) end
+    local by = {}
+    for _, r in ipairs(P.rewards) do by[r[1]] = true end
+    for _, r in ipairs({ 1, 2, 3, 4, 6, 7, 11 }) do assert(by[r], "a reward at rank " .. r) end
+end)
+
+test("PvP, the states: other side, rank, honor and marks short, enough, and a piece in the bags", function()
+    pvpFake({ rank = 0, currency = { [HONOR] = 1000 } })
+    local ns = Load()
+    local rare, epic = ns.Pvp(PRIEST_HEAD), ns.Pvp(PRIEST_HEAD_EPIC)
+    eq(rare.role, "rare"); eq(epic.role, "epic"); eq(epic.seal, HEAD_SEAL)
+    local state, short = ns.PvpState(rare)
+    eq(state, "cost", "honor and marks short")
+    eq(short.honor, 9000 - 1000)
+    eq(short.marks, 15)
+    local st, rank = ns.PvpState(epic)
+    eq(st, "rank"); eq(rank, 13)
+    -- the other side's piece
+    local horde = find(ns.PvpSets(), function(x) return x.side == "H" end)
+    eq(ns.PvpState(horde.pieces[1].rare), "side")
+    -- rank 13 with honor and marks: the epic piece costs its seal and the rare piece
+    pvpFake({ rank = 13, currency = { [HONOR] = 20000 }, items = { [AV_MARK] = 20 } })
+    ns = Load()
+    epic = ns.Pvp(PRIEST_HEAD_EPIC)
+    local need = ns.PvpNeeds(epic)
+    eq(need.honor, 2650 + 9000, "the seal and the rare piece")
+    eq(need.rare.item, PRIEST_HEAD)
+    eq(ns.PvpState(epic), "can")
+    -- the rare piece in the bags: only the seal is left, and the rare one counts as had
+    W.items[PRIEST_HEAD] = 1
+    ns.Invalidate("bags")
+    eq(ns.PvpNeeds(epic).honor, 2650)
+    eq(ns.PvpState(ns.Pvp(PRIEST_HEAD)), "have")
+    W.items[PRIEST_HEAD], W.items[PRIEST_HEAD_EPIC] = 0, 1
+    ns.Invalidate("bags")
+    eq(ns.PvpState(ns.Pvp(PRIEST_HEAD)), "have", "the epic piece in the bags: the rare one is had")
+end)
+
+test("PvP, the list: my class's sets as pairs, the weapons, rewards by rank, a rank's filter and the ladder", function()
+    pvpFake({ rank = 9 })
+    local ns = Load()
+    local blocks, parts, ranks = ns.PvpList({})
+    eq(#ns.PvpClassSets(), 2, "a priest has two sets on its side")
+    local sets = 0
+    for _, b in ipairs(blocks) do
+        if b.part == "set" then
+            sets = sets + 1
+            eq(b.set.class, 5)
+            eq(#b.rows % 2, 0, "pairs")
+            for i = 1, #b.rows, 2 do
+                if b.rows[i] and b.rows[i + 1] then eq(b.rows[i].pair, b.rows[i + 1].item) end
+            end
+        end
+    end
+    eq(sets, 2)
+    assert(parts.set == 32 and parts.weapon > 0 and parts.reward > 0, "the parts are counted")
+    assert(ranks[13] and ranks[14] and ranks[8], "what each rank opens")
+    -- only what rank 8 opens: the epic wrists and waists, its rewards; no rare piece
+    local r8 = ns.PvpList({ rank = 8 })
+    for _, b in ipairs(r8) do
+        for _, e in ipairs(b.rows) do if e then eq(e.rank, 8) end end
+    end
+    -- the ladder: 9 reached, the rest not
+    local ladder = ns.PvpLadder(ranks)
+    eq(#ladder, 14)
+    assert(ladder[9].open and ladder[9].here and not ladder[10].open)
+    eq(ladder[1].title, "Private")
+    -- another class's sets
+    eq(ns.PvpClassSets(1)[1].class, 1)
+end)
+
+test("PvP, the page: the strip, the ladder, chips of sets, the legend, and the battlegrounds beside the gear", function()
+    pvpFake({ rank = 10, currency = { [HONOR] = 5000 }, hub = true })
+    local ns = Load()
+    ns.Toggle()
+    ns.ShowPage("pvp")
+    local _, P, tabs, drops = ns.Parts()
+    eq(tabs.selected, ns.PAGES.pvp, "the PvP tab")
+    assert(P.strip, "the strip on top")
+    eq(#P.strip.ladder.steps, 14, "a step per rank")
+    assert(P.chipsOn and #P.chips.items >= 4, "chips: all, the sets, weapons, rewards")
+    assert(#P.views > 10, "rows")
+    local texts = {}
+    for _, e in ipairs(P.legend.entries) do if e.text then texts[e.text] = true end end
+    assert(texts[ns.L.LEG_HONOR], "the legend names honor")
+    -- a rank on the ladder: only what it opens
+    local step = P.strip.ladder.steps[13]
+    step:GetScript("OnClick")(step)
+    eq(P.rank, 13)
+    for _, v in ipairs(P.views) do if v then eq(v.entry.rank, 13) end end
+    step:GetScript("OnClick")(step)
+    eq(P.rank, nil, "a second click lets go")
+    -- a row's panel says how to get it: the rare piece, then the seal
+    local v = find(P.views, function(x) return x and x.entry.item == PRIEST_HEAD_EPIC end)
+    assert(v, "the epic head on the list")
+    ns.ClickRow(P, v, "LeftButton")
+    local insp = select(6, ns.Parts())
+    local facts = ns.InspectFacts(insp.shown)
+    assert(find(facts, function(f) return f.label == ns.L.F_STEP_RARE end), "step 1: the rare piece")
+    assert(find(facts, function(f) return f.label == ns.L.F_STEP_SEAL end), "step 2: the seal")
+    -- the battleground factions are on this page, not on Reputations
+    for _, f in ipairs(ns.PvpFactions()) do assert(ns.PVP_FACTIONS[f.id]) end
+    ns.ShowPage("rep")
+    for _, it in ipairs(drops[1].items()) do
+        assert(not (it.id and ns.PVP_FACTIONS[it.id]), "no battleground faction on Reputations")
+    end
+    ns.PickFaction(730)
+    local _, B = ns.Parts()
+    eq(tabs.selected, ns.PAGES.pvp, "a battleground faction opens the PvP page")
+    eq(B.faction, 730)
+    assert(#B.views > 0, "its ladder")
+    ns.PickPvpClass("mine")
+    local _, G = ns.Parts()
+    assert(G.strip, "back to the gear")
+end)
+
+test("PvP wishes: they wait for a rank or for honor, and the panel adds up honor and marks", function()
+    pvpFake({ rank = 0, currency = { [HONOR] = 1000 }, items = { [AV_MARK] = 3 } })
+    local ns = Load()
+    ns.SetWish(ns.Pvp(PRIEST_HEAD_EPIC), true)
+    ns.SetWish(ns.Pvp(PRIEST_HEAD), true)
+    local _, counts = ns.Wishes()
+    eq(counts.grow, 2, "a rank and honor still to reach")
+    local rows = ns.WishTotals()
+    local honor = find(rows, function(x) return x.cur == HONOR end)
+    assert(honor and honor.need >= 9000 and honor.have == 1000, "honor adds up")
+    local marks = find(rows, function(x) return x.cur == -AV_MARK end)
+    assert(marks and marks.need >= 15 and marks.have == 3, "the marks add up as items")
+    W.items[PRIEST_HEAD] = 1
+    W.Fire("BAG_UPDATE_DELAYED")
+    eq(select(3, ns.Wishes()), 1, "the rare piece bought: off the list, the epic one stays")
+end)
+
+test("the wish panel at the right of every page folds into a strip, and the pages take the room", function()
+    Fake({ faction = "Alliance", profs = { [TAILORING] = 200 } })
+    local ns = Load()
+    ns.Toggle()
+    ns.SetWish(ns.lineRows[TAILORING][1], true)
+    local side = select(7, ns.Parts())
+    assert(side.open:IsShown() and not side.mini:IsShown(), "open at first")
+    local wide = ns.PageW()
+    for key in pairs(ns.PAGES) do
+        ns.ShowPage(key)
+        assert(select(7, ns.Parts()).open:IsShown(), "the panel beside " .. key)
+    end
+    side.fold:GetScript("OnClick")(side.fold)
+    eq(ns.db.wishOpen, false, "folded, and kept")
+    assert(side.mini:IsShown() and not side.open:IsShown(), "the strip")
+    assert(ns.PageW() > wide, "the page is wider")
+    eq(side.mini.total:GetText(), "1", "the strip counts the wishes")
+    ns.ShowPage("wish")
+    eq(ns.db.wishOpen, true, "/gtr want opens it")
+    -- a wish chosen in the panel shows in the row panel under the page
+    local v = side.views[1]
+    ns.ClickWish(v, "LeftButton")
+    local insp = select(6, ns.Parts())
+    assert(insp:IsShown(), "the row panel")
+    ns.ClickWish(v, "RightButton")
+    eq(select(3, ns.Wishes()), 0, "a right-click takes it off")
 end)
 
 W.finish()

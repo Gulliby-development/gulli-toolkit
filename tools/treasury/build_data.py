@@ -71,6 +71,18 @@ Out comes ns.Data:
   slot order and the dearest first. The class mask is the client's AllowableClass (bit class id
   - 1; 0: every class).
 
+- pvp = { honor = the honor currency, rank = the rank of the weapons, marks = { the marks of honor:
+  Alterac Valley, Arathi Basin, Warsong Gulch, Darkspear Islands }, seals = { { slot, seal item,
+  rank, honor } }, sets = { { side, class id, rare set's English name, epic set's, { { slot,
+  rare item, epic item, honor, mark item, marks } } } }, weapons = { { item, side, slot, item
+  class, subclass, honor, mark item, marks, item level } }, rewards = { { rank, side, item, kind
+  letter, honor, mark item, marks, copper } }, vendors = { A|H = { armor, weapon, acc, mount =
+  npc key } } }: WoW Forever's Premier PvP gear (pvp/premier gear.lua). A rare piece asks for no
+  rank; the seal of its slot (PVP_SEAL_RANK) turns it into the epic piece. ATT gives costs only on
+  the Alliance half, so the Horde's come from it by slot or weapon inventory type, and the
+  generator stops when two pieces of one slot differ. The rank rewards that are no set piece are
+  PVP_REWARDS (the Forever PvP guides and ATT's vendor files), the vendors PVP_VENDORS.
+
 A new faction needs nothing here when ATT lists it with a FACTION_ constant; one ATT names by a
 bare id gets its name in NAMES. A new battleground needs nothing either when its file names its
 two factions with their sides; its supply officers join OFFICERS in officers.py, so the weekly
@@ -670,6 +682,166 @@ def reals(att, table, search, maps, slot_of):
     return cur, rows, spots, unknown
 
 
+PVP_FILE = os.path.join("pvp", "premier gear.lua")
+PVP_HONOR = 1792
+# the marks of honor, in the window's order: Alterac Valley, Arathi Basin, Warsong Gulch, Darkspear Islands
+PVP_MARKS = (20560, 20559, 20558, 274895)
+PVP_CLASSES = {"WARRIOR": 1, "PALADIN": 2, "HUNTER": 3, "ROGUE": 4, "PRIEST": 5, "SHAMAN": 7, "MAGE": 8,
+               "WARLOCK": 9, "DRUID": 11}
+# the rank a Premier Emboldened seal asks for, by the slot it upgrades (the Forever PvP guides)
+PVP_SEAL_RANK = {"wrist": 8, "waist": 8, "feet": 9, "hands": 10, "shoulder": 12, "legs": 12, "head": 13,
+                 "chest": 13}
+PVP_WEAPON_RANK = 14
+# the rewards of a rank that are no set piece: (rank, side, item, kind letter); the cape and the
+# insignia of the premier file join them with their costs
+PVP_REWARDS = (
+    (1, "A", 272694, "o"), (1, "H", 272449, "o"),            # Private's / Scout's Tabard
+    (2, "A", 274445, "o"), (2, "H", 274444, "o"),            # Greater Insignia
+    (5, "AH", 18839, "o"), (5, "AH", 18841, "o"),            # Combat Healing / Mana Potion
+    (6, "A", 272695, "o"), (6, "H", 272450, "o"),            # Knight's Colors / Stone Guard's Herald
+    (7, "A", 18606, "o"), (7, "H", 18607, "o"),              # Battle Standard
+    (11, "A", 18243, "m"), (11, "A", 18244, "m"), (11, "A", 18241, "m"), (11, "A", 18242, "m"),
+    (11, "H", 18247, "m"), (11, "H", 18246, "m"), (11, "H", 18245, "m"), (11, "H", 18248, "m"),
+)
+PVP_CAPES = {272699: 3, 272698: 3, 272589: 3, 272578: 3, 274969: 4, 274968: 4}
+# who sells what, by side: armour and seals, weapons, the rank's accessories, mounts. ATT says only
+# "within the Hall of Legends" / "the Champion's Hall", so they all stand at the hall's door.
+PVP_VENDORS = {
+    "A": {"armor": (12777, "Captain Dirgehammer"), "weapon": (12782, "Captain O'Neal"),
+          "acc": (12781, "Master Sergeant Biggins"), "mount": (12783, "Lieutenant Karter"),
+          "map": "STORMWIND_CITY", "x": 75.2, "y": 67.6},
+    "H": {"armor": (12792, "Lady Palanseer"), "weapon": (14581, "Sergeant Thunderhorn"),
+          "acc": (12793, "Brave Stonehide"), "mount": (12796, "Raider Bork"),
+          "map": "ORGRIMMAR", "x": 40.6, "y": 69.5},
+}
+
+
+def pvp(att, table, search, maps):
+    """The Premier PvP gear of WoW Forever (pvp/premier gear.lua): each side's sets as pairs of a
+    rare piece (honor and marks, no rank) and the epic piece a rank's seal makes of it, the
+    weapons, the seals, and the rewards of the ranks. ATT gives the costs only on the Alliance
+    half: the Horde's are taken from it by slot (armour) or inventory type (weapons)."""
+    path = os.path.join(att, ".contrib", ".db", "forever", PVP_FILE)
+    with open(path, encoding="utf-8", errors="replace") as f:
+        lines = f.read().splitlines()
+    side, part, cls, kind, last, depth = None, None, 0, None, None, -1
+    items, sets = {}, []
+    for line in lines:
+        if "FACTION_HEADER_ALLIANCE" in line:
+            side, part = "A", None
+        elif "FACTION_HEADER_HORDE" in line:
+            side, part = "H", None
+        indent = len(line) - len(line.lstrip("\t"))
+        m = re.search(r"\bcl\(([A-Z]+)", line)
+        if m:
+            part, cls, depth = "class", PVP_CLASSES[m.group(1)], indent
+            continue
+        if re.search(r"\bn\(WEAPONS", line):
+            part, depth = "weapon", indent
+            continue
+        # a part ends where the line that closes it stands as deep as the line that opened it
+        if part and indent == depth and line.strip().startswith("}"):
+            part = None
+            continue
+        m = re.search(r"--\s*(Epic|Rare) set:\s*(.+?)\s*$", line)
+        if m:
+            kind = m.group(1).lower()
+            if kind == "epic":
+                sets.append({"side": side, "class": cls, "epic": m.group(2), "rare": "", "e": {}, "r": {}})
+            else:
+                sets[-1]["rare"] = m.group(2)
+            continue
+        m = re.search(r"\bi\((\d+)", line)
+        if m and side:
+            item = int(m.group(1))
+            name = re.search(r"--\s*(.+?)\s*$", line)
+            items[item] = {"side": side, "part": part, "cost": [], "name": name.group(1) if name else ""}
+            last = item
+            if part == "class":
+                c = table.get(item)
+                slot = INV.get(c[2]) if c else None
+                if slot:
+                    sets[-1]["e" if kind == "epic" else "r"][slot] = item
+            continue
+        m = re.search(r'\{\s*"(i|c)",\s*(\d+),\s*(\d+)\s*\}', line)
+        if m and last:
+            items[last]["cost"].append((m.group(1), int(m.group(2)), int(m.group(3))))
+
+    def split(cost):
+        honor = sum(n for k, i, n in cost if k == "c" and i == PVP_HONOR)
+        mark = [(i, n) for k, i, n in cost if k == "i" and i in PVP_MARKS]
+        return honor, mark[0][0] if mark else 0, mark[0][1] if mark else 0
+
+    # costs by slot (armour) and inventory type (weapons), from the side that has them
+    by_slot, by_inv, bad = {}, {}, []
+    for s in sets:
+        for slot, item in s["r"].items():
+            cost = split(items[item]["cost"])
+            if cost[0]:
+                if by_slot.get(slot, cost) != cost:
+                    bad.append(item)
+                by_slot.setdefault(slot, cost)
+    for item, it in items.items():
+        c = table.get(item)
+        if it["part"] == "weapon" and c and it["cost"]:
+            cost = split(it["cost"])
+            if by_inv.get(c[2], cost) != cost:
+                bad.append(item)
+            by_inv.setdefault(c[2], cost)
+    out_sets = []
+    for s in sets:
+        pieces = []
+        for slot in SLOTS:
+            rare, epic = s["r"].get(slot), s["e"].get(slot)
+            if not rare and not epic:
+                continue
+            honor, mark, n = split(items[rare]["cost"]) if rare and items[rare]["cost"] else by_slot.get(
+                slot, (0, 0, 0))
+            pieces.append((SLOTS.index(slot) + 1, rare or 0, epic or 0, honor, mark, n))
+        out_sets.append((s["side"], s["class"], s["rare"], s["epic"], pieces))
+    weapons, seals, rewards, names = [], [], [], {}
+    for item, it in items.items():
+        c, q = table.get(item), search.get(item)
+        names[item] = it["name"]
+        if it["part"] == "weapon" and c:
+            honor, mark, n = split(it["cost"]) if it["cost"] else by_inv.get(c[2], (0, 0, 0))
+            weapons.append((item, it["side"], SLOTS.index(slot_of(item, table)) + 1, c[0], c[1], honor, mark, n,
+                            q[4] if q else 0))
+        elif it["part"] is None and "Emboldened" in it["name"]:
+            slot = INV.get(c[2]) if c else None
+            word = re.search(r"Emboldened (\w+) Seal", it["name"])
+            slot = slot or {"Belt": "waist", "Chest": "chest", "Feet": "feet", "Hands": "hands",
+                            "Head": "head", "Legs": "legs", "Shoulder": "shoulder", "Wrist": "wrist"}.get(
+                word.group(1) if word else "")
+            if slot in PVP_SEAL_RANK:
+                seals.append((SLOTS.index(slot) + 1, item, PVP_SEAL_RANK[slot], split(it["cost"])[0]))
+        elif it["part"] is None and item in PVP_CAPES:
+            cost = it["cost"] or next((x["cost"] for i, x in items.items()
+                                       if i in PVP_CAPES and PVP_CAPES[i] == PVP_CAPES[item] and x["cost"]), [])
+            honor, mark, n = split(cost)
+            rewards.append((PVP_CAPES[item], it["side"], item, "g", honor, mark, n, 0))
+    for rank, sd, item, kind in PVP_REWARDS:
+        honor, copper = 0, 0
+        if rank == 2:
+            honor, copper = 5250, 15000
+        elif rank == 11:
+            copper = 1000000
+        rewards.append((rank, sd, item, kind, honor, 0, 0, copper))
+    rewards.sort(key=lambda r: (r[0], r[1], r[2]))
+    seals.sort()
+    weapons.sort(key=lambda w: (w[1], w[2], w[3], w[4], w[0]))
+    vendors = {}
+    for sd, v in PVP_VENDORS.items():
+        vendors[sd] = {k: v[k][0] for k in ("armor", "weapon", "acc", "mount")}
+    spots = {}
+    for sd, v in PVP_VENDORS.items():
+        for k in ("armor", "weapon", "acc", "mount"):
+            npc, name = v[k]
+            spots[npc] = (name, maps.get(v["map"], 0), v["x"], v["y"], sd)
+    return {"sets": out_sets, "weapons": weapons, "seals": seals, "rewards": rewards, "vendors": vendors,
+            "rank": PVP_WEAPON_RANK}, spots, names, bad
+
+
 def slot_of(item, table):
     c = table.get(item)
     if not c:
@@ -967,11 +1139,16 @@ def build(att):
     for item in used_items:
         if item in gone_items:
             gone["i"][item] = gone_items[item]
+    pv, pv_spots, pv_names, pv_bad = pvp(att, table, search, walk.maps)
+    npcs.update(pv_spots)
+    for item, name in pv_names.items():
+        names.setdefault(item, name)
+    pv["bad"] = pv_bad
     return (recipes, pat, factions, rep, npcs, names, fx, vend, world, unknown, (cur, real, lost),
-            (t0_sets, t0_drops), gone)
+            (t0_sets, t0_drops), gone, pv)
 
 
-def lua(recipes, pat, factions, rep, npcs, names, fx, vend, world, real, t0, gone):
+def lua(recipes, pat, factions, rep, npcs, names, fx, vend, world, real, t0, gone, pv):
     out = [
         "-- Generated by tools/treasury/build_data.py from the WoW Forever profession pages of Wowhead,",
         "-- the QuestieDB Forever data (GPLv3, https://github.com/Questie/QuestieDB) as Craft Profit",
@@ -1034,6 +1211,25 @@ def lua(recipes, pat, factions, rep, npcs, names, fx, vend, world, real, t0, gon
     out.append("}, i = {")
     for k in sorted(gone["i"]):
         out.append("[%d]=%d," % (k, gone["i"][k]))
+    out.append("} }, pvp = { honor = %d, rank = %d, marks = {%s}, seals = {" % (
+        PVP_HONOR, pv["rank"], ",".join(str(m) for m in PVP_MARKS)))
+    for row in pv["seals"]:
+        out.append("{%s}," % ",".join(str(v) for v in row))
+    out.append("}, sets = {")
+    for sd, cls, rare, epic, pieces in pv["sets"]:
+        out.append("{%s,%d,%s,%s,{%s}}," % (quote(sd), cls, quote(rare), quote(epic),
+                                             ",".join("{%s}" % ",".join(str(v) for v in p) for p in pieces)))
+    out.append("}, weapons = {")
+    for row in pv["weapons"]:
+        out.append("{%d,%s,%s}," % (row[0], quote(row[1]), ",".join(str(v) for v in row[2:])))
+    out.append("}, rewards = {")
+    for row in pv["rewards"]:
+        out.append("{%d,%s,%d,%s,%s}," % (row[0], quote(row[1]), row[2], quote(row[3]),
+                                          ",".join(str(v) for v in row[4:])))
+    out.append("}, vendors = {")
+    for sd in sorted(pv["vendors"]):
+        v = pv["vendors"][sd]
+        out.append("%s={armor=%d,weapon=%d,acc=%d,mount=%d}," % (sd, v["armor"], v["weapon"], v["acc"], v["mount"]))
     out.append("} } }")
     return "\n".join(out) + "\n"
 
@@ -1041,15 +1237,20 @@ def lua(recipes, pat, factions, rep, npcs, names, fx, vend, world, real, t0, gon
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
-    recipes, pat, factions, rep, npcs, names, fx, vend, world, unknown, real, t0, gone = build(sys.argv[1])
+    recipes, pat, factions, rep, npcs, names, fx, vend, world, unknown, real, t0, gone, pv = build(sys.argv[1])
     total = sum(len(v) for v in recipes.values())
     items = sum(len(v) for v in rep.values())
+    if pv["bad"]:
+        sys.exit("PvP pieces of one slot or weapon type with different costs: %s" % pv["bad"])
+    if len(pv["sets"]) < 20 or len(pv["weapons"]) < 30 or len(pv["seals"]) != 8:
+        sys.exit("too little PvP data (%d sets, %d weapons, %d seals)"
+                 % (len(pv["sets"]), len(pv["weapons"]), len(pv["seals"])))
     if total < 1500 or len(factions) < 20 or items < 300 or len(world) < 200 or len(real[1]) < 30:
         sys.exit("too little data (%d recipes, %d factions, %d reputation items, %d world drops, "
                  "%d items for Reals): are the inputs right?"
                  % (total, len(factions), items, len(world), len(real[1])))
     with open(OUT, "w", encoding="utf-8", newline="\n") as f:
-        f.write(lua(recipes, pat, factions, rep, npcs, names, fx, vend, world, real, t0, gone))
+        f.write(lua(recipes, pat, factions, rep, npcs, names, fx, vend, world, real, t0, gone, pv))
     print("not in the game yet: %d recipes, %d items" % (len(gone["s"]), len(gone["i"])))
     print("%d recipes, %d factions with %d items, %d places, %d world drops, %d items for Reals -> %s"
           % (total, len(factions), items, len(npcs), len(world), len(real[1]), OUT))
