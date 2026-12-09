@@ -1,7 +1,7 @@
 """Builds Gulli-CraftProfit/Data.lua: the skill levels at which each recipe turns yellow, green
 and grey, so the planner knows the chance of a skill point instead of guessing it.
 
-    python3 tools/craftprofit/build_data.py <SkillLevelData1.lua> <questiedb-checkout> [wowhead.json]
+    python3 tools/craftprofit/build_data.py <SkillLevelData1.lua> <questiedb-checkout> [wowhead.json] [--att <AllTheThings>]
 
 The input is SkillLevelData1.lua of Skillet-Classic (GPLv3,
 https://github.com/b-morgan/Skillet-Classic), the Classic Era tables made from the game's
@@ -13,7 +13,9 @@ SkillLineAbility data. Two tables come out:
 
 The QuestieDB Forever data (GPLv3, https://github.com/Questie/QuestieDB) adds where a pattern comes
 from: ns.Data.src[recipe spell id] = { kind, pattern item id, "Vendor|AH", ... } with kind "v"
-(sold by the vendors named, with the factions they serve), "q" (a quest reward) or "d" (a drop).
+(sold by the vendors named, with the factions they serve), "q" (a quest reward), "d" (a drop) or
+"c" (a pattern another profession's specialists make, so only the auction has it: Inlaid Mithril
+Cylinder, Goblin Rocket Fuel).
 A pattern is matched to its recipe by name ("Pattern: Green Silk Pack" -> "Green Silk Pack").
 A recipe without a pattern comes from the trainer.
 
@@ -27,7 +29,10 @@ marks the ones the app must leave out when the character does not know them:
   stays only when a Forever pattern (an item id above SOD_ITEMS) teaches it, such as
   "Formula: Enchant Gloves - Holy Power";
 - a recipe whose pattern is in the Forever data with no vendor, quest or drop (Molten Core and
-  Naxxramas patterns, while Forever has not opened those raids).
+  Naxxramas patterns, while Forever has not opened those raids);
+- with --att, what AllTheThings keeps commented out as not in WoW Forever yet (the same rule as
+  Atlas Treasury's gone_content: Zul'Gurub's Rin'wosho, the Thorium Brotherhood's Lokhtos): such a
+  recipe, and one whose pattern is such an item and no trainer price says otherwise.
 
 Such a recipe gets no thresholds and no source, so nothing treats it as a trainer recipe.
 
@@ -221,7 +226,7 @@ def gone(spell, src, unsourced):
 
 
 # Wowhead's source codes (wowhead-professions.json "sourceNames").
-WH_DROP, WH_QUEST, WH_VENDOR, WH_TRAINER, WH_FISHED = 2, 4, 5, 6, 16
+WH_CRAFTED, WH_DROP, WH_QUEST, WH_VENDOR, WH_TRAINER, WH_FISHED = 1, 2, 4, 5, 6, 16
 # WoW Forever's own recipe spells start here (Skillet does not know them).
 FOREVER_SPELL = 1000000
 
@@ -323,6 +328,10 @@ def from_pattern(ps, p):
         return ["q", p]
     if WH_DROP in kinds:
         return ["d", p]
+    if WH_CRAFTED in kinds:
+        # a pattern another profession makes (Gnomish engineers write the Inlaid Mithril
+        # Cylinder plans): bought at the auction, never from this profession's trainer
+        return ["c", p]
     return None
 
 
@@ -434,7 +443,27 @@ def write_book(path):
     print("%d recipes of %d professions -> %s" % (sum(len(v) for v in b.values()), len(b), BOOK_OUT))
 
 
+def closed(att, spell, src, train):
+    """Recipes WoW Forever does not have yet by AllTheThings (the same rule as Atlas Treasury's
+    gone_content): the recipe's own spell, or its pattern when no trainer teaches it (Mageblood
+    Elixir: Rin'wosho the Trader stands on Yojamba Isle, which Forever keeps closed)."""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "treasury"))
+    import build_data as treasury  # noqa: E402 (a sibling generator, read only for its rule)
+    items, spells = treasury.gone_content(att)
+    out = set()
+    for sid in spell:
+        e = src.get(sid)
+        if sid in spells or (sid not in train and e and len(e) > 1 and e[1] in items):
+            out.add(sid)
+    return out
+
+
 def main():
+    att = None
+    if "--att" in sys.argv:
+        i = sys.argv.index("--att")
+        att = sys.argv[i + 1]
+        del sys.argv[i:i + 2]
     if len(sys.argv) in (2, 3) and sys.argv[1] == "--book":
         write_book(sys.argv[2] if len(sys.argv) == 3 else WOWHEAD)
         return
@@ -452,6 +481,8 @@ def main():
     how = {}
     train = wowhead(wh, spell, item, src, out_gone, by_item, by_name, how)
     vend = supplies(wh, sellers)
+    if att:
+        out_gone |= closed(att, spell, src, train)
     spell = {k: v for k, v in spell.items() if k not in out_gone}
     src = {k: v for k, v in src.items() if k not in out_gone}
     train = {k: v for k, v in train.items() if k not in out_gone}
