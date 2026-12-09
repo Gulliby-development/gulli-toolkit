@@ -3359,9 +3359,12 @@ end)
 
 test("hidden game settings: each switch on its own, a higher value of the player's stays", function()
     local cv = fakeCVars({ cameraDistanceMaxZoomFactor = "1.9", nameplateMaxDistance = "80", SpellQueueWindow = "400",
-        mapFade = "1", autoQuestWatch = "1", alwaysCompareItems = "0" })
+        mapFade = "1", autoQuestWatch = "1", alwaysCompareItems = "0", ffxGlow = "1" })
     local ns = tweakNs()
     ns.SetTweak("gameSettings", true)
+    eq(cv.ffxGlow, "1", "the drunk blur switch is off by default")
+    ns.SetTweakOpt("gameSettings", "drunk", true)
+    eq(cv.ffxGlow, "0", "no full-screen glow, so no drunk blur")
     eq(cv.cameraDistanceMaxZoomFactor, "2.6")
     eq(cv.nameplateMaxDistance, "80", "only raised, never lowered")
     eq(cv.SpellQueueWindow, "400", "the spell queue is off by default")
@@ -3379,6 +3382,7 @@ test("hidden game settings: each switch on its own, a higher value of the player
     eq(cv.cameraDistanceMaxZoomFactor, "1.9")
     eq(cv.SpellQueueWindow, "400")
     eq(cv.alwaysCompareItems, "0")
+    eq(cv.ffxGlow, "1", "the player's glow comes back")
     local step
     for _, part in ipairs(ns.Tweak("gameSettings").panel) do if part.key == "queueMs" then step = part end end
     eq(step.when(function(k) return k == "queue" end), true, "the number shows with its switch")
