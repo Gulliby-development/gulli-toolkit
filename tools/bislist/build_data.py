@@ -113,6 +113,9 @@ PVP_CLASS = {"Battlegear": "WARRIOR", "Threads": "WARLOCK", "Pursuit": "HUNTER",
 CLASS_SETS = {"Predator's Armor": "HUNTER", "Demoniac's Threads": "WARLOCK", "Illusionist's Attire": "MAGE",
               "Doomcaller's Malevolence": "WARLOCK"}
 SET_KINDS = ["t0", "t05", "craft", "pvp", "class", "any"]
+# The kinds the Sets tab shows (owner's decision of 2026-12-10: only tier 0, 0.5 and 1); the
+# other sets stay out of the data until the owner asks for them again.
+SHOWN_KINDS = {"t0", "t05", "craft"}
 ARMOR_SUB = {1: "cloth", 2: "leather", 3: "mail", 4: "plate"}
 ARMOR_RANK = {"": 0, "cloth": 1, "leather": 2, "mail": 3, "plate": 4}
 
@@ -171,6 +174,8 @@ def build_sets(snap, extra):
     rows, listed, names, steps = [], set(), {}, {}
     for name, s in newest.items():
         kind, cls, side = set_kind(name)
+        if kind not in SHOWN_KINDS:
+            continue
         pieces, armor, sides = [], "", set()
         for piece in s[2]:
             found = sorted(by_name.get(piece) or [])
@@ -421,7 +426,7 @@ def build(snap, extra=None, crafted=None):
 
     used.update(set_listed)
     out += ["-- Item sets: { id, English name, kind, class, armour, faction (A/H), the set it is made from,",
-            "-- piece ids, the piece counts of its bonuses }. Kinds: " + ", ".join(SET_KINDS) + ".",
+            "-- piece ids, the piece counts of its bonuses }. Kinds: " + ", ".join(k for k in SET_KINDS if k in SHOWN_KINDS) + ".",
             "D.sets = {"]
     out += ["  " + lua(r) + "," for r in set_rows]
     out += ["}", "", "-- The quests of the tier 0.5 chain that give pieces, and each piece's quest.",

@@ -695,10 +695,8 @@ local function fakeSets(ns)
     D.sets = {
         { 9001, "Old Set", "t0", "WARRIOR", "plate", false, false, { 101, 201 }, { 2 } },
         { 9002, "New Set", "t05", "WARRIOR", "plate", false, 9001, { 501, 502, 503 }, { 2, 3 } },
-        { 9003, "Mage Set", "pvp", "MAGE", "cloth", "H", false, { 101, 201 }, { 2 } },
-        { 9004, "Any Plate", "any", false, "plate", false, false, { 101, 201 }, { 2 } },
-        { 9005, "Any Cloth", "any", false, "cloth", false, false, { 101, 201 }, { 2 } },
-        { 9006, "Horde Plate", "any", false, "plate", "H", false, { 101, 201 }, { 2 } },
+        { 9003, "Mage Set", "craft", "MAGE", "cloth", false, false, { 101, 201 }, { 2 } },
+        { 9004, "Warrior Craft", "craft", "WARRIOR", "plate", false, false, { 101, 201 }, { 2 } },
     }
     D.setSteps = { "First Quest", "Second Quest" }
     D.setStep = { [501] = 2, [502] = 2, [503] = 1 }
@@ -718,7 +716,7 @@ test("the data: every set has a known kind, pieces, bonus counts and a class or 
             assert(ns.L["SET_KIND_" .. k:upper()] ~= "SET_KIND_" .. k:upper(), "no text for the kind " .. k)
         end
     end
-    assert(#D.sets > 50, "sets")
+    assert(#D.sets >= 36, "sets")
     for _, r in ipairs(D.sets) do
         assert(not ids[r[1]], "a set twice: " .. r[2])
         ids[r[1]] = r
@@ -730,7 +728,7 @@ test("the data: every set has a known kind, pieces, bonus counts and a class or 
         for _, piece in ipairs(r[8]) do
             assert(D.item[piece] or D.names[piece], r[2] .. ": a piece without a name, " .. piece)
         end
-        if r[3] ~= "any" then assert(r[4], r[2] .. " names no class") end
+        assert(r[4], r[2] .. " names no class")
     end
     for _, r in ipairs(D.sets) do
         if r[3] == "t05" then
@@ -779,7 +777,7 @@ test("the crafted tier 1 sets: four crafted pieces each, every class, in their o
     for _, it in ipairs(ns.SetList("PALADIN")) do
         if it.head then got[#got + 1] = it.head end
     end
-    eq(got[2], "CRAFT", "after the dungeon sets")
+    eq(table.concat(got, ","), "TIER0,TIER05,TIER1", "tier 0, tier 0.5, tier 1 and nothing else")
     local n = 0
     for _, it in ipairs(ns.SetList("PALADIN")) do
         if it.set and D.sets then
@@ -789,25 +787,23 @@ test("the crafted tier 1 sets: four crafted pieces each, every class, in their o
     eq(n, 3, "a Horde paladin sees the three Justice sets")
 end)
 
-test("the sets of a class: its own, and any-class sets of its best armour and faction", function()
+test("the sets of a class: only its own tier 0, tier 0.5 and tier 1, on either side", function()
     Fake({ class = "WARRIOR", faction = "Alliance" })
     local ns = Load()
     fakeData(ns)
     fakeSets(ns)
     local got = {}
     for _, it in ipairs(ns.SetList("WARRIOR")) do got[#got + 1] = it.head or it.set end
-    eq(table.concat(got, ","), "DUNGEON,9001,9002,ANY,9004", "a warrior's sets, group by group")
+    eq(table.concat(got, ","), "TIER0,9001,TIER05,9002,TIER1,9004", "a warrior's sets, group by group")
     got = {}
     for _, it in ipairs(ns.SetList("MAGE")) do got[#got + 1] = it.head or it.set end
-    eq(table.concat(got, ","), "PVP,9003,ANY,9005", "no Alliance PvP set of the mage: the Horde one shows")
-    ns.Data.sets[#ns.Data.sets + 1] = { 9007, "Mage Set A", "pvp", "MAGE", "cloth", "A", false, { 101, 201 }, { 2 } }
-    got = {}
-    for _, it in ipairs(ns.SetList("MAGE")) do got[#got + 1] = it.head or it.set end
-    eq(table.concat(got, ","), "PVP,9007,ANY,9005", "with one of its own side only that one")
+    eq(table.concat(got, ","), "TIER1,9003", "a group without a set has no head")
     ns.Data.sets[2][6] = "H"
+    ns.Data.sets[#ns.Data.sets + 1] = { 9008, "PvP Set", "pvp", "WARRIOR", "plate", "A", false, { 101, 201 }, { 2 } }
     got = {}
     for _, it in ipairs(ns.SetList("WARRIOR")) do got[#got + 1] = it.head or it.set end
-    eq(table.concat(got, ","), "DUNGEON,9001,9002,ANY,9004", "a dungeon set is the class's on either side")
+    eq(table.concat(got, ","), "TIER0,9001,TIER05,9002,TIER1,9004",
+       "a tier set is the class's on either side, and no other kind of set shows")
 end)
 
 test("a set against what is worn: places, variants, the tier 0 piece, bonuses and the chain", function()
