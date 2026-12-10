@@ -832,7 +832,8 @@ end
 
 -- The groups of the Sets tab, in the window's order, and the kinds of the data in each.
 -- Only tier 0, tier 0.5 and tier 1 (owner's decision of 2026-12-10).
-ns.SET_GROUPS = { { "TIER0", { t0 = true } }, { "TIER05", { t05 = true } }, { "TIER1", { t1 = true } } }
+ns.SET_GROUPS = { { "TIER0", { t0 = true } }, { "TIER05", { t05 = true } }, { "TIER1", { t1 = true } },
+    { "TIER1C", { t1c = true } } }
 ns.SET_ICON = "Interface\\Icons\\INV_Helmet_08"
 ns.CLASSES = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
 -- The game's equip location -> the data's slot code.
@@ -891,10 +892,41 @@ function ns.PieceCode(id)
 end
 
 local SETS
+-- The sets as the Sets tab lists them. A tier 1 set is two (owner's request of 2026-12-10): its
+-- raid pieces (kind `t1`, the set's id) and its crafted pieces (kind `t1c`, minus the id), each in
+-- its own group, so the player turns between the class's raid sets and between its crafted ones.
+local ROWS, rowsOf, rowsN
+local function isCraft(id)
+    local it = D.item[id]
+    local s = it and D.src and D.src[it[5]]
+    return s ~= nil and s[1] == "craft"
+end
+local function setRows()
+    if ROWS and rowsOf == D.sets and rowsN == #(D.sets or {}) then return ROWS end
+    ROWS, rowsOf, rowsN, SETS = {}, D.sets, #(D.sets or {}), nil
+    local crafted = {}
+    for _, r in ipairs(D.sets or {}) do
+        if r[3] == "t1" then
+            local raid, made = {}, {}
+            for _, piece in ipairs(r[8]) do
+                if isCraft(piece) then made[#made + 1] = piece else raid[#raid + 1] = piece end
+            end
+            if #raid > 0 then ROWS[#ROWS + 1] = { r[1], r[2], "t1", r[4], r[5], r[6], r[7], raid, r[9] } end
+            if #made > 0 then crafted[#crafted + 1] = { -r[1], r[2], "t1c", r[4], r[5], r[6], r[7], made, r[9] } end
+        else
+            ROWS[#ROWS + 1] = r
+        end
+    end
+    for _, r in ipairs(crafted) do ROWS[#ROWS + 1] = r end
+    return ROWS
+end
+ns.SetRows = setRows
+
 local function setRow(id)
+    local rows = setRows()
     if not SETS then
         SETS = {}
-        for _, r in ipairs(D.sets or {}) do SETS[r[1]] = r end
+        for _, r in ipairs(rows) do SETS[r[1]] = r end
     end
     return SETS[id]
 end
@@ -933,12 +965,12 @@ end
 function ns.SetList(class)
     local out = {}
     local mine = false
-    for _, r in ipairs(D.sets or {}) do
+    for _, r in ipairs(setRows()) do
         if r[3] == "pvp" and r[4] == class and ns.SetFits(r, class) then mine = true; break end
     end
     for _, g in ipairs(ns.SET_GROUPS) do
         local first = true
-        for _, r in ipairs(D.sets or {}) do
+        for _, r in ipairs(setRows()) do
             if g[2][r[3]] and ns.SetFits(r, class, r[3] == "pvp" and r[4] == class and not mine) then
                 if first then out[#out + 1] = { head = g[1] }; first = false end
                 out[#out + 1] = { set = r[1] }
@@ -1094,13 +1126,16 @@ end
 -- too) }. Nil for another set, or when every piece is there.
 function ns.SetChain(info)
     if info.kind == "t1" then
+        -- the places the set's crafted twin has (shoulders, hands, legs, feet)
+        local made = {}
+        for _, piece in ipairs((setRow(-info.id) or {})[8] or {}) do made[ns.PieceCode(piece) or "?"] = true end
         for _, g in ipairs(info.groups) do
             if not (g.worn or g.have) then
                 for _, x in ipairs(g.ids) do
                     local s = ns.TokenOf(x)
                     if s then
                         return { token = true, quest = s[2], boss = s[3] or "", dungeon = s[4] or "",
-                                 raid = s[5] or "", codes = { g.code }, crafted = #g.ids > 1 }
+                                 raid = s[5] or "", codes = { g.code }, crafted = #g.ids > 1 or made[g.code] == true }
                     end
                 end
             end
