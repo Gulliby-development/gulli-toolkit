@@ -730,6 +730,45 @@ test("who rolled what: the loot history gives the class, Main or Off spec and th
     C_LootHistory, Enum = nil, nil
 end)
 
+test("who rolled what: a long list scrolls by the mouse wheel and keeps its roll", function()
+    Fake({ rolls = { { 7, 2 }, { 7, 2 } }, db = { rollers = true } })
+    rollStrings()
+    local ns = Load()
+    lootFrame(1, 1)
+    lootFrame(2, 2)
+    W.Fire("START_LOOT_ROLL", 1)
+    W.Fire("START_LOOT_ROLL", 2)
+    local item = "|Hitem:7|h[Item]|h"
+    local names = {}
+    for i = 1, 14 do
+        names[i] = "P" .. string.char(64 + i)
+        W.Fire("CHAT_MSG_LOOT", names[i] .. " has selected Need for: " .. item)
+    end
+    local r, list = ns.RollersPaint()
+    local data = ns.RollerData(1)
+    eq(r, data); eq(#list, 15, "fourteen choices and the player")
+    eq(ns.RollersOffset(), 0)
+    ns.RollersScroll(-1)
+    eq(ns.RollersOffset(), 1, "the wheel down moves a row")
+    for _ = 1, 20 do ns.RollersScroll(-1) end
+    eq(ns.RollersOffset(), #list - ns.ROLLERS_ROWS, "never past the last row")
+    ns.RollersScroll(3)
+    eq(ns.RollersOffset(), #list - ns.ROLLERS_ROWS - 3)
+    -- the mouse on the panel keeps its roll, even when another roll frame is the lowest
+    rawset(ns.RollersFrame(), "IsMouseOver", function() return true end)
+    GroupLootFrame1:Hide()
+    GroupLootFrame1:Show()
+    r = ns.RollersPaint()
+    eq(r, data, "the roll stays while scrolling")
+    eq(ns.RollersOffset(), #list - ns.ROLLERS_ROWS - 3, "and so does its place")
+    -- another roll starts at the top
+    rawset(ns.RollersFrame(), "IsMouseOver", function() return false end)
+    rawset(GroupLootFrame2, "_over", true)
+    r = ns.RollersPaint()
+    eq(r, ns.RollerData(2)); eq(ns.RollersOffset(), 0)
+    GroupLootFrame1, GroupLootFrame2 = nil, nil
+end)
+
 test("a format with numbered arguments is read in its own order", function()
     Fake({})
     local ns = Load()
