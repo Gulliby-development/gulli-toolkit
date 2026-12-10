@@ -468,6 +468,20 @@ test("the items that fit a slot: armour and weapons of the class, the spec's own
     pos = {}
     for i, id in ipairs(ns.Candidates(ref, "head", "")) do pos[id] = i end
     assert(pos[903] < pos[910], "the spec's item before a better one no list has")
+    -- a search shows what the slot has too, with its place, so it never seems to miss an item
+    local got, onList = ns.Candidates(ref, "head", D.item[902][7]:sub(1, 6):upper() .. "  ")
+    local at
+    for _, id in ipairs(got) do if id == 902 then at = onList[id] end end
+    eq(at, 1, "an item of the slot is found by its name, with its place")
+    eq(onList[903], nil, "another item is not on the list")
+    -- a class set's piece is the class's on either side (Soulforge reads as Alliance)
+    D.item[911] = it("head", "cloth", 10, "H")
+    D.sets = D.sets or {}
+    table.insert(D.sets, { 9911, "Test set", "t05", "PRIEST", "cloth", "H", false, { 911 }, { 2 } })
+    pos = {}
+    for i, id in ipairs(ns.Candidates(ref, "head", "")) do pos[id] = i end
+    assert(pos[911], "a class set's piece of the other side")
+    eq(pos[909], nil, "still not another item of the other side")
 end)
 
 test("the window shows an own list with its tools", function()
@@ -748,7 +762,7 @@ test("the data: every set has a known kind, pieces, bonus counts and a class or 
     end
 end)
 
-test("the tier 1 sets: six raid pieces from tokens and four crafted ones, every class, in their own group", function()
+test("the tier 1 sets: six raid pieces from tokens and four crafted ones, every class, raid and crafted apart", function()
     Fake({ class = "PALADIN", faction = "Horde" })
     local ns = Load()
     local D = ns.Data
@@ -767,7 +781,12 @@ test("the tier 1 sets: six raid pieces from tokens and four crafted ones, every 
             eq(kinds.token, 6, r[2] .. ": a raid piece for every place")
             eq(kinds.craft, 4, r[2] .. ": legs, hands, shoulders and feet crafted")
             local info = ns.SetInfo(r[1])
-            eq(info.of, 6, r[2] .. ": six places, the crafted pieces are variants")
+            eq(info.of, 6, r[2] .. ": six raid places")
+            for _, g in ipairs(info.groups) do eq(#g.ids, 1, r[2] .. ": a raid place has no crafted variant") end
+            local made = ns.SetInfo(-r[1])
+            eq(made.kind, "t1c", r[2] .. ": the crafted set is a set of its own")
+            eq(made.of, 4, r[2] .. ": four crafted places")
+            eq(made.name, info.name, r[2] .. ": with the set's name")
             local chain = ns.SetChain(info)
             assert(chain and chain.token and chain.quest ~= "", r[2] .. ": the token of the first place")
         end
@@ -787,7 +806,7 @@ test("the tier 1 sets: six raid pieces from tokens and four crafted ones, every 
     for _, it in ipairs(ns.SetList("PALADIN")) do
         if it.head then got[#got + 1] = it.head end
     end
-    eq(table.concat(got, ","), "TIER0,TIER05,TIER1", "tier 0, tier 0.5, tier 1 and nothing else")
+    eq(table.concat(got, ","), "TIER0,TIER05,TIER1,TIER1C", "tier 0, tier 0.5, tier 1 raid and crafted, nothing else")
     local n = 0
     for _, it in ipairs(ns.SetList("PALADIN")) do
         if it.set and D.sets then
@@ -795,6 +814,9 @@ test("the tier 1 sets: six raid pieces from tokens and four crafted ones, every 
         end
     end
     eq(n, 3, "a Horde paladin sees the three Justice sets")
+    n = 0
+    for _, it in ipairs(ns.SetList("PALADIN")) do if it.set and it.set < 0 then n = n + 1 end end
+    eq(n, 3, "and the three crafted Justice sets, apart")
 end)
 
 test("the sets of a class: only its own tier 0, tier 0.5 and tier 1, on either side", function()

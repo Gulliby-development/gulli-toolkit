@@ -603,24 +603,27 @@ local function addRow(r)
     r.hit:SetScript("OnEnter", function(self) itemTip(self); tipOverMenu() end)
     r.hit:SetScript("OnLeave", hideTip)
     r.hit:SetScript("OnClick", function(self)
-        if self.itemId then ns.AddTo(ns.ShownRef(), ns.slot, self.itemId) end
+        if self.itemId and not self.onList then ns.AddTo(ns.ShownRef(), ns.slot, self.itemId) end
         adder:Hide()
     end)
 end
 local function addFill(r, id)
     r.hit.itemId = id
+    local at = ns.addOnList and ns.addOnList[id]
+    r.hit.onList = at
     r.icon:SetIcon(ns.ItemIcon(id))
     r.icon:SetGlow(S.QUALITY[ns.ItemQuality(id)])
     r.name:SetText(S.QualityHex(ns.ItemQuality(id)) .. ns.ItemName(id) .. "|r")
     local it = D.item[id]
     r.lvl:SetText(it and it[3] and L.ILVL:format(it[3]) or "")
-    r.src:SetText(ns.SourceText(id))
+    r.src:SetText(at and (S.Hex(S.GOOD) .. L.ADD_ON_LIST:format(at) .. "|r") or ns.SourceText(id))
 end
 
 function ns.AddItems(query)
     local list = ns.Shown()
     if not list then return {} end
-    local ids = ns.Candidates(ns.RefOf(list), ns.slot, query)
+    local ids, onList = ns.Candidates(ns.RefOf(list), ns.slot, query)
+    ns.addOnList = onList or {}
     local out = {}
     for i = 1, math.min(#ids, 60) do out[i] = ids[i] end
     return out
