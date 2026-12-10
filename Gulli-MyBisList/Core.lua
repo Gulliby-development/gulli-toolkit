@@ -74,6 +74,7 @@ ns.SRC_ICON = {
     pvp = "Interface\\Icons\\Ability_DualWield", vendor = "Interface\\Icons\\INV_Misc_Coin_02",
     fish = "Interface\\Icons\\Trade_Fishing", rare = "Interface\\Icons\\Ability_Hunter_SniperShot",
     zone = "Interface\\Icons\\INV_Misc_Map_01", world = "Interface\\Icons\\INV_Misc_Bag_10",
+    token = "Interface\\Icons\\INV_Misc_Rune_01",
     other = "Interface\\Icons\\INV_Misc_Book_09", unknown = "Interface\\Icons\\INV_Misc_QuestionMark",
 }
 
@@ -755,6 +756,11 @@ function ns.SourceText(id)
         return where ~= "" and (what .. ns.Dot() .. where) or what, kind
     elseif kind == "craft" then
         return L.SRC_CRAFT:format(tradeName(what)), kind
+    elseif kind == "token" then
+        local boss, raid = s[3] or "", s[5] or ""
+        local drop = boss ~= "" and L.SRC_TOKEN:format(raid ~= "" and (boss .. ns.Dot() .. raid) or boss)
+            or L.SRC_TOKEN_ANY
+        return drop .. ns.Dot() .. L.SRC_QUEST:format(what), kind
     elseif kind == "pvp" then
         return L.SRC_PVP, kind
     elseif kind == "vendor" then
@@ -783,6 +789,8 @@ function ns.SourcePlace(id)
         return GulliDungeonJournal and GulliDungeonJournal.Name and GulliDungeonJournal.Name(s[3]) or D.dungeons[s[3]] or ""
     elseif s[1] == "craft" then
         return tradeName(s[2])
+    elseif s[1] == "token" then
+        return (s[5] or "") ~= "" and s[5] or L.SRC_TOKEN_ANY
     elseif s[1] == "rep" then
         return s[2]
     elseif s[1] == "zone" then
@@ -807,8 +815,8 @@ end
 -- Item sets ------------------------------------------------------------------------------------------
 
 -- The groups of the Sets tab, in the window's order, and the kinds of the data in each.
--- Only tier 0, tier 0.5 and tier 1 (owner's decision of 2026-12-10; tier 1 is the crafted sets so far).
-ns.SET_GROUPS = { { "TIER0", { t0 = true } }, { "TIER05", { t05 = true } }, { "TIER1", { craft = true } } }
+-- Only tier 0, tier 0.5 and tier 1 (owner's decision of 2026-12-10).
+ns.SET_GROUPS = { { "TIER0", { t0 = true } }, { "TIER05", { t05 = true } }, { "TIER1", { t1 = true } } }
 ns.SET_ICON = "Interface\\Icons\\INV_Helmet_08"
 ns.CLASSES = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
 -- The game's equip location -> the data's slot code.
@@ -1057,9 +1065,32 @@ function ns.SetBonuses(info)
     return out
 end
 
+-- The source of a tier 1 raid piece: { "token", quest, boss, dungeon key, raid }, else nil.
+function ns.TokenOf(id)
+    local it = D.item[id]
+    local s = it and D.src[it[5]]
+    if s and s[1] == "token" then return s end
+end
+
 -- The step of the tier 0.5 chain a set is at: the first quest whose pieces the character lacks,
--- { step, of, quest, codes }. Nil for another set, or when every piece is there.
+-- { step, of, quest, codes }. A tier 1 set: the first place whose piece is missing and comes from
+-- a token, { token = true, quest, boss, raid, dungeon, codes, crafted (the place can be crafted
+-- too) }. Nil for another set, or when every piece is there.
 function ns.SetChain(info)
+    if info.kind == "t1" then
+        for _, g in ipairs(info.groups) do
+            if not (g.worn or g.have) then
+                for _, x in ipairs(g.ids) do
+                    local s = ns.TokenOf(x)
+                    if s then
+                        return { token = true, quest = s[2], boss = s[3] or "", dungeon = s[4] or "",
+                                 raid = s[5] or "", codes = { g.code }, crafted = #g.ids > 1 }
+                    end
+                end
+            end
+        end
+        return nil
+    end
     if info.kind ~= "t05" or not D.setSteps then return nil end
     for step, quest in ipairs(D.setSteps) do
         local codes = {}

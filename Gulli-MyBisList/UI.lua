@@ -1111,6 +1111,9 @@ function ns.PieceLine(g)
         local have = g.fromHave and colour(L.SET_HAVE, S.GOOD) or colour(L.SET_NOT, S.FAINT)
         return L.SET_FROM:format(S.QualityHex(ns.ItemQuality(g.from)) .. ns.ItemName(g.from) .. "|r") .. S.DOT .. have
     end
+    -- a tier 1 raid piece: only who drops its token (the quest is on the chain line and in the tooltip)
+    local tok = ns.TokenOf and ns.TokenOf(g.id)
+    if tok then return tok[3] ~= "" and L.SRC_TOKEN:format(tok[3]) or L.SRC_TOKEN_ANY end
     return ns.PieceSource(g.id)
 end
 
@@ -1474,6 +1477,9 @@ local function setsPage(body)
         GameTooltip:SetText(self.title, S.GOLD[1], S.GOLD[2], S.GOLD[3])
         GameTooltip:AddLine(self.quest, 1, 1, 1, true)
         GameTooltip:AddLine(self.slots, S.MUTED[1], S.MUTED[2], S.MUTED[3], true)
+        for _, line in ipairs(self.more or {}) do
+            GameTooltip:AddLine(line, S.MUTED[1], S.MUTED[2], S.MUTED[3], true)
+        end
         GameTooltip:Show()
     end)
     ch:SetScript("OnLeave", hideTip)
@@ -1528,11 +1534,21 @@ local function paintSets()
     c.bonusHead:SetPoint("RIGHT", 0, 0)
     local chain = ns.SetChain(info)
     c.chain:SetShown(chain ~= nil)
-    if chain then
+    if chain and chain.token then
+        -- a tier 1 piece from a raid token: the slot's token, its quest, where to hand it in
+        c.chain.title = L.SRC_TOKEN:format(codeName(chain.codes[1]))
+        local dg = chain.dungeon ~= "" and (GulliDungeonJournal and GulliDungeonJournal.Name
+            and GulliDungeonJournal.Name(chain.dungeon) or D.dungeons[chain.dungeon]) or nil
+        c.chain.quest = L.SRC_QUEST:format(chain.quest) .. (dg and (", " .. dg) or "")
+        c.chain.slots = chain.boss ~= "" and L.SET_TOKEN_DROP:format(chain.boss, chain.raid) or L.SRC_TOKEN_ANY
+        c.chain.more = { L.SET_TOKEN_TURNIN }
+        if chain.crafted then c.chain.more[2] = L.SET_T1_CRAFT end
+        c.chain.text:SetText(c.chain.title .. S.DOT .. colour(chain.quest, S.TEXT))
+    elseif chain then
         local names = {}
         for _, code in ipairs(chain.codes) do names[#names + 1] = codeName(code) end
         c.chain.title = L.SET_CHAIN:format(chain.step, chain.of)
-        c.chain.quest, c.chain.slots = chain.quest, table.concat(names, ", ")
+        c.chain.quest, c.chain.slots, c.chain.more = chain.quest, table.concat(names, ", "), nil
         c.chain.text:SetText(c.chain.title .. S.DOT .. colour(chain.quest, S.TEXT))
     end
     local bonuses = ns.SetBonuses(info)

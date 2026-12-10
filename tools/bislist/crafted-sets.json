@@ -45,6 +45,56 @@
      60,
      60
     ]
+   ],
+   "raid": [
+    [
+     280455,
+     "Manaflare Crown",
+     "head",
+     4,
+     65,
+     60
+    ],
+    [
+     280454,
+     "Manaflare Mantle",
+     "shoulder",
+     4,
+     65,
+     60
+    ],
+    [
+     280450,
+     "Manaflare Robes",
+     "chest",
+     4,
+     65,
+     60
+    ],
+    [
+     280451,
+     "Manaflare Gloves",
+     "hands",
+     4,
+     65,
+     60
+    ],
+    [
+     280453,
+     "Manaflare Pants",
+     "legs",
+     4,
+     65,
+     60
+    ],
+    [
+     280452,
+     "Manaflare Boots",
+     "feet",
+     4,
+     65,
+     60
+    ]
    ]
   },
   "2099": {
@@ -83,6 +133,56 @@
      "feet",
      4,
      60,
+     60
+    ]
+   ],
+   "raid": [
+    [
+     280877,
+     "Grimstitch Mask",
+     "head",
+     4,
+     65,
+     60
+    ],
+    [
+     280876,
+     "Grimstitch Spaulders",
+     "shoulder",
+     4,
+     65,
+     60
+    ],
+    [
+     280879,
+     "Grimstitch Chestpiece",
+     "chest",
+     4,
+     65,
+     60
+    ],
+    [
+     280875,
+     "Grimstitch Gloves",
+     "hands",
+     4,
+     65,
+     60
+    ],
+    [
+     280872,
+     "Grimstitch Pants",
+     "legs",
+     4,
+     65,
+     60
+    ],
+    [
+     280878,
+     "Grimstitch Boots",
+     "feet",
+     4,
+     65,
      60
     ]
    ]
@@ -125,6 +225,56 @@
      60,
      60
     ]
+   ],
+   "raid": [
+    [
+     280887,
+     "Demonheart Skullcap",
+     "head",
+     4,
+     65,
+     60
+    ],
+    [
+     280882,
+     "Demonheart Spaulders",
+     "shoulder",
+     4,
+     65,
+     60
+    ],
+    [
+     280883,
+     "Demonheart Robes",
+     "chest",
+     4,
+     65,
+     60
+    ],
+    [
+     280888,
+     "Demonheart Gloves",
+     "hands",
+     4,
+     65,
+     60
+    ],
+    [
+     280886,
+     "Demonheart Leggings",
+     "legs",
+     4,
+     65,
+     60
+    ],
+    [
+     280889,
+     "Demonheart Boots",
+     "feet",
+     4,
+     65,
+     60
+    ]
    ]
   },
   "2101": {
@@ -163,6 +313,56 @@
      "feet",
      4,
      60,
+     60
+    ]
+   ],
+   "raid": [
+    [
+     280898,
+     "Wildstalker's Helm",
+     "head",
+     4,
+     65,
+     60
+    ],
+    [
+     280897,
+     "Wildstalker's Spaulders",
+     "shoulder",
+     4,
+     65,
+     60
+    ],
+    [
+     280896,
+     "Wildstalker's Breastplate",
+     "chest",
+     4,
+     65,
+     60
+    ],
+    [
+     280893,
+     "Wildstalker's Gauntlets",
+     "hands",
+     4,
+     65,
+     60
+    ],
+    [
+     280895,
+     "Wildstalker's Legguards",
+     "legs",
+     4,
+     65,
+     60
+    ],
+    [
+     280894,
+     "Wildstalker's Greaves",
+     "feet",
+     4,
+     65,
      60
     ]
    ]
@@ -205,6 +405,56 @@
      60,
      60
     ]
+   ],
+   "raid": [
+    [
+     280904,
+     "Helm of Glory",
+     "head",
+     4,
+     65,
+     60
+    ],
+    [
+     280903,
+     "Shoulders of Glory",
+     "shoulder",
+     4,
+     65,
+     60
+    ],
+    [
+     280902,
+     "Breastplate of Glory",
+     "chest",
+     4,
+     65,
+     60
+    ],
+    [
+     280899,
+     "Gauntlets of Glory",
+     "hands",
+     4,
+     65,
+     60
+    ],
+    [
+     280901,
+     "Legplates of Glory",
+     "legs",
+     4,
+     65,
+     60
+    ],
+    [
+     280900,
+     "Greaves of Glory",
+     "feet",
+     4,
+     65,
+     60
+    ]
    ]
   },
   "2103": {
@@ -243,6 +493,56 @@
      "feet",
      4,
      60,
+     60
+    ]
+   ],
+   "raid": [
+    [
+     280910,
+     "Greathelm of Glory",
+     "head",
+     4,
+     65,
+     60
+    ],
+    [
+     280909,
+     "Pauldrons of Glory",
+     "shoulder",
+     4,
+     65,
+     60
+    ],
+    [
+     280908,
+     "Chestguard of Glory",
+     "chest",
+     4,
+     65,
+     60
+    ],
+    [
+     280905,
+     "Handguards of Glory",
+     "hands",
+     4,
+     65,
+     60
+    ],
+    [
+     280907,
+     "Legguards of Glory",
+     "legs",
+     4,
+     65,
+     60
+    ],
+    [
+     280906,
+     "Sabatons of Glory",
+     "feet",
+     4,
+     65,
      60
     ]
    ]
@@ -285,6 +585,56 @@
      60,
      60
     ]
+   ],
+   "raid": [
+    [
+     280918,
+     "Halo of Conviction",
+     "head",
+     4,
+     65,
+     60
+    ],
+    [
+     280917,
+     "Pauldrons of Conviction",
+     "shoulder",
+     4,
+     65,
+     60
+    ],
+    [
+     280912,
+     "Robes of Conviction",
+     "chest",
+     4,
+     65,
+     60
+    ],
+    [
+     280913,
+     "Handguards of Conviction",
+     "hands",
+     4,
+     65,
+     60
+    ],
+    [
+     280915,
+     "Leggings of Conviction",
+     "legs",
+     4,
+     65,
+     60
+    ],
+    [
+     280914,
+     "Boots of Conviction",
+     "feet",
+     4,
+     65,
+     60
+    ]
    ]
   },
   "2105": {
@@ -323,6 +673,56 @@
      "feet",
      4,
      60,
+     60
+    ]
+   ],
+   "raid": [
+    [
+     280924,
+     "Crown of Conviction",
+     "head",
+     4,
+     65,
+     60
+    ],
+    [
+     280923,
+     "Mantle of Conviction",
+     "shoulder",
+     4,
+     65,
+     60
+    ],
+    [
+     280919,
+     "Garb of Conviction",
+     "chest",
+     4,
+     65,
+     60
+    ],
+    [
+     280920,
+     "Gloves of Conviction",
+     "hands",
+     4,
+     65,
+     60
+    ],
+    [
+     280922,
+     "Pants of Conviction",
+     "legs",
+     4,
+     65,
+     60
+    ],
+    [
+     280921,
+     "Treads of Conviction",
+     "feet",
+     4,
+     65,
      60
     ]
    ]
@@ -365,6 +765,56 @@
      60,
      60
     ]
+   ],
+   "raid": [
+    [
+     280930,
+     "Justice Crown",
+     "head",
+     4,
+     65,
+     60
+    ],
+    [
+     280929,
+     "Justice Spaulders",
+     "shoulder",
+     4,
+     65,
+     60
+    ],
+    [
+     280928,
+     "Justice Breastplate",
+     "chest",
+     4,
+     65,
+     60
+    ],
+    [
+     280925,
+     "Justice Gauntlets",
+     "hands",
+     4,
+     65,
+     60
+    ],
+    [
+     280927,
+     "Justice Leggings",
+     "legs",
+     4,
+     65,
+     60
+    ],
+    [
+     280926,
+     "Justice Greaves",
+     "feet",
+     4,
+     65,
+     60
+    ]
    ]
   },
   "2107": {
@@ -403,6 +853,56 @@
      "feet",
      4,
      60,
+     60
+    ]
+   ],
+   "raid": [
+    [
+     280936,
+     "Justice Headpiece",
+     "head",
+     4,
+     65,
+     60
+    ],
+    [
+     280935,
+     "Justice Epaulets",
+     "shoulder",
+     4,
+     65,
+     60
+    ],
+    [
+     280934,
+     "Justice Tunic",
+     "chest",
+     4,
+     65,
+     60
+    ],
+    [
+     280931,
+     "Justice Gloves",
+     "hands",
+     4,
+     65,
+     60
+    ],
+    [
+     280933,
+     "Justice Legplates",
+     "legs",
+     4,
+     65,
+     60
+    ],
+    [
+     280932,
+     "Justice Treads",
+     "feet",
+     4,
+     65,
      60
     ]
    ]
@@ -445,6 +945,56 @@
      60,
      60
     ]
+   ],
+   "raid": [
+    [
+     280937,
+     "Justice Greathelm",
+     "head",
+     4,
+     65,
+     60
+    ],
+    [
+     280942,
+     "Justice Pauldrons",
+     "shoulder",
+     4,
+     65,
+     60
+    ],
+    [
+     280941,
+     "Justice Chestguard",
+     "chest",
+     4,
+     65,
+     60
+    ],
+    [
+     280938,
+     "Justice Handguards",
+     "hands",
+     4,
+     65,
+     60
+    ],
+    [
+     280940,
+     "Justice Legguards",
+     "legs",
+     4,
+     65,
+     60
+    ],
+    [
+     280939,
+     "Justice Sabatons",
+     "feet",
+     4,
+     65,
+     60
+    ]
    ]
   },
   "2109": {
@@ -483,6 +1033,56 @@
      "feet",
      4,
      60,
+     60
+    ]
+   ],
+   "raid": [
+    [
+     280951,
+     "Spiritcaller Helmet",
+     "head",
+     4,
+     65,
+     60
+    ],
+    [
+     280944,
+     "Spiritcaller Epaulets",
+     "shoulder",
+     4,
+     65,
+     60
+    ],
+    [
+     280950,
+     "Spiritcaller Breastplate",
+     "chest",
+     4,
+     65,
+     60
+    ],
+    [
+     280949,
+     "Spiritcaller Gauntlets",
+     "hands",
+     4,
+     65,
+     60
+    ],
+    [
+     280947,
+     "Spiritcaller Pants",
+     "legs",
+     4,
+     65,
+     60
+    ],
+    [
+     280945,
+     "Spiritcaller Greaves",
+     "feet",
+     4,
+     65,
      60
     ]
    ]
@@ -525,6 +1125,56 @@
      60,
      60
     ]
+   ],
+   "raid": [
+    [
+     280957,
+     "Spiritcaller Crown",
+     "head",
+     4,
+     65,
+     60
+    ],
+    [
+     280956,
+     "Spiritcaller Spaulders",
+     "shoulder",
+     4,
+     65,
+     60
+    ],
+    [
+     280955,
+     "Spiritcaller Armor",
+     "chest",
+     4,
+     65,
+     60
+    ],
+    [
+     280952,
+     "Spiritcaller Grips",
+     "hands",
+     4,
+     65,
+     60
+    ],
+    [
+     280954,
+     "Spiritcaller Leggings",
+     "legs",
+     4,
+     65,
+     60
+    ],
+    [
+     280953,
+     "Spiritcaller Treads",
+     "feet",
+     4,
+     65,
+     60
+    ]
    ]
   },
   "2111": {
@@ -563,6 +1213,56 @@
      "feet",
      4,
      60,
+     60
+    ]
+   ],
+   "raid": [
+    [
+     280963,
+     "Spiritcaller Headdress",
+     "head",
+     4,
+     65,
+     60
+    ],
+    [
+     280962,
+     "Spiritcaller Mantle",
+     "shoulder",
+     4,
+     65,
+     60
+    ],
+    [
+     280961,
+     "Spiritcaller Embrace",
+     "chest",
+     4,
+     65,
+     60
+    ],
+    [
+     280958,
+     "Spiritcaller Gloves",
+     "hands",
+     4,
+     65,
+     60
+    ],
+    [
+     280960,
+     "Spiritcaller Kilt",
+     "legs",
+     4,
+     65,
+     60
+    ],
+    [
+     280959,
+     "Spiritcaller Boots",
+     "feet",
+     4,
+     65,
      60
     ]
    ]
@@ -605,6 +1305,56 @@
      60,
      60
     ]
+   ],
+   "raid": [
+    [
+     280977,
+     "Grovekeeper Cover",
+     "head",
+     4,
+     65,
+     60
+    ],
+    [
+     280976,
+     "Grovekeeper Pauldrons",
+     "shoulder",
+     4,
+     65,
+     60
+    ],
+    [
+     280974,
+     "Grovekeeper Chestguard",
+     "chest",
+     4,
+     65,
+     60
+    ],
+    [
+     280965,
+     "Grovekeeper Handguards",
+     "hands",
+     4,
+     65,
+     60
+    ],
+    [
+     280971,
+     "Grovekeeper Legguards",
+     "legs",
+     4,
+     65,
+     60
+    ],
+    [
+     280967,
+     "Grovekeeper Boots",
+     "feet",
+     4,
+     65,
+     60
+    ]
    ]
   },
   "2113": {
@@ -643,6 +1393,56 @@
      "feet",
      4,
      60,
+     60
+    ]
+   ],
+   "raid": [
+    [
+     280986,
+     "Grovekeeper Headdress",
+     "head",
+     4,
+     65,
+     60
+    ],
+    [
+     280987,
+     "Grovekeeper Spaulders",
+     "shoulder",
+     4,
+     65,
+     60
+    ],
+    [
+     280988,
+     "Grovekeeper Armor",
+     "chest",
+     4,
+     65,
+     60
+    ],
+    [
+     280991,
+     "Grovekeeper Gauntlets",
+     "hands",
+     4,
+     65,
+     60
+    ],
+    [
+     280989,
+     "Grovekeeper Leggings",
+     "legs",
+     4,
+     65,
+     60
+    ],
+    [
+     280990,
+     "Grovekeeper Treads",
+     "feet",
+     4,
+     65,
      60
     ]
    ]
@@ -685,6 +1485,56 @@
      60,
      60
     ]
+   ],
+   "raid": [
+    [
+     280998,
+     "Grovekeeper Cowl",
+     "head",
+     4,
+     65,
+     60
+    ],
+    [
+     280999,
+     "Grovekeeper Shoulderpads",
+     "shoulder",
+     4,
+     65,
+     60
+    ],
+    [
+     281000,
+     "Grovekeeper Vest",
+     "chest",
+     4,
+     65,
+     60
+    ],
+    [
+     281003,
+     "Grovekeeper Grips",
+     "hands",
+     4,
+     65,
+     60
+    ],
+    [
+     281001,
+     "Grovekeeper Trousers",
+     "legs",
+     4,
+     65,
+     60
+    ],
+    [
+     281002,
+     "Grovekeeper Stompers",
+     "feet",
+     4,
+     65,
+     60
+    ]
    ]
   },
   "2115": {
@@ -725,7 +1575,96 @@
      60,
      60
     ]
+   ],
+   "raid": [
+    [
+     280992,
+     "Grovekeeper Antlers",
+     "head",
+     4,
+     65,
+     60
+    ],
+    [
+     280993,
+     "Grovekeeper Mantle",
+     "shoulder",
+     4,
+     65,
+     60
+    ],
+    [
+     280994,
+     "Grovekeeper Leathers",
+     "chest",
+     4,
+     65,
+     60
+    ],
+    [
+     280997,
+     "Grovekeeper Mitts",
+     "hands",
+     4,
+     65,
+     60
+    ],
+    [
+     280995,
+     "Grovekeeper Kilt",
+     "legs",
+     4,
+     65,
+     60
+    ],
+    [
+     280996,
+     "Grovekeeper Sandals",
+     "feet",
+     4,
+     65,
+     60
+    ]
    ]
   }
+ },
+ "_source_raid": "The raid pieces of each set (Wowhead WoW Forever item-set pages, 2026-12-10; item level 65 as Wowhead gives for the Manaflare pieces and the Corrupted tokens): a raid boss drops a Corrupted token for the slot, the slot's dungeon quest is done, and Loren Ravenlock in Hyjal turns the token into the piece (Method, 'WoW Forever Tier 1 Raid Sets', 2026-12-10). The tokens' bosses: Onyxia, and in Hyjal Summit Kathris the Haunted, The Wild King and Tracker Stillwind; the gloves' and leggings' bosses are not known yet. One crafted piece can be worn, two with the Rousing Seed Pod.",
+ "tokens": {
+  "head": [
+   "The Eyes Of The Spire",
+   "Onyxia",
+   "Onyxia's Lair",
+   "UBRS"
+  ],
+  "shoulder": [
+   "The Weight Of The World",
+   "Kathris the Haunted",
+   "Hyjal Summit",
+   "STRAT"
+  ],
+  "chest": [
+   "Heart of Flesh, Heart of Stone",
+   "The Wild King",
+   "Hyjal Summit",
+   "SHAPERS"
+  ],
+  "hands": [
+   "Blood Pact",
+   "",
+   "",
+   "DMW"
+  ],
+  "legs": [
+   "A Kingly Tribute",
+   "",
+   "",
+   "DMN"
+  ],
+  "feet": [
+   "The Path Of Frost",
+   "Tracker Stillwind",
+   "Hyjal Summit",
+   "SCHOLO"
+  ]
  }
 }
