@@ -1081,21 +1081,64 @@ test("with a bag addon the game's open and close calls are followed", function()
     OpenAllBags, CloseAllBags, ToggleAllBags = nil, nil, nil
 end)
 
--- A bag addon's window with one item button, and the game's own window kept out of sight.
-local function bagAddon(ns)
-    local win, button = W.stub(), W.stub()
-    rawset(button, "_parent", win); rawset(button, "_shown", true)
-    rawset(button, "GetBagID", function() return 0 end)
+-- A bag addon's window with the item buttons of its slots, the game's own window kept out of
+-- sight, and the game's bag bar: its slot buttons answer GetBagID too and always show.
+local function bagButtonIn(parent, name, bag)
+    local button = W.stub()
+    rawset(button, "_parent", parent); rawset(button, "_shown", true)
+    rawset(button, "GetBagID", function() return bag end)
     rawset(button, "IsObjectType", function(_, t) return t == "Button" end)
-    rawset(button, "IsVisible", function() return win:IsShown() end)
+    rawset(button, "IsVisible", function() return parent:IsShown() end)
+    if name then rawset(button, "GetName", function() return name end) end
+    return button
+end
+
+local function walk(list)
+    EnumerateFrames = function(f)
+        if f == nil then return list[1] end
+        for i, x in ipairs(list) do if x == f then return list[i + 1] end end
+    end
+end
+
+local function bagBar(list, named)
+    local bar = W.stub()
+    rawset(bar, "_shown", true)
+    if named then rawset(bar, "GetName", function() return "BagsBar" end) end
+    for i = 0, 5 do
+        list[#list + 1] = bagButtonIn(bar, named and (i == 0 and "MainMenuBarBackpackButton" or "CharacterBag" .. (i - 1) .. "Slot"), i)
+    end
+    return bar
+end
+
+local function bagAddon(ns)
+    local win = W.stub()
     local other = W.stub()
     rawset(other, "_shown", true)
-    EnumerateFrames = function(f)
-        if f == nil then return other end
-        if f == other then return button end
-    end
-    return win, button
+    local list = { other }
+    bagBar(list, false)
+    for i = 1, 16 do list[#list + 1] = bagButtonIn(win, nil, i <= 12 and 0 or 1) end
+    walk(list)
+    return win
 end
+
+test("a bag bar is never taken for a bag window", function()
+    local ns = stripSpec({ [FLOWER] = 1, [WB] = 10 })
+    local hooks = {}
+    hooksecurefunc = function(name, fn) hooks[name] = fn end
+    ToggleAllBags = function() end
+    ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD")
+    rawset(UIParent, "GetWidth", function() return 1400 end)
+    -- the bags are closed: only the bar shows, an unnamed one (an action bar addon's) and the game's
+    local list = {}
+    bagBar(list, false); bagBar(list, true)
+    walk(list)
+    hooks.ToggleAllBags(); W.RunTimers()
+    hooks.ToggleAllBags(); W.RunTimers()
+    eq(ns.BagFrame(), nil, "the bag bar is no bag window")
+    assert(not ns.StripFrame():IsShown(), "no strip over the bag bar with the bags closed")
+    EnumerateFrames, ToggleAllBags = nil, nil
+end)
 
 test("a bag addon's window is found by its item buttons, and the strip stands on it", function()
     local ns = stripSpec({ [FLOWER] = 1, [WB] = 10 })
