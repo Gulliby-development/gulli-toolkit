@@ -112,10 +112,10 @@ PVP_CLASS = {"Battlegear": "WARRIOR", "Threads": "WARLOCK", "Pursuit": "HUNTER",
 # Other sets of one class (Zul'Gurub, Ahn'Qiraj).
 CLASS_SETS = {"Predator's Armor": "HUNTER", "Demoniac's Threads": "WARLOCK", "Illusionist's Attire": "MAGE",
               "Doomcaller's Malevolence": "WARLOCK"}
-SET_KINDS = ["t0", "t05", "craft", "pvp", "class", "any"]
+SET_KINDS = ["t0", "t05", "t1", "pvp", "class", "any"]
 # The kinds the Sets tab shows (owner's decision of 2026-12-10: only tier 0, 0.5 and 1); the
 # other sets stay out of the data until the owner asks for them again.
-SHOWN_KINDS = {"t0", "t05", "craft"}
+SHOWN_KINDS = {"t0", "t05", "t1"}
 ARMOR_SUB = {1: "cloth", 2: "leather", 3: "mail", 4: "plate"}
 ARMOR_RANK = {"": 0, "cloth": 1, "leather": 2, "mail": 3, "plate": 4}
 
@@ -265,8 +265,17 @@ def faction(name, source, kind):
     return None
 
 
+# The tier 1 tokens by slot: { quest, the boss that drops the token, its raid, the quest's dungeon
+# key }, read from the crafted sets snapshot (Method's WoW Forever tier 1 guide).
+TOKENS = {}
+
+
 def source(name, src, kind):
-    """The kind of source and its two texts: ("boss", boss, dungeon key) and the like."""
+    """The kind of source and its two texts: ("boss", boss, dungeon key) and the like. A tier 1
+    raid piece is ("token", quest, boss, dungeon key of the quest, raid)."""
+    if kind == "Tier Token":
+        quest, boss, raid, key = TOKENS[src]
+        return ("token", quest, boss, key, raid)
     if kind == "Crafted":
         return ("craft", src, "")
     if kind == "Reputation":
@@ -357,18 +366,32 @@ def stage_lists(info, items):
 
 
 def add_crafted(snap, crafted, rows, listed):
-    """The crafted tier 1 sets: their rows (kind craft; one the site lists by the same id gives way)
-    and their pieces as snapshot items, so they get an item row and a craft source."""
+    """The tier 1 sets: their rows (kind t1; one the site lists by the same id gives way) with the
+    raid piece of every place first and the crafted piece of a place after it (the set page shows
+    them as two variants of that place), and their pieces as snapshot items with their source."""
+    TOKENS.clear()
+    TOKENS.update(crafted.get("tokens", {}))
     ids = {int(k) for k in crafted.get("sets", {})}
     rows[:] = [r for r in rows if r[0] not in ids]
     for sid, s in sorted(crafted.get("sets", {}).items(), key=lambda kv: int(kv[0])):
         pieces = []
+        crafted_by = {}
         for iid, name, slot, quality, ilvl, level in s["pieces"]:
-            pieces.append(iid)
+            crafted_by.setdefault(slot, []).append(iid)
             listed.add(iid)
             snap["items"].setdefault(str(iid), [name, slot, s["armor"], {2: "uncommon", 3: "rare", 4: "epic"}[quality],
                                                 ilvl, level, "boe", s["profession"], "Crafted"])
-        rows.append([int(sid), s["name"], "craft", s["class"], s["armor"], False, False, pieces,
+        raid = s.get("raid") or []
+        for iid, name, slot, quality, ilvl, level in raid:
+            pieces.append(iid)
+            listed.add(iid)
+            snap["items"].setdefault(str(iid), [name, slot, s["armor"], {2: "uncommon", 3: "rare", 4: "epic"}[quality],
+                                                ilvl, level, "bop", slot if slot in TOKENS else "",
+                                                "Tier Token" if slot in TOKENS else ""])
+            pieces.extend(crafted_by.pop(slot, []))
+        for slot in list(crafted_by):
+            pieces.extend(crafted_by.pop(slot))
+        rows.append([int(sid), s["name"], "t1", s["class"], s["armor"], False, False, pieces,
                      s.get("counts") or crafted["counts"]])
     rows.sort(key=lambda r: (SET_KINDS.index(r[2]), CLASS_ORDER.index(r[3]) if r[3] else 99, r[0]))
 
@@ -446,7 +469,8 @@ def build(snap, extra=None, crafted=None):
         rows.append("[" + str(iid) + "]=" + lua([ITEM_SLOT.get(slot, slot), QUALITY.get(rarity, 2), ilvl or 0,
                                                 minlvl or 0, src_index[s], faction(name, src or "", kind or ""),
                                                 name, _type or ""]))
-    out += ["-- Sources: { kind, what, where } (boss + dungeon key, quest, rep + standing, craft + profession...).",
+    out += ["-- Sources: { kind, what, where } (boss + dungeon key, quest, rep + standing, craft + profession...;",
+            "-- token + quest, boss, the quest's dungeon key, raid).",
             "D.src = {"]
     out += ["  " + lua(list(s)) + "," for s in srcs]
     names = {}
@@ -454,6 +478,7 @@ def build(snap, extra=None, crafted=None):
         if " / " not in name and ":" not in name and key not in names:
             names[key] = name
     names["SM"], names["BRS"], names["DIREMAUL"] = "Scarlet Monastery", "Blackrock Spire", "Dire Maul"
+    names["STRAT"] = "Stratholme"
     names.update({"LBRS": "Lower Blackrock Spire", "UBRS": "Upper Blackrock Spire", "DME": "Dire Maul East",
                   "DMW": "Dire Maul West", "DMN": "Dire Maul North", "STRATL": "Stratholme Living",
                   "STRATU": "Stratholme Undead"})

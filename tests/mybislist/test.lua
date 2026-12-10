@@ -695,8 +695,8 @@ local function fakeSets(ns)
     D.sets = {
         { 9001, "Old Set", "t0", "WARRIOR", "plate", false, false, { 101, 201 }, { 2 } },
         { 9002, "New Set", "t05", "WARRIOR", "plate", false, 9001, { 501, 502, 503 }, { 2, 3 } },
-        { 9003, "Mage Set", "craft", "MAGE", "cloth", false, false, { 101, 201 }, { 2 } },
-        { 9004, "Warrior Craft", "craft", "WARRIOR", "plate", false, false, { 101, 201 }, { 2 } },
+        { 9003, "Mage Set", "t1", "MAGE", "cloth", false, false, { 101, 201 }, { 2 } },
+        { 9004, "Warrior Craft", "t1", "WARRIOR", "plate", false, false, { 101, 201 }, { 2 } },
     }
     D.setSteps = { "First Quest", "Second Quest" }
     D.setStep = { [501] = 2, [502] = 2, [503] = 1 }
@@ -748,27 +748,37 @@ test("the data: every set has a known kind, pieces, bonus counts and a class or 
     end
 end)
 
-test("the crafted tier 1 sets: four crafted pieces each, every class, in their own group", function()
+test("the tier 1 sets: six raid pieces from tokens and four crafted ones, every class, in their own group", function()
     Fake({ class = "PALADIN", faction = "Horde" })
     local ns = Load()
     local D = ns.Data
     local per = {}
     for _, r in ipairs(D.sets) do
-        if r[3] == "craft" then
+        if r[3] == "t1" then
             per[r[4]] = (per[r[4]] or 0) + 1
-            eq(#r[8], 4, r[2] .. ": legs, hands, shoulders and feet")
+            local kinds = {}
             for _, piece in ipairs(r[8]) do
                 local it = D.item[piece]
                 assert(it and it[5], r[2] .. ": a piece without an item row, " .. piece)
-                local _, kind = ns.SourceText(piece)
-                eq(kind, "craft", r[2] .. ": a piece is crafted")
+                local text, kind = ns.SourceText(piece)
+                kinds[kind] = (kinds[kind] or 0) + 1
+                assert(text ~= "", r[2] .. ": a piece without a source line")
             end
+            eq(kinds.token, 6, r[2] .. ": a raid piece for every place")
+            eq(kinds.craft, 4, r[2] .. ": legs, hands, shoulders and feet crafted")
+            local info = ns.SetInfo(r[1])
+            eq(info.of, 6, r[2] .. ": six places, the crafted pieces are variants")
+            local chain = ns.SetChain(info)
+            assert(chain and chain.token and chain.quest ~= "", r[2] .. ": the token of the first place")
         end
     end
-    for _, class in ipairs(ns.CLASSES) do assert(per[class], class .. " has no crafted set") end
+    for _, class in ipairs(ns.CLASSES) do assert(per[class], class .. " has no tier 1 set") end
     for _, src in ipairs(D.src) do
         if src[1] == "craft" then
             assert(ns.L["PROF_" .. src[2]] ~= "PROF_" .. src[2], "no text for the trade " .. src[2])
+        elseif src[1] == "token" then
+            assert(D.dungeons[src[4]], "the token quest's dungeon has no name: " .. tostring(src[4]))
+            assert(ns.SourcePlace ~= nil)
         end
     end
     eq(per.PALADIN, 3, "Justice comes in three")
@@ -781,7 +791,7 @@ test("the crafted tier 1 sets: four crafted pieces each, every class, in their o
     local n = 0
     for _, it in ipairs(ns.SetList("PALADIN")) do
         if it.set and D.sets then
-            for _, r in ipairs(D.sets) do if r[1] == it.set and r[3] == "craft" then n = n + 1 end end
+            for _, r in ipairs(D.sets) do if r[1] == it.set and r[3] == "t1" then n = n + 1 end end
         end
     end
     eq(n, 3, "a Horde paladin sees the three Justice sets")
