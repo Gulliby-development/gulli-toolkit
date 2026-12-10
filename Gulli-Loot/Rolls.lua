@@ -8,7 +8,7 @@ local _, ns = ...
 local L = ns.L
 local S = ns.Skin
 
-ns.ROLLERS_ROWS = 8     -- rows shown at most; the rest is one "+N" line
+ns.ROLLERS_ROWS = 8     -- rows shown at once; a longer list scrolls by the mouse wheel
 ns.ROLLERS_KEEP = 600   -- a roll the game never closed is forgotten after this many seconds
 -- Choices in the order the panel lists them; greed, transmog and disenchant count as greed on top.
 ns.CHOICES = { "need", "greed", "transmog", "disenchant", "pass", "wait" }
@@ -247,6 +247,8 @@ end
 
 local WIDTH, ROW_H, HEAD_H, PAD = 277, 22, 28, 6
 local frame, rows, heads, itemBox, more, empty, sample, hooked
+local track, thumb
+local offset, shownId = 0, nil   -- the first row in view, and the roll it is for
 
 local function setIcon(tex, choice)
     local p = ICON[choice] or ICON.wait
@@ -277,7 +279,7 @@ local function makeRow(i)
     local r = CreateFrame("Frame", nil, frame)
     r:SetHeight(ROW_H)
     r:SetPoint("TOPLEFT", PAD, -(HEAD_H + 4) - (i - 1) * ROW_H)
-    r:SetPoint("RIGHT", -PAD - 4, 0)
+    r:SetPoint("RIGHT", -PAD - 10, 0)
     r.choice = r:CreateTexture(nil, "ARTWORK")
     r.choice:SetSize(18, 18)
     r.choice:SetPoint("LEFT", 4, 0)
@@ -321,6 +323,19 @@ local function build()
     line:SetHeight(1)
     rows = {}
     for i = 1, ns.ROLLERS_ROWS do rows[i] = makeRow(i) end
+    -- A thin bar at the right shows the place in a long list; the wheel moves it a row a step.
+    track = frame:CreateTexture(nil, "ARTWORK")
+    track:SetTexture("Interface\\Buttons\\WHITE8X8")
+    track:SetVertexColor(1, 1, 1, 0.05)
+    track:SetWidth(4)
+    track:SetPoint("TOPRIGHT", -PAD - 2, -(HEAD_H + 4))
+    thumb = frame:CreateTexture(nil, "OVERLAY")
+    thumb:SetTexture("Interface\\Buttons\\WHITE8X8")
+    thumb:SetVertexColor(1, 1, 1, 0.3)
+    thumb:SetWidth(4)
+    track:Hide(); thumb:Hide()
+    frame:EnableMouseWheel(true)
+    frame:SetScript("OnMouseWheel", function(_, delta) ns.RollersScroll(delta) end)
     more = S.Text(frame, 12, S.FAINT)
     more:SetPoint("BOTTOMLEFT", PAD + 4, 4)
     empty = S.Text(frame, 12, S.FAINT)
@@ -388,7 +403,7 @@ function ns.RollersPaint()
     end
     if not frame then build() end
     hookFrames()
-    local r, anchor, many
+    local r, anchor, many, pickId
     if sample then
         r, anchor = sample, ns.RollAnchor and ns.RollAnchor()
     else
@@ -399,10 +414,19 @@ function ns.RollersPaint()
         for _, f in ipairs(list) do
             if f.IsMouseOver and f:IsMouseOver() == true then pick = f end
         end
+        pickId = pick and pick.rollID
         r = pick and rolls[pick.rollID]
         if pick and not r then r = ns.RollerStart(pick.rollID) end
     end
-    if not (r and anchor) then frame:Hide(); return nil end
+    -- While the mouse is on the panel (scrolling it), the roll it shows stays.
+    if not sample and shownId and frame:IsShown() and frame.IsMouseOver and frame:IsMouseOver() == true then
+        for _, f in ipairs(shownFrames()) do
+            if f.rollID == shownId and rolls[shownId] then r, pickId = rolls[shownId], shownId end
+        end
+    end
+    if not (r and anchor) then frame:Hide(); shownId = nil; return nil end
+    local id = sample and "sample" or pickId
+    if id ~= shownId then shownId, offset = id, 0 end
     local list, counts = ns.RollerRows(r)
     for c, h in pairs(heads) do h.text:SetText(tostring(counts[c] or 0)) end
     itemBox:SetShown(many and r.id ~= nil)
@@ -411,8 +435,11 @@ function ns.RollersPaint()
     end
     local you = me()
     local n = math.min(#list, ns.ROLLERS_ROWS)
+    local top = math.max(0, #list - n)
+    if offset > top then offset = top end
+    if offset < 0 then offset = 0 end
     for i, row in ipairs(rows) do
-        local e = list[i]
+        local e = list[i + offset]
         row:SetShown(e ~= nil and i <= n)
         if e then
             setIcon(row.choice, e.choice)
@@ -427,10 +454,20 @@ function ns.RollersPaint()
             row.right:SetText(right)
         end
     end
-    local rest = #list - n
+    local rest = #list - n - offset
     more:SetText(rest > 0 and L.MORE:format(rest) or "")
+    local scrolls = #list > n
+    track:SetShown(scrolls); thumb:SetShown(scrolls)
+    if scrolls then
+        local view = n * ROW_H
+        local h = math.max(12, math.floor(view * n / #list))
+        track:SetHeight(view)
+        thumb:SetHeight(h)
+        thumb:ClearAllPoints()
+        thumb:SetPoint("TOPRIGHT", track, "TOPRIGHT", 0, -math.floor((view - h) * offset / top + 0.5))
+    end
     empty:SetShown(#list == 0)
-    local h = HEAD_H + 8 + math.max(1, n) * ROW_H + (rest > 0 and 16 or 0)
+    local h = HEAD_H + 8 + math.max(1, n) * ROW_H + (#list > n and 16 or 0)
     frame:SetHeight(h)
     S.ApplyScale(frame, (ns.db and ns.db.rollScale or 100) / 100)
     frame:ClearAllPoints()
@@ -438,6 +475,16 @@ function ns.RollersPaint()
     if not frame:IsShown() then frame:Show() end
     return r, list, counts
 end
+
+-- The mouse wheel over the panel: one row a step, within the list.
+function ns.RollersScroll(delta)
+    offset = offset - (delta or 0)
+    if offset < 0 then offset = 0 end
+    ns.RollersPaint()
+    return offset
+end
+
+function ns.RollersOffset() return offset end
 
 -- Unlock mode: a sample under the roll frames' place while the switch is on.
 function ns.MoveRollers(on)
