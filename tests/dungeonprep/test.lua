@@ -2206,7 +2206,8 @@ test("a quest's way: guide tips per stage, quest items, the boss a quest needs, 
     local st = ns.Stages(q, "ALCAZ")
     assert(st[1].tip:find("Do not kill The Questioner", 1, true), "take: " .. tostring(st[1].tip))
     eq(st[2].tip, "Low drop rate.")
-    assert(st[3].tip:find("turn it in together", 1, true), "turn in: " .. tostring(st[3].tip))
+    -- The hotfix of 2026-12-09 (GAME_TIPS in the generator) replaced the guide's hand-in tip.
+    assert(st[3].tip:find("Alcaz Prison entrance", 1, true), "turn in: " .. tostring(st[3].tip))
     -- Mason Connery takes it back, inside the prison.
     eq(st[3].who, "Mason Connery"); eq(st[3].inside, true)
     -- Before the log: the quest item without a count.
