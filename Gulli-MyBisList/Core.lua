@@ -807,8 +807,8 @@ end
 -- Item sets ------------------------------------------------------------------------------------------
 
 -- The groups of the Sets tab, in the window's order, and the kinds of the data in each.
-ns.SET_GROUPS = { { "DUNGEON", { t0 = true, t05 = true } }, { "CRAFT", { craft = true } }, { "PVP", { pvp = true } },
-                  { "CLASS", { class = true } }, { "ANY", { any = true } } }
+-- Only tier 0, tier 0.5 and tier 1 (owner's decision of 2026-12-10; tier 1 is the crafted sets so far).
+ns.SET_GROUPS = { { "TIER0", { t0 = true } }, { "TIER05", { t05 = true } }, { "TIER1", { craft = true } } }
 ns.SET_ICON = "Interface\\Icons\\INV_Helmet_08"
 ns.CLASSES = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
 -- The game's equip location -> the data's slot code.
