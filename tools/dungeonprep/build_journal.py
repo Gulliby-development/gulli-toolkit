@@ -99,6 +99,12 @@ LEVELS = {
     # Blackrock Depths: Princess Moira Bronzebeard, fought beside Thaurissan, whom Wowhead's
     # zone page does not rank a boss (her NPC page is merged by merge_npcs.py)
     8929: 58,
+    # The raids: every boss is a raid boss, which the game shows as "??" (63, as in the classic
+    # raids); Wowhead gives no level for them.
+    249790: 63, 250076: 63, 263564: 63, 257638: 63, 250070: 63, 250075: 63, 250077: 63,
+    249787: 63, 253861: 63, 250074: 63, 250078: 63,              # Hyjal Summit
+    259904: 63, 259902: 63, 259907: 63, 259866: 63, 259867: 63,  # Barrow Deeps
+    10184: 63,                                                   # Onyxia's Lair
 }
 # Classic bosses and rares in the AllTheThings order that Wowhead's zone page does not rank
 # (summoned, event or quest bosses): npc -> level. The rest of the ATT order (trash, quest
@@ -122,6 +128,7 @@ LEVELS.update(CLASSIC)
 RARES = {247032, 262716, 269111,       # Lyn the Ignored, Kroog, Gortek the Apprentice
          599, 596, 6231, 7057, 11467}   # Marisa du'Paige, Brainwashed Noble, Techbot, Digmaster, Tsu'zee
 NAMES = {253214: "Izha'Rel and Tor'Rel",  # ATT: Ravasaur Hunters
+         263564: "Time-Lost Battalion",   # ATT: its Controller
          14322: "Stomper Kreeg", 16102: "Jarien and Sothos", 9039: "The Seven"}
 SKIP = {262688}                         # the second Ravasaur Hunter of that encounter
 # Bosses and rares the game shows that neither Wowhead's zone page nor ATT lists:
@@ -154,8 +161,8 @@ PARTNERS = {
     "STRATL": [(16102, 16101, 62, "Jarien")],
 }
 # A boss without a model in the data borrows one until Wowhead's is read (owner, 2026-12-01: one
-# troll's model for all of them): npc -> display id. None waits now: the temple's trolls have theirs.
-MODELS = {}
+# troll's model for all of them): npc -> display id.
+MODELS = {10184: 8570}   # Onyxia: the classic model, which Wowhead's snapshot has no page for
 # Small bosses the list folds into one row with a strip of faces (owner, 2026-12-01):
 # dungeon -> [(group key (a GROUP_<KEY> text of the addon), npc ids in the row's order, reals)].
 # reals: -1 each boss gives its own Real, 1 the whole group gives one, 0 none.
@@ -201,6 +208,11 @@ ORDER = {
     # the pit, Ogom and Jammal'an, the two dragon pairs that come into the pit when he dies,
     # then the Avatar's event and Eranikus
     "ST": [5713, 5715, 5714, 5717, 5712, 5716, 8580, 5711, 5710, 5721, 5722, 8443, 5709],
+    # The raids in the order of Wowhead's WoW Forever raid guides (2026-12-10). Hyjal's Council of
+    # Thorns and The Wild King, and Barrow's Ravus and Darlissa, Del'lynar Songwood and Sonya
+    # Darkhallow, have no boss entry in AllTheThings yet and come in with it.
+    "HYJAL": [249790, 263564, 250070, 250077, 253861, 250076, 257638, 250075, 249787, 250074, 250078],
+    "BARROW": [259867, 259902, 259907, 259904, 259866],
 }
 
 

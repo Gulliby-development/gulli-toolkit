@@ -7,8 +7,9 @@ local L = ns.L
 -- The orders of the contents. `level` is the dungeons for the character's level; `reals` the
 -- ones whose bosses still give a Tarnished Undermine Real today (at the top level); `bis` the
 -- ones that drop most of what the player wants from My BiS List (when it is loaded); `quests`
--- the ones with most quests waiting.
-ns.SORTS = { "level", "reals", "bis", "quests" }
+-- the ones with most quests waiting; `raids` the raids, which no other order lists (owner's
+-- choice of 2026-12-10: a tab of their own).
+ns.SORTS = { "level", "reals", "bis", "quests", "raids" }
 
 -- Tarnished Undermine Reals (owner, 2026-11-30): only a character of REAL_LEVEL gets them, and
 -- only in these dungeons (Sunken Temple and later).
@@ -294,12 +295,18 @@ end
 
 -- The orders this character can pick, in the order of its stage (owner's request of 2026-12-02):
 -- while levelling the level, the quests, then My BiS; at the top level Reals and My BiS first and
--- the quests last.
-ns.SORT_ORDER = { low = { "level", "quests", "bis", "reals" }, top = { "reals", "bis", "level", "quests" } }
+-- the quests last. The raids come last at every level, while the data has any.
+ns.SORT_ORDER = { low = { "level", "quests", "bis", "reals", "raids" }, top = { "reals", "bis", "level", "quests", "raids" } }
+local function hasRaids()
+    local r = ns.Data and ns.Data.raids
+    return type(r) == "table" and next(r) ~= nil
+end
 function ns.SortModes(level)
     local out = {}
     for _, m in ipairs(ns.SORT_ORDER[level >= ns.REAL_LEVEL and "top" or "low"]) do
-        if (m ~= "reals" or level >= ns.REAL_LEVEL) and (m ~= "bis" or ns.HasBis()) then out[#out + 1] = m end
+        if (m ~= "reals" or level >= ns.REAL_LEVEL) and (m ~= "bis" or ns.HasBis()) and (m ~= "raids" or hasRaids()) then
+            out[#out + 1] = m
+        end
     end
     return out
 end
@@ -338,6 +345,12 @@ end
 -- `counts` is key -> ns.Counts, `open` shows the folded dungeons.
 function ns.Contents(all, mode, level, counts, open)
     counts = counts or {}
+    -- the raids only on their own tab, the dungeons on every other one
+    local kept = {}
+    for _, d in ipairs(all) do
+        if (d.raid ~= nil) == (mode == "raids") then kept[#kept + 1] = d end
+    end
+    all = kept
     local function quests(d)
         local c = counts[d.key]
         return c and (c.log + c.take) or 0, c and c.log or 0
@@ -373,6 +386,11 @@ function ns.Contents(all, mode, level, counts, open)
             if #list > 0 then has.rows[#has.rows + 1] = row
             elseif d.fits then none.rows[#none.rows + 1] = row
             else rest[#rest + 1] = row end
+        end
+    elseif mode == "raids" then
+        local raids = group(L.G_RAIDS)
+        for _, d in ipairs(all) do
+            raids.rows[#raids.rows + 1] = { d = d, n = d.raid or 0, metric = tostring(d.raid or ""), sub = L.M_PLAYERS }
         end
     elseif mode == "quests" then
         local has = group(L.G_QUESTS)
@@ -417,7 +435,7 @@ function ns.Contents(all, mode, level, counts, open)
     end
     for _, g in ipairs(groups) do
         if #g.rows > 0 then
-            if mode == "level" then
+            if mode == "level" or mode == "raids" then
                 table.sort(g.rows, function(a, b)
                     if a.d.min ~= b.d.min then return a.d.min < b.d.min end
                     return a.d.key < b.d.key
@@ -466,6 +484,7 @@ function ns.TitlePage(d, level, mode, counts)
     local killed, bosses = 0, 0
     if ns.BossProgress then killed, bosses = ns.BossProgress(key) end
     local chips = page.chips
+    if d.raid then chips[#chips + 1] = { key = "players", label = L.CHIP_PLAYERS, value = tostring(d.raid) } end
     if bosses > 0 then chips[#chips + 1] = { key = "bosses", label = L.TAB_BOSSES, value = killed .. "/" .. bosses } end
     local c = (counts and counts[key]) or ns.Counts(key, level)
     local waiting = c.log + c.take
@@ -536,7 +555,8 @@ function ns.TitlePage(d, level, mode, counts)
         return { kind = "bosses", label = L.TAB_BOSSES, note = killed .. "/" .. bosses, rows = rows, more = more }
     end
     local order = { bis = { "bis", "reals", "quests", "bosses" }, reals = { "reals", "bis", "quests", "bosses" },
-                    quests = { "quests", "bis", "bosses" }, level = { "quests", "bis", "bosses" } }
+                    quests = { "quests", "bis", "bosses" }, level = { "quests", "bis", "bosses" },
+                    raids = { "bis", "bosses", "quests" } }
     for _, kind in ipairs(order[mode] or order.level) do
         page.block = blocks[kind]()
         if page.block then break end

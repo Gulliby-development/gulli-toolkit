@@ -39,8 +39,13 @@ D.dungeons = {
 {"STRATL",{2017},"Stratholme: Living",58,60,139,27.4,11.6},
 {"STRATU",{2017},"Stratholme: Undead",58,60,139,27.4,11.6},
 {"SHAPERS",{16985,16667},"Shaper's Terrace",58,60,490,34.9,22.1},
+{"HYJAL",{16597},"Hyjal Summit",60,60,616,89,32},
+{"BARROW",{16871,17180},"Barrow Deeps",60,60,616,70,62},
+{"ONYXIA",{2159},"Onyxia's Lair",60,60,15,52.3,76.2},
 }
 -- (the last three: the entrance's area id and its spot on that zone's map)
+-- Raid -> how many players it takes; the contents list these apart.
+D.raids = {BARROW=10,HYJAL=20,ONYXIA=40}
 -- Dungeon -> quests.
 D.byDungeon = {
 RFC={5722,5723,5724,5725,5726,5727,5728,5729,5730,5761},
@@ -75,6 +80,9 @@ KROLDOK={94968,94969,94972,94973,94974,94975,94980,94981,94982,94983,94984,94997
 ALCAZ={95194,95196,95198,95262,95263,95264,95283,95284,95285,95309,95454,95483,96332,96334,96335,96337,96369,96376,96377,96379,96381,96772},
 BLACKMAW={92065,92066,92067,92069,92070,92343,92344,92345,92346,96088,96246,97173,97198,97327,99187},
 SHAPERS={95790,95924,95925,95926,95928,96088,97049},
+HYJAL={},
+BARROW={},
+ONYXIA={7490,7491,7493,7495,7496,7497,7507,7508,7635},
 }
 -- Dungeon -> the quests of its levelling chains (from Guidelime_DungeonQuests, GPLv3).
 D.main = {
@@ -110,6 +118,7 @@ KROLDOK={94968,94969,94972,94973,94974,94975,94980,94981,94982,94983,94984,94997
 ALCAZ={95194,95196,95198,95262,95263,95264,95283,95284,95285,95309,95454,95483,96332,96334,96335,96337,96369,96376,96377,96381,96772},
 BLACKMAW={92065,92066,92069,92070,92343,92344,92345,92346,97173,97198,97327,99187},
 SHAPERS={95790,95924,95925,95926,95928,97049},
+ONYXIA={7635},
 }
 -- Dungeon -> the quests of the tier 0.5 set chain, shown only at the top level.
 D.set = {
@@ -553,8 +562,14 @@ D.quest = {
 [7482]={"Elven Legends",60,54,4294967373,0,"Scholar Runethorn",357,{},{},{},"A",31.6,43.5,"Scholar Runethorn",357,31.6,43.5,1,2},
 [7488]={"Lethtendris's Web",57,54,4294967373,0,"Latronicus Moonspear",357,{},{7494},{},"A",30.4,46.2,"Latronicus Moonspear",357,30.4,46.2,2,2},
 [7489]={"Lethtendris's Web",57,54,8589934770,0,"Talo Thornhoof",357,{},{7492},{},"H",76.2,43.8,"Talo Thornhoof",357,76.2,43.8,2,2},
+[7490]={"Victory for the Horde",60,60,8589934770,0,"Head of Onyxia",0,{},{},{},"H",0,0,"Thrall",1637,31.7,37.8,1,3},
+[7491]={"For All To See",60,60,8589934770,0,"Thrall",1637,{},{7490},{},"H",31.7,37.8,"Overlord Runthak",1637,51.7,75.5,2,3},
 [7492]={"Camp Mojache",57,54,8589934770,0,"Warcaller Gorlach",1637,{},{},{},"H",37.6,75.4,"Talo Thornhoof",357,76.2,43.8,1,2},
+[7493]={"The Journey Has Just Begun",60,60,8589934770,0,"Overlord Runthak",1637,{},{7491},{},"H",51.7,75.5,"Overlord Runthak",1637,51.7,75.5,3,3},
 [7494]={"Feathermoon Stronghold",57,54,4294967373,0,"Crier Goodman",1519,{},{},{},"A",56.4,74.1,"Latronicus Moonspear",357,30.4,46.2,1,2},
+[7495]={"Victory for the Alliance",60,50,4294967373,0,"Head of Onyxia",0,{},{},{},"A",0,0,"Highlord Bolvar Fordragon",1519,80.2,38.4,1,3},
+[7496]={"Celebrating Good Times",60,60,4294967373,0,"Highlord Bolvar Fordragon",1519,{},{7495},{},"A",80.2,38.4,"Major Mattingly",1519,67.2,85.5,2,3},
+[7497]={"The Journey Has Just Begun",60,60,4294967373,0,"Major Mattingly",1519,{},{7496},{},"A",67.2,85.5,"Major Mattingly",1519,67.2,85.5,3,3},
 [7498]={"Garona: A Study on Stealth and Treachery",60,54,0,8,"Garona: A Study on Stealth and Treachery",0,{},{},{},"",0,0,"Lorekeeper Kildrath",2557,0,0,0,0},
 [7499]={"Codex of Defense",60,54,0,1,"Codex of Defense",0,{},{},{},"",0,0,"Lorekeeper Kildrath",2557,0,0,0,0},
 [7500]={"The Arcanist's Cookbook",60,54,0,128,"The Arcanist's Cookbook",0,{},{},{},"",0,0,"Lorekeeper Kildrath",2557,0,0,0,0},
@@ -569,6 +584,7 @@ D.quest = {
 [7581]={"The Prison's Bindings",60,60,0,256,"Daio the Decrepit",4,{},{},{},"",34.1,50.1,"Daio the Decrepit",4,34.1,50.1,1,2},
 [7629]={"Imp Delivery",60,60,0,256,"Gorzeeki Wildeyes",46,{7564,7625},{},{},"",12.4,31.6,"Gorzeeki Wildeyes",46,12.4,31.6,7,8},
 [7631]={"Dreadsteed of Xoroth",60,60,0,256,"Mor'zul Bloodbringer",46,{7629,7630},{},{},"",12.7,31.6,"Dreadsteed Spirit",0,0,0,8,8},
+[7635]={"A Proper String",60,60,0,4,"Stoma the Ancient",0,{},{7632},{},"",0,0,"Stoma the Ancient",0,0,0,2,2},
 [7642]={"Collection of Goods",60,60,5,2,"Grimand Elmore",1519,{},{7641},{97179},"A",59.7,33.8,"Grimand Elmore",1519,59.7,33.8,6,12},
 [7643]={"Ancient Equine Spirit",60,60,5,2,"Lord Grayson Shadowbreaker",1519,{7648},{},{97182},"A",48.4,50.2,"Ancient Equine Spirit",0,0,0,8,12},
 [7647]={"Judgment and Redemption",60,60,5,2,"Lord Grayson Shadowbreaker",1519,{},{7646},{97185},"A",48.4,50.2,"Darkreaver's Fallen Charger",0,0,0,11,12},
@@ -970,6 +986,7 @@ D.pre = {
 [7624]={"Ulathek the Traitor",58,"Lord Banehollow",361,35.9,44.4},
 [7625]={"Xorothian Stardust",60,"Lord Banehollow",361,35.9,44.4},
 [7630]={"Arcanite",60,"Gorzeeki Wildeyes",46,12.4,31.6},
+[7632]={"The Ancient Leaf",60,"Ancient Petrified Leaf",0,0,0},
 [7637]={"Emphasis on Sacrifice",60,"Lord Grayson Shadowbreaker",1519,48.4,50.2},
 [7638]={"Lord Grayson Shadowbreaker",60,"Duthorian Rall",1519,50.5,47.5},
 [7639]={"To Show Due Judgment",60,"High Priest Rohan",1537,24.7,8.2},
@@ -1459,13 +1476,20 @@ D.chain = {
 [7482]={7482,7483},
 [7488]={7494,7488},
 [7489]={7492,7489},
+[7490]={7490,7491,7493},
+[7491]={7490,7491,7493},
 [7492]={7492,7489},
+[7493]={7490,7491,7493},
 [7494]={7494,7488},
+[7495]={7495,7496,7497},
+[7496]={7495,7496,7497},
+[7497]={7495,7496,7497},
 [7507]={7507,7508,7509},
 [7508]={7507,7508,7509},
 [7581]={7581,7583},
 [7629]={7563,7564,7623,7624,7625,7629,7631},
 [7631]={7563,7564,7623,7624,7625,7629,7631},
+[7635]={7632,7635},
 [7642]={7638,7637,7639,7640,7641,7642,7648,7643,7644,7646,7647,7666},
 [7643]={7638,7637,7639,7640,7641,7642,7648,7643,7644,7646,7647,7666},
 [7647]={7638,7637,7639,7640,7641,7642,7648,7643,7644,7646,7647,7666},
@@ -2089,8 +2113,12 @@ D.text = {
 [7482]="Search Dire Maul for Kariel Winthalus. Report back to Scholar Runethorn at Feathermoon with whatever information that you may find.",
 [7488]="Bring Lethtendris' Web to Latronicus Moonspear at the Feathermoon Stronghold in Feralas.",
 [7489]="Bring Lethtendris's Web to Talo Thornhoof at Camp Mojache in Feralas.",
+[7490]="Take the Head of Onyxia to Thrall in Orgrimmar.",
+[7491]="Seek out Overlord Runthak in the Valley of Strength.",
 [7492]="Speak with Talo Thornhoof at Camp Mojache in Feralas.",
 [7494]="Speak with Latronicus Moonspear at the Feathermoon Stronghold in Feralas.",
+[7495]="Take the Head of Onyxia to Highlord Bolvar Fordragon in Stormwind.",
+[7496]="Seek out Major Mattingly in the Valley of Heroes.",
 [7498]="Return the book to its rightful owners.",
 [7499]="Return the book to its rightful owners.",
 [7500]="Return the book to its rightful owners.",
@@ -2105,6 +2133,7 @@ D.text = {
 [7581]="Travel to Dire Maul in Feralas and recover 15 Satyr Blood from the Wildspawn Satyr that inhabit the Warpwood Quarter. Return to Daio in the Tainted Scar when this is done.",
 [7629]="Bring the Imp in a Jar to the alchemy lab in the Scholomance. After the parchment is created, return the jar to Gorzeeki Wildeyes.",
 [7631]="Read Mor'zul's Instructions. Summon a Xorothian Dreadsteed, defeat it, then bind its spirit to you.",
+[7635]="Stoma the Ancient has asked that you bring him a Mature Black Dragon Sinew. Should you find this sinew, return it to Stoma in Felwood.",
 [7642]="Bring 40 Runecloth, 6 Arcanite Bars, 10 Arthas' Tears, 5 Stratholme Holy Water vials, and 150 gold to Grimand Elmore in the Dwarven District of Stormwind.",
 [7643]="Acquire special horse feed used for feeding a spirit horse. Merideth Carlson in Southshore apparently is the source for such food. Travel to the Dire Maul dungeon in Feralas and slay Tendris Warpwood. Doing so will free the Ancient Equine Spirit. Feed it the special horse feed, thereby soothing the ",
 [7647]="Use the Divination Scryer in the heart of the Great Ossuary's basement in the Scholomance. Doing so will bring forth the spirits you must judge. Defeating these spirits will summon forth Death Knight Darkreaver. Defeat him and reclaim the lost soul of the fallen charger. Give the Charger's Redeemed ",
@@ -2539,6 +2568,8 @@ D.reward = {
 [7462]={18420,18421,18424},
 [7488]={18491,270124,270125},
 [7489]={18491,270124,270125},
+[7491]={18403,18404,18406},
+[7496]={18403,18404,18406},
 [7498]={18465},
 [7499]={18466},
 [7500]={18468},
@@ -2548,6 +2579,7 @@ D.reward = {
 [7504]={18469},
 [7505]={18471},
 [7506]={18470},
+[7635]={18724},
 [7703]={18366,18367,18368,18369},
 [7877]={18420,18421,18424},
 [8181]={20218,20219},
@@ -3159,8 +3191,12 @@ D.xp = {
 [7486]=9950,
 [7488]=7550,
 [7489]=7550,
+[7490]=9950,
+[7491]=9950,
 [7492]=1500,
 [7494]=1500,
+[7495]=9950,
+[7496]=9950,
 [7498]=6600,
 [7499]=6600,
 [7500]=6600,
@@ -3183,6 +3219,8 @@ D.xp = {
 [7629]=6600,
 [7630]=6600,
 [7631]=6600,
+[7632]=9950,
+[7635]=9950,
 [7637]=660,
 [7638]=660,
 [7639]=660,
@@ -3607,6 +3645,7 @@ KROLDOK={[94968]="d",[94972]="d",[94973]="t",[94975]="d",[94980]="t",[94982]="d"
 ALCAZ={[95262]="dh",[95263]="t",[95309]="dh",[95454]="tdh",[95483]="t",[96332]="d",[96334]="d",[96335]="tdh",[96337]="t",[96369]="tdh",[96381]="d",[96772]="d"},
 BLACKMAW={[92065]="d",[92066]="d",[92069]="d",[92070]="td",[92343]="d",[92344]="d",[96088]="d",[96246]="d",[97173]="d",[97198]="d",[97327]="d",[99187]="d"},
 SHAPERS={[95790]="td",[95924]="d",[95925]="d",[95926]="d",[95928]="d",[96088]="d",[97049]="d"},
+ONYXIA={[7490]="t",[7495]="t",[7635]="tdh"},
 }
 -- Quest -> the dungeon mobs it needs, lowest level first (a rough boss order).
 D.target = {
@@ -3696,6 +3735,7 @@ D.target = {
 [7488]={"Lethtendris"},
 [7489]={"Lethtendris"},
 [7631]={"Xorothian Dreadsteed"},
+[7635]={"Onyxia"},
 [7647]={"Risen Construct"},
 [8232]={"Morphaz"},
 [8236]={"Morphaz"},
@@ -4003,6 +4043,7 @@ D.goal = {
 [7488]={{18426,"Lethtendris's Web"}},
 [7489]={{18426,"Lethtendris's Web"}},
 [7581]={{18603,"Satyr Blood"}},
+[7635]={{18705,"Mature Black Dragon Sinew"}},
 [7642]={{13180,"Stratholme Holy Water"},{8836,"Arthas' Tears"},{14047,"Runecloth"},{12360,"Arcanite Bar"}},
 [7643]={{18775,"Manna-Enriched Horse Feed"}},
 [7647]={{18799,"Charger's Redeemed Soul"},{18792,"Blessed Arcanite Barding"}},
@@ -4611,4 +4652,4 @@ D.tips = {
 [99187]={d="Only one Reliquary of Tyr drops from the boss."},
 }
 -- Area ids on Kalimdor; the rest are in the Eastern Kingdoms.
-D.kalimdor = {14,15,16,17,141,148,215,331,357,361,400,405,406,440,490,493,618,1377,1637,1638,1657,2437,718,719,491,722,1176,2100,2557,16985}
+D.kalimdor = {14,15,16,17,141,148,215,331,357,361,400,405,406,440,490,493,618,1377,1637,1638,1657,2437,718,719,491,722,1176,2100,2557,16985,616,16597,16871,17180,2159}

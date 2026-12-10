@@ -16,7 +16,7 @@ local LINE_H = 44                        -- a row of the title page's block
 local HEAD_H = 30                        -- a head inside the block
 local QUEST_MARK = { log = ns.QUEST_ART.log, take = ns.QUEST_ART.take }
 local SORT_ICON = { level = TI .. "Achievement_Level_10", reals = ns.REAL_ICON, bis = TI .. "INV_Chest_Plate03",
-                    quests = S.TAB.quests }
+                    quests = S.TAB.quests, raids = TI .. "INV_Misc_Head_Dragon_01" }
 local SELECTED, SELECTED_EDGE = { 0.42, 0.32, 0.18, 0.92 }, { 0.64, 0.51, 0.31, 1 }
 local CARD = { 1, 0.925, 0.784, 0.045 }
 
@@ -188,7 +188,7 @@ end
 -- The order's control: one part per order this character can pick. In the book they are
 -- bookmarks on the cover (the list then starts at the page's top), in the hub a track of tabs.
 local SORT_RIBBON = { level = { 0.20, 0.42, 0.68 }, reals = { 0.78, 0.55, 0.14 }, bis = { 0.50, 0.28, 0.64 },
-                      quests = { 0.25, 0.50, 0.24 } }
+                      quests = { 0.25, 0.50, 0.24 }, raids = { 0.62, 0.18, 0.16 } }
 local function pickSort(i)
     if filling or not sortModes[i] or sortModes[i] == mode then return end
     ns.peek = nil

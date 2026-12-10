@@ -168,6 +168,8 @@ ns.ICONS = {
     THANES = "INV_Misc_Head_Dwarf_01", LORDAERON = "Ability_Creature_Disease_02", EXCAVATION = "INV_Misc_Shovel_01",
     DALARAN = "Spell_Holy_MagicalSentry", DROWNED = "INV_Misc_Idol_03", KROLDOK = "INV_Misc_Head_Orc_01",
     ALCAZ = "INV_Misc_Bandana_03", BLACKMAW = "Ability_Druid_Maul", SHAPERS = "INV_Misc_Gem_Crystal_02",
+    -- the raids
+    HYJAL = "Spell_Nature_Tranquility", BARROW = "Spell_Shadow_Twilight", ONYXIA = "INV_Misc_Head_Dragon_01",
 }
 
 function ns.Icon(key)
@@ -187,6 +189,7 @@ ns.ART = {
     LBRS = { 229, "BlackrockSpire" }, UBRS = { 229, "BlackrockSpire" }, DME = { 230, "DireMaul" },
     DMW = { 230, "DireMaul" }, DMN = { 230, "DireMaul" }, SCHOLO = { 246, "Scholomance" },
     STRATL = { 236, "Stratholme" }, STRATU = { 236, "Stratholme" },
+    ONYXIA = { 760, "OnyxiasLair" },
 }
 
 -- WoW Forever's own dungeons have no journal picture: ours, drawn for the addon
@@ -260,11 +263,17 @@ function ns.Portraits(key)
     return list
 end
 
--- Dungeons in level order: { key, areas, name, min, max, fits }.
+-- Dungeons in level order: { key, areas, name, min, max, fits, raid }. A raid (D.raids) has
+-- `raid`, how many players it takes: the contents list it apart (ns.IsRaid).
+function ns.IsRaid(key)
+    local r = data().raids
+    return type(r) == "table" and r[key] ~= nil
+end
 function ns.Dungeons(level)
     local out = {}
+    local raids = data().raids or {}
     for _, d in ipairs(data().dungeons) do
-        out[#out + 1] = { key = d[1], areas = d[2], en = d[3], min = d[4], max = d[5],
+        out[#out + 1] = { key = d[1], areas = d[2], en = d[3], min = d[4], max = d[5], raid = raids[d[1]],
                           fits = level >= d[4] - 2 and level <= d[5],
                           entrance = d[6] and { area = d[6], x = d[7] or 0, y = d[8] or 0 } }
     end
@@ -292,7 +301,7 @@ end
 function ns.Suggest(level)
     local best
     for _, d in ipairs(ns.Dungeons(level)) do
-        if level >= d.min and level <= d.max and (not best or d.min >= best.min) then best = d end
+        if not d.raid and level >= d.min and level <= d.max and (not best or d.min >= best.min) then best = d end
     end
     return best or ns.Dungeons(level)[1]
 end
