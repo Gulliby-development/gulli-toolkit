@@ -1089,7 +1089,7 @@ tips[95810]={h="Oddaj je na drugim wykopalisku, Whelgar's Excavation Site na zac
 tips[95925]={d="Użyj zestawu przy: Pillar of Assimilation (strefa ostatniego bossa, wschód), Achromatic Crystal w smolistej jamie na wschód od wejścia, Western Gates za tytanozaurem, Regrowth Vestibule (północna świątynia Vitrixa) i Stone Watcher na wschód od Western Gates."}
 tips[95926]={t="Anya Rince (poziom 52) w pobliżu może zaatakować."}
 tips[96334]={d="Niska szansa; gracze potrzebowali kilku przejść."}
-tips[96335]={t="Nie zabijaj The Questioner wcześniej, bo zadanie się nie pojawi.",d="Niska szansa.",h="Jeden gracz pisze, że nie mógł go oddać po grupie; oddajcie razem."}
+tips[96335]={t="Nie zabijaj The Questioner wcześniej, bo zadanie się nie pojawi.",d="Niska szansa.",h="Gdy grupa go uwolni, Mason Connery czeka przy wejściu do Alcaz Prison: tam oddaj mu zadanie."}
 tips[96337]={h="Moonbrook jest pełen Defias. Jeśli Box nic nie oferuje, zapytaj Nazgrela."}
 tips[96377]={t="Zadanie widać tylko na minimapie; potrzebujesz Document Box w torbach."}
 tips[96381]={t="Sully daje je zaraz po tym, jak podsłuchasz Jainę."}

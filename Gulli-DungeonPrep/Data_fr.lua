@@ -1089,7 +1089,7 @@ tips[95810]={h="Rendez-la à l'autre site de fouilles, Whelgar's Excavation Site
 tips[95925]={d="Utilisez le kit sur : le Pillar of Assimilation (zone du dernier boss, à l'est), l'Achromatic Crystal dans la fosse de goudron à l'est de l'entrée, les Western Gates derrière le titanosaure, le Regrowth Vestibule (temple nord de Vitrix) et le Stone Watcher à l'est des Western Gates."}
 tips[95926]={t="Anya Rince (niveau 52), tout près, peut attaquer."}
 tips[96334]={d="Faibles chances ; des joueurs ont dû faire plusieurs passages."}
-tips[96335]={t="Ne tuez pas The Questioner avant, sinon la quête n'apparaît jamais.",d="Faibles chances.",h="Un joueur dit qu'il n'a pas pu la rendre après le groupe ; rendez-la ensemble."}
+tips[96335]={t="Ne tuez pas The Questioner avant, sinon la quête n'apparaît jamais.",d="Faibles chances.",h="Une fois libéré par le groupe, Mason Connery attend à l'entrée d'Alcaz Prison : rendez-lui la quête là-bas."}
 tips[96337]={h="Moonbrook est rempli de Defias. Si la Box ne propose rien, demandez à Nazgrel."}
 tips[96377]={t="La quête n'apparaît que sur la minicarte ; il vous faut la Document Box dans vos sacs."}
 tips[96381]={t="Sully la donne juste après que vous avez espionné Jaina."}

@@ -1089,7 +1089,7 @@ tips[95810]={h="Gib sie an der anderen Grabungsstätte ab, Whelgar's Excavation 
 tips[95925]={d="Benutz das Set an: Pillar of Assimilation (Bereich des letzten Bosses, Osten), Achromatic Crystal in der Teergrube östlich des Eingangs, Western Gates hinter dem Titanosaurus, Regrowth Vestibule (nördlicher Tempel von Vitrix) und Stone Watcher östlich der Western Gates."}
 tips[95926]={t="Anya Rince (Stufe 52) in der Nähe kann angreifen."}
 tips[96334]={d="Geringe Dropchance; Spieler brauchten mehrere Läufe."}
-tips[96335]={t="Töte The Questioner nicht vorher, sonst erscheint die Quest nie.",d="Geringe Dropchance.",h="Ein Spieler berichtet, dass er sie nach der Gruppe nicht abgeben konnte; gebt sie gemeinsam ab."}
+tips[96335]={t="Töte The Questioner nicht vorher, sonst erscheint die Quest nie.",d="Geringe Dropchance.",h="Sobald die Gruppe ihn befreit hat, wartet Mason Connery am Eingang von Alcaz Prison: gebt die Quest dort bei ihm ab."}
 tips[96337]={h="Moonbrook ist voller Defias. Bietet die Box nichts an, frag Nazgrel."}
 tips[96377]={t="Die Quest zeigt sich nur auf der Minikarte; du brauchst die Document Box in den Taschen."}
 tips[96381]={t="Sully gibt sie gleich nachdem du Jaina ausspioniert hast."}
