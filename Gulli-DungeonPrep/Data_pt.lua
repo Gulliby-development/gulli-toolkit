@@ -1089,7 +1089,7 @@ tips[95810]={h="Entregue no outro sítio de escavação, Whelgar's Excavation Si
 tips[95925]={d="Use o kit em: o Pillar of Assimilation (área do último chefe, leste), o Achromatic Crystal no poço de piche a leste da entrada, os Western Gates atrás do titanossauro, o Regrowth Vestibule (templo norte de Vitrix) e o Stone Watcher a leste dos Western Gates."}
 tips[95926]={t="Anya Rince (nível 52), perto, pode atacar."}
 tips[96334]={d="Chance baixa; jogadores precisaram de várias idas."}
-tips[96335]={t="Não mate The Questioner antes disso, ou a missão nunca aparece.",d="Chance baixa.",h="Um jogador conta que não conseguiu entregar depois do grupo; entreguem juntos."}
+tips[96335]={t="Não mate The Questioner antes disso, ou a missão nunca aparece.",d="Chance baixa.",h="Depois que o grupo o liberta, Mason Connery espera na entrada de Alcaz Prison: entregue a missão a ele lá."}
 tips[96337]={h="Moonbrook está cheia de Defias. Se a Box não oferecer nada, fale com Nazgrel."}
 tips[96377]={t="A missão só aparece no minimapa; você precisa da Document Box nas bolsas."}
 tips[96381]={t="Sully dá a missão logo depois que você espionar Jaina."}

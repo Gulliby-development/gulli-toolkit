@@ -1089,7 +1089,7 @@ tips[95810]={h="去另一个挖掘点交：Wetlands 西部的 Whelgar's Excavati
 tips[95925]={d="在以下地点使用工具包：Pillar of Assimilation（最后首领区域，东边）、入口东边焦油坑里的 Achromatic Crystal、泰坦龙身后的 Western Gates、Regrowth Vestibule（Vitrix 北神庙），以及 Western Gates 东边的 Stone Watcher。"}
 tips[95926]={t="附近的 Anya Rince（52 级）可能会攻击你。"}
 tips[96334]={d="掉率低；玩家刷了好几次。"}
-tips[96335]={t="在此之前不要杀 The Questioner，否则任务不会出现。",d="掉率低。",h="有玩家反映在队友交完后自己交不了；请一起交。"}
+tips[96335]={t="在此之前不要杀 The Questioner，否则任务不会出现。",d="掉率低。",h="队伍将他解救后，Mason Connery 会在 Alcaz Prison 入口等候：在那里向他交任务。"}
 tips[96337]={h="Moonbrook 到处是 Defias。如果 Box 不提供任务，去问 Nazgrel。"}
 tips[96377]={t="任务只在小地图上显示；你的包里需要有 Document Box。"}
 tips[96381]={t="在你偷听 Jaina 之后，Sully 马上给出此任务。"}

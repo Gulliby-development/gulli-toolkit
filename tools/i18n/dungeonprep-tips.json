@@ -1898,14 +1898,14 @@
   "ru": "По пути могут встретиться Sergeant Brashclaw и Leprithus (редкая элита, уровень 18-19).",
   "zh": "途中可能遇到 Sergeant Brashclaw 和 Leprithus（稀有精英，18-19 级）。"
  },
- "One player reports it could not be turned in after the group had; turn it in together.": {
-  "de": "Ein Spieler berichtet, dass er sie nach der Gruppe nicht abgeben konnte; gebt sie gemeinsam ab.",
-  "es": "Un jugador cuenta que no pudo entregarla después del grupo; entregadla juntos.",
-  "fr": "Un joueur dit qu'il n'a pas pu la rendre après le groupe ; rendez-la ensemble.",
-  "pl": "Jeden gracz pisze, że nie mógł go oddać po grupie; oddajcie razem.",
-  "pt": "Um jogador conta que não conseguiu entregar depois do grupo; entreguem juntos.",
-  "ru": "Один игрок пишет, что не смог сдать после группы; сдавайте вместе.",
-  "zh": "有玩家反映在队友交完后自己交不了；请一起交。"
+ "Once the group frees him, Mason Connery waits at the Alcaz Prison entrance: hand the quest in to him there.": {
+  "de": "Sobald die Gruppe ihn befreit hat, wartet Mason Connery am Eingang von Alcaz Prison: gebt die Quest dort bei ihm ab.",
+  "es": "Cuando el grupo lo libera, Mason Connery espera en la entrada de Alcaz Prison: entrega allí la misión.",
+  "fr": "Une fois libéré par le groupe, Mason Connery attend à l'entrée d'Alcaz Prison : rendez-lui la quête là-bas.",
+  "pl": "Gdy grupa go uwolni, Mason Connery czeka przy wejściu do Alcaz Prison: tam oddaj mu zadanie.",
+  "pt": "Depois que o grupo o liberta, Mason Connery espera na entrada de Alcaz Prison: entregue a missão a ele lá.",
+  "ru": "Когда группа его освободит, Mason Connery ждёт у входа в Alcaz Prison: сдайте задание ему там.",
+  "zh": "队伍将他解救后，Mason Connery 会在 Alcaz Prison 入口等候：在那里向他交任务。"
  },
  "Only a group of five gets credit, not a raid.": {
   "de": "Nur eine Fünfergruppe bekommt die Anrechnung, kein Schlachtzug.",

@@ -202,6 +202,14 @@ TIPS = {
                 "by step, and without stealth."},
 }
 
+# Tips a game change made wrong, by stage: these replace a guide's tip too (None drops it), each
+# with the hotfix that changed the game.
+GAME_TIPS = {
+    # Hotfix of 2026-12-09: freed, Mason Connery takes the quest back at the prison entrance.
+    96335: {"h": "Once the group frees him, Mason Connery waits at the Alcaz Prison entrance: "
+                 "hand the quest in to him there."},
+}
+
 def comment_tips():
     """Tips from the players' Wowhead comments (tools/dungeonprep/comments.py), in our own words:
     `comment-tips.json`, quest id -> stage -> English text. A guide's tip and TIPS win."""
@@ -560,6 +568,12 @@ def main(root, att_root=None, gdq_root=None):
     for qid, by in list(TIPS.items()) + list(comment_tips().items()):
         for stage, text in by.items():
             guide_tips.setdefault(qid, {}).setdefault(stage, text)
+    for qid, by in GAME_TIPS.items():
+        for stage, text in by.items():
+            if text is None:
+                guide_tips.get(qid, {}).pop(stage, None)
+            else:
+                guide_tips.setdefault(qid, {})[stage] = text
     att_side = {}
     for listed in att_quests.values():
         att_side.update(listed)
