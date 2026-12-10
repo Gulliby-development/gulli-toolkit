@@ -468,6 +468,20 @@ test("the items that fit a slot: armour and weapons of the class, the spec's own
     pos = {}
     for i, id in ipairs(ns.Candidates(ref, "head", "")) do pos[id] = i end
     assert(pos[903] < pos[910], "the spec's item before a better one no list has")
+    -- a search shows what the slot has too, with its place, so it never seems to miss an item
+    local got, onList = ns.Candidates(ref, "head", D.item[902][7]:sub(1, 6):upper() .. "  ")
+    local at
+    for _, id in ipairs(got) do if id == 902 then at = onList[id] end end
+    eq(at, 1, "an item of the slot is found by its name, with its place")
+    eq(onList[903], nil, "another item is not on the list")
+    -- a class set's piece is the class's on either side (Soulforge reads as Alliance)
+    D.item[911] = it("head", "cloth", 10, "H")
+    D.sets = D.sets or {}
+    table.insert(D.sets, { 9911, "Test set", "t05", "PRIEST", "cloth", "H", false, { 911 }, { 2 } })
+    pos = {}
+    for i, id in ipairs(ns.Candidates(ref, "head", "")) do pos[id] = i end
+    assert(pos[911], "a class set's piece of the other side")
+    eq(pos[909], nil, "still not another item of the other side")
 end)
 
 test("the window shows an own list with its tools", function()

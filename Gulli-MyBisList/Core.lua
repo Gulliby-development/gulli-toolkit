@@ -584,17 +584,23 @@ function ns.Fits(class, slot, id)
     return ns.WEAPON[class][kind] == true
 end
 
-local function fold(t) return (t or ""):lower() end
+-- Lower case, Cyrillic too (a Russian client's names), without spaces at the ends.
+local function fold(t)
+    t = tostring(t or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+    t = t:gsub("\208([\144-\159])", function(c) return "\208" .. string.char(c:byte() + 32) end)
+    t = t:gsub("\208([\160-\175])", function(c) return "\209" .. string.char(c:byte() - 32) end)
+    return t
+end
 
--- The items that fit a slot of an own list and are not in it, for its search: the items of the
--- spec's own site lists first, then of the class's other specs, then the rest; the best item level
+-- The items that fit a slot of a list, for its search (what the slot has only for a search, with its
+-- place in the second value): the items of the spec's own site lists first, then of the class's other specs, then the rest; the best item level
 -- first. Matches the client's name and the English one.
 function ns.Candidates(ref, slot, query)
     local list = ns.Resolve(ref)
     if not list then return {} end
     local class = SPEC[list.spec][2]
     local have, weight = {}, {}
-    for _, id in ipairs(list.slots[slot] or {}) do have[id] = true end
+    for i, id in ipairs(list.slots[slot] or {}) do have[id] = i end
     for _, s in ipairs(D.specs) do
         if s[2] == class then
             for _, l in pairs(D.lists[s[1]] or {}) do
@@ -607,18 +613,28 @@ function ns.Candidates(ref, slot, query)
             end
         end
     end
+    -- a class or dungeon set's pieces are the class's on either side (the data reads a faction from
+    -- the quest that gives them: Soulforge says Alliance, a Horde paladin wears it too)
+    local anySide = {}
+    for _, r in ipairs(D.sets or {}) do
+        if r[3] ~= "pvp" and (r[4] == nil or r[4] == false or r[4] == class) then
+            for _, id in ipairs(r[8] or {}) do anySide[id] = true end
+        end
+    end
     local side = playerSide()
-    local out = {}
+    local out, onList = {}, {}
     -- an id or a link: that item first, whatever list or slot it comes from (the player knows it)
     local typed = ns.ParseId(query)
-    if typed and not have[typed] then out[1] = typed end
-    if (query or ""):find("|H") then return out end
+    if typed then out[1] = typed; onList[typed] = have[typed] end
+    if (query or ""):find("|H") then return out, onList end
     query = fold(query)
     for id, it in pairs(D.item) do
-        if not have[id] and id ~= typed and not (side and it[6] and it[6] ~= side) and ns.Fits(class, slot, id) then
+        local mineSide = anySide[id] or not (side and it[6] and it[6] ~= side)
+        -- what the slot has shows only for a search, marked, so a search never seems to miss it
+        if (query ~= "" or not have[id]) and id ~= typed and mineSide and ns.Fits(class, slot, id) then
             local ok = query == "" or fold(it[7]):find(query, 1, true) or fold(ns.ItemName(id)):find(query, 1, true)
                 or tostring(id) == query
-            if ok then out[#out + 1] = id end
+            if ok then out[#out + 1] = id; onList[id] = have[id] end
         end
     end
     table.sort(out, function(a, b)
@@ -628,7 +644,7 @@ function ns.Candidates(ref, slot, query)
         if ia ~= ib then return ia > ib end
         return a < b
     end)
-    return out
+    return out, onList
 end
 
 -- Slots against what is worn and carried ---------------------------------------------------------
