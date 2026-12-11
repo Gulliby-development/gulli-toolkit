@@ -1450,9 +1450,29 @@ S.dungeonprep = {
     raid = { spec = dp60, margin = 70, open = function(ns)
         ns.home = false; ns.selected = os.getenv("MAPKEY") or "HYJAL"; ns.Toggle()
     end },
-    raidtactics = { spec = dp60, open = function(ns)
+    raidtactics = { spec = dp60, margin = 290, open = function(ns)
         ns.home = false; ns.selected = os.getenv("MAPKEY") or "HYJAL"; ns.Toggle(); ns.ShowTab(7)
         ns.tacBoss = tonumber(os.getenv("TACBOSS")) or 249787
+        -- TACRAID=1 puts the player in a raid, so the panel of who stands where has people
+        if os.getenv("TACRAID") then
+            local raid = { { "Brann", "WARRIOR", "MAINTANK" }, { "Olga Stone", "WARRIOR", nil, "TANK" },
+                { "Stab", "ROGUE" }, { "Slash", "WARRIOR" }, { "Holy", "PALADIN" }, { "Claw", "DRUID" },
+                { "Mend", "PRIEST", nil, "HEALER" }, { "Rain", "DRUID", nil, "HEALER" }, { "Wave", "SHAMAN", nil, "HEALER" },
+                { "Frost", "MAGE" }, { "Fire", "MAGE" }, { "Dot", "WARLOCK" }, { "Bow", "HUNTER" }, { "Gun", "HUNTER" },
+                { "Shade", "PRIEST" }, { "Tester", "HUNTER" } }
+            IsInRaid = function() return true end
+            IsInGroup = function() return true end
+            GetNumGroupMembers = function() return #raid end
+            GetRaidRosterInfo = function(i)
+                local m = raid[i]
+                if m then return m[1], 0, 1, 60, m[2], m[2], "", true, false, m[3] or "NONE", false, m[4] or "NONE" end
+            end
+            RAID_CLASS_COLORS = { WARRIOR = { r = 0.78, g = 0.61, b = 0.43 }, ROGUE = { r = 1, g = 0.96, b = 0.41 },
+                PALADIN = { r = 0.96, g = 0.55, b = 0.73 }, DRUID = { r = 1, g = 0.49, b = 0.04 }, PRIEST = { r = 1, g = 1, b = 1 },
+                SHAMAN = { r = 0, g = 0.44, b = 0.87 }, MAGE = { r = 0.25, g = 0.78, b = 0.92 },
+                WARLOCK = { r = 0.53, g = 0.53, b = 0.93 }, HUNTER = { r = 0.67, g = 0.83, b = 0.45 } }
+            if os.getenv("TACMOVE") then ns.AssignMove(ns.tacBoss, "Fire", "m") end
+        end
         -- TACOPEN=1 unfolds the tanks' and the healers' parts
         if os.getenv("TACOPEN") then ns.SetTacticOpen("tank", true); ns.SetTacticOpen("heal", true) end
         ns.Refresh()

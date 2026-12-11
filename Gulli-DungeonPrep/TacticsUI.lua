@@ -311,6 +311,13 @@ function ns.BuildTactics(parent)
     lead:SetPoint("BOTTOMRIGHT")
     lead:SetWidth(RIGHT_W)
     p.lead = lead
+    -- the way back to the panel of who stands where, once the player closed it
+    p.groups = S.Button(lead, 96, 28)
+    p.groups:SetText(L.AS_OPEN)
+    p.groups:SetPoint("TOPRIGHT", -6, -4)
+    p.groups:SetScript("OnClick", function() ns.SetAssignShown(true) end)
+    p.groups:Hide()
+    p:HookScript("OnHide", function() if ns.FillAssign then ns.FillAssign(nil) end end)
     local b = lead.body
     local plan = CreateFrame("Frame", nil, b)
     plan:SetSize(ns.PLAN_W * PLAN_K, ns.PLAN_H * PLAN_K)
@@ -448,6 +455,9 @@ function ns.FillTactics(key)
     p.mid:SetShown(t ~= nil)
     p.lead:SetShown(t ~= nil)
     p.none:SetShown(t == nil)
+    -- who stands where, beside the window
+    if ns.FillAssign then ns.FillAssign(t and chosen or nil) end
+    p.groups:SetShown(t ~= nil and not ns.AssignShown())
     if not t then return end
 
     local w, y = p.textW, 0

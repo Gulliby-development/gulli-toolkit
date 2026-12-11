@@ -232,7 +232,7 @@ function Fake(spec)
 end
 
 function Load()
-    return W.Load("Gulli-DungeonPrep", { "Locales.lua", "Data.lua", "Data_de.lua", "Data_es.lua", "Data_fr.lua", "Data_pl.lua", "Data_pt.lua", "Data_ru.lua", "Data_zh.lua", "JournalData.lua", "MapData.lua", "Core.lua", "Journal.lua", "Contents.lua", "Map.lua", "Run.lua", "Tactics.lua", "TacticsText.lua", "TacticsText_de.lua", "TacticsText_es.lua", "TacticsText_fr.lua", "TacticsText_pl.lua", "TacticsText_pt.lua", "TacticsText_ru.lua", "TacticsText_zh.lua", "Skin.lua", "Book.lua", "Home.lua", "UI.lua", "TacticsUI.lua", "Tracker.lua", "RunTracker.lua" })
+    return W.Load("Gulli-DungeonPrep", { "Locales.lua", "Data.lua", "Data_de.lua", "Data_es.lua", "Data_fr.lua", "Data_pl.lua", "Data_pt.lua", "Data_ru.lua", "Data_zh.lua", "JournalData.lua", "MapData.lua", "Core.lua", "Journal.lua", "Contents.lua", "Map.lua", "Run.lua", "Tactics.lua", "Assign.lua", "TacticsText.lua", "TacticsText_de.lua", "TacticsText_es.lua", "TacticsText_fr.lua", "TacticsText_pl.lua", "TacticsText_pt.lua", "TacticsText_ru.lua", "TacticsText_zh.lua", "Skin.lua", "Book.lua", "Home.lua", "UI.lua", "TacticsUI.lua", "AssignUI.lua", "Tracker.lua", "RunTracker.lua" })
 end
 
 dofile("tests/protected.lua")(W)
