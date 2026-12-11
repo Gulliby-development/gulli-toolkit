@@ -1439,7 +1439,7 @@ test("standing alone the journal is a book; in the hub the same pages without th
     -- the page tabs are bookmarks, one colour each; the open one stands higher
     local tabs = {}
     for i = 1, #ns.BOOK_RIBBONS do tabs[i] = ns.BookTab(i) end
-    eq(#tabs, 6, "a bookmark per page tab")
+    eq(#tabs, 7, "a bookmark per page tab")
     local open, shut
     for _, t in ipairs(tabs) do if t.on then open = t else shut = t end end
     assert(open and shut, "one bookmark is the open page's")
@@ -3849,6 +3849,214 @@ test("the run tracker: a group that is one stop is one circle, a macro of severa
     for _, list in ipairs({ bs, rs }) do
         for _, c in ipairs(list) do assert(not ns.Data.off[c.npc], "no summoned boss") end
     end
+end)
+
+-- The Tactics tab ---------------------------------------------------------------------------------
+local TAC_LOCALES = { en = "enUS", de = "deDE", es = "esES", fr = "frFR", pl = "plPL", pt = "ptBR", ru = "ruRU", zh = "zhCN" }
+local NO_TACTIC = { [259911] = true, [259905] = true, [278397] = true }
+
+test("tactics: every raid boss but three has one, in every language, with the plan's marks named", function()
+    local count
+    for lang, locale in pairs(TAC_LOCALES) do
+        Fake({ level = 60, locale = locale })
+        local ns = Load()
+        if lang == "pl" then -- the game has no Polish client: its file is read as the TOC would
+            ns.lang = "pl"
+            assert(loadfile("Gulli-DungeonPrep/TacticsText_pl.lua"))("Gulli-DungeonPrep", ns)
+        end
+        eq(ns.lang, lang)
+        local n = 0
+        for _, key in ipairs({ "HYJAL", "BARROW", "ONYXIA" }) do
+            local list = ns.TacticBosses(key)
+            assert(#list > 0, key .. " has bosses")
+            for _, b in ipairs(list) do
+                eq(b.has, not NO_TACTIC[b.npc], b.name .. " in " .. lang)
+                local t = ns.Tactic(b.npc)
+                eq(t ~= nil, b.has, b.name)
+                if t then
+                    n = n + 1
+                    local own = lang == "en" and ns.TacticsText[b.npc] or rawget(ns.TacticsTextL, b.npc)
+                    assert(own, b.name .. " is written in " .. lang)
+                    for _, k in ipairs({ "why", "all", "tank", "heal", "chat" }) do
+                        assert(type(own[k]) == "string" and #own[k] > 20, b.name .. " " .. k .. " in " .. lang)
+                        assert(not own[k]:find("|", 1, true), "plain words only")
+                    end
+                    -- the words name exactly the marks the plan has
+                    local floor, target = ns.PlanMarks(t.plan)
+                    local function same(list2, words, what)
+                        local have = {}
+                        for _, i in ipairs(list2) do
+                            have[i] = true
+                            assert(words and words[i], b.name .. ": " .. what .. " mark " .. i .. " has no words in " .. lang)
+                        end
+                        for i in pairs(words or {}) do assert(have[i], b.name .. ": words for a " .. what .. " mark the plan lacks, " .. lang) end
+                    end
+                    same(floor, own.floor, "floor")
+                    same(target, own.target, "target")
+                    eq(#t.marks, #floor + #target)
+                    -- what goes to the chat fits a chat line, piece by piece
+                    for _, kind in ipairs({ "tactic", "marks" }) do
+                        for _, line in ipairs(ns.TacticLines(b.npc, kind, b.name)) do
+                            assert(#line <= ns.CHAT_MAX, b.name .. " " .. kind .. " line too long in " .. lang)
+                            assert(#line > 0)
+                        end
+                    end
+                    for _, line in ipairs(ns.TacticLines(b.npc, "tactic", b.name)) do
+                        assert(not line:find("{rt", 1, true), "the tactic line never names a marker")
+                    end
+                end
+            end
+        end
+        count = count or n
+        eq(n, count, "the same bosses in " .. lang)
+    end
+    eq(count, 19, "19 bosses written down")
+end)
+
+test("tactics: a long text is cut into chat pieces, never inside a character", function()
+    Fake({ level = 60 })
+    local ns = Load()
+    local text = ("Танки меняются после каждого укуса. "):rep(12)
+    local pieces = ns.ChatPieces(text)
+    assert(#pieces > 1)
+    for _, p in ipairs(pieces) do
+        assert(#p <= 255)
+        local first, last = p:byte(1), p:byte(#p)
+        assert(first < 128 or first >= 192, "starts on a whole character")
+        assert(last < 128 or p:sub(-2):byte(1) >= 192, "ends on a whole character")
+    end
+    local zh = ("坦克在每次撕咬后换坦"):rep(30)
+    local back = table.concat(ns.ChatPieces(zh))
+    eq(back, zh, "nothing lost without a break to cut at")
+    for _, p in ipairs(ns.ChatPieces(zh)) do assert(#p <= 255 and #p % 3 == 0) end
+end)
+
+test("tactics: a post goes out only from a group, out of a fight, not twice in a row, never paused", function()
+    local W = Fake({ level = 60 })
+    local ns = Load()
+    local sent = {}
+    C_ChatInfo = C_ChatInfo or {}
+    C_ChatInfo.SendChatMessage = function(text, channel) sent[#sent + 1] = { text, channel } end
+    local raid, group, lead, now = false, false, false, 100
+    IsInRaid = function() return raid end
+    IsInGroup = function() return group end
+    UnitIsGroupLeader = function() return lead end
+    UnitIsGroupAssistant = function() return false end
+    GetTime = function() return now end
+    local npc = 249787
+    local ok, why = ns.PostTactic(npc, "tactic", "Anara Tailwind")
+    eq(ok, false); eq(why, "group"); eq(#sent, 0, "alone nothing is sent")
+    raid, group = true, true
+    W.combat = true
+    ok, why = ns.PostTactic(npc, "tactic", "Anara Tailwind")
+    eq(why, "combat"); eq(#sent, 0)
+    W.combat = false
+    ns.paused = true
+    eq(ns.PostTactic(npc, "tactic", "Anara Tailwind"), false, "a paused module posts nothing")
+    ns.paused = nil
+    ok, why = ns.PostTactic(npc, "tactic", "Anara Tailwind")
+    eq(ok, true); eq(why, "RAID")
+    assert(#sent >= 1 and sent[1][1]:find("Anara Tailwind: ", 1, true) == 1 and sent[1][2] == "RAID")
+    assert(sent[1][1]:find("ramp", 1, true) or (sent[2] and sent[2][1]:find("ramp", 1, true)), "the ramp is in the short tactic")
+    local n = #sent
+    ok, why = ns.PostTactic(npc, "tactic", "Anara Tailwind")
+    eq(why, "again"); eq(#sent, n, "not twice within the gap")
+    now = now + ns.POST_GAP + 1
+    -- a raid warning only when the player asked for it and may send one
+    ns.Set("tacWarn", true)
+    eq(select(2, ns.PostTactic(npc, "tactic", "Anara Tailwind")), "RAID", "no warning without the right to send one")
+    lead, now = true, now + 10
+    eq(select(2, ns.PostTactic(npc, "tactic", "Anara Tailwind")), "RAID_WARNING")
+    now = now + 10
+    n = #sent
+    ok = ns.PostTactic(npc, "marks", "Anara Tailwind")
+    eq(ok, true)
+    assert(sent[n + 1][1]:find("{rt", 1, true), "the marks go out as the chat's icon codes")
+    eq(ns.PostTactic(259911, "tactic", "Del'lynar"), false, "a boss nobody wrote down posts nothing")
+    raid, group = false, true
+    now = now + 10
+    eq(select(2, ns.PostTactic(npc, "tactic", "x")), "PARTY")
+end)
+
+test("tactics: the tab is a raid's only, stands second, and shows the boss in words with its marks", function()
+    local W = Fake({ level = 60 })
+    local ns = Load()
+    ns.Toggle()
+    ns.home, ns.selected = false, "BRD"
+    ns.Refresh()
+    assert(not ns.BookTab(7):IsShown(), "a dungeon has no Tactics tab")
+    eq(ns.TacticsPage(), nil, "the page is not built before it shows")
+    ns.selected = "HYJAL"
+    ns.Refresh()
+    assert(ns.BookTab(7):IsShown(), "a raid has it")
+    ns.ShowTab(7)
+    eq(ns.TabNow(), 7)
+    local p = ns.TacticsPage()
+    assert(p and p:IsShown(), "built when it first shows")
+    assert(p.boss and p.boss.has, "opens on a boss with a tactic")
+    local t = ns.Tactic(p.boss.npc)
+    eq(p.parts.why.body:GetText(), t.why)
+    eq(p.parts.heal.body:GetText(), t.heal)
+    assert(p.mid:IsShown() and p.lead:IsShown() and not p.none:IsShown())
+    -- back in a dungeon the tab goes and the bosses show
+    ns.selected = "BRD"
+    ns.Refresh()
+    eq(ns.TabNow(), 1, "the tactics' tab gave way to the bosses")
+    assert(not p:IsShown())
+    -- a boss nobody wrote down says so
+    ns.selected = "BARROW"
+    ns.Refresh()
+    ns.ShowTab(7)
+    ns.tacBoss = 259911
+    ns.FillTactics("BARROW")
+    assert(p.none:IsShown() and not p.mid:IsShown() and not p.lead:IsShown(), "no tactic yet, in words")
+end)
+
+test("tactics: a mark is set only by the secure button over its button, never in a fight, never by our code", function()
+    local W = Fake({ level = 60 })
+    local ns = Load()
+    local forbidden
+    SetRaidTarget = function() forbidden = true end
+    PlaceRaidMarker = function() forbidden = true end
+    local f = ns.MarkAction("floor", 1)
+    eq(f.type, "worldmarker"); eq(f.marker, 5, "the star is world marker 5"); eq(f.action, "set")
+    local seen = {}
+    for i = 1, 8 do
+        local m = ns.MarkAction("floor", i).marker
+        assert(m >= 1 and m <= 8 and not seen[m], "each icon has its own world marker")
+        seen[m] = true
+    end
+    local t = ns.MarkAction("target", 8)
+    eq(t.type, "raidtarget"); eq(t.marker, 8); eq(t.unit, "target")
+    local said
+    local btn = W.stub()
+    btn.GetCenter = function() return 100, 200 end
+    btn.GetEffectiveScale = function() return 1 end
+    btn:SetScript("OnClick", function() said = true end)
+    UIParent.GetEffectiveScale = function() return 1 end
+    W.combat = true
+    eq(ns.MarkOver(btn, t), false, "never in combat")
+    eq(#W.blocked, 0, "nothing the game would refuse")
+    W.combat = false
+    eq(ns.MarkOver(btn, t), true)
+    local o = ns.TargetOverlay()
+    local attrs = {}
+    rawset(o, "SetAttribute", function(_, k, v) attrs[k] = v end)
+    rawset(o, "GetAttribute", function(_, k) return attrs[k] end)
+    eq(ns.MarkOver(btn, t), true)
+    eq(o:GetAttribute("type"), "raidtarget")
+    eq(o:GetAttribute("marker"), 8)
+    eq(o:GetAttribute("unit"), "target")
+    eq(ns.MarkOver(btn, f), true)
+    eq(o:GetAttribute("type"), "worldmarker")
+    eq(o:GetAttribute("marker"), 5)
+    o:GetScript("PostClick")(o, "LeftButton", false)
+    eq(said, true, "the button's own click runs after the secure one")
+    -- the pin buttons get their macro back
+    eq(ns.TargetOver(btn, "Gryan Stoutmantle"), true)
+    eq(o:GetAttribute("type"), "macro")
+    eq(forbidden, nil, "our code never sets a mark itself")
+    SetRaidTarget, PlaceRaidMarker = nil, nil
 end)
 
 W.finish()
