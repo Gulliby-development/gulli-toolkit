@@ -9,7 +9,7 @@ local L = ns.L
 
 local page, shownKey
 local LEFT_W, RIGHT_W = 190, 284
-local ROW, MARK_ROW = 40, 32
+local ROW, MARK_ROW, HEAD_ROW, HEAD_FIT = 40, 32, 24, 18
 local PLAN_K = 256 / ns.PLAN_W -- the plan's sheet drawn 256 wide
 
 -- The plan -------------------------------------------------------------------------------------
@@ -125,6 +125,13 @@ end
 -- The rows ---------------------------------------------------------------------------------------
 local function makeBoss(r)
     S.NavRow(r)
+    -- a raid's part: its name over the bosses of that part
+    r.head = S.Text(r, 12, S.GOLD_DIM)
+    r.head:SetPoint("BOTTOMLEFT", 6, 4)
+    r.head:SetPoint("RIGHT", -4, 0)
+    r.head:SetJustifyH("LEFT")
+    r.head:SetWordWrap(true)
+    if r.head.SetMaxLines then r.head:SetMaxLines(2) end
     r.pic = S.IconBox(r, 28)
     r.pic:SetPoint("LEFT", 6, 0)
     r.num = S.Text(r, 13, S.Accent(), nil, "bold")
@@ -144,12 +151,24 @@ local function makeBoss(r)
     r.click:SetScript("OnClick", function(self)
         local b = self:GetParent().b
         if not b then return end
-        ns.tacBoss = b.npc
+        if not b.npc then return end
+        ns.SetTacticBoss(b.npc)
         ns.FillTactics(shownKey)
     end)
 end
 local function fillBoss(r, b)
     r.b = b
+    local head = b.head ~= nil
+    r.head:SetText(head and b.head or "")
+    r.pic:SetShown(not head)
+    r.click:SetShown(not head)
+    if head then
+        r.num:SetText("")
+        r.name:SetText("")
+        r.sub:SetText("")
+        r:SetSelected(false)
+        return
+    end
     local face = ns.BossIcon and shownKey and ns.BossIcon(shownKey, b)
     local portrait = not face and (b.display or 0) > 0 and SetPortraitTextureFromCreatureDisplayID
     r.pic.tex:SetTexture(face or nil)
@@ -230,7 +249,7 @@ local function post(kind)
 end
 
 -- The words --------------------------------------------------------------------------------------
-local FOLDS = { tank = true, heal = true }
+local FOLDS = { how = true, tank = true, heal = true }
 local BULLET = 14
 local SIGN_OPEN, SIGN_SHUT = "Interface\\Buttons\\UI-MinusButton-Up", "Interface\\Buttons\\UI-PlusButton-Up"
 local function dotTag(hex)
@@ -277,6 +296,12 @@ function ns.BuildTactics(parent)
     left:SetPoint("BOTTOMLEFT")
     left:SetWidth(LEFT_W)
     p.list = S.List(left.body, ROW, makeBoss, fillBoss)
+    -- a long part name takes two lines (the list is narrow)
+    p.list.heightOf = function(item)
+        if not item.head then return ROW end
+        local _, n = item.head:gsub("[^\128-\191]", "")
+        return n > HEAD_FIT and HEAD_ROW + 14 or HEAD_ROW
+    end
     p.list:SetPoint("TOPLEFT")
     p.list:SetPoint("BOTTOMRIGHT", -8, 0)
 
@@ -358,7 +383,7 @@ function ns.BuildTactics(parent)
     p.legend:SetWordWrap(false)
     p.legend:SetText(dotTag(ns.TACTIC_INK.a) .. " " .. L.TAC_KIND_A .. "   " .. dotTag(ns.TACTIC_INK.d) .. " " .. L.TAC_KIND_D)
     p.parts, p.lines, p.links = {}, {}, {}
-    for _, k in ipairs({ "why", "all", "tank", "heal" }) do
+    for _, k in ipairs({ "why", "how", "all", "tank", "heal" }) do
         local part = { key = k, fold = FOLDS[k] }
         -- a role's part opens and folds by its head
         part.btn = CreateFrame("Button", nil, inner)
@@ -405,28 +430,20 @@ function ns.BuildTactics(parent)
     return p
 end
 
-local HEADS = { why = "TAC_WHY", all = "TAC_ALL", tank = "TAC_TANK", heal = "TAC_HEAL" }
+local HEADS = { why = "TAC_WHY", how = "TAC_HOW", all = "TAC_ALL", tank = "TAC_TANK", heal = "TAC_HEAL" }
 
--- Shows a raid's tactics: the boss chosen here, else the one open on the Bosses page, else
--- the first that has a tactic.
+-- Shows a raid's tactics for the boss of ns.TacticPick: the one open on the Bosses page when
+-- the player came from there, else the one chosen here, else the first that has a tactic.
 function ns.FillTactics(key)
     local p = page
     if not p then return end
     if key ~= shownKey then say(nil) end
     shownKey = key
-    local bosses = ns.TacticBosses(key)
-    local chosen, first
-    for _, b in ipairs(bosses) do
-        if b.has and not first then first = b end
-        if b.npc == ns.tacBoss then chosen = b end
-    end
-    if not chosen and ns.boss then
-        for _, b in ipairs(bosses) do if b.npc == ns.boss then chosen = b end end
-    end
-    chosen = chosen or first or bosses[1]
+    local chosen = ns.TacticPick(key, p.seen)
+    p.seen = ns.boss
     ns.tacBoss = chosen and chosen.npc or nil
     p.boss = chosen
-    p.list:SetData(bosses)
+    p.list:SetData(ns.TacticItems(key))
     local t = chosen and ns.Tactic(chosen.npc)
     p.mid:SetShown(t ~= nil)
     p.lead:SetShown(t ~= nil)
@@ -443,7 +460,7 @@ function ns.FillTactics(key)
     p.legend:SetPoint("TOPLEFT", 0, -y)
     y = y + 24
     local role = ns.TacticRole()
-    local order = role == "heal" and { "why", "all", "heal", "tank" } or { "why", "all", "tank", "heal" }
+    local order = role == "heal" and { "why", "how", "all", "heal", "tank" } or { "why", "how", "all", "tank", "heal" }
     local used = 0
     for i = #p.links, 1, -1 do p.links[i] = nil end
     for _, k in ipairs(order) do

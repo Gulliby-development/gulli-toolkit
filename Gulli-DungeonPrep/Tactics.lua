@@ -31,7 +31,7 @@ end
 ns.PLAN_W, ns.PLAN_H = 360, 236
 ns.TACTIC_PLANS = {
     -- Hyjal Summit
-    [249790] = { { "arena", "oval" }, { "boss", 180, 84 }, { "tank", 180, 56, 0 }, { "tank", 128, 96, 0 },
+    [249790] = { { "arena", "oval" }, { "boss", 180, 84 }, { "floor", 208, 80, 8 }, { "tank", 180, 56, 0 }, { "tank", 128, 96, 0 },
         { "mob", 110, 84, 0 }, { "mob", 104, 100, 0 }, { "mob", 118, 112, 0 }, { "grp", 180, 116, 4 },
         { "floor", 96, 170, 1 }, { "floor", 180, 186, 2 }, { "floor", 264, 170, 3 },
         { "grp", 96, 150, 3 }, { "grp", 180, 166, 3 }, { "grp", 264, 150, 3 } },
@@ -40,29 +40,29 @@ ns.TACTIC_PLANS = {
     [250081] = { { "arena", "oval" }, { "mob", 180, 60, 8 }, { "mob", 110, 130, 7 }, { "mob", 250, 130, 6 },
         { "tank", 180, 84, 0 }, { "tank", 134, 118, 0 }, { "tank", 226, 118, 0 }, { "mob", 64, 178, 0 },
         { "mob", 52, 166, 0 }, { "grp", 180, 176, 7 } },
-    [257638] = { { "arena", "oval" }, { "boss", 150, 90 }, { "tank", 150, 62, 0 }, { "zone", 286, 100, 40, 30, "bad" },
+    [257638] = { { "arena", "oval" }, { "boss", 150, 90 }, { "floor", 122, 88, 8 }, { "tank", 150, 62, 0 }, { "zone", 286, 100, 40, 30, "bad" },
         { "mob", 286, 96, 7 }, { "tank", 266, 112, 0 }, { "floor", 286, 60, 1 }, { "grp", 96, 150, 3 },
         { "grp", 150, 172, 3 }, { "grp", 204, 150, 3 }, { "grp", 120, 196, 2 }, { "grp", 190, 198, 2 } },
-    [250070] = { { "arena", "water" }, { "zone", 180, 112, 84, 58, "ring" }, { "boss", 180, 112 },
+    [250070] = { { "arena", "water" }, { "zone", 180, 112, 84, 58, "ring" }, { "boss", 180, 112 }, { "floor", 150, 116, 8 },
         { "tank", 180, 86, 1 }, { "grp", 196, 128, 3 }, { "mob", 214, 90, 7 }, { "mob", 60, 120, 6 },
         { "tank", 82, 108, 0 }, { "grp", 120, 196, 4 }, { "grp", 244, 196, 4 } },
-    [250075] = { { "arena", "oval" }, { "boss", 170, 96 }, { "tank", 170, 68, 0 }, { "zone", 170, 134, 30, 14, "bad" },
+    [250075] = { { "arena", "oval" }, { "boss", 170, 96 }, { "floor", 198, 92, 8 }, { "tank", 170, 68, 0 }, { "zone", 170, 134, 30, 14, "bad" },
         { "zone", 300, 150, 44, 36, "water" }, { "floor", 296, 148, 4 }, { "mob", 84, 150, 7 },
         { "tank", 106, 138, 0 }, { "grp", 196, 160, 6 } },
-    [250077] = { { "arena", "oval" }, { "boss", 180, 104 }, { "tank", 180, 76, 0 }, { "grp", 150, 150, 5 },
+    [250077] = { { "arena", "oval" }, { "boss", 180, 104 }, { "floor", 208, 100, 8 }, { "tank", 180, 76, 0 }, { "grp", 150, 150, 5 },
         { "mob", 52, 70, 0 }, { "mob", 318, 84, 0 }, { "floor", 270, 184, 1 } },
-    [249787] = { { "arena", "oval" }, { "boss", 180, 84 }, { "tank", 180, 56, 0 }, { "floor", 180, 146, 1 },
+    [249787] = { { "arena", "oval" }, { "boss", 180, 84 }, { "floor", 208, 80, 8 }, { "tank", 180, 56, 0 }, { "floor", 180, 146, 1 },
         { "grp", 180, 128, 6 }, { "floor", 58, 150, 5 }, { "floor", 312, 138, 3 },
         { "zone", 272, 44, 30, 16, "good" }, { "floor", 272, 44, 4 } },
     [253861] = { { "arena", "oval" }, { "friend", 180, 70 }, { "mob", 76, 96, 4 }, { "tank", 98, 86, 0 },
         { "mob", 284, 96, 5 }, { "tank", 262, 86, 0 }, { "mob", 150, 128, 7 }, { "mob", 210, 128, 6 },
         { "tank", 180, 150, 0 }, { "zone", 180, 204, 90, 14, "water" } },
-    [250074] = { { "arena", "oval" }, { "zone", 180, 118, 150, 92, "ring" }, { "boss", 180, 96 },
+    [250074] = { { "arena", "oval" }, { "zone", 180, 118, 150, 92, "ring" }, { "boss", 180, 96 }, { "floor", 214, 84, 8 },
         { "tank", 180, 68, 0 }, { "floor", 180, 128, 1 }, { "grp", 152, 112, 3 }, { "grp", 210, 116, 3 } },
     [250082] = { { "arena", "rect" }, { "mob", 70, 60, 1 }, { "tank", 94, 52, 0 }, { "zone", 292, 66, 52, 40, "bad" },
         { "mob", 292, 62, 5 }, { "tank", 268, 52, 0 }, { "mob", 70, 176, 4 }, { "tank", 94, 166, 0 },
         { "mob", 250, 180, 7 }, { "tank", 226, 170, 0 }, { "grp", 150, 118, 7 } },
-    [250078] = { { "arena", "oval" }, { "boss", 180, 80 }, { "tank", 180, 52, 0 }, { "mob", 120, 104, 7 },
+    [250078] = { { "arena", "oval" }, { "boss", 180, 80 }, { "floor", 208, 76, 8 }, { "tank", 180, 52, 0 }, { "mob", 120, 104, 7 },
         { "floor", 70, 160, 1 }, { "floor", 140, 190, 2 }, { "floor", 220, 190, 3 }, { "floor", 290, 160, 4 },
         { "grp", 70, 140, 3 }, { "grp", 140, 170, 3 }, { "grp", 220, 170, 3 }, { "grp", 290, 140, 3 } },
     [256409] = { { "arena", "oval" }, { "floor", 180, 36, 1 }, { "tank", 180, 60, 0 }, { "boss", 180, 92 },
@@ -76,14 +76,14 @@ ns.TACTIC_PLANS = {
         { "mob", 276, 74, 7 }, { "mob", 84, 170, 6 }, { "mob", 276, 170, 5 }, { "grp", 180, 176, 4 } },
     [259902] = { { "arena", "oval" }, { "zone", 180, 112, 80, 56, "ring" }, { "mob", 180, 104, 7 },
         { "tank", 206, 96, 0 }, { "mob", 258, 100, 5 }, { "grp", 72, 186, 3 }, { "grp", 292, 186, 3 } },
-    [259866] = { { "arena", "oval" }, { "boss", 180, 96 }, { "tank", 180, 68, 0 }, { "zone", 76, 150, 26, 16, "good" },
+    [259866] = { { "arena", "oval" }, { "boss", 180, 96 }, { "floor", 208, 90, 8 }, { "tank", 180, 68, 0 }, { "zone", 76, 150, 26, 16, "good" },
         { "floor", 76, 146, 1 }, { "zone", 180, 190, 26, 16, "good" }, { "floor", 180, 186, 2 },
         { "zone", 284, 150, 26, 16, "good" }, { "floor", 284, 146, 3 }, { "grp", 128, 130, 3 }, { "grp", 232, 130, 3 } },
     [259907] = { { "arena", "oval" }, { "wall" }, { "floor", 160, 50, 1 }, { "tank", 180, 52, 0 },
         { "boss", 180, 92 }, { "grp", 180, 140, 6 } },
     -- Onyxia's Lair
     [10184] = { { "zone", 22, 118, 26, 34, "dark" }, { "zone", 338, 118, 26, 34, "dark" }, { "arena", "narrow" },
-        { "wall" }, { "tank", 58, 118, 0 }, { "tank", 180, 44, 0 }, { "boss", 180, 82 },
+        { "wall" }, { "tank", 58, 118, 0 }, { "tank", 180, 44, 0 }, { "boss", 180, 82 }, { "floor", 212, 84, 8 },
         { "zone", 180, 136, 40, 22, "bad" }, { "floor", 96, 96, 1 }, { "grp", 96, 76, 5 },
         { "floor", 264, 96, 2 }, { "grp", 264, 76, 5 } },
 }
@@ -123,7 +123,7 @@ function ns.Tactic(npc)
     local w, en = words(npc)
     if not (plan and w) then return nil end
     en = en or w
-    local out = { npc = npc, plan = plan, why = w.why, all = w.all, tank = w.tank, heal = w.heal,
+    local out = { npc = npc, plan = plan, why = w.why, how = w.how, all = w.all, tank = w.tank, heal = w.heal,
                   chat = w.chat, marks = {} }
     local floor, target = ns.PlanMarks(plan)
     local wf, wt, ef, et = w.floor or {}, w.target or {}, en.floor or {}, en.target or {}
@@ -143,10 +143,51 @@ function ns.TacticBosses(key)
         if (b[7] or 0) == 0 then
             out[#out + 1] = { npc = b[1], name = b[2], n = i, has = ns.TACTIC_PLANS[b[1]] ~= nil
                 and ns.TacticsText ~= nil and ns.TacticsText[b[1]] ~= nil,
-                display = ns.DisplayOf and ns.DisplayOf(b) or 0 }
+                display = ns.DisplayOf and ns.DisplayOf(b) or 0, wing = b[10] or "" }
         end
     end
     return out
+end
+
+-- The rows of the Tactics boss list: the bosses under the raid's parts, as the Bosses page has
+-- them ({ head = text } before each part), or the plain list for a raid of one part.
+function ns.TacticItems(key)
+    local list = ns.TacticBosses(key)
+    local first, parts
+    for _, b in ipairs(list) do
+        first = first or b.wing
+        if b.wing ~= first then parts = true end
+    end
+    if not parts then return list end
+    local out, wing = {}
+    for _, b in ipairs(list) do
+        if b.wing ~= wing then
+            wing = b.wing
+            out[#out + 1] = { head = wing ~= "" and (ns.L["WING_" .. wing] or wing) or ns.L.TAB_BOSSES }
+        end
+        out[#out + 1] = b
+    end
+    return out
+end
+
+-- The boss the Tactics tab opens on: the Bosses page's boss when the player picked another one
+-- there since the tab last showed (`seen`), else the one chosen here, else the first with a tactic.
+function ns.TacticPick(key, seen)
+    local list = ns.TacticBosses(key)
+    local by, first = {}, nil
+    for _, b in ipairs(list) do
+        by[b.npc] = b
+        if b.has and not first then first = b end
+    end
+    local journal = ns.boss and (by[ns.boss] or by[ns.BossMain and ns.BossMain(ns.boss) or 0])
+    if journal and (ns.boss ~= seen or not by[ns.tacBoss or 0]) then return journal end
+    return by[ns.tacBoss or 0] or first or list[1]
+end
+
+-- A boss chosen on the Tactics tab is the Bosses page's boss too, so the tabs stay on one boss.
+function ns.SetTacticBoss(npc)
+    ns.tacBoss = npc
+    ns.boss, ns.modelBoss = npc, npc
 end
 
 -- The player's role, for the section shown first: "tank", "heal", "dps" or nil when the game
@@ -320,6 +361,17 @@ ns.TACTIC_SPELLS = {
     ["Rotting Breath"] = DB, ["Ruination"] = DB, ["Ruinous Blight"] = DB, ["Serrated Barb"] = DB,
     ["Shrouding Bolt"] = DB, ["Soul Rip"] = DB, ["Spore-Scarred"] = DB, ["Tortured Mind"] = DB,
     ["Umbral Mark"] = DB, ["Unstable Amethyst"] = DB, ["Vicious Bite"] = DB, ["Wither"] = DB,
+    -- named only where the page says how each ability comes (the `how` part)
+    ["Force of Nature"] = A, ["Putrid Strike"] = A, ["Spore Explosion"] = A, ["Chaos Brand"] = A,
+    ["Glaive"] = A, ["Time-Lost Arrow"] = A, ["Boulder Toss"] = A, ["Avalanche Wave"] = A,
+    ["Beseech the Mists"] = A, ["Renewing Fog"] = A, ["Rotting Spit"] = A, ["Unstable Possession"] = A,
+    ["Haunt"] = A, ["Soul Tether"] = A, ["Shadow Vent"] = A, ["Lucent Beam"] = A,
+    ["Freezing Arrow"] = A, ["Freezing Trap"] = A, ["Burning Blade"] = A, ["Enrage"] = A,
+    ["Frigid Squall"] = A, ["Summon Totem"] = A, ["Summon Tears"] = A, ["Wing Buffet"] = A,
+    ["Tail Sweep"] = A, ["Knock Away"] = A, ["Lava Eruption"] = A, ["Blast Nova"] = A,
+    ["Cosmic Wrath"] = A, ["Fixate"] = A,
+    ["Fel Fire"] = DB, ["Rupture"] = DB, ["Rake"] = DB, ["Rip"] = DB, ["Crushing Brambles"] = DB,
+    ["Bitter Cold"] = DB, ["Crushing Waters"] = DB, ["Fel Drenched"] = DB, ["Jagged Wounds"] = DB,
 }
 -- boss -> name -> spell id, since two bosses may use one name for two spells. Only ids a log
 -- names: the enemy casts, the raid's damage taken and the players' debuffs of our Warcraft Logs
@@ -330,31 +382,39 @@ ns.TACTIC_SPELL_BOSS = {
     [249790] = { -- Bandalar
         ["Entangling Roots"] = 1250381, ["Heaven's Wrath"] = 1250387, ["Thorns Aura"] = 1330887,
         ["Wild Slash"] = 1250494,
+        ["Force of Nature"] = 1250316,
     },
     [250076] = { -- Ancient of Decay
         ["Mycosis"] = 1258971, ["Putrefaction"] = 1258974, ["Rotting Breath"] = 1258572,
         ["Spore-Scarred"] = 1258753,
+        ["Putrid Strike"] = 1258277, ["Spore Explosion"] = 1315458,
     },
     [250081] = { -- Time-Lost Battalion
         ["Arcane Bloom"] = 1291383, ["Bloom"] = 1288559, ["Curse of the Mountain"] = 1313152,
         ["Fel Kindling"] = 1290729, ["Metamorphosis"] = 1291019, ["Phasic Rend"] = 1291146,
         ["Prismatic Aegis"] = 1291148,
+        ["Avalanche Wave"] = 1291107, ["Boulder Toss"] = 1291084, ["Chaos Brand"] = 1290793,
+        ["Fel Fire"] = 1313148, ["Time-Lost Arrow"] = 1294122,
     },
     [257638] = { -- Sylvestris Dusksong
         ["Charged Shot"] = 1272771, ["Elune's Grace"] = 1272804, ["Lightning Aura"] = 1307007,
         ["Rain of Arrows"] = 1272606, ["Ricochet"] = 1272758, ["Ruination"] = 1272973,
         ["Storm Leap"] = 1272962,
+        ["Rupture"] = 1272982,
     },
     [250070] = { -- Old Gloomlurker
         ["Gruesome Wail"] = 1271848, ["Mournful Blow"] = 1306438, ["Writhing Agony"] = 1271868,
+        ["Beseech the Mists"] = 1315307, ["Renewing Fog"] = 1289927,
     },
     [250075] = { -- Gharalis the Abyssal
         ["Boiling Scream"] = 1263086, ["Piercing Wail"] = 1287735, ["Reeking Miasma"] = 1298627,
         ["Vicious Bite"] = 1263129,
+        ["Rotting Spit"] = 1263738, ["Unstable Possession"] = 1287664,
     },
     [250077] = { -- Kathris the Haunted
         ["Aura of Fear"] = 1294620, ["Malady"] = 1270427, ["Shriek"] = 1269546,
         ["Shrouding Bolt"] = 1269404, ["Soul Rip"] = 1269555, ["Tortured Mind"] = 1289435,
+        ["Haunt"] = 1269872, ["Shadow Vent"] = 1289433, ["Soul Tether"] = 1270498,
     },
     [249787] = { -- Anara Chillwind
         ["Astral Bulwark"] = 1271632, ["Collapsing Stars"] = 1271414, ["Lunar Cascade"] = 1288388,
@@ -365,44 +425,57 @@ ns.TACTIC_SPELL_BOSS = {
         ["Berserk"] = 1331089, ["Bloom"] = 1288559, ["Crystallize"] = 1293889, ["Cyclone"] = 1289916,
         ["Enfeeble"] = 1288558, ["Faerie Fire"] = 1288561, ["Lunar Rage"] = 1306794,
         ["Moonfire"] = 1331079, ["Wither"] = 1288560,
+        ["Lucent Beam"] = 1300821,
     },
     [250074] = { -- Tracker Stillwind
         ["Biting Chill"] = 1289375, ["Howling Wind"] = 1285990, ["Multi-Shot"] = 1293958,
         ["Pierce Armor"] = 1288908, ["Serrated Barb"] = 1287976,
+        ["Burning Blade"] = 1294269, ["Enrage"] = 1288972, ["Freezing Arrow"] = 1288850,
+        ["Freezing Trap"] = 1294444,
     },
     [250082] = { -- Council of Thorns
         ["Arcane Wrath"] = 1280471, ["Barkskin"] = 1289128, ["Bloom"] = 1288559, ["Enfeeble"] = 1288558,
         ["Hurricane"] = 1289129, ["Mass Insect Swarm"] = 1289133, ["Maul"] = 1289144,
         ["Moonfire"] = 1280468, ["Tranquility"] = 1280634,
+        ["Force of Nature"] = 1281765, ["Rake"] = 1289140, ["Rip"] = 1289141,
     },
     [250078] = { -- Nythus the Dreambound
         ["Breath of Decay"] = 1315237, ["Crushing Embrace"] = 1334278, ["Emerald Lightning"] = 1270262,
         ["Rootbound Agony"] = 1270257, ["Unstable Dream"] = 1270643,
+        ["Crushing Brambles"] = 1271000,
     },
     [256409] = { -- The Wild King
         ["Chain Lightning"] = 1269904, ["Dire Laceration"] = 1269603, ["Dreadful Screech"] = 1269585,
         ["Dreamfall"] = 1269045, ["Malignancy"] = 1269624, ["Wild Form"] = 1269150,
+        ["Cosmic Wrath"] = 1270178, ["Fixate"] = 1327369,
     },
     [259867] = { -- Chillhowl
         ["Blizzard"] = 1311628, ["Furious Smash"] = 1304936, ["Rime Slam"] = 1302623,
         ["Snowlder Toss"] = 1302770, ["Stalagmite Upheaval"] = 1302987,
+        ["Bitter Cold"] = 1302609, ["Frigid Squall"] = 1302882,
     },
     [259904] = { -- Elder Tangleclaw
         ["Chain Lightning"] = 1302131, ["Flame Nova"] = 1298920,
+        ["Crushing Waters"] = 1301177, ["Summon Totem"] = 1298801,
     },
     [259902] = { -- Khalith the Dreadspinner
         ["Curative Spores"] = 1295371, ["Dreadful Pierce"] = 1292327, ["Ruinous Blight"] = 1292328,
+        ["Fixate"] = 1308207,
     },
     [259866] = { -- Well of Sorrow
         ["Hydraulic Press"] = 1293599, ["Merciless Flood"] = 1293569, ["Power Overwhelming"] = 1293537,
         ["Violent Swell"] = 1293604,
+        ["Fel Drenched"] = 1311670, ["Summon Tears"] = 1293400,
     },
     [259907] = { -- Amethrax
         ["Crystal Breaker"] = 1322304, ["Geode Pulse"] = 1305867, ["Unstable Amethyst"] = 1306262,
+        ["Jagged Wounds"] = 1303673,
     },
     [10184] = { -- Onyxia
         ["Bellowing Roar"] = 22686, ["Cleave"] = 19983, ["Deep Breath"] = 1297517, ["Fireball"] = 18392,
         ["Flame Breath"] = 18435,
+        ["Blast Nova"] = 1298428, ["Knock Away"] = 19633, ["Lava Eruption"] = 1297431,
+        ["Tail Sweep"] = 15847, ["Wing Buffet"] = 18500,
     },
 }
 ns.TACTIC_INK = { a = "ffffb45a", d = "ffd29bff", lead = "ffffd100" }
@@ -505,6 +578,8 @@ end
 function ns.TacticOpen(k)
     local saved = ns.db and ns.db.tacOpen
     if type(saved) == "table" and type(saved[k]) == "boolean" then return saved[k] end
+    -- how each ability comes is what a player looks up first: open until the player folds it
+    if k == "how" then return true end
     return ns.TacticRole() == k
 end
 function ns.SetTacticOpen(k, on)

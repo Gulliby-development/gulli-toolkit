@@ -3962,9 +3962,20 @@ test("tactics: every raid boss but three has one, in every language, with the pl
                     n = n + 1
                     local own = lang == "en" and ns.TacticsText[b.npc] or rawget(ns.TacticsTextL, b.npc)
                     assert(own, b.name .. " is written in " .. lang)
-                    for _, k in ipairs({ "why", "all", "tank", "heal", "chat" }) do
+                    for _, k in ipairs({ "why", "how", "all", "tank", "heal", "chat" }) do
                         assert(type(own[k]) == "string" and #own[k] > 20, b.name .. " " .. k .. " in " .. lang)
                         assert(not own[k]:find("|", 1, true), "plain words only")
+                    end
+                    -- how each ability comes: a line an ability, its name first, the same
+                    -- abilities in every language as in English
+                    local en = ns.TacticsText[b.npc]
+                    local lines, enLines = ns.TacticSentences(own.how), ns.TacticSentences(en.how)
+                    eq(#lines, #enLines, b.name .. ": as many abilities in " .. lang)
+                    for i, line in ipairs(lines) do
+                        assert(line:find(": ", 1, true) or line:find("\239\188\154", 1, true), b.name .. ": a how line names its ability first, " .. lang)
+                        local mine, theirs = ns.TacticSpellsIn(line), ns.TacticSpellsIn(enLines[i])
+                        eq(#mine, #theirs, b.name .. " line " .. i .. ": the same spells in " .. lang)
+                        for j, f in ipairs(mine) do eq(f[3], theirs[j][3], b.name .. " line " .. i .. " in " .. lang) end
                     end
                     -- the words name exactly the marks the plan has
                     local floor, target = ns.PlanMarks(t.plan)
@@ -4086,12 +4097,16 @@ test("tactics: the tab is a raid's only, stands second, and shows the boss in wo
         for _, line in ipairs(p.lines) do if line.text:IsShown() then n = n + 1 end end
         return n
     end
-    ns.db.tacOpen = { tank = false, heal = false }
+    eq(ns.TacticOpen("how"), true, "how each ability comes is open until the player folds it")
+    ns.db.tacOpen = { how = false, tank = false, heal = false }
     ns.FillTactics("HYJAL")
     eq(shown(), #ns.TacticSentences(t.why) + #ns.TacticSentences(t.all), "what happens and everyone stay open")
     p.parts.heal.btn:GetScript("OnClick")(p.parts.heal.btn)
     eq(ns.TacticOpen("heal"), true, "a click on the head opens the role")
     eq(shown(), #ns.TacticSentences(t.why) + #ns.TacticSentences(t.all) + #ns.TacticSentences(t.heal))
+    p.parts.how.btn:GetScript("OnClick")(p.parts.how.btn)
+    eq(shown(), #ns.TacticSentences(t.why) + #ns.TacticSentences(t.how) + #ns.TacticSentences(t.all) + #ns.TacticSentences(t.heal),
+        "how each ability comes stands under what happens")
     ns.db.tacOpen = nil
     assert(p.mid:IsShown() and p.lead:IsShown() and not p.none:IsShown())
     -- back in a dungeon the tab goes and the bosses show
@@ -4106,6 +4121,57 @@ test("tactics: the tab is a raid's only, stands second, and shows the boss in wo
     ns.tacBoss = 259911
     ns.FillTactics("BARROW")
     assert(p.none:IsShown() and not p.mid:IsShown() and not p.lead:IsShown(), "no tactic yet, in words")
+end)
+
+test("tactics: the tab opens on the boss of the Bosses page, a pick here goes back, and the list is cut by the raid's parts", function()
+    Fake({ level = 60 })
+    local ns = Load()
+    local L = ns.L
+    -- the parts of the raid stand before their bosses, as on the Bosses page
+    for _, key in ipairs({ "HYJAL", "BARROW" }) do
+        local items, heads, bosses, last = ns.TacticItems(key), 0, 0, nil
+        assert(items[1].head, key .. " starts with a part")
+        for _, it in ipairs(items) do
+            if it.head then
+                assert(not (last and last.head), "no part without a boss")
+                heads = heads + 1
+            else
+                bosses = bosses + 1
+            end
+            last = it
+        end
+        assert(heads > 1, key .. " has parts")
+        eq(bosses, #ns.TacticBosses(key))
+        assert(not last.head)
+    end
+    eq(ns.TacticItems("HYJAL")[1].head, L.WING_HY_ROOTSPIRE)
+    -- a raid of one part has no head
+    for _, it in ipairs(ns.TacticItems("ONYXIA")) do assert(not it.head) end
+
+    ns.Toggle()
+    ns.home, ns.selected = false, "HYJAL"
+    ns.Refresh()
+    ns.boss = 250075
+    ns.ShowTab(7)
+    eq(ns.tacBoss, 250075, "the boss open on the Bosses page")
+    -- a pick here is the Bosses page's boss too
+    ns.SetTacticBoss(250077)
+    ns.FillTactics("HYJAL")
+    eq(ns.tacBoss, 250077)
+    eq(ns.boss, 250077)
+    -- back on the Bosses page another boss is picked: the tab follows again
+    ns.ShowTab(1)
+    ns.boss = 257638
+    ns.ShowTab(7)
+    eq(ns.tacBoss, 257638)
+    -- a redraw with nothing new on the Bosses page keeps the tab's boss
+    ns.tacBoss = 250070
+    ns.FillTactics("HYJAL")
+    eq(ns.tacBoss, 250070)
+    -- a boss of another raid on the Bosses page changes nothing
+    ns.boss = 10184
+    ns.FillTactics("HYJAL")
+    eq(ns.tacBoss, 250070)
 end)
 
 test("tactics: a mark is set only by the secure button over its button, never in a fight, never by our code", function()
@@ -4188,7 +4254,7 @@ test("tactics: the words are cut into sentences and name spells apart from plain
     for name in pairs(ns.TACTIC_SPELLS) do
         local seen = false
         for _, t in pairs(ns.TacticsText) do
-            for _, k in ipairs({ "why", "all", "tank", "heal" }) do
+            for _, k in ipairs({ "why", "how", "all", "tank", "heal" }) do
                 if t[k] and t[k]:find(name, 1, true) then seen = true end
             end
         end
