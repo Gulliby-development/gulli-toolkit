@@ -187,6 +187,9 @@ function ns.PvpEta(ch, c, me)
         local bgs = math.ceil(need / perBG)
         sec = sec + bgs * P.BG_MIN * 60 + (travel and P.FOH_TRAVEL or 0)
         info.rp, info.bgs, info.quests = need, bgs, quests
+        -- The rank is there already (ranks never fall), the account's challenge is not: only a
+        -- login on that character is left, never "0 battlegrounds".
+        if cur >= N then info.have = N end
         info.wait = ns.DaysUntilWeek(P.RANK_WEEK[N] or 1)
         return sec, info
     elseif ch.pvp == "foh" then
@@ -217,6 +220,7 @@ function ns.PvpDetail(s)
     if not i then return nil end
     local wait = (i.wait or 0) > 0 and L.D_OPENS:format(i.wait) or ""
     if s.ch.pvp == "rank" then
+        if i.have then return L.D_RANK_HAVE:format(i.have) end
         if (i.quests or 0) > 0 then return wait .. L.D_RANK_FOH:format(i.quests, i.bgs or 0) end
         return wait .. L.D_RANK:format(i.bgs or 0, ns.Short(i.rp or 0))
     elseif s.ch.pvp == "foh" and i.weeks then
