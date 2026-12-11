@@ -3316,6 +3316,39 @@ test("the Tweaks page opens under Home, its gear opens the settings and the hub'
     eq(view.page, "home")
 end)
 
+test("a row wider than its room scrolls sideways: arrows, the wheel and the chosen part in view", function()
+    Fake { addons = {} }
+    local ns = Load()
+    local S = ns.Skin
+    eq(S.HScrollOffset(500, 300, -10), 0)
+    eq(select(2, S.HScrollOffset(500, 300, 0)), 200)
+    eq(S.HScrollOffset(500, 300, 999), 200, "never past the end")
+    eq(select(2, S.HScrollOffset(200, 300, 50)), 0, "a row that fits never moves")
+    local row = CreateFrame("Frame", nil, UIParent)
+    local rw = 200
+    rawset(row, "GetWidth", function() return rw end)
+    rawset(row, "GetHeight", function() return 30 end)
+    local h = S.HScroll(UIParent, row, 300)
+    eq(h.left:IsShown(), false, "no arrows while it fits")
+    rw = 600
+    h:Layout()
+    eq(h.left:IsShown(), true)
+    eq(h.room, 300 - 2 * (S.HSCROLL_ARROW + 4), "the arrows take their room from the strip")
+    eq(h.off, 0)
+    h.right:GetScript("OnClick")(h.right)
+    eq(h.off, S.HSCROLL_STEP)
+    h.frame:GetScript("OnMouseWheel")(h.frame, -1)
+    eq(h.off, 2 * S.HSCROLL_STEP)
+    h.frame:GetScript("OnMouseWheel")(h.frame, 1)
+    h.frame:GetScript("OnMouseWheel")(h.frame, 1)
+    h.frame:GetScript("OnMouseWheel")(h.frame, 1)
+    eq(h.off, 0, "the wheel stops at the start")
+    h:Reveal(550, 50)
+    eq(h.off, 600 - h.room, "the last part comes into view")
+    h:Reveal(10, 40)
+    eq(h.off, 10)
+end)
+
 -- Combat, interface and sound tweaks -------------------------------------------------------------
 
 -- A client with these settings (name -> value as text); a name not in the table is missing.
