@@ -197,7 +197,8 @@ ns.ART = {
 ns.OWN_BANNERS = { THANES = true, LORDAERON = true, EXCAVATION = true, DALARAN = true, DROWNED = true,
                    KROLDOK = true, ALCAZ = true, BLACKMAW = true, SHAPERS = true,
                    -- the wings of one instance share the game's pictures: each has its own first
-                   LBRS = true, UBRS = true, DME = true, DMW = true, DMN = true, STRATL = true, STRATU = true }
+                   LBRS = true, UBRS = true, DME = true, DMW = true, DMN = true, STRATL = true, STRATU = true,
+                   HYJAL = true, BARROW = true, ONYXIA = true }
 
 -- The loading screen the game shows on the way into each dungeon: its file id in the client
 -- (Map.LoadingScreenID, then LoadingScreens: the classic 4:3 screen, or for Forever's own
@@ -232,13 +233,13 @@ local JOURNAL_TC = { 0, 0.68359375, 0.08, 0.62 }
 local OWN_TC = { 0, 1, 0.1, 0.9 }
 
 -- The dungeon's banner pictures for a band `aspect` times wider than high, best first, each
--- { file, texcoords }: the loading screen, the journal banner (a file id when the client has
--- the journal, else its path), then ours. The caller takes the first file that loads.
+-- { file, texcoords }: ours first (owner's pick of 2026-12-11: the drawn ink sketches), then the
+-- loading screen and the journal banner (a file id when the client has the journal, else its
+-- path). The caller takes the first file that loads.
 function ns.Banners(key, aspect)
     local list = {}
     local own = ns.OWN_BANNERS[key] and { "Interface\\AddOns\\Gulli-DungeonPrep\\Banners\\" .. key, OWN_TC }
-    -- a wing (ns.WINGS) shows its own picture first, so two wings never look the same
-    if own and ns.WINGS[key] then list[1] = own; own = nil end
+    if own then list[1] = own end
     local l = ns.LOADING[key]
     if l then list[#list + 1] = { l[1], ns.LoadingCoords(key, aspect or 2.6) } end
     local a = ns.ART[key]
@@ -250,7 +251,6 @@ function ns.Banners(key, aspect)
         end
         list[#list + 1] = { file, JOURNAL_TC }
     end
-    if own then list[#list + 1] = own end
     return list
 end
 
