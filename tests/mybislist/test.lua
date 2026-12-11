@@ -595,6 +595,31 @@ test("what the main list still wants, for other addons: better than worn, not ca
     ns.paused = nil
 end)
 
+test("items of the list on sale at the auction: upgrades only, never bound on pickup or carried, cheapest first", function()
+    Fake({ hub = true, worn = { [1] = 103 }, cdb = { main = REF } })
+    local ns = Load()
+    fakeData(ns)
+    local prices = {}
+    Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function(_, id) return prices[id] end,
+                                   GetAuctionAgeByItemID = function() return 0 end } } }
+    eq(#ns.AuctionWants(), 0, "no prices: nothing")
+    prices[101], prices[201], prices[202], prices[103] = 90000, 50000, 20000, 900
+    local got = {}
+    for _, w in ipairs(ns.AuctionWants()) do got[#got + 1] = w.item end
+    eq(table.concat(got, ","), "202,201,101", "the worn item never, the cheapest first")
+    eq(ns.OnAuction(101), 90000)
+    W.bind = { [202] = 1 }
+    eq(ns.OnAuction(202), nil, "binds when picked up")
+    W.bind = nil
+    W.items[101] = 1
+    eq(ns.OnAuction(101), nil, "in the bags")
+    W.items[101] = nil
+    ns.Window():Show()
+    ns.Refresh()
+    Auctionator = nil
+    eq(#ns.AuctionWants(), 0, "the price addon gone: nothing")
+end)
+
 test("Wants{ level = true }: the main list's spec at the stage of the character's level", function()
     Fake({ hub = true, level = 38, worn = { [1] = 103 }, cdb = { main = "site:WARRIOR_ARMS:L20" } })
     local ns = Load()

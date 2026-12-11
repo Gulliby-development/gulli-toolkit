@@ -1336,6 +1336,40 @@ function ns.Wants(list, all)
     return out
 end
 
+-- Whether an item can be bought at the auction house now: its price (copper) and age in days,
+-- read through the skin's price reader (every price addon), else nil. An item the game says binds
+-- when picked up never counts, and neither does one the character wears or carries.
+local function bindsOnPickup(id)
+    local info = CI.GetItemInfo or GetItemInfo
+    if not info then return false end
+    local ok, bind = pcall(function() return select(14, info(id)) end)
+    return ok and bind == 1
+end
+function ns.OnAuction(id)
+    if not id or not (ns.Skin and ns.Skin.AuctionPrice) then return nil end
+    if ns.Worn(id) or ns.Carried(id) or bindsOnPickup(id) then return nil end
+    local ok, price, age = pcall(ns.Skin.AuctionPrice, id)
+    if not ok or type(price) ~= "number" or price <= 0 then return nil end
+    return price, age
+end
+
+-- The wanted items of a list (ns.Wants: upgrades only) that are on sale at the auction house:
+-- { item, slot, rank, price, age }, the cheapest first.
+function ns.AuctionWants(list)
+    local out = {}
+    for _, w in ipairs(ns.Wants(list)) do
+        local price, age = ns.OnAuction(w.item)
+        if price then
+            out[#out + 1] = { item = w.item, slot = w.slot, rank = w.rank, price = price, age = age }
+        end
+    end
+    table.sort(out, function(x, y)
+        if x.price ~= y.price then return x.price < y.price end
+        return x.item < y.item
+    end)
+    return out
+end
+
 -- For other addons (Dungeon Journal orders its dungeons by it): the wanted items of the main
 -- list with the slot's name, and that list's name. A new field is optional for a reader.
 -- opts (optional): `level` the main list's spec at the character's stage, `all` also the items of
