@@ -4174,6 +4174,223 @@ test("tactics: the tab opens on the boss of the Bosses page, a pick here goes ba
     eq(ns.tacBoss, 250070)
 end)
 
+-- A raid for the assignment tests: { name, class, raid role, combat role }.
+local function fakeRaid(list)
+    IsInRaid = function() return #list > 0 end
+    IsInGroup = function() return #list > 0 end
+    GetNumGroupMembers = function() return #list end
+    GetRaidRosterInfo = function(i)
+        local m = list[i]
+        if not m then return nil end
+        return m[1], 0, 1, 60, m[2], m[2], "", true, false, m[3] or "NONE", false, m[4] or "NONE"
+    end
+end
+local RAID20 = {
+    { "Brann", "WARRIOR", "MAINTANK" }, { "Olga", "WARRIOR", nil, "TANK" }, { "Thirdtank", "DRUID", nil, "TANK" },
+    { "Stab", "ROGUE" }, { "Slash", "WARRIOR" }, { "Holy", "PALADIN" },
+    { "Mend", "PRIEST", nil, "HEALER" }, { "Rain", "DRUID", nil, "HEALER" }, { "Wave", "SHAMAN", nil, "HEALER" },
+    { "Frost", "MAGE" }, { "Fire", "MAGE" }, { "Dot", "WARLOCK" }, { "Bow", "HUNTER" }, { "Gun", "HUNTER" },
+    { "Shade", "PRIEST" },
+}
+
+test("assignment: the group is spread over the plan's places by role, and the leader's moves are kept per boss", function()
+    Fake({ level = 60 })
+    local ns = Load()
+    local L = ns.L
+    -- nobody outside a group, and no lines for the chat
+    eq(#ns.AssignRoster(), 0)
+    eq(#ns.AssignLines(249790, "Bandalar"), 0)
+    eq(#ns.AssignSlots(1), 0, "no plan, no places")
+    -- Bandalar: two tanks, the melee group at the boss, three ranged groups
+    local slots = ns.AssignSlots(249790)
+    local keys = {}
+    for i, s in ipairs(slots) do keys[i] = s.key end
+    eq(table.concat(keys, " "), "t1 t2 m r1 r2 r3")
+    eq(slots[1].label, L.AS_MT)
+    eq(slots[2].label, L.AS_OT)
+    eq(slots[4].label, L.AS_RANGE:format(1))
+    -- every boss with a tactic has a tank's place, the melee group and a ranged group
+    for npc in pairs(ns.TACTIC_PLANS) do
+        local kinds = {}
+        for _, s in ipairs(ns.AssignSlots(npc)) do kinds[s.kind] = (kinds[s.kind] or 0) + 1 end
+        assert((kinds.tank or 0) >= 1 and kinds.melee == 1 and (kinds.ranged or 0) >= 1, "places of " .. npc)
+    end
+
+    fakeRaid(RAID20)
+    local n, moved
+    slots, n, moved = ns.Assign(249790)
+    eq(n, #RAID20)
+    eq(moved, 0)
+    local at = {}
+    for _, s in ipairs(slots) do
+        for _, m in ipairs(s.people) do
+            assert(not at[m.name], m.name .. " stands once")
+            at[m.name] = s.key
+        end
+    end
+    eq(at.Brann, "t1", "the raid's main tank")
+    eq(at.Olga, "t2")
+    eq(at.Thirdtank, "m", "a tank with no place left joins the melee group")
+    eq(at.Stab, "m")
+    eq(at.Holy, "m")
+    -- a healer in every ranged group, and the groups even
+    local heal, size = {}, {}
+    for _, s in ipairs(slots) do
+        size[s.key] = #s.people
+        for _, m in ipairs(s.people) do if m.role == "heal" then heal[s.key] = true end end
+    end
+    assert(heal.r1 and heal.r2 and heal.r3, "a healer each")
+    eq(size.r1, 3); eq(size.r2, 3); eq(size.r3, 3)
+
+    -- the leader moves a player; it is kept for this boss only
+    assert(ns.AssignMove(249790, "Frost", "r3"))
+    assert(not ns.AssignMove(249790, "Frost", "r3"), "already there")
+    assert(not ns.AssignMove(249790, "Nobody", "r1"))
+    slots, n, moved = ns.Assign(249790)
+    eq(moved, 1)
+    for _, s in ipairs(slots) do
+        for _, m in ipairs(s.people) do
+            if m.name == "Frost" then eq(s.key, "r3"); assert(m.own) end
+        end
+    end
+    local _, _, other = ns.Assign(250075)
+    eq(other, 0, "another boss keeps the suggestion")
+    -- onto a place of one player: the two change places
+    assert(ns.AssignMove(249790, "Stab", "t1"))
+    slots = ns.Assign(249790)
+    eq(slots[1].people[1].name, "Stab")
+    eq(#slots[1].people, 1)
+    for _, m in ipairs(slots[3].people) do if m.name == "Brann" then at.swapped = true end end
+    assert(at.swapped, "the tank took the mover's place")
+    -- a saved move of a player who left changes nothing; a reset gives the suggestion back
+    ns.db.tacAssign[249790].Gone = "r1"
+    slots, n = ns.Assign(249790)
+    eq(n, #RAID20)
+    ns.AssignReset(249790)
+    slots, n, moved = ns.Assign(249790)
+    eq(moved, 0)
+    eq(slots[1].people[1].name, "Brann")
+    -- a broken save is no error
+    ns.db.tacAssign = "x"
+    eq(select(3, ns.Assign(249790)), 0)
+    ns.db.tacAssign = { [249790] = 5 }
+    eq(select(3, ns.Assign(249790)), 0)
+    ns.db.tacAssign = nil
+
+    -- a name the game hides is left out
+    local hidden = {}
+    issecretvalue = function(v) return v == hidden end
+    fakeRaid({ { "Brann", "WARRIOR", "MAINTANK" }, { hidden, "MAGE" }, { "Fire", "MAGE" } })
+    eq(#ns.AssignRoster(), 2)
+    issecretvalue = nil
+end)
+
+test("assignment: the chat names the people place by place, cut between names, and the tactic post ends with them", function()
+    local W = Fake({ level = 60 })
+    local ns = Load()
+    local L = ns.L
+    fakeRaid(RAID20)
+    local lines = ns.AssignLines(249790, "Bandalar")
+    eq(#lines, 1)
+    assert(lines[1]:find("Bandalar: " .. L.AS_MT .. ": Brann. " .. L.AS_OT .. ": Olga. ", 1, true), lines[1])
+    assert(lines[1]:find(L.AS_RANGE:format(3) .. ":", 1, true))
+    assert(not lines[1]:find("{rt", 1, true), "no marker in it")
+    -- forty players: several lines, none too long, no name cut, each line says its place
+    local big = {}
+    for i = 1, 40 do big[i] = { "Longplayername" .. i, "MAGE" } end
+    fakeRaid(big)
+    lines = ns.AssignLines(10184, "Onyxia")
+    assert(#lines > 1)
+    local seen = 0
+    for i, l in ipairs(lines) do
+        assert(#l <= ns.CHAT_MAX, "a line fits the chat")
+        assert(i == 1 or l:find("^" .. L.AS_RANGE:format(1):gsub("%d", "%%d") .. ":") , "a new line names its place: " .. l)
+        for _ in l:gmatch("Longplayername%d+[,.]") do seen = seen + 1 end
+    end
+    eq(seen, 40, "every name whole")
+    -- the tactic post ends with the people; the marks post does not
+    fakeRaid(RAID20)
+    local tactic = ns.TacticLines(249790, "tactic", "Bandalar")
+    assert(tactic[#tactic]:find("Brann", 1, true))
+    for _, l in ipairs(ns.TacticLines(249790, "marks", "Bandalar")) do assert(not l:find("Brann", 1, true)) end
+    eq(#ns.TacticLines(249790, "groups", "Bandalar"), 1)
+    -- posted only from the click's call, never in a fight
+    W.sent = {}
+    local real = C_ChatInfo and C_ChatInfo.SendChatMessage
+    local sent = {}
+    SendChatMessage = function(text, channel) sent[#sent + 1] = { text, channel } end
+    if C_ChatInfo then C_ChatInfo.SendChatMessage = SendChatMessage end
+    local ok, channel = ns.PostTactic(249790, "groups", "Bandalar")
+    assert(ok, tostring(channel))
+    eq(#sent, 1)
+    eq(sent[1][2], "RAID")
+    InCombatLockdown = function() return true end
+    ok = ns.PostTactic(250075, "groups", "Gharalis")
+    assert(not ok)
+    eq(#sent, 1)
+    InCombatLockdown = function() return false end
+    if C_ChatInfo then C_ChatInfo.SendChatMessage = real end
+end)
+
+test("assignment: the panel stands beside the journal on the Tactics tab, moves by two clicks and can be closed", function()
+    Fake({ level = 60 })
+    local ns = Load()
+    local L = ns.L
+    fakeRaid(RAID20)
+    eq(ns.AssignFrame(), nil, "not built before the tab shows")
+    ns.Toggle()
+    ns.home, ns.selected = false, "HYJAL"
+    ns.Refresh()
+    eq(ns.AssignFrame(), nil, "not built on another tab")
+    ns.boss = 249790
+    ns.ShowTab(7)
+    local f, st = ns.AssignFrame(), ns.AssignState()
+    assert(f and f:IsShown(), "shown with the tab")
+    eq(st.boss.npc, 249790)
+    local function row(text)
+        for _, r in ipairs(f.list.rows) do
+            if r:IsShown() and r.text:GetText() == text then return r end
+        end
+    end
+    assert(row(L.AS_MT) and row("Brann") and row(L.AS_RANGE:format(3)))
+    -- a click on a player, then on a place
+    row("Fire").click:GetScript("OnClick")(row("Fire").click)
+    eq(st.pick, "Fire")
+    assert(f.hint:GetText():find("Fire", 1, true))
+    row(L.AS_MELEE).click:GetScript("OnClick")(row(L.AS_MELEE).click)
+    eq(st.pick, nil)
+    eq(ns.db.tacAssign[249790].Fire, "m")
+    eq(row("Fire").count:GetText(), L.AS_OWN, "a moved player says so")
+    -- reset
+    f.reset:GetScript("OnClick")(f.reset)
+    eq(ns.db.tacAssign[249790], nil)
+    -- another boss: its own places
+    ns.SetTacticBoss(250076)
+    ns.FillTactics("HYJAL")
+    eq(st.boss.npc, 250076)
+    assert(not row(L.AS_OT), "one tank there")
+    -- another tab hides it; a boss with no tactic too
+    ns.ShowTab(1)
+    assert(not f:IsShown())
+    ns.ShowTab(7)
+    assert(f:IsShown())
+    -- closed by the player: it stays closed, and a button brings it back
+    local p = ns.TacticsPage()
+    assert(not p.groups:IsShown())
+    f.close:GetScript("OnClick")(f.close)
+    assert(not f:IsShown() and p.groups:IsShown())
+    eq(ns.db.tacPanel, false)
+    ns.FillTactics("HYJAL")
+    assert(not f:IsShown())
+    p.groups:GetScript("OnClick")(p.groups)
+    assert(f:IsShown() and not p.groups:IsShown())
+    -- paused: nothing shows
+    ns.paused = true
+    ns.FillTactics("HYJAL")
+    assert(not f:IsShown())
+    ns.paused = nil
+end)
+
 test("tactics: a mark is set only by the secure button over its button, never in a fight, never by our code", function()
     local W = Fake({ level = 60 })
     local ns = Load()

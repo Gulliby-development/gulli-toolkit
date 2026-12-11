@@ -274,7 +274,13 @@ function ns.TacticLines(npc, kind, name)
         end
         return out
     end
-    return ns.ChatPieces(head .. (t.chat or ""))
+    if kind == "groups" then return ns.AssignLines(npc, name) end
+    local out = ns.ChatPieces(head .. (t.chat or ""))
+    -- in a group the tactic ends with who stands where, by name
+    if kind == "tactic" and ns.AssignLines then
+        for _, l in ipairs(ns.AssignLines(npc, "")) do out[#out + 1] = l end
+    end
+    return out
 end
 
 -- Where a post goes: the raid (as a raid warning when the player asked for it and may send
@@ -306,7 +312,7 @@ end
 ns.POST_GAP = 5
 local lastPost = {}
 function ns.PostTactic(npc, kind, name)
-    kind = kind == "marks" and "marks" or "tactic"
+    kind = (kind == "marks" or kind == "groups") and kind or "tactic"
     if ns.paused then return false, "none" end
     local lines = ns.TacticLines(npc, kind, name)
     if #lines == 0 then return false, "none" end
