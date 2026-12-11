@@ -551,7 +551,7 @@ local function fillHead(current, level)
     local c = counts[ns.selected] or { log = 0, take = 0, later = 0, done = 0 }
     setPortrait(head.icon, ns.selected or "")
     head.name:SetText(current and ns.DungeonName(current) or "")
-    head.range:SetText(current and (current.min .. "-" .. current.max) or "")
+    head.range:SetText(current and ns.LevelRange(current.min, current.max) or "")
     if current then head.range:SetTextColor(unpack(ns.DiffColor(ns.DungeonDifficulty(current, level)))) end
     for _, chip in ipairs(head.chips) do chip:Hide() end
     local shown = {}

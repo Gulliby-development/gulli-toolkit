@@ -170,7 +170,7 @@ local function fillRow(r, item)
     r.name:SetText(ns.DungeonName(d))
     local c = counts[d.key]
     local n = c and (c.log + c.take) or 0
-    local range = S.Hex(ns.DiffColor(ns.DungeonDifficulty(d, level))) .. d.min .. "-" .. d.max .. "|r"
+    local range = S.Hex(ns.DiffColor(ns.DungeonDifficulty(d, level))) .. ns.LevelRange(d.min, d.max) .. "|r"
     -- the quests waiting stand beside the level unless they are this order's own number
     if n > 0 and mode ~= "quests" and mode ~= "level" then
         range = range .. S.DOT .. S.IconTag(S.TAB.quests, 13) .. " " .. n
@@ -436,7 +436,7 @@ fillPage = function()
     page.hero.icon:SetShown(not art)
     if not art then page.hero.icon:SetIcon(ns.Icon(d.key)) end
     page.name:SetText(t.name)
-    page.range:SetText(L.LEVEL:format(d.min .. "-" .. d.max))
+    page.range:SetText(L.LEVEL:format(ns.LevelRange(d.min, d.max)))
     page.range:SetTextColor(unpack(ns.DiffColor(ns.DungeonDifficulty(d, level))))
     local y = HERO_H + 12
     page.chipBox:ClearAllPoints()

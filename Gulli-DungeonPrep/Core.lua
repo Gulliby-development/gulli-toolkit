@@ -140,6 +140,13 @@ end
 
 -- The same colours for a dungeon: red below its range, orange just below, yellow in its
 -- lower half, green in the upper half, gray above it.
+-- A level range as players read it: one number when both ends are the same (owner, 2026-12-11)
+function ns.LevelRange(lo, hi)
+    if not lo then return "" end
+    if not hi or lo == hi then return tostring(lo) end
+    return lo .. "-" .. hi
+end
+
 function ns.DungeonDifficulty(d, level)
     if level < d.min - 2 then return "IMPOSSIBLE" end
     if level < d.min then return "VERYDIFFICULT" end
