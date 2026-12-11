@@ -46,7 +46,7 @@ WALK = os.path.join(HERE, "att-walk.json")
 OUT = os.path.join(HERE, "..", "..", "Gulli-DungeonPrep", "JournalData.lua")
 sys.path.insert(0, HERE)
 import att  # noqa: E402
-from build_data import ATT_FILES, DUNGEONS, WINGS, inst  # noqa: E402
+from build_data import ATT_FILES, DUNGEONS, RAIDS, WINGS, inst  # noqa: E402
 
 def as_int(v):
     try:
@@ -105,6 +105,7 @@ LEVELS = {
     249787: 63, 253861: 63, 250074: 63, 250078: 63,              # Hyjal Summit
     259904: 63, 259902: 63, 259907: 63, 259866: 63, 259867: 63,  # Barrow Deeps
     259905: 63, 259911: 63, 278397: 63, 256409: 63,  # the raid bosses AllTheThings lacks (EXTRA)
+    250081: 63, 250079: 63, 250080: 63, 250082: 63, 250083: 63, 250084: 63,  # Hyjal's merged bosses
     10184: 63,                                                   # Onyxia's Lair
 }
 # Classic bosses and rares in the AllTheThings order that Wowhead's zone page does not rank
@@ -129,6 +130,7 @@ LEVELS.update(CLASSIC)
 RARES = {247032, 262716, 269111,       # Lyn the Ignored, Kroog, Gortek the Apprentice
          599, 596, 6231, 7057, 11467}   # Marisa du'Paige, Brainwashed Noble, Techbot, Digmaster, Tsu'zee
 NAMES = {253214: "Izha'Rel and Tor'Rel",  # ATT: Ravasaur Hunters
+         249790: "Bandalar", 250077: "Kathris the Haunted", 259905: "Ravus and Darlissa",  # Wowhead: "Bandalar, Summit Guardian", "Kathris"
          263564: "Time-Lost Battalion",   # ATT: its Controller
          14322: "Stomper Kreeg", 16102: "Jarien and Sothos", 9039: "The Seven"}
 SKIP = {262688}                         # the second Ravasaur Hunter of that encounter
@@ -137,12 +139,9 @@ SKIP = {262688}                         # the second Ravasaur Hunter of that enc
 TROLL_LOOT = [10783, 10784, 10785, 10786, 10787, 10788]
 EXTRA = {
     "KROLDOK": [(262716, "Kroog", True)],
-    # The raid bosses AllTheThings has no boss entry for yet (2026-12-11; ids from the game's
-    # creatures as Wowhead's WoW Forever guides name them). The Wild King drops the tier 1 chest
-    # tokens (Method's tier 1 guide); the others' loot is not known yet. Hyjal's Council of Thorns
-    # waits for its npc id. Ravus and Darlissa, Del'lynar and Sonya stand behind the Watchers'
-    # door of Barrow Deeps.
-    "HYJAL": [(256409, "The Wild King", False, [279024, 279025, 279026])],
+    # Ravus and Darlissa, Del'lynar and Sonya stand behind the Watchers' door of Barrow Deeps:
+    # neither Wowhead nor AllTheThings lists loot for them yet (2026-12-11), so they stay here,
+    # with their models from the snapshot (merge_raids.py).
     "BARROW": [(259905, "Ravus and Darlissa", False), (259911, "Del'lynar Songwood", False),
                (278397, "Sonya Darkhallow", False)],
     "BLACKMAW": [(269111, "Gortek the Apprentice", True)],
@@ -161,6 +160,13 @@ MERGE = {
            # one fight: the Shade is called, the Spawns come, the Avatar is the boss (a third
            # value names the entry and keeps the main boss's level)
            (8443, 8440, "Avatar of Hakkar"), (8443, 5708, "Avatar of Hakkar")],
+    # Hyjal Summit (Wowhead's WoW Forever NPC pages, 2026-12-11): Vaelorian leads the Time-Lost
+    # Battalion, whose Controller holds part of its loot; Valdrus Blackthorne rides with the Wild
+    # King and holds the tier 1 chest tokens; the Council of Thorns is four elders, Lady Starsong
+    # among them (she shares Rootbinder's Boots with Elder Sendariel).
+    "HYJAL": [(250081, 263564, "Time-Lost Battalion"), (256409, 250079, "The Wild King"),
+              (250082, 250080, "Council of Thorns"), (250082, 250084, "Council of Thorns"),
+              (250082, 250083, "Council of Thorns")],
 }
 # A boss fought with a partner that has no page of its own in the snapshot (owner's report of
 # 2026-12-04: Jarien died last, so her corpse held the loot, and the entry, named by Sothos only,
@@ -218,8 +224,8 @@ ORDER = {
     # then the Avatar's event and Eranikus
     "ST": [5713, 5715, 5714, 5717, 5712, 5716, 8580, 5711, 5710, 5721, 5722, 8443, 5709],
     # The raids in the order of Wowhead's WoW Forever raid guides (2026-12-10); the bosses
-    # AllTheThings lacks come from EXTRA. Hyjal's Council of Thorns waits for its npc id.
-    "HYJAL": [249790, 263564, 250070, 250077, 253861, 256409, 250076, 257638, 250075, 249787, 250074, 250078],
+    # AllTheThings lacks come from EXTRA.
+    "HYJAL": [249790, 250081, 250070, 250077, 253861, 250082, 256409, 250076, 257638, 250075, 249787, 250074, 250078],
     "BARROW": [259867, 259902, 259907, 259905, 259904, 259866, 259911, 278397],
 }
 
@@ -492,7 +498,12 @@ def build(snapshot, walk=None):
             bosses = [b for b in bosses if wing_of(b) in ("", WINGS[key][1])]
             rares = [b for b in rares if wing_of(b) in ("", WINGS[key][1])]
         def att_of(b):
-            return att_loot.get(str(as_int(b.get("id")))) or []
+            items = list(att_loot.get(str(as_int(b.get("id")))) or [])
+            # A raid boss is killed too seldom for a chance yet: every item of the raid's own
+            # that its page lists shows, without a chance until MIN_OUTOF kills.
+            if key in RAIDS:
+                items += [as_int(d.get("id")) for d in b.get("drops") or [] if as_int(d.get("id")) in own]
+            return items
         rows = [boss_row(b, False, own, wing_of(b), att_of(b)) for b in bosses]
         rows += [boss_row(b, True, own, wing_of(b), att_of(b)) for b in rares]
         if not rows:
@@ -510,6 +521,8 @@ def build(snapshot, walk=None):
             listed.update(as_int(x.get("id")) for x in b.get("drops") or [] if keep_drop(x, own))
             listed.update(as_int(x.get("id")) for x in b.get("att") or [])
             listed.update(as_int(i) for i in att_loot.get(str(as_int(b.get("id")))) or [])
+            if key in RAIDS:   # a raid boss's own drops, also those seen in too few kills
+                listed.update(as_int(x.get("id")) for x in b.get("drops") or [])
         # A chest's loot is no mobs' drop, in any wing of its instance.
         quality = {as_int(z.get("id")): as_int(z.get("quality")) for z in d.get("zoneDrops") or []}
         got_chests = []
