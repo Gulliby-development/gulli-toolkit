@@ -570,7 +570,8 @@ local function build(frame)
 end
 
 -- The page tabs as bookmarks: Book.lua draws them, UI.lua names them and says which is open.
-function ns.BookTabs(labels, selected, onClick)
+-- `hide` names tabs a dungeon does not have (a raid: no quests, no chains).
+function ns.BookTabs(labels, selected, onClick, hide)
     if not book then return end
     local last
     for i = #labels, 1, -1 do
@@ -580,12 +581,26 @@ function ns.BookTabs(labels, selected, onClick)
                 ns.BOOK_RIBBONS[i] or ns.BOOK_RIBBONS[#ns.BOOK_RIBBONS])
             book.tabs[i] = b
         end
+        local gone = hide and hide[i] or false
+        rawset(b, "gulliGone", gone)
         b:ClearAllPoints()
-        if last then b:SetPoint("BOTTOMRIGHT", last, "BOTTOMLEFT", -1, 0)
-        else b:SetPoint("BOTTOMRIGHT", book.frame, "TOPRIGHT", -18, -1) end
-        b:Paint(i == selected)
-        last = b
+        if gone then
+            b:Hide()
+        else
+            if ns.IsBook() and not ns.home then b:Show() end
+            if last then b:SetPoint("BOTTOMRIGHT", last, "BOTTOMLEFT", -1, 0)
+            else b:SetPoint("BOTTOMRIGHT", book.frame, "TOPRIGHT", -18, -1) end
+            b:Paint(i == selected)
+            last = b
+        end
     end
+end
+
+-- The way back names the shelf it goes back to.
+function ns.BookBack(text)
+    if not (book and book.back) then return end
+    book.back.text:SetText(text)
+    book.back:SetWidth(math.floor((tonumber(book.back.text:GetStringWidth()) or 40) + 30))
 end
 
 -- The contents' orders as bookmarks over the left page: the picked one is pulled out.
@@ -613,12 +628,44 @@ function ns.BookSorts(labels, selected, onClick, colors)
 end
 function ns.BookSort(i) return book and book.sorts and book.sorts[i] end
 
--- The shelves as bookmarks out of the cover's left edge (owner's request of 2026-12-11): the
--- picked one sticks out further. Hidden while only one shelf is there.
+-- The shelves as bookmarks on the cover's left edge (owner's requests of 2026-12-11): standing
+-- upright along the edge, their words turned to read from the bottom up, the picked one pulled
+-- further out. Hidden while only one shelf is there.
+ns.SHELF_W = 30 -- an upright bookmark's width on the leather, before the picked one's SHELF_OUT
+-- A bookmark turned upright: its caps at the top and the bottom, its words turned with it (a
+-- client that cannot turn text gets the letters under each other).
+local function upright(b, label)
+    for _, set in ipairs({ b.cloth, b.trim }) do
+        local l, m, r = set[1], set[2], set[3]
+        for _, t in ipairs(set) do t:ClearAllPoints() end
+        -- the picture's left end goes to the top: (u, v) at the frame's corners UL, LL, UR, LR
+        l:SetTexCoord(0, 1, CAP_U, 1, 0, 0, CAP_U, 0)
+        l:SetPoint("TOPLEFT"); l:SetPoint("TOPRIGHT"); l:SetHeight(CAP)
+        r:SetTexCoord(1 - CAP_U, 1, 1, 1, 1 - CAP_U, 0, 1, 0)
+        r:SetPoint("BOTTOMLEFT"); r:SetPoint("BOTTOMRIGHT"); r:SetHeight(CAP)
+        m:SetTexCoord(CAP_U, 1, 1 - CAP_U, 1, CAP_U, 0, 1 - CAP_U, 0)
+        m:SetPoint("TOPLEFT", l, "BOTTOMLEFT"); m:SetPoint("BOTTOMRIGHT", r, "TOPRIGHT")
+    end
+    b.text:ClearAllPoints()
+    b.text:SetPoint("CENTER", b, "CENTER", 0, 0)
+    local long = math.floor((tonumber(b.text:GetStringWidth()) or 40) + 30)
+    if b.text.SetRotation then
+        b.text:SetText(label)
+        b.text:SetRotation(math.pi / 2)
+    else
+        local chars = {}
+        for ch in tostring(label):gmatch("[%z\1-\127\194-\244][\128-\191]*") do chars[#chars + 1] = ch end
+        b.text:SetWordWrap(true)
+        b.text:SetText(table.concat(chars, "\n"))
+        long = math.floor(#chars * 14 + 24)
+    end
+    return long
+end
+
 function ns.BookShelves(labels, selected, onClick, colors)
     if not book then return end
     book.shelves = book.shelves or {}
-    local w = 0
+    local y = -24
     for i, label in ipairs(labels) do
         local b = book.shelves[i]
         if not b then
@@ -626,18 +673,16 @@ function ns.BookShelves(labels, selected, onClick, colors)
             book.shelves[i] = b
         end
         b.text:SetText(label)
-        w = math.max(w, math.floor((tonumber(b.text:GetStringWidth()) or 40) + 30))
-    end
-    for i = 1, #labels do
-        local b = book.shelves[i]
+        local long = upright(b, label)
         b.color = colors and colors[i] or b.color
-        -- from the page's edge out over the leather; the picked one sticks out further
-        rawset(b, "gulliSide", math.max(w, ns.BOOK.left + 34))
-        b:SetHeight(ns.RIBBON_H + 3)
+        -- on the leather by the pages' edge; the picked one sticks out further
+        rawset(b, "gulliSide", ns.SHELF_W)
+        b:SetHeight(long)
         b:ClearAllPoints()
-        b:SetPoint("TOPRIGHT", book.frame, "TOPLEFT", 1, -24 - (i - 1) * (ns.RIBBON_H + 9))
+        b:SetPoint("TOPRIGHT", book.frame, "TOPLEFT", 0, y)
         b:Paint(i == selected)
         b:SetShown(#labels > 1)
+        y = y - long - 6
     end
     for i = #labels + 1, #book.shelves do book.shelves[i]:Hide() end
 end
@@ -669,7 +714,7 @@ function ns.BookDress(frame, home)
     ns.bookOrnate = on
     for _, fn in ipairs(ornaments) do fn(on) end
     book.back:SetShown(on and not home)
-    for _, b in ipairs(book.tabs) do b:SetShown(on and not home) end
+    for _, b in ipairs(book.tabs) do b:SetShown(on and not home and not rawget(b, "gulliGone")) end
     if not (on and home) then
         for _, b in ipairs(book.sorts or {}) do b:Hide() end
         for _, b in ipairs(book.shelves or {}) do b:Hide() end

@@ -1390,6 +1390,26 @@ test("the shelves: dungeons and raids are bookmarks on the book's left edge, the
     assert(not r:IsShown(), "inside a raid's pages the shelves go")
 end)
 
+test("inside a raid: no Quests and no Chains tabs, the way back goes to all raids", function()
+    Fake({ level = 60 })
+    local ns = Load()
+    ns.Toggle()
+    ns.home, ns.selected = false, "BRD"
+    ns.Refresh()
+    ns.ShowTab(3)
+    eq(ns.TabNow(), 3)
+    assert(ns.BookTab(3):IsShown() and ns.BookTab(4):IsShown(), "a dungeon has quests and chains")
+    ns.selected = "HYJAL"
+    ns.Refresh()
+    eq(ns.TabNow(), 1, "the quests' tab gave way to the bosses")
+    assert(not ns.BookTab(3):IsShown() and not ns.BookTab(4):IsShown(), "a raid has no quests or chains tabs")
+    assert(ns.BookTab(5):IsShown(), "the map stays")
+    assert(ns.BookTab(5).on == false and ns.BookTab(1).on, "the bosses are open")
+    ns.selected = "BRD"
+    ns.Refresh()
+    assert(ns.BookTab(3):IsShown() and ns.BookTab(4):IsShown(), "back in a dungeon they come back")
+end)
+
 test("standing alone the journal is a book; in the hub the same pages without the cover", function()
     Fake({ level = 60 })
     local ns = Load()

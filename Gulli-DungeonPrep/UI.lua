@@ -4152,9 +4152,41 @@ local function build()
     ns.DisplayFont(frame.title, 17, true)
     -- In the book the way back and the page tabs are dividers on the cover (Book.lua), so the
     -- row they stood in goes and the search moves into the header; in the hub all is as before.
+    -- A raid has no quests and no chains (owner's request of 2026-12-11): those tabs go, and
+    -- the way back goes to all raids.
+    local RAID_GONE = { [3] = true, [4] = true }
+    local function fitTabs(raid)
+        if tabs.raid == raid then return end
+        tabs.raid = raid
+        local x = 0
+        for i, b in ipairs(tabs.buttons) do
+            local show = not (raid and RAID_GONE[i])
+            b:SetShown(show)
+            if show then
+                b:ClearAllPoints()
+                b:SetPoint("TOPLEFT", x, 0)
+                b.x = x
+                x = x + b.w0 + 2
+            end
+        end
+        tabs.frame:SetWidth(x)
+        homeBtn:SetText("« " .. (raid and L.ALL_RAIDS or L.ALL_DUNGEONS))
+        homeBtn:SetWidth(math.max(96, math.floor((tonumber(homeBtn.text:GetStringWidth()) or 70) + 28)))
+        if ns.BookBack then ns.BookBack("« " .. (raid and L.ALL_RAIDS or L.ALL_DUNGEONS)) end
+    end
     layoutArea = function(book)
+        local raid = not ns.home and ns.selected ~= nil and ns.IsRaid(ns.selected)
+        if raid and RAID_GONE[tabs.selected] then
+            tabs:Select(1, true)
+            for n, p in ipairs(PAGES) do
+                if not (wm.on and p == mapPage) then p:SetShown(n == 1) end
+            end
+        end
+        fitTabs(raid)
         search:SetShown(not ns.home and tabs.selected < 4)
-        if book then ns.BookTabs(tabLabels, tabs.selected, function(i) tabs:Select(i) end) end
+        if book then
+            ns.BookTabs(tabLabels, tabs.selected, function(i) tabs:Select(i) end, raid and RAID_GONE or nil)
+        end
         if area.book == book then return end
         area.book = book
         homeBtn:SetShown(not book)

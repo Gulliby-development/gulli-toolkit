@@ -382,7 +382,7 @@ function ns.Contents(all, mode, level, counts, open, shelf)
         local c = counts[d.key]
         return c and (c.log + c.take) or 0, c and c.log or 0
     end
-    local groups, rest, foldText = {}, {}, L.GRID_OTHER
+    local groups, rest, foldText = {}, {}, shelf == "raids" and L.GRID_OTHER_RAIDS or L.GRID_OTHER
     local function group(head, note) local g = { head = head, note = note, rows = {} }; groups[#groups + 1] = g; return g end
     local function byLevel(a, b)
         if a.d.min ~= b.d.min then return a.d.min > b.d.min end
