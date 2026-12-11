@@ -223,11 +223,33 @@ ORDER = {
     # the pit, Ogom and Jammal'an, the two dragon pairs that come into the pit when he dies,
     # then the Avatar's event and Eranikus
     "ST": [5713, 5715, 5714, 5717, 5712, 5716, 8580, 5711, 5710, 5721, 5722, 8443, 5709],
-    # The raids in the order of Wowhead's WoW Forever raid guides (2026-12-10); the bosses
-    # AllTheThings lacks come from EXTRA.
-    "HYJAL": [249790, 250081, 250070, 250077, 253861, 250082, 256409, 250076, 257638, 250075, 249787, 250074, 250078],
-    "BARROW": [259867, 259902, 259907, 259905, 259904, 259866, 259911, 278397],
+    # The raids' order comes from QUARTERS below; the bosses AllTheThings lacks come from EXTRA.
 }
+# The parts of a raid whose bosses stand in different places (owner, 2026-12-11): raid ->
+# [(part key (a WING_<KEY> text of the addon), npc ids in the order a group meets them)]. The
+# boss list shows a header per part, in this order, which is also the bosses' order.
+# Hyjal Summit (Warcraft Tavern's WoW Forever guide, the owner's Warcraft Logs of the first
+# clear): Bandalar guards the Rootspire, three wings of three bosses branch off it in any order,
+# and their end opens the way beneath Bandalar to the last three.
+# The Barrow Deeps (Wowhead's WoW Forever NPC spots on the raid's map, the owner's Warcraft Logs,
+# the guides' entrances): Chillhowl is the first boss from Winterspring and Amethrax's crystal
+# cave joins its frozen cavern, Well of Sorrow is the first from Mount Hyjal with Khalith's web
+# cave beside it, Elder Tangleclaw holds the Blackmaw halls, and the last three wait in the
+# Vord'anaar Prison behind the Brooch of the Wardens.
+QUARTERS = {
+    "HYJAL": [("HY_ROOTSPIRE", [249790]),
+              ("HY_UNDERGROVE", [250070, 250075, 250077]),
+              ("HY_LABYRINTH", [250076, 250081, 257638]),
+              ("HY_PEAKS", [249787, 253861, 250074]),
+              ("HY_BENEATH", [250082, 250078, 256409])],
+    "BARROW": [("BD_WINTERSPRING", [259867, 259907]),
+               ("BD_HYJAL", [259866, 259902]),
+               ("BD_BLACKMAW", [259904]),
+               ("BD_PRISON", [259911, 259905, 278397])],
+}
+for _raid, _parts in QUARTERS.items():
+    ORDER[_raid] = [npc for _, npcs in _parts for npc in npcs]
+QUARTER_OF = {raid: {npc: part for part, npcs in parts for npc in npcs} for raid, parts in QUARTERS.items()}
 
 
 def by_order(key, rows, npc_of):
@@ -399,6 +421,8 @@ def build(snapshot, walk=None):
             return (n, as_int(b.get("minLevel")), as_int(b.get("maxLevel")))
 
         def wing_of(b):
+            if key in QUARTER_OF:
+                return QUARTER_OF[key].get(as_int(b.get("id")), "")
             return place.get(as_int(b.get("id")), (0, ""))[1]
 
         bosses.sort(key=by_walk)

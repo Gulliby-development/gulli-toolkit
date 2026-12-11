@@ -584,6 +584,21 @@ test("the journal data: bosses in the order of the way, the skull boss at level 
     local wings = {}
     for _, b in ipairs(ns.Bosses("SM")) do if not b.rare and wings[#wings] ~= b.wing then wings[#wings + 1] = b.wing end end
     eq(table.concat(wings, " "), "GRAVEYARD LIBRARY ARMORY CATHEDRAL ", "the monastery wing by wing")
+    -- The raids show their bosses part by part (owner, 2026-12-11): a header per part, in order.
+    local function parts(key)
+        local seen = {}
+        ns.selected = key
+        for _, it in ipairs(ns.BossItems(ns.Bosses(key))) do if it.header then seen[#seen + 1] = it.text end end
+        return table.concat(seen, "|")
+    end
+    eq(parts("HYJAL"), table.concat({ ns.L.WING_HY_ROOTSPIRE, ns.L.WING_HY_UNDERGROVE, ns.L.WING_HY_LABYRINTH,
+        ns.L.WING_HY_PEAKS, ns.L.WING_HY_BENEATH }, "|"), "Hyjal: the Rootspire, its three wings, beneath it")
+    eq(parts("BARROW"), table.concat({ ns.L.WING_BD_WINTERSPRING, ns.L.WING_BD_HYJAL, ns.L.WING_BD_BLACKMAW,
+        ns.L.WING_BD_PRISON }, "|"), "Barrow Deeps: by entrance, the prison last")
+    local hy = ns.Bosses("HYJAL")
+    eq(hy[1].name, "Bandalar"); eq(hy[#hy].name, "The Wild King", "the Wild King last")
+    local bd = ns.Bosses("BARROW")
+    eq(bd[#bd].name, "Sonya Darkhallow", "Sonya last, in the prison")
     local L = ns.L
     for key, list in pairs(ns.Data.boss) do
         for _, b in ipairs(list) do
