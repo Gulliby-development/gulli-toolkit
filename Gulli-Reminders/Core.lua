@@ -126,9 +126,12 @@ ns.OTHERS = {
 -- Gear for the moment: an item the bags hold that helps only somewhere or in some state.
 -- A click puts it on (in a trinket slot), and once the moment is over a second icon puts back what
 -- was there (the carrot and the commission take different slots, so both can be on). when: "mounted", or "place" with maps (uiMapIDs) and instances (instance ids).
+-- `items` (best first) are items that do the same job: any one worn counts, the first in the bags is offered.
 ns.SWAPS = {
     { key = "CARROT", item = 11122, slot = 14, when = "mounted" },                    -- Carrot on a Stick
-    { key = "COMMISSION", item = 12846, slot = 13, when = "place",                    -- Argent Dawn Commission
+    -- The Scourge drop Scourgestones only while one of these is worn: Rune of the Dawn (19812),
+    -- Seal of the Dawn (13209), Argent Dawn Commission (12846).
+    { key = "COMMISSION", item = 12846, items = { 19812, 13209, 12846 }, slot = 13, when = "place",
       maps = { [1422] = true, [1423] = true }, instances = { [329] = true, [289] = true } },
 }
 -- WoW Forever's Motes of Unstable Magic drop only with Magical Awareness, which these quest
@@ -686,21 +689,43 @@ local function worn(id)
 end
 ns.Worn = worn
 
+-- Whether `id` is one of a swap entry's items.
+function ns.SwapOf(w, id)
+    if not id then return false end
+    for _, i in ipairs(w.items or { w.item }) do
+        if i == id then return true end
+    end
+    return false
+end
+
+-- A swap entry's item: the one worn (and true), else the first of its items in the bags.
+function ns.SwapItem(w)
+    local list = w.items or { w.item }
+    for _, i in ipairs(list) do
+        if worn(i) then return i, true end
+    end
+    for _, i in ipairs(list) do
+        if itemCount(i) > 0 then return i, false end
+    end
+    return nil, false
+end
+
 -- The swap entries: put the item on while its moment lasts, and what it took the place of back
 -- after. The slot's item is noted when the icon shows, and kept once the swap item is worn.
 function ns.Swaps()
     local out = {}
     local back = ns.db.swapBack
     for _, w in ipairs(ns.SWAPS) do
-        local on, wearing = ns.SwapMoment(w), worn(w.item)
+        local item, wearing = ns.SwapItem(w)
+        local on = ns.SwapMoment(w)
         local b = back[w.key]
-        if on and not wearing and itemCount(w.item) > 0 then
+        if on and not wearing and item then
             local was = GetInventoryItemID("player", w.slot)
             ns.swapFrom = ns.swapFrom or {}
-            ns.swapFrom[w.key] = was ~= w.item and was or nil
-            out[#out + 1] = { key = "SWAP_" .. w.key, text = L.SWAP_ON:format(itemName(w.item) or ("#" .. w.item)),
-                              cap = L.CAP_SWAP, icon = itemIcon(w.item),
-                              act = { type = "macro", macrotext = "/equipslot " .. w.slot .. " item:" .. w.item } }
+            ns.swapFrom[w.key] = not ns.SwapOf(w, was) and was or nil
+            out[#out + 1] = { key = "SWAP_" .. w.key, text = L.SWAP_ON:format(itemName(item) or ("#" .. item)),
+                              cap = L.CAP_SWAP, icon = itemIcon(item),
+                              act = { type = "macro", macrotext = "/equipslot " .. w.slot .. " item:" .. item } }
         elseif wearing and not b and ns.swapFrom and ns.swapFrom[w.key] then
             back[w.key] = { slot = w.slot, item = ns.swapFrom[w.key] }
             ns.swapFrom[w.key] = nil
