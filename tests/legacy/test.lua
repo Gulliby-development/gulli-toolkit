@@ -881,6 +881,21 @@ test("a character that has the rank already is told to log in, never 0 battlegro
     assert(d:find("already has rank 3", 1, true) and not d:find("battlegrounds", 1, true), d)
 end)
 
+test("a value that is no PvP rank is not read as one, and an old wrong save counts nothing", function()
+    pvpFake(pvpWorld({ level = 30, pvpEnum = 52 }))
+    local ns = Load()
+    ns.Scan()
+    ns.db.chars[G] = { pvpRank = 48 }
+    ns.Snapshot()
+    eq(ns.db.chars[G].pvpRank, nil, "52 is no rank")
+    local r3 = has(ns.Steps(), 70031)
+    eq(r3.pvpInfo.have, nil)
+    eq(r3.pvpInfo.rp, ns.PVP.RP[3])
+    local info = select(2, ns.PvpEta(ns.byID[70031], { level = 30, pvpRank = 48 }))
+    eq(info.have, nil, "an alt saved with 48 has no rank 3")
+    eq(info.rp, ns.PVP.RP[3])
+end)
+
 test("a goal of few steps still shows more ideas to pick from", function()
     pvpFake(pvpWorld())
     local ns = Load()

@@ -76,7 +76,8 @@ function ns.ReadPvp()
     local rank
     local _, top = call(GetPVPLifetimeStats)
     top = tonumber(top)
-    if top and top >= 5 then rank = top - 4 elseif top then rank = 0 end
+    -- Only a PvPRanks value (0..18) is a rank: WoW Forever gave 52 on characters of level 1.
+    if top and top >= 5 and top <= 18 then rank = top - 4 elseif top and top >= 0 and top < 5 then rank = 0 end
     local foh, any = {}, false
     local Q = C_QuestLog
     if Q and Q.IsQuestFlaggedCompleted then
@@ -172,7 +173,9 @@ function ns.PvpEta(ch, c, me)
     local info = { wait = 0 }
     if ch.pvp == "rank" then
         local N = ch.rank
-        local cur = math.min(tonumber(c.pvpRank) or 0, N)
+        -- a rank above 14 is a wrong read of an older version: nothing is known then
+        local saved = tonumber(c.pvpRank)
+        local cur = math.min(saved and saved <= #P.RP and saved or 0, N)
         local need = P.RP[N] - (cur > 0 and P.RP[cur] or 0)
         local sec, quests, travel = 0, 0, false
         if (c.level or 0) >= P.FOH_LEVEL then

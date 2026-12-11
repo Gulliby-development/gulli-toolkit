@@ -584,6 +584,21 @@ test("the journal data: bosses in the order of the way, the skull boss at level 
     local wings = {}
     for _, b in ipairs(ns.Bosses("SM")) do if not b.rare and wings[#wings] ~= b.wing then wings[#wings + 1] = b.wing end end
     eq(table.concat(wings, " "), "GRAVEYARD LIBRARY ARMORY CATHEDRAL ", "the monastery wing by wing")
+    -- The raids show their bosses part by part (owner, 2026-12-11): a header per part, in order.
+    local function parts(key)
+        local seen = {}
+        ns.selected = key
+        for _, it in ipairs(ns.BossItems(ns.Bosses(key))) do if it.header then seen[#seen + 1] = it.text end end
+        return table.concat(seen, "|")
+    end
+    eq(parts("HYJAL"), table.concat({ ns.L.WING_HY_ROOTSPIRE, ns.L.WING_HY_UNDERGROVE, ns.L.WING_HY_LABYRINTH,
+        ns.L.WING_HY_PEAKS, ns.L.WING_HY_ANTECHAMBER, ns.L.WING_HY_PINNACLE }, "|"), "Hyjal: the Rootspire, its three wings, the antechamber, the pinnacle")
+    eq(parts("BARROW"), table.concat({ ns.L.WING_BD_SHIMMER, ns.L.WING_BD_FUNGI, ns.L.WING_BD_BLACKMAW,
+        ns.L.WING_BD_PRISON }, "|"), "Barrow Deeps: by cave, the prison last")
+    local hy = ns.Bosses("HYJAL")
+    eq(hy[1].name, "Bandalar"); eq(hy[#hy].name, "The Wild King", "the Wild King last")
+    local bd = ns.Bosses("BARROW")
+    eq(bd[#bd].name, "Sonya Darkhallow", "Sonya last, in the prison")
     local L = ns.L
     for key, list in pairs(ns.Data.boss) do
         for _, b in ipairs(list) do
@@ -708,6 +723,76 @@ test("Jarien and Sothos: the heirloom chest or a spirit's corpse counts the kill
     time = real
     eq(ns.Kills(16102), 2, "a spirit's corpse of a new fight counts")
     eq(ns.RunKilled(key, 16102), true)
+end)
+
+test("the lifetime kill count: every way a kill is told counts once, Solakar by the kill event, Gyth with Rend", function()
+    local W = Fake({ level = 60, instance = "party" })
+    local ns = Load()
+    local solakar, gyth, rend = 10264, 10339, 10429
+    -- Solakar has no encounter: the game's kill event tells of him (owner's report of 2026-12-11)
+    W.Fire("PARTY_KILL", "Player-1-AAAA", "Creature-0-1-229-7-10264-1")
+    eq(ns.Slain(solakar), 1, "the kill event counts the boss")
+    eq(ns.RunKilled("UBRS", solakar), true, "and marks him dead in the run")
+    W.Fire("PARTY_KILL", "Player-1-AAAA", "Creature-0-1-229-7-10264-1")
+    corpse("Creature-0-1-229-7-10264-1", { { "|Hitem:12589::|h", 3 } })
+    W.Fire("LOOT_READY")
+    eq(ns.Slain(solakar), 1, "the same creature told again or looted is no second kill")
+    eq(ns.Kills(solakar), 1, "the loot still counts for the drop chances")
+    W.Fire("PARTY_KILL", "Player-1-AAAA", "Creature-0-1-229-7-9999-1")
+    W.Fire("PARTY_KILL", "Player-1-AAAA", nil)
+    issecretvalue = function(v) return v == "Creature-0-1-229-7-10264-2" end
+    W.Fire("PARTY_KILL", "Player-1-AAAA", "Creature-0-1-229-7-10264-2")
+    issecretvalue = nil
+    eq(ns.Slain(solakar), 1, "a mob that is no boss, nothing or a secret GUID counts nothing")
+    -- Rend's encounter: Gyth fell in the same fight, so he counts too, once
+    W.Fire("ENCOUNTER_END", 3063, "Rend", 0, 5, 1)
+    eq(ns.Slain(rend), 1); eq(ns.Slain(gyth), 1, "Gyth dies with Rend")
+    corpse("Creature-0-1-229-7-10339-1", { { "|Hitem:12871::|h", 4 } })
+    W.Fire("LOOT_READY")
+    eq(ns.Slain(gyth), 1, "his corpse of that fight is no second kill")
+    -- a new run counts again; a corpse seen again in it does not
+    ns.NewRun("UBRS")
+    W.Fire("PARTY_KILL", "Player-1-AAAA", "Creature-0-1-229-8-10264-1")
+    eq(ns.Slain(solakar), 2, "the next run's kill counts")
+    ns.NewRun("UBRS")
+    corpse("Creature-0-1-229-8-10264-1", {})
+    W.Fire("LOOT_READY")
+    eq(ns.Slain(solakar), 2, "a creature counted before never counts again, even in a later run")
+    -- outside an instance the kill event is nothing
+    W.instance = "none"
+    W.Fire("PARTY_KILL", "Player-1-AAAA", "Creature-0-1-229-9-10264-1")
+    eq(ns.Slain(solakar), 2)
+    -- a boss page shows the count, with no cap
+    ns.db.slain[solakar] = 37
+    for _, b in ipairs(ns.Bosses("UBRS")) do if b.npc == solakar then eq(b.kills, 37, "no cap at 10") end end
+end)
+
+test("the lifetime kill count starts once from the loot counts of older versions", function()
+    Fake({})
+    local ns = Load()
+    ns.db.slainV, ns.db.slain = nil, nil
+    ns.db.kills = { [10264] = 4, [10339] = 5, [10429] = 6, [639] = 2 }
+    ns.MigrateSlain()
+    eq(ns.Slain(10264), 4); eq(ns.Slain(639), 2)
+    eq(ns.Slain(10339), 6, "Gyth takes Rend's count"); eq(ns.Slain(10429), 6)
+    ns.db.slain[639] = 9
+    ns.MigrateSlain()
+    eq(ns.Slain(639), 9, "only once")
+end)
+
+test("a loot line the server refused to name is left out, never shown as its id", function()
+    local W = Fake({ level = 60 })
+    local ns = Load()
+    local function has(item)
+        for _, b in ipairs(ns.Bosses("UBRS")) do
+            if b.npc == 10429 then
+                for _, l in ipairs(b.loot) do if l.item == item then return true end end
+            end
+        end
+    end
+    assert(has(12588), "an item the data does not know waits while the game loads it")
+    W.Fire("GET_ITEM_INFO_RECEIVED", 12588, false)
+    eq(has(12588), nil, "refused: left out")
 end)
 
 test("a boss without a model in the data: the model the game shows is noted once and kept", function()
@@ -898,7 +983,7 @@ test("kills: how many bosses are down, the list's headers, the model of the boss
     local W = Fake({ level = 20, areas = AREAS, map = { best = 1454, maps = MAPS, pos = { 0.5, 0.5 } } })
     local ns = Load()
     journal(ns)
-    ns.db.kills = { [639] = 2, [596] = 1 }
+    ns.db.slain = { [639] = 2, [596] = 1 }
     local killed, all = ns.BossProgress("DM")
     eq(killed, 1); eq(all, 2, "the rare is no boss")
     ns.selected = "DM"
@@ -1439,7 +1524,7 @@ test("standing alone the journal is a book; in the hub the same pages without th
     -- the page tabs are bookmarks, one colour each; the open one stands higher
     local tabs = {}
     for i = 1, #ns.BOOK_RIBBONS do tabs[i] = ns.BookTab(i) end
-    eq(#tabs, 6, "a bookmark per page tab")
+    eq(#tabs, 7, "a bookmark per page tab")
     local open, shut
     for _, t in ipairs(tabs) do if t.on then open = t else shut = t end end
     assert(open and shut, "one bookmark is the open page's")
@@ -2968,10 +3053,10 @@ end)
 test("the boss list tells this run only: skulls for the dead, cleared by a reset, the wings share a run", function()
     Fake({ level = 60 })
     local ns = Load()
-    ns.db.kills = {}
+    ns.db.slain = {}
     local list = ns.Bosses("STRATL")
     local first, second = list[1], list[2]
-    ns.db.kills[first.npc] = 5                         -- killed five times before, not in this run
+    ns.db.slain[first.npc] = 5                         -- killed five times before, not in this run
     local b = ns.Bosses("STRATL")[1]
     eq(b.kills, 5); eq(b.run, false, "a lifetime kill is no mark of the run")
     local run, dead = ns.RunProgress("STRATL")
@@ -3003,7 +3088,7 @@ test("the boss list tells this run only: skulls for the dead, cleared by a reset
     assert(not ns.RunKilled("STRATL", first.npc), "the reset cleared the run")
     local _, d2 = ns.RunProgress("STRATL")
     eq(d2, 0)
-    eq(ns.Kills(first.npc), 5, "the lifetime count stays")
+    eq(ns.Slain(first.npc), 6, "the lifetime count stays, with this run's kill")
     -- only the leader sees that line: Instance Limit tells the group, and that clears it too
     ns.NoteRunKill(first.npc)
     W.Fire("CHAT_MSG_ADDON", "GulliIL", "RESET\tStratholme", "WHISPER", "Eve-Realm")
@@ -3849,6 +3934,275 @@ test("the run tracker: a group that is one stop is one circle, a macro of severa
     for _, list in ipairs({ bs, rs }) do
         for _, c in ipairs(list) do assert(not ns.Data.off[c.npc], "no summoned boss") end
     end
+end)
+
+-- The Tactics tab ---------------------------------------------------------------------------------
+local TAC_LOCALES = { en = "enUS", de = "deDE", es = "esES", fr = "frFR", pl = "plPL", pt = "ptBR", ru = "ruRU", zh = "zhCN" }
+local NO_TACTIC = { [259911] = true, [259905] = true, [278397] = true }
+
+test("tactics: every raid boss but three has one, in every language, with the plan's marks named", function()
+    local count
+    for lang, locale in pairs(TAC_LOCALES) do
+        Fake({ level = 60, locale = locale })
+        local ns = Load()
+        if lang == "pl" then -- the game has no Polish client: its file is read as the TOC would
+            ns.lang = "pl"
+            assert(loadfile("Gulli-DungeonPrep/TacticsText_pl.lua"))("Gulli-DungeonPrep", ns)
+        end
+        eq(ns.lang, lang)
+        local n = 0
+        for _, key in ipairs({ "HYJAL", "BARROW", "ONYXIA" }) do
+            local list = ns.TacticBosses(key)
+            assert(#list > 0, key .. " has bosses")
+            for _, b in ipairs(list) do
+                eq(b.has, not NO_TACTIC[b.npc], b.name .. " in " .. lang)
+                local t = ns.Tactic(b.npc)
+                eq(t ~= nil, b.has, b.name)
+                if t then
+                    n = n + 1
+                    local own = lang == "en" and ns.TacticsText[b.npc] or rawget(ns.TacticsTextL, b.npc)
+                    assert(own, b.name .. " is written in " .. lang)
+                    for _, k in ipairs({ "why", "all", "tank", "heal", "chat" }) do
+                        assert(type(own[k]) == "string" and #own[k] > 20, b.name .. " " .. k .. " in " .. lang)
+                        assert(not own[k]:find("|", 1, true), "plain words only")
+                    end
+                    -- the words name exactly the marks the plan has
+                    local floor, target = ns.PlanMarks(t.plan)
+                    local function same(list2, words, what)
+                        local have = {}
+                        for _, i in ipairs(list2) do
+                            have[i] = true
+                            assert(words and words[i], b.name .. ": " .. what .. " mark " .. i .. " has no words in " .. lang)
+                        end
+                        for i in pairs(words or {}) do assert(have[i], b.name .. ": words for a " .. what .. " mark the plan lacks, " .. lang) end
+                    end
+                    same(floor, own.floor, "floor")
+                    same(target, own.target, "target")
+                    eq(#t.marks, #floor + #target)
+                    -- what goes to the chat fits a chat line, piece by piece
+                    for _, kind in ipairs({ "tactic", "marks" }) do
+                        for _, line in ipairs(ns.TacticLines(b.npc, kind, b.name)) do
+                            assert(#line <= ns.CHAT_MAX, b.name .. " " .. kind .. " line too long in " .. lang)
+                            assert(#line > 0)
+                        end
+                    end
+                    for _, line in ipairs(ns.TacticLines(b.npc, "tactic", b.name)) do
+                        assert(not line:find("{rt", 1, true), "the tactic line never names a marker")
+                    end
+                end
+            end
+        end
+        count = count or n
+        eq(n, count, "the same bosses in " .. lang)
+    end
+    eq(count, 19, "19 bosses written down")
+end)
+
+test("tactics: a long text is cut into chat pieces, never inside a character", function()
+    Fake({ level = 60 })
+    local ns = Load()
+    local text = ("Танки меняются после каждого укуса. "):rep(12)
+    local pieces = ns.ChatPieces(text)
+    assert(#pieces > 1)
+    for _, p in ipairs(pieces) do
+        assert(#p <= 255)
+        local first, last = p:byte(1), p:byte(#p)
+        assert(first < 128 or first >= 192, "starts on a whole character")
+        assert(last < 128 or p:sub(-2):byte(1) >= 192, "ends on a whole character")
+    end
+    local zh = ("坦克在每次撕咬后换坦"):rep(30)
+    local back = table.concat(ns.ChatPieces(zh))
+    eq(back, zh, "nothing lost without a break to cut at")
+    for _, p in ipairs(ns.ChatPieces(zh)) do assert(#p <= 255 and #p % 3 == 0) end
+end)
+
+test("tactics: a post goes out only from a group, out of a fight, not twice in a row, never paused", function()
+    local W = Fake({ level = 60 })
+    local ns = Load()
+    local sent = {}
+    C_ChatInfo = C_ChatInfo or {}
+    C_ChatInfo.SendChatMessage = function(text, channel) sent[#sent + 1] = { text, channel } end
+    local raid, group, lead, now = false, false, false, 100
+    IsInRaid = function() return raid end
+    IsInGroup = function() return group end
+    UnitIsGroupLeader = function() return lead end
+    UnitIsGroupAssistant = function() return false end
+    GetTime = function() return now end
+    local npc = 249787
+    local ok, why = ns.PostTactic(npc, "tactic", "Anara Tailwind")
+    eq(ok, false); eq(why, "group"); eq(#sent, 0, "alone nothing is sent")
+    raid, group = true, true
+    W.combat = true
+    ok, why = ns.PostTactic(npc, "tactic", "Anara Tailwind")
+    eq(why, "combat"); eq(#sent, 0)
+    W.combat = false
+    ns.paused = true
+    eq(ns.PostTactic(npc, "tactic", "Anara Tailwind"), false, "a paused module posts nothing")
+    ns.paused = nil
+    ok, why = ns.PostTactic(npc, "tactic", "Anara Tailwind")
+    eq(ok, true); eq(why, "RAID")
+    assert(#sent >= 1 and sent[1][1]:find("Anara Tailwind: ", 1, true) == 1 and sent[1][2] == "RAID")
+    assert(sent[1][1]:find("ramp", 1, true) or (sent[2] and sent[2][1]:find("ramp", 1, true)), "the ramp is in the short tactic")
+    local n = #sent
+    ok, why = ns.PostTactic(npc, "tactic", "Anara Tailwind")
+    eq(why, "again"); eq(#sent, n, "not twice within the gap")
+    now = now + ns.POST_GAP + 1
+    -- a raid warning only when the player asked for it and may send one
+    ns.Set("tacWarn", true)
+    eq(select(2, ns.PostTactic(npc, "tactic", "Anara Tailwind")), "RAID", "no warning without the right to send one")
+    lead, now = true, now + 10
+    eq(select(2, ns.PostTactic(npc, "tactic", "Anara Tailwind")), "RAID_WARNING")
+    now = now + 10
+    n = #sent
+    ok = ns.PostTactic(npc, "marks", "Anara Tailwind")
+    eq(ok, true)
+    assert(sent[n + 1][1]:find("{rt", 1, true), "the marks go out as the chat's icon codes")
+    eq(ns.PostTactic(259911, "tactic", "Del'lynar"), false, "a boss nobody wrote down posts nothing")
+    raid, group = false, true
+    now = now + 10
+    eq(select(2, ns.PostTactic(npc, "tactic", "x")), "PARTY")
+end)
+
+test("tactics: the tab is a raid's only, stands second, and shows the boss in words with its marks", function()
+    local W = Fake({ level = 60 })
+    local ns = Load()
+    ns.Toggle()
+    ns.home, ns.selected = false, "BRD"
+    ns.Refresh()
+    assert(not ns.BookTab(7):IsShown(), "a dungeon has no Tactics tab")
+    eq(ns.TacticsPage(), nil, "the page is not built before it shows")
+    ns.selected = "HYJAL"
+    ns.Refresh()
+    assert(ns.BookTab(7):IsShown(), "a raid has it")
+    ns.ShowTab(7)
+    eq(ns.TabNow(), 7)
+    local p = ns.TacticsPage()
+    assert(p and p:IsShown(), "built when it first shows")
+    assert(p.boss and p.boss.has, "opens on a boss with a tactic")
+    local t = ns.Tactic(p.boss.npc)
+    -- a sentence a line, the roles folded behind their heads until the player opens one
+    local function shown()
+        local n = 0
+        for _, line in ipairs(p.lines) do if line.text:IsShown() then n = n + 1 end end
+        return n
+    end
+    ns.db.tacOpen = { tank = false, heal = false }
+    ns.FillTactics("HYJAL")
+    eq(shown(), #ns.TacticSentences(t.why) + #ns.TacticSentences(t.all), "what happens and everyone stay open")
+    p.parts.heal.btn:GetScript("OnClick")(p.parts.heal.btn)
+    eq(ns.TacticOpen("heal"), true, "a click on the head opens the role")
+    eq(shown(), #ns.TacticSentences(t.why) + #ns.TacticSentences(t.all) + #ns.TacticSentences(t.heal))
+    ns.db.tacOpen = nil
+    assert(p.mid:IsShown() and p.lead:IsShown() and not p.none:IsShown())
+    -- back in a dungeon the tab goes and the bosses show
+    ns.selected = "BRD"
+    ns.Refresh()
+    eq(ns.TabNow(), 1, "the tactics' tab gave way to the bosses")
+    assert(not p:IsShown())
+    -- a boss nobody wrote down says so
+    ns.selected = "BARROW"
+    ns.Refresh()
+    ns.ShowTab(7)
+    ns.tacBoss = 259911
+    ns.FillTactics("BARROW")
+    assert(p.none:IsShown() and not p.mid:IsShown() and not p.lead:IsShown(), "no tactic yet, in words")
+end)
+
+test("tactics: a mark is set only by the secure button over its button, never in a fight, never by our code", function()
+    local W = Fake({ level = 60 })
+    local ns = Load()
+    local forbidden
+    SetRaidTarget = function() forbidden = true end
+    PlaceRaidMarker = function() forbidden = true end
+    local f = ns.MarkAction("floor", 1)
+    eq(f.type, "worldmarker"); eq(f.marker, 5, "the star is world marker 5"); eq(f.action, "set")
+    local seen = {}
+    for i = 1, 8 do
+        local m = ns.MarkAction("floor", i).marker
+        assert(m >= 1 and m <= 8 and not seen[m], "each icon has its own world marker")
+        seen[m] = true
+    end
+    local t = ns.MarkAction("target", 8)
+    eq(t.type, "raidtarget"); eq(t.marker, 8); eq(t.unit, "target")
+    local said
+    local btn = W.stub()
+    btn.GetCenter = function() return 100, 200 end
+    btn.GetEffectiveScale = function() return 1 end
+    btn:SetScript("OnClick", function() said = true end)
+    UIParent.GetEffectiveScale = function() return 1 end
+    W.combat = true
+    eq(ns.MarkOver(btn, t), false, "never in combat")
+    eq(#W.blocked, 0, "nothing the game would refuse")
+    W.combat = false
+    eq(ns.MarkOver(btn, t), true)
+    local o = ns.TargetOverlay()
+    local attrs = {}
+    rawset(o, "SetAttribute", function(_, k, v) attrs[k] = v end)
+    rawset(o, "GetAttribute", function(_, k) return attrs[k] end)
+    eq(ns.MarkOver(btn, t), true)
+    eq(o:GetAttribute("type"), "raidtarget")
+    eq(o:GetAttribute("marker"), 8)
+    eq(o:GetAttribute("unit"), "target")
+    eq(ns.MarkOver(btn, f), true)
+    eq(o:GetAttribute("type"), "worldmarker")
+    eq(o:GetAttribute("marker"), 5)
+    o:GetScript("PostClick")(o, "LeftButton", false)
+    eq(said, true, "the button's own click runs after the secure one")
+    -- the pin buttons get their macro back
+    eq(ns.TargetOver(btn, "Gryan Stoutmantle"), true)
+    eq(o:GetAttribute("type"), "macro")
+    eq(forbidden, nil, "our code never sets a mark itself")
+    SetRaidTarget, PlaceRaidMarker = nil, nil
+end)
+
+test("tactics: the words are cut into sentences and name spells apart from plain words", function()
+    local W = Fake({ level = 60 })
+    local ns = Load()
+    eq(#ns.TacticSentences("Stand apart. Leave Blizzard at once! Why? At 30%: cooldowns."), 4)
+    eq(#ns.TacticSentences("\228\184\128\227\128\130\228\186\140\227\128\130"), 2, "the Chinese full stop")
+    eq(#ns.TacticSentences(nil), 0)
+    -- the longer name wins, a part of a word is no spell
+    local f = ns.TacticSpellsIn("Dispel Arcane Bloom, cure Bloom. Abloom and Maulers stay plain: Maul.")
+    eq(#f, 3)
+    eq(f[1][3], "Arcane Bloom"); eq(f[1][4], "d")
+    eq(f[2][3], "Bloom")
+    eq(f[3][3], "Maul"); eq(f[3][4], "a")
+    -- a link per spell, the game's spell where we know it; a lead without a spell stands out
+    local links = {}
+    local m = ns.TacticMarkup("Phase 1: run from Lunar Cascade and dispel Mycosis.", 249787, links)
+    eq(#links, 2)
+    eq(links[1].id, ns.TACTIC_SPELL_BOSS[249787]["Lunar Cascade"]); eq(links[1].kind, "a")
+    eq(links[2].id, nil, "another boss's spell has no id here"); eq(links[2].kind, "d")
+    eq(ns.TacticSpellId("Mycosis", 250076), 1258971)
+    for npc, list in pairs(ns.TACTIC_SPELL_BOSS) do
+        assert(ns.TacticsText[npc], npc .. " has no text")
+        for name, id in pairs(list) do
+            assert(ns.TACTIC_SPELLS[name], name .. " is no known name")
+            assert(type(id) == "number" and id > 0)
+        end
+    end
+    assert(m:find("|Hgdjtac:1|hLunar Cascade|h", 1, true) and m:find("|Hgdjtac:2|hMycosis|h", 1, true))
+    assert(m:find("|c" .. ns.TACTIC_INK.lead .. "Phase 1|r", 1, true), "the lead is marked")
+    assert(not ns.TacticMarkup("Soul Rip on you: run out.", nil, {}):find(ns.TACTIC_INK.lead, 1, true), "a lead with a spell keeps the spell's colour")
+    -- every spell name is in the English texts, and the other languages keep it as it is
+    for name in pairs(ns.TACTIC_SPELLS) do
+        local seen = false
+        for _, t in pairs(ns.TacticsText) do
+            for _, k in ipairs({ "why", "all", "tank", "heal" }) do
+                if t[k] and t[k]:find(name, 1, true) then seen = true end
+            end
+        end
+        assert(seen, name .. " is in no text")
+    end
+    -- the roles: folded but for the player's own, and the player's pick wins and is kept
+    ns.db.tacOpen = nil
+    local role = ns.TacticRole()
+    eq(ns.TacticOpen("tank"), role == "tank")
+    ns.SetTacticOpen("tank", true)
+    eq(ns.TacticOpen("tank"), true)
+    ns.db.tacOpen = "broken"
+    eq(ns.TacticOpen("heal"), role == "heal", "a broken save is read as none")
+    ns.db.tacOpen = nil
 end)
 
 W.finish()

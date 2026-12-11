@@ -574,7 +574,7 @@ function ns.TitlePage(d, level, mode, counts)
         for _, b in ipairs(bossRows(key)) do
             if (b[7] or 0) == 0 then
                 list[#list + 1] = { npc = b[1], name = b[2], display = b[6], level = math.max(b[4] or 0, b[5] or 0),
-                                    kills = ns.Kills and ns.Kills(b[1]) or 0 }
+                                    kills = ns.Slain and ns.Slain(b[1]) or 0 }
             end
         end
         if #list == 0 then return nil end

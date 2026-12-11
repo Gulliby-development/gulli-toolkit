@@ -29,7 +29,7 @@
 | [Instance Limit](docs/instancelimit/README.md) | Counts your dungeon entries this hour and shows when the next one is free. | `/gil` |
 | [Attunements](docs/attune/README.md) | Raid attunements and dungeon keys for all your characters, with the next step and where it starts. | `/gat` |
 | [Bag Space](docs/bagspace/README.md) | Frees the bag slots you ask for: merges stacks, sells or deletes the cheapest junk. | `/gbs` |
-| [Dungeon Journal](docs/dungeonprep/README.md) | Every dungeon's bosses with their loot and drop chances, a drawn map of every floor, a wishlist, its quests for your faction and a way to pick them up from where you stand. | `/gdj` |
+| [Dungeon Journal](docs/dungeonprep/README.md) | Every dungeon's bosses with their loot and drop chances, a drawn map of every floor, a wishlist, tactics for raid bosses, its quests for your faction and a way to pick them up from where you stand. | `/gdj` |
 | [Quick Chat](docs/quickchat/README.md) | A ring of ready phrases on a held key, a favourites panel, and your own order of chat channels. | `/gqk` |
 | [Chores](docs/chores/README.md) | A to-do list for each character: mail that runs out, cooldowns, trainer, rested XP, repairs; all characters in one table. | `/gch` |
 | [Restock](docs/restock/README.md) | Keeps reagents, ammo, food and water at your amount and buys them at a vendor. | `/grs` |

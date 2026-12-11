@@ -236,7 +236,7 @@ end
 
 -- A boss died: it joins the run of its dungeon (a new run when that is old). A boss of a
 -- map is filed under its map, any other boss of the journal under its dungeon.
-function ns.NoteRunKill(npc, remote)
+function ns.NoteRunKill(npc, remote, guid)
     local said = npc
     npc = ns.MAP_SAME[npc] or npc
     if ns.BossMain then npc = ns.BossMain(npc) end
@@ -253,6 +253,8 @@ function ns.NoteRunKill(npc, remote)
     r.key = key
     r.killed[npc] = true
     r.each = r.each or {}
+    -- the lifetime count (Journal.lua): once a run, and once a creature
+    if ns.CountSlain then ns.CountSlain(own, guid, not r.each[own]) end
     r.each[own] = true
     r.at = time()
     -- only a kill we saw tells the wing we stand in (ns.RunWing); a member's may be in the other
@@ -265,6 +267,10 @@ function ns.NoteRunKill(npc, remote)
     -- and so is the door we came in by, when no gate names it (Run.lua)
     if ns.LearnDoor and not remote then ns.LearnDoor(key) end
     if not remote then ns.TellKill(said) end
+    -- a boss that always falls in this one's fight died too (Gyth before Rend)
+    for _, other in ipairs((ns.DIES_WITH or {})[own] or {}) do
+        if not (r.each or {})[other] then ns.NoteRunKill(other, remote) end
+    end
     return true
 end
 
@@ -312,7 +318,14 @@ end
 function ns.OnEncounterEnd(enc, success)
     if success ~= 1 and success ~= true then return false end
     local npc = npcOfEncounter(enc)
-    return npc and ns.NoteRunKill(npc) or false
+    if not npc then return false end
+    -- the boss's own creature, while its frame still shows, so its corpse never counts again
+    local guid
+    for i = 1, 5 do
+        local ok, g = pcall(UnitGUID, "boss" .. i)
+        if ok and ns.NpcOf(g) == npc then guid = g break end
+    end
+    return ns.NoteRunKill(npc, nil, guid)
 end
 
 local function nearest(pts, x, y)
