@@ -421,6 +421,7 @@ ns.BOOK_RIBBONS = {
 }
 ns.BOOK_RIBBON_BACK = { 0.93, 0.84, 0.62 } -- the way back: parchment, with dark words
 ns.RIBBON_H, ns.RIBBON_OPEN_H = 27, 34
+ns.SHELF_OUT = 12 -- how much further the picked shelf's bookmark sticks out to the left
 local CAP, CAP_U = 12, 24 / 128
 
 local function bookmark(frame, text, onClick, color, back)
@@ -458,7 +459,9 @@ local function bookmark(frame, text, onClick, color, back)
     function b:Paint(on)
         self.on = on
         local open = on or self.back
-        self:SetHeight(on and ns.RIBBON_OPEN_H or ns.RIBBON_H)
+        local side = rawget(self, "gulliSide")
+        if side then self:SetWidth(side + (on and ns.SHELF_OUT or 0))
+        else self:SetHeight(on and ns.RIBBON_OPEN_H or ns.RIBBON_H) end
         local k = open and (self.over and 1.08 or 1) or (self.over and 0.84 or 0.66)
         local c = self.color
         for _, t in ipairs(self.cloth) do
@@ -610,6 +613,37 @@ function ns.BookSorts(labels, selected, onClick, colors)
 end
 function ns.BookSort(i) return book and book.sorts and book.sorts[i] end
 
+-- The shelves as bookmarks out of the cover's left edge (owner's request of 2026-12-11): the
+-- picked one sticks out further. Hidden while only one shelf is there.
+function ns.BookShelves(labels, selected, onClick, colors)
+    if not book then return end
+    book.shelves = book.shelves or {}
+    local w = 0
+    for i, label in ipairs(labels) do
+        local b = book.shelves[i]
+        if not b then
+            b = bookmark(book.grips[3], label, function() onClick(i) end, ns.BOOK_RIBBONS[#ns.BOOK_RIBBONS])
+            book.shelves[i] = b
+        end
+        b.text:SetText(label)
+        w = math.max(w, math.floor((tonumber(b.text:GetStringWidth()) or 40) + 30))
+    end
+    for i = 1, #labels do
+        local b = book.shelves[i]
+        b.color = colors and colors[i] or b.color
+        -- from the page's edge out over the leather; the picked one sticks out further
+        rawset(b, "gulliSide", math.max(w, ns.BOOK.left + 34))
+        b:SetHeight(ns.RIBBON_H + 3)
+        b:ClearAllPoints()
+        b:SetPoint("TOPRIGHT", book.frame, "TOPLEFT", 1, -24 - (i - 1) * (ns.RIBBON_H + 9))
+        b:Paint(i == selected)
+        b:SetShown(#labels > 1)
+    end
+    for i = #labels + 1, #book.shelves do book.shelves[i]:Hide() end
+end
+function ns.BookShelf(i) return book and book.shelves and book.shelves[i] end
+
+
 -- A page tab's bookmark, for the tests.
 function ns.BookTab(i) return book and book.tabs[i] end
 
@@ -636,7 +670,10 @@ function ns.BookDress(frame, home)
     for _, fn in ipairs(ornaments) do fn(on) end
     book.back:SetShown(on and not home)
     for _, b in ipairs(book.tabs) do b:SetShown(on and not home) end
-    if not (on and home) then for _, b in ipairs(book.sorts or {}) do b:Hide() end end
+    if not (on and home) then
+        for _, b in ipairs(book.sorts or {}) do b:Hide() end
+        for _, b in ipairs(book.shelves or {}) do b:Hide() end
+    end
     if on then
         -- the pages: one sheet under the header too, no bar of its own and no second shadow
         for _, sh in ipairs(frame.shadow or {}) do sh:Hide() end

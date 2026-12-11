@@ -20,8 +20,12 @@ local SORT_ICON = { level = TI .. "Achievement_Level_10", reals = ns.REAL_ICON, 
 local SELECTED, SELECTED_EDGE = { 0.42, 0.32, 0.18, 0.92 }, { 0.64, 0.51, 0.31, 1 }
 local CARD = { 1, 0.925, 0.784, 0.045 }
 
-local home, counts, level, mode, contents
+local home, counts, level, mode, contents, shelf
 local sortTabs, sortKey, sortModes, filling
+local shelfTabs, shelfKey, shelfList
+local SHELF_ICON = { dungeons = TI .. "INV_Misc_Book_09", raids = TI .. "INV_Misc_Head_Dragon_01" }
+local SHELF_RIBBON = { dungeons = { 0.55, 0.38, 0.20 }, raids = { 0.62, 0.18, 0.16 } }
+local SHELF_W = 72 -- the shelves' track in the hub, left of the orders
 
 local function setFile(t, path)
     if not path then return false end
@@ -188,14 +192,52 @@ end
 -- The order's control: one part per order this character can pick. In the book they are
 -- bookmarks on the cover (the list then starts at the page's top), in the hub a track of tabs.
 local SORT_RIBBON = { level = { 0.20, 0.42, 0.68 }, reals = { 0.78, 0.55, 0.14 }, bis = { 0.50, 0.28, 0.64 },
-                      quests = { 0.25, 0.50, 0.24 }, raids = { 0.62, 0.18, 0.16 } }
+                      quests = { 0.25, 0.50, 0.24 }, raids = { 0.45, 0.36, 0.52 } }
 local function pickSort(i)
     if filling or not sortModes[i] or sortModes[i] == mode then return end
     ns.peek = nil
     ns.SetSort(sortModes[i])
 end
+-- The shelves (dungeons, raids): bookmarks on the book's left edge, in the hub a small track
+-- of two icons left of the orders.
+local function pickShelf(i)
+    if filling or not shelfList[i] or shelfList[i] == shelf then return end
+    ns.SetShelf(shelfList[i])
+end
+local function fillShelf(book)
+    shelfList = ns.Shelves()
+    local labels, colors, at = {}, {}, 1
+    for i, k in ipairs(shelfList) do
+        labels[i] = L["SHELF_" .. k:upper()]
+        colors[i] = SHELF_RIBBON[k]
+        if k == shelf then at = i end
+    end
+    local many = #shelfList > 1
+    if book then
+        if shelfTabs then shelfTabs.frame:Hide() end
+        return ns.BookShelves(labels, at, pickShelf, colors)
+    end
+    if not many then
+        if shelfTabs then shelfTabs.frame:Hide() end
+        return
+    end
+    local key = table.concat(shelfList, ",")
+    if shelfKey ~= key then
+        shelfKey = key
+        if shelfTabs then shelfTabs.frame:Hide() end
+        local empty, icons = {}, {}
+        for i, k in ipairs(shelfList) do empty[i], icons[i] = "", SHELF_ICON[k] end
+        shelfTabs = S.Tabs(home.shelfBox, empty, math.floor(SHELF_W / #shelfList), pickShelf, 30, icons)
+        for i, b in ipairs(shelfTabs.buttons) do b.tip = labels[i] end
+    end
+    shelfTabs.frame:Show()
+    filling = true
+    shelfTabs:Select(at, true)
+    filling = false
+end
+
 local function fillSort(book)
-    local modes = ns.SortModes(level)
+    local modes = ns.SortModes(level, shelf)
     sortModes = modes
     local labels, icons, colors, at = {}, {}, {}, 1
     for i, m in ipairs(modes) do
@@ -205,6 +247,13 @@ local function fillSort(book)
         if m == mode then at = i end
     end
     home.sortBox:SetShown(not book)
+    -- in the hub the shelves take the track's left end while there are two
+    local hubShelf = not book and #(shelfList or {}) > 1
+    home.sortBox:ClearAllPoints()
+    home.sortBox:SetPoint("TOPLEFT", hubShelf and (SHELF_W + 6) or 0, 0)
+    local w = hubShelf and (PAGE_W - SHELF_W - 6) or PAGE_W
+    if w ~= home.sortW then home.sortW, sortKey = w, nil end
+    home.sortBox:SetWidth(w)
     home.list:ClearAllPoints()
     home.list:SetPoint("TOPLEFT", 0, book and 0 or -38)
     home.list:SetPoint("BOTTOMRIGHT", 0, 0)
@@ -471,6 +520,9 @@ function ns.BuildHome(body, frame)
     left:SetPoint("BOTTOMLEFT")
     left:SetWidth(PAGE_W)
     home.left = left
+    home.shelfBox = CreateFrame("Frame", nil, left)
+    home.shelfBox:SetPoint("TOPLEFT", 0, 0)
+    home.shelfBox:SetSize(SHELF_W, 30)
     home.sortBox = CreateFrame("Frame", nil, left)
     home.sortBox:SetPoint("TOPLEFT", 0, 0)
     home.sortBox:SetSize(PAGE_W, 30)
@@ -518,8 +570,9 @@ function ns.BuildHome(body, frame)
 
     function home:Fill(all, lvl, cnt)
         counts, level = cnt, lvl
-        mode = ns.SortMode(level)
-        contents = ns.Contents(all, mode, level, counts, ns.foldOpen)
+        shelf = ns.Shelf()
+        mode = ns.SortMode(level, shelf)
+        contents = ns.Contents(all, mode, level, counts, ns.foldOpen, shelf)
         -- the fold: down the whole sheet in the book, between the pages in the hub
         local book = ns.IsBook and ns.IsBook()
         self.spine:ClearAllPoints()
@@ -530,6 +583,7 @@ function ns.BuildHome(body, frame)
             self.spine:SetPoint("TOP", self, "TOP", 0, 0)
             self.spine:SetPoint("BOTTOM", self, "BOTTOM", 0, 0)
         end
+        fillShelf(book)
         fillSort(book)
         -- the title page keeps its dungeon while it is still listed
         local kept
@@ -546,7 +600,7 @@ end
 
 -- For the tests and the previews: the rows shown and the title page's dungeon.
 function ns.HomeState()
-    return contents, ns.peek, mode
+    return contents, ns.peek, mode, shelf
 end
 
 -- The list's rows, for the tests: a row's `click` is its button.

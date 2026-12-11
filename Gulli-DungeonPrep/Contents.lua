@@ -7,8 +7,8 @@ local L = ns.L
 -- The orders of the contents. `level` is the dungeons for the character's level; `reals` the
 -- ones whose bosses still give a Tarnished Undermine Real today (at the top level); `bis` the
 -- ones that drop most of what the player wants from My BiS List (when it is loaded); `quests`
--- the ones with most quests waiting; `raids` the raids, which no other order lists (owner's
--- choice of 2026-12-10: a tab of their own).
+-- the ones with most quests waiting; `raids` the raids by their size, the first order of the
+-- raid shelf (owner's choice of 2026-12-10, a shelf of their own since 2026-12-11).
 ns.SORTS = { "level", "reals", "bis", "quests", "raids" }
 
 -- Tarnished Undermine Reals (owner, 2026-11-30): only a character of REAL_LEVEL gets them, and
@@ -295,16 +295,37 @@ end
 
 -- The orders this character can pick, in the order of its stage (owner's request of 2026-12-02):
 -- while levelling the level, the quests, then My BiS; at the top level Reals and My BiS first and
--- the quests last. The raids come last at every level, while the data has any.
-ns.SORT_ORDER = { low = { "level", "quests", "bis", "reals", "raids" }, top = { "reals", "bis", "level", "quests", "raids" } }
-local function hasRaids()
+-- the quests last.
+ns.SORT_ORDER = { low = { "level", "quests", "bis", "reals" }, top = { "reals", "bis", "level", "quests" } }
+
+-- The shelves (owner's request of 2026-12-11): the dungeons and the raids are two shelves of the
+-- contents, picked by the bookmarks on the book's left edge (a track in the hub). A shelf has its
+-- own orders: the raids by their size (`raids`) or by My BiS List.
+ns.SHELVES = { "dungeons", "raids" }
+ns.SHELF_SORTS = { raids = { "raids", "bis" } }
+function ns.HasRaids()
     local r = ns.Data and ns.Data.raids
     return type(r) == "table" and next(r) ~= nil
 end
-function ns.SortModes(level)
+function ns.Shelves()
+    return ns.HasRaids() and ns.SHELVES or { "dungeons" }
+end
+function ns.Shelf()
+    local s = ns.db and ns.db.shelf
+    if s == "raids" and ns.HasRaids() then return "raids" end
+    return "dungeons"
+end
+function ns.SetShelf(shelf)
+    if ns.db then ns.db.shelf = shelf ~= "dungeons" and shelf or nil end
+    ns.foldOpen, ns.peek = nil, nil
+    if ns.Refresh then ns.Refresh() end
+end
+
+function ns.SortModes(level, shelf)
     local out = {}
-    for _, m in ipairs(ns.SORT_ORDER[level >= ns.REAL_LEVEL and "top" or "low"]) do
-        if (m ~= "reals" or level >= ns.REAL_LEVEL) and (m ~= "bis" or ns.HasBis()) and (m ~= "raids" or hasRaids()) then
+    local list = ns.SHELF_SORTS[shelf or ns.Shelf()] or ns.SORT_ORDER[level >= ns.REAL_LEVEL and "top" or "low"]
+    for _, m in ipairs(list) do
+        if (m ~= "reals" or level >= ns.REAL_LEVEL) and (m ~= "bis" or ns.HasBis()) then
             out[#out + 1] = m
         end
     end
@@ -312,14 +333,19 @@ function ns.SortModes(level)
 end
 
 -- The order shown: the player's pick while it can be picked, else Reals at the top level and
--- the level below it.
-function ns.SortMode(level)
-    local pick = ns.db and ns.db.sort
-    for _, m in ipairs(ns.SortModes(level)) do if m == pick then return m end end
+-- the level below it; a raid shelf keeps its own pick.
+function ns.SortMode(level, shelf)
+    shelf = shelf or ns.Shelf()
+    local pick = ns.db and (shelf == "raids" and ns.db.raidSort or ns.db.sort)
+    local modes = ns.SortModes(level, shelf)
+    for _, m in ipairs(modes) do if m == pick then return m end end
+    if shelf == "raids" then return modes[1] end
     return level >= ns.REAL_LEVEL and "reals" or "level"
 end
 function ns.SetSort(mode)
-    if ns.db then ns.db.sort = mode end
+    if ns.db then
+        if ns.Shelf() == "raids" then ns.db.raidSort = mode else ns.db.sort = mode end
+    end
     ns.foldOpen = nil
     if ns.Refresh then ns.Refresh() end
 end
@@ -342,13 +368,14 @@ end
 --   { head = text, note = text }                     a group
 --   { d = dungeon, metric = text, sub = text, zero } a dungeon with its number for this order
 --   { fold = text, n = count, open = bool }          the rest, folded into one row
--- `counts` is key -> ns.Counts, `open` shows the folded dungeons.
-function ns.Contents(all, mode, level, counts, open)
+-- `counts` is key -> ns.Counts, `open` shows the folded dungeons, `shelf` dungeons or raids.
+function ns.Contents(all, mode, level, counts, open, shelf)
     counts = counts or {}
-    -- the raids only on their own tab, the dungeons on every other one
+    -- the raids only on their own shelf, the dungeons on the other one
+    shelf = shelf or (mode == "raids" and "raids") or "dungeons"
     local kept = {}
     for _, d in ipairs(all) do
-        if (d.raid ~= nil) == (mode == "raids") then kept[#kept + 1] = d end
+        if (d.raid ~= nil) == (shelf == "raids") then kept[#kept + 1] = d end
     end
     all = kept
     local function quests(d)

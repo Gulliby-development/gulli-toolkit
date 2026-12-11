@@ -104,6 +104,7 @@ LEVELS = {
     249790: 63, 250076: 63, 263564: 63, 257638: 63, 250070: 63, 250075: 63, 250077: 63,
     249787: 63, 253861: 63, 250074: 63, 250078: 63,              # Hyjal Summit
     259904: 63, 259902: 63, 259907: 63, 259866: 63, 259867: 63,  # Barrow Deeps
+    259905: 63, 259911: 63, 278397: 63, 256409: 63,  # the raid bosses AllTheThings lacks (EXTRA)
     10184: 63,                                                   # Onyxia's Lair
 }
 # Classic bosses and rares in the AllTheThings order that Wowhead's zone page does not rank
@@ -136,6 +137,14 @@ SKIP = {262688}                         # the second Ravasaur Hunter of that enc
 TROLL_LOOT = [10783, 10784, 10785, 10786, 10787, 10788]
 EXTRA = {
     "KROLDOK": [(262716, "Kroog", True)],
+    # The raid bosses AllTheThings has no boss entry for yet (2026-12-11; ids from the game's
+    # creatures as Wowhead's WoW Forever guides name them). The Wild King drops the tier 1 chest
+    # tokens (Method's tier 1 guide); the others' loot is not known yet. Hyjal's Council of Thorns
+    # waits for its npc id. Ravus and Darlissa, Del'lynar and Sonya stand behind the Watchers'
+    # door of Barrow Deeps.
+    "HYJAL": [(256409, "The Wild King", False, [279024, 279025, 279026])],
+    "BARROW": [(259905, "Ravus and Darlissa", False), (259911, "Del'lynar Songwood", False),
+               (278397, "Sonya Darkhallow", False)],
     "BLACKMAW": [(269111, "Gortek the Apprentice", True)],
     # The trolls of the balcony: one loot table for all six (the Atal'ai greens), no source lists them.
     "ST": [(npc, name, False, TROLL_LOOT) for npc, name in (
@@ -208,11 +217,10 @@ ORDER = {
     # the pit, Ogom and Jammal'an, the two dragon pairs that come into the pit when he dies,
     # then the Avatar's event and Eranikus
     "ST": [5713, 5715, 5714, 5717, 5712, 5716, 8580, 5711, 5710, 5721, 5722, 8443, 5709],
-    # The raids in the order of Wowhead's WoW Forever raid guides (2026-12-10). Hyjal's Council of
-    # Thorns and The Wild King, and Barrow's Ravus and Darlissa, Del'lynar Songwood and Sonya
-    # Darkhallow, have no boss entry in AllTheThings yet and come in with it.
-    "HYJAL": [249790, 263564, 250070, 250077, 253861, 250076, 257638, 250075, 249787, 250074, 250078],
-    "BARROW": [259867, 259902, 259907, 259904, 259866],
+    # The raids in the order of Wowhead's WoW Forever raid guides (2026-12-10); the bosses
+    # AllTheThings lacks come from EXTRA. Hyjal's Council of Thorns waits for its npc id.
+    "HYJAL": [249790, 263564, 250070, 250077, 253861, 256409, 250076, 257638, 250075, 249787, 250074, 250078],
+    "BARROW": [259867, 259902, 259907, 259905, 259904, 259866, 259911, 278397],
 }
 
 

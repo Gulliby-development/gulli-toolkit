@@ -1075,7 +1075,7 @@ test("the journal opens on the contents, the dungeons for the level first; a sla
     local n = 0
     for _, r in ipairs((ns.HomeState())) do if r.d then n = n + 1 end end
     eq(n, #ns.Dungeons(20) - 3, "unfolded, every dungeon is listed, the raids not")
-    eq(table.concat(ns.SortModes(20), ","), "level,quests,raids", "no Reals below 60, no BiS without My BiS List")
+    eq(table.concat(ns.SortModes(20), ","), "level,quests", "no Reals below 60, no BiS without My BiS List")
     SlashCmdList.GULLIDUNGEONPREP("dm")
     eq(ns.home, false, "a slash key opens the dungeon")
     eq(ns.selected, "DM")
@@ -1104,8 +1104,18 @@ test("the raids: a tab of their own in the contents, never among the dungeons, n
     end
     eq(#keys, 3, "the three raids")
     eq(ns.Contents(all, "raids", 60, {})[1].head, ns.L.G_RAIDS)
-    ns.SetSort("raids")
-    eq(ns.SortMode(60), "raids", "the tab can be picked")
+    eq(table.concat(ns.Shelves(), ","), "dungeons,raids", "two shelves while the data has raids")
+    eq(ns.Shelf(), "dungeons", "the dungeons' shelf at first")
+    ns.SetSort("level")
+    ns.SetShelf("raids")
+    eq(ns.Shelf(), "raids", "the raids' shelf can be picked")
+    eq(ns.SortMode(60), "raids", "the raids open by their size")
+    for _, r in ipairs(ns.Contents(all, ns.SortMode(60), 60, {}, true, "raids")) do
+        assert(not r.d or r.d.raid, "only raids on the raids' shelf")
+    end
+    eq(ns.db.sort, "level", "the dungeons keep their own order")
+    ns.SetShelf("dungeons")
+    eq(ns.SortMode(60), "level", "back on the dungeons' shelf, their order")
     local d
     for _, x in ipairs(all) do if x.key == "ONYXIA" then d = x end end
     local page = ns.TitlePage(d, 60, "raids")
@@ -1329,8 +1339,8 @@ test("My BiS: the dungeons by the wanted items they drop, the top picks first; n
                                     { item = 1, slot = "X", slotName = "X", rank = 1 } } end }
     ns.BisStale()
     eq(ns.HasBis(), true)
-    eq(table.concat(ns.SortModes(60), ","), "reals,bis,level,quests,raids", "at the top level Reals and My BiS first, the quests last")
-    eq(table.concat(ns.SortModes(40), ","), "level,quests,bis,raids", "while levelling the level, the quests, then My BiS")
+    eq(table.concat(ns.SortModes(60), ","), "reals,bis,level,quests", "at the top level Reals and My BiS first, the quests last")
+    eq(table.concat(ns.SortModes(40), ","), "level,quests,bis", "while levelling the level, the quests, then My BiS")
     local by = ns.BisByDungeon()
     eq(by.name, "My list")
     eq(#by.by.BRD, 1)
@@ -1357,6 +1367,27 @@ test("My BiS: the dungeons by the wanted items they drop, the top picks first; n
     ns.BisStale()
     eq(next(ns.BisByDungeon().by), nil)
     GulliMyBisList = nil
+end)
+
+test("the shelves: dungeons and raids are bookmarks on the book's left edge, the picked one sticks out", function()
+    Fake({ level = 60 })
+    local ns = Load()
+    ns.Toggle()
+    local d, r = ns.BookShelf(1), ns.BookShelf(2)
+    assert(d and r, "a bookmark per shelf")
+    assert(d:IsShown() and r:IsShown(), "both show on the contents")
+    eq(d.text:GetText(), ns.L.SHELF_DUNGEONS)
+    assert(d.on and not r.on, "the dungeons' shelf at first")
+    r:GetScript("OnClick")(r)
+    eq(ns.Shelf(), "raids")
+    local rows, _, mode, shelf = ns.HomeState()
+    eq(shelf, "raids")
+    eq(mode, "raids", "the raids by their size")
+    for _, row in ipairs(rows) do assert(not row.d or row.d.raid, "only raids listed") end
+    assert(r.on and not d.on, "the raids' bookmark is pulled out now")
+    ns.home, ns.selected = false, "HYJAL"
+    ns.Refresh()
+    assert(not r:IsShown(), "inside a raid's pages the shelves go")
 end)
 
 test("standing alone the journal is a book; in the hub the same pages without the cover", function()
