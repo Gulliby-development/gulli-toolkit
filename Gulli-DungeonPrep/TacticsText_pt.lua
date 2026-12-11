@@ -101,7 +101,7 @@ ns.TacticsTextL = {
     heal = "Crushing Embrace acumula em todos menos nos tanques, então curem a raide toda de forma constante. Durante Unstable Dream gastem mana à vontade.",
     chat = "Tanques trocam a cada 2 Breath of Decay. Matem os Brambles NA HORA. Pequenos grupos de 2 ou 3, espalhados. Depois do Dream: todas as recargas.",
     floor = { [1] = "Grupo 1", [2] = "Grupo 2", [3] = "Grupo 3", [4] = "Grupo 4" },
-    target = { [7] = "Brambles: matar antes do fim do lançamento" },
+    target = { [7] = "Brambles: matar antes de lançarem" },
 },
 [256409] = { -- The Wild King
     why = "Chain Lightning, na Wild Form dele, salta entre jogadores próximos, e os Wild Spirits matam quem alcançam. Dreamfall fere todos a luta inteira.",

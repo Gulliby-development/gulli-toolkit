@@ -101,7 +101,7 @@ ns.TacticsTextL = {
     heal = "Crushing Embrace se cumule sur tout le monde sauf les tanks : soignez tout le raid régulièrement. Pendant Unstable Dream, dépensez votre mana sans compter.",
     chat = "Les tanks changent tous les 2 Breath of Decay. Tuez les Brambles TOUT DE SUITE. Petits groupes de 2 ou 3, écartés. Après le Dream : tous les temps de recharge.",
     floor = { [1] = "Groupe 1", [2] = "Groupe 2", [3] = "Groupe 3", [4] = "Groupe 4" },
-    target = { [7] = "Brambles : à tuer avant la fin de l'incantation" },
+    target = { [7] = "Brambles : à tuer avant la fin du sort" },
 },
 [256409] = { -- The Wild King
     why = "Chain Lightning, dans sa Wild Form, saute entre les joueurs proches, et les Wild Spirits tuent ceux qu'ils atteignent. Dreamfall blesse tout le monde tout le combat.",
