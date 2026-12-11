@@ -1452,7 +1452,10 @@ S.dungeonprep = {
     end },
     raidtactics = { spec = dp60, open = function(ns)
         ns.home = false; ns.selected = os.getenv("MAPKEY") or "HYJAL"; ns.Toggle(); ns.ShowTab(7)
-        ns.tacBoss = tonumber(os.getenv("TACBOSS")) or 249787; ns.Refresh()
+        ns.tacBoss = tonumber(os.getenv("TACBOSS")) or 249787
+        -- TACOPEN=1 unfolds the tanks' and the healers' parts
+        if os.getenv("TACOPEN") then ns.SetTacticOpen("tank", true); ns.SetTacticOpen("heal", true) end
+        ns.Refresh()
     end },
     raidmap = { spec = dp60, open = function(ns) ns.home = false; ns.selected = "ONYXIA"; ns.Toggle(); ns.ShowTab(5) end },
     homeinside = { spec = dp60, margin = 70, open = function(ns)

@@ -290,3 +290,225 @@ function ns.MarkAction(kind, icon)
     end
     return { type = "raidtarget", marker = icon, action = "set", unit = "target" }
 end
+
+-- Readable words (owner's request of 2026-12-11) ---------------------------------------------------
+-- The names of what a boss does, as the texts of every language write them (English): "a" an
+-- ability of the boss or its helpers, "d" a debuff on players. The page shows them apart from
+-- the plain words, and with the game's own spell tooltip where ns.TACTIC_SPELL_ID has the spell.
+local A, DB = "a", "d"
+ns.TACTIC_SPELLS = {
+    ["Abyssal Shield"] = A, ["Arcane Wrath"] = A, ["Astral Bulwark"] = A, ["Aura of Fear"] = A,
+    ["Barkskin"] = A, ["Bellowing Roar"] = A, ["Berserk"] = A, ["Blizzard"] = A, ["Boiling Scream"] = A,
+    ["Breath of Decay"] = A, ["Chain Lightning"] = A, ["Charged Shot"] = A, ["Collapsing Stars"] = A,
+    ["Crystal Breaker"] = A, ["Crystallize"] = A, ["Curative Spores"] = A, ["Cyclone"] = A,
+    ["Deep Breath"] = A, ["Dreadful Pierce"] = A, ["Dreamfall"] = A, ["Elune's Grace"] = A,
+    ["Emerald Lightning"] = A, ["Flame Breath"] = A, ["Flame Nova"] = A, ["Furious Smash"] = A,
+    ["Geode Pulse"] = A, ["Gruesome Wail"] = A, ["Heaven's Wrath"] = DB, ["Howling Wind"] = A,
+    ["Hurricane"] = A, ["Hydraulic Press"] = A, ["Lightning Aura"] = A, ["Lunar Cascade"] = A,
+    ["Lunar Fire"] = A, ["Lunar Rage"] = A, ["Maul"] = A, ["Merciless Flood"] = A, ["Metamorphosis"] = A,
+    ["Mournful Blow"] = A, ["Multi-Shot"] = A, ["Phasic Rend"] = A, ["Piercing Wail"] = A,
+    ["Prismatic Aegis"] = A, ["Putrefaction"] = A, ["Rain of Arrows"] = A, ["Ricochet"] = A,
+    ["Rootbound Agony"] = A, ["Shriek"] = A, ["Singularity"] = A, ["Snowlder Toss"] = A,
+    ["Stalagmite Upheaval"] = A, ["Starfall"] = A, ["Storm Leap"] = A, ["Thorns Aura"] = A,
+    ["Tranquility"] = A, ["Umbral Fire"] = A, ["Unstable Dream"] = A, ["Violent Swell"] = A,
+    ["Wild Slash"] = A, ["Writhing Agony"] = A, ["Wild Form"] = A, ["Fireball"] = A, ["Cleave"] = A,
+    ["Arcane Bloom"] = DB, ["Biting Chill"] = DB, ["Bloom"] = DB, ["Crushing Embrace"] = DB,
+    ["Curse of the Mountain"] = DB, ["Dire Laceration"] = DB, ["Dreadful Screech"] = DB, ["Enfeeble"] = DB,
+    ["Entangling Roots"] = DB, ["Faerie Fire"] = DB, ["Fel Kindling"] = DB, ["Lunar Mark"] = DB,
+    ["Malady"] = DB, ["Malignancy"] = DB, ["Mass Insect Swarm"] = DB, ["Moonfire"] = DB, ["Mycosis"] = DB,
+    ["Pierce Armor"] = DB, ["Power Overwhelming"] = DB, ["Reeking Miasma"] = DB, ["Rime Slam"] = A,
+    ["Rotting Breath"] = DB, ["Ruination"] = DB, ["Ruinous Blight"] = DB, ["Serrated Barb"] = DB,
+    ["Shrouding Bolt"] = DB, ["Soul Rip"] = DB, ["Spore-Scarred"] = DB, ["Tortured Mind"] = DB,
+    ["Umbral Mark"] = DB, ["Unstable Amethyst"] = DB, ["Vicious Bite"] = DB, ["Wither"] = DB,
+}
+-- boss -> name -> spell id, since two bosses may use one name for two spells. Only ids a log
+-- names: the enemy casts, the raid's damage taken and the players' debuffs of our Warcraft Logs
+-- kills (design notes of 2026-12-11); a name without an id is shown apart all the same, only
+-- without the game's tooltip. ns.TACTIC_SPELL_ID is for a name that is one spell everywhere.
+ns.TACTIC_SPELL_ID = {}
+ns.TACTIC_SPELL_BOSS = {
+    [249790] = { -- Bandalar
+        ["Entangling Roots"] = 1250381, ["Heaven's Wrath"] = 1250387, ["Thorns Aura"] = 1330887,
+        ["Wild Slash"] = 1250494,
+    },
+    [250076] = { -- Ancient of Decay
+        ["Mycosis"] = 1258971, ["Putrefaction"] = 1258974, ["Rotting Breath"] = 1258572,
+        ["Spore-Scarred"] = 1258753,
+    },
+    [250081] = { -- Time-Lost Battalion
+        ["Arcane Bloom"] = 1291383, ["Bloom"] = 1288559, ["Curse of the Mountain"] = 1313152,
+        ["Fel Kindling"] = 1290729, ["Metamorphosis"] = 1291019, ["Phasic Rend"] = 1291146,
+        ["Prismatic Aegis"] = 1291148,
+    },
+    [257638] = { -- Sylvestris Dusksong
+        ["Charged Shot"] = 1272771, ["Elune's Grace"] = 1272804, ["Lightning Aura"] = 1307007,
+        ["Rain of Arrows"] = 1272606, ["Ricochet"] = 1272758, ["Ruination"] = 1272973,
+        ["Storm Leap"] = 1272962,
+    },
+    [250070] = { -- Old Gloomlurker
+        ["Gruesome Wail"] = 1271848, ["Mournful Blow"] = 1306438, ["Writhing Agony"] = 1271868,
+    },
+    [250075] = { -- Gharalis the Abyssal
+        ["Boiling Scream"] = 1263086, ["Piercing Wail"] = 1287735, ["Reeking Miasma"] = 1298627,
+        ["Vicious Bite"] = 1263129,
+    },
+    [250077] = { -- Kathris the Haunted
+        ["Aura of Fear"] = 1294620, ["Malady"] = 1270427, ["Shriek"] = 1269546,
+        ["Shrouding Bolt"] = 1269404, ["Soul Rip"] = 1269555, ["Tortured Mind"] = 1289435,
+    },
+    [249787] = { -- Anara Chillwind
+        ["Astral Bulwark"] = 1271632, ["Collapsing Stars"] = 1271414, ["Lunar Cascade"] = 1288388,
+        ["Lunar Fire"] = 1270650, ["Lunar Mark"] = 1271351, ["Singularity"] = 1293989,
+        ["Starfall"] = 1286114, ["Umbral Fire"] = 1270651, ["Umbral Mark"] = 1271352,
+    },
+    [253861] = { -- Elder Minderel
+        ["Berserk"] = 1331089, ["Bloom"] = 1288559, ["Crystallize"] = 1293889, ["Cyclone"] = 1289916,
+        ["Enfeeble"] = 1288558, ["Faerie Fire"] = 1288561, ["Lunar Rage"] = 1306794,
+        ["Moonfire"] = 1331079, ["Wither"] = 1288560,
+    },
+    [250074] = { -- Tracker Stillwind
+        ["Biting Chill"] = 1289375, ["Howling Wind"] = 1285990, ["Multi-Shot"] = 1293958,
+        ["Pierce Armor"] = 1288908, ["Serrated Barb"] = 1287976,
+    },
+    [250082] = { -- Council of Thorns
+        ["Arcane Wrath"] = 1280471, ["Barkskin"] = 1289128, ["Bloom"] = 1288559, ["Enfeeble"] = 1288558,
+        ["Hurricane"] = 1289129, ["Mass Insect Swarm"] = 1289133, ["Maul"] = 1289144,
+        ["Moonfire"] = 1280468, ["Tranquility"] = 1280634,
+    },
+    [250078] = { -- Nythus the Dreambound
+        ["Breath of Decay"] = 1315237, ["Crushing Embrace"] = 1334278, ["Emerald Lightning"] = 1270262,
+        ["Rootbound Agony"] = 1270257, ["Unstable Dream"] = 1270643,
+    },
+    [256409] = { -- The Wild King
+        ["Chain Lightning"] = 1269904, ["Dire Laceration"] = 1269603, ["Dreadful Screech"] = 1269585,
+        ["Dreamfall"] = 1269045, ["Malignancy"] = 1269624, ["Wild Form"] = 1269150,
+    },
+    [259867] = { -- Chillhowl
+        ["Blizzard"] = 1311628, ["Furious Smash"] = 1304936, ["Rime Slam"] = 1302623,
+        ["Snowlder Toss"] = 1302770, ["Stalagmite Upheaval"] = 1302987,
+    },
+    [259904] = { -- Elder Tangleclaw
+        ["Chain Lightning"] = 1302131, ["Flame Nova"] = 1298920,
+    },
+    [259902] = { -- Khalith the Dreadspinner
+        ["Curative Spores"] = 1295371, ["Dreadful Pierce"] = 1292327, ["Ruinous Blight"] = 1292328,
+    },
+    [259866] = { -- Well of Sorrow
+        ["Hydraulic Press"] = 1293599, ["Merciless Flood"] = 1293569, ["Power Overwhelming"] = 1293537,
+        ["Violent Swell"] = 1293604,
+    },
+    [259907] = { -- Amethrax
+        ["Crystal Breaker"] = 1322304, ["Geode Pulse"] = 1305867, ["Unstable Amethyst"] = 1306262,
+    },
+    [10184] = { -- Onyxia
+        ["Bellowing Roar"] = 22686, ["Cleave"] = 19983, ["Deep Breath"] = 1297517, ["Fireball"] = 18392,
+        ["Flame Breath"] = 18435,
+    },
+}
+ns.TACTIC_INK = { a = "ffffb45a", d = "ffd29bff", lead = "ffffd100" }
+
+function ns.TacticSpellId(name, npc)
+    local own = npc and ns.TACTIC_SPELL_BOSS[npc]
+    return own and own[name] or ns.TACTIC_SPELL_ID[name]
+end
+
+-- the names longest first, so "Arcane Bloom" is found before "Bloom"
+local spellNames
+local function names()
+    if spellNames then return spellNames end
+    spellNames = {}
+    for name in pairs(ns.TACTIC_SPELLS) do spellNames[#spellNames + 1] = name end
+    table.sort(spellNames, function(a, b)
+        if #a ~= #b then return #a > #b end
+        return a < b
+    end)
+    return spellNames
+end
+
+-- A text cut into its sentences: after ". ", "! ", "? " and after the Chinese full stop.
+function ns.TacticSentences(text)
+    local out = {}
+    if type(text) ~= "string" or text == "" then return out end
+    local s = text:gsub("\227\128\130", "\227\128\130\1"):gsub("([%.!%?]) +", "%1\1")
+    for piece in s:gmatch("[^\1]+") do
+        piece = piece:gsub("^%s+", ""):gsub("%s+$", "")
+        if piece ~= "" then out[#out + 1] = piece end
+    end
+    return out
+end
+
+-- The spells a piece of text names, in order: { from, to, name, kind }, never one inside
+-- another and never a part of a longer word.
+function ns.TacticSpellsIn(text)
+    local found, taken = {}, {}
+    for _, name in ipairs(names()) do
+        local from = 1
+        while true do
+            local a, b = text:find(name, from, true)
+            if not a then break end
+            local before = a > 1 and text:sub(a - 1, a - 1) or " "
+            local after = text:sub(b + 1, b + 1)
+            local free = not before:find("[%a]") and not after:find("[%a]")
+            for i = a, b do if taken[i] then free = false end end
+            if free then
+                for i = a, b do taken[i] = true end
+                found[#found + 1] = { a, b, name, ns.TACTIC_SPELLS[name] }
+            end
+            from = b + 1
+        end
+    end
+    table.sort(found, function(x, y) return x[1] < y[1] end)
+    return found
+end
+
+-- One sentence as the page shows it: each spell in its colour, as a link (`links` gets what
+-- the link is, for the tooltip) and with its icon when the game knows the spell; a short
+-- lead before a colon ("Phase 1:", "Soul Rip on you:") stands out when it names no spell.
+function ns.TacticMarkup(sentence, npc, links)
+    local function mark(part)
+        local out, at, n = {}, 1, 0
+        for _, f in ipairs(ns.TacticSpellsIn(part)) do
+            n = n + 1
+            out[#out + 1] = part:sub(at, f[1] - 1)
+            local id = ns.TacticSpellId(f[3], npc)
+            local icon = ""
+            if id and C_Spell and C_Spell.GetSpellTexture then
+                local ok, tex = pcall(C_Spell.GetSpellTexture, id)
+                if ok and tex and not ns.Game.Secret(tex) then
+                    icon = "|T" .. tostring(tex) .. ":14:14:0:0:64:64:5:59:5:59|t "
+                end
+            end
+            local ref = ""
+            if links then
+                links[#links + 1] = { name = f[3], kind = f[4], id = id }
+                ref = "|Hgdjtac:" .. #links .. "|h"
+            end
+            out[#out + 1] = icon .. "|c" .. ns.TACTIC_INK[f[4]] .. ref .. f[3] .. (ref ~= "" and "|h" or "") .. "|r"
+            at = f[2] + 1
+        end
+        out[#out + 1] = part:sub(at)
+        return table.concat(out), n
+    end
+    -- the lead: up to the first colon, when it is short
+    local stop, len = sentence:find(": ", 1, true), 2
+    if not stop then stop, len = sentence:find("\239\188\154", 1, true), 3 end
+    if stop and stop > 1 and stop <= 48 and stop + len <= #sentence then
+        local lead, n = mark(sentence:sub(1, stop - 1))
+        local rest = mark(sentence:sub(stop))
+        if n == 0 then lead = "|c" .. ns.TACTIC_INK.lead .. lead .. "|r" end
+        return lead .. rest
+    end
+    return (mark(sentence))
+end
+
+-- The parts of a role are folded but for the player's own role, until the player says else.
+function ns.TacticOpen(k)
+    local saved = ns.db and ns.db.tacOpen
+    if type(saved) == "table" and type(saved[k]) == "boolean" then return saved[k] end
+    return ns.TacticRole() == k
+end
+function ns.SetTacticOpen(k, on)
+    if not ns.db then return end
+    if type(ns.db.tacOpen) ~= "table" then ns.db.tacOpen = {} end
+    ns.db.tacOpen[k] = on and true or false
+end
