@@ -1801,11 +1801,16 @@ function ns.PvpRank()
     return ns.Cached("pvpRank", function()
         if UnitPVPRank then
             local ok, r = pcall(UnitPVPRank, "player")
-            if ok and type(r) == "number" and readable(r) then return { r >= 5 and r - 4 or 0 } end
+            if ok and type(r) == "number" and readable(r) and r >= 0 and r <= 18 then
+                return { r >= 5 and r - 4 or 0 }
+            end
         end
         if GetPVPLifetimeStats then
             local ok, _, top = pcall(GetPVPLifetimeStats)
-            if ok and type(top) == "number" and readable(top) then return { top >= 5 and top - 4 or 0 } end
+            -- only a PvPRanks value (0..18): WoW Forever gave 52 on characters of level 1
+            if ok and type(top) == "number" and readable(top) and top >= 0 and top <= 18 then
+                return { top >= 5 and top - 4 or 0 }
+            end
         end
         return { false }
     end, "currency")[1] or nil
