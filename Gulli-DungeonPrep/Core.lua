@@ -240,15 +240,18 @@ local JOURNAL_TC = { 0, 0.68359375, 0.08, 0.62 }
 local OWN_TC = { 0, 1, 0.1, 0.9 }
 
 -- The dungeon's banner pictures for a band `aspect` times wider than high, best first, each
--- { file, texcoords }: ours first (owner's pick of 2026-12-11: the drawn ink sketches), then the
--- loading screen and the journal banner (a file id when the client has the journal, else its
+-- { file, texcoords }: a Forever dungeon's own loading screen first, else ours (owner's pick of
+-- 2026-12-11: the drawn ink sketches), then the loading screen and the journal banner (a file id when the client has the journal, else its
 -- path). The caller takes the first file that loads.
 function ns.Banners(key, aspect)
     local list = {}
     local own = ns.OWN_BANNERS[key] and { "Interface\\AddOns\\Gulli-DungeonPrep\\Banners\\" .. key, OWN_TC }
-    if own then list[1] = own end
     local l = ns.LOADING[key]
+    -- a Forever dungeon's own loading screen comes before ours (owner, 2026-12-11)
+    local gameFirst = l and l[3]
+    if own and not gameFirst then list[1] = own end
     if l then list[#list + 1] = { l[1], ns.LoadingCoords(key, aspect or 2.6) } end
+    if own and gameFirst then list[#list + 1] = own end
     local a = ns.ART[key]
     if a then
         local file = "Interface\\EncounterJournal\\UI-EJ-DUNGEONBUTTON-" .. a[2]

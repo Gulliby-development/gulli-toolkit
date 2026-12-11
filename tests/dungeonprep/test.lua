@@ -1012,7 +1012,7 @@ test("a level range of one level is one number", function()
     eq(ns.LevelRange(nil, 60), "")
 end)
 
-test("dungeon pictures: ours first, then the loading screen, then the journal banner", function()
+test("dungeon pictures: a Forever loading screen first, else ours, then the loading screen, then the journal banner", function()
     Fake({})
     local ns = Load()
     local b = ns.Banners("RFC", 2.6)
@@ -1024,9 +1024,9 @@ test("dungeon pictures: ours first, then the loading screen, then the journal ba
     eq(ns.Banners("SFK")[2][1], "Interface\\EncounterJournal\\UI-EJ-DUNGEONBUTTON-ShadowfangKeep")
     _G.EJ_GetInstanceInfo = nil
     local own = ns.Banners("THANES", 2.6)
-    eq(own[1][1], "Interface\\AddOns\\Gulli-DungeonPrep\\Banners\\THANES")
     eq(#own, 2)
-    eq(own[2][1], 7963781)
+    eq(own[1][1], 7963781)
+    eq(own[2][1], "Interface\\AddOns\\Gulli-DungeonPrep\\Banners\\THANES")
     for _, key in ipairs({ "HYJAL", "BARROW", "ONYXIA" }) do
         eq(ns.Banners(key, 2.6)[1][1], "Interface\\AddOns\\Gulli-DungeonPrep\\Banners\\" .. key)
     end
