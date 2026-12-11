@@ -10,7 +10,7 @@
 ## Notes-zhCN: 地下城手册：首领、掉落及几率、心愿单，以及每个副本的任务和接取路线。 /gdj
 ## Notes-zhTW: 地下城手册：首领、掉落及几率、心愿单，以及每个副本的任务和接取路线。 /gdj
 ## Author: Gulliby
-## Version: 3.7.1
+## Version: 3.8.0
 ## IconTexture: Interface\AddOns\Gulli-DungeonPrep\icon
 ## OptionalDeps: Gulli-Toolkit
 ## X-Gulli-Module: DungeonPrep
@@ -36,9 +36,19 @@ Journal.lua
 Contents.lua
 Map.lua
 Run.lua
+Tactics.lua
+TacticsText.lua
+TacticsText_de.lua
+TacticsText_es.lua
+TacticsText_fr.lua
+TacticsText_pl.lua
+TacticsText_pt.lua
+TacticsText_ru.lua
+TacticsText_zh.lua
 Skin.lua
 Book.lua
 Home.lua
 UI.lua
+TacticsUI.lua
 Tracker.lua
 RunTracker.lua

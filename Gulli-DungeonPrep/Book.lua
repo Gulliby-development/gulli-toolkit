@@ -418,7 +418,9 @@ ns.BOOK_RIBBONS = {
     { 0.20, 0.42, 0.68 }, -- Chains: blue
     { 0.50, 0.28, 0.64 }, -- Map: violet
     { 0.50, 0.44, 0.38 }, -- Settings: undyed linen
+    { 0.16, 0.48, 0.48 }, -- Tactics: teal
 }
+local LINEN = ns.BOOK_RIBBONS[6]
 ns.BOOK_RIBBON_BACK = { 0.93, 0.84, 0.62 } -- the way back: parchment, with dark words
 ns.RIBBON_H, ns.RIBBON_OPEN_H = 27, 34
 ns.SHELF_OUT = 5 -- how much further the picked shelf's bookmark sticks out to the left
@@ -570,15 +572,17 @@ local function build(frame)
 end
 
 -- The page tabs as bookmarks: Book.lua draws them, UI.lua names them and says which is open.
--- `hide` names tabs a dungeon does not have (a raid: no quests, no chains).
-function ns.BookTabs(labels, selected, onClick, hide)
+-- `hide` names tabs a dungeon does not have (a raid: no quests, no chains; a dungeon: no
+-- tactics), `order` the tabs from left to right when that is not their numbers' order.
+function ns.BookTabs(labels, selected, onClick, hide, order)
     if not book then return end
     local last
-    for i = #labels, 1, -1 do
+    for n = #labels, 1, -1 do
+        local i = order and order[n] or n
         local b = book.tabs[i]
         if not b then
             b = bookmark(book.grips[1], labels[i], function() onClick(i) end,
-                ns.BOOK_RIBBONS[i] or ns.BOOK_RIBBONS[#ns.BOOK_RIBBONS])
+                ns.BOOK_RIBBONS[i] or LINEN)
             book.tabs[i] = b
         end
         local gone = hide and hide[i] or false
@@ -611,7 +615,7 @@ function ns.BookSorts(labels, selected, onClick, colors)
     for i, label in ipairs(labels) do
         local b = book.sorts[i]
         if not b then
-            b = bookmark(book.grips[1], label, function() onClick(i) end, ns.BOOK_RIBBONS[#ns.BOOK_RIBBONS])
+            b = bookmark(book.grips[1], label, function() onClick(i) end, LINEN)
             book.sorts[i] = b
         end
         b.color = colors and colors[i] or b.color
@@ -670,7 +674,7 @@ function ns.BookShelves(labels, selected, onClick, colors)
     for i, label in ipairs(labels) do
         local b = book.shelves[i]
         if not b then
-            b = bookmark(book.grips[3], label, function() onClick(i) end, ns.BOOK_RIBBONS[#ns.BOOK_RIBBONS])
+            b = bookmark(book.grips[3], label, function() onClick(i) end, LINEN)
             book.shelves[i] = b
         end
         b.text:SetText(label)
