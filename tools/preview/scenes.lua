@@ -1443,6 +1443,14 @@ S.dungeonprep = {
     end },
     -- The same with My BiS List installed: the dungeons by the wanted items they drop.
     bis = { spec = dp60, margin = 70, open = function(ns) dpBis(ns); ns.db.sort = "bis"; ns.Toggle() end },
+    -- The raids' shelf of the contents (the bookmarks on the left edge), and a raid's bosses and map page.
+    raids = { spec = dp60, margin = 110, open = function(ns) ns.db.shelf = "raids"; ns.Toggle() end },
+    raidpage = { spec = dp60, margin = 110, open = function(ns)
+        ns.db.shelf = "raids"; ns.Toggle(); ns.home, ns.selected = false, "BARROW"; ns.Refresh() end },
+    raid = { spec = dp60, margin = 70, open = function(ns)
+        ns.home = false; ns.selected = os.getenv("MAPKEY") or "HYJAL"; ns.Toggle()
+    end },
+    raidmap = { spec = dp60, open = function(ns) ns.home = false; ns.selected = "ONYXIA"; ns.Toggle(); ns.ShowTab(5) end },
     homeinside = { spec = dp60, margin = 70, open = function(ns)
         IsInInstance = function() return true, "party" end
         GetInstanceInfo = function() return "Stratholme" end

@@ -79,7 +79,15 @@ DUNGEONS = [
     ("ALCAZ", [16620], "Alcaz Prison", 48, 53),
     ("BLACKMAW", [16554], "Blackmaw Hold", 55, 60),
     ("SHAPERS", [16985, 16667], "Shaper's Terrace", 58, 60),
+    # WoW Forever's raids (RAIDS): the journal lists them apart, on the contents' Raids tab.
+    ("HYJAL", [16597], "Hyjal Summit", 60, 60),
+    ("BARROW", [16871, 17180], "Barrow Deeps", 60, 60),
+    ("ONYXIA", [2159], "Onyxia's Lair", 60, 60),
 ]
+# The raids of DUNGEONS and how many players each takes (Wowhead's WoW Forever raid guides,
+# 2026-12-10). They never show among the dungeons, never give Reals, and the contents list them
+# on a tab of their own (owner's choice of 2026-12-10). A new raid gets a row here.
+RAIDS = {"HYJAL": 20, "BARROW": 10, "ONYXIA": 40}
 
 # The wings the journal shows as dungeons of their own (owner's decision of 2026-12-01): each
 # wing -> its instance key, ATT's wing (att.WINGS) and the instance's English name. The wings of
@@ -167,6 +175,7 @@ ATT_FILES = {
     "THANES": "hall of thanes", "LORDAERON": "ruins of lordaeron", "EXCAVATION": "excavation site - wetlands",
     "DALARAN": "city of dalaran", "DROWNED": "the drowned city", "KROLDOK": "krol'dok stronghold",
     "ALCAZ": "alcaz prison", "BLACKMAW": "blackmaw hold", "SHAPERS": "the shaper's terrace",
+    "HYJAL": "1.0 - hyjal summit", "BARROW": "1.0 - barrow deeps", "ONYXIA": "1.0 - onyxia's lair",
 }
 FOREVER_QUESTS = 90000
 # Quests the levelling guides leave out on purpose that still count as a chain for the dungeon
@@ -349,12 +358,15 @@ ENTRANCES = {
     "THANES": (1537, 33.2, 48.0), "LORDAERON": (85, 61.9, 66.0), "EXCAVATION": (11, 38.8, 52.4),
     "DALARAN": (36, 14.3, 59.6), "DROWNED": (33, 25.5, 25.0), "KROLDOK": (16591, 44.4, 26.5),
     "ALCAZ": (15, 70.3, 18.9), "BLACKMAW": (16, 42.4, 20.9), "SHAPERS": (490, 34.9, 22.1),
+    # Raids: Mount Hyjal (616) from Wowhead's raid guides, Onyxia from AllTheThings.
+    "HYJAL": (616, 89.0, 32.0), "BARROW": (616, 70.0, 62.0), "ONYXIA": (15, 52.3, 76.2),
 }
 
 
 # Zones and dungeons on Kalimdor (area ids); every other zone is in the Eastern Kingdoms.
 KALIMDOR = [14, 15, 16, 17, 141, 148, 215, 331, 357, 361, 400, 405, 406, 440, 490, 493, 618, 1377,
-            1637, 1638, 1657, 2437, 718, 719, 491, 722, 1176, 2100, 2557, 16985]
+            1637, 1638, 1657, 2437, 718, 719, 491, 722, 1176, 2100, 2557, 16985,
+            616, 16597, 16871, 17180, 2159]
 
 
 def seq(t):
@@ -1011,6 +1023,8 @@ def main(root, att_root=None, gdq_root=None):
                                                      ea, num(ex), num(ey)))
     lines.append("}")
     lines.append("-- (the last three: the entrance's area id and its spot on that zone's map)")
+    lines.append("-- Raid -> how many players it takes; the contents list these apart.")
+    lines.append("D.raids = {%s}" % ",".join("%s=%d" % (k, n) for k, n in sorted(RAIDS.items())))
     lines.append("-- Dungeon -> quests.")
     lines.append("D.byDungeon = {")
     used = set()

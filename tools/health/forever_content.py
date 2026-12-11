@@ -115,9 +115,9 @@ def prep_dungeons():
     for node in tree.body:
         if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
             name = node.targets[0].id
-            if name in ("DUNGEONS", "ENTRANCES"):
+            if name in ("DUNGEONS", "ENTRANCES", "RAIDS"):
                 found[name] = ast.literal_eval(node.value)
-    return found["DUNGEONS"], found.get("ENTRANCES", {})
+    return found["DUNGEONS"], found.get("ENTRANCES", {}), found.get("RAIDS", {})
 
 
 def lua_dungeons(path):
@@ -147,13 +147,15 @@ def norm(name):
 
 
 def check_dungeons():
-    dungeons, entrances = prep_dungeons()
+    dungeons, entrances, raids = prep_dungeons()
     lines = []
     for module in ("Bulletin",):
         rows = lua_dungeons(os.path.join(ROOT, "Gulli-" + module, "Core.lua"))
         areas = {a for a, _ in rows if a}
         names = {norm(n) for _, n in rows}
         for key, ids, name, _, _ in dungeons:
+            if key in raids:
+                continue   # Bulletin's groups are for dungeons; the raids are not on its list
             if areas.isdisjoint(ids) and not any(norm(name) in n or n in norm(name) for n in names):
                 lines.append("- %s does not list **%s** (DungeonPrep `%s`)." % (module, name, key))
     icons = lua_keys(os.path.join(ROOT, "Gulli-DungeonPrep", "Core.lua"), "ns.ICONS")
@@ -300,7 +302,7 @@ def check_bagquests():
 
 def check_journal(path=JOURNAL):
     """Dungeons with no boss in the journal, and Forever bosses without a level."""
-    dungeons, _ = prep_dungeons()
+    dungeons, _, _ = prep_dungeons()
     text = open(path, encoding="utf-8").read()
     start = text.find("D.boss = {")
     body = text[start:text.find("\n}\n", start)] if start >= 0 else ""

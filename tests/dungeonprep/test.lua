@@ -14,7 +14,7 @@ test("the data lists the dungeons in level order, each with its quests", functio
     local ns = Load()
     local d = ns.Dungeons(20)
     eq(d[1].key, "RFC")
-    eq(#d, 32, "19 classic dungeons (Blackrock Spire, Dire Maul and Stratholme by wing) and 9 Forever ones")
+    eq(#d, 35, "19 classic dungeons (Blackrock Spire, Dire Maul and Stratholme by wing), 9 Forever ones and 3 raids")
     for _, x in ipairs(d) do assert(ns.Data.byDungeon[x.key], "no quests for " .. x.key) end
     for i = 2, #d do assert(d[i].min >= d[i - 1].min, "level order") end
     -- Quests filed under a dungeon's second zone id (Uldaman 1517, Razorfen Kraul 1717).
@@ -1004,7 +1004,15 @@ test("the journal window: every tab with and without boss data", function()
     ns.lootFilter = "wish"; ns.Refresh()
 end)
 
-test("dungeon pictures: the loading screen, then the journal banner, then ours", function()
+test("a level range of one level is one number", function()
+    Fake({})
+    local ns = Load()
+    eq(ns.LevelRange(60, 60), "60")
+    eq(ns.LevelRange(55, 60), "55-60")
+    eq(ns.LevelRange(nil, 60), "")
+end)
+
+test("dungeon pictures: ours first, then the loading screen, then the journal banner", function()
     Fake({})
     local ns = Load()
     local b = ns.Banners("RFC", 2.6)
@@ -1016,9 +1024,12 @@ test("dungeon pictures: the loading screen, then the journal banner, then ours",
     eq(ns.Banners("SFK")[2][1], "Interface\\EncounterJournal\\UI-EJ-DUNGEONBUTTON-ShadowfangKeep")
     _G.EJ_GetInstanceInfo = nil
     local own = ns.Banners("THANES", 2.6)
-    eq(own[1][1], 7963781)
+    eq(own[1][1], "Interface\\AddOns\\Gulli-DungeonPrep\\Banners\\THANES")
     eq(#own, 2)
-    eq(own[2][1], "Interface\\AddOns\\Gulli-DungeonPrep\\Banners\\THANES")
+    eq(own[2][1], 7963781)
+    for _, key in ipairs({ "HYJAL", "BARROW", "ONYXIA" }) do
+        eq(ns.Banners(key, 2.6)[1][1], "Interface\\AddOns\\Gulli-DungeonPrep\\Banners\\" .. key)
+    end
     -- The band keeps the screen's shape and stays inside its picture.
     local function inside(key, aspect, top, bottom, ratio)
         local tc = ns.LoadingCoords(key, aspect)
@@ -1035,8 +1046,9 @@ test("dungeon pictures: the loading screen, then the journal banner, then ours",
     -- Every dungeon has its loading screen, and ours ships with the addon for Forever's own.
     for _, d in ipairs(ns.Data.dungeons) do
         local key = d[1]
-        assert(ns.LOADING[key], "a loading screen for " .. key)
-        assert(ns.ART[key] or ns.OWN_BANNERS[key], "a second picture for " .. key)
+        -- a raid needs no loading screen: its own picture comes first
+        assert(ns.LOADING[key] or ns.IsRaid(key), "a loading screen for " .. key)
+        assert(ns.ART[key] or ns.OWN_BANNERS[key] or ns.IsRaid(key), "a second picture for " .. key)
         if ns.OWN_BANNERS[key] then
             local f = io.open("Gulli-DungeonPrep/Banners/" .. key .. ".tga", "rb")
             assert(f, "Banners/" .. key .. ".tga is there")
@@ -1073,11 +1085,54 @@ test("the journal opens on the contents, the dungeons for the level first; a sla
     ns.Refresh()
     local n = 0
     for _, r in ipairs((ns.HomeState())) do if r.d then n = n + 1 end end
-    eq(n, #ns.Dungeons(20), "unfolded, every dungeon is listed")
+    eq(n, #ns.Dungeons(20) - 3, "unfolded, every dungeon is listed, the raids not")
     eq(table.concat(ns.SortModes(20), ","), "level,quests", "no Reals below 60, no BiS without My BiS List")
     SlashCmdList.GULLIDUNGEONPREP("dm")
     eq(ns.home, false, "a slash key opens the dungeon")
     eq(ns.selected, "DM")
+end)
+
+test("the raids: a tab of their own in the contents, never among the dungeons, no Reals", function()
+    Fake({ level = 60, areas = AREAS, map = { best = 1454, maps = MAPS, pos = { 0.5, 0.5 } } })
+    local ns = Load()
+    for _, key in ipairs({ "HYJAL", "BARROW", "ONYXIA" }) do
+        assert(ns.IsRaid(key), key .. " is a raid")
+        assert(#ns.Data.boss[key] > 0, key .. " has bosses")
+        eq(ns.Reals(key).total, 0, key .. " gives no Reals")
+    end
+    assert(not ns.IsRaid("UBRS"), "a dungeon is no raid")
+    assert(not ns.Suggest(60).raid, "the suggestion is never a raid")
+    local all = ns.Dungeons(60)
+    for _, mode in ipairs({ "level", "reals", "quests" }) do
+        for _, r in ipairs(ns.Contents(all, mode, 60, {}, true)) do
+            assert(not (r.d and r.d.raid), "no raid in the order " .. mode)
+        end
+    end
+    local keys = {}
+    for _, r in ipairs(ns.Contents(all, "raids", 60, {}, false)) do
+        if r.d then keys[#keys + 1] = r.d.key; assert(r.d.raid, "only raids on their tab") end
+        assert(not r.fold, "nothing folded on the raids' tab")
+    end
+    eq(#keys, 3, "the three raids")
+    eq(ns.Contents(all, "raids", 60, {})[1].head, ns.L.G_RAIDS)
+    eq(table.concat(ns.Shelves(), ","), "dungeons,raids", "two shelves while the data has raids")
+    eq(ns.Shelf(), "dungeons", "the dungeons' shelf at first")
+    ns.SetSort("level")
+    ns.SetShelf("raids")
+    eq(ns.Shelf(), "raids", "the raids' shelf can be picked")
+    eq(ns.SortMode(60), "raids", "the raids open by their size")
+    for _, r in ipairs(ns.Contents(all, ns.SortMode(60), 60, {}, true, "raids")) do
+        assert(not r.d or r.d.raid, "only raids on the raids' shelf")
+    end
+    eq(ns.db.sort, "level", "the dungeons keep their own order")
+    ns.SetShelf("dungeons")
+    eq(ns.SortMode(60), "level", "back on the dungeons' shelf, their order")
+    local d
+    for _, x in ipairs(all) do if x.key == "ONYXIA" then d = x end end
+    local page = ns.TitlePage(d, 60, "raids")
+    eq(page.chips[1].key, "players")
+    eq(page.chips[1].value, "40", "Onyxia takes forty")
+    eq(page.block.kind, "bosses", "the title page lists the bosses")
 end)
 
 test("the contents: a click chooses a dungeon, a click on the chosen one opens it; the mouse alone changes nothing", function()
@@ -1161,7 +1216,7 @@ test("Reals: only the bosses Wowhead lists, in the Real dungeons; a looted boss 
     end
     local folded
     for _, r in ipairs(rows) do if r.fold then folded = r end end
-    eq(folded.n, #ns.Dungeons(60) - 12, "the dungeons without Reals are folded")
+    eq(folded.n, #ns.Dungeons(60) - 12 - 3, "the dungeons without Reals are folded (the raids are on their own tab)")
     -- another character has its own notes
     UnitGUID = function() return "Player-1-BBBB" end
     eq(ns.RealTaken(npc), false, "another character did not take it")
@@ -1323,6 +1378,47 @@ test("My BiS: the dungeons by the wanted items they drop, the top picks first; n
     ns.BisStale()
     eq(next(ns.BisByDungeon().by), nil)
     GulliMyBisList = nil
+end)
+
+test("the shelves: dungeons and raids are bookmarks on the book's left edge, the picked one sticks out", function()
+    Fake({ level = 60 })
+    local ns = Load()
+    ns.Toggle()
+    local d, r = ns.BookShelf(1), ns.BookShelf(2)
+    assert(d and r, "a bookmark per shelf")
+    assert(d:IsShown() and r:IsShown(), "both show on the contents")
+    eq(d.text:GetText(), ns.L.SHELF_DUNGEONS)
+    assert(d.on and not r.on, "the dungeons' shelf at first")
+    r:GetScript("OnClick")(r)
+    eq(ns.Shelf(), "raids")
+    local rows, _, mode, shelf = ns.HomeState()
+    eq(shelf, "raids")
+    eq(mode, "raids", "the raids by their size")
+    for _, row in ipairs(rows) do assert(not row.d or row.d.raid, "only raids listed") end
+    assert(r.on and not d.on, "the raids' bookmark is pulled out now")
+    ns.home, ns.selected = false, "HYJAL"
+    ns.Refresh()
+    assert(not r:IsShown(), "inside a raid's pages the shelves go")
+end)
+
+test("inside a raid: no Quests and no Chains tabs, the way back goes to all raids", function()
+    Fake({ level = 60 })
+    local ns = Load()
+    ns.Toggle()
+    ns.home, ns.selected = false, "BRD"
+    ns.Refresh()
+    ns.ShowTab(3)
+    eq(ns.TabNow(), 3)
+    assert(ns.BookTab(3):IsShown() and ns.BookTab(4):IsShown(), "a dungeon has quests and chains")
+    ns.selected = "HYJAL"
+    ns.Refresh()
+    eq(ns.TabNow(), 1, "the quests' tab gave way to the bosses")
+    assert(not ns.BookTab(3):IsShown() and not ns.BookTab(4):IsShown(), "a raid has no quests or chains tabs")
+    assert(ns.BookTab(5):IsShown(), "the map stays")
+    assert(ns.BookTab(5).on == false and ns.BookTab(1).on, "the bosses are open")
+    ns.selected = "BRD"
+    ns.Refresh()
+    assert(ns.BookTab(3):IsShown() and ns.BookTab(4):IsShown(), "back in a dungeon they come back")
 end)
 
 test("standing alone the journal is a book; in the hub the same pages without the cover", function()

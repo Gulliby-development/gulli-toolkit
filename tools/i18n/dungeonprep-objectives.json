@@ -3320,6 +3320,18 @@
   ],
   "pl": "Odszukaj Argent Guard Thaelrid w Blackfathom Deeps."
  },
+ "Seek out Major Mattingly in the Valley of Heroes.": {
+  "_need": [
+   "pl"
+  ],
+  "pl": "Odszukaj majora Mattingly'ego w Dolinie Bohaterów."
+ },
+ "Seek out Overlord Runthak in the Valley of Strength.": {
+  "_need": [
+   "pl"
+  ],
+  "pl": "Odszukaj władcę Runthaka w Dolinie Siły."
+ },
  "Seek out Remulos in Moonglade and give him the Seed of Life.": {
   "_need": [
    "pl"
@@ -3902,6 +3914,12 @@
   "ru": "Поговорите с Rugged Traveler.",
   "zh": "与 Rugged Traveler 交谈。"
  },
+ "Stoma the Ancient has asked that you bring him a Mature Black Dragon Sinew. Should you find this sinew, return it to Stoma in Felwood.": {
+  "_need": [
+   "pl"
+  ],
+  "pl": "Stoma Pradawny prosi, byś przyniósł mu ścięgno dorosłego czarnego smoka. Gdy je znajdziesz, wróć z nim do Stomy w Felwood."
+ },
  "Take Bijou's Reconnaissance Report back to Grandmaster Lexlort in Kargath.": {
   "_need": [
    "pl"
@@ -3979,6 +3997,18 @@
    "pl"
   ],
   "pl": "Zanieś Head of Balnazzar do Duke Nicholas Zverenhoff w Eastern Plaguelands."
+ },
+ "Take the Head of Onyxia to Highlord Bolvar Fordragon in Stormwind.": {
+  "_need": [
+   "pl"
+  ],
+  "pl": "Zanieś głowę Onyksji najwyższemu lordowi Bolvarowi Fordragonowi w Wichrogrodzie."
+ },
+ "Take the Head of Onyxia to Thrall in Orgrimmar.": {
+  "_need": [
+   "pl"
+  ],
+  "pl": "Zanieś głowę Onyksji Thrallowi w Orgrimmarze."
  },
  "Take the Head of Rend Blackhand to Master Mathias Shaw in Stormwind.": {
   "de": "Bringt den Head of Rend Blackhand zu Master Mathias Shaw in Stormwind.",

@@ -140,6 +140,13 @@ end
 
 -- The same colours for a dungeon: red below its range, orange just below, yellow in its
 -- lower half, green in the upper half, gray above it.
+-- A level range as players read it: one number when both ends are the same (owner, 2026-12-11)
+function ns.LevelRange(lo, hi)
+    if not lo then return "" end
+    if not hi or lo == hi then return tostring(lo) end
+    return lo .. "-" .. hi
+end
+
 function ns.DungeonDifficulty(d, level)
     if level < d.min - 2 then return "IMPOSSIBLE" end
     if level < d.min then return "VERYDIFFICULT" end
@@ -168,6 +175,8 @@ ns.ICONS = {
     THANES = "INV_Misc_Head_Dwarf_01", LORDAERON = "Ability_Creature_Disease_02", EXCAVATION = "INV_Misc_Shovel_01",
     DALARAN = "Spell_Holy_MagicalSentry", DROWNED = "INV_Misc_Idol_03", KROLDOK = "INV_Misc_Head_Orc_01",
     ALCAZ = "INV_Misc_Bandana_03", BLACKMAW = "Ability_Druid_Maul", SHAPERS = "INV_Misc_Gem_Crystal_02",
+    -- the raids
+    HYJAL = "Spell_Nature_Tranquility", BARROW = "Spell_Shadow_Twilight", ONYXIA = "INV_Misc_Head_Dragon_01",
 }
 
 function ns.Icon(key)
@@ -187,6 +196,7 @@ ns.ART = {
     LBRS = { 229, "BlackrockSpire" }, UBRS = { 229, "BlackrockSpire" }, DME = { 230, "DireMaul" },
     DMW = { 230, "DireMaul" }, DMN = { 230, "DireMaul" }, SCHOLO = { 246, "Scholomance" },
     STRATL = { 236, "Stratholme" }, STRATU = { 236, "Stratholme" },
+    ONYXIA = { 760, "OnyxiasLair" },
 }
 
 -- WoW Forever's own dungeons have no journal picture: ours, drawn for the addon
@@ -194,7 +204,8 @@ ns.ART = {
 ns.OWN_BANNERS = { THANES = true, LORDAERON = true, EXCAVATION = true, DALARAN = true, DROWNED = true,
                    KROLDOK = true, ALCAZ = true, BLACKMAW = true, SHAPERS = true,
                    -- the wings of one instance share the game's pictures: each has its own first
-                   LBRS = true, UBRS = true, DME = true, DMW = true, DMN = true, STRATL = true, STRATU = true }
+                   LBRS = true, UBRS = true, DME = true, DMW = true, DMN = true, STRATL = true, STRATU = true,
+                   HYJAL = true, BARROW = true, ONYXIA = true }
 
 -- The loading screen the game shows on the way into each dungeon: its file id in the client
 -- (Map.LoadingScreenID, then LoadingScreens: the classic 4:3 screen, or for Forever's own
@@ -229,13 +240,13 @@ local JOURNAL_TC = { 0, 0.68359375, 0.08, 0.62 }
 local OWN_TC = { 0, 1, 0.1, 0.9 }
 
 -- The dungeon's banner pictures for a band `aspect` times wider than high, best first, each
--- { file, texcoords }: the loading screen, the journal banner (a file id when the client has
--- the journal, else its path), then ours. The caller takes the first file that loads.
+-- { file, texcoords }: ours first (owner's pick of 2026-12-11: the drawn ink sketches), then the
+-- loading screen and the journal banner (a file id when the client has the journal, else its
+-- path). The caller takes the first file that loads.
 function ns.Banners(key, aspect)
     local list = {}
     local own = ns.OWN_BANNERS[key] and { "Interface\\AddOns\\Gulli-DungeonPrep\\Banners\\" .. key, OWN_TC }
-    -- a wing (ns.WINGS) shows its own picture first, so two wings never look the same
-    if own and ns.WINGS[key] then list[1] = own; own = nil end
+    if own then list[1] = own end
     local l = ns.LOADING[key]
     if l then list[#list + 1] = { l[1], ns.LoadingCoords(key, aspect or 2.6) } end
     local a = ns.ART[key]
@@ -247,7 +258,6 @@ function ns.Banners(key, aspect)
         end
         list[#list + 1] = { file, JOURNAL_TC }
     end
-    if own then list[#list + 1] = own end
     return list
 end
 
@@ -260,11 +270,17 @@ function ns.Portraits(key)
     return list
 end
 
--- Dungeons in level order: { key, areas, name, min, max, fits }.
+-- Dungeons in level order: { key, areas, name, min, max, fits, raid }. A raid (D.raids) has
+-- `raid`, how many players it takes: the contents list it apart (ns.IsRaid).
+function ns.IsRaid(key)
+    local r = data().raids
+    return type(r) == "table" and r[key] ~= nil
+end
 function ns.Dungeons(level)
     local out = {}
+    local raids = data().raids or {}
     for _, d in ipairs(data().dungeons) do
-        out[#out + 1] = { key = d[1], areas = d[2], en = d[3], min = d[4], max = d[5],
+        out[#out + 1] = { key = d[1], areas = d[2], en = d[3], min = d[4], max = d[5], raid = raids[d[1]],
                           fits = level >= d[4] - 2 and level <= d[5],
                           entrance = d[6] and { area = d[6], x = d[7] or 0, y = d[8] or 0 } }
     end
@@ -292,7 +308,7 @@ end
 function ns.Suggest(level)
     local best
     for _, d in ipairs(ns.Dungeons(level)) do
-        if level >= d.min and level <= d.max and (not best or d.min >= best.min) then best = d end
+        if not d.raid and level >= d.min and level <= d.max and (not best or d.min >= best.min) then best = d end
     end
     return best or ns.Dungeons(level)[1]
 end
