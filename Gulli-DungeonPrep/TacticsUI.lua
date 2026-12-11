@@ -229,6 +229,44 @@ local function post(kind)
     if POST_NOTE[why] then say(L[POST_NOTE[why]]) end
 end
 
+-- The words --------------------------------------------------------------------------------------
+local FOLDS = { tank = true, heal = true }
+local BULLET = 14
+local SIGN_OPEN, SIGN_SHUT = "Interface\\Buttons\\UI-MinusButton-Up", "Interface\\Buttons\\UI-PlusButton-Up"
+local function dotTag(hex)
+    local r, g, b = tonumber(hex:sub(3, 4), 16), tonumber(hex:sub(5, 6), 16), tonumber(hex:sub(7, 8), 16)
+    return S.DOT_MARK:gsub(":%d+:%d+:%d+|t$", ":" .. r .. ":" .. g .. ":" .. b .. "|t"):gsub(":5:5:", ":8:8:")
+end
+local function makeLine(p, i)
+    local inner = p.words.inner
+    local line = {}
+    line.dot = S.Circle(inner, 5, S.GOLD_DIM, "ARTWORK")
+    line.text = S.Note(inner, 13)
+    line.text:SetJustifyH("LEFT")
+    line.text:SetTextColor(S.TEXT[1], S.TEXT[2], S.TEXT[3], 1)
+    if line.text.SetSpacing then line.text:SetSpacing(2) end
+    p.lines[i] = line
+    return line
+end
+-- The tooltip of a spell named in the words: the game's own when we know the spell, and in
+-- any case what kind of thing it is, in words.
+local function spellTip(owner, link)
+    local n = tonumber(tostring(link or ""):match("^gdjtac:(%d+)"))
+    local ref = n and page and page.links[n]
+    if not (ref and GameTooltip) then return end
+    GameTooltip:SetOwner(owner, "ANCHOR_CURSOR")
+    local shown = false
+    if ref.id and GameTooltip.SetSpellByID then
+        shown = pcall(GameTooltip.SetSpellByID, GameTooltip, ref.id) and (GameTooltip:NumLines() or 0) > 0
+    end
+    if not shown then
+        GameTooltip:ClearLines()
+        GameTooltip:AddLine(ref.name, 1, 1, 1)
+    end
+    GameTooltip:AddLine(ref.kind == "d" and L.TAC_KIND_D or L.TAC_KIND_A, 0.8, 0.8, 0.8, true)
+    GameTooltip:Show()
+end
+
 -- The page -------------------------------------------------------------------------------------
 function ns.BuildTactics(parent)
     local p = CreateFrame("Frame", nil, parent)
@@ -315,18 +353,46 @@ function ns.BuildTactics(parent)
     p.textW = textW - 12
     local inner = p.words.inner
     p.title = ns.Title and ns.Title(inner, 17) or S.Text(inner, 16, S.GOLD, nil, "title")
-    p.parts = {}
+    -- what the two colours of a name mean, in words
+    p.legend = S.Text(inner, 12, S.FAINT)
+    p.legend:SetWordWrap(false)
+    p.legend:SetText(dotTag(ns.TACTIC_INK.a) .. " " .. L.TAC_KIND_A .. "   " .. dotTag(ns.TACTIC_INK.d) .. " " .. L.TAC_KIND_D)
+    p.parts, p.lines, p.links = {}, {}, {}
     for _, k in ipairs({ "why", "all", "tank", "heal" }) do
-        local part = {}
-        part.head = S.Text(inner, 12, S.GOLD_DIM, nil, "bold")
+        local part = { key = k, fold = FOLDS[k] }
+        -- a role's part opens and folds by its head
+        part.btn = CreateFrame("Button", nil, inner)
+        part.btn:SetHeight(part.fold and 28 or 18)
+        part.head = S.Text(part.btn, 12, S.GOLD_DIM, nil, "bold")
         part.head:SetWordWrap(false)
-        part.tag = S.Text(inner, 12, S.Accent())
+        part.tag = S.Text(part.btn, 12, S.Accent())
         part.tag:SetPoint("LEFT", part.head, "RIGHT", 8, 0)
-        part.body = S.Note(inner, 13)
-        part.body:SetJustifyH("LEFT")
-        part.body:SetTextColor(S.TEXT[1], S.TEXT[2], S.TEXT[3], 1)
-        if part.body.SetSpacing then part.body:SetSpacing(2) end
+        if part.fold then
+            S.Box(part.btn, S.SURFACE, S.CARD_EDGE, S.R_MD)
+            part.sign = part.btn:CreateTexture(nil, "ARTWORK")
+            part.sign:SetSize(14, 14)
+            part.sign:SetPoint("LEFT", 8, 0)
+            part.head:SetPoint("LEFT", 28, 0)
+            part.btn:SetScript("OnClick", function()
+                ns.SetTacticOpen(k, not ns.TacticOpen(k))
+                ns.FillTactics(shownKey)
+            end)
+            part.btn:SetScript("OnEnter", function(self)
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                GameTooltip:AddLine(L.TAC_FOLD_TIP, 1, 1, 1, true)
+                GameTooltip:Show()
+            end)
+            part.btn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        else
+            part.head:SetPoint("LEFT", 0, 0)
+        end
         p.parts[k] = part
+    end
+    -- a name of a spell in the words is a link: the mouse on it shows the game's tooltip
+    if inner.SetHyperlinksEnabled then
+        inner:SetHyperlinksEnabled(true)
+        inner:SetScript("OnHyperlinkEnter", function(self, link) spellTip(self, link) end)
+        inner:SetScript("OnHyperlinkLeave", function() GameTooltip:Hide() end)
     end
 
     -- a boss nobody wrote down yet
@@ -372,22 +438,45 @@ function ns.FillTactics(key)
     p.title:SetPoint("TOPLEFT", 0, 0)
     p.title:SetWidth(w)
     p.title:SetText(chosen.name)
-    y = y + 30
+    y = y + 28
+    p.legend:ClearAllPoints()
+    p.legend:SetPoint("TOPLEFT", 0, -y)
+    y = y + 24
     local role = ns.TacticRole()
     local order = role == "heal" and { "why", "all", "heal", "tank" } or { "why", "all", "tank", "heal" }
+    local used = 0
+    for i = #p.links, 1, -1 do p.links[i] = nil end
     for _, k in ipairs(order) do
         local part = p.parts[k]
-        part.head:ClearAllPoints()
-        part.head:SetPoint("TOPLEFT", 0, -y)
+        local open = not part.fold or ns.TacticOpen(k)
+        part.btn:ClearAllPoints()
+        part.btn:SetPoint("TOPLEFT", 0, -y)
+        part.btn:SetWidth(w)
         part.head:SetText(S.Upper(L[HEADS[k]]))
         part.tag:SetText(role == k and L.TAC_YOU or "")
-        y = y + 18
-        part.body:ClearAllPoints()
-        part.body:SetPoint("TOPLEFT", 0, -y)
-        part.body:SetWidth(w)
-        part.body:SetText(t[k] or "")
-        local h = math.ceil(tonumber(part.body:GetStringHeight()) or 0)
-        y = y + math.max(16, h) + 14
+        if part.sign then part.sign:SetTexture(open and SIGN_OPEN or SIGN_SHUT) end
+        y = y + (part.fold and 34 or 20)
+        if open then
+            -- a sentence a line, each with its dot, so the words are no wall
+            for _, sentence in ipairs(ns.TacticSentences(t[k])) do
+                used = used + 1
+                local line = p.lines[used] or makeLine(p, used)
+                line.dot:ClearAllPoints()
+                line.dot:SetPoint("TOPLEFT", 3, -y - 6)
+                line.dot:Show()
+                line.text:ClearAllPoints()
+                line.text:SetPoint("TOPLEFT", BULLET, -y)
+                line.text:SetWidth(w - BULLET)
+                line.text:SetText(ns.TacticMarkup(sentence, chosen.npc, p.links))
+                line.text:Show()
+                y = y + math.max(16, math.ceil(tonumber(line.text:GetStringHeight()) or 0)) + 7
+            end
+            y = y + 8
+        end
+    end
+    for i = used + 1, #p.lines do
+        p.lines[i].dot:Hide()
+        p.lines[i].text:Hide()
     end
     p.words:SetContent(y)
     drawPlan(p.plan, t.plan)

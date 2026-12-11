@@ -4103,8 +4103,19 @@ test("tactics: the tab is a raid's only, stands second, and shows the boss in wo
     assert(p and p:IsShown(), "built when it first shows")
     assert(p.boss and p.boss.has, "opens on a boss with a tactic")
     local t = ns.Tactic(p.boss.npc)
-    eq(p.parts.why.body:GetText(), t.why)
-    eq(p.parts.heal.body:GetText(), t.heal)
+    -- a sentence a line, the roles folded behind their heads until the player opens one
+    local function shown()
+        local n = 0
+        for _, line in ipairs(p.lines) do if line.text:IsShown() then n = n + 1 end end
+        return n
+    end
+    ns.db.tacOpen = { tank = false, heal = false }
+    ns.FillTactics("HYJAL")
+    eq(shown(), #ns.TacticSentences(t.why) + #ns.TacticSentences(t.all), "what happens and everyone stay open")
+    p.parts.heal.btn:GetScript("OnClick")(p.parts.heal.btn)
+    eq(ns.TacticOpen("heal"), true, "a click on the head opens the role")
+    eq(shown(), #ns.TacticSentences(t.why) + #ns.TacticSentences(t.all) + #ns.TacticSentences(t.heal))
+    ns.db.tacOpen = nil
     assert(p.mid:IsShown() and p.lead:IsShown() and not p.none:IsShown())
     -- back in a dungeon the tab goes and the bosses show
     ns.selected = "BRD"
@@ -4165,6 +4176,56 @@ test("tactics: a mark is set only by the secure button over its button, never in
     eq(o:GetAttribute("type"), "macro")
     eq(forbidden, nil, "our code never sets a mark itself")
     SetRaidTarget, PlaceRaidMarker = nil, nil
+end)
+
+test("tactics: the words are cut into sentences and name spells apart from plain words", function()
+    local W = Fake({ level = 60 })
+    local ns = Load()
+    eq(#ns.TacticSentences("Stand apart. Leave Blizzard at once! Why? At 30%: cooldowns."), 4)
+    eq(#ns.TacticSentences("\228\184\128\227\128\130\228\186\140\227\128\130"), 2, "the Chinese full stop")
+    eq(#ns.TacticSentences(nil), 0)
+    -- the longer name wins, a part of a word is no spell
+    local f = ns.TacticSpellsIn("Dispel Arcane Bloom, cure Bloom. Abloom and Maulers stay plain: Maul.")
+    eq(#f, 3)
+    eq(f[1][3], "Arcane Bloom"); eq(f[1][4], "d")
+    eq(f[2][3], "Bloom")
+    eq(f[3][3], "Maul"); eq(f[3][4], "a")
+    -- a link per spell, the game's spell where we know it; a lead without a spell stands out
+    local links = {}
+    local m = ns.TacticMarkup("Phase 1: run from Lunar Cascade and dispel Mycosis.", 249787, links)
+    eq(#links, 2)
+    eq(links[1].id, ns.TACTIC_SPELL_BOSS[249787]["Lunar Cascade"]); eq(links[1].kind, "a")
+    eq(links[2].id, nil, "another boss's spell has no id here"); eq(links[2].kind, "d")
+    eq(ns.TacticSpellId("Mycosis", 250076), 1258971)
+    for npc, list in pairs(ns.TACTIC_SPELL_BOSS) do
+        assert(ns.TacticsText[npc], npc .. " has no text")
+        for name, id in pairs(list) do
+            assert(ns.TACTIC_SPELLS[name], name .. " is no known name")
+            assert(type(id) == "number" and id > 0)
+        end
+    end
+    assert(m:find("|Hgdjtac:1|hLunar Cascade|h", 1, true) and m:find("|Hgdjtac:2|hMycosis|h", 1, true))
+    assert(m:find("|c" .. ns.TACTIC_INK.lead .. "Phase 1|r", 1, true), "the lead is marked")
+    assert(not ns.TacticMarkup("Soul Rip on you: run out.", nil, {}):find(ns.TACTIC_INK.lead, 1, true), "a lead with a spell keeps the spell's colour")
+    -- every spell name is in the English texts, and the other languages keep it as it is
+    for name in pairs(ns.TACTIC_SPELLS) do
+        local seen = false
+        for _, t in pairs(ns.TacticsText) do
+            for _, k in ipairs({ "why", "all", "tank", "heal" }) do
+                if t[k] and t[k]:find(name, 1, true) then seen = true end
+            end
+        end
+        assert(seen, name .. " is in no text")
+    end
+    -- the roles: folded but for the player's own, and the player's pick wins and is kept
+    ns.db.tacOpen = nil
+    local role = ns.TacticRole()
+    eq(ns.TacticOpen("tank"), role == "tank")
+    ns.SetTacticOpen("tank", true)
+    eq(ns.TacticOpen("tank"), true)
+    ns.db.tacOpen = "broken"
+    eq(ns.TacticOpen("heal"), role == "heal", "a broken save is read as none")
+    ns.db.tacOpen = nil
 end)
 
 W.finish()
