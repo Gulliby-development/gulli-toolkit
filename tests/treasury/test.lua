@@ -1411,8 +1411,8 @@ test("every faction has a picture and, where it is known, a level; the menu cove
         by[f.id] = f
         assert(f.icon, "the row carries it: " .. f.id)
     end
-    -- The Watchers: ATT lists no vendor yet, so the items come from the client's item export
-    -- and the quartermaster's place by hand (the generator's QUARTERMASTERS).
+    -- The Watchers: what ATT lists of the quartermaster (since 2026-12-11) and the rest from
+    -- the client's item export, the quartermaster's place by hand (the generator's QUARTERMASTERS).
     assert(by[2819], "The Watchers are a faction of the list")
     eq(by[2819].level, 60, "The Watchers are a raid's faction")
     local per, spot = {}, nil
@@ -1424,7 +1424,7 @@ test("every faction has a picture and, where it is known, a level; the menu cove
     eq(per[5], 4, "four signets at Friendly")
     eq(per[6], 6, "four signets, the filigree and the jewel at Honored")
     eq(per[7], 4, "four signets at Revered")
-    eq(per[8], 4, "four signets at Exalted")
+    eq(per[8], 5, "four signets and the Gray Warden Saber at Exalted")
     eq(spot and spot.who, "Nelanna Keeneye", "the quartermaster")
     eq(spot and spot.map, 1452, "she stands in Winterspring")
     -- Guardians of Hyjal: Aisarra Nightmeadow sells the crafted tier patterns for the faction

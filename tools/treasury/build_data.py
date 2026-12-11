@@ -471,9 +471,11 @@ class Walk:
             cost = ctx.get("cost") or (0, 0)
             new = [first, ctx["standing"], cost[1], cost[0], ctx.get("npc") or 0, ctx.get("side", "")]
             old = row.get(first)
-            # the lowest standing wins (a known one over 0); at the same one, the entry with a price
+            # the lowest standing wins (a known one over 0); at the same one, the entry with a price,
+            # then the one a vendor sells (a quest reward the vendor also sells names no vendor)
             a, b = new[1] or 99, (old[1] or 99) if old else 0
-            if not old or a < b or (a == b and new[2] and not old[2]):
+            if not old or a < b or (a == b and ((new[2] and not old[2]) or
+                                               (new[4] and not old[4] and new[2] == old[2]))):
                 row[first] = new
         for a in args:
             self.walk(a, ctx)
@@ -1231,9 +1233,9 @@ def build(att):
         who = QUARTERMASTERS[fid]
         rows = walk.rows.setdefault(fid, {})
         for item, (standing, level, name) in found.items():
+            hand_level[item] = level
             if item not in rows:
                 rows[item] = [item, standing, 0, 0, who[0], who[4]]
-                hand_level[item] = level
                 if name:
                     att_items.setdefault(item, name)
 
