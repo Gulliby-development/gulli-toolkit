@@ -669,7 +669,6 @@ end
 -- Bosses and loot -----------------------------------------------------------------------------
 
 local MAX_SPELLS = 6
-local OWN_PIPS = 10
 local LOOT_ROW, HEAD_ROW = 38, 26
 -- A boss's loot card holds this many rows of this height.
 local BOSS_LOOT, BOSS_LOOT_ROW = 5, 36
@@ -896,7 +895,7 @@ local function fillLoot(r, item)
     r.icon:SetAlpha(mine and 1 or 0.4)
     r.icon:SetGlow(qualityRing(l.quality))
     r.hover:Hide()
-    r.name:SetText((S.QualityHex(l.quality or 1)) .. (l.name or ("item:" .. l.item)) .. "|r")
+    r.name:SetText((S.QualityHex(l.quality or 1)) .. (l.name or "...") .. "|r")
     r.name:SetAlpha(mine and 1 or 0.55)
     r.sub:SetAlpha(mine and 1 or 0.7)
     local sub = {}
@@ -1305,13 +1304,9 @@ local function fillBossPage()
     elseif b.off then parts[#parts + 1] = ns.OffTag(b.off)
     elseif b.of then parts[#parts + 1] = L.BOSS_N:format(b.n, b.of) end
     p.sub:SetText(table.concat(parts, S.DOT))
-    -- Kills: the count, and how far the player's own drop chances are (ns.OWN_AFTER kills).
+    -- Kills: how often the player killed this boss, for good (owner's request of 2026-12-11).
     local killed = b.kills > 0
     p.kills:SetText(killed and (S.Hex(S.GOOD) .. L.KILLS:format(b.kills) .. "|r") or L.NO_KILLS)
-    local got = math.min(b.kills, ns.OWN_AFTER)
-    for i, pip in ipairs(p.pips) do paint(pip, i <= got * OWN_PIPS / ns.OWN_AFTER and S.GOOD or EMPTY_PIP) end
-    p.own:SetText(got .. "/" .. ns.OWN_AFTER)
-    p.pipBox.kills = b.kills
     for i, row in ipairs(p.spells) do
         local s = b.spells[i]
         row:SetShown(s ~= nil)
@@ -3880,32 +3875,10 @@ local function buildBossPage(parent)
     p.sub:SetPoint("TOPLEFT", p.name, "BOTTOMLEFT", 0, -5)
     p.sub:SetPoint("RIGHT", p.link, "LEFT", -8, 0)
     p.sub:SetWordWrap(false)
-    -- Kills, and a bar of pips: full when the chances shown are the player's own.
+    -- Kills: how often the player killed this boss, kept for good (ns.Slain).
     p.kills = S.Text(b, 12, S.FAINT, nil, "bold")
     p.kills:SetPoint("TOPLEFT", p.sub, "BOTTOMLEFT", 0, -7)
     p.kills:SetWordWrap(false)
-    local box = CreateFrame("Frame", nil, b)
-    box:SetSize(OWN_PIPS * 13 + 40, 16)
-    box:SetPoint("LEFT", p.kills, "RIGHT", 10, 0)
-    box:EnableMouse(true)
-    box:SetScript("OnEnter", function(self)
-        if not GameTooltip then return end
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        local k = self.kills or 0
-        GameTooltip:AddLine(k >= ns.OWN_AFTER and L.OWN_DONE or L.OWN_HINT:format(k, ns.OWN_AFTER), 1, 1, 1, true)
-        GameTooltip:Show()
-    end)
-    box:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
-    p.pipBox = box
-    p.pips = {}
-    for i = 1, OWN_PIPS do
-        local pip = plain(box, "ARTWORK", EMPTY_PIP)
-        pip:SetSize(10, 4)
-        pip:SetPoint("LEFT", (i - 1) * 13, 0)
-        p.pips[i] = pip
-    end
-    p.own = S.Text(box, 12, S.FAINT)
-    p.own:SetPoint("LEFT", OWN_PIPS * 13 + 4, 0)
     -- The abilities by name, two to a line.
     p.spells = {}
     for i = 1, MAX_SPELLS do

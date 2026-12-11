@@ -184,7 +184,70 @@ function ns.NoteModel(unit)
 end
 
 -- The player's own numbers for one boss: kills, and drops by item.
+-- The corpses of a boss the player looted: the base of the player's own drop chances.
 function ns.Kills(npc) return db("kills")[npc] or 0 end
+
+-- How often the player killed each boss, kept for good (owner's request of 2026-12-11, in
+-- place of the bar up to ns.OWN_AFTER): every kill counts once, whatever told us of it (the
+-- encounter's end, the game's kill event, a corpse seen or looted, a member of the group), not
+-- only a corpse the player looted. Counted in ns.NoteRunKill (Map.lua) through ns.CountSlain.
+function ns.Slain(npc) return db("slain")[npc] or 0 end
+-- Bosses that always die in the fight of another one, so a kill of that one is theirs too:
+-- Gyth, Rend Blackhand's mount, falls before Rend gets down (owner's report of 2026-12-11).
+ns.DIES_WITH = { [10429] = { 10339 } }
+-- The creatures already counted, newest first, so a corpse seen again later, looted, or told
+-- of by the kill event never counts twice; at most ns.SLAIN_GUIDS.
+ns.SLAIN_GUIDS = 300
+-- `count` false only notes the creature (a boss the run has as dead already).
+function ns.CountSlain(npc, guid, count)
+    if not ns.db then return false end
+    if type(guid) == "string" and not secret(guid) then
+        local seen = db("slainSeen")
+        for _, g in ipairs(seen) do if g == guid then return false end end
+        table.insert(seen, 1, guid)
+        while #seen > ns.SLAIN_GUIDS do table.remove(seen) end
+    end
+    if count == false then return false end
+    local s = db("slain")
+    s[npc] = (s[npc] or 0) + 1
+    return true
+end
+-- Once, from the loot counts of older versions: a boss keeps at least the kills counted
+-- before, and a boss that dies with another one at least that one's.
+function ns.MigrateSlain()
+    if not ns.db or ns.db.slainV then return end
+    local s, k = db("slain"), db("kills")
+    for npc, n in pairs(k) do
+        if type(n) == "number" and n > (s[npc] or 0) then s[npc] = n end
+    end
+    for main, list in pairs(ns.DIES_WITH) do
+        for _, other in ipairs(list) do
+            local n = math.max(s[main] or 0, s[other] or 0)
+            if n > 0 then s[main], s[other] = n, n end
+        end
+    end
+    ns.db.slainV = 1
+end
+
+-- The game's kill event (PARTY_KILL: the player or a member of the group killed a creature):
+-- a boss of the journal died, also one no encounter tells of (Solakar Flamewreath, whom the
+-- Father Flame calls) and whose corpse nobody looks at. Only inside a party or raid instance.
+function ns.OnPartyKill(guid)
+    if not IsInInstance then return false end
+    local _, kind = IsInInstance()
+    if kind ~= "party" and kind ~= "raid" then return false end
+    local npc = ns.NpcOf(guid)
+    if not npc or not ns.BossDungeon(ns.BossMain(npc)) then return false end
+    return ns.NoteRunKill and ns.NoteRunKill(npc, nil, guid) or false
+end
+
+-- Items the server refused to describe (GET_ITEM_INFO_RECEIVED with success false): a loot line
+-- of the data that the game does not name is left out then, never shown as its id.
+local refused = {}
+function ns.ItemRefused(item, value)
+    if value ~= nil then refused[item] = value or nil end
+    return refused[item] == true
+end
 local function ownDrops(npc) return db("drops")[npc] or {} end
 
 -- The chance of an item from a boss: the table's, or the player's own after ns.OWN_AFTER kills.
@@ -288,7 +351,7 @@ function ns.BossProgress(key)
     for _, b in ipairs((data().boss or {})[key] or {}) do
         if (b[7] or 0) == 0 then
             all = all + 1
-            if ns.Kills(b[1]) > 0 then killed = killed + 1 end
+            if ns.Slain(b[1]) > 0 then killed = killed + 1 end
         end
     end
     return killed, all
@@ -304,7 +367,7 @@ function ns.Bosses(key)
                     display = ns.DisplayOf(b), rare = b[7] == 1, n = i, wing = b[10] or "", spells = {}, loot = {} }
         -- a boss summoned for a quest: off the way, with why (rare flag 2)
         if b[7] == 2 then x.off = (data().off or {})[b[1]] or { "QUEST", "" } end
-        x.kills = ns.Kills(x.npc)
+        x.kills = ns.Slain(x.npc)
         -- dead in this run (Map.lua): what the list marks; `kills` is the lifetime count
         x.run = ns.RunKilled and ns.RunKilled(key, x.npc) or false
         x.group = ns.BossGroup(x.npc)
@@ -323,7 +386,7 @@ function ns.Bosses(key)
             known[l[1]] = true
             local line = lootLine(x.npc, x.name, l[1], l[2], l[3], false)
             -- Quality 0: the data does not know it (an ATT item); a white one the game names stays out.
-            if l[2] > 0 or not line.name or (line.quality or 0) >= 2 then x.loot[#x.loot + 1] = line end
+            if l[2] > 0 or (not line.name and not ns.ItemRefused(l[1])) or (line.quality or 0) >= 2 then x.loot[#x.loot + 1] = line end
         end
         for item in pairs(ownDrops(x.npc)) do
             if not known[item] then x.loot[#x.loot + 1] = lootLine(x.npc, x.name, item, 2, 0, true) end
@@ -498,7 +561,7 @@ function ns.OnLoot()
                 if ns.NoteReal then ns.NoteReal(chest or raw) end
             end
             -- The map's run counts every boss corpse once, also without learn.
-            if npc and not runSeen[guid] and ns.NoteRunKill and ns.NoteRunKill(chest or raw) then runSeen[guid] = true; joined = true end
+            if npc and not runSeen[guid] and ns.NoteRunKill and ns.NoteRunKill(chest or raw, nil, guid) then runSeen[guid] = true; joined = true end
             if npc and npcIndex()[npc] and ns.Get("learn") then
                 if not looted[guid] then
                     looted[guid] = true

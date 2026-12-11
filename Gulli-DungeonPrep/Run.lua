@@ -581,7 +581,7 @@ function ns.NoteSeen(unit)
     -- loot lies in a chest (Jarien and Sothos); a reset brings the corpses back alive
     if okDead and dead == true and ns.NoteRunKill and ns.RunKilled then
         local main = ns.BossMain(npc)
-        if not ns.RunKilled(key, main) and ns.NoteRunKill(npc) then return true end
+        if not ns.RunKilled(key, main) and ns.NoteRunKill(npc, nil, guid) then return true end
     end
     return sign(key, "seen")
 end
