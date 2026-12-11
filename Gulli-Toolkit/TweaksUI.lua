@@ -352,7 +352,7 @@ end
 -- groups by icon only (a tooltip names them). The parts are packed closer than S.Tabs does, so
 -- the full track fits the centre in most languages.
 local function buildTrack(mode)
-    local old = rawget(page, "track")
+    local old = rawget(page, "trackScroll")
     if old then old.frame:Hide() end
     local labels, icons = {}, {}
     for i, f in ipairs(FILTERS) do
@@ -372,6 +372,8 @@ local function buildTrack(mode)
         if labels[i] == "" then b.tip = filterName(f) end
         local bw = labels[i] == "" and 34 or (width(b.text) + 22 + (icons[i] and 18 or 0))
         b:SetWidth(bw)
+        -- S.Tabs lays its parts out again from w0 when the track shows.
+        b.w0 = bw
         b:ClearAllPoints()
         b:SetPoint("TOPLEFT", x, -2)
         b.x = x
@@ -379,9 +381,17 @@ local function buildTrack(mode)
     end
     t.frame:SetWidth(x + 2)
     t:Select(1, true)
-    t.frame:ClearAllPoints()
-    t.frame:SetPoint("TOPLEFT", 0, -66)
-    page.track = t
+    -- A track wider than the page scrolls sideways instead of running out of the hub.
+    local h = S.HScroll(page, t.frame, page.w)
+    h.frame:ClearAllPoints()
+    h.frame:SetPoint("TOPLEFT", 0, -66)
+    local select = t.Select
+    function t:Select(i, quiet)
+        select(self, i, quiet)
+        local b = self.buttons[i]
+        if b then h:Reveal((tonumber(b.x) or 0) - 2, (tonumber((b:GetWidth())) or 0) + 4) end
+    end
+    page.track, page.trackScroll = t, h
     return t
 end
 

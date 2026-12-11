@@ -16,7 +16,7 @@ for k, v in pairs(ns.Game or {}) do S[k] = v end
 -- checks the stamp). Modules released apart run copies of different ages side by side: copies
 -- of one version share their Media and font files and one font watcher, and each shared table
 -- of GulliHUD is laid out by the newest version.
-local SKIN_V = 202612052148 -- stamp 501ec75f323e
+local SKIN_V = 202612111703 -- stamp d371c0a71fcb
 S.VERSION = SKIN_V
 local function hudState()
     GulliHUD = GulliHUD or {}
@@ -1559,6 +1559,85 @@ end
 -- Page tabs over a window's body: S.Tabs with the "line" look.
 function S.PageTabs(parent, labels, width, onSelect, height, icons)
     return S.Tabs(parent, labels, width, onSelect, height or 30, icons, "line")
+end
+
+-- A row wider than its room scrolls sideways (owner's request of 2026-12-11: the Tweaks filter
+-- track ran out of the hub). S.HScroll(parent, row, width) lays row (a frame with its width set)
+-- into a clipping strip of that width. While row is wider, a round arrow at each end (dim at its
+-- end) and the mouse wheel move it by S.HSCROLL_STEP, and h:Reveal(x, w) brings a part into
+-- view. h.frame is the strip: anchor it where row stood. h:Layout() after row or width changed.
+S.HSCROLL_STEP = 120
+S.HSCROLL_ARROW = 24
+
+-- The offset kept inside 0..total-room, and that maximum.
+function S.HScrollOffset(total, room, off)
+    local max = math.max(0, math.floor((tonumber(total) or 0) - (tonumber(room) or 0) + 0.5))
+    off = math.floor((tonumber(off) or 0) + 0.5)
+    if off < 0 then off = 0 elseif off > max then off = max end
+    return off, max
+end
+
+function S.HScroll(parent, row, width)
+    local h = { off = 0, max = 0, width = width, room = width }
+    local height = tonumber((row:GetHeight())) or 30
+    local strip = CreateFrame("Frame", nil, parent)
+    strip:SetSize(width, height)
+    local clip = CreateFrame("Frame", nil, strip)
+    if clip.SetClipsChildren then clip:SetClipsChildren(true) end
+    row:SetParent(clip)
+    h.frame, h.clip, h.row = strip, clip, row
+    local A = S.HSCROLL_ARROW
+    local function arrow(text, dir)
+        local a = S.Button(strip, A, height)
+        a:SetText(text)
+        if a.SetFrameLevel then a:SetFrameLevel((tonumber(strip:GetFrameLevel()) or 0) + 5) end
+        a:SetScript("OnClick", function() h:Scroll(dir * S.HSCROLL_STEP) end)
+        a:Hide()
+        return a
+    end
+    h.left = arrow("\194\171", -1)
+    h.left:SetPoint("LEFT", strip, "LEFT", 0, 0)
+    h.right = arrow("\194\187", 1)
+    h.right:SetPoint("RIGHT", strip, "RIGHT", 0, 0)
+    function h:Layout()
+        local total = tonumber((row:GetWidth())) or 0
+        local over = total > self.width + 0.5
+        local pad = over and (A + 4) or 0
+        self.room = math.max(1, self.width - 2 * pad)
+        clip:ClearAllPoints()
+        clip:SetPoint("TOPLEFT", strip, "TOPLEFT", pad, 0)
+        clip:SetSize(self.room, height)
+        self.off, self.max = S.HScrollOffset(total, self.room, self.off)
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", clip, "TOPLEFT", -self.off, 0)
+        self.left:SetShown(over)
+        self.right:SetShown(over)
+        self.left:SetAlpha(self.off > 0 and 1 or 0.35)
+        self.right:SetAlpha(self.off < self.max and 1 or 0.35)
+    end
+    function h:Scroll(by)
+        self.off = (self.off or 0) + (tonumber(by) or 0)
+        self:Layout()
+    end
+    function h:Reveal(x, w)
+        x, w = tonumber(x) or 0, tonumber(w) or 0
+        if x < self.off then self.off = x
+        elseif x + w > self.off + self.room then self.off = x + w - self.room end
+        self:Layout()
+    end
+    function h:SetWidth(w)
+        self.width = w
+        strip:SetWidth(w)
+        self:Layout()
+    end
+    if strip.EnableMouseWheel then strip:EnableMouseWheel(true) end
+    strip:SetScript("OnMouseWheel", function(_, delta)
+        if h.max > 0 then h:Scroll((tonumber(delta) or 0) > 0 and -S.HSCROLL_STEP or S.HSCROLL_STEP) end
+    end)
+    strip:HookScript("OnShow", function() h:Layout() end)
+    row:HookScript("OnSizeChanged", function() h:Layout() end)
+    h:Layout()
+    return h
 end
 
 -- Layout -------------------------------------------------------------------------------------
