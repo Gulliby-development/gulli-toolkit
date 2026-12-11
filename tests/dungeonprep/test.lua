@@ -1004,7 +1004,7 @@ test("the journal window: every tab with and without boss data", function()
     ns.lootFilter = "wish"; ns.Refresh()
 end)
 
-test("dungeon pictures: the loading screen, then the journal banner, then ours", function()
+test("dungeon pictures: ours first, then the loading screen, then the journal banner", function()
     Fake({})
     local ns = Load()
     local b = ns.Banners("RFC", 2.6)
@@ -1016,9 +1016,12 @@ test("dungeon pictures: the loading screen, then the journal banner, then ours",
     eq(ns.Banners("SFK")[2][1], "Interface\\EncounterJournal\\UI-EJ-DUNGEONBUTTON-ShadowfangKeep")
     _G.EJ_GetInstanceInfo = nil
     local own = ns.Banners("THANES", 2.6)
-    eq(own[1][1], 7963781)
+    eq(own[1][1], "Interface\\AddOns\\Gulli-DungeonPrep\\Banners\\THANES")
     eq(#own, 2)
-    eq(own[2][1], "Interface\\AddOns\\Gulli-DungeonPrep\\Banners\\THANES")
+    eq(own[2][1], 7963781)
+    for _, key in ipairs({ "HYJAL", "BARROW", "ONYXIA" }) do
+        eq(ns.Banners(key, 2.6)[1][1], "Interface\\AddOns\\Gulli-DungeonPrep\\Banners\\" .. key)
+    end
     -- The band keeps the screen's shape and stays inside its picture.
     local function inside(key, aspect, top, bottom, ratio)
         local tc = ns.LoadingCoords(key, aspect)
@@ -1035,7 +1038,7 @@ test("dungeon pictures: the loading screen, then the journal banner, then ours",
     -- Every dungeon has its loading screen, and ours ships with the addon for Forever's own.
     for _, d in ipairs(ns.Data.dungeons) do
         local key = d[1]
-        -- a raid has no picture of its own yet: Onyxia the game's journal, the others their icon
+        -- a raid needs no loading screen: its own picture comes first
         assert(ns.LOADING[key] or ns.IsRaid(key), "a loading screen for " .. key)
         assert(ns.ART[key] or ns.OWN_BANNERS[key] or ns.IsRaid(key), "a second picture for " .. key)
         if ns.OWN_BANNERS[key] then
