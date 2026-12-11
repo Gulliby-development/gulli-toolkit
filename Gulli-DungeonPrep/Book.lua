@@ -421,7 +421,7 @@ ns.BOOK_RIBBONS = {
 }
 ns.BOOK_RIBBON_BACK = { 0.93, 0.84, 0.62 } -- the way back: parchment, with dark words
 ns.RIBBON_H, ns.RIBBON_OPEN_H = 27, 34
-ns.SHELF_OUT = 12 -- how much further the picked shelf's bookmark sticks out to the left
+ns.SHELF_OUT = 5 -- how much further the picked shelf's bookmark sticks out to the left
 local CAP, CAP_U = 12, 24 / 128
 
 local function bookmark(frame, text, onClick, color, back)
@@ -647,8 +647,9 @@ local function upright(b, label)
         m:SetPoint("TOPLEFT", l, "BOTTOMLEFT"); m:SetPoint("BOTTOMRIGHT", r, "TOPRIGHT")
     end
     b.text:ClearAllPoints()
-    b.text:SetPoint("CENTER", b, "CENTER", 0, 0)
-    local long = math.floor((tonumber(b.text:GetStringWidth()) or 40) + 30)
+    -- a turned line keeps its glyphs on the baseline side and a little up: nudge it back
+    b.text:SetPoint("CENTER", b, "CENTER", -2, -3)
+    local long = math.floor((tonumber(b.text:GetStringWidth()) or 40) + 18)
     if b.text.SetRotation then
         b.text:SetText(label)
         b.text:SetRotation(math.pi / 2)
@@ -657,7 +658,7 @@ local function upright(b, label)
         for ch in tostring(label):gmatch("[%z\1-\127\194-\244][\128-\191]*") do chars[#chars + 1] = ch end
         b.text:SetWordWrap(true)
         b.text:SetText(table.concat(chars, "\n"))
-        long = math.floor(#chars * 14 + 24)
+        long = math.floor(#chars * 14 + 16)
     end
     return long
 end
@@ -679,7 +680,7 @@ function ns.BookShelves(labels, selected, onClick, colors)
         rawset(b, "gulliSide", ns.SHELF_W)
         b:SetHeight(long)
         b:ClearAllPoints()
-        b:SetPoint("TOPRIGHT", book.frame, "TOPLEFT", 0, y)
+        b:SetPoint("TOPRIGHT", book.frame, "TOPLEFT", -2, y)
         b:Paint(i == selected)
         b:SetShown(#labels > 1)
         y = y - long - 6
