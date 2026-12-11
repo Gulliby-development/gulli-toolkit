@@ -570,6 +570,21 @@ test("gear for the moment: carrot while mounted, the commission in the Plaguelan
     equip(14, 500); map = 1429
     eq(W.Keys(ns.Missing()), "")
     eq(ns.db.swapBack.COMMISSION, nil)
+    -- The Seal and the Rune of the Dawn do the same job: the best one in the bags is offered,
+    -- and none while any of the three is worn.
+    map = 1423
+    W.items[13209] = 1
+    local l = ns.Missing()
+    eq(W.Keys(l), "SWAP_COMMISSION", "the seal")
+    eq(l[1].act.macrotext, "/equipslot 13 item:13209")
+    W.items[19812] = 1
+    eq(ns.Missing()[1].act.macrotext, "/equipslot 13 item:19812", "the rune first")
+    equip(13, 13209)
+    eq(W.Keys(ns.Missing()), "", "the seal worn: nothing")
+    equip(14, 12846); equip(13, 500)
+    eq(W.Keys(ns.Missing()), "", "the commission worn in the other slot: nothing")
+    equip(14, 500)
+    W.items[13209], W.items[19812] = 0, 0
     IsMounted, C_Map, GetInstanceInfo, W.trinkets = nil, nil, nil, nil
 end)
 

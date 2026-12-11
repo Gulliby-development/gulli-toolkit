@@ -186,7 +186,10 @@ def build_sets(snap, extra):
                     listed.add(iid)
                     if ARMOR_RANK.get(v[2] or "", 0) > ARMOR_RANK[armor]:
                         armor = v[2]
-                    sides.add(faction(v[0], v[7] or "", v[8] or ""))
+                    if kind == "pvp":
+                        # Only a PvP set is one side's. The site files the tier 0.5 quests as
+                        # "Quest (Alliance)", yet both sides do them (Soulforge, Deathdealer's).
+                        sides.add(faction(v[0], v[7] or "", v[8] or ""))
                     if kind == "t05" and v[7] in SET_STEPS:
                         steps[iid] = SET_STEPS.index(v[7]) + 1
             elif piece in extra:
@@ -458,6 +461,8 @@ def build(snap, extra=None, crafted=None):
             "-- English names of the set pieces that are on no list.",
             "D.names = {" + ",".join("[%d]=%s" % (k, lua(v)) for k, v in sorted(set_names.items())) + "}", ""]
 
+    # A class or dungeon set piece is for either side, whatever the site's source says.
+    both = {iid for r in set_rows if r[2] != "pvp" for iid in r[7]}
     rows = []
     for iid in sorted(used):
         v = items[str(iid)]
@@ -467,7 +472,7 @@ def build(snap, extra=None, crafted=None):
             src_index[s] = len(srcs) + 1
             srcs.append(s)
         rows.append("[" + str(iid) + "]=" + lua([ITEM_SLOT.get(slot, slot), QUALITY.get(rarity, 2), ilvl or 0,
-                                                minlvl or 0, src_index[s], faction(name, src or "", kind or ""),
+                                                minlvl or 0, src_index[s], None if iid in both else faction(name, src or "", kind or ""),
                                                 name, _type or ""]))
     out += ["-- Sources: { kind, what, where } (boss + dungeon key, quest, rep + standing, craft + profession...;",
             "-- token + quest, boss, the quest's dungeon key, raid).",

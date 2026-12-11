@@ -57,6 +57,19 @@ local function onScreen(f)
     return true
 end
 
+-- A bag bar's slot buttons (the game's, or an action bar addon's) answer GetBagID too, and that
+-- bar is always on the screen: never take it for a bag window. A real bag window holds the
+-- slots of its bags, many more buttons than a bag bar ever has (backpack, four bags, reagent bag).
+local BAG_BAR_NAMES = { "^MainMenuBarBackpackButton", "^CharacterBag%d+Slot", "^CharacterReagentBag%d+Slot", "^BagsBar", "^MicroButtonAndBagsBar" }
+ns.BAG_WINDOW_MIN = 8
+
+local function barName(f)
+    local name = f.GetName and f:GetName()
+    if type(name) ~= "string" then return false end
+    for _, pat in ipairs(BAG_BAR_NAMES) do if name:find(pat) then return true end end
+    return false
+end
+
 -- An item button of a worn bag that shows.
 local function bagButton(f)
     if type(f) ~= "table" then return false end
@@ -64,12 +77,14 @@ local function bagButton(f)
     local get = f.GetBagID
     if type(get) ~= "function" then return false end
     if not (f.IsObjectType and f:IsObjectType("Button") == true) then return false end
+    if barName(f) then return false end
     local ok, bag = pcall(get, f)
     if not (ok and type(bag) == "number" and bag >= 0 and bag <= S.LastBag()) then return false end
     return onScreen(f)
 end
 
 -- The window a bag button stands in: its highest parent that is not as wide as the screen.
+-- nil when that is a bag bar.
 local function windowOf(button)
     local sw = px(UIParent, UIParent:GetWidth())
     local f, win = button, nil
@@ -77,6 +92,7 @@ local function windowOf(button)
         local p = f.GetParent and f:GetParent()
         if type(p) ~= "table" or p == UIParent or p == WorldFrame then break end
         if p.IsForbidden and p:IsForbidden() == true then break end
+        if barName(p) then return nil end
         local w = px(p, p.GetWidth and p:GetWidth())
         if sw and w and w > sw * 0.8 then break end
         f, win = p, p
@@ -92,15 +108,20 @@ local function findAddonBag()
     if addonBag or type(EnumerateFrames) ~= "function" then return addonBag end
     local f = EnumerateFrames()
     local guard = 0
+    local count, game = {}, {}
+    for _, g in ipairs(gameBags()) do game[g] = true end
     while f and guard < 200000 do
         guard = guard + 1
         if bagButton(f) then
             local win = windowOf(f)
-            local game = false
-            for _, g in ipairs(gameBags()) do if g == win then game = true end end
-            if win and not game then addonBag = win break end
+            if win and not game[win] then count[win] = (count[win] or 0) + 1 end
         end
         f = EnumerateFrames(f)
+    end
+    -- the window with the most bag slots, never one with as few as a bag bar
+    local most = ns.BAG_WINDOW_MIN - 1
+    for win, n in pairs(count) do
+        if n > most then addonBag, most = win, n end
     end
     if addonBag and not hookedWin[addonBag] and addonBag.HookScript then
         hookedWin[addonBag] = true

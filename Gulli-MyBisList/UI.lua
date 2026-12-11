@@ -150,6 +150,12 @@ local function slotButton(parent, slot)
     b.noEnch.text:SetPoint("LEFT", b.noEnch.mark, "RIGHT", 3, 0)
     b.noEnch.text:SetWordWrap(false)
     b.noEnch:Hide()
+    -- an upgrade for this slot is on sale at the auction house: a coin on the icon's corner
+    b.ah = b:CreateTexture(nil, "OVERLAY", nil, 7)
+    b.ah:SetSize(16, 16)
+    b.ah:SetPoint("BOTTOMRIGHT", b.icon, "BOTTOMRIGHT", 4, -4)
+    b.ah:SetTexture("Interface\\Icons\\INV_Misc_Coin_02")
+    b.ah:Hide()
     b.okEnch = b:CreateTexture(nil, "OVERLAY")
     b.okEnch:SetSize(14, 14)
     b.okEnch:SetPoint("TOPRIGHT", -8, -6)
@@ -158,7 +164,15 @@ local function slotButton(parent, slot)
     b:SetScript("OnClick", function(self) ns.slot = self.slot; ns.Refresh() end)
     b:SetScript("OnEnter", function(self)
         if self.itemId or self.enchant then
-            itemTipWith(self, self.itemId and ns.AtLines(self.row) or nil, self.enchant, true)
+            local extra = self.itemId and ns.AtLines(self.row) or {}
+            if self.auction then
+                extra[#extra + 1] = { L.AH_SLOT, S.GOLD_DIM }
+                for _, w in ipairs(self.auction) do
+                    local name = S.QualityHex(ns.ItemQuality(w.item)) .. ns.ItemName(w.item) .. "|r"
+                    extra[#extra + 1] = { "#" .. w.rank .. " " .. name .. "  " .. S.MoneyText(w.price, true), S.TEXT }
+                end
+            end
+            itemTipWith(self, extra, self.enchant, true)
         end
         if not self.selected then S.Fill(self, S.RAISED) end
     end)
@@ -192,8 +206,10 @@ local function paintEnchantTag(b, e)
     b.name:SetPoint("RIGHT", right, 0)
 end
 
-local function paintSlot(b, r, list)
+local function paintSlot(b, r, list, auction)
     b.row = r
+    b.auction = r.state ~= "covered" and auction or nil
+    b.ah:SetShown(b.auction ~= nil)
     local e = r.state ~= "covered" and ns.Enchant(list, r.slot) or nil
     b.enchant = e
     paintEnchantTag(b, e)
@@ -297,7 +313,9 @@ local function makeRow(r)
         local c = self.at and ns.AT_COLOR[self.at]
         local list = ns.Shown()
         local e = list and self.slot and ns.Enchant(list, self.slot) or nil
-        itemTipWith(self, c and { { L["AT_" .. self.at:upper()], c } } or nil, e, self.at == "worn")
+        local extra = c and { { L["AT_" .. self.at:upper()], c } } or {}
+        if self.price then extra[#extra + 1] = { L.AH_PRICE:format(S.MoneyText(self.price)), S.TEXT } end
+        itemTipWith(self, extra, e, self.at == "worn")
     end)
     r.hit:SetScript("OnLeave", function() S.Fill(r, S.CLEAR); hideTip() end)
     r.hit:SetScript("OnClick", function(self)
@@ -341,7 +359,12 @@ local function fillRow(r, it)
     r.dot:SetVertexColor(c[1], c[2], c[3], 1)
     r.hit.at = r.at
     r.hit.slot = it.slot
-    r.tag:SetText(need and colour(L.TAG_LEVEL:format(need), S.MUTED) or "")
+    -- on sale at the auction house: its price at the right (beside the level it needs)
+    local price = not it.worn and not it.have and ns.OnAuction(it.id) or nil
+    r.hit.price = price
+    local tag = need and colour(L.TAG_LEVEL:format(need), S.MUTED) or ""
+    if price then tag = S.MoneyText(price, true) .. (tag ~= "" and ("  " .. tag) or "") end
+    r.tag:SetText(tag)
 end
 
 local function buildCard(parent)
@@ -603,24 +626,27 @@ local function addRow(r)
     r.hit:SetScript("OnEnter", function(self) itemTip(self); tipOverMenu() end)
     r.hit:SetScript("OnLeave", hideTip)
     r.hit:SetScript("OnClick", function(self)
-        if self.itemId then ns.AddTo(ns.ShownRef(), ns.slot, self.itemId) end
+        if self.itemId and not self.onList then ns.AddTo(ns.ShownRef(), ns.slot, self.itemId) end
         adder:Hide()
     end)
 end
 local function addFill(r, id)
     r.hit.itemId = id
+    local at = ns.addOnList and ns.addOnList[id]
+    r.hit.onList = at
     r.icon:SetIcon(ns.ItemIcon(id))
     r.icon:SetGlow(S.QUALITY[ns.ItemQuality(id)])
     r.name:SetText(S.QualityHex(ns.ItemQuality(id)) .. ns.ItemName(id) .. "|r")
     local it = D.item[id]
     r.lvl:SetText(it and it[3] and L.ILVL:format(it[3]) or "")
-    r.src:SetText(ns.SourceText(id))
+    r.src:SetText(at and (S.Hex(S.GOOD) .. L.ADD_ON_LIST:format(at) .. "|r") or ns.SourceText(id))
 end
 
 function ns.AddItems(query)
     local list = ns.Shown()
     if not list then return {} end
-    local ids = ns.Candidates(ns.RefOf(list), ns.slot, query)
+    local ids, onList = ns.Candidates(ns.RefOf(list), ns.slot, query)
+    ns.addOnList = onList or {}
     local out = {}
     for i = 1, math.min(#ids, 60) do out[i] = ids[i] end
     return out
@@ -988,10 +1014,15 @@ local function paintGear()
     local list = ns.Shown()
     if not list then return end
     local rows = ns.SlotRows(list)
-    local byslot = {}
+    local byslot, ah = {}, {}
+    for _, w in ipairs(ns.AuctionWants(list)) do
+        ah[w.slot] = ah[w.slot] or {}
+        local t = ah[w.slot]
+        if #t < 5 then t[#t + 1] = w end
+    end
     for _, r in ipairs(rows) do
         byslot[r.slot] = r
-        paintSlot(gear.slots[r.slot], r, list)
+        paintSlot(gear.slots[r.slot], r, list, ah[r.slot])
     end
     if statBar then paintStats(statBar, list, ns.StatRoom and ns.StatRoom()) end
     local spec = ns.SpecInfo(list.spec)

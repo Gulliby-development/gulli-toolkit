@@ -169,7 +169,7 @@ function Fake(spec)
         -- equip: item id -> the game's equip location, for the set pieces the data has no slot for
         GetItemInfoInstant = function(id) return id, "Armor", "", (W.equip or {})[id] or "" end,
         GetItemInfo = function(id)
-            return "Item" .. id, nil, 3, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, (W.setOf or {})[id]
+            return "Item" .. id, nil, 3, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, (W.bind or {})[id], nil, (W.setOf or {})[id]
         end,
         GetItemSetInfo = function(id) return (W.setNames or {})[id] end,
         -- stats: item id -> the game's stat table; an id in notLoaded is not cached yet
