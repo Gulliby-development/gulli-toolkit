@@ -1360,6 +1360,8 @@ local function onEvent(self, event, a1, ...)
         -- Frames on the screen start hidden: older saves hide the tracker once. The hub's
         -- Unlock mode places it, so it has no lock of its own.
         if not ns.db.hudHidden then ns.db.tracker, ns.db.hudHidden = nil, true end
+        -- the lifetime kill count starts from the loot counts of older versions (Journal.lua)
+        if ns.MigrateSlain then ns.MigrateSlain() end
         ns.db.trackerLocked = nil
         -- the player arrow is gone (owner's decision of 2026-12-06: the game gives no position
         -- or distance inside a dungeon), and so are its switch and the floor heights it learned
@@ -1378,6 +1380,8 @@ local function onEvent(self, event, a1, ...)
         self:RegisterEvent("NAME_PLATE_UNIT_ADDED")
         self:RegisterEvent("ENCOUNTER_START")
         self:RegisterEvent("ENCOUNTER_END")
+        self:RegisterEvent("PARTY_KILL")
+        self:RegisterEvent("PLAYER_REGEN_ENABLED")
         self:RegisterEvent("CHAT_MSG_SYSTEM")
         self:RegisterEvent("CHAT_MSG_ADDON")
         if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then
@@ -1436,6 +1440,16 @@ local function onEvent(self, event, a1, ...)
             if ok then ns.SawCopy(guid) end
         end
     end
+    -- A boss of the journal killed by the player or the group (Journal.lua, ns.OnPartyKill).
+    if event == "PARTY_KILL" then
+        if ns.OnPartyKill and ns.OnPartyKill((...)) and ns.Refresh then ns.Refresh() end
+        return
+    end
+    -- After a fight the boss may lie dead in the target, which then never changed: look at it.
+    if event == "PLAYER_REGEN_ENABLED" then
+        if ns.NoteSeen and ns.inRun and ns.NoteSeen("target") and ns.Refresh then ns.Refresh() end
+        return
+    end
     -- A won encounter marks its boss on the map's run.
     if event == "ENCOUNTER_END" then
         if ns.OnEncounterEnd and ns.OnEncounterEnd(a1, select(4, ...)) and ns.Refresh then ns.Refresh() end
@@ -1477,6 +1491,9 @@ local function onEvent(self, event, a1, ...)
     if (event == "QUEST_ACCEPTED" or event == "QUEST_TURNED_IN") and ns.guide and ns.StepGuide then ns.StepGuide() end
     -- A big dungeon asks for hundreds of loot items at once and each answer is an event:
     -- one refresh for the whole burst, not one per item.
+    if event == "GET_ITEM_INFO_RECEIVED" and ns.ItemRefused and type(a1) == "number" then
+        ns.ItemRefused(a1, (...) == false)
+    end
     if event == "GET_ITEM_INFO_RECEIVED" and C_Timer and C_Timer.After then
         if not ns.refreshWaiting then
             ns.refreshWaiting = true

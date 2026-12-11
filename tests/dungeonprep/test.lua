@@ -725,6 +725,76 @@ test("Jarien and Sothos: the heirloom chest or a spirit's corpse counts the kill
     eq(ns.RunKilled(key, 16102), true)
 end)
 
+test("the lifetime kill count: every way a kill is told counts once, Solakar by the kill event, Gyth with Rend", function()
+    local W = Fake({ level = 60, instance = "party" })
+    local ns = Load()
+    local solakar, gyth, rend = 10264, 10339, 10429
+    -- Solakar has no encounter: the game's kill event tells of him (owner's report of 2026-12-11)
+    W.Fire("PARTY_KILL", "Player-1-AAAA", "Creature-0-1-229-7-10264-1")
+    eq(ns.Slain(solakar), 1, "the kill event counts the boss")
+    eq(ns.RunKilled("UBRS", solakar), true, "and marks him dead in the run")
+    W.Fire("PARTY_KILL", "Player-1-AAAA", "Creature-0-1-229-7-10264-1")
+    corpse("Creature-0-1-229-7-10264-1", { { "|Hitem:12589::|h", 3 } })
+    W.Fire("LOOT_READY")
+    eq(ns.Slain(solakar), 1, "the same creature told again or looted is no second kill")
+    eq(ns.Kills(solakar), 1, "the loot still counts for the drop chances")
+    W.Fire("PARTY_KILL", "Player-1-AAAA", "Creature-0-1-229-7-9999-1")
+    W.Fire("PARTY_KILL", "Player-1-AAAA", nil)
+    issecretvalue = function(v) return v == "Creature-0-1-229-7-10264-2" end
+    W.Fire("PARTY_KILL", "Player-1-AAAA", "Creature-0-1-229-7-10264-2")
+    issecretvalue = nil
+    eq(ns.Slain(solakar), 1, "a mob that is no boss, nothing or a secret GUID counts nothing")
+    -- Rend's encounter: Gyth fell in the same fight, so he counts too, once
+    W.Fire("ENCOUNTER_END", 3063, "Rend", 0, 5, 1)
+    eq(ns.Slain(rend), 1); eq(ns.Slain(gyth), 1, "Gyth dies with Rend")
+    corpse("Creature-0-1-229-7-10339-1", { { "|Hitem:12871::|h", 4 } })
+    W.Fire("LOOT_READY")
+    eq(ns.Slain(gyth), 1, "his corpse of that fight is no second kill")
+    -- a new run counts again; a corpse seen again in it does not
+    ns.NewRun("UBRS")
+    W.Fire("PARTY_KILL", "Player-1-AAAA", "Creature-0-1-229-8-10264-1")
+    eq(ns.Slain(solakar), 2, "the next run's kill counts")
+    ns.NewRun("UBRS")
+    corpse("Creature-0-1-229-8-10264-1", {})
+    W.Fire("LOOT_READY")
+    eq(ns.Slain(solakar), 2, "a creature counted before never counts again, even in a later run")
+    -- outside an instance the kill event is nothing
+    W.instance = "none"
+    W.Fire("PARTY_KILL", "Player-1-AAAA", "Creature-0-1-229-9-10264-1")
+    eq(ns.Slain(solakar), 2)
+    -- a boss page shows the count, with no cap
+    ns.db.slain[solakar] = 37
+    for _, b in ipairs(ns.Bosses("UBRS")) do if b.npc == solakar then eq(b.kills, 37, "no cap at 10") end end
+end)
+
+test("the lifetime kill count starts once from the loot counts of older versions", function()
+    Fake({})
+    local ns = Load()
+    ns.db.slainV, ns.db.slain = nil, nil
+    ns.db.kills = { [10264] = 4, [10339] = 5, [10429] = 6, [639] = 2 }
+    ns.MigrateSlain()
+    eq(ns.Slain(10264), 4); eq(ns.Slain(639), 2)
+    eq(ns.Slain(10339), 6, "Gyth takes Rend's count"); eq(ns.Slain(10429), 6)
+    ns.db.slain[639] = 9
+    ns.MigrateSlain()
+    eq(ns.Slain(639), 9, "only once")
+end)
+
+test("a loot line the server refused to name is left out, never shown as its id", function()
+    local W = Fake({ level = 60 })
+    local ns = Load()
+    local function has(item)
+        for _, b in ipairs(ns.Bosses("UBRS")) do
+            if b.npc == 10429 then
+                for _, l in ipairs(b.loot) do if l.item == item then return true end end
+            end
+        end
+    end
+    assert(has(12588), "an item the data does not know waits while the game loads it")
+    W.Fire("GET_ITEM_INFO_RECEIVED", 12588, false)
+    eq(has(12588), nil, "refused: left out")
+end)
+
 test("a boss without a model in the data: the model the game shows is noted once and kept", function()
     local W = Fake({})
     local ns = Load()
@@ -913,7 +983,7 @@ test("kills: how many bosses are down, the list's headers, the model of the boss
     local W = Fake({ level = 20, areas = AREAS, map = { best = 1454, maps = MAPS, pos = { 0.5, 0.5 } } })
     local ns = Load()
     journal(ns)
-    ns.db.kills = { [639] = 2, [596] = 1 }
+    ns.db.slain = { [639] = 2, [596] = 1 }
     local killed, all = ns.BossProgress("DM")
     eq(killed, 1); eq(all, 2, "the rare is no boss")
     ns.selected = "DM"
@@ -2983,10 +3053,10 @@ end)
 test("the boss list tells this run only: skulls for the dead, cleared by a reset, the wings share a run", function()
     Fake({ level = 60 })
     local ns = Load()
-    ns.db.kills = {}
+    ns.db.slain = {}
     local list = ns.Bosses("STRATL")
     local first, second = list[1], list[2]
-    ns.db.kills[first.npc] = 5                         -- killed five times before, not in this run
+    ns.db.slain[first.npc] = 5                         -- killed five times before, not in this run
     local b = ns.Bosses("STRATL")[1]
     eq(b.kills, 5); eq(b.run, false, "a lifetime kill is no mark of the run")
     local run, dead = ns.RunProgress("STRATL")
@@ -3018,7 +3088,7 @@ test("the boss list tells this run only: skulls for the dead, cleared by a reset
     assert(not ns.RunKilled("STRATL", first.npc), "the reset cleared the run")
     local _, d2 = ns.RunProgress("STRATL")
     eq(d2, 0)
-    eq(ns.Kills(first.npc), 5, "the lifetime count stays")
+    eq(ns.Slain(first.npc), 6, "the lifetime count stays, with this run's kill")
     -- only the leader sees that line: Instance Limit tells the group, and that clears it too
     ns.NoteRunKill(first.npc)
     W.Fire("CHAT_MSG_ADDON", "GulliIL", "RESET\tStratholme", "WHISPER", "Eve-Realm")
