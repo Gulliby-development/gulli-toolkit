@@ -169,7 +169,7 @@ local function fillBoss(r, b)
         r.name:SetWordWrap(false)
         r.sub:SetText(L.TAC_NONE_ROW)
     end
-    r.name:SetPoint("RIGHT", -4, 0)
+    r.name:SetPoint("RIGHT", -2, 0)
     r:SetSelected(b.npc == ns.tacBoss)
 end
 

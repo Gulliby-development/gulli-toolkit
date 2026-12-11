@@ -1451,8 +1451,8 @@ S.dungeonprep = {
         ns.home = false; ns.selected = os.getenv("MAPKEY") or "HYJAL"; ns.Toggle()
     end },
     raidtactics = { spec = dp60, open = function(ns)
-        ns.home = false; ns.selected = "HYJAL"; ns.Toggle(); ns.ShowTab(7)
-        ns.tacBoss = 249787; ns.Refresh()
+        ns.home = false; ns.selected = os.getenv("MAPKEY") or "HYJAL"; ns.Toggle(); ns.ShowTab(7)
+        ns.tacBoss = tonumber(os.getenv("TACBOSS")) or 249787; ns.Refresh()
     end },
     raidmap = { spec = dp60, open = function(ns) ns.home = false; ns.selected = "ONYXIA"; ns.Toggle(); ns.ShowTab(5) end },
     homeinside = { spec = dp60, margin = 70, open = function(ns)
