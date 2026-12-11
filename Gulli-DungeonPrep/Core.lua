@@ -22,6 +22,8 @@ ns.DEFAULTS = {
     -- while the run tracker is on, the rares of the dungeon go into Gulli Mob Finder's list
     -- (owner's request of 2026-12-03: on at first, a switch under the tracker's)
     runRares = true,
+    -- a tactic posted to the raid goes out as a raid warning (off at first: a plain raid line)
+    tacWarn = false,
 }
 
 function ns.Get(key)

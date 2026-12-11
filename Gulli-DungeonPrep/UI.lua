@@ -221,15 +221,22 @@ local function buildOverlay()
         if not (InCombatLockdown and InCombatLockdown()) then self:Hide() end
     end)
     overlay:SetScript("OnUpdate", function(self)
-        if self.owner and not self.owner:IsVisible() and not (InCombatLockdown and InCombatLockdown()) then self:Hide() end
+        if InCombatLockdown and InCombatLockdown() then return end
+        local owner = self.owner
+        if not owner then return end
+        -- a row of a list that scrolls may leave from under the mouse while it stays shown
+        if not owner:IsVisible() or (self.strict and not (owner:IsMouseOver() or self:IsMouseOver())) then
+            self:Hide()
+        end
     end)
     overlay:SetScript("OnEvent", function(self) self:Hide() end)
     overlay:RegisterEvent("PLAYER_REGEN_DISABLED")
     overlay:Hide()
 end
 
-function ns.TargetOver(btn, who, tip)
-    if not who or who == "" or who == "?" or (InCombatLockdown and InCombatLockdown()) then return false end
+-- Lays the secure button over `btn`; only out of combat.
+local function overlayOn(btn)
+    if InCombatLockdown and InCombatLockdown() then return false end
     if not overlay then buildOverlay() end
     local x, y = btn:GetCenter()
     if not x then return false end
@@ -237,8 +244,30 @@ function ns.TargetOver(btn, who, tip)
     overlay:ClearAllPoints()
     overlay:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x, y)
     overlay:SetSize(btn:GetWidth(), btn:GetHeight())
+    return true
+end
+
+function ns.TargetOver(btn, who, tip)
+    if not who or who == "" or who == "?" then return false end
+    if not overlayOn(btn) then return false end
+    overlay:SetAttribute("type", "macro")
     overlay:SetAttribute("macrotext", "/targetexact " .. who)
-    overlay.owner, overlay.who, overlay.tip = btn, who, tip
+    overlay.owner, overlay.who, overlay.tip, overlay.strict, overlay.act = btn, who, tip, false, nil
+    overlay:Show()
+    return true
+end
+
+-- The same button over a mark button of the Tactics page: its click sets a raid target icon
+-- on the player's target or puts a floor marker (`act` of ns.MarkAction), which only a secure
+-- click may do. It never shows in combat.
+function ns.MarkOver(btn, act, tip)
+    if type(act) ~= "table" or not act.marker then return false end
+    if not overlayOn(btn) then return false end
+    overlay:SetAttribute("type", act.type)
+    overlay:SetAttribute("marker", act.marker)
+    overlay:SetAttribute("action", act.action)
+    overlay:SetAttribute("unit", act.unit)
+    overlay.owner, overlay.who, overlay.tip, overlay.strict, overlay.act = btn, nil, tip, true, act
     overlay:Show()
     return true
 end
@@ -1407,6 +1436,7 @@ function ns.Refresh()
     head:SetShown(tab ~= 6)
     if tab == 6 then return end
     fillHead(current, level)
+    if tab == 7 then return ns.FillTactics(ns.selected) end
     if tab == 5 then return fillMapPage() end
     if tab == 4 then return fillChainPage(level) end
     if tab == 1 then return fillBossPage() end
@@ -3738,7 +3768,9 @@ function ns.RefreshMap()
 end
 
 local PAGES
+local buildTactics
 local function showTab(i)
+    if i == 7 and not PAGES[7] and buildTactics then buildTactics() end
     for n, p in ipairs(PAGES) do
         if not (wm.on and p == mapPage) then p:SetShown(n == i) end
     end
@@ -3747,7 +3779,7 @@ local function showTab(i)
     ns.Refresh()
 end
 
--- Opens a tab: 1 bosses, 2 loot, 3 quests, 4 chains, 5 map, 6 settings.
+-- Opens a tab: 1 bosses, 2 loot, 3 quests, 4 chains, 5 map, 6 settings, 7 tactics (raids).
 function ns.ShowTab(i)
     ns.Window()
     tabs:Select(i)
@@ -4050,11 +4082,11 @@ local function build()
     homeBtn:SetPoint("TOPLEFT")
     homeBtn:SetScript("OnClick", function() ns.home, ns.openQuest = true, nil; ns.Refresh() end)
     -- Settings is the gear alone (its name in a tooltip), so the search keeps its room.
-    local tabLabels = { L.TAB_BOSSES, L.TAB_LOOT, L.TAB_QUESTS, L.TAB_CHAINS, L.TAB_MAP, L.TAB_SETTINGS }
-    tabs = S.PageTabs(area, { L.TAB_BOSSES, L.TAB_LOOT, L.TAB_QUESTS, L.TAB_CHAINS, L.TAB_MAP, "" },
+    local tabLabels = { L.TAB_BOSSES, L.TAB_LOOT, L.TAB_QUESTS, L.TAB_CHAINS, L.TAB_MAP, L.TAB_SETTINGS, L.TAB_TACTICS }
+    tabs = S.PageTabs(area, { L.TAB_BOSSES, L.TAB_LOOT, L.TAB_QUESTS, L.TAB_CHAINS, L.TAB_MAP, "", L.TAB_TACTICS },
         nil, showTab, nil,
         { TI .. "INV_Misc_Head_Dragon_01", TI .. "INV_Misc_Bag_10", S.TAB.quests, TI .. "Ability_Hunter_Pathfinding",
-          TI .. "INV_Misc_Map_01", S.TAB.settings })
+          TI .. "INV_Misc_Map_01", S.TAB.settings, TI .. "Ability_Warrior_BattleShout" })
     local gear = tabs.buttons[6]
     if gear and gear.HookScript then
         gear:HookScript("OnEnter", function(self)
@@ -4121,19 +4153,25 @@ local function build()
     PAGES[6]:SetPoint("TOPLEFT", 0, -30 - S.GAP)
     PAGES[6]:SetPoint("BOTTOMRIGHT")
     PAGES[6]:Hide()
+    -- the Tactics page of a raid is built when it first shows
+    buildTactics = function() PAGES[7] = page(ns.BuildTactics(area)) end
     PAGES[1]:Show()
     ns.DisplayFont(frame.title, 17, true)
     -- In the book the way back and the page tabs are dividers on the cover (Book.lua), so the
     -- row they stood in goes and the search moves into the header; in the hub all is as before.
     -- A raid has no quests and no chains (owner's request of 2026-12-11): those tabs go, and
     -- the way back goes to all raids.
-    local RAID_GONE = { [3] = true, [4] = true }
+    -- Tactics is a raid's tab only (owner's request of 2026-12-11) and stands second there.
+    local RAID_GONE, DUNGEON_GONE = { [3] = true, [4] = true }, { [7] = true }
+    local TAB_ORDER = { 1, 7, 2, 3, 4, 5, 6 }
     local function fitTabs(raid)
         if tabs.raid == raid then return end
         tabs.raid = raid
+        local gone = raid and RAID_GONE or DUNGEON_GONE
         local x = 0
-        for i, b in ipairs(tabs.buttons) do
-            local show = not (raid and RAID_GONE[i])
+        for _, i in ipairs(TAB_ORDER) do
+            local b = tabs.buttons[i]
+            local show = not gone[i]
             b:SetShown(show)
             if show then
                 b:ClearAllPoints()
@@ -4149,7 +4187,7 @@ local function build()
     end
     layoutArea = function(book)
         local raid = not ns.home and ns.selected ~= nil and ns.IsRaid(ns.selected)
-        if raid and RAID_GONE[tabs.selected] then
+        if (raid and RAID_GONE or DUNGEON_GONE)[tabs.selected] then
             tabs:Select(1, true)
             for n, p in ipairs(PAGES) do
                 if not (wm.on and p == mapPage) then p:SetShown(n == 1) end
@@ -4158,7 +4196,7 @@ local function build()
         fitTabs(raid)
         search:SetShown(not ns.home and tabs.selected < 4)
         if book then
-            ns.BookTabs(tabLabels, tabs.selected, function(i) tabs:Select(i) end, raid and RAID_GONE or nil)
+            ns.BookTabs(tabLabels, tabs.selected, function(i) tabs:Select(i) end, raid and RAID_GONE or DUNGEON_GONE, TAB_ORDER)
         end
         if area.book == book then return end
         area.book = book
