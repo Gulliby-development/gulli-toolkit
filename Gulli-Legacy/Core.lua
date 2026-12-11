@@ -353,7 +353,7 @@ function ns.Snapshot()
     c.rate = ns.MeasuredRate() or c.rate
     if ns.ReadPvp then
         local rank, foh = ns.ReadPvp()
-        if rank then c.pvpRank = rank end
+        c.pvpRank = rank -- nil when the game gives no real rank, so an old wrong read goes
         if foh then c.foh = foh end
     end
     local avail, spent = treePoints()
