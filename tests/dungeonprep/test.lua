@@ -592,9 +592,9 @@ test("the journal data: bosses in the order of the way, the skull boss at level 
         return table.concat(seen, "|")
     end
     eq(parts("HYJAL"), table.concat({ ns.L.WING_HY_ROOTSPIRE, ns.L.WING_HY_UNDERGROVE, ns.L.WING_HY_LABYRINTH,
-        ns.L.WING_HY_PEAKS, ns.L.WING_HY_BENEATH }, "|"), "Hyjal: the Rootspire, its three wings, beneath it")
-    eq(parts("BARROW"), table.concat({ ns.L.WING_BD_WINTERSPRING, ns.L.WING_BD_HYJAL, ns.L.WING_BD_BLACKMAW,
-        ns.L.WING_BD_PRISON }, "|"), "Barrow Deeps: by entrance, the prison last")
+        ns.L.WING_HY_PEAKS, ns.L.WING_HY_ANTECHAMBER, ns.L.WING_HY_PINNACLE }, "|"), "Hyjal: the Rootspire, its three wings, the antechamber, the pinnacle")
+    eq(parts("BARROW"), table.concat({ ns.L.WING_BD_SHIMMER, ns.L.WING_BD_FUNGI, ns.L.WING_BD_BLACKMAW,
+        ns.L.WING_BD_PRISON }, "|"), "Barrow Deeps: by cave, the prison last")
     local hy = ns.Bosses("HYJAL")
     eq(hy[1].name, "Bandalar"); eq(hy[#hy].name, "The Wild King", "the Wild King last")
     local bd = ns.Bosses("BARROW")

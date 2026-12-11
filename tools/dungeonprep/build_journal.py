@@ -229,21 +229,22 @@ ORDER = {
 # [(part key (a WING_<KEY> text of the addon), npc ids in the order a group meets them)]. The
 # boss list shows a header per part, in this order, which is also the bosses' order.
 # Hyjal Summit (Warcraft Tavern's WoW Forever guide, the owner's Warcraft Logs of the first
-# clear): Bandalar guards the Rootspire, three wings of three bosses branch off it in any order,
-# and their end opens the way beneath Bandalar to the last three.
-# The Barrow Deeps (Wowhead's WoW Forever NPC spots on the raid's map, the owner's Warcraft Logs,
-# the guides' entrances): Chillhowl is the first boss from Winterspring and Amethrax's crystal
-# cave joins its frozen cavern, Well of Sorrow is the first from Mount Hyjal with Khalith's web
-# cave beside it, Elder Tangleclaw holds the Blackmaw halls, and the last three wait in the
-# Vord'anaar Prison behind the Brooch of the Wardens.
+# clear, ForeverDungeonRoutes 1.7.0's rooms): Bandalar guards the Rootspire, three wings of three
+# bosses branch off it in any order, their end opens the ramp beneath Bandalar to the Emerald
+# Antechamber (Council, Nythus), and the Wild King waits on the Dreambound Pinnacle.
+# The Barrow Deeps (ForeverDungeonRoutes 1.7.0's rooms and notes, Wowhead's NPC spots, the owner's
+# Warcraft Logs): Chillhowl and Amethrax in the Shimmering Cavern, Well of Sorrow and Khalith
+# (Silken Hollow) in the Fungi Forest, Elder Tangleclaw in the Blackmaw Den, and the last three
+# in the Vor'danaar Prison behind the Brooch of the Wardens. Part names are the game's subzones.
 QUARTERS = {
     "HYJAL": [("HY_ROOTSPIRE", [249790]),
               ("HY_UNDERGROVE", [250070, 250075, 250077]),
               ("HY_LABYRINTH", [250076, 250081, 257638]),
               ("HY_PEAKS", [249787, 253861, 250074]),
-              ("HY_BENEATH", [250082, 250078, 256409])],
-    "BARROW": [("BD_WINTERSPRING", [259867, 259907]),
-               ("BD_HYJAL", [259866, 259902]),
+              ("HY_ANTECHAMBER", [250082, 250078]),
+              ("HY_PINNACLE", [256409])],
+    "BARROW": [("BD_SHIMMER", [259867, 259907]),
+               ("BD_FUNGI", [259866, 259902]),
                ("BD_BLACKMAW", [259904]),
                ("BD_PRISON", [259911, 259905, 278397])],
 }
