@@ -2475,6 +2475,29 @@ test("the map: the run's kills cut the route into done, skipped, next and later 
     for _, l in ipairs(bm[1].links) do door = door or l.door end
     assert(door, "Blackmaw's first floor has its door")
     eq(ns.MapView("BLACKMAW", {})[2].title, nil)
+    -- the raids (owner's OK of 2026-12-11): Hyjal's four floors linked the way the raid goes, the
+    -- gate on the summit, the shaft by the lake to the Undergrove and back, the circle under
+    -- Bandalar to the Rootspire, then the Pinnacle; its bosses numbered along that way
+    local hy = ns.MapView("HYJAL", {})
+    eq(#hy, 4)
+    local links = {}
+    for f = 1, 4 do
+        links[f] = {}
+        for _, l in ipairs(hy[f].links) do links[f][l.to or "door"] = (links[f][l.to or "door"] or 0) + 1 end
+    end
+    eq(links[1].door, 1); eq(links[1][2], 1, "one way between the summit and the Undergrove: the shaft")
+    eq(links[1][3], 1); eq(links[2][1], 2, "the Undergrove's way in and its flight up")
+    eq(links[3][1], 1); eq(links[3][4], 1); eq(links[4][3], 1)
+    eq(hy[1].down, 3, "the summit's way on is the circle under Bandalar")
+    local order = {}
+    for f = 1, 4 do for _, s in ipairs(hy[f].stops) do order[s.n] = s.npc end end
+    eq(#order, 13); eq(order[1], 249790, "Bandalar first"); eq(order[13], 256409, "the Wild King last")
+    -- the Barrow Deeps: the prison's three off the way, Onyxia on the game's own map
+    local bw, opt = ns.MapView("BARROW", {}), 0
+    for _, s in ipairs(bw[1].stops) do if s.kind == "optional" then opt = opt + 1 end end
+    eq(#bw[1].stops, 8); eq(opt, 3)
+    eq(ns.MapView("ONYXIA", {})[1].map, 248)
+    eq(ns.MapView("ONYXIA", {})[1].title, "Onyxia's Lair")
     -- a boss's fight zone comes with its stop (Varrox's purple magic circle)
     local varrox
     for _, st in ipairs(bm[6].stops) do if st.npc == 247234 then varrox = st end end

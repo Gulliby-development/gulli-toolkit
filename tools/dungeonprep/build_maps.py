@@ -1,6 +1,6 @@
 """Writes Gulli-DungeonPrep/MapData.lua: the route and the boss spots of each dungeon map
-(D.map), read from ForeverDungeonRoutes (github.com/Checkov23/ForeverDungeonRoutes, MIT,
-Data/DefaultRoutes.lua) as text.
+(D.map), read from ForeverDungeonRoutes (github.com/Checkov23/ForeverDungeonRoutes, GPL-3
+since 1.7.0, MIT before; Data/DefaultRoutes.lua) as text.
 
     python3 tools/dungeonprep/build_maps.py <ForeverDungeonRoutes checkout>
 
@@ -53,6 +53,10 @@ MAPS = {
     "ALCAZ": [("alcazprison", [1029941, 1029942])],
     "BLACKMAW": [("blackmawhold", [1029741, 1029742, 1029743, 1029744, 1029745, 1029746])],
     "SHAPERS": [("shapersterrace", [1030011])],
+    # the raids (owner's OK of 2026-12-11): the game has maps for none of them but Onyxia's Lair
+    "HYJAL": [("hyjalsummit", [1029811, 1029812, 1029813, 1029814])],
+    "BARROW": [("barrowdeeps", [1030521])],
+    "ONYXIA": [("onyxia", [248])],
 }
 # where each floor's name goes, on the name scroll of its drawing: x, y and the room for the
 # name, 0..1 of the frame; maps.py draws a scroll there when the drawing has none. Keep it clear
@@ -103,6 +107,9 @@ LABELS = {
     "ALCAZ": [(0.75, 0.9, 0.27), (0.79, 0.9, 0.27)],
     "SHAPERS": [(0.5, 0.11, 0.27)],  # outdoor
     "BLACKMAW": [(0.5, 0.11, 0.27)] + [(0.79, 0.9, 0.27)] * 3 + [(0.84, 0.9, 0.27), (0.79, 0.9, 0.27)],
+    "HYJAL": [(0.5, 0.065, 0.3)] * 4,
+    "BARROW": [(0.5, 0.065, 0.3)],
+    "ONYXIA": [(0.5, 0.065, 0.3)],
 }
 # a boss ForeverDungeonRoutes names otherwise than the game (its note says "Called X in the game")
 ALIASES = {"Infurnus": "Magmatus", "The Butcher": "The Baron",
@@ -133,7 +140,47 @@ HAND = {"ST": [("boss", 220, 0.585, 0.475, "Gasher")],
 MOVE = {"BRD": {"Warder Stilgiss & Verek": (0.5961, 0.6547), "General Angerforge": (0.364, 0.778)},
         # ForeverDungeonRoutes puts these beside the drawn rooms (game rooms of WMOAreaTable agree with the drawing)
         "STRATL": {"Archivist Galford": (0.2515, 0.7465), "Crimson Hammersmith": (0.0998, 0.489),
-                   "Cannon Master Willey": (0.0466, 0.509)}}
+                   "Cannon Master Willey": (0.0466, 0.509)},
+        # ForeverDungeonRoutes does not know where the prison's bosses stand yet and lines them up
+        # at the gate: their rooms (Prison of Desire, Enfeeblement Chamber, Seat of the Raven) as
+        # its own room boxes give them, the pins of another map addon agree
+        "BARROW": {"Ravus and Darlissa": (0.6122, 0.6421), "Del'lynar Songwood": (0.6031, 0.3829),
+                   "Sonya Darkhallow": (0.7561, 0.3326)}}
+# A boss of the map that is no boss of the way: our key -> its name there -> kind. The prison's three
+# open only with the Watchers' reputation, off the way through the Barrow Deeps.
+KINDS = {"BARROW": {"Ravus and Darlissa": "optional", "Del'lynar Songwood": "optional",
+                    "Sonya Darkhallow": "optional"}}
+# A route of our own made from ForeverDungeonRoutes' main ways: our key -> its pieces in order, each an
+# index of its main ways (of the map's floors, in file order) or (floor, points), a way it lacks. The
+# map's links between floors come from where the pieces change floor, so the order is the way the
+# raid goes. Hyjal (owner's OK of 2026-12-11): from the gate to Bandalar, the east and the south
+# wing from his platform, the north wing down the shaft by the lake into the Undergrove, back up
+# by the flight from its platform to the shaft, through the circle under Bandalar into the
+# Rootspire, and after Nythus the Dreambound Pinnacle. Nobody wrote down yet how the Pinnacle is
+# reached: its way starts at the rocks at the top of the circle.
+HYJAL_SHAFT, HYJAL_CIRCLE, HYJAL_FLIGHT = (0.5238, 0.3629), (0.3879, 0.4868), (0.3902, 0.3459)
+
+
+def hyjal(main):
+    start, east, north, under, south, roots = main
+    # Gharalis' platform lies on the Undergrove's first long straight: a point there, so he is passed
+    # on it, not on the way back
+    under = under[:2] + [0.3702, 0.373] + under[2:]
+    back = []  # from Kathris back the way the Undergrove came to its flight up
+    for i in range(len(under) - 2, -1, -2):
+        back += under[i:i + 2]
+        if abs(under[i] - 0.4059) < 1e-3:
+            break
+    up = []  # from the shaft back to Bandalar, on to the circle under his platform
+    for i in range(len(north) - 2, -1, -2):
+        up += north[i:i + 2]
+    return [(1, start), (1, east), (1, south), (1, north), (2, under), (2, back + list(HYJAL_FLIGHT)),
+            (1, up + list(HYJAL_CIRCLE)), (3, roots), (4, [0.5, 0.25, 0.5, 0.5, 0.498, 0.8298])]
+
+
+ROUTES = {"HYJAL": hyjal}
+# keys whose stops follow their route (the raids: the journal's order is by part, not by the way)
+ALONG = {"HYJAL", "BARROW", "ONYXIA"}
 MISSING = []
 
 # A map of our own instead of ForeverDungeonRoutes' (owner's request of 2026-12-02): Lower Blackrock
@@ -370,6 +417,21 @@ def route_block(src, fdr_key):
     return block[:second] if second > 0 else block
 
 
+def along(stops, paths):
+    """the stops in the order the main way passes them: the first piece and point nearest each"""
+    def place(st):
+        best = None
+        for n, (kind, fl, pts) in enumerate(paths):
+            if kind != "main" or fl != st[1]:
+                continue
+            for i in range(0, len(pts) - 1, 2):
+                d = (pts[i] - st[2]) ** 2 + (pts[i + 1] - st[3]) ** 2
+                if best is None or d < best[0] - 1e-9:
+                    best = (d, n, i)
+        return (best[1], best[2]) if best else (len(paths), 0)
+    return sorted(stops, key=place)
+
+
 def nums(s):
     return [round(float(x), 4) for x in s.split(",") if x.strip()]
 
@@ -437,13 +499,17 @@ def build(fdr_src, key, parts, pictures="", dungeons=""):
                         if fl == floors.index(floor) + 1 and abs(pts[i] - x) < 1e-3 and abs(pts[i + 1] - y) < 1e-3:
                             pts[i], pts[i + 1] = nx, ny
                 x, y = nx, ny
+            kind = KINDS.get(key, {}).get(name, kind)
             stops.append((kind, floors.index(floor) + 1, x, y, npc, enc, name))
+    if key in ROUTES:
+        main = [p[2] for p in paths if p[0] == "main"]
+        paths = [("main", fl, pts) for fl, pts in ROUTES[key](main)] + [p for p in paths if p[0] != "main"]
     for kind, floor, x, y, name in HAND.get(key) or []:
         if name not in npcs:
             MISSING.append("%s: %s is not a boss of D.boss.%s" % (key, name, key))
             continue
         stops.append((kind, floors.index(floor) + 1, x, y, npcs[name], 0, name))
-    stops = by_order(key, stops, lambda st: st[4])
+    stops = along(stops, paths) if key in ALONG else by_order(key, stops, lambda st: st[4])
     lines = ["%s = {" % key, "  floors = %d," % len(floors), "  maps = %s," % lua_list([f if f < GAME_MAPS else 0 for f in floors]),
              "  labels = { %s }," % ", ".join(lua_list(xy) for xy in LABELS[key])]
     if key in DOORS:
@@ -485,7 +551,7 @@ def main():
     pictures = (fdr.parent / "Pictures.lua").read_text(encoding="utf-8") + (fdr.parent / "Floors.lua").read_text(encoding="utf-8")
     dungeons = (fdr.parent / "Dungeons.lua").read_text(encoding="utf-8")
     out = [
-        "-- Generated by tools/dungeonprep/build_maps.py from ForeverDungeonRoutes (Checkov23, MIT). Do not edit.",
+        "-- Generated by tools/dungeonprep/build_maps.py from ForeverDungeonRoutes (Checkov23, GPL-3). Do not edit.",
         "local _, ns = ...",
         "local D = ns.Data",
         "-- D.map[dungeon] = { floors = n, maps = { uiMapID per floor, 0 where the game has none },",
