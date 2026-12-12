@@ -559,6 +559,9 @@ ns.MAP_EXTENT = {
     ULDA = { { 0.1949, 0.0259, 0.6760, 0.9631 }, { 0.4478, 0.2745, 0.7259, 0.7056 } },
     WC = { { 0.0525, 0.0652, 0.8117, 0.9501 } },
     ZF = { { 0.2009, 0.1257, 0.6673, 0.9591 } },
+    HYJAL = { { 0.1810, 0.0289, 0.8190, 0.9421 }, { 0.1863, 0.0299, 0.8124, 0.8733 }, { 0.0665, 0.0299, 0.9415, 0.8733 }, { 0.1949, 0.0309, 0.8044, 0.9351 } },
+    BARROW = { { 0.2149, 0.0299, 0.7858, 0.9351 } },
+    ONYXIA = { { 0.1710, 0.0180, 0.8303, 0.9741 } },
 }
 -- Every floor has its ring: the floor is laid smaller in the middle of the texture and Codex
 -- drew the place on all round it to the texture's edges (tools/dungeonprep/ring.py, maps.py),
