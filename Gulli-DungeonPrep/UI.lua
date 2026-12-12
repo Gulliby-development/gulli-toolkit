@@ -1590,6 +1590,8 @@ end
 -- the picture's width the upright holder shows.
 ns.MODEL_VEIL = 0.55
 ns.MODEL_CUT = 0.42
+-- A red health potion beside the boss's health.
+local HP_ICON = "Interface\\Icons\\INV_Potion_51"
 -- The boss page: the model, name, kills, abilities and note on top, the loot under it.
 local function fillBossPage()
     local list = bossCache
@@ -1643,6 +1645,11 @@ local function fillBossPage()
     -- Kills: how often the player killed this boss, for good (owner's request of 2026-12-11).
     local killed = b.kills > 0
     p.kills:SetText(killed and (S.Hex(S.GOOD) .. L.KILLS:format(b.kills) .. "|r") or L.NO_KILLS)
+    local hpText = ns.HealthText(b.hp, b.hpSrc)
+    p.hp:SetShown(hpText ~= nil)
+    p.hp:SetHeight(hpText and 18 or 1)
+    p.hp.text:SetText(hpText or "")
+    p.hp.tip = hpText and ns.HealthTip(b.hpSrc, b.hpData)
     for i, row in ipairs(p.spells) do
         local s = b.spells[i]
         row:SetShown(s ~= nil)
@@ -4238,6 +4245,27 @@ local function buildBossPage(parent)
     p.kills = S.Text(b, 12, S.FAINT, nil, "bold")
     p.kills:SetPoint("TOPLEFT", p.sub, "BOTTOMLEFT", 0, -7)
     p.kills:SetWordWrap(false)
+    -- Health: from the game, Wowhead or a raid log (ns.Health); its source in the tooltip.
+    p.hp = CreateFrame("Frame", nil, b)
+    p.hp:SetHeight(18)
+    p.hp:SetPoint("TOPLEFT", p.kills, "BOTTOMLEFT", 0, -5)
+    p.hp:SetPoint("RIGHT", p.link, "LEFT", -8, 0)
+    p.hp.icon = S.IconBox(p.hp, 18)
+    p.hp.icon:SetPoint("LEFT")
+    p.hp.icon:SetIcon(HP_ICON)
+    p.hp.text = S.Text(p.hp, 12, S.TEXT)
+    p.hp.text:SetPoint("LEFT", p.hp.icon, "RIGHT", 6, 0)
+    p.hp.text:SetPoint("RIGHT")
+    p.hp.text:SetWordWrap(false)
+    p.hp:EnableMouse(true)
+    p.hp:SetScript("OnEnter", function(self)
+        if not (GameTooltip and self.tip) then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine(self.text:GetText() or "", 1, 1, 1)
+        GameTooltip:AddLine(self.tip, nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    p.hp:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     -- The abilities by name, two to a line.
     p.spells = {}
     for i = 1, MAX_SPELLS do
@@ -4245,10 +4273,10 @@ local function buildBossPage(parent)
         row:SetHeight(22)
         local col, line = (i - 1) % 2, math.floor((i - 1) / 2)
         if col == 0 then
-            row:SetPoint("TOPLEFT", p.kills, "BOTTOMLEFT", 0, -9 - line * 23)
+            row:SetPoint("TOPLEFT", p.hp, "BOTTOMLEFT", 0, -7 - line * 23)
             row:SetPoint("RIGHT", b, "RIGHT", -178, 0)
         else
-            row:SetPoint("TOPLEFT", p.kills, "BOTTOMLEFT", 178, -9 - line * 23)
+            row:SetPoint("TOPLEFT", p.hp, "BOTTOMLEFT", 178, -7 - line * 23)
             row:SetPoint("RIGHT", b, "RIGHT")
         end
         row.icon = S.IconBox(row, 20)

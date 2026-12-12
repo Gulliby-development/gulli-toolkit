@@ -1478,6 +1478,12 @@ local function onEvent(self, event, a1, ...)
         if ns.NoteSeen((event == "PLAYER_TARGET_CHANGED" and "target") or (event == "UPDATE_MOUSEOVER_UNIT" and "mouseover") or a1)
             and ns.Refresh then ns.Refresh() end
     end
+    -- A boss's health, as the game shows it (ns.NoteHealth).
+    if ns.NoteHealth then
+        local unit = (event == "PLAYER_TARGET_CHANGED" and "target") or (event == "UPDATE_MOUSEOVER_UNIT" and "mouseover")
+            or (event == "NAME_PLATE_UNIT_ADDED" and a1)
+        if unit and ns.NoteHealth(unit) and ns.Refresh then ns.Refresh() end
+    end
     -- A boss the data has no model for: its model is noted the first time it is seen.
     if ns.NoteModel then
         if event == "PLAYER_TARGET_CHANGED" then ns.NoteModel("target") return end

@@ -37,6 +37,7 @@ to the snapshot, with their models and drop chances.
 The snapshot is untrusted text: it is only read as JSON, never run.
 """
 import json
+import re
 import os
 import sys
 
@@ -44,6 +45,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, "wowhead-dungeons.json")
 WALK = os.path.join(HERE, "att-walk.json")
 OUT = os.path.join(HERE, "..", "..", "Gulli-DungeonPrep", "JournalData.lua")
+# Raid boss health from Warcraft Logs (a raid hides it from addons); wins over Wowhead's.
+HEALTH_LOGS = os.path.join(HERE, "boss-health-logs.json")
 sys.path.insert(0, HERE)
 import att  # noqa: E402
 from build_data import ATT_FILES, DUNGEONS, RAIDS, WINGS, inst  # noqa: E402
@@ -618,8 +621,41 @@ def build(snapshot, walk=None):
     lines.append("D.chest = {")
     lines.extend(chests)
     lines.append("}")
+    lines.extend(health_lines(data, lines))
     unknown = sorted(set(data) - {inst(k) for k in known})
     return "\n".join(lines) + "\n", missing, unknown
+
+
+def health_lines(data, lines):
+    """D.health[npc] = { health, source [, raid size, kills, note] } for the bosses written above:
+    "w" Wowhead's Quick Facts health (the weekly NPC read keeps it in the snapshot), "l" the damage
+    the boss took in a kill on Warcraft Logs (boss-health-logs.json), which wins."""
+    shown = set()
+    body = "\n".join(lines)
+    start = body.index("D.boss = {")
+    for m in re.finditer(r"^\{(\d+),", body[start:body.index("\nD.walk", start)], re.M):
+        shown.add(int(m.group(1)))
+    got = {}
+    for d in data.values():
+        for b in (d.get("bosses") or []) + (d.get("rares") or []):
+            npc, hp = as_int(b.get("id")), as_int(b.get("health"))
+            if npc in shown and hp > 0:
+                got[npc] = "{%d,%s}" % (hp, lua_str("w"))
+    if os.path.exists(HEALTH_LOGS):
+        with open(HEALTH_LOGS, encoding="utf-8") as f:
+            logs = json.load(f).get("npcs") or {}
+        for npc, row in logs.items():
+            npc, hp = as_int(npc), as_int(row.get("health"))
+            if npc in shown and hp > 0:
+                note = row.get("note")
+                got[npc] = "{%d,%s,%d,%d%s}" % (hp, lua_str("l"), as_int(row.get("size")), as_int(row.get("kills")),
+                                                 ("," + lua_str(note)) if note else "")
+    out = ["-- D.health[npc] = { health, source, raid size, kills, note }: \"w\" Wowhead's WoW Forever page,",
+           "--   \"l\" the damage the boss took in a kill on Warcraft Logs (an estimate; HP_NOTE_<note>)."]
+    out.append("D.health = {")
+    out.extend("[%d] = %s," % (npc, got[npc]) for npc in sorted(got))
+    out.append("}")
+    return out
 
 
 def main(src, att_root=None):

@@ -183,6 +183,71 @@ function ns.NoteModel(unit)
     C_Timer.After(ns.MODEL_WAIT, again)
 end
 
+-- A boss's health (owner's request of 2026-12-12): what the game itself showed on the boss
+-- (`health` by npc, noted by ns.NoteHealth), else the data's D.health[npc] = { health, source }:
+-- "w" Wowhead's WoW Forever page (the classic number where WoW Forever kept the boss), "l" the
+-- damage the boss took in a kill on Warcraft Logs (a raid hides its bosses' health from addons,
+-- so only a log can tell; an estimate, shown with "about"). Returns health, source ("seen",
+-- "w", "l") and the data's extra (the raid size of a log, its kills).
+function ns.Health(npc)
+    local all = ns.db and ns.db.health
+    local seen = type(all) == "table" and all[npc]
+    if type(seen) == "number" and seen > 0 then return seen, "seen" end
+    local h = (data().health or {})[npc]
+    if type(h) == "table" and type(h[1]) == "number" and h[1] > 0 then return h[1], h[2], h end
+    return nil
+end
+
+-- The health as the page's line: digits in groups (the game's own BreakUpLargeNumbers, in the
+-- client's way), a log's number rounded to thousands and said as "about".
+function ns.HealthText(hp, src)
+    if type(hp) ~= "number" or hp <= 0 then return nil end
+    if src == "l" then hp = math.floor(hp / 1000 + 0.5) * 1000 end
+    hp = math.floor(hp)
+    local s
+    if BreakUpLargeNumbers then s = BreakUpLargeNumbers(hp) end
+    if type(s) ~= "string" then
+        s = tostring(hp)
+        repeat
+            local n
+            s, n = s:gsub("^(%d+)(%d%d%d)", "%1,%2")
+        until n == 0
+    end
+    return (src == "l" and ns.L.HP_ABOUT or ns.L.HP):format(s)
+end
+
+-- What the health line's tooltip says about where the number comes from. A log's row may name
+-- the raid size and the kills it was read from (D.health's third and fourth values) and a note
+-- (fifth, a HP_NOTE_<KEY> text) where the number is not the plain health bar.
+function ns.HealthTip(src, row)
+    local L = ns.L
+    if src == "seen" then return L.HP_SEEN end
+    if src == "l" then
+        local text = L.HP_LOG:format((row and row[3]) or 20, (row and row[4]) or 1)
+        local note = row and row[5] and L["HP_NOTE_" .. row[5]]
+        if note then text = text .. "\n\n" .. note end
+        return text
+    end
+    return L.HP_WOWHEAD
+end
+
+-- Notes the health the game shows on a boss of the journal in `unit`, when it is a plain number
+-- (in a raid, and in a fight, the game may give a secret value: left alone). The full health
+-- only: a unit already hurt still says its maximum. Behind the learn switch, like the models.
+function ns.NoteHealth(unit)
+    if type(unit) ~= "string" or not ns.Get("learn") or not (UnitGUID and UnitHealthMax) then return end
+    local npc = npcIn(unit)
+    if not (npc and npcIndex()[npc]) then return end
+    local ok, max = pcall(UnitHealthMax, unit)
+    if not ok or secret(max) or type(max) ~= "number" or max <= 1 then return end
+    if not ns.db then return end
+    if type(ns.db.health) ~= "table" then ns.db.health = {} end
+    local all = ns.db.health
+    if all[npc] == max then return end
+    all[npc] = max
+    return true
+end
+
 -- The player's own numbers for one boss: kills, and drops by item.
 -- The corpses of a boss the player looted: the base of the player's own drop chances.
 function ns.Kills(npc) return db("kills")[npc] or 0 end
@@ -368,6 +433,7 @@ function ns.Bosses(key)
         -- a boss summoned for a quest: off the way, with why (rare flag 2)
         if b[7] == 2 then x.off = (data().off or {})[b[1]] or { "QUEST", "" } end
         x.kills = ns.Slain(x.npc)
+        x.hp, x.hpSrc, x.hpData = ns.Health(x.npc)
         -- dead in this run (Map.lua): what the list marks; `kills` is the lifetime count
         x.run = ns.RunKilled and ns.RunKilled(key, x.npc) or false
         x.group = ns.BossGroup(x.npc)

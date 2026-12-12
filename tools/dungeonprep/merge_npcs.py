@@ -11,7 +11,7 @@ as bosses. A boss the snapshot has gets the newer model, abilities and drops. A 
 keeps them: the items AllTheThings lists in the dungeon, or uncommon or better at BOSS_PCT or more
 (a world drop never comes that often). PARTS gives an encounter the model and drops of the NPC
 that carries them. Any other boss or rare of the journal whose page was read again (the weekly
-read, see tools/wowhead/weekly.py) gets the newer model, abilities and drops too, and its drops at
+read, see tools/wowhead/weekly.py) gets the newer model, abilities, drops and health too, and its drops at
 OWN_PCT or more join the zone drops, so an item WoW Forever added to a classic boss shows. Each
 read entry notes the day in "read". The input is untrusted text: it is only read as JSON, never run.
 """
@@ -27,7 +27,7 @@ import build_journal as bj  # noqa: E402
 SNAPSHOT = os.path.join(HERE, "wowhead-dungeons.json")
 # Encounter npc -> the npc whose page has its model and loot (Izha'Rel and Tor'Rel: Tor'Rel).
 PARTS = {253214: 261811}
-KEEP = ("name", "tag", "classification", "displayId", "abilities", "drops")
+KEEP = ("name", "tag", "classification", "displayId", "abilities", "drops", "health")
 OWN_PCT = bj.BOSS_PCT   # a world drop never comes this often from one boss
 
 
