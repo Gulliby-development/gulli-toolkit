@@ -84,7 +84,7 @@ test("a slot's enchant: the client's name, else English, and whether the worn it
     local list = ns.Resolve(REF)
     local head, main, ring = ns.Enchant(list, "head"), ns.Enchant(list, "main"), ns.Enchant(list, "finger1")
     eq(head.name, "Lesser Arcanum of Voracity", "English until the client knows the spell")
-    eq(head.icon, ns.ENCH_ICON.arcanum, "the kind's icon until then")
+    eq(head.icon, "icon11645", "an arcanum shows its item's picture, not the spell's plain one")
     eq(head.state, "none", "worn without an enchant")
     eq(main.name, "Рыцарь", "the client's name")
     eq(main.icon, "spell20034", "the spell's icon")
@@ -105,14 +105,14 @@ test("a slot's enchant: the client's name, else English, and whether the worn it
     eq(gear.slots.main.noEnch:IsShown(), false, "and no tag there")
     eq(gear.slots.finger1.noEnch:IsShown() or gear.slots.finger1.okEnch:IsShown(), false, "no mark with nothing worn")
     eq(gear.slots.off.noEnch:IsShown() or gear.slots.off.okEnch:IsShown(), false, "no mark without an enchant")
-    eq(gear.card.enchCount:IsShown(), true, "the enchant counter")
-    eq(gear.card.enchCount.count:GetText(), "1/3", "one of three slots enchanted")
-    eq(#gear.card.enchCount.missing, 2, "the tooltip names the two others")
+    eq(gear.enchCount:IsShown(), true, "the enchant counter")
+    eq(gear.enchCount.count:GetText(), "1/3", "one of three slots enchanted")
+    eq(#gear.enchCount.missing, 2, "the tooltip names the two others")
     ns.slot = "main"; ns.Refresh()
     eq(gear.card.ench:IsShown(), true, "the row")
     eq(gear.card.ench.enchant.id, 20034, "of the chosen slot")
     ns.slot = "finger2"; ns.Refresh()
-    eq(gear.card.ench:IsShown(), false, "no row without an enchant")
+    eq(rawget(gear.card.ench, "enchant"), nil, "no enchant of the list for this slot")
 end)
 
 test("the tooltip names the best enchant of a list item and what the worn one has", function()
@@ -336,7 +336,7 @@ test("the hub: summary, options, pause and reset", function()
     eq(r.key, "MyBisList", "key")
     eq(r.slash, "/gbis", "slash")
     assert(r.window and r.pause and r.reset and r.summary, "fields")
-    eq(#r.options, 5, "options")
+    eq(#r.options, 6, "options")
     local line, _, tile = r.summary()
     assert(line, "line")
     eq(tile.value, "1/5", "tile")
@@ -922,8 +922,10 @@ test("the set bonuses: no scrolling, they come by themselves and stay over a log
     fakeData(ns)
     fakeSets(ns)
     local h, lines = ns.BonusLayout(5, 177)
-    eq(h, 34, "five rows keep the full height")
-    eq(lines, 2, "and two lines")
+    assert(h * 5 <= 177 and h >= 28, "five rows share the room")
+    eq(lines, 2, "with two lines each")
+    h, lines = ns.BonusLayout(3, 177)
+    assert(h * 3 <= 177 and lines == 3, "three rows have room for three lines")
     h, lines = ns.BonusLayout(6, 177)
     assert(h * 6 <= 177 and lines == 2, "six rows share the room")
     h, lines = ns.BonusLayout(8, 177)
@@ -1013,15 +1015,15 @@ test("the sets page: a class's list, the chosen set and its pieces on the list",
     fakeSets(ns)
     ns.Window():Show()
     ns.ShowTab(2)
-    local _, footer, mainBtn, _, sets = ns.Parts()
+    local _, _, _, _, sets = ns.Parts()
     eq(ns.ShownSet(), 9001, "the class's first set")
     ns.setId = 9002
     ns.Refresh()
     eq(sets.info.id, 9002, "the chosen set")
-    eq(sets.card.cells[1]:IsShown(), true, "a piece")
-    eq(sets.card.cells[3]:IsShown(), false, "two places")
+    eq(sets.card.rows[1]:IsShown(), true, "a piece")
+    eq(sets.card.rows[3]:IsShown(), false, "two places")
     eq(sets.card.chain:IsShown(), true, "the chain's step")
-    eq(mainBtn.text:GetText(), ns.L.SET_ADD, "the footer's button")
+    eq(sets.card.add:IsEnabled(), true, "the card's own button, since the window has no footer")
     assert(ns.PieceLine(sets.info.groups[1]):find("Item101"), "a tier 0.5 piece names the tier 0 one")
     eq(ns.AddShownSet(), 1, "the helm goes on the list, the worn ring does not")
     local mine = ns.MainRef()
@@ -1032,10 +1034,9 @@ test("the sets page: a class's list, the chosen set and its pieces on the list",
     ns.PickSetClass("MAGE")
     eq(ns.ShownSet(), 9003, "another class")
     ns.Refresh()
-    eq(mainBtn:IsEnabled(), false, "another class's set cannot go on the list")
+    eq(sets.card.add:IsEnabled(), false, "another class's set cannot go on the list")
     eq(ns.AddShownSet(), 0, "and does not")
-    ns.ShowTab(3)
-    eq(footer:IsShown(), false, "the settings have no footer")
+    eq(not rawget(ns.Window(), "footer"), true, "the window has no footer on any page")
 end)
 
 -- Stats: hit, crit, attack power or spell damage, healing -------------------------------------------
@@ -1313,6 +1314,359 @@ test("the tooltip event is heard only while a set waits for its bonus texts", fu
     ns.SetBonuses(ns.SetInfo(9002))
     eq(ns.bonusWait, nil, "the texts came")
     eq(ns.ListeningTips(), false, "and the tooltips are not heard any more")
+end)
+
+
+-- The redesign of 2026-12-12: two versions in a copy, own enchants, notices from both --------------
+
+-- Pre-raid and Realistic lists of our own: 103 is only on the Realistic one's head.
+local function fakeTwo(ns)
+    fakeData(ns)
+    local D = ns.Data
+    D.lists.WARRIOR_ARMS.PRE = { head = { 101, 102 }, finger1 = { 201 }, main = { 302 } }
+    D.lists.WARRIOR_ARMS.REAL = { head = { 103, 101 }, finger1 = { 202 }, main = { 302 } }
+    for spec in pairs(D.ench) do D.ench[spec] = nil end
+    D.ench.WARRIOR_ARMS = { PRE = { head = { 15397, "Lesser Arcanum of Voracity", "arcanum" },
+                                    main = { 20034, "Enchant Weapon - Crusader", "ench" } },
+                            REAL = { head = { 15397, "Lesser Arcanum of Voracity", "arcanum" } } }
+    D.ench.WARRIOR_FURY = { PRE = { main = { 13898, "Enchant Weapon - Fiery Weapon", "ench" } } }
+    D.ench.MAGE_FROST = { PRE = { main = { 22749, "Enchant Weapon - Spell Power", "ench" } } }
+end
+local PRE, REAL = "site:WARRIOR_ARMS:PRE", "site:WARRIOR_ARMS:REAL"
+
+test("Copy to mine takes both versions, and the Realistic switch works on the copy", function()
+    Fake({ faction = "Alliance" })
+    local ns = Load()
+    fakeTwo(ns)
+    local ref = ns.CopyList(REAL)
+    local list = ns.Resolve(ref)
+    eq(list.two, true, "a copy of two versions")
+    eq(list.stage, "REAL", "copied from the Realistic list, it shows that one")
+    eq(table.concat(list.slots.head, ","), "103,101", "the Realistic items")
+    eq(table.concat(ns.Resolve(ref, true).slots.head, ","), "101", "the other version: pre-raid, without the Horde item")
+    eq(ns.SetOwnReal(ref, false), true, "the switch")
+    eq(ns.Resolve(ref).stage, "PRE", "now the pre-raid version")
+    eq(table.concat(ns.Resolve(ref).slots.head, ","), "101", "its items")
+    -- an edit goes into the version shown only
+    eq(ns.OwnAdd(ref, "head", 302), true, "added to the pre-raid version")
+    eq(table.concat(ns.Resolve(ref).slots.head, ","), "101,302", "there")
+    ns.SetOwnReal(ref, true)
+    eq(table.concat(ns.Resolve(ref).slots.head, ","), "103,101", "the Realistic version is as it was")
+    -- a copy of the copy keeps both
+    local again = ns.CopyList(ref)
+    eq(ns.Resolve(again).two, true, "both versions again")
+    eq(ns.Resolve(again).stage, "REAL", "and what its switch showed")
+    -- a level list has one version, and its copy no switch
+    local one = ns.CopyList(REF)
+    eq(ns.Resolve(one).two, nil, "one version")
+    eq(ns.Resolve(one, true), nil, "no other version")
+    eq(ns.SetOwnReal(one, true), false, "no switch for it")
+    -- My target from either site version lands in the same copy, on that version
+    eq(ns.OwnFor(PRE), ns.OwnFor(REAL), "one copy for both site versions")
+    -- the site's change of either version is told
+    ns.AckNews(ref)
+    eq(#ns.SiteChanges(ref), 0, "nothing new")
+    ns.Data.lists.WARRIOR_ARMS.REAL.finger1 = { 201, 202 }
+    local ch = ns.SiteChanges(ref)
+    eq(#ch, 1, "one change")
+    eq(ch[1].stage, "REAL", "of the Realistic version"); eq(ch[1].slot, "finger1", "its slot")
+    eq(ch[1].was, 202, "what was first"); eq(ch[1].now, 201, "what is first now")
+    ns.AckNews(ref)
+    eq(#ns.SiteNews(ref), 0, "seen")
+end)
+
+test("an own list saved by an older version, or broken, still opens", function()
+    Fake({ db = { own = { [1] = { name = "Old", spec = "WARRIOR_ARMS", stage = "L40", slots = { head = { 101 } },
+                                  from = REF, snap = { head = 101 } },
+                          [2] = { name = "Bad", spec = "WARRIOR_ARMS", stage = "L40", slots = "x", ench = 5, snap = 7 },
+                          [3] = "junk" }, ownNext = 4 } })
+    local ns = Load()
+    fakeTwo(ns)
+    local old = ns.Resolve("own:1")
+    eq(old.two, nil, "one version, as saved")
+    eq(table.concat(old.slots.head, ","), "101", "its items")
+    eq(ns.Enchant(old, "head"), nil, "the L40 lists have no enchant")
+    eq(#ns.OwnLists(), 2, "the junk entry is not listed")
+    eq(ns.OwnAdd("own:2", "head", 101), true, "a broken list is mended when it is edited")
+    eq(#ns.SiteNews("own:2"), 0, "and tells nothing")
+    eq(ns.SetEnchant("own:2", "main", false), "own:2", "its enchants too")
+    ns.Window():Show()
+    ns.OpenList("own:2")
+    ns.ShowTab(3)
+    assert(#ns.ListRows() == 3, "the lists card: auto and the two lists")
+end)
+
+test("my own enchant for a slot: a pick, no enchant, and back to the list's", function()
+    Fake({ worn = { [16] = 302 }, cdb = { main = PRE } })
+    local ns = Load()
+    fakeTwo(ns)
+    local site = ns.Resolve(PRE)
+    eq(ns.Enchant(site, "main").id, 20034, "the list's pick")
+    local rows = ns.EnchantChoices(site, "main")
+    eq(rows[1].head, "REC", "the list's pick first")
+    eq(rows[2].id, 20034, "it"); eq(rows[2].picked, true, "marked")
+    eq(rows[3].head, "CLASS", "then the class's other specs")
+    eq(rows[4].id, 13898, "Fiery of Fury"); eq(rows[4].who, ns.SpecName("WARRIOR_FURY"), "named by its spec")
+    eq(rows[5].head, "ALL", "then every other enchant of the slot")
+    eq(rows[6].id, 22749, "a mage's")
+    eq(rows[#rows].none, true, "and no enchant last")
+    eq(#ns.EnchantChoices(site, "main", "fiery"), 3, "a search: the head, the enchant, no enchant")
+    eq(#ns.EnchantChoices(site, "neck"), 1, "a slot without enchants offers only none")
+    -- a pick on a site list goes into the own copy
+    local ref = ns.SetEnchant(PRE, "main", 13898)
+    assert(ref and ref:find("^own:"), "the own copy")
+    eq(#ns.OwnLists(), 1, "one copy")
+    local mine = ns.Resolve(ref)
+    eq(ns.Enchant(mine, "main").id, 13898, "my pick"); eq(ns.Enchant(mine, "main").mine, true, "marked as mine")
+    eq(ns.Enchant(mine, "main", true).id, 20034, "the list's own is still known")
+    eq(ns.Enchant(ns.Resolve(PRE), "main").id, 20034, "the site list is untouched")
+    eq(ns.SetEnchant(ref, "main", 999999), nil, "an enchant the data lacks is refused")
+    -- the same pick counts on both versions of the copy
+    ns.SetOwnReal(ref, true)
+    eq(ns.Enchant(ns.Resolve(ref), "main").id, 13898, "also on the Realistic version")
+    ns.SetOwnReal(ref, false)
+    -- no enchant
+    ns.SetEnchant(ref, "main", false)
+    mine = ns.Resolve(ref)
+    eq(ns.Enchant(mine, "main"), nil, "none"); eq(ns.EnchantOff(mine, "main"), true, "by the player's word")
+    local _, of = ns.EnchantProgress(mine)
+    eq(of, 1, "the counter leaves that slot out (the head stays)")
+    local last = ns.EnchantChoices(mine, "main")
+    eq(last[#last].picked, true, "no enchant is the pick")
+    -- back to the list's
+    ns.SetEnchant(ref, "main", nil)
+    eq(ns.Enchant(ns.Resolve(ref), "main").id, 20034, "the list's again")
+    eq(ns.Enchant(ns.Resolve(ref), "main").mine, nil, "not mine")
+    ns.SetEnchant(ref, "main", 20034)
+    eq(ns.db.own[1].ench.main, nil, "picking the list's own keeps no note")
+    -- the window's menu picks through the same call
+    ns.Window():Show()
+    ns.OpenList(ref)
+    ns.slot = "main"; ns.Refresh()
+    ns.PickEnchant({ id = 13898 })
+    eq(ns.Enchant(ns.Resolve(ref), "main").id, 13898, "a click in the menu")
+    ns.PickEnchant({ none = true })
+    eq(ns.EnchantOff(ns.Resolve(ref), "main"), true, "no enchant from the menu")
+end)
+
+test("the enchant in tooltips: behind its switch, my pick or the list's", function()
+    Fake({ worn = { [16] = 999 }, db = { tooltip = true } })
+    local ns = Load()
+    fakeTwo(ns)
+    local ref = ns.SetEnchant(PRE, "main", 13898)
+    ns.SetMain(ref)
+    local function has(lines, text) for _, l in ipairs(lines or {}) do if l.left == text or l.right == text then return true end end end
+    assert(has(ns.TipLines(302), "Enchant Weapon - Fiery Weapon"), "my pick")
+    ns.SetPref("enchMine", false)
+    local theirs = ns.Enchant(ns.Resolve(PRE), "main").name
+    assert(has(ns.TipLines(302), theirs), "the list's pick with the switch off")
+    ns.SetPref("ench", false)
+    assert(not has(ns.TipLines(302), theirs), "no enchant line at all")
+end)
+
+test("notices count the items of both versions of the tracked list, behind their switch", function()
+    Fake({ hub = true, worn = { [1] = 999 }, loot = { 103 } })
+    local ns = Load()
+    fakeTwo(ns)
+    local ref = ns.CopyList(PRE)
+    ns.SetMain(ref)
+    eq(#ns.NoticeLists(), 2, "the version shown and the other one")
+    eq(ns.Wanted(103), "head", "an item of the Realistic version only is wanted")
+    W.Fire("LOOT_READY")
+    eq(W.sounds, 1, "and its drop rings")
+    ns.SetPref("both", false)
+    eq(#ns.NoticeLists(), 1, "the switch off: only the version shown")
+    eq(ns.Wanted(103), nil, "not wanted then")
+    eq(ns.Wanted(101), "head", "the shown version's item still is")
+    ns.SetPref("both", true)
+    -- a better item in the bags, from the other version
+    ns.CheckBags(true)
+    W.items[103] = 1
+    eq(ns.CheckBags(false), 1, "told")
+    eq(ns.CheckBags(false), 0, "once")
+    -- a list of one version has nothing to add
+    ns.SetMain(REF)
+    eq(#ns.NoticeLists(), 1, "one list")
+end)
+
+test("a new empty list, the lists card and what the window opens", function()
+    Fake({ level = 40 })
+    local ns = Load()
+    fakeTwo(ns)
+    local ref = ns.NewList("WARRIOR_ARMS")
+    assert(ref and ref:find("^own:"), "an own list")
+    eq(ns.ListName(ns.Resolve(ref)), ns.L.OWN_NEW:format(ns.SpecName("WARRIOR_ARMS")), "named after the spec")
+    eq(next(ns.Resolve(ref).slots), nil, "empty")
+    local two = ns.CopyList(PRE)
+    ns.SetMain(two)
+    ns.Data.lists.WARRIOR_ARMS.PRE.head = { 103, 101 }
+    local rows = ns.ListRows()
+    eq(rows[1].ref, "auto", "the list by level first"); eq(rows[1].main, false, "not tracked")
+    eq(rows[2].ref, ref, "then the own lists"); eq(rows[2].own, true, "own")
+    assert(rows[2].sub:find(ns.L.LIST_OWN_SUB, 1, true), "made by the player")
+    eq(rows[3].main, true, "the tracked one")
+    assert(rows[3].sub:find(ns.L.VER_TWO, 1, true), "two versions")
+    eq(rows[3].news, 1, "the site changed a slot")
+    ns.Window():Show()
+    ns.OpenList(two)
+    eq(ns.ShownRef(), two, "shown on the gear page")
+    eq(ns.ShownIsMain(), true, "the tracked list")
+    ns.OpenList(ref)
+    eq(ns.ShownIsMain(), false, "another one")
+    ns.OpenList("auto")
+    eq(ns.view, nil, "auto is no pick")
+end)
+
+test("where to get: the strip's words, the Wowhead link and the Journal only when it can open", function()
+    Fake({ worn = { [1] = 103 } })
+    local ns = Load()
+    fakeTwo(ns)
+    eq(ns.WowheadURL("item", 101), "https://www.wowhead.com/forever/item=101", "an item's page")
+    local w = ns.Where(101)
+    eq(w.id, 101, "the item"); eq(w.kind, "boss", "its kind")
+    assert(w.text:find("Boss", 1, true), "its source")
+    eq(w.journal, nil, "no Journal button without Dungeon Journal")
+    eq(ns.OpenJournal(101), false, "and nothing opens")
+    local opened
+    GulliDungeonJournal = { Name = function(key) return key == "SM" and "Scarlet Monastery" or nil end }
+    eq(ns.JournalKey(101), nil, "an older Dungeon Journal cannot open a dungeon")
+    GulliDungeonJournal.Open = function(key) opened = key; return true end
+    eq(ns.JournalKey(101), "SM", "the dungeon's key")
+    eq(ns.Where(101).journal, "SM", "on the strip")
+    eq(ns.OpenJournal(101), true, "opened")
+    eq(opened, "SM", "that dungeon")
+    GulliDungeonJournal.Open = function() error("broken") end
+    eq(ns.OpenJournal(101), false, "a broken Dungeon Journal breaks nothing")
+    GulliDungeonJournal = nil
+    -- a click on a row shows the strip, a second click closes it
+    ns.Window():Show()
+    ns.Show("head")
+    assert(ns.Where(nil) == nil, "nothing for no item")
+end)
+
+test("the sets page: the tier filter", function()
+    Fake({ class = "WARRIOR" })
+    local ns = Load()
+    fakeData(ns)
+    fakeSets(ns)
+    local all = ns.SetRows("WARRIOR")
+    local n = 0
+    for _, tier in ipairs(ns.SET_TIERS) do
+        if tier ~= ns.SET_TIERS[1] then
+            local rows = ns.SetRows("WARRIOR", tier)
+            for _, r in ipairs(rows) do if not r.head then n = n + 1 end end
+        end
+    end
+    local sets = 0
+    for _, r in ipairs(all) do if not r.head then sets = sets + 1 end end
+    assert(sets > 0, "sets")
+    eq(n, sets, "every set is in exactly one tier")
+    ns.Window():Show()
+    ns.ShowTab(2)
+    ns.PickSetTier(ns.SET_TIERS[2])
+    ns.PickSetTier(ns.SET_TIERS[1])
+end)
+
+test("the pages are built when they first show, and the window has no footer", function()
+    Fake({})
+    local ns = Load()
+    fakeTwo(ns)
+    local made = 0
+    local old = CreateFrame
+    CreateFrame = function(...) made = made + 1; return old(...) end
+    eq(made, 0, "loading builds nothing")
+    ns.Window():Show()
+    local gearOnly = made
+    assert(gearOnly > 0, "the gear page")
+    local _, _, _, _, sets, conf = ns.Parts()
+    eq(rawget(sets, "card"), nil, "no sets page yet")
+    eq(rawget(conf, "page"), nil, "no settings page yet")
+    ns.ShowTab(2)
+    assert(made > gearOnly and rawget(sets, "card"), "the sets page on its first show")
+    local withSets = made
+    ns.ShowTab(3)
+    assert(made > withSets and rawget(conf, "page"), "the settings page on its first show")
+    CreateFrame = old
+end)
+
+test("the control row keeps its places on every stage, and the enchant menu closes with its slot", function()
+    Fake({ worn = { [1] = 101 } })
+    local ns = Load()
+    fakeData(ns)
+    ns.Data.lists.WARRIOR_ARMS.REAL = { head = { 103, 101 } }
+    ns.Data.ench.WARRIOR_ARMS = { PRE = { head = { 15404, "Lesser Arcanum of Voracity", "arcanum" } } }
+    ns.Data.ench.WARRIOR_FURY = { PRE = { head = { 15406, "Lesser Arcanum of Voracity", "arcanum" } } }
+    ns.Window():Show()
+    ns.ViewList("WARRIOR_ARMS", "L40")
+    local gear = ns.Parts()
+    eq(gear.real:IsShown(), true, "a level list keeps the switch's place")
+    eq(gear.real:IsEnabled(), false, "switched off there")
+    local words = gear.copyWords
+    ns.ViewList("WARRIOR_ARMS", "PRE")
+    eq(gear.real:IsShown(), true, "at 60 the switch")
+    eq(gear.real:IsEnabled(), true, "works")
+    -- its tooltip says why only while it is off: a working switch shows none, and no error
+    rawset(GameTooltip, "_title", nil)
+    gear.real:GetScript("OnEnter")(gear.real)
+    eq(rawget(GameTooltip, "_title"), nil, "no tooltip on a working switch")
+    eq(gear.copyWords, words, "and Copy looks the same on both")
+    -- two enchants of one name are told apart by the game's stat name
+    for i, n in ipairs({ "Strength", "Agility", "Stamina", "Intellect", "Spirit" }) do _G["SPELL_STAT" .. i .. "_NAME"] = n end
+    local names = {}
+    for _, it in ipairs(ns.EnchantChoices(ns.Shown(), "head")) do
+        if it.id then
+            assert(not names[it.name], "one name twice: " .. it.name)
+            names[it.name] = true
+        end
+    end
+    assert(names["Lesser Arcanum of Voracity - Intellect"] and names["Lesser Arcanum of Voracity - Spirit"], "the stats")
+    for i = 1, 5 do _G["SPELL_STAT" .. i .. "_NAME"] = nil end
+    ns.slot = "head"; ns.Refresh()
+    local menu = ns.OpenEnchant(gear.card.ench.change)
+    eq(menu:IsShown(), true, "the menu")
+    ns.Refresh()
+    eq(menu:IsShown(), true, "stays on a redraw of its slot")
+    ns.slot = "main"; ns.Refresh()
+    eq(menu:IsShown(), false, "another slot closes it")
+end)
+
+test("the book: alone the window wears its cover, in the hub it looks like every module", function()
+    Fake({})
+    local ns = Load()
+    fakeData(ns)
+    eq(ns.BookParts(), nil, "loading builds no cover")
+    local f = ns.Window()
+    f:Show()
+    ns.Refresh()
+    eq(ns.IsBook(), true, "alone it is a book")
+    local book = ns.BookParts()
+    eq(book.stud:IsShown(), true, "the stud closes it")
+    eq(f.close:IsShown(), false, "in place of the cross")
+    eq(book.bands[1]:IsShown(), true, "the cover")
+    eq(#book.tabs, 3, "a bookmark per page")
+    assert(#ns.BOOK_RIBBONS >= #book.tabs, "each with its colour")
+    for _, tab in ipairs(book.tabs) do eq(tab:IsShown(), true, "the bookmarks show") end
+    local gear = ns.Parts()
+    ns.ViewList("WARRIOR_ARMS", "PRE"); ns.slot = "head"; ns.Refresh()
+    eq(gear.card.band.on, true, "the table's head lies on parchment")
+    assert(ns.PageTop() < 20, "the page starts right under the header, with no row left for tabs")
+    ns.BookTab(2):GetScript("OnClick")(ns.BookTab(2))
+    local _, _, _, _, sets = ns.Parts()
+    assert(rawget(sets, "card"), "a bookmark opens its page")
+    ns.ShowTab(1)
+    -- in the hub: no cover, no bookmarks, the skin's own look
+    f.docked = true
+    ns.Refresh()
+    eq(ns.IsBook(), false, "docked it is no book")
+    eq(book.stud:IsShown(), false, "no stud")
+    eq(book.bands[1]:IsShown(), false, "no cover")
+    for _, tab in ipairs(book.tabs) do eq(tab:IsShown(), false, "no bookmarks") end
+    eq(gear.card.band.on, false, "no parchment")
+    assert(ns.PageTop() >= 30, "under the page tabs")
+    f.docked = false
+    ns.Refresh()
+    eq(ns.IsBook(), true, "and alone again it is a book")
+    eq(book.stud:IsShown(), true, "with its stud")
 end)
 
 W.finish()

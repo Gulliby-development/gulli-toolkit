@@ -1,26 +1,31 @@
--- The window: the gear page (the slots worn round a card with the chosen slot's list), the sets
--- page (the sets of a class, and the chosen one piece by piece) and the settings. It only shows what Core.lua worked out.
+-- The window: the gear page (every slot at the left, the chosen slot's whole list as a table at the
+-- right, with where an item comes from on a click and the slot's enchant under it), the sets page
+-- (the sets of a class, and the chosen one piece by piece) and the settings with the player's
+-- lists. It only shows what Core.lua worked out.
 
 local addonName, ns = ...
 local L = ns.L
 local S = ns.Skin
 local D = ns.Data
 
-local frame, footer, tabs, mainBtn, autoBtn, copyBtn, delBtn, statBar
-local pages = {}
+local frame, tabs, statBar
+local pages, builders = {}, {}
 local gear = {}         -- the gear page's parts
 local sets = {}         -- the sets page's parts
+local conf = {}         -- the settings page's parts
 local SETS, SETTINGS = 2, 3
 ns.setClass = nil       -- the class whose sets are shown; nil is the character's
 ns.setId = nil          -- the set shown
+ns.setTier = nil        -- the group of ns.SET_GROUPS the sets page shows; nil is every one
 local current = 1       -- the page tab shown
 ns.view = nil           -- the list shown (a ref); nil shows the main list
 ns.slot = "head"        -- the slot whose list the card shows
+ns.pick = nil           -- the item of that slot whose "where to get" strip is open
+ns.piece = nil          -- the set piece whose strip is open
 
-local SLOT_W, SLOT_H, SLOT_GAP, ROW_H = 196, 44, 4, 40
-local LEFT = { "head", "neck", "shoulder", "back", "chest", "wrist", "hands" }
-local RIGHT = { "waist", "legs", "feet", "finger1", "finger2", "trinket1", "trinket2" }
-local WEAPONS = { "main", "off", "ranged" }
+local LEFT_W, SLOT_H, ROW_H, STRIP_H, ENCH_H = 284, 24, 26, 50, 42
+local SLOTS = { "head", "neck", "shoulder", "back", "chest", "wrist", "hands", "waist", "legs", "feet",
+                "finger1", "finger2", "trinket1", "trinket2", "main", "off", "ranged" }
 local PD = "Interface\\PaperDoll\\UI-PaperDoll-Slot-"
 local SLOT_ART = {
     head = "Head", neck = "Neck", shoulder = "Shoulder", back = "Chest", chest = "Chest", wrist = "Wrists",
@@ -31,7 +36,14 @@ local STAR_ON, STAR_OFF = "Interface\\Icons\\INV_Misc_Gem_Topaz_02", "Interface\
 local OWN_ICON = "Interface\\Icons\\INV_Misc_Note_05"
 local DEL = "Interface\\Buttons\\UI-GroupLoot-Pass-Up"
 local TARGET = "Interface\\Icons\\Ability_Hunter_SniperShot"
+local JOURNAL_ICON = "Interface\\Icons\\INV_Misc_Book_09"
+local LINK_ICON = "Interface\\Icons\\INV_Misc_Note_01"
+local TRACK_ICON = "Interface\\Icons\\Ability_Hunter_MarkedForDeath"
+local BAG_ICON = "Interface\\Icons\\INV_Misc_Bag_08"
+local TICK = "Interface\\RaidFrame\\ReadyCheck-Ready"
 local SEP_H = 16        -- the line over what is worn when it is not on the list
+-- where an item is, as a short word and a mark of its own shape (never by colour alone)
+local AT_WORD = { worn = "ST_WORN", bag = "ST_BAG", miss = "ST_MISS" }
 
 function ns.ClassIcon(class)
     return "Interface\\Icons\\ClassIcon_" .. class:sub(1, 1) .. class:sub(2):lower()
@@ -114,167 +126,320 @@ end
 -- The site ref of what is shown (the main list may be "auto").
 function ns.ShownRef() return ns.RefOf(ns.Shown()) end
 
--- The slot buttons -------------------------------------------------------------------------------------
+-- A small tooltip of one or two lines for a button.
+local function tipOf(b, title, text)
+    b:SetScript("OnEnter", function(self)
+        if not GameTooltip then return end
+        local t = title
+        if type(t) == "function" then t = t(self) end
+        if type(t) ~= "string" or t == "" then return end
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(t)
+        local more = text
+        if type(more) == "function" then more = more(self) end
+        if type(more) == "string" and more ~= "" then GameTooltip:AddLine(more, 1, 1, 1, true) end
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", hideTip)
+end
 
-local function slotButton(parent, slot)
+-- A button of an icon alone.
+local function iconButton(parent, size, icon, inner)
+    local b = S.Button(parent, size, size)
+    S.SetButtonIcon(b, icon, inner or (size - 10))
+    b.btnIcon:ClearAllPoints()
+    b.btnIcon:SetPoint("CENTER")
+    return b
+end
+
+-- A button with a game icon before its text, as wide as both need.
+local function textButton(parent, text, icon, height)
+    local b = S.FitButton(parent, text, height or 26, 60)
+    if icon then
+        S.SetButtonIcon(b, icon, 14)
+        b:SetWidth(b:GetWidth() + 20)
+    end
+    return b
+end
+
+local function linkItem(id)
+    if not (IsModifiedClick and IsModifiedClick("CHATLINK") and id) then return false end
+    local info = C_Item and C_Item.GetItemInfo
+    local _, link
+    if info then _, link = info(id) elseif GetItemInfo then _, link = GetItemInfo(id) end
+    local insert = ChatFrameUtil and ChatFrameUtil.InsertLink or ChatEdit_InsertLink
+    if link and insert then insert(link) end
+    return true
+end
+
+-- Wowhead and Dungeon Journal ------------------------------------------------------------------------
+
+function ns.WowheadURL(kind, id)
+    if not kind or not tonumber(id) then return nil end
+    return "https://www.wowhead.com/forever/" .. kind .. "=" .. tonumber(id)
+end
+
+-- The game cannot open a link: a small box shows it, selected, to copy.
+local linkBox
+function ns.ShowLink(url, title)
+    if not (url and frame) then return nil end
+    local f = linkBox
+    if not f then
+        f = CreateFrame("Frame", nil, frame)
+        linkBox = f
+        f:SetSize(440, 104)
+        f:SetPoint("CENTER")
+        f:SetFrameStrata("FULLSCREEN_DIALOG")
+        if f.SetToplevel then f:SetToplevel(true) end
+        f:EnableMouse(true)
+        S.Box(f, S.SOLID, S.EDGE, S.R_LG)
+        f.title = S.Text(f, 12, S.GOLD)
+        f.title:SetPoint("TOPLEFT", 14, -12)
+        f.title:SetPoint("RIGHT", -44, 0)
+        f.title:SetJustifyH("LEFT")
+        f.title:SetWordWrap(false)
+        f.edit = S.Edit(f, 412, 28)
+        f.edit:SetPoint("TOPLEFT", 14, -34)
+        f.edit:SetJustifyH("LEFT")
+        f.hint = S.Text(f, 12, S.MUTED)
+        f.hint:SetPoint("BOTTOMLEFT", 14, 12)
+        f.hint:SetPoint("RIGHT", -14, 0)
+        f.hint:SetJustifyH("LEFT")
+        f.hint:SetWordWrap(false)
+        f.hint:SetText(L.LINK_HINT)
+        local function close() f:Hide() end
+        f.close = S.Close(f, close)
+        f.close:SetPoint("TOPRIGHT", -4, -4)
+        local function whole(self) if self.HighlightText then self:HighlightText() end end
+        f.edit:SetScript("OnEscapePressed", close)
+        f.edit:SetScript("OnEnterPressed", close)
+        -- the link stays as it is, and stays selected, whatever the player types
+        f.edit:HookScript("OnTextChanged", function(self, user)
+            if user and f.url then self:SetText(f.url); whole(self) end
+        end)
+        f.edit:HookScript("OnMouseUp", whole)
+    end
+    f.url = url
+    f.title:SetText(title and (L.WOWHEAD .. ": " .. title) or L.WOWHEAD)
+    f.edit:SetText(url)
+    f:Show()
+    if f.Raise then f:Raise() end
+    if f.edit.SetFocus then f.edit:SetFocus() end
+    if f.edit.HighlightText then f.edit:HighlightText() end
+    return f
+end
+
+-- The Dungeon Journal key of the dungeon an item drops in, while that module can open it.
+function ns.JournalKey(id)
+    local key = ns.DungeonOf(id)
+    local dj = GulliDungeonJournal
+    if not (key and type(dj) == "table" and type(dj.Open) == "function" and type(dj.Name) == "function") then return nil end
+    local ok, name = pcall(dj.Name, key)
+    if ok and name then return key end
+end
+function ns.OpenJournal(id)
+    local key = ns.JournalKey(id)
+    if not key then return false end
+    local ok, done = pcall(GulliDungeonJournal.Open, key)
+    return ok and done ~= false
+end
+
+-- What the strip under a list says about an item: { id, name, text, kind, need, price, journal }.
+function ns.Where(id, line)
+    if not id then return nil end
+    local text, kind = ns.SourceText(id)
+    if line and line ~= "" then text = line end
+    if text == "" and ns.PieceSource then text = ns.PieceSource(id) end
+    local have = ns.Worn(id) or ns.Carried(id)
+    return { id = id, name = S.QualityHex(ns.ItemQuality(id)) .. ns.ItemName(id) .. "|r",
+             text = text ~= "" and text or L.WHERE_UNKNOWN, kind = kind or "unknown",
+             need = ns.NeedsLevel(id), price = not have and ns.OnAuction(id) or nil, journal = ns.JournalKey(id) }
+end
+
+-- The "where to get" strip: the item, its source in full, and the ways out (Journal, Wowhead).
+local function buildStrip(parent)
+    local s = CreateFrame("Frame", nil, parent)
+    s:SetHeight(STRIP_H)
+    S.Box(s, S.INPUT, S.CARD_EDGE, S.R_MD)
+    s.icon = S.IconBox(s, 26)
+    s.icon:SetPoint("LEFT", 8, 0)
+    s.wow = textButton(s, L.WOWHEAD, LINK_ICON)
+    s.wow:SetPoint("RIGHT", -8, 0)
+    s.wow:SetScript("OnClick", function()
+        if s.info then ns.ShowLink(ns.WowheadURL("item", s.info.id), ns.ItemName(s.info.id)) end
+    end)
+    s.journal = textButton(s, L.JOURNAL, JOURNAL_ICON)
+    s.journal:SetPoint("RIGHT", s.wow, "LEFT", -6, 0)
+    s.journal:SetScript("OnClick", function() if s.info then ns.OpenJournal(s.info.id) end end)
+    s.head = S.Text(s, 12, S.GOLD_DIM, nil, "bold")
+    s.head:SetPoint("TOPLEFT", s.icon, "TOPRIGHT", 8, 2)
+    s.head:SetJustifyH("LEFT")
+    s.head:SetWordWrap(false)
+    s.text = S.Text(s, 12)
+    s.text:SetPoint("BOTTOMLEFT", s.icon, "BOTTOMRIGHT", 8, -2)
+    s.text:SetJustifyH("LEFT")
+    s.text:SetWordWrap(false)
+    s.hit = CreateFrame("Button", nil, s)
+    s.hit:SetPoint("TOPLEFT")
+    s.hit:SetPoint("BOTTOMLEFT")
+    s.hit:SetScript("OnEnter", function(self)
+        local info = s.info
+        if not (GameTooltip and info) then return end
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(info.name)
+        GameTooltip:AddLine(info.text, 1, 1, 1, true)
+        for _, line in ipairs(info.more or {}) do GameTooltip:AddLine(line, S.MUTED[1], S.MUTED[2], S.MUTED[3], true) end
+        GameTooltip:Show()
+    end)
+    s.hit:SetScript("OnLeave", hideTip)
+    function s:Set(info)
+        self.info = info
+        self:SetShown(info ~= nil)
+        if not info then return end
+        self.icon:SetIcon(ns.SRC_ICON[info.kind] or ns.SRC_ICON.unknown or ns.ItemIcon(info.id))
+        self.journal:SetShown(info.journal ~= nil)
+        local last = info.journal and self.journal or self.wow
+        local head = S.Upper(L.WHERE)
+        if info.need then head = head .. "  " .. colour(L.TAG_LEVEL:format(info.need), S.WARN) end
+        if info.price then head = head .. "  " .. L.AH_PRICE:format(S.MoneyText(info.price, true)) end
+        self.head:SetText(head)
+        self.text:SetText(info.text)
+        self.head:SetPoint("RIGHT", last, "LEFT", -8, 0)
+        self.text:SetPoint("RIGHT", last, "LEFT", -8, 0)
+        self.hit:SetPoint("RIGHT", last, "LEFT", -4, 0)
+    end
+    s:Hide()
+    return s
+end
+
+-- The slot rows (the left column) -----------------------------------------------------------------
+
+ns.ENCH_COLOR = { on = S.GOOD, none = S.BAD, empty = S.MUTED }
+
+-- The place of what is worn in a slot, as the left column shows it: "#2", or a dash for an item
+-- that is not on the list.
+function ns.PlaceText(r)
+    if r.state == "covered" or not r.worn then return "", S.FAINT end
+    if r.rank then return "#" .. r.rank, r.rank == 1 and S.GOOD or S.WARN end
+    return "-", S.BAD
+end
+
+local function slotRow(parent, slot)
     local b = CreateFrame("Button", nil, parent)
-    b:SetSize(SLOT_W, SLOT_H)
-    S.Box(b, S.SURFACE, S.CARD_EDGE, S.R_LG)
+    b:SetHeight(SLOT_H)
+    S.Box(b, S.CLEAR, S.CLEAR, S.R_MD)
     b.slot = slot
-    b.icon = S.IconBox(b, 34)
-    b.icon:SetPoint("LEFT", 8, 0)
-    b.name = S.Text(b, 12, S.GOLD_DIM, nil, "bold")
-    b.name:SetPoint("TOPLEFT", b.icon, "TOPRIGHT", 8, -1)
-    b.name:SetPoint("RIGHT", -8, 0)
-    b.name:SetJustifyH("LEFT")
-    b.name:SetWordWrap(false)
-    b.name:SetText(S.Upper(L["SLOT_" .. slot]))
-    b.dot = S.Circle(b, 8, S.BAD, "OVERLAY")
-    b.dot:SetPoint("BOTTOMLEFT", b.icon, "BOTTOMRIGHT", 8, 4)
-    b.state = S.Text(b, 12, S.MUTED)
-    b.state:SetPoint("BOTTOMLEFT", b.icon, "BOTTOMRIGHT", 20, 1)
-    b.state:SetPoint("RIGHT", -8, 0)
-    b.state:SetJustifyH("LEFT")
-    b.state:SetWordWrap(false)
-    -- whether the worn item has the list's enchant: a red tag "No enchant" at the right of the
-    -- slot's name, a small green tick when it has one (the enchant itself is in the tooltip)
-    b.noEnch = CreateFrame("Frame", nil, b)
-    b.noEnch:SetHeight(16)
-    b.noEnch:SetPoint("TOPRIGHT", -7, -5)
-    S.Box(b.noEnch, { S.BAD[1], S.BAD[2], S.BAD[3], 0.16 }, { S.BAD[1], S.BAD[2], S.BAD[3], 0.55 }, 8)
-    b.noEnch.mark = b.noEnch:CreateTexture(nil, "OVERLAY")
-    b.noEnch.mark:SetSize(12, 12)
-    b.noEnch.mark:SetPoint("LEFT", 4, 0)
-    b.noEnch.mark:SetTexture(ns.ENCH_MARK.none)
-    b.noEnch.text = S.Text(b.noEnch, 12, S.BAD, nil, "bold")
-    b.noEnch.text:SetPoint("LEFT", b.noEnch.mark, "RIGHT", 3, 0)
-    b.noEnch.text:SetWordWrap(false)
-    b.noEnch:Hide()
+    b.label = S.Text(b, 12, S.MUTED)
+    b.label:SetPoint("LEFT", 4, 0)
+    b.label:SetWidth(80)
+    b.label:SetJustifyH("LEFT")
+    b.label:SetWordWrap(false)
+    b.label:SetText(L["SLOT_" .. slot])
+    -- the book: the slot's name in the display font, and a red pennant beside the chosen slot
+    ns.BookFont(b.label, 12, false, 12)
+    ns.BookOrnament(function(on)
+        local c = on and S.GOLD_DIM or S.MUTED
+        b.label:SetTextColor(c[1], c[2], c[3], 1)
+    end)
+    b.pennant = b:CreateTexture(nil, "OVERLAY")
+    b.pennant:SetTexture(ns.BOOK_ART .. "Pennant")
+    b.pennant:SetSize(12, 16)
+    b.pennant:SetPoint("RIGHT", b, "LEFT", 1, 0)
+    b.pennant:SetVertexColor(0.74, 0.18, 0.16, 1)
+    b.pennant:Hide()
+    b.icon = S.IconBox(b, 18)
+    b.icon:SetPoint("LEFT", 86, 0)
     -- an upgrade for this slot is on sale at the auction house: a coin on the icon's corner
     b.ah = b:CreateTexture(nil, "OVERLAY", nil, 7)
-    b.ah:SetSize(16, 16)
-    b.ah:SetPoint("BOTTOMRIGHT", b.icon, "BOTTOMRIGHT", 4, -4)
+    b.ah:SetSize(10, 10)
+    b.ah:SetPoint("BOTTOMRIGHT", b.icon, "BOTTOMRIGHT", 3, -3)
     b.ah:SetTexture("Interface\\Icons\\INV_Misc_Coin_02")
     b.ah:Hide()
+    b.place = S.Text(b, 12, S.MUTED, nil, "bold")
+    b.place:SetPoint("RIGHT", -6, 0)
+    b.place:SetWidth(24)
+    b.place:SetJustifyH("RIGHT")
+    b.place:SetWordWrap(false)
+    -- whether the worn item has an enchant: a red cross or a green tick (the words are in the tooltip)
+    b.noEnch = b:CreateTexture(nil, "OVERLAY")
+    b.noEnch:SetSize(12, 12)
+    b.noEnch:SetPoint("RIGHT", -32, 0)
+    b.noEnch:SetTexture(ns.ENCH_MARK.none)
+    b.noEnch:Hide()
     b.okEnch = b:CreateTexture(nil, "OVERLAY")
-    b.okEnch:SetSize(14, 14)
-    b.okEnch:SetPoint("TOPRIGHT", -8, -6)
+    b.okEnch:SetSize(12, 12)
+    b.okEnch:SetPoint("RIGHT", -32, 0)
     b.okEnch:SetTexture(ns.ENCH_MARK.on)
     b.okEnch:Hide()
-    b:SetScript("OnClick", function(self) ns.slot = self.slot; ns.Refresh() end)
+    b.name = S.Text(b, 12)
+    b.name:SetPoint("LEFT", b.icon, "RIGHT", 6, 0)
+    b.name:SetPoint("RIGHT", -48, 0)
+    b.name:SetJustifyH("LEFT")
+    b.name:SetWordWrap(false)
+    b:SetScript("OnClick", function(self)
+        if ns.slot ~= self.slot then ns.pick = nil end
+        ns.slot = self.slot
+        ns.Refresh()
+    end)
     b:SetScript("OnEnter", function(self)
-        if self.itemId or self.enchant then
-            local extra = self.itemId and ns.AtLines(self.row) or {}
-            if self.auction then
-                extra[#extra + 1] = { L.AH_SLOT, S.GOLD_DIM }
-                for _, w in ipairs(self.auction) do
-                    local name = S.QualityHex(ns.ItemQuality(w.item)) .. ns.ItemName(w.item) .. "|r"
-                    extra[#extra + 1] = { "#" .. w.rank .. " " .. name .. "  " .. S.MoneyText(w.price, true), S.TEXT }
-                end
-            end
-            itemTipWith(self, extra, self.enchant, true)
+        local extra = self.itemId and ns.AtLines(self.row) or {}
+        if self.enchant and self.enchant.state then
+            extra[#extra + 1] = { L["ENCH_" .. self.enchant.state:upper()], ns.ENCH_COLOR[self.enchant.state] }
         end
-        if not self.selected then S.Fill(self, S.RAISED) end
+        if self.auction then
+            extra[#extra + 1] = { L.AH_SLOT, S.GOLD_DIM }
+            for _, w in ipairs(self.auction) do
+                local name = S.QualityHex(ns.ItemQuality(w.item)) .. ns.ItemName(w.item) .. "|r"
+                extra[#extra + 1] = { "#" .. w.rank .. " " .. name .. "  " .. S.MoneyText(w.price, true), S.TEXT }
+            end
+        end
+        itemTipWith(self, extra, self.enchant, true)
+        if not self.selected then S.Fill(self, S.HOVER) end
     end)
     b:SetScript("OnLeave", function(self)
         hideTip()
-        S.Fill(self, self.selected and { S.FILL[1], S.FILL[2], S.FILL[3], 0.34 } or S.SURFACE)
+        S.Fill(self, self.selected and { S.FILL[1], S.FILL[2], S.FILL[3], 0.34 } or S.CLEAR)
     end)
     return b
 end
 
-ns.ENCH_COLOR = { on = S.GOOD, none = S.BAD, empty = S.MUTED }
-
--- The enchant tag of a slot button; it keeps only its mark when the word would cut the slot's name.
-local function paintEnchantTag(b, e)
-    local state = e and e.state
-    b.noEnch:SetShown(state == "none")
-    b.okEnch:SetShown(state == "on")
-    local right = -8
-    if state == "none" then
-        local t = b.noEnch.text
-        t:SetText(L.SLOT_NO_ENCH)
-        local room = (tonumber(b:GetWidth()) or SLOT_W) - 58 - 6
-        local name = tonumber(b.name:GetStringWidth()) or 0
-        local word = (tonumber(t:GetStringWidth()) or 0) + 23
-        t:SetShown(name + word <= room)
-        b.noEnch:SetWidth(t:IsShown() and word or 20)
-        right = -(b.noEnch:GetWidth() + 7 + 4)
-    elseif state == "on" then
-        right = -(14 + 8 + 4)
-    end
-    b.name:SetPoint("RIGHT", right, 0)
-end
-
 local function paintSlot(b, r, list, auction)
     b.row = r
-    b.auction = r.state ~= "covered" and auction or nil
+    local covered = r.state == "covered"
+    b.auction = not covered and auction or nil
     b.ah:SetShown(b.auction ~= nil)
-    local e = r.state ~= "covered" and ns.Enchant(list, r.slot) or nil
+    local e = not covered and ns.Enchant(list, r.slot) or nil
     b.enchant = e
-    paintEnchantTag(b, e)
-    local top = r.state ~= "covered" and r.top or nil
+    b.noEnch:SetShown(e ~= nil and e.state == "none")
+    b.okEnch:SetShown(e ~= nil and e.state == "on")
+    local top = not covered and r.top or nil
     b.itemId = top
     b.icon:SetIcon(top and ns.ItemIcon(top) or (PD .. SLOT_ART[r.slot]))
     local text, c = ns.TopText(r)
-    b.state:SetText(text)
-    b.state:SetTextColor(1, 1, 1, 1)
-    if top then
-        b.dot:SetVertexColor(c[1], c[2], c[3], 1)
-        b.state:SetPoint("BOTTOMLEFT", b.icon, "BOTTOMRIGHT", 20, 1)
-    else
-        b.state:SetTextColor(c[1], c[2], c[3], 1)
-        b.state:SetPoint("BOTTOMLEFT", b.icon, "BOTTOMRIGHT", 8, 1)
-    end
-    b.dot:SetShown(top ~= nil)
+    b.name:SetText(text)
+    if top then b.name:SetTextColor(1, 1, 1, 1) else b.name:SetTextColor(c[1], c[2], c[3], 1) end
     b.icon:SetGlow(top and c or nil)
     b.icon:SetAlpha(r.counted and 1 or 0.45)
+    local place, pc = ns.PlaceText(r)
+    b.place:SetText(place)
+    b.place:SetTextColor(pc[1], pc[2], pc[3], 1)
     b.selected = ns.slot == r.slot
-    S.Fill(b, b.selected and { S.FILL[1], S.FILL[2], S.FILL[3], 0.34 } or S.SURFACE)
-    S.SetBorder(b, b.selected and S.FILL_EDGE or S.CARD_EDGE)
+    b.pennant:SetShown(b.selected and ns.IsBook())
+    S.Fill(b, b.selected and { S.FILL[1], S.FILL[2], S.FILL[3], 0.34 } or S.CLEAR)
 end
 
--- The card of the chosen slot --------------------------------------------------------------------------
+-- The table of the chosen slot ------------------------------------------------------------------------
+
+local COL_SRC, COL_AH = 140, 62
+-- without prices the level tag alone stands in the last column, and the source takes its room
+local COL_SRC_WIDE, COL_LEVEL = 158, 78   -- a level tag in its longest language
 
 local function makeRow(r)
     r.body = CreateFrame("Frame", nil, r)
     r.body:SetPoint("BOTTOMLEFT")
     r.body:SetPoint("BOTTOMRIGHT")
     r.body:SetHeight(ROW_H)
-    r.rank = S.Text(r, 14, S.MUTED, nil, "bold")
-    r.rank:SetPoint("LEFT", r.body, "LEFT", 4, 0)
-    r.rank:SetWidth(22)
-    r.rank:SetJustifyH("CENTER")
-    r.icon = S.IconBox(r, 30)
-    r.icon:SetPoint("LEFT", r.body, "LEFT", 30, 0)
-    -- an own list's row: up, down, remove (the hit area lies under them)
-    r.tools = CreateFrame("Frame", nil, r)
-    r.tools:SetPoint("RIGHT", r.body, "RIGHT", -4, 0)
-    r.tools:SetSize(1, 26)
-    local function tool(icon, tip, fn)
-        local b = S.Button(r.tools, 26, 26)
-        S.SetButtonIcon(b, icon, 14)
-        b.btnIcon:ClearAllPoints()
-        b.btnIcon:SetPoint("CENTER")
-        b:SetScript("OnClick", function() local it = r.item; if it then fn(it) end end)
-        b:SetScript("OnEnter", function(self)
-            if not GameTooltip then return end
-            GameTooltip:SetOwner(self, "ANCHOR_TOP")
-            GameTooltip:SetText(tip)
-            GameTooltip:Show()
-        end)
-        b:SetScript("OnLeave", hideTip)
-        return b
-    end
-    -- "My target": the same button on every row but the first
-    r.aim = tool(TARGET, L.TARGET, function(it) ns.SetTarget(ns.ShownRef(), it.slot, it.id) end)
-    r.aim:SetScript("OnEnter", function(self)
-        if not GameTooltip then return end
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText(L.TARGET)
-        GameTooltip:AddLine(L.TARGET_TIP, 1, 1, 1, true)
-        GameTooltip:Show()
-    end)
+    S.Box(r.body, S.CLEAR, S.CLEAR, S.R_MD)
     r.sep = S.Text(r, 12, S.MUTED, nil, "bold")
     r.sep:SetPoint("TOPLEFT", 4, -2)
     r.sep:SetPoint("TOPRIGHT", -4, -2)
@@ -285,48 +450,76 @@ local function makeRow(r)
     r.sepLine:SetPoint("TOPLEFT", 0, 0)
     r.sepLine:SetPoint("TOPRIGHT", 0, 0)
     r.sepLine:SetHeight(1)
-    r.del = tool(DEL, L.REMOVE, function(it) ns.OwnRemove(it.ref, it.slot, it.id) end)
+    r.rank = S.Text(r, 12, S.MUTED, nil, "bold")
+    r.rank:SetPoint("LEFT", r.body, "LEFT", 2, 0)
+    r.rank:SetWidth(18)
+    r.rank:SetJustifyH("CENTER")
+    -- the book: the list's first item wears a gold medal under its number
+    r.medal = r:CreateTexture(nil, "BORDER")
+    r.medal:SetTexture(ns.BOOK_ART .. "Medal")
+    r.medal:SetSize(20, 20)
+    r.medal:SetPoint("CENTER", r.rank, "CENTER", 0, 0)
+    r.medal:Hide()
+    r.icon = S.IconBox(r, 20)
+    r.icon:SetPoint("LEFT", r.body, "LEFT", 24, 0)
+    -- "My target" on every row but the first; an own list's rows can be removed
+    r.tools = CreateFrame("Frame", nil, r)
+    r.tools:SetPoint("RIGHT", r.body, "RIGHT", -2, 0)
+    r.tools:SetSize(1, 22)
+    r.aim = iconButton(r.tools, 22, TARGET, 14)
     r.aim:SetPoint("LEFT", 0, 0)
-    r.del:SetPoint("LEFT", r.aim, "RIGHT", 2, 0)
-    r.tag = S.Text(r, 12, S.MUTED)
-    r.tag:SetPoint("TOPRIGHT", r.tools, "TOPLEFT", -4, 3)
-    r.tag:SetJustifyH("RIGHT")
-    r.tag:SetWordWrap(false)
-    r.dot = S.Circle(r, 8, S.BAD, "OVERLAY")
-    r.dot:SetPoint("TOPLEFT", r.icon, "TOPRIGHT", 9, -4)
-    r.name = S.Text(r, 13)
-    r.name:SetPoint("TOPLEFT", r.icon, "TOPRIGHT", 21, 0)
-    r.name:SetPoint("RIGHT", r.tag, "LEFT", -6, 0)
-    r.name:SetJustifyH("LEFT")
-    r.name:SetWordWrap(false)
+    r.aim:SetScript("OnClick", function()
+        local it = r.item
+        if it then ns.SetTarget(ns.ShownRef(), it.slot, it.id) end
+    end)
+    tipOf(r.aim, L.TARGET, L.TARGET_TIP)
+    r.del = iconButton(r.tools, 22, DEL, 14)
+    r.del:SetScript("OnClick", function()
+        local it = r.item
+        if it then ns.OwnRemove(it.ref, it.slot, it.id) end
+    end)
+    tipOf(r.del, L.REMOVE)
+    -- where it is: a tick worn, a bag carried, nothing while it is not found (the word in the tooltip)
+    r.mark = r:CreateTexture(nil, "OVERLAY")
+    r.mark:SetSize(14, 14)
+    r.mark:SetPoint("RIGHT", r.tools, "LEFT", -4, 0)
+    r.ah = S.Text(r, 12, S.MUTED)
+    r.ah:SetPoint("RIGHT", r.tools, "LEFT", -24, 0)
+    r.ah:SetJustifyH("RIGHT")
+    r.ah:SetWordWrap(false)
     r.src = S.Text(r, 12, S.MUTED)
-    r.src:SetPoint("BOTTOMLEFT", r.icon, "BOTTOMRIGHT", 9, 0)
-    r.src:SetPoint("RIGHT", r.tools, "LEFT", -6, 0)
+    r.src:SetPoint("RIGHT", r.ah, "LEFT", -8, 0)
+    r.src:SetWidth(COL_SRC)
     r.src:SetJustifyH("LEFT")
     r.src:SetWordWrap(false)
+    r.name = S.Text(r, 12)
+    r.name:SetPoint("LEFT", r.icon, "RIGHT", 6, 0)
+    r.name:SetPoint("RIGHT", r.src, "LEFT", -8, 0)
+    r.name:SetJustifyH("LEFT")
+    r.name:SetWordWrap(false)
     r.hit = CreateFrame("Button", nil, r)
-    r.hit:SetAllPoints()
+    r.hit:SetAllPoints(r.body)
     r.hit:SetFrameLevel((tonumber(r:GetFrameLevel()) or 1))
     r.tools:SetFrameLevel((tonumber(r:GetFrameLevel()) or 1) + 2)
     r.hit:SetScript("OnEnter", function(self)
-        S.Fill(r, S.HOVER)
+        if not r.chosen then S.Fill(r.body, S.HOVER) end
         local c = self.at and ns.AT_COLOR[self.at]
         local list = ns.Shown()
         local e = list and self.slot and ns.Enchant(list, self.slot) or nil
         local extra = c and { { L["AT_" .. self.at:upper()], c } } or {}
         if self.price then extra[#extra + 1] = { L.AH_PRICE:format(S.MoneyText(self.price)), S.TEXT } end
+        extra[#extra + 1] = { L.ROW_HINT, S.FAINT }
         itemTipWith(self, extra, e, self.at == "worn")
     end)
-    r.hit:SetScript("OnLeave", function() S.Fill(r, S.CLEAR); hideTip() end)
+    r.hit:SetScript("OnLeave", function()
+        S.Fill(r.body, r.chosen and { S.FILL[1], S.FILL[2], S.FILL[3], 0.34 } or S.CLEAR)
+        hideTip()
+    end)
     r.hit:SetScript("OnClick", function(self)
         -- Shift-click links the item in chat, like the game's own lists
-        if IsModifiedClick and IsModifiedClick("CHATLINK") and self.itemId then
-            local info = C_Item and C_Item.GetItemInfo
-            local _, link
-            if info then _, link = info(self.itemId) elseif GetItemInfo then _, link = GetItemInfo(self.itemId) end
-            local insert = ChatFrameUtil and ChatFrameUtil.InsertLink or ChatEdit_InsertLink
-            if link and insert then insert(link) end
-        end
+        if linkItem(self.itemId) then return end
+        ns.pick = ns.pick ~= self.itemId and self.itemId or nil
+        ns.Refresh()
     end)
 end
 
@@ -337,94 +530,99 @@ local function fillRow(r, it)
     local onList = it.rank ~= nil
     r.sep:SetShown(it.sep == true)
     r.sepLine:SetShown(it.sep == true)
-    -- every row but the first: "My target"; an own list's rows also up, down, remove
     local edit = own and onList
     local aim = it.rank ~= 1
     r.aim:SetShown(aim)
     r.del:SetShown(edit)
     r.del:ClearAllPoints()
-    if aim then r.del:SetPoint("LEFT", r.aim, "RIGHT", 2, 0) else r.del:SetPoint("LEFT", 0, 0) end
-    r.tools:SetWidth((aim and 28 or 0) + (edit and 28 or 0) + 1)
+    r.del:SetPoint("LEFT", aim and 24 or 0, 0)
+    -- the tools keep their room on every row, so the columns stand under their heads
+    r.tools:SetWidth(it.tools or 24)
     r.rank:SetText(onList and tostring(it.rank) or "")
-    r.rank:SetTextColor(unpack(it.rank == 1 and S.GOLD or S.MUTED))
+    local medal = it.rank == 1 and ns.IsBook()
+    r.medal:SetShown(medal)
+    r.rank:SetTextColor(unpack(medal and ns.BOOK_INK or (it.rank == 1 and S.GOLD or S.MUTED)))
     r.icon:SetIcon(ns.ItemIcon(it.id))
     r.icon:SetGlow(S.QUALITY[ns.ItemQuality(it.id)])
     r.name:SetText(S.QualityHex(ns.ItemQuality(it.id)) .. ns.ItemName(it.id) .. "|r")
-    local src = ns.SourceText(it.id)
-    r.src:SetText(src)
-    local need = ns.NeedsLevel(it.id)
-    -- where it is: a dot (its word in the tooltip), and the level it needs while too high
+    r.src:SetText(ns.SourcePlace(it.id))
     r.at = it.worn and "worn" or (it.have and "bag") or "miss"
-    local c = ns.AT_COLOR[r.at]
-    r.dot:SetVertexColor(c[1], c[2], c[3], 1)
+    r.mark:SetShown(r.at ~= "miss")
+    if r.at == "worn" then r.mark:SetTexture(TICK) elseif r.at == "bag" then r.mark:SetTexture(BAG_ICON) end
     r.hit.at = r.at
     r.hit.slot = it.slot
-    -- on sale at the auction house: its price at the right (beside the level it needs)
+    -- on sale at the auction house: its price; else the level it needs while too high
     local price = not it.worn and not it.have and ns.OnAuction(it.id) or nil
     r.hit.price = price
-    local tag = need and colour(L.TAG_LEVEL:format(need), S.MUTED) or ""
-    if price then tag = S.MoneyText(price, true) .. (tag ~= "" and ("  " .. tag) or "") end
-    r.tag:SetText(tag)
+    local need = ns.NeedsLevel(it.id)
+    r.ah:SetWidth(it.ahw or COL_AH)
+    r.src:SetWidth(it.srcw or COL_SRC)
+    r.ah:SetText(price and S.MoneyText(price, true) or (need and colour(L.TAG_LEVEL:format(need), S.WARN)) or "")
+    r.chosen = ns.pick == it.id
+    S.Fill(r.body, r.chosen and { S.FILL[1], S.FILL[2], S.FILL[3], 0.34 } or S.CLEAR)
 end
 
 local function buildCard(parent)
-    local c = S.Card(parent, L["SLOT_head"])
-    c.count = S.Text(c.body, 20, S.TEXT, nil, "bold")
-    c.count:SetPoint("TOPLEFT", 0, 0)
-    c.countLabel = S.Text(c.body, 12, S.MUTED)
-    c.countLabel:SetPoint("LEFT", c.count, "RIGHT", 8, -1)
-    c.countLabel:SetPoint("RIGHT", 0, 0)
-    c.countLabel:SetJustifyH("LEFT")
-    c.countLabel:SetWordWrap(false)
-    -- how many slots of the list with an enchant have one on the worn item; the tooltip names the rest
-    -- (at the right end of the progress bar)
-    local ec = CreateFrame("Button", nil, c.body)
-    ec:SetHeight(18)
-    ec:SetPoint("TOPRIGHT", 0, -22)
-    ec.icon = S.IconBox(ec, 16)
-    ec.icon:SetPoint("LEFT", 0, 0)
-    ec.icon:SetIcon(ns.ENCH_ICON.ench)
-    ec.count = S.Text(ec, 12, S.TEXT, nil, "bold")
-    ec.count:SetPoint("LEFT", ec.icon, "RIGHT", 5, 0)
-    ec.label = S.Text(ec, 12, S.MUTED)
-    ec.label:SetPoint("LEFT", ec.count, "RIGHT", 4, 0)
-    ec.label:SetWordWrap(false)
-    ec:SetScript("OnEnter", function(self)
-        if not (GameTooltip and self.missing) then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText(S.Cap(L.TIP_ENCH))
-        if #self.missing > 0 then
-            GameTooltip:AddLine(L.ENCH_LEFT, S.MUTED[1], S.MUTED[2], S.MUTED[3])
-            for _, slot in ipairs(self.missing) do GameTooltip:AddLine(L["SLOT_" .. slot], S.BAD[1], S.BAD[2], S.BAD[3]) end
+    local c = CreateFrame("Frame", nil, parent)
+    S.Box(c, S.SURFACE, S.CARD_EDGE, S.R_LG)
+    S.Depth(c, S.R_LG)
+    ns.BookPage(c, S.SURFACE, S.CARD_EDGE)
+    c.body = CreateFrame("Frame", nil, c)
+    c.body:SetPoint("TOPLEFT", 10, -10)
+    c.body:SetPoint("BOTTOMRIGHT", -10, 10)
+    local b = c.body
+    c.add = textButton(b, L.ADD_ITEM, "Interface\\Icons\\INV_Misc_Spyglass_03")
+    c.add:SetPoint("TOPRIGHT", 0, 0)
+    c.add:SetScript("OnClick", function(self) ns.OpenAdd(self) end)
+    c.title = S.Text(b, 16, S.GOLD, nil, "title")
+    c.title:SetPoint("TOPLEFT", 2, -4)
+    c.title:SetJustifyH("LEFT")
+    c.title:SetWordWrap(false)
+    ns.BookFont(c.title, 20, true, 16, "title")
+    c.sub = S.Text(b, 12, S.MUTED)
+    c.sub:SetPoint("BOTTOMLEFT", c.title, "BOTTOMRIGHT", 8, 1)
+    c.sub:SetPoint("RIGHT", c.add, "LEFT", -8, 0)
+    c.sub:SetJustifyH("LEFT")
+    c.sub:SetWordWrap(false)
+    -- the column heads, over the columns of the rows
+    c.heads = {}
+    local function head(key, text)
+        local t = S.Text(b, 12, S.GOLD_DIM, nil, "bold")
+        t:SetText(S.Upper(text))
+        t:SetWordWrap(false)
+        c.heads[key] = t
+        return t
+    end
+    head("rank", "#"):SetPoint("TOPLEFT", 6, -34)
+    head("item", L.COL_ITEM):SetPoint("TOPLEFT", 50, -34)
+    head("src", L.COL_SOURCE)
+    head("ah", L.COL_AH)
+    c.heads.src:SetJustifyH("LEFT")
+    c.heads.ah:SetJustifyH("RIGHT")
+    -- the book: the heads stand dark on a strip of parchment
+    c.band = ns.HeadBand(b)
+    ns.BookOrnament(function(on)
+        local col = on and ns.BOOK_INK or S.GOLD_DIM
+        for _, t in pairs(c.heads) do
+            if on then ns.DisplayFont(t, 12) else S.SetFont(t, 12, nil, "bold") end
+            t:SetTextColor(col[1], col[2], col[3], 1)
         end
-        GameTooltip:Show()
     end)
-    ec:SetScript("OnLeave", hideTip)
-    c.enchCount = ec
-    c.bar = S.Progress(c.body, 6)
-    c.bar:SetPoint("TOPLEFT", 0, -28)
-    c.bar:SetPoint("TOPRIGHT", 0, -28)
-    c.barEnd = function(on) c.bar:SetPoint("TOPRIGHT", on and -(ec:GetWidth() + 10) or 0, -28) end
-    c.list = S.List(c.body, ROW_H, makeRow, fillRow)
+    c.list = S.List(b, ROW_H, makeRow, fillRow)
     c.list.heightOf = function(it) return it.sep and ROW_H + SEP_H or ROW_H end
-    c.list:SetPoint("TOPLEFT", 0, -44)
-    c.list:SetPoint("BOTTOMRIGHT", 0, 0)
-    c.empty = S.Text(c.body, 12, S.MUTED)
-    c.empty:SetPoint("TOPLEFT", 0, -56)
+    c.empty = S.Text(b, 12, S.MUTED)
+    c.empty:SetPoint("TOPLEFT", 4, -60)
     c.empty:SetPoint("RIGHT", 0, 0)
     c.empty:SetJustifyH("LEFT")
-    c.news = S.Banner(c.body, "Interface\\Icons\\INV_Misc_Note_01")
-    c.news:SetPoint("TOPLEFT", 0, -44)
-    c.news:SetPoint("TOPRIGHT", 0, -44)
+    c.news = S.Banner(b, "Interface\\Icons\\INV_Misc_Note_01")
+    c.news:SetPoint("TOPLEFT", 0, -30)
+    c.news:SetPoint("TOPRIGHT", 0, -30)
     c.news.onClose = function() ns.AckNews(ns.ShownRef()) end
-    c.add = S.FitButton(c.body, L.ADD_ITEM, 26, 100)
-    S.SetButtonIcon(c.add, "Interface\\Icons\\INV_Misc_Spyglass_03", 14)
-    c.add:SetWidth(c.add:GetWidth() + 22)
-    c.add:SetPoint("TOPRIGHT", 0, 2)
-    c.add:SetScript("OnClick", function(self) ns.OpenAdd(self) end)
-    -- the slot's enchant, under the list: who makes it, its icon and name, and what is on the worn item
-    local e = CreateFrame("Button", nil, c.body)
-    e:SetHeight(ROW_H)
+    c.strip = buildStrip(b)
+    -- the slot's enchant, under the list: its icon and name, whether the worn item has one, and
+    -- the way to pick another
+    local e = CreateFrame("Button", nil, b)
+    e:SetHeight(ENCH_H)
     e:SetPoint("BOTTOMLEFT", 0, 0)
     e:SetPoint("BOTTOMRIGHT", 0, 0)
     e.line = S.Divider(e)
@@ -432,23 +630,40 @@ local function buildCard(parent)
     e.line:SetPoint("TOPRIGHT", 0, 0)
     e.line:SetHeight(1)
     e.kind = S.IconBox(e, 16)
-    e.kind:SetPoint("LEFT", 7, 0)
-    e.icon = S.IconBox(e, 30)
-    e.icon:SetPoint("LEFT", 30, 0)
+    e.kind:SetPoint("LEFT", 4, -2)
+    e.icon = S.IconBox(e, 28)
+    e.icon:SetPoint("LEFT", 26, -2)
+    -- the book: a flourish in place of the line, and the enchant's icon in a brass plaque
+    e.flourish = ns.Flourish(e)
+    e.flourish:SetPoint("LEFT", e, "TOPLEFT", 60, 3)
+    e.flourish:SetPoint("RIGHT", e, "TOPRIGHT", -60, 3)
+    e.plaque = e:CreateTexture(nil, "BORDER")
+    e.plaque:SetTexture(ns.BOOK_ART .. "Plaque")
+    e.plaque:SetSize(42, 42)
+    e.plaque:SetPoint("CENTER", e.icon, "CENTER", 0, 0)
+    ns.BookOrnament(function(on)
+        e.flourish:SetShown(on)
+        e.plaque:SetShown(on)
+        e.line:SetShown(not on)
+    end)
+    e.change = textButton(e, L.ENCH_CHANGE, nil, 26)
+    e.change:SetPoint("RIGHT", 0, -2)
+    e.change:SetScript("OnClick", function(self) ns.OpenEnchant(self) end)
     e.src = S.Text(e, 12, S.MUTED)
-    e.src:SetPoint("TOPRIGHT", -4, -6)
+    e.src:SetPoint("TOPRIGHT", e.change, "TOPLEFT", -8, 0)
     e.src:SetJustifyH("RIGHT")
     e.src:SetWordWrap(false)
     e.name = S.Text(e, 13)
-    e.name:SetPoint("TOPLEFT", e.icon, "TOPRIGHT", 9, 0)
+    e.name:SetPoint("TOPLEFT", e.icon, "TOPRIGHT", 8, 1)
     e.name:SetPoint("RIGHT", e.src, "LEFT", -6, 0)
     e.name:SetJustifyH("LEFT")
     e.name:SetWordWrap(false)
-    e.dot = S.Circle(e, 8, S.BAD, "OVERLAY")
-    e.dot:SetPoint("BOTTOMLEFT", e.icon, "BOTTOMRIGHT", 9, 3)
+    e.mark = e:CreateTexture(nil, "OVERLAY")
+    e.mark:SetSize(12, 12)
+    e.mark:SetPoint("BOTTOMLEFT", e.icon, "BOTTOMRIGHT", 8, -1)
     e.state = S.Text(e, 12, S.MUTED)
-    e.state:SetPoint("BOTTOMLEFT", e.icon, "BOTTOMRIGHT", 21, 0)
-    e.state:SetPoint("RIGHT", -4, 0)
+    e.state:SetPoint("BOTTOMLEFT", e.icon, "BOTTOMRIGHT", 24, -2)
+    e.state:SetPoint("RIGHT", e.change, "LEFT", -8, 0)
     e.state:SetJustifyH("LEFT")
     e.state:SetWordWrap(false)
     e:SetScript("OnEnter", function(self)
@@ -714,14 +929,145 @@ function ns.OpenAdd(anchor)
     adder:Show()
 end
 
+-- The enchant picker ---------------------------------------------------------------------------------
+
+local enchMenu
+local function enchRowMake(r)
+    S.NavRow(r)
+    r.head = S.Text(r, 12, S.GOLD_DIM, nil, "bold")
+    r.head:SetPoint("BOTTOMLEFT", 8, 4)
+    r.head:SetPoint("RIGHT", -8, 0)
+    r.head:SetJustifyH("LEFT")
+    r.head:SetWordWrap(false)
+    r.icon = S.IconBox(r, 22)
+    r.icon:SetPoint("LEFT", 6, 0)
+    r.tick = r:CreateTexture(nil, "OVERLAY")
+    r.tick:SetSize(14, 14)
+    r.tick:SetPoint("RIGHT", -8, 0)
+    r.tick:SetTexture(TICK)
+    r.who = S.Text(r, 12, S.FAINT)
+    r.who:SetPoint("RIGHT", -28, 0)
+    r.who:SetWidth(120)
+    r.who:SetJustifyH("RIGHT")
+    r.who:SetWordWrap(false)
+    r.name = S.Text(r, 13)
+    r.name:SetPoint("LEFT", r.icon, "RIGHT", 8, 0)
+    r.name:SetPoint("RIGHT", r.who, "LEFT", -6, 0)
+    r.name:SetJustifyH("LEFT")
+    r.name:SetWordWrap(false)
+    r.hit = CreateFrame("Button", nil, r)
+    r.hit:SetAllPoints()
+    r.hit:SetScript("OnClick", function(self)
+        local it = self:GetParent().item
+        if not it then return end
+        enchMenu:Hide()
+        ns.PickEnchant(it)
+    end)
+    r.hit:SetScript("OnEnter", function(self)
+        local it = self:GetParent().item
+        if not (GameTooltip and it and it.id) then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        if GameTooltip.SetSpellByID then GameTooltip:SetSpellByID(it.id) else GameTooltip:SetText(it.name) end
+        if it.who and it.who ~= "" then GameTooltip:AddLine(it.who, S.MUTED[1], S.MUTED[2], S.MUTED[3], true) end
+        GameTooltip:Show()
+        tipOverMenu()
+    end)
+    r.hit:SetScript("OnLeave", hideTip)
+end
+local function enchRowFill(r, it)
+    local head = it.head ~= nil
+    r.item = not head and it or nil
+    r.head:SetShown(head)
+    for _, k in ipairs({ "icon", "name", "who", "hit" }) do r[k]:SetShown(not head) end
+    if r.line then r.line:SetShown(not head) end
+    r.tick:SetShown(not head and it.picked == true)
+    if head then
+        local list = ns.Shown()
+        local class = list and ns.SpecInfo(list.spec)[2]
+        local text = it.head == "REC" and L.ENCH_PICK_REC or (it.head == "ALL" and L.ENCH_PICK_ALL)
+            or L.ENCH_PICK_CLASS:format(class and ns.ClassName(class) or "")
+        r.head:SetText(S.Upper(text))
+        r:SetSelected(false)
+        return
+    end
+    if it.none then
+        r.icon:SetIcon(ns.ENCH_MARK.none)
+        r.name:SetText(colour(L.ENCH_PICK_NONE, S.MUTED))
+        r.who:SetText("")
+    else
+        r.icon:SetIcon(it.icon)
+        r.name:SetText(it.name)
+        r.who:SetText(it.who or "")
+    end
+    -- who else takes it stands at the right, as wide as its words; the name has the rest
+    local who = r.who:GetText() or ""
+    r.who:SetWidth(who == "" and 1 or math.min(120, math.ceil(tonumber(r.who:GetStringWidth()) or 0) + 2))
+    r:SetSelected(it.picked == true)
+end
+
+-- The player's pick in the enchant menu, for the slot shown. What is picked already stays; on a
+-- site list the pick goes into its own copy.
+function ns.PickEnchant(it)
+    if not it or it.head or it.picked then return nil end
+    if it.none then return ns.SetEnchant(ns.ShownRef(), ns.slot, false) end
+    return ns.SetEnchant(ns.ShownRef(), ns.slot, it.id)
+end
+
+local function fillEnchMenu(p)
+    local items = ns.EnchantChoices(ns.Shown(), ns.slot, p.search:GetText() or "")
+    p.list:SetData(items)
+end
+
+function ns.OpenEnchant(anchor)
+    if not enchMenu then
+        local p = newMenu(420, 380)
+        enchMenu = p
+        p.title = S.Text(p, 13, S.GOLD, nil, "bold")
+        p.title:SetPoint("TOPLEFT", 12, -12)
+        p.title:SetPoint("RIGHT", -40, 0)
+        p.title:SetJustifyH("LEFT")
+        p.title:SetWordWrap(false)
+        p.close = S.Close(p, function() p:Hide() end)
+        p.close:SetPoint("TOPRIGHT", -6, -6)
+        p.search = S.Edit(p, 396, 28)
+        p.search:SetJustifyH("LEFT")
+        p.search:SetPoint("TOPLEFT", 12, -36)
+        S.Placeholder(p.search, L.SEARCH)
+        p.list = S.List(p, 30, enchRowMake, enchRowFill)
+        p.list.heightOf = function(it) return it.head and 26 or 30 end
+        p.list:SetPoint("TOPLEFT", 6, -72)
+        p.list:SetPoint("BOTTOMRIGHT", -6, 6)
+        p.search:SetScript("OnTextChanged", function() fillEnchMenu(p) end)
+        p:Hide()
+    end
+    local p = enchMenu
+    if p:IsShown() then p:Hide(); return p end
+    p:ClearAllPoints()
+    p:SetPoint("BOTTOMRIGHT", anchor, "TOPRIGHT", 0, 6)
+    p.title:SetText(L.ENCH_PICK_TITLE:format(L["SLOT_" .. ns.slot]))
+    p.forSlot, p.forRef = ns.slot, ns.ShownRef()
+    p.search:SetText("")
+    p:Show()
+    fillEnchMenu(p)
+    return p
+end
+function ns.EnchantMenu() return enchMenu end
+
 -- The gear page ----------------------------------------------------------------------------------------
 
 local STAGE_TABS = { "L20", "L30", "L40", "L50", "PRE" }
 
+-- Whether the list shown is the one the tooltips and notices follow.
+function ns.ShownIsMain()
+    if ns.view == nil then return true end
+    local main = ns.Main()
+    return main ~= nil and ns.ShownRef() == ns.RefOf(main)
+end
+
 local function gearPage(body)
     local p = CreateFrame("Frame", nil, body)
-    -- the bar over the slots: which list, its stage, the star
-    local chip = S.Button(p, 200, 30)
+    -- the control row: which list, its stage and version, and what to do with it
+    local chip = S.Button(p, 176, 30)
     S.SetButtonIcon(chip, ns.ROLE_ICON.dps)
     chip:SetPoint("TOPLEFT", 0, 0)
     chip:SetScript("OnClick", function(self)
@@ -733,40 +1079,16 @@ local function gearPage(body)
     gear.chip = chip
     local labels = {}
     for i, s in ipairs(STAGE_TABS) do labels[i] = L["STAGE_TAB_" .. s] end
-    gear.stages = S.Tabs(p, labels, 72, function(i)
+    gear.stages = S.Tabs(p, labels, nil, function(i)
         local list = ns.Shown()
         if list then ns.ViewList(list.spec, STAGE_TABS[i]) end
     end, 30)
     gear.stages.frame:ClearAllPoints()
-    gear.stages.frame:SetPoint("LEFT", chip, "RIGHT", S.GAP, 0)
-    gear.star = S.Button(p, 30, 30)
-    S.SetButtonIcon(gear.star, STAR_OFF, 18)
-    gear.star.btnIcon:ClearAllPoints()
-    gear.star.btnIcon:SetPoint("CENTER")
-    gear.star:SetPoint("TOPRIGHT", 0, 0)
-    gear.star:SetScript("OnClick", function()
-        local ref = ns.ShownRef()
-        if ref then ns.SetFav(ref, not ns.IsFav(ref)) end
-    end)
-    gear.star:SetScript("OnEnter", function(self)
-        if not GameTooltip then return end
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText(ns.IsFav(ns.ShownRef()) and L.FAV_OFF or L.FAV_ON)
-        GameTooltip:Show()
-    end)
-    gear.star:SetScript("OnLeave", hideTip)
-    gear.real = S.SwitchLabel(p, L.REALISTIC, function()
-        local list = ns.Shown()
-        return list ~= nil and list.stage == "REAL"
-    end, function(v)
-        local list = ns.Shown()
-        if list then ns.ViewList(list.spec, v and "REAL" or "PRE") end
-    end, 140)
-    gear.real:SetPoint("RIGHT", gear.star, "LEFT", -152, 0)
-    -- an own list has one stage: its name goes where the stage tabs are, to rename it
-    gear.name = S.Edit(p, 360, 30)
+    gear.stages.frame:SetPoint("LEFT", chip, "RIGHT", 8, 0)
+    -- an own list has no stages: its name stands there, to rename it
+    gear.name = S.Edit(p, 230, 30)
     gear.name:SetJustifyH("LEFT")
-    gear.name:SetPoint("LEFT", chip, "RIGHT", S.GAP, 0)
+    gear.name:SetPoint("LEFT", chip, "RIGHT", 8, 0)
     gear.name:SetScript("OnEnterPressed", function(self)
         local list = ns.Shown()
         if list and list.own then ns.RenameOwn(ns.RefOf(list), self:GetText()) end
@@ -777,38 +1099,133 @@ local function gearPage(body)
         local list = ns.Shown()
         if list and list.own then self:SetText(ns.ListName(list)) end
     end)
-    gear.nameHint = S.Text(p, 12, S.FAINT)
-    gear.nameHint:SetPoint("LEFT", gear.name, "RIGHT", S.GAP, 0)
-    gear.nameHint:SetPoint("RIGHT", -S.GAP, 0)
-    gear.nameHint:SetJustifyH("LEFT")
-    gear.nameHint:SetWordWrap(false)
+    gear.real = S.SwitchLabel(p, L.REALISTIC, function()
+        local list = ns.Shown()
+        return list ~= nil and list.stage == "REAL"
+    end, function(v)
+        local list = ns.Shown()
+        if not list then return end
+        if list.own then ns.SetOwnReal(ns.RefOf(list), v) else ns.ViewList(list.spec, v and "REAL" or "PRE") end
+    end, 130)
+    gear.real.label:SetWidth(math.ceil(tonumber(gear.real.label:GetStringWidth()) or 0) + 10)
+    -- on a level list the switch stays in its place, off and dim, so the row never moves
+    if gear.real.SetMotionScriptsWhileDisabled then gear.real:SetMotionScriptsWhileDisabled(true) end
+    tipOf(gear.real, function(self) return rawget(self, "gulliOff") and L.REALISTIC or nil end, L.REAL_ONLY)
+    -- the stage of an own list of one version, in words
+    gear.stage = S.Text(p, 12, S.MUTED)
+    gear.stage:SetJustifyH("LEFT")
+    gear.stage:SetWordWrap(false)
+    gear.stage:SetPoint("LEFT", gear.name, "RIGHT", 10, 0)
+
+    gear.track = textButton(p, L.TRACK_SHORT, TRACK_ICON, 30)
+    gear.track:SetPoint("TOPRIGHT", 0, 0)
+    gear.track:SetScript("OnClick", function()
+        local ref = ns.ShownRef()
+        if ref then ns.SetMain(ref); ns.view = nil; ns.Refresh() end
+    end)
+    tipOf(gear.track, function() return ns.ShownIsMain() and L.TRACKED or L.TRACK end, L.TRACK_TIP)
+    gear.copy = textButton(p, L.COPY, OWN_ICON, 30)
+    gear.copyIcon = iconButton(p, 30, OWN_ICON, 18)
+    local function copy()
+        local ref = ns.CopyList(ns.ShownRef())
+        if ref then ns.ViewRefSet(ref) end
+    end
+    gear.copy:SetScript("OnClick", copy)
+    gear.copyIcon:SetScript("OnClick", copy)
+    tipOf(gear.copy, L.COPY, L.COPY_TIP)
+    tipOf(gear.copyIcon, L.COPY, L.COPY_TIP)
+    gear.site = textButton(p, L.SITE_LIST, "Interface\\Icons\\INV_Misc_Book_11", 30)
+    gear.site:SetScript("OnClick", function()
+        local list = ns.Shown()
+        local own = list and list.own and ns.db.own[list.own]
+        if not (own and own.from) then return end
+        local spec = ns.ParseRef(own.from)
+        if spec and list.stage == "REAL" and D.lists[spec].REAL then ns.ViewRefSet(ns.Ref(spec, "REAL"))
+        else ns.ViewRefSet(own.from) end
+    end)
+    gear.star = iconButton(p, 30, STAR_OFF, 18)
+    gear.star:SetScript("OnClick", function()
+        local ref = ns.ShownRef()
+        if ref then ns.SetFav(ref, not ns.IsFav(ref)) end
+    end)
+    tipOf(gear.star, function() return ns.IsFav(ns.ShownRef()) and L.FAV_OFF or L.FAV_ON end)
 
     local area = CreateFrame("Frame", nil, p)
     area:SetPoint("TOPLEFT", 0, -30 - S.GAP)
     area:SetPoint("BOTTOMRIGHT")
+    -- the left column: how far the list is, then every slot as a row
+    local left = CreateFrame("Frame", nil, area)
+    left:SetPoint("TOPLEFT", 0, 0)
+    left:SetPoint("BOTTOMLEFT", 0, 0)
+    left:SetWidth(LEFT_W)
+    S.Box(left, S.SURFACE, S.CARD_EDGE, S.R_LG)
+    ns.BookPage(left, S.SURFACE, S.CARD_EDGE)
+    gear.left = left
+    -- the book: the two cards are two pages, with the spine's shade between them
+    local spine = area:CreateTexture(nil, "BACKGROUND")
+    spine:SetColorTexture(0, 0, 0, 0.55)
+    spine:SetWidth(1)
+    spine:SetPoint("TOPLEFT", LEFT_W + math.floor(S.GAP / 2), 0)
+    spine:SetPoint("BOTTOMLEFT", LEFT_W + math.floor(S.GAP / 2), 0)
+    local lip = area:CreateTexture(nil, "BACKGROUND")
+    lip:SetColorTexture(1, 0.86, 0.62, 0.08)
+    lip:SetWidth(1)
+    lip:SetPoint("TOPLEFT", spine, "TOPRIGHT")
+    lip:SetPoint("BOTTOMLEFT", spine, "BOTTOMRIGHT")
+    ns.BookOnly(spine); ns.BookOnly(lip)
+    gear.count = S.Text(left, 16, S.TEXT, nil, "bold")
+    gear.count:SetPoint("TOPLEFT", 10, -8)
+    ns.BookFont(gear.count, 24, true, 16, "bold")
+    ns.BookOrnament(function(on)
+        local c = on and S.GOLD or S.TEXT
+        gear.count:SetTextColor(c[1], c[2], c[3], 1)
+        gear.count:ClearAllPoints()
+        gear.count:SetPoint("TOPLEFT", 10, on and -2 or -8)
+    end)
+    gear.countLabel = S.Text(left, 12, S.MUTED)
+    gear.countLabel:SetPoint("BOTTOMLEFT", gear.count, "BOTTOMRIGHT", 6, 1)
+    gear.countLabel:SetJustifyH("LEFT")
+    gear.countLabel:SetWordWrap(false)
+    ns.BookFont(gear.countLabel, 12, false, 12)
+    -- how many of the worn items that take an enchant have one
+    local ec = CreateFrame("Button", nil, left)
+    ec:SetSize(70, 18)
+    ec:SetPoint("TOPRIGHT", -8, -8)
+    ec.count = S.Text(ec, 12, S.TEXT, nil, "bold")
+    ec.count:SetPoint("RIGHT", 0, 0)
+    ns.BookFont(ec.count, 16, true, 12, "bold")
+    ec.icon = ec:CreateTexture(nil, "OVERLAY")
+    ec.icon:SetSize(14, 14)
+    ec.icon:SetTexture("Interface\\Icons\\Trade_Engraving")
+    ec.icon:SetPoint("RIGHT", ec.count, "LEFT", -4, 0)
+    ec:SetScript("OnEnter", function(self)
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(self.count:GetText() .. " " .. L.ENCH_DONE)
+        if self.missing and #self.missing > 0 then
+            local names = {}
+            for _, slot in ipairs(self.missing) do names[#names + 1] = L["SLOT_" .. slot] end
+            GameTooltip:AddLine(L.ENCH_LEFT .. " " .. table.concat(names, ", "), S.BAD[1], S.BAD[2], S.BAD[3], true)
+        end
+        GameTooltip:Show()
+    end)
+    ec:SetScript("OnLeave", hideTip)
+    gear.enchCount = ec
+    gear.countLabel:SetPoint("RIGHT", ec, "LEFT", -6, 0)
+    gear.bar = S.Progress(left, 6)
+    gear.bar:SetPoint("TOPLEFT", 10, -32)
+    gear.bar:SetPoint("TOPRIGHT", -10, -32)
     gear.slots = {}
-    for i, slot in ipairs(LEFT) do
-        local b = slotButton(area, slot)
-        b:SetPoint("TOPLEFT", 0, -(i - 1) * (SLOT_H + SLOT_GAP))
-        gear.slots[slot] = b
-    end
-    for i, slot in ipairs(RIGHT) do
-        local b = slotButton(area, slot)
-        b:SetPoint("TOPRIGHT", 0, -(i - 1) * (SLOT_H + SLOT_GAP))
+    for i, slot in ipairs(SLOTS) do
+        local b = slotRow(left, slot)
+        b:SetPoint("TOPLEFT", 4, -(44 + (i - 1) * SLOT_H))
+        b:SetPoint("RIGHT", -4, 0)
         gear.slots[slot] = b
     end
     local card = buildCard(area)
-    card:SetPoint("TOPLEFT", SLOT_W + S.GAP, 0)
-    card:SetPoint("BOTTOMRIGHT", -(SLOT_W + S.GAP), SLOT_H + S.GAP)
+    card:SetPoint("TOPLEFT", LEFT_W + S.GAP, 0)
+    card:SetPoint("BOTTOMRIGHT", 0, 0)
     gear.card = card
-    -- the weapons under everything, as wide as the page, so their lines fit in every language
-    local ww = math.floor((S.WIDE_W - 2 * S.PAD - 2 * S.GAP) / 3)
-    for i, slot in ipairs(WEAPONS) do
-        local b = slotButton(area, slot)
-        b:SetWidth(ww)
-        b:SetPoint("BOTTOMLEFT", (i - 1) * (ww + S.GAP), 0)
-        gear.slots[slot] = b
-    end
     return p
 end
 
@@ -945,6 +1362,7 @@ local function buildStats(body)
         c.text:SetWordWrap(false)
         c:SetScript("OnEnter", statTip)
         c:SetScript("OnLeave", hideTip)
+        ns.ClothTag(c) -- the book: a stat is a cloth tag in the header
         bar.cells[i] = c
         local d = S.Text(bar, 12, S.FAINT)
         d:SetJustifyH("CENTER")
@@ -959,7 +1377,9 @@ local function paintStats(bar, list, room)
     local sum = list and ns.StatSummary(list)
     if not sum then bar:Hide(); return end
     bar:Show()
-    local widths, total, gap = {}, 0, 16
+    -- in the book each stat is a tag with room round its text, and no dots between them
+    local book = ns.IsBook()
+    local widths, total, gap, pad = {}, 0, book and 8 or 16, book and 20 or 0
     -- a tank shows four stats: when the changes in brackets leave no room for all of them, the
     -- cells drop the brackets (the change stays in the tooltip) before a stat gives way
     local function measure(compact)
@@ -969,7 +1389,7 @@ local function paintStats(bar, list, room)
             c.st, c.sum, c.list = st, sum, list
             if st then
                 c.text:SetText(ns.StatCell(st, compact))
-                widths[i] = math.ceil(c.text:GetStringWidth() or 0)
+                widths[i] = math.ceil(c.text:GetStringWidth() or 0) + pad
                 sumw = sumw + widths[i] + (i > 1 and gap or 0)
             end
         end
@@ -991,7 +1411,10 @@ local function paintStats(bar, list, room)
     for i, c in ipairs(bar.cells) do
         local show = i <= n
         c:SetShown(show)
-        bar.dots[i]:SetShown(show and i > 1)
+        bar.dots[i]:SetShown(show and i > 1 and not book)
+        c:SetHeight(book and 24 or 28)
+        c.text:ClearAllPoints()
+        c.text:SetPoint("LEFT", pad / 2, 0)
         if show then
             if i > 1 then
                 bar.dots[i]:ClearAllPoints()
@@ -1010,6 +1433,116 @@ local function paintStats(bar, list, room)
 end
 ns.PaintStats = paintStats
 
+-- A button's text and the width it then needs (its icon counted).
+local function setButton(b, text)
+    b:SetText(text)
+    b:SetWidth(math.max(60, math.floor((tonumber(b.text:GetStringWidth()) or 0) + 0.5) + 28 + (b.btnIcon and 20 or 0)))
+end
+
+local function paintControls(list)
+    local own = list.own ~= nil
+    gear.chip:SetText(ns.SpecName(list.spec))
+    if gear.chip.btnIcon then gear.chip.btnIcon:SetTexture(own and OWN_ICON or ns.SpecIcon(list.spec)) end
+    gear.stages.frame:SetShown(not own)
+    gear.name:SetShown(own)
+    if own and not gear.name:HasFocus() then gear.name:SetText(ns.ListName(list)) end
+    local stage = list.stage == "REAL" and "PRE" or list.stage
+    for i, s in ipairs(STAGE_TABS) do
+        if s == stage then gear.stages:Select(i, true) end
+        gear.stages.buttons[i]:SetEnabled(D.lists[list.spec][s] ~= nil)
+    end
+    -- the Realistic switch: a site list at 60 that has that version, an own list that holds both
+    local pre = list.stage == "PRE" or list.stage == "REAL"
+    local real = own and list.two == true or (not own and pre and D.lists[list.spec].REAL ~= nil)
+    -- a site list always keeps the switch's place: on a level stage it is only switched off
+    local slot = real or not own
+    gear.real:SetShown(slot)
+    gear.real:SetChecked(list.stage == "REAL")
+    gear.real:SetEnabled(real)
+    gear.real:SetAlpha(real and 1 or 0.4)
+    gear.real.label:SetAlpha(real and 1 or 0.4)
+    rawset(gear.real, "gulliOff", not real)
+    gear.real:ClearAllPoints()
+    gear.real:SetPoint("LEFT", own and gear.name or gear.stages.frame, "RIGHT", 10, 0)
+    gear.stage:SetShown(own and not real)
+    gear.stage:SetText(ns.StageName(list.stage))
+    -- from the right: Track, then Copy, then the star (a site list) or the way to the site's list
+    local main = ns.ShownIsMain()
+    -- as wide as its longer text, so tracking a list moves nothing
+    setButton(gear.track, main and L.TRACK_SHORT or L.TRACKED)
+    local trackW = tonumber(gear.track:GetWidth()) or 0
+    setButton(gear.track, main and L.TRACKED or L.TRACK_SHORT)
+    gear.track:SetWidth(math.max(trackW, tonumber(gear.track:GetWidth()) or 0))
+    gear.track:SetEnabled(not main)
+    local o = own and ns.db.own[list.own] or nil
+    gear.site:SetShown(o ~= nil and o.from ~= nil and ns.Resolve(o.from) ~= nil)
+    gear.star:SetShown(not own)
+    local fav = ns.IsFav(ns.Ref(list.spec, list.stage))
+    if gear.star.btnIcon then
+        gear.star.btnIcon:SetTexture(fav and STAR_ON or STAR_OFF)
+        gear.star.btnIcon:SetAlpha(fav and 1 or 0.5)
+    end
+    -- what the left part takes; Copy keeps its words only while there is room for them
+    local used = 8 + (own and 230 or (tonumber(gear.stages.frame:GetWidth()) or 280))
+    local realW = (tonumber(gear.real:GetWidth()) or 44) + 4 + (tonumber(gear.real.label:GetWidth()) or 80)
+    if slot then used = used + 10 + realW elseif own then used = used + 10 + (tonumber(gear.stage:GetStringWidth()) or 0) end
+    local right = (tonumber(gear.track:GetWidth()) or 0) + 6
+    if gear.site:IsShown() then right = right + (tonumber(gear.site:GetWidth()) or 0) + 6 end
+    if gear.star:IsShown() then right = right + 30 + 6 end
+    local total = (tonumber(gear.track:GetParent():GetWidth()) or 0)
+    if total <= 0 then total = S.WIDE_W - 2 * S.PAD end
+    -- the chip gives way first, down to its narrowest, so nothing of the row lies over another part
+    local free = total - used - right - 12 - 36
+    local chipW = math.max(120, math.min(176, math.floor(free)))
+    gear.chip:SetWidth(chipW)
+    used = used + chipW
+    local words = total - used - right - 12 >= (tonumber(gear.copy:GetWidth()) or 0)
+    gear.copy:SetShown(words)
+    gear.copyIcon:SetShown(not words)
+    gear.copyWords = words
+    local last = gear.track
+    for _, b in ipairs({ words and gear.copy or gear.copyIcon, gear.site, gear.star }) do
+        if b:IsShown() then
+            b:ClearAllPoints()
+            b:SetPoint("RIGHT", last, "LEFT", -6, 0)
+            last = b
+        end
+    end
+end
+
+local function paintEnchant(c, list, r)
+    local e = c.ench
+    local covered = r.state == "covered"
+    local ench = not covered and ns.Enchant(list, r.slot) or nil
+    local off = ns.EnchantOff(list, r.slot)
+    -- the block shows while the slot has an enchant or something to pick from
+    local shown = not covered and (ench ~= nil or off or #ns.EnchantChoices(list, r.slot) > 1)
+    e.enchant = ench
+    e:SetShown(shown)
+    if not shown then return false end
+    e.kind:SetShown(ench ~= nil)
+    e.mark:SetShown(ench ~= nil and ench.state ~= nil)
+    if ench then
+        e.kind:SetIcon(ns.ENCH_ICON[ench.kind])
+        e.icon:SetIcon(ench.icon)
+        e.name:SetText(ench.name)
+        local src = ench.kind ~= "other" and L["ENCH_SRC_" .. ench.kind:upper()] or ""
+        if ench.mine then src = colour(L.ENCH_MINE, S.Accent()) .. (src ~= "" and (", " .. src) or "") end
+        e.src:SetText(src)
+        if ench.state then e.mark:SetTexture(ns.ENCH_MARK[ench.state]) end
+        e.state:SetText(colour(L["ENCH_" .. (ench.state or "empty"):upper()], ns.ENCH_COLOR[ench.state or "empty"]))
+        e.state:SetPoint("BOTTOMLEFT", e.icon, "BOTTOMRIGHT", ench.state and 24 or 8, -2)
+    else
+        e.icon:SetIcon(ns.ENCH_MARK.none)
+        e.name:SetText(colour(L.ENCH_PICK_NONE, S.MUTED))
+        e.src:SetText(off and colour(L.ENCH_MINE, S.Accent()) or "")
+        e.state:SetText(off and L.ENCH_OFF or L.ENCH_UNSET)
+        e.state:SetPoint("BOTTOMLEFT", e.icon, "BOTTOMRIGHT", 8, -2)
+    end
+    e.src:SetWidth(math.min(170, math.ceil(tonumber(e.src:GetStringWidth()) or 0) + 2))
+    return true
+end
+
 local function paintGear()
     local list = ns.Shown()
     if not list then return end
@@ -1020,80 +1553,66 @@ local function paintGear()
         local t = ah[w.slot]
         if #t < 5 then t[#t + 1] = w end
     end
+    for _, r in ipairs(rows) do byslot[r.slot] = r end
+    if not byslot[ns.slot] then ns.slot = rows[1] and rows[1].slot or "head" end
     for _, r in ipairs(rows) do
-        byslot[r.slot] = r
-        paintSlot(gear.slots[r.slot], r, list, ah[r.slot])
+        if gear.slots[r.slot] then paintSlot(gear.slots[r.slot], r, list, ah[r.slot]) end
     end
     if statBar then paintStats(statBar, list, ns.StatRoom and ns.StatRoom()) end
-    local spec = ns.SpecInfo(list.spec)
-    gear.chip:SetText(ns.SpecName(list.spec))
-    if gear.chip.btnIcon then gear.chip.btnIcon:SetTexture(ns.SpecIcon(list.spec)) end
+    paintControls(list)
+    -- the enchant menu is for one slot of one list: another slot or list closes it
+    if enchMenu and enchMenu:IsShown() and (enchMenu.forSlot ~= ns.slot or enchMenu.forRef ~= ns.ShownRef()) then
+        enchMenu:Hide()
+    end
     local own = list.own ~= nil
-    gear.stages.frame:SetShown(not own)
-    gear.star:SetShown(not own)
-    gear.name:SetShown(own)
-    gear.nameHint:SetShown(own)
-    if own then
-        if not gear.name:HasFocus() then gear.name:SetText(ns.ListName(list)) end
-        gear.nameHint:SetText(ns.StageName(list.stage))
-    end
-    local stage = list.stage == "REAL" and "PRE" or list.stage
-    for i, s in ipairs(STAGE_TABS) do
-        if s == stage then gear.stages:Select(i, true) end
-        gear.stages.buttons[i]:SetEnabled(D.lists[list.spec][s] ~= nil)
-    end
-    local pre = list.stage == "PRE" or list.stage == "REAL"
-    gear.real:SetShown(not own and pre and D.lists[list.spec].REAL ~= nil)
-    gear.real:SetChecked(list.stage == "REAL")
-    local fav = ns.IsFav(ns.Ref(list.spec, list.stage))
-    if gear.star.btnIcon then
-        gear.star.btnIcon:SetTexture(fav and STAR_ON or STAR_OFF)
-        gear.star.btnIcon:SetAlpha(fav and 1 or 0.5)
-    end
 
-    local r = byslot[ns.slot] or rows[1]
-    local c = gear.card
     local have, of = ns.Progress(list)
-    c:SetTitle(L["SLOT_" .. r.slot], ns.ListName(list))
-    c.count:SetText(have .. "/" .. of)
-    c.countLabel:SetText(L.BIS_WORN)
+    gear.count:SetText(have .. "/" .. of)
+    gear.countLabel:SetText(L.BIS_WORN)
+    gear.bar:Set(of > 0 and have / of or 0, have == of and of > 0 and S.GOOD or nil)
     local eh, eof = ns.EnchantProgress(list)
-    local ec = c.enchCount
+    local ec = gear.enchCount
     ec:SetShown(eof > 0)
     ec.count:SetText(eh .. "/" .. eof)
     local col = eh == eof and S.GOOD or S.BAD
     ec.count:SetTextColor(col[1], col[2], col[3], 1)
-    ec.label:SetText(L.ENCH_DONE)
     ec.missing = ns.EnchantMissing(list)
-    c.bar:Set(of > 0 and have / of or 0, have == of and of > 0 and S.GOOD or nil)
+    ec:SetWidth(20 + math.ceil(tonumber(ec.count:GetStringWidth()) or 0))
+
+    local r = byslot[ns.slot] or rows[1]
+    if not r then return end
+    local c = gear.card
+    c.title:SetText(L["SLOT_" .. r.slot])
+    c.sub:SetText(ns.ListName(list))
     local items = ns.CardItems(list, r)
+    -- the tools of a row and the price column keep one width for the whole list
+    local prices = S.HasPrices and S.HasPrices() or false
+    local tools, ahw = own and 48 or 24, prices and COL_AH or COL_LEVEL
+    local srcw = prices and COL_SRC or COL_SRC_WIDE
+    local picked = false
+    -- with no price and no level tag on any row the last column is empty: the name takes its room
+    local tag = false
+    for _, it in ipairs(items) do if ns.NeedsLevel(it.id) then tag = true end end
+    if tag then ahw = COL_LEVEL elseif not prices then ahw = 1 end
+    for _, it in ipairs(items) do
+        it.tools, it.ahw, it.srcw = tools, ahw, srcw
+        if it.id == ns.pick then picked = true end
+    end
+    if not picked then ns.pick = nil end
+    local edge = 2 + tools + 24
+    c.heads.ah:ClearAllPoints()
+    c.heads.ah:SetPoint("TOPRIGHT", c.body, "TOPRIGHT", -edge, -34)
+    c.heads.ah:SetText(prices and S.Upper(L.COL_AH) or "")
+    c.heads.src:ClearAllPoints()
+    c.heads.src:SetPoint("TOPLEFT", c.body, "TOPRIGHT", -(edge + ahw + 8 + srcw), -34)
+    for _, h in pairs(c.heads) do h:SetShown(#items > 0) end
     c.list:SetData(items)
     c.list:SetShown(#items > 0)
     c.empty:SetShown(#items == 0)
     c.empty:SetText(r.state == "covered" and L.EMPTY_COVERED or (own and L.EMPTY_OWN) or L.EMPTY_SLOT)
-    local ench = r.state ~= "covered" and ns.Enchant(list, r.slot) or nil
-    c.ench.enchant = ench
-    c.ench:SetShown(ench ~= nil)
-    if ench then
-        local e = c.ench
-        e.kind:SetIcon(ns.ENCH_ICON[ench.kind])
-        e.icon:SetIcon(ench.icon)
-        e.name:SetText(ench.name)
-        e.src:SetText(ench.kind ~= "other" and L["ENCH_SRC_" .. ench.kind:upper()] or "")
-        local col = ns.ENCH_COLOR[ench.state or "empty"]
-        e.dot:SetShown(ench.state ~= nil)
-        e.dot:SetVertexColor(col[1], col[2], col[3], 1)
-        e.state:SetText(L["ENCH_" .. (ench.state or "empty"):upper()])
-        e.state:SetPoint("BOTTOMLEFT", e.icon, "BOTTOMRIGHT", ench.state and 21 or 9, 0)
-    end
-    c.list:SetPoint("BOTTOMRIGHT", 0, ench and ROW_H + 4 or 0)
     c.add:SetShown(r.state ~= "covered" and (not own or #r.ids < ns.OWN_MAX))
-    c.countLabel:SetPoint("RIGHT", c.add:IsShown() and -(c.add:GetWidth() + 8) or 0, 0)
-    do
-        local ec = c.enchCount
-        ec:SetWidth(16 + 5 + (tonumber(ec.count:GetStringWidth()) or 0) + 4 + (tonumber(ec.label:GetStringWidth()) or 0))
-        c.barEnd(ec:IsShown())
-    end
+    c.sub:SetPoint("RIGHT", c.add:IsShown() and c.add or c.body, c.add:IsShown() and "LEFT" or "RIGHT", -8, 0)
+
     local news = own and ns.SiteNews(ns.RefOf(list)) or {}
     if #news > 0 then
         local names = {}
@@ -1103,15 +1622,37 @@ local function paintGear()
     else
         c.news:Hide()
     end
-    c.list:SetPoint("TOPLEFT", 0, c.news:IsShown() and -(44 + S.BANNER_H + 6) or -44)
+    local top = c.news:IsShown() and (30 + S.BANNER_H + 6) or 30
+    c.heads.rank:ClearAllPoints()
+    c.heads.rank:SetPoint("TOPLEFT", 6, -(top + 4))
+    c.heads.item:ClearAllPoints()
+    c.heads.item:SetPoint("TOPLEFT", 50, -(top + 4))
+    c.heads.ah:SetPoint("TOPRIGHT", c.body, "TOPRIGHT", -edge, -(top + 4))
+    c.heads.src:SetPoint("TOPLEFT", c.body, "TOPRIGHT", -(edge + ahw + 8 + srcw), -(top + 4))
+    c.empty:SetPoint("TOPLEFT", 4, -(top + 26))
+    c.band:Place(top)
+    c.band:SetShown(ns.IsBook() and #items > 0)
+
+    local ench = paintEnchant(c, list, r)
+    local bottom = ench and ENCH_H + 4 or 0
+    c.strip:Set(ns.pick and ns.Where(ns.pick) or nil)
+    c.strip:ClearAllPoints()
+    c.strip:SetPoint("BOTTOMLEFT", 0, bottom)
+    c.strip:SetPoint("BOTTOMRIGHT", 0, bottom)
+    if c.strip:IsShown() then bottom = bottom + STRIP_H + 4 end
+    c.list:ClearAllPoints()
+    c.list:SetPoint("TOPLEFT", 0, -(top + 22))
+    c.list:SetPoint("BOTTOMRIGHT", 0, bottom)
 end
 
 -- The sets page ----------------------------------------------------------------------------------------
 
-local SET_LEFT, SET_ROW, PIECE_H, PIECE_ROWS = 236, 44, 36, 4
+local SET_LEFT, SET_ROW, PIECE_H = 236, 44, 26
 -- the bonuses never scroll: every row gets its share of the room left, two lines of text while
--- a row is BONUS_TWO high or more, and no more than BONUS_MAX of it
-local BONUS_ROWS, BONUS_MAX, BONUS_TWO, PIECES_Y = 8, 34, 28, 80
+-- a row is BONUS_TWO high or more (three from BONUS_THREE), and no more than BONUS_MAX of it
+local BONUS_ROWS, BONUS_MAX, BONUS_TWO, BONUS_THREE, PIECES_Y = 8, 48, 28, 42, 76
+-- a set made from no other has its pieces' sources in that column, which are longer
+local PIECE_FROM, PIECE_FROM_WIDE = 160, 226
 local PIP = 7
 
 function ns.SetClass()
@@ -1137,10 +1678,12 @@ end
 
 -- The second line of a piece: the tier 0 piece it is made from and whether it is there, else
 -- where the piece comes from.
-function ns.PieceLine(g)
+function ns.PieceLine(g, short)
     if g.from then
         local have = g.fromHave and colour(L.SET_HAVE, S.GOOD) or colour(L.SET_NOT, S.FAINT)
-        return L.SET_FROM:format(S.QualityHex(ns.ItemQuality(g.from)) .. ns.ItemName(g.from) .. "|r") .. S.DOT .. have
+        local name = S.QualityHex(ns.ItemQuality(g.from)) .. ns.ItemName(g.from) .. "|r"
+        -- under the column's head "Made from" the name alone says it
+        return (short and name or L.SET_FROM:format(name)) .. S.DOT .. have
     end
     -- a tier 1 raid piece: only who drops its token (the quest is on the chain line and in the tooltip)
     local tok = ns.TokenOf and ns.TokenOf(g.id)
@@ -1230,78 +1773,6 @@ local function setRowFill(r, it)
     r:SetSelected(ns.setId == it.set)
 end
 
-local function pieceCell(parent)
-    local b = CreateFrame("Button", nil, parent)
-    b:SetHeight(PIECE_H)
-    S.Box(b, S.CLEAR, S.CLEAR, S.R_MD)
-    b.line = S.Divider(b)
-    b.line:SetPoint("TOPLEFT", 0, 0)
-    b.line:SetPoint("TOPRIGHT", 0, 0)
-    b.line:SetHeight(1)
-    b.icon = S.IconBox(b, 28)
-    b.icon:SetPoint("LEFT", 4, 0)
-    b.tag = S.Text(b, 12, S.MUTED)
-    b.tag:SetPoint("TOPRIGHT", -4, -4)
-    b.tag:SetJustifyH("RIGHT")
-    b.tag:SetWordWrap(false)
-    b.dot = S.Circle(b, 8, S.BAD, "OVERLAY")
-    b.dot:SetPoint("TOPLEFT", b.icon, "TOPRIGHT", 8, -4)
-    b.name = S.Text(b, 13)
-    b.name:SetPoint("TOPLEFT", b.icon, "TOPRIGHT", 20, 0)
-    b.name:SetPoint("RIGHT", b.tag, "LEFT", -6, 0)
-    b.name:SetJustifyH("LEFT")
-    b.name:SetWordWrap(false)
-    b.sub = S.Text(b, 12, S.MUTED)
-    b.sub:SetPoint("BOTTOMLEFT", b.icon, "BOTTOMRIGHT", 8, 0)
-    b.sub:SetPoint("RIGHT", -4, 0)
-    b.sub:SetJustifyH("LEFT")
-    b.sub:SetWordWrap(false)
-    b:SetScript("OnEnter", function(self)
-        local g = self.group
-        if not g then return end
-        S.Fill(self, S.HOVER)
-        self.itemId = g.id
-        itemTip(self)
-        -- the tooltip makes the client load the piece: the bonuses it waits for come with it
-        if ns.bonusWait and ns.Later then ns.Later() end
-        if not GameTooltip then return end
-        local c = ns.AT_COLOR[self.at]
-        GameTooltip:AddLine(L["AT_" .. self.at:upper()], c[1], c[2], c[3])
-        local line = ns.PieceLine(g)
-        if line ~= "" then GameTooltip:AddLine(line, S.MUTED[1], S.MUTED[2], S.MUTED[3]) end
-        if g.step then
-            GameTooltip:AddLine(L.SRC_QUEST:format(D.setSteps[g.step]), S.MUTED[1], S.MUTED[2], S.MUTED[3])
-        end
-        if #g.ids > 1 then
-            GameTooltip:AddLine(L.SET_TURN:format(g.at, #g.ids), S.MUTED[1], S.MUTED[2], S.MUTED[3])
-        end
-        GameTooltip:Show()
-    end)
-    b:SetScript("OnLeave", function(self) S.Fill(self, S.CLEAR); hideTip() end)
-    b:SetScript("OnClick", function(self)
-        local g = self.group
-        if g and #g.ids > 1 and not (g.worn or g.have) then ns.SetTurn(ns.setId, g.code, #g.ids) end
-    end)
-    return b
-end
-
-local function paintPiece(b, g)
-    b.group = g
-    local q = ns.ItemQuality(g.id)
-    b.icon:SetIcon(ns.ItemIcon(g.id))
-    b.icon:SetGlow(S.QUALITY[q])
-    b.name:SetText(S.QualityHex(q) .. ns.ItemName(g.id) .. "|r")
-    b.at = g.worn and "worn" or (g.have and "bag") or "miss"
-    local c = ns.AT_COLOR[b.at]
-    b.dot:SetVertexColor(c[1], c[2], c[3], 1)
-    -- a place with variants says which one is shown; a tier 0.5 piece its step of the chain
-    local tag = ""
-    if #g.ids > 1 then tag = g.at .. "/" .. #g.ids
-    elseif g.step then tag = L.SET_STEP:format(g.step) end
-    b.tag:SetText(tag)
-    b.sub:SetText(ns.PieceLine(g))
-end
-
 local function bonusRow(parent)
     local r = CreateFrame("Frame", nil, parent)
     r.line = S.Divider(r)
@@ -1340,21 +1811,7 @@ end
 function ns.BonusLayout(n, height)
     if n < 1 then return BONUS_MAX, 2 end
     local h = math.max(1, math.min(BONUS_MAX, math.floor(height / n)))
-    return h, h >= BONUS_TWO and 2 or 1
-end
-
-local function layBonuses(box)
-    local n = box.n or 0
-    local h, lines = ns.BonusLayout(n, box:GetHeight() or 0)
-    for i, r in ipairs(box.rows) do
-        r:SetShown(i <= n)
-        r:ClearAllPoints()
-        r:SetPoint("TOPLEFT", 0, -(i - 1) * h)
-        r:SetPoint("RIGHT", 0, 0)
-        r:SetHeight(h)
-        if r.text.SetMaxLines then r.text:SetMaxLines(lines) end
-        r.text:SetWordWrap(lines > 1)
-    end
+    return h, (h >= BONUS_THREE and 3) or (h >= BONUS_TWO and 2) or 1
 end
 
 local function bonusFill(r, b)
@@ -1403,6 +1860,161 @@ function ns.PickSetClass(class)
     ns.Refresh()
 end
 
+-- The bonuses stand in two columns: the first half at the left, the rest at the right.
+local function layBonuses(box)
+    local n = box.n or 0
+    local per = math.ceil(n / 2)
+    local h, lines = ns.BonusLayout(per, box:GetHeight() or 0)
+    local w = tonumber(box:GetWidth()) or 0
+    local half = math.floor((w - S.GAP) / 2)
+    for i, r in ipairs(box.rows) do
+        r:SetShown(i <= n)
+        r:ClearAllPoints()
+        local right = i > per
+        local at = right and i - per or i
+        r:SetPoint("TOPLEFT", right and (half + S.GAP) or 0, -(at - 1) * h)
+        r:SetWidth(math.max(1, half))
+        r:SetHeight(h)
+        if r.text.SetMaxLines then r.text:SetMaxLines(lines) end
+        r.text:SetWordWrap(lines > 1)
+    end
+end
+
+-- The tiers of the filter over the sets, and the groups of ns.SET_GROUPS each one shows.
+ns.SET_TIERS = { false, "T0", "T05", "T1" }
+local TIER_OF = { TIER0 = "T0", TIER05 = "T05", TIER1 = "T1", TIER1C = "T1" }
+local TIER_LABEL = { T0 = "T0", T05 = "T0.5", T1 = "T1" }
+
+-- A class's sets as the list shows them: every group, or the groups of one tier (ns.setTier).
+function ns.SetRows(class, tier)
+    local out, keep = {}, true
+    for _, it in ipairs(ns.SetList(class)) do
+        if it.head then keep = not tier or TIER_OF[it.head] == tier end
+        if keep then out[#out + 1] = it end
+    end
+    return out
+end
+
+function ns.PickSetTier(tier)
+    ns.setTier = tier or nil
+    ns.piece = nil
+    ns.Refresh()
+end
+
+-- The set shown: the chosen one while the list has it, else the list's first.
+function ns.ShownSet()
+    local items = ns.SetRows(ns.SetClass(), ns.setTier)
+    local first
+    for _, it in ipairs(items) do
+        if it.set then
+            first = first or it.set
+            if it.set == ns.setId then return ns.setId, items end
+        end
+    end
+    ns.setId = first
+    return first, items
+end
+
+-- Where a piece is, as a word and a colour.
+local function atOf(g) return g.worn and "worn" or (g.have and "bag") or "miss" end
+
+-- A piece of the set as a row of the table: its slot, the piece, what it is made from or where it
+-- comes from, and whether the character has it.
+local function pieceRow(parent)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetHeight(PIECE_H)
+    S.Box(b, S.CLEAR, S.CLEAR, S.R_MD)
+    b.slot = S.Text(b, 12, S.MUTED)
+    b.slot:SetPoint("LEFT", 4, 0)
+    b.slot:SetWidth(62)
+    b.slot:SetJustifyH("LEFT")
+    b.slot:SetWordWrap(false)
+    b.icon = S.IconBox(b, 20)
+    b.icon:SetPoint("LEFT", 70, 0)
+    b.state = S.Text(b, 12, S.MUTED)
+    b.state:SetPoint("RIGHT", -4, 0)
+    b.state:SetWidth(66)
+    b.state:SetJustifyH("LEFT")
+    b.state:SetWordWrap(false)
+    b.mark = b:CreateTexture(nil, "OVERLAY")
+    b.mark:SetSize(14, 14)
+    b.mark:SetPoint("RIGHT", b.state, "LEFT", -4, 0)
+    b.from = S.Text(b, 12, S.MUTED)
+    b.from:SetPoint("RIGHT", b.mark, "LEFT", -8, 0)
+    b.from:SetWidth(PIECE_FROM)
+    b.from:SetJustifyH("LEFT")
+    b.from:SetWordWrap(false)
+    -- a place with variants: which one is shown, and the way to the next
+    b.var = S.Button(b, 34, 20)
+    b.var:SetPoint("RIGHT", b.from, "LEFT", -6, 0)
+    b.var:SetScript("OnClick", function()
+        local g = b.group
+        if g and #g.ids > 1 and not (g.worn or g.have) then ns.piece = nil; ns.SetTurn(ns.setId, g.code, #g.ids) end
+    end)
+    tipOf(b.var, function() local g = b.group; return g and L.SET_TURN:format(g.at, #g.ids) end)
+    b.name = S.Text(b, 12)
+    b.name:SetPoint("LEFT", b.icon, "RIGHT", 6, 0)
+    b.name:SetJustifyH("LEFT")
+    b.name:SetWordWrap(false)
+    b:SetScript("OnEnter", function(self)
+        local g = self.group
+        if not g then return end
+        if not self.chosen then S.Fill(self, S.HOVER) end
+        self.itemId = g.id
+        itemTip(self)
+        -- the tooltip makes the client load the piece: the bonuses it waits for come with it
+        if ns.bonusWait and ns.Later then ns.Later() end
+        if not GameTooltip then return end
+        local c = ns.AT_COLOR[self.at]
+        GameTooltip:AddLine(L["AT_" .. self.at:upper()], c[1], c[2], c[3])
+        local line = ns.PieceLine(g)
+        if line ~= "" then GameTooltip:AddLine(line, S.MUTED[1], S.MUTED[2], S.MUTED[3]) end
+        if g.step then
+            GameTooltip:AddLine(L.SRC_QUEST:format(D.setSteps[g.step]), S.MUTED[1], S.MUTED[2], S.MUTED[3])
+        end
+        GameTooltip:AddLine(L.ROW_HINT, S.FAINT[1], S.FAINT[2], S.FAINT[3])
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function(self)
+        S.Fill(self, self.chosen and { S.FILL[1], S.FILL[2], S.FILL[3], 0.34 } or S.CLEAR)
+        hideTip()
+    end)
+    b:SetScript("OnClick", function(self)
+        local g = self.group
+        if not g or linkItem(g.id) then return end
+        ns.piece = ns.piece ~= g.id and g.id or nil
+        ns.Refresh()
+    end)
+    return b
+end
+
+local function paintPiece(b, g, fromW)
+    b.group = g
+    b.from:SetWidth(fromW or PIECE_FROM)
+    local q = ns.ItemQuality(g.id)
+    b.slot:SetText(codeName(g.code))
+    b.icon:SetIcon(ns.ItemIcon(g.id))
+    b.icon:SetGlow(S.QUALITY[q])
+    b.name:SetText(S.QualityHex(q) .. ns.ItemName(g.id) .. "|r")
+    b.at = atOf(g)
+    local c = ns.AT_COLOR[b.at]
+    b.mark:SetShown(b.at ~= "miss")
+    if b.at == "worn" then b.mark:SetTexture(TICK) elseif b.at == "bag" then b.mark:SetTexture(BAG_ICON) end
+    b.state:SetText(colour(L[AT_WORD[b.at]], c))
+    local many = #g.ids > 1
+    b.var:SetShown(many)
+    if many then
+        b.var:SetText(g.at .. "/" .. #g.ids)
+        b.var:SetEnabled(not (g.worn or g.have))
+    end
+    b.name:SetPoint("RIGHT", many and b.var or b.from, "LEFT", -6, 0)
+    local from = ns.PieceLine(g, true)
+    if g.step and not g.from then from = L.SET_STEP:format(g.step) .. (from ~= "" and (", " .. from) or "") end
+    b.from:SetText(from)
+    b.chosen = ns.piece == g.id
+    S.Fill(b, b.chosen and { S.FILL[1], S.FILL[2], S.FILL[3], 0.34 } or S.CLEAR)
+end
+
 local function setsPage(body)
     local p = CreateFrame("Frame", nil, body)
     local chip = S.Button(p, SET_LEFT, 30)
@@ -1422,11 +2034,35 @@ local function setsPage(body)
         classMenu.list:SetData(ns.CLASSES)
     end)
     sets.chip = chip
+    local labels = { L.TIER_ALL }
+    for i = 2, #ns.SET_TIERS do labels[i] = TIER_LABEL[ns.SET_TIERS[i]] end
+    sets.tiers = S.Tabs(p, labels, nil, function(i) ns.PickSetTier(ns.SET_TIERS[i]) end, 30)
+    sets.tiers.frame:ClearAllPoints()
+    sets.tiers.frame:SetPoint("LEFT", chip, "RIGHT", S.GAP, 0)
+    sets.note = S.Text(p, 12, S.FAINT)
+    sets.note:SetPoint("RIGHT", p, "TOPRIGHT", 0, -15)
+    sets.note:SetPoint("LEFT", sets.tiers.frame, "RIGHT", 12, 0)
+    sets.note:SetJustifyH("RIGHT")
+    sets.note:SetWordWrap(false)
+    sets.note:SetText(L.SETS_STATUS)
+
     local left = CreateFrame("Frame", nil, p)
     left:SetPoint("TOPLEFT", 0, -(30 + S.GAP))
     left:SetPoint("BOTTOMLEFT", 0, 0)
     left:SetWidth(SET_LEFT)
     S.Box(left, S.SURFACE, S.CARD_EDGE, S.R_LG)
+    ns.BookPage(left, S.SURFACE, S.CARD_EDGE)
+    local spine = p:CreateTexture(nil, "BACKGROUND")
+    spine:SetColorTexture(0, 0, 0, 0.55)
+    spine:SetWidth(1)
+    spine:SetPoint("TOPLEFT", SET_LEFT + math.floor(S.GAP / 2), -(30 + S.GAP))
+    spine:SetPoint("BOTTOMLEFT", SET_LEFT + math.floor(S.GAP / 2), 0)
+    local lip = p:CreateTexture(nil, "BACKGROUND")
+    lip:SetColorTexture(1, 0.86, 0.62, 0.08)
+    lip:SetWidth(1)
+    lip:SetPoint("TOPLEFT", spine, "TOPRIGHT")
+    lip:SetPoint("BOTTOMLEFT", spine, "BOTTOMRIGHT")
+    ns.BookOnly(spine); ns.BookOnly(lip)
     sets.list = S.List(left, SET_ROW, setRowMake, setRowFill)
     sets.list.heightOf = function(it) return it.head and 26 or SET_ROW end
     sets.list:SetPoint("TOPLEFT", 4, -4)
@@ -1438,65 +2074,43 @@ local function setsPage(body)
     sets.none:SetText(L.SETS_EMPTY)
 
     local c = CreateFrame("Frame", nil, p)
-    c:SetPoint("TOPLEFT", SET_LEFT + S.GAP, 0)
+    c:SetPoint("TOPLEFT", SET_LEFT + S.GAP, -(30 + S.GAP))
     c:SetPoint("BOTTOMRIGHT", 0, 0)
     S.Box(c, S.SURFACE, S.CARD_EDGE, S.R_LG)
     S.Depth(c, S.R_LG)
+    ns.BookPage(c, S.SURFACE, S.CARD_EDGE)
     c.body = CreateFrame("Frame", nil, c)
-    c.body:SetPoint("TOPLEFT", S.INSET, -S.INSET)
-    c.body:SetPoint("BOTTOMRIGHT", -S.INSET, S.INSET)
+    c.body:SetPoint("TOPLEFT", 10, -10)
+    c.body:SetPoint("BOTTOMRIGHT", -10, 10)
     local b = c.body
-    c.icon = S.IconBox(b, 40)
+    c.icon = S.IconBox(b, 36)
     c.icon:SetPoint("TOPLEFT", 0, 0)
-    c.count = S.Text(b, 20, S.TEXT, nil, "bold")
-    c.count:SetPoint("TOPRIGHT", 0, -2)
+    c.add = textButton(b, L.SET_ADD, OWN_ICON, 28)
+    c.add:SetPoint("TOPRIGHT", 0, -2)
+    c.add:SetScript("OnClick", function() ns.AddShownSet() end)
+    tipOf(c.add, L.SET_ADD, L.SET_ADD_TIP)
+    c.count = S.Text(b, 16, S.TEXT, nil, "bold")
+    c.count:SetPoint("TOPRIGHT", c.add, "TOPLEFT", -12, 0)
     c.countLabel = S.Text(b, 12, S.MUTED)
-    c.countLabel:SetPoint("TOPRIGHT", 0, -26)
+    c.countLabel:SetPoint("TOPRIGHT", c.count, "BOTTOMRIGHT", 0, -1)
     c.name = S.Text(b, 16, S.GOLD, nil, "title")
-    c.name:SetPoint("TOPLEFT", c.icon, "TOPRIGHT", 10, -1)
+    ns.BookFont(c.name, 20, true, 16, "title")
+    ns.BookFont(c.count, 20, true, 16, "bold")
+    c.name:SetPoint("TOPLEFT", c.icon, "TOPRIGHT", 10, 0)
     c.name:SetPoint("RIGHT", c.count, "LEFT", -12, 0)
     c.name:SetJustifyH("LEFT")
     c.name:SetWordWrap(false)
     c.sub = S.Text(b, 12, S.MUTED)
-    c.sub:SetPoint("BOTTOMLEFT", c.icon, "BOTTOMRIGHT", 10, 2)
-    c.sub:SetPoint("RIGHT", c.countLabel, "LEFT", -12, 0)
+    c.sub:SetPoint("BOTTOMLEFT", c.icon, "BOTTOMRIGHT", 10, 1)
     c.sub:SetJustifyH("LEFT")
     c.sub:SetWordWrap(false)
     c.bar = S.Progress(b, 6)
-    c.bar:SetPoint("TOPLEFT", 0, -46)
-    c.bar:SetPoint("TOPRIGHT", 0, -46)
-    c.piecesHead = S.Text(b, 12, S.GOLD_DIM, nil, "bold")
-    c.piecesHead:SetPoint("TOPLEFT", 0, -60)
-    c.piecesHead:SetJustifyH("LEFT")
-    c.piecesHead:SetWordWrap(false)
-    c.piecesHead:SetText(S.Upper(L.SET_PIECES))
-    c.cells = {}
-    for i = 1, PIECE_ROWS * 2 do
-        local cell = pieceCell(b)
-        local row, right = math.floor((i - 1) / 2), i % 2 == 0
-        if right then
-            cell:SetPoint("TOPLEFT", b, "TOP", S.GAP / 2, -(PIECES_Y + row * PIECE_H))
-            cell:SetPoint("RIGHT", 0, 0)
-        else
-            cell:SetPoint("TOPLEFT", 0, -(PIECES_Y + row * PIECE_H))
-            cell:SetPoint("RIGHT", b, "CENTER", -S.GAP / 2, 0)
-        end
-        c.cells[i] = cell
-    end
-    c.bonusHead = S.Text(b, 12, S.GOLD_DIM, nil, "bold")
-    c.bonusHead:SetText(S.Upper(L.SET_BONUSES))
-    c.bonusHead:SetJustifyH("LEFT")
-    c.bonusHead:SetWordWrap(false)
-    local box = CreateFrame("Frame", nil, b)
-    box.rows = {}
-    for i = 1, BONUS_ROWS do box.rows[i] = bonusRow(box) end
-    box:SetScript("OnSizeChanged", layBonuses)
-    c.bonuses = box
-    -- the tier 0.5 chain, on the line of the pieces' head: the step the character is at
+    c.bar:SetPoint("TOPLEFT", 0, -42)
+    c.bar:SetPoint("TOPRIGHT", 0, -42)
+    -- the chain of a tier 0.5 set (or a tier 1 token), on the line of the bonuses' head, where it
+    -- has the card's width: the step to do now
     local ch = CreateFrame("Button", nil, b)
     ch:SetHeight(18)
-    ch:SetPoint("LEFT", c.piecesHead, "RIGHT", 12, 0)
-    ch:SetPoint("RIGHT", b, "RIGHT", 0, 0)
     ch.text = S.Text(ch, 12, S.MUTED)
     ch.text:SetPoint("LEFT", 0, 0)
     ch.text:SetPoint("RIGHT", 0, 0)
@@ -1515,33 +2129,65 @@ local function setsPage(body)
     end)
     ch:SetScript("OnLeave", hideTip)
     c.chain = ch
+    -- the column heads over the pieces
+    c.heads = {}
+    local function head(key, text)
+        local t = S.Text(b, 12, S.GOLD_DIM, nil, "bold")
+        t:SetText(S.Upper(text))
+        t:SetWordWrap(false)
+        t:SetJustifyH("LEFT")
+        c.heads[key] = t
+        return t
+    end
+    head("slot", L.COL_SLOT):SetPoint("TOPLEFT", 4, -(PIECES_Y - 20))
+    head("piece", L.COL_PIECE):SetPoint("TOPLEFT", 96, -(PIECES_Y - 20))
+    head("from", L.COL_FROM):SetPoint("TOPLEFT", b, "TOPRIGHT", -(4 + 66 + 4 + 14 + 8 + PIECE_FROM), -(PIECES_Y - 20))
+    head("state", L.COL_STATE):SetPoint("TOPLEFT", b, "TOPRIGHT", -(4 + 66 + 4 + 14), -(PIECES_Y - 20))
+    -- the book: the heads stand dark on a strip of parchment
+    c.band = ns.HeadBand(b)
+    c.band:Place(PIECES_Y - 24)
+    ns.BookOrnament(function(on)
+        local col = on and ns.BOOK_INK or S.GOLD_DIM
+        for _, t in pairs(c.heads) do
+            if on then ns.DisplayFont(t, 12) else S.SetFont(t, 12, nil, "bold") end
+            t:SetTextColor(col[1], col[2], col[3], 1)
+        end
+        c.band:SetShown(on)
+    end)
+    c.rows = {}
+    for i = 1, 8 do
+        local r = pieceRow(b)
+        r:SetPoint("TOPLEFT", 0, -(PIECES_Y + (i - 1) * PIECE_H))
+        r:SetPoint("RIGHT", 0, 0)
+        c.rows[i] = r
+    end
+    c.strip = buildStrip(b)
+    c.bonusHead = S.Text(b, 12, S.GOLD_DIM, nil, "bold")
+    c.bonusHead:SetText(S.Upper(L.SET_BONUSES))
+    c.bonusHead:SetJustifyH("LEFT")
+    c.bonusHead:SetWordWrap(false)
+    local box = CreateFrame("Frame", nil, b)
+    box.rows = {}
+    for i = 1, BONUS_ROWS do box.rows[i] = bonusRow(box) end
+    box:SetScript("OnSizeChanged", layBonuses)
+    c.bonuses = box
     sets.card = c
     return p
-end
-
--- The set shown: the chosen one while the class has it, else the class's first.
-function ns.ShownSet()
-    local items = ns.SetList(ns.SetClass())
-    local first
-    for _, it in ipairs(items) do
-        if it.set then
-            first = first or it.set
-            if it.set == ns.setId then return ns.setId, items end
-        end
-    end
-    ns.setId = first
-    return first, items
 end
 
 local function paintSets()
     local class = ns.SetClass()
     sets.chip:SetText(ns.ClassName(class))
     if sets.chip.btnIcon then sets.chip.btnIcon:SetTexture(ns.ClassIcon(class)) end
+    for i, t in ipairs(ns.SET_TIERS) do
+        if (t or nil) == ns.setTier then sets.tiers:Select(i, true) end
+    end
     local id, items = ns.ShownSet()
     sets.list:SetData(items)
     sets.none:SetShown(#items == 0)
     local c = sets.card
     c:SetShown(id ~= nil)
+    sets.info = nil
     if not id then return end
     local info = ns.SetInfo(id, ns.Shown())
     sets.info = info
@@ -1550,19 +2196,43 @@ local function paintSets()
     c.icon:SetGlow(first and S.QUALITY[ns.ItemQuality(first.id)] or nil)
     c.name:SetText(info.name)
     c.sub:SetText(L.SET_SUB:format(L["SET_KIND_" .. info.kind:upper()], info.of))
+    c.sub:SetWidth(math.ceil(tonumber(c.sub:GetStringWidth()) or 0) + 2)
     c.count:SetText(info.worn .. "/" .. info.of)
     c.countLabel:SetText(L.SET_WORN)
     c.bar:Set(info.of > 0 and info.worn / info.of or 0, info.worn == info.of and info.of > 0 and S.GOOD or nil)
-    for i, cell in ipairs(c.cells) do
+    c.add:SetEnabled(ns.SetMine(info))
+    local shown, picked = math.min(#info.groups, #c.rows), nil
+    local made = false
+    for _, g in ipairs(info.groups) do if g.from then made = true end end
+    local fromW = made and PIECE_FROM or PIECE_FROM_WIDE
+    c.heads.from:ClearAllPoints()
+    c.heads.from:SetPoint("TOPLEFT", c.body, "TOPRIGHT", -(4 + 66 + 4 + 14 + 8 + fromW), -(PIECES_Y - 20))
+    c.heads.from:SetText(S.Upper(made and L.COL_FROM or L.COL_SOURCE))
+    for i, row in ipairs(c.rows) do
         local g = info.groups[i]
-        cell:SetShown(g ~= nil)
-        if g then paintPiece(cell, g) end
+        row:SetShown(g ~= nil)
+        if g then
+            if g.id == ns.piece then picked = g end
+            paintPiece(row, g, fromW)
+        end
     end
-    local rows = math.ceil(math.min(#info.groups, #c.cells) / 2)
-    local y = PIECES_Y + rows * PIECE_H + 8
+    if not picked and ns.piece then
+        ns.piece = nil
+        for i = 1, shown do c.rows[i].chosen = false; S.Fill(c.rows[i], S.CLEAR) end
+    end
+    local y = PIECES_Y + shown * PIECE_H + 4
+    c.strip:Set(picked and ns.Where(picked.id, ns.PieceLine(picked)) or nil)
+    c.strip:ClearAllPoints()
+    c.strip:SetPoint("TOPLEFT", 0, -y)
+    c.strip:SetPoint("RIGHT", 0, 0)
+    if picked then y = y + STRIP_H + 4 end
+    y = y + 6
     c.bonusHead:ClearAllPoints()
     c.bonusHead:SetPoint("TOPLEFT", 0, -y)
-    c.bonusHead:SetPoint("RIGHT", 0, 0)
+    c.bonusHead:SetWidth(math.ceil(tonumber(c.bonusHead:GetStringWidth()) or 0) + 2)
+    c.chain:ClearAllPoints()
+    c.chain:SetPoint("LEFT", c.bonusHead, "RIGHT", 16, 0)
+    c.chain:SetPoint("RIGHT", c.body, "RIGHT", 0, 0)
     local chain = ns.SetChain(info)
     c.chain:SetShown(chain ~= nil)
     if chain and chain.token then
@@ -1606,72 +2276,229 @@ function ns.AddShownSet()
     return n
 end
 
--- Settings ---------------------------------------------------------------------------------------------
+-- Settings: the switches as small cells, then the player's lists -------------------------------------
+
+local LIST_ROW = 40
+
+local function deleteList(ref)
+    local list = ns.Resolve(ref)
+    if not (list and list.own) then return end
+    local name = ns.ListName(list)
+    local undo = ns.DeleteOwn(ref)
+    if undo and S.Toast then
+        S.Toast({ key = "deleted", icon = OWN_ICON, title = L.TITLE, text = L.DELETED:format(name), seconds = 10,
+                  buttons = { { text = L.UNDO, onClick = function() ns.RestoreOwn(undo) end } } })
+    end
+end
+
+-- The rows of the "Your lists" card: the list by level first, then the player's own lists.
+-- { ref, name, sub, icon, main, own, news }
+function ns.ListRows()
+    local out = {}
+    local auto = ns.Resolve("auto")
+    local main = ns.MainRef()
+    if auto then
+        out[#out + 1] = { ref = "auto", name = L.LIST_AUTO:format(ns.ListName(auto)), sub = L.LIST_AUTO_SUB,
+                          icon = ns.SpecIcon(auto.spec), main = main == "auto" }
+    end
+    for _, o in ipairs(ns.OwnLists()) do
+        local from = o.from and ns.Resolve(o.from)
+        local parts = {}
+        if from then parts[#parts + 1] = L.LIST_FROM:format(ns.SpecName(from.spec)) else parts[#parts + 1] = L.LIST_OWN_SUB end
+        parts[#parts + 1] = o.two and L.VER_TWO or ns.StageName(o.stage)
+        local news = #ns.SiteNews(o.ref)
+        out[#out + 1] = { ref = o.ref, name = o.name or L.OWN_NAME:format(ns.SpecName(o.spec)),
+                          sub = table.concat(parts, ", "), icon = OWN_ICON, main = main == o.ref, own = true,
+                          news = news > 0 and news or nil }
+    end
+    return out
+end
+
+-- Shows a list on the gear page (a row of the lists card, a notice).
+function ns.OpenList(ref, rename)
+    if ref == "auto" then ns.view = nil else ns.view = ns.Resolve(ref) and ref or nil end
+    ns.pick = nil
+    ns.ShowTab(1)
+    if rename and gear.name and gear.name:IsShown() and gear.name.SetFocus then
+        gear.name:SetFocus()
+        if gear.name.HighlightText then gear.name:HighlightText() end
+    end
+end
+
+local function listRow(parent)
+    local r = CreateFrame("Button", nil, parent)
+    r:SetHeight(LIST_ROW)
+    S.Box(r, S.CLEAR, S.CLEAR, S.R_MD)
+    r.line = S.Divider(r)
+    r.line:SetPoint("TOPLEFT", 0, 0)
+    r.line:SetPoint("TOPRIGHT", 0, 0)
+    r.line:SetHeight(1)
+    r.icon = S.IconBox(r, 26)
+    r.icon:SetPoint("LEFT", 4, 0)
+    r.del = iconButton(r, 26, DEL, 14)
+    r.del:SetPoint("RIGHT", -4, 0)
+    r.del:SetScript("OnClick", function() if r.item then deleteList(r.item.ref) end end)
+    tipOf(r.del, L.DELETE)
+    r.rename = iconButton(r, 26, "Interface\\Icons\\INV_Inscription_Tradeskill01", 16)
+    r.rename:SetPoint("RIGHT", r.del, "LEFT", -6, 0)
+    r.rename:SetScript("OnClick", function() if r.item then ns.OpenList(r.item.ref, true) end end)
+    tipOf(r.rename, L.RENAME)
+    r.track = textButton(r, L.TRACK_SHORT, TRACK_ICON, 26)
+    r.track:SetScript("OnClick", function()
+        if r.item then ns.SetMain(r.item.ref); ns.view = nil; ns.Refresh() end
+    end)
+    r.show = textButton(r, L.LIST_SHOW, LINK_ICON, 26)
+    r.show:SetScript("OnClick", function() if r.item then ns.OpenList(r.item.ref) end end)
+    r.name = S.Text(r, 13)
+    r.name:SetPoint("TOPLEFT", r, "TOPLEFT", 38, -5)
+    r.name:SetJustifyH("LEFT")
+    r.name:SetWordWrap(false)
+    r.sub = S.Text(r, 12, S.MUTED)
+    r.sub:SetPoint("BOTTOMLEFT", r, "BOTTOMLEFT", 38, 5)
+    r.sub:SetJustifyH("LEFT")
+    r.sub:SetWordWrap(false)
+    r:SetScript("OnEnter", function(self) S.Fill(self, S.HOVER) end)
+    r:SetScript("OnLeave", function(self) S.Fill(self, S.CLEAR) end)
+    r:SetScript("OnClick", function(self) if self.item then ns.OpenList(self.item.ref) end end)
+    return r
+end
+
+local function fillListRow(r, it)
+    r.item = it
+    r.icon:SetIcon(it.icon)
+    r.name:SetText(it.name)
+    local sub = it.sub
+    if it.news then sub = sub .. S.DOT .. colour(L.LIST_NEWS:format(it.news), S.WARN) end
+    r.sub:SetText(sub)
+    r.del:SetShown(it.own == true)
+    r.rename:SetShown(it.own == true)
+    r.track:SetText(it.main and L.TRACKED or L.TRACK_SHORT)
+    r.track:SetWidth(math.max(60, math.floor((tonumber(r.track.text:GetStringWidth()) or 0) + 0.5) + 48))
+    r.track:SetEnabled(not it.main)
+    r.track:ClearAllPoints()
+    if it.own then r.track:SetPoint("RIGHT", r.rename, "LEFT", -6, 0) else r.track:SetPoint("RIGHT", -4, 0) end
+    r.show:SetShown(it.news ~= nil)
+    r.show:ClearAllPoints()
+    r.show:SetPoint("RIGHT", r.track, "LEFT", -6, 0)
+    local last = it.news and r.show or r.track
+    r.name:SetPoint("RIGHT", last, "LEFT", -8, 0)
+    r.sub:SetPoint("RIGHT", last, "LEFT", -8, 0)
+end
 
 local function settingsPage(body, width)
     local page = S.ScrollPage(body, width)
-    local st = S.Stack(page.inner)
-    local function row(key)
+    conf.page = page
+    local function row(key, when)
         local up = key:upper()
-        return { L["OPT_" .. up], L["OPT_" .. up .. "_TIP"], function() return ns.db[key] end,
-                 function(v) ns.SetPref(key, v) end, icon = ns.OPT_ICON[key] }
+        return { L["OPT_" .. up], L["OPT_" .. up .. "_TIP"], function() return ns.db[key] ~= false and ns.db[key] ~= nil end,
+                 function(v) ns.SetPref(key, v) end, icon = ns.OPT_ICON[key], short = L["S_" .. up], when = when }
     end
-    for _, sec in ipairs({ { L.SEC_MAIN, { "real" } }, { L.SEC_NOTICES, { "tooltip", "notify", "drop", "dropTop" } } }) do
-        local rows = {}
-        for _, k in ipairs(sec[2]) do rows[#rows + 1] = row(k) end
-        local card, h = S.SettingsCard(page.inner, sec[1], rows)
-        st:Add(card, h)
-    end
-    local about = S.Card(page.inner, L.SEC_ABOUT, nil, ns.ICON)
-    about.text = S.Text(about.body, 12, S.MUTED)
-    about.text:SetPoint("TOPLEFT")
-    about.text:SetPoint("RIGHT")
-    about.text:SetJustifyH("LEFT")
-    about.text:SetText(L.ABOUT:format(D.ver))
-    st:Add(about, about:Fit(54))
-    page:SetContent(st:Height())
+    local card, h, grid = S.CompactCard(page.inner, width - 10, {
+        { L.SEC_TIPS, { row("tooltip"), row("ench"), row("enchMine", function() return ns.db.ench ~= false end) } },
+        { L.SEC_NOTES, { row("notify"), row("drop"), row("dropTop") } },
+        { L.SEC_LISTS, { row("real"), row("both") } },
+    }, 3)
+    conf.card, conf.cardH, conf.grid = card, h, grid
+    local lists = S.Card(page.inner, L.LISTS_HEAD, nil, OWN_ICON)
+    conf.lists = lists
+    conf.rows = {}
+    conf.new = textButton(lists.body, L.NEW_LIST, OWN_ICON, 28)
+    conf.new:SetScript("OnClick", function()
+        local ref = ns.NewList()
+        if ref then ns.OpenList(ref, true) end
+    end)
+    conf.foot = CreateFrame("Frame", nil, page.inner)
+    conf.foot:SetHeight(30)
+    conf.reset = S.FitButton(conf.foot, L.RESET, 28, 80)
+    conf.reset:SetPoint("RIGHT", 0, 0)
+    conf.reset:SetScript("OnClick", function() ns.Reset() end)
+    tipOf(conf.reset, L.RESET, L.RESET_TIP)
+    conf.credit = S.Text(conf.foot, 12, S.MUTED)
+    conf.credit:SetPoint("LEFT", 2, 0)
+    conf.credit:SetPoint("RIGHT", conf.reset, "LEFT", -12, 0)
+    conf.credit:SetJustifyH("LEFT")
+    conf.credit:SetWordWrap(false)
+    conf.credit:SetText(L.CREDIT:format(D.ver))
     return page
+end
+
+local function paintSettings()
+    if conf.grid and conf.grid.Refresh then conf.grid:Refresh() end
+    local items = ns.ListRows()
+    conf.items = items
+    local body = conf.lists.body
+    for i, it in ipairs(items) do
+        local r = conf.rows[i]
+        if not r then
+            r = listRow(body)
+            r:SetPoint("TOPLEFT", 0, -(i - 1) * LIST_ROW)
+            r:SetPoint("RIGHT", 0, 0)
+            conf.rows[i] = r
+        end
+        r.line:SetShown(i > 1)
+        r:Show()
+        fillListRow(r, it)
+    end
+    for i = #items + 1, #conf.rows do conf.rows[i]:Hide() end
+    conf.new:ClearAllPoints()
+    conf.new:SetPoint("TOPLEFT", 0, -(#items * LIST_ROW + 6))
+    local st = S.Stack(conf.page.inner)
+    st:Add(conf.card, conf.cardH)
+    st:Add(conf.lists, conf.lists:Fit(#items * LIST_ROW + 6 + 28))
+    st:Add(conf.foot, 30)
+    conf.page:SetContent(st:Height())
 end
 
 -- The window -------------------------------------------------------------------------------------------
 
-local function paintFooter()
-    local list = ns.Shown()
-    if not list then return end
-    if current == SETS then
-        local info = sets.info
-        footer:SetStatus(L.SETS_STATUS)
-        mainBtn:SetText(L.SET_ADD)
-        mainBtn:SetEnabled(info ~= nil and ns.SetMine(info))
-        mainBtn:SetWidth(math.max(150, math.floor((mainBtn.text:GetStringWidth() or 0) + 40)))
-        autoBtn:Hide(); copyBtn:Hide(); delBtn:Hide()
-        footer.status:SetPoint("RIGHT", mainBtn, "LEFT", -12, 0)
-        return
+builders[1] = function(body) return gearPage(body) end
+builders[SETS] = function(body) return setsPage(body) end
+builders[SETTINGS] = function(body, width) return settingsPage(body, width) end
+
+-- A page is built when it first shows.
+-- Where a page starts under the body's top: under the page tabs, and in the book, which has
+-- its tabs on the cover, right under the flourish.
+local function pageTop() return ns.IsBook() and 10 or (30 + S.GAP) end
+function ns.PageTop() return pageTop() end
+
+local function placePage(p)
+    p:ClearAllPoints()
+    p:SetPoint("TOPLEFT", 0, -pageTop())
+    p:SetPoint("BOTTOMRIGHT")
+end
+
+local function ensure(i)
+    if pages[i] or not frame then return pages[i] end
+    local p = builders[i](frame.body, frame.inner[1])
+    placePage(p)
+    pages[i] = p
+    return p
+end
+
+local function closeMenus()
+    for _, m in ipairs(ns.menus or {}) do m:Hide() end
+end
+
+-- The book (Book.lua): alone the window wears its cover, the page tabs are bookmarks on its
+-- top edge and the stats stand in the header; in the hub everything is as the skin has it.
+local TAB_LABELS
+local function dressBook()
+    local on = ns.BookDress(frame)
+    tabs.frame:SetShown(not on)
+    if ns.pagesBook ~= on then
+        ns.pagesBook = on
+        for j = 1, SETTINGS do if pages[j] then placePage(pages[j]) end end
     end
-    copyBtn:Show()
-    local isMain = ns.ShownRef() == ns.MainRef() or (ns.view == nil)
-    local sim = list.simmed and L.SIMMED or L.NOT_SIMMED
-    footer:SetStatus(L.STATUS:format(D.ver, sim))
-    if isMain then
-        mainBtn:SetText(ns.MainRef() == "auto" and L.MAIN_AUTO or L.MAIN_IS)
-        mainBtn:SetEnabled(false)
-    else
-        mainBtn:SetText(L.TRACK)
-        mainBtn:SetEnabled(true)
+    if on then ns.BookTabs(TAB_LABELS, current, function(i) tabs:Select(i) end) end
+    if statBar and statBar.book ~= on then
+        statBar.book = on
+        statBar:ClearAllPoints()
+        if on then statBar:SetPoint("RIGHT", frame.bar, "RIGHT", -14, 0)
+        else statBar:SetPoint("TOPRIGHT", frame.body, "TOPRIGHT", 0, -1) end
+        local host = on and frame.bar or frame.body
+        statBar:SetFrameLevel((tonumber(host:GetFrameLevel()) or 1) + 2)
     end
-    mainBtn:SetWidth(math.max(150, math.floor((mainBtn.text:GetStringWidth() or 0) + 40)))
-    autoBtn:SetShown(ns.MainRef() ~= "auto")
-    delBtn:SetShown(list.own ~= nil)
-    -- the shown buttons from the right, the status line left of the last one
-    local last = mainBtn
-    for _, x in ipairs({ { autoBtn, ns.MainRef() ~= "auto" }, { copyBtn, true }, { delBtn, list.own ~= nil } }) do
-        if x[2] then
-            x[1]:ClearAllPoints()
-            x[1]:SetPoint("RIGHT", last, "LEFT", -8, 0)
-            last = x[1]
-        end
-    end
-    footer.status:SetPoint("RIGHT", last, "LEFT", -12, 0)
+    return on
 end
 
 function ns.SetsShown() return frame ~= nil and frame:IsShown() and current == SETS end
@@ -1679,78 +2506,47 @@ function ns.SetsShown() return frame ~= nil and frame:IsShown() and current == S
 function ns.Refresh()
     if not ns.db then return end
     if not (frame and frame:IsShown()) then return end
-    if current == 1 then paintGear() elseif current == SETS then paintSets() end
-    paintFooter()
+    dressBook()
+    ensure(current)
+    if current == 1 then paintGear() elseif current == SETS then paintSets() else paintSettings() end
 end
 
 local function build()
     frame = S.Window("GulliMyBisListFrame", L.TITLE, S.WIDE_W, S.DOCK_H)
     local body, width = frame.body, frame.inner[1]
-    footer = S.Footer(frame)
-    mainBtn = S.Primary(S.Button(frame, 180, 30))
-    mainBtn:SetScript("OnClick", function()
-        if current == SETS then ns.AddShownSet(); return end
-        local ref = ns.ShownRef()
-        if ref then ns.SetMain(ref); ns.view = nil; ns.Refresh() end
-    end)
-    footer:Add(mainBtn)
-    autoBtn = S.Button(frame, 150, 30)
-    autoBtn:SetText(L.BACK_AUTO)
-    autoBtn:SetWidth(math.max(120, math.floor((autoBtn.text:GetStringWidth() or 0) + 32)))
-    autoBtn:SetScript("OnClick", function() ns.SetMain("auto"); ns.view = nil; ns.Refresh() end)
-    footer:Add(autoBtn)
-    copyBtn = S.FitButton(frame, L.COPY, 30, 110)
-    S.SetButtonIcon(copyBtn, OWN_ICON, 14)
-    copyBtn:SetWidth(copyBtn:GetWidth() + 20)
-    copyBtn:SetScript("OnClick", function()
-        local ref = ns.CopyList(ns.ShownRef())
-        if ref then ns.ViewRefSet(ref) end
-    end)
-    footer:Add(copyBtn)
-    delBtn = S.Danger(S.FitButton(frame, L.DELETE, 30, 100))
-    delBtn:SetScript("OnClick", function()
-        local list = ns.Shown()
-        if not (list and list.own) then return end
-        local name = ns.ListName(list)
-        local undo = ns.DeleteOwn(ns.RefOf(list))
-        if undo and S.Toast then
-            S.Toast({ key = "deleted", icon = OWN_ICON, title = L.TITLE, text = L.DELETED:format(name), seconds = 10,
-                      buttons = { { text = L.UNDO, onClick = function() ns.RestoreOwn(undo); ns.ViewRefSet("own:" .. undo.n) end } } })
-        end
-    end)
-    footer:Add(delBtn)
-    tabs = S.PageTabs(body, { L.TAB_GEAR, L.TAB_SETS, L.TAB_SETTINGS }, nil, function(i)
+    ns.BookScale(frame)
+    ns.BookFont(frame.title, 20, true, 16, "title")
+    TAB_LABELS = { L.TAB_GEAR, L.TAB_SETS, L.TAB_SETTINGS }
+    -- the book: a flourish between the header and the page
+    local rule = ns.Flourish(body)
+    rule:SetPoint("TOPLEFT", 0, 11)
+    rule:SetPoint("TOPRIGHT", 0, 11)
+    ns.BookOnly(rule)
+    tabs = S.PageTabs(body, TAB_LABELS, nil, function(i)
         current = i
-        for j, p in ipairs(pages) do p:SetShown(j == i) end
-        if picker then picker:Hide() end
-        if adder then adder:Hide() end
-        if classMenu then classMenu:Hide() end
-        footer:SetShown(i ~= SETTINGS)
+        ensure(i)
+        for j = 1, SETTINGS do
+            if pages[j] then pages[j]:SetShown(j == i) end
+        end
+        closeMenus()
         if statBar then statBar:SetShown(i == 1) end
         ns.Refresh()
     end, nil, { "Interface\\Icons\\INV_Chest_Plate06", ns.SET_ICON, S.TAB.settings })
     statBar = buildStats(body)
     -- the room beside the tabs: the page row less the tabs and a gap
     function ns.StatRoom()
+        if ns.IsBook() then
+            -- in the header: what the title and the command leave
+            local used = 14 + 26 + 10 + (tonumber(frame.title:GetStringWidth()) or 0) + 8 + (tonumber(frame.sub:GetStringWidth()) or 0)
+            return frame.size[1] - used - 14 - 24
+        end
         local last = tabs.buttons[#tabs.buttons]
         local w = tonumber(body:GetWidth()) or 0
         if w <= 0 then w = (tonumber(width) or 0) > 0 and width or S.WIDE_W end
         return w - ((last.x or 0) + (tonumber(last:GetWidth()) or 0)) - 24
     end
-    pages[1] = gearPage(body)
-    pages[SETS] = setsPage(body)
-    pages[SETTINGS] = settingsPage(body, width)
-    for i, p in ipairs(pages) do
-        p:SetPoint("TOPLEFT", 0, -(30 + S.GAP))
-        p:SetPoint("BOTTOMRIGHT")
-        p:SetShown(i == 1)
-    end
     frame:HookScript("OnShow", function() ns.Refresh() end)
-    frame:HookScript("OnHide", function()
-        if classMenu then classMenu:Hide() end
-        if picker then picker:Hide() end
-        if adder then adder:Hide() end
-    end)
+    frame:HookScript("OnHide", closeMenus)
 end
 
 function ns.Toggle()
@@ -1763,7 +2559,7 @@ function ns.Show(slot)
     if not f:IsShown() then ns.Toggle() end
     tabs:Select(1)
     ns.view = nil
-    if slot then ns.slot = slot end
+    if slot then ns.slot = slot; ns.pick = nil end
     ns.Refresh()
 end
 
@@ -1773,7 +2569,8 @@ function ns.Window()
     return frame
 end
 
--- For the tests and the previews.
-function ns.Parts() return gear, footer, mainBtn, tabs, sets end
+-- For the tests and the previews: the gear page's parts, the page tabs, the sets page's and the
+-- settings page's (the second and third values are the footer the window no longer has).
+function ns.Parts() return gear, nil, nil, tabs, sets, conf end
 function ns.StatBar() return statBar end
 function ns.ShowTab(i) ns.Window(); tabs:Select(i) end
