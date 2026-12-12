@@ -233,6 +233,74 @@ function ns.HealthTip(src, row)
     return L.HP_WOWHEAD
 end
 
+-- A boss's creature type (owner's request of 2026-12-12), Wowhead's id that the game uses too:
+-- 1 Beast, 2 Dragonkin, 3 Demon, 4 Elemental, 5 Giant, 6 Undead, 7 Humanoid, 8 Critter,
+-- 9 Mechanical, 10 not specified, 11 Totem, 12 Non-combat Pet, 13 Gas Cloud, 14 Wild Pet,
+-- 15 Aberration. A picture for each; a type without one shows nothing.
+ns.CREATURE_ICON = {
+    [1] = "Interface\\Icons\\Ability_Hunter_Pet_Wolf",
+    [2] = "Interface\\Icons\\INV_Misc_Head_Dragon_01",
+    [3] = "Interface\\Icons\\Spell_Shadow_Metamorphosis",
+    [4] = "Interface\\Icons\\Spell_Frost_SummonWaterElemental",
+    [5] = "Interface\\Icons\\Ability_Racial_Avatar",
+    [6] = "Interface\\Icons\\Spell_Shadow_RaiseDead",
+    [7] = "Interface\\Icons\\Achievement_Character_Human_Male",
+    [8] = "Interface\\Icons\\INV_Box_PetCarrier_01",
+    [9] = "Interface\\Icons\\INV_Gizmo_02",
+    [11] = "Interface\\Icons\\Spell_Nature_StoneSkinTotem",
+    [12] = "Interface\\Icons\\INV_Box_PetCarrier_01",
+    [13] = "Interface\\Icons\\Spell_Nature_Cyclone",
+    [14] = "Interface\\Icons\\INV_Box_PetCarrier_01",
+    [15] = "Interface\\Icons\\Spell_Shadow_ShadesOfDarkness",
+}
+
+-- The type's name in the client's language: the game's own, else ours (CT_<id>).
+function ns.CreatureTypeName(id)
+    if type(id) ~= "number" or not ns.CREATURE_ICON[id] then return nil end
+    if C_CreatureInfo and C_CreatureInfo.GetCreatureTypeInfo then
+        local ok, info = pcall(C_CreatureInfo.GetCreatureTypeInfo, id)
+        local name = ok and type(info) == "table" and info.name
+        if type(name) == "string" and not secret(name) and name ~= "" then return name end
+    end
+    return ns.L["CT_" .. id]
+end
+
+-- A boss's type: what the game showed on the boss (`ctype` by npc, ns.NoteCreatureType), else the
+-- data's D.ctype[npc] (Wowhead's WoW Forever pages). Returns the id and "seen" or "w".
+function ns.CreatureType(npc)
+    local all = ns.db and ns.db.ctype
+    local seen = type(all) == "table" and all[npc]
+    if type(seen) == "number" and ns.CREATURE_ICON[seen] then return seen, "seen" end
+    local t = (data().ctype or {})[npc]
+    if type(t) == "number" and ns.CREATURE_ICON[t] then return t, "w" end
+    return nil
+end
+
+-- The id of a type the game names in the client's language (UnitCreatureType gives the name; a
+-- newer client also the id as its second value).
+local function typeIdOf(name, id)
+    if type(id) == "number" and not secret(id) then return id end
+    if type(name) ~= "string" or secret(name) or name == "" then return nil end
+    for t in pairs(ns.CREATURE_ICON) do
+        if ns.CreatureTypeName(t) == name then return t end
+    end
+    return nil
+end
+
+-- Notes the type the game shows on a boss of the journal in `unit`. Behind the learn switch.
+function ns.NoteCreatureType(unit)
+    if type(unit) ~= "string" or not ns.Get("learn") or not (UnitGUID and UnitCreatureType) then return end
+    local npc = npcIn(unit)
+    if not (npc and npcIndex()[npc]) then return end
+    local ok, name, id = pcall(UnitCreatureType, unit)
+    local t = ok and typeIdOf(name, id)
+    if not (t and ns.CREATURE_ICON[t]) or not ns.db then return end
+    if type(ns.db.ctype) ~= "table" then ns.db.ctype = {} end
+    if ns.db.ctype[npc] == t then return end
+    ns.db.ctype[npc] = t
+    return true
+end
+
 -- Notes the health the game shows on a boss of the journal in `unit`, when it is a plain number
 -- (in a raid, and in a fight, the game may give a secret value: left alone). The full health
 -- only: a unit already hurt still says its maximum. Behind the learn switch, like the models.
@@ -436,6 +504,7 @@ function ns.Bosses(key)
         if b[7] == 2 then x.off = (data().off or {})[b[1]] or { "QUEST", "" } end
         x.kills = ns.Slain(x.npc)
         x.hp, x.hpSrc, x.hpData = ns.Health(x.npc)
+        x.ctype, x.ctypeSrc = ns.CreatureType(x.npc)
         -- dead in this run (Map.lua): what the list marks; `kills` is the lifetime count
         x.run = ns.RunKilled and ns.RunKilled(key, x.npc) or false
         x.group = ns.BossGroup(x.npc)

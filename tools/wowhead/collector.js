@@ -66,6 +66,9 @@
     const hp = t.match(/Health \(([^)]{1,20})\):\s*([\d,]{1,12})/);
     const out = { name, classification: g ? +g[1] : null, displayId: disp ? +disp[1] : 0, abilities, drops };
     if (hp) out.health = +hp[2].replace(/,/g, "");
+    // the creature type (1 Beast .. 15 Aberration) from the page's own g_npcs entry
+    const ty = t.match(/g_npcs\[\d+\][^;]*?"type":(\d+)/);
+    if (ty) out.type = +ty[1];
     // a vendor: what it sells, with the vendor's own condition ("Requires <faction> - <standing>")
     const sells = (listview(t, "sells") || []).map((d) => [d.id, String((d.playerConditions || [])[0] || "").slice(0, 80), d.reqlevel || 0]);
     if (sells.length) out.sells = sells;

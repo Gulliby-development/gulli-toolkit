@@ -27,7 +27,7 @@ import build_journal as bj  # noqa: E402
 SNAPSHOT = os.path.join(HERE, "wowhead-dungeons.json")
 # Encounter npc -> the npc whose page has its model and loot (Izha'Rel and Tor'Rel: Tor'Rel).
 PARTS = {253214: 261811}
-KEEP = ("name", "tag", "classification", "displayId", "abilities", "drops", "health")
+KEEP = ("name", "tag", "classification", "displayId", "abilities", "drops", "health", "type")
 OWN_PCT = bj.BOSS_PCT   # a world drop never comes this often from one boss
 
 

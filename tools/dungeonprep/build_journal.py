@@ -47,6 +47,9 @@ WALK = os.path.join(HERE, "att-walk.json")
 OUT = os.path.join(HERE, "..", "..", "Gulli-DungeonPrep", "JournalData.lua")
 # Raid boss health from Warcraft Logs (a raid hides it from addons); wins over Wowhead's.
 HEALTH_LOGS = os.path.join(HERE, "boss-health-logs.json")
+# A boss's creature type (Wowhead's id: 1 Beast .. 15 Aberration) where the snapshot has none:
+# read from Wowhead's WoW Forever zone and NPC pages; the weekly NPC read keeps `type` in the snapshot.
+CREATURE_TYPES = os.path.join(HERE, "wowhead-creature-types.json")
 sys.path.insert(0, HERE)
 import att  # noqa: E402
 from build_data import ATT_FILES, DUNGEONS, RAIDS, WINGS, inst  # noqa: E402
@@ -622,8 +625,41 @@ def build(snapshot, walk=None):
     lines.extend(chests)
     lines.append("}")
     lines.extend(health_lines(data, lines))
+    lines.extend(type_lines(data, lines))
     unknown = sorted(set(data) - {inst(k) for k in known})
     return "\n".join(lines) + "\n", missing, unknown
+
+
+def shown_npcs(lines):
+    """Every npc of D.boss and D.also written above."""
+    body = "\n".join(lines)
+    start = body.index("D.boss = {")
+    shown = {int(m.group(1)) for m in re.finditer(r"^\{(\d+),", body[start:body.index("\nD.walk", start)], re.M)}
+    if "D.also = {" in body:
+        at = body.index("D.also = {")
+        shown |= {int(n) for n in re.findall(r"\{(\d+),\d+,\"", body[at:body.index("\n}", at)])}
+    return shown
+
+
+def type_lines(data, lines):
+    """D.ctype[npc] = Wowhead's creature type id of each boss written above: the snapshot's `type`,
+    else wowhead-creature-types.json. 10 (not specified) is left out, since the page shows nothing then."""
+    shown = shown_npcs(lines)
+    got = {}
+    if os.path.exists(CREATURE_TYPES):
+        with open(CREATURE_TYPES, encoding="utf-8") as f:
+            for npc, t in (json.load(f).get("types") or {}).items():
+                got[as_int(npc)] = as_int(t)
+    for d in data.values():
+        for b in (d.get("bosses") or []) + (d.get("rares") or []):
+            if as_int(b.get("type")) > 0:
+                got[as_int(b.get("id"))] = as_int(b.get("type"))
+    out = ["-- D.ctype[npc] = the boss's creature type, Wowhead's id (1 Beast, 2 Dragonkin, 3 Demon, 4 Elemental,",
+           "--   5 Giant, 6 Undead, 7 Humanoid, 8 Critter, 9 Mechanical, 11 Totem, 13 Gas Cloud, 15 Aberration).",
+           "D.ctype = {"]
+    out.extend("[%d] = %d," % (npc, got[npc]) for npc in sorted(got) if npc in shown and 0 < got[npc] != 10)
+    out.append("}")
+    return out
 
 
 def health_lines(data, lines):

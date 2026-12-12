@@ -1650,6 +1650,12 @@ local function fillBossPage()
     p.hp:SetHeight(hpText and 18 or 1)
     p.hp.text:SetText(hpText or "")
     p.hp.tip = hpText and ns.HealthTip(b.hpSrc, b.hpData)
+    local typeName = ns.CreatureTypeName(b.ctype)
+    p.ctype:SetShown(typeName ~= nil)
+    p.ctype:SetHeight(typeName and 18 or 1)
+    p.ctype.text:SetText(typeName and L.CTYPE:format(typeName) or "")
+    if typeName then p.ctype.icon:SetIcon(ns.CREATURE_ICON[b.ctype]) end
+    p.ctype.tip = typeName and (b.ctypeSrc == "seen" and L.CT_SEEN or L.CT_WOWHEAD)
     for i, row in ipairs(p.spells) do
         local s = b.spells[i]
         row:SetShown(s ~= nil)
@@ -4266,6 +4272,20 @@ local function buildBossPage(parent)
         GameTooltip:Show()
     end)
     p.hp:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    -- Creature type: from the game or Wowhead (ns.CreatureType), its picture beside it.
+    p.ctype = CreateFrame("Frame", nil, b)
+    p.ctype:SetHeight(18)
+    p.ctype:SetPoint("TOPLEFT", p.hp, "BOTTOMLEFT", 0, -4)
+    p.ctype:SetPoint("RIGHT", p.link, "LEFT", -8, 0)
+    p.ctype.icon = S.IconBox(p.ctype, 18)
+    p.ctype.icon:SetPoint("LEFT")
+    p.ctype.text = S.Text(p.ctype, 12, S.TEXT)
+    p.ctype.text:SetPoint("LEFT", p.ctype.icon, "RIGHT", 6, 0)
+    p.ctype.text:SetPoint("RIGHT")
+    p.ctype.text:SetWordWrap(false)
+    p.ctype:EnableMouse(true)
+    p.ctype:SetScript("OnEnter", p.hp:GetScript("OnEnter"))
+    p.ctype:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     -- The abilities by name, two to a line.
     p.spells = {}
     for i = 1, MAX_SPELLS do
@@ -4273,10 +4293,10 @@ local function buildBossPage(parent)
         row:SetHeight(22)
         local col, line = (i - 1) % 2, math.floor((i - 1) / 2)
         if col == 0 then
-            row:SetPoint("TOPLEFT", p.hp, "BOTTOMLEFT", 0, -7 - line * 23)
+            row:SetPoint("TOPLEFT", p.ctype, "BOTTOMLEFT", 0, -7 - line * 23)
             row:SetPoint("RIGHT", b, "RIGHT", -178, 0)
         else
-            row:SetPoint("TOPLEFT", p.hp, "BOTTOMLEFT", 178, -7 - line * 23)
+            row:SetPoint("TOPLEFT", p.ctype, "BOTTOMLEFT", 178, -7 - line * 23)
             row:SetPoint("RIGHT", b, "RIGHT")
         end
         row.icon = S.IconBox(row, 20)
