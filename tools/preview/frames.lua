@@ -565,6 +565,9 @@ function picture(path)
     if mark and exists(CACHE .. "gossip/" .. mark .. ".png") then return CACHE .. "gossip/" .. mark .. ".png" end
     local tf = path:match("interface\\targetingframe\\([%w_%-]+)")
     if tf and exists(CACHE .. "target/" .. tf .. ".png") then return CACHE .. "target/" .. tf .. ".png" end
+    -- the game's small role marks (a shield, a cross), cut by the texture's own coordinates
+    local lfg = path:match("interface\\lfgframe\\([%w_%-]+)")
+    if lfg and exists(CACHE .. "lfg/" .. lfg .. ".png") then return CACHE .. "lfg/" .. lfg .. ".png", true end
     local addon = path:match("interface\\addons\\([%w%-]+)\\icon")
     if addon and exists(CACHE .. "addons/" .. addon .. ".png") then return CACHE .. "addons/" .. addon .. ".png" end
     -- the journal's dungeon pictures and an addon's own art (Art/, Banners/), cut by the

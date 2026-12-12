@@ -15,7 +15,8 @@ ns.ASSIGN_MARK = 34
 ns.ASSIGN_MELEE_CLASS = { WARRIOR = true, ROGUE = true, PALADIN = true }
 
 -- The places of a boss, in the order the panel and the chat show them:
--- { key, kind = "tank" | "melee" | "ranged", label, one = true for a place of one player }.
+-- { key, kind = "tank" | "melee" | "ranged", label, one = true for a place of one player,
+-- mark = the raid icon of the floor marker it stands at, when the plan has one }.
 function ns.AssignSlots(npc)
     local plan = ns.TACTIC_PLANS[npc]
     if not plan then return {} end
@@ -33,9 +34,26 @@ function ns.AssignSlots(npc)
             if d > ns.ASSIGN_MELEE then far[#far + 1] = e end
         end
     end
-    out[#out + 1] = { key = "m", kind = "melee", label = L.AS_MELEE }
+    -- the floor marker a place stands at: the boss's own for the melee group (icon 8), the
+    -- nearest one within ns.ASSIGN_MARK for a ranged group; the panel shows it on the place
+    local function markAt(g)
+        local best, bd
+        for _, e in ipairs(plan) do
+            if e[1] == "floor" and e[4] ~= 8 then
+                local d = math.sqrt((e[2] - g[2]) ^ 2 + (e[3] - g[3]) ^ 2)
+                if d <= ns.ASSIGN_MARK and (not bd or d < bd) then best, bd = e[4], d end
+            end
+        end
+        return best
+    end
+    local melee = { key = "m", kind = "melee", label = L.AS_MELEE }
+    for _, e in ipairs(plan) do
+        if e[1] == "floor" and e[4] == 8 then melee.mark = 8 end
+    end
+    out[#out + 1] = melee
     for i = 1, math.max(1, #far) do
-        out[#out + 1] = { key = "r" .. i, kind = "ranged", label = #far > 1 and L.AS_RANGE:format(i) or L.AS_RANGE_ONE }
+        out[#out + 1] = { key = "r" .. i, kind = "ranged", mark = far[i] and markAt(far[i]) or nil,
+            label = #far > 1 and L.AS_RANGE:format(i) or L.AS_RANGE_ONE }
     end
     return out
 end
