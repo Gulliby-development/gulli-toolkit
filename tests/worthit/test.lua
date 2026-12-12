@@ -539,12 +539,12 @@ test("a paused module leads nowhere and tells nothing", function()
     assert(ns.StartGuide({ BLANCHY }))
 end)
 
-test("it registers with the hub: window, summary, the tracker frame, three switches", function()
+test("it registers with the hub: window, summary, the tracker frame, five switches", function()
     Fake({ level = 20, hub = true })
     local ns = Load()
     local r = W.registered
     eq(r.key, "WorthIt"); eq(r.slash, "/gwi")
-    eq(#r.options, 3)
+    eq(#r.options, 5)
     for _, o in ipairs(r.options) do
         local was = o.get()
         o.set(not was); eq(o.get(), not was); o.set(was)
@@ -1245,6 +1245,99 @@ test("every item the window shows is asked for at login, of every class, the boo
     for _, c in ipairs(ns.Data.class) do for _, id in ipairs(c[3]) do assert(asks[id], "class item " .. id) end end
     for _, b in ipairs(ns.Data.books) do assert(asks[b[2]], "book " .. b[2]) end
     for _, t in ipairs(ns.Data.tiers) do for _, id in ipairs(t[4]) do assert(asks[id], "tier item " .. id) end end
+end)
+
+test("the library switch: off, no library guide, no book notices and its stops end; on again tells nothing old", function()
+    Fake({ level = 30, zone = LOCH, x = 70, y = 20, hub = true })
+    local ns = Load()
+    eq(ns.db.library, true, "on at first")
+    for _, id in ipairs(bookIds(ns, 9)) do W.done[id] = true end
+    eq(ns.CheckBooks(), 0)
+    eq(ns.StartLibrary(), true)
+    ns.SetPref("library", false)
+    eq(ns.Guiding(), false, "turning it off ends the guide through the books")
+    eq(ns.StartLibrary(), false, "and it cannot start")
+    W.items[GOAZ_BOOK] = 1
+    eq(ns.CheckBooks(), 0, "a book in the bags is not told")
+    eq(#W.toasts, 0)
+    eq(#W.notes, 0)
+    ns.SetPref("library", true)
+    eq(ns.CheckBooks(), 0, "what came while it was off is not told later")
+    eq(ns.StartLibrary(), true)
+    -- the reward guide is not the library's: the switch leaves it alone
+    ns.StopGuide()
+    ns.SetPref("library", false)
+    eq(ns.StartGuide() ~= nil, true)
+end)
+
+test("one TomTom waypoint of ours at a time, taken away when the guide stops", function()
+    Fake({ level = 60, zone = LOCH, x = 70, y = 20 })
+    local ns = Load()
+    local live, n = {}, 0
+    TomTom = { AddWaypoint = function(_, map, x, y) n = n + 1; live[n] = true; return n end,
+               RemoveWaypoint = function(_, uid) live[uid] = nil end }
+    local function count() local c = 0; for _ in pairs(live) do c = c + 1 end; return c end
+    ns.StartLibrary()
+    local rows = ns.GuideRows()
+    ns.SetPin(rows[2].stop)
+    ns.SetPin(rows[3].stop)
+    eq(count(), 1, "the stop before is gone")
+    ns.StopGuide()
+    eq(count(), 0, "nothing of ours stays on the map")
+end)
+
+test("the books still to find are pins on the world map, built when the map first shows, gone with either switch", function()
+    Fake({ level = 30, zone = LOCH })
+    local ns = Load()
+    local inLoch = ns.MapBooks(10000 + LOCH)
+    assert(#inLoch > 0, "books lie in Loch Modan")
+    for _, b in ipairs(inLoch) do assert(b.item and b.x and b.y and b.level, "a pin knows its book and place") end
+    local canvas = W.stub()
+    rawset(canvas, "GetScale", function() return 2 end)
+    local map = W.stub()
+    rawset(map, "ScrollContainer", { Child = canvas })
+    rawset(map, "GetMapID", function() return 10000 + LOCH end)
+    WorldMapFrame = map
+    local before = #W.frames
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    eq(#W.frames, before, "nothing is built before the map shows")
+    map:Show()
+    rawget(map, "_OnShow")(map)
+    eq(#ns.MapPins(), #inLoch, "a pin per place")
+    -- a book in the bags is found: its pin goes
+    W.items[inLoch[1].item] = 1
+    ns.MapChanged()
+    eq(#ns.MapPins() < #inLoch, true)
+    W.items[inLoch[1].item] = 0
+    ns.SetPref("mapBooks", false)
+    eq(#ns.MapPins(), 0, "the map pins' switch")
+    ns.SetPref("mapBooks", true)
+    eq(#ns.MapPins(), #inLoch)
+    ns.SetPref("library", false)
+    eq(#ns.MapPins(), 0, "the library switch takes them too")
+    ns.SetPref("library", true)
+    ns.Pause(true)
+    eq(#ns.MapPins(), 0, "a paused module shows none")
+    ns.Pause(false)
+    -- another zone
+    rawset(map, "GetMapID", function() return 999999 end)
+    ns.MapChanged()
+    eq(#ns.MapPins(), 0)
+end)
+
+test("alone, the minimap button follows its switch; with the hub there is none to hide", function()
+    Fake({ level = 30 })
+    local ns = Load()
+    local b = W.stub()
+    b:Show()
+    ns.aloneButton = b
+    ns.SetPref("minimap", false)
+    eq(b:IsShown(), false)
+    ns.SetPref("minimap", true)
+    eq(b:IsShown(), true)
+    ns.db.minimap = false
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    eq(b:IsShown(), false, "kept over a login")
 end)
 
 W.finish()

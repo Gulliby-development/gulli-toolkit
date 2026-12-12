@@ -374,6 +374,18 @@ test("group: who else has the quest, share it, the TomTom arrow", function()
     ns.Set("tomtom", false)
     ns.SetPin({ who = "Nogg", zone = "Orgrimmar", x = 76, y = 25 })
     eq(W.tomtom, nil, "the switch stops the arrow")
+    -- one waypoint of ours at a time, none once the guide stops
+    ns.Set("tomtom", true)
+    local live, n = {}, 0
+    TomTom = { AddWaypoint = function() n = n + 1; live[n] = true; return n end,
+               RemoveWaypoint = function(_, uid) live[uid] = nil end }
+    local function count() local c = 0; for _ in pairs(live) do c = c + 1 end; return c end
+    ns.SetPin({ who = "Nogg", zone = "Orgrimmar", x = 76, y = 25 })
+    ns.SetPin({ who = "Nogg", zone = "Orgrimmar", x = 70, y = 20 })
+    eq(count(), 1, "the waypoint before is gone")
+    ns.StopGuide()
+    eq(count(), 0)
+    TomTom = nil
 end)
 
 test("hub: a summary line, reset and the switches", function()

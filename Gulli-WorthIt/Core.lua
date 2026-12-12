@@ -6,7 +6,10 @@
 local ADDON, ns = ...
 local L = ns.L
 
-ns.DEFAULTS = { better = true, notify = true, showDone = true }
+-- `library`: the library books (their notices, the guide through them and its map pins);
+-- `mapBooks`: the books still to find as small pins on the world map; `minimap`: the button
+-- at the minimap while the module stands alone (with the hub, the hub's switch has it)
+ns.DEFAULTS = { better = true, notify = true, showDone = true, library = true, mapBooks = true, minimap = true }
 ns.TRACK_MAX = 6        -- rows of the tracker
 ns.ICON = "Interface\\AddOns\\Gulli-WorthIt\\icon"
 ns.KIND_ICON = {
@@ -19,7 +22,8 @@ ns.KIND_ICON = {
 ns.PERKS = { secret = true }
 ns.OPT_ICON = {
     better = "Interface\\Icons\\INV_Misc_Bag_10", notify = "Interface\\Icons\\INV_Misc_Bell_01",
-    showDone = "Interface\\Icons\\INV_Misc_Ribbon_01",
+    showDone = "Interface\\Icons\\INV_Misc_Ribbon_01", library = "Interface\\Icons\\INV_Misc_Book_09",
+    mapBooks = "Interface\\Icons\\INV_Misc_Map_01", minimap = "Interface\\Icons\\INV_Misc_Map08",
 }
 -- Who a kind of reward is for; a kind without an entry is for every class.
 ns.KIND_CLASS = { ammo = "HUNTER", soul = "WARLOCK" }
@@ -696,11 +700,17 @@ end
 
 -- A map pin on a stop, through the world map's own waypoint (and TomTom's arrow when it is
 -- loaded). Returns true when it is set. With `open`, the world map opens on it too.
+-- Takes the TomTom waypoint we set last away.
+function ns.ClearTomTom()
+    if ns.tomtom and TomTom and TomTom.RemoveWaypoint then pcall(TomTom.RemoveWaypoint, TomTom, ns.tomtom) end
+    ns.tomtom = nil
+end
+
+-- The uiMapID of a zone by its name: the two continents' zones first, then every other map
+-- (the zones WoW Forever added).
 local mapOfZone
-function ns.SetPin(stop, open)
-    if not (stop and stop.pin and stop.zone and MAP.SetUserWaypoint and UiMapPoint and MAP.GetMapChildrenInfo) then
-        return false
-    end
+function ns.MapOfZone(name)
+    if not (name and MAP.GetMapChildrenInfo) then return nil end
     if not mapOfZone then
         mapOfZone = {}
         -- the two continents first, then every other map (the zones WoW Forever added)
@@ -710,12 +720,21 @@ function ns.SetPin(stop, open)
             end
         end
     end
-    local id = mapOfZone[stop.zone]
+    return mapOfZone[name]
+end
+
+function ns.SetPin(stop, open)
+    if not (stop and stop.pin and stop.zone and MAP.SetUserWaypoint and UiMapPoint) then return false end
+    local id = ns.MapOfZone(stop.zone)
     if not id then return false end
     MAP.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(id, stop.x / 100, stop.y / 100))
     if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
+    -- one TomTom waypoint of ours at a time: the stop before goes, so the map never fills up
+    ns.ClearTomTom()
     if TomTom and TomTom.AddWaypoint then
-        TomTom:AddWaypoint(id, stop.x / 100, stop.y / 100, { title = stop.who, from = "Gulli-WorthIt" })
+        local ok, uid = pcall(TomTom.AddWaypoint, TomTom, id, stop.x / 100, stop.y / 100,
+            { title = stop.who, from = "Gulli-WorthIt" })
+        if ok then ns.tomtom = uid end
     end
     ns.pinned = true
     if open then ns.OpenMap(id) end
@@ -765,6 +784,7 @@ function ns.StopGuide()
     if GulliHUD and GulliHUD.guide and GulliHUD.guide.owner == "WorthIt" then GulliHUD.guide = nil end
     if ns.pinned and MAP.ClearUserWaypoint then MAP.ClearUserWaypoint() end
     ns.pinned = nil
+    ns.ClearTomTom()
     ns.stop = nil
     if ns.RefreshTracker then ns.RefreshTracker() end
     if ns.Refresh then ns.Refresh() end
@@ -1022,6 +1042,25 @@ function ns.BookStop(e, here)
     return placeStop("pick", { "", p.area, p.x, p.y }, e.quest, { item = e.item })
 end
 
+-- The books still to find that lie on this map, for the world map's pins: { quest, item,
+-- level, x, y, later } for every place of each book. Nothing while the library or its map pins
+-- are off, or the module is paused.
+function ns.MapBooks(mapID)
+    local out = {}
+    if not (mapID and ns.db and ns.db.library and ns.db.mapBooks) or ns.paused then return out end
+    for _, e in ipairs(ns.Books()) do
+        if e.state == "take" or e.state == "later" then
+            for _, p in ipairs(e.places) do
+                if (p.x > 0 or p.y > 0) and ns.MapOfZone(areaName(p.area)) == mapID then
+                    out[#out + 1] = { quest = e.quest, item = e.item, level = e.level, x = p.x, y = p.y,
+                                      later = e.state == "later" }
+                end
+            end
+        end
+    end
+    return out
+end
+
 -- "Pick up: Goaz Scrolls" and "Westfall" for a stop of the library guide.
 function ns.BookStopText(stop)
     if stop.kind == "pick" then return L.DO_PICK:format(ns.ItemName(stop.item)), stop.zone or "" end
@@ -1031,7 +1070,7 @@ end
 
 -- Starts leading through the books. Returns false when there is nothing to do.
 function ns.StartLibrary()
-    if ns.paused or not ns.cdb then return false end
+    if ns.paused or not ns.cdb or not ns.db.library then return false end
     if #ns.LibraryRows(ns.Here()) == 0 then return false end
     claim()
     ns.cdb.guide = { library = true, targets = {} }
@@ -1136,7 +1175,8 @@ function ns.CheckBooks()
                                 text = L.LIB_REWARD:format(t.need, t.giver[1]) }
         end
     end
-    if first then return 0 end
+    -- with the library off what is there is only noted, so turning it on later tells nothing old
+    if first or not ns.db.library then return 0 end
     for _, n in ipairs(news) do
         if GulliToolkit and GulliToolkit.Notify then GulliToolkit.Notify("WorthIt", n.text) end
         if ns.db.notify then
@@ -1198,6 +1238,9 @@ end
 function ns.SetPref(key, value)
     if not ns.db then return end
     ns.db[key] = value
+    if key == "library" and not value and ns.LeadsLibrary() then ns.StopGuide() end
+    if key == "minimap" then ns.ApplyMinimap() end
+    if ns.MapChanged then ns.MapChanged() end
     if ns.Refresh then ns.Refresh() end
 end
 
@@ -1221,11 +1264,19 @@ function ns.Reset()
     if ns.Refresh then ns.Refresh() end
 end
 
+-- The button at the minimap of the module alone (the skin makes it at PLAYER_LOGIN): hidden
+-- while `minimap` is off. With the hub there is no such button.
+function ns.ApplyMinimap()
+    local b = rawget(ns, "aloneButton")
+    if b and ns.db then b:SetShown(ns.db.minimap ~= false) end
+end
+
 -- The hub's switch: a paused module leads nowhere and tells nothing.
 function ns.Pause(on)
     ns.paused = on and true or false
     if on and ns.Guiding() then ns.StopGuide() end
     if ns.RefreshTracker then ns.RefreshTracker() end
+    if ns.MapChanged then ns.MapChanged() end
     if ns.Refresh then ns.Refresh() end
 end
 
@@ -1257,6 +1308,7 @@ local function later()
         ns.pending = nil
         if ns.paused then return end
         if ns.Guiding() then ns.StepGuide() elseif ns.Refresh then ns.Refresh() end
+        if ns.MapChanged then ns.MapChanged() end
         ns.CheckNew()
         ns.CheckBooks()
     end)
@@ -1286,6 +1338,8 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
     if event == "PLAYER_ENTERING_WORLD" then
         -- a guide kept over a reload leads on
         if ns.Guiding() then claim() end
+        ns.ApplyMinimap()
+        if ns.HookWorldMap then ns.HookWorldMap() end
         if not ns.prefetched then
             ns.prefetched = true
             C_Timer.After(3, ns.Prefetch)
@@ -1329,6 +1383,6 @@ do
         move = function(on) if ns.MoveTracker then ns.MoveTracker(on) end end,
         frames = { { key = "tracker", icon = "Interface\\Icons\\INV_Misc_Map08",
                      frame = function() return ns.TrackerFrame and ns.TrackerFrame() end } },
-        options = { opt("better"), opt("notify"), opt("showDone") },
+        options = { opt("better"), opt("notify"), opt("showDone"), opt("library"), opt("mapBooks") },
     })
 end

@@ -879,6 +879,7 @@ end
 
 function ns.StopGuide()
     ns.guide = nil
+    if ns.ClearTomTom then ns.ClearTomTom() end
     if GulliHUD and GulliHUD.guide and GulliHUD.guide.owner == "DungeonPrep" then GulliHUD.guide = nil end
     if ns.Refresh then ns.Refresh() end
 end

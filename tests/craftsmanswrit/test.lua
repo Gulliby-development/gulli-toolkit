@@ -1319,4 +1319,19 @@ test("the Settings tab shows every switch as a small cell with its tooltip", fun
     end
 end)
 
+test("one TomTom waypoint of ours at a time, none once the guide stops", function()
+    Fake({})
+    local ns = Load()
+    local live, n = {}, 0
+    TomTom = { AddWaypoint = function() n = n + 1; live[n] = true; return n end,
+               RemoveWaypoint = function(_, uid) live[uid] = nil end }
+    local function count() local c = 0; for _ in pairs(live) do c = c + 1 end; return c end
+    eq(ns.SetPin({ who = "A", spot = { map = 1429, x = 40, y = 60 } }), true)
+    ns.SetPin({ who = "B", spot = { map = 1429, x = 42, y = 61 } })
+    eq(count(), 1, "the waypoint before is gone")
+    ns.StopGuide()
+    eq(count(), 0)
+    TomTom = nil
+end)
+
 W.finish()
