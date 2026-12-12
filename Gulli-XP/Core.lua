@@ -442,8 +442,8 @@ end
 
 function ns.Share()
     local text = ns.ShareText()
-    if IsInGroup and IsInGroup() and SendChatMessage then
-        SendChatMessage(text, (IsInRaid and IsInRaid()) and "RAID" or "PARTY")
+    if IsInGroup and IsInGroup() then
+        ns.Game.Chat(text, (IsInRaid and IsInRaid()) and "RAID" or "PARTY", nil, true)
     else
         print(text)
     end

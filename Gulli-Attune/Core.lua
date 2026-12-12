@@ -471,11 +471,11 @@ end
 -- Tells the group who has no access to a raid; runs from a click.
 function ns.TellGroup(key)
     local channel = groupChannel()
-    if not channel or not SendChatMessage then return false end
+    if not channel then return false end
     local who = ns.Missing(key)
     local name = L["RAID_" .. key]
-    SendChatMessage(#who == 0 and L.ALL_READY:format(name) or L.WITHOUT:format(name, table.concat(who, ", ")), channel)
-    return true
+    return ns.Game.Chat(#who == 0 and L.ALL_READY:format(name) or L.WITHOUT:format(name, table.concat(who, ", ")),
+        channel, nil, true) and true or false
 end
 
 -- Lines for a player's tooltip: one per raid they started or finished.
@@ -554,8 +554,8 @@ function ns.Announce(old, new)
             local text = L.N_READY:format(name)
             print("|cff9ad0ffGulli Attune|r: " .. text)
             if GulliToolkit and GulliToolkit.Notify then GulliToolkit.Notify("Attune", text) end
-            if ns.Get("announce") and IsInGuild and IsInGuild() and SendChatMessage then
-                SendChatMessage(L.GUILD_READY:format(name), "GUILD")
+            if ns.Get("announce") and IsInGuild and IsInGuild() then
+                ns.Game.Chat(L.GUILD_READY:format(name), "GUILD")
             end
         elseif b.done > a.done and not b.ready then
             local text = L.N_STEP:format(name, b.done, b.total)

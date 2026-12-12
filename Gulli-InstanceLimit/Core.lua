@@ -656,7 +656,7 @@ function ns.System(msg)
         local ours = ns.resetting and time() - ns.resetting < 10
         local leader = UnitIsGroupLeader and UnitIsGroupLeader("player")
         if (ours or leader) and inGroup() then
-            if ns.db.tellGroup and SendChatMessage then SendChatMessage(L.RESET_SAY:format(name), groupChannel()) end
+            if ns.db.tellGroup then ns.Game.Chat(L.RESET_SAY:format(name), groupChannel()) end
             if ns.db.sync then sendAddon("RESET\t" .. name, groupChannel()) end
         end
     end

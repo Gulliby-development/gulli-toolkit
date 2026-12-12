@@ -153,7 +153,7 @@ function ns.InviteState()
 end
 
 local function reply(who, text)
-    if ns.db.reply and SendChatMessage then SendChatMessage(text, "WHISPER", nil, who) end
+    if ns.db.reply then ns.Game.Chat(text, "WHISPER", who) end
 end
 
 function ns.OnWhisper(msg, sender)
@@ -223,8 +223,9 @@ function ns.AutoBusy(sender, now)
     now = now or time()
     local last = ns.busySent[sender]
     if last and now - last < (ns.db.busyMinutes or 5) * 60 then return false end
+    -- In the game's chat lockdown (a fight in a dungeon) no reply can go out.
+    if not ns.Game.Chat(ns.BusyText(), "WHISPER", sender) then return false end
     ns.busySent[sender] = now
-    SendChatMessage(ns.BusyText(), "WHISPER", nil, sender)
     ns.Log("busy", sender)
     return true
 end

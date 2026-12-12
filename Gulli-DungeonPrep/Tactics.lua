@@ -298,12 +298,7 @@ function ns.TacticChannel()
 end
 
 local function send(text, channel)
-    if C_ChatInfo and C_ChatInfo.SendChatMessage then
-        return pcall(C_ChatInfo.SendChatMessage, text, channel)
-    elseif SendChatMessage then
-        return pcall(SendChatMessage, text, channel)
-    end
-    return false
+    return ns.Game.Chat(text, channel) and true or false
 end
 
 -- Posts a boss's tactic or its marks to the group, only from the player's click. Returns true,
@@ -318,7 +313,7 @@ function ns.PostTactic(npc, kind, name)
     if #lines == 0 then return false, "none" end
     local channel = ns.TacticChannel()
     if not channel then return false, "group" end
-    if InCombatLockdown and InCombatLockdown() then return false, "combat" end
+    if (InCombatLockdown and InCombatLockdown()) or ns.Game.ChatLocked() then return false, "combat" end
     local now = (GetTime and GetTime()) or time()
     local key = npc .. kind
     if lastPost[key] and now - lastPost[key] < ns.POST_GAP then return false, "again" end

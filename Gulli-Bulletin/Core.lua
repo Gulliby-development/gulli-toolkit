@@ -506,9 +506,8 @@ function ns.AskText(post)
 end
 
 function ns.Ask(post)
-    if not post or not SendChatMessage then return false end
-    SendChatMessage(ns.AskText(post), "WHISPER", nil, post.author)
-    return true
+    if not post then return false end
+    return ns.Game.Chat(ns.AskText(post), "WHISPER", post.author, true) and true or false
 end
 
 -- The channels the board reads groups and trade from, in each client language.
