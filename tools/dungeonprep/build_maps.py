@@ -181,6 +181,12 @@ def hyjal(main):
 ROUTES = {"HYJAL": hyjal}
 # keys whose stops follow their route (the raids: the journal's order is by part, not by the way)
 ALONG = {"HYJAL", "BARROW", "ONYXIA"}
+# The order a raid really kills its bosses where ForeverDungeonRoutes' way passes them otherwise:
+# our key -> boss names first, the other stops after them in the way's order. The Barrow Deeps
+# (owner's report of 2026-12-12, two Warcraft Logs raids, gGtdNcZnFMyrYxRQ and KJgVqYzdwnW4vM76):
+# Chillhowl in the middle first, the Well of Sorrow last; the three between came in another order
+# in each log, Amethrax always second of them.
+STOP_ORDER = {"BARROW": ["Chillhowl", "Khalith the Dreadspinner", "Amethrax", "Elder Tangleclaw", "Well of Sorrow"]}
 MISSING = []
 
 # A map of our own instead of ForeverDungeonRoutes' (owner's request of 2026-12-02): Lower Blackrock
@@ -510,6 +516,9 @@ def build(fdr_src, key, parts, pictures="", dungeons=""):
             continue
         stops.append((kind, floors.index(floor) + 1, x, y, npcs[name], 0, name))
     stops = along(stops, paths) if key in ALONG else by_order(key, stops, lambda st: st[4])
+    if key in STOP_ORDER:
+        first = STOP_ORDER[key]
+        stops = sorted(stops, key=lambda st: first.index(st[6]) if st[6] in first else len(first))
     lines = ["%s = {" % key, "  floors = %d," % len(floors), "  maps = %s," % lua_list([f if f < GAME_MAPS else 0 for f in floors]),
              "  labels = { %s }," % ", ".join(lua_list(xy) for xy in LABELS[key])]
     if key in DOORS:
