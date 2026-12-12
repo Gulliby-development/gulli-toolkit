@@ -62,6 +62,8 @@ ns.FX_ICON = {
 -- The skill tiers a slot's recipes are shown in, highest first: { key, the first skill of it }.
 ns.TIERS = { { key = "master", from = 301 }, { key = "artisan", from = 226 }, { key = "expert", from = 151 },
              { key = "journeyman", from = 76 }, { key = "apprentice", from = 1 } }
+-- The "Artisan and up" filter of the Professions page starts at the Artisan tier.
+ns.HIGH_SKILL = 226
 -- What a reputation item is (Data.lua's letters).
 ns.ITEM_KIND = { r = "recipe", m = "mount", p = "pet", t = "toy", g = "gear", b = "bag", o = "other" }
 -- Reputation earned at the start of each standing, counted from Neutral.
@@ -862,13 +864,14 @@ function ns.Hides(x)
 end
 
 -- The filters of the Professions page beside the slot and the state (owner's request of
--- 2026-12-09): only the high-end recipes (learned at ns.HIGH_SKILL or more), only what WoW
+-- 2026-12-09): only the high-end recipes (every Artisan recipe and up, owner's word of 2026-12-12:
+-- learned at ns.HIGH_SKILL, the Artisan tier's first skill, or more), only what WoW
 -- Forever added, only one kind of source. A starter recipe comes with the profession, so it
 -- counts as the trainer's.
-ns.HIGH_SKILL = 300
 ns.SOURCES = { "trainer", "vendor", "rep", "quest", "drop", "other" }
 ns.FOREVER_SPELL, ns.FOREVER_ITEM = 1000000, 245000   -- WoW Forever's own ids start here
 function ns.IsHigh(r) return r.learn >= ns.HIGH_SKILL end
+
 -- A recipe WoW Forever added: its spell, or the pattern that teaches it, is one of Forever's own.
 function ns.IsForever(r)
     if r.spell >= ns.FOREVER_SPELL then return true end
@@ -1037,8 +1040,32 @@ function ns.Source(r)
             src.who = n and n[1] ~= "" and n[1] or nil
         end
     end
+    if r.kind == "drop" then src.where = ns.RaidWhere(r.ref) end
     if src.npc and not ns.Data.npc[src.npc] then src.npc = nil end
     return src
+end
+
+-- Where a pattern drops in a WoW Forever raid (Data.rdrop, from Dungeon Journal's loot), as
+-- lines like ns.T0Where: a boss with its raid, then the raid's ordinary enemies. nil when the
+-- data names no raid for it.
+function ns.RaidWhere(item)
+    local R = ns.Data.rdrop
+    local spots = R and item and R.drops[item]
+    if not spots then return nil end
+    local bosses, trash = {}, {}
+    local function area(id)
+        local name = ns.AreaName(id)
+        return name ~= "" and name or (R.areas[id] or "")
+    end
+    for _, s in ipairs(spots) do
+        if s[2] ~= "" then
+            bosses[#bosses + 1] = s[2] .. ", " .. area(s[1])
+        else
+            trash[#trash + 1] = area(s[1])
+        end
+    end
+    if #trash > 0 then bosses[#bosses + 1] = L.SRC_TRASH:format(table.concat(trash, ", ")) end
+    return bosses
 end
 
 -- The lines under the game's tooltip of a recipe: its skill levels.

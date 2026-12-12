@@ -69,6 +69,32 @@ test("the data: every recipe has a slot, a kind and levels; every faction item a
     eq(ns.bySpell[24266].kind, "other", "Gurubashi Mojo Madness")
 end)
 
+test("raid drops: a pattern of a WoW Forever raid is a drop with its raid, never closed content", function()
+    Fake({ profs = { [ENCHANTING] = 300 } })
+    local ns = Load()
+    -- Formula: Enchant Weapon - Spell Power was Molten Core's; it drops in the Barrow Deeps now
+    local r = ns.bySpell[22749]
+    assert(r, "the recipe is listed")
+    eq(r.kind, "drop", "a drop")
+    eq(ns.Gone(r), nil, "not closed content")
+    local where = ns.Source(r).where
+    assert(where and #where == 1, "one place")
+    eq(where[1], ns.L.SRC_TRASH:format(ns.AreaName(16871)), "the Barrow Deeps' ordinary enemies")
+    eq(ns.Data.rdrop.areas[16871], "The Barrow Deeps", "with its English name for a client that lacks it")
+    local rows = ns.Recipes(ENCHANTING, { source = "drop" })
+    assert(find(rows, function(x) return x.spell == 22749 end), "under the drops")
+    -- every raid pattern of the data is a drop with a place, none is left as "other"
+    local n = 0
+    for item in pairs(ns.Data.rdrop.drops) do
+        n = n + 1
+        local rr = ns.RecipeOfPattern and ns.RecipeOfPattern(item)
+        if rr then eq(rr.kind, "drop", "kind of " .. item) end
+        assert(ns.RaidWhere(item)[1] ~= "", "a place for " .. item)
+    end
+    assert(n >= 20, "the raids' patterns: " .. n)
+    eq(ns.RaidWhere(16203), nil, "no place for what drops in no raid")
+end)
+
 test("the trade camps: both sides, patterns at several standings, paid in Merchant's Favor", function()
     Fake({})
     local ns = Load()
@@ -246,7 +272,7 @@ test("high-end, new in WoW Forever and the source: each cuts the list, and count
     local rows, slots2, total2, extra2 = ns.Recipes(ENCHANTING, { high = true })
     eq(#rows, high, "high-end rows")
     eq(total2, high, "and the total")
-    for _, r in ipairs(rows) do assert(r.learn >= 300, "skill of " .. r.spell) end
+    for _, r in ipairs(rows) do assert(r.learn >= ns.HIGH_SKILL, "skill of " .. r.spell) end
     local sum = 0
     for _, n in pairs(slots2) do sum = sum + n end
     eq(sum, high, "the slots count only them")
@@ -289,14 +315,14 @@ test("the page's own filters: switches in the state list, a number beside the st
     high.pick()
     assert(#P.views > 0 and #P.views < all, "fewer rows: " .. #P.views)
     eq(#P.views, tonumber(high.right), "as many as the switch said")
-    for _, v in ipairs(P.views) do assert(v.recipe.learn >= 300, "only high-end rows") end
+    for _, v in ipairs(P.views) do assert(v.recipe.learn >= ns.HIGH_SKILL, "only high-end rows") end
     eq(rawget(drops[2].right, "_text"), "+1", "one filter is on")
     eq(item(function(it) return it.switch ~= nil and it.tip == ns.L.HIGH_TIP:format(ns.HIGH_SKILL) end).switch, true, "the switch is on")
     -- it stays for another profession and a slot
     ns.PickLine(TAILORING)
-    for _, v in ipairs(P.views) do assert(v.recipe.learn >= 300, "still high-end") end
+    for _, v in ipairs(P.views) do assert(v.recipe.learn >= ns.HIGH_SKILL, "still high-end") end
     ns.PickSlot(P.views[1].recipe.slot)
-    for _, v in ipairs(P.views) do assert(v.recipe.learn >= 300, "with a slot too") end
+    for _, v in ipairs(P.views) do assert(v.recipe.learn >= ns.HIGH_SKILL, "with a slot too") end
     ns.PickSlot(nil)
     local n = #P.views
     -- the source and WoW Forever join it

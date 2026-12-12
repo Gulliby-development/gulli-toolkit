@@ -72,6 +72,9 @@ Out comes ns.Data:
 - t0 = { sets = { { English name, class id } }, drops = { [item] = { { area id, boss name or
   "" for the dungeon's ordinary enemies } } } }: where ATT's dungeon files (T0_DUNGEONS) have the
   tier 0 pieces drop;
+- rdrop = { areas = { [area id] = English name }, drops = { [pattern item] = { { area id, boss
+  name or "" } } } }: the patterns that drop in a WoW Forever raid (Dungeon Journal's loot
+  snapshot, RAID_LOOT) and that no other source names; their recipes are drops;
 - real = { cur = the currency's id, rows = { { item, cost, slot, item class, item subclass,
   quality, item level, required level, class mask, npc key }, ... } }: what is sold for Reals, in
   slot order and the dearest first. The class mask is the client's AllowableClass (bit class id
@@ -160,6 +163,12 @@ CITY = {72, 47, 69, 54, 76, 81, 68, 530, 509, 510, 889, 890, 729, 730}
 FOREVER_FROM = 2700
 # The standings the battleground supply officers ask, from Wowhead's WoW Forever pages (officers.py).
 OFFICERS_FILE = os.path.join(HERE, "wowhead-officers.json")
+# Dungeon Journal's loot snapshot of the WoW Forever raids (tools/dungeonprep/merge_raids.py, from
+# Wowhead's zone and NPC pages): a pattern that drops there and that no other source names is a
+# drop of that raid, and a raid that is open is no closed content, whatever ATT keeps commented out
+# (Formula: Enchant Weapon - Spell Power was Molten Core's and drops in the Barrow Deeps now).
+RAID_LOOT = os.path.join(HERE, "..", "dungeonprep", "wowhead-dungeons.json")
+RAID_KEYS = ("HYJAL", "BARROW", "ONYXIA")
 # World drops: the quality a row needs, and what the client's table lacks (jewelry, relics).
 WORLD_QUALITY = 3
 # ATT's own note after an item's name; it says nothing about the game, so it is only cut away
@@ -711,7 +720,7 @@ def reals(att, table, search, maps, slot_of):
         m = re.search(r"\bcoord\s*=\s*\{\s*([\d.]+),\s*([\d.]+),\s*MAP\.([A-Z_0-9]+)", line)
         if m and npc and npc not in spots and m.group(3) in maps:
             spots[npc] = (maps[m.group(3)], float(m.group(1)), float(m.group(2)), "")
-        m = re.search(r"\btur\((\d+),\s*i\((\d+)\)", line)
+        m = re.search(r"\btur\((\d+),\s*i\((\d+)[),]", line)   # i(id) or i(id, { ... })
         if m and npc:
             sold.append((int(m.group(2)), int(m.group(1)), npc))
     db = item_db(att, {item for item, _, _ in sold})
@@ -1159,6 +1168,29 @@ GONE_LINE = re.compile(r"--(?!\[=*\[)[^\n]*")
 GONE_CLOSED, GONE_NPC_KIND = 1, 2
 
 
+def raid_loot():
+    """(places, areas): pattern item -> [(area id, boss name or "" for the raid's ordinary
+    enemies)], area id -> the raid's English name."""
+    with open(RAID_LOOT, encoding="utf-8") as f:
+        dungeons = json.load(f)["dungeons"]
+    places, areas = {}, {}
+    for key in RAID_KEYS:
+        d = dungeons.get(key)
+        if not d:
+            continue
+        area = d["zone"]
+        areas[area] = d.get("zoneName") or key
+        found = [(z, "") for z in d.get("zoneDrops", [])]
+        for b in d.get("bosses", []) + d.get("rares", []):
+            found += [(it, b["name"]) for it in b.get("drops", [])]
+        for it, boss in found:
+            if it.get("class") == 9:
+                spots = places.setdefault(it["id"], [])
+                if (area, boss) not in spots:
+                    spots.append((area, boss))
+    return places, areas
+
+
 def gone_content(att):
     """(items, spells): id -> 1 closed content, 2 an NPC that is not in the game yet."""
     root = os.path.join(att, ".contrib", ".db", "forever")
@@ -1248,6 +1280,8 @@ def build(att):
                 rep_of[item] = (fid, row[1])
 
     recipes, pat, by_pattern, npcs, fx = {}, {}, {}, {}, {}
+    raid_places, raid_areas = raid_loot()
+    rdrop = {}
     for line in LINES:
         rows = []
         for b in book.get(line, []):
@@ -1290,6 +1324,10 @@ def build(att):
                     kind = "vendor"
                 else:
                     kind = "other"
+                # a raid's drop that no other source names: where it drops
+                if kind == "other" and pattern in raid_places:
+                    kind = "drop"
+                    rdrop[pattern] = raid_places[pattern]
                 if pattern:
                     by_pattern[pattern] = (line, spell)
             slot = slot_of(item, table) if item else enchant_slot(w.get("name"))
@@ -1374,6 +1412,8 @@ def build(att):
         for row in rows:
             spell, kind, ref = row[0], row[7], row[8]
             why = gone_spells.get(spell) or (kind != KINDS["trainer"] and ref and gone_items.get(ref))
+            if why and kind != KINDS["trainer"] and ref in raid_places:
+                why = None  # it drops in a raid that is open
             if why:
                 gone["s"][spell] = why
     used_items = {r[0] for rows in rep.values() for r in rows} | {r[0] for r in world} | {r[0] for r in real}
@@ -1391,7 +1431,7 @@ def build(att):
         for item, name in fair["names"].items():
             names.setdefault(item, name)
     return (recipes, pat, factions, rep, npcs, names, fx, vend, world, unknown, (cur, real, lost),
-            (t0_sets, t0_drops), gone, pv, fair)
+            (t0_sets, t0_drops, rdrop, raid_areas), gone, pv, fair)
 
 
 def lua(recipes, pat, factions, rep, npcs, names, fx, vend, world, real, t0, gone, pv, fair=None):
@@ -1451,6 +1491,12 @@ def lua(recipes, pat, factions, rep, npcs, names, fx, vend, world, real, t0, gon
     out.append("}, drops = {")
     for item in sorted(t0[1]):
         out.append("[%d]={%s}," % (item, ",".join("{%d,%s}" % (a, quote(b)) for a, b in t0[1][item])))
+    out.append("} }, rdrop = { areas = {")
+    for area in sorted(t0[3]):
+        out.append("[%d]=%s," % (area, quote(t0[3][area])))
+    out.append("}, drops = {")
+    for item in sorted(t0[2]):
+        out.append("[%d]={%s}," % (item, ",".join("{%d,%s}" % (a, quote(b)) for a, b in t0[2][item])))
     out.append("} }, gone = { s = {")
     for k in sorted(gone["s"]):
         out.append("[%d]=%d," % (k, gone["s"][k]))

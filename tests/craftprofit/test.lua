@@ -237,6 +237,9 @@ test("Data.lua knows the recipes by spell and by item", function()
     assert(c.Data.src[1213622][2] > 245000, "Enchant Gloves - Holy Power from the Forever formula")
     for sid in pairs(c.Data.src) do assert(not c.Data.gone[sid], "gone recipe " .. sid .. " has a source") end
     eq(c.Data.gone[8764], nil, "Earthen Vest stays")
+    -- a pattern that drops in a WoW Forever raid is a drop, never closed content (Barrow Deeps trash)
+    eq(c.Data.gone[22749], nil, "Enchant Weapon - Spell Power drops in The Barrow Deeps")
+    eq(c.Data.src[22749][1], "d"); eq(c.Data.src[22749][2], 18259)
 end)
 
 test("Data.lua takes the WoW Forever skill levels, recipes and trainer prices from Wowhead", function()
