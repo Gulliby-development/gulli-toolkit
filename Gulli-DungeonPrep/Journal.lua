@@ -226,6 +226,8 @@ function ns.HealthTip(src, row)
         local text = L.HP_LOG:format((row and row[3]) or 20, (row and row[4]) or 1)
         local note = row and row[5] and L["HP_NOTE_" .. row[5]]
         if note then text = text .. "\n\n" .. note end
+        local cut = row and tonumber(row[6])
+        if cut and cut > 0 and cut < 100 then text = text .. "\n\n" .. L.HP_CUT:format(cut) end
         return text
     end
     return L.HP_WOWHEAD

@@ -4695,6 +4695,9 @@ test("boss health: the game's number wins over the data, a log's is about, a sec
     local ns = Load()
     journal(ns)
     table.insert(ns.Data.boss.DM, { 599, "Marisa du'Paige", "", 18, 18, 0, 1, {}, {} })
+    local tangle = ns.Data.health and ns.Data.health[259904]
+    eq(tangle and tangle[1], 571203, "the raid hotfix of 2026-12-11 is taken off a log made before it")
+    eq(tangle and tangle[6], 20, "and named")
     ns.Data.health = { [639] = { 4168, "w" }, [599] = { 1881199, "l", 20, 3, "VARIES" } }
     eq(ns.HealthText(ns.Health(639)), ns.L.HP:format("4,168"), "Wowhead's number as it is")
     local hp, src, row = ns.Health(599)
@@ -4702,6 +4705,9 @@ test("boss health: the game's number wins over the data, a log's is about, a sec
     eq(ns.HealthText(hp, src), ns.L.HP_ABOUT:format("1,881,000"), "a log's number rounded and said as about")
     assert(ns.HealthTip(src, row):find(ns.L.HP_NOTE_VARIES, 1, true), "the note is in the tooltip")
     eq(ns.HealthText(nil), nil, "no number, no line")
+    assert(not ns.HealthTip(src, row):find(ns.L.HP_CUT:format(20), 1, true), "no hotfix, no hotfix line")
+    local tip = ns.HealthTip("l", { 571203, "l", 10, 2, nil, 20 })
+    assert(tip:find(ns.L.HP_CUT:format(20), 1, true), "a hotfix cut is named in the tooltip, also without a note")
     local units = { target = "Creature-0-1-2-3-639-7", mouseover = "Creature-0-1-2-3-12345-1", nameplate1 = "Player-1-2" }
     UnitGUID = function(u) return units[u] end
     local max = 4500
