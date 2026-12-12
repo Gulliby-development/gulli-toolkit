@@ -360,6 +360,64 @@ test("the window: four pages, each built when it first shows; a click on a slot 
     eq(ns.Shown(), false)
 end)
 
+test("the settings: every cell has its name, and the mouse on one raises no error", function()
+    Fake({ class = "PRIEST", hub = true })
+    local ns = enter(Load())
+    ns.Toggle()
+    ns.ShowPage(4)
+    local _, _, _, conf = ns.Parts()
+    local cells = conf.grid.cells
+    assert(#cells >= 6, "the cells")
+    for _, c in ipairs(cells) do
+        if c.text then
+            local t = c.text:GetText()
+            assert(type(t) == "string" and t ~= "", "a cell without a name")
+        end
+        local on = c:GetScript("OnEnter")
+        if on then on(c) end
+    end
+    eq(ns.db.hudDir, "right")
+end)
+
+test("another class's spec is only looked at: the own kit and the satchel stay", function()
+    local p = picks()
+    Fake({ class = "WARRIOR", items = { [p.food] = 4 }, hub = true })
+    local ns = enter(Load())
+    local own = ns.Kit()
+    eq(ns.View(), nil)
+    eq(ns.ShownKit(), own, "no view: the own kit")
+    assert(#ns.CLASSES >= 9)
+    for _, class in ipairs(ns.CLASSES) do
+        eq(#ns.Specs(class), 3, class)
+        for i = 1, 3 do
+            assert(ns.SpecIcon(i, class), class .. " spec icon")
+            local n = ns.SpecName(i, class)
+            assert(type(n) == "string" and n ~= "", class .. " spec name")
+        end
+    end
+    ns.SetView("PRIEST", 1)
+    local view = ns.ShownKit()
+    assert(view ~= own)
+    assert(#view > 0)
+    for _, r in ipairs(view) do eq(r.state, "view"); eq(r.use, nil) end
+    local now = ns.Kit()
+    eq(#now, #own)
+    for i, r in ipairs(own) do eq(now[i].pick, r.pick, "the own kit is the character's"); eq(now[i].state, r.state) end
+    eq(#GulliBuffAdvisor.Missing(), 1, "the public answer stays the character's")
+    ns.Toggle()
+    eq(#W.blocked, 0)
+    local kit = ns.Parts()
+    eq(#kit.rows, #view)
+    -- the own class again
+    ns.SetView("WARRIOR", 2)
+    eq(ns.View(), nil)
+    eq(ns.SpecIndex(), 2)
+    -- the menu: own specs first, with icons, then the other classes
+    local items = ns.SpecItems(kit.spec)
+    for i = 1, 3 do assert(items[i].icon, "an own spec's icon") end
+    eq(#items, 3 + #ns.CLASSES - 1)
+end)
+
 test("the use overlay: aimed out of a fight only", function()
     local p = picks()
     Fake({ class = "WARRIOR", items = { [p.food] = 4 } })
@@ -378,7 +436,7 @@ test("the use overlay: aimed out of a fight only", function()
     eq(#W.blocked, 0)
 end)
 
-test("the satchel: hidden at first, a button per slot with an item, aimed only out of a fight", function()
+test("the satchel: a plain button, its list flies out under the mouse and uses only by a click on an icon", function()
     local p = picks()
     Fake({ class = "WARRIOR", items = { [p.food] = 4, [p.elixir1] = 2 } })
     local ns = enter(Load())
@@ -387,15 +445,42 @@ test("the satchel: hidden at first, a button per slot with an item, aimed only o
     eq(ns.HudShown(), true)
     local hud = ns.HudFrame()
     eq(hud:IsShown(), true)
-    eq(hud.main:GetAttribute("type1"), "item")
-    eq(hud.main:GetAttribute("item1"), "item:" .. p.elixir1, "the next thing of the kit")
+    eq(hud.main:GetAttribute("type1"), nil, "a click on the satchel uses nothing")
+    eq(hud.main:GetAttribute("item1"), nil)
     eq(#ns.HudRows(), 2)
     eq(hud.icons[1]:GetAttribute("item1"), "item:" .. p.elixir1)
     eq(hud.icons[2]:GetAttribute("item1"), "item:" .. p.food)
     eq(hud.icons[1].state, "need")
-    -- in a fight: the elixir is drunk; pictures change, the buttons do not
-    W.combat = true
+    eq(hud.list:IsShown(), false, "closed until the mouse comes")
+    -- the mouse on the satchel opens the list; off both for a moment closes it
+    ns.hudMouse = true
+    hud.main:GetScript("OnEnter")(hud.main)
+    eq(ns.HudIsOpen(), true)
+    ns.HudTick(1)
+    eq(ns.HudIsOpen(), true, "open while the mouse is on it")
+    ns.hudMouse = false
+    ns.HudTick(0.1)
+    eq(ns.HudIsOpen(), true, "a short way off keeps it")
+    ns.HudTick(0.3)
+    eq(ns.HudIsOpen(), false)
+    -- the side it flies out to
+    local side = ns.HudDir
+    eq(side(), "right", "to the right at first")
+    ns.SetPref("hudDir", "left");  eq(side(), "left")
+    ns.SetPref("hudDir", "down");  eq(side(), "down")
+    ns.SetPref("hudDir", "up");    eq(side(), "up")
+    ns.db.hudDir = "sideways"
+    ns.ShowHud();                  eq(side(), "right", "a broken save flies right")
+    ns.SetPref("hudDir", "right")
+    -- a fight: the list opens before it and stays; the elixir is drunk, only pictures change
     W.Fire("PLAYER_REGEN_DISABLED")
+    W.combat = true
+    eq(hud.list:IsShown(), true, "open for the whole fight")
+    ns.hudMouse = false
+    ns.HudTick(5)
+    eq(hud.list:IsShown(), true)
+    ns.HudOpen(false)
+    eq(hud.list:IsShown(), true, "never closed in a fight")
     W.auras.player = { { name = "Buff" .. p.elixir1, left = 3000 } }
     W.Fire("UNIT_AURA", "player")
     ns.Invalidate("auras")
@@ -403,25 +488,28 @@ test("the satchel: hidden at first, a button per slot with an item, aimed only o
     ns.SetPref("hud", false)
     eq(#W.blocked, 0, "nothing the game refuses")
     eq(hud:IsShown(), true, "it stays until the fight ends")
-    eq(hud.main:GetAttribute("item1"), "item:" .. p.elixir1)
+    eq(hud.icons[1]:GetAttribute("item1"), "item:" .. p.elixir1)
     -- after it
     W.combat = false
     W.Fire("PLAYER_REGEN_ENABLED")
     eq(hud:IsShown(), false, "then the switch counts")
     ns.SetPref("hud", true)
-    eq(hud.main:GetAttribute("item1"), "item:" .. p.food, "the next one")
     eq(hud.icons[1].state, "ok", "the elixir runs")
-    -- the hub's Unlock mode shows it for placing and aims nothing
+    eq(hud.icons[1].mid:GetText(), "50 min", "and shows the time it has left")
+    eq(hud.icons[2].mid:GetText(), "", "nothing on an item that waits")
+    -- the hub's Unlock mode shows it with its list for placing and aims nothing
     ns.SetPref("hud", false)
     ns.MoveHud(true)
     eq(hud:IsShown(), true)
-    eq(hud.main:GetAttribute("type1"), nil, "no click while it is placed")
+    eq(hud.list:IsShown(), true)
+    eq(hud.icons[1]:GetAttribute("type1"), nil, "no click while it is placed")
     ns.MoveHud(false)
     eq(hud:IsShown(), false)
     -- paused
     ns.SetPref("hud", true)
     ns.Pause(true)
     eq(hud:IsShown(), false)
+    eq(#W.blocked, 0)
 end)
 
 test("the hub: registered with its window, its frame and its pause", function()

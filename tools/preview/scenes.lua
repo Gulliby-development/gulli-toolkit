@@ -2667,7 +2667,8 @@ S.buffadvisor = { default = { spec = baSpec(), open = function(ns, W) baOpen(ns,
     boss = { spec = baSpec(), open = function(ns, W) baOpen(ns, W); ns.SetBoss(256409); ns.kitSlot = "boss"; ns.Refresh() end },
     raid = { spec = baSpec(), open = function(ns, W) baOpen(ns, W, 2) end },
     library = { spec = baSpec(), open = function(ns, W) baOpen(ns, W, 3) end },
-    settings = { spec = baSpec(), open = function(ns, W) baOpen(ns, W, 4) end } }
+    settings = { spec = baSpec(), open = function(ns, W) baOpen(ns, W, 4) end },
+    view = { spec = baSpec(), open = function(ns, W) baOpen(ns, W); ns.SetView("PRIEST", 3); ns.Refresh() end } }
 for _, sc in pairs(S.buffadvisor) do sc.margin = 70 end
 
 local mbSpec = function() return { level = 60, class = "WARRIOR", faction = "Alliance", spec = 71 } end

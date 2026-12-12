@@ -18,8 +18,10 @@ ns.CHAT_MAX = 255
 ns.HUD_MAX = 10
 ns.DEFAULTS = {
     context = "auto", budget = false, notify = true, tooltip = true, hud = false, soonMin = 2,
-    needFlask = false, onlyNew = false,
+    needFlask = false, onlyNew = false, hudDir = "right",
 }
+-- Where the satchel's list flies out to.
+ns.HUD_DIRS = { "right", "left", "down", "up" }
 ns.OPT_ICON = {
     budget = "Interface\\Icons\\INV_Misc_Coin_02",
     notify = "Interface\\Icons\\INV_Misc_Bell_01",
@@ -27,6 +29,18 @@ ns.OPT_ICON = {
     hud = "Interface\\Icons\\INV_Misc_Bag_10",
     soonMin = "Interface\\Icons\\INV_Misc_PocketWatch_01",
     needFlask = "Interface\\Icons\\INV_Potion_62",
+    hudDir = "Interface\\Icons\\Ability_Hunter_Pathfinding",
+}
+-- Tabs and tracks: one picture per context and per library type.
+ns.CTX_ICON = {
+    auto = "Interface\\Icons\\INV_Misc_Map_01", level = "Interface\\Icons\\Spell_ChargePositive",
+    dungeon = "Interface\\Icons\\INV_Misc_Key_03", raid = "Interface\\Icons\\INV_Misc_Head_Dragon_01",
+}
+ns.TYPE_ICON = {
+    all = "Interface\\Icons\\INV_Misc_Bag_10", elixir = "Interface\\Icons\\INV_Potion_32",
+    flask = "Interface\\Icons\\INV_Potion_62", food = "Interface\\Icons\\INV_Misc_Food_14",
+    weapon = "Interface\\Icons\\INV_Stone_SharpeningStone_05", potion = "Interface\\Icons\\INV_Potion_24",
+    scroll = "Interface\\Icons\\INV_Scroll_02", camp = "Interface\\Icons\\Spell_Fire_Fire",
 }
 ns.SLOT_ICON = {
     flask = "Interface\\Icons\\INV_Potion_62", elixir1 = "Interface\\Icons\\INV_Potion_32",
@@ -155,8 +169,45 @@ local SPEC_TAB = {
     [105] = 3, [262] = 1, [263] = 2, [264] = 3, [256] = 1, [257] = 2, [258] = 3, [253] = 1, [254] = 2,
     [255] = 3, [259] = 1, [260] = 2, [261] = 3, [62] = 1, [63] = 2, [64] = 3, [265] = 1, [266] = 2, [267] = 3,
 }
-function ns.Specs()
-    return ns.Data().weights[playerClass() or ""] or {}
+-- class + talent tab -> the retail specialization id (for the game's own name and picture).
+local TAB_SPEC = {
+    WARRIOR = { 71, 72, 73 }, PALADIN = { 65, 66, 70 }, DRUID = { 102, 103, 105 }, SHAMAN = { 262, 263, 264 },
+    PRIEST = { 256, 257, 258 }, HUNTER = { 253, 254, 255 }, ROGUE = { 259, 260, 261 }, MAGE = { 62, 63, 64 },
+    WARLOCK = { 265, 266, 267 },
+}
+local SPEC_ICON = {
+    WARRIOR = { "Ability_Warrior_SavageBlow", "Ability_Warrior_InnerRage", "Ability_Warrior_DefensiveStance" },
+    PALADIN = { "Spell_Holy_HolyBolt", "Spell_Holy_DevotionAura", "Spell_Holy_AuraOfLight" },
+    DRUID = { "Spell_Nature_StarFall", "Ability_Racial_BearForm", "Spell_Nature_HealingTouch" },
+    SHAMAN = { "Spell_Nature_Lightning", "Spell_Nature_LightningShield", "Spell_Nature_MagicImmunity" },
+    PRIEST = { "Spell_Holy_WordFortitude", "Spell_Holy_HolyBolt", "Spell_Shadow_ShadowWordPain" },
+    HUNTER = { "Ability_Hunter_BeastTaming", "Ability_Marksmanship", "Ability_Hunter_SwiftStrike" },
+    ROGUE = { "Ability_Rogue_Eviscerate", "Ability_BackStab", "Ability_Stealth" },
+    MAGE = { "Spell_Holy_MagicalSentry", "Spell_Fire_FireBolt02", "Spell_Frost_FrostBolt02" },
+    WARLOCK = { "Spell_Shadow_DeathCoil", "Spell_Shadow_Metamorphosis", "Spell_Shadow_RainOfFire" },
+}
+ns.CLASSES = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
+-- What a class is taken to hold when its kit is only looked at (the game's weapon subclasses).
+local VIEW_HANDS = {
+    WARRIOR = { 7, 7 }, PALADIN = { 5 }, HUNTER = { 1 }, ROGUE = { 7, 15 }, PRIEST = { 10 }, SHAMAN = { 4 },
+    MAGE = { 10 }, WARLOCK = { 10 }, DRUID = { 10 },
+}
+ns.VIEW_LEVEL = 60
+
+function ns.PlayerClass() return playerClass() end
+function ns.ClassName(class)
+    local t = rawget(_G, "LOCALIZED_CLASS_NAMES_MALE")
+    local n = type(t) == "table" and t[class]
+    if type(n) == "string" and n ~= "" then return n end
+    return class:sub(1, 1) .. class:sub(2):lower()
+end
+function ns.ClassIcon(class)
+    return "Interface\\Icons\\ClassIcon_" .. class:sub(1, 1) .. class:sub(2):lower()
+end
+
+-- The specs of a class (the character's own when none is named).
+function ns.Specs(class)
+    return ns.Data().weights[class or playerClass() or ""] or {}
 end
 -- The talent tab the game says the character plays, else the one with the most points, else
 -- the class's levelling one.
@@ -187,21 +238,53 @@ function ns.SpecIndex()
     return ns.Cached("spec", ns.DetectSpec, "spec")
 end
 function ns.Spec() return ns.Specs()[ns.SpecIndex()] end
-function ns.SpecName(i)
-    if GetTalentTabInfo then
+-- The game's own name and picture of a specialization, when it tells them.
+local function specInfo(class, i)
+    local id = TAB_SPEC[class] and TAB_SPEC[class][i]
+    local f = rawget(_G, "GetSpecializationInfoByID")
+    if not (id and f) then return nil end
+    local ok, _, name, _, icon = pcall(f, id)
+    if not ok then return nil end
+    return type(name) == "string" and name ~= "" and name or nil, icon
+end
+function ns.SpecName(i, class)
+    local mine = not class or class == playerClass()
+    if mine and GetTalentTabInfo then
         local r = { pcall(GetTalentTabInfo, i) }
         -- classic gives the name first, the retail engine an id first
         local n = r[1] and (type(r[2]) == "string" and r[2] or (type(r[3]) == "string" and r[3]))
         if n and n ~= "" then return n end
     end
-    local s = ns.Specs()[i]
+    local n = specInfo(class or playerClass() or "", i)
+    if n then return n end
+    local s = ns.Specs(class)[i]
     return s and s.name or "?"
+end
+function ns.SpecIcon(i, class)
+    class = class or playerClass() or ""
+    local t = SPEC_ICON[class]
+    return t and t[i] and ("Interface\\Icons\\" .. t[i]) or ns.ClassIcon(class)
 end
 function ns.SetSpec(i)
     ns.cdb.spec = i
+    ns.view = nil
     ns.Invalidate()
     ns.Refresh()
 end
+
+-- Another class's kit is only looked at: { class, spec }, in memory. The satchel, the reminders
+-- and the tooltips keep the character's own kit.
+function ns.SetView(class, i)
+    if not class or class == playerClass() then
+        if i then ns.SetSpec(i) else ns.view = nil; ns.Invalidate(); ns.Refresh() end
+        return
+    end
+    if not ns.Specs(class)[i] then return end
+    ns.view = { class = class, spec = i }
+    ns.Invalidate()
+    ns.Refresh()
+end
+function ns.View() return ns.view end
 
 -- level | dungeon | raid: the player's pick, else where the character is.
 function ns.Context()
@@ -508,6 +591,7 @@ function ns.Kit()
             r.count = r.use and itemCount(r.use) or 0
             local left, by = slotBuff(e)
             r.by = by
+            r.at = GetTime and GetTime() or 0
             if left == ns.UNSURE then r.state = "unsure"
             elseif left ~= nil then
                 r.left = left or nil
@@ -519,6 +603,29 @@ function ns.Kit()
         end
         return out, env
     end, "picks", "prices", "spec", "auras", "bags")
+end
+
+-- What the Kit page shows: the character's kit, or the picks of the class that is looked at
+-- (level 60, the weapons such a class holds; state "view", nothing to use).
+function ns.ShownKit()
+    local view = ns.view
+    local spec = view and ns.Specs(view.class)[view.spec]
+    if not spec then return ns.Kit() end
+    return ns.Cached("viewKit", function()
+        local own = ns.Env()
+        local hands = VIEW_HANDS[view.class] or {}
+        local env = {
+            w = spec.w, spec = spec.key, class = view.class, level = ns.VIEW_LEVEL, context = own.context,
+            main = hands[1], off = hands[2], school = own.school,
+            noWeapon = view.class == "SHAMAN" or spec.key == "FERAL", budget = own.budget, view = true,
+        }
+        local out = {}
+        for _, e in ipairs(ns.Picks(env)) do
+            out[#out + 1] = { slot = e.slot, pick = e.pick, best = e.best, list = e.list, optional = e.optional,
+                              state = "view", count = 0 }
+        end
+        return out, env
+    end, "picks", "prices", "spec")
 end
 
 function ns.KitEntry(slot)
@@ -659,7 +766,8 @@ end
 -- Why the slot holds this item: one line for the "Why" card.
 function ns.Why(r, env)
     local it = ns.Item(r.pick)
-    local spec = ns.SpecName(ns.SpecIndex())
+    local view = ns.View and ns.View()
+    local spec = view and ns.SpecName(view.spec, view.class) or ns.SpecName(ns.SpecIndex())
     if r.slot == "boss" then
         local b = ns.Boss()
         return L.WHY_BOSS:format(b and b[2] or "?", L["SCHOOL_" .. (b and b[3] or "all")])
@@ -1033,7 +1141,7 @@ end
 function ns.SetPref(key, value)
     ns.db[key] = value
     ns.Invalidate()
-    if key == "hud" and ns.ShowHud then ns.ShowHud() end
+    if (key == "hud" or key == "hudDir") and ns.ShowHud then ns.ShowHud() end
     ns.Refresh()
 end
 

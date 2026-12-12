@@ -154,6 +154,57 @@ function S.Button(...)
     return b
 end
 
+-- A track of choices (S.Tabs) is a row of cloth buttons in the book: the chosen one amber with
+-- its gold cord, the others dark linen; the skin's track and its plate hide meanwhile. In the
+-- hub the track looks like every other module's.
+local TAB_ON, TAB_OFF = { 0.74, 0.52, 0.16 }, { 0.22, 0.27, 0.20 }
+function ns.ClothTabs(t)
+    local arts, on = {}, false
+    local function paint()
+        for i, b in ipairs(t.buttons) do
+            local art = arts[i]
+            if on and not art then
+                art = cloth(b)
+                arts[i] = art
+            end
+            local sel = t.selected == i
+            if art then
+                local c = sel and TAB_ON or TAB_OFF
+                local k = (not sel and rawget(b, "gulliOver")) and 1.4 or 1
+                for _, x in ipairs(art.cloth) do
+                    x:SetShown(on)
+                    x:SetVertexColor(math.min(1, c[1] * k), math.min(1, c[2] * k), math.min(1, c[3] * k), 1)
+                end
+                for _, x in ipairs(art.trim) do
+                    x:SetShown(on)
+                    x:SetVertexColor(1, 1, 1, sel and 1 or 0.4)
+                end
+            end
+            if on then
+                S.Fill(b, S.CLEAR)
+                if sel then b.text:SetTextColor(1, 0.95, 0.80, 1) else b.text:SetTextColor(0.84, 0.78, 0.66, 1) end
+            else
+                local c = sel and S.TEXT or S.MUTED
+                b.text:SetTextColor(c[1], c[2], c[3], 1)
+            end
+        end
+        t.indicator:SetShown(not on)
+        S.Fill(t.frame, on and S.CLEAR or S.INPUT)
+        S.SetBorder(t.frame, on and S.CLEAR or S.LINE)
+    end
+    local select = t.Select
+    function t:Select(i, quiet)
+        select(self, i, quiet)
+        paint()
+    end
+    for _, b in ipairs(t.buttons) do
+        b:HookScript("OnEnter", function(self) rawset(self, "gulliOver", true); paint() end)
+        b:HookScript("OnLeave", function(self) rawset(self, "gulliOver", nil); paint() end)
+    end
+    ornament(function(o) on = o and true or false; paint() end)
+    return t
+end
+
 -- A counter of the book (a stat in the header) is a tag of the same cloth, dark and with a
 -- faint cord. In the hub it shows nothing of its own.
 local TAG_CLOTH = { 0.18, 0.24, 0.16 }

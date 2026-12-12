@@ -86,8 +86,11 @@ T.en = {
     T_potion = "Potions", T_scroll = "Scrolls", T_camp = "Camp",
     LIB_NEW = "New in WoW Forever", LIB_EMPTY = "Nothing found", LIB_EMPTY_SUB = "Try another word or type.",
     LIB_LEVEL = "Level %d", LIB_COUNT = "Items: %d", LIB_SEARCH = "Search",
-    HUD_TIP_USE = "Click: use %s", HUD_TIP_OPEN = "Right-click: open the window",
+    HUD_TIP_USE = "Click: use %s", HUD_TIP_LEFT = "Time left: %s", HUD_TIP_OPEN = "Right-click: open the window",
     HUD_TIP_NONE = "Nothing to use now", HUD_MOVE = "Drag to move",
+    SPEC_BACK = "Back to my specs", FOOT_VIEW = "Looking at %s, %s. Your own kit stays as it is.",
+    SEC_SET_HUD = "Button on the screen", OPT_HUDDIR = "List opens to", TIP_HUDDIR = "Point at the button and its list of the kit opens to this side.",
+    DIR_RIGHT = "Right", DIR_LEFT = "Left", DIR_DOWN = "Down", DIR_UP = "Up",
 }
 
 T.de = {
@@ -167,8 +170,11 @@ T.de = {
     T_potion = "Tränke", T_scroll = "Rollen", T_camp = "Lager",
     LIB_NEW = "Neu in WoW Forever", LIB_EMPTY = "Nichts gefunden", LIB_EMPTY_SUB = "Versuche ein anderes Wort oder eine andere Art.",
     LIB_LEVEL = "Stufe %d", LIB_COUNT = "Gegenstände: %d", LIB_SEARCH = "Suche",
-    HUD_TIP_USE = "Klick: %s benutzen", HUD_TIP_OPEN = "Rechtsklick: Fenster öffnen",
+    HUD_TIP_USE = "Klick: %s benutzen", HUD_TIP_LEFT = "Verbleibend: %s", HUD_TIP_OPEN = "Rechtsklick: Fenster öffnen",
     HUD_TIP_NONE = "Jetzt nichts zu benutzen", HUD_MOVE = "Ziehen zum Verschieben",
+    SPEC_BACK = "Zu meinen Specs", FOOT_VIEW = "Ansicht: %s, %s. Dein eigenes Set bleibt, wie es ist.",
+    SEC_SET_HUD = "Knopf auf dem Bildschirm", OPT_HUDDIR = "Liste öffnet nach", TIP_HUDDIR = "Zeige auf den Knopf, und die Liste des Sets öffnet sich zu dieser Seite.",
+    DIR_RIGHT = "Rechts", DIR_LEFT = "Links", DIR_DOWN = "Unten", DIR_UP = "Oben",
 }
 
 T.es = {
@@ -248,8 +254,11 @@ T.es = {
     T_potion = "Pociones", T_scroll = "Pergaminos", T_camp = "Campamento",
     LIB_NEW = "Nuevo en WoW Forever", LIB_EMPTY = "Nada encontrado", LIB_EMPTY_SUB = "Prueba otra palabra u otro tipo.",
     LIB_LEVEL = "Nivel %d", LIB_COUNT = "Objetos: %d", LIB_SEARCH = "Buscar",
-    HUD_TIP_USE = "Clic: usar %s", HUD_TIP_OPEN = "Clic derecho: abrir la ventana",
+    HUD_TIP_USE = "Clic: usar %s", HUD_TIP_LEFT = "Tiempo restante: %s", HUD_TIP_OPEN = "Clic derecho: abrir la ventana",
     HUD_TIP_NONE = "Nada que usar ahora", HUD_MOVE = "Arrastra para mover",
+    SPEC_BACK = "A mis especializaciones", FOOT_VIEW = "Viendo: %s, %s. Tu propio equipo no cambia.",
+    SEC_SET_HUD = "Botón en pantalla", OPT_HUDDIR = "La lista se abre hacia", TIP_HUDDIR = "Apunta al botón y la lista del equipo se abre hacia este lado.",
+    DIR_RIGHT = "Derecha", DIR_LEFT = "Izquierda", DIR_DOWN = "Abajo", DIR_UP = "Arriba",
 }
 
 T.fr = {
@@ -329,8 +338,11 @@ T.fr = {
     T_potion = "Potions", T_scroll = "Parchemins", T_camp = "Camp",
     LIB_NEW = "Nouveau dans WoW Forever", LIB_EMPTY = "Rien trouvé", LIB_EMPTY_SUB = "Essayez un autre mot ou un autre type.",
     LIB_LEVEL = "Niveau %d", LIB_COUNT = "Objets : %d", LIB_SEARCH = "Recherche",
-    HUD_TIP_USE = "Clic : utiliser %s", HUD_TIP_OPEN = "Clic droit : ouvrir la fenêtre",
+    HUD_TIP_USE = "Clic : utiliser %s", HUD_TIP_LEFT = "Temps restant : %s", HUD_TIP_OPEN = "Clic droit : ouvrir la fenêtre",
     HUD_TIP_NONE = "Rien à utiliser maintenant", HUD_MOVE = "Faites glisser pour déplacer",
+    SPEC_BACK = "Vers mes spécialisations", FOOT_VIEW = "Aperçu : %s, %s. Votre propre kit ne change pas.",
+    SEC_SET_HUD = "Bouton à l'écran", OPT_HUDDIR = "La liste s'ouvre vers", TIP_HUDDIR = "Pointez le bouton et la liste du kit s'ouvre de ce côté.",
+    DIR_RIGHT = "Droite", DIR_LEFT = "Gauche", DIR_DOWN = "Bas", DIR_UP = "Haut",
 }
 
 T.pl = {
@@ -410,8 +422,11 @@ T.pl = {
     T_potion = "Mikstury", T_scroll = "Zwoje", T_camp = "Obóz",
     LIB_NEW = "Nowe w WoW Forever", LIB_EMPTY = "Nic nie znaleziono", LIB_EMPTY_SUB = "Spróbuj innego słowa lub typu.",
     LIB_LEVEL = "Poziom %d", LIB_COUNT = "Przedmioty: %d", LIB_SEARCH = "Szukaj",
-    HUD_TIP_USE = "Klik: użyj %s", HUD_TIP_OPEN = "Prawy klik: otwórz okno",
+    HUD_TIP_USE = "Klik: użyj %s", HUD_TIP_LEFT = "Pozostało: %s", HUD_TIP_OPEN = "Prawy klik: otwórz okno",
     HUD_TIP_NONE = "Teraz nie ma czego użyć", HUD_MOVE = "Przeciągnij, by przesunąć",
+    SPEC_BACK = "Do moich specjalizacji", FOOT_VIEW = "Podgląd: %s, %s. Twój własny zestaw się nie zmienia.",
+    SEC_SET_HUD = "Przycisk na ekranie", OPT_HUDDIR = "Lista otwiera się w", TIP_HUDDIR = "Wskaż przycisk, a lista zestawu otworzy się w tę stronę.",
+    DIR_RIGHT = "Prawo", DIR_LEFT = "Lewo", DIR_DOWN = "Dół", DIR_UP = "Górę",
 }
 
 T.pt = {
@@ -491,8 +506,11 @@ T.pt = {
     T_potion = "Poções", T_scroll = "Pergaminhos", T_camp = "Acampamento",
     LIB_NEW = "Novo no WoW Forever", LIB_EMPTY = "Nada encontrado", LIB_EMPTY_SUB = "Tente outra palavra ou tipo.",
     LIB_LEVEL = "Nível %d", LIB_COUNT = "Itens: %d", LIB_SEARCH = "Buscar",
-    HUD_TIP_USE = "Clique: usar %s", HUD_TIP_OPEN = "Clique direito: abrir a janela",
+    HUD_TIP_USE = "Clique: usar %s", HUD_TIP_LEFT = "Tempo restante: %s", HUD_TIP_OPEN = "Clique direito: abrir a janela",
     HUD_TIP_NONE = "Nada para usar agora", HUD_MOVE = "Arraste para mover",
+    SPEC_BACK = "Para as minhas especializações", FOOT_VIEW = "A ver: %s, %s. O teu próprio kit não muda.",
+    SEC_SET_HUD = "Botão no ecrã", OPT_HUDDIR = "A lista abre para", TIP_HUDDIR = "Aponta para o botão e a lista do kit abre para este lado.",
+    DIR_RIGHT = "Direita", DIR_LEFT = "Esquerda", DIR_DOWN = "Baixo", DIR_UP = "Cima",
 }
 
 T.ru = {
@@ -572,8 +590,11 @@ T.ru = {
     T_potion = "Зелья", T_scroll = "Свитки", T_camp = "Лагерь",
     LIB_NEW = "Новое в WoW Forever", LIB_EMPTY = "Ничего не найдено", LIB_EMPTY_SUB = "Попробуйте другое слово или тип.",
     LIB_LEVEL = "Уровень %d", LIB_COUNT = "Предметов: %d", LIB_SEARCH = "Поиск",
-    HUD_TIP_USE = "Клик: применить %s", HUD_TIP_OPEN = "Правый клик: открыть окно",
+    HUD_TIP_USE = "Клик: применить %s", HUD_TIP_LEFT = "Осталось: %s", HUD_TIP_OPEN = "Правый клик: открыть окно",
     HUD_TIP_NONE = "Сейчас применять нечего", HUD_MOVE = "Тяните, чтобы передвинуть",
+    SPEC_BACK = "К моим специализациям", FOOT_VIEW = "Просмотр: %s, %s. Ваш собственный набор не меняется.",
+    SEC_SET_HUD = "Кнопка на экране", OPT_HUDDIR = "Список открывается", TIP_HUDDIR = "Наведите на кнопку, и список набора откроется в эту сторону.",
+    DIR_RIGHT = "Вправо", DIR_LEFT = "Влево", DIR_DOWN = "Вниз", DIR_UP = "Вверх",
 }
 
 T.zh = {
@@ -653,8 +674,11 @@ T.zh = {
     T_potion = "药水", T_scroll = "卷轴", T_camp = "营地",
     LIB_NEW = "WoW Forever新增", LIB_EMPTY = "没有找到", LIB_EMPTY_SUB = "换个词或类型试试。",
     LIB_LEVEL = "等级%d", LIB_COUNT = "物品：%d", LIB_SEARCH = "搜索",
-    HUD_TIP_USE = "点击：使用%s", HUD_TIP_OPEN = "右键：打开窗口",
+    HUD_TIP_USE = "点击：使用%s", HUD_TIP_LEFT = "剩余时间：%s", HUD_TIP_OPEN = "右键：打开窗口",
     HUD_TIP_NONE = "现在没有可用的", HUD_MOVE = "拖动以移动",
+    SPEC_BACK = "返回我的专精", FOOT_VIEW = "查看：%s，%s。你自己的消耗品不变。",
+    SEC_SET_HUD = "屏幕上的按钮", OPT_HUDDIR = "列表展开方向", TIP_HUDDIR = "指向按钮，消耗品列表会向这一侧展开。",
+    DIR_RIGHT = "右", DIR_LEFT = "左", DIR_DOWN = "下", DIR_UP = "上",
 }
 
 ns.T = T

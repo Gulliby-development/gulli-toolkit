@@ -9,6 +9,7 @@ local frame, tabs
 local current = 1
 local pages, builders = {}, {}
 local kit, raid, lib, conf = {}, {}, {}, {}
+local BOSS_ROOM = 150     -- what the boss button needs to keep a boss's name
 local KIT, RAID, LIBRARY, SETTINGS = 1, 2, 3, 4
 local ROW, STRIP = 40, 30
 local LEFT_W = 330
@@ -36,7 +37,8 @@ function ns.StateText(r)
     elseif r.state == "soon" then return L.ST_SOON:format(ns.Span(r.left or 0)), S.WARN
     elseif r.state == "bag" then return L.ST_BAG:format(r.count or 0), S.TEXT
     elseif r.state == "none" then return L.ST_NONE, S.BAD
-    elseif r.state == "unsure" then return L.ST_UNSURE, S.MUTED end
+    elseif r.state == "unsure" then return L.ST_UNSURE, S.MUTED
+    elseif r.state == "view" then return "", S.FAINT end
     return L.ST_IDLE, S.FAINT
 end
 -- The mark beside the state, so it never shows by colour alone.
@@ -120,13 +122,36 @@ function ns.UseOverlay() return overlay end
 
 ---- Kit ---------------------------------------------------------------------------------------
 
-local function specItems()
-    local items, now = {}, ns.SpecIndex()
-    for i in ipairs(ns.Specs()) do
-        items[#items + 1] = { text = ns.SpecName(i), on = i == now, pick = function() ns.SetSpec(i) end }
+-- The spec list: the character's own specs on top, then the other classes; a class opens its
+-- specs in the same menu.
+local specItems
+local function classSpecs(owner, class)
+    local view = ns.View()
+    local items = { { text = "« " .. L.SPEC_BACK, pick = function() S.PickMenu(owner, specItems(owner), 190) end } }
+    for i in ipairs(ns.Specs(class)) do
+        items[#items + 1] = { text = ns.SpecName(i, class), icon = ns.SpecIcon(i, class),
+            on = view ~= nil and view.class == class and view.spec == i,
+            pick = function() ns.SetView(class, i) end }
     end
     return items
 end
+specItems = function(owner)
+    local items, view = {}, ns.View()
+    local now, mine = ns.SpecIndex(), ns.PlayerClass()
+    for i in ipairs(ns.Specs()) do
+        items[#items + 1] = { text = ns.SpecName(i), icon = ns.SpecIcon(i), on = not view and i == now,
+                              pick = function() ns.SetSpec(i) end }
+    end
+    for _, class in ipairs(ns.CLASSES) do
+        if class ~= mine and ns.Specs(class)[1] then
+            items[#items + 1] = { text = ns.ClassName(class) .. " »", icon = ns.ClassIcon(class),
+                on = view ~= nil and view.class == class,
+                pick = function() S.PickMenu(owner, classSpecs(owner, class), 190) end }
+        end
+    end
+    return items
+end
+ns.SpecItems = specItems
 
 local function raidName(raid)
     local api = rawget(_G, "GulliDungeonJournal")
@@ -211,17 +236,28 @@ local function kitPage(body, width)
     kit.spec = S.Button(p, 140, 28)
     kit.spec:SetPoint("TOPLEFT", 0, 0)
     kit.spec.tip = L.SPEC_TIP
-    kit.spec:SetScript("OnClick", function(self) S.PickMenu(self, specItems(), 170) end)
+    S.SetButtonIcon(kit.spec, ns.SpecIcon(1), 16)
+    kit.spec:SetScript("OnClick", function(self) S.PickMenu(self, specItems(self), 190) end)
     kit.spec:HookScript("OnEnter", function(self) textTip(self, L.SPEC_TIP) end)
     kit.spec:HookScript("OnLeave", hideTip)
     local ctx = {}
-    for i, c in ipairs(ns.CONTEXTS) do ctx[i] = L["CTX_" .. c:upper()] end
-    kit.ctx = S.Tabs(p, ctx, nil, function(i) ns.SetPref("context", ns.CONTEXTS[i]) end, 28)
+    local ctxIcons = {}
+    for i, c in ipairs(ns.CONTEXTS) do ctx[i] = L["CTX_" .. c:upper()]; ctxIcons[i] = ns.CTX_ICON[c] end
+    kit.mode = S.Tabs(p, { L.MODE_BEST, L.MODE_BUDGET }, nil, function(i) ns.SetPref("budget", i == 2) end, 28)
+    ns.ClothTabs(kit.mode)
+    kit.mode.frame:ClearAllPoints()
+    local modeW = kit.mode.frame:GetWidth()
+    local function pickCtx(i) ns.SetPref("context", ns.CONTEXTS[i]) end
+    kit.ctx = S.Tabs(p, ctx, nil, pickCtx, 28, ctxIcons)
+    -- the icons go first when the boss button would lose its name (long words of a language)
+    if width - 140 - 8 - kit.ctx.frame:GetWidth() - 8 - 8 - modeW < BOSS_ROOM then
+        kit.ctx.frame:Hide()
+        kit.ctx = S.Tabs(p, ctx, nil, pickCtx, 28)
+    end
+    ns.ClothTabs(kit.ctx)
     kit.ctx.frame:ClearAllPoints()
     kit.ctx.frame:SetPoint("TOPLEFT", 140 + 8, 0)
-    kit.mode = S.Tabs(p, { L.MODE_BEST, L.MODE_BUDGET }, nil, function(i) ns.SetPref("budget", i == 2) end, 28)
-    kit.mode.frame:ClearAllPoints()
-    local ctxW, modeW = kit.ctx.frame:GetWidth(), kit.mode.frame:GetWidth()
+    local ctxW = kit.ctx.frame:GetWidth()
     kit.mode.frame:SetPoint("TOPLEFT", width - modeW, 0)
     kit.mode.buttons[2].tip = L.TIP_BUDGET
     -- the boss takes what the two tracks leave
@@ -235,7 +271,7 @@ local function kitPage(body, width)
     kit.use:SetPoint("BOTTOMRIGHT", 0, 0)
     kit.use:SetScript("OnClick", function() end)
     kit.use:HookScript("OnEnter", function(self)
-        local nxt = ns.Next()
+        local nxt = not ns.View() and ns.Next() or nil
         if nxt then ns.UseOver(self, ns.UseAction(nxt), useTip(nxt)) end
     end)
     kit.shop = S.FitButton(p, L.BTN_LIST, STRIP, 110)
@@ -396,8 +432,15 @@ local function kitPage(body, width)
 end
 
 local function paintKit()
-    local list, env = ns.Kit()
-    kit.spec:SetText(ns.SpecName(ns.SpecIndex()))
+    local list, env = ns.ShownKit()
+    local view = ns.View()
+    if view then
+        kit.spec:SetText(ns.SpecName(view.spec, view.class))
+        S.SetButtonIcon(kit.spec, ns.SpecIcon(view.spec, view.class), 16)
+    else
+        kit.spec:SetText(ns.SpecName(ns.SpecIndex()))
+        S.SetButtonIcon(kit.spec, ns.SpecIcon(ns.SpecIndex()), 16)
+    end
     local c = ns.db.context or "auto"
     for i, key in ipairs(ns.CONTEXTS) do if key == c then kit.ctx:Select(i, true) end end
     kit.mode:Select(ns.db.budget and 2 or 1, true)
@@ -406,7 +449,8 @@ local function paintKit()
     local boss = ns.Boss()
     kit.boss:SetText(boss and boss[2] or L.BOSS_ANY)
     local on, of, missing, cost = ns.KitTotals()
-    kit.left:SetTitle(L.SEC_KIT .. " - " .. L["CTX_" .. ns.Context():upper()], L.KIT_HINT:format(on, of))
+    kit.left:SetTitle(L.SEC_KIT .. " - " .. L["CTX_" .. ns.Context():upper()],
+        view and ns.ClassName(view.class) or L.KIT_HINT:format(on, of))
     kit.rows = list
     kit.list:SetData(list)
     local r = selected(list)
@@ -416,16 +460,17 @@ local function paintKit()
     kit.empty:SetShown(r == nil)
     if not r then kit.empty:Set(L.LIB_EMPTY, "") end
     -- the strip
-    local nxt = ns.Next()
+    local nxt = not view and ns.Next() or nil
     local fight = InCombatLockdown and InCombatLockdown()
     kit.use:SetText(nxt and L.BTN_USE:format(ns.ItemName(nxt.use)) or L.BTN_USE_NONE)
     -- as wide as its item's name asks for (a plain button: the secure one only lies over it)
     kit.use:SetWidth(math.max(220, math.min(380, math.floor((tonumber(kit.use.text:GetStringWidth()) or 0) + 32))))
     kit.use:SetEnabled(nxt ~= nil and not fight)
-    kit.shop:SetShown(ns.CanList())
+    kit.shop:SetShown(ns.CanList() and not view)
     kit.shop:SetEnabled(missing > 0)
     local status
-    if fight then status = L.FOOT_COMBAT
+    if view then status = L.FOOT_VIEW:format(ns.ClassName(view.class), ns.SpecName(view.spec, view.class))
+    elseif fight then status = L.FOOT_COMBAT
     elseif kit.note then status = kit.note
     elseif missing > 0 then
         status = cost and L.FOOT_COST:format(missing, S.MoneyText(cost, true)) or L.FOOT_MISSING:format(missing)
@@ -585,8 +630,21 @@ local function libraryPage(body, width)
     local p = CreateFrame("Frame", nil, body)
     lib.page = p
     local labels = {}
-    for i, t in ipairs(ns.TYPES) do labels[i] = L["T_" .. t] end
-    lib.types = S.Tabs(p, labels, math.floor((width - 4) / #labels), function(i) ns.libType = ns.TYPES[i]; ns.Refresh() end, 28)
+    local typeIcons = {}
+    for i, t in ipairs(ns.TYPES) do labels[i] = L["T_" .. t]; typeIcons[i] = ns.TYPE_ICON[t] end
+    local part = math.floor((width - 4) / #labels)
+    local function pickType(i) ns.libType = ns.TYPES[i]; ns.Refresh() end
+    lib.types = S.Tabs(p, labels, part, pickType, 28, typeIcons)
+    -- a language whose words do not fit beside an icon gets the words alone
+    local tight = false
+    for _, b in ipairs(lib.types.buttons) do
+        if b.text and (b.text:GetStringWidth() or 0) > part - 36 then tight = true end
+    end
+    if tight then
+        lib.types.frame:Hide()
+        lib.types = S.Tabs(p, labels, part, pickType, 28)
+    end
+    ns.ClothTabs(lib.types)
     lib.types.frame:ClearAllPoints()
     lib.types.frame:SetPoint("TOPLEFT", 0, 0)
     lib.find = S.Edit(p, 220, 28)
@@ -672,8 +730,8 @@ local function settingsPage(body, width)
     conf.page = page
     local function sw(key)
         local up = key:upper()
-        return { label = L["OPT_" .. up], desc = L["TIP_" .. up], icon = ns.OPT_ICON[key],
-                 get = function() return ns.db[key] end, set = function(v) ns.SetPref(key, v and true or false) end }
+        return { L["OPT_" .. up], L["TIP_" .. up], function() return ns.db[key] end,
+                 function(v) ns.SetPref(key, v and true or false) end, icon = ns.OPT_ICON[key] }
     end
     local values = {}
     for i, c in ipairs(ns.CONTEXTS) do values[i] = c end
@@ -682,13 +740,19 @@ local function settingsPage(body, width)
     local card, h, grid = S.CompactCard(page.inner, width, {
         { L.SEC_SET_KIT, {
             sw("budget"),
-            { label = L.OPT_CONTEXT, desc = L.TIP_CONTEXT, icon = "Interface\\Icons\\INV_Misc_Map_01",
-              values = values, text = function(v) return L["CTX_" .. tostring(v or ns.db.context or "auto"):upper()] end,
-              get = function() return ns.db.context end, set = function(v) ns.SetPref("context", v) end },
-            { label = L.OPT_SOON, desc = L.TIP_SOON, icon = ns.OPT_ICON.soonMin, control = conf.soon },
+            { L.OPT_CONTEXT, L.TIP_CONTEXT, function() return ns.db.context end,
+              function(v) ns.SetPref("context", v) end, icon = ns.CTX_ICON.auto, values = values,
+              text = function(v) return L["CTX_" .. tostring(v or ns.db.context or "auto"):upper()] end,
+              valueIcon = function(v) return ns.CTX_ICON[v] end },
+            { L.OPT_SOON, L.TIP_SOON, icon = ns.OPT_ICON.soonMin, control = conf.soon },
         } },
         { L.SEC_SET_NOTE, { sw("notify"), sw("tooltip") } },
         { L.SEC_SET_RAID, { sw("needFlask") } },
+        { L.SEC_SET_HUD, {
+            { L.OPT_HUDDIR, L.TIP_HUDDIR, function() return ns.db.hudDir end,
+              function(v) ns.SetPref("hudDir", v) end, icon = ns.OPT_ICON.hudDir, values = ns.HUD_DIRS,
+              text = function(v) return L["DIR_" .. tostring(v or ns.db.hudDir or "right"):upper()] end },
+        } },
     }, 2)
     conf.card, conf.grid = card, grid
     local st = S.Stack(page.inner)

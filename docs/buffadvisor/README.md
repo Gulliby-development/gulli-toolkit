@@ -26,7 +26,8 @@ WoW Forever has more than 300 flasks, elixirs, foods, oils and scrolls. Buff Adv
 - **What you have.** Each place shows its state in words: the buff is on (with the time left), it ends soon, the item is in your bags, or you do not have it.
 - **Why and what else.** Click a place to see why this item was picked, the other choices, and where to get it: who can craft it, the reagents and the prices.
 - **One click to use it.** The button at the bottom uses the next item of your kit. Click an icon in the list to use that item.
-- **A button on your screen.** A small satchel shows how many things you can use now. A click uses the next one. Small icons beside it show each item. It is hidden at first: turn it on in the toolkit's **Unlock frames** or with `/gba hud`.
+- **A button on your screen.** A small satchel shows how many things you can use now. Put the mouse on it and a list flies out: a click on an icon uses that item, and a buff that already runs shows the time it has left. You choose the side the list opens to in the settings. In a fight the list stays open, because the game does not let an addon open it then. A right click on the satchel opens the window. It is hidden at first: turn it on in the toolkit's **Unlock frames** or with `/gba hud`.
+- **Look at other classes.** The spec button also lists every other class, so you can see what is suggested for them.
 - **The raid.** The **Raid** page shows who has food, elixirs, a flask and protection. One button tells the raid who is not ready, another tells only you. The game does not show the weapon buffs of other players.
 - **The library.** Every consumable, by what it does, with a search and a switch for the items that are new in WoW Forever.
 - **Shopping list.** With Auctionator, one button makes a shopping list of what your kit lacks.
