@@ -39,8 +39,8 @@ test("the data: every recipe has a slot, a kind and levels; every faction item a
             assert(r.kind, "kind of " .. r.spell)
             assert(r.learn >= 1 and r.learn <= 375, "learn of " .. r.spell)
             assert(#r.reagents >= 1, "reagents of " .. r.spell)
-            -- a trainer only with a price: a recipe nobody knows a source for is no trainer's
-            if r.kind == "trainer" then assert(r.ref > 0, "trainer price of " .. r.spell) end
+            -- a trainer's price, or 0 where only AllTheThings' trainer lists name the trainer
+            if r.kind == "trainer" then assert(r.ref >= 0, "trainer price of " .. r.spell) end
         end
     end
     assert(n > 2000, "recipes in all")
@@ -198,6 +198,19 @@ test("what the game does not have yet: hidden at first, a switch shows it, a wis
     -- pairs them, so the recipe is the Argent Dawn's, never "Other source"
     local heal = ns.bySpell[23802]
     eq(heal.kind, "rep"); eq(heal.ref, 19447)
+    -- nothing in the game teaches Enchant Bracer - Spell Power: hidden (owner, 2026-12-12)
+    eq(ns.Gone(ns.bySpell[1217189]), 4, "Enchant Bracer - Spell Power")
+    assert(ns.L.GONE_4, "its reason has a text")
+    -- the sources the sweep found, none of them "Other source" any more
+    eq(ns.bySpell[1252330].kind, "rep", "Plans: Officer's Wristguard, the trade camp's")
+    eq(ns.bySpell[1252330].ref, 251433)
+    eq(ns.bySpell[16992].kind, "drop", "Plans: Frostguard drops from Foreman Marcrid")
+    eq(ns.bySpell[18630].kind, "trainer", "Heavy Runecloth Bandage: the First Aid trainer")
+    eq(ns.bySpell[11456].kind, "trainer", "Goblin Rocket Fuel: a trainer besides the crafted pattern")
+    eq(ns.bySpell[14891].kind, "quest", "Smelt Dark Iron: Gloom'rel's quest")
+    eq(ns.bySpell[26086].kind, "drop", "Felcloth Bag: the Journal of Jandice Barov")
+    eq(ns.bySpell[23486].kind, "trainer", "Dimensional Ripper - Everlook: Zap Farflinger")
+    eq(ns.Gone(ns.bySpell[24366]), 1, "Greater Dreamless Sleep: its pattern is Zul'Gurub's")
     local function has(rows, spell)
         for _, r in ipairs(rows) do if r.spell == spell then return true end end
         return false
