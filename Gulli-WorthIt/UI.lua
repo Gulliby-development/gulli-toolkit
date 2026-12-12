@@ -907,7 +907,11 @@ local function settingsPage(body, width)
         return { L["OPT_" .. up], L["OPT_" .. up .. "_TIP"], function() return ns.db[key] end,
                  function(v) ns.SetPref(key, v) end, icon = ns.OPT_ICON[key] }
     end
-    for _, sec in ipairs({ { L.SEC_LIST, { "better", "showDone" } }, { L.SEC_NOTICES, { "notify" } } }) do
+    -- the minimap button's switch only while the module stands alone: the hub has its own
+    local list = { "better", "showDone" }
+    if rawget(ns, "alone") then list[#list + 1] = "minimap" end
+    for _, sec in ipairs({ { L.SEC_LIST, list }, { L.SEC_NOTICES, { "notify" } },
+                           { L.TAB_LIBRARY, { "library", "mapBooks" } } }) do
         local rows = {}
         for _, k in ipairs(sec[2]) do rows[#rows + 1] = row(k) end
         local card, h = S.SettingsCard(page.inner, sec[1], rows)
@@ -951,9 +955,11 @@ local function paintWindow()
             footer:SetStatus(L.STATUS_LEAD:format(ns.stop and ns.StopText(ns.stop) or ""), S.Accent())
         else
             leadAll:SetText(L.LIB_LEAD:format(open))
-            leadAll:SetEnabled(open > 0 and not ns.paused)
+            leadAll:SetEnabled(open > 0 and not ns.paused and ns.db.library)
             local goal = ns.LibGoal(lib)
-            if goal and goal.left > 0 then
+            if not ns.db.library then
+                footer:SetStatus(L.LIB_OFF, S.WARN)
+            elseif goal and goal.left > 0 then
                 footer:SetStatus(L.LIB_GOAL_STATUS:format(goal.need, goal.left))
             elseif goal then
                 footer:SetStatus(L.LIB_GOAL_ENOUGH:format(goal.need), S.GOOD)
@@ -1251,4 +1257,104 @@ end
 function ns.TrackerFrame()
     if not tracker and ns.db then buildTracker() end
     return tracker
+end
+
+-- The books on the world map ------------------------------------------------------------------------
+-- While the world map shows, each book still to find on the map it shows is a small round pin
+-- with the book's own icon (ns.MapBooks), dim while it waits for a level. The pins lie on a
+-- frame of ours over the map's canvas: the game's map, its pins and its frames are never
+-- touched, and nothing is built before the world map first shows.
+
+local MAP_PIN = 18
+local wm = { pins = {} }
+
+local function mapPin(i)
+    local p = wm.pins[i]
+    if p then return p end
+    p = CreateFrame("Frame", nil, wm.layer)
+    p:SetSize(MAP_PIN, MAP_PIN)
+    p:EnableMouse(true)
+    p.icon = S.IconBox(p, MAP_PIN)
+    p.icon:SetAllPoints()
+    p:SetScript("OnEnter", function(self)
+        local b = self.book
+        if not (GameTooltip and b) then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        setItemTip(b.item)
+        GameTooltip:AddLine(L.MAP_BOOK:format(b.level), unpack(b.later and S.WARN or S.MUTED))
+        GameTooltip:Show()
+    end)
+    p:SetScript("OnLeave", hideTip)
+    wm.pins[i] = p
+    return p
+end
+
+local function paintMap()
+    local map = rawget(_G, "WorldMapFrame")
+    if not (wm.layer and map and map:IsShown()) then return end
+    local canvas = wm.canvas
+    local id = map.GetMapID and map:GetMapID()
+    local scale = canvas.GetScale and canvas:GetScale() or 1
+    local w, h = canvas:GetWidth() or 0, canvas:GetHeight() or 0
+    local key = tostring(id) .. ":" .. scale .. ":" .. w .. ":" .. h .. ":" .. (wm.version or 0)
+    if key == wm.key then return end
+    wm.key = key
+    local books = ns.MapBooks(id)
+    if scale <= 0 then scale = 1 end
+    for i, b in ipairs(books) do
+        local p = mapPin(i)
+        p.book = b
+        p.icon:SetIcon(ns.ItemIcon(b.item))
+        p:SetAlpha(b.later and 0.55 or 1)
+        -- the pin keeps its size on the screen however far the map is zoomed
+        p:SetScale(1 / scale)
+        p:ClearAllPoints()
+        p:SetPoint("CENTER", wm.layer, "TOPLEFT", b.x / 100 * w * scale, -b.y / 100 * h * scale)
+        p:Show()
+    end
+    for i = #books + 1, #wm.pins do wm.pins[i]:Hide(); wm.pins[i].book = nil end
+end
+
+-- Something the pins show changed (the bags, the quest log, a switch): drawn again at once
+-- while the map shows, else when it next shows.
+function ns.MapChanged()
+    wm.version = (wm.version or 0) + 1
+    wm.key = nil
+    if wm.layer then paintMap() end
+end
+
+local function buildMap(map)
+    local canvas = map.ScrollContainer and map.ScrollContainer.Child
+    if not canvas then return false end
+    wm.canvas = canvas
+    wm.layer = CreateFrame("Frame", nil, canvas)
+    wm.layer:SetAllPoints(canvas)
+    wm.layer:SetFrameLevel((tonumber(canvas:GetFrameLevel()) or 0) + 2000)
+    -- the map changes its zoom and zone without an event of ours: a light look while it shows
+    local wait = 0
+    wm.layer:SetScript("OnUpdate", function(_, elapsed)
+        wait = wait - (elapsed or 0)
+        if wait > 0 then return end
+        wait = 0.2
+        paintMap()
+    end)
+    return true
+end
+
+function ns.HookWorldMap()
+    local map = rawget(_G, "WorldMapFrame")
+    if wm.hooked or not (map and map.HookScript) then return end
+    wm.hooked = true
+    map:HookScript("OnShow", function(self)
+        if not wm.layer and not buildMap(self) then return end
+        wm.key = nil
+        paintMap()
+    end)
+end
+
+-- For the tests: the pins shown now.
+function ns.MapPins()
+    local out = {}
+    for _, p in ipairs(wm.pins) do if p:IsShown() and p.book then out[#out + 1] = p end end
+    return out
 end

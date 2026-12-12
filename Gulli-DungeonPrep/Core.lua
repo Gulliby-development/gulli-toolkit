@@ -1223,6 +1223,12 @@ end
 
 -- A map pin on a stop, through the world map's own waypoint. Returns true when it is set.
 -- With `open`, the world map opens on the pin's zone too (out of combat only).
+-- ns.ClearTomTom takes the TomTom waypoint we set last away.
+function ns.ClearTomTom()
+    if ns.tomtom and TomTom and TomTom.RemoveWaypoint then pcall(TomTom.RemoveWaypoint, TomTom, ns.tomtom) end
+    ns.tomtom = nil
+end
+
 local mapOfZone
 function ns.SetPin(stop, open)
     if not (stop.zone and MAP.SetUserWaypoint and UiMapPoint and MAP.GetMapChildrenInfo) then return false end
@@ -1239,8 +1245,12 @@ function ns.SetPin(stop, open)
     MAP.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(id, stop.x / 100, stop.y / 100))
     if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
     -- TomTom's arrow too, when it is installed (never needed).
+    -- one TomTom waypoint of ours at a time: the stop before goes, so the map never fills up
+    ns.ClearTomTom()
     if ns.Get("tomtom") and TomTom and TomTom.AddWaypoint then
-        TomTom:AddWaypoint(id, stop.x / 100, stop.y / 100, { title = stop.who, from = "Gulli-DungeonPrep" })
+        local ok, uid = pcall(TomTom.AddWaypoint, TomTom, id, stop.x / 100, stop.y / 100,
+            { title = stop.who, from = "Gulli-DungeonPrep" })
+        if ok then ns.tomtom = uid end
     end
     if open then ns.OpenMap(id) end
     return true

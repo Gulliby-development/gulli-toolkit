@@ -1704,14 +1704,24 @@ function ns.OpenMap(id)
     return true
 end
 
+-- Takes the TomTom waypoint we set last away.
+function ns.ClearTomTom()
+    if ns.tomtom and TomTom and TomTom.RemoveWaypoint then pcall(TomTom.RemoveWaypoint, TomTom, ns.tomtom) end
+    ns.tomtom = nil
+end
+
 -- A map pin on a stop (the world map's waypoint, and TomTom's arrow when it is loaded).
 function ns.SetPin(stop, open)
     local spot = stop and stop.spot
     if not (spot and MAP.SetUserWaypoint and UiMapPoint) then return false end
     MAP.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(spot.map, spot.x / 100, spot.y / 100))
     if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
+    -- one TomTom waypoint of ours at a time: the stop before goes, so the map never fills up
+    ns.ClearTomTom()
     if TomTom and TomTom.AddWaypoint then
-        TomTom:AddWaypoint(spot.map, spot.x / 100, spot.y / 100, { title = stop.who, from = CALLER })
+        local ok, uid = pcall(TomTom.AddWaypoint, TomTom, spot.map, spot.x / 100, spot.y / 100,
+            { title = stop.who, from = CALLER })
+        if ok then ns.tomtom = uid end
     end
     ns.pinned = true
     if open then ns.OpenMap(spot.map) end
@@ -1806,6 +1816,7 @@ function ns.StopGuide()
     if GulliHUD and GulliHUD.guide and GulliHUD.guide.owner == "CraftsmansWrit" then GulliHUD.guide = nil end
     if ns.pinned and MAP.ClearUserWaypoint then MAP.ClearUserWaypoint() end
     ns.pinned, ns.stop, ns.stops = nil, nil, nil
+    ns.ClearTomTom()
     if ns.RefreshTracker then ns.RefreshTracker() end
     if ns.Refresh then ns.Refresh() end
 end
@@ -1854,6 +1865,7 @@ function ns.StepGuide()
     if stage ~= "route" then
         if ns.pinned and MAP.ClearUserWaypoint then MAP.ClearUserWaypoint() end
         ns.pinned, g.last, pick = nil, nil, nil
+        ns.ClearTomTom()
     elseif pick.key ~= g.last then
         g.last = pick.key
         if pick.spot then ns.SetPin(pick) end
