@@ -33,14 +33,15 @@ local function setFile(t, path)
 end
 
 -- The dungeon's picture into a texture `aspect` times wider than high; false when it has none.
+-- The second value is true when the picture is one of our own drawings (Banners/).
 local function setBanner(tex, key, aspect)
     for _, b in ipairs(ns.Banners(key, aspect)) do
         if setFile(tex, b[1]) then
             tex:SetTexCoord(unpack(b[2]))
-            return true
+            return true, type(b[1]) == "string" and b[1]:find("\\Banners\\", 1, true) ~= nil
         end
     end
-    return false
+    return false, false
 end
 
 local function itemInfo(id)
@@ -76,6 +77,10 @@ local function makeRow(r)
     r.head:SetPoint("RIGHT", r.note, "LEFT", -8, 0)
     -- a dungeon
     r.plate = ns.Plate(r, S.R_MD)
+    r.veil = r.plate.inner:CreateTexture(nil, "OVERLAY")
+    r.veil:SetAllPoints(r.plate.art)
+    r.veil:SetTexture(ns.VIGNETTE)
+    r.veil:Hide()
     r.plate:SetSize(92, 46)
     r.plate:SetPoint("LEFT", 5, 0)
     r.icon = S.IconBox(r.plate, 34)
@@ -163,8 +168,10 @@ local function fillRow(r, item)
         return
     end
     local d = item.d
-    local art = setBanner(r.plate.art, d.key, 2)
+    local art, own = setBanner(r.plate.art, d.key, 2)
     r.plate.art:SetShown(art)
+    -- the game's loading screens are darker at their edges: our drawings get the same in a tile
+    r.veil:SetShown(art and own)
     r.icon:SetShown(not art)
     if not art then r.icon:SetIcon(ns.Icon(d.key)) end
     r.name:SetText(ns.DungeonName(d))

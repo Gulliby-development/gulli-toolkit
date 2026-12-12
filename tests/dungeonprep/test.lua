@@ -1236,6 +1236,14 @@ test("the contents: a click chooses a dungeon, a click on the chosen one opens i
     eq(peek, first.item.d.key, "the first dungeon is chosen when the journal opens")
     other.click:GetScript("OnEnter")(other.click)
     eq(select(2, ns.HomeState()), first.item.d.key, "pointing at a row does not choose it")
+    -- our own drawings get the darker edges in a tile, the game's pictures do not
+    for _, r in ipairs(ns.HomeRows()) do
+        if r.item and r.item.d and r:IsShown() then
+            local pic = ns.Banners(r.item.d.key, 2)[1]
+            local own = pic and type(pic[1]) == "string" and pic[1]:find("\\Banners\\", 1, true) ~= nil
+            eq(r.veil:IsShown(), own and true or false, r.item.d.key .. " vignette")
+        end
+    end
     other.click:GetScript("OnClick")(other.click)
     eq(select(2, ns.HomeState()), other.item.d.key, "a click chooses it")
     eq(ns.home, true, "and the contents stay")
