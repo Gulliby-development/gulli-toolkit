@@ -794,8 +794,8 @@ local function lootTooltip(owner, l)
     showItemTip()
 end
 
-local function onLootClick(self, button)
-    local l = self:GetParent().loot
+-- A click on a loot line: Shift links it, Ctrl tries it on, the right button wishes it.
+function ns.LootAction(l, button)
     if not l then return end
     local link = l.link or select(2, ((C_Item and C_Item.GetItemInfo) or GetItemInfo)(l.item))
     if IsShiftKeyDown and IsShiftKeyDown() and link and ChatEdit_InsertLink then
@@ -806,6 +806,7 @@ local function onLootClick(self, button)
         ns.SetWish(l.item, not l.wish)
     end
 end
+local function onLootClick(self, button) ns.LootAction(self:GetParent().loot, button) end
 
 local BAR_W = 44
 local function makeLoot(r)
@@ -957,6 +958,312 @@ local function lootHeight(item)
     if item.note then return 52 end
     return item.header and HEAD_ROW or LOOT_ROW
 end
+
+-- The Loot grid (owner's request of 2026-12-12, after Atlas Treasury): blocks in LOOT_COLS
+-- columns, rows of one line. The mobs' loot is a block per kind (ns.LootBlocks "kind"), a
+-- recipe a block per profession that shows RECIPE_ROWS rows and scrolls by itself; the bosses'
+-- loot a block per boss. The whole sheet scrolls when the blocks are taller than the page.
+do
+    local LOOT_COLS, G_HEAD, G_ROW, G_GAP, RECIPE_ROWS, G_STEP, RIGHT_MAX = 3, 22, 20, 8, 8, 40, 96
+    local KIND_ICON = { weapon = "INV_Sword_39", plate = "INV_Chest_Plate01", mail = "INV_Chest_Chain_05",
+                        leather = "INV_Chest_Leather_09", cloth = "INV_Chest_Cloth_17", gear = "INV_Jewelry_Necklace_07",
+                        token = "INV_Misc_Bone_HumanSkull_01", mat = "INV_Misc_Gem_Ruby_01", other = "INV_Misc_Note_01",
+                        recipe = "INV_Scroll_03" }
+    -- the recipe subclasses' professions
+    local PROF_ICON = { [1] = "INV_Misc_ArmorKit_17", [2] = "Trade_Tailoring", [3] = "Trade_Engineering",
+                        [4] = "Trade_BlackSmithing", [5] = "INV_Misc_Food_15", [6] = "Trade_Alchemy",
+                        [7] = "Spell_Holy_SealOfSacrifice", [8] = "Trade_Engraving", [9] = "Trade_Fishing",
+                        [10] = "INV_Misc_Gem_01" }
+    ns.LOOT_KIND_ICON, ns.LOOT_PROF_ICON = KIND_ICON, PROF_ICON
+
+    local function subclassName(class, sub)
+        local f = (C_Item and C_Item.GetItemSubClassInfo) or GetItemSubClassInfo
+        local ok, name = pcall(f or error, class, sub)
+        return ok and type(name) == "string" and name ~= "" and name or nil
+    end
+    -- A block's title: the kind in our words, a recipe block its profession in the game's.
+    function ns.LootBlockTitle(b)
+        if b.kind == "recipe" then return subclassName(9, b.prof or 0) or L.LK_RECIPE end
+        if b.kind then return L["LK_" .. b.kind:upper()] end
+        local l = b.l
+        return (l.zone and L.MOBS) or (l.chest and L["CHEST_" .. l.chest])
+            or (l.rare and (L.RARE .. S.DOT .. l.boss))
+            or (l.off and (ns.OffTag(l.off) .. S.DOT .. l.boss)) or ((l.bossN or "") .. S.DOT .. (l.boss or ""))
+    end
+    -- The short word at a mobs' row's right: a weapon's kind, a piece's slot.
+    local function rowRight(l, kind)
+        if kind == "weapon" then return subclassName(2, l.subclassID) or slotText(l) end
+        if kind == "plate" or kind == "mail" or kind == "leather" or kind == "cloth" or kind == "gear" then
+            return slotText(l)
+        end
+        return ""
+    end
+    -- How many rows a block shows.
+    local function shownRows(b) return b.kind == "recipe" and math.min(#b.lines, RECIPE_ROWS) or #b.lines end
+    local function blockHeight(b) return G_HEAD + shownRows(b) * G_ROW + 2 end
+
+    local function newCell(box)
+        local c = CreateFrame("Button", nil, box.rows)
+        c:SetHeight(G_ROW)
+        if c.RegisterForClicks then c:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+        c.icon = S.IconBox(c, 16)
+        c.icon:SetPoint("LEFT", 4, 0)
+        c.star = CreateFrame("Button", nil, c)
+        c.star:SetSize(16, 16)
+        c.star:SetPoint("RIGHT", -3, 0)
+        c.star.tex = c.star:CreateTexture(nil, "ARTWORK")
+        c.star.tex:SetPoint("CENTER")
+        c.star.tex:SetSize(12, 12)
+        setStar(c.star.tex)
+        c.star:SetScript("OnClick", function(self)
+            local l = self:GetParent().loot
+            if l then ns.SetWish(l.item, not l.wish) end
+        end)
+        c.pct = S.Text(c, 12, nil, nil, "bold")
+        c.pct:SetPoint("RIGHT", c.star, "LEFT", -4, 1)
+        c.pct:SetJustifyH("RIGHT")
+        c.pct:SetWordWrap(false)
+        c.track = plain(c, "ARTWORK", EMPTY_PIP)
+        c.track:SetSize(30, 2)
+        c.track:SetPoint("TOPRIGHT", c.pct, "BOTTOMRIGHT", 0, -1)
+        c.fill = plain(c, "OVERLAY", S.Accent())
+        c.fill:SetHeight(2)
+        c.fill:SetPoint("LEFT", c.track, "LEFT")
+        c.right = S.Text(c, 12, S.MUTED)
+        c.right:SetPoint("RIGHT", c.star, "LEFT", -4, 0)
+        c.right:SetJustifyH("RIGHT")
+        c.right:SetWordWrap(false)
+        c.name = S.Text(c, 12)
+        c.name:SetPoint("LEFT", c.icon, "RIGHT", 5, 0)
+        c.name:SetWordWrap(false)
+        c.hover = plain(c, "BACKGROUND", { 1, 0.93, 0.78, 0.06 })
+        c.hover:SetAllPoints()
+        c.hover:Hide()
+        c.line = plain(c, "BACKGROUND", { 1, 0.925, 0.784, 0.04 })
+        c.line:SetHeight(1)
+        c.line:SetPoint("TOPLEFT", 4, 0)
+        c.line:SetPoint("TOPRIGHT", -4, 0)
+        c:SetScript("OnClick", function(self, button) ns.LootAction(self.loot, button) end)
+        c:SetScript("OnEnter", function(self)
+            self.hover:Show()
+            lootTooltip(self, self.loot)
+        end)
+        c:SetScript("OnLeave", function(self)
+            self.hover:Hide()
+            if GameTooltip then GameTooltip:Hide() end
+        end)
+        return c
+    end
+
+    local function fillCell(c, l, b, first)
+        c.loot = l
+        local mine = l.fits ~= false
+        c.icon:SetIcon(l.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+        c.icon:SetGlow(qualityRing(l.quality))
+        c.icon:SetAlpha(mine and 1 or 0.4)
+        local name = l.name or "..."
+        if b.kind == "recipe" then name = ns.RecipeShort(name) end
+        c.name:SetText(S.QualityHex(l.quality or 1) .. name .. "|r")
+        c.name:SetAlpha(mine and 1 or 0.55)
+        c.line:SetShown(not first)
+        c.hover:Hide()
+        local boss = b.kind == nil
+        local bar = boss and not l.zone and (l.pct or 0) > 0
+        c.track:SetShown(bar); c.fill:SetShown(bar)
+        c.pct:SetShown(boss); c.right:SetShown(not boss)
+        local edge
+        if boss then
+            if bar then
+                local col = l.own and S.TEXT or (l.pct < LOW_PCT and S.FAINT or S.Accent())
+                c.pct:SetText(L.CHANCE:format(l.pct))
+                c.pct:SetTextColor(unpack(col))
+                paint(c.fill, col)
+                c.fill:SetWidth(math.max(2, 30 * math.min(l.pct, 100) / 100))
+            else
+                c.pct:SetText("-")
+                c.pct:SetTextColor(unpack(S.FAINT))
+            end
+            edge = c.pct
+        else
+            local r = rowRight(l, b.kind)
+            c.right:SetText(r)
+            -- a long kind ("Two-Handed Maces") leaves the name its room
+            c.right:SetWidth(0)
+            if (tonumber(c.right:GetStringWidth()) or 0) > RIGHT_MAX then c.right:SetWidth(RIGHT_MAX) end
+            edge = r ~= "" and c.right or c.star
+        end
+        c.name:ClearAllPoints()
+        c.name:SetPoint("LEFT", c.icon, "RIGHT", 5, 0)
+        c.name:SetPoint("RIGHT", edge, "LEFT", -6, 0)
+        c.star.tex:SetDesaturated(not l.wish)
+        c.star:SetAlpha(l.wish and 1 or 0.4)
+        c:Show()
+    end
+
+    local function newBox(g)
+        local f = CreateFrame("Frame", nil, g.sheet)
+        S.Box(f, S.SURFACE, S.LINE, S.R_LG)
+        f.headBg = plain(f, "BORDER", { 1, 0.925, 0.784, 0.05 })
+        f.headBg:SetPoint("TOPLEFT", 1, -1)
+        f.headBg:SetPoint("TOPRIGHT", -1, -1)
+        f.headBg:SetHeight(G_HEAD - 1)
+        f.icon = S.IconBox(f, 16)
+        f.icon:SetPoint("TOPLEFT", 4, -3)
+        f.count = S.Text(f, 12, S.FAINT)
+        f.count:SetPoint("TOPRIGHT", -7, -5)
+        f.count:SetJustifyH("RIGHT")
+        f.count:SetWordWrap(false)
+        f.title = S.Text(f, 12, S.GOLD_DIM, nil, "bold")
+        f.title:SetPoint("TOPLEFT", f.icon, "TOPRIGHT", 5, -2)
+        f.title:SetPoint("RIGHT", f.count, "LEFT", -6, 0)
+        f.title:SetWordWrap(false)
+        -- the rows lie in a window of their own, which a recipe block scrolls
+        f.rows = CreateFrame("Frame", nil, f)
+        if f.rows.SetClipsChildren then f.rows:SetClipsChildren(true) end
+        f.rows:SetPoint("TOPLEFT", 0, -G_HEAD)
+        f.rows:SetPoint("BOTTOMRIGHT", 0, 1)
+        f.bar = plain(f, "OVERLAY", { 1, 0.925, 0.784, 0.08 })
+        f.bar:SetWidth(3)
+        f.thumb = plain(f, "OVERLAY", S.FILL)
+        f.thumb:SetWidth(3)
+        f.cells = {}
+        f.offset = 0
+        function f:Paint()
+            local b = self.block
+            local n = shownRows(b)
+            for i = 1, #self.cells do self.cells[i]:Hide() end
+            for i = 1, n do
+                local l = b.lines[i + self.offset]
+                if l then
+                    local c = self.cells[i]
+                    if not c then
+                        c = newCell(self)
+                        self.cells[i] = c
+                    end
+                    c:ClearAllPoints()
+                    c:SetPoint("TOPLEFT", self.rows, "TOPLEFT", 0, -(i - 1) * G_ROW)
+                    c:SetPoint("RIGHT", self.rows, "RIGHT", n < #b.lines and -5 or 0, 0)
+                    fillCell(c, l, b, i == 1)
+                end
+            end
+            local more = n < #b.lines
+            self.bar:SetShown(more); self.thumb:SetShown(more)
+            if more then
+                local view = n * G_ROW - 4
+                self.bar:ClearAllPoints()
+                self.bar:SetPoint("TOPRIGHT", -2, -(G_HEAD + 2))
+                self.bar:SetHeight(view)
+                local th = math.max(12, math.floor(view * n / #b.lines))
+                self.thumb:SetHeight(th)
+                self.thumb:ClearAllPoints()
+                self.thumb:SetPoint("TOPRIGHT", -2, -(G_HEAD + 2 + math.floor((view - th) * self.offset / (#b.lines - n))))
+            end
+        end
+        -- the wheel over a block that holds more than it shows scrolls that block, else the sheet
+        f:EnableMouseWheel(true)
+        f:SetScript("OnMouseWheel", function(self, delta)
+            local b = self.block
+            local max = b and (#b.lines - shownRows(b)) or 0
+            local to = math.max(0, math.min(max, self.offset - delta * 2))
+            if max > 0 and to ~= self.offset then
+                self.offset = to
+                self:Paint()
+            else
+                g:Scroll(g.offset - delta * G_STEP)
+            end
+        end)
+        return f
+    end
+
+    local function fillBox(f, b, killed)
+        f.block = b
+        f.offset = 0
+        local icon = b.kind == "recipe" and (PROF_ICON[b.prof] or KIND_ICON.recipe) or KIND_ICON[b.kind]
+        if not b.kind then
+            local l = b.l
+            icon = (l.zone and "INV_Misc_Bone_01") or (l.chest and "INV_Box_02") or nil
+        end
+        -- a boss's block names it alone: its number leads the title
+        f.icon:SetShown(icon ~= nil)
+        if icon then f.icon:SetIcon(TI .. icon) end
+        f.title:ClearAllPoints()
+        if icon then f.title:SetPoint("TOPLEFT", f.icon, "TOPRIGHT", 5, -2)
+        else f.title:SetPoint("TOPLEFT", 8, -5) end
+        f.title:SetPoint("RIGHT", f.count, "LEFT", -6, 0)
+        local title = ns.LootBlockTitle(b) or ""
+        f.title:SetText(b.kind and S.Upper(title) or title)
+        f.title:SetTextColor(unpack(b.kind and S.GOLD_DIM or (killed and S.FAINT or S.GOLD)))
+        f.count:SetText(tostring(#b.lines))
+        f:SetAlpha(killed and 0.6 or 1)
+        f:Paint()
+        f:Show()
+    end
+
+    function ns.BuildLootGrid(parent)
+        local g = CreateFrame("Frame", nil, parent)
+        if g.SetClipsChildren then g:SetClipsChildren(true) end
+        g.sheet = CreateFrame("Frame", nil, g)
+        g.sheet:SetPoint("TOPLEFT")
+        g.sheet:SetSize(1, 1)
+        g.boxes, g.offset, g.total = {}, 0, 0
+        g.bar = plain(parent, "OVERLAY", { 1, 0.925, 0.784, 0.06 })
+        g.bar:SetWidth(4)
+        g.bar:SetPoint("TOPRIGHT", g, "TOPRIGHT", 7, 0)
+        g.bar:SetPoint("BOTTOMRIGHT", g, "BOTTOMRIGHT", 7, 0)
+        g.thumb = plain(parent, "OVERLAY", S.FILL)
+        g.thumb:SetWidth(4)
+        function g:ViewH()
+            local h = tonumber(self:GetHeight()) or 0
+            return h > 50 and h or 420
+        end
+        function g:Width()
+            local w = tonumber(self:GetWidth()) or 0
+            return w > 100 and w or (S.WIDE_W - 2 * S.PAD - 10)
+        end
+        function g:Scroll(to)
+            local view = self:ViewH()
+            local max = math.max(0, self.total - view)
+            self.offset = math.max(0, math.min(max, math.floor(to + 0.5)))
+            self.sheet:ClearAllPoints()
+            self.sheet:SetPoint("TOPLEFT", self, "TOPLEFT", 0, self.offset)
+            self.bar:SetShown(max > 0); self.thumb:SetShown(max > 0)
+            if max > 0 then
+                local th = math.max(24, math.floor(view * view / self.total))
+                self.thumb:SetHeight(th)
+                self.thumb:ClearAllPoints()
+                self.thumb:SetPoint("TOPRIGHT", self, "TOPRIGHT", 7, -math.floor((view - th) * self.offset / max))
+            end
+        end
+        g:EnableMouseWheel(true)
+        g:SetScript("OnMouseWheel", function(self, delta) self:Scroll(self.offset - delta * G_STEP) end)
+        -- blocks from ns.LootBlocks; keep: stay where the sheet was scrolled to
+        function g:SetBlocks(blocks, keep)
+            local w = self:Width()
+            local colW = math.floor((w - G_GAP * (LOOT_COLS - 1)) / LOOT_COLS)
+            self.total = ns.LootColumns(blocks, LOOT_COLS, blockHeight, G_GAP)
+            self.sheet:SetSize(w, math.max(1, self.total))
+            for i, b in ipairs(blocks) do
+                local f = self.boxes[i]
+                if not f then
+                    f = newBox(self)
+                    self.boxes[i] = f
+                end
+                f:ClearAllPoints()
+                f:SetPoint("TOPLEFT", self.sheet, "TOPLEFT", (b.col - 1) * (colW + G_GAP), -b.y)
+                f:SetSize(colW, blockHeight(b))
+                local killed = not b.kind and b.l.npc and not b.l.zone and not b.l.chest
+                    and ns.RunKilled and ns.RunKilled(ns.selected, b.l.npc)
+                fillBox(f, b, killed)
+            end
+            for i = #blocks + 1, #self.boxes do self.boxes[i]:Hide() end
+            self.count = #blocks
+            self:Scroll(keep and self.offset or 0)
+        end
+        return g
+    end
+    ns.LOOT_COLS, ns.RECIPE_ROWS = LOOT_COLS, RECIPE_ROWS
+end
+
 
 local function makeBoss(r)
     S.NavRow(r)
@@ -1377,8 +1684,20 @@ local function fillLootPage()
             b:SetSelected(filter == f[1])
         end
     end
+    -- the chest's loot stays one list with the note how it is opened; the rest are blocks
+    local grid = filter ~= "chest"
+    lootPage.card:SetShown(not grid)
+    lootPage.grid:SetShown(grid)
+    local list = lists[filter]
+    if grid and #list > 0 then
+        local key = filter .. (ns.selected or "") .. (text or "")
+        lootPage.grid:SetBlocks(ns.LootBlocks(list, filter == "mobs" and "kind" or "boss"), lootPage.gridKey == key)
+        lootPage.gridKey = key
+        return
+    end
+    lootPage.gridKey = nil
     local items, group = {}, nil
-    for _, l in ipairs(lists[filter]) do
+    for _, l in ipairs(list) do
         local g = (l.zone and "mobs") or (l.chest and ("chest" .. l.chest)) or l.npc
         if filter ~= "mobs" and g ~= group then
             group = g
@@ -1395,6 +1714,12 @@ local function fillLootPage()
     if #items == 0 then
         local none = #((ns.Data and ns.Data.boss and ns.Data.boss[ns.selected]) or {}) == 0 and L.NO_BOSSES
         items[1] = { header = true, text = none or (filter == "wish" and L.NO_WISH) or (filter == "mobs" and L.NO_MOB_LOOT) or L.NO_LOOT }
+    end
+    if grid then
+        -- nothing to show: the grid stays empty and the card says why
+        lootPage.grid:SetBlocks({})
+        lootPage.grid:Hide()
+        lootPage.card:Show()
     end
     lootPage.list:SetData(items)
 end
@@ -3974,6 +4299,7 @@ end
 local function buildLootPage(parent)
     local p = CreateFrame("Frame", nil, parent)
     lootPage = p
+    ns.lootPage = p
     p.filters = CreateFrame("Frame", nil, p)
     p.filters:SetPoint("TOPLEFT")
     p.filters:SetPoint("TOPRIGHT")
@@ -3992,6 +4318,12 @@ local function buildLootPage(parent)
     p.list:SetPoint("TOPLEFT")
     p.list:SetPoint("BOTTOMRIGHT", -10, 0)
     p.list.heightOf = lootHeight
+    p.card = card
+    -- the blocks of the mobs', the class's and the wished loot, under the filters
+    p.grid = ns.BuildLootGrid(p)
+    p.grid:SetPoint("TOPLEFT", p.filters, "BOTTOMLEFT", 0, -S.GAP)
+    p.grid:SetPoint("BOTTOMRIGHT", -8, 0)
+    p.grid:Hide()
     return p
 end
 

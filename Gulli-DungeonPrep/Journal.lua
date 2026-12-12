@@ -492,6 +492,92 @@ function ns.Loot(key, filter, text)
     return out
 end
 
+-- The Loot page lays its lines out as blocks in columns (owner's request of 2026-12-12, like
+-- Atlas Treasury): the mobs' loot in blocks by kind, the bosses' loot a block per boss.
+-- The kinds of item in their order; a recipe is a block per profession, after all the others.
+ns.LOOT_KINDS = { "weapon", "plate", "mail", "leather", "cloth", "gear", "token", "mat", "other", "recipe" }
+local ARMOR_KIND = { [1] = "cloth", [2] = "leather", [3] = "mail", [4] = "plate" }
+-- Armour that is no cloth, leather, mail or plate to wear: jewelry, cloaks, shields, relics.
+local GEAR_LOC = { INVTYPE_CLOAK = true, INVTYPE_NECK = true, INVTYPE_FINGER = true, INVTYPE_TRINKET = true,
+                   INVTYPE_HOLDABLE = true, INVTYPE_SHIELD = true, INVTYPE_RELIC = true, INVTYPE_TABARD = true,
+                   INVTYPE_BODY = true }
+-- What kind of item a loot line is, and for a recipe its profession (the recipe subclass).
+function ns.LootKind(l)
+    local c, s = l.classID, l.subclassID
+    if c == 2 then return "weapon" end
+    if c == 4 then
+        if GEAR_LOC[l.equipLoc or ""] or not ARMOR_KIND[s] then return "gear" end
+        return ARMOR_KIND[s]
+    end
+    if c == 9 then return "recipe", s or 0 end
+    if c == 15 and (s or 0) == 0 then return "token" end
+    if c == 7 or c == 3 or c == 5 then return "mat" end
+    return "other"
+end
+
+local KIND_ORDER = {}
+for i, k in ipairs(ns.LOOT_KINDS) do KIND_ORDER[k] = i end
+
+-- The blocks of a list of loot lines. by "kind": a block per kind of ns.LOOT_KINDS, the recipes
+-- a block per profession (by its subclass, the game's order). by "boss": a block per boss, chest
+-- or the mobs, in the list's order. A block is { key, kind, prof, lines, l = its first line }.
+function ns.LootBlocks(lines, by)
+    local out, index = {}, {}
+    for _, l in ipairs(lines) do
+        local key, kind, prof
+        if by == "kind" then
+            kind, prof = ns.LootKind(l)
+            key = prof and (kind .. prof) or kind
+        else
+            key = (l.zone and "mobs") or (l.chest and ("chest" .. l.chest)) or l.npc
+        end
+        local b = index[key]
+        if not b then
+            b = { key = key, kind = kind, prof = prof, lines = {}, l = l }
+            index[key] = b
+            out[#out + 1] = b
+        end
+        b.lines[#b.lines + 1] = l
+    end
+    if by == "kind" then
+        for i, b in ipairs(out) do b.at = i end
+        table.sort(out, function(a, b)
+            local x, y = KIND_ORDER[a.kind], KIND_ORDER[b.kind]
+            if x ~= y then return x < y end
+            if a.prof ~= b.prof then return (a.prof or 0) < (b.prof or 0) end
+            return a.at < b.at
+        end)
+    end
+    return out
+end
+
+-- Lays blocks into cols columns: each block goes under the shortest column (the left one of
+-- equals), so the columns end near one another. heightOf(block) its height, gap between two.
+-- Sets b.col and b.y, returns the height of the tallest column.
+function ns.LootColumns(blocks, cols, heightOf, gap)
+    local h = {}
+    for i = 1, cols do h[i] = 0 end
+    for _, b in ipairs(blocks) do
+        local c = 1
+        for i = 2, cols do if h[i] < h[c] then c = i end end
+        b.col, b.y = c, h[c]
+        h[c] = h[c] + heightOf(b) + (gap or 0)
+    end
+    local top = 0
+    for i = 1, cols do top = math.max(top, h[i] - (h[i] > 0 and (gap or 0) or 0)) end
+    return top
+end
+
+-- A recipe's name without the word before its colon ("Plans: Dark Iron Pulverizer"), since
+-- its block already names the profession. Any language: the colon, or the wide one.
+function ns.RecipeShort(name)
+    if type(name) ~= "string" then return name end
+    local s, e = name:find(": ", 1, true)
+    if not s then s, e = name:find("\239\188\154", 1, true) end
+    if s and s > 1 and e < #name then return (name:sub(e + 1):gsub("^%s+", "")) end
+    return name
+end
+
 -- Where an item drops: { key, boss, pct } for every boss that has it (for the item tooltip).
 function ns.DropsOf(item)
     local out = {}

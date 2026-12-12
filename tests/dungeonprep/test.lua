@@ -1064,6 +1064,72 @@ test("the Loot page: a chest's loot shows apart, only where the dungeon has a ch
     ns.lootFilter = "chest"; ns.Refresh()
 end)
 
+test("the Loot page: the mobs' loot in blocks by kind, the recipes a block per profession, last", function()
+    Fake({})
+    local ns = Load()
+    local function l(c, s, loc) return { classID = c, subclassID = s, equipLoc = loc } end
+    eq(ns.LootKind(l(2, 7, "INVTYPE_WEAPON")), "weapon")
+    eq(ns.LootKind(l(4, 4, "INVTYPE_CHEST")), "plate")
+    eq(ns.LootKind(l(4, 1, "INVTYPE_ROBE")), "cloth")
+    eq(ns.LootKind(l(4, 1, "INVTYPE_CLOAK")), "gear", "a cloak is no cloth piece")
+    eq(ns.LootKind(l(4, 6, "INVTYPE_SHIELD")), "gear")
+    eq(ns.LootKind(l(4, 0, "INVTYPE_FINGER")), "gear")
+    eq(select(2, ns.LootKind(l(9, 4))), 4, "a recipe names its profession")
+    eq(ns.LootKind(l(15, 0)), "token"); eq(ns.LootKind(l(15, 2)), "other", "a pet is no token")
+    eq(ns.LootKind(l(7, 5)), "mat"); eq(ns.LootKind(l(0, 0)), "other")
+    local lines = { l(9, 4), l(2, 0, "INVTYPE_WEAPON"), l(9, 1), l(4, 2, "INVTYPE_HAND"), l(9, 4), l(7, 5), l(4, 4, "INVTYPE_HEAD") }
+    local blocks = ns.LootBlocks(lines, "kind")
+    local keys = {}
+    for _, b in ipairs(blocks) do keys[#keys + 1] = b.key end
+    eq(table.concat(keys, ","), "weapon,plate,leather,mat,recipe1,recipe4", "kinds in order, recipes split, last")
+    eq(#blocks[6].lines, 2)
+    eq(ns.RecipeShort("Plans: Dark Iron Pulverizer"), "Dark Iron Pulverizer")
+    eq(ns.RecipeShort("Чертеж: Черное железо"), "Черное железо")
+    eq(ns.RecipeShort("配方：火焰"), "火焰")
+    eq(ns.RecipeShort("Devilsaur Gauntlets"), "Devilsaur Gauntlets")
+end)
+
+test("the Loot page: blocks go under the shortest column, boss by boss for the class's loot", function()
+    Fake({})
+    local ns = Load()
+    local bl = {}
+    for _, h in ipairs({ 100, 40, 40, 30, 50 }) do bl[#bl + 1] = { h = h } end
+    local top = ns.LootColumns(bl, 3, function(b) return b.h end, 8)
+    eq(bl[1].col, 1); eq(bl[2].col, 2); eq(bl[3].col, 3)
+    eq(bl[4].col, 2, "the left one of two equal columns"); eq(bl[4].y, 48)
+    eq(bl[5].col, 3); eq(bl[5].y, 48)
+    eq(top, 100, "the tallest column, without a gap at its end")
+    local by = ns.LootBlocks({ { npc = 1 }, { npc = 1 }, { npc = 2 }, { zone = true }, { chest = "GORDOK" } }, "boss")
+    eq(#by, 4); eq(#by[1].lines, 2); eq(by[3].key, "mobs"); eq(by[4].key, "chestGORDOK")
+end)
+
+test("the Loot page: the grid shows the blocks, a recipe block scrolls by itself", function()
+    local items = { [100] = { "Green Belt", 2, 20, "INVTYPE_WAIST", 4, 2 } }
+    local zone = { { 100, 2 } }
+    for i = 1, 12 do
+        items[200 + i] = { "Plans: Thing " .. i, 2, 50, "", 9, 4 }
+        zone[#zone + 1] = { 200 + i, 2 }
+    end
+    Fake({ level = 58, items = items })
+    local ns = Load()
+    journal(ns)
+    ns.Data.zone = { DM = zone }
+    SlashCmdList.GULLIDUNGEONPREP("dm")
+    ns.lootFilter = "mobs"; ns.ShowTab(2); ns.Refresh()
+    local p = ns.lootPage
+    eq(p.grid:IsShown(), true); eq(p.card:IsShown(), false)
+    local leather, recipes = p.grid.boxes[1], p.grid.boxes[2]
+    eq(leather.block.kind, "leather"); eq(recipes.block.prof, 4)
+    eq(recipes.cells[ns.RECIPE_ROWS] ~= nil and recipes.cells[ns.RECIPE_ROWS + 1] == nil, true, "only RECIPE_ROWS rows")
+    eq(recipes.cells[1].loot.item, 201)
+    recipes:GetScript("OnMouseWheel")(recipes, -1)
+    eq(recipes.cells[1].loot.item, 203, "the wheel scrolls the recipes")
+    eq(leather.cells[1].loot.item, 100, "the other blocks stay")
+    ns.lootFilter = "mine"; ns.Refresh()
+    eq(p.grid.boxes[1].block.kind, nil, "a block per boss")
+    ns.lootFilter = "chest"; ns.Refresh()
+end)
+
 test("notes on a boss and a quest are kept, trimmed and short", function()
     Fake({})
     local ns = Load()

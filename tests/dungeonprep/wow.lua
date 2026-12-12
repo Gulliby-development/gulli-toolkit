@@ -211,9 +211,26 @@ function Fake(spec)
         end,
         GetItemCooldown = function() return (spec.hearth or {})[1] or 0, (spec.hearth or {})[2] or 0 end,
     }
+    -- the game's names of the item kinds the Loot page shows
+    local SUB = { [2] = { [0] = "One-Handed Axes", [1] = "Two-Handed Axes", [2] = "Bows", [3] = "Guns",
+                          [4] = "One-Handed Maces", [5] = "Two-Handed Maces", [6] = "Polearms", [7] = "One-Handed Swords",
+                          [8] = "Two-Handed Swords", [10] = "Staves", [13] = "Fist Weapons", [15] = "Daggers",
+                          [18] = "Crossbows", [19] = "Wands" },
+                  [9] = { [0] = "Book", [1] = "Leatherworking", [2] = "Tailoring", [3] = "Engineering",
+                          [4] = "Blacksmithing", [5] = "Cooking", [6] = "Alchemy", [7] = "First Aid",
+                          [8] = "Enchanting", [9] = "Fishing" } }
+    for k, v in pairs({ HEAD = "Head", NECK = "Neck", SHOULDER = "Shoulder", CHEST = "Chest", ROBE = "Chest",
+                        WAIST = "Waist", LEGS = "Legs", FEET = "Feet", WRIST = "Wrist", HAND = "Hands",
+                        FINGER = "Finger", TRINKET = "Trinket", CLOAK = "Back", SHIELD = "Off Hand",
+                        HOLDABLE = "Held In Off-hand", WEAPON = "One-Hand", ["2HWEAPON"] = "Two-Hand" }) do
+        _G["INVTYPE_" .. k] = v
+    end
     C_Item = {
+        GetItemSubClassInfo = function(c, s) return SUB[c] and SUB[c][s] end,
         GetItemInfoInstant = function(id)
             if id == 4540 then return id, "", "", "", 1, 0, 5 end
+            local i = items[id]
+            if i and i[5] then return id, "", "", i[4] or "", 1, i[5], i[6] or 0 end
             return id, "", "", "", 1, 15, 0
         end,
         GetItemInfo = function(id)

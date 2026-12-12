@@ -1409,6 +1409,10 @@ local dp60 = { level = 60, raceID = 2, faction = "Horde", className = "WARRIOR",
     areas = { [1637] = "Orgrimmar", [1584] = "Blackrock Depths", [1583] = "Blackrock Spire" },
     map = { best = 1454, pos = { 0.70, 0.30 },
             maps = { [1414] = { "Kalimdor", 2 }, [1454] = { "Orgrimmar", 3, 1414 } } } }
+local DP_BIG = dofile("tools/preview/dploot.lua")
+local dpBig = {}
+for k, v in pairs(dp60) do dpBig[k] = v end
+dpBig.items = setmetatable({}, { __index = function(_, id) return DP_BIG[id] or dpItems[id] end })
 -- My BiS List beside the journal: the wanted items are the first drops of a few real bosses.
 local function dpBis(ns)
     GulliMyBisList = { api = 1, ListName = function() return "Fury Warrior, pre-raid" end,
@@ -1507,6 +1511,11 @@ S.dungeonprep = {
     lootmine = { spec = dpSpec, open = function(ns) dpBosses(ns); ns.home = false; ns.selected = "GNOMER"; ns.lootFilter = "mine"; ns.Toggle(); ns.ShowTab(2) end },
     -- Dire Maul North: the Gordok Tribute's loot apart, with how the chest is opened.
     lootchest = { spec = dp60, open = function(ns) ns.home = false; ns.selected = "DMN"; ns.lootFilter = "chest"; ns.Toggle(); ns.ShowTab(2) end },
+    -- The dense Loot page on real loot: Blackrock Depths' mobs by kind and boss by boss for a
+    -- warrior, Barrow Deeps' recipes a block per profession.
+    lootbrd = { spec = dpBig, open = function(ns) ns.home = false; ns.selected = "BRD"; ns.lootFilter = "mobs"; ns.Toggle(); ns.ShowTab(2) end },
+    lootbrdmine = { spec = dpBig, open = function(ns) ns.NoteRunKill(9025); ns.home = false; ns.selected = "BRD"; ns.lootFilter = "mine"; ns.Toggle(); ns.ShowTab(2) end },
+    lootbarrow = { spec = dpBig, open = function(ns) ns.home = false; ns.selected = "BARROW"; ns.lootFilter = "mobs"; ns.Toggle(); ns.ShowTab(2) end },
     quests = { spec = dpSpec, open = function(ns) ns.home = false; ns.selected = "GNOMER"; ns.Toggle(); ns.ShowTab(3) end },
     settings = { spec = dpSpec, open = function(ns) ns.home = false; ns.selected = "GNOMER"; ns.Toggle(); ns.ShowTab(6) end },
     -- The Deadmines map: Rhahk'Zor killed, Sneed's Shredder skipped, Gilnid killed, Mr. Smite next.
