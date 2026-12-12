@@ -2504,6 +2504,10 @@ test("the map: the run's kills cut the route into done, skipped, next and later 
     local bw, opt = ns.MapView("BARROW", {}), 0
     for _, s in ipairs(bw[1].stops) do if s.kind == "optional" then opt = opt + 1 end end
     eq(#bw[1].stops, 8); eq(opt, 3)
+    -- the order raids kill them in (Warcraft Logs): Chillhowl first, the Well of Sorrow last
+    local bo = {}
+    for _, s in ipairs(bw[1].stops) do if s.n then bo[s.n] = s end end
+    eq(bo[1].npc, 259867, "Chillhowl first"); eq(bo[1].state, "next"); eq(bo[5].npc, 259866, "the Well last")
     eq(ns.MapView("ONYXIA", {})[1].map, 248)
     eq(ns.MapView("ONYXIA", {})[1].title, "Onyxia's Lair")
     -- a boss's fight zone comes with its stop (Varrox's purple magic circle)
