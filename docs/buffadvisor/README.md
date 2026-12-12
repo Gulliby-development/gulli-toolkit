@@ -24,7 +24,7 @@ WoW Forever has more than 300 flasks, elixirs, foods, oils and scrolls. Buff Adv
 - **Stock for the evening.** The Kit page counts what three hours of play take (you set the hours) and what you still have to buy. With Auctionator one button makes the shopping list, with Gulli Restock another keeps these amounts in your bags.
 - **What the kit gives.** All the stats of your kit added up. It is an estimate.
 - **The boss.** In a raid the boss picks itself: when a fight starts, and after a kill the next boss. You can also pick one or just target it. When the boss hits with magic, the kit adds the right protection potion.
-- **Best or Budget.** **Budget** takes a cheaper item when it is nearly as strong. It needs a price addon such as Auctionator.
+- **Best or Budget.** Turn on **Budgeting** in Settings and set your gold for the evening. The kit then picks the items that give the most for that gold. What you already have in your bags and bank is free. It needs a price addon such as Auctionator.
 - **What you have.** Each place shows its state in words: the buff is on (with the time left), it ends soon, the item is in your bags, or you do not have it.
 - **Why and what else.** Click a place to see why this item was picked, the other choices, and where to get it: who can craft it, the reagents and the prices.
 - **One click to use it.** The button at the bottom uses the next item of your kit. Click an icon in the list to use that item.

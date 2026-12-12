@@ -454,6 +454,9 @@ test("own reminders: an elixir's buff, a count to keep, a spell; a count icon bu
     eq(W.Keys(list), "CUSTOM1,CUSTOM2,CUSTOM3")
     eq(list[1].act.item, "item:13452")
     eq(list[2].text, "Item6451: 2 of 10")
+    W.charges = { [6451] = 3 }
+    eq(ns.Missing()[2].text, "Item6451: 6 of 10", "an item with charges counts by its charges")
+    W.charges = nil
     eq(list[3].act.spell, "Spell6673")
     W.auras = { "Elixir of the Mongoose" }
     eq(W.Keys(ns.Missing()), "CUSTOM2,CUSTOM3")

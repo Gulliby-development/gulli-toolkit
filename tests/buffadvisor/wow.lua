@@ -178,7 +178,11 @@ function Fake(spec)
     C_Item = {
         GetItemNameByID = function(id) W.calls = W.calls + 1; return "Item" .. id end,
         GetItemIconByID = function(id) return "icon" .. id end,
-        GetItemCount = function(id) W.calls = W.calls + 1; return W.items[id] or 0 end,
+        GetItemCount = function(id, _, uses)
+            W.calls = W.calls + 1
+            local n = W.items[id] or 0
+            return uses and n * ((W.charges or {})[id] or 1) or n
+        end,
         GetItemSpell = function(id) return "Buff" .. id, id end,
         GetItemInfoInstant = function(id) return id, "Weapon", "", "", "icon", 2, (spec.weaponSub or {})[id] or 7 end,
         RequestLoadItemDataByID = function() end,

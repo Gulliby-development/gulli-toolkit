@@ -362,7 +362,8 @@ function ns.OnError(msg)
     return false
 end
 
-local function itemCount(id) return ((C_Item and C_Item.GetItemCount) or GetItemCount)(id) or 0 end
+-- An item with charges (a weapon oil) counts by its charges: three oils of five are 15.
+local function itemCount(id) return ((C_Item and C_Item.GetItemCount) or GetItemCount)(id, false, true) or 0 end
 local function offHandWeapon()
     local id = GetInventoryItemID("player", OFF_HAND)
     if not id then return false end

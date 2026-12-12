@@ -151,6 +151,113 @@ test("budget takes a cheaper item only with prices; the switch changes the pick 
     eq(e.best, best, "and the best one is still named")
 end)
 
+test("budgeting: more gold buys a stronger kit, stock is free, the gold is never passed, pins win", function()
+    Fake({ class = "WARRIOR" })
+    local ns = enter(Load())
+    local function c(id, score, stat) return { id = id, score = score, it = { dur = 3600, stats = { [stat] = score } } } end
+    local lists = {
+        flask = { c(1, 100, "A"), c(2, 60, "A"), c(3, 20, "A") },
+        elixir1 = { c(11, 50, "B"), c(12, 30, "C") },
+        elixir2 = { c(11, 50, "B"), c(12, 30, "C") },
+        food = { c(21, 40, "D"), c(22, 10, "D") },
+    }
+    local price = { [1] = 1000, [2] = 300, [3] = 10, [11] = 200, [12] = 50, [21] = 100, [22] = 1 }
+    local function run(gold, have, pins)
+        local env = { budgetCopper = gold, hours = 1, context = "raid", pins = pins,
+                      count = function(id) return (have or {})[id] or 0 end, per = function() return 1 end }
+        local out, spent = ns.BudgetPicks(lists, env, function(id) return price[id] end)
+        local sum = 0
+        for _, v in pairs(out) do if v then sum = sum + v.score end end
+        return out, spent, sum
+    end
+    local last = -1
+    for _, gold in ipairs({ 0, 20, 100, 400, 800, 2000 }) do
+        local out, spent, sum = run(gold)
+        assert(spent <= gold, "never over the gold: " .. gold)
+        assert(sum >= last, "more gold is never a weaker kit")
+        last = sum
+        local a, b = out.elixir1, out.elixir2
+        assert(not (a and b and a.id == b.id), "two elixirs never the same")
+    end
+    local out0 = run(0)
+    eq(out0.flask, false, "nothing fits: no pick")
+    local rich = run(100000)
+    eq(rich.flask.id, 1); eq(rich.food.id, 21)
+    -- what the bags hold costs nothing
+    local out, spent = run(0, { [1] = 5, [21] = 5 })
+    eq(out.flask.id, 1); eq(out.food.id, 21); eq(spent, 0)
+    -- the player's own pick is paid first
+    local pinned = run(350, nil, { flask = 2 })
+    eq(pinned.flask.id, 2)
+    -- an item without a price counts only from the stock
+    price[1] = nil
+    eq(run(100000).flask.id, 2)
+    eq(run(0, { [1] = 1 }).flask.id, 1)
+    -- the setting keeps inside its limits, also from a broken save
+    ns.db.budgetGold = "x"; eq(ns.BudgetGold(), 50)
+    ns.db.budgetGold = 1e9; eq(ns.BudgetGold(), ns.BUDGET_MAX)
+    ns.db.budgetGold = -3; eq(ns.BudgetGold(), ns.BUDGET_MIN)
+    -- the kit itself: with a budget of nothing and empty bags a slot says so and still names an item
+    ns.SetPref("budget", true); ns.SetPref("budgetGold", ns.BUDGET_MIN)
+    for _, r in ipairs(ns.Kit()) do
+        assert(r.pick, "a pick in " .. r.slot)
+        assert(type(ns.Why(r, select(2, ns.Kit()))) == "string")
+    end
+end)
+
+test("an item with charges counts by its charges: three oils of five are 15", function()
+    local oil = 20747
+    Fake({ class = "PRIEST", items = { [oil] = 3 } })
+    W.charges = { [oil] = 5 }
+    local ns = enter(Load())
+    eq(ns.ItemCount(oil), 15)
+    eq(ns.ItemCount(oil, false, true), 3, "the items themselves")
+    eq(ns.PerItem(oil), 5)
+    W.items[oil] = nil
+    eq(ns.PerItem(oil), ns.OIL_CHARGES, "none held: an oil's usual charges")
+    local it = ns.Item(oil)
+    assert(it and it.slot == "weapon", "a weapon oil of the data")
+    -- the evening: uses needed and held, whole items bought
+    local opts = { price = function() return 100 end, count = function() return 2 end, per = function() return 5 end }
+    local rows, total = ns.EveningOf({ { slot = "main", pick = oil, state = "none" } }, 4, opts)
+    eq(rows[1].need, 8); eq(rows[1].have, 2); eq(rows[1].buy, 2, "six uses are two oils"); eq(rows[1].cost, 200)
+    eq(total.buy, 2)
+    W.charges = nil
+end)
+
+test("the slot's card in blocks: stats with pictures, the profile's setting apart, gaps between", function()
+    local p = picks()
+    Fake({ class = "WARRIOR", items = { [p.flask or p.elixir1] = 2 } })
+    local ns = enter(Load())
+    local kit, env = ns.Kit()
+    for _, r in ipairs(kit) do
+        local rows = ns.DetailRows(r, env)
+        local heads, gaps, setting, prev = 0, 0, 0, nil
+        for _, row in ipairs(rows) do
+            if row.head then heads = heads + 1 end
+            if row.gap then
+                gaps = gaps + 1
+                assert(prev and not prev.gap, "never two gaps in a row")
+            end
+            if row.setting then setting = setting + 1 end
+            prev = row
+        end
+        assert(not rows[1].gap and not rows[#rows].gap, "no gap at an end")
+        assert(heads >= 2 and gaps >= 1, "blocks in " .. r.slot)
+        assert(setting >= 1, "the profile's setting stands apart in " .. r.slot)
+        assert(type(ns.WhyNote(r, env)) == "string")
+        for _, e in ipairs(ns.EffectRows(ns.Item(r.pick))) do
+            assert(type(e.label) == "string" and e.value ~= nil, "an effect row")
+        end
+    end
+    -- the library's blocks carry their effect, for the head's picture
+    for _, b in ipairs((ns.LibraryBlocks({ type = "all" }))) do
+        assert(b.key ~= nil and type(ns.LibIcon(b.key)) == "string", "a block's key and picture")
+    end
+    eq(ns.LibValue({ stats = { CRIT = 2 } }, "CRIT") ~= nil, true)
+    eq(ns.LibValue({ stats = {} }, "CRIT"), nil)
+end)
+
 test("the spec: the talent tab with the most points, else the player's pick", function()
     Fake({ class = "WARRIOR", tabs = { 5, 31, 15 } })
     local ns = enter(Load())

@@ -13,6 +13,17 @@ local function now() return ns.Now() end
 -- Slots the evening does not count: a camp is placed once, potions of the fight go by the fight.
 local EVENING_SKIP = { camp = true, health = true, resource = true, prepot = true }
 
+-- How many of an item a slot takes in `hours`: by its buff's length, the boss's protection by
+-- the bosses, nothing for a slot the evening does not count.
+function ns.EveningNeed(slot, it, hours, opts)
+    if EVENING_SKIP[slot] then return 0 end
+    opts = opts or {}
+    if slot == "boss" then return (opts.protBoss or 0) * math.max(1, opts.bosses or 1) end
+    local dur = tonumber(it and it.dur) or 0
+    if dur > 0 then return math.ceil(hours * 3600 / dur) end
+    return 1
+end
+
 -- How many bosses of the kit boss's raid hurt with its school.
 function ns.SchoolBosses()
     local boss = ns.Boss()
@@ -40,12 +51,12 @@ function ns.EveningOf(kit, hours, opts)
             local id = r.use or r.pick
             local it = ns.Item(id) or {}
             local dur = tonumber(it.dur) or 0
-            local need
-            if r.slot == "boss" then need = (opts.protBoss or 0) * math.max(1, opts.bosses or 1)
-            elseif dur > 0 then need = math.ceil(hours * 3600 / dur)
-            else need = 1 end
+            local need = ns.EveningNeed(r.slot, it, hours, opts)
             local have = count(id)
-            local row = { slot = r.slot, id = id, need = need, have = have, buy = math.max(0, need - have), dur = dur }
+            -- need and have are uses; buy is whole items (an oil brings several uses)
+            local per = math.max(1, (opts.per or ns.PerItem)(id))
+            local row = { slot = r.slot, id = id, need = need, have = have, per = per,
+                          buy = math.ceil(math.max(0, need - have) / per), dur = dur }
             if r.slot ~= "boss" and dur > 0 then row.lasts = have * dur / 3600 end
             row.price = price(id)
             if row.buy > 0 then
@@ -332,7 +343,7 @@ function ns.LibraryBlocks(opts)
     local blocks, cur = {}, nil
     for _, row in ipairs(rows) do
         if row.head then
-            cur = { title = row.head, rows = {} }
+            cur = { title = row.head, key = row.key, rows = {} }
             blocks[#blocks + 1] = cur
         elseif cur then
             cur.rows[#cur.rows + 1] = { id = row.id, it = row.it, have = ns.ItemCount(row.id) }

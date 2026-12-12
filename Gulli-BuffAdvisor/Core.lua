@@ -16,14 +16,14 @@ ns.PROFILES = { "raid", "dungeon", "farm", "pvp" }
 -- Potions for the fight: used by a click, shown with their cooldown, never asked for.
 ns.FIGHT = { health = true, resource = true, prepot = true }
 -- A candidate at least this share as strong as the best one may win by its price (Budget).
-ns.BUDGET_SHARE = 0.6
+ns.BUDGET_MIN, ns.BUDGET_MAX, ns.BUDGET_STEP = 5, 2000, 5
 ns.WELL_FED = 19705 -- any Well Fed buff has this spell's name
 ns.CAMP_SPELL = 1229741 -- Forever's Camp Benefits aura
 ns.POST_GAP = 10
 ns.CHAT_MAX = 255
 ns.HUD_MAX = 10
 ns.DEFAULTS = {
-    context = "auto", budget = false, notify = true, tooltip = true, hud = false, soonMin = 2,
+    context = "auto", budget = false, budgetGold = 50, notify = true, tooltip = true, hud = false, soonMin = 2,
     needFlask = false, onlyNew = false, hudDir = "right", hudLayout = "line", hudAnim = true,
     evening = 3, protBoss = 3, readyCard = true, readyPost = false, autoBoss = true, deathNote = true,
 }
@@ -33,7 +33,7 @@ ns.PROT_MAX = 10
 ns.HUD_DIRS = { "right", "left", "down", "up" }
 ns.HUD_LAYOUTS = { "line", "double", "ring", "fan" }
 ns.OPT_ICON = {
-    budget = "Interface\\Icons\\INV_Misc_Coin_02",
+    budget = "Interface\\Icons\\INV_Misc_Coin_02", budgetGold = "Interface\\Icons\\INV_Misc_Coin_01",
     notify = "Interface\\Icons\\INV_Misc_Bell_01",
     tooltip = "Interface\\Icons\\INV_Misc_Note_01",
     hud = "Interface\\Icons\\INV_Misc_Bag_10",
@@ -141,9 +141,20 @@ ns.Now = now
 
 ---- Game wrappers ---------------------------------------------------------------------
 
-local function itemCount(id, bank)
+-- How many uses of an item the character holds: an item with charges (a weapon oil) counts
+-- by its charges, so three oils of five charges are 15. `plain` counts the items themselves.
+local function itemCount(id, bank, plain)
     local f = (C_Item and C_Item.GetItemCount) or GetItemCount
-    return f and tonumber((f(id, bank and true or false))) or 0
+    return f and tonumber((f(id, bank and true or false, not plain))) or 0
+end
+-- The uses one new item gives: read from the items held, else a weapon oil has ns.OIL_CHARGES.
+ns.OIL_CHARGES = 5
+function ns.PerItem(id)
+    local items = itemCount(id, true, true)
+    if items > 0 then return math.max(1, math.ceil(itemCount(id, true) / items)) end
+    local it = ns.Item and ns.Item(id)
+    if it and it.slot == "weapon" and type(it.name) == "string" and it.name:find(" Oil$") then return ns.OIL_CHARGES end
+    return 1
 end
 local function itemIcon(id)
     local f = (C_Item and C_Item.GetItemIconByID) or GetItemIcon
@@ -548,20 +559,85 @@ local function candidates(slot, env)
     return out
 end
 
--- The cheaper pick of Budget: the most strength per copper among the priced candidates at
--- least BUDGET_SHARE as strong as the best; the best one when nothing has a price.
-function ns.BudgetPick(list, price)
-    local best = list[1]
-    if not best then return nil end
-    local pick, top
-    for _, c in ipairs(list) do
-        local p = c.score >= best.score * ns.BUDGET_SHARE and price(c.id)
-        if p then
-            local v = c.score / p
-            if not top or v > top + 1e-12 then pick, top = c, v end
+-- Budgeting: the picks that give the most for the gold of the evening. lists is slot -> its
+-- candidates (best first); the answer is slot -> a candidate, or false when nothing of the slot
+-- fits. A candidate costs what the evening still has to buy of it (what the bags and the bank
+-- hold is free); one without a price counts only while the stock covers it. The player's own
+-- picks are paid first. Greedy: everything free, then the step up that gives the most strength
+-- per copper, while the gold lasts. The two elixirs never share a stat.
+function ns.BudgetPicks(lists, env, price)
+    price = price or ns.Price
+    local left = math.max(0, tonumber(env.budgetCopper) or 0)
+    local count = env.count or function(id) return env.view and 0 or itemCount(id, true) end
+    local costs = {}
+    local function cost(slot, c)
+        local key = slot .. ":" .. c.id
+        local v = costs[key]
+        if v == nil then
+            local need = ns.EveningNeed and ns.EveningNeed(slot, c.it, env.hours or 3, env) or 1
+            if ns.Optional(slot, env.context) then need = 0 end
+            local buy = math.ceil(math.max(0, need - count(c.id)) / math.max(1, (env.per or ns.PerItem)(c.id)))
+            if buy == 0 then v = 0 else
+                local p = price(c.id)
+                v = p and buy * p or false
+            end
+            costs[key] = v
+        end
+        return v
+    end
+    local cur, paid, fixed = {}, {}, {}
+    local other = { elixir1 = "elixir2", elixir2 = "elixir1" }
+    local function fits(slot, c)
+        local o = other[slot] and cur[other[slot]]
+        return not (o and shares(c.it, o.it))
+    end
+    -- the player's own picks first
+    for _, slot in ipairs(ns.SLOTS) do
+        local pin = slot ~= "elixir2" and type(env.pins) == "table" and tonumber(env.pins[slot]) or nil
+        for _, c in ipairs(pin and lists[slot] or {}) do
+            if c.id == pin then
+                cur[slot], fixed[slot], paid[slot] = c, true, cost(slot, c) or 0
+                left = left - paid[slot]
+                break
+            end
         end
     end
-    return pick or best
+    -- what costs nothing
+    for _, slot in ipairs(ns.SLOTS) do
+        if not fixed[slot] then
+            for _, c in ipairs(lists[slot] or {}) do
+                if cost(slot, c) == 0 and fits(slot, c) then cur[slot], paid[slot] = c, 0; break end
+            end
+        end
+    end
+    -- the best step up, again and again
+    for _ = 1, 400 do
+        local bs, bc, bv, bd
+        for _, slot in ipairs(ns.SLOTS) do
+            local have = cur[slot]
+            if not fixed[slot] then
+                for _, c in ipairs(lists[slot] or {}) do
+                    if have and c.score <= have.score then break end
+                    local v = cost(slot, c)
+                    local d = v and v - (paid[slot] or 0)
+                    if d and d <= left and fits(slot, c) then
+                        local gain = c.score - (have and have.score or 0)
+                        local value = d <= 0 and math.huge or gain / d
+                        if gain > 0 and (not bv or value > bv) then bs, bc, bv, bd = slot, c, value, d end
+                    end
+                end
+            end
+        end
+        if not bs then break end
+        cur[bs], paid[bs] = bc, (paid[bs] or 0) + bd
+        left = left - bd
+    end
+    local out, spent = {}, 0
+    for _, slot in ipairs(ns.SLOTS) do
+        if lists[slot] and lists[slot][1] then out[slot] = cur[slot] or false end
+        spent = spent + (paid[slot] or 0)
+    end
+    return out, spent
 end
 
 -- What the picks are made for: weights, class, level, context, the hands, the boss's school.
@@ -577,6 +653,9 @@ function ns.Env()
         -- a shaman's imbues are spells and a cat's weapon does not swing
         noWeapon = class == "SHAMAN" or spec.key == "FERAL",
         budget = ns.db and ns.db.budget or false,
+        budgetCopper = ns.BudgetGold() * 10000,
+        hours = ns.Hours and ns.Hours() or 3, protBoss = tonumber(ns.db and ns.db.protBoss) or 0,
+        bosses = ns.SchoolBosses and ns.SchoolBosses() or 0,
     }
 end
 
@@ -593,9 +672,12 @@ end
 -- are given, so the tests run it without a game.
 function ns.Picks(env, price)
     price = price or ns.Price
+    local lists = {}
+    for _, slot in ipairs(ns.SLOTS) do lists[slot] = candidates(slot, env) end
+    local budget = env.budget and ns.BudgetPicks(lists, env, price) or nil
     local out, first = {}, nil
     for _, slot in ipairs(ns.SLOTS) do
-        local list = candidates(slot, env)
+        local list = lists[slot]
         if slot == "elixir2" then
             local rest = {}
             for _, c in ipairs(list) do
@@ -604,15 +686,22 @@ function ns.Picks(env, price)
             list = rest
         end
         if list[1] then
-            local pick = env.budget and slot ~= "boss" and ns.BudgetPick(list, price) or list[1]
+            local pick, over = list[1], false
+            if budget then
+                local b = budget[slot]
+                local ok = false
+                for _, c in ipairs(b and list or {}) do if c == b then ok = true; break end end
+                if ok then pick = b else over = true end
+            end
             -- the player's own item wins while the slot can still hold it
             local pin = type(env.pins) == "table" and tonumber(env.pins[slot]) or nil
             local pinned = false
             for _, c in ipairs(pin and list or {}) do
-                if c.id == pin then pick, pinned = c, true; break end
+                if c.id == pin then pick, pinned, over = c, true, false; break end
             end
             if slot == "elixir1" then first = pick end
             out[#out + 1] = { slot = slot, pick = pick.id, best = list[1].id, list = list, pinned = pinned,
+                              over = over,
                               off = type(env.skip) == "table" and env.skip[slot] and true or false,
                               optional = ns.Optional(slot, env.context) }
         end
@@ -727,12 +816,14 @@ end
 function ns.Kit()
     return ns.Cached("kit", function()
         local env = ns.Env()
-        local kit = ns.Cached("picks", function() return ns.Picks(env) end, "picks", "prices", "spec")
+        -- with a budget the stock is part of the pick: what the bags hold is free
+        local kit = ns.Cached("picks", function() return ns.Picks(env) end, "picks", "prices", "spec",
+                              env.budget and "bags" or "picks")
         local soon = (tonumber(ns.db.soonMin) or 0) * 60
         local out = {}
         for _, e in ipairs(kit) do
             local r = { slot = e.slot, pick = e.pick, best = e.best, list = e.list, optional = e.optional,
-                        pinned = e.pinned, off = e.off, fight = ns.FIGHT[e.slot] or false }
+                        pinned = e.pinned, off = e.off, over = e.over, fight = ns.FIGHT[e.slot] or false }
             r.use = inBags(e)
             r.count = r.use and itemCount(r.use) or 0
             if r.fight and r.use then r.cd, r.cdDur = itemCooldown(r.use) end
@@ -775,11 +866,12 @@ function ns.ShownKit()
             w = spec.w, spec = spec.key, class = view.class, level = ns.VIEW_LEVEL, context = own.context,
             main = hands[1], off = hands[2], school = own.school, pins = {},
             noWeapon = view.class == "SHAMAN" or spec.key == "FERAL", budget = own.budget, view = true,
+            budgetCopper = own.budgetCopper, hours = own.hours, protBoss = own.protBoss, bosses = own.bosses,
         }
         local out = {}
         for _, e in ipairs(ns.Picks(env)) do
             out[#out + 1] = { slot = e.slot, pick = e.pick, best = e.best, list = e.list, optional = e.optional,
-                              state = "view", count = 0 }
+                              over = e.over, state = "view", count = 0 }
         end
         return out, env
     end, "picks", "prices", "spec")
@@ -921,6 +1013,49 @@ function ns.Effect(it)
     return table.concat(parts, ", ")
 end
 
+-- What an item gives as rows, each with its stat (for the picture): { stat, label, value }.
+function ns.EffectRows(it)
+    local rows, keys = {}, {}
+    for stat in pairs(it.stats or {}) do keys[#keys + 1] = stat end
+    table.sort(keys)
+    for _, stat in ipairs(keys) do
+        local v = it.stats[stat]
+        rows[#rows + 1] = { stat = stat, label = L["STAT_" .. stat] or stat,
+                            value = "+" .. v .. ((stat == "CRIT" or stat == "HIT") and "%" or "") }
+    end
+    if it.pct then rows[#rows + 1] = { label = L.FX_PCT } end
+    if it.absorbs then
+        local school = it.school and tostring(it.school):upper() .. "_DAMAGE" or nil
+        rows[#rows + 1] = { stat = school, label = L.FX_ABSORB:format(it.absorbs, L["SCHOOL_" .. (it.school or "all")]) }
+    end
+    if it.restores then
+        if it.restores.health then rows[#rows + 1] = { stat = "HEALTH", label = L.STAT_HEALTH, value = "+" .. it.restores.health } end
+        if it.restores.mana then rows[#rows + 1] = { stat = "MANA", label = L.STAT_MANA, value = "+" .. it.restores.mana } end
+    end
+    if it.heals then rows[#rows + 1] = { stat = "HEALTH", label = L.STAT_HEALTH, value = "+" .. it.heals } end
+    if it.family then rows[#rows + 1] = { label = it.family } end
+    return rows
+end
+-- The reason under those rows, in one sentence.
+function ns.WhyNote(r, env)
+    local it = ns.Item(r.pick) or {}
+    local view = ns.View and ns.View()
+    local spec = view and ns.SpecName(view.spec, view.class) or ns.SpecName(ns.SpecIndex())
+    if r.slot == "boss" then
+        local b = ns.Boss()
+        return L.WHY_BOSS:format(b and b[2] or "?", L["SCHOOL_" .. (b and b[3] or "all")])
+    end
+    if r.pinned then return L.WHY_PIN end
+    if (r.slot == "main" or r.slot == "off") and it.own then return L.WHY_POISON end
+    if env and env.budget and r.over then return L.WHY_OVER end
+    if env and env.budget and r.pick ~= r.best then return L.WHY_BUDGET:format(ns.ItemName(r.best)) end
+    return L.WHY_MOST:format(spec)
+end
+function ns.BudgetGold()
+    local v = math.floor(tonumber(ns.db and ns.db.budgetGold) or 50)
+    return math.max(ns.BUDGET_MIN, math.min(ns.BUDGET_MAX, v))
+end
+
 -- Why the slot holds this item: one line for the "Why" card.
 function ns.Why(r, env)
     local it = ns.Item(r.pick)
@@ -934,7 +1069,8 @@ function ns.Why(r, env)
         if it.own then return L.WHY_POISON end
         return L.WHY_WEAPON:format(ns.Effect(it), spec)
     end
-    if env and env.budget and r.pick ~= r.best then
+    if env and env.budget and r.over then return L.WHY_OVER end
+    if env and env.budget and r.pick ~= r.best and not r.pinned then
         return L.WHY_BUDGET:format(ns.ItemName(r.best))
     end
     return L.WHY_STATS:format(ns.Effect(it), spec)
@@ -989,7 +1125,7 @@ function ns.Library(opts)
             if a.it.level ~= b.it.level then return a.it.level > b.it.level end
             return a.id < b.id
         end)
-        rows[#rows + 1] = { head = title(key), n = #g }
+        rows[#rows + 1] = { head = title(key), n = #g, key = key }
         for _, x in ipairs(g) do rows[#rows + 1] = x end
     end
     return rows, counts, total
