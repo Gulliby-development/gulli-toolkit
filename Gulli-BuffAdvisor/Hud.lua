@@ -17,7 +17,8 @@ local CAP_SIDE, CAP_LOW, CAP_H = 46, 30, 14     -- the room of a time beside and
 local AWAY = 0.3     -- seconds off the satchel and its list before the list closes
 local hud, main, fly, moving
 local icons = {}
-local v = { shown = false, n = 0, open = false, away = 0, since = 0 }
+local v = { shown = false, n = 0, open = false, away = 0, since = 0, beat = 0, waiting = 0, pulse = {} }
+function ns.HudWaiting() return v.waiting end
 
 local inCombat = ns.Game.InCombat
 local function keyDown() return GetCVarBool and GetCVarBool("ActionButtonUseKeyDown") and true or false end
@@ -167,6 +168,39 @@ local function leftNow(r)
     return math.max(0, r.left - (now - (r.at or now)))
 end
 
+-- The seconds a fight potion still waits for its cooldown, counted on from the kit's reading.
+local function cdNow(r)
+    if not (r and r.fight and r.cd and r.cd > 0) then return nil end
+    local now = GetTime and GetTime() or 0
+    local left = r.cd - (now - (r.at or now))
+    return left > 0 and left or nil
+end
+
+-- How an icon looks, as plain values: its ring (a fight potion never asks to be drunk, so it
+-- has none), the share of it under the dark shade (a buff: how much of it has run out; a
+-- potion: how much of its cooldown is left) and whether it breathes (a buff about to end).
+function ns.HudLook(r)
+    if not r then return { shade = 0 } end
+    local look = { shade = 0 }
+    if r.fight then
+        local cd = cdNow(r)
+        if cd then
+            look.cd = cd
+            look.shade = math.min(1, cd / math.max(r.cdDur or cd, 1))
+        end
+        return look
+    end
+    look.ring = ({ bag = "need", soon = "soon", on = "ok" })[r.state]
+    local left = leftNow(r)
+    if left then
+        local it = ns.Item(r.by or r.use or r.pick)
+        local dur = it and tonumber(it.dur) or 0
+        if dur > 0 then look.shade = math.max(0, math.min(1, 1 - left / dur)) end
+        look.pulse = r.state == "soon"
+    end
+    return look
+end
+
 local function tip(self)
     if not GameTooltip then return end
     local r = self.r
@@ -184,6 +218,8 @@ local function tip(self)
     else
         local left = not self.isMain and leftNow(r)
         if left then GameTooltip:AddLine(L.HUD_TIP_LEFT:format(short(left)), 0.7, 0.7, 0.7) end
+        local cd = not self.isMain and cdNow(r)
+        if cd then GameTooltip:AddLine(L.HUD_TIP_CD:format(short(cd)), 0.9, 0.7, 0.3) end
         if not self.isMain and r and r.use then
             GameTooltip:AddLine(L.HUD_TIP_USE:format(ns.ItemName(r.use)), 0.4, 0.9, 0.4, true)
         end
@@ -223,6 +259,13 @@ local function button(name, size)
     b:SetScript("OnEnter", tip)
     b.time = S.Text(b, 12, S.TEXT, "OUTLINE")
     b.time:SetWordWrap(false)
+    -- the shade of time: dark from the top down over what has run out
+    b.shade = b:CreateTexture(nil, "ARTWORK", nil, 6)
+    b.shade:SetColorTexture(0, 0, 0, 0.62)
+    b.shade:SetPoint("TOPLEFT", 2, -2)
+    b.shade:SetPoint("TOPRIGHT", -2, -2)
+    b.shade:SetHeight(1)
+    b.shade:Hide()
     return b
 end
 
@@ -246,6 +289,14 @@ function ns.HudFrame()
     main.isMain = true
     main:SetPoint("CENTER", hud, "CENTER", 0, 0)
     main:SetIcon("Interface\\AddOns\\Gulli-BuffAdvisor\\icon")
+    -- how many things wait, on a red disc
+    main.badge = S.Circle(main, 16, S.BAD, "ARTWORK", 7)
+    main.badge:SetPoint("CENTER", main, "BOTTOMRIGHT", -4, 5)
+    main.badge:Hide()
+    if main.count then
+        main.count:ClearAllPoints()
+        main.count:SetPoint("CENTER", main.badge, "CENTER", 0, 0)
+    end
     main:SetScript("OnClick", function(_, btn)
         if moving or btn ~= "RightButton" then return end
         if ns.Toggle then ns.Toggle() end
@@ -283,15 +334,29 @@ function ns.HudRows()
     return out
 end
 
-local RING = { bag = "need", soon = "soon", on = "ok" }
+local function ringAlpha(b, a)
+    if type(b.ring) ~= "table" then return end
+    for _, t in ipairs(b.ring) do if t.SetAlpha then t:SetAlpha(a) end end
+end
+-- The shade and the cooldown number of an icon: pictures and texts only.
+local function shadeOf(b)
+    if not (b and b.shade) then return end
+    local look = ns.HudLook(b.r)
+    local h = math.floor((SIZE - 4) * look.shade + 0.5)
+    b.shade:SetShown(h >= 1)
+    if h >= 1 then b.shade:SetHeight(h) end
+    b:SetMid(look.cd and tiny(look.cd) or "")
+    v.pulse[b] = look.pulse or nil
+    if not look.pulse then ringAlpha(b, 1) end
+end
 
 -- Pictures and texts only: safe in a fight.
 local function paint(b, r)
     b.r = r
     local id = r and (r.use or r.by or r.pick)
     b:SetIcon(r and (r.sample and ns.SLOT_ICON[r.slot] or id and ns.ItemIcon(id)) or nil)
-    b:SetState(r and RING[r.state] or nil)
-    b:SetMid("")
+    b:SetState(ns.HudLook(r).ring)
+    shadeOf(b)
     ns.HudTime(b)
     b:SetCount(r and r.count and r.count > 1 and tostring(r.count) or "")
     b:SetDone(r and r.state == "on" or false)
@@ -312,10 +377,11 @@ local function paintMain()
     main.r = nxt
     local n = 0
     for _, r in ipairs(ns.Kit()) do
-        if r.use and (r.state == "bag" or r.state == "soon") and r.slot ~= "boss" and r.slot ~= "combat"
-            and r.slot ~= "camp" then n = n + 1 end
+        if r.use and (r.state == "bag" or r.state == "soon") and not ns.NOT_NEXT[r.slot] then n = n + 1 end
     end
     main:SetCount(n > 0 and tostring(n) or "")
+    if main.badge then main.badge:SetShown(n > 0) end
+    v.waiting = n
     main:SetState(n > 0 and "need" or nil)
     return nxt
 end
@@ -430,7 +496,13 @@ function ns.HudTick(elapsed)
     v.since = v.since + elapsed
     if v.since >= 1 and fly:IsShown() then
         v.since = 0
-        for i = 1, v.n do ns.HudTime(icons[i]) end
+        for i = 1, v.n do ns.HudTime(icons[i]); shadeOf(icons[i]) end
+    end
+    -- a buff about to end breathes softly (never with Reduce motion or in a fight)
+    if fly:IsShown() and next(v.pulse) then
+        v.beat = (v.beat + elapsed) % 2.4
+        local a = S.Calm() and 1 or (0.55 + 0.45 * math.abs(math.cos(v.beat / 2.4 * math.pi)))
+        for b in pairs(v.pulse) do ringAlpha(b, a) end
     end
 end
 

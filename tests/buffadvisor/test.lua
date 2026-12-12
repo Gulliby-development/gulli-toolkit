@@ -77,7 +77,7 @@ end)
 test("the kit: a slot's state follows the bags and the buffs", function()
     local p = picks()
     assert(p.flask and p.elixir1 and p.food, "a warrior's kit has a flask, an elixir and food")
-    Fake({ class = "WARRIOR", items = { [p.elixir1] = 3, [p.food] = 20 },
+    Fake({ class = "WARRIOR", instance = "party", items = { [p.elixir1] = 3, [p.food] = 20 },
            auras = { player = { { name = p.fed, left = 1500 } } } })
     local ns = enter(Load())
     local e = entry(ns, "elixir1")
@@ -131,10 +131,11 @@ end)
 test("the context: auto follows where the character is, the player's pick wins", function()
     Fake({ class = "WARRIOR", level = 30 })
     local ns = enter(Load())
-    eq(ns.Context(), "level")
-    W.level = 60; eq(ns.Context(), "dungeon")
+    eq(ns.Context(), "farm", "out in the world")
+    W.instance = "pvp"; eq(ns.Context(), "pvp")
     W.instance = "raid"; eq(ns.Context(), "raid")
     W.instance = "party"; eq(ns.Context(), "dungeon")
+    W.level = 60; ns.Invalidate("picks")
     ns.SetPref("context", "raid")
     eq(ns.Context(), "raid")
     eq(entry(ns, "flask").optional, false, "in a raid the flask counts")
@@ -294,7 +295,7 @@ test("the public answer for other addons: copies, nothing while paused", functio
     eq(list[1].icon, "icon" .. p.food)
     list[1].slot = "x"
     eq(GulliBuffAdvisor.Missing()[1].slot, "food", "a copy")
-    eq(GulliBuffAdvisor.Context(), "dungeon")
+    eq(GulliBuffAdvisor.Context(), "farm")
     ns.Pause(true)
     eq(#GulliBuffAdvisor.Missing(), 0)
 end)
@@ -581,6 +582,361 @@ test("the satchel's layouts: no icon and no time lies over another, whatever the
     -- a double list: two columns, the times outside both
     local two = ns.HudPlaces(4, "double", "down", "RIGHT")
     eq(two[1].cap, "LEFT"); eq(two[2].cap, "RIGHT"); eq(two[1].y, two[2].y); eq(two[3].y < two[1].y, true)
+end)
+
+test("profiles: four fixed ones, each with its own pick and its slots off; a reset gives the advice back", function()
+    local p = picks({ instance = "party" })
+    Fake({ class = "WARRIOR", instance = "party" })
+    local ns = enter(Load())
+    eq(#ns.CONTEXTS, 5, "auto and the four profiles")
+    local e = entry(ns, "elixir1")
+    local other
+    for _, c in ipairs(e.list) do if c.id ~= e.pick then other = c.id break end end
+    assert(other, "another elixir to pin")
+    eq(ns.ProfileEdited(), false)
+    ns.PinItem("elixir1", other)
+    e = entry(ns, "elixir1")
+    eq(e.pick, other, "the player's own item"); eq(e.pinned, true)
+    eq(ns.ProfileEdited(), true)
+    ns.SetSlotOff("food", true)
+    eq(entry(ns, "food").state, "off")
+    for _, r in ipairs(ns.Lacks()) do assert(r.slot ~= "food", "an off slot is never asked for") end
+    local next = ns.Next()
+    assert(not next or next.slot ~= "food", "nor offered")
+    -- another profile knows nothing of it
+    ns.SetPref("context", "farm")
+    eq(entry(ns, "elixir1").pick, p.elixir1, "farm keeps the advice")
+    assert(entry(ns, "food").state ~= "off")
+    eq(ns.ProfileEdited(), false)
+    ns.SetPref("context", "dungeon")
+    eq(entry(ns, "elixir1").pick, other)
+    ns.ResetProfile()
+    eq(entry(ns, "elixir1").pick, p.elixir1); eq(entry(ns, "elixir1").pinned or false, false)
+    assert(entry(ns, "food").state ~= "off")
+    -- a broken save
+    ns.cdb.profiles = 5
+    eq(type(ns.Profile().pins), "table")
+    ns.cdb.profiles = { dungeon = { pins = "x", off = 3 } }
+    ns.Invalidate()
+    assert(entry(ns, "elixir1"), "the kit still builds")
+end)
+
+test("the fight slots: health, the class's resource and a pre-pot; optional, with a cooldown, never the next thing", function()
+    local p = picks({ instance = "raid", raid = { { name = "Tester", me = true } } })
+    assert(p.health and p.resource and p.prepot, "all three have a pick")
+    Fake({ class = "WARRIOR", instance = "raid", raid = { { name = "Tester", me = true } },
+           items = { [p.health] = 5 }, cooldowns = { [p.health] = { 100000 - 30, 120 } } })
+    local ns = enter(Load())
+    local h = entry(ns, "health")
+    eq(h.fight, true); eq(h.optional, true); eq(h.use, p.health)
+    eq(h.cd, 90, "the cooldown left"); eq(h.cdDur, 120)
+    local next = ns.Next()
+    assert(not next or not ns.FIGHT[next.slot], "a fight potion is never the next thing to drink")
+    for _, r in ipairs(ns.Lacks()) do assert(not ns.FIGHT[r.slot]) end
+    -- the satchel: no ring, a shade of the cooldown's share
+    local look = ns.HudLook(h)
+    eq(look.ring, nil); eq(look.cd, 90); eq(look.shade, 0.75)
+    -- ready again
+    W.now = W.now + 100
+    W.Fire("BAG_UPDATE_COOLDOWN")
+    h = entry(ns, "health")
+    eq(h.cd, 0)
+    eq(ns.HudLook(h).shade, 0)
+    -- a buff: the shade is what ran out, and it breathes when it ends
+    eq(ns.HudLook({ state = "on", left = 900, at = W.now, pick = p.elixir1 }).ring, "ok")
+    local soon = ns.HudLook({ state = "soon", left = 60, at = W.now, pick = p.elixir1 })
+    eq(soon.ring, "soon"); eq(soon.pulse, true)
+    assert(soon.shade > 0.9, "almost run out")
+    eq(ns.HudLook(nil).shade, 0)
+end)
+
+test("the stock for the evening: hours by the buff's length, protection by the boss, what to buy", function()
+    Fake({ class = "WARRIOR" })
+    local ns = enter(Load())
+    local D = ns.Data()
+    local hour, two
+    for id, it in pairs(D.items) do
+        if it.dur == 3600 and not hour then hour = id end
+        if it.dur == 7200 and not two then two = id end
+    end
+    assert(hour and two, "items of one and two hours")
+    local have = { [hour] = 1, [two] = 5 }
+    local opts = { price = function(id) return id == hour and 100 or nil end,
+                   count = function(id) return have[id] or 0 end, protBoss = 3, bosses = 2 }
+    local kit = {
+        { slot = "elixir1", pick = hour, state = "none" },
+        { slot = "flask", pick = two, state = "bag", use = two },
+        { slot = "boss", pick = hour, state = "none" },
+        { slot = "food", pick = hour, state = "off" },
+        { slot = "health", pick = hour, state = "idle", optional = true },
+        { slot = "drink", pick = hour, state = "idle", optional = true },
+    }
+    local rows, total = ns.EveningOf(kit, 3, opts)
+    eq(#rows, 3, "off, optional and fight slots are not counted")
+    eq(rows[1].need, 3); eq(rows[1].buy, 2); eq(rows[1].cost, 200); eq(rows[1].lasts, 1)
+    eq(rows[2].need, 2); eq(rows[2].buy, 0)
+    eq(rows[3].need, 6, "three for each of two bosses"); eq(rows[3].lasts, nil)
+    eq(total.buy, 2 + 5); eq(total.kinds, 2); eq(total.cost, 200 + 500)
+    eq(total.priced, true)
+    opts.price = function() return nil end
+    local _, t2 = ns.EveningOf(kit, 3, opts)
+    eq(t2.priced, false); eq(t2.cost, 0)
+    -- the setting keeps inside its limits, also from a broken save
+    ns.db.evening = 99; eq(ns.Hours(), ns.EVENING_MAX)
+    ns.db.evening = "x"; eq(ns.Hours(), 3)
+    ns.db.evening = 0; eq(ns.Hours(), ns.EVENING_MIN)
+end)
+
+test("the evening goes to Gulli Restock only through its public Add, and only when it is there", function()
+    local p = picks({ instance = "party" })
+    Fake({ class = "WARRIOR", instance = "party" })
+    local ns = enter(Load())
+    eq(ns.CanRestock(), false); eq(ns.EveningRestock(), nil)
+    Fake({ class = "WARRIOR", instance = "party", restock = true })
+    ns = enter(Load())
+    eq(ns.CanRestock(), true)
+    local rows = ns.Evening()
+    eq(ns.EveningRestock(), #rows)
+    eq(#W.restock, #rows)
+    eq(W.restock[1][1], rows[1].id); eq(W.restock[1][2], rows[1].need)
+    assert(ns.Stock("elixir1"), "a slot's row for its bar")
+    eq(ns.Stock("health"), nil)
+    GulliRestock = { Add = function() error("broken") end }
+    eq(ns.EveningRestock(), 0, "a broken Restock raises nothing")
+end)
+
+test("what the kit gives: the stats added up by the spec's weights, the cost of an hour", function()
+    Fake({ class = "WARRIOR" })
+    local ns = enter(Load())
+    local D = ns.Data()
+    local a, b
+    for id, it in pairs(D.items) do
+        if it.stats and next(it.stats) and (tonumber(it.dur) or 0) > 0 then
+            if not a then a = id elseif not b and id ~= a then b = id end
+        end
+    end
+    local kit = { { slot = "elixir1", pick = a, state = "none" }, { slot = "elixir2", pick = b, state = "none" },
+                  { slot = "food", pick = a, state = "off" }, { slot = "boss", pick = a, state = "none" },
+                  { slot = "drink", pick = a, state = "idle", optional = true } }
+    local stat = next(D.items[a].stats)
+    local sum = ns.KitStats(kit, { w = { [stat] = 5 } }, function() return 3600 end)
+    eq(sum.slots, 2, "only what counts")
+    eq(sum.stats[1].stat, stat, "the heaviest for the spec first")
+    eq(sum.stats[1].value, D.items[a].stats[stat] + (D.items[b].stats[stat] or 0))
+    eq(sum.priced, true)
+    eq(sum.hour, math.floor(3600 * 3600 / D.items[a].dur + 3600 * 3600 / D.items[b].dur + 0.5))
+    eq(ns.KitStats(kit, nil, function() return nil end).priced, false)
+    local info = ns.AltInfo({ list = { { score = 10 } } }, { id = a, it = D.items[a], score = 5 }, function() return 100 end)
+    eq(info.share, 0.5); eq(info.price, 100)
+end)
+
+test("the boss picks itself: the boss of the fight, then the next one alive; only with the setting, only in a raid", function()
+    Fake({ class = "WARRIOR", instance = "raid", raid = { { name = "Tester", me = true } }, boss = 250076 })
+    local ns = enter(Load())
+    local hyjal
+    for _, raid in ipairs(ns.RAIDS) do if raid.key == "HYJAL" then hyjal = raid end end
+    W.Fire("ENCOUNTER_START", 1, "x", 1, 40)
+    eq(ns.cdb.boss, 250076, "the boss of the boss frames")
+    W.Fire("ENCOUNTER_END", 1, "x", 1, 40, 0)
+    eq(ns.cdb.boss, 250076, "a wipe changes nothing")
+    W.Fire("ENCOUNTER_END", 1, "x", 1, 40, 1)
+    eq(ns.cdb.boss, hyjal.bosses[3][1], "the next boss of the raid")
+    -- the last boss goes back to the first one still alive
+    ns.cdb.boss = hyjal.bosses[#hyjal.bosses][1]
+    eq(ns.OnEncounterEnd(1), hyjal.bosses[1][1])
+    -- a secret guid, an unknown creature, the setting off, outside a raid
+    ns.cdb.boss = nil
+    UnitGUID = function() return W.SECRET end
+    eq(ns.EngagedBoss(), nil)
+    UnitGUID = function() return "Creature-0-1-2-3-5-0000000000" end
+    eq(ns.EngagedBoss(), nil); eq(ns.cdb.boss, nil)
+    UnitGUID = function() return "Creature-0-1-2-3-250076-0000000000" end
+    ns.SetPref("autoBoss", false)
+    eq(ns.EngagedBoss(), nil)
+    ns.SetPref("autoBoss", true)
+    W.instance = "party"
+    eq(ns.EngagedBoss(), nil)
+    eq(ns.cdb.boss, nil)
+end)
+
+test("a ready check: a card of what the character lacks; the raid is told only by the setting and only by who started it", function()
+    local p = picks({ instance = "raid", raid = { { name = "Tester", me = true }, { name = "Bob" } } })
+    local function start(db)
+        Fake({ class = "WARRIOR", instance = "raid", raid = { { name = "Tester", me = true }, { name = "Bob" } },
+               items = { [p.elixir1] = 2 }, db = db })
+        return enter(Load())
+    end
+    local ns = start(nil)
+    W.Fire("READY_CHECK", "Tester", 30)
+    eq(#W.toasts, 1, "one card")
+    eq(W.toasts[1].key, "ready")
+    assert(W.toasts[1].text:find(ns.L.SLOT_elixir1, 1, true), "names the slot")
+    eq(#W.chat, 0, "the raid is not told by itself")
+    -- the setting on: my own check tells the raid, another player's never
+    ns = start({ readyPost = true })
+    W.Fire("READY_CHECK", "Bob", 30)
+    eq(#W.chat, 0)
+    W.Fire("READY_CHECK", "Tester", 30)
+    assert(#W.chat >= 1, "told")
+    eq(W.chat[1][2], "RAID")
+    -- the card off, a fight, a pause, a secret name
+    ns = start({ readyCard = false, readyPost = true })
+    W.Fire("READY_CHECK", W.SECRET, 30)
+    eq(#W.toasts, 0); eq(#W.chat, 0)
+    ns = start({ readyPost = true })
+    W.combat = true
+    W.Fire("READY_CHECK", "Tester", 30)
+    eq(#W.toasts, 0); eq(#W.chat, 0)
+    W.combat = false
+    ns.Pause(true)
+    W.Fire("READY_CHECK", "Tester", 30)
+    eq(#W.toasts, 0); eq(#W.chat, 0)
+    -- nothing lacks: no card
+    ns = start({ context = "farm" })
+    for _, r in ipairs(ns.Kit()) do if not r.optional then ns.SetSlotOff(r.slot, true) end end
+    W.Fire("READY_CHECK", "Tester", 30)
+    eq(#W.toasts, 0)
+end)
+
+test("a whisper: one line of what a player lacks, only by the click, never in a fight, to yourself or twice", function()
+    Fake({ class = "WARRIOR", instance = "raid", raid = { { name = "Anna", me = true }, { name = "Bob", class = "MAGE" } } })
+    local ns = enter(Load())
+    local L = ns.L
+    eq(ns.WhisperLine({ food = true, elixirs = 1 }, nil, false), nil, "nothing to say")
+    eq(ns.WhisperLine({ hidden = true }, "fire", true), nil, "a hidden member is never blamed")
+    local line = ns.WhisperLine({ food = false, elixirs = 0 }, "fire", false)
+    assert(line:find(L.W_FOOD, 1, true) and line:find(L.W_ELIXIR, 1, true) and line:find(L.SCHOOL_fire, 1, true))
+    assert(ns.WhisperLine({ food = true, elixirs = 2 }, nil, true):find(L.W_FLASK, 1, true), "a flask when it is asked for")
+    eq(ns.WhisperLine({ food = true, elixirs = 0, flask = true }, nil, false), nil, "a flask stands for the elixirs")
+    ns.RaidScan()
+    local bob, me
+    for _, r in ipairs(ns.raid.rows) do if r.name == "Bob" then bob = r elseif r.me then me = r end end
+    local text = ns.Whisper(bob)
+    assert(text, "sent")
+    eq(#W.chat, 1); eq(W.chat[1][2], "WHISPER"); eq(W.chat[1][3], "Bob")
+    assert(#W.chat[1][1] <= ns.CHAT_MAX)
+    local again, why = ns.Whisper(bob)
+    eq(again, nil); eq(why, "wait")
+    eq(select(2, ns.Whisper(me)), "none")
+    W.now = W.now + ns.WHISPER_GAP + 1
+    W.combat = true
+    eq(select(2, ns.Whisper(bob)), "combat")
+    W.combat = false
+    ns.Pause(true)
+    eq(ns.Whisper(bob), nil)
+    eq(#W.chat, 1)
+    -- every language has the line
+    for _, tag in ipairs(ns.TAGS) do assert(ns.T[tag].WHISPER:find("%%s"), tag) end
+end)
+
+test("after a death: one notice of what fell off, none with the setting off", function()
+    local p = picks({ instance = "party" })
+    local function start(db)
+        Fake({ class = "WARRIOR", instance = "party", db = db, items = { [p.elixir1] = 2, [p.food] = 5 },
+               auras = { player = { { name = p.fed, left = 1500 } } } })
+        local ns = enter(Load())
+        ns.Kit()
+        return ns
+    end
+    local ns = start(nil)
+    eq(ns.wasOn.food ~= nil, true, "food was on")
+    W.dead = true
+    W.Fire("PLAYER_DEAD")
+    W.auras.player = {}
+    W.Fire("PLAYER_ALIVE")
+    eq(#W.toasts, 0, "still a ghost")
+    W.dead = false
+    W.Fire("PLAYER_UNGHOST")
+    W.now = W.now + 2
+    W.RunTimers()
+    eq(#W.toasts, 1); eq(W.toasts[1].key, "death")
+    assert(W.toasts[1].text:find(ns.L.SLOT_food, 1, true), "names what fell off")
+    assert(not W.toasts[1].text:find(ns.L.SLOT_elixir1, 1, true), "never what was not on")
+    W.Fire("PLAYER_UNGHOST")
+    W.now = W.now + 2
+    W.RunTimers()
+    eq(#W.toasts, 1, "once")
+    -- the buff survived: nothing
+    ns = start(nil)
+    W.Fire("PLAYER_DEAD"); W.Fire("PLAYER_UNGHOST")
+    W.now = W.now + 2; W.RunTimers()
+    eq(#W.toasts, 0)
+    -- the setting off
+    ns = start({ deathNote = false })
+    W.Fire("PLAYER_DEAD"); W.auras.player = {}; W.Fire("PLAYER_UNGHOST")
+    W.now = W.now + 2; W.RunTimers()
+    eq(#W.toasts, 0)
+end)
+
+test("the library as blocks in columns; two items side by side", function()
+    Fake({ class = "WARRIOR" })
+    local ns = enter(Load())
+    local blocks, _, total = ns.LibraryBlocks({})
+    local n = 0
+    for _, b in ipairs(blocks) do
+        assert(type(b.title) == "string" and #b.rows > 0, "a block has a head and rows")
+        n = n + #b.rows
+    end
+    eq(n, total)
+    local placed, tall = ns.LibraryColumns(blocks, 3, 0.5)
+    eq(#placed, #blocks)
+    local bottom = {}
+    for _, pl in ipairs(placed) do
+        assert(pl.col >= 1 and pl.col <= 3)
+        assert(pl.top >= (bottom[pl.col] or 0) - 1e-9, "no block over another")
+        bottom[pl.col] = pl.top + 1 + #pl.block.rows + 0.5
+        assert(bottom[pl.col] <= tall + 1e-9)
+    end
+    assert(bottom[1] and bottom[2] and bottom[3], "all three columns are used")
+    -- a comparison
+    local D = ns.Data()
+    local a, b
+    for id, it in pairs(D.items) do
+        if (tonumber(it.dur) or 0) > 0 then
+            if not a then a = id elseif not b and it.dur ~= D.items[a].dur then b = id end
+        end
+    end
+    local c = ns.Compare(a, b, function(id) return id == a and 100 or 300 end)
+    eq(#c.rows, 6); eq(type(c.clash), "boolean")
+    local by = {}
+    for _, row in ipairs(c.rows) do by[row.key] = row end
+    eq(by.dur.win, D.items[a].dur > D.items[b].dur and "a" or "b", "the longer one")
+    eq(by.price.win, "a", "the cheaper one")
+    eq(ns.Compare(a, -1), nil, "an unknown item")
+    eq(ns.Compare(a, a, function() return 5 end).rows[3].win, nil, "the same is no winner")
+    -- the page's picks: two at most, a third starts anew, a click on a picked one lets go
+    ns.LibClick(a); ns.LibClick(b)
+    eq(#ns.libPick, 2)
+    ns.LibClick(a)
+    eq(#ns.libPick, 1); eq(ns.libPick[1], b)
+    ns.LibClick(a); ns.LibClick(-5)
+    eq(#ns.libPick, 1); eq(ns.libPick[1], -5)
+    ns.LibClick(-5)
+    eq(ns.libPick, nil)
+end)
+
+test("the raid by groups: five marks a member, a hidden one has none", function()
+    Fake({ class = "WARRIOR", instance = "raid", raid = {
+        { name = "Anna", class = "PRIEST", group = 2, me = true }, { name = "Bob", class = "MAGE", group = 1 },
+        { name = "Cid", class = "ROGUE", group = 2 } } })
+    local ns = enter(Load())
+    local names = ns.AuraNames()
+    W.auras.raid1 = { { name = names.food, left = 600 }, { name = (next(names.elixir)), left = 600 } }
+    ns.RaidScan()
+    local groups = ns.RaidGroups("all")
+    eq(#groups, 2); eq(groups[1].group, 1); eq(groups[2].group, 2)
+    eq(#groups[2].rows, 2); eq(groups[2].ready, 1); eq(groups[1].ready, 0)
+    local pips = ns.MemberPips({ food = true, elixirs = 1 }, nil, false)
+    eq(pips[1], "on"); eq(pips[2], "on"); eq(pips[3], "dim"); eq(pips[4], "dim"); eq(pips[5], nil)
+    pips = ns.MemberPips({ food = false, elixirs = 0 }, "fire", true)
+    eq(pips[1], "no"); eq(pips[2], "dim"); eq(pips[4], "no"); eq(pips[5], "no")
+    eq(ns.MemberPips({ food = false, elixirs = 0 }, nil, false)[2], "no")
+    eq(ns.MemberPips({ flask = true, elixirs = 0, food = true }, nil, false)[2], "dim", "a flask stands for the elixirs")
+    eq(ns.MemberPips({ hidden = true }, "fire", true), nil)
+    ns.raidPick = "Bob"
+    eq(ns.RaidPicked().name, "Bob")
+    ns.raidPick = "Nobody"
+    eq(ns.RaidPicked(), nil, "a member who left is not picked")
 end)
 
 test("the hub: registered with its window, its frame and its pause", function()

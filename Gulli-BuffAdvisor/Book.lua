@@ -2,7 +2,7 @@ local ADDON, ns = ...
 local S = ns.Skin
 
 -- The advisor as a book, like Dungeon Journal's and My BiS List's (owner's word of 2026-12-12),
--- in a moss-green leather. Standing alone, the window lies in a leather cover (Art/CoverH and
+-- in a dark red leather. Standing alone, the window lies in a leather cover (Art/CoverH and
 -- CoverV, dyed by tools/buffadvisor/book_art.py from the journal's): the page tabs are cloth bookmarks on its top
 -- edge, the close button a stud on its corner, names are set in Alegreya SC (Art/Fonts) and the
 -- buttons are cloth. In the hub the same pages keep the shared look. Nothing here is built

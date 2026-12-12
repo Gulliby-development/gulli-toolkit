@@ -225,14 +225,23 @@ function Fake(spec)
     UnitGUID = function(u)
         if u == "target" and spec.target then return "Creature-0-1-2-3-" .. spec.target .. "-0000000000" end
         if u == "player" then return "Player-1-00000001" end
+        if u == "boss1" and W.boss then return "Creature-0-1-2-3-" .. W.boss .. "-0000000000" end
     end
-    UnitIsDeadOrGhost = function() return false end
+    W.boss, W.dead, W.cooldowns, W.restock = spec.boss, false, spec.cooldowns or {}, {}
+    -- item -> { start, length }, as the game gives a cooldown
+    C_Container = { GetItemCooldown = function(id)
+        local c = W.cooldowns[id]
+        if c then return c[1], c[2], 1 end
+        return 0, 0, 1
+    end }
+    GulliRestock = spec.restock and { api = 1, Add = function(id, n) W.restock[#W.restock + 1] = { id, n }; return true end } or nil
+    UnitIsDeadOrGhost = function() return W.dead end
     UnitIsConnected = function() return true end
     GetNumTalentTabs = function() return 3 end
     GetTalentTabInfo = function(i) return "Tab" .. i, "", (spec.tabs or {})[i] or 0 end
     GetSpecialization, GetSpecializationInfo = nil, nil
     GetCVarBool = function() return false end
-    SendChatMessage = function(text, channel) W.chat[#W.chat + 1] = { text, channel } end
+    SendChatMessage = function(text, channel, _, to) W.chat[#W.chat + 1] = { text, channel, to } end
     C_ChatInfo = nil
     Auctionator = spec.auctionator and { API = { v1 = {
         CreateShoppingList = function(_, name, terms) W.lists[#W.lists + 1] = { name, terms } end,
@@ -248,7 +257,7 @@ function Fake(spec)
     return W
 end
 
-W.FILES = { "Locales.lua", "Data.lua", "Core.lua", "Skin.lua", "Book.lua", "UI.lua", "Hud.lua" }
+W.FILES = { "Locales.lua", "Data.lua", "Core.lua", "Plan.lua", "Skin.lua", "Book.lua", "UI.lua", "Hud.lua" }
 function Load()
     local ns = W.Load("Gulli-BuffAdvisor", W.FILES)
     ns.Skin.Toast = function(o) W.toasts[#W.toasts + 1] = o end

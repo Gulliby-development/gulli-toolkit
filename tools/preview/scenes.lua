@@ -2665,7 +2665,9 @@ end
 local baSpec = function() return { level = 60, class = "WARRIOR", tabs = { 5, 31, 15 } } end
 S.buffadvisor = { default = { spec = baSpec(), open = function(ns, W) baOpen(ns, W) end },
     boss = { spec = baSpec(), open = function(ns, W) baOpen(ns, W); ns.SetBoss(256409); ns.kitSlot = "boss"; ns.Refresh() end },
-    raid = { spec = baSpec(), open = function(ns, W) baOpen(ns, W, 2) end },
+    slot = { spec = baSpec(), open = function(ns, W) baOpen(ns, W); ns.kitSlot = "elixir1"; ns.Refresh() end },
+    raid = { spec = baSpec(), open = function(ns, W) baOpen(ns, W, 2); ns.raidPick = "Brom"; ns.Refresh() end },
+    compare = { spec = baSpec(), open = function(ns, W) baOpen(ns, W, 3); ns.libType = "elixir"; ns.libPick = { 13452, 9206 }; ns.Refresh() end },
     library = { spec = baSpec(), open = function(ns, W) baOpen(ns, W, 3) end },
     settings = { spec = baSpec(), open = function(ns, W) baOpen(ns, W, 4) end },
     ring = { spec = baSpec(), open = function(ns, W) baOpen(ns, W); ns.db.hudLayout = "ring"; ns.ShowPage(4) end },

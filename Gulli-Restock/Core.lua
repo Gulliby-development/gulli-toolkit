@@ -650,6 +650,15 @@ GulliRestock.ListIds = function()
     end
     return out
 end
+-- Another module asks to keep an item in the bags (Buff Advisor's stock for the evening): the
+-- amount is only ever raised. Returns the amount the list has now, or nil.
+GulliRestock.Add = function(id, amount)
+    id, amount = tonumber(id), math.floor(tonumber(amount) or 0)
+    if not (ns.char and type(ns.char.list) == "table" and id and id > 0 and amount > 0) or ns.paused then return nil end
+    local have = tonumber(ns.char.list[id]) or 0
+    if amount > have then ns.Set(id, amount) end
+    return ns.char.list[id]
+end
 GulliRestock.ReagentEconomy = function() return ns.ReagentEconomy() end
 GulliRestock.SetReagentEconomy = function(on, quiet) if ns.char then ns.SetReagentEconomy(on, quiet) end end
 

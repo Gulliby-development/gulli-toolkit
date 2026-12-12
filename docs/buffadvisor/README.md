@@ -19,17 +19,21 @@ WoW Forever has more than 300 flasks, elixirs, foods, oils and scrolls. Buff Adv
 
 ## Features
 
-- **Your kit.** One item for each place: flask, two elixirs, drink, food, main hand, off hand, camp, protection and a potion for the fight. The pick follows your class, spec and level.
-- **Levelling, dungeon or raid.** The kit changes with where you are. **Auto** follows the game; you can also pick one yourself.
-- **The boss.** In a raid, pick a boss or just target it. When the boss hits with magic, the kit adds the right protection potion.
+- **Your kit.** One item for each place: flask, two elixirs, drink, food, main hand, off hand, camp and protection, plus three potions for the fight: health, mana (or rage, or energy) and a pre-pot. The pick follows your class, spec and level.
+- **Four profiles.** Raid, Dungeon, Farm and PvP. **Auto** follows where you are; you can also pick one yourself. In each profile you can put your own item in a place (click it in the list of other choices) or switch a place off.
+- **Stock for the evening.** The Kit page counts what three hours of play take (you set the hours) and what you still have to buy. With Auctionator one button makes the shopping list, with Gulli Restock another keeps these amounts in your bags.
+- **What the kit gives.** All the stats of your kit added up. It is an estimate.
+- **The boss.** In a raid the boss picks itself: when a fight starts, and after a kill the next boss. You can also pick one or just target it. When the boss hits with magic, the kit adds the right protection potion.
 - **Best or Budget.** **Budget** takes a cheaper item when it is nearly as strong. It needs a price addon such as Auctionator.
 - **What you have.** Each place shows its state in words: the buff is on (with the time left), it ends soon, the item is in your bags, or you do not have it.
 - **Why and what else.** Click a place to see why this item was picked, the other choices, and where to get it: who can craft it, the reagents and the prices.
 - **One click to use it.** The button at the bottom uses the next item of your kit. Click an icon in the list to use that item.
-- **A button on your screen.** A small satchel shows how many things you can use now. Put the mouse on it and a list flies out: a click on an icon uses that item, and a buff that already runs shows the time it has left beside its icon. In the settings you choose how the list unfolds (a line, a double list, a ring round the button or a fan) and to which side, and a small picture shows how it will look. In a fight the list stays open, because the game does not let an addon open it then. A right click on the satchel opens the window. It is hidden at first: turn it on in the toolkit's **Unlock frames** or with `/gba hud`.
+- **A button on your screen.** A small satchel shows how many things you can use now. Put the mouse on it and a list flies out: a click on an icon uses that item, and a buff that already runs shows the time it has left beside its icon and darkens as it runs out. A fight potion shows its cooldown. A red number on the satchel says how many things wait. In the settings you choose how the list unfolds (a line, a double list, a ring round the button or a fan) and to which side, and a small picture shows how it will look. In a fight the list stays open, because the game does not let an addon open it then. A right click on the satchel opens the window. It is hidden at first: turn it on in the toolkit's **Unlock frames** or with `/gba hud`.
 - **Look at other classes.** The spec button also lists every other class, so you can see what is suggested for them.
-- **The raid.** The **Raid** page shows who has food, elixirs, a flask and protection. One button tells the raid who is not ready, another tells only you. The game does not show the weapon buffs of other players.
-- **The library.** Every consumable, by what it does, with a search and a switch for the items that are new in WoW Forever.
+- **The raid.** The **Raid** page shows the raid group by group: who has food, elixirs, a flask and protection. One button tells the raid who is not ready, another tells only you. Click a player and **Whisper** sends them one line of what they lack, in your game's language.
+- **Ready check.** At a ready check a card shows what you still lack. A setting lets your own ready check tell the raid too (off at first).
+- **After a death.** One notice names the buffs you lost. The game does not show the weapon buffs of other players.
+- **The library.** Every consumable, by what it does, in three columns, with a search and a switch for the items that are new in WoW Forever. Click two items to compare them side by side.
 - **Shopping list.** With Auctionator, one button makes a shopping list of what your kit lacks.
 - **In the tooltip.** An item of your kit says so in its tooltip.
 - **With Reminders.** Inside a raid, Gulli Reminders shows an icon for a kit item that is in your bags and not used yet. A click uses it.

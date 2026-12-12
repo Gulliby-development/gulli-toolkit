@@ -502,7 +502,7 @@ end
 
 -- What Gulli Buff Advisor says to use now, as reminders; only inside a raid, read through its
 -- public answer with every field checked. Nothing without that addon.
-local KIT_SKIP = { main = true, off = true, camp = true, combat = true }
+local KIT_SKIP = { main = true, off = true, camp = true, combat = true, health = true, resource = true, prepot = true }
 function ns.KitMissing()
     local out = {}
     local api = GulliBuffAdvisor

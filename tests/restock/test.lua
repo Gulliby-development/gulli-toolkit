@@ -417,4 +417,15 @@ test("GulliRestock.ListIds gives a copy of the list's item ids (audit C2)", func
     eq(GulliRestock.ListIds()[100], true, "a copy")
 end)
 
+test("GulliRestock.Add only ever raises an item's amount", function()
+    Fake({ bags = {} })
+    local ns = Load()
+    eq(GulliRestock.Add(100, 6), 6)
+    eq(GulliRestock.Add(100, 3), 6, "never lowered")
+    eq(GulliRestock.Add(100, 9), 9)
+    eq(GulliRestock.Add("x", 5), nil)
+    eq(GulliRestock.Add(100, 0), nil)
+    eq(ns.char.list[100], 9)
+end)
+
 W.finish()

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The book of Buff Advisor's standalone window (Gulli-BuffAdvisor/Art): the same book as
-Dungeon Journal's and My BiS List's, in a moss-green leather (a herbalist's book). It uses
+Dungeon Journal's and My BiS List's, in a dark red leather (owner's pick of 2026-12-12). It uses
 My BiS List's tool, so the three books keep one geometry: the cover's bands are dyed, the page,
 the cloth, the flourish and the stud are copied, the fonts too.
 
@@ -18,7 +18,7 @@ bis = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bis)
 
 bis.OUT = ROOT / "Gulli-BuffAdvisor" / "Art"
-bis.LEATHER = (0.36, 0.52, 0.30)  # moss green
+bis.LEATHER = (0.50, 0.13, 0.12)  # dark red
 COPIED = ["Paper", "PageShade", "Flourish", "Stud", "Ribbon", "RibbonTrim", "Button", "ButtonTrim"]
 
 

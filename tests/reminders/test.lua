@@ -1328,6 +1328,9 @@ test("the Buff Advisor kit: in a raid its items in the bags are reminders, a cli
         { slot = "main", item = 12404, name = "Dense Sharpening Stone", icon = "s", count = 5, optional = false },
         { slot = "boss", item = 13457, name = "Greater Fire Protection Potion", icon = "p", count = 2, optional = true },
         { slot = "combat", item = 13442, name = "Mighty Rage Potion", icon = "r", count = 2, optional = true },
+        { slot = "health", item = 13446, name = "Major Healing Potion", icon = "h", count = 2, optional = false },
+        { slot = "resource", item = 13442, name = "Mighty Rage Potion", icon = "r", count = 2, optional = false },
+        { slot = "prepot", item = 13442, name = "Mighty Rage Potion", icon = "r", count = 2, optional = false },
     })
     eq(W.Keys(ns.Missing()), "", "not in the open world")
     W.instance = "party"

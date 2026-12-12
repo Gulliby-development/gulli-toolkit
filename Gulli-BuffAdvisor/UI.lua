@@ -38,6 +38,7 @@ function ns.StateText(r)
     elseif r.state == "bag" then return L.ST_BAG:format(r.count or 0), S.TEXT
     elseif r.state == "none" then return L.ST_NONE, S.BAD
     elseif r.state == "unsure" then return L.ST_UNSURE, S.MUTED
+    elseif r.state == "off" then return L.ST_OFF, S.FAINT
     elseif r.state == "view" then return "", S.FAINT end
     return L.ST_IDLE, S.FAINT
 end
@@ -176,26 +177,82 @@ local function bossItems()
     return items
 end
 
+-- The slot the player chose; with none the right card is the overview of the whole kit.
 local function selected(list)
     for _, r in ipairs(list) do if r.slot == ns.kitSlot then return r end end
-    for _, r in ipairs(list) do
-        if r.state == "bag" or r.state == "soon" or r.state == "none" then ns.kitSlot = r.slot; return r end
+    ns.kitSlot = nil
+end
+
+local function money(copper) return copper and S.MoneyText(copper, true) or tint(L.NO_PRICE, S.FAINT) end
+
+-- The rows of the right card while no slot is chosen: what the kit gives, the stock for the
+-- evening with what to buy, and the profile's own picks.
+function ns.OverviewRows(list, env, view)
+    local rows = {}
+    local gives = ns.KitStats(list, env)
+    rows[#rows + 1] = { head = L.SEC_GIVES }
+    for i, st in ipairs(gives.stats) do
+        if i > 6 then break end
+        rows[#rows + 1] = { kv = L["STAT_" .. st.stat] or st.stat, value = "+" .. tostring(math.floor(st.value + 0.5)) }
     end
-    ns.kitSlot = list[1] and list[1].slot
-    return list[1]
+    if gives.hour > 0 then rows[#rows + 1] = { kv = L.GIVES_HOUR, value = money(gives.hour) } end
+    rows[#rows + 1] = { note = L.GIVES_NOTE }
+    if view then return rows end
+    local stock, total = ns.Evening()
+    rows[#rows + 1] = { hoursHead = L.SEC_EVENING }
+    for _, row in ipairs(stock) do
+        rows[#rows + 1] = { stock = row }
+    end
+    if total.buy > 0 then
+        rows[#rows + 1] = { kv = L.EV_TOTAL:format(total.buy), value = total.cost > 0 and money(total.cost) or "" }
+        if ns.CanList() then
+            rows[#rows + 1] = { label = L.EV_LIST, act = L.BTN_LIST, run = function()
+                local n = ns.EveningList()
+                kit.note = n and (n > 0 and L.LIST_DONE:format(n) or L.LIST_NONE) or nil
+                ns.Refresh()
+            end }
+        end
+    else
+        rows[#rows + 1] = { note = L.EV_ENOUGH, color = S.GOOD }
+    end
+    if ns.CanRestock() and #stock > 0 then
+        rows[#rows + 1] = { label = L.EV_RESTOCK, act = L.BTN_RESTOCK, run = function()
+            local n = ns.EveningRestock()
+            kit.note = n and L.RESTOCK_DONE:format(n) or nil
+            ns.Refresh()
+        end }
+    end
+    local ctx = ns.Context()
+    if ns.ProfileEdited(ctx) then
+        rows[#rows + 1] = { label = L.PROFILE_EDITED:format(L["CTX_" .. ctx:upper()]), act = L.BTN_RESET,
+                            run = function() ns.ResetProfile(ctx) end }
+    end
+    return rows
 end
 
 -- The rows of the right card for one slot: why, the alternatives, where to get it.
 function ns.DetailRows(r, env)
     local rows = {}
     if not r then return rows end
+    local own = r.state ~= "view"
     rows[#rows + 1] = { head = L.SEC_WHY }
     rows[#rows + 1] = { text = ns.Why(r, env) }
+    if own then
+        local slot = r.slot
+        rows[#rows + 1] = { label = L.SLOT_USE, switch = { function() return not ns.Profile().off[slot] end,
+                                                           function(v) ns.SetSlotOff(slot, not v) end } }
+        local st = ns.Stock(slot)
+        if st then
+            rows[#rows + 1] = { kv = L.STOCK_KV:format(ns.Hours()), value = L.EV_HAVE:format(st.have, st.need) }
+        end
+    end
     rows[#rows + 1] = { head = L.SEC_ALTS }
     for i, c in ipairs(r.list) do
         if i > 6 then break end
-        rows[#rows + 1] = { alt = c, chosen = c.id == r.pick, count = ns.ItemCount(c.id), price = ns.Price(c.id) }
+        rows[#rows + 1] = { alt = c, chosen = c.id == r.pick, count = ns.ItemCount(c.id), info = ns.AltInfo(r, c),
+                            slot = own and r.slot or nil, pinned = r.pinned and c.id == r.pick or false }
     end
+    if own then rows[#rows + 1] = { hint = L.PIN_HINT } end
     rows[#rows + 1] = { head = L.SEC_SOURCE }
     local src = ns.Source(r.pick)
     if src.auction then rows[#rows + 1] = { kv = L.SRC_AUCTION, value = S.MoneyText(src.auction, true) } end
@@ -217,7 +274,7 @@ function ns.DetailRows(r, env)
     if not src.auction and not src.recipe then rows[#rows + 1] = { note = L.SRC_NONE } end
     return rows
 end
-local DETAIL_H = { head = 26, text = 44, alt = 38, kv = 24, reagent = 24, note = 22 }
+local DETAIL_H = { head = 26, text = 44, alt = 38, kv = 24, reagent = 24, note = 22, stock = 26, label = 30, hint = 34, hoursHead = 36 }
 local function detailHeight(item)
     for k, h in pairs(DETAIL_H) do if item[k] then return h end end
     return 24
@@ -274,18 +331,9 @@ local function kitPage(body, width)
         local nxt = not ns.View() and ns.Next() or nil
         if nxt then ns.UseOver(self, ns.UseAction(nxt), useTip(nxt)) end
     end)
-    kit.shop = S.FitButton(p, L.BTN_LIST, STRIP, 110)
-    kit.shop:SetPoint("RIGHT", kit.use, "LEFT", -8, 0)
-    kit.shop:SetScript("OnClick", function()
-        local n = ns.ExportList()
-        kit.note = n and (n > 0 and L.LIST_DONE:format(n) or L.LIST_NONE) or nil
-        ns.Refresh()
-    end)
-    kit.shop:HookScript("OnEnter", function(self) textTip(self, L.BTN_LIST, L.LIST_TIP) end)
-    kit.shop:HookScript("OnLeave", hideTip)
     kit.status = S.Text(p, 12, S.MUTED)
     kit.status:SetPoint("BOTTOMLEFT", 2, 8)
-    kit.status:SetPoint("RIGHT", kit.shop, "LEFT", -10, 0)
+    kit.status:SetPoint("RIGHT", kit.use, "LEFT", -10, 0)
     kit.status:SetJustifyH("LEFT")
     kit.status:SetWordWrap(false)
     -- the slots
@@ -331,11 +379,18 @@ local function kitPage(body, width)
         r.slot:SetJustifyH("LEFT")
         r.name = S.Text(r, 13)
         r.name:SetPoint("BOTTOMLEFT", r.icon, "BOTTOMRIGHT", 8, -1)
-        r.name:SetPoint("RIGHT", -6, 0)
+        r.name:SetPoint("RIGHT", -62, 0)
         r.name:SetJustifyH("LEFT")
         r.name:SetWordWrap(false)
+        -- how far the stock goes for the evening
+        r.stock = S.Progress(r, 6)
+        r.stock:SetWidth(50)
+        r.stock:SetPoint("BOTTOMRIGHT", -6, 8)
         r:SetScript("OnMouseUp", function()
-            if r.entry then ns.kitSlot = r.entry.slot; ns.Refresh() end
+            if not r.entry then return end
+            -- a second click on the chosen slot goes back to the overview
+            ns.kitSlot = ns.kitSlot ~= r.entry.slot and r.entry.slot or nil
+            ns.Refresh()
         end)
     end, function(r, e)
         r.entry = e
@@ -344,10 +399,25 @@ local function kitPage(body, width)
         r.pick:SetShown(on)
         S.Fill(r, on and S.RAISED or S.CLEAR)
         r.icon:SetIcon(ns.ItemIcon(id))
-        r.icon:SetAlpha((e.state == "none" or e.state == "idle") and 0.5 or 1)
+        local dim = e.state == "none" or e.state == "idle" or e.state == "off"
+        r.icon:SetAlpha(dim and 0.5 or 1)
         r.count:SetText((e.count or 0) > 0 and tostring(e.count) or "")
-        r.slot:SetText(L["SLOT_" .. e.slot])
-        r.name:SetText(ns.ItemName(id))
+        r.slot:SetText(L["SLOT_" .. e.slot] .. (e.pinned and tint("  " .. L.PIN_MARK, S.GOLD) or ""))
+        r.name:SetText(e.state == "off" and tint(ns.ItemName(id), S.FAINT) or ns.ItemName(id))
+        local st = e.state ~= "view" and e.state ~= "off" and ns.Stock(e.slot) or nil
+        r.stock:SetShown(st ~= nil)
+        -- the name takes the bar's room when the slot has no stock to show
+        r.name:SetPoint("RIGHT", st and -62 or -6, 0)
+        -- a long name wins over the bar: the stock is in the card and the overview too
+        if st and (r.name:GetStringWidth() or 0) > r:GetWidth() - 46 - 62 and r:GetWidth() > 0 then
+            st = nil
+            r.stock:Hide()
+            r.name:SetPoint("RIGHT", -6, 0)
+        end
+        if st then
+            local share = st.need > 0 and st.have / st.need or 1
+            r.stock:Set(share, share >= 1 and S.GOOD or (st.have > 0 and S.WARN or S.BAD))
+        end
         local text, color = ns.StateText(e)
         r.state:SetText(text)
         r.state:SetTextColor(color[1], color[2], color[3], 1)
@@ -363,6 +433,16 @@ local function kitPage(body, width)
     ns.BookPage(right, S.SURFACE, S.CARD_EDGE)
     ns.BookFont(right.title, 18, true, 12, "bold")
     kit.right = right
+    -- the way back from a slot to the overview
+    kit.back = S.Return(S.FitButton(right, "« " .. L.BTN_OVERVIEW, 24, 90))
+    kit.back:SetPoint("TOPRIGHT", -S.INSET, -6)
+    kit.back:SetScript("OnClick", function() ns.kitSlot = nil; ns.Refresh() end)
+    right.title:SetPoint("RIGHT", kit.back, "LEFT", -8, 0)
+    -- the evening's hours: one stepper, set into the head of the stock while it shows
+    kit.hours = S.Stepper(right.body, function() return ns.Hours() end,
+        function(v) ns.SetPref("evening", v) end, 1, ns.EVENING_MIN, ns.EVENING_MAX,
+        function(v) return L.SPAN_H:format(v) end, 110)
+    kit.hours:Hide()
     kit.detail = S.List(right.body, 24, function(r)
         r:EnableMouse(true)
         r.icon = S.IconBox(r, 20)
@@ -373,18 +453,82 @@ local function kitPage(body, width)
         r.right:SetWordWrap(false)
         r.text = S.Text(r, 12)
         r.text:SetJustifyH("LEFT")
+        r.pick = r:CreateTexture(nil, "ARTWORK")
+        r.pick:SetColorTexture(S.GOLD[1], S.GOLD[2], S.GOLD[3], 1)
+        r.pick:SetPoint("TOPLEFT", 0, -5)
+        r.pick:SetPoint("BOTTOMLEFT", 0, 5)
+        r.pick:SetWidth(2)
+        -- how strong a candidate is beside the slot's best
+        r.bar = S.Progress(r, 6)
+        r.bar:SetWidth(70)
+        r.bar:SetPoint("BOTTOMRIGHT", -4, 4)
+        r.act = S.Button(r, 110, 24)
+        r.act:SetPoint("RIGHT", -2, 0)
+        r.act:SetScript("OnClick", function() if r.data and r.data.run then r.data.run() end end)
+        r.sw = S.MiniSwitch(r)
+        r.sw:SetPoint("RIGHT", 0, 0)
+        r.sw:SetScript("OnClick", function(self)
+            local d = r.data and r.data.switch
+            if d then d[2](not d[1]()) end
+        end)
         r:SetScript("OnEnter", function(self) if self.item then itemTip(self, self.item) end end)
         r:SetScript("OnLeave", hideTip)
+        r:SetScript("OnMouseUp", function(self)
+            local d = self.data
+            if not (d and d.alt and d.slot) then return end
+            -- the player's own pick of the profile; a click on it gives the choice back
+            ns.PinItem(d.slot, not d.pinned and d.alt.id or nil)
+        end)
     end, function(r, it)
         local id
+        r.data = it
         r.text:ClearAllPoints()
-        r.text:SetWordWrap(it.text ~= nil)
-        r.line:SetShown(it.head == nil and it.text == nil)
+        r.text:SetWordWrap(it.text ~= nil or it.hint ~= nil)
+        r.line:SetShown(it.head == nil and it.text == nil and it.hoursHead == nil and it.hint == nil)
         r.right:SetText("")
-        if it.head then
+        r.right:ClearAllPoints()
+        r.right:SetPoint("RIGHT", -4, 0)
+        r.pick:SetShown(it.alt ~= nil and it.chosen == true)
+        r.bar:SetShown(it.alt ~= nil)
+        r.act:SetShown(it.act ~= nil)
+        r.sw:SetShown(it.switch ~= nil)
+        if it.hoursHead then
+            kit.hours:SetParent(r)
+            kit.hours:ClearAllPoints()
+            kit.hours:SetPoint("RIGHT", -2, -3)
+            kit.hours:Show()
+            kit.hours:Refresh()
+            kit.hoursRow = r
+        elseif kit.hoursRow == r then
+            kit.hoursRow = nil
+            kit.hours:Hide()
+        end
+        if it.head or it.hoursHead then
             r.text:SetPoint("BOTTOMLEFT", 2, 4)
             r.text:SetPoint("RIGHT", -4, 0)
-            r.text:SetText(tint(S.Upper(it.head), S.GOLD_DIM))
+            r.text:SetText(tint(S.Upper(it.head or it.hoursHead), S.GOLD_DIM))
+        elseif it.hint then
+            r.text:SetPoint("TOPLEFT", 2, -4)
+            r.text:SetPoint("BOTTOMRIGHT", -4, 0)
+            r.text:SetText(tint(it.hint, S.FAINT))
+        elseif it.label then
+            r.text:SetPoint("LEFT", 2, 0)
+            r.text:SetPoint("RIGHT", -(it.act and 118 or 46), 0)
+            r.text:SetText(it.label)
+            if it.act then r.act:SetText(it.act) end
+            if it.switch then r.sw:SetChecked(it.switch[1]()) end
+        elseif it.stock then
+            local st = it.stock
+            id = st.id
+            r.text:SetPoint("LEFT", 30, 0)
+            r.text:SetPoint("RIGHT", r.right, "LEFT", -6, 0)
+            r.text:SetText(ns.ItemName(id))
+            local parts = { tint(L.EV_HAVE:format(st.have, st.need), st.buy > 0 and S.TEXT or S.GOOD) }
+            if st.buy > 0 then
+                parts[#parts + 1] = tint(L.EV_BUY:format(st.buy), S.WARN)
+                if st.cost then parts[#parts + 1] = S.MoneyText(st.cost, true) end
+            end
+            r.right:SetText(table.concat(parts, ", "))
         elseif it.text then
             r.text:SetPoint("TOPLEFT", 2, -2)
             r.text:SetPoint("BOTTOMRIGHT", -4, 2)
@@ -397,10 +541,16 @@ local function kitPage(body, width)
             r.text:SetWordWrap(true)
             r.text:SetText(ns.ItemName(id) .. "\n" .. tint(ns.Effect(it.alt.it), S.FAINT))
             local parts = {}
-            if it.chosen then parts[#parts + 1] = tint(L.ALT_PICK, S.GOLD) end
+            if it.pinned then parts[#parts + 1] = tint(L.PIN_MARK, S.GOLD)
+            elseif it.chosen then parts[#parts + 1] = tint(L.ALT_PICK, S.GOLD) end
             if (it.count or 0) > 0 then parts[#parts + 1] = L.ALT_BAGS:format(it.count) end
-            if it.price then parts[#parts + 1] = S.MoneyText(it.price, true) end
+            local info = it.info or {}
+            if info.hour then parts[#parts + 1] = L.ALT_HOUR:format(S.MoneyText(info.hour, true))
+            elseif info.price then parts[#parts + 1] = S.MoneyText(info.price, true) end
+            r.right:ClearAllPoints()
+            r.right:SetPoint("TOPRIGHT", -4, -5)
             r.right:SetText(table.concat(parts, ", "))
+            r.bar:Set(info.share or 0, it.chosen and S.GOLD or nil)
         elseif it.kv then
             r.text:SetPoint("LEFT", 2, 0)
             r.text:SetPoint("RIGHT", r.right, "LEFT", -6, 0)
@@ -454,11 +604,13 @@ local function paintKit()
     kit.rows = list
     kit.list:SetData(list)
     local r = selected(list)
-    kit.right:SetTitle(r and ns.ItemName(r.pick) or "", "")
-    kit.detailRows = ns.DetailRows(r, env)
+    kit.back:SetShown(r ~= nil)
+    kit.right:SetTitle(r and L["SLOT_" .. r.slot] or L.BTN_OVERVIEW, "")
+    kit.detailRows = r and ns.DetailRows(r, env) or ns.OverviewRows(list, env, view ~= nil)
+    kit.hoursRow = nil
+    kit.hours:Hide()
     kit.detail:SetData(kit.detailRows)
-    kit.empty:SetShown(r == nil)
-    if not r then kit.empty:Set(L.LIB_EMPTY, "") end
+    kit.empty:SetShown(false)
     -- the strip
     local nxt = not view and ns.Next() or nil
     local fight = InCombatLockdown and InCombatLockdown()
@@ -466,8 +618,6 @@ local function paintKit()
     -- as wide as its item's name asks for (a plain button: the secure one only lies over it)
     kit.use:SetWidth(math.max(220, math.min(380, math.floor((tonumber(kit.use.text:GetStringWidth()) or 0) + 32))))
     kit.use:SetEnabled(nxt ~= nil and not fight)
-    kit.shop:SetShown(ns.CanList() and not view)
-    kit.shop:SetEnabled(missing > 0)
     local status
     if view then status = L.FOOT_VIEW:format(ns.ClassName(view.class), ns.SpecName(view.spec, view.class))
     elseif fight then status = L.FOOT_COMBAT
@@ -484,8 +634,7 @@ end
 
 local READY, NOT_READY = "Interface\\RaidFrame\\ReadyCheck-Ready", "Interface\\RaidFrame\\ReadyCheck-NotReady"
 local FILTERS = { "all", "no", "mine" }
-local COLS = { "COL_FOOD", "COL_ELIXIR", "COL_FLASK", "COL_PROT" }
-local COL_W, VERDICT_W = 84, 110
+local MEMBER_H, PIP = 22, 14
 
 local function classHex(class)
     local c = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
@@ -510,9 +659,21 @@ local function raidPage(body, width)
     raid.filter = S.Tabs(p, { L.F_ALL, L.F_NO, L.F_MINE }, 110, function(i) ns.raidFilter = FILTERS[i]; ns.Refresh() end, 28)
     raid.filter.frame:ClearAllPoints()
     raid.filter.frame:SetPoint("TOPLEFT", 0, -(58 + S.GAP))
+    -- one line to the chosen player of what they lack
+    raid.whisper = S.FitButton(p, L.BTN_WHISPER, 28, 110)
+    raid.whisper:SetPoint("TOPRIGHT", 0, -(58 + S.GAP))
+    raid.whisper:SetScript("OnClick", function()
+        local r = ns.RaidPicked()
+        local text, why = ns.Whisper(r)
+        if text then raid.note = L.WHISPER_SENT:format(r.name)
+        else raid.note = why == "wait" and L.POST_WAIT or (why == "combat" and L.POST_COMBAT or L.WHISPER_TIP) end
+        ns.Refresh()
+    end)
+    raid.whisper:SetScript("OnEnter", function(self) textTip(self, L.BTN_WHISPER, L.WHISPER_TIP) end)
+    raid.whisper:SetScript("OnLeave", hideTip)
     raid.flask = S.SwitchLabel(p, L.OPT_NEEDFLASK, function() return ns.db.needFlask end,
         function(v) ns.raidStale = true; ns.SetPref("needFlask", v and true or false) end, 220)
-    raid.flask:SetPoint("TOPRIGHT", -200, -(58 + S.GAP + 3))
+    raid.flask:SetPoint("LEFT", raid.filter.frame, "RIGHT", 14, 0)
     -- the strip
     raid.tell = S.Primary(S.FitButton(p, L.BTN_TELL, STRIP, 130))
     raid.tell:SetPoint("BOTTOMRIGHT", 0, 0)
@@ -530,67 +691,116 @@ local function raidPage(body, width)
     raid.status:SetJustifyH("LEFT")
     raid.status:SetJustifyV("MIDDLE")
     raid.status:SetWordWrap(true)
-    -- the list
+    -- the groups
     local card = S.Card(p)
     card:SetPoint("TOPLEFT", 0, -(58 + S.GAP + 28 + S.GAP))
     card:SetPoint("BOTTOMRIGHT", 0, STRIP + S.GAP)
     ns.BookPage(card, S.SURFACE, S.CARD_EDGE)
     raid.card = card
-    raid.heads = {}
-    for i, key in ipairs(COLS) do
-        local t = S.Text(card.body, 12, S.GOLD_DIM, nil, "bold")
-        t:SetPoint("TOPRIGHT", -(VERDICT_W + (#COLS - i) * COL_W + 8), 0)
-        t:SetWidth(COL_W)
-        t:SetJustifyH("CENTER")
-        t:SetWordWrap(false)
-        t:SetText(S.Upper(L[key]))
-        raid.heads[i] = t
-    end
-    local holder = CreateFrame("Frame", nil, card.body)
-    holder:SetPoint("TOPLEFT", 0, -20)
-    holder:SetPoint("BOTTOMRIGHT")
-    raid.list = S.List(holder, 26, function(r)
-        r.group = S.Text(r, 12, S.FAINT)
-        r.group:SetPoint("LEFT", 4, 0)
-        r.group:SetWidth(22)
-        r.name = S.Text(r, 13)
-        r.name:SetPoint("LEFT", 30, 0)
-        r.name:SetJustifyH("LEFT")
-        r.name:SetWordWrap(false)
-        r.verdict = S.Text(r, 12)
-        r.verdict:SetPoint("RIGHT", -8, 0)
-        r.verdict:SetWidth(VERDICT_W - 8)
-        r.verdict:SetJustifyH("RIGHT")
-        r.verdict:SetWordWrap(false)
-        r.marks, r.nums = {}, {}
-        for i = 1, #COLS do
-            local m = r:CreateTexture(nil, "ARTWORK")
-            m:SetSize(16, 16)
-            m:SetPoint("CENTER", r, "RIGHT", -(VERDICT_W + (#COLS - i) * COL_W + 8 + COL_W / 2), 0)
-            r.marks[i] = m
-            local n = S.Text(r, 12, S.MUTED)
-            n:SetPoint("LEFT", m, "RIGHT", 3, 0)
-            r.nums[i] = n
-        end
-        r.name:SetPoint("RIGHT", r.marks[1], "LEFT", -10, 0)
-    end, function(r, m)
-        r.group:SetText(tostring(m.group or ""))
-        r.name:SetText("|cff" .. classHex(m.class) .. m.name .. "|r")
-        local vals = { m.food, m.elixirs > 0, m.flask, m.prot }
-        local school = ns.raid and ns.raid.school
-        for i = 1, #COLS do
-            local shown = not m.hidden and (i < 4 or school ~= nil)
-            r.marks[i]:SetShown(shown)
-            r.marks[i]:SetTexture(vals[i] and READY or NOT_READY)
-            r.nums[i]:SetText((shown and i == 2 and m.elixirs > 1) and tostring(m.elixirs) or "")
-        end
-        local c = m.verdict == "ready" and S.GOOD or (m.verdict == "no" and S.BAD or S.MUTED)
-        r.verdict:SetText(L["V_" .. m.verdict:upper()])
-        r.verdict:SetTextColor(c[1], c[2], c[3], 1)
-    end)
-    raid.list:SetAllPoints()
+    raid.cardW = width - 2 * S.INSET
+    raid.legend = S.Text(card.body, 12, S.FAINT)
+    raid.legend:SetPoint("BOTTOMLEFT", 2, 0)
+    raid.legend:SetPoint("BOTTOMRIGHT", -2, 0)
+    raid.legend:SetJustifyH("LEFT")
+    raid.legend:SetWordWrap(false)
+    raid.legend:SetText(L.RAID_LEGEND)
+    raid.groups = {}
     raid.empty = S.Empty(card.body)
     return p
+end
+
+-- One member's row of a group card: class icon, name, five small icons.
+local function memberRow(parent)
+    local r = CreateFrame("Button", nil, parent)
+    r:SetHeight(MEMBER_H)
+    r.pickBg = r:CreateTexture(nil, "BACKGROUND")
+    r.pickBg:SetAllPoints()
+    r.pickBg:SetColorTexture(S.FILL[1], S.FILL[2], S.FILL[3], 0.34)
+    r.class = r:CreateTexture(nil, "ARTWORK")
+    r.class:SetSize(16, 16)
+    r.class:SetPoint("LEFT", 3, 0)
+    r.class:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    r.pips, r.cross = {}, {}
+    for i = #ns.PIPS, 1, -1 do
+        local t = r:CreateTexture(nil, "ARTWORK")
+        t:SetSize(PIP, PIP)
+        t:SetPoint("RIGHT", -(3 + (#ns.PIPS - i) * (PIP + 3)), 0)
+        t:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        r.pips[i] = t
+        local x = r:CreateTexture(nil, "OVERLAY")
+        x:SetSize(PIP - 2, PIP - 2)
+        x:SetPoint("CENTER", t, "CENTER", 0, 0)
+        x:SetTexture(NOT_READY)
+        r.cross[i] = x
+    end
+    r.word = S.Text(r, 12, S.MUTED)
+    r.word:SetPoint("RIGHT", -4, 0)
+    r.word:SetJustifyH("RIGHT")
+    r.name = S.Text(r, 12)
+    r.name:SetPoint("LEFT", 23, 0)
+    r.name:SetPoint("RIGHT", r.pips[1], "LEFT", -5, 0)
+    r.name:SetJustifyH("LEFT")
+    r.name:SetWordWrap(false)
+    r:SetScript("OnClick", function(self)
+        local m = raid.member[self]
+        if not m then return end
+        ns.raidPick = (ns.raidPick ~= m.name) and m.name or nil
+        ns.Refresh()
+    end)
+    r:SetScript("OnEnter", function(self)
+        local m = raid.member[self]
+        if not m then return end
+        local data = ns.raid
+        local line = ns.WhisperLine(m, data and data.school, ns.db.needFlask)
+        textTip(self, m.name, m.hidden and L.V_HIDDEN or (line or L.V_READY))
+    end)
+    r:SetScript("OnLeave", hideTip)
+    return r
+end
+
+local function groupCard(i)
+    local g = raid.groups[i]
+    if g then return g end
+    g = CreateFrame("Frame", nil, raid.card.body)
+    S.Box(g, S.RAISED, S.CARD_EDGE, S.R_LG)
+    g.title = S.Text(g, 12, S.GOLD_DIM, nil, "bold")
+    g.title:SetPoint("TOPLEFT", 8, -6)
+    g.title:SetPoint("RIGHT", -44, 0)
+    g.title:SetJustifyH("LEFT")
+    g.title:SetWordWrap(false)
+    g.count = S.Text(g, 12, S.MUTED)
+    g.count:SetPoint("TOPRIGHT", -8, -6)
+    g.rows = {}
+    for k = 1, 5 do
+        local r = memberRow(g)
+        r:SetPoint("TOPLEFT", 4, -(24 + (k - 1) * MEMBER_H))
+        r:SetPoint("RIGHT", -4, 0)
+        g.rows[k] = r
+    end
+    raid.groups[i] = g
+    return g
+end
+
+local function paintMember(r, m, school)
+    raid.member[r] = m
+    r:SetShown(m ~= nil)
+    if not m then return end
+    r.pickBg:SetShown(ns.raidPick == m.name)
+    r.class:SetTexture(m.class and ns.ClassIcon(m.class) or "Interface\\Icons\\INV_Misc_QuestionMark")
+    r.name:SetText("|cff" .. classHex(m.class) .. m.name .. "|r")
+    local pips = ns.MemberPips(m, school, ns.db.needFlask)
+    r.word:SetText(pips and "" or L.V_HIDDEN)
+    for i, slot in ipairs(ns.PIPS) do
+        local st = pips and pips[i]
+        local t, x = r.pips[i], r.cross[i]
+        t:SetShown(st ~= nil)
+        x:SetShown(st == "no")
+        if st then
+            t:SetTexture(ns.SLOT_ICON[slot])
+            t:SetDesaturated(st ~= "on")
+            t:SetAlpha(st == "on" and 1 or (st == "no" and 0.55 or 0.22))
+        end
+    end
 end
 
 local function grouped()
@@ -611,11 +821,39 @@ local function paintRaid()
     t[2]:Set(data and tostring(data.noFood) or "-", data and data.noFood > 0 and S.BAD or S.TEXT)
     t[3]:Set((data and data.school) and tostring(data.noProt) or "-", data and data.noProt > 0 and S.BAD or S.TEXT)
     t[4]:Set(data and tostring(data.hidden) or "-", S.MUTED)
-    raid.list:SetData(in_group and ns.RaidRows(ns.raidFilter or "all") or {})
-    raid.empty:SetShown(not in_group)
-    if not in_group then raid.empty:Set(L.RAID_EMPTY, L.RAID_EMPTY_SUB) end
-    for _, h in ipairs(raid.heads) do h:SetShown(in_group) end
-    raid.heads[4]:SetShown(in_group and data.school ~= nil)
+    -- the group cards: four in a row, two while the group is small
+    local groups = in_group and ns.RaidGroups(ns.raidFilter or "all") or {}
+    raid.shown = groups
+    raid.member = {}
+    local cols = #groups <= 2 and 2 or 4
+    local gap = 8
+    local w = math.floor((raid.cardW - (cols - 1) * gap) / cols)
+    local h = 24 + 5 * MEMBER_H + 6
+    for i = 1, math.max(#groups, #raid.groups) do
+        local g = groups[i] and groupCard(i) or raid.groups[i]
+        if g then
+            g:SetShown(groups[i] ~= nil)
+            if groups[i] then
+                local col, row = (i - 1) % cols, math.floor((i - 1) / cols)
+                g:ClearAllPoints()
+                g:SetSize(w, h)
+                g:SetPoint("TOPLEFT", col * (w + gap), -(row * (h + gap)))
+                g.title:SetText(S.Upper(L.GROUP_N:format(groups[i].group)))
+                g.count:SetText(groups[i].ready .. "/" .. #groups[i].rows)
+                for k = 1, 5 do paintMember(g.rows[k], groups[i].rows[k], data.school) end
+            end
+        end
+    end
+    raid.legend:SetShown(in_group)
+    raid.empty:SetShown(not in_group or #groups == 0)
+    if not in_group then raid.empty:Set(L.RAID_EMPTY, L.RAID_EMPTY_SUB)
+    elseif #groups == 0 then raid.empty:Set(L.V_READY, "") end
+    local pick = ns.RaidPicked()
+    if not pick then ns.raidPick = nil end
+    local can = pick and not pick.me and ns.WhisperLine(pick, data and data.school, ns.db.needFlask) ~= nil
+    raid.whisper:SetText(pick and L.BTN_WHISPER_TO:format(pick.name) or L.BTN_WHISPER)
+    raid.whisper:SetWidth(math.max(110, math.floor((raid.whisper.text:GetStringWidth() or 0) + 28)))
+    raid.whisper:SetEnabled(can and not fight or false)
     raid.tell:SetEnabled(in_group and not fight)
     raid.me:SetEnabled(in_group and not fight)
     raid.check:SetEnabled(not fight)
@@ -625,6 +863,9 @@ local function paintRaid()
 end
 
 ---- Library -----------------------------------------------------------------------------------
+
+local LIB_ROW, LIB_COLS, LIB_VIEW_H = 22, 3, 400
+local CMP_LABEL, CMP_ROW = 150, 20
 
 local function libraryPage(body, width)
     local p = CreateFrame("Frame", nil, body)
@@ -653,7 +894,7 @@ local function libraryPage(body, width)
     lib.find:SetScript("OnTextChanged", function(self)
         local text = self:GetText()
         ns.libFind = type(text) == "string" and text or ""
-        if lib.list then ns.RefreshSoon() end
+        if lib.view then lib.off = 0; ns.RefreshSoon() end
     end)
     lib.new = S.SwitchLabel(p, L.LIB_NEW, function() return ns.db.onlyNew end,
         function(v) ns.SetPref("onlyNew", v and true or false) end, 220)
@@ -666,58 +907,238 @@ local function libraryPage(body, width)
     card:SetPoint("BOTTOMRIGHT")
     ns.BookPage(card, S.SURFACE, S.CARD_EDGE)
     lib.card = card
-    lib.list = S.List(card.body, 38, function(r)
-        r:EnableMouse(true)
-        r.icon = S.IconBox(r, 26)
-        r.icon:SetPoint("LEFT", 2, 0)
-        r.level = S.Text(r, 12, S.FAINT)
-        r.level:SetPoint("RIGHT", -6, 0)
-        r.level:SetJustifyH("RIGHT")
-        r.level:SetWordWrap(false)
-        -- what it gives, on a line of its own under the name
-        r.fx = S.Text(r, 12, S.MUTED)
-        r.fx:SetPoint("BOTTOMLEFT", 36, 4)
-        r.fx:SetPoint("RIGHT", r, "RIGHT", -96, 0)
-        r.fx:SetJustifyH("LEFT")
-        r.fx:SetWordWrap(false)
-        r.name = S.Text(r, 13)
-        r.name:SetJustifyH("LEFT")
-        r.name:SetWordWrap(false)
-        r:SetScript("OnEnter", function(self) if self.item then itemTip(self, self.item) end end)
-        r:SetScript("OnLeave", hideTip)
-    end, function(r, it)
-        r.name:ClearAllPoints()
-        if it.head then
-            r.item = nil
-            r.icon:Hide()
-            r.name:SetPoint("BOTTOMLEFT", 2, 5)
-            r.name:SetPoint("RIGHT", -60, 0)
-            r.name:SetText(tint(S.Upper(it.head), S.GOLD_DIM))
-            r.fx:SetText("")
-            r.level:SetText(tostring(it.n))
-        else
-            r.item = it.id
-            r.icon:Show()
-            r.icon:SetIcon(ns.ItemIcon(it.id))
-            r.name:SetPoint("TOPLEFT", 36, -4)
-            r.name:SetPoint("RIGHT", -96, 0)
-            r.name:SetText(ns.ItemName(it.id) .. (it.it.new and tint("  " .. L.LIB_NEW, S.GOLD_DIM) or ""))
-            r.fx:SetText(ns.Effect(it.it))
-            r.level:SetText((it.it.level or 0) > 1 and L.LIB_LEVEL:format(it.it.level) or "")
+    -- The blocks stand in three columns on one sheet behind a clipping window; only the cells
+    -- in sight have frames (lib.cells), so 300 items cost a few dozen rows.
+    lib.cardW = width - 2 * S.INSET
+    lib.off = 0
+    lib.cells = {}
+    lib.view = CreateFrame("Frame", nil, card.body)
+    lib.view:SetPoint("TOPLEFT")
+    lib.view:SetPoint("BOTTOMRIGHT")
+    lib.view:SetClipsChildren(true)
+    lib.view:EnableMouseWheel(true)
+    lib.view:SetScript("OnMouseWheel", function(_, delta) ns.LibScroll(-delta * 3 * LIB_ROW) end)
+    lib.sheet = CreateFrame("Frame", nil, lib.view)
+    lib.sheet:SetPoint("TOPLEFT")
+    lib.sheet:SetSize(lib.cardW, 10)
+    -- the comparison, at the card's bottom while an item is picked
+    local c = CreateFrame("Frame", nil, card.body)
+    c:SetPoint("BOTTOMLEFT")
+    c:SetPoint("BOTTOMRIGHT")
+    S.Box(c, S.RAISED, S.CARD_EDGE, S.R_LG)
+    c:Hide()
+    lib.cmp = c
+    c.close = S.FitButton(c, L.BTN_CLOSE, 24, 80)
+    c.close:SetPoint("TOPRIGHT", -6, -5)
+    c.close:SetScript("OnClick", function() ns.libPick = nil; ns.Refresh() end)
+    c.title = S.Text(c, 12, S.GOLD_DIM, nil, "bold")
+    c.title:SetPoint("TOPLEFT", 10, -10)
+    c.title:SetWidth(CMP_LABEL - 10)
+    c.title:SetJustifyH("LEFT")
+    c.title:SetWordWrap(false)
+    local colW = math.floor((lib.cardW - CMP_LABEL - 100) / 2)
+    c.heads = {}
+    for i = 1, 2 do
+        local h = S.Text(c, 13)
+        h:SetPoint("TOPLEFT", CMP_LABEL + (i - 1) * colW, -10)
+        h:SetWidth(colW - 10)
+        h:SetJustifyH("LEFT")
+        h:SetWordWrap(false)
+        c.heads[i] = h
+    end
+    c.hint = S.Text(c, 12, S.MUTED)
+    c.hint:SetPoint("TOPLEFT", CMP_LABEL + colW, -10)
+    c.hint:SetWidth(colW + 90)
+    c.hint:SetJustifyH("LEFT")
+    c.hint:SetWordWrap(false)
+    c.rows = {}
+    for k = 1, 6 do
+        local y = -(10 + 22 + (k - 1) * CMP_ROW)
+        local row = { label = S.Text(c, 12, S.MUTED), vals = {} }
+        row.label:SetPoint("TOPLEFT", 10, y)
+        row.label:SetWidth(CMP_LABEL - 14)
+        row.label:SetJustifyH("LEFT")
+        row.label:SetWordWrap(false)
+        for i = 1, 2 do
+            local v = S.Text(c, 12)
+            v:SetPoint("TOPLEFT", CMP_LABEL + (i - 1) * colW, y)
+            v:SetWidth(colW - 10)
+            v:SetJustifyH("LEFT")
+            v:SetWordWrap(false)
+            row.vals[i] = v
         end
-    end)
-    lib.list.heightOf = function(it) return it.head and 28 or 38 end
-    lib.list:SetAllPoints()
+        c.rows[k] = row
+    end
+    c.verdict = S.Text(c, 12)
+    c.verdict:SetPoint("BOTTOMLEFT", 10, 8)
+    c.verdict:SetPoint("RIGHT", -10, 0)
+    c.verdict:SetJustifyH("LEFT")
+    c.verdict:SetWordWrap(false)
     lib.empty = S.Empty(card.body)
     return p
 end
 
+-- A click picks an item to compare: one, then a second; a third starts anew, a click on a
+-- picked one lets it go.
+function ns.LibClick(id)
+    local pick = type(ns.libPick) == "table" and ns.libPick or {}
+    if pick[1] == id then pick = { pick[2] }
+    elseif pick[2] == id then pick = { pick[1] }
+    elseif #pick < 2 then pick[#pick + 1] = id
+    else pick = { id } end
+    ns.libPick = #pick > 0 and pick or nil
+    ns.Refresh()
+end
+
+local function libCell(i)
+    local r = lib.cells[i]
+    if r then return r end
+    r = CreateFrame("Button", nil, lib.sheet)
+    r:SetHeight(LIB_ROW)
+    r.pickBg = r:CreateTexture(nil, "BACKGROUND")
+    r.pickBg:SetAllPoints()
+    r.pickBg:SetColorTexture(S.FILL[1], S.FILL[2], S.FILL[3], 0.34)
+    r.icon = r:CreateTexture(nil, "ARTWORK")
+    r.icon:SetSize(16, 16)
+    r.icon:SetPoint("LEFT", 3, 0)
+    r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    r.right = S.Text(r, 12, S.MUTED)
+    r.right:SetPoint("RIGHT", -4, 0)
+    r.right:SetJustifyH("RIGHT")
+    r.name = S.Text(r, 12)
+    r.name:SetJustifyH("LEFT")
+    r.name:SetWordWrap(false)
+    r:SetScript("OnClick", function(self)
+        local d = lib.cellData[self]
+        if d and d.id then ns.LibClick(d.id) end
+    end)
+    r:SetScript("OnEnter", function(self)
+        local d = lib.cellData[self]
+        if d and d.id then
+            itemTip(self, d.id, ns.Effect(d.it) .. (d.it.new and ("\n* " .. L.LIB_NEW) or "") .. ((d.have or 0) > 0 and ("\n" .. S.Cap(L.ALT_BAGS:format(d.have))) or ""))
+        end
+    end)
+    r:SetScript("OnLeave", hideTip)
+    lib.cells[i] = r
+    return r
+end
+
+local function cmpValue(key, v)
+    if v == nil then return tint("-", S.FAINT) end
+    if key == "dur" then return (tonumber(v) or 0) > 0 and ns.Span(v) or tint("-", S.FAINT) end
+    if key == "price" or key == "hour" then return S.MoneyText(v, true) end
+    return tostring(v)
+end
+
+local function paintCompare()
+    local c = lib.cmp
+    local pick = type(ns.libPick) == "table" and ns.libPick or {}
+    local cmp = #pick == 2 and ns.Compare(pick[1], pick[2]) or nil
+    local h = #pick == 0 and 0 or (cmp and (10 + 22 + 6 * CMP_ROW + 26) or 38)
+    c:SetShown(h > 0)
+    c:SetHeight(math.max(h, 1))
+    lib.view:ClearAllPoints()
+    lib.view:SetPoint("TOPLEFT")
+    lib.view:SetPoint("BOTTOMRIGHT", 0, h > 0 and (h + 6) or 0)
+    lib.cmpH = h > 0 and (h + 6) or 0
+    if h == 0 then return end
+    c.title:SetText(S.Upper(L.CMP_TITLE))
+    for i = 1, 2 do
+        local id = pick[i]
+        c.heads[i]:SetShown(id ~= nil)
+        if id then c.heads[i]:SetText(S.IconTag(ns.ItemIcon(id), 14) .. " " .. ns.ItemName(id)) end
+    end
+    c.hint:SetShown(cmp == nil)
+    c.hint:SetText(L.CMP_PICK)
+    c.verdict:SetShown(cmp ~= nil)
+    for k, row in ipairs(c.rows) do
+        local d = cmp and cmp.rows[k]
+        row.label:SetShown(d ~= nil)
+        for i = 1, 2 do row.vals[i]:SetShown(d ~= nil) end
+        if d then
+            row.label:SetText(L["CMP_" .. d.key])
+            for i, side in ipairs({ "a", "b" }) do
+                local text = cmpValue(d.key, d[side])
+                if d.win == side then text = S.IconTag(READY, 12) .. " " .. tint(text, S.GOOD) end
+                row.vals[i]:SetText(text)
+            end
+        end
+    end
+    if cmp then
+        local col = cmp.clash and S.WARN or S.GOOD
+        c.verdict:SetText(cmp.clash and L.CMP_CLASH or L.CMP_STACK)
+        c.verdict:SetTextColor(col[1], col[2], col[3], 1)
+    end
+end
+
+-- Draws the cells in sight; the layout (lib.rows) is kept from the last paint.
+local function drawLibrary()
+    local viewH = lib.viewH - (lib.cmpH or 0)
+    local max = math.max(0, (lib.tall or 0) - viewH)
+    lib.off = math.max(0, math.min(lib.off or 0, max))
+    lib.sheet:ClearAllPoints()
+    lib.sheet:SetPoint("TOPLEFT", 0, lib.off)
+    lib.cellData = {}
+    local picked = {}
+    for _, id in ipairs(type(ns.libPick) == "table" and ns.libPick or {}) do picked[id] = true end
+    local n = 0
+    for _, d in ipairs(lib.rows or {}) do
+        if d.y + LIB_ROW > lib.off and d.y < lib.off + viewH then
+            n = n + 1
+            local r = libCell(n)
+            lib.cellData[r] = d
+            r:ClearAllPoints()
+            r:SetPoint("TOPLEFT", d.x, -d.y)
+            r:SetWidth(lib.colW)
+            r:Show()
+            r.name:ClearAllPoints()
+            if d.head then
+                r.icon:Hide()
+                r.pickBg:Hide()
+                r.name:SetPoint("LEFT", 3, 0)
+                r.name:SetPoint("RIGHT", r.right, "LEFT", -6, 0)
+                r.name:SetText(tint(S.Upper(d.head), S.GOLD_DIM))
+                r.right:SetText(tostring(d.n))
+            else
+                r.icon:Show()
+                r.icon:SetTexture(ns.ItemIcon(d.id))
+                r.pickBg:SetShown(picked[d.id] == true)
+                r.name:SetPoint("LEFT", 24, 0)
+                r.name:SetPoint("RIGHT", r.right, "LEFT", -6, 0)
+                r.name:SetText(ns.ItemName(d.id) .. (d.it.new and tint(" *", S.GOLD) or ""))
+                r.right:SetText((d.have or 0) > 0 and tint("x" .. d.have, S.GOOD) or "")
+            end
+        end
+    end
+    for i = n + 1, #lib.cells do lib.cells[i]:Hide() end
+end
+function ns.LibScroll(by)
+    if not lib.view then return end
+    lib.off = (lib.off or 0) + by
+    drawLibrary()
+end
+
 local function paintLibrary()
-    local rows, _, total = ns.Library({ type = ns.libType or "all", new = ns.db.onlyNew, find = ns.libFind })
+    local blocks, _, total = ns.LibraryBlocks({ type = ns.libType or "all", new = ns.db.onlyNew, find = ns.libFind })
     for i, t in ipairs(ns.TYPES) do if t == (ns.libType or "all") then lib.types:Select(i, true) end end
     lib.new:SetChecked(ns.db.onlyNew and true or false)
-    lib.rows = rows
-    lib.list:SetData(rows)
+    local gap = 14
+    lib.colW = math.floor((lib.cardW - (LIB_COLS - 1) * gap) / LIB_COLS)
+    local placed, tall = ns.LibraryColumns(blocks, LIB_COLS, 0.5)
+    local rows = {}
+    for _, pl in ipairs(placed) do
+        local x, y = (pl.col - 1) * (lib.colW + gap), pl.top * LIB_ROW
+        rows[#rows + 1] = { head = pl.block.title, n = #pl.block.rows, x = x, y = y }
+        for k, it in ipairs(pl.block.rows) do
+            rows[#rows + 1] = { id = it.id, it = it.it, have = it.have, x = x, y = y + k * LIB_ROW }
+        end
+    end
+    lib.rows, lib.tall = rows, tall * LIB_ROW
+    local h = lib.card.body:GetHeight()
+    lib.viewH = (type(h) == "number" and h > 50) and h or LIB_VIEW_H
+    lib.sheet:SetHeight(math.max(lib.tall, 10))
+    paintCompare()
+    drawLibrary()
     lib.count:SetText(L.LIB_COUNT:format(total))
     lib.empty:SetShown(total == 0)
     if total == 0 then lib.empty:Set(L.LIB_EMPTY, L.LIB_EMPTY_SUB) end
@@ -801,16 +1222,31 @@ local function settingsPage(body, width)
     local half = math.floor((width - S.GAP) / 2)
     conf.soon = S.Stepper(page.inner, function() return ns.db.soonMin end,
         function(v) ns.SetPref("soonMin", v) end, 1, 0, 15, nil, 100)
+    conf.evening = S.Stepper(page.inner, function() return ns.Hours() end,
+        function(v) ns.SetPref("evening", v) end, 1, ns.EVENING_MIN, ns.EVENING_MAX,
+        function(v) return L.SPAN_H:format(v) end, 110)
+    conf.prot = S.Stepper(page.inner, function() return ns.db.protBoss end,
+        function(v) ns.SetPref("protBoss", v) end, 1, 0, ns.PROT_MAX, nil, 100)
+    local readyPost = sw("readyPost")
+    readyPost.when = function() return ns.db.readyCard and true or false end
     local left, lh, lgrid = S.CompactCard(page.inner, half, {
         { L.SEC_SET_KIT, {
             pick("context", values, "CTX_", ns.CTX_ICON.auto, function(v) return ns.CTX_ICON[v] end),
             sw("budget"),
             sw("needFlask"),
+            sw("autoBoss"),
+        } },
+        { L.SEC_SET_EVENING, {
+            { L.OPT_EVENING, L.TIP_EVENING, icon = ns.OPT_ICON.evening, control = conf.evening },
+            { L.OPT_PROTBOSS, L.TIP_PROTBOSS, icon = ns.OPT_ICON.protBoss, control = conf.prot },
         } },
         { L.SEC_SET_NOTE, {
             sw("notify"),
             { L.OPT_SOON, L.TIP_SOON, icon = ns.OPT_ICON.soonMin, control = conf.soon },
             sw("tooltip"),
+            sw("readyCard"),
+            readyPost,
+            sw("deathNote"),
         } },
     }, 1)
     -- a ring goes all round the button: it has no side
@@ -849,7 +1285,9 @@ local function settingsPage(body, width)
 end
 
 local function paintSettings()
-    if conf.soon and conf.soon.Refresh then conf.soon:Refresh() end
+    for _, c in ipairs({ conf.soon, conf.evening, conf.prot }) do
+        if c and c.Refresh then c:Refresh() end
+    end
     for _, g in ipairs({ conf.grid, conf.hudGrid }) do
         if type(g) == "table" and g.Refresh then g:Refresh() end
     end
