@@ -8,12 +8,16 @@ function ns.Dot() return ns.Skin and ns.Skin.DOT or ", " end
 local L = ns.L
 local D = ns.Data
 
-ns.DEFAULTS = { tooltip = true, notify = true, real = false, drop = true, dropTop = false }
+-- ench: the best enchant in item tooltips; enchMine: the player's own enchant picks there (else the
+-- site list's); both: notices count the items of both versions of an own list.
+ns.DEFAULTS = { tooltip = true, notify = true, real = false, drop = true, dropTop = false,
+                ench = true, enchMine = true, both = true }
 ns.ICON = "Interface\\AddOns\\Gulli-MyBisList\\icon"
 ns.OPT_ICON = {
     tooltip = "Interface\\Icons\\INV_Misc_Note_01", notify = "Interface\\Icons\\INV_Misc_Bell_01",
     real = "Interface\\Icons\\INV_Misc_Coin_02", drop = "Interface\\Icons\\INV_Box_02",
-    dropTop = "Interface\\Icons\\INV_Box_01",
+    dropTop = "Interface\\Icons\\INV_Box_01", ench = "Interface\\Icons\\Trade_Engraving",
+    enchMine = "Interface\\Icons\\INV_Enchant_EssenceMagicLarge", both = "Interface\\Icons\\INV_Misc_Note_05",
 }
 ns.TOP = 3              -- a bag item this high on the list is worth a notice
 -- The game's inventory slot of each list slot.
@@ -122,6 +126,7 @@ ns.ENCH_ICON = {
     other = "Interface\\Icons\\INV_Misc_Note_01",
 }
 local CS = C_Spell or {}
+local SPEC_CLASS        -- a spec's class (set once the specs are read, below)
 local function spellName(id)
     if CS.GetSpellName then return CS.GetSpellName(id) end
     if GetSpellInfo then return (GetSpellInfo(id)) end
@@ -144,20 +149,95 @@ function ns.EnchantState(slot)
     return (e ~= "" and e ~= "0") and "on" or "none"
 end
 
--- The list's enchant of a slot: { id, name (the client's, else English), icon, kind, state }, or nil.
-function ns.Enchant(list, slot)
-    local e = list and list.ench and list.ench[slot]
-    if not e then return nil end
+-- An enchant of the data ({ spell, English name, kind }) as the window shows it.
+local function enchantOf(e, slot)
     local kind = ns.ENCH_ICON[e[3]] and e[3] or "other"
     return { id = e[1], name = spellName(e[1]) or e[2], icon = spellIcon(e[1]) or ns.ENCH_ICON[kind],
-             kind = kind, state = ns.EnchantState(slot) }
+             kind = kind, state = slot and ns.EnchantState(slot) or nil }
+end
+
+-- The list's enchant of a slot: { id, name (the client's, else English), icon, kind, state, mine },
+-- or nil. An own list's pick of the player wins (`mine`); `site` asks for the site list's pick.
+function ns.Enchant(list, slot, site)
+    if not list then return nil end
+    local own
+    if not site and list.enchOwn then own = list.enchOwn[slot] end
+    if own == false then return nil end
+    local e = own or (list.ench and list.ench[slot])
+    if not e then return nil end
+    local out = enchantOf(e, slot)
+    out.mine = own and true or nil
+    return out
+end
+
+-- Whether the player said "no enchant" for a slot of an own list.
+function ns.EnchantOff(list, slot)
+    return list ~= nil and list.enchOwn ~= nil and list.enchOwn[slot] == false
+end
+
+-- What the player can pick for a slot of a list, for its menu: { head = key } rows (REC the list's
+-- own pick, CLASS what the other lists of the class pick, ALL everything else the data has for
+-- the slot), each enchant { id, name, icon, kind, who (spec names), picked }, and last { none =
+-- true, picked }. A query keeps the names that hold it (the client's or the English one).
+function ns.EnchantChoices(list, slot, query)
+    if not list then return {} end
+    local q = tostring(query or ""):lower()
+    local class = SPEC_CLASS(list.spec)
+    local now = ns.Enchant(list, slot)
+    local seen, rec, cls, all = {}, {}, {}, {}
+    local function add(to, e, spec)
+        local it = seen[e[1]]
+        if not it then
+            it = enchantOf(e)
+            it.raw, it.specs, it.who = e, {}, ""
+            seen[e[1]] = it
+            if q == "" or it.name:lower():find(q, 1, true) or tostring(e[2]):lower():find(q, 1, true) then
+                to[#to + 1] = it
+            end
+        end
+        if spec and not it.specs[spec] then
+            it.specs[spec] = true
+            it.who = it.who == "" and ns.SpecName(spec) or (it.who .. ", " .. ns.SpecName(spec))
+        end
+    end
+    local site = list.ench and list.ench[slot]
+    if site then add(rec, site) end
+    local specs = {}
+    for spec in pairs(D.ench) do specs[#specs + 1] = spec end
+    table.sort(specs)
+    for pass = 1, 2 do
+        for _, spec in ipairs(specs) do
+            local mine = SPEC_CLASS(spec) == class
+            if (pass == 1) == mine then
+                for _, stage in ipairs({ "PRE", "REAL" }) do
+                    local e = ((D.ench[spec] or {})[stage] or {})[slot]
+                    if e then add(mine and cls or all, e, mine and spec or nil) end
+                end
+            end
+        end
+    end
+    local function byName(a, b) return a.name < b.name end
+    table.sort(cls, byName)
+    table.sort(all, byName)
+    local out = {}
+    for _, part in ipairs({ { "REC", rec }, { "CLASS", cls }, { "ALL", all } }) do
+        if #part[2] > 0 then
+            out[#out + 1] = { head = part[1] }
+            for _, it in ipairs(part[2]) do
+                it.picked = now ~= nil and now.id == it.id
+                out[#out + 1] = it
+            end
+        end
+    end
+    out[#out + 1] = { none = true, picked = now == nil }
+    return out
 end
 
 -- The slots of a list that take an enchant and how many of them have one on the worn item.
 function ns.EnchantProgress(list)
     local have, of = 0, 0
     for _, slot in ipairs(D.slots) do
-        if list.ench[slot] then
+        if ns.Enchant(list, slot) then
             of = of + 1
             if ns.EnchantState(slot) == "on" then have = have + 1 end
         end
@@ -169,7 +249,7 @@ end
 function ns.EnchantMissing(list)
     local out = {}
     for _, slot in ipairs(D.slots) do
-        if list.ench[slot] and ns.EnchantState(slot) ~= "on" then out[#out + 1] = slot end
+        if ns.Enchant(list, slot) and ns.EnchantState(slot) ~= "on" then out[#out + 1] = slot end
     end
     return out
 end
@@ -178,6 +258,7 @@ end
 
 local SPEC = {}
 for _, s in ipairs(D.specs) do SPEC[s[1]] = s end
+SPEC_CLASS = function(spec) return SPEC[spec] and SPEC[spec][2] or nil end
 function ns.SpecInfo(key) return SPEC[key] end
 
 -- The specs of a class in the data's order.
@@ -257,7 +338,9 @@ function ns.ParseRef(ref)
     local n = tonumber(ref:match("^own:(%d+)$"))
     if n then
         local own = ns.db and ns.db.own[n]
-        if own and SPEC[own.spec] then return own.spec, own.stage, false, own, n end
+        if own and SPEC[own.spec] then
+            return own.spec, (own.real and own.onReal) and "REAL" or own.stage, false, own, n
+        end
         return nil
     end
     local spec, stage = ref:match("^site:([%u_]+):(%u[%u%d]*)$")
@@ -276,14 +359,32 @@ function ns.Filter(ids, side)
     return out
 end
 
+-- The version of an own list that is shown: the Realistic one while its switch is on.
+local function ownSlots(o, other)
+    local real = o.real ~= nil and o.onReal == true
+    if other then real = not real end
+    return real and o.real or o.slots, real
+end
+
 -- The list behind a ref: { ref, spec, stage, auto, own, slots = { slot -> ids }, ench }. An own
--- list keeps what the player chose, other faction or not.
-function ns.Resolve(ref)
+-- list keeps what the player chose, other faction or not; with two versions (`two`: pre-raid and
+-- Realistic, owner's decision of 2026-12-12) it is the one its switch shows, and `other` asks for
+-- the other one (nil for a list of one version). enchOwn: the player's own enchant picks.
+function ns.Resolve(ref, other)
     local spec, stage, auto, own, n = ns.ParseRef(ref)
     if not spec then return nil end
-    local src = own and own.slots or (D.lists[spec] or {})[stage] or {}
+    if other and not (own and own.real) then return nil end
+    local src = (D.lists[spec] or {})[stage] or {}
+    if own then
+        local real
+        src, real = ownSlots(own, other)
+        if own.real then stage = real and "REAL" or "PRE" end
+    end
+    local eall = D.ench[spec] or {}
     local list = { ref = ref or "auto", spec = spec, stage = stage, auto = auto, own = n, name = own and own.name,
-                   slots = {}, ench = (D.ench[spec] or {})[stage] or {}, simmed = SPEC[spec][5] }
+                   slots = {}, ench = eall[stage] or (stage == "REAL" and eall.PRE) or {}, simmed = SPEC[spec][5],
+                   two = own ~= nil and own.real ~= nil or nil,
+                   enchOwn = own and type(own.ench) == "table" and own.ench or nil }
     for _, slot in ipairs(D.slots) do
         if src[slot] then
             if own then
@@ -357,7 +458,10 @@ ns.COPY_MAX = 10        -- items a copy takes from the site, like the site's own
 function ns.OwnLists()
     local out = {}
     for n, o in pairs(ns.db and ns.db.own or {}) do
-        if SPEC[o.spec] then out[#out + 1] = { ref = "own:" .. n, n = n, name = o.name, spec = o.spec, stage = o.stage } end
+        if type(o) == "table" and SPEC[o.spec] then
+            out[#out + 1] = { ref = "own:" .. n, n = n, name = o.name, spec = o.spec, stage = o.stage,
+                              two = o.real ~= nil or nil, from = o.from }
+        end
     end
     table.sort(out, function(a, b) return a.n < b.n end)
     return out
@@ -369,30 +473,118 @@ local function firsts(list)
     return snap
 end
 
--- Copies a list (a site list or an own one) into a new own list and returns its ref.
+local function copySlots(slots, max)
+    local out = {}
+    for slot, ids in pairs(slots or {}) do
+        local copy = {}
+        for i, id in ipairs(ids) do if not max or i <= max then copy[#copy + 1] = id end end
+        out[slot] = copy
+    end
+    return out
+end
+
+-- Copies a list (a site list or an own one) into a new own list and returns its ref. A copy of a
+-- site's pre-raid or Realistic list takes both versions (owner's decision of 2026-12-12): `slots`
+-- the pre-raid one, `real` the Realistic one, `onReal` which of them its switch shows.
 function ns.CopyList(ref)
     local list = ns.Resolve(ref)
     if not (list and ns.db) then return nil end
     local n = ns.db.ownNext or 1
     ns.db.ownNext = n + 1
-    local from = list.own and ns.db.own[list.own].from or ns.Ref(list.spec, list.stage)
-    local site = ns.Resolve(from)
-    local slots = {}
-    for slot, ids in pairs(list.slots) do
-        local copy = {}
-        for i, id in ipairs(ids) do if i <= ns.COPY_MAX then copy[#copy + 1] = id end end
-        slots[slot] = copy
+    local o
+    if list.own then
+        local src = ns.db.own[list.own]
+        o = { name = L.OWN_NAME:format(list.name or ns.SpecName(list.spec)), spec = src.spec, stage = src.stage,
+              slots = copySlots(src.slots), real = src.real and copySlots(src.real) or nil, onReal = src.onReal,
+              from = src.from, snap = {}, realSnap = src.real and {} or nil }
+        for k, v in pairs(type(src.snap) == "table" and src.snap or {}) do o.snap[k] = v end
+        for k, v in pairs(type(src.realSnap) == "table" and src.realSnap or {}) do o.realSnap[k] = v end
+        if type(src.ench) == "table" then
+            o.ench = {}
+            for k, v in pairs(src.ench) do o.ench[k] = v end
+        end
+    else
+        local lists = D.lists[list.spec] or {}
+        local two = (list.stage == "PRE" or list.stage == "REAL") and lists.PRE ~= nil and lists.REAL ~= nil
+        if two then
+            local pre, real = ns.Resolve(ns.Ref(list.spec, "PRE")), ns.Resolve(ns.Ref(list.spec, "REAL"))
+            o = { name = L.OWN_NAME:format(ns.SpecName(list.spec)), spec = list.spec, stage = "PRE",
+                  slots = copySlots(pre.slots, ns.COPY_MAX), real = copySlots(real.slots, ns.COPY_MAX),
+                  onReal = list.stage == "REAL", from = ns.Ref(list.spec, "PRE"),
+                  snap = firsts(pre), realSnap = firsts(real) }
+        else
+            o = { name = L.OWN_NAME:format(ns.ListName(list)), spec = list.spec, stage = list.stage,
+                  slots = copySlots(list.slots, ns.COPY_MAX), from = ns.Ref(list.spec, list.stage),
+                  snap = firsts(list) }
+        end
     end
-    local base = list.own and list.name or ns.ListName(list)
-    ns.db.own[n] = { name = L.OWN_NAME:format(base), spec = list.spec, stage = list.stage, slots = slots,
-                     from = from, snap = site and firsts(site) or {} }
+    ns.db.own[n] = o
+    if ns.Refresh then ns.Refresh() end
+    return "own:" .. n
+end
+
+-- A new empty own list of a spec (the played one), at the stage of the character's level.
+function ns.NewList(spec)
+    spec = SPEC[spec] and spec or ns.MySpec()
+    if not (ns.db and spec) then return nil end
+    local n = ns.db.ownNext or 1
+    ns.db.ownNext = n + 1
+    local stage = ns.AutoStage()
+    ns.db.own[n] = { name = L.OWN_NEW:format(ns.SpecName(spec)), spec = spec, stage = stage, slots = {}, snap = {} }
     if ns.Refresh then ns.Refresh() end
     return "own:" .. n
 end
 
 local function ownOf(ref)
     local n = tonumber(type(ref) == "string" and ref:match("^own:(%d+)$"))
-    return n and ns.db and ns.db.own[n], n
+    local o = n and ns.db and ns.db.own[n]
+    if type(o) ~= "table" then return nil, n end
+    if type(o.slots) ~= "table" then o.slots = {} end
+    return o, n
+end
+-- The slots of the version an own list shows, to edit.
+local function shownSlots(o) return (ownSlots(o)) end
+
+-- The Realistic switch of an own list with two versions.
+function ns.SetOwnReal(ref, on)
+    local o = ownOf(ref)
+    if not (o and o.real) then return false end
+    o.onReal = on and true or false
+    ns.told = nil
+    if ns.Refresh then ns.Refresh() end
+    return true
+end
+
+-- The player's own enchant of a slot: a spell of the data (id), false for "no enchant", nil to
+-- follow the list again. A site list takes it into its own copy. Returns the own list's ref.
+function ns.SetEnchant(ref, slot, id)
+    local list = ns.Resolve(ref)
+    if not (list and ns.INV[slot] and ns.db) then return nil end
+    if not list.own then
+        local mine = ns.OwnFor(ref)
+        return mine and ns.SetEnchant(mine, slot, id)
+    end
+    local o = ownOf(ref)
+    if type(o.ench) ~= "table" then o.ench = {} end
+    if id == nil then
+        o.ench[slot] = nil
+    elseif id == false then
+        o.ench[slot] = false
+    else
+        local found
+        for _, stages in pairs(D.ench) do
+            for _, slots in pairs(stages) do
+                local e = slots[slot]
+                if e and e[1] == id then found = e end
+            end
+        end
+        if not found then return nil end
+        local site = list.ench and list.ench[slot]
+        -- the list's own pick needs no note
+        if site and site[1] == id then o.ench[slot] = nil else o.ench[slot] = { found[1], found[2], found[3] } end
+    end
+    if ns.Refresh then ns.Refresh() end
+    return ref
 end
 
 function ns.RenameOwn(ref, name)
@@ -431,8 +623,9 @@ end
 function ns.OwnAdd(ref, slot, id, pos)
     local o = ownOf(ref)
     if not (o and ns.INV[slot] and id) then return false end
-    o.slots[slot] = o.slots[slot] or {}
-    local ids = o.slots[slot]
+    local slots = shownSlots(o)
+    slots[slot] = slots[slot] or {}
+    local ids = slots[slot]
     for _, x in ipairs(ids) do if x == id then return false end end
     if #ids >= ns.OWN_MAX then return false end
     table.insert(ids, math.min(pos or #ids + 1, #ids + 1), id)
@@ -442,7 +635,7 @@ end
 
 function ns.OwnRemove(ref, slot, id)
     local o = ownOf(ref)
-    local ids = o and o.slots[slot]
+    local ids = o and shownSlots(o)[slot]
     if not ids then return false end
     for i, x in ipairs(ids) do
         if x == id then
@@ -457,7 +650,7 @@ end
 -- Moves an item one place up (dir -1) or down (dir 1).
 function ns.OwnMove(ref, slot, id, dir)
     local o = ownOf(ref)
-    local ids = o and o.slots[slot]
+    local ids = o and shownSlots(o)[slot]
     if not ids then return false end
     for i, x in ipairs(ids) do
         local j = i + dir
@@ -477,12 +670,17 @@ function ns.OwnFor(ref)
     if not (list and ns.db) then return nil end
     if list.own then return ref end
     local site = ns.Ref(list.spec, list.stage)
+    -- a copy of the pre-raid list holds the Realistic one too
+    local pre = list.stage == "REAL" and ns.Ref(list.spec, "PRE") or site
     local mine
     for _, o in ipairs(ns.OwnLists()) do
-        if ns.db.own[o.n].from == site then mine = o.ref; break end
+        local own = ns.db.own[o.n]
+        if own.from == site or (own.real and own.from == pre) then mine = o.ref; break end
     end
     mine = mine or ns.CopyList(site)
     if not mine then return nil end
+    local own = ownOf(mine)
+    if own and own.real then own.onReal = list.stage == "REAL" end
     ns.SetMain(mine)
     if ns.ViewRefSet then ns.ViewRefSet(mine) end
     return mine
@@ -512,8 +710,9 @@ function ns.SetTarget(ref, slot, id)
         return mine and ns.SetTarget(mine, slot, id)
     end
     local o = ownOf(ref)
-    o.slots[slot] = o.slots[slot] or {}
-    local ids = o.slots[slot]
+    local slots = shownSlots(o)
+    slots[slot] = slots[slot] or {}
+    local ids = slots[slot]
     for i = #ids, 1, -1 do if ids[i] == id then table.remove(ids, i) end end
     table.insert(ids, 1, id)
     while #ids > ns.OWN_MAX do table.remove(ids) end
@@ -521,23 +720,43 @@ function ns.SetTarget(ref, slot, id)
     return ref
 end
 
+-- What changed on the site since an own list was copied or last looked at: { slot, stage, was,
+-- now } for every slot whose first site item is another one, both versions of a list of two.
+function ns.SiteChanges(ref)
+    local o = ownOf(ref)
+    if not (o and o.from) then return {} end
+    local out = {}
+    local function look(site, snap, stage)
+        if not site then return end
+        snap = type(snap) == "table" and snap or {}
+        for _, slot in ipairs(D.slots) do
+            local now = (site.slots[slot] or {})[1]
+            if now and now ~= snap[slot] then out[#out + 1] = { slot = slot, stage = stage, was = snap[slot], now = now } end
+        end
+    end
+    local spec, stage = ns.ParseRef(o.from)
+    look(ns.Resolve(o.from), o.snap, stage)
+    if o.real and spec then look(ns.Resolve(ns.Ref(spec, "REAL")), o.realSnap, "REAL") end
+    return out
+end
+
 -- The slots whose first site item changed since the own list was copied or last looked at.
 function ns.SiteNews(ref)
-    local o = ownOf(ref)
-    local site = o and ns.Resolve(o.from)
-    if not site then return {} end
-    local out = {}
-    for _, slot in ipairs(D.slots) do
-        local now = (site.slots[slot] or {})[1]
-        if now and now ~= o.snap[slot] then out[#out + 1] = slot end
+    local out, seen = {}, {}
+    for _, c in ipairs(ns.SiteChanges(ref)) do
+        if not seen[c.slot] then seen[c.slot] = true; out[#out + 1] = c.slot end
     end
     return out
 end
 
 function ns.AckNews(ref)
     local o = ownOf(ref)
-    local site = o and ns.Resolve(o.from)
+    if not (o and o.from) then return end
+    local site = ns.Resolve(o.from)
     if site then o.snap = firsts(site) end
+    local spec = ns.ParseRef(o.from)
+    local real = o.real and spec and ns.Resolve(ns.Ref(spec, "REAL"))
+    if real then o.realSnap = firsts(real) end
     if ns.Refresh then ns.Refresh() end
 end
 
@@ -1208,7 +1427,8 @@ function ns.TipLines(id)
                               rcolor = (r.worn == id or ns.Worn(id)) and S.GOOD or S.MUTED, sub = #out > 0 }
             shown = true
         end
-        local e = (shown or r.worn == id) and r.counted and ns.Enchant(list, r.slot) or nil
+        local e = (shown or r.worn == id) and r.counted and ns.db.ench ~= false
+            and ns.Enchant(list, r.slot, ns.db.enchMine == false) or nil
         if e and not ns.tipNoEnch then
             for _, l in ipairs(ns.EnchantTipLines(e, r.worn == id)) do out[#out + 1] = l end
         end
@@ -1240,6 +1460,15 @@ function ns.EnchantTipLines(e, worn)
     return out
 end
 
+-- The lists the notices follow (a drop, a better item in the bags): the main list and, with
+-- `both` on, the other version of an own list of two (owner's decision of 2026-12-12).
+function ns.NoticeLists()
+    local main = ns.Main()
+    local out = { main }
+    if main and main.two and ns.db and ns.db.both ~= false then out[2] = ns.Resolve(main.ref, true) end
+    return out
+end
+
 local function toast(o)
     local S = ns.Skin
     if S and S.Toast then S.Toast(o) end
@@ -1248,13 +1477,15 @@ end
 -- A list item that came into the bags and beats what is worn, told once per item.
 function ns.CheckBags(first)
     if not ns.cdb or ns.paused then return 0 end
-    local list = ns.Main()
-    if not list then return 0 end
+    local lists = ns.NoticeLists()
+    if #lists == 0 then return 0 end
     local fresh = {}
-    for _, r in ipairs(ns.SlotRows(list)) do
-        if r.counted and r.state == "bag" and r.haveRank <= ns.TOP and not ns.cdb.told[r.have] then
-            ns.cdb.told[r.have] = true
-            fresh[#fresh + 1] = r
+    for _, list in ipairs(lists) do
+        for _, r in ipairs(ns.SlotRows(list)) do
+            if r.counted and r.state == "bag" and r.haveRank <= ns.TOP and not ns.cdb.told[r.have] then
+                ns.cdb.told[r.have] = true
+                fresh[#fresh + 1] = r
+            end
         end
     end
     if first or #fresh == 0 then return 0 end
@@ -1269,16 +1500,19 @@ function ns.CheckBags(first)
 end
 
 -- A wanted item: on the main list, better than what is worn there and not carried yet.
--- Returns the slot and its place, the best place when it is on two slots (rings, trinkets).
+-- Returns the slot and its place, the best place when it is on two slots (rings, trinkets). With
+-- `both`, an own list's other version counts too (the best place of the two).
 function ns.Wanted(id)
     if not id then return nil end
-    local list = ns.Main()
-    if not list or ns.Carried(id) or ns.Worn(id) then return nil end
+    local lists = ns.NoticeLists()
+    if #lists == 0 or ns.Carried(id) or ns.Worn(id) then return nil end
     local slot, best
-    for _, r in ipairs(ns.SlotRows(list)) do
-        local rank = rankOf(r.ids, id)
-        if rank and r.state ~= "covered" and (not r.rank or rank < r.rank) and (not best or rank < best) then
-            slot, best = r.slot, rank
+    for _, list in ipairs(lists) do
+        for _, r in ipairs(ns.SlotRows(list)) do
+            local rank = rankOf(r.ids, id)
+            if rank and r.state ~= "covered" and (not r.rank or rank < r.rank) and (not best or rank < best) then
+                slot, best = r.slot, rank
+            end
         end
     end
     return slot, best
@@ -1887,6 +2121,6 @@ do
         summary = function() return ns.Summary() end,
         pause = function(on) ns.Pause(on) end,
         reset = function() ns.Reset() end,
-        options = { opt("tooltip"), opt("notify"), opt("drop"), opt("dropTop"), opt("real") },
+        options = { opt("tooltip"), opt("notify"), opt("drop"), opt("dropTop"), opt("real"), opt("both") },
     })
 end

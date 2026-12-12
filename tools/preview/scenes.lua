@@ -2659,6 +2659,45 @@ S.mybislist = { default = { spec = mbSpec(), open = function(ns, W) mbOpen(ns, W
         ns.db.own[1].snap.head = 1
         ns.ViewRefSet(ref)
     end },
+    -- the redesign: a click on an item opens the "where to get" strip under the table
+    where = { spec = mbSpec(), open = function(ns, W)
+        GulliDungeonJournal = { Name = function(key) return ns.Data.dungeons[key] or key end, Open = function() return true end }
+        mbOpen(ns, W, "legs")
+        ns.pick = ns.Shown().slots.legs[2]
+        ns.Refresh()
+    end },
+    where_ru = { spec = { level = 60, class = "WARRIOR", faction = "Alliance", spec = 71, locale = "ruRU" }, open = function(ns, W)
+        mbOpen(ns, W, "legs")
+        ns.pick = ns.Shown().slots.legs[2]
+        ns.Refresh()
+    end },
+    where_de = { spec = { level = 60, class = "WARRIOR", faction = "Alliance", spec = 71, locale = "deDE" }, open = function(ns, W)
+        mbOpen(ns, W, "legs")
+        ns.pick = ns.Shown().slots.legs[2]
+        ns.Refresh()
+    end },
+    -- the enchant menu of a slot, on an own list of two versions with a pick of the player's
+    enchant = { spec = mbSpec(), open = function(ns, W)
+        mbOpen(ns, W, "main")
+        local ref = ns.CopyList("site:WARRIOR_ARMS:PRE")
+        ns.ViewRefSet(ref)
+        ns.SetMain(ref)
+        ns.Refresh()
+        ns.OpenEnchant(select(1, ns.Parts()).card.ench.change)
+    end },
+    settings_own = { spec = mbSpec(), open = function(ns, W)
+        mbOpen(ns, W)
+        local ref = ns.CopyList("site:WARRIOR_ARMS:PRE")
+        ns.RenameOwn(ref, "Arms: my dungeon set")
+        ns.db.own[1].snap.head = 1
+        ns.NewList("WARRIOR_FURY")
+        ns.SetMain(ref)
+        ns.ShowTab(3)
+    end },
+    settings_ru = { spec = { level = 60, class = "WARRIOR", faction = "Alliance", spec = 71, locale = "ruRU" }, open = function(ns, W)
+        mbOpen(ns, W); ns.CopyList("site:WARRIOR_ARMS:PRE"); ns.ShowTab(3) end },
+    settings_de = { spec = { level = 60, class = "WARRIOR", faction = "Alliance", spec = 71, locale = "deDE" }, open = function(ns, W)
+        mbOpen(ns, W); ns.CopyList("site:WARRIOR_ARMS:PRE"); ns.ShowTab(3) end },
     add = { spec = mbSpec(), open = function(ns, W)
         mbOpen(ns, W, "legs")
         local ref = ns.CopyList("site:WARRIOR_ARMS:PRE")
