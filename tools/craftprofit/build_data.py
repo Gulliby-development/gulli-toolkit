@@ -187,8 +187,10 @@ def sources(root, by_name, spell):
             entry = ["d", iid]
         elif iid in RAID_PATTERNS:
             # Dungeon Journal's raid loot: it drops in an open WoW Forever raid (Formula: Enchant
-            # Weapon - Spell Power in the Barrow Deeps), whatever the Forever data lacks
-            entry = ["d", iid]
+            # Weapon - Spell Power in the Barrow Deeps), whatever the Forever data lacks. Its own
+            # kind "r" (the game shows it as a drop) tells Atlas Treasury's generator that only
+            # the raid gives it, so a classic world drop Onyxia's page lists is not called hers
+            entry = ["r", iid]
         else:
             by_item[iid] = None
             if sid:

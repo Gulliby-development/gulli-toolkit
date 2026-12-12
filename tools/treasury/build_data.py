@@ -1165,7 +1165,11 @@ GONE_LONG = re.compile(r"--\[(=*)\[")
 GONE_ID = re.compile(r"\b(i|r|recipe|spell)\(\s*(\d+)")
 GONE_NPC = re.compile(r"\bn\(\s*(\d+)|\bqg\s*=\s*(\d+)")
 GONE_LINE = re.compile(r"--(?!\[=*\[)[^\n]*")
-GONE_CLOSED, GONE_NPC_KIND = 1, 2
+GONE_CLOSED, GONE_NPC_KIND, GONE_SOD = 1, 2, 3
+# Season of Discovery items; WoW Forever's own items come after them (as in Craft Profit's
+# generator). A recipe whose pattern is such an item and that no source gives in WoW Forever
+# (Wowhead says "unconfirmed in Forever") is hidden with the others (owner, 2026-12-12).
+SOD_ITEMS = range(200000, 245000)
 
 
 def raid_loot():
@@ -1324,7 +1328,7 @@ def build(att):
                     kind = "vendor"
                 else:
                     kind = "other"
-                # a raid's drop that no other source names: where it drops
+                # a raid's drop that no other source names ("r" in Craft Profit's data): where
                 if kind == "other" and pattern in raid_places:
                     kind = "drop"
                     rdrop[pattern] = raid_places[pattern]
@@ -1414,6 +1418,8 @@ def build(att):
             why = gone_spells.get(spell) or (kind != KINDS["trainer"] and ref and gone_items.get(ref))
             if why and kind != KINDS["trainer"] and ref in raid_places:
                 why = None  # it drops in a raid that is open
+            if not why and kind == KINDS["other"] and ref in SOD_ITEMS:
+                why = GONE_SOD
             if why:
                 gone["s"][spell] = why
     used_items = {r[0] for rows in rep.values() for r in rows} | {r[0] for r in world} | {r[0] for r in real}
