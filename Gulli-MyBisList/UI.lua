@@ -328,11 +328,23 @@ local function slotRow(parent, slot)
     S.Box(b, S.CLEAR, S.CLEAR, S.R_MD)
     b.slot = slot
     b.label = S.Text(b, 12, S.MUTED)
-    b.label:SetPoint("LEFT", 6, 0)
-    b.label:SetWidth(76)
+    b.label:SetPoint("LEFT", 4, 0)
+    b.label:SetWidth(80)
     b.label:SetJustifyH("LEFT")
     b.label:SetWordWrap(false)
     b.label:SetText(L["SLOT_" .. slot])
+    -- the book: the slot's name in the display font, and a red pennant beside the chosen slot
+    ns.BookFont(b.label, 12, false, 12)
+    ns.BookOrnament(function(on)
+        local c = on and S.GOLD_DIM or S.MUTED
+        b.label:SetTextColor(c[1], c[2], c[3], 1)
+    end)
+    b.pennant = b:CreateTexture(nil, "OVERLAY")
+    b.pennant:SetTexture(ns.BOOK_ART .. "Pennant")
+    b.pennant:SetSize(12, 16)
+    b.pennant:SetPoint("RIGHT", b, "LEFT", 1, 0)
+    b.pennant:SetVertexColor(0.74, 0.18, 0.16, 1)
+    b.pennant:Hide()
     b.icon = S.IconBox(b, 18)
     b.icon:SetPoint("LEFT", 86, 0)
     -- an upgrade for this slot is on sale at the auction house: a coin on the icon's corner
@@ -410,6 +422,7 @@ local function paintSlot(b, r, list, auction)
     b.place:SetText(place)
     b.place:SetTextColor(pc[1], pc[2], pc[3], 1)
     b.selected = ns.slot == r.slot
+    b.pennant:SetShown(b.selected and ns.IsBook())
     S.Fill(b, b.selected and { S.FILL[1], S.FILL[2], S.FILL[3], 0.34 } or S.CLEAR)
 end
 
@@ -439,6 +452,12 @@ local function makeRow(r)
     r.rank:SetPoint("LEFT", r.body, "LEFT", 2, 0)
     r.rank:SetWidth(18)
     r.rank:SetJustifyH("CENTER")
+    -- the book: the list's first item wears a gold medal under its number
+    r.medal = r:CreateTexture(nil, "BORDER")
+    r.medal:SetTexture(ns.BOOK_ART .. "Medal")
+    r.medal:SetSize(20, 20)
+    r.medal:SetPoint("CENTER", r.rank, "CENTER", 0, 0)
+    r.medal:Hide()
     r.icon = S.IconBox(r, 20)
     r.icon:SetPoint("LEFT", r.body, "LEFT", 24, 0)
     -- "My target" on every row but the first; an own list's rows can be removed
@@ -518,7 +537,9 @@ local function fillRow(r, it)
     -- the tools keep their room on every row, so the columns stand under their heads
     r.tools:SetWidth(it.tools or 24)
     r.rank:SetText(onList and tostring(it.rank) or "")
-    r.rank:SetTextColor(unpack(it.rank == 1 and S.GOLD or S.MUTED))
+    local medal = it.rank == 1 and ns.IsBook()
+    r.medal:SetShown(medal)
+    r.rank:SetTextColor(unpack(medal and ns.BOOK_INK or (it.rank == 1 and S.GOLD or S.MUTED)))
     r.icon:SetIcon(ns.ItemIcon(it.id))
     r.icon:SetGlow(S.QUALITY[ns.ItemQuality(it.id)])
     r.name:SetText(S.QualityHex(ns.ItemQuality(it.id)) .. ns.ItemName(it.id) .. "|r")
@@ -543,6 +564,7 @@ local function buildCard(parent)
     local c = CreateFrame("Frame", nil, parent)
     S.Box(c, S.SURFACE, S.CARD_EDGE, S.R_LG)
     S.Depth(c, S.R_LG)
+    ns.BookPage(c, S.SURFACE, S.CARD_EDGE)
     c.body = CreateFrame("Frame", nil, c)
     c.body:SetPoint("TOPLEFT", 10, -10)
     c.body:SetPoint("BOTTOMRIGHT", -10, 10)
@@ -554,6 +576,7 @@ local function buildCard(parent)
     c.title:SetPoint("TOPLEFT", 2, -4)
     c.title:SetJustifyH("LEFT")
     c.title:SetWordWrap(false)
+    ns.BookFont(c.title, 20, true, 16, "title")
     c.sub = S.Text(b, 12, S.MUTED)
     c.sub:SetPoint("BOTTOMLEFT", c.title, "BOTTOMRIGHT", 8, 1)
     c.sub:SetPoint("RIGHT", c.add, "LEFT", -8, 0)
@@ -574,6 +597,15 @@ local function buildCard(parent)
     head("ah", L.COL_AH)
     c.heads.src:SetJustifyH("LEFT")
     c.heads.ah:SetJustifyH("RIGHT")
+    -- the book: the heads stand dark on a strip of parchment
+    c.band = ns.HeadBand(b)
+    ns.BookOrnament(function(on)
+        local col = on and ns.BOOK_INK or S.GOLD_DIM
+        for _, t in pairs(c.heads) do
+            if on then ns.DisplayFont(t, 12) else S.SetFont(t, 12, nil, "bold") end
+            t:SetTextColor(col[1], col[2], col[3], 1)
+        end
+    end)
     c.list = S.List(b, ROW_H, makeRow, fillRow)
     c.list.heightOf = function(it) return it.sep and ROW_H + SEP_H or ROW_H end
     c.empty = S.Text(b, 12, S.MUTED)
@@ -599,6 +631,19 @@ local function buildCard(parent)
     e.kind:SetPoint("LEFT", 4, -2)
     e.icon = S.IconBox(e, 28)
     e.icon:SetPoint("LEFT", 26, -2)
+    -- the book: a flourish in place of the line, and the enchant's icon in a brass plaque
+    e.flourish = ns.Flourish(e)
+    e.flourish:SetPoint("LEFT", e, "TOPLEFT", 60, 3)
+    e.flourish:SetPoint("RIGHT", e, "TOPRIGHT", -60, 3)
+    e.plaque = e:CreateTexture(nil, "BORDER")
+    e.plaque:SetTexture(ns.BOOK_ART .. "Plaque")
+    e.plaque:SetSize(42, 42)
+    e.plaque:SetPoint("CENTER", e.icon, "CENTER", 0, 0)
+    ns.BookOrnament(function(on)
+        e.flourish:SetShown(on)
+        e.plaque:SetShown(on)
+        e.line:SetShown(not on)
+    end)
     e.change = textButton(e, L.ENCH_CHANGE, nil, 26)
     e.change:SetPoint("RIGHT", 0, -2)
     e.change:SetScript("OnClick", function(self) ns.OpenEnchant(self) end)
@@ -1112,19 +1157,41 @@ local function gearPage(body)
     left:SetPoint("BOTTOMLEFT", 0, 0)
     left:SetWidth(LEFT_W)
     S.Box(left, S.SURFACE, S.CARD_EDGE, S.R_LG)
+    ns.BookPage(left, S.SURFACE, S.CARD_EDGE)
     gear.left = left
+    -- the book: the two cards are two pages, with the spine's shade between them
+    local spine = area:CreateTexture(nil, "BACKGROUND")
+    spine:SetColorTexture(0, 0, 0, 0.55)
+    spine:SetWidth(1)
+    spine:SetPoint("TOPLEFT", LEFT_W + math.floor(S.GAP / 2), 0)
+    spine:SetPoint("BOTTOMLEFT", LEFT_W + math.floor(S.GAP / 2), 0)
+    local lip = area:CreateTexture(nil, "BACKGROUND")
+    lip:SetColorTexture(1, 0.86, 0.62, 0.08)
+    lip:SetWidth(1)
+    lip:SetPoint("TOPLEFT", spine, "TOPRIGHT")
+    lip:SetPoint("BOTTOMLEFT", spine, "BOTTOMRIGHT")
+    ns.BookOnly(spine); ns.BookOnly(lip)
     gear.count = S.Text(left, 16, S.TEXT, nil, "bold")
     gear.count:SetPoint("TOPLEFT", 10, -8)
+    ns.BookFont(gear.count, 24, true, 16, "bold")
+    ns.BookOrnament(function(on)
+        local c = on and S.GOLD or S.TEXT
+        gear.count:SetTextColor(c[1], c[2], c[3], 1)
+        gear.count:ClearAllPoints()
+        gear.count:SetPoint("TOPLEFT", 10, on and -2 or -8)
+    end)
     gear.countLabel = S.Text(left, 12, S.MUTED)
     gear.countLabel:SetPoint("BOTTOMLEFT", gear.count, "BOTTOMRIGHT", 6, 1)
     gear.countLabel:SetJustifyH("LEFT")
     gear.countLabel:SetWordWrap(false)
+    ns.BookFont(gear.countLabel, 12, false, 12)
     -- how many of the worn items that take an enchant have one
     local ec = CreateFrame("Button", nil, left)
     ec:SetSize(70, 18)
     ec:SetPoint("TOPRIGHT", -8, -8)
     ec.count = S.Text(ec, 12, S.TEXT, nil, "bold")
     ec.count:SetPoint("RIGHT", 0, 0)
+    ns.BookFont(ec.count, 16, true, 12, "bold")
     ec.icon = ec:CreateTexture(nil, "OVERLAY")
     ec.icon:SetSize(14, 14)
     ec.icon:SetTexture("Interface\\Icons\\Trade_Engraving")
@@ -1293,6 +1360,7 @@ local function buildStats(body)
         c.text:SetWordWrap(false)
         c:SetScript("OnEnter", statTip)
         c:SetScript("OnLeave", hideTip)
+        ns.ClothTag(c) -- the book: a stat is a cloth tag in the header
         bar.cells[i] = c
         local d = S.Text(bar, 12, S.FAINT)
         d:SetJustifyH("CENTER")
@@ -1307,7 +1375,9 @@ local function paintStats(bar, list, room)
     local sum = list and ns.StatSummary(list)
     if not sum then bar:Hide(); return end
     bar:Show()
-    local widths, total, gap = {}, 0, 16
+    -- in the book each stat is a tag with room round its text, and no dots between them
+    local book = ns.IsBook()
+    local widths, total, gap, pad = {}, 0, book and 8 or 16, book and 20 or 0
     -- a tank shows four stats: when the changes in brackets leave no room for all of them, the
     -- cells drop the brackets (the change stays in the tooltip) before a stat gives way
     local function measure(compact)
@@ -1317,7 +1387,7 @@ local function paintStats(bar, list, room)
             c.st, c.sum, c.list = st, sum, list
             if st then
                 c.text:SetText(ns.StatCell(st, compact))
-                widths[i] = math.ceil(c.text:GetStringWidth() or 0)
+                widths[i] = math.ceil(c.text:GetStringWidth() or 0) + pad
                 sumw = sumw + widths[i] + (i > 1 and gap or 0)
             end
         end
@@ -1339,7 +1409,10 @@ local function paintStats(bar, list, room)
     for i, c in ipairs(bar.cells) do
         local show = i <= n
         c:SetShown(show)
-        bar.dots[i]:SetShown(show and i > 1)
+        bar.dots[i]:SetShown(show and i > 1 and not book)
+        c:SetHeight(book and 24 or 28)
+        c.text:ClearAllPoints()
+        c.text:SetPoint("LEFT", pad / 2, 0)
         if show then
             if i > 1 then
                 bar.dots[i]:ClearAllPoints()
@@ -1555,6 +1628,8 @@ local function paintGear()
     c.heads.ah:SetPoint("TOPRIGHT", c.body, "TOPRIGHT", -edge, -(top + 4))
     c.heads.src:SetPoint("TOPLEFT", c.body, "TOPRIGHT", -(edge + ahw + 8 + srcw), -(top + 4))
     c.empty:SetPoint("TOPLEFT", 4, -(top + 26))
+    c.band:Place(top)
+    c.band:SetShown(ns.IsBook() and #items > 0)
 
     local ench = paintEnchant(c, list, r)
     local bottom = ench and ENCH_H + 4 or 0
@@ -1974,6 +2049,18 @@ local function setsPage(body)
     left:SetPoint("BOTTOMLEFT", 0, 0)
     left:SetWidth(SET_LEFT)
     S.Box(left, S.SURFACE, S.CARD_EDGE, S.R_LG)
+    ns.BookPage(left, S.SURFACE, S.CARD_EDGE)
+    local spine = p:CreateTexture(nil, "BACKGROUND")
+    spine:SetColorTexture(0, 0, 0, 0.55)
+    spine:SetWidth(1)
+    spine:SetPoint("TOPLEFT", SET_LEFT + math.floor(S.GAP / 2), -(30 + S.GAP))
+    spine:SetPoint("BOTTOMLEFT", SET_LEFT + math.floor(S.GAP / 2), 0)
+    local lip = p:CreateTexture(nil, "BACKGROUND")
+    lip:SetColorTexture(1, 0.86, 0.62, 0.08)
+    lip:SetWidth(1)
+    lip:SetPoint("TOPLEFT", spine, "TOPRIGHT")
+    lip:SetPoint("BOTTOMLEFT", spine, "BOTTOMRIGHT")
+    ns.BookOnly(spine); ns.BookOnly(lip)
     sets.list = S.List(left, SET_ROW, setRowMake, setRowFill)
     sets.list.heightOf = function(it) return it.head and 26 or SET_ROW end
     sets.list:SetPoint("TOPLEFT", 4, -4)
@@ -1989,6 +2076,7 @@ local function setsPage(body)
     c:SetPoint("BOTTOMRIGHT", 0, 0)
     S.Box(c, S.SURFACE, S.CARD_EDGE, S.R_LG)
     S.Depth(c, S.R_LG)
+    ns.BookPage(c, S.SURFACE, S.CARD_EDGE)
     c.body = CreateFrame("Frame", nil, c)
     c.body:SetPoint("TOPLEFT", 10, -10)
     c.body:SetPoint("BOTTOMRIGHT", -10, 10)
@@ -2004,6 +2092,8 @@ local function setsPage(body)
     c.countLabel = S.Text(b, 12, S.MUTED)
     c.countLabel:SetPoint("TOPRIGHT", c.count, "BOTTOMRIGHT", 0, -1)
     c.name = S.Text(b, 16, S.GOLD, nil, "title")
+    ns.BookFont(c.name, 20, true, 16, "title")
+    ns.BookFont(c.count, 20, true, 16, "bold")
     c.name:SetPoint("TOPLEFT", c.icon, "TOPRIGHT", 10, 0)
     c.name:SetPoint("RIGHT", c.count, "LEFT", -12, 0)
     c.name:SetJustifyH("LEFT")
@@ -2051,6 +2141,17 @@ local function setsPage(body)
     head("piece", L.COL_PIECE):SetPoint("TOPLEFT", 96, -(PIECES_Y - 20))
     head("from", L.COL_FROM):SetPoint("TOPLEFT", b, "TOPRIGHT", -(4 + 66 + 4 + 14 + 8 + PIECE_FROM), -(PIECES_Y - 20))
     head("state", L.COL_STATE):SetPoint("TOPLEFT", b, "TOPRIGHT", -(4 + 66 + 4 + 14), -(PIECES_Y - 20))
+    -- the book: the heads stand dark on a strip of parchment
+    c.band = ns.HeadBand(b)
+    c.band:Place(PIECES_Y - 24)
+    ns.BookOrnament(function(on)
+        local col = on and ns.BOOK_INK or S.GOLD_DIM
+        for _, t in pairs(c.heads) do
+            if on then ns.DisplayFont(t, 12) else S.SetFont(t, 12, nil, "bold") end
+            t:SetTextColor(col[1], col[2], col[3], 1)
+        end
+        c.band:SetShown(on)
+    end)
     c.rows = {}
     for i = 1, 8 do
         local r = pieceRow(b)
@@ -2366,11 +2467,30 @@ local function closeMenus()
     for _, m in ipairs(ns.menus or {}) do m:Hide() end
 end
 
+-- The book (Book.lua): alone the window wears its cover, the page tabs are bookmarks on its
+-- top edge and the stats stand in the header; in the hub everything is as the skin has it.
+local TAB_LABELS
+local function dressBook()
+    local on = ns.BookDress(frame)
+    tabs.frame:SetShown(not on)
+    if on then ns.BookTabs(TAB_LABELS, current, function(i) tabs:Select(i) end) end
+    if statBar and statBar.book ~= on then
+        statBar.book = on
+        statBar:ClearAllPoints()
+        if on then statBar:SetPoint("RIGHT", frame.bar, "RIGHT", -14, 0)
+        else statBar:SetPoint("TOPRIGHT", frame.body, "TOPRIGHT", 0, -1) end
+        local host = on and frame.bar or frame.body
+        statBar:SetFrameLevel((tonumber(host:GetFrameLevel()) or 1) + 2)
+    end
+    return on
+end
+
 function ns.SetsShown() return frame ~= nil and frame:IsShown() and current == SETS end
 
 function ns.Refresh()
     if not ns.db then return end
     if not (frame and frame:IsShown()) then return end
+    dressBook()
     ensure(current)
     if current == 1 then paintGear() elseif current == SETS then paintSets() else paintSettings() end
 end
@@ -2378,7 +2498,15 @@ end
 local function build()
     frame = S.Window("GulliMyBisListFrame", L.TITLE, S.WIDE_W, S.DOCK_H)
     local body, width = frame.body, frame.inner[1]
-    tabs = S.PageTabs(body, { L.TAB_GEAR, L.TAB_SETS, L.TAB_SETTINGS }, nil, function(i)
+    ns.BookScale(frame)
+    ns.BookFont(frame.title, 20, true, 16, "title")
+    TAB_LABELS = { L.TAB_GEAR, L.TAB_SETS, L.TAB_SETTINGS }
+    -- the book: a flourish where the page tabs stand in the hub
+    local rule = ns.Flourish(body)
+    rule:SetPoint("TOPLEFT", 0, -7)
+    rule:SetPoint("TOPRIGHT", 0, -7)
+    ns.BookOnly(rule)
+    tabs = S.PageTabs(body, TAB_LABELS, nil, function(i)
         current = i
         ensure(i)
         for j = 1, SETTINGS do
@@ -2391,6 +2519,11 @@ local function build()
     statBar = buildStats(body)
     -- the room beside the tabs: the page row less the tabs and a gap
     function ns.StatRoom()
+        if ns.IsBook() then
+            -- in the header: what the title and the command leave
+            local used = 14 + 26 + 10 + (tonumber(frame.title:GetStringWidth()) or 0) + 8 + (tonumber(frame.sub:GetStringWidth()) or 0)
+            return frame.size[1] - used - 14 - 24
+        end
         local last = tabs.buttons[#tabs.buttons]
         local w = tonumber(body:GetWidth()) or 0
         if w <= 0 then w = (tonumber(width) or 0) > 0 and width or S.WIDE_W end

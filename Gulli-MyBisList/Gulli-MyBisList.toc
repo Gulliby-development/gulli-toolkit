@@ -25,4 +25,5 @@ Locales.lua
 Data.lua
 Core.lua
 Skin.lua
+Book.lua
 UI.lua

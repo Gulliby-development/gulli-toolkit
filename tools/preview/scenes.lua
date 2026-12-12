@@ -2705,6 +2705,8 @@ S.mybislist = { default = { spec = mbSpec(), open = function(ns, W) mbOpen(ns, W
         ns.OwnRemove(ref, "legs", ns.Resolve(ref).slots.legs[5])
         ns.OpenAdd(select(1, ns.Parts()).card.add)
     end } }
+-- alone the window is a book: room for its cover
+for _, sc in pairs(S.mybislist) do sc.margin = 70 end
 
 -- Craftsman's Writ: a Friendly character with writs in the bags, two of them ready, and a plan.
 local WR_NAMES = { [264011] = "Craftsman's Writ: Elixir of Ogre's Strength", [3391] = "Elixir of Ogre's Strength",

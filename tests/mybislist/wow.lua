@@ -231,7 +231,7 @@ function Fake(spec)
 end
 
 function Load()
-    local ns = W.Load("Gulli-MyBisList", { "Locales.lua", "Data.lua", "Core.lua", "Skin.lua", "UI.lua" })
+    local ns = W.Load("Gulli-MyBisList", { "Locales.lua", "Data.lua", "Core.lua", "Skin.lua", "Book.lua", "UI.lua" })
     ns.Skin.Toast = function(o) W.toasts[#W.toasts + 1] = o end
     ns.Skin.TipProvider = function(kind, key, fn) W.tips[key] = fn end
     return ns

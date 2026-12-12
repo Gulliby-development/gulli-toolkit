@@ -39,6 +39,7 @@ Which helmet should you hunt for at level 40? My BiS List shows the best items f
 - **A sound when it drops.** When your pick for a slot (the first item of that slot on your main list) is in the loot window (also master loot) or in a need or greed roll, you hear a sound and get a notice. A second switch, off at first, does the same for the other items of the slot's top ten that beat what you wear. Each one has its own switch in the settings.
 - **A note for a better item.** When an item near the top of your list comes into your bags, a notice says so, once.
 - **Both versions count.** With **Both versions** on (it is on at first), the notices and sounds also count the items of the other version of your main list, the Realistic one or the full one.
+- **A book of its own.** Opened with `/gbis`, the window is a small book: a leather cover, cloth bookmarks for its pages, and your stats as tags in its header.
 - **In the toolkit.** The home page shows how many best items you wear.
 - **In Dungeon Journal.** With Dungeon Journal installed, its contents can be sorted by your list: the dungeons that drop the most items you still want come first.
 

@@ -1626,4 +1626,41 @@ test("the control row keeps its places on every stage, and the enchant menu clos
     eq(menu:IsShown(), false, "another slot closes it")
 end)
 
+test("the book: alone the window wears its cover, in the hub it looks like every module", function()
+    Fake({})
+    local ns = Load()
+    fakeData(ns)
+    eq(ns.BookParts(), nil, "loading builds no cover")
+    local f = ns.Window()
+    f:Show()
+    ns.Refresh()
+    eq(ns.IsBook(), true, "alone it is a book")
+    local book = ns.BookParts()
+    eq(book.stud:IsShown(), true, "the stud closes it")
+    eq(f.close:IsShown(), false, "in place of the cross")
+    eq(book.bands[1]:IsShown(), true, "the cover")
+    eq(#book.tabs, 3, "a bookmark per page")
+    assert(#ns.BOOK_RIBBONS >= #book.tabs, "each with its colour")
+    for _, tab in ipairs(book.tabs) do eq(tab:IsShown(), true, "the bookmarks show") end
+    local gear = ns.Parts()
+    ns.ViewList("WARRIOR_ARMS", "PRE"); ns.slot = "head"; ns.Refresh()
+    eq(gear.card.band.on, true, "the table's head lies on parchment")
+    ns.BookTab(2):GetScript("OnClick")(ns.BookTab(2))
+    local _, _, _, _, sets = ns.Parts()
+    assert(rawget(sets, "card"), "a bookmark opens its page")
+    ns.ShowTab(1)
+    -- in the hub: no cover, no bookmarks, the skin's own look
+    f.docked = true
+    ns.Refresh()
+    eq(ns.IsBook(), false, "docked it is no book")
+    eq(book.stud:IsShown(), false, "no stud")
+    eq(book.bands[1]:IsShown(), false, "no cover")
+    for _, tab in ipairs(book.tabs) do eq(tab:IsShown(), false, "no bookmarks") end
+    eq(gear.card.band.on, false, "no parchment")
+    f.docked = false
+    ns.Refresh()
+    eq(ns.IsBook(), true, "and alone again it is a book")
+    eq(book.stud:IsShown(), true, "with its stud")
+end)
+
 W.finish()
