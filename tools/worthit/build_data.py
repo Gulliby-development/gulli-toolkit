@@ -80,6 +80,12 @@ SPOTS = [
     {"item": 268109, "what": "pet", "level": 5, "req": 1, "npc": 259843},
     # Baby Crocolisk: a drop of the Sewer Beast, level 50, in the Stormwind canals
     {"item": 282047, "what": "pet", "level": 50, "req": 45, "npc": 3581, "side": "A"},
+    # Eluvi'tor and the Shen'dorei Wisp: the end of the Dawn Waker secret, solved 2026-12-10, at
+    # Altairus on Zephras Isle (wowhead.com/forever/news/...-384178, warcraft-secrets.com/guides/
+    # eluvitor-the-dawn-waker); level as the Libram of Binding quest 98685. `name` until QuestieDB
+    # has the items.
+    {"item": 284042, "what": "gear", "level": 60, "req": 54, "npc": 251461, "name": "Eluvi'tor"},
+    {"item": 282291, "what": "pet", "level": 60, "req": 54, "npc": 251461, "name": "Shen'dorei Wisp"},
 ]
 
 # Where a quest's work is when its objectives do not say (area, x, y): the Strahnbrad forge.
@@ -427,7 +433,7 @@ def build(quests, npcs, objects, items, classq=()):
             side = side if side in ("A", "H") else ""
         else:
             (label, area, x, y), side = spot["at"], spot.get("side", "")
-        name = (items.get(iid) or {}).get(I_NAME) or ""
+        name = (items.get(iid) or {}).get(I_NAME) or spot.get("name", "")
         rewards.append((iid, "secret", -iid))
         rows[-iid] = (name, spot["level"], spot["req"], 0, 0, side, label, area, x, y, label, area, x, y, area, x, y)
     return rewards, rows, chains, alt, classes, sides
@@ -616,6 +622,8 @@ if __name__ == "__main__":
     classq = class_links(quests, items, snapshot)
     rewards, rows, chains, alt, classes, sides = build(quests, npcs, objects, items, classq)
     lib = library(quests, npcs, objects, items)
-    write(rewards, rows, chains, {iid: it.get(I_NAME) or "" for iid, it in items.items()}, alt, classes, lib, sides)
+    names = dict((s["item"], s["name"]) for s in SPOTS if s.get("name"))
+    names.update((iid, it.get(I_NAME)) for iid, it in items.items() if it.get(I_NAME))
+    write(rewards, rows, chains, names, alt, classes, lib, sides)
     print("%d rewards, %d class quests, %d quests, %d chains, %d books, %d tiers" % (
         len(rewards), len(classes), len(rows), len(chains), len(lib[0]), len(lib[2])))
