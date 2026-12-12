@@ -240,6 +240,14 @@ test("Data.lua knows the recipes by spell and by item", function()
     -- a pattern that drops in a WoW Forever raid is a drop, never closed content (Barrow Deeps trash)
     eq(c.Data.gone[22749], nil, "Enchant Weapon - Spell Power drops in The Barrow Deeps")
     eq(c.Data.src[22749][1], "r"); eq(c.Data.src[22749][2], 18259)
+    -- Formula: Enchant Bracer - Healing teaches Enchant Bracer - Healing Power (AllTheThings' pair)
+    eq(c.Data.src[23802][1], "v"); eq(c.Data.src[23802][2], 19447)
+    -- nothing teaches Enchant Bracer - Spell Power (Atlas Treasury's NOT_GIVEN); AllTheThings
+    -- names who teaches the rest: never "o" (other) for them
+    eq(c.Data.gone[1217189], true)
+    eq(c.Data.how[14891], "q", "Smelt Dark Iron: Gloom'rel's quest")
+    eq(c.Data.how[26086], "d", "Felcloth Bag: the Journal of Jandice Barov")
+    eq(c.Data.how[8604], nil, "Herb Baked Egg: the trainer teaches it")
 end)
 
 test("Data.lua takes the WoW Forever skill levels, recipes and trainer prices from Wowhead", function()

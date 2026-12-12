@@ -16,7 +16,9 @@ from: ns.Data.src[recipe spell id] = { kind, pattern item id, "Vendor|AH", ... }
 (sold by the vendors named, with the factions they serve), "q" (a quest reward), "d" (a drop) or
 "c" (a pattern another profession's specialists make, so only the auction has it: Inlaid Mithril
 Cylinder, Goblin Rocket Fuel).
-A pattern is matched to its recipe by name ("Pattern: Green Silk Pack" -> "Green Silk Pack").
+A pattern is matched to its recipe by name ("Pattern: Green Silk Pack" -> "Green Silk Pack"), else by
+AllTheThings' profession db pair i(<pattern>, <recipe>) (Formula: Enchant Bracer - Healing).
+A recipe a pattern source names is marked as taught by a pattern in Book.lua too.
 A recipe without a pattern comes from the trainer.
 
 Not every recipe the client lists can be learned in WoW Forever. ns.Data.gone[recipe spell id] = true
@@ -155,7 +157,30 @@ def names(text):
     return out
 
 
-def sources(root, by_name, spell):
+# AllTheThings' profession db pairs a pattern with the recipe it teaches: i(<item>, <spell>).
+TEACHES = re.compile(r"^i\((\d+),\s*(\d+)\)")
+
+
+def att_teaches(att):
+    """Pattern item -> recipe spell from AllTheThings' profession db. It ties a pattern whose name
+    is not its recipe's (Formula: Enchant Bracer - Healing teaches Enchant Bracer - Healing
+    Power), which the name match misses. A pair in a commented-out block counts too: it only
+    names what a pattern teaches, never that the game gives it (the sources and gone decide)."""
+    out = {}
+    folder = os.path.join(att, ".contrib", ".db", "forever", "profession db")
+    if not os.path.isdir(folder):
+        return out
+    for name in sorted(os.listdir(folder)):
+        if name.endswith(".lua"):
+            with open(os.path.join(folder, name), encoding="utf-8") as f:
+                for line in f:
+                    m = TEACHES.match(line.strip())
+                    if m:
+                        out.setdefault(int(m.group(1)), int(m.group(2)))
+    return out
+
+
+def sources(root, by_name, spell, teaches=None):
     # With the Forever corrections (vendors and drops Forever added).
     _, npcs, _, items = questie.load_forever(root)
 
@@ -172,6 +197,8 @@ def sources(root, by_name, spell):
         if not m:
             continue
         sid = by_name.get(m.group(2))
+        if sid not in spell:
+            sid = (teaches or {}).get(iid)
         sid = sid if sid in spell else None
         vendors = []
         for nid in sorted(luadata_seq(field(row, I_VENDORS))):
@@ -399,8 +426,9 @@ BOOK_LINES = (171, 164, 333, 202, 165, 197, 185, 129, 186)
 BOOK_STARTER = 100
 
 
-def book(path):
-    """The recipe book (see the module docstring): skill line -> rows."""
+def book(path, patterns=()):
+    """The recipe book (see the module docstring): skill line -> rows. `patterns` are the recipe
+    spells a pattern source of Data.lua teaches, also where Wowhead names no pattern."""
     with open(path, encoding="utf-8") as f:
         data = json.load(f)
     out = {}
@@ -418,7 +446,7 @@ def book(path):
             free = starter(r)
             learn = 1 if free else (c[0] or r.get("learnedat") or c[1] or grey)
             # a pattern teaches it, and no trainer does
-            pat = r.get("pattern") and WH_TRAINER not in (r.get("source") or [])
+            pat = (r.get("pattern") or sid in patterns) and WH_TRAINER not in (r.get("source") or [])
             row = [sid, r.get("item") or 0, r.get("count") or 1, learn, yellow, grey, 1 if free else 0, 1 if pat else 0]
             for k in sorted(r.get("reagents") or {}, key=int):
                 row += [int(k), r["reagents"][k]]
@@ -444,8 +472,8 @@ def book_lua(b):
     return "\n".join(out) + "\n"
 
 
-def write_book(path):
-    b = book(path)
+def write_book(path, patterns=()):
+    b = book(path, patterns)
     with open(BOOK_OUT, "w", encoding="utf-8", newline="\n") as f:
         f.write(book_lua(b))
     print("%d recipes of %d professions -> %s" % (sum(len(v) for v in b.values()), len(b), BOOK_OUT))
@@ -464,12 +492,13 @@ RAID_PATTERNS = set()
 
 def closed(att, spell, src, train):
     """Recipes WoW Forever does not have yet by AllTheThings (the same rule as Atlas Treasury's
-    gone_content): the recipe's own spell, or its pattern when no trainer teaches it (Mageblood
+    gone_content), and those nothing teaches (its NOT_GIVEN): the recipe's own spell, or its
+    pattern when no trainer teaches it (Mageblood
     Elixir: Rin'wosho the Trader stands on Yojamba Isle, which Forever keeps closed)."""
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "treasury"))
     import build_data as treasury  # noqa: E402 (a sibling generator, read only for its rule)
     items, spells = treasury.gone_content(att)
-    out = set()
+    out = {sid for sid in treasury.NOT_GIVEN if sid in spell}
     for sid in spell:
         e = src.get(sid)
         if e and len(e) > 1 and e[1] in RAID_PATTERNS:
@@ -495,7 +524,7 @@ def main():
     spell, item = parse(text)
     by_name = names(text)
     RAID_PATTERNS.update(raid_patterns())
-    src, unsourced, by_item, sellers = sources(sys.argv[2], by_name, spell)
+    src, unsourced, by_item, sellers = sources(sys.argv[2], by_name, spell, att_teaches(att) if att else None)
     if len(spell) < 500 or len(item) < 500:
         sys.exit("too few recipes (%d spells, %d items): is it the right file?" % (len(spell), len(item)))
     out_gone = gone(spell, src, unsourced)
@@ -505,6 +534,15 @@ def main():
     vend = supplies(wh, sellers)
     if att:
         out_gone |= closed(att, spell, src, train)
+        sys.path.insert(0, os.path.join(HERE, "..", "treasury"))
+        import build_data as treasury  # noqa: E402 (a sibling generator, read only for its rule)
+        for sid, place in treasury.recipe_places(att).items():
+            # AllTheThings names who teaches it (a trainer's rank, an NPC) or where it drops
+            if how.get(sid) == "o":
+                if place == "trainer":
+                    del how[sid]
+                else:
+                    how[sid] = place[0]
     spell = {k: v for k, v in spell.items() if k not in out_gone}
     src = {k: v for k, v in src.items() if k not in out_gone}
     train = {k: v for k, v in train.items() if k not in out_gone}
@@ -514,7 +552,7 @@ def main():
         f.write(lua(spell, item, src, out_gone, train, vend, npc, how))
     print("%d spells, %d items, %d pattern sources, %d trainer prices, %d not in Forever, %d supplies, %d places -> %s"
           % (len(spell), len(item), len(src), len(train), len(out_gone), len(vend), len(npc), OUT))
-    write_book(wh)
+    write_book(wh, set(src))
 
 
 if __name__ == "__main__":
