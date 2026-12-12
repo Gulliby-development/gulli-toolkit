@@ -849,7 +849,8 @@ end
 
 -- What WoW Forever does not have yet (Data.gone, written by the generator from what
 -- AllTheThings keeps commented out for sure: a raid or event that is not open, an NPC that is
--- not in the game). 1 closed content, 2 its NPC is not in the game; nil when it is in the game.
+-- not in the game). 1 closed content, 2 its NPC is not in the game, 3 a Season of Discovery
+-- pattern no source gives in WoW Forever (owner, 2026-12-12); nil when it is in the game.
 -- Only sure cases are there: anything ATT keeps out "until confirmed" shows as usual (owner's
 -- decision of 2026-12-06). Such things stay in the data and in the wish list; the lists hide
 -- them while "Show what is not in the game yet" (showGone) is off.

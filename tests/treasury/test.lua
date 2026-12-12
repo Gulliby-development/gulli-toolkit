@@ -188,6 +188,12 @@ test("what the game does not have yet: hidden at first, a switch shows it, a wis
     eq(ns.Gone(vest), 1, "a raid that is not open")
     eq(ns.Gone(ns.bySpell[20848]), 2, "Lokhtos is not in Blackrock Depths yet")
     eq(ns.Gone(ns.bySpell[22921]), nil, "Dire Maul's patterns are only unconfirmed: shown as usual")
+    -- a Season of Discovery pattern no source gives in WoW Forever (owner, 2026-12-12)
+    eq(ns.Gone(ns.bySpell[1231164]), 3, "Enchant Weapon - Grand Sorcerer")
+    eq(ns.Gone(ns.bySpell[1224636]), 3, "Scarlet Soldier's Grips")
+    eq(ns.Gone(ns.bySpell[1244421]), nil, "Distilled Firewater has a vendor: shown")
+    eq(ns.Gone(ns.bySpell[22749]), nil, "Spell Power drops in the Barrow Deeps: shown")
+    assert(ns.L.GONE_3, "its reason has a text")
     local function has(rows, spell)
         for _, r in ipairs(rows) do if r.spell == spell then return true end end
         return false
