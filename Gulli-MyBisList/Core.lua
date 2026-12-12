@@ -150,9 +150,27 @@ function ns.EnchantState(slot)
 end
 
 -- An enchant of the data ({ spell, English name, kind }) as the window shows it.
+-- The spell of an arcanum or a kit has a plain picture in the game, its item a better one: enchant
+-- spell -> the item that puts it on (classic items; the five Voracity ones share one picture).
+ns.ENCH_ITEM = {
+    [22844] = 18330, [22840] = 18329, [15389] = 11642,
+    [15397] = 11645, [15400] = 11645, [15402] = 11645, [15404] = 11645, [15406] = 11645,
+    [19057] = 15564,
+}
+-- Enchants the game gives one name: what tells them apart, as the number of the game's stat
+-- name (SPELL_STAT<n>_NAME: Strength, Agility, Stamina, Intellect, Spirit).
+ns.ENCH_STAT = { [15397] = 1, [15402] = 2, [15400] = 3, [15404] = 4, [15406] = 5 }
+local function enchantIcon(id)
+    local item = ns.ENCH_ITEM[id]
+    local icon = item and CI.GetItemIconByID and CI.GetItemIconByID(item)
+    return icon or spellIcon(id)
+end
 local function enchantOf(e, slot)
     local kind = ns.ENCH_ICON[e[3]] and e[3] or "other"
-    return { id = e[1], name = spellName(e[1]) or e[2], icon = spellIcon(e[1]) or ns.ENCH_ICON[kind],
+    local name = spellName(e[1]) or e[2]
+    local stat = ns.ENCH_STAT[e[1]] and _G["SPELL_STAT" .. ns.ENCH_STAT[e[1]] .. "_NAME"]
+    if type(stat) == "string" and stat ~= "" then name = name .. " - " .. stat end
+    return { id = e[1], name = name, icon = enchantIcon(e[1]) or ns.ENCH_ICON[kind],
              kind = kind, state = slot and ns.EnchantState(slot) or nil }
 end
 

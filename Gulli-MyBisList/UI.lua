@@ -417,7 +417,7 @@ end
 
 local COL_SRC, COL_AH = 140, 62
 -- without prices the level tag alone stands in the last column, and the source takes its room
-local COL_SRC_WIDE, COL_LEVEL = 176, 56
+local COL_SRC_WIDE, COL_LEVEL = 158, 78   -- a level tag in its longest language
 
 local function makeRow(r)
     r.body = CreateFrame("Frame", nil, r)
@@ -998,6 +998,7 @@ function ns.OpenEnchant(anchor)
     p:ClearAllPoints()
     p:SetPoint("BOTTOMRIGHT", anchor, "TOPRIGHT", 0, 6)
     p.title:SetText(L.ENCH_PICK_TITLE:format(L["SLOT_" .. ns.slot]))
+    p.forSlot, p.forRef = ns.slot, ns.ShownRef()
     p.search:SetText("")
     p:Show()
     fillEnchMenu(p)
@@ -1060,6 +1061,9 @@ local function gearPage(body)
         if list.own then ns.SetOwnReal(ns.RefOf(list), v) else ns.ViewList(list.spec, v and "REAL" or "PRE") end
     end, 130)
     gear.real.label:SetWidth(math.ceil(tonumber(gear.real.label:GetStringWidth()) or 0) + 10)
+    -- on a level list the switch stays in its place, off and dim, so the row never moves
+    if gear.real.SetMotionScriptsWhileDisabled then gear.real:SetMotionScriptsWhileDisabled(true) end
+    tipOf(gear.real, function(self) return rawget(self, "gulliOff") and L.REALISTIC or nil end, L.REAL_ONLY)
     -- the stage of an own list of one version, in words
     gear.stage = S.Text(p, 12, S.MUTED)
     gear.stage:SetJustifyH("LEFT")
@@ -1375,15 +1379,25 @@ local function paintControls(list)
     -- the Realistic switch: a site list at 60 that has that version, an own list that holds both
     local pre = list.stage == "PRE" or list.stage == "REAL"
     local real = own and list.two == true or (not own and pre and D.lists[list.spec].REAL ~= nil)
-    gear.real:SetShown(real)
+    -- a site list always keeps the switch's place: on a level stage it is only switched off
+    local slot = real or not own
+    gear.real:SetShown(slot)
     gear.real:SetChecked(list.stage == "REAL")
+    gear.real:SetEnabled(real)
+    gear.real:SetAlpha(real and 1 or 0.4)
+    gear.real.label:SetAlpha(real and 1 or 0.4)
+    rawset(gear.real, "gulliOff", not real)
     gear.real:ClearAllPoints()
     gear.real:SetPoint("LEFT", own and gear.name or gear.stages.frame, "RIGHT", 10, 0)
     gear.stage:SetShown(own and not real)
     gear.stage:SetText(ns.StageName(list.stage))
     -- from the right: Track, then Copy, then the star (a site list) or the way to the site's list
     local main = ns.ShownIsMain()
+    -- as wide as its longer text, so tracking a list moves nothing
+    setButton(gear.track, main and L.TRACK_SHORT or L.TRACKED)
+    local trackW = tonumber(gear.track:GetWidth()) or 0
     setButton(gear.track, main and L.TRACKED or L.TRACK_SHORT)
+    gear.track:SetWidth(math.max(trackW, tonumber(gear.track:GetWidth()) or 0))
     gear.track:SetEnabled(not main)
     local o = own and ns.db.own[list.own] or nil
     gear.site:SetShown(o ~= nil and o.from ~= nil and ns.Resolve(o.from) ~= nil)
@@ -1396,7 +1410,7 @@ local function paintControls(list)
     -- what the left part takes; Copy keeps its words only while there is room for them
     local used = 8 + (own and 230 or (tonumber(gear.stages.frame:GetWidth()) or 280))
     local realW = (tonumber(gear.real:GetWidth()) or 44) + 4 + (tonumber(gear.real.label:GetWidth()) or 80)
-    if real then used = used + 10 + realW elseif own then used = used + 10 + (tonumber(gear.stage:GetStringWidth()) or 0) end
+    if slot then used = used + 10 + realW elseif own then used = used + 10 + (tonumber(gear.stage:GetStringWidth()) or 0) end
     local right = (tonumber(gear.track:GetWidth()) or 0) + 6
     if gear.site:IsShown() then right = right + (tonumber(gear.site:GetWidth()) or 0) + 6 end
     if gear.star:IsShown() then right = right + 30 + 6 end
@@ -1471,6 +1485,10 @@ local function paintGear()
     end
     if statBar then paintStats(statBar, list, ns.StatRoom and ns.StatRoom()) end
     paintControls(list)
+    -- the enchant menu is for one slot of one list: another slot or list closes it
+    if enchMenu and enchMenu:IsShown() and (enchMenu.forSlot ~= ns.slot or enchMenu.forRef ~= ns.ShownRef()) then
+        enchMenu:Hide()
+    end
     local own = list.own ~= nil
 
     local have, of = ns.Progress(list)
@@ -1498,11 +1516,9 @@ local function paintGear()
     local srcw = prices and COL_SRC or COL_SRC_WIDE
     local picked = false
     -- with no price and no level tag on any row the last column is empty: the name takes its room
-    if not prices then
-        local tag = false
-        for _, it in ipairs(items) do if ns.NeedsLevel(it.id) then tag = true end end
-        if not tag then ahw = 1 end
-    end
+    local tag = false
+    for _, it in ipairs(items) do if ns.NeedsLevel(it.id) then tag = true end end
+    if tag then ahw = COL_LEVEL elseif not prices then ahw = 1 end
     for _, it in ipairs(items) do
         it.tools, it.ahw, it.srcw = tools, ahw, srcw
         if it.id == ns.pick then picked = true end

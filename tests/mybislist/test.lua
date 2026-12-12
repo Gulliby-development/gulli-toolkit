@@ -84,7 +84,7 @@ test("a slot's enchant: the client's name, else English, and whether the worn it
     local list = ns.Resolve(REF)
     local head, main, ring = ns.Enchant(list, "head"), ns.Enchant(list, "main"), ns.Enchant(list, "finger1")
     eq(head.name, "Lesser Arcanum of Voracity", "English until the client knows the spell")
-    eq(head.icon, ns.ENCH_ICON.arcanum, "the kind's icon until then")
+    eq(head.icon, "icon11645", "an arcanum shows its item's picture, not the spell's plain one")
     eq(head.state, "none", "worn without an enchant")
     eq(main.name, "Рыцарь", "the client's name")
     eq(main.icon, "spell20034", "the spell's icon")
@@ -1587,6 +1587,43 @@ test("the pages are built when they first show, and the window has no footer", f
     ns.ShowTab(3)
     assert(made > withSets and rawget(conf, "page"), "the settings page on its first show")
     CreateFrame = old
+end)
+
+test("the control row keeps its places on every stage, and the enchant menu closes with its slot", function()
+    Fake({ worn = { [1] = 101 } })
+    local ns = Load()
+    fakeData(ns)
+    ns.Data.lists.WARRIOR_ARMS.REAL = { head = { 103, 101 } }
+    ns.Data.ench.WARRIOR_ARMS = { PRE = { head = { 15404, "Lesser Arcanum of Voracity", "arcanum" } } }
+    ns.Data.ench.WARRIOR_FURY = { PRE = { head = { 15406, "Lesser Arcanum of Voracity", "arcanum" } } }
+    ns.Window():Show()
+    ns.ViewList("WARRIOR_ARMS", "L40")
+    local gear = ns.Parts()
+    eq(gear.real:IsShown(), true, "a level list keeps the switch's place")
+    eq(gear.real:IsEnabled(), false, "switched off there")
+    local words = gear.copyWords
+    ns.ViewList("WARRIOR_ARMS", "PRE")
+    eq(gear.real:IsShown(), true, "at 60 the switch")
+    eq(gear.real:IsEnabled(), true, "works")
+    eq(gear.copyWords, words, "and Copy looks the same on both")
+    -- two enchants of one name are told apart by the game's stat name
+    for i, n in ipairs({ "Strength", "Agility", "Stamina", "Intellect", "Spirit" }) do _G["SPELL_STAT" .. i .. "_NAME"] = n end
+    local names = {}
+    for _, it in ipairs(ns.EnchantChoices(ns.Shown(), "head")) do
+        if it.id then
+            assert(not names[it.name], "one name twice: " .. it.name)
+            names[it.name] = true
+        end
+    end
+    assert(names["Lesser Arcanum of Voracity - Intellect"] and names["Lesser Arcanum of Voracity - Spirit"], "the stats")
+    for i = 1, 5 do _G["SPELL_STAT" .. i .. "_NAME"] = nil end
+    ns.slot = "head"; ns.Refresh()
+    local menu = ns.OpenEnchant(gear.card.ench.change)
+    eq(menu:IsShown(), true, "the menu")
+    ns.Refresh()
+    eq(menu:IsShown(), true, "stays on a redraw of its slot")
+    ns.slot = "main"; ns.Refresh()
+    eq(menu:IsShown(), false, "another slot closes it")
 end)
 
 W.finish()
