@@ -1,0 +1,30 @@
+## Interface: 16001
+## Title: |cff9ad0ffGulli|r-BuffAdvisor
+## Notes: What to drink, eat and put on your weapon for your spec: levelling, dungeons and each raid boss. One click uses the next one, and the raid page shows who is not ready. /gba
+## Notes-ruRU: Что выпить, съесть и нанести на оружие для вашей специализации: прокачка, подземелья и каждый рейдовый босс. Один щелчок применяет следующее, а страница рейда показывает, кто не готов. /gba
+## Notes-deDE: Was du für deine Spezialisierung trinkst, isst und auf die Waffe aufträgst: Leveln, Dungeons und jeder Schlachtzugsboss. Ein Klick benutzt das Nächste, und die Schlachtzugsseite zeigt, wer nicht bereit ist. /gba
+## Notes-esES: Qué beber, comer y poner en el arma para tu especialización: subir de nivel, mazmorras y cada jefe de banda. Un clic usa lo siguiente, y la página de banda muestra quién no está listo. /gba
+## Notes-esMX: Qué beber, comer y poner en el arma para tu especialización: subir de nivel, calabozos y cada jefe de banda. Un clic usa lo siguiente, y la página de banda muestra quién no está listo. /gba
+## Notes-frFR: Quoi boire, manger et appliquer sur l'arme pour votre spécialisation : montée en niveau, donjons et chaque boss de raid. Un clic utilise le suivant, et la page de raid montre qui n'est pas prêt. /gba
+## Notes-ptBR: O que beber, comer e passar na arma para a sua especialização: evolução, masmorras e cada chefe de raide. Um clique usa o próximo, e a página de raide mostra quem não está pronto. /gba
+## Notes-zhCN: 按你的专精告诉你该喝什么、吃什么、给武器涂什么：练级、地下城和每个团队首领。点一下就用下一个，团队页面显示谁还没准备好。 /gba
+## Notes-zhTW: 按你的专精告诉你该喝什么、吃什么、给武器涂什么：练级、地下城和每个团队首领。点一下就用下一个，团队页面显示谁还没准备好。 /gba
+## Author: Gulliby
+## Version: 0.1.0
+## IconTexture: Interface\AddOns\Gulli-BuffAdvisor\icon
+## OptionalDeps: Gulli-Toolkit, Gulli-VendorFlip, Gulli-Chores, Gulli-CraftProfit, Gulli-DungeonPrep, Auctionator, auxForever, NaowhForever, TradeSkillMaster, Hammerprice
+## X-Gulli-Module: BuffAdvisor
+## SavedVariables: GulliBuffAdvisorDB
+## SavedVariablesPerCharacter: GulliBuffAdvisorCharDB
+## AddonCompartmentFunc: GulliBuffAdvisor_Toggle
+## Category: Gulli
+## X-License: GPL-3.0
+
+Game.lua
+Locales.lua
+Data.lua
+Core.lua
+Skin.lua
+Book.lua
+UI.lua
+Hud.lua

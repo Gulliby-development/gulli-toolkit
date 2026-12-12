@@ -2626,6 +2626,50 @@ local function mbOpen(ns, W, slot)
     ns.Toggle()
     ns.Show(slot or "head")
 end
+-- Buff Advisor: a Fury warrior in a raid with half the kit in the bags, and a raid of twelve.
+local BA_ICON = { flask = "INV_Potion_62", elixir1 = "INV_Potion_33", elixir2 = "INV_Potion_32", elixir = "INV_Potion_33",
+    drink = "INV_Drink_03", food = "INV_Misc_Food_14", main = "INV_Stone_SharpeningStone_05", off = "INV_Stone_02",
+    camp = "INV_Misc_Bag_10", boss = "INV_Potion_24", combat = "INV_Potion_41" }
+local function baOpen(ns, W, page)
+    C_Item.GetItemNameByID = function(id) local it = ns.Item(id); return it and it.name or ("Item " .. id) end
+    C_Item.GetItemIconByID = function(id)
+        local it = ns.Item(id)
+        return "Interface\\Icons\\" .. (BA_ICON[it and it.slot] or "INV_Misc_QuestionMark")
+    end
+    C_Spell.GetSpellName = function(id) return id == ns.WELL_FED and "Well Fed" or ("Spell " .. id) end
+    W.instance = "raid"
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    local kit = ns.Kit()
+    local by = {}
+    for _, r in ipairs(kit) do by[r.slot] = r.pick end
+    W.items = { [by.elixir1 or 0] = 3, [by.food or 0] = 12, [by.drink or 0] = 4 }
+    W.auras.player = { { name = "Buff" .. (by.flask or 0), left = 5400 }, { name = "Buff" .. (by.elixir2 or 0), left = 95 } }
+    if by.elixir2 then W.items[by.elixir2] = 2 end
+    local names = ns.AuraNames()
+    local flask, elixir = next(names.flask), next(names.elixir)
+    local classes = { "WARRIOR", "PRIEST", "MAGE", "ROGUE", "DRUID", "HUNTER", "WARLOCK", "PALADIN", "WARRIOR", "PRIEST", "MAGE", "ROGUE" }
+    local who = { "Gulliby", "Aldana", "Brom", "Cassia", "Derwen", "Elric", "Fenna", "Garrick", "Hilde", "Ivo", "Jorun", "Kestrel" }
+    W.raid = {}
+    for i, n in ipairs(who) do
+        W.raid[i] = { name = n, class = classes[i], group = math.floor((i - 1) / 5) + 1, me = i == 1 }
+        local a = {}
+        if i % 4 ~= 2 then a[#a + 1] = { name = names.food, left = 900 } end
+        if i % 3 ~= 0 then a[#a + 1] = { name = elixir, left = 900 } end
+        if i % 5 == 0 then a[#a + 1] = { name = flask, left = 900 } end
+        W.auras["raid" .. i] = a
+    end
+    ns.Invalidate()
+    ns.Toggle()
+    if page then ns.ShowPage(page) end
+end
+local baSpec = function() return { level = 60, class = "WARRIOR", tabs = { 5, 31, 15 } } end
+S.buffadvisor = { default = { spec = baSpec(), open = function(ns, W) baOpen(ns, W) end },
+    boss = { spec = baSpec(), open = function(ns, W) baOpen(ns, W); ns.SetBoss(256409); ns.kitSlot = "boss"; ns.Refresh() end },
+    raid = { spec = baSpec(), open = function(ns, W) baOpen(ns, W, 2) end },
+    library = { spec = baSpec(), open = function(ns, W) baOpen(ns, W, 3) end },
+    settings = { spec = baSpec(), open = function(ns, W) baOpen(ns, W, 4) end } }
+for _, sc in pairs(S.buffadvisor) do sc.margin = 70 end
+
 local mbSpec = function() return { level = 60, class = "WARRIOR", faction = "Alliance", spec = 71 } end
 S.mybislist = { default = { spec = mbSpec(), open = function(ns, W) mbOpen(ns, W, "legs") end },
     caster = { spec = mbSpec(), open = function(ns, W) mbOpen(ns, W, "legs"); W.char.heal = 260; ns.ViewList("PRIEST_SHADOW", "PRE") end },

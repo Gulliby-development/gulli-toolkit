@@ -12,6 +12,7 @@
     "MyBisList": { "id": 1821807 },
     "CraftsmansWrit": { "id": 1830727, "optional": ["auctionator"] },
     "SimpleMacros": { "id": 1845849 },
-    "Treasury": { "id": 1845846, "optional": ["auctionator"] }
+    "Treasury": { "id": 1845846, "optional": ["auctionator"] },
+    "BuffAdvisor": { "id": null, "hold": true, "optional": ["auctionator"] }
   }
 }

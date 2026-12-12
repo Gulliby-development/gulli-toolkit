@@ -677,6 +677,7 @@ local function build()
     sections[#sections + 1] = { L.SEC_ITEMS, {
         switch("food", L.OPT_FOOD),
         switch("attractor", L.OPT_ATTRACTOR, L.OPT_ATTRACTOR_D),
+        switch("kit", L.OPT_KIT, L.OPT_KIT_D),
         { L.SET_FOOD, nil, icon = ns.OPT_ICON.foodItem, control = frame.tiles.food },
         place("whereItems", L.OPT_WHERE_ITEMS, L.OPT_WHERE_ITEMS_D),
     } }

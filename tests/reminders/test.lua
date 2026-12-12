@@ -1317,6 +1317,50 @@ test("attractor: the switch, outside a dungeon, no item in the bags and a hidden
     eq(ns.DEFAULTS.attractor, true, "on at first")
 end)
 
+test("the Buff Advisor kit: in a raid its items in the bags are reminders, a click uses the item", function()
+    local FakeApi = dofile("tests/fakeapis.lua")
+    Fake({ class = "WARRIOR", db = { food = false, attractor = false } })
+    local ns = Load()
+    FakeApi.BuffAdvisor({
+        { slot = "flask", item = 13510, name = "Flask of the Titans", icon = "flaskicon", count = 1, optional = false, unsure = false },
+        { slot = "elixir1", item = 13452, name = "Elixir of the Mongoose", icon = "e", count = 3, left = 60, optional = false },
+        { slot = "food", item = 13934, name = "Mightfish Steak", icon = "f", count = 5, optional = false },
+        { slot = "main", item = 12404, name = "Dense Sharpening Stone", icon = "s", count = 5, optional = false },
+        { slot = "boss", item = 13457, name = "Greater Fire Protection Potion", icon = "p", count = 2, optional = true },
+        { slot = "combat", item = 13442, name = "Mighty Rage Potion", icon = "r", count = 2, optional = true },
+    })
+    eq(W.Keys(ns.Missing()), "", "not in the open world")
+    W.instance = "party"
+    eq(W.Keys(ns.Missing()), "", "nor in a dungeon")
+    W.instance = "raid"
+    eq(W.Keys(ns.Missing()), "KIT_FLASK,KIT_ELIXIR1,KIT_FOOD,KIT_BOSS", "weapons and fight potions are left out")
+    local m = ns.Missing()[1]
+    eq(m.act.type, "item"); eq(m.act.item, "item:13510")
+    eq(m.text, ns.L.KIT:format("Flask of the Titans")); eq(m.icon, "flaskicon"); eq(m.cap, ns.L.CAP_KIT)
+    eq(ns.Missing()[2].left, 60, "one that ends soon keeps its time")
+    -- the food reminder is this module's own
+    ns.SetPref("food", true)
+    local keys = W.Keys(ns.Missing())
+    assert(not keys:find("KIT_FOOD", 1, true), "no second food reminder: " .. keys)
+    ns.SetPref("food", false)
+    -- the switch
+    ns.SetPref("kit", false)
+    eq(W.Keys(ns.Missing()), "")
+    ns.SetPref("kit", true)
+    eq(ns.DEFAULTS.kit, true, "on at first")
+    -- an odd answer, an older addon, no addon: nothing, no error
+    FakeApi.BuffAdvisor("odd")
+    eq(W.Keys(ns.Missing()), "")
+    GulliBuffAdvisor = { Missing = function() error("broken") end }
+    eq(W.Keys(ns.Missing()), "")
+    GulliBuffAdvisor = { Missing = function() return { 5, { slot = 1 }, { slot = "flask" } } end }
+    eq(W.Keys(ns.Missing()), "")
+    GulliBuffAdvisor = {}
+    eq(W.Keys(ns.Missing()), "")
+    FakeApi.BuffAdvisor(nil)
+    eq(W.Keys(ns.Missing()), "")
+end)
+
 -- A hunter's hawk bar --------------------------------------------------------------------------
 
 local HAWK, DISMISS = 1293241, 2641

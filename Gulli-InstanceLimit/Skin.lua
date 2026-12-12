@@ -16,7 +16,7 @@ for k, v in pairs(ns.Game or {}) do S[k] = v end
 -- checks the stamp). Modules released apart run copies of different ages side by side: copies
 -- of one version share their Media and font files and one font watcher, and each shared table
 -- of GulliHUD is laid out by the newest version.
-local SKIN_V = 202612111703 -- stamp d371c0a71fcb
+local SKIN_V = 202612121540 -- stamp 6329b5149057
 S.VERSION = SKIN_V
 local function hudState()
     GulliHUD = GulliHUD or {}
@@ -4019,7 +4019,7 @@ S.TIP_GROUPS = { "state", "quest", "stock", "price", "craft", "source", "note", 
 -- The groups that start under a gold line of their own instead of a faint one.
 S.TIP_STRONG = { enchant = true }
 -- The modules in the order their lines stand inside a group; any other comes after, by name.
-S.TIP_ORDER = { "Tooltip", "QuestCleaner", "Junk", "PartyQuests", "CraftProfit", "CraftsmansWrit", "Attune" }
+S.TIP_ORDER = { "Tooltip", "QuestCleaner", "Junk", "PartyQuests", "CraftProfit", "CraftsmansWrit", "Attune", "BuffAdvisor" }
 local TIP_V = 3
 local TIP_RULE, TIP_RULE_FAINT = { 1, 0.82, 0, 0.34 }, { 1, 0.925, 0.784, 0.13 }
 -- An empty picture as wide as an icon (a clear corner of a game texture), for lines under one.

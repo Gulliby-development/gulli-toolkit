@@ -80,4 +80,19 @@ function A.Restock(cdb)
     end }
 end
 
+-- Gulli Buff Advisor's answer: list is what its kit wants used now ({ slot, item, name, icon,
+-- count, left, optional, unsure } rows), read on every call.
+function A.BuffAdvisor(list)
+    if not list then GulliBuffAdvisor = nil; return end
+    GulliBuffAdvisor = { api = 1, Missing = function()
+        if type(list) ~= "table" then return list end
+        local out = {}
+        for i, m in ipairs(list) do
+            out[i] = {}
+            for k, v in pairs(m) do out[i][k] = v end
+        end
+        return out
+    end, Context = function() return "raid" end, Open = function() end }
+end
+
 return A

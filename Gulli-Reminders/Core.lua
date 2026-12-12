@@ -159,6 +159,7 @@ ns.DEFAULTS = {
     -- Inside a dungeon or raid: the Elemental Attractor (or the Arcane Censer) is in the bags and
     -- its buff, Magical Awareness, is not on: a click uses it.
     attractor = true,
+    kit = true,
     gear = true, swapBack = {},
     -- A hunter's hawk bar (Hawks.lua): how many hawks fly and their time left. A frame on the
     -- screen, so off at first; the hub's Unlock mode shows and places it.
@@ -497,6 +498,31 @@ function ns.PlaceOK(w)
         return inside and (kind == "party" or kind == "raid") or false
     end
     return true
+end
+
+-- What Gulli Buff Advisor says to use now, as reminders; only inside a raid, read through its
+-- public answer with every field checked. Nothing without that addon.
+local KIT_SKIP = { main = true, off = true, camp = true, combat = true }
+function ns.KitMissing()
+    local out = {}
+    local api = GulliBuffAdvisor
+    if type(api) ~= "table" or type(api.Missing) ~= "function" then return out end
+    if not IsInInstance then return out end
+    local inside, kind = IsInInstance()
+    if not (inside and kind == "raid") then return out end
+    local ok, list = pcall(api.Missing)
+    if not ok or type(list) ~= "table" then return out end
+    for _, m in ipairs(list) do
+        if type(m) == "table" and type(m.slot) == "string" and type(m.item) == "number" and not KIT_SKIP[m.slot]
+            and not (m.slot == "food" and ns.db.food) and not (m.optional and m.slot ~= "boss") then
+            local name = type(m.name) == "string" and m.name or ("item:" .. m.item)
+            out[#out + 1] = { key = "KIT_" .. m.slot:upper(), text = L.KIT:format(name), cap = L.CAP_KIT,
+                              icon = type(m.icon) == "string" and m.icon or itemIcon(m.item),
+                              left = type(m.left) == "number" and m.left or nil,
+                              act = { type = "item", item = "item:" .. m.item }, unsure = m.unsure == true }
+        end
+    end
+    return out
 end
 
 -- The weakest equipped item, in percent of its durability; nil when nothing can break.
@@ -883,6 +909,11 @@ function ns.Missing()
             out[#out + 1] = { key = "ATTRACTOR", text = L.ATTRACTOR:format(aura), cap = L.CAP_ATTRACTOR, icon = itemIcon(attract),
                               left = left or nil, act = { type = "item", item = "item:" .. attract }, unsure = unsure }
         end
+    end
+    -- In a raid: what Gulli Buff Advisor's kit wants used now and the bags hold (flask, elixirs,
+    -- firewater, the boss's protection). Weapons and food are this module's own reminders.
+    if db.kit then
+        for _, m in ipairs(ns.KitMissing()) do out[#out + 1] = m end
     end
     for i, c in ipairs(items and db.custom or {}) do
         local key = "CUSTOM" .. i
@@ -1311,6 +1342,7 @@ ns.OPT_ICON = {
     petSkills = "Interface\\Icons\\Ability_Hunter_BeastCall02",
     petFeed = "Interface\\Icons\\Ability_Hunter_BeastTraining",
     attractor = "Interface\\Icons\\Spell_Arcane_ArcanePotency",
+    kit = "Interface\\Icons\\INV_Potion_97",
     shards = "Interface\\Icons\\INV_Misc_Gem_Amethyst_02",
     soonMin = "Interface\\Icons\\INV_Misc_PocketWatch_01",
     size = "Interface\\Icons\\INV_Misc_Spyglass_03",
