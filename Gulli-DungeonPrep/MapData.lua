@@ -641,14 +641,14 @@ BARROW = {
     { false, 1, {0.4566,0.5207,0.4755,0.5213,0.489,0.5262,0.5677,0.5311,0.5745,0.5333,0.5786,0.5409,0.58,0.5484,0.5855,0.551,0.5921,0.5487,0.6002,0.5365,0.6093,0.53,0.6122,0.6421} },
   },
   stops = {
-    { "boss", 1, 0.44, 0.2482, 259902, 3489 }, -- Khalith the Dreadspinner
-    { "optional", 1, 0.6031, 0.3829, 259911, 3487 }, -- Del'lynar Songwood
-    { "optional", 1, 0.7561, 0.3326, 278397, 3490 }, -- Sonya Darkhallow
-    { "boss", 1, 0.5534, 0.5054, 259907, 3484 }, -- Amethrax
     { "boss", 1, 0.4566, 0.5207, 259867, 3491 }, -- Chillhowl
-    { "optional", 1, 0.6122, 0.6421, 259905, 3485 }, -- Ravus and Darlissa
+    { "boss", 1, 0.44, 0.2482, 259902, 3489 }, -- Khalith the Dreadspinner
+    { "boss", 1, 0.5534, 0.5054, 259907, 3484 }, -- Amethrax
     { "boss", 1, 0.5754, 0.7594, 259904, 3486 }, -- Elder Tangleclaw
     { "boss", 1, 0.3127, 0.3849, 259866, 3483 }, -- Well of Sorrow
+    { "optional", 1, 0.6031, 0.3829, 259911, 3487 }, -- Del'lynar Songwood
+    { "optional", 1, 0.7561, 0.3326, 278397, 3490 }, -- Sonya Darkhallow
+    { "optional", 1, 0.6122, 0.6421, 259905, 3485 }, -- Ravus and Darlissa
   },
 },
 ONYXIA = {
