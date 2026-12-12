@@ -411,6 +411,41 @@ test("the panel starts hidden, once also for older saves, and has no lock of its
     eq(ns.db.show, true, "a later choice stays")
 end)
 
+test("the kinds of place: a place switched off has no reminders at all, the others keep theirs", function()
+    Fake({ class = "PRIEST", known = { 588 }, items = { [13928] = 2 } })
+    local ns = Load()
+    eq(ns.PlaceKind(), "world")
+    eq(W.Keys(ns.Missing()), "INNER_FIRE", "everywhere at first")
+    -- Raids only.
+    ns.SetPref("inWorld", false); ns.SetPref("inDungeon", false); ns.SetPref("inPvp", false)
+    local list, why = ns.Missing()
+    eq(#list, 0); eq(why, "place")
+    W.instance = "party"
+    eq(ns.PlaceKind(), "dungeon"); eq(select(2, ns.Missing()), "place")
+    W.instance = "pvp"
+    eq(ns.PlaceKind(), "pvp"); eq(#ns.Missing(), 0)
+    W.instance = "arena"
+    eq(ns.PlaceKind(), "pvp")
+    W.instance = "raid"
+    eq(ns.PlaceKind(), "raid")
+    eq(W.Keys(ns.Missing()), "INNER_FIRE,FOOD", "a raid still reminds")
+    -- Battlegrounds and dungeons without raids.
+    ns.SetPref("inRaid", false); ns.SetPref("inDungeon", true); ns.SetPref("inPvp", true)
+    eq(#ns.Missing(), 0, "no raid now")
+    W.instance = "party"
+    eq(W.Keys(ns.Missing()), "INNER_FIRE,FOOD")
+    W.instance = "pvp"
+    eq(W.Keys(ns.Missing()), "INNER_FIRE", "consumables keep their own place setting")
+    ns.SetPref("whereItems", "always")
+    eq(W.Keys(ns.Missing()), "INNER_FIRE,FOOD")
+    W.instance = nil
+    eq(#ns.Missing(), 0, "the open world is off")
+    -- A broken save never switches a place off.
+    ns.db.inWorld = "x"
+    eq(ns.WorksHere(), true)
+    eq(ns.DEFAULTS.inWorld and ns.DEFAULTS.inDungeon and ns.DEFAULTS.inRaid and ns.DEFAULTS.inPvp, true)
+end)
+
 test("Well Fed and oils: shown where asked, a click eats or applies the best item in the bags", function()
     Fake({ class = "PRIEST", items = { [13928] = 2, [20748] = 1 }, instance = "party" })
     local ns = Load()

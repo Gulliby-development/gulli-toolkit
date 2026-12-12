@@ -151,6 +151,8 @@ ns.DEFAULTS = {
     ammoMin = 200, shardsMin = 3, soonMin = 3,
     size = 40, alpha = 100, labels = true, vertical = false, classes = {},
     food = true, where = "always", whereItems = "instance", alert = "instance",
+    -- The kinds of place Reminders works in at all (ns.PlaceKind); the two settings above narrow it.
+    inWorld = true, inDungeon = true, inRaid = true, inPvp = true,
     durability = true, durMin = 20, bags = true, bagsMin = 2, weaponSkill = true, skillGap = 25, others = false, custom = {},
     -- A hunter's pet: hints for a higher rank of its skills (Pets.lua), and the skills turned off.
     petSkills = true, petOff = {},
@@ -492,6 +494,24 @@ function ns.Tracked(b)
     return v
 end
 
+-- The kind of place the character is in: world, dungeon, raid or pvp (a battleground or an arena).
+ns.PLACE_KINDS = { "world", "dungeon", "raid", "pvp" }
+ns.PLACE_PREF = { world = "inWorld", dungeon = "inDungeon", raid = "inRaid", pvp = "inPvp" }
+function ns.PlaceKind()
+    if not IsInInstance then return "world" end
+    local inside, kind = IsInInstance()
+    if not inside then return "world" end
+    if kind == "raid" then return "raid" end
+    if kind == "pvp" or kind == "arena" then return "pvp" end
+    if kind == "party" or kind == "scenario" then return "dungeon" end
+    return "world"
+end
+
+-- Does Reminders work in this kind of place? Only a switch that is plainly off stops it.
+function ns.WorksHere()
+    return ns.db[ns.PLACE_PREF[ns.PlaceKind()]] ~= false
+end
+
 -- Does a reminder for this place setting show here? always | group | instance.
 function ns.PlaceOK(w)
     if w == "group" then return (IsInGroup and IsInGroup()) and true or false end
@@ -816,7 +836,7 @@ function ns.Swaps()
 end
 
 -- What is missing now: { { key, text, icon, left } }, and as the second value why nothing is
--- checked ("off", "combat", "dead", "rest") when that is so.
+-- checked ("off", "combat", "dead", "rest", "place") when that is so.
 function ns.Missing()
     local out = {}
     local db = ns.db
@@ -827,6 +847,7 @@ function ns.Missing()
     if UnitIsDeadOrGhost and UnitIsDeadOrGhost("player") then return out, "dead" end
     if UnitOnTaxi and UnitOnTaxi("player") then return out, "taxi" end
     if not db.inRest and IsResting() then return out, "rest" end
+    if not ns.WorksHere() then return out, "place" end
     local class = playerClass()
     local level = UnitLevel("player")
     local soon = (db.soonMin or 0) * 60
@@ -1371,6 +1392,10 @@ function GulliReminders_Toggle() ns.Toggle() end
 ns.OPT_ICON = {
     show = "Interface\\Icons\\Spell_Holy_MindVision",
     inRest = "Interface\\Icons\\Spell_Nature_Sleep",
+    inWorld = "Interface\\Icons\\INV_Misc_Map_01",
+    inDungeon = "Interface\\Icons\\INV_Misc_Key_03",
+    inRaid = "Interface\\Icons\\INV_Misc_Head_Dragon_01",
+    inPvp = "Interface\\Icons\\INV_BannerPVP_02",
     mainHand = "Interface\\Icons\\INV_Sword_04",
     offHand = "Interface\\Icons\\INV_Weapon_ShortBlade_05",
     foodItem = "Interface\\Icons\\INV_Misc_Food_15",

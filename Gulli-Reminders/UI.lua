@@ -719,6 +719,12 @@ local function build()
 
     -- Right: when and how the panel shows, then the player's own reminders.
     local pc, ph, looks = S.CompactCard(rightCol, cw, {
+        { L.SEC_PLACES, {
+            switch("inWorld", L.OPT_IN_WORLD, L.OPT_IN_WORLD_D),
+            switch("inDungeon", L.OPT_IN_DUNGEON, L.OPT_IN_DUNGEON_D),
+            switch("inRaid", L.OPT_IN_RAID, L.OPT_IN_RAID_D),
+            switch("inPvp", L.OPT_IN_PVP, L.OPT_IN_PVP_D),
+        }, L.SEC_PLACES_HINT },
         { L.SEC_WHEN, {
             switch("inRest", L.OPT_REST, L.OPT_REST_D),
             pick("alert", L.OPT_ALERT, nil, ns.ALERTS, function(v) return L["ALERT_" .. v] end),
