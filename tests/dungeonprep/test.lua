@@ -4214,7 +4214,13 @@ test("assignment: the group is spread over the plan's places by role, and the le
         local kinds = {}
         for _, s in ipairs(ns.AssignSlots(npc)) do kinds[s.kind] = (kinds[s.kind] or 0) + 1 end
         assert((kinds.tank or 0) >= 1 and kinds.melee == 1 and (kinds.ranged or 0) >= 1, "places of " .. npc)
+        -- the Off tank place is always there (owner, 2026-12-12)
+        assert(kinds.tank >= 2, "an Off tank place for " .. npc)
     end
+
+    eq(ns.AssignSlots(259867)[2].label, L.AS_OT, "Chillhowl: Rime Slam is taken in turns")
+    eq(ns.AssignSlots(250077)[2].label, L.AS_OT, "Kathris: a swap on Shrouding Bolt")
+    eq(ns.AssignSlots(259866)[2].label, L.AS_OT, "also where one tank is enough")
 
     fakeRaid(RAID20)
     local n, moved
@@ -4389,9 +4395,10 @@ test("assignment: the panel stands beside the journal on the Tactics tab, moves 
     ns.SetTacticBoss(250076)
     ns.FillTactics("HYJAL")
     eq(st.boss.npc, 250076)
-    local two
-    for i = 1, st.nb do if st.blocks[i].slot.label == L.AS_OT then two = true end end
-    assert(not two, "one tank there")
+    local ranged = 0
+    for i = 1, st.nb do if st.blocks[i].slot.kind == "ranged" then ranged = ranged + 1 end end
+    eq(ranged, #ns.AssignSlots(250076) - 3, "its own ranged groups")
+    assert(place(L.AS_OT), "the Off tank place is there too")
     -- another tab hides it; a boss with no tactic too
     ns.ShowTab(1)
     assert(not f:IsShown())
