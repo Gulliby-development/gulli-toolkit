@@ -4444,7 +4444,7 @@ test("assignment: the panel stands beside the journal on the Tactics tab, moves 
     assert(not p.groups:IsShown())
     f.close:GetScript("OnClick")(f.close)
     assert(not f:IsShown() and p.groups:IsShown())
-    eq(ns.db.tacPanel, false)
+    eq(ns.db.tacPanel, nil, "the pick is not saved")
     ns.FillTactics("HYJAL")
     assert(not f:IsShown())
     p.groups:GetScript("OnClick")(p.groups)
@@ -4454,6 +4454,77 @@ test("assignment: the panel stands beside the journal on the Tactics tab, moves 
     ns.FillTactics("HYJAL")
     assert(not f:IsShown())
     ns.paused = nil
+end)
+
+test("assignment: the panel opens by itself only in a raid, else it waits behind the Groups button", function()
+    Fake({ level = 60 })
+    local ns = Load()
+    local list = {}
+    fakeRaid(list)
+    ns.db.tacPanel = true -- an older version's saved pick opens nothing
+    ns.Toggle()
+    ns.home, ns.selected = false, "HYJAL"
+    ns.Refresh()
+    ns.boss = 249790
+    ns.ShowTab(7)
+    local p = ns.TacticsPage()
+    eq(ns.AssignFrame(), nil, "outside a raid it is not even built")
+    assert(not ns.AssignShown() and p.groups:IsShown(), "the Groups button is there instead")
+    -- the player opens it: it shows, with nobody in it
+    p.groups:GetScript("OnClick")(p.groups)
+    local f = ns.AssignFrame()
+    assert(f and f:IsShown() and not p.groups:IsShown())
+    ns.ShowTab(1); ns.ShowTab(7)
+    assert(f:IsShown(), "the pick stands while nothing changes")
+    f.close:GetScript("OnClick")(f.close)
+    assert(not f:IsShown() and p.groups:IsShown())
+    -- joining a raid brings it by itself, whatever was picked outside
+    for i, m in ipairs(RAID20) do list[i] = m end
+    p:GetScript("OnEvent")(p, "GROUP_ROSTER_UPDATE")
+    assert(f:IsShown() and not p.groups:IsShown(), "in a raid it opens by itself")
+    eq(ns.AssignState().count, #RAID20)
+    -- closed in the raid: a roster change does not bring it back
+    f.close:GetScript("OnClick")(f.close)
+    p:GetScript("OnEvent")(p, "GROUP_ROSTER_UPDATE")
+    assert(not f:IsShown() and p.groups:IsShown())
+    p.groups:GetScript("OnClick")(p.groups)
+    assert(f:IsShown())
+    -- leaving the raid puts it away again
+    for i = #list, 1, -1 do list[i] = nil end
+    p:GetScript("OnEvent")(p, "GROUP_ROSTER_UPDATE")
+    assert(not f:IsShown() and p.groups:IsShown(), "out of the raid it goes")
+    -- on another tab the roster changes nothing
+    ns.ShowTab(1)
+    for i, m in ipairs(RAID20) do list[i] = m end
+    p:GetScript("OnEvent")(p, "GROUP_ROSTER_UPDATE")
+    assert(not f:IsShown())
+    ns.ShowTab(7)
+    assert(f:IsShown())
+end)
+
+test("assignment: beside the book the panel lies in a leather wallet, in the hub it keeps the skin's look", function()
+    Fake({ level = 60 })
+    local ns = Load()
+    fakeRaid(RAID20)
+    ns.Toggle()
+    ns.home, ns.selected = false, "HYJAL"
+    ns.Refresh()
+    ns.boss = 249790
+    ns.ShowTab(7)
+    local f, win = ns.AssignFrame(), ns.Window()
+    assert(ns.IsBook() and f:IsShown())
+    eq(ns.ASSIGN_W, ns.WALLET.w, "the leather is cut for this width")
+    assert(not f.close:IsShown(), "the cross gives way to the stud on the leather")
+    local st = ns.AssignState()
+    eq(st.book, true)
+    eq(st.gap, ns.BOOK.right + ns.WALLET.left + ns.ASSIGN_GAP_BOOK, "the wallet starts where the cover ends")
+    -- inside the hub: no leather, the skin's cross
+    win.docked = true
+    ns.FillTactics("HYJAL")
+    assert(f.close:IsShown())
+    eq(st.book, false)
+    eq(st.gap, ns.Skin.GAP)
+    win.docked = nil
 end)
 
 test("tactics: a mark is set only by the secure button over its button, never in a fight, never by our code", function()

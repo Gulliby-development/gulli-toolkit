@@ -318,6 +318,9 @@ function ns.BuildTactics(parent)
     p.groups:SetScript("OnClick", function() ns.SetAssignShown(true) end)
     p.groups:Hide()
     p:HookScript("OnHide", function() if ns.FillAssign then ns.FillAssign(nil) end end)
+    -- joining or leaving a raid brings or puts away the panel of who stands where
+    p:RegisterEvent("GROUP_ROSTER_UPDATE")
+    p:SetScript("OnEvent", function(self) if self:IsShown() and ns.AssignRosterChanged then ns.AssignRosterChanged() end end)
     local b = lead.body
     local plan = CreateFrame("Frame", nil, b)
     plan:SetSize(ns.PLAN_W * PLAN_K, ns.PLAN_H * PLAN_K)

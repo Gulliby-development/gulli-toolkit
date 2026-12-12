@@ -241,6 +241,77 @@ def cover():
     return out, win
 
 
+# The wallet: the leather under the panel of who stands where, beside the book. It is cut from
+# the same cover (its left and right ends joined), as high as the book, around a panel of
+# WALLET's size.
+WALLET = dict(w=300, h=624, left=30, right=30, top=40, bottom=36, shadow=14)
+
+
+def wallet():
+    Wd = WALLET
+    sh = Wd["shadow"]
+    full_w = sh * 2 + Wd["left"] + Wd["w"] + Wd["right"]
+    full_h = sh * 2 + Wd["top"] + Wd["h"] + Wd["bottom"]
+    size = (s(full_w), s(full_h))
+    outer = (s(sh), s(sh), s(full_w - sh) - 1, s(full_h - sh) - 1)
+    lw, lh = outer[2] - outer[0] + 1, outer[3] - outer[1] + 1
+    book, _ = cover()
+    bsh = s(G["shadow"])
+    board = book.convert("RGB").crop((bsh, bsh, book.size[0] - bsh, book.size[1] - bsh))
+    painted = None
+    for name in ("cover.png", "cover.jpg"):
+        if (PAINTED / name).exists():
+            painted = Image.open(PAINTED / name).convert("RGB")
+            painted = ImageEnhance.Brightness(ImageEnhance.Color(painted).enhance(0.72)).enhance(0.70)
+            board = painted.resize(board.size, Image.LANCZOS)
+    assert board.size[1] == lh, (board.size, lh)
+    # the cover's left end and its right end, faded into each other in the middle
+    lap = s(24)
+    half = lw // 2 + lap // 2
+    left = board.crop((0, 0, half, lh))
+    right = board.crop((board.size[0] - (lw - half + lap), 0, board.size[0], lh))
+    leather_img = Image.new("RGB", (lw, lh))
+    leather_img.paste(left, (0, 0))
+    ramp = np.zeros((lh, right.size[0]), np.float32)
+    ramp[:, :] = np.clip(np.arange(right.size[0]) / lap, 0, 1)[None, :]
+    leather_img.paste(right, (lw - right.size[0], 0), Image.fromarray((ramp * 255).astype(np.uint8), "L"))
+    mask = rounded(size, outer, s(RADIUS))
+    img = Image.new("RGB", size, (0x2a, 0x19, 0x0e))
+    img.paste(leather_img, (outer[0], outer[1]))
+    wx0, wy0 = sh + Wd["left"], sh + Wd["top"]
+    win = (s(wx0), s(wy0), s(wx0 + Wd["w"]) - 1, s(wy0 + Wd["h"]) - 1)
+    well = rounded(size, (win[0] - s(4), win[1] - s(3), win[2] + s(4), win[3] + s(7)), s(8))
+    img = shade(img, well.filter(ImageFilter.GaussianBlur(s(4))), (0, 0, 0), 0.8)
+    d = ImageDraw.Draw(img)
+    for i, c in enumerate(((0xb9, 0xa5, 0x7c), (0x8f, 0x7d, 0x5a), (0x6e, 0x5f, 0x43))):
+        y = win[3] + 1 + s(0.5) + i * s(1.5)
+        d.rounded_rectangle([win[0] + s(2 + i), y, win[2] - s(2 + i), y + max(1, s(1)) - 1], radius=1, fill=c)
+    alpha = Image.new("L", size, 0)
+    alpha.paste(ImageChops.offset(mask, 0, s(4)).filter(ImageFilter.GaussianBlur(s(5))).point(lambda p: int(p * 0.62)))
+    alpha = ImageChops.lighter(alpha, mask)
+    img = Image.composite(img, Image.new("RGB", size, (0, 0, 0)), mask)
+    out = img.convert("RGBA")
+    out.putalpha(alpha)
+    return out, win
+
+
+def wallet_bands():
+    full, win = wallet()
+    w, h = full.size
+    top, bottom = win[1], h - (win[3] + 1)
+    side_l, side_r = win[0], w - (win[2] + 1)
+    assert w <= 1024 and top + bottom <= 256 and side_l + side_r <= 256, (w, top, bottom, side_l, side_r)
+    hz = Image.new("RGBA", (1024, 256), (0, 0, 0, 0))
+    hz.paste(full.crop((0, 0, w, top)), (0, 0))
+    hz.paste(full.crop((0, win[3] + 1, w, h)), (0, top))
+    save(hz, "WalletH")
+    vt = Image.new("RGBA", (256, 2048), (0, 0, 0, 0))
+    vt.paste(full.crop((0, win[1], side_l, win[3] + 1)), (0, 0))
+    vt.paste(full.crop((win[2] + 1, win[1], w, win[3] + 1)), (side_l, 0))
+    save(vt, "WalletV")
+    return full, win
+
+
 RIBBON = (128, 64)   # twice the size: a bookmark is 32 units high, its caps 12 wide
 RIBBON_CAP = 24
 
@@ -545,6 +616,7 @@ def main():
     save(cloth, "Ribbon")
     save(trim, "RibbonTrim")
     ornaments()
+    wallet_bands()
     if len(sys.argv) > 1:
         # the whole cover on a grey ground with the window's place left dark, to look at
         look = Image.new("RGBA", full.size, (58, 66, 60, 255))

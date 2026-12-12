@@ -1450,7 +1450,7 @@ S.dungeonprep = {
     raid = { spec = dp60, margin = 70, open = function(ns)
         ns.home = false; ns.selected = os.getenv("MAPKEY") or "HYJAL"; ns.Toggle()
     end },
-    raidtactics = { spec = dp60, margin = 380, open = function(ns)
+    raidtactics = { spec = dp60, margin = 480, open = function(ns)
         ns.home = false; ns.selected = os.getenv("MAPKEY") or "HYJAL"; ns.Toggle(); ns.ShowTab(7)
         ns.tacBoss = tonumber(os.getenv("TACBOSS")) or 249787
         -- TACRAID=1 puts the player in a raid, so the panel of who stands where has people
