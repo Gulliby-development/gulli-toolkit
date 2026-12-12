@@ -492,12 +492,13 @@ RAID_PATTERNS = set()
 
 def closed(att, spell, src, train):
     """Recipes WoW Forever does not have yet by AllTheThings (the same rule as Atlas Treasury's
-    gone_content): the recipe's own spell, or its pattern when no trainer teaches it (Mageblood
+    gone_content), and those nothing teaches (its NOT_GIVEN): the recipe's own spell, or its
+    pattern when no trainer teaches it (Mageblood
     Elixir: Rin'wosho the Trader stands on Yojamba Isle, which Forever keeps closed)."""
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "treasury"))
     import build_data as treasury  # noqa: E402 (a sibling generator, read only for its rule)
     items, spells = treasury.gone_content(att)
-    out = set()
+    out = {sid for sid in treasury.NOT_GIVEN if sid in spell}
     for sid in spell:
         e = src.get(sid)
         if e and len(e) > 1 and e[1] in RAID_PATTERNS:
@@ -533,6 +534,15 @@ def main():
     vend = supplies(wh, sellers)
     if att:
         out_gone |= closed(att, spell, src, train)
+        sys.path.insert(0, os.path.join(HERE, "..", "treasury"))
+        import build_data as treasury  # noqa: E402 (a sibling generator, read only for its rule)
+        for sid, place in treasury.recipe_places(att).items():
+            # AllTheThings names who teaches it (a trainer's rank, an NPC) or where it drops
+            if how.get(sid) == "o":
+                if place == "trainer":
+                    del how[sid]
+                else:
+                    how[sid] = place[0]
     spell = {k: v for k, v in spell.items() if k not in out_gone}
     src = {k: v for k, v in src.items() if k not in out_gone}
     train = {k: v for k, v in train.items() if k not in out_gone}

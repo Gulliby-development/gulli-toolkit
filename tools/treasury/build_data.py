@@ -1165,7 +1165,18 @@ GONE_LONG = re.compile(r"--\[(=*)\[")
 GONE_ID = re.compile(r"\b(i|r|recipe|spell)\(\s*(\d+)")
 GONE_NPC = re.compile(r"\bn\(\s*(\d+)|\bqg\s*=\s*(\d+)")
 GONE_LINE = re.compile(r"--(?!\[=*\[)[^\n]*")
-GONE_CLOSED, GONE_NPC_KIND, GONE_SOD = 1, 2, 3
+GONE_CLOSED, GONE_NPC_KIND, GONE_SOD, GONE_HIDDEN = 1, 2, 3, 4
+# Recipes the client lists that nothing in WoW Forever teaches: Wowhead's page says "Recipe
+# Hidden Until Known" and names no pattern, AllTheThings keeps it under its unknown recipes.
+# Hidden like the gone content, also in Craft Profit (owner, 2026-12-12).
+NOT_GIVEN = {1217189: "Enchant Bracer - Spell Power"}
+# Where AllTheThings names a recipe spell r(...) outside its catalogs: the profession modules list
+# what the trainers teach by rank; in a dungeon or zone file the call it stands in says how: a
+# quest q(...) teaches it (Gloom'rel's Smelt Dark Iron), an NPC n(...) teaches it (Zap Farflinger's
+# Dimensional Ripper - Everlook), an object or item o(...)/i(...) is found or drops (the Journal
+# of Jandice Barov teaches Felcloth Bag). Only for a recipe no other source names.
+PLACE_DIRS = ("professions", "dungeons & raids", "zones")
+PLACE_CALL = {"q": "quest", "n": "trainer", "o": "drop", "i": "drop"}
 # Season of Discovery items; WoW Forever's own items come after them (as in Craft Profit's
 # generator). A recipe whose pattern is such an item and that no source gives in WoW Forever
 # (Wowhead says "unconfirmed in Forever") is hidden with the others (owner, 2026-12-12).
@@ -1195,6 +1206,68 @@ def raid_loot():
     return places, areas
 
 
+def att_alive(text):
+    """(alive, dead blocks): the text of an AllTheThings file without its comments, and the
+    commented-out blocks."""
+    parts, dead, i = [], [], 0
+    while True:
+        m = GONE_LONG.search(text, i)
+        if not m:
+            parts.append(text[i:])
+            break
+        parts.append(text[i:m.start()])
+        end = text.find("]" + m.group(1) + "]", m.end())
+        if end < 0:
+            dead.append(text[m.end():])
+            break
+        dead.append(text[m.end():end])
+        i = end + len(m.group(1)) + 2
+    return GONE_LINE.sub("", "".join(parts)), dead
+
+
+def enclosing(text, pos):
+    """The name of the innermost call that holds text[pos] ("q" for q(...)), or ""."""
+    depth = 0
+    for i in range(pos - 1, -1, -1):
+        c = text[i]
+        if c in ")}":
+            depth += 1
+        elif c in "({":
+            if depth:
+                depth -= 1
+            elif c == "(":
+                m = re.search(r"([A-Za-z_]\w*)\s*$", text[:i])
+                return m.group(1) if m else ""
+    return ""
+
+
+def recipe_places(att):
+    """Recipe spell -> "trainer", "quest" or "drop" by where AllTheThings names it (PLACE_DIRS)."""
+    root = os.path.join(att, ".contrib", ".db", "forever")
+    out = {}
+    for folder in PLACE_DIRS:
+        for dp, _, files in sorted(os.walk(os.path.join(root, folder))):
+            for fn in sorted(files):
+                if not fn.endswith(".lua"):
+                    continue
+                with open(os.path.join(dp, fn), encoding="utf-8", errors="replace") as f:
+                    alive, _ = att_alive(f.read())
+                for m in re.finditer(r"\br\(\s*(\d+)", alive):
+                    kind = "trainer" if folder == "professions" else PLACE_CALL.get(enclosing(alive, m.start()))
+                    if kind:
+                        out.setdefault(int(m.group(1)), kind)
+    return out
+
+
+def cp_generator():
+    """Craft Profit's generator as a module (its ATT pattern pairs and trainer lists)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("cp_build_data", os.path.join(HERE, "..", "craftprofit", "build_data.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def gone_content(att):
     """(items, spells): id -> 1 closed content, 2 an NPC that is not in the game yet."""
     root = os.path.join(att, ".contrib", ".db", "forever")
@@ -1209,20 +1282,7 @@ def gone_content(att):
                 continue
             with open(os.path.join(dp, fn), encoding="utf-8", errors="replace") as f:
                 text = f.read()
-            parts, dead, i = [], [], 0
-            while True:
-                m = GONE_LONG.search(text, i)
-                if not m:
-                    parts.append(text[i:])
-                    break
-                parts.append(text[i:m.start()])
-                end = text.find("]" + m.group(1) + "]", m.end())
-                if end < 0:
-                    dead.append(text[m.end():])
-                    break
-                dead.append(text[m.end():end])
-                i = end + len(m.group(1)) + 2
-            alive = GONE_LINE.sub("", "".join(parts))
+            alive, dead = att_alive(text)
             ids = GONE_ID.findall(alive)
             for k, v in ids:
                 live["r" if k in ("r", "recipe", "spell") else "i"].add(int(v))
@@ -1284,6 +1344,14 @@ def build(att):
                 rep_of[item] = (fid, row[1])
 
     recipes, pat, by_pattern, npcs, fx = {}, {}, {}, {}, {}
+    cp = cp_generator()
+    # a pattern AllTheThings pairs with its recipe, for a recipe no other source gives one
+    # (Plans: Officer's Wristguard, sold for the trade camp's currency)
+    att_pattern = {}
+    for item, spell in sorted(cp.att_teaches(att).items()):
+        att_pattern.setdefault(spell, item)
+    places = recipe_places(att)
+    taught = cp.TRAINER_HAND | cp.TRAINER_TOO
     raid_places, raid_areas = raid_loot()
     rdrop = {}
     for line in LINES:
@@ -1292,7 +1360,9 @@ def build(att):
             spell, item, count, learn, yellow, grey, free, has_pattern = b[:8]
             w = wh.get(spell) or {}
             s = src.get(spell)
-            pattern = (s[1] if s else 0) or (w.get("pattern") or 0)
+            pattern = (s[1] if s else 0) or (w.get("pattern") or 0) or att_pattern.get(spell, 0)
+            if not has_pattern and pattern in rep_of:
+                has_pattern = True  # its pattern is a faction's ware
             if free:
                 kind, ref = "starter", 0
             elif not has_pattern:
@@ -1300,18 +1370,23 @@ def build(att):
                 # a recipe nobody knows a source for is "other", never a trainer's.
                 codes = w.get("source") or []
                 cost = train.get(spell) or w.get("trainingcost") or 0
-                if cost or WH_TRAINER in codes:
+                if cost or WH_TRAINER in codes or spell in taught or places.get(spell) == "trainer":
                     kind, ref = "trainer", cost
-                elif WH_QUEST in codes:
+                elif WH_QUEST in codes or places.get(spell) == "quest":
                     kind, ref = "quest", 0
-                elif WH_DROP in codes or WH_FISHED in codes:
+                elif WH_DROP in codes or WH_FISHED in codes or places.get(spell) == "drop":
                     kind, ref = "drop", 0
                 else:
-                    kind, ref = "other", 0
+                    # the pattern stays its ref, so a closed one hides it (Greater Dreamless Sleep)
+                    kind, ref = "other", pattern
             else:
-                codes = w.get("source") or []
+                # the pattern's own sources too (Plans: Frostguard drops from Foreman Marcrid)
+                codes = (w.get("source") or []) + ((w.get("patternSource") or {}).get("source") or [])
                 ref = pattern
-                if pattern in rep_of:
+                if spell in cp.TRAINER_TOO:
+                    # a trainer teaches it besides the pattern the specialists make
+                    kind, ref = "trainer", train.get(spell, 0)
+                elif pattern in rep_of:
                     kind = "rep"
                 elif s and s[0] == "v":
                     kind = "vendor"
@@ -1329,6 +1404,8 @@ def build(att):
                 else:
                     kind = "other"
                 # a raid's drop that no other source names ("r" in Craft Profit's data): where
+                if kind == "other" and places.get(spell) in ("quest", "drop"):
+                    kind = places[spell]
                 if kind == "other" and pattern in raid_places:
                     kind = "drop"
                     rdrop[pattern] = raid_places[pattern]
@@ -1420,6 +1497,8 @@ def build(att):
                 why = None  # it drops in a raid that is open
             if not why and kind == KINDS["other"] and ref in SOD_ITEMS:
                 why = GONE_SOD
+            if not why and spell in NOT_GIVEN:
+                why = GONE_HIDDEN
             if why:
                 gone["s"][spell] = why
     used_items = {r[0] for rows in rep.values() for r in rows} | {r[0] for r in world} | {r[0] for r in real}
