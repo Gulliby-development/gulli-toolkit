@@ -725,6 +725,63 @@ end
 
 ---- Settings ----------------------------------------------------------------------------------
 
+-- The settings: two cards side by side. Left what the kit and the notices do; right the
+-- button on the screen, with a small picture of how its list unfolds, drawn from the same
+-- places the real list takes (ns.HudPlaces).
+local PREVIEW_N, PREVIEW_H = 5, 230
+local PREVIEW_LEFT = { 2520, false, 3480, 1740, 600 }     -- sample seconds left per icon
+
+local function previewIcon(parent, size)
+    local b = CreateFrame("Frame", nil, parent)
+    S.HudIcon(b, size)
+    b.time = S.Text(b, 12, S.TEXT, "OUTLINE")
+    b.time:SetWordWrap(false)
+    return b
+end
+
+local PREVIEW_AT = {
+    RIGHT = { "LEFT", "RIGHT", 4, 0 }, LEFT = { "RIGHT", "LEFT", -4, 0 },
+    TOP = { "BOTTOM", "TOP", 0, 2 }, BOTTOM = { "TOP", "BOTTOM", 0, -2 },
+}
+local function paintPreview()
+    local pv = conf.preview
+    if not (pv and ns.HudPlaces) then return end
+    local box = ns.HUD_BOX
+    local cells, around = ns.HudPlaces(PREVIEW_N, ns.HudLayout(), ns.HudDir(), "RIGHT")
+    if not conf.pvMain then
+        conf.pvHold = CreateFrame("Frame", nil, pv)
+        conf.pvHold:SetSize(1, 1)
+        conf.pvHold:SetPoint("CENTER")
+        conf.pvMain = previewIcon(conf.pvHold, box.main)
+        conf.pvMain:SetIcon("Interface\\AddOns\\Gulli-BuffAdvisor\\icon")
+        conf.pvIcons = {}
+    end
+    local main, shown = conf.pvMain, conf.pvIcons
+    main:ClearAllPoints()
+    -- a long list is shown smaller, so the whole of it is in the picture
+    local room = conf.pvRoom or 300
+    conf.pvHold:SetScale(math.max(0.5, math.min(1, (PREVIEW_H - 16) / around.h, (room - 16) / around.w)))
+    main:SetPoint("CENTER", conf.pvHold, "CENTER", -around.x, -around.y)
+    for i, c in ipairs(cells) do
+        local b = shown[i]
+        if not b then
+            b = previewIcon(conf.pvHold, box.size)
+            b:SetIcon(ns.SLOT_ICON[ns.SLOTS[i]])
+            shown[i] = b
+        end
+        b:ClearAllPoints()
+        b:SetPoint("CENTER", main, "CENTER", c.x, c.y)
+        local left = PREVIEW_LEFT[i]
+        local m = left and math.floor(left / 60 + 0.5)
+        b.time:SetText(m and (c.tiny and L.HUD_M or L.SPAN_M):format(m) or "")
+        local at = PREVIEW_AT[c.cap]
+        b.time:ClearAllPoints()
+        b.time:SetPoint(at[1], b, at[2], at[3], at[4])
+        b:SetState(left and (left <= 600 and "soon" or "ok") or "need")
+        b:SetDone(left and left > 600 or false)
+    end
+end
+
 local function settingsPage(body, width)
     local page = S.ScrollPage(body, width)
     conf.page = page
@@ -733,41 +790,70 @@ local function settingsPage(body, width)
         return { L["OPT_" .. up], L["TIP_" .. up], function() return ns.db[key] end,
                  function(v) ns.SetPref(key, v and true or false) end, icon = ns.OPT_ICON[key] }
     end
+    local function pick(key, values, prefix, icon, valueIcon)
+        return { L["OPT_" .. key:upper()], L["TIP_" .. key:upper()], function() return ns.db[key] end,
+                 function(v) ns.SetPref(key, v); ns.Refresh() end, icon = icon, values = values,
+                 text = function(v) return L[prefix .. tostring(v or ns.db[key] or values[1]):upper()] end,
+                 valueIcon = valueIcon }
+    end
     local values = {}
     for i, c in ipairs(ns.CONTEXTS) do values[i] = c end
+    local half = math.floor((width - S.GAP) / 2)
     conf.soon = S.Stepper(page.inner, function() return ns.db.soonMin end,
         function(v) ns.SetPref("soonMin", v) end, 1, 0, 15, nil, 100)
-    local card, h, grid = S.CompactCard(page.inner, width, {
+    local left, lh, lgrid = S.CompactCard(page.inner, half, {
         { L.SEC_SET_KIT, {
+            pick("context", values, "CTX_", ns.CTX_ICON.auto, function(v) return ns.CTX_ICON[v] end),
             sw("budget"),
-            { L.OPT_CONTEXT, L.TIP_CONTEXT, function() return ns.db.context end,
-              function(v) ns.SetPref("context", v) end, icon = ns.CTX_ICON.auto, values = values,
-              text = function(v) return L["CTX_" .. tostring(v or ns.db.context or "auto"):upper()] end,
-              valueIcon = function(v) return ns.CTX_ICON[v] end },
+            sw("needFlask"),
+        } },
+        { L.SEC_SET_NOTE, {
+            sw("notify"),
             { L.OPT_SOON, L.TIP_SOON, icon = ns.OPT_ICON.soonMin, control = conf.soon },
+            sw("tooltip"),
         } },
-        { L.SEC_SET_NOTE, { sw("notify"), sw("tooltip") } },
-        { L.SEC_SET_RAID, { sw("needFlask") } },
+    }, 1)
+    -- a ring goes all round the button: it has no side
+    local dirRow = pick("hudDir", ns.HUD_DIRS, "DIR_", ns.OPT_ICON.hudDir)
+    dirRow.when = function() return ns.HudLayout() ~= "ring" end
+    local right, rh, rgrid = S.CompactCard(page.inner, half, {
         { L.SEC_SET_HUD, {
-            { L.OPT_HUDDIR, L.TIP_HUDDIR, function() return ns.db.hudDir end,
-              function(v) ns.SetPref("hudDir", v) end, icon = ns.OPT_ICON.hudDir, values = ns.HUD_DIRS,
-              text = function(v) return L["DIR_" .. tostring(v or ns.db.hudDir or "right"):upper()] end },
+            pick("hudLayout", ns.HUD_LAYOUTS, "LAY_", ns.OPT_ICON.hudLayout),
+            dirRow,
         } },
-    }, 2)
-    conf.card, conf.grid = card, grid
-    local st = S.Stack(page.inner)
-    st:Add(card, h)
-    conf.note = S.Note(page.inner, 12)
-    conf.note:SetText(L.SET_HUD_NOTE)
-    st:Add(conf.note, 34)
-    page:SetContent(st:Height())
+    }, 1)
+    -- under the two cells: the picture, then where the button is switched on
+    local inner = half - 2 * S.INSET
+    local top = rh - 2 * S.INSET + 8
+    local head = S.Text(right.body, 12, S.GOLD_DIM, nil, "bold")
+    head:SetPoint("TOPLEFT", 0, -top)
+    head:SetText(S.Upper(L.SET_PREVIEW))
+    local pv = CreateFrame("Frame", nil, right.body)
+    pv:SetSize(inner, PREVIEW_H)
+    pv:SetPoint("TOPLEFT", 0, -(top + 20))
+    S.Box(pv, S.INPUT, S.EDGE, S.R_MD)
+    if pv.SetClipsChildren then pv:SetClipsChildren(true) end
+    conf.preview, conf.pvRoom = pv, inner
+    local note, nh = S.Paragraph(right.body, L.SET_HUD_NOTE, inner, 12)
+    note:SetPoint("TOPLEFT", pv, "BOTTOMLEFT", 0, -8)
+    conf.note = note
+    local h = math.max(lh, rh + 8 + 20 + PREVIEW_H + 8 + math.max(nh or 0, 30) + 4)
+    left:SetSize(half, lh)
+    right:SetSize(half, h)
+    left:SetPoint("TOPLEFT", 0, 0)
+    right:SetPoint("TOPLEFT", half + S.GAP, 0)
+    conf.card, conf.grid, conf.hudCard, conf.hudGrid = left, lgrid, right, rgrid
+    page:SetContent(h)
+    paintPreview()
     return page
 end
 
 local function paintSettings()
     if conf.soon and conf.soon.Refresh then conf.soon:Refresh() end
-    local g = conf.grid
-    if type(g) == "table" and g.Refresh then g:Refresh() end
+    for _, g in ipairs({ conf.grid, conf.hudGrid }) do
+        if type(g) == "table" and g.Refresh then g:Refresh() end
+    end
+    paintPreview()
 end
 
 ---- The window --------------------------------------------------------------------------------

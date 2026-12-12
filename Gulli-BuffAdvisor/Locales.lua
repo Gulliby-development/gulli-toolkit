@@ -91,6 +91,10 @@ T.en = {
     SPEC_BACK = "Back to my specs", FOOT_VIEW = "Looking at %s, %s. Your own kit stays as it is.",
     SEC_SET_HUD = "Button on the screen", OPT_HUDDIR = "List opens to", TIP_HUDDIR = "Point at the button and its list of the kit opens to this side.",
     DIR_RIGHT = "Right", DIR_LEFT = "Left", DIR_DOWN = "Down", DIR_UP = "Up",
+    HUD_H = "%dh", HUD_M = "%dm", HUD_S = "%ds",
+    OPT_HUDLAYOUT = "List unfolds as", TIP_HUDLAYOUT = "A line, a double list, a ring round the button or a fan. The time a buff has left stands beside its icon.",
+    LAY_LINE = "Line", LAY_DOUBLE = "Double list", LAY_RING = "Ring", LAY_FAN = "Fan",
+    SET_PREVIEW = "How it will look",
 }
 
 T.de = {
@@ -175,6 +179,10 @@ T.de = {
     SPEC_BACK = "Zu meinen Specs", FOOT_VIEW = "Ansicht: %s, %s. Dein eigenes Set bleibt, wie es ist.",
     SEC_SET_HUD = "Knopf auf dem Bildschirm", OPT_HUDDIR = "Liste öffnet nach", TIP_HUDDIR = "Zeige auf den Knopf, und die Liste des Sets öffnet sich zu dieser Seite.",
     DIR_RIGHT = "Rechts", DIR_LEFT = "Links", DIR_DOWN = "Unten", DIR_UP = "Oben",
+    HUD_H = "%dh", HUD_M = "%dm", HUD_S = "%ds",
+    OPT_HUDLAYOUT = "Liste entfaltet sich als", TIP_HUDLAYOUT = "Eine Reihe, eine Doppelliste, ein Ring um den Knopf oder ein Fächer. Die Restzeit eines Buffs steht neben seinem Symbol.",
+    LAY_LINE = "Reihe", LAY_DOUBLE = "Doppelliste", LAY_RING = "Ring", LAY_FAN = "Fächer",
+    SET_PREVIEW = "So sieht es aus",
 }
 
 T.es = {
@@ -259,6 +267,10 @@ T.es = {
     SPEC_BACK = "A mis especializaciones", FOOT_VIEW = "Viendo: %s, %s. Tu propio equipo no cambia.",
     SEC_SET_HUD = "Botón en pantalla", OPT_HUDDIR = "La lista se abre hacia", TIP_HUDDIR = "Apunta al botón y la lista del equipo se abre hacia este lado.",
     DIR_RIGHT = "Derecha", DIR_LEFT = "Izquierda", DIR_DOWN = "Abajo", DIR_UP = "Arriba",
+    HUD_H = "%dh", HUD_M = "%dm", HUD_S = "%ds",
+    OPT_HUDLAYOUT = "La lista se despliega en", TIP_HUDLAYOUT = "Una línea, una lista doble, un anillo alrededor del botón o un abanico. El tiempo que le queda a un beneficio está junto a su icono.",
+    LAY_LINE = "Línea", LAY_DOUBLE = "Lista doble", LAY_RING = "Anillo", LAY_FAN = "Abanico",
+    SET_PREVIEW = "Así se verá",
 }
 
 T.fr = {
@@ -343,6 +355,10 @@ T.fr = {
     SPEC_BACK = "Vers mes spécialisations", FOOT_VIEW = "Aperçu : %s, %s. Votre propre kit ne change pas.",
     SEC_SET_HUD = "Bouton à l'écran", OPT_HUDDIR = "La liste s'ouvre vers", TIP_HUDDIR = "Pointez le bouton et la liste du kit s'ouvre de ce côté.",
     DIR_RIGHT = "Droite", DIR_LEFT = "Gauche", DIR_DOWN = "Bas", DIR_UP = "Haut",
+    HUD_H = "%dh", HUD_M = "%dm", HUD_S = "%ds",
+    OPT_HUDLAYOUT = "La liste se déploie en", TIP_HUDLAYOUT = "Une ligne, une liste double, un anneau autour du bouton ou un éventail. Le temps restant d'une amélioration est écrit à côté de son icône.",
+    LAY_LINE = "Ligne", LAY_DOUBLE = "Liste double", LAY_RING = "Anneau", LAY_FAN = "Éventail",
+    SET_PREVIEW = "Aperçu",
 }
 
 T.pl = {
@@ -427,6 +443,10 @@ T.pl = {
     SPEC_BACK = "Do moich specjalizacji", FOOT_VIEW = "Podgląd: %s, %s. Twój własny zestaw się nie zmienia.",
     SEC_SET_HUD = "Przycisk na ekranie", OPT_HUDDIR = "Lista otwiera się w", TIP_HUDDIR = "Wskaż przycisk, a lista zestawu otworzy się w tę stronę.",
     DIR_RIGHT = "Prawo", DIR_LEFT = "Lewo", DIR_DOWN = "Dół", DIR_UP = "Górę",
+    HUD_H = "%dg", HUD_M = "%dm", HUD_S = "%ds",
+    OPT_HUDLAYOUT = "Lista rozwija się jako", TIP_HUDLAYOUT = "Linia, podwójna lista, pierścień wokół przycisku albo wachlarz. Czas, który został wzmocnieniu, stoi obok jego ikony.",
+    LAY_LINE = "Linia", LAY_DOUBLE = "Podwójna lista", LAY_RING = "Pierścień", LAY_FAN = "Wachlarz",
+    SET_PREVIEW = "Tak to będzie wyglądać",
 }
 
 T.pt = {
@@ -511,6 +531,10 @@ T.pt = {
     SPEC_BACK = "Para as minhas especializações", FOOT_VIEW = "A ver: %s, %s. O teu próprio kit não muda.",
     SEC_SET_HUD = "Botão no ecrã", OPT_HUDDIR = "A lista abre para", TIP_HUDDIR = "Aponta para o botão e a lista do kit abre para este lado.",
     DIR_RIGHT = "Direita", DIR_LEFT = "Esquerda", DIR_DOWN = "Baixo", DIR_UP = "Cima",
+    HUD_H = "%dh", HUD_M = "%dm", HUD_S = "%ds",
+    OPT_HUDLAYOUT = "A lista abre como", TIP_HUDLAYOUT = "Uma linha, uma lista dupla, um anel em volta do botão ou um leque. O tempo que resta a um bônus fica ao lado do ícone.",
+    LAY_LINE = "Linha", LAY_DOUBLE = "Lista dupla", LAY_RING = "Anel", LAY_FAN = "Leque",
+    SET_PREVIEW = "Como vai ficar",
 }
 
 T.ru = {
@@ -593,8 +617,12 @@ T.ru = {
     HUD_TIP_USE = "Клик: применить %s", HUD_TIP_LEFT = "Осталось: %s", HUD_TIP_OPEN = "Правый клик: открыть окно",
     HUD_TIP_NONE = "Сейчас применять нечего", HUD_MOVE = "Тяните, чтобы передвинуть",
     SPEC_BACK = "К моим специализациям", FOOT_VIEW = "Просмотр: %s, %s. Ваш собственный набор не меняется.",
-    SEC_SET_HUD = "Кнопка на экране", OPT_HUDDIR = "Список открывается", TIP_HUDDIR = "Наведите на кнопку, и список набора откроется в эту сторону.",
+    SEC_SET_HUD = "Кнопка на экране", OPT_HUDDIR = "Куда открывается", TIP_HUDDIR = "Наведите на кнопку, и список набора откроется в эту сторону.",
     DIR_RIGHT = "Вправо", DIR_LEFT = "Влево", DIR_DOWN = "Вниз", DIR_UP = "Вверх",
+    HUD_H = "%dч", HUD_M = "%dм", HUD_S = "%dс",
+    OPT_HUDLAYOUT = "Форма списка", TIP_HUDLAYOUT = "Линией, двойным списком, кольцом вокруг кнопки или веером. Время, которое осталось эффекту, стоит рядом с его иконкой.",
+    LAY_LINE = "Линия", LAY_DOUBLE = "Двойной список", LAY_RING = "Кольцо", LAY_FAN = "Веер",
+    SET_PREVIEW = "Как это будет выглядеть",
 }
 
 T.zh = {
@@ -679,6 +707,10 @@ T.zh = {
     SPEC_BACK = "返回我的专精", FOOT_VIEW = "查看：%s，%s。你自己的消耗品不变。",
     SEC_SET_HUD = "屏幕上的按钮", OPT_HUDDIR = "列表展开方向", TIP_HUDDIR = "指向按钮，消耗品列表会向这一侧展开。",
     DIR_RIGHT = "右", DIR_LEFT = "左", DIR_DOWN = "下", DIR_UP = "上",
+    HUD_H = "%d时", HUD_M = "%d分", HUD_S = "%d秒",
+    OPT_HUDLAYOUT = "列表展开样式", TIP_HUDLAYOUT = "一行、双列、环绕按钮的圆环或扇形。增益的剩余时间写在图标旁边。",
+    LAY_LINE = "一行", LAY_DOUBLE = "双列", LAY_RING = "圆环", LAY_FAN = "扇形",
+    SET_PREVIEW = "预览",
 }
 
 ns.T = T

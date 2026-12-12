@@ -18,10 +18,11 @@ ns.CHAT_MAX = 255
 ns.HUD_MAX = 10
 ns.DEFAULTS = {
     context = "auto", budget = false, notify = true, tooltip = true, hud = false, soonMin = 2,
-    needFlask = false, onlyNew = false, hudDir = "right",
+    needFlask = false, onlyNew = false, hudDir = "right", hudLayout = "line",
 }
 -- Where the satchel's list flies out to.
 ns.HUD_DIRS = { "right", "left", "down", "up" }
+ns.HUD_LAYOUTS = { "line", "double", "ring", "fan" }
 ns.OPT_ICON = {
     budget = "Interface\\Icons\\INV_Misc_Coin_02",
     notify = "Interface\\Icons\\INV_Misc_Bell_01",
@@ -30,6 +31,7 @@ ns.OPT_ICON = {
     soonMin = "Interface\\Icons\\INV_Misc_PocketWatch_01",
     needFlask = "Interface\\Icons\\INV_Potion_62",
     hudDir = "Interface\\Icons\\Ability_Hunter_Pathfinding",
+    hudLayout = "Interface\\Icons\\INV_Misc_Bag_10",
 }
 -- Tabs and tracks: one picture per context and per library type.
 ns.CTX_ICON = {
@@ -1141,7 +1143,7 @@ end
 function ns.SetPref(key, value)
     ns.db[key] = value
     ns.Invalidate()
-    if (key == "hud" or key == "hudDir") and ns.ShowHud then ns.ShowHud() end
+    if (key == "hud" or key == "hudDir" or key == "hudLayout") and ns.ShowHud then ns.ShowHud() end
     ns.Refresh()
 end
 

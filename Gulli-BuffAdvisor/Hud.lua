@@ -3,14 +3,17 @@
 -- uses its item (a secure item button, so only the player's click uses anything); a running
 -- buff shows the time it has left. A click on the satchel itself does nothing, a right click
 -- opens the window. The list has secure buttons, so it opens and closes only out of a fight:
--- it is opened when a fight starts and stays open until its end. The side it flies out to is
--- the hudDir setting. Its show switch and its place are the hub's. Built when first shown.
+-- it is opened when a fight starts and stays open until its end. How it unfolds is the
+-- hudLayout setting (a line, a double list, a ring round the satchel, a fan), the side it
+-- flies out to hudDir. The time stands outside its icon, on the free side, never over it.
+-- Its show switch and its place are the hub's. Built when first shown.
 
 local _, ns = ...
 local L = ns.L
 local S = ns.Skin
 
 local MAIN, SIZE, GAP = 40, 30, 4
+local CAP_SIDE, CAP_LOW, CAP_H = 46, 30, 14     -- the room of a time beside and under an icon
 local AWAY = 0.3     -- seconds off the satchel and its list before the list closes
 local hud, main, fly, moving
 local icons = {}
@@ -36,6 +39,14 @@ local function short(sec)
     return L.SPAN_S:format(math.floor(sec))
 end
 
+-- Under or over an icon there is only the icon's width: the short form.
+local function tiny(sec)
+    if not sec then return "" end
+    if sec >= 3600 then return L.HUD_H:format(math.floor(sec / 3600 + 0.5)) end
+    if sec >= 60 then return L.HUD_M:format(math.floor(sec / 60 + 0.5)) end
+    return L.HUD_S:format(math.floor(sec))
+end
+
 local function aim(b, act)
     b:SetAttribute("type1", act and act.type or nil)
     b:SetAttribute("item1", act and act.item or nil)
@@ -48,7 +59,106 @@ local function dir()
     return "right"
 end
 function ns.HudDir() return dir() end
-local function upright() local d = dir(); return d == "down" or d == "up" end
+local function plan()
+    local d = ns.db and ns.db.hudLayout
+    for _, k in ipairs(ns.HUD_LAYOUTS) do if k == d then return d end end
+    return "line"
+end
+function ns.HudLayout() return plan() end
+
+-- The free side of an upright list: toward the middle of the screen.
+local function freeSide()
+    if ns.hudSide ~= nil then return ns.hudSide end     -- the tests' side
+    local x = hud and hud.GetCenter and hud:GetCenter()
+    local w = UIParent and UIParent.GetWidth and UIParent:GetWidth()
+    if type(x) == "number" and type(w) == "number" and w > 0 and x > w / 2 then return "LEFT" end
+    return "RIGHT"
+end
+
+-- Where every icon stands, as offsets of its middle from the satchel's, and on which side of
+-- it its time is written (cap). Plain numbers, so the tests check that nothing lies over
+-- anything. Returns the cells and the box round them all.
+local RADIUS = MAIN / 2 + GAP + SIZE / 2
+local STEP = SIZE + GAP
+local function radial(a)
+    local c, s = math.cos(a), math.sin(a)
+    if math.abs(c) >= 0.5 then return c > 0 and "RIGHT" or "LEFT" end
+    return s > 0 and "TOP" or "BOTTOM"
+end
+local CENTER = { right = 0, up = math.pi / 2, left = math.pi, down = -math.pi / 2 }
+-- The boxes of a cell: its icon and its time.
+local function rects(c, out)
+    out[#out + 1] = { c.x - SIZE / 2, c.x + SIZE / 2, c.y - SIZE / 2, c.y + SIZE / 2 }
+    local h = CAP_H / 2
+    local w = c.tiny and CAP_LOW or CAP_SIDE
+    if c.cap == "RIGHT" then out[#out + 1] = { c.x + SIZE / 2, c.x + SIZE / 2 + w, c.y - h, c.y + h }
+    elseif c.cap == "LEFT" then out[#out + 1] = { c.x - SIZE / 2 - w, c.x - SIZE / 2, c.y - h, c.y + h }
+    elseif c.cap == "TOP" then out[#out + 1] = { c.x - CAP_LOW / 2, c.x + CAP_LOW / 2, c.y + SIZE / 2, c.y + SIZE / 2 + CAP_H }
+    else out[#out + 1] = { c.x - CAP_LOW / 2, c.x + CAP_LOW / 2, c.y - SIZE / 2 - CAP_H, c.y - SIZE / 2 } end
+end
+local function clear(cells)
+    local all = { { -MAIN / 2, MAIN / 2, -MAIN / 2, MAIN / 2 } }
+    for _, c in ipairs(cells) do rects(c, all) end
+    for i = 1, #all do
+        for j = i + 1, #all do
+            local a, b = all[i], all[j]
+            if a[1] < b[2] and b[1] < a[2] and a[3] < b[4] and b[3] < a[4] then return false end
+        end
+    end
+    return true
+end
+-- Icons on a circle: the radius grows until no icon and no time lies over another.
+local function circle(n, first, step)
+    local r, cells = RADIUS, nil
+    for _ = 1, 60 do
+        cells = {}
+        for i = 1, n do
+            local a = first - (i - 1) * step
+            cells[i] = { x = r * math.cos(a), y = r * math.sin(a), cap = radial(a), tiny = true }
+        end
+        if clear(cells) then break end
+        r = r + 2
+    end
+    return cells
+end
+function ns.HudPlaces(n, layout, d, side)
+    local cells = {}
+    local up = d == "down" or d == "up"
+    local sign = (d == "left" or d == "down") and -1 or 1     -- along the list, in screen terms
+    if layout == "ring" then
+        cells = circle(n, math.pi / 2, n > 0 and 2 * math.pi / n or 0)     -- from the top, clockwise
+    elseif layout == "fan" then
+        local step = n > 1 and math.min(math.pi / (n - 1), math.pi / 4) or 0
+        cells = circle(n, (CENTER[d] or 0) + (n - 1) / 2 * step, step)
+    elseif layout == "double" then
+        for i = 1, n do
+            local along = RADIUS + math.floor((i - 1) / 2) * STEP
+            local first = i % 2 == 1
+            if up then
+                cells[i] = { x = (first and -1 or 1) * STEP / 2, y = sign * along, cap = first and "LEFT" or "RIGHT" }
+            else
+                cells[i] = { x = sign * along, y = (first and 1 or -1) * STEP / 2, cap = first and "TOP" or "BOTTOM", tiny = true }
+            end
+        end
+    else
+        for i = 1, n do
+            local along = RADIUS + (i - 1) * STEP
+            if up then cells[i] = { x = 0, y = sign * along, cap = side or "RIGHT" }
+            else cells[i] = { x = sign * along, y = 0, cap = "BOTTOM", tiny = true } end
+        end
+    end
+    -- the box: the satchel, every icon and every time, so the mouse never leaves it on its way
+    local x0, x1, y0, y1 = -MAIN / 2, MAIN / 2, -MAIN / 2, MAIN / 2
+    for _, c in ipairs(cells) do
+        local l, r, b, t = c.x - SIZE / 2, c.x + SIZE / 2, c.y - SIZE / 2, c.y + SIZE / 2
+        local w = c.tiny and CAP_LOW or CAP_SIDE
+        if c.cap == "RIGHT" then r = r + w elseif c.cap == "LEFT" then l = l - w
+        elseif c.cap == "TOP" then t = t + CAP_H else b = b - CAP_H end
+        x0, x1, y0, y1 = math.min(x0, l - GAP), math.max(x1, r + GAP), math.min(y0, b - GAP), math.max(y1, t + GAP)
+    end
+    return cells, { x = (x0 + x1) / 2, y = (y0 + y1) / 2, w = x1 - x0, h = y1 - y0 }
+end
+ns.HUD_BOX = { size = SIZE, side = CAP_SIDE, low = CAP_LOW, h = CAP_H, main = MAIN }
 
 -- The time a running buff has left now: read with the kit, counted on from there.
 local function leftNow(r)
@@ -60,8 +170,8 @@ end
 local function tip(self)
     if not GameTooltip then return end
     local r = self.r
-    -- never over the list: above a row, beside a column
-    GameTooltip:SetOwner(self, upright() and "ANCHOR_RIGHT" or "ANCHOR_TOP")
+    -- never over the list: beside the whole of it
+    GameTooltip:SetOwner(fly and fly:IsShown() and fly or self, "ANCHOR_RIGHT")
     local id = r and (r.use or r.by or r.pick)
     if self.isMain or not id then
         GameTooltip:SetText(L.TITLE, 1, 0.82, 0)
@@ -111,6 +221,8 @@ local function button(name, size)
     dress(b, size)
     b:SetScript("PostClick", postClick)
     b:SetScript("OnEnter", tip)
+    b.time = S.Text(b, 12, S.TEXT, "OUTLINE")
+    b.time:SetWordWrap(false)
     return b
 end
 
@@ -179,10 +291,20 @@ local function paint(b, r)
     local id = r and (r.use or r.by or r.pick)
     b:SetIcon(r and (r.sample and ns.SLOT_ICON[r.slot] or id and ns.ItemIcon(id)) or nil)
     b:SetState(r and RING[r.state] or nil)
-    local left = leftNow(r)
-    b:SetMid(left and short(left) or "")
+    b:SetMid("")
+    ns.HudTime(b)
     b:SetCount(r and r.count and r.count > 1 and tostring(r.count) or "")
     b:SetDone(r and r.state == "on" or false)
+end
+
+-- The time a buff has left, written beside its icon: whole words beside an upright list, the
+-- short form (a cell's tiny) where there is only an icon's width for it. A buff about to end is in the warning colour (and its ring says so too).
+function ns.HudTime(b)
+    if not (b and b.time) then return end
+    local left = leftNow(b.r)
+    b.time:SetText(left and (b.tiny and tiny(left) or short(left)) or "")
+    local c = b.r and b.r.state == "soon" and S.WARN or S.TEXT
+    b.time:SetTextColor(c[1], c[2], c[3], 1)
 end
 
 local function paintMain()
@@ -209,28 +331,25 @@ function ns.HudOpen(on)
 end
 function ns.HudIsOpen() return v.open and fly ~= nil and fly:IsShown() end
 
--- Where the list flies out to, and each icon's place in it. The list reaches the satchel's
--- edge, so the mouse never leaves both on its way.
+-- Where the list flies out to, each icon's place in it and the side its time is written on.
+local CAP_AT = {
+    RIGHT = { "LEFT", "RIGHT", 4, 0, "LEFT" }, LEFT = { "RIGHT", "LEFT", -4, 0, "RIGHT" },
+    TOP = { "BOTTOM", "TOP", 0, 2, "CENTER" }, BOTTOM = { "TOP", "BOTTOM", 0, -2, "CENTER" },
+}
 local function arrange(n)
-    local d = dir()
-    local long = GAP + n * (SIZE + GAP)
+    local cells, box = ns.HudPlaces(n, plan(), dir(), freeSide())
     fly:ClearAllPoints()
-    if d == "left" then
-        fly:SetSize(long, MAIN); fly:SetPoint("RIGHT", hud, "LEFT", 0, 0)
-    elseif d == "down" then
-        fly:SetSize(MAIN, long); fly:SetPoint("TOP", hud, "BOTTOM", 0, 0)
-    elseif d == "up" then
-        fly:SetSize(MAIN, long); fly:SetPoint("BOTTOM", hud, "TOP", 0, 0)
-    else
-        fly:SetSize(long, MAIN); fly:SetPoint("LEFT", hud, "RIGHT", 0, 0)
-    end
+    fly:SetSize(box.w, box.h)
+    fly:SetPoint("CENTER", hud, "CENTER", box.x, box.y)
     for i = 1, n do
-        local b, off = icons[i], GAP + (i - 1) * (SIZE + GAP)
+        local b, c = icons[i], cells[i]
         b:ClearAllPoints()
-        if d == "left" then b:SetPoint("RIGHT", fly, "RIGHT", -off, 0)
-        elseif d == "down" then b:SetPoint("TOP", fly, "TOP", 0, -off)
-        elseif d == "up" then b:SetPoint("BOTTOM", fly, "BOTTOM", 0, off)
-        else b:SetPoint("LEFT", fly, "LEFT", off, 0) end
+        b:SetPoint("CENTER", fly, "CENTER", c.x - box.x, c.y - box.y)
+        b.cap, b.tiny = c.cap, c.tiny
+        local at = CAP_AT[c.cap]
+        b.time:ClearAllPoints()
+        b.time:SetPoint(at[1], b, at[2], at[3], at[4])
+        b.time:SetJustifyH(at[5])
     end
 end
 
@@ -252,7 +371,7 @@ local function layout()
             b = button("GulliBuffAdvisorHudIcon" .. i, SIZE)
             icons[i] = b
         end
-        paint(b, r)
+        b.r = r
         aim(b, not moving and not r.sample and ns.UseAction(r) or nil)
         b:Show()
     end
@@ -263,6 +382,7 @@ local function layout()
     end
     v.n = #rows
     arrange(#rows)
+    for i, r in ipairs(rows) do paint(icons[i], r) end
     hud:Show()
     v.shown = true
     if v.n == 0 then v.open = false end
@@ -310,11 +430,7 @@ function ns.HudTick(elapsed)
     v.since = v.since + elapsed
     if v.since >= 1 and fly:IsShown() then
         v.since = 0
-        for i = 1, v.n do
-            local b = icons[i]
-            local left = b and leftNow(b.r)
-            if b then b:SetMid(left and short(left) or "") end
-        end
+        for i = 1, v.n do ns.HudTime(icons[i]) end
     end
 end
 

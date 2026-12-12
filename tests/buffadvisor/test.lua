@@ -377,6 +377,15 @@ test("the settings: every cell has its name, and the mouse on one raises no erro
         if on then on(c) end
     end
     eq(ns.db.hudDir, "right")
+    -- the button's own card: its cells, and the picture follows the layout without an error
+    assert(#conf.hudGrid.cells >= 2, "the button's cells")
+    assert(conf.preview and conf.pvMain and #conf.pvIcons >= 3, "the picture of the list")
+    for _, k in ipairs(ns.HUD_LAYOUTS) do
+        for _, d in ipairs(ns.HUD_DIRS) do
+            ns.SetPref("hudLayout", k); ns.SetPref("hudDir", d); ns.Refresh()
+        end
+    end
+    eq(ns.db.hud, false, "and no show switch for the button here")
 end)
 
 test("another class's spec is only looked at: the own kit and the satchel stay", function()
@@ -472,6 +481,12 @@ test("the satchel: a plain button, its list flies out under the mouse and uses o
     ns.db.hudDir = "sideways"
     ns.ShowHud();                  eq(side(), "right", "a broken save flies right")
     ns.SetPref("hudDir", "right")
+    -- how it unfolds
+    eq(ns.HudLayout(), "line", "a line at first")
+    for _, k in ipairs(ns.HUD_LAYOUTS) do ns.SetPref("hudLayout", k); eq(ns.HudLayout(), k) end
+    ns.db.hudLayout = 7
+    ns.ShowHud();                  eq(ns.HudLayout(), "line", "a broken save is a line")
+    ns.SetPref("hudLayout", "line")
     -- a fight: the list opens before it and stays; the elixir is drunk, only pictures change
     W.Fire("PLAYER_REGEN_DISABLED")
     W.combat = true
@@ -495,8 +510,8 @@ test("the satchel: a plain button, its list flies out under the mouse and uses o
     eq(hud:IsShown(), false, "then the switch counts")
     ns.SetPref("hud", true)
     eq(hud.icons[1].state, "ok", "the elixir runs")
-    eq(hud.icons[1].mid:GetText(), "50 min", "and shows the time it has left")
-    eq(hud.icons[2].mid:GetText(), "", "nothing on an item that waits")
+    eq(hud.icons[1].time:GetText(), "50m", "and shows the time it has left")
+    eq(hud.icons[2].time:GetText(), "", "nothing on an item that waits")
     -- the hub's Unlock mode shows it with its list for placing and aims nothing
     ns.SetPref("hud", false)
     ns.MoveHud(true)
@@ -510,6 +525,62 @@ test("the satchel: a plain button, its list flies out under the mouse and uses o
     ns.Pause(true)
     eq(hud:IsShown(), false)
     eq(#W.blocked, 0)
+end)
+
+test("the satchel's layouts: no icon and no time lies over another, whatever the count", function()
+    Fake({ class = "PRIEST", hub = true })
+    local ns = enter(Load())
+    local B = ns.HUD_BOX
+    local function boxes(cells)
+        local out = {}
+        -- the satchel itself
+        out[#out + 1] = { -B.main / 2, B.main / 2, -B.main / 2, B.main / 2 }
+        for _, c in ipairs(cells) do
+            out[#out + 1] = { c.x - B.size / 2, c.x + B.size / 2, c.y - B.size / 2, c.y + B.size / 2 }
+            local h = B.h / 2
+            local w = c.tiny and B.low or B.side
+            if c.cap == "RIGHT" then out[#out + 1] = { c.x + B.size / 2 + 4, c.x + B.size / 2 + w, c.y - h, c.y + h }
+            elseif c.cap == "LEFT" then out[#out + 1] = { c.x - B.size / 2 - w, c.x - B.size / 2 - 4, c.y - h, c.y + h }
+            elseif c.cap == "TOP" then out[#out + 1] = { c.x - B.low / 2, c.x + B.low / 2, c.y + B.size / 2 + 2, c.y + B.size / 2 + B.h }
+            elseif c.cap == "BOTTOM" then out[#out + 1] = { c.x - B.low / 2, c.x + B.low / 2, c.y - B.size / 2 - B.h, c.y - B.size / 2 - 2 }
+            else error("a cell without a side for its time") end
+        end
+        return out
+    end
+    local function over(a, b)
+        return a[1] < b[2] - 0.01 and b[1] < a[2] - 0.01 and a[3] < b[4] - 0.01 and b[3] < a[4] - 0.01
+    end
+    local seen = 0
+    for _, layout in ipairs(ns.HUD_LAYOUTS) do
+        for _, d in ipairs(ns.HUD_DIRS) do
+            for _, side in ipairs({ "RIGHT", "LEFT" }) do
+                for n = 0, ns.HUD_MAX do
+                    local cells, box = ns.HudPlaces(n, layout, d, side)
+                    eq(#cells, n)
+                    local all = boxes(cells)
+                    local what = layout .. " " .. d .. " " .. n
+                    for i = 1, #all do
+                        for j = i + 1, #all do
+                            assert(not over(all[i], all[j]), what .. ": two things lie over each other")
+                        end
+                        -- the list's own box holds everything, so the mouse never leaves it on its way
+                        local r = all[i]
+                        assert(r[1] >= box.x - box.w / 2 - 0.01 and r[2] <= box.x + box.w / 2 + 0.01
+                            and r[3] >= box.y - box.h / 2 - 0.01 and r[4] <= box.y + box.h / 2 + 0.01, what .. ": outside the box")
+                    end
+                    seen = seen + 1
+                end
+            end
+        end
+    end
+    assert(seen > 300)
+    -- an upright line writes the time on the free side, a row under its icons
+    eq(ns.HudPlaces(3, "line", "down", "LEFT")[2].cap, "LEFT")
+    eq(ns.HudPlaces(3, "line", "down", "RIGHT")[2].cap, "RIGHT")
+    eq(ns.HudPlaces(3, "line", "right", "RIGHT")[2].cap, "BOTTOM")
+    -- a double list: two columns, the times outside both
+    local two = ns.HudPlaces(4, "double", "down", "RIGHT")
+    eq(two[1].cap, "LEFT"); eq(two[2].cap, "RIGHT"); eq(two[1].y, two[2].y); eq(two[3].y < two[1].y, true)
 end)
 
 test("the hub: registered with its window, its frame and its pause", function()
