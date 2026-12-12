@@ -10,7 +10,7 @@
 ## Notes-zhCN: 按你的专精告诉你该喝什么、吃什么、给武器涂什么：练级、地下城和每个团队首领。点一下就用下一个，团队页面显示谁还没准备好。 /gba
 ## Notes-zhTW: 按你的专精告诉你该喝什么、吃什么、给武器涂什么：练级、地下城和每个团队首领。点一下就用下一个，团队页面显示谁还没准备好。 /gba
 ## Author: Gulliby
-## Version: 0.4.0
+## Version: 0.4.1
 ## IconTexture: Interface\AddOns\Gulli-BuffAdvisor\icon
 ## OptionalDeps: Gulli-Toolkit, Gulli-Restock, Gulli-VendorFlip, Gulli-Chores, Gulli-CraftProfit, Gulli-DungeonPrep, Auctionator, auxForever, NaowhForever, TradeSkillMaster, Hammerprice
 ## X-Gulli-Module: BuffAdvisor

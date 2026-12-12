@@ -939,6 +939,121 @@ test("the raid by groups: five marks a member, a hidden one has none", function(
     eq(ns.RaidPicked(), nil, "a member who left is not picked")
 end)
 
+test("the satchel's flight: the icons fly out along the list's shape, land at their places, and never move in a fight", function()
+    local p = picks()
+    Fake({ class = "WARRIOR", items = { [p.food] = 4, [p.elixir1] = 2 } })
+    local ns = enter(Load())
+    eq(ns.db.hudAnim, true, "on at first")
+    -- the flight as plain numbers: it ends at the cell, starts near the satchel, whole only at the end
+    for _, layout in ipairs(ns.HUD_LAYOUTS) do
+        for _, d in ipairs(ns.HUD_DIRS) do
+            for n = 1, ns.HUD_MAX do
+                local cells = ns.HudPlaces(n, layout, d, "RIGHT")
+                local total = ns.HudFlightTime(n)
+                for i = 1, n do
+                    local x, y, a = ns.HudFlight(cells, layout, d, i, total)
+                    assert(math.abs(x - cells[i].x) < 0.001 and math.abs(y - cells[i].y) < 0.001, layout .. " ends at its place")
+                    eq(a, 1)
+                    local x0, y0, a0 = ns.HudFlight(cells, layout, d, i, 0)
+                    local far = math.sqrt(cells[i].x ^ 2 + cells[i].y ^ 2)
+                    assert(math.sqrt(x0 * x0 + y0 * y0) < far * 0.36, layout .. " starts at the satchel")
+                    eq(a0, 0)
+                end
+            end
+        end
+    end
+    eq(ns.HudFlight({}, "line", "right", 1, 0), nil)
+    -- a ring starts at the top, a fan at the middle of its side
+    local ring = ns.HudPlaces(4, "ring", "right", "RIGHT")
+    local x0, y0 = ns.HudFlight(ring, "ring", "right", 3, 0)
+    assert(math.abs(x0) < 0.001 and y0 > 0, "from the top")
+    local fan = ns.HudPlaces(5, "fan", "left", "RIGHT")
+    local fx, fy = ns.HudFlight(fan, "fan", "left", 1, 0)
+    assert(fx < 0 and math.abs(fy) < 0.001, "from the middle of the left side")
+    -- in the game: the mouse opens the list, the icons fly and land
+    ns.SetPref("hud", true)
+    local hud = ns.HudFrame()
+    ns.hudMouse = true
+    hud.main:GetScript("OnEnter")(hud.main)
+    eq(ns.HudFlying(), true)
+    eq(hud.icons[1].fade, 0)
+    ns.HudTick(0.05)
+    eq(ns.HudFlying(), true)
+    assert(hud.icons[1].fade > 0 and hud.icons[1].fade < 1, "on its way")
+    ns.HudTick(1)
+    eq(ns.HudFlying(), false)
+    eq(hud.icons[1].fade, 1)
+    eq(hud.icons[2].fade, 1)
+    -- a fight that starts in the middle of a flight lands them first; nothing is refused
+    ns.hudMouse = false
+    ns.HudTick(1)
+    eq(ns.HudIsOpen(), false)
+    ns.hudMouse = true
+    hud.main:GetScript("OnEnter")(hud.main)
+    ns.HudTick(0.05)
+    eq(ns.HudFlying(), true)
+    W.Fire("PLAYER_REGEN_DISABLED")
+    W.combat = true
+    eq(ns.HudFlying(), false, "landed before the lockdown")
+    eq(hud.icons[1].fade, 1)
+    ns.HudTick(0.05)
+    ns.HudFly(0.05)
+    eq(#W.blocked, 0)
+    W.combat = false
+    W.Fire("PLAYER_REGEN_ENABLED")
+    ns.hudMouse = false
+    ns.HudTick(1)
+    -- the switch takes the motion away: the list opens at once
+    ns.SetPref("hudAnim", false)
+    ns.hudMouse = true
+    hud.main:GetScript("OnEnter")(hud.main)
+    eq(ns.HudIsOpen(), true)
+    eq(ns.HudFlying(), false)
+    eq(hud.icons[1].fade, 1)
+    -- and so does Reduce motion
+    ns.hudMouse = false
+    ns.HudTick(1)
+    ns.SetPref("hudAnim", true)
+    GulliToolkitDB = GulliToolkitDB or {}
+    GulliToolkitDB.calm = true
+    ns.hudMouse = true
+    hud.main:GetScript("OnEnter")(hud.main)
+    eq(ns.HudFlying(), false, "calm: no flight")
+    GulliToolkitDB.calm = nil
+end)
+
+test("faces and pictures: a spec's own picture, a boss's display id, a stat's icon", function()
+    Fake({ class = "PRIEST" })
+    local ns = enter(Load())
+    eq(ns.SpecIcon(2, "PRIEST"), "Interface\\Icons\\Spell_Holy_GuardianSpirit", "Holy is not the paladin's bolt")
+    assert(ns.SpecIcon(2, "PRIEST") ~= ns.SpecIcon(1, "PALADIN"))
+    -- the game's own picture of the specialization wins
+    GetSpecializationInfoByID = function(id) return id, "Holy", "", 237542 end
+    eq(ns.SpecIcon(2, "PRIEST"), 237542)
+    GetSpecializationInfoByID = nil
+    local seen = {}
+    for _, raid in ipairs(ns.RAIDS) do
+        for _, b in ipairs(raid.bosses) do
+            assert(type(b[4]) == "number" and b[4] > 0, b[2] .. " has a face")
+            assert(not seen[b[4]], b[2] .. " shares no face")
+            seen[b[4]] = true
+            assert(b[3] == nil or type(b[3]) == "string")
+        end
+    end
+    local list, env = ns.ShownKit()
+    local n = 0
+    for _, row in ipairs(ns.OverviewRows(list, env, true)) do
+        if row.kv and row.pic then
+            n = n + 1
+            assert(row.pic:find("^Interface\\Icons\\"), "a game icon")
+        end
+    end
+    assert(n > 0, "the stats have pictures")
+    for stat in pairs(ns.Data().weights.PRIEST[2].w or {}) do
+        assert(ns.STAT_ICON[stat], stat .. " has an icon")
+    end
+end)
+
 test("the hub: registered with its window, its frame and its pause", function()
     Fake({ class = "WARRIOR", hub = true })
     local ns = enter(Load())

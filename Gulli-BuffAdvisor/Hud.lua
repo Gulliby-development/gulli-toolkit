@@ -6,6 +6,7 @@
 -- it is opened when a fight starts and stays open until its end. How it unfolds is the
 -- hudLayout setting (a line, a double list, a ring round the satchel, a fan), the side it
 -- flies out to hudDir. The time stands outside its icon, on the free side, never over it.
+-- With hudAnim the icons fly out of the satchel along the list's shape when it opens.
 -- Its show switch and its place are the hub's. Built when first shown.
 
 local _, ns = ...
@@ -17,7 +18,7 @@ local CAP_SIDE, CAP_LOW, CAP_H = 46, 30, 14     -- the room of a time beside and
 local AWAY = 0.3     -- seconds off the satchel and its list before the list closes
 local hud, main, fly, moving
 local icons = {}
-local v = { shown = false, n = 0, open = false, away = 0, since = 0, beat = 0, waiting = 0, pulse = {} }
+local v = { shown = false, n = 0, open = false, away = 0, since = 0, beat = 0, waiting = 0, pulse = {}, fly = nil, cells = nil, box = nil }
 function ns.HudWaiting() return v.waiting end
 
 local inCombat = ns.Game.InCombat
@@ -160,6 +161,34 @@ function ns.HudPlaces(n, layout, d, side)
     return cells, { x = (x0 + x1) / 2, y = (y0 + y1) / 2, w = x1 - x0, h = y1 - y0 }
 end
 ns.HUD_BOX = { size = SIZE, side = CAP_SIDE, low = CAP_LOW, h = CAP_H, main = MAIN }
+
+-- The flight of the list when it opens: icon i of the cells at the time t since the opening,
+-- as x, y and alpha. Every icon leaves the satchel and goes to its place along the shape of
+-- the list: straight out in a line or a double list, round the satchel in a ring (from the
+-- top, clockwise) and in a fan (from its middle), one a moment after the other.
+local FLY, FLY_GAP = 0.22, 0.03
+ns.HUD_FLY, ns.HUD_FLY_GAP = FLY, FLY_GAP
+function ns.HudFlightTime(n) return n > 0 and FLY + (n - 1) * FLY_GAP or 0 end
+function ns.HudFlight(cells, layout, d, i, t)
+    local c = cells[i]
+    if not c then return nil end
+    local p = math.max(0, math.min(1, (t - (i - 1) * FLY_GAP) / FLY))
+    if p >= 1 then return c.x, c.y, 1 end
+    local e = 1 - (1 - p) ^ 3
+    local r = math.sqrt(c.x * c.x + c.y * c.y)
+    local a = math.atan2(c.y, c.x)
+    local from = a
+    if layout == "ring" then
+        from = math.pi / 2
+        a = math.pi / 2 - (i - 1) * 2 * math.pi / #cells
+    elseif layout == "fan" then
+        from = CENTER[d] or 0
+        local turn = (a - from + math.pi) % (2 * math.pi) - math.pi
+        a = from + turn
+    end
+    local at, far = from + (a - from) * e, r * (0.35 + 0.65 * e)
+    return far * math.cos(at), far * math.sin(at), e
+end
 
 -- The time a running buff has left now: read with the kit, counted on from there.
 local function leftNow(r)
@@ -391,9 +420,50 @@ function ns.HudOpen(on)
     if not hud or inCombat() then return end
     on = on and true or false
     if on and not (v.shown and v.n > 0) then on = false end
+    local was = v.open and fly:IsShown()
     v.open = on
     v.away = 0
     fly:SetShown(on or (moving and v.n > 0) or false)
+    if on and not was and not moving and ns.db.hudAnim ~= false and not S.Calm() and v.cells then
+        v.fly = 0
+        ns.HudFly(0)
+    elseif not on then
+        ns.HudLand()
+    end
+end
+function ns.HudFlying() return v.fly ~= nil end
+-- Every icon at its place, whole: the end of a flight (also when a fight starts or the list is
+-- laid out again, so a secure button never stays half way). Only out of a fight.
+function ns.HudLand()
+    if not v.fly then return end
+    v.fly = nil
+    if inCombat() or not (v.cells and v.box) then return end
+    for i = 1, v.n do
+        local b, c = icons[i], v.cells[i]
+        if b and c then
+            b:ClearAllPoints()
+            b:SetPoint("CENTER", fly, "CENTER", c.x - v.box.x, c.y - v.box.y)
+            b:SetAlpha(1); b.fade = 1
+        end
+    end
+end
+-- A step of the flight. The icons are secure buttons, so they move only out of a fight; a
+-- fight that starts lands them first (ns.HudCombat runs before the lockdown).
+function ns.HudFly(elapsed)
+    if not v.fly then return end
+    if inCombat() then v.fly = nil; return end
+    v.fly = v.fly + (elapsed or 0)
+    if v.fly >= ns.HudFlightTime(v.n) or S.Calm() then ns.HudLand(); return end
+    local layoutNow, d = plan(), dir()
+    for i = 1, v.n do
+        local b = icons[i]
+        local x, y, a = ns.HudFlight(v.cells, layoutNow, d, i, v.fly)
+        if b and x then
+            b:ClearAllPoints()
+            b:SetPoint("CENTER", fly, "CENTER", x - v.box.x, y - v.box.y)
+            b:SetAlpha(a); b.fade = a
+        end
+    end
 end
 function ns.HudIsOpen() return v.open and fly ~= nil and fly:IsShown() end
 
@@ -404,6 +474,7 @@ local CAP_AT = {
 }
 local function arrange(n)
     local cells, box = ns.HudPlaces(n, plan(), dir(), freeSide())
+    v.fly, v.cells, v.box = nil, cells, box
     fly:ClearAllPoints()
     fly:SetSize(box.w, box.h)
     fly:SetPoint("CENTER", hud, "CENTER", box.x, box.y)
@@ -411,6 +482,7 @@ local function arrange(n)
         local b, c = icons[i], cells[i]
         b:ClearAllPoints()
         b:SetPoint("CENTER", fly, "CENTER", c.x - box.x, c.y - box.y)
+        b:SetAlpha(1); b.fade = 1
         b.cap, b.tiny = c.cap, c.tiny
         local at = CAP_AT[c.cap]
         b.time:ClearAllPoints()
@@ -486,6 +558,7 @@ end
 function ns.HudTick(elapsed)
     if not (hud and v.shown) then return end
     elapsed = elapsed or 0
+    if v.fly then ns.HudFly(elapsed) end
     if v.open and not moving and not inCombat() then
         if mouseOn() then v.away = 0
         else
@@ -510,6 +583,7 @@ end
 -- (this runs before the lockdown). After the fight it closes again once the mouse is away.
 function ns.HudCombat(on)
     if on then
+        ns.HudLand()
         if hud and v.shown and v.n > 0 and not moving then
             fly:Show()
             v.open, v.away = true, 0

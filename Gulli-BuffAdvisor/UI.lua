@@ -171,10 +171,42 @@ local function bossItems()
         for _, b in ipairs(r.bosses) do
             local text = b[2]
             if #ns.RAIDS > 1 then text = text .. tint("  " .. name, S.FAINT) end
-            items[#items + 1] = { text = text, on = now ~= nil and now[1] == b[1], pick = function() ns.SetBoss(b[1]) end }
+            items[#items + 1] = { text = text, on = now ~= nil and now[1] == b[1], pick = function() ns.SetBoss(b[1]) end,
+                                  icon = ns.BOSS_ANY_ICON, display = b[4] }
         end
     end
+    items[1].icon = ns.BOSS_ANY_ICON
     return items
+end
+-- A boss's face, as Dungeon Journal draws it: the creature's portrait by its display id.
+local function plain(tex) tex:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
+local function face(tex, display)
+    if not (tex and display and display > 0 and SetPortraitTextureFromCreatureDisplayID) then return false end
+    local ok = pcall(SetPortraitTextureFromCreatureDisplayID, tex, display)
+    if ok then tex:SetTexCoord(0, 1, 0, 1) end
+    return ok
+end
+-- The boss list: the skin's menu, then each boss's face over its row's icon. The menu's rows are
+-- shared with every other list, so their icons get their cut back when it hides.
+local function bossMenu(owner)
+    local items = bossItems()
+    S.PickMenu(owner, items, 300)
+    local m = S.pickMenu
+    if not (m and m:IsShown() and m.owner == owner) then return end
+    if not rawget(m, "gbaFaces") then
+        rawset(m, "gbaFaces", true)
+        m:HookScript("OnHide", function(self)
+            for _, r in ipairs(self.rows) do if r.pic and r.pic.tex then plain(r.pic.tex) end end
+        end)
+    end
+    for i, it in ipairs(items) do
+        local r = m.rows[i]
+        local tex = r and r.pic and r.pic.tex
+        if tex then
+            plain(tex)
+            if it.display then face(tex, it.display) end
+        end
+    end
 end
 
 -- The slot the player chose; with none the right card is the overview of the whole kit.
@@ -193,7 +225,8 @@ function ns.OverviewRows(list, env, view)
     rows[#rows + 1] = { head = L.SEC_GIVES }
     for i, st in ipairs(gives.stats) do
         if i > 6 then break end
-        rows[#rows + 1] = { kv = L["STAT_" .. st.stat] or st.stat, value = "+" .. tostring(math.floor(st.value + 0.5)) }
+        rows[#rows + 1] = { kv = L["STAT_" .. st.stat] or st.stat, value = "+" .. tostring(math.floor(st.value + 0.5)),
+                            pic = ns.STAT_ICON[st.stat] or ns.STAT_ICON_ANY }
     end
     if gives.hour > 0 then rows[#rows + 1] = { kv = L.GIVES_HOUR, value = money(gives.hour) } end
     rows[#rows + 1] = { note = L.GIVES_NOTE }
@@ -320,7 +353,7 @@ local function kitPage(body, width)
     -- the boss takes what the two tracks leave
     kit.boss = S.Button(p, math.max(90, width - 140 - 8 - ctxW - 8 - 8 - modeW), 28)
     kit.boss:SetPoint("TOPLEFT", 140 + 8 + ctxW + 8, 0)
-    kit.boss:SetScript("OnClick", function(self) S.PickMenu(self, bossItems(), 300) end)
+    kit.boss:SetScript("OnClick", function(self) bossMenu(self) end)
     kit.boss:HookScript("OnEnter", function(self) textTip(self, L.BOSS_TIP) end)
     kit.boss:HookScript("OnLeave", hideTip)
     -- the bottom strip: what is next, the shopping list, the click that uses the next item
@@ -446,7 +479,7 @@ local function kitPage(body, width)
     kit.detail = S.List(right.body, 24, function(r)
         r:EnableMouse(true)
         r.icon = S.IconBox(r, 20)
-        r.icon:SetPoint("LEFT", 2, 0)
+        r.icon:SetPoint("LEFT", 6, 0)
         r.right = S.Text(r, 12, S.MUTED)
         r.right:SetPoint("RIGHT", -4, 0)
         r.right:SetJustifyH("RIGHT")
@@ -520,7 +553,7 @@ local function kitPage(body, width)
         elseif it.stock then
             local st = it.stock
             id = st.id
-            r.text:SetPoint("LEFT", 30, 0)
+            r.text:SetPoint("LEFT", 34, 0)
             r.text:SetPoint("RIGHT", r.right, "LEFT", -6, 0)
             r.text:SetText(ns.ItemName(id))
             local parts = { tint(L.EV_HAVE:format(st.have, st.need), st.buy > 0 and S.TEXT or S.GOOD) }
@@ -536,7 +569,7 @@ local function kitPage(body, width)
         elseif it.alt then
             id = it.alt.id
             -- the name over what it gives
-            r.text:SetPoint("LEFT", 30, 0)
+            r.text:SetPoint("LEFT", 34, 0)
             r.text:SetPoint("RIGHT", r.right, "LEFT", -6, 0)
             r.text:SetWordWrap(true)
             r.text:SetText(ns.ItemName(id) .. "\n" .. tint(ns.Effect(it.alt.it), S.FAINT))
@@ -552,14 +585,14 @@ local function kitPage(body, width)
             r.right:SetText(table.concat(parts, ", "))
             r.bar:Set(info.share or 0, it.chosen and S.GOLD or nil)
         elseif it.kv then
-            r.text:SetPoint("LEFT", 2, 0)
+            r.text:SetPoint("LEFT", it.pic and 34 or 2, 0)
             r.text:SetPoint("RIGHT", r.right, "LEFT", -6, 0)
             r.text:SetText(it.kv)
             r.right:SetText(it.value or "")
         elseif it.reagent then
             local g = it.reagent
             id = g.id
-            r.text:SetPoint("LEFT", 30, 0)
+            r.text:SetPoint("LEFT", 34, 0)
             r.text:SetPoint("RIGHT", r.right, "LEFT", -6, 0)
             r.text:SetText(g.n .. " x " .. ns.ItemName(g.id))
             local parts = {}
@@ -572,8 +605,8 @@ local function kitPage(body, width)
             r.text:SetText(tint(it.note or "", it.color or S.MUTED))
         end
         r.item = id
-        r.icon:SetShown(id ~= nil)
-        if id then r.icon:SetIcon(ns.ItemIcon(id)) end
+        r.icon:SetShown(id ~= nil or it.pic ~= nil)
+        if id then r.icon:SetIcon(ns.ItemIcon(id)) elseif it.pic then r.icon:SetIcon(it.pic) end
     end)
     kit.detail.heightOf = detailHeight
     kit.detail:SetAllPoints()
@@ -598,6 +631,9 @@ local function paintKit()
     kit.boss:SetShown(inRaid)
     local boss = ns.Boss()
     kit.boss:SetText(boss and boss[2] or L.BOSS_ANY)
+    S.SetButtonIcon(kit.boss, ns.BOSS_ANY_ICON, 16)
+    plain(kit.boss.btnIcon)
+    if boss then face(kit.boss.btnIcon, boss[4]) end
     local on, of, missing, cost = ns.KitTotals()
     kit.left:SetTitle(L.SEC_KIT .. " - " .. L["CTX_" .. ns.Context():upper()],
         view and ns.ClassName(view.class) or L.KIT_HINT:format(on, of))
@@ -1256,6 +1292,7 @@ local function settingsPage(body, width)
         { L.SEC_SET_HUD, {
             pick("hudLayout", ns.HUD_LAYOUTS, "LAY_", ns.OPT_ICON.hudLayout),
             dirRow,
+            sw("hudAnim"),
         } },
     }, 1)
     -- under the two cells: the picture, then where the button is switched on

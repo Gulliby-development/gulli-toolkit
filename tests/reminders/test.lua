@@ -1339,7 +1339,9 @@ test("the Buff Advisor kit: in a raid its items in the bags are reminders, a cli
     eq(W.Keys(ns.Missing()), "KIT_FLASK,KIT_ELIXIR1,KIT_FOOD,KIT_BOSS", "weapons and fight potions are left out")
     local m = ns.Missing()[1]
     eq(m.act.type, "item"); eq(m.act.item, "item:13510")
-    eq(m.text, ns.L.KIT:format("Flask of the Titans")); eq(m.icon, "flaskicon"); eq(m.cap, ns.L.CAP_KIT)
+    eq(m.text, ns.L.KIT:format("Flask of the Titans")); eq(m.icon, "flaskicon"); eq(m.cap, ns.L.CAP_KIT_FLASK)
+    -- the caption names the kind of slot, never just "Kit"
+    eq(ns.Missing()[2].cap, ns.L.CAP_KIT_ELIXIR); eq(ns.Missing()[3].cap, ns.L.CAP_KIT_FOOD); eq(ns.Missing()[4].cap, ns.L.CAP_KIT_BOSS)
     eq(ns.Missing()[2].left, 60, "one that ends soon keeps its time")
     -- the food reminder is this module's own
     ns.SetPref("food", true)

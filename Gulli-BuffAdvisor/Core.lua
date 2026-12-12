@@ -24,7 +24,7 @@ ns.CHAT_MAX = 255
 ns.HUD_MAX = 10
 ns.DEFAULTS = {
     context = "auto", budget = false, notify = true, tooltip = true, hud = false, soonMin = 2,
-    needFlask = false, onlyNew = false, hudDir = "right", hudLayout = "line",
+    needFlask = false, onlyNew = false, hudDir = "right", hudLayout = "line", hudAnim = true,
     evening = 3, protBoss = 3, readyCard = true, readyPost = false, autoBoss = true, deathNote = true,
 }
 ns.EVENING_MIN, ns.EVENING_MAX = 1, 8
@@ -47,6 +47,7 @@ ns.OPT_ICON = {
     deathNote = "Interface\\Icons\\Ability_Rogue_FeignDeath",
     hudDir = "Interface\\Icons\\Ability_Hunter_Pathfinding",
     hudLayout = "Interface\\Icons\\INV_Misc_Bag_10",
+    hudAnim = "Interface\\Icons\\Ability_Rogue_Sprint",
     evening = "Interface\\Icons\\INV_Misc_PocketWatch_01",
     protBoss = "Interface\\Icons\\INV_Potion_24",
     readyCard = "Interface\\Icons\\INV_Misc_Note_01",
@@ -54,6 +55,35 @@ ns.OPT_ICON = {
     autoBoss = "Interface\\Icons\\INV_Misc_Head_Dragon_01",
     deathNote = "Interface\\Icons\\Spell_Holy_Resurrection",
 }
+-- What a stat looks like in "What the kit gives": one game picture per stat.
+ns.STAT_ICON = {
+    STRENGTH = "Interface\\Icons\\Spell_Nature_Strength",
+    AGILITY = "Interface\\Icons\\Spell_Holy_BlessingOfAgility",
+    STAMINA = "Interface\\Icons\\Spell_Holy_WordFortitude",
+    INTELLECT = "Interface\\Icons\\Spell_Holy_MagicalSentry",
+    SPIRIT = "Interface\\Icons\\Spell_Holy_DivineSpirit",
+    ATTACK_POWER = "Interface\\Icons\\Ability_Warrior_BattleShout",
+    SPELL_DAMAGE = "Interface\\Icons\\Spell_Nature_Lightning",
+    HEALING = "Interface\\Icons\\Spell_Holy_FlashHeal",
+    ARMOR = "Interface\\Icons\\INV_Chest_Plate06",
+    HEALTH = "Interface\\Icons\\INV_Potion_54",
+    MANA = "Interface\\Icons\\INV_Potion_76",
+    MP5 = "Interface\\Icons\\Spell_Magic_ManaGain",
+    HP5 = "Interface\\Icons\\Spell_Nature_Rejuvenation",
+    CRIT = "Interface\\Icons\\Ability_CriticalStrike",
+    HIT = "Interface\\Icons\\Ability_Marksmanship",
+    WEAPON_DAMAGE = "Interface\\Icons\\INV_Sword_27",
+    FIRE_DAMAGE = "Interface\\Icons\\Spell_Fire_FireBolt02",
+    FROST_DAMAGE = "Interface\\Icons\\Spell_Frost_FrostBolt02",
+    SHADOW_DAMAGE = "Interface\\Icons\\Spell_Shadow_ShadowBolt",
+    NATURE_DAMAGE = "Interface\\Icons\\Spell_Nature_NatureTouchGrow",
+    HOLY_DAMAGE = "Interface\\Icons\\Spell_Holy_HolyBolt",
+    ARCANE_DAMAGE = "Interface\\Icons\\Spell_Nature_StarFall",
+    MELEE_DPS = "Interface\\Icons\\INV_Sword_27",
+    OFFHAND_DPS = "Interface\\Icons\\INV_Sword_27",
+    MELEE_HIT = "Interface\\Icons\\Ability_Marksmanship",
+}
+ns.STAT_ICON_ANY = "Interface\\Icons\\Spell_Nature_Strength"
 -- Tabs and tracks: one picture per context and per library type.
 ns.CTX_ICON = {
     auto = "Interface\\Icons\\INV_Misc_Map_01", farm = "Interface\\Icons\\INV_Misc_Herb_07",
@@ -90,17 +120,19 @@ local FITS = {
 local MAIN_HAND, OFF_HAND = 16, 17
 -- The raids with what a boss hurts with, where a guide or our tactics say it (hand-made; a boss
 -- without a school has no protection slot). Names stay English, like the tactics' boss names.
+-- The fourth value is the boss's display id, for its face (the same as Dungeon Journal's data).
+ns.BOSS_ANY_ICON = "Interface\\Icons\\INV_Misc_Head_Dragon_01"
 ns.RAIDS = {
-    { key = "ONYXIA", bosses = { { 10184, "Onyxia", "fire" } } },
+    { key = "ONYXIA", bosses = { { 10184, "Onyxia", "fire", 8570 } } },
     { key = "HYJAL", bosses = {
-        { 249790, "Bandalar", "nature" }, { 250076, "Ancient of Decay" }, { 250081, "Time-Lost Battalion" },
-        { 257638, "Sylvestris Dusksong" }, { 250070, "Old Gloomlurker" }, { 250075, "Gharalis the Abyssal" },
-        { 250077, "Kathris the Haunted" }, { 249787, "Anara Chillwind" }, { 253861, "Elder Minderel" },
-        { 250074, "Tracker Stillwind" }, { 250082, "Council of Thorns" }, { 250078, "Nythus the Dreambound" },
-        { 256409, "The Wild King", "nature" } } },
+        { 249790, "Bandalar", "nature", 136071 }, { 250076, "Ancient of Decay", nil, 137771 }, { 250081, "Time-Lost Battalion", nil, 136165 },
+        { 257638, "Sylvestris Dusksong", nil, 140306 }, { 250070, "Old Gloomlurker", nil, 140148 }, { 250075, "Gharalis the Abyssal", nil, 138177 },
+        { 250077, "Kathris the Haunted", nil, 136184 }, { 249787, "Anara Chillwind", nil, 136065 }, { 253861, "Elder Minderel", nil, 138023 },
+        { 250074, "Tracker Stillwind", nil, 136167 }, { 250082, "Council of Thorns", nil, 136168 }, { 250078, "Nythus the Dreambound", nil, 137726 },
+        { 256409, "The Wild King", "nature", 139553 } } },
     { key = "BARROW", bosses = {
-        { 259867, "Chillhowl" }, { 259904, "Elder Tangleclaw" }, { 259902, "Khalith the Dreadspinner" },
-        { 259866, "Well of Sorrow" }, { 259907, "Amethrax" } } },
+        { 259867, "Chillhowl", nil, 141938 }, { 259904, "Elder Tangleclaw", nil, 145087 }, { 259902, "Khalith the Dreadspinner", nil, 144154 },
+        { 259866, "Well of Sorrow", nil, 144287 }, { 259907, "Amethrax", nil, 144670 } } },
 }
 ns.SCHOOLS = { "fire", "frost", "nature", "shadow", "arcane", "holy" }
 
@@ -222,7 +254,7 @@ local SPEC_ICON = {
     PALADIN = { "Spell_Holy_HolyBolt", "Spell_Holy_DevotionAura", "Spell_Holy_AuraOfLight" },
     DRUID = { "Spell_Nature_StarFall", "Ability_Racial_BearForm", "Spell_Nature_HealingTouch" },
     SHAMAN = { "Spell_Nature_Lightning", "Spell_Nature_LightningShield", "Spell_Nature_MagicImmunity" },
-    PRIEST = { "Spell_Holy_WordFortitude", "Spell_Holy_HolyBolt", "Spell_Shadow_ShadowWordPain" },
+    PRIEST = { "Spell_Holy_WordFortitude", "Spell_Holy_GuardianSpirit", "Spell_Shadow_ShadowWordPain" },
     HUNTER = { "Ability_Hunter_BeastTaming", "Ability_Marksmanship", "Ability_Hunter_SwiftStrike" },
     ROGUE = { "Ability_Rogue_Eviscerate", "Ability_BackStab", "Ability_Stealth" },
     MAGE = { "Spell_Holy_MagicalSentry", "Spell_Fire_FireBolt02", "Spell_Frost_FrostBolt02" },
@@ -304,6 +336,9 @@ function ns.SpecName(i, class)
 end
 function ns.SpecIcon(i, class)
     class = class or playerClass() or ""
+    -- the game's own picture of the specialization first
+    local _, icon = specInfo(class, i)
+    if icon and icon ~= 0 and icon ~= "" then return icon end
     local t = SPEC_ICON[class]
     return t and t[i] and ("Interface\\Icons\\" .. t[i]) or ns.ClassIcon(class)
 end

@@ -503,6 +503,9 @@ end
 -- What Gulli Buff Advisor says to use now, as reminders; only inside a raid, read through its
 -- public answer with every field checked. Nothing without that addon.
 local KIT_SKIP = { main = true, off = true, camp = true, combat = true, health = true, resource = true, prepot = true }
+-- The short word under a kit icon: what kind of thing it is, not "Kit".
+local KIT_CAP = { flask = "CAP_KIT_FLASK", elixir1 = "CAP_KIT_ELIXIR", elixir2 = "CAP_KIT_ELIXIR", drink = "CAP_KIT_DRINK",
+                  food = "CAP_KIT_FOOD", boss = "CAP_KIT_BOSS" }
 function ns.KitMissing()
     local out = {}
     local api = GulliBuffAdvisor
@@ -516,7 +519,7 @@ function ns.KitMissing()
         if type(m) == "table" and type(m.slot) == "string" and type(m.item) == "number" and not KIT_SKIP[m.slot]
             and not (m.slot == "food" and ns.db.food) and not (m.optional and m.slot ~= "boss") then
             local name = type(m.name) == "string" and m.name or ("item:" .. m.item)
-            out[#out + 1] = { key = "KIT_" .. m.slot:upper(), text = L.KIT:format(name), cap = L.CAP_KIT,
+            out[#out + 1] = { key = "KIT_" .. m.slot:upper(), text = L.KIT:format(name), cap = L[KIT_CAP[m.slot] or "CAP_KIT"] or L.CAP_KIT,
                               icon = type(m.icon) == "string" and m.icon or itemIcon(m.item),
                               left = type(m.left) == "number" and m.left or nil,
                               act = { type = "item", item = "item:" .. m.item }, unsure = m.unsure == true }
