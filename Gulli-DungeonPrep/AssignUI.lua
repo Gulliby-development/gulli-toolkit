@@ -25,7 +25,15 @@ local MARK_INK = {
 }
 local TANK_INK = { 0.44, 0.62, 0.85, 1 }
 
-local function shown() return not (ns.db and ns.db.tacPanel == false) end
+-- The panel opens by itself only in a raid (owner's request of 2026-12-12); anywhere else it
+-- waits behind the Groups button. The player's own pick (that button, the cross) counts until
+-- they join or leave a raid, and is kept in memory only.
+local function inRaid() return (IsInRaid and IsInRaid()) and true or false end
+local function shown()
+    local raid = inRaid()
+    if st.open ~= nil and st.openRaid == raid then return st.open end
+    return raid
+end
 local function refill() if panel and st.boss then ns.FillAssign(st.boss) end end
 local function classIcon(class)
     return class and ("Interface\\Icons\\ClassIcon_" .. class:sub(1, 1) .. class:sub(2):lower()) or nil
@@ -92,6 +100,7 @@ local function makeBlock(parent)
     b.count = S.Text(f, 12, S.MUTED)
     b.count:SetPoint("TOPRIGHT", -8, -6)
     b.title = S.Text(f, 13, S.GOLD, nil, "bold")
+    if ns.Inset then ns.Inset(f) end -- beside the book a place is pressed into the sheet like its cards
     b.title:SetPoint("TOPLEFT", 32, -5)
     b.title:SetPoint("RIGHT", b.count, "LEFT", -4, 0)
     b.title:SetJustifyH("LEFT")
@@ -242,7 +251,8 @@ local function layout(f, slots)
         b.title:ClearAllPoints()
         b.title:SetPoint("TOPLEFT", 32, dy - (s.one and 1 or 0))
         if s.one then b.title:SetWidth(NAME_W - 34) else b.title:SetPoint("RIGHT", b.count, "LEFT", -4, 0) end
-        S.SetFont(b.title, s.one and 12 or 13, nil, "bold")
+        -- the journal's own letters for a place's name
+        if ns.DisplayFont then ns.DisplayFont(b.title, s.one and 13 or 14) else S.SetFont(b.title, s.one and 12 or 13, nil, "bold") end
         b.empty:ClearAllPoints()
         b.empty:SetPoint("TOPLEFT", s.one and NAME_W + 6 or 12, s.one and -10 or -(HEAD + PADB + 7))
         i = i + 1
@@ -262,17 +272,17 @@ local function build()
     f:SetWidth(W)
     S.Box(f, S.SOLID or S.BG, S.EDGE, S.R_XL)
     f:EnableMouse(true)
-    f.title = S.Text(f, 16, S.GOLD, nil, "title")
+    f.title = ns.Title and ns.Title(f, 18, true) or S.Text(f, 16, S.GOLD, nil, "title")
     f.title:SetPoint("TOPLEFT", S.INSET, -10)
     f.title:SetText(L.AS_TITLE)
     f.close = S.Button(f, 28, 28)
     f.close:SetText("x")
     f.close:SetPoint("TOPRIGHT", -6, -6)
     f.close:SetScript("OnClick", function() ns.SetAssignShown(false) end)
-    f.title:SetPoint("RIGHT", f.close, "LEFT", -4, 0)
     f.title:SetJustifyH("LEFT")
     f.title:SetWordWrap(false)
-    f.name = S.Text(f, 12, S.MUTED)
+    f.name = S.Text(f, 13, S.MUTED)
+    if ns.DisplayFont then ns.DisplayFont(f.name, 14) end
     f.name:SetPoint("TOPLEFT", S.INSET, -34)
     f.name:SetPoint("RIGHT", -S.INSET, 0)
     f.name:SetJustifyH("LEFT")
@@ -334,9 +344,6 @@ local function build()
     f.page:SetPoint("TOPLEFT", 8, -88)
     f.page:SetPoint("BOTTOMRIGHT", -8, 66)
 
-    -- the group changed: the suggestion is made again
-    f:RegisterEvent("GROUP_ROSTER_UPDATE")
-    f:SetScript("OnEvent", function(self) if self:IsShown() then refill() end end)
     return f
 end
 
@@ -362,10 +369,25 @@ function ns.FillAssign(boss)
     local f = panel or build()
     local win = ns.Window()
     f:ClearAllPoints()
-    local gap = ns.IsBook and ns.IsBook() and ns.ASSIGN_GAP_BOOK or S.GAP
-    if ns.AssignFits(win, gap) then
+    -- beside the book it lies in a leather wallet of its own, edge to edge with the cover
+    local book = ns.IsBook and ns.IsBook() and ns.Wallet and true or false
+    if ns.Wallet then ns.Wallet(f, book, f.close) end
+    f.close:SetShown(not book)
+    f.title:SetPoint("RIGHT", f, "RIGHT", book and -S.INSET or -38, 0)
+    local gap, out = S.GAP, 0
+    if book then
+        gap = ns.BOOK.right + ns.WALLET.left + ns.ASSIGN_GAP_BOOK
+        out = ns.WALLET.right
+    end
+    st.book, st.gap = book, gap
+    if ns.AssignFits(win, gap + out) then
         f:SetPoint("TOPLEFT", win, "TOPRIGHT", gap, 0)
         f:SetPoint("BOTTOMLEFT", win, "BOTTOMRIGHT", gap, 0)
+    elseif book then
+        -- no room beside the book on this screen: the wallet lies on the cover's right edge
+        local x = ns.BOOK.right - ns.WALLET.right - 4
+        f:SetPoint("TOPRIGHT", win, "TOPRIGHT", x, 0)
+        f:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", x, 0)
     else
         -- no room beside the window on this screen: it lies over the window's right edge
         f:SetPoint("TOPRIGHT", win, "TOPRIGHT", -S.PAD, -S.PAD)
@@ -388,12 +410,13 @@ function ns.FillAssign(boss)
     f.post:SetEnabled(n > 0)
     note()
 end
-ns.ASSIGN_GAP_BOOK = 34
+ns.ASSIGN_GAP_BOOK = 4 -- between the book's cover and the wallet's leather
+ns.ASSIGN_W = W
 
 function ns.AssignShown() return shown() end
--- The player opens or closes the panel; the choice is kept.
+-- The player opens or closes the panel: their pick stands until they join or leave a raid.
 function ns.SetAssignShown(on)
-    if ns.db then ns.db.tacPanel = on and true or false end
+    st.open, st.openRaid = on and true or false, inRaid()
     local page = ns.TacticsPage and ns.TacticsPage()
     if on and page and page:IsShown() and page.boss and ns.Tactic(page.boss.npc) then
         ns.FillAssign(page.boss)
@@ -401,6 +424,15 @@ function ns.SetAssignShown(on)
         panel:Hide()
     end
     if page and page.groups then page.groups:SetShown(not on) end
+end
+-- The group changed: in a raid the panel comes by itself, out of one it goes, and what it
+-- shows is suggested again. Called by the Tactics page, which hears the roster.
+function ns.AssignRosterChanged()
+    local page = ns.TacticsPage and ns.TacticsPage()
+    if not (page and page:IsShown()) then return end
+    local t = page.boss and ns.Tactic(page.boss.npc)
+    ns.FillAssign(t and page.boss or nil)
+    if page.groups then page.groups:SetShown(t ~= nil and not shown()) end
 end
 function ns.AssignFrame() return panel end
 function ns.AssignState() return st end

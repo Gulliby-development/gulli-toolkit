@@ -571,6 +571,74 @@ local function build(frame)
     return book
 end
 
+-- The wallet ---------------------------------------------------------------------------------
+-- The leather under a panel that stands beside the book (who stands where; owner's request of
+-- 2026-12-12): Art/WalletH and WalletV, cut by book_art.py from the cover's own leather for a
+-- panel ns.WALLET.w wide and as high as the book, a parchment sheet in it and the close button
+-- as a brass stud on its corner. Only beside the book: in the hub the panel keeps the skin's box.
+ns.WALLET = { w = 300, h = 624, left = 30, right = 30, top = 40, bottom = 36, shadow = 14, k = 2 }
+local wallets = setmetatable({}, { __mode = "k" })
+
+function ns.Wallet(frame, on, close)
+    local w = wallets[frame]
+    if not w then
+        if not on then return false end
+        local B, k = ns.WALLET, ns.WALLET.k
+        local outL, outR = B.left + B.shadow, B.right + B.shadow
+        local fullW = B.w + outL + outR
+        local topH, bottomH = B.top + B.shadow, B.bottom + B.shadow
+        w = { parts = {} }
+        wallets[frame] = w
+        local top = band(frame, "WalletH", 0, fullW * k / 1024, 0, topH * k / 256)
+        top:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", -outL, 0)
+        top:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", outR, 0)
+        top:SetHeight(topH)
+        local bottom = band(frame, "WalletH", 0, fullW * k / 1024, topH * k / 256, (topH + bottomH) * k / 256)
+        bottom:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", -outL, 0)
+        bottom:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", outR, 0)
+        bottom:SetHeight(bottomH)
+        local left = band(frame, "WalletV", 0, outL * k / 256, 0, B.h * k / 2048)
+        left:SetPoint("TOPRIGHT", frame, "TOPLEFT", 0, 0)
+        left:SetPoint("BOTTOMRIGHT", frame, "BOTTOMLEFT", 0, 0)
+        left:SetWidth(outL)
+        local right = band(frame, "WalletV", outL * k / 256, (outL + outR) * k / 256, 0, B.h * k / 2048)
+        right:SetPoint("TOPLEFT", frame, "TOPRIGHT", 0, 0)
+        right:SetPoint("BOTTOMLEFT", frame, "BOTTOMRIGHT", 0, 0)
+        right:SetWidth(outR)
+        local under = frame:CreateTexture(nil, "BACKGROUND", nil, -8)
+        under:SetColorTexture(0.085, 0.06, 0.04, 1)
+        under:SetPoint("TOPLEFT", -4, 4)
+        under:SetPoint("BOTTOMRIGHT", 4, -4)
+        local paper = frame:CreateTexture(nil, "BORDER")
+        paper:SetTexture(ART .. "Paper")
+        paper:SetPoint("TOPLEFT", 1, -1)
+        paper:SetPoint("BOTTOMRIGHT", -1, 1)
+        local shade = frame:CreateTexture(nil, "BORDER", nil, 1)
+        shade:SetTexture(ART .. "PageShade")
+        shade:SetPoint("TOPLEFT", 1, -1)
+        shade:SetPoint("BOTTOMRIGHT", -1, 1)
+        w.parts = { top, bottom, left, right, under, paper, shade }
+        if close then
+            local stud = CreateFrame("Button", nil, frame)
+            stud:SetSize(28, 28)
+            stud:SetPoint("CENTER", frame, "TOPRIGHT", B.right - 17, B.top - 19)
+            rawset(stud, "gulliOutside", true)
+            stud.face = stud:CreateTexture(nil, "ARTWORK")
+            stud.face:SetTexture(ART .. "Stud")
+            stud.face:SetAllPoints()
+            stud.face:SetVertexColor(0.86, 0.86, 0.86, 1)
+            stud:SetScript("OnEnter", function(self) self.face:SetVertexColor(1, 1, 1, 1) end)
+            stud:SetScript("OnLeave", function(self) self.face:SetVertexColor(0.86, 0.86, 0.86, 1) end)
+            stud:SetScript("OnClick", function() close:GetScript("OnClick")(close) end)
+            w.stud = stud
+        end
+    end
+    for _, t in ipairs(w.parts) do t:SetShown(on) end
+    if w.stud then w.stud:SetShown(on) end
+    S.SetBorder(frame, on and { 0, 0, 0, 0.85 } or S.EDGE)
+    return on
+end
+
 -- The page tabs as bookmarks: Book.lua draws them, UI.lua names them and says which is open.
 -- `hide` names tabs a dungeon does not have (a raid: no quests, no chains; a dungeon: no
 -- tactics), `order` the tabs from left to right when that is not their numbers' order.
