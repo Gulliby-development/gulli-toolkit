@@ -629,7 +629,8 @@ def build(snapshot, walk=None):
 def health_lines(data, lines):
     """D.health[npc] = { health, source [, raid size, kills, note] } for the bosses written above:
     "w" Wowhead's Quick Facts health (the weekly NPC read keeps it in the snapshot), "l" the damage
-    the boss took in a kill on Warcraft Logs (boss-health-logs.json), which wins."""
+    the boss took in a kill on Warcraft Logs (boss-health-logs.json), which wins, less `cut` percent
+    when a hotfix lowered the boss's health after the logs were made (the sixth value names it)."""
     shown = set()
     body = "\n".join(lines)
     start = body.index("D.boss = {")
@@ -645,13 +646,18 @@ def health_lines(data, lines):
         with open(HEALTH_LOGS, encoding="utf-8") as f:
             logs = json.load(f).get("npcs") or {}
         for npc, row in logs.items():
-            npc, hp = as_int(npc), as_int(row.get("health"))
+            npc, hp, cut = as_int(npc), as_int(row.get("health")), as_int(row.get("cut"))
             if npc in shown and hp > 0:
                 note = row.get("note")
-                got[npc] = "{%d,%s,%d,%d%s}" % (hp, lua_str("l"), as_int(row.get("size")), as_int(row.get("kills")),
-                                                 ("," + lua_str(note)) if note else "")
-    out = ["-- D.health[npc] = { health, source, raid size, kills, note }: \"w\" Wowhead's WoW Forever page,",
-           "--   \"l\" the damage the boss took in a kill on Warcraft Logs (an estimate; HP_NOTE_<note>)."]
+                if 0 < cut < 100:
+                    hp = int(round(hp * (100 - cut) / 100.0))
+                tail = ("," + (lua_str(note) if note else "nil")) if (note or cut) else ""
+                if 0 < cut < 100:
+                    tail += ",%d" % cut
+                got[npc] = "{%d,%s,%d,%d%s}" % (hp, lua_str("l"), as_int(row.get("size")), as_int(row.get("kills")), tail)
+    out = ["-- D.health[npc] = { health, source, raid size, kills, note, cut }: \"w\" Wowhead's WoW Forever page,",
+           "--   \"l\" the damage the boss took in a kill on Warcraft Logs (an estimate; HP_NOTE_<note>),",
+           "--   less cut percent when a hotfix lowered the health after the logs (HP_CUT)."]
     out.append("D.health = {")
     out.extend("[%d] = %s," % (npc, got[npc]) for npc in sorted(got))
     out.append("}")
