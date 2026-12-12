@@ -14,6 +14,10 @@ ns.ASSIGN_MARK = 34
 -- classes that fight in melee when the game does not say their role; the leader moves the rest
 ns.ASSIGN_MELEE_CLASS = { WARRIOR = true, ROGUE = true, PALADIN = true }
 
+-- Every boss has at least this many tank places (owner's word of 2026-12-12: the Off tank place
+-- is always there; where a second tank is optional the leader moves that player to melee).
+ns.ASSIGN_TANKS = 2
+
 -- The places of a boss, in the order the panel and the chat show them:
 -- { key, kind = "tank" | "melee" | "ranged", label, one = true for a place of one player,
 -- mark = the raid icon of the floor marker it stands at, when the plan has one }.
@@ -24,12 +28,17 @@ function ns.AssignSlots(npc)
     for _, e in ipairs(plan) do
         if e[1] == "boss" and not boss then boss = e end
     end
+    local function tank()
+        tanks = tanks + 1
+        out[#out + 1] = { key = "t" .. tanks, kind = "tank", one = true,
+            label = tanks == 1 and L.AS_MT or (tanks == 2 and L.AS_OT or L.AS_TANK:format(tanks)) }
+    end
     for _, e in ipairs(plan) do
-        if e[1] == "tank" then
-            tanks = tanks + 1
-            out[#out + 1] = { key = "t" .. tanks, kind = "tank", one = true,
-                label = tanks == 1 and L.AS_MT or (tanks == 2 and L.AS_OT or L.AS_TANK:format(tanks)) }
-        elseif e[1] == "grp" then
+        if e[1] == "tank" then tank() end
+    end
+    while tanks < ns.ASSIGN_TANKS do tank() end
+    for _, e in ipairs(plan) do
+        if e[1] == "grp" then
             local d = boss and math.sqrt((e[2] - boss[2]) ^ 2 + (e[3] - boss[3]) ^ 2) or math.huge
             if d > ns.ASSIGN_MELEE then far[#far + 1] = e end
         end
