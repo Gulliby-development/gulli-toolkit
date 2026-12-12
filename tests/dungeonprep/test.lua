@@ -554,6 +554,27 @@ test("the wishlist: the Loot list puts it first, the filter shows only it", func
     ns.SetWish(5193, false)
 end)
 
+test("other addons open the journal on a dungeon's bosses", function()
+    Fake({})
+    local ns = Load()
+    journal(ns)
+    eq(GulliDungeonJournal.Open("NOPE"), false, "no such dungeon, nothing opens")
+    eq(ns.Window():IsShown() == true, false)
+    eq(GulliDungeonJournal.Open("DM"), true)
+    eq(ns.Window():IsShown(), true, "the window shows")
+    eq(ns.selected, "DM"); eq(ns.home, false, "on the dungeon, not the contents")
+    eq(ns.TabNow(), 1, "on its bosses")
+    ns.ShowTab(2)
+    eq(GulliDungeonJournal.Open("DM"), true, "again while it shows")
+    eq(ns.Window():IsShown(), true, "it stays open")
+    eq(ns.TabNow(), 1)
+    ns.Toggle()
+    ns.paused = true
+    eq(GulliDungeonJournal.Open("DM"), false, "a paused module opens nothing")
+    eq(ns.Window():IsShown() == true, false)
+    ns.paused = nil
+end)
+
 test("the journal data: bosses in the order of the way, the skull boss at level 0, no world drops", function()
     Fake({})
     local ns = Load()

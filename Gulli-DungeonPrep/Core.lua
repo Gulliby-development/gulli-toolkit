@@ -1573,6 +1573,28 @@ GulliDungeonJournal = {
         end
     end,
     Wished = function(item) return ns.Wished ~= nil and ns.Wished(item) end,
+    -- Opens the journal on a dungeon's bosses (My BiS List's "Open in Journal"); false when the
+    -- key is no dungeon of ours or the module is paused.
+    Open = function(key)
+        if ns.paused or not (ns.Window and ns.Toggle) then return false end
+        for _, d in ipairs(ns.Dungeons(1)) do
+            if d.key == key then
+                ns.selected, ns.openQuest, ns.home = d.key, nil, false
+                if ns.NoteWing then ns.NoteWing(d.key) end
+                local f = ns.Window()
+                if f:IsShown() then
+                    ns.ShowTab(1)
+                    ns.Refresh()
+                else
+                    ns.aimed = true
+                    ns.Toggle()
+                    ns.ShowTab(1)
+                end
+                return true
+            end
+        end
+        return false
+    end,
 }
 
 -- The game icon of each switch, in the window and in the hub.
