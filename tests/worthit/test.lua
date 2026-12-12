@@ -847,6 +847,116 @@ test("the window's class picker: another class, then back to the own one with Sh
     eq(detail.lead:IsShown(), true)
 end)
 
+-- The tier 0.5 set (Dungeon Set 2) of a priest: its four hand-ins for the Alliance (Deliana)
+-- and the Horde (Mokvar), first the bracers.
+local SET_A = { 84151, 84167, 84183, 84199 }
+local SET_H = { 84158, 84174, 84190, 84206 }
+
+test("the data: every class has the four steps of the tier 0.5 chain on its sides, each with set pieces", function()
+    Fake({})
+    local D = Load().Data
+    local steps = {}
+    for _, r in ipairs(D.class) do
+        if r[4] then
+            local side = D.quest[r[1]][6]
+            local key = r[2] .. side
+            steps[key] = steps[key] or {}
+            steps[key][r[4]] = true
+            assert(#r[3] >= 1, "pieces of " .. r[1])
+            assert(r[3][1] >= 226000, "WoW Forever's own pieces, not the classic ones: " .. r[1])
+        end
+    end
+    local n = 0
+    for class, bit in pairs(CLASS_BITS) do
+        for _, side in ipairs({ "A", "H" }) do
+            local s = steps[bit .. side]
+            if s then
+                n = n + 1
+                for i = 1, 4 do assert(s[i], class .. " " .. side .. " has step " .. i) end
+            end
+        end
+    end
+    eq(n, 18, "nine classes on both sides")
+    for i, q in ipairs(SET_A) do
+        local chain = D.chain[q]
+        if i > 1 then assert(chain and chain[#chain] == q, "the chain of step " .. i .. " ends in it") end
+    end
+end)
+
+test("at 60 the tier 0.5 chain stands on top of the class quests: all four steps, done ones too", function()
+    for _, side in ipairs({ { "Alliance", 1, SET_A }, { "Horde", 5, SET_H } }) do
+        Fake({ level = 60, class = "PRIEST", faction = side[1], raceId = side[2] })
+        W.done[side[3][1]] = true
+        local ns = Load()
+        ns.db.showDone = false
+        local items, n = ns.List("class")
+        eq(items[1].head, "set", side[1] .. ": the set comes first")
+        eq(items[1].count, 4)
+        eq(items[1].done, 1, "the bracers are done")
+        for i = 1, 4 do
+            eq(items[i + 1].quest, side[3][i], "step " .. i .. " in chain order")
+            eq(items[i + 1].set, i)
+        end
+        eq(items[2].state, "done", "a done step stays in the set even with done ones hidden")
+        local seen = {}
+        for _, it in ipairs(items) do
+            if not it.head then
+                eq(seen[it.quest], nil, "listed once")
+                seen[it.quest] = true
+            end
+        end
+        assert(n >= 4)
+    end
+    -- a step waits for the steps before it, and the guide leaves it alone meanwhile
+    Fake({ level = 60, class = "PRIEST", faction = "Alliance", raceId = 1 })
+    local ns0 = Load()
+    local items = ns0.List("class")
+    eq(items[2].wait, nil, "the bracers can be taken")
+    for i = 3, 5 do eq(items[i].wait, 1, "step " .. (i - 1) .. " waits for the bracers") end
+    eq(ns0.StateText(items[3]), ns0.L.SET_AFTER:format(1))
+    for _, t in ipairs(ns0.Targets(true)) do assert(not t.wait, "no waiting step in the guide") end
+    W.done[SET_A[1]] = true
+    items = Load().List("class")
+    eq(items[3].wait, nil, "step 2 opens once the bracers are done")
+    eq(items[4].wait, 2)
+    -- below 60 there is no set group: the steps stand where their state puts them
+    Fake({ level = 50, class = "PRIEST", faction = "Alliance", raceId = 1 })
+    local ns = Load()
+    for _, it in ipairs(ns.List("class")) do assert(it.head ~= "set", "no set group at 50") end
+    -- another class at 60: its set too, with nothing of this character done
+    Fake({ level = 60, class = "PRIEST", faction = "Alliance", raceId = 1 })
+    ns = Load()
+    local items = ns.List("class", 11)
+    eq(items[1].head, "set", "the druids' set on top")
+    eq(items[1].count, 4, "both sides' copies once")
+    eq(items[1].done, nil, "no count of done steps for another class")
+end)
+
+test("a set step's row and page: the slots of its pieces, the set's name in the head, step x of 4", function()
+    Fake({ level = 60, class = "PRIEST", faction = "Alliance", raceId = 1, zone = 17 })
+    W.equip = {}
+    local e
+    local ns = Load()
+    for _, x in ipairs(ns.ClassQuests()) do if x.quest == SET_A[2] then e = x end end
+    for _, o in ipairs(e.options) do W.equip[o.item] = "INVTYPE_WAIST" end
+    W.equip[e.options[1].item] = "INVTYPE_HAND"
+    local s = ns.SlotNames({ e.options[1].item, e.options[2].item, e.options[3].item })
+    eq(s, "Hands, Waist", "each slot once, in the client's words")
+    W.setOf = { [e.item] = 1675 }
+    W.setNames = { [1675] = "Vestments of the Virtuous" }
+    eq(ns.SetName(e.item), "Vestments of the Virtuous")
+    eq(ns.SetName(12345), nil, "an item of no set has none")
+    ns.Show(SET_A[2])
+    local _, list, detail = ns.Parts()
+    eq(ns.Selected(), SET_A[2])
+    eq(detail.kind:GetText(), ns.L.SET_KIND:format(2, 4))
+    local head
+    for _, r in ipairs(list.rows or {}) do
+        if r:IsShown() and r.head:IsShown() then head = head or r.head:GetText() end
+    end
+    assert(head, "a head row is drawn")
+end)
+
 test("random characters: the class list and its guide never raise an error", function()
     math.randomseed(11)
     local classes = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }

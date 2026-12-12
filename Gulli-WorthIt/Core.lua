@@ -406,11 +406,24 @@ local function classList(classId, other, level)
     for _, r in ipairs(D.class or {}) do
         local quest, mask, items = r[1], r[2], r[3]
         if D.quest[quest] and hasBit(mask, classId) and wholeChain(quest) then
-            local e = { quest = quest, class = true, classId = classId, options = {} }
+            local e = { quest = quest, class = true, classId = classId, options = {}, set = r[4] }
             for _, item in ipairs(items) do e.options[#e.options + 1] = { item = item } end
             e.item = items[1]
             if other then settleOther(e) else settle(e, level) end
             order[#order + 1] = e
+        end
+    end
+    if not other then
+        -- A step of the tier 0.5 chain waits for the steps before it: its chain runs through them,
+        -- so it shows which step comes first (`wait`) instead of the quest the chain is at.
+        local done = {}
+        for _, e in ipairs(order) do if e.set and e.state == "done" then done[e.set] = true end end
+        for _, e in ipairs(order) do
+            if e.set and e.state ~= "done" then
+                for step = 1, e.set - 1 do
+                    if not done[step] then e.wait, e.state, e.group = step, "later", "later" break end
+                end
+            end
         end
     end
     return once(order)
@@ -487,10 +500,57 @@ function ns.LevelPicks(...)
     return out
 end
 
+-- The tier 0.5 set (Dungeon Set 2): its chain has ns.SET_STEPS hand-ins (`set` of a D.class row),
+-- each giving pieces of the class's set. From ns.SET_LEVEL on the Class quests tab shows them on
+-- top as one group (`set`), every step in chain order, done ones too; below it they stay where
+-- their state puts them.
+ns.SET_STEPS, ns.SET_LEVEL = 4, 60
+function ns.SetOnTop() return playerLevel() >= ns.SET_LEVEL end
+
+-- The game's name of the set a piece belongs to (its set id from the item), else nil.
+function ns.SetName(item)
+    if not (item and CI.GetItemInfo and CI.GetItemSetInfo) then return nil end
+    local ok, id = pcall(function() return select(16, CI.GetItemInfo(item)) end)
+    if not ok or type(id) ~= "number" or id <= 0 then return nil end
+    local ok2, name = pcall(CI.GetItemSetInfo, id)
+    if ok2 and type(name) == "string" and name ~= "" then return name end
+end
+
+-- The slots the items go into, in the client's language, each once: "Waist, Hands", and how many.
+function ns.SlotNames(items)
+    local out, seen = {}, {}
+    for _, id in ipairs(items or {}) do
+        local loc = CI.GetItemInfoInstant and select(4, CI.GetItemInfoInstant(id))
+        local name = type(loc) == "string" and loc ~= "" and _G[loc]
+        if type(name) == "string" and not seen[name] then
+            seen[name] = true
+            out[#out + 1] = name
+        end
+    end
+    return table.concat(out, ", "), #out
+end
+
 function ns.List(kind, classId)
     local class = kind == "class"
     local rewards = class and ns.ClassQuests(classId) or ns.Rewards()
     local groups = { level = {}, now = {}, later = {}, done = {}, all = {} }
+    local set, setDone = {}, 0
+    if class and ns.SetOnTop() then
+        local rest = {}
+        for _, e in ipairs(rewards) do
+            if e.set and not e.hidden then
+                set[#set + 1] = e
+                if e.state == "done" then setDone = setDone + 1 end
+            else
+                rest[#rest + 1] = e
+            end
+        end
+        rewards = rest
+        table.sort(set, function(a, b)
+            if a.set ~= b.set then return a.set < b.set end
+            return a.quest < b.quest
+        end)
+    end
     for _, e in ipairs(rewards) do
         local keep = not e.hidden and (class or not kind or e.kind == kind)
         if keep and e.state == "done" then keep = ns.db.showDone
@@ -525,6 +585,11 @@ function ns.List(kind, classId)
         return a.quest < b.quest
     end)
     local out, n = {}, 0
+    if #set > 0 then
+        local other = set[1].other
+        out[1] = { head = "set", count = #set, done = not other and setDone or nil, item = set[1].item }
+        for _, e in ipairs(set) do out[#out + 1] = e; n = n + 1 end
+    end
     for _, g in ipairs({ "level", "now", "later", "done", "all" }) do
         if #groups[g] > 0 then
             out[#out + 1] = { head = g, count = #groups[g] }
