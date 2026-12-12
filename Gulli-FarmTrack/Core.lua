@@ -197,10 +197,77 @@ function ns.SetBusy(what, on)
         elseif not on then ns.SettleVisit() end
     end
     ns.busy[what] = on and true or nil
+    if what == "bank" then ns.AtBank(on) end
     if not on then
         if ns.Blocks(what) then ns.quietUntil = now() + QUIET end
         ns.last, ns.lastMoney = ns.CountBags(), money()
     end
+end
+
+local secret = ns.Game.Secret
+
+-- The bank's containers: the character's bank tabs (or the old bank and its bag slots), the
+-- reagent bank and the account bank tabs, whatever this client has.
+local function bankBags()
+    local out, B = {}, Enum and Enum.BagIndex
+    if B and B.CharacterBankTab_1 then
+        for i = 1, 6 do out[#out + 1] = B["CharacterBankTab_" .. i] end
+    else
+        out[#out + 1] = (B and B.Bank) or BANK_CONTAINER or -1
+        local first = (NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4) + 1
+        for b = first, first + (NUM_BANKBAGSLOTS or 7) - 1 do out[#out + 1] = b end
+    end
+    if B and B.Reagentbank then out[#out + 1] = B.Reagentbank end
+    if B and B.AccountBankTab_1 then
+        for i = 1, 5 do out[#out + 1] = B["AccountBankTab_" .. i] end
+    end
+    return out
+end
+
+-- What the bank holds, item id -> count; nil while the game gives no bank slots (it is closed).
+function ns.ReadBank()
+    local C = C_Container
+    if not (C and C.GetContainerNumSlots and C.GetContainerItemInfo) then return nil end
+    local out, slots, seen = {}, 0, {}
+    for _, bag in ipairs(bankBags()) do
+        if bag and not seen[bag] then
+            seen[bag] = true
+            local ok, n = pcall(C.GetContainerNumSlots, bag)
+            n = ok and tonumber(n) or 0
+            slots = slots + n
+            for slot = 1, n do
+                local ok2, info = pcall(C.GetContainerItemInfo, bag, slot)
+                local id = ok2 and type(info) == "table" and info.itemID
+                if id and not secret(id) then out[id] = (out[id] or 0) + (info.stackCount or 1) end
+            end
+        end
+    end
+    if slots == 0 then return nil end
+    return out
+end
+
+-- From BANKFRAME_OPENED until the bank closes (or a loot or a loading screen proves it is over),
+-- every bag change is set beside the bank: what came into the bags as it left the bank was taken
+-- out of the bank, never farmed, whatever the game says about the bank window (a bank addon hides
+-- the game's frame, and the interaction manager does not always know).
+function ns.AtBank(on)
+    ns.bankWas = on and ns.ReadBank() or nil
+end
+
+-- How much of a gain of d of an item left the bank in the same change (and is no gain).
+local function fromBank(id, d, bank)
+    local was = ns.bankWas
+    if not (was and bank) then return 0 end
+    local gone = (was[id] or 0) - (bank[id] or 0)
+    return gone > 0 and math.min(gone, d) or 0
+end
+
+-- How much of a loss of d of an item went into the bank in the same change (and is not used up).
+local function toBank(id, d, bank)
+    local was = ns.bankWas
+    if not (was and bank) then return 0 end
+    local put = (bank[id] or 0) - (was[id] or 0)
+    return put > 0 and math.min(put, d) or 0
 end
 
 -- A gain of n of an item (or of copper with id "gold").
@@ -219,8 +286,6 @@ end
 -- cast or within CRAFT_WAIT seconds after it, and its loot (a disenchant) until the loot closes.
 ns.CONVERT = { [13262] = true, [31252] = true, [51005] = true }
 local CRAFT_WAIT = 2
-
-local secret = ns.Game.Secret
 
 function ns.IsCraft(spell)
     if not spell or secret(spell) then return false end
@@ -269,14 +334,18 @@ end
 function ns.OnBags(t)
     if CursorHasItem and CursorHasItem() then return end -- an item in the hand comes back later
     local cur = ns.CountBags()
+    local bank = ns.bankWas and ns.ReadBank()
+    if ns.bankWas and not bank then ns.bankWas = nil end -- the game no longer gives the bank
     if ns.Crafting() then
         local s, last = ns.s, ns.last or {}
         for id, n in pairs(cur) do
             local d = n - (last[id] or 0)
+            if d > 0 then d = d - fromBank(id, d, bank) end
             if d > 0 then s.made[id] = (s.made[id] or 0) + d end
         end
         for id, n in pairs(last) do
             local d = n - (cur[id] or 0)
+            if d > 0 then d = d - toBank(id, d, bank) end
             if d > 0 then s.used[id] = (s.used[id] or 0) + d end
         end
     elseif ns.Busy() then
@@ -291,9 +360,11 @@ function ns.OnBags(t)
     elseif now() >= (ns.quietUntil or 0) then
         for id, n in pairs(cur) do
             local d = n - ((ns.last or {})[id] or 0)
+            if d > 0 then d = d - fromBank(id, d, bank) end
             if d > 0 then ns.Gain(id, d, t) end
         end
     end
+    if bank then ns.bankWas = bank end
     ns.last = cur
 end
 
@@ -787,6 +858,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2, ...)
     end
     if event == "LOOT_READY" or event == "LOOT_CLOSED" then ns.OnLoot(event == "LOOT_READY") end
     if event == "LOOT_READY" or event == "PLAYER_ENTERING_WORLD" then
+        ns.AtBank(false)
         -- Looting or a loading screen: no vendor, mailbox, bank or trade window is in use,
         -- unless the game still says it is open.
         for what in pairs(ns.busy) do
