@@ -56,6 +56,11 @@ function W.Base(spec)
         return f
     end
     UIParent, GameTooltip, UISpecialFrames = stub(), stub(), {}
+    -- like the game: a tooltip's title is a text, anything else is an error
+    rawset(GameTooltip, "SetText", function(self, text)
+        if type(text) ~= "string" and type(text) ~= "number" then error("bad argument #1 to 'SetText'", 2) end
+        rawset(self, "_title", text)
+    end)
     tinsert, tremove, wipe = table.insert, table.remove, function(t) for k in pairs(t) do t[k] = nil end return t end
     strtrim = function(s) return (s or ""):match("^%s*(.-)%s*$") end
     C_Timer = { After = function(d, fn) W.timers[#W.timers + 1] = { at = W.now + (d or 0), fn = fn } end,

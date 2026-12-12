@@ -1605,6 +1605,10 @@ test("the control row keeps its places on every stage, and the enchant menu clos
     ns.ViewList("WARRIOR_ARMS", "PRE")
     eq(gear.real:IsShown(), true, "at 60 the switch")
     eq(gear.real:IsEnabled(), true, "works")
+    -- its tooltip says why only while it is off: a working switch shows none, and no error
+    rawset(GameTooltip, "_title", nil)
+    gear.real:GetScript("OnEnter")(gear.real)
+    eq(rawget(GameTooltip, "_title"), nil, "no tooltip on a working switch")
     eq(gear.copyWords, words, "and Copy looks the same on both")
     -- two enchants of one name are told apart by the game's stat name
     for i, n in ipairs({ "Strength", "Agility", "Stamina", "Intellect", "Spirit" }) do _G["SPELL_STAT" .. i .. "_NAME"] = n end
@@ -1645,6 +1649,7 @@ test("the book: alone the window wears its cover, in the hub it looks like every
     local gear = ns.Parts()
     ns.ViewList("WARRIOR_ARMS", "PRE"); ns.slot = "head"; ns.Refresh()
     eq(gear.card.band.on, true, "the table's head lies on parchment")
+    assert(ns.PageTop() < 20, "the page starts right under the header, with no row left for tabs")
     ns.BookTab(2):GetScript("OnClick")(ns.BookTab(2))
     local _, _, _, _, sets = ns.Parts()
     assert(rawget(sets, "card"), "a bookmark opens its page")
@@ -1657,6 +1662,7 @@ test("the book: alone the window wears its cover, in the hub it looks like every
     eq(book.bands[1]:IsShown(), false, "no cover")
     for _, tab in ipairs(book.tabs) do eq(tab:IsShown(), false, "no bookmarks") end
     eq(gear.card.band.on, false, "no parchment")
+    assert(ns.PageTop() >= 30, "under the page tabs")
     f.docked = false
     ns.Refresh()
     eq(ns.IsBook(), true, "and alone again it is a book")

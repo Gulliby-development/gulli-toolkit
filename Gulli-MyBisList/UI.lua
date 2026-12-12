@@ -130,12 +130,14 @@ function ns.ShownRef() return ns.RefOf(ns.Shown()) end
 local function tipOf(b, title, text)
     b:SetScript("OnEnter", function(self)
         if not GameTooltip then return end
-        local t = type(title) == "function" and title(self) or title
-        if not t or t == "" then return end
+        local t = title
+        if type(t) == "function" then t = t(self) end
+        if type(t) ~= "string" or t == "" then return end
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:SetText(t)
-        local more = type(text) == "function" and text(self) or text
-        if more and more ~= "" then GameTooltip:AddLine(more, 1, 1, 1, true) end
+        local more = text
+        if type(more) == "function" then more = more(self) end
+        if type(more) == "string" and more ~= "" then GameTooltip:AddLine(more, 1, 1, 1, true) end
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", hideTip)
@@ -2454,11 +2456,21 @@ builders[SETS] = function(body) return setsPage(body) end
 builders[SETTINGS] = function(body, width) return settingsPage(body, width) end
 
 -- A page is built when it first shows.
+-- Where a page starts under the body's top: under the page tabs, and in the book, which has
+-- its tabs on the cover, right under the flourish.
+local function pageTop() return ns.IsBook() and 10 or (30 + S.GAP) end
+function ns.PageTop() return pageTop() end
+
+local function placePage(p)
+    p:ClearAllPoints()
+    p:SetPoint("TOPLEFT", 0, -pageTop())
+    p:SetPoint("BOTTOMRIGHT")
+end
+
 local function ensure(i)
     if pages[i] or not frame then return pages[i] end
     local p = builders[i](frame.body, frame.inner[1])
-    p:SetPoint("TOPLEFT", 0, -(30 + S.GAP))
-    p:SetPoint("BOTTOMRIGHT")
+    placePage(p)
     pages[i] = p
     return p
 end
@@ -2473,6 +2485,10 @@ local TAB_LABELS
 local function dressBook()
     local on = ns.BookDress(frame)
     tabs.frame:SetShown(not on)
+    if ns.pagesBook ~= on then
+        ns.pagesBook = on
+        for j = 1, SETTINGS do if pages[j] then placePage(pages[j]) end end
+    end
     if on then ns.BookTabs(TAB_LABELS, current, function(i) tabs:Select(i) end) end
     if statBar and statBar.book ~= on then
         statBar.book = on
@@ -2501,10 +2517,10 @@ local function build()
     ns.BookScale(frame)
     ns.BookFont(frame.title, 20, true, 16, "title")
     TAB_LABELS = { L.TAB_GEAR, L.TAB_SETS, L.TAB_SETTINGS }
-    -- the book: a flourish where the page tabs stand in the hub
+    -- the book: a flourish between the header and the page
     local rule = ns.Flourish(body)
-    rule:SetPoint("TOPLEFT", 0, -7)
-    rule:SetPoint("TOPRIGHT", 0, -7)
+    rule:SetPoint("TOPLEFT", 0, 11)
+    rule:SetPoint("TOPRIGHT", 0, 11)
     ns.BookOnly(rule)
     tabs = S.PageTabs(body, TAB_LABELS, nil, function(i)
         current = i
