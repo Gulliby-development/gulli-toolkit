@@ -29,7 +29,9 @@ marks the ones the app must leave out when the character does not know them:
   stays only when a Forever pattern (an item id above SOD_ITEMS) teaches it, such as
   "Formula: Enchant Gloves - Holy Power";
 - a recipe whose pattern is in the Forever data with no vendor, quest or drop (Molten Core and
-  Naxxramas patterns, while Forever has not opened those raids);
+  Naxxramas patterns, while Forever has not opened those raids), unless the pattern drops in an
+  open WoW Forever raid by Dungeon Journal's loot snapshot (RAID_PATTERNS, through Atlas
+  Treasury's raid_loot): such a pattern is a drop;
 - with --att, what AllTheThings keeps commented out as not in WoW Forever yet (the same rule as
   Atlas Treasury's gone_content: Zul'Gurub's Rin'wosho, the Thorium Brotherhood's Lokhtos): such a
   recipe, and one whose pattern is such an item and no trainer price says otherwise.
@@ -182,6 +184,10 @@ def sources(root, by_name, spell):
         elif luadata_seq(field(row, I_REWARD_OF)):
             entry = ["q", iid]
         elif any(luadata_seq(field(row, k)) for k in (I_NPC_DROPS, I_OBJECT_DROPS, I_ITEM_DROPS)):
+            entry = ["d", iid]
+        elif iid in RAID_PATTERNS:
+            # Dungeon Journal's raid loot: it drops in an open WoW Forever raid (Formula: Enchant
+            # Weapon - Spell Power in the Barrow Deeps), whatever the Forever data lacks
             entry = ["d", iid]
         else:
             by_item[iid] = None
@@ -443,6 +449,17 @@ def write_book(path):
     print("%d recipes of %d professions -> %s" % (sum(len(v) for v in b.values()), len(b), BOOK_OUT))
 
 
+def raid_patterns():
+    """The patterns that drop in a WoW Forever raid, read from Dungeon Journal's loot snapshot
+    through Atlas Treasury's generator (one rule for both): pattern item ids."""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "treasury"))
+    import build_data as treasury  # noqa: E402 (a sibling generator, read only for its rule)
+    return set(treasury.raid_loot()[0])
+
+
+RAID_PATTERNS = set()
+
+
 def closed(att, spell, src, train):
     """Recipes WoW Forever does not have yet by AllTheThings (the same rule as Atlas Treasury's
     gone_content): the recipe's own spell, or its pattern when no trainer teaches it (Mageblood
@@ -453,6 +470,8 @@ def closed(att, spell, src, train):
     out = set()
     for sid in spell:
         e = src.get(sid)
+        if e and len(e) > 1 and e[1] in RAID_PATTERNS:
+            continue  # it drops in a raid that is open
         if sid in spells or (sid not in train and e and len(e) > 1 and e[1] in items):
             out.add(sid)
     return out
@@ -473,6 +492,7 @@ def main():
         text = f.read()
     spell, item = parse(text)
     by_name = names(text)
+    RAID_PATTERNS.update(raid_patterns())
     src, unsourced, by_item, sellers = sources(sys.argv[2], by_name, spell)
     if len(spell) < 500 or len(item) < 500:
         sys.exit("too few recipes (%d spells, %d items): is it the right file?" % (len(spell), len(item)))

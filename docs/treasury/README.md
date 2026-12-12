@@ -21,7 +21,7 @@ Atlas Treasury is a catalog for WoW Forever. It shows what the game gives outsid
 - **A lot on one screen.** One line per recipe, in three columns: about sixty recipes without scrolling. The list is cut into blocks with a head: a slot, a skill tier, a profession or a standing.
 - **Every profession.** All nine professions, also the ones you do not have, one by one or **All professions** at once: Alchemy, Blacksmithing, Enchanting, Engineering, Leatherworking, Tailoring, Cooking, First Aid and Mining. More than 2000 recipes, with WoW Forever's own ones.
 - **Slots as chips.** The slots are over the list: head, shoulders, weapon, bag and so on, each with its name and its count. One click shows only that slot, sorted by skill tier. For Enchanting the slot is where the enchant goes.
-- **More filters.** The state list on top (it says **All** at first) also has two switches, **Skill 300 and up** (the high-end crafts) and **New in WoW Forever**, and a list of sources: trainer, vendor, reputation, quest, drop. A gold number on the button says how many are on, and **Clear filters** turns them off.
+- **More filters.** The state list on top (it says **All** at first) also has two switches, **Artisan and up** (every Artisan recipe and above, from skill 226) and **New in WoW Forever**, and a list of sources: trainer, vendor, reputation, quest, drop. A gold number on the button says how many are on, and **Clear filters** turns them off.
 - **Short names.** A block's head says "Wrists", so its rows say only "Spell Power" or "Greater Stamina", not "Enchant Bracer - ..." thirty times. A pattern that a faction sells shows as the thing it teaches.
 - **An icon for each enchant.** The game shows every enchant with the same picture. Here an enchant has the picture of what it gives: stamina, fire resistance, spell power and so on.
 - **Marks you can read.** A green tick is what you have, a yellow dot is what you can get now, a red ring is what needs more skill or reputation. A line under the list names the marks and the source icons.
@@ -59,7 +59,7 @@ Atlas Treasury works on its own. With the Gulli Toolkit hub it also shows in `/g
 
 1. Type `/gtr`.
 2. On **Professions**, pick a profession (or **All professions**) in the list on top, then a slot in the row of chips.
-3. To see only the high-end crafts, open the state list (**All**) and turn on **Skill 300 and up**.
+3. To see only the high-end crafts, open the state list (**All**) and turn on **Artisan and up**.
 4. Click a row to open its panel under the list. Right-click a row to wish it. Shift-click links it in chat.
 5. On **Reputations**, pick a faction to see its ladder.
 6. On **Reals**, see what your Reals buy. Pick another class or a slot if you like.
@@ -100,6 +100,8 @@ It may come from something WoW Forever does not have yet, such as Zul'Gurub or L
 <summary><b>Where are the dungeon drops?</b></summary>
 
 Not here. Atlas Treasury is for what you get outside the dungeons. For bosses and their loot use Dungeon Journal.
+
+One exception: recipe patterns that drop in the WoW Forever raids (Hyjal Summit, The Barrow Deeps), such as Formula: Enchant Weapon - Spell Power, are on the Professions page with the raid they drop in as their source.
 </details>
 
 <details>

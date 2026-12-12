@@ -442,7 +442,7 @@ local function recipeFacts(r, state, arg)
         { L.F_LEARN, rank > 0 and L.F_OF_YOURS:format(r.learn, rank) or tostring(r.learn),
           rank > 0 and (rank >= r.learn and S.GOOD or S.BAD) or nil },
         { L.F_SLOT, L["SLOT_" .. r.slot:upper()] },
-        { L.F_SOURCE, L["SRC_" .. r.kind:upper()] },
+        { L.F_SOURCE, src.where and table.concat(src.where, "; ") or L["SRC_" .. r.kind:upper()] },
     }
     local spot
     if src.kind == "rep" and src.faction then
@@ -1604,6 +1604,10 @@ local function inspectFacts(v)
             short = text
             if spot and spot.zone then text = text .. ", " .. spot.zone end
             if (src.more or 0) > 0 then text = text .. " " .. L.AND_MORE:format(src.more) end
+        elseif src.where then
+            -- a raid's drop: "Ordinary enemies, The Barrow Deeps"
+            text = src.where[1] .. (#src.where > 1 and (" " .. L.AND_MORE:format(#src.where - 1)) or "")
+            short = src.where[1]
         else
             text = L["SRC_" .. src.kind:upper()]
             short = text
@@ -2148,7 +2152,7 @@ local function filterItems()
     if prof then
         -- the page's own filters: each shows how many recipes it would leave
         local extra = profP.extra or { high = 0, forever = 0, sources = {}, any = 0 }
-        items[#items + 1] = { head = L.HIGH_HEAD:format(ns.HIGH_SKILL) }
+        items[#items + 1] = { head = L.HIGH_HEAD:format(L.TIER_ARTISAN) }
         items[#items + 1] = { text = L.ONLY_THESE, icon = HIGH_ICON, tip = L.HIGH_TIP:format(ns.HIGH_SKILL),
                               right = tostring(extra.high), switch = profP.high == true,
                               pick = function() ns.PickHigh(not profP.high) end }
@@ -3304,7 +3308,10 @@ function ns.WishNote(w)
             return L.NOTE_REP:format(ns.StandingName(entry.standing), number(need))
         end
     end
-    if state == "hunt" and r then return L["SRC_" .. r.kind:upper()] end
+    if state == "hunt" and r then
+        local where = r.kind == "drop" and ns.RaidWhere(r.ref)
+        return where and where[1] or L["SRC_" .. r.kind:upper()]
+    end
     if state == "hunt" and e and e.world then return L.SRC_WORLD end
     if state == "class" and e then return (classNames(e)) end
     return (ns.StateText(state, e or w.arg))
