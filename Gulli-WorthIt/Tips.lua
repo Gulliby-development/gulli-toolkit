@@ -27,7 +27,7 @@ T.en = {
     "Get the Ancient Heirloom ring: Skyborne take Coming of Age from Ailee Farheart; anyone else loots it on the top floor of the building at Zephras Isle 41.7, 23.4.",
     "Take a Night Watchman's Torch from the guard's body in Duskwood (An Unfortunate End), light it and use it in the Ruins of Ban'aethal, Zephras Isle 58, 24, while the dragon there sleeps. The Ancient Hilt appears.",
     "Bring the hilt to Ealaane Nimbuswalker in Valanaar, 66, 74, then find the Ancient Skyborne Blade: one at a time lies at 49, 73, 50, 44, 66, 43 or 60, 82. Never destroy the hilt: it cannot be got back.",
-    "Bring the blade back to Ealaane for Eluvi'ana. The rest of the Dawn Waker secret is not solved yet: keep the sword and the ring.",
+    "Bring the blade back to Ealaane for Eluvi'ana. Keep the sword, the ring and the hilt: the secret goes on to Eluvi'tor.",
 },
 [-221315] = {
     "In Blackrock Depths take the bridge just east of the Ring of Law that runs north over the lava.",
@@ -42,6 +42,16 @@ T.en = {
 [-282047] = {
     "The Sewer Beast, level 50, swims in the Stormwind canals, 71, 49 and 71, 68.",
     "It drops the Baby Crocolisk pet, but not every time: kill it again when it comes back.",
+},
+[-284042] = {
+    "First finish the Dawn Waker steps after Eluvi'ana: the Cleansed Water Globe at the Shrine of Coalescence in Mount Hyjal, 72.7, 37.2, from what Mordent Evenshade in Shen'dralas asks for.",
+    "In Dire Maul North earn the Royal Seal of Eldre'Thalas, then bring Lorekeeper Lydros the Libram of Binding, a Pristine Black Diamond, 2 Large Brilliant Shards and an Arcane Crystal.",
+    "Use his Arcanum of Binding on the Ancient Hilt and talk to Prince Tortheldrin. Then take a group to Altairus on Zephras Isle, 58.2, 24.6: one player needs Eluvi'ana, another Quel'Serrar.",
+    "Place the hilt in front of Altairus and let his breath hit it. The two players click the hilt, and everyone with a bound hilt loots Eluvi'tor.",
+},
+[-282291] = {
+    "The Shen'dorei Wisp comes into your bags a little after you get Eluvi'tor: follow the steps of Eluvi'tor.",
+    "Its Ancient Wisdom wakes at night elf places. Where it leads is not solved yet.",
 },
 [95805] = {
     "Do both parts of A Humble Task first: the chief's mother stands at the water well, 50, 81.",
@@ -231,7 +241,7 @@ T.de = {
     "Hol dir den Ring Ancient Heirloom: Skyborne nehmen Coming of Age bei Ailee Farheart an, alle anderen finden ihn im obersten Stock des Gebäudes auf Zephras Isle, 41.7, 23.4.",
     "Nimm eine Night Watchman's Torch von der Leiche der Wache in Duskwood (An Unfortunate End), entzünde sie und benutze sie in den Ruins of Ban'aethal, Zephras Isle 58, 24, während der Drache dort schläft. Der Ancient Hilt erscheint.",
     "Bring den Griff zu Ealaane Nimbuswalker in Valanaar, 66, 74, und suche dann die Ancient Skyborne Blade: sie liegt immer an einer Stelle von 49, 73, 50, 44, 66, 43 oder 60, 82. Zerstöre den Griff nie: Du bekommst ihn nicht wieder.",
-    "Bring die Klinge zu Ealaane zurück: dafür gibt es Eluvi'ana. Der Rest des Dawn-Waker-Geheimnisses ist noch ungelöst: behalte Schwert und Ring.",
+    "Bring die Klinge zu Ealaane zurück: dafür gibt es Eluvi'ana. Behalte Schwert, Ring und Heft: das Geheimnis geht weiter zu Eluvi'tor.",
 },
 [-221315] = {
     "Nimm in den Schwarzfelstiefen die Brücke gleich östlich vom Ring des Gesetzes, die nach Norden über die Lava führt.",
@@ -246,6 +256,16 @@ T.de = {
 [-282047] = {
     "Das Sewer Beast, Stufe 50, schwimmt in den Kanälen von Stormwind, 71, 49 und 71, 68.",
     "Es lässt das Haustier Baby Crocolisk fallen, aber nicht jedes Mal: töte es wieder, wenn es zurückkommt.",
+},
+[-284042] = {
+    "Erst die Dawn-Waker-Schritte nach Eluvi'ana: Mit dem Ring am Finger will Mordent Evenshade in Shen'dralas einen Star of Elune, ein Abyssal Mote und 20 Tears of Anguish. Daraus wird am Shrine of Coalescence in Mount Hyjal, 72.7, 37.2, der Cleansed Water Globe.",
+    "In Dire Maul Nord das Royal Seal of Eldre'Thalas verdienen, das Libram of Binding finden (Elven Legends) und es mit einem Pristine Black Diamond, 2 Large Brilliant Shards und einem Arcane Crystal zu Lorekeeper Lydros bringen: dafür gibt es das Arcanum of Binding.",
+    "Das Arcanum auf das Ancient Hilt anwenden und mit Prince Tortheldrin sprechen. Dann mit einer Gruppe zu Altairus auf Zephras Isle, 58.2, 24.6: ein Spieler braucht Eluvi'ana, ein anderer Quel'Serrar.",
+    "Das Heft vor Altairus ablegen und seinen Atem darauf treffen lassen. Die beiden Spieler klicken das Heft an, und jeder mit gebundenem Heft plündert Eluvi'tor.",
+},
+[-282291] = {
+    "Der Shen'dorei Wisp kommt kurz nach Eluvi'tor in die Taschen: folge den Schritten für Eluvi'tor.",
+    "Seine Ancient Wisdom erwacht an Orten der Nachtelfen. Wohin sie führt, ist noch ungelöst.",
 },
 [95805] = {
     "Erledige zuerst beide Teile von A Humble Task: Die Mutter des Häuptlings steht am Brunnen, 50, 81.",
@@ -435,7 +455,7 @@ T.es = {
     "Consigue el anillo Ancient Heirloom: los Skyborne hacen Coming of Age de Ailee Farheart; los demás lo cogen en el piso de arriba del edificio de Zephras Isle, 41.7, 23.4.",
     "Toma una Night Watchman's Torch del cuerpo del guardia en Bosque del Ocaso (An Unfortunate End), enciéndela y úsala en las Ruins of Ban'aethal, Zephras Isle 58, 24, mientras el dragón de allí duerme. Aparece el Ancient Hilt.",
     "Lleva la empuñadura a Ealaane Nimbuswalker en Valanaar, 66, 74, y busca la Ancient Skyborne Blade: aparece en un solo sitio cada vez, 49, 73, 50, 44, 66, 43 o 60, 82. Nunca destruyas la empuñadura: no se puede recuperar.",
-    "Devuelve la hoja a Ealaane para obtener Eluvi'ana. El resto del secreto Dawn Waker aún no se ha resuelto: guarda la espada y el anillo.",
+    "Devuelve la hoja a Ealaane para obtener Eluvi'ana. Guarda la espada, el anillo y la empuñadura: el secreto sigue hasta Eluvi'tor.",
 },
 [-221315] = {
     "En las Profundidades de Roca Negra toma el puente justo al este del Anillo de la Ley que va al norte sobre la lava.",
@@ -450,6 +470,16 @@ T.es = {
 [-282047] = {
     "La Sewer Beast, de nivel 50, nada en los canales de Ventormenta, 71, 49 y 71, 68.",
     "Suelta la mascota Baby Crocolisk, pero no siempre: mátala otra vez cuando vuelva.",
+},
+[-284042] = {
+    "Primero los pasos de Dawn Waker tras Eluvi'ana: con el anillo puesto, Mordent Evenshade en Shen'dralas pide una Star of Elune, un Abyssal Mote y 20 Tears of Anguish, que forman el Cleansed Water Globe en el Shrine of Coalescence de Mount Hyjal, 72.7, 37.2.",
+    "En Dire Maul Norte consigue el Royal Seal of Eldre'Thalas, encuentra el Libram of Binding (Elven Legends) y llévalo a Lorekeeper Lydros con un Pristine Black Diamond, 2 Large Brilliant Shards y un Arcane Crystal para el Arcanum of Binding.",
+    "Usa el Arcanum en la Ancient Hilt y habla con Prince Tortheldrin. Luego ve en grupo a Altairus en Zephras Isle, 58.2, 24.6: un jugador necesita Eluvi'ana y otro Quel'Serrar.",
+    "Coloca la empuñadura delante de Altairus y deja que su aliento la alcance. Los dos jugadores la pulsan y todos los que tengan la empuñadura atada despojan Eluvi'tor.",
+},
+[-282291] = {
+    "El Shen'dorei Wisp llega a tus bolsas poco después de Eluvi'tor: sigue los pasos de Eluvi'tor.",
+    "Su Ancient Wisdom despierta en lugares de los elfos de la noche. Adónde lleva aún no se ha resuelto.",
 },
 [95805] = {
     "Haz primero las dos partes de A Humble Task: la madre del jefe está junto al pozo, 50, 81.",
@@ -639,7 +669,7 @@ T.fr = {
     "Obtenez l'anneau Ancient Heirloom : les Skyborne font Coming of Age d'Ailee Farheart, les autres le ramassent au dernier étage du bâtiment de Zephras Isle, 41.7, 23.4.",
     "Prenez une Night Watchman's Torch sur le corps du garde au bois de la Pénombre (An Unfortunate End), allumez-la et utilisez-la aux Ruins of Ban'aethal, Zephras Isle 58, 24, pendant que le dragon y dort. L'Ancient Hilt apparaît.",
     "Apportez la poignée à Ealaane Nimbuswalker à Valanaar, 66, 74, puis trouvez l'Ancient Skyborne Blade : elle est à un seul endroit à la fois, 49, 73, 50, 44, 66, 43 ou 60, 82. Ne détruisez jamais la poignée : on ne peut pas la récupérer.",
-    "Rapportez la lame à Ealaane pour Eluvi'ana. La suite du secret Dawn Waker n'est pas encore résolue : gardez l'épée et l'anneau.",
+    "Rapportez la lame à Ealaane pour Eluvi'ana. Gardez l'épée, l'anneau et la garde : le secret continue jusqu'à Eluvi'tor.",
 },
 [-221315] = {
     "Dans les profondeurs de Rochenoire, prenez le pont juste à l'est de l'Arène de la Loi qui part vers le nord au-dessus de la lave.",
@@ -654,6 +684,16 @@ T.fr = {
 [-282047] = {
     "La Sewer Beast, niveau 50, nage dans les canaux de Hurlevent, 71, 49 et 71, 68.",
     "Elle laisse la mascotte Baby Crocolisk, mais pas à chaque fois : tuez-la encore quand elle revient.",
+},
+[-284042] = {
+    "D'abord les étapes de Dawn Waker après Eluvi'ana : anneau au doigt, Mordent Evenshade à Shen'dralas demande une Star of Elune, un Abyssal Mote et 20 Tears of Anguish, qui forment le Cleansed Water Globe au Shrine of Coalescence de Mount Hyjal, 72.7, 37.2.",
+    "À Dire Maul Nord, obtenez le Royal Seal of Eldre'Thalas, trouvez le Libram of Binding (Elven Legends) et apportez-le à Lorekeeper Lydros avec un Pristine Black Diamond, 2 Large Brilliant Shards et un Arcane Crystal pour l'Arcanum of Binding.",
+    "Utilisez l'Arcanum sur l'Ancient Hilt et parlez au Prince Tortheldrin. Puis allez en groupe voir Altairus sur Zephras Isle, 58.2, 24.6 : un joueur a besoin d'Eluvi'ana, un autre de Quel'Serrar.",
+    "Posez la garde devant Altairus et laissez son souffle la toucher. Les deux joueurs cliquent sur la garde, et tous ceux qui ont une garde liée ramassent Eluvi'tor.",
+},
+[-282291] = {
+    "Le Shen'dorei Wisp arrive dans vos sacs peu après Eluvi'tor : suivez les étapes d'Eluvi'tor.",
+    "Son Ancient Wisdom s'éveille dans des lieux elfes de la nuit. Où il mène n'est pas encore résolu.",
 },
 [95805] = {
     "Faites d'abord les deux parties de A Humble Task : la mère du chef se tient près du puits, 50, 81.",
@@ -843,7 +883,7 @@ T.pl = {
     "Zdobądź pierścień Ancient Heirloom: Skyborne robią Coming of Age od Ailee Farheart, reszta podnosi go na najwyższym piętrze budynku na Zephras Isle, 41.7, 23.4.",
     "Weź Night Watchman's Torch z ciała strażnika w Duskwood (An Unfortunate End), zapal ją i użyj w Ruins of Ban'aethal, Zephras Isle 58, 24, gdy smok tam śpi. Pojawi się Ancient Hilt.",
     "Zanieś rękojeść do Ealaane Nimbuswalker w Valanaar, 66, 74, a potem znajdź Ancient Skyborne Blade: leży naraz tylko w jednym z miejsc 49, 73, 50, 44, 66, 43 lub 60, 82. Nigdy nie niszcz rękojeści: nie da się jej odzyskać.",
-    "Oddaj ostrze Ealaane, a dostaniesz Eluvi'ana. Reszta sekretu Dawn Waker nie jest jeszcze rozwiązana: zachowaj miecz i pierścień.",
+    "Oddaj ostrze Ealaane, a dostaniesz Eluvi'ana. Zachowaj miecz, pierścień i rękojeść: sekret prowadzi dalej do Eluvi'tor.",
 },
 [-221315] = {
     "W Blackrock Depths wejdź na most tuż na wschód od Ring of Law, który biegnie na północ nad lawą.",
@@ -858,6 +898,16 @@ T.pl = {
 [-282047] = {
     "Sewer Beast, poziom 50, pływa w kanałach Stormwind, 71, 49 i 71, 68.",
     "Wypada z niej zwierzak Baby Crocolisk, ale nie za każdym razem: zabij ją znowu, gdy wróci.",
+},
+[-284042] = {
+    "Najpierw kroki Dawn Waker po Eluvi'ana: z pierścieniem na palcu Mordent Evenshade w Shen'dralas prosi o Star of Elune, Abyssal Mote i 20 Tears of Anguish, z których przy Shrine of Coalescence w Mount Hyjal, 72.7, 37.2, powstaje Cleansed Water Globe.",
+    "W Dire Maul Północ zdobądź Royal Seal of Eldre'Thalas, znajdź Libram of Binding (Elven Legends) i zanieś go Lorekeeper Lydros z Pristine Black Diamond, 2 Large Brilliant Shards i Arcane Crystal po Arcanum of Binding.",
+    "Użyj Arcanum na Ancient Hilt i porozmawiaj z Prince Tortheldrin. Potem idź z grupą do Altairus na Zephras Isle, 58.2, 24.6: jeden gracz potrzebuje Eluvi'ana, drugi Quel'Serrar.",
+    "Połóż rękojeść przed Altairus i pozwól, by trafił ją jego oddech. Dwaj gracze klikają rękojeść, a każdy z przypisaną rękojeścią zbiera Eluvi'tor.",
+},
+[-282291] = {
+    "Shen'dorei Wisp trafia do toreb chwilę po Eluvi'tor: wykonaj kroki dla Eluvi'tor.",
+    "Jego Ancient Wisdom budzi się w miejscach nocnych elfów. Dokąd prowadzi, nie wiadomo jeszcze.",
 },
 [95805] = {
     "Najpierw zrób obie części A Humble Task: matka wodza stoi przy studni, 50, 81.",
@@ -1047,7 +1097,7 @@ T.pt = {
     "Pegue o anel Ancient Heirloom: os Skyborne fazem Coming of Age de Ailee Farheart; os outros o pegam no último andar do prédio em Zephras Isle, 41.7, 23.4.",
     "Pegue uma Night Watchman's Torch do corpo do guarda em Floresta do Crepúsculo (An Unfortunate End), acenda e use nas Ruins of Ban'aethal, Zephras Isle 58, 24, enquanto o dragão de lá dorme. O Ancient Hilt aparece.",
     "Leve o punho a Ealaane Nimbuswalker em Valanaar, 66, 74, e depois encontre a Ancient Skyborne Blade: ela fica em um lugar por vez, 49, 73, 50, 44, 66, 43 ou 60, 82. Nunca destrua o punho: não dá para pegá-lo de novo.",
-    "Devolva a lâmina a Ealaane para ganhar Eluvi'ana. O resto do segredo Dawn Waker ainda não foi resolvido: guarde a espada e o anel.",
+    "Devolva a lâmina a Ealaane para ganhar Eluvi'ana. Guarde a espada, o anel e o punho: o segredo continua até Eluvi'tor.",
 },
 [-221315] = {
     "Nas Profundezas Rocha Negra, pegue a ponte logo a leste do Anel da Lei que segue para o norte sobre a lava.",
@@ -1062,6 +1112,16 @@ T.pt = {
 [-282047] = {
     "A Sewer Beast, nível 50, nada nos canais de Ventobravo, 71, 49 e 71, 68.",
     "Ela dá o mascote Baby Crocolisk, mas não sempre: mate-a de novo quando ela voltar.",
+},
+[-284042] = {
+    "Primeiro os passos de Dawn Waker depois de Eluvi'ana: com o anel no dedo, Mordent Evenshade em Shen'dralas pede uma Star of Elune, um Abyssal Mote e 20 Tears of Anguish, que formam o Cleansed Water Globe no Shrine of Coalescence em Mount Hyjal, 72.7, 37.2.",
+    "Em Dire Maul Norte, ganhe o Royal Seal of Eldre'Thalas, encontre o Libram of Binding (Elven Legends) e leve-o a Lorekeeper Lydros com um Pristine Black Diamond, 2 Large Brilliant Shards e um Arcane Crystal pelo Arcanum of Binding.",
+    "Use o Arcanum no Ancient Hilt e fale com Prince Tortheldrin. Depois vá em grupo até Altairus em Zephras Isle, 58.2, 24.6: um jogador precisa de Eluvi'ana e outro de Quel'Serrar.",
+    "Coloque o punho diante de Altairus e deixe o sopro dele atingi-lo. Os dois jogadores clicam no punho, e todos com o punho vinculado saqueiam Eluvi'tor.",
+},
+[-282291] = {
+    "O Shen'dorei Wisp chega às bolsas pouco depois de Eluvi'tor: siga os passos de Eluvi'tor.",
+    "Seu Ancient Wisdom desperta em lugares dos elfos noturnos. Para onde leva ainda não foi resolvido.",
 },
 [95805] = {
     "Faça antes as duas partes de A Humble Task: a mãe do chefe fica junto ao poço, 50, 81.",
@@ -1251,7 +1311,7 @@ T.ru = {
     "Добудьте кольцо Ancient Heirloom: Skyborne получают его за Coming of Age у Ailee Farheart, остальные подбирают на верхнем этаже здания на Zephras Isle, 41.7, 23.4.",
     "Возьмите Night Watchman's Torch с тела стражника в Сумеречном лесу (An Unfortunate End), зажгите и примените в Ruins of Ban'aethal, Zephras Isle 58, 24, пока дракон там спит. Появится Ancient Hilt.",
     "Отнесите рукоять Ealaane Nimbuswalker в Valanaar, 66, 74, и найдите Ancient Skyborne Blade: он лежит в одном месте за раз, 49, 73, 50, 44, 66, 43 или 60, 82. Не уничтожайте рукоять: вернуть её нельзя.",
-    "Принесите клинок Ealaane: награда Eluvi'ana. Остальная часть секрета Dawn Waker ещё не разгадана: не выбрасывайте меч и кольцо.",
+    "Принесите клинок Ealaane: награда Eluvi'ana. Не выбрасывайте меч, кольцо и рукоять: секрет ведёт дальше, к Eluvi'tor.",
 },
 [-221315] = {
     "В Глубинах Черной горы идите на мост сразу к востоку от Круга Закона, который ведёт на север над лавой.",
@@ -1266,6 +1326,16 @@ T.ru = {
 [-282047] = {
     "Sewer Beast 50 уровня плавает в каналах Штормграда, 71, 49 и 71, 68.",
     "С него падает питомец Baby Crocolisk, но не каждый раз: убейте его снова, когда он вернётся.",
+},
+[-284042] = {
+    "Сначала шаги Dawn Waker после Eluvi'ana: с надетым кольцом Mordent Evenshade в Shen'dralas просит Star of Elune, Abyssal Mote и 20 Tears of Anguish; из них у Shrine of Coalescence в Mount Hyjal, 72.7, 37.2, получается Cleansed Water Globe.",
+    "В Dire Maul Север получите Royal Seal of Eldre'Thalas, найдите Libram of Binding (Elven Legends) и отнесите его Lorekeeper Lydros вместе с Pristine Black Diamond, 2 Large Brilliant Shards и Arcane Crystal: награда Arcanum of Binding.",
+    "Примените Arcanum к Ancient Hilt и поговорите с Prince Tortheldrin. Затем группой к Altairus на Zephras Isle, 58.2, 24.6: одному игроку нужна Eluvi'ana, другому Quel'Serrar.",
+    "Положите рукоять перед Altairus и дайте его дыханию попасть по ней. Оба игрока нажимают на рукоять, и каждый со связанной рукоятью забирает Eluvi'tor.",
+},
+[-282291] = {
+    "Shen'dorei Wisp приходит в сумки вскоре после Eluvi'tor: пройдите шаги Eluvi'tor.",
+    "Его Ancient Wisdom просыпается в местах ночных эльфов. Куда он ведёт, пока не разгадано.",
 },
 [95805] = {
     "Сначала сделайте обе части A Humble Task: мать вождя стоит у колодца, 50, 81.",
@@ -1455,7 +1525,7 @@ T.zh = {
     "拿到戒指 Ancient Heirloom：Skyborne 做 Ailee Farheart 的 Coming of Age，其他人到 Zephras Isle 41.7, 23.4 那座建筑的顶层拾取。",
     "从暮色森林卫兵的尸体上拿 Night Watchman's Torch（An Unfortunate End），点燃后趁那里的龙睡着时在 Ruins of Ban'aethal（Zephras Isle 58, 24）使用。Ancient Hilt 会出现。",
     "把剑柄交给 Valanaar 的 Ealaane Nimbuswalker，66, 74，然后寻找 Ancient Skyborne Blade：每次只在一处出现，49, 73、50, 44、66, 43 或 60, 82。 千万别摧毁剑柄：丢了就拿不回来。",
-    "把剑刃交回 Ealaane，得到 Eluvi'ana。Dawn Waker 秘密的其余部分还没人解开：留着这把剑和戒指。",
+    "把剑刃交回 Ealaane，得到 Eluvi'ana。留着剑、戒指和剑柄：秘密还会通向 Eluvi'tor。",
 },
 [-221315] = {
     "在黑石深渊走法律之环东边那座向北跨过熔岩的桥。",
@@ -1470,6 +1540,16 @@ T.zh = {
 [-282047] = {
     "50 级的 Sewer Beast 在暴风城的运河里游动，71, 49 和 71, 68。",
     "它会掉落宠物 Baby Crocolisk，但不是每次都掉：它刷新后再杀。",
+},
+[-284042] = {
+    "先完成 Eluvi'ana 之后的 Dawn Waker 步骤：戴着戒指，Shen'dralas 的 Mordent Evenshade 要一个 Star of Elune、一个 Abyssal Mote 和 20 个 Tears of Anguish，在 Mount Hyjal 的 Shrine of Coalescence，72.7, 37.2，做成 Cleansed Water Globe。",
+    "在 Dire Maul 北区拿到 Royal Seal of Eldre'Thalas，找到 Libram of Binding（Elven Legends），连同一个 Pristine Black Diamond、2 个 Large Brilliant Shards 和一个 Arcane Crystal 交给 Lorekeeper Lydros，换取 Arcanum of Binding。",
+    "把 Arcanum 用在 Ancient Hilt 上，再和 Prince Tortheldrin 对话。然后组队去 Zephras Isle 的 Altairus，58.2, 24.6：一名玩家需要 Eluvi'ana，另一名需要 Quel'Serrar。",
+    "把剑柄放在 Altairus 面前，让它的吐息打中剑柄。两名玩家点击剑柄，每个有绑定剑柄的人都能拾取 Eluvi'tor。",
+},
+[-282291] = {
+    "拿到 Eluvi'tor 后不久，Shen'dorei Wisp 会进入背包：按 Eluvi'tor 的步骤做。",
+    "它的 Ancient Wisdom 会在暗夜精灵的地方苏醒。它通向哪里还没人解开。",
 },
 [95805] = {
     "先完成 A Humble Task 的两个部分：酋长的母亲在水井旁，50, 81。",
