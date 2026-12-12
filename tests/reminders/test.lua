@@ -1413,6 +1413,31 @@ test("the Buff Advisor kit: in a raid its items in the bags are reminders, a cli
     ns.db.kitOff, ns.db.kitItemOff = "x", 5
     eq(W.Keys(ns.Missing()), "KIT_FLASK,KIT_ELIXIR1,KIT_FOOD,KIT_BOSS")
     eq(type(ns.db.kitOff), "table"); eq(type(ns.db.kitItemOff), "table")
+    -- where the kit is reminded is the player's pick: raids at first, any kind of place by its switch
+    local ALL = "KIT_FLASK,KIT_ELIXIR1,KIT_FOOD,KIT_BOSS"
+    eq(ns.KitPlaceOn("raid"), true); eq(ns.KitPlaceOn("dungeon"), false)
+    eq(ns.KitPlaceOn("pvp"), false); eq(ns.KitPlaceOn("world"), false)
+    ns.SetKitPlace("pvp", true)
+    W.instance = "pvp"; eq(W.Keys(ns.Missing()), ALL, "in a battleground")
+    W.instance = "arena"; eq(W.Keys(ns.Missing()), ALL, "an arena is PvP too")
+    W.instance = "party"; eq(W.Keys(ns.Missing()), "", "dungeons are still off")
+    ns.SetKitPlace("dungeon", true); eq(W.Keys(ns.Missing()), ALL)
+    W.instance = nil; eq(W.Keys(ns.Missing()), "")
+    ns.SetKitPlace("world", true); eq(W.Keys(ns.Missing()), ALL, "in the open world")
+    ns.SetKitPlace("raid", false)
+    W.instance = "raid"; eq(W.Keys(ns.Missing()), "", "raids switched off")
+    -- Reminders' own place switch still rules
+    W.instance = "pvp"; ns.SetPref("inPvp", false); eq(W.Keys(ns.Missing()), ""); ns.SetPref("inPvp", true)
+    ns.SetKitPlace("nowhere", true); eq(ns.KitPlaceOn("nowhere"), false, "an unknown place is nothing")
+    ns.db.kitIn = "x"
+    W.instance = "raid"; eq(W.Keys(ns.Missing()), ALL, "a broken save is back to raids only")
+    W.instance = "pvp"; eq(W.Keys(ns.Missing()), "")
+    W.instance = "raid"
+    for _, tag in ipairs({ "en", "de", "es", "fr", "pl", "pt", "ru", "zh" }) do
+        for _, k in ipairs({ "RAID", "DUNGEON", "PVP", "WORLD" }) do
+            assert(ns.T[tag]["OPT_KIT_IN_" .. k .. "_D"], tag .. " misses OPT_KIT_IN_" .. k .. "_D")
+        end
+    end
     -- an odd answer, an older addon, no addon: nothing, no error
     FakeApi.BuffAdvisor("odd")
     eq(W.Keys(ns.Missing()), "")

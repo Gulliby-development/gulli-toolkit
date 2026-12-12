@@ -164,6 +164,8 @@ ns.DEFAULTS = {
     kit = true,
     -- Of that kit: the kinds of slot (ns.KIT_KINDS) and the single items the player wants no reminder for.
     kitOff = {}, kitItemOff = {},
+    -- Where the kit is reminded: a kind of place (ns.PLACE_KINDS) -> true or false; unset is ns.KIT_PLACE.
+    kitIn = {},
     gear = true, swapBack = {},
     -- A hunter's hawk bar (Hawks.lua): how many hawks fly and their time left. A frame on the
     -- screen, so off at first; the hub's Unlock mode shows and places it.
@@ -523,8 +525,9 @@ function ns.PlaceOK(w)
     return true
 end
 
--- What Gulli Buff Advisor says to use now, as reminders; only inside a raid, read through its
--- public answer with every field checked. Nothing without that addon.
+-- What Gulli Buff Advisor says to use now, as reminders, in the kinds of place the player picked
+-- for the kit (raids at first); read through its public answer with every field checked.
+-- Nothing without that addon.
 local KIT_SKIP = { main = true, off = true, camp = true, combat = true, health = true, resource = true, prepot = true }
 -- The short word under a kit icon: what kind of thing it is, not "Kit".
 local KIT_CAP = { flask = "CAP_KIT_FLASK", elixir1 = "CAP_KIT_ELIXIR", elixir2 = "CAP_KIT_ELIXIR", drink = "CAP_KIT_DRINK",
@@ -550,6 +553,18 @@ function ns.SetKitKind(kind, on)
     kitSet("kitOff")[kind] = (not on) and true or nil
     if ns.Refresh then ns.Refresh() end
 end
+-- The kinds of place the kit is reminded in, the player's pick; at first raids only.
+ns.KIT_PLACE = { raid = true, dungeon = false, pvp = false, world = false }
+function ns.KitPlaceOn(kind)
+    local v = kitSet("kitIn")[kind]
+    if type(v) ~= "boolean" then v = ns.KIT_PLACE[kind] end
+    return v == true
+end
+function ns.SetKitPlace(kind, on)
+    if ns.KIT_PLACE[kind] == nil then return end
+    kitSet("kitIn")[kind] = on and true or false
+    if ns.Refresh then ns.Refresh() end
+end
 function ns.KitItemOn(id) return kitSet("kitItemOff")[id] ~= true end
 function ns.SetKitItem(id, on)
     if type(id) ~= "number" then return end
@@ -570,9 +585,7 @@ function ns.KitMissing()
     local out = {}
     local api = GulliBuffAdvisor
     if type(api) ~= "table" or type(api.Missing) ~= "function" then return out end
-    if not IsInInstance then return out end
-    local inside, kind = IsInInstance()
-    if not (inside and kind == "raid") then return out end
+    if not ns.KitPlaceOn(ns.PlaceKind()) then return out end
     local ok, list = pcall(api.Missing)
     if not ok or type(list) ~= "table" then return out end
     for _, m in ipairs(list) do
@@ -976,7 +989,7 @@ function ns.Missing()
                               left = left or nil, act = { type = "item", item = "item:" .. attract }, unsure = unsure }
         end
     end
-    -- In a raid: what Gulli Buff Advisor's kit wants used now and the bags hold (flask, elixirs,
+    -- Where the player wants the kit: what Gulli Buff Advisor's kit wants used now and the bags hold (flask, elixirs,
     -- firewater, the boss's protection). Weapons and food are this module's own reminders.
     if db.kit then
         for _, m in ipairs(ns.KitMissing()) do out[#out + 1] = m end

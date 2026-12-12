@@ -1804,6 +1804,15 @@ S.reminders = {
                 GulliBuffAdvisor = { api = 1, Missing = function() return {} end }
                 return remIcons(W, ...)
             end },
+    -- The kit's own block: on or off, what of it, where; the right column scrolled down to it.
+    kitblock = { spec = { class = "PRIEST", known = { 1243, 588, 976 }, auras = { "Spell1243" }, left = { Spell1243 = 140 },
+                          db = { point = { "BOTTOMLEFT", 0, 0 }, kitOff = { boss = true }, kitIn = { pvp = true },
+                                 kitItemOff = { [13457] = true } } },
+                 before = function(W, ...)
+                     GulliBuffAdvisor = { api = 1, Missing = function() return {} end }
+                     return remIcons(W, ...)
+                 end,
+                 open = function(ns) ns.Toggle(); ns.Parts().right:SetVerticalScroll(330) end },
     -- A row with captions: each short caption sits under its own icon.
     captions = { spec = { class = "ROGUE", level = 30, items = { [6949] = 5, [13928] = 3 }, offHand = 50,
                           weapon = { false, 0, false, 0 }, db = { labels = true, food = true, foodItem = 13928 } },

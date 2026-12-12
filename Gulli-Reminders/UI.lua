@@ -591,6 +591,8 @@ local function build()
     local leftScroll, left = column(body, colW, "LEFT")
     local rightScroll, right = column(body, colW, "RIGHT")
     local leftCol, rightCol = leftScroll.child, rightScroll.child
+    -- For the tests and the previews: the two scrolling columns.
+    ns.Parts = function() return { left = leftScroll, right = rightScroll } end
     local cw = colW - 10
     frame.steppers = {}
     local function stepper(key, step, min, max, fmt)
@@ -694,20 +696,9 @@ local function build()
     sections[#sections + 1] = { L.SEC_ITEMS, {
         switch("food", L.OPT_FOOD),
         switch("attractor", L.OPT_ATTRACTOR, L.OPT_ATTRACTOR_D),
-        switch("kit", L.OPT_KIT, L.OPT_KIT_D),
         { L.SET_FOOD, nil, icon = ns.OPT_ICON.foodItem, control = frame.tiles.food },
         place("whereItems", L.OPT_WHERE_ITEMS, L.OPT_WHERE_ITEMS_D),
     } }
-    -- Gulli Buff Advisor's kit, kind by kind; only while that addon is there.
-    if ns.HasKit() then
-        local kinds = {}
-        for _, kind in ipairs(ns.KIT_KINDS) do
-            kinds[#kinds + 1] = { L["OPT_KIT_" .. kind:upper()], L["OPT_KIT_" .. kind:upper() .. "_D"],
-                function() return ns.KitKindOn(kind) end, function(v) ns.SetKitKind(kind, v) end,
-                icon = ns.KIT_KIND_ICON[kind], when = function() return ns.db.kit == true end }
-        end
-        sections[#sections + 1] = { L.SEC_KIT, kinds, L.SEC_KIT_HINT }
-    end
     local kc, kh, checks = S.CompactCard(leftCol, cw, sections)
     left:Add(kc, kh)
     if #rows == 0 then
@@ -741,6 +732,32 @@ local function build()
 
     if e.petSkills then right:Add(petCard(rightCol)) end
 
+    local kitGrid
+    -- Gulli Buff Advisor's kit, one block of its own: on or off, what of it, and where; only while
+    -- that addon is there.
+    if ns.HasKit() then
+        local kitOn = function() return ns.db.kit == true end
+        local kinds, places = {}, {}
+        for _, kind in ipairs(ns.KIT_KINDS) do
+            kinds[#kinds + 1] = { L["OPT_KIT_" .. kind:upper()], L["OPT_KIT_" .. kind:upper() .. "_D"],
+                function() return ns.KitKindOn(kind) end, function(v) ns.SetKitKind(kind, v) end,
+                icon = ns.KIT_KIND_ICON[kind], when = kitOn }
+        end
+        for _, kind in ipairs({ "raid", "dungeon", "pvp", "world" }) do
+            local key = ns.PLACE_PREF[kind]
+            local up = key:sub(3):upper()
+            places[#places + 1] = { L["OPT_IN_" .. up], L["OPT_KIT_IN_" .. up .. "_D"],
+                function() return ns.KitPlaceOn(kind) end, function(v) ns.SetKitPlace(kind, v) end,
+                icon = ns.OPT_ICON[key], when = kitOn }
+        end
+        local kc2, kh2
+        kc2, kh2, kitGrid = S.CompactCard(rightCol, cw, {
+            { L.SEC_KIT, { switch("kit", L.OPT_KIT, L.OPT_KIT_D) } },
+            { L.SEC_KIT_WHAT, kinds },
+            { L.SEC_KIT_WHERE, places, L.SEC_KIT_HINT },
+        })
+        right:Add(kc2, kh2)
+    end
     -- The Buff Advisor items switched off one by one: each comes back with its cross.
     if ns.HasKit() then
         local kcard = S.Card(rightCol, L.SEC_KIT_ITEMS, nil, ns.OPT_ICON.kit)
@@ -858,7 +875,7 @@ local function build()
         end
     end
     frame:HookScript("OnShow", function() ns.Refresh() end)
-    frame.grids = { checks, looks }
+    frame.grids = { checks, looks, kitGrid }
 end
 
 -- After a reset: every switch and button shows the saved value again.
