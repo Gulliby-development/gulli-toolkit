@@ -4750,4 +4750,45 @@ test("boss health: the game's number wins over the data, a log's is about, a sec
     UnitGUID, UnitHealthMax = nil, nil
 end)
 
+test("boss type: Wowhead's type, the game's wins, by its name in the client's language", function()
+    local W = Fake({})
+    local ns = Load()
+    journal(ns)
+    eq(ns.Data.ctype and ns.Data.ctype[11517], 7, "the data has Oggleflint as a humanoid")
+    eq(ns.Data.ctype and ns.Data.ctype[263564], nil, "a type not specified is left out")
+    ns.Data.ctype = { [639] = 7 }
+    local t, src = ns.CreatureType(639)
+    eq(t, 7) eq(src, "w")
+    eq(ns.CreatureTypeName(7), ns.L.CT_7, "our own name without the game's")
+    eq(ns.CreatureTypeName(10), nil, "not specified shows nothing")
+    for id in pairs(ns.CREATURE_ICON) do assert(ns.L["CT_" .. id], "CT_" .. id) end
+    local b
+    for _, x in ipairs(ns.Bosses("DM")) do if x.npc == 639 then b = x end end
+    eq(b.ctype, 7, "the boss list carries it")
+    local units = { target = "Creature-0-1-2-3-639-7", mouseover = "Creature-0-1-2-3-12345-1" }
+    UnitGUID = function(u) return units[u] end
+    local name = ns.L.CT_9
+    UnitCreatureType = function() return name end
+    W.Fire("PLAYER_TARGET_CHANGED")
+    eq(ns.db.ctype[639], 9, "noted from the target by its name")
+    eq(select(2, ns.CreatureType(639)), "seen", "the game's type wins")
+    W.Fire("UPDATE_MOUSEOVER_UNIT")
+    eq(ns.db.ctype[12345], nil, "a creature of no journal is left alone")
+    name = "Dämon?"
+    issecretvalue = function(v) return v == "Dämon?" end
+    W.Fire("PLAYER_TARGET_CHANGED")
+    eq(ns.db.ctype[639], 9, "a secret name is left alone")
+    issecretvalue = nil
+    UnitCreatureType = function() return "x", 3 end
+    ns.Set("learn", false)
+    W.Fire("PLAYER_TARGET_CHANGED")
+    eq(ns.db.ctype[639], 9, "the learn switch stops it")
+    ns.Set("learn", true)
+    W.Fire("PLAYER_TARGET_CHANGED")
+    eq(ns.db.ctype[639], 3, "the id a newer client gives")
+    ns.db.ctype = "broken"
+    eq(ns.CreatureType(639), 7, "a broken save is read as none")
+    UnitGUID, UnitCreatureType = nil, nil
+end)
+
 W.finish()
