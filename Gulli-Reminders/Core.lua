@@ -160,6 +160,8 @@ ns.DEFAULTS = {
     -- its buff, Magical Awareness, is not on: a click uses it.
     attractor = true,
     kit = true,
+    -- Of that kit: the kinds of slot (ns.KIT_KINDS) and the single items the player wants no reminder for.
+    kitOff = {}, kitItemOff = {},
     gear = true, swapBack = {},
     -- A hunter's hawk bar (Hawks.lua): how many hawks fly and their time left. A frame on the
     -- screen, so off at first; the hub's Unlock mode shows and places it.
@@ -507,6 +509,43 @@ local KIT_SKIP = { main = true, off = true, camp = true, combat = true, health =
 -- The short word under a kit icon: what kind of thing it is, not "Kit".
 local KIT_CAP = { flask = "CAP_KIT_FLASK", elixir1 = "CAP_KIT_ELIXIR", elixir2 = "CAP_KIT_ELIXIR", drink = "CAP_KIT_DRINK",
                   food = "CAP_KIT_FOOD", boss = "CAP_KIT_BOSS" }
+-- The kinds the player can switch off one by one, in window order, and the kind of each kit slot.
+ns.KIT_KINDS = { "flask", "elixir", "drink", "food", "boss" }
+ns.KIT_KIND_ICON = {
+    flask = "Interface\\Icons\\INV_Potion_62", elixir = "Interface\\Icons\\INV_Potion_32",
+    drink = "Interface\\Icons\\INV_Drink_03", food = "Interface\\Icons\\INV_Misc_Food_15",
+    boss = "Interface\\Icons\\INV_Potion_24",
+}
+local KIT_KIND = { flask = "flask", elixir1 = "elixir", elixir2 = "elixir", drink = "drink", food = "food", boss = "boss" }
+local function kitSet(key)
+    if type(ns.db[key]) ~= "table" then ns.db[key] = {} end
+    return ns.db[key]
+end
+-- Is Buff Advisor there to ask? Its settings show only then.
+function ns.HasKit()
+    return type(GulliBuffAdvisor) == "table" and type(GulliBuffAdvisor.Missing) == "function"
+end
+function ns.KitKindOn(kind) return kitSet("kitOff")[kind] ~= true end
+function ns.SetKitKind(kind, on)
+    kitSet("kitOff")[kind] = (not on) and true or nil
+    if ns.Refresh then ns.Refresh() end
+end
+function ns.KitItemOn(id) return kitSet("kitItemOff")[id] ~= true end
+function ns.SetKitItem(id, on)
+    if type(id) ~= "number" then return end
+    kitSet("kitItemOff")[id] = (not on) and true or nil
+    if ns.Refresh then ns.Refresh() end
+end
+-- The items switched off one by one, by id, for the window's list.
+function ns.KitItemsOff()
+    local out = {}
+    for id, off in pairs(kitSet("kitItemOff")) do
+        if type(id) == "number" and off == true then out[#out + 1] = id end
+    end
+    table.sort(out)
+    return out
+end
+
 function ns.KitMissing()
     local out = {}
     local api = GulliBuffAdvisor
@@ -518,12 +557,14 @@ function ns.KitMissing()
     if not ok or type(list) ~= "table" then return out end
     for _, m in ipairs(list) do
         if type(m) == "table" and type(m.slot) == "string" and type(m.item) == "number" and not KIT_SKIP[m.slot]
-            and not (m.slot == "food" and ns.db.food) and not (m.optional and m.slot ~= "boss") then
+            and not (m.slot == "food" and ns.db.food) and not (m.optional and m.slot ~= "boss")
+            and ns.KitKindOn(KIT_KIND[m.slot] or m.slot) and ns.KitItemOn(m.item) then
             local name = type(m.name) == "string" and m.name or ("item:" .. m.item)
             out[#out + 1] = { key = "KIT_" .. m.slot:upper(), text = L.KIT:format(name), cap = L[KIT_CAP[m.slot] or "CAP_KIT"] or L.CAP_KIT,
                               icon = type(m.icon) == "string" and m.icon or itemIcon(m.item),
                               left = type(m.left) == "number" and m.left or nil,
-                              act = { type = "item", item = "item:" .. m.item }, unsure = m.unsure == true }
+                              act = { type = "item", item = "item:" .. m.item }, unsure = m.unsure == true,
+                              kitItem = m.item, kitName = name }
         end
     end
     return out

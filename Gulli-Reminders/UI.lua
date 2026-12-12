@@ -26,9 +26,19 @@ local function tip(owner, m)
         GameTooltip:AddLine(L.TIP_MISSING, 0.93, 0.42, 0.40)
     end
     if m.none then GameTooltip:AddLine(L.TIP_NONE, 0.93, 0.42, 0.40, true) end
+    if m.kitItem and not ns.moving then GameTooltip:AddLine(L.TIP_KIT_OFF, 0.6, 0.61, 0.66, true) end
     local hint = ns.moving and L.DRAG or m.act and L.TIP_ACT or (m.buy and L.TIP_BUY) or (m.pin and L.TIP_PIN) or L.TIP_LOCKED
     GameTooltip:AddLine(hint, 0.6, 0.61, 0.66, true)
     GameTooltip:Show()
+end
+
+function ns.KitItemOffClick(id, name, icon)
+    ns.SetKitItem(id, false)
+    if GameTooltip then GameTooltip:Hide() end
+    if S.Toast then
+        S.Toast({ key = "kitoff", icon = icon, title = L.KIT_OFF_T, text = L.KIT_OFF_X:format(name or ("item:" .. id)), seconds = 10,
+                  buttons = { { text = L.KIT_UNDO, onClick = function() ns.SetKitItem(id, true) end } } })
+    end
 end
 
 local function buildPanel()
@@ -60,6 +70,11 @@ end
 local function postClick(self, button, down)
     if down ~= keyDown() then return end
     local m = self.m
+    -- Shift and a right click on a Buff Advisor item: no reminder for that item any more (Undo on the notice).
+    if button == "RightButton" and m and m.kitItem and not ns.moving and IsShiftKeyDown and IsShiftKeyDown() then
+        ns.KitItemOffClick(m.kitItem, m.kitName, m.icon)
+        return
+    end
     if button == "RightButton" then ns.Toggle(); return end
     if ns.moving then return end
     if m and m.act and ns.NoteClick then ns.NoteClick(m.key) end
@@ -424,6 +439,8 @@ local function column(body, width, anchor)
 end
 
 local CUSTOM_ROWS = 5
+local KIT_ROWS = 3
+local kitList
 local PET_ROWS, PET_ROW_H = 4, 58
 
 -- The world map opened from a hint must not hide behind the window: while that map shows, the
@@ -681,6 +698,16 @@ local function build()
         { L.SET_FOOD, nil, icon = ns.OPT_ICON.foodItem, control = frame.tiles.food },
         place("whereItems", L.OPT_WHERE_ITEMS, L.OPT_WHERE_ITEMS_D),
     } }
+    -- Gulli Buff Advisor's kit, kind by kind; only while that addon is there.
+    if ns.HasKit() then
+        local kinds = {}
+        for _, kind in ipairs(ns.KIT_KINDS) do
+            kinds[#kinds + 1] = { L["OPT_KIT_" .. kind:upper()], L["OPT_KIT_" .. kind:upper() .. "_D"],
+                function() return ns.KitKindOn(kind) end, function(v) ns.SetKitKind(kind, v) end,
+                icon = ns.KIT_KIND_ICON[kind], when = function() return ns.db.kit == true end }
+        end
+        sections[#sections + 1] = { L.SEC_KIT, kinds, L.SEC_KIT_HINT }
+    end
     local kc, kh, checks = S.CompactCard(leftCol, cw, sections)
     left:Add(kc, kh)
     if #rows == 0 then
@@ -707,6 +734,47 @@ local function build()
     right:Add(pc, ph)
 
     if e.petSkills then right:Add(petCard(rightCol)) end
+
+    -- The Buff Advisor items switched off one by one: each comes back with its cross.
+    if ns.HasKit() then
+        local kcard = S.Card(rightCol, L.SEC_KIT_ITEMS, nil, ns.OPT_ICON.kit)
+        local kH = KIT_ROWS * 32
+        local klist = S.List(kcard.body, 32, function(r)
+            r.icon = S.IconBox(r, 24)
+            r.icon:SetPoint("LEFT", 0, 0)
+            r.del = S.Button(r, 28, 28)
+            r.del:SetText("x")
+            r.del:SetPoint("RIGHT", 0, 0)
+            r.name = S.Text(r, 12)
+            r.name:SetPoint("LEFT", r.icon, "RIGHT", 8, 0)
+            r.name:SetPoint("RIGHT", r.del, "LEFT", -8, 0)
+            r.name:SetWordWrap(false)
+            r.del:SetScript("OnClick", function() if r.id then ns.SetKitItem(r.id, true) end end)
+            r.del:HookScript("OnEnter", function(self)
+                if not GameTooltip then return end
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                GameTooltip:SetText(L.KIT_BACK, 1, 1, 1, 1, true)
+                GameTooltip:Show()
+            end)
+            r.del:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+        end, function(r, id)
+            r.id = id
+            r.icon:SetIcon(ns.ItemIcon(id))
+            r.name:SetText(ns.ItemName(id) or ("#" .. id))
+        end)
+        klist:SetPoint("TOPLEFT")
+        klist:SetPoint("RIGHT", kcard.body, "RIGHT", -10, 0)
+        klist:SetHeight(kH)
+        local kempty = S.Empty(klist)
+        kempty:Set(L.KIT_ITEMS_NONE, L.KIT_ITEMS_HINT)
+        function klist:Refresh()
+            local items = ns.KitItemsOff()
+            self:SetData(items)
+            kempty:SetShown(#items == 0)
+        end
+        kitList = klist
+        right:Add(kcard, kcard:Fit(kH))
+    end
 
     local own = S.Card(rightCol, L.SEC_CUSTOM, nil, "Interface\\Icons\\INV_Misc_Note_02")
     local drop = S.DropZone(own.body, L.DROP, function()
@@ -772,6 +840,7 @@ local function build()
         for _, st in ipairs(frame.steppers) do st:Refresh() end
         for _, t in pairs(frame.tiles) do t:Refresh() end
         frame.custom:SetData(ns.db.custom)
+        if kitList then kitList:Refresh() end
         if petList then petList:Refresh() end
         local reason = why and L["STATUS_" .. why:upper()]
         if reason then ft:SetStatus(reason, S.MUTED)

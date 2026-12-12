@@ -36,7 +36,7 @@ WoW Forever has more than 300 flasks, elixirs, foods, oils and scrolls. Buff Adv
 - **The library.** Every consumable, by what it does, in three columns, with a search and a switch for the items that are new in WoW Forever. Click two items to compare them side by side.
 - **Shopping list.** With Auctionator, one button makes a shopping list of what your kit lacks.
 - **In the tooltip.** An item of your kit says so in its tooltip.
-- **With Reminders.** Inside a raid, Gulli Reminders shows an icon for a kit item that is in your bags and not used yet. A click uses it.
+- **With Reminders.** Inside a raid, Gulli Reminders shows an icon for a kit item that is in your bags and not used yet. A click uses it. In the Reminders window you choose what it reminds you of: flask, elixirs, drink, food, boss protection. Shift and a right click on an icon turns off the reminder for that one item; the window lists such items and gives them back.
 - **A book of its own.** Opened with `/gba`, the window is a small book. Inside the toolkit it looks like every other module.
 
 ## Install

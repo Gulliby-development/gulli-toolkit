@@ -1356,6 +1356,28 @@ test("the Buff Advisor kit: in a raid its items in the bags are reminders, a cli
     eq(W.Keys(ns.Missing()), "")
     ns.SetPref("kit", true)
     eq(ns.DEFAULTS.kit, true, "on at first")
+    -- the player's own picks: a kind of slot, or one item, without a reminder
+    eq(ns.HasKit(), true)
+    ns.SetKitKind("boss", false)
+    eq(W.Keys(ns.Missing()), "KIT_FLASK,KIT_ELIXIR1,KIT_FOOD", "no boss protection")
+    eq(ns.KitKindOn("boss"), false); eq(ns.KitKindOn("flask"), true)
+    ns.SetKitKind("elixir", false)
+    eq(W.Keys(ns.Missing()), "KIT_FLASK,KIT_FOOD", "both elixir slots are one kind")
+    ns.SetKitKind("boss", true); ns.SetKitKind("elixir", true)
+    eq(ns.Missing()[4].kitItem, 13457)
+    ns.SetKitItem(13457, false)
+    eq(W.Keys(ns.Missing()), "KIT_FLASK,KIT_ELIXIR1,KIT_FOOD", "that one potion is off")
+    eq(table.concat(ns.KitItemsOff(), ","), "13457")
+    ns.SetKitItem(13510, false)
+    eq(table.concat(ns.KitItemsOff(), ","), "13457,13510")
+    eq(W.Keys(ns.Missing()), "KIT_ELIXIR1,KIT_FOOD")
+    ns.SetKitItem(13457, true); ns.SetKitItem(13510, true)
+    eq(#ns.KitItemsOff(), 0)
+    eq(W.Keys(ns.Missing()), "KIT_FLASK,KIT_ELIXIR1,KIT_FOOD,KIT_BOSS")
+    -- a broken save of either is mended, never an error
+    ns.db.kitOff, ns.db.kitItemOff = "x", 5
+    eq(W.Keys(ns.Missing()), "KIT_FLASK,KIT_ELIXIR1,KIT_FOOD,KIT_BOSS")
+    eq(type(ns.db.kitOff), "table"); eq(type(ns.db.kitItemOff), "table")
     -- an odd answer, an older addon, no addon: nothing, no error
     FakeApi.BuffAdvisor("odd")
     eq(W.Keys(ns.Missing()), "")
@@ -1367,6 +1389,7 @@ test("the Buff Advisor kit: in a raid its items in the bags are reminders, a cli
     eq(W.Keys(ns.Missing()), "")
     FakeApi.BuffAdvisor(nil)
     eq(W.Keys(ns.Missing()), "")
+    eq(ns.HasKit(), false, "its settings show only with Buff Advisor")
 end)
 
 -- A hunter's hawk bar --------------------------------------------------------------------------
