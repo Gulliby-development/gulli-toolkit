@@ -53,6 +53,8 @@ D.rewards = {
 {221315,"secret",-221315}, -- Traveler's Symbols
 {268109,"secret",-268109}, -- Musical Gustjumper
 {282047,"secret",-282047}, -- Baby Crocolisk
+{284042,"secret",-284042}, -- Eluvi'tor
+{282291,"secret",-282291}, -- Shen'dorei Wisp
 }
 
 -- What a reward that is no bag gives: item -> xp, pet, toy or gear. A negative quest id of
@@ -66,6 +68,8 @@ D.perk = {
 [277206]="gear",
 [280456]="pet",
 [282047]="pet",
+[282291]="pet",
+[284042]="gear",
 }
 
 -- Quest -> who takes it back on each side, when the sides have their own: { A = { name, area, x, y }, H = ... }.
@@ -206,6 +210,8 @@ D.class = {
 --   giver, its area, x, y, who takes it back, area, x, y, the area of its work, x, y }.
 -- x, y are map percent; 0, 0 is a place with no map (a dungeon) or one the data lacks.
 D.quest = {
+[-284042]={"Eluvi'tor",60,54,0,0,"","Altairus",16593,57.2,28.5,"Altairus",16593,57.2,28.5,16593,57.2,28.5},
+[-282291]={"Shen'dorei Wisp",60,54,0,0,"","Altairus",16593,57.2,28.5,"Altairus",16593,57.2,28.5,16593,57.2,28.5},
 [-282047]={"Baby Crocolisk",50,45,0,0,"A","Sewer Beast",1519,71.2,48.8,"Sewer Beast",1519,71.2,48.8,1519,71.2,48.8},
 [-268109]={"Musical Gustjumper",5,1,0,0,"","Musical Gustjumper",16593,51.5,72.2,"Musical Gustjumper",16593,51.5,72.2,16593,51.5,72.2},
 [-221315]={"Traveler's Symbols",55,50,0,0,"","Blackrock Depths",46,29.4,37.6,"Blackrock Depths",46,29.4,37.6,46,29.4,37.6},
@@ -545,9 +551,9 @@ D.quest = {
 [82084]={"A Lesson in Literacy",45,42,0,128,"","Owen Thadd",1497,73.4,33,"Owen Thadd",1497,73.4,33,47,41,52.2},
 [82135]={"The Price of Hope",53,44,4294967373,2,"A","Aeonas the Vindicated",361,45.1,52.1,"Katherine the Pure",1519,48.5,49.1,0,0,0},
 [84124]={"Legacy of Valor",60,55,0,1,"","",0,0,0,"Altar of Reverence",46,39.5,27.8,0,0,0},
-[84135]={"Beach Bot",60,55,0,0,"","Half-Buried Mech",440,59.3,91.5,"Access Hatch",440,59.3,91.6,0,0,0},
-[84137]={"Mechanical Romance",60,55,0,0,"","Half-Buried Mech",440,59.3,91.5,"Sebastian Jurgens",10089,29.8,88.4,0,0,0},
-[84138]={"Frosty Favors",60,55,0,0,"","Sebastian Jurgens",10089,29.8,88.4,"Nami",618,61.3,36.9,0,0,0},
+[84135]={"Beach Bot",60,55,0,0,"","Half-Buried Mech",440,59.2,91.5,"Access Hatch",440,59.3,91.6,0,0,0},
+[84137]={"Mechanical Romance",60,55,0,0,"","Half-Buried Mech",440,59.2,91.5,"Sebastian Jurgens",440,59.2,99.6,0,0,0},
+[84138]={"Frosty Favors",60,55,0,0,"","Sebastian Jurgens",440,59.2,99.6,"Nami",618,61.3,36.9,0,0,0},
 [84146]={"Red Bag Blues",60,55,0,0,"","Nami",618,61.3,36.9,"Red Bag",46,53,24.4,0,0,0},
 [84147]={"An Earnest Proposition",60,58,4294967373,1024,"A","Deliana",1537,43.6,52.6,"Deliana",1537,43.6,52.6,618,56.6,26.4},
 [84148]={"An Earnest Proposition",60,58,4294967373,4,"A","Deliana",1537,43.6,52.6,"Deliana",1537,43.6,52.6,618,56.6,26.4},
@@ -1122,6 +1128,8 @@ D.names = {
 [281637]="Antique Bulwark",
 [282047]="Baby Crocolisk",
 [282286]="Shipwright's Satchel",
+[282291]="Shen'dorei Wisp",
+[284042]="Eluvi'tor",
 [286408]="Sword of Mourning",
 [286734]="Ban'ethil Quiver",
 }
