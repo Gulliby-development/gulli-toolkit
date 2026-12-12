@@ -194,6 +194,10 @@ test("what the game does not have yet: hidden at first, a switch shows it, a wis
     eq(ns.Gone(ns.bySpell[1244421]), nil, "Distilled Firewater has a vendor: shown")
     eq(ns.Gone(ns.bySpell[22749]), nil, "Spell Power drops in the Barrow Deeps: shown")
     assert(ns.L.GONE_3, "its reason has a text")
+    -- a pattern whose name is not its recipe's (Formula: Enchant Bracer - Healing): AllTheThings
+    -- pairs them, so the recipe is the Argent Dawn's, never "Other source"
+    local heal = ns.bySpell[23802]
+    eq(heal.kind, "rep"); eq(heal.ref, 19447)
     local function has(rows, spell)
         for _, r in ipairs(rows) do if r.spell == spell then return true end end
         return false
