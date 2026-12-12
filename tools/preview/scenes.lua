@@ -1454,6 +1454,9 @@ S.dungeonprep = {
     raid = { spec = dp60, margin = 70, open = function(ns)
         ns.home = false; ns.selected = os.getenv("MAPKEY") or "HYJAL"; ns.Toggle()
     end },
+    raidboss = { spec = dp60, margin = 70, open = function(ns)
+        ns.home = false; ns.selected = "HYJAL"; ns.boss = 249790; ns.modelBoss = 249790; ns.Toggle()
+    end },
     raidtactics = { spec = dp60, margin = 480, open = function(ns)
         ns.home = false; ns.selected = os.getenv("MAPKEY") or "HYJAL"; ns.Toggle(); ns.ShowTab(7)
         ns.tacBoss = tonumber(os.getenv("TACBOSS")) or 249787

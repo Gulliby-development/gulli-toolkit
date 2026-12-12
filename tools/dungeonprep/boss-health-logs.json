@@ -1,0 +1,24 @@
+{
+  "_about": "Raid boss health from Warcraft Logs (forever.warcraftlogs.com): the damage the boss took in a kill (amount less overkill, all damage-taken events with the boss as target, read in the browser on the owner's computer). A raid hides its bosses' health from addons, so the game cannot tell. health: the middle kill; size: raid size; kills: kills read; note: HP_NOTE_<note> in Locales.lua; seen: the totals of each kill. Read 2026-12-12 from reports GxCpwQB94D8jnatZ, yDbzTN9r4jhfZMp7, ZR6JfP7VnLcvkXYy (Hyjal, Onyxia), KJgVqYzdwnW4vM76, gGtdNcZnFMyrYxRQ (Barrow Deeps), WJjxXTRtk4fDMmhA (Onyxia).",
+  "npcs": {
+    "249790": {"name": "Bandalar", "health": 1881199, "size": 20, "kills": 3, "seen": [1881082, 1881199, 1881326]},
+    "250070": {"name": "Old Gloomlurker", "health": 1384644, "size": 20, "kills": 3, "note": "VARIES", "seen": [1384644, 1428771, 1292598]},
+    "250075": {"name": "Gharalis the Abyssal", "health": 1177461, "size": 20, "kills": 2, "note": "TWO_LIVES", "seen": [1181965, 1172956], "left_out": {"586334": "one kill of the first report counted half: the second life is missing there"}},
+    "250077": {"name": "Kathris the Haunted", "health": 1794949, "size": 20, "kills": 3, "note": "START", "seen": [1795203, 1794949, 1794460]},
+    "250076": {"name": "Ancient of Decay", "health": 1975914, "size": 20, "kills": 2, "seen": [1975489, 1976338]},
+    "250081": {"name": "Time-Lost Battalion (Basaltus, Vaelorian, Astraea)", "health": 2409250, "size": 20, "kills": 2, "note": "BATTALION", "seen": [2408251, 2410249]},
+    "257638": {"name": "Sylvestris Dusksong", "health": 1114858, "size": 20, "kills": 2, "note": "RIDER", "seen": [1091261, 1138456], "also": {"Stormwraith": [1737439, 1690576]}},
+    "249787": {"name": "Anara Chillwind", "health": 1606503, "size": 20, "kills": 2, "seen": [1606473, 1606533]},
+    "253861": {"name": "Elder Minderel", "health": 1585492, "size": 20, "kills": 2, "seen": [1585644, 1585340]},
+    "250074": {"name": "Tracker Stillwind", "health": 2305068, "size": 20, "kills": 2, "seen": [2305095, 2305042]},
+    "250082": {"name": "Council of Thorns (Elder Sendariel)", "health": 1877537, "size": 20, "kills": 1, "note": "COUNCIL", "seen": [1877537], "also": {"Baelin Ashleaf": [263397], "Lady Starsong": [209430], "Mave Whisperwind": [151861]}},
+    "250078": {"name": "Nythus the Dreambound", "health": 3002279, "size": 20, "kills": 1, "seen": [3002279]},
+    "256409": {"name": "The Wild King (Valdrus Blackthorne)", "health": 3981157, "size": 20, "kills": 1, "seen": [3981157]},
+    "259867": {"name": "Chillhowl", "health": 780817, "size": 10, "kills": 2, "seen": [780864, 780770]},
+    "259907": {"name": "Amethrax", "health": 856751, "size": 10, "kills": 2, "seen": [857123, 856380]},
+    "259866": {"name": "Well of Sorrow", "health": 947137, "size": 10, "kills": 2, "note": "VARIES", "seen": [1052406, 841868]},
+    "259902": {"name": "Khalith the Dreadspinner", "health": 361924, "size": 10, "kills": 2, "note": "KHALITH", "seen": [381002, 342847], "also": {"Broodweaver Arrax": [571468, 511426]}},
+    "259904": {"name": "Elder Tangleclaw", "health": 714004, "size": 10, "kills": 2, "seen": [714388, 713621]},
+    "10184": {"name": "Onyxia", "health": 6044064, "size": 40, "kills": 2, "seen": [6043911, 6044217]}
+  }
+}

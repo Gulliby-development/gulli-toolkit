@@ -4690,4 +4690,45 @@ test("tactics: the words are cut into sentences and name spells apart from plain
     ns.db.tacOpen = nil
 end)
 
+test("boss health: the game's number wins over the data, a log's is about, a secret one is left alone", function()
+    local W = Fake({})
+    local ns = Load()
+    journal(ns)
+    table.insert(ns.Data.boss.DM, { 599, "Marisa du'Paige", "", 18, 18, 0, 1, {}, {} })
+    ns.Data.health = { [639] = { 4168, "w" }, [599] = { 1881199, "l", 20, 3, "VARIES" } }
+    eq(ns.HealthText(ns.Health(639)), ns.L.HP:format("4,168"), "Wowhead's number as it is")
+    local hp, src, row = ns.Health(599)
+    eq(src, "l")
+    eq(ns.HealthText(hp, src), ns.L.HP_ABOUT:format("1,881,000"), "a log's number rounded and said as about")
+    assert(ns.HealthTip(src, row):find(ns.L.HP_NOTE_VARIES, 1, true), "the note is in the tooltip")
+    eq(ns.HealthText(nil), nil, "no number, no line")
+    local units = { target = "Creature-0-1-2-3-639-7", mouseover = "Creature-0-1-2-3-12345-1", nameplate1 = "Player-1-2" }
+    UnitGUID = function(u) return units[u] end
+    local max = 4500
+    UnitHealthMax = function() return max end
+    W.Fire("PLAYER_TARGET_CHANGED")
+    eq(ns.db.health[639], 4500, "noted from the target")
+    eq(select(2, ns.Health(639)), "seen", "the game's number wins")
+    local b
+    for _, x in ipairs(ns.Bosses("DM")) do if x.npc == 639 then b = x end end
+    eq(b.hp, 4500, "the boss list carries it")
+    W.Fire("UPDATE_MOUSEOVER_UNIT")
+    eq(ns.db.health[12345], nil, "a creature of no journal is left alone")
+    W.Fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+    max = 5000
+    issecretvalue = function(v) return v == 5000 end
+    W.Fire("PLAYER_TARGET_CHANGED")
+    eq(ns.db.health[639], 4500, "a secret health is left alone")
+    issecretvalue = nil
+    ns.Set("learn", false)
+    W.Fire("PLAYER_TARGET_CHANGED")
+    eq(ns.db.health[639], 4500, "the learn switch stops it")
+    ns.Set("learn", true)
+    ns.db.health = "broken"
+    eq(ns.Health(639), 4168, "a broken save is read as none")
+    W.Fire("PLAYER_TARGET_CHANGED")
+    eq(ns.db.health[639], 5000, "and made anew")
+    UnitGUID, UnitHealthMax = nil, nil
+end)
+
 W.finish()
