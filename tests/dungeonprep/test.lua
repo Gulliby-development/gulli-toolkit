@@ -2566,14 +2566,15 @@ test("the map: the run's kills cut the route into done, skipped, next and later 
     local order = {}
     for f = 1, 4 do for _, s in ipairs(hy[f].stops) do order[s.n] = s.npc end end
     eq(#order, 13); eq(order[1], 249790, "Bandalar first"); eq(order[13], 256409, "the Wild King last")
-    -- the Barrow Deeps: the prison's three off the way, Onyxia on the game's own map
+    -- the Barrow Deeps: the prison's three numbered 6 to 8, Onyxia on the game's own map
     local bw, opt = ns.MapView("BARROW", {}), 0
     for _, s in ipairs(bw[1].stops) do if s.kind == "optional" then opt = opt + 1 end end
-    eq(#bw[1].stops, 8); eq(opt, 3)
+    eq(#bw[1].stops, 8); eq(opt, 0, "the prison's three are bosses of the way too")
     -- the order raids kill them in (Warcraft Logs): Chillhowl first, the Well of Sorrow last
     local bo = {}
     for _, s in ipairs(bw[1].stops) do if s.n then bo[s.n] = s end end
-    eq(bo[1].npc, 259867, "Chillhowl first"); eq(bo[1].state, "next"); eq(bo[5].npc, 259866, "the Well last")
+    eq(bo[1].npc, 259867, "Chillhowl first"); eq(bo[1].state, "next"); eq(bo[5].npc, 259866, "the Well after the open four")
+    eq(bo[6].npc, 259911); eq(bo[7].npc, 259905); eq(bo[8].npc, 278397, "Sonya last")
     eq(ns.MapView("ONYXIA", {})[1].map, 248)
     eq(ns.MapView("ONYXIA", {})[1].title, "Onyxia's Lair")
     -- a boss's fight zone comes with its stop (Varrox's purple magic circle)

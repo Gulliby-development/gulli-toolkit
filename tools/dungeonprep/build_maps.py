@@ -146,10 +146,10 @@ MOVE = {"BRD": {"Warder Stilgiss & Verek": (0.5961, 0.6547), "General Angerforge
         # its own room boxes give them, the pins of another map addon agree
         "BARROW": {"Ravus and Darlissa": (0.6122, 0.6421), "Del'lynar Songwood": (0.6031, 0.3829),
                    "Sonya Darkhallow": (0.7561, 0.3326)}}
-# A boss of the map that is no boss of the way: our key -> its name there -> kind. The prison's three
-# open only with the Watchers' reputation, off the way through the Barrow Deeps.
-KINDS = {"BARROW": {"Ravus and Darlissa": "optional", "Del'lynar Songwood": "optional",
-                    "Sonya Darkhallow": "optional"}}
+# A boss of the map that is no boss of the way: our key -> its name there -> kind. The Barrow Deeps'
+# prison three open only with the Watchers' reputation, but they are bosses of the way (owner's
+# request of 2026-12-12), numbered 6 to 8 after the Well of Sorrow.
+KINDS = {}
 # A route of our own made from ForeverDungeonRoutes' main ways: our key -> its pieces in order, each an
 # index of its main ways (of the map's floors, in file order) or (floor, points), a way it lacks. The
 # map's links between floors come from where the pieces change floor, so the order is the way the
@@ -186,7 +186,8 @@ ALONG = {"HYJAL", "BARROW", "ONYXIA"}
 # (owner's report of 2026-12-12, two Warcraft Logs raids, gGtdNcZnFMyrYxRQ and KJgVqYzdwnW4vM76):
 # Chillhowl in the middle first, the Well of Sorrow last; the three between came in another order
 # in each log, Amethrax always second of them.
-STOP_ORDER = {"BARROW": ["Chillhowl", "Khalith the Dreadspinner", "Amethrax", "Elder Tangleclaw", "Well of Sorrow"]}
+STOP_ORDER = {"BARROW": ["Chillhowl", "Khalith the Dreadspinner", "Amethrax", "Elder Tangleclaw", "Well of Sorrow",
+                         "Del'lynar Songwood", "Ravus and Darlissa", "Sonya Darkhallow"]}
 MISSING = []
 
 # A map of our own instead of ForeverDungeonRoutes' (owner's request of 2026-12-02): Lower Blackrock
