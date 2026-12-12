@@ -1433,6 +1433,8 @@ function ns.Refresh()
         end
     end
     local tab = tabs.selected
+    -- the panel of who stands where belongs to the Tactics tab only
+    if tab ~= 7 and ns.FillAssign then ns.FillAssign(nil) end
     head:SetShown(tab ~= 6)
     if tab == 6 then return end
     fillHead(current, level)

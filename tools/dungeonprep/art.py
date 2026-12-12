@@ -3,6 +3,8 @@ StairsDown.tga and StairsUp.tga, the round icon of the way to another floor (sto
 dark stone with a gold arrow). The icon box crops 8% of each edge and rounds the rest, so the
 picture fills the whole square. Plaque.tga is the square under a floor's number on the map: dark
 leather in a bevelled gold frame with a stud in each corner, on a soft shadow.
+Vignette.tga darkens the edges and corners of our own banners in the contents list's small
+tiles, as the game's loading screens are darkened there (owner, 2026-12-12).
 Also writes tools/preview/.cache/art/ for the window previews.
 
 Needs Pillow. Run from the repository root: python3 tools/dungeonprep/art.py
@@ -123,6 +125,20 @@ def plaque():
     return img.resize((128, 128), Image.LANCZOS)
 
 
+def vignette():
+    w, h = 256, 128
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    px = img.load()
+    for y in range(h):
+        for x in range(w):
+            dx = (x + 0.5 - w / 2) / (w / 2)
+            dy = (y + 0.5 - h / 2) / (h / 2)
+            r = (dx * dx * 0.8 + dy * dy * 0.7) ** 0.5
+            t = max(0.0, min(1.0, (r - 0.25) / 0.8))
+            px[x, y] = (0, 0, 0, int(round(245 * t ** 1.4)))
+    return img
+
+
 def main():
     OUT.mkdir(exist_ok=True)
     PREVIEW.mkdir(parents=True, exist_ok=True)
@@ -135,6 +151,10 @@ def main():
     img.save(OUT / "Plaque.tga", format="TGA", rle=False)
     img.save(PREVIEW / "Plaque.png")
     print((OUT / "Plaque.tga").relative_to(ROOT))
+    img = vignette()
+    img.save(OUT / "Vignette.tga", format="TGA", rle=False)
+    img.save(PREVIEW / "Vignette.png")
+    print((OUT / "Vignette.tga").relative_to(ROOT))
 
 
 if __name__ == "__main__":

@@ -240,6 +240,7 @@ end
 
 local JOURNAL_TC = { 0, 0.68359375, 0.08, 0.62 }
 local OWN_TC = { 0, 1, 0.1, 0.9 }
+ns.VIGNETTE = "Interface\\AddOns\\Gulli-DungeonPrep\\Art\\Vignette" -- our banners' darker edges in a tile
 
 -- The dungeon's banner pictures for a band `aspect` times wider than high, best first, each
 -- { file, texcoords }: a Forever dungeon's own loading screen first, else ours (owner's pick of

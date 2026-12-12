@@ -76,6 +76,19 @@ P
 mkdir -p "$dir/fonts"
 [ -s "$dir/fonts/Philosopher-Bold.ttf" ] || curl -fsS -o "$dir/fonts/Philosopher-Bold.ttf" \
   "https://raw.githubusercontent.com/google/fonts/main/ofl/philosopher/Philosopher-Bold.ttf" || echo "no title font" >&2
+mkdir -p "$dir/target"
+# the raid target icons (the places of Dungeon Journal's groups panel)
+for i in 1 2 3 4 5 6 7 8; do
+  [ -s "$dir/target/ui-raidtargetingicon_$i.png" ] ||
+    curl -fsS -o "$dir/target/ui-raidtargetingicon_$i.png" "https://raw.githubusercontent.com/Gethe/wow-ui-textures/forever/TARGETINGFRAME/UI-RaidTargetingIcon_$i.PNG" 2>/dev/null ||
+    curl -fsS -o "$dir/target/ui-raidtargetingicon_$i.png" "https://raw.githubusercontent.com/Gethe/wow-ui-textures/forever/TARGETINGFRAME/UI-RAIDTARGETINGICON_$i.PNG" ||
+    echo "no raid icon $i" >&2
+done
+# the game's small role marks (Dungeon Journal's groups panel)
+mkdir -p "$dir/lfg"
+[ -s "$dir/lfg/ui-lfg-icon-portraitroles.png" ] ||
+  curl -fsS -o "$dir/lfg/ui-lfg-icon-portraitroles.png" "https://raw.githubusercontent.com/Gethe/wow-ui-textures/forever/LFGFRAME/UI-LFG-ICON-PORTRAITROLES.PNG" ||
+  echo "no role marks" >&2
 # the game's skull (a boss that died in the run, Dungeon Journal)
 mkdir -p "$dir/target"
 [ -s "$dir/target/ui-targetingframe-skull.png" ] ||
