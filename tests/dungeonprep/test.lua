@@ -4347,20 +4347,41 @@ test("assignment: the panel stands beside the journal on the Tactics tab, moves 
     local f, st = ns.AssignFrame(), ns.AssignState()
     assert(f and f:IsShown(), "shown with the tab")
     eq(st.boss.npc, 249790)
-    local function row(text)
-        for _, r in ipairs(f.list.rows) do
-            if r:IsShown() and r.text:GetText() == text then return r end
+    local function place(text)
+        for i = 1, st.nb do
+            if st.blocks[i].slot.label == text then return st.blocks[i] end
         end
     end
-    assert(row(L.AS_MT) and row("Brann") and row(L.AS_RANGE:format(3)))
+    local function player(name)
+        for i = 1, st.nc do
+            if st.cells[i].m.name == name then return st.cells[i] end
+        end
+    end
+    assert(place(L.AS_MT) and player("Brann") and place(L.AS_RANGE:format(3)))
+    eq(place(L.AS_MELEE).slot.mark, 8, "the melee group stands at the boss's marker")
+    eq(place(L.AS_RANGE:format(1)).slot.mark, 1, "a ranged group has its floor marker")
+    eq(st.nc, 15, "everybody has a cell")
     -- a click on a player, then on a place
-    row("Fire").click:GetScript("OnClick")(row("Fire").click)
+    player("Fire").click()
     eq(st.pick, "Fire")
     assert(f.hint:GetText():find("Fire", 1, true))
-    row(L.AS_MELEE).click:GetScript("OnClick")(row(L.AS_MELEE).click)
+    assert(player("Fire").picked and place(L.AS_MELEE).target, "where the picked player can go is outlined")
+    place(L.AS_MELEE).click()
     eq(st.pick, nil)
     eq(ns.db.tacAssign[249790].Fire, "m")
-    eq(row("Fire").count:GetText(), L.AS_OWN, "a moved player says so")
+    assert(player("Fire").m.own and player("Fire").slot.key == "m", "a moved player is marked")
+    assert(not place(L.AS_MELEE).target)
+    -- the off tank goes to the melee group: the place stays free, the tank keeps its role
+    for _ = 1, 2 do -- the off tank, then the spare tank that took the place
+        local ot = place(L.AS_OT).slot.people[1].name
+        player(ot).click()
+        place(L.AS_MELEE).click()
+        eq(player(ot).m.role, "tank"); eq(player(ot).slot.key, "m")
+    end
+    eq(#place(L.AS_OT).slot.people, 0, "nobody is left for the off tank's place")
+    for _, line in ipairs(ns.AssignLines(249790, "")) do
+        assert(not line:find(L.AS_OT, 1, true), "a free place is not in the chat")
+    end
     -- reset
     f.reset:GetScript("OnClick")(f.reset)
     eq(ns.db.tacAssign[249790], nil)
@@ -4368,7 +4389,9 @@ test("assignment: the panel stands beside the journal on the Tactics tab, moves 
     ns.SetTacticBoss(250076)
     ns.FillTactics("HYJAL")
     eq(st.boss.npc, 250076)
-    assert(not row(L.AS_OT), "one tank there")
+    local two
+    for i = 1, st.nb do if st.blocks[i].slot.label == L.AS_OT then two = true end end
+    assert(not two, "one tank there")
     -- another tab hides it; a boss with no tactic too
     ns.ShowTab(1)
     assert(not f:IsShown())

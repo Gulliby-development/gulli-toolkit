@@ -1450,7 +1450,7 @@ S.dungeonprep = {
     raid = { spec = dp60, margin = 70, open = function(ns)
         ns.home = false; ns.selected = os.getenv("MAPKEY") or "HYJAL"; ns.Toggle()
     end },
-    raidtactics = { spec = dp60, margin = 290, open = function(ns)
+    raidtactics = { spec = dp60, margin = 380, open = function(ns)
         ns.home = false; ns.selected = os.getenv("MAPKEY") or "HYJAL"; ns.Toggle(); ns.ShowTab(7)
         ns.tacBoss = tonumber(os.getenv("TACBOSS")) or 249787
         -- TACRAID=1 puts the player in a raid, so the panel of who stands where has people
@@ -1471,11 +1471,14 @@ S.dungeonprep = {
                 PALADIN = { r = 0.96, g = 0.55, b = 0.73 }, DRUID = { r = 1, g = 0.49, b = 0.04 }, PRIEST = { r = 1, g = 1, b = 1 },
                 SHAMAN = { r = 0, g = 0.44, b = 0.87 }, MAGE = { r = 0.25, g = 0.78, b = 0.92 },
                 WARLOCK = { r = 0.53, g = 0.53, b = 0.93 }, HUNTER = { r = 0.67, g = 0.83, b = 0.45 } }
+            UIParent.GetRight = function() return 4000 end -- room beside the journal, as on a wide screen
             if os.getenv("TACMOVE") then ns.AssignMove(ns.tacBoss, "Fire", "m") end
         end
         -- TACOPEN=1 unfolds the tanks' and the healers' parts
         if os.getenv("TACOPEN") then ns.SetTacticOpen("tank", true); ns.SetTacticOpen("heal", true) end
         ns.Refresh()
+        -- TACPICK=<name> picks a player in the panel, as the first click does
+        if os.getenv("TACPICK") then ns.AssignState().pick = os.getenv("TACPICK"); ns.Refresh() end
     end },
     raidmap = { spec = dp60, open = function(ns) ns.home = false; ns.selected = "ONYXIA"; ns.Toggle(); ns.ShowTab(5) end },
     homeinside = { spec = dp60, margin = 70, open = function(ns)
