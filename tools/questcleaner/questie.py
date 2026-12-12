@@ -216,6 +216,9 @@ def _apply(table, fixes, names):
             if isinstance(k, str) and (k.endswith("_add") or k.endswith("_remove")):
                 ops.append((k, v))
             elif isinstance(k, int):
+                # A trace of a creature the client hid names it "Unknown": keep the name we had.
+                if k == names.get("name") and v == "Unknown" and rec.get(k):
+                    continue
                 rec[k] = v
         # Removals before additions, as QuestieDB orders them.
         ops.sort(key=lambda kv: 0 if kv[0].endswith("_remove") else 1)
