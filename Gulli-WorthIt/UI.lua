@@ -27,6 +27,7 @@ local function colour(text, c) return S.Hex(c) .. text .. "|r" end
 
 -- "Ready to hand in", "From level 24"... for an entry.
 function ns.StateText(e)
+    if e.wait then return L.SET_AFTER:format(e.wait), S.MUTED end
     if e.state == "later" or e.state == "other" then return L.FROM_LEVEL:format(e.req), S.MUTED end
     if e.state == "done" then return L.ST_DONE, S.FAINT end
     return L["ST_" .. e.state:upper()], e.state == "ready" and S.GOOD or S.TEXT
@@ -260,7 +261,18 @@ local function fillRow(P)
             local name = (it.head == "all" and L.CQ_ALL:format(ns.ClassName(P.viewClass)))
                 or (it.head == "level" and L.G_LEVEL:format(UnitLevel("player") or 1))
                 or L["G_" .. it.head:upper()]
-            r.head:SetText(S.Upper(name) .. "  " .. colour(it.count, S.FAINT))
+            local count = it.done and (it.done .. "/" .. it.count) or tostring(it.count)
+            r.head:SetText(S.Upper(name) .. "  " .. colour(count, S.FAINT))
+            -- the set's own name from the game while the row has room for it
+            local set = it.head == "set" and ns.SetName(it.item)
+            if set then
+                local full = S.Upper(L.G_SET_NAME:format(set)) .. "  " .. colour(count, S.FAINT)
+                r.head:SetText(full)
+                if (r.head:GetStringWidth() or 0) > (r:GetWidth() or 0) - 16 then
+                    r.head:SetText(S.Upper(name) .. "  " .. colour(count, S.FAINT))
+                end
+            end
+            r.head:SetTextColor(unpack(it.head == "set" and S.GOLD or S.GOLD_DIM))
             return
         end
         r:SetSelected(it.quest == P.selected)
@@ -275,7 +287,16 @@ local function fillRow(P)
             r.name:SetTextColor(unpack(it.state == "done" and S.FAINT or S.GOLD))
             r.gain:SetText(tostring(it.level))
             r.gain:SetTextColor(unpack(it.state == "done" and S.FAINT or S.LevelColor(it.level)))
-            r.slots:SetText(#it.options > 1 and L.CQ_CHOICES:format(#it.options) or "")
+            if it.set then
+                -- a step of the tier 0.5 chain: which step, and the slots its pieces go into
+                r.gain:SetText(it.set .. "/" .. ns.SET_STEPS)
+                local ids = {}
+                for _, o in ipairs(it.options) do ids[#ids + 1] = o.item end
+                local names, n = ns.SlotNames(ids)
+                r.slots:SetText(n > 2 and L.SET_SLOTS:format(n) or names)
+            else
+                r.slots:SetText(#it.options > 1 and L.CQ_CHOICES:format(#it.options) or "")
+            end
             return
         end
         r.name:SetText(S.QualityHex(ns.ItemQuality(it.item)) .. ns.ItemName(it.item) .. "|r")
@@ -465,8 +486,13 @@ local function paintDetail(P, e, bags)
     local text, c
     if e.class then
         detail.name:SetText(ns.QuestTitle(e.quest))
-        detail.kind:SetText(L.CQ_KIND:format(ns.ClassName(e.classId), e.level))
-        detail.gain:SetText(#e.options > 1 and L.CQ_CHOOSE:format(#e.options) or L.CQ_GIVES)
+        if e.set then
+            detail.kind:SetText(L.SET_KIND:format(e.set, ns.SET_STEPS))
+            detail.gain:SetText(L.SET_GIVES)
+        else
+            detail.kind:SetText(L.CQ_KIND:format(ns.ClassName(e.classId), e.level))
+            detail.gain:SetText(#e.options > 1 and L.CQ_CHOOSE:format(#e.options) or L.CQ_GIVES)
+        end
         detail.gain:SetTextColor(unpack(S.GOOD))
     else
         detail.name:SetText(S.QualityHex(ns.ItemQuality(e.item)) .. ns.ItemName(e.item) .. "|r")
@@ -501,7 +527,7 @@ local function paintDetail(P, e, bags)
     detail.stepsBox:SetPoint("TOPLEFT", 8, offers and -180 or -160)
     detail.steps:SetData(ns.DetailRows(e, S.Upper(L.CHAIN) .. ((e.steps > 1 and not e.other) and
         ("  " .. colour(L.STEP_OF:format(math.min(e.step, e.steps), e.steps), S.FAINT)) or ""), S.Upper(L.TIPS),
-        S.Upper(#e.options > 1 and L.CQ_CHOOSE_HEAD or L.CQ_REWARD_HEAD)))
+        S.Upper((e.set and L.SET_PIECES) or (#e.options > 1 and L.CQ_CHOOSE_HEAD) or L.CQ_REWARD_HEAD)))
     local leads = ns.Leads(e.quest)
     detail.lead:Fit(leads and L.STOP or L.LEAD, 150)
     detail.lead:SetEnabled(leads or (e.group == "now" and not ns.paused))

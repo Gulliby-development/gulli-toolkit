@@ -141,6 +141,14 @@ FOREVER_IDS = 84000  # WoW Forever's own quest ids start here
 # tier 0.5 hand-ins. Only these ranges, since other Era quests have Forever copies beside them.
 FOREVER_REPLACED = set(range(8905, 9023))
 
+# The tier 0.5 set (Dungeon Set 2): the four hand-ins of its chain in order, each giving pieces of
+# the class's set. QuestieDB links no reward to WoW Forever's copies of these quests, so the
+# pieces and the step that gives each come from My BiS List's generator (its wowtbc.gg snapshot,
+# `build_sets`); they replace the snapshot's rows of these quests in D.class, marked with the step.
+SET_STEPS = ["An Earnest Proposition", "Just Compensation", "Anthion's Parting Words", "Saving the Best for Last"]
+CLASS_BIT = {"WARRIOR": 1, "PALADIN": 2, "HUNTER": 4, "ROGUE": 8, "PRIEST": 16, "SHAMAN": 64,
+             "MAGE": 128, "WARLOCK": 256, "DRUID": 1024}
+
 
 def seq(t):
     return [t[k] for k in sorted(t)] if isinstance(t, dict) else []
@@ -230,6 +238,44 @@ def class_links(quests, items, snapshot):
                      if qid in seq(it.get(I_QUEST_REWARDS) or {}) and it.get(I_CLASS) in CLASS_ITEM_CLASSES)
         if got:
             out.append((qid, q.get(Q_CLASSES) or 0, got))
+    return out
+
+
+def set_pieces():
+    """class mask -> step -> the tier 0.5 pieces that step gives, from My BiS List's generator."""
+    import importlib.util
+    path = os.path.join(HERE, "..", "bislist", "build_data.py")
+    spec = importlib.util.spec_from_file_location("bislist_build", path)
+    bis = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bis)
+    with open(bis.SNAP, encoding="utf-8") as f:
+        snap = json.load(f)
+    extra = {}
+    if os.path.exists(bis.SET_ITEMS):
+        with open(bis.SET_ITEMS, encoding="utf-8") as f:
+            extra = json.load(f)
+    rows, _, _, steps = bis.build_sets(snap, extra)
+    out = {}
+    for r in rows:
+        if r[2] == "t05" and r[3] in CLASS_BIT:
+            for iid in r[7]:
+                if steps.get(iid):
+                    out.setdefault(CLASS_BIT[r[3]], {}).setdefault(steps[iid], []).append(iid)
+    return out
+
+
+def set_links(quests, classq, pieces):
+    """The tier 0.5 hand-ins of WoW Forever (its own ids) with the pieces each gives the class,
+    in place of the snapshot's rows of the same quests: (quest, class mask, items, step)."""
+    out = [r for r in classq if (quests.get(r[0]) or {}).get(Q_NAME) not in SET_STEPS]
+    for qid, q in sorted(quests.items()):
+        name, mask = q.get(Q_NAME), q.get(Q_CLASSES) or 0
+        if name not in SET_STEPS or qid < FOREVER_IDS or (q.get(Q_SPECIAL) or 0) % 2 == REPEATABLE:
+            continue
+        step = SET_STEPS.index(name) + 1
+        got = sorted((pieces.get(mask) or {}).get(step) or [])
+        if got:
+            out.append((qid, mask, got, step))
     return out
 
 
@@ -362,7 +408,7 @@ def build(quests, npcs, objects, items, classq=()):
             return (not mask or not pm or bool(mask & pm)) and (not side or not ps or bool(side & ps))
 
         path, cur = [qid], qid
-        while len(path) < 15:
+        while len(path) < 40:
             back = [p for p in pres(cur) if p in quests and p not in path]
             singles = [p for p in seq((quests.get(cur) or {}).get(Q_PRE_SINGLE) or {}) if p in quests and p not in path]
             if singles and singles[0] in back and not fits(singles[0]):
@@ -406,8 +452,9 @@ def build(quests, npcs, objects, items, classq=()):
             chains[qid] = path
 
     classes = []
-    for qid, mask, got in sorted(classq, key=lambda r: ((quests.get(r[0]) or {}).get(Q_LEVEL) or 0, r[0])):
-        classes.append((qid, mask, got))
+    for r in sorted(classq, key=lambda r: ((quests.get(r[0]) or {}).get(Q_LEVEL) or 0, r[0])):
+        qid = r[0]
+        classes.append((qid, r[1], r[2], r[3] if len(r) > 3 else 0))
         path = chain(qid)
         for step in path:
             for p, others in alternatives(step).items():
@@ -545,10 +592,12 @@ def write(rewards, rows, chains, names, alt=None, classes=(), lib=None, sides=No
         by = sides[qid]
         lines.append("[%d]={%s}," % (qid, ",".join("%s={%s,%d,%s,%s}" % (sd, lua_str(by[sd][0]), by[sd][1], num(by[sd][2]), num(by[sd][3])) for sd in sorted(by))))
     lines += ["}", "",
-              "-- Class quests: { quest, class mask (1 warrior ... 1024 druid), items it gives }, lowest level first.",
+              "-- Class quests: { quest, class mask (1 warrior ... 1024 druid), items it gives, the step of the",
+              "--   tier 0.5 set's chain it is (1-4) or nil }, lowest level first.",
               "D.class = {"]
-    for qid, mask, got in classes:
-        lines.append("{%d,%d,{%s}}, -- %s" % (qid, mask, ",".join(str(i) for i in got), rows[qid][0]))
+    for qid, mask, got, step in classes:
+        lines.append("{%d,%d,{%s}%s}, -- %s" % (qid, mask, ",".join(str(i) for i in got),
+                                               ",%d" % step if step else "", rows[qid][0]))
     lines += ["}", "",
               "-- Quest -> { English name, level, required level, race mask, class mask, side (A, H or \"\"),",
               "--   giver, its area, x, y, who takes it back, area, x, y, the area of its work, x, y }.",
@@ -595,7 +644,7 @@ def write(rewards, rows, chains, names, alt=None, classes=(), lib=None, sides=No
     # English names of every item above, shown while the client still fetches an item (or never
     # gets it): the client's own name wins once it has one.
     shown = set(iid for iid, _, _ in rewards)
-    for _, _, got in classes:
+    for _, _, got, _ in classes:
         shown.update(got)
     for _, iid, _, _, _, _ in books:
         shown.add(iid)
@@ -619,7 +668,7 @@ if __name__ == "__main__":
         sys.exit(0)
     with open(CLASS_SNAPSHOT, encoding="utf-8") as f:
         snapshot = json.load(f)["quests"]
-    classq = class_links(quests, items, snapshot)
+    classq = set_links(quests, class_links(quests, items, snapshot), set_pieces())
     rewards, rows, chains, alt, classes, sides = build(quests, npcs, objects, items, classq)
     lib = library(quests, npcs, objects, items)
     names = dict((s["item"], s["name"]) for s in SPOTS if s.get("name"))

@@ -176,7 +176,14 @@ function Fake(spec)
         GetItemQualityByID = function() return 1 end,
         RequestLoadItemDataByID = function() end,
         GetItemCount = function(id, bank) return (W.items[id] or 0) + (bank and W.bank and W.bank[id] or 0) end,
+        GetItemInfoInstant = function(id) return id, "Armor", "Cloth", (W.equip and W.equip[id]) or "INVTYPE_CHEST", "icon" .. id, 4, 1 end,
+        GetItemInfo = function(id)
+            return "Item" .. id, nil, 4, 60, 58, "Armor", "Cloth", 1, "INVTYPE_CHEST", "icon" .. id, 1, 4, 1, 1, 0,
+                (W.setOf and W.setOf[id]) or 0
+        end,
+        GetItemSetInfo = function(id) return (W.setNames and W.setNames[id]) or "" end,
     }
+    INVTYPE_CHEST, INVTYPE_WRIST, INVTYPE_WAIST, INVTYPE_HAND = "Chest", "Wrist", "Waist", "Hands"
     C_TooltipInfo = { GetItemByID = function(id)
         local n = W.slots[id]
         if n == false then return { lines = { { leftText = "Item" .. id } } } end

@@ -2436,6 +2436,35 @@ S.worthit = { default = { spec = wiSpec, open = function(ns) wiOpen(ns); ns.Show
                        done = { [1505] = true, [1498] = true, [1502] = true, [1503] = true, [1823] = true, [1824] = true },
                        log = { [1825] = true } },
               open = function(ns) wiOpen(ns); ns.Show(1845) end },
+    set = { spec = { level = 60, class = "PRIEST", faction = "Alliance", raceId = 1, zone = 1537, bags = { 16, 16, 16, 16 },
+                     done = { [84151] = true }, log = { [84167] = true } },
+            open = function(ns)
+                wiOpen(ns)
+                local D = ns.Data
+                local slot = { Bindings = "INVTYPE_WRIST", Cuffs = "INVTYPE_WRIST", Belt = "INVTYPE_WAIST", Cord = "INVTYPE_WAIST",
+                    Gloves = "INVTYPE_HAND", Handwraps = "INVTYPE_HAND", Mantle = "INVTYPE_SHOULDER", Leggings = "INVTYPE_LEGS",
+                    Pants = "INVTYPE_LEGS", Boots = "INVTYPE_FEET", Sandals = "INVTYPE_FEET", Robe = "INVTYPE_CHEST",
+                    Vestments = "INVTYPE_CHEST", Robes = "INVTYPE_CHEST", Crown = "INVTYPE_HEAD", Diadem = "INVTYPE_HEAD",
+                    Circlet = "INVTYPE_HEAD", Cowl = "INVTYPE_HEAD", Wraps = "INVTYPE_WRIST", Spaulders = "INVTYPE_SHOULDER",
+                    Shoulderpads = "INVTYPE_SHOULDER", Girdle = "INVTYPE_WAIST", Slippers = "INVTYPE_FEET" }
+                INVTYPE_SHOULDER, INVTYPE_LEGS, INVTYPE_FEET, INVTYPE_HEAD = "Shoulder", "Legs", "Feet", "Head"
+                INVTYPE_CHEST, INVTYPE_WRIST, INVTYPE_WAIST, INVTYPE_HAND = "Chest", "Wrist", "Waist", "Hands"
+                C_Item.GetItemNameByID = function(id) return D.names[id] or ("Item " .. id) end
+                C_Item.GetItemIconByID = function(id)
+                    local n = D.names[id] or ""
+                    return "Interface\\Icons\\" .. ((n:find("Bindings") or n:find("Wraps")) and "INV_Bracer_09" or "INV_Chest_Cloth_11")
+                end
+                C_Item.GetItemQualityByID = function() return 3 end
+                C_Item.GetItemInfoInstant = function(id)
+                    local word = (D.names[id] or ""):match("(%a+)$")
+                    return id, "Armor", "Cloth", slot[word or ""] or "INVTYPE_CHEST"
+                end
+                C_Item.GetItemInfo = function(id)
+                    return D.names[id], nil, 3, 60, 58, "Armor", "Cloth", 1, "", "", 1, 4, 1, 1, 0, 1675
+                end
+                C_Item.GetItemSetInfo = function() return "Vestments of the Virtuous" end
+                ns.Show(84167)
+            end },
     other = { spec = { level = 30, class = "WARRIOR", faction = "Horde", raceId = 2, zone = 17, bags = { 6, 6, 8, 8 } },
               open = function(ns) wiOpen(ns); ns.Show(1845); ns.ViewClass(9) end },
     empty = { spec = { level = 60, bags = { 18, 18, 18, 18 } }, open = function(ns) ns.Toggle() end } }
