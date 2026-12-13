@@ -663,13 +663,44 @@ end
 
 ---- The state of each slot -----------------------------------------------------------------------
 
--- The first candidate that is in the bags (the pick first).
-local function inBags(e)
-    if itemCount(e.pick) > 0 then return e.pick end
-    for _, c in ipairs(e.list) do
-        if itemCount(c.id) > 0 then return c.id end
+-- What each slot uses from the bags. One unit serves one slot only: the picks that are in the
+-- bags go first, then each slot takes the best candidate still left, and an elixir slot never
+-- takes one that clashes with the other elixir's item (one elixir is never asked for twice).
+local ELIXIRS = { elixir1 = "elixir2", elixir2 = "elixir1" }
+local function assignUse(kit)
+    local held, bySlot = {}, {}
+    for _, e in ipairs(kit) do bySlot[e.slot] = e; e.use = nil end
+    local function free(id) return id and itemCount(id) - (held[id] or 0) > 0 end
+    local function take(e, id) e.use = id; held[id] = (held[id] or 0) + 1 end
+    local function clashes(e, c)
+        local other = ELIXIRS[e.slot] and bySlot[ELIXIRS[e.slot]]
+        if not other or other.off then return false end
+        local it = ns.Item(other.use or other.pick)
+        return it and c.it and shares(c.it, it) or false
+    end
+    for _, e in ipairs(kit) do
+        if not e.off and free(e.pick) then take(e, e.pick) end
+    end
+    for _, e in ipairs(kit) do
+        if not e.off and not e.use then
+            for _, c in ipairs(e.list) do
+                if c.id ~= e.pick and free(c.id) and not clashes(e, c) then take(e, c.id); break end
+            end
+        end
+    end
+    -- a slot the player took out still shows what it would use, without holding it
+    for _, e in ipairs(kit) do
+        if e.off then
+            if itemCount(e.pick) > 0 then e.use = e.pick
+            else
+                for _, c in ipairs(e.list) do
+                    if itemCount(c.id) > 0 then e.use = c.id; break end
+                end
+            end
+        end
     end
 end
+ns.AssignUse = assignUse
 
 -- Is the slot's buff on? left (seconds or false), the item whose buff it is; "?" when the game
 -- hides it.
@@ -718,13 +749,13 @@ function ns.Kit()
         local kit = ns.Cached("picks", function() return ns.Picks(env) end, "picks", "spec")
         local soon = (tonumber(ns.db.soonMin) or 0) * 60
         local out = {}
+        assignUse(kit)
         for _, e in ipairs(kit) do
             local r = { slot = e.slot, pick = e.pick, best = e.best, list = e.list, optional = e.optional,
                         pinned = e.pinned, off = e.off, fight = ns.FIGHT[e.slot] or false }
-            r.use = inBags(e)
+            r.use = e.use
             r.count = r.use and itemCount(r.use) or 0
             if r.fight and r.use then r.cd, r.cdDur = itemCooldown(r.use) end
-            e.use = r.use
             local left, by = slotBuff(e)
             r.by = by
             r.at = GetTime and GetTime() or 0

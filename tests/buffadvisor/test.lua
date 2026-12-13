@@ -253,6 +253,28 @@ test("a hidden aura is never read as missing", function()
     eq(ns.StateText(entry(ns, "food")), ns.L.ST_UNSURE)
 end)
 
+test("one item serves one slot: an elixir is never asked for twice", function()
+    local p = picks({ instance = "raid" })
+    assert(p.elixir1 and p.elixir2, "a raid kit has two elixirs")
+    for _, n in ipairs({ 1, 3 }) do
+        Fake({ class = "WARRIOR", instance = "raid", items = { [p.elixir2] = n } })
+        local ns = enter(Load())
+        local a, b = entry(ns, "elixir1"), entry(ns, "elixir2")
+        eq(b.use, p.elixir2, "the slot whose pick it is keeps it")
+        eq(b.state, "bag")
+        assert(a.use ~= p.elixir2, "the other elixir slot does not take the same item")
+        eq(a.state, "none")
+        local seen = {}
+        for _, m in ipairs(ns.Missing and ns.Missing() or {}) do
+            assert(not seen[m.item], "one reminder per item"); seen[m.item] = true
+        end
+    end
+    -- the other slot's own pick in the bags still goes to it
+    Fake({ class = "WARRIOR", instance = "raid", items = { [p.elixir1] = 1, [p.elixir2] = 1 } })
+    local ns = enter(Load())
+    eq(entry(ns, "elixir1").use, p.elixir1); eq(entry(ns, "elixir2").use, p.elixir2)
+end)
+
 test("the raid: who lacks food, elixirs and protection; in a fight the last reading stays", function()
     Fake({ class = "WARRIOR", instance = "raid", raid = {
         { name = "Anna", class = "PRIEST", group = 1, me = true }, { name = "Bob", class = "MAGE", group = 1 },
