@@ -1661,7 +1661,7 @@ S.dungeonprep = {
                 end },
     -- The run tracker inside a raid: the id, the strip, the raid's parts and the note of the
     -- player's role. RAIDFIGHT=<npc> pulls that boss, RAIDROLE=tank|heal|dps picks the role,
-    -- RAIDFOLD=1 folds the note, RAIDDEAD=<n> kills the first n bosses (3 at first).
+    -- RAIDFOLD=1 folds the note, RAIDDEAD=<n> kills the first n bosses (3 at first), RAIDPICK=<n> picks the n-th boss as the next one.
     raidtracker = { spec = { level = 60, raceID = 1, className = "PRIEST", instance = "raid" },
                 crop = "GulliDungeonPrepTrackerStage",
                 before = function()
@@ -1689,6 +1689,8 @@ S.dungeonprep = {
                     if os.getenv("RAIDFOLD") then ns.db.runNote = false end
                     local fight = tonumber(os.getenv("RAIDFIGHT") or "")
                     if fight then ns.runFight = { npc = fight, at = time() } end
+                    local pick = tonumber(os.getenv("RAIDPICK") or "")
+                    if pick and rows[pick] then ns.PickNext(key, rows[pick][1]) end
                     ns.RefreshRun(true)
                 end },
     -- The tracker of Lead me on its own, on a dark stand-in screen.

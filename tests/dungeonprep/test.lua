@@ -5139,4 +5139,59 @@ test("raid tracker: a raid of one part has no rows of parts, a dungeon none of t
     assert(not v.raid and v.parts == nil and v.note == nil, "a dungeon is as it was")
 end)
 
+test("raid tracker: the player picks the next boss, the pick ends with its death, the fight and leaving", function()
+    local W = Fake({ level = 60, instance = "raid" })
+    GetInstanceInfo = function() return "Hyjal Summit", "raid", 0, "", 20, 0, false, 9001 end
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    local v = ns.RunTrackerView()
+    local fifth = v.bosses[5].npc
+    assert(v.bosses[1].next and not v.note.picked, "the order's first boss at first")
+    assert(ns.PickNext("HYJAL", fifth), "a boss of the raid can be picked")
+    v = ns.RunTrackerView()
+    assert(v.bosses[5].next and v.bosses[5].picked and not v.bosses[1].next, "the pick is the next boss")
+    eq(v.note.c, v.bosses[5], "the note follows it")
+    assert(v.note.picked, "and says it is the player's pick")
+    local here
+    for _, p in ipairs(v.parts) do if p.state == "here" then here = p.wing end end
+    eq(here, v.bosses[5].wing, "its part is the one the raid is at")
+    local off = false
+    for _, line in ipairs(ns.RunTip(v.bosses[5], v.total, true)) do if line[1] == ns.L.RUN_PICK_OFF then off = true end end
+    assert(off, "its tooltip says how to give the order back")
+    eq(GulliDungeonPrepDB.runPick, nil, "never saved")
+    -- another kill keeps the pick; the fight's boss wins over it in the note
+    ns.NoteRunKill(v.bosses[1].npc)
+    v = ns.RunTrackerView()
+    eq(v.note.c, v.bosses[5])
+    -- the same click again: the usual order
+    assert(ns.PickNext("HYJAL", fifth))
+    v = ns.RunTrackerView()
+    assert(v.bosses[2].next and not v.note.picked, "back to the order")
+    -- its death ends the pick
+    ns.PickNext("HYJAL", fifth)
+    ns.NoteRunKill(fifth)
+    v = ns.RunTrackerView()
+    assert(v.bosses[2].next and ns.runPick == nil, "a dead pick is forgotten")
+    assert(not ns.PickNext("HYJAL", fifth), "a dead boss is never picked")
+    assert(not ns.PickNext("HYJAL", 1), "nor a creature that is no boss of the raid")
+    assert(not ns.PickNext("STRATL", 10516), "nor a dungeon's boss")
+    -- the click on a circle picks, also in a fight (nothing secure changes)
+    ns.RefreshRun(true)
+    local secure = ns.RunSecure()
+    local b
+    for _, s in ipairs(secure) do if s.c and s.c.npc == v.bosses[4].npc then b = s end end
+    assert(b, "the circle's button")
+    W.combat = true
+    W.blocked = {}
+    b:GetScript("PostClick")(b, "LeftButton", false)
+    eq(ns.runPick and ns.runPick.npc, v.bosses[4].npc, "the click picked it")
+    eq(#W.blocked, 0, "nothing the game refuses in a fight")
+    W.combat = false
+    -- leaving the raid forgets it
+    W.instance = nil
+    GetInstanceInfo = function() return "Azeroth", "none", 0, "", 0, 0, false, 0 end
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    eq(ns.runPick, nil, "left with the raid")
+end)
+
 W.finish()
