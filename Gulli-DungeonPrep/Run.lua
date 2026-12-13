@@ -1007,24 +1007,9 @@ end
 -- How high the run tracker may be (owner's request of 2026-12-13): the player's `runHeight`,
 -- set by a drag of the panel's bottom edge or in the settings; what does not fit scrolls.
 ns.RUN_H_MIN, ns.RUN_H_MAX, ns.RUN_H_STEP = 200, 900, 40
-ns.RUN_NOTE_MIN, ns.RUN_TOP_MIN = 100, 84
 function ns.RunHeightClamp(h)
     h = tonumber(h)
     if not h or h ~= h then h = ns.DEFAULTS.runHeight end
     return math.floor(math.max(ns.RUN_H_MIN, math.min(ns.RUN_H_MAX, h)) + 0.5)
 end
 function ns.RunHeight() return ns.RunHeightClamp(ns.Get("runHeight")) end
-
--- Shares a panel of at most `max` between its upper part (the circles, `top` high) and the
--- note card (`note` high, 0 without one); `head` and `foot` never scroll. Returns how much of
--- each shows. The note keeps at least ns.RUN_NOTE_MIN, the upper part ns.RUN_TOP_MIN; `held`
--- is the upper part's height in a fight, which then stays (its secure buttons cannot move).
-function ns.RunFit(max, head, top, note, foot, held)
-    if not held and head + top + note + foot <= max then return top, note end
-    local room = max - head - foot
-    local noteMin = math.min(note, ns.RUN_NOTE_MIN)
-    local seen = held or math.max(math.min(ns.RUN_TOP_MIN, top), math.min(top, room - noteMin))
-    seen = math.min(seen, top)
-    local n = note > 0 and math.max(noteMin, math.min(note, room - seen)) or 0
-    return seen, n
-end
