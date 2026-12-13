@@ -1695,7 +1695,7 @@ S.dungeonprep = {
                     if high then ns.db.runHeight = high end
                     ns.RefreshRun(true)
                     local down = tonumber(os.getenv("RAIDSCROLL") or "")
-                    if down then for _ = 1, down do ns.RunScroll("note", 1) end end
+                    if down then for _ = 1, down do ns.RunScroll(1) end end
                 end },
     -- The tracker of Lead me on its own, on a dark stand-in screen.
     tracker = { spec = dpSpec, crop = "GulliDungeonPrepTrackerStage",
