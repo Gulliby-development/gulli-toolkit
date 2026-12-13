@@ -5205,28 +5205,10 @@ test("raid tracker: the player picks the next boss, the pick ends with its death
     eq(ns.runPick, nil, "left with the raid")
 end)
 
-test("run tracker height: the panel keeps within the player's height and scrolls inside", function()
+test("run tracker height: the panel keeps within the player's height and scrolls as one sheet", function()
     local W = Fake({ level = 60, instance = "raid" })
     GetInstanceInfo = function() return "Hyjal Summit", "raid", 0, "", 20, 0, false, 9001 end
     local ns = Load()
-    -- the rule alone: all of it when it fits
-    local top, note = ns.RunFit(400, 30, 200, 100, 30)
-    eq(top, 200); eq(note, 100)
-    -- too much: the note keeps its least, the circles take the rest
-    top, note = ns.RunFit(400, 30, 400, 200, 30)
-    eq(top + note, 340, "the panel is full, not more")
-    assert(note >= ns.RUN_NOTE_MIN and top >= ns.RUN_TOP_MIN)
-    -- a short note is never asked for more than it is
-    top, note = ns.RunFit(400, 30, 600, 60, 30)
-    eq(note, 60); eq(top, 280)
-    -- no note: the circles take the room
-    top, note = ns.RunFit(400, 30, 600, 0, 30)
-    eq(top, 340); eq(note, 0)
-    -- in a fight the upper part keeps its height, also when it would fit now
-    top, note = ns.RunFit(400, 30, 200, 100, 30, 150)
-    eq(top, 150); eq(note, 100)
-    top = ns.RunFit(400, 30, 100, 100, 30, 150)
-    eq(top, 100, "never more than there is")
     -- the setting: a default, limits, a broken save
     eq(ns.RunHeight(), 400, "400 at first")
     GulliDungeonPrepDB.runHeight = 5000
@@ -5238,55 +5220,41 @@ test("run tracker height: the panel keeps within the player's height and scrolls
     GulliDungeonPrepDB.runHeight = 0 / 0
     eq(ns.RunHeight(), 400, "and so is no number")
     GulliDungeonPrepDB.runHeight = 400
-    -- the panel in a raid
+    -- the panel in a raid: one scroll for the bosses and the note together
     W.Fire("PLAYER_ENTERING_WORLD", false, false)
     ns.RefreshRun(true)
     local sv = ns.RunScrollView()
-    assert(sv.topMax > 0 or sv.noteMax > 0, "Hyjal does not fit 400: something scrolls")
-    assert(sv.topSeen + sv.noteSeen <= 400, "what shows keeps within the height")
+    assert(sv.max > 0, "Hyjal does not fit 400: the panel scrolls")
+    assert(sv.seen < 400 and sv.all > sv.seen, "what shows keeps within the height")
+    eq(sv.note, nil, "the note has no scroll of its own")
+    assert(ns.RunScroll(1), "the wheel scrolls the panel")
+    assert(sv.at > 0 and sv.at <= sv.max, "within its limits")
+    for _ = 1, 80 do ns.RunScroll(1) end
+    eq(sv.at, sv.max, "never past the end")
+    for _ = 1, 80 do ns.RunScroll(-1) end
+    eq(sv.at, 0, "nor before the start")
+    assert(not sv.guard, "out of a fight the buttons follow the circles")
     -- a taller panel shows more, the tallest all of it
-    local seen = sv.topSeen + sv.noteSeen
     GulliDungeonPrepDB.runHeight = 900
     ns.RefreshRun(true)
-    sv = ns.RunScrollView()
-    assert(sv.topSeen + sv.noteSeen > seen, "more room, more shown")
-    eq(sv.topMax, 0, "at 900 the circles all show")
-    local all = #ns.RunSecure()
-    local live = 0
-    for _, b in ipairs(ns.RunSecure()) do if b.c then live = live + 1 end end
-    -- back to 400: the wheel moves the circles out of a fight
+    eq(ns.RunScrollView().max, 0, "at 900 all of Hyjal shows")
+    assert(not ns.RunScroll(1), "nothing to scroll then")
     GulliDungeonPrepDB.runHeight = 400
     ns.RefreshRun(true)
-    sv = ns.RunScrollView()
-    if sv.topMax > 0 then
-        assert(ns.RunScroll("top", 1), "the wheel scrolls the circles")
-        assert(sv.top > 0 and sv.top <= sv.topMax, "within its limits")
-        for _ = 1, 50 do ns.RunScroll("top", 1) end
-        eq(sv.top, sv.topMax, "never past the end")
-        for _ = 1, 50 do ns.RunScroll("top", -1) end
-        eq(sv.top, 0, "nor before the start")
-        ns.RunScroll("top", 1)
-    end
-    -- in a fight the circles stand still and nothing secure is touched; the note still scrolls
-    local at = sv.top
+    -- in a fight the panel still scrolls; the secure buttons stay, so a guard takes the clicks
     W.combat = true
     W.blocked = {}
-    assert(not ns.RunScroll("top", 1), "no scrolling of the circles in a fight")
-    eq(sv.top, at)
-    if sv.noteMax > 0 then
-        assert(ns.RunScroll("note", 1), "the note scrolls in a fight")
-        assert(sv.note > 0 and sv.note <= sv.noteMax)
-    end
-    local held = sv.topSeen
-    GulliDungeonPrepDB.runHeight = 900
-    ns.RefreshRun(true)
-    eq(ns.RunScrollView().topSeen, held, "a new height in a fight leaves the circles' part as it was")
+    assert(ns.RunScroll(1), "the panel scrolls in a fight")
+    assert(sv.at > 0 and sv.guard, "and the guard lies over the buttons that no longer match")
+    for _ = 1, 80 do ns.RunScroll(-1) end
+    assert(not sv.guard, "back where the fight began the clicks work again")
+    ns.RunScroll(1)
     eq(#W.blocked, 0, "nothing the game refuses in a fight")
     W.combat = false
     W.Fire("PLAYER_REGEN_ENABLED")
     ns.RefreshRun(true)
-    eq(ns.RunScrollView().topMax, 0, "after the fight the new height counts")
-    assert(all >= live)
+    assert(not ns.RunScrollView().guard, "after the fight the buttons are aimed anew")
+    eq(ns.RunScrollView().aimed, ns.RunScrollView().at)
 end)
 
 W.finish()

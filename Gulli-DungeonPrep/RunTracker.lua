@@ -29,14 +29,15 @@ local HOW = { guess = { "RUN_GUESS", "RUN_GUESS_TIP", "WARN", "ring" },
               gate = { "RUN_HOW_GATE" }, floor = { "RUN_HOW_FLOOR" } }
 
 -- The panel is at most ns.RunHeight() high (owner's request of 2026-12-13). What does not fit
--- scrolls inside it, in two parts: everything with the circles (TOP0 down, on `sheet` behind
--- `clip`) and the text of a raid's note. The secure buttons stand over the circles, so the upper
--- part scrolls and changes its height only out of combat; the note's text scrolls any time.
+-- scrolls inside it as one sheet (owner's word later that day: one scroll for the whole panel):
+-- everything between the header and the footer line lies on `sheet` behind `clip`. The secure
+-- buttons stand on UIParent over the circles and cannot follow in a fight, so while the sheet is
+-- scrolled away from where they were aimed, `guard` lies over them and takes the clicks.
 local TOP0 = HEAD_H + 1
-local TOP_STEP, NOTE_STEP, GRIP_H = PART_H + PART_GAP, 30, 7
+local STEP, GRIP_H = 36, 7
 local frame, dirty, needAim, last
-local sheet, clip, sizing
-local view = { top = 0, topMax = 0, note = 0, noteMax = 0 }   -- the two scroll places
+local sheet, clip, guard, sizing
+local view = { at = 0, max = 0, aimed = 0, all = 0, seen = 0 }   -- the scroll place
 local raidUI   -- the parts only a raid shows, built with the first raid
 local secure = {}
 
@@ -253,8 +254,17 @@ local function build()
     sheet:SetSize(W, 60)
     sheet:SetPoint("TOPLEFT", clip, "TOPLEFT", 0, TOP0)
     if clip.EnableMouseWheel then clip:EnableMouseWheel(true) end
-    clip:SetScript("OnMouseWheel", function(_, delta) ns.RunScroll("top", delta > 0 and -1 or 1) end)
+    clip:SetScript("OnMouseWheel", function(_, delta) ns.RunScroll(delta > 0 and -1 or 1) end)
     frame.clip, frame.sheet = clip, sheet
+    -- over the secure buttons (MEDIUM) while they do not match the circles under them
+    guard = CreateFrame("Frame", nil, frame)
+    guard:SetFrameStrata("HIGH")
+    guard:SetAllPoints(clip)
+    guard:EnableMouse(true)
+    if guard.EnableMouseWheel then guard:EnableMouseWheel(true) end
+    guard:SetScript("OnMouseWheel", function(_, delta) ns.RunScroll(delta > 0 and -1 or 1) end)
+    guard:Hide()
+    frame.guard = guard
     frame.bar = frame:CreateTexture(nil, "OVERLAY")
     frame.bar:SetColorTexture(S.GOLD_DIM[1], S.GOLD_DIM[2], S.GOLD_DIM[3], 0.8)
     frame.bar:SetWidth(2)
@@ -416,7 +426,7 @@ local function buildRaid()
     r.right = S.Text(frame, 12, S.TEXT)
     r.right:SetJustifyH("RIGHT")
     r.right:SetWordWrap(false)
-    local n = CreateFrame("Frame", nil, frame)
+    local n = CreateFrame("Frame", nil, sheet)
     r.note = n
     S.Box(n, S.SURFACE, S.CARD_EDGE, S.R_LG)
     n.label = S.Text(n, 12, S.GOLD_DIM, nil, "bold")
@@ -460,20 +470,7 @@ local function buildRaid()
         GameTooltip:Show()
     end)
     n.role:SetScript("OnLeave", hideTip)
-    n.clip = CreateFrame("Frame", nil, n)
-    n.clip:SetPoint("TOPLEFT", 1, -(6 + NOTE_HEAD))
-    n.clip:SetPoint("BOTTOMRIGHT", -1, 2)
-    if n.clip.SetClipsChildren then n.clip:SetClipsChildren(true) end
-    n.sheet = CreateFrame("Frame", nil, n.clip)
-    n.sheet:SetSize(W - 2 * PAD, 60)
-    n.sheet:SetPoint("TOPLEFT", n, "TOPLEFT", 0, 0)
-    if n.EnableMouseWheel then n:EnableMouseWheel(true) end
-    n:SetScript("OnMouseWheel", function(_, delta) ns.RunScroll("note", delta > 0 and -1 or 1) end)
-    n.bar = n:CreateTexture(nil, "OVERLAY")
-    n.bar:SetColorTexture(S.GOLD_DIM[1], S.GOLD_DIM[2], S.GOLD_DIM[3], 0.8)
-    n.bar:SetWidth(2)
-    n.bar:Hide()
-    n.name = S.Text(n.sheet, 12, S.GOLD, nil, "bold")
+    n.name = S.Text(n, 12, S.GOLD, nil, "bold")
     n.name:SetJustifyH("LEFT")
     n.name:SetWordWrap(false)
     return r
@@ -483,11 +480,11 @@ local function raidLine(i)
     local r = raidUI
     local t = r.lines[i]
     if t then return t end
-    t = S.Text(r.note.sheet, 12, S.TEXT)
+    t = S.Text(r.note, 12, S.TEXT)
     t:SetJustifyH("LEFT")
     t:SetJustifyV("TOP")
     t:SetWordWrap(true)
-    t.dot = S.Circle(r.note.sheet, 4, S.GOLD_DIM, "ARTWORK", 1)
+    t.dot = S.Circle(r.note, 4, S.GOLD_DIM, "ARTWORK", 1)
     r.lines[i] = t
     return t
 end
@@ -550,84 +547,43 @@ local function setHeight(h)
     frame:SetHeight(h)
 end
 
--- Puts the scroll places where `view` says. The upper sheet carries the circles, so it moves
--- only out of combat (the secure buttons over them could not follow).
+-- Puts the sheet where `view.at` says. The sheet is plain, so it moves in a fight too; the
+-- secure buttons stay where they were aimed (view.aimed), and while the two differ in a fight
+-- the guard takes the clicks, so a click never targets the boss of another circle.
 local function applyScroll()
-    view.top = math.max(0, math.min(view.top, view.topMax))
-    view.note = math.max(0, math.min(view.note, view.noteMax))
-    if not combat() or view.topAt == nil then
-        view.topAt = view.top
-        sheet:ClearAllPoints()
-        sheet:SetPoint("TOPLEFT", clip, "TOPLEFT", 0, TOP0 + view.top)
-    end
-    local seen, all = view.topSeen or 0, view.topAll or 0
-    frame.bar:SetShown(view.topMax > 0.5 and all > 0)
-    if view.topMax > 0.5 and all > 0 then
-        frame.bar:SetHeight(math.max(12, seen * seen / all))
+    view.at = math.max(0, math.min(view.at, view.max))
+    sheet:ClearAllPoints()
+    sheet:SetPoint("TOPLEFT", clip, "TOPLEFT", 0, TOP0 + view.at)
+    local on = view.max > 0.5 and view.all > 0
+    frame.bar:SetShown(on)
+    if on then
+        local bh = math.max(12, view.seen * view.seen / view.all)
+        frame.bar:SetHeight(bh)
         frame.bar:ClearAllPoints()
-        frame.bar:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -2,
-            -(TOP0 + (seen - math.max(12, seen * seen / all)) * (view.topAt / view.topMax)))
+        frame.bar:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -2, -(TOP0 + (view.seen - bh) * (view.at / view.max)))
     end
-    local n = raidUI and raidUI.note
-    if n then
-        n.sheet:ClearAllPoints()
-        n.sheet:SetPoint("TOPLEFT", n, "TOPLEFT", 0, view.note)
-        local on = view.noteMax > 0.5 and n:IsShown()
-        n.bar:SetShown(on and true or false)
-        if on then
-            local room = math.max(1, (view.noteSeen or 0) - 6 - NOTE_HEAD - 2)
-            local all2 = room + view.noteMax
-            local bh = math.max(10, room * room / all2)
-            n.bar:SetHeight(bh)
-            n.bar:ClearAllPoints()
-            n.bar:SetPoint("TOPRIGHT", n, "TOPRIGHT", -2, -(6 + NOTE_HEAD + (room - bh) * (view.note / view.noteMax)))
-        end
-    end
+    view.guard = combat() and math.abs(view.at - view.aimed) > 0.5 or false
+    guard:SetShown(view.guard)
 end
 
--- Cuts the panel to ns.RunHeight(): yTop is where the upper part ends on the sheet, noteH what
--- the note card would take (0 without one), focus = { y1, y2 } what must stay in sight when
--- `key` (the boss the panel is about) changes. Returns the panel's y under the upper part and
--- the note card's height. In a fight the upper part keeps the height it had.
-local function fit(yTop, noteH, key, focus)
-    local topAll = yTop - TOP0
-    local gap = noteH > 0 and 6 or 0
-    local fight = combat()
-    local held = fight and view.heldKey == (last and last.key) and view.held or nil
-    local topSeen, noteSeen = ns.RunFit(ns.RunHeight(), TOP0, topAll, noteH, FOOT_H + gap, held)
-    if not fight then view.held, view.heldKey = topSeen, last and last.key end
-    clip:SetHeight(topSeen)
-    sheet:SetHeight(math.max(topAll + TOP0, 1))
-    view.topAll, view.topSeen, view.noteSeen = topAll, topSeen, noteSeen
-    view.topMax = math.max(0, topAll - topSeen)
-    view.noteMax = math.max(0, noteH - noteSeen)
-    if key ~= view.key then
-        view.key = key
-        view.note = 0
-        if focus and not fight then
-            local a, b = focus[1] - TOP0, focus[2] - TOP0
-            if b - view.top > topSeen then view.top = b - topSeen end
-            if a < view.top then view.top = a end
-        end
-    end
+-- Cuts the panel to ns.RunHeight(): yEnd is where the sheet's content ends. Returns the
+-- panel's y under the part that scrolls (where the footer line goes).
+local function fit(yEnd)
+    local all = math.max(0, yEnd - TOP0)
+    local seen = math.min(all, math.max(40, ns.RunHeight() - TOP0 - FOOT_H))
+    clip:SetHeight(math.max(seen, 1))
+    sheet:SetHeight(math.max(all + TOP0, 1))
+    view.all, view.seen, view.max = all, seen, math.max(0, all - seen)
     applyScroll()
-    return TOP0 + topSeen, noteSeen
+    return TOP0 + seen
 end
 
--- The mouse wheel: `what` is "top" (the circles, only out of combat) or "note" (any time).
-function ns.RunScroll(what, dir)
-    if not frame or not frame:IsShown() then return false end
-    if what == "top" then
-        if combat() or view.topMax <= 0.5 then return false end
-        view.top = view.top + dir * TOP_STEP
-        applyScroll()
-        needAim = true
-        ns.AimRun()
-        return true
-    end
-    if view.noteMax <= 0.5 then return false end
-    view.note = view.note + dir * NOTE_STEP
+-- The mouse wheel: one scroll for the whole panel, in a fight too.
+function ns.RunScroll(dir)
+    if not frame or not frame:IsShown() or view.max <= 0.5 then return false end
+    view.at = view.at + (tonumber(dir) or 0) * STEP
     applyScroll()
+    if combat() then needAim = true else ns.AimRun() end
     return true
 end
 function ns.RunScrollView() return view end
@@ -677,7 +633,6 @@ local function drawRaid(v, y)
     y = y + STRIP_H + 4
     -- the parts
     local n, shown = 0, 0
-    local focus
     if v.parts then
         for i, part in ipairs(v.parts) do
             shown = i
@@ -686,7 +641,6 @@ local function drawRaid(v, y)
             p:SetPoint("TOPLEFT", PAD, -y)
             p:Show()
             local here, done = part.state == "here", part.state == "done"
-            if here and not focus then focus = { y - 2, y + PART_H + 2 } end
             local col = (here and S.GOLD) or (done and S.GOOD) or S.FAINT
             p.stripe:SetColorTexture(col[1], col[2], col[3], (here or done) and 1 or 0.5)
             p.back:SetShown(here)
@@ -725,9 +679,6 @@ local function drawRaid(v, y)
     local note = v.note
     r.note:SetShown(note ~= nil)
     local ny = 0
-    local who = v.fight or nil
-    if not who then for _, c in ipairs(v.bosses) do if c.next then who = c break end end end
-    local key = tostring(v.key) .. ":" .. tostring(who and who.npc) .. ":" .. (v.fight and "f" or "n")
     if note then
         local nf = r.note
         nf:SetWidth(inner)
@@ -767,17 +718,12 @@ local function drawRaid(v, y)
         end
         for i = #note.lines + 1, #r.lines do r.lines[i]:Hide(); r.lines[i].dot:Hide() end
         ny = ny + 4
-        nf.sheet:SetHeight(ny)
-        key = key .. ":" .. tostring(note.role) .. ":" .. tostring(note.open)
-    end
-    local noteH
-    y, noteH = fit(y, ny, key, focus)
-    if note then
         r.note:ClearAllPoints()
-        r.note:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD, -y)
-        r.note:SetHeight(noteH)
-        y = y + noteH + 6
+        r.note:SetPoint("TOPLEFT", sheet, "TOPLEFT", PAD, -y)
+        r.note:SetHeight(ny)
+        y = y + ny + 6
     end
+    y = fit(y)
     -- the footer: the time in the raid, and what the run brought
     frame.foot:ClearAllPoints()
     frame.foot:SetPoint("TOPLEFT", PAD, -y)
@@ -848,6 +794,9 @@ function ns.AimRun()
     end
     for i = n + 1, #secure do secure[i].c = nil; secure[i]:Hide() end
     needAim = nil
+    view.aimed = view.at
+    if guard then guard:Hide() end
+    view.guard = false
     return true
 end
 
@@ -984,7 +933,7 @@ function ns.DrawRun()
         used, y = grid(v.rares, v.key, used, y)
     end
     for i = used + 1, #frame.circles do frame.circles[i].c = nil; frame.circles[i]:Hide() end
-    y = fit(y, 0, tostring(v.key))
+    y = fit(y)
     frame.foot:ClearAllPoints()
     frame.foot:SetPoint("TOPLEFT", PAD, -y)
     frame.foot:SetText(v.sample and "" or L.RUN_TIME:format(span(v.secs)))
