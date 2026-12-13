@@ -66,9 +66,12 @@ test("in combat the check still runs; nothing when dead or when the panel is off
     W.combat = false
     W.resting = true
     eq(#ns.Missing(), 1, "in cities by default")
-    ns.SetPref("inRest", false)
+    ns.SetPlace("class", "city", false)
     list, why = ns.Missing()
-    eq(#list, 0); eq(why, "rest")
+    eq(#list, 0, "class buffs switched off for cities"); eq(why, nil)
+    for _, g in ipairs(ns.GROUPS) do ns.SetPlace(g, "city", false) end
+    list, why = ns.Missing()
+    eq(#list, 0); eq(why, "place", "nothing at all is reminded in cities now")
     W.resting = false
     W.dead = true
     eq(select(2, ns.Missing()), "dead")
@@ -145,7 +148,7 @@ test("old saves: the buffs switch off turns every buff off, the towns switch goe
     Fake({ class = "PRIEST", known = { 588 }, db = { buffs = false, notResting = true } })
     local ns = Load()
     eq(ns.db.notResting, nil)
-    eq(ns.db.inRest, true)
+    eq(ns.db.inRest, nil); eq(ns.PlaceOn("class", "city"), true)
     eq(W.Keys(ns.Missing()), "")
 end)
 
@@ -411,6 +414,95 @@ test("the panel starts hidden, once also for older saves, and has no lock of its
     eq(ns.db.show, true, "a later choice stays")
 end)
 
+test("the place table: each group is reminded only in the spots switched on for it", function()
+    Fake({ class = "PRIEST", known = { 588 }, items = { [13928] = 2 } })
+    local ns = Load()
+    eq(ns.PlaceKind(), "world"); eq(ns.SpotNow(), "world")
+    eq(W.Keys(ns.Missing()), "INNER_FIRE", "class buffs everywhere at first, consumables only inside")
+    -- Class buffs in raids only.
+    for _, spot in ipairs({ "world", "dungeon", "pvp", "city" }) do ns.SetPlace("class", spot, false) end
+    eq(W.Keys(ns.Missing()), "")
+    W.instance = "party"
+    eq(ns.SpotNow(), "dungeon"); eq(W.Keys(ns.Missing()), "FOOD", "consumables have their own row")
+    W.instance = "pvp"
+    eq(ns.SpotNow(), "pvp"); eq(W.Keys(ns.Missing()), "")
+    W.instance = "arena"
+    eq(ns.PlaceKind(), "pvp")
+    W.instance = "raid"
+    eq(ns.SpotNow(), "raid")
+    eq(W.Keys(ns.Missing()), "INNER_FIRE,FOOD", "a raid still reminds of both")
+    -- Consumables in battlegrounds too.
+    ns.SetPlace("items", "pvp", true)
+    W.instance = "pvp"
+    eq(W.Keys(ns.Missing()), "FOOD")
+    -- Cities are a spot of their own: the open world while the character rests.
+    W.instance = nil
+    W.resting = true
+    eq(ns.SpotNow(), "city")
+    ns.SetPlace("class", "city", true)
+    eq(W.Keys(ns.Missing()), "INNER_FIRE")
+    W.resting = false
+    eq(W.Keys(ns.Missing()), "", "the open world is still off for class buffs")
+    -- No row is on here: the reason says so.
+    for _, g in ipairs(ns.GROUPS) do ns.SetPlace(g, "world", false) end
+    local list, why = ns.Missing()
+    eq(#list, 0); eq(why, "place")
+    -- A broken save is the default, an unknown group or spot is nothing.
+    ns.db.places = "x"
+    eq(ns.PlaceOn("class", "world"), true); eq(ns.PlaceOn("items", "world"), false); eq(ns.PlaceOn("kit", "raid"), true)
+    ns.db.places = { class = { world = "no" }, items = 5 }
+    eq(ns.PlaceOn("class", "world"), true); eq(ns.PlaceOn("items", "raid"), true)
+    eq(ns.PlaceOn("nothing", "world"), false); eq(ns.PlaceOn("class", "moon"), false)
+    ns.SetPlace("nothing", "world", true); ns.SetPlace("class", "moon", true)
+    eq(ns.db.places.nothing, nil)
+    -- The line of a tab names the spots.
+    ns.db.places = {}
+    eq(ns.PlacesText("class"), ns.L.WORKS_ALL)
+    eq(ns.PlacesText("items"), ns.L.WORKS_IN:format(ns.L.SPOT_DUNGEON .. ", " .. ns.L.SPOT_RAID))
+    for _, spot in ipairs(ns.SPOTS) do ns.SetPlace("kit", spot, false) end
+    eq(ns.PlacesText("kit"), ns.L.WORKS_NONE)
+end)
+
+test("old saves: the six place settings become the one table, once", function()
+    -- 1.28.0 with its defaults: nothing changes for the player.
+    Fake({ class = "PRIEST", known = { 588 }, db = { inWorld = true, inDungeon = true, inRaid = true, inPvp = true,
+        inRest = true, where = "always", whereItems = "instance", alert = "instance", kitIn = {} } })
+    local ns = Load()
+    for _, k in ipairs({ "inWorld", "inDungeon", "inRaid", "inPvp", "inRest", "where", "whereItems", "alert", "kitIn" }) do
+        eq(ns.db[k], nil, k .. " is gone")
+    end
+    for _, g in ipairs(ns.GROUPS) do
+        for _, spot in ipairs(ns.SPOTS) do
+            eq(ns.PlaceOn(g, spot), ns.PLACE_DEFAULT[g][spot], g .. " " .. spot)
+        end
+    end
+    -- Raids and battlegrounds only, not in cities, consumables everywhere, the kit in PvP too, sound always.
+    Fake({ class = "PRIEST", known = { 588 }, db = { inWorld = false, inDungeon = false, inRest = false,
+        whereItems = "always", alert = "always", kitIn = { pvp = true, raid = false } } })
+    ns = Load()
+    eq(ns.PlaceOn("class", "world"), false); eq(ns.PlaceOn("class", "dungeon"), false)
+    eq(ns.PlaceOn("class", "raid"), true); eq(ns.PlaceOn("class", "pvp"), true); eq(ns.PlaceOn("class", "city"), false)
+    eq(ns.PlaceOn("checks", "raid"), true); eq(ns.PlaceOn("checks", "world"), false)
+    eq(ns.PlaceOn("items", "pvp"), true); eq(ns.PlaceOn("items", "world"), false, "the old global switch ruled")
+    eq(ns.PlaceOn("kit", "pvp"), true); eq(ns.PlaceOn("kit", "raid"), false)
+    eq(ns.PlaceOn("alert", "world"), true); eq(ns.PlaceOn("alert", "city"), true)
+    -- "In a group" is gone: it becomes everywhere. Dungeons and raids stays as it was. Sound off is a row of offs.
+    Fake({ class = "PRIEST", known = { 588 }, db = { where = "group", alert = "off" } })
+    ns = Load()
+    eq(W.Keys(ns.Missing()), "INNER_FIRE")
+    eq(ns.PlaceOn("alert", "raid"), false)
+    Fake({ class = "PRIEST", known = { 588 }, db = { where = "instance" } })
+    ns = Load()
+    eq(ns.PlaceOn("class", "world"), false); eq(ns.PlaceOn("class", "city"), false); eq(ns.PlaceOn("class", "raid"), true)
+    -- A table that is there already is never overwritten; a new install has no table to move.
+    Fake({ class = "PRIEST", known = { 588 }, db = { inWorld = false, places = { class = { world = true } } } })
+    ns = Load()
+    eq(ns.PlaceOn("class", "world"), true); eq(ns.db.inWorld, nil)
+    Fake({ class = "PRIEST", known = { 588 } })
+    ns = Load()
+    eq(next(ns.db.places), nil)
+end)
+
 test("Well Fed and oils: shown where asked, a click eats or applies the best item in the bags", function()
     Fake({ class = "PRIEST", items = { [13928] = 2, [20748] = 1 }, instance = "party" })
     local ns = Load()
@@ -426,17 +518,12 @@ test("Well Fed and oils: shown where asked, a click eats or applies the best ite
     W.auras = { "Spell19705" }
     eq(W.Keys(ns.Missing()), "WEAPON")
     W.instance = nil
-    eq(W.Keys(ns.Missing()), "", "consumables only in instances by default")
-    ns.SetPref("whereItems", "always")
-    eq(W.Keys(ns.Missing()), "WEAPON")
-end)
-
-test("class buffs only in a group when asked", function()
-    Fake({ class = "PRIEST", known = { 588 }, db = { where = "group" } })
-    local ns = Load()
-    eq(W.Keys(ns.Missing()), "")
-    W.group = { { class = "WARRIOR", name = "Tank" } }
-    eq(W.Keys(ns.Missing()), "INNER_FIRE")
+    eq(W.Keys(ns.Missing()), "WEAPON", "food only in instances by default; what goes on the weapon follows the class row")
+    W.auras = {}
+    ns.SetPlace("items", "world", true)
+    eq(W.Keys(ns.Missing()), "WEAPON,FOOD")
+    ns.SetPlace("class", "world", false)
+    eq(W.Keys(ns.Missing()), "FOOD")
 end)
 
 test("own reminders: an elixir's buff, a count to keep, a spell; a count icon buys at a vendor", function()
@@ -454,6 +541,9 @@ test("own reminders: an elixir's buff, a count to keep, a spell; a count icon bu
     eq(W.Keys(list), "CUSTOM1,CUSTOM2,CUSTOM3")
     eq(list[1].act.item, "item:13452")
     eq(list[2].text, "Item6451: 2 of 10")
+    W.charges = { [6451] = 3 }
+    eq(ns.Missing()[2].text, "Item6451: 6 of 10", "an item with charges counts by its charges")
+    W.charges = nil
     eq(list[3].act.spell, "Spell6673")
     W.auras = { "Elixir of the Mongoose" }
     eq(W.Keys(ns.Missing()), "CUSTOM2,CUSTOM3")
@@ -796,6 +886,7 @@ test("the food and weapon picks show the item they use", function()
     Fake({ class = "WARRIOR", items = { [13928] = 1, [2862] = 1 }, sub = { [1] = 7 } })
     local ns = Load()
     local f = ns.Window()
+    eq(ns.ShowTab("items"), true)
     eq(f.tiles.food.shown, 13928, "the best food in the bags, as the automatic pick")
     eq(f.tiles.food.mine, false)
     ns.SetPref("foodItem", 21023)
@@ -1317,6 +1408,101 @@ test("attractor: the switch, outside a dungeon, no item in the bags and a hidden
     eq(ns.DEFAULTS.attractor, true, "on at first")
 end)
 
+test("the Buff Advisor kit: in a raid its items in the bags are reminders, a click uses the item", function()
+    local FakeApi = dofile("tests/fakeapis.lua")
+    Fake({ class = "WARRIOR", db = { food = false, attractor = false } })
+    local ns = Load()
+    FakeApi.BuffAdvisor({
+        { slot = "flask", item = 13510, name = "Flask of the Titans", icon = "flaskicon", count = 1, optional = false, unsure = false },
+        { slot = "elixir1", item = 13452, name = "Elixir of the Mongoose", icon = "e", count = 3, left = 60, optional = false },
+        { slot = "food", item = 13934, name = "Mightfish Steak", icon = "f", count = 5, optional = false },
+        { slot = "main", item = 12404, name = "Dense Sharpening Stone", icon = "s", count = 5, optional = false },
+        { slot = "boss", item = 13457, name = "Greater Fire Protection Potion", icon = "p", count = 2, optional = true },
+        { slot = "combat", item = 13442, name = "Mighty Rage Potion", icon = "r", count = 2, optional = true },
+        { slot = "health", item = 13446, name = "Major Healing Potion", icon = "h", count = 2, optional = false },
+        { slot = "resource", item = 13442, name = "Mighty Rage Potion", icon = "r", count = 2, optional = false },
+        { slot = "prepot", item = 13442, name = "Mighty Rage Potion", icon = "r", count = 2, optional = false },
+    })
+    eq(W.Keys(ns.Missing()), "", "not in the open world")
+    W.instance = "party"
+    eq(W.Keys(ns.Missing()), "", "nor in a dungeon")
+    W.instance = "raid"
+    eq(W.Keys(ns.Missing()), "KIT_FLASK,KIT_ELIXIR1,KIT_FOOD,KIT_BOSS", "weapons and fight potions are left out")
+    local m = ns.Missing()[1]
+    eq(m.act.type, "item"); eq(m.act.item, "item:13510")
+    eq(m.text, ns.L.KIT:format("Flask of the Titans")); eq(m.icon, "flaskicon"); eq(m.cap, ns.L.CAP_KIT_FLASK)
+    -- the caption names the kind of slot, never just "Kit"
+    eq(ns.Missing()[2].cap, ns.L.CAP_KIT_ELIXIR); eq(ns.Missing()[3].cap, ns.L.CAP_KIT_FOOD); eq(ns.Missing()[4].cap, ns.L.CAP_KIT_BOSS)
+    eq(ns.Missing()[2].left, 60, "one that ends soon keeps its time")
+    -- the food reminder is this module's own
+    ns.SetPref("food", true)
+    local keys = W.Keys(ns.Missing())
+    assert(not keys:find("KIT_FOOD", 1, true), "no second food reminder: " .. keys)
+    ns.SetPref("food", false)
+    -- the switch
+    ns.SetPref("kit", false)
+    eq(W.Keys(ns.Missing()), "")
+    ns.SetPref("kit", true)
+    eq(ns.DEFAULTS.kit, true, "on at first")
+    -- the player's own picks: a kind of slot, or one item, without a reminder
+    eq(ns.HasKit(), true)
+    ns.SetKitKind("boss", false)
+    eq(W.Keys(ns.Missing()), "KIT_FLASK,KIT_ELIXIR1,KIT_FOOD", "no boss protection")
+    eq(ns.KitKindOn("boss"), false); eq(ns.KitKindOn("flask"), true)
+    ns.SetKitKind("elixir", false)
+    eq(W.Keys(ns.Missing()), "KIT_FLASK,KIT_FOOD", "both elixir slots are one kind")
+    ns.SetKitKind("boss", true); ns.SetKitKind("elixir", true)
+    eq(ns.Missing()[4].kitItem, 13457)
+    ns.SetKitItem(13457, false)
+    eq(W.Keys(ns.Missing()), "KIT_FLASK,KIT_ELIXIR1,KIT_FOOD", "that one potion is off")
+    eq(table.concat(ns.KitItemsOff(), ","), "13457")
+    ns.SetKitItem(13510, false)
+    eq(table.concat(ns.KitItemsOff(), ","), "13457,13510")
+    eq(W.Keys(ns.Missing()), "KIT_ELIXIR1,KIT_FOOD")
+    ns.SetKitItem(13457, true); ns.SetKitItem(13510, true)
+    eq(#ns.KitItemsOff(), 0)
+    eq(W.Keys(ns.Missing()), "KIT_FLASK,KIT_ELIXIR1,KIT_FOOD,KIT_BOSS")
+    -- a broken save of either is mended, never an error
+    ns.db.kitOff, ns.db.kitItemOff = "x", 5
+    eq(W.Keys(ns.Missing()), "KIT_FLASK,KIT_ELIXIR1,KIT_FOOD,KIT_BOSS")
+    eq(type(ns.db.kitOff), "table"); eq(type(ns.db.kitItemOff), "table")
+    -- where the kit is reminded is its row of the place table: raids at first, any spot by its switch
+    local ALL = "KIT_FLASK,KIT_ELIXIR1,KIT_FOOD,KIT_BOSS"
+    eq(ns.PlaceOn("kit", "raid"), true); eq(ns.PlaceOn("kit", "dungeon"), false)
+    eq(ns.PlaceOn("kit", "pvp"), false); eq(ns.PlaceOn("kit", "world"), false); eq(ns.PlaceOn("kit", "city"), false)
+    for _, g in ipairs({ "class", "items", "checks" }) do
+        for _, spot in ipairs(ns.SPOTS) do ns.SetPlace(g, spot, false) end
+    end
+    ns.SetPlace("kit", "pvp", true)
+    W.instance = "pvp"; eq(W.Keys(ns.Missing()), ALL, "in a battleground")
+    W.instance = "arena"; eq(W.Keys(ns.Missing()), ALL, "an arena is PvP too")
+    W.instance = "party"; eq(W.Keys(ns.Missing()), "", "dungeons are still off")
+    ns.SetPlace("kit", "dungeon", true); eq(W.Keys(ns.Missing()), ALL)
+    W.instance = nil; eq(W.Keys(ns.Missing()), "")
+    ns.SetPlace("kit", "world", true); eq(W.Keys(ns.Missing()), ALL, "in the open world")
+    W.resting = true; eq(W.Keys(ns.Missing()), "", "a city is its own spot")
+    ns.SetPlace("kit", "city", true); eq(W.Keys(ns.Missing()), ALL)
+    W.resting = false
+    ns.SetPlace("kit", "raid", false)
+    W.instance = "raid"; eq(W.Keys(ns.Missing()), "", "raids switched off")
+    ns.db.places = "x"
+    W.instance = "raid"; eq(W.Keys(ns.Missing()), ALL, "a broken save is back to raids only")
+    W.instance = "pvp"; eq(W.Keys(ns.Missing()), "")
+    W.instance = "raid"
+    -- an odd answer, an older addon, no addon: nothing, no error
+    FakeApi.BuffAdvisor("odd")
+    eq(W.Keys(ns.Missing()), "")
+    GulliBuffAdvisor = { Missing = function() error("broken") end }
+    eq(W.Keys(ns.Missing()), "")
+    GulliBuffAdvisor = { Missing = function() return { 5, { slot = 1 }, { slot = "flask" } } end }
+    eq(W.Keys(ns.Missing()), "")
+    GulliBuffAdvisor = {}
+    eq(W.Keys(ns.Missing()), "")
+    FakeApi.BuffAdvisor(nil)
+    eq(W.Keys(ns.Missing()), "")
+    eq(ns.HasKit(), false, "its settings show only with Buff Advisor")
+end)
+
 -- A hunter's hawk bar --------------------------------------------------------------------------
 
 local HAWK, DISMISS = 1293241, 2641
@@ -1531,6 +1717,32 @@ test("the Unlock mode shows sample hawks to place the bar", function()
     ns.Move(false)
     eq(ns.HawkBarShown(), false, "off again after the mode")
     eq(_G.GulliRemindersHawks:IsShown(), false)
+end)
+
+test("the window: tabs by group, the kit's tab only with Buff Advisor, one table of places", function()
+    Fake({ class = "PRIEST", known = { 1243 } })
+    local ns = Load()
+    ns.Toggle()
+    local parts = ns.Parts()
+    eq(table.concat(parts.tabs, " "), "class items checks where look", "no kit tab without Buff Advisor")
+    eq(ns.ShowTab("kit"), false)
+    eq(ns.ShowTab("where"), true)
+    local tbl = ns.Parts().table
+    eq(tbl.cells.items.world ~= nil, true, "a switch per group and spot")
+    eq(tbl.cells.kit, nil, "no kit row without Buff Advisor")
+    eq(tbl.cells.items.world:GetChecked(), false)
+    tbl.cells.items.world:GetScript("OnClick")(tbl.cells.items.world)
+    eq(ns.PlaceOn("items", "world"), true, "the switch sets the place")
+    eq(ns.db.places.items.world, true)
+    for _, key in ipairs(parts.tabs) do eq(ns.ShowTab(key), true, key) end
+    _G.GulliBuffAdvisor = { api = 1, Missing = function() return {} end }
+    Fake({ class = "PRIEST", known = { 1243 } })
+    local ns2 = Load()
+    ns2.Toggle()
+    eq(table.concat(ns2.Parts().tabs, " "), "class items kit checks where look")
+    eq(ns2.ShowTab("where"), true)
+    eq(ns2.Parts().table.cells.kit.raid:GetChecked(), true, "the kit's row, raids on at first")
+    _G.GulliBuffAdvisor = nil
 end)
 
 W.finish()

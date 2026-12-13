@@ -36,6 +36,7 @@ one that is dead. Links are where releases or changelogs are read.
 | VendorFlip | Auctionator (vendor price in tooltips), TSM (sniper and vendor sell price), Vendor Price |
 | Treasury | AtlasLoot Classic (professions, factions, PvP, collections), AllTheThings, Skillet-Classic, Recipe Master |
 | CraftsmansWrit | Craftman's Helper (github.com/emsw0rth/craftmanshelper, curseforge), Polestar guides (Merchant's Favor) |
+| BuffAdvisor | Forever Buff Advisor (curseforge, Grimnix; our data snapshot comes from it), Consumables Tracker, RaidBuffStatus, class consumable guides for WoW Forever (Wowhead, Method) |
 | SimpleMacros | MacroKit (curseforge, WoW Forever), kami-labs.fr and rankedboost.com macro guides, Icy Veins class macros |
 
 ## Runeloader

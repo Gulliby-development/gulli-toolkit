@@ -1,0 +1,76 @@
+<p align="center"><img src="icon.png" alt="" width="96"></p>
+
+<h1 align="center">Gulli-BuffAdvisor</h1>
+
+<p align="center"><b>What to drink, eat and put on your weapon: for your class, your spec and the boss in front of you.</b></p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/WoW-Forever-17302d?style=for-the-badge" alt="For WoW Forever">
+  <img src="https://img.shields.io/badge/languages-8-17302d?style=for-the-badge" alt="8 languages">
+</p>
+
+<p align="center"><img src="window.jpg" alt="The Kit page" width="640"></p>
+
+<p align="center"><img src="raid.jpg" alt="The Raid page" width="640"></p>
+
+---
+
+WoW Forever has more than 300 flasks, elixirs, foods, oils and scrolls. Buff Advisor picks the ones that help your spec the most, shows which of them you already use, and lets you use the next one with one click.
+
+## Features
+
+- **Your kit.** One item for each place: flask, two elixirs, drink, food, main hand, off hand, camp and protection, plus three potions for the fight: health, mana (or rage, or energy) and a pre-pot. The pick follows your class, spec and level.
+- **Four profiles in one list.** Raid, Dungeon, Farm and PvP, picked from the **Profile** button. **Auto** follows where you are. In each profile you can put your own item in a place or switch a place off.
+- **What the kit gives.** All the stats of your kit added up. It is an estimate.
+- **The boss.** In a raid the boss picks itself: when a fight starts, and after a kill the next boss. You can also pick one or just target it. When the boss hits with magic, the kit adds the right protection potion.
+- **What you have.** Each place shows its state in words: the buff is on (with the time left), it ends soon, the item is in your bags (and how many), or you do not have it. The line at the bottom names what is not in your bags.
+- **Why and what else.** Click a place to see in one line why this item was picked, a switch to use this place or not, and a list of items to replace it with, each with how many you have.
+- **One click to use it.** The button at the bottom uses the next item of your kit. Click an icon in the list to use that item.
+- **A button on your screen.** A small satchel shows how many things you can use now. Put the mouse on it and a list flies out: a click on an icon uses that item, and a buff that already runs shows the time it has left beside its icon and darkens as it runs out. A fight potion shows its cooldown. A red number on the satchel says how many things wait. In the settings you choose how the list unfolds (a line, a double list, a ring round the button or a fan) and to which side, and a small picture shows how it will look. In a fight the list stays open, because the game does not let an addon open it then. A right click on the satchel opens the window. It is hidden at first: turn it on in the toolkit's **Unlock frames** or with `/gba hud`.
+- **Look at other classes.** The spec button also lists every other class, so you can see what is suggested for them.
+- **The raid.** The **Raid** page shows the raid group by group: who has food, elixirs, a flask and protection. One button tells the raid who is not ready, another tells only you. Click a player and **Whisper** sends them one line of what they lack, in your game's language.
+- **Ready check.** At a ready check a card shows what you still lack. A setting lets your own ready check tell the raid too (off at first).
+- **After a death.** One notice names the buffs you lost. The game does not show the weapon buffs of other players.
+- **The library.** Every consumable, by what it does, in three columns, with a search and a switch for the items that are new in WoW Forever. Click two items to compare them side by side.
+- **Shopping list.** With Auctionator, one button makes a shopping list of what your kit lacks.
+- **In the tooltip.** An item of your kit says so in its tooltip.
+- **With Reminders.** Inside a raid, Gulli Reminders shows an icon for a kit item that is in your bags and not used yet. A click uses it. In the Reminders window you choose what it reminds you of: flask, elixirs, drink, food, boss protection. Shift and a right click on an icon turns off the reminder for that one item; the window lists such items and gives them back.
+- **A book of its own.** Opened with `/gba`, the window is a small book. Inside the toolkit it looks like every other module.
+
+## Install
+
+Unpack `Gulli-BuffAdvisor` into `Interface/AddOns` and start the game again.
+
+Buff Advisor works alone. With [Gulli Toolkit](../../README.md) installed, it also shows up in the toolkit's window.
+
+## How to use it
+
+1. Type `/gba`.
+2. Look at the **Kit** page: a red mark means you do not have the item, a yellow one that its buff ends soon.
+3. Press the button at the bottom to use the next item.
+4. In a raid, open the **Raid** page (`/gba raid`) to see who is ready.
+
+Commands: `/gba` opens the window, `/gba raid` opens the Raid page, `/gba hud` shows or hides the button on the screen.
+
+## FAQ
+
+**Does it use items by itself?**
+No. An item is used only when you click.
+
+**Why does a place say "not sure"?**
+In a boss fight the game hides some buffs from addons. Buff Advisor then says so and never calls a buff missing.
+
+**Where do the picks come from?**
+From stat weights for each spec. They are a model, not a simulation. If you know better, click the place and take another item from the list.
+
+**Where are the prices?**
+Buff Advisor does not count gold. With a price addon such as Auctionator, the tooltip of an item you do not have shows its auction price.
+
+<details>
+<summary>Technical details</summary>
+
+- Saved variables: `GulliBuffAdvisorDB` (settings) and `GulliBuffAdvisorCharDB` (your spec and boss).
+- The item, recipe and weight data is built by `tools/buffadvisor/build_data.py` from a snapshot of Forever Buff Advisor 1.2.4 by Grimnix (MIT, see `tools/buffadvisor/ForeverBuffAdvisor-LICENSE.txt`).
+- Other addons can read the kit through the global `GulliBuffAdvisor` (`Missing()`, `Context()`, `Open()`).
+
+</details>

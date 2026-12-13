@@ -1,0 +1,1405 @@
+-- Gulli-BuffAdvisor: what to drink, eat and put on the weapon for the character's spec, for
+-- levelling, a dungeon or a raid boss. This file holds the rules and the game calls; UI.lua
+-- and Hud.lua only show them. It never uses an item itself: only the player's click on a
+-- secure button does.
+
+local addon, ns = ...
+local L = ns.L
+local secret = ns.Game.Secret
+
+ns.SLOTS = { "flask", "elixir1", "elixir2", "drink", "food", "main", "off", "camp", "boss",
+             "health", "resource", "prepot" }
+-- The profiles: Auto follows where the character is, the other four are the player's to edit
+-- (a pick of their own per slot, a slot switched off). There are no profiles of the player's own.
+ns.CONTEXTS = { "auto", "raid", "dungeon", "farm", "pvp" }
+ns.PROFILES = { "raid", "dungeon", "farm", "pvp" }
+-- Potions for the fight: used by a click, shown with their cooldown, never asked for.
+ns.FIGHT = { health = true, resource = true, prepot = true }
+ns.WELL_FED = 19705 -- any Well Fed buff has this spell's name
+ns.CAMP_SPELL = 1229741 -- Forever's Camp Benefits aura
+ns.POST_GAP = 10
+ns.CHAT_MAX = 255
+ns.HUD_MAX = 10
+ns.DEFAULTS = {
+    context = "auto", notify = true, tooltip = true, hud = false, soonMin = 2,
+    needFlask = false, onlyNew = false, hudDir = "right", hudLayout = "line", hudAnim = true,
+    readyCard = true, readyPost = false, autoBoss = true, deathNote = true,
+}
+-- Settings of older versions (budgeting, the stock for an evening): dropped on load.
+ns.GONE = { "budget", "budgetGold", "evening", "protBoss" }
+-- Where the satchel's list flies out to.
+ns.HUD_DIRS = { "right", "left", "down", "up" }
+ns.HUD_LAYOUTS = { "line", "double", "ring", "fan" }
+ns.OPT_ICON = {
+    notify = "Interface\\Icons\\INV_Misc_Bell_01",
+    tooltip = "Interface\\Icons\\INV_Misc_Note_01",
+    hud = "Interface\\Icons\\INV_Misc_Bag_10",
+    soonMin = "Interface\\Icons\\INV_Misc_PocketWatch_01",
+    needFlask = "Interface\\Icons\\INV_Potion_62",
+    autoBoss = "Interface\\Icons\\Ability_Hunter_SniperShot",
+    readyCard = "Interface\\RaidFrame\\ReadyCheck-Ready",
+    readyPost = "Interface\\Icons\\INV_Misc_Note_01",
+    deathNote = "Interface\\Icons\\Ability_Rogue_FeignDeath",
+    hudDir = "Interface\\Icons\\Ability_Hunter_Pathfinding",
+    hudLayout = "Interface\\Icons\\INV_Misc_Bag_10",
+    hudAnim = "Interface\\Icons\\Ability_Rogue_Sprint",
+    readyCard = "Interface\\Icons\\INV_Misc_Note_01",
+    readyPost = "Interface\\Icons\\INV_Misc_GroupLooking",
+    autoBoss = "Interface\\Icons\\INV_Misc_Head_Dragon_01",
+    deathNote = "Interface\\Icons\\Spell_Holy_Resurrection",
+}
+-- What a stat looks like in "What the kit gives": one game picture per stat.
+ns.STAT_ICON = {
+    STRENGTH = "Interface\\Icons\\Spell_Nature_Strength",
+    AGILITY = "Interface\\Icons\\Spell_Holy_BlessingOfAgility",
+    STAMINA = "Interface\\Icons\\Spell_Holy_WordFortitude",
+    INTELLECT = "Interface\\Icons\\Spell_Holy_MagicalSentry",
+    SPIRIT = "Interface\\Icons\\Spell_Holy_DivineSpirit",
+    ATTACK_POWER = "Interface\\Icons\\Ability_Warrior_BattleShout",
+    SPELL_DAMAGE = "Interface\\Icons\\Spell_Nature_Lightning",
+    HEALING = "Interface\\Icons\\Spell_Holy_FlashHeal",
+    ARMOR = "Interface\\Icons\\INV_Chest_Plate06",
+    HEALTH = "Interface\\Icons\\INV_Potion_54",
+    MANA = "Interface\\Icons\\INV_Potion_76",
+    MP5 = "Interface\\Icons\\Spell_Magic_ManaGain",
+    HP5 = "Interface\\Icons\\Spell_Nature_Rejuvenation",
+    CRIT = "Interface\\Icons\\Ability_CriticalStrike",
+    HIT = "Interface\\Icons\\Ability_Marksmanship",
+    WEAPON_DAMAGE = "Interface\\Icons\\INV_Sword_27",
+    FIRE_DAMAGE = "Interface\\Icons\\Spell_Fire_FireBolt02",
+    FROST_DAMAGE = "Interface\\Icons\\Spell_Frost_FrostBolt02",
+    SHADOW_DAMAGE = "Interface\\Icons\\Spell_Shadow_ShadowBolt",
+    NATURE_DAMAGE = "Interface\\Icons\\Spell_Nature_NatureTouchGrow",
+    HOLY_DAMAGE = "Interface\\Icons\\Spell_Holy_HolyBolt",
+    ARCANE_DAMAGE = "Interface\\Icons\\Spell_Nature_StarFall",
+    MELEE_DPS = "Interface\\Icons\\INV_Sword_27",
+    OFFHAND_DPS = "Interface\\Icons\\INV_Sword_27",
+    MELEE_HIT = "Interface\\Icons\\Ability_Marksmanship",
+}
+ns.STAT_ICON_ANY = "Interface\\Icons\\Spell_Nature_Strength"
+-- Tabs and tracks: one picture per context and per library type.
+ns.CTX_ICON = {
+    auto = "Interface\\Icons\\INV_Misc_Map_01", farm = "Interface\\Icons\\INV_Misc_Herb_07",
+    dungeon = "Interface\\Icons\\INV_Misc_Key_03", raid = "Interface\\Icons\\INV_Misc_Head_Dragon_01",
+    pvp = "Interface\\Icons\\INV_Sword_27",
+}
+ns.TYPE_ICON = {
+    all = "Interface\\Icons\\INV_Misc_Bag_10", elixir = "Interface\\Icons\\INV_Potion_32",
+    flask = "Interface\\Icons\\INV_Potion_62", food = "Interface\\Icons\\INV_Misc_Food_14",
+    weapon = "Interface\\Icons\\INV_Stone_SharpeningStone_05", potion = "Interface\\Icons\\INV_Potion_24",
+    scroll = "Interface\\Icons\\INV_Scroll_02", camp = "Interface\\Icons\\Spell_Fire_Fire",
+}
+ns.SLOT_ICON = {
+    flask = "Interface\\Icons\\INV_Potion_62", elixir1 = "Interface\\Icons\\INV_Potion_32",
+    elixir2 = "Interface\\Icons\\INV_Potion_25", drink = "Interface\\Icons\\INV_Drink_04",
+    food = "Interface\\Icons\\INV_Misc_Food_14", main = "Interface\\Icons\\INV_Stone_SharpeningStone_05",
+    off = "Interface\\Icons\\INV_Stone_WeightStone_05", camp = "Interface\\Icons\\Spell_Fire_Fire",
+    boss = "Interface\\Icons\\INV_Potion_24", health = "Interface\\Icons\\INV_Potion_54",
+    resource = "Interface\\Icons\\INV_Potion_76", prepot = "Interface\\Icons\\INV_Potion_41",
+}
+-- The pools the slots pick from: data slot names.
+local POOL = {
+    flask = { flask = true }, elixir1 = { elixir = true, scroll = true, familiar = true, misc = true },
+    drink = { firewater = true, drink = true }, food = { food = true }, main = { weapon = true },
+    camp = { camp = true },
+}
+POOL.elixir2, POOL.off = POOL.elixir1, POOL.main
+-- Weapon subclasses a stone or oil fits (the game's item subclass ids).
+local FITS = {
+    edged = { [0] = true, [1] = true, [6] = true, [7] = true, [8] = true, [13] = true, [15] = true },
+    blunt = { [4] = true, [5] = true, [10] = true, [13] = true },
+    staff = { [10] = true }, dagger = { [15] = true }, sword = { [7] = true, [8] = true },
+}
+local MAIN_HAND, OFF_HAND = 16, 17
+-- The raids with what a boss hurts with, where a guide or our tactics say it (hand-made; a boss
+-- without a school has no protection slot). Names stay English, like the tactics' boss names.
+-- The fourth value is the boss's display id, for its face (the same as Dungeon Journal's data).
+ns.BOSS_ANY_ICON = "Interface\\Icons\\INV_Misc_Head_Dragon_01"
+ns.RAIDS = {
+    { key = "ONYXIA", bosses = { { 10184, "Onyxia", "fire", 8570 } } },
+    { key = "HYJAL", bosses = {
+        { 249790, "Bandalar", "nature", 136071 }, { 250076, "Ancient of Decay", nil, 137771 }, { 250081, "Time-Lost Battalion", nil, 136165 },
+        { 257638, "Sylvestris Dusksong", nil, 140306 }, { 250070, "Old Gloomlurker", nil, 140148 }, { 250075, "Gharalis the Abyssal", nil, 138177 },
+        { 250077, "Kathris the Haunted", nil, 136184 }, { 249787, "Anara Chillwind", nil, 136065 }, { 253861, "Elder Minderel", nil, 138023 },
+        { 250074, "Tracker Stillwind", nil, 136167 }, { 250082, "Council of Thorns", nil, 136168 }, { 250078, "Nythus the Dreambound", nil, 137726 },
+        { 256409, "The Wild King", "nature", 139553 } } },
+    { key = "BARROW", bosses = {
+        { 259867, "Chillhowl", nil, 141938 }, { 259904, "Elder Tangleclaw", nil, 145087 }, { 259902, "Khalith the Dreadspinner", nil, 144154 },
+        { 259866, "Well of Sorrow", nil, 144287 }, { 259907, "Amethrax", nil, 144670 } } },
+}
+ns.SCHOOLS = { "fire", "frost", "nature", "shadow", "arcane", "holy" }
+
+local function now() return GetTime and GetTime() or 0 end
+ns.Now = now
+
+---- Game wrappers ---------------------------------------------------------------------
+
+-- How many uses of an item the character holds: an item with charges (a weapon oil) counts
+-- by its charges, so three oils of five charges are 15. `plain` counts the items themselves.
+local function itemCount(id, bank, plain)
+    local f = (C_Item and C_Item.GetItemCount) or GetItemCount
+    return f and tonumber((f(id, bank and true or false, not plain))) or 0
+end
+-- The uses one new item gives: read from the items held, else a weapon oil has ns.OIL_CHARGES.
+ns.OIL_CHARGES = 5
+function ns.PerItem(id)
+    local items = itemCount(id, true, true)
+    if items > 0 then return math.max(1, math.ceil(itemCount(id, true) / items)) end
+    local it = ns.Item and ns.Item(id)
+    if it and it.slot == "weapon" and type(it.name) == "string" and it.name:find(" Oil$") then return ns.OIL_CHARGES end
+    return 1
+end
+local function itemIcon(id)
+    local f = (C_Item and C_Item.GetItemIconByID) or GetItemIcon
+    return f and f(id) or "Interface\\Icons\\INV_Misc_QuestionMark"
+end
+-- The name of the buff an item gives (its use spell), kept once the client told it.
+local spellOf = {}
+local function itemSpell(id)
+    if spellOf[id] then return spellOf[id] end
+    local f = (C_Item and C_Item.GetItemSpell) or GetItemSpell
+    local n = f and (f(id)) or nil
+    if type(n) == "string" and n ~= "" then spellOf[id] = n end
+    return spellOf[id]
+end
+local function spellName(id)
+    if C_Spell and C_Spell.GetSpellName then return C_Spell.GetSpellName(id) end
+    if GetSpellInfo then return (GetSpellInfo(id)) end
+end
+local function weaponSubclass(slot)
+    local id = GetInventoryItemID and GetInventoryItemID("player", slot)
+    if not id then return nil end
+    local f = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+    if not f then return nil end
+    local _, _, _, _, _, class, sub = f(id)
+    if class == 2 then return sub end
+end
+local function inInstance()
+    if not IsInInstance then return nil end
+    local inside, kind = IsInInstance()
+    if inside and (kind == "party" or kind == "raid") then return kind end
+end
+ns.InInstance = inInstance
+local function inPvp()
+    if not IsInInstance then return false end
+    local inside, kind = IsInInstance()
+    return inside and (kind == "pvp" or kind == "arena") or false
+end
+-- Seconds until an item can be used again and the cooldown's whole length; 0 when it is ready.
+local function itemCooldown(id)
+    local f = (C_Container and C_Container.GetItemCooldown) or (C_Item and C_Item.GetItemCooldown) or GetItemCooldown
+    if not f then return 0, 0 end
+    local ok, start, dur = pcall(f, id)
+    if not ok or type(start) ~= "number" or type(dur) ~= "number" or secret(start) or secret(dur) then return 0, 0 end
+    if start <= 0 or dur <= 1.5 then return 0, 0 end
+    local left = start + dur - (GetTime and GetTime() or 0)
+    if left <= 0 then return 0, 0 end
+    return left, dur
+end
+ns.ItemCooldown = itemCooldown
+local function playerClass() return (select(2, UnitClass("player"))) end
+local function playerLevel() return tonumber((UnitLevel("player"))) or 1 end
+local combat = ns.Game.InCombat
+
+function ns.Data()
+    if not ns.data then ns.data = ns.DataLoad() end
+    return ns.data
+end
+function ns.Item(id) return ns.Data().items[id] end
+function ns.ItemName(id)
+    local f = (C_Item and C_Item.GetItemNameByID) or GetItemInfo
+    local n = f and (f(id))
+    if type(n) == "string" and n ~= "" then return n end
+    local it = ns.Item(id)
+    return it and it.name or ("#" .. tostring(id))
+end
+ns.ItemIcon, ns.ItemCount, ns.ItemSpell = itemIcon, itemCount, itemSpell
+
+---- What is read is kept until its event ----------------------------------------------------
+
+ns.version = 0
+local cache = {}
+-- fn's answer, kept until one of its topics is dropped.
+function ns.Cached(key, fn, ...)
+    local c = cache[key]
+    if c then return c.v, c.w end
+    local v, w = fn()
+    cache[key] = { v = v, w = w, topics = { ... } }
+    return v, w
+end
+function ns.Invalidate(topic)
+    ns.version = ns.version + 1
+    for key, c in pairs(cache) do
+        if not topic then cache[key] = nil
+        else
+            for _, t in ipairs(c.topics) do
+                if t == topic then cache[key] = nil; break end
+            end
+        end
+    end
+end
+
+---- Spec, context, boss ----------------------------------------------------------------------
+
+-- Retail specialization id -> talent tab (the guardian druid is feral).
+local SPEC_TAB = {
+    [71] = 1, [72] = 2, [73] = 3, [65] = 1, [66] = 2, [70] = 3, [102] = 1, [103] = 2, [104] = 2,
+    [105] = 3, [262] = 1, [263] = 2, [264] = 3, [256] = 1, [257] = 2, [258] = 3, [253] = 1, [254] = 2,
+    [255] = 3, [259] = 1, [260] = 2, [261] = 3, [62] = 1, [63] = 2, [64] = 3, [265] = 1, [266] = 2, [267] = 3,
+}
+-- class + talent tab -> the retail specialization id (for the game's own name and picture).
+local TAB_SPEC = {
+    WARRIOR = { 71, 72, 73 }, PALADIN = { 65, 66, 70 }, DRUID = { 102, 103, 105 }, SHAMAN = { 262, 263, 264 },
+    PRIEST = { 256, 257, 258 }, HUNTER = { 253, 254, 255 }, ROGUE = { 259, 260, 261 }, MAGE = { 62, 63, 64 },
+    WARLOCK = { 265, 266, 267 },
+}
+local SPEC_ICON = {
+    WARRIOR = { "Ability_Warrior_SavageBlow", "Ability_Warrior_InnerRage", "Ability_Warrior_DefensiveStance" },
+    PALADIN = { "Spell_Holy_HolyBolt", "Spell_Holy_DevotionAura", "Spell_Holy_AuraOfLight" },
+    DRUID = { "Spell_Nature_StarFall", "Ability_Racial_BearForm", "Spell_Nature_HealingTouch" },
+    SHAMAN = { "Spell_Nature_Lightning", "Spell_Nature_LightningShield", "Spell_Nature_MagicImmunity" },
+    PRIEST = { "Spell_Holy_WordFortitude", "Spell_Holy_GuardianSpirit", "Spell_Shadow_ShadowWordPain" },
+    HUNTER = { "Ability_Hunter_BeastTaming", "Ability_Marksmanship", "Ability_Hunter_SwiftStrike" },
+    ROGUE = { "Ability_Rogue_Eviscerate", "Ability_BackStab", "Ability_Stealth" },
+    MAGE = { "Spell_Holy_MagicalSentry", "Spell_Fire_FireBolt02", "Spell_Frost_FrostBolt02" },
+    WARLOCK = { "Spell_Shadow_DeathCoil", "Spell_Shadow_Metamorphosis", "Spell_Shadow_RainOfFire" },
+}
+ns.CLASSES = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
+-- What a class is taken to hold when its kit is only looked at (the game's weapon subclasses).
+local VIEW_HANDS = {
+    WARRIOR = { 7, 7 }, PALADIN = { 5 }, HUNTER = { 1 }, ROGUE = { 7, 15 }, PRIEST = { 10 }, SHAMAN = { 4 },
+    MAGE = { 10 }, WARLOCK = { 10 }, DRUID = { 10 },
+}
+ns.VIEW_LEVEL = 60
+
+function ns.PlayerClass() return playerClass() end
+function ns.ClassName(class)
+    local t = rawget(_G, "LOCALIZED_CLASS_NAMES_MALE")
+    local n = type(t) == "table" and t[class]
+    if type(n) == "string" and n ~= "" then return n end
+    return class:sub(1, 1) .. class:sub(2):lower()
+end
+function ns.ClassIcon(class)
+    return "Interface\\Icons\\ClassIcon_" .. class:sub(1, 1) .. class:sub(2):lower()
+end
+
+-- The specs of a class (the character's own when none is named).
+function ns.Specs(class)
+    return ns.Data().weights[class or playerClass() or ""] or {}
+end
+-- The talent tab the game says the character plays, else the one with the most points, else
+-- the class's levelling one.
+function ns.DetectSpec()
+    local specs = ns.Specs()
+    if GetSpecialization and GetSpecializationInfo then
+        local ok, i = pcall(GetSpecialization)
+        local id = ok and i and select(2, pcall(GetSpecializationInfo, i))
+        if SPEC_TAB[id] then return SPEC_TAB[id] end
+    end
+    local tab, most = nil, 0
+    if GetNumTalentTabs and GetTalentTabInfo then
+        for i = 1, math.min(tonumber((GetNumTalentTabs())) or 0, 3) do
+            local r = { pcall(GetTalentTabInfo, i) }
+            if r[1] then
+                local points = type(r[6]) == "number" and r[6] or (type(r[4]) == "number" and r[4]) or 0
+                if points > most then tab, most = i, points end
+            end
+        end
+    end
+    if tab then return tab end
+    for i, s in ipairs(specs) do if s.start then return i end end
+    return 1
+end
+function ns.SpecIndex()
+    local pick = ns.cdb and tonumber(ns.cdb.spec)
+    if pick and ns.Specs()[pick] then return pick end
+    return ns.Cached("spec", ns.DetectSpec, "spec")
+end
+function ns.Spec() return ns.Specs()[ns.SpecIndex()] end
+-- The game's own name and picture of a specialization, when it tells them.
+local function specInfo(class, i)
+    local id = TAB_SPEC[class] and TAB_SPEC[class][i]
+    local f = rawget(_G, "GetSpecializationInfoByID")
+    if not (id and f) then return nil end
+    local ok, _, name, _, icon = pcall(f, id)
+    if not ok then return nil end
+    return type(name) == "string" and name ~= "" and name or nil, icon
+end
+function ns.SpecName(i, class)
+    local mine = not class or class == playerClass()
+    if mine and GetTalentTabInfo then
+        local r = { pcall(GetTalentTabInfo, i) }
+        -- classic gives the name first, the retail engine an id first
+        local n = r[1] and (type(r[2]) == "string" and r[2] or (type(r[3]) == "string" and r[3]))
+        if n and n ~= "" then return n end
+    end
+    local n = specInfo(class or playerClass() or "", i)
+    if n then return n end
+    local s = ns.Specs(class)[i]
+    return s and s.name or "?"
+end
+function ns.SpecIcon(i, class)
+    class = class or playerClass() or ""
+    -- the game's own picture of the specialization first
+    local _, icon = specInfo(class, i)
+    if icon and icon ~= 0 and icon ~= "" then return icon end
+    local t = SPEC_ICON[class]
+    return t and t[i] and ("Interface\\Icons\\" .. t[i]) or ns.ClassIcon(class)
+end
+function ns.SetSpec(i)
+    ns.cdb.spec = i
+    ns.view = nil
+    ns.Invalidate()
+    ns.Refresh()
+end
+
+-- Another class's kit is only looked at: { class, spec }, in memory. The satchel, the reminders
+-- and the tooltips keep the character's own kit.
+function ns.SetView(class, i)
+    if not class or class == playerClass() then
+        if i then ns.SetSpec(i) else ns.view = nil; ns.Invalidate(); ns.Refresh() end
+        return
+    end
+    if not ns.Specs(class)[i] then return end
+    ns.view = { class = class, spec = i }
+    ns.Invalidate()
+    ns.Refresh()
+end
+function ns.View() return ns.view end
+
+-- raid | dungeon | farm | pvp: the player's pick, else where the character is.
+function ns.Context()
+    local c = ns.db and ns.db.context
+    if c and c ~= "auto" then return c end
+    local kind = inInstance()
+    if kind == "raid" then return "raid" end
+    if kind == "party" then return "dungeon" end
+    if inPvp() then return "pvp" end
+    if (IsInRaid and IsInRaid()) then return "raid" end
+    return "farm"
+end
+
+-- A profile's own picks: { pins = { slot = item }, off = { slot = true } }, per character. The
+-- save may be broken, so every part is made sure.
+function ns.Profile(context)
+    context = context or ns.Context()
+    local cdb = ns.cdb
+    if not cdb then return { pins = {}, off = {} } end
+    if type(cdb.profiles) ~= "table" then cdb.profiles = {} end
+    local p = cdb.profiles[context]
+    if type(p) ~= "table" then p = {}; cdb.profiles[context] = p end
+    if type(p.pins) ~= "table" then p.pins = {} end
+    if type(p.off) ~= "table" then p.off = {} end
+    return p
+end
+-- The player's own item in a slot of the profile shown (nil takes it away).
+function ns.PinItem(slot, id)
+    local p = ns.Profile()
+    p.pins[slot] = tonumber(id) or nil
+    ns.Invalidate("picks")
+    ns.Refresh()
+end
+-- Switches a slot of the profile off or on: an off slot is never asked for or counted.
+function ns.SetSlotOff(slot, off)
+    local p = ns.Profile()
+    p.off[slot] = off and true or nil
+    ns.Invalidate("picks")
+    ns.Refresh()
+end
+function ns.ProfileEdited(context)
+    local p = ns.Profile(context)
+    return next(p.pins) ~= nil or next(p.off) ~= nil
+end
+function ns.ResetProfile(context)
+    local p = ns.Profile(context)
+    p.pins, p.off = {}, {}
+    ns.Invalidate("picks")
+    ns.Refresh()
+end
+
+function ns.BossRow(npc)
+    for _, raid in ipairs(ns.RAIDS) do
+        for _, b in ipairs(raid.bosses) do
+            if b[1] == npc then return b, raid end
+        end
+    end
+end
+-- The boss the kit is for: { npc, name, school } or nil (only in the raid context).
+function ns.Boss()
+    if ns.Context() ~= "raid" then return nil end
+    local b = ns.cdb and ns.cdb.boss and ns.BossRow(ns.cdb.boss)
+    return b or nil
+end
+function ns.SetBoss(npc)
+    ns.cdb.boss = npc or nil
+    ns.Invalidate()
+    ns.Refresh()
+end
+-- A raid boss in the target becomes the kit's boss (its GUID's npc id; never a secret one).
+function ns.TargetBoss()
+    if not (UnitGUID and ns.cdb) then return end
+    local guid = UnitGUID("target")
+    if not guid or secret(guid) then return end
+    local npc = tonumber((guid:match("^Creature%-%d+%-%d+%-%d+%-%d+%-(%d+)")))
+    if npc and ns.BossRow(npc) and ns.cdb.boss ~= npc then
+        ns.cdb.boss = npc
+        ns.Invalidate("picks")
+        ns.RefreshSoon()
+    end
+end
+
+---- Scores and picks ----------------------------------------------------------------------------
+
+-- What an item is worth for the weights: its stats times their weights. hand is "main" or "off"
+-- for something that goes on a weapon.
+function ns.Score(it, w, hand)
+    local s = 0
+    for stat, v in pairs(it.stats or {}) do
+        local k = w[stat]
+        if stat == "HEALTH" then k = (w.STAMINA or 0) / 10
+        elseif stat == "MANA" then k = (w.INTELLECT or 0) / 15
+        elseif stat == "HP5" then k = (w.STAMINA or 0) / 4
+        elseif stat == "WEAPON_DAMAGE" then
+            k = hand == "off" and (w.OFFHAND_DPS or 0) / 2 or ((w.MELEE_HIT or 0) + (w.MELEE_DPS or 0) / 2.6)
+        end
+        s = s + v * (k or 0)
+    end
+    if it.pct then s = s + 15 end
+    return s
+end
+
+function ns.Price(id)
+    local S = ns.Skin
+    if not (S and S.AuctionPrice) then return nil end
+    local p = S.AuctionPrice(id)
+    return tonumber(p) and p > 0 and p or nil
+end
+
+local function shares(a, b)
+    if a.group and a.group == b.group then return true end
+    for stat in pairs(a.stats or {}) do
+        if b.stats and b.stats[stat] then return true end
+    end
+    return false
+end
+ns.Shares = shares
+
+local function better(a, b)
+    if math.abs(a.score - b.score) > 1e-6 then return a.score > b.score end
+    if a.it.level ~= b.it.level then return a.it.level > b.it.level end
+    return a.id < b.id
+end
+
+-- The candidates of a slot, best first: { id, it, score }.
+local function candidates(slot, env)
+    local out = {}
+    local w, class, level = env.w, env.class, env.level
+    local function add(id, it, score)
+        -- a class list is "WARRIOR,DRUID"
+        if (it.level or 0) <= level and (not it.class or (class and it.class:find(class, 1, true))) and score > 0 then
+            out[#out + 1] = { id = id, it = it, score = score }
+        end
+    end
+    local items = ns.Data().items
+    if slot == "boss" then
+        local school = env.school
+        for id, it in pairs(school and items or {}) do
+            if it.kind == "protection" and (it.school == school or it.school == "all") then add(id, it, it.absorbs or 1) end
+        end
+    elseif slot == "prepot" then
+        for id, it in pairs(items) do
+            if it.kind == "combat" then add(id, it, ns.Score(it, w)) end
+        end
+    elseif slot == "health" then
+        for id, it in pairs(items) do
+            if it.kind == "restore" and it.restores and it.restores.health then add(id, it, it.restores.health) end
+        end
+    elseif slot == "resource" then
+        -- mana for who has it, rage for a warrior and a bear or cat; nothing for a rogue
+        local rage = class == "WARRIOR" or env.spec == "FERAL"
+        for id, it in pairs(items) do
+            if rage then
+                if it.kind == "rage" then add(id, it, 100 + (it.level or 0)) end
+            elseif class ~= "ROGUE" and it.kind == "restore" and it.restores and it.restores.mana then
+                add(id, it, it.restores.mana)
+            end
+        end
+    elseif slot == "main" or slot == "off" then
+        local sub = env[slot]
+        if sub and not env.noWeapon then
+            for id, it in pairs(items) do
+                if it.slot == "weapon" and (it.fits == "any" or (FITS[it.fits] and FITS[it.fits][sub])) then
+                    if it.own then
+                        local want = slot == "main" and "Instant" or "Deadly"
+                        add(id, it, 1000 + (it.level or 0) + (it.family == want and 100 or 0))
+                    else
+                        add(id, it, ns.Score(it, w, slot))
+                    end
+                end
+            end
+        end
+    else
+        local pool = POOL[slot]
+        for id, it in pairs(items) do
+            if pool[it.slot] then
+                local s = ns.Score(it, w)
+                if slot == "food" and env.context == "farm" and level < 60 and it.xp and s > 0 then s = s * 1.05 end
+                add(id, it, s)
+            end
+        end
+    end
+    table.sort(out, better)
+    return out
+end
+
+-- What the picks are made for: weights, class, level, context, the hands, the boss's school.
+function ns.Env()
+    local spec = ns.Spec() or { w = {}, key = "?" }
+    local class = playerClass()
+    local boss = ns.Boss()
+    local profile = ns.Profile()
+    return {
+        pins = profile.pins, skip = profile.off,
+        w = spec.w, spec = spec.key, class = class, level = playerLevel(), context = ns.Context(),
+        main = weaponSubclass(MAIN_HAND), off = weaponSubclass(OFF_HAND), school = boss and boss[3] or nil,
+        -- a shaman's imbues are spells and a cat's weapon does not swing
+        noWeapon = class == "SHAMAN" or spec.key == "FERAL",
+    }
+end
+
+-- Is the slot only a suggestion here (never counted as missing)?
+function ns.Optional(slot, context)
+    if ns.FIGHT[slot] or slot == "camp" then return true end
+    if slot == "flask" then return context ~= "raid" end
+    if slot == "elixir2" or slot == "drink" then return context == "farm" end
+    return false
+end
+
+-- The kit: one entry per slot that has a candidate, { slot, pick, best, list, optional }.
+-- pick is the item of the slot (the strongest, or the player's own), best the strongest. Plain
+-- rules: env is given, so the tests run it without a game.
+function ns.Picks(env)
+    local lists = {}
+    for _, slot in ipairs(ns.SLOTS) do lists[slot] = candidates(slot, env) end
+    local out, first = {}, nil
+    for _, slot in ipairs(ns.SLOTS) do
+        local list = lists[slot]
+        if slot == "elixir2" then
+            local rest = {}
+            for _, c in ipairs(list) do
+                if first and not shares(c.it, first.it) then rest[#rest + 1] = c end
+            end
+            list = rest
+        end
+        if list[1] then
+            local pick = list[1]
+            -- the player's own item wins while the slot can still hold it
+            local pin = type(env.pins) == "table" and tonumber(env.pins[slot]) or nil
+            local pinned = false
+            for _, c in ipairs(pin and list or {}) do
+                if c.id == pin then pick, pinned = c, true; break end
+            end
+            if slot == "elixir1" then first = pick end
+            out[#out + 1] = { slot = slot, pick = pick.id, best = list[1].id, list = list, pinned = pinned,
+                              off = type(env.skip) == "table" and env.skip[slot] and true or false,
+                              optional = ns.Optional(slot, env.context) }
+        end
+    end
+    return out
+end
+
+---- The player's buffs ---------------------------------------------------------------------------
+
+-- name -> when it ends (false for one that does not run out), and whether the game hid some.
+-- Each aura is read in its own pcall: in a fight a secret one raises an error.
+local function readAuras()
+    local have, hidden = {}, false
+    if not (C_UnitAuras and C_UnitAuras.GetAuraDataByIndex) then return have, hidden end
+    for i = 1, 40 do
+        local ok, a = pcall(C_UnitAuras.GetAuraDataByIndex, "player", i, "HELPFUL")
+        if ok and not a then break end
+        local n = ok and a.name
+        if not ok or not n or secret(n) then
+            hidden = true
+        else
+            local e = a.expirationTime
+            local ends = false
+            if e and not secret(e) and e > 0 then ends = e end
+            local old = have[n]
+            if old == nil or (old ~= false and (ends == false or ends > old)) then have[n] = ends end
+        end
+    end
+    return have, hidden
+end
+-- Does the game hide auras now (a boss fight; every fight on a client that cannot tell)?
+function ns.AurasHidden()
+    local hiding = combat()
+    if C_Secrets and C_Secrets.ShouldAurasBeSecret then
+        local ok, v = pcall(C_Secrets.ShouldAurasBeSecret)
+        if ok and v == true then hiding = true elseif ok and v == false then hiding = false end
+    end
+    return hiding
+end
+-- One buff by name: seconds left, false (does not run out), nil (not on) or "?" (cannot tell).
+ns.UNSURE = "?"
+local function look(name)
+    if not name then return nil end
+    local have, hidden = ns.Cached("auras", readAuras, "auras")
+    local e = have[name]
+    if e == false then return false end
+    if e then return math.max(0, e - now()) end
+    if hidden or ns.AurasHidden() then return ns.UNSURE end
+    return nil
+end
+ns.Look = look
+
+-- The weapon buffs: seconds left per hand, or nil.
+local function weaponLeft(slot)
+    if not GetWeaponEnchantInfo then return nil end
+    local hasMain, mainLeft, _, _, hasOff, offLeft = GetWeaponEnchantInfo()
+    if slot == "main" then return hasMain and (tonumber(mainLeft) or 0) / 1000 or nil end
+    return hasOff and (tonumber(offLeft) or 0) / 1000 or nil
+end
+
+---- The state of each slot -----------------------------------------------------------------------
+
+-- The first candidate that is in the bags (the pick first).
+local function inBags(e)
+    if itemCount(e.pick) > 0 then return e.pick end
+    for _, c in ipairs(e.list) do
+        if itemCount(c.id) > 0 then return c.id end
+    end
+end
+
+-- Is the slot's buff on? left (seconds or false), the item whose buff it is; "?" when the game
+-- hides it.
+local function slotBuff(e)
+    local slot = e.slot
+    if slot == "main" or slot == "off" then
+        local left = weaponLeft(slot)
+        if left then return left end
+        return nil
+    elseif slot == "food" then
+        return look(spellName(ns.WELL_FED))
+    elseif slot == "camp" then
+        return look(spellName(ns.CAMP_SPELL))
+    elseif slot == "health" or slot == "resource" then
+        return nil
+    elseif slot == "prepot" then
+        -- a short buff: on only while the potion of the slot runs
+        local left = look(itemSpell(e.use or e.pick))
+        if left == ns.UNSURE then return nil end
+        return left
+    end
+    local shown = ns.Item(e.pick)
+    local unsure
+    for _, c in ipairs(e.list) do
+        -- any flask, any drink, any potion of the school; for an elixir only what would clash
+        local same = slot == "flask" or slot == "drink" or slot == "boss" or c.id == e.pick or shares(c.it, shown)
+        if same then
+            local left = look(itemSpell(c.id))
+            if left == ns.UNSURE then unsure = true
+            elseif left ~= nil then return left, c.id end
+        end
+    end
+    if unsure then return ns.UNSURE end
+    return nil
+end
+
+-- The kit with its states: each entry of ns.Picks plus state, left, use (the item a click
+-- uses: the pick, else the best candidate in the bags), count (of use) and by.
+--   on    the buff is on             soon  it ends within the player's minutes
+--   bag   not on, use is in the bags none  not on and nothing in the bags
+--   idle  an optional slot nobody carries anything for
+--   unsure the game hides the player's buffs
+function ns.Kit()
+    return ns.Cached("kit", function()
+        local env = ns.Env()
+        local kit = ns.Cached("picks", function() return ns.Picks(env) end, "picks", "spec")
+        local soon = (tonumber(ns.db.soonMin) or 0) * 60
+        local out = {}
+        for _, e in ipairs(kit) do
+            local r = { slot = e.slot, pick = e.pick, best = e.best, list = e.list, optional = e.optional,
+                        pinned = e.pinned, off = e.off, fight = ns.FIGHT[e.slot] or false }
+            r.use = inBags(e)
+            r.count = r.use and itemCount(r.use) or 0
+            if r.fight and r.use then r.cd, r.cdDur = itemCooldown(r.use) end
+            e.use = r.use
+            local left, by = slotBuff(e)
+            r.by = by
+            r.at = GetTime and GetTime() or 0
+            if r.off then r.state = "off"
+            elseif left == ns.UNSURE then r.state = "unsure"
+            elseif left ~= nil then
+                r.left = left or nil
+                r.state = (left and left < soon) and "soon" or "on"
+            elseif r.use then r.state = "bag"
+            elseif e.optional then r.state = "idle"
+            else r.state = "none" end
+            out[#out + 1] = r
+        end
+        -- what was on while the character lived, for the notice after a death
+        if not (UnitIsDeadOrGhost and UnitIsDeadOrGhost("player")) then
+            local was = {}
+            for _, r in ipairs(out) do
+                if (r.state == "on" or r.state == "soon") and not r.fight and r.slot ~= "camp" then was[r.slot] = r.by or r.use or r.pick end
+            end
+            ns.wasOn = was
+        end
+        return out, env
+    end, "picks", "prices", "spec", "auras", "bags", "cooldown")
+end
+
+-- What the Kit page shows: the character's kit, or the picks of the class that is looked at
+-- (level 60, the weapons such a class holds; state "view", nothing to use).
+function ns.ShownKit()
+    local view = ns.view
+    local spec = view and ns.Specs(view.class)[view.spec]
+    if not spec then return ns.Kit() end
+    return ns.Cached("viewKit", function()
+        local own = ns.Env()
+        local hands = VIEW_HANDS[view.class] or {}
+        local env = {
+            w = spec.w, spec = spec.key, class = view.class, level = ns.VIEW_LEVEL, context = own.context,
+            main = hands[1], off = hands[2], school = own.school, pins = {},
+            noWeapon = view.class == "SHAMAN" or spec.key == "FERAL", view = true,
+        }
+        local out = {}
+        for _, e in ipairs(ns.Picks(env)) do
+            out[#out + 1] = { slot = e.slot, pick = e.pick, best = e.best, list = e.list, optional = e.optional,
+                              state = "view", count = 0 }
+        end
+        return out, env
+    end, "picks", "spec")
+end
+
+function ns.KitEntry(slot)
+    for _, r in ipairs(ns.Kit()) do
+        if r.slot == slot then return r end
+    end
+end
+
+-- on/of over the slots that count, how many slots have nothing in the bags, and those items.
+function ns.KitTotals()
+    local on, of, missing, items = 0, 0, 0, {}
+    for _, r in ipairs(ns.Kit()) do
+        if r.state ~= "off" and not r.fight and (not r.optional or r.state == "on" or r.state == "soon") then
+            of = of + 1
+            if r.state == "on" or r.state == "soon" then on = on + 1 end
+        end
+        if r.state == "none" then
+            missing = missing + 1
+            items[#items + 1] = r.pick
+        end
+    end
+    return on, of, missing, items
+end
+
+-- Slots a click never suggests by itself: a potion is for the fight and a camp is placed.
+local NOT_NEXT = { boss = true, health = true, resource = true, prepot = true, camp = true }
+ns.NOT_NEXT = NOT_NEXT
+-- The next thing to use: the first slot in order whose buff is off (or ends soon) with its
+-- item in the bags. { slot, item }.
+function ns.Next()
+    for _, r in ipairs(ns.Kit()) do
+        if not NOT_NEXT[r.slot] and r.use and (r.state == "bag" or r.state == "soon") then
+            return r
+        end
+    end
+end
+
+-- The click that uses a slot's item: an item use, and for a weapon slot onto that hand.
+function ns.UseAction(r)
+    if not (r and r.use) then return nil end
+    if r.slot == "main" or r.slot == "off" then
+        return { type = "macro", macrotext = "/use item:" .. r.use .. "\n/use " .. (r.slot == "main" and MAIN_HAND or OFF_HAND) }
+    end
+    return { type = "item", item = "item:" .. r.use }
+end
+
+-- What an item gives, in words: "+25 Agility", "Absorbs 2600 fire", "Heals 1040".
+function ns.Effect(it)
+    local parts = {}
+    local keys = {}
+    for stat in pairs(it.stats or {}) do keys[#keys + 1] = stat end
+    table.sort(keys)
+    for _, stat in ipairs(keys) do
+        local v = it.stats[stat]
+        local name = L["STAT_" .. stat]
+        if stat == "CRIT" or stat == "HIT" then parts[#parts + 1] = "+" .. v .. "% " .. name
+        else parts[#parts + 1] = "+" .. v .. " " .. name end
+    end
+    if it.pct then parts[#parts + 1] = L.FX_PCT end
+    if it.absorbs then parts[#parts + 1] = L.FX_ABSORB:format(it.absorbs, L["SCHOOL_" .. (it.school or "all")]) end
+    if it.restores then
+        if it.restores.health then parts[#parts + 1] = L.FX_HEALTH:format(it.restores.health) end
+        if it.restores.mana then parts[#parts + 1] = L.FX_MANA:format(it.restores.mana) end
+    end
+    if it.heals then parts[#parts + 1] = L.FX_HEALTH:format(it.heals) end
+    if it.family then parts[#parts + 1] = it.family end
+    if #parts == 0 then return L["KIND_" .. (it.kind or it.slot)] or "" end
+    return table.concat(parts, ", ")
+end
+
+-- Why the slot holds this item: one line for the "Why" card.
+function ns.Why(r, env)
+    local it = ns.Item(r.pick)
+    local view = ns.View and ns.View()
+    local spec = view and ns.SpecName(view.spec, view.class) or ns.SpecName(ns.SpecIndex())
+    if r.slot == "boss" then
+        local b = ns.Boss()
+        return L.WHY_BOSS:format(b and b[2] or "?", L["SCHOOL_" .. (b and b[3] or "all")])
+    end
+    if r.slot == "main" or r.slot == "off" then
+        if it.own then return L.WHY_POISON end
+        return L.WHY_WEAPON:format(ns.Effect(it), spec)
+    end
+    return L.WHY_STATS:format(ns.Effect(it), spec)
+end
+
+---- The library ------------------------------------------------------------------------------------
+
+ns.TYPES = { "all", "elixir", "flask", "food", "weapon", "potion", "scroll", "camp" }
+local TYPE_OF = { familiar = "scroll", misc = "elixir", firewater = "elixir", drink = "food" }
+local function fold(s)
+    s = tostring(s or ""):lower()
+    return s
+end
+-- The items of a type as rows under heads by effect: { head = text, n } then { id, it }.
+-- opts: type, new (only what Forever added), find. Also the count per type before the type
+-- filter and the total.
+function ns.Library(opts)
+    opts = opts or {}
+    local find = opts.find and fold(opts.find) or ""
+    local counts, groups, order, total = { all = 0 }, {}, {}, 0
+    for id, it in pairs(ns.Data().items) do
+        local t = TYPE_OF[it.slot] or it.slot
+        local ok = (not opts.new or it.new)
+        if ok and find ~= "" then
+            ok = fold(ns.ItemName(id)):find(find, 1, true) or fold(it.name):find(find, 1, true)
+                or fold(ns.Effect(it)):find(find, 1, true)
+        end
+        if ok then
+            counts[t] = (counts[t] or 0) + 1
+            counts.all = counts.all + 1
+            if not opts.type or opts.type == "all" or opts.type == t then
+                local key = it.group
+                if not key then
+                    local first
+                    for stat in pairs(it.stats or {}) do if not first or stat < first then first = stat end end
+                    key = first or it.kind or it.slot
+                end
+                if not groups[key] then groups[key] = {}; order[#order + 1] = key end
+                table.insert(groups[key], { id = id, it = it })
+                total = total + 1
+            end
+        end
+    end
+    local function title(key)
+        return rawget(ns.T.en, "STAT_" .. key) and L["STAT_" .. key] or L["KIND_" .. key] or key
+    end
+    table.sort(order, function(a, b) return title(a) < title(b) end)
+    local rows = {}
+    for _, key in ipairs(order) do
+        local g = groups[key]
+        table.sort(g, function(a, b)
+            if a.it.level ~= b.it.level then return a.it.level > b.it.level end
+            return a.id < b.id
+        end)
+        rows[#rows + 1] = { head = title(key), n = #g, key = key }
+        for _, x in ipairs(g) do rows[#rows + 1] = x end
+    end
+    return rows, counts, total
+end
+
+---- The raid ---------------------------------------------------------------------------------------
+
+-- The buff names the raid check looks for: flask, elixir (name -> true), food (one name) and
+-- prot[school] (name -> true). Names the client has not told yet are left out.
+function ns.AuraNames()
+    return ns.Cached("names", function()
+        local n = { flask = {}, elixir = {}, prot = {}, food = spellName(ns.WELL_FED) }
+        for id, it in pairs(ns.Data().items) do
+            local name = (it.slot == "flask" or it.slot == "elixir" or it.kind == "protection") and itemSpell(id)
+            if name then
+                if it.slot == "flask" then n.flask[name] = true
+                elseif it.slot == "elixir" then n.elixir[name] = true
+                else
+                    local s = it.school or "all"
+                    n.prot[s] = n.prot[s] or {}
+                    n.prot[s][name] = true
+                end
+            end
+        end
+        return n
+    end, "names")
+end
+
+-- One member's buffs: { flask, elixirs, food, prot, hidden }.
+local function unitBuffs(unit, names, school)
+    local r = { flask = false, elixirs = 0, food = false, prot = false, hidden = false }
+    if not (C_UnitAuras and C_UnitAuras.GetAuraDataByIndex) then r.hidden = true; return r end
+    for i = 1, 40 do
+        local ok, a = pcall(C_UnitAuras.GetAuraDataByIndex, unit, i, "HELPFUL")
+        if ok and not a then break end
+        local n = ok and a.name
+        if not ok or not n or secret(n) then r.hidden = true
+        else
+            if names.flask[n] then r.flask = true end
+            if names.elixir[n] then r.elixirs = r.elixirs + 1 end
+            if n == names.food then r.food = true end
+            local p = school and names.prot[school]
+            if (p and p[n]) or (names.prot.all and names.prot.all[n]) then r.prot = true end
+        end
+    end
+    return r
+end
+
+-- Is a member ready: food and an elixir or a flask (a flask only with the player's switch),
+-- and the boss's protection when the kit's boss has a school.
+function ns.MemberVerdict(r, school, needFlask)
+    if r.hidden then return "hidden" end
+    if not r.food then return "no" end
+    if needFlask and not r.flask then return "no" end
+    if not r.flask and r.elixirs == 0 then return "no" end
+    if school and not r.prot then return "no" end
+    return "ready"
+end
+
+-- Reads the group: { rows = { { name, class, group, me, flask, elixirs, food, prot, verdict } },
+-- ready, total, noFood, noProt, hidden, school, at }. Never in a fight (the last reading stays).
+function ns.RaidScan()
+    if combat() or ns.AurasHidden() then return ns.raid end
+    local names = ns.AuraNames()
+    local boss = ns.Boss()
+    local school = boss and boss[3] or nil
+    local out = { rows = {}, ready = 0, total = 0, noFood = 0, noProt = 0, hidden = 0, school = school, at = now() }
+    local units = {}
+    local n = GetNumGroupMembers and tonumber((GetNumGroupMembers())) or 0
+    if IsInRaid and IsInRaid() then
+        for i = 1, n do units[#units + 1] = { unit = "raid" .. i, index = i } end
+    else
+        units[1] = { unit = "player" }
+        for i = 1, math.max(0, n - 1) do units[#units + 1] = { unit = "party" .. i } end
+    end
+    for _, u in ipairs(units) do
+        local name, class, group = nil, nil, 1
+        if u.index and GetRaidRosterInfo then
+            local rn, _, sub, _, _, file = GetRaidRosterInfo(u.index)
+            if rn and not secret(rn) then name, group, class = rn, tonumber(sub) or 1, file end
+        else
+            local un = UnitName(u.unit)
+            if un and not secret(un) then name = un end
+            class = select(2, UnitClass(u.unit))
+        end
+        if name and (not UnitExists or UnitExists(u.unit)) then
+            local r = unitBuffs(u.unit, names, school)
+            r.name, r.class, r.group = name, (not secret(class)) and class or nil, group
+            -- a whisper goes to the whole name (WoW Forever surnames, another realm)
+            local nu = rawget(_G, "NameUtil")
+            if not u.index and nu and nu.GetUnmodifiedUnitFullName then
+                local ok, full = pcall(nu.GetUnmodifiedUnitFullName, u.unit)
+                if ok and type(full) == "string" and not secret(full) and full ~= "" then r.whisper = full end
+            end
+            r.me = UnitIsUnit and UnitIsUnit(u.unit, "player") or u.unit == "player"
+            r.verdict = ns.MemberVerdict(r, school, ns.db.needFlask)
+            out.total = out.total + 1
+            if r.verdict == "ready" then out.ready = out.ready + 1 end
+            if r.verdict == "hidden" then out.hidden = out.hidden + 1
+            else
+                if not r.food then out.noFood = out.noFood + 1 end
+                if school and not r.prot then out.noProt = out.noProt + 1 end
+            end
+            out.rows[#out.rows + 1] = r
+        end
+    end
+    table.sort(out.rows, function(a, b)
+        if a.group ~= b.group then return a.group < b.group end
+        return a.name < b.name
+    end)
+    ns.raid = out
+    return out
+end
+
+-- The rows of a filter: all | no (not ready) | mine (the player's group).
+function ns.RaidRows(filter)
+    local raid = ns.raid
+    local out = {}
+    if not raid then return out end
+    local mine
+    for _, r in ipairs(raid.rows) do if r.me then mine = r.group end end
+    for _, r in ipairs(raid.rows) do
+        if filter == "no" then
+            if r.verdict == "no" then out[#out + 1] = r end
+        elseif filter == "mine" then
+            if r.group == mine then out[#out + 1] = r end
+        else out[#out + 1] = r end
+    end
+    return out
+end
+
+-- Cuts "Head: a, b, c" into lines of at most max bytes, between names.
+local function lines(head, list, max, out)
+    if #list == 0 then return end
+    local S = ns.Skin
+    local line = head .. ": "
+    local start = #line
+    for _, name in ipairs(list) do
+        name = S and S.Plain and S.Plain(name, 40) or name
+        local add = (#line > start and ", " or "") .. name
+        if #line + #add > max and #line > start then
+            out[#out + 1] = line
+            line = head .. ": " .. name
+        else
+            line = line .. add
+        end
+    end
+    out[#out + 1] = line
+end
+
+-- What the raid lacks, as chat lines.
+function ns.RaidLines(raid, needFlask)
+    local out = {}
+    if not raid then return out end
+    local food, buff, flask, prot = {}, {}, {}, {}
+    for _, r in ipairs(raid.rows) do
+        if not r.hidden then
+            if not r.food then food[#food + 1] = r.name end
+            if needFlask and not r.flask then flask[#flask + 1] = r.name
+            elseif not r.flask and r.elixirs == 0 then buff[#buff + 1] = r.name end
+            if raid.school and not r.prot then prot[#prot + 1] = r.name end
+        end
+    end
+    lines(L.POST_FOOD, food, ns.CHAT_MAX, out)
+    lines(L.POST_FLASK, flask, ns.CHAT_MAX, out)
+    lines(L.POST_ELIXIR, buff, ns.CHAT_MAX, out)
+    if raid.school then lines(L.POST_PROT:format(L["SCHOOL_" .. raid.school]), prot, ns.CHAT_MAX, out) end
+    return out
+end
+
+-- Says what the raid lacks: to the group (only from the player's click, out of a fight, in a
+-- group, at most once in POST_GAP seconds) or only to the player. Returns the lines sent.
+function ns.Post(toGroup)
+    if ns.paused or combat() then return nil, "combat" end
+    local list = ns.RaidLines(ns.RaidScan(), ns.db.needFlask)
+    if #list == 0 then list = { L.POST_ALL_READY } end
+    if not toGroup then
+        for _, t in ipairs(list) do print("|cffffd100" .. L.TITLE .. "|r: " .. t) end
+        return list
+    end
+    if not (IsInGroup and IsInGroup()) then return nil, "alone" end
+    if ns.postAt and now() - ns.postAt < ns.POST_GAP then return nil, "wait" end
+    ns.postAt = now()
+    local channel = (IsInRaid and IsInRaid()) and "RAID" or "PARTY"
+    for _, t in ipairs(list) do ns.Game.Chat(t, channel, nil, true) end
+    return list
+end
+
+---- Auction shopping list --------------------------------------------------------------------------
+
+local function auctionator()
+    return Auctionator and Auctionator.API and Auctionator.API.v1
+end
+function ns.CanList() local a = auctionator(); return a and a.CreateShoppingList and true or false end
+-- An Auctionator shopping list of what the kit still lacks; the number of items, or nil.
+function ns.ExportList()
+    local api = auctionator()
+    if not (api and api.CreateShoppingList) then return nil end
+    local terms = {}
+    for _, r in ipairs(ns.Kit()) do
+        if r.state == "none" then
+            local name = ns.ItemName(r.pick)
+            local term = name
+            if api.ConvertToSearchString then
+                local ok, text = pcall(api.ConvertToSearchString, "Gulli-BuffAdvisor", { searchString = name, isExact = true })
+                if ok and type(text) == "string" then term = text end
+            end
+            terms[#terms + 1] = term
+        end
+    end
+    if #terms == 0 then return 0 end
+    local ok = pcall(api.CreateShoppingList, "Gulli-BuffAdvisor", L.LIST_NAME, terms)
+    return ok and #terms or nil
+end
+
+---- For other addons -------------------------------------------------------------------------------
+
+-- Gulli Reminders reads what the kit wants used now; copies only. A new field is optional for
+-- readers, a breaking change raises api.
+GulliBuffAdvisor = {
+    api = 1,
+    -- { { slot, item, name, icon, count, left, optional, unsure } }: the slots whose buff is off
+    -- (or ends soon) while their item is in the bags. Nothing while paused or before the login.
+    Missing = function()
+        local out = {}
+        if ns.paused or not ns.db then return out end
+        local ok, kit = pcall(ns.Kit)
+        if not ok or type(kit) ~= "table" then return out end
+        for _, r in ipairs(kit) do
+            if r.use and (r.state == "bag" or r.state == "soon" or r.state == "unsure") then
+                out[#out + 1] = { slot = r.slot, item = r.use, name = ns.ItemName(r.use), icon = itemIcon(r.use),
+                                  count = r.count, left = r.left, optional = r.optional or NOT_NEXT[r.slot] or false,
+                                  unsure = r.state == "unsure" }
+            end
+        end
+        return out
+    end,
+    Context = function() return ns.db and ns.Context() or nil end,
+    Open = function() if not ns.paused and ns.Toggle and ns.Window and not ns.Window():IsShown() then ns.Toggle() end end,
+}
+
+---- Notices -------------------------------------------------------------------------------------------
+
+-- A buff of the kit that ends soon while its item is in the bags: one notice per buff run, only
+-- in a dungeon or raid and out of a fight.
+function ns.CheckSoon()
+    if ns.paused or not ns.db or not ns.db.notify or combat() or not inInstance() then return end
+    ns.told = ns.told or {}
+    for _, r in ipairs(ns.Kit()) do
+        if r.state == "soon" and r.use and not NOT_NEXT[r.slot] and not r.off then
+            local ends = math.floor((now() + (r.left or 0)) / 30)
+            if ns.told[r.slot] ~= ends and ns.told[r.slot] ~= ends - 1 and ns.told[r.slot] ~= ends + 1 then
+                ns.told[r.slot] = ends
+                local S = ns.Skin
+                if S and S.Toast then
+                    S.Toast({ key = "soon" .. r.slot, icon = itemIcon(r.use), title = L["SLOT_" .. r.slot],
+                              text = L.SOON_TEXT:format(ns.ItemName(r.use), math.max(1, math.ceil((r.left or 0) / 60))),
+                              kind = "warn", seconds = 12 })
+                end
+            end
+        end
+    end
+end
+
+-- Looks again when the next buff of the kit enters its last minutes.
+function ns.PlanCheck()
+    if ns.paused or not ns.db or not ns.db.notify or not inInstance() or not C_Timer then return end
+    local soon = (tonumber(ns.db.soonMin) or 0) * 60
+    local wait
+    for _, r in ipairs(ns.Kit()) do
+        if r.state == "on" and r.left and r.use then
+            local w = r.left - soon + 1
+            if w > 0 and (not wait or w < wait) then wait = w end
+        end
+    end
+    ns.planned = (ns.planned or 0) + 1
+    local mine = ns.planned
+    if wait then
+        C_Timer.After(wait, function()
+            if mine ~= ns.planned then return end
+            ns.Invalidate("auras")
+            ns.CheckSoon()
+            ns.RefreshSoon()
+        end)
+    end
+end
+
+---- Tooltip -------------------------------------------------------------------------------------------
+
+-- Lines of the Gulli block for a consumable of the data: its place in the kit and what it gives.
+function ns.TipLines(id)
+    if ns.paused or not ns.db or not ns.db.tooltip then return nil end
+    local it = ns.Data().items[id]
+    if not it then return nil end
+    local out = {}
+    for _, r in ipairs(ns.Kit()) do
+        if r.pick == id or r.use == id then
+            out[#out + 1] = { group = "note", left = L.TIP_KIT:format(L["SLOT_" .. r.slot]), color = "GOLD",
+                              icon = "Interface\\AddOns\\Gulli-BuffAdvisor\\icon" }
+            break
+        end
+    end
+    if #out == 0 then
+        out[#out + 1] = { group = "note", left = L.TITLE, right = ns.Effect(it), color = "MUTED",
+                          icon = "Interface\\AddOns\\Gulli-BuffAdvisor\\icon" }
+    end
+    return out
+end
+
+---- Settings, events, the hub -----------------------------------------------------------------------
+
+function ns.SetPref(key, value)
+    ns.db[key] = value
+    ns.Invalidate()
+    if (key == "hud" or key == "hudDir" or key == "hudLayout") and ns.ShowHud then ns.ShowHud() end
+    ns.Refresh()
+end
+
+function ns.Reset()
+    for k, v in pairs(ns.DEFAULTS) do ns.db[k] = v end
+    ns.Invalidate()
+    if ns.ShowHud then ns.ShowHud() end
+    ns.Refresh()
+end
+
+function ns.Pause(on)
+    ns.paused = on and true or false
+    ns.Invalidate()
+    if ns.ShowHud then ns.ShowHud() end
+end
+
+-- Draws once, a moment after the last change, and only what shows.
+function ns.RefreshSoon()
+    if ns.refreshWait then return end
+    local shown = (ns.Shown and ns.Shown()) or (ns.HudShown and ns.HudShown())
+    if not shown then return end
+    if not C_Timer then ns.Refresh(); return end
+    ns.refreshWait = true
+    C_Timer.After(0.3, function()
+        ns.refreshWait = nil
+        ns.Refresh()
+    end)
+end
+function ns.Refresh()
+    if ns.RefreshWindow and ns.Shown and ns.Shown() then ns.RefreshWindow() end
+    if ns.RefreshHud and ns.HudShown and ns.HudShown() then ns.RefreshHud() end
+end
+
+function ns.HubSummary()
+    if not ns.db or ns.paused then return nil end
+    local on, of, missing = ns.KitTotals()
+    if of == 0 then return nil end
+    local nxt = ns.Next()
+    local tone = nxt and "warn" or (on >= of and "good" or nil)
+    return L.SUM:format(on, of), ns.SLOT_ICON.flask,
+        { tone = tone, value = on .. "/" .. of, label = L.SUM_LABEL, pips = { on, of }, quiet = not nxt and missing == 0 }
+end
+
+local EVENTS = {
+    "PLAYER_ENTERING_WORLD", "UNIT_AURA", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "GROUP_ROSTER_UPDATE",
+    "ZONE_CHANGED_NEW_AREA", "PLAYER_TARGET_CHANGED", "UNIT_INVENTORY_CHANGED", "PLAYER_LEVEL_UP",
+    "PLAYER_TALENT_UPDATE", "CHARACTER_POINTS_CHANGED", "ACTIVE_TALENT_GROUP_CHANGED", "PLAYER_SPECIALIZATION_CHANGED",
+    "GET_ITEM_INFO_RECEIVED", "BAG_UPDATE_COOLDOWN", "READY_CHECK", "ENCOUNTER_START", "ENCOUNTER_END",
+    "INSTANCE_ENCOUNTER_ENGAGE_UNIT", "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST",
+}
+local f = CreateFrame("Frame")
+f:RegisterEvent("ADDON_LOADED")
+ns.events = f
+local function listen(event)
+    if C_EventUtils and C_EventUtils.IsEventValid and not C_EventUtils.IsEventValid(event) then return end
+    pcall(f.RegisterEvent, f, event)
+end
+f:SetScript("OnEvent", function(_, event, a, ...)
+    if event == "ADDON_LOADED" then
+        if a ~= addon then return end
+        if type(GulliBuffAdvisorDB) ~= "table" then GulliBuffAdvisorDB = {} end
+        if type(GulliBuffAdvisorCharDB) ~= "table" then GulliBuffAdvisorCharDB = {} end
+        ns.db, ns.cdb = GulliBuffAdvisorDB, GulliBuffAdvisorCharDB
+        ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
+        -- a save may be broken: a setting of another kind goes back to its default
+        if ns.db.context == "level" then ns.db.context = "farm" end -- the Levelling kit of 0.3
+        local known = false
+        for _, c in ipairs(ns.CONTEXTS) do if ns.db.context == c then known = true end end
+        if not known then ns.db.context = ns.DEFAULTS.context end
+        if type(ns.db.soonMin) ~= "number" then ns.db.soonMin = ns.DEFAULTS.soonMin end
+        for _, k in ipairs(ns.GONE) do ns.db[k] = nil end
+        if type(ns.cdb.profiles) ~= "table" then ns.cdb.profiles = {} end
+        for k, v in pairs(ns.DEFAULTS) do
+            if type(v) == "boolean" and type(ns.db[k]) ~= "boolean" then ns.db[k] = v end
+        end
+        if type(ns.db.hudPoint) ~= "table" then ns.db.hudPoint = nil end
+        for _, e in ipairs(EVENTS) do listen(e) end
+        local S = ns.Skin
+        if S.OnBags then
+            S.OnBags("BuffAdvisor", function()
+                if ns.paused then return end
+                ns.Invalidate("bags")
+                ns.RefreshSoon()
+            end)
+        end
+        if S.TipProvider then S.TipProvider("item", "BuffAdvisor", function(id) return ns.TipLines(id) end) end
+        return
+    end
+    if ns.paused or not ns.db then return end
+    if event == "UNIT_AURA" then
+        if a ~= "player" then
+            if ns.raid then ns.raidStale = true end
+            return
+        end
+        ns.Invalidate("auras")
+        if ns.db.notify and inInstance() then ns.CheckSoon(); ns.PlanCheck() end
+        ns.RefreshSoon()
+    elseif event == "UNIT_INVENTORY_CHANGED" then
+        if a ~= "player" then return end
+        ns.Invalidate("picks")
+        ns.RefreshSoon()
+    elseif event == "PLAYER_TARGET_CHANGED" then
+        if inInstance() == "raid" and ns.db.autoBoss then ns.TargetBoss() end
+    elseif event == "BAG_UPDATE_COOLDOWN" then
+        ns.Invalidate("cooldown")
+        ns.RefreshSoon()
+    elseif event == "READY_CHECK" then
+        ns.OnReadyCheck(a)
+    elseif event == "ENCOUNTER_START" or event == "INSTANCE_ENCOUNTER_ENGAGE_UNIT" then
+        ns.EngagedBoss()
+    elseif event == "ENCOUNTER_END" then
+        ns.OnEncounterEnd((select(4, ...)))
+    elseif event == "PLAYER_DEAD" then
+        ns.OnDeath()
+    elseif event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST" then
+        ns.Invalidate("auras")
+        ns.OnAlive()
+        ns.RefreshSoon()
+    elseif event == "GROUP_ROSTER_UPDATE" then
+        ns.raidStale = true
+        ns.Invalidate("picks")
+        ns.RefreshSoon()
+    elseif event == "GET_ITEM_INFO_RECEIVED" then
+        if ns.Shown and ns.Shown() then ns.Invalidate("names"); ns.RefreshSoon() end
+    elseif event == "PLAYER_REGEN_DISABLED" then
+        if ns.HudCombat then ns.HudCombat(true) end
+    elseif event == "PLAYER_REGEN_ENABLED" then
+        ns.Invalidate("auras")
+        if ns.HudCombat then ns.HudCombat(false) end
+        ns.RefreshSoon()
+    elseif event == "PLAYER_ENTERING_WORLD" then
+        ns.Invalidate()
+        if ns.ShowHud then ns.ShowHud() end
+        if ns.db.notify and inInstance() then ns.PlanCheck() end
+        ns.RefreshSoon()
+    else
+        ns.Invalidate()
+        ns.RefreshSoon()
+    end
+end)
+
+SLASH_GULLIBUFFADVISOR1 = "/gba"
+SlashCmdList.GULLIBUFFADVISOR = function(msg)
+    msg = strtrim(msg or ""):lower()
+    if msg == "hud" then
+        ns.SetPref("hud", not ns.db.hud)
+        print("|cffffd100" .. L.TITLE .. "|r: " .. (ns.db.hud and L.HUD_ON or L.HUD_OFF))
+        return
+    end
+    if msg == "raid" then
+        if ns.Toggle and not (ns.Shown and ns.Shown()) then ns.Toggle() end
+        if ns.ShowPage then ns.ShowPage(2) end
+        return
+    end
+    if ns.Toggle then ns.Toggle() end
+end
+function GulliBuffAdvisor_Toggle() if ns.Toggle then ns.Toggle() end end
+
+do
+    local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
+    local function opt(key)
+        return { label = L["OPT_" .. key:upper()], tip = L["TIP_" .. key:upper()], icon = ns.OPT_ICON[key],
+                 get = function() return ns.db and ns.db[key] end, set = function(v) ns.SetPref(key, v and true or false) end }
+    end
+    register({
+        export = function() return { { db = "GulliBuffAdvisorDB", keys = ns.DEFAULTS } } end,
+        key = "BuffAdvisor", icon = "Interface\\AddOns\\Gulli-BuffAdvisor\\icon", slash = "/gba",
+        category = "Group",
+        open = function() ns.Toggle() end,
+        window = function() return ns.Window and ns.Window() end,
+        summary = function() return ns.HubSummary() end,
+        pause = function(on) ns.Pause(on) end,
+        reset = function() ns.Reset() end,
+        move = function(on) if ns.MoveHud then ns.MoveHud(on) end end,
+        frames = { { key = "hud", icon = ns.OPT_ICON.hud,
+                     get = function() return ns.db and ns.db.hud end,
+                     set = function(v) ns.SetPref("hud", v and true or false) end,
+                     frame = function() return ns.HudFrame and ns.HudFrame() end } },
+        options = { opt("notify"), opt("tooltip") },
+    })
+end

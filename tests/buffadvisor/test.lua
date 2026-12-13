@@ -1,0 +1,1134 @@
+-- Tests of Gulli-BuffAdvisor: lua5.1 tests/buffadvisor/test.lua
+local W = dofile("tests/buffadvisor/wow.lua")
+local test, eq = W.test, W.eq
+
+local function entry(ns, slot)
+    for _, r in ipairs(ns.Kit()) do if r.slot == slot then return r end end
+end
+local function enter(ns)
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    return ns
+end
+-- A warrior with nothing: what the kit picks, to build other states from.
+local function picks(spec)
+    spec = spec or {}
+    spec.class = spec.class or "WARRIOR"
+    Fake(spec)
+    local ns = enter(Load())
+    local out = {}
+    for _, r in ipairs(ns.Kit()) do out[r.slot] = r.pick end
+    out.fed = ns.AuraNames().food
+    return out
+end
+
+test("every language has every text", function()
+    Fake({})
+    local ns = Load()
+    W.CheckLocales(ns)
+    for _, slot in ipairs(ns.SLOTS) do assert(ns.L["SLOT_" .. slot], "a name for " .. slot) end
+    for _, c in ipairs(ns.CONTEXTS) do assert(ns.L["CTX_" .. c:upper()], "a name for " .. c) end
+    for _, raid in ipairs(ns.RAIDS) do assert(ns.L["RAID_" .. raid.key], raid.key) end
+end)
+
+test("the data: every item has a slot of the kit and a name, every class three specs", function()
+    Fake({})
+    local ns = Load()
+    local D = ns.Data()
+    local slots = { elixir = true }
+    for _, s in ipairs(ns.SLOTS) do slots[s] = true end
+    local n = 0
+    for id, it in pairs(D.items) do
+        n = n + 1
+        assert(type(it.name) == "string" and it.name ~= "", "a name for " .. id)
+        assert(type(it.slot) == "string", "a slot for " .. id)
+    end
+    assert(n > 300, "the whole list: " .. n)
+    for _, class in ipairs({ "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }) do
+        eq(#D.weights[class], 3, class)
+    end
+    for item, row in pairs(D.recipes) do
+        assert(type(row.r) == "table" and #row.r > 0, "reagents of " .. item)
+    end
+end)
+
+test("loading and entering the game cost nothing: no data, no window, no button, no timer", function()
+    Fake({ class = "WARRIOR", hub = true })
+    local ns = Load()
+    local frames = #W.frames
+    W.calls = 0
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    for _ = 1, 10 do
+        W.Fire("BAG_UPDATE_DELAYED")
+        W.Fire("UNIT_AURA", "player")
+        W.Fire("GET_ITEM_INFO_RECEIVED", 13510, true)
+    end
+    W.now = W.now + 5
+    W.RunTimers()
+    eq(ns.data, nil, "the data is not built")
+    eq(W.calls, 0, "no game call about an item or an aura")
+    eq(#W.frames, frames, "no frame made after the files ran")
+    eq(#W.timers, 0, "no timer waits")
+    eq((ns.Parts()).page, nil, "the window is not built")
+    eq(ns.BookParts(), nil, "nor its cover")
+    eq(GulliBuffAdvisorHud, nil)
+    eq(ns.HudShown(), false, "the satchel starts hidden")
+end)
+
+test("the kit: a slot's state follows the bags and the buffs", function()
+    local p = picks()
+    assert(p.flask and p.elixir1 and p.food, "a warrior's kit has a flask, an elixir and food")
+    Fake({ class = "WARRIOR", instance = "party", items = { [p.elixir1] = 3, [p.food] = 20 },
+           auras = { player = { { name = p.fed, left = 1500 } } } })
+    local ns = enter(Load())
+    local e = entry(ns, "elixir1")
+    eq(e.state, "bag"); eq(e.use, p.elixir1); eq(e.count, 3)
+    local f = entry(ns, "food")
+    eq(f.state, "on"); eq(f.left, 1500)
+    eq(entry(ns, "elixir2").state, "none", "nothing in the bags")
+    eq(entry(ns, "flask").state, "idle", "a flask is optional outside a raid")
+    eq(ns.Next().slot, "elixir1", "the next thing to use")
+    local act = ns.UseAction(ns.Next())
+    eq(act.type, "item"); eq(act.item, "item:" .. p.elixir1)
+    local on, of, missing = ns.KitTotals()
+    eq(on, 1); eq(missing >= 1, true)
+    assert(of >= 3, "the slots that count")
+    -- the buff's last minutes
+    W.auras.player[1].left = 60
+    ns.Invalidate("auras")
+    eq(entry(ns, "food").state, "soon")
+    -- and gone
+    W.auras.player = {}
+    ns.Invalidate("auras")
+    eq(entry(ns, "food").state, "bag")
+    eq(ns.Next().slot, "elixir1", "the kit's order")
+end)
+
+test("what is read is kept until its event", function()
+    local p = picks()
+    Fake({ class = "WARRIOR", items = { [p.food] = 5 } })
+    local ns = enter(Load())
+    ns.Kit()
+    W.calls = 0
+    for _ = 1, 20 do ns.Kit(); ns.Next(); ns.KitTotals() end
+    eq(W.calls, 0, "asked once")
+    W.items[p.food] = 0
+    eq(entry(ns, "food").state, "bag", "until the bags say so")
+    W.Fire("BAG_UPDATE_DELAYED")
+    ns.Invalidate("bags")
+    eq(entry(ns, "food").state, "none")
+end)
+
+test("a weapon slot is used onto its hand", function()
+    Fake({})
+    local ns = enter(Load())
+    local act = ns.UseAction({ slot = "main", use = 12404 })
+    eq(act.type, "macro")
+    eq(act.macrotext, "/use item:12404\n/use 16")
+    eq(ns.UseAction({ slot = "off", use = 12404 }).macrotext, "/use item:12404\n/use 17")
+    eq(ns.UseAction({ slot = "food" }), nil, "nothing in the bags, nothing to click")
+end)
+
+test("the context: auto follows where the character is, the player's pick wins", function()
+    Fake({ class = "WARRIOR", level = 30 })
+    local ns = enter(Load())
+    eq(ns.Context(), "farm", "out in the world")
+    W.instance = "pvp"; eq(ns.Context(), "pvp")
+    W.instance = "raid"; eq(ns.Context(), "raid")
+    W.instance = "party"; eq(ns.Context(), "dungeon")
+    W.level = 60; ns.Invalidate("picks")
+    ns.SetPref("context", "raid")
+    eq(ns.Context(), "raid")
+    eq(entry(ns, "flask").optional, false, "in a raid the flask counts")
+end)
+
+test("the pick is the strongest item, the player's own wins; budgeting and the evening are gone", function()
+    Fake({ class = "WARRIOR", db = { budget = true, budgetGold = 5, evening = 6, protBoss = 2 } })
+    local ns = enter(Load())
+    for _, k in ipairs({ "budget", "budgetGold", "evening", "protBoss" }) do
+        eq(ns.db[k], nil, "an older version's setting is dropped: " .. k)
+    end
+    for _, k in ipairs({ "BudgetPicks", "BudgetGold", "EveningOf", "Evening", "Stock", "EveningRestock", "Source" }) do
+        eq(ns[k], nil, "no " .. k)
+    end
+    for _, r in ipairs(ns.Kit()) do
+        eq(r.pick, r.best, "without an own pick the slot holds the strongest: " .. r.slot)
+        eq(r.over, nil)
+    end
+    local e = entry(ns, "elixir1")
+    local other = e.list[2] and e.list[2].id
+    if other then
+        ns.PinItem("elixir1", other)
+        eq(entry(ns, "elixir1").pick, other, "the player's own item")
+        eq(entry(ns, "elixir1").best, e.best, "and the strongest is still named")
+    end
+end)
+
+test("an item with charges counts by its charges: three oils of five are 15", function()
+    local oil = 20747
+    Fake({ class = "PRIEST", items = { [oil] = 3 } })
+    W.charges = { [oil] = 5 }
+    local ns = enter(Load())
+    eq(ns.ItemCount(oil), 15)
+    eq(ns.ItemCount(oil, false, true), 3, "the items themselves")
+    eq(ns.PerItem(oil), 5)
+    W.items[oil] = nil
+    eq(ns.PerItem(oil), ns.OIL_CHARGES, "none held: an oil's usual charges")
+    local it = ns.Item(oil)
+    assert(it and it.slot == "weapon", "a weapon oil of the data")
+    W.charges = nil
+end)
+
+test("the slot's card: one line of why, the switch of the slot, what to replace the item with", function()
+    local p = picks()
+    Fake({ class = "WARRIOR", items = { [p.flask or p.elixir1] = 2 } })
+    local ns = enter(Load())
+    local kit, env = ns.Kit()
+    for _, r in ipairs(kit) do
+        local rows = ns.DetailRows(r, env)
+        local heads, switches, alts, prev = 0, 0, 0, nil
+        assert(type(rows[1].text) == "string" and rows[1].text ~= "", "the why line comes first in " .. r.slot)
+        for _, row in ipairs(rows) do
+            if row.head then heads = heads + 1 end
+            if row.gap then assert(prev and not prev.gap, "never two gaps in a row") end
+            if row.switch then switches = switches + 1 end
+            if row.alt then
+                alts = alts + 1
+                eq(type(row.count), "number", "an item says how many the bags hold")
+                eq(row.info, nil, "no price and no strength bar")
+            end
+            assert(not (row.stock or row.reagent or row.hoursHead), "no stock by time and no crafts")
+            prev = row
+        end
+        assert(not rows[1].gap and not rows[#rows].gap, "no gap at an end")
+        eq(heads, 1, "one head: what to replace it with, in " .. r.slot)
+        eq(switches, 1, "one switch: use this slot")
+        assert(alts >= 1 and alts <= 6, "the items of the slot")
+    end
+    -- the overview: what the kit gives, nothing about an evening or an hour's cost
+    for _, row in ipairs(ns.OverviewRows(kit, env, false)) do
+        assert(not (row.stock or row.hoursHead), "no stock in the overview")
+    end
+    -- the footer names what the bags lack
+    local _, _, missing, lacks = ns.KitTotals()
+    eq(#lacks, missing)
+    assert(missing > 0, "this warrior lacks things")
+    for _, id in ipairs(lacks) do eq(ns.ItemCount(id), 0, "only what is not there at all") end
+    -- the library's blocks carry their effect, for the head's picture
+    for _, b in ipairs((ns.LibraryBlocks({ type = "all" }))) do
+        assert(b.key ~= nil and type(ns.LibIcon(b.key)) == "string", "a block's key and picture")
+    end
+    eq(ns.LibValue({ stats = { CRIT = 2 } }, "CRIT") ~= nil, true)
+    eq(ns.LibValue({ stats = {} }, "CRIT"), nil)
+end)
+
+test("the spec: the talent tab with the most points, else the player's pick", function()
+    Fake({ class = "WARRIOR", tabs = { 5, 31, 15 } })
+    local ns = enter(Load())
+    eq(ns.SpecIndex(), 2)
+    ns.SetSpec(3)
+    eq(ns.SpecIndex(), 3)
+    eq(GulliBuffAdvisorCharDB.spec, 3)
+    eq(ns.SpecName(2), "Tab2", "the game's name")
+end)
+
+test("a raid boss in the target becomes the kit's boss", function()
+    Fake({ class = "WARRIOR", instance = "raid", target = 256409 })
+    local ns = enter(Load())
+    W.Fire("PLAYER_TARGET_CHANGED")
+    local b = ns.Boss()
+    eq(b[1], 256409); eq(b[3], "nature")
+    local e = entry(ns, "boss")
+    assert(e, "a protection slot")
+    local it = ns.Item(e.pick)
+    assert(it.school == "nature" or it.school == nil or it.absorbs, "for the boss's school")
+end)
+
+test("a hidden aura is never read as missing", function()
+    local p = picks()
+    Fake({ class = "WARRIOR", items = { [p.food] = 5 }, combat = true, hiding = true,
+           auras = { player = { W.SECRET } } })
+    local ns = enter(Load())
+    eq(entry(ns, "food").state, "unsure")
+    eq(ns.Next(), nil, "nothing is offered while the game hides buffs")
+    eq(ns.StateText(entry(ns, "food")), ns.L.ST_UNSURE)
+end)
+
+test("the raid: who lacks food, elixirs and protection; in a fight the last reading stays", function()
+    Fake({ class = "WARRIOR", instance = "raid", raid = {
+        { name = "Anna", class = "PRIEST", group = 1, me = true }, { name = "Bob", class = "MAGE", group = 1 },
+        { name = "Cid", class = "ROGUE", group = 2 }, { name = "Dee", class = "DRUID", group = 2 } } })
+    local ns = enter(Load())
+    local names = ns.AuraNames()
+    local flask, elixir = next(names.flask), next(names.elixir)
+    assert(flask and elixir and names.food, "the buff names")
+    W.auras.raid1 = { { name = names.food, left = 600 }, { name = elixir, left = 600 } }
+    W.auras.raid2 = { { name = elixir, left = 600 } }
+    W.auras.raid3 = { { name = names.food, left = 600 } }
+    W.auras.raid4 = { W.SECRET }
+    local raid = ns.RaidScan()
+    eq(raid.total, 4); eq(raid.ready, 1); eq(raid.noFood, 1); eq(raid.hidden, 1)
+    eq(#ns.RaidRows("all"), 4); eq(#ns.RaidRows("no"), 2); eq(#ns.RaidRows("mine"), 2)
+    local lines = ns.RaidLines(raid, false)
+    local text = table.concat(lines, "\n")
+    assert(text:find("Bob", 1, true), "Bob has no food")
+    assert(text:find("Cid", 1, true), "Cid has no elixir")
+    assert(not text:find("Dee", 1, true), "a hidden member is never blamed")
+    assert(not text:find("Anna", 1, true), "a ready one neither")
+    for _, l in ipairs(lines) do assert(#l <= ns.CHAT_MAX, "a line fits the chat") end
+    eq(ns.MemberVerdict({ food = true, elixirs = 1, flask = false }, nil, true), "no", "a flask when the leader wants one")
+    eq(ns.MemberVerdict({ food = true, elixirs = 0, flask = true }, "fire", false), "no", "no protection")
+    -- in a fight
+    W.combat = true
+    W.auras.raid2 = {}
+    eq(ns.RaidScan(), raid, "the old reading")
+end)
+
+test("posting: only out of a fight, in a group, not twice in a row; never while paused", function()
+    Fake({ class = "WARRIOR", instance = "raid", raid = { { name = "Anna", me = true }, { name = "Bob" } } })
+    local ns = enter(Load())
+    local list = ns.Post(true)
+    assert(list and #list >= 1, "sent")
+    eq(#W.chat, #list); eq(W.chat[1][2], "RAID")
+    local again, why = ns.Post(true)
+    eq(again, nil); eq(why, "wait")
+    W.now = W.now + ns.POST_GAP + 1
+    W.combat = true
+    again, why = ns.Post(true)
+    eq(again, nil); eq(why, "combat")
+    W.combat = false
+    local n = #W.chat
+    assert(ns.Post(false), "only to me")
+    eq(#W.chat, n, "says nothing to the group")
+    ns.Pause(true)
+    eq(ns.Post(true), nil)
+    eq(#W.chat, n)
+    -- alone
+    Fake({ class = "WARRIOR" })
+    ns = enter(Load())
+    again, why = ns.Post(true)
+    eq(again, nil); eq(why, "alone")
+    eq(#W.chat, 0)
+end)
+
+test("the library: every item once, by type, new ones and a search", function()
+    Fake({ class = "WARRIOR" })
+    local ns = enter(Load())
+    local rows, counts, total = ns.Library({})
+    assert(total > 300, "all of them")
+    local seen, n = {}, 0
+    for _, r in ipairs(rows) do
+        if r.id then
+            assert(not seen[r.id], "once: " .. r.id)
+            seen[r.id] = true
+            n = n + 1
+        end
+    end
+    eq(n, total)
+    local _, _, fresh = ns.Library({ new = true })
+    assert(fresh > 0 and fresh < total, "new in WoW Forever")
+    local found = ns.Library({ find = "mightfish" })
+    local hit
+    for _, r in ipairs(found) do if r.id == 13934 then hit = true end end
+    assert(hit, "a search by name, in any case")
+    local _, _, none = ns.Library({ find = "zzzzqq" })
+    eq(none, 0)
+    for _, t in ipairs(ns.TYPES) do assert(ns.L["T_" .. t] or t == "all", "a name for " .. t) end
+    assert(counts, "the counts")
+end)
+
+test("the public answer for other addons: copies, nothing while paused", function()
+    local p = picks()
+    Fake({ class = "WARRIOR", items = { [p.food] = 4 } })
+    local ns = enter(Load())
+    eq(GulliBuffAdvisor.api, 1)
+    local list = GulliBuffAdvisor.Missing()
+    eq(#list, 1)
+    eq(list[1].slot, "food"); eq(list[1].item, p.food); eq(list[1].count, 4); eq(list[1].unsure, false)
+    eq(list[1].icon, "icon" .. p.food)
+    list[1].slot = "x"
+    eq(GulliBuffAdvisor.Missing()[1].slot, "food", "a copy")
+    eq(GulliBuffAdvisor.Context(), "farm")
+    ns.Pause(true)
+    eq(#GulliBuffAdvisor.Missing(), 0)
+end)
+
+test("the tooltip line of a kit item", function()
+    local p = picks()
+    Fake({ class = "WARRIOR" })
+    local ns = enter(Load())
+    local lines = ns.TipLines(p.food)
+    assert(#lines >= 1, "a line")
+    assert(lines[1].group and lines[1].left, "of the Gulli block")
+    eq(#(ns.TipLines(1) or {}), 0, "nothing for another item")
+    ns.SetPref("tooltip", false)
+    eq(#(ns.TipLines(p.food) or {}), 0, "behind its switch")
+end)
+
+test("a buff that ends soon is told once, only in a dungeon or raid", function()
+    local p = picks()
+    Fake({ class = "WARRIOR", items = { [p.food] = 4 }, instance = "raid",
+           auras = { player = { { name = p.fed, left = 90 } } } })
+    local ns = enter(Load())
+    ns.CheckSoon(); ns.CheckSoon()
+    eq(#W.toasts, 1, "once")
+    ns.SetPref("notify", false)
+    ns.told = nil
+    ns.CheckSoon()
+    eq(#W.toasts, 1, "behind its switch")
+    Fake({ class = "WARRIOR", items = { [p.food] = 4 }, auras = { player = { { name = p.fed, left = 90 } } } })
+    ns = enter(Load())
+    ns.CheckSoon()
+    eq(#W.toasts, 0, "not in town")
+end)
+
+test("the window: four pages, each built when it first shows; a click on a slot shows its card", function()
+    local p = picks()
+    Fake({ class = "WARRIOR", items = { [p.food] = 4 }, hub = true })
+    local ns = enter(Load())
+    ns.Toggle()
+    eq(ns.Shown(), true)
+    local kit, raid, lib, conf, tabs = ns.Parts()
+    assert(kit.page, "the kit page")
+    eq(raid.page, nil, "the raid page waits"); eq(lib.page, nil); eq(conf.page, nil)
+    eq(#kit.rows, #ns.Kit(), "a row per slot")
+    assert(#kit.detailRows > 0, "the chosen slot's card")
+    for i = 2, 4 do ns.ShowPage(i) end
+    assert(raid.page and lib.page and conf.page, "every page builds")
+    assert(#lib.rows > 300, "the library lists the data")
+    ns.ShowPage(1)
+    ns.kitSlot = "food"; ns.Refresh()
+    local rows = kit.detailRows
+    assert(#rows > 0)
+    assert(tabs, "the page tabs")
+    -- the profile is one list, not a row of buttons; no Best / Budget
+    eq(kit.mode, nil); eq(kit.hours, nil)
+    assert(kit.ctx and kit.ctx.GetText and kit.ctx:GetText():find(ns.L.CTX_RAID, 1, true) == nil, "the profile button")
+    ns.SetPref("context", "raid")
+    assert(kit.ctx:GetText():find(ns.L.CTX_RAID, 1, true), "names the profile")
+    eq(kit.boss:IsShown(), true, "the boss only in the raid profile")
+    ns.SetPref("context", "farm")
+    eq(kit.boss:IsShown(), false)
+    assert(kit.status:GetText():find(ns.ItemName(p.flask or p.elixir1), 1, true) or kit.status:GetText() ~= "", "the footer says what is missing")
+    -- a redraw in a fight changes no secure frame
+    W.combat = true
+    ns.Refresh()
+    eq(#W.blocked, 0, "nothing the game refuses")
+    eq(kit.use:IsEnabled(), false, "the use button waits for the fight's end")
+    W.combat = false
+    -- paused: the window does not open
+    ns.Toggle()
+    ns.Pause(true)
+    ns.Toggle()
+    eq(ns.Shown(), false)
+end)
+
+test("the settings: every cell has its name, and the mouse on one raises no error", function()
+    Fake({ class = "PRIEST", hub = true })
+    local ns = enter(Load())
+    ns.Toggle()
+    ns.ShowPage(4)
+    local _, _, _, conf = ns.Parts()
+    local cells = conf.grid.cells
+    assert(#cells >= 6, "the cells")
+    for _, c in ipairs(cells) do
+        if c.text then
+            local t = c.text:GetText()
+            assert(type(t) == "string" and t ~= "", "a cell without a name")
+        end
+        local on = c:GetScript("OnEnter")
+        if on then on(c) end
+    end
+    eq(ns.db.hudDir, "right")
+    -- the button's own card: its cells, and the picture follows the layout without an error
+    assert(#conf.hudGrid.cells >= 2, "the button's cells")
+    assert(conf.preview and conf.pvMain and #conf.pvIcons >= 3, "the picture of the list")
+    for _, k in ipairs(ns.HUD_LAYOUTS) do
+        for _, d in ipairs(ns.HUD_DIRS) do
+            ns.SetPref("hudLayout", k); ns.SetPref("hudDir", d); ns.Refresh()
+        end
+    end
+    eq(ns.db.hud, false, "and no show switch for the button here")
+end)
+
+test("another class's spec is only looked at: the own kit and the satchel stay", function()
+    local p = picks()
+    Fake({ class = "WARRIOR", items = { [p.food] = 4 }, hub = true })
+    local ns = enter(Load())
+    local own = ns.Kit()
+    eq(ns.View(), nil)
+    eq(ns.ShownKit(), own, "no view: the own kit")
+    assert(#ns.CLASSES >= 9)
+    for _, class in ipairs(ns.CLASSES) do
+        eq(#ns.Specs(class), 3, class)
+        for i = 1, 3 do
+            assert(ns.SpecIcon(i, class), class .. " spec icon")
+            local n = ns.SpecName(i, class)
+            assert(type(n) == "string" and n ~= "", class .. " spec name")
+        end
+    end
+    ns.SetView("PRIEST", 1)
+    local view = ns.ShownKit()
+    assert(view ~= own)
+    assert(#view > 0)
+    for _, r in ipairs(view) do eq(r.state, "view"); eq(r.use, nil) end
+    local now = ns.Kit()
+    eq(#now, #own)
+    for i, r in ipairs(own) do eq(now[i].pick, r.pick, "the own kit is the character's"); eq(now[i].state, r.state) end
+    eq(#GulliBuffAdvisor.Missing(), 1, "the public answer stays the character's")
+    ns.Toggle()
+    eq(#W.blocked, 0)
+    local kit = ns.Parts()
+    eq(#kit.rows, #view)
+    -- the own class again
+    ns.SetView("WARRIOR", 2)
+    eq(ns.View(), nil)
+    eq(ns.SpecIndex(), 2)
+    -- the menu: own specs first, with icons, then the other classes
+    local items = ns.SpecItems(kit.spec)
+    for i = 1, 3 do assert(items[i].icon, "an own spec's icon") end
+    eq(#items, 3 + #ns.CLASSES - 1)
+end)
+
+test("the use overlay: aimed out of a fight only", function()
+    local p = picks()
+    Fake({ class = "WARRIOR", items = { [p.food] = 4 } })
+    local ns = enter(Load())
+    ns.Toggle()
+    local kit = ns.Parts()
+    local act = ns.UseAction(ns.Next())
+    eq(ns.UseOver(kit.use, act), true)
+    local o = ns.UseOverlay()
+    eq(o:GetAttribute("type1"), "item")
+    eq(o:GetAttribute("item1"), "item:" .. p.food)
+    eq(o:IsShown(), true)
+    W.combat = true
+    eq(ns.UseOver(kit.use, { type = "item", item = "item:1" }), false, "refused in a fight")
+    eq(o:GetAttribute("item1"), "item:" .. p.food, "and left as it was")
+    eq(#W.blocked, 0)
+end)
+
+test("the satchel: a plain button, its list flies out under the mouse and uses only by a click on an icon", function()
+    local p = picks()
+    Fake({ class = "WARRIOR", items = { [p.food] = 4, [p.elixir1] = 2 } })
+    local ns = enter(Load())
+    eq(ns.HudShown(), false)
+    ns.SetPref("hud", true)
+    eq(ns.HudShown(), true)
+    local hud = ns.HudFrame()
+    eq(hud:IsShown(), true)
+    eq(hud.main:GetAttribute("type1"), nil, "a click on the satchel uses nothing")
+    eq(hud.main:GetAttribute("item1"), nil)
+    eq(#ns.HudRows(), 2)
+    eq(hud.icons[1]:GetAttribute("item1"), "item:" .. p.elixir1)
+    eq(hud.icons[2]:GetAttribute("item1"), "item:" .. p.food)
+    eq(hud.icons[1].state, "need")
+    eq(hud.list:IsShown(), false, "closed until the mouse comes")
+    -- the mouse on the satchel opens the list; off both for a moment closes it
+    ns.hudMouse = true
+    hud.main:GetScript("OnEnter")(hud.main)
+    eq(ns.HudIsOpen(), true)
+    ns.HudTick(1)
+    eq(ns.HudIsOpen(), true, "open while the mouse is on it")
+    ns.hudMouse = false
+    ns.HudTick(0.1)
+    eq(ns.HudIsOpen(), true, "a short way off keeps it")
+    ns.HudTick(0.3)
+    eq(ns.HudIsOpen(), false)
+    -- the side it flies out to
+    local side = ns.HudDir
+    eq(side(), "right", "to the right at first")
+    ns.SetPref("hudDir", "left");  eq(side(), "left")
+    ns.SetPref("hudDir", "down");  eq(side(), "down")
+    ns.SetPref("hudDir", "up");    eq(side(), "up")
+    ns.db.hudDir = "sideways"
+    ns.ShowHud();                  eq(side(), "right", "a broken save flies right")
+    ns.SetPref("hudDir", "right")
+    -- how it unfolds
+    eq(ns.HudLayout(), "line", "a line at first")
+    for _, k in ipairs(ns.HUD_LAYOUTS) do ns.SetPref("hudLayout", k); eq(ns.HudLayout(), k) end
+    ns.db.hudLayout = 7
+    ns.ShowHud();                  eq(ns.HudLayout(), "line", "a broken save is a line")
+    ns.SetPref("hudLayout", "line")
+    -- a fight: the list opens before it and stays; the elixir is drunk, only pictures change
+    W.Fire("PLAYER_REGEN_DISABLED")
+    W.combat = true
+    eq(hud.list:IsShown(), true, "open for the whole fight")
+    ns.hudMouse = false
+    ns.HudTick(5)
+    eq(hud.list:IsShown(), true)
+    ns.HudOpen(false)
+    eq(hud.list:IsShown(), true, "never closed in a fight")
+    W.auras.player = { { name = "Buff" .. p.elixir1, left = 3000 } }
+    W.Fire("UNIT_AURA", "player")
+    ns.Invalidate("auras")
+    ns.RefreshHud()
+    ns.SetPref("hud", false)
+    eq(#W.blocked, 0, "nothing the game refuses")
+    eq(hud:IsShown(), true, "it stays until the fight ends")
+    eq(hud.icons[1]:GetAttribute("item1"), "item:" .. p.elixir1)
+    -- after it
+    W.combat = false
+    W.Fire("PLAYER_REGEN_ENABLED")
+    eq(hud:IsShown(), false, "then the switch counts")
+    ns.SetPref("hud", true)
+    eq(hud.icons[1].state, "ok", "the elixir runs")
+    eq(hud.icons[1].time:GetText(), "50m", "and shows the time it has left")
+    eq(hud.icons[2].time:GetText(), "", "nothing on an item that waits")
+    -- the hub's Unlock mode shows it with its list for placing and aims nothing
+    ns.SetPref("hud", false)
+    ns.MoveHud(true)
+    eq(hud:IsShown(), true)
+    eq(hud.list:IsShown(), true)
+    eq(hud.icons[1]:GetAttribute("type1"), nil, "no click while it is placed")
+    ns.MoveHud(false)
+    eq(hud:IsShown(), false)
+    -- paused
+    ns.SetPref("hud", true)
+    ns.Pause(true)
+    eq(hud:IsShown(), false)
+    eq(#W.blocked, 0)
+end)
+
+test("the satchel's layouts: no icon and no time lies over another, whatever the count", function()
+    Fake({ class = "PRIEST", hub = true })
+    local ns = enter(Load())
+    local B = ns.HUD_BOX
+    local function boxes(cells)
+        local out = {}
+        -- the satchel itself
+        out[#out + 1] = { -B.main / 2, B.main / 2, -B.main / 2, B.main / 2 }
+        for _, c in ipairs(cells) do
+            out[#out + 1] = { c.x - B.size / 2, c.x + B.size / 2, c.y - B.size / 2, c.y + B.size / 2 }
+            local h = B.h / 2
+            local w = c.tiny and B.low or B.side
+            if c.cap == "RIGHT" then out[#out + 1] = { c.x + B.size / 2 + 4, c.x + B.size / 2 + w, c.y - h, c.y + h }
+            elseif c.cap == "LEFT" then out[#out + 1] = { c.x - B.size / 2 - w, c.x - B.size / 2 - 4, c.y - h, c.y + h }
+            elseif c.cap == "TOP" then out[#out + 1] = { c.x - B.low / 2, c.x + B.low / 2, c.y + B.size / 2 + 2, c.y + B.size / 2 + B.h }
+            elseif c.cap == "BOTTOM" then out[#out + 1] = { c.x - B.low / 2, c.x + B.low / 2, c.y - B.size / 2 - B.h, c.y - B.size / 2 - 2 }
+            else error("a cell without a side for its time") end
+        end
+        return out
+    end
+    local function over(a, b)
+        return a[1] < b[2] - 0.01 and b[1] < a[2] - 0.01 and a[3] < b[4] - 0.01 and b[3] < a[4] - 0.01
+    end
+    local seen = 0
+    for _, layout in ipairs(ns.HUD_LAYOUTS) do
+        for _, d in ipairs(ns.HUD_DIRS) do
+            for _, side in ipairs({ "RIGHT", "LEFT" }) do
+                for n = 0, ns.HUD_MAX do
+                    local cells, box = ns.HudPlaces(n, layout, d, side)
+                    eq(#cells, n)
+                    local all = boxes(cells)
+                    local what = layout .. " " .. d .. " " .. n
+                    for i = 1, #all do
+                        for j = i + 1, #all do
+                            assert(not over(all[i], all[j]), what .. ": two things lie over each other")
+                        end
+                        -- the list's own box holds everything, so the mouse never leaves it on its way
+                        local r = all[i]
+                        assert(r[1] >= box.x - box.w / 2 - 0.01 and r[2] <= box.x + box.w / 2 + 0.01
+                            and r[3] >= box.y - box.h / 2 - 0.01 and r[4] <= box.y + box.h / 2 + 0.01, what .. ": outside the box")
+                    end
+                    seen = seen + 1
+                end
+            end
+        end
+    end
+    assert(seen > 300)
+    -- an upright line writes the time on the free side, a row under its icons
+    eq(ns.HudPlaces(3, "line", "down", "LEFT")[2].cap, "LEFT")
+    eq(ns.HudPlaces(3, "line", "down", "RIGHT")[2].cap, "RIGHT")
+    eq(ns.HudPlaces(3, "line", "right", "RIGHT")[2].cap, "BOTTOM")
+    -- a double list: two columns, the times outside both
+    local two = ns.HudPlaces(4, "double", "down", "RIGHT")
+    eq(two[1].cap, "LEFT"); eq(two[2].cap, "RIGHT"); eq(two[1].y, two[2].y); eq(two[3].y < two[1].y, true)
+end)
+
+test("profiles: four fixed ones, each with its own pick and its slots off; a reset gives the advice back", function()
+    local p = picks({ instance = "party" })
+    Fake({ class = "WARRIOR", instance = "party" })
+    local ns = enter(Load())
+    eq(#ns.CONTEXTS, 5, "auto and the four profiles")
+    local e = entry(ns, "elixir1")
+    local other
+    for _, c in ipairs(e.list) do if c.id ~= e.pick then other = c.id break end end
+    assert(other, "another elixir to pin")
+    eq(ns.ProfileEdited(), false)
+    ns.PinItem("elixir1", other)
+    e = entry(ns, "elixir1")
+    eq(e.pick, other, "the player's own item"); eq(e.pinned, true)
+    eq(ns.ProfileEdited(), true)
+    ns.SetSlotOff("food", true)
+    eq(entry(ns, "food").state, "off")
+    for _, r in ipairs(ns.Lacks()) do assert(r.slot ~= "food", "an off slot is never asked for") end
+    local next = ns.Next()
+    assert(not next or next.slot ~= "food", "nor offered")
+    -- another profile knows nothing of it
+    ns.SetPref("context", "farm")
+    eq(entry(ns, "elixir1").pick, p.elixir1, "farm keeps the advice")
+    assert(entry(ns, "food").state ~= "off")
+    eq(ns.ProfileEdited(), false)
+    ns.SetPref("context", "dungeon")
+    eq(entry(ns, "elixir1").pick, other)
+    ns.ResetProfile()
+    eq(entry(ns, "elixir1").pick, p.elixir1); eq(entry(ns, "elixir1").pinned or false, false)
+    assert(entry(ns, "food").state ~= "off")
+    -- a broken save
+    ns.cdb.profiles = 5
+    eq(type(ns.Profile().pins), "table")
+    ns.cdb.profiles = { dungeon = { pins = "x", off = 3 } }
+    ns.Invalidate()
+    assert(entry(ns, "elixir1"), "the kit still builds")
+end)
+
+test("the fight slots: health, the class's resource and a pre-pot; optional, with a cooldown, never the next thing", function()
+    local p = picks({ instance = "raid", raid = { { name = "Tester", me = true } } })
+    assert(p.health and p.resource and p.prepot, "all three have a pick")
+    Fake({ class = "WARRIOR", instance = "raid", raid = { { name = "Tester", me = true } },
+           items = { [p.health] = 5 }, cooldowns = { [p.health] = { 100000 - 30, 120 } } })
+    local ns = enter(Load())
+    local h = entry(ns, "health")
+    eq(h.fight, true); eq(h.optional, true); eq(h.use, p.health)
+    eq(h.cd, 90, "the cooldown left"); eq(h.cdDur, 120)
+    local next = ns.Next()
+    assert(not next or not ns.FIGHT[next.slot], "a fight potion is never the next thing to drink")
+    for _, r in ipairs(ns.Lacks()) do assert(not ns.FIGHT[r.slot]) end
+    -- the satchel: no ring, a shade of the cooldown's share
+    local look = ns.HudLook(h)
+    eq(look.ring, nil); eq(look.cd, 90); eq(look.shade, 0.75)
+    -- ready again
+    W.now = W.now + 100
+    W.Fire("BAG_UPDATE_COOLDOWN")
+    h = entry(ns, "health")
+    eq(h.cd, 0)
+    eq(ns.HudLook(h).shade, 0)
+    -- a buff: the shade is what ran out, and it breathes when it ends
+    eq(ns.HudLook({ state = "on", left = 900, at = W.now, pick = p.elixir1 }).ring, "ok")
+    local soon = ns.HudLook({ state = "soon", left = 60, at = W.now, pick = p.elixir1 })
+    eq(soon.ring, "soon"); eq(soon.pulse, true)
+    assert(soon.shade > 0.9, "almost run out")
+    eq(ns.HudLook(nil).shade, 0)
+end)
+
+test("what the kit gives: the stats added up by the spec's weights", function()
+    Fake({ class = "WARRIOR" })
+    local ns = enter(Load())
+    local D = ns.Data()
+    local a, b
+    for id, it in pairs(D.items) do
+        if it.stats and next(it.stats) and (tonumber(it.dur) or 0) > 0 then
+            if not a then a = id elseif not b and id ~= a then b = id end
+        end
+    end
+    local kit = { { slot = "elixir1", pick = a, state = "none" }, { slot = "elixir2", pick = b, state = "none" },
+                  { slot = "food", pick = a, state = "off" }, { slot = "boss", pick = a, state = "none" },
+                  { slot = "drink", pick = a, state = "idle", optional = true } }
+    local stat = next(D.items[a].stats)
+    local sum = ns.KitStats(kit, { w = { [stat] = 5 } })
+    eq(sum.slots, 2, "only what counts")
+    eq(sum.stats[1].stat, stat, "the heaviest for the spec first")
+    eq(sum.stats[1].value, D.items[a].stats[stat] + (D.items[b].stats[stat] or 0))
+    eq(sum.hour, nil, "no cost of an hour")
+end)
+
+test("the boss picks itself: the boss of the fight, then the next one alive; only with the setting, only in a raid", function()
+    Fake({ class = "WARRIOR", instance = "raid", raid = { { name = "Tester", me = true } }, boss = 250076 })
+    local ns = enter(Load())
+    local hyjal
+    for _, raid in ipairs(ns.RAIDS) do if raid.key == "HYJAL" then hyjal = raid end end
+    W.Fire("ENCOUNTER_START", 1, "x", 1, 40)
+    eq(ns.cdb.boss, 250076, "the boss of the boss frames")
+    W.Fire("ENCOUNTER_END", 1, "x", 1, 40, 0)
+    eq(ns.cdb.boss, 250076, "a wipe changes nothing")
+    W.Fire("ENCOUNTER_END", 1, "x", 1, 40, 1)
+    eq(ns.cdb.boss, hyjal.bosses[3][1], "the next boss of the raid")
+    -- the last boss goes back to the first one still alive
+    ns.cdb.boss = hyjal.bosses[#hyjal.bosses][1]
+    eq(ns.OnEncounterEnd(1), hyjal.bosses[1][1])
+    -- a secret guid, an unknown creature, the setting off, outside a raid
+    ns.cdb.boss = nil
+    UnitGUID = function() return W.SECRET end
+    eq(ns.EngagedBoss(), nil)
+    UnitGUID = function() return "Creature-0-1-2-3-5-0000000000" end
+    eq(ns.EngagedBoss(), nil); eq(ns.cdb.boss, nil)
+    UnitGUID = function() return "Creature-0-1-2-3-250076-0000000000" end
+    ns.SetPref("autoBoss", false)
+    eq(ns.EngagedBoss(), nil)
+    ns.SetPref("autoBoss", true)
+    W.instance = "party"
+    eq(ns.EngagedBoss(), nil)
+    eq(ns.cdb.boss, nil)
+end)
+
+test("a ready check: a card of what the character lacks; the raid is told only by the setting and only by who started it", function()
+    local p = picks({ instance = "raid", raid = { { name = "Tester", me = true }, { name = "Bob" } } })
+    local function start(db)
+        Fake({ class = "WARRIOR", instance = "raid", raid = { { name = "Tester", me = true }, { name = "Bob" } },
+               items = { [p.elixir1] = 2 }, db = db })
+        return enter(Load())
+    end
+    local ns = start(nil)
+    W.Fire("READY_CHECK", "Tester", 30)
+    eq(#W.toasts, 1, "one card")
+    eq(W.toasts[1].key, "ready")
+    assert(W.toasts[1].text:find(ns.L.SLOT_elixir1, 1, true), "names the slot")
+    eq(#W.chat, 0, "the raid is not told by itself")
+    -- the setting on: my own check tells the raid, another player's never
+    ns = start({ readyPost = true })
+    W.Fire("READY_CHECK", "Bob", 30)
+    eq(#W.chat, 0)
+    W.Fire("READY_CHECK", "Tester", 30)
+    assert(#W.chat >= 1, "told")
+    eq(W.chat[1][2], "RAID")
+    -- the card off, a fight, a pause, a secret name
+    ns = start({ readyCard = false, readyPost = true })
+    W.Fire("READY_CHECK", W.SECRET, 30)
+    eq(#W.toasts, 0); eq(#W.chat, 0)
+    ns = start({ readyPost = true })
+    W.combat = true
+    W.Fire("READY_CHECK", "Tester", 30)
+    eq(#W.toasts, 0); eq(#W.chat, 0)
+    W.combat = false
+    ns.Pause(true)
+    W.Fire("READY_CHECK", "Tester", 30)
+    eq(#W.toasts, 0); eq(#W.chat, 0)
+    -- nothing lacks: no card
+    ns = start({ context = "farm" })
+    for _, r in ipairs(ns.Kit()) do if not r.optional then ns.SetSlotOff(r.slot, true) end end
+    W.Fire("READY_CHECK", "Tester", 30)
+    eq(#W.toasts, 0)
+end)
+
+test("a whisper: one line of what a player lacks, only by the click, never in a fight, to yourself or twice", function()
+    Fake({ class = "WARRIOR", instance = "raid", raid = { { name = "Anna", me = true }, { name = "Bob", class = "MAGE" } } })
+    local ns = enter(Load())
+    local L = ns.L
+    eq(ns.WhisperLine({ food = true, elixirs = 1 }, nil, false), nil, "nothing to say")
+    eq(ns.WhisperLine({ hidden = true }, "fire", true), nil, "a hidden member is never blamed")
+    local line = ns.WhisperLine({ food = false, elixirs = 0 }, "fire", false)
+    assert(line:find(L.W_FOOD, 1, true) and line:find(L.W_ELIXIR, 1, true) and line:find(L.SCHOOL_fire, 1, true))
+    assert(ns.WhisperLine({ food = true, elixirs = 2 }, nil, true):find(L.W_FLASK, 1, true), "a flask when it is asked for")
+    eq(ns.WhisperLine({ food = true, elixirs = 0, flask = true }, nil, false), nil, "a flask stands for the elixirs")
+    ns.RaidScan()
+    local bob, me
+    for _, r in ipairs(ns.raid.rows) do if r.name == "Bob" then bob = r elseif r.me then me = r end end
+    local text = ns.Whisper(bob)
+    assert(text, "sent")
+    eq(#W.chat, 1); eq(W.chat[1][2], "WHISPER"); eq(W.chat[1][3], "Bob")
+    assert(#W.chat[1][1] <= ns.CHAT_MAX)
+    local again, why = ns.Whisper(bob)
+    eq(again, nil); eq(why, "wait")
+    eq(select(2, ns.Whisper(me)), "none")
+    W.now = W.now + ns.WHISPER_GAP + 1
+    W.combat = true
+    eq(select(2, ns.Whisper(bob)), "combat")
+    W.combat = false
+    ns.Pause(true)
+    eq(ns.Whisper(bob), nil)
+    eq(#W.chat, 1)
+    -- every language has the line
+    for _, tag in ipairs(ns.TAGS) do assert(ns.T[tag].WHISPER:find("%%s"), tag) end
+end)
+
+test("after a death: one notice of what fell off, none with the setting off", function()
+    local p = picks({ instance = "party" })
+    local function start(db)
+        Fake({ class = "WARRIOR", instance = "party", db = db, items = { [p.elixir1] = 2, [p.food] = 5 },
+               auras = { player = { { name = p.fed, left = 1500 } } } })
+        local ns = enter(Load())
+        ns.Kit()
+        return ns
+    end
+    local ns = start(nil)
+    eq(ns.wasOn.food ~= nil, true, "food was on")
+    W.dead = true
+    W.Fire("PLAYER_DEAD")
+    W.auras.player = {}
+    W.Fire("PLAYER_ALIVE")
+    eq(#W.toasts, 0, "still a ghost")
+    W.dead = false
+    W.Fire("PLAYER_UNGHOST")
+    W.now = W.now + 2
+    W.RunTimers()
+    eq(#W.toasts, 1); eq(W.toasts[1].key, "death")
+    assert(W.toasts[1].text:find(ns.L.SLOT_food, 1, true), "names what fell off")
+    assert(not W.toasts[1].text:find(ns.L.SLOT_elixir1, 1, true), "never what was not on")
+    W.Fire("PLAYER_UNGHOST")
+    W.now = W.now + 2
+    W.RunTimers()
+    eq(#W.toasts, 1, "once")
+    -- the buff survived: nothing
+    ns = start(nil)
+    W.Fire("PLAYER_DEAD"); W.Fire("PLAYER_UNGHOST")
+    W.now = W.now + 2; W.RunTimers()
+    eq(#W.toasts, 0)
+    -- the setting off
+    ns = start({ deathNote = false })
+    W.Fire("PLAYER_DEAD"); W.auras.player = {}; W.Fire("PLAYER_UNGHOST")
+    W.now = W.now + 2; W.RunTimers()
+    eq(#W.toasts, 0)
+end)
+
+test("the library as blocks in columns; two items side by side", function()
+    Fake({ class = "WARRIOR" })
+    local ns = enter(Load())
+    local blocks, _, total = ns.LibraryBlocks({})
+    local n = 0
+    for _, b in ipairs(blocks) do
+        assert(type(b.title) == "string" and #b.rows > 0, "a block has a head and rows")
+        n = n + #b.rows
+    end
+    eq(n, total)
+    local placed, tall = ns.LibraryColumns(blocks, 3, 0.5)
+    eq(#placed, #blocks)
+    local bottom = {}
+    for _, pl in ipairs(placed) do
+        assert(pl.col >= 1 and pl.col <= 3)
+        assert(pl.top >= (bottom[pl.col] or 0) - 1e-9, "no block over another")
+        bottom[pl.col] = pl.top + 1 + #pl.block.rows + 0.5
+        assert(bottom[pl.col] <= tall + 1e-9)
+    end
+    assert(bottom[1] and bottom[2] and bottom[3], "all three columns are used")
+    -- a comparison
+    local D = ns.Data()
+    local a, b
+    for id, it in pairs(D.items) do
+        if (tonumber(it.dur) or 0) > 0 then
+            if not a then a = id elseif not b and it.dur ~= D.items[a].dur then b = id end
+        end
+    end
+    local c = ns.Compare(a, b, function(id) return id == a and 100 or 300 end)
+    eq(#c.rows, 5); eq(type(c.clash), "boolean")
+    local by = {}
+    for _, row in ipairs(c.rows) do by[row.key] = row end
+    eq(by.dur.win, D.items[a].dur > D.items[b].dur and "a" or "b", "the longer one")
+    eq(by.price.win, "a", "the cheaper one")
+    eq(ns.Compare(a, -1), nil, "an unknown item")
+    eq(ns.Compare(a, a, function() return 5 end).rows[3].win, nil, "the same is no winner")
+    -- the page's picks: two at most, a third starts anew, a click on a picked one lets go
+    ns.LibClick(a); ns.LibClick(b)
+    eq(#ns.libPick, 2)
+    ns.LibClick(a)
+    eq(#ns.libPick, 1); eq(ns.libPick[1], b)
+    ns.LibClick(a); ns.LibClick(-5)
+    eq(#ns.libPick, 1); eq(ns.libPick[1], -5)
+    ns.LibClick(-5)
+    eq(ns.libPick, nil)
+end)
+
+test("the raid by groups: five marks a member, a hidden one has none", function()
+    Fake({ class = "WARRIOR", instance = "raid", raid = {
+        { name = "Anna", class = "PRIEST", group = 2, me = true }, { name = "Bob", class = "MAGE", group = 1 },
+        { name = "Cid", class = "ROGUE", group = 2 } } })
+    local ns = enter(Load())
+    local names = ns.AuraNames()
+    W.auras.raid1 = { { name = names.food, left = 600 }, { name = (next(names.elixir)), left = 600 } }
+    ns.RaidScan()
+    local groups = ns.RaidGroups("all")
+    eq(#groups, 2); eq(groups[1].group, 1); eq(groups[2].group, 2)
+    eq(#groups[2].rows, 2); eq(groups[2].ready, 1); eq(groups[1].ready, 0)
+    local pips = ns.MemberPips({ food = true, elixirs = 1 }, nil, false)
+    eq(pips[1], "on"); eq(pips[2], "on"); eq(pips[3], "dim"); eq(pips[4], "dim"); eq(pips[5], nil)
+    pips = ns.MemberPips({ food = false, elixirs = 0 }, "fire", true)
+    eq(pips[1], "no"); eq(pips[2], "dim"); eq(pips[4], "no"); eq(pips[5], "no")
+    eq(ns.MemberPips({ food = false, elixirs = 0 }, nil, false)[2], "no")
+    eq(ns.MemberPips({ flask = true, elixirs = 0, food = true }, nil, false)[2], "dim", "a flask stands for the elixirs")
+    eq(ns.MemberPips({ hidden = true }, "fire", true), nil)
+    ns.raidPick = "Bob"
+    eq(ns.RaidPicked().name, "Bob")
+    ns.raidPick = "Nobody"
+    eq(ns.RaidPicked(), nil, "a member who left is not picked")
+end)
+
+test("the satchel's flight: the icons fly out along the list's shape, land at their places, and never move in a fight", function()
+    local p = picks()
+    Fake({ class = "WARRIOR", items = { [p.food] = 4, [p.elixir1] = 2 } })
+    local ns = enter(Load())
+    eq(ns.db.hudAnim, true, "on at first")
+    -- the flight as plain numbers: it ends at the cell, starts near the satchel, whole only at the end
+    for _, layout in ipairs(ns.HUD_LAYOUTS) do
+        for _, d in ipairs(ns.HUD_DIRS) do
+            for n = 1, ns.HUD_MAX do
+                local cells = ns.HudPlaces(n, layout, d, "RIGHT")
+                local total = ns.HudFlightTime(n)
+                for i = 1, n do
+                    local x, y, a = ns.HudFlight(cells, layout, d, i, total)
+                    assert(math.abs(x - cells[i].x) < 0.001 and math.abs(y - cells[i].y) < 0.001, layout .. " ends at its place")
+                    eq(a, 1)
+                    local x0, y0, a0 = ns.HudFlight(cells, layout, d, i, 0)
+                    local far = math.sqrt(cells[i].x ^ 2 + cells[i].y ^ 2)
+                    assert(math.sqrt(x0 * x0 + y0 * y0) < far * 0.36, layout .. " starts at the satchel")
+                    eq(a0, 0)
+                end
+            end
+        end
+    end
+    eq(ns.HudFlight({}, "line", "right", 1, 0), nil)
+    -- a ring starts at the top, a fan at the middle of its side
+    local ring = ns.HudPlaces(4, "ring", "right", "RIGHT")
+    local x0, y0 = ns.HudFlight(ring, "ring", "right", 3, 0)
+    assert(math.abs(x0) < 0.001 and y0 > 0, "from the top")
+    local fan = ns.HudPlaces(5, "fan", "left", "RIGHT")
+    local fx, fy = ns.HudFlight(fan, "fan", "left", 1, 0)
+    assert(fx < 0 and math.abs(fy) < 0.001, "from the middle of the left side")
+    -- in the game: the mouse opens the list, the icons fly and land
+    ns.SetPref("hud", true)
+    local hud = ns.HudFrame()
+    ns.hudMouse = true
+    hud.main:GetScript("OnEnter")(hud.main)
+    eq(ns.HudFlying(), true)
+    eq(hud.icons[1].fade, 0)
+    ns.HudTick(0.05)
+    eq(ns.HudFlying(), true)
+    assert(hud.icons[1].fade > 0 and hud.icons[1].fade < 1, "on its way")
+    ns.HudTick(1)
+    eq(ns.HudFlying(), false)
+    eq(hud.icons[1].fade, 1)
+    eq(hud.icons[2].fade, 1)
+    -- a fight that starts in the middle of a flight lands them first; nothing is refused
+    ns.hudMouse = false
+    ns.HudTick(1)
+    eq(ns.HudIsOpen(), false)
+    ns.hudMouse = true
+    hud.main:GetScript("OnEnter")(hud.main)
+    ns.HudTick(0.05)
+    eq(ns.HudFlying(), true)
+    W.Fire("PLAYER_REGEN_DISABLED")
+    W.combat = true
+    eq(ns.HudFlying(), false, "landed before the lockdown")
+    eq(hud.icons[1].fade, 1)
+    ns.HudTick(0.05)
+    ns.HudFly(0.05)
+    eq(#W.blocked, 0)
+    W.combat = false
+    W.Fire("PLAYER_REGEN_ENABLED")
+    ns.hudMouse = false
+    ns.HudTick(1)
+    -- the switch takes the motion away: the list opens at once
+    ns.SetPref("hudAnim", false)
+    ns.hudMouse = true
+    hud.main:GetScript("OnEnter")(hud.main)
+    eq(ns.HudIsOpen(), true)
+    eq(ns.HudFlying(), false)
+    eq(hud.icons[1].fade, 1)
+    -- and so does Reduce motion
+    ns.hudMouse = false
+    ns.HudTick(1)
+    ns.SetPref("hudAnim", true)
+    GulliToolkitDB = GulliToolkitDB or {}
+    GulliToolkitDB.calm = true
+    ns.hudMouse = true
+    hud.main:GetScript("OnEnter")(hud.main)
+    eq(ns.HudFlying(), false, "calm: no flight")
+    GulliToolkitDB.calm = nil
+end)
+
+test("faces and pictures: a spec's own picture, a boss's display id, a stat's icon", function()
+    Fake({ class = "PRIEST" })
+    local ns = enter(Load())
+    eq(ns.SpecIcon(2, "PRIEST"), "Interface\\Icons\\Spell_Holy_GuardianSpirit", "Holy is not the paladin's bolt")
+    assert(ns.SpecIcon(2, "PRIEST") ~= ns.SpecIcon(1, "PALADIN"))
+    -- the game's own picture of the specialization wins
+    GetSpecializationInfoByID = function(id) return id, "Holy", "", 237542 end
+    eq(ns.SpecIcon(2, "PRIEST"), 237542)
+    GetSpecializationInfoByID = nil
+    local seen = {}
+    for _, raid in ipairs(ns.RAIDS) do
+        for _, b in ipairs(raid.bosses) do
+            assert(type(b[4]) == "number" and b[4] > 0, b[2] .. " has a face")
+            assert(not seen[b[4]], b[2] .. " shares no face")
+            seen[b[4]] = true
+            assert(b[3] == nil or type(b[3]) == "string")
+        end
+    end
+    local list, env = ns.ShownKit()
+    local n = 0
+    for _, row in ipairs(ns.OverviewRows(list, env, true)) do
+        if row.kv and row.pic then
+            n = n + 1
+            assert(row.pic:find("^Interface\\Icons\\"), "a game icon")
+        end
+    end
+    assert(n > 0, "the stats have pictures")
+    for stat in pairs(ns.Data().weights.PRIEST[2].w or {}) do
+        assert(ns.STAT_ICON[stat], stat .. " has an icon")
+    end
+end)
+
+test("the hub: registered with its window, its frame and its pause", function()
+    Fake({ class = "WARRIOR", hub = true })
+    local ns = enter(Load())
+    local r = W.registered
+    eq(r.key, "BuffAdvisor"); eq(r.slash, "/gba")
+    assert(r.window and r.pause and r.reset and r.move and r.export and r.summary, "the contract")
+    eq(r.frames[1].key, "hud")
+    eq(r.frames[1].get(), false, "the frame starts hidden")
+    r.frames[1].set(true)
+    eq(ns.db.hud, true)
+    r.reset()
+    eq(ns.db.hud, false)
+    local w = r.window()
+    assert(w, "the window for the hub")
+    assert(w.size, "one of the two widths")
+    local text = r.summary()
+    assert(text == nil or type(text) == "string")
+    eq(r.export()[1].db, "GulliBuffAdvisorDB")
+end)
+
+test("broken saved variables start clean", function()
+    Fake({ class = "WARRIOR", db = { context = 5, soonMin = "x", hudPoint = "bad" }, cdb = { spec = 9, boss = "z" } })
+    local ns = enter(Load())
+    eq(ns.db.context, "auto")
+    eq(ns.SpecIndex() >= 1 and ns.SpecIndex() <= 3, true)
+    eq(ns.Boss(), nil)
+    ns.SetPref("hud", true)
+    eq(ns.HudShown(), true, "a broken place falls back to the default one")
+end)
+
+test("the book: alone the window wears its cover, in the hub it looks like every module", function()
+    Fake({ class = "WARRIOR" })
+    local ns = enter(Load())
+    eq(ns.BookParts(), nil, "loading builds no cover")
+    local f = ns.Window()
+    f:Show()
+    ns.Refresh()
+    eq(ns.IsBook(), true, "alone it is a book")
+    local book = ns.BookParts()
+    eq(book.stud:IsShown(), true, "the stud closes it")
+    eq(f.close:IsShown(), false, "in place of the cross")
+    eq(book.bands[1]:IsShown(), true, "the cover")
+    eq(#book.tabs, 4, "a bookmark per page")
+    assert(#ns.BOOK_RIBBONS >= #book.tabs, "each with its colour")
+    for _, tab in ipairs(book.tabs) do eq(tab:IsShown(), true, "the bookmarks show") end
+    assert(ns.PageTop() < 20, "the page starts right under the header")
+    ns.BookTab(3):GetScript("OnClick")(ns.BookTab(3))
+    local _, _, lib = ns.Parts()
+    assert(lib.page, "a bookmark opens its page")
+    ns.ShowPage(1)
+    f.docked = true
+    ns.Refresh()
+    eq(ns.IsBook(), false, "docked it is no book")
+    eq(book.stud:IsShown(), false, "no stud")
+    eq(book.bands[1]:IsShown(), false, "no cover")
+    for _, tab in ipairs(book.tabs) do eq(tab:IsShown(), false, "no bookmarks") end
+    assert(ns.PageTop() >= 30, "under the page tabs")
+    f.docked = false
+    ns.Refresh()
+    eq(ns.IsBook(), true, "and alone again it is a book")
+end)
+
+test("the shopping list: what the kit lacks, only with Auctionator", function()
+    Fake({ class = "WARRIOR" })
+    local ns = enter(Load())
+    eq(ns.CanList(), false)
+    eq(ns.ExportList(), nil)
+    Fake({ class = "WARRIOR", auctionator = true })
+    ns = enter(Load())
+    eq(ns.CanList(), true)
+    local n = ns.ExportList()
+    assert(n and n > 0, "the missing items")
+    eq(#W.lists[1][2], n)
+end)
+
+W.finish()

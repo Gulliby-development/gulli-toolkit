@@ -40,12 +40,13 @@ Pulled without Inner Fire again? Gulli Reminders puts an icon on screen while so
 - **Weapon skill behind.** An icon with your weapon when its skill is far under the cap for your level (25 points at first, you set it), such as "Swords skill: 40 of 150". A new kind of weapon misses a lot until you train it. Only the weapons your class fights with count: priests, mages and warlocks see only the wand, hunters only the ranged weapon, druids nothing, the other classes the weapons in their hands.
 - **Gear for the moment.** With a Carrot on a Stick in your bags, an icon shows while you ride: a click puts it on. In the Eastern and Western Plaguelands, Stratholme and Scholomance the same for the Rune of the Dawn, the Seal of the Dawn or the Argent Dawn Commission (the best one you carry; nothing while you wear one of them), since the Scourge drop Scourgestones only while you wear one. Once you get off or leave, a second icon puts your own trinket back. Only out of a fight, since the game lets you swap a trinket only then. One switch, **Gear for the moment**, turns it off.
 - **Buffs from your group.** Turn it on, and when you lack Fortitude, Mark of the Wild, Intellect or a blessing, it shows who in your group can give it.
-- **Where it counts.** Class checks and consumables each have their own place: everywhere, only in a group, or only in dungeons and raids. Consumables start with dungeons and raids.
-- **A sound and a line on screen** when a new reminder shows up: always, only in dungeons and raids (the default), or never.
+- **One table of what is reminded where.** The **Where** tab of the window has a row per group (Class, Consumables, the Buff Advisor kit, Checks, Sound and text) and a column per kind of place (open world, dungeons, raids, battlegrounds, cities). A switch that is off keeps that group quiet there. The column of the place you are in now is lit. Each of the other tabs says in one line where its group works, with **Change** to go to the table.
+- **The Buff Advisor kit.** With Gulli Buff Advisor installed, Reminders shows what its kit wants you to use now and your bags hold: flask, elixirs, drink, food, protection for the boss. The window gets a **Kit** tab for it: a switch and what to remind of. Where is its row of the table (raids at first).
+- **A sound and a line on screen** when a new reminder shows up. They have their own row of the table (dungeons and raids at first); the icons show without them.
 - **Tanks.** Righteous Fury is on for a paladin who has the tank role, unless you turn it off.
 - **Easy to read.** A missing buff pulses red; one that runs out soon has a yellow ring and the time on it.
 - **A panel you place.** It starts hidden. Turn it on and place it in **Unlock frames** in `/gulli` (`/grm unlock`), with the other Gulli frames: there it shows every icon it can show. In the window, set the icon size, the opacity, a row or a column, and names with the icons. In a row each icon gets a short name under it, such as "MH: poison" (main hand) or "OH: stone" (off hand), so the icons never move.
-- **Also in a fight.** If you put a buff, a form, a stance or an oil on in combat, its icon goes away at once. A form, a stance or a paladin aura that drops in a fight shows beside the panel; the game lets an addon cast only after the fight, so use your own key for it. Other buffs (Well Fed, your class buffs) are checked in a fight too, except while the game hides them (a boss fight): then they only go away, and are checked again right after the fight. Nothing shows while you are dead or on a flight. In cities and inns too, unless you turn that off.
+- **Also in a fight.** If you put a buff, a form, a stance or an oil on in combat, its icon goes away at once. A form, a stance or a paladin aura that drops in a fight shows beside the panel; the game lets an addon cast only after the fight, so use your own key for it. Other buffs (Well Fed, your class buffs) are checked in a fight too, except while the game hides them (a boss fight): then they only go away, and are checked again right after the fight. Nothing shows while you are dead or on a flight. In cities and inns too, unless you turn their column off on the **Where** tab.
 
 <p align="center"><img src="panel.png" alt="The panel on screen" width="460"></p>
 
@@ -72,7 +73,7 @@ The camp gives stats such as Stamina. When the camp gives as much as your buff o
 <details>
 <summary><b>I see no icons. Why?</b></summary>
 
-Nothing is missing, or the panel waits: while you are dead, on a flight, in a city when you turned **Also in cities and inns** off, or outside a group or a dungeon when **Where to check** says so. The line at the bottom of the window says which. Open **Unlock frames** in `/gulli` to see where the icons appear, and check that **Reminders** is on there.
+Nothing is missing, or the panel waits: while you are dead, on a flight, or in a kind of place that is switched off for every group on the **Where** tab. The line at the bottom of the window says which. Open **Unlock frames** in `/gulli` to see where the icons appear, and check that **Reminders** is on there.
 </details>
 
 <details>

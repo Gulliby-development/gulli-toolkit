@@ -239,7 +239,11 @@ function Fake(spec)
     end
     -- W.items[id] = count in the bags; soul shards as before.
     W.items = spec.items or {}
-    C_Item = { GetItemCount = function(id) if id == 6265 then return W.shards end return W.items[id] or 0 end,
+    C_Item = { GetItemCount = function(id, _, uses)
+            if id == 6265 then return W.shards end
+            local n = W.items[id] or 0
+            return uses and n * ((W.charges or {})[id] or 1) or n
+        end,
                GetItemInfo = function(id) return "I", nil, 1, 1, 1, "", "", 1, "", 1, 0, id == 99 and 4 or 2, W.sub[id] end,
                GetItemNameByID = function(id) return "Item" .. id end,
                GetItemIconByID = function(id) return "icon" .. id end,

@@ -26,9 +26,19 @@ local function tip(owner, m)
         GameTooltip:AddLine(L.TIP_MISSING, 0.93, 0.42, 0.40)
     end
     if m.none then GameTooltip:AddLine(L.TIP_NONE, 0.93, 0.42, 0.40, true) end
+    if m.kitItem and not ns.moving then GameTooltip:AddLine(L.TIP_KIT_OFF, 0.6, 0.61, 0.66, true) end
     local hint = ns.moving and L.DRAG or m.act and L.TIP_ACT or (m.buy and L.TIP_BUY) or (m.pin and L.TIP_PIN) or L.TIP_LOCKED
     GameTooltip:AddLine(hint, 0.6, 0.61, 0.66, true)
     GameTooltip:Show()
+end
+
+function ns.KitItemOffClick(id, name, icon)
+    ns.SetKitItem(id, false)
+    if GameTooltip then GameTooltip:Hide() end
+    if S.Toast then
+        S.Toast({ key = "kitoff", icon = icon, title = L.KIT_OFF_T, text = L.KIT_OFF_X:format(name or ("item:" .. id)), seconds = 10,
+                  buttons = { { text = L.KIT_UNDO, onClick = function() ns.SetKitItem(id, true) end } } })
+    end
 end
 
 local function buildPanel()
@@ -60,6 +70,11 @@ end
 local function postClick(self, button, down)
     if down ~= keyDown() then return end
     local m = self.m
+    -- Shift and a right click on a Buff Advisor item: no reminder for that item any more (Undo on the notice).
+    if button == "RightButton" and m and m.kitItem and not ns.moving and IsShiftKeyDown and IsShiftKeyDown() then
+        ns.KitItemOffClick(m.kitItem, m.kitName, m.icon)
+        return
+    end
     if button == "RightButton" then ns.Toggle(); return end
     if ns.moving then return end
     if m and m.act and ns.NoteClick then ns.NoteClick(m.key) end
@@ -155,8 +170,8 @@ local function alert(missing)
     -- A pet skill hint has its own notice; the sound is for what is missing.
     local new = {}
     for _, m in ipairs(ns.NewOnes(missing)) do if not m.hint then new[#new + 1] = m end end
-    if #new == 0 or d.alert == "off" or ns.moving then return end
-    if d.alert == "instance" and not ns.PlaceOK("instance") then return end
+    -- The Sound and text row of the place table says where a new reminder rings.
+    if #new == 0 or ns.moving or not ns.GroupHere("alert") then return end
     if PlaySound then PlaySound(SOUNDKIT and SOUNDKIT.RAID_WARNING or 8959, "Master") end
     if UIErrorsFrame then UIErrorsFrame:AddMessage(new[1].text, 1, 0.72, 0.3) end
 end
@@ -424,6 +439,9 @@ local function column(body, width, anchor)
 end
 
 local CUSTOM_ROWS = 5
+local customList
+local KIT_ROWS = 3
+local kitList
 local PET_ROWS, PET_ROW_H = 4, 58
 
 -- The world map opened from a hint must not hide behind the window: while that map shows, the
@@ -564,216 +582,461 @@ local function petCard(parent)
     return card, card:Fit(listH)
 end
 
+-- The window (owner's OK of 2026-12-13): a tab per kind of reminder, each with a line that says
+-- where it works, and the Where tab with the one table of what is reminded where.
+ns.TABS = { "class", "items", "kit", "checks", "where", "look" }
+local TAB_ICON = {
+    class = "Interface\\Icons\\Spell_Holy_WordFortitude", items = "Interface\\Icons\\INV_Misc_Food_14",
+    kit = "Interface\\Icons\\INV_Potion_97", checks = "Interface\\Icons\\Trade_BlackSmithing",
+    where = "Interface\\Icons\\INV_Misc_Map_01", look = "Interface\\Icons\\INV_Misc_Spyglass_03",
+}
+-- The row of the place table a tab's reminders follow.
+local TAB_GROUP = { class = "class", items = "items", kit = "kit", checks = "checks" }
+ns.SPOT_ICON = {
+    world = "Interface\\Icons\\INV_Misc_Map_01", dungeon = "Interface\\Icons\\INV_Misc_Key_03",
+    raid = "Interface\\Icons\\INV_Misc_Head_Dragon_01", pvp = "Interface\\Icons\\INV_BannerPVP_02",
+    city = "Interface\\Icons\\Spell_Nature_Sleep",
+}
+ns.GROUP_ICON = {
+    class = TAB_ICON.class, items = TAB_ICON.items, kit = TAB_ICON.kit, checks = TAB_ICON.checks,
+    alert = "Interface\\Icons\\INV_Misc_Bell_01",
+}
+local tabs, tabKeys, pages, built, placeTable = nil, {}, {}, {}, nil
+local worksLines = {}
+
+local function tabIndex(key)
+    for i, k in ipairs(tabKeys) do if k == key then return i end end
+end
+
+-- "Works in: Dungeons, Raids" with a way to the table; one per tab that follows a row of it.
+local function worksLine(parent, group)
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetHeight(28)
+    f.icon = S.IconBox(f, 18, TAB_ICON.where)
+    f.icon:SetPoint("LEFT", 2, 0)
+    f.go = S.Button(f, 120, 28)
+    f.go:SetText(L.WORKS_CHANGE)
+    f.go:SetWidth(math.max(90, (tonumber(f.go.text and f.go.text:GetStringWidth()) or 80) + 24))
+    f.go:SetPoint("RIGHT", 0, 0)
+    f.go:SetScript("OnClick", function() ns.ShowTab("where") end)
+    f.text = S.Text(f, 12, S.MUTED)
+    f.text:SetPoint("LEFT", f.icon, "RIGHT", 8, 0)
+    f.text:SetPoint("RIGHT", f.go, "LEFT", -8, 0)
+    f.text:SetJustifyH("LEFT")
+    f.text:SetWordWrap(false)
+    function f:Refresh() self.text:SetText(ns.PlacesText(group)) end
+    f:SetScript("OnEnter", function(self)
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetText(ns.PlacesText(group), 1, 1, 1, 1, true)
+        GameTooltip:AddLine(L.WORKS_TIP, 0.6, 0.61, 0.66, true)
+        GameTooltip:Show()
+    end)
+    f:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    f:Refresh()
+    worksLines[#worksLines + 1] = f
+    return f
+end
+
+-- The table of the Where tab: a row per group, a switch per spot; the column of the spot the
+-- character is in now is lit and named under the table.
+local ROW_H, HEAD_H2 = 36, 50
+local function buildTable(parent, width)
+    local groups = {}
+    for _, g in ipairs(ns.GROUPS) do
+        if g ~= "kit" or ns.HasKit() then groups[#groups + 1] = g end
+    end
+    local card = S.Card(parent, L.SEC_WHERE, nil, TAB_ICON.where)
+    local inner = width - 2 * S.INSET
+    local labelW = math.floor(inner * 0.34)
+    local colW = math.floor((inner - labelW) / #ns.SPOTS)
+    local t = { cells = {}, cols = {}, rows = {} }
+    for j, spot in ipairs(ns.SPOTS) do
+        local x = labelW + (j - 1) * colW
+        local lit = card.body:CreateTexture(nil, "BACKGROUND")
+        lit:SetColorTexture(1, 1, 1, 0.05)
+        lit:SetPoint("TOPLEFT", x + 2, 0)
+        lit:SetSize(colW - 4, HEAD_H2 + #groups * ROW_H)
+        lit:Hide()
+        local icon = S.IconBox(card.body, 20, ns.SPOT_ICON[spot])
+        icon:SetPoint("TOP", card.body, "TOPLEFT", x + colW / 2, -4)
+        local name = S.Text(card.body, 12, S.TEXT)
+        name:SetPoint("TOP", icon, "BOTTOM", 0, -4)
+        name:SetWidth(colW - 6)
+        name:SetJustifyH("CENTER")
+        name:SetWordWrap(false)
+        name:SetText(L["SPOT_" .. spot:upper()])
+        t.cols[spot] = { lit = lit, name = name }
+    end
+    for i, g in ipairs(groups) do
+        local y = -(HEAD_H2 + (i - 1) * ROW_H)
+        local line = S.Divider(card.body, S.LINE)
+        line:SetPoint("TOPLEFT", 0, y)
+        line:SetPoint("TOPRIGHT", 0, y)
+        local icon = S.IconBox(card.body, 20, ns.GROUP_ICON[g])
+        icon:SetPoint("LEFT", card.body, "TOPLEFT", 2, y - ROW_H / 2)
+        local name = S.Text(card.body, 13, S.TEXT)
+        name:SetPoint("LEFT", icon, "RIGHT", 8, 0)
+        name:SetWidth(labelW - 36)
+        name:SetJustifyH("LEFT")
+        name:SetWordWrap(false)
+        name:SetText(L["GROUP_" .. g:upper()])
+        local hit = CreateFrame("Frame", nil, card.body)
+        hit:SetPoint("TOPLEFT", 0, y)
+        hit:SetSize(labelW, ROW_H)
+        hit:EnableMouse(true)
+        hit:SetScript("OnEnter", function(self)
+            if not GameTooltip then return end
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(L["GROUP_" .. g:upper()])
+            GameTooltip:AddLine(L["GROUP_" .. g:upper() .. "_D"], 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        hit:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+        t.rows[g] = { name = name, icon = icon }
+        t.cells[g] = {}
+        for j, spot in ipairs(ns.SPOTS) do
+            local sw = S.MiniSwitch(card.body)
+            sw:SetPoint("CENTER", card.body, "TOPLEFT", labelW + (j - 1) * colW + colW / 2, y - ROW_H / 2)
+            sw:SetScript("OnClick", function(self) ns.SetPlace(g, spot, not self:GetChecked()) end)
+            sw:SetScript("OnEnter", function(self)
+                if not GameTooltip then return end
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                GameTooltip:SetText(L["GROUP_" .. g:upper()] .. ", " .. L["SPOT_" .. spot:upper()])
+                GameTooltip:AddLine(L["SPOT_" .. spot:upper() .. "_D"], 1, 1, 1, true)
+                GameTooltip:Show()
+            end)
+            sw:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+            t.cells[g][spot] = sw
+        end
+    end
+    local bodyH = HEAD_H2 + #groups * ROW_H
+    t.now = S.Text(card.body, 12, S.MUTED)
+    t.now:SetPoint("TOPLEFT", 2, -(bodyH + 10))
+    t.now:SetPoint("RIGHT", 0, 0)
+    t.now:SetJustifyH("LEFT")
+    t.now:SetWordWrap(false)
+    function t:Refresh()
+        local here = ns.SpotNow()
+        for spot, c in pairs(self.cols) do
+            c.lit:SetShown(spot == here)
+            local col = spot == here and S.GOLD or S.TEXT
+            c.name:SetTextColor(col[1], col[2], col[3], 1)
+        end
+        for g, row in pairs(self.cells) do
+            -- the kit's row is dim while the kit's reminders are off as a whole
+            local dim = g == "kit" and ns.db.kit ~= true
+            self.rows[g].name:SetAlpha(dim and 0.45 or 1)
+            for spot, sw in pairs(row) do
+                sw:SetChecked(ns.PlaceOn(g, spot))
+                sw:SetAlpha(dim and 0.45 or 1)
+            end
+        end
+        self.now:SetText(L.WHERE_NOW:format(L["SPOT_" .. here:upper()]))
+    end
+    t.card = card
+    t:Refresh()
+    return card, card:Fit(bodyH + 10 + 18), t
+end
+
 local function build()
     frame = S.Window("GulliRemindersFrame", L.TITLE, S.WIDE_W, S.DOCK_H)
     -- Showing and placing the panel is the hub's (Frames on screen), so the footer holds only the status.
     local ft = S.Footer(frame)
     frame.tiles = {}
-    local body, width = frame.body, frame.inner[1]
-    local colW = math.floor((width - S.GAP) / 2)
-    local leftScroll, left = column(body, colW, "LEFT")
-    local rightScroll, right = column(body, colW, "RIGHT")
-    local leftCol, rightCol = leftScroll.child, rightScroll.child
-    local cw = colW - 10
+    frame.grids = {}
     frame.steppers = {}
+    local body, width = frame.body, frame.inner[1]
+    local cw = width - 10
     local function stepper(key, step, min, max, fmt)
         local st = S.Stepper(body, function() return ns.db[key] end, function(v) ns.SetPref(key, v) end,
             step, min, max, fmt, 104)
         frame.steppers[#frame.steppers + 1] = st
         return st
     end
-    local function place(key, label, desc)
-        return pick(key, label, desc, ns.PLACES, function(v) return L["PLACE_" .. v] end)
+    local function grid(page, st, sections, cols)
+        local card, h, g = S.CompactCard(page.inner, cw, sections, cols or 3)
+        st:Add(card, h)
+        frame.grids[#frame.grids + 1] = g
+        return g
     end
-
-    -- Left: what to check.
+    -- A page under the tabs, built when it first shows: its line of where it works, then make(page, stack).
+    local function newPage(key, make)
+        local page = S.ScrollPage(body, width)
+        page:SetPoint("TOPLEFT", 0, -30 - S.GAP)
+        page:SetPoint("BOTTOMRIGHT")
+        local st = S.Stack(page.inner)
+        if TAB_GROUP[key] then st:Add(worksLine(page.inner, TAB_GROUP[key]), 28, 6) end
+        make(page, st)
+        page:SetContent(st:Height())
+        return page
+    end
     local className = UnitClass("player")
-    local rows = {}
-    for _, b in ipairs(ns.ClassBuffs()) do
-        local key = b.key
-        rows[#rows + 1] = { b.name, not b.known and L.NOT_KNOWN or nil,
-            function() return ns.Tracked({ key = key, on = b.on, tank = b.tank }) end,
-            function(v) ns.SetTracked(key, v) end, icon = b.icon }
-    end
-    -- The class's own supplies: what goes on the weapons, the items it makes, pet, ammo, shards.
     local e = ns.Extras()
-    local mine = {}
-    local function classSwitch(key, label, desc, icon)
-        return { label, desc, function() return ns.ClassPref(key) end, function(v) ns.SetClassPref(key, v) end, icon = icon }
-    end
-    local kit = e.weapon
-    if kit then
-        mine[#mine + 1] = classSwitch("weapon", L["KIT_" .. kit.kind], L["KIT_" .. kit.kind .. "_D"], ns.KIT_ICON[kit.kind])
-        if kit.spells then
-            frame.tiles.main = imbuePick(body)
-            mine[#mine + 1] = { L.OPT_IMBUE, nil, icon = ns.OPT_ICON.mainHand, control = frame.tiles.main }
-        else
-            local function hand(key, label, icon)
-                frame.tiles[key] = itemPick(body, function() return ns.ClassPref(key) end,
-                    function(v) ns.SetClassPref(key, v) end, function() return ns.WeaponPick(key, true) end,
-                    ns.KIT_ICON[kit.kind], L["KIT_" .. kit.kind])
-                mine[#mine + 1] = { label, nil, icon = icon, control = frame.tiles[key] }
+    local makers = {}
+
+    -- Class: the buffs, what goes on the weapons, the items the class makes, pet, ammo, shards.
+    makers.class = function(page, st)
+        local rows = {}
+        for _, b in ipairs(ns.ClassBuffs()) do
+            local key = b.key
+            rows[#rows + 1] = { b.name, not b.known and L.NOT_KNOWN or nil,
+                function() return ns.Tracked({ key = key, on = b.on, tank = b.tank }) end,
+                function(v) ns.SetTracked(key, v) end, icon = b.icon }
+        end
+        local mine = {}
+        local function classSwitch(key, label, desc, icon)
+            return { label, desc, function() return ns.ClassPref(key) end, function(v) ns.SetClassPref(key, v) end, icon = icon }
+        end
+        local kit = e.weapon
+        if kit then
+            mine[#mine + 1] = classSwitch("weapon", L["KIT_" .. kit.kind], L["KIT_" .. kit.kind .. "_D"], ns.KIT_ICON[kit.kind])
+            if kit.spells then
+                frame.tiles.main = imbuePick(body)
+                mine[#mine + 1] = { L.OPT_IMBUE, nil, icon = ns.OPT_ICON.mainHand, control = frame.tiles.main }
+            else
+                local function hand(key, label, icon)
+                    frame.tiles[key] = itemPick(body, function() return ns.ClassPref(key) end,
+                        function(v) ns.SetClassPref(key, v) end, function() return ns.WeaponPick(key, true) end,
+                        ns.KIT_ICON[kit.kind], L["KIT_" .. kit.kind])
+                    mine[#mine + 1] = { label, nil, icon = icon, control = frame.tiles[key] }
+                end
+                hand("main", L.HAND_MAIN, ns.OPT_ICON.mainHand)
+                if kit.off then hand("off", L.HAND_OFF, ns.OPT_ICON.offHand) end
             end
-            hand("main", L.HAND_MAIN, ns.OPT_ICON.mainHand)
-            if kit.off then hand("off", L.HAND_OFF, ns.OPT_ICON.offHand) end
         end
-    end
-    for _, c in ipairs(ns.ClassItems()) do
-        local row = classSwitch(c.key:lower(), L["OPT_" .. c.key], not c.spell and L.NOT_KNOWN or nil,
-            ns.SpellIconOf(c.spell or c.spells[#c.spells]))
-        mine[#mine + 1] = row
-    end
-    if e.pet then
-        local r = switch("pet", L.OPT_PET)
-        r.icon = ns.PetIcon()
-        mine[#mine + 1] = r
-        local _, class = UnitClass("player")
-        if class == "WARLOCK" then
-            local names = {}
-            for _, id in ipairs(ns.WARLOCK_PETS) do names[id] = ns.SpellNameOf(id) end
-            local r2 = pick("lockPet", L.OPT_LOCK_PET, nil, ns.WARLOCK_PETS, function(v) return names[v] or "?" end,
-                function() return ns.db.lockPet or ns.WARLOCK_PETS[1] end)
-            r2.icon = ns.PetIcon()
-            mine[#mine + 1] = r2
+        for _, c in ipairs(ns.ClassItems()) do
+            mine[#mine + 1] = classSwitch(c.key:lower(), L["OPT_" .. c.key], not c.spell and L.NOT_KNOWN or nil,
+                ns.SpellIconOf(c.spell or c.spells[#c.spells]))
         end
+        if e.pet then
+            local r = switch("pet", L.OPT_PET)
+            r.icon = ns.PetIcon()
+            mine[#mine + 1] = r
+            local _, class = UnitClass("player")
+            if class == "WARLOCK" then
+                local names = {}
+                for _, id in ipairs(ns.WARLOCK_PETS) do names[id] = ns.SpellNameOf(id) end
+                local r2 = pick("lockPet", L.OPT_LOCK_PET, nil, ns.WARLOCK_PETS, function(v) return names[v] or "?" end,
+                    function() return ns.db.lockPet or ns.WARLOCK_PETS[1] end)
+                r2.icon = ns.PetIcon()
+                mine[#mine + 1] = r2
+            end
+        end
+        if e.petSkills then
+            local r = switch("petSkills", L.OPT_PETSKILLS, L.OPT_PETSKILLS_D)
+            local set = r[4]
+            r[4] = function(v) set(v); if v then ns.CheckPetSkills() end end
+            mine[#mine + 1] = r
+        end
+        if e.petFeed then
+            local r = switch("petFeed", L.OPT_PETFEED, L.OPT_PETFEED_D)
+            r.icon = ns.SpellIconOf(6991) or r.icon
+            mine[#mine + 1] = r
+        end
+        -- The hawk bar's show switch, here too, since a hunter looks for it in the window
+        -- (owner's request of 2026-12-05); the place is set in the hub's Unlock mode.
+        if e.hawks then
+            local r = switch("hawks", L.FR_HAWKS, L.OPT_HAWKS_D)
+            r.icon = ns.HawkIcon and ns.HawkIcon() or r.icon
+            mine[#mine + 1] = r
+        end
+        if e.ammo then mine[#mine + 1] = switch("ammo", L.OPT_AMMO, nil, numberEdit(body, "ammoMin")) end
+        if e.shards then mine[#mine + 1] = switch("shards", L.OPT_SHARDS, nil, numberEdit(body, "shardsMin")) end
+        local sections = {}
+        if #rows > 0 then sections[#sections + 1] = { L.SEC_BUFFS .. ", " .. className, rows } end
+        if #mine > 0 then sections[#sections + 1] = { L.SEC_CLASS .. ", " .. className, mine } end
+        sections[#sections + 1] = { L.SEC_GROUP, { switch("others", L.OPT_OTHERS, L.OPT_OTHERS_D) } }
+        grid(page, st, sections)
+        if #rows == 0 then
+            local card = S.Card(page.inner, L.SEC_BUFFS, className)
+            local p, ph = S.Paragraph(card.body, L.NO_BUFFS, cw - 2 * S.INSET)
+            p:SetPoint("TOPLEFT")
+            st:Add(card, card:Fit(ph))
+        end
+        if e.petSkills then st:Add(petCard(page.inner)) end
     end
-    if e.petSkills then
-        local r = switch("petSkills", L.OPT_PETSKILLS, L.OPT_PETSKILLS_D)
-        local set = r[4]
-        r[4] = function(v) set(v); if v then ns.CheckPetSkills() end end
-        mine[#mine + 1] = r
-    end
-    if e.petFeed then
-        local r = switch("petFeed", L.OPT_PETFEED, L.OPT_PETFEED_D)
-        r.icon = ns.SpellIconOf(6991) or r.icon
-        mine[#mine + 1] = r
-    end
-    -- The hawk bar's show switch, here too, since a hunter looks for it in the window
-    -- (owner's request of 2026-12-05); the place is set in the hub's Unlock mode.
-    if e.hawks then
-        local r = switch("hawks", L.FR_HAWKS, L.OPT_HAWKS_D)
-        r.icon = ns.HawkIcon and ns.HawkIcon() or r.icon
-        mine[#mine + 1] = r
-    end
-    if e.ammo then mine[#mine + 1] = switch("ammo", L.OPT_AMMO, nil, numberEdit(body, "ammoMin")) end
-    if e.shards then mine[#mine + 1] = switch("shards", L.OPT_SHARDS, nil, numberEdit(body, "shardsMin")) end
-    local other = {}
-    other[#other + 1] = switch("durability", L.OPT_DURABILITY, nil, numberEdit(body, "durMin"))
-    other[#other + 1] = switch("bags", L.OPT_BAGS, nil, numberEdit(body, "bagsMin"))
-    other[#other + 1] = switch("weaponSkill", L.OPT_SKILL, nil, numberEdit(body, "skillGap"))
-    other[#other + 1] = switch("gear", L.OPT_GEAR, L.OPT_GEAR_D)
-    other[#other + 1] = switch("others", L.OPT_OTHERS, L.OPT_OTHERS_D)
-    other[#other + 1] = { L.OPT_SOON, nil, icon = ns.OPT_ICON.soonMin, short = short("soonMin"),
-        control = stepper("soonMin", 1, 0, 15, function(v) return v == 0 and L.OFF or L.MIN:format(v) end) }
-    other[#other + 1] = place("where", L.OPT_WHERE)
 
-    -- Consumables: food (the tile shows the one a click eats), and where to check them.
-    frame.tiles.food = itemPick(body, function() return ns.db.foodItem end, function(v) ns.SetPref("foodItem", v) end,
-        function() return ns.FoodPick(true) end, ns.OPT_ICON.food, L.SET_FOOD_TIP)
-    local sections = {}
-    if #rows > 0 then sections[#sections + 1] = { L.SEC_BUFFS .. ", " .. className, rows } end
-    if #mine > 0 then sections[#sections + 1] = { L.SEC_CLASS .. ", " .. className, mine } end
-    sections[#sections + 1] = { L.SEC_OTHER, other }
-    sections[#sections + 1] = { L.SEC_ITEMS, {
-        switch("food", L.OPT_FOOD),
-        switch("attractor", L.OPT_ATTRACTOR, L.OPT_ATTRACTOR_D),
-        { L.SET_FOOD, nil, icon = ns.OPT_ICON.foodItem, control = frame.tiles.food },
-        place("whereItems", L.OPT_WHERE_ITEMS, L.OPT_WHERE_ITEMS_D),
-    } }
-    local kc, kh, checks = S.CompactCard(leftCol, cw, sections)
-    left:Add(kc, kh)
-    if #rows == 0 then
-        local card = S.Card(leftCol, L.SEC_BUFFS, className)
-        local p, ph = S.Paragraph(card.body, L.NO_BUFFS, cw - 2 * S.INSET)
+    -- Consumables: food (the tile shows the one a click eats), the attractor, the player's own.
+    makers.items = function(page, st)
+        frame.tiles.food = itemPick(body, function() return ns.db.foodItem end, function(v) ns.SetPref("foodItem", v) end,
+            function() return ns.FoodPick(true) end, ns.OPT_ICON.food, L.SET_FOOD_TIP)
+        grid(page, st, { { L.SEC_ITEMS, {
+            switch("food", L.OPT_FOOD),
+            { L.SET_FOOD, nil, icon = ns.OPT_ICON.foodItem, control = frame.tiles.food },
+            switch("attractor", L.OPT_ATTRACTOR, L.OPT_ATTRACTOR_D .. "\n" .. L.ATTRACTOR_WHERE),
+        } } })
+        local own = S.Card(page.inner, L.SEC_CUSTOM, nil, "Interface\\Icons\\INV_Misc_Note_02")
+        local drop = S.DropZone(own.body, L.DROP, function()
+            local id = cursorItem()
+            if id then ns.AddItem(id) end
+        end, 40)
+        drop:SetPoint("TOPLEFT")
+        drop:SetPoint("TOPRIGHT")
+        local hint = S.Note(own.body, 12)
+        hint:SetPoint("TOPLEFT", drop, "BOTTOMLEFT", 0, -6)
+        hint:SetPoint("TOPRIGHT", drop, "BOTTOMRIGHT", 0, -6)
+        hint:SetText(L.CUSTOM_HINT)
+        local listH = CUSTOM_ROWS * 36
+        local list = S.List(own.body, 36, function(r)
+            r.icon = S.IconBox(r, 26)
+            r.icon:SetPoint("LEFT", 0, 0)
+            r.del = S.Button(r, 28, 28)
+            r.del:SetText("x")
+            r.del:SetPoint("RIGHT", 0, 0)
+            r.min = S.Stepper(r, function() return r.c and r.c.min or 1 end,
+                function(v) ns.SetCustom(r.i, "min", v) end, 1, 1, 200, nil, 90)
+            r.min:SetPoint("RIGHT", r.del, "LEFT", -6, 0)
+            r.kind = S.Button(r, 70, 28)
+            r.kind:SetPoint("RIGHT", r.min, "LEFT", -6, 0)
+            r.name = S.Text(r, 12)
+            r.name:SetPoint("LEFT", r.icon, "RIGHT", 8, 0)
+            r.name:SetPoint("RIGHT", r.kind, "LEFT", -8, 0)
+            r.name:SetWordWrap(false)
+            r.del:SetScript("OnClick", function() ns.RemoveCustom(r.i) end)
+            r.kind:SetScript("OnClick", function()
+                if r.c and r.c.id then ns.SetCustom(r.i, "kind", r.c.kind == "count" and "buff" or "count") end
+            end)
+        end, function(r, c, i)
+            r.c, r.i = c, i
+            if c.spell then
+                r.icon:SetIcon(ns.SpellIconOf(c.spell))
+                r.name:SetText(ns.SpellNameOf(c.spell) or ("#" .. c.spell))
+                r.kind:SetText(L.KIND_SPELL)
+                r.kind:SetEnabled(false)
+                r.min:Hide()
+            else
+                r.icon:SetIcon(ns.ItemIcon(c.id))
+                r.name:SetText(ns.ItemName(c.id) or ("#" .. c.id))
+                r.kind:SetText(c.kind == "count" and L.KIND_COUNT or L.KIND_BUFF)
+                r.kind:SetEnabled(true)
+                r.min:SetShown(c.kind == "count")
+                r.min:Refresh()
+            end
+        end)
+        list:SetPoint("TOPLEFT", hint, "BOTTOMLEFT", 0, -8)
+        list:SetPoint("RIGHT", own.body, "RIGHT", -10, 0)
+        list:SetHeight(listH)
+        customList = list
+        st:Add(own, own:Fit(40 + 6 + 30 + 8 + listH))
+    end
+
+    -- Gulli Buff Advisor's kit: on or off, what of it, and the items switched off one by one.
+    makers.kit = function(page, st)
+        local kitOn = function() return ns.db.kit == true end
+        local kinds = {}
+        for _, kind in ipairs(ns.KIT_KINDS) do
+            kinds[#kinds + 1] = { L["OPT_KIT_" .. kind:upper()], L["OPT_KIT_" .. kind:upper() .. "_D"],
+                function() return ns.KitKindOn(kind) end, function(v) ns.SetKitKind(kind, v) end,
+                icon = ns.KIT_KIND_ICON[kind], when = kitOn }
+        end
+        local main = switch("kit", L.OPT_KIT, L.OPT_KIT_D)
+        local set = main[4]
+        main[4] = function(v) set(v); if placeTable then placeTable:Refresh() end end
+        grid(page, st, {
+            { L.SEC_KIT, { main } },
+            { L.SEC_KIT_WHAT, kinds },
+        })
+        local kcard = S.Card(page.inner, L.SEC_KIT_ITEMS, nil, ns.OPT_ICON.kit)
+        local kH = KIT_ROWS * 32
+        local klist = S.List(kcard.body, 32, function(r)
+            r.icon = S.IconBox(r, 24)
+            r.icon:SetPoint("LEFT", 0, 0)
+            r.del = S.Button(r, 28, 28)
+            r.del:SetText("x")
+            r.del:SetPoint("RIGHT", 0, 0)
+            r.name = S.Text(r, 12)
+            r.name:SetPoint("LEFT", r.icon, "RIGHT", 8, 0)
+            r.name:SetPoint("RIGHT", r.del, "LEFT", -8, 0)
+            r.name:SetWordWrap(false)
+            r.del:SetScript("OnClick", function() if r.id then ns.SetKitItem(r.id, true) end end)
+            r.del:HookScript("OnEnter", function(self)
+                if not GameTooltip then return end
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                GameTooltip:SetText(L.KIT_BACK, 1, 1, 1, 1, true)
+                GameTooltip:Show()
+            end)
+            r.del:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+        end, function(r, id)
+            r.id = id
+            r.icon:SetIcon(ns.ItemIcon(id))
+            r.name:SetText(ns.ItemName(id) or ("#" .. id))
+        end)
+        klist:SetPoint("TOPLEFT")
+        klist:SetPoint("RIGHT", kcard.body, "RIGHT", -10, 0)
+        klist:SetHeight(kH)
+        local kempty = S.Empty(klist)
+        kempty:Set(L.KIT_ITEMS_NONE, L.KIT_ITEMS_HINT)
+        function klist:Refresh()
+            local items = ns.KitItemsOff()
+            self:SetData(items)
+            kempty:SetShown(#items == 0)
+        end
+        kitList = klist
+        st:Add(kcard, kcard:Fit(kH))
+    end
+
+    makers.checks = function(page, st)
+        grid(page, st, { { L.SEC_CHECKS, {
+            switch("durability", L.OPT_DURABILITY, nil, numberEdit(body, "durMin")),
+            switch("bags", L.OPT_BAGS, nil, numberEdit(body, "bagsMin")),
+            switch("weaponSkill", L.OPT_SKILL, nil, numberEdit(body, "skillGap")),
+            switch("gear", L.OPT_GEAR, L.OPT_GEAR_D),
+        } } }, 2)
+    end
+
+    makers.where = function(page, st)
+        local card, h
+        card, h, placeTable = buildTable(page.inner, cw)
+        st:Add(card, h)
+        local note = S.Card(page.inner)
+        local p, ph = S.Paragraph(note.body, L.WHERE_NOTE, cw - 2 * S.INSET)
         p:SetPoint("TOPLEFT")
-        left:Add(card, card:Fit(ph))
+        st:Add(note, note:Fit(ph))
     end
 
-    -- Right: when and how the panel shows, then the player's own reminders.
-    local pc, ph, looks = S.CompactCard(rightCol, cw, {
-        { L.SEC_WHEN, {
-            switch("inRest", L.OPT_REST, L.OPT_REST_D),
-            pick("alert", L.OPT_ALERT, nil, ns.ALERTS, function(v) return L["ALERT_" .. v] end),
-        } },
-        { L.SEC_PANEL, {
+    makers.look = function(page, st)
+        grid(page, st, { { L.SEC_PANEL, {
             { L.OPT_SIZE, nil, icon = ns.OPT_ICON.size, short = short("size"), control = stepper("size", 4, 24, 64) },
             { L.OPT_ALPHA, nil, icon = ns.OPT_ICON.alpha, short = short("alpha"),
               control = stepper("alpha", 10, 20, 100, function(v) return v .. "%" end) },
             switch("labels", L.OPT_LABELS),
             switch("vertical", L.OPT_VERTICAL),
-        } },
-    })
-    right:Add(pc, ph)
+            { L.OPT_SOON, nil, icon = ns.OPT_ICON.soonMin, short = short("soonMin"),
+              control = stepper("soonMin", 1, 0, 15, function(v) return v == 0 and L.OFF or L.MIN:format(v) end) },
+        } } }, 2)
+    end
 
-    if e.petSkills then right:Add(petCard(rightCol)) end
-
-    local own = S.Card(rightCol, L.SEC_CUSTOM, nil, "Interface\\Icons\\INV_Misc_Note_02")
-    local drop = S.DropZone(own.body, L.DROP, function()
-        local id = cursorItem()
-        if id then ns.AddItem(id) end
-    end, 40)
-    drop:SetPoint("TOPLEFT")
-    drop:SetPoint("TOPRIGHT")
-    local hint = S.Note(own.body, 12)
-    hint:SetPoint("TOPLEFT", drop, "BOTTOMLEFT", 0, -6)
-    hint:SetPoint("TOPRIGHT", drop, "BOTTOMRIGHT", 0, -6)
-    hint:SetText(L.CUSTOM_HINT)
-    local listH = CUSTOM_ROWS * 36
-    local list = S.List(own.body, 36, function(r)
-        r.icon = S.IconBox(r, 26)
-        r.icon:SetPoint("LEFT", 0, 0)
-        r.del = S.Button(r, 28, 28)
-        r.del:SetText("x")
-        r.del:SetPoint("RIGHT", 0, 0)
-        r.min = S.Stepper(r, function() return r.c and r.c.min or 1 end,
-            function(v) ns.SetCustom(r.i, "min", v) end, 1, 1, 200, nil, 90)
-        r.min:SetPoint("RIGHT", r.del, "LEFT", -6, 0)
-        r.kind = S.Button(r, 70, 28)
-        r.kind:SetPoint("RIGHT", r.min, "LEFT", -6, 0)
-        r.name = S.Text(r, 12)
-        r.name:SetPoint("LEFT", r.icon, "RIGHT", 8, 0)
-        r.name:SetPoint("RIGHT", r.kind, "LEFT", -8, 0)
-        r.name:SetWordWrap(false)
-        r.del:SetScript("OnClick", function() ns.RemoveCustom(r.i) end)
-        r.kind:SetScript("OnClick", function()
-            if r.c and r.c.id then ns.SetCustom(r.i, "kind", r.c.kind == "count" and "buff" or "count") end
-        end)
-    end, function(r, c, i)
-        r.c, r.i = c, i
-        if c.spell then
-            r.icon:SetIcon(ns.SpellIconOf(c.spell))
-            r.name:SetText(ns.SpellNameOf(c.spell) or ("#" .. c.spell))
-            r.kind:SetText(L.KIND_SPELL)
-            r.kind:SetEnabled(false)
-            r.min:Hide()
-        else
-            r.icon:SetIcon(ns.ItemIcon(c.id))
-            r.name:SetText(ns.ItemName(c.id) or ("#" .. c.id))
-            r.kind:SetText(c.kind == "count" and L.KIND_COUNT or L.KIND_BUFF)
-            r.kind:SetEnabled(true)
-            r.min:SetShown(c.kind == "count")
-            r.min:Refresh()
+    local labels, icons = {}, {}
+    tabKeys = {}
+    for _, key in ipairs(ns.TABS) do
+        if key ~= "kit" or ns.HasKit() then
+            tabKeys[#tabKeys + 1] = key
+            labels[#labels + 1] = L["TAB_" .. key:upper()]
+            icons[#icons + 1] = TAB_ICON[key]
         end
-    end)
-    list:SetPoint("TOPLEFT", hint, "BOTTOMLEFT", 0, -8)
-    list:SetPoint("RIGHT", own.body, "RIGHT", -10, 0)
-    list:SetHeight(listH)
-    frame.custom = list
-    right:Add(own, own:Fit(40 + 6 + 30 + 8 + listH))
-
-    leftCol:SetHeight(left:Height())
-    leftScroll:Update(left:Height())
-    rightCol:SetHeight(right:Height())
-    rightScroll:Update(right:Height())
+    end
+    local function show(i)
+        local key = tabKeys[i]
+        if not pages[key] then pages[key] = newPage(key, makers[key]); built[#built + 1] = key end
+        for k, pg in pairs(pages) do pg:SetShown(k == key) end
+        if frame:IsShown() then ns.Refresh() end
+    end
+    tabs = S.PageTabs(body, labels, nil, show, nil, icons)
+    show(1)
 
     refreshWindow = function(missing, why)
         if not frame:IsShown() then return end
         for _, st in ipairs(frame.steppers) do st:Refresh() end
         for _, t in pairs(frame.tiles) do t:Refresh() end
-        frame.custom:SetData(ns.db.custom)
+        for _, w in ipairs(worksLines) do w:Refresh() end
+        if placeTable then placeTable:Refresh() end
+        if customList then customList:SetData(ns.db.custom) end
+        if kitList then kitList:Refresh() end
         if petList then petList:Refresh() end
         local reason = why and L["STATUS_" .. why:upper()]
-        if reason then ft:SetStatus(reason, S.MUTED)
+        if why == "place" then ft:SetStatus(L.STATUS_PLACE:format(L["SPOT_" .. ns.SpotNow():upper()]), S.MUTED)
+        elseif reason then ft:SetStatus(reason, S.MUTED)
         elseif #missing == 0 then ft:SetStatus(L.STATUS_NONE, S.GOOD)
         else
             local names = {}
@@ -782,8 +1045,19 @@ local function build()
         end
     end
     frame:HookScript("OnShow", function() ns.Refresh() end)
-    frame.grids = { checks, looks }
 end
+
+-- Shows a tab by its key (ns.TABS) or its number; false for one the window does not have.
+function ns.ShowTab(key)
+    ns.Window()
+    local i = type(key) == "number" and key or tabIndex(key)
+    if not (i and tabKeys[i]) then return false end
+    tabs:Select(i)
+    return true
+end
+
+-- For the tests and the previews: the pages built so far by key, the tabs' keys, the place table.
+function ns.Parts() return { pages = pages, tabs = tabKeys, table = placeTable } end
 
 -- After a reset: every switch and button shows the saved value again.
 function ns.RebuildWindow()

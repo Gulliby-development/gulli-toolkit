@@ -68,8 +68,8 @@ ns.IMBUES = { 8232, 8024, 8033, 8017 }
 -- What each class puts on its weapons. kind names the texts and the icon; lists are the item
 -- lists in the order they are tried ("STONES" by the weapon's kind); spells are imbues the
 -- player casts instead; off: the off hand too, when it holds a weapon; on: the start value;
--- level: the item lists start at this level (poisons); consumable: bought, so checked where the
--- consumables are, else where the class buffs are. A new class item goes here with a test.
+-- level: the item lists start at this level (poisons); consumable: bought, not cast (every
+-- weapon supply follows the Class row of the place table). A new class item goes here with a test.
 ns.KITS = {
     ROGUE = { kind = "POISON", lists = { "POISONS", "STONES" }, off = true, on = true, level = 20 },
     WARRIOR = { kind = "STONE", lists = { "STONES" }, off = true, on = false, consumable = true },
@@ -139,18 +139,19 @@ ns.SWAPS = {
 -- Alliance's; both cast spell 1297774, ItemXItemEffect of the 1.60.1 client).
 ns.ATTRACTORS = { 281371, 275730 }
 ns.ATTRACT_BUFF = 1297774
-ns.PLACES = { "always", "group", "instance" }
-ns.ALERTS = { "off", "always", "instance" }
 local MAIN_HAND = 16
 local SOUL_SHARD = 6265
 local AMMO_SLOT, OFF_HAND = 0, 17
 local ITEM_WEAPON = 2
 
 ns.DEFAULTS = {
-    show = false, inRest = true, track = {}, ammo = true, shards = true, pet = true,
+    show = false, track = {}, ammo = true, shards = true, pet = true,
     ammoMin = 200, shardsMin = 3, soonMin = 3,
     size = 40, alpha = 100, labels = true, vertical = false, classes = {},
-    food = true, where = "always", whereItems = "instance", alert = "instance",
+    food = true,
+    -- What is reminded where: a group of ns.GROUPS -> a spot of ns.SPOTS -> true or false; unset
+    -- is ns.PLACE_DEFAULT. The one place setting: the Where tab's table.
+    places = {},
     durability = true, durMin = 20, bags = true, bagsMin = 2, weaponSkill = true, skillGap = 25, others = false, custom = {},
     -- A hunter's pet: hints for a higher rank of its skills (Pets.lua), and the skills turned off.
     petSkills = true, petOff = {},
@@ -159,6 +160,9 @@ ns.DEFAULTS = {
     -- Inside a dungeon or raid: the Elemental Attractor (or the Arcane Censer) is in the bags and
     -- its buff, Magical Awareness, is not on: a click uses it.
     attractor = true,
+    kit = true,
+    -- Of that kit: the kinds of slot (ns.KIT_KINDS) and the single items the player wants no reminder for.
+    kitOff = {}, kitItemOff = {},
     gear = true, swapBack = {},
     -- A hunter's hawk bar (Hawks.lua): how many hawks fly and their time left. A frame on the
     -- screen, so off at first; the hub's Unlock mode shows and places it.
@@ -361,7 +365,8 @@ function ns.OnError(msg)
     return false
 end
 
-local function itemCount(id) return ((C_Item and C_Item.GetItemCount) or GetItemCount)(id) or 0 end
+-- An item with charges (a weapon oil) counts by its charges: three oils of five are 15.
+local function itemCount(id) return ((C_Item and C_Item.GetItemCount) or GetItemCount)(id, false, true) or 0 end
 local function offHandWeapon()
     local id = GetInventoryItemID("player", OFF_HAND)
     if not id then return false end
@@ -488,15 +493,179 @@ function ns.Tracked(b)
     return v
 end
 
--- Does a reminder for this place setting show here? always | group | instance.
-function ns.PlaceOK(w)
-    if w == "group" then return (IsInGroup and IsInGroup()) and true or false end
-    if w == "instance" then
-        if not IsInInstance then return false end
-        local inside, kind = IsInInstance()
-        return inside and (kind == "party" or kind == "raid") or false
+-- The kind of place the character is in: world, dungeon, raid or pvp (a battleground or an arena).
+ns.PLACE_KINDS = { "world", "dungeon", "raid", "pvp" }
+function ns.PlaceKind()
+    if not IsInInstance then return "world" end
+    local inside, kind = IsInInstance()
+    if not inside then return "world" end
+    if kind == "raid" then return "raid" end
+    if kind == "pvp" or kind == "arena" then return "pvp" end
+    if kind == "party" or kind == "scenario" then return "dungeon" end
+    return "world"
+end
+
+-- What is reminded where (owner's OK of 2026-12-13): one table. Its rows are the groups, its
+-- columns the spots: the four kinds of place and, for the open world while the character rests,
+-- cities and inns.
+ns.GROUPS = { "class", "items", "kit", "checks", "alert" }
+ns.SPOTS = { "world", "dungeon", "raid", "pvp", "city" }
+local ALL = { world = true, dungeon = true, raid = true, pvp = true, city = true }
+local INSIDE = { world = false, dungeon = true, raid = true, pvp = false, city = false }
+ns.PLACE_DEFAULT = {
+    class = ALL, checks = ALL, items = INSIDE, alert = INSIDE,
+    kit = { world = false, dungeon = false, raid = true, pvp = false, city = false },
+}
+-- The spot the character is in now.
+function ns.SpotNow()
+    local kind = ns.PlaceKind()
+    if kind == "world" and IsResting and IsResting() then return "city" end
+    return kind
+end
+local function placeRow(group)
+    if type(ns.db.places) ~= "table" then ns.db.places = {} end
+    if type(ns.db.places[group]) ~= "table" then ns.db.places[group] = {} end
+    return ns.db.places[group]
+end
+-- Is this group reminded in this spot? A broken or missing value is the default.
+function ns.PlaceOn(group, spot)
+    local def = ns.PLACE_DEFAULT[group]
+    if not def or def[spot] == nil then return false end
+    local v = placeRow(group)[spot]
+    if type(v) ~= "boolean" then v = def[spot] end
+    return v
+end
+function ns.SetPlace(group, spot, on)
+    local def = ns.PLACE_DEFAULT[group]
+    if not def or def[spot] == nil then return end
+    placeRow(group)[spot] = on and true or false
+    if ns.Refresh then ns.Refresh() end
+end
+function ns.GroupHere(group) return ns.PlaceOn(group, ns.SpotNow()) end
+-- The spots a group is on in, in table order, and whether that is all of them.
+function ns.PlacesOf(group)
+    local out = {}
+    for _, spot in ipairs(ns.SPOTS) do
+        if ns.PlaceOn(group, spot) then out[#out + 1] = spot end
     end
-    return true
+    return out, #out == #ns.SPOTS
+end
+-- "Works in: Dungeons, Raids", for the line on each tab.
+function ns.PlacesText(group)
+    local list, all = ns.PlacesOf(group)
+    if all then return L.WORKS_ALL end
+    if #list == 0 then return L.WORKS_NONE end
+    local names = {}
+    for i, spot in ipairs(list) do names[i] = L["SPOT_" .. spot:upper()] end
+    return L.WORKS_IN:format(table.concat(names, ", "))
+end
+
+-- Inside a dungeon or a raid?
+local function inInstance()
+    if not IsInInstance then return false end
+    local inside, kind = IsInInstance()
+    return inside and (kind == "party" or kind == "raid") or false
+end
+
+-- Older saves asked "where" six times (inWorld..inPvp, inRest, where, whereItems, kitIn, alert);
+-- once, before the defaults are filled in, they become the table. A value the old save lacked
+-- counts as its old default; "in a group" becomes everywhere.
+local OLD_PLACE = { "inWorld", "inDungeon", "inRaid", "inPvp", "inRest", "where", "whereItems", "kitIn", "alert" }
+function ns.MigratePlaces(db)
+    local any = false
+    for _, k in ipairs(OLD_PLACE) do if db[k] ~= nil then any = true end end
+    if any and type(db.places) ~= "table" then
+        local glob = { world = db.inWorld ~= false, dungeon = db.inDungeon ~= false, raid = db.inRaid ~= false,
+                       pvp = db.inPvp ~= false }
+        local function by(w, spot)
+            if w == "instance" then return spot == "dungeon" or spot == "raid" end
+            return true
+        end
+        local kitIn = type(db.kitIn) == "table" and db.kitIn or {}
+        local whereItems = db.whereItems == nil and "instance" or db.whereItems
+        local alert = db.alert == nil and "instance" or db.alert
+        local t = { class = {}, items = {}, kit = {}, checks = {}, alert = {} }
+        for spot, on in pairs(glob) do
+            t.class[spot] = on and by(db.where, spot)
+            t.checks[spot] = t.class[spot]
+            t.items[spot] = on and by(whereItems, spot)
+            local k = kitIn[spot]
+            if type(k) ~= "boolean" then k = ns.PLACE_DEFAULT.kit[spot] end
+            t.kit[spot] = on and k
+            t.alert[spot] = alert ~= "off" and by(alert, spot)
+        end
+        local rest = db.inRest ~= false
+        for _, g in ipairs({ "class", "items", "kit", "checks" }) do t[g].city = rest and t[g].world end
+        t.alert.city = t.alert.world
+        db.places = t
+    end
+    for _, k in ipairs(OLD_PLACE) do db[k] = nil end
+end
+
+-- What Gulli Buff Advisor says to use now, as reminders, in the spots of the kit's row of the
+-- place table (raids at first); read through its public answer with every field checked.
+-- Nothing without that addon.
+local KIT_SKIP = { main = true, off = true, camp = true, combat = true, health = true, resource = true, prepot = true }
+-- The short word under a kit icon: what kind of thing it is, not "Kit".
+local KIT_CAP = { flask = "CAP_KIT_FLASK", elixir1 = "CAP_KIT_ELIXIR", elixir2 = "CAP_KIT_ELIXIR", drink = "CAP_KIT_DRINK",
+                  food = "CAP_KIT_FOOD", boss = "CAP_KIT_BOSS" }
+-- The kinds the player can switch off one by one, in window order, and the kind of each kit slot.
+ns.KIT_KINDS = { "flask", "elixir", "drink", "food", "boss" }
+ns.KIT_KIND_ICON = {
+    flask = "Interface\\Icons\\INV_Potion_62", elixir = "Interface\\Icons\\INV_Potion_32",
+    drink = "Interface\\Icons\\INV_Drink_03", food = "Interface\\Icons\\INV_Misc_Food_15",
+    boss = "Interface\\Icons\\INV_Potion_24",
+}
+local KIT_KIND = { flask = "flask", elixir1 = "elixir", elixir2 = "elixir", drink = "drink", food = "food", boss = "boss" }
+local function kitSet(key)
+    if type(ns.db[key]) ~= "table" then ns.db[key] = {} end
+    return ns.db[key]
+end
+-- Is Buff Advisor there to ask? Its settings show only then.
+function ns.HasKit()
+    return type(GulliBuffAdvisor) == "table" and type(GulliBuffAdvisor.Missing) == "function"
+end
+function ns.KitKindOn(kind) return kitSet("kitOff")[kind] ~= true end
+function ns.SetKitKind(kind, on)
+    kitSet("kitOff")[kind] = (not on) and true or nil
+    if ns.Refresh then ns.Refresh() end
+end
+function ns.KitItemOn(id) return kitSet("kitItemOff")[id] ~= true end
+function ns.SetKitItem(id, on)
+    if type(id) ~= "number" then return end
+    kitSet("kitItemOff")[id] = (not on) and true or nil
+    if ns.Refresh then ns.Refresh() end
+end
+-- The items switched off one by one, by id, for the window's list.
+function ns.KitItemsOff()
+    local out = {}
+    for id, off in pairs(kitSet("kitItemOff")) do
+        if type(id) == "number" and off == true then out[#out + 1] = id end
+    end
+    table.sort(out)
+    return out
+end
+
+function ns.KitMissing()
+    local out = {}
+    local api = GulliBuffAdvisor
+    if type(api) ~= "table" or type(api.Missing) ~= "function" then return out end
+    if not ns.GroupHere("kit") then return out end
+    local ok, list = pcall(api.Missing)
+    if not ok or type(list) ~= "table" then return out end
+    for _, m in ipairs(list) do
+        if type(m) == "table" and type(m.slot) == "string" and type(m.item) == "number" and not KIT_SKIP[m.slot]
+            and not (m.slot == "food" and ns.db.food) and not (m.optional and m.slot ~= "boss")
+            and ns.KitKindOn(KIT_KIND[m.slot] or m.slot) and ns.KitItemOn(m.item) then
+            local name = type(m.name) == "string" and m.name or ("item:" .. m.item)
+            out[#out + 1] = { key = "KIT_" .. m.slot:upper(), text = L.KIT:format(name), cap = L[KIT_CAP[m.slot] or "CAP_KIT"] or L.CAP_KIT,
+                              icon = type(m.icon) == "string" and m.icon or itemIcon(m.item),
+                              left = type(m.left) == "number" and m.left or nil,
+                              act = { type = "item", item = "item:" .. m.item }, unsure = m.unsure == true,
+                              kitItem = m.item, kitName = name }
+        end
+    end
+    return out
 end
 
 -- The weakest equipped item, in percent of its durability; nil when nothing can break.
@@ -745,7 +914,7 @@ function ns.Swaps()
 end
 
 -- What is missing now: { { key, text, icon, left } }, and as the second value why nothing is
--- checked ("off", "combat", "dead", "rest") when that is so.
+-- checked ("off", "combat", "dead", "rest", "place") when that is so.
 function ns.Missing()
     local out = {}
     local db = ns.db
@@ -755,7 +924,9 @@ function ns.Missing()
     local fight = InCombatLockdown() and "combat" or nil
     if UnitIsDeadOrGhost and UnitIsDeadOrGhost("player") then return out, "dead" end
     if UnitOnTaxi and UnitOnTaxi("player") then return out, "taxi" end
-    if not db.inRest and IsResting() then return out, "rest" end
+    -- The place table: which groups are reminded in this spot. None of them: nothing to check.
+    local here, items, checks = ns.GroupHere("class"), ns.GroupHere("items"), ns.GroupHere("checks")
+    if not (here or items or checks or (db.kit and ns.HasKit() and ns.GroupHere("kit"))) then return out, "place" end
     local class = playerClass()
     local level = UnitLevel("player")
     local soon = (db.soonMin or 0) * 60
@@ -771,7 +942,6 @@ function ns.Missing()
     end
     local told = hiding and C_Secrets and C_Secrets.ShouldAurasBeSecret and true
     local function look(name) return lookup(have, hidden, name, hiding) end
-    local here, items = ns.PlaceOK(db.where), ns.PlaceOK(db.whereItems)
     local function cast(id) return { type = "spell", spell = spellName(id) } end
     for _, b in ipairs(here and ns.ClassBuffs(class) or {}) do
         if b.known and ns.Tracked(b) then
@@ -809,7 +979,7 @@ function ns.Missing()
     local limit = math.max(60, soon) * 1000
     local function weak(has, left) return not has or (left or 0) < limit end
     local kit = ns.KITS[class]
-    if kit and ns.ClassPref("weapon", class) and (kit.consumable and items or not kit.consumable and here) then
+    if kit and ns.ClassPref("weapon", class) and here then
         local hands = { { "main", MAIN_HAND, hasMain, mainLeft, "WEAPON" } }
         if kit.off and offHandWeapon() then hands[2] = { "off", OFF_HAND, hasOff, offLeft, "WEAPON_OFF" } end
         for _, h in ipairs(hands) do
@@ -873,7 +1043,7 @@ function ns.Missing()
                               unsure = unsure }
         end
     end
-    local attract = db.attractor and ns.PlaceOK("instance") and firstInBags(ns.ATTRACTORS)
+    local attract = db.attractor and inInstance() and firstInBags(ns.ATTRACTORS)
     local aura = attract and spellName(ns.ATTRACT_BUFF)
     if aura then
         local left = look(aura)
@@ -883,6 +1053,11 @@ function ns.Missing()
             out[#out + 1] = { key = "ATTRACTOR", text = L.ATTRACTOR:format(aura), cap = L.CAP_ATTRACTOR, icon = itemIcon(attract),
                               left = left or nil, act = { type = "item", item = "item:" .. attract }, unsure = unsure }
         end
+    end
+    -- Where the player wants the kit: what Gulli Buff Advisor's kit wants used now and the bags hold (flask, elixirs,
+    -- firewater, the boss's protection). Weapons and food are this module's own reminders.
+    if db.kit then
+        for _, m in ipairs(ns.KitMissing()) do out[#out + 1] = m end
     end
     for i, c in ipairs(items and db.custom or {}) do
         local key = "CUSTOM" .. i
@@ -914,24 +1089,24 @@ function ns.Missing()
             end
         end
     end
-    if here and db.durability then
+    if checks and db.durability then
         local pct = ns.Durability()
         if pct and pct < db.durMin then
             out[#out + 1] = { key = "DURABILITY", text = L.DURABILITY:format(math.floor(pct)),
                               icon = "Interface\\Icons\\Trade_BlackSmithing" }
         end
     end
-    if here and db.weaponSkill then
+    if checks and db.weaponSkill then
         for _, w in ipairs(ns.LowSkills(db.skillGap or 25)) do
             out[#out + 1] = { key = "SKILL" .. w.skill, text = L.WEAPON_SKILL:format(w.name or "?", w.rank, w.max),
                               cap = L.CAP_SKILL, icon = itemIcon(w.item) }
         end
     end
     -- Equipping waits for the end of a fight, so a swap shows only out of one.
-    if db.gear and not fight then
+    if checks and db.gear and not fight then
         for _, m in ipairs(ns.Swaps()) do out[#out + 1] = m end
     end
-    if here and db.bags then
+    if checks and db.bags then
         local free = ns.FreeSlots()
         if free and free < db.bagsMin then
             out[#out + 1] = { key = "BAGS", text = L.BAGS:format(free), icon = "Interface\\Icons\\INV_Misc_Bag_08" }
@@ -1218,6 +1393,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3)
         if a1 ~= ADDON then return end
         if type(GulliRemindersDB) ~= "table" then GulliRemindersDB = {} end
         ns.db = GulliRemindersDB
+        ns.MigratePlaces(ns.db)
         ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
         migrate(ns.db)
         if ns.PetInit then ns.PetInit() end
@@ -1294,7 +1470,6 @@ function GulliReminders_Toggle() ns.Toggle() end
 -- The game icon of each switch, in the window and in the hub.
 ns.OPT_ICON = {
     show = "Interface\\Icons\\Spell_Holy_MindVision",
-    inRest = "Interface\\Icons\\Spell_Nature_Sleep",
     mainHand = "Interface\\Icons\\INV_Sword_04",
     offHand = "Interface\\Icons\\INV_Weapon_ShortBlade_05",
     foodItem = "Interface\\Icons\\INV_Misc_Food_15",
@@ -1305,12 +1480,12 @@ ns.OPT_ICON = {
     gear = "Interface\\Icons\\Ability_Mount_RidingHorse",
     others = "Interface\\Icons\\Spell_Holy_PrayerOfHealing02",
     where = "Interface\\Icons\\INV_Misc_Map_01",
-    whereItems = "Interface\\Icons\\INV_Drink_05",
     alert = "Interface\\Icons\\INV_Misc_Bell_01",
     ammo = "Interface\\Icons\\INV_Ammo_Arrow_02",
     petSkills = "Interface\\Icons\\Ability_Hunter_BeastCall02",
     petFeed = "Interface\\Icons\\Ability_Hunter_BeastTraining",
     attractor = "Interface\\Icons\\Spell_Arcane_ArcanePotency",
+    kit = "Interface\\Icons\\INV_Potion_97",
     shards = "Interface\\Icons\\INV_Misc_Gem_Amethyst_02",
     soonMin = "Interface\\Icons\\INV_Misc_PocketWatch_01",
     size = "Interface\\Icons\\INV_Misc_Spyglass_03",
@@ -1350,8 +1525,8 @@ do
         open = function() ns.Toggle() end,
         window = function() return ns.Window and ns.Window() end,
         options = {
-            option("inRest", ns.L.OPT_REST),
             option("food", ns.L.OPT_FOOD),
+            option("durability", ns.L.OPT_DURABILITY),
         },
         frames = frames,
         move = function(on) ns.Move(on) end,

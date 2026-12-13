@@ -1755,6 +1755,8 @@ local REM_ICONS = { [1243] = "Interface\\Icons\\Spell_Holy_WordFortitude", [588]
 local REM_ITEMS = { [2892] = { "Deadly Poison", "Interface\\Icons\\Ability_Rogue_DualWeild" },
     [6949] = { "Instant Poison II", "Interface\\Icons\\Ability_Poisons" },
     [13928] = { "Grilled Squid", "Interface\\Icons\\INV_Misc_Fish_13" },
+    [13457] = { "Greater Fire Protection Potion", "Interface\\Icons\\INV_Potion_24" },
+    [13510] = { "Flask of the Titans", "Interface\\Icons\\INV_Potion_62" },
     [12404] = { "Dense Sharpening Stone", "Interface\\Icons\\INV_Stone_SharpeningStone_05" },
     [12643] = { "Dense Weightstone", "Interface\\Icons\\INV_Stone_WeightStone_05" },
     [20749] = { "Brilliant Wizard Oil", "Interface\\Icons\\INV_Potion_105" } }
@@ -1800,6 +1802,30 @@ S.reminders = {
                        left = { Spell1243 = 140 } },
               before = remStage, open = function(ns) ns.db.point = { "CENTER", 0, 20 }; ns.Refresh() end,
               crop = "GulliRemindersStage" },
+    -- With Gulli Buff Advisor a Kit tab joins: its switch, what of it, the items switched off.
+    kit = { spec = { class = "PRIEST", known = { 1243, 588, 976 }, auras = { "Spell1243" }, left = { Spell1243 = 140 },
+                     db = { point = { "BOTTOMLEFT", 0, 0 }, kitOff = { boss = true }, places = { kit = { pvp = true } },
+                            kitItemOff = { [13457] = true, [13510] = true } } },
+            before = function(W, ...)
+                GulliBuffAdvisor = { api = 1, Missing = function() return {} end }
+                return remIcons(W, ...)
+            end,
+            open = function(ns) ns.Toggle(); ns.ShowTab("kit") end },
+    -- The one table of what is reminded where, with the kit's row while Buff Advisor is there.
+    where = { spec = { class = "PRIEST", known = { 1243, 588, 976 }, auras = { "Spell1243" }, left = { Spell1243 = 140 },
+                       db = { point = { "BOTTOMLEFT", 0, 0 } } },
+              before = function(W, ...)
+                  GulliBuffAdvisor = { api = 1, Missing = function() return {} end }
+                  return remIcons(W, ...)
+              end,
+              open = function(ns) ns.Toggle(); ns.ShowTab("where") end },
+    items = { spec = { class = "PRIEST", known = { 1243, 588, 976 }, items = { [13928] = 3 },
+                       db = { point = { "BOTTOMLEFT", 0, 0 }, food = true, foodItem = 13928 } },
+              before = remIcons, open = function(ns) ns.Toggle(); ns.ShowTab("items") end },
+    checks = { spec = { class = "PRIEST", known = { 1243, 588, 976 }, db = { point = { "BOTTOMLEFT", 0, 0 } } },
+               before = remIcons, open = function(ns) ns.Toggle(); ns.ShowTab("checks") end },
+    look = { spec = { class = "PRIEST", known = { 1243, 588, 976 }, db = { point = { "BOTTOMLEFT", 0, 0 } } },
+             before = remIcons, open = function(ns) ns.Toggle(); ns.ShowTab("look") end },
     -- A row with captions: each short caption sits under its own icon.
     captions = { spec = { class = "ROGUE", level = 30, items = { [6949] = 5, [13928] = 3 }, offHand = 50,
                           weapon = { false, 0, false, 0 }, db = { labels = true, food = true, foodItem = 13928 } },
@@ -2631,6 +2657,57 @@ local function mbOpen(ns, W, slot)
     ns.Toggle()
     ns.Show(slot or "head")
 end
+-- Buff Advisor: a Fury warrior in a raid with half the kit in the bags, and a raid of twelve.
+local BA_ICON = { flask = "INV_Potion_62", elixir1 = "INV_Potion_33", elixir2 = "INV_Potion_32", elixir = "INV_Potion_33",
+    drink = "INV_Drink_03", food = "INV_Misc_Food_14", main = "INV_Stone_SharpeningStone_05", off = "INV_Stone_02",
+    camp = "INV_Misc_Bag_10", boss = "INV_Potion_24", combat = "INV_Potion_41" }
+local function baOpen(ns, W, page)
+    C_Item.GetItemNameByID = function(id) local it = ns.Item(id); return it and it.name or ("Item " .. id) end
+    C_Item.GetItemIconByID = function(id)
+        local it = ns.Item(id)
+        return "Interface\\Icons\\" .. (BA_ICON[it and it.slot] or "INV_Misc_QuestionMark")
+    end
+    C_Spell.GetSpellName = function(id) return id == ns.WELL_FED and "Well Fed" or ("Spell " .. id) end
+    W.instance = "raid"
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    local kit = ns.Kit()
+    local by = {}
+    for _, r in ipairs(kit) do by[r.slot] = r.pick end
+    W.items = { [by.elixir1 or 0] = 3, [by.food or 0] = 12, [by.drink or 0] = 4 }
+    W.auras.player = { { name = "Buff" .. (by.flask or 0), left = 5400 }, { name = "Buff" .. (by.elixir2 or 0), left = 95 } }
+    if by.elixir2 then W.items[by.elixir2] = 2 end
+    local names = ns.AuraNames()
+    local flask, elixir = next(names.flask), next(names.elixir)
+    local classes = { "WARRIOR", "PRIEST", "MAGE", "ROGUE", "DRUID", "HUNTER", "WARLOCK", "PALADIN", "WARRIOR", "PRIEST", "MAGE", "ROGUE" }
+    local who = { "Gulliby", "Aldana", "Brom", "Cassia", "Derwen", "Elric", "Fenna", "Garrick", "Hilde", "Ivo", "Jorun", "Kestrel" }
+    W.raid = {}
+    for i, n in ipairs(who) do
+        W.raid[i] = { name = n, class = classes[i], group = math.floor((i - 1) / 5) + 1, me = i == 1 }
+        local a = {}
+        if i % 4 ~= 2 then a[#a + 1] = { name = names.food, left = 900 } end
+        if i % 3 ~= 0 then a[#a + 1] = { name = elixir, left = 900 } end
+        if i % 5 == 0 then a[#a + 1] = { name = flask, left = 900 } end
+        W.auras["raid" .. i] = a
+    end
+    ns.Invalidate()
+    ns.Toggle()
+    if page then ns.ShowPage(page) end
+end
+local baSpec = function() return { level = 60, class = "WARRIOR", tabs = { 5, 31, 15 } } end
+S.buffadvisor = { default = { spec = baSpec(), open = function(ns, W) baOpen(ns, W) end },
+    boss = { spec = baSpec(), open = function(ns, W) baOpen(ns, W); ns.SetBoss(256409); ns.kitSlot = "boss"; ns.Refresh() end },
+    slot = { spec = baSpec(), open = function(ns, W) baOpen(ns, W); ns.kitSlot = "elixir1"; ns.Refresh() end },
+    raid = { spec = baSpec(), open = function(ns, W) baOpen(ns, W, 2); ns.raidPick = "Brom"; ns.Refresh() end },
+    compare = { spec = baSpec(), open = function(ns, W) baOpen(ns, W, 3); ns.libType = "elixir"; ns.libPick = { 13452, 9206 }; ns.Refresh() end },
+    library = { spec = baSpec(), open = function(ns, W) baOpen(ns, W, 3) end },
+    settings = { spec = baSpec(), open = function(ns, W) baOpen(ns, W, 4) end },
+    ring = { spec = baSpec(), open = function(ns, W) baOpen(ns, W); ns.db.hudLayout = "ring"; ns.ShowPage(4) end },
+    fan = { spec = baSpec(), open = function(ns, W) baOpen(ns, W); ns.db.hudLayout = "fan"; ns.db.hudDir = "up"; ns.ShowPage(4) end },
+    double = { spec = baSpec(), open = function(ns, W) baOpen(ns, W); ns.db.hudLayout = "double"; ns.db.hudDir = "down"; ns.ShowPage(4) end },
+    column = { spec = baSpec(), open = function(ns, W) baOpen(ns, W); ns.db.hudDir = "down"; ns.ShowPage(4) end },
+    view = { spec = baSpec(), open = function(ns, W) baOpen(ns, W); ns.SetView("PRIEST", 3); ns.Refresh() end } }
+for _, sc in pairs(S.buffadvisor) do sc.margin = 70 end
+
 local mbSpec = function() return { level = 60, class = "WARRIOR", faction = "Alliance", spec = 71 } end
 S.mybislist = { default = { spec = mbSpec(), open = function(ns, W) mbOpen(ns, W, "legs") end },
     caster = { spec = mbSpec(), open = function(ns, W) mbOpen(ns, W, "legs"); W.char.heal = 260; ns.ViewList("PRIEST_SHADOW", "PRE") end },
