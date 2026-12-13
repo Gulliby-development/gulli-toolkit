@@ -683,6 +683,7 @@ function ns.Plan()
     local fams = ns.Families()
     local ctx = { db = d, tank = hasTank(units) }
     local low, groupMin = ns.Setting("low"), ns.Setting("groupMin")
+    local inRaid = IsInRaid and IsInRaid() and true or false
     local info = { families = #fams, skipped = 0, hidden = 0, stronger = 0 }
     ns.info = info
     -- Every buff name the plan may look for, for units whose auras the game partly hides.
@@ -801,9 +802,10 @@ function ns.Plan()
                                 if e.fam == fam and e.sub == sub then target = e.unit; break end
                             end
                         end
+                        -- In a raid each party needs its own cast, so say which one.
                         table.insert(kept, at, { unit = target, sub = sub, key = fam.key,
                             spell = fam.group, id = fam.groupId, group = true, covers = c,
-                            names = fam.names })
+                            names = fam.names, raidSub = inRaid and sub or nil })
                         need = kept
                     end
                 end
