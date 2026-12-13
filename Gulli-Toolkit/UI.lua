@@ -247,6 +247,7 @@ local function enter(row)
         back = goHome, popOut = popOut, onHide = windowHidden,
     })
     S.MotionIn(win, 0, S.BASE)
+    view.reveal = true
     ns.Refresh()
 end
 
@@ -439,7 +440,30 @@ local function fillSide(data)
     empty:SetShown(#shown == 0 and found == 0)
     list:SetHeight(math.max(1, y))
     scroll:Update(y)
+    -- A module just opened keeps its row in view: building its window for the first time must
+    -- never leave the list scrolled away from it (it jumped to the top, #1182).
+    if view.reveal then
+        view.reveal = nil
+        if selY then
+            local function keep()
+                local off = scroll.GetVerticalScroll and scroll:GetVerticalScroll()
+                local to = ns.SideReveal(off, scroll:GetHeight(), selY, ROW_H)
+                if type(off) == "number" and to ~= off then scroll.bar:SetValue(to) end
+            end
+            keep()
+            if C_Timer and C_Timer.After then C_Timer.After(0, keep) end
+        end
+    end
     return shown
+end
+
+-- Where the side list scrolls to so the row at y (h high) is whole in a view of viewH from off.
+function ns.SideReveal(off, viewH, y, h)
+    if type(off) ~= "number" then off = 0 end
+    if type(viewH) ~= "number" or viewH <= 0 then return off end
+    if y < off then return y end
+    if y + h > off + viewH then return math.max(0, y + h - viewH) end
+    return off
 end
 
 -- The card beside a narrow module window --------------------------------------------------------
@@ -1498,8 +1522,12 @@ local function buildSide()
     search:HookScript("OnEditFocusGained", hint)
     search:HookScript("OnEditFocusLost", hint)
     search:SetScript("OnTextChanged", function(self)
-        view.query = self:GetText() or ""
+        local q = self:GetText() or ""
         hint(self)
+        -- The game also sends this when nothing was typed (a font that loads late, the box
+        -- shown again): only a new search goes back to the top of the list.
+        if q == view.query then return end
+        view.query = q
         scroll:Top()
         ns.Refresh()
     end)
