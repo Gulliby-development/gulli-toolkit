@@ -275,6 +275,7 @@ test("with fast loot the game's loot window stays shut, and opens for what could
     W.Fire("PLAYER_ENTERING_WORLD")
     local opened = 0
     function LootFrame:Open() opened = opened + 1; self.shown = true end
+    ns.Skin.BagFree = function() return 5 end
     -- everything is taken: no window at all
     W.Fire("LOOT_READY")
     eq(LootFrame.events.LOOT_OPENED, nil, "the game's window does not hear the loot open")
@@ -293,11 +294,41 @@ test("with fast loot the game's loot window stays shut, and opens for what could
     eq(ns.LootWindowFrame():IsShown(), false, "not at once")
     for _, fn in ipairs(W.timers) do fn() end
     W.timers = {}
-    eq(ns.LootWindowFrame():IsShown(), true, "our window shows what is left")
+    eq(ns.LootWindowFrame():IsShown(), false, "our window stays shut while its switch is off")
+    eq(W.closedLoot, 1, "the loot closes, so the next click opens the game's window")
     eq(opened, 0, "the game's window is never opened by us")
     eq(rawget(LootFrame, "isAutoLoot"), nil, "no field of LootFrame is written")
     W.Fire("LOOT_CLOSED")
-    eq(ns.LootWindowFrame():IsShown(), false, "and closes with the loot")
+    W.Fire("LOOT_READY")
+    eq(LootFrame.events.LOOT_OPENED, true, "the next loot of that corpse gets the game's window")
+    W.Fire("LOOT_CLOSED")
+    ns.loudUntil = nil
+    -- master loot, a locked slot or full bags: the game's window from the start, ours never
+    local method = 3
+    C_PartyInfo = { GetLootMethod = function() return method end }
+    method = 2
+    W.Fire("LOOT_READY")
+    eq(LootFrame.events.LOOT_OPENED, true, "master loot keeps the game's window")
+    W.Fire("LOOT_OPENED", true)
+    for _, fn in ipairs(W.timers) do fn() end
+    W.timers = {}
+    eq(ns.LootWindowFrame():IsShown(), false, "and never shows ours")
+    W.Fire("LOOT_CLOSED")
+    method = 3
+    W.slots = { { "i1", "Ruby", 1, 3, true } }
+    W.Fire("LOOT_READY")
+    eq(LootFrame.events.LOOT_OPENED, true, "a locked slot keeps the game's window")
+    W.Fire("LOOT_CLOSED")
+    W.slots = { { "i1", "Ruby", 1, 3 } }
+    ns.Skin.BagFree = function() return 0 end
+    W.Fire("LOOT_READY")
+    eq(LootFrame.events.LOOT_OPENED, true, "no room keeps the game's window")
+    W.Fire("LOOT_CLOSED")
+    ns.Skin.BagFree = function() return 5 end
+    W.Fire("LOOT_READY")
+    eq(LootFrame.events.LOOT_OPENED, nil, "room again: quiet")
+    W.Fire("LOOT_CLOSED")
+    C_PartyInfo = nil
     -- the modifier turns auto loot off: the game's window as always
     IsModifiedClick = function() return true end
     W.Fire("LOOT_READY")

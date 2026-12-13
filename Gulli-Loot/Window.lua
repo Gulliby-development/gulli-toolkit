@@ -65,26 +65,58 @@ function ns.ApplyWindow()
 end
 
 -- LOOT_READY comes before LOOT_OPENED. While Fast loot takes this loot, the game's window does not
--- hear LOOT_OPENED, so it never flashes; what is still there after ns.QUIET_WAIT (full bags, a
--- locked slot, a bind question) gets a window after all.
+-- hear LOOT_OPENED, so it never flashes. A loot Fast loot cannot take whole (master loot, a locked
+-- slot, too little room in the bags) keeps the game's window from the start (`ns.LootNeedsWindow`).
+-- What is still there after ns.QUIET_WAIT all the same shows in our window only while its switch is
+-- on; with it off the loot closes, and the next one within ns.LOUD_SECONDS opens the game's window.
 ns.QUIET_WAIT = 0.5
+ns.LOUD_SECONDS = 30
+
+local function now() return GetTime and GetTime() or 0 end
+
+local function masterLoot()
+    if C_PartyInfo and C_PartyInfo.GetLootMethod then
+        local m = C_PartyInfo.GetLootMethod()
+        local master = Enum and Enum.LootMethod and Enum.LootMethod.Masterlooter or 2
+        return m == master
+    elseif GetLootMethod then
+        return GetLootMethod() == "master"
+    end
+    return false
+end
+
+-- Whether this loot needs a window: Fast loot could not take all of it.
+function ns.LootNeedsWindow()
+    if ns.loudUntil and now() < ns.loudUntil then return true end
+    if masterLoot() then return true end
+    local items = 0
+    for _, r in ipairs(ns.LootRows()) do
+        if r.locked then return true end
+        local kind = GetLootSlotType and GetLootSlotType(r.slot)
+        if kind == nil then kind = r.coin and 2 or 1 end
+        if kind == 1 then items = items + 1 end
+    end
+    if items > 0 and S.BagFree and S.BagFree() < items then return true end
+    return false
+end
 
 function ns.QuietLoot()
     if ns.OwnWindow() then return false end
-    local quiet = ns.FastLootNow and ns.FastLootNow() or false
+    local quiet = ns.FastLootNow and ns.FastLootNow() and not ns.LootNeedsWindow() or false
     gameWindow(not quiet)
     ns.quiet = quiet
     return quiet
 end
 
--- What Fast loot could not take shows in our own window, also while its switch is off: an addon
--- that writes a field of LootFrame or calls its Open taints it, and the game may then block master
--- loot or the bind question. The game's window hears LOOT_OPENED again from the next loot on.
+-- What Fast loot could not take. An addon that writes a field of LootFrame or calls its Open taints
+-- it, and the game may then block master loot or the bind question, so the game's window is never
+-- opened from here: with our window off the loot closes and the next click opens the game's window.
 function ns.ShowLeftover()
     if not ns.quiet or not ns.lootOpen or #ns.LootRows() == 0 then return false end
     ns.quiet = false
-    ns.ShowLoot(false)
-    return true
+    ns.loudUntil = now() + ns.LOUD_SECONDS
+    if CloseLoot then CloseLoot() end
+    return false
 end
 
 ---- The window -------------------------------------------------------------------------------
