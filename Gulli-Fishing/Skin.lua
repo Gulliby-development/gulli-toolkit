@@ -16,7 +16,7 @@ for k, v in pairs(ns.Game or {}) do S[k] = v end
 -- checks the stamp). Modules released apart run copies of different ages side by side: copies
 -- of one version share their Media and font files and one font watcher, and each shared table
 -- of GulliHUD is laid out by the newest version.
-local SKIN_V = 202612121540 -- stamp 6329b5149057
+local SKIN_V = 202612132027 -- stamp 7b626a773fed
 S.VERSION = SKIN_V
 local function hudState()
     GulliHUD = GulliHUD or {}
@@ -3942,8 +3942,10 @@ function S.Mover(f, opts)
     m:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     m:Hide()
     f.mover = m
+    if type(opts.height) == "table" then S.HeightGrip(m, opts.height) end
     function f:SetMoving(on)
         self.mover:SetShown(on and true or false)
+        if on and self.mover.ShowHeight then self.mover:ShowHeight() end
         if not on and self.mover.selected then S.SelectMover(nil) end
     end
     local H = hud()
@@ -3982,6 +3984,15 @@ end
 -- saved again. Commit forgets those places. Both clear the selection.
 function S.MoversRestore()
     local H = hud()
+    if type(H.heights) == "table" then
+        for m, was in pairs(H.heights) do
+            if isMover(m) and type(m.height) == "table" and type(was) == "table" then
+                pcall(m.height.set, was[1])
+                if m.ShowHeight then m:ShowHeight() end
+            end
+        end
+    end
+    H.heights = {}
     for m, at in pairs(H.touched) do
         if isMover(m) and type(at) == "table" then
             setPoint(m.frame, at)
@@ -3994,8 +4005,215 @@ function S.MoversRestore()
 end
 
 function S.MoversCommit()
-    hud().touched = {}
+    local H = hud()
+    H.touched, H.heights = {}, {}
     S.SelectMover(nil)
+end
+
+-- The most a frame on the screen may be high (owner's request of 2026-12-13) ----------------------
+-- A frame whose content can grow (a tracker of many rows) stops at a limit and its content scrolls
+-- inside (S.HudScroll). The limit is the module's own saved setting: S.Mover's opts.height =
+-- { get = function() return the limit end, set = function(h) (nil: back to its default) end,
+-- min, max, step }. In the hub's Unlock mode the mover shows the limit as its outline, and a grip
+-- under it sets it: drag it up or down, the mouse wheel steps it, a right click gives the default
+-- back. Cancel puts the limit back with the place. Without the hub there is no Unlock mode, so the
+-- module offers the same number in its own settings (a stepper shown while it stands alone).
+S.HEIGHT_STEP = 10
+
+local function heightOf(o)
+    local ok, h = pcall(o.get)
+    h = ok and tonumber(h)
+    return h and math.floor(h + 0.5) or nil
+end
+
+-- The limit as the module would keep it: inside min..max and on a step.
+function S.ClampHeight(o, h)
+    h = tonumber(h)
+    if not h or h ~= h then return nil end
+    local step = tonumber(o.step) or S.HEIGHT_STEP
+    h = math.floor(h / step + 0.5) * step
+    local lo, hi = tonumber(o.min) or 120, tonumber(o.max) or 900
+    return math.max(lo, math.min(hi, h))
+end
+
+local function touchHeight(m)
+    local H = hud()
+    if type(H.heights) ~= "table" then H.heights = {} end
+    if H.heights[m] == nil then H.heights[m] = { heightOf(m.height) } end
+end
+
+-- Sets the limit of a mover's frame (nil: the default) and shows it; nothing in combat.
+function S.SetMoverHeight(m, h)
+    if not (isMover(m) and type(m.height) == "table") or (InCombatLockdown and InCombatLockdown()) then return end
+    touchHeight(m)
+    if h ~= nil then h = S.ClampHeight(m.height, h) end
+    pcall(m.height.set, h)
+    m:ShowHeight()
+end
+
+function S.HeightGrip(m, o)
+    m.height = o
+    local f = m.frame
+    local a = S.Accent()
+    local g = CreateFrame("Button", nil, m)
+    g:SetSize(84, 20)
+    g:SetPoint("TOP", m, "BOTTOM", 0, -2)
+    S.Box(g, a, a, S.R_SM)
+    g.up = g:CreateTexture(nil, "OVERLAY")
+    g.up:SetSize(12, 12)
+    g.up:SetPoint("LEFT", 5, 1)
+    g.up:SetTexture("Interface\\Buttons\\Arrow-Up-Up")
+    g.down = g:CreateTexture(nil, "OVERLAY")
+    g.down:SetSize(12, 12)
+    g.down:SetPoint("RIGHT", -5, -1)
+    g.down:SetTexture("Interface\\Buttons\\Arrow-Down-Up")
+    g.text = S.Text(g, 12, { 0.05, 0.05, 0.06, 1 })
+    g.text:SetShadowColor(0, 0, 0, 0)
+    g.text:SetPoint("CENTER")
+    m.grip = g
+    -- The outline runs from the frame's top down to the limit (or to its bottom when it is
+    -- higher, which only a frame that does not keep its limit yet is).
+    function m:ShowHeight()
+        local h = heightOf(o)
+        local fh = tonumber((f:GetHeight())) or 0
+        self:ClearAllPoints()
+        self:SetPoint("TOPLEFT", f, "TOPLEFT", -4, 4)
+        self:SetPoint("TOPRIGHT", f, "TOPRIGHT", 4, 4)
+        self:SetHeight(math.max(fh, h or fh) + 8)
+        g.text:SetText(h and tostring(h) or "")
+    end
+    g:RegisterForClicks("RightButtonUp")
+    g:SetScript("OnClick", function() S.SetMoverHeight(m, nil) end)
+    if g.EnableMouseWheel then g:EnableMouseWheel(true) end
+    g:SetScript("OnMouseWheel", function(_, delta)
+        local h = heightOf(o)
+        if h then S.SetMoverHeight(m, h + (delta > 0 and 1 or -1) * (tonumber(o.step) or S.HEIGHT_STEP)) end
+    end)
+    g:SetScript("OnMouseDown", function(self, button)
+        if button ~= "LeftButton" or not GetCursorPosition or (InCombatLockdown and InCombatLockdown()) then return end
+        S.SelectMover(m)
+        local _, y = GetCursorPosition()
+        self.y0, self.h0 = tonumber(y), heightOf(o)
+        if not (self.y0 and self.h0) then return end
+        self:SetScript("OnUpdate", function(s)
+            local _, cy = GetCursorPosition()
+            local k = tonumber((f.GetEffectiveScale and f:GetEffectiveScale())) or 1
+            cy = tonumber(cy)
+            if cy and k > 0 then S.SetMoverHeight(m, s.h0 + (s.y0 - cy) / k) end
+        end)
+    end)
+    g:SetScript("OnMouseUp", function(self) self:SetScript("OnUpdate", nil) end)
+    g:SetScript("OnHide", function(self) self:SetScript("OnUpdate", nil) end)
+    g:SetScript("OnEnter", function(self)
+        local tip = hud().heightTip
+        if not (GameTooltip and type(tip) == "string") then return end
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetText(tip, 1, 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    g:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    return g
+end
+
+-- A height limit kept in a module's own saved variables, for S.Mover's `height` and
+-- S.HeightStepper: `db()` gives the saved table, `key` the field in it (nil: the default),
+-- `changed()` lays the frame out again. o.get() is the limit, o.set(h) keeps it (nil: default).
+function S.HeightLimit(db, key, default, min, max, changed)
+    local o = { min = min or 120, max = max or 900 }
+    function o.get()
+        local t = db()
+        local h = type(t) == "table" and tonumber(t[key])
+        return h and S.ClampHeight(o, h) or default
+    end
+    function o.set(h)
+        local t = db()
+        if type(t) == "table" then t[key] = h ~= nil and S.ClampHeight(o, h) or nil end
+        if changed then changed() end
+    end
+    return o
+end
+
+-- The same limit as a setting of the module's own window, for a module that stands alone (no hub,
+-- so no Unlock mode): a stepper over the limit's get and set.
+function S.HeightStepper(parent, o)
+    return S.Stepper(parent, function() return heightOf(o) end, function(v)
+        local h = S.ClampHeight(o, v)
+        if h then pcall(o.set, h) end
+    end, 2 * (o.step or S.HEIGHT_STEP), o.min or 120, o.max or 900, nil, 120)
+end
+
+-- A list that scrolls inside a frame of the screen: a window that clips (sc.clip, placed by the
+-- caller), a sheet the rows lie on (sc.sheet, its rows placed from its top down), a thin bar at
+-- the right edge, and the mouse wheel on the window and on what sc:Wheel(frame) adds.
+-- sc:Layout(all, room) shows `room` of a sheet `all` high and returns the height it shows;
+-- sc:Scroll(px) moves it, sc:Reveal(top, bottom) brings that part of the sheet into view,
+-- sc:Top() back to the top. opts.secure: the sheet holds secure buttons, so it never moves in
+-- a fight. opts.step: one notch of the wheel in pixels; opts.changed: called after a move.
+function S.HudScroll(parent, opts)
+    opts = opts or {}
+    local sc = { offset = 0, all = 0, room = 0, max = 0 }
+    local clip = CreateFrame("Frame", nil, parent)
+    if clip.SetClipsChildren then clip:SetClipsChildren(true) end
+    local sheet = CreateFrame("Frame", nil, clip)
+    sheet:SetPoint("TOPLEFT")
+    sheet:SetPoint("TOPRIGHT")
+    sheet:SetHeight(1)
+    local bar = S.Divider(parent, S.Accent())
+    bar:SetWidth(2)
+    bar:Hide()
+    sc.clip, sc.sheet, sc.bar = clip, sheet, bar
+    local function still() return opts.secure and InCombatLockdown and InCombatLockdown() end
+    local function place()
+        sheet:ClearAllPoints()
+        sheet:SetPoint("TOPLEFT", clip, "TOPLEFT", 0, sc.offset)
+        sheet:SetPoint("TOPRIGHT", clip, "TOPRIGHT", 0, sc.offset)
+        local paged = sc.max > 0
+        bar:SetShown(paged)
+        if paged then
+            local h = math.max(16, sc.room * sc.room / sc.all)
+            bar:ClearAllPoints()
+            bar:SetPoint("TOPRIGHT", clip, "TOPRIGHT", -1, -((sc.room - h) * sc.offset / sc.max))
+            bar:SetHeight(h)
+        end
+    end
+    function sc:Layout(all, room)
+        all, room = math.max(0, tonumber(all) or 0), tonumber(room)
+        if not room or room <= 0 or room > all then room = all end
+        if still() then return self.room end
+        self.all, self.room = all, room
+        self.max = math.max(0, all - room)
+        self.offset = math.max(0, math.min(self.offset, self.max))
+        clip:SetHeight(math.max(1, room))
+        sheet:SetHeight(math.max(1, all))
+        place()
+        return room
+    end
+    function sc:Scroll(px)
+        if still() then return end
+        local was = self.offset
+        self.offset = math.max(0, math.min(self.offset + (tonumber(px) or 0), self.max))
+        if self.offset ~= was then
+            place()
+            if opts.changed then opts.changed(self) end
+        end
+    end
+    function sc:Reveal(top, bottom)
+        top, bottom = tonumber(top), tonumber(bottom) or tonumber(top)
+        if not top or still() then return end
+        if top < self.offset then self:Scroll(top - self.offset)
+        elseif bottom > self.offset + self.room then self:Scroll(math.min(top, bottom - self.room) - self.offset) end
+    end
+    function sc:Top() self:Scroll(-self.offset) end
+    -- Whether a part of the sheet (top, bottom) shows at all.
+    function sc:Seen(top, bottom) return bottom > self.offset and top < self.offset + self.room end
+    function sc:Wheel(f)
+        if f.EnableMouseWheel then f:EnableMouseWheel(true) end
+        f:SetScript("OnMouseWheel", function(_, delta)
+            sc:Scroll((delta > 0 and -1 or 1) * (tonumber(opts.step) or 40))
+        end)
+    end
+    sc:Wheel(clip)
+    return sc
 end
 
 -- The notices' place for the stack: { x, y } of the first card's top middle, in screen units from

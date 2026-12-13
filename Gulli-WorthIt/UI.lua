@@ -943,6 +943,12 @@ local function settingsPage(body, width)
         local card, h = S.SettingsCard(page.inner, sec[1], rows)
         st:Add(card, h)
     end
+    -- the tracker's height: in the hub's Unlock mode, so here only while it stands alone
+    if rawget(ns, "alone") then
+        local card, h = S.SettingsCard(page.inner, L.TR_TITLE, { { L.OPT_TRACK_H, L.OPT_TRACK_H_D,
+            control = S.HeightStepper(page.inner, ns.TRACK_HEIGHT), icon = "Interface\\Icons\\INV_Misc_Note_06" } })
+        st:Add(card, h)
+    end
     page:SetContent(st:Height())
     return page
 end
@@ -1130,6 +1136,10 @@ end
 
 local TW, T_HEAD, T_ROW, T_BOOK, T_MORE = 290, 28, 56, 40, 22
 local tracker
+-- The most the tracker may be high (trackerMax, set in the hub's Unlock mode or, alone, in the
+-- Settings tab); a longer list scrolls inside.
+ns.TRACK_HEIGHT = S.HeightLimit(function() return ns.db end, "trackerMax", 300, T_HEAD + 2 * T_ROW + 8, 900,
+    function() if ns.RefreshTracker then ns.RefreshTracker() end end)
 
 function ns.PlaceTracker()
     if not tracker then return end
@@ -1212,13 +1222,21 @@ local function buildTracker()
     tracker.empty:SetPoint("RIGHT", -10, 0)
     tracker.empty:SetJustifyH("LEFT")
     tracker.empty:SetText(L.TR_EMPTY)
+    -- the rows lie on a sheet that scrolls inside the panel once they pass its limit
+    tracker.scroll = S.HudScroll(tracker, { step = T_BOOK })
+    tracker.scroll.clip:SetPoint("TOPLEFT", 1, -T_HEAD - 2)
+    tracker.scroll.clip:SetPoint("TOPRIGHT", -1, -T_HEAD - 2)
+    local sheet = tracker.scroll.sheet
     tracker.rows = {}
-    for i = 1, math.max(ns.TRACK_MAX, ns.TRACK_BOOKS) do tracker.rows[i] = trackerRow(tracker) end
+    for i = 1, math.max(ns.TRACK_MAX, ns.TRACK_BOOKS) do
+        tracker.rows[i] = trackerRow(sheet)
+        tracker.scroll:Wheel(tracker.rows[i])
+    end
     -- through the library only the nearest stops show: the rest is one line under them
-    tracker.more = S.Text(tracker, 12, S.FAINT)
+    tracker.more = S.Text(sheet, 12, S.FAINT)
     tracker.more:SetJustifyH("LEFT")
     tracker.more:SetWordWrap(false)
-    S.Mover(tracker, { label = L.TR_TITLE,
+    S.Mover(tracker, { label = L.TR_TITLE, height = ns.TRACK_HEIGHT,
         save = function(p, rp, x, y) if ns.db then ns.db.trackerPoint = { p, rp, x, y } end end,
         reset = function() if ns.db then ns.db.trackerPoint = nil end; ns.PlaceTracker() end })
     tracker:Hide()
@@ -1241,7 +1259,7 @@ function ns.RefreshTracker()
     local items, more = {}, 0
     if ns.Guiding() then items, more = ns.TrackerItems() end
     tracker.title:SetText(ns.LeadsLibrary() and L.TR_LIB or L.TR_TITLE)
-    local y = T_HEAD + 2
+    local y = 0
     for i, r in ipairs(tracker.rows) do
         local it = items[i]
         r.item = it
@@ -1250,8 +1268,8 @@ function ns.RefreshTracker()
             local h = it.book and T_BOOK or T_ROW
             r:SetHeight(h)
             r:ClearAllPoints()
-            r:SetPoint("TOPLEFT", 1, -y)
-            r:SetPoint("TOPRIGHT", -1, -y)
+            r:SetPoint("TOPLEFT", 0, -y)
+            r:SetPoint("TOPRIGHT", 0, -y)
             y = y + h
             r.icon:SetIcon(ns.ItemIcon(it.item))
             r.name:SetText(it.name)
@@ -1274,7 +1292,8 @@ function ns.RefreshTracker()
         y = y + T_MORE
     end
     tracker.empty:SetShown(#items == 0)
-    tracker:SetHeight(#items > 0 and (y + 4) or (T_HEAD + 40))
+    local shown = tracker.scroll:Layout(y, ns.TRACK_HEIGHT.get() - T_HEAD - 6)
+    tracker:SetHeight(#items > 0 and (T_HEAD + 2 + shown + 4) or (T_HEAD + 40))
     tracker:SetMoving(moving and not (InCombatLockdown and InCombatLockdown()))
     tracker:Show()
 end

@@ -2830,6 +2830,7 @@ local function applySnap()
     local u = unlockDB()
     GulliHUD = GulliHUD or {}
     GulliHUD.snap, GulliHUD.step = u.snap, u.step
+    GulliHUD.heightTip = L.HUD_HEIGHT_TIP
 end
 
 -- Lines every step units out from the middle of the screen; the middle lines in the accent.

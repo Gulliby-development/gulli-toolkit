@@ -1041,6 +1041,12 @@ local function build()
         end
         ss:Add(card, card:Fit(math.ceil(#g / 2) * SET_ROW))
     end
+    -- the tracker's height: in the hub's Unlock mode, so here only while it stands alone
+    if rawget(ns, "alone") then
+        local card, h = S.SettingsCard(sp.inner, L.TR_TITLE, { { L.OPT_TRACK_H, L.OPT_TRACK_H_D,
+            control = S.HeightStepper(sp.inner, ns.TRACK_HEIGHT), icon = "Interface\\Icons\\INV_Misc_Note_06" } })
+        ss:Add(card, h)
+    end
     local pouchCard = S.Card(sp.inner, L.POUCHES, "", POUCH_ICON)
     pouchStats = S.StatRow(pouchCard.body, { L.RANK_J, L.RANK_E, L.RANK_A }, 62, { POUCH_ICON, POUCH_ICON, POUCH_ICON })
     pouchStats:SetPoint("TOPLEFT")
@@ -1228,6 +1234,11 @@ function ns.TrackerItems()
     return out, math.max(0, #stops - ns.TRACK_MAX)
 end
 
+-- The most the tracker may be high (trackerMax, set in the hub's Unlock mode or, alone, in the
+-- Settings tab); the customers past it scroll inside, the stage block above them stays.
+ns.TRACK_HEIGHT = S.HeightLimit(function() return ns.db end, "trackerMax", 300, T_HEAD + 2 * T_ROW + 8, 900,
+    function() if ns.RefreshTracker then ns.RefreshTracker() end end)
+
 local function trackerRow(parent)
     local r = CreateFrame("Button", nil, parent)
     r:SetHeight(T_ROW)
@@ -1314,15 +1325,20 @@ local function buildTracker()
         if sb.view and sb.view.act == "mail" then ns.TakeMail(); ns.RefreshTracker() end
     end)
     tracker.stage = sb
+    tracker.scroll = S.HudScroll(tracker, { step = T_ROW })
+    local sheet = tracker.scroll.sheet
     tracker.rows = {}
-    for i = 1, ns.TRACK_MAX do tracker.rows[i] = trackerRow(tracker) end
+    for i = 1, ns.TRACK_MAX do
+        tracker.rows[i] = trackerRow(sheet)
+        tracker.scroll:Wheel(tracker.rows[i])
+    end
     tracker:HookScript("OnHide", function() placeAccept(nil) end)
-    tracker.more = S.Text(tracker, 12, S.FAINT)
+    tracker.more = S.Text(sheet, 12, S.FAINT)
     tracker.more:SetPoint("LEFT", 10, 0)
     tracker.more:SetPoint("RIGHT", -10, 0)
     tracker.more:SetJustifyH("LEFT")
     tracker.more:SetWordWrap(false)
-    S.Mover(tracker, { label = L.TR_TITLE,
+    S.Mover(tracker, { label = L.TR_TITLE, height = ns.TRACK_HEIGHT,
         save = function(p, rp, x, y) if ns.db then ns.db.trackerPoint = { p, rp, x, y } end end,
         reset = function() if ns.db then ns.db.trackerPoint = nil end; ns.PlaceTracker() end })
     tracker:Hide()
@@ -1368,14 +1384,20 @@ function ns.RefreshTracker()
         sb:SetHeight(h)
         y = T_HEAD + T_STAGES + h
     end
+    local top = y
+    local clip = tracker.scroll.clip
+    clip:ClearAllPoints()
+    clip:SetPoint("TOPLEFT", 1, -top)
+    clip:SetPoint("TOPRIGHT", -1, -top)
+    y = 0
     for i, r in ipairs(tracker.rows) do
         local it = items[i]
         r.item = it
         r:SetShown(it ~= nil)
         if it then
             r:ClearAllPoints()
-            r:SetPoint("TOPLEFT", 1, -y)
-            r:SetPoint("TOPRIGHT", -1, -y)
+            r:SetPoint("TOPLEFT", 0, -y)
+            r:SetPoint("TOPRIGHT", 0, -y)
             local h = T_ROW + (it.note and T_NOTE or 0)
             r:SetHeight(h)
             y = y + h
@@ -1398,7 +1420,8 @@ function ns.RefreshTracker()
         y = y + T_MORE
     end
     tracker.empty:SetShown(#items == 0 and not view)
-    tracker:SetHeight((#items > 0 or view) and (y + 4) or (T_HEAD + 40))
+    local shown = tracker.scroll:Layout(y, math.max(T_ROW, ns.TRACK_HEIGHT.get() - top - 4))
+    tracker:SetHeight((#items > 0 or view) and (top + shown + 4) or (T_HEAD + 40))
     tracker:SetMoving(moving and not (InCombatLockdown and InCombatLockdown()))
     tracker:Show()
     placeAccept(sb.act, view and view.act == "accept" and not moving and view.writ or nil)
