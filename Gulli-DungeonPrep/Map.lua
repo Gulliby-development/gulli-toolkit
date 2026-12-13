@@ -55,12 +55,109 @@ local function sameRun(r, key)
     local w = ns.WINGS or {}
     return w[key] ~= nil and w[key] == w[r.key]
 end
+-- A raid's run is its lockout (owner's request of 2026-12-13): the bosses stay dead until the
+-- raid's id runs out (`till`, the saved instance's reset, else the game's weekly reset, else
+-- ns.RAID_GAP after the last kill), never for ns.RUN_GAP alone.
+ns.RAID_GAP = 7 * 24 * 60 * 60
+local function isRaid(key) return ns.IsRaid and ns.IsRaid(key) or false end
+local function alive(r)
+    if isRaid(r.key) then
+        if type(r.till) == "number" then return time() < r.till end
+        return (time() - (r.at or 0)) <= ns.RAID_GAP
+    end
+    return (time() - (r.at or 0)) <= ns.RUN_GAP
+end
 function ns.Run(key)
     local r = db().run
-    if not r or not key or not sameRun(r, key) or (time() - (r.at or 0)) > ns.RUN_GAP then
+    if not r or not key or not sameRun(r, key) or not alive(r) then
         return { key = key, at = 0, killed = {} }
     end
     return r
+end
+
+-- The character's lockout of an instance (its map id): the lockout's id and when it runs out,
+-- nil when the game lists none (not saved yet, or it has not answered RequestRaidInfo).
+function ns.RaidLock(inst)
+    if not (inst and GetNumSavedInstances and GetSavedInstanceInfo) then return nil end
+    local ok, n = pcall(GetNumSavedInstances)
+    if not ok or type(n) ~= "number" then return nil end
+    for i = 1, n do
+        local okI, _, id, reset, _, locked, _, _, raid, _, _, _, _, _, map = pcall(GetSavedInstanceInfo, i)
+        if okI and map == inst and raid and locked and type(reset) == "number" and reset > 0 then
+            return id, time() + reset, i
+        end
+    end
+    return nil
+end
+
+-- When the raid ids change next, without a lockout to read it from.
+local function weeklyReset()
+    local f = C_DateAndTime and C_DateAndTime.GetSecondsUntilWeeklyReset
+    local ok, left = pcall(function() return f and f() end)
+    if ok and type(left) == "number" and left > 0 then return time() + left end
+    return nil
+end
+
+-- The bosses the lockout has as killed join the run by their names (a kill made without us,
+-- or before the addon was there). Only a name that is a boss of the raid's way counts.
+local function lockKills(r, index)
+    if not GetSavedInstanceEncounterInfo then return false end
+    local byName = {}
+    for _, b in ipairs((data().boss or {})[r.key] or {}) do
+        if (b[7] or 0) == 0 then
+            if type(b[2]) == "string" then byName[b[2]:lower()] = b[1] end
+            local own = ns.BossTargetName and ns.BossTargetName(b[1], b[2])
+            if type(own) == "string" then byName[own:lower()] = b[1] end
+        end
+    end
+    local changed = false
+    for j = 1, 40 do
+        local ok, name, _, dead = pcall(GetSavedInstanceEncounterInfo, index, j)
+        if not ok or type(name) ~= "string" then break end
+        local npc = dead and byName[name:lower()]
+        if npc and not r.killed[npc] then r.killed[npc], changed = true, true end
+    end
+    return changed
+end
+
+-- The raid's run set beside the lockout the game lists (UPDATE_INSTANCE_INFO, coming in): a
+-- run of another id, or one whose id ran out, goes with its numbers; else it takes the
+-- lockout's id, its end and its kills. Returns true when something changed.
+function ns.RaidSync()
+    local d = db()
+    local r = d.run
+    local inst
+    if GetInstanceInfo then
+        local okI, _, kind, _, _, _, _, _, id = pcall(GetInstanceInfo)
+        if okI and kind == "raid" and type(id) == "number" then inst = id end
+    end
+    if r and isRaid(r.key) then
+        if not alive(r) then return ns.ResetRun() end
+        local id, till, index = ns.RaidLock(r.inst)
+        if id then
+            if r.lock and r.lock ~= id then return ns.ResetRun() end
+            local changed = r.lock ~= id or r.till ~= till
+            r.lock, r.till = id, till
+            return lockKills(r, index) or changed
+        end
+        return false
+    end
+    -- inside a raid with no run of it yet: the lockout's kills start one
+    if not inst or (r and alive(r)) then return false end
+    local key
+    local cur = ns.CurrentDungeon and ns.CurrentDungeon()
+    if cur and isRaid(cur.key) then key = cur.key end
+    local id, till, index = ns.RaidLock(inst)
+    if not (key and id) then return false end
+    local run = { key = key, at = time(), killed = {}, inst = inst, lock = id, till = till, told = true }
+    if not lockKills(run, index) then return false end
+    d.run = run
+    return true
+end
+
+-- Ask the game for the lockouts (it answers with UPDATE_INSTANCE_INFO).
+function ns.AskRaidInfo()
+    if RequestRaidInfo then pcall(RequestRaidInfo) end
 end
 
 -- The wing and time of the last kill we saw ourselves in a run that still goes on, nil else.
@@ -69,7 +166,7 @@ function ns.RunWing(run)
     if not (run and next(run.killed or {})) then return nil end
     local key, at = run.wing, run.wingAt
     if not key and run.wingAt == nil and not run.told then key, at = run.key, run.at end
-    if not key or (time() - (run.at or 0)) > ns.RUN_GAP then return nil end
+    if not key or not alive(run) then return nil end
     return key, at or run.at
 end
 
@@ -261,6 +358,12 @@ function ns.NoteRunKill(npc, remote, guid)
     if not remote then r.wing, r.wingAt = key, r.at end
     -- the instance of the kill; a kill a member told us of happened where they stand, not here
     if ns.here and not remote then r.map, r.copy = ns.here.map, ns.here.copy end
+    -- a raid's run lasts as long as its id: until the weekly reset, then by the lockout itself
+    if isRaid(key) then
+        r.inst = r.inst or instanceMap()
+        r.till = r.till or weeklyReset()
+        if C_Timer and C_Timer.After then C_Timer.After(3, function() ns.AskRaidInfo() end) else ns.AskRaidInfo() end
+    end
     db().run = r
     -- the room of the kill is its wing's (Run.lua)
     if ns.LearnRoom and not remote then ns.LearnRoom(key) end

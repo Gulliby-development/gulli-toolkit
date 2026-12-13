@@ -3119,6 +3119,66 @@ test("inside an instance of several wings: the wing of the last kill, else the o
     GetInstanceInfo, W.instance = nil, "none"
 end)
 
+test("a raid's run is its lockout: bosses stay dead for the id, go with a new id, and the lockout's kills join", function()
+    Fake({ level = 60 })
+    local ns = Load()
+    W.instance = "raid"
+    GetInstanceInfo = function() return "Hyjal Summit", "raid", 0, "", 20, 0, false, 9001 end
+    local saved = {}
+    GetNumSavedInstances = function() return #saved end
+    GetSavedInstanceInfo = function(i)
+        local s = saved[i]
+        return s.name, s.id, s.reset, 0, true, false, 0, true, 20, "", #s.bosses, 0, false, s.map
+    end
+    GetSavedInstanceEncounterInfo = function(i, j)
+        local b = saved[i].bosses[j]
+        if b then return b[1], nil, b[2] end
+    end
+    local asked = 0
+    RequestRaidInfo = function() asked = asked + 1 end
+    local list = ns.Bosses("HYJAL")
+    local first, second = list[1], list[2]
+    assert(ns.IsRaid("HYJAL"), "a raid of the data")
+    assert(ns.NoteRunKill(first.npc), "a raid boss dies")
+    for _, fn in ipairs(W.timers) do fn() end
+    assert(asked > 0, "the lockouts are asked for after a kill")
+    -- the next evening: far past a dungeon's gap, the boss is still dead
+    W.now = W.now + ns.RUN_GAP * 10
+    assert(ns.RunKilled("HYJAL", first.npc), "a raid keeps its kills past the dungeon gap")
+    -- the game lists the lockout: its id, its end and a kill made without us
+    saved[1] = { name = "Hyjal Summit", id = 77, reset = 3600, map = 9001,
+                 bosses = { { first.name, true }, { second.name, true }, { "Nobody", true } } }
+    assert(ns.RaidSync(), "the lockout is taken")
+    eq(ns.db.run.lock, 77)
+    assert(ns.RunKilled("HYJAL", second.npc), "a kill of the lockout joins the run")
+    assert(not ns.RaidSync(), "nothing new: nothing changes")
+    -- the id runs out
+    W.now = W.now + 3601
+    assert(not ns.RunKilled("HYJAL", first.npc), "after the reset the boss lives")
+    assert(ns.RaidSync(), "the old run goes")
+    eq(ns.db.run, nil)
+    -- another id of the same raid takes the old run away at once
+    saved = {}
+    ns.NoteRunKill(first.npc)
+    ns.db.run.lock = 5
+    saved[1] = { name = "Hyjal Summit", id = 6, reset = 9999, map = 9001, bosses = {} }
+    assert(ns.RaidSync(), "another id")
+    eq(ns.db.run, nil)
+    -- coming in with a lockout and no run: its kills start one
+    saved[1].bosses = { { second.name, true } }
+    assert(ns.RaidSync(), "the lockout's kills start a run")
+    assert(ns.RunKilled("HYJAL", second.npc) and not ns.RunKilled("HYJAL", first.npc))
+    -- a dungeon's run still ends after its gap
+    W.instance = "party"
+    GetInstanceInfo = function() return "Dire Maul" end
+    local north = ns.Bosses("DMN")[1].npc
+    ns.NoteRunKill(north)
+    W.now = W.now + ns.RUN_GAP + 1
+    assert(not ns.RunKilled("DMN", north), "a dungeon's run is not a lockout")
+    GetInstanceInfo, W.instance = nil, "none"
+    GetNumSavedInstances, GetSavedInstanceInfo, GetSavedInstanceEncounterInfo, RequestRaidInfo = nil, nil, nil, nil
+end)
+
 test("the contents: inside a dungeon its row and its instance's other wings come first, in every order", function()
     Fake({ level = 60 })
     local ns = Load()

@@ -1391,6 +1391,7 @@ local function onEvent(self, event, a1, ...)
         self:RegisterEvent("NAME_PLATE_UNIT_ADDED")
         self:RegisterEvent("ENCOUNTER_START")
         self:RegisterEvent("ENCOUNTER_END")
+        self:RegisterEvent("UPDATE_INSTANCE_INFO")
         self:RegisterEvent("PARTY_KILL")
         self:RegisterEvent("PLAYER_REGEN_ENABLED")
         self:RegisterEvent("CHAT_MSG_SYSTEM")
@@ -1430,9 +1431,18 @@ local function onEvent(self, event, a1, ...)
     if event == "ZONE_CHANGED_NEW_AREA" or event == "PLAYER_ENTERING_WORLD" then
         if event == "PLAYER_ENTERING_WORLD" then ns.here, ns.reloading = nil, (...) == true end
         if ns.RunEnter then ns.RunEnter(event == "PLAYER_ENTERING_WORLD") end
+        -- a raid's run follows its lockout (Map.lua): ask the game for the lockouts
+        if event == "PLAYER_ENTERING_WORLD" and ns.AskRaidInfo then
+            if ns.RaidSync then ns.RaidSync() end
+            ns.AskRaidInfo()
+        end
         if ns.Get("worldMap") and ns.HookWorldMap then ns.HookWorldMap() end
         checkLeave()
         if ns.CheckEnter then ns.CheckEnter() end
+    end
+    if event == "UPDATE_INSTANCE_INFO" then
+        if ns.RaidSync and ns.RaidSync() and ns.Refresh then ns.Refresh() end
+        return
     end
     if event == "LOOT_READY" then
         -- a boss corpse that joined the run redraws the page shown, any other loot only the map
