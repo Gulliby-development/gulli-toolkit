@@ -192,6 +192,15 @@ test("the hub fits the screen: it shrinks on a small one, the module list scroll
     end
 end)
 
+test("the module list keeps the opened module's row in view", function()
+    Fake({})
+    local ns = Load()
+    eq(ns.SideReveal(300, 400, 500, 30), 300, "a row in view: the list stays")
+    eq(ns.SideReveal(0, 400, 500, 30), 130, "jumped to the top: back to the row")
+    eq(ns.SideReveal(300, 400, 100, 30), 100, "a row above the view")
+    eq(ns.SideReveal(300, 0, 500, 30), 300, "a list not laid out yet stays")
+end)
+
 test("categories: known modules have one, others name one, the rest are Other", function()
     Fake({ addons = { QC,
         { name = "Gulli-Zeta", enabled = true, loaded = true, meta = { ["X-Gulli-Module"] = "Zeta", ["X-Gulli-Category"] = "Items" } },
