@@ -75,9 +75,6 @@ end
 
 local function who(e)
     local name = e.name or nameOf(e.unit)
-    if e.raidSub then
-        return L.NEXT_RAID:format(e.spell, e.raidSub, name, math.max((e.covers or 1) - 1, 0))
-    end
     if e.group and e.covers and e.covers > 1 then
         return L.NEXT_GROUP:format(e.spell, name, e.covers - 1)
     end
@@ -217,8 +214,6 @@ end
 local function paint(b, e, fallback)
     b:SetIcon(e and e.icon or fallback)
     b:SetDone(done(e))
-    -- A group spell in a raid: which party it is for, in the icon's middle.
-    if b.SetMid then b:SetMid(e and e.raidSub and L.SUB_TAG:format(e.raidSub) or nil, S.GOLD) end
 end
 
 -- The marks on the party and raid frames: the icon of the first buff a unit misses.
@@ -356,7 +351,6 @@ local function caption(e, extra)
         local c = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
         if c then name = S.Hex({ c.r, c.g, c.b }) .. name .. "|r" end
         if e.group and e.covers and e.covers > 1 then name = name .. " +" .. (e.covers - 1) end
-        if e.raidSub then name = L.SUB_LINE:format(e.raidSub, name) end
         sub = name
     end
     if extra then sub = sub and (sub .. "  " .. S.Hex(S.FAINT) .. extra .. "|r") or extra end

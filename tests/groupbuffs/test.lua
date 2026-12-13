@@ -82,7 +82,6 @@ test("the group spell replaces single casts when enough need it, cast on you", f
     eq(show(plan), "Prayer of Fortitude@player,Divine Spirit@player,Inner Fire@player,Divine Spirit@party2")
     eq(plan[1].group, true)
     eq(plan[1].covers, 4)
-    eq(plan[1].raidSub, nil, "a party needs no party number")
 end)
 
 test("no group spell without its reagent, below the threshold, or when not learned", function()
@@ -233,7 +232,7 @@ test("the pull of a boss: auras the game leaves out are never taken as missing",
     W.combat = false
 end)
 
-test("in a raid the group spell is counted per party", function()
+test("in a raid the group spell is counted over the whole raid (it reaches everyone on Forever)", function()
     local units = { player = { name = "Me", class = "PRIEST", auras = {} } }
     local raid = {}
     for i = 1, 7 do
@@ -245,17 +244,12 @@ test("in a raid the group spell is counted per party", function()
     end
     Fake { known = { [1243] = true, [21562] = true }, units = units, raid = raid, db = { groupMin = 4 } }
     local ns = Load()
-    eq(show(ns.Plan()), "Prayer of Fortitude@player,Power Word: Fortitude@raid5,"
-        .. "Power Word: Fortitude@raid6,Power Word: Fortitude@raid7")
     local plan = ns.Plan()
-    eq(plan[1].raidSub, 1, "a group spell in a raid names its party")
-    eq(plan[2].raidSub, nil, "a single cast names none")
-    -- Both parties need enough: one group cast each, each naming its own party.
-    ns.DB().groupMin = 3
-    eq(show(ns.Plan()), "Prayer of Fortitude@player,Prayer of Fortitude@raid5")
-    plan = ns.Plan()
-    eq(plan[1].raidSub, 1)
-    eq(plan[2].raidSub, 2)
+    eq(show(plan), "Prayer of Fortitude@player", "one cast for both raid groups")
+    eq(plan[1].covers, 7)
+    -- Below the threshold over the whole raid: single casts.
+    ns.DB().groupMin = 8
+    eq(#ns.Plan(), 7)
 end)
 
 test("thorns go on tanks, or on you when there is no tank", function()

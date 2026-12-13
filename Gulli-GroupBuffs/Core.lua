@@ -683,7 +683,6 @@ function ns.Plan()
     local fams = ns.Families()
     local ctx = { db = d, tank = hasTank(units) }
     local low, groupMin = ns.Setting("low"), ns.Setting("groupMin")
-    local inRaid = IsInRaid and IsInRaid() and true or false
     local info = { families = #fams, skipped = 0, hidden = 0, stronger = 0 }
     ns.info = info
     -- Every buff name the plan may look for, for units whose auras the game partly hides.
@@ -771,7 +770,12 @@ function ns.Plan()
         if not byUnit[e.unit] then byUnit[e.unit] = spellIcon(e.id) end
     end
 
-    -- A group spell replaces the single casts of one party when enough of it needs one.
+    -- A group spell replaces the single casts of one party when enough of it needs one. On
+    -- WoW Forever Prayer of Fortitude, Arcane Brilliance and Gift of the Wild reach the whole
+    -- raid (owner, 2026-12-13), so in a raid the raid is one party: one cast, not one per group.
+    if groupMin and groupMin > 0 and IsInRaid and IsInRaid() then
+        for _, e in ipairs(need) do if e.sub then e.sub = 0 end end
+    end
     if groupMin and groupMin > 0 then
         for _, fam in ipairs(fams) do
             if fam.group and not usable(fam.group) then info.reagent = fam.group end
@@ -802,10 +806,9 @@ function ns.Plan()
                                 if e.fam == fam and e.sub == sub then target = e.unit; break end
                             end
                         end
-                        -- In a raid each party needs its own cast, so say which one.
                         table.insert(kept, at, { unit = target, sub = sub, key = fam.key,
                             spell = fam.group, id = fam.groupId, group = true, covers = c,
-                            names = fam.names, raidSub = inRaid and sub or nil })
+                            names = fam.names })
                         need = kept
                     end
                 end
