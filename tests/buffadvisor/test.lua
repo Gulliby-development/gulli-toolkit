@@ -275,6 +275,29 @@ test("one item serves one slot: an elixir is never asked for twice", function()
     eq(entry(ns, "elixir1").use, p.elixir1); eq(entry(ns, "elixir2").use, p.elixir2)
 end)
 
+test("an own pick not in the bags stays not in bags, never another item", function()
+    local p = picks({ instance = "raid" })
+    Fake({ class = "WARRIOR", instance = "raid" })
+    local list = entry(enter(Load()), "elixir1").list
+    local own = list[2] and list[2].id
+    assert(own, "a second elixir to pick")
+    -- every other elixir is in the bags, the player's own pick is not
+    local items = {}
+    for _, c in ipairs(list) do if c.id ~= own then items[c.id] = 1 end end
+    Fake({ class = "WARRIOR", instance = "raid", items = items })
+    local ns = enter(Load())
+    ns.PinItem("elixir1", own)
+    local a = entry(ns, "elixir1")
+    eq(a.pick, own, "the own pick is the slot's pick")
+    eq(a.use, nil, "it is not replaced by what the bags hold")
+    eq(a.state, "none")
+    for _, m in ipairs(GulliBuffAdvisor.Missing()) do
+        assert(m.slot ~= "elixir1", "nothing else is offered for the own pick's slot")
+    end
+    ns.PinItem("elixir1", nil) -- the choice given back
+    assert(entry(ns, "elixir1").use, "without an own pick the slot uses what the bags hold")
+end)
+
 test("the raid: who lacks food, elixirs and protection; in a fight the last reading stays", function()
     Fake({ class = "WARRIOR", instance = "raid", raid = {
         { name = "Anna", class = "PRIEST", group = 1, me = true }, { name = "Bob", class = "MAGE", group = 1 },
