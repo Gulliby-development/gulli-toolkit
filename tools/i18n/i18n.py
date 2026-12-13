@@ -53,6 +53,9 @@ def save(domain, data):
         f.write("\n")
 
 
+SAME_PREFIX = 280
+
+
 def sync(domain, texts):
     """Keeps the cache to `texts` (English) and returns it. `texts` is a list (every language
     needs it) or {text: [languages that need it]}, for a text the game already has in the
@@ -60,11 +63,19 @@ def sync(domain, texts):
     old = load(domain)
     if not isinstance(texts, dict):
         texts = {t: LANGS for t in texts}
+    # a text whose spacing changed (or that a generator cut at a fixed length) keeps its
+    # translations: look it up by its words when the exact text is new
+    by_words = {}
+    for k in old:
+        by_words.setdefault(" ".join(k.split())[:SAME_PREFIX], k)
     data = {}
     for t, need in texts.items():
         if not t or not need:
             continue
-        entry = {l: v for l, v in (old.get(t) or {}).items() if l in LANGS and v}
+        was = old.get(t)
+        if was is None:
+            was = old.get(by_words.get(" ".join(t.split())[:SAME_PREFIX]))
+        entry = {l: v for l, v in (was or {}).items() if l in LANGS and v}
         if sorted(need) != sorted(LANGS):
             entry["_need"] = sorted(need)
         data[t] = entry
