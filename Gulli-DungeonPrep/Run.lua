@@ -133,6 +133,7 @@ local function forget()
     lootBase, lootAt, lootWorth = nil, nil, nil
     ns.inRun, ns.runClosed, ns.seenWing, ns.seenAt, ns.seenHow = nil, nil, nil, nil, nil
     ns.manualWing, ns.manualAt = nil, nil
+    ns.runFight = nil
 end
 function ns.RunEnter(loading)
     if not ns.db then return end
@@ -674,7 +675,8 @@ function ns.RunCircles(key)
             local c = g and g.one and groups[g.key]
             if not c then
                 c = { npc = b[1], npcs = {}, name = b[2], names = {}, level = b[5] or b[4] or 0,
-                      display = ns.DisplayOf(b), rare = flag == 1, killed = 0, bis = {} }
+                      display = ns.DisplayOf(b), rare = flag == 1, killed = 0, bis = {},
+                      wing = b[10] or "" }
                 if g and g.one then
                     c.group, c.name = g.key, ns.GroupName(g)
                     groups[g.key] = c
@@ -744,13 +746,144 @@ function ns.RunTrackerView(moving)
     local pct = 0
     if type(max) == "number" and not secret(max) and max > 0 then pct = (s.xp or 0) / max * 100 end
     local wings = ns.WingKeys()
-    return { key = d.key, name = ns.DungeonName(d), guess = how == "guess", how = how,
+    local v = { key = d.key, name = ns.DungeonName(d), guess = how == "guess", how = how,
              wings = #wings > 1 and wings or nil,
              money = s.money or 0, xp = s.xp or 0, xpPct = pct, showXP = ns.RunLevels(),
              bosses = bosses, rares = rares, dead = dead, total = #bosses,
              loot = ns.RunLoot(), reals = ns.RunReals(d.key),
              secs = math.max(0, time() - (s.at or time())) }
+    if ns.IsRaid(d.key) then
+        v.raid = true
+        v.fight = ns.RunFight(bosses)
+        v.parts = ns.RunWings(bosses, v.fight)
+        local till, saved = ns.RaidTill(d.key)
+        if till then v.idLeft, v.idSaved = math.max(0, till - time()), saved end
+        v.note = ns.RunNote(bosses, v.fight)
+    end
+    return v
 end
+
+-- The boss the raid fights now (owner's request of 2026-12-13: the tracker's note follows the
+-- fight). ENCOUNTER_START names it by its encounter, else by the boss frames, else by its name;
+-- ENCOUNTER_END and leaving the instance end it, and a fight older than ns.FIGHT_MAX is over.
+ns.FIGHT_MAX = 30 * 60
+function ns.RunFightStart(enc, name)
+    local npc = ns.NpcOfEncounter and ns.NpcOfEncounter(enc)
+    local here = inside() and ns.CurrentDungeon()
+    local rows = here and (data().boss or {})[here.key] or {}
+    local function known(id)
+        if not id then return nil end
+        id = ns.BossMain and ns.BossMain(id) or id
+        for _, b in ipairs(rows) do if b[1] == id then return id end end
+    end
+    npc = known(npc)
+    if not npc then
+        for i = 1, 5 do
+            local ok, g = pcall(UnitGUID, "boss" .. i)
+            if ok and g and not secret(g) then npc = known(ns.NpcOf(g)) end
+            if npc then break end
+        end
+    end
+    if not npc and type(name) == "string" and not secret(name) then
+        local low = name:lower()
+        for _, b in ipairs(rows) do
+            local own = ns.BossTargetName and ns.BossTargetName(b[1], b[2])
+            if (type(b[2]) == "string" and b[2]:lower() == low) or (type(own) == "string" and own:lower() == low) then
+                npc = b[1]
+                break
+            end
+        end
+    end
+    ns.runFight = npc and { npc = npc, at = time() } or nil
+    return npc
+end
+function ns.RunFightEnd()
+    local was = ns.runFight ~= nil
+    ns.runFight = nil
+    return was
+end
+-- The circle of the boss in the fight, nil without one.
+function ns.RunFight(bosses)
+    local f = ns.runFight
+    if not f or time() - f.at > ns.FIGHT_MAX then ns.runFight = nil return nil end
+    for _, c in ipairs(bosses or {}) do
+        for _, npc in ipairs(c.npcs) do if npc == f.npc then return c end end
+    end
+    return nil
+end
+
+-- A raid's bosses under its parts, as the Bosses page has them: { wing, name, list, dead,
+-- total, state } with state "done" (all dead), "here" (the part of the boss in the fight, else
+-- of the next boss) or "ahead". Nil for a raid of one part.
+function ns.RunWings(bosses, fight)
+    local rows, by = {}, {}
+    for _, c in ipairs(bosses or {}) do
+        local w = c.wing or ""
+        local r = by[w]
+        if not r then
+            r = { wing = w, name = w ~= "" and (ns.L["WING_" .. w] or w) or "", list = {}, dead = 0, total = 0 }
+            by[w] = r
+            rows[#rows + 1] = r
+        end
+        r.list[#r.list + 1] = c
+        r.total = r.total + 1
+        if c.dead then r.dead = r.dead + 1 end
+    end
+    if #rows < 2 then return nil end
+    local here
+    for _, r in ipairs(rows) do
+        for _, c in ipairs(r.list) do
+            if fight and c == fight then here = r end
+        end
+    end
+    for _, r in ipairs(rows) do
+        for _, c in ipairs(r.list) do
+            if not here and c.next then here = r end
+        end
+    end
+    for _, r in ipairs(rows) do
+        r.state = (r.dead >= r.total and "done") or (r == here and "here") or "ahead"
+    end
+    return rows
+end
+
+-- The note card of the raid tracker: the boss in the fight, else the next one, with the short
+-- notes of the player's role: { c, fight, name, role, has, open, lines = { { text, kind } } },
+-- kind "main", "mine", "mark" (a target mark, only in a fight) or "none" (nobody wrote this
+-- boss down). Nil once every boss is dead. Folded (`runNote` off) it keeps the main line.
+function ns.RunNote(bosses, fight)
+    local c = fight
+    if not c then
+        for _, b in ipairs(bosses or {}) do if b.next then c = b break end end
+    end
+    if not c then return nil end
+    local role = ns.NoteRole()
+    local open = ns.Get("runNote") ~= false
+    local out = { c = c, fight = fight ~= nil, name = c.name, role = role, open = open, lines = {} }
+    local note
+    for _, npc in ipairs(c.npcs) do note = note or ns.TacticNote(npc, role) end
+    if not note then
+        out.lines[1] = { ns.L.TAC_NONE, "none" }
+        return out
+    end
+    out.has, out.npc = true, note.npc
+    out.lines[1] = { ns.TacticMarkup(note.main, note.npc), "main" }
+    if open then
+        for _, s in ipairs(note.mine) do
+            out.lines[#out.lines + 1] = { ns.TacticMarkup(s, note.npc), "mine" }
+        end
+        local t = fight and ns.Tactic(note.npc)
+        local n = 0
+        for _, m in ipairs(t and t.marks or {}) do
+            if m.kind == "target" and n < ns.NOTE_MARKS then
+                n = n + 1
+                out.lines[#out.lines + 1] = { m.text, "mark", icon = m.icon }
+            end
+        end
+    end
+    return out
+end
+ns.NOTE_MARKS = 3
 
 -- Whether the tracker shows: its switch (on at first, owner's decision of 2026-12-02), inside
 -- a dungeon, and not closed by its cross for this visit.
@@ -799,13 +932,29 @@ end
 function ns.RaresSentReset() raresSent = {} end
 
 -- The lines of a circle's tooltip: { text, color key } (gold, text, muted, good, warn).
-function ns.RunTip(c, total)
+function ns.RunTip(c, total, raid)
     local L = ns.L
     local out = { { c.name, "gold" } }
     if c.rare then
         out[#out + 1] = { L.RUN_RARE:format(c.level), "muted" }
     else
         out[#out + 1] = { L.RUN_BOSS_N:format(c.index or 0, total or 0, c.level), "muted" }
+    end
+    -- in a raid: its part, the fight in short and what the player's role does
+    if raid and not c.rare then
+        local w = c.wing or ""
+        if w ~= "" then out[#out + 1] = { L["WING_" .. w] or w, "muted" } end
+        local role = ns.NoteRole()
+        local note
+        for _, npc in ipairs(c.npcs) do note = note or ns.TacticNote(npc, role) end
+        if note then
+            out[#out + 1] = { L.RUN_NOTE_ALL, "head" }
+            for _, s in ipairs(note.all) do out[#out + 1] = { ns.TacticMarkup(s, note.npc), "text" } end
+            out[#out + 1] = { L.RUN_NOTE_MINE:format(L["RUN_ROLE_" .. role:upper()]), "head" }
+            for _, s in ipairs(note.mine) do out[#out + 1] = { ns.TacticMarkup(s, note.npc), "text" } end
+        else
+            out[#out + 1] = { L.TAC_NONE, "muted" }
+        end
     end
     if c.group and c.of > 1 and not ns.RUN_ANY[c.group] then
         out[#out + 1] = { L.RUN_GROUP_N:format(c.killed, c.of), "muted" }

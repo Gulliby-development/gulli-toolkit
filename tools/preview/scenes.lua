@@ -1659,6 +1659,38 @@ S.dungeonprep = {
                     for _ = 1, tonumber(os.getenv("RUNSTEP") or "0") do ns.StepWing(1) end
                     ns.RefreshRun(true)
                 end },
+    -- The run tracker inside a raid: the id, the strip, the raid's parts and the note of the
+    -- player's role. RAIDFIGHT=<npc> pulls that boss, RAIDROLE=tank|heal|dps picks the role,
+    -- RAIDFOLD=1 folds the note, RAIDDEAD=<n> kills the first n bosses (3 at first).
+    raidtracker = { spec = { level = 60, raceID = 1, className = "PRIEST", instance = "raid" },
+                crop = "GulliDungeonPrepTrackerStage",
+                before = function()
+                    local stage = CreateFrame("Frame", "GulliDungeonPrepTrackerStage", UIParent)
+                    stage:SetSize(320, 760)
+                    stage:SetPoint("CENTER")
+                    local bg = stage:CreateTexture(nil, "BACKGROUND")
+                    bg:SetAllPoints()
+                    bg:SetColorTexture(0.16, 0.2, 0.16, 1)
+                end,
+                open = function(ns)
+                    local key = os.getenv("MAPKEY") or "HYJAL"
+                    local name = ({ HYJAL = "Hyjal Summit", BARROW = "Barrow Deeps", ONYXIA = "Onyxia's Lair" })[key] or key
+                    GetInstanceInfo = function() return name, "raid", 0, "", 20, 0, false, 9001 end
+                    C_DateAndTime = C_DateAndTime or {}
+                    C_DateAndTime.GetSecondsUntilWeeklyReset = function() return 3 * 86400 + 5 * 3600 end
+                    ns.db.runPoint = { "TOP", "CENTER", 0, 350 }
+                    ns.RunEnter()
+                    local rows = ns.Data.boss[key]
+                    for i = 1, tonumber(os.getenv("RAIDDEAD") or "3") do
+                        if rows[i] then ns.NoteRunKill(rows[i][1]) end
+                    end
+                    ns.db.runStat.money, ns.db.runStat.at = 184250, time() - 84 * 60
+                    ns.noteRole = os.getenv("RAIDROLE") or "heal"
+                    if os.getenv("RAIDFOLD") then ns.db.runNote = false end
+                    local fight = tonumber(os.getenv("RAIDFIGHT") or "")
+                    if fight then ns.runFight = { npc = fight, at = time() } end
+                    ns.RefreshRun(true)
+                end },
     -- The tracker of Lead me on its own, on a dark stand-in screen.
     tracker = { spec = dpSpec, crop = "GulliDungeonPrepTrackerStage",
                 before = function()

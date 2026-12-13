@@ -4951,4 +4951,192 @@ test("boss type: Wowhead's type, the game's wins, by its name in the client's la
     UnitGUID, UnitCreatureType = nil, nil
 end)
 
+test("raid tracker notes: every boss with a tactic has short notes for every role, the same in every language", function()
+    for lang, locale in pairs(TAC_LOCALES) do
+        Fake({ level = 60, locale = locale })
+        local ns = Load()
+        if lang == "pl" then
+            ns.lang = "pl"
+            assert(loadfile("Gulli-DungeonPrep/TacticsNotes_pl.lua"))("Gulli-DungeonPrep", ns)
+        end
+        local n = 0
+        for _, key in ipairs({ "HYJAL", "BARROW", "ONYXIA" }) do
+            for _, b in ipairs(ns.TacticBosses(key)) do
+                local en = ns.TacticsNotes[b.npc]
+                eq(en ~= nil, b.has, b.name .. ": notes exactly where a tactic is")
+                if en then
+                    n = n + 1
+                    local own = lang == "en" and en or rawget(ns.TacticsNotesL, b.npc)
+                    assert(own, b.name .. " has notes in " .. lang)
+                    assert(type(own.main) == "string" and #own.main > 10 and not own.main:find("|", 1, true), b.name .. " main, " .. lang)
+                    for _, k in ipairs({ "all", "tank", "heal", "dps" }) do
+                        assert(type(own[k]) == "table" and #own[k] >= 1 and #own[k] <= 3, b.name .. " " .. k .. ": one to three lines, " .. lang)
+                        eq(#own[k], #en[k], b.name .. " " .. k .. ": as many lines in " .. lang)
+                        for i, line in ipairs(own[k]) do
+                            assert(type(line) == "string" and #line > 5 and not line:find("|", 1, true), "plain words")
+                            eq(#ns.TacticSpellsIn(line), #ns.TacticSpellsIn(en[k][i]), b.name .. " " .. k .. " " .. i .. ": the same spells in " .. lang)
+                        end
+                    end
+                    for _, role in ipairs(ns.NOTE_ROLES) do
+                        local note = ns.TacticNote(b.npc, role)
+                        eq(note.main, own.main)
+                        eq(note.mine[1], own[role][1], "the role's own lines")
+                    end
+                end
+            end
+        end
+        eq(n, 19, "nineteen bosses in " .. lang)
+        eq(ns.TacticNote(259911, "tank"), nil, "a boss nobody wrote down has no notes")
+    end
+    -- a part a language lacks falls back to English
+    Fake({ level = 60, locale = "deDE" })
+    local ns = Load()
+    ns.TacticsNotesL[10184] = { main = "Kurz", all = {}, tank = { "Eins" } }
+    local note = ns.TacticNote(10184, "heal")
+    eq(note.main, "Kurz")
+    eq(note.mine[1], ns.TacticsNotes[10184].heal[1], "the missing role is English")
+    eq(note.all[1], ns.TacticsNotes[10184].all[1])
+    ns.TacticsNotesL = "broken"
+    eq(ns.TacticNote(10184, "tank").main, ns.TacticsNotes[10184].main)
+end)
+
+test("raid tracker: the raid's parts, its id, the note of the player's role, the fight, nothing secure in a fight", function()
+    local W = Fake({ level = 60, instance = "raid" })
+    GetInstanceInfo = function() return "Hyjal Summit", "raid", 0, "", 20, 0, false, 9001 end
+    C_DateAndTime = C_DateAndTime or {}
+    C_DateAndTime.GetSecondsUntilWeeklyReset = function() return 3 * 86400 end
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    local v = ns.RunTrackerView()
+    eq(v.key, "HYJAL")
+    assert(v.raid, "a raid")
+    eq(#v.parts, 6, "Hyjal's six parts")
+    local n = 0
+    for _, p in ipairs(v.parts) do
+        n = n + p.total
+        assert(p.name ~= "" and p.name ~= p.wing, "a part has its name")
+    end
+    eq(n, v.total, "every boss stands in one part")
+    eq(v.parts[1].state, "here", "the part of the next boss")
+    eq(v.parts[2].state, "ahead")
+    eq(v.idLeft, 3 * 86400, "no lockout yet: the weekly reset")
+    assert(not v.idSaved)
+    -- the note: the next boss, for the role the game gives, else damage
+    eq(v.note.c, v.bosses[1])
+    assert(not v.note.fight)
+    eq(v.note.role, "dps", "no role from the game: damage")
+    local en = ns.TacticsNotes[v.bosses[1].npc]
+    eq(#v.note.lines, 1 + #en.dps, "the main line and the role's")
+    eq(v.note.lines[1][2], "main")
+    eq(v.note.lines[2][2], "mine")
+    UnitGroupRolesAssigned = function() return "HEALER" end
+    eq(ns.RunTrackerView().note.role, "heal", "the game's role")
+    eq(ns.StepNoteRole(), "dps", "a click on the chip: the next role")
+    eq(ns.StepNoteRole(), "tank")
+    eq(ns.RunTrackerView().note.role, "tank", "the player's pick wins")
+    eq(ns.db.noteRole, nil, "and is never saved")
+    -- folded: the main line alone
+    ns.Set("runNote", false)
+    eq(#ns.RunTrackerView().note.lines, 1)
+    ns.Set("runNote", true)
+    -- kills: the part is done, the next one is here
+    ns.NoteRunKill(v.bosses[1].npc)
+    v = ns.RunTrackerView()
+    eq(v.parts[1].state, "done")
+    eq(v.parts[2].state, "here")
+    eq(v.note.c, v.bosses[2])
+    -- the tooltip of a raid circle: its part, the fight in short, the role's lines
+    local tip, heads, wing = ns.RunTip(v.bosses[2], v.total, true), 0, false
+    for _, line in ipairs(tip) do
+        if line[2] == "head" then heads = heads + 1 end
+        if line[1] == v.parts[2].name then wing = true end
+    end
+    eq(heads, 2, "in short, and for the role")
+    assert(wing, "the part's name")
+    for _, line in ipairs(ns.RunTip(v.bosses[2], v.total)) do assert(line[2] ~= "head", "a dungeon's tooltip has no notes") end
+    -- the panel: a secure button per circle, the smaller circles of a raid
+    ns.RefreshRun(true)
+    local frame, secure = ns.RunFrame(), ns.RunSecure()
+    assert(frame:IsShown())
+    local circles = 0
+    for _, c in ipairs(frame.circles) do if c:IsShown() then circles = circles + 1 end end
+    eq(circles, v.total)
+    local aimed = 0
+    for _, s in ipairs(secure) do if rawget(s, "c") then aimed = aimed + 1 end end
+    eq(aimed, circles, "a target button over every circle")
+    -- a pull: another boss than the next one; the note follows the fight, the buttons stay
+    W.combat = true
+    local had = rawget(secure[3], "c")
+    local third = v.bosses[3]
+    W.guids = { boss1 = "Creature-0-4170-9001-55-" .. third.npc .. "-00001111" }
+    W.Fire("ENCOUNTER_START", 99123, "Somebody", 1, 20)
+    v = ns.RunTrackerView()
+    eq(v.fight, v.bosses[3], "the boss frames name the fight")
+    assert(v.note.fight, "the note is about the fight")
+    eq(v.note.c, v.bosses[3])
+    local marks = 0
+    for _, line in ipairs(v.note.lines) do if line[2] == "mark" then marks = marks + 1 end end
+    assert(marks <= ns.NOTE_MARKS)
+    for _, p in ipairs(v.parts) do
+        if p.state == "here" then
+            local found
+            for _, c in ipairs(p.list) do if c == v.fight then found = true end end
+            assert(found, "the part of the fight is here")
+        end
+    end
+    ns.StepNoteRole()
+    ns.Set("runNote", false)
+    ns.RefreshRun(true)
+    ns.Set("runNote", true)
+    ns.RefreshRun(true)
+    eq(rawget(secure[3], "c"), had, "in a fight the secure buttons are left alone")
+    eq(#W.blocked, 0, "and nothing the game would refuse")
+    -- the fight ends: the note is the next boss again
+    W.Fire("ENCOUNTER_END", 99123, "Somebody", 1, 20, 0)
+    assert(not ns.RunTrackerView().fight, "a wipe ends the fight")
+    -- by name, when no boss frame tells
+    W.guids = {}
+    W.Fire("ENCOUNTER_START", 99124, third.name, 1, 20)
+    eq(ns.RunTrackerView().fight.npc, third.npc, "the encounter's name")
+    W.now = W.now + ns.FIGHT_MAX + 1
+    eq(ns.RunTrackerView().fight, nil, "a fight nobody ended is over after a while")
+    W.combat = false
+    W.Fire("PLAYER_REGEN_ENABLED")
+    eq(#W.blocked, 0)
+    -- a boss nobody wrote down says so
+    ns.runFight = { npc = 259911, at = W.now }
+    GetInstanceInfo = function() return "Barrow Deeps", "raid", 0, "", 10, 0, false, 9002 end
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    ns.runFight = { npc = 259911, at = time() }
+    v = ns.RunTrackerView()
+    if v and v.key == "BARROW" and v.fight then
+        eq(v.note.has, nil)
+        eq(v.note.lines[1][2], "none")
+    end
+    -- a dungeon keeps its own look
+    UnitGroupRolesAssigned = nil
+end)
+
+test("raid tracker: a raid of one part has no rows of parts, a dungeon none of this", function()
+    local W = Fake({ level = 60, instance = "raid" })
+    GetInstanceInfo = function() return "Onyxia's Lair", "raid", 0, "", 40, 0, false, 249 end
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    local v = ns.RunTrackerView()
+    eq(v.key, "ONYXIA")
+    assert(v.raid and v.parts == nil, "one part: the plain circles")
+    assert(v.note and v.note.has, "its note")
+    ns.RefreshRun(true)
+    assert(ns.RunFrame():IsShown())
+    for _, c in ipairs(ns.Bosses("ONYXIA")) do ns.NoteRunKill(c.npc) end
+    eq(ns.RunTrackerView().note, nil, "every boss dead: no note")
+    ns.RefreshRun(true)
+    W = Fake({ level = 60, areas = AREAS, instance = "party" })
+    GetInstanceInfo = function() return "Stratholme", "party", 1, "", 5, 0, false, 329 end
+    ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    v = ns.RunTrackerView()
+    assert(not v.raid and v.parts == nil and v.note == nil, "a dungeon is as it was")
+end)
+
 W.finish()

@@ -22,6 +22,7 @@ ns.DEFAULTS = {
     -- while the run tracker is on, the rares of the dungeon go into Gulli Mob Finder's list
     -- (owner's request of 2026-12-03: on at first, a switch under the tracker's)
     runRares = true,
+    runNote = true,
     -- a tactic posted to the raid goes out as a raid warning (off at first: a plain raid line)
     tacWarn = false,
 }
@@ -1473,6 +1474,7 @@ local function onEvent(self, event, a1, ...)
     end
     -- A won encounter marks its boss on the map's run.
     if event == "ENCOUNTER_END" then
+        if ns.RunFightEnd and ns.RunFightEnd() and ns.RefreshRun then ns.RefreshRun() end
         if ns.OnEncounterEnd and ns.OnEncounterEnd(a1, select(4, ...)) and ns.Refresh then ns.Refresh() end
         return
     end
@@ -1487,6 +1489,11 @@ local function onEvent(self, event, a1, ...)
         -- a member killed a boss of this instance: it is dead in our run too
         if ns.OnGroupKill and ns.OnGroupKill(a1, ...) and ns.Refresh then ns.Refresh() end
         return
+    end
+    -- The boss the raid pulled: the run tracker's note is about it for the fight.
+    if event == "ENCOUNTER_START" and ns.RunFightStart then
+        local name = ...
+        if ns.RunFightStart(a1, name) and ns.RefreshRun then ns.RefreshRun() end
     end
     -- A boss of the run that fights again lives again: a new run.
     if event == "ENCOUNTER_START" and ns.OnEncounterStart and ns.OnEncounterStart(a1) and ns.Refresh then
