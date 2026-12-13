@@ -1023,4 +1023,25 @@ test("the Sunken Temple's six trolls never remind of a Real", function()
     UnitGUID, UnitExists = nil, nil
 end)
 
+test("a big loot scrolls inside the window instead of a line of more", function()
+    local slots = {}
+    for i = 1, 14 do slots[i] = { "i" .. i, "Item " .. i, i, 2 } end
+    Fake({ slots = slots, db = { window = true } })
+    W.lootN = 14
+    local ns = Load()
+    W.Fire("LOOT_READY")
+    W.Fire("LOOT_OPENED", false)
+    local win = ns.LootWindowFrame()
+    eq(win:IsShown(), true)
+    local shown = 0
+    for _, r in ipairs(win.rows) do if r:IsShown() then shown = shown + 1 end end
+    eq(shown, 14, "every slot has its row")
+    eq(win.scroll.room, ns.LOOT_HEIGHT.get() - 42, "as high as the limit")
+    assert(win.scroll.max > 0, "the rest scrolls")
+    assert(win.mover and win.mover.height == ns.LOOT_HEIGHT, "its grip in the Unlock mode")
+    ns.LOOT_HEIGHT.set(900)
+    assert(win.scroll.max == 0, "a limit that holds all shows all")
+    ns.LOOT_HEIGHT.set(nil)
+end)
+
 W.finish()

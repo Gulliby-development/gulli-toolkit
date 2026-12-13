@@ -350,6 +350,9 @@ local function buildPickup(page, width)
         switch("fastLoot", L.OPT_FAST, L.OPT_FAST_D),
         switch("window", L.OPT_WINDOW, L.OPT_WINDOW_D),
         switch("soloConfirm", L.OPT_SOLO, L.OPT_SOLO_D),
+        -- the window's height: in the hub's Unlock mode, so here only while it stands alone
+        rawget(ns, "alone") and { L.OPT_LOOT_H, L.OPT_LOOT_H_D, icon = "Interface\\Icons\\INV_Misc_Note_06",
+            control = S.HeightStepper(page, ns.LOOT_HEIGHT) } or nil,
     } } })
     st:Add(pc, ph)
 

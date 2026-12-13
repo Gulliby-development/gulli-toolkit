@@ -23,20 +23,9 @@ ns.TRACK_H = 430
 -- `trackerMax`, set by the grip in the hub's Unlock mode or, without the hub, in the Settings
 -- tab; nil is the room above with the panel's head and foot.
 local TOP_H = HEAD_H + CHIPS_H + 2
-ns.TRACK_HEIGHT = {
-    min = TOP_H + 3 * 44 + FOOT_H + 4, max = 900,
-    get = function() return ns.TrackerMax() end,
-    set = function(h)
-        if ns.db then ns.db.trackerMax = h end
-        ns.RefreshTracker()
-    end,
-}
-function ns.TrackerMax()
-    local h = ns.db and tonumber(ns.db.trackerMax)
-    if h then return S.ClampHeight(ns.TRACK_HEIGHT, h) end
-    return TOP_H + ns.TRACK_H + FOOT_H + 4
-end
--- The room for rows inside that limit.
+ns.TRACK_HEIGHT = S.HeightLimit(function() return ns.db end, "trackerMax", TOP_H + ns.TRACK_H + FOOT_H + 4,
+    TOP_H + 3 * 44 + FOOT_H + 4, 900, function() if ns.RefreshTracker then ns.RefreshTracker() end end)
+function ns.TrackerMax() return ns.TRACK_HEIGHT.get() end
 local function trackRoom() return ns.TrackerMax() - TOP_H - FOOT_H - 4 end
 local STATE_ICON = {
     ready = "Interface\\GossipFrame\\ActiveQuestIcon",

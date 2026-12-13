@@ -1518,7 +1518,7 @@ do
     end
     register({
         -- what Export / import of the hub carries: settings only, never data
-        export = function() return { { db = "GulliRemindersDB", keys = ns.DEFAULTS } } end,
+        export = function() return { { db = "GulliRemindersDB", keys = ns.DEFAULTS, also = { "columnMax" } } } end,
         key = "Reminders",
         icon = "Interface\\AddOns\\Gulli-Reminders\\icon",
         slash = "/grm",

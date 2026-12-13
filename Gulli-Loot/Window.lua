@@ -7,9 +7,13 @@ local _, ns = ...
 local L = ns.L
 local S = ns.Skin
 
-ns.LOOT_ROWS = 8          -- rows shown before "+N more"
+ns.LOOT_ROWS = 8          -- rows the window shows at first; more scroll inside (lootMax)
 ns.PICKED_SECONDS = 3     -- how long the list of what auto loot took stays
 local ROW_H, WIDTH, HEAD_H = 34, 250, 34
+-- The most the window may be high (lootMax, set in the hub's Unlock mode or, alone, on the
+-- Pickup page); a loot of more rows scrolls inside.
+ns.LOOT_HEIGHT = S.HeightLimit(function() return ns.db end, "lootMax", HEAD_H + ns.LOOT_ROWS * ROW_H + 8,
+    HEAD_H + 3 * ROW_H + 8, 900, function() if ns.RefreshLoot then ns.RefreshLoot() end end)
 
 ---- Rules ---------------------------------------------------------------------------------
 
@@ -99,10 +103,11 @@ local function rowName(r)
 end
 
 local function makeRow(i)
-    local b = CreateFrame("Button", nil, win)
+    local b = CreateFrame("Button", nil, win.scroll.sheet)
     b:SetHeight(ROW_H)
-    b:SetPoint("TOPLEFT", 6, -HEAD_H - (i - 1) * ROW_H)
-    b:SetPoint("RIGHT", -6, 0)
+    b:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
+    b:SetPoint("RIGHT", 0, 0)
+    win.scroll:Wheel(b)
     b.icon = S.IconBox(b, 26)
     b.icon:SetPoint("LEFT", 2, 0)
     b.name = S.Text(b, 12)
@@ -156,11 +161,12 @@ local function build()
     win.take:SetPoint("RIGHT", win.close, "LEFT", -4, 0)
     win.take:SetText(L.TAKE_ALL)
     win.take:SetScript("OnClick", function() ns.TakeAll() end)
-    win.more = S.Text(win, 12, S.FAINT)
-    win.more:SetPoint("BOTTOMLEFT", 10, 6)
+    win.scroll = S.HudScroll(win, { step = ROW_H })
+    win.scroll.clip:SetPoint("TOPLEFT", 6, -HEAD_H)
+    win.scroll.clip:SetPoint("TOPRIGHT", -6, -HEAD_H)
     win.rows = {}
     for i = 1, ns.LOOT_ROWS do win.rows[i] = makeRow(i) end
-    S.Mover(win, { label = L.FR_WINDOW, hint = L.TIP_MOVE,
+    S.Mover(win, { label = L.FR_WINDOW, hint = L.TIP_MOVE, height = ns.LOOT_HEIGHT,
         save = function(p, rp, x, y) ns.db.lootPoint = { p, rp, x, y } end,
         reset = function() ns.db.lootPoint = nil; place() end })
     if UISpecialFrames then tinsert(UISpecialFrames, "GulliLootWindow") end
@@ -178,6 +184,7 @@ local function paint(rows, isPicked)
     picked = isPicked and true or false
     win.title:SetText(picked and L.PICKED or L.LOOT_TITLE)
     win.take:SetShown(not picked and #rows > 0)
+    for i = #win.rows + 1, #rows do win.rows[i] = makeRow(i) end
     for i, b in ipairs(win.rows) do
         local r = rows[i]
         b.row = r
@@ -189,10 +196,8 @@ local function paint(rows, isPicked)
             b:SetAlpha(r.locked and 0.5 or 1)
         end
     end
-    local shown = math.min(#rows, ns.LOOT_ROWS)
-    local extra = #rows - shown
-    win.more:SetText(extra > 0 and L.MORE:format(extra) or "")
-    win:SetHeight(HEAD_H + math.max(1, shown) * ROW_H + (extra > 0 and 22 or 8))
+    local shown = win.scroll:Layout(math.max(1, #rows) * ROW_H, math.max(ROW_H, ns.LOOT_HEIGHT.get() - HEAD_H - 8))
+    win:SetHeight(HEAD_H + shown + 8)
     win:Show()
 end
 

@@ -16,7 +16,7 @@ for k, v in pairs(ns.Game or {}) do S[k] = v end
 -- checks the stamp). Modules released apart run copies of different ages side by side: copies
 -- of one version share their Media and font files and one font watcher, and each shared table
 -- of GulliHUD is laid out by the newest version.
-local SKIN_V = 202612132027 -- stamp 7b626a773fed
+local SKIN_V = 202612132032 -- stamp 7a0cbccb5406
 S.VERSION = SKIN_V
 local function hudState()
     GulliHUD = GulliHUD or {}
@@ -4039,7 +4039,15 @@ end
 local function touchHeight(m)
     local H = hud()
     if type(H.heights) ~= "table" then H.heights = {} end
-    if H.heights[m] == nil then H.heights[m] = { heightOf(m.height) } end
+    if H.heights[m] == nil then
+        local o = m.height
+        if type(o.saved) == "function" then
+            local ok, h = pcall(o.saved)
+            H.heights[m] = { ok and h or nil }
+        else
+            H.heights[m] = { heightOf(o) }
+        end
+    end
 end
 
 -- Sets the limit of a mover's frame (nil: the default) and shows it; nothing in combat.
@@ -4124,6 +4132,11 @@ function S.HeightLimit(db, key, default, min, max, changed)
         local t = db()
         local h = type(t) == "table" and tonumber(t[key])
         return h and S.ClampHeight(o, h) or default
+    end
+    -- what the save holds, nil for the default: what Cancel of the Unlock mode puts back
+    function o.saved()
+        local t = db()
+        return type(t) == "table" and tonumber(t[key]) or nil
     end
     function o.set(h)
         local t = db()
