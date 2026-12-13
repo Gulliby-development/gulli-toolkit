@@ -1766,7 +1766,7 @@ function ns.Refresh()
     bossCache = tabs.selected == 1 and ns.Bosses(ns.selected) or {}
     if settings then
         for _, x in ipairs(settings) do
-            x.row:SetChecked(x.get())
+            if x.control then x.control:Refresh() else x.row:SetChecked(x.get()) end
             if x.dim then x.dim() end
         end
     end
@@ -2653,10 +2653,17 @@ local function buildSettings(parent)
             end
         end, icon = ns.OPT_ICON[key], under = o.under }
     end
+    -- how high the run tracker may be: a number, so a stepper (the panel's bottom edge sets it too)
+    local stepper = S.Stepper(inner, function() return ns.RunHeight() end, function(v)
+        ns.Set("runHeight", ns.RunHeightClamp(v))
+    end, ns.RUN_H_STEP, ns.RUN_H_MIN, ns.RUN_H_MAX, nil, 110)
+    if stepper.AllowTyping then stepper:AllowTyping() end
+    sw[#sw + 1] = { L.OPT_RUN_H, L.OPT_RUN_H_D, control = stepper, icon = ns.OPT_ICON.runHeight, under = "runTracker" }
     local card, h = S.SettingsCard(inner, L.SET_SWITCHES, sw)
     settings = {}
+    ns.runHeightStepper = stepper
     for i, row in ipairs(card.rows) do
-        local x = { row = row, get = sw[i][3], under = sw[i].under }
+        local x = { row = row, get = sw[i][3], under = sw[i].under, control = sw[i].control }
         if x.under then
             -- a setting under another one: indented, and dim with its switch off while that one is off
             if row.icon then
@@ -2665,10 +2672,14 @@ local function buildSettings(parent)
             end
             row.label:ClearAllPoints()
             row.label:SetPoint("TOPLEFT", SUB_INDENT + 38, -9)
-            row.label:SetPoint("TOPRIGHT", -56, -9)
+            row.label:SetPoint("TOPRIGHT", x.control and -(110 + 12) or -56, -9)
             function x.dim()
                 local on = ns.Get(x.under) == true
-                row.switch:SetEnabled(on)
+                if x.control then
+                    x.control:SetLocked(not on)
+                else
+                    row.switch:SetEnabled(on)
+                end
                 row:SetAlpha(on and 1 or 0.45)
             end
             x.dim()

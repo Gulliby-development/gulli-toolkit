@@ -23,6 +23,7 @@ ns.DEFAULTS = {
     -- (owner's request of 2026-12-03: on at first, a switch under the tracker's)
     runRares = true,
     runNote = true,
+    runHeight = 400,
     -- a tactic posted to the raid goes out as a raid warning (off at first: a plain raid line)
     tacWarn = false,
 }
@@ -1630,6 +1631,7 @@ ns.OPT_ICON = {
     worldMap = "Interface\\Icons\\INV_Misc_Map08",
     runTracker = "Interface\\Icons\\Ability_Hunter_SniperShot",
     runRares = "Interface\\Icons\\Ability_Hunter_MarkedForDeath",
+    runHeight = "Interface\\Icons\\INV_Misc_Note_06",
 }
 
 -- With the hub: its row and button there; alone: its own minimap button (Skin.lua).

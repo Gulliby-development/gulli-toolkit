@@ -28,7 +28,15 @@ local HOW = { guess = { "RUN_GUESS", "RUN_GUESS_TIP", "WARN", "ring" },
               kill = { "RUN_HOW_KILL" }, seen = { "RUN_HOW_SEEN" }, room = { "RUN_HOW_ROOM" },
               gate = { "RUN_HOW_GATE" }, floor = { "RUN_HOW_FLOOR" } }
 
+-- The panel is at most ns.RunHeight() high (owner's request of 2026-12-13). What does not fit
+-- scrolls inside it, in two parts: everything with the circles (TOP0 down, on `sheet` behind
+-- `clip`) and the text of a raid's note. The secure buttons stand over the circles, so the upper
+-- part scrolls and changes its height only out of combat; the note's text scrolls any time.
+local TOP0 = HEAD_H + 1
+local TOP_STEP, NOTE_STEP, GRIP_H = PART_H + PART_GAP, 30, 7
 local frame, dirty, needAim, last
+local sheet, clip, sizing
+local view = { top = 0, topMax = 0, note = 0, noteMax = 0 }   -- the two scroll places
 local raidUI   -- the parts only a raid shows, built with the first raid
 local secure = {}
 
@@ -237,8 +245,63 @@ local function build()
     line:SetPoint("TOPLEFT", 1, -HEAD_H)
     line:SetPoint("TOPRIGHT", -1, -HEAD_H)
     line:SetHeight(1)
+    clip = CreateFrame("Frame", nil, frame)
+    clip:SetPoint("TOPLEFT", 0, -TOP0)
+    clip:SetSize(W, 60)
+    if clip.SetClipsChildren then clip:SetClipsChildren(true) end
+    sheet = CreateFrame("Frame", nil, clip)
+    sheet:SetSize(W, 60)
+    sheet:SetPoint("TOPLEFT", clip, "TOPLEFT", 0, TOP0)
+    if clip.EnableMouseWheel then clip:EnableMouseWheel(true) end
+    clip:SetScript("OnMouseWheel", function(_, delta) ns.RunScroll("top", delta > 0 and -1 or 1) end)
+    frame.clip, frame.sheet = clip, sheet
+    frame.bar = frame:CreateTexture(nil, "OVERLAY")
+    frame.bar:SetColorTexture(S.GOLD_DIM[1], S.GOLD_DIM[2], S.GOLD_DIM[3], 0.8)
+    frame.bar:SetWidth(2)
+    frame.bar:Hide()
+    -- the bottom edge: a drag there sets how high the panel may be
+    local grip = CreateFrame("Button", nil, frame)
+    frame.grip = grip
+    grip:SetHeight(GRIP_H)
+    grip:SetPoint("BOTTOMLEFT", 10, 0)
+    grip:SetPoint("BOTTOMRIGHT", -10, 0)
+    grip.mark = grip:CreateTexture(nil, "OVERLAY")
+    grip.mark:SetSize(30, 2)
+    grip.mark:SetPoint("CENTER", 0, 0)
+    grip.mark:SetColorTexture(S.FAINT[1], S.FAINT[2], S.FAINT[3], 0.7)
+    local function cursorY()
+        if not GetCursorPosition then return nil end
+        local _, y = GetCursorPosition()
+        local k = frame:GetEffectiveScale()
+        if type(y) ~= "number" or type(k) ~= "number" or k <= 0 then return nil end
+        return y / k
+    end
+    grip:SetScript("OnEnter", function(self)
+        self.mark:SetColorTexture(S.GOLD[1], S.GOLD[2], S.GOLD[3], 1)
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
+        GameTooltip:AddLine(L.RUN_SIZE_TIP, 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    grip:SetScript("OnLeave", function(self)
+        if not sizing then self.mark:SetColorTexture(S.FAINT[1], S.FAINT[2], S.FAINT[3], 0.7) end
+        hideTip()
+    end)
+    grip:SetScript("OnMouseDown", function()
+        local y = cursorY()
+        if not y or ns.movingRun then return end
+        -- from the height it has now, so the edge follows the cursor at once
+        local h = math.min(ns.RunHeight(), tonumber((frame:GetHeight())) or ns.RunHeight())
+        sizing = { y = y, h = h, cursor = cursorY }
+    end)
+    grip:SetScript("OnMouseUp", function(self)
+        if not sizing then return end
+        sizing = nil
+        self.mark:SetColorTexture(S.FAINT[1], S.FAINT[2], S.FAINT[3], 0.7)
+        if ns.Refresh then ns.Refresh() end
+    end)
     -- "the wing is a guess": a hollow ring and a word, never the colour alone
-    frame.guess = CreateFrame("Frame", nil, frame)
+    frame.guess = CreateFrame("Frame", nil, sheet)
     frame.guess:SetSize(W - 2 * PAD, GUESS_H)
     frame.guess:EnableMouse(true)
     frame.guess.dot = S.Circle(frame.guess, 8, S.TEXT, "ARTWORK", 1)
@@ -263,7 +326,7 @@ local function build()
         GameTooltip:Show()
     end)
     frame.guess:SetScript("OnLeave", hideTip)
-    frame.gold = makeTile(frame, L.RUN_GOLD)
+    frame.gold = makeTile(sheet, L.RUN_GOLD)
     frame.gold:SetScript("OnEnter", function(self)
         if not GameTooltip then return end
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
@@ -272,9 +335,9 @@ local function build()
         GameTooltip:Show()
     end)
     frame.gold:SetScript("OnLeave", hideTip)
-    frame.xp = makeTile(frame, L.RUN_XP)
+    frame.xp = makeTile(sheet, L.RUN_XP)
     -- what the run's loot is worth, only with Farm Tracker
-    frame.loot = makeTile(frame, L.RUN_LOOT)
+    frame.loot = makeTile(sheet, L.RUN_LOOT)
     frame.loot:SetScript("OnEnter", function(self)
         local v = last and last.loot
         if not (GameTooltip and v) then return end
@@ -286,8 +349,8 @@ local function build()
         GameTooltip:Show()
     end)
     frame.loot:SetScript("OnLeave", hideTip)
-    frame.bossLabel = label(frame)
-    frame.rareLabel = label(frame)
+    frame.bossLabel = label(sheet)
+    frame.rareLabel = label(sheet)
     frame.rareLabel:SetText(S.Upper and S.Upper(L.RUN_RARES) or L.RUN_RARES)
     frame.circles = {}
     frame.foot = S.Text(frame, 12, S.FAINT)
@@ -318,10 +381,18 @@ local function build()
         end,
         reset = function() if ns.db then ns.db.runPoint = nil end; place(); needAim = true end })
     frame:RegisterEvent("PLAYER_REGEN_ENABLED")
-    frame:SetScript("OnEvent", function() needAim = true; ns.AimRun() end)
+    frame:SetScript("OnEvent", function() needAim = true; dirty = true; ns.AimRun() end)
     local wait, tick = 0, 0
     frame:SetScript("OnUpdate", function(_, dt)
         wait, tick = wait + (dt or 0), tick + (dt or 0)
+        local sz = sizing
+        if sz then
+            local y = sz.cursor()
+            if y and ns.db then
+                local h = ns.RunHeightClamp(sz.h + (sz.y - y))
+                if h ~= ns.db.runHeight then ns.db.runHeight = h; ns.DrawRun() end
+            end
+        end
         if tick >= 20 then dirty, tick = true, 0 end
         if dirty and wait >= 0.3 then wait = 0; ns.DrawRun() end
         if needAim then ns.AimRun() end
@@ -336,10 +407,10 @@ local grid
 local function buildRaid()
     local r = { segs = {}, parts = {}, lines = {} }
     raidUI = r
-    r.id = S.Text(frame, 12, S.MUTED)
+    r.id = S.Text(sheet, 12, S.MUTED)
     r.id:SetJustifyH("LEFT")
     r.id:SetWordWrap(false)
-    r.count = S.Text(frame, 12, S.TEXT, nil, "bold")
+    r.count = S.Text(sheet, 12, S.TEXT, nil, "bold")
     r.count:SetJustifyH("RIGHT")
     r.count:SetWordWrap(false)
     r.right = S.Text(frame, 12, S.TEXT)
@@ -389,7 +460,20 @@ local function buildRaid()
         GameTooltip:Show()
     end)
     n.role:SetScript("OnLeave", hideTip)
-    n.name = S.Text(n, 12, S.GOLD, nil, "bold")
+    n.clip = CreateFrame("Frame", nil, n)
+    n.clip:SetPoint("TOPLEFT", 1, -(6 + NOTE_HEAD))
+    n.clip:SetPoint("BOTTOMRIGHT", -1, 2)
+    if n.clip.SetClipsChildren then n.clip:SetClipsChildren(true) end
+    n.sheet = CreateFrame("Frame", nil, n.clip)
+    n.sheet:SetSize(W - 2 * PAD, 60)
+    n.sheet:SetPoint("TOPLEFT", n, "TOPLEFT", 0, 0)
+    if n.EnableMouseWheel then n:EnableMouseWheel(true) end
+    n:SetScript("OnMouseWheel", function(_, delta) ns.RunScroll("note", delta > 0 and -1 or 1) end)
+    n.bar = n:CreateTexture(nil, "OVERLAY")
+    n.bar:SetColorTexture(S.GOLD_DIM[1], S.GOLD_DIM[2], S.GOLD_DIM[3], 0.8)
+    n.bar:SetWidth(2)
+    n.bar:Hide()
+    n.name = S.Text(n.sheet, 12, S.GOLD, nil, "bold")
     n.name:SetJustifyH("LEFT")
     n.name:SetWordWrap(false)
     return r
@@ -399,11 +483,11 @@ local function raidLine(i)
     local r = raidUI
     local t = r.lines[i]
     if t then return t end
-    t = S.Text(r.note, 12, S.TEXT)
+    t = S.Text(r.note.sheet, 12, S.TEXT)
     t:SetJustifyH("LEFT")
     t:SetJustifyV("TOP")
     t:SetWordWrap(true)
-    t.dot = S.Circle(r.note, 4, S.GOLD_DIM, "ARTWORK", 1)
+    t.dot = S.Circle(r.note.sheet, 4, S.GOLD_DIM, "ARTWORK", 1)
     r.lines[i] = t
     return t
 end
@@ -412,7 +496,7 @@ local function raidPart(i)
     local r = raidUI
     local p = r.parts[i]
     if p then return p end
-    p = CreateFrame("Frame", nil, frame)
+    p = CreateFrame("Frame", nil, sheet)
     p:SetSize(W - 2 * PAD, PART_H)
     p.back = p:CreateTexture(nil, "BACKGROUND")
     p.back:SetAllPoints()
@@ -466,6 +550,88 @@ local function setHeight(h)
     frame:SetHeight(h)
 end
 
+-- Puts the scroll places where `view` says. The upper sheet carries the circles, so it moves
+-- only out of combat (the secure buttons over them could not follow).
+local function applyScroll()
+    view.top = math.max(0, math.min(view.top, view.topMax))
+    view.note = math.max(0, math.min(view.note, view.noteMax))
+    if not combat() or view.topAt == nil then
+        view.topAt = view.top
+        sheet:ClearAllPoints()
+        sheet:SetPoint("TOPLEFT", clip, "TOPLEFT", 0, TOP0 + view.top)
+    end
+    local seen, all = view.topSeen or 0, view.topAll or 0
+    frame.bar:SetShown(view.topMax > 0.5 and all > 0)
+    if view.topMax > 0.5 and all > 0 then
+        frame.bar:SetHeight(math.max(12, seen * seen / all))
+        frame.bar:ClearAllPoints()
+        frame.bar:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -2,
+            -(TOP0 + (seen - math.max(12, seen * seen / all)) * (view.topAt / view.topMax)))
+    end
+    local n = raidUI and raidUI.note
+    if n then
+        n.sheet:ClearAllPoints()
+        n.sheet:SetPoint("TOPLEFT", n, "TOPLEFT", 0, view.note)
+        local on = view.noteMax > 0.5 and n:IsShown()
+        n.bar:SetShown(on and true or false)
+        if on then
+            local room = math.max(1, (view.noteSeen or 0) - 6 - NOTE_HEAD - 2)
+            local all2 = room + view.noteMax
+            local bh = math.max(10, room * room / all2)
+            n.bar:SetHeight(bh)
+            n.bar:ClearAllPoints()
+            n.bar:SetPoint("TOPRIGHT", n, "TOPRIGHT", -2, -(6 + NOTE_HEAD + (room - bh) * (view.note / view.noteMax)))
+        end
+    end
+end
+
+-- Cuts the panel to ns.RunHeight(): yTop is where the upper part ends on the sheet, noteH what
+-- the note card would take (0 without one), focus = { y1, y2 } what must stay in sight when
+-- `key` (the boss the panel is about) changes. Returns the panel's y under the upper part and
+-- the note card's height. In a fight the upper part keeps the height it had.
+local function fit(yTop, noteH, key, focus)
+    local topAll = yTop - TOP0
+    local gap = noteH > 0 and 6 or 0
+    local fight = combat()
+    local held = fight and view.heldKey == (last and last.key) and view.held or nil
+    local topSeen, noteSeen = ns.RunFit(ns.RunHeight(), TOP0, topAll, noteH, FOOT_H + gap, held)
+    if not fight then view.held, view.heldKey = topSeen, last and last.key end
+    clip:SetHeight(topSeen)
+    sheet:SetHeight(math.max(topAll + TOP0, 1))
+    view.topAll, view.topSeen, view.noteSeen = topAll, topSeen, noteSeen
+    view.topMax = math.max(0, topAll - topSeen)
+    view.noteMax = math.max(0, noteH - noteSeen)
+    if key ~= view.key then
+        view.key = key
+        view.note = 0
+        if focus and not fight then
+            local a, b = focus[1] - TOP0, focus[2] - TOP0
+            if b - view.top > topSeen then view.top = b - topSeen end
+            if a < view.top then view.top = a end
+        end
+    end
+    applyScroll()
+    return TOP0 + topSeen, noteSeen
+end
+
+-- The mouse wheel: `what` is "top" (the circles, only out of combat) or "note" (any time).
+function ns.RunScroll(what, dir)
+    if not frame or not frame:IsShown() then return false end
+    if what == "top" then
+        if combat() or view.topMax <= 0.5 then return false end
+        view.top = view.top + dir * TOP_STEP
+        applyScroll()
+        needAim = true
+        ns.AimRun()
+        return true
+    end
+    if view.noteMax <= 0.5 then return false end
+    view.note = view.note + dir * NOTE_STEP
+    applyScroll()
+    return true
+end
+function ns.RunScrollView() return view end
+
 -- A raid from y down (owner's request of 2026-12-13): when its id runs out, the bosses as a
 -- strip, the raid's parts as rows of circles, the note of the player's role, a footer line.
 local function drawRaid(v, y)
@@ -475,7 +641,7 @@ local function drawRaid(v, y)
     r.id:Show()
     r.id:ClearAllPoints()
     r.id:SetPoint("TOPLEFT", PAD, -y)
-    r.id:SetPoint("RIGHT", frame, "RIGHT", -PAD, 0)
+    r.id:SetPoint("RIGHT", sheet, "RIGHT", -PAD, 0)
     r.id:SetText(v.idLeft and S.Emph(L.RUN_ID_LEFT:format(days(v.idLeft))) or L.RUN_ID_NONE)
     y = y + ID_H
     -- the strip: a piece per boss, a wider gap between the raid's parts
@@ -493,7 +659,7 @@ local function drawRaid(v, y)
             used = used + 1
             local t = r.segs[used]
             if not t then
-                t = frame:CreateTexture(nil, "ARTWORK")
+                t = sheet:CreateTexture(nil, "ARTWORK")
                 r.segs[used] = t
             end
             local now = v.fight == c or (not v.fight and c.next)
@@ -501,7 +667,7 @@ local function drawRaid(v, y)
             t:SetColorTexture(col[1], col[2], col[3], (c.dead or now) and 1 or 0.5)
             t:SetSize(w, (c.dead or now) and 6 or 4)
             t:ClearAllPoints()
-            t:SetPoint("LEFT", frame, "TOPLEFT", x, -(y + 5))
+            t:SetPoint("LEFT", sheet, "TOPLEFT", x, -(y + 5))
             t:Show()
             x = x + w + 2
         end
@@ -511,6 +677,7 @@ local function drawRaid(v, y)
     y = y + STRIP_H + 4
     -- the parts
     local n, shown = 0, 0
+    local focus
     if v.parts then
         for i, part in ipairs(v.parts) do
             shown = i
@@ -519,6 +686,7 @@ local function drawRaid(v, y)
             p:SetPoint("TOPLEFT", PAD, -y)
             p:Show()
             local here, done = part.state == "here", part.state == "done"
+            if here and not focus then focus = { y - 2, y + PART_H + 2 } end
             local col = (here and S.GOLD) or (done and S.GOOD) or S.FAINT
             p.stripe:SetColorTexture(col[1], col[2], col[3], (here or done) and 1 or 0.5)
             p.back:SetShown(here)
@@ -533,7 +701,7 @@ local function drawRaid(v, y)
             for j, c in ipairs(part.list) do
                 n = n + 1
                 local b = frame.circles[n]
-                if not b then b = makeCircle(frame); frame.circles[n] = b end
+                if not b then b = makeCircle(sheet); frame.circles[n] = b end
                 sizeCircle(b, RAID_SIZE)
                 b:ClearAllPoints()
                 b:SetPoint("TOPLEFT", W - PAD - 3 - cw + (j - 1) * (RAID_SIZE + RAID_GAP), -(y + (PART_H - RAID_SIZE) / 2))
@@ -556,10 +724,12 @@ local function drawRaid(v, y)
     -- the note of the boss in the fight, else of the next one
     local note = v.note
     r.note:SetShown(note ~= nil)
+    local ny = 0
+    local who = v.fight or nil
+    if not who then for _, c in ipairs(v.bosses) do if c.next then who = c break end end end
+    local key = tostring(v.key) .. ":" .. tostring(who and who.npc) .. ":" .. (v.fight and "f" or "n")
     if note then
         local nf = r.note
-        nf:ClearAllPoints()
-        nf:SetPoint("TOPLEFT", PAD, -y)
         nf:SetWidth(inner)
         local head = note.fight and L.RUN_NOTE_FIGHT or (note.picked and L.RUN_NOTE_PICK) or L.RUN_NOTE_NEXT
         nf.label:SetText(S.Upper and S.Upper(head) or head)
@@ -571,7 +741,7 @@ local function drawRaid(v, y)
         local rn = L["RUN_ROLE_" .. note.role:upper()]
         nf.role.text:SetText(S.IconTag(ROLE_ICON[note.role], 12) .. " " .. rn)
         nf.role:SetWidth((tonumber((nf.role.text:GetStringWidth())) or 0) + 14)
-        local ny = 6 + NOTE_HEAD
+        ny = 6 + NOTE_HEAD
         nf.name:ClearAllPoints()
         nf.name:SetPoint("TOPLEFT", NOTE_PAD, -ny)
         nf.name:SetWidth(inner - 2 * NOTE_PAD)
@@ -585,7 +755,7 @@ local function drawRaid(v, y)
             t:SetTextColor(ink[1], ink[2], ink[3], 1)
             t:ClearAllPoints()
             t:SetPoint("TOPLEFT", NOTE_PAD + indent, -ny)
-            t:SetWidth(inner - 2 * NOTE_PAD - indent)
+            t:SetWidth(inner - 2 * NOTE_PAD - indent - 2)
             t:SetText(kind == "mark" and (S.IconTag(ns.MarkIcon(line.icon), 14) .. " " .. line[1]) or line[1])
             t:Show()
             t.dot:SetShown(kind == "mine")
@@ -596,8 +766,17 @@ local function drawRaid(v, y)
             ny = ny + height(t) + 4
         end
         for i = #note.lines + 1, #r.lines do r.lines[i]:Hide(); r.lines[i].dot:Hide() end
-        nf:SetHeight(ny + 4)
-        y = y + ny + 4 + 6
+        ny = ny + 4
+        nf.sheet:SetHeight(ny)
+        key = key .. ":" .. tostring(note.role) .. ":" .. tostring(note.open)
+    end
+    local noteH
+    y, noteH = fit(y, ny, key, focus)
+    if note then
+        r.note:ClearAllPoints()
+        r.note:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD, -y)
+        r.note:SetHeight(noteH)
+        y = y + noteH + 6
     end
     -- the footer: the time in the raid, and what the run brought
     frame.foot:ClearAllPoints()
@@ -648,6 +827,11 @@ function ns.AimRun()
             if c:IsShown() and c.c then
                 local x, y = c:GetCenter()
                 if not x then needAim = true return false end
+                -- a circle scrolled out of sight (or cut by the edge) has no button
+                local ct, cb, vt, vb = c:GetTop(), c:GetBottom(), clip:GetTop(), clip:GetBottom()
+                local out = type(ct) == "number" and type(cb) == "number" and type(vt) == "number"
+                    and type(vb) == "number" and vt > vb and (ct > vt + 1 or cb < vb - 1)
+                if not out then
                 n = n + 1
                 local b = secureButton(n)
                 local own, ui = c:GetEffectiveScale(), UIParent:GetEffectiveScale()
@@ -658,6 +842,7 @@ function ns.AimRun()
                 b:SetAttribute("macrotext", ns.RunMacro(c.c.names))
                 b.c = c.c
                 b:Show()
+                end
             end
         end
     end
@@ -671,7 +856,7 @@ function grid(list, key, used, y)
     for i, c in ipairs(list) do
         used = used + 1
         local b = frame.circles[used]
-        if not b then b = makeCircle(frame); frame.circles[used] = b end
+        if not b then b = makeCircle(sheet); frame.circles[used] = b end
         local col, row = (i - 1) % ns.RUN_ROW, math.floor((i - 1) / ns.RUN_ROW)
         sizeCircle(b, SIZE)
         b:ClearAllPoints()
@@ -799,6 +984,7 @@ function ns.DrawRun()
         used, y = grid(v.rares, v.key, used, y)
     end
     for i = used + 1, #frame.circles do frame.circles[i].c = nil; frame.circles[i]:Hide() end
+    y = fit(y, 0, tostring(v.key))
     frame.foot:ClearAllPoints()
     frame.foot:SetPoint("TOPLEFT", PAD, -y)
     frame.foot:SetText(v.sample and "" or L.RUN_TIME:format(span(v.secs)))
