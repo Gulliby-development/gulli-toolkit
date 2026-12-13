@@ -4311,6 +4311,9 @@ end)
 
 -- A raid for the assignment tests: { name, class, raid role, combat role }.
 local function fakeRaid(list)
+    -- the player leads the raid unless the list says otherwise (list.lead = "assist" or false)
+    UnitIsGroupLeader = function(u) return u == "player" and #list > 0 and list.lead == nil end
+    UnitIsGroupAssistant = function(u) return u == "player" and #list > 0 and list.lead == "assist" end
     IsInRaid = function() return #list > 0 end
     IsInGroup = function() return #list > 0 end
     GetNumGroupMembers = function() return #list end
@@ -4625,6 +4628,82 @@ test("assignment: beside the book the panel lies in a leather wallet, in the hub
     eq(st.book, false)
     eq(st.gap, ns.Skin.GAP)
     win.docked = nil
+end)
+
+test("assignment: it opens by itself only for the raid's leader or an assistant", function()
+    Fake({ level = 60 })
+    local ns = Load()
+    local list = { lead = false }
+    for i, m in ipairs(RAID20) do list[i] = m end
+    fakeRaid(list)
+    ns.Toggle()
+    ns.home, ns.selected = false, "HYJAL"
+    ns.Refresh()
+    ns.boss = 249790
+    ns.ShowTab(7)
+    local p = ns.TacticsPage()
+    eq(ns.AssignFrame(), nil, "a plain member of the raid gets only the Groups button")
+    assert(not ns.AssignShown() and p.groups:IsShown())
+    -- made an assistant: it comes by itself
+    list.lead = "assist"
+    p:GetScript("OnEvent")(p, "GROUP_ROSTER_UPDATE")
+    local f = ns.AssignFrame()
+    assert(f and f:IsShown() and not p.groups:IsShown(), "an assistant gets it")
+    -- the lead goes away: it goes too
+    list.lead = false
+    p:GetScript("OnEvent")(p, "PARTY_LEADER_CHANGED")
+    assert(not f:IsShown() and p.groups:IsShown())
+    -- the raid leader
+    list.lead = nil
+    p:GetScript("OnEvent")(p, "PARTY_LEADER_CHANGED")
+    assert(f:IsShown())
+    -- a member still opens it by hand
+    list.lead = false
+    p:GetScript("OnEvent")(p, "GROUP_ROSTER_UPDATE")
+    p.groups:GetScript("OnClick")(p.groups)
+    assert(f:IsShown(), "the Groups button opens it for anyone")
+end)
+
+test("assignment: with no room beside the journal it is a window of its own the player drags", function()
+    Fake({ level = 60 })
+    local ns = Load()
+    fakeRaid(RAID20)
+    ns.Toggle()
+    ns.home, ns.selected = false, "HYJAL"
+    ns.Refresh()
+    ns.boss = 249790
+    local win = ns.Window()
+    -- a big UI scale: the window ends near the screen's right edge
+    rawset(win, "GetRight", function() return 1000 end)
+    rawset(win, "GetEffectiveScale", function() return 1 end)
+    rawset(win, "GetHeight", function() return 624 end)
+    rawset(UIParent, "GetRight", function() return 1100 end)
+    rawset(UIParent, "GetEffectiveScale", function() return 1 end)
+    ns.ShowTab(7)
+    local f, st = ns.AssignFrame(), ns.AssignState()
+    assert(f and f:IsShown())
+    eq(st.free, true, "no room: free")
+    eq(st.book, false, "no leather glued to the cover")
+    assert(f.close:IsShown(), "it has its own cross")
+    local points = {}
+    rawset(f, "SetPoint", function(_, a, rel, b, x, y) points[#points + 1] = { a, rel, b, x, y } end)
+    ns.FillTactics("HYJAL")
+    eq(points[1][2], UIParent, "it stands on the screen, not on the window")
+    eq(#points, 1, "one point: never stretched over the window")
+    -- the player drags it: the place is kept
+    rawset(f, "GetLeft", function() return 40 end)
+    rawset(f, "GetTop", function() return 700 end)
+    f:GetScript("OnDragStart")(f)
+    f:GetScript("OnDragStop")(f)
+    points = {}
+    ns.FillTactics("HYJAL")
+    eq(points[1][1], "TOPLEFT"); eq(points[1][4], 40); eq(points[1][5], 700)
+    -- room again: beside the window as before
+    rawset(UIParent, "GetRight", function() return 3000 end)
+    points = {}
+    ns.FillTactics("HYJAL")
+    eq(st.free, false)
+    eq(points[1][2], win)
 end)
 
 test("tactics: a mark is set only by the secure button over its button, never in a fight, never by our code", function()

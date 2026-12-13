@@ -29,10 +29,18 @@ local TANK_INK = { 0.44, 0.62, 0.85, 1 }
 -- waits behind the Groups button. The player's own pick (that button, the cross) counts until
 -- they join or leave a raid, and is kept in memory only.
 local function inRaid() return (IsInRaid and IsInRaid()) and true or false end
+-- the raid leader or an assistant: the one who places people (a client without the calls counts)
+local function leads()
+    if not (UnitIsGroupLeader or UnitIsGroupAssistant) then return true end
+    return ((UnitIsGroupLeader and UnitIsGroupLeader("player")) or (UnitIsGroupAssistant and UnitIsGroupAssistant("player")))
+        and true or false
+end
+-- it opens by itself only in a raid and only for its leader or an assistant
+local function auto() return inRaid() and leads() end
 local function shown()
-    local raid = inRaid()
-    if st.open ~= nil and st.openRaid == raid then return st.open end
-    return raid
+    local a = auto()
+    if st.open ~= nil and st.openRaid == a then return st.open end
+    return a
 end
 local function refill() if panel and st.boss then ns.FillAssign(st.boss) end end
 local function classIcon(class)
@@ -272,6 +280,18 @@ local function build()
     f:SetWidth(W)
     S.Box(f, S.SOLID or S.BG, S.EDGE, S.R_XL)
     f:EnableMouse(true)
+    -- with no room beside the window it is a window of its own: dragged anywhere, kept on the screen
+    f:SetMovable(true)
+    f:SetClampedToScreen(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", function(self) if st.free then self:StartMoving() end end)
+    f:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        if not st.free then return end
+        local l, t = self:GetLeft(), self:GetTop()
+        if type(l) == "number" and type(t) == "number" then st.at = { l, t } end
+        ns.FillAssign(st.boss)
+    end)
     f.title = ns.Title and ns.Title(f, 18, true) or S.Text(f, 16, S.GOLD, nil, "title")
     f.title:SetPoint("TOPLEFT", S.INSET, -10)
     f.title:SetText(L.AS_TITLE)
@@ -371,28 +391,31 @@ function ns.FillAssign(boss)
     f:ClearAllPoints()
     -- beside the book it lies in a leather wallet of its own, edge to edge with the cover
     local book = ns.IsBook and ns.IsBook() and ns.Wallet and true or false
-    if ns.Wallet then ns.Wallet(f, book, f.close) end
-    f.close:SetShown(not book)
-    f.title:SetPoint("RIGHT", f, "RIGHT", book and -S.INSET or -38, 0)
     local gap, out = S.GAP, 0
     if book then
         gap = ns.BOOK.right + ns.WALLET.left + ns.ASSIGN_GAP_BOOK
         out = ns.WALLET.right
     end
-    st.book, st.gap = book, gap
-    if ns.AssignFits(win, gap + out) then
+    local free = not ns.AssignFits(win, gap + out)
+    if free then
+        -- no room beside the window on this screen: never glued onto it, a window of its own
+        -- that the player drags where it hides nothing (the place is kept for the session)
+        book = false
+        local h = win.GetHeight and tonumber(win:GetHeight()) or 0
+        if h > 0 then f:SetHeight(h) end
+        if st.at then
+            f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", st.at[1], st.at[2])
+        else
+            f:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -S.PAD, -S.PAD)
+        end
+    else
         f:SetPoint("TOPLEFT", win, "TOPRIGHT", gap, 0)
         f:SetPoint("BOTTOMLEFT", win, "BOTTOMRIGHT", gap, 0)
-    elseif book then
-        -- no room beside the book on this screen: the wallet lies on the cover's right edge
-        local x = ns.BOOK.right - ns.WALLET.right - 4
-        f:SetPoint("TOPRIGHT", win, "TOPRIGHT", x, 0)
-        f:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", x, 0)
-    else
-        -- no room beside the window on this screen: it lies over the window's right edge
-        f:SetPoint("TOPRIGHT", win, "TOPRIGHT", -S.PAD, -S.PAD)
-        f:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -S.PAD, S.PAD)
     end
+    if ns.Wallet then ns.Wallet(f, book, f.close) end
+    f.close:SetShown(not book)
+    f.title:SetPoint("RIGHT", f, "RIGHT", book and -S.INSET or -38, 0)
+    st.book, st.gap, st.free = book, gap, free
     if st.boss and st.boss.npc ~= boss.npc then st.pick = nil end
     st.boss = boss
     f.name:SetText(boss.name)
@@ -416,7 +439,7 @@ ns.ASSIGN_W = W
 function ns.AssignShown() return shown() end
 -- The player opens or closes the panel: their pick stands until they join or leave a raid.
 function ns.SetAssignShown(on)
-    st.open, st.openRaid = on and true or false, inRaid()
+    st.open, st.openRaid = on and true or false, auto()
     local page = ns.TacticsPage and ns.TacticsPage()
     if on and page and page:IsShown() and page.boss and ns.Tactic(page.boss.npc) then
         ns.FillAssign(page.boss)
