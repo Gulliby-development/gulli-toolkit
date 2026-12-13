@@ -1436,7 +1436,7 @@ do
     end
     register({
         -- what Export / import of the hub carries: settings only, never data
-        export = function() return { { db = "GulliWorthItDB", keys = ns.DEFAULTS } } end,
+        export = function() return { { db = "GulliWorthItDB", keys = ns.DEFAULTS, also = { "trackerMax" } } } end,
         key = "WorthIt",
         icon = ns.ICON,
         slash = "/gwi",

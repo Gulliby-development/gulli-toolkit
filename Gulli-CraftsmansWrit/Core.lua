@@ -2155,7 +2155,7 @@ do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
         -- what Export / import of the hub carries: settings only, never data
-        export = function() return { { db = "GulliCraftsmansWritDB", keys = ns.DEFAULTS } } end,
+        export = function() return { { db = "GulliCraftsmansWritDB", keys = ns.DEFAULTS, also = { "trackerMax" } } } end,
         key = "CraftsmansWrit",
         icon = "Interface\\AddOns\\Gulli-CraftsmansWrit\\icon",
         slash = "/gcw",

@@ -41,6 +41,18 @@ function ns.KitItemOffClick(id, name, icon)
     end
 end
 
+-- The most a column of icons may be high (columnMax, set in the hub's Unlock mode or, alone, on
+-- the Look tab): the icons are secure buttons, which cannot scroll in a fight, so a longer column
+-- goes on in a second one beside it, laid out out of combat only, like every move of the icons.
+ns.COLUMN_HEIGHT = S.HeightLimit(function() return ns.db end, "columnMax", 600, 60, 900,
+    function() if ns.Refresh then ns.Refresh() end end)
+
+-- How many icons of `size` one column holds under the limit.
+function ns.ColumnRows(size)
+    size = tonumber(size) or 40
+    return math.max(1, math.floor((ns.COLUMN_HEIGHT.get() + GAP) / (size + GAP)))
+end
+
 local function buildPanel()
     panel = CreateFrame("Frame", "GulliRemindersPanel", UIParent)
     panel:SetSize(40, 40)
@@ -48,7 +60,7 @@ local function buildPanel()
     panel:SetMovable(true)
     panel:SetClampedToScreen(true)
     -- In the hub's Unlock mode the mover lies over it: drag to place, right click to reset.
-    S.Mover(panel, { label = L.TITLE, hint = L.DRAG,
+    S.Mover(panel, { label = L.TITLE, hint = L.DRAG, height = ns.COLUMN_HEIGHT,
         save = function(point, rel, x, y) ns.db.point = { point, x, y, rel } end,
         reset = function() ns.db.point = nil; ns.Refresh() end })
 end
@@ -120,12 +132,24 @@ local function layout(list, missingKeys)
     -- A row with captions spaces the icons by the caption's slot, so a caption never pushes another.
     local captions = d.labels and not d.vertical
     local slot = captions and math.max(size, CAP_W) or size
+    local per = d.vertical and ns.ColumnRows(size) or n
+    -- a column's width: the icon, and with names its widest name beside it
+    local colW = size
+    if d.vertical and d.labels and n > per then
+        for i, m in ipairs(list) do
+            local b = icon(i)
+            b.label:SetText(m.text or "")
+            colW = math.max(colW, size + 8 + math.ceil(tonumber((b.label:GetStringWidth())) or 0))
+        end
+    end
     for i, m in ipairs(list) do
         local b = icon(i)
         b.m = m
         b:SetSize(size, size)
         b:ClearAllPoints()
-        if d.vertical then b:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, -(i - 1) * (size + GAP))
+        if d.vertical then
+            local col, row = math.floor((i - 1) / per), (i - 1) % per
+            b:SetPoint("TOPLEFT", panel, "TOPLEFT", col * (colW + 2 * GAP), -row * (size + GAP))
         else b:SetPoint("TOPLEFT", panel, "TOPLEFT", (i - 1) * (slot + GAP) + (slot - size) / 2, 0) end
         b:SetIcon(m.icon)
         aim(b, m)
@@ -154,7 +178,9 @@ local function layout(list, missingKeys)
         b:Show()
     end
     for i = n + 1, #icons do icons[i]:Hide() end
-    if d.vertical then panel:SetSize(size, n * size + math.max(0, n - 1) * GAP)
+    if d.vertical then
+        local cols, rows = math.max(1, math.ceil(n / per)), math.min(n, per)
+        panel:SetSize(cols * size + (cols - 1) * (colW - size + 2 * GAP), rows * size + math.max(0, rows - 1) * GAP)
     else panel:SetSize(n * slot + math.max(0, n - 1) * GAP, size) end
     panel:SetMoving(ns.moving)
     panel:SetAlpha(math.max(0.2, d.alpha / 100))
@@ -1004,6 +1030,9 @@ local function build()
             switch("vertical", L.OPT_VERTICAL),
             { L.OPT_SOON, nil, icon = ns.OPT_ICON.soonMin, short = short("soonMin"),
               control = stepper("soonMin", 1, 0, 15, function(v) return v == 0 and L.OFF or L.MIN:format(v) end) },
+            -- the column's height: in the hub's Unlock mode, so here only while it stands alone
+            rawget(ns, "alone") and { L.OPT_COLUMN_H, L.OPT_COLUMN_H_D, icon = "Interface\\Icons\\INV_Misc_Note_06",
+              control = S.HeightStepper(page.inner, ns.COLUMN_HEIGHT) } or nil,
         } } }, 2)
     end
 

@@ -31,7 +31,7 @@ Some quests give a bag. Most players find out too late, or never. Worth It lists
 - **A goal in the library.** Click a reward (for example **Books: 10**) to make it your goal. The guide then leads only to the books you still need for it: books in your bags count, so with 3 in the bags it leads to 7. Click the reward again to drop the goal.
 - **Books on the world map.** The books you still have to find show on the world map as small round pins with the book's own picture, where they lie. A pale pin is a book above your level for now.
 - **Your choice.** Don't care about the library? Turn **Library books** off in the settings: no book notices, no guide through the books and no pins on the map. **Books on the world map** turns only the map pins off. Without the toolkit, **Minimap button** hides the button at the minimap; `/gwi` still opens the window.
-- **A tracker on the screen.** While the guide leads, a small panel shows what to do now and where. Through the library it shows the ten nearest stops and counts the rest. Place it with the toolkit's **Unlock frames**.
+- **A tracker on the screen.** While the guide leads, a small panel shows what to do now and where. Through the library it shows the ten nearest stops and counts the rest. Place it with the toolkit's **Unlock frames**; the grip under it there sets how high it may grow, and a longer list scrolls inside (without the toolkit: **Panel height** in the settings).
 - **A note when a reward opens.** When you reach the level of a reward quest, or finish the step before it, a notice says so, once.
 - **In the toolkit.** The home page shows how many slots the open rewards would add.
 

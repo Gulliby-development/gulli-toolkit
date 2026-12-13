@@ -1334,4 +1334,18 @@ test("one TomTom waypoint of ours at a time, none once the guide stops", functio
     TomTom = nil
 end)
 
+test("the tracker has a height limit that its Unlock grip and, alone, its settings change", function()
+    Fake({})
+    local ns = Load()
+    ns.MoveTracker(true)
+    local tr = ns.TrackerFrame()
+    eq(ns.TRACK_HEIGHT.get(), 300, "300 at first")
+    assert(tr.mover and tr.mover.height == ns.TRACK_HEIGHT, "its grip in the Unlock mode")
+    assert(tr:GetHeight() <= 300)
+    ns.TRACK_HEIGHT.set(5)
+    eq(ns.db.trackerMax, ns.TRACK_HEIGHT.min, "never under a few rows")
+    ns.TRACK_HEIGHT.set(nil)
+    ns.MoveTracker(false)
+end)
+
 W.finish()

@@ -5257,4 +5257,18 @@ test("run tracker height: the panel keeps within the player's height and scrolls
     eq(ns.RunScrollView().aimed, ns.RunScrollView().at)
 end)
 
+test("the quest tracker keeps under the player's height limit", function()
+    Fake({})
+    local ns = Load()
+    eq(ns.TrackerMax(), ns.TRACK_HEIGHT.get())
+    local first = ns.TrackerMax()
+    ns.TRACK_HEIGHT.set(250)
+    eq(ns.db.trackerMax, 250)
+    eq(ns.TrackerMax(), 250)
+    ns.TRACK_HEIGHT.set(10)
+    assert(ns.TrackerMax() >= ns.TRACK_HEIGHT.min, "never under three rows")
+    ns.TRACK_HEIGHT.set(nil)
+    eq(ns.TrackerMax(), first, "the default back")
+end)
+
 W.finish()

@@ -17,8 +17,16 @@ local S = ns.Skin
 
 local W, HEAD_H, NAME_H, LINE_H, PAD = 290, 28, 16, 14, 6
 local CHIPS_H, CHAIN_H, GROUP_H, FOOT_H, PIPS_MAX = 40, 15, 20, 22, 8
--- The room for rows: a list taller than this scrolls.
+-- The room for rows at first: a list taller than this scrolls.
 ns.TRACK_H = 430
+-- The most the panel may be high (owner's request of 2026-12-13): the player's own limit,
+-- `trackerMax`, set by the grip in the hub's Unlock mode or, without the hub, in the Settings
+-- tab; nil is the room above with the panel's head and foot.
+local TOP_H = HEAD_H + CHIPS_H + 2
+ns.TRACK_HEIGHT = S.HeightLimit(function() return ns.db end, "trackerMax", TOP_H + ns.TRACK_H + FOOT_H + 4,
+    TOP_H + 3 * 44 + FOOT_H + 4, 900, function() if ns.RefreshTracker then ns.RefreshTracker() end end)
+function ns.TrackerMax() return ns.TRACK_HEIGHT.get() end
+local function trackRoom() return ns.TrackerMax() - TOP_H - FOOT_H - 4 end
 local STATE_ICON = {
     ready = "Interface\\GossipFrame\\ActiveQuestIcon",
     log = "Interface\\GossipFrame\\IncompleteQuestIcon",
@@ -571,7 +579,7 @@ local function build()
     foot:SetScript("OnLeave", hideTip)
     wheel(foot)
     tracker.foot = foot
-    S.Mover(tracker, { label = L.TR_TITLE,
+    S.Mover(tracker, { label = L.TR_TITLE, height = ns.TRACK_HEIGHT,
         save = function(p, rp, x, y) if ns.db then ns.db.trackerPoint = { p, rp, x, y } end end,
         reset = function() if ns.db then ns.db.trackerPoint = nil end; place() end })
     tracker:Hide()
@@ -669,8 +677,8 @@ function ns.RefreshTracker()
     for i = total + 1, #tracker.rows do tracker.rows[i]:Hide() end
     for i = groups + 1, #tracker.groups do tracker.groups[i]:Hide() end
     local all = y
-    local paged = all > ns.TRACK_H
-    local room = paged and ns.TRACK_H or all
+    local paged = all > trackRoom()
+    local room = paged and trackRoom() or all
     view.max = math.max(0, all - room)
     if goTo then offset, goTo = groupTop[goTo] or offset, nil end
     offset = math.max(0, math.min(offset, view.max))

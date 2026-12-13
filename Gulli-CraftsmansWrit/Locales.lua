@@ -175,6 +175,8 @@ T.en = {
     POUCH_TILE = "%s, opened: %d",
     POUCHES_SUB = "What the pouches you open hold, learned on this account. Until then the plan uses the average players report.",
     TR_TITLE = "Writ customers",
+    OPT_TRACK_H = "Panel height",
+    OPT_TRACK_H_D = "The most the panel on the screen may be high. A longer list scrolls inside.",
     TR_EMPTY = "No writ is ready to hand in.",
     UNKNOWN_SPOT = "Customer not known yet",
     -- the pinned plan
@@ -498,6 +500,8 @@ T.de = {
     POUCH_TILE = "%s, geöffnet: %d",
     POUCHES_SUB = "Was die geöffneten Beutel enthalten, gelernt auf diesem Account. Bis dahin nutzt der Plan den Schnitt, den Spieler melden.",
     TR_TITLE = "Auftragskunden",
+    OPT_TRACK_H = "Höhe des Panels",
+    OPT_TRACK_H_D = "So hoch darf das Panel auf dem Bildschirm höchstens sein. Eine längere Liste rollt innen.",
     TR_EMPTY = "Kein Auftrag ist bereit.",
     UNKNOWN_SPOT = "Kunde noch unbekannt",
     -- the pinned plan
@@ -821,6 +825,8 @@ T.es = {
     POUCH_TILE = "%s, abiertas: %d",
     POUCHES_SUB = "Lo que contienen las bolsas que abres, aprendido en esta cuenta. Hasta entonces el plan usa la media que dan los jugadores.",
     TR_TITLE = "Clientes de encargos",
+    OPT_TRACK_H = "Altura del panel",
+    OPT_TRACK_H_D = "Lo más alto que puede ser el panel en pantalla. Una lista más larga se desplaza dentro.",
     TR_EMPTY = "Ningún encargo está listo.",
     UNKNOWN_SPOT = "Cliente aún desconocido",
     -- the pinned plan
@@ -1144,6 +1150,8 @@ T.fr = {
     POUCH_TILE = "%s, ouvertes : %d",
     POUCHES_SUB = "Ce que contiennent les bourses que vous ouvrez, appris sur ce compte. D'ici là, le plan utilise la moyenne donnée par les joueurs.",
     TR_TITLE = "Clients des commandes",
+    OPT_TRACK_H = "Hauteur du panneau",
+    OPT_TRACK_H_D = "La hauteur maximale du panneau à l'écran. Une liste plus longue défile à l'intérieur.",
     TR_EMPTY = "Aucune commande n'est prête.",
     UNKNOWN_SPOT = "Client encore inconnu",
     -- the pinned plan
@@ -1467,6 +1475,8 @@ T.pl = {
     POUCH_TILE = "%s, otwarte: %d",
     POUCHES_SUB = "Co zawierają otwierane sakiewki, poznane na tym koncie. Do tego czasu plan używa średniej podawanej przez graczy.",
     TR_TITLE = "Klienci zleceń",
+    OPT_TRACK_H = "Wysokość panelu",
+    OPT_TRACK_H_D = "Największa wysokość panelu na ekranie. Dłuższa lista przewija się w środku.",
     TR_EMPTY = "Żadne zlecenie nie jest gotowe.",
     UNKNOWN_SPOT = "Klient jeszcze nieznany",
     -- the pinned plan
@@ -1790,6 +1800,8 @@ T.pt = {
     POUCH_TILE = "%s, abertas: %d",
     POUCHES_SUB = "O que as bolsas que você abre contêm, aprendido nesta conta. Até lá o plano usa a média que os jogadores informam.",
     TR_TITLE = "Clientes das encomendas",
+    OPT_TRACK_H = "Altura do painel",
+    OPT_TRACK_H_D = "A altura máxima do painel na tela. Uma lista mais longa rola por dentro.",
     TR_EMPTY = "Nenhuma encomenda está pronta.",
     UNKNOWN_SPOT = "Cliente ainda desconhecido",
     -- the pinned plan
@@ -2113,6 +2125,8 @@ T.ru = {
     POUCH_TILE = "%s, открыто: %d",
     POUCHES_SUB = "Что лежит в открытых мешочках, по этому аккаунту. Пока их мало, план берёт среднее, о котором сообщают игроки.",
     TR_TITLE = "Заказчики",
+    OPT_TRACK_H = "Высота панели",
+    OPT_TRACK_H_D = "Наибольшая высота панели на экране. Более длинный список прокручивается внутри.",
     TR_EMPTY = "Нет готовых заказов.",
     UNKNOWN_SPOT = "Заказчик пока неизвестен",
     -- the pinned plan
@@ -2436,6 +2450,8 @@ T.zh = {
     POUCH_TILE = "%s，已打开：%d",
     POUCHES_SUB = "根据本账号打开的钱袋了解其中的金币。在此之前，计划使用玩家报告的平均值。",
     TR_TITLE = "委托人",
+    OPT_TRACK_H = "面板高度",
+    OPT_TRACK_H_D = "屏幕上面板的最大高度。更长的列表在内部滚动。",
     TR_EMPTY = "没有可上交的委托。",
     UNKNOWN_SPOT = "委托人未知",
     -- the pinned plan

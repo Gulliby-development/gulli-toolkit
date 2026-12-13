@@ -1766,7 +1766,9 @@ function ns.Refresh()
     bossCache = tabs.selected == 1 and ns.Bosses(ns.selected) or {}
     if settings then
         for _, x in ipairs(settings) do
-            if x.control then x.control:Refresh() else x.row:SetChecked(x.get()) end
+            if x.control then
+                if x.control.Refresh then x.control:Refresh() end
+            elseif x.get then x.row:SetChecked(x.get()) end
             if x.dim then x.dim() end
         end
     end
@@ -2659,6 +2661,11 @@ local function buildSettings(parent)
     end, ns.RUN_H_STEP, ns.RUN_H_MIN, ns.RUN_H_MAX, nil, 110)
     if stepper.AllowTyping then stepper:AllowTyping() end
     sw[#sw + 1] = { L.OPT_RUN_H, L.OPT_RUN_H_D, control = stepper, icon = ns.OPT_ICON.runHeight, under = "runTracker" }
+    if ns.alone then
+        -- the quest tracker's height: in the hub's Unlock mode, so here only while it stands alone
+        sw[#sw + 1] = { L.OPT_TRACK_H, L.OPT_TRACK_H_D, control = S.HeightStepper(inner, ns.TRACK_HEIGHT),
+                        icon = "Interface\\Icons\\INV_Misc_Note_06" }
+    end
     local card, h = S.SettingsCard(inner, L.SET_SWITCHES, sw)
     settings = {}
     ns.runHeightStepper = stepper
