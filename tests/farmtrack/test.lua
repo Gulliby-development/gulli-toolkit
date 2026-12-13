@@ -83,6 +83,76 @@ test("a close event that never came does not stop the counting", function()
     ns.Slash("debug")
 end)
 
+test("what comes out of the bank is never farmed, also when the bank window looks shut", function()
+    Fake({ now = 100, bags = { [ORE] = 2 } })
+    local ns = Load()
+    local EPIC = 19288
+    -- the bank: the old bank container (-1), readable only while the bank is open
+    local bank, open = { [EPIC] = 1, [CLOTH] = 20 }, false
+    local bags = C_Container
+    C_Container = {
+        GetContainerNumSlots = function(b)
+            if b == -1 then return open and 28 or 0 end
+            return bags.GetContainerNumSlots(b)
+        end,
+        GetContainerItemInfo = function(b, s)
+            if b ~= -1 then return bags.GetContainerItemInfo(b, s) end
+            local ids = {}
+            for id, n in pairs(bank) do if n > 0 then ids[#ids + 1] = id end end
+            table.sort(ids)
+            local id = ids[s]
+            return id and { itemID = id, stackCount = bank[id] } or nil
+        end,
+    }
+    local function take(id, n) bank[id] = bank[id] - n; W.Loot(id, n) end
+    open = true
+    W.Fire("BANKFRAME_OPENED")
+    -- a bank addon hides the game's frame and the interaction manager says no: the flag goes
+    BankFrame = W.stub(); BankFrame:Hide()
+    C_PlayerInteractionManager = { IsInteractingWithNpcOfType = function() return false end }
+    Enum = { PlayerInteractionType = { MailInfo = 17, Merchant = 5, Banker = 8, Auctioneer = 21, TradePartner = 1 } }
+    W.now = 110
+    take(EPIC, 1)
+    take(CLOTH, 5)
+    eq(ns.busy.bank, nil, "the window looked shut")
+    eq(ns.s.items[EPIC], nil, "an epic taken out of the bank")
+    eq(ns.s.items[CLOTH], nil, "cloth taken out of the bank")
+    -- disenchanted at the bank: what goes back in is not used up, what comes out is not made
+    W.recipes[13262] = true
+    W.Fire("UNIT_SPELLCAST_START", "player", "cast", 13262)
+    bank[CLOTH] = bank[CLOTH] + 3; W.bags[CLOTH] = W.bags[CLOTH] - 3
+    W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 13262)
+    W.Fire("BAG_UPDATE_DELAYED")
+    eq((ns.s.used or {})[CLOTH], nil, "put back into the bank, not used")
+    -- a real gain at the bank still counts once the bank is shut
+    open = false
+    W.Fire("BANKFRAME_CLOSED")
+    BankFrame, C_PlayerInteractionManager, Enum = nil, nil, nil
+    W.now = 200
+    W.Loot(ORE, 3)
+    eq(ns.s.items[ORE], 3, "looting after the bank counts")
+    eq(ns.bankWas, nil)
+    C_Container = bags
+end)
+
+test("the bank read ends with a loot or a loading screen", function()
+    Fake({ now = 100 })
+    local ns = Load()
+    local bags = C_Container
+    C_Container = {
+        GetContainerNumSlots = function(b) if b == -1 then return 28 end return bags.GetContainerNumSlots(b) end,
+        GetContainerItemInfo = function(b, s) if b == -1 then return nil end return bags.GetContainerItemInfo(b, s) end,
+    }
+    W.Fire("BANKFRAME_OPENED")
+    eq(type(ns.bankWas), "table")
+    W.Fire("LOOT_READY")
+    eq(ns.bankWas, nil, "looting ends it")
+    W.Fire("BANKFRAME_OPENED")
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    eq(ns.bankWas, nil, "a loading screen ends it")
+    C_Container = bags
+end)
+
 test("looted gold counts; vendor sales only with their switch; mail never", function()
     Fake({ money = 1000 })
     local ns = Load()

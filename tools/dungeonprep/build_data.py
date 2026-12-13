@@ -519,6 +519,7 @@ def game_objectives(root):
             lines = row.get(2) if isinstance(row, dict) else None
             if isinstance(lines, dict):
                 text = " ".join(v for _, v in sorted(lines.items()) if isinstance(v, str) and v.strip())
+                text = re.sub(r"[ \t\r\n]+", " ", text).strip()
                 if text:
                     got[qid] = text
         out[lang] = got
@@ -1003,7 +1004,8 @@ def main(root, att_root=None, gdq_root=None):
 
     def objective(q):
         texts = [t for t in seq(q.get(Q_TEXT) or {}) if isinstance(t, str) and t.strip()]
-        text = " ".join(texts).replace("\n", " ").strip()
+        # QuestieDB's texts may carry double spaces; collapse them so the i18n keys stay put
+        text = re.sub(r"[ \t\r\n]+", " ", " ".join(texts)).strip()
         return text[:300]
 
     lines = [

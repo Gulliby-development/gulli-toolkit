@@ -298,8 +298,17 @@ test("Tell group writes the name, the zone and the coordinates, and needs a grou
     eq(ns.TellText("Bob"), "Bob in Duskwood at 40.5, 60.3")
     eq(ns.TellGroup("Bob"), false, "no group")
     W.group = true
-    eq(ns.TellGroup("Bob"), true)
+    eq(ns.TellGroup("Bob"), "sent")
     eq(W.said[1][2], "PARTY")
+    -- WoW Forever refuses addon chat in a fight in a dungeon (ADDON_ACTION_BLOCKED in Stratholme):
+    -- the line then waits in the chat box for the player's Enter.
+    local box
+    C_ChatInfo.InChatMessagingLockdown = function() return true end
+    ChatFrame_OpenChat = function(t) box = t end
+    eq(ns.TellGroup("Bob"), "box")
+    eq(box, "/p Bob in Duskwood at 40.5, 60.3")
+    eq(#W.said, 1, "nothing sent while the game refuses it")
+    C_ChatInfo.InChatMessagingLockdown, ChatFrame_OpenChat = nil, nil
     W.pos = nil
     eq(ns.TellText("Bob"), "Bob in Duskwood")
 end)

@@ -131,3 +131,53 @@ function G.PetHappiness()
     if type(dmg) ~= "number" or G.Secret(dmg) then dmg = nil end
     return h, dmg
 end
+
+---- Chat ----------------------------------------------------------------------------------
+-- The game refuses an addon's chat message while its chat lockdown is on (in an instance in a
+-- fight; ADDON_ACTION_BLOCKED, nothing a pcall sees), so every message to the chat goes through
+-- G.Chat. A message the player asked for by a click then goes into the chat box with its
+-- command, and the player's own Enter sends it; anything else is left out.
+
+-- Does the game refuse chat messages from addons now?
+function G.ChatLocked()
+    local C = C_ChatInfo
+    if C and C.InChatMessagingLockdown then
+        local ok, locked = pcall(C.InChatMessagingLockdown)
+        if ok and not G.Secret(locked) then return locked == true end
+        return true
+    end
+    -- A client without the call: assume the lockdown of a fight in an instance.
+    local inside, kind = false, nil
+    if IsInInstance then inside, kind = IsInInstance() end
+    return G.InCombat() and inside and (kind == "party" or kind == "raid") or false
+end
+
+G.CHAT_SLASH = { SAY = "/s ", YELL = "/y ", PARTY = "/p ", RAID = "/ra ", RAID_WARNING = "/rw ",
+                 GUILD = "/g ", OFFICER = "/o ", INSTANCE_CHAT = "/i ", EMOTE = "/e " }
+
+-- Opens the chat box with the message behind its channel's command (/p, /w Name, /2).
+function G.ChatBox(text, channel, target)
+    local open = (ChatFrameUtil and ChatFrameUtil.OpenChat) or ChatFrame_OpenChat
+    if not open or type(text) ~= "string" then return false end
+    local slash = G.CHAT_SLASH[channel]
+    if channel == "WHISPER" and target then slash = "/w " .. tostring(target) .. " "
+    elseif channel == "CHANNEL" and target then slash = "/" .. tostring(target) .. " " end
+    open((slash or "") .. text)
+    return true
+end
+
+-- Sends a chat message. Returns "sent", "box" (it waits in the chat box for the player's Enter;
+-- only with `click`, for a message the player asked for) or false (the game refuses it now).
+function G.Chat(text, channel, target, click)
+    if type(text) ~= "string" or text == "" or not channel then return false end
+    if G.ChatLocked() then
+        if click and G.ChatBox(text, channel, target) then return "box" end
+        return false
+    end
+    local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
+    if not send then return false end
+    local ok = pcall(send, text, channel, nil, target)
+    if ok then return "sent" end
+    if click and G.ChatBox(text, channel, target) then return "box" end
+    return false
+end

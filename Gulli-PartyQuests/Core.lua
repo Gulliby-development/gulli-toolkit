@@ -585,8 +585,8 @@ function ns.AskEscort()
     if not e then return end
     local title = (e.title or ""):gsub("[\r\n|]", ""):sub(1, 200)
     sendAddon("X" .. e.id .. ":" .. title, "PARTY")
-    if ns.EscortState(e.id).noAddon > 0 and SendChatMessage then
-        SendChatMessage(L.ESC_CHAT:format(title), "PARTY")
+    if ns.EscortState(e.id).noAddon > 0 then
+        ns.Game.Chat(L.ESC_CHAT:format(title), "PARTY", nil, true)
     end
     e.asked = true
 end
@@ -684,13 +684,13 @@ function ns.Request(id, title, owner)
         sendAddon("R" .. id .. ":" .. short(owner), "PARTY")
         return "addon"
     end
-    if SendChatMessage then SendChatMessage(L.ASK_TEXT:format(title), "WHISPER", nil, owner) end
+    ns.Game.Chat(L.ASK_TEXT:format(title), "WHISPER", owner, true)
     return "whisper"
 end
 
 -- The old Ask: one line in the group chat.
 function ns.Ask(title)
-    if SendChatMessage then SendChatMessage(L.ASK_TEXT:format(title), "PARTY") end
+    ns.Game.Chat(L.ASK_TEXT:format(title), "PARTY", nil, true)
 end
 
 ns.requests = {} -- { { from, id, title } }, newest last

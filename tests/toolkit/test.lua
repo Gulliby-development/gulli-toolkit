@@ -1257,6 +1257,33 @@ test("the game layer: secret values, combat, money, and every module loads it fi
     C_PetInfo = { GetPetHappiness = function() end }
     eq(G.PetHappiness(), nil, "no hunter pet")
     C_PetInfo, C_Container, C_Item, UnitLevel = saved[1], saved[2], saved[3], saved[4]
+    -- chat: sent at once, or into the chat box for a click while the game refuses addon chat
+    local savedChat = { C_ChatInfo, SendChatMessage, ChatFrame_OpenChat, ChatFrameUtil }
+    local sent, box = {}, {}
+    ChatFrameUtil = nil
+    ChatFrame_OpenChat = function(t) box[#box + 1] = t end
+    local locked = false
+    C_ChatInfo = { InChatMessagingLockdown = function() return locked end,
+                   SendChatMessage = function(t, c, _, w) sent[#sent + 1] = c .. ":" .. t .. ":" .. tostring(w) end }
+    eq(G.Chat("hi", "PARTY", nil, true), "sent"); eq(sent[1], "PARTY:hi:nil")
+    locked = true
+    eq(G.Chat("Rare in Stratholme", "PARTY", nil, true), "box", "a click in the lockdown")
+    eq(box[1], "/p Rare in Stratholme"); eq(#sent, 1, "nothing sent in the lockdown")
+    eq(G.Chat("busy", "WHISPER", "Bob", false), false, "no click: left out")
+    eq(#box, 1)
+    eq(G.Chat("hey", "WHISPER", "Bullet Rainy", true), "box"); eq(box[2], "/w Bullet Rainy hey")
+    eq(G.Chat("x", "RAID", nil, true), "box"); eq(box[3], "/ra x")
+    C_ChatInfo = { InChatMessagingLockdown = function() error("refused") end }
+    eq(G.ChatLocked(), true, "an answer the game refuses counts as locked")
+    C_ChatInfo = nil
+    InCombatLockdown = function() return true end
+    local inst = IsInInstance
+    IsInInstance = function() return true, "party" end
+    eq(G.ChatLocked(), true, "an old client: a fight in a dungeon")
+    IsInInstance = function() return false, "none" end
+    eq(G.ChatLocked(), false)
+    InCombatLockdown, IsInInstance = nil, inst
+    C_ChatInfo, SendChatMessage, ChatFrame_OpenChat, ChatFrameUtil = savedChat[1], savedChat[2], savedChat[3], savedChat[4]
     -- every folder carries the same Game.lua as the first file of its TOC
     local orig = io.open("Gulli-Toolkit/Game.lua"):read("*a")
     local p = io.popen("ls -d Gulli-*/")

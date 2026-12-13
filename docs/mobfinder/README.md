@@ -13,7 +13,7 @@ Type the mobs you look for. When one of them shows its nameplate, you hear a sou
 - **Quest mobs in one click.** With Auto Quest on, the **Mobs** page lists the quest mobs near you that your quest mob button looks for. Press **Add** beside one, or **Add all**.
 - **Dungeon rares by themselves.** With Dungeon Journal's run tracker on, the rare mobs of the dungeon you enter go into the list by themselves (one chat line says which). A rare you take off the list stays off.
 - **Zone rares in every language.** Rares are found by their game id, so the list works in any client language.
-- **A card when a mob is found.** It shows the portrait, name, level and rare or elite, with your Target key on the button. **Target** takes the mob as your target, **Tell group** writes where it is in the group chat, **Pin** puts a pin on the map. The card closes itself after 30 seconds. Place it in **Unlock frames** in `/gulli`.
+- **A card when a mob is found.** It shows the portrait, name, level and rare or elite, with your Target key on the button. **Target** takes the mob as your target, **Tell group** writes where it is in the group chat (in a fight in a dungeon the game does not let addons write there, so the line waits in your chat box: press Enter), **Pin** puts a pin on the map. The card closes itself after 30 seconds. Place it in **Unlock frames** in `/gulli`.
 - **A key for Target.** Bind one key in the window; it targets the last mob found.
 - **Not only nameplates.** Your target, your mouseover and the group's targets count too, so it finds a mob even when its nameplate is hidden. Rare icons on the minimap count as well.
 - **No false alarms.** Players' pets and mobs another player already tagged do not count. The same mob alerts again only after a minute.

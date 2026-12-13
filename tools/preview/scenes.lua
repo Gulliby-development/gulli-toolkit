@@ -785,6 +785,11 @@ S.chores = {
               open = function(ns) ns.Toggle(); ns.Select("Lirra-Realm") end },
     hidden = { spec = { level = 42, class = "PRIEST" }, before = choresChars,
                open = function(ns) ns.Toggle(); ns.Select("Bankie-Realm") end },
+    -- Lirra with Well Rested 5/5 (the lit "Rested 120%"), then the question before Forget.
+    wellrested = { spec = { level = 42, class = "PRIEST" }, before = choresChars,
+                   open = function(ns) ns.db.chars["Lirra-Realm"].wellRested = 5; ns.Toggle(); ns.Select("Lirra-Realm") end },
+    forget = { spec = { level = 42, class = "PRIEST" }, before = choresChars,
+               open = function(ns) ns.Toggle(); ns.Select("Vexa-Realm"); ns.AskForget("Vexa-Realm") end },
     allchars = { spec = { level = 42, class = "PRIEST" }, before = choresChars,
                  open = function(ns) ns.Toggle(); ns.SetPref("showHidden", true); ns.Tabs():Select(3) end },
     -- The notice card: who on top, what and when under it, in the client's language.

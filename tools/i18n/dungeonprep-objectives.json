@@ -1250,12 +1250,6 @@
   "ru": "Соберите 15 Partially Digested Journal Pages в Shaper's Terrace.",
   "zh": "在 Shaper's Terrace 收集 15 张 Partially Digested Journal Pages。"
  },
- "Collect 15 Theradric Crystal Carvings for Willow in Desolace.": {
-  "_need": [
-   "pl"
-  ],
-  "pl": "Zbierz 15 Theradric Crystal Carving dla Willow w Desolace."
- },
  "Collect 20 Fetishes of Hakkar and bring them to Fel'Zerul in Stonard.": {
   "_need": [
    "pl"
@@ -1276,6 +1270,12 @@
    "pl"
   ],
   "pl": "Zbierz 25 Ogre Warbead od ogrów w Dire Maul albo Blackrock Spire i wróć do Falrina Treeshaper w Athenaeum w Dire Maul."
+ },
+ "Collect 25 Theradric Crystal Carvings for Willow in Desolace.": {
+  "_need": [
+   "pl"
+  ],
+  "pl": "Zbierz 25 Theradric Crystal Carvings dla Willow w Desolace."
  },
  "Collect 5 I'lalai Fetishes from trolls in the Drowned City.": {
   "de": "Sammelt 5 I'lalai Fetishes von den Trollen in der Drowned City.",
@@ -1442,11 +1442,11 @@
   ],
   "pl": "Obroń Gor'shaka."
  },
- "Deliver Rexxar's Letter to Myranda the Hag in the Western Plaguelands.": {
+ "Deliver Rexxar's Testament to Myranda the Hag in the Western Plaguelands.": {
   "_need": [
    "pl"
   ],
-  "pl": "Dostarcz Rexxar's Letter do Myranda the Hag w Western Plaguelands."
+  "pl": "Dostarcz Rexxar's Testament do Myrandy the Hag w Western Plaguelands."
  },
  "Deliver the Abominable Head to Master Apothecary Faranell within the Undercity.": {
   "de": "Liefert den Abominable Head bei Master Apothecary Faranell in Undercity ab.",
@@ -1580,15 +1580,6 @@
   "ru": "Войдите в Alcaz Prison и найдите Commander Folkar.",
   "zh": "进入 Alcaz Prison，找到 Commander Folkar。"
  },
- "Enter the Alcaz Prison and slay 15  Strashasz Soldiers, 8 Strashaz Enchantresses, and bring the head of Tidemistress Ca'zass to Sully McCleary.": {
-  "de": "Betretet Alcaz Prison, tötet 15 Strashasz Soldiers und 8 Strashaz Enchantresses und bringt den Kopf von Tidemistress Ca'zass zu Sully McCleary.",
-  "es": "Entra en Alcaz Prison, mata a 15 Strashasz Soldiers y 8 Strashaz Enchantresses y lleva la cabeza de Tidemistress Ca'zass a Sully McCleary.",
-  "fr": "Entrez dans Alcaz Prison, tuez 15 Strashasz Soldiers et 8 Strashaz Enchantresses, et apportez la tête de Tidemistress Ca'zass à Sully McCleary.",
-  "pl": "Wejdź do Alcaz Prison, zabij 15 Strashasz Soldier i 8 Strashaz Enchantress, a potem przynieś głowę Tidemistress Ca'zass do Sully McCleary.",
-  "pt": "Entre em Alcaz Prison, mate 15 Strashasz Soldiers e 8 Strashaz Enchantresses e leve a cabeça de Tidemistress Ca'zass para Sully McCleary.",
-  "ru": "Войдите в Alcaz Prison, убейте 15 Strashasz Soldiers и 8 Strashaz Enchantresses и принесите голову Tidemistress Ca'zass Sully McCleary.",
-  "zh": "进入 Alcaz Prison，杀死 15 个 Strashasz Soldiers 和 8 个 Strashaz Enchantresses，并把 Tidemistress Ca'zass 的头颅交给 Sully McCleary。"
- },
  "Enter the Alcaz Prison and slay 15 Strashasz Soldiers, 8 Strashaz Enchantresses, and bring the head of Tidemistress Ca'zass to Sergeant Ulka.": {
   "de": "Betretet Alcaz Prison, tötet 15 Strashasz Soldiers und 8 Strashaz Enchantresses und bringt den Kopf von Tidemistress Ca'zass zu Sergeant Ulka.",
   "es": "Entra en Alcaz Prison, mata a 15 Strashasz Soldiers y 8 Strashaz Enchantresses y lleva la cabeza de Tidemistress Ca'zass a Sergeant Ulka.",
@@ -1597,6 +1588,15 @@
   "pt": "Entre em Alcaz Prison, mate 15 Strashasz Soldiers e 8 Strashaz Enchantresses e leve a cabeça de Tidemistress Ca'zass para Sergeant Ulka.",
   "ru": "Войдите в Alcaz Prison, убейте 15 Strashasz Soldiers и 8 Strashaz Enchantresses и принесите голову Tidemistress Ca'zass Sergeant Ulka.",
   "zh": "进入 Alcaz Prison，杀死 15 个 Strashasz Soldiers 和 8 个 Strashaz Enchantresses，并把 Tidemistress Ca'zass 的头颅交给 Sergeant Ulka。"
+ },
+ "Enter the Alcaz Prison and slay 15 Strashasz Soldiers, 8 Strashaz Enchantresses, and bring the head of Tidemistress Ca'zass to Sully McCleary.": {
+  "de": "Betretet Alcaz Prison, tötet 15 Strashasz Soldiers und 8 Strashaz Enchantresses und bringt den Kopf von Tidemistress Ca'zass zu Sully McCleary.",
+  "es": "Entra en Alcaz Prison, mata a 15 Strashasz Soldiers y 8 Strashaz Enchantresses y lleva la cabeza de Tidemistress Ca'zass a Sully McCleary.",
+  "fr": "Entrez dans Alcaz Prison, tuez 15 Strashasz Soldiers et 8 Strashaz Enchantresses, et apportez la tête de Tidemistress Ca'zass à Sully McCleary.",
+  "pl": "Wejdź do Alcaz Prison, zabij 15 Strashasz Soldier i 8 Strashaz Enchantress, a potem przynieś głowę Tidemistress Ca'zass do Sully McCleary.",
+  "pt": "Entre em Alcaz Prison, mate 15 Strashasz Soldiers e 8 Strashaz Enchantresses e leve a cabeça de Tidemistress Ca'zass para Sully McCleary.",
+  "ru": "Войдите в Alcaz Prison, убейте 15 Strashasz Soldiers и 8 Strashaz Enchantresses и принесите голову Tidemistress Ca'zass Sully McCleary.",
+  "zh": "进入 Alcaz Prison，杀死 15 个 Strashasz Soldiers 和 8 个 Strashaz Enchantresses，并把 Tidemistress Ca'zass 的头颅交给 Sully McCleary。"
  },
  "Enter the Excavation Sites in the Wetlands and bring back Thicket Raptor Meat.": {
   "de": "Geht zu den Excavation Sites im Wetlands und bringt Thicket Raptor Meat mit.",
@@ -1778,11 +1778,11 @@
   ],
   "pl": "Znajdź Egana. Wiesz tylko, że ostatnio widziano go w okolicach Stratholme."
  },
- "Find Fras Siabi's smoke shop in Stratholme and recover a box of Siabi's Premium Tobacco. Return to Smokey LaRue when the job is done.": {
+ "Find Ezra Grimm's smoke shop in Stratholme and recover a box of Grimm's Premium Tobacco. Return to Smokey LaRue when the job is done.": {
   "_need": [
    "pl"
   ],
-  "pl": "Znajdź sklep z tytoniem Frasa Siabiego w Stratholme i zdobądź pudełko Siabi's Premium Tobacco. Po wszystkim wróć do Smokeya LaRue."
+  "pl": "Znajdź sklep z tytoniem Ezry Grimma w Stratholme i odzyskaj pudełko Grimm's Premium Tobacco. Po wykonaniu zadania wróć do Smokeya LaRue."
  },
  "Find Hammertoe Grez in Uldaman.": {
   "_need": [
@@ -2000,17 +2000,17 @@
   ],
   "pl": "Znajdź trzy klejnoty rozkazu: Gemstone of Smolderthorn, Gemstone of Spirestone i Gemstone of Bloodaxe. Zanieś je razem z Unadorned Seal of Ascension do Vaelana. Generałowie, o których mówił Vaelan, to: War Master Voone z Smolderthorn; Highlord Omokk ze Spirestone..."
  },
- "Find the traitors and recover their artifacts, then return to Magus Voidglare in Tarren Mill.": {
+ "Find the traitors and recover their artifacts, then return to me, <name>.": {
   "_need": [
    "pl"
   ],
-  "pl": "Znajdź zdrajców i odzyskaj ich artefakty, a potem wróć do Magus Voidglare w Tarren Mill."
+  "pl": "Znajdź zdrajców i odzyskaj ich artefakty, a potem wróć do mnie, <name>."
  },
- "Follow Reginald Windsor through Stormwind. Protect him from harm!": {
+ "Follow Reginald Windsor through Stormwind. Protect him from harm! Speak to Squire Rowe if you need to contact Reginald Windsor again.": {
   "_need": [
    "pl"
   ],
-  "pl": "Idź za Reginaldem Windsorem przez Stormwind. Chroń go przed niebezpieczeństwem!"
+  "pl": "Idź za Reginaldem Windsorem przez Stormwind. Chroń go przed niebezpieczeństwem! Porozmawiaj ze Squire Rowe, jeśli musisz znów odnaleźć Reginalda Windsora."
  },
  "Gather 10 Atal'ai Tablets for Brohann Caskbelly in Stormwind.": {
   "_need": [
@@ -2348,7 +2348,7 @@
   ],
   "pl": "By stworzyć Breastplate of Bloodthirst, musisz przynieść Malyfousowi Darkhammer: 1 Pristine Hide of the Beast; 10 Frayed Abomination Stitching; 5 Arcanite Bar; 5 Skin of Shadow. Musisz też zapłacić 50 sztuk złota za wykonanie..."
  },
- "In order to create the Cap of the Scarlet Savant, you will be required to bring the following items back to Malyfous Darkhammer: 1 Pristine Hide of the Beast; 5 Frayed Abomination Stitchings; 8 Arcane Crystals; 5 Enchanted Scarlet Thread.  You will also be required to pay 50 gold pieces for the craf": {
+ "In order to create the Cap of the Scarlet Savant, you will be required to bring the following items back to Malyfous Darkhammer: 1 Pristine Hide of the Beast; 5 Frayed Abomination Stitchings; 8 Arcane Crystals; 5 Enchanted Scarlet Thread. You will also be required to pay 50 gold pieces for the craft": {
   "_need": [
    "pl"
   ],
@@ -2414,6 +2414,12 @@
   ],
   "pl": "Zabij 10 Skeletal Flayer i 10 Slavering Ghoul na Sorrow Hill. Wróć do Commander Ashlam Valorfist w Chillwind Camp w Western Plaguelands."
  },
+ "Kill 12 Fen Creepers, then return to Rethiel the Greenwarden in the Wetlands.": {
+  "_need": [
+   "pl"
+  ],
+  "pl": "Zabij 12 Fen Creeper, a potem wróć do Rethiela the Greenwarden w Wetlands."
+ },
  "Kill 15 Enraged Apparitions, 10 Tormented Souls and put the spirit of Anvilmar to rest.": {
   "de": "Tötet 15 Enraged Apparitions und 10 Tormented Souls und lasst den Geist von Anvilmar ruhen.",
   "es": "Mata a 15 Enraged Apparitions y 10 Tormented Souls y da descanso al espíritu de Anvilmar.",
@@ -2441,23 +2447,17 @@
   ],
   "pl": "Zabij 20 Plagued Hatchling, a potem wróć do Betiny Bigglezink w Light's Hope Chapel."
  },
- "Kill 6 Dalaran Summoners and 12 Elemental Slaves, then return to Magus Voidglare in Tarren Mill.": {
+ "Kill 6 Dalaran Summoners and 8 Elemental Slaves, then return to Magus Voidglare in Tarren Mill.": {
   "_need": [
    "pl"
   ],
-  "pl": "Zabij 6 Dalaran Summoner i 12 Elemental Slave, a potem wróć do Magus Voidglare w Tarren Mill."
+  "pl": "Zabij 6 Dalaran Summoner i 8 Elemental Slave, a potem wróć do Magusa Voidglare w Tarren Mill."
  },
  "Kill 8 Bleeding Horrors and 8 Wandering Spirits, then report back to Linnea at her camp.": {
   "_need": [
    "pl"
   ],
   "pl": "Zabij 8 Bleeding Horror i 8 Wandering Spirit, a potem zamelduj się u Linnei w jej obozie."
- },
- "Kill 8 Fen Creepers, then return to Rethiel the Greenwarden in the Wetlands.": {
-  "_need": [
-   "pl"
-  ],
-  "pl": "Zabij 8 Fen Creeper, a potem wróć do Rethiel the Greenwarden w Wetlands."
  },
  "Kill 8 Razorfen Battleguard, 8 Razorfen Thornweavers, and 8 Death's Head Cultists and return to Myriam Moonsinger near the entrance to Razorfen Downs.": {
   "_need": [
@@ -2636,11 +2636,11 @@
   "ru": "Встретьтесь с Sully McCleary в Dustwallow Marsh и узнайте больше о задании.",
   "zh": "在 Dustwallow Marsh 与 Sully McCleary 会面，了解你的任务。"
  },
- "Motley Garmason at Dun Modr wants you to kill 10 Dark Iron Dwarves, 5 Dark Iron Tunnelers, 5 Dark Iron Saboteurs and 5 Dark Iron Demolitionists.": {
+ "Motley Garmason at Dun Modr wants you to kill 15 Dark Iron Dwarves, 5 Dark Iron Tunnelers, 5 Dark Iron Saboteurs and 5 Dark Iron Demolitionists.": {
   "_need": [
    "pl"
   ],
-  "pl": "Motley Garmason w Dun Modr chce, żebyś zabił 10 Dark Iron Dwarf, 5 Dark Iron Tunneler, 5 Dark Iron Saboteur i 5 Dark Iron Demolitionist."
+  "pl": "Motley Garmason w Dun Modr chce, abyś zabił 15 Dark Iron Dwarf, 5 Dark Iron Tunneler, 5 Dark Iron Saboteur i 5 Dark Iron Demolitionist."
  },
  "Motley Garmason wants Kam Deepfury's head brought to him at Dun Modr.": {
   "_need": [
@@ -2669,11 +2669,11 @@
   "ru": "Раздобудьте 10 Rough Dynamite (изготовьте, выменяйте или купите на аукционе) и вернитесь к Sprite Jumpsprocket в Дворфийский квартал Stormwind.",
   "zh": "取得 10 个 Rough Dynamite（制作、交易或在拍卖行购买），然后回到 Stormwind 矮人区的 Sprite Jumpsprocket 处。"
  },
- "Obtain 4 Young Crocolisk Skins for James Halloran in Menethil Harbor.": {
+ "Obtain 6 Young Crocolisk Skins for James Halloran in Menethil Harbor.": {
   "_need": [
    "pl"
   ],
-  "pl": "Zdobądź 4 Young Crocolisk Skin dla Jamesa Hallorana w Menethil Harbor."
+  "pl": "Zdobądź 6 Young Crocolisk Skin dla Jamesa Hallorana w Menethil Harbor."
  },
  "Obtain a Necrotic Runestone from Maleki the Pallid in Stratholme, then find the Rotting Dwarf Corpse near the Undercroft in southwestern Eastern Plaguelands.": {
   "de": "Besorgt einen Necrotic Runestone von Maleki the Pallid in Stratholme und findet dann den Rotting Dwarf Corpse beim Undercroft im Südwesten der Eastern Plaguelands.",
@@ -2765,11 +2765,11 @@
   ],
   "pl": "Przeczytaj Pariah's Instructions. Potem zdobądź Amulet of Union w Maraudon i zanieś go do Centaur Pariah w południowym Desolace."
  },
- "Recover 10 Plagued Flesh Samples from Stratholme and return them to Betina Bigglezink. You suspect that any creature in Stratholme would have said flesh sample.": {
+ "Recover 20 Plagued Flesh Samples from Stratholme and return them to Betina Bigglezink. You suspect that any creature in Stratholme would have said flesh sample.": {
   "_need": [
    "pl"
   ],
-  "pl": "Zdobądź 10 Plagued Flesh Sample w Stratholme i zanieś je do Betiny Bigglezink. Podejrzewasz, że każda istota w Stratholme ma taką próbkę."
+  "pl": "Odzyskaj 20 Plagued Flesh Sample ze Stratholme i przynieś je Betinie Bigglezink. Podejrzewasz, że każda istota w Stratholme może mieć taką próbkę."
  },
  "Recover The Coldbringer's Eye from Razorfen Downs.": {
   "de": "Holt The Coldbringer's Eye aus Razorfen Downs.",
@@ -2966,12 +2966,6 @@
   "ru": "Отнесите 4 Thicket Raptor Hides кожевнику James Halloran в Menethil Harbor.",
   "zh": "把 4 张 Thicket Raptor Hides 交给 Menethil Harbor 的制皮匠 James Halloran。"
  },
- "Return Foror's Compendium of Dragon Slaying to the Athenaeum.": {
-  "_need": [
-   "pl"
-  ],
-  "pl": "Zwróć Foror's Compendium of Dragon Slaying do Athenaeum."
- },
  "Return Marshal Windsor's Lost Information. Marshal Windsor believes that the information is being held by Golem Lord Argelmach and General Angerforge.": {
   "_need": [
    "pl"
@@ -3152,15 +3146,6 @@
   ],
   "pl": "Wróć do Magistrate Marduke w Caer Darrow. Pokaż mu Soulbound Keepsake."
  },
- "Return to Mokvar in Orgimmar with a set of  Shadowcraft Boots, Shadowcraft Pants and Shadowcraft Spaulders.": {
-  "de": "Kehrt mit Shadowcraft Boots, Shadowcraft Pants und Shadowcraft Spaulders zu Mokvar in Orgrimmar zurück.",
-  "es": "Vuelve con Mokvar en Orgrimmar con unas Shadowcraft Boots, unos Shadowcraft Pants y unas Shadowcraft Spaulders.",
-  "fr": "Retournez voir Mokvar à Orgrimmar avec des Shadowcraft Boots, un Shadowcraft Pants et des Shadowcraft Spaulders.",
-  "pl": "Wróć do Mokvara w Orgrimmarze z kompletem Shadowcraft Boots, Shadowcraft Pants i Shadowcraft Spaulders.",
-  "pt": "Volte a Mokvar em Orgrimmar com Shadowcraft Boots, Shadowcraft Pants e Shadowcraft Spaulders.",
-  "ru": "Вернитесь к Mokvar в Orgrimmar с Shadowcraft Boots, Shadowcraft Pants и Shadowcraft Spaulders.",
-  "zh": "带着 Shadowcraft Boots、Shadowcraft Pants 和 Shadowcraft Spaulders 回到 Orgrimmar 的 Mokvar 处。"
- },
  "Return to Mokvar in Orgimmar with a set of Beaststalker's Boots, Beaststalker's Pants and Beaststalker's Mantle.": {
   "de": "Kehrt mit Beaststalker's Boots, Beaststalker's Pants und Beaststalker's Mantle zu Mokvar in Orgrimmar zurück.",
   "es": "Vuelve con Mokvar en Orgrimmar con unas Beaststalker's Boots, unos Beaststalker's Pants y un Beaststalker's Mantle.",
@@ -3214,6 +3199,15 @@
   "pt": "Volte a Mokvar em Orgrimmar com Magister's Boots, Magister's Leggings e Magister's Mantle.",
   "ru": "Вернитесь к Mokvar в Orgrimmar с Magister's Boots, Magister's Leggings и Magister's Mantle.",
   "zh": "带着 Magister's Boots、Magister's Leggings 和 Magister's Mantle 回到 Orgrimmar 的 Mokvar 处。"
+ },
+ "Return to Mokvar in Orgimmar with a set of Shadowcraft Boots, Shadowcraft Pants and Shadowcraft Spaulders.": {
+  "de": "Kehrt mit Shadowcraft Boots, Shadowcraft Pants und Shadowcraft Spaulders zu Mokvar in Orgrimmar zurück.",
+  "es": "Vuelve con Mokvar en Orgrimmar con unas Shadowcraft Boots, unos Shadowcraft Pants y unas Shadowcraft Spaulders.",
+  "fr": "Retournez voir Mokvar à Orgrimmar avec des Shadowcraft Boots, un Shadowcraft Pants et des Shadowcraft Spaulders.",
+  "pl": "Wróć do Mokvara w Orgrimmarze z kompletem Shadowcraft Boots, Shadowcraft Pants i Shadowcraft Spaulders.",
+  "pt": "Volte a Mokvar em Orgrimmar com Shadowcraft Boots, Shadowcraft Pants e Shadowcraft Spaulders.",
+  "ru": "Вернитесь к Mokvar в Orgrimmar с Shadowcraft Boots, Shadowcraft Pants и Shadowcraft Spaulders.",
+  "zh": "带着 Shadowcraft Boots、Shadowcraft Pants 和 Shadowcraft Spaulders 回到 Orgrimmar 的 Mokvar 处。"
  },
  "Return to Mokvar in Orgimmar with a set of Wildheart Boots, a Wildheart Kilt and Wildheart Spaulders.": {
   "de": "Kehrt mit Wildheart Boots, einem Wildheart Kilt und Wildheart Spaulders zu Mokvar in Orgrimmar zurück.",
@@ -3278,17 +3272,17 @@
   ],
   "pl": "Scout Riell w Sentinel Hill Tower chce, żebyś przyniósł jej 10 Red Silk Bandana."
  },
- "Search Dire Maul for Kariel Winthalus. Report back to Sage Korolusk at Camp Mojache with whatever information that you may find.": {
+ "Search Dire Maul for Telmius Dreamseeker. Report back to Sage Korolusk at Camp Mojache with whatever information that you may find.": {
   "_need": [
    "pl"
   ],
-  "pl": "Poszukaj w Dire Maul Kariela Winthalusa. Zamelduj się u Sage Korolusk w Camp Mojache ze wszystkim, czego się dowiesz."
+  "pl": "Odszukaj w Dire Maul Telmiusa Dreamseekera. Zdaj raport Sage Korolusk w Camp Mojache ze wszystkim, czego się dowiesz."
  },
- "Search Dire Maul for Kariel Winthalus. Report back to Scholar Runethorn at Feathermoon with whatever information that you may find.": {
+ "Search Dire Maul for Telmius Dreamseeker. Report back to Scholar Runethorn at Feathermoon with whatever information that you may find.": {
   "_need": [
    "pl"
   ],
-  "pl": "Poszukaj w Dire Maul Kariela Winthalusa. Zamelduj się u Scholar Runethorn w Feathermoon ze wszystkim, czego się dowiesz."
+  "pl": "Odszukaj w Dire Maul Telmiusa Dreamseekera. Zdaj raport Scholar Runethorn w Feathermoon ze wszystkim, czego się dowiesz."
  },
  "Search Orgrimmar for Ragefire Chasm, then kill 8 Ragefire Troggs and 8 Ragefire Shaman before returning to Rahauro in Thunder Bluff.": {
   "_need": [
@@ -3302,11 +3296,11 @@
   ],
   "pl": "Odszukaj w Ragefire Chasm ciało Maura Grimtotema i przeszukaj je w poszukiwaniu ciekawych przedmiotów."
  },
- "Search for clues as to the current disposition of Talvash's necklace within Uldaman. The slain paladin he mentioned was the person who had it last.": {
+ "Search for clues as to the current disposition of Talvash's necklace within Uldaman. The slain paladin he mentioned was the person who has it last.": {
   "_need": [
    "pl"
   ],
-  "pl": "Poszukaj w Uldaman śladów, co stało się z naszyjnikiem Talvasha. Ostatnio miał go zabity paladyn, o którym mówił."
+  "pl": "Szukaj w Uldamanie śladów naszyjnika Talvasha. Zabity paladyn, o którym wspomniał, miał go ostatni."
  },
  "Search for the original creator of the shattered necklace to learn of its potential value.": {
   "_need": [
@@ -3371,11 +3365,11 @@
   ],
   "pl": "Pokaż Cyrusowi Therepentous dowód swojej wartości. Masz wrażenie, że Cyrus już wie, iż jesteś niegodny."
  },
- "Show Cyrus Therepentous the Black Dragonflight Molt you received from Kalaran Windblade.": {
+ "Show Cyrus Therepentous the Black Dragonflight Molt you received from Velarok Windblade.": {
   "_need": [
    "pl"
   ],
-  "pl": "Pokaż Cyrusowi Therepentous Black Dragonflight Molt, który dostałeś od Kalarana Windblade'a."
+  "pl": "Pokaż Cyrusowi Therepentousowi Black Dragonflight Molt, który dostałeś od Velaroka Windblade."
  },
  "Slay 15 Black Broodlings, 10 Black Dragonspawn, 4 Black Wyrmkin and 1 Black Drake. Return to Helendis Riverhorn when the task is complete.": {
   "_need": [
@@ -3638,11 +3632,11 @@
   ],
   "pl": "Porozmawiaj z Haleh, jeśli chcesz iść dalej."
  },
- "Speak with Hamuul Runetotem.": {
+ "Speak with Hamuul Runetotem": {
   "_need": [
    "pl"
   ],
-  "pl": "Porozmawiaj z Hamuulem Runetotem."
+  "pl": "Porozmawiaj z Hamuulem Runetotemem."
  },
  "Speak with High Explorer Magellas in Ironforge.": {
   "_need": [
@@ -4586,7 +4580,7 @@
   ],
   "pl": "Użyj Brazier of Beckoning, by przywołać ducha Mora Grayhoofa, i zabij go. Wróć do Bodleya w Blackrock Mountain ze złożonym Lord Valthalak's Amulet i Brazier of Beckoning."
  },
- "Use the Divination Scryer in the heart of the Great Ossuary's basement in the Scholomance.  Doing so will bring forth spirits you must fight. Defeating these spirits will summon forth Death Knight Darkreaver; defeat him. Bring Darkreaver's Head to Eldrun Stormbreaker in the Forlorn Caverns, Ironforg": {
+ "Use the Divination Scryer in the heart of the Great Ossuary's basement in the Scholomance. Doing so will bring forth spirits you must fight. Defeating these spirits will summon forth Death Knight Darkreaver; defeat him. Bring Darkreaver's Head to Eldrun Stormbreaker in the Forlorn Caverns, Ironforge": {
   "de": "Benutzt den Divination Scryer in der Mitte des Kellers des Great Ossuary in der Scholomance. Er ruft Geister herbei, die Ihr bekämpfen müsst. Besiegt Ihr sie, erscheint der Todesritter Darkreaver; besiegt ihn. Bringt Darkreaver's Head zu Eldrun Stormbreaker in den Forlorn Caverns in Ironforge.",
   "es": "Usa el Divination Scryer en el centro del sótano del Great Ossuary en Scholomance. Invocará espíritus contra los que debes luchar. Al derrotarlos aparecerá el caballero de la muerte Darkreaver; derrótalo. Lleva Darkreaver's Head a Eldrun Stormbreaker en las Forlorn Caverns de Ironforge.",
   "fr": "Utilisez le Divination Scryer au cœur du sous-sol du Great Ossuary de Scholomance. Il fera apparaître des esprits que vous devrez combattre. Les vaincre invoquera le chevalier de la mort Darkreaver ; vainquez-le. Apportez Darkreaver's Head à Eldrun Stormbreaker dans les Forlorn Caverns d'Ironforge.",
@@ -4594,15 +4588,6 @@
   "pt": "Use o Divination Scryer no centro do porão do Great Ossuary em Scholomance. Ele trará espíritos que você precisa enfrentar. Derrotá-los invocará o cavaleiro da morte Darkreaver; derrote-o. Leve Darkreaver's Head para Eldrun Stormbreaker nas Forlorn Caverns, em Ironforge.",
   "ru": "Используйте Divination Scryer в центре подвала Great Ossuary в Scholomance. Он вызовет духов, с которыми нужно сразиться. Победа над ними призовёт рыцаря смерти Darkreaver; победите его. Принесите Darkreaver's Head Eldrun Stormbreaker в Forlorn Caverns в Ironforge.",
   "zh": "在 Scholomance 的 Great Ossuary 地下室中央使用 Divination Scryer，召唤出你必须战斗的灵魂。击败它们后会召唤死亡骑士 Darkreaver；击败他。把 Darkreaver's Head 交给 Ironforge 的 Forlorn Caverns 中的 Eldrun Stormbreaker。"
- },
- "Use the Divination Scryer in the heart of the Great Ossuary's basement in the Scholomance.  Doing so will bring forth the spirits you must judge. Defeating these spirits will summon forth Death Knight Darkreaver.  Defeat him and reclaim the lost soul of the fallen charger. Give the Spirit of Retribu": {
-  "de": "Benutzt den Divination Scryer in der Mitte des Kellers des Great Ossuary in der Scholomance. Er ruft Geister herbei, über die Ihr richten müsst. Besiegt Ihr sie, erscheint der Todesritter Darkreaver. Besiegt ihn und holt die verlorene Seele des gefallenen Streitrosses zurück. Gebt den Spirit of Retribution...",
-  "es": "Usa el Divination Scryer en el centro del sótano del Great Ossuary en Scholomance. Invocará espíritus que debes juzgar. Al derrotarlos aparecerá el caballero de la muerte Darkreaver. Derrótalo y recupera el alma perdida del corcel caído. Entrega el Spirit of Retribution...",
-  "fr": "Utilisez le Divination Scryer au cœur du sous-sol du Great Ossuary de Scholomance. Il fera apparaître des esprits que vous devrez juger. Les vaincre invoquera le chevalier de la mort Darkreaver. Vainquez-le et reprenez l'âme perdue du destrier déchu. Donnez le Spirit of Retribution...",
-  "pl": "Użyj Divination Scryer w sercu podziemi Great Ossuary w Scholomance. Przywoła to duchy, które musisz osądzić. Pokonanie ich przywoła rycerza śmierci Darkreavera. Pokonaj go i odzyskaj zagubioną duszę poległego rumaka. Oddaj Spirit of Retribution...",
-  "pt": "Use o Divination Scryer no centro do porão do Great Ossuary em Scholomance. Ele trará espíritos que você precisa julgar. Derrotá-los invocará o cavaleiro da morte Darkreaver. Derrote-o e recupere a alma perdida do corcel caído. Entregue o Spirit of Retribution...",
-  "ru": "Используйте Divination Scryer в центре подвала Great Ossuary в Scholomance. Он вызовет духов, которых нужно рассудить. Победа над ними призовёт рыцаря смерти Darkreaver. Победите его и верните потерянную душу павшего скакуна. Отдайте Spirit of Retribution...",
-  "zh": "在 Scholomance 的 Great Ossuary 地下室中央使用 Divination Scryer，召唤出你必须审判的灵魂。击败它们后会召唤死亡骑士 Darkreaver。击败他，夺回陨落战马失落的灵魂。把 Spirit of Retribution..."
  },
  "Use the Divination Scryer in the heart of the Great Ossuary's basement in the Scholomance. Doing so will bring forth spirits you must fight. Defeating these spirits will summon forth Death Knight Darkreaver; defeat him. Bring Darkreaver's Head to Sagorne Creststrider in the Valley of Wisdom, Orgrimm": {
   "_need": [
@@ -4615,6 +4600,15 @@
    "pl"
   ],
   "pl": "Użyj Divination Scryer w sercu podziemi Great Ossuary w Scholomance. Przywoła to duchy, które musisz osądzić. Pokonanie ich przywoła rycerza śmierci Darkreavera. Pokonaj go i odzyskaj zagubioną duszę poległego rumaka. Oddaj Charger's Redeemed..."
+ },
+ "Use the Divination Scryer in the heart of the Great Ossuary's basement in the Scholomance. Doing so will bring forth the spirits you must judge. Defeating these spirits will summon forth Death Knight Darkreaver. Defeat him and reclaim the lost soul of the fallen charger. Give the Spirit of Retributi": {
+  "de": "Benutzt den Divination Scryer in der Mitte des Kellers des Great Ossuary in der Scholomance. Er ruft Geister herbei, über die Ihr richten müsst. Besiegt Ihr sie, erscheint der Todesritter Darkreaver. Besiegt ihn und holt die verlorene Seele des gefallenen Streitrosses zurück. Gebt den Spirit of Retribution...",
+  "es": "Usa el Divination Scryer en el centro del sótano del Great Ossuary en Scholomance. Invocará espíritus que debes juzgar. Al derrotarlos aparecerá el caballero de la muerte Darkreaver. Derrótalo y recupera el alma perdida del corcel caído. Entrega el Spirit of Retribution...",
+  "fr": "Utilisez le Divination Scryer au cœur du sous-sol du Great Ossuary de Scholomance. Il fera apparaître des esprits que vous devrez juger. Les vaincre invoquera le chevalier de la mort Darkreaver. Vainquez-le et reprenez l'âme perdue du destrier déchu. Donnez le Spirit of Retribution...",
+  "pl": "Użyj Divination Scryer w sercu podziemi Great Ossuary w Scholomance. Przywoła to duchy, które musisz osądzić. Pokonanie ich przywoła rycerza śmierci Darkreavera. Pokonaj go i odzyskaj zagubioną duszę poległego rumaka. Oddaj Spirit of Retribution...",
+  "pt": "Use o Divination Scryer no centro do porão do Great Ossuary em Scholomance. Ele trará espíritos que você precisa julgar. Derrotá-los invocará o cavaleiro da morte Darkreaver. Derrote-o e recupere a alma perdida do corcel caído. Entregue o Spirit of Retribution...",
+  "ru": "Используйте Divination Scryer в центре подвала Great Ossuary в Scholomance. Он вызовет духов, которых нужно рассудить. Победа над ними призовёт рыцаря смерти Darkreaver. Победите его и верните потерянную душу павшего скакуна. Отдайте Spirit of Retribution...",
+  "zh": "在 Scholomance 的 Great Ossuary 地下室中央使用 Divination Scryer，召唤出你必须审判的灵魂。击败它们后会召唤死亡骑士 Darkreaver。击败他，夺回陨落战马失落的灵魂。把 Spirit of Retribution..."
  },
  "Use the Eggscilloscope Prototype on an egg in the Rookery.": {
   "_need": [

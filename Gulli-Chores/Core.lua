@@ -457,8 +457,8 @@ end
 function ns.RestedBonus(c)
     return 1 + math.max(0, math.min(tonumber(c and c.wellRested) or 0, ns.WELL_RESTED_RANKS)) * ns.WELL_RESTED_STEP
 end
--- The rested tile's label ("Rested 120%" with Well Rested, so the talent shows) and the line
--- that explains it (nil without the talent).
+-- The rested tile's label ("Rested 120%" with Well Rested, so the talent shows), the line
+-- that explains it (nil without the talent) and the talent's percent (the card lights it).
 function ns.RestedLabel(c)
     local rank = math.max(0, math.min(tonumber(c and c.wellRested) or 0, ns.WELL_RESTED_RANKS))
     if rank == 0 then return L.TILE_RESTED, nil end
@@ -467,7 +467,8 @@ function ns.RestedLabel(c)
         or (GetSpellInfo and GetSpellInfo(ns.WELL_RESTED))
     if type(name) ~= "string" or name == "" or secret(name) then name = L.WELL_RESTED end
     return L.TILE_RESTED_BONUS:format(pct),
-        L.TIP_WELL_RESTED:format(name, rank, ns.WELL_RESTED_RANKS, pct - 100, math.floor(ns.RestedMax(c) * 100 + 0.5))
+        L.TIP_WELL_RESTED:format(name, rank, ns.WELL_RESTED_RANKS, pct - 100, math.floor(ns.RestedMax(c) * 100 + 0.5)),
+        pct
 end
 -- The most rested XP a character can hold, as a share of a level (1.5, 1.8 at 5/5).
 function ns.RestedMax(c) return RESTED_MAX * ns.RestedBonus(c) end
@@ -1315,6 +1316,35 @@ function ns.SetHidden(key, hide)
     if type(ns.db.hidden) ~= "table" then ns.db.hidden = {} end
     ns.db.hidden[key] = hide and true or nil
     if ns.Refresh then ns.Refresh() end
+end
+
+-- Forgets a character for good (owner's request of 2026-12-12, after a click and a Yes): its
+-- entry and every mark of it. The character played is never forgotten, since its next snapshot
+-- would only bring it back. Returns true when it was removed.
+function ns.Forget(key)
+    if type(key) ~= "string" or key == ns.CharKey() then return false end
+    if not (ns.db.chars and ns.db.chars[key]) then return false end
+    ns.db.chars[key] = nil
+    for _, set in ipairs({ "hidden", "quiet" }) do
+        if type(ns.db[set]) == "table" then ns.db[set][key] = nil end
+    end
+    for _, set in ipairs({ "alerted", "mute", "skip" }) do
+        local t = ns.db[set]
+        if type(t) == "table" then
+            local gone = {}
+            for id in pairs(t) do
+                if type(id) == "string" and id:sub(1, #key + 1) == key .. ":" then gone[#gone + 1] = id end
+            end
+            for _, id in ipairs(gone) do t[id] = nil end
+        end
+    end
+    if ns.held then
+        for i = #ns.held, 1, -1 do
+            if type(ns.held[i]) == "table" and ns.held[i].charKey == key then table.remove(ns.held, i) end
+        end
+    end
+    if ns.Refresh then ns.Refresh() end
+    return true
 end
 
 function ns.SetNote(key, text)

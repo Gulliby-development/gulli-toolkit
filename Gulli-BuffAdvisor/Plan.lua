@@ -150,8 +150,7 @@ function ns.Whisper(r)
     ns.whispered[to] = now()
     local S = ns.Skin
     if S and S.Plain then text = S.Plain(text, ns.CHAT_MAX) end
-    local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
-    send(text, "WHISPER", nil, to)
+    ns.Game.Chat(text, "WHISPER", to, true)
     return text
 end
 

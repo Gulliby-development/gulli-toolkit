@@ -430,7 +430,7 @@ function ns.Say(text, loaded)
     end
     if ns.ToBox(kind) then return ns.ToChatBox(msg, kind, to) and key or false end
     if tooSoon(kind .. "|" .. tostring(to) .. "|" .. msg) then return false end
-    SendChatMessage(msg, kind, nil, to)
+    if not ns.Game.Chat(msg, kind, to, true) then return false end
     return key
 end
 

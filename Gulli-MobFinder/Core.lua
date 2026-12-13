@@ -370,8 +370,8 @@ function ns.TellGroup(name, hit)
     local channel = (IsInRaid and IsInRaid()) and "RAID" or ((IsInGroup and IsInGroup()) and "PARTY") or nil
     if not channel then return false end
     if hit and hit.hidden then name = ns.HiddenTellName(hit) end
-    SendChatMessage(ns.TellText(name), channel)
-    return true
+    -- From a click: in the game's chat lockdown the line waits in the chat box for Enter.
+    return ns.Game.Chat(ns.TellText(name), channel, nil, true)
 end
 
 -- Other Gulli users in the group hear about a find: "F1<tab>name<tab>map<tab>x<tab>y".

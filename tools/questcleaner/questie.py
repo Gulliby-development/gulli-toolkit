@@ -276,6 +276,7 @@ def load_forever(root):
     keys = _field_keys(root)
     enums = _enums(root)
     base = os.path.join("src", "corrections", "Forever")
+    had = set(tables["quest"])
     for pattern, files in PROVIDERS:
         for kind in ("quest", "npc", "object", "item"):
             if kind not in files:
@@ -285,4 +286,11 @@ def load_forever(root):
                 continue
             fixes, names = _provider(root, rel, kind, keys, enums)
             _apply(tables[kind], fixes, names)
+    # a correction for a quest the Forever data lacks makes a stub (a name, texts, no level and
+    # no giver): no quest of the game, so leave it out like before
+    quests = tables["quest"]
+    for qid in [q for q in quests if q not in had]:
+        rec = quests[qid]
+        if isinstance(rec, dict) and not rec.get(5) and not rec.get(2):
+            del quests[qid]
     return tables["quest"], tables["npc"], tables["object"], tables["item"]

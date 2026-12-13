@@ -9,7 +9,7 @@ local L = ns.L
 local S = ns.Skin
 
 local frame, tabs, filterTabs, pages = nil, nil, nil, {}
-local chars, list, hide, quietSw, head, sub, empty, note
+local chars, list, hide, forget, quietSw, head, sub, empty, note
 local over, overHeads, gold, hiddenSw
 local selected
 local noteKey     -- the character the note box got its focus for
@@ -230,6 +230,18 @@ local function realmMoney(c)
     end
 end
 
+-- Well Rested is a buff: its percent in the label shines in the rested bar's blue, so it reads
+-- apart from the words beside it (its tooltip names the talent).
+ns.BUFF_COLOR = { 0.45, 0.72, 1.00, 1 }
+function ns.RestedLabelText(label, pct)
+    local text = S.Upper(label) or ""
+    if not pct then return text end
+    local mark = pct .. "%"
+    local a, b = text:find(mark, 1, true)
+    if not a then return text end
+    return text:sub(1, a - 1) .. S.Hex(ns.BUFF_COLOR) .. mark .. "|r" .. text:sub(b + 1)
+end
+
 function ns.CardInfo(c, key, now)
     now = now or time()
     local info = { extra = {}, profs = {} }
@@ -241,9 +253,15 @@ function ns.CardInfo(c, key, now)
         local sub = (full and full > 0) and L.FULL_IN:format(ns.Span(full)) or L.RESTED_FULL
         local max = ns.RestedMax(c)
         local tone = ns.Tone("rested", r, max)
-        info.rested = { math.floor(r * 100) .. "%", tone and S[tone] or S.TEXT, sub, r / max }
+        -- "93% / 180%": what is there, then what it can hold, both as a share of a level
+        local have, cap = math.floor(r * 100), math.floor(max * 100 + 0.5)
+        info.rested = { have .. "%" .. S.Hex(S.MUTED) .. " / " .. cap .. "%|r", tone and S[tone] or S.TEXT, sub, r / max }
+        info.restedOf = L.TIP_RESTED:format(have, cap)
     end
-    info.restedLabel, info.restedTip = ns.RestedLabel(c)
+    local well
+    info.restedLabel, well, info.restedBuff = ns.RestedLabel(c)
+    if info.restedOf and well then info.restedTip = info.restedOf .. "\n\n" .. well
+    else info.restedTip = info.restedOf or well end
     local total = realmMoney(c)
     -- Without copper, and the realm's total in whole gold, so both fit the tile. The realm's
     -- name is already in the card's head.
@@ -330,7 +348,7 @@ local TILE_H, HEAD_H = 80, 58
 local function fillCard(c)
     local info = ns.CardInfo(c, selected)
     tiles.rested:Set(info.rested[1], info.rested[2], info.rested[3], info.rested[4], { 0.36, 0.55, 0.88, 1 })
-    tiles.rested.label:SetText(S.Upper(info.restedLabel) or "")
+    tiles.rested.label:SetText(ns.RestedLabelText(info.restedLabel, info.restedBuff))
     tiles.rested.tipText = info.restedTip
     tiles.money:Set(info.money[1], nil, info.money[3])
     tiles.hearth.icon:SetIcon(itemIcon(HEARTH_ID))
@@ -451,6 +469,7 @@ local function refreshChars()
     local isHidden = selected ~= nil and ns.db.hidden[selected] == true
     hide:SetEnabled(c ~= nil and not me)
     hide:SetText(isHidden and L.SHOW_CHAR or L.HIDE_CHAR)
+    forget:SetEnabled(c ~= nil and not me)
     quietSw:SetShown(c ~= nil)
     if c then quietSw:SetChecked(ns.AlertsOn(selected)) end
     return tasks
@@ -500,9 +519,21 @@ local function buildChars(page)
         if selected ~= nil and selected == ns.CharKey() then tip(self, L.HIDE_CHAR, L.TIP_HIDE_ME) end
     end)
     hide:HookScript("OnLeave", untip)
+    -- Forget asks first (ns.AskForget): it removes everything Chores saved of the character.
+    forget = S.Ghost(S.Button(left.body, 1, 30))
+    forget:SetPoint("BOTTOMLEFT", hide, "TOPLEFT", 0, 4)
+    forget:SetPoint("BOTTOMRIGHT", hide, "TOPRIGHT", 0, 4)
+    forget:SetText(L.FORGET_CHAR)
+    forget.text:SetTextColor(S.BAD[1], S.BAD[2], S.BAD[3], 1)
+    forget:SetScript("OnClick", function() if selected then ns.AskForget(selected) end end)
+    if forget.SetMotionScriptsWhileDisabled then forget:SetMotionScriptsWhileDisabled(true) end
+    forget:HookScript("OnEnter", function(self)
+        tip(self, L.FORGET_CHAR, selected == ns.CharKey() and L.TIP_FORGET_ME or L.TIP_FORGET)
+    end)
+    forget:HookScript("OnLeave", untip)
     chars = S.List(left.body, 32, makeChar, fillChar)
     chars:SetPoint("TOPLEFT")
-    chars:SetPoint("BOTTOMRIGHT", -10, 40)
+    chars:SetPoint("BOTTOMRIGHT", -10, 74)
 
     top = S.Card(page)
     top:SetPoint("TOPLEFT", left, "TOPRIGHT", S.GAP, 0)
@@ -588,6 +619,57 @@ local function buildChars(page)
     list:SetPoint("BOTTOMRIGHT", -10, 0)
     empty = S.Empty(right.body)
 end
+
+-- The question before Forget: a card over the window with Yes and No, built at its first use.
+local ask
+function ns.AskForget(key)
+    local c = key and ns.db.chars[key]
+    if not c or key == ns.CharKey() or not frame then return false end
+    if not ask then
+        ask = CreateFrame("Frame", nil, frame)
+        ask:SetAllPoints(frame)
+        ask:SetFrameLevel((tonumber(frame:GetFrameLevel()) or 1) + 50)
+        ask:EnableMouse(true) -- the window under it takes no click meanwhile
+        local veil = ask:CreateTexture(nil, "BACKGROUND")
+        veil:SetAllPoints()
+        veil:SetColorTexture(0, 0, 0, 0.55)
+        local card = CreateFrame("Frame", nil, ask)
+        card:SetSize(400, 180)
+        card:SetPoint("CENTER")
+        S.Box(card, S.SOLID, S.EDGE, S.R_XL)
+        ask.title = S.Text(card, 16, S.GOLD, nil, "bold")
+        ask.title:SetPoint("TOPLEFT", 18, -18)
+        ask.title:SetPoint("TOPRIGHT", -18, -18)
+        ask.title:SetJustifyH("LEFT")
+        ask.title:SetWordWrap(false)
+        ask.text = S.Text(card, 12, S.MUTED)
+        ask.text:SetPoint("TOPLEFT", ask.title, "BOTTOMLEFT", 0, -10)
+        ask.text:SetPoint("RIGHT", -18, 0)
+        ask.text:SetJustifyH("LEFT")
+        ask.text:SetJustifyV("TOP")
+        ask.text:SetSpacing(2)
+        ask.yes = S.Danger(S.Button(card, 150, 30))
+        ask.yes:SetPoint("BOTTOMRIGHT", -18, 16)
+        ask.yes:SetText(L.FORGET_YES)
+        ask.no = S.Button(card, 120, 30)
+        ask.no:SetPoint("RIGHT", ask.yes, "LEFT", -8, 0)
+        ask.no:SetText(L.FORGET_NO)
+        ask.no:SetScript("OnClick", function() ask:Hide() end)
+        ask.yes:SetScript("OnClick", function()
+            local k = ask.key
+            ask:Hide()
+            if k then ns.Forget(k) end
+        end)
+        ask:SetScript("OnHide", function(self) self.key = nil end)
+        ask:Hide()
+    end
+    ask.key = key
+    ask.title:SetText(L.FORGET_ASK:format(classColor(c.class) .. (ns.Who(c) or key) .. "|r"))
+    ask.text:SetText(L.FORGET_TEXT)
+    ask:Show()
+    return true
+end
+function ns.ForgetAsk() return ask end
 
 -- ---------- Cooldowns ----------
 

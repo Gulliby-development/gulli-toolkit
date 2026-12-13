@@ -1091,8 +1091,7 @@ function ns.Post(toGroup)
     if ns.postAt and now() - ns.postAt < ns.POST_GAP then return nil, "wait" end
     ns.postAt = now()
     local channel = (IsInRaid and IsInRaid()) and "RAID" or "PARTY"
-    local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
-    for _, t in ipairs(list) do send(t, channel) end
+    for _, t in ipairs(list) do ns.Game.Chat(t, channel, nil, true) end
     return list
 end
 
