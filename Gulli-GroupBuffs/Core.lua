@@ -694,8 +694,6 @@ function ns.Plan()
         end
     end
     local need = {}
-    -- Class -> the blessing key every member of it gets, or false when they differ.
-    local classBless = {}
     -- One unit's needs; an error from the game (a hidden value in an instance) leaves only
     -- that unit out.
     local function check(u, auras)
@@ -705,10 +703,6 @@ function ns.Plan()
                 local bkey = not u.pet and ns.BlessingFor(u.unit)
                 local opt = bkey and fam.options[bkey]
                 local _, cls = ask(UnitClass, u.unit)
-                if cls and not u.pet then
-                    if classBless[cls] == nil then classBless[cls] = bkey or "off"
-                    elseif classBless[cls] ~= (bkey or "off") then classBless[cls] = false end
-                end
                 if opt and not present(opt.names, auras, low) and not ns.IsBounced(u.unit, opt.name) then
                     found[#found + 1] = { unit = u.unit, sub = u.group, key = fam.key,
                                           spell = opt.name, id = opt.id, names = opt.names,
@@ -817,18 +811,31 @@ function ns.Plan()
     end
 
     -- A Greater Blessing covers every member of one class: it replaces the single blessings
-    -- of a class when groupMin of it need the same one, no member of that class gets another
-    -- blessing (a role rule), and the spell is usable (has its reagent).
+    -- of a class when groupMin of it need the same one and the spell is usable (has its
+    -- reagent). One Greater per class, for the blessing most of it gets; a member a role rule
+    -- gives another one (Kings on the tank) keeps a single cast, which goes after the Greater
+    -- and replaces it on that member, as a raid's assignments do (owner, 2026-12-13).
     if groupMin and groupMin > 0 then
         local count, order = {}, {}
         for _, e in ipairs(need) do
             local o = e.bless
-            if o and o.group and e.bclass and classBless[e.bclass] and classBless[e.bclass] ~= "off" then
+            if o and o.group and e.bclass and not e.instead then
                 local k = e.bclass .. "|" .. o.group
                 if not count[k] then count[k] = 0; order[#order + 1] = k end
                 count[k] = count[k] + 1
             end
         end
+        -- Only the blessing most of a class needs (the first on a tie) may become its Greater.
+        local best = {}
+        for _, k in ipairs(order) do
+            local cls = k:match("^([^|]+)")
+            if not best[cls] or count[k] > count[best[cls]] then best[cls] = k end
+        end
+        local top = {}
+        for _, k in ipairs(order) do
+            if best[k:match("^([^|]+)")] == k then top[#top + 1] = k end
+        end
+        order = top
         for _, k in ipairs(order) do
             if count[k] >= groupMin then
                 local at, target, kept, first = nil, nil, {}, nil

@@ -739,21 +739,26 @@ local function rowList()
         classHeader()
         list[#list + 1] = option("THORNS", dbValue("thorns"), ns.THORNS,
             function(v) return L["THORNS_" .. v] end, spellIcon(467))
-    elseif class == "PALADIN" then
-        classHeader()
-        local plain = { "off" }
-        for _, b in ipairs(B.BLESSINGS) do plain[#plain + 1] = b.key end
-        local roleValues = { "class" }
-        for _, k in ipairs(plain) do roleValues[#roleValues + 1] = k end
-        local function blessIcon(v)
-            for _, b in ipairs(B.BLESSINGS) do if b.key == v then return spellIcon(b.id) end end
-        end
-        list[#list + 1] = option("TANKS", blessValue("TANK"), roleValues, blessingName, blessIcon)
-        list[#list + 1] = option("HEALERS", blessValue("HEALER"), roleValues, blessingName, blessIcon)
-        for _, c in ipairs(B.CLASSES) do
-            list[#list + 1] = option(className(c), blessValue(c), plain, blessingName, blessIcon)
-        end
     end
+    return list
+end
+
+-- A paladin's assignment, first on the page (owner, 2026-12-13: raids give each paladin a
+-- blessing per class): one row per class, then the roles, which win over the class.
+local function assignRows()
+    local plain = { "off" }
+    for _, b in ipairs(B.BLESSINGS) do plain[#plain + 1] = b.key end
+    local roleValues = { "class" }
+    for _, k in ipairs(plain) do roleValues[#roleValues + 1] = k end
+    local function blessIcon(v)
+        for _, b in ipairs(B.BLESSINGS) do if b.key == v then return spellIcon(b.id) end end
+    end
+    local list = { { kind = "header", label = L.ASSIGN } }
+    for _, c in ipairs(B.CLASSES) do
+        list[#list + 1] = option(className(c), blessValue(c), plain, blessingName, blessIcon)
+    end
+    list[#list + 1] = option("TANKS", blessValue("TANK"), roleValues, blessingName, blessIcon)
+    list[#list + 1] = option("HEALERS", blessValue("HEALER"), roleValues, blessingName, blessIcon)
     return list
 end
 
@@ -820,7 +825,14 @@ local function buildRows()
     card:SetPoint("TOPLEFT")
     card:SetWidth(width)
     local opts, note = {}, nil
-    for _, data in ipairs(rowList()) do
+    local rows = rowList()
+    local _, myClass = UnitClass("player")
+    if myClass == "PALADIN" then
+        local first = assignRows()
+        for _, r in ipairs(rows) do first[#first + 1] = r end
+        rows = first
+    end
+    for _, data in ipairs(rows) do
         if data.kind == "header" then
             opts[#opts + 1] = { head = data.label }
         elseif data.kind == "note" then

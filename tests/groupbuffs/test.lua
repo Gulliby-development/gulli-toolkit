@@ -291,11 +291,21 @@ test("a Greater Blessing covers a class when enough of it need the same blessing
     -- Three warriors over two parties need Might: one Greater cast; two mages stay single.
     eq(show(ns.Plan()), "Greater Blessing of Might@raid2,Blessing of Wisdom@raid5,Blessing of Wisdom@raid6")
     eq(ns.Plan()[1].covers, 3)
-    -- A warrior tank gets Kings by role: a Greater Might would replace it, so single casts.
+    -- A warrior tank gets another blessing by role: the two warriors left are too few.
     units.raid2.role = "TANK"
     ns.DB().bless.TANK = "wisdom"
     eq(show(ns.Plan()), "Blessing of Wisdom@raid2,Blessing of Might@raid3,Blessing of Might@raid4,"
         .. "Blessing of Wisdom@raid5,Blessing of Wisdom@raid6")
+    -- Three more warriors: the class still gets its Greater Might, and the tank's own
+    -- blessing goes after it as a single cast (it replaces the Greater on the tank).
+    for i = 7, 8 do
+        units["raid" .. i] = { name = "W" .. i, class = "WARRIOR", auras = {}, inGroup = true }
+        raid[i] = { name = "W" .. i, group = 2 }
+    end
+    eq(show(ns.Plan()), "Greater Blessing of Might@raid3,Blessing of Wisdom@raid2,"
+        .. "Blessing of Wisdom@raid5,Blessing of Wisdom@raid6")
+    eq(ns.Plan()[1].covers, 4)
+    units.raid7, units.raid8, raid[7], raid[8] = nil, nil, nil, nil
     -- Without the reagent the single casts stay and the bar says why.
     units.raid2.role = nil
     W.spec.unusable = { ["Greater Blessing of Might"] = true }
