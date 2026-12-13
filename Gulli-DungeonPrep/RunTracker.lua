@@ -561,7 +561,7 @@ local function drawRaid(v, y)
         nf:ClearAllPoints()
         nf:SetPoint("TOPLEFT", PAD, -y)
         nf:SetWidth(inner)
-        local head = note.fight and L.RUN_NOTE_FIGHT or L.RUN_NOTE_NEXT
+        local head = note.fight and L.RUN_NOTE_FIGHT or (note.picked and L.RUN_NOTE_PICK) or L.RUN_NOTE_NEXT
         nf.label:SetText(S.Upper and S.Upper(head) or head)
         local lc = note.fight and S.BAD or S.GOLD_DIM
         nf.label:SetTextColor(lc[1], lc[2], lc[3], 1)
@@ -622,7 +622,13 @@ local function secureButton(i)
     b:SetAttribute("type1", "macro")
     b:SetScript("PostClick", function(self, button, down)
         if down then return end
-        if button == "RightButton" then openBoss(self.c) end
+        if button == "RightButton" then openBoss(self.c) return end
+        -- in a raid the click also makes this boss the next one (plain work, fine in a fight)
+        local c = self.c
+        if button == "LeftButton" and c and last and last.raid and not c.rare and not c.dead
+            and ns.PickNext(last.key, c.npc) then
+            ns.RefreshRun()
+        end
     end)
     b:SetScript("OnEnter", function(self) showTip(self, self.c) end)
     b:SetScript("OnLeave", hideTip)

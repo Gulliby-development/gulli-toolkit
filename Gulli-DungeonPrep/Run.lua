@@ -133,7 +133,7 @@ local function forget()
     lootBase, lootAt, lootWorth = nil, nil, nil
     ns.inRun, ns.runClosed, ns.seenWing, ns.seenAt, ns.seenHow = nil, nil, nil, nil, nil
     ns.manualWing, ns.manualAt = nil, nil
-    ns.runFight = nil
+    ns.runFight, ns.runPick = nil, nil
 end
 function ns.RunEnter(loading)
     if not ns.db then return end
@@ -719,7 +719,40 @@ function ns.RunCircles(key)
         if c.dead then dead = dead + 1
         elseif not nextSet then c.next, nextSet = true, true end
     end
+    -- the player's own next boss (ns.PickNext) wins over the order while it lives
+    local pick = ns.runPick and ns.runPick.key == key and ns.runPick.npc
+    if pick then
+        local mine
+        for _, c in ipairs(bosses) do
+            for _, npc in ipairs(c.npcs) do if npc == pick then mine = c end end
+        end
+        if mine and not mine.dead then
+            for _, c in ipairs(bosses) do c.next = nil end
+            mine.next, mine.picked = true, true
+        else
+            ns.runPick = nil
+        end
+    end
     return bosses, rares, dead
+end
+
+-- The player's own next boss of a raid (owner's request of 2026-12-13: the raid knows better
+-- which boss it goes to): a click on a boss's circle picks it, a click on the picked one gives
+-- the order back, its death and leaving the raid do too. Memory only, never saved.
+function ns.PickNext(key, npc)
+    if not key or not npc or not ns.IsRaid(key) then return false end
+    for _, b in ipairs((data().boss or {})[key] or {}) do
+        if b[1] == npc then
+            if (b[7] or 0) ~= 0 or ns.RunKilled(key, npc) then return false end
+            if ns.runPick and ns.runPick.key == key and ns.runPick.npc == npc then
+                ns.runPick = nil
+            else
+                ns.runPick = { key = key, npc = npc }
+            end
+            return true
+        end
+    end
+    return false
 end
 
 -- A sample for the hub's Unlock mode, outside a dungeon.
@@ -859,7 +892,8 @@ function ns.RunNote(bosses, fight)
     if not c then return nil end
     local role = ns.NoteRole()
     local open = ns.Get("runNote") ~= false
-    local out = { c = c, fight = fight ~= nil, name = c.name, role = role, open = open, lines = {} }
+    local out = { c = c, fight = fight ~= nil, name = c.name, role = role, open = open, lines = {},
+                  picked = fight == nil and c.picked or nil }
     local note
     for _, npc in ipairs(c.npcs) do note = note or ns.TacticNote(npc, role) end
     if not note then
@@ -964,5 +998,8 @@ function ns.RunTip(c, total, raid)
         out[#out + 1] = { item = e.item, pct = e.pct, slotName = e.slotName }
     end
     out[#out + 1] = { L.RUN_CLICK, "muted" }
+    if raid and not c.rare and not c.dead and not c.sample then
+        out[#out + 1] = { c.picked and L.RUN_PICK_OFF or L.RUN_PICK_TIP, "muted" }
+    end
     return out
 end
