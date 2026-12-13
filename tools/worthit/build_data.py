@@ -220,7 +220,8 @@ def class_links(quests, items, snapshot):
         if row["category"] not in CLASS_SORTS and bin(mask).count("1") > 1:
             continue
         q = quests.get(qid)
-        if not q or qid in EXCLUDE or (q.get(Q_SPECIAL) or 0) % 2 == REPEATABLE:
+        # a correction stub (a name and texts, no level or class) is no quest of the game
+        if not q or not q.get(Q_LEVEL) or qid in EXCLUDE or (q.get(Q_SPECIAL) or 0) % 2 == REPEATABLE:
             continue
         got = []
         for iid in row["rewards"] + row["choices"]:
@@ -439,7 +440,8 @@ def build(quests, npcs, objects, items, classq=()):
     rewards, used, chains, alt = [], set(), {}, {}
     for iid, k, qid in sorted(links, key=lambda r: ((quests.get(r[2]) or {}).get(Q_LEVEL) or 0, r[2], r[0])):
         q = quests.get(qid)
-        if not q or qid in EXCLUDE or (q.get(Q_SPECIAL) or 0) % 2 == REPEATABLE:
+        # a correction stub (a name and texts, no level or class) is no quest of the game
+        if not q or not q.get(Q_LEVEL) or qid in EXCLUDE or (q.get(Q_SPECIAL) or 0) % 2 == REPEATABLE:
             continue
         rewards.append((iid, k, qid))
         path = chain(qid)
