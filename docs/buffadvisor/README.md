@@ -20,13 +20,11 @@ WoW Forever has more than 300 flasks, elixirs, foods, oils and scrolls. Buff Adv
 ## Features
 
 - **Your kit.** One item for each place: flask, two elixirs, drink, food, main hand, off hand, camp and protection, plus three potions for the fight: health, mana (or rage, or energy) and a pre-pot. The pick follows your class, spec and level.
-- **Four profiles.** Raid, Dungeon, Farm and PvP. **Auto** follows where you are; you can also pick one yourself. In each profile you can put your own item in a place (click it in the list of other choices) or switch a place off.
-- **Stock for the evening.** The Kit page counts what three hours of play take (you set the hours) and what you still have to buy. With Auctionator one button makes the shopping list, with Gulli Restock another keeps these amounts in your bags.
+- **Four profiles in one list.** Raid, Dungeon, Farm and PvP, picked from the **Profile** button. **Auto** follows where you are. In each profile you can put your own item in a place or switch a place off.
 - **What the kit gives.** All the stats of your kit added up. It is an estimate.
 - **The boss.** In a raid the boss picks itself: when a fight starts, and after a kill the next boss. You can also pick one or just target it. When the boss hits with magic, the kit adds the right protection potion.
-- **Best or Budget.** Turn on **Budgeting** in Settings and set your gold for the evening. The kit then picks the items that give the most for that gold. What you already have in your bags and bank is free. It needs a price addon such as Auctionator.
-- **What you have.** Each place shows its state in words: the buff is on (with the time left), it ends soon, the item is in your bags, or you do not have it.
-- **Why and what else.** Click a place to see why this item was picked, the other choices, and where to get it: who can craft it, the reagents and the prices.
+- **What you have.** Each place shows its state in words: the buff is on (with the time left), it ends soon, the item is in your bags (and how many), or you do not have it. The line at the bottom names what is not in your bags.
+- **Why and what else.** Click a place to see in one line why this item was picked, a switch to use this place or not, and a list of items to replace it with, each with how many you have.
 - **One click to use it.** The button at the bottom uses the next item of your kit. Click an icon in the list to use that item.
 - **A button on your screen.** A small satchel shows how many things you can use now. Put the mouse on it and a list flies out: a click on an icon uses that item, and a buff that already runs shows the time it has left beside its icon and darkens as it runs out. A fight potion shows its cooldown. A red number on the satchel says how many things wait. In the settings you choose how the list unfolds (a line, a double list, a ring round the button or a fan) and to which side, and a small picture shows how it will look. In a fight the list stays open, because the game does not let an addon open it then. A right click on the satchel opens the window. It is hidden at first: turn it on in the toolkit's **Unlock frames** or with `/gba hud`.
 - **Look at other classes.** The spec button also lists every other class, so you can see what is suggested for them.
@@ -65,8 +63,8 @@ In a boss fight the game hides some buffs from addons. Buff Advisor then says so
 **Where do the picks come from?**
 From stat weights for each spec. They are a model, not a simulation. If you know better, click the place and take another item from the list.
 
-**Why is there no price?**
-Prices need a price addon, such as Auctionator.
+**Where are the prices?**
+Buff Advisor does not count gold. With a price addon such as Auctionator, the tooltip of an item you do not have shows its auction price.
 
 <details>
 <summary>Technical details</summary>

@@ -9,7 +9,7 @@ local frame, tabs
 local current = 1
 local pages, builders = {}, {}
 local kit, raid, lib, conf = {}, {}, {}, {}
-local BOSS_ROOM = 150     -- what the boss button needs to keep a boss's name
+local SPEC_W, PROFILE_W = 140, 230
 local KIT, RAID, LIBRARY, SETTINGS = 1, 2, 3, 4
 local ROW, STRIP = 40, 30
 local LEFT_W = 330
@@ -215,15 +215,18 @@ local function selected(list)
     ns.kitSlot = nil
 end
 
-local function money(copper) return copper and S.MoneyText(copper, true) or tint(L.NO_PRICE, S.FAINT) end
+-- What the auction asks for an item the bags lack: one line for its tooltip, or nil.
+local function auctionLine(id)
+    local p = id and ns.Price(id)
+    return p and L.TIP_AUCTION:format(S.MoneyText(p, true)) or nil
+end
 
--- The rows of the right card while no slot is chosen: what the kit gives, the stock for the
--- evening with what to buy, and the profile's own picks.
+-- The rows of the right card while no slot is chosen: what the kit gives, a shopping list of
+-- what the bags lack, and the profile's own picks.
 local SEC_ICON = {
-    gives = "Interface\\Icons\\Spell_Holy_MagicalSentry", evening = "Interface\\Icons\\INV_Misc_Bag_10",
+    gives = "Interface\\Icons\\Spell_Holy_MagicalSentry",
     why = "Interface\\Icons\\INV_Misc_Note_01", set = "Interface\\Icons\\Trade_Engineering",
-    alts = "Interface\\Icons\\INV_Potion_97", source = "Interface\\Icons\\INV_Misc_Coin_02",
-    craft = "Interface\\Icons\\Trade_Alchemy", profile = "Interface\\Icons\\INV_Misc_Book_09",
+    alts = "Interface\\Icons\\INV_Potion_97", profile = "Interface\\Icons\\INV_Misc_Book_09",
 }
 ns.SEC_ICON = SEC_ICON
 local GAP_ROW = { gap = true }
@@ -237,36 +240,14 @@ function ns.OverviewRows(list, env, view)
         rows[#rows + 1] = { kv = L["STAT_" .. st.stat] or st.stat, value = "+" .. tostring(math.floor(st.value + 0.5)),
                             pic = ns.STAT_ICON[st.stat] or ns.STAT_ICON_ANY }
     end
-    if gives.hour > 0 then rows[#rows + 1] = { kv = L.GIVES_HOUR, value = money(gives.hour), pic = ns.OPT_ICON.budget } end
     rows[#rows + 1] = { note = L.GIVES_NOTE }
     if view then return rows end
-    local stock, total = ns.Evening()
-    rows[#rows + 1] = GAP_ROW
-    rows[#rows + 1] = { hoursHead = L.SEC_EVENING, pic = SEC_ICON.evening }
-    for _, row in ipairs(stock) do
-        rows[#rows + 1] = { stock = row }
-    end
-    if total.buy > 0 then
-        rows[#rows + 1] = { kv = L.EV_TOTAL:format(total.buy), value = total.cost > 0 and money(total.cost) or "" }
-        if ns.CanList() then
-            rows[#rows + 1] = { label = L.EV_LIST, act = L.BTN_LIST, run = function()
-                local n = ns.EveningList()
-                kit.note = n and (n > 0 and L.LIST_DONE:format(n) or L.LIST_NONE) or nil
-                ns.Refresh()
-            end }
-        end
-    else
-        rows[#rows + 1] = { note = L.EV_ENOUGH, color = S.GOOD }
-    end
-    if env and env.budget then
-        local over = total.cost > (env.budgetCopper or 0)
-        rows[#rows + 1] = { kv = L.BUDGET_KV, pic = ns.OPT_ICON.budgetGold,
-                            value = tint(L.BUDGET_OF:format(money(total.cost), money(env.budgetCopper or 0)), over and S.WARN or S.TEXT) }
-    end
-    if ns.CanRestock() and #stock > 0 then
-        rows[#rows + 1] = { label = L.EV_RESTOCK, act = L.BTN_RESTOCK, run = function()
-            local n = ns.EveningRestock()
-            kit.note = n and L.RESTOCK_DONE:format(n) or nil
+    local _, _, missing = ns.KitTotals()
+    if missing > 0 and ns.CanList() then
+        rows[#rows + 1] = GAP_ROW
+        rows[#rows + 1] = { label = L.LIST_ROW, act = L.BTN_LIST, run = function()
+            local n = ns.ExportList()
+            kit.note = n and (n > 0 and L.LIST_DONE:format(n) or L.LIST_NONE) or nil
             ns.Refresh()
         end }
     end
@@ -280,61 +261,27 @@ function ns.OverviewRows(list, env, view)
     return rows
 end
 
--- The rows of the right card for one slot, block by block: why (what it gives, stat by stat),
--- the slot's setting in the profile, the alternatives, where to get it.
+-- The rows of the right card for one slot: one line of why, the switch that takes the slot
+-- out of the profile, and what to replace the item with.
 function ns.DetailRows(r, env)
     local rows = {}
     if not r then return rows end
     local own = r.state ~= "view"
-    rows[#rows + 1] = { head = L.SEC_WHY, pic = SEC_ICON.why }
-    for _, fx in ipairs(ns.EffectRows(ns.Item(r.pick) or {})) do
-        rows[#rows + 1] = { kv = fx.label, value = fx.value, pic = fx.stat and ns.STAT_ICON[fx.stat] or ns.STAT_ICON_ANY }
-    end
-    rows[#rows + 1] = { text = ns.WhyNote(r, env) }
+    rows[#rows + 1] = { text = r.pinned and L.WHY_PIN or ns.Why(r, env) }
     if own then
         local slot = r.slot
-        local ctx = ns.Context()
-        rows[#rows + 1] = GAP_ROW
-        rows[#rows + 1] = { head = L.SEC_PROFILE:format(L["CTX_" .. ctx:upper()]), pic = SEC_ICON.set, setting = true }
         rows[#rows + 1] = { label = L.SLOT_USE, pic = ns.SLOT_ICON[slot], setting = true,
                             switch = { function() return not ns.Profile().off[slot] end,
                                        function(v) ns.SetSlotOff(slot, not v) end } }
-        local st = ns.Stock(slot)
-        if st then
-            rows[#rows + 1] = { kv = L.STOCK_KV:format(ns.Hours()), value = L.EV_HAVE:format(st.have, st.need),
-                                pic = SEC_ICON.evening, setting = true }
-        end
     end
     rows[#rows + 1] = GAP_ROW
-    rows[#rows + 1] = { head = L.SEC_ALTS, pic = SEC_ICON.alts }
+    rows[#rows + 1] = { head = L.SEC_REPLACE, pic = SEC_ICON.alts }
     for i, c in ipairs(r.list) do
         if i > 6 then break end
-        rows[#rows + 1] = { alt = c, chosen = c.id == r.pick, count = ns.ItemCount(c.id), info = ns.AltInfo(r, c),
+        rows[#rows + 1] = { alt = c, chosen = c.id == r.pick, count = own and ns.ItemCount(c.id) or nil,
                             slot = own and r.slot or nil, pinned = r.pinned and c.id == r.pick or false }
     end
     if own then rows[#rows + 1] = { hint = L.PIN_HINT } end
-    rows[#rows + 1] = GAP_ROW
-    rows[#rows + 1] = { head = L.SEC_SOURCE, pic = SEC_ICON.source }
-    local src = ns.Source(r.pick)
-    if src.auction then rows[#rows + 1] = { kv = L.SRC_AUCTION, value = S.MoneyText(src.auction, true),
-                                            pic = "Interface\\Minimap\\Tracking\\Auctioneer" } end
-    if not src.auction and not src.recipe then rows[#rows + 1] = { note = L.SRC_NONE } end
-    if src.recipe then
-        rows[#rows + 1] = GAP_ROW
-        rows[#rows + 1] = { head = L.SRC_CRAFT:format(src.recipe.prof or "?"), pic = SEC_ICON.craft,
-                            value = src.craft and S.MoneyText(src.craft, true) or tint(L.NO_PRICE, S.FAINT) }
-        for _, g in ipairs(src.recipe.reagents) do rows[#rows + 1] = { reagent = g } end
-        if src.recipe.guess then rows[#rows + 1] = { note = L.SRC_GUESS, color = S.WARN } end
-        if src.learned then rows[#rows + 1] = { note = L.SRC_LEARNED, color = S.GOOD }
-        else
-            local c = src.crafters and src.crafters[1]
-            if c then rows[#rows + 1] = { note = L.SRC_CRAFTER:format(c.name, c.skill) } end
-        end
-        if src.cheaper and (src.save or 0) > 0 then
-            local fmt = src.cheaper == "craft" and L.SRC_CHEAPER_CRAFT or L.SRC_CHEAPER_BUY
-            rows[#rows + 1] = { note = fmt:format(S.MoneyText(src.save, true)), color = S.GOOD }
-        end
-    end
     return rows
 end
 -- A wrapped line is as high as its words need (about 56 letters a line), never a fixed gap.
@@ -344,13 +291,11 @@ local function lines(text, per)
 end
 local function detailHeight(item)
     if item.gap then return 8 end
-    if item.hoursHead then return 34 end
     if item.head then return 28 end
     if item.text then return 12 + 15 * lines(item.text, 56) end
     if item.hint then return 8 + 15 * lines(item.hint, 60) end
     if item.alt then return 38 end
     if item.label then return 30 end
-    if item.stock then return 26 end
     if item.note then return 22 end
     return 24
 end
@@ -365,36 +310,29 @@ local function kitPage(body, width)
     local p = CreateFrame("Frame", nil, body)
     kit.page = p
     -- the control row
-    kit.spec = S.Button(p, 140, 28)
+    kit.spec = S.Button(p, SPEC_W, 28)
     kit.spec:SetPoint("TOPLEFT", 0, 0)
     kit.spec.tip = L.SPEC_TIP
     S.SetButtonIcon(kit.spec, ns.SpecIcon(1), 16)
     kit.spec:SetScript("OnClick", function(self) S.PickMenu(self, specItems(self), 190) end)
     kit.spec:HookScript("OnEnter", function(self) textTip(self, L.SPEC_TIP) end)
     kit.spec:HookScript("OnLeave", hideTip)
-    local ctx = {}
-    local ctxIcons = {}
-    for i, c in ipairs(ns.CONTEXTS) do ctx[i] = L["CTX_" .. c:upper()]; ctxIcons[i] = ns.CTX_ICON[c] end
-    kit.mode = S.Tabs(p, { L.MODE_BEST, L.MODE_BUDGET }, nil, function(i) ns.SetPref("budget", i == 2) end, 28)
-    ns.ClothTabs(kit.mode)
-    kit.mode.frame:ClearAllPoints()
-    local modeW = kit.mode.frame:GetWidth()
-    local function pickCtx(i) ns.SetPref("context", ns.CONTEXTS[i]) end
-    kit.ctx = S.Tabs(p, ctx, nil, pickCtx, 28, ctxIcons)
-    -- the icons go first when the boss button would lose its name (long words of a language)
-    if width - 140 - 8 - kit.ctx.frame:GetWidth() - 8 - 8 - modeW < BOSS_ROOM then
-        kit.ctx.frame:Hide()
-        kit.ctx = S.Tabs(p, ctx, nil, pickCtx, 28)
-    end
-    ns.ClothTabs(kit.ctx)
-    kit.ctx.frame:ClearAllPoints()
-    kit.ctx.frame:SetPoint("TOPLEFT", 140 + 8, 0)
-    local ctxW = kit.ctx.frame:GetWidth()
-    kit.mode.frame:SetPoint("TOPLEFT", width - modeW, 0)
-    kit.mode.buttons[2].tip = L.TIP_BUDGET
-    -- the boss takes what the two tracks leave
-    kit.boss = S.Button(p, math.max(90, width - 140 - 8 - ctxW - 8 - 8 - modeW), 28)
-    kit.boss:SetPoint("TOPLEFT", 140 + 8 + ctxW + 8, 0)
+    -- the profile: one list in place of a row of buttons
+    kit.ctx = S.Button(p, PROFILE_W, 28)
+    kit.ctx:SetPoint("TOPLEFT", SPEC_W + 8, 0)
+    kit.ctx:SetScript("OnClick", function(self)
+        local items, now = {}, ns.db.context or "auto"
+        for i, c in ipairs(ns.CONTEXTS) do
+            items[i] = { text = L["CTX_" .. c:upper()], icon = ns.CTX_ICON[c], on = c == now,
+                         pick = function() ns.SetPref("context", c) end }
+        end
+        S.PickMenu(self, items, PROFILE_W)
+    end)
+    kit.ctx:HookScript("OnEnter", function(self) textTip(self, L.PROFILE_HEAD, L.PROFILE_TIP) end)
+    kit.ctx:HookScript("OnLeave", hideTip)
+    -- the boss (only in the raid profile) takes the rest
+    kit.boss = S.Button(p, math.max(90, width - SPEC_W - 8 - PROFILE_W - 8), 28)
+    kit.boss:SetPoint("TOPLEFT", SPEC_W + 8 + PROFILE_W + 8, 0)
     kit.boss:SetScript("OnClick", function(self) bossMenu(self) end)
     kit.boss:HookScript("OnEnter", function(self) textTip(self, L.BOSS_TIP) end)
     kit.boss:HookScript("OnLeave", hideTip)
@@ -435,7 +373,7 @@ local function kitPage(body, width)
             local e = r.entry
             if not e then return end
             if e.use and (e.state == "bag" or e.state == "soon") and ns.UseOver(self, ns.UseAction(e), useTip(e)) then return end
-            itemTip(self, e.use or e.pick)
+            itemTip(self, e.use or e.pick, e.state == "none" and auctionLine(e.pick) or nil)
         end)
         r.btn:SetScript("OnLeave", hideTip)
         r.count = S.Text(r.icon, 12, S.TEXT, "OUTLINE", "bold")
@@ -454,13 +392,9 @@ local function kitPage(body, width)
         r.slot:SetJustifyH("LEFT")
         r.name = S.Text(r, 13)
         r.name:SetPoint("BOTTOMLEFT", r.icon, "BOTTOMRIGHT", 8, -1)
-        r.name:SetPoint("RIGHT", -62, 0)
+        r.name:SetPoint("RIGHT", -6, 0)
         r.name:SetJustifyH("LEFT")
         r.name:SetWordWrap(false)
-        -- how far the stock goes for the evening
-        r.stock = S.Progress(r, 6)
-        r.stock:SetWidth(50)
-        r.stock:SetPoint("BOTTOMRIGHT", -6, 8)
         r:SetScript("OnMouseUp", function()
             if not r.entry then return end
             -- a second click on the chosen slot goes back to the overview
@@ -479,20 +413,6 @@ local function kitPage(body, width)
         r.count:SetText((e.count or 0) > 0 and tostring(e.count) or "")
         r.slot:SetText(L["SLOT_" .. e.slot] .. (e.pinned and tint("  " .. L.PIN_MARK, S.GOLD) or ""))
         r.name:SetText(e.state == "off" and tint(ns.ItemName(id), S.FAINT) or ns.ItemName(id))
-        local st = e.state ~= "view" and e.state ~= "off" and ns.Stock(e.slot) or nil
-        r.stock:SetShown(st ~= nil)
-        -- the name takes the bar's room when the slot has no stock to show
-        r.name:SetPoint("RIGHT", st and -62 or -6, 0)
-        -- a long name wins over the bar: the stock is in the card and the overview too
-        if st and (r.name:GetStringWidth() or 0) > r:GetWidth() - 46 - 62 and r:GetWidth() > 0 then
-            st = nil
-            r.stock:Hide()
-            r.name:SetPoint("RIGHT", -6, 0)
-        end
-        if st then
-            local share = st.need > 0 and st.have / st.need or 1
-            r.stock:Set(share, share >= 1 and S.GOOD or (st.have > 0 and S.WARN or S.BAD))
-        end
         local text, color = ns.StateText(e)
         r.state:SetText(text)
         r.state:SetTextColor(color[1], color[2], color[3], 1)
@@ -513,11 +433,6 @@ local function kitPage(body, width)
     kit.back:SetPoint("TOPRIGHT", -S.INSET, -6)
     kit.back:SetScript("OnClick", function() ns.kitSlot = nil; ns.Refresh() end)
     right.title:SetPoint("RIGHT", kit.back, "LEFT", -8, 0)
-    -- the evening's hours: one stepper, set into the head of the stock while it shows
-    kit.hours = S.Stepper(right.body, function() return ns.Hours() end,
-        function(v) ns.SetPref("evening", v) end, 1, ns.EVENING_MIN, ns.EVENING_MAX,
-        function(v) return L.SPAN_H:format(v) end, 110)
-    kit.hours:Hide()
     kit.detail = S.List(right.body, 24, function(r)
         r:EnableMouse(true)
         -- a block: a band for its head, a veil behind its rows
@@ -536,10 +451,6 @@ local function kitPage(body, width)
         r.pick:SetPoint("TOPLEFT", 1, -5)
         r.pick:SetPoint("BOTTOMLEFT", 1, 5)
         r.pick:SetWidth(3)
-        -- how strong a candidate is beside the slot's best
-        r.bar = S.Progress(r, 6)
-        r.bar:SetWidth(70)
-        r.bar:SetPoint("BOTTOMRIGHT", -8, 4)
         r.act = S.Button(r, 110, 24)
         r.act:SetPoint("RIGHT", -6, 0)
         r.act:SetScript("OnClick", function() if r.data and r.data.run then r.data.run() end end)
@@ -549,7 +460,9 @@ local function kitPage(body, width)
             local d = r.data and r.data.switch
             if d then d[2](not d[1]()) end
         end)
-        r:SetScript("OnEnter", function(self) if self.item then itemTip(self, self.item) end end)
+        r:SetScript("OnEnter", function(self)
+            if self.item then itemTip(self, self.item, self.data and self.data.count == 0 and auctionLine(self.item) or nil) end
+        end)
         r:SetScript("OnLeave", hideTip)
         r:SetScript("OnMouseUp", function(self)
             local d = self.data
@@ -562,7 +475,7 @@ local function kitPage(body, width)
         r.data = it
         r.text:ClearAllPoints()
         r.text:SetWordWrap(it.text ~= nil or it.hint ~= nil)
-        local head = it.head or it.hoursHead
+        local head = it.head
         r.line:SetShown(head == nil and it.text == nil and it.hint == nil and not it.gap)
         r.bg:SetShown(not it.gap)
         -- a setting's block is warm, so it reads as something to switch
@@ -572,25 +485,13 @@ local function kitPage(body, width)
         r.right:ClearAllPoints()
         r.right:SetPoint("RIGHT", -8, 0)
         r.pick:SetShown(it.alt ~= nil and it.chosen == true)
-        r.bar:SetShown(it.alt ~= nil)
         r.act:SetShown(it.act ~= nil)
         r.sw:SetShown(it.switch ~= nil)
-        if it.hoursHead then
-            kit.hours:SetParent(r)
-            kit.hours:ClearAllPoints()
-            kit.hours:SetPoint("RIGHT", -4, 0)
-            kit.hours:Show()
-            kit.hours:Refresh()
-            kit.hoursRow = r
-        elseif kit.hoursRow == r then
-            kit.hoursRow = nil
-            kit.hours:Hide()
-        end
         if it.gap then
             r.text:SetText("")
         elseif head then
             r.text:SetPoint("LEFT", it.pic and 36 or 8, 0)
-            if it.hoursHead then r.text:SetPoint("RIGHT", -124, 0) else r.text:SetPoint("RIGHT", r.right, "LEFT", -6, 0) end
+            r.text:SetPoint("RIGHT", r.right, "LEFT", -6, 0)
             r.text:SetWordWrap(false)
             r.text:SetText(tint(S.Upper(head), it.setting and S.GOLD or S.GOLD_DIM))
             r.right:SetText(it.value or "")
@@ -604,18 +505,6 @@ local function kitPage(body, width)
             r.text:SetText(it.label)
             if it.act then r.act:SetText(it.act) end
             if it.switch then r.sw:SetChecked(it.switch[1]()) end
-        elseif it.stock then
-            local st = it.stock
-            id = st.id
-            r.text:SetPoint("LEFT", 36, 0)
-            r.text:SetPoint("RIGHT", r.right, "LEFT", -6, 0)
-            r.text:SetText(ns.ItemName(id))
-            local parts = { tint(L.EV_HAVE:format(st.have, st.need), st.buy > 0 and S.TEXT or S.GOOD) }
-            if st.buy > 0 then
-                parts[#parts + 1] = tint(L.EV_BUY:format(st.buy), S.WARN)
-                if st.cost then parts[#parts + 1] = S.MoneyText(st.cost, true) end
-            end
-            r.right:SetText(table.concat(parts, ", "))
         elseif it.text then
             r.text:SetPoint("TOPLEFT", 8, -5)
             r.text:SetPoint("BOTTOMRIGHT", -8, 5)
@@ -630,29 +519,16 @@ local function kitPage(body, width)
             local parts = {}
             if it.pinned then parts[#parts + 1] = tint(L.PIN_MARK, S.GOLD)
             elseif it.chosen then parts[#parts + 1] = tint(L.ALT_PICK, S.GOLD) end
-            if (it.count or 0) > 0 then parts[#parts + 1] = L.ALT_BAGS:format(it.count) end
-            local info = it.info or {}
-            if info.hour then parts[#parts + 1] = L.ALT_HOUR:format(S.MoneyText(info.hour, true))
-            elseif info.price then parts[#parts + 1] = S.MoneyText(info.price, true) end
-            r.right:ClearAllPoints()
-            r.right:SetPoint("TOPRIGHT", -8, -5)
+            -- one number: how many the bags hold, and a word when there is none at all
+            if it.count then
+                parts[#parts + 1] = it.count > 0 and L.ALT_BAGS:format(it.count) or tint(L.ALT_NONE, S.BAD)
+            end
             r.right:SetText(table.concat(parts, ", "))
-            r.bar:Set(info.share or 0, it.chosen and S.GOLD or nil)
         elseif it.kv then
             r.text:SetPoint("LEFT", it.pic and 36 or 8, 0)
             r.text:SetPoint("RIGHT", r.right, "LEFT", -6, 0)
             r.text:SetText(it.kv)
             r.right:SetText(it.value or "")
-        elseif it.reagent then
-            local g = it.reagent
-            id = g.id
-            r.text:SetPoint("LEFT", 36, 0)
-            r.text:SetPoint("RIGHT", r.right, "LEFT", -6, 0)
-            r.text:SetText(g.n .. " x " .. ns.ItemName(g.id))
-            local parts = {}
-            if (g.have or 0) > 0 then parts[#parts + 1] = L.SRC_HAVE:format(g.have) end
-            parts[#parts + 1] = g.price and S.MoneyText(g.price * g.n, true) or tint(L.NO_PRICE, S.FAINT)
-            r.right:SetText(table.concat(parts, ", "))
         else
             r.text:SetPoint("LEFT", 8, 0)
             r.text:SetPoint("RIGHT", -8, 0)
@@ -679,8 +555,10 @@ local function paintKit()
         S.SetButtonIcon(kit.spec, ns.SpecIcon(ns.SpecIndex()), 16)
     end
     local c = ns.db.context or "auto"
-    for i, key in ipairs(ns.CONTEXTS) do if key == c then kit.ctx:Select(i, true) end end
-    kit.mode:Select(ns.db.budget and 2 or 1, true)
+    local name = L["CTX_" .. c:upper()]
+    if c == "auto" then name = name .. " (" .. L["CTX_" .. ns.Context():upper()] .. ")" end
+    kit.ctx:SetText(L.PROFILE_BTN:format(name))
+    S.SetButtonIcon(kit.ctx, ns.CTX_ICON[c], 16)
     local inRaid = ns.Context() == "raid"
     kit.boss:SetShown(inRaid)
     local boss = ns.Boss()
@@ -688,7 +566,7 @@ local function paintKit()
     S.SetButtonIcon(kit.boss, ns.BOSS_ANY_ICON, 16)
     plain(kit.boss.btnIcon)
     if boss then face(kit.boss.btnIcon, boss[4]) end
-    local on, of, missing, cost = ns.KitTotals()
+    local on, of, missing, lacks = ns.KitTotals()
     kit.left:SetTitle(L.SEC_KIT .. " - " .. L["CTX_" .. ns.Context():upper()],
         view and ns.ClassName(view.class) or L.KIT_HINT:format(on, of))
     kit.rows = list
@@ -697,8 +575,6 @@ local function paintKit()
     kit.back:SetShown(r ~= nil)
     kit.right:SetTitle(r and L["SLOT_" .. r.slot] or L.BTN_OVERVIEW, "")
     kit.detailRows = r and ns.DetailRows(r, env) or ns.OverviewRows(list, env, view ~= nil)
-    kit.hoursRow = nil
-    kit.hours:Hide()
     kit.detail:SetData(kit.detailRows)
     kit.empty:SetShown(false)
     -- the strip
@@ -713,7 +589,10 @@ local function paintKit()
     elseif fight then status = L.FOOT_COMBAT
     elseif kit.note then status = kit.note
     elseif missing > 0 then
-        status = cost and L.FOOT_COST:format(missing, S.MoneyText(cost, true)) or L.FOOT_MISSING:format(missing)
+        -- which items: the first few by name
+        local names = {}
+        for i = 1, math.min(3, #lacks) do names[i] = ns.ItemName(lacks[i]) end
+        status = L.FOOT_NONE:format(table.concat(names, ", ") .. (#lacks > 3 and ", ..." or ""))
     elseif nxt then status = L.FOOT_NEXT:format(L["SLOT_" .. nxt.slot])
     else status = L.FOOT_ALL end
     kit.note = nil
@@ -1042,7 +921,7 @@ local function libraryPage(body, width)
     c.hint:SetJustifyH("LEFT")
     c.hint:SetWordWrap(false)
     c.rows = {}
-    for k = 1, 6 do
+    for k = 1, 5 do
         local y = -(10 + 22 + (k - 1) * CMP_ROW)
         local row = { label = S.Text(c, 12, S.MUTED), vals = {} }
         row.label:SetPoint("TOPLEFT", 10, y)
@@ -1129,7 +1008,7 @@ end
 local function cmpValue(key, v)
     if v == nil then return tint("-", S.FAINT) end
     if key == "dur" then return (tonumber(v) or 0) > 0 and ns.Span(v) or tint("-", S.FAINT) end
-    if key == "price" or key == "hour" then return S.MoneyText(v, true) end
+    if key == "price" then return S.MoneyText(v, true) end
     return tostring(v)
 end
 
@@ -1137,7 +1016,7 @@ local function paintCompare()
     local c = lib.cmp
     local pick = type(ns.libPick) == "table" and ns.libPick or {}
     local cmp = #pick == 2 and ns.Compare(pick[1], pick[2]) or nil
-    local h = #pick == 0 and 0 or (cmp and (10 + 22 + 6 * CMP_ROW + 26) or 38)
+    local h = #pick == 0 and 0 or (cmp and (10 + 22 + 5 * CMP_ROW + 26) or 38)
     c:SetShown(h > 0)
     c:SetHeight(math.max(h, 1))
     lib.view:ClearAllPoints()
@@ -1328,30 +1207,13 @@ local function settingsPage(body, width)
     local half = math.floor((width - S.GAP) / 2)
     conf.soon = S.Stepper(page.inner, function() return ns.db.soonMin end,
         function(v) ns.SetPref("soonMin", v) end, 1, 0, 15, nil, 100)
-    conf.evening = S.Stepper(page.inner, function() return ns.Hours() end,
-        function(v) ns.SetPref("evening", v) end, 1, ns.EVENING_MIN, ns.EVENING_MAX,
-        function(v) return L.SPAN_H:format(v) end, 110)
-    conf.prot = S.Stepper(page.inner, function() return ns.db.protBoss end,
-        function(v) ns.SetPref("protBoss", v) end, 1, 0, ns.PROT_MAX, nil, 100)
-    conf.budget = S.Stepper(page.inner, function() return ns.BudgetGold() end,
-        function(v) ns.SetPref("budgetGold", v) end, ns.BUDGET_STEP, ns.BUDGET_MIN, ns.BUDGET_MAX,
-        function(v) return S.MoneyText(v * 10000, true) end, 130)
-    if conf.budget.AllowTyping then conf.budget:AllowTyping(L.TIP_BUDGETGOLD) end
-    local budgetRow = { L.OPT_BUDGETGOLD, L.TIP_BUDGETGOLD, icon = ns.OPT_ICON.budgetGold, control = conf.budget }
-    budgetRow.when = function() return ns.db.budget and true or false end
     local readyPost = sw("readyPost")
     readyPost.when = function() return ns.db.readyCard and true or false end
     local left, lh, lgrid = S.CompactCard(page.inner, half, {
         { L.SEC_SET_KIT, {
             pick("context", values, "CTX_", ns.CTX_ICON.auto, function(v) return ns.CTX_ICON[v] end),
-            sw("budget"),
-            budgetRow,
             sw("needFlask"),
             sw("autoBoss"),
-        } },
-        { L.SEC_SET_EVENING, {
-            { L.OPT_EVENING, L.TIP_EVENING, icon = ns.OPT_ICON.evening, control = conf.evening },
-            { L.OPT_PROTBOSS, L.TIP_PROTBOSS, icon = ns.OPT_ICON.protBoss, control = conf.prot },
         } },
         { L.SEC_SET_NOTE, {
             sw("notify"),
@@ -1399,7 +1261,7 @@ local function settingsPage(body, width)
 end
 
 local function paintSettings()
-    for _, c in ipairs({ conf.soon, conf.evening, conf.prot }) do
+    for _, c in ipairs({ conf.soon }) do
         if c and c.Refresh then c:Refresh() end
     end
     for _, g in ipairs({ conf.grid, conf.hudGrid }) do

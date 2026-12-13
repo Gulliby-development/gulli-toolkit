@@ -1,4 +1,4 @@
--- Gulli-BuffAdvisor: the rules around the kit. The stock for an evening, what the kit gives,
+-- Gulli-BuffAdvisor: the rules around the kit. What the kit gives,
 -- the boss picked by itself, the ready check, a whisper to a player, what fell off after a
 -- death, the library's blocks and the comparison of two items. UI.lua and Hud.lua only show them.
 
@@ -8,147 +8,19 @@ local secret = ns.Game.Secret
 local combat = ns.Game.InCombat
 local function now() return ns.Now() end
 
----- The stock for an evening ---------------------------------------------------------------------
-
--- Slots the evening does not count: a camp is placed once, potions of the fight go by the fight.
-local EVENING_SKIP = { camp = true, health = true, resource = true, prepot = true }
-
--- How many of an item a slot takes in `hours`: by its buff's length, the boss's protection by
--- the bosses, nothing for a slot the evening does not count.
-function ns.EveningNeed(slot, it, hours, opts)
-    if EVENING_SKIP[slot] then return 0 end
-    opts = opts or {}
-    if slot == "boss" then return (opts.protBoss or 0) * math.max(1, opts.bosses or 1) end
-    local dur = tonumber(it and it.dur) or 0
-    if dur > 0 then return math.ceil(hours * 3600 / dur) end
-    return 1
-end
-
--- How many bosses of the kit boss's raid hurt with its school.
-function ns.SchoolBosses()
-    local boss = ns.Boss()
-    if not (boss and boss[3]) then return 0 end
-    local _, raid = ns.BossRow(boss[1])
-    local n = 0
-    for _, b in ipairs(raid and raid.bosses or {}) do
-        if b[3] == boss[3] then n = n + 1 end
-    end
-    return n
-end
-
--- What `hours` of play take: rows { slot, id, need, have (bags and bank), buy, price, cost, dur,
--- lasts (hours the stock lasts; nil for the boss's potions) } and the totals { hours, buy (units),
--- kinds (rows with something to buy), cost (of what has a price), priced (every one has) }.
--- kit, hours, price and count are given by the tests; else they are the game's.
-function ns.EveningOf(kit, hours, opts)
-    opts = opts or {}
-    local price, count = opts.price or ns.Price, opts.count or function(id) return ns.ItemCount(id, true) end
-    local rows = {}
-    local total = { hours = hours, buy = 0, kinds = 0, cost = 0, priced = true }
-    for _, r in ipairs(kit) do
-        local counts = not r.optional or r.use or r.state == "on" or r.state == "soon"
-        if counts and r.state ~= "off" and r.state ~= "view" and not EVENING_SKIP[r.slot] then
-            local id = r.use or r.pick
-            local it = ns.Item(id) or {}
-            local dur = tonumber(it.dur) or 0
-            local need = ns.EveningNeed(r.slot, it, hours, opts)
-            local have = count(id)
-            -- need and have are uses; buy is whole items (an oil brings several uses)
-            local per = math.max(1, (opts.per or ns.PerItem)(id))
-            local row = { slot = r.slot, id = id, need = need, have = have, per = per,
-                          buy = math.ceil(math.max(0, need - have) / per), dur = dur }
-            if r.slot ~= "boss" and dur > 0 then row.lasts = have * dur / 3600 end
-            row.price = price(id)
-            if row.buy > 0 then
-                total.kinds = total.kinds + 1
-                total.buy = total.buy + row.buy
-                if row.price then
-                    row.cost = row.buy * row.price
-                    total.cost = total.cost + row.cost
-                else
-                    total.priced = false
-                end
-            end
-            if need > 0 then rows[#rows + 1] = row end
-        end
-    end
-    return rows, total
-end
-function ns.Hours()
-    return math.max(ns.EVENING_MIN, math.min(ns.EVENING_MAX, math.floor(tonumber(ns.db and ns.db.evening) or 3)))
-end
-function ns.Evening()
-    return ns.Cached("evening", function()
-        return ns.EveningOf(ns.Kit(), ns.Hours(), { protBoss = tonumber(ns.db.protBoss) or 0, bosses = ns.SchoolBosses() })
-    end, "picks", "prices", "spec", "auras", "bags")
-end
--- The evening's row of one slot (for the stock bar), or nil.
-function ns.Stock(slot)
-    for _, row in ipairs((ns.Evening())) do
-        if row.slot == slot then return row end
-    end
-end
-
-local function auctionator()
-    return Auctionator and Auctionator.API and Auctionator.API.v1
-end
--- An Auctionator shopping list of what the evening still takes, with the amounts; the number
--- of items on it, or nil without Auctionator.
-function ns.EveningList()
-    local api = auctionator()
-    if not (api and api.CreateShoppingList) then return nil end
-    local terms = {}
-    for _, row in ipairs((ns.Evening())) do
-        if row.buy > 0 then
-            local name = ns.ItemName(row.id)
-            local term = name
-            if api.ConvertToSearchString then
-                local ok, text = pcall(api.ConvertToSearchString, "Gulli-BuffAdvisor",
-                                       { searchString = name, isExact = true, quantity = row.buy })
-                if ok and type(text) == "string" then term = text end
-            end
-            terms[#terms + 1] = term
-        end
-    end
-    if #terms == 0 then return 0 end
-    local ok = pcall(api.CreateShoppingList, "Gulli-BuffAdvisor", L.LIST_NAME, terms)
-    return ok and #terms or nil
-end
-
--- Gulli Restock keeps the evening's amounts in the bags (its public Add only raises them).
-function ns.CanRestock()
-    local api = rawget(_G, "GulliRestock")
-    return type(api) == "table" and type(api.Add) == "function"
-end
-function ns.EveningRestock()
-    if not ns.CanRestock() then return nil end
-    local n = 0
-    for _, row in ipairs((ns.Evening())) do
-        local ok, got = pcall(GulliRestock.Add, row.id, row.need)
-        if ok and got then n = n + 1 end
-    end
-    return n
-end
-
 ---- What the kit gives ----------------------------------------------------------------------------
 
 local STATS_SKIP = { camp = true, boss = true, health = true, resource = true, prepot = true }
--- The picks added up: { stats = { { stat, value } } the heaviest for the spec first, hour (copper
--- an hour of the kit costs; of what has a price), priced, slots }. An estimate by the weights.
-function ns.KitStats(kit, env, price)
-    price = price or ns.Price
-    local sum, hour, priced, slots = {}, 0, true, 0
+-- The picks added up: { stats = { { stat, value } } the heaviest for the spec first, slots }.
+-- An estimate by the weights.
+function ns.KitStats(kit, env)
+    local sum, slots = {}, 0
     for _, r in ipairs(kit) do
         local counts = not r.optional or r.use or r.state == "on" or r.state == "soon" or r.state == "view"
         if counts and r.state ~= "off" and not STATS_SKIP[r.slot] then
-            local id = r.use or r.pick
-            local it = ns.Item(id) or {}
+            local it = ns.Item(r.use or r.pick) or {}
             slots = slots + 1
             for stat, v in pairs(it.stats or {}) do sum[stat] = (sum[stat] or 0) + v end
-            local dur = tonumber(it.dur) or 0
-            local p = price(id)
-            if p and dur > 0 then hour = hour + p * 3600 / dur
-            elseif not p then priced = false end
         end
     end
     local w = env and env.w or {}
@@ -158,19 +30,7 @@ function ns.KitStats(kit, env, price)
         if a.weight ~= b.weight then return a.weight > b.weight end
         return a.stat < b.stat
     end)
-    return { stats = stats, hour = math.floor(hour + 0.5), priced = priced, slots = slots }
-end
-
--- A candidate beside the slot's best: its share of the best's strength and what an hour costs.
-function ns.AltInfo(r, c, price)
-    price = price or ns.Price
-    local best = r.list[1] and r.list[1].score or 0
-    local dur = tonumber(c.it.dur) or 0
-    local p = price(c.id)
-    return {
-        share = best > 0 and math.max(0, math.min(1, c.score / best)) or 0,
-        price = p, hour = (p and dur > 0) and math.floor(p * 3600 / dur + 0.5) or nil,
-    }
+    return { stats = stats, slots = slots }
 end
 
 ---- The boss picked by itself ---------------------------------------------------------------------
@@ -369,15 +229,11 @@ function ns.LibraryColumns(blocks, cols, gap)
 end
 
 -- Two consumables side by side: { clash (they do not stack), rows = { { key, a, b, win } } }.
--- win is "a" or "b" where one is plainly better (longer, cheaper an hour).
+-- win is "a" or "b" where one is plainly better (longer, cheaper).
 function ns.Compare(a, b, price)
     price = price or ns.Price
     local ia, ib = ns.Item(a), ns.Item(b)
     if not (ia and ib) then return nil end
-    local function hour(id, it)
-        local p, dur = price(id), tonumber(it.dur) or 0
-        return (p and dur > 0) and math.floor(p * 3600 / dur + 0.5) or nil
-    end
     local function win(x, y, less)
         if not (x and y) or x == y then return nil end
         if less then return x < y and "a" or "b" end
@@ -387,7 +243,6 @@ function ns.Compare(a, b, price)
         { key = "effect", a = ns.Effect(ia), b = ns.Effect(ib) },
         { key = "dur", a = ia.dur, b = ib.dur, win = win(ia.dur, ib.dur) },
         { key = "price", a = price(a), b = price(b), win = win(price(a), price(b), true) },
-        { key = "hour", a = hour(a, ia), b = hour(b, ib), win = win(hour(a, ia), hour(b, ib), true) },
         { key = "level", a = ia.level, b = ib.level },
         { key = "bags", a = ns.ItemCount(a), b = ns.ItemCount(b) },
     }

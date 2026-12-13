@@ -141,67 +141,25 @@ test("the context: auto follows where the character is, the player's pick wins",
     eq(entry(ns, "flask").optional, false, "in a raid the flask counts")
 end)
 
-test("budget takes a cheaper item only with prices; the switch changes the pick list, never breaks it", function()
-    Fake({ class = "WARRIOR" })
+test("the pick is the strongest item, the player's own wins; budgeting and the evening are gone", function()
+    Fake({ class = "WARRIOR", db = { budget = true, budgetGold = 5, evening = 6, protBoss = 2 } })
     local ns = enter(Load())
-    local best = entry(ns, "elixir1").pick
-    ns.SetPref("budget", true)
-    local e = entry(ns, "elixir1")
-    assert(e.pick, "still a pick")
-    eq(e.best, best, "and the best one is still named")
-end)
-
-test("budgeting: more gold buys a stronger kit, stock is free, the gold is never passed, pins win", function()
-    Fake({ class = "WARRIOR" })
-    local ns = enter(Load())
-    local function c(id, score, stat) return { id = id, score = score, it = { dur = 3600, stats = { [stat] = score } } } end
-    local lists = {
-        flask = { c(1, 100, "A"), c(2, 60, "A"), c(3, 20, "A") },
-        elixir1 = { c(11, 50, "B"), c(12, 30, "C") },
-        elixir2 = { c(11, 50, "B"), c(12, 30, "C") },
-        food = { c(21, 40, "D"), c(22, 10, "D") },
-    }
-    local price = { [1] = 1000, [2] = 300, [3] = 10, [11] = 200, [12] = 50, [21] = 100, [22] = 1 }
-    local function run(gold, have, pins)
-        local env = { budgetCopper = gold, hours = 1, context = "raid", pins = pins,
-                      count = function(id) return (have or {})[id] or 0 end, per = function() return 1 end }
-        local out, spent = ns.BudgetPicks(lists, env, function(id) return price[id] end)
-        local sum = 0
-        for _, v in pairs(out) do if v then sum = sum + v.score end end
-        return out, spent, sum
+    for _, k in ipairs({ "budget", "budgetGold", "evening", "protBoss" }) do
+        eq(ns.db[k], nil, "an older version's setting is dropped: " .. k)
     end
-    local last = -1
-    for _, gold in ipairs({ 0, 20, 100, 400, 800, 2000 }) do
-        local out, spent, sum = run(gold)
-        assert(spent <= gold, "never over the gold: " .. gold)
-        assert(sum >= last, "more gold is never a weaker kit")
-        last = sum
-        local a, b = out.elixir1, out.elixir2
-        assert(not (a and b and a.id == b.id), "two elixirs never the same")
+    for _, k in ipairs({ "BudgetPicks", "BudgetGold", "EveningOf", "Evening", "Stock", "EveningRestock", "Source" }) do
+        eq(ns[k], nil, "no " .. k)
     end
-    local out0 = run(0)
-    eq(out0.flask, false, "nothing fits: no pick")
-    local rich = run(100000)
-    eq(rich.flask.id, 1); eq(rich.food.id, 21)
-    -- what the bags hold costs nothing
-    local out, spent = run(0, { [1] = 5, [21] = 5 })
-    eq(out.flask.id, 1); eq(out.food.id, 21); eq(spent, 0)
-    -- the player's own pick is paid first
-    local pinned = run(350, nil, { flask = 2 })
-    eq(pinned.flask.id, 2)
-    -- an item without a price counts only from the stock
-    price[1] = nil
-    eq(run(100000).flask.id, 2)
-    eq(run(0, { [1] = 1 }).flask.id, 1)
-    -- the setting keeps inside its limits, also from a broken save
-    ns.db.budgetGold = "x"; eq(ns.BudgetGold(), 50)
-    ns.db.budgetGold = 1e9; eq(ns.BudgetGold(), ns.BUDGET_MAX)
-    ns.db.budgetGold = -3; eq(ns.BudgetGold(), ns.BUDGET_MIN)
-    -- the kit itself: with a budget of nothing and empty bags a slot says so and still names an item
-    ns.SetPref("budget", true); ns.SetPref("budgetGold", ns.BUDGET_MIN)
     for _, r in ipairs(ns.Kit()) do
-        assert(r.pick, "a pick in " .. r.slot)
-        assert(type(ns.Why(r, select(2, ns.Kit()))) == "string")
+        eq(r.pick, r.best, "without an own pick the slot holds the strongest: " .. r.slot)
+        eq(r.over, nil)
+    end
+    local e = entry(ns, "elixir1")
+    local other = e.list[2] and e.list[2].id
+    if other then
+        ns.PinItem("elixir1", other)
+        eq(entry(ns, "elixir1").pick, other, "the player's own item")
+        eq(entry(ns, "elixir1").best, e.best, "and the strongest is still named")
     end
 end)
 
@@ -217,39 +175,44 @@ test("an item with charges counts by its charges: three oils of five are 15", fu
     eq(ns.PerItem(oil), ns.OIL_CHARGES, "none held: an oil's usual charges")
     local it = ns.Item(oil)
     assert(it and it.slot == "weapon", "a weapon oil of the data")
-    -- the evening: uses needed and held, whole items bought
-    local opts = { price = function() return 100 end, count = function() return 2 end, per = function() return 5 end }
-    local rows, total = ns.EveningOf({ { slot = "main", pick = oil, state = "none" } }, 4, opts)
-    eq(rows[1].need, 8); eq(rows[1].have, 2); eq(rows[1].buy, 2, "six uses are two oils"); eq(rows[1].cost, 200)
-    eq(total.buy, 2)
     W.charges = nil
 end)
 
-test("the slot's card in blocks: stats with pictures, the profile's setting apart, gaps between", function()
+test("the slot's card: one line of why, the switch of the slot, what to replace the item with", function()
     local p = picks()
     Fake({ class = "WARRIOR", items = { [p.flask or p.elixir1] = 2 } })
     local ns = enter(Load())
     local kit, env = ns.Kit()
     for _, r in ipairs(kit) do
         local rows = ns.DetailRows(r, env)
-        local heads, gaps, setting, prev = 0, 0, 0, nil
+        local heads, switches, alts, prev = 0, 0, 0, nil
+        assert(type(rows[1].text) == "string" and rows[1].text ~= "", "the why line comes first in " .. r.slot)
         for _, row in ipairs(rows) do
             if row.head then heads = heads + 1 end
-            if row.gap then
-                gaps = gaps + 1
-                assert(prev and not prev.gap, "never two gaps in a row")
+            if row.gap then assert(prev and not prev.gap, "never two gaps in a row") end
+            if row.switch then switches = switches + 1 end
+            if row.alt then
+                alts = alts + 1
+                eq(type(row.count), "number", "an item says how many the bags hold")
+                eq(row.info, nil, "no price and no strength bar")
             end
-            if row.setting then setting = setting + 1 end
+            assert(not (row.stock or row.reagent or row.hoursHead), "no stock by time and no crafts")
             prev = row
         end
         assert(not rows[1].gap and not rows[#rows].gap, "no gap at an end")
-        assert(heads >= 2 and gaps >= 1, "blocks in " .. r.slot)
-        assert(setting >= 1, "the profile's setting stands apart in " .. r.slot)
-        assert(type(ns.WhyNote(r, env)) == "string")
-        for _, e in ipairs(ns.EffectRows(ns.Item(r.pick))) do
-            assert(type(e.label) == "string" and e.value ~= nil, "an effect row")
-        end
+        eq(heads, 1, "one head: what to replace it with, in " .. r.slot)
+        eq(switches, 1, "one switch: use this slot")
+        assert(alts >= 1 and alts <= 6, "the items of the slot")
     end
+    -- the overview: what the kit gives, nothing about an evening or an hour's cost
+    for _, row in ipairs(ns.OverviewRows(kit, env, false)) do
+        assert(not (row.stock or row.hoursHead), "no stock in the overview")
+    end
+    -- the footer names what the bags lack
+    local _, _, missing, lacks = ns.KitTotals()
+    eq(#lacks, missing)
+    assert(missing > 0, "this warrior lacks things")
+    for _, id in ipairs(lacks) do eq(ns.ItemCount(id), 0, "only what is not there at all") end
     -- the library's blocks carry their effect, for the head's picture
     for _, b in ipairs((ns.LibraryBlocks({ type = "all" }))) do
         assert(b.key ~= nil and type(ns.LibIcon(b.key)) == "string", "a block's key and picture")
@@ -373,24 +336,6 @@ test("the library: every item once, by type, new ones and a search", function()
     assert(counts, "the counts")
 end)
 
-test("where to get an item: its reagents, and nothing odd for an item without a recipe", function()
-    Fake({ class = "WARRIOR" })
-    local ns = enter(Load())
-    local D = ns.Data()
-    local item = next(D.recipes)
-    local src = ns.Source(item)
-    assert(src.recipe and #src.recipe.reagents > 0, "the recipe")
-    local bare
-    for id in pairs(D.items) do if not D.recipes[id] then bare = id break end end
-    local s = ns.Source(bare)
-    eq(s.recipe, nil)
-    for _, r in ipairs(ns.Kit()) do
-        local rows = ns.DetailRows(r, select(2, ns.Kit()))
-        assert(#rows > 0, "the card of " .. r.slot)
-        assert(type(ns.Why(r, select(2, ns.Kit()))) == "string")
-    end
-end)
-
 test("the public answer for other addons: copies, nothing while paused", function()
     local p = picks()
     Fake({ class = "WARRIOR", items = { [p.food] = 4 } })
@@ -455,6 +400,15 @@ test("the window: four pages, each built when it first shows; a click on a slot 
     local rows = kit.detailRows
     assert(#rows > 0)
     assert(tabs, "the page tabs")
+    -- the profile is one list, not a row of buttons; no Best / Budget
+    eq(kit.mode, nil); eq(kit.hours, nil)
+    assert(kit.ctx and kit.ctx.GetText and kit.ctx:GetText():find(ns.L.CTX_RAID, 1, true) == nil, "the profile button")
+    ns.SetPref("context", "raid")
+    assert(kit.ctx:GetText():find(ns.L.CTX_RAID, 1, true), "names the profile")
+    eq(kit.boss:IsShown(), true, "the boss only in the raid profile")
+    ns.SetPref("context", "farm")
+    eq(kit.boss:IsShown(), false)
+    assert(kit.status:GetText():find(ns.ItemName(p.flask or p.elixir1), 1, true) or kit.status:GetText() ~= "", "the footer says what is missing")
     -- a redraw in a fight changes no secure frame
     W.combat = true
     ns.Refresh()
@@ -757,62 +711,7 @@ test("the fight slots: health, the class's resource and a pre-pot; optional, wit
     eq(ns.HudLook(nil).shade, 0)
 end)
 
-test("the stock for the evening: hours by the buff's length, protection by the boss, what to buy", function()
-    Fake({ class = "WARRIOR" })
-    local ns = enter(Load())
-    local D = ns.Data()
-    local hour, two
-    for id, it in pairs(D.items) do
-        if it.dur == 3600 and not hour then hour = id end
-        if it.dur == 7200 and not two then two = id end
-    end
-    assert(hour and two, "items of one and two hours")
-    local have = { [hour] = 1, [two] = 5 }
-    local opts = { price = function(id) return id == hour and 100 or nil end,
-                   count = function(id) return have[id] or 0 end, protBoss = 3, bosses = 2 }
-    local kit = {
-        { slot = "elixir1", pick = hour, state = "none" },
-        { slot = "flask", pick = two, state = "bag", use = two },
-        { slot = "boss", pick = hour, state = "none" },
-        { slot = "food", pick = hour, state = "off" },
-        { slot = "health", pick = hour, state = "idle", optional = true },
-        { slot = "drink", pick = hour, state = "idle", optional = true },
-    }
-    local rows, total = ns.EveningOf(kit, 3, opts)
-    eq(#rows, 3, "off, optional and fight slots are not counted")
-    eq(rows[1].need, 3); eq(rows[1].buy, 2); eq(rows[1].cost, 200); eq(rows[1].lasts, 1)
-    eq(rows[2].need, 2); eq(rows[2].buy, 0)
-    eq(rows[3].need, 6, "three for each of two bosses"); eq(rows[3].lasts, nil)
-    eq(total.buy, 2 + 5); eq(total.kinds, 2); eq(total.cost, 200 + 500)
-    eq(total.priced, true)
-    opts.price = function() return nil end
-    local _, t2 = ns.EveningOf(kit, 3, opts)
-    eq(t2.priced, false); eq(t2.cost, 0)
-    -- the setting keeps inside its limits, also from a broken save
-    ns.db.evening = 99; eq(ns.Hours(), ns.EVENING_MAX)
-    ns.db.evening = "x"; eq(ns.Hours(), 3)
-    ns.db.evening = 0; eq(ns.Hours(), ns.EVENING_MIN)
-end)
-
-test("the evening goes to Gulli Restock only through its public Add, and only when it is there", function()
-    local p = picks({ instance = "party" })
-    Fake({ class = "WARRIOR", instance = "party" })
-    local ns = enter(Load())
-    eq(ns.CanRestock(), false); eq(ns.EveningRestock(), nil)
-    Fake({ class = "WARRIOR", instance = "party", restock = true })
-    ns = enter(Load())
-    eq(ns.CanRestock(), true)
-    local rows = ns.Evening()
-    eq(ns.EveningRestock(), #rows)
-    eq(#W.restock, #rows)
-    eq(W.restock[1][1], rows[1].id); eq(W.restock[1][2], rows[1].need)
-    assert(ns.Stock("elixir1"), "a slot's row for its bar")
-    eq(ns.Stock("health"), nil)
-    GulliRestock = { Add = function() error("broken") end }
-    eq(ns.EveningRestock(), 0, "a broken Restock raises nothing")
-end)
-
-test("what the kit gives: the stats added up by the spec's weights, the cost of an hour", function()
+test("what the kit gives: the stats added up by the spec's weights", function()
     Fake({ class = "WARRIOR" })
     local ns = enter(Load())
     local D = ns.Data()
@@ -826,15 +725,11 @@ test("what the kit gives: the stats added up by the spec's weights, the cost of 
                   { slot = "food", pick = a, state = "off" }, { slot = "boss", pick = a, state = "none" },
                   { slot = "drink", pick = a, state = "idle", optional = true } }
     local stat = next(D.items[a].stats)
-    local sum = ns.KitStats(kit, { w = { [stat] = 5 } }, function() return 3600 end)
+    local sum = ns.KitStats(kit, { w = { [stat] = 5 } })
     eq(sum.slots, 2, "only what counts")
     eq(sum.stats[1].stat, stat, "the heaviest for the spec first")
     eq(sum.stats[1].value, D.items[a].stats[stat] + (D.items[b].stats[stat] or 0))
-    eq(sum.priced, true)
-    eq(sum.hour, math.floor(3600 * 3600 / D.items[a].dur + 3600 * 3600 / D.items[b].dur + 0.5))
-    eq(ns.KitStats(kit, nil, function() return nil end).priced, false)
-    local info = ns.AltInfo({ list = { { score = 10 } } }, { id = a, it = D.items[a], score = 5 }, function() return 100 end)
-    eq(info.share, 0.5); eq(info.price, 100)
+    eq(sum.hour, nil, "no cost of an hour")
 end)
 
 test("the boss picks itself: the boss of the fight, then the next one alive; only with the setting, only in a raid", function()
@@ -1004,7 +899,7 @@ test("the library as blocks in columns; two items side by side", function()
         end
     end
     local c = ns.Compare(a, b, function(id) return id == a and 100 or 300 end)
-    eq(#c.rows, 6); eq(type(c.clash), "boolean")
+    eq(#c.rows, 5); eq(type(c.clash), "boolean")
     local by = {}
     for _, row in ipairs(c.rows) do by[row.key] = row end
     eq(by.dur.win, D.items[a].dur > D.items[b].dur and "a" or "b", "the longer one")
