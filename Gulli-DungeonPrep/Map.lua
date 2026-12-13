@@ -44,6 +44,8 @@ local function npcOfEncounter(enc)
     end
 end
 
+ns.NpcOfEncounter = npcOfEncounter
+
 local spare = {}
 local function db() return ns.db or spare end
 
@@ -96,6 +98,14 @@ local function weeklyReset()
     local ok, left = pcall(function() return f and f() end)
     if ok and type(left) == "number" and left > 0 then return time() + left end
     return nil
+end
+
+-- When a raid's id runs out, for the run tracker: the run's own end (its lockout's), else the
+-- game's weekly reset; the second value says whether the character is saved to an id.
+function ns.RaidTill(key)
+    local r = ns.Run(key)
+    if type(r.till) == "number" then return r.till, r.lock ~= nil end
+    return weeklyReset(), false
 end
 
 -- The bosses the lockout has as killed join the run by their names (a kill made without us,

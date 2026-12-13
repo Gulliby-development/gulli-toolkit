@@ -210,6 +210,40 @@ function ns.TacticRole()
     return nil
 end
 
+-- The raid tracker's short notes of a boss (TacticsNotes.lua, owner's request of 2026-12-13:
+-- written for the tracker, to read at a glance, not cut from the long tactic): { npc, main,
+-- all = { lines }, role, mine = { lines of that role } } in the client's language, each part
+-- falling back to English; nil for a boss nobody wrote notes for.
+ns.NOTE_ROLES = { "tank", "heal", "dps" }
+function ns.TacticNote(npc, role)
+    local en = ns.TacticsNotes and ns.TacticsNotes[npc]
+    if type(en) ~= "table" then return nil end
+    local own = ns.TacticsNotesL and ns.TacticsNotesL[npc]
+    if type(own) ~= "table" then own = en end
+    local function part(k, list)
+        local v = own[k]
+        if list and (type(v) ~= "table" or #v == 0) then v = en[k] end
+        if not list and (type(v) ~= "string" or v == "") then v = en[k] end
+        return v
+    end
+    local known
+    for _, r in ipairs(ns.NOTE_ROLES) do if r == role then known = r end end
+    return { npc = npc, main = part("main") or "", all = part("all", true) or {}, role = known,
+             mine = known and part(known, true) or {} }
+end
+
+-- The role the tracker's notes are for: the player's pick of this session (a click on the
+-- role's chip, memory only), else the game's role, else damage.
+function ns.NoteRole()
+    return ns.noteRole or ns.TacticRole() or "dps"
+end
+function ns.StepNoteRole()
+    local now, at = ns.NoteRole(), 1
+    for i, r in ipairs(ns.NOTE_ROLES) do if r == now then at = i end end
+    ns.noteRole = ns.NOTE_ROLES[at % #ns.NOTE_ROLES + 1]
+    return ns.noteRole
+end
+
 -- A chat line holds 255 bytes: a longer text goes out in pieces cut after a sentence, else
 -- after a comma or a word, never inside a character.
 ns.CHAT_MAX = 255

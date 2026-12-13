@@ -14,6 +14,12 @@ local SIZE, GAP = 40, 6
 local TILE_H, LABEL_H, GUESS_H, FOOT_H = 40, 20, 18, 20
 local CHECK = "Interface\\RaidFrame\\ReadyCheck-Ready"
 local RARE_RING = { 0.72, 0.76, 0.82, 1 }
+-- A raid's layout: the id line, a strip of the bosses, the raid's parts as rows of smaller
+-- circles, the note card and a footer line.
+local ID_H, STRIP_H, PART_H, PART_GAP, RAID_SIZE, RAID_GAP = 18, 14, 36, 3, 30, 4
+local NOTE_PAD, NOTE_HEAD = 8, 20
+local ROLE_ICON = { tank = "Interface\\Icons\\Ability_Defend", heal = "Interface\\Icons\\Spell_Holy_FlashHeal",
+                    dps = "Interface\\Icons\\Ability_MeleeDamage" }
 local ARROW = "Interface\\ChatFrame\\ChatFrameExpandArrow"
 local ARROW_W = 18
 -- The line under the name of a dungeon of wings: how the wing is known, as a mark and words.
@@ -23,6 +29,7 @@ local HOW = { guess = { "RUN_GUESS", "RUN_GUESS_TIP", "WARN", "ring" },
               gate = { "RUN_HOW_GATE" }, floor = { "RUN_HOW_FLOOR" } }
 
 local frame, dirty, needAim, last
+local raidUI   -- the parts only a raid shows, built with the first raid
 local secure = {}
 
 local function combat() return InCombatLockdown and InCombatLockdown() or false end
@@ -46,7 +53,7 @@ local function number(n)
     return tostring(n)
 end
 
-local COLORS = { gold = "GOLD", text = "TEXT", muted = "MUTED", good = "GOOD", warn = "WARN" }
+local COLORS = { gold = "GOLD", text = "TEXT", muted = "MUTED", good = "GOOD", warn = "WARN", head = "GOLD_DIM" }
 local function showTip(owner, c)
     if not (GameTooltip and c and last) then return end
     GameTooltip:SetOwner(owner, "ANCHOR_BOTTOMRIGHT")
@@ -55,7 +62,7 @@ local function showTip(owner, c)
         GameTooltip:Show()
         return
     end
-    for _, line in ipairs(ns.RunTip(c, last.total)) do
+    for _, line in ipairs(ns.RunTip(c, last.total, last.raid)) do
         if line.item then
             local name, _, quality = (C_Item and C_Item.GetItemInfo or GetItemInfo)(line.item)
             local left = S.QualityHex(quality or 1) .. (name or "...") .. "|r"
@@ -110,6 +117,18 @@ local function makeCircle(parent)
     b:SetScript("OnLeave", hideTip)
     b:SetScript("OnMouseUp", function(self, button) if button == "RightButton" then openBoss(self.c) end end)
     return b
+end
+
+-- A circle at another size (a raid's parts hold smaller ones).
+local function sizeCircle(b, size)
+    if b.size == size then return end
+    b.size = size
+    b:SetSize(size, size)
+    b.ring:SetSize(size, size)
+    b.fill:SetSize(size - 4, size - 4)
+    b.tex:SetSize(size - 6, size - 6)
+    local k = size / SIZE
+    b.check:SetSize(20 * k, 20 * k)
 end
 
 local function paintCircle(b, c, key)
@@ -291,6 +310,7 @@ local function build()
         GameTooltip:Show()
     end)
     frame.reals:SetScript("OnLeave", hideTip)
+    -- a raid's own parts, built when a raid first shows (buildRaid)
     S.Mover(frame, { label = L.RUN_TITLE,
         save = function(p, rp, x, y)
             if ns.db then ns.db.runPoint = { p, rp, x, y } end
@@ -308,6 +328,287 @@ local function build()
     end)
     frame:SetScript("OnHide", function() needAim = true; ns.AimRun() end)
     frame:Hide()
+end
+
+local grid
+
+-- The parts only a raid shows: the line of its id, the strip of its bosses, the note card.
+local function buildRaid()
+    local r = { segs = {}, parts = {}, lines = {} }
+    raidUI = r
+    r.id = S.Text(frame, 12, S.MUTED)
+    r.id:SetJustifyH("LEFT")
+    r.id:SetWordWrap(false)
+    r.count = S.Text(frame, 12, S.TEXT, nil, "bold")
+    r.count:SetJustifyH("RIGHT")
+    r.count:SetWordWrap(false)
+    r.right = S.Text(frame, 12, S.TEXT)
+    r.right:SetJustifyH("RIGHT")
+    r.right:SetWordWrap(false)
+    local n = CreateFrame("Frame", nil, frame)
+    r.note = n
+    S.Box(n, S.SURFACE, S.CARD_EDGE, S.R_LG)
+    n.label = S.Text(n, 12, S.GOLD_DIM, nil, "bold")
+    n.label:SetPoint("TOPLEFT", NOTE_PAD, -6)
+    n.label:SetWordWrap(false)
+    -- the fold arrow and the role's chip, at the right of the card's head
+    n.fold = CreateFrame("Button", nil, n)
+    n.fold:SetSize(20, 20)
+    n.fold:SetPoint("TOPRIGHT", -3, -2)
+    n.fold.tex = n.fold:CreateTexture(nil, "ARTWORK")
+    n.fold.tex:SetTexture(ARROW)
+    n.fold.tex:SetSize(12, 12)
+    n.fold.tex:SetPoint("CENTER")
+    if n.fold.tex.SetDesaturated then n.fold.tex:SetDesaturated(true) end
+    n.fold:SetScript("OnClick", function()
+        ns.Set("runNote", ns.Get("runNote") == false)
+        ns.RefreshRun(true)
+    end)
+    n.fold:SetScript("OnEnter", function(self)
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
+        GameTooltip:AddLine(L.RUN_NOTE_TIP, 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    n.fold:SetScript("OnLeave", hideTip)
+    n.role = CreateFrame("Button", nil, n)
+    n.role:SetHeight(18)
+    n.role:SetPoint("RIGHT", n.fold, "LEFT", -2, 0)
+    S.Box(n.role, S.RAISED, S.CARD_EDGE, S.R_MD)
+    n.role.text = S.Text(n.role, 12, S.Accent())
+    n.role.text:SetPoint("CENTER")
+    n.role.text:SetWordWrap(false)
+    n.role:SetScript("OnClick", function()
+        ns.StepNoteRole()
+        ns.RefreshRun(true)
+    end)
+    n.role:SetScript("OnEnter", function(self)
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
+        GameTooltip:AddLine(L.RUN_ROLE_TIP, 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    n.role:SetScript("OnLeave", hideTip)
+    n.name = S.Text(n, 12, S.GOLD, nil, "bold")
+    n.name:SetJustifyH("LEFT")
+    n.name:SetWordWrap(false)
+    return r
+end
+
+local function raidLine(i)
+    local r = raidUI
+    local t = r.lines[i]
+    if t then return t end
+    t = S.Text(r.note, 12, S.TEXT)
+    t:SetJustifyH("LEFT")
+    t:SetJustifyV("TOP")
+    t:SetWordWrap(true)
+    t.dot = S.Circle(r.note, 4, S.GOLD_DIM, "ARTWORK", 1)
+    r.lines[i] = t
+    return t
+end
+
+local function raidPart(i)
+    local r = raidUI
+    local p = r.parts[i]
+    if p then return p end
+    p = CreateFrame("Frame", nil, frame)
+    p:SetSize(W - 2 * PAD, PART_H)
+    p.back = p:CreateTexture(nil, "BACKGROUND")
+    p.back:SetAllPoints()
+    p.back:SetColorTexture(1, 1, 1, 0.04)
+    p.stripe = p:CreateTexture(nil, "BORDER")
+    p.stripe:SetPoint("TOPLEFT", 0, -3)
+    p.stripe:SetPoint("BOTTOMLEFT", 0, 3)
+    p.stripe:SetWidth(3)
+    p.tick = p:CreateTexture(nil, "ARTWORK")
+    p.tick:SetTexture(CHECK)
+    p.tick:SetSize(14, 14)
+    p.tick:SetPoint("LEFT", 8, 0)
+    p.name = S.Text(p, 12, S.TEXT)
+    p.name:SetJustifyH("LEFT")
+    p.name:SetWordWrap(true)
+    if p.name.SetMaxLines then p.name:SetMaxLines(2) end
+    r.parts[i] = p
+    return p
+end
+
+local function hideRaid()
+    local r = raidUI
+    if not r then return end
+    r.id:Hide(); r.count:Hide(); r.right:Hide(); r.note:Hide()
+    for _, t in ipairs(r.segs) do t:Hide() end
+    for _, p in ipairs(r.parts) do p:Hide() end
+end
+
+local function days(secs)
+    local h = math.floor(secs / 3600)
+    if h >= 24 then return L.RUN_DH:format(math.floor(h / 24), h % 24) end
+    return span(secs)
+end
+
+local function height(t)
+    local h = tonumber((t:GetStringHeight())) or 0
+    return math.max(14, math.ceil(h))
+end
+
+-- The panel keeps its top where it is when its height changes: the circles and the secure
+-- buttons over them must not move while the note under them grows or folds in a fight.
+local function setHeight(h)
+    local was = tonumber((frame:GetHeight())) or 0
+    if math.abs(was - h) > 0.5 and not ns.movingRun then
+        local l, t = frame:GetLeft(), frame:GetTop()
+        if type(l) == "number" and type(t) == "number" and (l ~= 0 or t ~= 0) then
+            frame:ClearAllPoints()
+            frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", l, t)
+        end
+    end
+    frame:SetHeight(h)
+end
+
+-- A raid from y down (owner's request of 2026-12-13): when its id runs out, the bosses as a
+-- strip, the raid's parts as rows of circles, the note of the player's role, a footer line.
+local function drawRaid(v, y)
+    local r = raidUI or buildRaid()
+    local inner = W - 2 * PAD
+    -- the id
+    r.id:Show()
+    r.id:ClearAllPoints()
+    r.id:SetPoint("TOPLEFT", PAD, -y)
+    r.id:SetPoint("RIGHT", frame, "RIGHT", -PAD, 0)
+    r.id:SetText(v.idLeft and S.Emph(L.RUN_ID_LEFT:format(days(v.idLeft))) or L.RUN_ID_NONE)
+    y = y + ID_H
+    -- the strip: a piece per boss, a wider gap between the raid's parts
+    r.count:Show()
+    r.count:ClearAllPoints()
+    r.count:SetPoint("TOPRIGHT", -PAD, -(y - 3))
+    r.count:SetText(("%d / %d"):format(v.dead, v.total))
+    local parts = v.parts or { { list = v.bosses } }
+    local room = inner - 44
+    local gaps = (#v.bosses - #parts) * 2 + (#parts - 1) * 6
+    local w = math.max(3, math.floor((room - gaps) / math.max(1, #v.bosses)))
+    local x, used = PAD, 0
+    for pi, part in ipairs(parts) do
+        for _, c in ipairs(part.list) do
+            used = used + 1
+            local t = r.segs[used]
+            if not t then
+                t = frame:CreateTexture(nil, "ARTWORK")
+                r.segs[used] = t
+            end
+            local now = v.fight == c or (not v.fight and c.next)
+            local col = (c.dead and S.GOOD) or (now and S.GOLD) or S.FAINT
+            t:SetColorTexture(col[1], col[2], col[3], (c.dead or now) and 1 or 0.5)
+            t:SetSize(w, (c.dead or now) and 6 or 4)
+            t:ClearAllPoints()
+            t:SetPoint("LEFT", frame, "TOPLEFT", x, -(y + 5))
+            t:Show()
+            x = x + w + 2
+        end
+        if pi < #parts then x = x + 4 end
+    end
+    for i = used + 1, #r.segs do r.segs[i]:Hide() end
+    y = y + STRIP_H + 4
+    -- the parts
+    local n, shown = 0, 0
+    if v.parts then
+        for i, part in ipairs(v.parts) do
+            shown = i
+            local p = raidPart(i)
+            p:ClearAllPoints()
+            p:SetPoint("TOPLEFT", PAD, -y)
+            p:Show()
+            local here, done = part.state == "here", part.state == "done"
+            local col = (here and S.GOLD) or (done and S.GOOD) or S.FAINT
+            p.stripe:SetColorTexture(col[1], col[2], col[3], (here or done) and 1 or 0.5)
+            p.back:SetShown(here)
+            p.tick:SetShown(done)
+            local cw = #part.list * RAID_SIZE + (#part.list - 1) * RAID_GAP
+            local ink = (here and S.GOLD) or (done and S.MUTED) or S.TEXT
+            p.name:SetTextColor(ink[1], ink[2], ink[3], 1)
+            p.name:ClearAllPoints()
+            p.name:SetPoint("LEFT", done and 26 or 9, 0)
+            p.name:SetWidth(math.max(40, inner - cw - 10 - (done and 26 or 9)))
+            p.name:SetText(part.name)
+            for j, c in ipairs(part.list) do
+                n = n + 1
+                local b = frame.circles[n]
+                if not b then b = makeCircle(frame); frame.circles[n] = b end
+                sizeCircle(b, RAID_SIZE)
+                b:ClearAllPoints()
+                b:SetPoint("TOPLEFT", W - PAD - 3 - cw + (j - 1) * (RAID_SIZE + RAID_GAP), -(y + (PART_H - RAID_SIZE) / 2))
+                paintCircle(b, c, v.key)
+                -- in a fight the ring is the fight's boss, not the next one on the way
+                if v.fight and not c.dead then
+                    local ring = c == v.fight and S.BAD or S.EDGE
+                    b.ring:SetVertexColor(ring[1], ring[2], ring[3], 1)
+                end
+                b:Show()
+            end
+            y = y + PART_H + PART_GAP
+        end
+        y = y + 3
+    else
+        n, y = grid(v.bosses, v.key, n, y)
+    end
+    for i = shown + 1, #r.parts do r.parts[i]:Hide() end
+    for i = n + 1, #frame.circles do frame.circles[i].c = nil; frame.circles[i]:Hide() end
+    -- the note of the boss in the fight, else of the next one
+    local note = v.note
+    r.note:SetShown(note ~= nil)
+    if note then
+        local nf = r.note
+        nf:ClearAllPoints()
+        nf:SetPoint("TOPLEFT", PAD, -y)
+        nf:SetWidth(inner)
+        local head = note.fight and L.RUN_NOTE_FIGHT or L.RUN_NOTE_NEXT
+        nf.label:SetText(S.Upper and S.Upper(head) or head)
+        local lc = note.fight and S.BAD or S.GOLD_DIM
+        nf.label:SetTextColor(lc[1], lc[2], lc[3], 1)
+        nf.fold:SetShown(note.has and true or false)
+        nf.fold.tex:SetRotation(note.open and -math.pi / 2 or 0)
+        nf.role:SetShown(note.has and true or false)
+        local rn = L["RUN_ROLE_" .. note.role:upper()]
+        nf.role.text:SetText(S.IconTag(ROLE_ICON[note.role], 12) .. " " .. rn)
+        nf.role:SetWidth((tonumber((nf.role.text:GetStringWidth())) or 0) + 14)
+        local ny = 6 + NOTE_HEAD
+        nf.name:ClearAllPoints()
+        nf.name:SetPoint("TOPLEFT", NOTE_PAD, -ny)
+        nf.name:SetWidth(inner - 2 * NOTE_PAD)
+        nf.name:SetText(note.name)
+        ny = ny + 18
+        for i, line in ipairs(note.lines) do
+            local t = raidLine(i)
+            local kind = line[2]
+            local indent = (kind == "mine") and 10 or 0
+            local ink = (kind == "none" and S.MUTED) or S.TEXT
+            t:SetTextColor(ink[1], ink[2], ink[3], 1)
+            t:ClearAllPoints()
+            t:SetPoint("TOPLEFT", NOTE_PAD + indent, -ny)
+            t:SetWidth(inner - 2 * NOTE_PAD - indent)
+            t:SetText(kind == "mark" and (S.IconTag(ns.MarkIcon(line.icon), 14) .. " " .. line[1]) or line[1])
+            t:Show()
+            t.dot:SetShown(kind == "mine")
+            if kind == "mine" then
+                t.dot:ClearAllPoints()
+                t.dot:SetPoint("TOPLEFT", NOTE_PAD + 1, -(ny + 6))
+            end
+            ny = ny + height(t) + 4
+        end
+        for i = #note.lines + 1, #r.lines do r.lines[i]:Hide(); r.lines[i].dot:Hide() end
+        nf:SetHeight(ny + 4)
+        y = y + ny + 4 + 6
+    end
+    -- the footer: the time in the raid, and what the run brought
+    frame.foot:ClearAllPoints()
+    frame.foot:SetPoint("TOPLEFT", PAD, -y)
+    frame.foot:SetText(L.RUN_RAID_TIME:format(span(v.secs)))
+    r.right:Show()
+    r.right:ClearAllPoints()
+    r.right:SetPoint("TOPRIGHT", -PAD, -y)
+    r.right:SetText(S.MoneyText(v.loot and v.loot.total or v.money))
+    setHeight(y + FOOT_H)
+    needAim = true
 end
 
 -- The secure button over a circle: the left click runs its target macro, the right click
@@ -347,7 +648,7 @@ function ns.AimRun()
                 if type(own) == "number" and type(ui) == "number" and ui > 0 then b:SetScale(own / ui) end
                 b:ClearAllPoints()
                 if type(x) == "number" then b:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x, y) end
-                b:SetSize(SIZE, SIZE)
+                b:SetSize(c.size or SIZE, c.size or SIZE)
                 b:SetAttribute("macrotext", ns.RunMacro(c.c.names))
                 b.c = c.c
                 b:Show()
@@ -360,12 +661,13 @@ function ns.AimRun()
 end
 
 -- Lays the circles of one list out from y down, five in a row; returns the y under them.
-local function grid(list, key, used, y)
+function grid(list, key, used, y)
     for i, c in ipairs(list) do
         used = used + 1
         local b = frame.circles[used]
         if not b then b = makeCircle(frame); frame.circles[used] = b end
         local col, row = (i - 1) % ns.RUN_ROW, math.floor((i - 1) / ns.RUN_ROW)
+        sizeCircle(b, SIZE)
         b:ClearAllPoints()
         b:SetPoint("TOPLEFT", PAD + col * (SIZE + GAP), -(y + row * (SIZE + GAP)))
         paintCircle(b, c, key)
@@ -436,6 +738,14 @@ function ns.DrawRun()
         frame.guess:SetPoint("TOPLEFT", PAD, -y)
         y = y + GUESS_H + 4
     end
+    local raid = v.raid and not v.sample
+    frame.gold:SetShown(not raid)
+    frame.bossLabel:SetShown(not raid)
+    if raid then
+        frame.xp:Hide(); frame.loot:Hide(); frame.rareLabel:Hide(); frame.reals:Hide()
+        return drawRaid(v, y)
+    end
+    hideRaid()
     local tw = v.showXP and (W - 2 * PAD - GAP) / 2 or (W - 2 * PAD)
     frame.gold:ClearAllPoints()
     frame.gold:SetPoint("TOPLEFT", PAD, -y)
@@ -492,7 +802,7 @@ function ns.DrawRun()
         frame.reals:SetPoint("TOPRIGHT", -PAD, -y + 3)
         frame.reals.text:SetText(S.IconTag(ns.REAL_ICON, 14) .. " " .. L.RUN_REALS:format(v.reals.got, v.reals.total))
     end
-    frame:SetHeight(y + FOOT_H)
+    setHeight(y + FOOT_H)
     needAim = true
 end
 
