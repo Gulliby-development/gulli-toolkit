@@ -417,4 +417,41 @@ test("GulliXP.Session gives the session's XP and play time (audit C2)", function
     eq(GulliXP.Session().gained, 500, "a copy")
 end)
 
+test("without the hub, Shift and a drag on its head move the bar and save the place", function()
+    Fake({ level = 20 })
+    local ns = Load()
+    local bar = ns.BarFrame()
+    bar:Show()
+    rawset(bar, "IsVisible", function() return true end)
+    local g = bar.shiftGrip
+    assert(g, "the bar has a grip")
+    local shift, moved = false, 0
+    IsShiftKeyDown = function() return shift end
+    rawset(bar, "StartMoving", function() moved = moved + 1 end)
+    W.Fire("MODIFIER_STATE_CHANGED", "LSHIFT", 1)
+    eq(g:IsShown(), false, "no grip without Shift")
+    shift = true
+    W.Fire("MODIFIER_STATE_CHANGED", "LSHIFT", 1)
+    eq(g:IsShown(), true, "Shift shows the grip")
+    ns.db.point = nil
+    g:GetScript("OnDragStart")(g)
+    eq(moved, 1)
+    shift = false
+    g:GetScript("OnDragStop")(g)
+    assert(ns.db.point, "the place is saved")
+    eq(g:IsShown(), false, "Shift let go hides the grip")
+    -- in a fight nothing moves
+    shift, W.combat = true, true
+    W.Fire("MODIFIER_STATE_CHANGED", "LSHIFT", 1)
+    eq(g:IsShown(), false, "no grip in a fight")
+    g:GetScript("OnDragStart")(g)
+    eq(moved, 1, "no move in a fight")
+    -- with the hub the Unlock mode is the way
+    W.combat = false
+    GulliToolkit = { Register = function() end }
+    W.Fire("MODIFIER_STATE_CHANGED", "LSHIFT", 1)
+    eq(g:IsShown(), false, "no grip with the hub")
+    GulliToolkit, IsShiftKeyDown = nil, nil
+end)
+
 W.finish()
