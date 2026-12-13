@@ -16,7 +16,7 @@ for k, v in pairs(ns.Game or {}) do S[k] = v end
 -- checks the stamp). Modules released apart run copies of different ages side by side: copies
 -- of one version share their Media and font files and one font watcher, and each shared table
 -- of GulliHUD is laid out by the newest version.
-local SKIN_V = 202612132032 -- stamp 7a0cbccb5406
+local SKIN_V = 202612132146 -- stamp 6bc82dfe8a84
 S.VERSION = SKIN_V
 local function hudState()
     GulliHUD = GulliHUD or {}
@@ -3850,12 +3850,97 @@ function S.MoverOffset(f)
     return math.floor(x * k - w / 2 + 0.5), math.floor(y * k - h / 2 + 0.5)
 end
 
+-- Without the hub there is no Unlock mode, so a frame of S.Mover moves by Shift and a drag on
+-- its head (S.SHIFT_HEAD units at its top, the whole frame when it is low). The grip over the
+-- head takes the mouse only while Shift is held, out of combat and with no hub loaded, so every
+-- other click reaches the frame; the place is saved through the mover's own save.
+S.SHIFT_HEAD = 24
+local grips = {}
+local function hubLoaded() return GulliToolkit ~= nil and GulliToolkit.Register ~= nil end
+S.HubLoaded = hubLoaded
+
+local function gripWanted(g)
+    if rawget(g, "dragging") then return true end
+    if not (IsShiftKeyDown and IsShiftKeyDown()) then return false end
+    if hubLoaded() or (InCombatLockdown and InCombatLockdown()) then return false end
+    local f = g.frame
+    if not (f:IsShown() and f:IsVisible()) then return false end
+    if f.mover and f.mover:IsShown() then return false end
+    return true
+end
+
+local function placeGrip(g)
+    local h = tonumber((g.frame:GetHeight())) or 0
+    g:ClearAllPoints()
+    g:SetPoint("TOPLEFT", g.frame, "TOPLEFT", 0, 0)
+    g:SetPoint("TOPRIGHT", g.frame, "TOPRIGHT", 0, 0)
+    g:SetHeight((h > 0 and h < 2 * S.SHIFT_HEAD) and h or S.SHIFT_HEAD)
+end
+
+-- Shows or hides every grip of this copy as Shift and the fight say; S.ShiftGrips(true) on a
+-- fight hides them all.
+function S.ShiftGrips(fight)
+    for _, g in ipairs(grips) do
+        local want = not fight and gripWanted(g)
+        if want and not g:IsShown() then placeGrip(g) end
+        if fight and rawget(g, "dragging") then
+            rawset(g, "dragging", nil)
+            g.frame:StopMovingOrSizing()
+        end
+        g:SetShown(want and true or false)
+    end
+end
+
+local gripWatch
+local function watchGrips()
+    if gripWatch then return end
+    gripWatch = CreateFrame("Frame")
+    gripWatch:RegisterEvent("MODIFIER_STATE_CHANGED")
+    gripWatch:RegisterEvent("PLAYER_REGEN_DISABLED")
+    gripWatch:SetScript("OnEvent", function(_, event) S.ShiftGrips(event == "PLAYER_REGEN_DISABLED") end)
+end
+
+local function addGrip(f, m)
+    local g = CreateFrame("Button", nil, f)
+    g.frame, g.mover = f, m
+    g:SetFrameLevel((tonumber((f:GetFrameLevel())) or 0) + 25)
+    g:EnableMouse(true)
+    g:RegisterForDrag("LeftButton")
+    -- Shift and a right click stay the frame's own (Reminders' Shift right click on an icon).
+    if g.SetPassThroughButtons then pcall(g.SetPassThroughButtons, g, "RightButton", "MiddleButton") end
+    g:SetScript("OnDragStart", function(self)
+        if hubLoaded() or (InCombatLockdown and InCombatLockdown()) then return end
+        rawset(self, "dragging", true)
+        f:StartMoving()
+    end)
+    g:SetScript("OnDragStop", function(self)
+        if not rawget(self, "dragging") then return end
+        rawset(self, "dragging", nil)
+        f:StopMovingOrSizing()
+        saveMover(self.mover)
+        S.ShiftGrips(false)
+    end)
+    g:SetScript("OnEnter", function(self)
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(type(m.opts) == "table" and m.opts.label or "")
+        GameTooltip:Show()
+    end)
+    g:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    g:Hide()
+    grips[#grips + 1] = g
+    f.shiftGrip = g
+    watchGrips()
+    return g
+end
+
 -- Makes a frame placeable in the hub's Unlock mode: f:SetMoving(true) lays an accent frame with
 -- the name over it. Dragging it moves f (onto the grid while GulliHUD.snap is on), a left click
 -- selects it (the arrow keys then move it), a right click puts it back (opts.reset). Each change
 -- is saved at once, and the place before the first one is kept, so Cancel can put it back
 -- (S.MoversRestore). opts: { label, hint, save = function(point, relPoint, x, y),
--- reset = function() }. Nothing moves in combat.
+-- reset = function() }. Nothing moves in combat. Without the hub, Shift and a drag on the head
+-- move it (addGrip).
 function S.Mover(f, opts)
     opts = opts or {}
     f:SetMovable(true)
@@ -3950,6 +4035,7 @@ function S.Mover(f, opts)
     end
     local H = hud()
     H.movers[#H.movers + 1] = m
+    addGrip(f, m)
     return m
 end
 
