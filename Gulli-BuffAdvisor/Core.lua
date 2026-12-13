@@ -666,6 +666,7 @@ end
 -- What each slot uses from the bags. One unit serves one slot only: the picks that are in the
 -- bags go first, then each slot takes the best candidate still left, and an elixir slot never
 -- takes one that clashes with the other elixir's item (one elixir is never asked for twice).
+-- A slot with the player's own pick never falls back: a missing own pick stays "not in bags".
 local ELIXIRS = { elixir1 = "elixir2", elixir2 = "elixir1" }
 local function assignUse(kit)
     local held, bySlot = {}, {}
@@ -682,7 +683,7 @@ local function assignUse(kit)
         if not e.off and free(e.pick) then take(e, e.pick) end
     end
     for _, e in ipairs(kit) do
-        if not e.off and not e.use then
+        if not e.off and not e.use and not e.pinned then
             for _, c in ipairs(e.list) do
                 if c.id ~= e.pick and free(c.id) and not clashes(e, c) then take(e, c.id); break end
             end
