@@ -276,6 +276,17 @@ test("rewards: which fit the class and which beat what is worn", function()
     eq(ns.Fits(4, 1, "INVTYPE_CLOAK", "WARRIOR", 20), true, "a cloak fits everyone")
     eq(ns.Fits(2, 19, "INVTYPE_RANGEDRIGHT", "WARRIOR", 20), false, "no wands for warriors")
     eq(ns.Fits(4, 6, "INVTYPE_SHIELD", "PRIEST", 20), false)
+    -- WoW Forever's weapon skills (the client's SkillLineAbility): rogues learn one-handed axes,
+    -- druids polearms; a two-handed axe stays no rogue's.
+    eq(ns.Fits(2, 0, "INVTYPE_WEAPON", "ROGUE", 60), true, "a rogue's one-handed axe")
+    eq(ns.Fits(2, 1, "INVTYPE_2HWEAPON", "ROGUE", 60), false, "no two-handed axe for a rogue")
+    eq(ns.Fits(2, 6, "INVTYPE_2HWEAPON", "DRUID", 60), true, "a druid's polearm")
+    eq(ns.Fits(2, 0, "INVTYPE_WEAPON", "DRUID", 60), false, "no axe for a druid")
+    -- A relic is for its own class only.
+    eq(ns.Fits(4, 7, "INVTYPE_RELIC", "PALADIN", 60), true, "a paladin's libram")
+    eq(ns.Fits(4, 8, "INVTYPE_RELIC", "DRUID", 60), true, "a druid's idol")
+    eq(ns.Fits(4, 9, "INVTYPE_RELIC", "SHAMAN", 60), true, "a shaman's totem")
+    eq(ns.Fits(4, 7, "INVTYPE_RELIC", "SHAMAN", 60), false, "no libram for a shaman")
     local unknown = ns.Rewards({ reward = { 5 } })[1]
     eq(unknown.name, nil); eq(unknown.fits, nil, "not judged before the game has the item")
 end)

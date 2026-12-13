@@ -37,19 +37,21 @@ J.TOOLS = {
 }
 
 -- Armour (4) and weapon (2) subclasses each class can learn to use. Armour subclass 0
--- (rings, necks, trinkets) and cloth cloaks fit everyone.
+-- (rings, necks, trinkets) and cloth cloaks fit everyone. The weapons are WoW Forever's, from
+-- the class mask of each weapon skill in the client's SkillLineAbility table: rogues learn
+-- one-handed axes (0) and druids polearms (6) there, unlike Classic.
 local A = { CLOTH = 1, LEATHER = 2, MAIL = 3, PLATE = 4, SHIELD = 6 }
 local function set(...) local t = {} for _, v in ipairs({ ... }) do t[v] = true end return t end
 J.CAN_USE = {
     WARRIOR = { armor = set(0, 1, 2, 3, 4, 6), weapon = set(0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 13, 15, 16, 18) },
     PALADIN = { armor = set(0, 1, 2, 3, 4, 6, 7), weapon = set(0, 1, 4, 5, 6, 7, 8) },
     HUNTER = { armor = set(0, 1, 2, 3), weapon = set(0, 1, 2, 3, 6, 7, 8, 10, 13, 15, 16, 18) },
-    ROGUE = { armor = set(0, 1, 2), weapon = set(2, 3, 4, 7, 13, 15, 16, 18) },
+    ROGUE = { armor = set(0, 1, 2), weapon = set(0, 2, 3, 4, 7, 13, 15, 16, 18) },
     PRIEST = { armor = set(0, 1), weapon = set(4, 10, 15, 19) },
     SHAMAN = { armor = set(0, 1, 2, 3, 6, 9), weapon = set(0, 1, 4, 5, 10, 13, 15) },
     MAGE = { armor = set(0, 1), weapon = set(7, 10, 15, 19) },
     WARLOCK = { armor = set(0, 1), weapon = set(7, 10, 15, 19) },
-    DRUID = { armor = set(0, 1, 2, 8), weapon = set(4, 5, 10, 13, 15) },
+    DRUID = { armor = set(0, 1, 2, 8), weapon = set(4, 5, 6, 10, 13, 15) },
 }
 J.ARMOR = A
 

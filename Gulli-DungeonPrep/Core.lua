@@ -985,17 +985,22 @@ end
 
 -- Armour each class wears best (plate and mail from level 40) and the weapon subclasses it
 -- can learn. Item class 4 is armour, 2 weapons; armour subclass 0 is rings, necks, trinkets.
+-- The weapons are WoW Forever's, from the class mask of each weapon skill in the client's
+-- SkillLineAbility table (1.60.1): rogues learn one-handed axes and druids polearms there,
+-- unlike Classic. The same lists are J.CAN_USE (Junk.lua) and My BiS List's ns.WEAPON.
 local ARMOR, WEAPON = 4, 2
 local BEST_ARMOR = {
     WARRIOR = { 3, 4 }, PALADIN = { 3, 4 }, HUNTER = { 2, 3 }, SHAMAN = { 2, 3 }, ROGUE = { 2, 2 },
     DRUID = { 2, 2 }, PRIEST = { 1, 1 }, MAGE = { 1, 1 }, WARLOCK = { 1, 1 },
 }
 local SHIELD = { WARRIOR = true, PALADIN = true, SHAMAN = true }
+-- Relics: armour subclass 7 librams, 8 idols, 9 totems, each for one class.
+local RELIC = { [7] = "PALADIN", [8] = "DRUID", [9] = "SHAMAN" }
 local WEAPONS = {
     WARRIOR = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 13, 15, 16, 18 }, PALADIN = { 0, 1, 4, 5, 6, 7, 8 },
-    HUNTER = { 0, 1, 2, 3, 6, 7, 8, 10, 13, 15, 16, 18 }, ROGUE = { 2, 3, 4, 7, 13, 15, 16, 18 },
+    HUNTER = { 0, 1, 2, 3, 6, 7, 8, 10, 13, 15, 16, 18 }, ROGUE = { 0, 2, 3, 4, 7, 13, 15, 16, 18 },
     PRIEST = { 4, 10, 15, 19 }, SHAMAN = { 0, 1, 4, 5, 10, 13, 15 }, MAGE = { 7, 10, 15, 19 },
-    WARLOCK = { 7, 10, 15, 19 }, DRUID = { 4, 5, 10, 13, 15 },
+    WARLOCK = { 7, 10, 15, 19 }, DRUID = { 4, 5, 6, 10, 13, 15 },
 }
 
 -- Whether an item is meant for this class: its best armour, any cloak or jewellery, a
@@ -1004,6 +1009,7 @@ function ns.Fits(classID, subclassID, equipLoc, class, level)
     if classID == ARMOR then
         if subclassID == 0 or equipLoc == "INVTYPE_CLOAK" then return true end
         if subclassID == 6 then return SHIELD[class] == true end
+        if RELIC[subclassID] then return RELIC[subclassID] == class end
         local best = BEST_ARMOR[class]
         if not best then return true end
         return subclassID == best[(level or 1) >= 40 and 2 or 1]

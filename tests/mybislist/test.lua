@@ -448,6 +448,14 @@ test("the items that fit a slot: armour and weapons of the class, the spec's own
     eq(ns.Fits("PRIEST", "main", 907), false, "no axe")
     eq(ns.Fits("PRIEST", "main", 908), true, "mace")
     eq(ns.Fits("WARRIOR", "off", 904), true, "a warrior's shield")
+    -- WoW Forever: rogues learn one-handed axes, never a two-hander.
+    D.item[910], D.item[911], D.item[912] = it("1h", "axe"), it("2h", "axe"), it("2h", "sword")
+    eq(ns.Fits("ROGUE", "main", 910), true, "a rogue's one-handed axe")
+    eq(ns.Fits("ROGUE", "off", 910), true, "in the off hand too")
+    eq(ns.Fits("ROGUE", "main", 911), false, "no two-handed axe for a rogue")
+    eq(ns.Fits("MAGE", "main", 912), false, "no two-handed sword for a mage")
+    eq(ns.Fits("WARRIOR", "main", 911), true, "a warrior's two-handed axe")
+    eq(ns.Fits("DRUID", "main", 911), false, "no axe for a druid")
     eq(ns.Fits("PRIEST", "finger2", 201), ns.Data.item[201] ~= nil, "a ring for anyone")
     D.lists.PRIEST_SHADOW.L40 = { head = { 902 } }
     local ref = ns.CopyList("site:PRIEST_SHADOW:L40")
