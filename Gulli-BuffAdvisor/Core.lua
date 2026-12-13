@@ -918,9 +918,17 @@ end
 -- prot[school] (name -> true). Names the client has not told yet are left out.
 function ns.AuraNames()
     return ns.Cached("names", function()
-        local n = { flask = {}, elixir = {}, prot = {}, food = spellName(ns.WELL_FED) }
+        local n = { flask = {}, elixir = {}, prot = {}, food = spellName(ns.WELL_FED), missing = 0, of = 0 }
+        local ask = C_Item and C_Item.RequestLoadItemDataByID
         for id, it in pairs(ns.Data().items) do
-            local name = (it.slot == "flask" or it.slot == "elixir" or it.kind == "protection") and itemSpell(id)
+            local wanted = it.slot == "flask" or it.slot == "elixir" or it.kind == "protection"
+            local name = wanted and itemSpell(id)
+            if wanted then n.of = n.of + 1 end
+            if wanted and not name then
+                -- not told yet: asked for, and the check runs again when it comes
+                n.missing = n.missing + 1
+                if ask then pcall(ask, id) end
+            end
             if name then
                 if it.slot == "flask" then n.flask[name] = true
                 elseif it.slot == "elixir" then n.elixir[name] = true
@@ -931,8 +939,29 @@ function ns.AuraNames()
                 end
             end
         end
+        ns.namesPending = n.missing > 0 and n.missing or nil
         return n
     end, "names")
+end
+-- The raid check again, now: the buff names read anew, then the group.
+function ns.RaidCheck()
+    ns.Invalidate("names")
+    ns.raidStale = true
+    ns.raidCheckedAt = now()
+    ns.Refresh()
+    -- the "checked" line goes back to the plain status after a moment
+    if C_Timer then C_Timer.After(3.1, function() if ns.RaidShown and ns.RaidShown() then ns.Refresh() end end) end
+end
+-- Redraws the Raid page at most once a second while it shows (auras come in bursts).
+function ns.RaidSoon()
+    ns.raidStale = true
+    if ns.raidWait or not (ns.RaidShown and ns.RaidShown()) then return end
+    if not C_Timer then ns.Refresh(); return end
+    ns.raidWait = true
+    C_Timer.After(1, function()
+        ns.raidWait = nil
+        if ns.RaidShown and ns.RaidShown() then ns.Refresh() end
+    end)
 end
 
 -- One member's buffs: { flask, elixirs, food, prot, hidden }.
@@ -1313,7 +1342,7 @@ f:SetScript("OnEvent", function(_, event, a, ...)
     if ns.paused or not ns.db then return end
     if event == "UNIT_AURA" then
         if a ~= "player" then
-            if ns.raid then ns.raidStale = true end
+            if ns.raid and not combat() then ns.RaidSoon() end
             return
         end
         ns.Invalidate("auras")
@@ -1345,6 +1374,11 @@ f:SetScript("OnEvent", function(_, event, a, ...)
         ns.Invalidate("picks")
         ns.RefreshSoon()
     elseif event == "GET_ITEM_INFO_RECEIVED" then
+        if ns.namesPending then
+            -- a buff name came in: the raid check reads the group again
+            ns.Invalidate("names")
+            ns.RaidSoon()
+        end
         if ns.Shown and ns.Shown() then ns.Invalidate("names"); ns.RefreshSoon() end
     elseif event == "PLAYER_REGEN_DISABLED" then
         if ns.HudCombat then ns.HudCombat(true) end
