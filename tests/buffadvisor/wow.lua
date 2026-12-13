@@ -183,7 +183,7 @@ function Fake(spec)
             local n = W.items[id] or 0
             return uses and n * ((W.charges or {})[id] or 1) or n
         end,
-        GetItemSpell = function(id) return "Buff" .. id, id end,
+        GetItemSpell = function(id) if (W.noSpell or {})[id] then return nil end return "Buff" .. id, id end,
         GetItemInfoInstant = function(id) return id, "Weapon", "", "", "icon", 2, (spec.weaponSub or {})[id] or 7 end,
         RequestLoadItemDataByID = function() end,
     }

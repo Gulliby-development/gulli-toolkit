@@ -652,7 +652,7 @@ local function raidPage(body, width)
     raid.me:SetScript("OnClick", function() say(ns.Post(false)) end)
     raid.check = S.FitButton(p, L.BTN_CHECK, STRIP, 100)
     raid.check:SetPoint("RIGHT", raid.me, "LEFT", -8, 0)
-    raid.check:SetScript("OnClick", function() ns.raidStale = true; ns.Refresh() end)
+    raid.check:SetScript("OnClick", function() ns.RaidCheck() end)
     raid.status = S.Text(p, 12, S.MUTED)
     raid.status:SetPoint("BOTTOMLEFT", 2, 0)
     raid.status:SetPoint("RIGHT", raid.check, "LEFT", -10, 0)
@@ -826,7 +826,14 @@ local function paintRaid()
     raid.tell:SetEnabled(in_group and not fight)
     raid.me:SetEnabled(in_group and not fight)
     raid.check:SetEnabled(not fight)
-    local status = fight and L.FOOT_COMBAT or raid.note or (in_group and L.RAID_STATUS:format(data.ready, data.total)) or ""
+    -- while the client still tells buff names, the check is not done: say how far it is
+    local names = in_group and ns.AuraNames()
+    local loading = names and names.missing > 0 and names.of > 0
+        and L.RAID_LOADING:format(names.of - names.missing, names.of) or nil
+    local checked = in_group and ns.raidCheckedAt and data and data.at and ((GetTime and GetTime() or 0) - ns.raidCheckedAt) < 3
+        and L.RAID_CHECKED:format(data.ready, data.total) or nil
+    local status = fight and L.FOOT_COMBAT or raid.note or loading or checked
+        or (in_group and L.RAID_STATUS:format(data.ready, data.total)) or ""
     raid.note = nil
     raid.status:SetText(status)
 end
@@ -1308,6 +1315,7 @@ local function dressBook()
 end
 
 function ns.Shown() return frame ~= nil and frame:IsShown() end
+function ns.RaidShown() return ns.Shown() and current == RAID end
 
 function ns.RefreshWindow()
     if not ns.db or not ns.Shown() then return end

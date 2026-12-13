@@ -283,6 +283,46 @@ test("the raid: who lacks food, elixirs and protection; in a fight the last read
     eq(ns.RaidScan(), raid, "the old reading")
 end)
 
+test("the Raid page follows the group while it shows: names that load late, auras, Check again", function()
+    Fake({ class = "WARRIOR", instance = "raid", raid = {
+        { name = "Anna", class = "PRIEST", group = 1, me = true }, { name = "Bob", class = "MAGE", group = 1 } } })
+    local ns = Load()
+    -- the elixir's buff name is not told yet
+    local elixir
+    for id, it in pairs(ns.Data().items) do if it.slot == "elixir" then elixir = id; break end end
+    W.noSpell = { [elixir] = true }
+    enter(ns)
+    local food = ns.AuraNames().food
+    W.auras.raid1 = { { name = food, left = 600 }, { name = "Buff" .. elixir, left = 600 } }
+    ns.Toggle()
+    ns.ShowPage(2)
+    eq(ns.RaidShown(), true)
+    eq(ns.raid.ready, 0, "the elixir is not known yet")
+    local _, raid = ns.Parts()
+    eq(raid.status:GetText(), ns.L.RAID_LOADING:format(ns.AuraNames().of - 1, ns.AuraNames().of))
+    -- the name comes: the page reads the group again by itself
+    W.noSpell = nil
+    W.Fire("GET_ITEM_INFO_RECEIVED", elixir, true)
+    W.now = W.now + 2
+    W.RunTimers()
+    eq(ns.raid.ready, 1, "read again without a tab switch")
+    -- a member's aura changes while the page shows
+    W.auras.raid2 = { { name = food, left = 600 }, { name = "Buff" .. elixir, left = 600 } }
+    W.Fire("UNIT_AURA", "raid2")
+    W.now = W.now + 2
+    W.RunTimers()
+    eq(ns.raid.ready, 2, "live")
+    -- Check again reads at once and says so
+    W.auras.raid2 = {}
+    raid.check:GetScript("OnClick")(raid.check)
+    eq(ns.raid.ready, 1, "at once")
+    eq(raid.status:GetText(), ns.L.RAID_CHECKED:format(1, 2))
+    W.now = W.now + 4
+    W.RunTimers()
+    eq(raid.status:GetText(), ns.L.RAID_STATUS:format(1, 2), "the plain status after a moment")
+    ns.Toggle()
+end)
+
 test("posting: only out of a fight, in a group, not twice in a row; never while paused", function()
     Fake({ class = "WARRIOR", instance = "raid", raid = { { name = "Anna", me = true }, { name = "Bob" } } })
     local ns = enter(Load())
