@@ -320,6 +320,7 @@ function ns.BuildTactics(parent)
     p:HookScript("OnHide", function() if ns.FillAssign then ns.FillAssign(nil) end end)
     -- joining or leaving a raid brings or puts away the panel of who stands where
     p:RegisterEvent("GROUP_ROSTER_UPDATE")
+    p:RegisterEvent("PARTY_LEADER_CHANGED")
     p:SetScript("OnEvent", function(self) if self:IsShown() and ns.AssignRosterChanged then ns.AssignRosterChanged() end end)
     local b = lead.body
     local plan = CreateFrame("Frame", nil, b)
