@@ -770,7 +770,12 @@ function ns.Plan()
         if not byUnit[e.unit] then byUnit[e.unit] = spellIcon(e.id) end
     end
 
-    -- A group spell replaces the single casts of one party when enough of it needs one.
+    -- A group spell replaces the single casts of one party when enough of it needs one. On
+    -- WoW Forever Prayer of Fortitude, Arcane Brilliance and Gift of the Wild reach the whole
+    -- raid (owner, 2026-12-13), so in a raid the raid is one party: one cast, not one per group.
+    if groupMin and groupMin > 0 and IsInRaid and IsInRaid() then
+        for _, e in ipairs(need) do if e.sub then e.sub = 0 end end
+    end
     if groupMin and groupMin > 0 then
         for _, fam in ipairs(fams) do
             if fam.group and not usable(fam.group) then info.reagent = fam.group end
