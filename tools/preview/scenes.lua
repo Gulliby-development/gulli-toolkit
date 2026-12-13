@@ -1691,7 +1691,11 @@ S.dungeonprep = {
                     if fight then ns.runFight = { npc = fight, at = time() } end
                     local pick = tonumber(os.getenv("RAIDPICK") or "")
                     if pick and rows[pick] then ns.PickNext(key, rows[pick][1]) end
+                    local high = tonumber(os.getenv("RAIDH") or "")
+                    if high then ns.db.runHeight = high end
                     ns.RefreshRun(true)
+                    local down = tonumber(os.getenv("RAIDSCROLL") or "")
+                    if down then for _ = 1, down do ns.RunScroll("note", 1) end end
                 end },
     -- The tracker of Lead me on its own, on a dark stand-in screen.
     tracker = { spec = dpSpec, crop = "GulliDungeonPrepTrackerStage",
