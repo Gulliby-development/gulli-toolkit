@@ -164,6 +164,14 @@ test("bound gear the class cannot use sells only with its switch", function()
     eq(junk[1].id, 20); eq(junk[2].id, 21)
 end)
 
+test("WoW Forever's weapon skills: a rogue's axe and a druid's polearm are theirs to use", function()
+    local J = (Load()).J
+    eq(J.CAN_USE.ROGUE.weapon[0], true, "one-handed axe")
+    eq(J.CAN_USE.ROGUE.weapon[1], nil, "no two-handed axe")
+    eq(J.CAN_USE.DRUID.weapon[6], true, "polearm")
+    eq(J.CAN_USE.SHAMAN.weapon[15], true, "dagger")
+end)
+
 test("an item sold by hand twice is suggested, and can be added or dismissed", function()
     Fake({ slots = { { 0, 1, 30, 1, 1 }, { 0, 2, 31, 1, 1 } }, prices = { [30] = 5, [31] = 5 } })
     local ns = Load()

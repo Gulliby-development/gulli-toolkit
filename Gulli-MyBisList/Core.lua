@@ -778,7 +778,10 @@ function ns.AckNews(ref)
     if ns.Refresh then ns.Refresh() end
 end
 
--- What a class can wear and wield (Vanilla rules; the shield and off-hand weapons by class).
+-- What a class can wear and wield (the shield and off-hand weapons by class). The weapons are
+-- WoW Forever's, from the class mask of each weapon skill in the client's SkillLineAbility table:
+-- rogues learn one-handed axes there, unlike Classic. ns.TWO_HAND names the kinds a class may
+-- wield in both hands; any other two-hander is not for it (a rogue's axe or sword is one-handed).
 ns.ARMOR = {
     WARRIOR = { plate = 1, mail = 2, leather = 3, cloth = 4 }, PALADIN = { plate = 1, mail = 2, leather = 3, cloth = 4 },
     HUNTER = { mail = 1, leather = 2, cloth = 3 }, SHAMAN = { mail = 1, leather = 2, cloth = 3 },
@@ -790,7 +793,7 @@ ns.WEAPON = {
     WARRIOR = set("axe,dagger,fist weapon,mace,sword,polearm,staff,shield,bow,crossbow,gun,thrown"),
     PALADIN = set("axe,mace,sword,polearm,shield,libram,held"),
     HUNTER = set("axe,dagger,fist weapon,sword,polearm,staff,bow,crossbow,gun,thrown"),
-    ROGUE = set("dagger,fist weapon,mace,sword,bow,crossbow,gun,thrown"),
+    ROGUE = set("axe,dagger,fist weapon,mace,sword,bow,crossbow,gun,thrown"),
     PRIEST = set("dagger,mace,staff,wand,held"),
     SHAMAN = set("axe,dagger,fist weapon,mace,staff,shield,totem,held"),
     MAGE = set("dagger,sword,staff,wand,held"),
@@ -798,6 +801,12 @@ ns.WEAPON = {
     DRUID = set("dagger,fist weapon,mace,staff,polearm,idol,held"),
 }
 ns.DUAL = { WARRIOR = true, ROGUE = true, HUNTER = true }
+ns.TWO_HAND = {
+    WARRIOR = set("axe,mace,sword,polearm,staff"), PALADIN = set("axe,mace,sword,polearm"),
+    HUNTER = set("axe,sword,polearm,staff"), ROGUE = {}, PRIEST = set("staff"),
+    SHAMAN = set("axe,mace,staff"), MAGE = set("staff"), WARLOCK = set("staff"),
+    DRUID = set("mace,staff,polearm"),
+}
 
 -- Whether an item can go into a slot of a class's list.
 function ns.Fits(class, slot, id)
@@ -807,6 +816,7 @@ function ns.Fits(class, slot, id)
     local base = slot:gsub("%d$", "")
     if base == "main" then
         if not (code == "2h" or code == "mh" or code == "1h") then return false end
+        if code == "2h" then return (ns.TWO_HAND[class] or {})[kind] == true end
     elseif base == "off" then
         if code == "held" then return ns.WEAPON[class].held == true end
         if code == "oh" and kind == "shield" then return ns.WEAPON[class].shield == true end
