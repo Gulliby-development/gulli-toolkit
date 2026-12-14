@@ -433,8 +433,10 @@ test("bags, bank, hearthstone, professions, lockouts and played time are saved",
     eq(has(ns.Tasks(c), "PROF").icon, tailoring.icon, "a full rank shows the profession's own icon")
     local info = ns.CardInfo(c, ns.CharKey(), W.now)
     eq(info.hearth[1], "50 min"); eq(info.hearth[3], "Goldshire")
-    local lines = table.concat(info.extra, "\n")
-    assert(lines:find("Saved: Onyxia's Lair 3 d", 1, true), lines)
+    eq(#info.locks, 1, "the lockout is a chip, not a line")
+    eq(info.locks[1].name, "Onyxia's Lair"); eq(info.locks[1].left, 3 * 86400)
+    eq(info.locks[1].icon, "Interface\\Icons\\INV_Misc_Head_Dragon_01", "Onyxia shows her head")
+    assert(not table.concat(info.extra, "\n"):find("Onyxia", 1, true), "no text line repeats it")
     eq(info.profs[1].full, true, "a full rank is marked for the trainer")
     -- Played time is asked without the chat lines.
     -- Played time is asked without the chat lines: the chat frames do not hear the answer.
@@ -797,6 +799,33 @@ test("auctions: read at the auction house, and a task once the first one ended",
     eq(ns.Snapshot().auctions.active, 2)
     ns.SetTask("AUCTION", false)
     assert(not has(ns.Tasks(c, W.now + 3600), "AUCTION"), "the switch stops it")
+end)
+
+test("lockouts show as chips with their bosses and a picture, the soonest first", function()
+    Fake({})
+    local ns = Load()
+    W.char.saved = {
+        { "The Barrow Deeps", 2 * 86400, true, true, 8, 3, 9001 },
+        { "Hyjal Summit", 86400, true, true, 5, 5, 9002 },
+        { "Some Keep", 4 * 86400, true, false },
+        { "Onyxia's Lair", 3 * 86400, true, true, 1, 0, 249 },
+    }
+    local c = ns.Snapshot()
+    local info = ns.CardInfo(c, ns.CharKey(), W.now)
+    eq(#info.locks, 4)
+    eq(info.locks[1].name, "Hyjal Summit", "the one that resets first comes first")
+    eq(info.locks[1].done, 5); eq(info.locks[1].of, 5)
+    eq(info.locks[1].icon, "Interface\\Icons\\Spell_Nature_Tranquility")
+    eq(info.locks[2].icon, "Interface\\Icons\\Spell_Shadow_Twilight")
+    eq(info.locks[2].done, 3); eq(info.locks[2].of, 8)
+    eq(info.locks[3].icon, "Interface\\Icons\\INV_Misc_Head_Dragon_01", "by the instance id")
+    eq(info.locks[4].icon, "Interface\\Icons\\INV_Misc_Key_14", "an unknown one gets the key")
+    eq(info.locks[4].of, nil, "no boss count when the game gives none")
+    -- an old save without the new fields still shows
+    c.lockouts = { { name = "Old Raid", til = W.now + 600 }, "broken" }
+    info = ns.CardInfo(c, ns.CharKey(), W.now)
+    eq(#info.locks, 1); eq(info.locks[1].name, "Old Raid")
+    ns.Toggle()
 end)
 
 test("money earned this week, the item level and the reputations are saved", function()

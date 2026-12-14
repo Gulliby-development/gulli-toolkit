@@ -169,14 +169,20 @@ local function professions()
     table.sort(out, function(a, b) return a.name < b.name end)
     return out
 end
--- Raid and dungeon lockouts that hold now: { { name, til } } in real time.
+-- Raid and dungeon lockouts that hold now: { { name, til, raid, done, of, id } } in real time
+-- (the bosses killed of all, and the instance id, when the game gives them).
+local function num(v) return type(v) == "number" and not secret(v) and v or nil end
 local function lockouts(now)
     if not (GetNumSavedInstances and GetSavedInstanceInfo) then return nil end
     local out = {}
     for i = 1, GetNumSavedInstances() or 0 do
-        local name, _, reset, _, locked = GetSavedInstanceInfo(i)
-        if name and locked and (reset or 0) > 0 then out[#out + 1] = { name = name, til = now + reset } end
+        local name, _, reset, _, locked, _, _, isRaid, _, _, total, done, _, id = GetSavedInstanceInfo(i)
+        if type(name) == "string" and not secret(name) and locked and (num(reset) or 0) > 0 then
+            out[#out + 1] = { name = name, til = now + reset, raid = isRaid and true or nil,
+                              done = num(done), of = num(total), id = num(id) }
+        end
     end
+    table.sort(out, function(a, b) return a.til < b.til end)
     return out
 end
 -- Bag slots in the bank: the bank itself and its bags.
