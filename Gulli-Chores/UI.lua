@@ -242,6 +242,30 @@ function ns.RestedLabelText(label, pct)
     return text:sub(1, a - 1) .. S.Hex(ns.BUFF_COLOR) .. mark .. "|r" .. text:sub(b + 1)
 end
 
+-- A lockout's picture: the raid's own by its instance id, else by a word of its name in the
+-- client's languages, else a key (a lockout is a door that stays shut).
+ns.LOCK_ICONS = { [249] = "INV_Misc_Head_Dragon_01" }
+ns.LOCK_WORDS = {
+    { "INV_Misc_Head_Dragon_01", "onyx", "Оникс", "奥妮克希亚" },
+    { "Spell_Nature_Tranquility", "hyjal", "Хиджал", "海加尔" },
+    { "Spell_Shadow_Twilight", "barrow", "Курган", "кург", "墓穴" },
+}
+ns.LOCK_ICON = "INV_Misc_Key_14"
+function ns.LockIcon(l)
+    local name = type(l.name) == "string" and l.name or ""
+    local path = l.id and ns.LOCK_ICONS[l.id]
+    if not path then
+        local low = name:lower()
+        for _, w in ipairs(ns.LOCK_WORDS) do
+            for i = 2, #w do
+                if low:find(w[i], 1, true) or name:find(w[i], 1, true) then path = w[1]; break end
+            end
+            if path then break end
+        end
+    end
+    return "Interface\\Icons\\" .. (path or ns.LOCK_ICON)
+end
+
 function ns.CardInfo(c, key, now)
     now = now or time()
     local info = { extra = {}, profs = {} }
@@ -297,11 +321,15 @@ function ns.CardInfo(c, key, now)
     end
     local wk = ns.WeekGain(c, now)
     if wk and wk ~= 0 then info.extra[#info.extra + 1] = L.WEEK_LINE:format(ns.WeekText(wk)) end
-    local locks = {}
+    -- The lockouts as chips of their own under the tiles, the one that resets first first.
+    info.locks = {}
     for _, l in ipairs(c.lockouts or {}) do
-        if l.til > now then locks[#locks + 1] = l.name .. " " .. ns.Span(l.til - now) end
+        if type(l) == "table" and type(l.name) == "string" and type(l.til) == "number" and l.til > now then
+            info.locks[#info.locks + 1] = { name = l.name, left = l.til - now, icon = ns.LockIcon(l),
+                done = l.done, of = (l.of or 0) > 0 and l.of or nil }
+        end
     end
-    if #locks > 0 then info.extra[#info.extra + 1] = L.LOCKS:format(table.concat(locks, ", ")) end
+    table.sort(info.locks, function(a, b) return a.left < b.left end)
     -- Each cooldown under its profession; one whose profession is not known comes last.
     local cds, placed = ns.Cooldowns(c, now), {}
     for _, p in ipairs(c.profs or {}) do
@@ -334,7 +362,76 @@ function ns.CardInfo(c, key, now)
     return info
 end
 
-local tiles, extra, top, profCard, profRows, taskCard, cols
+local tiles, extra, top, profCard, profRows, taskCard, cols, locksBox
+-- Lockout chips: three in a row, as many rows as the character has lockouts.
+local LOCK_H, LOCK_COLS, LOCK_GAP, LOCK_HEAD = 42, 3, 8, 30
+local lockChips, lockCount = {}, 0
+local function lockChip(i)
+    local t = lockChips[i]
+    if t then return t end
+    t = CreateFrame("Frame", nil, locksBox)
+    S.Box(t, S.SURFACE, S.CARD_EDGE, S.R_LG)
+    S.Depth(t, S.R_LG)
+    t.icon = S.IconBox(t, 26)
+    t.icon:SetPoint("LEFT", 8, 0)
+    t.name = S.Text(t, 12)
+    t.name:SetPoint("TOPLEFT", t.icon, "TOPRIGHT", 8, 1)
+    t.name:SetPoint("RIGHT", -8, 0)
+    t.name:SetJustifyH("LEFT")
+    t.name:SetWordWrap(false)
+    t.sub = S.Text(t, 12, S.MUTED)
+    t.sub:SetPoint("BOTTOMLEFT", t.icon, "BOTTOMRIGHT", 8, -1)
+    t.sub:SetPoint("RIGHT", -8, 0)
+    t.sub:SetJustifyH("LEFT")
+    t.sub:SetWordWrap(false)
+    t:EnableMouse(true)
+    t:SetScript("OnEnter", function(self)
+        if not self.lock then return end
+        local l = self.lock
+        local text = L.LOCK_RESET:format(ns.SpanExact and ns.SpanExact(l.left) or ns.Span(l.left))
+        if l.of then text = text .. "\n" .. L.LOCK_BOSSES:format(l.done or 0, l.of) end
+        tip(self, l.name, text)
+    end)
+    t:SetScript("OnLeave", untip)
+    lockChips[i] = t
+    return t
+end
+local function placeLocks()
+    local w = tonumber(locksBox:GetWidth()) or 0
+    if w <= 0 then return end
+    local cw = math.floor((w - (LOCK_COLS - 1) * LOCK_GAP) / LOCK_COLS)
+    for i = 1, lockCount do
+        local t = lockChips[i]
+        local col, line = (i - 1) % LOCK_COLS, math.floor((i - 1) / LOCK_COLS)
+        t:ClearAllPoints()
+        t:SetPoint("TOPLEFT", col * (cw + LOCK_GAP), -(LOCK_HEAD + line * (LOCK_H + 6)))
+        t:SetSize(cw, LOCK_H)
+    end
+end
+-- Shows the lockouts and gives the room they take.
+local function fillLocks(locks)
+    lockCount = #locks
+    for i, l in ipairs(locks) do
+        local t = lockChip(i)
+        t.lock = l
+        t.icon:SetIcon(l.icon)
+        t.name:SetText(l.name)
+        local sub = S.Hex(S.TEXT) .. ns.Span(l.left) .. "|r"
+        if l.of then
+            local all = (l.done or 0) >= l.of
+            sub = sub .. S.DOT .. S.Hex(all and S.GOOD or S.MUTED) .. (l.done or 0) .. "/" .. l.of .. "|r"
+        end
+        t.sub:SetText(sub)
+        t:Show()
+    end
+    for i = lockCount + 1, #lockChips do lockChips[i]:Hide(); lockChips[i].lock = nil end
+    locksBox.head:SetShown(lockCount > 0)
+    local rows = math.ceil(lockCount / LOCK_COLS)
+    local h = rows > 0 and (LOCK_HEAD + rows * LOCK_H + (rows - 1) * 6) or 1
+    locksBox:SetHeight(h)
+    placeLocks()
+    return rows > 0 and h or 0
+end
 -- The task list takes what is left under the professions, or under the card without them.
 local function placeTasks(withProfs)
     taskCard:ClearAllPoints()
@@ -354,9 +451,10 @@ local function fillCard(c)
     tiles.hearth.icon:SetIcon(itemIcon(HEARTH_ID))
     tiles.hearth:Set(info.hearth[1], info.hearth[2], info.hearth[3])
     tiles.played:Set(info.played[1], info.played[2], info.played[3])
+    local locksH = fillLocks(info.locks)
     extra:SetText(table.concat(info.extra, "\n"))
     local lines = #info.extra
-    top:Fit(HEAD_H + 10 + TILE_H + (lines > 0 and (8 + lines * 16) or 0))
+    top:Fit(HEAD_H + 10 + TILE_H + locksH + (lines > 0 and (8 + lines * 16) or 0))
     -- Each profession with its cooldowns under it, in two columns so the tasks keep their room.
     local groups, total = {}, 0
     for _, p in ipairs(info.profs) do
@@ -458,6 +556,7 @@ local function refreshChars()
         sub:SetText("")
         note:SetText("")
         extra:SetText("")
+        fillLocks({})
         profCard:Hide()
         placeTasks(false)
     end
@@ -593,8 +692,19 @@ local function buildChars(page)
     row:SetScript("OnSizeChanged", layout)
     for i, t in ipairs(order) do t:SetPoint("TOPLEFT", (i - 1) * 145, 0); t:SetSize(137, TILE_H) end
     layout()
+    locksBox = CreateFrame("Frame", nil, top.body)
+    locksBox:SetPoint("TOPLEFT", row, "BOTTOMLEFT", 0, 0)
+    locksBox:SetPoint("TOPRIGHT", row, "BOTTOMRIGHT", 0, 0)
+    locksBox:SetHeight(1)
+    locksBox.head = S.Text(locksBox, 12, S.GOLD_DIM, nil, "bold")
+    locksBox.head:SetPoint("TOPLEFT", 0, -10)
+    locksBox.head:SetPoint("RIGHT")
+    locksBox.head:SetJustifyH("LEFT")
+    locksBox.head:SetWordWrap(false)
+    locksBox.head:SetText(S.Upper(L.LOCKS_HEAD) or "")
+    locksBox:SetScript("OnSizeChanged", function() placeLocks() end)
     extra = S.Text(top.body, 12, S.MUTED)
-    extra:SetPoint("TOPLEFT", row, "BOTTOMLEFT", 0, -8)
+    extra:SetPoint("TOPLEFT", locksBox, "BOTTOMLEFT", 0, -8)
     extra:SetPoint("RIGHT")
     extra:SetJustifyH("LEFT")
     extra:SetJustifyV("TOP")

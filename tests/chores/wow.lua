@@ -235,7 +235,7 @@ function Fake(spec)
     -- profs: { { name, skill, cap, icon, skill line } }
     GetProfessionInfo = function(i) local p = W.char.profs[i]; return p[1], p[4] or "icon", p[2], p[3], 0, 0, p[5] end
     GetNumSavedInstances = function() return W.char.saved and #W.char.saved or 0 end
-    GetSavedInstanceInfo = function(i) local l = W.char.saved[i]; return l[1], 1, l[2], 1, l[3] end
+    GetSavedInstanceInfo = function(i) local l = W.char.saved[i]; return l[1], 1, l[2], 1, l[3], false, nil, l[4], 20, "Normal", l[5], l[6], false, l[7] end
     W.playedAsked = 0
     RequestTimePlayed = function() W.playedAsked = W.playedAsked + 1 end
     -- The client has no ChatFrame_DisplayTimePlayed: its chat frames print the played time from
