@@ -1723,6 +1723,10 @@
 23078,
 "plate"
 ],
+"Gauntlets of Valor": [
+16737,
+"plate"
+],
 "Gauntlets of Wrath": [
 16964,
 "plate"
@@ -2141,10 +2145,6 @@
 ],
 "Imperial Plate Gauntlets": [
 250589,
-"plate"
-],
-"Imperial Plate Helm": [
-12427,
 "plate"
 ],
 "Imperial Plate Leggings": [
@@ -2730,6 +2730,10 @@
 "Leggings of Transcendence": [
 16922,
 "cloth"
+],
+"Legguards of Glory": [
+280907,
+"plate"
 ],
 "Legionnaire's Chain Armor": [
 227083,
@@ -3506,6 +3510,10 @@
 "Premier Champion's Wyrmhide Gloves": [
 273411,
 "leather"
+],
+"Premier Chevalier Gauntlets": [
+272719,
+"plate"
 ],
 "Premier Dreadweave Boots": [
 272794,
