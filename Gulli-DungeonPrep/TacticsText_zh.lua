@@ -72,7 +72,7 @@ ns.TacticsTextL = {
 },
 [249787] = { -- Anara Chillwind
     why = "在人群里驱散 Lunar Mark 或 Umbral Mark 会杀死周围的玩家。Starfall 也会杀死不移动的人。",
-    how = "Lunar Fire 和 Umbral Fire：打当前坦克，驱散它们会打到坦克和他身边所有人。Lunar Mark：大约每 15 到 20 秒落在几名随机玩家身上的减益，在周围所有人身上爆开。Umbral Mark：落在一到两名随机玩家身上的减益，吸引玩家和星星，并在周围所有人身上爆开。Starfall：落在团队周围的地面上，走出去。Collapsing Stars：留在驱散印记的位置，只打踩进去的人。Astral Bulwark：月之阶段结束时她的护盾。Lunar Cascade：护盾之后对所有看得见她的人打三次脉冲。Singularity：结束暗影阶段，长时间打所有看得见她的人。",
+    how = "Lunar Fire 和 Umbral Fire：打当前坦克，驱散它们会打到坦克和他身边所有人。Lunar Mark：大约每 22 到 27 秒落在几名随机玩家身上的减益，在周围所有人身上爆开。Umbral Mark：落在一到两名随机玩家身上的减益，吸引玩家和星星，并在周围所有人身上爆开。Starfall：落在团队周围的地面上，走出去。Collapsing Stars：留在驱散印记的位置，只打踩进去的人。Astral Bulwark：月之阶段结束时她的护盾。Lunar Cascade：护盾之后对所有看得见她的人打三次脉冲。Singularity：结束暗影阶段，长时间打所有看得见她的人。",
     all = "中了印记就到团队后方朝桥的方向去它的标记，在那里等驱散：先 Lunar，后 Umbral。每次 Starfall 后全团一起顺时针走几步。躲开 Collapsing Stars。Astral Bulwark 在时停止物理攻击。每个月之阶段以 Lunar Cascade 结束，每个暗影阶段以 Singularity 结束：她传送到中间时，跑到她身后建筑的坡道下面，两者都打不到你们。然后一切重新开始。",
     tank = "每次 Lunar Fire 和 Umbral Fire 换坦。带火的坦克独自走到圆环另一侧，在那里被驱散，因为驱散会打到他身边所有人。",
     heal = "只在印记玩家走远时驱散，Umbral Mark 要 20 码以上，绝不在人群里驱散。Lunar Fire 和 Umbral Fire 等坦克独自站到位后再驱散。Lunar Cascade 前把所有人奶满，前半分钟保持团队满血。",
