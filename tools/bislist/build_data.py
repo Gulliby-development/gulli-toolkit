@@ -27,7 +27,9 @@ TANKS = {"feral tank", "protection"}
 HEALERS = {"restoration", "holy", "discipline"}
 # Our stage keys and the site's list names.
 STAGES = [("L20", "20"), ("L30", "30"), ("L40", "40"), ("L50", "50"), ("PRE", "pre-raid"),
-          ("REAL", "pre-raid-realistic")]
+          ("REAL", "pre-raid-realistic"), ("T1", "t1")]
+# The lists of level 60 (pre-raid, Realistic and the tier 1 raid list): one list per slot, with enchants.
+TOP_LISTS = (("PRE", "pre-raid"), ("REAL", "pre-raid-realistic"), ("T1", "t1"))
 SLOTS = ["head", "neck", "shoulder", "back", "chest", "wrist", "hands", "waist", "legs", "feet",
          "finger1", "finger2", "trinket1", "trinket2", "main", "off", "ranged"]
 # The site's slot names of the pre-raid lists.
@@ -346,7 +348,7 @@ def stage_lists(info, items):
         if not src:
             continue
         out = {}
-        if site.startswith("pre-raid"):
+        if site in {v for _, v in TOP_LISTS}:
             for slot, ids in src.items():
                 out[PRE_SLOT.get(slot, slot)] = ids[:KEEP]
         else:
@@ -391,8 +393,8 @@ def add_crafted(snap, crafted, rows, listed):
             row = snap["items"].setdefault(str(iid), [name, slot, s["armor"], {2: "uncommon", 3: "rare", 4: "epic"}[quality],
                                                       ilvl, level, "bop", slot if slot in TOKENS else "",
                                                       "Tier Token" if slot in TOKENS else ""])
-            # The site lists some raid pieces with no source: the token says where they come from.
-            if slot in TOKENS and len(row) >= 9 and not row[7] and not row[8]:
+            # The site names only the boss of the token (or nothing): the token's quest, boss and raid win.
+            if slot in TOKENS and len(row) >= 9:
                 row[7], row[8] = slot, "Tier Token"
             pieces.extend(crafted_by.pop(slot, []))
         for slot in list(crafted_by):
@@ -444,7 +446,7 @@ def build(snap, extra=None, crafted=None):
             "D.ench = {"]
     for _, slug, info in specs:
         parts = []
-        for key, site in (("PRE", "pre-raid"), ("REAL", "pre-raid-realistic")):
+        for key, site in TOP_LISTS:
             e = info.get("enchants", {}).get(site) or {}
             if e:
                 parts.append(key + "={" + ",".join(

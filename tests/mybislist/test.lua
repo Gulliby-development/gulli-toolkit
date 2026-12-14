@@ -1677,4 +1677,38 @@ test("the book: alone the window wears its cover, in the hub it looks like every
     eq(book.stud:IsShown(), true, "with its stud")
 end)
 
+test("the tier 1 list: a stage of its own after pre-raid, with its enchants and no Realistic version", function()
+    Fake({ worn = { [1] = 101 } })
+    local ns = Load()
+    local D = ns.Data
+    eq(D.stages[#D.stages], "T1", "the last stage")
+    local n = 0
+    for spec, lists in pairs(D.lists) do
+        local t1 = lists.T1
+        assert(t1 and t1.head and t1.main, spec .. " has a tier 1 list")
+        n = n + 1
+    end
+    eq(n, #D.specs, "every spec")
+    assert(D.ench.WARRIOR_FURY and D.ench.WARRIOR_FURY.T1, "its enchants")
+    assert(ns.StageName("T1") and ns.L.STAGE_TAB_T1, "its texts")
+    fakeData(ns)
+    D.lists.WARRIOR_ARMS.PRE = { head = { 101 } }
+    D.lists.WARRIOR_ARMS.REAL = { head = { 103 } }
+    D.lists.WARRIOR_ARMS.T1 = { head = { 102, 101 } }
+    D.ench.WARRIOR_ARMS = { T1 = { head = { 15404, "Lesser Arcanum of Voracity", "arcanum" } } }
+    ns.Window():Show()
+    ns.ViewList("WARRIOR_ARMS", "T1")
+    local list = ns.Shown()
+    eq(list.stage, "T1", "the list shown")
+    eq(list.ench.head and list.ench.head[1], 15404, "with its enchant")
+    local gear = ns.Parts()
+    eq(gear.stages.buttons[6]:IsEnabled(), true, "its tab")
+    eq(gear.real:IsEnabled(), false, "no Realistic version")
+    local ref = ns.CopyList(ns.Ref("WARRIOR_ARMS", "T1"))
+    local own = ns.Resolve(ref)
+    eq(own.stage, "T1", "a copy keeps its stage")
+    eq(own.two, nil, "one version")
+    eq(ns.AutoStage(60), "PRE", "the automatic list stays pre-raid")
+end)
+
 W.finish()

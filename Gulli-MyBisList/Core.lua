@@ -227,7 +227,7 @@ function ns.EnchantChoices(list, slot, query)
         for _, spec in ipairs(specs) do
             local mine = SPEC_CLASS(spec) == class
             if (pass == 1) == mine then
-                for _, stage in ipairs({ "PRE", "REAL" }) do
+                for _, stage in ipairs({ "PRE", "REAL", "T1" }) do
                     local e = ((D.ench[spec] or {})[stage] or {})[slot]
                     if e then add(mine and cls or all, e, mine and spec or nil) end
                 end

@@ -25,6 +25,8 @@ SPECS = ["balance-druid", "feral-tank-druid", "feral-dps-druid", "restoration-dr
          "assassination-rogue", "combat-rogue", "subtlety-rogue", "elemental-shaman", "enhancement-shaman",
          "restoration-shaman", "affliction-warlock", "demonology-warlock", "destruction-warlock", "arms-warrior",
          "fury-warrior", "protection-warrior"]
+# The lists of level 60 the site gives per spec: pre-raid, Realistic and the tier 1 raid list (2026-12-14).
+LISTS = ("pre-raid", "pre-raid-realistic", "t1")
 
 
 def get(url):
@@ -35,16 +37,20 @@ def get(url):
 
 def convert(pages):
     """pages: slug -> page-data.json. Returns the snapshot build_data.py reads."""
-    out = {"fetched": datetime.date.today().isoformat(), "specs": {}, "items": {}, "sets": None}
+    out = {"fetched": datetime.date.today().isoformat(), "specs": {}, "items": {}, "sets": None, "new_lists": {}}
     for slug in SPECS:
         ctx = pages[slug]["result"]["pageContext"]
         b = ctx["bisList"]
         sp = {"class": b.get("class"), "spec": b.get("spec"), "simmed": bool(b.get("simmed")), "lists": {}, "enchants": {}}
-        for k in ("pre-raid", "pre-raid-realistic"):
+        for k in LISTS:
             if not b.get(k):
                 continue
             sp["lists"][k] = {sl: [e["id"] for e in l] for sl, l in b[k]["gear"].items()}
             sp["enchants"][k] = {sl: [v.get("id"), v.get("name")] for sl, v in (b[k].get("enchants") or {}).items()}
+        # a list the site added that we do not read yet: noted, so the daily job says so
+        for k, v in b.items():
+            if k not in LISTS and isinstance(v, dict) and isinstance(v.get("gear"), dict):
+                out["new_lists"].setdefault(k, []).append(slug)
         for lv, m in (b.get("caps") or {}).items():
             sp["lists"][lv] = m
         out["specs"][slug] = sp
@@ -73,6 +79,9 @@ def main(argv):
     with open(out, "w", encoding="utf-8") as f:
         json.dump(snap, f, ensure_ascii=False, separators=(",", ":"))
     print("%d specs, %d items" % (len(snap["specs"]), len(snap["items"])))
+    for k, specs in sorted(snap["new_lists"].items()):
+        # the daily task looks for this line: a new kind of list goes into LISTS and the generator's STAGES
+        print("New list on wowtbc.gg: %s (%d specs)" % (k, len(specs)))
     return 0
 
 
