@@ -1764,8 +1764,31 @@ function ns.FairList(opts)
     end
     return out, parts, total
 end
+-- What one ticket of a turn-in costs at the auction (owner's OK of 2026-12-14, after
+-- DarkmoonTicketCost): the goods it takes at their auction price, shared over the tickets it
+-- gives; nil for anything else, without a price addon or when the goods have no price.
+function ns.FairTicketCost(e)
+    if not (e and e.part == "turnin" and (e.give or 0) > 0) then return nil end
+    local unit = ns.AuctionPrice(e.item)
+    if not unit then return nil end
+    return math.floor(unit * e.n / e.give + 0.5)
+end
+-- The cheapest tickets to be had now: the turn-in whose tier is still open, that the level
+-- allows, with the lowest price a ticket. Returns the entry and that price, or nil.
+function ns.FairCheapest()
+    local earned, level = ns.FairRep().earned, UnitLevel("player") or 0
+    local best, price
+    for _, e in ipairs(fairs()) do
+        if e.part == "turnin" and earned < e.cap and level >= (e.ql or 0) then
+            local c = ns.FairTicketCost(e)
+            if c and (not price or c < price) then best, price = e, c end
+        end
+    end
+    return best, price
+end
 -- The rows in blocks: a part each, and the turn-ins a block per tier: { { key (the part), tier,
--- rows, have, can, cap, open (a tier the reputation has not passed), give }, ... }.
+-- rows, have, can, cap, open (a tier the reputation has not passed), give }, ... }. Inside a
+-- tier the turn-ins with a price come first, the cheapest ticket first.
 function ns.FairBlocks(rows)
     local by, out = {}, {}
     local earned = ns.FairRep().earned
@@ -1781,6 +1804,18 @@ function ns.FairBlocks(rows)
         end
         b.rows[#b.rows + 1] = e
         if e.state == "have" then b.have = b.have + 1 elseif e.state == "can" then b.can = b.can + 1 end
+    end
+    for _, b in ipairs(out) do
+        if b.tier then
+            local cost, at = {}, {}
+            for i, e in ipairs(b.rows) do cost[e], at[e] = ns.FairTicketCost(e), i end
+            table.sort(b.rows, function(x, y)
+                local a, c = cost[x], cost[y]
+                if a and c and a ~= c then return a < c end
+                if (a ~= nil) ~= (c ~= nil) then return a ~= nil end
+                return at[x] < at[y]
+            end)
+        end
     end
     return out
 end

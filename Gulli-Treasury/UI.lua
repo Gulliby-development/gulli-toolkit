@@ -529,14 +529,17 @@ local function realFacts(e, state)
 end
 
 -- What a row of the faire shows in its price column: a price in tickets, the cards had of a
--- deck, the tickets a turn-in gives.
+-- deck; a turn-in what one of its tickets costs at the auction, else the tickets it gives.
 function ns.FairPrice(e)
     if e.cost > 0 then return number(e.cost) end
     if e.part == "deck" then
         local have, of = ns.FairCards(e)
         return have .. "/" .. of
     end
-    if e.part == "turnin" then return "+" .. e.give end
+    if e.part == "turnin" then
+        local per = ns.FairTicketCost(e)
+        return per and S.MoneyText(per, true) or ("+" .. e.give)
+    end
     return nil
 end
 -- "500 reputation (yours: 320)": where a tier of turn-ins closes.
@@ -560,6 +563,8 @@ local function fairFacts(e, state)
         out[#out + 1] = { L.F_FAIR_HAND, ns.ItemName(e.item) .. " x" .. e.n }
         out[#out + 1] = { L.F_FAIR_GIVES, L.FAIR_GIVE:format(e.give), S.GOLD }
         out[#out + 1] = { L.F_FAIR_TIER, fairUntil(e), state == "closed" and S.BAD or nil }
+        local per = ns.FairTicketCost(e)
+        if per then out[#out + 1] = { L.F_FAIR_PER_TICKET, S.MoneyText(per, true) } end
     elseif e.cost > 0 then
         local have = ns.FairTickets().have
         out[#out + 1] = { L.F_COST, L.F_OF_YOURS:format(ns.CostText(e.cost, e.cur), ns.Number(have)),
@@ -1533,6 +1538,8 @@ local function fairInspect(v)
         local a = ns.AuctionPrice(e.item)
         if a then
             rows[#rows + 1] = { icon = AH_ICON, label = L.F_AUCTION, value = S.MoneyText(a * e.n, true) }
+            rows[#rows + 1] = { icon = ns.FairTickets().icon, label = L.F_FAIR_PER_TICKET,
+                                value = S.MoneyText(ns.FairTicketCost(e), true) }
         end
     else
         if e.cost > 0 then
@@ -2644,7 +2651,10 @@ local function paintFairStrip()
     f.tier:SetPoint("BOTTOMLEFT", left + 20, 8)
     f.tier:SetWidth(math.max(1, room))
     f.tier:SetText(colour(tier, r.tier and S.MUTED or S.WARN))
-    f.tip, f.tip2 = t.name, have .. "\n" .. standing .. "\n" .. tier .. "\n\n" .. L.FAIR_HOW
+    -- with a price addon, the cheapest tickets the reputation and the level still allow
+    local best, per = ns.FairCheapest()
+    local cheap = best and ("\n" .. L.FAIR_CHEAPEST:format(ns.ItemName(best.item), S.MoneyText(per, true))) or ""
+    f.tip, f.tip2 = t.name, have .. "\n" .. standing .. "\n" .. tier .. cheap .. "\n\n" .. L.FAIR_HOW
 end
 
 local function paintFair()
@@ -2678,7 +2688,8 @@ local function paintFair()
                 local v = newView(e)
                 blk.views[i], every[#every + 1] = v, v
                 local text = ns.FairPrice(e) or ""
-                if #text > #longest then longest = text end
+                if measure(text) > measure(longest) then longest = text end
+                if ns.FairTicketCost(e) then memo.priced = true end
             end
             memo.blocks[#memo.blocks + 1] = blk
         end
@@ -2708,6 +2719,7 @@ local function paintFair()
     end
     if not fairP.part or fairP.part == "turnin" then
         legend[#legend + 1] = { sample = "+8", color = S.GOLD_DIM, text = L.LEG_FAIR_GIVE, opt = true }
+        if memo.priced then legend[#legend + 1] = { icon = AH_ICON, text = L.LEG_FAIR_PER_TICKET } end
     end
     legend[#legend + 1] = { sep = true }
     legend[#legend + 1] = { mark = "check", text = L.S_HAVE }
