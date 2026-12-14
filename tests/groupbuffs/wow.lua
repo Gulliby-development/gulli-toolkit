@@ -19,7 +19,7 @@ W.SPELLS = {
     [25894] = "Greater Blessing of Wisdom", [25898] = "Greater Blessing of Kings",
     [25899] = "Greater Blessing of Sanctuary",
     [324] = "Lightning Shield", [8017] = "Rockbiter Weapon", [8024] = "Flametongue Weapon",
-    [6673] = "Battle Shout", [5242] = "Battle Shout", [168] = "Frost Armor", [7302] = "Ice Armor", [6117] = "Mage Armor",
+    [6673] = "Battle Shout", [5242] = "Battle Shout", [5232] = "Mark of the Wild", [19834] = "Blessing of Might", [1244] = "Power Word: Fortitude", [168] = "Frost Armor", [7302] = "Ice Armor", [6117] = "Mage Armor",
     [687] = "Demon Skin", [706] = "Demon Armor", [16864] = "Omen of Clarity", [25780] = "Righteous Fury",
     [465] = "Devotion Aura", [7294] = "Retribution Aura", [20218] = "Sanctity Aura", [24398] = "Water Shield", [13165] = "Aspect of the Hawk",
 }

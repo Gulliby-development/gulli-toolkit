@@ -43,6 +43,15 @@ test("solo priest: your own buffs, in the class order; unknown and default-off o
     eq(show(ns.Plan()), "Power Word: Fortitude@player,Inner Fire@player")
 end)
 
+test("a buff known only by a higher rank counts for every class", function()
+    Fake { known = { [1244] = true }, units = { player = { name = "Me", class = "PRIEST", auras = {} } } }
+    eq(show(Load().Plan()), "Power Word: Fortitude@player", "priest rank 2")
+    Fake { known = { [5232] = true }, units = { player = { name = "Me", class = "DRUID", auras = {} } } }
+    eq(show(Load().Plan()), "Mark of the Wild@player", "druid rank 2")
+    Fake { known = { [19834] = true }, units = { player = { name = "Me", class = "PALADIN", auras = {} } } }
+    eq(show(Load().Plan()), "Blessing of Might@player", "paladin rank 2")
+end)
+
 test("racial self buffs: Touch of Weakness by any known rank, only on you", function()
     Fake { known = { [588] = true, [19262] = true }, db = { groupMin = 0 }, units = party() }
     local ns = Load()
