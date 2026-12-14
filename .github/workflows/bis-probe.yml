@@ -1,0 +1,30 @@
+name: BiS probe
+on:
+  push:
+    branches: [feature/bis-t1-stage]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Look at the page data
+        run: |
+          python3 - <<'PY'
+          import json, urllib.request
+          def get(s):
+              req = urllib.request.Request("https://wowtbc.gg/page-data/warcraftforever/bis-list/%s/page-data.json" % s, headers={"User-Agent": "Mozilla/5.0 (bis-list data job)"})
+              return json.loads(urllib.request.urlopen(req, timeout=60).read())
+          for s in ["protection-warrior", "holy-priest", "fury-warrior"]:
+              b = get(s)["result"]["pageContext"]["bisList"]
+              print(s, sorted(b.keys()))
+              for k, v in b.items():
+                  if isinstance(v, dict):
+                      print("  ", k, sorted(v.keys())[:20])
+                      if "gear" in v:
+                          print("     gear", {sl: [e.get("id") for e in l][:3] for sl, l in v["gear"].items()})
+                  elif isinstance(v, list):
+                      print("  ", k, "list", len(v), json.dumps(v[:1])[:300])
+                  else:
+                      print("  ", k, repr(v)[:120])
+          PY
