@@ -3,14 +3,19 @@ on:
   push:
     branches: [feature/bis-t1-stage]
 permissions:
-  contents: read
+  contents: write
 jobs:
   probe:
+    if: "!contains(github.event.head_commit.message, '[snapshot]')"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: python3 tools/bislist/fetch.py /tmp/wowtbc.json
-      - uses: actions/upload-artifact@v4
-        with:
-          name: wowtbc
-          path: /tmp/wowtbc.json
+      - run: |
+          git clone -q --depth 1 https://github.com/Questie/QuestieDB /tmp/questiedb
+          python3 tools/bislist/fetch.py
+          python3 tools/bislist/build_data.py tools/bislist/wowtbc.json Gulli-MyBisList/Data.lua /tmp/questiedb
+          git config user.name Gulliby
+          git config user.email 20404543+Gulliby@users.noreply.github.com
+          git add tools/bislist Gulli-MyBisList/Data.lua
+          git commit -qm "My BiS List: the tier 1 lists of wowtbc.gg [snapshot]"
+          git push -q origin HEAD:feature/bis-t1-stage
