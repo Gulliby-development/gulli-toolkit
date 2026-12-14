@@ -1203,4 +1203,42 @@ test("the click puts the bundle's item into the crate by itself", function()
     W.order = nil
 end)
 
+test("Esc and bags without a crate never walk every frame", function()
+    -- Esc runs CloseAllWindows each time: a walk over every frame there froze the game menu
+    local walks = 0
+    local function counting(list)
+        walk(list)
+        local inner = EnumerateFrames
+        EnumerateFrames = function(f) if f == nil then walks = walks + 1 end return inner(f) end
+    end
+    local ns = stripSpec({ [FLOWER] = 1, [WB] = 10 })
+    local hooks = {}
+    hooksecurefunc = function(name, fn) hooks[name] = fn end
+    CloseAllWindows, ToggleAllBags = function() end, function() end
+    ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD")
+    counting({ W.stub() })
+    hooks.CloseAllWindows(); W.RunTimers()
+    hooks.CloseAllWindows(); W.RunTimers()
+    eq(walks, 0, "a close is no reason to look for a bag window")
+    hooks.ToggleAllBags(); W.RunTimers()
+    eq(walks, 1, "an open looks once")
+    hooks.ToggleAllBags(); W.RunTimers(); hooks.ToggleAllBags(); W.RunTimers()
+    eq(walks, 1, "a walk that found nothing waits before the next")
+    W.now = W.now + ns.SEARCH_GAP + 1
+    hooks.ToggleAllBags(); W.RunTimers()
+    eq(walks, 2, "and looks again later")
+    -- no crate in the bags: the strip has nothing to show, so nothing is looked for
+    ns = stripSpec({ [WB] = 10 })
+    hooksecurefunc = function(name, fn) hooks[name] = fn end
+    ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD")
+    walks = 0
+    counting({ W.stub() })
+    W.now = W.now + ns.SEARCH_GAP + 1
+    hooks.ToggleAllBags(); W.RunTimers()
+    eq(walks, 0, "no crate, no walk")
+    EnumerateFrames, ToggleAllBags, CloseAllWindows = nil, nil, nil
+end)
+
 W.finish()
