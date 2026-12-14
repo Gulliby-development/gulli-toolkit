@@ -104,8 +104,15 @@ local refreshSoon
 
 -- Looks once over the frames for a bag addon's window. A walk over every frame: only after a
 -- sign that the bags opened, and no more once the window is known.
+-- A walk over every frame costs a moment with a big UI (Esc runs CloseAllWindows every time):
+-- after one that found nothing, the next waits ns.SEARCH_GAP seconds.
+ns.SEARCH_GAP = 30
+local searchedAt
 local function findAddonBag()
     if addonBag or type(EnumerateFrames) ~= "function" then return addonBag end
+    local now = GetTime and GetTime() or nil
+    if now and searchedAt and now - searchedAt < ns.SEARCH_GAP then return nil end
+    searchedAt = now
     local f = EnumerateFrames()
     local guard = 0
     local count, game = {}, {}
@@ -152,7 +159,8 @@ function ns.BagFrame()
         end
     end
     if best then return best, false end
-    if look and not addonBag and ns.db and ns.db.strip and not ns.paused then
+    -- only while a crate is in the bags: without one the strip has nothing to show over them
+    if look and not addonBag and ns.db and ns.db.strip and not ns.paused and #ns.Crates() > 0 then
         look = false
         findAddonBag()
     end
@@ -180,10 +188,11 @@ function refreshSoon()
 end
 
 -- A sign that the bags opened or closed. A bag addon may show its window a moment later.
-local function sign()
-    look = true
+-- A close (Esc runs CloseAllWindows) is no reason to look for that window.
+local function sign(closing)
+    if closing ~= true then look = true end
     refreshSoon()
-    if not addonBag and C_Timer and C_Timer.After then
+    if closing ~= true and not addonBag and C_Timer and C_Timer.After then
         C_Timer.After(0.3, function() look = true; ns.RefreshStrip() end)
     end
 end
@@ -194,8 +203,8 @@ function ns.HookBags()
     hooked = true
     for _, f in ipairs(gameBags()) do
         if f.HookScript then
-            f:HookScript("OnShow", sign)
-            f:HookScript("OnHide", sign)
+            f:HookScript("OnShow", function() sign() end)
+            f:HookScript("OnHide", function() sign(true) end)
         end
     end
     if type(hooksecurefunc) ~= "function" then return end
@@ -205,7 +214,7 @@ function ns.HookBags()
             if not keep then
                 if to == nil then guess = not guess else guess = to end
             end
-            sign()
+            sign(to == false)
         end)
     end
     follow("OpenAllBags", true); follow("OpenBackpack", true)
