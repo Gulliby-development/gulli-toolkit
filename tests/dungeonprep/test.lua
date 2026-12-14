@@ -3139,7 +3139,9 @@ test("a raid's run is its lockout: bosses stay dead for the id, go with a new id
     GetNumSavedInstances = function() return #saved end
     GetSavedInstanceInfo = function(i)
         local s = saved[i]
-        return s.name, s.id, s.reset, 0, true, false, 0, true, 20, "", #s.bosses, 0, false, s.map
+        -- the game counts the time left down; a lockout that ran out is no longer locked
+        local reset = s.ends and (s.ends - time()) or s.reset
+        return s.name, s.id, reset, 0, reset > 0, false, 0, true, 20, "", #s.bosses, 0, false, s.map
     end
     GetSavedInstanceEncounterInfo = function(i, j)
         local b = saved[i].bosses[j]
@@ -3157,7 +3159,7 @@ test("a raid's run is its lockout: bosses stay dead for the id, go with a new id
     W.now = W.now + ns.RUN_GAP * 10
     assert(ns.RunKilled("HYJAL", first.npc), "a raid keeps its kills past the dungeon gap")
     -- the game lists the lockout: its id, its end and a kill made without us
-    saved[1] = { name = "Hyjal Summit", id = 77, reset = 3600, map = 9001,
+    saved[1] = { name = "Hyjal Summit", id = 77, ends = W.now + 3600, map = 9001,
                  bosses = { { first.name, true }, { second.name, true }, { "Nobody", true } } }
     assert(ns.RaidSync(), "the lockout is taken")
     eq(ns.db.run.lock, 77)
@@ -3188,6 +3190,49 @@ test("a raid's run is its lockout: bosses stay dead for the id, go with a new id
     assert(not ns.RunKilled("DMN", north), "a dungeon's run is not a lockout")
     GetInstanceInfo, W.instance = nil, "none"
     GetNumSavedInstances, GetSavedInstanceInfo, GetSavedInstanceEncounterInfo, RequestRaidInfo = nil, nil, nil, nil
+end)
+
+test("a raid's Defeated marks are this character's own lockout: never another character's kills, also outside the raid", function()
+    local W = Fake({ level = 60, guid = "Player-1-HUNTER" })
+    local ns = Load()
+    local list = ns.Bosses("HYJAL")
+    local first, second = list[1], list[2]
+    local saved = {}
+    GetNumSavedInstances = function() return #saved end
+    GetSavedInstanceInfo = function(i)
+        local s = saved[i]
+        return s.name, s.id, s.ends - time(), 0, true, false, 0, true, 20, "", #s.bosses, 0, false, s.map
+    end
+    GetSavedInstanceEncounterInfo = function(i, j)
+        local b = saved[i].bosses[j]
+        if b then return b[1], nil, b[2] end
+    end
+    -- the priest's run of an older version (no `who`): its lockout id is not the hunter's
+    ns.db.run = { key = "HYJAL", at = time(), till = time() + 86400, lock = 18466314, inst = 2981,
+                  killed = { [first.npc] = true } }
+    ns.ForgetLocks()
+    assert(not ns.RunKilled("HYJAL", first.npc), "the hunter has no lockout: nothing is Defeated")
+    local _, dead = ns.RunProgress("HYJAL")
+    eq(dead, 0)
+    -- the priest's run of this version carries who made it
+    ns.db.run.who = "Player-1-PRIEST"
+    assert(not ns.RunKilled("HYJAL", first.npc), "another character's run is no run here")
+    assert(not ns.RaidSync(), "and the lockout reading leaves it alone")
+    eq(ns.db.run.who, "Player-1-PRIEST")
+    -- the hunter's own lockout of Barrow Deeps, read outside the raid, with the game's title after the name
+    local barrow = ns.Bosses("BARROW")[1]
+    saved[1] = { name = "The Barrow Deeps", id = 5, ends = time() + 7200, map = ns.RAID_MAPS.BARROW,
+                 bosses = { { barrow.name .. ", Keeper of Something", true } } }
+    saved[2] = { name = "Hyjal Summit", id = 9, ends = time() + 7200, map = ns.RAID_MAPS.HYJAL,
+                 bosses = { { second.name, true }, { first.name, false } } }
+    W.Fire("UPDATE_INSTANCE_INFO")
+    assert(ns.RunKilled("BARROW", barrow.npc), "a lockout's boss is Defeated outside the raid, also with a title")
+    assert(ns.RunKilled("HYJAL", second.npc), "the other raid's own lockout counts too")
+    assert(not ns.RunKilled("HYJAL", first.npc), "a boss alive in the lockout is not Defeated")
+    -- the week ends: the marks go with it
+    W.now = W.now + 7201
+    assert(not ns.RunKilled("BARROW", barrow.npc), "the lockout ran out")
+    GetNumSavedInstances, GetSavedInstanceInfo, GetSavedInstanceEncounterInfo = nil, nil, nil
 end)
 
 test("the contents: inside a dungeon its row and its instance's other wings come first, in every order", function()
