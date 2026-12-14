@@ -3203,6 +3203,13 @@ S.treasury = { default = { spec = trSpec(), open = trOpen(1) },
     fair_picked_ru = { spec = trFair("ruRU"), open = trOpen("fair", trFairPick) },
     fair_picked_de = { spec = trFair("deDE"), open = trOpen("fair", trFairPick) },
     fair_turnin_ru = { spec = trFair("ruRU"), open = trOpen("fair", function(ns) ns.PickFairPart("turnin") end) },
+    -- the hand-ins with auction prices: a price a ticket, the cheapest first in each tier
+    fair_prices_ru = { spec = (function()
+        local spec = trFair("ruRU")
+        spec.prices = { [11407] = 1450, [3486] = 2200, [2314] = 9900, [4582] = 3100, [3835] = 18000,
+                        [5117] = 4500, [7945] = 52000, [11404] = 6200, [12644] = 31000, [15564] = 47500 }
+        return spec
+    end)(), open = trOpen("fair", function(ns) ns.PickFairPart("turnin") end) },
     fair_menu = { spec = trFair(), open = trOpen("fair", function(ns)
         local _, _, _, drops = ns.Parts()
         ns.OpenMenu(drops[1], drops[1].items())

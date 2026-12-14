@@ -2516,6 +2516,47 @@ test("the Darkmoon Faire: a deck's price is its missing cards at the auction, or
     eq(ns.FairDeckCost(ns.Fair(BLUE_DRAGON)), nil, "nothing without a price addon")
 end)
 
+test("the Darkmoon Faire: a turn-in's ticket at the auction, the cheapest first in its tier and in the strip", function()
+    -- tier 1: Small Furry Paws x5 for one ticket, Embossed Leather Boots x3 for one ticket
+    local prices = { [STONES] = 200, [EMBOSSED] = 3000, [7945] = 100 }
+    Fake({ prices = prices, rep = { [FAIRE] = { 4, 0 } }, level = 25 })
+    local ns = Load()
+    local paws, boots = ns.Fair(STONES), ns.Fair(EMBOSSED)
+    eq(ns.FairTicketCost(paws), 200 * paws.n / paws.give, "the goods at the auction over the tickets")
+    eq(ns.FairTicketCost(boots), 3000 * boots.n / boots.give)
+    eq(ns.FairTicketCost(ns.Fair(AMULET)), nil, "only a turn-in")
+    eq(ns.FairTicketCost(ns.Fair(2314)), nil, "nothing without a price")
+    -- in its tier the cheapest ticket comes first, the goods without a price last
+    local tier1
+    for _, b in ipairs(ns.FairBlocks((ns.FairList({ part = "turnin" })))) do
+        if b.tier == paws.tier then tier1 = b end
+    end
+    eq(tier1.rows[1].item, STONES) eq(tier1.rows[2].item, EMBOSSED)
+    for i = 3, #tier1.rows do eq(ns.FairTicketCost(tier1.rows[i]), nil, "unpriced after the priced") end
+    -- the cheapest that the reputation and the level allow: tier 4 asks for level 30
+    local best, per = ns.FairCheapest()
+    eq(best.item, STONES) eq(per, ns.FairTicketCost(paws))
+    -- the page: the price a ticket in the column, the tickets beside the count, the legend, the panel
+    ns.ShowPage("fair")
+    local _, P = ns.Parts()
+    local v = find(P.views, function(x) return x.entry.item == STONES end)
+    eq(v.price, ns.Skin.MoneyText(ns.FairTicketCost(paws), true))
+    -- the tier's head says the tickets it gives, so the row keeps its name whole
+    assert(P.strip.tip2:find(ns.L.FAIR_CHEAPEST:sub(1, 10), 1, true), "the strip's tooltip names the cheapest")
+    local rows = ns.FairInspect({ entry = paws, state = "can" })
+    assert(find(rows, function(r) return r.label == ns.L.F_FAIR_PER_TICKET end), "the panel's price a ticket")
+    -- a closed tier never counts for the cheapest
+    Fake({ prices = prices, rep = { [FAIRE] = { 4, 600 } }, level = 25 })
+    ns = Load()
+    best = ns.FairCheapest()
+    assert(not best or best.tier > 1, "tier 1 is closed")
+    -- without a price addon nothing of it shows
+    Fake({})
+    ns = Load()
+    eq(ns.FairCheapest(), nil)
+    eq(ns.FairPrice(ns.Fair(STONES)), "+" .. ns.Fair(STONES).give)
+end)
+
 test("the Darkmoon Faire costs nothing before its page shows", function()
     Fake({})
     local ns = Load()
