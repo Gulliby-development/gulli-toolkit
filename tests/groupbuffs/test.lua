@@ -405,6 +405,13 @@ test("other classes: Battle Shout, the best armor known, an aura, Omen of Clarit
     Fake { known = { [6673] = true }, units = { player = { name = "Me", class = "WARRIOR", auras = {} } } }
     local ns = Load()
     eq(show(ns.Plan()), "Battle Shout@player")
+    -- WoW Forever keeps the ranks apart: a warrior with rank 2 does not know rank 1's id.
+    Fake { known = { [5242] = true }, units = { player = { name = "Me", class = "WARRIOR", auras = {} } } }
+    ns = Load()
+    eq(show(ns.Plan()), "Battle Shout@player", "a higher rank known by name counts")
+    Fake { known = {}, units = { player = { name = "Me", class = "WARRIOR", auras = {} } } }
+    ns = Load()
+    eq(show(ns.Plan()), "", "nothing known, nothing offered")
     Fake { known = { [1459] = true, [168] = true, [7302] = true }, units = { player = { name = "Me", class = "MAGE", auras = {} } } }
     ns = Load()
     eq(show(ns.Plan()), "Arcane Intellect@player,Ice Armor@player", "auto takes the last one known")

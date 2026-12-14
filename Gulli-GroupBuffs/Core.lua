@@ -100,10 +100,23 @@ local function spellIcon(id)
 end
 ns.SpellIcon = spellIcon
 
-local function known(id)
+local function knownId(id)
     if not id then return false end
     if IsPlayerSpell and IsPlayerSpell(id) then return true end
     if IsSpellKnown and IsSpellKnown(id) then return true end
+    return false
+end
+
+-- Known by its id, or another rank of it known by name: WoW Forever keeps the ranks apart, so
+-- a warrior who learned Battle Shout rank 2 no longer knows rank 1's id (as Simple Macros).
+local function known(id)
+    if knownId(id) then return true end
+    local name = id and spellName(id)
+    if name and C_Spell and C_Spell.GetSpellInfo then
+        local ok, info = pcall(C_Spell.GetSpellInfo, name)
+        local other = ok and type(info) == "table" and info.spellID
+        if other and other ~= id and knownId(other) then return true end
+    end
     return false
 end
 ns.Known = known
@@ -111,7 +124,7 @@ ns.Known = known
 -- The highest rank you know of a spell (rank 1 id, then its higher ranks), nil when none.
 local function bestKnown(id, ranks)
     local best = id and known(id) and id or nil
-    for _, r in ipairs(ranks or {}) do if known(r) then best = r end end
+    for _, r in ipairs(ranks or {}) do if knownId(r) then best = r end end
     return best
 end
 ns.BestKnown = bestKnown
