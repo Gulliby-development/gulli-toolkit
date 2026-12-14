@@ -69,11 +69,44 @@ local function alive(r)
     end
     return (time() - (r.at or 0)) <= ns.RUN_GAP
 end
+-- A run is one character's (owner's report of 2026-12-14: the priest's Hyjal kills showed on
+-- the hunter): the saves are account-wide, so a run keeps who made it (`who`, the GUID) and
+-- another character's run counts as empty. A raid's run of an older version without `who`
+-- is this character's only when its lockout id is this character's.
+local function me()
+    local guid = UnitGUID and UnitGUID("player")
+    if type(guid) ~= "string" or (issecretvalue and issecretvalue(guid)) then return nil end
+    return guid
+end
+ns.RunOwner = me
+local function mine(r)
+    local who = me()
+    if r.who ~= nil then return who == nil or r.who == who end
+    if not isRaid(r.key) then return true end
+    local lock = ns.LockOf and ns.LockOf(r.key)
+    return lock ~= nil and r.lock ~= nil and lock.id == r.lock
+end
 function ns.Run(key)
     local r = db().run
-    if not r or not key or not sameRun(r, key) or not alive(r) then
-        return { key = key, at = 0, killed = {} }
+    local own = r and key and sameRun(r, key) and alive(r) and mine(r)
+    if isRaid(key) then
+        -- a raid's bosses are dead for this character while its own lockout says so, also
+        -- outside the raid and when the last run was of another raid or another character
+        local lock = ns.LockOf and ns.LockOf(key)
+        if own then
+            if lock and (r.lock == nil or r.lock == lock.id) then
+                for npc in pairs(lock.killed) do r.killed[npc] = true end
+            end
+            return r
+        end
+        local run = { key = key, at = 0, killed = {} }
+        if lock then
+            for npc in pairs(lock.killed) do run.killed[npc] = true end
+            run.lock, run.till = lock.id, lock.till
+        end
+        return run
     end
+    if not own then return { key = key, at = 0, killed = {} } end
     return r
 end
 
@@ -108,34 +141,85 @@ function ns.RaidTill(key)
     return weeklyReset(), false
 end
 
--- The bosses the lockout has as killed join the run by their names (a kill made without us,
--- or before the addon was there). Only a name that is a boss of the raid's way counts.
-local function lockKills(r, index)
-    if not GetSavedInstanceEncounterInfo then return false end
+-- The bosses the lockout has as killed, by their names (a kill made without us, or before
+-- the addon was there). Only a name that is a boss of the raid's way counts. The game may
+-- give an encounter a title after the boss's name ("Bandalar, Summit Guardian"), so the part
+-- before a comma counts too.
+local function lockNames(key)
     local byName = {}
-    for _, b in ipairs((data().boss or {})[r.key] or {}) do
+    for _, b in ipairs((data().boss or {})[key] or {}) do
         if (b[7] or 0) == 0 then
             if type(b[2]) == "string" then byName[b[2]:lower()] = b[1] end
             local own = ns.BossTargetName and ns.BossTargetName(b[1], b[2])
             if type(own) == "string" then byName[own:lower()] = b[1] end
         end
     end
-    local changed = false
+    return byName
+end
+local function lockDead(key, index)
+    local out = {}
+    if not GetSavedInstanceEncounterInfo then return out end
+    local byName = lockNames(key)
     for j = 1, 40 do
         local ok, name, _, dead = pcall(GetSavedInstanceEncounterInfo, index, j)
-        if not ok or type(name) ~= "string" then break end
-        local npc = dead and byName[name:lower()]
-        if npc and not r.killed[npc] then r.killed[npc], changed = true, true end
+        if not ok or type(name) ~= "string" or (issecretvalue and issecretvalue(name)) then break end
+        if dead then
+            local low = name:lower()
+            local npc = byName[low] or byName[low:match("^([^,]+),") or ""]
+            if npc then out[npc] = true end
+        end
+    end
+    return out
+end
+local function lockKills(r, index)
+    local changed = false
+    for npc in pairs(lockDead(r.key, index)) do
+        if not r.killed[npc] then r.killed[npc], changed = true, true end
     end
     return changed
+end
+
+-- The instance (map id) of each raid, for its lockout outside it: learned when the character
+-- stood in it (db.raidMaps), else the ids the game gave on WoW Forever.
+ns.RAID_MAPS = { HYJAL = 2981, BARROW = 3052, ONYXIA = 249 }
+local function raidMap(key)
+    local learned = type(db().raidMaps) == "table" and db().raidMaps[key]
+    return type(learned) == "number" and learned or ns.RAID_MAPS[key]
+end
+local function learnMap(key, inst)
+    if not (key and type(inst) == "number" and isRaid(key)) then return end
+    local d = db()
+    if type(d.raidMaps) ~= "table" then d.raidMaps = {} end
+    d.raidMaps[key] = inst
+end
+
+-- This character's lockout of a raid: { id, till, killed = { npc = true } }, nil without one.
+-- Read once until the game answers again (ns.ForgetLocks on UPDATE_INSTANCE_INFO); a lockout
+-- whose end passed meanwhile counts as none.
+local locks = {}
+function ns.ForgetLocks() locks = {} end
+function ns.LockOf(key)
+    if not key or not isRaid(key) then return nil end
+    local l = locks[key]
+    if l == nil then
+        l = false
+        local id, till, index = ns.RaidLock(raidMap(key))
+        if id then l = { id = id, till = till, killed = lockDead(key, index) } end
+        locks[key] = l
+    end
+    if not l or time() >= l.till then return nil end
+    return l
 end
 
 -- The raid's run set beside the lockout the game lists (UPDATE_INSTANCE_INFO, coming in): a
 -- run of another id, or one whose id ran out, goes with its numbers; else it takes the
 -- lockout's id, its end and its kills. Returns true when something changed.
 function ns.RaidSync()
+    ns.ForgetLocks()
     local d = db()
     local r = d.run
+    -- another character's run is no run here, and is left as it is
+    if r and not mine(r) then r = nil end
     local inst
     if GetInstanceInfo then
         local okI, _, kind, _, _, _, _, _, id = pcall(GetInstanceInfo)
@@ -159,7 +243,8 @@ function ns.RaidSync()
     if cur and isRaid(cur.key) then key = cur.key end
     local id, till, index = ns.RaidLock(inst)
     if not (key and id) then return false end
-    local run = { key = key, at = time(), killed = {}, inst = inst, lock = id, till = till, told = true }
+    learnMap(key, inst)
+    local run = { key = key, at = time(), killed = {}, inst = inst, lock = id, till = till, told = true, who = me() }
     if not lockKills(run, index) then return false end
     d.run = run
     return true
@@ -173,7 +258,7 @@ end
 -- The wing and time of the last kill we saw ourselves in a run that still goes on, nil else.
 -- A run saved before the wing was kept apart takes its last kill.
 function ns.RunWing(run)
-    if not (run and next(run.killed or {})) then return nil end
+    if not (run and next(run.killed or {})) or not mine(run) then return nil end
     local key, at = run.wing, run.wingAt
     if not key and run.wingAt == nil and not run.told then key, at = run.key, run.at end
     if not key or not alive(run) then return nil end
@@ -205,7 +290,7 @@ function ns.MapWings(key)
 end
 
 function ns.NewRun(key)
-    db().run = { key = key, at = time(), killed = {} }
+    db().run = { key = key, at = time(), killed = {}, who = me() }
     if ns.RunStatReset then ns.RunStatReset() end
 end
 
@@ -356,8 +441,9 @@ function ns.NoteRunKill(npc, remote, guid)
     local key = mapOfNpc(npc) or (ns.BossDungeon and ns.BossDungeon(npc))
     if not key then return false end
     local r = ns.Run(key)
-    if r.at == 0 then r = { key = key, at = 0, killed = {}, told = remote or nil } end
+    if r.at == 0 then r = { key = key, at = 0, killed = r.killed or {}, told = remote or nil } end
     r.key = key
+    r.who = me()
     r.killed[npc] = true
     r.each = r.each or {}
     -- the lifetime count (Journal.lua): once a run, and once a creature
@@ -371,6 +457,7 @@ function ns.NoteRunKill(npc, remote, guid)
     -- a raid's run lasts as long as its id: until the weekly reset, then by the lockout itself
     if isRaid(key) then
         r.inst = r.inst or instanceMap()
+        learnMap(key, r.inst)
         r.till = r.till or weeklyReset()
         if C_Timer and C_Timer.After then C_Timer.After(3, function() ns.AskRaidInfo() end) else ns.AskRaidInfo() end
     end

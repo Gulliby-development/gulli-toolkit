@@ -1449,7 +1449,11 @@ local function onEvent(self, event, a1, ...)
         if ns.CheckEnter then ns.CheckEnter() end
     end
     if event == "UPDATE_INSTANCE_INFO" then
-        if ns.RaidSync and ns.RaidSync() and ns.Refresh then ns.Refresh() end
+        -- the lockouts were read again (ns.RaidSync forgets the old reading): the raid's
+        -- Defeated marks follow this character's own lockout, also outside the raid
+        if ns.RaidSync then ns.RaidSync() end
+        if ns.Refresh then ns.Refresh() end
+        if ns.RefreshRun then ns.RefreshRun() end
         return
     end
     if event == "LOOT_READY" then
