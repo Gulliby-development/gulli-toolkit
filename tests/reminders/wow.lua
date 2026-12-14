@@ -156,7 +156,18 @@ function Fake(spec)
         end,
         GetSpellBookItemType = function(slot) return W.book[slot] == "future" and 2 or 1, slot, slot end,
     }
-    C_Spell = { GetSpellName = function(id) return "Spell" .. id end, GetSpellTexture = function() return 1 end }
+    -- W.names[id]: a spell's name, so two ranks share one (else "Spell<id>").
+    W.names = spec.names or {}
+    C_Spell = {
+        GetSpellName = function(id) return W.names[id] or ("Spell" .. id) end,
+        GetSpellTexture = function() return 1 end,
+        GetSpellInfo = function(id)
+            if type(id) ~= "string" then return { name = W.names[id] or ("Spell" .. id), spellID = id } end
+            for _, k in ipairs(W.known) do
+                if (W.names[k] or ("Spell" .. k)) == id then return { name = id, spellID = k } end
+            end
+        end,
+    }
     W.left, W.pet, W.dead = spec.left or {}, spec.pet or false, false
     -- A hunter's pet: W.petSpells = { { spellID =, name =, subName = } } (its spellbook), W.petLevel,
     -- W.petName; W.trainer = { type = 3 (Beast Training), rows = { { name, kind, texture, level, sub } } }

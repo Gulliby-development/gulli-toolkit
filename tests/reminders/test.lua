@@ -15,6 +15,19 @@ test("a buff the class knows and lacks is shown; any rank or group spell counts"
     eq(W.Keys(ns.Missing()), "")
 end)
 
+test("a buff known only by a higher rank counts (WoW Forever keeps the ranks apart)", function()
+    local names = { [1243] = "Power Word: Fortitude", [1244] = "Power Word: Fortitude",
+        [588] = "Inner Fire", [7128] = "Inner Fire" }
+    Fake({ class = "PRIEST", known = { 1244, 7128 }, names = names, auras = { "Power Word: Fortitude" } })
+    local ns = Load()
+    eq(ns.Knows(588), true, "rank 2 known by name")
+    eq(W.Keys(ns.Missing()), "INNER_FIRE")
+    W.auras = { "Power Word: Fortitude", "Inner Fire" }
+    eq(W.Keys(ns.Missing()), "")
+    Fake({ class = "PRIEST", known = {}, names = names })
+    eq(Load().Knows(588), false, "nothing known")
+end)
+
 test("a buff the player does not know yet is not asked for", function()
     Fake({ class = "MAGE", known = { 168 } })
     eq(W.Keys(Load().Missing()), "ARMOR")

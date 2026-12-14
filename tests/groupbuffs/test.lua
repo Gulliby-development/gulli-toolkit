@@ -43,6 +43,15 @@ test("solo priest: your own buffs, in the class order; unknown and default-off o
     eq(show(ns.Plan()), "Power Word: Fortitude@player,Inner Fire@player")
 end)
 
+test("a buff known only by a higher rank counts for every class", function()
+    Fake { known = { [1244] = true }, units = { player = { name = "Me", class = "PRIEST", auras = {} } } }
+    eq(show(Load().Plan()), "Power Word: Fortitude@player", "priest rank 2")
+    Fake { known = { [5232] = true }, units = { player = { name = "Me", class = "DRUID", auras = {} } } }
+    eq(show(Load().Plan()), "Mark of the Wild@player", "druid rank 2")
+    Fake { known = { [19834] = true }, units = { player = { name = "Me", class = "PALADIN", auras = {} } } }
+    eq(show(Load().Plan()), "Blessing of Might@player", "paladin rank 2")
+end)
+
 test("racial self buffs: Touch of Weakness by any known rank, only on you", function()
     Fake { known = { [588] = true, [19262] = true }, db = { groupMin = 0 }, units = party() }
     local ns = Load()
@@ -405,6 +414,13 @@ test("other classes: Battle Shout, the best armor known, an aura, Omen of Clarit
     Fake { known = { [6673] = true }, units = { player = { name = "Me", class = "WARRIOR", auras = {} } } }
     local ns = Load()
     eq(show(ns.Plan()), "Battle Shout@player")
+    -- WoW Forever keeps the ranks apart: a warrior with rank 2 does not know rank 1's id.
+    Fake { known = { [5242] = true }, units = { player = { name = "Me", class = "WARRIOR", auras = {} } } }
+    ns = Load()
+    eq(show(ns.Plan()), "Battle Shout@player", "a higher rank known by name counts")
+    Fake { known = {}, units = { player = { name = "Me", class = "WARRIOR", auras = {} } } }
+    ns = Load()
+    eq(show(ns.Plan()), "", "nothing known, nothing offered")
     Fake { known = { [1459] = true, [168] = true, [7302] = true }, units = { player = { name = "Me", class = "MAGE", auras = {} } } }
     ns = Load()
     eq(show(ns.Plan()), "Arcane Intellect@player,Ice Armor@player", "auto takes the last one known")

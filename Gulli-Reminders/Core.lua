@@ -193,12 +193,26 @@ local function bookSlot(id)
     end
     return "known"
 end
-local function knows(id)
+local function knowsId(id)
     local book = bookSlot(id)
     if book == "future" then return false end
     if IsPlayerSpell and IsPlayerSpell(id) then return true end
     if IsSpellKnown and IsSpellKnown(id) then return true end
     return book == "known"
+end
+-- WoW Forever keeps the ranks apart: once rank 2 is learned, rank 1's id is no longer known
+-- (a level 14 warrior's Battle Shout). The name gives the rank the player has.
+local function knows(id)
+    if not id then return false end
+    if knowsId(id) then return true end
+    if bookSlot(id) == "future" then return false end
+    local name = spellName(id)
+    if name and C_Spell and C_Spell.GetSpellInfo then
+        local ok, info = pcall(C_Spell.GetSpellInfo, name)
+        local other = ok and type(info) == "table" and info.spellID
+        if other and not (issecretvalue and issecretvalue(other)) and other ~= id then return knowsId(other) end
+    end
+    return false
 end
 ns.Knows = knows
 ns.SpellNameOf, ns.SpellIconOf = spellName, spellIcon
