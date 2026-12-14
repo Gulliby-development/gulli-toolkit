@@ -393,8 +393,8 @@ def add_crafted(snap, crafted, rows, listed):
             row = snap["items"].setdefault(str(iid), [name, slot, s["armor"], {2: "uncommon", 3: "rare", 4: "epic"}[quality],
                                                       ilvl, level, "bop", slot if slot in TOKENS else "",
                                                       "Tier Token" if slot in TOKENS else ""])
-            # The site lists some raid pieces with no source: the token says where they come from.
-            if slot in TOKENS and len(row) >= 9 and not row[7] and not row[8]:
+            # The site names only the boss of the token (or nothing): the token's quest, boss and raid win.
+            if slot in TOKENS and len(row) >= 9:
                 row[7], row[8] = slot, "Tier Token"
             pieces.extend(crafted_by.pop(slot, []))
         for slot in list(crafted_by):

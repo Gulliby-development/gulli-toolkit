@@ -19,8 +19,18 @@ jobs:
       - name: Fetch and rebuild
         run: |
           git clone -q --depth 1 https://github.com/Questie/QuestieDB /tmp/questiedb
-          python3 tools/bislist/fetch.py
+          python3 tools/bislist/fetch.py | tee /tmp/fetch.log
           python3 tools/bislist/build_data.py tools/bislist/wowtbc.json Gulli-MyBisList/Data.lua /tmp/questiedb
+
+      - name: Lists the fetch does not read
+        run: |
+          # A list kind the site added (as T1 after pre-raid) is not read until it is a stage
+          # (see My BiS List in AGENTS.md); the daily task reads this line and adds it.
+          if grep -q '^New list on wowtbc.gg' /tmp/fetch.log; then
+            grep '^New list on wowtbc.gg' /tmp/fetch.log | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No new list kinds on wowtbc.gg." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Branch when the lists changed
         run: |

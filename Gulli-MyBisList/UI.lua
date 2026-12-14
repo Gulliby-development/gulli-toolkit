@@ -1055,7 +1055,7 @@ function ns.EnchantMenu() return enchMenu end
 
 -- The gear page ----------------------------------------------------------------------------------------
 
-local STAGE_TABS = { "L20", "L30", "L40", "L50", "PRE" }
+local STAGE_TABS = { "L20", "L30", "L40", "L50", "PRE", "T1" }
 
 -- Whether the list shown is the one the tooltips and notices follow.
 function ns.ShownIsMain()
@@ -1493,7 +1493,7 @@ local function paintControls(list)
     if total <= 0 then total = S.WIDE_W - 2 * S.PAD end
     -- the chip gives way first, down to its narrowest, so nothing of the row lies over another part
     local free = total - used - right - 12 - 36
-    local chipW = math.max(120, math.min(176, math.floor(free)))
+    local chipW = math.max(96, math.min(176, math.floor(free)))
     gear.chip:SetWidth(chipW)
     used = used + chipW
     local words = total - used - right - 12 >= (tonumber(gear.copy:GetWidth()) or 0)
