@@ -25,6 +25,8 @@ SPECS = ["balance-druid", "feral-tank-druid", "feral-dps-druid", "restoration-dr
          "assassination-rogue", "combat-rogue", "subtlety-rogue", "elemental-shaman", "enhancement-shaman",
          "restoration-shaman", "affliction-warlock", "demonology-warlock", "destruction-warlock", "arms-warrior",
          "fury-warrior", "protection-warrior"]
+# The lists of level 60 the site gives per spec: pre-raid, Realistic and the tier 1 raid list (2026-12-14).
+LISTS = ("pre-raid", "pre-raid-realistic", "t1")
 
 
 def get(url):
@@ -40,7 +42,7 @@ def convert(pages):
         ctx = pages[slug]["result"]["pageContext"]
         b = ctx["bisList"]
         sp = {"class": b.get("class"), "spec": b.get("spec"), "simmed": bool(b.get("simmed")), "lists": {}, "enchants": {}}
-        for k in ("pre-raid", "pre-raid-realistic"):
+        for k in LISTS:
             if not b.get(k):
                 continue
             sp["lists"][k] = {sl: [e["id"] for e in l] for sl, l in b[k]["gear"].items()}

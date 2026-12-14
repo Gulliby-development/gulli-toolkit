@@ -27,7 +27,9 @@ TANKS = {"feral tank", "protection"}
 HEALERS = {"restoration", "holy", "discipline"}
 # Our stage keys and the site's list names.
 STAGES = [("L20", "20"), ("L30", "30"), ("L40", "40"), ("L50", "50"), ("PRE", "pre-raid"),
-          ("REAL", "pre-raid-realistic")]
+          ("REAL", "pre-raid-realistic"), ("T1", "t1")]
+# The lists of level 60 (pre-raid, Realistic and the tier 1 raid list): one list per slot, with enchants.
+TOP_LISTS = (("PRE", "pre-raid"), ("REAL", "pre-raid-realistic"), ("T1", "t1"))
 SLOTS = ["head", "neck", "shoulder", "back", "chest", "wrist", "hands", "waist", "legs", "feet",
          "finger1", "finger2", "trinket1", "trinket2", "main", "off", "ranged"]
 # The site's slot names of the pre-raid lists.
@@ -346,7 +348,7 @@ def stage_lists(info, items):
         if not src:
             continue
         out = {}
-        if site.startswith("pre-raid"):
+        if site in {v for _, v in TOP_LISTS}:
             for slot, ids in src.items():
                 out[PRE_SLOT.get(slot, slot)] = ids[:KEEP]
         else:
@@ -444,7 +446,7 @@ def build(snap, extra=None, crafted=None):
             "D.ench = {"]
     for _, slug, info in specs:
         parts = []
-        for key, site in (("PRE", "pre-raid"), ("REAL", "pre-raid-realistic")):
+        for key, site in TOP_LISTS:
             e = info.get("enchants", {}).get(site) or {}
             if e:
                 parts.append(key + "={" + ",".join(
