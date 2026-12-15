@@ -5349,6 +5349,30 @@ test("run tracker height: the panel keeps within the player's height and scrolls
     eq(ns.RunScrollView().aimed, ns.RunScrollView().at)
 end)
 
+test("run tracker height: the hub's Unlock mode sets it with the grip under the mover", function()
+    local W = Fake({ level = 60, instance = "raid" })
+    GetInstanceInfo = function() return "Hyjal Summit", "raid", 0, "", 20, 0, false, 9001 end
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    ns.RefreshRun(true)
+    local m = ns.RunFrame().mover
+    assert(m and m.height == ns.RUN_HEIGHT and m.grip, "the mover has the height grip")
+    ns.MoveRun(true)
+    ns.Skin.SetMoverHeight(m, 600)
+    eq(ns.db.runHeight, 600, "the grip keeps the same setting as the stepper")
+    eq(ns.RunHeight(), 600)
+    ns.Skin.SetMoverHeight(m, 5000)
+    eq(ns.RunHeight(), ns.RUN_H_MAX, "never past the most")
+    ns.Skin.SetMoverHeight(m, nil)
+    eq(ns.RunHeight(), 400, "a right click gives the default back")
+    W.combat = true
+    ns.Skin.SetMoverHeight(m, 700)
+    eq(ns.RunHeight(), 400, "nothing in a fight")
+    W.combat = false
+    ns.MoveRun(false)
+    GetInstanceInfo = nil
+end)
+
 test("the quest tracker keeps under the player's height limit", function()
     Fake({})
     local ns = Load()

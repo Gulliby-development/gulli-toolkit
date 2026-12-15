@@ -28,6 +28,15 @@ local HOW = { guess = { "RUN_GUESS", "RUN_GUESS_TIP", "WARN", "ring" },
               kill = { "RUN_HOW_KILL" }, seen = { "RUN_HOW_SEEN" }, room = { "RUN_HOW_ROOM" },
               gate = { "RUN_HOW_GATE" }, floor = { "RUN_HOW_FLOOR" } }
 
+-- The same limit for the hub's Unlock mode (S.Mover's height): a drag or the wheel on the grip
+-- under the run tracker's mover, a right click gives the default back, Cancel restores it.
+ns.RUN_HEIGHT = S.HeightLimit(function() return ns.db end, "runHeight", ns.DEFAULTS.runHeight,
+    ns.RUN_H_MIN, ns.RUN_H_MAX, function()
+        if ns.DrawRun then ns.DrawRun() end
+        local st = ns.runHeightStepper
+        if st and st.Refresh then pcall(st.Refresh, st) end
+    end)
+
 -- The panel is at most ns.RunHeight() high (owner's request of 2026-12-13). What does not fit
 -- scrolls inside it as one sheet (owner's word later that day: one scroll for the whole panel):
 -- everything between the header and the footer line lies on `sheet` behind `clip`. The secure
@@ -384,7 +393,8 @@ local function build()
     end)
     frame.reals:SetScript("OnLeave", hideTip)
     -- a raid's own parts, built when a raid first shows (buildRaid)
-    S.Mover(frame, { label = L.RUN_TITLE,
+    -- the hub's Unlock mode sets the same limit with the grip under the mover (#1203)
+    S.Mover(frame, { label = L.RUN_TITLE, height = ns.RUN_HEIGHT,
         save = function(p, rp, x, y)
             if ns.db then ns.db.runPoint = { p, rp, x, y } end
             needAim = true
