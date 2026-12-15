@@ -2011,6 +2011,15 @@ test("Ready: repairs, bags, food and drink apart, the hearthstone and class supp
     eq(by.BAGS.ok, false, "5 free slots is under 6")
     eq(by.FOOD.value, "3", "only the bread")
     eq(by.DRINK.value, "4", "only the water")
+    -- an Enriched Manna Biscuit is food and drink at once (its spell is Refreshment)
+    items[3] = { itemID = 13724, stackCount = 51 }
+    by = {}
+    for _, c in ipairs(ns.Readiness()) do by[c.key] = c end
+    eq(by.DRINK.value, "55", "the biscuits count as drink")
+    eq(by.FOOD.value, "54", "and as food")
+    items[3] = nil
+    by = {}
+    for _, c in ipairs(ns.Readiness()) do by[c.key] = c end
     eq(by.HEARTH.ok, false, "the hearthstone waits")
     eq(by.HEARTH.text, "Hearthstone in 25 min")
     eq(by.REPAIR.frac, 0.4, "the bar of the gear is its durability")

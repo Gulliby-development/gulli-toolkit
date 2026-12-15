@@ -163,8 +163,15 @@ ns.READY_ICON = {
     RESTOCK = "Interface\\Icons\\INV_Misc_Bag_08",
 }
 
--- Food and drink in the bags. A drink is an item whose use spell is the game's Drink; anything
--- else of the food and drink class counts as food.
+-- Food that is drink too (its use spell is Refreshment, not Drink): it counts as both. The same
+-- items stand in both lists of the consumable macros (Tweaks/Macros.lua); a new one goes there too.
+ns.FOOD_AND_DRINK = {
+    [13724] = true, -- Enriched Manna Biscuit
+    [19301] = true, -- Alterac Manna Biscuit
+}
+
+-- Food and drink in the bags. A drink is an item whose use spell is the game's Drink, or one of
+-- ns.FOOD_AND_DRINK, which is food as well; anything else of the food and drink class is food.
 function ns.FoodAndDrink()
     local drinkName = spellName(430)
     local food, drink = 0, 0
@@ -173,7 +180,9 @@ function ns.FoodAndDrink()
             local id, count = slotItem(bag, slot)
             if id then
                 local class, sub = itemClass(id)
-                if class == CONSUMABLE and sub == FOOD_DRINK then
+                if ns.FOOD_AND_DRINK[id] then
+                    food, drink = food + (count or 1), drink + (count or 1)
+                elseif class == CONSUMABLE and sub == FOOD_DRINK then
                     local s = itemSpell(id)
                     if drinkName and s == drinkName then drink = drink + (count or 1) else food = food + (count or 1) end
                 end
