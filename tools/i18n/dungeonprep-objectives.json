@@ -2012,6 +2012,15 @@
   ],
   "pl": "Idź za Reginaldem Windsorem przez Stormwind. Chroń go przed niebezpieczeństwem! Porozmawiaj ze Squire Rowe, jeśli musisz znów odnaleźć Reginalda Windsora."
  },
+ "Fully explore the Verdant Labyrinth, the Undergrove, and the Southern Peaks areas of Hyjal Summit.": {
+  "de": "Erkundet die Gebiete Verdant Labyrinth, Undergrove und Southern Peaks auf dem Hyjal Summit vollständig.",
+  "es": "Explora por completo las zonas Verdant Labyrinth, Undergrove y Southern Peaks de Hyjal Summit.",
+  "fr": "Explorez entièrement les zones Verdant Labyrinth, Undergrove et Southern Peaks du Hyjal Summit.",
+  "pl": "Zbadaj w całości obszary Verdant Labyrinth, Undergrove i Southern Peaks na Hyjal Summit.",
+  "pt": "Explore completamente as áreas Verdant Labyrinth, Undergrove e Southern Peaks do Hyjal Summit.",
+  "ru": "Полностью исследуйте области Verdant Labyrinth, Undergrove и Southern Peaks на Hyjal Summit.",
+  "zh": "完整探索Hyjal Summit的Verdant Labyrinth、Undergrove和Southern Peaks区域。"
+ },
  "Gather 10 Atal'ai Tablets for Brohann Caskbelly in Stormwind.": {
   "_need": [
    "pl"
@@ -4207,6 +4216,15 @@
    "pl"
   ],
   "pl": "Udaj się do Blackrock Spire i zbierz 20 Black Dragonspawn Eye. Po wykonaniu zadania wróć do Myrandy the Hag."
+ },
+ "Travel to Blackrock Spire and collect the Eye of Blackhand and Eye of Drakkisath for Loren Ravenlock.": {
+  "de": "Reist zum Blackrock Spire und sammelt das Eye of Blackhand und das Eye of Drakkisath für Loren Ravenlock.",
+  "es": "Viaja a Blackrock Spire y consigue el Eye of Blackhand y el Eye of Drakkisath para Loren Ravenlock.",
+  "fr": "Rendez-vous au Blackrock Spire et récupérez l'Eye of Blackhand et l'Eye of Drakkisath pour Loren Ravenlock.",
+  "pl": "Udaj się do Blackrock Spire i zdobądź Eye of Blackhand oraz Eye of Drakkisath dla Loren Ravenlock.",
+  "pt": "Vá até Blackrock Spire e obtenha o Eye of Blackhand e o Eye of Drakkisath para Loren Ravenlock.",
+  "ru": "Отправляйтесь в Blackrock Spire и добудьте Eye of Blackhand и Eye of Drakkisath для Loren Ravenlock.",
+  "zh": "前往Blackrock Spire，为Loren Ravenlock取得Eye of Blackhand和Eye of Drakkisath。"
  },
  "Travel to Blackrock Spire and destroy General Drakkisath. Return to Marshal Maxwell when the job is done.": {
   "_need": [

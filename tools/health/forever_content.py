@@ -238,7 +238,7 @@ def wowhead_patterns(path=WOWHEAD):
 def check_recipes(qdb, today=None):
     import datetime
     text = open(CRAFT_DATA, encoding="utf-8").read()
-    known = {int(m) for m in re.findall(r'^\[\d+\]=\{"[vqd]",(\d+)', text, re.M)}
+    known = {int(m) for m in re.findall(r'^\[\d+\]=\{"[vqdr]",(\d+)', text, re.M)}
     wh, generated = wowhead_patterns()
     seen = read_seen(RECIPES_SEEN)
     patterns = forever_patterns(qdb)

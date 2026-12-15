@@ -591,6 +591,7 @@ text[92751]="Bringt das Remote Detonator Kit zu Sprite Jumpsprocket im Zwergendi
 text[92752]="Kehrt zu Alba Fairmoon in Westfall zurück."
 text[92753]="Findet die in den Deadmines versteckte Schmiede und platziert die Extra-Destructive Explosives in der Nähe. Trefft Euch dann mit Alba Fairmoon am Ausgang der Deadmines."
 text[92819]="Benutzt den Zünder."
+text[93314]="Erkundet die Gebiete Verdant Labyrinth, Undergrove und Southern Peaks auf dem Hyjal Summit vollständig."
 text[93404]="Reist nach Maraudon, holt eine Vial of Earth Song Water und bringt sie zu Woodwyrd in den Forlorn Gardens in Desolace."
 text[93604]="Reist nach Razorfen Downs, besorgt Virulent Blood of Agamaggan und bringt es zu Kog'thug the Brave im Bristleback Retreat in Desolace. Kog'thug erinnert daran, dass das Blood of Agamaggan aus Razorfen Kraul nicht ausreicht."
 text[93680]="Besorgt den Dalaran Sewer Key für Magus Wordeen Voidglare in Tarren Mill."
@@ -714,6 +715,9 @@ text[98685]="Bringt ein Libram of Binding, 1 Pristine Black Diamond, 2 Large Bri
 text[98815]="Bringt 4 Thicket Raptor Hides zum Gerber James Halloran in Menethil Harbor."
 text[98823]="Bringt das Titan Relic zu Muln Earthfury auf dem Skywatcher Plateau im Nordwesten von Mulgore."
 text[98824]="Bringt das Titan Relic zu High Explorer Magellas in der Hall of Explorers in Ironforge."
+text[98969]="Reist zum Blackrock Spire und sammelt das Eye of Blackhand und das Eye of Drakkisath für Loren Ravenlock."
+text[98970]="Reist zum Blackrock Spire und sammelt das Eye of Blackhand und das Eye of Drakkisath für Loren Ravenlock."
+text[98974]="Reist zum Blackrock Spire und sammelt das Eye of Blackhand und das Eye of Drakkisath für Loren Ravenlock."
 text[99156]="Bringt Riptear's Heart zu Deathguard Linnea."
 text[99187]="Reist nach Blackmaw Hold in Kalimdor und holt das Reliquary of Tyr."
 tips[17]={d="Weitere wachsen im Dungeon."}
