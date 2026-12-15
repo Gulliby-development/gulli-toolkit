@@ -1583,6 +1583,49 @@ test("My BiS: the dungeons by the wanted items they drop, the top picks first; n
     GulliMyBisList = nil
 end)
 
+test("My BiS in the raids: the raid lists count there, a tier 1 piece counts at the boss of its token", function()
+    Fake({ level = 60 })
+    local ns = Load()
+    ns.Toggle()
+    local function drop(key, n) local b = ns.Data.boss[key][n]; return b[9][1][1], b[1] end
+    local dungeonItem = drop("BRD", 1)
+    local raidItem, raidBoss = drop("HYJAL", 1)
+    local onyxia
+    for _, b in ipairs(ns.Data.boss.ONYXIA) do if b[2] == "Onyxia" then onyxia = b[1] end end
+    local asked
+    GulliMyBisList = { api = 1, Wants = function(opts)
+        asked = opts
+        return { { item = raidItem, slot = "neck", slotName = "Neck", rank = 1, raid = true, stage = "T1" },
+                 { item = dungeonItem, slot = "head", slotName = "Head", rank = 2, raid = true, stage = "T1" },
+                 { item = 280455, slot = "head", slotName = "Head", rank = 1, raid = true, stage = "T1", token = 279031 } }
+    end }
+    ns.BisStale()
+    local by = ns.BisByDungeon()
+    eq(asked.raids, true, "the raid lists are asked for")
+    eq(by.by.BRD, nil, "an item of a raid list alone does not count in a dungeon")
+    local hyjal = by.by.HYJAL or {}
+    eq(hyjal[1] and hyjal[1].item, raidItem, "a raid list's item counts in its raid")
+    eq(hyjal[1].npc, raidBoss)
+    local ony = by.by.ONYXIA or {}
+    eq(ony[1] and ony[1].item, 280455, "the tier 1 helm shows as itself")
+    eq(ony[1].npc, onyxia, "at the boss that drops its token")
+    eq(ony[1].token, 279031)
+    assert(ony[1].pct > 0, "with the token's chance")
+    eq(ns.BisUpgrade(279031), true, "the token is marked as an upgrade")
+    local page = ns.TitlePage({ key = "ONYXIA", raid = 40, name = "Onyxia's Lair" }, 60, "bis", {})
+    eq(page.block.kind, "bis")
+    eq(page.block.rows[1].item, 280455)
+    -- the run tracker's badge too
+    local found
+    for _, e in ipairs(ns.RunBisOf(onyxia) or {}) do if e.item == 280455 then found = true end end
+    assert(found, "the run tracker counts the token's piece")
+    for _, e in ipairs(ns.RunBisOf(ns.Data.boss.BRD[1][1]) or {}) do
+        assert(e.item ~= dungeonItem, "a raid list's item never counts in a dungeon's run")
+    end
+    GulliMyBisList = nil
+    ns.BisStale()
+end)
+
 test("the shelves: dungeons and raids are bookmarks on the book's left edge, the picked one sticks out", function()
     Fake({ level = 60 })
     local ns = Load()

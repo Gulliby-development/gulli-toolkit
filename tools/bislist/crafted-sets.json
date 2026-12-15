@@ -1666,5 +1666,39 @@
    "Hyjal Summit",
    "SCHOLO"
   ]
+ },
+ "_source_tokens": "The token items of each place and the classes each kind serves (Method's WoW Forever tier 1 guide; names from Wowhead's WoW Forever pages through Dungeon Journal's snapshot: Warden, Sentinel, Harbinger in that order of ids. The chest's Sentinel and Harbinger tokens have no page there yet and follow that order). Gloves and legs: no token known yet.",
+ "token_ids": {
+  "head": {
+   "Warden": 279031,
+   "Sentinel": 279032,
+   "Harbinger": 279033
+  },
+  "shoulder": {
+   "Warden": 279028,
+   "Sentinel": 279029,
+   "Harbinger": 279030
+  },
+  "chest": {
+   "Warden": 279024,
+   "Sentinel": 279025,
+   "Harbinger": 279026
+  },
+  "feet": {
+   "Warden": 279040,
+   "Sentinel": 279041,
+   "Harbinger": 279042
+  }
+ },
+ "token_groups": {
+  "HUNTER": "Warden",
+  "MAGE": "Warden",
+  "DRUID": "Warden",
+  "WARRIOR": "Harbinger",
+  "SHAMAN": "Harbinger",
+  "WARLOCK": "Harbinger",
+  "PALADIN": "Sentinel",
+  "ROGUE": "Sentinel",
+  "PRIEST": "Sentinel"
  }
 }

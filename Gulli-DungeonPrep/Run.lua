@@ -632,23 +632,28 @@ local function bisOf(npc)
         bisBy = {}
         local want = {}
         if ns.HasBis and ns.HasBis() then
-            local ok, wants = pcall(GulliMyBisList.Wants, { level = true })
+            local ok, wants = pcall(GulliMyBisList.Wants, { level = true, raids = true })
             if ok and type(wants) == "table" then
+                -- by what the boss drops: the item, or the token of a tier 1 piece (ns.BisWantsByDrop)
+                local up = {}
                 for _, w in ipairs(wants) do
-                    if type(w) == "table" and w.item and not w.worse then want[w.item] = w end
+                    if type(w) == "table" and not w.worse then up[#up + 1] = w end
                 end
+                want = ns.BisWantsByDrop(up)
             end
         end
         if next(want) then
-            for _, rows in pairs(data().boss or {}) do
+            for key, rows in pairs(data().boss or {}) do
+                local raid = ns.IsRaid and ns.IsRaid(key)
                 for _, b in ipairs(rows) do
                     local list
                     for _, l in ipairs(b[9] or {}) do
                         local w = want[l[1]]
+                        if w and w.raid and not raid then w = nil end
                         if w then
                             list = list or {}
-                            list[#list + 1] = { item = l[1], quality = l[2], pct = l[3] or 0,
-                                                slotName = w.slotName, rank = w.rank or 99 }
+                            list[#list + 1] = { item = w.item, quality = w.token == nil and l[2] or nil, pct = l[3] or 0,
+                                                slotName = w.slotName, rank = w.rank or 99, token = w.token ~= nil and l[1] or nil }
                         end
                     end
                     if list then bisBy[b[1]] = list end
@@ -658,6 +663,7 @@ local function bisOf(npc)
     end
     return bisBy[npc]
 end
+ns.RunBisOf = bisOf
 
 -- The circles of a dungeon: the bosses on its way in order, then the rares. A group that is
 -- one stop of a run (the arena, the balcony) is one circle. Each: { npc, npcs, name, names,

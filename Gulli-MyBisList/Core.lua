@@ -448,6 +448,31 @@ function ns.LevelList()
     return ns.Resolve(ns.Ref(main.spec, stage)) or main
 end
 
+-- The raid lists' stages: every stage the data has after the pre-raid ones (T1 today), in its
+-- order, so a new kind of list the site adds after them (a T2) joins Dungeon Journal's raids by
+-- itself.
+function ns.RaidStages()
+    local out, after = {}, false
+    for _, stage in ipairs(D.stages or {}) do
+        if after then out[#out + 1] = stage end
+        if stage == "REAL" then after = true end
+    end
+    return out
+end
+-- The main list's spec at each raid stage, once the character is at the top level (the stage of
+-- the level is the pre-raid one): `Wants{ raids = true }` reads them for the raids' loot.
+function ns.RaidLists()
+    local out = {}
+    if ns.AutoStage() ~= "PRE" then return out end
+    local main = ns.Main()
+    if not main then return out end
+    for _, stage in ipairs(ns.RaidStages()) do
+        local list = main.stage == stage and main or ns.Resolve(ns.Ref(main.spec, stage))
+        if list then out[#out + 1] = list end
+    end
+    return out
+end
+
 -- The star: favourite lists, for the whole account.
 function ns.IsFav(ref) return ns.db ~= nil and ns.db.fav[ref] == true end
 function ns.SetFav(ref, on)
@@ -1067,6 +1092,12 @@ function ns.DungeonOf(id)
     local it = D.item[id]
     local s = it and D.src[it[5]]
     if s and s[1] == "boss" and s[3] ~= "" then return s[3] end
+    -- a tier 1 raid piece: the raid whose boss drops its token
+    if s and s[1] == "token" and (s[5] or "") ~= "" then
+        for key, name in pairs(D.dungeons or {}) do
+            if name == s[5] then return key end
+        end
+    end
 end
 
 -- The level the game asks for, when the character has not reached it.
@@ -1635,14 +1666,47 @@ end
 -- For other addons (Dungeon Journal orders its dungeons by it): the wanted items of the main
 -- list with the slot's name, and that list's name. A new field is optional for a reader.
 -- opts (optional): `level` the main list's spec at the character's stage, `all` also the items of
--- the list the character has better than, marked `worse`.
+-- the list the character has better than, marked `worse`, `raids` also the items of the main
+-- spec's raid lists at the top level (ns.RaidLists), those on no other list marked `raid`. A tier 1
+-- raid piece carries `token`, the token item its boss drops for this class.
 GulliMyBisList = GulliMyBisList or {}
 GulliMyBisList.api = 1
 function GulliMyBisList.Wants(opts)
     if not ns.db or ns.paused then return {} end
     opts = type(opts) == "table" and opts or {}
-    local out = ns.Wants(opts.level and ns.LevelList() or nil, opts.all == true)
-    for _, w in ipairs(out) do w.slotName = L["SLOT_" .. w.slot] end
+    local all = opts.all == true
+    local out = ns.Wants(opts.level and ns.LevelList() or nil, all)
+    if opts.raids then
+        -- The raid lists add their items (Dungeon Journal's raids, owner's report of 2026-12-15):
+        -- one marked `raid` (with its `stage`) is on a raid list only, not on the list above.
+        local at = {}
+        for _, w in ipairs(out) do at[w.item] = w end
+        for _, list in ipairs(ns.RaidLists()) do
+            for _, w in ipairs(ns.Wants(list, all)) do
+                local had = at[w.item]
+                if not had then
+                    w.raid, w.stage = true, list.stage
+                    at[w.item] = w
+                    out[#out + 1] = w
+                elseif had.raid and ((had.worse and not w.worse) or (not had.worse == not w.worse and w.rank < had.rank)) then
+                    had.slot, had.rank, had.worse, had.stage = w.slot, w.rank, w.worse, list.stage
+                elseif had.worse and not w.worse then
+                    -- better than what is worn on a raid list: an upgrade all the same
+                    had.worse = nil
+                end
+            end
+        end
+        table.sort(out, function(x, y)
+            if not x.worse ~= not y.worse then return not x.worse end
+            if x.rank ~= y.rank then return x.rank < y.rank end
+            return x.item < y.item
+        end)
+    end
+    for _, w in ipairs(out) do
+        w.slotName = L["SLOT_" .. w.slot]
+        -- a tier 1 raid piece comes from a token: the token item a boss drops for it
+        w.token = D.token and D.token[w.item] or nil
+    end
     return out
 end
 function GulliMyBisList.ListName()
