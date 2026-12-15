@@ -1711,4 +1711,57 @@ test("the tier 1 list: a stage of its own after pre-raid, with its enchants and 
     eq(ns.AutoStage(60), "PRE", "the automatic list stays pre-raid")
 end)
 
+test("Wants{ raids = true }: the raid lists (T1 and any later tab) at the top level, with the token of a tier 1 piece", function()
+    Fake({ hub = true, level = 60, worn = { [1] = 103 }, cdb = { main = "site:WARRIOR_ARMS:PRE" } })
+    local ns = Load()
+    fakeData(ns)
+    local D = ns.Data
+    D.item[104] = { "head", 4, 70, 60, 1, nil, "Item" }
+    D.lists.WARRIOR_ARMS.PRE = { head = { 103 } }
+    D.lists.WARRIOR_ARMS.REAL = { head = { 103 } }
+    D.lists.WARRIOR_ARMS.T1 = { head = { 101, 103 } }
+    D.token = { [101] = 999 }
+    eq(#GulliMyBisList.Wants({ level = true }), 0, "the pre-raid list has nothing better than what is worn")
+    local got = {}
+    for _, w in ipairs(GulliMyBisList.Wants({ level = true, raids = true })) do got[w.item] = w end
+    assert(got[101], "the tier 1 list's head counts")
+    eq(got[101].raid, true, "marked as a raid list's")
+    eq(got[101].stage, "T1")
+    eq(got[101].token, 999, "with the token its boss drops")
+    -- a tab the site adds after T1 joins by itself
+    D.stages[#D.stages + 1] = "T2"
+    D.lists.WARRIOR_ARMS.T2 = { head = { 104, 101, 103 } }
+    got = {}
+    for _, w in ipairs(GulliMyBisList.Wants({ level = true, raids = true })) do got[w.item] = w end
+    eq(got[104] and got[104].stage, "T2", "the new tab's items come too")
+    eq(got[101].rank, 1, "an item keeps its best place")
+    W.level = 50
+    for _, w in ipairs(GulliMyBisList.Wants({ level = true, raids = true })) do
+        eq(w.raid, nil, "below the top level no raid list")
+    end
+    table.remove(D.stages)
+end)
+
+test("the data: raid drops point at Dungeon Journal's raids, tier 1 pieces name their token", function()
+    Fake({ worn = { [1] = 101 } })
+    local ns = Load()
+    local D = ns.Data
+    local raids = {}
+    for _, s in ipairs(D.src) do
+        if s[1] == "boss" then raids[s[3]] = true end
+        assert(s[1] ~= "zone" or (s[3] ~= "Hyjal Summit" and s[3] ~= "Barrow Deeps" and s[3] ~= "Onyxia's Lair"),
+            "a raid is no zone: " .. tostring(s[2]))
+    end
+    assert(raids.HYJAL and raids.BARROW and raids.ONYXIA, "the three raids are boss sources")
+    eq(D.dungeons.HYJAL, "Hyjal Summit")
+    local n = 0
+    for piece, token in pairs(D.token) do
+        n = n + 1
+        assert(D.item[piece] and token >= 279024 and token <= 279042, "a piece and its token")
+    end
+    assert(n > 0, "the tokens are there")
+    eq(D.token[280455], 279031, "the mage's crown: the Warden's helm token")
+    eq(ns.DungeonOf(280455), "ONYXIA", "the journal opens on the raid of its token")
+end)
+
 W.finish()

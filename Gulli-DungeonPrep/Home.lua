@@ -373,7 +373,9 @@ function LINES.bis(r, e, key)
     local place = L.B_PLACE:format(e.rank, e.slotName or "")
     -- an item the character has better than stays readable but steps back
     r:SetAlpha(e.worse and 0.6 or 1)
-    r.sub:SetText(((e.rank == 1 and not e.worse) and S.Hex(S.GOLD) or S.Hex(S.TEXT)) .. place .. "|r" .. S.DOT .. e.boss)
+    -- a tier 1 piece the boss gives as a token
+    local from = e.token and (e.boss .. S.DOT .. L.B_TOKEN) or e.boss
+    r.sub:SetText(((e.rank == 1 and not e.worse) and S.Hex(S.GOLD) or S.Hex(S.TEXT)) .. place .. "|r" .. S.DOT .. from)
     local pct = e.pct or 0
     r.value:SetText(pct > 0 and (math.floor(pct + 0.5) .. "%") or "")
     r.value:SetTextColor(S.TEXT[1], S.TEXT[2], S.TEXT[3], 1)

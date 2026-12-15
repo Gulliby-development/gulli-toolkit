@@ -226,39 +226,64 @@ function ns.BisUpgrade(item)
     if not upgrades then
         upgrades = {}
         if ns.HasBis() then
-            local ok, wants = pcall(GulliMyBisList.Wants, { level = true })
+            local ok, wants = pcall(GulliMyBisList.Wants, { level = true, raids = true })
             if ok and type(wants) == "table" then
                 for _, w in ipairs(wants) do
-                    if type(w) == "table" and type(w.item) == "number" and not w.worse then upgrades[w.item] = true end
+                    if type(w) == "table" and type(w.item) == "number" and not w.worse then
+                        upgrades[w.item] = true
+                        -- the token a boss drops for a wanted tier 1 piece is an upgrade too
+                        if type(w.token) == "number" then upgrades[w.token] = true end
+                    end
                 end
             end
         end
     end
     return upgrades[item] == true
 end
+-- My BiS List's wanted items by the item a boss drops for them (ns.BisWants): the item itself,
+-- and for a tier 1 raid piece the token its boss drops (owner's word of 2026-12-15: a token's
+-- boss drops that BiS piece). `raid` items, on a raid list only (T1 and the lists the site adds
+-- after it), count in a raid alone.
+local function wantsByDrop(wants)
+    local want, n = {}, 0
+    for _, w in ipairs(type(wants) == "table" and wants or {}) do
+        if type(w) == "table" and type(w.item) == "number" and type(w.slot) == "string" then
+            n = n + 1
+            local drop = type(w.token) == "number" and w.token or w.item
+            local had = want[drop]
+            -- one token stands for one piece of the class: the better place wins
+            if not had or (had.worse and not w.worse) or (not had.worse == not w.worse and (w.rank or 99) < (had.rank or 99)) then
+                want[drop] = w
+            end
+        end
+    end
+    return want, n
+end
+ns.BisWantsByDrop = wantsByDrop
 function ns.BisByDungeon()
     if bis then return bis end
     bis = { by = {}, worse = {}, n = 0 }
     if not ns.HasBis() then return bis end
-    local ok, wants = pcall(GulliMyBisList.Wants, { level = true, all = true })
+    local ok, wants = pcall(GulliMyBisList.Wants, { level = true, all = true, raids = true })
     if not ok or type(wants) ~= "table" then return bis end
-    local want = {}
-    for _, w in ipairs(wants) do
-        if type(w) == "table" and w.item then want[w.item] = w; bis.n = bis.n + 1 end
-    end
+    local want
+    want, bis.n = wantsByDrop(wants)
     if bis.n == 0 then return bis end
     for key, rows in pairs((ns.Data and ns.Data.boss) or {}) do
         local seen, list = {}, nil
+        local raid = ns.IsRaid and ns.IsRaid(key)
         for _, b in ipairs(rows) do
             for _, l in ipairs(b[9] or {}) do
                 local w = want[l[1]]
+                if w and w.raid and not raid then w = nil end
                 if w then
                     local pct = ns.Chance and (ns.Chance(b[1], l[1], l[3])) or l[3] or 0
-                    local e = seen[l[1]]
+                    local e = seen[w.item]
                     if not e then
-                        e = { item = l[1], slot = w.slot, slotName = w.slotName, rank = w.rank or 99,
-                              quality = l[2], boss = b[2], npc = b[1], pct = pct, worse = w.worse == true or nil }
-                        seen[l[1]] = e
+                        e = { item = w.item, slot = w.slot, slotName = w.slotName, rank = w.rank or 99,
+                              quality = w.token == nil and l[2] or nil, boss = b[2], npc = b[1], pct = pct, worse = w.worse == true or nil,
+                              token = w.token ~= nil and l[1] or nil }
+                        seen[w.item] = e
                         list = list or {}
                         list[#list + 1] = e
                     elseif pct > e.pct then

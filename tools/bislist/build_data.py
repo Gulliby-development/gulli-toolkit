@@ -58,6 +58,27 @@ DUNGEON = {
     "The Drowned City": "DROWNED", "Krol'dok Stronghold": "KROLDOK", "Alcaz Prison": "ALCAZ",
     "Blackmaw Hold": "BLACKMAW", "Shaper's Terrace": "SHAPERS",
 }
+_journal = None
+
+
+def journal_dungeons():
+    """English name -> Dungeon Journal key of every dungeon and raid of its generator (DUNGEONS in
+    tools/dungeonprep/build_data.py), so a raid the journal adds (Hyjal Summit, Barrow Deeps) is a
+    boss source here by itself. DUNGEON above wins where the site names a place otherwise."""
+    global _journal
+    if _journal is None:
+        import re
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "dungeonprep", "build_data.py")
+        _journal = {}
+        for m in re.finditer(r'^\s*\("([A-Z0-9]+)",\s*\[[^\]]*\],\s*"([^"]+)"', open(path, encoding="utf-8").read(), re.M):
+            _journal.setdefault(m.group(2), m.group(1))
+    return _journal
+
+
+def dungeon_key(kind):
+    return DUNGEON.get(kind) or journal_dungeons().get(kind)
+
+
 # Instances whose wings are Dungeon Journal's dungeons (WINGS in tools/dungeonprep/build_data.py):
 # a drop of the whole instance goes to the wing of its boss, else keeps the instance's key.
 WHOLE = {"BRS", "DIREMAUL", "STRAT"}
@@ -273,6 +294,9 @@ def faction(name, source, kind):
 # The tier 1 tokens by slot: { quest, the boss that drops the token, its raid, the quest's dungeon
 # key }, read from the crafted sets snapshot (Method's WoW Forever tier 1 guide).
 TOKENS = {}
+# A tier 1 raid piece -> the token item its class's kind of token is (Warden, Sentinel, Harbinger),
+# where the snapshot knows it: Dungeon Journal finds the boss that drops it in its loot.
+TOKEN_ITEM = {}
 
 
 def source(name, src, kind):
@@ -296,9 +320,9 @@ def source(name, src, kind):
         return ("vendor", src, kind)
     if kind == "Fishing":
         return ("fish", "", "")
-    if kind in DUNGEON:
-        boss = "" if src.startswith("Multiple") or src == "Trash drop" else src
-        key = DUNGEON[kind]
+    if dungeon_key(kind):
+        boss = "" if src.startswith("Multiple") or src in ("Trash drop", "Trash", "Unknown") else src
+        key = dungeon_key(kind)
         # Dungeon Journal shows the wings of these as dungeons of their own: the boss names it.
         if key in WHOLE:
             key = journal_wings().get(boss, key)
@@ -376,6 +400,8 @@ def add_crafted(snap, crafted, rows, listed):
     them as two variants of that place), and their pieces as snapshot items with their source."""
     TOKENS.clear()
     TOKENS.update(crafted.get("tokens", {}))
+    TOKEN_ITEM.clear()
+    token_ids, groups = crafted.get("token_ids", {}), crafted.get("token_groups", {})
     ids = {int(k) for k in crafted.get("sets", {})}
     rows[:] = [r for r in rows if r[0] not in ids]
     for sid, s in sorted(crafted.get("sets", {}).items(), key=lambda kv: int(kv[0])):
@@ -390,6 +416,9 @@ def add_crafted(snap, crafted, rows, listed):
         for iid, name, slot, quality, ilvl, level in raid:
             pieces.append(iid)
             listed.add(iid)
+            token = token_ids.get(slot, {}).get(groups.get(s["class"], ""))
+            if token:
+                TOKEN_ITEM[iid] = token
             row = snap["items"].setdefault(str(iid), [name, slot, s["armor"], {2: "uncommon", 3: "rare", 4: "epic"}[quality],
                                                       ilvl, level, "bop", slot if slot in TOKENS else "",
                                                       "Tier Token" if slot in TOKENS else ""])
@@ -487,12 +516,17 @@ def build(snap, extra=None, crafted=None):
     for name, key in DUNGEON.items():
         if " / " not in name and ":" not in name and key not in names:
             names[key] = name
+    for name, key in journal_dungeons().items():
+        names.setdefault(key, name)
     names["SM"], names["BRS"], names["DIREMAUL"] = "Scarlet Monastery", "Blackrock Spire", "Dire Maul"
     names["STRAT"] = "Stratholme"
     names.update({"LBRS": "Lower Blackrock Spire", "UBRS": "Upper Blackrock Spire", "DME": "Dire Maul East",
                   "DMW": "Dire Maul West", "DMN": "Dire Maul North", "STRATL": "Stratholme Living",
                   "STRATU": "Stratholme Undead"})
-    out += ["}", "", "-- Dungeon Journal keys -> English name, for a client without Dungeon Journal.",
+    out += ["}", "", "-- Tier 1 raid pieces -> the token item their class gets for them (Dungeon Journal counts the",
+            "-- boss that drops the token).",
+            "D.token = {" + ",".join("[%d]=%d" % kv for kv in sorted(TOKEN_ITEM.items()) if kv[0] in used) + "}"]
+    out += ["", "-- Dungeon Journal keys -> English name, for a client without Dungeon Journal.",
             "D.dungeons = {" + ",".join(k + "=" + lua(v) for k, v in sorted(names.items())) + "}"]
     out += ["", "-- Items: id -> { slot, quality, item level, required level, source, faction (A/H), English name, type }.",
             "D.item = {"]
