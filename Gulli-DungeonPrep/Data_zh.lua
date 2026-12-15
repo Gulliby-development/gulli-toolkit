@@ -591,6 +591,7 @@ text[92751]="把 Remote Detonator Kit 交给 Stormwind 矮人区的 Sprite Jumps
 text[92752]="回到 Westfall 的 Alba Fairmoon 处。"
 text[92753]="找到 Deadmines 中隐藏的熔炉，在附近放置 Extra-Destructive Explosives。然后在 Deadmines 出口与 Alba Fairmoon 会合。"
 text[92819]="使用引爆器。"
+text[93314]="完整探索Hyjal Summit的Verdant Labyrinth、Undergrove和Southern Peaks区域。"
 text[93404]="前往 Maraudon 取得 Vial of Earth Song Water，交给 Desolace 的 Forlorn Gardens 的 Woodwyrd。"
 text[93604]="前往 Razorfen Downs 取得 Virulent Blood of Agamaggan，交给 Desolace 的 Bristleback Retreat 的 Kog'thug the Brave。Kog'thug 提醒说，Razorfen Kraul 里的 Blood of Agamaggan 是不够的。"
 text[93680]="为 Tarren Mill 的 Magus Wordeen Voidglare 取得 Dalaran Sewer Key。"
@@ -714,6 +715,9 @@ text[98685]="把一本 Libram of Binding、1 颗 Pristine Black Diamond、2 块 
 text[98815]="把 4 张 Thicket Raptor Hides 交给 Menethil Harbor 的制皮匠 James Halloran。"
 text[98823]="把 Titan Relic 交给 Mulgore 西北部 Skywatcher Plateau 的 Muln Earthfury。"
 text[98824]="把 Titan Relic 交给 Ironforge 探险者大厅 Hall of Explorers 的 High Explorer Magellas。"
+text[98969]="前往Blackrock Spire，为Loren Ravenlock取得Eye of Blackhand和Eye of Drakkisath。"
+text[98970]="前往Blackrock Spire，为Loren Ravenlock取得Eye of Blackhand和Eye of Drakkisath。"
+text[98974]="前往Blackrock Spire，为Loren Ravenlock取得Eye of Blackhand和Eye of Drakkisath。"
 text[99156]="把 Riptear's Heart 交给 Deathguard Linnea。"
 text[99187]="前往 Kalimdor 的 Blackmaw Hold，取回 Reliquary of Tyr。"
 tips[17]={d="地下城里还有更多。"}

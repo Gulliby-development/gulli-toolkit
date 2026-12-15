@@ -534,11 +534,11 @@ D.quest = {
 [8153]={"Courser Antlers",52,50,0,4,"","Ogtinc",16,42.4,42.6,"Ogtinc",16,42.4,42.6,16,52.1,35.4},
 [8231]={"Wavethrashing",52,50,0,4,"","Ogtinc",16,42.4,42.6,"Ogtinc",16,42.4,42.6,16,69.2,73},
 [8232]={"The Green Drake",52,50,0,4,"","Ogtinc",16,42.4,42.6,"Ogtinc",16,42.4,42.6,1477,0,0},
-[8234]={"Sealed Azure Bag",52,50,0,8,"","Lord Jorach Ravenholdt",36,86,78.9,"Archmage Xylem",16,29.2,40.2,16,44.2,25.2},
+[8234]={"Sealed Azure Bag",52,50,0,8,"","Lord Jorach Ravenholdt",36,86,78.9,"Archmage Xylem",16,29.2,40.2,16,44.4,25.4},
 [8235]={"Encoded Fragments",52,50,0,8,"","Archmage Xylem",16,29.2,40.2,"Archmage Xylem",16,29.2,40.2,16,51.8,38},
 [8236]={"The Azure Key",52,50,0,8,"","Archmage Xylem",16,29.2,40.2,"Lord Jorach Ravenholdt",36,86,78.9,1477,0,0},
 [8250]={"Magecraft",52,50,0,128,"","Thurston Xane",1638,25.2,21,"Sanath Lim-yo",16,28.1,50.1,0,0,0},
-[8251]={"Magic Dust",52,50,0,128,"","Archmage Xylem",16,29.2,40.2,"Archmage Xylem",16,29.2,40.2,16,65.9,28.6},
+[8251]={"Magic Dust",52,50,0,128,"","Archmage Xylem",16,29.2,40.2,"Archmage Xylem",16,29.2,40.2,16,65.9,28.8},
 [8252]={"The Siren's Coral",52,50,0,128,"","Archmage Xylem",16,29.2,40.2,"Archmage Xylem",16,29.2,40.2,16,44.4,53.9},
 [8253]={"Destroy Morphaz",52,50,0,128,"","Archmage Xylem",16,29.2,40.2,"Archmage Xylem",16,29.2,40.2,1477,0,0},
 [8255]={"Of Coursers We Know",52,50,0,16,"","Ogtinc",16,42.4,42.6,"Ogtinc",16,42.4,42.6,16,52.1,35.4},
@@ -625,7 +625,7 @@ D.quest = {
 [79364]={"Eyes on the Sky",33,30,8589934770,64,"H","Rau Cliffrunner",400,46.1,51.7,"Prate Cloudseer",400,53.5,42.6,0,0,0},
 [79366]={"Heed My Call",40,30,8589934770,64,"H","Rau Cliffrunner",400,46.1,51.7,"Rau Cliffrunner",400,46.1,51.7,400,36.7,40.1},
 [79442]={"The Tempest's Weapons",40,30,8589934770,64,"H","Rau Cliffrunner",400,46.1,51.7,"Bath'rah the Windwatcher",36,80.5,66.9,0,0,0},
-[79945]={"Orders from the Grand Crusader",40,35,4294967373,2,"A","",0,0,0,"Katherine the Pure",1519,48.5,49.1,1519,48.5,49.1},
+[79945]={"Orders from the Grand Crusader",40,35,4294967373,2,"A","Orders from the Grand Crusader",0,0,0,"Katherine the Pure",1519,48.5,49.1,1519,48.5,49.1},
 [79946]={"A Brother In Need",40,35,4294967373,2,"A","Katherine the Pure",1519,48.5,49.1,"Aeonas",796,0,0,0,0,0},
 [79963]={"By The Light's Grace",40,35,4294967373,2,"A","Aeonas",796,0,0,"Aeonas",796,0,0,0,0,0},
 [79970]={"Aeonas the Vindicated",40,35,4294967373,2,"A","Aeonas",796,0,0,"Aeonas the Vindicated",1519,48.6,49.1,1519,48.6,49.1},
@@ -716,7 +716,7 @@ D.quest = {
 [84330]={"A Wee Bit O' Necromancy",59,54,0,2,"","Orthas",139,53.5,58.5,"Rotting Dwarf Corpse",139,23.1,73.5,2017,0,0},
 [84332]={"A Thane's Gratitude",59,54,0,2,"","Mysterious Chest",139,23.1,73.5,"Mysterious Chest",139,23.1,73.5,0,0,0},
 [84414]={"Send Me On Me Way",59,54,0,2,"","Rotting Dwarf Corpse",139,23.1,73.5,"Mysterious Chest",139,23.1,73.5,139,23,73.5},
-[86784]={"Sticks and Bones",7,4,8589934770,0,"H","Deathguard Bartholomew",85,58.5,51.4,"Eleanor Shackleton",85,57.3,55.5,85,56.1,53.5},
+[86784]={"Sticks and Bones",7,4,8589934770,0,"H","Deathguard Bartholomew",85,58.5,51.4,"Eleanor Shackleton",85,57.3,55.5,85,56.3,53.5},
 [87288]={"Soft Saber Pelts",7,4,4294967373,0,"A","Aldia",141,55.5,57.1,"Aldia",141,55.5,57.1,141,58.7,58.3},
 [91285]={"Murlocs at the Gates",11,7,8589934770,2,"H","Breton Samuels",85,21.9,45.2,"Breton Samuels",85,21.9,45.2,85,17.8,54},
 [91294]={"Touring the Grounds",11,8,8589934770,2,"H","Breton Samuels",85,21.9,45.2,"Danitha Morr",85,22.1,44.7,85,22,47.2},
@@ -738,7 +738,7 @@ D.quest = {
 [92467]={"Call of Earth",4,3,8589934770,64,"H","Windshaper Boro",16593,42.8,23.6,"Minor Manifestation of Earth",16593,49.7,23.8,0,0,0},
 [92468]={"Call of Earth",4,3,8589934770,64,"H","Minor Manifestation of Earth",16593,49.7,23.8,"Windshaper Boro",16593,42.8,23.6,0,0,0},
 [92514]={"Welcome to Shen'dar Village",6,4,8589934770,0,"H","Constable Aonda",16593,45.7,45.5,"Constable Aonda",16593,45.7,45.5,16593,43,43.2},
-[92515]={"The Problem With Prideclaws",6,4,0,0,"","Indari Sunseam",16593,44.7,44.5,"Indari Sunseam",16593,44.7,44.5,16593,43.2,49.4},
+[92515]={"The Problem With Prideclaws",6,4,0,0,"","Indari Sunseam",16593,44.7,44.5,"Indari Sunseam",16593,44.7,44.5,16593,43.2,49.3},
 [93161]={"The Ancient Hilt",14,1,0,0,"","Ancient Hilt",16593,58.2,24,"Ealaane Nimbuswalker",16593,66,74.3,0,0,0},
 [93176]={"My Little Friends",35,25,0,0,"","Amaryllis Webb",8,25.2,54,"Amaryllis Webb",8,25.2,54,405,52.5,58.3},
 [93197]={"Mending Communications",58,56,0,0,"","Sebelia",616,70.9,51.5,"Innkeeper Vizzie",618,61.4,38.8,0,0,0},
@@ -746,7 +746,7 @@ D.quest = {
 [93406]={"Unfrozen Deliveries",56,56,0,0,"","Innkeeper Vizzie",618,61.4,38.8,"Innkeeper Vizzie",618,61.4,38.8,618,65.3,39.6},
 [93461]={"Welcome to Shen'dar Village",6,4,4294967373,0,"A","Constable Aonda",16593,45.7,45.5,"Constable Aonda",16593,45.7,45.5,16593,45,46.4},
 [93791]={"Speak with Belann",10,10,4294967373,128,"A","Anathamaas Aetherwind",16593,65.9,80.6,"Belann Windwood",16593,62.9,77.4,0,0,0},
-[93797]={"Boughs in the Wind",10,10,4294967373,128,"A","Belann Windwood",16593,62.9,77.4,"Belann Windwood",16593,62.9,77.4,16593,48.6,67.6},
+[93797]={"Boughs in the Wind",10,10,4294967373,128,"A","Belann Windwood",16593,62.9,77.4,"Belann Windwood",16593,62.9,77.4,16593,48.5,67.8},
 [94003]={"The Skybreaker Bulwark",10,10,12884901888,1,"","Seena Skybreaker",16593,59.9,72.9,"Seena Skybreaker",16593,59.9,72.9,16593,56.6,50.4},
 [94373]={"Call of Earth",4,4,4294967373,64,"A","Teo Hammerstorm",1,28.8,66.2,"Teo Hammerstorm",1,28.8,66.2,1,27.7,78.8},
 [94374]={"Call of Earth",4,4,4294967373,64,"A","Teo Hammerstorm",1,28.8,66.2,"Minor Manifestation of Earth",14,44,76.2,0,0,0},
@@ -788,7 +788,7 @@ D.quest = {
 [97243]={"Call of Fire",10,10,8589934592,64,"","Sessaria Skystride",16593,58.3,78.5,"Olariaan Swiftburn",16593,51.2,86.2,0,0,0},
 [97244]={"Call of Fire",10,10,8589934592,64,"","Olariaan Swiftburn",16593,51.2,86.2,"Olariaan Swiftburn",16593,51.2,86.2,16593,64.4,63.7},
 [97245]={"Call of Fire",10,10,8589934592,64,"","Olariaan Swiftburn",16593,51.2,86.2,"Olariaan Swiftburn",16593,51.2,86.2,16593,42.4,68.8},
-[97253]={"Parts and Pieces",15,9,0,0,"","Wrenix the Wretched",17,63.1,36.3,"Wrenix the Wretched",17,63.1,36.3,17,62.3,46.2},
+[97253]={"Parts and Pieces",15,9,0,0,"","Wrenix the Wretched",17,63.1,36.3,"Wrenix the Wretched",17,63.1,36.3,17,61.9,45.9},
 [97257]={"Call of Fire",10,10,8589934592,64,"","Olariaan Swiftburn",16593,51.2,86.2,"Sessaria Skystride",16593,58.3,78.5,16593,58.4,78.8},
 [97277]={"Grund and Gozwin",6,4,4294967373,0,"A","Grund Drokda",1,28.7,67.5,"Grund Drokda",1,28.7,67.5,1,27.3,62.9},
 [97411]={"An Earnest Proposition",60,58,8589934770,2,"H","Mokvar",1637,35,38.3,"Mokvar",1637,35,38.3,1377,46.9,52.8},
@@ -1094,7 +1094,7 @@ D.books = {
 {79095,208185,20,{85,59.4,52.3},1}, -- The Apothecary's Metaphysical Primer
 {79096,210177,20,{130,43.4,41.2},1}, -- Ataeric: On Arcane Curiosities
 {79097,208800,20,{17,62.7,36.3},1}, -- Baxtan: On Destructive Magics
-{79535,213165,35,{33,41.5,50.8},1}, -- Basilisks: Should Petrification be Feared?
+{79535,213165,35,{33,41.5,50.9},1}, -- Basilisks: Should Petrification be Feared?
 {79947,215683,35,{400,34.4,40.1},1}, -- Geomancy: The Stone-Cold Truth
 {79948,215815,35,{36,48.4,57.6},1}, -- Defensive Magics 101
 {79949,215816,35,{45,73.6,65.2},1}, -- A Web of Lies: Debunking Myths and Legends

@@ -710,19 +710,28 @@ def main(root, att_root=None, gdq_root=None):
                 return xy[0], xy[1]
         return 0, 0
 
+    # The zone to show: its own zone, unless it spawns only elsewhere (QuestieDB moved Rexxar
+    # to Desolace and kept Feralas as his zone), then the first zone with a spawn.
+    def home(rec, spawns_key, zone_key):
+        zs = sorted(zones_of(rec, spawns_key, zone_key))
+        zone = rec.get(zone_key) or (zs[0] if zs else 0)
+        if zone and spot(rec, spawns_key, zone) == (0, 0):
+            for z in sorted((rec.get(spawns_key) or {}).keys()):
+                if spot(rec, spawns_key, z) != (0, 0):
+                    return z
+        return zone
+
     def starter(q):
         sb = q.get(Q_STARTED_BY) or {}
         for nid in seq(sb.get(1) or {}):
             n = npcs.get(nid) or {}
-            zs = sorted(zones_of(n, N_SPAWNS, N_ZONE))
-            zone = n.get(N_ZONE) or (zs[0] if zs else 0)
+            zone = home(n, N_SPAWNS, N_ZONE)
             if not zone and n.get(N_NAME) in OUTSIDE_NPCS:
                 return (n[N_NAME],) + OUTSIDE_NPCS[n[N_NAME]]
             return (n.get(N_NAME) or "", zone) + spot(n, N_SPAWNS, zone)
         for oid in seq(sb.get(2) or {}):
             o = objects.get(oid) or {}
-            zs = sorted(zones_of(o, O_SPAWNS, O_ZONE))
-            zone = o.get(O_ZONE) or (zs[0] if zs else 0)
+            zone = home(o, O_SPAWNS, O_ZONE)
             return (o.get(O_NAME) or "", zone) + spot(o, O_SPAWNS, zone)
         for iid in seq(sb.get(3) or {}) or ([q[Q_SOURCE_ITEM]] if q.get(Q_SOURCE_ITEM) else []):
             return item_place(items.get(iid) or {})
@@ -782,15 +791,13 @@ def main(root, att_root=None, gdq_root=None):
         fb = q.get(Q_FINISHED_BY) or {}
         for nid in seq(fb.get(1) or {}):
             n = npcs.get(nid) or {}
-            zs = sorted(zones_of(n, N_SPAWNS, N_ZONE))
-            zone = n.get(N_ZONE) or (zs[0] if zs else 0)
+            zone = home(n, N_SPAWNS, N_ZONE)
             if not zone and n.get(N_NAME) in OUTSIDE_NPCS:
                 return (n[N_NAME],) + OUTSIDE_NPCS[n[N_NAME]]
             return (n.get(N_NAME) or "", zone) + spot(n, N_SPAWNS, zone)
         for oid in seq(fb.get(2) or {}):
             o = objects.get(oid) or {}
-            zs = sorted(zones_of(o, O_SPAWNS, O_ZONE))
-            zone = o.get(O_ZONE) or (zs[0] if zs else 0)
+            zone = home(o, O_SPAWNS, O_ZONE)
             return (o.get(O_NAME) or "", zone) + spot(o, O_SPAWNS, zone)
         return "", 0, 0, 0
 

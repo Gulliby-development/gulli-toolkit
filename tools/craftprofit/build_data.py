@@ -210,7 +210,8 @@ def sources(root, by_name, spell, teaches=None):
             entry = ["v", iid] + vendors[:MAX_VENDORS]
         elif luadata_seq(field(row, I_REWARD_OF)):
             entry = ["q", iid]
-        elif any(luadata_seq(field(row, k)) for k in (I_NPC_DROPS, I_OBJECT_DROPS, I_ITEM_DROPS)):
+        elif any(luadata_seq(field(row, k)) for k in (I_NPC_DROPS, I_OBJECT_DROPS, I_ITEM_DROPS)) \
+                and not raid_only(field, row, iid, npcs):
             entry = ["d", iid]
         elif iid in RAID_PATTERNS:
             # Dungeon Journal's raid loot: it drops in an open WoW Forever raid (Formula: Enchant
@@ -488,6 +489,21 @@ def raid_patterns():
 
 
 RAID_PATTERNS = set()
+
+
+def raid_only(field, row, iid, npcs):
+    """A raid pattern whose droppers the Forever data names but places nowhere (the raid's own
+    mobs, such as the Legashi of Hyjal Summit, with no record or only a name): the raid stays its
+    source, so Atlas Treasury still says where it drops."""
+    if iid not in RAID_PATTERNS:
+        return False
+    if luadata_seq(field(row, I_OBJECT_DROPS)) or luadata_seq(field(row, I_ITEM_DROPS)):
+        return False
+    for n in luadata_seq(field(row, I_NPC_DROPS)):
+        npc = npcs.get(n)
+        if npc and (field(npc, N_ZONE) or field(npc, N_SPAWNS)):
+            return False
+    return True
 
 
 def closed(att, spell, src, train):

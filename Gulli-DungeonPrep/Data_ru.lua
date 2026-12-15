@@ -591,6 +591,7 @@ text[92751]="Принесите Remote Detonator Kit Sprite Jumpsprocket в Дв
 text[92752]="Вернитесь к Alba Fairmoon в Westfall."
 text[92753]="Найдите кузницу, спрятанную в Deadmines, и заложите рядом Extra-Destructive Explosives. Затем встретьтесь с Alba Fairmoon у выхода из Deadmines."
 text[92819]="Используйте детонатор."
+text[93314]="Полностью исследуйте области Verdant Labyrinth, Undergrove и Southern Peaks на Hyjal Summit."
 text[93404]="Отправляйтесь в Maraudon, добудьте Vial of Earth Song Water и отнесите его Woodwyrd в Forlorn Gardens в Desolace."
 text[93604]="Отправляйтесь в Razorfen Downs, добудьте Virulent Blood of Agamaggan и отнесите её Kog'thug the Brave в Bristleback Retreat в Desolace. Kog'thug напоминает, что Blood of Agamaggan из Razorfen Kraul не подойдёт."
 text[93680]="Добудьте Dalaran Sewer Key для Magus Wordeen Voidglare в Tarren Mill."
@@ -714,6 +715,9 @@ text[98685]="Принесите Libram of Binding, 1 Pristine Black Diamond, 2 L
 text[98815]="Отнесите 4 Thicket Raptor Hides кожевнику James Halloran в Menethil Harbor."
 text[98823]="Принесите Titan Relic Muln Earthfury на Skywatcher Plateau на северо-западе Mulgore."
 text[98824]="Принесите Titan Relic High Explorer Magellas в Hall of Explorers в Ironforge."
+text[98969]="Отправляйтесь в Blackrock Spire и добудьте Eye of Blackhand и Eye of Drakkisath для Loren Ravenlock."
+text[98970]="Отправляйтесь в Blackrock Spire и добудьте Eye of Blackhand и Eye of Drakkisath для Loren Ravenlock."
+text[98974]="Отправляйтесь в Blackrock Spire и добудьте Eye of Blackhand и Eye of Drakkisath для Loren Ravenlock."
 text[99156]="Принесите Riptear's Heart Deathguard Linnea."
 text[99187]="Отправляйтесь в Blackmaw Hold в Kalimdor и добудьте Reliquary of Tyr."
 tips[17]={d="Ещё больше растёт внутри подземелья."}
