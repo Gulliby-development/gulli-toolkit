@@ -28,7 +28,13 @@ SNAPSHOT = os.path.join(HERE, "wowhead-dungeons.json")
 # Encounter npc -> the npc whose page has its model and loot (Izha'Rel and Tor'Rel: Tor'Rel).
 PARTS = {253214: 261811}
 KEEP = ("name", "tag", "classification", "displayId", "abilities", "drops", "health", "type")
+# What a page read again never changes: the name, and the rank the snapshot gave it (an NPC page
+# may call a boss of the journal elite, as The Wild King's did, which would drop it).
+STAY = ("name", "classification")
 OWN_PCT = bj.BOSS_PCT   # a world drop never comes this often from one boss
+# ... once enough kills back it: one Shadowgem in 16 kills of a rare is 6%, and luck
+OWN_OUTOF = 50
+OWN_COUNT = 3
 
 
 def merge(snapshot, pages, walk, today=None):
@@ -47,7 +53,8 @@ def merge(snapshot, pages, walk, today=None):
             for drop in drops or []:
                 did = bj.as_int(drop.get("id"))
                 if (did > 0 and did not in zone_ids and (drop.get("quality") or 0) >= bj.MIN_QUALITY
-                        and (drop.get("outof") or 0) >= bj.MIN_OUTOF and bj.pct_of(drop) >= OWN_PCT
+                        and (drop.get("outof") or 0) >= OWN_OUTOF and (drop.get("count") or 0) >= OWN_COUNT
+                        and bj.pct_of(drop) >= OWN_PCT
                         and drop.get("class") != bj.QUEST_CLASS):
                     zone_ids.add(did)
                     zone.append({"id": did, "name": drop.get("name"), "quality": drop.get("quality"),
@@ -59,7 +66,7 @@ def merge(snapshot, pages, walk, today=None):
             page = by_id.get(PARTS.get(npc, npc))
             if page is None:
                 continue
-            b.update({k: page.get(k) for k in KEEP if page.get(k) and k != "name"})
+            b.update({k: page.get(k) for k in KEEP if page.get(k) and k not in STAY})
             b["read"] = today
             own_drops(page.get("drops"), npc)
         for npc in bj.LEVELS:
@@ -74,7 +81,7 @@ def merge(snapshot, pages, walk, today=None):
                 entry["drops"] = part.get("drops") or []
             entry["read"] = today
             if npc in have:
-                have[npc].update({k: v for k, v in entry.items() if v and k != "name"})
+                have[npc].update({k: v for k, v in entry.items() if v and k not in STAY})
                 own_drops(entry["drops"], npc)
                 continue
             entry["minLevel"] = entry["maxLevel"] = None
