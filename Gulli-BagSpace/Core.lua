@@ -6,7 +6,6 @@ local ADDON, ns = ...
 local L = ns.L
 
 local J = ns.J
-local BATCH, STEP = J.BATCH, J.STEP
 ns.DEFAULTS = { want = 5, warnAt = 2, unusable = true, counter = true, popup = true, disenchant = true, bank = false }
 local AH_FACTOR = 2 -- an auction price this many times the vendor price keeps an item off the ticks
 
@@ -147,18 +146,8 @@ function ns.Summary(plan)
     return slots, value
 end
 
--- Sells in steps of 12, so the vendor keeps up; stops when the vendor closes.
-local selling = {}
-local function sellStep()
-    for _ = 1, BATCH do
-        local it = table.remove(selling, 1)
-        if not it then return end
-        if not ns.atMerchant then wipe(selling); return end
-        local id, _, locked = slotInfo(it.bag, it.slot)
-        if id == it.id and not locked then useItem(it.bag, it.slot) end
-    end
-    if #selling > 0 then C_Timer.After(STEP, sellStep) end
-end
+-- Selling goes through J.Sell, which tries again what the server refused.
+local function atMerchant() return ns.atMerchant end
 
 -- Runs inside the OK click: sells at a vendor (in steps), deletes elsewhere, then merges
 -- stacks. DeleteCursorItem is allowed once per hardware event (a second call is blocked),
@@ -168,7 +157,7 @@ function ns.Run(plan)
     if InCombatLockdown() then return 0, 0 end
     ClearCursor()
     local sold, deleted = 0, 0
-    local idle = #selling == 0
+    local selling = {}
     local first, fresh
     for _, it in ipairs(plan.items) do
         if it.checked then
@@ -195,7 +184,7 @@ function ns.Run(plan)
         end
         if GetCursorInfo() then ClearCursor() end
     end
-    if idle and #selling > 0 then sellStep() end
+    if #selling > 0 then J.Sell(selling, nil, atMerchant) end
     ns.StartMerges(plan.merges)
     return sold, deleted
 end
@@ -501,7 +490,6 @@ f:SetScript("OnEvent", function(self, event, a1, ...)
         return
     end
     ns.atMerchant = event == "MERCHANT_SHOW"
-    if not ns.atMerchant then wipe(selling) end
     if ns.Refresh then ns.Refresh(false) end
 end)
 

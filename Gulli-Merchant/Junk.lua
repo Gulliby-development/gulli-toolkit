@@ -212,28 +212,54 @@ ev:RegisterEvent("MERCHANT_SHOW")
 ev:RegisterEvent("MERCHANT_CLOSED")
 ev:SetScript("OnEvent", function(_, event) J.atVendor = event == "MERCHANT_SHOW" end)
 
--- Sells the items in steps of 12 so the vendor keeps up; an item sells only if its slot still
--- holds it. Stops when the vendor closes. done(sold, value) runs at the end.
+-- Sells the items in steps of 12. The server refuses a sale it gets too fast ("Object is busy"):
+-- the slot unlocks and still holds the item. So an item counts as sold only once its slot no
+-- longer holds it, and one the game refused is tried again, up to J.TRIES times. A slot that is
+-- locked waits (its sale is on the way). Stops when the vendor closes (open() false, by default
+-- J.atVendor) or when nothing moved for J.STALL steps. done(sold, value, stopped) runs at the end.
+-- Called while a sale runs, the items join it.
+J.TRIES, J.STALL = 5, 24
 J.selling = false
-function J.Sell(items, done)
-    local i, sold, value = 1, 0, 0
+local queue
+function J.Sell(items, done, open)
+    if J.selling and queue then
+        for _, it in ipairs(items) do queue.items[#queue.items + 1] = { it = it, tries = 0 } end
+        return
+    end
+    local q = { items = {}, sold = 0, value = 0, idle = 0 }
+    for _, it in ipairs(items) do q.items[#q.items + 1] = { it = it, tries = 0 } end
+    queue = q
     J.selling = true
+    local function finish(stopped)
+        J.selling, queue = false, nil
+        if done then done(q.sold, q.value, stopped) end
+    end
     local function step()
-        if not J.atVendor then J.selling = false; if done then done(sold, value, true) end return end
-        for _ = 1, J.BATCH do
-            local it = items[i]
-            if not it then
-                J.selling = false
-                if done then done(sold, value) end
-                return
-            end
+        local isOpen
+        if open then isOpen = open() else isOpen = J.atVendor end
+        if not isOpen then return finish(true) end
+        local left, used, moved = {}, 0, false
+        for _, e in ipairs(q.items) do
+            local it = e.it
             local id, _, locked = slotInfo(it.bag, it.slot)
-            if id == it.id and not locked then
-                useItem(it.bag, it.slot)
-                sold, value = sold + 1, value + (it.value or 0)
+            if id ~= it.id then
+                -- Gone: sold when we tried it; else the player moved it.
+                if e.tries > 0 then q.sold, q.value = q.sold + 1, q.value + (it.value or 0) end
+                moved = true
+            elseif locked then
+                left[#left + 1] = e
+            elseif e.tries < J.TRIES then
+                if used < J.BATCH then
+                    useItem(it.bag, it.slot)
+                    e.tries, used, moved = e.tries + 1, used + 1, true
+                end
+                left[#left + 1] = e
             end
-            i = i + 1
         end
+        q.items = left
+        if #left == 0 then return finish() end
+        q.idle = moved and 0 or q.idle + 1
+        if q.idle >= J.STALL then return finish(true) end
         C_Timer.After(J.STEP, step)
     end
     step()
