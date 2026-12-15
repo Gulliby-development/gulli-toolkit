@@ -1,13 +1,11 @@
 -- The journal part: each dungeon's bosses and rares (from JournalData.lua, collected from
 -- Wowhead's WoW Forever pages), their loot with drop chances, the wishlist with its alert, the
--- player's own kills and drops (which take over the chances after ns.OWN_AFTER kills and add
--- loot the table lacks), the notes, the warning on entering a dungeon with quests not taken,
+-- player's own kills and drops (which add loot the table lacks; the chances are always
+-- Wowhead's, owner's word of 2026-12-15), the notes, the warning on entering a dungeon with quests not taken,
 -- and the guide that pins one stop of the quest route after another.
 
 local ADDON, ns = ...
 local L = ns.L
-
-ns.OWN_AFTER = 10
 
 local function data() return ns.Data or {} end
 
@@ -323,7 +321,7 @@ end
 function ns.Kills(npc) return db("kills")[npc] or 0 end
 
 -- How often the player killed each boss, kept for good (owner's request of 2026-12-11, in
--- place of the bar up to ns.OWN_AFTER): every kill counts once, whatever told us of it (the
+-- place of the old bar of ten kills): every kill counts once, whatever told us of it (the
 -- encounter's end, the game's kill event, a corpse seen or looted, a member of the group), not
 -- only a corpse the player looted. Counted in ns.NoteRunKill (Map.lua) through ns.CountSlain.
 function ns.Slain(npc) return db("slain")[npc] or 0 end
@@ -385,14 +383,11 @@ function ns.ItemRefused(item, value)
 end
 local function ownDrops(npc) return db("drops")[npc] or {} end
 
--- The chance of an item from a boss: the table's, or the player's own after ns.OWN_AFTER kills.
--- Returns the percent and whether it is the player's own.
+-- The chance of an item from a boss: always the table's, Wowhead's, never one counted from the
+-- player's own loot (owner's word of 2026-12-15: a few kills made wild numbers). 0 is no known
+-- chance, shown as a dash.
 function ns.Chance(npc, item, pct)
-    local kills = ns.Kills(npc)
-    if kills >= ns.OWN_AFTER then
-        return math.floor((ownDrops(npc)[item] or 0) * 1000 / kills + 0.5) / 10, true
-    end
-    return pct, false
+    return pct or 0
 end
 
 function ns.Wished(item) return db("wish")[item] == true end
@@ -412,13 +407,13 @@ function ns.SetNote(key, text)
     db("notes")[key] = text ~= "" and text:sub(1, 300) or nil
 end
 
--- One loot line: { item, npc, boss, pct, own, quality, name, link, icon, fits, better,
+-- One loot line: { item, npc, boss, pct, quality, name, link, icon, fits, better,
 -- wish, seen }. `seen` marks an item only the player's own loot showed.
 local function lootLine(npc, bossName, item, quality, pct, seen)
-    local chance, own = ns.Chance(npc, item, pct)
+    local chance = ns.Chance(npc, item, pct)
     local name, link, q, _, equipLoc, icon = itemInfo(item)
     local classID, subclassID, eloc, iconI = itemInstant(item)
-    local line = { item = item, npc = npc, boss = bossName, pct = chance, own = own,
+    local line = { item = item, npc = npc, boss = bossName, pct = chance,
                    quality = q or quality, name = name, link = link, icon = icon or iconI,
                    wish = ns.Wished(item), seen = seen, equipLoc = equipLoc or eloc,
                    classID = classID, subclassID = subclassID }

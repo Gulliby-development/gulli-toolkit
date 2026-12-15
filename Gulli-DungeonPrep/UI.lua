@@ -786,7 +786,7 @@ local function lootTooltip(owner, l)
     if l.zone then
         GameTooltip:AddLine(L.ZONE_DROP, 1, 0.82, 0)
     else
-        local chance = l.pct > 0 and (L.CHANCE:format(l.pct) .. (l.own and ("  " .. L.CHANCE_OWN) or ""))
+        local chance = l.pct > 0 and L.CHANCE:format(l.pct)
             or (l.seen and L.SEEN or L.CHANCE_NONE)
         GameTooltip:AddLine(l.boss .. ":  " .. chance, 1, 0.82, 0)
     end
@@ -941,7 +941,7 @@ local function fillLoot(r, item)
     r.pct:ClearAllPoints()
     r.pct:SetPoint("RIGHT", r.wish, "LEFT", -10, bar and 4 or 0)
     if bar then
-        local c = l.own and S.TEXT or (l.pct < LOW_PCT and S.FAINT or S.Accent())
+        local c = l.pct < LOW_PCT and S.FAINT or S.Accent()
         r.pct:SetText(L.CHANCE:format(l.pct))
         r.pct:SetTextColor(unpack(c))
         paint(r.fill, c)
@@ -1074,7 +1074,7 @@ do
         local edge
         if boss then
             if bar then
-                local col = l.own and S.TEXT or (l.pct < LOW_PCT and S.FAINT or S.Accent())
+                local col = l.pct < LOW_PCT and S.FAINT or S.Accent()
                 c.pct:SetText(L.CHANCE:format(l.pct))
                 c.pct:SetTextColor(unpack(col))
                 paint(c.fill, col)

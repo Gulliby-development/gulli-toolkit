@@ -697,7 +697,7 @@ local function corpse(guid, loot)
     GetLootSourceInfo = function() return guid, 1 end
 end
 
-test("own drops: kills count once per corpse, chances take over after 10, unknown loot is added", function()
+test("own drops: kills count once per corpse, chances stay Wowhead's, unknown loot is added", function()
     local W = Fake({})
     local ns = Load()
     journal(ns)
@@ -710,8 +710,12 @@ test("own drops: kills count once per corpse, chances take over after 10, unknow
     local b = ns.Bosses("DM")[1]
     local by = {}
     for _, l in ipairs(b.loot) do by[l.item] = l end
-    eq(by[5193].pct, 100); eq(by[5193].own, true, "your own chance after 10 kills")
+    local want = 0
+    for _, l in ipairs(ns.Data.boss.DM[1][9]) do if l[1] == 5193 then want = l[3] end end
+    eq(by[5193].pct, want, "the chance stays the table's after 10 kills of your own")
+    eq(by[5193].own, nil, "no own chance")
     eq(by[9999].seen, true, "loot the table lacks is added")
+    eq(by[9999].pct, 0, "an item only you saw shows no chance")
     corpse("Creature-0-1-2-3-12345-1", { { "|Hitem:5193::|h", 3 } })
     W.Fire("LOOT_READY")
     eq(ns.Kills(12345), 0, "a mob that is no boss is not counted")
