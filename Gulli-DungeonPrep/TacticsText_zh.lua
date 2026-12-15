@@ -52,7 +52,7 @@ ns.TacticsTextL = {
     target = { [1] = "主坦克", [7] = "Horror：每次都优先杀", [6] = "Foglurker：不要杀" },
 },
 [250075] = { -- Gharalis the Abyssal
-    why = "开怪前团队要从水里取四颗 Pearls of Elune，水里的 Underdusk Frenzy 鱼群会瞬间咬死一名玩家。战斗中 Boiling Scream 重击整个团队，他的血量打空后，团队只有 30 秒时间打掉 Kathris 之魂 40% 的血量。",
+    why = "开怪前团队要从水里取四颗 Pearls of Elune，水里的 Underdusk Frenzy 鱼群会重创一名玩家。战斗中 Boiling Scream 重击整个团队，他的血量打空后，团队只有 30 秒时间打掉 Kathris 之魂 40% 的血量。",
     how = "Vicious Bite：大约每 20 秒打当前坦克，留下流血。Boiling Scream：打到整个团队，留下 30 秒无法驱散的灼烧。Rotting Spit：吐向三名随机玩家，减速并留下水坑。Reeking Miasma：落在三名随机玩家身上的减益，也会打到他们身边所有人。Piercing Wail：灵魂在她的阶段快结束时击晕整个团队；我们的日志里有，攻略没有提到。Unstable Possession：如果没及时打败灵魂，她会回去，他满血站起来并承受多得多的伤害。",
     all = "开怪前四名有水下呼吸或水栖形态的玩家游到 Pearls of Elune，用安抚野兽或精神安抚让 Underdusk Frenzy 鱼群安静下来，不要和它们打。把首领拉在水边。中了 Reeking Miasma 就跑进水里，远离别人，绝不要在去水里的路上留下 Rotting Spit 的水坑。净化或驱散首领身上的 Abyssal Shield。他的血量打空后，Kathris 之魂出来 30 秒：这段时间打掉她 40% 就赢了。没打到的话，他满血站起来并承受多得多的伤害：开减伤和爆发再来一次。",
     tank = "每次 Vicious Bite 后换坦，主坦克中 Reeking Miasma 时立刻换。把他拉在水边。Kathris 之魂出来时，副坦克接她。",
