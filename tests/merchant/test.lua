@@ -42,6 +42,49 @@ test("many items are sold in steps of twelve", function()
     eq(#W.sold, 16)
 end)
 
+test("a sale the server refuses is tried again, and only real sales count", function()
+    local slots, prices = {}, {}
+    for i = 1, 16 do slots[i] = { 0, i, 100 + i, 1, 0 }; prices[100 + i] = 1 end
+    Fake({ slots = slots, prices = prices })
+    local ns = Load()
+    -- The server takes only the first try of every third item, the rest it drops while busy;
+    -- item 116 is never taken.
+    local use, tries = C_Container.UseContainerItem, {}
+    C_Container.UseContainerItem = function(b, s)
+        tries[s] = (tries[s] or 0) + 1
+        if s == 16 then return end
+        if s % 3 ~= 0 and tries[s] == 1 then return end
+        use(b, s)
+    end
+    W.Fire("MERCHANT_SHOW")
+    for _ = 1, 20 do W.RunTimers() end
+    eq(#W.sold, 15, "every item but the one never taken")
+    eq(tries[16], ns.J.TRIES, "the refused one is given up")
+    eq(#W.timers, 0, "the sale ended")
+    assert(W.printed[#W.printed]:find("sold 15 junk", 1, true), W.printed[#W.printed])
+end)
+
+test("a locked slot waits for its sale and is not sold twice", function()
+    Fake({ slots = { { 0, 1, 10, 1, 0 } }, prices = { [10] = 5 } })
+    Load()
+    local info, use, calls, locked = C_Container.GetContainerItemInfo, C_Container.UseContainerItem, 0, false
+    C_Container.GetContainerItemInfo = function(b, s)
+        local i = info(b, s)
+        if i then i.isLocked = locked end
+        return i
+    end
+    C_Container.UseContainerItem = function() calls = calls + 1; locked = true end
+    W.Fire("MERCHANT_SHOW")
+    for _ = 1, 3 do W.RunTimers() end
+    eq(calls, 1, "one try while the slot is locked")
+    locked = false
+    C_Container.UseContainerItem = use
+    use(0, 1)
+    W.RunTimers()
+    eq(#W.sold, 1)
+    eq(#W.timers, 0)
+end)
+
 test("closing the vendor stops the selling", function()
     local slots = {}
     for i = 1, 14 do slots[i] = { 0, i, 100 + i, 1, 0 } end

@@ -480,9 +480,31 @@ test("only what was bought here is sold at a vendor, and only with the switch or
     ns.Sell()
     eq(#w.used, 2, "two stacks of 20 ore; the third stack is the player's, the fangs are protected")
     for _, u in ipairs(w.used) do eq(u.id, ORE) end
+    eq(ns.Owed()[ORE], 40, "counted once the slots are empty")
+    w.RunTimers()
     eq(ns.Owed()[ORE], nil)
     eq(ns.db.history[2].sold, 40)
     GulliToolkit = nil
+end)
+
+test("a sale the server drops is tried again and counted only once it went", function()
+    local w = Fake(market({ bags = { { ORE, 20 }, { ORE, 20 } } }))
+    local ns = Load()
+    w.ScanAll(ns)
+    ns.Log(ORE, 40, 180, 400)
+    w.Fire("MERCHANT_SHOW")
+    local use, drop = C_Container.UseContainerItem, true
+    C_Container.UseContainerItem = function(b, s)
+        if s == 2 and drop then drop = false; return end
+        use(b, s)
+    end
+    ns.Sell()
+    w.RunTimers()
+    eq(ns.Owed()[ORE], 20, "the dropped stack is still owed")
+    for _ = 1, 3 do w.RunTimers() end
+    eq(ns.Owed()[ORE], nil, "sold on the second try")
+    eq(#w.used, 2)
+    eq(#W.timers, 0, "the sale ended")
 end)
 
 test("the sell switch sells at once; a kept line is not sold", function()

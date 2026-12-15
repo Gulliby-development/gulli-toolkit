@@ -123,11 +123,11 @@ end
 local function slotItem(bag, slot)
     if C_Container and C_Container.GetContainerItemInfo then
         local i = C_Container.GetContainerItemInfo(bag, slot)
-        return i and i.itemID, i and i.stackCount
+        return i and i.itemID, i and i.stackCount, i and i.isLocked
     end
     if GetContainerItemInfo then
-        local _, count, _, _, _, _, link = GetContainerItemInfo(bag, slot)
-        return link and tonumber(link:match("item:(%d+)")), count
+        local _, count, locked, _, _, _, link = GetContainerItemInfo(bag, slot)
+        return link and tonumber(link:match("item:(%d+)")), count, locked
     end
 end
 local function useItem(bag, slot)
@@ -948,20 +948,51 @@ function ns.ToSell()
     return out, worth
 end
 
--- Sells what was bought here, a step of SELL_STEP slots at a time while the vendor is open.
+-- Sells what was bought here, a step of SELL_STEP slots at a time while the vendor is open. The
+-- server drops a sale it gets while busy (the slot unlocks and still holds the item), so a slot
+-- counts as sold only once it no longer holds its item; a refused one is tried again, up to
+-- ns.SELL_TRIES times, and a locked one waits.
+ns.SELL_TRIES, ns.SELL_STALL = 5, 24
+local sale
 function ns.Sell()
-    if not ns.atVendor then return end
-    local list = ns.ToSell()
-    local o = ns.Owed()
-    for i = 1, math.min(ns.SELL_STEP, #list) do
-        local s = list[i]
-        useItem(s.bag, s.slot)
-        o[s.id] = (o[s.id] or 0) - s.n
-        if o[s.id] <= 0 then o[s.id] = nil end
-        markSold(s.id, s.n)
+    if not ns.atVendor or sale then return end
+    sale = { tried = {}, gaveUp = {}, idle = 0 }
+    local function step()
+        if not ns.atVendor then sale = nil; refresh(); return end
+        local o, moved = ns.Owed(), false
+        for key, p in pairs(sale.tried) do
+            local id, _, locked = slotItem(p.bag, p.slot)
+            if id ~= p.id then
+                o[p.id] = (o[p.id] or 0) - p.n
+                if o[p.id] <= 0 then o[p.id] = nil end
+                markSold(p.id, p.n)
+                sale.tried[key], moved = nil, true
+            elseif not locked and p.tries >= ns.SELL_TRIES then
+                sale.tried[key], sale.gaveUp[key] = nil, true
+            end
+        end
+        local used = 0
+        for _, s in ipairs((ns.ToSell())) do
+            if used >= ns.SELL_STEP then break end
+            local key = s.bag .. ":" .. s.slot
+            local p = sale.tried[key]
+            local _, _, locked = slotItem(s.bag, s.slot)
+            if not locked and not sale.gaveUp[key] and (not p or p.tries < ns.SELL_TRIES) then
+                if not p then
+                    p = { bag = s.bag, slot = s.slot, id = s.id, n = s.n, tries = 0 }
+                    sale.tried[key] = p
+                end
+                useItem(s.bag, s.slot)
+                p.tries, used, moved = p.tries + 1, used + 1, true
+            end
+        end
+        refresh()
+        if used == 0 and next(sale.tried) == nil then sale = nil; return end
+        sale.idle = moved and 0 or sale.idle + 1
+        if sale.idle >= ns.SELL_STALL then sale = nil; return end
+        C_Timer.After(0.3, step)
     end
-    if #list > ns.SELL_STEP then C_Timer.After(0.3, ns.Sell) end
-    refresh()
+    step()
 end
 
 function ns.OfferSale()
