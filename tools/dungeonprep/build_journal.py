@@ -279,7 +279,7 @@ def lua_str(s):
 def pct_of(d):
     pct = d.get("pct")
     if pct is None and d.get("outof"):
-        pct = 100.0 * (d.get("count") or 0) / d["outof"]
+        pct = 100.0 * max(d.get("count") or 0, 0) / d["outof"]   # -1: Wowhead gives no count
     return float(pct or 0)
 
 
@@ -495,6 +495,8 @@ def build(snapshot, walk=None):
             if named and "att" in m:  # the chances Wowhead has for either of them
                 m["att"] = [dict(x, quality=best[as_int(x["id"])].get("quality") or x["quality"], pct=pct_of(best[as_int(x["id"])]))
                             if as_int(x["id"]) in best else x for x in m["att"]]
+                # an item Wowhead names white is no boss loot (the Essence of Hakkar)
+                m["att"] = [x for x in m["att"] if not 0 < (x.get("quality") or 0) < MIN_QUALITY]
             att_loot[str(main)] = (att_loot.get(str(main)) or []) + (att_loot.get(str(other)) or [])
             also.append((key, main, other, max(level(o.get("minLevel"), other), level(o.get("maxLevel"), other)),
                          NAMES.get(other, o.get("name"))))
@@ -518,8 +520,10 @@ def build(snapshot, walk=None):
                             best[i] = x
             pool = [best[i] for i in best if seen[i] > 1]
             for b in members:
-                has = {as_int(x.get("id")) for x in b.get("drops") or []}
-                b["drops"] = (b.get("drops") or []) + [x for x in pool if as_int(x["id"]) not in has]
+                # its own chance of a pool item counts when the journal keeps it, else the best one
+                own_kept = [x for x in b.get("drops") or [] if as_int(x.get("id")) not in best or keep_drop(x, own)]
+                has = {as_int(x.get("id")) for x in own_kept}
+                b["drops"] = own_kept + [x for x in pool if as_int(x["id"]) not in has]
         bosses.sort(key=by_walk)
         rares.sort(key=by_walk)
         bosses = by_order(key, bosses, lambda b: as_int(b.get("id")))
