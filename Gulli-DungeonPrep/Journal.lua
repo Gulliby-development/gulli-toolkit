@@ -409,6 +409,15 @@ end
 
 -- One loot line: { item, npc, boss, pct, quality, name, link, icon, fits, better,
 -- wish, seen }. `seen` marks an item only the player's own loot showed.
+-- An item with a copy per faction (D.side: the Head of Onyxia) shows only as the player's own.
+function ns.SideItem(item)
+    local side = (data().side or {})[item]
+    if not side then return true end
+    local mine = UnitFactionGroup and UnitFactionGroup("player")
+    mine = mine == "Alliance" and "A" or mine == "Horde" and "H" or nil
+    return mine == nil or mine == side
+end
+
 local function lootLine(npc, bossName, item, quality, pct, seen)
     local chance = ns.Chance(npc, item, pct)
     local name, link, q, _, equipLoc, icon = itemInfo(item)
@@ -516,12 +525,17 @@ function ns.Bosses(key)
         local known = {}
         for _, l in ipairs(b[9] or {}) do
             known[l[1]] = true
-            local line = lootLine(x.npc, x.name, l[1], l[2], l[3], false)
-            -- Quality 0: the data does not know it (an ATT item); a white one the game names stays out.
-            if l[2] > 0 or (not line.name and not ns.ItemRefused(l[1])) or (line.quality or 0) >= 2 then x.loot[#x.loot + 1] = line end
+            if ns.SideItem(l[1]) then
+                local line = lootLine(x.npc, x.name, l[1], l[2], l[3], false)
+                -- Quality 0: the data does not know it (an ATT item); a white one the game names stays out.
+                if l[2] > 0 or (not line.name and not ns.ItemRefused(l[1])) or (line.quality or 0) >= 2 then x.loot[#x.loot + 1] = line end
+            end
         end
-        for item in pairs(ownDrops(x.npc)) do
-            if not known[item] then x.loot[#x.loot + 1] = lootLine(x.npc, x.name, item, 2, 0, true) end
+        -- A boss of D.only shows only what the table lists: world drops fall from it too (Onyxia).
+        if not (data().only or {})[x.npc] then
+            for item in pairs(ownDrops(x.npc)) do
+                if not known[item] then x.loot[#x.loot + 1] = lootLine(x.npc, x.name, item, 2, 0, true) end
+            end
         end
         table.sort(x.loot, lootOrder)
         out[#out + 1] = x
@@ -707,31 +721,36 @@ function ns.BossLoot(lines)
     return mine, ns.LootBlocks(rest, "kind"), #rest
 end
 
--- Whether the blocks fit a column height high as text: a head and a row per item.
-function ns.BossLootFits(blocks, height, head, row)
-    local need = 0
-    for _, b in ipairs(blocks) do need = need + head + #b.lines * row end
-    return need <= height
-end
--- The blocks as icon tiles in a column width by height: a line per kind beside its label, more
--- lines for a kind with more tiles than fit. The tiles shrink from ns.BOSS_TILE down to
--- ns.BOSS_TILE_MIN until the lines fit: { size, line, per, lines = { n per block }, total }.
-ns.BOSS_TILE, ns.BOSS_TILE_MIN, ns.BOSS_TILE_GAP = 28, 16, 5
-function ns.BossLootTiles(blocks, width, height, label)
-    local size = ns.BOSS_TILE
-    while true do
-        local per = math.max(1, math.floor((width - label + ns.BOSS_TILE_GAP) / (size + ns.BOSS_TILE_GAP)))
-        local total, lines = 0, {}
-        for i, b in ipairs(blocks) do
-            lines[i] = math.ceil(#b.lines / per)
-            total = total + lines[i]
-        end
-        local line = math.min(size + 8, math.floor(height / math.max(1, total)))
-        if line >= size + 2 or size <= ns.BOSS_TILE_MIN then
-            return { size = size, line = math.max(line, size + 2), per = per, lines = lines, total = total }
-        end
-        size = size - 2
+-- The blocks as one list of text entries, a head per kind and a row per item, and the part of it
+-- a column height high shows from the entry offset on (the wheel moves it an entry at a time):
+-- the shown entries { head = block } or { line = l, first = bool }, each with its y, then the
+-- offset as it counts, the highest offset and how many entries there are. Nothing is ever cut,
+-- no head stands last without a row of its own:
+-- at the highest offset the list's end stands in sight.
+function ns.BossLootView(blocks, offset, height, head, row)
+    local flat = {}
+    for _, b in ipairs(blocks) do
+        flat[#flat + 1] = { head = b, h = head }
+        for j, l in ipairs(b.lines) do flat[#flat + 1] = { line = l, first = j == 1, h = row } end
     end
+    local max, tail = #flat, 0
+    while max > 0 and tail + flat[max].h <= height do
+        tail = tail + flat[max].h
+        max = max - 1
+    end
+    if #flat > 0 and max == #flat then max = #flat - 1 end
+    offset = math.max(0, math.min(max, math.floor(tonumber(offset) or 0)))
+    local shown, y = {}, 0
+    for i = offset + 1, #flat do
+        local e = flat[i]
+        if y + e.h > height and #shown > 0 then break end
+        e.y = y
+        shown[#shown + 1] = e
+        y = y + e.h
+    end
+    -- a head whose rows all wait behind the wheel waits with them
+    if #shown > 1 and shown[#shown].head and offset + #shown < #flat then shown[#shown] = nil end
+    return shown, offset, max, #flat
 end
 
 -- Lays blocks into cols columns: each block goes under the shortest column (the left one of
