@@ -4762,19 +4762,23 @@ end)
 
 test("disenchanting: the materials by item level, worth them at the auction, only for an enchanter", function()
     local c = core()
-    -- green armour of level 57 on the safe side: dust 85% of 1.5, essence 13% of 1.5, a shard 2%
+    -- green armour of level 57 by WoW Forever's table: dust 77.5% of 1.5, essence 20% of 1.5, a shard 2.5%
     local m = c.DisenchantMats({ class = 4, quality = 2, ilvl = 57 })
-    eq(m[1][1], 16204); near(m[1][2], 0.85 * 1.5); eq(m[2][1], 16203); near(m[2][2], 0.13 * 1.5); eq(m[3][1], 14344); near(m[3][2], 0.02)
-    -- a weapon: dust 50%, essence 48%, a shard 2%
+    eq(m[1][1], 16204); near(m[1][2], 0.775 * 1.5); eq(m[2][1], 16203); near(m[2][2], 0.2 * 1.5); eq(m[3][1], 14344); near(m[3][2], 0.025)
+    -- a weapon: dust 22.5%, essence 75%, a shard 2.5%
     local w = c.DisenchantMats({ class = 2, quality = 2, ilvl = 57 })
-    near(w[1][2], 0.5 * 1.5); near(w[2][2], 0.48 * 1.5); near(w[3][2], 0.02)
+    near(w[1][2], 0.225 * 1.5); near(w[2][2], 0.75 * 1.5); near(w[3][2], 0.025)
     -- blue gear one shard; no gear, white gear or a bag nothing
     eq(c.DisenchantMats({ class = 4, quality = 3, ilvl = 45 })[1][1], 11177)
-    -- purple gear: three shards up to item level 55, then a Nexus Crystal (1.5 from 61)
+    -- purple gear: three shards up to item level 55, then mostly a Nexus Crystal, else Large Brilliant Shards
     local e = c.DisenchantMats({ class = 4, quality = 4, ilvl = 52 })
     eq(e[1][1], 14343); eq(e[1][2], 3)
     eq(c.DisenchantMats({ class = 2, quality = 4, ilvl = 60 })[1][1], 20725)
-    eq(c.DisenchantMats({ class = 2, quality = 4, ilvl = 65 })[1][2], 1.5)
+    near(c.DisenchantMats({ class = 2, quality = 4, ilvl = 60 })[1][2], 0.8)
+    local big = c.DisenchantMats({ class = 2, quality = 4, ilvl = 65 })
+    near(big[1][2], 0.75 * 1.5); eq(big[2][1], 14344); near(big[2][2], 0.25 * 3)
+    eq(c.DisenchantMats({ class = 4, quality = 2, ilvl = 57, id = 11287 }), nil, "an item the client never disenchants")
+    eq(c.DisenchantMats({ class = 4, quality = 2, ilvl = 57, loc = "INVTYPE_TABARD" }), nil)
     eq(c.DisenchantMats({ class = 4, quality = 1, ilvl = 57 }), nil)
     eq(c.DisenchantMats({ class = 1, quality = 2, ilvl = 57 }), nil)
     eq(c.DisenchantMats({ class = 7, quality = 2, ilvl = 57 }), nil)
@@ -4784,7 +4788,7 @@ test("disenchanting: the materials by item level, worth them at the auction, onl
     st.items[16203] = { name = "Greater Eternal Essence", ah = 20000, age = 0.1 }
     local P = prefs({ chance = 100, disenchant = true })
     local de = c.DisenchantValue(st, P, "robe")
-    near(de, (0.85 * 1.5 * 4000 + 0.13 * 1.5 * 20000) * 0.95, "the shard has no price and counts nothing")
+    near(de, (0.775 * 1.5 * 4000 + 0.2 * 1.5 * 20000) * 0.95, "the shard has no price and counts nothing")
     -- an enchanter disenchants when it brings more; without Enchanting or the switch it sells
     eq(select(2, c.SellValue(st, P, "robe", 0)), "ah")
     st.enchanter = true

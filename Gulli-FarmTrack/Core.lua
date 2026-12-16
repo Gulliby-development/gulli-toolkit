@@ -502,9 +502,10 @@ ns.QUEST_CLASS = 12
 function ns.ItemFacts(id)
     local info = CI.GetItemInfo or GetItemInfo
     if not info then return end
-    local name, _, quality, ilvl, _, _, _, _, _, _, sell, class, _, bind = info(id)
+    local name, _, quality, ilvl, _, _, _, _, loc, _, sell, class, sub, bind = info(id)
     if not name then return end
-    return { quality = quality or 1, ilvl = ilvl or 0, sell = sell or 0, class = class, bind = bind }
+    return { id = id, quality = quality or 1, ilvl = ilvl or 0, sell = sell or 0, class = class, sub = sub,
+             loc = loc, bind = bind }
 end
 
 -- From any price addon (Auctionator, auxForever, Naowh Forever, ...), through the shared reader.
@@ -528,11 +529,13 @@ function ns.CanDisenchant()
 end
 
 -- What disenchanting one gives at the auction: the skin's table shared by every module
--- (S.DisenchantWorth: a green on the safe side, a blue its shard, a purple shards or a Nexus
--- Crystal); nil when it cannot be disenchanted or a material has no price.
+-- (S.DisenchantWorth: WoW Forever's own bands and shares); nil when the game does not disenchant
+-- it or a material has no price.
 function ns.DisenchantValue(f)
     local S = ns.Skin
-    return S and S.DisenchantWorth and S.DisenchantWorth(f.quality, f.ilvl, f.class, ns.AuctionPrice) or nil
+    if not (S and S.DisenchantWorth) then return nil end
+    local worth = S.DisenchantWorth(f.quality, f.ilvl, f.class, ns.AuctionPrice, nil, f)
+    return worth
 end
 
 -- The worth of one item and how it was judged: "vendor", "auction", "disenchant", "quest" (a

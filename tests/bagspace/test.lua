@@ -416,7 +416,9 @@ test("disenchant: the key is bound only while a bag item that can go shows its t
     local b = ns.DisenchantButton()
     eq(b:GetAttribute("type"), "spell"); eq(b:GetAttribute("spell"), 13262)
     eq(b:GetAttribute("target-bag"), 0); eq(b:GetAttribute("target-slot"), 2)
-    assert(lines[1] and lines[1].left:match("^N"), "the line names the key: " .. tostring(lines[1] and lines[1].left))
+    local last = lines[#lines]
+    eq(last.group, "note")
+    assert(last.left:match("^N"), "the line names the key: " .. tostring(last.left))
     ns.DisenchantTip(62, tipFor(slotButton(0, 3)))
     eq(W.Bound("N"), nil, "a white cap lets go of the key")
     ns.DisenchantTip(61, tipFor(slotButton(0, 2)))
@@ -425,8 +427,85 @@ test("disenchant: the key is bound only while a bag item that can go shows its t
     GulliToolkit = nil
 end)
 
+test("disenchant: the tooltip says what a disenchant brings, only to an enchanter, with its own switch", function()
+    local ns = deFake()
+    -- the green boots are armour of item level 30: 75% of 1.5 Soul Dust, 20% of 1.5 Greater Astral
+    -- Essence, 5% a Large Glimmering Shard
+    ns.Skin.AuctionPrice = function(id) return ({ [11083] = 400, [11082] = 3000, [11084] = 10000 })[id] end
+    C_Item.GetItemNameByID = function(id) return id == 11083 and "Soul Dust" or nil end
+    local lines = ns.DisenchantValueLines(60)
+    eq(#lines, 4, "the value and a line per material")
+    eq(lines[1].group, "price"); eq(lines[1].left, ns.L.TIP_DE_VALUE)
+    local worth = math.floor(0.75 * 1.5 * 400 + 0.2 * 1.5 * 3000 + 0.05 * 10000 + 0.5)
+    eq(lines[1].right, ns.Skin.MoneyText(worth))
+    eq(lines[2].left, "Soul Dust"); eq(lines[2].right, "x1.1"); eq(lines[2].sub, true)
+    eq(lines[3].left, "...", "a name the client still loads"); eq(lines[3].right, "x0.3")
+    eq(lines[4].right, "x0.1")
+    -- any tooltip shows it, in a fight too; the key is another matter
+    local other = W.stub()
+    W.combat = true
+    eq(#ns.DisenchantTip(60, other), 4)
+    W.combat = false
+    -- without prices the materials still show, with no sum
+    ns.Skin.AuctionPrice = function() return nil end
+    lines = ns.DisenchantValueLines(60)
+    eq(#lines, 4); eq(lines[1].right, nil)
+    -- with the Arcane Salvager's buff half a unit more of dust and essence
+    C_UnitAuras = { GetPlayerAuraBySpellID = function(id) return id == ns.Skin.DE_SALVAGER_AURA and {} or nil end }
+    lines = ns.DisenchantValueLines(60)
+    eq(lines[1].left, ns.L.TIP_DE_BOOSTED); eq(lines[2].right, "x1.5")
+    C_UnitAuras = nil
+    -- nothing for what cannot be disenchanted, with the switch off or without Enchanting
+    eq(#ns.DisenchantValueLines(62), 0, "white"); eq(#ns.DisenchantValueLines(64), 0, "a shirt")
+    eq(#ns.DisenchantValueLines(65), 0, "a potion"); eq(#ns.DisenchantValueLines(999), 0, "an unknown item")
+    ns.db.deValue = false
+    eq(#ns.DisenchantValueLines(60), 0)
+    ns = deFake(false)
+    eq(#ns.DisenchantValueLines(60), 0, "no Enchanting")
+    GulliToolkit = nil
+end)
+
+test("disenchant: the skin's rule; what the client flags or the game refused is never offered", function()
+    local ns = deFake()
+    assert(ns.DisenchantTarget(0, 1), "the green boots")
+    W.items[60].ilvl = 3
+    eq(ns.DisenchantTarget(0, 1), nil, "under the lowest band")
+    W.items[60].ilvl = 30
+    W.items[61].subclassID = 20
+    eq(ns.DisenchantTarget(0, 2), nil, "a fishing pole")
+    W.items[61].subclassID = nil
+    -- an item of the client's own list
+    W.items[11288] = { name = "Flagged Wand", quality = 2, price = 5, classID = 2 }
+    W.bags[0].slots[3] = { id = 11288, count = 1 }
+    eq(ns.DisenchantTarget(0, 3), nil)
+    -- the game refuses the boots after a press of the key: remembered
+    SPELL_FAILED_CANT_BE_DISENCHANTED = "Item cannot be disenchanted"
+    W.Fire("UI_ERROR_MESSAGE", 50, SPELL_FAILED_CANT_BE_DISENCHANTED)
+    assert(ns.DisenchantTarget(0, 1), "a refusal with no press says nothing")
+    ns.NoteDisenchantTry(60)
+    W.Fire("UI_ERROR_MESSAGE", 50, "Inventory is weird")
+    assert(ns.DisenchantTarget(0, 1), "another error")
+    W.Fire("UI_ERROR_MESSAGE", 50, SPELL_FAILED_CANT_BE_DISENCHANTED)
+    eq(ns.db.noDE[60], true)
+    eq(ns.DisenchantTarget(0, 1), nil, "never offered again")
+    eq(#ns.DisenchantValueLines(60), 0, "and no value in its tooltip")
+    -- a refusal long after the press is not about it
+    ns.NoteDisenchantTry(61)
+    W.now = W.now + 10
+    W.Fire("UI_ERROR_MESSAGE", 50, SPELL_FAILED_CANT_BE_DISENCHANTED)
+    eq(ns.db.noDE[61], nil)
+    -- a broken save is no list; /gbs reset forgets
+    SlashCmdList.GULLIBAGSPACE("reset")
+    eq(next(ns.db.noDE), nil)
+    assert(ns.DisenchantTarget(0, 1))
+    SPELL_FAILED_CANT_BE_DISENCHANTED = nil
+    GulliToolkit = nil
+end)
+
 test("disenchant: no key set, no binding", function()
     local ns = deFake()
+    for _, line in ipairs(ns.DisenchantTip(61, tipFor(slotButton(0, 2)))) do eq(line.group, "price", "only the value lines") end
+    ns.db.deValue = false
     eq(#ns.DisenchantTip(61, tipFor(slotButton(0, 2))), 0)
     eq(ns.Armed(), nil)
     GulliToolkit = nil

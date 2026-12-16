@@ -168,8 +168,8 @@ end
 local function itemInfo(id)
     local f = (C_Item and C_Item.GetItemInfo) or GetItemInfo
     if not f then return 0, 0, 1 end
-    local _, _, quality, ilvl, _, _, _, _, _, _, sell, class, _, bind = f(id)
-    return sell or 0, bind or 0, quality or 1, ilvl, class
+    local _, _, quality, ilvl, _, _, _, _, loc, _, sell, class, sub, bind = f(id)
+    return sell or 0, bind or 0, quality or 1, ilvl, class, sub, loc
 end
 local function count(id, bank)
     local f = (C_Item and C_Item.GetItemCount) or GetItemCount
@@ -507,7 +507,7 @@ end
 
 local function itemFor(state, id)
     if state.items[id] then return end
-    local sell, bind, quality, ilvl, class = itemInfo(id)
+    local sell, bind, quality, ilvl, class, sub, loc = itemInfo(id)
     local ah, age = ns.AuctionPrice(id)
     local bags = count(id)
     local bank = math.max(0, count(id, true) - bags)
@@ -525,7 +525,8 @@ local function itemFor(state, id)
     state.items[id] = { name = nameFor(id), vend = sell, bop = bind == 1, quality = quality,
                         ah = ah, age = age, buy = buy, buyEst = not seen and buy ~= nil or nil, bags = bags, bank = bank,
                         mail = mail, way = way > 0 and way or nil, alts = alts, altWho = who,
-                        gather = gather, lots = ns.db.lots[id], ilvl = ilvl, class = class }
+                        gather = gather, lots = ns.db.lots[id], ilvl = ilvl, class = class,
+                        id = id, sub = sub, loc = loc }
     -- crafted gear an enchanter may disenchant: its materials need their prices too
     if state.enchanter then
         for _, m in ipairs(ns.DisenchantMats(state.items[id]) or {}) do itemFor(state, m[1]) end

@@ -67,20 +67,20 @@ local I = C_Item or {}
 -- name, quality, icon, sell price of one, stack size, item class, item level; nil while the client does not
 -- know the item (then the client is asked to load it, unless noLoad).
 function ns.ItemInfo(item, noLoad)
-    local name, q, stack, icon, sell, class, level
+    local name, q, stack, icon, sell, class, level, sub, loc
     if I.GetItemInfo then
-        local n, _, q1, lv, _, _, _, st, _, ic, sp, cl = I.GetItemInfo(item)
-        name, q, stack, icon, sell, class, level = n, q1, st, ic, sp, cl, lv
+        local n, _, q1, lv, _, _, _, st, lo, ic, sp, cl, sb = I.GetItemInfo(item)
+        name, q, stack, icon, sell, class, level, sub, loc = n, q1, st, ic, sp, cl, lv, sb, lo
     elseif GetItemInfo then
-        local n, _, q1, lv, _, _, _, st, _, ic, sp, cl = GetItemInfo(item)
-        name, q, stack, icon, sell, class, level = n, q1, st, ic, sp, cl, lv
+        local n, _, q1, lv, _, _, _, st, lo, ic, sp, cl, sb = GetItemInfo(item)
+        name, q, stack, icon, sell, class, level, sub, loc = n, q1, st, ic, sp, cl, lv, sb, lo
     end
     if not name then
         local id = type(item) == "number" and item or tonumber(tostring(item):match("item:(%d+)"))
         if id and not noLoad and I.RequestLoadItemDataByID then pcall(I.RequestLoadItemDataByID, id) end
         return nil
     end
-    return name, q or 1, icon, sell or 0, math.max(1, stack or 1), class, level or 0
+    return name, q or 1, icon, sell or 0, math.max(1, stack or 1), class, level or 0, sub, loc
 end
 
 -- Does the player want items of this quality and class on the vendor list (prefs: gear with
@@ -365,9 +365,9 @@ end
 -- materials have a price. The vendor list's kinds and qualities do not apply to it.
 local function deOf(id)
     if not scan.de then return nil end
-    local name, q, _, _, _, class, level = ns.ItemInfo(id, true)
+    local name, q, _, _, _, class, level, sub, loc = ns.ItemInfo(id, true)
     if not name or not ns.GEAR_CLASSES[class or -1] then return nil end
-    return ns.DisenchantFloor(q, level, ns.MatPrice, class)
+    return ns.DisenchantFloor(q, level, ns.MatPrice, class, { id = id, sub = sub, loc = loc })
 end
 
 local function wantedLine(line)

@@ -6,7 +6,8 @@ local ADDON, ns = ...
 local L = ns.L
 
 local J = ns.J
-ns.DEFAULTS = { want = 5, warnAt = 2, unusable = true, counter = true, popup = true, disenchant = true, bank = false }
+ns.DEFAULTS = { want = 5, warnAt = 2, unusable = true, counter = true, popup = true, disenchant = true, bank = false,
+                deValue = true }
 local AH_FACTOR = 2 -- an auction price this many times the vendor price keeps an item off the ticks
 
 -- Game API wrappers.
@@ -390,15 +391,57 @@ function ns.KnowsDisenchant()
     return false
 end
 
--- Green, blue and purple weapons and armour, never a shirt or tabard, and never what the junk
--- rules keep (protected items, equipment sets, tools, quest items).
+-- The item level of an item (the retail call first), nil while the client does not know it.
+function ns.ItemLevel(id)
+    local get = C_Item and C_Item.GetItemInfo or GetItemInfo
+    if not (get and id) then return nil end
+    local ok, _, _, _, level = pcall(get, id)
+    return ok and type(level) == "number" and level > 0 and level or nil
+end
+
+-- What the game disenchants is the skin's rule, shared by every module (S.CanDisenchant: green,
+-- blue and purple weapons and armour of an item level with a band, never a shirt, a tabard or an
+-- item the client flags; the list and the idea of learning a refusal are DustFlip's, MIT, see
+-- Skin.lua), and never what the junk rules keep (protected items, equipment sets, tools, quest
+-- items) or what the game refused before (`noDE`). An item level the client does not know yet
+-- holds nothing back.
 function ns.CanDisenchant(it)
     if not it or J.Never(it) then return false end
-    if it.classID ~= 2 and it.classID ~= 4 then return false end
-    local q = it.quality or 1
-    if q < 2 or q > 4 then return false end
-    if it.equipLoc == "INVTYPE_BODY" or it.equipLoc == "INVTYPE_TABARD" then return false end
+    return ns.Skin.CanDisenchant(it.quality or 1, ns.ItemLevel(it.id) or 999, it.classID, it.id, it.subclassID,
+                                 it.equipLoc, ns.db and ns.db.noDE)
+end
+
+-- The key was pressed for this item; when the game answers that it cannot be disenchanted within
+-- NO_DE_WAIT seconds, the item is remembered and never offered again (`/gbs reset` forgets).
+ns.NO_DE_WAIT = 2
+function ns.NoteDisenchantTry(id)
+    ns.deTry = id and { id = id, at = GetTime and GetTime() or 0 } or nil
+end
+function ns.DisenchantRefused(msg)
+    local try = ns.deTry
+    if not (try and ns.db and msg == SPELL_FAILED_CANT_BE_DISENCHANTED and msg ~= nil) then return false end
+    ns.deTry = nil
+    if (GetTime and GetTime() or 0) - try.at > ns.NO_DE_WAIT then return false end
+    if type(ns.db.noDE) ~= "table" then ns.db.noDE = {} end
+    ns.db.noDE[try.id] = true
+    if ns.HideDisenchant then ns.HideDisenchant() end
     return true
+end
+
+-- What one disenchant of an item would bring: the worth at the auction (nil without prices for
+-- its materials) and the materials { { id, count, chance }, ... }; nil for what cannot be
+-- disenchanted. The skin's table, with the Arcane Salvager's buff when the player stands in it.
+function ns.DisenchantValue(id)
+    local S = ns.Skin
+    local get = C_Item and C_Item.GetItemInfo or GetItemInfo
+    if not (id and get and S.DisenchantMats) then return nil end
+    local ok, name, _, quality, level, _, _, _, _, loc, _, _, class, sub = pcall(get, id)
+    if not (ok and name and quality and level) then return nil end
+    local opts = { id = id, sub = sub, loc = loc, learned = ns.db and ns.db.noDE, salvager = S.DisenchantBoosted() }
+    local mats = S.DisenchantMats(quality, level, class, opts)
+    if not mats then return nil end
+    local worth = S.DisenchantWorth(quality, level, class, function(mat) return ahPrice(mat) end, nil, opts)
+    return worth, mats, opts.salvager
 end
 
 -- The item at a bag slot when the key would disenchant it now, else nil.
@@ -446,6 +489,7 @@ f:SetScript("OnEvent", function(self, event, a1, ...)
         if type(ns.db.keep) ~= "table" then ns.db.keep = {} end
         if type(ns.db.junk) ~= "table" then ns.db.junk = {} end
         if type(ns.db.bankNever) ~= "table" then ns.db.bankNever = {} end
+        if type(ns.db.noDE) ~= "table" then ns.db.noDE = {} end
         J.Attach(ns.db.junk)
         J.OnChange(function() if ns.Refresh then ns.Refresh(true) end end)
         J.InstallMarks({ JUNK_TIP = L.JUNK_TIP, ALWAYS_TIP = L.ALWAYS_TIP, MARKED = L.MARKED, UNMARKED = L.UNMARKED })
@@ -477,6 +521,7 @@ f:SetScript("OnEvent", function(self, event, a1, ...)
         -- Retail sends (type, message), older clients only the message.
         local msg = (...) or a1
         if type(msg) ~= "string" or (issecretvalue and issecretvalue(msg)) then return end
+        if ns.DisenchantRefused(msg) then return end
         if ns.db.popup and (msg == ERR_INV_FULL or msg == ERR_BAG_FULL) and not InCombatLockdown()
             and ns.ShowPopup then
             ns.ShowPopup()
@@ -500,6 +545,7 @@ SlashCmdList.GULLIBAGSPACE = function(msg)
     if msg == "reset" then
         wipe(ns.db.keep)
         wipe(ns.db.bankNever)
+        if type(ns.db.noDE) == "table" then wipe(ns.db.noDE) end
         print("|cff9ad0ffGulli Bag Space|r: " .. L.RESET_DONE)
         if ns.Refresh then ns.Refresh(true) end
         return
@@ -518,6 +564,7 @@ ns.OPT_ICON = {
     counter = "Interface\\Icons\\INV_Misc_Bag_08",
     popup = "Interface\\Icons\\INV_Misc_Bag_10",
     disenchant = "Interface\\Icons\\INV_Enchant_Disenchant",
+    deValue = "Interface\\Icons\\INV_Enchant_DustStrange",
     bank = "Interface\\Minimap\\Tracking\\Banker",
 }
 

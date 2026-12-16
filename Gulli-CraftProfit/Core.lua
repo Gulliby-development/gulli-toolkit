@@ -278,12 +278,12 @@ end
 
 -- The materials one disenchant of an item gives on average: { { id, n } }; nil for anything but
 -- green, blue or purple weapons and armour (the item's `class`, `quality` and `ilvl` from the
--- scan). The table is the skin's, shared by every module (S.DisenchantMats): a green on the safe
--- side, a blue its shard, a purple shards or a Nexus Crystal.
+-- scan). The table is the skin's, shared by every module (S.DisenchantMats): WoW Forever's own
+-- bands and shares, and never an item the game does not disenchant (the item's `id`, `sub`, `loc`).
 function ns.DisenchantMats(it)
     local S = ns.Skin
     if not (it and S and S.DisenchantMats) then return nil end
-    return S.DisenchantMats(it.quality, it.ilvl, it.class)
+    return S.DisenchantMats(it.quality, it.ilvl, it.class, it)
 end
 
 -- What one disenchant brings at the auction after its cut; nil while a material has no price.

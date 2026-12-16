@@ -123,7 +123,8 @@ local function build()
 
     local rows = {}
     for _, o in ipairs({ { "unusable", L.OPT_UNUSABLE }, { "counter", L.OPT_COUNTER }, { "popup", L.OPT_POPUP },
-                             { "disenchant", L.OPT_DISENCHANT }, { "bank", L.OPT_BANK } }) do
+                             { "disenchant", L.OPT_DISENCHANT }, { "deValue", L.OPT_DEVALUE },
+                             { "bank", L.OPT_BANK } }) do
         local key = o[1]
         rows[#rows + 1] = { o[2], nil, function() return ns.db[key] end, function(v)
             ns.db[key] = v
@@ -244,6 +245,8 @@ function ns.DisenchantButton()
     de:RegisterForClicks("AnyUp", "AnyDown")
     de:SetAttribute("type", "spell")
     de:SetAttribute("spell", ns.DISENCHANT)
+    -- which item the press was for, so a refusal of the game can be remembered
+    de:HookScript("PostClick", function() if deId then ns.NoteDisenchantTry(deId) end end)
     de:Show()
     return de
 end
@@ -283,15 +286,43 @@ local function keyText(key)
     return GetBindingText and GetBindingText(key) or key
 end
 
--- The tooltip of an item: arms the key for its bag slot and adds the line that names the key.
+-- A count of a material on average: "1.2", a whole number without its ".0".
+local function avg(n)
+    local text = ("%.1f"):format(n)
+    return (text:gsub("%.0$", ""))
+end
+
+-- The lines of what a disenchant of this item brings, for an enchanter (the `deValue` switch):
+-- the worth at the auction when the materials have prices, and each material with its count on
+-- average under it. Any tooltip, in a fight too: it only reads the item.
+function ns.DisenchantValueLines(id)
+    local out = {}
+    if not (ns.db and ns.db.deValue and id and ns.KnowsDisenchant()) then return out end
+    local ok, worth, mats, boosted = pcall(ns.DisenchantValue, id)
+    if not ok or not mats then return out end
+    local name = C_Item and C_Item.GetItemNameByID
+    out[1] = { group = "price", icon = ns.OPT_ICON.disenchant, left = boosted and L.TIP_DE_BOOSTED or L.TIP_DE_VALUE,
+               right = worth and S.MoneyText(math.floor(worth + 0.5)) or nil, color = S.MUTED }
+    for _, m in ipairs(mats) do
+        local okName, text = pcall(function() return name and name(m[1]) or (GetItemInfo and GetItemInfo(m[1])) end)
+        out[#out + 1] = { group = "price", sub = true, left = okName and type(text) == "string" and text or "...",
+                          right = "x" .. avg(m[2]), color = S.MUTED, rcolor = S.TEXT }
+    end
+    return out
+end
+
+-- The tooltip of an item: what its disenchant brings, and for a bag item the key is armed for its
+-- slot, with the line that names the key.
 function ns.DisenchantTip(id, tip)
-    if not tip or tip ~= GameTooltip then return {} end
-    if InCombatLockdown() then return {} end
+    local out = ns.DisenchantValueLines(id)
+    if not tip or tip ~= GameTooltip then return out end
+    if InCombatLockdown() then return out end
     local bag, slot = ns.BagPlace(tip.GetOwner and tip:GetOwner(), id)
     if bag then ns.ArmDisenchant(bag, slot) else ns.HideDisenchant() end
-    if not deBag or deId ~= id then return {} end
-    return { { group = "note", icon = ns.OPT_ICON.disenchant, left = S.Cap(L.TIP_DE:format(keyText(ns.db.deKey))),
-               color = S.MUTED } }
+    if not deBag or deId ~= id then return out end
+    out[#out + 1] = { group = "note", icon = ns.OPT_ICON.disenchant, left = S.Cap(L.TIP_DE:format(keyText(ns.db.deKey))),
+                      color = S.MUTED }
+    return out
 end
 
 function ns.InstallDisenchant()

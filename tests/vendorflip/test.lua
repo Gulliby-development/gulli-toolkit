@@ -813,7 +813,7 @@ local DE_ITEMS = {
     [SDUST] = { "Strange Dust", 1, 1, 20, 7 }, [LMAGIC] = { "Lesser Magic Essence", 2, 1, 10, 7 },
     [GLIMMER] = { "Small Glimmering Shard", 3, 1, 10, 7 },
     [RING] = { "Green Vest", 2, 50, 1, 4, 12 },   -- armour of item level 12
-    [AXE] = { "Blue Axe", 3, 80, 1, 2, 14 },      -- a weapon of item level 14
+    [AXE] = { "Blue Axe", 3, 80, 1, 2, 22 },      -- a weapon of item level 22
     [SHIRT] = { "White Shirt", 1, 5, 1, 4, 12 },
 }
 
@@ -826,33 +826,41 @@ local function deMarket(extra)
     return spec
 end
 
-test("what a disenchant gives: a green on the safe side, a blue's shard, a purple's shards or Nexus Crystal, after the cut", function()
+test("what a disenchant gives: WoW Forever's table for a green, a blue and a purple, after the cut", function()
     Fake({})
     local ns = Load()
     local prices = { [SDUST] = 400, [LMAGIC] = 900, [GLIMMER] = 3000, [14344] = 20000, [20725] = 90000, [11177] = 5000 }
     local priceOf = function(id) return prices[id] end
     -- item level 12: 1.5 dust or 1.5 essence, no shard in that tier
-    eq(ns.DisenchantFloor(2, 12, priceOf, 4), math.floor((0.85 * 1.5 * 400 + 0.13 * 1.5 * 900) * ns.DE_CUT), "armour")
-    eq(ns.DisenchantFloor(2, 12, priceOf, 2), math.floor((0.5 * 1.5 * 400 + 0.48 * 1.5 * 900) * ns.DE_CUT), "a weapon")
-    eq(ns.DisenchantFloor(3, 14, priceOf), math.floor(3000 * ns.DE_CUT))
+    local armour = math.floor((0.8 * 1.5 * 400 + 0.2 * 1.5 * 900) * ns.DE_CUT)
+    eq(ns.DisenchantFloor(2, 12, priceOf, 4), armour, "armour")
+    eq(ns.DisenchantFloor(2, 12, priceOf, 2), math.floor((0.2 * 1.5 * 400 + 0.8 * 1.5 * 900) * ns.DE_CUT), "a weapon")
+    eq(ns.DisenchantFloor(3, 14, priceOf, 4), armour, "a blue of 5 to 20 gives what a green does")
+    eq(ns.DisenchantFloor(3, 22, priceOf, 2), math.floor(3000 * ns.DE_CUT), "a blue from 21: its shard")
     local astral = { [SDUST] = 400, [10998] = 1000 }
     eq(ns.DisenchantFloor(2, 22, function(id) return astral[id] end, 4),
-       math.floor((0.85 * 5 * 400 + 0.13 * 1.5 * 1000) * ns.DE_CUT), "five dust; a shard without a price counts nothing")
-    eq(ns.DisenchantFloor(4, 45, priceOf), math.floor(3 * 5000 * ns.DE_CUT), "a purple of 45: three Small Radiant Shards")
-    eq(ns.DisenchantFloor(4, 60, priceOf), math.floor(90000 * ns.DE_CUT), "a purple of 60: a Nexus Crystal")
-    eq(ns.DisenchantFloor(4, 70, priceOf), math.floor(1.5 * 90000 * ns.DE_CUT))
-    eq(ns.DisenchantFloor(4, 60, function() return nil end), nil, "no price, no line")
-    eq(ns.DisenchantFloor(1, 12, priceOf), nil, "white gear cannot be disenchanted")
-    eq(ns.DisenchantFloor(2, 3, priceOf), nil, "too low")
-    eq(ns.DisenchantFloor(2, 12, function(id) return id == SDUST and 400 or nil end), nil, "no guess without both prices")
+       math.floor((0.75 * 5 * 400 + 0.15 * 1.5 * 1000) * ns.DE_CUT), "five dust; a shard without a price counts nothing")
+    eq(ns.DisenchantFloor(4, 45, priceOf, 4), math.floor(3 * 5000 * ns.DE_CUT), "a purple of 45: three Small Radiant Shards")
+    eq(ns.DisenchantFloor(4, 60, priceOf, 4), math.floor((0.8 * 90000 + 0.2 * 3 * 20000) * ns.DE_CUT),
+       "a purple of 60: a Nexus Crystal four times of five, else Large Brilliant Shards")
+    eq(ns.DisenchantFloor(4, 70, priceOf, 2), math.floor((0.75 * 1.5 * 90000 + 0.25 * 3 * 20000) * ns.DE_CUT))
+    eq(ns.DisenchantFloor(4, 39, priceOf, 4), nil, "a purple under 40 has no band")
+    eq(ns.DisenchantFloor(4, 60, function() return nil end, 4), nil, "no price, no line")
+    eq(ns.DisenchantFloor(1, 12, priceOf, 4), nil, "white gear cannot be disenchanted")
+    eq(ns.DisenchantFloor(2, 3, priceOf, 4), nil, "too low")
+    eq(ns.DisenchantFloor(2, 12, priceOf, 4, { id = 11287 }), nil, "an item the client never disenchants")
+    eq(ns.DisenchantFloor(2, 12, priceOf, 4, { loc = "INVTYPE_BODY" }), nil, "a shirt")
+    eq(ns.DisenchantFloor(2, 12, function(id) return id == SDUST and 400 or nil end, 4), nil, "no guess without both prices")
+    eq(ns.DisenchantFloor(2, 12, function(id) return id == SDUST and 400 or id == 10939 and 2700 or nil end, 4), armour,
+       "a lesser essence without a price is a third of its greater one")
 end)
 
 test("an enchanter gets gear that costs less than its disenchant, in a list of its own", function()
     local w = Fake(deMarket())
     local ns = Load()
     w.ScanAll(ns)
-    -- the vests are armour of item level 12: 85% of 1.5 dust, 13% of 1.5 essences
-    local floor = math.floor((0.85 * 1.5 * 400 + 0.13 * 1.5 * 900) * ns.DE_CUT)
+    -- the vests are armour of item level 12: 80% of 1.5 dust, 20% of 1.5 essences
+    local floor = math.floor((0.8 * 1.5 * 400 + 0.2 * 1.5 * 900) * ns.DE_CUT)
     eq(#ns.Shown("v"), 0, "nothing sells to a vendor for more")
     local shown = ns.Shown("d")
     eq(#shown, 3, "the axe under its shard, the two vests at 2s and the one at 3s90; the shirt is not")

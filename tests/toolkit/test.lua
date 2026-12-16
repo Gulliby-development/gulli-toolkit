@@ -4467,5 +4467,145 @@ test("icon search: the picker keeps only the icons whose names match, and all ag
     hooksecurefunc, IconSelectorPopupFrameTemplateMixin, GenerateClosure, C_SpellBook, C_Container = nil, nil, nil, nil, nil
 end)
 
+-- ---------- disenchanting ----------
+
+test("disenchanting: WoW Forever's bands and shares for a green, a blue and a purple", function()
+    Fake { addons = {} }
+    local S = Load().Skin
+    local function near(a, b, what) assert(math.abs(a - b) < 1e-9, (what or "value") .. ": expected " .. b .. ", got " .. tostring(a)) end
+    -- every item level from 5 has a green band, and the bands leave no gap
+    local last = S.DE_MIN_LEVEL - 1
+    for _, t in ipairs(S.DE_GREEN) do
+        eq(t[1], last + 1, "a gap before " .. t[1]); last = t[2]
+        near(t[10][1] + t[10][2] + t[10][3], 1, "armour shares of " .. t[1])
+        near(t[11][1] + t[11][2] + t[11][3], 1, "weapon shares of " .. t[1])
+    end
+    local m = S.DisenchantMats(2, 12, 4)
+    eq(m[1][1], 10940); near(m[1][2], 0.8 * 1.5); eq(m[2][1], 10938); near(m[2][2], 0.2 * 1.5); eq(m[3], nil, "no shard under 16")
+    eq(m.need, 2)
+    m = S.DisenchantMats(2, 12, 2)
+    near(m[1][2], 0.2 * 1.5); near(m[2][2], 0.8 * 1.5)
+    -- a green weapon of 21 to 30 gives Greater Magic Essence, armour of the same level the band's own
+    eq(S.DisenchantMats(2, 23, 2)[2][1], 10939); eq(S.DisenchantMats(2, 23, 4)[2][1], 10998)
+    eq(S.DisenchantMats(2, 28, 2)[2][1], 10939); eq(S.DisenchantMats(2, 28, 4)[2][1], 11082)
+    m = S.DisenchantMats(2, 23, 4)
+    near(m[1][2], 0.75 * 5); near(m[2][2], 0.15 * 1.5); eq(m[3][1], 10978); near(m[3][2], 0.10)
+    m = S.DisenchantMats(2, 65, 4)
+    eq(m[1][1], 16204); near(m[1][2], 0.775 * 3.5); eq(m[2][1], 16203); near(m[2][2], 0.2 * 2.5); near(m[3][2], 0.025)
+    -- a blue of 5 to 20 gives what a green does, from 21 its shard
+    m = S.DisenchantMats(3, 18, 4)
+    eq(m[1][1], 10940); near(m[1][2], 0.75 * 2.5); eq(m.need, 2)
+    m = S.DisenchantMats(3, 33, 2)
+    eq(m[1][1], 11138); eq(m[1][2], 1); eq(m[2], nil)
+    eq(S.DisenchantMats(3, 60, 4)[1][1], 14344)
+    -- a purple: shards up to 55, then mostly a Nexus Crystal
+    m = S.DisenchantMats(4, 42, 2)
+    eq(m[1][1], 11177); eq(m[1][2], 3)
+    m = S.DisenchantMats(4, 58, 4)
+    eq(m[1][1], S.NEXUS); near(m[1][2], 0.8); eq(m[2][1], 14344); near(m[2][2], 0.2 * 3)
+    m = S.DisenchantMats(4, 66, 4)
+    near(m[1][2], 0.75 * 1.5); near(m[2][2], 0.25 * 3)
+    eq(S.DisenchantMats(4, 39, 4), nil, "no band for a purple under 40")
+    eq(S.DisenchantMats(2, 4, 4), nil); eq(S.DisenchantMats(1, 30, 4), nil); eq(S.DisenchantMats(5, 60, 4), nil)
+    eq(S.DisenchantMats(2, 30, 7), nil, "only weapons and armour")
+    eq(S.DisenchantMats(2, nil, 4), nil); eq(S.DisenchantMats(nil, 30, 4), nil)
+    -- every material of the table is in the list a price scan reads
+    local known = {}
+    for _, id in ipairs(S.DE_MATERIALS) do known[id] = true end
+    for q = 2, 4 do for lvl = 5, 70 do for _, class in ipairs({ 2, 4 }) do
+        for _, mat in ipairs(S.DisenchantMats(q, lvl, class) or {}) do assert(known[mat[1]], "material " .. mat[1]) end
+    end end end
+    assert(known[S.DE_NATURE])
+end)
+
+test("disenchanting: what the game never disenchants, the essence of nature and the salvager's buff", function()
+    Fake { addons = {} }
+    local S = Load().Skin
+    local function near(a, b) assert(math.abs(a - b) < 1e-9, "expected " .. b .. ", got " .. tostring(a)) end
+    eq(S.DisenchantBlocked(11287), true, "a single id"); eq(S.DisenchantBlocked(11288), true, "inside a range")
+    eq(S.DisenchantBlocked(11290), true, "a range's end"); eq(S.DisenchantBlocked(11291), false)
+    eq(S.DisenchantBlocked(nil), false)
+    eq(S.CanDisenchant(2, 30, 4, 11288), false)
+    eq(S.CanDisenchant(2, 30, 4, 11291), true)
+    eq(S.CanDisenchant(2, 30, 2, nil, 20), false, "a fishing pole")
+    eq(S.CanDisenchant(2, 30, 4, nil, 5), false, "a cosmetic")
+    eq(S.CanDisenchant(2, 30, 4, nil, 1, "INVTYPE_BODY"), false, "a shirt")
+    eq(S.CanDisenchant(2, 30, 4, nil, 0, "INVTYPE_TABARD"), false)
+    eq(S.CanDisenchant(2, 30, 4, 777, 1, "INVTYPE_CHEST", { [777] = true }), false, "the game refused it before")
+    eq(S.CanDisenchant(2, 30, 4, 777, 1, "INVTYPE_CHEST", { [778] = true }), true)
+    eq(S.CanDisenchant(2, 30, 4, 777, 1, "INVTYPE_CHEST", "broken"), true, "a broken list is no list")
+    eq(S.DisenchantMats(2, 30, 4, { id = 11288 }), nil)
+    eq(S.DisenchantWorth(2, 30, 4, function() return 100 end, nil, { id = 11288 }), nil)
+    -- an epic of Hyjal or the Barrow Deeps gives the essence of nature on top
+    eq(S.DisenchantNature(278202), true); eq(S.DisenchantNature(278223), false); eq(S.DisenchantBlocked(278202), false)
+    local m = S.DisenchantMats(4, 66, 4, { id = 278202 })
+    eq(m[#m][1], S.DE_NATURE); near(m[#m][2], S.DE_NATURE_CHANCE); eq(m.need, 1)
+    local plain = S.DisenchantWorth(4, 66, 4, function(id) return id ~= S.DE_NATURE and 1000 or nil end, nil, { id = 278202 })
+    near(plain, (0.75 * 1.5 + 0.25 * 3) * 1000)
+    local with = S.DisenchantWorth(4, 66, 4, function() return 1000 end, nil, { id = 278202 })
+    near(with, plain + 0.95 * 1000)
+    -- the Arcane Salvager: half a unit more dust and essence on a green, shards as they are
+    m = S.DisenchantMats(2, 23, 4, { salvager = true })
+    near(m[1][2], 0.75 * 5.5); near(m[2][2], 0.15 * 2); near(m[3][2], 0.10)
+    near(S.DisenchantMats(3, 33, 4, { salvager = true })[1][2], 1)
+    eq(S.DisenchantBoosted(), false, "no aura call on this client")
+    C_UnitAuras = { GetPlayerAuraBySpellID = function(id) return id == S.DE_SALVAGER_AURA and {} or nil end }
+    eq(S.DisenchantBoosted(), true)
+    C_UnitAuras = { GetPlayerAuraBySpellID = function() error("secret") end }
+    eq(S.DisenchantBoosted(), false)
+    C_UnitAuras = nil
+end)
+
+test("disenchanting: worth by prices, a missing essence by its pair, the cut", function()
+    Fake { addons = {} }
+    local S = Load().Skin
+    local function near(a, b) assert(math.abs(a - b) < 1e-9, "expected " .. b .. ", got " .. tostring(a)) end
+    local prices = { [10940] = 400, [10938] = 900 }
+    local priceOf = function(id) return prices[id] end
+    local worth, mats = S.DisenchantWorth(2, 12, 4, priceOf)
+    near(worth, 0.8 * 1.5 * 400 + 0.2 * 1.5 * 900); eq(mats[1][1], 10940)
+    near(S.DisenchantWorth(2, 12, 4, priceOf, 0.95), (0.8 * 1.5 * 400 + 0.2 * 1.5 * 900) * 0.95)
+    -- three lesser essences make a greater one, and back
+    prices[10938] = nil
+    eq(S.DisenchantWorth(2, 12, 4, priceOf), nil, "a material it needs has no price")
+    prices[10939] = 2700
+    near(S.DisenchantWorth(2, 12, 4, priceOf), 0.8 * 1.5 * 400 + 0.2 * 1.5 * 900)
+    local p, filled = S.DisenchantPrice(10938, priceOf)
+    near(p, 900); eq(filled, true)
+    prices[10939], prices[10938] = nil, 900
+    near(S.DisenchantPrice(10939, priceOf), 2700)
+    eq(S.DisenchantPrice(10940, function() return 0 end), nil, "a price of nothing is no price")
+    -- a green's shard without a price counts nothing; a blue's shard must have one
+    prices[10939] = 2700
+    near(S.DisenchantWorth(2, 18, 4, priceOf), 0.75 * 2.5 * 400 + 0.2 * 1.5 * 2700)
+    eq(S.DisenchantWorth(3, 23, 4, priceOf), nil)
+    prices[10978] = 3000
+    near(S.DisenchantWorth(3, 23, 4, priceOf), 3000)
+    near(S.DisenchantWorth(2, 18, 4, priceOf), 0.75 * 2.5 * 400 + 0.2 * 1.5 * 2700 + 0.05 * 3000)
+    -- a purple of 60 needs the Nexus Crystal's price, the shards' only adds
+    eq(S.DisenchantWorth(4, 60, 4, function(id) return id == 14344 and 20000 or nil end), nil)
+    near(S.DisenchantWorth(4, 60, 4, function(id) return id == S.NEXUS and 90000 or nil end), 0.8 * 90000)
+end)
+
+test("disenchanting: the item lists are built once and shared by every copy of the skin", function()
+    Fake { addons = {} }
+    GulliHUD = nil
+    local a = loadSkin("Gulli-A")
+    local b = loadSkin("Gulli-B")
+    eq(rawget(GulliHUD, "deBlocked1"), nil, "nothing is built at load")
+    eq(a.DisenchantBlocked(11288), true)
+    local set = rawget(GulliHUD, "deBlocked1")
+    assert(type(set) == "table", "the set lives in the shared state")
+    eq(b.DisenchantBlocked(11288), true)
+    eq(rawget(GulliHUD, "deBlocked1"), set, "the second copy reads the same set")
+    local n = 0
+    for _ in pairs(set) do n = n + 1 end
+    eq(n, 2524)
+    n = 0
+    b.DisenchantNature(1)
+    for _ in pairs(rawget(GulliHUD, "deNature1")) do n = n + 1 end
+    eq(n, 212)
+end)
+
 io.write(string.format("%d/%d passed\n", count - failed, count))
 os.exit(failed == 0 and 0 or 1)
