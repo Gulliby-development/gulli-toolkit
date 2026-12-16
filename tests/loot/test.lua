@@ -910,6 +910,11 @@ test("the Real reminder stays quiet below 60, at the cap, for low bosses and out
     issecretvalue = nil
     eq(#ns.RealPending(), 1, "secret values are left alone: it still reminds")
     ns.RealClear()
+    W.inst = { "Shaper's Terrace", "party", 1, "Normal", 5, 0, false, 9001 }
+    kill(3505) -- Bolt, a miniboss that gives one since the hotfix of 2026-12-15
+    eq(#ns.RealPending(), 1, "the Shaper's Terrace minibosses remind")
+    eq(ns.RealListed({ ["Creature-0-1-2-3-272561-0000"] = true }), true, "Vitrix is listed")
+    ns.RealClear()
     ns.paused = true
     kill(6); eq(#ns.RealPending(), 0, "paused")
     ns.paused = false
