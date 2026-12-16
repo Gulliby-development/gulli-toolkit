@@ -42,7 +42,7 @@ ns.LOAD_MAX = 200     -- unknown items a scan asks the client to load (cheapest 
 ns.REDRAW = 0.25      -- the window redraws at most this often for the scan and item events
 ns.SELL_STEP = 12     -- items sold at a vendor in one step
 ns.HISTORY_MAX = 400
-ns.GEAR_PAGES = 20    -- browse pages of the gear pass (green, blue and purple weapons and armour)
+ns.GEAR_PAGES = 20    -- browse pages of one gear pass at most (one quality of weapons or of armour)
 ns.MAT_STEP = 6       -- disenchant materials whose lots a scan reads at most
 ns.MAT_FRESH = 900    -- seconds before a material's lots are read again
 ns.MAT_UNSEEN = 2     -- of them, materials nobody was seen selling (such a search may get no answer)
@@ -290,7 +290,7 @@ function ns.Candidates(results, sellOf, mode)
         local id = key and key.itemID
         local unit = tonumber(r.minPrice)
         if id and unit and unit > 0 and not (key.battlePetSpeciesID and key.battlePetSpeciesID > 0) then
-            local sell, cap, level = sellOf(id, key)
+            local sell, cap, level = sellOf(id, key, r)
             if sell and (cap or sell) > unit then
                 out[#out + 1] = { key = key, id = id, unit = unit, sell = sell, gain = sell - unit, mode = mode,
                                   cap = cap, level = level }
@@ -397,13 +397,30 @@ end
 -- purple weapons and armour, only for an enchanter with the `de` switch on, and only while the
 -- materials have a price. The vendor list's kinds and qualities do not apply to it. The item
 -- level is the lot's own (its item key) when the auction house names one. Also the most one may
--- cost (ns.DisenchantCap) and that level.
-local function deOf(id, key)
+-- cost (ns.DisenchantCap) and that level. A lot of a gear pass (scan.known) is valued without
+-- the item's data: the pass asked for its quality and class, the lot names its level, and the
+-- client's own tables give the rest, so the server is asked nothing (taken from DustFlip).
+local function instant(id)
+    local f = I.GetItemInfoInstant or GetItemInfoInstant
+    if not f then return nil end
+    local _, _, _, loc, _, class, sub = f(id)
+    return class, sub, loc
+end
+
+local function deOf(id, key, r)
     if not scan.de then return nil end
-    local name, q, _, _, _, class, level, sub, loc = ns.ItemInfo(id, true)
-    if not name or not ns.GEAR_CLASSES[class or -1] then return nil end
+    local known = r and scan.known and scan.known[r]
     local own = key and tonumber(key.itemLevel)
-    if own and own > 0 then level = own end
+    local name, q, class, level, sub, loc, _
+    if known and own and own > 0 then
+        local c, sb, lo = instant(id)
+        if c and c ~= known.class then return nil end   -- a late page of another pass
+        q, class, level, sub, loc = known.q, known.class, own, sb, lo
+    else
+        name, q, _, _, _, class, level, sub, loc = ns.ItemInfo(id, true)
+        if not name or not ns.GEAR_CLASSES[class or -1] then return nil end
+        if own and own > 0 then level = own end
+    end
     local worth = ns.DisenchantFloor(q, level, ns.MatPrice, class, { id = id, sub = sub, loc = loc })
     if not worth then return nil end
     return worth, ns.DisenchantCap(worth), level
@@ -685,39 +702,76 @@ local function startMats()
     nextSearch()
 end
 
--- The gear pass: the cheapest pages are mostly goods, so gear worth disenchanting is asked for
--- by itself, green to purple weapons and armour, cheapest first.
-local function gearQuery()
+-- The gear passes (taken from DustFlip): the cheapest pages are mostly goods, and the auction
+-- house of WoW Forever does not hand a browse back in price order, so gear worth disenchanting
+-- is asked for by itself, one narrow query per quality and class, each read to its end (at most
+-- GEAR_PAGES pages). Armour and weapons take turns, so a late page of the pass before shows by
+-- its class and is left out.
+local GEAR_ORDER = { 4, 2 }
+
+local function gearPasses()
     local F = Enum and Enum.AuctionHouseFilter
     if not (F and F.UncommonQuality and F.RareQuality and F.EpicQuality) then return nil end
-    return { searchString = "", sorts = { { sortOrder = 0, reverseSort = false } },
-             filters = { F.UncommonQuality, F.RareQuality, F.EpicQuality },
-             itemClassFilters = { { classID = 2 }, { classID = 4 } } }
+    local out = {}
+    for _, q in ipairs({ { 2, F.UncommonQuality }, { 3, F.RareQuality }, { 4, F.EpicQuality } }) do
+        for _, class in ipairs(GEAR_ORDER) do
+            out[#out + 1] = { q = q[1], class = class,
+                query = { searchString = "", sorts = { { sortOrder = 0, reverseSort = false } },
+                          filters = { q[2] }, itemClassFilters = { { classID = class } } } }
+        end
+    end
+    return out
 end
 
 local function passDone()
     if scan.first then
-        -- both passes are valued together
+        -- every pass is valued together
         local all = scan.first
-        for _, r in ipairs(scan.results) do all[#all + 1] = r end
-        scan.results, scan.first = all, nil
+        for _, r in ipairs(scan.gear or {}) do all[#all + 1] = r end
+        scan.results, scan.first, scan.gear = all, nil, nil
     end
     startMats()
 end
 
+-- Is this page of the gear pass that runs? Not when most of its lots the client can tell are
+-- of the other class.
+local function ofPass(list, pass)
+    local same, other = 0, 0
+    for _, r in ipairs(list) do
+        local id = r.itemKey and r.itemKey.itemID
+        local class = id and instant(id)
+        if class then
+            if class == pass.class then same = same + 1 else other = other + 1 end
+        end
+    end
+    return other <= same
+end
+
 -- A browse ended: `whole` when it reached the market's last lot. An enchanter's scan that read
--- only the cheapest pages goes on with the gear pass.
+-- only the cheapest pages goes on with the gear passes, one after another.
 local function browseDone(whole)
-    local query = scan.pass == 1 and scan.de and not whole and gearQuery()
-    if not query then return passDone() end
-    scan.first, scan.results = scan.results, {}
-    scan.pass, scan.pages, scan.maxPages = 2, 1, ns.GEAR_PAGES
+    if scan.pass == 1 then
+        scan.passes = scan.de and not whole and gearPasses() or nil
+        if not scan.passes then return passDone() end
+        scan.first, scan.gear, scan.known = scan.results, {}, {}
+    else
+        local pass = scan.passes[scan.pass - 1]
+        for _, r in ipairs(scan.results) do
+            scan.known[r] = pass
+            scan.gear[#scan.gear + 1] = r
+        end
+    end
+    local pass = scan.passes[scan.pass]
+    if not pass then return passDone() end
+    scan.results = {}
+    scan.pass, scan.pages, scan.maxPages = scan.pass + 1, 1, ns.GEAR_PAGES
     ours = true
-    local ok = pcall(A().SendBrowseQuery, query)
+    local ok = pcall(A().SendBrowseQuery, pass.query)
     ours = false
     if not ok then return passDone() end
+    local n = scan.pass
     C_Timer.After(ns.PAGE_WAIT, function()
-        if scan.phase == "browse" and scan.pass == 2 and scan.pages == 1 and #scan.results == 0 then passDone() end
+        if scan.phase == "browse" and scan.pass == n and scan.pages == 1 and #scan.results == 0 then browseDone(false) end
     end)
     refreshSoon()
 end
@@ -748,10 +802,14 @@ end
 function ns.OnBrowse(added)
     if scan.phase ~= "browse" then return end
     local a = A()
+    local pass = scan.pass > 1 and scan.passes and scan.passes[scan.pass - 1]
     if type(added) == "table" then
+        if pass and not ofPass(added, pass) then return end
         for _, r in ipairs(added) do scan.results[#scan.results + 1] = r end
     else
-        scan.results = a.GetBrowseResults() or {}
+        local list = a.GetBrowseResults() or {}
+        if pass and not ofPass(list, pass) then return end
+        scan.results = list
     end
     refreshSoon()
     local whole = a.HasFullBrowseResults and a.HasFullBrowseResults() or false
@@ -772,7 +830,7 @@ function ns.Scan(force, whole)
     if not force and (not ns.db.scan or time() < scan.quietUntil or ns.Holding()) then return false end
     if ns.Busy() or not ready() then return false end
     scan.phase, scan.pages, scan.results, scan.done, scan.n = "browse", 1, {}, 0, 0
-    scan.pass, scan.first = 1, nil
+    scan.pass, scan.first, scan.gear, scan.known, scan.passes = 1, nil, nil, nil, nil
     scan.de = ns.db.de ~= false and ns.Enchanter()
     scan.full = whole == true
     scan.maxPages = scan.full and ns.FULL_PAGES or ns.MAX_PAGES
