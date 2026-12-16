@@ -298,24 +298,58 @@ test("an own pick not in the bags stays not in bags, never another item", functi
     assert(entry(ns, "elixir1").use, "without an own pick the slot uses what the bags hold")
 end)
 
-test("an elixir place falls back only to its own buff: never Firewater for a tank's health (owner's report of 2026-12-16)", function()
+test("a buff slot asks for its best item until the player picks another; Juju Might has its own place (owner's report of 2026-12-16)", function()
     local function kit(items)
         Fake({ class = "PALADIN", level = 60, instance = "raid", items = items })
         local ns = enter(Load()); ns.SetSpec(2); ns.SetPref("context", "raid")
         return ns
     end
-    local ns = kit({ [12820] = 5, [12460] = 3 })
+    -- Firewater and a weaker health elixir in the bags, no Phalanx: the place still asks for it
+    local ns = kit({ [12820] = 5, [250334] = 2 })
     local e = entry(ns, "elixir1")
     eq(ns.Item(e.pick).name, "Elixir of the Phalanx")
-    eq(e.use, nil, "Firewater and Juju Might stand for no health")
+    eq(e.use, nil, "nothing stands in for the best item")
     eq(e.state, "none")
     for _, m in ipairs(GulliBuffAdvisor.Missing()) do
-        assert(m.item ~= 12820 and m.item ~= 12460, "no attack power is offered for a planned place")
+        assert(m.item ~= 250334, "a weaker elixir is not offered by itself")
     end
-    -- a weaker elixir of the same buff still stands in
-    e = entry(kit({ [12820] = 5, [250334] = 2 }), "elixir1")
-    eq(e.use, 250334, "Elixir of Fortitude stands in for the Phalanx")
-    eq(e.state, "bag")
+    -- the player picks what the bags hold: then it is used
+    ns.PinItem("elixir1", 250334)
+    e = entry(ns, "elixir1")
+    eq(e.use, 250334); eq(e.state, "bag")
+    -- a tank's attack power place: Juju Might, never beside Firewater
+    ns = kit({ [12820] = 5, [12460] = 3 })
+    local ap, firewater = 0, 0
+    for _, r in ipairs(ns.Kit()) do
+        if r.slot:match("^elixir") then
+            if r.pick == 12460 then ap = ap + 1; eq(r.use, 12460, "Juju Might is used by its own place") end
+            if r.pick == 12820 or r.use == 12820 then firewater = firewater + 1 end
+        end
+    end
+    eq(ap, 1, "a Protection paladin gets an attack power elixir")
+    eq(firewater, 0, "never Firewater beside Juju Might")
+    -- a fight slot still takes whatever potion of its kind the bags hold
+    Fake({ class = "PALADIN", level = 60, instance = "raid" })
+    local list = entry(enter(Load()), "health").list
+    assert(list[2], "a second healing potion")
+    ns = kit({ [list[2].id] = 3 })
+    eq(entry(ns, "health").use, list[2].id, "a weaker healing potion stands in")
+end)
+
+test("the profile goes back to the advice, and Undo gives the player's picks back", function()
+    Fake({ class = "PALADIN", level = 60, instance = "raid" })
+    local ns = enter(Load()); ns.SetSpec(2); ns.SetPref("context", "raid")
+    local alt = entry(ns, "elixir1").list[2].id
+    ns.PinItem("elixir1", alt); ns.SetSlotOff("chili", true)
+    assert(ns.ProfileEdited("raid"))
+    local was = ns.ResetProfile("raid")
+    assert(not ns.ProfileEdited("raid"), "reset")
+    assert(entry(ns, "elixir1").pick ~= alt, "the advice again")
+    ns.RestoreProfile("raid", was)
+    eq(entry(ns, "elixir1").pick, alt, "Undo gives the own pick back")
+    eq(ns.Profile("raid").off.chili, true)
+    ns.RestoreProfile("raid", "broken") -- a broken answer changes nothing
+    eq(entry(ns, "elixir1").pick, alt)
 end)
 
 test("the raid: who lacks food, elixirs and protection; in a fight the last reading stays", function()
@@ -1256,7 +1290,7 @@ test("the rogue's elixirs are the stacking report's: agility, strength, attack p
             assert(plan and #plan >= 2 and #plan <= 4, class .. " " .. spec.key .. " has a plan")
             local n = 0
             for _, r in ipairs(ns.Kit()) do if r.slot:match("^elixir") then n = n + 1 end end
-            eq(n, #ns.ELIXIR_SLOTS, class .. " " .. spec.key .. " elixirs")
+            assert(n >= 6 and n <= #ns.ELIXIR_SLOTS, class .. " " .. spec.key .. " elixirs: " .. n)
         end
     end
 end)
@@ -1330,7 +1364,7 @@ test("the elixir block: never one stat twice, crit counted once, the plan's stat
                 end
             end
         end
-        eq(#elixirs, #ns.ELIXIR_SLOTS, spec.class .. " fills the block")
+        assert(#elixirs >= 6 and #elixirs <= #ns.ELIXIR_SLOTS, spec.class .. " fills the block")
     end
     -- Juju Might and Firewater are one place: never both
     for _, tabs in ipairs({ { 0, 31, 0 }, { 31, 0, 0 } }) do

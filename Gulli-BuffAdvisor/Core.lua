@@ -12,12 +12,12 @@ local secret = ns.Game.Secret
 -- scroll) and an oil or stone at once; potions share one cooldown, runes and tea another, and
 -- explosives a third.
 ns.SLOTS = { "flask", "elixir1", "elixir2", "elixir3", "elixir4",
-             "elixir5", "elixir6", "blasted", "drink", "food", "chili",
+             "elixir5", "elixir6", "elixir7", "elixir8", "blasted", "drink", "food", "chili",
              "imbue", "main", "imbue2", "off", "camp", "boss", "health", "resource", "rune", "prepot", "bomb" }
 -- The kit list's parts, in the order of ns.SLOTS: each starts with a head (KIT_GROUP_<KEY>).
 ns.KIT_GROUPS = {
     { key = "flask", slots = { "flask" } },
-    { key = "elixirs", slots = { "elixir1", "elixir2", "elixir3", "elixir4", "elixir5", "elixir6" } },
+    { key = "elixirs", slots = { "elixir1", "elixir2", "elixir3", "elixir4", "elixir5", "elixir6", "elixir7", "elixir8" } },
     { key = "table", slots = { "blasted", "drink", "food", "chili" } },
     { key = "weapon", slots = { "imbue", "main", "imbue2", "off" } },
     { key = "other", slots = { "camp", "boss" } },
@@ -42,7 +42,7 @@ function ns.KitBlocks(rows)
     return out
 end
 -- The elixir block, in order: a later one never gives a stat an earlier one gives.
-ns.ELIXIR_SLOTS = { "elixir1", "elixir2", "elixir3", "elixir4", "elixir5", "elixir6" }
+ns.ELIXIR_SLOTS = { "elixir1", "elixir2", "elixir3", "elixir4", "elixir5", "elixir6", "elixir7", "elixir8" }
 -- The elixir block of a spec as the stat each place gives, in order (the stacking report of
 -- 2026-12-16, from Method's guides): "CLASS:SPEC", else the class. A place takes the best elixir
 -- that gives its stat and clashes with no earlier one; with none at the character's level it takes
@@ -164,6 +164,7 @@ ns.SLOT_ICON = {
     resource = "Interface\\Icons\\INV_Potion_76", prepot = "Interface\\Icons\\INV_Potion_41",
     elixir3 = "Interface\\Icons\\INV_Potion_45", elixir4 = "Interface\\Icons\\INV_Potion_43",
     elixir5 = "Interface\\Icons\\INV_Potion_40", elixir6 = "Interface\\Icons\\INV_Potion_25",
+    elixir7 = "Interface\\Icons\\INV_Potion_32", elixir8 = "Interface\\Icons\\INV_Potion_45",
     blasted = "Interface\\Icons\\INV_Potion_61", chili = "Interface\\Icons\\Spell_Fire_Fireball02",
     imbue = "Interface\\Icons\\Ability_Poisons", imbue2 = "Interface\\Icons\\Ability_Rogue_DualWeild",
     rune = "Interface\\Icons\\INV_Misc_Rune_04", bomb = "Interface\\Icons\\INV_Misc_Bomb_08",
@@ -176,7 +177,7 @@ local POOL = {
     drink = { drink = true }, food = { food = true }, camp = { camp = true }, blasted = { blasted = true },
     chili = { chili = true },
 }
-for i = 2, 6 do POOL["elixir" .. i] = POOL.elixir1 end
+for i = 2, 8 do POOL["elixir" .. i] = POOL.elixir1 end
 -- Weapon subclasses a stone or oil fits (the game's item subclass ids).
 local FITS = {
     edged = { [0] = true, [1] = true, [6] = true, [7] = true, [8] = true, [13] = true, [15] = true },
@@ -486,9 +487,20 @@ function ns.ProfileEdited(context)
     local p = ns.Profile(context)
     return next(p.pins) ~= nil or next(p.off) ~= nil
 end
+-- Back to the advice: returns what was there, for Undo (ns.RestoreProfile).
 function ns.ResetProfile(context)
     local p = ns.Profile(context)
+    local was = { pins = p.pins, off = p.off }
     p.pins, p.off = {}, {}
+    ns.Invalidate("picks")
+    ns.Refresh()
+    return was
+end
+function ns.RestoreProfile(context, was)
+    if type(was) ~= "table" then return end
+    local p = ns.Profile(context)
+    p.pins = type(was.pins) == "table" and was.pins or {}
+    p.off = type(was.off) == "table" and was.off or {}
     ns.Invalidate("picks")
     ns.Refresh()
 end
@@ -732,7 +744,7 @@ end
 
 -- Is the slot only a suggestion here (never counted as missing)?
 -- Everything that stacks is asked for (owner's word of 2026-12-16); only farming goes light.
-local EXTRA = { elixir2 = true, elixir3 = true, elixir4 = true, elixir5 = true, elixir6 = true, blasted = true, chili = true, drink = true }
+local EXTRA = { elixir2 = true, elixir3 = true, elixir4 = true, elixir5 = true, elixir6 = true, elixir7 = true, elixir8 = true, blasted = true, chili = true, drink = true }
 function ns.Optional(slot, context)
     if ns.FIGHT[slot] or slot == "camp" then return true end
     if slot == "flask" then return context ~= "raid" end
@@ -975,52 +987,33 @@ end
 ---- The state of each slot -----------------------------------------------------------------------
 
 -- What each slot uses from the bags. One unit serves one slot only: the picks that are in the
--- bags go first, then each slot takes the best candidate still left, and an elixir slot never
--- takes one that clashes with another elixir slot's item (one elixir is never asked for twice)
--- or one of another buff than its own pick (a tank's health place never shows Firewater).
--- A slot with the player's own pick never falls back: a missing own pick stays "not in bags".
-local ELIXIRS = {}
-for _, slot in ipairs(ns.ELIXIR_SLOTS) do ELIXIRS[slot] = true end
+-- bags go first. A buff slot asks for its best item until the player picks another one (owner's
+-- word of 2026-12-16: a Protection paladin's health place showed Winterfall Firewater from the
+-- bags); only a fight slot whose items all do the same job (a healing or mana potion, a rune,
+-- an explosive) takes the best one the bags still hold.
+ns.STAND_IN = { health = true, resource = true, rune = true, bomb = true }
 local function assignUse(kit)
-    local held, bySlot = {}, {}
-    for _, e in ipairs(kit) do bySlot[e.slot] = e; e.use = nil end
+    local held = {}
+    for _, e in ipairs(kit) do e.use = nil end
     local function free(id) return id and itemCount(id) - (held[id] or 0) > 0 end
     local function take(e, id) e.use = id; held[id] = (held[id] or 0) + 1 end
-    local function clashes(e, c)
-        if not ELIXIRS[e.slot] or not c.it then return false end
-        for slot in pairs(ELIXIRS) do
-            local other = slot ~= e.slot and bySlot[slot]
-            if other and not other.off then
-                local it = ns.Item(other.use or other.pick)
-                if it and shares(c.it, it, true) then return true end
-            end
-        end
-        return false
-    end
-    -- an elixir place stands for one buff: it falls back only to a weaker elixir of that buff
-    -- (Fortitude for the Phalanx's health), never to whatever other elixir the bags hold
-    local function same(e, c)
-        if not ELIXIRS[e.slot] then return true end
-        local it = ns.Item(e.pick)
-        return not (it and c.it) or shares(c.it, it, true)
-    end
     for _, e in ipairs(kit) do
         if not e.off and free(e.pick) then take(e, e.pick) end
     end
     for _, e in ipairs(kit) do
-        if not e.off and not e.use and not e.pinned then
+        if not e.off and not e.use and not e.pinned and ns.STAND_IN[e.slot] then
             for _, c in ipairs(e.list) do
-                if c.id ~= e.pick and free(c.id) and same(e, c) and not clashes(e, c) then take(e, c.id); break end
+                if c.id ~= e.pick and free(c.id) then take(e, c.id); break end
             end
         end
     end
-    -- a slot the player took out still shows what it would use, without holding it
+    -- a slot the player took out still shows its item, without holding it
     for _, e in ipairs(kit) do
         if e.off then
             if itemCount(e.pick) > 0 then e.use = e.pick
-            else
+            elseif ns.STAND_IN[e.slot] then
                 for _, c in ipairs(e.list) do
-                    if itemCount(c.id) > 0 and same(e, c) then e.use = c.id; break end
+                    if itemCount(c.id) > 0 then e.use = c.id; break end
                 end
             end
         end

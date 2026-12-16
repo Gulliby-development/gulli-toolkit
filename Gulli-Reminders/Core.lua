@@ -626,7 +626,7 @@ local KIT_SKIP = { main = true, off = true, imbue = true, imbue2 = true, camp = 
 -- The short word under a kit icon: what kind of thing it is, not "Kit".
 local KIT_CAP = { flask = "CAP_KIT_FLASK", elixir1 = "CAP_KIT_ELIXIR", elixir2 = "CAP_KIT_ELIXIR",
                   elixir3 = "CAP_KIT_ELIXIR", elixir4 = "CAP_KIT_ELIXIR", elixir5 = "CAP_KIT_ELIXIR",
-                  elixir6 = "CAP_KIT_ELIXIR", chili = "CAP_KIT_FOOD", blasted = "CAP_KIT_ELIXIR", drink = "CAP_KIT_DRINK",
+                  elixir6 = "CAP_KIT_ELIXIR", elixir7 = "CAP_KIT_ELIXIR", elixir8 = "CAP_KIT_ELIXIR", chili = "CAP_KIT_FOOD", blasted = "CAP_KIT_ELIXIR", drink = "CAP_KIT_DRINK",
                   food = "CAP_KIT_FOOD", boss = "CAP_KIT_BOSS" }
 -- The kinds the player can switch off one by one, in window order, and the kind of each kit slot.
 ns.KIT_KINDS = { "flask", "elixir", "drink", "food", "boss" }
@@ -636,7 +636,7 @@ ns.KIT_KIND_ICON = {
     boss = "Interface\\Icons\\INV_Potion_24",
 }
 local KIT_KIND = { flask = "flask", elixir1 = "elixir", elixir2 = "elixir", elixir3 = "elixir", elixir4 = "elixir",
-                   elixir5 = "elixir", elixir6 = "elixir",
+                   elixir5 = "elixir", elixir6 = "elixir", elixir7 = "elixir", elixir8 = "elixir",
                    blasted = "elixir", chili = "food", drink = "drink", food = "food", boss = "boss" }
 local function kitSet(key)
     if type(ns.db[key]) ~= "table" then ns.db[key] = {} end
