@@ -2701,7 +2701,8 @@ end
 -- Buff Advisor: a Fury warrior in a raid with half the kit in the bags, and a raid of twelve.
 local BA_ICON = { flask = "INV_Potion_62", elixir1 = "INV_Potion_33", elixir2 = "INV_Potion_32", elixir = "INV_Potion_33",
     drink = "INV_Drink_03", food = "INV_Misc_Food_14", main = "INV_Stone_SharpeningStone_05", off = "INV_Stone_02",
-    camp = "INV_Misc_Bag_10", boss = "INV_Potion_24", combat = "INV_Potion_41" }
+    camp = "INV_Misc_Bag_10", boss = "INV_Potion_24", combat = "INV_Potion_41", blasted = "INV_Potion_61",
+    chili = "INV_Misc_Food_65", rune = "INV_Misc_Rune_04", bomb = "INV_Misc_Bomb_08", weapon = "INV_Stone_SharpeningStone_05" }
 local function baOpen(ns, W, page)
     C_Item.GetItemNameByID = function(id) local it = ns.Item(id); return it and it.name or ("Item " .. id) end
     C_Item.GetItemIconByID = function(id)
@@ -2734,7 +2735,8 @@ local function baOpen(ns, W, page)
     ns.Toggle()
     if page then ns.ShowPage(page) end
 end
-local baSpec = function() return { level = 60, class = "WARRIOR", tabs = { 5, 31, 15 } } end
+local baSpec = function() return { level = 60, class = "WARRIOR", tabs = { 5, 31, 15 }, worn = { [16] = 1, [17] = 2 } } end
+local baRogue = function() return { level = 60, class = "ROGUE", tabs = { 5, 31, 15 }, worn = { [16] = 1, [17] = 2 }, eng = 300 } end
 S.buffadvisor = { default = { spec = baSpec(), open = function(ns, W) baOpen(ns, W) end },
     boss = { spec = baSpec(), open = function(ns, W) baOpen(ns, W); ns.SetBoss(256409); ns.kitSlot = "boss"; ns.Refresh() end },
     slot = { spec = baSpec(), open = function(ns, W) baOpen(ns, W); ns.kitSlot = "elixir1"; ns.Refresh() end },
@@ -2746,7 +2748,10 @@ S.buffadvisor = { default = { spec = baSpec(), open = function(ns, W) baOpen(ns,
     fan = { spec = baSpec(), open = function(ns, W) baOpen(ns, W); ns.db.hudLayout = "fan"; ns.db.hudDir = "up"; ns.ShowPage(4) end },
     double = { spec = baSpec(), open = function(ns, W) baOpen(ns, W); ns.db.hudLayout = "double"; ns.db.hudDir = "down"; ns.ShowPage(4) end },
     column = { spec = baSpec(), open = function(ns, W) baOpen(ns, W); ns.db.hudDir = "down"; ns.ShowPage(4) end },
-    view = { spec = baSpec(), open = function(ns, W) baOpen(ns, W); ns.SetView("PRIEST", 3); ns.Refresh() end } }
+    view = { spec = baSpec(), open = function(ns, W) baOpen(ns, W); ns.SetView("PRIEST", 3); ns.Refresh() end },
+    rogue = { spec = baRogue(), open = function(ns, W) baOpen(ns, W) end },
+    tank = { spec = { level = 60, class = "WARRIOR", tabs = { 0, 5, 31 }, worn = { [16] = 1, [17] = 2 } },
+             open = function(ns, W) baOpen(ns, W) end } }
 for _, sc in pairs(S.buffadvisor) do sc.margin = 70 end
 
 local mbSpec = function() return { level = 60, class = "WARRIOR", faction = "Alliance", spec = 71 } end

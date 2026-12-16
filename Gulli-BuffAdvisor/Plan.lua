@@ -10,7 +10,7 @@ local function now() return ns.Now() end
 
 ---- What the kit gives ----------------------------------------------------------------------------
 
-local STATS_SKIP = { camp = true, boss = true, health = true, resource = true, prepot = true }
+local STATS_SKIP = { camp = true, boss = true, health = true, resource = true, prepot = true, rune = true, bomb = true }
 -- The picks added up: { stats = { { stat, value } } the heaviest for the spec first, slots }.
 -- An estimate by the weights.
 function ns.KitStats(kit, env)

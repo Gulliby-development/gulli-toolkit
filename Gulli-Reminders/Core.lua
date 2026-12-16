@@ -619,9 +619,13 @@ end
 -- What Gulli Buff Advisor says to use now, as reminders, in the spots of the kit's row of the
 -- place table (raids at first); read through its public answer with every field checked.
 -- Nothing without that addon.
-local KIT_SKIP = { main = true, off = true, camp = true, combat = true, health = true, resource = true, prepot = true }
+-- (weapon slots, the camp and the fight slots never: a weapon needs its hand, the rest is for
+-- the fight)
+local KIT_SKIP = { main = true, off = true, imbue = true, imbue2 = true, camp = true, combat = true, health = true,
+                   resource = true, prepot = true, rune = true, bomb = true }
 -- The short word under a kit icon: what kind of thing it is, not "Kit".
-local KIT_CAP = { flask = "CAP_KIT_FLASK", elixir1 = "CAP_KIT_ELIXIR", elixir2 = "CAP_KIT_ELIXIR", drink = "CAP_KIT_DRINK",
+local KIT_CAP = { flask = "CAP_KIT_FLASK", elixir1 = "CAP_KIT_ELIXIR", elixir2 = "CAP_KIT_ELIXIR",
+                  elixir3 = "CAP_KIT_ELIXIR", elixir4 = "CAP_KIT_ELIXIR", blasted = "CAP_KIT_ELIXIR", drink = "CAP_KIT_DRINK",
                   food = "CAP_KIT_FOOD", boss = "CAP_KIT_BOSS" }
 -- The kinds the player can switch off one by one, in window order, and the kind of each kit slot.
 ns.KIT_KINDS = { "flask", "elixir", "drink", "food", "boss" }
@@ -630,7 +634,8 @@ ns.KIT_KIND_ICON = {
     drink = "Interface\\Icons\\INV_Drink_03", food = "Interface\\Icons\\INV_Misc_Food_15",
     boss = "Interface\\Icons\\INV_Potion_24",
 }
-local KIT_KIND = { flask = "flask", elixir1 = "elixir", elixir2 = "elixir", drink = "drink", food = "food", boss = "boss" }
+local KIT_KIND = { flask = "flask", elixir1 = "elixir", elixir2 = "elixir", elixir3 = "elixir", elixir4 = "elixir",
+                   blasted = "elixir", chili = "food", drink = "drink", food = "food", boss = "boss" }
 local function kitSet(key)
     if type(ns.db[key]) ~= "table" then ns.db[key] = {} end
     return ns.db[key]

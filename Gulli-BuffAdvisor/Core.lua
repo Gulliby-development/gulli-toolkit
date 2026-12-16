@@ -7,14 +7,24 @@ local addon, ns = ...
 local L = ns.L
 local secret = ns.Game.Secret
 
-ns.SLOTS = { "flask", "elixir1", "elixir2", "drink", "food", "main", "off", "camp", "boss",
-             "health", "resource", "prepot" }
+-- WoW Forever: one flask; elixirs (and Juju) stack unless they give the same stat; one Blasted
+-- Lands buff; one drink; one food plus Dragonbreath Chili; a weapon holds an imbue (poison,
+-- scroll) and an oil or stone at once; potions share one cooldown, runes and tea another, and
+-- explosives a third.
+ns.SLOTS = { "flask", "elixir1", "elixir2", "elixir3", "elixir4", "blasted", "drink", "food", "chili",
+             "imbue", "main", "imbue2", "off", "camp", "boss", "health", "resource", "rune", "prepot", "bomb" }
+-- The elixir block, in order: a later one never gives a stat an earlier one gives.
+ns.ELIXIR_SLOTS = { "elixir1", "elixir2", "elixir3", "elixir4" }
+-- A third (fourth for a tank) elixir is only shown when it is worth this share of the first.
+ns.EXTRA_ELIXIR = 0.4
+-- The weapon slots: the hand and the imbue that goes on it beside the oil or stone.
+ns.HAND_OF = { main = "main", imbue = "main", off = "off", imbue2 = "off" }
 -- The profiles: Auto follows where the character is, the other four are the player's to edit
 -- (a pick of their own per slot, a slot switched off). There are no profiles of the player's own.
 ns.CONTEXTS = { "auto", "raid", "dungeon", "farm", "pvp" }
 ns.PROFILES = { "raid", "dungeon", "farm", "pvp" }
 -- Potions for the fight: used by a click, shown with their cooldown, never asked for.
-ns.FIGHT = { health = true, resource = true, prepot = true }
+ns.FIGHT = { health = true, resource = true, rune = true, prepot = true, bomb = true }
 ns.WELL_FED = 19705 -- any Well Fed buff has this spell's name
 ns.CAMP_SPELL = 1229741 -- Forever's Camp Benefits aura
 ns.POST_GAP = 10
@@ -75,6 +85,8 @@ ns.STAT_ICON = {
     MELEE_DPS = "Interface\\Icons\\INV_Sword_27",
     OFFHAND_DPS = "Interface\\Icons\\INV_Sword_27",
     MELEE_HIT = "Interface\\Icons\\Ability_Marksmanship",
+    HASTE = "Interface\\Icons\\Spell_Nature_Bloodlust",
+    EXPERTISE = "Interface\\Icons\\Ability_Warrior_Disarm",
 }
 ns.STAT_ICON_ANY = "Interface\\Icons\\Spell_Nature_Strength"
 -- Tabs and tracks: one picture per context and per library type.
@@ -96,20 +108,28 @@ ns.SLOT_ICON = {
     off = "Interface\\Icons\\INV_Stone_WeightStone_05", camp = "Interface\\Icons\\Spell_Fire_Fire",
     boss = "Interface\\Icons\\INV_Potion_24", health = "Interface\\Icons\\INV_Potion_54",
     resource = "Interface\\Icons\\INV_Potion_76", prepot = "Interface\\Icons\\INV_Potion_41",
+    elixir3 = "Interface\\Icons\\INV_Potion_45", elixir4 = "Interface\\Icons\\INV_Potion_43",
+    blasted = "Interface\\Icons\\INV_Potion_61", chili = "Interface\\Icons\\Spell_Fire_Fireball02",
+    imbue = "Interface\\Icons\\Ability_Poisons", imbue2 = "Interface\\Icons\\Ability_Rogue_DualWeild",
+    rune = "Interface\\Icons\\INV_Misc_Rune_04", bomb = "Interface\\Icons\\INV_Misc_Bomb_08",
 }
 -- The pools the slots pick from: data slot names.
+-- Distilled Firewater gives attack power like Juju Might, so it is one of the elixirs (the two
+-- never stack); the drink slot is alcohol only.
 local POOL = {
-    flask = { flask = true }, elixir1 = { elixir = true, scroll = true, familiar = true, misc = true },
-    drink = { firewater = true, drink = true }, food = { food = true }, main = { weapon = true },
-    camp = { camp = true },
+    flask = { flask = true }, elixir1 = { elixir = true, scroll = true, familiar = true, misc = true, firewater = true },
+    drink = { drink = true }, food = { food = true }, camp = { camp = true }, blasted = { blasted = true },
+    chili = { chili = true },
 }
-POOL.elixir2, POOL.off = POOL.elixir1, POOL.main
+POOL.elixir2, POOL.elixir3, POOL.elixir4 = POOL.elixir1, POOL.elixir1, POOL.elixir1
 -- Weapon subclasses a stone or oil fits (the game's item subclass ids).
 local FITS = {
     edged = { [0] = true, [1] = true, [6] = true, [7] = true, [8] = true, [13] = true, [15] = true },
     blunt = { [4] = true, [5] = true, [10] = true, [13] = true },
     staff = { [10] = true }, dagger = { [15] = true }, sword = { [7] = true, [8] = true },
 }
+FITS.melee = {}
+for _, k in ipairs({ "edged", "blunt" }) do for sub in pairs(FITS[k]) do FITS.melee[sub] = true end end
 local MAIN_HAND, OFF_HAND = 16, 17
 -- The raids with what a boss hurts with, where a guide or our tactics say it (hand-made; a boss
 -- without a school has no protection slot). Names stay English, like the tactics' boss names.
@@ -271,6 +291,7 @@ local VIEW_HANDS = {
     MAGE = { 10 }, WARLOCK = { 10 }, DRUID = { 10 },
 }
 ns.VIEW_LEVEL = 60
+ns.VIEW_ENG = 0 -- a class only looked at is shown without Engineering
 
 function ns.PlayerClass() return playerClass() end
 function ns.ClassName(class)
@@ -459,6 +480,9 @@ function ns.Score(it, w, hand)
         if stat == "HEALTH" then k = (w.STAMINA or 0) / 10
         elseif stat == "MANA" then k = (w.INTELLECT or 0) / 15
         elseif stat == "HP5" then k = (w.STAMINA or 0) / 4
+        -- the weights have no haste or expertise: an estimate from crit and hit
+        elseif stat == "HASTE" then k = (w.CRIT or 0) * 0.7
+        elseif stat == "EXPERTISE" then k = (w.HIT or 0) * 0.6
         elseif stat == "WEAPON_DAMAGE" then
             k = hand == "off" and (w.OFFHAND_DPS or 0) / 2 or ((w.MELEE_HIT or 0) + (w.MELEE_DPS or 0) / 2.6)
         end
@@ -475,10 +499,12 @@ function ns.Price(id)
     return tonumber(p) and p > 0 and p or nil
 end
 
-local function shares(a, b)
+-- Do two items clash (one buff wins)? The same group, or a stat both give. With elixirs the 2%
+-- crit some of them add counts once but does not keep the elixir off (crit = true).
+local function shares(a, b, crit)
     if a.group and a.group == b.group then return true end
     for stat in pairs(a.stats or {}) do
-        if b.stats and b.stats[stat] then return true end
+        if b.stats and b.stats[stat] and not (crit and stat == "CRIT") then return true end
     end
     return false
 end
@@ -501,6 +527,7 @@ local function candidates(slot, env)
         end
     end
     local items = ns.Data().items
+    local hand = ns.HAND_OF[slot]
     if slot == "boss" then
         local school = env.school
         for id, it in pairs(school and items or {}) do
@@ -514,6 +541,28 @@ local function candidates(slot, env)
         for id, it in pairs(items) do
             if it.kind == "restore" and it.restores and it.restores.health then add(id, it, it.restores.health) end
         end
+    elseif slot == "rune" then
+        -- the second cooldown: a rune for mana, tea for energy, a root for a warrior's health
+        local want = (class == "ROGUE" or env.spec == "FERAL") and "energy" or (class == "WARRIOR" and "health") or "mana"
+        for id, it in pairs(items) do
+            local r = it.kind == "rune" and it.restores
+            if r and r[want] then add(id, it, r[want]) end
+        end
+    elseif slot == "bomb" then
+        -- explosives: for damage dealers; an engineer's own ones only with the skill they ask for
+        if env.role == "dps" then
+            for id, it in pairs(items) do
+                if it.kind == "bomb" and (not it.eng or (env.eng or 0) >= it.eng) then
+                    add(id, it, (it.damage or 1) + (it.eng and 1 or 0))
+                end
+            end
+        end
+    elseif slot == "chili" then
+        if env.melee then
+            for id, it in pairs(items) do
+                if it.slot == "chili" then add(id, it, 1) end
+            end
+        end
     elseif slot == "resource" then
         -- mana for who has it, rage for a warrior and a bear or cat; nothing for a rogue
         local rage = class == "WARRIOR" or env.spec == "FERAL"
@@ -524,16 +573,21 @@ local function candidates(slot, env)
                 add(id, it, it.restores.mana)
             end
         end
-    elseif slot == "main" or slot == "off" then
-        local sub = env[slot]
+    elseif hand then
+        -- an imbue (a class's own: poisons, a mage's scrolls) and an oil or stone go on one
+        -- weapon together; oils only on the main hand, and a hunter's melee weapon takes a stone
+        local sub = env[hand]
+        local imbue = slot == "imbue" or slot == "imbue2"
         if sub and not env.noWeapon then
             for id, it in pairs(items) do
-                if it.slot == "weapon" and (it.fits == "any" or (FITS[it.fits] and FITS[it.fits][sub])) then
+                if it.slot == "weapon" and (it.class ~= nil) == imbue
+                    and (it.fits == "any" or (FITS[it.fits] and FITS[it.fits][sub]))
+                    and not (it.oil and (hand == "off" or class == "HUNTER")) then
                     if it.own then
-                        local want = slot == "main" and "Instant" or "Deadly"
+                        local want = hand == "main" and "Instant" or "Deadly"
                         add(id, it, 1000 + (it.level or 0) + (it.family == want and 100 or 0))
                     else
-                        add(id, it, ns.Score(it, w, slot))
+                        add(id, it, ns.Score(it, w, hand))
                     end
                 end
             end
@@ -541,8 +595,10 @@ local function candidates(slot, env)
     else
         local pool = POOL[slot]
         for id, it in pairs(items) do
-            if pool[it.slot] then
+            if pool[it.slot] and not (it.melee and env.spell) then
                 local s = ns.Score(it, w)
+                -- Hyjal's and Barrow Deeps' flasks give their second stat only there
+                if it.zone and not env.zoneRaid then s = ns.Score({ stats = { STAMINA = (it.stats or {}).STAMINA } }, w) end
                 if slot == "food" and env.context == "farm" and level < 60 and it.xp and s > 0 then s = s * 1.05 end
                 add(id, it, s)
             end
@@ -550,6 +606,42 @@ local function candidates(slot, env)
     end
     table.sort(out, better)
     return out
+end
+
+-- The character's Engineering skill (0 without it). A profession slot the character lacks is
+-- nil in GetProfessions, so every slot is looked at.
+ns.ENGINEERING = 202
+local function readEngineering()
+    if GetProfessions and GetProfessionInfo then
+        local slots = { GetProfessions() }
+        for k = 1, select("#", GetProfessions()) do
+            local i = slots[k]
+            if i then
+                local ok, _, _, rank, _, _, _, line = pcall(GetProfessionInfo, i)
+                if ok and line == ns.ENGINEERING then return tonumber(rank) or 0 end
+            end
+        end
+    end
+    return 0
+end
+function ns.Engineering() return ns.Cached("eng", readEngineering, "skills") end
+
+-- The raids where the zone flasks give their second stat (Forever's Hyjal and Barrow Deeps).
+ns.ZONE_RAIDS = { HYJAL = true, BARROW = true }
+-- Do they here: in the raid profile, for no boss picked or a boss of such a raid.
+function ns.ZoneRaid(boss)
+    if ns.Context() ~= "raid" then return false end
+    if not boss then return true end
+    local _, raid = ns.BossRow(boss[1])
+    return raid and ns.ZONE_RAIDS[raid.key] or false
+end
+
+-- A spec's part in a group: heal, tank or dps.
+local HEAL = { RESTORATION = true, HOLY = true, DISCIPLINE = true }
+function ns.Role(spec)
+    if HEAL[spec] then return "heal" end
+    if spec == "PROTECTION" then return "tank" end
+    return "dps"
 end
 
 -- What the picks are made for: weights, class, level, context, the hands, the boss's school.
@@ -562,14 +654,18 @@ function ns.Env()
         pins = profile.pins, skip = profile.off,
         w = spec.w, spec = spec.key, class = class, level = playerLevel(), context = ns.Context(),
         main = weaponSubclass(MAIN_HAND), off = weaponSubclass(OFF_HAND), school = boss and boss[3] or nil,
-        -- a shaman's imbues are spells and a cat's weapon does not swing
-        noWeapon = class == "SHAMAN" or spec.key == "FERAL",
+        role = ns.Role(spec.key), spell = spec.spell and true or false, eng = ns.Engineering(),
+        zoneRaid = ns.ZoneRaid(boss),
+        melee = not spec.spell and class ~= "HUNTER",
+        -- a cat's weapon does not swing (a shaman's imbue is a spell, but an oil or stone still goes on)
+        noWeapon = spec.key == "FERAL",
     }
 end
 
 -- Is the slot only a suggestion here (never counted as missing)?
+local EXTRA = { elixir3 = true, elixir4 = true, blasted = true, chili = true }
 function ns.Optional(slot, context)
-    if ns.FIGHT[slot] or slot == "camp" then return true end
+    if ns.FIGHT[slot] or slot == "camp" or EXTRA[slot] then return true end
     if slot == "flask" then return context ~= "raid" end
     if slot == "elixir2" or slot == "drink" then return context == "farm" end
     return false
@@ -581,13 +677,40 @@ end
 function ns.Picks(env)
     local lists = {}
     for _, slot in ipairs(ns.SLOTS) do lists[slot] = candidates(slot, env) end
-    local out, first = {}, nil
+    local out, before = {}, {}
+    local elixirAt = {}
+    for i, slot in ipairs(ns.ELIXIR_SLOTS) do elixirAt[slot] = i end
     for _, slot in ipairs(ns.SLOTS) do
         local list = lists[slot]
-        if slot == "elixir2" then
+        local at = elixirAt[slot]
+        if at and at > 1 then
+            -- never a stat an earlier elixir gives; crit is counted once
+            local critTaken = false
+            for _, b in ipairs(before) do if b.it.stats and b.it.stats.CRIT then critTaken = true end end
             local rest = {}
             for _, c in ipairs(list) do
-                if first and not shares(c.it, first.it) then rest[#rest + 1] = c end
+                local ok = #before == at - 1
+                for _, b in ipairs(before) do
+                    if shares(c.it, b.it, true) then ok = false; break end
+                end
+                if ok then
+                    local score = c.score
+                    if critTaken and c.it.stats and c.it.stats.CRIT then
+                        local copy = {}
+                        for k, v in pairs(c.it.stats) do if k ~= "CRIT" then copy[k] = v end end
+                        score = ns.Score({ stats = copy, pct = c.it.pct }, env.w)
+                    end
+                    if score > 0 then rest[#rest + 1] = { id = c.id, it = c.it, score = score } end
+                end
+            end
+            table.sort(rest, better)
+            -- a third elixir only when it is worth it, a fourth only for a tank
+            if at > 2 then
+                local floor = before[1] and before[1].score * ns.EXTRA_ELIXIR or math.huge
+                if at > 3 and env.role ~= "tank" then floor = math.huge end
+                local kept = {}
+                for _, c in ipairs(rest) do if c.score >= floor then kept[#kept + 1] = c end end
+                rest = kept
             end
             list = rest
         end
@@ -599,7 +722,7 @@ function ns.Picks(env)
             for _, c in ipairs(pin and list or {}) do
                 if c.id == pin then pick, pinned = c, true; break end
             end
-            if slot == "elixir1" then first = pick end
+            if at then before[#before + 1] = pick end
             out[#out + 1] = { slot = slot, pick = pick.id, best = list[1].id, list = list, pinned = pinned,
                               off = type(env.skip) == "table" and env.skip[slot] and true or false,
                               optional = ns.Optional(slot, env.context) }
@@ -661,23 +784,64 @@ local function weaponLeft(slot)
     return hasOff and (tonumber(offLeft) or 0) / 1000 or nil
 end
 
+-- The temporary enchants a weapon's tooltip names ("Instant Poison VI (30 min)"): their names,
+-- or nil when the game does not tell. A hand can hold an imbue and an oil or stone at once, and
+-- GetWeaponEnchantInfo tells only one of them.
+local TIME_LEFT = { "ITEM_ENCHANT_TIME_LEFT_HOURS", "ITEM_ENCHANT_TIME_LEFT_MIN", "ITEM_ENCHANT_TIME_LEFT_SEC",
+                    "ITEM_ENCHANT_TIME_LEFT_DAYS" }
+local function enchantNames(inv)
+    local S = ns.Skin
+    if not (C_TooltipInfo and C_TooltipInfo.GetInventoryItem and S and S.FormatMatch) then return nil end
+    local ok, data = pcall(C_TooltipInfo.GetInventoryItem, "player", inv)
+    if not ok or type(data) ~= "table" or type(data.lines) ~= "table" then return nil end
+    local out = {}
+    for _, line in ipairs(data.lines) do
+        local t = type(line) == "table" and line.leftText
+        if type(t) == "string" and not secret(t) then
+            for _, key in ipairs(TIME_LEFT) do
+                local fmt = rawget(_G, key)
+                local name = type(fmt) == "string" and S.FormatMatch(fmt, t)
+                if type(name) == "string" and name ~= "" then out[#out + 1] = name; break end
+            end
+        end
+    end
+    return out
+end
+ns.EnchantNames = enchantNames
+-- Does an enchant line name an item of the list (its name in the client's language, else the
+-- data's English one)?
+local function names(list, line)
+    local low = line:lower()
+    for _, c in ipairs(list or {}) do
+        for _, n in ipairs({ ns.ItemName(c.id), c.it and c.it.name }) do
+            if type(n) == "string" and n ~= "" and low:find(n:lower(), 1, true) then return c.id end
+        end
+    end
+end
+
 ---- The state of each slot -----------------------------------------------------------------------
 
 -- What each slot uses from the bags. One unit serves one slot only: the picks that are in the
 -- bags go first, then each slot takes the best candidate still left, and an elixir slot never
--- takes one that clashes with the other elixir's item (one elixir is never asked for twice).
+-- takes one that clashes with another elixir slot's item (one elixir is never asked for twice).
 -- A slot with the player's own pick never falls back: a missing own pick stays "not in bags".
-local ELIXIRS = { elixir1 = "elixir2", elixir2 = "elixir1" }
+local ELIXIRS = {}
+for _, slot in ipairs(ns.ELIXIR_SLOTS) do ELIXIRS[slot] = true end
 local function assignUse(kit)
     local held, bySlot = {}, {}
     for _, e in ipairs(kit) do bySlot[e.slot] = e; e.use = nil end
     local function free(id) return id and itemCount(id) - (held[id] or 0) > 0 end
     local function take(e, id) e.use = id; held[id] = (held[id] or 0) + 1 end
     local function clashes(e, c)
-        local other = ELIXIRS[e.slot] and bySlot[ELIXIRS[e.slot]]
-        if not other or other.off then return false end
-        local it = ns.Item(other.use or other.pick)
-        return it and c.it and shares(c.it, it) or false
+        if not ELIXIRS[e.slot] or not c.it then return false end
+        for slot in pairs(ELIXIRS) do
+            local other = slot ~= e.slot and bySlot[slot]
+            if other and not other.off then
+                local it = ns.Item(other.use or other.pick)
+                if it and shares(c.it, it, true) then return true end
+            end
+        end
+        return false
     end
     for _, e in ipairs(kit) do
         if not e.off and free(e.pick) then take(e, e.pick) end
@@ -705,11 +869,29 @@ ns.AssignUse = assignUse
 
 -- Is the slot's buff on? left (seconds or false), the item whose buff it is; "?" when the game
 -- hides it.
-local function slotBuff(e)
+-- bySlot: the kit by slot, to see the other half of a hand.
+local function weaponBuff(e, bySlot)
+    local hand = ns.HAND_OF[e.slot]
+    local left = weaponLeft(hand)
+    if not left then return nil end
+    local imbue = e.slot == "imbue" or e.slot == "imbue2"
+    local partner = bySlot[imbue and hand or (hand == "main" and "imbue" or "imbue2")]
+    -- one thing on the hand, or a shaman's spell beside the oil or stone: read the tooltip
+    if not partner and not (not imbue and playerClass() == "SHAMAN") then return left end
+    local lines = enchantNames(hand == "main" and MAIN_HAND or OFF_HAND)
+    if not lines or #lines == 0 then return left end
+    if #lines >= 2 then return left end
+    if names(e.list, lines[1]) then return left end
+    if partner and names(partner.list, lines[1]) then return nil end
+    -- the one line names neither: the game cannot tell which of the two it is
+    return ns.UNSURE
+end
+
+local function slotBuff(e, bySlot)
     local slot = e.slot
-    if slot == "main" or slot == "off" then
-        local left = weaponLeft(slot)
-        if left then return left end
+    if ns.HAND_OF[slot] then
+        return weaponBuff(e, bySlot or {})
+    elseif slot == "rune" or slot == "bomb" then
         return nil
     elseif slot == "food" then
         return look(spellName(ns.WELL_FED))
@@ -727,7 +909,8 @@ local function slotBuff(e)
     local unsure
     for _, c in ipairs(e.list) do
         -- any flask, any drink, any potion of the school; for an elixir only what would clash
-        local same = slot == "flask" or slot == "drink" or slot == "boss" or c.id == e.pick or shares(c.it, shown)
+        local same = slot == "flask" or slot == "drink" or slot == "boss" or slot == "blasted" or c.id == e.pick
+            or shares(c.it, shown, true)
         if same then
             local left = look(itemSpell(c.id))
             if left == ns.UNSURE then unsure = true
@@ -751,13 +934,15 @@ function ns.Kit()
         local soon = (tonumber(ns.db.soonMin) or 0) * 60
         local out = {}
         assignUse(kit)
+        local bySlot = {}
+        for _, e in ipairs(kit) do bySlot[e.slot] = e end
         for _, e in ipairs(kit) do
             local r = { slot = e.slot, pick = e.pick, best = e.best, list = e.list, optional = e.optional,
                         pinned = e.pinned, off = e.off, fight = ns.FIGHT[e.slot] or false }
             r.use = e.use
             r.count = r.use and itemCount(r.use) or 0
             if r.fight and r.use then r.cd, r.cdDur = itemCooldown(r.use) end
-            local left, by = slotBuff(e)
+            local left, by = slotBuff(e, bySlot)
             r.by = by
             r.at = GetTime and GetTime() or 0
             if r.off then r.state = "off"
@@ -794,7 +979,9 @@ function ns.ShownKit()
         local env = {
             w = spec.w, spec = spec.key, class = view.class, level = ns.VIEW_LEVEL, context = own.context,
             main = hands[1], off = hands[2], school = own.school, pins = {},
-            noWeapon = view.class == "SHAMAN" or spec.key == "FERAL", view = true,
+            role = ns.Role(spec.key), spell = spec.spell and true or false, eng = ns.VIEW_ENG, zoneRaid = own.zoneRaid,
+            melee = not spec.spell and view.class ~= "HUNTER",
+            noWeapon = spec.key == "FERAL", view = true,
         }
         local out = {}
         for _, e in ipairs(ns.Picks(env)) do
@@ -828,7 +1015,7 @@ function ns.KitTotals()
 end
 
 -- Slots a click never suggests by itself: a potion is for the fight and a camp is placed.
-local NOT_NEXT = { boss = true, health = true, resource = true, prepot = true, camp = true }
+local NOT_NEXT = { boss = true, health = true, resource = true, prepot = true, camp = true, rune = true, bomb = true }
 ns.NOT_NEXT = NOT_NEXT
 -- The next thing to use: the first slot in order whose buff is off (or ends soon) with its
 -- item in the bags. { slot, item }.
@@ -843,8 +1030,9 @@ end
 -- The click that uses a slot's item: an item use, and for a weapon slot onto that hand.
 function ns.UseAction(r)
     if not (r and r.use) then return nil end
-    if r.slot == "main" or r.slot == "off" then
-        return { type = "macro", macrotext = "/use item:" .. r.use .. "\n/use " .. (r.slot == "main" and MAIN_HAND or OFF_HAND) }
+    local hand = ns.HAND_OF[r.slot]
+    if hand then
+        return { type = "macro", macrotext = "/use item:" .. r.use .. "\n/use " .. (hand == "main" and MAIN_HAND or OFF_HAND) }
     end
     return { type = "item", item = "item:" .. r.use }
 end
@@ -858,7 +1046,7 @@ function ns.Effect(it)
     for _, stat in ipairs(keys) do
         local v = it.stats[stat]
         local name = L["STAT_" .. stat]
-        if stat == "CRIT" or stat == "HIT" then parts[#parts + 1] = "+" .. v .. "% " .. name
+        if stat == "CRIT" or stat == "HIT" or stat == "HASTE" or stat == "EXPERTISE" then parts[#parts + 1] = "+" .. v .. "% " .. name
         else parts[#parts + 1] = "+" .. v .. " " .. name end
     end
     if it.pct then parts[#parts + 1] = L.FX_PCT end
@@ -866,7 +1054,11 @@ function ns.Effect(it)
     if it.restores then
         if it.restores.health then parts[#parts + 1] = L.FX_HEALTH:format(it.restores.health) end
         if it.restores.mana then parts[#parts + 1] = L.FX_MANA:format(it.restores.mana) end
+        if it.restores.energy then parts[#parts + 1] = L.FX_ENERGY:format(it.restores.energy) end
     end
+    if it.damage then parts[#parts + 1] = L.FX_BOMB:format(it.damage) end
+    if it.slot == "chili" then parts[#parts + 1] = L.FX_CHILI end
+    if it.zone then parts[#parts + 1] = L.FX_ZONE end
     if it.heals then parts[#parts + 1] = L.FX_HEALTH:format(it.heals) end
     if it.family then parts[#parts + 1] = it.family end
     if #parts == 0 then return L["KIND_" .. (it.kind or it.slot)] or "" end
@@ -882,7 +1074,7 @@ function ns.Why(r, env)
         local b = ns.Boss()
         return L.WHY_BOSS:format(b and b[2] or "?", L["SCHOOL_" .. (b and b[3] or "all")])
     end
-    if r.slot == "main" or r.slot == "off" then
+    if ns.HAND_OF[r.slot] then
         if it.own then return L.WHY_POISON end
         return L.WHY_WEAPON:format(ns.Effect(it), spec)
     end
@@ -892,7 +1084,8 @@ end
 ---- The library ------------------------------------------------------------------------------------
 
 ns.TYPES = { "all", "elixir", "flask", "food", "weapon", "potion", "scroll", "camp" }
-local TYPE_OF = { familiar = "scroll", misc = "elixir", firewater = "elixir", drink = "food" }
+local TYPE_OF = { familiar = "scroll", misc = "elixir", firewater = "elixir", drink = "food", blasted = "elixir",
+                  rune = "potion", chili = "food", bomb = "potion" }
 local function fold(s)
     s = tostring(s or ""):lower()
     return s
@@ -1331,7 +1524,7 @@ local EVENTS = {
     "ZONE_CHANGED_NEW_AREA", "PLAYER_TARGET_CHANGED", "UNIT_INVENTORY_CHANGED", "PLAYER_LEVEL_UP",
     "PLAYER_TALENT_UPDATE", "CHARACTER_POINTS_CHANGED", "ACTIVE_TALENT_GROUP_CHANGED", "PLAYER_SPECIALIZATION_CHANGED",
     "GET_ITEM_INFO_RECEIVED", "BAG_UPDATE_COOLDOWN", "READY_CHECK", "ENCOUNTER_START", "ENCOUNTER_END",
-    "INSTANCE_ENCOUNTER_ENGAGE_UNIT", "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST",
+    "INSTANCE_ENCOUNTER_ENGAGE_UNIT", "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST", "SKILL_LINES_CHANGED",
 }
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
@@ -1386,6 +1579,11 @@ f:SetScript("OnEvent", function(_, event, a, ...)
         ns.RefreshSoon()
     elseif event == "PLAYER_TARGET_CHANGED" then
         if inInstance() == "raid" and ns.db.autoBoss then ns.TargetBoss() end
+    elseif event == "SKILL_LINES_CHANGED" then
+        -- an Engineering rank opens an engineer's explosives
+        local before = ns.Engineering()
+        ns.Invalidate("skills")
+        if ns.Engineering() ~= before then ns.Invalidate("picks"); ns.RefreshSoon() end
     elseif event == "BAG_UPDATE_COOLDOWN" then
         ns.Invalidate("cooldown")
         ns.RefreshSoon()

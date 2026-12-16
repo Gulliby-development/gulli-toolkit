@@ -1216,4 +1216,174 @@ test("the shopping list: what the kit lacks, only with Auctionator", function()
     eq(#W.lists[1][2], n)
 end)
 
+test("the elixir block: never one stat twice, crit counted once, a third only when worth it, a fourth only for a tank", function()
+    local function kit(spec)
+        Fake(spec)
+        local ns = enter(Load())
+        return ns, ns.Kit()
+    end
+    for _, spec in ipairs({
+        { class = "WARRIOR", instance = "raid", tabs = { 0, 31, 0 } },
+        { class = "WARRIOR", instance = "raid", tabs = { 0, 0, 31 } },
+        { class = "MAGE", instance = "raid", tabs = { 0, 31, 0 } },
+        { class = "ROGUE", instance = "raid", tabs = { 0, 31, 0 } },
+        { class = "HUNTER", instance = "raid", tabs = { 0, 31, 0 } },
+        { class = "PRIEST", instance = "raid", tabs = { 0, 31, 0 } },
+    }) do
+        local ns, list = kit(spec)
+        local elixirs, first = {}, nil
+        for _, r in ipairs(list) do
+            if r.slot:match("^elixir") then
+                local it = ns.Item(r.pick)
+                for _, o in ipairs(elixirs) do
+                    assert(not ns.Shares(it, o, true), spec.class .. ": two elixirs give one stat")
+                end
+                elixirs[#elixirs + 1] = it
+                if r.slot == "elixir1" then first = r.list[1].score end
+                if r.slot == "elixir3" or r.slot == "elixir4" then
+                    eq(r.optional, true, "an extra elixir is only a suggestion")
+                    assert(r.list[1].score >= first * ns.EXTRA_ELIXIR, "worth a share of the first")
+                end
+                if r.slot == "elixir4" then eq(ns.Role(ns.Env().spec), "tank", "a fourth only for a tank") end
+            end
+        end
+        assert(#elixirs >= 2, spec.class .. " has two elixirs")
+    end
+    -- Juju Might and Firewater are one place: never both
+    for _, tabs in ipairs({ { 0, 31, 0 }, { 31, 0, 0 } }) do
+        local ns, list = kit({ class = "WARRIOR", instance = "raid", tabs = tabs })
+        local ap = 0
+        for _, r in ipairs(list) do
+            local it = r.slot:match("^elixir") and ns.Item(r.pick)
+            if it and it.stats.ATTACK_POWER then ap = ap + 1 end
+        end
+        assert(ap <= 1, "one attack power elixir")
+    end
+    -- a pinned elixir keeps the later ones off its stat
+    Fake({ class = "WARRIOR", instance = "raid", tabs = { 0, 31, 0 } })
+    local ns = enter(Load())
+    ns.PinItem("elixir1", 12460)
+    for _, r in ipairs(ns.Kit()) do
+        if r.slot ~= "elixir1" and r.slot:match("^elixir") then
+            assert(not ns.Item(r.pick).stats.ATTACK_POWER, "no Firewater beside Juju Might")
+        end
+    end
+end)
+
+test("explosives: for damage dealers; an engineer's own only with the skill", function()
+    local function bomb(spec)
+        Fake(spec)
+        local ns = enter(Load())
+        local e = entry(ns, "bomb")
+        return e, ns
+    end
+    local e, ns = bomb({ class = "WARRIOR", tabs = { 0, 31, 0 } })
+    assert(e, "a warrior has the slot")
+    eq(ns.Item(e.pick).eng, nil, "without Engineering only what anyone can throw")
+    eq(e.optional, true); eq(e.fight, true)
+    assert(not ns.NOT_NEXT or ns.NOT_NEXT.bomb, "never the next thing")
+    e = bomb({ class = "WARRIOR", tabs = { 0, 31, 0 }, eng = 300 })
+    eq(e.pick, 10646, "an engineer throws a sapper")
+    e, ns = bomb({ class = "WARRIOR", tabs = { 0, 31, 0 }, eng = 150 })
+    eq(ns.Item(e.pick).eng, nil, "below a sapper's skill: what anyone can throw")
+    -- the skill is read again when it changes
+    W.eng = 210
+    W.Fire("SKILL_LINES_CHANGED")
+    eq(entry(ns, "bomb").pick, 10646, "the sapper at 205")
+    eq(bomb({ class = "PRIEST", tabs = { 0, 31, 0 } }), nil, "a healer has none")
+    eq(bomb({ class = "WARRIOR", tabs = { 0, 0, 31 } }), nil, "a tank has none")
+end)
+
+test("rune or tea: a rune for mana, tea for energy, a root for a warrior", function()
+    local function rune(class, tabs)
+        Fake({ class = class, tabs = tabs or { 31, 0, 0 } })
+        local ns = enter(Load())
+        local e = entry(ns, "rune")
+        return e and e.pick, ns
+    end
+    eq((rune("ROGUE")), 7676, "Thistle Tea")
+    eq((rune("DRUID", { 0, 31, 0 })), 7676, "a cat drinks tea too")
+    eq((rune("WARRIOR")), 11951, "Whipper Root")
+    local mage = rune("MAGE")
+    assert(mage == 12662 or mage == 20520, "a rune for mana")
+    local _, ns = rune("MAGE")
+    eq(entry(ns, "rune").fight, true)
+    eq(entry(ns, "rune").state ~= "on", true, "never asked for as a buff")
+end)
+
+test("a weapon holds an imbue and an oil or stone: both are read from its tooltip", function()
+    Fake({ class = "ROGUE", tabs = { 0, 31, 0 }, worn = { [16] = 1, [17] = 2 } })
+    local ns = enter(Load())
+    local imbue, imbue2, main, off = entry(ns, "imbue"), entry(ns, "imbue2"), entry(ns, "main"), entry(ns, "off")
+    assert(imbue and imbue2 and main and off, "a rogue has poisons and stones on both hands")
+    eq(ns.Item(imbue.pick).family, "Instant"); eq(ns.Item(imbue2.pick).family, "Deadly")
+    assert(not ns.Item(main.pick).own, "a stone, not a poison")
+    for _, c in ipairs(off.list) do assert(not c.it.oil, "no oil on the off hand") end
+    eq(ns.UseAction({ slot = "imbue2", use = imbue2.pick }).macrotext, "/use item:" .. imbue2.pick .. "\n/use 17")
+    -- the poison alone: the poison is on, the stone is not
+    local function read(weapon, enchants)
+        Fake({ class = "ROGUE", tabs = { 0, 31, 0 }, worn = { [16] = 1, [17] = 2 }, weapon = weapon, enchants = enchants })
+        local n = enter(Load())
+        return entry(n, "imbue").state, entry(n, "main").state
+    end
+    local poison = ns.Item(imbue.pick).name
+    local a, b = read({ main = 1500 }, { [16] = { poison } })
+    eq(a, "on"); eq(b, "none")
+    a, b = read({ main = 1500 }, { [16] = { poison, "Sharpened (+8 Damage)" } })
+    eq(a, "on"); eq(b, "on", "two lines: both are on")
+    a, b = read({ main = 1500 }, { [16] = { "Sharpened (+8 Damage)" } })
+    eq(a, "unsure"); eq(b, "unsure", "a line that names neither is never called missing")
+    a, b = read({ main = 1500 }, nil)
+    eq(a, "on"); eq(b, "on", "a tooltip the game does not give: as before")
+    -- a shaman puts an oil or stone beside the spell; a hunter never gets an oil
+    Fake({ class = "SHAMAN", tabs = { 0, 31, 0 }, worn = { [16] = 1 } })
+    ns = enter(Load())
+    assert(entry(ns, "main"), "a shaman's weapon takes a stone or oil")
+    Fake({ class = "SHAMAN", tabs = { 0, 31, 0 }, worn = { [16] = 1 }, weapon = { main = 1500 }, enchants = { [16] = { "Rockbiter 9" } } })
+    ns = enter(Load())
+    eq(entry(ns, "main").state, "unsure", "the spell's line is not the stone")
+    Fake({ class = "HUNTER", tabs = { 0, 31, 0 }, worn = { [16] = 1 } })
+    ns = enter(Load())
+    for _, c in ipairs((entry(ns, "main") or { list = {} }).list) do assert(not c.it.oil, "no oil for a hunter") end
+    Fake({ class = "DRUID", tabs = { 0, 31, 0 }, worn = { [16] = 1 } })
+    ns = enter(Load())
+    eq(entry(ns, "main"), nil, "a cat's weapon does not swing")
+end)
+
+test("Blasted Lands, chili and the zone flasks", function()
+    Fake({ class = "WARRIOR", instance = "raid", tabs = { 0, 31, 0 } })
+    local ns = enter(Load())
+    eq(entry(ns, "blasted").pick, 8410, "R.O.I.D.S. for a warrior")
+    eq(entry(ns, "blasted").optional, true)
+    eq(entry(ns, "chili").pick, 12217); eq(entry(ns, "chili").optional, true)
+    Fake({ class = "MAGE", instance = "raid", tabs = { 0, 31, 0 } })
+    ns = enter(Load())
+    eq(entry(ns, "chili"), nil, "a caster does not melee")
+    eq(entry(ns, "blasted").pick, 8423, "Cerebral Cortex for a mage")
+    for _, c in ipairs(entry(ns, "flask").list) do assert(not c.it.melee, "no melee flask for a caster") end
+    -- outside a raid a zone flask is only its stamina
+    Fake({ class = "WARRIOR", instance = "party", tabs = { 0, 31, 0 } })
+    ns = enter(Load())
+    for _, c in ipairs(entry(ns, "flask").list) do
+        if c.it.zone then
+            local w = ns.Env().w
+            eq(c.score, ns.Score({ stats = { STAMINA = c.it.stats.STAMINA } }, w))
+        end
+    end
+    -- in the raid for Onyxia too
+    Fake({ class = "WARRIOR", instance = "raid", tabs = { 0, 31, 0 }, db = { context = "raid" } })
+    ns = enter(Load())
+    ns.SetBoss(10184)
+    eq(ns.Env().zoneRaid, false, "Onyxia's lair is no zone of these flasks")
+    assert(not ns.Item(entry(ns, "flask").pick).zone, "a plain flask for Onyxia")
+    ns.SetBoss(249790)
+    eq(ns.Env().zoneRaid, true)
+    -- the drink slot is alcohol only: Firewater is an elixir
+    for _, c in ipairs(entry(ns, "drink") and entry(ns, "drink").list or {}) do eq(c.it.slot, "drink") end
+    -- effects in words
+    local fx = ns.Effect(ns.Item(7676)); assert(fx:find("100"), fx)
+    assert(ns.Effect(ns.Item(10646)):find("600"))
+    assert(ns.Effect(ns.Item(274276)):find("%%"), "haste in percent")
+end)
+
 W.finish()
