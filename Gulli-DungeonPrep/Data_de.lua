@@ -720,6 +720,7 @@ text[98970]="Reist zum Blackrock Spire und sammelt das Eye of Blackhand und das 
 text[98974]="Reist zum Blackrock Spire und sammelt das Eye of Blackhand und das Eye of Drakkisath für Loren Ravenlock."
 text[99156]="Bringt Riptear's Heart zu Deathguard Linnea."
 text[99187]="Reist nach Blackmaw Hold in Kalimdor und holt das Reliquary of Tyr."
+text[99602]="Tötet Wild King."
 tips[17]={d="Weitere wachsen im Dungeon."}
 tips[142]={d="Der Defias Messenger erscheint in Moonbrook bei der Schmiede und läuft die Old Coast Road zum Gold Coast Quarry: fang ihn unterwegs ab."}
 tips[155]={d="Sie kann nicht geteilt werden; jeder Spieler übernimmt die Eskorte selbst."}
