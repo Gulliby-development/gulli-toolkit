@@ -13,10 +13,64 @@ local secret = ns.Game.Secret
 -- explosives a third.
 ns.SLOTS = { "flask", "elixir1", "elixir2", "elixir3", "elixir4", "blasted", "drink", "food", "chili",
              "imbue", "main", "imbue2", "off", "camp", "boss", "health", "resource", "rune", "prepot", "bomb" }
+-- The kit list's parts, in the order of ns.SLOTS: each starts with a head (KIT_GROUP_<KEY>).
+ns.KIT_GROUPS = {
+    { key = "flask", slots = { "flask" } },
+    { key = "elixirs", slots = { "elixir1", "elixir2", "elixir3", "elixir4" } },
+    { key = "table", slots = { "blasted", "drink", "food", "chili" } },
+    { key = "weapon", slots = { "imbue", "main", "imbue2", "off" } },
+    { key = "other", slots = { "camp", "boss" } },
+    { key = "fight", slots = { "health", "resource", "rune", "prepot", "bomb" } },
+}
+local GROUP_OF = {}
+for _, g in ipairs(ns.KIT_GROUPS) do for _, slot in ipairs(g.slots) do GROUP_OF[slot] = g.key end end
+function ns.SlotGroup(slot) return GROUP_OF[slot] end
+-- The kit's rows with a { head = key, n = count } row before each part that has any.
+function ns.KitBlocks(rows)
+    local out, last, head = {}, nil, nil
+    for _, r in ipairs(rows or {}) do
+        local g = GROUP_OF[r.slot] or "other"
+        if g ~= last then
+            head = { head = g, n = 0 }
+            out[#out + 1] = head
+            last = g
+        end
+        head.n = head.n + 1
+        out[#out + 1] = r
+    end
+    return out
+end
 -- The elixir block, in order: a later one never gives a stat an earlier one gives.
 ns.ELIXIR_SLOTS = { "elixir1", "elixir2", "elixir3", "elixir4" }
--- A third (fourth for a tank) elixir is only shown when it is worth this share of the first.
-ns.EXTRA_ELIXIR = 0.4
+-- A third (fourth for a tank) elixir is only shown when it is worth this share of the second;
+-- a spec with a plan below takes the elixirs of its plan instead.
+ns.EXTRA_ELIXIR = 0.5
+-- The elixir block of a spec as the stat each place gives, in order (the stacking report of
+-- 2026-12-16, from Method's guides): "CLASS:SPEC", else the class. A place takes the best elixir
+-- that gives its stat and clashes with no earlier one; with none at the character's level it takes
+-- the best one that clashes with nothing. The block has as many places as the plan.
+local MELEE3 = { "AGILITY", "STRENGTH", "ATTACK_POWER" }
+local HEALER3 = { "MP5", "HEALING", "INTELLECT" }
+ns.ELIXIR_PLAN = {
+    WARRIOR = MELEE3, ROGUE = MELEE3, DRUID = MELEE3,
+    ["WARRIOR:PROTECTION"] = { "HEALTH", "AGILITY", "STRENGTH", "HP5" },
+    HUNTER = { "AGILITY", "MP5" },
+    PALADIN = { "STRENGTH", "AGILITY", "ATTACK_POWER" },
+    ["PALADIN:PROTECTION"] = { "HEALTH", "SPELL_DAMAGE", "HOLY_DAMAGE", "MP5" },
+    ["PALADIN:HOLY"] = HEALER3, ["PRIEST:HOLY"] = HEALER3, ["PRIEST:DISCIPLINE"] = HEALER3,
+    ["DRUID:RESTORATION"] = HEALER3, ["SHAMAN:RESTORATION"] = HEALER3,
+    PRIEST = { "SPELL_DAMAGE", "SHADOW_DAMAGE", "SPIRIT" },
+    WARLOCK = { "SPELL_DAMAGE", "SHADOW_DAMAGE", "INTELLECT" },
+    MAGE = { "SPELL_DAMAGE", "INTELLECT", "MP5" },
+    ["MAGE:FROST"] = { "SPELL_DAMAGE", "INTELLECT", "FROST_DAMAGE" },
+    ["MAGE:FIRE"] = { "SPELL_DAMAGE", "INTELLECT", "FIRE_DAMAGE" },
+    ["DRUID:BALANCE"] = { "SPELL_DAMAGE", "NATURE_DAMAGE", "INTELLECT" },
+    SHAMAN = { "STRENGTH", "AGILITY", "ATTACK_POWER" },
+    ["SHAMAN:ELEMENTAL"] = { "SPELL_DAMAGE", "NATURE_DAMAGE", "INTELLECT" },
+}
+function ns.ElixirPlan(class, spec)
+    return ns.ELIXIR_PLAN[(class or "") .. ":" .. (spec or "")] or ns.ELIXIR_PLAN[class or ""]
+end
 -- The weapon slots: the hand and the imbue that goes on it beside the oil or stone.
 ns.HAND_OF = { main = "main", imbue = "main", off = "off", imbue2 = "off" }
 -- The profiles: Auto follows where the character is, the other four are the player's to edit
@@ -680,10 +734,39 @@ function ns.Picks(env)
     local out, before = {}, {}
     local elixirAt = {}
     for i, slot in ipairs(ns.ELIXIR_SLOTS) do elixirAt[slot] = i end
+    local plan = ns.ElixirPlan(env.class, env.spec)
     for _, slot in ipairs(ns.SLOTS) do
         local list = lists[slot]
         local at = elixirAt[slot]
-        if at and at > 1 then
+        if at and plan and at > #plan then
+            list = {}
+        elseif at and plan then
+            -- the plan's stat first, then the rest that clashes with nothing before
+            local want, crit = plan[at], false
+            for _, b in ipairs(before) do if b.it.stats and b.it.stats.CRIT then crit = true end end
+            local hit, rest = {}, {}
+            for _, c in ipairs(list) do
+                local ok = #before == at - 1
+                for _, b in ipairs(before) do
+                    if shares(c.it, b.it, true) then ok = false; break end
+                end
+                if ok then
+                    local score = c.score
+                    if crit and c.it.stats and c.it.stats.CRIT then
+                        local copy = {}
+                        for k, v in pairs(c.it.stats) do if k ~= "CRIT" then copy[k] = v end end
+                        score = ns.Score({ stats = copy, pct = c.it.pct }, env.w)
+                    end
+                    local e = { id = c.id, it = c.it, score = score }
+                    if c.it.stats and c.it.stats[want] then hit[#hit + 1] = e
+                    elseif score > 0 then rest[#rest + 1] = e end
+                end
+            end
+            table.sort(hit, better)
+            table.sort(rest, better)
+            for _, e in ipairs(rest) do hit[#hit + 1] = e end
+            list = hit
+        elseif at and at > 1 then
             -- never a stat an earlier elixir gives; crit is counted once
             local critTaken = false
             for _, b in ipairs(before) do if b.it.stats and b.it.stats.CRIT then critTaken = true end end
@@ -706,7 +789,7 @@ function ns.Picks(env)
             table.sort(rest, better)
             -- a third elixir only when it is worth it, a fourth only for a tank
             if at > 2 then
-                local floor = before[1] and before[1].score * ns.EXTRA_ELIXIR or math.huge
+                local floor = before[2] and before[2].score * ns.EXTRA_ELIXIR or math.huge
                 if at > 3 and env.role ~= "tank" then floor = math.huge end
                 local kept = {}
                 for _, c in ipairs(rest) do if c.score >= floor then kept[#kept + 1] = c end end

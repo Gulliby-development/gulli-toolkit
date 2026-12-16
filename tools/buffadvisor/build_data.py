@@ -29,18 +29,19 @@ SLOTS = ("flask", "elixir", "scroll", "familiar", "misc", "firewater", "drink", 
 # What Forever Buff Advisor 1.2.4 lacks, by hand from the WoW Forever guides (Method.gg, the
 # Wowhead Forever consumables guide, the Fextralife wiki; explosives' skill from the client's
 # ItemSparse as the ElliotWood/Forever sim reads it). A snapshot row with the same id wins.
-#   zone: the flask's second stat works only in Hyjal and the Barrow Deeps (raid only)
+#   zone: the flask's second stat works only in Hyjal and the Barrow Deeps (raid only); the
+#     natural flasks' numbers are the game's tooltip (30 Stamina, 2%), not the wiki's older 60 / 5%
 #   melee: helps only physical attacks      eng: the Engineering skill it asks for
 #   damage: what one throw does on average  oil: goes on the main hand only
 EXTRA = {
     274273: {"slot": "flask", "level": 55, "name": "Flask of Natural Accuracy", "dur": 7200, "new": True, "zone": True,
-             "stats": {"STAMINA": 60, "HIT": 5}},
+             "stats": {"STAMINA": 30, "HIT": 2}},
     274274: {"slot": "flask", "level": 55, "name": "Flask of Natural Aggression", "dur": 7200, "new": True, "zone": True,
-             "stats": {"STAMINA": 60, "CRIT": 4}},
+             "stats": {"STAMINA": 30, "CRIT": 2}},
     274275: {"slot": "flask", "level": 55, "name": "Flask of Natural Precision", "dur": 7200, "new": True, "zone": True,
-             "melee": True, "stats": {"STAMINA": 60, "EXPERTISE": 5}},
+             "melee": True, "stats": {"STAMINA": 30, "EXPERTISE": 2}},
     274276: {"slot": "flask", "level": 55, "name": "Flask of Natural Swiftness", "dur": 7200, "new": True, "zone": True,
-             "stats": {"STAMINA": 60, "HASTE": 5}},
+             "stats": {"STAMINA": 30, "HASTE": 2}},
     17708: {"slot": "elixir", "level": 28, "name": "Elixir of Frost Power", "dur": 3600, "group": "FROST_DAMAGE",
             "stats": {"FROST_DAMAGE": 15}},
     12451: {"slot": "elixir", "level": 55, "name": "Juju Power", "dur": 1800, "group": "STRENGTH", "stats": {"STRENGTH": 30}},

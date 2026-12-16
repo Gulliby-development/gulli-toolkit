@@ -11,7 +11,7 @@ local pages, builders = {}, {}
 local kit, raid, lib, conf = {}, {}, {}, {}
 local SPEC_W, PROFILE_W = 140, 230
 local KIT, RAID, LIBRARY, SETTINGS = 1, 2, 3, 4
-local ROW, STRIP = 40, 30
+local ROW, STRIP, HEAD_ROW = 40, 30, 24
 local LEFT_W = 330
 
 local function hex(c) return S.Hex(c) end
@@ -359,6 +359,17 @@ local function kitPage(body, width)
     kit.left = left
     kit.list = S.List(left.body, ROW, function(r)
         r:EnableMouse(true)
+        -- a part's head (ns.KitBlocks)
+        r.headText = S.Text(r, 12, S.GOLD_DIM, nil, "bold")
+        r.headText:SetPoint("BOTTOMLEFT", 6, 3)
+        r.headText:SetPoint("RIGHT", -6, 0)
+        r.headText:SetJustifyH("LEFT")
+        r.headText:SetWordWrap(false)
+        r.headLine = r:CreateTexture(nil, "ARTWORK")
+        r.headLine:SetColorTexture(S.LINE[1], S.LINE[2], S.LINE[3], S.LINE[4] or 1)
+        r.headLine:SetPoint("BOTTOMLEFT", 6, 0)
+        r.headLine:SetPoint("BOTTOMRIGHT", -6, 0)
+        r.headLine:SetHeight(1)
         r.pick = r:CreateTexture(nil, "ARTWORK")
         r.pick:SetColorTexture(S.GOLD[1], S.GOLD[2], S.GOLD[3], 1)
         r.pick:SetPoint("TOPLEFT", 0, -6)
@@ -402,6 +413,16 @@ local function kitPage(body, width)
             ns.Refresh()
         end)
     end, function(r, e)
+        local isHead = e.head ~= nil
+        r.headText:SetShown(isHead)
+        r.headLine:SetShown(isHead)
+        for _, part in ipairs({ r.icon, r.btn, r.slot, r.name, r.state, r.mark, r.pick }) do part:SetShown(not isHead) end
+        if isHead then
+            r.entry = nil
+            S.Fill(r, S.CLEAR)
+            r.headText:SetText(S.Upper(L["KIT_GROUP_" .. e.head:upper()]))
+            return
+        end
         r.entry = e
         local id = e.use or e.pick
         local on = e.slot == ns.kitSlot
@@ -421,6 +442,7 @@ local function kitPage(body, width)
         r.mark:SetShown(mark ~= nil)
     end)
     kit.list:SetAllPoints()
+    kit.list.heightOf = function(item) return item.head and HEAD_ROW or ROW end
     -- the chosen slot
     local right = S.Card(p, "", "")
     right:SetPoint("TOPLEFT", left, "TOPRIGHT", S.GAP, 0)
@@ -570,7 +592,7 @@ local function paintKit()
     kit.left:SetTitle(L.SEC_KIT .. " - " .. L["CTX_" .. ns.Context():upper()],
         view and ns.ClassName(view.class) or L.KIT_HINT:format(on, of))
     kit.rows = list
-    kit.list:SetData(list)
+    kit.list:SetData(ns.KitBlocks(list))
     local r = selected(list)
     kit.back:SetShown(r ~= nil)
     kit.right:SetTitle(r and L["SLOT_" .. r.slot] or L.BTN_OVERVIEW, "")

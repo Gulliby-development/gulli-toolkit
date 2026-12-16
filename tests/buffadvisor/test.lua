@@ -1216,7 +1216,64 @@ test("the shopping list: what the kit lacks, only with Auctionator", function()
     eq(#W.lists[1][2], n)
 end)
 
-test("the elixir block: never one stat twice, crit counted once, a third only when worth it, a fourth only for a tank", function()
+test("the rogue's elixirs are the stacking report's: agility, strength, attack power (owner's report of 2026-12-16)", function()
+    for _, tabs in ipairs({ { 31, 0, 0 }, { 0, 31, 0 }, { 0, 0, 31 } }) do
+        Fake({ class = "ROGUE", instance = "raid", tabs = tabs })
+        local ns = enter(Load())
+        local got = {}
+        for _, r in ipairs(ns.Kit()) do if r.slot:match("^elixir") then got[#got + 1] = ns.Item(r.pick).name end end
+        eq(table.concat(got, ", "), "Elixir of the Mongoose, Juju Power, Juju Might", "the rogue's elixirs")
+    end
+    -- every spec of every class has a plan of two to four places, as many as the kit shows at 60
+    for _, class in ipairs({ "WARRIOR", "ROGUE", "MAGE", "PRIEST", "WARLOCK", "HUNTER", "DRUID", "SHAMAN", "PALADIN" }) do
+        Fake({ class = class, instance = "raid" })
+        local ns = enter(Load())
+        for i, spec in ipairs(ns.Specs(class)) do
+            ns.cdb.spec = i
+            ns.Invalidate()
+            local plan = ns.ElixirPlan(class, spec.key)
+            assert(plan and #plan >= 2 and #plan <= 4, class .. " " .. spec.key .. " has a plan")
+            local n = 0
+            for _, r in ipairs(ns.Kit()) do if r.slot:match("^elixir") then n = n + 1 end end
+            eq(n, #plan, class .. " " .. spec.key .. " elixirs")
+        end
+    end
+end)
+
+test("the kit list in parts: a head before each part, in the order of the slots", function()
+    Fake({ class = "ROGUE", instance = "raid" })
+    local ns = enter(Load())
+    local rows = ns.KitBlocks(ns.Kit())
+    local heads, seen = {}, {}
+    for i, r in ipairs(rows) do
+        if r.head then
+            assert(not seen[r.head], "one head per part")
+            seen[r.head] = true
+            heads[#heads + 1] = r.head
+            assert(ns.L["KIT_GROUP_" .. r.head:upper()], "a name for " .. r.head)
+            assert(rows[i + 1] and not rows[i + 1].head, "a head has rows")
+        else
+            eq(ns.SlotGroup(r.slot), heads[#heads], r.slot .. " under its head")
+        end
+    end
+    local order = {}
+    for i, g in ipairs(ns.KIT_GROUPS) do order[g.key] = i end
+    for i = 2, #heads do assert(order[heads[i]] > order[heads[i - 1]], "the parts in order") end
+    eq(heads[1] .. " " .. heads[2] .. " " .. heads[#heads], "flask elixirs fight", "the parts")
+    for _, slot in ipairs(ns.SLOTS) do assert(ns.SlotGroup(slot), slot .. " has a part") end
+end)
+
+test("the natural flasks say what the game's tooltip says: 30 Stamina, 2% (owner's report of 2026-12-16)", function()
+    Fake({})
+    local ns = Load()
+    for _, id in ipairs({ 274273, 274274, 274275, 274276 }) do
+        local it = ns.Item(id)
+        eq(it.stats.STAMINA, 30, it.name .. " stamina")
+        for k, v in pairs(it.stats) do if k ~= "STAMINA" then eq(v, 2, it.name .. " " .. k) end end
+    end
+end)
+
+test("the elixir block: never one stat twice, crit counted once, each place the stat of the spec's plan, a fourth only for a tank", function()
     local function kit(spec)
         Fake(spec)
         local ns = enter(Load())
@@ -1242,9 +1299,13 @@ test("the elixir block: never one stat twice, crit counted once, a third only wh
                 if r.slot == "elixir1" then first = r.list[1].score end
                 if r.slot == "elixir3" or r.slot == "elixir4" then
                     eq(r.optional, true, "an extra elixir is only a suggestion")
-                    assert(r.list[1].score >= first * ns.EXTRA_ELIXIR, "worth a share of the first")
+                    assert(first, "a first elixir")
                 end
                 if r.slot == "elixir4" then eq(ns.Role(ns.Env().spec), "tank", "a fourth only for a tank") end
+                local env = ns.Env()
+                local plan = ns.ElixirPlan(env.class, env.spec)
+                local at = tonumber(r.slot:match("%d"))
+                assert(plan and plan[at] and it.stats[plan[at]], spec.class .. " " .. r.slot .. " gives its plan's stat")
             end
         end
         assert(#elixirs >= 2, spec.class .. " has two elixirs")

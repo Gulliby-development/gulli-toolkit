@@ -32,6 +32,7 @@ T.en = {
     ST_NONE = "Not in bags", ST_IDLE = "Optional", ST_UNSURE = "Hidden in a fight",
     SPAN_H = "%d h", SPAN_M = "%d min", SPAN_S = "%d s",
     SEC_KIT = "Kit", 
+    KIT_GROUP_FLASK = "Flask", KIT_GROUP_ELIXIRS = "Elixirs", KIT_GROUP_TABLE = "Food and extras", KIT_GROUP_WEAPON = "Weapons", KIT_GROUP_OTHER = "Other", KIT_GROUP_FIGHT = "In combat",
     KIT_HINT = "%d of %d on",
     
     ALT_BAGS = "in bags: %d", ALT_PICK = "Chosen", 
@@ -188,6 +189,7 @@ T.de = {
     ST_NONE = "Nicht in Taschen", ST_IDLE = "Optional", ST_UNSURE = "Im Kampf verborgen",
     SPAN_H = "%d Std", SPAN_M = "%d Min", SPAN_S = "%d Sek",
     SEC_KIT = "Set", 
+    KIT_GROUP_FLASK = "Fläschchen", KIT_GROUP_ELIXIRS = "Elixiere", KIT_GROUP_TABLE = "Essen und Extras", KIT_GROUP_WEAPON = "Waffen", KIT_GROUP_OTHER = "Sonstiges", KIT_GROUP_FIGHT = "Im Kampf",
     KIT_HINT = "%d von %d aktiv",
     
     ALT_BAGS = "in Taschen: %d", ALT_PICK = "Gewählt", 
@@ -344,6 +346,7 @@ T.es = {
     ST_NONE = "No está en bolsas", ST_IDLE = "Opcional", ST_UNSURE = "Oculto en combate",
     SPAN_H = "%d h", SPAN_M = "%d min", SPAN_S = "%d s",
     SEC_KIT = "Equipo", 
+    KIT_GROUP_FLASK = "Frasco", KIT_GROUP_ELIXIRS = "Elixires", KIT_GROUP_TABLE = "Comida y extras", KIT_GROUP_WEAPON = "Armas", KIT_GROUP_OTHER = "Otros", KIT_GROUP_FIGHT = "En combate",
     KIT_HINT = "%d de %d activos",
     
     ALT_BAGS = "en bolsas: %d", ALT_PICK = "Elegido", 
@@ -500,6 +503,7 @@ T.fr = {
     ST_NONE = "Pas dans les sacs", ST_IDLE = "Facultatif", ST_UNSURE = "Caché en combat",
     SPAN_H = "%d h", SPAN_M = "%d min", SPAN_S = "%d s",
     SEC_KIT = "Kit", 
+    KIT_GROUP_FLASK = "Flacon", KIT_GROUP_ELIXIRS = "Élixirs", KIT_GROUP_TABLE = "Repas et extras", KIT_GROUP_WEAPON = "Armes", KIT_GROUP_OTHER = "Autres", KIT_GROUP_FIGHT = "En combat",
     KIT_HINT = "%d sur %d actifs",
     
     ALT_BAGS = "dans les sacs : %d", ALT_PICK = "Choisi", 
@@ -656,6 +660,7 @@ T.pl = {
     ST_NONE = "Brak w torbach", ST_IDLE = "Opcjonalne", ST_UNSURE = "Ukryte w walce",
     SPAN_H = "%d godz.", SPAN_M = "%d min", SPAN_S = "%d s",
     SEC_KIT = "Zestaw", 
+    KIT_GROUP_FLASK = "Flakon", KIT_GROUP_ELIXIRS = "Eliksiry", KIT_GROUP_TABLE = "Jedzenie i dodatki", KIT_GROUP_WEAPON = "Broń", KIT_GROUP_OTHER = "Inne", KIT_GROUP_FIGHT = "W walce",
     KIT_HINT = "%d z %d działa",
     
     ALT_BAGS = "w torbach: %d", ALT_PICK = "Wybrane", 
@@ -812,6 +817,7 @@ T.pt = {
     ST_NONE = "Não está nas bolsas", ST_IDLE = "Opcional", ST_UNSURE = "Oculto em combate",
     SPAN_H = "%d h", SPAN_M = "%d min", SPAN_S = "%d s",
     SEC_KIT = "Kit", 
+    KIT_GROUP_FLASK = "Frasco", KIT_GROUP_ELIXIRS = "Elixires", KIT_GROUP_TABLE = "Comida e extras", KIT_GROUP_WEAPON = "Armas", KIT_GROUP_OTHER = "Outros", KIT_GROUP_FIGHT = "Em combate",
     KIT_HINT = "%d de %d ativos",
     
     ALT_BAGS = "nas bolsas: %d", ALT_PICK = "Escolhido", 
@@ -968,6 +974,7 @@ T.ru = {
     ST_NONE = "Нет в сумках", ST_IDLE = "По желанию", ST_UNSURE = "Скрыто в бою",
     SPAN_H = "%d ч", SPAN_M = "%d мин", SPAN_S = "%d с",
     SEC_KIT = "Набор", 
+    KIT_GROUP_FLASK = "Настой", KIT_GROUP_ELIXIRS = "Эликсиры", KIT_GROUP_TABLE = "Еда и добавки", KIT_GROUP_WEAPON = "Оружие", KIT_GROUP_OTHER = "Прочее", KIT_GROUP_FIGHT = "В бою",
     KIT_HINT = "%d из %d действует",
     
     ALT_BAGS = "в сумках: %d", ALT_PICK = "Выбрано", 
@@ -1124,6 +1131,7 @@ T.zh = {
     ST_NONE = "背包里没有", ST_IDLE = "可选", ST_UNSURE = "战斗中无法读取",
     SPAN_H = "%d小时", SPAN_M = "%d分钟", SPAN_S = "%d秒",
     SEC_KIT = "套装", 
+    KIT_GROUP_FLASK = "合剂", KIT_GROUP_ELIXIRS = "药剂", KIT_GROUP_TABLE = "食物与附加", KIT_GROUP_WEAPON = "武器", KIT_GROUP_OTHER = "其他", KIT_GROUP_FIGHT = "战斗中",
     KIT_HINT = "%d/%d生效中",
     
     ALT_BAGS = "背包中：%d", ALT_PICK = "已选", 
