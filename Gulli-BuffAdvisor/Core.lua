@@ -11,12 +11,13 @@ local secret = ns.Game.Secret
 -- Lands buff; one drink; one food plus Dragonbreath Chili; a weapon holds an imbue (poison,
 -- scroll) and an oil or stone at once; potions share one cooldown, runes and tea another, and
 -- explosives a third.
-ns.SLOTS = { "flask", "elixir1", "elixir2", "elixir3", "elixir4", "blasted", "drink", "food", "chili",
+ns.SLOTS = { "flask", "elixir1", "elixir2", "elixir3", "elixir4",
+             "elixir5", "elixir6", "blasted", "drink", "food", "chili",
              "imbue", "main", "imbue2", "off", "camp", "boss", "health", "resource", "rune", "prepot", "bomb" }
 -- The kit list's parts, in the order of ns.SLOTS: each starts with a head (KIT_GROUP_<KEY>).
 ns.KIT_GROUPS = {
     { key = "flask", slots = { "flask" } },
-    { key = "elixirs", slots = { "elixir1", "elixir2", "elixir3", "elixir4" } },
+    { key = "elixirs", slots = { "elixir1", "elixir2", "elixir3", "elixir4", "elixir5", "elixir6" } },
     { key = "table", slots = { "blasted", "drink", "food", "chili" } },
     { key = "weapon", slots = { "imbue", "main", "imbue2", "off" } },
     { key = "other", slots = { "camp", "boss" } },
@@ -41,14 +42,13 @@ function ns.KitBlocks(rows)
     return out
 end
 -- The elixir block, in order: a later one never gives a stat an earlier one gives.
-ns.ELIXIR_SLOTS = { "elixir1", "elixir2", "elixir3", "elixir4" }
--- A third (fourth for a tank) elixir is only shown when it is worth this share of the second;
--- a spec with a plan below takes the elixirs of its plan instead.
-ns.EXTRA_ELIXIR = 0.5
+ns.ELIXIR_SLOTS = { "elixir1", "elixir2", "elixir3", "elixir4", "elixir5", "elixir6" }
 -- The elixir block of a spec as the stat each place gives, in order (the stacking report of
 -- 2026-12-16, from Method's guides): "CLASS:SPEC", else the class. A place takes the best elixir
 -- that gives its stat and clashes with no earlier one; with none at the character's level it takes
--- the best one that clashes with nothing. The block has as many places as the plan.
+-- the best one that clashes with nothing. Every place of the block is filled while an elixir that
+-- helps the spec and clashes with nothing is left (owner's word of 2026-12-16: as many buffs as
+-- stack, never cut by strength); the plan only sets the order.
 local MELEE3 = { "AGILITY", "STRENGTH", "ATTACK_POWER" }
 local HEALER3 = { "MP5", "HEALING", "INTELLECT" }
 ns.ELIXIR_PLAN = {
@@ -83,7 +83,7 @@ ns.WELL_FED = 19705 -- any Well Fed buff has this spell's name
 ns.CAMP_SPELL = 1229741 -- Forever's Camp Benefits aura
 ns.POST_GAP = 10
 ns.CHAT_MAX = 255
-ns.HUD_MAX = 10
+ns.HUD_MAX = 16
 ns.DEFAULTS = {
     context = "auto", notify = true, tooltip = true, hud = false, soonMin = 2,
     needFlask = false, onlyNew = false, hudDir = "right", hudLayout = "line", hudAnim = true,
@@ -163,6 +163,7 @@ ns.SLOT_ICON = {
     boss = "Interface\\Icons\\INV_Potion_24", health = "Interface\\Icons\\INV_Potion_54",
     resource = "Interface\\Icons\\INV_Potion_76", prepot = "Interface\\Icons\\INV_Potion_41",
     elixir3 = "Interface\\Icons\\INV_Potion_45", elixir4 = "Interface\\Icons\\INV_Potion_43",
+    elixir5 = "Interface\\Icons\\INV_Potion_40", elixir6 = "Interface\\Icons\\INV_Potion_25",
     blasted = "Interface\\Icons\\INV_Potion_61", chili = "Interface\\Icons\\Spell_Fire_Fireball02",
     imbue = "Interface\\Icons\\Ability_Poisons", imbue2 = "Interface\\Icons\\Ability_Rogue_DualWeild",
     rune = "Interface\\Icons\\INV_Misc_Rune_04", bomb = "Interface\\Icons\\INV_Misc_Bomb_08",
@@ -175,7 +176,7 @@ local POOL = {
     drink = { drink = true }, food = { food = true }, camp = { camp = true }, blasted = { blasted = true },
     chili = { chili = true },
 }
-POOL.elixir2, POOL.elixir3, POOL.elixir4 = POOL.elixir1, POOL.elixir1, POOL.elixir1
+for i = 2, 6 do POOL["elixir" .. i] = POOL.elixir1 end
 -- Weapon subclasses a stone or oil fits (the game's item subclass ids).
 local FITS = {
     edged = { [0] = true, [1] = true, [6] = true, [7] = true, [8] = true, [13] = true, [15] = true },
@@ -603,12 +604,11 @@ local function candidates(slot, env)
             if r and r[want] then add(id, it, r[want]) end
         end
     elseif slot == "bomb" then
-        -- explosives: for damage dealers; an engineer's own ones only with the skill they ask for
-        if env.role == "dps" then
-            for id, it in pairs(items) do
-                if it.kind == "bomb" and (not it.eng or (env.eng or 0) >= it.eng) then
-                    add(id, it, (it.damage or 1) + (it.eng and 1 or 0))
-                end
+        -- explosives: for every role (one at a time, its own cooldown); an engineer's own ones
+        -- only with the skill they ask for
+        for id, it in pairs(items) do
+            if it.kind == "bomb" and (not it.eng or (env.eng or 0) >= it.eng) then
+                add(id, it, (it.damage or 1) + (it.eng and 1 or 0))
             end
         end
     elseif slot == "chili" then
@@ -717,11 +717,12 @@ function ns.Env()
 end
 
 -- Is the slot only a suggestion here (never counted as missing)?
-local EXTRA = { elixir3 = true, elixir4 = true, blasted = true, chili = true }
+-- Everything that stacks is asked for (owner's word of 2026-12-16); only farming goes light.
+local EXTRA = { elixir2 = true, elixir3 = true, elixir4 = true, elixir5 = true, elixir6 = true, blasted = true, chili = true, drink = true }
 function ns.Optional(slot, context)
-    if ns.FIGHT[slot] or slot == "camp" or EXTRA[slot] then return true end
+    if ns.FIGHT[slot] or slot == "camp" then return true end
     if slot == "flask" then return context ~= "raid" end
-    if slot == "elixir2" or slot == "drink" then return context == "farm" end
+    if EXTRA[slot] then return context == "farm" end
     return false
 end
 
@@ -738,11 +739,9 @@ function ns.Picks(env)
     for _, slot in ipairs(ns.SLOTS) do
         local list = lists[slot]
         local at = elixirAt[slot]
-        if at and plan and at > #plan then
-            list = {}
-        elseif at and plan then
+        if at and at > 1 then
             -- the plan's stat first, then the rest that clashes with nothing before
-            local want, crit = plan[at], false
+            local want, crit = plan and plan[at], false
             for _, b in ipairs(before) do if b.it.stats and b.it.stats.CRIT then crit = true end end
             local hit, rest = {}, {}
             for _, c in ipairs(list) do
@@ -758,7 +757,7 @@ function ns.Picks(env)
                         score = ns.Score({ stats = copy, pct = c.it.pct }, env.w)
                     end
                     local e = { id = c.id, it = c.it, score = score }
-                    if c.it.stats and c.it.stats[want] then hit[#hit + 1] = e
+                    if want and c.it.stats and c.it.stats[want] then hit[#hit + 1] = e
                     elseif score > 0 then rest[#rest + 1] = e end
                 end
             end
@@ -766,36 +765,14 @@ function ns.Picks(env)
             table.sort(rest, better)
             for _, e in ipairs(rest) do hit[#hit + 1] = e end
             list = hit
-        elseif at and at > 1 then
-            -- never a stat an earlier elixir gives; crit is counted once
-            local critTaken = false
-            for _, b in ipairs(before) do if b.it.stats and b.it.stats.CRIT then critTaken = true end end
-            local rest = {}
+        elseif at and plan and plan[1] then
+            -- the first place: the plan's stat first
+            local hit, rest = {}, {}
             for _, c in ipairs(list) do
-                local ok = #before == at - 1
-                for _, b in ipairs(before) do
-                    if shares(c.it, b.it, true) then ok = false; break end
-                end
-                if ok then
-                    local score = c.score
-                    if critTaken and c.it.stats and c.it.stats.CRIT then
-                        local copy = {}
-                        for k, v in pairs(c.it.stats) do if k ~= "CRIT" then copy[k] = v end end
-                        score = ns.Score({ stats = copy, pct = c.it.pct }, env.w)
-                    end
-                    if score > 0 then rest[#rest + 1] = { id = c.id, it = c.it, score = score } end
-                end
+                if c.it.stats and c.it.stats[plan[1]] then hit[#hit + 1] = c else rest[#rest + 1] = c end
             end
-            table.sort(rest, better)
-            -- a third elixir only when it is worth it, a fourth only for a tank
-            if at > 2 then
-                local floor = before[2] and before[2].score * ns.EXTRA_ELIXIR or math.huge
-                if at > 3 and env.role ~= "tank" then floor = math.huge end
-                local kept = {}
-                for _, c in ipairs(rest) do if c.score >= floor then kept[#kept + 1] = c end end
-                rest = kept
-            end
-            list = rest
+            for _, c in ipairs(rest) do hit[#hit + 1] = c end
+            list = hit
         end
         if list[1] then
             local pick = list[1]

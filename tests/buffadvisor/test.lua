@@ -1222,9 +1222,10 @@ test("the rogue's elixirs are the stacking report's: agility, strength, attack p
         local ns = enter(Load())
         local got = {}
         for _, r in ipairs(ns.Kit()) do if r.slot:match("^elixir") then got[#got + 1] = ns.Item(r.pick).name end end
-        eq(table.concat(got, ", "), "Elixir of the Mongoose, Juju Power, Juju Might", "the rogue's elixirs")
+        eq(table.concat(got, ", ", 1, 3), "Elixir of the Mongoose, Juju Power, Juju Might", "the rogue's elixirs")
     end
-    -- every spec of every class has a plan of two to four places, as many as the kit shows at 60
+    -- every spec of every class has a plan of two to four places; at 60 the block is full: every
+    -- place holds an elixir, as many as stack (owner's word of 2026-12-16)
     for _, class in ipairs({ "WARRIOR", "ROGUE", "MAGE", "PRIEST", "WARLOCK", "HUNTER", "DRUID", "SHAMAN", "PALADIN" }) do
         Fake({ class = class, instance = "raid" })
         local ns = enter(Load())
@@ -1235,7 +1236,7 @@ test("the rogue's elixirs are the stacking report's: agility, strength, attack p
             assert(plan and #plan >= 2 and #plan <= 4, class .. " " .. spec.key .. " has a plan")
             local n = 0
             for _, r in ipairs(ns.Kit()) do if r.slot:match("^elixir") then n = n + 1 end end
-            eq(n, #plan, class .. " " .. spec.key .. " elixirs")
+            eq(n, #ns.ELIXIR_SLOTS, class .. " " .. spec.key .. " elixirs")
         end
     end
 end)
@@ -1273,7 +1274,7 @@ test("the natural flasks say what the game's tooltip says: 30 Stamina, 2% (owner
     end
 end)
 
-test("the elixir block: never one stat twice, crit counted once, each place the stat of the spec's plan, a fourth only for a tank", function()
+test("the elixir block: never one stat twice, crit counted once, the plan's stats first, every place asked for in a raid", function()
     local function kit(spec)
         Fake(spec)
         local ns = enter(Load())
@@ -1297,18 +1298,19 @@ test("the elixir block: never one stat twice, crit counted once, each place the 
                 end
                 elixirs[#elixirs + 1] = it
                 if r.slot == "elixir1" then first = r.list[1].score end
-                if r.slot == "elixir3" or r.slot == "elixir4" then
-                    eq(r.optional, true, "an extra elixir is only a suggestion")
-                    assert(first, "a first elixir")
-                end
-                if r.slot == "elixir4" then eq(ns.Role(ns.Env().spec), "tank", "a fourth only for a tank") end
+                eq(r.optional, false, "every elixir that stacks is asked for in a raid")
+                assert(first, "a first elixir")
                 local env = ns.Env()
                 local plan = ns.ElixirPlan(env.class, env.spec)
                 local at = tonumber(r.slot:match("%d"))
-                assert(plan and plan[at] and it.stats[plan[at]], spec.class .. " " .. r.slot .. " gives its plan's stat")
+                if plan[at] then
+                    assert(it.stats[plan[at]], spec.class .. " " .. r.slot .. " gives its plan's stat")
+                else
+                    assert(r.list[1].score > 0, spec.class .. " " .. r.slot .. " helps the spec")
+                end
             end
         end
-        assert(#elixirs >= 2, spec.class .. " has two elixirs")
+        eq(#elixirs, #ns.ELIXIR_SLOTS, spec.class .. " fills the block")
     end
     -- Juju Might and Firewater are one place: never both
     for _, tabs in ipairs({ { 0, 31, 0 }, { 31, 0, 0 } }) do
@@ -1331,7 +1333,7 @@ test("the elixir block: never one stat twice, crit counted once, each place the 
     end
 end)
 
-test("explosives: for damage dealers; an engineer's own only with the skill", function()
+test("explosives: for every role; an engineer's own only with the skill", function()
     local function bomb(spec)
         Fake(spec)
         local ns = enter(Load())
@@ -1351,8 +1353,8 @@ test("explosives: for damage dealers; an engineer's own only with the skill", fu
     W.eng = 210
     W.Fire("SKILL_LINES_CHANGED")
     eq(entry(ns, "bomb").pick, 10646, "the sapper at 205")
-    eq(bomb({ class = "PRIEST", tabs = { 0, 31, 0 } }), nil, "a healer has none")
-    eq(bomb({ class = "WARRIOR", tabs = { 0, 0, 31 } }), nil, "a tank has none")
+    assert(bomb({ class = "PRIEST", tabs = { 0, 31, 0 } }), "a healer throws too")
+    assert(bomb({ class = "WARRIOR", tabs = { 0, 0, 31 } }), "a tank throws too")
 end)
 
 test("rune or tea: a rune for mana, tea for energy, a root for a warrior", function()
@@ -1415,8 +1417,12 @@ test("Blasted Lands, chili and the zone flasks", function()
     Fake({ class = "WARRIOR", instance = "raid", tabs = { 0, 31, 0 } })
     local ns = enter(Load())
     eq(entry(ns, "blasted").pick, 8410, "R.O.I.D.S. for a warrior")
-    eq(entry(ns, "blasted").optional, true)
-    eq(entry(ns, "chili").pick, 12217); eq(entry(ns, "chili").optional, true)
+    eq(entry(ns, "blasted").optional, false, "everything that stacks is asked for")
+    eq(entry(ns, "chili").pick, 12217); eq(entry(ns, "chili").optional, false)
+    Fake({ class = "WARRIOR", instance = "none", tabs = { 0, 31, 0 } })
+    ns = enter(Load())
+    ns.SetPref("context", "farm")
+    eq(entry(ns, "blasted").optional, true, "farming goes light")
     Fake({ class = "MAGE", instance = "raid", tabs = { 0, 31, 0 } })
     ns = enter(Load())
     eq(entry(ns, "chili"), nil, "a caster does not melee")
