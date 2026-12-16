@@ -6,6 +6,7 @@
 
 local ADDON, ns = ...
 local L = ns.L
+local secret = ns.Game.Secret
 
 ns.DEFAULTS = { scan = true, auto = true, sell = false, sound = false, minGain = 500, reserve = 0, keepFree = 2,
                 gear = true, goods = true, interval = 60, de = true, soundAt = 10000,
@@ -1392,6 +1393,83 @@ function ns.Yields()
     return out, true
 end
 
+-- ---------- purchases found in the mail, and the real gain ----------
+-- Taken from DustFlip (MIT; see Prices.lua): gear bought at the auction comes by mail, and the
+-- letter's invoice says what was paid. A purchase our Buy button made is only counted as taken
+-- (`got`); gear bought in another window (the game's, another addon's) for less than its
+-- disenchant gives joins the history as a disenchant purchase marked `ext`, so the real gain
+-- counts it too. Anything else in the mail is none of ours: never logged, never owed to a vendor.
+ns.MAIL_SAME = 3 -- seconds in which the same letter is one take
+
+function ns.MailTake(index, attach)
+    local db = ns.db
+    if ns.paused or not db or not db.de or type(index) ~= "number" or not GetInboxInvoiceInfo then return end
+    if not ns.Enchanter() then return end
+    if GetInboxText then pcall(GetInboxText, index) end -- the invoice is read once the letter was opened
+    local ok, kind, _, _, bid, buyout = pcall(GetInboxInvoiceInfo, index)
+    if not ok or secret(kind) or kind ~= "buyer" then return end
+    local paid = (type(bid) == "number" and not secret(bid) and bid > 0) and bid or buyout
+    if type(paid) ~= "number" or secret(paid) or paid <= 0 then return end
+    attach = tonumber(attach) or 1
+    local id, n, _
+    if GetInboxItem then
+        local ok2, _, itemID, _, count = pcall(GetInboxItem, index, attach)
+        if ok2 and not secret(itemID) and not secret(count) then id, n = tonumber(itemID), tonumber(count) end
+    end
+    local link = GetInboxItemLink and GetInboxItemLink(index, attach)
+    if type(link) ~= "string" or secret(link) then link = nil end
+    id = id or (link and tonumber(link:match("item:(%d+)")))
+    if not id or (n or 1) > 1 then return end -- gear does not stack
+    local name, q, _, _, _, class, level, sub, loc = ns.ItemInfo(link or id, true)
+    if not name or not ns.GEAR_CLASSES[class or -1] then return end
+    -- one letter, one take, whatever calls took it
+    ns.mailTaken = ns.mailTaken or {}
+    local key, now = index .. ":" .. id .. ":" .. paid, GetTime and GetTime() or time()
+    if ns.mailTaken[key] and now - ns.mailTaken[key] < ns.MAIL_SAME then return end
+    ns.mailTaken[key] = now
+    -- ours: the oldest purchase of this item at this price that is not all taken yet
+    local h = db.history
+    for i = #h, 1, -1 do
+        local e = h[i]
+        if type(e) == "table" and e.de and e.id == id and (tonumber(e.got) or 0) < (tonumber(e.n) or 1)
+           and not e.ext and math.abs(math.floor((tonumber(e.paid) or 0) / math.max(1, tonumber(e.n) or 1)) - paid) <= 1 then
+            e.got = (tonumber(e.got) or 0) + 1
+            return "ours"
+        end
+    end
+    local worth = ns.DisenchantFloor(q, level, ns.MatPrice, class, { id = id, sub = sub, loc = loc })
+    if not worth or paid >= worth then return end
+    table.insert(h, 1, { at = time(), id = id, n = 1, paid = paid, value = worth, sold = 0, who = charKey(),
+                         de = true, ext = true, got = 1 })
+    while #h > ns.HISTORY_MAX do table.remove(h) end
+    refresh()
+    return "new"
+end
+
+-- What a period's purchases really brought so far: a vendor sale counts its sold units, a
+-- disenchant what its materials are worth at the auction now less the cut (ns.Yields). Returns
+-- { gain, paid (of the units counted), n (units counted), open (paid for the units still waiting) }.
+function ns.RealGain(list, yields)
+    local gain, paid, n, open = 0, 0, 0, 0
+    yields = yields or ns.Yields()
+    for _, e in ipairs(list or {}) do
+        if type(e) == "table" and not e.keep then
+            local units, cost = math.max(1, tonumber(e.n) or 1), tonumber(e.paid) or 0
+            local done, got = 0, 0
+            if e.de then
+                local y = yields[e]
+                if y and y.worth then done, got = math.min(y.n, units), y.worth end
+            else
+                done = math.min(tonumber(e.sold) or 0, units)
+                got = (tonumber(e.value) or 0) * done / units
+            end
+            local part = cost * done / units
+            gain, paid, n, open = gain + got - part, paid + part, n + done, open + cost - part
+        end
+    end
+    return { gain = math.floor(gain + 0.5), paid = math.floor(paid + 0.5), n = n, open = math.floor(open + 0.5) }
+end
+
 -- ---------- settings ----------
 
 function ns.SetPref(key, value)
@@ -1469,7 +1547,16 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
         end
         return
     end
-    if event == "PLAYER_LOGIN" then ns.MoveOldKeys(); return end
+    if event == "PLAYER_LOGIN" then
+        ns.MoveOldKeys()
+        if hooksecurefunc and not ns.mailHooked then
+            ns.mailHooked = true
+            for _, fn in ipairs({ "TakeInboxItem", "AutoLootMailItem" }) do
+                if _G[fn] then pcall(hooksecurefunc, fn, function(i, a) ns.MailTake(i, a) end) end
+            end
+        end
+        return
+    end
     if ns.paused then return end
     if event == "AUCTION_HOUSE_SHOW" then
         ns.atAH = true

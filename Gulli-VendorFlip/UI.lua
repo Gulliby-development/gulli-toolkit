@@ -13,7 +13,7 @@ local S = ns.Skin
 
 local frame, tabs, pages = nil, nil, {}
 local scanIcon, scanText, sumText, bar, dealCard, dealList, dealEmpty, heads
-local histStats, histList, histEmpty, cards, buyBtn, scanBtn, wholeBtn, viewTabs, worthHead
+local histStats, histList, histEmpty, histCard, cards, buyBtn, scanBtn, wholeBtn, viewTabs, worthHead
 local tab, period = 1, "all"
 local ROW, HIST_ROW = 24, 24
 -- column widths from the right: button, gain, vendor, auction, quantity
@@ -201,6 +201,7 @@ local function makeHistRow(r)
                 GameTooltip:AddLine(L.HIST_DE_WAIT, 0.8, 0.8, 0.8, true)
             end
             GameTooltip:AddDoubleLine(L.HIST_DE_PLAN, S.MoneyText(e.value), S.MUTED[1], S.MUTED[2], S.MUTED[3], 1, 1, 1)
+            if e.ext then GameTooltip:AddLine(L.HIST_EXT, 0.8, 0.8, 0.8, true) end
         elseif not e.keep and e.sold < e.n then
             GameTooltip:AddLine(L.KEEP_TIP, 0.8, 0.8, 0.8, true)
         end
@@ -313,6 +314,17 @@ local function refreshHistory()
     histStats.tiles[1]:Set(S.MoneyText(sum.profit, true))
     histStats.tiles[2]:Set(tostring(sum.count))
     histStats.tiles[3]:Set("+" .. sum.pct .. "%")
+    -- what the purchases really brought so far, beside the card's title
+    local real = ns.RealGain(list)
+    if histCard and histCard.hint then
+        if real.n == 0 then histCard.hint:SetText(real.open > 0 and L.REAL_NONE or "")
+        else
+            local sign = real.gain < 0 and "-" or "+"
+            histCard.hint:SetText(L.REAL_LINE:format(S.Hex(real.gain < 0 and S.BAD or S.GOOD) .. sign .. "|r"
+                .. S.MoneyText(math.abs(real.gain), true)))
+        end
+        histCard.real = real
+    end
 end
 
 function ns.Refresh()
@@ -478,7 +490,7 @@ local function build()
         { "Interface\\Icons\\INV_Misc_Coin_02", "Interface\\Minimap\\Tracking\\Auctioneer", "Interface\\Icons\\INV_Misc_Coin_01" })
     st:Add(histStats, 62)
     histStats:Layout(frame.inner[1])
-    local histCard = S.Card(hp, L.HISTORY, "", S.TAB.recent)
+    histCard = S.Card(hp, L.HISTORY, "", S.TAB.recent)
     histCard:SetPoint("TOPLEFT", 0, -st.y)
     histCard:SetPoint("BOTTOMRIGHT")
     local hh = CreateFrame("Frame", nil, histCard.body)
