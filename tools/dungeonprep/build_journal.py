@@ -201,6 +201,15 @@ POOL = {"VIEWING"}
 # CHEST_<KEY>_D how to open it). The Gordok Tribute of Dire Maul North comes after King Gordok
 # when the other bosses of the wing stay alive.
 CHESTS = {"DMN": (("GORDOK", 179564),)}
+# A boss whose Wowhead page also lists world drops (owner, 2026-12-16: Onyxia's blue and green
+# items fall from her as from any rare mob, they are not her loot): npc -> the items below epic
+# that are really hers. Only epics and these show (D.only keeps the player's own loot notes out too).
+OWN_LOOT = {
+    10184: (17966, 17965),       # Onyxia: Onyxia Hide Backpack, Yellow Sack of Gems
+}
+OWN_QUALITY = 4
+# One item with a copy per faction: item -> side. Only the player's side's shows (D.side).
+SIDE_ITEMS = {18422: "H", 18423: "A"}   # Head of Onyxia
 # Bosses off the way (owner, 2026-12-01): summoned for a quest, rarely killed on a normal run.
 # npc -> (kind, detail): SET a Tier 0.5 summon (a Brazier of Beckoning, the Banner of Provocation),
 # CLASS a class quest's boss (detail: the class), SMITH summoned from Blacksmithing Plans, QUEST
@@ -379,6 +388,10 @@ def boss_row(b, rare, own, wing="", att_items=()):
             extra.append({"id": i, "quality": d.get("quality") or 0, "pct": pct_of(d)})
         else:
             extra.append({"id": i, "quality": (d.get("quality") or 0) if d else 0, "pct": 0})
+    hers = OWN_LOOT.get(as_int(b["id"]))
+    if hers is not None:
+        drops = [d for d in drops if (d.get("quality") or 0) >= OWN_QUALITY or as_int(d["id"]) in hers]
+        extra = [d for d in extra if (d.get("quality") or 0) >= OWN_QUALITY or d["id"] in hers]
     if extra:
         drops = sorted(drops + extra, key=lambda d: (-(d.get("quality") or 0), -pct_of(d), as_int(d["id"])))
     loot = ",".join("{%d,%d,%s}" % (as_int(d["id"]), as_int(d.get("quality")),
@@ -619,6 +632,10 @@ def build(snapshot, walk=None):
     for npc, (kind, detail) in sorted(OFF_ROUTE.items()):
         lines.append("[%d] = {%s,%s}," % (npc, lua_str(kind), lua_str(detail)))
     lines.append("}")
+    lines.append("-- D.only[npc] = true: a boss whose loot is only what the table lists (its page has world drops too).")
+    lines.append("D.only = {%s}" % ",".join("[%d]=true" % n for n in sorted(OWN_LOOT)))
+    lines.append("-- D.side[item] = side: one item with a copy per faction; only the player's side's shows.")
+    lines.append("D.side = {%s}" % ",".join("[%d]=%s" % (i, lua_str(v)) for i, v in sorted(SIDE_ITEMS.items())))
     lines.append("-- D.zone[dungeon] = { { item, quality } }: what the ordinary mobs drop; quality 0 = ask the game.")
     lines.append("D.zone = {")
     lines.extend(zones)

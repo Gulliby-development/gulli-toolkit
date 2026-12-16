@@ -1264,18 +1264,19 @@ do
 end
 
 -- The loot under a boss (owner's pick of 2026-12-16, ns.BossLoot): at the left what the class
--- can use, rows of one line, the most wanted first; at the right the rest by kind, all in sight:
--- rows while they fit, else round icons, the one under the mouse named on the line below them.
+-- can use, rows of one line, the most wanted first; at the right the rest by kind, always as the
+-- same rows under a head per kind (owner's report of 2026-12-16: rows on one boss and icons on
+-- the next read as two cards); a list longer than the card moves by the wheel, as the left one.
 do
-local BL = { HEAD = 22, ROW = 20, ROWS = 9, HINT = 24, LEFT = 0.58, LABEL = 80, W = 516 }
+local BL = { HEAD = 22, ROW = 20, ROWS = 9, LEFT = 0.58, W = 516 }
 ns.BOSS_LOOT_ROWS = BL.ROWS
 function ns.BossLootHeight() return BL.HEAD + BL.ROWS * BL.ROW end
 
 function ns.BuildBossLoot(body)
     local g = CreateFrame("Frame", nil, body)
     g:SetAllPoints()
-    g.rows, g.heads, g.cells, g.tiles, g.labels = {}, {}, {}, {}, {}
-    g.offset = 0
+    g.rows, g.heads, g.cells = {}, {}, {}
+    g.offset, g.restOffset = 0, 0
     g.left = CreateFrame("Frame", nil, g)
     g.left:SetPoint("TOPLEFT")
     g.left:SetPoint("BOTTOMLEFT")
@@ -1293,6 +1294,10 @@ function ns.BuildBossLoot(body)
     g.bar:SetWidth(3)
     g.thumb = plain(g.left, "OVERLAY", S.FILL)
     g.thumb:SetWidth(3)
+    g.restBar = plain(g.right, "OVERLAY", { 1, 0.925, 0.784, 0.08 })
+    g.restBar:SetWidth(3)
+    g.restThumb = plain(g.right, "OVERLAY", S.FILL)
+    g.restThumb:SetWidth(3)
 
     local function newHead(parent)
         local h = CreateFrame("Frame", nil, parent)
@@ -1410,84 +1415,6 @@ function ns.BuildBossLoot(body)
         c:Show()
     end
 
-    -- the line under the tiles: the item under the mouse, else what the tiles are
-    local hint = CreateFrame("Frame", nil, g.right)
-    hint:SetHeight(BL.HINT)
-    hint:SetPoint("BOTTOMLEFT")
-    hint:SetPoint("BOTTOMRIGHT")
-    hint.bg = plain(hint, "BACKGROUND", { 1, 0.925, 0.784, 0.05 })
-    hint.bg:SetAllPoints()
-    hint.icon = S.IconBox(hint, 16)
-    hint.icon:SetPoint("LEFT", 6, 0)
-    hint.pct = S.Text(hint, 12, nil, nil, "bold")
-    hint.pct:SetPoint("RIGHT", -8, 0)
-    hint.pct:SetJustifyH("RIGHT")
-    hint.pct:SetWordWrap(false)
-    hint.slot = S.Text(hint, 12, S.MUTED)
-    hint.slot:SetPoint("RIGHT", hint.pct, "LEFT", -6, 0)
-    hint.slot:SetJustifyH("RIGHT")
-    hint.slot:SetWordWrap(false)
-    hint.name = S.Text(hint, 12, S.MUTED)
-    hint.name:SetWordWrap(false)
-    g.hint = hint
-    function g:Hint(l)
-        self.hinted = l
-        hint.icon:SetShown(l ~= nil)
-        hint.name:ClearAllPoints()
-        if not l then
-            hint.name:SetPoint("LEFT", 8, 0)
-            hint.name:SetPoint("RIGHT", -8, 0)
-            hint.name:SetText(L.BL_HINT)
-            hint.slot:SetText(""); hint.pct:SetText("")
-            return
-        end
-        hint.icon:SetIcon(l.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
-        hint.icon:SetGlow(qualityRing(l.quality))
-        local text, col = chance(l)
-        hint.pct:SetText(text)
-        hint.pct:SetTextColor(unpack(col))
-        hint.slot:SetText(slotOf(l))
-        hint.name:SetPoint("LEFT", hint.icon, "RIGHT", 5, 0)
-        hint.name:SetPoint("RIGHT", hint.slot, "LEFT", -6, 0)
-        hint.name:SetText(S.QualityHex(l.quality or 1) .. (l.name or "...") .. "|r")
-    end
-
-    local function newTile()
-        local t = CreateFrame("Button", nil, g.right)
-        if t.RegisterForClicks then t:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
-        -- an icon box keeps the size it was made with: one per tile size, made when needed
-        t.sized = {}
-        function t:Icon(size)
-            for _, box in pairs(self.sized) do box:Hide() end
-            local box = self.sized[size]
-            if not box then
-                box = S.IconBox(self, size)
-                box:SetPoint("CENTER")
-                self.sized[size] = box
-            end
-            box:Show()
-            self.icon = box
-            self.mark:SetFrameLevel((tonumber(box:GetFrameLevel()) or 1) + 2)
-            return box
-        end
-        t.mark = CreateFrame("Frame", nil, t)
-        t.mark:SetSize(11, 11)
-        t.mark:SetPoint("TOPRIGHT", 2, 2)
-        t.star = t.mark:CreateTexture(nil, "OVERLAY")
-        t.star:SetAllPoints()
-        setStar(t.star)
-        t:SetScript("OnClick", function(self, button) ns.LootAction(self.loot, button) end)
-        t:SetScript("OnEnter", function(self)
-            g:Hint(self.loot)
-            lootTooltip(self, self.loot)
-        end)
-        t:SetScript("OnLeave", function()
-            g:Hint(nil)
-            if GameTooltip then GameTooltip:Hide() end
-        end)
-        return t
-    end
-
     function g:Width()
         local w = tonumber(self:GetWidth()) or 0
         return w > 100 and w or BL.W
@@ -1535,17 +1462,69 @@ function ns.BuildBossLoot(body)
         if g.offset ~= was and GameTooltip then GameTooltip:Hide() end
     end)
 
+    -- the right list: a head per kind and its rows from the offset on; the wheel moves it too
+    function g:PaintRest()
+        for i = 1, #self.cells do self.cells[i]:Hide() end
+        for i = 2, #self.heads do self.heads[i]:Hide() end
+        local h = self:ViewH()
+        local shown, offset, max, total = ns.BossLootView(self.blocks or {}, self.restOffset, h, BL.HEAD, BL.ROW)
+        self.restOffset, self.restMax = offset, max
+        local pad = max > 0 and -6 or 0
+        local nh, nc = 1, 0
+        for _, e in ipairs(shown) do
+            local f
+            if e.head then
+                nh = nh + 1
+                f = self.heads[nh]
+                if not f then
+                    f = newHead(self.right)
+                    self.heads[nh] = f
+                end
+                setHead(f, "Interface\\Icons\\" .. (ns.LOOT_KIND_ICON[e.head.kind] or "INV_Misc_Note_01"),
+                        kindTitle(e.head), tostring(#e.head.lines))
+            else
+                nc = nc + 1
+                f = self.cells[nc]
+                if not f then
+                    f = newRow(self.right)
+                    self.cells[nc] = f
+                end
+                fillRow(f, e.line, e.first, false)
+            end
+            f:ClearAllPoints()
+            f:SetPoint("TOPLEFT", self.right, "TOPLEFT", 0, -e.y)
+            f:SetPoint("RIGHT", self.right, "RIGHT", pad, 0)
+        end
+        self.restBar:SetShown(max > 0); self.restThumb:SetShown(max > 0)
+        if max > 0 then
+            local view = h - 4
+            self.restBar:ClearAllPoints()
+            self.restBar:SetPoint("TOPRIGHT", -1, -2)
+            self.restBar:SetHeight(view)
+            local th = math.max(12, math.floor(view * #shown / total))
+            self.restThumb:SetHeight(th)
+            self.restThumb:ClearAllPoints()
+            self.restThumb:SetPoint("TOPRIGHT", -1, -(2 + math.floor((view - th) * offset / max)))
+        end
+    end
+    g.right:EnableMouseWheel(true)
+    g.right:SetScript("OnMouseWheel", function(_, delta)
+        local was = g.restOffset
+        g.restOffset = g.restOffset - delta
+        g:PaintRest()
+        if g.restOffset ~= was and GameTooltip then GameTooltip:Hide() end
+    end)
+
     function g:SetData(lines)
         local mine, blocks, rest = ns.BossLoot(lines)
-        self.mine, self.blocks, self.offset = mine, blocks, 0
-        local w, h = self:Width(), self:ViewH()
+        self.mine, self.blocks, self.offset, self.restOffset = mine, blocks, 0, 0
+        local w = self:Width()
         local none = #mine + rest == 0
         self.empty:SetShown(none)
         self.left:SetShown(not none); self.right:SetShown(rest > 0); self.split:SetShown(rest > 0)
-        for _, list in ipairs({ self.cells, self.tiles, self.labels, self.heads }) do
+        for _, list in ipairs({ self.cells, self.heads }) do
             for i = 1, #list do list[i]:Hide() end
         end
-        self.tiled = nil
         if none then
             self.empty:SetText(L.NO_LOOT)
             return
@@ -1569,77 +1548,7 @@ function ns.BuildBossLoot(body)
                 #mine > 0 and tostring(#mine) or nil, #mine > 0 and L.BL_CHANCE or "")
         head.title:SetTextColor(unpack(#mine > 0 and S.GOOD or S.MUTED))
         self:PaintMine()
-        if rest == 0 then return end
-        local lay = not ns.BossLootFits(blocks, h, BL.HEAD, BL.ROW)
-            and ns.BossLootTiles(blocks, rw - 4, h - BL.HINT, BL.LABEL) or nil
-        self.hint:SetShown(lay ~= nil)
-        if not lay then
-            local y, n = 0, 0
-            for i, b in ipairs(blocks) do
-                local hd = self.heads[i + 1]
-                if not hd then
-                    hd = newHead(self.right)
-                    self.heads[i + 1] = hd
-                end
-                hd:ClearAllPoints()
-                hd:SetPoint("TOPLEFT", self.right, "TOPLEFT", 0, -y)
-                hd:SetPoint("RIGHT", self.right, "RIGHT", 0, 0)
-                setHead(hd, "Interface\\Icons\\" .. (ns.LOOT_KIND_ICON[b.kind] or "INV_Misc_Note_01"),
-                        kindTitle(b), tostring(#b.lines))
-                y = y + BL.HEAD
-                for j, l in ipairs(b.lines) do
-                    n = n + 1
-                    local c = self.cells[n]
-                    if not c then
-                        c = newRow(self.right)
-                        self.cells[n] = c
-                    end
-                    c:ClearAllPoints()
-                    c:SetPoint("TOPLEFT", self.right, "TOPLEFT", 0, -y)
-                    c:SetPoint("RIGHT", self.right, "RIGHT", 0, 0)
-                    fillRow(c, l, j == 1, false)
-                    y = y + BL.ROW
-                end
-            end
-            return
-        end
-        self.tiled = lay
-        local y, n = 0, 0
-        for i, b in ipairs(blocks) do
-            local lb = self.labels[i]
-            if not lb then
-                lb = S.Text(self.right, 12, S.GOLD_DIM, nil, "bold")
-                lb:SetWordWrap(false)
-                lb:SetWidth(BL.LABEL - 12)
-                lb:SetJustifyH("LEFT")
-                self.labels[i] = lb
-            end
-            lb:ClearAllPoints()
-            lb:SetPoint("LEFT", self.right, "TOPLEFT", 8, -(y + lay.line / 2))
-            lb:SetText(S.Upper(kindTitle(b)))
-            lb:Show()
-            for j, l in ipairs(b.lines) do
-                n = n + 1
-                local t = self.tiles[n]
-                if not t then
-                    t = newTile()
-                    self.tiles[n] = t
-                end
-                local col, line = (j - 1) % lay.per, math.floor((j - 1) / lay.per)
-                t.loot = l
-                t:SetSize(lay.size + 2, lay.size + 2)
-                t:Icon(lay.size)
-                t.icon:SetIcon(l.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
-                t.icon:SetGlow(qualityRing(l.quality))
-                t.mark:SetShown(l.wish and true or false)
-                t:ClearAllPoints()
-                t:SetPoint("LEFT", self.right, "TOPLEFT", BL.LABEL + col * (lay.size + ns.BOSS_TILE_GAP),
-                           -(y + line * lay.line + lay.line / 2))
-                t:Show()
-            end
-            y = y + lay.lines[i] * lay.line
-        end
-        self:Hint(nil)
+        if rest > 0 then self:PaintRest() end
     end
     return g
 end

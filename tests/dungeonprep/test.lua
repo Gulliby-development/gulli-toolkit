@@ -5396,6 +5396,29 @@ local function lootLine(item, classID, subclassID, fits, extra)
     return l
 end
 
+test("Onyxia lists only her own loot: no world drops, one Head for the player's side", function()
+    for _, side in ipairs({ { "Alliance", 18423, 18422 }, { "Horde", 18422, 18423 } }) do
+        Fake({ faction = side[1] })
+        local ns = Load()
+        local ony
+        for _, b in ipairs(ns.Bosses("ONYXIA")) do if b.npc == 10184 then ony = b end end
+        assert(ony, "Onyxia is in the data")
+        local has = {}
+        for _, l in ipairs(ony.loot) do
+            has[l.item] = true
+            assert((l.quality or 0) >= 4 or l.item == 17966 or l.item == 17965, "no world drop: " .. l.item)
+        end
+        assert(has[17966] and has[17965], "the backpack and the sack of gems stay")
+        assert(has[side[2]] and not has[side[3]], side[1] .. ": one Head of Onyxia")
+        -- world loot the player picked up from her is not her loot either
+        ns.db.drops = { [10184] = { [15278] = 1 } }
+        ns.db.kills = { [10184] = 1 }
+        for _, b in ipairs(ns.Bosses("ONYXIA")) do
+            if b.npc == 10184 then for _, l in ipairs(b.loot) do assert(l.item ~= 15278, "own world loot stays out") end end
+        end
+    end
+end)
+
 test("boss loot: what fits the class comes first, upgrades and wishes on top, the rest by kind", function()
     Fake({})
     local ns = Load()
@@ -5420,38 +5443,49 @@ test("boss loot: what fits the class comes first, upgrades and wishes on top, th
     eq(#none, 0); eq(#nob, 0); eq(n, 0, "no loot is no error")
 end)
 
-test("boss loot: few items for others are text, many are tiles that shrink until they fit", function()
+test("boss loot: the others' items are one list of heads and rows, and a long one scrolls to its end", function()
     Fake({})
     local ns = Load()
-    local few = { { lines = { 1, 2 } }, { lines = { 1 } } }
-    eq(ns.BossLootFits(few, 22 * 2 + 20 * 3, 22, 20), true)
-    eq(ns.BossLootFits(few, 22 * 2 + 20 * 3 - 1, 22, 20), false)
-    local many = { { lines = {} }, { lines = {} }, { lines = {} } }
-    for i = 1, 9 do many[1].lines[i] = i end
-    for i = 1, 3 do many[2].lines[i] = i end
-    many[3].lines[1] = 1
-    local lay = ns.BossLootTiles(many, 212, 178, 80)
-    eq(lay.size, ns.BOSS_TILE, "room enough for the big tiles")
-    eq(lay.per, 4)
-    eq(lay.lines[1], 3); eq(lay.lines[2], 1); eq(lay.total, 5)
-    assert(lay.total * lay.line <= 178, "the lines fit the height")
-    local tight = ns.BossLootTiles(many, 212, 100, 80)
-    assert(tight.size < ns.BOSS_TILE and tight.size >= ns.BOSS_TILE_MIN, "smaller tiles in a low card")
-    assert(tight.line >= tight.size + 2, "a line never lower than its tile")
-    local low = ns.BossLootTiles(many, 212, 10, 80)
-    eq(low.size, ns.BOSS_TILE_MIN, "never under the smallest tile")
+    local few = { { lines = { 1, 2 } }, { lines = { 3 } } }
+    local shown, offset, max, total = ns.BossLootView(few, 0, 22 * 2 + 20 * 3, 22, 20)
+    eq(#shown, 5); eq(offset, 0); eq(max, 0, "all of it fits: nothing to scroll"); eq(total, 5)
+    eq(shown[1].head, few[1]); eq(shown[2].line, 1); eq(shown[2].first, true); eq(shown[3].first, false)
+    eq(shown[4].head, few[2]); eq(shown[4].y, 22 + 40); eq(shown[5].y, 22 + 40 + 22)
+    -- one pixel short: the last row waits behind the wheel, never cut
+    shown, offset, max = ns.BossLootView(few, 0, 22 * 2 + 20 * 3 - 1, 22, 20)
+    eq(#shown, 3, "a head never stands last without its row"); eq(max, 1)
+    shown, offset = ns.BossLootView(few, 9, 22 * 2 + 20 * 3 - 1, 22, 20)
+    eq(offset, 1, "never past the end"); eq(#shown, 4); eq(shown[#shown].line, 3, "the end is in sight")
+    eq(shown[1].line, 1, "a list may start on a row")
+    shown, offset = ns.BossLootView(few, -3, 100, 22, 20)
+    eq(offset, 0, "never above the top")
+    -- the same look for any number of items: only heads and rows
+    local many = { { lines = {} }, { lines = {} } }
+    for i = 1, 12 do many[1].lines[i] = i end
+    for i = 1, 4 do many[2].lines[i] = 100 + i end
+    shown, offset, max, total = ns.BossLootView(many, 0, 202, 22, 20)
+    eq(total, 18); eq(#shown, 10); assert(max > 0)
+    shown = ns.BossLootView(many, max, 202, 22, 20)
+    eq(shown[#shown].line, 104)
+    local used = shown[#shown].y + 20
+    assert(used <= 202, "what shows fits the height")
+    -- a card lower than one entry still shows one
+    shown = ns.BossLootView(few, 0, 5, 22, 20)
+    eq(#shown, 1)
+    shown, offset, max, total = ns.BossLootView({}, 0, 200, 22, 20)
+    eq(#shown, 0); eq(max, 0); eq(total, 0)
 end)
 
-test("boss loot card: rows for the class at the left, the rest as text or tiles, the wheel scrolls", function()
+test("boss loot card: rows for the class at the left, rows by kind for the rest, both scroll by the wheel", function()
     Fake({})
     local ns = Load()
     local g = ns.BuildBossLoot(CreateFrame("Frame"))
     -- the fake frames are always 300 high: a head of 22 and rows of 20
     local fit = math.floor((300 - 22) / 20)
     eq(ns.BossLootHeight(), 22 + ns.BOSS_LOOT_ROWS * 20, "the card is a head and its rows high")
-    local function shown(list)
+    local function shown(list, from)
         local n = 0
-        for _, f in ipairs(list) do if f:IsShown() then n = n + 1 end end
+        for i = from or 1, #list do if list[i]:IsShown() then n = n + 1 end end
         return n
     end
     -- nothing at all
@@ -5462,22 +5496,32 @@ test("boss loot card: rows for the class at the left, the rest as text or tiles,
     for i = 1, 3 do lines[i] = lootLine(i, 4, 2, true) end
     g:SetData(lines)
     eq(g.empty:IsShown(), false); eq(g.right:IsShown(), false)
-    eq(#g.mine, 3); eq(shown(g.rows), 3); eq(rawget(g, "tiled"), nil)
-    -- a few for others: text under a head per kind
+    eq(#g.mine, 3); eq(shown(g.rows), 3)
+    -- a few for others: rows under a head per kind
     lines[4] = lootLine(4, 2, 7, false)
     lines[5] = lootLine(5, 4, 4, false)
     g:SetData(lines)
-    eq(g.right:IsShown(), true); eq(rawget(g, "tiled"), nil, "five lines fit as text")
-    eq(shown(g.cells), 2); eq(shown(g.tiles), 0); eq(g.hint:IsShown(), false)
-    -- a raid boss: many for the class scroll, many for others turn into tiles
+    eq(g.right:IsShown(), true)
+    eq(shown(g.cells), 2); eq(shown(g.heads, 2), 2); eq(g.restBar:IsShown(), false)
+    -- a raid boss: many on both sides, and the right side is still rows under heads
     lines = {}
     for i = 1, 20 do lines[#lines + 1] = lootLine(i, 4, 2, true, { pct = 50 - i }) end
     for i = 31, 42 do lines[#lines + 1] = lootLine(i, 2, 7, false) end
     for i = 43, 46 do lines[#lines + 1] = lootLine(i, 4, 4, false) end
     g:SetData(lines)
-    assert(rawget(g, "tiled"), "too many for text")
-    eq(shown(g.tiles), 16, "a tile per item of the others"); eq(shown(g.cells), 0)
-    eq(g.hint:IsShown(), true); eq(rawget(g, "hinted"), nil)
+    eq(rawget(g, "tiles"), nil, "no icon tiles any more")
+    assert(shown(g.cells) > 0 and shown(g.cells) < 16, "as many rows of the others as the card holds")
+    eq(shown(g.heads, 2), 1, "the second kind waits behind the wheel")
+    eq(g.restBar:IsShown(), true, "a scroll bar on the right while there is more")
+    eq(g.restOffset, 0)
+    local rwheel = g.right:GetScript("OnMouseWheel")
+    rwheel(g.right, -1); eq(g.restOffset, 1)
+    rwheel(g.right, 1); rwheel(g.right, 1); eq(g.restOffset, 0, "never above the top")
+    for _ = 1, 30 do rwheel(g.right, -1) end
+    eq(g.restOffset, g.restMax, "never past the end")
+    local last
+    for _, c in ipairs(g.cells) do if c:IsShown() then last = c end end
+    eq(last.loot, lines[#lines], "the last item is in sight at the end")
     eq(shown(g.rows), fit, "as many rows as the card holds")
     eq(g.bar:IsShown(), true, "a scroll bar while there is more")
     eq(g.offset, 0)
@@ -5486,12 +5530,11 @@ test("boss loot card: rows for the class at the left, the rest as text or tiles,
     wheel(g.left, 1); wheel(g.left, 1); eq(g.offset, 0, "never above the top")
     for _ = 1, 20 do wheel(g.left, -1) end
     eq(g.offset, 20 - fit, "never past the end")
-    -- the hint line names the item under the mouse
-    g:Hint(lines[21]); eq(g.hinted, lines[21])
-    g:Hint(nil); eq(rawget(g, "hinted"), nil)
-    -- back to a small list: the offset and the tiles go
-    g:SetData({ lootLine(1, 4, 2, true) })
-    eq(g.offset, 0); eq(shown(g.tiles), 0); eq(g.bar:IsShown(), false)
+    eq(g.restOffset, g.restMax, "the left wheel leaves the right list alone")
+    -- back to a small list: the offsets and the bars go
+    g:SetData({ lootLine(1, 4, 2, true), lootLine(2, 2, 7, false) })
+    eq(g.offset, 0); eq(g.restOffset, 0); eq(g.bar:IsShown(), false); eq(g.restBar:IsShown(), false)
+    eq(shown(g.cells), 1)
 end)
 
 W.finish()
