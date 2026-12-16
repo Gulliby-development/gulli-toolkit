@@ -85,7 +85,7 @@ function ns.Lacks()
 end
 local function slotNames(list)
     local names = {}
-    for _, r in ipairs(list) do names[#names + 1] = L["SLOT_" .. r.slot] end
+    for _, r in ipairs(list) do names[#names + 1] = ns.SlotLabel(r) end
     return table.concat(names, ", ")
 end
 -- Opens the kit where the player can use it: the satchel's list when it shows, else the window.

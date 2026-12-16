@@ -911,7 +911,7 @@ test("a ready check: a card of what the character lacks; the raid is told only b
     W.Fire("READY_CHECK", "Tester", 30)
     eq(#W.toasts, 1, "one card")
     eq(W.toasts[1].key, "ready")
-    assert(W.toasts[1].text:find(ns.L.SLOT_elixir1, 1, true), "names the slot")
+    assert(W.toasts[1].text:find(ns.SlotLabel(ns.KitEntry("elixir1")), 1, true), "names the place by its stat")
     eq(#W.chat, 0, "the raid is not told by itself")
     -- the setting on: my own check tells the raid, another player's never
     ns = start({ readyPost = true })
@@ -1505,6 +1505,36 @@ test("Blasted Lands, chili and the zone flasks", function()
     local fx = ns.Effect(ns.Item(7676)); assert(fx:find("100"), fx)
     assert(ns.Effect(ns.Item(10646)):find("600"))
     assert(ns.Effect(ns.Item(274276)):find("%%"), "haste in percent")
+end)
+
+test("elixir places are named by the stat they aim for", function()
+    -- a holy priest: the plan's stats in order, MP5 short
+    Fake({ class = "PRIEST", instance = "raid", tabs = { 0, 31, 0 } })
+    local ns = enter(Load())
+    local by = {}
+    for _, r in ipairs(ns.Kit()) do by[r.slot] = r end
+    eq(by.elixir1.aim, "MP5"); eq(ns.SlotLabel(by.elixir1), "MP5")
+    eq(by.elixir2.aim, "HEALING"); eq(ns.SlotLabel(by.elixir2), ns.L.STAT_HEALING)
+    eq(by.elixir3.aim, "INTELLECT")
+    for slot, r in pairs(by) do
+        if slot:match("^elixir") then assert(r.aim and ns.STAT_ICON[r.aim], slot .. " has a stat with a picture")
+        else
+            eq(r.aim, nil, slot)
+            eq(ns.SlotLabel(r), ns.L["SLOT_" .. slot])
+        end
+    end
+    -- the plan's stat when the item gives it, else the heaviest for the spec; crit only on its carrier
+    local w = { STAMINA = 1, INTELLECT = 0.5, CRIT = 20 }
+    eq(ns.Aim({ stats = { INTELLECT = 10, STAMINA = 30 } }, "INTELLECT", w), "INTELLECT")
+    eq(ns.Aim({ stats = { INTELLECT = 10, STAMINA = 30 } }, "MP5", w), "STAMINA")
+    eq(ns.Aim({ stats = { SPIRIT = 0, CRIT = 2, INTELLECT = 1 } }, nil, w), "INTELLECT")
+    eq(ns.Aim({ stats = { SPIRIT = 0, CRIT = 2, INTELLECT = 1 } }, nil, w, true), "CRIT")
+    eq(ns.Aim(nil, "MP5", w), nil)
+    -- another class looked at gets its labels too
+    ns.SetView("WARLOCK", 1)
+    local first
+    for _, r in ipairs(ns.ShownKit()) do if r.slot == "elixir1" then first = r end end
+    eq(first.aim, "SPELL_DAMAGE")
 end)
 
 test("crit once: one elixir carries the crit, the others give way to plain or cheaper equals", function()

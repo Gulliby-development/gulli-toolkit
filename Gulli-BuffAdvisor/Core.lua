@@ -893,7 +893,35 @@ function ns.Picks(env)
         end
     end
     settleElixirs(block, env)
+    for _, b in ipairs(block) do
+        if b.e then b.e.aim = ns.Aim(ns.Item(b.e.pick), b.want, env.w, b.e.critOnce) end
+    end
     return out
+end
+
+-- The stat an elixir place aims for: the plan's stat when the item gives it, else the stat of
+-- the item that weighs most for the spec. The 2% crit counts only on the place that carries it.
+function ns.Aim(it, want, w, critOnce)
+    local stats = it and it.stats
+    if type(stats) ~= "table" then return nil end
+    if want and stats[want] then return want end
+    local best, top = nil, 0
+    for stat, v in pairs(stats) do
+        if stat ~= "CRIT" or critOnce then
+            local s = ns.Score({ stats = { [stat] = v } }, w or {})
+            if s > top or (s == top and best and stat < best) then best, top = stat, s end
+        end
+    end
+    if not best and stats.CRIT then best = "CRIT" end
+    return best
+end
+-- What a slot is called: an elixir place by the stat it aims for, every other slot by its name.
+-- A stat whose full name is long has a short one (AIM_<KEY>).
+local AIM_SHORT = { MP5 = true, HP5 = true }
+function ns.SlotLabel(r)
+    local L = ns.L
+    if r and r.aim then return L[(AIM_SHORT[r.aim] and "AIM_" or "STAT_") .. r.aim] end
+    return L["SLOT_" .. (r and r.slot or "")] or ""
 end
 
 ---- The player's buffs ---------------------------------------------------------------------------
@@ -1092,7 +1120,7 @@ function ns.Kit()
         for _, e in ipairs(kit) do bySlot[e.slot] = e end
         for _, e in ipairs(kit) do
             local r = { slot = e.slot, pick = e.pick, best = e.best, list = e.list, optional = e.optional, critOnce = e.critOnce,
-                        pinned = e.pinned, off = e.off, fight = ns.FIGHT[e.slot] or false }
+                        aim = e.aim, pinned = e.pinned, off = e.off, fight = ns.FIGHT[e.slot] or false }
             r.use = e.use
             r.count = r.use and itemCount(r.use) or 0
             if r.fight and r.use then r.cd, r.cdDur = itemCooldown(r.use) end
@@ -1140,7 +1168,7 @@ function ns.ShownKit()
         local out = {}
         for _, e in ipairs(ns.Picks(env)) do
             out[#out + 1] = { slot = e.slot, pick = e.pick, best = e.best, list = e.list, optional = e.optional, critOnce = e.critOnce,
-                              state = "view", count = 0 }
+                              aim = e.aim, state = "view", count = 0 }
         end
         return out, env
     end, "picks", "spec")
@@ -1548,7 +1576,7 @@ GulliBuffAdvisor = {
             if r.use and (r.state == "bag" or r.state == "soon" or r.state == "unsure") then
                 out[#out + 1] = { slot = r.slot, item = r.use, name = ns.ItemName(r.use), icon = itemIcon(r.use),
                                   count = r.count, left = r.left, optional = r.optional or NOT_NEXT[r.slot] or false,
-                                  unsure = r.state == "unsure" }
+                                  unsure = r.state == "unsure", aim = r.aim }
             end
         end
         return out
@@ -1571,7 +1599,7 @@ function ns.CheckSoon()
                 ns.told[r.slot] = ends
                 local S = ns.Skin
                 if S and S.Toast then
-                    S.Toast({ key = "soon" .. r.slot, icon = itemIcon(r.use), title = L["SLOT_" .. r.slot],
+                    S.Toast({ key = "soon" .. r.slot, icon = itemIcon(r.use), title = ns.SlotLabel(r),
                               text = L.SOON_TEXT:format(ns.ItemName(r.use), math.max(1, math.ceil((r.left or 0) / 60))),
                               kind = "warn", seconds = 12 })
                 end
@@ -1613,7 +1641,7 @@ function ns.TipLines(id)
     local out = {}
     for _, r in ipairs(ns.Kit()) do
         if r.pick == id or r.use == id then
-            out[#out + 1] = { group = "note", left = L.TIP_KIT:format(L["SLOT_" .. r.slot]), color = "GOLD",
+            out[#out + 1] = { group = "note", left = L.TIP_KIT:format(ns.SlotLabel(r)), color = "GOLD",
                               icon = "Interface\\AddOns\\Gulli-BuffAdvisor\\icon" }
             break
         end
