@@ -298,6 +298,26 @@ test("an own pick not in the bags stays not in bags, never another item", functi
     assert(entry(ns, "elixir1").use, "without an own pick the slot uses what the bags hold")
 end)
 
+test("an elixir place falls back only to its own buff: never Firewater for a tank's health (owner's report of 2026-12-16)", function()
+    local function kit(items)
+        Fake({ class = "PALADIN", level = 60, instance = "raid", items = items })
+        local ns = enter(Load()); ns.SetSpec(2); ns.SetPref("context", "raid")
+        return ns
+    end
+    local ns = kit({ [12820] = 5, [12460] = 3 })
+    local e = entry(ns, "elixir1")
+    eq(ns.Item(e.pick).name, "Elixir of the Phalanx")
+    eq(e.use, nil, "Firewater and Juju Might stand for no health")
+    eq(e.state, "none")
+    for _, m in ipairs(GulliBuffAdvisor.Missing()) do
+        assert(m.item ~= 12820 and m.item ~= 12460, "no attack power is offered for a planned place")
+    end
+    -- a weaker elixir of the same buff still stands in
+    e = entry(kit({ [12820] = 5, [250334] = 2 }), "elixir1")
+    eq(e.use, 250334, "Elixir of Fortitude stands in for the Phalanx")
+    eq(e.state, "bag")
+end)
+
 test("the raid: who lacks food, elixirs and protection; in a fight the last reading stays", function()
     Fake({ class = "WARRIOR", instance = "raid", raid = {
         { name = "Anna", class = "PRIEST", group = 1, me = true }, { name = "Bob", class = "MAGE", group = 1 },

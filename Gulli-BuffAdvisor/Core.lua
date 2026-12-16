@@ -976,7 +976,8 @@ end
 
 -- What each slot uses from the bags. One unit serves one slot only: the picks that are in the
 -- bags go first, then each slot takes the best candidate still left, and an elixir slot never
--- takes one that clashes with another elixir slot's item (one elixir is never asked for twice).
+-- takes one that clashes with another elixir slot's item (one elixir is never asked for twice)
+-- or one of another buff than its own pick (a tank's health place never shows Firewater).
 -- A slot with the player's own pick never falls back: a missing own pick stays "not in bags".
 local ELIXIRS = {}
 for _, slot in ipairs(ns.ELIXIR_SLOTS) do ELIXIRS[slot] = true end
@@ -996,13 +997,20 @@ local function assignUse(kit)
         end
         return false
     end
+    -- an elixir place stands for one buff: it falls back only to a weaker elixir of that buff
+    -- (Fortitude for the Phalanx's health), never to whatever other elixir the bags hold
+    local function same(e, c)
+        if not ELIXIRS[e.slot] then return true end
+        local it = ns.Item(e.pick)
+        return not (it and c.it) or shares(c.it, it, true)
+    end
     for _, e in ipairs(kit) do
         if not e.off and free(e.pick) then take(e, e.pick) end
     end
     for _, e in ipairs(kit) do
         if not e.off and not e.use and not e.pinned then
             for _, c in ipairs(e.list) do
-                if c.id ~= e.pick and free(c.id) and not clashes(e, c) then take(e, c.id); break end
+                if c.id ~= e.pick and free(c.id) and same(e, c) and not clashes(e, c) then take(e, c.id); break end
             end
         end
     end
@@ -1012,7 +1020,7 @@ local function assignUse(kit)
             if itemCount(e.pick) > 0 then e.use = e.pick
             else
                 for _, c in ipairs(e.list) do
-                    if itemCount(c.id) > 0 then e.use = c.id; break end
+                    if itemCount(c.id) > 0 and same(e, c) then e.use = c.id; break end
                 end
             end
         end
