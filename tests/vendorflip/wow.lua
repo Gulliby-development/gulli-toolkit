@@ -181,7 +181,22 @@ function Fake(spec)
             return i[1], "item:" .. id, i[2] or 1, i[6] or 10, 1, "Misc", "Misc", i[4] or 20, "", "icon" .. id, i[3] or 0, i[5] or 15
         end,
         RequestLoadItemDataByID = function() W.loads = W.loads + 1 end,
+        -- the client's own tables: known without the server, also for an item of spec.unloaded
+        GetItemInfoInstant = function(id)
+            local i = W.items[id]
+            if not i then return nil end
+            return id, "Misc", "Misc", "", "icon" .. id, i[5] or 15, 0
+        end,
     }
+    -- spec.unloaded: item id -> true, the client has not loaded the item's data yet
+    if spec.unloaded then
+        local full = C_Item.GetItemInfo
+        C_Item.GetItemInfo = function(item)
+            local id = type(item) == "number" and item or tonumber(tostring(item):match("item:(%d+)"))
+            if spec.unloaded[id] then return nil end
+            return full(item)
+        end
+    end
     if spec.ah == false then C_AuctionHouse = nil else
         local A = {}
         C_AuctionHouse = A
@@ -193,10 +208,12 @@ function Fake(spec)
             local out = {}
             local classes = W.query and W.query.itemClassFilters and #W.query.itemClassFilters > 0 and {} or nil
             for _, f in ipairs(classes and W.query.itemClassFilters or {}) do classes[f.classID] = true end
+            local quals = {}
+            for _, f in ipairs(W.query and W.query.filters or {}) do quals[f - 3] = true end
             for _, b in ipairs(W.browse) do
                 local i = W.items[b[1]] or {}
-                if not classes or (classes[i[5] or 15] and (i[2] or 1) >= 2) then
-                out[#out + 1] = { itemKey = { itemID = b[1], itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 },
+                if not classes or (classes[i[5] or 15] and quals[i[2] or 1]) then
+                out[#out + 1] = { itemKey = { itemID = b[1], itemLevel = b[4] or 0, itemSuffix = 0, battlePetSpeciesID = 0 },
                                   minPrice = b[2], totalQuantity = b[3] or 1, containsOwnerItem = false }
                 end
             end

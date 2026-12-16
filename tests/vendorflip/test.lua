@@ -1075,12 +1075,18 @@ test("an enchanter's scan asks for green to purple gear by itself when the marke
     w.Fire("AUCTION_HOUSE_SHOW")
     assert(ns.Scan(true))
     w.Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
-    eq(#w.queries, 2, "the first pass ended at its last page: the gear pass follows")
-    local q = w.queries[2]
-    eq(#q.filters, 3, "green, blue and purple")
-    eq(q.itemClassFilters[1].classID, 2); eq(q.itemClassFilters[2].classID, 4)
-    eq(ns.scan.phase, "browse")
-    w.Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+    eq(#w.queries, 2, "the first pass ended at its last page: the gear passes follow")
+    -- one narrow query per quality and class, armour and weapons in turn
+    local want = { { 5, 4 }, { 5, 2 }, { 6, 4 }, { 6, 2 }, { 7, 4 }, { 7, 2 } }
+    for i, p in ipairs(want) do
+        local q = w.queries[i + 1]
+        assert(q, "gear pass " .. i .. " was sent")
+        eq(#q.filters, 1); eq(q.filters[1], p[1])
+        eq(#q.itemClassFilters, 1); eq(q.itemClassFilters[1].classID, p[2])
+        eq(ns.scan.phase, "browse")
+        w.Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+    end
+    eq(#w.queries, 7)
     w.AnswerSearches()
     w.RunTimers()
     eq(ns.scan.phase, "idle")
@@ -1111,6 +1117,48 @@ test("an enchanter's scan asks for green to purple gear by itself when the marke
         w.AnswerSearches(); w.RunTimers()
         eq(ns.scan.phase, "idle")
     end
+end)
+
+test("a gear pass values a lot the client has not loaded, and drops a late page of another pass", function()
+    local BLADE, HELM, LATE = 6004, 6005, 6006
+    local items = {}
+    for k, v in pairs(DE_ITEMS) do items[k] = v end
+    items[BLADE] = { "Purple Blade", 4, 90, 1, 2, 45 }
+    items[HELM] = { "Purple Helm", 4, 90, 1, 4, 45 }
+    items[LATE] = { "Late Blade", 4, 90, 1, 2, 45 }
+    items[11177] = { "Small Radiant Shard", 3, 1, 10, 7 }
+    local w = Fake(deMarket({ items = items, partial = true, unloaded = { [BLADE] = true, [HELM] = true, [LATE] = true },
+        browse = { { SDUST, 400 }, { 11177, 5000 }, { HELM, 9000, 1, 45 }, { BLADE, 9000, 1, 45 } },
+        commodity = { [SDUST] = { { 400, 50 } }, [11177] = { { 5000, 9 } } },
+        lots = { [BLADE] = { { 831, 1, 9000 } }, [HELM] = { { 832, 1, 9000 } }, [LATE] = { { 833, 1, 9000 } } } }))
+    local ns = Load()
+    ns.MAX_PAGES, ns.GEAR_PAGES = 1, 1
+    w.Fire("AUCTION_HOUSE_SHOW")
+    assert(ns.Scan(true))
+    for _ = 1, 4 do w.Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED") end   -- the first pass, green, blue armour
+    ns.GEAR_PAGES = 2
+    w.Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")                        -- blue weapons
+    eq(#w.queries, 6, "the purple armour pass runs")
+    eq(w.queries[6].itemClassFilters[1].classID, 4)
+    w.Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")                        -- its first page: the helm
+    eq(#ns.scan.results, 1)
+    -- a page of weapons comes while armour was asked for: it belongs to another query
+    w.Fire("AUCTION_HOUSE_BROWSE_RESULTS_ADDED", { { itemKey = { itemID = LATE, itemLevel = 45, itemSuffix = 0, battlePetSpeciesID = 0 },
+                                                     minPrice = 9000, totalQuantity = 1 } })
+    eq(#ns.scan.results, 1, "the late page is left out")
+    eq(#w.queries, 6, "and the pass still waits for its own page")
+    ns.GEAR_PAGES = 1
+    w.Fire("AUCTION_HOUSE_BROWSE_RESULTS_ADDED", {})                      -- its own second page: the pass ends
+    eq(#w.queries, 7)
+    w.Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")                        -- purple weapons
+    w.AnswerSearches()
+    w.RunTimers()
+    eq(ns.scan.phase, "idle")
+    local found = {}
+    for _, line in ipairs(ns.Shown("d")) do found[line.id] = line end
+    assert(found[HELM] and found[BLADE], "valued from the pass's quality and class and the lot's level, with no item data")
+    eq(found[HELM].value, math.floor(3 * 5000 * ns.DE_CUT))
+    assert(not found[LATE], "the late page's lot was never taken")
 end)
 
 test("the lot's own item level counts when the auction house names it", function()
