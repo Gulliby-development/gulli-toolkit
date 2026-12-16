@@ -503,10 +503,6 @@
 22482,
 "leather"
 ],
-"Boots of Conviction": [
-280914,
-"cloth"
-],
 "Boots of Elements": [
 16670,
 "mail"
@@ -2007,8 +2003,8 @@
 280967,
 "leather"
 ],
-"Grovekeeper Handguards": [
-280965,
+"Grovekeeper Trousers": [
+273884,
 "leather"
 ],
 "Halo of Transcendence": [
@@ -2301,6 +2297,10 @@
 ],
 "Judgement Spaulders": [
 16953,
+"plate"
+],
+"Justice Headpiece": [
+280936,
 "plate"
 ],
 "Kezan's Unstoppable Taint": [
@@ -2730,10 +2730,6 @@
 "Leggings of Transcendence": [
 16922,
 "cloth"
-],
-"Legguards of Glory": [
-280907,
-"plate"
 ],
 "Legionnaire's Chain Armor": [
 227083,
@@ -3243,6 +3239,10 @@
 14633,
 "cloth"
 ],
+"Necropile Robe": [
+14626,
+"cloth"
+],
 "Nemesis Belt": [
 16933,
 "cloth"
@@ -3438,6 +3438,10 @@
 "Premier Centurion's Lamellar Boots": [
 274251,
 "plate"
+],
+"Premier Centurion's Ringmail Boots": [
+273344,
+"mail"
 ],
 "Premier Centurion's Scaled Boots": [
 274237,
@@ -4799,20 +4803,8 @@
 226997,
 "plate"
 ],
-"Spiritcaller Armor": [
-280955,
-"mail"
-],
 "Spiritcaller Crown": [
 280957,
-"mail"
-],
-"Spiritcaller Grips": [
-280952,
-"mail"
-],
-"Spiritcaller Spaulders": [
-280956,
 "mail"
 ],
 "Stone Guard's Chain Armor": [
