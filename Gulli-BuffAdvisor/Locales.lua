@@ -63,6 +63,7 @@ T.en = {
     WHY_PIN = "Your own pick for this profile.",
     SEC_PROFILE = "Profile: %s", 
     WHY_STATS = "%s. The most for %s.",
+    WHY_CRIT_ONCE = "%s. Crit counts once in the kit, and %s already gives it.",
     POST_FOOD = "No food", POST_FLASK = "No flask", POST_ELIXIR = "No elixir or flask",
     POST_PROT = "No protection (%s)", POST_ALL_READY = "Everyone has food and elixirs.",
     SOON_TEXT = "%s ends in %d min. It is in your bags.",
@@ -137,6 +138,9 @@ T.en = {
     DEATH_TEXT = "After the death: %s",
     SEC_GIVES = "What the kit gives",
     GIVES_NOTE = "An estimate by the stat weights of the spec.",
+    SEC_COST = "Once, at auction prices",
+    COST_NOTE = "One of every item of the kit.",
+    COST_UNKNOWN = "One of every item. No auction price for: %d.",
     
     
     
@@ -220,6 +224,7 @@ T.de = {
     WHY_PIN = "Deine eigene Wahl für dieses Profil.",
     SEC_PROFILE = "Profil: %s", 
     WHY_STATS = "%s. Das Meiste für %s.",
+    WHY_CRIT_ONCE = "%s. Krit zählt im Set nur einmal, und %s gibt ihn schon.",
     POST_FOOD = "Kein Essen", POST_FLASK = "Kein Fläschchen", POST_ELIXIR = "Kein Elixier oder Fläschchen",
     POST_PROT = "Kein Schutz (%s)", POST_ALL_READY = "Alle haben Essen und Elixiere.",
     SOON_TEXT = "%s endet in %d Min. Es ist in deinen Taschen.",
@@ -294,6 +299,9 @@ T.de = {
     DEATH_TEXT = "Nach dem Tod: %s",
     SEC_GIVES = "Was das Set gibt",
     GIVES_NOTE = "Eine Schätzung nach den Wertgewichten der Spezialisierung.",
+    SEC_COST = "Einmal, zu Auktionspreisen",
+    COST_NOTE = "Je ein Stück von allem im Set.",
+    COST_UNKNOWN = "Je ein Stück von allem. Ohne Auktionspreis: %d.",
     
     
     
@@ -377,6 +385,7 @@ T.es = {
     WHY_PIN = "Tu propia elección para este perfil.",
     SEC_PROFILE = "Perfil: %s", 
     WHY_STATS = "%s. Lo máximo para %s.",
+    WHY_CRIT_ONCE = "%s. El crítico cuenta una vez en el equipo, y %s ya lo da.",
     POST_FOOD = "Sin comida", POST_FLASK = "Sin frasco", POST_ELIXIR = "Sin elixir ni frasco",
     POST_PROT = "Sin protección (%s)", POST_ALL_READY = "Todos tienen comida y elixires.",
     SOON_TEXT = "%s termina en %d min. Está en tus bolsas.",
@@ -451,6 +460,9 @@ T.es = {
     DEATH_TEXT = "Tras morir: %s",
     SEC_GIVES = "Lo que da el equipo",
     GIVES_NOTE = "Una estimación según los pesos de la especialización.",
+    SEC_COST = "Una vez, a precios de subasta",
+    COST_NOTE = "Uno de cada objeto del equipo.",
+    COST_UNKNOWN = "Uno de cada objeto. Sin precio de subasta: %d.",
     
     
     
@@ -534,6 +546,7 @@ T.fr = {
     WHY_PIN = "Votre propre choix pour ce profil.",
     SEC_PROFILE = "Profil : %s", 
     WHY_STATS = "%s. Le maximum pour %s.",
+    WHY_CRIT_ONCE = "%s. Le critique compte une fois dans le kit, et %s le donne déjà.",
     POST_FOOD = "Sans nourriture", POST_FLASK = "Sans flacon", POST_ELIXIR = "Sans élixir ni flacon",
     POST_PROT = "Sans protection (%s)", POST_ALL_READY = "Tout le monde a nourriture et élixirs.",
     SOON_TEXT = "%s finit dans %d min. Il est dans vos sacs.",
@@ -608,6 +621,9 @@ T.fr = {
     DEATH_TEXT = "Après la mort : %s",
     SEC_GIVES = "Ce que donne le kit",
     GIVES_NOTE = "Une estimation selon les poids de la spécialisation.",
+    SEC_COST = "Une fois, aux prix des enchères",
+    COST_NOTE = "Un exemplaire de chaque objet du kit.",
+    COST_UNKNOWN = "Un exemplaire de chaque objet. Sans prix aux enchères : %d.",
     
     
     
@@ -691,6 +707,7 @@ T.pl = {
     WHY_PIN = "Twój własny wybór w tym profilu.",
     SEC_PROFILE = "Profil: %s", 
     WHY_STATS = "%s. Najwięcej dla: %s.",
+    WHY_CRIT_ONCE = "%s. Kryt liczy się w zestawie raz, a %s już go daje.",
     POST_FOOD = "Bez jedzenia", POST_FLASK = "Bez flakonu", POST_ELIXIR = "Bez eliksiru i flakonu",
     POST_PROT = "Bez ochrony (%s)", POST_ALL_READY = "Wszyscy mają jedzenie i eliksiry.",
     SOON_TEXT = "%s kończy się za %d min. Masz to w torbach.",
@@ -765,6 +782,9 @@ T.pl = {
     DEATH_TEXT = "Po śmierci: %s",
     SEC_GIVES = "Co daje zestaw",
     GIVES_NOTE = "Szacunek według wag statystyk specjalizacji.",
+    SEC_COST = "Raz, po cenach z aukcji",
+    COST_NOTE = "Po jednej sztuce każdego przedmiotu.",
+    COST_UNKNOWN = "Po jednej sztuce każdego. Bez ceny na aukcji: %d.",
     
     
     
@@ -848,6 +868,7 @@ T.pt = {
     WHY_PIN = "Sua própria escolha para este perfil.",
     SEC_PROFILE = "Perfil: %s", 
     WHY_STATS = "%s. O máximo para %s.",
+    WHY_CRIT_ONCE = "%s. O crítico conta uma vez no kit, e %s já o dá.",
     POST_FOOD = "Sem comida", POST_FLASK = "Sem frasco", POST_ELIXIR = "Sem elixir nem frasco",
     POST_PROT = "Sem proteção (%s)", POST_ALL_READY = "Todos têm comida e elixires.",
     SOON_TEXT = "%s acaba em %d min. Está nas suas bolsas.",
@@ -922,6 +943,9 @@ T.pt = {
     DEATH_TEXT = "Após morrer: %s",
     SEC_GIVES = "O que o kit dá",
     GIVES_NOTE = "Uma estimativa pelos pesos da especialização.",
+    SEC_COST = "Uma vez, a preços de leilão",
+    COST_NOTE = "Um de cada item do kit.",
+    COST_UNKNOWN = "Um de cada item. Sem preço de leilão: %d.",
     
     
     
@@ -1005,6 +1029,7 @@ T.ru = {
     WHY_PIN = "Ваш собственный выбор в этом профиле.",
     SEC_PROFILE = "Профиль: %s", 
     WHY_STATS = "%s. Больше всего для: %s.",
+    WHY_CRIT_ONCE = "%s. Крит в наборе считается один раз, и его уже даёт %s.",
     POST_FOOD = "Без еды", POST_FLASK = "Без настоя", POST_ELIXIR = "Без эликсира и настоя",
     POST_PROT = "Без защиты (%s)", POST_ALL_READY = "У всех есть еда и эликсиры.",
     SOON_TEXT = "%s кончится через %d мин. Он есть в сумках.",
@@ -1079,6 +1104,9 @@ T.ru = {
     DEATH_TEXT = "После смерти: %s",
     SEC_GIVES = "Что даёт набор",
     GIVES_NOTE = "Оценка по весам характеристик специализации.",
+    SEC_COST = "Один раз, по ценам аукциона",
+    COST_NOTE = "По одной штуке каждого предмета набора.",
+    COST_UNKNOWN = "По одной штуке каждого. Без цены на аукционе: %d.",
     
     
     
@@ -1162,6 +1190,7 @@ T.zh = {
     WHY_PIN = "你在此配置中的自选。",
     SEC_PROFILE = "配置：%s", 
     WHY_STATS = "%s。对%s收益最高。",
+    WHY_CRIT_ONCE = "%s。暴击在套装中只算一次，%s已经提供。",
     POST_FOOD = "没吃食物", POST_FLASK = "没有合剂", POST_ELIXIR = "没有药剂或合剂",
     POST_PROT = "没有防护（%s）", POST_ALL_READY = "所有人都有食物和药剂。",
     SOON_TEXT = "%s将在%d分钟后结束。你的背包里有。",
@@ -1236,6 +1265,9 @@ T.zh = {
     DEATH_TEXT = "死亡后：%s",
     SEC_GIVES = "套装提供",
     GIVES_NOTE = "按专精的属性权重估算。",
+    SEC_COST = "用一次的花费，按拍卖价",
+    COST_NOTE = "套装中每样物品各一件。",
+    COST_UNKNOWN = "每样物品各一件。无拍卖价：%d。",
     
     
     

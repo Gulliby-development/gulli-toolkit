@@ -286,3 +286,21 @@ function ns.RaidPicked()
     for _, r in ipairs(raid.rows) do if r.name == ns.raidPick then return r end end
     return nil
 end
+
+-- What putting the whole kit on once costs: one of every slot's item at the auction's price
+-- (a slot taken out of the profile is left out). Returns the copper, how many items have a
+-- price and how many have none; nil when nothing has a price.
+function ns.KitCost(list, price)
+    price = price or ns.Price
+    local total, priced, unknown, seen = 0, 0, 0, {}
+    for _, e in ipairs(list or {}) do
+        local id = e.state ~= "off" and e.pick
+        if id and not seen[id .. ":" .. tostring(e.slot)] then
+            seen[id .. ":" .. tostring(e.slot)] = true
+            local p = price(id)
+            if p then total, priced = total + p, priced + 1 else unknown = unknown + 1 end
+        end
+    end
+    if priced == 0 then return nil end
+    return total, priced, unknown
+end

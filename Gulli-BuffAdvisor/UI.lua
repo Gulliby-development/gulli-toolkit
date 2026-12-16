@@ -227,6 +227,7 @@ local SEC_ICON = {
     gives = "Interface\\Icons\\Spell_Holy_MagicalSentry",
     why = "Interface\\Icons\\INV_Misc_Note_01", set = "Interface\\Icons\\Trade_Engineering",
     alts = "Interface\\Icons\\INV_Potion_97", profile = "Interface\\Icons\\INV_Misc_Book_09",
+    cost = "Interface\\Icons\\INV_Misc_Coin_02",
 }
 ns.SEC_ICON = SEC_ICON
 local GAP_ROW = { gap = true }
@@ -241,6 +242,13 @@ function ns.OverviewRows(list, env, view)
                             pic = ns.STAT_ICON[st.stat] or ns.STAT_ICON_ANY }
     end
     rows[#rows + 1] = { note = L.GIVES_NOTE }
+    -- what one of everything costs at the auction; nothing without a price addon
+    local cost, _, unknown = ns.KitCost(list)
+    if cost then
+        rows[#rows + 1] = GAP_ROW
+        rows[#rows + 1] = { head = L.SEC_COST, pic = SEC_ICON.cost, value = S.MoneyText(cost, true) }
+        rows[#rows + 1] = { note = unknown > 0 and L.COST_UNKNOWN:format(unknown) or L.COST_NOTE }
+    end
     if view then return rows end
     local _, _, missing = ns.KitTotals()
     if missing > 0 and ns.CanList() then
@@ -403,7 +411,12 @@ local function kitPage(body, width)
         r.slot:SetJustifyH("LEFT")
         r.name = S.Text(r, 13)
         r.name:SetPoint("BOTTOMLEFT", r.icon, "BOTTOMRIGHT", 8, -1)
-        r.name:SetPoint("RIGHT", -6, 0)
+        -- what the auction asks for one, small at the end of the name's line
+        r.price = S.Text(r, 12, S.FAINT)
+        r.price:SetPoint("BOTTOMRIGHT", -6, 2)
+        r.price:SetJustifyH("RIGHT")
+        r.price:SetWordWrap(false)
+        r.name:SetPoint("RIGHT", r.price, "LEFT", -6, 0)
         r.name:SetJustifyH("LEFT")
         r.name:SetWordWrap(false)
         r:SetScript("OnMouseUp", function()
@@ -416,7 +429,7 @@ local function kitPage(body, width)
         local isHead = e.head ~= nil
         r.headText:SetShown(isHead)
         r.headLine:SetShown(isHead)
-        for _, part in ipairs({ r.icon, r.btn, r.slot, r.name, r.state, r.mark, r.pick }) do part:SetShown(not isHead) end
+        for _, part in ipairs({ r.icon, r.btn, r.slot, r.name, r.price, r.state, r.mark, r.pick }) do part:SetShown(not isHead) end
         if isHead then
             r.entry = nil
             S.Fill(r, S.CLEAR)
@@ -434,6 +447,7 @@ local function kitPage(body, width)
         r.count:SetText((e.count or 0) > 0 and tostring(e.count) or "")
         r.slot:SetText(L["SLOT_" .. e.slot] .. (e.pinned and tint("  " .. L.PIN_MARK, S.GOLD) or ""))
         r.name:SetText(e.state == "off" and tint(ns.ItemName(id), S.FAINT) or ns.ItemName(id))
+        r.price:SetText(e.state ~= "off" and ns.PriceText(e.pick) or "")
         local text, color = ns.StateText(e)
         r.state:SetText(text)
         r.state:SetTextColor(color[1], color[2], color[3], 1)
@@ -466,6 +480,10 @@ local function kitPage(body, width)
         r.right:SetPoint("RIGHT", -8, 0)
         r.right:SetJustifyH("RIGHT")
         r.right:SetWordWrap(false)
+        r.cost = S.Text(r, 12, S.FAINT)
+        r.cost:SetPoint("BOTTOMRIGHT", -8, 5)
+        r.cost:SetJustifyH("RIGHT")
+        r.cost:SetWordWrap(false)
         r.text = S.Text(r, 12)
         r.text:SetJustifyH("LEFT")
         r.pick = r:CreateTexture(nil, "ARTWORK")
@@ -506,6 +524,7 @@ local function kitPage(body, width)
         r.right:SetText("")
         r.right:ClearAllPoints()
         r.right:SetPoint("RIGHT", -8, 0)
+        r.cost:SetText("")
         r.pick:SetShown(it.alt ~= nil and it.chosen == true)
         r.act:SetShown(it.act ~= nil)
         r.sw:SetShown(it.switch ~= nil)
@@ -546,6 +565,15 @@ local function kitPage(body, width)
                 parts[#parts + 1] = it.count > 0 and L.ALT_BAGS:format(it.count) or tint(L.ALT_NONE, S.BAD)
             end
             r.right:SetText(table.concat(parts, ", "))
+            -- the auction's price small under it, or alone when the row says nothing else
+            local price = ns.PriceText(id)
+            if price and #parts > 0 then
+                r.right:ClearAllPoints()
+                r.right:SetPoint("TOPRIGHT", -8, -5)
+                r.cost:SetText(price)
+            elseif price then
+                r.right:SetText(tint(price, S.FAINT))
+            end
         elseif it.kv then
             r.text:SetPoint("LEFT", it.pic and 36 or 8, 0)
             r.text:SetPoint("RIGHT", r.right, "LEFT", -6, 0)

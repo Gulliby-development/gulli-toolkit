@@ -1453,4 +1453,103 @@ test("Blasted Lands, chili and the zone flasks", function()
     assert(ns.Effect(ns.Item(274276)):find("%%"), "haste in percent")
 end)
 
+test("crit once: one elixir carries the crit, the others give way to plain or cheaper equals", function()
+    local CRIT = { [13452] = true, [250337] = true, [250338] = true, [250348] = true, [250351] = true }
+    local function block(ns)
+        local by, crits = {}, 0
+        for _, r in ipairs(ns.Kit()) do
+            if r.slot:match("^elixir") then
+                by[r.pick] = r
+                if CRIT[r.pick] then crits = crits + 1 end
+            end
+        end
+        return by, crits
+    end
+    -- a mage: plain Intellect and the Spirit elixir with the crit, never two crit elixirs
+    Fake({ class = "MAGE", instance = "raid", tabs = { 0, 31, 0 } })
+    local ns = enter(Load())
+    local by, crits = block(ns)
+    eq(crits, 1, "one crit elixir")
+    assert(by[9179], "Greater Intellect in place of Owl")
+    assert(not by[250337], "no Owl")
+    assert(by[250338] or by[250348], "the Spirit elixir carries the crit")
+    local r = by[9179]
+    assert(r.critOnce, "the swap is noted")
+    assert(CRIT[r.critOnce] and by[r.critOnce], "and names the elixir that gives the crit")
+    local why = ns.Why(r, ns.Env())
+    assert(why:find(ns.ItemName(r.critOnce), 1, true), why)
+    eq(r.list[1].id, 9179, "the pick heads its list")
+    -- only equals are swapped: every pick is as strong as the list's best once crit is counted once
+    for id, e in pairs(by) do
+        for _, o in pairs(by) do
+            if o ~= e then assert(not ns.Shares(ns.Item(id), ns.Item(o.pick), true), "no stat twice") end
+        end
+    end
+    -- with prices, the cheaper of two equal elixirs wins (Sages and Whale are both 25 Spirit + crit)
+    for _, case in ipairs({ { 250338, 250348 }, { 250348, 250338 } }) do
+        Fake({ class = "MAGE", instance = "raid", tabs = { 0, 31, 0 }, auctionator = true,
+               prices = { [case[1]] = 50000, [case[2]] = 20000, [9179] = 8000, [250337] = 60000 } })
+        ns = enter(Load())
+        by, crits = block(ns)
+        eq(crits, 1)
+        assert(by[case[2]] and not by[case[1]], "the cheaper Spirit elixir")
+        assert(by[9179], "plain Intellect")
+    end
+    -- a spec with one crit elixir keeps it
+    Fake({ class = "WARLOCK", instance = "raid", tabs = { 0, 0, 31 } })
+    ns = enter(Load())
+    by, crits = block(ns)
+    eq(crits, 1, "a warlock keeps its one crit elixir")
+    -- the player's own pick is never swapped, and it carries the crit
+    Fake({ class = "MAGE", instance = "raid", tabs = { 0, 31, 0 } })
+    ns = enter(Load())
+    ns.PinItem("elixir2", 250337)
+    by, crits = block(ns)
+    assert(by[250337] and by[250337].pinned, "the pinned Owl stays")
+    -- a second crit elixir stays only where nothing plain is as strong (25 Spirit against 18)
+    for id in pairs(by) do
+        if CRIT[id] and id ~= 250337 then assert(ns.Item(id).stats.SPIRIT == 25, "only the Spirit elixir") end
+    end
+end)
+
+test("prices: a Juju costs what its E'ko does, and the kit's one-time cost adds one of each", function()
+    Fake({ class = "WARRIOR", instance = "raid", tabs = { 0, 31, 0 }, auctionator = true,
+           prices = { [12431] = 15000, [12436] = 9000, [12460] = 30000, [13452] = 40000 } })
+    local ns = enter(Load())
+    eq(ns.Price(12451), 15000, "Juju Power = Winterfall E'ko")
+    eq(ns.Price(12460), 9000, "Juju Might = Frostmaul E'ko, the lower of the two")
+    eq(ns.Price(13452), 40000)
+    eq(ns.Price(9206), nil, "no price, no number")
+    assert(ns.PriceText(12451), "a short money text")
+    eq(ns.PriceText(9206), nil)
+    -- one of each priced pick, the others counted
+    local list = ns.Kit()
+    local want, priced, unknown = 0, 0, 0
+    for _, e in ipairs(list) do
+        local p = e.state ~= "off" and ns.Price(e.pick)
+        if p then want, priced = want + p, priced + 1 elseif e.state ~= "off" then unknown = unknown + 1 end
+    end
+    assert(priced > 0)
+    local total, n, miss = ns.KitCost(list)
+    eq(total, want); eq(n, priced); eq(miss, unknown)
+    local seen
+    for _, row in ipairs(ns.OverviewRows(list, ns.Env(), false)) do
+        if row.head == ns.L.SEC_COST then seen = row.value end
+    end
+    assert(seen, "the overview has the cost")
+    -- a slot taken out of the profile is not counted
+    for _, e in ipairs(list) do
+        if ns.Price(e.pick) then ns.SetSlotOff(e.slot, true); want = want - ns.Price(e.pick); break end
+    end
+    eq((ns.KitCost((ns.Kit()))), want > 0 and want or nil)
+    -- without a price addon: nothing
+    Fake({ class = "WARRIOR", instance = "raid", tabs = { 0, 31, 0 } })
+    ns = enter(Load())
+    eq((ns.KitCost((ns.Kit()))), nil)
+    eq(ns.PriceText(12451), nil)
+    for _, row in ipairs(ns.OverviewRows(ns.Kit(), ns.Env(), false)) do
+        assert(row.head ~= ns.L.SEC_COST, "no cost row without prices")
+    end
+end)
+
 W.finish()

@@ -2735,8 +2735,15 @@ local function baOpen(ns, W, page)
     ns.Toggle()
     if page then ns.ShowPage(page) end
 end
-local baSpec = function() return { level = 60, class = "WARRIOR", tabs = { 5, 31, 15 }, worn = { [16] = 1, [17] = 2 } } end
-local baRogue = function() return { level = 60, class = "ROGUE", tabs = { 5, 31, 15 }, worn = { [16] = 1, [17] = 2 }, eng = 300 } end
+-- sample auction prices: most items have one, every seventh none
+local baPrices = setmetatable({}, { __index = function(_, id)
+    if type(id) ~= "number" or id % 7 == 0 then return nil end
+    return 900 + (id * 37) % 64000
+end })
+local function baWith(spec) spec.auctionator = true; spec.prices = baPrices; return spec end
+local baSpec = function() return baWith({ level = 60, class = "WARRIOR", tabs = { 5, 31, 15 }, worn = { [16] = 1, [17] = 2 } }) end
+local baRogue = function() return baWith({ level = 60, class = "ROGUE", tabs = { 5, 31, 15 }, worn = { [16] = 1, [17] = 2 }, eng = 300 }) end
+local baMage = function() return baWith({ level = 60, class = "MAGE", tabs = { 0, 31, 0 }, worn = { [16] = 1 } }) end
 S.buffadvisor = { default = { spec = baSpec(), open = function(ns, W) baOpen(ns, W) end },
     boss = { spec = baSpec(), open = function(ns, W) baOpen(ns, W); ns.SetBoss(256409); ns.kitSlot = "boss"; ns.Refresh() end },
     slot = { spec = baSpec(), open = function(ns, W) baOpen(ns, W); ns.kitSlot = "elixir1"; ns.Refresh() end },
@@ -2750,6 +2757,9 @@ S.buffadvisor = { default = { spec = baSpec(), open = function(ns, W) baOpen(ns,
     column = { spec = baSpec(), open = function(ns, W) baOpen(ns, W); ns.db.hudDir = "down"; ns.ShowPage(4) end },
     view = { spec = baSpec(), open = function(ns, W) baOpen(ns, W); ns.SetView("PRIEST", 3); ns.Refresh() end },
     rogue = { spec = baRogue(), open = function(ns, W) baOpen(ns, W) end },
+    crit = { spec = baMage(), open = function(ns, W) baOpen(ns, W); ns.kitSlot = "elixir2"; ns.Refresh() end },
+    noprice = { spec = { level = 60, class = "WARRIOR", tabs = { 5, 31, 15 }, worn = { [16] = 1, [17] = 2 } },
+                open = function(ns, W) baOpen(ns, W) end },
     tank = { spec = { level = 60, class = "WARRIOR", tabs = { 0, 5, 31 }, worn = { [16] = 1, [17] = 2 } },
              open = function(ns, W) baOpen(ns, W) end } }
 for _, sc in pairs(S.buffadvisor) do sc.margin = 70 end
