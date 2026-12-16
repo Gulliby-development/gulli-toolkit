@@ -699,8 +699,6 @@ end
 
 local MAX_SPELLS = 6
 local LOOT_ROW, HEAD_ROW = 38, 26
--- A boss's loot card holds this many rows of this height.
-local BOSS_LOOT, BOSS_LOOT_ROW = 5, 36
 local STAR = "PetJournal-FavoritesIcon"
 local WISH_ICON = "Interface\\Icons\\INV_Misc_Gem_Pearl_04"
 local EMPTY_PIP = { 1, 0.93, 0.78, 0.13 }
@@ -1262,6 +1260,389 @@ do
         return g
     end
     ns.LOOT_COLS, ns.RECIPE_ROWS = LOOT_COLS, RECIPE_ROWS
+    ns.LootRowRight = rowRight
+end
+
+-- The loot under a boss (owner's pick of 2026-12-16, ns.BossLoot): at the left what the class
+-- can use, rows of one line, the most wanted first; at the right the rest by kind, all in sight:
+-- rows while they fit, else round icons, the one under the mouse named on the line below them.
+do
+local BL = { HEAD = 22, ROW = 20, ROWS = 9, HINT = 24, LEFT = 0.58, LABEL = 80, W = 516 }
+ns.BOSS_LOOT_ROWS = BL.ROWS
+function ns.BossLootHeight() return BL.HEAD + BL.ROWS * BL.ROW end
+
+function ns.BuildBossLoot(body)
+    local g = CreateFrame("Frame", nil, body)
+    g:SetAllPoints()
+    g.rows, g.heads, g.cells, g.tiles, g.labels = {}, {}, {}, {}, {}
+    g.offset = 0
+    g.left = CreateFrame("Frame", nil, g)
+    g.left:SetPoint("TOPLEFT")
+    g.left:SetPoint("BOTTOMLEFT")
+    if g.left.SetClipsChildren then g.left:SetClipsChildren(true) end
+    g.right = CreateFrame("Frame", nil, g)
+    g.right:SetPoint("TOPRIGHT")
+    g.right:SetPoint("BOTTOMRIGHT")
+    if g.right.SetClipsChildren then g.right:SetClipsChildren(true) end
+    g.split = plain(g, "ARTWORK", S.LINE)
+    g.split:SetWidth(1)
+    g.empty = S.Text(g, 12, S.MUTED)
+    g.empty:SetPoint("TOPLEFT", 6, -6)
+    g.empty:SetPoint("RIGHT", -6, 0)
+    g.bar = plain(g.left, "OVERLAY", { 1, 0.925, 0.784, 0.08 })
+    g.bar:SetWidth(3)
+    g.thumb = plain(g.left, "OVERLAY", S.FILL)
+    g.thumb:SetWidth(3)
+
+    local function newHead(parent)
+        local h = CreateFrame("Frame", nil, parent)
+        h:SetHeight(BL.HEAD)
+        h.bg = plain(h, "BACKGROUND", { 1, 0.925, 0.784, 0.05 })
+        h.bg:SetPoint("TOPLEFT", 0, -1)
+        h.bg:SetPoint("BOTTOMRIGHT", 0, 1)
+        h.icon = S.IconBox(h, 16)
+        h.icon:SetPoint("LEFT", 4, 0)
+        h.note = S.Text(h, 12, S.FAINT)
+        h.note:SetPoint("RIGHT", -6, 0)
+        h.note:SetJustifyH("RIGHT")
+        h.note:SetWordWrap(false)
+        h.title = S.Text(h, 12, S.GOLD_DIM, nil, "bold")
+        h.title:SetPoint("LEFT", h.icon, "RIGHT", 5, 0)
+        h.title:SetPoint("RIGHT", h.note, "LEFT", -6, 0)
+        h.title:SetWordWrap(false)
+        return h
+    end
+    local function setHead(h, icon, title, count, note)
+        h.icon:SetIcon(icon)
+        h.title:SetText(S.Upper(title) .. (count and ("  " .. S.Hex(S.FAINT) .. count .. "|r") or ""))
+        h.note:SetText(note or "")
+        h:Show()
+    end
+
+    -- one line: icon, name, a green word for an upgrade, the slot, the chance, the star
+    local function newRow(parent)
+        local c = CreateFrame("Button", nil, parent)
+        c:SetHeight(BL.ROW)
+        if c.RegisterForClicks then c:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+        c.icon = S.IconBox(c, 16)
+        c.icon:SetPoint("LEFT", 4, 0)
+        c.star = CreateFrame("Button", nil, c)
+        c.star:SetSize(16, 16)
+        c.star:SetPoint("RIGHT", -3, 0)
+        c.star.tex = c.star:CreateTexture(nil, "ARTWORK")
+        c.star.tex:SetPoint("CENTER")
+        c.star.tex:SetSize(12, 12)
+        setStar(c.star.tex)
+        c.star:SetScript("OnClick", function(self)
+            local l = self:GetParent().loot
+            if l then ns.SetWish(l.item, not l.wish) end
+        end)
+        c.pct = S.Text(c, 12, nil, nil, "bold")
+        c.pct:SetPoint("RIGHT", c.star, "LEFT", -4, 1)
+        c.pct:SetWidth(44)
+        c.pct:SetJustifyH("RIGHT")
+        c.pct:SetWordWrap(false)
+        c.track = plain(c, "ARTWORK", EMPTY_PIP)
+        c.track:SetSize(30, 2)
+        c.track:SetPoint("TOPRIGHT", c.pct, "BOTTOMRIGHT", 0, -1)
+        c.fill = plain(c, "OVERLAY", S.Accent())
+        c.fill:SetHeight(2)
+        c.fill:SetPoint("LEFT", c.track, "LEFT")
+        c.slot = S.Text(c, 12, S.MUTED)
+        c.slot:SetPoint("RIGHT", c.pct, "LEFT", -6, -1)
+        c.slot:SetJustifyH("RIGHT")
+        c.slot:SetWordWrap(false)
+        c.name = S.Text(c, 12)
+        c.name:SetPoint("LEFT", c.icon, "RIGHT", 5, 0)
+        c.name:SetPoint("RIGHT", c.slot, "LEFT", -6, 0)
+        c.name:SetWordWrap(false)
+        c.hover = plain(c, "BACKGROUND", { 1, 0.93, 0.78, 0.06 })
+        c.hover:SetAllPoints()
+        c.hover:Hide()
+        c.line = plain(c, "BACKGROUND", { 1, 0.925, 0.784, 0.04 })
+        c.line:SetHeight(1)
+        c.line:SetPoint("TOPLEFT", 4, 0)
+        c.line:SetPoint("TOPRIGHT", -4, 0)
+        c:SetScript("OnClick", function(self, button) ns.LootAction(self.loot, button) end)
+        c:SetScript("OnEnter", function(self)
+            self.hover:Show()
+            lootTooltip(self, self.loot)
+        end)
+        c:SetScript("OnLeave", function(self)
+            self.hover:Hide()
+            if GameTooltip then GameTooltip:Hide() end
+        end)
+        return c
+    end
+    -- the long name of the jewelry block has a short one for this narrow column
+    local function kindTitle(b) return b.kind == "gear" and L.BL_GEAR or ns.LootBlockTitle(b) end
+    local function slotOf(l)
+        local right = ns.LootRowRight and ns.LootRowRight(l, (ns.LootKind(l))) or ""
+        return right ~= "" and right or slotText(l)
+    end
+    local function chance(l)
+        local bar = not l.zone and (tonumber(l.pct) or 0) > 0
+        if not bar then return "-", S.FAINT, false end
+        return L.CHANCE:format(l.pct), l.pct < LOW_PCT and S.FAINT or S.Accent(), true
+    end
+    local function fillRow(c, l, first, mine)
+        c.loot = l
+        c.icon:SetIcon(l.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+        c.icon:SetGlow(qualityRing(l.quality))
+        c.icon:SetAlpha(mine and 1 or 0.55)
+        c.name:SetText(S.QualityHex(l.quality or 1) .. (l.name or "...") .. "|r")
+        c.name:SetAlpha(mine and 1 or 0.7)
+        local slot = slotOf(l)
+        if l.better then slot = S.Hex(S.GOOD) .. L.BL_BIS .. "|r" .. (slot ~= "" and ("  " .. slot) or "") end
+        c.slot:SetText(slot)
+        local text, col, bar = chance(l)
+        c.pct:SetText(text)
+        c.pct:SetTextColor(unpack(col))
+        c.track:SetShown(bar); c.fill:SetShown(bar)
+        if bar then
+            paint(c.fill, col)
+            c.fill:SetWidth(math.max(2, 30 * math.min(l.pct, 100) / 100))
+        end
+        c.star.tex:SetDesaturated(not l.wish)
+        c.star:SetAlpha(l.wish and 1 or 0.4)
+        c.line:SetShown(not first)
+        c.hover:Hide()
+        c:Show()
+    end
+
+    -- the line under the tiles: the item under the mouse, else what the tiles are
+    local hint = CreateFrame("Frame", nil, g.right)
+    hint:SetHeight(BL.HINT)
+    hint:SetPoint("BOTTOMLEFT")
+    hint:SetPoint("BOTTOMRIGHT")
+    hint.bg = plain(hint, "BACKGROUND", { 1, 0.925, 0.784, 0.05 })
+    hint.bg:SetAllPoints()
+    hint.icon = S.IconBox(hint, 16)
+    hint.icon:SetPoint("LEFT", 6, 0)
+    hint.pct = S.Text(hint, 12, nil, nil, "bold")
+    hint.pct:SetPoint("RIGHT", -8, 0)
+    hint.pct:SetJustifyH("RIGHT")
+    hint.pct:SetWordWrap(false)
+    hint.slot = S.Text(hint, 12, S.MUTED)
+    hint.slot:SetPoint("RIGHT", hint.pct, "LEFT", -6, 0)
+    hint.slot:SetJustifyH("RIGHT")
+    hint.slot:SetWordWrap(false)
+    hint.name = S.Text(hint, 12, S.MUTED)
+    hint.name:SetWordWrap(false)
+    g.hint = hint
+    function g:Hint(l)
+        self.hinted = l
+        hint.icon:SetShown(l ~= nil)
+        hint.name:ClearAllPoints()
+        if not l then
+            hint.name:SetPoint("LEFT", 8, 0)
+            hint.name:SetPoint("RIGHT", -8, 0)
+            hint.name:SetText(L.BL_HINT)
+            hint.slot:SetText(""); hint.pct:SetText("")
+            return
+        end
+        hint.icon:SetIcon(l.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+        hint.icon:SetGlow(qualityRing(l.quality))
+        local text, col = chance(l)
+        hint.pct:SetText(text)
+        hint.pct:SetTextColor(unpack(col))
+        hint.slot:SetText(slotOf(l))
+        hint.name:SetPoint("LEFT", hint.icon, "RIGHT", 5, 0)
+        hint.name:SetPoint("RIGHT", hint.slot, "LEFT", -6, 0)
+        hint.name:SetText(S.QualityHex(l.quality or 1) .. (l.name or "...") .. "|r")
+    end
+
+    local function newTile()
+        local t = CreateFrame("Button", nil, g.right)
+        if t.RegisterForClicks then t:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+        -- an icon box keeps the size it was made with: one per tile size, made when needed
+        t.sized = {}
+        function t:Icon(size)
+            for _, box in pairs(self.sized) do box:Hide() end
+            local box = self.sized[size]
+            if not box then
+                box = S.IconBox(self, size)
+                box:SetPoint("CENTER")
+                self.sized[size] = box
+            end
+            box:Show()
+            self.icon = box
+            self.mark:SetFrameLevel((tonumber(box:GetFrameLevel()) or 1) + 2)
+            return box
+        end
+        t.mark = CreateFrame("Frame", nil, t)
+        t.mark:SetSize(11, 11)
+        t.mark:SetPoint("TOPRIGHT", 2, 2)
+        t.star = t.mark:CreateTexture(nil, "OVERLAY")
+        t.star:SetAllPoints()
+        setStar(t.star)
+        t:SetScript("OnClick", function(self, button) ns.LootAction(self.loot, button) end)
+        t:SetScript("OnEnter", function(self)
+            g:Hint(self.loot)
+            lootTooltip(self, self.loot)
+        end)
+        t:SetScript("OnLeave", function()
+            g:Hint(nil)
+            if GameTooltip then GameTooltip:Hide() end
+        end)
+        return t
+    end
+
+    function g:Width()
+        local w = tonumber(self:GetWidth()) or 0
+        return w > 100 and w or BL.W
+    end
+    function g:ViewH()
+        local h = tonumber(self:GetHeight()) or 0
+        return h > 50 and h or ns.BossLootHeight()
+    end
+
+    -- the left list: its head, then as many rows as fit; the wheel moves it by a row
+    function g:PaintMine()
+        local mine = self.mine
+        local fit = math.max(1, math.floor((self:ViewH() - BL.HEAD) / BL.ROW))
+        local max = math.max(0, #mine - fit)
+        self.offset = math.max(0, math.min(max, self.offset))
+        for i = 1, #self.rows do self.rows[i]:Hide() end
+        for i = 1, math.min(fit, #mine) do
+            local c = self.rows[i]
+            if not c then
+                c = newRow(self.left)
+                self.rows[i] = c
+            end
+            c:ClearAllPoints()
+            c:SetPoint("TOPLEFT", self.left, "TOPLEFT", 0, -(BL.HEAD + (i - 1) * BL.ROW))
+            c:SetPoint("RIGHT", self.left, "RIGHT", max > 0 and -6 or 0, 0)
+            fillRow(c, mine[i + self.offset], i == 1, true)
+        end
+        self.bar:SetShown(max > 0); self.thumb:SetShown(max > 0)
+        if max > 0 then
+            local view = fit * BL.ROW - 4
+            self.bar:ClearAllPoints()
+            self.bar:SetPoint("TOPRIGHT", -1, -(BL.HEAD + 2))
+            self.bar:SetHeight(view)
+            local th = math.max(12, math.floor(view * fit / #mine))
+            self.thumb:SetHeight(th)
+            self.thumb:ClearAllPoints()
+            self.thumb:SetPoint("TOPRIGHT", -1, -(BL.HEAD + 2 + math.floor((view - th) * self.offset / max)))
+        end
+    end
+    g.left:EnableMouseWheel(true)
+    g.left:SetScript("OnMouseWheel", function(_, delta)
+        local was = g.offset
+        g.offset = g.offset - delta
+        g:PaintMine()
+        if g.offset ~= was and GameTooltip then GameTooltip:Hide() end
+    end)
+
+    function g:SetData(lines)
+        local mine, blocks, rest = ns.BossLoot(lines)
+        self.mine, self.blocks, self.offset = mine, blocks, 0
+        local w, h = self:Width(), self:ViewH()
+        local none = #mine + rest == 0
+        self.empty:SetShown(none)
+        self.left:SetShown(not none); self.right:SetShown(rest > 0); self.split:SetShown(rest > 0)
+        for _, list in ipairs({ self.cells, self.tiles, self.labels, self.heads }) do
+            for i = 1, #list do list[i]:Hide() end
+        end
+        self.tiled = nil
+        if none then
+            self.empty:SetText(L.NO_LOOT)
+            return
+        end
+        local lw = rest > 0 and math.floor(w * BL.LEFT) or w
+        local rw = w - lw - 1
+        self.left:SetWidth(lw)
+        self.right:SetWidth(math.max(1, rw))
+        self.split:ClearAllPoints()
+        self.split:SetPoint("TOPLEFT", self, "TOPLEFT", lw, 0)
+        self.split:SetPoint("BOTTOMLEFT", self, "BOTTOMLEFT", lw, 0)
+        -- the left head; with nothing for the class it says so
+        local head = self.heads[1]
+        if not head then
+            head = newHead(self.left)
+            head:SetPoint("TOPLEFT")
+            head:SetPoint("TOPRIGHT")
+            self.heads[1] = head
+        end
+        setHead(head, "Interface\\Icons\\INV_Chest_Chain_05", #mine > 0 and L.BL_MINE or L.BL_NONE,
+                #mine > 0 and tostring(#mine) or nil, #mine > 0 and L.BL_CHANCE or "")
+        head.title:SetTextColor(unpack(#mine > 0 and S.GOOD or S.MUTED))
+        self:PaintMine()
+        if rest == 0 then return end
+        local lay = not ns.BossLootFits(blocks, h, BL.HEAD, BL.ROW)
+            and ns.BossLootTiles(blocks, rw - 4, h - BL.HINT, BL.LABEL) or nil
+        self.hint:SetShown(lay ~= nil)
+        if not lay then
+            local y, n = 0, 0
+            for i, b in ipairs(blocks) do
+                local hd = self.heads[i + 1]
+                if not hd then
+                    hd = newHead(self.right)
+                    self.heads[i + 1] = hd
+                end
+                hd:ClearAllPoints()
+                hd:SetPoint("TOPLEFT", self.right, "TOPLEFT", 0, -y)
+                hd:SetPoint("RIGHT", self.right, "RIGHT", 0, 0)
+                setHead(hd, "Interface\\Icons\\" .. (ns.LOOT_KIND_ICON[b.kind] or "INV_Misc_Note_01"),
+                        kindTitle(b), tostring(#b.lines))
+                y = y + BL.HEAD
+                for j, l in ipairs(b.lines) do
+                    n = n + 1
+                    local c = self.cells[n]
+                    if not c then
+                        c = newRow(self.right)
+                        self.cells[n] = c
+                    end
+                    c:ClearAllPoints()
+                    c:SetPoint("TOPLEFT", self.right, "TOPLEFT", 0, -y)
+                    c:SetPoint("RIGHT", self.right, "RIGHT", 0, 0)
+                    fillRow(c, l, j == 1, false)
+                    y = y + BL.ROW
+                end
+            end
+            return
+        end
+        self.tiled = lay
+        local y, n = 0, 0
+        for i, b in ipairs(blocks) do
+            local lb = self.labels[i]
+            if not lb then
+                lb = S.Text(self.right, 12, S.GOLD_DIM, nil, "bold")
+                lb:SetWordWrap(false)
+                lb:SetWidth(BL.LABEL - 12)
+                lb:SetJustifyH("LEFT")
+                self.labels[i] = lb
+            end
+            lb:ClearAllPoints()
+            lb:SetPoint("LEFT", self.right, "TOPLEFT", 8, -(y + lay.line / 2))
+            lb:SetText(S.Upper(kindTitle(b)))
+            lb:Show()
+            for j, l in ipairs(b.lines) do
+                n = n + 1
+                local t = self.tiles[n]
+                if not t then
+                    t = newTile()
+                    self.tiles[n] = t
+                end
+                local col, line = (j - 1) % lay.per, math.floor((j - 1) / lay.per)
+                t.loot = l
+                t:SetSize(lay.size + 2, lay.size + 2)
+                t:Icon(lay.size)
+                t.icon:SetIcon(l.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+                t.icon:SetGlow(qualityRing(l.quality))
+                t.mark:SetShown(l.wish and true or false)
+                t:ClearAllPoints()
+                t:SetPoint("LEFT", self.right, "TOPLEFT", BL.LABEL + col * (lay.size + ns.BOSS_TILE_GAP),
+                           -(y + line * lay.line + lay.line / 2))
+                t:Show()
+            end
+            y = y + lay.lines[i] * lay.line
+        end
+        self:Hint(nil)
+    end
+    return g
+end
 end
 
 
@@ -1667,10 +2048,7 @@ local function fillBossPage()
     end
     showNote(p, b)
     p.lootCard:SetTitle(L.LOOT_OF, tostring(#b.loot))
-    local items = {}
-    for _, l in ipairs(b.loot) do items[#items + 1] = { loot = l } end
-    if #items == 0 then items[1] = { header = true, text = L.NO_LOOT } end
-    p.loot:SetData(items)
+    p.loot:SetData(b.loot)
 end
 
 -- The Loot page: what the ordinary mobs drop, what the bosses have for this class and the
@@ -4160,15 +4538,13 @@ local function buildBossPage(parent)
     p.list:SetPoint("BOTTOMRIGHT", -10, 0)
     p.list.heightOf = bossHeight
 
-    -- The loot keeps the bottom, as high as BOSS_LOOT rows: most bosses fit without a scroll bar.
+    -- The loot keeps the bottom: what the class can use at the left, the rest by kind at the right.
     local loot = S.Card(p, L.LOOT_OF, "", "Interface\\Icons\\INV_Misc_Bag_10")
     loot:SetPoint("BOTTOMLEFT", left, "BOTTOMRIGHT", S.GAP, 0)
     loot:SetPoint("BOTTOMRIGHT")
-    loot:Fit(BOSS_LOOT * BOSS_LOOT_ROW)
+    loot:Fit(ns.BossLootHeight())
     p.lootCard = loot
-    p.loot = S.List(loot.body, BOSS_LOOT_ROW, makeLoot, fillLoot)
-    p.loot:SetPoint("TOPLEFT")
-    p.loot:SetPoint("BOTTOMRIGHT", -10, 0)
+    p.loot = ns.BuildBossLoot(loot.body)
 
     local info = S.Card(p)
     info:SetPoint("TOPLEFT", left, "TOPRIGHT", S.GAP, 0)
