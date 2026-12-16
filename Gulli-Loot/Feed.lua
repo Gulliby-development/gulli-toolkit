@@ -88,9 +88,10 @@ ns.FEED_SRC_ICON = {
 local function info(id)
     local f = (C_Item and C_Item.GetItemInfo) or GetItemInfo
     if not f then return nil end
-    local name, _, quality, ilvl, _, _, _, _, _, _, sell, class, _, bind = f(id)
+    local name, _, quality, ilvl, _, _, _, _, loc, _, sell, class, sub, bind = f(id)
     if not name then return nil end
-    return { name = name, quality = quality or 1, ilvl = ilvl or 0, sell = sell or 0, class = class, bind = bind }
+    return { id = id, name = name, quality = quality or 1, ilvl = ilvl or 0, sell = sell or 0, class = class,
+             sub = sub, loc = loc, bind = bind }
 end
 
 -- From any price addon (Auctionator, auxForever, Naowh Forever, ...), through the shared reader.
@@ -115,10 +116,12 @@ local function enchanter()
     return false
 end
 
--- What disenchanting one gives at the auction: the skin's table shared by every module (a green
--- on the safe side, a blue its shard, a purple shards or a Nexus Crystal).
+-- What disenchanting one gives at the auction: the skin's table shared by every module (WoW
+-- Forever's own bands and shares, never an item the game does not disenchant).
 local function disenchant(f)
-    return S.DisenchantWorth and S.DisenchantWorth(f.quality, f.ilvl, f.class, auction) or nil
+    if not S.DisenchantWorth then return nil end
+    local worth = S.DisenchantWorth(f.quality, f.ilvl, f.class, auction, nil, f)
+    return worth
 end
 
 -- What one of the item brings and where: "vendor", "auction" or "disenchant", the most of them.

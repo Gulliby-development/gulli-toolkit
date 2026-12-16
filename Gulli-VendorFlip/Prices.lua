@@ -84,12 +84,13 @@ end
 
 -- ---------- disenchanting ----------
 -- What one disenchant brings, in copper after the auction's cut: the skin's table shared by every
--- module (S.DisenchantWorth: a green on the safe side, 85/13/2 for armour and 50/48/2 for a
--- weapon; a blue its shard; a purple three shards or a Nexus Crystal). nil when the item cannot be
--- disenchanted or a material it needs has no price. priceOf(id) is the auction price of one;
--- `class` the item class (2 a weapon, else armour).
-function ns.DisenchantFloor(quality, ilvl, priceOf, class)
+-- module (S.DisenchantWorth: WoW Forever's own bands and shares, taken from DustFlip, MIT, see
+-- Skin.lua). nil when the game does not disenchant the item or a material it needs has no price.
+-- priceOf(id) is the auction price of one; `class` the item class (2 a weapon, else armour);
+-- `opts` names the item (`id`, `sub`, `loc`), so the lists of the table count.
+function ns.DisenchantFloor(quality, ilvl, priceOf, class, opts)
     local S = ns.Skin
-    local worth = S and S.DisenchantWorth and S.DisenchantWorth(quality, ilvl, class or 4, priceOf, ns.DE_CUT)
+    if not (S and S.DisenchantWorth) then return nil end
+    local worth = S.DisenchantWorth(quality, ilvl, class or 4, priceOf, ns.DE_CUT, opts)
     return worth and math.floor(worth) or nil
 end

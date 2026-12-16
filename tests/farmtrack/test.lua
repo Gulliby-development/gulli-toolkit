@@ -237,10 +237,10 @@ test("the loot's worth: vendor, auction, disenchant, and the gold looted", funct
     eq(unknown, 1, "an item the client does not know yet")
     eq(total, 777 + 200 + 60 + 4000 + 50000 + 900 + 300)
     -- with Enchanting gear is worth its disenchant, when that beats the vendor: a green of 33 on
-    -- the safe side (85% of 3.5 Soul Dust, 13% of 1.5 Greater Mystic Essence, the shard unpriced)
+    -- WoW Forever's table (75% of 3.5 Soul Dust, 20% of 1.5 Lesser Mystic Essence, the shard unpriced)
     Fake({ items = items, enchanter = true, ah = { [11083] = 400, [11134] = 1000, [14344] = 20000, [BLUE] = 50000 } })
     ns = Load()
-    near(ns.ItemValue(GREEN, true), 0.85 * 3.5 * 400 + 0.13 * 1.5 * 1000)
+    near(ns.ItemValue(GREEN, true), 0.75 * 3.5 * 400 + 0.2 * 1.5 * 1000)
     eq(select(2, ns.ItemValue(GREEN, true)), "disenchant")
     eq(select(2, ns.ItemValue(BLUE_BOP, true)), "vendor", "a bound blue with no shard price: the vendor")
     W.ah[11134] = 50; W.ah[11083] = 50
@@ -406,7 +406,7 @@ test("farmed ore smelted counts as the bars, a disenchant as its dust", function
     -- disenchanting a looted green: the item goes at the cast, the dust comes with the loot
     W.now = W.now + 10
     W.Loot(GREEN, 1)
-    near(ns.SessionValue(), 800 + 0.85 * 3.5 * 400 + 0.13 * 1.5 * 1000, "the green at its disenchant")
+    near(ns.SessionValue(), 800 + 0.75 * 3.5 * 400 + 0.2 * 1.5 * 1000, "the green at its disenchant")
     W.Fire("UNIT_SPELLCAST_START", "player", "cast", 13262)
     W.bags[GREEN] = 0
     W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 13262)
