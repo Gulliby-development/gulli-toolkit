@@ -143,6 +143,10 @@ function Fake(spec)
     W.commodity = spec.commodity or {}
     W.lots = spec.lots or {}
     W.calls, W.queries, W.searches, W.used = {}, {}, {}, {}
+    W.query = nil
+    Enum = Enum or {}
+    Enum.AuctionHouseFilter = { UncommonQuality = 5, RareQuality = 6, EpicQuality = 7 }
+    if spec.noFilters then Enum.AuctionHouseFilter = nil end
     W.throttled, W.loads = false, 0
     GetMoney = function() return W.money end
     -- spec.enchanter: the character knows Enchanting
@@ -182,16 +186,24 @@ function Fake(spec)
         local A = {}
         C_AuctionHouse = A
         A.IsThrottledMessageSystemReady = function() return not W.throttled end
-        A.SendBrowseQuery = function(q) W.queries[#W.queries + 1] = q end
+        A.SendBrowseQuery = function(q) W.queries[#W.queries + 1] = q; W.query = q end
+        A.MakeItemKey = function(id) return { itemID = id, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 } end
+        -- a query with class filters gives only those classes, from the quality its filters name
         A.GetBrowseResults = function()
             local out = {}
+            local classes = W.query and W.query.itemClassFilters and #W.query.itemClassFilters > 0 and {} or nil
+            for _, f in ipairs(classes and W.query.itemClassFilters or {}) do classes[f.classID] = true end
             for _, b in ipairs(W.browse) do
+                local i = W.items[b[1]] or {}
+                if not classes or (classes[i[5] or 15] and (i[2] or 1) >= 2) then
                 out[#out + 1] = { itemKey = { itemID = b[1], itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 },
                                   minPrice = b[2], totalQuantity = b[3] or 1, containsOwnerItem = false }
+                end
             end
             return out
         end
-        A.HasFullBrowseResults = function() return true end
+        -- spec.partial: the market is bigger than the pages a scan reads
+        A.HasFullBrowseResults = function() return not spec.partial end
         A.RequestMoreBrowseResults = function() W.calls[#W.calls + 1] = "more" end
         A.GetItemKeyInfo = function(key) return { itemID = key.itemID, isCommodity = W.commodity[key.itemID] ~= nil } end
         A.SendSearchQuery = function(key) W.searches[#W.searches + 1] = key end

@@ -42,6 +42,11 @@ ns.LOAD_MAX = 200     -- unknown items a scan asks the client to load (cheapest 
 ns.REDRAW = 0.25      -- the window redraws at most this often for the scan and item events
 ns.SELL_STEP = 12     -- items sold at a vendor in one step
 ns.HISTORY_MAX = 400
+ns.GEAR_PAGES = 20    -- browse pages of the gear pass (green, blue and purple weapons and armour)
+ns.MAT_STEP = 6       -- disenchant materials whose lots a scan reads at most
+ns.MAT_FRESH = 900    -- seconds before a material's lots are read again
+ns.MAT_UNSEEN = 2     -- of them, materials nobody was seen selling (such a search may get no answer)
+ns.MAT_LOOK = 5000    -- browse results looked through at once for the materials on sale
 
 -- Seconds between two scans: the picked one, if it is one of the list.
 function ns.Interval()
@@ -224,11 +229,36 @@ GulliAuction.Ready = function()
     return m ~= nil and (m.n or 0) > 0
 end
 
--- What a material sells for: the own price first, else any loaded price addon's.
+-- What a material sells for: the price read from its lots (ns.MatValue), else the lowest buyout
+-- of the scans, else any loaded price addon's. Also its age in days, whether it was held at its
+-- usual level, and where it is from ("lots", "low" or "other").
 function ns.MatPrice(id)
-    local price = ns.OwnPrice(id)
-    if price then return price end
-    return ns.Skin and ns.Skin.AuctionPrice and (ns.Skin.AuctionPrice(id)) or nil
+    local price, age, held, from = ns.MatValue(ns.Market(), id)
+    if price then return price, age, held, from end
+    local S = ns.Skin
+    if not (S and S.AuctionPrice) then return nil end
+    local other, days = S.AuctionPrice(id)
+    if other then return other, days or 0, false, "other" end
+    return nil
+end
+
+-- The materials whose lots the next scan reads: the ones not read for MAT_FRESH seconds, those
+-- on sale first (`onSale`: the ids this scan's browse showed; else what the market has seen). A
+-- material nobody sells may get no answer and hold the scan for SEARCH_WAIT, so at most
+-- MAT_UNSEEN of those join a scan.
+local matAt = {}
+ns.matAt = matAt
+function ns.MatsToRead(now, max, onSale)
+    local S, m = ns.Skin, ns.Market()
+    local out, rest = {}, {}
+    for _, id in ipairs(S and S.DE_MATERIALS or {}) do
+        if not matAt[id] or now - matAt[id] >= ns.MAT_FRESH then
+            if (onSale and onSale[id]) or (m and m.items[id]) then out[#out + 1] = id else rest[#rest + 1] = id end
+        end
+    end
+    for i = 1, math.min(#rest, ns.MAT_UNSEEN) do out[#out + 1] = rest[i] end
+    for i = #out, (max or ns.MAT_STEP) + 1, -1 do out[i] = nil end
+    return out
 end
 
 -- The character knows Enchanting (skill line 333).
@@ -250,8 +280,9 @@ end
 
 -- Browse results (one per item key, its lowest buyout) that are worth more than they cost:
 -- { key, id, unit, sell, gain, mode }, the best gain of one first. sellOf(id) gives what one is
--- worth (the vendor price, or for mode "d" what disenchanting gives at the least), nil while
--- unknown.
+-- worth (the vendor price, or for mode "d" what disenchanting gives on average), nil while
+-- unknown, and optionally the most one may cost (`cap`, below the worth: the disenchant list's
+-- buy limit) and the item level it counted with.
 function ns.Candidates(results, sellOf, mode)
     local out = {}
     for _, r in ipairs(results or {}) do
@@ -259,9 +290,10 @@ function ns.Candidates(results, sellOf, mode)
         local id = key and key.itemID
         local unit = tonumber(r.minPrice)
         if id and unit and unit > 0 and not (key.battlePetSpeciesID and key.battlePetSpeciesID > 0) then
-            local sell = sellOf(id)
-            if sell and sell > unit then
-                out[#out + 1] = { key = key, id = id, unit = unit, sell = sell, gain = sell - unit, mode = mode }
+            local sell, cap, level = sellOf(id, key)
+            if sell and (cap or sell) > unit then
+                out[#out + 1] = { key = key, id = id, unit = unit, sell = sell, gain = sell - unit, mode = mode,
+                                  cap = cap, level = level }
             end
         end
     end
@@ -291,7 +323,8 @@ function ns.CommodityDeal(lots, sell, money, room, stack)
     return { n = n, cost = cost, value = value, gain = value - cost, pay = cost, per = n, each = cost / n, sellEach = sell }
 end
 
--- An item's search results ({ auctionID, quantity, buyout, sell of one, own }). The auction house
+-- An item's search results ({ auctionID, quantity, buyout, sell of one, own, cap }; `cap` is the
+-- most one may cost when that is less than what it sells for). The auction house
 -- shows the same item at the same price as one result: quantity is how many are on sale, the
 -- buyout is the price of one, and PlaceBid buys one. So a line is one price with its count, and
 -- each click buys one of them. So an item line is always one item (n 1) and its prices and gain
@@ -300,10 +333,10 @@ end
 function ns.ItemDeals(lots)
     local out = {}
     for _, l in ipairs(lots or {}) do
-        local id, q, buyout, sell, own = l[1], l[2] or 1, l[3], l[4], l[5]
-        if buyout and buyout > 0 and sell and not own and sell > buyout then
+        local id, q, buyout, sell, own, cap = l[1], l[2] or 1, l[3], l[4], l[5], l[6]
+        if buyout and buyout > 0 and sell and not own and (cap or sell) > buyout then
             out[#out + 1] = { auction = id, n = 1, left = q, cost = buyout, value = sell, gain = sell - buyout,
-                              pay = buyout, per = 1, each = buyout, sellEach = sell }
+                              pay = buyout, per = 1, each = buyout, sellEach = sell, cap = cap }
         end
     end
     return out
@@ -360,14 +393,39 @@ local function sellOf(id)
     return sell
 end
 
--- What disenchanting one gives on the safe side, for the "buy to disenchant" list: only green and
--- blue weapons and armour, only for an enchanter with the `de` switch on, and only while the
--- materials have a price. The vendor list's kinds and qualities do not apply to it.
-local function deOf(id)
+-- What disenchanting one gives on average, for the "buy to disenchant" list: green, blue and
+-- purple weapons and armour, only for an enchanter with the `de` switch on, and only while the
+-- materials have a price. The vendor list's kinds and qualities do not apply to it. The item
+-- level is the lot's own (its item key) when the auction house names one. Also the most one may
+-- cost (ns.DisenchantCap) and that level.
+local function deOf(id, key)
     if not scan.de then return nil end
     local name, q, _, _, _, class, level, sub, loc = ns.ItemInfo(id, true)
     if not name or not ns.GEAR_CLASSES[class or -1] then return nil end
-    return ns.DisenchantFloor(q, level, ns.MatPrice, class, { id = id, sub = sub, loc = loc })
+    local own = key and tonumber(key.itemLevel)
+    if own and own > 0 then level = own end
+    local worth = ns.DisenchantFloor(q, level, ns.MatPrice, class, { id = id, sub = sub, loc = loc })
+    if not worth then return nil end
+    return worth, ns.DisenchantCap(worth), level
+end
+
+ns.DeOf = deOf
+
+-- What a disenchant of a line of the list is made of, for its tooltip: the worth after the cut,
+-- the most it is bought for, and a row per material { id, count on average, price of one, held,
+-- from }.
+function ns.DisenchantParts(line)
+    local S = ns.Skin
+    local name, q, _, _, _, class, level, sub, loc = ns.ItemInfo(line.id, true)
+    if not (name and S and S.DisenchantPrice) then return nil end
+    local worth, mats = ns.DisenchantFloor(q, line.level or level, ns.MatPrice, class, { id = line.id, sub = sub, loc = loc })
+    if not (worth and mats) then return nil end
+    local rows = {}
+    for _, m in ipairs(mats) do
+        local _, _, held, from = ns.MatPrice(m[1])
+        rows[#rows + 1] = { id = m[1], n = m[2], price = S.DisenchantPrice(m[1], ns.MatPrice), held = held, from = from }
+    end
+    return { worth = worth, cap = ns.DisenchantCap(worth), rows = rows }
 end
 
 local function wantedLine(line)
@@ -433,7 +491,10 @@ local function finish()
     refresh()
 end
 
-local nextSearch
+local nextSearch, startSift
+
+-- The two phases that send searches one at a time: the materials' lots, then the deals' lots.
+local function searching() return scan.phase == "detail" or scan.phase == "mats" end
 
 local function readCommodity(c)
     local a, lots = A(), {}
@@ -460,28 +521,45 @@ local function readItems(c)
         if r and r.buyoutAmount and r.buyoutAmount > 0 and r.auctionID then
             -- a vendor's price is the lot's own (a suffix changes it); a disenchant is by level
             local sell = not c.mode and select(4, ns.ItemInfo(r.itemLink or c.id)) or nil
-            lots[#lots + 1] = { r.auctionID, math.max(1, r.quantity or 1), r.buyoutAmount, sell or c.sell, r.containsOwnerItem }
+            lots[#lots + 1] = { r.auctionID, math.max(1, r.quantity or 1), r.buyoutAmount, sell or c.sell, r.containsOwnerItem,
+                                c.mode and c.cap or nil }
         end
     end
     local deals = ns.ItemDeals(lots)
     for _, d in ipairs(deals) do
         d.kind, d.id, d.key, d.uid, d.slots, d.mode = "i", c.id, c.key, (c.mode or "i") .. d.auction, 1, c.mode
+        d.level = c.level
     end
     publish(c, deals)
+end
+
+-- A material's lots: its price for the disenchant list (ns.SharePrice), one a day.
+local function readMat(c)
+    local a, lots = A(), {}
+    for i = 1, (a.GetNumCommoditySearchResults and a.GetNumCommoditySearchResults(c.id)) or 0 do
+        local r = a.GetCommoditySearchResultInfo(c.id, i)
+        if r and r.unitPrice and (r.quantity or 0) > 0 then lots[#lots + 1] = { r.unitPrice, r.quantity, r.numOwnerItems or 0 } end
+    end
+    local price, units = ns.SharePrice(lots)
+    if price then ns.NotePrice(ns.MatMarket(ns.Market()), c.id, price, units, ns.Today()) end
 end
 
 nextSearch = function()
     -- a purchase goes first: one query at a time, so the scan sends nothing while the player buys
     if ns.atAH and ns.Holding() then
         scan.held = true
-        C_Timer.After(ns.HOLD_STEP, function() if scan.phase == "detail" and not scan.busy then nextSearch() end end)
+        C_Timer.After(ns.HOLD_STEP, function() if searching() and not scan.busy then nextSearch() end end)
         return refreshSoon()
     end
     scan.held = nil
     local c = table.remove(scan.queue, 1)
     if not ns.atAH then scan.phase = "idle"; return end
-    if not c then return finish() end
+    if not c then
+        if scan.phase == "mats" then return startSift() end
+        return finish()
+    end
     scan.busy = c
+    if c.mat then matAt[c.id] = time() end
     local a = A()
     local info = a.GetItemKeyInfo and a.GetItemKeyInfo(c.key)
     c.commodity = info and info.isCommodity or false
@@ -506,20 +584,30 @@ function ns.OnSearch(event, arg)
         refreshSoon()
     end
     local c = scan.busy
-    if scan.phase ~= "detail" or not c then return end
+    if not searching() or not c then return end
     if id ~= c.id then return end
     scan.busy = nil
-    if event == "COMMODITY_SEARCH_RESULTS_UPDATED" then readCommodity(c) else readItems(c) end
+    if c.mat then readMat(c)
+    elseif event == "COMMODITY_SEARCH_RESULTS_UPDATED" then readCommodity(c) else readItems(c) end
     scan.done = scan.done + 1
     refreshSoon()
-    C_Timer.After(ns.SEARCH_GAP, function() if scan.phase == "detail" and not scan.busy then nextSearch() end end)
+    C_Timer.After(ns.SEARCH_GAP, function() if searching() and not scan.busy then nextSearch() end end)
 end
 
 local function startDetail()
     local cands = scan.cands or {}
     table.sort(cands, function(a, b) return a.gain > b.gain end)
     scan.queue, scan.found, scan.cands = {}, {}, nil
-    for i = 1, math.min(#cands, ns.DetailMax(ns.Interval())) do scan.queue[i] = cands[i] end
+    -- the gear pass may bring an item the first pass had: each item of a list is searched once
+    local seen, max = {}, ns.DetailMax(ns.Interval())
+    for _, c in ipairs(cands) do
+        local k = (c.mode or "v") .. c.id .. ":" .. tostring(c.key and c.key.itemSuffix or 0)
+        if not seen[k] then
+            seen[k] = true
+            if #scan.queue >= max then break end
+            scan.queue[#scan.queue + 1] = c
+        end
+    end
     scan.phase, scan.done, scan.n = "detail", 0, #scan.queue
     nextSearch()
 end
@@ -564,10 +652,74 @@ function ns.NotePrices(results)
     end
 end
 
-local function startSift()
+startSift = function()
     scan.phase, scan.sifted, scan.cands, scan.loads, scan.low = "sift", 0, {}, 0, {}
-    scan.de = ns.db.de ~= false and ns.Enchanter()
     sift()
+end
+
+-- Before the lots are valued, the materials' own lots are read (a few a scan, each at most every
+-- MAT_FRESH seconds), so the disenchant list counts with what the materials sell for now.
+local function startMats()
+    scan.queue = {}
+    if scan.de then
+        local a = A()
+        -- which materials this scan's browse showed on sale (a short look: a material is cheap
+        -- to find by its id, and the whole market's list is left alone)
+        local onSale
+        if #scan.results <= ns.MAT_LOOK then
+            local want = {}
+            for _, id in ipairs(ns.Skin.DE_MATERIALS or {}) do want[id] = true end
+            onSale = {}
+            for _, r in ipairs(scan.results) do
+                local id = r.itemKey and r.itemKey.itemID
+                if id and want[id] then onSale[id] = true end
+            end
+        end
+        for _, id in ipairs(ns.MatsToRead(time(), math.min(ns.MAT_STEP, ns.DetailMax(ns.Interval())), onSale)) do
+            local key = a.MakeItemKey and a.MakeItemKey(id) or { itemID = id, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 }
+            scan.queue[#scan.queue + 1] = { id = id, key = key, mat = true }
+        end
+    end
+    if #scan.queue == 0 then return startSift() end
+    scan.phase, scan.done, scan.n = "mats", 0, #scan.queue
+    nextSearch()
+end
+
+-- The gear pass: the cheapest pages are mostly goods, so gear worth disenchanting is asked for
+-- by itself, green to purple weapons and armour, cheapest first.
+local function gearQuery()
+    local F = Enum and Enum.AuctionHouseFilter
+    if not (F and F.UncommonQuality and F.RareQuality and F.EpicQuality) then return nil end
+    return { searchString = "", sorts = { { sortOrder = 0, reverseSort = false } },
+             filters = { F.UncommonQuality, F.RareQuality, F.EpicQuality },
+             itemClassFilters = { { classID = 2 }, { classID = 4 } } }
+end
+
+local function passDone()
+    if scan.first then
+        -- both passes are valued together
+        local all = scan.first
+        for _, r in ipairs(scan.results) do all[#all + 1] = r end
+        scan.results, scan.first = all, nil
+    end
+    startMats()
+end
+
+-- A browse ended: `whole` when it reached the market's last lot. An enchanter's scan that read
+-- only the cheapest pages goes on with the gear pass.
+local function browseDone(whole)
+    local query = scan.pass == 1 and scan.de and not whole and gearQuery()
+    if not query then return passDone() end
+    scan.first, scan.results = scan.results, {}
+    scan.pass, scan.pages, scan.maxPages = 2, 1, ns.GEAR_PAGES
+    ours = true
+    local ok = pcall(A().SendBrowseQuery, query)
+    ours = false
+    if not ok then return passDone() end
+    C_Timer.After(ns.PAGE_WAIT, function()
+        if scan.phase == "browse" and scan.pass == 2 and scan.pages == 1 and #scan.results == 0 then passDone() end
+    end)
+    refreshSoon()
 end
 
 local function morePage()
@@ -585,9 +737,9 @@ local function morePage()
     ours = true
     pcall(a.RequestMoreBrowseResults)
     ours = false
-    local page = scan.pages
+    local page, pass = scan.pages, scan.pass
     C_Timer.After(ns.PAGE_WAIT, function()
-        if scan.phase == "browse" and scan.pages == page then startSift() end
+        if scan.phase == "browse" and scan.pass == pass and scan.pages == page then browseDone(false) end
     end)
 end
 
@@ -602,8 +754,9 @@ function ns.OnBrowse(added)
         scan.results = a.GetBrowseResults() or {}
     end
     refreshSoon()
-    if (a.HasFullBrowseResults and a.HasFullBrowseResults()) or scan.pages >= scan.maxPages or not a.RequestMoreBrowseResults then
-        return startSift()
+    local whole = a.HasFullBrowseResults and a.HasFullBrowseResults() or false
+    if whole or scan.pages >= scan.maxPages or not a.RequestMoreBrowseResults then
+        return browseDone(whole)
     end
     morePage()
 end
@@ -619,6 +772,8 @@ function ns.Scan(force, whole)
     if not force and (not ns.db.scan or time() < scan.quietUntil or ns.Holding()) then return false end
     if ns.Busy() or not ready() then return false end
     scan.phase, scan.pages, scan.results, scan.done, scan.n = "browse", 1, {}, 0, 0
+    scan.pass, scan.first = 1, nil
+    scan.de = ns.db.de ~= false and ns.Enchanter()
     scan.full = whole == true
     scan.maxPages = scan.full and ns.FULL_PAGES or ns.MAX_PAGES
     ours = true
@@ -627,7 +782,7 @@ function ns.Scan(force, whole)
     ours = false
     if not ok then scan.phase = "idle"; scan.next = time() + ns.Interval(); return false end
     C_Timer.After(ns.PAGE_WAIT, function()
-        if scan.phase == "browse" and scan.pages == 1 and #scan.results == 0 then
+        if scan.phase == "browse" and scan.pass == 1 and scan.pages == 1 and #scan.results == 0 then
             scan.phase = "idle"; scan.next = time() + ns.Interval(); refresh()
         end
     end)
@@ -821,7 +976,8 @@ function ns.Click(line)
         return
     end
     -- the last guard: an item's click pays for one, and that one must sell to a vendor for more
-    if line.kind == "i" and (line.pay or line.cost) >= (line.sellEach or line.value) then
+    -- (or, bought to disenchant, cost less than its limit)
+    if line.kind == "i" and (line.pay or line.cost) >= (line.cap or line.sellEach or line.value) then
         line.state = "lose"
         return refresh()
     end
