@@ -683,6 +683,57 @@ function ns.LootBlocks(lines, by)
     return out
 end
 
+-- The loot under a boss on the Bosses page (owner's pick of 2026-12-16): what the class can
+-- use as one list, the most wanted first (an upgrade of My BiS List, a wished item, a set
+-- token, then the likelier drop), and the rest as blocks by kind (ns.LootBlocks).
+-- Returns the list, the blocks and how many items the blocks hold.
+local function mineOrder(a, c)
+    local ba, bc = a.better == true, c.better == true
+    if ba ~= bc then return ba end
+    local wa, wc = not not a.wish, not not c.wish
+    if wa ~= wc then return wa end
+    local ta, tc = ns.LootKind(a) == "token", ns.LootKind(c) == "token"
+    if ta ~= tc then return ta end
+    local pa, pc = tonumber(a.pct) or 0, tonumber(c.pct) or 0
+    if pa ~= pc then return pa > pc end
+    return (a.item or 0) < (c.item or 0)
+end
+function ns.BossLoot(lines)
+    local mine, rest = {}, {}
+    for _, l in ipairs(lines or {}) do
+        if l.fits ~= false then mine[#mine + 1] = l else rest[#rest + 1] = l end
+    end
+    table.sort(mine, mineOrder)
+    return mine, ns.LootBlocks(rest, "kind"), #rest
+end
+
+-- Whether the blocks fit a column height high as text: a head and a row per item.
+function ns.BossLootFits(blocks, height, head, row)
+    local need = 0
+    for _, b in ipairs(blocks) do need = need + head + #b.lines * row end
+    return need <= height
+end
+-- The blocks as icon tiles in a column width by height: a line per kind beside its label, more
+-- lines for a kind with more tiles than fit. The tiles shrink from ns.BOSS_TILE down to
+-- ns.BOSS_TILE_MIN until the lines fit: { size, line, per, lines = { n per block }, total }.
+ns.BOSS_TILE, ns.BOSS_TILE_MIN, ns.BOSS_TILE_GAP = 28, 16, 5
+function ns.BossLootTiles(blocks, width, height, label)
+    local size = ns.BOSS_TILE
+    while true do
+        local per = math.max(1, math.floor((width - label + ns.BOSS_TILE_GAP) / (size + ns.BOSS_TILE_GAP)))
+        local total, lines = 0, {}
+        for i, b in ipairs(blocks) do
+            lines[i] = math.ceil(#b.lines / per)
+            total = total + lines[i]
+        end
+        local line = math.min(size + 8, math.floor(height / math.max(1, total)))
+        if line >= size + 2 or size <= ns.BOSS_TILE_MIN then
+            return { size = size, line = math.max(line, size + 2), per = per, lines = lines, total = total }
+        end
+        size = size - 2
+    end
+end
+
 -- Lays blocks into cols columns: each block goes under the shortest column (the left one of
 -- equals), so the columns end near one another. heightOf(block) its height, gap between two.
 -- Sets b.col and b.y, returns the height of the tallest column.
