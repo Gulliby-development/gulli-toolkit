@@ -7,7 +7,7 @@ local L = ns.L
 
 local J = ns.J
 ns.DEFAULTS = { want = 5, warnAt = 2, unusable = true, counter = true, popup = true, disenchant = true, bank = false,
-                deValue = true }
+                deValue = true, deQueue = true, deKeep = true }
 local AH_FACTOR = 2 -- an auction price this many times the vendor price keeps an item off the ticks
 
 -- Game API wrappers.
@@ -89,7 +89,7 @@ end
 -- Items the player unticked before (`keep`) are not offered until /gbs reset.
 function ns.Tier(it)
     if ns.db and ns.db.keep[it.id] then return nil end
-    return J.Tier(it, { unusable = not ns.db or ns.db.unusable })
+    return J.Tier(it, { unusable = not ns.db or ns.db.unusable, deKeep = ns.db and ns.db.deKeep })
 end
 
 -- The plan for `want` free slots: { merges, freedByMerges, items (ticked or not), free, total }.
@@ -416,6 +416,7 @@ end
 ns.NO_DE_WAIT = 2
 function ns.NoteDisenchantTry(id)
     ns.deTry = id and { id = id, at = GetTime and GetTime() or 0 } or nil
+    ns.dePress = ns.deTry and { id = id, at = ns.deTry.at } or nil -- for the log (Disenchant.lua)
 end
 function ns.DisenchantRefused(msg)
     local try = ns.deTry
@@ -472,6 +473,7 @@ function ns.OnBags()
     checkFull()
     if ns.UpdateCounter then ns.UpdateCounter() end
     if ns.CheckArmed then ns.CheckArmed() end
+    if ns.AimNext then ns.AimNext() end
     if ns.UpdatePopup then ns.UpdatePopup() end
     if ns.Refresh then ns.Refresh(true) end
     if ns.RefreshBank then ns.RefreshBank() end
@@ -490,6 +492,7 @@ f:SetScript("OnEvent", function(self, event, a1, ...)
         if type(ns.db.junk) ~= "table" then ns.db.junk = {} end
         if type(ns.db.bankNever) ~= "table" then ns.db.bankNever = {} end
         if type(ns.db.noDE) ~= "table" then ns.db.noDE = {} end
+        if type(ns.db.deLog) ~= "table" then ns.db.deLog = {} end
         J.Attach(ns.db.junk)
         J.OnChange(function() if ns.Refresh then ns.Refresh(true) end end)
         J.InstallMarks({ JUNK_TIP = L.JUNK_TIP, ALWAYS_TIP = L.ALWAYS_TIP, MARKED = L.MARKED, UNMARKED = L.UNMARKED })
@@ -500,6 +503,8 @@ f:SetScript("OnEvent", function(self, event, a1, ...)
         -- bag changes come through the skin, after its one reading of the bags
         if ns.Skin and ns.Skin.OnBags then ns.Skin.OnBags("BagSpace", function() ns.OnBags() end) end
         self:RegisterEvent("LOOT_CLOSED")
+        self:RegisterEvent("LOOT_READY")
+        self:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED")
         self:RegisterEvent("PLAYER_LOGIN")
         self:RegisterEvent("BANKFRAME_OPENED")
         return
@@ -511,6 +516,15 @@ f:SetScript("OnEvent", function(self, event, a1, ...)
     end
     if event == "BANKFRAME_OPENED" then
         if ns.BankOpened then ns.BankOpened() end
+        return
+    end
+    if event == "UNIT_SPELLCAST_SUCCEEDED" then
+        local _, spell = ...
+        if ns.OnDisenchantCast then ns.OnDisenchantCast(a1, spell) end
+        return
+    end
+    if event == "LOOT_READY" then
+        if ns.OnDisenchantLoot then ns.OnDisenchantLoot() end
         return
     end
     if event == "LOOT_CLOSED" then
@@ -532,6 +546,7 @@ f:SetScript("OnEvent", function(self, event, a1, ...)
         if ns.HidePopup then ns.HidePopup() end
         -- Still out of lockdown here: the disenchant key lets go before the fight.
         if ns.HideDisenchant then ns.HideDisenchant() end
+        if ns.HideNext then ns.HideNext() end
         return
     end
     ns.atMerchant = event == "MERCHANT_SHOW"
@@ -546,6 +561,7 @@ SlashCmdList.GULLIBAGSPACE = function(msg)
         wipe(ns.db.keep)
         wipe(ns.db.bankNever)
         if type(ns.db.noDE) == "table" then wipe(ns.db.noDE) end
+        if ns.deSkip then wipe(ns.deSkip) end
         print("|cff9ad0ffGulli Bag Space|r: " .. L.RESET_DONE)
         if ns.Refresh then ns.Refresh(true) end
         return
@@ -565,6 +581,8 @@ ns.OPT_ICON = {
     popup = "Interface\\Icons\\INV_Misc_Bag_10",
     disenchant = "Interface\\Icons\\INV_Enchant_Disenchant",
     deValue = "Interface\\Icons\\INV_Enchant_DustStrange",
+    deQueue = "Interface\\Icons\\INV_Enchant_ShardBrilliantSmall",
+    deKeep = "Interface\\Icons\\INV_Enchant_EssenceMagicLarge",
     bank = "Interface\\Minimap\\Tracking\\Banker",
 }
 

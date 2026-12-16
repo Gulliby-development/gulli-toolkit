@@ -398,6 +398,8 @@ local BAG_ITEMS = {
     [10] = { name = "Patched Leather Boots", quality = 1, price = 45, classID = 4 },
     [11] = { name = "Chipped Claw", quality = 0, price = 8, maxStack = 20 },
     [6948] = { name = "Hearthstone", quality = 1, price = 0, classID = 15 },
+    [12] = { name = "Sentinel Boots of the Whale", quality = 2, price = 1450, classID = 4 },
+    [13] = { name = "Ravager's Cord", quality = 2, price = 620, classID = 4 },
 }
 S.bagspace = { default = {
     spec = { items = BAG_ITEMS, bags = {
@@ -408,6 +410,19 @@ S.bagspace = { default = {
             [10] = { id = 5, count = 6 }, [11] = { id = 11, count = 2 }, [12] = { id = 3, count = 1 },
             [13] = { id = 4, count = 3 }, [14] = { id = 1, count = 1 } } },
     }, db = { want = 6 } },
+},
+-- an enchanter: the Disenchant next strip over the settings
+next = {
+    spec = { items = BAG_ITEMS, known = { [13262] = true }, bags = {
+        [0] = { size = 16, slots = {
+            [1] = { id = 1, count = 3 }, [2] = { id = 2, count = 1 }, [3] = { id = 12, count = 1 },
+            [4] = { id = 4, count = 15 }, [5] = { id = 13, count = 1 }, [6] = { id = 9, count = 1 },
+            [8] = { id = 6948, count = 1 } } },
+    }, db = { want = 6, deLog = { { at = 1, id = 12, mats = { { 11083, 2 } } } } } },
+    open = function(ns)
+        ns.Skin.AuctionPrice = function(id) return ({ [11083] = 400, [11082] = 3000, [11084] = 10000 })[id] end
+        ns.Toggle()
+    end,
 } }
 
 local atSpec = { name = "Gulliby", faction = "Horde", party = { "Thorn", "Mirela" }, guild = true,

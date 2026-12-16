@@ -207,6 +207,40 @@ test("bound gear the class cannot use sells only with its switch", function()
     eq(junk[1].id, 20); eq(junk[2].id, 21)
 end)
 
+test("an enchanter keeps gear that is better disenchanted, with its switch", function()
+    -- the same priest: two bound green plate pieces of item level 30 (Soul Dust, Greater Astral
+    -- Essence, a Large Glimmering Shard)
+    local info = { [20] = { classID = 4, subclassID = 4, quality = 2, ilvl = 30, equipLoc = "INVTYPE_CHEST" },
+                   [23] = { classID = 4, subclassID = 4, quality = 2, ilvl = 30, equipLoc = "INVTYPE_CHEST" } }
+    local function fake()
+        Fake({ slots = { { 0, 1, 20, 1, 2 }, { 0, 2, 23, 1, 2 } }, info = info, prices = { [20] = 100, [23] = 5000 },
+               bound = { [1] = true, [2] = true } })
+        local ns = Load()
+        ns.db.unusable = true
+        ns.Skin.AuctionPrice = function(id) return ({ [11083] = 400, [11082] = 3000, [11084] = 10000 })[id] end
+        return ns
+    end
+    local ns = fake()
+    eq(#ns.Junk(), 2, "no Enchanting: both are sold")
+    C_SpellBook = { IsSpellKnown = function(id) return id == 13262 end }
+    ns = fake()
+    -- one disenchant brings 1850 less the auction's cut: more than 100, less than 5000
+    local junk, _, kept = ns.Junk()
+    eq(#junk, 1); eq(junk[1].id, 23); eq(kept, 1)
+    assert(ns.StatusLine():find(ns.L.KEPT_DE:format(1), 1, true), "the status names what was kept: " .. ns.StatusLine())
+    ns.db.deKeep = false
+    junk, _, kept = ns.Junk()
+    eq(#junk, 2, "the switch off sells it"); eq(kept, 0)
+    ns.db.deKeep = true
+    ns.Skin.AuctionPrice = function() return nil end
+    eq(#ns.Junk(), 2, "without prices nothing is kept")
+    ns.Skin.AuctionPrice = function() return 1000 end
+    ns.J.SetAlways(20, true)
+    eq(#ns.Junk(), 2, "the player's own always-sell list wins")
+    ns.J.SetAlways(20, false)
+    C_SpellBook = nil
+end)
+
 test("WoW Forever's weapon skills: a rogue's axe and a druid's polearm are theirs to use", function()
     local J = (Load()).J
     eq(J.CAN_USE.ROGUE.weapon[0], true, "one-handed axe")

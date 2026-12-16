@@ -184,7 +184,26 @@ local function makeHistRow(r)
         if not GameTooltip or not GameTooltip.SetOwner or not self.e then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText(self.full or "", 1, 1, 1)
-        if not self.e.keep and self.e.sold < self.e.n then GameTooltip:AddLine(L.KEEP_TIP, 0.8, 0.8, 0.8, true) end
+        local e = self.e
+        if e.de then
+            -- what the disenchant really gave, from Gulli Bag Space's log
+            local yields, has = ns.Yields()
+            local y = yields[e]
+            if y then
+                GameTooltip:AddLine(L.HIST_DE_GOT:format(y.n, e.n), S.GOLD[1], S.GOLD[2], S.GOLD[3])
+                for _, m in ipairs(y.mats) do
+                    GameTooltip:AddDoubleLine(ns.ItemInfo(m[1]) or "...", "x" .. m[2], S.MUTED[1], S.MUTED[2], S.MUTED[3], 1, 1, 1)
+                end
+                if y.worth then
+                    GameTooltip:AddDoubleLine(L.HIST_DE_WORTH, S.MoneyText(y.worth), S.MUTED[1], S.MUTED[2], S.MUTED[3], 1, 1, 1)
+                end
+            elseif has then
+                GameTooltip:AddLine(L.HIST_DE_WAIT, 0.8, 0.8, 0.8, true)
+            end
+            GameTooltip:AddDoubleLine(L.HIST_DE_PLAN, S.MoneyText(e.value), S.MUTED[1], S.MUTED[2], S.MUTED[3], 1, 1, 1)
+        elseif not e.keep and e.sold < e.n then
+            GameTooltip:AddLine(L.KEEP_TIP, 0.8, 0.8, 0.8, true)
+        end
         GameTooltip:Show()
     end)
     r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)

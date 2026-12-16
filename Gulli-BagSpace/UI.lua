@@ -4,8 +4,136 @@ local _, ns = ...
 local L = ns.L
 local S = ns.Skin
 
-local frame, space, want, list, empty, card, ok
+local frame, space, want, list, empty, card, ok, strip, settingsCard
 local plan
+local STRIP_H = 52
+
+-- Disenchant next (Disenchant.lua): the strip over the settings, only for an enchanter with the
+-- switch on. Its button is the look only: one secure button on UIParent lies over it while the
+-- mouse is on it and casts Disenchant on the queue's first item, so each press is the player's.
+local nextBtn, nextItem
+local function buildNext()
+    nextBtn = CreateFrame("Button", "GulliBagSpaceDisenchantNext", UIParent, "SecureActionButtonTemplate")
+    nextBtn:SetFrameStrata("TOOLTIP")
+    -- the left button only: a right click casts nothing (Skip is a button of its own)
+    nextBtn:RegisterForClicks("LeftButtonUp", "LeftButtonDown")
+    nextBtn:SetAttribute("type", "spell")
+    nextBtn:SetAttribute("spell", ns.DISENCHANT)
+    nextBtn:SetScript("PostClick", function(self, button, down)
+        if down or not nextItem then return end
+        ns.NoteDisenchantTry(nextItem.id)
+    end)
+    nextBtn:SetScript("OnEnter", function() if strip and strip.tip then strip.tip(strip.btn) end end)
+    nextBtn:SetScript("OnLeave", function(self)
+        if GameTooltip then GameTooltip:Hide() end
+        if not InCombatLockdown() then self:Hide() end
+    end)
+    nextBtn:SetScript("OnUpdate", function(self)
+        if InCombatLockdown() then return end
+        local over = strip and strip.btn
+        if not over or not over:IsVisible() or not (over:IsMouseOver() or self:IsMouseOver()) then self:Hide() end
+    end)
+    nextBtn:Hide()
+end
+
+-- A fight starts (the handler runs before the lockdown), or the queue is gone.
+function ns.HideNext()
+    if InCombatLockdown() then return end
+    nextItem = nil
+    if nextBtn then nextBtn:Hide() end
+end
+
+-- Lays the secure button over the strip's button for the queue's first item. Out of combat only.
+function ns.NextOver()
+    if InCombatLockdown() or not (strip and strip.btn and strip:IsShown()) then return false end
+    local it = ns.DisenchantQueue()[1]
+    if not it then ns.HideNext() return false end
+    if not nextBtn then buildNext() end
+    local over = strip.btn
+    local x, y = over:GetCenter()
+    x, y = tonumber(x), tonumber(y)
+    if not x or not y then ns.HideNext() return false end
+    local scale = (tonumber(over:GetEffectiveScale()) or 1) / (tonumber(UIParent:GetEffectiveScale()) or 1)
+    nextBtn:SetScale(scale > 0 and scale or 1)
+    nextBtn:ClearAllPoints()
+    nextBtn:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x, y)
+    nextBtn:SetSize(tonumber(over:GetWidth()) or 100, tonumber(over:GetHeight()) or 30)
+    nextBtn:SetAttribute("target-bag", it.bag)
+    nextBtn:SetAttribute("target-slot", it.slot)
+    nextItem = it
+    nextBtn:Show()
+    return true
+end
+
+-- The bags changed: the slot the button was aimed at may hold another item now.
+function ns.AimNext()
+    if not nextBtn or InCombatLockdown() then return end
+    if nextBtn:IsShown() then ns.NextOver() else nextItem = nil end
+end
+function ns.NextButton() return nextBtn, nextItem end
+
+local function itemName(id)
+    local get = C_Item and C_Item.GetItemNameByID
+    local ok, text = pcall(function() return get and get(id) or (GetItemInfo and GetItemInfo(id)) end)
+    return ok and type(text) == "string" and text or "..."
+end
+
+-- What the strip says: { shown, item, more, warn, lines (the tooltip) }.
+function ns.NextView()
+    local v = { shown = ns.db ~= nil and ns.db.deQueue == true and ns.KnowsDisenchant() }
+    if not v.shown then return v end
+    local queue = ns.DisenchantQueue()
+    v.item, v.more = queue[1], math.max(0, #queue - 1)
+    v.warn = ns.SalvagerMissing()
+    local lines = {}
+    if v.item then
+        lines[#lines + 1] = { L.DE_TIP_WORTH, S.MoneyText(v.item.worth) }
+        lines[#lines + 1] = { L.DE_TIP_OTHER, S.MoneyText(v.item.other) }
+    end
+    if v.warn then lines[#lines + 1] = { L.DE_SALVAGER, nil, S.WARN } end
+    local stats = ns.DisenchantStats()
+    if stats.n == 0 then
+        lines[#lines + 1] = { L.DE_LOG_NONE, nil, S.MUTED }
+    else
+        lines[#lines + 1] = { L.DE_LOG:format(stats.n), nil, S.GOLD }
+        for i = 1, math.min(8, #stats.mats) do
+            local m = stats.mats[i]
+            lines[#lines + 1] = { itemName(m[1]), "x" .. m[2] }
+        end
+    end
+    v.lines = lines
+    return v
+end
+
+local function refreshStrip()
+    if not strip then return end
+    local v = ns.NextView()
+    strip:SetShown(v.shown)
+    card:ClearAllPoints()
+    card:SetPoint("TOPLEFT", 0, -30 - S.GAP)
+    card:SetPoint("BOTTOMRIGHT", v.shown and strip or settingsCard, "TOPRIGHT", 0, S.GAP)
+    if not v.shown then ns.HideNext() return end
+    strip.view = v
+    local it = v.item
+    strip.iconBox:SetShown(it ~= nil)
+    strip.btn:SetEnabled(it ~= nil)
+    strip.skip:SetShown(it ~= nil)
+    if it then
+        strip.iconBox.tex:SetTexture(it.icon)
+        strip.name:SetText(S.QualityHex(it.quality) .. (it.name or "...") .. "|r" ..
+            (v.more > 0 and ("  " .. S.Hex(S.FAINT) .. L.DE_MORE:format(v.more) .. "|r") or ""))
+        strip.note:SetText(v.warn and L.DE_SALVAGER or L.DE_GAIN:format(S.MoneyText(it.worth), S.MoneyText(it.other)))
+        local c = v.warn and S.WARN or S.MUTED
+        strip.note:SetTextColor(c[1], c[2], c[3], 1)
+    else
+        strip.name:SetText(S.Hex(S.MUTED) .. L.DE_NONE .. "|r")
+        local n = ns.DisenchantStats().n
+        strip.note:SetText(n > 0 and L.DE_LOG:format(n) or L.DE_LOG_NONE)
+        strip.note:SetTextColor(S.FAINT[1], S.FAINT[2], S.FAINT[3], 1)
+        ns.HideNext()
+    end
+    ns.AimNext()
+end
 
 local function makeRow(r)
     r.check = S.Check(r, 26)
@@ -50,6 +178,7 @@ function ns.Refresh(rebuild)
     if not frame or not frame:IsShown() then return end
     if rebuild ~= false or not plan then plan = ns.Plan(ns.db.want) end
     space:SetText(L.SPACE:format(plan.free, plan.total))
+    refreshStrip()
     list:SetData(plan.items)
     local slots, value = ns.Summary(plan)
     empty:SetShown(#plan.items == 0)
@@ -122,27 +251,77 @@ local function build()
     end
 
     local rows = {}
-    for _, o in ipairs({ { "unusable", L.OPT_UNUSABLE }, { "counter", L.OPT_COUNTER }, { "popup", L.OPT_POPUP },
-                             { "disenchant", L.OPT_DISENCHANT }, { "deValue", L.OPT_DEVALUE },
-                             { "bank", L.OPT_BANK } }) do
-        local key = o[1]
-        rows[#rows + 1] = { o[2], nil, function() return ns.db[key] end, function(v)
+    for _, key in ipairs({ "unusable", "deKeep", "counter", "popup", "bank", "disenchant", "deValue", "deQueue" }) do
+        rows[#rows + 1] = { L["OPT_" .. key:upper()], L["TIP_" .. key], function() return ns.db[key] end, function(v)
             ns.db[key] = v
             if key == "counter" then ns.UpdateCounter() end
             if key == "disenchant" and not v then ns.HideDisenchant() end
             if key == "bank" then ns.RefreshBank(v) end
             ns.Refresh(true)
-        end, icon = ns.OPT_ICON[key] }
+        end, icon = ns.OPT_ICON[key], short = L["S_" .. key] }
     end
-    rows[#rows + 1] = { L.DE_KEY, L.DE_KEY_D, control = ns.KeyButton(body), icon = ns.OPT_ICON.disenchant }
-    local settingsCard, sh = S.SettingsCard(body, nil, rows)
+    rows[#rows + 1] = { L.DE_KEY, L.DE_KEY_D, control = ns.KeyButton(body), icon = ns.OPT_ICON.disenchant, wide = true }
+    local sh
+    settingsCard, sh = S.CompactCard(body, frame.inner[1], { { nil, rows } }, 2)
     settingsCard:SetPoint("BOTTOMLEFT")
     settingsCard:SetPoint("BOTTOMRIGHT")
     settingsCard:SetHeight(sh)
 
+    strip = CreateFrame("Frame", nil, body)
+    S.Box(strip, S.SURFACE, S.CARD_EDGE, S.R_LG)
+    strip:SetPoint("BOTTOMLEFT", settingsCard, "TOPLEFT", 0, S.GAP)
+    strip:SetPoint("BOTTOMRIGHT", settingsCard, "TOPRIGHT", 0, S.GAP)
+    strip:SetHeight(STRIP_H)
+    strip.iconBox = S.IconBox(strip, 28, ns.OPT_ICON.disenchant)
+    strip.iconBox:SetPoint("LEFT", S.INSET, 0)
+    strip.btn = S.FitButton(strip, L.DE_NEXT, 30, 100)
+    strip.btn:SetPoint("RIGHT", -S.INSET, 0)
+    S.SetButtonIcon(strip.btn, ns.OPT_ICON.disenchant)
+    strip.btn:SetWidth((tonumber(strip.btn:GetWidth()) or 100) + 24) -- room for the icon
+    strip.skip = S.FitButton(strip, L.DE_SKIP, 30, 60)
+    strip.skip:SetPoint("RIGHT", strip.btn, "LEFT", -6, 0)
+    strip.skip:SetScript("OnClick", function()
+        local v = strip.view
+        if v and v.item then ns.SkipDisenchant(v.item.id); ns.Refresh(true) end
+    end)
+    strip.name = S.Text(strip, 12)
+    strip.name:SetPoint("BOTTOMLEFT", strip, "LEFT", S.INSET + 36, 1)
+    strip.name:SetPoint("RIGHT", strip.skip, "LEFT", -8, 0)
+    strip.name:SetJustifyH("LEFT")
+    strip.name:SetWordWrap(false)
+    strip.note = S.Text(strip, 12, S.MUTED)
+    strip.note:SetPoint("TOPLEFT", strip, "LEFT", S.INSET + 36, -2)
+    strip.note:SetPoint("RIGHT", strip.skip, "LEFT", -8, 0)
+    strip.note:SetJustifyH("LEFT")
+    strip.note:SetWordWrap(false)
+    strip.tip = function(owner)
+        local v = strip.view
+        if not (v and v.lines and GameTooltip) then return end
+        GameTooltip:SetOwner(owner, "ANCHOR_TOP")
+        GameTooltip:SetText(v.item and v.item.name or L.OPT_DEQUEUE, 1, 0.82, 0)
+        for _, l in ipairs(v.lines) do
+            local c = l[3] or S.TEXT
+            if l[2] then GameTooltip:AddDoubleLine(l[1], l[2], S.MUTED[1], S.MUTED[2], S.MUTED[3], 1, 1, 1)
+            else GameTooltip:AddLine(l[1], c[1], c[2], c[3], true) end
+        end
+        GameTooltip:Show()
+    end
+    strip:EnableMouse(true)
+    strip:SetScript("OnEnter", function(self) self.tip(self) end)
+    strip:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    strip.btn:SetScript("OnEnter", function(self) ns.NextOver(); strip.tip(self) end)
+    strip.btn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    strip.skip:SetScript("OnEnter", function(self)
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(L.DE_SKIP_TIP, 1, 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    strip.skip:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+
     card = S.Card(body, " ")
     card:SetPoint("TOPLEFT", 0, -30 - S.GAP)
-    card:SetPoint("BOTTOMRIGHT", settingsCard, "TOPRIGHT", 0, S.GAP)
+    card:SetPoint("BOTTOMRIGHT", strip, "TOPRIGHT", 0, S.GAP)
     list = S.List(card.body, 34, makeRow, fillRow)
     list:SetPoint("TOPLEFT")
     list:SetPoint("BOTTOMRIGHT", -10, 0)
