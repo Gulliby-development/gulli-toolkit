@@ -80,7 +80,7 @@ KROLDOK={94968,94969,94972,94973,94974,94975,94980,94981,94982,94983,94984,94997
 ALCAZ={95194,95196,95198,95262,95263,95264,95283,95284,95285,95309,95454,95483,96332,96334,96335,96337,96369,96376,96377,96379,96381,96772},
 BLACKMAW={92065,92066,92067,92069,92070,92343,92344,92345,92346,96088,96246,97173,97198,97327,99187},
 SHAPERS={95790,95924,95925,95926,95928,96088,97049},
-HYJAL={93314},
+HYJAL={93314,99602},
 BARROW={},
 ONYXIA={7490,7491,7493,7495,7496,7497,7507,7508,7635,98969,98970,98974},
 }
@@ -118,6 +118,7 @@ KROLDOK={94968,94969,94972,94973,94974,94975,94980,94981,94982,94983,94984,94997
 ALCAZ={95194,95196,95198,95262,95263,95264,95283,95284,95285,95309,95454,95483,96332,96334,96335,96337,96369,96376,96377,96381,96772},
 BLACKMAW={92065,92066,92069,92070,92343,92344,92345,92346,97173,97198,97327,99187},
 SHAPERS={95790,95924,95925,95926,95928,97049},
+HYJAL={99602},
 ONYXIA={7635,98969,98970,98974},
 }
 -- Dungeon -> the quests of the tier 0.5 set chain, shown only at the top level.
@@ -734,7 +735,7 @@ D.quest = {
 [92752]={"Explosive Consultation",16,9,4294967373,0,"Sprite Jumpsprocket",1519,{92749,92751},{},{},"A",61.9,30.6,"Alba Fairmoon",40,52.5,53,7,9},
 [92753]={"Destruction in Deadmines",18,9,4294967373,0,"Alba Fairmoon",40,{},{92752},{},"A",52.5,53,"Alba Fairmoon",40,38.7,83.7,8,9},
 [92819]={"Destruction in Deadmines",18,9,4294967373,0,"Alba Fairmoon",40,{},{92753},{},"A",38.7,83.7,"Alba Fairmoon",40,38.7,83.7,9,9},
-[93314]={"The Gods of the Summit",60,0,0,0,"",0,{},{},{},"",0,0,"",0,0,0,0,0},
+[93314]={"The Gods of the Summit",60,60,0,0,"",0,{},{},{},"",0,0,"",0,0,0,0,0},
 [93404]={"Rot and Regret",49,35,0,0,"Woodwyrd",16651,{},{93594},{},"",69.7,71.8,"Woodwyrd",16651,69.7,71.8,8,12},
 [93604]={"Agamaggan's Blood",45,35,0,0,"Kog'thug the Brave",16651,{},{93601},{},"",72.7,31.2,"Kog'thug the Brave",16651,72.7,31.2,10,12},
 [93680]={"Key to the City",33,30,8589934770,0,"Magus Wordeen Voidglare",267,{},{},{},"H",61.6,20.9,"Magus Wordeen Voidglare",267,61.6,20.9,1,4},
@@ -867,6 +868,7 @@ D.quest = {
 [98974]={"The Eyes of the Spire",60,60,0,26,"Loren Ravenlock",616,{},{},{},"H",68.5,47.8,"Loren Ravenlock",616,68.5,47.8,0,0},
 [99156]={"Rear Guard Patrol",13,6,8589934770,0,"Deathguard Linnea",85,{},{356},{},"H",65.5,60.2,"Deathguard Linnea",85,65.5,60.2,2,3},
 [99187]={"The Reliquary of Tyr",58,50,8589934770,2,"Knight of Mourning",85,{},{93030},{},"H",17.6,67.6,"Knight of Mourning",85,17.6,67.6,2,2},
+[99602]={"The Wild King Must Die",60,60,0,1024,"",0,{},{},{},"",0,0,"",0,0,0,0,0},
 }
 -- Other quests of a chain: quest -> { English name, level, who starts it, the area id there, x, y }.
 D.pre = {
@@ -2417,6 +2419,7 @@ D.text = {
 [98974]="Travel to Blackrock Spire and collect the Eye of Blackhand and Eye of Drakkisath for Loren Ravenlock.",
 [99156]="Bring Riptear's Heart to Deathguard Linnea.",
 [99187]="Travel to Blackmaw Hold in Kalimdor, and recover the Reliquary of Tyr.",
+[99602]="Kill the Wild King.",
 }
 -- Quest -> the items it rewards (both the ones it gives and the ones to choose from).
 D.reward = {

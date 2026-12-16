@@ -2555,6 +2555,15 @@
   "ru": "Убейте Highland Horror на Excavation Sites и принесите его сердцевину Rethiel the Greenwarden в Wetlands.",
   "zh": "在 Excavation Sites 杀死一只 Highland Horror，把它的根核交给 Wetlands 的 Rethiel the Greenwarden。"
  },
+ "Kill the Wild King.": {
+  "de": "Tötet Wild King.",
+  "es": "Mata a Wild King.",
+  "fr": "Tuez Wild King.",
+  "pl": "Zabij Wild King.",
+  "pt": "Mate Wild King.",
+  "ru": "Убейте Wild King.",
+  "zh": "杀死 Wild King。"
+ },
  "Learn the purpose of the Stone Watcher of Norgannon, and then interact with the Uldum Pedestal in the Tanaris desert.": {
   "_need": [
    "pl"

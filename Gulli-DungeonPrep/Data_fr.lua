@@ -720,6 +720,7 @@ text[98970]="Rendez-vous au Blackrock Spire et récupérez l'Eye of Blackhand et
 text[98974]="Rendez-vous au Blackrock Spire et récupérez l'Eye of Blackhand et l'Eye of Drakkisath pour Loren Ravenlock."
 text[99156]="Apportez Riptear's Heart à Deathguard Linnea."
 text[99187]="Rendez-vous à Blackmaw Hold, en Kalimdor, et récupérez le Reliquary of Tyr."
+text[99602]="Tuez Wild King."
 tips[17]={d="D'autres poussent dans le donjon."}
 tips[142]={d="Le Defias Messenger apparaît à Moonbrook près de la forge et suit l'Old Coast Road jusqu'à la Gold Coast Quarry : rattrapez-le en chemin."}
 tips[155]={d="Elle ne peut pas être partagée ; chaque joueur fait l'escorte."}
