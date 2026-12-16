@@ -112,7 +112,7 @@ end
 -- Icons on a circle: the radius grows until no icon and no time lies over another.
 local function circle(n, first, step)
     local r, cells = RADIUS, nil
-    for _ = 1, 60 do
+    for _ = 1, 200 do
         cells = {}
         for i = 1, n do
             local a = first - (i - 1) * step
