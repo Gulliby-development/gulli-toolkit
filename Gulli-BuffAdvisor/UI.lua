@@ -227,6 +227,7 @@ local SEC_ICON = {
     gives = "Interface\\Icons\\Spell_Holy_MagicalSentry",
     why = "Interface\\Icons\\INV_Misc_Note_01", set = "Interface\\Icons\\Trade_Engineering",
     alts = "Interface\\Icons\\INV_Potion_97", profile = "Interface\\Icons\\INV_Misc_Book_09",
+    reset = "Interface\\Icons\\Spell_Nature_TimeStop",
     cost = "Interface\\Icons\\INV_Misc_Coin_02",
 }
 ns.SEC_ICON = SEC_ICON
@@ -264,9 +265,18 @@ function ns.OverviewRows(list, env, view)
         rows[#rows + 1] = GAP_ROW
         rows[#rows + 1] = { head = L.SEC_PROFILE:format(L["CTX_" .. ctx:upper()]), pic = SEC_ICON.profile }
         rows[#rows + 1] = { label = L.PROFILE_EDITED:format(L["CTX_" .. ctx:upper()]), act = L.BTN_RESET,
-                            run = function() ns.ResetProfile(ctx) end }
+                            run = function() ns.ResetWithUndo(ctx) end }
     end
     return rows
+end
+
+-- The profile back to the advice, with one notice that gives the player's picks back.
+function ns.ResetWithUndo(ctx)
+    local was = ns.ResetProfile(ctx)
+    if not (S.Toast and was and (next(was.pins) or next(was.off))) then return end
+    S.Toast({ key = "profileReset", icon = SEC_ICON.reset, title = L.PROFILE_RESET_DONE:format(L["CTX_" .. ctx:upper()]),
+              text = L.PROFILE_RESET_TEXT, seconds = 10,
+              buttons = { { text = L.UNDO, onClick = function() ns.RestoreProfile(ctx, was) end } } })
 end
 
 -- The rows of the right card for one slot: one line of why, the switch that takes the slot
@@ -334,6 +344,10 @@ local function kitPage(body, width)
             items[i] = { text = L["CTX_" .. c:upper()], icon = ns.CTX_ICON[c], on = c == now,
                          pick = function() ns.SetPref("context", c) end }
         end
+        -- back to the advice, whatever the player picked in this profile, with Undo
+        local ctx = ns.Context()
+        items[#items + 1] = { text = L.PROFILE_RESET:format(L["CTX_" .. ctx:upper()]), icon = SEC_ICON.reset,
+                              pick = function() ns.ResetWithUndo(ctx) end }
         S.PickMenu(self, items, PROFILE_W)
     end)
     kit.ctx:HookScript("OnEnter", function(self) textTip(self, L.PROFILE_HEAD, L.PROFILE_TIP) end)
