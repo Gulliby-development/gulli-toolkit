@@ -80,7 +80,8 @@ def failed_uploads(repo, since):
 
 def is_upload_failure(job):
     name = job.get("name") or ""
-    return (name == "upload" or name.startswith("curseforge")) and job.get("conclusion") == "failure"
+    return (name == "upload" or name.startswith("upload ") or name.startswith("curseforge")) \
+        and job.get("conclusion") == "failure"
 
 
 def folders():

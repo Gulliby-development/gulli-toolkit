@@ -115,14 +115,17 @@ jobs:
       contents: write
     uses: ./.github/workflows/bundle.yml
 
-  # Upload it to CurseForge (tools/curseforge/projects.json); does nothing until the projects
-  # have ids there and the CF_API_TOKEN secret is set.
+  # Start the CurseForge upload (curseforge.yml) as a run of its own: it waits for that
+  # project's hourly slot, so a Release run never waits an hour or shows as cancelled.
   curseforge:
     needs: release
+    runs-on: ubuntu-latest
     permissions:
-      contents: read
-      actions: read
-    uses: ./.github/workflows/curseforge.yml
-    with:
-      tag: ${{ needs.release.outputs.tag }}
-    secrets: inherit
+      actions: write
+    steps:
+      - name: Start CurseForge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ needs.release.outputs.tag }}
+        run: gh workflow run curseforge.yml --repo "$REPO" --ref main -f tag="$TAG" -f from_release=1
