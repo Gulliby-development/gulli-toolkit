@@ -459,7 +459,10 @@ local function kitPage(body, width)
         local dim = e.state == "none" or e.state == "idle" or e.state == "off"
         r.icon:SetAlpha(dim and 0.5 or 1)
         r.count:SetText((e.count or 0) > 0 and tostring(e.count) or "")
-        r.slot:SetText(L["SLOT_" .. e.slot] .. (e.pinned and tint("  " .. L.PIN_MARK, S.GOLD) or ""))
+        -- an elixir place says the stat it aims for, with its picture, in gold
+        local label = e.aim and (S.IconTag(ns.STAT_ICON[e.aim] or ns.STAT_ICON_ANY, 14) .. " " .. tint(ns.SlotLabel(e), S.GOLD))
+            or L["SLOT_" .. e.slot]
+        r.slot:SetText(label .. (e.pinned and tint("  " .. L.PIN_MARK, S.GOLD) or ""))
         r.name:SetText(e.state == "off" and tint(ns.ItemName(id), S.FAINT) or ns.ItemName(id))
         r.price:SetText(e.state ~= "off" and ns.PriceText(e.pick) or "")
         local text, color = ns.StateText(e)
@@ -637,7 +640,7 @@ local function paintKit()
     kit.list:SetData(ns.KitBlocks(list))
     local r = selected(list)
     kit.back:SetShown(r ~= nil)
-    kit.right:SetTitle(r and L["SLOT_" .. r.slot] or L.BTN_OVERVIEW, "")
+    kit.right:SetTitle(r and ns.SlotLabel(r) or L.BTN_OVERVIEW, "")
     kit.detailRows = r and ns.DetailRows(r, env) or ns.OverviewRows(list, env, view ~= nil)
     kit.detail:SetData(kit.detailRows)
     kit.empty:SetShown(false)
@@ -657,7 +660,7 @@ local function paintKit()
         local names = {}
         for i = 1, math.min(3, #lacks) do names[i] = ns.ItemName(lacks[i]) end
         status = L.FOOT_NONE:format(table.concat(names, ", ") .. (#lacks > 3 and ", ..." or ""))
-    elseif nxt then status = L.FOOT_NEXT:format(L["SLOT_" .. nxt.slot])
+    elseif nxt then status = L.FOOT_NEXT:format(ns.SlotLabel(nxt))
     else status = L.FOOT_ALL end
     kit.note = nil
     kit.status:SetText(status)
