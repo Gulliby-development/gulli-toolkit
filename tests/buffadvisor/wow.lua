@@ -243,6 +243,21 @@ function Fake(spec)
     UnitIsConnected = function() return true end
     GetNumTalentTabs = function() return 3 end
     GetTalentTabInfo = function(i) return "Tab" .. i, "", (spec.tabs or {})[i] or 0 end
+    -- professions: spec.eng is the Engineering rank (slot 2; slot 1 is empty, as for a character
+    -- with one profession)
+    GetProfessions = function() return nil, spec.eng and 2 or nil end
+    GetProfessionInfo = function(i) if i == 2 then return "Engineering", "icon", W.eng or spec.eng, 300, 0, 0, 202 end end
+    W.eng = spec.eng
+    -- the weapon's tooltip: W.enchants[inventory slot] = { "Instant Poison VI", ... }
+    W.enchants = spec.enchants or {}
+    ITEM_ENCHANT_TIME_LEFT_MIN = "%s (%d min)"
+    C_TooltipInfo = { GetInventoryItem = function(_, inv)
+        local list = W.enchants[inv]
+        if list == nil then return nil end
+        local lines = { { leftText = "A weapon" } }
+        for _, n in ipairs(list) do lines[#lines + 1] = { leftText = n .. " (25 min)" } end
+        return { lines = lines }
+    end }
     GetSpecialization, GetSpecializationInfo = nil, nil
     GetCVarBool = function() return false end
     SendChatMessage = function(text, channel, _, to) W.chat[#W.chat + 1] = { text, channel, to } end

@@ -24,7 +24,61 @@ import luadata  # noqa: E402
 SNAP = os.path.join(HERE, "fba")
 OUT = os.path.join(ROOT, "Gulli-BuffAdvisor", "Data.lua")
 FILES = ("Items.lua", "Recipes.lua", "Presets.lua")
-SLOTS = ("flask", "elixir", "scroll", "familiar", "misc", "firewater", "drink", "food", "weapon", "camp", "potion")
+SLOTS = ("flask", "elixir", "scroll", "familiar", "misc", "firewater", "drink", "food", "weapon", "camp", "potion",
+         "blasted", "rune", "chili", "bomb")
+# What Forever Buff Advisor 1.2.4 lacks, by hand from the WoW Forever guides (Method.gg, the
+# Wowhead Forever consumables guide, the Fextralife wiki; explosives' skill from the client's
+# ItemSparse as the ElliotWood/Forever sim reads it). A snapshot row with the same id wins.
+#   zone: the flask's second stat works only in Hyjal and the Barrow Deeps (raid only)
+#   melee: helps only physical attacks      eng: the Engineering skill it asks for
+#   damage: what one throw does on average  oil: goes on the main hand only
+EXTRA = {
+    274273: {"slot": "flask", "level": 55, "name": "Flask of Natural Accuracy", "dur": 7200, "new": True, "zone": True,
+             "stats": {"STAMINA": 60, "HIT": 5}},
+    274274: {"slot": "flask", "level": 55, "name": "Flask of Natural Aggression", "dur": 7200, "new": True, "zone": True,
+             "stats": {"STAMINA": 60, "CRIT": 4}},
+    274275: {"slot": "flask", "level": 55, "name": "Flask of Natural Precision", "dur": 7200, "new": True, "zone": True,
+             "melee": True, "stats": {"STAMINA": 60, "EXPERTISE": 5}},
+    274276: {"slot": "flask", "level": 55, "name": "Flask of Natural Swiftness", "dur": 7200, "new": True, "zone": True,
+             "stats": {"STAMINA": 60, "HASTE": 5}},
+    17708: {"slot": "elixir", "level": 28, "name": "Elixir of Frost Power", "dur": 3600, "group": "FROST_DAMAGE",
+            "stats": {"FROST_DAMAGE": 15}},
+    12451: {"slot": "elixir", "level": 55, "name": "Juju Power", "dur": 1800, "group": "STRENGTH", "stats": {"STRENGTH": 30}},
+    12460: {"slot": "elixir", "level": 55, "name": "Juju Might", "dur": 600, "group": "ATTACK_POWER",
+            "stats": {"ATTACK_POWER": 40}},
+    20004: {"slot": "elixir", "level": 53, "name": "Major Troll's Blood Elixir", "dur": 3600, "group": "HP5",
+            "stats": {"HP5": 20}},
+    8410: {"slot": "blasted", "level": 55, "name": "R.O.I.D.S.", "dur": 3600, "stats": {"STRENGTH": 25}},
+    8411: {"slot": "blasted", "level": 55, "name": "Lung Juice Cocktail", "dur": 3600, "stats": {"STAMINA": 25}},
+    8412: {"slot": "blasted", "level": 55, "name": "Ground Scorpok Assay", "dur": 3600, "stats": {"AGILITY": 25}},
+    8423: {"slot": "blasted", "level": 55, "name": "Cerebral Cortex Compound", "dur": 3600, "stats": {"INTELLECT": 25}},
+    8424: {"slot": "blasted", "level": 55, "name": "Gizzard Gum", "dur": 3600, "stats": {"SPIRIT": 25}},
+    18284: {"slot": "drink", "level": 0, "name": "Kreeg's Stout Beatdown", "dur": 900, "stats": {"SPIRIT": 25, "INTELLECT": -5}},
+    18269: {"slot": "drink", "level": 0, "name": "Gordok Green Grog", "dur": 900, "stats": {"STAMINA": 10}},
+    12662: {"slot": "rune", "kind": "rune", "level": 0, "name": "Demonic Rune", "restores": {"mana": 1200}},
+    20520: {"slot": "rune", "kind": "rune", "level": 0, "name": "Dark Rune", "restores": {"mana": 1200}},
+    7676: {"slot": "rune", "kind": "rune", "level": 5, "name": "Thistle Tea", "restores": {"energy": 100}},
+    11951: {"slot": "rune", "kind": "rune", "level": 0, "name": "Whipper Root Tuber", "restores": {"health": 800}},
+    11952: {"slot": "rune", "kind": "rune", "level": 0, "name": "Night Dragon's Breath", "restores": {"health": 425, "mana": 425}},
+    20749: {"slot": "weapon", "level": 45, "name": "Brilliant Wizard Oil", "dur": 1800, "fits": "any",
+            "stats": {"SPELL_DAMAGE": 36, "HEALING": 36, "CRIT": 1}},
+    20748: {"slot": "weapon", "level": 45, "name": "Brilliant Mana Oil", "dur": 1800, "fits": "any",
+            "stats": {"MP5": 15, "HEALING": 30}},
+    18262: {"slot": "weapon", "level": 50, "name": "Elemental Sharpening Stone", "dur": 1800, "fits": "melee",
+            "stats": {"CRIT": 2}},
+    12217: {"slot": "chili", "level": 25, "name": "Dragonbreath Chili", "dur": 600},
+    10646: {"slot": "bomb", "kind": "bomb", "level": 0, "name": "Goblin Sapper Charge", "eng": 205, "damage": 600},
+    18641: {"slot": "bomb", "kind": "bomb", "level": 0, "name": "Dense Dynamite", "eng": 250, "damage": 400},
+    15993: {"slot": "bomb", "kind": "bomb", "level": 0, "name": "Thorium Grenade", "eng": 260, "damage": 400},
+    260814: {"slot": "bomb", "kind": "bomb", "level": 0, "name": "SAF-T Clever Dynamite", "new": True, "damage": 400},
+    260816: {"slot": "bomb", "kind": "bomb", "level": 0, "name": "EZ-Thro Thorium Grenade", "new": True, "damage": 400},
+    260817: {"slot": "bomb", "kind": "bomb", "level": 0, "name": "EZ-Thro Dark Bomb", "new": True, "damage": 450},
+    18588: {"slot": "bomb", "kind": "bomb", "level": 30, "name": "Ez-Thro Dynamite II", "damage": 250},
+}
+# Forever's hotfixes of 2026-12-11 and 12-14: elixirs of 30 minutes last an hour, Firewater 30
+# minutes, and Firewater shares one place with Juju Might (one attack power buff).
+ELIXIR_DUR = (1800, 3600)
+FIREWATER = {"dur": 1800, "group": "ATTACK_POWER"}
 # English profession name -> skill line, so the module can name it in the client's language.
 PROFS = {"Alchemy": 171, "Blacksmithing": 164, "Cooking": 185, "Enchanting": 333, "Engineering": 202,
          "First Aid": 129, "Leatherworking": 165, "Tailoring": 197, "Inscription": 773}
@@ -148,6 +202,18 @@ def items():
         if "stats_pct" in tags:
             row["pct"] = True
         out[iid] = row
+    # the hotfixes change the snapshot's rows only: EXTRA is written as the game is now
+    for row in out.values():
+        if row["slot"] == "elixir" and row.get("dur") == ELIXIR_DUR[0]:
+            row["dur"] = ELIXIR_DUR[1]
+        if row["slot"] == "firewater":
+            row.update(FIREWATER)
+    for iid, row in EXTRA.items():
+        if iid not in out:
+            out[iid] = dict(row)
+    for row in out.values():
+        if row["slot"] == "weapon" and row["name"].endswith(" Oil"):
+            row["oil"] = True
     return out
 
 
