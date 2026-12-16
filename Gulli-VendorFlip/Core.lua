@@ -189,16 +189,34 @@ end
 
 -- ---------- own prices ----------
 
--- The prices of this character's auction house: one list per realm and faction.
-function ns.MarketKey()
-    local c = me()
-    return (c.realm or "") .. "|" .. (c.faction or "")
+-- The goblin auction houses (Booty Bay, Gadgetzan, Everlook) are a market of their own. Told by
+-- the auctioneer's side, else by the place's name as the client names its area (taken from
+-- DustFlip, MIT).
+ns.NEUTRAL_AREAS = { 35, 976, 2255 }
+function ns.NeutralHouse()
+    if UnitExists and UnitExists("npc") and UnitFactionGroup then
+        local side = UnitFactionGroup("npc")
+        if not (issecretvalue and issecretvalue(side)) then return not (side == "Alliance" or side == "Horde") end
+    end
+    local sub, zone = GetSubZoneText and GetSubZoneText() or "", GetZoneText and GetZoneText() or ""
+    for _, id in ipairs(ns.NEUTRAL_AREAS) do
+        local name = C_Map and C_Map.GetAreaInfo and C_Map.GetAreaInfo(id)
+        if name and name ~= "" and (name == sub or name == zone) then return true end
+    end
+    return false
 end
 
-function ns.Market()
+-- The prices of the auction house that is open: one list per realm and faction, and one per realm
+-- for the goblin houses. `home` is always the faction's own, where the player sells.
+function ns.MarketKey(home)
+    local c = me()
+    return (c.realm or "") .. "|" .. ((ns.neutral and not home) and "Neutral" or (c.faction or ""))
+end
+
+function ns.Market(home)
     if not ns.db then return nil end
     if type(ns.db.markets) ~= "table" then ns.db.markets = {} end
-    local key = ns.MarketKey()
+    local key = ns.MarketKey(home)
     local m = ns.db.markets[key]
     if not m then
         -- prices noted while the realm name was still unknown join the real list
@@ -233,8 +251,13 @@ end
 -- of the scans, else any loaded price addon's. Also its age in days, whether it was held at its
 -- usual level, and where it is from ("lots", "low" or "other").
 function ns.MatPrice(id)
-    local price, age, held, from = ns.MatValue(ns.Market(), id)
+    -- materials are sold at the faction's own auction house, also while a goblin one is open
+    local price, age, held, from = ns.MatValue(ns.Market(true), id)
     if price then return price, age, held, from end
+    if ns.neutral then
+        price, age, held, from = ns.MatValue(ns.Market(), id)
+        if price then return price, age, held, from end
+    end
     local S = ns.Skin
     if not (S and S.AuctionPrice) then return nil end
     local other, days = S.AuctionPrice(id)
@@ -1362,6 +1385,7 @@ local ticker
 -- The auction house closed (or the player walked away): scanning and buying stop, the window goes.
 function ns.AuctionClosed()
     ns.atAH = false
+    ns.neutral = nil
     ns.StopScan()
     if ticker then ticker:Cancel(); ticker = nil end
     local b = ns.buy
@@ -1407,6 +1431,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
     if ns.paused then return end
     if event == "AUCTION_HOUSE_SHOW" then
         ns.atAH = true
+        ns.neutral = ns.NeutralHouse() or nil
         hookQueries()
         scan.next = time() + 1 -- a moment for the auction window to settle
         if not ticker and C_Timer.NewTicker then ticker = C_Timer.NewTicker(1, ns.Tick) end

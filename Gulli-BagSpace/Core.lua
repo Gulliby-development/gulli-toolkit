@@ -420,7 +420,19 @@ function ns.NoteDisenchantTry(id)
 end
 function ns.DisenchantRefused(msg)
     local try = ns.deTry
-    if not (try and ns.db and msg == SPELL_FAILED_CANT_BE_DISENCHANTED and msg ~= nil) then return false end
+    if not (try and ns.db and msg ~= nil) then return false end
+    if msg == SPELL_FAILED_CANT_BE_DISENCHANTED_SKILL then
+        -- the Enchanting skill is too low for this item: passed over for the session, like Skip
+        -- (taken from DustFlip, MIT)
+        ns.deTry = nil
+        if (GetTime and GetTime() or 0) - try.at > ns.NO_DE_WAIT then return false end
+        if ns.SkipDisenchant then ns.SkipDisenchant(try.id) end
+        if ns.HideDisenchant then ns.HideDisenchant() end
+        if ns.Refresh then ns.Refresh(true) end
+        if ns.AimNext then ns.AimNext() end
+        return true
+    end
+    if msg ~= SPELL_FAILED_CANT_BE_DISENCHANTED then return false end
     ns.deTry = nil
     if (GetTime and GetTime() or 0) - try.at > ns.NO_DE_WAIT then return false end
     if type(ns.db.noDE) ~= "table" then ns.db.noDE = {} end

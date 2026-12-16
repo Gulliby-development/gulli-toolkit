@@ -494,9 +494,17 @@ test("disenchant: the skin's rule; what the client flags or the game refused is 
     W.now = W.now + 10
     W.Fire("UI_ERROR_MESSAGE", 50, SPELL_FAILED_CANT_BE_DISENCHANTED)
     eq(ns.db.noDE[61], nil)
+    -- the Enchanting skill is too low: passed over for the session, never remembered as refused
+    SPELL_FAILED_CANT_BE_DISENCHANTED_SKILL = "Your Enchanting skill is not high enough"
+    ns.NoteDisenchantTry(61)
+    W.Fire("UI_ERROR_MESSAGE", 50, SPELL_FAILED_CANT_BE_DISENCHANTED_SKILL)
+    eq(ns.db.noDE[61], nil)
+    eq(ns.deSkip[61], true, "skipped by the queue until /gbs reset")
+    SPELL_FAILED_CANT_BE_DISENCHANTED_SKILL = nil
     -- a broken save is no list; /gbs reset forgets
     SlashCmdList.GULLIBAGSPACE("reset")
     eq(next(ns.db.noDE), nil)
+    eq(ns.deSkip[61], nil)
     assert(ns.DisenchantTarget(0, 1))
     SPELL_FAILED_CANT_BE_DISENCHANTED = nil
     GulliToolkit = nil

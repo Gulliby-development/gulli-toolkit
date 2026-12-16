@@ -827,6 +827,34 @@ test("a scan notes the price of everything it saw; the cheapest key of an item w
     eq(GulliAuction.Normal(ORE), 4)
 end)
 
+test("a goblin auction house keeps its own prices; materials count at the faction's", function()
+    local w = Fake(market({ auctioneer = "Neutral", db = { minGain = 0 }, browse = { { ORE, 9, 10 } } }))
+    local ns = Load()
+    w.ScanAll(ns)
+    eq(ns.neutral, true, "the goblin auctioneer")
+    eq(ns.MarketKey(), "Realm|Neutral")
+    eq(ns.MarketKey(true), "Realm|Alliance")
+    assert(GulliVendorFlipDB.markets["Realm|Neutral"].items[ORE], "noted in the goblin market")
+    local home = GulliVendorFlipDB.markets["Realm|Alliance"]
+    assert(not (home and home.items[ORE]), "the faction's prices are left alone")
+    eq(ns.MatPrice(ORE), 9, "no faction price yet: the goblin one")
+    ns.NotePrice(ns.Market(true), ORE, 4, 100, ns.Today())
+    eq(ns.MatPrice(ORE), 4, "the faction's price, where the materials are sold")
+    ns.AuctionClosed()
+    eq(ns.MarketKey(), "Realm|Alliance", "away from it: the faction's market again")
+end)
+
+test("the goblin auction house is told by its place when nobody is talked to", function()
+    Fake(market({ subzone = "Booty Bay" }))
+    local ns = Load()
+    local old = C_Map
+    C_Map = { GetAreaInfo = function(id) return id == 35 and "Booty Bay" or "Elsewhere" end }
+    eq(ns.NeutralHouse(), true)
+    GetSubZoneText = function() return "Ironforge" end
+    eq(ns.NeutralHouse(), false)
+    C_Map = old
+end)
+
 test("a scan reads the cheapest pages; only the button reads the whole market", function()
     local w = Fake(market({ db = { minGain = 0 } }))
     local ns = Load()
