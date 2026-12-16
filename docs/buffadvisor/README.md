@@ -69,7 +69,10 @@ In a boss fight the game hides some buffs from addons. Buff Advisor then says so
 From stat weights for each spec. They are a model, not a simulation. If you know better, click the place and take another item from the list.
 
 **Where are the prices?**
-Buff Advisor does not count gold. With a price addon such as Auctionator, the tooltip of an item you do not have shows its auction price.
+With a price addon such as Auctionator, every item of the kit shows its auction price: small in the list of slots and beside each item under **Replace with**. The overview adds up what one of everything costs. Juju Power and Juju Might cost what their E'ko does, since Witch Doctor Mau'ari gives one Juju for one E'ko. Without a price addon no prices show.
+
+**Why plain Intellect and not the Owl elixir?**
+The 2% crit of the new elixirs counts once. One elixir of the kit carries it; where another one would only repeat the crit, the kit takes a plain elixir with the same stat, or the cheaper of two equal ones.
 
 <details>
 <summary>Technical details</summary>

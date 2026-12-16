@@ -547,11 +547,25 @@ function ns.Score(it, w, hand)
     return s
 end
 
+-- Items whose price is another item's: Witch Doctor Mau'ari in Everlook gives 3 Juju for 3 E'ko
+-- (Winterfall E'ko -> Juju Power, Frostmaul E'ko -> Juju Might), so a Juju costs what its E'ko
+-- does at the auction, or its own price when that is lower.
+ns.PRICE_AS = { [12451] = 12431, [12460] = 12436 }
 function ns.Price(id)
     local S = ns.Skin
     if not (S and S.AuctionPrice) then return nil end
-    local p = S.AuctionPrice(id)
-    return tonumber(p) and p > 0 and p or nil
+    local p = tonumber((S.AuctionPrice(id)))
+    p = p and p > 0 and p or nil
+    -- an item a quest gives one for one for another item costs what that item does
+    local from = ns.PRICE_AS[id]
+    local q = from and tonumber((S.AuctionPrice(from)))
+    if q and q > 0 and (not p or q < p) then return q end
+    return p
+end
+-- What the auction asks for one, short (no copper from 1 gold on), or nil without a price.
+function ns.PriceText(id)
+    local p = id and ns.Price(id)
+    return p and ns.Skin.MoneyText(p, true) or nil
 end
 
 -- Do two items clash (one buff wins)? The same group, or a stat both give. With elixirs the 2%
@@ -709,7 +723,7 @@ function ns.Env()
         w = spec.w, spec = spec.key, class = class, level = playerLevel(), context = ns.Context(),
         main = weaponSubclass(MAIN_HAND), off = weaponSubclass(OFF_HAND), school = boss and boss[3] or nil,
         role = ns.Role(spec.key), spell = spec.spell and true or false, eng = ns.Engineering(),
-        zoneRaid = ns.ZoneRaid(boss),
+        zoneRaid = ns.ZoneRaid(boss), price = ns.Price,
         melee = not spec.spell and class ~= "HUNTER",
         -- a cat's weapon does not swing (a shaman's imbue is a spell, but an oil or stone still goes on)
         noWeapon = spec.key == "FERAL",
@@ -726,13 +740,87 @@ function ns.Optional(slot, context)
     return false
 end
 
+-- The 2% crit some elixirs add counts once for the whole block (crit does not stack), so only
+-- one elixir, the carrier, is worth its crit: the one no plain elixir matches (Sages: 25 Spirit
+-- and crit against Greater Spirit's 18). Every other place then takes, among the elixirs that
+-- give it the same, the one without a wasted crit or the cheaper one at the auction (Greater
+-- Intellect for the Owl). Only equals are swapped, never a stronger elixir for a cheaper one,
+-- and never the player's own pick. block: { e = the kit entry, pick, full, want } per place.
+local EPS = 1e-6
+local function settleElixirs(block, env)
+    local price = type(env.price) == "function" and env.price or function() return nil end
+    local function plain(it)
+        if not (it.stats and it.stats.CRIT) then return ns.Score(it, env.w) end
+        local copy = {}
+        for k, v in pairs(it.stats) do if k ~= "CRIT" then copy[k] = v end end
+        return ns.Score({ stats = copy, pct = it.pct }, env.w)
+    end
+    local function hasCrit(c) return c.it.stats and c.it.stats.CRIT and true or false end
+    local function fits(b, c)
+        if b.want and b.pick.it.stats and b.pick.it.stats[b.want] and not (c.it.stats and c.it.stats[b.want]) then return false end
+        for _, o in ipairs(block) do
+            if o ~= b and shares(c.it, o.pick.it, true) then return false end
+        end
+        return true
+    end
+    -- the carrier: the player's own crit elixir, else the one that loses the most without it
+    local carrier, most, premium
+    for _, b in ipairs(block) do
+        if hasCrit(b.pick) and not b.e.off then
+            if b.e.pinned then carrier = b; break end
+            local alt
+            for _, c in ipairs(b.full) do
+                if not hasCrit(c) and fits(b, c) and (not alt or better(c, alt)) then alt = c end
+            end
+            local loss = alt and (plain(b.pick.it) - plain(alt.it)) or math.huge
+            local pp, pa = price(b.pick.id), alt and price(alt.id)
+            local extra = pp and pa and (pp - pa) or nil
+            if not carrier or loss > most + EPS
+                or (math.abs(loss - most) <= EPS and extra and premium and extra < premium) then
+                carrier, most, premium = b, loss, extra
+            end
+        end
+    end
+    for _, b in ipairs(block) do
+        if not b.e.pinned then
+            local counts = carrier == nil or carrier == b
+            -- scored afresh: a list of a later place already counts its crit as given
+            local function eff(c) return counts and ns.Score(c.it, env.w) or plain(c.it) end
+            local top, now = eff(b.pick), b.pick
+            for _, c in ipairs(b.full) do
+                if c.id ~= b.pick.id and math.abs(eff(c) - top) <= EPS and fits(b, c) then
+                    local pc, pn = price(c.id), price(now.id)
+                    local take
+                    if pc and pn and pc ~= pn then take = pc < pn
+                    else
+                        -- no prices: the one without a wasted crit, then the lower, simpler elixir
+                        local wc, wn = not counts and hasCrit(c), not counts and hasCrit(now)
+                        if wc ~= wn then take = wn
+                        else take = (c.it.level or 0) < (now.it.level or 0) end
+                    end
+                    if take then now = c end
+                end
+            end
+            if now ~= b.pick then
+                local e = b.e
+                -- say why only when a crit elixir gave way to a plain one
+                e.critOnce = hasCrit(b.pick) and not hasCrit(now) and carrier and carrier.pick.id or nil
+                local list = { { id = now.id, it = now.it, score = top } }
+                for _, c in ipairs(e.list) do if c.id ~= now.id then list[#list + 1] = c end end
+                e.list, e.pick, e.best = list, now.id, now.id
+                b.pick = now
+            end
+        end
+    end
+end
+
 -- The kit: one entry per slot that has a candidate, { slot, pick, best, list, optional }.
 -- pick is the item of the slot (the strongest, or the player's own), best the strongest. Plain
 -- rules: env is given, so the tests run it without a game.
 function ns.Picks(env)
     local lists = {}
     for _, slot in ipairs(ns.SLOTS) do lists[slot] = candidates(slot, env) end
-    local out, before = {}, {}
+    local out, before, block = {}, {}, {}
     local elixirAt = {}
     for i, slot in ipairs(ns.ELIXIR_SLOTS) do elixirAt[slot] = i end
     local plan = ns.ElixirPlan(env.class, env.spec)
@@ -782,12 +870,17 @@ function ns.Picks(env)
             for _, c in ipairs(pin and list or {}) do
                 if c.id == pin then pick, pinned = c, true; break end
             end
-            if at then before[#before + 1] = pick end
+            if at then
+                before[#before + 1] = pick
+                block[#block + 1] = { pick = pick, full = lists[slot], want = plan and plan[at] }
+            end
             out[#out + 1] = { slot = slot, pick = pick.id, best = list[1].id, list = list, pinned = pinned,
                               off = type(env.skip) == "table" and env.skip[slot] and true or false,
                               optional = ns.Optional(slot, env.context) }
+            if at then block[#block].e = out[#out] end
         end
     end
+    settleElixirs(block, env)
     return out
 end
 
@@ -997,7 +1090,7 @@ function ns.Kit()
         local bySlot = {}
         for _, e in ipairs(kit) do bySlot[e.slot] = e end
         for _, e in ipairs(kit) do
-            local r = { slot = e.slot, pick = e.pick, best = e.best, list = e.list, optional = e.optional,
+            local r = { slot = e.slot, pick = e.pick, best = e.best, list = e.list, optional = e.optional, critOnce = e.critOnce,
                         pinned = e.pinned, off = e.off, fight = ns.FIGHT[e.slot] or false }
             r.use = e.use
             r.count = r.use and itemCount(r.use) or 0
@@ -1045,7 +1138,7 @@ function ns.ShownKit()
         }
         local out = {}
         for _, e in ipairs(ns.Picks(env)) do
-            out[#out + 1] = { slot = e.slot, pick = e.pick, best = e.best, list = e.list, optional = e.optional,
+            out[#out + 1] = { slot = e.slot, pick = e.pick, best = e.best, list = e.list, optional = e.optional, critOnce = e.critOnce,
                               state = "view", count = 0 }
         end
         return out, env
@@ -1138,6 +1231,7 @@ function ns.Why(r, env)
         if it.own then return L.WHY_POISON end
         return L.WHY_WEAPON:format(ns.Effect(it), spec)
     end
+    if r.critOnce then return L.WHY_CRIT_ONCE:format(ns.Effect(it), ns.ItemName(r.critOnce)) end
     return L.WHY_STATS:format(ns.Effect(it), spec)
 end
 
