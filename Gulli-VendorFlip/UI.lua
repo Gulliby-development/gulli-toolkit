@@ -89,6 +89,18 @@ function ns.LineTip(line)
     local out = { lot:format(line.left or line.n, S.MoneyText(math.floor(each + 0.5)), S.MoneyText(sellEach)) }
     if line.left then out[2] = L.TIP_ONE:format(S.MoneyText(line.gain))
     else out[2] = L.TIP_ALL:format(line.n, S.MoneyText(line.gain)) end
+    -- bought to disenchant: what it is made of, each material at what it sells for, and the limit
+    local parts = line.mode == "d" and ns.DisenchantParts(line)
+    if parts then
+        for _, m in ipairs(parts.rows) do
+            local name = ns.ItemInfo(m.id) or "..."
+            local text = ("%s x%s"):format(name, (("%.2f"):format(m.n):gsub("0+$", ""):gsub("%.$", "")))
+            if m.price then text = text .. ", " .. S.MoneyText(math.floor(m.price + 0.5)) end
+            if m.held then text = text .. " (" .. L.TIP_DE_HELD .. ")" end
+            out[#out + 1] = S.Hex(S.MUTED) .. text .. "|r"
+        end
+        out[#out + 1] = L.TIP_DE_CAP:format(S.MoneyText(parts.cap))
+    end
     return out
 end
 
@@ -210,7 +222,7 @@ function ns.ScanLine()
     -- nobody knows how many pages the whole market has: its bar fills with the lots looked at
     if s.phase == "browse" then return browse:format(#s.results), s.full and 0 or math.min(1, s.pages / s.maxPages) end
     if s.phase == "sift" then return browse:format(#s.results), #s.results > 0 and s.sifted / #s.results or 1 end
-    if s.phase == "detail" then return L.SCAN_DETAIL:format(math.min(s.done + 1, s.n), s.n), s.n > 0 and s.done / s.n or 0 end
+    if s.phase == "detail" or s.phase == "mats" then return L.SCAN_DETAIL:format(math.min(s.done + 1, s.n), s.n), s.n > 0 and s.done / s.n or 0 end
     if time() < s.quietUntil then return L.SCAN_QUIET, 0 end
     local left = ns.NextIn()
     if not left then return L.SCAN_OFF, 0 end

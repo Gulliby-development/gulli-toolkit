@@ -924,6 +924,169 @@ test("the disenchant list has its own switch; the vendor list's kinds and ticks 
     eq(#ns.Shown("d"), 0)
 end)
 
+test("a material's price is the lot a tenth of the units reach, never one cheap lot or the player's own", function()
+    Fake({})
+    local ns = Load()
+    eq(ns.SharePrice({ { 100, 1 }, { 400, 50 }, { 500, 49 } }), 400, "one unit at 1s is no price: ten of a hundred are needed")
+    eq(ns.SharePrice({ { 400, 50 } }), 400)
+    eq(ns.SharePrice({ { 100, 20, 20 }, { 400, 50 } }), 400, "the player's own lot does not count")
+    eq(ns.SharePrice({ { 500, 5 }, { 300, 5 } }), 300, "sorted first")
+    eq(ns.SharePrice({}), nil)
+    eq(ns.SharePrice({ { 100, 3, 3 } }), nil, "only own lots: no price")
+    eq(select(2, ns.SharePrice({ { 100, 3 }, { 200, 7, 2 } })), 8, "the units on sale without the own")
+end)
+
+test("a material that jumped counts at most a quarter over its usual price, once three days are known", function()
+    Fake({})
+    local ns = Load()
+    local m = ns.NewMarket()
+    local mats = ns.MatMarket(m)
+    ns.NotePrice(mats, 1, 400, 10, 100)
+    ns.NotePrice(mats, 1, 420, 10, 101)
+    eq(ns.MatValue(m, 1, 101), 420, "two days: no usual price yet")
+    ns.NotePrice(mats, 1, 1500, 10, 102)
+    local price, age, held, from = ns.MatValue(m, 1, 102)
+    eq(price, math.floor(420 * ns.SPIKE), "the median of 400, 420 and 1500 is 420")
+    eq(age, 0); eq(held, true); eq(from, "lots")
+    ns.NotePrice(mats, 1, 430, 10, 103)
+    price, age, held = ns.MatValue(m, 1, 103)
+    eq(price, 430); eq(held, false, "a usual price is left alone")
+    -- lots read too long ago give way to the lowest buyout the scans noted
+    ns.NotePrice(m, 1, 380, 10, 106)
+    price, age, held, from = ns.MatValue(m, 1, 106)
+    eq(price, 380); eq(from, "low")
+    eq(ns.MatValue(m, 2, 106), nil, "never seen")
+    eq(ns.MatValue({ n = 0, items = {}, mats = "broken" }, 1, 106), nil, "a broken save")
+    -- old material prices leave with the rest
+    ns.PrunePrices(m, 200)
+    eq(next(mats.items), nil)
+end)
+
+test("a scan reads the materials' lots first and values gear with them, each material at most every 15 minutes", function()
+    -- one bait unit of dust at 1c under 50 at 4s: the browse says 1c, the lots say 4s
+    local w = Fake(deMarket({ browse = { { SDUST, 1 }, { LMAGIC, 900 }, { GLIMMER, 3000 }, { RING, 200 }, { AXE, 2000 } },
+        commodity = { [SDUST] = { { 1, 1 }, { 400, 50 } }, [LMAGIC] = { { 900, 10 } }, [GLIMMER] = { { 3000, 4 } } } }))
+    local ns = Load()
+    w.ScanAll(ns)
+    eq(ns.MatPrice(SDUST), 400, "the price of the dust is its lots', not the bait's")
+    eq(ns.OwnPrice(SDUST), 1, "the lowest buyout stays what the market shows")
+    local vest = ns.Shown("d")[2]
+    eq(vest.id, RING)
+    eq(vest.value, math.floor((0.8 * 1.5 * 400 + 0.2 * 1.5 * 900) * ns.DE_CUT))
+    local mats = 0
+    for _, key in ipairs(w.searches) do if key.itemID == SDUST or key.itemID == LMAGIC or key.itemID == GLIMMER then mats = mats + 1 end end
+    eq(mats, 3, "the three materials on sale were read")
+    eq(#w.searches, 3 + ns.MAT_UNSEEN + 2, "the three on sale, two nobody was seen selling, then the two pieces of gear")
+    eq(w.searches[1].itemID, SDUST, "the materials on sale go first, in the table's order")
+    eq(w.searches[2].itemID, LMAGIC); eq(w.searches[3].itemID, GLIMMER)
+    -- the next scan a minute later reads other materials, never the same again
+    local before = #w.searches
+    w.ScanAll(ns)
+    for i = before + 1, #w.searches do
+        local id = w.searches[i].itemID
+        assert(id ~= SDUST and id ~= LMAGIC and id ~= GLIMMER, "a material read again too soon")
+    end
+    -- nothing of this for a character without Enchanting
+    w = Fake(deMarket({ enchanter = false }))
+    ns = Load()
+    w.ScanAll(ns)
+    eq(#w.searches, 0, "no material is read, and nothing sells to a vendor for more")
+end)
+
+test("gear is bought to disenchant only up to nine tenths of what it gives", function()
+    local worth = math.floor((0.8 * 1.5 * 400 + 0.2 * 1.5 * 900) * 0.95)   -- 712
+    local w = Fake(deMarket({ browse = { { SDUST, 400 }, { LMAGIC, 900 }, { RING, 600 } },
+        lots = { [RING] = { { 801, 1, 600 }, { 802, 1, 650 }, { 803, 1, 700 } } } }))
+    local ns = Load()
+    eq(ns.DisenchantCap(worth), 640)
+    w.ScanAll(ns)
+    local shown = ns.Shown("d")
+    eq(#shown, 1, "6s is under the limit of 6s40; 6s50 and 7s would gain on paper and are left")
+    eq(shown[1].cost, 600); eq(shown[1].value, worth); eq(shown[1].cap, 640)
+    eq(shown[1].gain, worth - 600, "the gain is still counted from the whole worth")
+    -- a line whose price went over the limit is never bid on
+    ns.SetView("d")
+    shown[1].pay = 645
+    ns.Click(shown[1])
+    eq(shown[1].state, "lose")
+    for _, c in ipairs(w.calls) do assert(not c:find("^bid"), "a bid over the limit") end
+    -- the cheapest lot over the limit: the item is not even searched
+    w = Fake(deMarket({ browse = { { SDUST, 400 }, { LMAGIC, 900 }, { RING, 650 } }, lots = { [RING] = { { 801, 1, 650 } } } }))
+    ns = Load()
+    w.ScanAll(ns)
+    for _, key in ipairs(w.searches) do assert(key.itemID ~= RING, "searched gear over the limit") end
+end)
+
+test("an enchanter's scan asks for green to purple gear by itself when the market is bigger than its pages", function()
+    local PURPLE = 6004
+    local items = {}
+    for k, v in pairs(DE_ITEMS) do items[k] = v end
+    items[PURPLE] = { "Purple Blade", 4, 90, 1, 2, 45 }
+    items[11177] = { "Small Radiant Shard", 3, 1, 10, 7 }
+    local spec = deMarket({ items = items, partial = true,
+        browse = { { SDUST, 400 }, { LMAGIC, 900 }, { GLIMMER, 3000 }, { 11177, 5000 }, { RING, 200 }, { PURPLE, 9000 }, { SHIRT, 100 } },
+        commodity = { [SDUST] = { { 400, 50 } }, [LMAGIC] = { { 900, 10 } }, [GLIMMER] = { { 3000, 4 } }, [11177] = { { 5000, 9 } } },
+        lots = { [RING] = { { 801, 1, 200 } }, [PURPLE] = { { 831, 1, 9000 } } } })
+    local w = Fake(spec)
+    local ns = Load()
+    ns.MAX_PAGES, ns.GEAR_PAGES = 1, 1
+    w.Fire("AUCTION_HOUSE_SHOW")
+    assert(ns.Scan(true))
+    w.Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+    eq(#w.queries, 2, "the first pass ended at its last page: the gear pass follows")
+    local q = w.queries[2]
+    eq(#q.filters, 3, "green, blue and purple")
+    eq(q.itemClassFilters[1].classID, 2); eq(q.itemClassFilters[2].classID, 4)
+    eq(ns.scan.phase, "browse")
+    w.Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+    w.AnswerSearches()
+    w.RunTimers()
+    eq(ns.scan.phase, "idle")
+    local n = { [RING] = 0, [PURPLE] = 0 }
+    for _, key in ipairs(w.searches) do if n[key.itemID] then n[key.itemID] = n[key.itemID] + 1 end end
+    eq(n[RING], 1, "found by both passes, searched once")
+    eq(n[PURPLE], 1)
+    local blade
+    for _, line in ipairs(ns.Shown("d")) do if line.id == PURPLE then blade = line end end
+    assert(blade, "a purple is on the list")
+    eq(blade.value, math.floor(3 * 5000 * ns.DE_CUT), "item level 45: three Small Radiant Shards")
+    -- its tooltip says what it is made of and the limit
+    local tip = table.concat(ns.LineTip(blade), "\n")
+    assert(tip:find("Small Radiant Shard x3", 1, true), tip)
+    assert(tip:find("on average", 1, true), tip)
+    assert(tip:find("nine tenths", 1, true), tip)
+    -- the whole market in one go, a client without the filters, or no Enchanting: one pass
+    for _, extra in ipairs({ { partial = false }, { noFilters = true }, { enchanter = false } }) do
+        local sp = deMarket({ items = items, partial = true, browse = spec.browse, commodity = spec.commodity, lots = spec.lots })
+        for k, v in pairs(extra) do sp[k] = v end
+        w = Fake(sp)
+        ns = Load()
+        ns.MAX_PAGES, ns.GEAR_PAGES = 1, 1
+        w.Fire("AUCTION_HOUSE_SHOW")
+        assert(ns.Scan(true))
+        w.Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+        eq(#w.queries, 1)
+        w.AnswerSearches(); w.RunTimers()
+        eq(ns.scan.phase, "idle")
+    end
+end)
+
+test("the lot's own item level counts when the auction house names it", function()
+    local w = Fake(deMarket({ browse = { { SDUST, 400 }, { LMAGIC, 900 }, { GLIMMER, 3000 } } }))
+    local ns = Load()
+    w.Fire("AUCTION_HOUSE_SHOW")
+    ns.scan.de = true
+    ns.NotePrice(ns.Market(), SDUST, 400, 1, ns.Today())
+    ns.NotePrice(ns.Market(), LMAGIC, 900, 1, ns.Today())
+    ns.NotePrice(ns.Market(), 10939, 2700, 1, ns.Today())
+    local function de(id, key) return ns.DeOf(id, key) end
+    local plain = ns.Candidates({ { itemKey = { itemID = RING, itemLevel = 0 }, minPrice = 100 } }, de, "d")[1]
+    eq(plain.level, 12, "the item's own level")
+    local high = ns.Candidates({ { itemKey = { itemID = RING, itemLevel = 18 }, minPrice = 100 } }, de, "d")[1]
+    eq(high.level, 18)
+    assert(high.sell > plain.sell, "level 18 is the next band: more dust")
+end)
+
 test("the sound rings from the gain the player set", function()
     local rang
     local function run(at)
