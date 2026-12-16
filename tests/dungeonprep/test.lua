@@ -3565,6 +3565,44 @@ test("the run tracker: coins picked up and experience of one run, zero after a r
     W.guids, GetMoney, UnitXP, UnitXPMax, GetInstanceInfo = nil, nil, nil, nil, nil
 end)
 
+test("the run tracker: each dungeon and each copy counts its own coins", function()
+    local W = Fake({ level = 60, areas = AREAS, instance = "party" })
+    local money, map = 500, 230
+    GetMoney = function() return money end
+    GetInstanceInfo = function() return "Blackrock Depths", "party", 1, "", 5, 0, false, map end
+    GulliFarmTrack = { api = 1, Items = function() return {} end, Worth = function() return 0, 0 end }
+    local ns = Load()
+    local function loot(n)
+        money = money + n; W.Fire("PLAYER_MONEY"); W.Fire("CHAT_MSG_MONEY", "x"); W.now = W.now + 30
+    end
+    local function out() W.instance = "none"; W.Fire("PLAYER_ENTERING_WORLD", false, false) end
+    local function enter(m) map = m; W.instance = "party"; W.Fire("PLAYER_ENTERING_WORLD", false, false) end
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    loot(100)
+    eq(ns.RunStat().money, 100)
+    out(); W.now = W.now + 60; enter(329); loot(200)
+    eq(ns.RunStat().money, 200, "another dungeon starts from zero")
+    out(); W.now = W.now + 60; enter(429); loot(300)
+    eq(ns.RunStat().money, 300)
+    -- the worth of the loot was just asked; money that comes without a loot line is still no loot
+    W.now = W.now + 100
+    assert(ns.RunLoot(), "the loot tile asks Farm Tracker")
+    money = money + 5000; W.Fire("PLAYER_MONEY")
+    eq(ns.RunStat().money, 300, "a gain right after the loot tile drew is not looted coins")
+    -- a walk out and back in keeps the copy's coins; the same dungeon the next day is another copy
+    out(); W.now = W.now + 60; enter(429)
+    eq(ns.RunStat().money, 300, "out and back in: the same copy")
+    out(); W.now = W.now + ns.RUN_GAP + 1; enter(429)
+    eq(ns.RunStat().money, 0, "hours later with no reset line: another copy")
+    -- a raid's run is its lockout: a long break keeps its coins
+    W.instance = "raid"; map = 9001; W.Fire("PLAYER_ENTERING_WORLD", false, false); loot(40)
+    W.instance = "none"; W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    W.now = W.now + ns.RUN_GAP + 1
+    W.instance = "raid"; W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    eq(ns.RunStat().money, 40, "a raid keeps its coins over a break")
+    GulliFarmTrack, GetMoney, GetInstanceInfo = nil, nil, nil
+end)
+
 test("the run tracker: the loot's worth from Farm Tracker and today's Reals in the corner", function()
     local W = Fake({ level = 60, areas = AREAS, instance = "party" })
     local money = 500

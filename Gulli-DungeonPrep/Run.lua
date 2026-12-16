@@ -22,6 +22,13 @@ local function inside()
     return ok and (kind == "party" or kind == "raid") or false
 end
 
+-- A raid's run is its lockout (Map.lua), so a long break there starts nothing.
+local function inRaid()
+    local ok, kind = false, nil
+    if IsInInstance then ok, kind = IsInInstance() end
+    return ok and kind == "raid" or false
+end
+
 local function instanceMap()
     if not GetInstanceInfo then return nil end
     local id = select(8, GetInstanceInfo())
@@ -35,15 +42,19 @@ end
 
 -- The numbers of one visit: ns.db.runStat = { map, copy, who, money, xp, at }. One copy of an
 -- instance is one reset (owner, 2026-12-02): another copy, another instance or another
--- character starts from zero, a reload and a walk out and back in keep them.
+-- character starts from zero, a reload and a walk out and back in keep them. The same instance
+-- dungeon again after ns.RUN_GAP with nothing counted (`last`) is another copy too: a reset nobody told us
+-- of (a member whose leader reset) must not add one visit's coins to the next.
 local function fresh(map, copy)
-    local s = { map = map, copy = copy, who = me(), money = 0, xp = 0, at = time() }
+    local t = time()
+    local s = { map = map, copy = copy, who = me(), money = 0, xp = 0, at = t, last = t }
     ns.db.runStat = s
     return s
 end
 
 local lastMoney, lastXP, lastMax
-local pendMoney, pendAt, lootAt, questMoney, questAt
+-- coinAt: when the game last said coins were looted (apart from the worth's lootAt below)
+local pendMoney, pendAt, coinAt, questMoney, questAt
 
 local function baseline()
     local m = GetMoney and GetMoney()
@@ -54,7 +65,7 @@ local function baseline()
     else
         lastXP, lastMax = nil, nil
     end
-    pendMoney, pendAt, lootAt, questMoney, questAt = nil, nil, nil, nil, nil
+    pendMoney, pendAt, coinAt, questMoney, questAt = nil, nil, nil, nil, nil
 end
 
 function ns.RunStat()
@@ -130,6 +141,8 @@ end
 -- is left only through a loading screen, so without one (`loading` false) a moment where the
 -- game says "not inside" changes nothing: the tracker never goes while the player is inside.
 local function forget()
+    local s = ns.inRun and ns.db and ns.db.runStat
+    if s then s.last = time() end
     lootBase, lootAt, lootWorth = nil, nil, nil
     ns.inRun, ns.runClosed, ns.seenWing, ns.seenAt, ns.seenHow = nil, nil, nil, nil, nil
     ns.manualWing, ns.manualAt = nil, nil
@@ -148,7 +161,8 @@ function ns.RunEnter(loading)
     ns.manualWing, ns.manualAt = nil, nil
     baseline()
     lootBase, lootAt, lootWorth = nil, nil, nil
-    if not s or s.who ~= me() or (map and s.map and s.map ~= map) then
+    if not s or s.who ~= me() or (map and s.map and s.map ~= map)
+        or (not inRaid() and time() - (s.last or s.at or 0) > ns.RUN_GAP) then
         fresh(map)
     elseif map and not s.map then
         s.map = map
@@ -472,7 +486,7 @@ end
 
 local function addMoney(n)
     local s = ns.RunStat()
-    if s and n > 0 then s.money = (s.money or 0) + n end
+    if s and n > 0 then s.money, s.last = (s.money or 0) + n, time() end
 end
 
 local function vendorOpen()
@@ -494,7 +508,7 @@ function ns.RunMoney()
         gain, questMoney = gain - take, questMoney - take
         if gain <= 0 then return false end
     end
-    if lootAt and t - lootAt <= ns.RUN_MONEY_WAIT then
+    if coinAt and t - coinAt <= ns.RUN_MONEY_WAIT then
         addMoney(gain)
         return true
     end
@@ -507,7 +521,7 @@ end
 function ns.RunLootMoney()
     if not ns.RunStat() then return false end
     local t = now()
-    lootAt = t
+    coinAt = t
     local had = pendMoney and pendAt and t - pendAt <= ns.RUN_MONEY_WAIT and pendMoney or nil
     pendMoney, pendAt = nil, nil
     if had then addMoney(had) return true end
@@ -533,7 +547,7 @@ function ns.RunXP()
     lastXP, lastMax = xp, max
     local s = ns.RunStat()
     if not s or gain <= 0 then return false end
-    s.xp = (s.xp or 0) + gain
+    s.xp, s.last = (s.xp or 0) + gain, time()
     return true
 end
 
