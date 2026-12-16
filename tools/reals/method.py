@@ -102,6 +102,15 @@ def lua_list(path):
             ids[int(npc)] = int(n)
     return ids
 
+# A Blizzard hotfix newer than Method's table: name -> (Reals it gives now, the hotfix's date). It wins
+# over a snapshot fetched before that date, until Method's table says the same.
+HOTFIX = {
+    "Cinder": (1, "2026-12-15"),
+    "Bolt": (1, "2026-12-15"),
+    "Snowtalon": (1, "2026-12-15"),
+    "Vitrix": (1, "2026-12-15"),
+}
+
 
 def journal_names(path=JOURNAL):
     names = {}
@@ -122,6 +131,9 @@ def check(snapshot=None):
     lines = []
     for dungeon, bosses in sorted((snap.get("dungeons") or {}).items()):
         for boss, qty in bosses:
+            fix = HOTFIX.get(boss)
+            if fix and str(snap.get("fetched") or "") < fix[1]:
+                qty = fix[0]
             if qty is None:
                 continue
             npcs = NAMES.get(boss) or known.get(boss)

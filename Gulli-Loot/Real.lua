@@ -22,7 +22,8 @@ ns.REAL_DUNGEONS = { [109] = true, [230] = true, [229] = true, [429] = true, [28
 ns.REAL_NAMES = { ["Blackmaw Hold"] = true, ["Shaper's Terrace"] = true }
 -- The bosses that give one, by npc id: Wowhead WoW Forever's "Dropped by" list of the currency
 -- (2026-12-01), which Method's per-dungeon table matches, whatever their level (Atal'alarion is
--- 50; Gerstahn, the Dire Maul North guards and the Shaper's Terrace minibosses give none). With the
+-- 50; Gerstahn and the Dire Maul North guards give none). The Shaper's Terrace minibosses Cinder,
+-- Bolt, Snowtalon and Vitrix give one since the hotfix of 2026-12-15. With the
 -- npc of the fight the encounter is (the Avatar of Hakkar, Izha'Rel, Balnazzar, whom Dathrohan becomes;
 -- AllTheThings' daily Real quests name the Avatar and Balnazzar). The arena of Blackrock Depths
 -- gives none (Method lists its six at 0). Dungeon Journal's REAL_BOSSES is the same list.
@@ -44,6 +45,7 @@ for _, npc in ipairs({
     247206, 247198, 247195, 247209, 247207, 247231, 247234,
     -- The Shaper's Terrace
     253201, 261813, 261812, 262127, 253214, 261811, 261809,
+    261974, 262081, 262297, 272561,  -- Cinder, Bolt, Snowtalon, Vitrix (hotfix of 2026-12-15)
 }) do ns.REAL_BOSSES[npc] = true end
 
 -- The encounter ids of ENCOUNTER_END (Dungeon Journal's MapData, from ForeverDungeonRoutes) that
@@ -63,6 +65,7 @@ for _, id in ipairs({
     472, 474, 476, 475, 477, 478, 480, 479, 481, 482, 483, 484, -- Stratholme
     3315, 3322, 3336, 3327, 3323, 3334,                     -- Blackmaw Hold
     3498, 3507, 3500, 3501, 3502,                           -- The Shaper's Terrace
+    3503, 3505, 3597, 3600,                                 -- its minibosses, since 2026-12-15
 }) do ns.REAL_ENCOUNTERS[id] = true end
 for _, id in ipairs({
     227, 229, 228, 230, 231, 241, 243,  -- Blackrock Depths: Gerstahn, Grebmar, Roccor, the arena, Loregrain, Plugger, the Seven

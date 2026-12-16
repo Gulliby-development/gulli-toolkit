@@ -38,6 +38,8 @@ for _, npc in ipairs({
     247206, 247198, 247195, 247209, 247207, 247231, 247234,
     -- The Shaper's Terrace
     253201, 261813, 261812, 262127, 253214, 261811, 261809,
+    -- its minibosses Cinder, Bolt, Snowtalon and Vitrix, since the hotfix of 2026-12-15
+    261974, 262081, 262297, 272561,
 }) do ns.REAL_BOSSES[npc] = 1 end
 -- The last bosses that give more than one (Method's table): npc -> how many.
 for npc, n in pairs({ [9019] = 2, [9568] = 3, [10363] = 3, [11501] = 3, [10440] = 2 }) do ns.REAL_BOSSES[npc] = n end
