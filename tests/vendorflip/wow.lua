@@ -39,7 +39,14 @@ function W.Base(spec)
     UnitClass = function() return "Priest", spec.class or "PRIEST" end
     UnitLevel = function(u) if u == "player" then return W.level end return 60 end
     UnitRace = function() return "Human", spec.race or "Human" end
-    UnitFactionGroup = function() return spec.faction or "Alliance" end
+    -- spec.auctioneer: the side of the auctioneer talked to ("Neutral" for a goblin one)
+    UnitFactionGroup = function(u)
+        if u == "npc" then return spec.auctioneer end
+        return spec.faction or "Alliance"
+    end
+    UnitExists = function(u) return u == "npc" and spec.auctioneer ~= nil end
+    GetSubZoneText = function() return spec.subzone or "" end
+    GetZoneText = function() return spec.zone or "" end
     GetRealmName = function() return spec.realm or "Realm" end
     InCombatLockdown = function() return W.combat end
     time = function() return W.now end

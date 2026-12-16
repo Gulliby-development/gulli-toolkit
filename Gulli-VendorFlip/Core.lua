@@ -31,7 +31,12 @@ ns.DETAIL_MIN = 5
 ns.QUIET = 20         -- seconds the scan waits after a search of the player (or another addon)
 ns.MAX_PAGES = 40     -- browse pages a scan reads at most
 ns.DETAIL_MAX = 30    -- lots read per scan (searches are limited to 100 a minute)
-ns.PAGE_WAIT = 10     -- seconds a browse page may take
+ns.PAGE_WAIT = 10     -- seconds the first page of a browse may take
+-- A further page is asked for again when it does not come, each time with a longer wait, before
+-- the browse gives up (taken from DustFlip, MIT)
+ns.PAGE_WAITS = { 2.5, 4, 5.5 }
+ns.EXTRA_MAX = 3000   -- browse results of the player's own searches kept for the next scan
+ns.EXTRA_KEEP = 120   -- seconds they stay worth valuing
 ns.SEARCH_WAIT = 4    -- seconds a search may take
 ns.SEARCH_GAP = 0.2
 ns.QUOTE_WAIT = 6     -- seconds the auction house has to answer a price or a purchase
@@ -189,16 +194,34 @@ end
 
 -- ---------- own prices ----------
 
--- The prices of this character's auction house: one list per realm and faction.
-function ns.MarketKey()
-    local c = me()
-    return (c.realm or "") .. "|" .. (c.faction or "")
+-- The goblin auction houses (Booty Bay, Gadgetzan, Everlook) are a market of their own. Told by
+-- the auctioneer's side, else by the place's name as the client names its area (taken from
+-- DustFlip, MIT).
+ns.NEUTRAL_AREAS = { 35, 976, 2255 }
+function ns.NeutralHouse()
+    if UnitExists and UnitExists("npc") and UnitFactionGroup then
+        local side = UnitFactionGroup("npc")
+        if not (issecretvalue and issecretvalue(side)) then return not (side == "Alliance" or side == "Horde") end
+    end
+    local sub, zone = GetSubZoneText and GetSubZoneText() or "", GetZoneText and GetZoneText() or ""
+    for _, id in ipairs(ns.NEUTRAL_AREAS) do
+        local name = C_Map and C_Map.GetAreaInfo and C_Map.GetAreaInfo(id)
+        if name and name ~= "" and (name == sub or name == zone) then return true end
+    end
+    return false
 end
 
-function ns.Market()
+-- The prices of the auction house that is open: one list per realm and faction, and one per realm
+-- for the goblin houses. `home` is always the faction's own, where the player sells.
+function ns.MarketKey(home)
+    local c = me()
+    return (c.realm or "") .. "|" .. ((ns.neutral and not home) and "Neutral" or (c.faction or ""))
+end
+
+function ns.Market(home)
     if not ns.db then return nil end
     if type(ns.db.markets) ~= "table" then ns.db.markets = {} end
-    local key = ns.MarketKey()
+    local key = ns.MarketKey(home)
     local m = ns.db.markets[key]
     if not m then
         -- prices noted while the realm name was still unknown join the real list
@@ -233,8 +256,13 @@ end
 -- of the scans, else any loaded price addon's. Also its age in days, whether it was held at its
 -- usual level, and where it is from ("lots", "low" or "other").
 function ns.MatPrice(id)
-    local price, age, held, from = ns.MatValue(ns.Market(), id)
+    -- materials are sold at the faction's own auction house, also while a goblin one is open
+    local price, age, held, from = ns.MatValue(ns.Market(true), id)
     if price then return price, age, held, from end
+    if ns.neutral then
+        price, age, held, from = ns.MatValue(ns.Market(), id)
+        if price then return price, age, held, from end
+    end
     local S = ns.Skin
     if not (S and S.AuctionPrice) then return nil end
     local other, days = S.AuctionPrice(id)
@@ -246,6 +274,7 @@ end
 -- on sale first (`onSale`: the ids this scan's browse showed; else what the market has seen). A
 -- material nobody sells may get no answer and hold the scan for SEARCH_WAIT, so at most
 -- MAT_UNSEEN of those join a scan.
+ns.noDeal = {}
 local matAt = {}
 ns.matAt = matAt
 function ns.MatsToRead(now, max, onSale)
@@ -543,6 +572,9 @@ local function readItems(c)
         end
     end
     local deals = ns.ItemDeals(lots)
+    -- the cheapest lot can only be bid on (or is the player's own): while the item's lowest price
+    -- stays the same, the next scans do not search it again (after DustFlip's check of its deals)
+    if c.ck then ns.noDeal[c.ck] = #deals == 0 and c.unit or nil end
     for _, d in ipairs(deals) do
         d.kind, d.id, d.key, d.uid, d.slots, d.mode = "i", c.id, c.key, (c.mode or "i") .. d.auction, 1, c.mode
         d.level = c.level
@@ -621,8 +653,11 @@ local function startDetail()
         local k = (c.mode or "v") .. c.id .. ":" .. tostring(c.key and c.key.itemSuffix or 0)
         if not seen[k] then
             seen[k] = true
-            if #scan.queue >= max then break end
-            scan.queue[#scan.queue + 1] = c
+            c.ck = k .. ":" .. tostring(c.key and c.key.itemLevel or 0)
+            if ns.noDeal[c.ck] ~= c.unit then
+                if #scan.queue >= max then break end
+                scan.queue[#scan.queue + 1] = c
+            end
         end
     end
     scan.phase, scan.done, scan.n = "detail", 0, #scan.queue
@@ -730,6 +765,14 @@ local function passDone()
         for _, r in ipairs(scan.gear or {}) do all[#all + 1] = r end
         scan.results, scan.first, scan.gear = all, nil, nil
     end
+    local x = ns.extra
+    ns.extra = nil
+    if x and time() - x.at <= ns.EXTRA_KEEP then
+        local all = {}
+        for _, r in ipairs(scan.results) do all[#all + 1] = r end
+        for _, r in ipairs(x.rows) do all[#all + 1] = r end
+        scan.results = all
+    end
     startMats()
 end
 
@@ -788,19 +831,39 @@ local function morePage()
     if not ready() then scan.waitReady = true; return end
     scan.waitReady = nil
     scan.pages = scan.pages + 1
-    ours = true
-    pcall(a.RequestMoreBrowseResults)
-    ours = false
     local page, pass = scan.pages, scan.pass
-    C_Timer.After(ns.PAGE_WAIT, function()
-        if scan.phase == "browse" and scan.pass == pass and scan.pages == page then browseDone(false) end
-    end)
+    local function ask(try)
+        ours = true
+        pcall(a.RequestMoreBrowseResults)
+        ours = false
+        C_Timer.After(ns.PAGE_WAITS[try] or ns.PAGE_WAIT, function()
+            if not (scan.phase == "browse" and scan.pass == pass and scan.pages == page) then return end
+            if ns.PAGE_WAITS[try + 1] and ns.atAH and not ns.Holding() then return ask(try + 1) end
+            browseDone(false)
+        end)
+    end
+    ask(1)
+end
+
+-- Browse results nobody of ours asked for (the player's own search, another addon's scan) are
+-- lots all the same: they are kept and valued with the next scan (taken from DustFlip, MIT).
+function ns.NoteExtra(added)
+    if not ns.atAH or ns.paused or scan.phase == "browse" then return end
+    local a = A()
+    local list = type(added) == "table" and added or (a and a.GetBrowseResults and a.GetBrowseResults()) or {}
+    local x = ns.extra
+    if type(added) ~= "table" or not x or time() - x.at > ns.EXTRA_KEEP then x = { at = time(), rows = {} }; ns.extra = x end
+    x.at = time()
+    for _, r in ipairs(list) do
+        if #x.rows >= ns.EXTRA_MAX then break end
+        if type(r) == "table" and r.itemKey then x.rows[#x.rows + 1] = r end
+    end
 end
 
 -- AUCTION_HOUSE_BROWSE_RESULTS_UPDATED / _ADDED while our browse runs.
 -- A page adds its results (the _ADDED event brings them), so the whole list is read only once.
 function ns.OnBrowse(added)
-    if scan.phase ~= "browse" then return end
+    if scan.phase ~= "browse" then return ns.NoteExtra(added) end
     local a = A()
     local pass = scan.pass > 1 and scan.passes and scan.passes[scan.pass - 1]
     if type(added) == "table" then
@@ -1362,6 +1425,9 @@ local ticker
 -- The auction house closed (or the player walked away): scanning and buying stop, the window goes.
 function ns.AuctionClosed()
     ns.atAH = false
+    ns.neutral = nil
+    ns.extra = nil
+    ns.noDeal = {}
     ns.StopScan()
     if ticker then ticker:Cancel(); ticker = nil end
     local b = ns.buy
@@ -1407,6 +1473,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
     if ns.paused then return end
     if event == "AUCTION_HOUSE_SHOW" then
         ns.atAH = true
+        ns.neutral = ns.NeutralHouse() or nil
         hookQueries()
         scan.next = time() + 1 -- a moment for the auction window to settle
         if not ticker and C_Timer.NewTicker then ticker = C_Timer.NewTicker(1, ns.Tick) end

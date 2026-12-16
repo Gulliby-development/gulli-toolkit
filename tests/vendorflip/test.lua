@@ -827,6 +827,121 @@ test("a scan notes the price of everything it saw; the cheapest key of an item w
     eq(GulliAuction.Normal(ORE), 4)
 end)
 
+test("a goblin auction house keeps its own prices; materials count at the faction's", function()
+    local w = Fake(market({ auctioneer = "Neutral", db = { minGain = 0 }, browse = { { ORE, 9, 10 } } }))
+    local ns = Load()
+    w.ScanAll(ns)
+    eq(ns.neutral, true, "the goblin auctioneer")
+    eq(ns.MarketKey(), "Realm|Neutral")
+    eq(ns.MarketKey(true), "Realm|Alliance")
+    assert(GulliVendorFlipDB.markets["Realm|Neutral"].items[ORE], "noted in the goblin market")
+    local home = GulliVendorFlipDB.markets["Realm|Alliance"]
+    assert(not (home and home.items[ORE]), "the faction's prices are left alone")
+    eq(ns.MatPrice(ORE), 9, "no faction price yet: the goblin one")
+    ns.NotePrice(ns.Market(true), ORE, 4, 100, ns.Today())
+    eq(ns.MatPrice(ORE), 4, "the faction's price, where the materials are sold")
+    ns.AuctionClosed()
+    eq(ns.MarketKey(), "Realm|Alliance", "away from it: the faction's market again")
+end)
+
+test("the goblin auction house is told by its place when nobody is talked to", function()
+    Fake(market({ subzone = "Booty Bay" }))
+    local ns = Load()
+    local old = C_Map
+    C_Map = { GetAreaInfo = function(id) return id == 35 and "Booty Bay" or "Elsewhere" end }
+    eq(ns.NeutralHouse(), true)
+    GetSubZoneText = function() return "Ironforge" end
+    eq(ns.NeutralHouse(), false)
+    C_Map = old
+end)
+
+test("a page that does not come is asked for again before the browse gives up", function()
+    local w = Fake(market({ partial = true, db = { minGain = 0 } }))
+    local ns = Load()
+    w.Fire("AUCTION_HOUSE_SHOW")
+    assert(ns.Scan(true))
+    w.Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+    local function asked()
+        local n = 0
+        for _, c in ipairs(w.calls) do if c == "more" then n = n + 1 end end
+        return n
+    end
+    eq(asked(), 1, "the second page")
+    w.RunTimers()
+    eq(asked(), 2, "no answer: once more")
+    eq(ns.scan.phase, "browse")
+    w.RunTimers()
+    eq(asked(), 3)
+    w.RunTimers()
+    eq(asked(), #ns.PAGE_WAITS, "then it gives up")
+    assert(ns.scan.phase ~= "browse", "and goes on with what it has")
+    ns.StopScan()
+end)
+
+test("browse results of the player's own search are valued with the next scan", function()
+    local w = Fake(market({ db = { minGain = 0 }, browse = { { BELT, 4800 } } }))
+    local ns = Load()
+    w.Fire("AUCTION_HOUSE_SHOW")
+    ns.StopScan()
+    w.Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED") -- nobody of ours asked
+    eq(#ns.extra.rows, 1, "kept")
+    w.browse = { { ROCK, 8 } }
+    assert(ns.Scan(true))
+    w.Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+    w.AnswerSearches()
+    w.RunTimers()
+    assert(find(ns, BELT), "the belt the player's search showed is a deal")
+    eq(ns.extra, nil, "used once")
+    -- old ones are not valued
+    ns.StopScan()
+    w.browse = { { BELT, 4800 } }
+    ns.lines = {}
+    w.Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+    w.now = w.now + ns.EXTRA_KEEP + 1
+    w.browse = { { ROCK, 8 } }
+    assert(ns.Scan(true))
+    w.Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+    w.AnswerSearches()
+    w.RunTimers()
+    eq(find(ns, BELT), nil)
+    -- a paused module keeps nothing
+    ns.StopScan()
+    ns.paused = true
+    w.Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+    eq(ns.extra, nil)
+    ns.paused = nil
+end)
+
+test("an item whose cheapest lot cannot be bought is not searched again at the same price", function()
+    local w = Fake(market({ db = { minGain = 0 }, browse = { { CLOAK, 2000 } } }))
+    local ns = Load()
+    local function searched()
+        local n = 0
+        for _, k in ipairs(w.searches) do if k.itemID == CLOAK then n = n + 1 end end
+        return n
+    end
+    w.ScanAll(ns)
+    eq(searched(), 1)
+    eq(find(ns, CLOAK), nil, "the player's own lot")
+    ns.StopScan()
+    assert(ns.Scan(true))
+    w.Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+    w.AnswerSearches(); w.RunTimers()
+    eq(searched(), 1, "the same lowest price: left alone")
+    -- another lowest price: looked at again
+    ns.StopScan()
+    w.browse = { { CLOAK, 1500 } }
+    w.lots[CLOAK] = { { 912, 1, 1500 } }
+    assert(ns.Scan(true))
+    w.Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+    w.AnswerSearches(); w.RunTimers()
+    eq(searched(), 2)
+    assert(find(ns, CLOAK), "now a deal")
+    -- closing the auction house forgets
+    ns.AuctionClosed()
+    eq(next(ns.noDeal), nil)
+end)
+
 test("a scan reads the cheapest pages; only the button reads the whole market", function()
     local w = Fake(market({ db = { minGain = 0 } }))
     local ns = Load()
