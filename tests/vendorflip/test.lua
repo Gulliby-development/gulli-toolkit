@@ -1292,6 +1292,87 @@ test("the lot's own item level counts when the auction house names it", function
     assert(high.sell > plain.sell, "level 18 is the next band: more dust")
 end)
 
+-- A letter of the auction house: what was paid for one item (taken from DustFlip).
+local function letters(list)
+    GetInboxText = function() end
+    GetInboxInvoiceInfo = function(i) local m = list[i]; if m then return m.kind or "buyer", "x", "seller", m.bid or 0, m.paid end end
+    GetInboxItem = function(i) local m = list[i]; if m then return "x", m.id, nil, m.n or 1 end end
+    GetInboxItemLink = function() return nil end
+end
+
+test("gear taken from an auction letter: ours is only counted, a cheap one bought elsewhere joins the history", function()
+    local w = Fake(deMarket())
+    local ns = Load()
+    w.ScanAll(ns)
+    ns.SetView("d")
+    local axe = ns.Shown("d")[1]
+    local worth = axe.value
+    ns.Click(axe)
+    w.Fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 811)
+    eq(#ns.db.history, 1)
+    letters({ { id = AXE, paid = 2000 }, { id = AXE, paid = 1500 }, { id = AXE, paid = worth + 10 },
+              { id = SDUST, paid = 5 }, { id = AXE, paid = 1500, kind = "seller" }, { id = AXE, paid = 1400, n = 2 } })
+    eq(ns.MailTake(1, 1), "ours")
+    eq(#ns.db.history, 1); eq(ns.db.history[1].got, 1)
+    -- the same letter taken by a second call is one take
+    eq(ns.MailTake(1, 1), nil)
+    -- bought in the game's own window for less than its disenchant gives
+    eq(ns.MailTake(2), "new")
+    local e = ns.db.history[1]
+    eq(e.ext, true); eq(e.de, true); eq(e.paid, 1500); eq(e.value, worth); eq(e.n, 1)
+    eq(next(ns.Owed()), nil, "never owed to a vendor")
+    -- dearer than its disenchant, a material, a sale of ours, a stack: none of ours
+    eq(ns.MailTake(3), nil); eq(ns.MailTake(4), nil); eq(ns.MailTake(5), nil); eq(ns.MailTake(6), nil)
+    eq(ns.MailTake(9), nil)
+    eq(#ns.db.history, 2)
+    -- a secret amount is left alone
+    issecretvalue = function(v) return v == 1234 end
+    letters({ { id = AXE, paid = 1234 } })
+    eq(ns.MailTake(1), nil)
+    issecretvalue = nil
+    eq(#ns.db.history, 2)
+end)
+
+test("nothing is read from the mail without Enchanting, with the list off or while paused", function()
+    Fake(deMarket({ enchanter = false }))
+    local ns = Load()
+    letters({ { id = AXE, paid = 100 } })
+    eq(ns.MailTake(1), nil)
+    Fake(deMarket())
+    ns = Load()
+    ns.Skin.AuctionPrice = function(id) return ({ [SDUST] = 400, [LMAGIC] = 900, [GLIMMER] = 3000 })[id] end
+    letters({ { id = AXE, paid = 100 }, { id = AXE, paid = 101 }, { id = AXE, paid = 102 } })
+    ns.db.de = false
+    eq(ns.MailTake(1), nil)
+    ns.db.de = true
+    ns.paused = true
+    eq(ns.MailTake(2), nil)
+    ns.paused = nil
+    eq(ns.MailTake(3), "new")
+    eq(#ns.db.history, 1)
+end)
+
+test("the real gain counts what was sold to a vendor and what a disenchant gave, not what waits", function()
+    Fake({})
+    local ns = Load()
+    ns.Skin.AuctionPrice = function(id) return ({ [11083] = 400 })[id] end
+    ns.db.history = {
+        { at = 500, id = 5001, n = 2, paid = 1000, value = 3000, sold = 0, de = true },
+        { at = 400, id = 2770, n = 10, paid = 40, value = 100, sold = 5 },
+        { at = 300, id = 2770, n = 4, paid = 400, value = 40, sold = 4, keep = true },
+        { at = 200, id = 5002, n = 1, paid = 700, value = 900, sold = 0, de = true },
+        "odd",
+    }
+    FakeApi.BagSpace(nil)
+    local r = ns.RealGain(ns.db.history)
+    eq(r.gain, 30); eq(r.n, 5); eq(r.paid, 20); eq(r.open, 1720)
+    -- one of the two was disenchanted: 2 dust at 400 less the cut, against half of what was paid
+    FakeApi.BagSpace({ { at = 600, id = 5001, mats = { { 11083, 2 } } } })
+    r = ns.RealGain(ns.db.history)
+    local got = math.floor(800 * ns.DE_CUT + 0.5)
+    eq(r.gain, 30 + got - 500); eq(r.n, 6); eq(r.open, 1220)
+end)
+
 test("the sound rings from the gain the player set", function()
     local rang
     local function run(at)
