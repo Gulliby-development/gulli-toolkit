@@ -159,7 +159,7 @@ function Fake(spec)
     W.info = spec.info or {}
     C_Item = { GetItemInfo = function(id)
         local i = W.info[id] or {}
-        return "Item" .. id, nil, i.quality, nil, nil, nil, nil, 1, i.equipLoc, nil, W.prices[id] or 0, i.classID,
+        return "Item" .. id, nil, i.quality, i.ilvl, nil, nil, nil, 1, i.equipLoc, nil, W.prices[id] or 0, i.classID,
             i.subclassID
     end }
     W.bound = spec.bound or {}

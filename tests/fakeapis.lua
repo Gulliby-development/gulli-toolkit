@@ -95,4 +95,20 @@ function A.BuffAdvisor(list)
     end, Context = function() return "raid" end, Open = function() end }
 end
 
+-- Gulli Bag Space's log of disenchants: log is { { at, id, mats = { { item, count } }, boost } },
+-- newest first, read on every call.
+function A.BagSpace(log)
+    if not log then GulliBagSpace = nil; return end
+    GulliBagSpace = { api = 1, Disenchants = function()
+        if type(log) ~= "table" then return log end
+        local out = {}
+        for i, e in ipairs(log) do
+            local mats = {}
+            for k, m in ipairs(e.mats or {}) do mats[k] = { m[1], m[2] } end
+            out[i] = { at = e.at, id = e.id, boost = e.boost and true or false, mats = mats }
+        end
+        return out
+    end }
+end
+
 return A

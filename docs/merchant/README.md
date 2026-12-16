@@ -24,7 +24,7 @@ Every time you open a vendor, you sell the gray junk and press Repair. Gulli Mer
 - **See before you sell.** The **In bags** tab lists what the next vendor gets. Untick an item to keep it this time.
 - **Learns a little.** Sell the same item by hand twice and the **Suggested** tab offers to add it to your list. It never adds it by itself.
 - **Marks in the bags.** A coin on junk items and a line in their tooltip.
-- **Gear you cannot use.** A switch also sells bound armour and weapons your class can never wear. Off at first.
+- **Gear you cannot use.** A switch also sells bound armour and weapons your class can never wear. Off at first. If you know Enchanting, such gear stays when its disenchant materials bring more at the auction than the vendor pays (a switch, on at first).
 - **What it did for you.** The window shows what this session sold and the repairs, how worn your gear is (the whole of it and the most worn piece), and your last vendor visits with what each one sold and cost. Point at **Recent visits** for the totals of all time.
 - **Never the wrong item.** Quest items, keys, profession tools, equipment set items and items you protected in the toolkit are never sold.
 - **Your choice.** A switch for selling, one for repairing, one for guild money, one for the 12 limit. Hold **Shift** when you open a vendor to skip it once.

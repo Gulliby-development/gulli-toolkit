@@ -191,14 +191,44 @@ function J.KeepsLook(id)
     return f ~= nil and id ~= nil and f(id) == true
 end
 
+-- Gear an enchanter should disenchant, not sell: the materials of one disenchant, at the auction
+-- less its cut, bring more than the vendor pays. The skin's table (S.DisenchantWorth); nothing
+-- without Enchanting, without prices and for what the game does not disenchant. The idea of
+-- keeping such items out of a sale is DustFlip's (koenma-studio/DustFlip, MIT; see Skin.lua).
+J.DISENCHANT, J.DE_CUT = 13262, 0.05
+function J.Enchanter()
+    local id = J.DISENCHANT
+    if C_SpellBook and C_SpellBook.IsSpellKnown then return C_SpellBook.IsSpellKnown(id) and true or false end
+    if IsPlayerSpell then return IsPlayerSpell(id) and true or false end
+    return false
+end
+function J.DisenchantWorth(it)
+    local S = ns.Skin
+    if not (S and S.DisenchantWorth and S.AuctionPrice and it and it.id) or (it.quality or 0) < 2 then return nil end
+    local get = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+    local okLevel, _, _, _, level = pcall(get, it.id)
+    if not okLevel or type(level) ~= "number" or level <= 0 then return nil end
+    local ok, worth = pcall(S.DisenchantWorth, it.quality, level, it.classID,
+        function(mat) return (S.AuctionPrice(mat)) end, nil, { id = it.id, sub = it.subclassID, loc = it.equipLoc })
+    if not ok or type(worth) ~= "number" then return nil end
+    return worth * (1 - J.DE_CUT)
+end
+function J.BetterDisenchant(it)
+    if not J.Enchanter() then return false end
+    local worth = J.DisenchantWorth(it)
+    return worth ~= nil and worth > (it.price or 0)
+end
+
 -- How sure we are an item is junk, and why: 1 for gray items and the "always sell" list,
 -- 2 for white weapons and armour and (opts.unusable) bound gear the class cannot use,
--- 3 for other white items. nil means never offer it.
+-- 3 for other white items. nil means never offer it; with opts.deKeep such gear whose disenchant
+-- brings an enchanter more than the vendor pays stays too (nil, "disenchant").
 function J.Tier(it, opts)
     if J.Never(it) or J.KeepsLook(it.id) then return nil end
     if J.IsAlways(it.id) then return 1, "always" end
     if it.quality == 0 then return 1, "gray" end
     if opts and opts.unusable and (it.quality or 1) <= 2 and it.price > 0 and J.Unusable(it) then
+        if opts.deKeep and J.BetterDisenchant(it) then return nil, "disenchant" end
         return 2, "unusable"
     end
     if it.quality ~= 1 or it.price <= 0 then return nil end

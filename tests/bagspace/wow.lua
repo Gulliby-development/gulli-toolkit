@@ -5,6 +5,8 @@ local function stub()
     return setmetatable({}, { __index = function(t, k)
         if k == "GetWidth" then return function() return 400 end end
         if k == "GetHeight" then return function() return 300 end end
+        if k == "GetCenter" then return function() return 200, 150 end end
+        if k == "GetEffectiveScale" or k == "GetScale" then return function() return 1 end end
         if k == "GetStringWidth" or k == "GetValue" then return function() return 0 end end
         if k == "IsShown" then return function() return rawget(t, "_shown") == true end end
         if k == "Show" then return function() rawset(t, "_shown", true) end end
@@ -225,7 +227,7 @@ function Fake(spec)
 end
 
 function Load()
-    return W.Load("Gulli-BagSpace", { "Locales.lua", "Junk.lua", "Core.lua", "Skin.lua", "UI.lua", "Bank.lua" })
+    return W.Load("Gulli-BagSpace", { "Locales.lua", "Junk.lua", "Core.lua", "Disenchant.lua", "Skin.lua", "UI.lua", "Bank.lua" })
 end
 
 dofile("tests/protected.lua")(W)

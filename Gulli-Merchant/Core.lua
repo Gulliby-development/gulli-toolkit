@@ -25,7 +25,7 @@ end
 
 -- What a visit sells and earns, for the window.
 ns.session = { sold = 0, value = 0, repair = 0 }
-ns.DEFAULTS = { sell = true, repair = true, guild = true, safe = false, unusable = false }
+ns.DEFAULTS = { sell = true, repair = true, guild = true, safe = false, unusable = false, deKeep = true }
 -- Items unticked in the window: kept this session.
 ns.skip = {}
 
@@ -87,10 +87,13 @@ end
 -- What a sale sells: gray items and the "always sell" list, and bound gear the class cannot
 -- use while that switch is on; only items with a price, never protected ones.
 -- Returns { { bag, slot, id, count, value, why, ... } } and their total value.
+-- The third value counts the gear kept for an enchanter (`deKeep`): its disenchant brings more
+-- than the vendor pays (J.BetterDisenchant; the idea is DustFlip's, MIT, see Skin.lua).
 function ns.Junk()
-    local out, total = {}, 0
+    local out, total, kept = {}, 0, 0
     for _, it in ipairs(J.Scan()) do
-        local tier, why = J.Tier(it, { unusable = ns.db and ns.db.unusable })
+        local tier, why = J.Tier(it, { unusable = ns.db and ns.db.unusable, deKeep = ns.db and ns.db.deKeep })
+        if why == "disenchant" then kept = kept + 1 end
         if (tier == 1 or why == "unusable") and it.price > 0 and not it.locked then
             it.why = why
             it.checked = not ns.skip[it.id]
@@ -103,7 +106,7 @@ function ns.Junk()
         if a.value ~= b.value then return a.value > b.value end
         return a.name < b.name
     end)
-    return out, total
+    return out, total, kept
 end
 
 -- The ticked part of ns.Junk, cut to 12 with the safe switch.
@@ -320,6 +323,7 @@ ns.OPT_ICON = {
     guild = "Interface\\Icons\\INV_Shirt_GuildTabard_01",
     safe = "Interface\\Icons\\Spell_Nature_TimeStop",
     unusable = "Interface\\Icons\\INV_Gauntlets_04",
+    deKeep = "Interface\\Icons\\INV_Enchant_Disenchant",
 }
 
 local function option(key, label)
@@ -348,6 +352,7 @@ do
             option("guild", ns.L.OPT_GUILD),
             option("safe", ns.L.OPT_SAFE),
             option("unusable", ns.L.OPT_UNUSABLE),
+            option("deKeep", ns.L.OPT_DEKEEP),
         },
         -- Rows on the hub's Tweaks page.
         tweaks = {

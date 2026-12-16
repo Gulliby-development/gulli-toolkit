@@ -755,6 +755,200 @@ test("the hub's Tweaks page gets rows on the window's own saved keys", function(
     assert(seen.bank)
 end)
 
+-- Disenchant next: the queue, the button and the log -----------------------------------------
+
+local Q_ITEMS = {
+    [60] = { name = "Green Boots", quality = 2, price = 300, classID = 4 },
+    [61] = { name = "Dear Boots", quality = 2, price = 5000, classID = 4 },
+    [62] = { name = "Kept Boots", quality = 2, price = 300, classID = 4 },
+    [63] = { name = "Epic Boots", quality = 4, price = 300, classID = 4 },
+    [64] = { name = "Set Boots", quality = 2, price = 300, classID = 4 },
+    [65] = { name = "Guarded Boots", quality = 2, price = 300, classID = 4 },
+    [66] = { name = "Auction Boots", quality = 2, price = 300, classID = 4 },
+    [67] = { name = "Cheap Boots", quality = 2, price = 10, classID = 4 },
+    [68] = { name = "White Cap", quality = 1, price = 20, classID = 4 },
+    [11083] = { name = "Soul Dust", quality = 1, price = 1, classID = 7 },
+}
+local MAT_PRICE = { [11083] = 400, [11082] = 3000, [11084] = 10000, [66] = 90000 }
+local function qFake(spec)
+    spec = spec or {}
+    local slots = {}
+    for i = 0, 8 do slots[i + 1] = { id = 60 + i, count = 1 } end
+    Fake({ bags = { [0] = { size = 12, slots = slots } }, items = Q_ITEMS, sets = { [0] = { [5] = true } },
+           known = spec.known == false and {} or { [13262] = true }, db = spec.db })
+    GulliToolkit = { IsProtected = function(id) return id == 65 end }
+    local ns = Load()
+    W.Fire("PLAYER_LOGIN")
+    ns.db.keep[62] = true
+    if spec.prices ~= false then ns.Skin.AuctionPrice = function(id) return MAT_PRICE[id] end end
+    return ns
+end
+local function ids(queue)
+    local out = {}
+    for _, it in ipairs(queue) do out[#out + 1] = it.id end
+    return table.concat(out, ",")
+end
+
+test("disenchant next: only green and blue gear that gains over a vendor and the auction", function()
+    local ns = qFake()
+    -- one disenchant of green armour of item level 30 brings 1850, less the auction's cut
+    local queue = ns.DisenchantQueue()
+    eq(ids(queue), "67,60", "the biggest gain first; never dear, kept, epic, set, protected, auction or white")
+    eq(queue[1].worth, 1758); eq(queue[1].other, 10)
+    eq(queue[2].bag, 0); eq(queue[2].slot, 1)
+    ns.SkipDisenchant(67)
+    eq(ids(ns.DisenchantQueue()), "60", "skipped for the session")
+    ns.deSkip = {}
+    ns.db.noDE = { [60] = true }
+    eq(ids(ns.DisenchantQueue()), "67", "what the game refused is never offered")
+    GulliToolkit = nil
+end)
+
+test("disenchant next: nothing without prices, Enchanting or its switch", function()
+    local ns = qFake({ prices = false })
+    ns.Skin.AuctionPrice = function() return nil end
+    eq(#ns.DisenchantQueue(), 0, "no prices")
+    ns = qFake({ known = false })
+    eq(#ns.DisenchantQueue(), 0, "no Enchanting")
+    eq(ns.NextView().shown, false)
+    ns = qFake({ db = { deQueue = false } })
+    eq(#ns.DisenchantQueue(), 0, "switch off")
+    eq(ns.NextView().shown, false)
+    GulliToolkit = nil
+end)
+
+local function lootOf(list)
+    GetNumLootItems = function() return #list end
+    GetLootSlotLink = function(i) return list[i] and ("|cffffffff|Hitem:" .. list[i][1] .. "::::|h[x]|h|r") end
+    GetLootSlotInfo = function(i) return 1, "x", list[i] and list[i][2] end
+end
+
+test("disenchant next: a press, its cast and its loot are one line of the log", function()
+    local ns = qFake()
+    lootOf({ { 11083, 2 }, { 11082, 1 } })
+    -- a disenchant nobody pressed for (the game's own button) is not ours to log
+    W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 13262)
+    W.Fire("LOOT_READY")
+    eq(#ns.DisenchantLog(), 0)
+    ns.NoteDisenchantTry(60)
+    W.Fire("UNIT_SPELLCAST_SUCCEEDED", "target", "cast", 13262)
+    W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 133)
+    W.Fire("LOOT_READY")
+    eq(#ns.DisenchantLog(), 0, "another unit or spell says nothing")
+    W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 13262)
+    W.Fire("LOOT_READY")
+    W.Fire("LOOT_READY")
+    local log = ns.DisenchantLog()
+    eq(#log, 1, "logged once")
+    eq(log[1].id, 60); eq(log[1].mats[1][1], 11083); eq(log[1].mats[1][2], 2); eq(log[1].mats[2][1], 11082)
+    eq(log[1].at, W.now)
+    -- a loot that comes long after the cast is another loot
+    ns.NoteDisenchantTry(67)
+    W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 13262)
+    W.now = W.now + ns.DE_CAST_WAIT + 1
+    W.Fire("LOOT_READY")
+    eq(#ns.DisenchantLog(), 1)
+    -- a press whose cast never came does not claim a later one
+    ns.NoteDisenchantTry(67)
+    W.now = W.now + ns.DE_TRY_WAIT + 1
+    W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 13262)
+    W.Fire("LOOT_READY")
+    eq(#ns.DisenchantLog(), 1)
+    -- a secret spell id is left alone
+    issecretvalue = function(v) return v == "hidden" end
+    ns.NoteDisenchantTry(67)
+    W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", "hidden")
+    W.Fire("LOOT_READY")
+    eq(#ns.DisenchantLog(), 1)
+    issecretvalue = nil
+    -- the Arcane Salvager's buff is noted, and missed later
+    eq(ns.SalvagerMissing(), false)
+    C_UnitAuras = { GetPlayerAuraBySpellID = function(id) return id == ns.Skin.DE_SALVAGER_AURA and {} or nil end }
+    lootOf({ { 11083, 3 } })
+    ns.NoteDisenchantTry(67)
+    W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 13262)
+    W.Fire("LOOT_READY")
+    eq(#ns.DisenchantLog(), 2); eq(ns.DisenchantLog()[1].boost, true)
+    eq(ns.SalvagerMissing(), false, "the buff is on")
+    C_UnitAuras = nil
+    eq(ns.SalvagerMissing(), true, "it gave more before and is off now")
+    eq(ns.NextView().warn, true)
+    local stats = ns.DisenchantStats()
+    eq(stats.n, 2); eq(stats.mats[1][1], 11083); eq(stats.mats[1][2], 5); eq(stats.mats[2][2], 1)
+    -- other addons get copies
+    local got = GulliBagSpace.Disenchants()
+    eq(GulliBagSpace.api, 1); eq(#got, 2); eq(got[2].id, 60); eq(got[1].boost, true)
+    got[2].mats[1][2] = 99
+    eq(ns.DisenchantLog()[2].mats[1][2], 2, "a copy")
+    GulliToolkit = nil
+end)
+
+test("disenchant next: the log keeps its newest lines, and a broken save is read as empty", function()
+    local ns = qFake({ db = { deLog = "broken" } })
+    eq(#ns.DisenchantLog(), 0); eq(ns.DisenchantStats().n, 0); eq(#GulliBagSpace.Disenchants(), 0)
+    ns.db.deLog = { "x", { id = 1 }, { id = 60, at = "?", mats = { "y", { 11083, 2 } } } }
+    eq(ns.DisenchantStats().n, 1)
+    eq(#GulliBagSpace.Disenchants(), 1); eq(GulliBagSpace.Disenchants()[1].at, 0)
+    ns.db.deLog = {}
+    lootOf({ { 11083, 1 } })
+    for i = 1, ns.DE_LOG_MAX + 5 do
+        ns.NoteDisenchantTry(1000 + i)
+        W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 13262)
+        W.Fire("LOOT_READY")
+    end
+    eq(#ns.DisenchantLog(), ns.DE_LOG_MAX)
+    eq(ns.DisenchantLog()[1].id, 1000 + ns.DE_LOG_MAX + 5, "newest first")
+    GulliToolkit = nil
+end)
+
+test("disenchant next: the button is aimed at the first item, again after the bags change, never in a fight", function()
+    local ns = qFake()
+    ns.Toggle()
+    local v = ns.NextView()
+    eq(v.shown, true); eq(v.item.id, 67); eq(v.more, 1)
+    assert(#v.lines >= 3, "worth, the other way, the log")
+    eq(ns.NextButton(), nil, "no secure button before the mouse asks for it")
+    eq(ns.NextOver(), true)
+    local b, it = ns.NextButton()
+    eq(b:GetAttribute("type"), "spell"); eq(b:GetAttribute("spell"), 13262)
+    eq(b:GetAttribute("target-bag"), 0); eq(b:GetAttribute("target-slot"), 8); eq(it.id, 67)
+    eq(b:GetAttribute("type2"), nil, "the right button casts nothing")
+    -- the press names the item for the log; the down half of a click says nothing
+    b:GetScript("PostClick")(b, "LeftButton", true)
+    eq(ns.dePress, nil)
+    b:GetScript("PostClick")(b, "LeftButton", false)
+    eq(ns.dePress.id, 67)
+    -- the item is gone: the button moves on to the next one
+    W.bags[0].slots[8] = nil
+    ns.OnBags()
+    b, it = ns.NextButton()
+    eq(it.id, 60); eq(b:GetAttribute("target-slot"), 1)
+    -- a fight: hidden before the lockdown, and nothing changes in it
+    W.Fire("PLAYER_REGEN_DISABLED")
+    eq(b:IsShown(), false)
+    W.combat = true
+    eq(ns.NextOver(), false)
+    eq(b:IsShown(), false)
+    W.combat = false
+    -- Skip passes the item over
+    ns.SkipDisenchant(60)
+    eq(ns.NextView().item, nil); eq(ns.NextOver(), false)
+    GulliToolkit = nil
+end)
+
+test("an enchanter's junk keeps bound gear that is better disenchanted, with its switch", function()
+    local ns = qFake()
+    local it = { id = 60, quality = 2, price = 300, classID = 4, subclassID = 4, bound = true, count = 1 }
+    local tier, why = ns.Tier(it)
+    eq(tier, nil); eq(why, "disenchant")
+    ns.db.deKeep = false
+    eq(ns.Tier(it), 2, "the switch off: plate a priest cannot wear goes")
+    ns.db.deKeep = true
+    ns = qFake({ known = false })
+    eq(ns.Tier(it), 2, "no Enchanting")
+    GulliToolkit = nil
+end)
+
 test("junk rules keep gear whose look the player still collects", function()
     Fake({})
     local ns = Load()

@@ -1,3 +1,4 @@
+local FakeApi = dofile("tests/fakeapis.lua")
 -- Run from the repository root: lua5.1 tests/vendorflip/test.lua
 local W = dofile("tests/vendorflip/wow.lua")
 local test, eq = W.test, W.eq
@@ -24,6 +25,47 @@ end
 local function find(ns, id)
     for _, line in ipairs(ns.lines) do if line.id == id then return line end end
 end
+
+test("a disenchant purchase shows what its disenchants really gave, from Bag Space's log", function()
+    Fake({})
+    local ns = Load()
+    ns.Skin.AuctionPrice = function(id) return ({ [11083] = 400, [11082] = 3000 })[id] end
+    ns.db.history = {
+        { at = 500, id = 5001, n = 1, paid = 900, value = 1700, sold = 0, de = true },
+        { at = 300, id = 5001, n = 2, paid = 1800, value = 3400, sold = 0, de = true },
+        { at = 250, id = 5002, n = 1, paid = 100, value = 300, sold = 0 },
+        { at = 200, id = 5002, n = 1, paid = 100, value = 300, sold = 0, de = true },
+    }
+    local h = ns.db.history
+    -- without Bag Space, or with an odd answer, nothing is said
+    FakeApi.BagSpace(nil)
+    local y, has = ns.Yields()
+    eq(next(y), nil); eq(has, false)
+    FakeApi.BagSpace("odd")
+    y, has = ns.Yields()
+    eq(next(y), nil); eq(has, false)
+    GulliBagSpace = { Disenchants = function() error("broken") end }
+    y, has = ns.Yields()
+    eq(next(y), nil); eq(has, false)
+    -- newest first, as Bag Space gives them; the one of 100 came before any purchase
+    FakeApi.BagSpace({
+        { at = 600, id = 5001, mats = { { 11083, 2 } } },
+        { at = 400, id = 5001, mats = { { 11083, 1 }, { 11082, 1 } } },
+        { at = 350, id = 5001, mats = { { 11083, 3 } } },
+        { at = 220, id = 5002, mats = { { 99999, 1 } } },
+        { at = 100, id = 5001, mats = { { 11083, 9 } } },
+        "odd", { id = "x" },
+    })
+    y, has = ns.Yields()
+    eq(has, true)
+    -- the older purchase of two takes the two oldest disenchants after it, the newer one the next
+    eq(y[h[2]].n, 2); eq(y[h[2]].mats[1][1], 11083); eq(y[h[2]].mats[1][2], 4); eq(y[h[2]].mats[2][2], 1)
+    eq(y[h[2]].worth, math.floor((4 * 400 + 3000) * ns.DE_CUT + 0.5))
+    eq(y[h[1]].n, 1); eq(y[h[1]].mats[1][2], 2)
+    eq(y[h[3]], nil, "a purchase for a vendor has no disenchant")
+    eq(y[h[4]].n, 1); eq(y[h[4]].worth, nil, "a material without a price: no sum")
+    FakeApi.BagSpace(nil)
+end)
 
 test("every language has every text", function()
     Fake({})

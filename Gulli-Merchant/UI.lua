@@ -147,12 +147,14 @@ function ns.StatusLine()
     local selling, sellValue = ns.ToSell()
     local ticked = 0
     for _, it in ipairs(ns.Junk()) do if it.checked then ticked = ticked + 1 end end
-    if ticked == 0 then return L.NO_JUNK, S.MUTED, 0 end
+    local _, _, kept = ns.Junk()
+    local keptText = (kept or 0) > 0 and (" " .. L.KEPT_DE:format(kept)) or ""
+    if ticked == 0 then return L.NO_JUNK .. keptText, S.MUTED, 0 end
     local text, color = L.JUNK:format(#selling, S.MoneyText(sellValue)), S.TEXT
     if ticked > #selling then text = L.JUNK_PART:format(#selling, ticked, S.MoneyText(sellValue))
     elseif #selling > J.BATCH then text, color = text .. " " .. L.BUYBACK, S.WARN end
     if not ns.atVendor then text = text .. " " .. L.OPEN_VENDOR end
-    return text, color, #selling
+    return text .. keptText, color, #selling
 end
 
 local function tabLabel(i, n) return L["TAB_" .. ns.TABS[i]:upper()] .. (n > 0 and ("  " .. n) or "") end
@@ -356,6 +358,7 @@ local function build()
     local card, h = group(left, L.GROUP_SELL, {
         { "sell", L.OPT_SELL },
         { "unusable", L.ROW_UNUSABLE, L.DESC_UNUSABLE, under = "sell" },
+        { "deKeep", L.ROW_DEKEEP, L.DESC_DEKEEP, under = "unusable" },
         { "safe", L.OPT_SAFE, L.BUYBACK, under = "sell" } }, leftW, L.SHIFT_SHORT)
     st:Add(card, h)
     card, h = group(left, L.GROUP_REPAIR, {

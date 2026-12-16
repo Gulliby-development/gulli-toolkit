@@ -1210,6 +1210,67 @@ function ns.History(period)
                   pct = paid > 0 and math.floor((value - paid) * 100 / paid + 0.5) or 0 }
 end
 
+-- What disenchanting really gave (taken from DustFlip's log of real yields, MIT; see Prices.lua):
+-- Gulli Bag Space logs each disenchant made through its key or button, and a purchase of the
+-- Disenchant list takes the disenchants of its item made after it, the oldest purchase first, a
+-- disenchant counted once. Returns purchase -> { n, mats = { { item, count }, ... }, worth (what
+-- the materials bring at the auction now less its cut; nil while one has no price) }, and
+-- whether Bag Space answered at all.
+function ns.Yields()
+    local out = {}
+    local ok, log = pcall(function()
+        local api = GulliBagSpace
+        return type(api) == "table" and type(api.Disenchants) == "function" and api.Disenchants() or nil
+    end)
+    if not ok or type(log) ~= "table" then return out, false end
+    local by = {}
+    for _, d in ipairs(log) do
+        if type(d) == "table" and type(d.id) == "number" and type(d.at) == "number" and type(d.mats) == "table" then
+            by[d.id] = by[d.id] or {}
+            table.insert(by[d.id], d)
+        end
+    end
+    for _, list in pairs(by) do table.sort(list, function(a, b) return a.at < b.at end) end
+    local h = ns.db and ns.db.history or {}
+    for i = #h, 1, -1 do
+        local e = h[i]
+        local list = type(e) == "table" and e.de and by[e.id]
+        if list then
+            local y, k = nil, 1
+            while k <= #list and (not y or y.n < (tonumber(e.n) or 1)) do
+                local d = list[k]
+                if d.at >= (tonumber(e.at) or 0) then
+                    y = y or { n = 0, mats = {}, by = {} }
+                    y.n = y.n + 1
+                    for _, m in ipairs(d.mats) do
+                        if type(m) == "table" and type(m[1]) == "number" then
+                            if not y.by[m[1]] then
+                                y.by[m[1]] = { m[1], 0 }
+                                y.mats[#y.mats + 1] = y.by[m[1]]
+                            end
+                            y.by[m[1]][2] = y.by[m[1]][2] + (tonumber(m[2]) or 0)
+                        end
+                    end
+                    table.remove(list, k)
+                else
+                    k = k + 1
+                end
+            end
+            if y then
+                local worth = 0
+                for _, m in ipairs(y.mats) do
+                    local price = ns.MatPrice(m[1])
+                    if not price then worth = nil break end
+                    worth = worth + price * m[2] * ns.DE_CUT
+                end
+                y.worth, y.by = worth and math.floor(worth + 0.5) or nil, nil
+                out[e] = y
+            end
+        end
+    end
+    return out, true
+end
+
 -- ---------- settings ----------
 
 function ns.SetPref(key, value)
