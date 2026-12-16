@@ -58,6 +58,57 @@ class Targets(unittest.TestCase):
             self.assertTrue(os.path.isdir("Gulli-" + name), name)
 
 
+class Hourly(unittest.TestCase):
+    """Each project gets at most one file an hour (owner's request of 2026-12-16)."""
+
+    def test_the_wait_runs_to_an_hour_after_the_last_upload(self):
+        last = "2026-12-16T09:00:00Z"
+        t = U.iso_seconds(last)
+        self.assertEqual(U.wait_seconds(last, t + 600), 3000)
+        self.assertEqual(U.wait_seconds(last, t + 3600), 0)
+        self.assertEqual(U.wait_seconds(last, t + 7200), 0)
+
+    def test_only_a_job_that_sent_a_file_counts(self):
+        def job(name, step):
+            steps = [{"name": "Upload", "conclusion": "success"}]
+            if step:
+                steps.append({"name": U.UPLOADED_STEP, "conclusion": step})
+            return {"name": name, "conclusion": "success", "steps": steps}
+        self.assertTrue(U.uploaded_by(job("upload toolkit", "success"), "toolkit"))
+        self.assertFalse(U.uploaded_by(job("upload toolkit", "skipped"), "toolkit"))
+        self.assertFalse(U.uploaded_by(job("upload CraftProfit", "success"), "toolkit"))
+        self.assertTrue(U.uploaded_by(job("upload all", "success"), "CraftProfit"))
+        # Jobs from before the step, called by Release, still count.
+        self.assertTrue(U.uploaded_by(job("curseforge / upload CraftProfit", None), "CraftProfit"))
+        self.assertFalse(U.uploaded_by(dict(job("upload toolkit", "success"), conclusion="cancelled"), "toolkit"))
+
+    def test_the_last_upload_is_found_by_the_project_of_the_run(self):
+        runs = {"release.yml": [], "curseforge.yml": [
+            {"id": 3, "display_title": "CurseForge XP-v1.2.0", "updated_at": "2026-12-16T09:30:00Z"},
+            {"id": 2, "display_title": "CurseForge CraftProfit-v1.40.0", "updated_at": "2026-12-16T09:20:00Z"},
+            {"id": 1, "display_title": "CurseForge Core-v1.80.0", "updated_at": "2026-12-16T08:10:00Z"}]}
+        jobs = {3: [{"name": "upload toolkit", "conclusion": "success", "completed_at": "2026-12-16T09:30:00Z",
+                     "steps": [{"name": U.UPLOADED_STEP, "conclusion": "skipped"}]}],
+                2: [{"name": "upload CraftProfit", "conclusion": "success", "completed_at": "2026-12-16T09:20:00Z",
+                     "steps": [{"name": U.UPLOADED_STEP, "conclusion": "success"}]}],
+                1: [{"name": "upload toolkit", "conclusion": "success", "completed_at": "2026-12-16T08:10:00Z",
+                     "steps": [{"name": U.UPLOADED_STEP, "conclusion": "success"}]}]}
+
+        def get(url, token):
+            if "/jobs" in url:
+                return json.dumps({"jobs": jobs[int(url.split("/runs/")[1].split("/")[0])]})
+            wf = url.split("/workflows/")[1].split("/")[0]
+            return json.dumps({"workflow_runs": runs[wf] if "page=1" in url or wf == "release.yml" else []})
+        real = U.B.get
+        U.B.get = get
+        try:
+            self.assertEqual(U.last_upload("o/r", None, "toolkit", CONFIG), "2026-12-16T08:10:00Z")
+            self.assertEqual(U.last_upload("o/r", None, "CraftProfit", CONFIG), "2026-12-16T09:20:00Z")
+            self.assertEqual(U.last_upload("o/r", None, "Legacy", CONFIG), U.FIRST_SINCE)
+        finally:
+            U.B.get = real
+
+
 class Version(unittest.TestCase):
     V = [{"id": 1, "name": "1.15.7", "gameVersionTypeID": 67}, {"id": 2, "name": "1.60.1", "gameVersionTypeID": 99}]
 

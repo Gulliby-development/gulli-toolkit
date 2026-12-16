@@ -3,12 +3,14 @@
     CF_API_TOKEN=... GH_TOKEN=... python3 tools/curseforge/upload.py owner/repo <tag | all | toolkit>
 
 The projects are in tools/curseforge/projects.json. A module in "separate" has its own
-CurseForge project and gets its own release zip, uploaded after each of its releases. Every
-other folder (the core and the small modules) ships in the "toolkit" project as one zip, rebuilt
-from the newest release of each. After a release of one of them, Release waits a few minutes
-(a newer release cancels the wait, see curseforge.yml) and then uploads one toolkit file, only
-when one of those folders was released since the last toolkit upload, so a batch of releases
-makes one file and an unchanged zip is never sent twice (CurseForge rejects it as a duplicate).
+CurseForge project and gets its own release zip. Every other folder (the core and the small
+modules) ships in the "toolkit" project as one zip, rebuilt from the newest release of each.
+Each project gets at most one file an hour (owner's request of 2026-12-16): after a release,
+Release starts CurseForge, which waits until an hour has passed since that project's last upload
+(`--wait`; a newer release of the same project cancels the wait, see curseforge.yml) and then
+uploads the newest release, only when something of that project was released since its last
+upload, so a batch of releases makes one file and an unchanged zip is never sent twice
+(CurseForge rejects it as a duplicate). The versions in between are skipped on CurseForge.
 "toolkit" does the same at once; another tag given by hand uploads that project at once; "all"
 uploads every project once. Without a token, or for a project without an id, it says so and does nothing.
 Standard library only.
@@ -59,22 +61,68 @@ def toolkit_display(core, changed, groups, most=3):
 
 # The last toolkit upload before jobs were named "upload toolkit" (Gulli Toolkit 1.33.0).
 FIRST_SINCE = "2026-11-18T16:53:37Z"
-TOOLKIT_JOB = "upload toolkit"
+HOUR = 3600
+# The step of curseforge.yml that runs only when a file went to CurseForge.
+UPLOADED_STEP = "Uploaded to CurseForge"
 
 
-def last_toolkit_upload(repo, token):
-    """When the last successful toolkit upload job ended (ISO time)."""
+def uploaded_by(job, project):
+    """Whether this job put a file of `project` on CurseForge."""
+    name = job.get("name") or ""
+    if job.get("conclusion") != "success" or not (name.endswith("upload " + project) or name.endswith("upload all")):
+        return False
+    steps = [st for st in job.get("steps") or [] if st.get("name") == UPLOADED_STEP]
+    # A job from before that step counts as an upload, as it did then.
+    return not steps or steps[0].get("conclusion") == "success"
+
+
+def tag_of_run(run):
+    """The tag a CurseForge run was started with: its run-name is 'CurseForge <tag>'."""
+    title = run.get("display_title") or ""
+    return title[len("CurseForge "):] if title.startswith("CurseForge ") else None
+
+
+def last_upload(repo, token, project, config, pages=3):
+    """When `project` last got a file on CurseForge (ISO time)."""
     newest = FIRST_SINCE
-    for wf in ("release.yml", "curseforge.yml"):
-        runs = json.loads(B.get("%s/repos/%s/actions/workflows/%s/runs?per_page=30" % (B.API, repo, wf), token))
-        for run in runs.get("workflow_runs", []):
-            if (run.get("updated_at") or "") <= newest:
+    # Release called the upload itself until 2026-12-16; its jobs are 'curseforge / upload <project>'.
+    runs = json.loads(B.get("%s/repos/%s/actions/workflows/release.yml/runs?per_page=30" % (B.API, repo), token))
+    for run in runs.get("workflow_runs", []):
+        if (run.get("updated_at") or "") <= newest:
+            continue
+        newest = max([newest] + [j.get("completed_at") or "" for j in jobs_of(repo, token, run) if uploaded_by(j, project)])
+    for page in range(1, pages + 1):
+        runs = json.loads(B.get("%s/repos/%s/actions/workflows/curseforge.yml/runs?status=success&per_page=100&page=%d"
+                                % (B.API, repo, page), token)).get("workflow_runs", [])
+        for run in runs:
+            tag = tag_of_run(run)
+            try:
+                hit = tag is None or route(tag, config) in (project, "all")
+            except SystemExit:
+                hit = False
+            if not hit or (run.get("updated_at") or "") <= newest:
                 continue
-            jobs = json.loads(B.get("%s/repos/%s/actions/runs/%d/jobs?per_page=100" % (B.API, repo, run["id"]), token))
-            for j in jobs.get("jobs", []):
-                if (j.get("name") or "").endswith(TOOLKIT_JOB) and j.get("conclusion") == "success":
-                    newest = max(newest, j.get("completed_at") or "")
+            done = [j.get("completed_at") or "" for j in jobs_of(repo, token, run) if uploaded_by(j, project)]
+            if done:
+                return max([newest] + done)  # runs come newest first
+        if len(runs) < 100:
+            break
     return newest
+
+
+def jobs_of(repo, token, run):
+    return json.loads(B.get("%s/repos/%s/actions/runs/%d/jobs?per_page=100" % (B.API, repo, run["id"]), token)).get("jobs", [])
+
+
+def iso_seconds(iso):
+    import calendar
+    import time
+    return calendar.timegm(time.strptime(iso, "%Y-%m-%dT%H:%M:%SZ"))
+
+
+def wait_seconds(last, now, hour=HOUR):
+    """How long an upload waits so that a project gets at most one file an hour."""
+    return max(0, int(iso_seconds(last) + hour - now))
 
 
 def route(tag, config):
@@ -186,6 +234,7 @@ def main(repo, tag):
         return
     version_id = pick_version(cf("/api/game/versions", cf_token), config["game_version"], config.get("game_version_id"))
     groups = B.newest_releases(repo, gh_token)
+    uploaded = False
     for t in want:
         pid = project_of(t, config)["id"]
         if t == "toolkit":
@@ -193,7 +242,7 @@ def main(repo, tag):
                 raise SystemExit("no Core-v release yet")
             core = B.TAG.match(groups["Core"]["tag_name"]).group(2)
             if tag == "toolkit" or os.environ.get("FROM_RELEASE") == "1":
-                since = last_toolkit_upload(repo, gh_token)
+                since = last_upload(repo, gh_token, "toolkit", config)
                 changed = changed_groups(groups, config["separate"], since)
                 if not changed:
                     print("::notice::Nothing in the toolkit was released since %s; nothing uploaded." % since)
@@ -214,6 +263,12 @@ def main(repo, tag):
             if not rel:
                 print("::warning::%s has no published release yet." % t)
                 continue
+            if os.environ.get("FROM_RELEASE") == "1":
+                since = last_upload(repo, gh_token, t, config)
+                if (rel.get("published_at") or "") <= since:
+                    print("::notice::%s %s is on CurseForge already (last upload %s); nothing uploaded."
+                          % (t, rel["tag_name"], since))
+                    continue
             file_name, data = B.zip_of(rel, gh_token)
             ver = B.TAG.match(rel["tag_name"]).group(2)
             body = rel.get("body") or "Gulli-%s %s" % (t, ver)
@@ -222,12 +277,35 @@ def main(repo, tag):
         payload, ctype = multipart({"metadata": json.dumps(meta)}, file_name, data)
         res = cf("/api/projects/%s/upload-file" % pid, cf_token, payload, ctype)
         print("Uploaded %s to project %s as file %s (%s)" % (file_name, pid, res.get("id"), meta["displayName"]))
+        uploaded = True
+    out = os.environ.get("GITHUB_OUTPUT")
+    if out and uploaded:
+        with open(out, "a") as f:
+            f.write("uploaded=1\n")
+
+
+def wait_main(repo, tag):
+    """Seconds to wait before this release's upload (printed for curseforge.yml)."""
+    import time
+    with open(CONFIG) as f:
+        config = json.load(f)
+    project = route(tag, config)
+    if project == "all":
+        print(0)
+        return
+    last = last_upload(repo, os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN"), project, config)
+    secs = wait_seconds(last, time.time())
+    print("%s was last uploaded at %s; waiting %d s." % (project, last, secs), file=sys.stderr)
+    print(secs)
 
 
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "--route":
         with open(CONFIG) as f:
             print(route(sys.argv[2], json.load(f)))
+        sys.exit(0)
+    if len(sys.argv) == 4 and sys.argv[1] == "--wait":
+        wait_main(sys.argv[2], sys.argv[3])
         sys.exit(0)
     if len(sys.argv) != 3:
         raise SystemExit(__doc__)

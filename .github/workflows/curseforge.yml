@@ -1,33 +1,33 @@
 name: CurseForge
+run-name: CurseForge ${{ inputs.tag }}   # upload.py reads the tag back from it
 
-# Uploads to CurseForge (tools/curseforge/upload.py): a module with its own project gets its zip
-# after each of its releases (Release calls this). The core and the small modules go into the
-# Gulli Toolkit project as one zip of the newest releases: after such a release this waits
-# TOOLKIT_WAIT seconds, a newer release cancels the wait, and it uploads only what was released
-# since the last toolkit upload, so a batch makes one file and never a duplicate. (Not a cron:
-# GitHub ran this repository's schedules hours late.) "Run workflow" with "toolkit" uploads the
-# toolkit now, with a tag that project, with "all" every project. Without CF_API_TOKEN or an id
-# it does nothing.
+# Uploads to CurseForge (tools/curseforge/upload.py). Release starts this after each release
+# (with from_release). Every project gets at most one file an hour (owner's request of
+# 2026-12-16): the upload waits until an hour has passed since that project's last upload, a
+# newer release of the same project cancels the wait, and then the newest release goes up, only
+# when something of that project was released since its last upload. The versions in between
+# are skipped on CurseForge; GitHub keeps every release. (Not a cron: GitHub ran this
+# repository's schedules hours late.) "Run workflow" by hand uploads at once: "toolkit" the
+# toolkit when something changed, a tag that project, "all" every project. Without
+# CF_API_TOKEN or an id it does nothing.
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "A release tag (Core-v1.17.0, CraftProfit-v1.9.0) or all"
+        description: "A release tag (Core-v1.17.0, CraftProfit-v1.9.0), toolkit or all"
         required: true
         default: all
-  workflow_call:
-    inputs:
-      tag:
-        required: true
-        type: string
+      from_release:
+        description: "Set by Release: wait for the hourly slot"
+        required: false
+        default: ""
 
 permissions:
   contents: read
-  actions: read   # finds when the toolkit was last uploaded
+  actions: read   # finds when each project was last uploaded
 
 jobs:
-  # One queue per CurseForge project (upload.py --route): a batch of releases never drops a
-  # module's upload; a toolkit upload that still waits gives way to the newer one.
+  # One queue per CurseForge project (upload.py --route).
   route:
     runs-on: ubuntu-latest
     outputs:
@@ -42,26 +42,39 @@ jobs:
         run: echo "project=$(python3 tools/curseforge/upload.py --route "$TAG")" >> "$GITHUB_OUTPUT"
 
   upload:
-    name: upload ${{ needs.route.outputs.project }}   # "upload toolkit" is how upload.py finds the last one
+    name: upload ${{ needs.route.outputs.project }}   # how upload.py finds a project's last upload
     needs: route
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     concurrency:
       group: curseforge-${{ needs.route.outputs.project }}
-      cancel-in-progress: ${{ needs.route.outputs.project == 'toolkit' && github.workflow == 'Release' }}
+      cancel-in-progress: ${{ inputs.from_release == '1' }}
     steps:
-      - name: Wait for the rest of a batch
-        if: needs.route.outputs.project == 'toolkit' && github.workflow == 'Release'
-        run: sleep 600
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+      - name: Wait for the hourly slot
+        if: inputs.from_release == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          secs=$(python3 tools/curseforge/upload.py --wait "$REPO" "$TAG")
+          sleep "$secs"
+
       - name: Upload
+        id: up
         env:
           CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           TAG: ${{ inputs.tag }}
-          FROM_RELEASE: ${{ github.workflow == 'Release' && '1' || '' }}
+          FROM_RELEASE: ${{ inputs.from_release }}
         run: python3 tools/curseforge/upload.py "$REPO" "$TAG"
+
+      # Marks a job that really sent a file, so the hour counts from it (upload.UPLOADED_STEP).
+      - name: Uploaded to CurseForge
+        if: steps.up.outputs.uploaded == '1'
+        run: echo "A file went to CurseForge."
