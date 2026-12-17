@@ -20,6 +20,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(ROOT, "tools", "questcleaner"))
 import luadata  # noqa: E402
+sys.path.insert(0, os.path.join(ROOT, "tools", "items"))
+import check as items_check  # noqa: E402
 
 SNAP = os.path.join(HERE, "fba")
 OUT = os.path.join(ROOT, "Gulli-BuffAdvisor", "Data.lua")
@@ -47,8 +49,6 @@ EXTRA = {
     12451: {"slot": "elixir", "level": 55, "name": "Juju Power", "dur": 1800, "group": "STRENGTH", "stats": {"STRENGTH": 30}},
     12460: {"slot": "elixir", "level": 55, "name": "Juju Might", "dur": 600, "group": "ATTACK_POWER",
             "stats": {"ATTACK_POWER": 40}},
-    20004: {"slot": "elixir", "level": 53, "name": "Major Troll's Blood Elixir", "dur": 3600, "group": "HP5",
-            "stats": {"HP5": 20}},
     8410: {"slot": "blasted", "level": 55, "name": "R.O.I.D.S.", "dur": 3600, "stats": {"STRENGTH": 25}},
     8411: {"slot": "blasted", "level": 55, "name": "Lung Juice Cocktail", "dur": 3600, "stats": {"STAMINA": 25}},
     8412: {"slot": "blasted", "level": 55, "name": "Ground Scorpok Assay", "dur": 3600, "stats": {"AGILITY": 25}},
@@ -61,10 +61,6 @@ EXTRA = {
     7676: {"slot": "rune", "kind": "rune", "level": 5, "name": "Thistle Tea", "restores": {"energy": 100}},
     11951: {"slot": "rune", "kind": "rune", "level": 0, "name": "Whipper Root Tuber", "restores": {"health": 800}},
     11952: {"slot": "rune", "kind": "rune", "level": 0, "name": "Night Dragon's Breath", "restores": {"health": 425, "mana": 425}},
-    20749: {"slot": "weapon", "level": 45, "name": "Brilliant Wizard Oil", "dur": 1800, "fits": "any",
-            "stats": {"SPELL_DAMAGE": 36, "HEALING": 36, "CRIT": 1}},
-    20748: {"slot": "weapon", "level": 45, "name": "Brilliant Mana Oil", "dur": 1800, "fits": "any",
-            "stats": {"MP5": 15, "HEALING": 30}},
     18262: {"slot": "weapon", "level": 50, "name": "Elemental Sharpening Stone", "dur": 1800, "fits": "melee",
             "stats": {"CRIT": 2}},
     12217: {"slot": "chili", "level": 25, "name": "Dragonbreath Chili", "dur": 600},
@@ -212,6 +208,13 @@ def items():
     for iid, row in EXTRA.items():
         if iid not in out:
             out[iid] = dict(row)
+    # only what WoW Forever gives (tools/items/check.py): the snapshot and EXTRA may name an item
+    # of closed content, such as the Zul'Gurub oils
+    for iid in sorted(out):
+        state, why = items_check.status(iid)
+        if state not in items_check.GIVEN:
+            print("left out %d %s: %s, %s" % (iid, out[iid]["name"], state, why))
+            del out[iid]
     for row in out.values():
         if row["slot"] == "weapon" and row["name"].endswith(" Oil"):
             row["oil"] = True

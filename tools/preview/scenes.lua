@@ -1815,7 +1815,7 @@ local REM_ITEMS = { [2892] = { "Deadly Poison", "Interface\\Icons\\Ability_Rogue
     [13510] = { "Flask of the Titans", "Interface\\Icons\\INV_Potion_62" },
     [12404] = { "Dense Sharpening Stone", "Interface\\Icons\\INV_Stone_SharpeningStone_05" },
     [12643] = { "Dense Weightstone", "Interface\\Icons\\INV_Stone_WeightStone_05" },
-    [20749] = { "Brilliant Wizard Oil", "Interface\\Icons\\INV_Potion_105" } }
+    [20750] = { "Wizard Oil", "Interface\\Icons\\INV_Potion_105" } }
 local REM_SPELLS = { [8232] = { "Windfury Weapon", "Interface\\Icons\\Spell_Nature_Cyclone" },
     [8024] = { "Flametongue Weapon", "Interface\\Icons\\Spell_Fire_FlameTounge" },
     [8017] = { "Rockbiter Weapon", "Interface\\Icons\\Spell_Nature_RockBiter" },
@@ -1911,7 +1911,7 @@ S.reminders = {
                 before = remIcons },
     shaman = { spec = { class = "SHAMAN", known = { 324, 8017, 8024, 8232 }, db = { point = { "BOTTOMLEFT", 0, 0 } } },
                before = remIcons },
-    mage = { spec = { class = "MAGE", known = { 1459, 168, 759, 3552 }, items = { [20749] = 2 },
+    mage = { spec = { class = "MAGE", known = { 1459, 168, 759, 3552 }, items = { [20750] = 2 },
                       db = { point = { "BOTTOMLEFT", 0, 0 } } }, before = remIcons },
     -- A hunter's hawk bar: two hawks, one about to fly off.
     hawks = { spec = { class = "HUNTER", known = { 1293241 }, db = { hawks = true, point = { "BOTTOMLEFT", 0, 0 } } },
