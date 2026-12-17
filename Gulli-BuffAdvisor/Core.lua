@@ -461,12 +461,13 @@ end
 function ns.Profile(context)
     context = context or ns.Context()
     local cdb = ns.cdb
-    if not cdb then return { pins = {}, off = {} } end
+    if not cdb then return { pins = {} } end
     if type(cdb.profiles) ~= "table" then cdb.profiles = {} end
     local p = cdb.profiles[context]
     if type(p) ~= "table" then p = {}; cdb.profiles[context] = p end
     if type(p.pins) ~= "table" then p.pins = {} end
-    if type(p.off) ~= "table" then p.off = {} end
+    -- a slot is never taken out of the kit any more (owner's word of 2026-12-17)
+    p.off = nil
     return p
 end
 -- The player's own item in a slot of the profile shown (nil takes it away).
@@ -476,22 +477,15 @@ function ns.PinItem(slot, id)
     ns.Invalidate("picks")
     ns.Refresh()
 end
--- Switches a slot of the profile off or on: an off slot is never asked for or counted.
-function ns.SetSlotOff(slot, off)
-    local p = ns.Profile()
-    p.off[slot] = off and true or nil
-    ns.Invalidate("picks")
-    ns.Refresh()
-end
 function ns.ProfileEdited(context)
     local p = ns.Profile(context)
-    return next(p.pins) ~= nil or next(p.off) ~= nil
+    return next(p.pins) ~= nil
 end
 -- Back to the advice: returns what was there, for Undo (ns.RestoreProfile).
 function ns.ResetProfile(context)
     local p = ns.Profile(context)
-    local was = { pins = p.pins, off = p.off }
-    p.pins, p.off = {}, {}
+    local was = { pins = p.pins }
+    p.pins = {}
     ns.Invalidate("picks")
     ns.Refresh()
     return was
@@ -500,7 +494,6 @@ function ns.RestoreProfile(context, was)
     if type(was) ~= "table" then return end
     local p = ns.Profile(context)
     p.pins = type(was.pins) == "table" and was.pins or {}
-    p.off = type(was.off) == "table" and was.off or {}
     ns.Invalidate("picks")
     ns.Refresh()
 end
@@ -731,7 +724,7 @@ function ns.Env()
     local boss = ns.Boss()
     local profile = ns.Profile()
     return {
-        pins = profile.pins, skip = profile.off,
+        pins = profile.pins,
         w = spec.w, spec = spec.key, class = class, level = playerLevel(), context = ns.Context(),
         main = weaponSubclass(MAIN_HAND), off = weaponSubclass(OFF_HAND), school = boss and boss[3] or nil,
         role = ns.Role(spec.key), spell = spec.spell and true or false, eng = ns.Engineering(),
@@ -778,7 +771,7 @@ local function settleElixirs(block, env)
     -- the carrier: the player's own crit elixir, else the one that loses the most without it
     local carrier, most, premium
     for _, b in ipairs(block) do
-        if hasCrit(b.pick) and not b.e.off then
+        if hasCrit(b.pick) then
             if b.e.pinned then carrier = b; break end
             local alt
             for _, c in ipairs(b.full) do
@@ -887,7 +880,6 @@ function ns.Picks(env)
                 block[#block + 1] = { pick = pick, full = lists[slot], want = plan and plan[at] }
             end
             out[#out + 1] = { slot = slot, pick = pick.id, best = list[1].id, list = list, pinned = pinned,
-                              off = type(env.skip) == "table" and env.skip[slot] and true or false,
                               optional = ns.Optional(slot, env.context) }
             if at then block[#block].e = out[#out] end
         end
@@ -1026,23 +1018,12 @@ local function assignUse(kit)
     local function free(id) return id and itemCount(id) - (held[id] or 0) > 0 end
     local function take(e, id) e.use = id; held[id] = (held[id] or 0) + 1 end
     for _, e in ipairs(kit) do
-        if not e.off and free(e.pick) then take(e, e.pick) end
+        if free(e.pick) then take(e, e.pick) end
     end
     for _, e in ipairs(kit) do
-        if not e.off and not e.use and not e.pinned and ns.STAND_IN[e.slot] then
+        if not e.use and not e.pinned and ns.STAND_IN[e.slot] then
             for _, c in ipairs(e.list) do
                 if c.id ~= e.pick and free(c.id) then take(e, c.id); break end
-            end
-        end
-    end
-    -- a slot the player took out still shows its item, without holding it
-    for _, e in ipairs(kit) do
-        if e.off then
-            if itemCount(e.pick) > 0 then e.use = e.pick
-            elseif ns.STAND_IN[e.slot] then
-                for _, c in ipairs(e.list) do
-                    if itemCount(c.id) > 0 then e.use = c.id; break end
-                end
             end
         end
     end
@@ -1120,15 +1101,14 @@ function ns.Kit()
         for _, e in ipairs(kit) do bySlot[e.slot] = e end
         for _, e in ipairs(kit) do
             local r = { slot = e.slot, pick = e.pick, best = e.best, list = e.list, optional = e.optional, critOnce = e.critOnce,
-                        aim = e.aim, pinned = e.pinned, off = e.off, fight = ns.FIGHT[e.slot] or false }
+                        aim = e.aim, pinned = e.pinned, fight = ns.FIGHT[e.slot] or false }
             r.use = e.use
             r.count = r.use and itemCount(r.use) or 0
             if r.fight and r.use then r.cd, r.cdDur = itemCooldown(r.use) end
             local left, by = slotBuff(e, bySlot)
             r.by = by
             r.at = GetTime and GetTime() or 0
-            if r.off then r.state = "off"
-            elseif left == ns.UNSURE then r.state = "unsure"
+            if left == ns.UNSURE then r.state = "unsure"
             elseif left ~= nil then
                 r.left = left or nil
                 r.state = (left and left < soon) and "soon" or "on"
@@ -1184,7 +1164,7 @@ end
 function ns.KitTotals()
     local on, of, missing, items = 0, 0, 0, {}
     for _, r in ipairs(ns.Kit()) do
-        if r.state ~= "off" and not r.fight and (not r.optional or r.state == "on" or r.state == "soon") then
+        if not r.fight and (not r.optional or r.state == "on" or r.state == "soon") then
             of = of + 1
             if r.state == "on" or r.state == "soon" then on = on + 1 end
         end
@@ -1593,7 +1573,7 @@ function ns.CheckSoon()
     if ns.paused or not ns.db or not ns.db.notify or combat() or not inInstance() then return end
     ns.told = ns.told or {}
     for _, r in ipairs(ns.Kit()) do
-        if r.state == "soon" and r.use and not NOT_NEXT[r.slot] and not r.off then
+        if r.state == "soon" and r.use and not NOT_NEXT[r.slot] then
             local ends = math.floor((now() + (r.left or 0)) / 30)
             if ns.told[r.slot] ~= ends and ns.told[r.slot] ~= ends - 1 and ns.told[r.slot] ~= ends + 1 then
                 ns.told[r.slot] = ends

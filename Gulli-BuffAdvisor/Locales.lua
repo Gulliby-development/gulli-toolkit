@@ -114,7 +114,6 @@ T.en = {
     FX_ENERGY = "Restores %d energy", FX_BOMB = "Deals about %d damage", FX_CHILI = "Breathes fire at your target now and then",
     FX_ZONE = "Second stat only in Hyjal and Barrow Deeps", KIND_blasted = "Blasted Lands", KIND_rune = "Runes and tea",
     KIND_chili = "Chili", KIND_bomb = "Explosives",
-    ST_OFF = "Off in this profile",
     ST_CD = "Ready in %s",
     
     
@@ -151,7 +150,6 @@ T.en = {
     PIN_MARK = "my pick",
     PIN_SHORT = "mine",
     PIN_HINT = "Click an item to make it your pick in this profile. Click it again to give the choice back.",
-    SLOT_USE = "Use this slot in the profile",
     PROFILE_EDITED = "The profile %s has your own picks",
     BTN_RESET = "Reset",
     PROFILE_RESET = "Reset %s to the advice", PROFILE_RESET_DONE = "Profile %s is reset", PROFILE_RESET_TEXT = "Your own picks are gone: every place asks for its best item again.", UNDO = "Undo",
@@ -278,7 +276,6 @@ T.de = {
     FX_ENERGY = "Stellt %d Energie her", FX_BOMB = "Verursacht etwa %d Schaden", FX_CHILI = "Speit ab und zu Feuer auf dein Ziel",
     FX_ZONE = "Zweiter Wert nur in Hyjal und den Hügelgräbern", KIND_blasted = "Verwüstete Lande", KIND_rune = "Runen und Tee",
     KIND_chili = "Chili", KIND_bomb = "Sprengstoff",
-    ST_OFF = "In diesem Profil aus",
     ST_CD = "Bereit in %s",
     
     
@@ -315,7 +312,6 @@ T.de = {
     PIN_MARK = "meine Wahl",
     PIN_SHORT = "meins",
     PIN_HINT = "Klicke einen Gegenstand an, um ihn in diesem Profil zu wählen. Noch ein Klick gibt die Wahl zurück.",
-    SLOT_USE = "Diesen Platz im Profil nutzen",
     PROFILE_EDITED = "Das Profil %s hat deine eigene Auswahl",
     BTN_RESET = "Zurücksetzen",
     PROFILE_RESET = "%s auf die Empfehlung zurücksetzen", PROFILE_RESET_DONE = "Profil %s zurückgesetzt", PROFILE_RESET_TEXT = "Deine eigene Auswahl ist weg: jeder Platz will wieder sein bestes Item.", UNDO = "Rückgängig",
@@ -442,7 +438,6 @@ T.es = {
     FX_ENERGY = "Restaura %d de energía", FX_BOMB = "Inflige unos %d de daño", FX_CHILI = "A veces escupe fuego a tu objetivo",
     FX_ZONE = "Segundo atributo solo en Hyjal y las Criptas", KIND_blasted = "Tierras Devastadas", KIND_rune = "Runas y té",
     KIND_chili = "Chile", KIND_bomb = "Explosivos",
-    ST_OFF = "Desactivado en este perfil",
     ST_CD = "Listo en %s",
     
     
@@ -479,7 +474,6 @@ T.es = {
     PIN_MARK = "mi elección",
     PIN_SHORT = "mío",
     PIN_HINT = "Haz clic en un objeto para elegirlo en este perfil. Otro clic devuelve la elección.",
-    SLOT_USE = "Usar esta ranura en el perfil",
     PROFILE_EDITED = "El perfil %s tiene tus elecciones",
     BTN_RESET = "Restablecer",
     PROFILE_RESET = "Restablecer %s al consejo", PROFILE_RESET_DONE = "Perfil %s restablecido", PROFILE_RESET_TEXT = "Tus elecciones se han ido: cada lugar vuelve a pedir su mejor objeto.", UNDO = "Deshacer",
@@ -606,7 +600,6 @@ T.fr = {
     FX_ENERGY = "Rend %d points d'énergie", FX_BOMB = "Inflige environ %d points de dégâts", FX_CHILI = "Crache parfois du feu sur votre cible",
     FX_ZONE = "Second bonus seulement à Hyjal et dans les Tumulus", KIND_blasted = "Terres foudroyées", KIND_rune = "Runes et thé",
     KIND_chili = "Chili", KIND_bomb = "Explosifs",
-    ST_OFF = "Désactivé dans ce profil",
     ST_CD = "Prêt dans %s",
     
     
@@ -643,7 +636,6 @@ T.fr = {
     PIN_MARK = "mon choix",
     PIN_SHORT = "perso",
     PIN_HINT = "Cliquez sur un objet pour le choisir dans ce profil. Un autre clic rend le choix.",
-    SLOT_USE = "Utiliser cet emplacement dans le profil",
     PROFILE_EDITED = "Le profil %s a vos propres choix",
     BTN_RESET = "Réinitialiser",
     PROFILE_RESET = "Remettre %s au conseil", PROFILE_RESET_DONE = "Profil %s réinitialisé", PROFILE_RESET_TEXT = "Vos choix sont effacés : chaque place demande de nouveau son meilleur objet.", UNDO = "Annuler",
@@ -770,7 +762,6 @@ T.pl = {
     FX_ENERGY = "Przywraca %d energii", FX_BOMB = "Zadaje około %d obrażeń", FX_CHILI = "Czasem zieje ogniem w cel",
     FX_ZONE = "Druga cecha tylko w Hyjal i Barrow Deeps", KIND_blasted = "Blasted Lands", KIND_rune = "Runy i herbata",
     KIND_chili = "Chili", KIND_bomb = "Materiały wybuchowe",
-    ST_OFF = "Wyłączone w tym profilu",
     ST_CD = "Gotowe za %s",
     
     
@@ -807,7 +798,6 @@ T.pl = {
     PIN_MARK = "mój wybór",
     PIN_SHORT = "mój",
     PIN_HINT = "Kliknij przedmiot, aby wybrać go w tym profilu. Kolejne kliknięcie oddaje wybór.",
-    SLOT_USE = "Używaj tego miejsca w profilu",
     PROFILE_EDITED = "Profil %s ma twoje wybory",
     BTN_RESET = "Resetuj",
     PROFILE_RESET = "Przywróć %s do porady", PROFILE_RESET_DONE = "Profil %s przywrócony", PROFILE_RESET_TEXT = "Twoje wybory zniknęły: każde miejsce znów prosi o najlepszy przedmiot.", UNDO = "Cofnij",
@@ -934,7 +924,6 @@ T.pt = {
     FX_ENERGY = "Restaura %d de energia", FX_BOMB = "Causa cerca de %d de dano", FX_CHILI = "Às vezes cospe fogo no alvo",
     FX_ZONE = "Segundo atributo só em Hyjal e nas Criptas", KIND_blasted = "Barreira do Inferno", KIND_rune = "Runas e chá",
     KIND_chili = "Pimenta", KIND_bomb = "Explosivos",
-    ST_OFF = "Desligado neste perfil",
     ST_CD = "Pronto em %s",
     
     
@@ -971,7 +960,6 @@ T.pt = {
     PIN_MARK = "minha escolha",
     PIN_SHORT = "meu",
     PIN_HINT = "Clique em um item para escolhê-lo neste perfil. Outro clique devolve a escolha.",
-    SLOT_USE = "Usar este espaço no perfil",
     PROFILE_EDITED = "O perfil %s tem suas escolhas",
     BTN_RESET = "Redefinir",
     PROFILE_RESET = "Redefinir %s para o conselho", PROFILE_RESET_DONE = "Perfil %s redefinido", PROFILE_RESET_TEXT = "Suas escolhas sumiram: cada lugar volta a pedir o melhor item.", UNDO = "Desfazer",
@@ -1098,7 +1086,6 @@ T.ru = {
     FX_ENERGY = "Восполняет %d энергии", FX_BOMB = "Наносит около %d урона", FX_CHILI = "Иногда дышит огнём в цель",
     FX_ZONE = "Второй бонус только в Хиджале и Курганах", KIND_blasted = "Выжженные земли", KIND_rune = "Руны и чай",
     KIND_chili = "Чили", KIND_bomb = "Взрывчатка",
-    ST_OFF = "Выключен в этом профиле",
     ST_CD = "Готово через %s",
     
     
@@ -1135,7 +1122,6 @@ T.ru = {
     PIN_MARK = "мой выбор",
     PIN_SHORT = "мой",
     PIN_HINT = "Щёлкните предмет, чтобы выбрать его в этом профиле. Ещё щелчок возвращает выбор.",
-    SLOT_USE = "Использовать этот слот в профиле",
     PROFILE_EDITED = "В профиле %s есть ваш выбор",
     BTN_RESET = "Сбросить",
     PROFILE_RESET = "Сбросить «%s» к советам", PROFILE_RESET_DONE = "Профиль «%s» сброшен", PROFILE_RESET_TEXT = "Ваш выбор убран: каждое место снова просит лучший предмет.", UNDO = "Вернуть",
@@ -1262,7 +1248,6 @@ T.zh = {
     FX_ENERGY = "恢复%d点能量", FX_BOMB = "造成约%d点伤害", FX_CHILI = "不时向目标喷火",
     FX_ZONE = "第二项属性仅在海加尔和墓穴生效", KIND_blasted = "诅咒之地", KIND_rune = "符文和茶",
     KIND_chili = "辣椒", KIND_bomb = "爆炸物",
-    ST_OFF = "此配置中已关闭",
     ST_CD = "%s后可用",
     
     
@@ -1299,7 +1284,6 @@ T.zh = {
     PIN_MARK = "我的选择",
     PIN_SHORT = "我的",
     PIN_HINT = "点击物品将其设为此配置的选择。再次点击则恢复自动选择。",
-    SLOT_USE = "在此配置中使用该栏位",
     PROFILE_EDITED = "配置 %s 中有你自己的选择",
     BTN_RESET = "重置",
     PROFILE_RESET = "将%s恢复为推荐", PROFILE_RESET_DONE = "已重置配置：%s", PROFILE_RESET_TEXT = "你的选择已清除：每个位置重新推荐最佳物品。", UNDO = "撤销",
