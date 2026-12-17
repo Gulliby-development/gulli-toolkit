@@ -1289,9 +1289,12 @@ test("the rogue's elixirs are the stacking report's: agility, strength, attack p
             ns.Invalidate()
             local plan = ns.ElixirPlan(class, spec.key)
             assert(plan and #plan >= 2 and #plan <= 4, class .. " " .. spec.key .. " has a plan")
-            local n = 0
-            for _, r in ipairs(ns.Kit()) do if r.slot:match("^elixir") then n = n + 1 end end
+            local n, kept = 0, 0
+            for _, r in ipairs(ns.Kit()) do if r.slot:match("^elixir") then n = n + 1; kept = kept + 1 end end
+            -- the places under the threshold still stack: shown under the elixirs, not asked for
+            for _, r in ipairs(ns.Kit().extra) do n = n + 1; assert(r.slot:match("^elixir"), "only elixirs fold") end
             assert(n >= 5 and n <= #ns.ELIXIR_SLOTS, class .. " " .. spec.key .. " elixirs: " .. n)
+            assert(kept >= 2, class .. " " .. spec.key .. " keeps its plan's places: " .. kept)
         end
     end
 end)
@@ -1365,7 +1368,9 @@ test("the elixir block: never one stat twice, crit counted once, the plan's stat
                 end
             end
         end
-        assert(#elixirs >= 6 and #elixirs <= #ns.ELIXIR_SLOTS, spec.class .. " fills the block")
+        -- with the folded ones (under the threshold) the block holds every elixir that stacks
+        local folded = #(list.extra or {})
+        assert(#elixirs + folded >= 6 and #elixirs + folded <= #ns.ELIXIR_SLOTS, spec.class .. " fills the block")
     end
     -- Juju Might and Firewater are one place: never both
     for _, tabs in ipairs({ { 0, 31, 0 }, { 31, 0, 0 } }) do
@@ -1697,6 +1702,69 @@ test("an elixir place offers only what gives its stat, and never a scroll", func
         end
     end
     assert(seen > 0, "some alternatives")
+end)
+
+test("the elixir places follow the threshold and the player's picks (owner's go of 2026-12-17)", function()
+    -- a priest: an elixir that gives the spec next to nothing folds, never attack power as a place
+    Fake({ class = "PRIEST", level = 60, instance = "raid", tabs = { 0, 31, 0 } })
+    local ns = enter(Load()); ns.SetPref("context", "raid")
+    local top = 0
+    for _, r in ipairs(ns.Kit()) do
+        if r.slot:match("^elixir") then
+            assert(not ns.Item(r.pick).stats.ATTACK_POWER, "no attack power place for a priest")
+            assert(not r.extra, "a place of the kit is no extra")
+        end
+    end
+    for _, e in ipairs(ns.Picks(ns.Env())) do if e.value and e.value > top then top = e.value end end
+    for _, e in ipairs(ns.Picks(ns.Env())) do
+        if e.extra then assert(e.value < top * ns.PLACE_MIN, "an extra gives less than the threshold") end
+    end
+    -- the folded ones stand after the elixirs as one line, their rows only while it is open
+    local kit = ns.Kit()
+    if #kit.extra > 0 then
+        local closed, open = ns.KitBlocks(kit, kit.extra, false), ns.KitBlocks(kit, kit.extra, true)
+        local more
+        for i, r in ipairs(closed) do if r.more then more = i; eq(r.more, #kit.extra); eq(r.open, false) end end
+        assert(more, "a line for the folded elixirs")
+        assert(closed[more - 1].slot:match("^elixir"), "right after the elixirs")
+        eq(#open, #closed + #kit.extra, "open shows each of them")
+        -- a pick of one makes it a place of the kit
+        local x = kit.extra[1]
+        ns.PinItem(x.slot, x.pick)
+        local got = entry(ns, x.slot)
+        assert(got and got.pick == x.pick and got.pinned, "the own pick is a place")
+        ns.PinItem(x.slot, nil)
+    end
+    -- a Protection paladin picks Elixir of Cunning (Agility and Intellect): no other place gives
+    -- either of them, and taking it back brings the places back
+    Fake({ class = "PALADIN", level = 60, instance = "raid", tabs = { 0, 31, 0 } })
+    ns = enter(Load()); ns.SetSpec(2); ns.SetPref("context", "raid")
+    local function places()
+        local n, out = 0, {}
+        for _, r in ipairs(ns.Kit()) do
+            if r.slot:match("^elixir") then n = n + 1; out[#out + 1] = r end
+        end
+        return n, out
+    end
+    local before = places()
+    local slot = "elixir" .. before
+    ns.PinItem(slot, 250328)
+    local n, list = places()
+    local cunning = 0
+    for _, r in ipairs(list) do
+        local st = ns.Item(r.pick).stats
+        if r.pick == 250328 then cunning = cunning + 1
+        else assert(not st.INTELLECT and not st.AGILITY, "no second Intellect or Agility place") end
+    end
+    eq(cunning, 1, "the own pick holds its place")
+    for _, r in ipairs(list) do
+        for _, o in ipairs(list) do
+            if r ~= o then assert(not ns.Shares(ns.Item(r.pick), ns.Item(o.pick), true), "nothing clashes") end
+        end
+    end
+    ns.PinItem(slot, nil)
+    eq(places(), before, "the places come back")
+    assert(n > 0)
 end)
 
 W.finish()
