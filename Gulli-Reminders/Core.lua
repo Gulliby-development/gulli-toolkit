@@ -54,15 +54,16 @@ ns.WARLOCK_PETS = { 688, 697, 712, 691 }
 local REVIVE_PET = 982
 local FEED_PET, FEED_PET_EFFECT = 6991, 1539
 local WELL_FED = 19705 -- any Well Fed buff has this name
--- Buff foods, best first; the food the player set comes before them.
-ns.FOOD = { 21023, 20452, 13928, 13931, 18254, 12218, 18045, 12216, 21217, 13929, 21072 }
+-- Buff foods, best first; the food the player set comes before them. Every item of these lists
+-- is one WoW Forever gives (tools/items/check.py).
+ns.FOOD = { 20452, 13928, 13931, 18254, 12218, 18045, 12216, 21217, 13929, 21072 }
 -- Weapon items, best first. Rogue poisons: Instant, Deadly, Wound, Crippling, Mind-numbing.
-ns.POISONS = { 8928, 8927, 8926, 6950, 6949, 6947, 20844, 8985, 8984, 2893, 2892,
+ns.POISONS = { 8928, 8927, 8926, 6950, 6949, 6947, 8985, 8984, 2893, 2892,
                10922, 10921, 10920, 10918, 3776, 3775, 9186, 6951, 5237 }
 ns.SHARP = { 18262, 12404, 7964, 2871, 2863, 2862 }  -- sharpening stones: blades
 ns.WEIGHT = { 12643, 7965, 3241, 3240, 3239 }        -- weightstones: maces and staves
-ns.WIZARD_OIL = { 20749, 20750, 20746, 20744 }
-ns.MANA_OIL = { 20748, 20747, 20745 }
+ns.WIZARD_OIL = { 20750, 20746, 20744 }
+ns.MANA_OIL = { 20747, 20745 }
 -- Shaman weapon imbues, best first: Windfury, Flametongue, Frostbrand, Rockbiter.
 ns.IMBUES = { 8232, 8024, 8033, 8017 }
 -- What each class puts on its weapons. kind names the texts and the icon; lists are the item

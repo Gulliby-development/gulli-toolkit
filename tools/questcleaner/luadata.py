@@ -45,7 +45,8 @@ def tokens(text):
 
 
 def parse(text):
-    """A Lua table constructor -> dict (keys 1..n for positional values; nil holes skipped)."""
+    """A Lua table constructor -> dict (keys 1..n for positional values; nil holes skipped;
+    `name = value` keys as strings)."""
     toks = list(tokens(text))
     i = 0
 
@@ -71,6 +72,10 @@ def parse(text):
                     k = value()
                     assert toks[i][1] == "]"
                     i += 2  # ] =
+                    t[k] = value()
+                elif toks[i][0] == "name" and toks[i + 1][1] == "=":
+                    k = toks[i][1]
+                    i += 2
                     t[k] = value()
                 else:
                     n += 1
