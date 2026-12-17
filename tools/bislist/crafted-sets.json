@@ -1650,14 +1650,14 @@
   ],
   "hands": [
    "Blood Pact",
-   "",
-   "",
+   "Ravus and Darlissa",
+   "Barrow Deeps",
    "DMW"
   ],
   "legs": [
    "A Kingly Tribute",
-   "",
-   "",
+   "Sonya Darkhallow",
+   "Barrow Deeps",
    "DMN"
   ],
   "feet": [
@@ -1667,7 +1667,7 @@
    "SCHOLO"
   ]
  },
- "_source_tokens": "The token items of each place and the classes each kind serves (Method's WoW Forever tier 1 guide; names from Wowhead's WoW Forever pages through Dungeon Journal's snapshot: Warden, Sentinel, Harbinger in that order of ids. The chest's Sentinel and Harbinger tokens have no page there yet and follow that order). Gloves and legs: no token known yet.",
+ "_source_tokens": "The token items of each place and the classes each kind serves (Method's WoW Forever tier 1 guide; names from Wowhead's WoW Forever pages through Dungeon Journal's snapshot: Warden, Sentinel, Harbinger in that order of ids. The chest's Sentinel and Harbinger tokens have no page there yet and follow that order). Gloves and legs (2026-12-17): the Corrupted Gloves drop from Ravus and Darlissa, the Corrupted Leggings from Sonya Darkhallow, both behind the Watchers' door of Barrow Deeps (wowtbc.gg's loot table; the gloves also on Wowhead's WoW Forever NPC page).",
  "token_ids": {
   "head": {
    "Warden": 279031,
@@ -1688,6 +1688,16 @@
    "Warden": 279040,
    "Sentinel": 279041,
    "Harbinger": 279042
+  },
+  "hands": {
+   "Warden": 279034,
+   "Sentinel": 279035,
+   "Harbinger": 279036
+  },
+  "legs": {
+   "Warden": 279037,
+   "Sentinel": 279038,
+   "Harbinger": 279039
   }
  },
  "token_groups": {

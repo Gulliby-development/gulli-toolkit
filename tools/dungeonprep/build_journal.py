@@ -50,9 +50,14 @@ HEALTH_LOGS = os.path.join(HERE, "boss-health-logs.json")
 # A boss's creature type (Wowhead's id: 1 Beast .. 15 Aberration) where the snapshot has none:
 # read from Wowhead's WoW Forever zone and NPC pages; the weekly NPC read keeps `type` in the snapshot.
 CREATURE_TYPES = os.path.join(HERE, "wowhead-creature-types.json")
+# Raid boss loot only wowtbc.gg's loot table names yet (read in a browser, it refuses servers):
+# dungeon -> npc -> item ids, all epic; joins AllTheThings' loot of the boss, without a chance.
+WOWTBC = os.path.join(HERE, "wowtbc-raid-loot.json")
 sys.path.insert(0, HERE)
 import att  # noqa: E402
 from build_data import ATT_FILES, DUNGEONS, RAIDS, WINGS, inst  # noqa: E402
+sys.path.append(os.path.join(HERE, "..", "items"))
+import check as items_check  # noqa: E402  (after build_data: it puts questcleaner's first on the path)
 
 def as_int(v):
     try:
@@ -146,10 +151,10 @@ TROLL_LOOT = [10783, 10784, 10785, 10786, 10787, 10788]
 EXTRA = {
     "KROLDOK": [(262716, "Kroog", True)],
     # Ravus and Darlissa, Del'lynar and Sonya stand behind the Watchers' door of Barrow Deeps:
-    # neither Wowhead nor AllTheThings lists loot for them yet (2026-12-11), so they stay here,
-    # with their models from the snapshot (merge_raids.py).
+    # AllTheThings lacks them (2026-12-17), so they stay here, with their models from the snapshot
+    # (merge_raids.py, merge_npcs.py) and their loot from wowtbc.gg's (WOWTBC).
     # Umbrinoth, the hidden ninth (found 2026-12-16): a pit lord behind a door that Sonya opens
-    # once a resurrection spell is cast on her corpse. No source lists his loot or model yet.
+    # once a resurrection spell is cast on her corpse; his model from Wowhead (2026-12-17).
     "BARROW": [(259905, "Ravus and Darlissa", False), (259911, "Del'lynar Songwood", False),
                (278397, "Sonya Darkhallow", False), (259913, "Umbrinoth", False)],
     "BLACKMAW": [(269111, "Gortek the Apprentice", True)],
@@ -368,6 +373,29 @@ def level(v, npc=0):
 
 
 
+def wowtbc_loot():
+    """(loot, zone, quality) of the wowtbc.gg snapshot; only items WoW Forever gives."""
+    try:
+        with open(WOWTBC, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return {}, {}, {}
+    loot, zone, quality = {}, {}, {}
+    for key, bosses in (data.get("loot") or {}).items():
+        for npc, ids in bosses.items():
+            ids = [as_int(i) for i in ids if items_check.given(as_int(i))]
+            loot.setdefault(key, {})[str(as_int(npc))] = ids
+            quality.update((i, 4) for i in ids)
+    for key, ids in (data.get("zone") or {}).items():
+        ids = [as_int(i) for i in ids if items_check.given(as_int(i))]
+        zone[key] = ids
+        quality.update((i, 4) for i in ids)
+    return loot, zone, quality
+
+
+WT_LOOT, WT_ZONE, WT_QUALITY = wowtbc_loot()
+
+
 def att_boss(npc, name, loot, rare):
     """A boss known only from ATT: its loot without a chance (quality 0: the game says)."""
     return {"id": npc, "name": NAMES.get(npc, name), "classification": BOSS_RANK, "rare": rare,
@@ -396,7 +424,7 @@ def boss_row(b, rare, own, wing="", att_items=()):
         if d is not None and (d.get("outof") or 0) >= MIN_OUTOF:
             extra.append({"id": i, "quality": d.get("quality") or 0, "pct": pct_of(d)})
         else:
-            extra.append({"id": i, "quality": (d.get("quality") or 0) if d else 0, "pct": 0})
+            extra.append({"id": i, "quality": (d.get("quality") or 0) if d else WT_QUALITY.get(i, 0), "pct": 0})
     hers = OWN_LOOT.get(as_int(b["id"]))
     if hers is not None:
         drops = [d for d in drops if (d.get("quality") or 0) >= OWN_QUALITY or as_int(d["id"]) in hers]
@@ -465,6 +493,8 @@ def build(snapshot, walk=None):
         have = {as_int(b.get("id")) for b in bosses + rares}
         seen_names = {NAMES.get(as_int(b.get("id")), b.get("name")) for b in bosses + rares}
         names, att_loot = w.get("names") or {}, dict(w.get("loot") or {})
+        for npc, ids in (WT_LOOT.get(key) or {}).items():
+            att_loot[npc] = list(att_loot.get(npc) or []) + [i for i in ids if i not in (att_loot.get(npc) or [])]
         for npc, _ in w.get("order") or []:
             if npc in have or npc in SKIP or npc in NOT_BOSSES:
                 continue
@@ -608,10 +638,10 @@ def build(snapshot, walk=None):
                     and (z.get("quality") or 0) >= MIN_QUALITY and z.get("class") != QUEST_CLASS):
                 got.add(zid)
                 zone.append((zid, as_int(z.get("quality"))))
-        for zid in w.get("zone") or []:
+        for zid in list(w.get("zone") or []) + (WT_ZONE.get(key) or []):
             if zid not in listed and zid not in got:
                 got.add(zid)
-                zone.append((zid, 0))
+                zone.append((zid, WT_QUALITY.get(zid, 0)))
         if zone:
             zones.append("%s = {%s}," % (key, ",".join("{%d,%d}" % z for z in zone)))
         lines.append("%s = {" % key)

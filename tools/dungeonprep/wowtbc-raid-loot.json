@@ -1,0 +1,75 @@
+{
+  "source": "https://wowtbc.gg/forever/ (the loot table of the raid, its page-data.json)",
+  "read": "2026-12-17",
+  "note": "Boss loot no other source lists yet. wowtbc.gg refuses servers: read it in a browser on a player's computer and write the ids here by hand. Every item here is epic (quality 4) and binds when picked up; a boss of `loot` that AllTheThings or Wowhead lists later keeps these as well. `zone` is loot wowtbc.gg lists under no boss: the raid's trash.",
+  "loot": {
+    "BARROW": {
+      "259905": [
+        279498,
+        278556,
+        278670,
+        278916,
+        278964,
+        278965,
+        278966,
+        278967,
+        278968,
+        278969,
+        279034,
+        279035,
+        279036
+      ],
+      "259911": [
+        279499,
+        278665,
+        278671,
+        278937,
+        278940,
+        278941,
+        278943,
+        278945,
+        278971,
+        278975
+      ],
+      "278397": [
+        279503,
+        278944,
+        278976,
+        278977,
+        278978,
+        278979,
+        278980,
+        278981,
+        279037,
+        279038,
+        279039,
+        269027
+      ],
+      "259913": [
+        278613,
+        278655,
+        278913,
+        278924,
+        278925,
+        278946,
+        278951,
+        278956,
+        278970,
+        278988,
+        278678,
+        278985
+      ]
+    }
+  },
+  "zone": {
+    "BARROW": [
+      278957
+    ]
+  },
+  "names": {
+    "259905": "Ravus and Darlissa",
+    "259911": "Del'lynar Songwood",
+    "278397": "Sonya Darkhallow",
+    "259913": "Umbrinoth"
+  }
+}
