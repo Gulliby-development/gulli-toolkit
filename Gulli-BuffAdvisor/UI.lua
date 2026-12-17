@@ -40,7 +40,8 @@ function ns.StateText(r)
     elseif r.state == "bag" then return L.ST_BAG:format(r.count or 0), S.TEXT
     elseif r.state == "none" then return L.ST_NONE, S.BAD
     elseif r.state == "unsure" then return L.ST_UNSURE, S.MUTED
-    elseif r.state == "view" then return "", S.FAINT end
+    elseif r.state == "view" then return "", S.FAINT
+    elseif r.state == "extra" then return L.ST_EXTRA, S.FAINT end
     return L.ST_IDLE, S.FAINT
 end
 -- The mark beside the state, so it never shows by colour alone.
@@ -213,6 +214,7 @@ end
 -- The slot the player chose; with none the right card is the overview of the whole kit.
 local function selected(list)
     for _, r in ipairs(list) do if r.slot == ns.kitSlot then return r end end
+    for _, r in ipairs(list.extra or {}) do if r.slot == ns.kitSlot then return r end end
     ns.kitSlot = nil
 end
 
@@ -285,7 +287,7 @@ function ns.DetailRows(r, env)
     local rows = {}
     if not r then return rows end
     local own = r.state ~= "view"
-    rows[#rows + 1] = { text = r.pinned and L.WHY_PIN or ns.Why(r, env) }
+    rows[#rows + 1] = { text = r.pinned and L.WHY_PIN or (r.extra and L.WHY_EXTRA) or ns.Why(r, env) }
     rows[#rows + 1] = GAP_ROW
     rows[#rows + 1] = { head = L.SEC_REPLACE, pic = SEC_ICON.alts }
     -- an elixir place offers only what gives its stat (owner, 2026-12-17: no HP5 under Attack Power)
@@ -466,17 +468,33 @@ local function kitPage(body, width)
         r.name:SetJustifyH("LEFT")
         r.name:SetWordWrap(false)
         r:SetScript("OnMouseUp", function()
+            if r.moreRow then
+                -- the elixirs under the threshold: shown or folded
+                ns.kitMore = not ns.kitMore
+                ns.Refresh()
+                return
+            end
             if not r.entry then return end
             -- a second click on the chosen slot goes back to the overview
             ns.kitSlot = ns.kitSlot ~= r.entry.slot and r.entry.slot or nil
             ns.Refresh()
         end)
     end, function(r, e)
-        local isHead = e.head ~= nil
+        local isMore = e.more ~= nil
+        local isHead = e.head ~= nil or isMore
+        r.moreRow = isMore
         r.headText:SetShown(isHead)
-        r.headLine:SetShown(isHead)
+        r.headLine:SetShown(e.head ~= nil)
         for _, part in ipairs({ r.icon, r.btn, r.slot, r.name, r.price, r.state, r.mark, r.pick }) do part:SetShown(not isHead) end
         if isHead then r.tag:Hide() end
+        if isMore then
+            -- the elixirs that stack but give the spec next to nothing
+            r.entry = nil
+            S.Fill(r, S.CLEAR)
+            local c = S.Accent()
+            r.headText:SetText(tint((e.open and L.KIT_MORE_HIDE or L.KIT_MORE_SHOW):format(e.more), c))
+            return
+        end
         if isHead then
             r.entry = nil
             S.Fill(r, S.CLEAR)
@@ -489,7 +507,7 @@ local function kitPage(body, width)
         r.pick:SetShown(on)
         S.Fill(r, on and S.RAISED or S.CLEAR)
         r.icon:SetIcon(ns.ItemIcon(id))
-        local dim = e.state == "none" or e.state == "idle"
+        local dim = e.state == "none" or e.state == "idle" or e.extra == true
         r.icon:SetAlpha(dim and 0.5 or 1)
         r.count:SetText((e.count or 0) > 0 and tostring(e.count) or "")
         -- an elixir place says the stat it aims for, with its picture, in gold
@@ -507,7 +525,7 @@ local function kitPage(body, width)
         r.mark:SetShown(mark ~= nil)
     end)
     kit.list:SetAllPoints()
-    kit.list.heightOf = function(item) return item.head and HEAD_ROW or ROW end
+    kit.list.heightOf = function(item) return (item.head or item.more) and HEAD_ROW or ROW end
     -- the chosen slot
     local right = S.Card(p, "", "")
     right:SetPoint("TOPLEFT", left, "TOPRIGHT", S.GAP, 0)
@@ -661,7 +679,7 @@ local function paintKit()
     kit.left:SetTitle(L.SEC_KIT .. " - " .. L["CTX_" .. ns.Context():upper()],
         view and ns.ClassName(view.class) or L.KIT_HINT:format(on, of))
     kit.rows = list
-    kit.list:SetData(ns.KitBlocks(list))
+    kit.list:SetData(ns.KitBlocks(list, list.extra, ns.kitMore))
     local r = selected(list)
     kit.back:SetShown(r ~= nil)
     kit.right:SetTitle(r and ns.SlotLabel(r) or L.BTN_OVERVIEW, "")
