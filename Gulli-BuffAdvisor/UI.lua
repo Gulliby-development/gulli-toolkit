@@ -288,10 +288,16 @@ function ns.DetailRows(r, env)
     rows[#rows + 1] = { text = r.pinned and L.WHY_PIN or ns.Why(r, env) }
     rows[#rows + 1] = GAP_ROW
     rows[#rows + 1] = { head = L.SEC_REPLACE, pic = SEC_ICON.alts }
-    for i, c in ipairs(r.list) do
-        if i > 6 then break end
+    -- an elixir place offers only what gives its stat (owner, 2026-12-17: no HP5 under Attack Power)
+    local shown = 0
+    for _, c in ipairs(r.list) do
+        if shown >= 6 then break end
+        local stats = r.aim and (ns.Item(c.id) or {}).stats
+        if not r.aim or c.id == r.pick or (type(stats) == "table" and stats[r.aim]) then
+        shown = shown + 1
         rows[#rows + 1] = { alt = c, chosen = c.id == r.pick, count = own and ns.ItemCount(c.id) or nil,
                             slot = own and r.slot or nil, pinned = r.pinned and c.id == r.pick or false }
+        end
     end
     if own then rows[#rows + 1] = { hint = L.PIN_HINT } end
     return rows
