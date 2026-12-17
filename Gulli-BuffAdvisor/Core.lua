@@ -190,19 +190,21 @@ for _, k in ipairs({ "edged", "blunt" }) do for sub in pairs(FITS[k]) do FITS.me
 local MAIN_HAND, OFF_HAND = 16, 17
 -- The raids with what a boss hurts with, where a guide or our tactics say it (hand-made; a boss
 -- without a school has no protection slot). Names stay English, like the tactics' boss names.
--- The fourth value is the boss's display id, for its face (the same as Dungeon Journal's data).
+-- The fourth value is the boss's display id, for its face, and the fifth its creature type
+-- (Wowhead's id: 1 Beast, 2 Dragonkin, 3 Demon, 4 Elemental, 5 Giant, 6 Undead, 7 Humanoid),
+-- for a potion against that type; both the same as Dungeon Journal's data, which the test checks.
 ns.BOSS_ANY_ICON = "Interface\\Icons\\INV_Misc_Head_Dragon_01"
 ns.RAIDS = {
-    { key = "ONYXIA", bosses = { { 10184, "Onyxia", "fire", 8570 } } },
+    { key = "ONYXIA", bosses = { { 10184, "Onyxia", "fire", 8570, 2 } } },
     { key = "HYJAL", bosses = {
-        { 249790, "Bandalar", "nature", 136071 }, { 250076, "Ancient of Decay", nil, 137771 }, { 250081, "Time-Lost Battalion", nil, 136165 },
-        { 257638, "Sylvestris Dusksong", nil, 140306 }, { 250070, "Old Gloomlurker", nil, 140148 }, { 250075, "Gharalis the Abyssal", nil, 138177 },
-        { 250077, "Kathris the Haunted", nil, 136184 }, { 249787, "Anara Chillwind", nil, 136065 }, { 253861, "Elder Minderel", nil, 138023 },
-        { 250074, "Tracker Stillwind", nil, 136167 }, { 250082, "Council of Thorns", nil, 136168 }, { 250078, "Nythus the Dreambound", nil, 137726 },
-        { 256409, "The Wild King", "nature", 139553 } } },
+        { 249790, "Bandalar", "nature", 136071, 7 }, { 250076, "Ancient of Decay", nil, 137771, 4 }, { 250081, "Time-Lost Battalion", nil, 136165, 7 },
+        { 257638, "Sylvestris Dusksong", nil, 140306, 7 }, { 250070, "Old Gloomlurker", nil, 140148, 4 }, { 250075, "Gharalis the Abyssal", nil, 138177, 6 },
+        { 250077, "Kathris the Haunted", nil, 136184, 6 }, { 249787, "Anara Chillwind", nil, 136065, 7 }, { 253861, "Elder Minderel", nil, 138023, 7 },
+        { 250074, "Tracker Stillwind", nil, 136167, 7 }, { 250082, "Council of Thorns", nil, 136168, 7 }, { 250078, "Nythus the Dreambound", nil, 137726, 2 },
+        { 256409, "The Wild King", "nature", 139553, 7 } } },
     { key = "BARROW", bosses = {
-        { 259867, "Chillhowl", nil, 141938 }, { 259904, "Elder Tangleclaw", nil, 145087 }, { 259902, "Khalith the Dreadspinner", nil, 144154 },
-        { 259866, "Well of Sorrow", nil, 144287 }, { 259907, "Amethrax", nil, 144670 } } },
+        { 259867, "Chillhowl", nil, 141938, 1 }, { 259904, "Elder Tangleclaw", nil, 145087, 7 }, { 259902, "Khalith the Dreadspinner", nil, 144154, 1 },
+        { 259866, "Well of Sorrow", nil, 144287, 4 }, { 259907, "Amethrax", nil, 144670, 5 } } },
 }
 ns.SCHOOLS = { "fire", "frost", "nature", "shadow", "arcane", "holy" }
 
@@ -610,7 +612,10 @@ local function candidates(slot, env)
         end
     elseif slot == "prepot" then
         for id, it in pairs(items) do
-            if it.kind == "combat" then add(id, it, ns.Score(it, w)) end
+            -- a potion against the boss's creature type lasts the whole pull and gives more
+            if it.kind == "combat" or (it.kind == "slaying" and env.ctype and it.vs == env.ctype) then
+                add(id, it, ns.Score(it, w))
+            end
         end
     elseif slot == "health" then
         for id, it in pairs(items) do
@@ -728,6 +733,7 @@ function ns.Env()
         pins = profile.pins,
         w = spec.w, spec = spec.key, class = class, level = playerLevel(), context = ns.Context(),
         main = weaponSubclass(MAIN_HAND), off = weaponSubclass(OFF_HAND), school = boss and boss[3] or nil,
+        ctype = boss and boss[5] or nil,
         role = ns.Role(spec.key), spell = spec.spell and true or false, eng = ns.Engineering(),
         zoneRaid = ns.ZoneRaid(boss), price = ns.Price,
         melee = not spec.spell and class ~= "HUNTER",
@@ -1141,7 +1147,7 @@ function ns.ShownKit()
         local hands = VIEW_HANDS[view.class] or {}
         local env = {
             w = spec.w, spec = spec.key, class = view.class, level = ns.VIEW_LEVEL, context = own.context,
-            main = hands[1], off = hands[2], school = own.school, pins = {},
+            main = hands[1], off = hands[2], school = own.school, ctype = own.ctype, pins = {},
             role = ns.Role(spec.key), spell = spec.spell and true or false, eng = ns.VIEW_ENG, zoneRaid = own.zoneRaid,
             melee = not spec.spell and view.class ~= "HUNTER",
             noWeapon = spec.key == "FERAL", view = true,
@@ -1213,6 +1219,7 @@ function ns.Effect(it)
         else parts[#parts + 1] = "+" .. v .. " " .. name end
     end
     if it.pct then parts[#parts + 1] = L.FX_PCT end
+    if it.vs and #parts > 0 then parts[#parts] = parts[#parts] .. " " .. (L["VS_" .. it.vs] or "") end
     if it.absorbs then parts[#parts + 1] = L.FX_ABSORB:format(it.absorbs, L["SCHOOL_" .. (it.school or "all")]) end
     if it.restores then
         if it.restores.health then parts[#parts + 1] = L.FX_HEALTH:format(it.restores.health) end
@@ -1240,6 +1247,10 @@ function ns.Why(r, env)
     if ns.HAND_OF[r.slot] then
         if it.own then return L.WHY_POISON end
         return L.WHY_WEAPON:format(ns.Effect(it), spec)
+    end
+    if it.kind == "slaying" then
+        local b = ns.Boss()
+        return L.WHY_SLAYING:format(b and b[2] or "?", L["CTYPE_" .. it.vs] or "?", ns.Effect(it))
     end
     if r.critOnce then return L.WHY_CRIT_ONCE:format(ns.Effect(it), ns.ItemName(r.critOnce)) end
     return L.WHY_STATS:format(ns.Effect(it), spec)
@@ -1272,7 +1283,7 @@ function ns.Library(opts)
             counts[t] = (counts[t] or 0) + 1
             counts.all = counts.all + 1
             if not opts.type or opts.type == "all" or opts.type == t then
-                local key = it.group
+                local key = it.group or (it.kind == "slaying" and "slaying") or nil
                 if not key then
                     local first
                     for stat in pairs(it.stats or {}) do if not first or stat < first then first = stat end end

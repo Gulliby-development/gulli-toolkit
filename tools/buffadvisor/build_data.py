@@ -72,6 +72,13 @@ EXTRA = {
     260817: {"slot": "bomb", "kind": "bomb", "level": 0, "name": "EZ-Thro Dark Bomb", "new": True, "damage": 450},
     18588: {"slot": "bomb", "kind": "bomb", "level": 30, "name": "Ez-Thro Dynamite II", "damage": 250},
 }
+# A potion against one creature type: the snapshot names the type ("Beasts"); vs is Wowhead's
+# creature type id, the same as Dungeon Journal's D.ctype (1 Beast, 3 Demon, 4 Elemental). The
+# numbers are the WoW Forever tooltips (Wowhead and wowf.io): 180 attack power against beasts or
+# demons, 105 spell damage against elementals, 5 minutes, on the potions' cooldown. A new
+# slaying item names its type here and, when the snapshot lacks them, its stats.
+SLAY_TYPES = {"Beasts": 1, "Demons": 3, "Elementals": 4}
+SLAY_STATS = {9224: {"ATTACK_POWER": 180}, 250955: {"ATTACK_POWER": 180}}
 # Forever's hotfixes of 2026-12-11 and 12-14: elixirs of 30 minutes last an hour, Firewater 30
 # minutes, and Firewater shares one place with Juju Might (one attack power buff).
 ELIXIR_DUR = (1800, 3600)
@@ -192,6 +199,14 @@ def items():
             row["restores"] = it["restores"]
         if it.get("layer") == "class":
             row["own"] = True
+        if it.get("kind") == "slaying":
+            if it.get("target") not in SLAY_TYPES:
+                raise SystemExit("slaying item %s against %r: add the type to SLAY_TYPES" % (iid, it.get("target")))
+            row["vs"] = SLAY_TYPES[it["target"]]
+            if not row.get("stats"):
+                if iid not in SLAY_STATS:
+                    raise SystemExit("slaying item %s has no stats: add them to SLAY_STATS" % iid)
+                row["stats"] = dict(SLAY_STATS[iid])
         if "new" in tags:
             row["new"] = True
         if "xp" in tags:
