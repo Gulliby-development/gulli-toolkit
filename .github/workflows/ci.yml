@@ -40,6 +40,9 @@ jobs:
       - name: A module reads another one only through its public global
         run: python3 tools/ci/other_saves.py
 
+      - name: Every hand-made item list names only items WoW Forever gives
+        run: python3 tools/items/check.py
+
       - name: Tests on a fake WoW client
         run: |
           rc=0

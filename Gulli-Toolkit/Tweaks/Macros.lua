@@ -48,18 +48,13 @@ ns.CONJURED = CONJURED
 -- item pages (Forever changed many of the classic bonuses: Grilled Squid gives crit there). The
 -- game's own required level wins when the client has the item. Stats: str, agi, sta, int, spi,
 -- ap (attack power), sp (spell damage), heal (healing power), crit (percent). A new food goes
--- here; foods for movement, fishing, herbalism or armour are left out.
+-- here once tools/items/check.py says WoW Forever gives it; foods for movement, fishing,
+-- herbalism or armour are left out.
 local BUFF = {
-    { 238637, 55, { str = 25, sta = 10 } }, -- Prowler Steak
-    { 238638, 55, { agi = 25, sta = 10 } }, -- Filet o' Flank
-    { 238639, 55, { sp = 25, heal = 55, sta = 10 } }, -- Sunrise Omelette
-    { 238641, 55, { ap = 20, sp = 23, heal = 44, sta = 10 } }, -- Specklefin Feast
-    { 238642, 55, { ap = 20, sp = 23, heal = 44, sta = 10 } }, -- Grand Lobster Banquet
     { 13933, 45, { sp = 28 } }, -- Lobster Stew
     { 13934, 45, { ap = 40 } }, -- Mightfish Steak
     { 13935, 45, { sp = 28 } }, -- Baked Salmon
     { 20452, 45, { str = 20 } }, -- Smoked Desert Dumplings
-    { 21023, 45, { sta = 25 } }, -- Dirge's Kickin' Chimaerok Chops
     { 249870, 45, { heal = 44 } }, -- Sage's Tea
     { 249876, 45, { spi = 20 } }, -- Wicked Smoothie
     { 250066, 45, { int = 20 } }, -- Soaring Pamplona

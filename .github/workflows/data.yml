@@ -38,6 +38,7 @@ jobs:
 
       - name: Rebuild Data.lua
         run: |
+          python3 tools/items/build_index.py /tmp/att /tmp/questiedb
           python3 tools/questcleaner/build_data.py /tmp/questiedb
           python3 tools/dungeonprep/build_data.py /tmp/questiedb /tmp/att /tmp/gdq
           python3 tools/dungeonprep/build_journal.py tools/dungeonprep/wowhead-dungeons.json /tmp/att
@@ -82,6 +83,7 @@ jobs:
           sudo apt-get install -y lua5.1 > /dev/null
           rc=0
           for t in tests/*/test.lua; do lua5.1 "$t" > /dev/null || { echo "::error::$t failed"; rc=1; }; done
+          python3 tools/items/check.py || { echo "::error::an item list names an item WoW Forever does not give"; rc=1; }
           exit $rc
 
       - name: Pull request when the data changed
