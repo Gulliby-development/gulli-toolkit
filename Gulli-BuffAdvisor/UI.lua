@@ -12,6 +12,8 @@ local kit, raid, lib, conf = {}, {}, {}, {}
 local SPEC_W, PROFILE_W = 140, 230
 local KIT, RAID, LIBRARY, SETTINGS = 1, 2, 3, 4
 local ROW, STRIP, HEAD_ROW = 40, 30, 24
+-- the least room the slot's words keep beside the pick's tag
+local TAG_WORDS_MIN = 40
 local LEFT_W = 330
 
 local function hex(c) return S.Hex(c) end
@@ -379,6 +381,35 @@ local function kitPage(body, width)
     ns.BookPage(left, S.SURFACE, S.CARD_EDGE)
     ns.BookFont(left.title, 16, true, 12, "bold")
     kit.left = left
+    -- The pick's tag stands right after the slot's words, in its short form when the whole one
+    -- does not fit; where the state leaves too little room the words give way to it down to
+    -- TAG_WORDS_MIN, and a row too narrow for that keeps the words (the slot's card says it).
+    local function placeTag(r, pinned)
+        local tag = r.tag
+        r.slot:SetPoint("RIGHT", r.state, "LEFT", -6, 0)
+        tag:Set(nil)
+        if not pinned then return end
+        local room = tonumber((r.slot:GetWidth())) or 0
+        local words = tonumber((r.slot:GetStringWidth())) or 0
+        for pass = 1, 2 do
+            local after = pass == 1
+            for _, text in ipairs({ L.PIN_MARK, L.PIN_SHORT }) do
+                tag:Set(text, S.Accent())
+                local w = tonumber((tag:GetWidth())) or 0
+                tag:ClearAllPoints()
+                tag:SetPoint("TOP", r.icon, "TOP", 0, 4)
+                if after and words + 8 + w <= room then
+                    tag:SetPoint("LEFT", r.slot, "LEFT", math.floor(words + 8), 0)
+                    return
+                elseif not after and room - w - 8 >= TAG_WORDS_MIN then
+                    tag:SetPoint("RIGHT", r.state, "LEFT", -6, 0)
+                    r.slot:SetPoint("RIGHT", tag, "LEFT", -6, 0)
+                    return
+                end
+            end
+        end
+        tag:Set(nil)
+    end
     kit.list = S.List(left.body, ROW, function(r)
         r:EnableMouse(true)
         -- a part's head (ns.KitBlocks)
@@ -423,6 +454,9 @@ local function kitPage(body, width)
         r.state:SetWordWrap(false)
         r.slot:SetPoint("RIGHT", r.state, "LEFT", -6, 0)
         r.slot:SetJustifyH("LEFT")
+        -- the player's own pick is a tag of its own, so it never reads as part of the gold stat
+        r.tag = S.Badge(r)
+        r.tag.text:SetWordWrap(false)
         r.name = S.Text(r, 13)
         r.name:SetPoint("BOTTOMLEFT", r.icon, "BOTTOMRIGHT", 8, -1)
         -- what the auction asks for one, small at the end of the name's line
@@ -444,6 +478,7 @@ local function kitPage(body, width)
         r.headText:SetShown(isHead)
         r.headLine:SetShown(isHead)
         for _, part in ipairs({ r.icon, r.btn, r.slot, r.name, r.price, r.state, r.mark, r.pick }) do part:SetShown(not isHead) end
+        if isHead then r.tag:Hide() end
         if isHead then
             r.entry = nil
             S.Fill(r, S.CLEAR)
@@ -462,7 +497,8 @@ local function kitPage(body, width)
         -- an elixir place says the stat it aims for, with its picture, in gold
         local label = e.aim and (S.IconTag(ns.STAT_ICON[e.aim] or ns.STAT_ICON_ANY, 14) .. " " .. tint(ns.SlotLabel(e), S.GOLD))
             or L["SLOT_" .. e.slot]
-        r.slot:SetText(label .. (e.pinned and tint("  " .. L.PIN_MARK, S.GOLD) or ""))
+        r.slot:SetText(label)
+        placeTag(r, e.pinned)
         r.name:SetText(e.state == "off" and tint(ns.ItemName(id), S.FAINT) or ns.ItemName(id))
         r.price:SetText(e.state ~= "off" and ns.PriceText(e.pick) or "")
         local text, color = ns.StateText(e)

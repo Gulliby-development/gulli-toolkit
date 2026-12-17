@@ -2774,6 +2774,15 @@ S.buffadvisor = { default = { spec = baSpec(), open = function(ns, W) baOpen(ns,
     rogue = { spec = baRogue(), open = function(ns, W) baOpen(ns, W) end },
     healer = { spec = baWith({ level = 60, class = "PRIEST", tabs = { 0, 31, 0 }, worn = { [16] = 1 } }),
                open = function(ns, W) baOpen(ns, W); ns.kitSlot = "elixir1"; ns.Refresh() end },
+    pinned = { spec = baWith({ level = 60, class = "PRIEST", tabs = { 0, 31, 0 }, worn = { [16] = 1 } }),
+               open = function(ns, W)
+                   baOpen(ns, W)
+                   for _, s in ipairs({ "flask", "elixir1", "elixir2", "elixir3" }) do
+                       local e = ns.KitEntry(s)
+                       if e and e.pick then ns.PinItem(s, e.pick) end
+                   end
+                   ns.kitSlot = "elixir1"; ns.Refresh()
+               end },
     crit = { spec = baMage(), open = function(ns, W) baOpen(ns, W); ns.kitSlot = "elixir2"; ns.Refresh() end },
     noprice = { spec = { level = 60, class = "WARRIOR", tabs = { 5, 31, 15 }, worn = { [16] = 1, [17] = 2 } },
                 open = function(ns, W) baOpen(ns, W) end },
