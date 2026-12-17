@@ -178,7 +178,7 @@ test("an item with charges counts by its charges: three oils of five are 15", fu
     W.charges = nil
 end)
 
-test("the slot's card: one line of why, the switch of the slot, what to replace the item with", function()
+test("the slot's card: one line of why, what to replace the item with, no switch", function()
     local p = picks()
     Fake({ class = "WARRIOR", items = { [p.flask or p.elixir1] = 2 } })
     local ns = enter(Load())
@@ -201,7 +201,7 @@ test("the slot's card: one line of why, the switch of the slot, what to replace 
         end
         assert(not rows[1].gap and not rows[#rows].gap, "no gap at an end")
         eq(heads, 1, "one head: what to replace it with, in " .. r.slot)
-        eq(switches, 1, "one switch: use this slot")
+        eq(switches, 0, "no switch: a slot is never taken out (owner, 2026-12-17)")
         assert(alts >= 1 and alts <= 6, "the items of the slot")
     end
     -- the overview: what the kit gives, nothing about an evening or an hour's cost
@@ -340,14 +340,13 @@ test("the profile goes back to the advice, and Undo gives the player's picks bac
     Fake({ class = "PALADIN", level = 60, instance = "raid" })
     local ns = enter(Load()); ns.SetSpec(2); ns.SetPref("context", "raid")
     local alt = entry(ns, "elixir1").list[2].id
-    ns.PinItem("elixir1", alt); ns.SetSlotOff("chili", true)
+    ns.PinItem("elixir1", alt)
     assert(ns.ProfileEdited("raid"))
     local was = ns.ResetProfile("raid")
     assert(not ns.ProfileEdited("raid"), "reset")
     assert(entry(ns, "elixir1").pick ~= alt, "the advice again")
     ns.RestoreProfile("raid", was)
     eq(entry(ns, "elixir1").pick, alt, "Undo gives the own pick back")
-    eq(ns.Profile("raid").off.chili, true)
     ns.RestoreProfile("raid", "broken") -- a broken answer changes nothing
     eq(entry(ns, "elixir1").pick, alt)
 end)
@@ -798,21 +797,20 @@ test("profiles: four fixed ones, each with its own pick and its slots off; a res
     e = entry(ns, "elixir1")
     eq(e.pick, other, "the player's own item"); eq(e.pinned, true)
     eq(ns.ProfileEdited(), true)
-    ns.SetSlotOff("food", true)
-    eq(entry(ns, "food").state, "off")
-    for _, r in ipairs(ns.Lacks()) do assert(r.slot ~= "food", "an off slot is never asked for") end
-    local next = ns.Next()
-    assert(not next or next.slot ~= "food", "nor offered")
     -- another profile knows nothing of it
     ns.SetPref("context", "farm")
     eq(entry(ns, "elixir1").pick, p.elixir1, "farm keeps the advice")
-    assert(entry(ns, "food").state ~= "off")
     eq(ns.ProfileEdited(), false)
     ns.SetPref("context", "dungeon")
     eq(entry(ns, "elixir1").pick, other)
     ns.ResetProfile()
     eq(entry(ns, "elixir1").pick, p.elixir1); eq(entry(ns, "elixir1").pinned or false, false)
-    assert(entry(ns, "food").state ~= "off")
+    -- a slot taken out by an older version comes back: no slot is ever off (owner, 2026-12-17)
+    ns.cdb.profiles.dungeon.off = { food = true }
+    ns.Invalidate()
+    eq(ns.Profile().off, nil)
+    for _, r in ipairs(ns.Kit()) do assert(r.state ~= "off", "never off") end
+    eq(ns.ProfileEdited(), false)
     -- a broken save
     ns.cdb.profiles = 5
     eq(type(ns.Profile().pins), "table")
@@ -861,7 +859,7 @@ test("what the kit gives: the stats added up by the spec's weights", function()
         end
     end
     local kit = { { slot = "elixir1", pick = a, state = "none" }, { slot = "elixir2", pick = b, state = "none" },
-                  { slot = "food", pick = a, state = "off" }, { slot = "boss", pick = a, state = "none" },
+                  { slot = "boss", pick = a, state = "none" },
                   { slot = "drink", pick = a, state = "idle", optional = true } }
     local stat = next(D.items[a].stats)
     local sum = ns.KitStats(kit, { w = { [stat] = 5 } })
@@ -934,7 +932,7 @@ test("a ready check: a card of what the character lacks; the raid is told only b
     eq(#W.toasts, 0); eq(#W.chat, 0)
     -- nothing lacks: no card
     ns = start({ context = "farm" })
-    for _, r in ipairs(ns.Kit()) do if not r.optional then ns.SetSlotOff(r.slot, true) end end
+    ns.Lacks = function() return {} end
     W.Fire("READY_CHECK", "Tester", 30)
     eq(#W.toasts, 0)
 end)
@@ -1610,8 +1608,8 @@ test("prices: a Juju costs what its E'ko does, and the kit's one-time cost adds 
     local list = ns.Kit()
     local want, priced, unknown = 0, 0, 0
     for _, e in ipairs(list) do
-        local p = e.state ~= "off" and ns.Price(e.pick)
-        if p then want, priced = want + p, priced + 1 elseif e.state ~= "off" then unknown = unknown + 1 end
+        local p = ns.Price(e.pick)
+        if p then want, priced = want + p, priced + 1 else unknown = unknown + 1 end
     end
     assert(priced > 0)
     local total, n, miss = ns.KitCost(list)
@@ -1621,11 +1619,6 @@ test("prices: a Juju costs what its E'ko does, and the kit's one-time cost adds 
         if row.head == ns.L.SEC_COST then seen = row.value end
     end
     assert(seen, "the overview has the cost")
-    -- a slot taken out of the profile is not counted
-    for _, e in ipairs(list) do
-        if ns.Price(e.pick) then ns.SetSlotOff(e.slot, true); want = want - ns.Price(e.pick); break end
-    end
-    eq((ns.KitCost((ns.Kit()))), want > 0 and want or nil)
     -- without a price addon: nothing
     Fake({ class = "WARRIOR", instance = "raid", tabs = { 0, 31, 0 } })
     ns = enter(Load())

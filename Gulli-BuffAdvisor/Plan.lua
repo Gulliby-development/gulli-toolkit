@@ -17,7 +17,7 @@ function ns.KitStats(kit, env)
     local sum, slots = {}, 0
     for _, r in ipairs(kit) do
         local counts = not r.optional or r.use or r.state == "on" or r.state == "soon" or r.state == "view"
-        if counts and r.state ~= "off" and not STATS_SKIP[r.slot] then
+        if counts and not STATS_SKIP[r.slot] then
             local it = ns.Item(r.use or r.pick) or {}
             slots = slots + 1
             for stat, v in pairs(it.stats or {}) do sum[stat] = (sum[stat] or 0) + v end
@@ -294,7 +294,7 @@ function ns.KitCost(list, price)
     price = price or ns.Price
     local total, priced, unknown, seen = 0, 0, 0, {}
     for _, e in ipairs(list or {}) do
-        local id = e.state ~= "off" and e.pick
+        local id = e.pick
         if id and not seen[id .. ":" .. tostring(e.slot)] then
             seen[id .. ":" .. tostring(e.slot)] = true
             local p = price(id)
