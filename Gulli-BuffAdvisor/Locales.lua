@@ -149,6 +149,7 @@ T.en = {
     
     
     PIN_MARK = "my pick",
+    PIN_SHORT = "mine",
     PIN_HINT = "Click an item to make it your pick in this profile. Click it again to give the choice back.",
     SLOT_USE = "Use this slot in the profile",
     PROFILE_EDITED = "The profile %s has your own picks",
@@ -312,6 +313,7 @@ T.de = {
     
     
     PIN_MARK = "meine Wahl",
+    PIN_SHORT = "meins",
     PIN_HINT = "Klicke einen Gegenstand an, um ihn in diesem Profil zu wählen. Noch ein Klick gibt die Wahl zurück.",
     SLOT_USE = "Diesen Platz im Profil nutzen",
     PROFILE_EDITED = "Das Profil %s hat deine eigene Auswahl",
@@ -475,6 +477,7 @@ T.es = {
     
     
     PIN_MARK = "mi elección",
+    PIN_SHORT = "mío",
     PIN_HINT = "Haz clic en un objeto para elegirlo en este perfil. Otro clic devuelve la elección.",
     SLOT_USE = "Usar esta ranura en el perfil",
     PROFILE_EDITED = "El perfil %s tiene tus elecciones",
@@ -638,6 +641,7 @@ T.fr = {
     
     
     PIN_MARK = "mon choix",
+    PIN_SHORT = "perso",
     PIN_HINT = "Cliquez sur un objet pour le choisir dans ce profil. Un autre clic rend le choix.",
     SLOT_USE = "Utiliser cet emplacement dans le profil",
     PROFILE_EDITED = "Le profil %s a vos propres choix",
@@ -801,6 +805,7 @@ T.pl = {
     
     
     PIN_MARK = "mój wybór",
+    PIN_SHORT = "mój",
     PIN_HINT = "Kliknij przedmiot, aby wybrać go w tym profilu. Kolejne kliknięcie oddaje wybór.",
     SLOT_USE = "Używaj tego miejsca w profilu",
     PROFILE_EDITED = "Profil %s ma twoje wybory",
@@ -964,6 +969,7 @@ T.pt = {
     
     
     PIN_MARK = "minha escolha",
+    PIN_SHORT = "meu",
     PIN_HINT = "Clique em um item para escolhê-lo neste perfil. Outro clique devolve a escolha.",
     SLOT_USE = "Usar este espaço no perfil",
     PROFILE_EDITED = "O perfil %s tem suas escolhas",
@@ -1127,6 +1133,7 @@ T.ru = {
     
     
     PIN_MARK = "мой выбор",
+    PIN_SHORT = "мой",
     PIN_HINT = "Щёлкните предмет, чтобы выбрать его в этом профиле. Ещё щелчок возвращает выбор.",
     SLOT_USE = "Использовать этот слот в профиле",
     PROFILE_EDITED = "В профиле %s есть ваш выбор",
@@ -1290,6 +1297,7 @@ T.zh = {
     
     
     PIN_MARK = "我的选择",
+    PIN_SHORT = "我的",
     PIN_HINT = "点击物品将其设为此配置的选择。再次点击则恢复自动选择。",
     SLOT_USE = "在此配置中使用该栏位",
     PROFILE_EDITED = "配置 %s 中有你自己的选择",
