@@ -5012,8 +5012,10 @@ test("boss health: the game's number wins over the data, a log's is about, a sec
     journal(ns)
     table.insert(ns.Data.boss.DM, { 599, "Marisa du'Paige", "", 18, 18, 0, 1, {}, {} })
     local tangle = ns.Data.health and ns.Data.health[259904]
-    eq(tangle and tangle[1], 571203, "the raid hotfix of 2026-12-11 is taken off a log made before it")
-    eq(tangle and tangle[6], 20, "and named")
+    eq(tangle and tangle[1], 514083, "the raid hotfixes of 2026-12-11 (20%) and 2026-12-16 (10%) are taken off a log made before them")
+    eq(tangle and tangle[6], 28, "and named as one share: two cuts multiply")
+    local ony = ns.Data.health and ns.Data.health[10184]
+    eq(ony and ony[1], 4049523, "Onyxia less the 33% of 2026-12-16")
     ns.Data.health = { [639] = { 4168, "w" }, [599] = { 1881199, "l", 20, 3, "VARIES" } }
     eq(ns.HealthText(ns.Health(639)), ns.L.HP:format("4,168"), "Wowhead's number as it is")
     local hp, src, row = ns.Health(599)
