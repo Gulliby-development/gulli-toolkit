@@ -59,6 +59,9 @@ try:
             for _id in _ids:
                 ALLOW.setdefault(_id, "%s loot of %s on wowtbc.gg (read %s)" % (
                     _key, (_wt.get("names") or {}).get(_npc, _npc), _wt.get("read")))
+    for _key, _ids in (_wt.get("zone") or {}).items():
+        for _id in _ids:
+            ALLOW.setdefault(_id, "%s trash loot on wowtbc.gg (read %s)" % (_key, _wt.get("read")))
 except (OSError, ValueError):
     pass
 # Hand-made lists of item ids: (file, where the table starts, how to read its ids).

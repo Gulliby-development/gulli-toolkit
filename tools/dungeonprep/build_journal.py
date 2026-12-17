@@ -374,22 +374,26 @@ def level(v, npc=0):
 
 
 def wowtbc_loot():
-    """(loot, quality) of the wowtbc.gg snapshot; only items WoW Forever gives."""
+    """(loot, zone, quality) of the wowtbc.gg snapshot; only items WoW Forever gives."""
     try:
         with open(WOWTBC, encoding="utf-8") as f:
             data = json.load(f)
     except (OSError, ValueError):
-        return {}, {}
-    loot, quality = {}, {}
+        return {}, {}, {}
+    loot, zone, quality = {}, {}, {}
     for key, bosses in (data.get("loot") or {}).items():
         for npc, ids in bosses.items():
             ids = [as_int(i) for i in ids if items_check.given(as_int(i))]
             loot.setdefault(key, {})[str(as_int(npc))] = ids
             quality.update((i, 4) for i in ids)
-    return loot, quality
+    for key, ids in (data.get("zone") or {}).items():
+        ids = [as_int(i) for i in ids if items_check.given(as_int(i))]
+        zone[key] = ids
+        quality.update((i, 4) for i in ids)
+    return loot, zone, quality
 
 
-WT_LOOT, WT_QUALITY = wowtbc_loot()
+WT_LOOT, WT_ZONE, WT_QUALITY = wowtbc_loot()
 
 
 def att_boss(npc, name, loot, rare):
@@ -634,10 +638,10 @@ def build(snapshot, walk=None):
                     and (z.get("quality") or 0) >= MIN_QUALITY and z.get("class") != QUEST_CLASS):
                 got.add(zid)
                 zone.append((zid, as_int(z.get("quality"))))
-        for zid in w.get("zone") or []:
+        for zid in list(w.get("zone") or []) + (WT_ZONE.get(key) or []):
             if zid not in listed and zid not in got:
                 got.add(zid)
-                zone.append((zid, 0))
+                zone.append((zid, WT_QUALITY.get(zid, 0)))
         if zone:
             zones.append("%s = {%s}," % (key, ",".join("{%d,%d}" % z for z in zone)))
         lines.append("%s = {" % key)

@@ -1,7 +1,7 @@
 {
   "source": "https://wowtbc.gg/forever/ (the loot table of the raid, its page-data.json)",
   "read": "2026-12-17",
-  "note": "Boss loot no other source lists yet. wowtbc.gg refuses servers: read it in a browser on a player's computer and write the ids here by hand. Every item here is epic (quality 4) and binds when picked up; a boss of `loot` that AllTheThings or Wowhead lists later keeps these as well.",
+  "note": "Boss loot no other source lists yet. wowtbc.gg refuses servers: read it in a browser on a player's computer and write the ids here by hand. Every item here is epic (quality 4) and binds when picked up; a boss of `loot` that AllTheThings or Wowhead lists later keeps these as well. `zone` is loot wowtbc.gg lists under no boss: the raid's trash.",
   "loot": {
     "BARROW": {
       "259905": [
@@ -60,6 +60,11 @@
         278985
       ]
     }
+  },
+  "zone": {
+    "BARROW": [
+      278957
+    ]
   },
   "names": {
     "259905": "Ravus and Darlissa",

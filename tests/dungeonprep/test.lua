@@ -660,6 +660,11 @@ test("the journal data: bosses in the order of the way, the skull boss at level 
     assert(umb[278678] and umb[278678][2] == 4, "Umbrinoth drops Drazhuul, an epic")
     assert(lootOf(259905)[279034] and lootOf(278397)[279037], "the gloves and leggings tokens of the prison")
     assert(lootOf(259911)[278940] and lootOf(259911)[279499], "Del'lynar: the Circlet and the rest of his table")
+    local buriza
+    for _, z in ipairs(ns.Data.zone.BARROW or {}) do
+        if z[1] == 278957 then buriza = z end
+    end
+    assert(buriza and buriza[2] == 4, "Buriza-Do Kyanon is Barrow Deeps' trash loot, an epic")
     local L = ns.L
     for key, list in pairs(ns.Data.boss) do
         for _, b in ipairs(list) do
