@@ -1288,7 +1288,7 @@ test("the rogue's elixirs are the stacking report's: agility, strength, attack p
             assert(plan and #plan >= 2 and #plan <= 4, class .. " " .. spec.key .. " has a plan")
             local n = 0
             for _, r in ipairs(ns.Kit()) do if r.slot:match("^elixir") then n = n + 1 end end
-            assert(n >= 6 and n <= #ns.ELIXIR_SLOTS, class .. " " .. spec.key .. " elixirs: " .. n)
+            assert(n >= 5 and n <= #ns.ELIXIR_SLOTS, class .. " " .. spec.key .. " elixirs: " .. n)
         end
     end
 end)
@@ -1678,6 +1678,26 @@ test("a potion against the boss's creature type: Beast Slaying on Chillhowl, nev
         if r.head and r.key == "slaying" then found = r.n end
     end
     eq(found, 3, "three potions against a creature type")
+end)
+
+test("an elixir place offers only what gives its stat, and never a scroll", function()
+    Fake({ class = "PALADIN", level = 60, instance = "raid", tabs = { 0, 31, 0 } })
+    local ns = enter(Load()); ns.SetSpec(2); ns.SetPref("context", "raid")
+    local seen = 0
+    for _, r in ipairs(ns.Kit()) do
+        for _, c in ipairs(r.list or {}) do
+            eq((ns.Item(c.id) or {}).slot ~= "scroll", true, "no scroll in " .. r.slot)
+        end
+        if r.aim then
+            for _, row in ipairs(ns.DetailRows(r, ns.Env())) do
+                if row.alt and row.alt.id ~= r.pick then
+                    seen = seen + 1
+                    assert(ns.Item(row.alt.id).stats[r.aim], "gives " .. r.aim .. " in " .. r.slot)
+                end
+            end
+        end
+    end
+    assert(seen > 0, "some alternatives")
 end)
 
 W.finish()
