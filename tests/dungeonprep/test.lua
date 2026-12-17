@@ -644,6 +644,22 @@ test("the journal data: bosses in the order of the way, the skull boss at level 
     local bd = ns.Bosses("BARROW")
     eq(bd[#bd - 1].name, "Sonya Darkhallow", "Sonya in the prison")
     eq(bd[#bd].name, "Umbrinoth", "Umbrinoth last, behind the door Sonya opens")
+    -- The prison bosses' loot from wowtbc.gg's table (2026-12-17), epic, without a chance yet;
+    -- Umbrinoth has his model from Wowhead.
+    local function lootOf(npc)
+        for _, b in ipairs(ns.Data.boss.BARROW) do
+            if b[1] == npc then
+                local got = {}
+                for _, l in ipairs(b[9]) do got[l[1]] = l end
+                return got, b
+            end
+        end
+    end
+    local umb, umbRow = lootOf(259913)
+    assert(umbRow[6] > 0, "Umbrinoth has a model")
+    assert(umb[278678] and umb[278678][2] == 4, "Umbrinoth drops Drazhuul, an epic")
+    assert(lootOf(259905)[279034] and lootOf(278397)[279037], "the gloves and leggings tokens of the prison")
+    assert(lootOf(259911)[278940] and lootOf(259911)[279499], "Del'lynar: the Circlet and the rest of his table")
     local L = ns.L
     for key, list in pairs(ns.Data.boss) do
         for _, b in ipairs(list) do

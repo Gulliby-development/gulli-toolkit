@@ -50,6 +50,17 @@ for _ids, _why in (
 ):
     for _id in _ids:
         ALLOW[_id] = _why
+# Raid boss loot that only wowtbc.gg's loot table names yet (Dungeon Journal's snapshot of it).
+try:
+    with open(os.path.join(ROOT, "tools", "dungeonprep", "wowtbc-raid-loot.json"), encoding="utf-8") as _f:
+        _wt = json.load(_f)
+    for _key, _bosses in (_wt.get("loot") or {}).items():
+        for _npc, _ids in _bosses.items():
+            for _id in _ids:
+                ALLOW.setdefault(_id, "%s loot of %s on wowtbc.gg (read %s)" % (
+                    _key, (_wt.get("names") or {}).get(_npc, _npc), _wt.get("read")))
+except (OSError, ValueError):
+    pass
 # Hand-made lists of item ids: (file, where the table starts, how to read its ids).
 #   all          every number of the table (a plain list of item ids)
 #   nth:N        the N-th number of each innermost {...} (1 the first)

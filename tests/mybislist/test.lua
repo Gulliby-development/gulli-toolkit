@@ -1762,6 +1762,16 @@ test("the data: raid drops point at Dungeon Journal's raids, tier 1 pieces name 
     assert(n > 0, "the tokens are there")
     eq(D.token[280455], 279031, "the mage's crown: the Warden's helm token")
     eq(ns.DungeonOf(280455), "ONYXIA", "the journal opens on the raid of its token")
+    -- gloves and leggings (2026-12-17): their tokens drop in the prison of Barrow Deeps
+    local gloves, legs = 0, 0
+    for _, token in pairs(D.token) do
+        if token >= 279034 and token <= 279036 then gloves = gloves + 1 end
+        if token >= 279037 and token <= 279039 then legs = legs + 1 end
+    end
+    assert(gloves > 0 and legs > 0, "the gloves and leggings pieces name their tokens")
+    local piece
+    for p, token in pairs(D.token) do if token == 279034 then piece = p end end
+    eq(ns.DungeonOf(piece), "BARROW", "a gloves piece opens the journal on Barrow Deeps")
 end)
 
 W.finish()
