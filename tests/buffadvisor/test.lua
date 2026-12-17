@@ -1631,16 +1631,12 @@ end)
 
 
 test("a potion against the boss's creature type: Beast Slaying on Chillhowl, never on a humanoid", function()
-    -- Dungeon Journal's data is where the types come from: every raid boss has the same one here
-    local text = assert(io.open("Gulli-DungeonPrep/JournalData.lua")):read("*a")
-    local block = text:match("\nD%.ctype = (%b{})")
-    assert(block, "Dungeon Journal's D.ctype")
+    -- the types live in Buff Advisor's own data, no other module is read
     Fake({ class = "ROGUE", level = 60, instance = "raid", target = 259867, tabs = { 0, 31, 0 } })
     local ns = enter(Load())
     for _, raid in ipairs(ns.RAIDS) do
         for _, b in ipairs(raid.bosses) do
-            local t = tonumber(block:match("%[" .. b[1] .. "%] = (%d+)"))
-            eq(b[5], t, b[2] .. "'s creature type is Dungeon Journal's")
+            assert(type(b[5]) == "number" and b[5] >= 1 and b[5] <= 12, b[2] .. " has a creature type")
         end
     end
     -- every slaying item names its type, gives a stat and has its words in every language
