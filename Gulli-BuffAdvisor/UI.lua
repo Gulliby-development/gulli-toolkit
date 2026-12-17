@@ -391,7 +391,8 @@ local function kitPage(body, width)
         if not pinned then return end
         local room = tonumber((r.slot:GetWidth())) or 0
         local words = tonumber((r.slot:GetStringWidth())) or 0
-        for _, after in ipairs({ true, false }) do
+        for pass = 1, 2 do
+            local after = pass == 1
             for _, text in ipairs({ L.PIN_MARK, L.PIN_SHORT }) do
                 tag:Set(text, S.Accent())
                 local w = tonumber((tag:GetWidth())) or 0
