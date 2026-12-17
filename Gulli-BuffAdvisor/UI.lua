@@ -40,7 +40,6 @@ function ns.StateText(r)
     elseif r.state == "bag" then return L.ST_BAG:format(r.count or 0), S.TEXT
     elseif r.state == "none" then return L.ST_NONE, S.BAD
     elseif r.state == "unsure" then return L.ST_UNSURE, S.MUTED
-    elseif r.state == "off" then return L.ST_OFF, S.FAINT
     elseif r.state == "view" then return "", S.FAINT end
     return L.ST_IDLE, S.FAINT
 end
@@ -275,25 +274,18 @@ end
 -- The profile back to the advice, with one notice that gives the player's picks back.
 function ns.ResetWithUndo(ctx)
     local was = ns.ResetProfile(ctx)
-    if not (S.Toast and was and (next(was.pins) or next(was.off))) then return end
+    if not (S.Toast and was and next(was.pins)) then return end
     S.Toast({ key = "profileReset", icon = SEC_ICON.reset, title = L.PROFILE_RESET_DONE:format(L["CTX_" .. ctx:upper()]),
               text = L.PROFILE_RESET_TEXT, seconds = 10,
               buttons = { { text = L.UNDO, onClick = function() ns.RestoreProfile(ctx, was) end } } })
 end
 
--- The rows of the right card for one slot: one line of why, the switch that takes the slot
--- out of the profile, and what to replace the item with.
+-- The rows of the right card for one slot: one line of why and what to replace the item with.
 function ns.DetailRows(r, env)
     local rows = {}
     if not r then return rows end
     local own = r.state ~= "view"
     rows[#rows + 1] = { text = r.pinned and L.WHY_PIN or ns.Why(r, env) }
-    if own then
-        local slot = r.slot
-        rows[#rows + 1] = { label = L.SLOT_USE, pic = ns.SLOT_ICON[slot], setting = true,
-                            switch = { function() return not ns.Profile().off[slot] end,
-                                       function(v) ns.SetSlotOff(slot, not v) end } }
-    end
     rows[#rows + 1] = GAP_ROW
     rows[#rows + 1] = { head = L.SEC_REPLACE, pic = SEC_ICON.alts }
     for i, c in ipairs(r.list) do
@@ -491,7 +483,7 @@ local function kitPage(body, width)
         r.pick:SetShown(on)
         S.Fill(r, on and S.RAISED or S.CLEAR)
         r.icon:SetIcon(ns.ItemIcon(id))
-        local dim = e.state == "none" or e.state == "idle" or e.state == "off"
+        local dim = e.state == "none" or e.state == "idle"
         r.icon:SetAlpha(dim and 0.5 or 1)
         r.count:SetText((e.count or 0) > 0 and tostring(e.count) or "")
         -- an elixir place says the stat it aims for, with its picture, in gold
@@ -499,8 +491,8 @@ local function kitPage(body, width)
             or L["SLOT_" .. e.slot]
         r.slot:SetText(label)
         placeTag(r, e.pinned)
-        r.name:SetText(e.state == "off" and tint(ns.ItemName(id), S.FAINT) or ns.ItemName(id))
-        r.price:SetText(e.state ~= "off" and ns.PriceText(e.pick) or "")
+        r.name:SetText(ns.ItemName(id))
+        r.price:SetText(ns.PriceText(e.pick) or "")
         local text, color = ns.StateText(e)
         r.state:SetText(text)
         r.state:SetTextColor(color[1], color[2], color[3], 1)
@@ -547,12 +539,6 @@ local function kitPage(body, width)
         r.act = S.Button(r, 110, 24)
         r.act:SetPoint("RIGHT", -6, 0)
         r.act:SetScript("OnClick", function() if r.data and r.data.run then r.data.run() end end)
-        r.sw = S.MiniSwitch(r)
-        r.sw:SetPoint("RIGHT", -6, 0)
-        r.sw:SetScript("OnClick", function(self)
-            local d = r.data and r.data.switch
-            if d then d[2](not d[1]()) end
-        end)
         r:SetScript("OnEnter", function(self)
             if self.item then itemTip(self, self.item, self.data and self.data.count == 0 and auctionLine(self.item) or nil) end
         end)
@@ -571,23 +557,20 @@ local function kitPage(body, width)
         local head = it.head
         r.line:SetShown(head == nil and it.text == nil and it.hint == nil and not it.gap)
         r.bg:SetShown(not it.gap)
-        -- a setting's block is warm, so it reads as something to switch
-        if it.setting then r.bg:SetColorTexture(S.GOLD[1], S.GOLD[2], S.GOLD[3], head and 0.16 or 0.07)
-        else r.bg:SetColorTexture(1, 1, 1, head and 0.09 or 0.035) end
+        r.bg:SetColorTexture(1, 1, 1, head and 0.09 or 0.035)
         r.right:SetText("")
         r.right:ClearAllPoints()
         r.right:SetPoint("RIGHT", -8, 0)
         r.cost:SetText("")
         r.pick:SetShown(it.alt ~= nil and it.chosen == true)
         r.act:SetShown(it.act ~= nil)
-        r.sw:SetShown(it.switch ~= nil)
         if it.gap then
             r.text:SetText("")
         elseif head then
             r.text:SetPoint("LEFT", it.pic and 36 or 8, 0)
             r.text:SetPoint("RIGHT", r.right, "LEFT", -6, 0)
             r.text:SetWordWrap(false)
-            r.text:SetText(tint(S.Upper(head), it.setting and S.GOLD or S.GOLD_DIM))
+            r.text:SetText(tint(S.Upper(head), S.GOLD_DIM))
             r.right:SetText(it.value or "")
         elseif it.hint then
             r.text:SetPoint("TOPLEFT", 8, -4)
@@ -598,7 +581,6 @@ local function kitPage(body, width)
             r.text:SetPoint("RIGHT", -(it.act and 118 or 46), 0)
             r.text:SetText(it.label)
             if it.act then r.act:SetText(it.act) end
-            if it.switch then r.sw:SetChecked(it.switch[1]()) end
         elseif it.text then
             r.text:SetPoint("TOPLEFT", 8, -5)
             r.text:SetPoint("BOTTOMRIGHT", -8, 5)
