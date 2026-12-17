@@ -26,12 +26,22 @@ ns.KIT_GROUPS = {
 local GROUP_OF = {}
 for _, g in ipairs(ns.KIT_GROUPS) do for _, slot in ipairs(g.slots) do GROUP_OF[slot] = g.key end end
 function ns.SlotGroup(slot) return GROUP_OF[slot] end
--- The kit's rows with a { head = key, n = count } row before each part that has any.
-function ns.KitBlocks(rows)
+-- The kit's rows with a { head = key, n = count } row before each part that has any. The
+-- elixirs under the threshold (extra) follow the elixir part as one { more = n, open } row and,
+-- while it is open, their own rows.
+function ns.KitBlocks(rows, extra, open)
     local out, last, head = {}, nil, nil
+    local more = type(extra) == "table" and #extra > 0 and extra or nil
+    local function tail()
+        if last ~= "elixirs" or not more then return end
+        out[#out + 1] = { more = #more, open = open and true or false }
+        if open then for _, r in ipairs(more) do out[#out + 1] = r end end
+        more = nil
+    end
     for _, r in ipairs(rows or {}) do
         local g = GROUP_OF[r.slot] or "other"
         if g ~= last then
+            tail()
             head = { head = g, n = 0 }
             out[#out + 1] = head
             last = g
@@ -39,6 +49,7 @@ function ns.KitBlocks(rows)
         head.n = head.n + 1
         out[#out + 1] = r
     end
+    tail()
     return out
 end
 -- The elixir block, in order: a later one never gives a stat an earlier one gives.
@@ -829,6 +840,13 @@ end
 -- The kit: one entry per slot that has a candidate, { slot, pick, best, list, optional }.
 -- pick is the item of the slot (the strongest, or the player's own), best the strongest. Plain
 -- rules: env is given, so the tests run it without a game.
+-- The player's own elixirs are placed first, so the other places keep clear of their stats: an
+-- Agility and Intellect elixir takes the place of the one that gave only Intellect, and a pick
+-- that frees a stat lets another elixir in (owner's request of 2026-12-17). An elixir place that
+-- gives less than ns.PLACE_MIN of the strongest place is no place of the kit (extra = true:
+-- it stacks, but gives the spec next to nothing, such as attack power to a priest), unless the
+-- player picked it.
+ns.PLACE_MIN = 0.05
 function ns.Picks(env)
     local lists = {}
     for _, slot in ipairs(ns.SLOTS) do lists[slot] = candidates(slot, env) end
@@ -836,6 +854,29 @@ function ns.Picks(env)
     local elixirAt = {}
     for i, slot in ipairs(ns.ELIXIR_SLOTS) do elixirAt[slot] = i end
     local plan = ns.ElixirPlan(env.class, env.spec)
+    local pins = type(env.pins) == "table" and env.pins or {}
+    -- the player's own elixirs, the earlier place first when two of them clash
+    local reserved, kept = {}, {}
+    for _, slot in ipairs(ns.ELIXIR_SLOTS) do
+        local pin = tonumber(pins[slot])
+        for _, c in ipairs(pin and lists[slot] or {}) do
+            if c.id == pin then
+                local ok = true
+                for _, k in ipairs(kept) do
+                    if shares(c.it, k.it, true) then ok = false; break end
+                end
+                if ok then reserved[slot] = c; kept[#kept + 1] = c end
+                break
+            end
+        end
+    end
+    local function clashesOthers(c, slot)
+        for s, k in pairs(reserved) do
+            if s ~= slot and k.id ~= c.id and shares(c.it, k.it, true) then return true end
+            if s ~= slot and k.id == c.id then return true end
+        end
+        return false
+    end
     for _, slot in ipairs(ns.SLOTS) do
         local list = lists[slot]
         local at = elixirAt[slot]
@@ -845,7 +886,7 @@ function ns.Picks(env)
             for _, b in ipairs(before) do if b.it.stats and b.it.stats.CRIT then crit = true end end
             local hit, rest = {}, {}
             for _, c in ipairs(list) do
-                local ok = #before == at - 1
+                local ok = #before == at - 1 and not clashesOthers(c, slot)
                 for _, b in ipairs(before) do
                     if shares(c.it, b.it, true) then ok = false; break end
                 end
@@ -865,19 +906,27 @@ function ns.Picks(env)
             table.sort(rest, better)
             for _, e in ipairs(rest) do hit[#hit + 1] = e end
             list = hit
-        elseif at and plan and plan[1] then
-            -- the first place: the plan's stat first
+        elseif at then
+            -- the first place: the plan's stat first, never what another own pick holds
             local hit, rest = {}, {}
             for _, c in ipairs(list) do
-                if c.it.stats and c.it.stats[plan[1]] then hit[#hit + 1] = c else rest[#rest + 1] = c end
+                if not clashesOthers(c, slot) then
+                    if plan and plan[1] and c.it.stats and c.it.stats[plan[1]] then hit[#hit + 1] = c else rest[#rest + 1] = c end
+                end
             end
             for _, c in ipairs(rest) do hit[#hit + 1] = c end
             list = hit
         end
+        if at and reserved[slot] then
+            -- the own pick stays in its place's list, whatever came before it
+            local has = false
+            for _, c in ipairs(list) do if c.id == reserved[slot].id then has = true; break end end
+            if not has then table.insert(list, 1, reserved[slot]) end
+        end
         if list[1] then
             local pick = list[1]
             -- the player's own item wins while the slot can still hold it
-            local pin = type(env.pins) == "table" and tonumber(env.pins[slot]) or nil
+            local pin = tonumber(pins[slot])
             local pinned = false
             for _, c in ipairs(pin and list or {}) do
                 if c.id == pin then pick, pinned = c, true; break end
@@ -894,6 +943,21 @@ function ns.Picks(env)
     settleElixirs(block, env)
     for _, b in ipairs(block) do
         if b.e then b.e.aim = ns.Aim(ns.Item(b.e.pick), b.want, env.w, b.e.critOnce) end
+    end
+    -- what each place gives the spec (a second crit counts for nothing), against the strongest
+    local top = 0
+    for _, b in ipairs(block) do
+        local e = b.e
+        local v = 0
+        for _, c in ipairs(e and e.list or {}) do
+            if c.id == e.pick then v = c.score or 0; break end
+        end
+        b.value = v
+        if v > top then top = v end
+    end
+    for _, b in ipairs(block) do
+        if b.e and not b.e.pinned and top > 0 and b.value < top * ns.PLACE_MIN - 1e-9 then b.e.extra = true end
+        if b.e then b.e.value = b.value end
     end
     return out
 end
@@ -1100,12 +1164,25 @@ end
 function ns.Kit()
     return ns.Cached("kit", function()
         local env = ns.Env()
-        local kit = ns.Cached("picks", function() return ns.Picks(env) end, "picks", "spec")
+        local all = ns.Cached("picks", function() return ns.Picks(env) end, "picks", "spec")
         local soon = (tonumber(ns.db.soonMin) or 0) * 60
         local out = {}
+        -- the elixirs under the threshold are no part of the kit: only shown on the Kit page
+        local kit, extras = {}, {}
+        for _, e in ipairs(all) do
+            if e.extra then extras[#extras + 1] = e else kit[#kit + 1] = e end
+        end
         assignUse(kit)
         local bySlot = {}
         for _, e in ipairs(kit) do bySlot[e.slot] = e end
+        out.extra = {}
+        for _, e in ipairs(extras) do
+            local left = slotBuff(e, bySlot)
+            local on = left ~= nil and left ~= ns.UNSURE
+            out.extra[#out.extra + 1] = { slot = e.slot, pick = e.pick, best = e.best, list = e.list, aim = e.aim,
+                critOnce = e.critOnce, extra = true, fight = false, count = itemCount(e.pick),
+                state = on and "on" or "extra", left = on and left or nil, at = GetTime and GetTime() or 0 }
+        end
         for _, e in ipairs(kit) do
             local r = { slot = e.slot, pick = e.pick, best = e.best, list = e.list, optional = e.optional, critOnce = e.critOnce,
                         aim = e.aim, pinned = e.pinned, fight = ns.FIGHT[e.slot] or false }
@@ -1152,10 +1229,11 @@ function ns.ShownKit()
             melee = not spec.spell and view.class ~= "HUNTER",
             noWeapon = spec.key == "FERAL", view = true,
         }
-        local out = {}
+        local out = { extra = {} }
         for _, e in ipairs(ns.Picks(env)) do
-            out[#out + 1] = { slot = e.slot, pick = e.pick, best = e.best, list = e.list, optional = e.optional, critOnce = e.critOnce,
-                              aim = e.aim, state = "view", count = 0 }
+            local r = { slot = e.slot, pick = e.pick, best = e.best, list = e.list, optional = e.optional, critOnce = e.critOnce,
+                        aim = e.aim, state = "view", count = 0, extra = e.extra }
+            if e.extra then out.extra[#out.extra + 1] = r else out[#out + 1] = r end
         end
         return out, env
     end, "picks", "spec")

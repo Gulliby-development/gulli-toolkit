@@ -2783,6 +2783,14 @@ S.buffadvisor = { default = { spec = baSpec(), open = function(ns, W) baOpen(ns,
                    end
                    ns.kitSlot = "elixir1"; ns.Refresh()
                end },
+    extra = { spec = baWith({ level = 60, class = "PRIEST", tabs = { 0, 31, 0 }, worn = { [16] = 1 } }),
+              open = function(ns, W)
+                  baOpen(ns, W)
+                  ns.kitMore = true
+                  local x = ns.Kit().extra[1]
+                  ns.kitSlot = x and x.slot or nil
+                  ns.Refresh()
+              end },
     crit = { spec = baMage(), open = function(ns, W) baOpen(ns, W); ns.kitSlot = "elixir2"; ns.Refresh() end },
     noprice = { spec = { level = 60, class = "WARRIOR", tabs = { 5, 31, 15 }, worn = { [16] = 1, [17] = 2 } },
                 open = function(ns, W) baOpen(ns, W) end },
