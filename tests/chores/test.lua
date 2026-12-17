@@ -1976,4 +1976,92 @@ test("Dedicated Study that became ready is told once, on the character played to
     eq(told, 1)
 end)
 
+test("while something waits, a reminder of it comes every nagMin minutes", function()
+    local function boot(db)
+        db.chars = db.chars or {
+            ["Alt-Realm"] = { name = "Alt", class = "MAGE", level = 30, t = 1000, trainer = 30,
+                              cooldowns = { CD_MOONCLOTH = 100 } },
+        }
+        Fake({ name = "Me", db = db })
+        local ns = Load()
+        local cards, lines = {}, 0
+        ns.ShowAlert = function(list) cards[#cards + 1] = list end
+        PlaySound = function() end
+        GulliToolkit = { Notify = function() lines = lines + 1 end }
+        W.Fire("PLAYER_ENTERING_WORLD")
+        ns.nagAt = 200000
+        return ns, cards, function() return lines end
+    end
+    -- The default: once an hour.
+    local ns, cards, lines = boot({})
+    local L = ns.L
+    eq(ns.DEFAULTS.nagMin, 60)
+    eq(ns.NagGap(), 3600)
+    local before = lines()
+    eq(ns.CheckNag(200000 + 3599), nil, "a second before the hour")
+    local n = ns.CheckNag(200000 + 3600)
+    assert(n and n.nag, "the hour is over: a reminder")
+    eq(#cards, 1)
+    eq(cards[1][1].who, L.NAG_TITLE:format(#ns.Tasks(ns.db.chars["Alt-Realm"], 203600, "Alt-Realm")
+        + #ns.Tasks(ns.db.chars[ns.CharKey()], 203600, ns.CharKey())))
+    assert(cards[1][1].what:find("Alt: ", 1, true), "it names the character")
+    eq(lines() - before, 1, "and says it in chat")
+    eq(ns.CheckNag(200000 + 3600 + 1800), nil, "not again within the hour")
+    assert(ns.CheckNag(200000 + 7200), "an hour later again")
+    eq(#cards, 2)
+
+    -- Nothing waits: nothing is told, and the hour starts once something waits.
+    ns.db.chars["Alt-Realm"].cooldowns = {}
+    ns.db.off.TRAINER, ns.db.off.MAIL, ns.db.off.REPAIR, ns.db.off.BAGS = true, true, true, true
+    ns.db.off.RESTED, ns.db.off.PROF = true, true
+    eq(ns.CheckNag(300000), nil)
+    ns.db.chars["Alt-Realm"].cooldowns = { CD_MOONCLOTH = 300100 }
+    eq(ns.CheckNag(300200), nil, "it just began to wait")
+    assert(ns.CheckNag(300000 + 3600), "an hour after it began to wait")
+
+    -- In a fight it waits for the next minute after it.
+    ns.nagAt = 400000
+    W.combat = true
+    eq(ns.CheckNag(400000 + 3600), nil)
+    W.combat = false
+    assert(ns.CheckNag(400000 + 3660))
+
+    -- Off: never; with telling off or paused, never either.
+    ns, cards = boot({ nagMin = 0 })
+    eq(ns.NagGap(), 0)
+    eq(ns.CheckNag(200000 + 86400), nil)
+    eq(#cards, 0)
+    ns, cards = boot({ nagMin = 15, notify = false })
+    eq(ns.CheckNag(200000 + 900), nil)
+    ns, cards = boot({ nagMin = 15 })
+    ns.Pause(true)
+    eq(ns.CheckNag(200000 + 900), nil)
+    ns.Pause(false)
+    -- Every 15 minutes, as the player picked.
+    ns.nagAt = 200000
+    assert(ns.CheckNag(200000 + 900))
+    ns.db.nagMin = 100000
+    eq(ns.NagGap(), 120 * 60, "never longer than the list's last")
+
+    -- A character without alerts is left out.
+    ns, cards = boot({ nagMin = 15 })
+    ns.db.off.TRAINER, ns.db.off.MAIL, ns.db.off.REPAIR, ns.db.off.BAGS = true, true, true, true
+    ns.db.off.RESTED, ns.db.off.PROF = true, true
+    ns.SetQuiet("Alt-Realm", true)
+    eq(ns.CheckNag(200000 + 900), nil)
+
+    -- The list of the settings, in every language.
+    for _, loc in ipairs({ "enUS", "deDE", "ruRU", "zhCN", "plPL", "frFR", "esES", "ptBR" }) do
+        Fake({ name = "Me", locale = loc })
+        local m = Load()
+        eq(m.NagText(0), m.L.SOON_OFF, loc)
+        eq(m.NagText(20), m.L.MINUTES:format(20), loc)
+        eq(m.NagText(60), m.L.HOURS:format(1), loc)
+        local has
+        for _, v in ipairs(m.NAGS) do has = has or v == m.DEFAULTS.nagMin end
+        eq(has, true, "the default is one of the list")
+    end
+    PlaySound, GulliToolkit = nil, nil
+end)
+
 W.finish()

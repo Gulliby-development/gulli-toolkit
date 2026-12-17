@@ -1287,6 +1287,9 @@ local function buildSettings(page)
         { L.OPT_CARDGAP, L.TIP_CARDGAP, function() return ns.Pref("cardGap") end,
           function(v) ns.SetPref("cardGap", v) end, values = ns.GAPS, text = ns.GapText,
           icon = ns.OPT_ICON.cardGap, when = telling },
+        { L.OPT_NAGMIN, L.TIP_NAGMIN, function() return ns.Pref("nagMin") end,
+          function(v) ns.SetPref("nagMin", v) end, values = ns.NAGS, text = ns.NagText,
+          icon = ns.OPT_ICON.nagMin, when = telling },
         { L.OPT_TEST, L.TIP_TEST, control = try, icon = ns.OPT_ICON.notify, when = telling },
     }
     local card, h, grid = S.CompactCard(page, S.WIDE_W - 2 * S.PAD, {
