@@ -57,13 +57,16 @@ ns.TASKS = { "EXPIRE", "CD", "AUCTION", "TRAINER", "PROF", "MAIL", "RESTED", "RE
 -- characters. hud is the show switch of the ready icon, the hub's (frames in Register).
 -- notify is the master switch of everything told while playing; alerts, toast and sound are its
 -- ways. cardGap is the pause between two notice cards in minutes (one of ns.GAPS, 0 = none).
--- showHidden lists the hidden characters in the Overview.
+-- showHidden lists the hidden characters in the Overview. nagMin: while something on the list
+-- waits, a reminder of it this often in minutes (one of ns.NAGS, 0 = never).
 ns.DEFAULTS = { login = true, notify = true, alerts = true, toast = true, sound = true, soonMin = 15,
-                cardGap = 15, hiddenAlerts = false, hud = false, repairAt = 30, bagsAt = 2, mailDays = 3,
+                cardGap = 15, nagMin = 60, hiddenAlerts = false, hud = false, repairAt = 30, bagsAt = 2, mailDays = 3,
                 filter = "all", showHidden = false }
 ns.SOON_MAX = 120
 -- The pauses the player can pick between two notice cards, in minutes: none, then up to 4 hours.
 ns.GAPS = { 0, 5, 15, 30, 60, 120, 240 }
+-- How often a reminder of what still waits comes, in minutes: never, then up to 2 hours.
+ns.NAGS = { 0, 15, 20, 30, 60, 120 }
 -- The notice card of Chores is this big (other notices are S.TOAST_W by S.TOAST_H, 360 by 64):
 -- who on top, and under it what happened and when, in two lines that hold the longest sentence
 -- of any language.
@@ -1407,11 +1410,12 @@ end
 -- What waits on the other characters: { "Name: task" }, the first task of each and how many
 -- more it has; and how many characters did not fit. A character without alerts is left out.
 ns.LOGIN_MAX = 4
-local function waiting(now)
-    local parts, more = {}, 0
-    for _, e in ipairs(ns.Chars()) do
-        if not e.me and ns.AlertsOn(e.key) then
+local function waiting(now, withMe)
+    local parts, more, count = {}, 0, 0
+    for _, e in ipairs(ns.Chars(withMe and pref("hiddenAlerts"))) do
+        if (withMe or not e.me) and ns.AlertsOn(e.key) then
             local tasks = ns.Tasks(e.char, now, e.key)
+            count = count + #tasks
             if #tasks > 0 then
                 if #parts < ns.LOGIN_MAX then
                     parts[#parts + 1] = (ns.Who(e.char) or e.key) .. ": " .. tasks[1].text ..
@@ -1422,7 +1426,7 @@ local function waiting(now)
             end
         end
     end
-    return parts, more
+    return parts, more, count
 end
 
 -- At login: one line about what waits on the other characters.
@@ -1546,6 +1550,7 @@ end
 -- meanwhile, and a warning whose cooldown is ready by now (its own notice says that), are
 -- left out, and a time left is counted again.
 local function fresh(n, now)
+    if n.nag then return ns.NagNotice(now) end
     if not n.rank then return n end
     local c = n.charKey and ns.db.chars[n.charKey]
     if not c then return nil end
@@ -1562,6 +1567,45 @@ local function fresh(n, now)
         return n
     end
     n.text = L.ALERT:format(n.who, n.what)
+    return n
+end
+
+-- The reminder of everything that still waits (nagMin), the played character's tasks too:
+-- nil when nothing waits. Its title counts the tasks, its line names the first ones.
+function ns.NagNotice(now)
+    local parts, more, count = waiting(now, true)
+    if count == 0 then return nil end
+    local who = L.NAG_TITLE:format(count)
+    local what = table.concat(parts, ", ") .. (more > 0 and (", " .. L.LOGIN_MORE:format(more)) or "")
+    return { nag = true, key = "NAG", who = who, what = what, text = L.ALERT:format(who, what), rank = 9 }
+end
+
+-- The interval of that reminder in seconds, 0 when it is off.
+function ns.NagGap()
+    local v = tonumber(pref("nagMin")) or ns.DEFAULTS.nagMin
+    return math.max(0, math.min(v, ns.NAGS[#ns.NAGS])) * 60
+end
+function ns.NagText(v)
+    v = tonumber(v) or 0
+    if v <= 0 then return L.SOON_OFF end
+    return ns.GapText(v)
+end
+
+-- Every minute: while something waits, a reminder of it once nagMin minutes have passed since
+-- the last one, or since it began to wait (or since login). Never in a fight, while paused or
+-- with telling off; it goes through ns.Tell, so its card follows the pause between cards.
+function ns.CheckNag(now)
+    if ns.paused or not ns.db then return nil end
+    now = now or time()
+    local gap = ns.NagGap()
+    if gap <= 0 or not pref("notify") then ns.nagAt = now return nil end
+    if InCombatLockdown and InCombatLockdown() then return nil end
+    local n = ns.NagNotice(now)
+    if not n then ns.nagAt = now return nil end
+    if not ns.nagAt or ns.nagAt > now then ns.nagAt = now return nil end
+    if now - ns.nagAt < gap then return nil end
+    ns.nagAt = now
+    ns.Tell({ n }, nil, now)
     return n
 end
 
@@ -1918,8 +1962,10 @@ f:SetScript("OnEvent", function(self, event, a1, ...)
             C_Timer.NewTicker(60, function()
                 if not pruned then pruned = true; ns.PruneAlerted() end
                 ns.CheckAlerts()
+                ns.CheckNag()
                 if ns.UpdateHud then ns.UpdateHud() end
             end)
+            ns.nagAt = time()
             if ns.UpdateHud then ns.UpdateHud() end
         end
     end
@@ -1966,6 +2012,7 @@ ns.OPT_ICON = {
     sound = "Interface\\Icons\\INV_Misc_Drum_01",
     soonMin = "Interface\\Icons\\Spell_Nature_TimeStop",
     cardGap = "Interface\\Icons\\INV_Misc_PocketWatch_01",
+    nagMin = "Interface\\Icons\\INV_Misc_Note_05",
     hiddenAlerts = "Interface\\Icons\\Ability_Stealth",
     hud = "Interface\\Icons\\INV_Misc_PocketWatch_01",
     showHidden = "Interface\\Icons\\Ability_Stealth",
