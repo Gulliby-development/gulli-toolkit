@@ -27,7 +27,7 @@ WoW Forever has more than 300 flasks, elixirs, foods, oils and scrolls. Buff Adv
 - **Zone flasks.** The Natural flasks of Hyjal and the Barrow Deeps (30 Stamina and 2% of one stat, as the game says) are picked in those raids.
 - **Four profiles in one list.** Raid, Dungeon, Farm and PvP, picked from the **Profile** button. **Auto** follows where you are. In each profile you can put your own item in a place.
 - **What the kit gives.** All the stats of your kit added up. It is an estimate.
-- **The boss.** In a raid the boss picks itself: when a fight starts, and after a kill the next boss. You can also pick one or just target it. When the boss hits with magic, the kit adds the right protection potion.
+- **The boss.** In a raid the boss picks itself: when a fight starts, and after a kill the next boss. You can also pick one or just target it. When the boss hits with magic, the kit adds the right protection potion. When the boss is a beast, a demon or an elemental, the pre-pot is the potion against that kind: Beast Slaying or Demon Slaying for attack power, Elemental Purging for spell damage. It lasts 5 minutes and gives more than a short potion.
 - **What you have.** Each place shows its state in words: the buff is on (with the time left), it ends soon, the item is in your bags (and how many), or you do not have it. The line at the bottom names what is not in your bags.
 - **Why and what else.** Click a place to see in one line why this item was picked and a list of items to replace it with, each with how many you have.
 - **One click to use it.** The button at the bottom uses the next item of your kit. Click an icon in the list to use that item.

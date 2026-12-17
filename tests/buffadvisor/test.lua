@@ -1629,4 +1629,55 @@ test("prices: a Juju costs what its E'ko does, and the kit's one-time cost adds 
     end
 end)
 
+
+test("a potion against the boss's creature type: Beast Slaying on Chillhowl, never on a humanoid", function()
+    -- Dungeon Journal's data is where the types come from: every raid boss has the same one here
+    local text = assert(io.open("Gulli-DungeonPrep/JournalData.lua")):read("*a")
+    local block = text:match("\nD%.ctype = (%b{})")
+    assert(block, "Dungeon Journal's D.ctype")
+    Fake({ class = "ROGUE", level = 60, instance = "raid", target = 259867, tabs = { 0, 31, 0 } })
+    local ns = enter(Load())
+    for _, raid in ipairs(ns.RAIDS) do
+        for _, b in ipairs(raid.bosses) do
+            local t = tonumber(block:match("%[" .. b[1] .. "%] = (%d+)"))
+            eq(b[5], t, b[2] .. "'s creature type is Dungeon Journal's")
+        end
+    end
+    -- every slaying item names its type, gives a stat and has its words in every language
+    for id, it in pairs(ns.Data().items) do
+        if it.kind == "slaying" then
+            assert(it.vs and it.stats and next(it.stats), it.name .. " has a type and stats")
+            for lang, t in pairs(ns.T) do
+                assert(t["VS_" .. it.vs] and t["CTYPE_" .. it.vs], lang .. " names type " .. it.vs)
+            end
+        end
+    end
+    W.Fire("PLAYER_TARGET_CHANGED")
+    eq(ns.Boss()[1], 259867)
+    local e = entry(ns, "prepot")
+    eq(e.pick, 250955, "Beast Slaying beats the 30-second Major Frenzy Potion on a beast")
+    assert(ns.Why(e, ns.Env()):find("Chillhowl", 1, true), "the why line names the boss")
+    assert(ns.Effect(ns.Item(250955)):find(ns.L.VS_1, 1, true), "the effect says against beasts")
+    -- a humanoid boss: the short potion again
+    ns.SetBoss(259904)
+    eq(entry(ns, "prepot").pick, 250943, "Major Frenzy Potion on Elder Tangleclaw")
+    -- a caster on an elemental gets Elemental Purging, a melee never does
+    ns.SetBoss(259866)
+    eq(entry(ns, "prepot").pick, 250943, "attack power for the rogue on the Well of Sorrow")
+    Fake({ class = "MAGE", level = 60, instance = "raid", target = 259866, tabs = { 0, 31, 0 } })
+    ns = enter(Load())
+    W.Fire("PLAYER_TARGET_CHANGED")
+    eq(entry(ns, "prepot").pick, 250954, "Elemental Purging for a mage on an elemental")
+    -- outside a raid there is no boss and no slaying potion
+    Fake({ class = "ROGUE", level = 60, tabs = { 0, 31, 0 } })
+    ns = enter(Load())
+    eq(entry(ns, "prepot").pick, 250943)
+    -- the library keeps them under one head
+    local found
+    for _, r in ipairs(ns.Library({ type = "potion" })) do
+        if r.head and r.key == "slaying" then found = r.n end
+    end
+    eq(found, 3, "three potions against a creature type")
+end)
+
 W.finish()
