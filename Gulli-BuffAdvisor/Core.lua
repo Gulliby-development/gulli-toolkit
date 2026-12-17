@@ -173,7 +173,8 @@ ns.SLOT_ICON = {
 -- Distilled Firewater gives attack power like Juju Might, so it is one of the elixirs (the two
 -- never stack); the drink slot is alcohol only.
 local POOL = {
-    flask = { flask = true }, elixir1 = { elixir = true, scroll = true, familiar = true, misc = true, firewater = true },
+    -- no scrolls: they never stack with a priest's or mage's buff, which a raid always has (owner, 2026-12-17)
+    flask = { flask = true }, elixir1 = { elixir = true, familiar = true, misc = true, firewater = true },
     drink = { drink = true }, food = { food = true }, camp = { camp = true }, blasted = { blasted = true },
     chili = { chili = true },
 }
