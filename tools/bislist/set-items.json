@@ -503,6 +503,10 @@
 22482,
 "leather"
 ],
+"Boots of Conviction": [
+280914,
+"cloth"
+],
 "Boots of Elements": [
 16670,
 "mail"
@@ -934,6 +938,10 @@
 "Deathdealer's Vest": [
 21364,
 "leather"
+],
+"Deathmist Sandals": [
+226908,
+"cloth"
 ],
 "Defender of the Barkskin": [
 268873,
@@ -3439,10 +3447,6 @@
 274251,
 "plate"
 ],
-"Premier Centurion's Ringmail Boots": [
-273344,
-"mail"
-],
 "Premier Centurion's Scaled Boots": [
 274237,
 "plate"
@@ -3573,10 +3577,6 @@
 ],
 "Premier Field Marshal's Beasthide Breastplate": [
 272761,
-"leather"
-],
-"Premier Field Marshal's Beasthide Helmet": [
-272760,
 "leather"
 ],
 "Premier Field Marshal's Chainmail Breastplate": [
@@ -3758,10 +3758,6 @@
 "Premier Knight-Champion's Chainmail Boots": [
 272771,
 "mail"
-],
-"Premier Knight-Champion's Dreadweave Boots": [
-272807,
-"cloth"
 ],
 "Premier Knight-Champion's Dreamhide Boots": [
 273404,
@@ -4802,10 +4798,6 @@
 "Soulforge Helm": [
 226997,
 "plate"
-],
-"Spiritcaller Crown": [
-280957,
-"mail"
 ],
 "Stone Guard's Chain Armor": [
 220827,
