@@ -4297,9 +4297,9 @@ end)
 
 -- The Tactics tab ---------------------------------------------------------------------------------
 local TAC_LOCALES = { en = "enUS", de = "deDE", es = "esES", fr = "frFR", pl = "plPL", pt = "ptBR", ru = "ruRU", zh = "zhCN" }
-local NO_TACTIC = { [259911] = true, [259905] = true, [278397] = true, [259913] = true }
+local NO_TACTIC = {}
 
-test("tactics: every raid boss but the prison's four has one, in every language, with the plan's marks named", function()
+test("tactics: every raid boss has one, in every language, with the plan's marks named", function()
     local count
     for lang, locale in pairs(TAC_LOCALES) do
         Fake({ level = 60, locale = locale })
@@ -4365,7 +4365,7 @@ test("tactics: every raid boss but the prison's four has one, in every language,
         count = count or n
         eq(n, count, "the same bosses in " .. lang)
     end
-    eq(count, 19, "19 bosses written down")
+    eq(count, 23, "23 bosses written down")
 end)
 
 test("tactics: a long text is cut into chat pieces, never inside a character", function()
@@ -4427,6 +4427,7 @@ test("tactics: a post goes out only from a group, out of a fight, not twice in a
     ok = ns.PostTactic(npc, "marks", "Anara Tailwind")
     eq(ok, true)
     assert(sent[n + 1][1]:find("{rt", 1, true), "the marks go out as the chat's icon codes")
+    ns.TACTIC_PLANS[259911], ns.TacticsText[259911], ns.TacticsNotes[259911] = nil, nil, nil -- as if nobody wrote him down
     eq(ns.PostTactic(259911, "tactic", "Del'lynar"), false, "a boss nobody wrote down posts nothing")
     raid, group = false, true
     now = now + 10
@@ -4477,6 +4478,7 @@ test("tactics: the tab is a raid's only, stands second, and shows the boss in wo
     ns.selected = "BARROW"
     ns.Refresh()
     ns.ShowTab(7)
+    ns.TACTIC_PLANS[259911], ns.TacticsText[259911], ns.TacticsNotes[259911] = nil, nil, nil -- as if nobody wrote him down
     ns.tacBoss = 259911
     ns.FillTactics("BARROW")
     assert(p.none:IsShown() and not p.mid:IsShown() and not p.lead:IsShown(), "no tactic yet, in words")
@@ -5151,7 +5153,8 @@ test("raid tracker notes: every boss with a tactic has short notes for every rol
                 end
             end
         end
-        eq(n, 19, "nineteen bosses in " .. lang)
+        eq(n, 23, "twenty-three bosses in " .. lang)
+        ns.TACTIC_PLANS[259911], ns.TacticsText[259911], ns.TacticsNotes[259911] = nil, nil, nil -- as if nobody wrote him down
         eq(ns.TacticNote(259911, "tank"), nil, "a boss nobody wrote down has no notes")
     end
     -- a part a language lacks falls back to English
@@ -5270,6 +5273,7 @@ test("raid tracker: the raid's parts, its id, the note of the player's role, the
     W.Fire("PLAYER_REGEN_ENABLED")
     eq(#W.blocked, 0)
     -- a boss nobody wrote down says so
+    ns.TACTIC_PLANS[259911], ns.TacticsText[259911], ns.TacticsNotes[259911] = nil, nil, nil -- as if nobody wrote him down
     ns.runFight = { npc = 259911, at = W.now }
     GetInstanceInfo = function() return "Barrow Deeps", "raid", 0, "", 10, 0, false, 9002 end
     W.Fire("PLAYER_ENTERING_WORLD", false, false)
