@@ -642,7 +642,8 @@ test("the journal data: bosses in the order of the way, the skull boss at level 
     local hy = ns.Bosses("HYJAL")
     eq(hy[1].name, "Bandalar"); eq(hy[#hy].name, "The Wild King", "the Wild King last")
     local bd = ns.Bosses("BARROW")
-    eq(bd[#bd].name, "Sonya Darkhallow", "Sonya last, in the prison")
+    eq(bd[#bd - 1].name, "Sonya Darkhallow", "Sonya in the prison")
+    eq(bd[#bd].name, "Umbrinoth", "Umbrinoth last, behind the door Sonya opens")
     local L = ns.L
     for key, list in pairs(ns.Data.boss) do
         for _, b in ipairs(list) do
@@ -4275,9 +4276,9 @@ end)
 
 -- The Tactics tab ---------------------------------------------------------------------------------
 local TAC_LOCALES = { en = "enUS", de = "deDE", es = "esES", fr = "frFR", pl = "plPL", pt = "ptBR", ru = "ruRU", zh = "zhCN" }
-local NO_TACTIC = { [259911] = true, [259905] = true, [278397] = true }
+local NO_TACTIC = { [259911] = true, [259905] = true, [278397] = true, [259913] = true }
 
-test("tactics: every raid boss but three has one, in every language, with the plan's marks named", function()
+test("tactics: every raid boss but the prison's four has one, in every language, with the plan's marks named", function()
     local count
     for lang, locale in pairs(TAC_LOCALES) do
         Fake({ level = 60, locale = locale })

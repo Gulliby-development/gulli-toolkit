@@ -204,7 +204,11 @@ ns.RAIDS = {
         { 256409, "The Wild King", "nature", 139553, 7 } } },
     { key = "BARROW", bosses = {
         { 259867, "Chillhowl", nil, 141938, 1 }, { 259904, "Elder Tangleclaw", nil, 145087, 7 }, { 259902, "Khalith the Dreadspinner", nil, 144154, 1 },
-        { 259866, "Well of Sorrow", nil, 144287, 4 }, { 259907, "Amethrax", nil, 144670, 5 } } },
+        { 259866, "Well of Sorrow", nil, 144287, 4 }, { 259907, "Amethrax", nil, 144670, 5 },
+        -- Umbrinoth, the hidden pit lord behind Sonya's door: fire (Infernal Slash, Rain of Chaos,
+        -- Hellfire; Icy Veins and Wowhead's news advise fire protection). No source has his
+        -- display id yet, so his row shows the plain boss icon.
+        { 259913, "Umbrinoth", "fire", nil, 3 } } },
 }
 ns.SCHOOLS = { "fire", "frost", "nature", "shadow", "arcane", "holy" }
 
