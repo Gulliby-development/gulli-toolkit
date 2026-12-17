@@ -1173,9 +1173,12 @@ test("faces and pictures: a spec's own picture, a boss's display id, a stat's ic
     local seen = {}
     for _, raid in ipairs(ns.RAIDS) do
         for _, b in ipairs(raid.bosses) do
-            assert(type(b[4]) == "number" and b[4] > 0, b[2] .. " has a face")
-            assert(not seen[b[4]], b[2] .. " shares no face")
-            seen[b[4]] = true
+            -- a boss no source has a display id for yet (Umbrinoth) shows the plain boss icon
+            assert(b[4] == nil or (type(b[4]) == "number" and b[4] > 0), b[2] .. " has a face or none")
+            if b[4] then
+                assert(not seen[b[4]], b[2] .. " shares no face")
+                seen[b[4]] = true
+            end
             assert(b[3] == nil or type(b[3]) == "string")
         end
     end

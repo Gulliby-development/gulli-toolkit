@@ -110,7 +110,7 @@ LEVELS = {
     249790: 63, 250076: 63, 263564: 63, 257638: 63, 250070: 63, 250075: 63, 250077: 63,
     249787: 63, 253861: 63, 250074: 63, 250078: 63,              # Hyjal Summit
     259904: 63, 259902: 63, 259907: 63, 259866: 63, 259867: 63,  # Barrow Deeps
-    259905: 63, 259911: 63, 278397: 63, 256409: 63,  # the raid bosses AllTheThings lacks (EXTRA)
+    259905: 63, 259911: 63, 278397: 63, 259913: 63, 256409: 63,  # the raid bosses AllTheThings lacks (EXTRA)
     250081: 63, 250079: 63, 250080: 63, 250082: 63, 250083: 63, 250084: 63,  # Hyjal's merged bosses
     10184: 63,                                                   # Onyxia's Lair
 }
@@ -148,12 +148,21 @@ EXTRA = {
     # Ravus and Darlissa, Del'lynar and Sonya stand behind the Watchers' door of Barrow Deeps:
     # neither Wowhead nor AllTheThings lists loot for them yet (2026-12-11), so they stay here,
     # with their models from the snapshot (merge_raids.py).
+    # Umbrinoth, the hidden ninth (found 2026-12-16): a pit lord behind a door that Sonya opens
+    # once a resurrection spell is cast on her corpse. No source lists his loot or model yet.
     "BARROW": [(259905, "Ravus and Darlissa", False), (259911, "Del'lynar Songwood", False),
-               (278397, "Sonya Darkhallow", False)],
+               (278397, "Sonya Darkhallow", False), (259913, "Umbrinoth", False)],
     "BLACKMAW": [(269111, "Gortek the Apprentice", True)],
     # The trolls of the balcony: one loot table for all six (the Atal'ai greens), no source lists them.
     "ST": [(npc, name, False, TROLL_LOOT) for npc, name in (
         (5713, "Gasher"), (5715, "Hukku"), (5714, "Loro"), (5717, "Mijan"), (5712, "Zolo"), (5716, "Zul'Lor"))],
+}
+# The abilities of an EXTRA boss whose Wowhead page lists none yet: npc -> [[spell id, name]].
+# Umbrinoth's are the spells Wowhead's news of 2026-12-16 names with their ids (Icy Veins agrees).
+HAND_ABILITIES = {
+    259913: [[1295687, "Infernal Slash"], [1296016, "Marks of the Legion"], [1295704, "Mark of Doom"],
+             [1295767, "Mark of Chaos"], [1295984, "Nether Tear"], [1295719, "Rain of Chaos"],
+             [1289125, "Berserk"]],
 }
 # Bosses fought as one that the list shows as one entry (owner, 2026-12-01): dungeon ->
 # [(main npc, the other npc)]. The entry has both names and both loot tables as one; D.also
@@ -261,7 +270,7 @@ QUARTERS = {
     "BARROW": [("BD_SHIMMER", [259867, 259907]),
                ("BD_FUNGI", [259866, 259902]),
                ("BD_BLACKMAW", [259904]),
-               ("BD_PRISON", [259911, 259905, 278397])],
+               ("BD_PRISON", [259911, 259905, 278397, 259913])],
 }
 for _raid, _parts in QUARTERS.items():
     ORDER[_raid] = [npc for _, npcs in _parts for npc in npcs]
@@ -480,6 +489,8 @@ def build(snapshot, walk=None):
                 # its model from its Wowhead page, merged into the snapshot (merge_npcs.py)
                 if npc in snap:
                     b["displayId"] = snap[npc].get("displayId")
+                if npc in HAND_ABILITIES:
+                    b["abilities"] = HAND_ABILITIES[npc]
                 # loot named by hand: uncommon gear, no chance known
                 zq = {as_int(z.get("id")): as_int(z.get("quality")) for z in d.get("zoneDrops") or []}
                 b["att"] = [{"id": i, "quality": zq.get(i) or MIN_QUALITY, "pct": 0} for i in (row[3] if len(row) > 3 else [])]
