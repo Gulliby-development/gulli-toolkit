@@ -403,7 +403,7 @@ ns.TACTIC_SPELLS = {
     ["Stalagmite Upheaval"] = A, ["Starfall"] = A, ["Storm Leap"] = A, ["Thorns Aura"] = A,
     ["Tranquility"] = A, ["Umbral Fire"] = A, ["Unstable Dream"] = A, ["Violent Swell"] = A,
     ["Wild Slash"] = A, ["Writhing Agony"] = A, ["Wild Form"] = A, ["Fireball"] = A, ["Cleave"] = A,
-    ["Arcane Bloom"] = DB, ["Biting Chill"] = DB, ["Bloom"] = DB, ["Crushing Embrace"] = DB,
+    ["Arcane Bloom"] = DB, ["Bloom"] = DB, ["Crushing Embrace"] = DB,
     ["Curse of the Mountain"] = DB, ["Dire Laceration"] = DB, ["Dreadful Screech"] = DB, ["Enfeeble"] = DB,
     ["Entangling Roots"] = DB, ["Faerie Fire"] = DB, ["Fel Kindling"] = DB, ["Lunar Mark"] = DB,
     ["Malady"] = DB, ["Malignancy"] = DB, ["Mass Insect Swarm"] = DB, ["Moonfire"] = DB, ["Mycosis"] = DB,
@@ -492,7 +492,7 @@ ns.TACTIC_SPELL_BOSS = {
         ["Lucent Beam"] = 1300821,
     },
     [250074] = { -- Tracker Stillwind
-        ["Biting Chill"] = 1289375, ["Howling Wind"] = 1285990, ["Multi-Shot"] = 1293958,
+        ["Howling Wind"] = 1285990, ["Multi-Shot"] = 1293958,
         ["Pierce Armor"] = 1288908, ["Serrated Barb"] = 1287976,
         ["Burning Blade"] = 1294269, ["Enrage"] = 1288972, ["Freezing Arrow"] = 1288850,
         ["Freezing Trap"] = 1294444,
