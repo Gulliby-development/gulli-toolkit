@@ -73,6 +73,7 @@ end
 local function capture(b, on)
     b.capturing = on
     b:EnableKeyboard(on)
+    if b.EnableMouseWheel then b:EnableMouseWheel(on) end
     if b.SetPropagateKeyboardInput and not InCombatLockdown() then b:SetPropagateKeyboardInput(not on) end
     b:SetText(on and L.KEY_PRESS or ns.CastKeyText() or L.KEY_NONE)
 end
@@ -90,6 +91,11 @@ function ns.KeyButton(parent)
         elseif mouse == "LeftButton" then
             capture(self, not self.capturing)
         end
+    end)
+    b:SetScript("OnMouseWheel", function(self, delta)
+        if not self.capturing then return end
+        ns.SetCastKey(mods() .. (delta > 0 and "MOUSEWHEELUP" or "MOUSEWHEELDOWN"))
+        capture(self, false)
     end)
     b:SetScript("OnKeyDown", function(self, key)
         if not self.capturing or MODIFIER[key] then return end

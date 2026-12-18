@@ -1023,6 +1023,39 @@ test("registers with the toolkit when it is there", function()
     assert(stat.tone == "bad" or stat.quiet == true, "bad or quiet")
 end)
 
+test("the key button takes the mouse wheel and the extra mouse buttons", function()
+    Fake { units = party() }
+    local ns = Load()
+    Fire("PLAYER_LOGIN")
+    ns.Toggle()
+    local b = ns.keyButton
+    assert(b, "no key button")
+    local shift = false
+    IsAltKeyDown = function() return false end
+    IsControlKeyDown = function() return false end
+    IsShiftKeyDown = function() return shift end
+    b.scripts.OnMouseWheel(b, 1)
+    eq(ns.DB().key, nil, "the wheel does nothing while not capturing")
+    b.scripts.OnClick(b, "LeftButton")
+    eq(b.capturing, true)
+    b.scripts.OnMouseWheel(b, -1)
+    eq(ns.DB().key, "MOUSEWHEELDOWN")
+    eq(W.bindings.MOUSEWHEELDOWN, "GulliGroupBuffsButton")
+    eq(b.capturing, false)
+    b.scripts.OnClick(b, "LeftButton")
+    shift = true
+    b.scripts.OnMouseWheel(b, 1)
+    eq(ns.DB().key, "SHIFT-MOUSEWHEELUP")
+    shift = false
+    b.scripts.OnClick(b, "Button4")
+    eq(ns.DB().key, "SHIFT-MOUSEWHEELUP", "an extra button does nothing while not capturing")
+    b.scripts.OnClick(b, "LeftButton")
+    b.scripts.OnClick(b, "Button4")
+    eq(ns.DB().key, "BUTTON4")
+    b.scripts.OnClick(b, "RightButton")
+    eq(ns.DB().key, nil, "a right click still clears it")
+end)
+
 test("the settings window builds for every class and its buttons cycle", function()
     for _, class in ipairs({ "PRIEST", "MAGE", "DRUID", "PALADIN", "SHAMAN", "WARRIOR", "WARLOCK", "HUNTER", "ROGUE" }) do
         local units = party()

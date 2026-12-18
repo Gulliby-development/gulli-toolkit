@@ -61,7 +61,7 @@ Before a pull, somebody always misses Fortitude or Intellect. Gulli-GroupBuffs l
 ## How to use it
 
 1. Type `/ggb`, or open it from the [Gulli Toolkit](../../README.md) window (`/gulli`).
-2. Click the button beside **Key**, then press the key you want.
+2. Click the button beside **Key**, then press the key you want. The mouse wheel and the middle and side mouse buttons work too, with or without Shift, Ctrl or Alt.
 3. Turn on the buffs you want to watch.
 4. Press your key (or the big button) until the bar says **Everyone has your buffs**.
 
