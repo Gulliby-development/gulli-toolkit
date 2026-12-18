@@ -80,7 +80,7 @@ KROLDOK={94968,94969,94972,94973,94974,94975,94980,94981,94982,94983,94984,94997
 ALCAZ={95194,95196,95198,95262,95263,95264,95283,95284,95285,95309,95454,95483,96332,96334,96335,96337,96369,96376,96377,96379,96381,96772},
 BLACKMAW={92065,92066,92067,92069,92070,92343,92344,92345,92346,96088,96246,97173,97198,97327,99187},
 SHAPERS={95790,95924,95925,95926,95928,96088,97049},
-HYJAL={93314,99602},
+HYJAL={93314,99600,99602},
 BARROW={},
 ONYXIA={7490,7491,7493,7495,7496,7497,7507,7508,7635,98969,98970,98974},
 }
@@ -118,7 +118,7 @@ KROLDOK={94968,94969,94972,94973,94974,94975,94980,94981,94982,94983,94984,94997
 ALCAZ={95194,95196,95198,95262,95263,95264,95283,95284,95285,95309,95454,95483,96332,96334,96335,96337,96369,96376,96377,96381,96772},
 BLACKMAW={92065,92066,92069,92070,92343,92344,92345,92346,97173,97198,97327,99187},
 SHAPERS={95790,95924,95925,95926,95928,97049},
-HYJAL={99602},
+HYJAL={99600,99602},
 ONYXIA={7635,98969,98970,98974},
 }
 -- Dungeon -> the quests of the tier 0.5 set chain, shown only at the top level.
@@ -708,7 +708,7 @@ D.quest = {
 [92066]={"The Twin Bears",55,47,0,0,"Lorekeeper Nok",16,{},{},{},"",41.3,20.1,"Lorekeeper Nok",16,41.3,20.1,0,0},
 [92067]={"Feeding Time!",55,45,0,0,"Flesh-Eating Lasher",16554,{},{},{},"",0,0,"Flesh-Eating Lasher",16554,0,0,0,0},
 [92069]={"Claws That Rend, Tusks that Gore",58,45,0,0,"Ogtinc",16,{},{},{},"",42.4,42.6,"Ogtinc",16,42.4,42.6,0,0},
-[92070]={"A Lost Memento",55,47,0,0,"Feathered Charm Necklace (Legashi Satyr)",16,{},{},{},"",34.9,23.6,"Unele",16,43.2,18.1,0,0},
+[92070]={"A Lost Memento",55,47,0,0,"Feathered Charm Necklace (Legashi Slayer)",16,{},{},{},"",34.3,25.5,"Unele",16,43.2,18.1,0,0},
 [92343]={"Get to the Roots of It",55,45,8589934770,0,"Nara Wildmane",1638,{},{92345,92346},{},"H",75.7,31.6,"Nara Wildmane",1638,75.7,31.6,2,2},
 [92344]={"Get to the Roots of It",55,45,4294967373,0,"Mathrengyl Bearwalker",1657,{},{92345,92346},{},"A",35.4,8.4,"Mathrengyl Bearwalker",1657,35.4,8.4,2,2},
 [92345]={"Beneath Nordrassil",55,45,4294967373,0,"Commander Truesong",16,{},{},{92346},"A",11.8,78.4,"Mathrengyl Bearwalker",1657,35.4,8.4,1,2},
@@ -735,7 +735,7 @@ D.quest = {
 [92752]={"Explosive Consultation",16,9,4294967373,0,"Sprite Jumpsprocket",1519,{92749,92751},{},{},"A",61.9,30.6,"Alba Fairmoon",40,52.5,53,7,9},
 [92753]={"Destruction in Deadmines",18,9,4294967373,0,"Alba Fairmoon",40,{},{92752},{},"A",52.5,53,"Alba Fairmoon",40,38.7,83.7,8,9},
 [92819]={"Destruction in Deadmines",18,9,4294967373,0,"Alba Fairmoon",40,{},{92753},{},"A",38.7,83.7,"Alba Fairmoon",40,38.7,83.7,9,9},
-[93314]={"The Gods of the Summit",60,60,0,0,"",0,{},{},{},"",0,0,"",0,0,0,0,0},
+[93314]={"The Gods of the Summit",60,60,0,0,"",0,{},{},{},"",0,0,"",0,0,0,1,3},
 [93404]={"Rot and Regret",49,35,0,0,"Woodwyrd",16651,{},{93594},{},"",69.7,71.8,"Woodwyrd",16651,69.7,71.8,8,12},
 [93604]={"Agamaggan's Blood",45,35,0,0,"Kog'thug the Brave",16651,{},{93601},{},"",72.7,31.2,"Kog'thug the Brave",16651,72.7,31.2,10,12},
 [93680]={"Key to the City",33,30,8589934770,0,"Magus Wordeen Voidglare",267,{},{},{},"H",61.6,20.9,"Magus Wordeen Voidglare",267,61.6,20.9,1,4},
@@ -868,7 +868,8 @@ D.quest = {
 [98974]={"The Eyes of the Spire",60,60,0,26,"Loren Ravenlock",616,{},{},{},"H",68.5,47.8,"Loren Ravenlock",616,68.5,47.8,0,0},
 [99156]={"Rear Guard Patrol",13,6,8589934770,0,"Deathguard Linnea",85,{},{356},{},"H",65.5,60.2,"Deathguard Linnea",85,65.5,60.2,2,3},
 [99187]={"The Reliquary of Tyr",58,50,8589934770,2,"Knight of Mourning",85,{},{93030},{},"H",17.6,67.6,"Knight of Mourning",85,17.6,67.6,2,2},
-[99602]={"The Wild King Must Die",60,60,0,1024,"",0,{},{},{},"",0,0,"",0,0,0,0,0},
+[99600]={"The Darkness Below",60,60,0,1024,"",0,{},{93314},{},"",0,0,"",0,0,0,2,3},
+[99602]={"The Wild King Must Die",60,60,0,1024,"",0,{},{99600},{},"",0,0,"",0,0,0,3,3},
 }
 -- Other quests of a chain: quest -> { English name, level, who starts it, the area id there, x, y }.
 D.pre = {
@@ -1614,6 +1615,7 @@ D.chain = {
 [92752]={92742,92745,92747,92748,92750,92751,92752,92753,92819},
 [92753]={92742,92745,92747,92748,92750,92751,92752,92753,92819},
 [92819]={92742,92745,92747,92748,92750,92751,92752,92753,92819},
+[93314]={93314,99600,99602},
 [93404]={92914,96010,96018,93016,93394,93341,93594,93404,93601,93604,93606,93609},
 [93604]={92914,96010,96018,93016,93394,93341,93594,93404,93601,93604,93606,93609},
 [93680]={93680,545,92434,96984},
@@ -1700,6 +1702,8 @@ D.chain = {
 [98824]={95810,98824},
 [99156]={356,99156,92422},
 [99187]={93030,99187},
+[99600]={93314,99600,99602},
+[99602]={93314,99600,99602},
 }
 -- Quest -> its objective in English (the game's own text replaces it while it is in the log).
 D.text = {
@@ -2419,6 +2423,7 @@ D.text = {
 [98974]="Travel to Blackrock Spire and collect the Eye of Blackhand and Eye of Drakkisath for Loren Ravenlock.",
 [99156]="Bring Riptear's Heart to Deathguard Linnea.",
 [99187]="Travel to Blackmaw Hold in Kalimdor, and recover the Reliquary of Tyr.",
+[99600]="Descend into the depths below Hyjal and continue your search for the Wild King.",
 [99602]="Kill the Wild King.",
 }
 -- Quest -> the items it rewards (both the ones it gives and the ones to choose from).
@@ -3659,7 +3664,7 @@ DALARAN={[92456]="d",[92457]="d",[92458]="d",[92459]="d",[92489]="d",[96984]="d"
 DROWNED={[95775]="d",[95776]="d",[95787]="d",[95788]="d",[95789]="d",[95791]="d",[96774]="d",[97130]="d"},
 KROLDOK={[94968]="d",[94972]="d",[94973]="t",[94975]="d",[94980]="t",[94982]="d",[94983]="d",[94984]="d",[96771]="d"},
 ALCAZ={[95262]="dh",[95263]="t",[95309]="dh",[95454]="tdh",[95483]="t",[96332]="d",[96334]="d",[96335]="tdh",[96337]="t",[96369]="tdh",[96381]="d",[96772]="d"},
-BLACKMAW={[92065]="d",[92066]="d",[92067]="tdh",[92069]="d",[92070]="td",[92343]="d",[92344]="d",[96088]="d",[97173]="d",[97198]="d",[97327]="d",[99187]="d"},
+BLACKMAW={[92065]="d",[92066]="d",[92067]="tdh",[92069]="d",[92343]="d",[92344]="d",[96088]="d",[97173]="d",[97198]="d",[97327]="d",[99187]="d"},
 SHAPERS={[95790]="td",[95924]="d",[95925]="d",[95926]="d",[95928]="d",[96088]="d",[97049]="d"},
 HYJAL={[93314]="d"},
 ONYXIA={[7490]="t",[7495]="t",[7635]="tdh",[98969]="d",[98970]="d",[98974]="d"},
@@ -3720,6 +3725,7 @@ D.target = {
 [4362]={"Emperor Dagran Thaurissan"},
 [4701]={"Halycon"},
 [4724]={"Halycon"},
+[4729]={"Bloodaxe Worg Pup"},
 [4742]={"War Master Voone","Highlord Omokk","Overlord Wyrmthalak"},
 [4771]={"Vectus"},
 [4903]={"War Master Voone","Highlord Omokk","Overlord Wyrmthalak"},
