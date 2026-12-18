@@ -1560,15 +1560,16 @@ test("crit once: one elixir carries the crit, the others give way to plain or ch
     local ns = enter(Load())
     local by, crits = block(ns)
     eq(crits, 1, "one crit elixir")
-    assert(by[9179], "Greater Intellect in place of Owl")
+    for id in pairs(ns.MAGE_INT) do assert(not by[id], "no plain Intellect elixir beside Arcane Intellect") end
     assert(not by[250337], "no Owl")
     assert(by[250338] or by[250348], "the Spirit elixir carries the crit")
-    local r = by[9179]
-    assert(r.critOnce, "the swap is noted")
+    local r
+    for _, e in pairs(by) do if e.critOnce then r = e end end
+    assert(r, "the swap is noted")
     assert(CRIT[r.critOnce] and by[r.critOnce], "and names the elixir that gives the crit")
     local why = ns.Why(r, ns.Env())
     assert(why:find(ns.ItemName(r.critOnce), 1, true), why)
-    eq(r.list[1].id, 9179, "the pick heads its list")
+    eq(r.list[1].id, r.pick, "the pick heads its list")
     -- only equals are swapped: every pick is as strong as the list's best once crit is counted once
     for id, e in pairs(by) do
         for _, o in pairs(by) do
@@ -1583,7 +1584,6 @@ test("crit once: one elixir carries the crit, the others give way to plain or ch
         by, crits = block(ns)
         eq(crits, 1)
         assert(by[case[2]] and not by[case[1]], "the cheaper Spirit elixir")
-        assert(by[9179], "plain Intellect")
     end
     -- a spec with one crit elixir keeps it
     Fake({ class = "WARLOCK", instance = "raid", tabs = { 0, 0, 31 } })
@@ -1765,6 +1765,29 @@ test("the elixir places follow the threshold and the player's picks (owner's go 
     ns.PinItem(slot, nil)
     eq(places(), before, "the places come back")
     assert(n > 0)
+end)
+
+test("plain Intellect elixirs never stack with Arcane Intellect, so the kit leaves them out", function()
+    for _, cls in ipairs({ { "MAGE", { 0, 31, 0 } }, { "PRIEST", { 31, 0, 0 } }, { "WARLOCK", { 0, 0, 31 } },
+                           { "DRUID", { 0, 0, 31 } }, { "PALADIN", { 31, 0, 0 } }, { "SHAMAN", { 0, 0, 31 } } }) do
+        for _, where in ipairs({ "raid", "party", "none" }) do
+            Fake({ class = cls[1], instance = where, tabs = cls[2] })
+            local ns = enter(Load())
+            local k = ns.Kit()
+            for _, list in ipairs({ k, k.extra or {} }) do
+                for _, r in ipairs(list) do
+                    assert(not (r.pick and ns.MAGE_INT[r.pick]), cls[1] .. " " .. where .. " " .. r.slot)
+                    for _, o in ipairs(r.list or {}) do assert(not ns.MAGE_INT[o.id], "not offered either") end
+                end
+            end
+        end
+    end
+    -- the Library still lists them
+    Fake({ class = "MAGE", instance = "raid", tabs = { 0, 31, 0 } })
+    local ns = enter(Load())
+    local seen = false
+    for _, row in ipairs(ns.Library({ type = "all" })) do if row.id == 9179 then seen = true end end
+    assert(seen, "Greater Intellect stays in the Library")
 end)
 
 W.finish()

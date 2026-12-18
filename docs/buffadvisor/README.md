@@ -71,8 +71,11 @@ From stat weights for each spec. They are a model, not a simulation. If you know
 **Where are the prices?**
 With a price addon such as Auctionator, every item of the kit shows its auction price: small in the list of slots and beside each item under **Replace with**. The overview adds up what one of everything costs. Juju Power and Juju Might cost what their E'ko does, since Witch Doctor Mau'ari gives one Juju for one E'ko. Without a price addon no prices show.
 
-**Why plain Intellect and not the Owl elixir?**
+**Why only one elixir with the crit?**
 The 2% crit of the new elixirs counts once. One elixir of the kit carries it; where another one would only repeat the crit, the kit takes a plain elixir with the same stat, or the cheaper of two equal ones.
+
+**Why no Elixir of Greater Intellect?**
+In WoW Forever the plain Intellect elixirs (Wisdom, Lesser, plain and Greater Intellect) do not stack with a mage's Arcane Intellect, which a raid always has, so the kit leaves them out, like the scrolls. The Library still lists them.
 
 <details>
 <summary>Technical details</summary>
