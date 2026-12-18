@@ -13,7 +13,7 @@
     "250074": {"name": "Tracker Stillwind", "health": 2305068, "size": 20, "kills": 2, "cut": 30, "seen": [2305095, 2305042]},
     "250082": {"name": "Council of Thorns (Elder Sendariel)", "health": 1877537, "size": 20, "kills": 1, "cut": 15, "note": "COUNCIL", "seen": [1877537], "also": {"Baelin Ashleaf": [263397], "Lady Starsong": [209430], "Mave Whisperwind": [151861]}},
     "250078": {"name": "Nythus the Dreambound", "health": 3002279, "size": 20, "kills": 1, "cut": 20, "seen": [3002279]},
-    "256409": {"name": "The Wild King (Valdrus Blackthorne)", "health": 3981157, "size": 20, "kills": 1, "cut": 60, "seen": [3981157]},
+    "256409": {"name": "The Wild King (Valdrus Blackthorne)", "health": 3981157, "size": 20, "kills": 1, "cut": 40, "seen": [3981157]},
     "259867": {"name": "Chillhowl", "health": 780817, "size": 10, "kills": 2, "cut": 31, "seen": [780864, 780770]},
     "259907": {"name": "Amethrax", "health": 856751, "size": 10, "kills": 2, "cut": 20, "seen": [857123, 856380]},
     "259866": {"name": "Well of Sorrow", "health": 947137, "size": 10, "kills": 2, "cut": 20, "note": "VARIES", "seen": [1052406, 841868]},

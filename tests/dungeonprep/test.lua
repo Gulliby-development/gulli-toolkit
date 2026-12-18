@@ -5039,6 +5039,8 @@ test("boss health: the game's number wins over the data, a log's is about, a sec
     eq(tangle and tangle[6], 28, "and named as one share: two cuts multiply")
     local ony = ns.Data.health and ns.Data.health[10184]
     eq(ony and ony[1], 4049523, "Onyxia less the 33% of 2026-12-16")
+    local king = ns.Data.health and ns.Data.health[256409]
+    eq(king and king[6], 40, "the Wild King's 60% of 2026-12-16 was a typo: Blizzard meant 40% (2026-12-17)")
     ns.Data.health = { [639] = { 4168, "w" }, [599] = { 1881199, "l", 20, 3, "VARIES" } }
     eq(ns.HealthText(ns.Health(639)), ns.L.HP:format("4,168"), "Wowhead's number as it is")
     local hp, src, row = ns.Health(599)
