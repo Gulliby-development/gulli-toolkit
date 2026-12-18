@@ -720,6 +720,7 @@ text[98970]="前往Blackrock Spire，为Loren Ravenlock取得Eye of Blackhand和
 text[98974]="前往Blackrock Spire，为Loren Ravenlock取得Eye of Blackhand和Eye of Drakkisath。"
 text[99156]="把 Riptear's Heart 交给 Deathguard Linnea。"
 text[99187]="前往 Kalimdor 的 Blackmaw Hold，取回 Reliquary of Tyr。"
+text[99600]="深入Hyjal之下的深处，继续寻找Wild King。"
 text[99602]="杀死 Wild King。"
 tips[17]={d="地下城里还有更多。"}
 tips[142]={d="Defias Messenger 出现在 Moonbrook 铁匠铺旁，沿 Old Coast Road 走到 Gold Coast Quarry：在路上截住他。"}

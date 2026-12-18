@@ -720,6 +720,7 @@ text[98970]="Udaj się do Blackrock Spire i zdobądź Eye of Blackhand oraz Eye 
 text[98974]="Udaj się do Blackrock Spire i zdobądź Eye of Blackhand oraz Eye of Drakkisath dla Loren Ravenlock."
 text[99156]="Przynieś Riptear's Heart do Deathguard Linnea."
 text[99187]="Udaj się do Blackmaw Hold w Kalimdorze i odzyskaj Reliquary of Tyr."
+text[99600]="Zejdź w głębiny pod Hyjal i kontynuuj poszukiwania Wild King."
 text[99602]="Zabij Wild King."
 tips[17]={d="Więcej rośnie w lochu."}
 tips[142]={d="Defias Messenger pojawia się w Moonbrook przy kuźni i idzie Old Coast Road do Gold Coast Quarry: złap go po drodze."}

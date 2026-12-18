@@ -1502,6 +1502,15 @@
   ],
   "pl": "Dostarcz Unloaded Zapper i 5 próbek Atal'ai Haze do Lariona w Marshal's Refuge."
  },
+ "Descend into the depths below Hyjal and continue your search for the Wild King.": {
+  "de": "Steigt in die Tiefen unter Hyjal hinab und setzt Eure Suche nach dem Wild King fort.",
+  "es": "Desciende a las profundidades bajo Hyjal y continúa tu búsqueda del Wild King.",
+  "fr": "Descendez dans les profondeurs sous Hyjal et poursuivez votre recherche du Wild King.",
+  "pl": "Zejdź w głębiny pod Hyjal i kontynuuj poszukiwania Wild King.",
+  "pt": "Desça às profundezas sob Hyjal e continue sua busca pelo Wild King.",
+  "ru": "Спуститесь в глубины под Hyjal и продолжите поиски Wild King.",
+  "zh": "深入Hyjal之下的深处，继续寻找Wild King。"
+ },
  "Destroy 30 Undead Ravagers, then return to Brother Anton at Nijel's Point.": {
   "_need": [
    "pl"
