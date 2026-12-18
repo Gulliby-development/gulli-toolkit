@@ -343,15 +343,29 @@ end
 local function capture(b, on)
     b.capturing = on
     b:EnableKeyboard(on)
+    if b.EnableMouseWheel then b:EnableMouseWheel(on) end
     if b.SetPropagateKeyboardInput and not InCombatLockdown() then b:SetPropagateKeyboardInput(not on) end
     b:SetText(on and L.KEY_PRESS or keyText())
 end
 
+-- The mouse buttons a key can be besides the keyboard; left and right click the button itself.
+local MOUSE_KEY = { MiddleButton = "BUTTON3", Button4 = "BUTTON4", Button5 = "BUTTON5" }
+
+local function takeKey(b, key)
+    local mods = (IsAltKeyDown() and "ALT-" or "") .. (IsControlKeyDown() and "CTRL-" or "")
+        .. (IsShiftKeyDown() and "SHIFT-" or "")
+    ns.db.key = S.KeyBase(mods .. key)
+    ns.ApplyKey()
+    capture(b, false)
+end
+
 local function makeKeyButton(parent)
     local b = S.Button(parent, 150, 28)
-    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    b:RegisterForClicks("AnyUp")
     b:SetScript("OnClick", function(self, mouse)
-        if mouse == "RightButton" then
+        if MOUSE_KEY[mouse] then
+            if self.capturing then takeKey(self, MOUSE_KEY[mouse]) end
+        elseif mouse == "RightButton" then
             ns.db.key = nil
             capture(self, false)
             ns.ApplyKey()
@@ -359,17 +373,16 @@ local function makeKeyButton(parent)
             capture(self, not self.capturing)
         end
     end)
+    b:SetScript("OnMouseWheel", function(self, delta)
+        if self.capturing then takeKey(self, delta > 0 and "MOUSEWHEELUP" or "MOUSEWHEELDOWN") end
+    end)
     b:SetScript("OnKeyDown", function(self, key)
         if not self.capturing or MODIFIER[key] then return end
-        if key ~= "ESCAPE" then
-            local mods = (IsAltKeyDown() and "ALT-" or "") .. (IsControlKeyDown() and "CTRL-" or "")
-                .. (IsShiftKeyDown() and "SHIFT-" or "")
-            ns.db.key = S.KeyBase(mods .. key)
-            ns.ApplyKey()
-        end
-        capture(self, false)
+        if key ~= "ESCAPE" then takeKey(self, key) else capture(self, false) end
     end)
     b:SetScript("OnShow", function(self) capture(self, false) end)
+    capture(b, false)
+    ns.keyButton = b
     return b
 end
 

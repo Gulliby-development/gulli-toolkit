@@ -771,18 +771,37 @@ end
 
 local MODIFIER = { LSHIFT = true, RSHIFT = true, LCTRL = true, RCTRL = true, LALT = true, RALT = true }
 
+-- The mouse buttons a key can be: the wheel and the extra buttons, never left or right, which
+-- click the button itself (a player asked for the wheel).
+local MOUSE_KEY = { MiddleButton = "BUTTON3", Button4 = "BUTTON4", Button5 = "BUTTON5" }
+
 local function capture(b, on)
     b.capturing = on
     b:EnableKeyboard(on)
+    if b.EnableMouseWheel then b:EnableMouseWheel(on) end
     if b.SetPropagateKeyboardInput and not InCombatLockdown() then b:SetPropagateKeyboardInput(not on) end
     b:SetText(on and L.KEY_PRESS or keyText())
 end
 
+-- Saves a captured key with the modifiers held, then binds it (after a fight when in one).
+local function takeKey(b, key)
+    local mods = (IsAltKeyDown() and "ALT-" or "") .. (IsControlKeyDown() and "CTRL-" or "")
+        .. (IsShiftKeyDown() and "SHIFT-" or "")
+    ns.DB().key = S.KeyBase(mods .. key)
+    ns.ApplyKey()
+    if InCombatLockdown() then print("|cff9ad0ffGulli-GroupBuffs|r: " .. L.AFTER_COMBAT) end
+    capture(b, false)
+end
+
 local function makeKeyButton(parent)
     local b = S.Button(parent, 130, 24)
-    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp", "MiddleButtonUp", "Button4Up", "Button5Up")
     b:SetScript("OnClick", function(self, mouse)
-        if mouse == "RightButton" then
+        if self.capturing and MOUSE_KEY[mouse] then
+            takeKey(self, MOUSE_KEY[mouse])
+        elseif MOUSE_KEY[mouse] then
+            return
+        elseif mouse == "RightButton" then
             ns.DB().key = nil
             capture(self, false)
             ns.ApplyKey()
@@ -790,17 +809,17 @@ local function makeKeyButton(parent)
             capture(self, not self.capturing)
         end
     end)
+    b:SetScript("OnMouseWheel", function(self, delta)
+        if not self.capturing then return end
+        takeKey(self, delta > 0 and "MOUSEWHEELUP" or "MOUSEWHEELDOWN")
+    end)
+    -- An OnMouseWheel script turns the wheel on; off again, so the page still scrolls over it.
+    if b.EnableMouseWheel then b:EnableMouseWheel(false) end
     b:SetScript("OnKeyDown", function(self, key)
         if not self.capturing or MODIFIER[key] then return end
-        if key ~= "ESCAPE" then
-            local mods = (IsAltKeyDown() and "ALT-" or "") .. (IsControlKeyDown() and "CTRL-" or "")
-                .. (IsShiftKeyDown() and "SHIFT-" or "")
-            ns.DB().key = S.KeyBase(mods .. key)
-            ns.ApplyKey()
-            if InCombatLockdown() then print("|cff9ad0ffGulli-GroupBuffs|r: " .. L.AFTER_COMBAT) end
-        end
-        capture(self, false)
+        if key ~= "ESCAPE" then takeKey(self, key) else capture(self, false) end
     end)
+    ns.keyButton = b
     return b
 end
 

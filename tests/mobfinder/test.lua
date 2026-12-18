@@ -671,5 +671,30 @@ test("a rare with a hidden name: named by its npc id, shown as the game gives it
     eq(#W.addon, 0, "a hidden find is still not shared")
 end)
 
+test("the Target key takes the mouse wheel and the middle and side buttons", function()
+    Fake { db = { names = { "Bob" }, enabled = true } }
+    local ns = Load()
+    ns.Toggle()
+    for i = 1, 3 do if ns.ShowPage then ns.ShowPage(i) end end
+    local b = ns.keyButton
+    assert(b, "no key button")
+    IsAltKeyDown = function() return false end
+    IsControlKeyDown = function() return false end
+    IsShiftKeyDown = function() return false end
+    b:GetScript("OnMouseWheel")(b, 1)
+    eq(ns.db.key, nil, "the wheel does nothing while not capturing")
+    b:GetScript("OnClick")(b, "LeftButton")
+    b:GetScript("OnMouseWheel")(b, 1)
+    eq(ns.db.key, "MOUSEWHEELUP")
+    eq(b.capturing, false)
+    b:GetScript("OnClick")(b, "LeftButton")
+    b:GetScript("OnClick")(b, "MiddleButton")
+    eq(ns.db.key, "BUTTON3")
+    b:GetScript("OnClick")(b, "Button5")
+    eq(ns.db.key, "BUTTON3", "a side button does nothing while not capturing")
+    b:GetScript("OnClick")(b, "RightButton")
+    eq(ns.db.key, nil, "a right click clears it")
+end)
+
 io.write(string.format("\n%d tests, %d failed\n", count, failed))
 os.exit(failed == 0 and 0 or 1)
