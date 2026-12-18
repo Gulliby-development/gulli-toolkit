@@ -190,6 +190,10 @@ local POOL = {
     chili = { chili = true },
 }
 for i = 2, 8 do POOL["elixir" .. i] = POOL.elixir1 end
+-- Elixirs of the plain Intellect line never stack with Arcane Intellect or Arcane Brilliance,
+-- which a raid always has, so they are no part of the kit (owner, 2026-12-18: Greater Intellect
+-- seen in the game, the lower ranks taken as the same line); the Library still lists them.
+ns.MAGE_INT = { [3383] = true, [250353] = true, [250354] = true, [9179] = true }
 -- Weapon subclasses a stone or oil fits (the game's item subclass ids).
 local FITS = {
     edged = { [0] = true, [1] = true, [6] = true, [7] = true, [8] = true, [13] = true, [15] = true },
@@ -689,7 +693,7 @@ local function candidates(slot, env)
     else
         local pool = POOL[slot]
         for id, it in pairs(items) do
-            if pool[it.slot] and not (it.melee and env.spell) then
+            if pool[it.slot] and not (it.melee and env.spell) and not ns.MAGE_INT[id] then
                 local s = ns.Score(it, w)
                 -- Hyjal's and Barrow Deeps' flasks give their second stat only there
                 if it.zone and not env.zoneRaid then s = ns.Score({ stats = { STAMINA = (it.stats or {}).STAMINA } }, w) end
