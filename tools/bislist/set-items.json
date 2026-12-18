@@ -459,10 +459,6 @@
 19682,
 "cloth"
 ],
-"Blue Dragonscale Breastplate": [
-15048,
-"mail"
-],
 "Blue Dragonscale Shoulders": [
 15049,
 "mail"
@@ -835,6 +831,10 @@
 21404,
 ""
 ],
+"Dal'Rend's Tribal Guardian": [
+12939,
+""
+],
 "Darkmantle Boots": [
 226851,
 "leather"
@@ -938,10 +938,6 @@
 "Deathdealer's Vest": [
 21364,
 "leather"
-],
-"Deathmist Sandals": [
-226908,
-"cloth"
 ],
 "Defender of the Barkskin": [
 268873,
@@ -3055,6 +3051,10 @@
 239512,
 "plate"
 ],
+"Lightforge Bracers": [
+16722,
+"plate"
+],
 "Lightforge Gauntlets": [
 16724,
 "plate"
@@ -3459,6 +3459,18 @@
 273410,
 "leather"
 ],
+"Premier Chain Boots": [
+272496,
+"mail"
+],
+"Premier Chain Breastplate": [
+272490,
+"mail"
+],
+"Premier Chain Headguard": [
+272491,
+"mail"
+],
 "Premier Chain Leggings": [
 272492,
 "mail"
@@ -3573,6 +3585,14 @@
 ],
 "Premier Felweave Cowl": [
 272643,
+"cloth"
+],
+"Premier Felweave Legguards": [
+272630,
+"cloth"
+],
+"Premier Felweave Shoulders": [
+272549,
 "cloth"
 ],
 "Premier Field Marshal's Beasthide Breastplate": [
@@ -3991,8 +4011,24 @@
 273371,
 "leather"
 ],
+"Premier Magus Footwraps": [
+272453,
+"cloth"
+],
+"Premier Magus Gloves": [
+272455,
+"cloth"
+],
+"Premier Magus Hood": [
+272457,
+"cloth"
+],
 "Premier Magus Mantle": [
 272680,
+"cloth"
+],
+"Premier Magus Pants": [
+272458,
 "cloth"
 ],
 "Premier Mail Chestpiece": [
@@ -4187,6 +4223,14 @@
 272569,
 "cloth"
 ],
+"Premier Satin Shoulderpads": [
+272565,
+"cloth"
+],
+"Premier Satin Trousers": [
+272563,
+"cloth"
+],
 "Premier Satin Vestments": [
 272564,
 "cloth"
@@ -4239,6 +4283,22 @@
 274176,
 "mail"
 ],
+"Premier Shadowhide Hauberk": [
+272473,
+"leather"
+],
+"Premier Shadowhide Headguard": [
+272474,
+"leather"
+],
+"Premier Shadowhide Leggings": [
+272476,
+"leather"
+],
+"Premier Shadowhide Walkers": [
+272608,
+"leather"
+],
 "Premier Silk Boots": [
 272701,
 "cloth"
@@ -4265,6 +4325,26 @@
 ],
 "Premier Silken Handwraps": [
 272619,
+"cloth"
+],
+"Premier Silken Hood": [
+272649,
+"cloth"
+],
+"Premier Silken Legguards": [
+272663,
+"cloth"
+],
+"Premier Silken Mantle": [
+272650,
+"cloth"
+],
+"Premier Silken Tunic": [
+272634,
+"cloth"
+],
+"Premier Silken Walkers": [
+272611,
 "cloth"
 ],
 "Premier Voidcloth Amice": [
