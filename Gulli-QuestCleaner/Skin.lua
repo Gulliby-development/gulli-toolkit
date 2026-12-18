@@ -16,7 +16,7 @@ for k, v in pairs(ns.Game or {}) do S[k] = v end
 -- checks the stamp). Modules released apart run copies of different ages side by side: copies
 -- of one version share their Media and font files and one font watcher, and each shared table
 -- of GulliHUD is laid out by the newest version.
-local SKIN_V = 202612162001 -- stamp 8f07b342c483
+local SKIN_V = 202612181333 -- stamp c9409993d599
 S.VERSION = SKIN_V
 local function hudState()
     GulliHUD = GulliHUD or {}
@@ -3827,18 +3827,21 @@ local function shift(f, dx, dy)
     setPoint(f, at)
 end
 
--- Puts f's top left corner on the nearest line of a grid whose lines run every step units out
--- from the middle of the screen, like the one the hub draws.
+-- Puts f's middle on the nearest crossing of a grid whose lines run every step units out from
+-- the middle of the screen, like the one the hub draws. The middle, not a corner: a frame whose
+-- size is no whole number of steps could never stand centred by its corner (a player's report).
 local function snap(f, step)
-    local l, t = tonumber((f:GetLeft())), tonumber((f:GetTop()))
+    local x, y = f:GetCenter()
     local w, h = tonumber((UIParent:GetWidth())), tonumber((UIParent:GetHeight()))
-    if not (l and t and w and h and step and step > 0) then return end
+    x, y = tonumber(x), tonumber(y)
+    if not (x and y and w and h and step and step > 0) then return end
     local k = ratio(f)
-    l, t = l * k, t * k
-    local nl = w / 2 + math.floor((l - w / 2) / step + 0.5) * step
-    local nt = h / 2 + math.floor((t - h / 2) / step + 0.5) * step
-    shift(f, nl - l, nt - t)
+    x, y = x * k, y * k
+    local nx = w / 2 + math.floor((x - w / 2) / step + 0.5) * step
+    local ny = h / 2 + math.floor((y - h / 2) / step + 0.5) * step
+    shift(f, nx - x, ny - y)
 end
+S.SnapMover = snap
 
 -- Where f's middle is, in screen units from the middle of the screen (x right, y up).
 function S.MoverOffset(f)

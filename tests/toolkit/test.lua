@@ -1672,6 +1672,32 @@ test("the Unlock mode never starts in a fight, lists module icons and darkens a 
     ns.SetMoving(false)
 end)
 
+test("the Unlock grid snaps a frame's middle, so a frame of any size can stand centred", function()
+    Fake({})
+    local ns = Load()
+    local S = ns.Skin
+    local W, H = 1024, 768
+    local oldW, oldH = UIParent.GetWidth, UIParent.GetHeight
+    UIParent.GetWidth = function() return W end
+    UIParent.GetHeight = function() return H end
+    -- a frame 150 by 70, held by its top left corner to the screen's top left
+    local f = { w = 150, h = 70, at = { "TOPLEFT", UIParent, "TOPLEFT", 0, 0 } }
+    function f:GetPoint() return unpack(self.at) end
+    function f:ClearAllPoints() end
+    function f:SetPoint(p, rel, rp, x, y) self.at = { p, rel, rp, x, y } end
+    function f:GetCenter() return self.at[4] + self.w / 2, H + self.at[5] - self.h / 2 end
+    -- dragged a few units off the middle of the screen
+    f.at[4], f.at[5] = W / 2 - 75 + 9, -(H / 2 - 35) - 13
+    S.SnapMover(f, 32)
+    local x, y = S.MoverOffset(f)
+    eq(x, 0, "centred across, though 150 is no whole number of 32s")
+    eq(y, 0, "and up and down")
+    f.at[4] = f.at[4] + 40
+    S.SnapMover(f, 32)
+    eq((S.MoverOffset(f)), 32, "a frame farther off goes to the next line")
+    UIParent.GetWidth, UIParent.GetHeight = oldW, oldH
+end)
+
 test("height limits: kept in the module's save, a grip in the Unlock mode, Cancel gives it back, never in a fight", function()
     Fake({})
     local ns = Load()
