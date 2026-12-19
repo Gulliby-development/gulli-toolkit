@@ -408,9 +408,28 @@ local function canScan()
 end
 ns.CanScan = canScan
 
+-- The game's own queries go first (S.AuctionReady of the skin: the favorites the auction window
+-- asks for when it opens, the player's searches): a query of ours sent in the same moment takes
+-- their place, and the window's list keeps spinning.
+local function gateOpen()
+    local S = ns.Skin
+    return not (S and S.AuctionReady) or S.AuctionReady()
+end
+
 local function ready()
     local a = A()
+    if not gateOpen() then return false end
     return not a.IsThrottledMessageSystemReady or a.IsThrottledMessageSystemReady()
+end
+
+-- Sends one of our queries: the hooks then count it as ours, for this module and the skin's gate.
+local function send(fn, ...)
+    ours = true
+    local S = ns.Skin
+    local ok
+    if S and S.AuctionSend then ok = S.AuctionSend(fn, ...) else ok = pcall(fn, ...) end
+    ours = false
+    return ok
 end
 
 -- The vendor price of one, nil while unknown or when the filters leave the item out. A scan asks
@@ -596,7 +615,7 @@ end
 
 nextSearch = function()
     -- a purchase goes first: one query at a time, so the scan sends nothing while the player buys
-    if ns.atAH and ns.Holding() then
+    if ns.atAH and (ns.Holding() or (scan.queue[1] and not gateOpen())) then
         scan.held = true
         C_Timer.After(ns.HOLD_STEP, function() if searching() and not scan.busy then nextSearch() end end)
         return refreshSoon()
@@ -613,9 +632,7 @@ nextSearch = function()
     local a = A()
     local info = a.GetItemKeyInfo and a.GetItemKeyInfo(c.key)
     c.commodity = info and info.isCommodity or false
-    ours = true
-    local ok = pcall(a.SendSearchQuery, c.key, { { sortOrder = 0, reverseSort = false } }, true)
-    ours = false
+    local ok = send(a.SendSearchQuery, c.key, { { sortOrder = 0, reverseSort = false } }, true)
     if not ok then scan.done = scan.done + 1; return nextSearch() end
     C_Timer.After(ns.SEARCH_WAIT, function()
         if scan.busy == c then scan.done = scan.done + 1; nextSearch() end
@@ -809,9 +826,7 @@ local function browseDone(whole)
     if not pass then return passDone() end
     scan.results = {}
     scan.pass, scan.pages, scan.maxPages = scan.pass + 1, 1, ns.GEAR_PAGES
-    ours = true
-    local ok = pcall(A().SendBrowseQuery, pass.query)
-    ours = false
+    local ok = send(A().SendBrowseQuery, pass.query)
     if not ok then return passDone() end
     local n = scan.pass
     C_Timer.After(ns.PAGE_WAIT, function()
@@ -834,9 +849,7 @@ local function morePage()
     scan.pages = scan.pages + 1
     local page, pass = scan.pages, scan.pass
     local function ask(try)
-        ours = true
-        pcall(a.RequestMoreBrowseResults)
-        ours = false
+        send(a.RequestMoreBrowseResults)
         C_Timer.After(ns.PAGE_WAITS[try] or ns.PAGE_WAIT, function()
             if not (scan.phase == "browse" and scan.pass == pass and scan.pages == page) then return end
             if ns.PAGE_WAITS[try + 1] and ns.atAH and not ns.Holding() then return ask(try + 1) end
@@ -898,10 +911,8 @@ function ns.Scan(force, whole)
     scan.de = ns.db.de ~= false and ns.Enchanter()
     scan.full = whole == true
     scan.maxPages = scan.full and ns.FULL_PAGES or ns.MAX_PAGES
-    ours = true
-    local ok = pcall(A().SendBrowseQuery, { searchString = "", sorts = { { sortOrder = 0, reverseSort = false } },
-                                           filters = {}, itemClassFilters = {} })
-    ours = false
+    local ok = send(A().SendBrowseQuery, { searchString = "", sorts = { { sortOrder = 0, reverseSort = false } },
+                                          filters = {}, itemClassFilters = {} })
     if not ok then scan.phase = "idle"; scan.next = time() + ns.Interval(); return false end
     C_Timer.After(ns.PAGE_WAIT, function()
         if scan.phase == "browse" and scan.pass == 1 and scan.pages == 1 and #scan.results == 0 then
@@ -1062,9 +1073,7 @@ function ns.Refetch(line)
             return C_Timer.After(ns.HOLD_STEP, try)
         end
         ns.refetchWant, ns.refetch = nil, c
-        ours = true
-        local ok = pcall(a.SendSearchQuery, c.key, { { sortOrder = 0, reverseSort = false } }, true)
-        ours = false
+        local ok = send(a.SendSearchQuery, c.key, { { sortOrder = 0, reverseSort = false } }, true)
         if not ok then ns.refetch = nil; return end
         C_Timer.After(ns.SEARCH_WAIT, function() if ns.refetch == c then ns.refetch = nil end end)
     end
@@ -1525,6 +1534,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
         ns.db = GulliVendorFlipDB
         ns.Migrate(ns.db)
         ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
+        if ns.Skin.AuctionWatch then ns.Skin.AuctionWatch() end -- our searches wait for the game's own
         if type(ns.db.history) ~= "table" then ns.db.history = {} end
         if type(ns.db.owed) ~= "table" then ns.db.owed = {} end
         if type(ns.db.markets) ~= "table" then ns.db.markets = {} end

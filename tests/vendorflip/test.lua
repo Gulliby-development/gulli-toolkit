@@ -228,6 +228,54 @@ test("a scan at the auction house finds the lines, best gain first", function()
     eq(ns.Top(), shown[1])
 end)
 
+test("the auction house's query gate: our searches wait for the favorites, others' queries and the throttle", function()
+    local w = Fake(market({ db = { minGain = 0 } }))
+    local A = C_AuctionHouse
+    A.HasFavorites = function() return true end
+    -- the game's hooks run after the call, as in the game
+    hooksecurefunc = function(t, name, fn)
+        local orig = t[name]
+        t[name] = function(...) orig(...); fn(...) end
+    end
+    local ns = Load()
+    local S = ns.Skin
+    w.Fire("AUCTION_HOUSE_SHOW")
+    eq(S.AuctionReady(), false, "the game's favorites first")
+    local ran = 0
+    S.AuctionLater("t", function() ran = ran + 1 end)
+    eq(ran, 0)
+    -- the scan waits too: no browse goes out
+    ns.Scan(true)
+    w.RunTimers()
+    eq(#w.queries, 0, "no browse while the favorites load")
+    w.Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+    eq(S.AuctionReady(), true)
+    w.RunTimers()
+    eq(ran, 1, "the waiting task ran once")
+    -- a query of the player or another addon makes ours wait a moment
+    A.SendSearchQuery(A.MakeItemKey(ORE), {}, true)
+    eq(S.AuctionReady(), false)
+    w.now = w.now + S.AH_QUIET + 0.1
+    eq(S.AuctionReady(), true)
+    -- our own query does not
+    S.AuctionSend(A.SendSearchQuery, A.MakeItemKey(ORE), {}, true)
+    eq(S.AuctionReady(), true)
+    w.throttled = true
+    eq(S.AuctionReady(), false, "the client's throttle")
+    w.throttled = false
+    -- without favorites the gate opens at once; after 8 seconds it opens anyway
+    w.Fire("AUCTION_HOUSE_CLOSED")
+    A.HasFavorites = function() return false end
+    w.Fire("AUCTION_HOUSE_SHOW")
+    eq(S.AuctionReady(), true)
+    w.Fire("AUCTION_HOUSE_CLOSED")
+    A.HasFavorites = function() return true end
+    w.Fire("AUCTION_HOUSE_SHOW")
+    eq(S.AuctionReady(), false)
+    w.now = w.now + S.AH_FAV_WAIT + 0.1
+    eq(S.AuctionReady(), true)
+end)
+
 test("the least gain setting hides small lines", function()
     local w = Fake(market({ db = { minGain = 2000 } }))
     local ns = Load()

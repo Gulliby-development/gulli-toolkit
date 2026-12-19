@@ -139,7 +139,7 @@ end
 -- spec.commodity = { [id] = { { unit, count, own } } }, spec.lots = { [id] = { { auction, n, buyout, own } } }.
 function Fake(spec)
     W.Base(spec)
-    if GulliHUD then GulliHUD.side = nil; GulliHUD.toasts = nil; GulliHUD.byKey = nil end
+    if GulliHUD then GulliHUD.side = nil; GulliHUD.toasts = nil; GulliHUD.byKey = nil; GulliHUD.ahGate1 = nil end
     W.items = spec.items or {}
     W.bags = spec.bags or {}
     W.free = spec.free or 10

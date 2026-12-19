@@ -663,8 +663,26 @@ local function readLots(id)
     return lots
 end
 
+-- The game's own queries go first (S.AuctionReady of the skin): a search of ours sent in the same
+-- moment takes their place, and the auction window's list keeps spinning.
+local function gateOpen()
+    local S = ns.Skin
+    return not (S and S.AuctionReady) or S.AuctionReady()
+end
+local function send(fn, ...)
+    local S = ns.Skin
+    if S and S.AuctionSend then return S.AuctionSend(fn, ...) end
+    return pcall(fn, ...)
+end
+
 local nextSearch
 nextSearch = function()
+    if scan.queue[1] and ns.atAH and not gateOpen() then
+        -- false: a search waits for the gate (ns.Scanning() stays true, no answer is taken)
+        scan.busy = false
+        C_Timer.After(0.5, function() if scan.busy == false then nextSearch() end end)
+        return
+    end
     local id = table.remove(scan.queue, 1)
     scan.busy = id
     if not id or not ns.atAH then
@@ -675,7 +693,7 @@ nextSearch = function()
         return
     end
     local a = C_AuctionHouse
-    if not pcall(a.SendSearchQuery, a.MakeItemKey(id), {}, false) then
+    if not send(a.SendSearchQuery, a.MakeItemKey(id), {}, false) then
         scan.done = scan.done + 1
         return nextSearch()
     end
@@ -701,10 +719,10 @@ end
 function ns.ScanLots(ids, after)
     if not ns.atAH or not canSearch() or #ids == 0 then return 0 end
     for _, id in ipairs(ids) do scan.queue[#scan.queue + 1] = id end
-    scan.n = scan.busy and scan.n + #ids or #ids
-    if not scan.busy then scan.done = 0 end
+    scan.n = scan.busy ~= nil and scan.n + #ids or #ids
+    if scan.busy == nil then scan.done = 0 end
     scan.after = after
-    if not scan.busy then nextSearch() end
+    if scan.busy == nil then nextSearch() end
     return #ids
 end
 
@@ -1189,6 +1207,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
         if type(GulliCratesDB) ~= "table" then GulliCratesDB = {} end
         ns.db = GulliCratesDB
         ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
+        if ns.Skin.AuctionWatch then ns.Skin.AuctionWatch() end -- our searches wait for the game's own
         ns.db.favor = nil -- 1.4.0 asked for it; the table knows it now
         if type(ns.db.picked) ~= "table" then ns.db.picked = {} end
         ns.picked = ns.db.picked

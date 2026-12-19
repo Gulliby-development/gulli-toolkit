@@ -16,7 +16,7 @@ for k, v in pairs(ns.Game or {}) do S[k] = v end
 -- checks the stamp). Modules released apart run copies of different ages side by side: copies
 -- of one version share their Media and font files and one font watcher, and each shared table
 -- of GulliHUD is laid out by the newest version.
-local SKIN_V = 202612181333 -- stamp c9409993d599
+local SKIN_V = 202612190006 -- stamp c8384dd75c11
 S.VERSION = SKIN_V
 local function hudState()
     GulliHUD = GulliHUD or {}
@@ -4927,6 +4927,130 @@ function S.ClosesWith(place, fn)
     end)
     hook()
     return true
+end
+
+---- The auction house's query gate ------------------------------------------------------
+
+-- The auction house answers one query at a time and drops a query sent while it still works on
+-- another one. When the window opens, the game asks for the player's favorites (the list shows a
+-- spinner until they come), and on the first visit also for the player's bids. A search of ours
+-- sent in that moment takes the place of the game's own, and its list keeps spinning until the
+-- player walks away and comes back. So every search an addon starts by itself waits for
+-- S.AuctionReady(): the game's favorites came (or S.AH_FAV_WAIT passed), no query of the player,
+-- the game or another addon was sent in the last S.AH_QUIET seconds, and the client's throttle
+-- is ready. Our own queries go through S.AuctionSend, so they never make the others wait. The
+-- state is shared by every copy of the skin (GulliHUD.ahGate<V>); the first copy that watches
+-- builds its one frame and hooks the game's query calls once.
+S.AH_QUIET = 3     -- seconds after a query somebody else sent
+S.AH_FAV_WAIT = 8  -- seconds the favorites may take before ours go on anyway
+S.AH_RETRY = 0.5   -- seconds between two looks of a search that waits
+S.AH_LATER_MAX = 30 -- seconds a waiting task waits before it is dropped
+local AHGATE_V = 1
+local AH_QUERIES = { "SendBrowseQuery", "SendSearchQuery", "SendSellSearchQuery", "SearchForFavorites",
+                     "RequestMoreBrowseResults", "RequestMoreCommoditySearchResults",
+                     "RequestMoreItemSearchResults", "QueryOwnedAuctions", "QueryBids" }
+
+local function ahNow() return GetTime and GetTime() or 0 end
+
+local function ahGate(make)
+    local H = hudState()
+    local key = "ahGate" .. AHGATE_V
+    local T = H[key]
+    if type(T) ~= "table" and make then
+        T = { open = false, openAt = 0, fav = false, answered = false, quietUntil = 0, ours = false, later = {} }
+        H[key] = T
+    end
+    return type(T) == "table" and T or nil
+end
+
+local function ahStart(T)
+    T.open, T.openAt, T.answered = true, ahNow(), false
+    local A = C_AuctionHouse
+    local ok, fav = false, false
+    if A and A.HasFavorites then ok, fav = pcall(A.HasFavorites) end
+    T.fav = ok and fav == true
+end
+
+-- Builds the gate once (a frame and the hooks); a module that searches by itself calls it when
+-- it loads.
+function S.AuctionWatch()
+    local T = ahGate(true)
+    if T.frame or not CreateFrame then return end
+    local f = CreateFrame("Frame")
+    T.frame = f
+    safeEvent(f, "AUCTION_HOUSE_SHOW")
+    safeEvent(f, "AUCTION_HOUSE_CLOSED")
+    safeEvent(f, "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+    safeEvent(f, "PLAYER_INTERACTION_MANAGER_FRAME_HIDE")
+    f:SetScript("OnEvent", function(_, event, kind)
+        if event == "AUCTION_HOUSE_SHOW" then
+            if not T.open then ahStart(T) end
+        elseif event == "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" then
+            T.answered = true
+        elseif event == "AUCTION_HOUSE_CLOSED"
+            or (event == "PLAYER_INTERACTION_MANAGER_FRAME_HIDE" and kind == S.PlaceKind("auction")) then
+            T.open, T.later = false, {}
+        end
+    end)
+    local A = C_AuctionHouse
+    if A and hooksecurefunc then
+        for _, name in ipairs(AH_QUERIES) do
+            if type(A[name]) == "function" then
+                pcall(hooksecurefunc, A, name, function()
+                    if not T.ours then T.quietUntil = ahNow() + S.AH_QUIET end
+                end)
+            end
+        end
+    end
+end
+
+-- True when an addon may send a query of its own now (see above). A module asks only while the
+-- auction house is open; the first look of a visit starts it, when the open event has not yet
+-- come to the gate's frame.
+function S.AuctionReady()
+    local T = ahGate(false)
+    if not T then return true end
+    if not T.open then ahStart(T) end
+    local now = ahNow()
+    if now < (T.quietUntil or 0) then return false end
+    if T.fav and not T.answered and now < T.openAt + S.AH_FAV_WAIT then return false end
+    local A = C_AuctionHouse
+    if A and A.IsThrottledMessageSystemReady then
+        local ok, ready = pcall(A.IsThrottledMessageSystemReady)
+        if ok and ready == false then return false end
+    end
+    return true
+end
+
+-- Sends one of our own queries: fn(...) in a pcall, which the hooks do not count as somebody
+-- else's. Returns what pcall returns.
+function S.AuctionSend(fn, ...)
+    local T = ahGate(true)
+    T.ours = true
+    local res = { pcall(fn, ...) }
+    T.ours = false
+    return unpack(res)
+end
+
+-- Runs fn once the gate is open, looking again every S.AH_RETRY seconds while the auction house
+-- stays open; the last fn of a key wins, and a task that waited S.AH_LATER_MAX is dropped.
+function S.AuctionLater(key, fn)
+    local T = ahGate(true)
+    if S.AuctionReady() then T.later[key] = nil; return fn() end
+    local first = T.later[key] == nil
+    T.later[key] = { fn = fn, at = ahNow() }
+    if not first or not (C_Timer and C_Timer.After) then return end
+    local function look()
+        local job = T.later[key]
+        if not job or not T.open then T.later[key] = nil; return end
+        if ahNow() - job.at > S.AH_LATER_MAX then T.later[key] = nil; return end
+        if S.AuctionReady() then
+            T.later[key] = nil
+            return job.fn()
+        end
+        C_Timer.After(S.AH_RETRY, look)
+    end
+    C_Timer.After(S.AH_RETRY, look)
 end
 
 ---- Keys on every keyboard layout ------------------------------------------------
