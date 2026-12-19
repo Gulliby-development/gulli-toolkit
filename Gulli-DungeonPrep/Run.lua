@@ -602,7 +602,7 @@ function ns.NoteSeen(unit)
 end
 
 -- The name /targetexact needs: the one seen on the creature, else the client's own from the
--- creature's link, else the data's English one.
+-- creature's link, else the data's in the client's language, else the English one.
 local asked = {}
 function ns.BossTargetName(npc, english)
     local saved = ns.db and ns.db.names and ns.db.names[npc]
@@ -619,7 +619,7 @@ function ns.BossTargetName(npc, english)
             return text
         end
     end
-    return english
+    return ns.BossCreatureName and ns.BossCreatureName(npc, english) or english
 end
 
 -- The target macro of a circle: one boss by its exact name; for a group the names one after
@@ -694,7 +694,7 @@ function ns.RunCircles(key)
             local g = ns.BossGroup(b[1])
             local c = g and g.one and groups[g.key]
             if not c then
-                c = { npc = b[1], npcs = {}, name = b[2], names = {}, level = b[5] or b[4] or 0,
+                c = { npc = b[1], npcs = {}, name = ns.BossName(b[1], b[2]), names = {}, level = b[5] or b[4] or 0,
                       display = ns.DisplayOf(b), rare = flag == 1, killed = 0, bis = {},
                       wing = b[10] or "" }
                 if g and g.one then

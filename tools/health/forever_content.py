@@ -45,6 +45,9 @@
 10. Tarnished Undermine Reals: who gives them in Gulli-Loot/Real.lua and Gulli-DungeonPrep/Contents.lua
    against Method's tables (tools/reals/method.py, its snapshot fetched by the weekly job).
 
+11. Boss names: every boss of the Dungeon Journal has its name in every language
+   (tools/dungeonprep/boss_names.py: Wowhead's WoW Forever pages, Polish ours).
+
 Prints the report (empty when all is well) and writes it to --out.
 """
 import ast
@@ -347,6 +350,16 @@ def check_translations():
     return lines
 
 
+def check_boss_names():
+    """Journal bosses without their name in every language."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("boss_names", os.path.join(ROOT, "tools", "dungeonprep", "boss_names.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    miss = mod.missing()
+    return ["- %d bosses: %s" % (len(miss), " ".join(map(str, miss[:30])))] if miss else []
+
+
 def main(argv):
     if not argv or argv[0].startswith("-"):
         print(__doc__)
@@ -364,6 +377,7 @@ def main(argv):
     bis_lines = check_bislist()
     i18n_lines = check_translations()
     real_lines = check_reals()
+    name_lines = check_boss_names()
     if "--update-seen" in argv:
         with open(os.path.join(ROOT, "tools", "worthit", "seen.txt"), "a", encoding="utf-8") as f:
             for iid, name, kind in bags:
@@ -414,6 +428,12 @@ def main(argv):
                    "Run `python3 tools/i18n/i18n.py export <domain> <lang> todo.json`, translate the values "
                    "(names stay in English), `python3 tools/i18n/i18n.py merge <domain> <lang> todo.json`, "
                    "then run the module's generator again.", ""] + i18n_lines + [""]
+    if name_lines:
+        report += ["### Dungeon Journal boss names", "",
+                   "A boss without its name in every language. Read it in a browser on www.wowhead.com "
+                   "(`python3 tools/dungeonprep/boss_names.py js`, with the ids of `missing`), take it with "
+                   "`boss_names.py merge <answer.json>`, add the Polish name to "
+                   "tools/dungeonprep/boss-names-pl.json and run `boss_names.py`.", ""] + name_lines + [""]
     if tip_lines:
         report += ["### Worth It: what to do", ""] + tip_lines + [""]
     if bis_lines:

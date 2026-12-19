@@ -5674,4 +5674,70 @@ test("In Demand: the week's set is learned, the others wait, its dungeons come f
     C_GossipInfo, GetQuestID = nil, nil
 end)
 
+-- Boss names ---------------------------------------------------------------------------------------
+test("boss names: the game's own in every language of the client, ours in Polish, English elsewhere", function()
+    local function find(list, npc) for _, b in ipairs(list) do if b.npc == npc then return b end end end
+    -- every journal boss and partner has a name and every tag its title, in every language
+    for lang, locale in pairs(TAC_LOCALES) do
+        if lang ~= "en" then
+            Fake({ level = 60, locale = locale })
+            local ns = Load()
+            if lang == "pl" then
+                ns.lang = "pl"
+                assert(loadfile("Gulli-DungeonPrep/JournalNames_pl.lua"))("Gulli-DungeonPrep", ns)
+            end
+            local L = ns.Data.L
+            assert(type(L) == "table" and type(L.boss) == "table", "names in " .. lang)
+            -- Polish is ours, so it names every boss; the game's languages name every boss
+            -- Wowhead had a translation for (the newest raids' only once it has one)
+            local named, all = 0, 0
+            for _, rows in pairs(ns.Data.boss) do
+                for _, r in ipairs(rows) do
+                    all = all + 1
+                    local name = L.boss[r[1]]
+                    if name ~= nil then
+                        named = named + 1
+                        assert(type(name) == "string" and name ~= "" and not name:find("|", 1, true), r[2] .. " in " .. lang)
+                    else
+                        assert(lang ~= "pl", r[2] .. " named in Polish")
+                    end
+                    if lang == "pl" and r[3] and r[3] ~= "" then
+                        assert(type(L.tag[r[1]]) == "string" and L.tag[r[1]] ~= "", r[2] .. "'s title in Polish")
+                    end
+                end
+            end
+            assert(named >= all * 0.85, lang .. ": " .. named .. " of " .. all .. " bosses named")
+            for _, parts in pairs(ns.Data.also or {}) do
+                for _, p in ipairs(parts) do
+                    assert(lang ~= "pl" or L.boss[p[1]], p[3] .. " named in Polish")
+                end
+            end
+        end
+    end
+    -- a Russian client: the list, a merged entry, the tracker and the target name
+    Fake({ level = 60, locale = "ruRU" })
+    local ns = Load()
+    local rfc = ns.Bosses("RFC")
+    eq(find(rfc, 11520).name, ns.Data.L.boss[11520])
+    eq(find(rfc, 11520).en, "Taragaman the Hungerer", "the English name kept beside it")
+    assert(find(rfc, 11520).name ~= "Taragaman the Hungerer", "in Russian")
+    eq(find(rfc, 11517).tag, ns.Data.L.tag[11517], "the title too")
+    local hz = find(ns.Bosses("ST"), 5721)
+    assert(hz.name:find(" и ", 1, true), "two bosses as one, joined in Russian: " .. hz.name)
+    eq(ns.BossName(5720, "Weaver"), ns.Data.L.boss[5720])
+    eq(ns.BossCreatureName(5721, "Dreamscythe"), ns.Data.L.npc[5721], "the creature's own name, not the entry's")
+    eq(ns.BossCreatureName(5720, "Weaver"), ns.Data.L.boss[5720], "a partner by its own name")
+    for _, c in ipairs(ns.RunCircles("RFC")) do
+        if c.npc == 11520 then eq(c.name, ns.Data.L.boss[11520]) end
+    end
+    C_TooltipInfo = nil
+    eq(ns.BossTargetName(11520, "Taragaman the Hungerer"), ns.Data.L.boss[11520], "the target name in the client's language")
+    -- an English client: English, and no other language in memory
+    Fake({ level = 60 })
+    ns = Load()
+    eq(find(ns.Bosses("RFC"), 11520).name, "Taragaman the Hungerer")
+    eq(ns.BossName(11520, "Taragaman the Hungerer"), "Taragaman the Hungerer")
+    eq(ns.Data.L, nil, "no other language in memory")
+end)
+
 W.finish()

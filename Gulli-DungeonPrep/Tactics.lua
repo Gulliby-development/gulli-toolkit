@@ -156,7 +156,7 @@ function ns.TacticBosses(key)
     local out = {}
     for i, b in ipairs((data().boss or {})[key] or {}) do
         if (b[7] or 0) == 0 then
-            out[#out + 1] = { npc = b[1], name = b[2], n = i, has = ns.TACTIC_PLANS[b[1]] ~= nil
+            out[#out + 1] = { npc = b[1], name = ns.BossName(b[1], b[2]), n = i, has = ns.TACTIC_PLANS[b[1]] ~= nil
                 and ns.TacticsText ~= nil and ns.TacticsText[b[1]] ~= nil,
                 display = ns.DisplayOf and ns.DisplayOf(b) or 0, wing = b[10] or "" }
         end
