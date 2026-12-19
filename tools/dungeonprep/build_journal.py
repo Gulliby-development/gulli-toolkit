@@ -773,6 +773,8 @@ def main(src, att_root=None):
     if unknown:
         print("not a DungeonPrep dungeon, skipped: " + ", ".join(unknown))
     print("wrote " + os.path.relpath(OUT))
+    import boss_names  # noqa: E402  (the names in every language follow the entries just written)
+    boss_names.build()
 
 
 if __name__ == "__main__":

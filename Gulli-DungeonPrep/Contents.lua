@@ -162,7 +162,7 @@ function ns.Reals(key)
                     out.total = out.total + n
                     if taken then out.got = out.got + n else all = false end
                 end
-                out.bosses[#out.bosses + 1] = { npc = b[1], name = b[2], display = b[6], level = math.max(b[4] or 0, b[5] or 0), got = all }
+                out.bosses[#out.bosses + 1] = { npc = b[1], name = ns.BossName(b[1], b[2]), display = b[6], level = math.max(b[4] or 0, b[5] or 0), got = all }
             end
         end
     end
@@ -283,13 +283,13 @@ function ns.BisByDungeon()
                     local e = seen[w.item]
                     if not e then
                         e = { item = w.item, slot = w.slot, slotName = w.slotName, rank = w.rank or 99,
-                              quality = w.token == nil and l[2] or nil, boss = b[2], npc = b[1], pct = pct, worse = w.worse == true or nil,
+                              quality = w.token == nil and l[2] or nil, boss = ns.BossName(b[1], b[2]), npc = b[1], pct = pct, worse = w.worse == true or nil,
                               token = w.token ~= nil and l[1] or nil }
                         seen[w.item] = e
                         list = list or {}
                         list[#list + 1] = e
                     elseif pct > e.pct then
-                        e.boss, e.npc, e.pct = b[2], b[1], pct
+                        e.boss, e.npc, e.pct = ns.BossName(b[1], b[2]), b[1], pct
                     end
                 end
             end
@@ -621,7 +621,7 @@ function ns.TitlePage(d, level, mode, counts)
         local list = {}
         for _, b in ipairs(bossRows(key)) do
             if (b[7] or 0) == 0 then
-                list[#list + 1] = { npc = b[1], name = b[2], display = b[6], level = math.max(b[4] or 0, b[5] or 0),
+                list[#list + 1] = { npc = b[1], name = ns.BossName(b[1], b[2]), display = b[6], level = math.max(b[4] or 0, b[5] or 0),
                                     kills = ns.Slain and ns.Slain(b[1]) or 0 }
             end
         end

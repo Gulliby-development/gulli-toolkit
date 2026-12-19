@@ -9,6 +9,41 @@ local L = ns.L
 
 local function data() return ns.Data or {} end
 
+-- Boss names in the client's language (owner's request of 2026-12-19): JournalNames_<lang>.lua
+-- holds the game's own names and titles, read from Wowhead's WoW Forever pages in that language
+-- (Polish is ours, since the game has no Polish client). `boss` is the name of the journal's entry
+-- ("A and B" for two bosses fought as one), `npc` the creature's own name where the entry's
+-- differs, `tag` the title under the name. Anything missing is the data's English one.
+local function names(kind)
+    local l10n = data().L
+    local t = type(l10n) == "table" and l10n[kind]
+    return type(t) == "table" and t or nil
+end
+
+function ns.BossName(npc, english)
+    local t = names("boss")
+    local v = t and t[npc]
+    return type(v) == "string" and v ~= "" and v or english
+end
+
+-- The creature's own name (a partner of a merged entry, the target macro's fallback).
+function ns.BossCreatureName(npc, english)
+    local t = names("npc")
+    local v = t and t[npc]
+    if type(v) == "string" and v ~= "" then return v end
+    -- the entry's name is the creature's own unless the data names the entry apart
+    local also = (data().also or {})[npc]
+    if also then return english end
+    return ns.BossName(npc, english)
+end
+
+function ns.BossTag(npc, english)
+    if not english or english == "" then return english or "" end
+    local t = names("tag")
+    local v = t and t[npc]
+    return type(v) == "string" and v ~= "" and v or english
+end
+
 local function db(field)
     if not ns.db then return {} end
     ns.db[field] = ns.db[field] or {}
@@ -458,7 +493,7 @@ end
 -- creature's portrait or its number).
 function ns.BossIcon(key, b)
     local map = ns.BossIcons(key)
-    return map[b.display] or map[b.name]
+    return map[b.display] or map[b.name] or (b.en and map[b.en])
 end
 
 -- What the player's class can use first, then the better item, then the likelier one.
@@ -502,7 +537,7 @@ end
 function ns.Bosses(key)
     local out = {}
     for i, b in ipairs((data().boss or {})[key] or {}) do
-        local x = { npc = b[1], name = b[2], tag = b[3] or "", min = b[4] or 0, max = b[5] or 0,
+        local x = { npc = b[1], name = ns.BossName(b[1], b[2]), en = b[2], tag = ns.BossTag(b[1], b[3] or ""), min = b[4] or 0, max = b[5] or 0,
                     display = ns.DisplayOf(b), rare = b[7] == 1, n = i, wing = b[10] or "", spells = {}, loot = {} }
         -- a boss summoned for a quest: off the way, with why (rare flag 2)
         if b[7] == 2 then x.off = (data().off or {})[b[1]] or { "QUEST", "" } end
@@ -786,7 +821,7 @@ function ns.DropsOf(item)
     for npc, x in pairs(npcIndex()) do
         for _, l in ipairs(x.row[9] or {}) do
             if l[1] == item then
-                out[#out + 1] = { key = x.key, boss = x.row[2], pct = (ns.Chance(npc, item, l[3])) }
+                out[#out + 1] = { key = x.key, boss = ns.BossName(npc, x.row[2]), pct = (ns.Chance(npc, item, l[3])) }
             end
         end
     end
@@ -800,7 +835,8 @@ function ns.FindDungeon(text)
     text = text:lower()
     for key, list in pairs(data().boss or {}) do
         for _, b in ipairs(list) do
-            if b[2]:lower():find(text, 1, true) then return key, b[1] end
+            local own = ns.BossName(b[1], b[2])
+            if b[2]:lower():find(text, 1, true) or own:lower():find(text, 1, true) then return key, b[1] end
             for _, l in ipairs(b[9] or {}) do
                 local name = itemInfo(l[1])
                 if name and name:lower():find(text, 1, true) then return key, b[1], l[1] end
