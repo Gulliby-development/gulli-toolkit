@@ -844,7 +844,15 @@ local function morePage()
         return refreshSoon()
     end
     scan.held = nil
-    if not ready() then scan.waitReady = true; return end
+    if not ready() then
+        -- the throttle's event wakes it, the gate (someone else's query a moment ago) does not
+        scan.waitReady = true
+        local page = scan.pages
+        C_Timer.After(ns.HOLD_STEP, function()
+            if scan.phase == "browse" and scan.waitReady and scan.pages == page then morePage() end
+        end)
+        return
+    end
     scan.waitReady = nil
     scan.pages = scan.pages + 1
     local page, pass = scan.pages, scan.pass
@@ -924,8 +932,13 @@ function ns.Scan(force, whole)
 end
 
 -- Somebody else sent a query (the player in the auction window, another addon): ours waits.
-function ns.OthersQuery()
+-- `more` is a call for the next page of the browse that runs: the game's own result list shows
+-- our browse and asks for more pages of it by itself (its refresh callback, on a short pass or a
+-- scroll), so that only continues our browse and never ends the scan; the skin's gate still
+-- spaces our next query from it.
+function ns.OthersQuery(more)
     if ours then return end
+    if more and scan.phase ~= "idle" then return end
     scan.quietUntil = time() + ns.QUIET
     if scan.phase ~= "idle" then scan.phase, scan.busy, scan.queue = "idle", nil, {} end
     if scan.next < scan.quietUntil then scan.next = scan.quietUntil end
@@ -1504,7 +1517,8 @@ local function hookQueries()
     if hooked or not a or not hooksecurefunc then return end
     hooked = true
     for _, fn in ipairs({ "SendBrowseQuery", "SendSearchQuery", "SendSellSearchQuery", "RequestMoreBrowseResults" }) do
-        if a[fn] then pcall(hooksecurefunc, a, fn, function() ns.OthersQuery() end) end
+        local more = fn == "RequestMoreBrowseResults"
+        if a[fn] then pcall(hooksecurefunc, a, fn, function() ns.OthersQuery(more) end) end
     end
 end
 

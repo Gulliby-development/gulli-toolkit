@@ -502,6 +502,21 @@ test("the scan waits while the player searches the auction house", function()
     eq(ns.Scanning(), false)
 end)
 
+test("the game's own call for more pages of our browse never ends the scan", function()
+    local w = Fake(market())
+    local ns = Load()
+    w.Fire("AUCTION_HOUSE_SHOW")
+    eq(ns.Scan(), true)
+    -- the auction window shows our browse and asks for its next page by itself
+    ns.OthersQuery(true)
+    eq(ns.Scanning(), true)
+    eq(ns.scan.quietUntil < w.now + 1, true, "no wait of its own")
+    -- with nothing running it is a query like any other
+    ns.StopScan()
+    ns.OthersQuery(true)
+    eq(ns.Scan(), false)
+end)
+
 test("the picked interval: from 5 seconds to 5 minutes, fewer lots per scan when short", function()
     local w = Fake(market({ db = { interval = 5 } }))
     local ns = Load()
