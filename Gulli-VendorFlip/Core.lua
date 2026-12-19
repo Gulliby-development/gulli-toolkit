@@ -48,6 +48,7 @@ ns.LOAD_MAX = 200     -- unknown items a scan asks the client to load (cheapest 
 ns.REDRAW = 0.25      -- the window redraws at most this often for the scan and item events
 ns.SELL_STEP = 12     -- items sold at a vendor in one step
 ns.HISTORY_MAX = 400
+ns.ENCHANTING_GOODS = 12 -- the Enchanting subclass of Trade Goods (7): dust, essences, shards, crystals
 ns.GEAR_PAGES = 20    -- browse pages of one gear pass at most (one quality of weapons or of armour)
 ns.MAT_STEP = 6       -- disenchant materials whose lots a scan reads at most
 ns.MAT_FRESH = 900    -- seconds before a material's lots are read again
@@ -735,8 +736,8 @@ local function startMats()
         local a = A()
         -- which materials this scan's browse showed on sale (a short look: a material is cheap
         -- to find by its id, and the whole market's list is left alone)
-        local onSale
-        if #scan.results <= ns.MAT_LOOK then
+        local onSale = scan.onSale
+        if not onSale and #scan.results <= ns.MAT_LOOK then
             local want = {}
             for _, id in ipairs(ns.Skin.DE_MATERIALS or {}) do want[id] = true end
             onSale = {}
@@ -817,10 +818,19 @@ local function browseDone(whole)
         scan.first, scan.gear, scan.known = scan.results, {}, {}
     else
         local pass = scan.passes[scan.pass - 1]
+        if pass.mats then scan.onSale = {} end
         for _, r in ipairs(scan.results) do
-            scan.known[r] = pass
+            if pass.mats then
+                local id = r.itemKey and r.itemKey.itemID
+                if id then scan.onSale[id] = true end
+            else
+                scan.known[r] = pass
+            end
             scan.gear[#scan.gear + 1] = r
         end
+        -- a client that files the materials elsewhere finds none: the materials' search then
+        -- goes by the prices kept, as after a browse of the whole market
+        if pass.mats and next(scan.onSale) == nil then scan.onSale = nil end
     end
     local pass = scan.passes[scan.pass]
     if not pass then return passDone() end
@@ -915,16 +925,32 @@ function ns.Scan(force, whole)
     if not force and (not ns.db.scan or time() < scan.quietUntil or ns.Holding()) then return false end
     if ns.Busy() or not ready() then return false end
     scan.phase, scan.pages, scan.results, scan.done, scan.n = "browse", 1, {}, 0, 0
-    scan.pass, scan.first, scan.gear, scan.known, scan.passes = 1, nil, nil, nil, nil
+    scan.pass, scan.first, scan.gear, scan.known, scan.passes, scan.onSale = 1, nil, nil, nil, nil, nil
     scan.de = ns.db.de ~= false and ns.Enchanter()
     scan.full = whole == true
     scan.maxPages = scan.full and ns.FULL_PAGES or ns.MAX_PAGES
-    local ok = send(A().SendBrowseQuery, { searchString = "", sorts = { { sortOrder = 0, reverseSort = false } },
-                                          filters = {}, itemClassFilters = {} })
+    -- With both kinds of the vendor list off only the disenchant list is wanted: the cheapest
+    -- pages of the whole market are skipped and the scan starts with the gear passes.
+    -- A short browse of the enchanting materials comes first, for their prices and which of
+    -- them are on sale, since the whole market's pages no longer show them.
+    local passes = not scan.full and scan.de and ns.db.gear == false and ns.db.goods == false and gearPasses()
+    if passes then
+        table.insert(passes, 1, { mats = true, class = 7,
+            query = { searchString = "", sorts = { { sortOrder = 0, reverseSort = false } }, filters = {},
+                      itemClassFilters = { { classID = 7, subClassID = ns.ENCHANTING_GOODS } } } })
+    end
+    local query = { searchString = "", sorts = { { sortOrder = 0, reverseSort = false } }, filters = {}, itemClassFilters = {} }
+    if passes then
+        scan.passes, scan.first, scan.gear, scan.known = passes, {}, {}, {}
+        scan.pass, scan.maxPages, query = 2, ns.GEAR_PAGES, passes[1].query
+    end
+    local ok = send(A().SendBrowseQuery, query)
     if not ok then scan.phase = "idle"; scan.next = time() + ns.Interval(); return false end
     C_Timer.After(ns.PAGE_WAIT, function()
         if scan.phase == "browse" and scan.pass == 1 and scan.pages == 1 and #scan.results == 0 then
             scan.phase = "idle"; scan.next = time() + ns.Interval(); refresh()
+        elseif scan.phase == "browse" and passes and scan.pass == 2 and scan.pages == 1 and #scan.results == 0 then
+            browseDone(false)
         end
     end)
     refresh()
