@@ -228,6 +228,54 @@ test("a scan at the auction house finds the lines, best gain first", function()
     eq(ns.Top(), shown[1])
 end)
 
+test("the auction house's query gate: our searches wait for the favorites, others' queries and the throttle", function()
+    local w = Fake(market({ db = { minGain = 0 } }))
+    local A = C_AuctionHouse
+    A.HasFavorites = function() return true end
+    -- the game's hooks run after the call, as in the game
+    hooksecurefunc = function(t, name, fn)
+        local orig = t[name]
+        t[name] = function(...) orig(...); fn(...) end
+    end
+    local ns = Load()
+    local S = ns.Skin
+    w.Fire("AUCTION_HOUSE_SHOW")
+    eq(S.AuctionReady(), false, "the game's favorites first")
+    local ran = 0
+    S.AuctionLater("t", function() ran = ran + 1 end)
+    eq(ran, 0)
+    -- the scan waits too: no browse goes out
+    ns.Scan(true)
+    w.RunTimers()
+    eq(#w.queries, 0, "no browse while the favorites load")
+    w.Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+    eq(S.AuctionReady(), true)
+    w.RunTimers()
+    eq(ran, 1, "the waiting task ran once")
+    -- a query of the player or another addon makes ours wait a moment
+    A.SendSearchQuery(A.MakeItemKey(ORE), {}, true)
+    eq(S.AuctionReady(), false)
+    w.now = w.now + S.AH_QUIET + 0.1
+    eq(S.AuctionReady(), true)
+    -- our own query does not
+    S.AuctionSend(A.SendSearchQuery, A.MakeItemKey(ORE), {}, true)
+    eq(S.AuctionReady(), true)
+    w.throttled = true
+    eq(S.AuctionReady(), false, "the client's throttle")
+    w.throttled = false
+    -- without favorites the gate opens at once; after 8 seconds it opens anyway
+    w.Fire("AUCTION_HOUSE_CLOSED")
+    A.HasFavorites = function() return false end
+    w.Fire("AUCTION_HOUSE_SHOW")
+    eq(S.AuctionReady(), true)
+    w.Fire("AUCTION_HOUSE_CLOSED")
+    A.HasFavorites = function() return true end
+    w.Fire("AUCTION_HOUSE_SHOW")
+    eq(S.AuctionReady(), false)
+    w.now = w.now + S.AH_FAV_WAIT + 0.1
+    eq(S.AuctionReady(), true)
+end)
+
 test("the least gain setting hides small lines", function()
     local w = Fake(market({ db = { minGain = 2000 } }))
     local ns = Load()
@@ -452,6 +500,21 @@ test("the scan waits while the player searches the auction house", function()
     -- the player's query in the middle of ours stops ours
     ns.OthersQuery()
     eq(ns.Scanning(), false)
+end)
+
+test("the game's own call for more pages of our browse never ends the scan", function()
+    local w = Fake(market())
+    local ns = Load()
+    w.Fire("AUCTION_HOUSE_SHOW")
+    eq(ns.Scan(), true)
+    -- the auction window shows our browse and asks for its next page by itself
+    ns.OthersQuery(true)
+    eq(ns.Scanning(), true)
+    eq(ns.scan.quietUntil < w.now + 1, true, "no wait of its own")
+    -- with nothing running it is a query like any other
+    ns.StopScan()
+    ns.OthersQuery(true)
+    eq(ns.Scan(), false)
 end)
 
 test("the picked interval: from 5 seconds to 5 minutes, fewer lots per scan when short", function()
@@ -1232,6 +1295,44 @@ test("an enchanter's scan asks for green to purple gear by itself when the marke
         w.AnswerSearches(); w.RunTimers()
         eq(ns.scan.phase, "idle")
     end
+end)
+
+test("with both kinds of the vendor list off, an enchanter's scan reads only the gear passes", function()
+    local PURPLE = 6004
+    local items = {}
+    for k, v in pairs(DE_ITEMS) do items[k] = v end
+    items[PURPLE] = { "Purple Blade", 4, 90, 1, 2, 45 }
+    items[11177] = { "Small Radiant Shard", 3, 1, 10, 7 }
+    local w = Fake(deMarket({ items = items, partial = true, db = { gear = false, goods = false, minGain = 0 },
+        browse = { { 11177, 5000 }, { PURPLE, 9000 } },
+        commodity = { [11177] = { { 5000, 9 } } },
+        lots = { [PURPLE] = { { 831, 1, 9000 } } } }))
+    local ns = Load()
+    ns.GEAR_PAGES = 1
+    w.Fire("AUCTION_HOUSE_SHOW")
+    assert(ns.Scan(true))
+    eq(#w.queries, 1)
+    eq(w.queries[1].itemClassFilters[1].classID, 7, "first the enchanting materials")
+    eq(w.queries[1].itemClassFilters[1].subClassID, ns.ENCHANTING_GOODS)
+    w.Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+    eq(#w.queries[2].filters, 1, "then the gear passes")
+    eq(w.queries[2].itemClassFilters[1].classID, 4)
+    local text = ns.ScanLine()
+    assert(text:find("1/6", 1, true), text)
+    for _ = 1, 6 do w.Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED") end
+    eq(#w.queries, 7, "no browse of the whole market")
+    local read = false
+    for _, k in ipairs(w.searches) do if k.itemID == 11177 then read = true end end
+    assert(read, "the shard on sale had its lots read")
+    w.AnswerSearches(); w.RunTimers()
+    eq(ns.scan.phase, "idle")
+    local found
+    for _, line in ipairs(ns.Shown("d")) do if line.id == PURPLE then found = true end end
+    assert(found, "the disenchant list still finds the purple")
+    -- Read the whole market still reads the whole market
+    assert(ns.Scan(true, true))
+    eq(#w.queries[8].filters, 0)
+    eq(#w.queries[8].itemClassFilters, 0)
 end)
 
 test("a gear pass values a lot the client has not loaded, and drops a late page of another pass", function()

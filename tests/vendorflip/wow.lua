@@ -139,7 +139,7 @@ end
 -- spec.commodity = { [id] = { { unit, count, own } } }, spec.lots = { [id] = { { auction, n, buyout, own } } }.
 function Fake(spec)
     W.Base(spec)
-    if GulliHUD then GulliHUD.side = nil; GulliHUD.toasts = nil; GulliHUD.byKey = nil end
+    if GulliHUD then GulliHUD.side = nil; GulliHUD.toasts = nil; GulliHUD.byKey = nil; GulliHUD.ahGate1 = nil end
     W.items = spec.items or {}
     W.bags = spec.bags or {}
     W.free = spec.free or 10
@@ -219,7 +219,7 @@ function Fake(spec)
             for _, f in ipairs(W.query and W.query.filters or {}) do quals[f - 3] = true end
             for _, b in ipairs(W.browse) do
                 local i = W.items[b[1]] or {}
-                if not classes or (classes[i[5] or 15] and quals[i[2] or 1]) then
+                if not classes or (classes[i[5] or 15] and (next(quals) == nil or quals[i[2] or 1])) then
                 out[#out + 1] = { itemKey = { itemID = b[1], itemLevel = b[4] or 0, itemSuffix = 0, battlePetSpeciesID = 0 },
                                   minPrice = b[2], totalQuantity = b[3] or 1, containsOwnerItem = false }
                 end

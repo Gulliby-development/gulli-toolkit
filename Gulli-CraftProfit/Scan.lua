@@ -1251,8 +1251,27 @@ local function readLots(id)
     return lots
 end
 
+-- The game's own queries go first (S.AuctionReady of the skin): a search of ours sent in the same
+-- moment takes their place, and the auction window's list keeps spinning.
+local function gateOpen()
+    local S = ns.Skin
+    return not (S and S.AuctionReady) or S.AuctionReady()
+end
+local function send(fn, ...)
+    local S = ns.Skin
+    if S and S.AuctionSend then return S.AuctionSend(fn, ...) end
+    return pcall(fn, ...)
+end
+
 local function nextSearch()
-    local id = table.remove(scan.queue, 1)
+    local id = scan.queue[1]
+    if id and ns.atAH and not gateOpen() then
+        -- false: a search waits for the gate, no answer is taken meanwhile
+        scan.busy = false
+        C_Timer.After(0.5, function() if scan.busy == false then nextSearch() end end)
+        return
+    end
+    id = table.remove(scan.queue, 1)
     scan.busy = id
     if not id then
         if ns.Toast then ns.Toast(ns.L.LOTS_DONE) end
@@ -1261,7 +1280,7 @@ local function nextSearch()
     end
     local A = C_AuctionHouse
     if A and A.SendSearchQuery and C_AuctionHouse.MakeItemKey then
-        A.SendSearchQuery(A.MakeItemKey(id), {}, false)
+        send(A.SendSearchQuery, A.MakeItemKey(id), {}, false)
     elseif QueryAuctionItems then
         QueryAuctionItems(itemName(id) or "", nil, nil, 0, false, nil, false, true)
     else
@@ -1293,7 +1312,7 @@ function ns.ScanLots(route)
         if k > 0 and not seen[id] then seen[id] = true; scan.queue[#scan.queue + 1] = id end
     end
     local n = #scan.queue
-    if n > 0 and not scan.busy then nextSearch() end
+    if n > 0 and scan.busy == nil then nextSearch() end
     return n
 end
 
@@ -1611,7 +1630,7 @@ local function askItem(line)
     if q then b.phase, b.quote, b.err = "ready", q, nil; return end
     b.phase, b.quote, b.err = "quote", nil, nil
     line.searched = true
-    if not line.key or not pcall(AH().SendSearchQuery, line.key, { { sortOrder = 0, reverseSort = false } }, true) then
+    if not line.key or not send(AH().SendSearchQuery, line.key, { { sortOrder = 0, reverseSort = false } }, true) then
         b.phase, b.err = "idle", "BUY_ERR_START"
         return
     end
@@ -2010,6 +2029,7 @@ local function onEvent(self, event, a1, a2, a3)
         if type(ns.char.log) ~= "table" then ns.char.log = {} end
         if type(ns.char.vendor) ~= "table" then ns.char.vendor = {} end
         for name, p in pairs(ns.char.profs) do if empty(p) then ns.char.profs[name] = nil end end
+        if ns.Skin and ns.Skin.AuctionWatch then ns.Skin.AuctionWatch() end -- our searches wait for the game's own
         ns.Listen(self, { "TRADE_SKILL_SHOW", "TRADE_SKILL_CLOSE", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_UPDATE",
                           "MERCHANT_SHOW", "TRAINER_SHOW", "MAIL_INBOX_UPDATE",
                           "AUCTION_HOUSE_SHOW", "COMMODITY_SEARCH_RESULTS_UPDATED",

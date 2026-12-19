@@ -48,6 +48,7 @@ ns.LOAD_MAX = 200     -- unknown items a scan asks the client to load (cheapest 
 ns.REDRAW = 0.25      -- the window redraws at most this often for the scan and item events
 ns.SELL_STEP = 12     -- items sold at a vendor in one step
 ns.HISTORY_MAX = 400
+ns.ENCHANTING_GOODS = 12 -- the Enchanting subclass of Trade Goods (7): dust, essences, shards, crystals
 ns.GEAR_PAGES = 20    -- browse pages of one gear pass at most (one quality of weapons or of armour)
 ns.MAT_STEP = 6       -- disenchant materials whose lots a scan reads at most
 ns.MAT_FRESH = 900    -- seconds before a material's lots are read again
@@ -408,9 +409,28 @@ local function canScan()
 end
 ns.CanScan = canScan
 
+-- The game's own queries go first (S.AuctionReady of the skin: the favorites the auction window
+-- asks for when it opens, the player's searches): a query of ours sent in the same moment takes
+-- their place, and the window's list keeps spinning.
+local function gateOpen()
+    local S = ns.Skin
+    return not (S and S.AuctionReady) or S.AuctionReady()
+end
+
 local function ready()
     local a = A()
+    if not gateOpen() then return false end
     return not a.IsThrottledMessageSystemReady or a.IsThrottledMessageSystemReady()
+end
+
+-- Sends one of our queries: the hooks then count it as ours, for this module and the skin's gate.
+local function send(fn, ...)
+    ours = true
+    local S = ns.Skin
+    local ok
+    if S and S.AuctionSend then ok = S.AuctionSend(fn, ...) else ok = pcall(fn, ...) end
+    ours = false
+    return ok
 end
 
 -- The vendor price of one, nil while unknown or when the filters leave the item out. A scan asks
@@ -596,7 +616,7 @@ end
 
 nextSearch = function()
     -- a purchase goes first: one query at a time, so the scan sends nothing while the player buys
-    if ns.atAH and ns.Holding() then
+    if ns.atAH and (ns.Holding() or (scan.queue[1] and not gateOpen())) then
         scan.held = true
         C_Timer.After(ns.HOLD_STEP, function() if searching() and not scan.busy then nextSearch() end end)
         return refreshSoon()
@@ -613,9 +633,7 @@ nextSearch = function()
     local a = A()
     local info = a.GetItemKeyInfo and a.GetItemKeyInfo(c.key)
     c.commodity = info and info.isCommodity or false
-    ours = true
-    local ok = pcall(a.SendSearchQuery, c.key, { { sortOrder = 0, reverseSort = false } }, true)
-    ours = false
+    local ok = send(a.SendSearchQuery, c.key, { { sortOrder = 0, reverseSort = false } }, true)
     if not ok then scan.done = scan.done + 1; return nextSearch() end
     C_Timer.After(ns.SEARCH_WAIT, function()
         if scan.busy == c then scan.done = scan.done + 1; nextSearch() end
@@ -718,8 +736,8 @@ local function startMats()
         local a = A()
         -- which materials this scan's browse showed on sale (a short look: a material is cheap
         -- to find by its id, and the whole market's list is left alone)
-        local onSale
-        if #scan.results <= ns.MAT_LOOK then
+        local onSale = scan.onSale
+        if not onSale and #scan.results <= ns.MAT_LOOK then
             local want = {}
             for _, id in ipairs(ns.Skin.DE_MATERIALS or {}) do want[id] = true end
             onSale = {}
@@ -800,18 +818,25 @@ local function browseDone(whole)
         scan.first, scan.gear, scan.known = scan.results, {}, {}
     else
         local pass = scan.passes[scan.pass - 1]
+        if pass.mats then scan.onSale = {} end
         for _, r in ipairs(scan.results) do
-            scan.known[r] = pass
+            if pass.mats then
+                local id = r.itemKey and r.itemKey.itemID
+                if id then scan.onSale[id] = true end
+            else
+                scan.known[r] = pass
+            end
             scan.gear[#scan.gear + 1] = r
         end
+        -- a client that files the materials elsewhere finds none: the materials' search then
+        -- goes by the prices kept, as after a browse of the whole market
+        if pass.mats and next(scan.onSale) == nil then scan.onSale = nil end
     end
     local pass = scan.passes[scan.pass]
     if not pass then return passDone() end
     scan.results = {}
     scan.pass, scan.pages, scan.maxPages = scan.pass + 1, 1, ns.GEAR_PAGES
-    ours = true
-    local ok = pcall(A().SendBrowseQuery, pass.query)
-    ours = false
+    local ok = send(A().SendBrowseQuery, pass.query)
     if not ok then return passDone() end
     local n = scan.pass
     C_Timer.After(ns.PAGE_WAIT, function()
@@ -829,14 +854,20 @@ local function morePage()
         return refreshSoon()
     end
     scan.held = nil
-    if not ready() then scan.waitReady = true; return end
+    if not ready() then
+        -- the throttle's event wakes it, the gate (someone else's query a moment ago) does not
+        scan.waitReady = true
+        local page = scan.pages
+        C_Timer.After(ns.HOLD_STEP, function()
+            if scan.phase == "browse" and scan.waitReady and scan.pages == page then morePage() end
+        end)
+        return
+    end
     scan.waitReady = nil
     scan.pages = scan.pages + 1
     local page, pass = scan.pages, scan.pass
     local function ask(try)
-        ours = true
-        pcall(a.RequestMoreBrowseResults)
-        ours = false
+        send(a.RequestMoreBrowseResults)
         C_Timer.After(ns.PAGE_WAITS[try] or ns.PAGE_WAIT, function()
             if not (scan.phase == "browse" and scan.pass == pass and scan.pages == page) then return end
             if ns.PAGE_WAITS[try + 1] and ns.atAH and not ns.Holding() then return ask(try + 1) end
@@ -894,18 +925,32 @@ function ns.Scan(force, whole)
     if not force and (not ns.db.scan or time() < scan.quietUntil or ns.Holding()) then return false end
     if ns.Busy() or not ready() then return false end
     scan.phase, scan.pages, scan.results, scan.done, scan.n = "browse", 1, {}, 0, 0
-    scan.pass, scan.first, scan.gear, scan.known, scan.passes = 1, nil, nil, nil, nil
+    scan.pass, scan.first, scan.gear, scan.known, scan.passes, scan.onSale = 1, nil, nil, nil, nil, nil
     scan.de = ns.db.de ~= false and ns.Enchanter()
     scan.full = whole == true
     scan.maxPages = scan.full and ns.FULL_PAGES or ns.MAX_PAGES
-    ours = true
-    local ok = pcall(A().SendBrowseQuery, { searchString = "", sorts = { { sortOrder = 0, reverseSort = false } },
-                                           filters = {}, itemClassFilters = {} })
-    ours = false
+    -- With both kinds of the vendor list off only the disenchant list is wanted: the cheapest
+    -- pages of the whole market are skipped and the scan starts with the gear passes.
+    -- A short browse of the enchanting materials comes first, for their prices and which of
+    -- them are on sale, since the whole market's pages no longer show them.
+    local passes = not scan.full and scan.de and ns.db.gear == false and ns.db.goods == false and gearPasses()
+    if passes then
+        table.insert(passes, 1, { mats = true, class = 7,
+            query = { searchString = "", sorts = { { sortOrder = 0, reverseSort = false } }, filters = {},
+                      itemClassFilters = { { classID = 7, subClassID = ns.ENCHANTING_GOODS } } } })
+    end
+    local query = { searchString = "", sorts = { { sortOrder = 0, reverseSort = false } }, filters = {}, itemClassFilters = {} }
+    if passes then
+        scan.passes, scan.first, scan.gear, scan.known = passes, {}, {}, {}
+        scan.pass, scan.maxPages, query = 2, ns.GEAR_PAGES, passes[1].query
+    end
+    local ok = send(A().SendBrowseQuery, query)
     if not ok then scan.phase = "idle"; scan.next = time() + ns.Interval(); return false end
     C_Timer.After(ns.PAGE_WAIT, function()
         if scan.phase == "browse" and scan.pass == 1 and scan.pages == 1 and #scan.results == 0 then
             scan.phase = "idle"; scan.next = time() + ns.Interval(); refresh()
+        elseif scan.phase == "browse" and passes and scan.pass == 2 and scan.pages == 1 and #scan.results == 0 then
+            browseDone(false)
         end
     end)
     refresh()
@@ -913,8 +958,13 @@ function ns.Scan(force, whole)
 end
 
 -- Somebody else sent a query (the player in the auction window, another addon): ours waits.
-function ns.OthersQuery()
+-- `more` is a call for the next page of the browse that runs: the game's own result list shows
+-- our browse and asks for more pages of it by itself (its refresh callback, on a short pass or a
+-- scroll), so that only continues our browse and never ends the scan; the skin's gate still
+-- spaces our next query from it.
+function ns.OthersQuery(more)
     if ours then return end
+    if more and scan.phase ~= "idle" then return end
     scan.quietUntil = time() + ns.QUIET
     if scan.phase ~= "idle" then scan.phase, scan.busy, scan.queue = "idle", nil, {} end
     if scan.next < scan.quietUntil then scan.next = scan.quietUntil end
@@ -1062,9 +1112,7 @@ function ns.Refetch(line)
             return C_Timer.After(ns.HOLD_STEP, try)
         end
         ns.refetchWant, ns.refetch = nil, c
-        ours = true
-        local ok = pcall(a.SendSearchQuery, c.key, { { sortOrder = 0, reverseSort = false } }, true)
-        ours = false
+        local ok = send(a.SendSearchQuery, c.key, { { sortOrder = 0, reverseSort = false } }, true)
         if not ok then ns.refetch = nil; return end
         C_Timer.After(ns.SEARCH_WAIT, function() if ns.refetch == c then ns.refetch = nil end end)
     end
@@ -1495,7 +1543,8 @@ local function hookQueries()
     if hooked or not a or not hooksecurefunc then return end
     hooked = true
     for _, fn in ipairs({ "SendBrowseQuery", "SendSearchQuery", "SendSellSearchQuery", "RequestMoreBrowseResults" }) do
-        if a[fn] then pcall(hooksecurefunc, a, fn, function() ns.OthersQuery() end) end
+        local more = fn == "RequestMoreBrowseResults"
+        if a[fn] then pcall(hooksecurefunc, a, fn, function() ns.OthersQuery(more) end) end
     end
 end
 
@@ -1525,6 +1574,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
         ns.db = GulliVendorFlipDB
         ns.Migrate(ns.db)
         ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
+        if ns.Skin.AuctionWatch then ns.Skin.AuctionWatch() end -- our searches wait for the game's own
         if type(ns.db.history) ~= "table" then ns.db.history = {} end
         if type(ns.db.owed) ~= "table" then ns.db.owed = {} end
         if type(ns.db.markets) ~= "table" then ns.db.markets = {} end

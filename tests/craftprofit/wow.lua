@@ -138,7 +138,7 @@ end
 -- spec.trainer: { { name, cost } }.
 function Fake(spec)
     W.Base(spec)
-    if GulliHUD then GulliHUD.side = nil end -- the tabs beside the auction house start anew
+    if GulliHUD then GulliHUD.side = nil; GulliHUD.ahGate1 = nil end -- the tabs beside the auction house start anew
     W.items = spec.items or {}
     C_Item = {
         GetItemNameByID = function(id) -- `pending`: the client has not loaded the item yet

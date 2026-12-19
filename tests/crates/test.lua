@@ -811,6 +811,22 @@ test("at the auction house Calculate reads the lots of what it buys and plans ag
     assert(not ns.plan.estimate, "every price comes from the lots")
 end)
 
+test("the lots are read only after the game's own favorites search came back", function()
+    local ns = liveFake()
+    C_AuctionHouse.HasFavorites = function() return true end
+    W.Fire("AUCTION_HOUSE_SHOW")
+    eq(#W.searches, 0, "the game's favorites go first")
+    assert(ns.Scanning(), "the reading waits, it is not dropped")
+    W.RunTimers()
+    eq(#W.searches, 0)
+    W.Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+    W.RunTimers()
+    eq(#W.searches, 1, "then the first search goes out")
+    W.AnswerSearches()
+    eq(#W.searches, 2)
+    assert(not ns.Scanning())
+end)
+
 test("the lots switch and closing the auction house stop the reading", function()
     local ns = liveFake({ db = { live = false } })
     W.Fire("AUCTION_HOUSE_SHOW")

@@ -240,6 +240,16 @@ function ns.ScanLine()
     if s.held and s.phase ~= "idle" then return L.SCAN_HELD, 0 end
     local browse = s.full and L.SCAN_FULL or L.SCAN_BROWSE
     -- nobody knows how many pages the whole market has: its bar fills with the lots looked at
+    -- an enchanter's scan reads the cheapest pages, then a narrow browse per kind of gear: each
+    -- starts its count again, so the line names which one runs
+    local pass = s.phase == "browse" and (s.pass or 1) > 1 and s.passes and s.passes[s.pass - 1]
+    if pass and not pass.mats then
+        local at, of = 0, 0
+        for i, p in ipairs(s.passes) do
+            if not p.mats then of = of + 1; if i <= s.pass - 1 then at = at + 1 end end
+        end
+        return L.SCAN_GEAR:format(at, of, #s.results), math.min(1, s.pages / s.maxPages)
+    end
     if s.phase == "browse" then return browse:format(#s.results), s.full and 0 or math.min(1, s.pages / s.maxPages) end
     if s.phase == "sift" then return browse:format(#s.results), #s.results > 0 and s.sifted / #s.results or 1 end
     if s.phase == "detail" or s.phase == "mats" then return L.SCAN_DETAIL:format(math.min(s.done + 1, s.n), s.n), s.n > 0 and s.done / s.n or 0 end

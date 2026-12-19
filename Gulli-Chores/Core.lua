@@ -1022,9 +1022,17 @@ function ns.ReadAuctions(now)
     c.auctions = a
     return a
 end
+-- Asked once the auction house's own first queries are through (S.AuctionLater): asked at once,
+-- it took the place of the game's favorites search, whose list then kept spinning.
 function ns.AskAuctions()
     local A = C_AuctionHouse
-    if A and A.QueryOwnedAuctions then pcall(A.QueryOwnedAuctions, {}) end
+    if not (A and A.QueryOwnedAuctions) then return end
+    local S = ns.Skin
+    if not (S and S.AuctionLater) then pcall(A.QueryOwnedAuctions, {}); return end
+    S.AuctionLater("choresOwned", function()
+        if ns.paused then return end
+        S.AuctionSend(A.QueryOwnedAuctions, {})
+    end)
 end
 
 -- A short time span: "3 d", "5 h", "12 min".
@@ -1869,6 +1877,7 @@ f:SetScript("OnEvent", function(self, event, a1, ...)
         ns.db.off, ns.db.hidden, ns.db.alerted = ns.db.off or {}, ns.db.hidden or {}, ns.db.alerted or {}
         if type(ns.db.skip) ~= "table" then ns.db.skip = {} end
         ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
+        if ns.Skin.AuctionWatch then ns.Skin.AuctionWatch() end -- our searches wait for the game's own
         ns.MergeRealmless()
         ns.FixCooldowns()
         ns.HideGhosts()

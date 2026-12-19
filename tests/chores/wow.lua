@@ -162,6 +162,7 @@ end
 -- spells (known spell ids), cooldowns (id -> {start, duration}), items (id -> count).
 function Fake(spec)
     W.Base(spec)
+    if GulliHUD then GulliHUD.ahGate1 = nil end -- the auction house's query gate starts anew
     W.char = { xpMax = 1000, rested = 0, resting = false, mail = false, free = 16, durability = { 100, 100 },
                spells = {}, cooldowns = {}, items = {}, money = 12345 }
     GetMaxPlayerLevel = function() return 60 end
