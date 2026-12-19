@@ -487,6 +487,24 @@ function ns.Contents(all, mode, level, counts, open, shelf)
             for _, r in ipairs(got) do out[#out + 1] = r end
         end
     end
+    -- The dungeons of this week's In Demand set come next for a level 60 character (Core.lua,
+    -- ns.InDemandKeys), each still with its number for the order shown.
+    if shelf ~= "raids" then
+        local week, got = {}, {}
+        for i, k in ipairs(ns.InDemandKeys and ns.InDemandKeys(level) or {}) do week[k] = i end
+        local function take(rows)
+            for i = #rows, 1, -1 do
+                if week[rows[i].d.key] then got[#got + 1] = table.remove(rows, i) end
+            end
+        end
+        for _, g in ipairs(groups) do take(g.rows) end
+        take(rest)
+        table.sort(got, function(a, b) return week[a.d.key] < week[b.d.key] end)
+        if #got > 0 then
+            out[#out + 1] = { head = L.G_IN_DEMAND, note = L.G_IN_DEMAND_NOTE }
+            for _, r in ipairs(got) do out[#out + 1] = r end
+        end
+    end
     for _, g in ipairs(groups) do
         if #g.rows > 0 then
             if mode == "level" or mode == "raids" then
@@ -552,6 +570,9 @@ function ns.TitlePage(d, level, mode, counts)
     local reals = level >= ns.REAL_LEVEL and ns.Reals(key) or { total = 0, bosses = {} }
     if reals.total > 0 then
         chips[#chips + 1] = { key = "reals", label = L.SORT_REALS, value = reals.left .. "/" .. reals.total, icon = ns.REAL_ICON }
+    end
+    if ns.InDemandOf and ns.InDemandOf(key, level) then
+        chips[#chips + 1] = { key = "demand", label = L.CHIP_DEMAND, value = L.CHIP_DEMAND_WEEK, tone = "good" }
     end
     local items = ns.BisIn(key)
     if #items > 0 and mode ~= "bis" then
