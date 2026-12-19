@@ -22,6 +22,14 @@ end
 
 local function on(ns) return function() return true end end
 local function opts(t) return function(o) if t[o] == nil then return true end return t[o] end end
+-- the options as a new character has them: a template's own "off" list starts off
+local function fresh(ns, key, t)
+    local off = ns.Def(key).off or {}
+    return function(o)
+        if t and t[o] ~= nil then return t[o] end
+        return not off[o]
+    end
+end
 
 W.test("every language has every text", function()
     Fake({})
@@ -93,7 +101,7 @@ end)
 W.test("mouseover and focus can be turned off", function()
     Fake({ class = "PRIEST", known = { 589, 15487 }, names = { [589] = "Pain", [15487] = "Silence" } })
     local ns = Load()
-    W.eq(ns.Build(ns.Def("PRI_PAIN"), opts({ mouse = false, next = false }), "shift"), "#showtooltip Pain\n/cast [harm,nodead] Pain")
+    W.eq(ns.Build(ns.Def("PRI_PAIN"), opts({ mouse = false, focus = false, next = false }), "shift"), "#showtooltip Pain\n/cast [harm,nodead] Pain")
     -- a focus macro: the focus, then the unit under the mouse, then the target; the key goes
     -- straight to the target
     W.eq(ns.Build(ns.Def("PRI_SILENCE"), on(ns), "ctrl"),
@@ -166,7 +174,8 @@ W.test("the card's shared settings: what a macro has, its own and the general va
         for i, sh in ipairs(list) do out[i] = sh.key; out[sh.key] = sh end
         return table.concat(out, ","), out
     end
-    W.eq(shared("PRI_PAIN"), "mouse,next", "a damage spell has the mouseover and the next target")
+    W.eq(shared("PRI_PAIN"), "mod,mouse,focus,next", "a DoT: the key sends it to the focus, the mouseover, the next target")
+    W.eq(shared("PRI_DEATH"), "mouse,next", "a damage spell has the mouseover and the next target")
     W.eq(shared("PRI_SILENCE"), "mod,mouse,focus", "a focus macro: the key, the mouseover, the focus")
     local _, flash = shared("PRI_FLASH")
     assert(flash.mouse and flash.self, "a heal: the mouseover and Alt on yourself")
@@ -304,7 +313,7 @@ end)
 W.test("stance numbers come from the game's form bar", function()
     Fake({ class = "DRUID", known = { 5487, 768 }, forms = { 5487, 1066, 768 }, names = { [768] = "Cat" } })
     local ns = Load()
-    W.eq(ns.Build(ns.Def("DRU_CAT"), on(ns), "shift"), "#showtooltip Cat\n/cancelform [form:3]\n/cast [noform:3] Cat")
+    W.eq(ns.Build(ns.Def("DRU_CAT"), opts({ shift = false }), "shift"), "#showtooltip Cat\n/cancelform [form:3]\n/cast [noform:3] Cat")
 end)
 
 W.test("castsequence keeps the known spells only", function()
@@ -458,7 +467,7 @@ W.test("a macro whose spells all wait for a condition names its spell, so the ba
     Fake({ class = "HUNTER", known = { 1130, 1978, 883, 136 },
         names = { [1130] = "Hunter's Mark", [1978] = "Serpent Sting", [883] = "Call Pet", [136] = "Mend Pet" } })
     local ns = Load()
-    W.eq(ns.Build(ns.Def("HUN_MARK"), on(ns), "shift"),
+    W.eq(ns.Build(ns.Def("HUN_MARK"), fresh(ns, "HUN_MARK"), "shift"),
         "#showtooltip Hunter's Mark\n/cast [@mouseover,harm,nodead][harm,nodead] Hunter's Mark")
     local body = ns.Build(ns.Def("HUN_SERPENT"), on(ns), "shift")
     assert(body:find("^#showtooltip Serpent Sting\n"), body)
@@ -539,11 +548,139 @@ W.test("a macro that casts nothing gets its picture on the bar, also one made be
     W.eq(W.Macro(ns.Name(ns.Label(ns.Def("HUN_PETCALL")))).icon, ns.ICON)
 end)
 
+-- 1.11.0: the class guides -----------------------------------------------------------------------
+
+W.test("a druid's form button only goes into the form; leaving it and power shift are options, off at first", function()
+    Fake({ class = "DRUID", known = { 5487, 768 }, forms = { 5487, 1066, 768 }, names = { [768] = "Cat", [5487] = "Bear" } })
+    local ns = Load()
+    W.eq(ns.Opt("DRU_BEAR", "leave"), false, "leave starts off")
+    W.eq(ns.Opt("DRU_BEAR", "shift"), false, "power shift starts off")
+    W.eq(ns.BodyOf(ns.Def("DRU_BEAR")), "#showtooltip Bear\n/cast [noform:1] Bear")
+    W.eq(ns.BodyOf(ns.Def("DRU_CAT")), "#showtooltip Cat\n/cast [noform:3] Cat")
+    ns.SetOpt("DRU_BEAR", "leave", true)
+    W.eq(ns.BodyOf(ns.Def("DRU_BEAR")), "#showtooltip Bear\n/cancelform [form:1]\n/cast [noform:1] Bear")
+    ns.SetOpt("DRU_BEAR", "leave", nil)
+    ns.SetOpt("DRU_CAT", "shift", true)
+    W.eq(ns.BodyOf(ns.Def("DRU_CAT")), "#showtooltip\n/cast Cat")
+    local list = table.concat(ns.OptionsOf(ns.Info(ns.Def("DRU_CAT"))), ",")
+    assert(list:find("leave", 1, true) and list:find("shift", 1, true), list)
+end)
+
+W.test("one button for the forms is Wrath's option: a strike in a form, the spell without one", function()
+    Fake({ class = "DRUID", known = { 5487, 768, 5176, 6807, 1082 }, forms = { 5487, 1066, 768 },
+           names = { [5176] = "Wrath", [6807] = "Maul", [1082] = "Claw" } })
+    local ns = Load()
+    W.eq(ns.BodyOf(ns.Def("DRU_WRATH")), "#showtooltip\n/targetenemy [noexists][dead]\n/cancelform\n/cast Wrath")
+    ns.SetOpt("DRU_WRATH", "forms", true)
+    W.eq(ns.BodyOf(ns.Def("DRU_WRATH")),
+        "#showtooltip\n/targetenemy [noexists][dead]\n/startattack [form:1/3]\n/cast [form:1] Maul; [form:3] Claw; Wrath")
+end)
+
+W.test("a DoT or a taunt goes to the focus with the key held, and only while the focus is on", function()
+    Fake({ class = "WARLOCK", known = { 172 }, names = { [172] = "Corruption" } })
+    local ns = Load()
+    local body = ns.Build(ns.Def("WLK_CORRUPTION"), opts({ next = false, chan = false }), "ctrl")
+    W.eq(body, "#showtooltip Corruption\n/cast [mod:ctrl,@focus,harm,nodead][@mouseover,harm,nodead][harm,nodead] Corruption")
+    body = ns.Build(ns.Def("WLK_CORRUPTION"), opts({ next = false, chan = false, focus = false }), "ctrl")
+    W.eq(body, "#showtooltip Corruption\n/cast [@mouseover,harm,nodead][harm,nodead] Corruption")
+    -- the card says what the key does, and it is one spell, not a second one on the key
+    local rows = ns.CardOf(ns.Info(ns.Def("WLK_CORRUPTION"))).rows
+    local hint
+    for _, r in ipairs(rows) do if r.hint then hint = r.hint end end
+    W.eq(hint, ns.L.FOCUS_KEY_HINT:format(ns.L.MOD_shift), "the hint")
+    ns.SetOpt("WLK_CORRUPTION", "focus", false)
+    rows = ns.CardOf(ns.Info(ns.Def("WLK_CORRUPTION"))).rows
+    for _, r in ipairs(rows) do assert(not r.hint, "no hint without the focus") end
+end)
+
+W.test("Power Infusion: the unit under the mouse, the focus, the target, yourself", function()
+    Fake({ class = "PRIEST", known = { 10060 }, names = { [10060] = "PI" } })
+    local ns = Load()
+    W.eq(ns.Build(ns.Def("PRI_INFUSION"), on(ns), "shift"),
+        "#showtooltip\n/cast [@mouseover,help,nodead][@focus,help,nodead][help,nodead][@player] PI")
+    W.eq(ns.Build(ns.Def("PRI_INFUSION"), opts({ focus = false }), "shift"),
+        "#showtooltip\n/cast [@mouseover,help,nodead][help,nodead][@player] PI")
+end)
+
+W.test("a low rank on the key is the heal's option: that very rank, and only when it is known", function()
+    Fake({ class = "PRIEST", known = { 2050, 2054, 2060 }, names = { [2060] = "Greater", [2054] = "Heal", [2050] = "Lesser" } })
+    local ns = Load()
+    W.eq(ns.Opt("PRI_HEAL", "low"), false, "off at first")
+    local body = ns.BodyOf(ns.Def("PRI_HEAL"))
+    assert(body:find("Greater; ", 1, true) and body:find(" Heal", 1, true) and not body:find("Rank", 1, true), body)
+    ns.SetOpt("PRI_HEAL", "low", true)
+    body = ns.BodyOf(ns.Def("PRI_HEAL"))
+    assert(body:find("mod:shift] Greater(Rank 1); ", 1, true), body)
+    assert(body:find("[@player] Greater", 1, true) and not body:find(" Heal", 1, true), body)
+    -- a priest without Greater Heal keeps the plain heal
+    W.known[2060] = nil
+    body = ns.BodyOf(ns.Def("PRI_HEAL"))
+    assert(body and body:find(" Heal", 1, true) and not body:find("Greater", 1, true), tostring(body))
+end)
+
+W.test("Charge stays in Defensive Stance only with Vanguard", function()
+    Fake({ class = "WARRIOR", known = { 100, 2457, 71, 2458, 20252 }, forms = { 2457, 71, 2458 },
+           names = { [100] = "Charge", [20252] = "Intercept", [2457] = "Battle", [2458] = "Berserker" } })
+    local ns = Load()
+    local body = ns.BodyOf(ns.Def("WAR_CHARGE"))
+    assert(body:find("/cast [nocombat,stance:1] Charge; ", 1, true), body)
+    W.known[1310317] = true
+    body = ns.BodyOf(ns.Def("WAR_CHARGE"))
+    assert(body:find("/cast [nocombat,stance:1/2] Charge; ", 1, true), body)
+    local _, n = body:gsub("/cast", "")
+    W.eq(n, 1, "one cast line")
+end)
+
+W.test("a rogue's poisons: the picked poison on a hand, the bags' best, and Pick Pocket as an option", function()
+    Fake({ class = "ROGUE", known = { 1752, 921, 8676, 703 }, names = { [921] = "Pick Pocket", [8676] = "Ambush", [703] = "Garrote" } })
+    local ns = Load()
+    -- nothing in the bags: the lowest poison stands in, so the macro is whole
+    W.eq(ns.BodyOf(ns.Def("ROG_POISON_MH")), "#showtooltip\n/use item:6947\n/use 16")
+    W.items[8926] = 3
+    W.eq(ns.BodyOf(ns.Def("ROG_POISON_MH")), "#showtooltip\n/use item:8926\n/use 16")
+    ns.SetPick("ROG_POISON_OH", 4)
+    W.eq(ns.BodyOf(ns.Def("ROG_POISON_OH")), "#showtooltip\n/use item:3775\n/use 17")
+    local name = ns.PickLabel(ns.Def("ROG_POISON_OH").picks[4])
+    W.eq(name, ns.L.P_CRIPPLING, "a pick of items has its own name")
+    W.eq(ns.Name(ns.Label(ns.Def("ROG_POISON_MH"))) ~= ns.Name(ns.Label(ns.Def("ROG_POISON_OH"))), true, "two names")
+    -- Pick Pocket first: off until the player asks for it, and it never names the macro
+    local body = ns.BodyOf(ns.Def("ROG_GARROTE"))
+    assert(not body:find("Pick Pocket", 1, true), body)
+    ns.SetOpt("ROG_GARROTE", "pp", true)
+    body = ns.BodyOf(ns.Def("ROG_GARROTE"))
+    assert(body:find("\n/cast [stealth] Pick Pocket\n", 1, true), body)
+    assert(not body:find("#showtooltip Pick", 1, true), body)
+end)
+
+W.test("the poison and dummy macro names differ in every language", function()
+    Fake({ class = "ROGUE" })
+    local ns = Load()
+    for lang, t in pairs(ns.T) do
+        assert(ns.Name(t.T_POISON_MH) ~= ns.Name(t.T_POISON_OH), lang)
+    end
+end)
+
+W.test("a paladin's target dummy: the item at the cursor, targeted by its name, then the blessing", function()
+    Fake({ class = "PALADIN", known = { 1022 }, names = { [1022] = "BoP" }, itemNames = { [4392] = "Advanced Target Dummy" },
+           items = { [4392] = 2 } })
+    local ns = Load()
+    W.eq(ns.BodyOf(ns.Def("PAL_DUMMY")), "#showtooltip BoP\n/use [@cursor] item:4392\n/cleartarget\n/target Advanced Target Dummy\n"
+        .. "/stopmacro [noexists][dead]\n/cast [@target] BoP")
+end)
+
+W.test("no macro of any class has /stopcasting", function()
+    for _, class in ipairs(CLASSES) do
+        Fake({ class = class })
+        local ns = Load()
+        for _, d in ipairs(ns.Defs()) do assert(not d.text:find("stopcasting", 1, true), d.key) end
+    end
+end)
+
 W.test("an option change rewrites our macro", function()
     Fake({ class = "PRIEST", known = { 589 }, points = { 0, 0, 21 } })
     local ns = Load()
     ns.SetOpt("PRI_PAIN", "mouse", false)
-    W.eq(W.Macro("Spell 589").body, "#showtooltip Spell 589\n/targetenemy [noexists][dead]\n/cast [harm,nodead] Spell 589")
+    W.eq(W.Macro("Spell 589").body, "#showtooltip Spell 589\n/targetenemy [noexists][dead]\n/cast [mod:shift,@focus,harm,nodead][harm,nodead] Spell 589")
     ns.SetPref("mod", "ctrl")
     ns.SetOn("PRI_PAIN", false)
     W.eq(W.Macro("Spell 589"), nil, "turned off deletes ours")

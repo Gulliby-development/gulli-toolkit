@@ -931,8 +931,9 @@ local function pickItems()
     if not (info and info.def.picks) then return items end
     local now = ns.Pick(info.def, ns.cdb.picks)
     for j, p in ipairs(info.def.picks) do
-        if ns.Known(p[1]) then
-            items[#items + 1] = { text = ns.SpellName(p[1]), icon = ns.SpellIcon(p[1]), on = j == now,
+        if ns.PickThere(p) then
+            local text, icon = ns.PickLabel(p)
+            items[#items + 1] = { text = text, icon = icon, on = j == now,
                                   pick = function() ns.SetPick(info.key, j); ns.Refresh() end }
         end
     end
@@ -1283,10 +1284,11 @@ local function paintCard(info)
         if pick then
             -- the list takes the row: a spell's name is long, and the icon says what it is
             local j = ns.Pick(info.def, ns.cdb.picks)
-            local id = j and info.def.picks[j][1]
-            r.drop:Set(id and ns.SpellName(id) or "-", id and ns.SpellIcon(id) or nil)
+            local name, icon
+            if j then name, icon = ns.PickLabel(info.def.picks[j]) end
+            r.drop:Set(name or "-", icon)
             r.drop:SetEnabled(j ~= nil)
-            r.drop.tip, r.drop.tip2 = L.OPT_pick, id and ns.SpellName(id) or nil
+            r.drop.tip, r.drop.tip2 = L.OPT_pick, name
             r.act, r.tip, r.tip2 = nil, L.OPT_pick, nil
         else
             r.switch:SetChecked(ns.Opt(info.key, o))

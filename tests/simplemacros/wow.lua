@@ -138,6 +138,7 @@ function Fake(spec)
     W.names = spec.names or {}
     W.forms = spec.forms or {}
     W.items = spec.items or {}
+    W.itemNames = spec.itemNames or {}
     W.points = spec.points or { 0, 0, 0 }
     W.macros, W.writes, W.picked = {}, 0, nil
     for _, m in ipairs(spec.macros or {}) do W.macros[#W.macros + 1] = { name = m[1], body = m[2] } end
@@ -179,6 +180,8 @@ function Fake(spec)
             return "Item " .. id, "link", 1, W.itemLevels[id], 1
         end,
         GetItemCount = function(id) return W.items[id] or 0 end,
+        GetItemNameByID = function(id) return (W.itemNames and W.itemNames[id]) or ("Item " .. id) end,
+        GetItemIconByID = function(id) return "icon" .. id end,
         GetItemSubClassInfo = function(c, s) return "Sub" .. c .. "-" .. s end,
     }
     GetNumShapeshiftForms = function() return #W.forms end
