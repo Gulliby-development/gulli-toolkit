@@ -354,6 +354,62 @@ test("the window opens at the auction house only with a crate and the switch on"
     assert(not ns.Window():IsShown(), "no crate")
 end)
 
+test("beside the auction house on a small screen: the window fits the room, never the game's window", function()
+    Fake({ bags = { [FLOWER] = 1 }, names = names() })
+    local ns = Load()
+    local S = ns.Skin
+    local saveW, saveH = UIParent.GetWidth, UIParent.GetHeight
+    local function screen(w, h)
+        rawset(UIParent, "GetWidth", function() return w end)
+        rawset(UIParent, "GetHeight", function() return h end)
+    end
+    -- the auction house as the game places it: 800 wide, 16 from the left, 104 under the top
+    local ah = W.stub()
+    rawset(ah, "GetLeft", function() return 16 end); rawset(ah, "GetRight", function() return 816 end)
+    rawset(ah, "GetTop", function() return UIParent:GetHeight() - 104 end); rawset(ah, "GetBottom", function() return 126 end)
+    local function win()
+        local w = W.stub()
+        rawset(w, "SetScale", function(_, k) rawset(w, "_scale", k) end)
+        return w
+    end
+    -- a wide screen at UI scale 1 (2560 by 1440 or 1920 by 1080 alike): the usual scale, right of it
+    screen(1365, 768)
+    local w = win()
+    local k, side = S.PlaceBeside(w, ah, 8, S.NARROW_W, S.DOCK_H)
+    eq(side, "right"); eq(k, S.FitScale(S.NARROW_W, S.DOCK_H), "nothing changes with room")
+    eq(rawget(w, "_point")[2], ah)
+    -- a small UI scale gives more units: still the usual, bigger scale
+    screen(1920, 1080)
+    k, side = S.PlaceBeside(win(), ah, 8, S.NARROW_W, S.DOCK_H)
+    eq(side, "right"); eq(k, S.FitScale(S.NARROW_W, S.DOCK_H))
+    -- 1280 by 768 units: a little less room, a little smaller, still beside it
+    screen(1280, 768)
+    w = win()
+    k, side = S.PlaceBeside(w, ah, 8, S.NARROW_W, S.DOCK_H)
+    eq(side, "right")
+    assert(k < 1 and k >= S.BESIDE_MIN, "shrinks to the room")
+    assert(816 + 8 + S.NARROW_W * k <= 1280 + 0.001, "ends on the screen")
+    eq(rawget(w, "_scale"), k)
+    -- 1024 by 768 (4:3): no room on either side, so it stands at the screen's right edge
+    screen(1024, 768)
+    w = win()
+    k, side = S.PlaceBeside(w, ah, 8, S.NARROW_W, S.DOCK_H)
+    eq(side, "edge"); eq(k, S.BESIDE_MIN)
+    local p = rawget(w, "_point")
+    eq(p[1], "TOPRIGHT"); eq(p[2], UIParent)
+    -- a game window at the right: the room on its left is taken
+    local right = W.stub()
+    rawset(right, "GetLeft", function() return 600 end); rawset(right, "GetRight", function() return 1000 end)
+    rawset(right, "GetTop", function() return 664 end); rawset(right, "GetBottom", function() return 200 end)
+    k, side = S.PlaceBeside(win(), right, 8, S.NARROW_W, S.DOCK_H)
+    eq(side, "left")
+    -- a client that cannot tell where the game window is: beside it as before
+    k, side = S.PlaceBeside(win(), W.stub(), 8, S.NARROW_W, S.DOCK_H)
+    eq(side, "right")
+    rawset(UIParent, "GetWidth", nil); rawset(UIParent, "GetHeight", nil)
+    assert(saveW and saveH)
+end)
+
 test("beside the auction house: one window stands alone, two share the place as tabs", function()
     Fake({ bags = { [FLOWER] = 1 }, names = names() })
     local ns = Load()

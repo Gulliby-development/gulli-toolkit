@@ -315,7 +315,7 @@ function ns.ShowPlan(plan)
     currentPlan = plan
     planFrame:ClearAllPoints()
     if MerchantFrame then
-        planFrame:SetPoint("TOPLEFT", MerchantFrame, "TOPRIGHT", 8, 0)
+        S.PlaceBeside(planFrame, MerchantFrame, 8)
     else
         planFrame:SetPoint("CENTER")
     end
@@ -371,7 +371,7 @@ function ns.ShowBank(moves, sum)
     end
     bankMoves = moves
     bankFrame:ClearAllPoints()
-    if BankFrame then bankFrame:SetPoint("TOPLEFT", BankFrame, "TOPRIGHT", 8, 0) else bankFrame:SetPoint("CENTER") end
+    if BankFrame then S.PlaceBeside(bankFrame, BankFrame, 8) else bankFrame:SetPoint("CENTER") end
     bankList:SetData(sum)
     bankFrame.footer:SetStatus(L.BANK_HINT)
     bankFrame:Show()

@@ -16,7 +16,7 @@ for k, v in pairs(ns.Game or {}) do S[k] = v end
 -- checks the stamp). Modules released apart run copies of different ages side by side: copies
 -- of one version share their Media and font files and one font watcher, and each shared table
 -- of GulliHUD is laid out by the newest version.
-local SKIN_V = 202612190006 -- stamp c8384dd75c11
+local SKIN_V = 202612191704 -- stamp bb2b196bed4c
 S.VERSION = SKIN_V
 local function hudState()
     GulliHUD = GulliHUD or {}
@@ -347,11 +347,80 @@ function S.ApplyScale(f, k)
     f:SetScale(k)
     if was ~= k and S.SnapLines then S.SnapLines() end
 end
--- A window that stands alone gets S.FitScale on each show and when the screen changes.
+-- A frame's box in UIParent's units (left, right, top, bottom), or nil when the client
+-- cannot tell (the fake clients, a frame with no points yet).
+local function boxOf(f)
+    if not (f and f.GetRight and f.GetLeft and f.GetTop and f.GetBottom) then return nil end
+    local ok, l, r, t, b = pcall(function() return f:GetLeft(), f:GetRight(), f:GetTop(), f:GetBottom() end)
+    l, r, t, b = tonumber(l), tonumber(r), tonumber(t), tonumber(b)
+    if not (ok and l and r and t and b) then return nil end
+    local k = 1
+    if f.GetEffectiveScale and UIParent and UIParent.GetEffectiveScale then
+        local fe, ue = tonumber((f:GetEffectiveScale())), tonumber((UIParent:GetEffectiveScale()))
+        if fe and ue and fe > 0 and ue > 0 then k = fe / ue end
+    end
+    return l * k, r * k, t * k, b * k
+end
+
+-- A window that opens beside a game window (the auction house, a vendor, the bank) on a small
+-- screen (1024 by 768, a 4:3 screen, a big UI scale) has no room there at its own size and
+-- covered the game's window. S.PlaceBeside(w, anchor, gap, width, height) keeps its usual scale
+-- (S.FitScale) where that fits, so nothing changes on a screen with room; else it shrinks to the
+-- room right of the anchor down to S.BESIDE_MIN, then tries the left side, and only when neither
+-- has room it stands at the screen's right edge at S.BESIDE_MIN, over the game window's right
+-- part. It returns the scale and the side: "right", "left" or "edge".
+S.BESIDE_MIN = 0.8
+S.BESIDE_EDGE = 8
+function S.PlaceBeside(w, anchor, gap, width, height)
+    gap = gap or 8
+    width = tonumber(width) or tonumber((w:GetWidth())) or S.NARROW_W
+    height = tonumber(height) or tonumber((w:GetHeight())) or S.DOCK_H
+    local k0 = S.FitScale(width, height)
+    rawset(w, "beside", { anchor = anchor, gap = gap, w = width, h = height })
+    local l, r, t = boxOf(anchor)
+    if not l then
+        w:ClearAllPoints()
+        w:SetPoint("TOPLEFT", anchor, "TOPRIGHT", gap, 0)
+        S.ApplyScale(w, k0)
+        return k0, "right"
+    end
+    local sw, sh = screen()
+    local edge = S.BESIDE_EDGE
+    -- the height under the anchor's top, so the window never runs off the bottom
+    local kh = height > 0 and (t - edge) / height or k0
+    local function fit(room) return math.min(k0, kh, room / width) end
+    -- up to the screen's own edge, so a 1920 by 1080 screen at UI scale 1 keeps the usual size
+    local kr = fit(sw - r - gap)
+    local kl = fit(l - gap)
+    local k, side
+    if kr >= math.min(k0, S.BESIDE_MIN) then k, side = kr, "right"
+    elseif kl >= math.min(k0, S.BESIDE_MIN) then k, side = kl, "left"
+    else k, side = math.min(k0, kh, S.BESIDE_MIN), "edge" end
+    k = math.max(0.5, k)
+    S.ApplyScale(w, k)
+    w:ClearAllPoints()
+    if side == "right" then
+        w:SetPoint("TOPLEFT", anchor, "TOPRIGHT", gap, 0)
+    elseif side == "left" then
+        w:SetPoint("TOPRIGHT", anchor, "TOPLEFT", -gap, 0)
+    else
+        local top = math.min(t, sh - edge)
+        w:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -edge / k, (top - sh) / k)
+    end
+    return k, side
+end
+
+-- A window that stands alone gets S.FitScale on each show and when the screen changes; one
+-- placed beside a game window that still shows is placed there again.
 local function scaleWindow(f)
     if f.docked then return end
     local own = rawget(f, "rescale")
     if own then return own(f) end
+    local b = rawget(f, "beside")
+    if b and b.anchor and b.anchor.IsShown and b.anchor:IsShown() then
+        S.PlaceBeside(f, b.anchor, b.gap, b.w, b.h)
+        return
+    end
     S.ApplyScale(f, S.FitScale(f:GetWidth(), f:GetHeight()))
 end
 S.ScaleWindow = scaleWindow
@@ -4593,7 +4662,7 @@ end
 -- more: only one shows, and a strip of tabs like a browser's lies over its header (icon, name,
 -- a badge with what is left to do). The tab chosen last is remembered. The state is shared by
 -- every copy of the skin (GulliHUD.side); the newest copy lays it out.
-local SIDE_V = 3
+local SIDE_V = 4
 local SIDE_GAP = 8
 local SIDE_TAB_H = S.HEADER_H - 8
 
@@ -4773,21 +4842,20 @@ local function sideLayout(T)
         local shownAH = ah and ah.IsShown and ah:IsShown()
         local vendor = MerchantFrame and MerchantFrame.IsShown and MerchantFrame:IsShown() and MerchantFrame
         if not shownAH and vendor then ah = vendor end
-        if ah then
-            w:ClearAllPoints()
-            w:SetPoint("TOPLEFT", ah, "TOPRIGHT", SIDE_GAP, 0)
-        end
         -- Every window of this place has one size, so the tabs stand still when it changes: no
-        -- opening motion (it would carry the strip along) and the same scale for each.
+        -- opening motion (it would carry the strip along) and the same scale for each; on a
+        -- small screen that scale fits the room beside the game's window (S.PlaceBeside).
         local was = T.shown[cur.key]
         T.shown[cur.key] = true
         rawset(w, "quietShow", true)
         w:Show()
         rawset(w, "quietShow", false)
-        if not was then
+        if ah then
+            S.PlaceBeside(w, ah, SIDE_GAP, S.NARROW_W, S.DOCK_H)
+        elseif not was then
             S.ApplyScale(w, S.FitScale(S.NARROW_W, S.DOCK_H))
-            if w.Raise then w:Raise() end
         end
+        if not was and w.Raise then w:Raise() end
     end
     T.switching = false
     if w and #list > 1 then sideDraw(T, list, w)
