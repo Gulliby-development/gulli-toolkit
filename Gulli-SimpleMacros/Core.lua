@@ -8,7 +8,7 @@ local L = ns.L
 
 ns.DEFAULTS = { mod = "shift", mouse = true, focus = true, self = true, next = true, auto = true, toast = true }
 -- A macro's own options, in the order its card shows them.
-ns.OPTS = { "attack", "pet", "cancel", "chan" }
+ns.OPTS = { "attack", "pet", "cancel", "chan", "leave", "shift", "forms", "pp", "low" }
 -- The key and the targets: one general value for every macro (ns.db), which a macro follows
 -- until the player gives it a value of its own (ns.cdb.opts[key]).
 ns.SHARED = { "mod", "mouse", "focus", "self", "next" }
@@ -34,12 +34,17 @@ ns.FIXED_ICON = {
     HUN_PETATTACK = "Interface\\Icons\\Ability_GhoulFrenzy",
     HUN_PETFOLLOW = "Interface\\Icons\\Ability_Tracking",
     HUN_PETMOVE = "Interface\\Icons\\Ability_Hunter_Pet_Goto",
+    WLK_PET = "Interface\\Icons\\Ability_GhoulFrenzy",
+    ROG_POISON_MH = "Interface\\Icons\\Ability_Poisons",
+    ROG_POISON_OH = "Interface\\Icons\\Ability_Rogue_DualWeild",
+    PAL_DUMMY = "Interface\\Icons\\INV_Crate_06",
 }
 -- A macro that casts no spell gets this picture on the bar; the question mark would stay a "?".
 ns.BAR_ICON = {
     ALL_NEXT = "Ability_Hunter_SniperShot", ALL_FOCUS = "Ability_Hunter_MarkedForDeath",
     ALL_ASSIST = "Ability_Hunter_Pathfinding", HUN_PETATTACK = "Ability_GhoulFrenzy",
     HUN_PETFOLLOW = "Ability_Tracking", HUN_PETMOVE = "Ability_Hunter_Pet_Goto", HUN_GROWL = "Ability_Physical_Taunt",
+    WLK_PET = "Ability_GhoulFrenzy",
 }
 -- A macro whose body may cast nothing (the melee case of ALL_ATTACK) gets this picture only
 -- then; else #showtooltip shows the spell it shoots.
@@ -67,6 +72,11 @@ ns.OPT_ICON = {
     pet = "Interface\\Icons\\Ability_Hunter_BeastCall",
     cancel = "Interface\\Icons\\Ability_Druid_CatForm",
     chan = "Interface\\Icons\\Spell_Shadow_SiphonMana",
+    leave = "Interface\\Icons\\Ability_Druid_TravelForm",
+    pp = "Interface\\Icons\\INV_Misc_Bag_11",
+    low = "Interface\\Icons\\Spell_Holy_GreaterHeal",
+    shift = "Interface\\Icons\\Spell_Nature_WispSplode",
+    forms = "Interface\\Icons\\Ability_Racial_BearForm",
     pick = "Interface\\Icons\\Spell_Holy_SealOfWisdom",
     auto = "Interface\\Icons\\Spell_ChargePositive",
     toast = "Interface\\Icons\\INV_Letter_15",
@@ -128,6 +138,14 @@ function ns.Known(id)
             return true
         end
     end
+    return false
+end
+
+-- This very rank, by its id alone.
+function ns.KnownRank(id)
+    if pretend then return ns.SpellName(id) ~= nil end
+    if C_SpellBook and C_SpellBook.IsSpellKnownOrInSpellBook and C_SpellBook.IsSpellKnownOrInSpellBook(id) then return true end
+    if IsPlayerSpell and IsPlayerSpell(id) then return true end
     return false
 end
 
@@ -199,6 +217,10 @@ local BASE = {
     X = { "[@mouseover,harm,nodead]", "[harm,nodead]" },
     F = { "[MOD]", "[@focus,harm,nodead]", "[@mouseover,harm,nodead]", "[harm,nodead]" },
     D = { "[@mouseover,help,dead]", "[help,dead]" },
+    -- a friend: the unit under the mouse, the focus, the target, yourself (Power Infusion)
+    HF = { "[@mouseover,help,nodead]", "[@focus,help,nodead]", "[help,nodead]", "[@player]" },
+    -- an enemy, and with the key held the focus (a DoT or a taunt on a second enemy)
+    XF = { "[MOD,@focus,harm,nodead]", "[@mouseover,harm,nodead]", "[harm,nodead]" },
 }
 
 -- The target groups of {T} or {T:extra} for these options.
@@ -209,7 +231,7 @@ function ns.Targets(kind, extra, opt, mod)
         if g:find("@mouseover", 1, true) and not opt("mouse") then skip = true end
         if g == "[mod:alt,@player]" and (extra or not opt("self") or mod == "alt") then skip = true end
         -- without the focus a focus macro goes to the unit under the mouse, then to the target
-        if kind == "F" and not opt("focus") and (g:find("MOD", 1, true) or g:find("@focus", 1, true)) then skip = true end
+        if not opt("focus") and (g:find("@focus", 1, true) or (kind == "F" and g:find("MOD", 1, true))) then skip = true end
         if not skip then
             g = g:gsub("MOD", "mod:" .. mod)
             if extra and extra ~= "" then g = g:sub(1, -2) .. "," .. extra .. "]" end
@@ -223,13 +245,30 @@ local function firstKnown(list)
     for _, id in ipairs(list or {}) do if ns.Known(id) then return id end end
 end
 
+-- Can a choice be taken now: its spell is known, or its item list has an item.
+function ns.PickThere(p)
+    if p.list then return ns.BestItem(p.list) ~= nil end
+    return ns.Known(p[1])
+end
+
+-- A choice's name and picture: its spell's, or for an item list its text and the item's icon.
+function ns.PickLabel(p)
+    if p.list then
+        local id = ns.BestItem(p.list)
+        local icon = id and ((C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id))
+            or (GetItemIcon and GetItemIcon(id))) or nil
+        return L[p.label], icon
+    end
+    return ns.SpellName(p[1]), ns.SpellIcon(p[1])
+end
+
 -- The pick of a macro with choices: the player's if known, else the first known.
 function ns.Pick(def, picks)
     if not def.picks then return nil end
     local i = picks and picks[def.key]
     local p = i and def.picks[i]
-    if p and ns.Known(p[1]) then return i end
-    for j, q in ipairs(def.picks) do if ns.Known(q[1]) then return j end end
+    if p and ns.PickThere(p) then return i end
+    for j, q in ipairs(def.picks) do if ns.PickThere(q) then return j end end
 end
 
 -- The spell a macro needs (an id), true when it needs none, nil when it is not learned.
@@ -270,6 +309,13 @@ local function token(kind, num, def, pick)
             if name and sub and sub ~= "" then return named(n, name .. "(" .. sub .. ")") end
             return named(n)
         end
+    elseif kind == "R" then
+        -- one rank on purpose (a cheap heal): only that very rank, never another by its name
+        if n and ns.KnownRank(n) then
+            local name = ns.SpellName(n)
+            local sub = C_Spell and C_Spell.GetSpellSubtext and C_Spell.GetSpellSubtext(n)
+            if name and sub and sub ~= "" then return named(n, name .. "(" .. sub .. ")") end
+        end
     elseif kind == "a" then
         local id = firstKnown(def.alts and def.alts[n or 1])
         return id and named(id)
@@ -302,12 +348,24 @@ ns.ITEM_PICK = { petfood = ns.PetFood }
 -- The best item of a list in the bags, else the one the highest known spell makes.
 function ns.BestItem(list)
     if ns.ITEM_PICK[list] then return ns.ITEM_PICK[list]() end
-    for _, it in ipairs(ns.ITEMS[list] or {}) do
+    local items = ns.ITEMS[list] or {}
+    for _, it in ipairs(items) do
         if itemCount(it[1]) > 0 then return it[1] end
     end
-    for _, it in ipairs(ns.ITEMS[list] or {}) do
-        if ns.Known(it[2]) then return it[1] end
+    for _, it in ipairs(items) do
+        if it[2] and ns.Known(it[2]) then return it[1] end
     end
+    -- a bought item (a poison, a target dummy): the lowest of the list until the bags hold one,
+    -- so the macro is whole from the start
+    if items.any and #items > 0 then return items[#items][1] end
+end
+
+function ns.ItemName(id)
+    if C_Item and C_Item.GetItemNameByID then
+        local ok, n = pcall(C_Item.GetItemNameByID, id)
+        if ok and n and n ~= "" then return n end
+    end
+    if GetItemInfo then return (GetItemInfo(id)) end
 end
 
 -- Every $ and & token of a text; nil when one is not there.
@@ -318,7 +376,19 @@ local function resolve(text, def, pick)
         if not v then missing = true return "" end
         return v
     end)
+    -- %n<list>: the name of the list's item (a target dummy is targeted by it)
+    out = out:gsub("%%n(%l+)", function(list)
+        local id = ns.BestItem(list)
+        local name = id and ns.ItemName(id)
+        if not name then missing = true return "" end
+        return name
+    end)
     out = out:gsub("&(%a+)", function(list)
+        -- &P: the item list of the player's pick
+        if list == "P" then
+            local p = pick and def.picks and def.picks[pick]
+            list = p and p.list or ""
+        end
         local id = ns.BestItem(list)
         if not id then missing = true return "" end
         return "item:" .. id
@@ -356,7 +426,8 @@ local function partOf(groups, name)
     local mod
     for _, g in ipairs(groups) do
         local m = g:match("mod:(%a+)")
-        if m and g ~= "[mod:alt,@player]" then mod = m end
+        -- the key of a focus group only picks who gets the spell, not which spell
+        if m and g ~= "[mod:alt,@player]" and not g:find("@focus", 1, true) then mod = m end
     end
     return mod and (L[MOD_LABEL[mod]] .. ": " .. name) or name, mod
 end
@@ -402,15 +473,20 @@ end
 function ns.Applies(def)
     local t = def.text
     return {
-        mod = t:find("{M[23]?}") or t:find("{NM}", 1, true) or t:find("{F") or nil,
+        mod = t:find("{M[23]?}") or t:find("{NM}", 1, true) or t:find("{F") or t:find("{XF") or nil,
         mouse = t:find("{H") or t:find("{X") or t:find("{D") or t:find("{F[}:]") or nil,
-        focus = t:find("{F") or nil,
+        focus = t:find("{F") or t:find("{XF") or t:find("{HF") or nil,
         self = t:find("{H}", 1, true) or nil,
         attack = t:find("{ATK}", 1, true) or nil,
         pet = t:find("{PET}", 1, true) or nil,
         cancel = t:find("{CF}", 1, true) or nil,
         chan = def.chan and true or nil,
         next = t:find("{NX}", 1, true) or nil,
+        leave = t:find("{?leave}", 1, true) or nil,
+        pp = t:find("{?pp}", 1, true) or nil,
+        low = t:find("{?low}", 1, true) or nil,
+        shift = t:find("{?shift}", 1, true) or nil,
+        forms = t:find("{?forms}", 1, true) or nil,
     }
 end
 
@@ -434,6 +510,17 @@ function ns.Build(def, opt, mod, pick)
         end
     end
     for raw in (def.text .. "|"):gmatch("([^|]*)|") do
+        -- {?name}line: the line is there only while the macro's option is on
+        -- ({?!name}line: only while it is off)
+        -- {?k123}line: only while the spell (a talent) is known
+        local neg, cond, rest = raw:match("^{%?(!?)(%w+)}(.*)$")
+        local extra = cond ~= nil and neg == ""
+        if cond then
+            local talent = tonumber(cond:match("^k(%d+)$"))
+            local on
+            if talent then on, extra = ns.Known(talent), false else on = opt(cond) end
+            raw = ((on and true or false) == (neg == "")) and rest or ""
+        end
         local lt = LINE_TOKENS[raw]
         if lt then
             if opt(lt[1]) then lines[#lines + 1] = lt[2] end
@@ -471,7 +558,8 @@ function ns.Build(def, opt, mod, pick)
                 end
                 if #kept > 0 then
                     lines[#lines + 1] = cmd .. " " .. table.concat(kept, "; ")
-                    if tip == nil and cmd == "/cast" then tip = not always and tipName(def, names) or false end
+                    -- a line behind an option never names the macro (Pick Pocket before the opener)
+                    if tip == nil and cmd == "/cast" and not extra then tip = not always and tipName(def, names) or false end
                 end
             elseif cmd == "/castsequence" then
                 local groups, arg = splitClause(rest)
@@ -601,10 +689,10 @@ function ns.Opt(key, o)
     if own ~= nil then return own end
     if o == "mod" or ns.GLOBAL_OPTS[o] then return ns.General(o) end
     -- a macro that only waits for another spell's channel starts without it (chanOff)
-    if o == "chan" then
-        local d = ns.Def(key)
-        if d and d.chanOff then return false end
-    end
+    local d = ns.Def(key)
+    if o == "chan" and d and d.chanOff then return false end
+    -- an option a template starts without (def.off)
+    if d and d.off and d.off[o] then return false end
     return true
 end
 
@@ -701,7 +789,18 @@ local SHORTER = { {}, { self = true }, { self = true, mouse = true }, { self = t
 function ns.BodyOf(def)
     local pick = ns.Pick(def, ns.cdb.picks)
     local body, why, parts
-    for _, off in ipairs(SHORTER) do
+    -- the focus of a DoT, a taunt or a friendly spell is an extra: it goes before anything else
+    local side = def.text:find("{XF", 1, true) or def.text:find("{HF", 1, true)
+    local steps = SHORTER
+    if side then
+        steps = { {} }
+        for _, off in ipairs(SHORTER) do
+            local o2 = { focus = true }
+            for k in pairs(off) do o2[k] = true end
+            steps[#steps + 1] = o2
+        end
+    end
+    for _, off in ipairs(steps) do
         body, why, parts = ns.Build(def, function(o) return not off[o] and ns.Opt(def.key, o) end,
             ns.Opt(def.key, "mod"), pick)
         if why ~= "long" then return body, why, parts end
@@ -1016,6 +1115,10 @@ function ns.KeyRows(info, parts)
     for _, r in ipairs(seqs) do steps(r.seq) end
     -- a macro whose name does not say what it presses (which trinket slot) says so in a line
     if info.def.note then rows[#rows + 1] = { hint = L[info.def.note] } end
+    -- a DoT or a taunt: the same key held sends it to the focus
+    if info.def.text:find("{XF", 1, true) and ns.Opt(info.key, "focus") then
+        rows[#rows + 1] = { hint = L.FOCUS_KEY_HINT:format(L["MOD_" .. ns.Opt(info.key, "mod")]) }
+    end
     return rows, false
 end
 

@@ -2463,6 +2463,11 @@ S.simplemacros = {
         ns.OpenSettings(true)
     end) },
     hunter = { spec = smSpec("HUNTER", { 0, 46, 5 }), open = function(ns) ns.Toggle(); ns.Select("HUN_HYBRID"); ns.Refresh() end },
+    -- 1.11.0: a pick of items (a poison), a form button's own options, a DoT with the focus on the key
+    poison = { spec = smSpec("ROGUE", { 31, 20, 0 }), open = function(ns) ns.Toggle(); ns.Select("ROG_POISON_MH"); ns.Refresh() end },
+    forms = { spec = smSpec("DRUID", { 0, 46, 5 }), open = function(ns) ns.Toggle(); ns.Select("DRU_BEAR"); ns.Refresh() end },
+    dot = { spec = smSpec("WARLOCK", { 30, 0, 21 }), open = function(ns) ns.Toggle(); ns.Select("WLK_CORRUPTION"); ns.Refresh() end },
+    lowheal = { spec = smPriest, open = smOpen(function(ns) ns.SetOpt("PRI_HEAL", "low", true); ns.Select("PRI_HEAL") end) },
 }
 
 -- Worth It: a level 20 hunter in Westfall with small bags, one chain in the log.
