@@ -5605,4 +5605,73 @@ test("boss loot card: rows for the class at the left, rows by kind for the rest,
     eq(shown(g.cells), 1)
 end)
 
+test("In Demand: the week's set is learned, the others wait, its dungeons come first", function()
+    Fake({ level = 60, now = 1000 })
+    local ns = Load()
+    ns.db.mainOnly = false -- the sets are no levelling chain: shown with Chains only off
+    local reset = 3 * 86400
+    C_DateAndTime = { GetSecondsUntilWeeklyReset = function() return reset end }
+    local function stateIn(key, id)
+        local q = ns.Quests(key, 60)
+        for _, g in ipairs({ "log", "take", "later" }) do
+            for _, e in ipairs(q[g]) do if e.id == id then return g, e end end
+        end
+    end
+    -- nothing known yet: every set can be taken, the contents are as before
+    eq(ns.InDemand(), nil)
+    eq((stateIn("ST", 96088)), "take")
+    eq((stateIn("LBRS", 96075)), "take")
+    eq(#ns.InDemandKeys(60), 0)
+    -- the quest page of another quest notes nothing
+    GetQuestID = function() return 168 end
+    W.Fire("QUEST_DETAIL")
+    eq(ns.InDemand(), nil)
+    -- Pix's list offers Titan Relics
+    C_GossipInfo = { GetAvailableQuests = function() return { { questID = 96088 } } end }
+    W.Fire("GOSSIP_SHOW")
+    eq(ns.InDemand(), 96088)
+    eq((stateIn("ST", 96088)), "take")
+    local g, e = stateIn("LBRS", 96075)
+    eq(g, "later"); eq(e.why, "WHY_NOT_WEEK")
+    eq(ns.NeedText(e.need, e.why), ns.L.WHY_NOT_WEEK)
+    eq(table.concat(ns.InDemandKeys(60), ","), "ST,BLACKMAW,SHAPERS")
+    eq(ns.InDemandOf("BLACKMAW", 60), true); eq(ns.InDemandOf("BRD", 60), false)
+    eq(#ns.InDemandKeys(59), 0, "only for level 60")
+    -- the contents put the week's dungeons first, under their own head
+    local all = ns.Dungeons(60)
+    local list = ns.Contents(all, "level", 60, {}, false)
+    eq(list[1].head, ns.L.G_IN_DEMAND)
+    eq(list[2].d.key, "ST"); eq(list[3].d.key, "BLACKMAW"); eq(list[4].d.key, "SHAPERS")
+    local seen = 0
+    for _, r in ipairs(list) do if r.d and r.d.key == "ST" then seen = seen + 1 end end
+    eq(seen, 1, "a dungeon once")
+    local st
+    for _, d in ipairs(all) do if d.key == "ST" then st = d end end
+    local chip
+    for _, c in ipairs(ns.TitlePage(st, 60, "level").chips) do if c.key == "demand" then chip = c end end
+    assert(chip and chip.value == ns.L.CHIP_DEMAND_WEEK, "the In Demand chip on the title page")
+    -- the raids' shelf has no such group
+    local raids = ns.Contents(all, "raids", 60, {}, false, "raids")
+    for _, r in ipairs(raids) do assert(r.head ~= ns.L.G_IN_DEMAND) end
+    -- the accept of another set's quest moves the week (the game offers only the week's)
+    W.Fire("QUEST_ACCEPTED", 96076)
+    eq(ns.InDemand(), 96076)
+    -- the quest handed in: done, the others closed, nothing put first any more
+    W.done[96076] = true
+    eq(ns.InDemand(), 96076)
+    eq(#ns.InDemandKeys(60), 0)
+    eq((ns.Contents(all, "level", 60, {}, false))[1].head ~= ns.L.G_IN_DEMAND, true)
+    W.done[96076] = nil
+    -- the weekly reset forgets the noted set
+    W.now = W.now + reset + 1
+    eq(ns.InDemand(), nil)
+    -- a broken save and a client without the reset time note nothing
+    GulliDungeonPrepDB.inDemand = "x"
+    eq(ns.InDemand(), nil)
+    C_DateAndTime = nil
+    eq(ns.NoteInDemand(96088), false)
+    eq(ns.InDemand(), nil)
+    C_GossipInfo, GetQuestID = nil, nil
+end)
+
 W.finish()

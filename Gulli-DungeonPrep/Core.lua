@@ -369,6 +369,78 @@ local function entryOf(id, q)
     return entry
 end
 
+-- The weekly quest In Demand (Pix Xizzix, Booty Bay, level 60) asks for one set of three
+-- dungeon items a week; the data lists all four sets as copies of one quest (q[10]). The set
+-- of the week is learned when the player sees it (the quest page, Pix's list, the accept),
+-- kept account-wide until the weekly reset, and the other sets wait as "not this week".
+-- A new set is a row here, with a case in the In Demand test.
+ns.IN_DEMAND = {
+    [96075] = { "LBRS", "UBRS", "BRD" },        -- Blackrock Legal Records
+    [96076] = { "DME", "DMW", "DMN" },          -- Ancient Elven Curiosities
+    [96087] = { "SCHOLO", "STRATU", "STRATL" }, -- Plague Records
+    [96088] = { "ST", "BLACKMAW", "SHAPERS" },  -- Titan Relics
+}
+
+local function clock() return (time and time()) or 0 end
+
+-- Notes the set the game offers this week. Only a quest of ns.IN_DEMAND counts.
+function ns.NoteInDemand(id)
+    if type(id) ~= "number" or not ns.IN_DEMAND[id] or not ns.db then return false end
+    local left = C_DateAndTime and C_DateAndTime.GetSecondsUntilWeeklyReset
+        and C_DateAndTime.GetSecondsUntilWeeklyReset()
+    if type(left) ~= "number" or left <= 0 then return false end
+    local was = ns.InDemand()
+    ns.db.inDemand = { q = id, till = clock() + left }
+    return was ~= id
+end
+
+-- This week's set: its quest id and whether this character handed it in, or nil while the
+-- week's set is not known. A quest of the sets in the log or handed in is this week's (the
+-- game takes it away at the weekly reset), else what was noted this week.
+function ns.InDemand()
+    for id in pairs(ns.IN_DEMAND) do
+        if questDone(id) then return id, true end
+    end
+    for id in pairs(ns.IN_DEMAND) do
+        if onQuest(id) then return id, false end
+    end
+    local w = ns.db and ns.db.inDemand
+    if type(w) == "table" and type(w.q) == "number" and ns.IN_DEMAND[w.q]
+        and type(w.till) == "number" and w.till > clock() then
+        return w.q, false
+    end
+    return nil
+end
+
+-- The dungeons of the week's set while it waits for this character (known, not handed in,
+-- level 60): a list of keys, empty otherwise.
+function ns.InDemandKeys(level)
+    level = level or (UnitLevel and UnitLevel("player")) or 1
+    local id, done = ns.InDemand()
+    if not id or done then return {} end
+    local q = data().quest[id]
+    if level < ((q and q[3]) or 60) then return {} end
+    return ns.IN_DEMAND[id]
+end
+
+function ns.InDemandOf(key, level)
+    for _, k in ipairs(ns.InDemandKeys(level)) do if k == key then return true end end
+    return false
+end
+
+-- Pix Xizzix's list: the quest he offers is the week's.
+function ns.NoteInDemandGossip()
+    local G = C_GossipInfo
+    if not (G and G.GetAvailableQuests) then return false end
+    local ok, list = pcall(G.GetAvailableQuests)
+    if not ok or type(list) ~= "table" then return false end
+    local changed = false
+    for _, q in ipairs(list) do
+        if type(q) == "table" and ns.NoteInDemand(q.questID) then changed = true end
+    end
+    return changed
+end
+
 -- Where a quest stands for this character: "done", "hidden", "log", "closed" (another quest
 -- of its group was taken), "later" (with entry.why and entry.need) or "take".
 local function stateOf(entry, q, level)
@@ -377,6 +449,13 @@ local function stateOf(entry, q, level)
     if ns.Hidden(id) then return "hidden" end
     if onQuest(id) then return "log" end
     for _, other in ipairs(q[10] or {}) do if questDone(other) then return "closed" end end
+    if ns.IN_DEMAND[id] then
+        local week = ns.InDemand()
+        if week and week ~= id then
+            entry.why = "WHY_NOT_WEEK"
+            return "later"
+        end
+    end
     local pre = true
     for _, p in ipairs(q[8] or {}) do if not questDone(p) then pre = false end end
     if #(q[9] or {}) > 0 then
@@ -975,7 +1054,8 @@ end
 
 -- Where an earlier quest starts, as one line ("Name (who, zone)"), or just its name;
 -- "After: Name" while that quest is in the log.
-function ns.NeedText(need)
+function ns.NeedText(need, why)
+    if why == "WHY_NOT_WEEK" then return L.WHY_NOT_WEEK end
     if not need then return L.WHY_EARLIER end
     if not need.name then return L.WHY_EARLIER end
     -- The earlier quest is in the log: nothing to go and take, it opens when that one is handed in.
@@ -1410,11 +1490,23 @@ local function onEvent(self, event, a1, ...)
         end
         self:RegisterEvent("QUEST_ACCEPTED")
         self:RegisterEvent("QUEST_TURNED_IN")
+        self:RegisterEvent("QUEST_DETAIL")
+        self:RegisterEvent("GOSSIP_SHOW")
         self:RegisterEvent("PLAYER_MONEY")
         self:RegisterEvent("CHAT_MSG_MONEY")
         self:RegisterEvent("PLAYER_XP_UPDATE")
         return
     end
+    -- The In Demand set of the week: noted only when it is one of the sets.
+    if event == "QUEST_DETAIL" or event == "GOSSIP_SHOW" then
+        local changed
+        if event == "GOSSIP_SHOW" then changed = ns.NoteInDemandGossip()
+        else changed = ns.NoteInDemand(GetQuestID and GetQuestID()) end
+        if changed and ns.Refresh then ns.Refresh() end
+        return
+    end
+    -- (QUEST_ACCEPTED gives the quest id first; an older client the log index, then the id)
+    if event == "QUEST_ACCEPTED" and not ns.NoteInDemand(a1) then ns.NoteInDemand((...)) end
     -- The run tracker's numbers (Run.lua): coins picked up and experience.
     if event == "PLAYER_MONEY" then if ns.RunMoney then ns.RunMoney() end return end
     if event == "CHAT_MSG_MONEY" then if ns.RunLootMoney then ns.RunLootMoney() end return end

@@ -144,7 +144,7 @@ local function questTooltip(owner, item)
         GameTooltip:AddLine(L.TT_TO:format(ns.Where({ who = q.turnin.who, area = q.turnin.area })), 1, 1, 1)
     end
     if q.steps and q.steps > 1 then GameTooltip:AddLine(L.STEP:format(q.step, q.steps), 0.7, 0.7, 0.7) end
-    if q.need then GameTooltip:AddLine(ns.NeedText(q.need), 1, 0.5, 0.25, true) end
+    if q.need or q.why == "WHY_NOT_WEEK" then GameTooltip:AddLine(ns.NeedText(q.need, q.why), 1, 0.5, 0.25, true) end
     if q.targets and #q.targets > 0 then
         GameTooltip:AddLine(L.TT_MOBS:format(table.concat(q.targets, ", ")), 0.7, 0.7, 0.7, true)
     end
@@ -484,7 +484,7 @@ local function fillRow(r, item)
         local where = not item.indent and ns.Where(q) or ""
         if where ~= "" then ahead[2] = where end
     elseif group == "later" then
-        ahead[1] = "» " .. (q.why == "WHY_LEVEL" and L.WHY_LEVEL:format(q.minLevel) or ns.NeedText(q.need))
+        ahead[1] = "» " .. (q.why == "WHY_LEVEL" and L.WHY_LEVEL:format(q.minLevel) or ns.NeedText(q.need, q.why))
     elseif group == "log" then
         if q.turnin and q.turnin.who ~= "" then ahead[1] = L.HAND_TO:format(q.turnin.who) end
         local others = ns.GroupOn(q.id)
@@ -2841,7 +2841,7 @@ function ns.FillDetail(level)
     elseif q.state == "later" and q.why == "WHY_LEVEL" then
         lineAt(d.need, L.WHY_LEVEL:format(q.minLevel))
     elseif q.state == "later" then
-        lineAt(d.need, ns.NeedText(q.need))
+        lineAt(d.need, ns.NeedText(q.need, q.why))
     else
         lineAt(d.need, "")
     end
