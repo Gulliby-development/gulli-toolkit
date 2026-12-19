@@ -2864,6 +2864,63 @@ test("guild message of the day: a notice once per text, nothing for a secret one
     issecretvalue, IsInGuild, GetGuildRosterMOTD = nil, nil, nil
 end)
 
+test("sound follows the device: one restart per change, only on the system default device", function()
+    local ns = tweakNs()
+    local SD = ns.SoundDevice
+    local cv = { Sound_EnableAllSound = "1", Sound_OutputDriverIndex = "0" }
+    GetCVar = function(k) return cv[k] end
+    local drivers, voice, restarts, timers = { "Speakers" }, {}, 0, {}
+    Sound_GameSystem_GetNumOutputDrivers = function() return #drivers end
+    Sound_GameSystem_GetOutputDriverNameByIndex = function(i) return drivers[i + 1] end
+    Sound_GameSystem_RestartSoundSystem = function() restarts = restarts + 1 end
+    C_VoiceChat = { GetAvailableOutputDevices = function() return voice end }
+    local clock = 100
+    GetTime = function() return clock end
+    C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end }
+    local function settle() local list = timers; timers = {}; for _, fn in ipairs(list) do fn() end end
+    ns.SetTweak("soundDevice", true)
+    eq(restarts, 0, "never a restart at the start")
+    -- a burst of driver events with the same list: nothing
+    SD.OnEvent(nil, "SOUND_DEVICE_UPDATE"); SD.OnEvent(nil, "SOUND_DEVICE_UPDATE"); settle()
+    eq(restarts, 0)
+    -- headphones plugged in: one restart for the whole burst
+    drivers[2] = "Headphones"
+    SD.OnEvent(nil, "SOUND_DEVICE_UPDATE"); SD.OnEvent(nil, "SOUND_DEVICE_UPDATE"); settle()
+    eq(restarts, 1, "one restart per burst")
+    -- the events of our own restart are let go
+    SD.OnEvent(nil, "SOUND_DEVICE_UPDATE"); settle()
+    eq(restarts, 1)
+    clock = clock + SD.QUIET + 1
+    -- the voice service comes up: its first list is a baseline, then a switch restarts
+    voice = { { deviceID = "default", isSystemDefault = true } }
+    SD.OnEvent(nil, "VOICE_CHAT_OUTPUT_DEVICES_UPDATED"); settle()
+    eq(restarts, 1, "the voice list's first answer is no change")
+    SD.OnEvent(nil, "VOICE_CHAT_OUTPUT_DEVICES_UPDATED"); settle()
+    eq(restarts, 2, "the system switched its default device")
+    clock = clock + SD.QUIET + 1
+    -- a device picked in the game's options, or the sound off: nothing to follow
+    cv.Sound_OutputDriverIndex = "2"
+    SD.OnEvent(nil, "VOICE_CHAT_OUTPUT_DEVICES_UPDATED"); settle()
+    eq(restarts, 2)
+    cv.Sound_OutputDriverIndex, cv.Sound_EnableAllSound = "0", "0"
+    SD.OnEvent(nil, "VOICE_CHAT_OUTPUT_DEVICES_UPDATED"); settle()
+    eq(restarts, 2)
+    cv.Sound_EnableAllSound = "1"
+    -- in a fight it waits for the end of the fight
+    local later
+    ns.Skin.AfterCombat = function(_, fn) later = fn end
+    SD.OnEvent(nil, "VOICE_CHAT_OUTPUT_DEVICES_UPDATED"); settle()
+    eq(restarts, 2); later(); eq(restarts, 3)
+    clock = clock + SD.QUIET + 1
+    -- switched off: a waiting look does nothing
+    SD.OnEvent(nil, "VOICE_CHAT_OUTPUT_DEVICES_UPDATED")
+    ns.SetTweak("soundDevice", false)
+    settle()
+    eq(restarts, 3)
+    GetCVar, Sound_GameSystem_GetNumOutputDrivers, Sound_GameSystem_GetOutputDriverNameByIndex = nil, nil, nil
+    Sound_GameSystem_RestartSoundSystem, C_VoiceChat, C_Timer = nil, nil, nil
+end)
+
 test("appearance collector: new looks get a line and keep junk selling away, by its switches", function()
     local ns = tweakNs()
     -- item 1: new look; 2: a known look from another item; 3: another class's; 4: known
