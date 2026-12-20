@@ -182,7 +182,8 @@ ns.SLOT_ICON = {
 }
 -- The pools the slots pick from: data slot names.
 -- Distilled Firewater gives attack power like Juju Might, so it is one of the elixirs (the two
--- never stack); the drink slot is alcohol only.
+-- never stack); its attack power is melee only (Raidfold's stack checker), so a hunter or a caster
+-- never gets it. The drink slot is alcohol only.
 local POOL = {
     -- no scrolls: they never stack with a priest's or mage's buff, which a raid always has (owner, 2026-12-17)
     flask = { flask = true }, elixir1 = { elixir = true, familiar = true, misc = true, firewater = true },
@@ -724,7 +725,7 @@ local function candidates(slot, env)
     else
         local pool = POOL[slot]
         for id, it in pairs(items) do
-            if pool[it.slot] and not (it.melee and env.spell) then
+            if pool[it.slot] and not (it.melee and env.spell) and not (it.slot == "firewater" and not env.melee) then
                 local s = ns.Score({ stats = (ns.Counted(it)), pct = it.pct }, w)
                 -- Hyjal's and Barrow Deeps' flasks give their second stat only there
                 if it.zone and not env.zoneRaid then s = ns.Score({ stats = { STAMINA = (it.stats or {}).STAMINA } }, w) end

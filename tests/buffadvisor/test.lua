@@ -1844,4 +1844,28 @@ test("Stamina, Intellect and Spirit come from the raid's buffs: elixirs count on
     assert(seen, "Greater Intellect stays in the Library")
 end)
 
+
+test("Firewater is melee attack power: never for a hunter (Raidfold's stack checker)", function()
+    for _, cls in ipairs({ { "HUNTER", { 0, 31, 0 } }, { "HUNTER", { 0, 0, 31 } }, { "HUNTER", { 31, 0, 0 } } }) do
+        Fake({ class = cls[1], instance = "raid", tabs = cls[2] })
+        local ns = enter(Load())
+        local k = ns.Kit()
+        for _, list in ipairs({ k, k.extra or {} }) do
+            for _, r in ipairs(list) do
+                assert(not (r.pick and ns.Item(r.pick).slot == "firewater"), "no Firewater picked")
+                for _, o in ipairs(r.list or {}) do assert(ns.Item(o.id).slot ~= "firewater", "nor offered") end
+            end
+        end
+    end
+    -- a melee class still gets it offered
+    Fake({ class = "WARRIOR", instance = "raid", tabs = { 0, 31, 0 } })
+    local ns = enter(Load())
+    local seen = false
+    for _, r in ipairs(ns.Kit()) do
+        for _, o in ipairs(r.list or {}) do if ns.Item(o.id).slot == "firewater" then seen = true end end
+        if r.pick and ns.Item(r.pick).slot == "firewater" then seen = true end
+    end
+    assert(seen, "a warrior sees Firewater")
+end)
+
 W.finish()
