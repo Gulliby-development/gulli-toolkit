@@ -1878,9 +1878,9 @@ test("Firewater is melee attack power: never for a shooting hunter (Raidfold's s
 end)
 
 test("only elixirs give way to the raid's buffs: Blasted Lands buffs and drinks keep every stat", function()
-    -- Raidfold: "The three Blasted Lands buffs can't stack with each other, but they can stack with
-    -- elixirs and Jujus of the same stat"; Wowhead: a Blasted Lands buff stacks with every other
-    -- category, alcohol with "raid buffs that give the same stat". 1.8.0 counted nothing of them.
+    -- Raidfold: a Blasted Lands buff stacks with elixirs and Jujus of the same stat; Wowhead: it
+    -- stacks with every other category, and alcohol with raid buffs of the same stat. 1.8.0 counted
+    -- nothing of the Blasted Lands buffs' Stamina, Intellect and Spirit (#1325).
     Fake({})
     local ns = Load()
     local function whole(id, stat, v, what)

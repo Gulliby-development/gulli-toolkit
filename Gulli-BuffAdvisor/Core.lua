@@ -193,18 +193,17 @@ local POOL = {
 for i = 2, 8 do POOL["elixir" .. i] = POOL.elixir1 end
 -- WoW Forever counts each stat once among elixirs, Juju and class buffs, and three class buffs give
 -- more than any elixir: Power Word: Fortitude (Stamina), Arcane Intellect (Intellect) and Divine
--- Spirit (Spirit), with their group forms. Sources: Wowhead's Forever consumables guide ("Elixirs
--- and Juju ... does not stack with class buffs with same stat, specifically Spirit, Fortitude and
--- Intellect"), Raidfold's stack checker, which names only Arcane Intellect and Prayer of Spirit
--- ("a raid buff that gives more of the same stat overrides the elixir"), and the owner's reports
+-- Spirit (Spirit), with their group forms. Sources: Wowhead's Forever consumables guide, whose
+-- table names all three for elixirs and Juju; Raidfold's stack checker, whose note on raid buffs
+-- is about elixirs and names only Arcane Intellect and Prayer of Spirit; and the owner's reports
 -- of 2026-12-18, Greater Intellect, and 2026-12-20, Elixir of the Brute Force beside Fortitude.
 -- A raid always has them, so in the kit an elixir's share of these stats counts for nothing: the
 -- plain Intellect line gives nothing at all, the Brute Force only its Strength. The Library still
--- lists them whole. Only the elixir pool is covered: a Blasted Lands buff ("can stack with elixirs
--- and Jujus of the same stat", Raidfold; "stacks with every other category", Wowhead), alcohol
--- ("stacks with ... raid buffs that give the same stat", Wowhead), food and flasks keep every
--- stat, so no other slot ever goes into COVERED_POOL without a source that says so. The value
--- is the spell the stat comes from; a stat of the kind gets a row here.
+-- lists them whole. Only the elixir pool is covered. A Blasted Lands buff stacks with elixirs and
+-- Jujus of the same stat (Raidfold) and with every other category (Wowhead), alcohol with raid
+-- buffs of the same stat (Wowhead), and food and flasks were never in question, so they keep
+-- every stat: no other slot goes into COVERED_POOL without a source that says so (#1325). The
+-- value is the spell the stat comes from; a stat of the kind gets a row here.
 ns.COVERED = { STAMINA = 1243, INTELLECT = 1459, SPIRIT = 14752 }
 ns.COVERED_NAME = { STAMINA = "Power Word: Fortitude", INTELLECT = "Arcane Intellect", SPIRIT = "Divine Spirit" }
 local COVERED_POOL = { elixir = true, familiar = true, misc = true, firewater = true }
