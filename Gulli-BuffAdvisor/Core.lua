@@ -191,17 +191,23 @@ local POOL = {
     chili = { chili = true },
 }
 for i = 2, 8 do POOL["elixir" .. i] = POOL.elixir1 end
--- WoW Forever counts each stat once, from its strongest elixir, Juju or raid buff, and three raid
--- buffs give more than any consumable: Power Word: Fortitude (Stamina), Arcane Intellect
--- (Intellect) and Divine Spirit (Spirit), with their group forms (Wowhead's Forever consumables
--- guide, Raidfold's stacking table; owner's reports of 2026-12-18, Greater Intellect, and
--- 2026-12-20, Elixir of the Brute Force beside Fortitude). A raid always has them, so in the kit
--- an elixir's or Blasted Lands buff's share of these stats counts for nothing: the plain
--- Intellect line gives nothing at all, the Brute Force only its Strength. The Library still lists
--- them whole. The value is the spell the stat comes from; a stat of the kind gets a row here.
+-- WoW Forever counts each stat once among elixirs, Juju and class buffs, and three class buffs give
+-- more than any elixir: Power Word: Fortitude (Stamina), Arcane Intellect (Intellect) and Divine
+-- Spirit (Spirit), with their group forms. Sources: Wowhead's Forever consumables guide ("Elixirs
+-- and Juju ... does not stack with class buffs with same stat, specifically Spirit, Fortitude and
+-- Intellect"), Raidfold's stack checker, which names only Arcane Intellect and Prayer of Spirit
+-- ("a raid buff that gives more of the same stat overrides the elixir"), and the owner's reports
+-- of 2026-12-18, Greater Intellect, and 2026-12-20, Elixir of the Brute Force beside Fortitude.
+-- A raid always has them, so in the kit an elixir's share of these stats counts for nothing: the
+-- plain Intellect line gives nothing at all, the Brute Force only its Strength. The Library still
+-- lists them whole. Only the elixir pool is covered: a Blasted Lands buff ("can stack with elixirs
+-- and Jujus of the same stat", Raidfold; "stacks with every other category", Wowhead), alcohol
+-- ("stacks with ... raid buffs that give the same stat", Wowhead), food and flasks keep every
+-- stat, so no other slot ever goes into COVERED_POOL without a source that says so. The value
+-- is the spell the stat comes from; a stat of the kind gets a row here.
 ns.COVERED = { STAMINA = 1243, INTELLECT = 1459, SPIRIT = 14752 }
 ns.COVERED_NAME = { STAMINA = "Power Word: Fortitude", INTELLECT = "Arcane Intellect", SPIRIT = "Divine Spirit" }
-local COVERED_POOL = { elixir = true, familiar = true, misc = true, firewater = true, blasted = true }
+local COVERED_POOL = { elixir = true, familiar = true, misc = true, firewater = true }
 -- The stats of an item that count in the kit, and the covered stats it gives (nil when none).
 function ns.Counted(it)
     if type(it) ~= "table" or type(it.stats) ~= "table" or not COVERED_POOL[it.slot] then

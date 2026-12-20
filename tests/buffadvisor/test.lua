@@ -1503,9 +1503,10 @@ test("Blasted Lands, chili and the zone flasks", function()
     Fake({ class = "MAGE", instance = "raid", tabs = { 0, 31, 0 } })
     ns = enter(Load())
     eq(entry(ns, "chili"), nil, "a caster does not melee")
-    -- Cerebral Cortex is only Intellect, which Arcane Intellect gives more of: nothing for a mage
-    eq(entry(ns, "blasted"), nil, "no Blasted Lands buff for a mage")
-    for _, c in ipairs(ns.Kit()) do assert(c.pick ~= 8423 and c.pick ~= 8411, "no Cortex, no Lung Juice") end
+    -- a Blasted Lands buff stacks with the raid's buffs, so Cerebral Cortex keeps its Intellect
+    -- beside Arcane Intellect (Raidfold, Wowhead; 1.8.0 left the mage without one)
+    eq(entry(ns, "blasted").pick, 8423, "Cerebral Cortex Compound for a mage")
+    eq(entry(ns, "blasted").optional, false)
     for _, c in ipairs(entry(ns, "flask").list) do assert(not c.it.melee, "no melee flask for a caster") end
     -- outside a raid a zone flask is only its stamina
     Fake({ class = "WARRIOR", instance = "party", tabs = { 0, 31, 0 } })
@@ -1790,18 +1791,17 @@ end)
 
 test("Stamina, Intellect and Spirit come from the raid's buffs: elixirs count only for the rest", function()
     -- the stats Power Word: Fortitude, Arcane Intellect and Divine Spirit give count for nothing in
-    -- an elixir or a Blasted Lands buff; the plain Intellect line gives nothing at all
+    -- an elixir; the plain Intellect line gives nothing at all
     Fake({})
     local ns = Load()
     local counted, lost = ns.Counted(ns.Item(13453))
     eq(counted.STRENGTH, 18, "Brute Force keeps its Strength"); eq(counted.STAMINA, nil, "but not its Stamina")
     eq(lost[1], "STAMINA")
     eq(next((ns.Counted(ns.Item(9179)))), nil, "Greater Intellect gives nothing")
-    eq(next((ns.Counted(ns.Item(8411)))), nil, "Lung Juice gives nothing")
     eq((ns.Counted(ns.Item(250338))).CRIT, 2, "the Elixir of Sages keeps its crit")
     eq((ns.Counted(ns.Item(274274))).STAMINA, 30, "a flask is not an elixir")
     eq(ns.Item(13453).stats.STAMINA, 18, "the data stays whole")
-    local PURE = { [3383] = true, [250353] = true, [250354] = true, [9179] = true, [13447] = true, [8411] = true, [8423] = true }
+    local PURE = { [3383] = true, [250353] = true, [250354] = true, [9179] = true, [13447] = true }
     for _, cls in ipairs({ { "MAGE", { 0, 31, 0 } }, { "PRIEST", { 31, 0, 0 } }, { "WARLOCK", { 0, 0, 31 } },
                            { "DRUID", { 0, 0, 31 } }, { "PALADIN", { 31, 0, 0 } }, { "SHAMAN", { 0, 0, 31 } },
                            { "WARRIOR", { 0, 0, 31 } }, { "HUNTER", { 0, 31, 0 } } }) do
@@ -1875,6 +1875,54 @@ test("Firewater is melee attack power: never for a shooting hunter (Raidfold's s
         if r.pick and ns.Item(r.pick).slot == "firewater" then seen = true end
     end
     assert(seen, "a Survival hunter sees Firewater")
+end)
+
+test("only elixirs give way to the raid's buffs: Blasted Lands buffs and drinks keep every stat", function()
+    -- Raidfold: "The three Blasted Lands buffs can't stack with each other, but they can stack with
+    -- elixirs and Jujus of the same stat"; Wowhead: a Blasted Lands buff stacks with every other
+    -- category, alcohol with "raid buffs that give the same stat". 1.8.0 counted nothing of them.
+    Fake({})
+    local ns = Load()
+    local function whole(id, stat, v, what)
+        local counted, lost = ns.Counted(ns.Item(id))
+        eq(counted[stat], v, what); eq(lost, nil, what .. ": nothing lost")
+    end
+    whole(8411, "STAMINA", 25, "Lung Juice Cocktail beside Fortitude")
+    whole(8423, "INTELLECT", 25, "Cerebral Cortex Compound beside Arcane Intellect")
+    whole(8424, "SPIRIT", 25, "Gizzard Gum beside Divine Spirit")
+    whole(21151, "STAMINA", 15, "Rumsey Rum Black Label")
+    whole(18269, "STAMINA", 10, "Gordok Green Grog")
+    whole(18284, "SPIRIT", 25, "Kreeg's Stout Beatdown")
+    -- every spec has a Blasted Lands buff and a drink in a raid, and the why line blames no raid buff
+    local want = { MAGE = 8423, PRIEST = 8423, WARLOCK = 8423 }
+    for _, cls in ipairs({ { "MAGE", { 0, 31, 0 } }, { "PRIEST", { 0, 31, 0 } }, { "WARLOCK", { 0, 0, 31 } },
+                           { "DRUID", { 0, 0, 31 } }, { "PALADIN", { 31, 0, 0 } }, { "SHAMAN", { 0, 0, 31 } },
+                           { "WARRIOR", { 0, 0, 31 } }, { "HUNTER", { 0, 31, 0 } }, { "ROGUE", { 0, 31, 0 } } }) do
+        Fake({ class = cls[1], instance = "raid", tabs = cls[2] })
+        ns = enter(Load())
+        local b, d = entry(ns, "blasted"), entry(ns, "drink")
+        assert(b and b.pick, cls[1] .. " has a Blasted Lands buff")
+        assert(d and d.pick, cls[1] .. " has a drink")
+        if want[cls[1]] then eq(b.pick, want[cls[1]], cls[1] .. " takes the Intellect one") end
+        for _, r in ipairs({ b, d }) do
+            local _, lost = ns.Counted(ns.Item(r.pick))
+            eq(lost, nil, cls[1] .. " " .. r.slot)
+            for stat in pairs(ns.COVERED) do
+                assert(not ns.Why(r):find(ns.CoveredBy(stat), 1, true), cls[1] .. " " .. r.slot .. ": no raid buff in the why line")
+            end
+        end
+    end
+    -- a tank's Blasted Lands buff is Stamina, on top of Fortitude
+    Fake({ class = "WARRIOR", instance = "raid", tabs = { 0, 0, 31 } })
+    ns = enter(Load())
+    eq(entry(ns, "blasted").pick, 8411, "Lung Juice Cocktail for a tank")
+    -- and the Blasted Lands buff does not push the same stat's elixir out: they stack
+    Fake({ class = "WARRIOR", instance = "raid", tabs = { 0, 31, 0 } })
+    ns = enter(Load())
+    eq(entry(ns, "blasted").pick, 8410, "R.O.I.D.S. for Fury")
+    local strength = false
+    for _, r in ipairs(ns.Kit()) do if r.slot:match("^elixir") and r.aim == "STRENGTH" then strength = true end end
+    assert(strength, "a Strength elixir beside R.O.I.D.S.")
 end)
 
 W.finish()
