@@ -2755,6 +2755,52 @@ local function baOpen(ns, W, page)
     ns.Toggle()
     if page then ns.ShowPage(page) end
 end
+-- Buff Advisor's Raid page: a raid of forty with what each member drank and ate.
+local function baRaid(ns, W, pick, flask)
+    baOpen(ns, W)
+    ns.SetBoss(256409)
+    local boss = ns.Boss()
+    local school = boss and boss[3]
+    local names = ns.AuraNames()
+    local flasks, elixirs = {}, {}
+    for n, id in pairs(names.flask) do flasks[#flasks + 1] = { n = n, id = id } end
+    for n, id in pairs(names.elixir) do elixirs[#elixirs + 1] = { n = n, id = id } end
+    table.sort(flasks, function(a, b) return a.id < b.id end)
+    table.sort(elixirs, function(a, b) return a.id < b.id end)
+    local prot = {}
+    for n, id in pairs((school and names.prot[school]) or names.prot.all or {}) do prot[#prot + 1] = { n = n, id = id } end
+    table.sort(prot, function(a, b) return a.id < b.id end)
+    local POTS = { "08", 12, 25, 30, 32, 41, 43, 44, 54, 61, 66, 92, 93, 94, 97, 32 }
+    local classes = { "WARRIOR", "PRIEST", "MAGE", "ROGUE", "DRUID", "HUNTER", "WARLOCK", "PALADIN", "SHAMAN" }
+    local who = { "Gulliby", "Aldana", "Brom", "Cassia", "Derwen", "Elric", "Fenna", "Garrick", "Hilde", "Ivo",
+        "Jorun", "Kestrel", "Lysa", "Morwen", "Nils", "Odalys", "Perrin", "Quill", "Rhosyn", "Sigrun",
+        "Tobias", "Ulrika", "Varek", "Wynne", "Xandre", "Ysolde", "Zoran", "Bartholomew", "Elowen", "Faramund",
+        "Gwendolyn", "Hadrian", "Isolde", "Jareth", "Katarina", "Leofric", "Mirabel", "Nikolai", "Ottoline", "Peregrine" }
+    W.raid = {}
+    for i, n in ipairs(who) do
+        W.raid[i] = { name = n, class = classes[(i * 7) % #classes + 1], group = math.floor((i - 1) / 5) + 1, me = i == 1 }
+        local a = {}
+        if i % 9 ~= 4 then a[#a + 1] = { name = names.food, left = i % 11 == 3 and 80 or 900 + i * 31, icon = "Interface\\Icons\\Spell_Misc_Food" } end
+        if i % 3 == 1 and flasks[1] then
+            local f = flasks[i % #flasks + 1]
+            a[#a + 1] = { name = f.n, left = 4200 + i * 40, icon = "Interface\\Icons\\INV_Potion_" .. (i % 2 == 0 and 62 or 79) }
+        end
+        if i % 4 ~= 0 and prot[1] then a[#a + 1] = { name = prot[1].n, left = 2400, icon = "Interface\\Icons\\INV_Potion_24" } end
+        local count = i == 3 and 8 or (i % 7 == 5 and 0 or (i * 5) % 6 + 1)
+        for k = 1, count do
+            local e = elixirs[(i * 3 + k * 5) % #elixirs + 1]
+            a[#a + 1] = { name = e.n, left = (k == 2 and i % 6 == 1) and 70 or 600 + k * 240,
+                          icon = "Interface\\Icons\\INV_Potion_" .. POTS[(e.id + k) % #POTS + 1] }
+        end
+        if i == 17 then a = { W.SECRET } end
+        W.auras["raid" .. i] = a
+    end
+    ns.db.needFlask = flask and true or false
+    ns.Invalidate()
+    ns.ShowPage(2)
+    ns.raidPick = pick
+    ns.Refresh()
+end
 -- sample auction prices: most items have one, every seventh none
 local baPrices = setmetatable({}, { __index = function(_, id)
     if type(id) ~= "number" or id % 7 == 0 then return nil end
@@ -2767,7 +2813,9 @@ local baMage = function() return baWith({ level = 60, class = "MAGE", tabs = { 0
 S.buffadvisor = { default = { spec = baSpec(), open = function(ns, W) baOpen(ns, W) end },
     boss = { spec = baSpec(), open = function(ns, W) baOpen(ns, W); ns.SetBoss(256409); ns.kitSlot = "boss"; ns.Refresh() end },
     slot = { spec = baSpec(), open = function(ns, W) baOpen(ns, W); ns.kitSlot = "elixir1"; ns.Refresh() end },
-    raid = { spec = baSpec(), open = function(ns, W) baOpen(ns, W, 2); ns.raidPick = "Brom"; ns.Refresh() end },
+    raid = { spec = baSpec(), open = function(ns, W) baRaid(ns, W, "Brom") end },
+    raidnone = { spec = baSpec(), open = function(ns, W) baRaid(ns, W, nil, true) end },
+    raidsmall = { spec = baSpec(), open = function(ns, W) baOpen(ns, W, 2); ns.raidPick = "Aldana"; ns.Refresh() end },
     compare = { spec = baSpec(), open = function(ns, W) baOpen(ns, W, 3); ns.libType = "elixir"; ns.libPick = { 13452, 9206 }; ns.Refresh() end },
     library = { spec = baSpec(), open = function(ns, W) baOpen(ns, W, 3) end },
     settings = { spec = baSpec(), open = function(ns, W) baOpen(ns, W, 4) end },
