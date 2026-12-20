@@ -182,7 +182,8 @@ ns.SLOT_ICON = {
 }
 -- The pools the slots pick from: data slot names.
 -- Distilled Firewater gives attack power like Juju Might, so it is one of the elixirs (the two
--- never stack); the drink slot is alcohol only.
+-- never stack); its attack power is melee only (Raidfold's stack checker), so a hunter or a caster
+-- never gets it. The drink slot is alcohol only.
 local POOL = {
     -- no scrolls: they never stack with a priest's or mage's buff, which a raid always has (owner, 2026-12-17)
     flask = { flask = true }, elixir1 = { elixir = true, familiar = true, misc = true, firewater = true },
@@ -190,17 +191,22 @@ local POOL = {
     chili = { chili = true },
 }
 for i = 2, 8 do POOL["elixir" .. i] = POOL.elixir1 end
--- WoW Forever counts each stat once, from its strongest elixir, Juju or raid buff, and three raid
--- buffs give more than any consumable: Power Word: Fortitude (Stamina), Arcane Intellect
--- (Intellect) and Divine Spirit (Spirit), with their group forms (Wowhead's Forever consumables
--- guide, Raidfold's stacking table; owner's reports of 2026-12-18, Greater Intellect, and
--- 2026-12-20, Elixir of the Brute Force beside Fortitude). A raid always has them, so in the kit
--- an elixir's or Blasted Lands buff's share of these stats counts for nothing: the plain
--- Intellect line gives nothing at all, the Brute Force only its Strength. The Library still lists
--- them whole. The value is the spell the stat comes from; a stat of the kind gets a row here.
+-- WoW Forever counts each stat once among elixirs, Juju and class buffs, and three class buffs give
+-- more than any elixir: Power Word: Fortitude (Stamina), Arcane Intellect (Intellect) and Divine
+-- Spirit (Spirit), with their group forms. Sources: Wowhead's Forever consumables guide, whose
+-- table names all three for elixirs and Juju; Raidfold's stack checker, whose note on raid buffs
+-- is about elixirs and names only Arcane Intellect and Prayer of Spirit; and the owner's reports
+-- of 2026-12-18, Greater Intellect, and 2026-12-20, Elixir of the Brute Force beside Fortitude.
+-- A raid always has them, so in the kit an elixir's share of these stats counts for nothing: the
+-- plain Intellect line gives nothing at all, the Brute Force only its Strength. The Library still
+-- lists them whole. Only the elixir pool is covered. A Blasted Lands buff stacks with elixirs and
+-- Jujus of the same stat (Raidfold) and with every other category (Wowhead), alcohol with raid
+-- buffs of the same stat (Wowhead), and food and flasks were never in question, so they keep
+-- every stat: no other slot goes into COVERED_POOL without a source that says so (#1325). The
+-- value is the spell the stat comes from; a stat of the kind gets a row here.
 ns.COVERED = { STAMINA = 1243, INTELLECT = 1459, SPIRIT = 14752 }
 ns.COVERED_NAME = { STAMINA = "Power Word: Fortitude", INTELLECT = "Arcane Intellect", SPIRIT = "Divine Spirit" }
-local COVERED_POOL = { elixir = true, familiar = true, misc = true, firewater = true, blasted = true }
+local COVERED_POOL = { elixir = true, familiar = true, misc = true, firewater = true }
 -- The stats of an item that count in the kit, and the covered stats it gives (nil when none).
 function ns.Counted(it)
     if type(it) ~= "table" or type(it.stats) ~= "table" or not COVERED_POOL[it.slot] then
@@ -724,7 +730,7 @@ local function candidates(slot, env)
     else
         local pool = POOL[slot]
         for id, it in pairs(items) do
-            if pool[it.slot] and not (it.melee and env.spell) then
+            if pool[it.slot] and not (it.melee and env.spell) and not (it.slot == "firewater" and not env.melee) then
                 local s = ns.Score({ stats = (ns.Counted(it)), pct = it.pct }, w)
                 -- Hyjal's and Barrow Deeps' flasks give their second stat only there
                 if it.zone and not env.zoneRaid then s = ns.Score({ stats = { STAMINA = (it.stats or {}).STAMINA } }, w) end
@@ -786,10 +792,16 @@ function ns.Env()
         ctype = boss and boss[5] or nil,
         role = ns.Role(spec.key), spell = spec.spell and true or false, eng = ns.Engineering(),
         zoneRaid = ns.ZoneRaid(boss), price = ns.Price,
-        melee = not spec.spell and class ~= "HUNTER",
+        melee = ns.Melee(class, spec),
         -- a cat's weapon does not swing (a shaman's imbue is a spell, but an oil or stone still goes on)
         noWeapon = spec.key == "FERAL",
     }
+end
+
+-- Does the spec fight in melee? Hunters shoot, but a Survival hunter fights in melee (owner, 2026-12-20).
+function ns.Melee(class, spec)
+    if spec.spell then return false end
+    return class ~= "HUNTER" or spec.key == "SURVIVAL"
 end
 
 -- Is the slot only a suggestion here (never counted as missing)?
@@ -1266,7 +1278,7 @@ function ns.ShownKit()
             w = spec.w, spec = spec.key, class = view.class, level = ns.VIEW_LEVEL, context = own.context,
             main = hands[1], off = hands[2], school = own.school, ctype = own.ctype, pins = {},
             role = ns.Role(spec.key), spell = spec.spell and true or false, eng = ns.VIEW_ENG, zoneRaid = own.zoneRaid,
-            melee = not spec.spell and view.class ~= "HUNTER",
+            melee = ns.Melee(view.class, spec),
             noWeapon = spec.key == "FERAL", view = true,
         }
         local out = { extra = {} }
