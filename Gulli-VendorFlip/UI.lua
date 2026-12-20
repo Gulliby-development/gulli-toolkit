@@ -304,7 +304,13 @@ local function refreshDeals()
     elseif de then dealEmpty:Set(L.EMPTY_DE)
     else dealEmpty:Set(L.EMPTY) end
     heads:SetShown(#shown > 0)
-    scanBtn:SetEnabled(ns.atAH == true and ns.CanScan() and not ns.Scanning())
+    -- while a scan runs the button stops it, so the player can buy at once
+    local running = ns.Scanning()
+    if scanBtn.running ~= running then
+        scanBtn.running = running
+        label(scanBtn, running and L.STOP_SCAN or L.REFRESH, 96)
+    end
+    scanBtn:SetEnabled(ns.atAH == true and ns.CanScan())
     bigButton()
     buyBtn:Show()
     local b = ns.buy
@@ -430,12 +436,15 @@ local function build()
     scanBtn = S.Button(dp, 120, 28)
     scanBtn:SetPoint("TOPRIGHT", 0, 0)
     label(scanBtn, L.REFRESH, 96)
-    scanBtn:SetScript("OnClick", function() ns.Scan(true) end)
+    scanBtn:SetScript("OnClick", function()
+        if ns.Scanning() then ns.CancelScan() else ns.Scan(true) end
+    end)
     scanBtn:HookScript("OnEnter", function(self)
         if not GameTooltip then return end
+        local running = ns.Scanning()
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
-        GameTooltip:SetText(L.REFRESH, 1, 1, 1)
-        GameTooltip:AddLine(L.REFRESH_TIP, nil, nil, nil, true)
+        GameTooltip:SetText(running and L.STOP_SCAN or L.REFRESH, 1, 1, 1)
+        GameTooltip:AddLine(running and L.STOP_SCAN_TIP or L.REFRESH_TIP, nil, nil, nil, true)
         GameTooltip:Show()
     end)
     scanBtn:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
