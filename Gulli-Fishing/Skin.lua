@@ -16,7 +16,7 @@ for k, v in pairs(ns.Game or {}) do S[k] = v end
 -- checks the stamp). Modules released apart run copies of different ages side by side: copies
 -- of one version share their Media and font files and one font watcher, and each shared table
 -- of GulliHUD is laid out by the newest version.
-local SKIN_V = 202612191704 -- stamp bb2b196bed4c
+local SKIN_V = 202612201845 -- stamp 5c91e0007d97
 S.VERSION = SKIN_V
 local function hudState()
     GulliHUD = GulliHUD or {}
@@ -901,8 +901,15 @@ S.Sweep = sweep
 -- A value that moves to its target over dur seconds: S.Tween(owner, key, from, to, dur, apply).
 -- apply(v) runs each frame; calm or without OnUpdate it runs once with the target.
 function S.Tween(owner, key, from, to, dur, apply)
-    if S.Calm() or not from or from == to or not CreateFrame then apply(to) return end
     local list = rawget(owner, "gulliTweens")
+    if S.Calm() or not from or from == to or not CreateFrame then
+        -- A tween of the same key still running would carry the value on to its old end
+        -- afterwards (the hub's selection plate stood on an empty row after a search).
+        local d = type(list) == "table" and list[key]
+        if d then d:SetScript("OnUpdate", nil) end
+        apply(to)
+        return
+    end
     if type(list) ~= "table" then list = {}; rawset(owner, "gulliTweens", list) end
     local d = list[key]
     if not d then

@@ -2000,6 +2000,24 @@ test("Reduce motion: the Setup page's switch saves calm, and calm stops every an
     eq(GulliToolkitDB.calm, nil, "off again")
 end)
 
+test("a tween that jumps stops the one still running on its key", function()
+    Fake({})
+    local ns = Load()
+    local S = ns.Skin
+    local f = CreateFrame("Frame")
+    local seen
+    S.Tween(f, "y", 0, 100, 0.4, function(v) seen = v end)
+    local d = rawget(f, "gulliTweens").y
+    local step = d:GetScript("OnUpdate")
+    step(d, 0.1)
+    -- The hub's plate: a search moves it where it already stands, or it comes back from hidden.
+    S.Tween(f, "y", 20, 20, 0.4, function(v) seen = v end)
+    eq(seen, 20, "jumps")
+    eq(d:GetScript("OnUpdate"), nil, "the old tween stopped")
+    S.Tween(f, "y", nil, 30, 0.4, function(v) seen = v end)
+    eq(seen, 30, "a tween with no start jumps too")
+end)
+
 test("the hub builds the side list with its selection plate and opens on Home", function()
     Fake({ addons = { QC } })
     local ns = Load()
