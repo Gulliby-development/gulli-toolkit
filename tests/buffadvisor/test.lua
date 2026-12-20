@@ -1877,13 +1877,4 @@ test("Firewater is melee attack power: never for a shooting hunter (Raidfold's s
     assert(seen, "a Survival hunter sees Firewater")
 end)
 
-test("a drink gives only what a raid buff covers: no drink place, no Kreeg's for a healer", function()
-    for _, c in ipairs({ { "PRIEST", { 0, 31, 0 } }, { "DRUID", { 0, 0, 31 } }, { "WARRIOR", { 0, 31, 0 } } }) do
-        Fake({ class = c[1], instance = "raid", tabs = c[2] })
-        local ns = enter(Load())
-        assert(not entry(ns, "drink"), c[1] .. " has no drink place")
-        assert(ns.Item(18284).slot == "drink", "Kreeg's is still in the data")
-    end
-end)
-
 W.finish()

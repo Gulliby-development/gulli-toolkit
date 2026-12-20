@@ -196,14 +196,12 @@ for i = 2, 8 do POOL["elixir" .. i] = POOL.elixir1 end
 -- (Intellect) and Divine Spirit (Spirit), with their group forms (Wowhead's Forever consumables
 -- guide, Raidfold's stacking table; owner's reports of 2026-12-18, Greater Intellect, and
 -- 2026-12-20, Elixir of the Brute Force beside Fortitude). A raid always has them, so in the kit
--- an elixir's, Blasted Lands buff's or drink's share of these stats counts for nothing: the plain
--- Intellect line gives nothing at all, the Brute Force only its Strength, and the drinks (Rumsey
--- Rum and Gordok Green Grog: Stamina, Kreeg's Stout Beatdown: Spirit less 5 Intellect) nothing,
--- so the kit has no drink place (owner, 2026-12-20, Raidfold's "a raid buff that gives more of
--- the same stat overrides"). The Library still lists them whole. The value is the spell the stat comes from; a stat of the kind gets a row here.
+-- an elixir's or Blasted Lands buff's share of these stats counts for nothing: the plain
+-- Intellect line gives nothing at all, the Brute Force only its Strength. The Library still lists
+-- them whole. The value is the spell the stat comes from; a stat of the kind gets a row here.
 ns.COVERED = { STAMINA = 1243, INTELLECT = 1459, SPIRIT = 14752 }
 ns.COVERED_NAME = { STAMINA = "Power Word: Fortitude", INTELLECT = "Arcane Intellect", SPIRIT = "Divine Spirit" }
-local COVERED_POOL = { elixir = true, familiar = true, misc = true, firewater = true, blasted = true, drink = true }
+local COVERED_POOL = { elixir = true, familiar = true, misc = true, firewater = true, blasted = true }
 -- The stats of an item that count in the kit, and the covered stats it gives (nil when none).
 function ns.Counted(it)
     if type(it) ~= "table" or type(it.stats) ~= "table" or not COVERED_POOL[it.slot] then
