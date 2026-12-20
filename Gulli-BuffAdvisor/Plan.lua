@@ -20,7 +20,7 @@ function ns.KitStats(kit, env)
         if counts and not STATS_SKIP[r.slot] then
             local it = ns.Item(r.use or r.pick) or {}
             slots = slots + 1
-            for stat, v in pairs(it.stats or {}) do sum[stat] = (sum[stat] or 0) + v end
+            for stat, v in pairs((ns.Counted(it)) or {}) do sum[stat] = (sum[stat] or 0) + v end
         end
     end
     local w = env and env.w or {}
