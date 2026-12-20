@@ -691,6 +691,9 @@
  "84330": {
   "t": "Undead paladins can take it too."
  },
+ "84377": {
+  "h": "Handing in the head gives your whole faction the buff Might of Stormwind."
+ },
  "92065": {
   "t": "Neutral with the Timbermaw is enough; the chain starts with Legashi Threat south of Ursalan."
  },
@@ -740,6 +743,9 @@
  },
  "92819": {
   "h": "Leave by the back door of the Deadmines: the turn-in waits outside the south exit in Westfall."
+ },
+ "93314": {
+  "h": "Jereman stands inside the raid, at the bottom of the spiral ramp to the Council of Thorns."
  },
  "93404": {
   "d": "In the pool below Princess Theradras, where Rotgrip swims, find the small water geyser under the stone bridge on the east side and fill the vial there.",
@@ -837,6 +843,9 @@
  "95925": {
   "d": "Use the kit at: the Pillar of Assimilation (last boss area, east), the Achromatic Crystal in the tar pit east of the entrance, the Western Gates behind the titanosaur, the Regrowth Vestibule (north temple of Vitrix), and the Stone Watcher east of the Western Gates."
  },
+ "96088": {
+  "d": "Jump down to the dragons, kill them all but one pack, and kill the two big drakes before the Shade. Fight the last pack on top of him: he wakes after about 30 seconds."
+ },
  "96377": {
   "t": "The quest shows only on the minimap; you need the Document Box in your bags."
  },
@@ -886,6 +895,10 @@
  "97197": {
   "d": "Magmus at the end of Blackrock Depths drops it."
  },
+ "97267": {
+  "t": "It drops from trash in the raid, such as the ice elementals near Chillhowl.",
+  "h": "Thera Duskwhisper stands next to the quartermaster. The quest can be done only once."
+ },
  "97287": {
   "h": "Hand it to the image of Archmage Modera outside the sewer entrance; do not walk into the city."
  },
@@ -916,6 +929,27 @@
  },
  "98824": {
   "d": "You need the Titan Relic from the dungeon's last boss, not the one from the dig site. If yours is gone, abandon the quest and take it again."
+ },
+ "98969": {
+  "t": "Talk to Loren Ravenlock first, then the quest is offered.",
+  "d": "Both bosses are in Upper Blackrock Spire, and the eyes always drop."
+ },
+ "98970": {
+  "t": "Talk to Loren Ravenlock first, then the quest is offered.",
+  "d": "Both bosses are in Upper Blackrock Spire, and the eyes always drop."
+ },
+ "98974": {
+  "t": "Talk to Loren Ravenlock first, then the quest is offered.",
+  "d": "Both bosses are in Upper Blackrock Spire, and the eyes always drop."
+ },
+ "98979": {
+  "d": "The pauldron drops from Baron Rivendare on the undead side, the mantle from Balnazzar on the living side. Both always drop."
+ },
+ "98981": {
+  "d": "The pauldron drops from Baron Rivendare on the undead side, the mantle from Balnazzar on the living side. Both always drop."
+ },
+ "99004": {
+  "d": "The pauldron drops from Baron Rivendare on the undead side, the mantle from Balnazzar on the living side. Both always drop."
  },
  "99156": {
   "d": "Riptear enrages at about 20% health; keep a stun for then."

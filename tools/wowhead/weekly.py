@@ -91,7 +91,7 @@ def npcs_to_read(m):
     today = datetime.date.today()
     for npc, key in sorted(where.items()):
         page = m["mn"].PARTS.get(npc, npc)
-        b = have.get(page)
+        b = have.get(npc) or have.get(page)
         if not (b and b.get("displayId")):
             out.append((key, page))
             continue
