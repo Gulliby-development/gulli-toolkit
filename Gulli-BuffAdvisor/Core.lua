@@ -787,10 +787,16 @@ function ns.Env()
         ctype = boss and boss[5] or nil,
         role = ns.Role(spec.key), spell = spec.spell and true or false, eng = ns.Engineering(),
         zoneRaid = ns.ZoneRaid(boss), price = ns.Price,
-        melee = not spec.spell and class ~= "HUNTER",
+        melee = ns.Melee(class, spec),
         -- a cat's weapon does not swing (a shaman's imbue is a spell, but an oil or stone still goes on)
         noWeapon = spec.key == "FERAL",
     }
+end
+
+-- Does the spec fight in melee? Hunters shoot, but a Survival hunter fights in melee (owner, 2026-12-20).
+function ns.Melee(class, spec)
+    if spec.spell then return false end
+    return class ~= "HUNTER" or spec.key == "SURVIVAL"
 end
 
 -- Is the slot only a suggestion here (never counted as missing)?
@@ -1267,7 +1273,7 @@ function ns.ShownKit()
             w = spec.w, spec = spec.key, class = view.class, level = ns.VIEW_LEVEL, context = own.context,
             main = hands[1], off = hands[2], school = own.school, ctype = own.ctype, pins = {},
             role = ns.Role(spec.key), spell = spec.spell and true or false, eng = ns.VIEW_ENG, zoneRaid = own.zoneRaid,
-            melee = not spec.spell and view.class ~= "HUNTER",
+            melee = ns.Melee(view.class, spec),
             noWeapon = spec.key == "FERAL", view = true,
         }
         local out = { extra = {} }
