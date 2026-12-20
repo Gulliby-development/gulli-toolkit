@@ -1,5 +1,5 @@
 {
- "collected": "2026-12-05",
+ "collected": "2026-12-20",
  "quests": {
   "1001": {
    "comments": [
@@ -243,7 +243,7 @@
     {
      "body": "Drops from any Murloc at the Westfall coast/beach.\n\nThe Cordinates:\n1) 26,49.\n2) 40,47.\n3) 40,17.\n4) 25,16.\n\nFinal Reward:\n1xSilver Bar.\n8 Slot Bag called \"Captain Sander's Booty Bag\".\nCaptain Sander's shirt.\nCaptain Sander's sash (cloth waist - 16ac  2sta, 2spi).\n\n- Merowlin",
      "date": "2006-09-24",
-     "rating": 93,
+     "rating": 94,
      "user": "Sibachian"
     },
     {
@@ -273,7 +273,7 @@
     {
      "body": "Hi all\n\nWhen You will kill murlocs in Westfall You will have low chanse to get drop [item=1357], That will start quest chain with nic ereward at end.\n\nSee My Video with full route for all Quests - https://youtu.be/g5wrrcqcMXs\n\nStart Quest from Questitem:\n\n1 .[quest=136] - Find [object=35] - /way 25.96 47.85, You will get [item=1358] that will start next quest:\n2. [quest=138] - Find [object=36] - /way 40.48 47.86, You will get [item=1361] that will start next quest: \n3. [quest=139] - Find [object=34] - /way 40.65 17.06. You will get [item=1362] that will start next quest: \n4. [quest=140] - Find [object=33] - /way 25.99 17.06. On edge of map left top, When You open You will get nice thinks like [item=3344] and [item=270257].\n\nFrom [item=270257] You will get [item=3343] Nice :D , [item=270001], [item=270002] and [item=276694].\n\nAs well total  2 875 exp for this running quest ( is qround 15-20 min )  :D.\n\nHope That Help You :)",
      "date": "2026-11-06",
-     "rating": 25,
+     "rating": 29,
      "user": "Mypciscraze"
     },
     {
@@ -289,6 +289,12 @@
      "user": "Thottbot"
     },
     {
+     "body": "If using TomTom\r\n\r\n/way #1436 25.90 47.76 Quest 1 - Footlocker\r\n/way #1436 40.51 47.81 Quest 2 - Barrel\r\n/way #1436 40.63 17.03 Quest 3 - Jug\r\n/way #1436 26.67 17.77 Quest 4 - Ramp to Final Chest\r\n/way #1436 25.99 16.95 Quest 4 - Final Chest",
+     "date": "2026-10-10",
+     "rating": 10,
+     "user": "fosley"
+    },
+    {
      "body": "25,47 for the footlocker",
      "date": "2006-02-09",
      "rating": 9,
@@ -299,12 +305,6 @@
      "date": "2007-05-20",
      "rating": 8,
      "user": "mashby"
-    },
-    {
-     "body": "If using TomTom\r\n\r\n/way #1436 25.90 47.76 Quest 1 - Footlocker\r\n/way #1436 40.51 47.81 Quest 2 - Barrel\r\n/way #1436 40.63 17.03 Quest 3 - Jug\r\n/way #1436 26.67 17.77 Quest 4 - Ramp to Final Chest\r\n/way #1436 25.99 16.95 Quest 4 - Final Chest",
-     "date": "2026-10-10",
-     "rating": 8,
-     "user": "fosley"
     },
     {
      "body": "The anchor is pretty far down longshore. If you aren't strong enough to walk down the beach walk from the upper hill. The anchor is big so you shouldn't miss it",
@@ -498,7 +498,7 @@
     {
      "body": "Hi all\r\n\r\nWhen You will kill murlocs in Westfall You will have low chanse to get drop [item=1357], That will start quest chain with nic ereward at end.\r\n\r\nSee My Video with full route for all Quests - https://youtu.be/g5wrrcqcMXs\r\n\r\nStart Quest from Questitem:\r\n\r\n1 .[quest=136] - Find [object=35] - /way 25.96 47.85, You will get [item=1358] that will start next quest:\r\n2. [quest=138] - Find [object=36] - /way 40.48 47.86, You will get [item=1361] that will start next quest: \r\n3. [quest=139] - Find [object=34] - /way 40.65 17.06. You will get [item=1362] that will start next quest: \r\n4. [quest=140] - Find [object=33] - /way 25.99 17.06. On edge of map left top, When You open You will get nice thinks like [item=3344] and [item=270257].\r\n\r\nFrom [item=270257] You will get [item=3343] Nice :D , [item=270001], [item=270002] and [item=276694].\r\n\r\nAs well total  2 875 exp for this running quest ( is qround 15-20 min )  :D.\r\n\r\nHope That Help You :)",
      "date": "2026-11-06",
-     "rating": 11,
+     "rating": 13,
      "user": "Mypciscraze"
     },
     {
@@ -739,6 +739,12 @@
      "user": "Allakhazam"
     },
     {
+     "body": "Here is the full quest chain to obtain the Warlock Succubus minion starting from Undercity:\r\n\r\n1. [quest=1472]\r\n2. [quest=1476]\r\n3. [quest=1474]\r\n\r\nAlternatively both races (both Orc and Undead) can pick up the Orgrimmar quest chain if you miss the one in Undercity:\r\n\r\n1. [quest=1507]\r\n2. [quest=1508]\r\n3. [quest=1509]\r\n4. [quest=1510]\r\n5. [quest=1511]\r\n6. [quest=1515]\r\n7. [quest=1512]\r\n8. [quest=1513]\r\n\r\nBoth of these chains will grant you the Succubus, though you can only pick up one version of the chain. I hope this info helps!",
+     "date": "2019-09-18",
+     "rating": 15,
+     "user": "Oceandust"
+    },
+    {
      "body": "Just a heads up, Comar Villard will flag you for PVP if your not already.",
      "date": "2007-03-19",
      "rating": 14,
@@ -749,12 +755,6 @@
      "date": "2007-04-07",
      "rating": 14,
      "user": "34337"
-    },
-    {
-     "body": "Here is the full quest chain to obtain the Warlock Succubus minion starting from Undercity:\r\n\r\n1. [quest=1472]\r\n2. [quest=1476]\r\n3. [quest=1474]\r\n\r\nAlternatively both races (both Orc and Undead) can pick up the Orgrimmar quest chain if you miss the one in Undercity:\r\n\r\n1. [quest=1507]\r\n2. [quest=1508]\r\n3. [quest=1509]\r\n4. [quest=1510]\r\n5. [quest=1511]\r\n6. [quest=1515]\r\n7. [quest=1512]\r\n8. [quest=1513]\r\n\r\nBoth of these chains will grant you the Succubus, though you can only pick up one version of the chain. I hope this info helps!",
-     "date": "2019-09-18",
-     "rating": 13,
-     "user": "Oceandust"
     },
     {
      "body": "During this quest, you will be encountering mobs much higher level than you (level 30+ in Arathi Highlands). What I did was strip down completely in anticipation of dying while running through Arathi, and also had my VW go ahead and aggro mobs before I walked by.\r\n\r\nBe sure to bring plenty of shards to use this technique. It takes a while to prepare but I did not die once.",
@@ -806,10 +806,16 @@
      "user": "Allakhazam"
     },
     {
-     "body": "The fastest & easiest way to farm these is by killing the [npc=5053] inside the Wailing Caverns. Two people are enough to do this:\n[ul]\n[li]Kill the Raptors in your way to the water (every raptor can be pulled alone)[/li]\n[li]Avoide the Druids and the Slimes[/li]\n[li]Kill all the Crocodiles[/li]\n[li]Reset the instance => repeat[/li]\n[/ul]\n\nTook us 4 of these farm runs to get all Hides for both of us",
+     "body": "The fastest & easiest way to farm these is by killing the [npc=5053] inside the Wailing Caverns. Two people are enough to do this:\n[ul]\n[li]Kill the Raptors in your way to the water (every raptor can be pulled alone)[/li]\n[li]Avoide the Druids and the Slimes[/li]\n[li]Kill all the Crocodiles[/li]\n[li]Reset the instance => repeat[/li]\n[/ul]\n\nTook us 4 of these farm runs to get all Hides for both of us[li][/li]",
      "date": "2019-09-03",
      "rating": 26,
      "user": "servonius"
+    },
+    {
+     "body": "Reduce the amount required or make it lootable by all. This ONE quest was an absolute nightmare. No other dungeon quests have been like this one, have been this completely annoying. This has GOT to be changed.",
+     "date": "2026-11-10",
+     "rating": 23,
+     "user": "collide7"
     },
     {
      "body": "To get to the quest giver, you have to get into the wailing caverns in a special way.\r\nWhen facing the entrance to the instance, (while still outside of it, it should say you are in the barrens) you should see that the entrance looks like a face. The questgivers are in the left eye. To get there, climb up the mountain, drop onto the head, drop onto the brow, drop onto the nose, face the instance, and go into the eye on the left",
@@ -818,10 +824,10 @@
      "user": "2412"
     },
     {
-     "body": "Reduce the amount required or make it lootable by all. This ONE quest was an absolute nightmare. No other dungeon quests have been like this one, have been this completely annoying. This has GOT to be changed.",
-     "date": "2026-11-10",
-     "rating": 22,
-     "user": "collide7"
+     "body": "Rogues and 20+ Druids can complete this fairly easily solo by stealthing into the Wailing Caverns instance and farming the nonelite [npc=5053]s in the ravine.",
+     "date": "2026-11-18",
+     "rating": 20,
+     "user": "dioxideuniversal"
     },
     {
      "body": "I felt other posts were not very descriptive so lemme help. There is another tiny cave over the entrance to WC and the cords are 46/36. You have to walk around the mesa thing and try to get up to the top then walk toward the top of the cave, once you get to the top jump down to the 2nd set of the rock ledge. then from there move your window thing with your mouse and look for a hole in the rocks, jump down but not all the way, only to the next ledge and tada! grats you're in. <3",
@@ -836,28 +842,22 @@
      "user": "Allakhazam"
     },
     {
-     "body": "Rogues and 20+ Druids can complete this fairly easily solo by stealthing into the Wailing Caverns instance and farming the nonelite [npc=5053]s in the ravine.",
-     "date": "2026-11-18",
-     "rating": 13,
-     "user": "dioxideuniversal"
-    },
-    {
      "body": "You can pick up this quest as alliance too.",
      "date": "2019-08-30",
      "rating": 10,
      "user": "Ssateneth"
     },
     {
+     "body": "go encircle the mountain to the left you'll find a way up above the snake head. carefully jump down on its left cheekbone. there you'll find the entrance.",
+     "date": "2026-11-11",
+     "rating": 8,
+     "user": "syynowe"
+    },
+    {
      "body": "We did this last night with a group of people. After running Wailing Caverns we had to spend another hour or so grinding mobs outside the instance to get enough hides.\r\n\r\nIf two or three people in the group are doing the quest, you could probably do it during the dungeon run. All five? There's just not enough hides dropped.",
      "date": "2019-08-31",
      "rating": 7,
      "user": "ZurOhki"
-    },
-    {
-     "body": "go encircle the mountain to the left you'll find a way up above the snake head. carefully jump down on its left cheekbone. there you'll find the entrance.",
-     "date": "2026-11-11",
-     "rating": 7,
-     "user": "syynowe"
     },
     {
      "body": "This quest is helpful if you need more bag space.  I recomend the bag if you aren't in immediate need of decent armor.  In Wailing Caverns there are good leggings.  That's just my advice.\r\nP.S:  Skin everything, perfect deviate scales worth good money.",
@@ -1070,7 +1070,7 @@
     {
      "body": "To complete this quest you have to loot [url=https://www.wowhead.com/forever/item=1528/handful-of-oats]Handful of Oats[/url] from [url=https://www.wowhead.com/forever/object=2724/sack-of-oats]Sack of Oats[/url]. These are located in and around the fields in Westfall. Turning down the Ground Clutter graphics setting to 1 makes it much easier to spot the Sack of Oats from a distance.",
      "date": "2019-09-07",
-     "rating": 22,
+     "rating": 24,
      "user": "Doomgrip"
     },
     {
@@ -1639,10 +1639,10 @@
      "user": "Thottbot"
     },
     {
-     "body": "I hugged S wall of mountain from Maestra's Pt. and got behind tree, scoped out \"using cog\" which tree, snuck out, \"killed\" the tree and got out the same way - no mobs, no attacks at all. I am Level 22 Warlock.",
-     "date": "2005-12-12",
-     "rating": 3,
-     "user": "Thottbot"
+     "body": "Hi all\r\n\r\nI describe You how to get [spell=712] and [spell=713].\r\n\r\nSee My Video if need it - https://youtu.be/uovL6mXNRgM\r\n\r\nAt first start Quest [quest=1716] in Stormwind City where is Warlock trainer, Then Go to [zone=17] /way #1413 49.28 57.08, ad take from [npc=6244] 2 Quests:\r\n\r\n1. [quest=1738] - Pick up [item=6912] by pressing on [object=93192] /way #1440 31.67 31.45,\r\n2. [quest=65602] - Go to house /way #1440 26.88 22.01, and speak with NPC on bottom then on top in bulding when they will run out then pick up [item=190309] on 1st flore on table.\r\n\r\nNow You can move back to Stormwind City to quest giver. Then You will get next 2 quests [quest=1739] and [quest=65603] to get Your summons go to basement.\r\n\r\nNow You will be able to use [spell=712] and [spell=713]. You will get as well [item=22243].\r\n\r\nHope That Help You :)",
+     "date": "2026-11-09",
+     "rating": 4,
+     "user": "Mypciscraze"
     }
    ],
    "description": "In preparation for your coming, I used my sight to look over the world and through the mists of time. I have found what it is you seek.\n\nIn the War of the Ancients, two lovers fell together in battle. Where they took their last breaths, a tree known as the heartswood grew, a symbol of their undying love.\n\nThat should be enough to tempt a succubus. You will find it in the ruins of Ordil'Aran in the northwestern part of the forest of Ashenvale.",
@@ -1694,6 +1694,12 @@
      "user": "Allakhazam"
     },
     {
+     "body": "Hi all\r\n\r\nI describe You how to get [spell=712] and [spell=713].\r\n\r\nSee My Video if need it - https://youtu.be/uovL6mXNRgM\r\n\r\nAt first start Quest [quest=1716] in Stormwind City where is Warlock trainer, Then Go to [zone=17] /way #1413 49.28 57.08, ad take from [npc=6244] 2 Quests:\r\n\r\n1. [quest=1738] - Pick up [item=6912] by pressing on [object=93192] /way #1440 31.67 31.45,\r\n2. [quest=65602] - Go to house /way #1440 26.88 22.01, and speak with NPC on bottom then on top in bulding when they will run out then pick up [item=190309] on 1st flore on table.\r\n\r\nNow You can move back to Stormwind City to quest giver. Then You will get next 2 quests [quest=1739] and [quest=65603] to get Your summons go to basement.\r\n\r\nNow You will be able to use [spell=712] and [spell=713]. You will get as well [item=22243].\r\n\r\nHope That Help You :)",
+     "date": "2026-11-09",
+     "rating": 4,
+     "user": "Mypciscraze"
+    },
+    {
      "body": "Soloed at level 20, gnome warlock.\r\n\r\nI did not have any helpful flightpaths yet so this is how I did it.\r\n\r\nFlew to Westfall, then swam from there to Booty Bay. Just kept good distance to the shore and no one disturbed me.\r\nTook the FP in BB and then went on the boat from there to Ratchet and ran to Takar the Seer (https://www.wowhead.com/forever/npc=6244) from there.\r\n\r\nAfter this, first instinct would be to run north, but instead I took my HS back to IF and ran to Westfall and grabbed my FP there and then hopped on the boat to Darkshore got the FP and ran from there to the tree.\r\n\r\nFinished my bussiness there, killed about 4 of them, then continued to Astranaar and took the FP there.\r\n\r\nThis route was pretty fast and easy, and got me 4 new flight paths.",
      "date": "2006-09-19",
      "rating": 2,
@@ -1716,12 +1722,6 @@
      "date": "2007-02-10",
      "rating": 2,
      "user": "Thottbot"
-    },
-    {
-     "body": "Hi all\r\n\r\nI describe You how to get [spell=712] and [spell=713].\r\n\r\nSee My Video if need it - https://youtu.be/uovL6mXNRgM\r\n\r\nAt first start Quest [quest=1716] in Stormwind City where is Warlock trainer, Then Go to [zone=17] /way #1413 49.28 57.08, ad take from [npc=6244] 2 Quests:\r\n\r\n1. [quest=1738] - Pick up [item=6912] by pressing on [object=93192] /way #1440 31.67 31.45,\r\n2. [quest=65602] - Go to house /way #1440 26.88 22.01, and speak with NPC on bottom then on top in bulding when they will run out then pick up [item=190309] on 1st flore on table.\r\n\r\nNow You can move back to Stormwind City to quest giver. Then You will get next 2 quests [quest=1739] and [quest=65603] to get Your summons go to basement.\r\n\r\nNow You will be able to use [spell=712] and [spell=713]. You will get as well [item=22243].\r\n\r\nHope That Help You :)",
-     "date": "2026-11-09",
-     "rating": 2,
-     "user": "Mypciscraze"
     }
    ],
    "description": "Using the heartswood core, you will be able to cast a spell at the summoning circle in the crypt below to open a portal for the succubus to pass through.\n\nBe careful, <name>, succubi have overrun even the strongest of minds.\n\nOnce you have bested and returned it to the void, return to me and I will show you how to call and control it.",
@@ -1909,7 +1909,7 @@
     {
      "body": "Tattered Manuscript is at 43.4 32.7 in Thousand needles. Cave entrance is a 44.4 36.9. Just keep right at the forks as you go into the cave and it will be in a small chest",
      "date": "2020-02-29",
-     "rating": 19,
+     "rating": 21,
      "user": "Zeress"
     },
     {
@@ -2537,6 +2537,238 @@
    "name": "A Hunter's Challenge",
    "objective": "Kill 5 Elder Mountain Boars and return to Daryl the Youngling in the Farstrider Lodge within 12 minutes."
   },
+  "2621": {
+   "comments": [
+    {
+     "body": "This is the first quest in a long line of quests that end up with you fighting Rakh'likh. This is a summary of the entire saga. \n\n[b]Note[/b]: This is for the Horde. Don't know how to start the Alliance side.\n\n1.The Disgraced One (Given by Fallen Hero)\n2.The Missing Orders\n3.The Swamp Talker\n4.The Stones That Bind Us (Given by Fallen Hero)\n5.Heroes of Old\n6.Heroes of Old (Reward: Shard of Afrasa)\n7.Kirith (level 55 elite. Given by Fallen Hero)\n8.The Cover of Darkness\n9.The Demon Hunter (Loramus is at 61,66)\n10.Loramus\n11.Breaking the Ward\n12.The Name of the Beast (Talk to Lord Arkkoroc. He is inside the Temple at 76,42)\n13.The Name of the Beast (Kill Hetaera)\n14.The Name of the Beast (Go back to Loramus)\n15.Azsharite\n16.The Formation of Felbane (Galvan is in Stanglethorn)\n17.Enchanted Azsharite Fel Weaponry\n18.Return to the Blasted Lands\n19.Uniting the Shattered Amulet (Kill Sevine, Grol and Allistarj using weapon given by Galvan)\n20.You Are Rakh'likh, Demon (Rakh'likh can be found aro",
+     "date": "2005-10-01",
+     "rating": 202,
+     "user": "Thottbot"
+    },
+    {
+     "body": "My wife and I took a crack at this quest chain. We got up to step 16 or 17 in one night and netted 90k xp for the work. Best night of xp by far for us!\n\nI'd highly recommend this chain for anyone trying to make that last push to lvl 60. For alliance it starts in Nethergard Keep. There's a high elf at the top of the main tower who kicks it off.",
+     "date": "2005-10-01",
+     "rating": 12,
+     "user": "Thottbot"
+    },
+    {
+     "body": "for horde it starts in the very south center part of Swamp of sorrows on along the path to blasted lands.&nbsp; About 35, 62",
+     "date": "2006-06-13",
+     "rating": 6,
+     "user": "Thottbot"
+    },
+    {
+     "body": "You get this quest from the guy who wants you to listen to his story (Horde).&nbsp; Turn it in at Stonard at 47,55.&nbsp; Inside the house and all the way up.",
+     "date": "2007-04-01",
+     "rating": 5,
+     "user": "Thottbot"
+    },
+    {
+     "body": "The Alliance first quest giver is an NPC (can't remember his name) at the top of Nethergarde Keep in the Blasted Lands. He sends you right to The Fallen Hero. Maybe the best chain in the game, in terms of XP. I'm not done yet (Hetaera has a guard now!) but I'm sure I've received over 25,000 XP so far and a trinket that was pretty good. Interesting stuff, too. Highly recommended.",
+     "date": "2005-10-01",
+     "rating": 3,
+     "user": "Thottbot"
+    },
+    {
+     "body": "This Quest begins in the Mage tower in Nethergards Keep in BL. (alliance)",
+     "date": "2005-11-06",
+     "rating": 3,
+     "user": "Thottbot"
+    },
+    {
+     "body": "Yeah, thanks a lot pepboricua, I'm totally gonna use that Necklace of sanctuary in Molten Core.&nbsp; And who doesn't like a 16 slot bag?",
+     "date": "2005-10-01",
+     "rating": -7,
+     "user": "Thottbot"
+    }
+   ],
+   "description": "Regret. It is all I have now. One bad decision resulting in several horrible outcomes. If only I had waited for those orders. Maybe they would have detailed the horrors that awaited us in those cursed lands! Maybe they were to redirect us to another detail? Ultimately, it was my fault. All of it was my fault.\n\nSo here I stand, awaiting orders. I must know. I must have those orders.\n\nDispatch Commander Ruag resides in Stonard. Find him and find out what became of the orders.",
+   "name": "The Disgraced One",
+   "objective": "Speak to Dispatch Commander Ruag in Stonard."
+  },
+  "2622": {
+   "comments": [
+    {
+     "body": "he is in the inn",
+     "date": "2005-10-13",
+     "rating": 22,
+     "user": "Thottbot"
+    },
+    {
+     "body": "confirmed",
+     "date": "2006-05-20",
+     "rating": 5,
+     "user": "Thottbot"
+    },
+    {
+     "body": "Bengor is at 44,57 in Stonard",
+     "date": "2006-10-15",
+     "rating": 3,
+     "user": "Allakhazam"
+    }
+   ],
+   "description": "The orders? What could you possibly want with the orders?\n\nWhat are you implying, <name>? Of course I relayed those orders! The soldiers I sent the orders with were ambushed and brutally beaten by murlocs. Only one survived, if you can call that surviving. He can hardly speak, cannot walk, and must be fed through a tube. If you want to know what happened to those orders, speak with Bengor. I'm sure he is around here somewhere... and, <name>, be mindful of what you stick your nose into - it may get bitten off.",
+   "name": "The Missing Orders",
+   "objective": "Speak to Bengor."
+  },
+  "2623": {
+   "comments": [
+    {
+     "body": "the swamp talker is in stagalbog cave or /tloc 65,77.\nonce you are in the cave go right and there he should be.\nlvl 55 he summons one mob at a time lvl 40.\nhe should be easy to kill",
+     "date": "2005-10-05",
+     "rating": 62,
+     "user": "Thottbot"
+    },
+    {
+     "body": "Gotta love how this whole tragedy is based on the fact that not one of the soldiers at the outpost could be bothered to make the 30 second walk to Stonard and actually ask where the orders were. Thrall maybe wise but his honourable heroes are somewhat lacking.",
+     "date": "2005-10-05",
+     "rating": 41,
+     "user": "Thottbot"
+    },
+    {
+     "body": "Easiest thing to do is, when you get in the cave, /target Swamp, then put a raid icon on him so you can see where he is in the cave system. Will save time from running in circles looking for a mob that you don't know if it's there or not.",
+     "date": "2020-08-23",
+     "rating": 22,
+     "user": "Gannon"
+    },
+    {
+     "body": "Cave begins at 66,75. Murlocs are level 43 - 45. Swamp talker is surrounded by 2-3 Murlocs. Swamp Talker is in the room in the back of the cave (62,89) and level 50.",
+     "date": "2007-01-01",
+     "rating": 20,
+     "user": "10673"
+    },
+    {
+     "body": "Easy to solo as 49 rogue.\r\n\r\nLeads to https://www.wowhead.com/forever/quest=2801 which in turn will lead to the long quest line where you face Rakh'likh in the end.",
+     "date": "2007-02-27",
+     "rating": 16,
+     "user": "9369"
+    },
+    {
+     "body": "Just keep going right and you'll find him surrounded of murlocs.\n\nCave entrance is in SOS 65,76",
+     "date": "2006-10-05",
+     "rating": 12,
+     "user": "Thottbot"
+    },
+    {
+     "body": "The cave entrance is at 66 75.\n\nAlso, make sure that you have [quest=1426] or [quest=1428] from [npc=5593] as well. This is part of the [quest=698] quest chain.",
+     "date": "2021-04-25",
+     "rating": 9,
+     "user": "WokkaD"
+    },
+    {
+     "body": "[i]On way to Blasted Lands, ambushed.[/i]\n\nSo whatta hell they were doing at near that beach if they are going to Blasted lands? Thats not even that way! Stupid orcs.. :)",
+     "date": "2007-01-23",
+     "rating": 8,
+     "user": "Thottbot"
+    },
+    {
+     "body": "take middle (straight) path when you get in cave, then wind left and around and you'll see him. cakewalk",
+     "date": "2005-10-05",
+     "rating": 5,
+     "user": "Thottbot"
+    },
+    {
+     "body": "He's in the Stagalbog cave in the back just like on the map.",
+     "date": "2005-10-05",
+     "rating": 4,
+     "user": "Thottbot"
+    },
+    {
+     "body": "The fallen of the Horde is not Bengor or the Ghost of the Murloc. \nThe direction&nbsp; of the Fallen of the Horde is 34,65. \nHe stands at the Entrance of \"The desolated Lands (?)\". In german \"Die verw�steten Lande. It's near Stonard.",
+     "date": "2006-06-18",
+     "rating": 4,
+     "user": "Thottbot"
+    },
+    {
+     "body": "Yeah, it was red for my level 49 shaman, but it was extremely easy. Those murlocs in there are 42-45 and the Talker himself is only level 50.\n\nAn easy kill.",
+     "date": "2007-01-23",
+     "rating": 4,
+     "user": "Thottbot"
+    }
+   ],
+   "description": "Orders were given by the dispatch commander. We took... took orders. On way to Blasted Lands, ambushed.\n\nMurlocs... Many murlocs... One named Swamp Talker. Took orders from my hands as spear thrust into my skull. East... cave....\n\n<Bengor passes out.>",
+   "name": "The Swamp Talker",
+   "objective": "Retrieve the Warchief's Orders and return them to the Fallen Hero of the Horde."
+  },
+  "2681": {
+   "comments": [
+    {
+     "body": "Posting for those of you who don't have UIs.\r\n\r\nThe servants of Razelikh are found around the dark portal. Watch out for the Felguard patrol around the portal.\r\n\r\nServants of Allistarj are all found along the eastern wall of the zone, stopping just before Nethergrade Keep.\r\n\r\nServants of Servine are found along the wall north of the entrance to the tainted scar (which is the western wall)\r\n\r\nServants of Grol are the most difficult to find, in my opinion. You can find one in a cave guarded by ogres in the mountain off the path to the tainted scar. Just follow the path until you begin travelling west, then go north and look for a lone mountain, Once you find ogres, you've found the one servant. The other place to find them are Grol's fort, located in the northwest corner of the zone. You'll know you found it because you'll see a tower and a base with horde banners. The servants are in there. To get there, go west along the northern wall from the entrance of the zone.\r\n\r\nA note that the s",
+     "date": "2006-12-09",
+     "rating": 125,
+     "user": "8963"
+    },
+    {
+     "body": "[b]STEP BY STEP GUIDE TO SUCCESSFULLY FREEING A SERVANT.\n\n1) Find a Servant.\n2) Find a [url=https://www.wowhead.com/forever/object=141812/stone-of-binding]small black floating crystal[/url] nearby (aprox. 20-40 yards from the Servant).\n3) Kill all trash mobs close to the crystal (you don't want them to attack you later as they would interrupt your step 7).\n4) Engage the Servant.\n5) Pull Servant close (aprox. 2 yards) to the crystal.\n6) Damage the Servant until he \"bubbles\" himself (around 1% HP).\n7) Right-click the crystal a wait until you finish destroying it.\n8) Profit.[/b]",
+     "date": "2020-12-22",
+     "rating": 59,
+     "user": "howa003"
+    },
+    {
+     "body": "allistarj (64,41)(65,35) \r\nservine (38,33) (41,40) \r\ngrol (41,13)",
+     "date": "2006-09-14",
+     "rating": 54,
+     "user": "1172"
+    },
+    {
+     "body": "I noticed a lot of you are reporting this as \"bugged\"... I have went through the same problem and I have a solution for you.\n\n[b]When you kill the Servant[/b], do it [b]CLOSE[/b] to the Stone of Binding. Not love making close. Just a few yards should be fine, and make sure the Servant isn't going to block your cursor from targetting the stone.\n\nI have tried killing servants several times using this method after many attempts that the stones failed to be targettable, and it works every time.\n\nHope this helps.",
+     "date": "2007-02-15",
+     "rating": 54,
+     "user": "Thottbot"
+    },
+    {
+     "body": "The Sevine guys are near the alter of Storm, there are 3 spawn spots for them from what I've seen. The one nearest the fire camp is the hardest to get to, because he is linked to a caster. They are level 57 or so.\n\nThe Razelikh guys are near the dark portal. They are all along the upper edge of the cliff. Felguards and hounds wander the area. They are around level 55 or so.\n\nThe Grols are in dreadmaul hold outside of the keep but within the gates. They are around 53 or so.\n\nHaven't figured where the last guys are yet, so good luck finding them. Quest reward is a nice one along with the exp bonus.",
+     "date": "2005-10-28",
+     "rating": 25,
+     "user": "Thottbot"
+    },
+    {
+     "body": "The Servants of Razelikh are on the crest of the crater around the Dark Portal and are by far the fastest to get completed. Just watch out for the numerous and quickly respawning patrols. \n\nServant of Grol is in the cave where the Ogres are. The stone is all the way in the far back in the cave. The ogres respawn moderately quickly. \n\nServant of Sevine are west of the Ogre cave where you find the Servant of Grol. They're in a camp of other humanoids and there's an occasional silver elite that comes through the area too, so be careful. \n\nServant of Allistarj is in the Serpent's Coil area, on the far east side of the valley/ravine, near a cave. There are a lot of other humanoids in the area.",
+     "date": "2005-03-11",
+     "rating": 18,
+     "user": "Allakhazam"
+    },
+    {
+     "body": "To finish this quest, you must [b]first locate the [object=141812][/b], which will be nearby any servant, but will not be interactable right away, which means that there will be neither mouseover prompt nor highlighting. Given this and overall color resemblance of these objects and [zone=4]' landscape, this could be proven difficult, but it is crucial to this quest.\r\nAfter the stone located, you must [b]attack [/b]a servant [b]while keeping them around the stone[/b], but you won't be able to kill it yourself: their health will stop draining after around 10% and they will be stunned for about 30 seconds. At this moment [b]Stone of Binding will become interactable[/b], and you'll need to [b]smash it[/b] via pressing RMB as hard as possible, this will help you as it helped me.\r\nIf you fail to do this in time after engaging and stunning a servant, you'll make yourself an invincible enemy since the stun is off but the inv is still on. Also, cleaning but not looting other mobs that are usual",
+     "date": "2019-12-29",
+     "rating": 17,
+     "user": "Sutasu"
+    },
+    {
+     "body": "you can only break the stone if they are in the green vulnerable form, and if they are near their stone",
+     "date": "2005-10-28",
+     "rating": 13,
+     "user": "Thottbot"
+    },
+    {
+     "body": "These is no bug here,\nyou have to pull the monster next to the stone,\nworks 100% then :)\n\nenjoy ;)\n\n(try to avoid them dieing right on top of it,\nas its then hard to select the stone ;) )",
+     "date": "2006-01-09",
+     "rating": 13,
+     "user": "Thottbot"
+    },
+    {
+     "body": "Confirmed that skilling up weapon skills on Servants of Grol is working and is not patching in classic as of this date. \r\n\r\nTwo Servants of Grol can be found North and North West of Dreadmaul Hold.",
+     "date": "2020-01-22",
+     "rating": 13,
+     "user": "Moimoimoi"
+    },
+    {
+     "body": "There is a lot of confusion about what the stones look like, how to find them, how to free the servants.  I just solo'd the whole thing as a level 57 retribution pally, hence no stealth.  If I can do it, anybody can, trust me.  Here's how:\n\nStones: I just uploaded a screenshot of a stone behind a Servant of Allistarj, but if it isn't viewable the stone looks like a amall bronze obelisk, and it floats.  They all look the same, regardless of which servant.\n\nServants:  They're all invincible unless you have this quest.  To free them, you must first whack them until they go into a kind of stasis mode.  They appear to be stunned and fade out, though once I noticed a servant didn't fade out.  They become stunned for a short time when you knock their health down to near nada.  While they're stunned, go after the stone.\n\nDestroying the stones:  While the servant is stunned, roll over the stone until you see the gold wheel, then right-click on it.  If you don't see the wheel re-position yoursel",
+     "date": "2007-05-14",
+     "rating": 11,
+     "user": "Allakhazam"
+    },
+    {
+     "body": "Very Soloable, fun quest\n\n-57 Gnome Mage",
+     "date": "2005-03-19",
+     "rating": 11,
+     "user": "Allakhazam"
+    }
+   ],
+   "description": "It will take more than you alone to overcome the forces of Razelikh and his subordinates.\n\nGather a suitable group of adventurers and free my men of their eternal torture! Eighteen stones you must shatter.\n\nFight hard and die with honor, <name>.",
+   "name": "The Stones That Bind Us",
+   "objective": "Free nine Servants of Razelikh, three Servants of Sevine, three Servants of Allistarj, and three Servants of Grol. Return to the Fallen Hero when your task is complete. You must remain within close proximity of the stones or the process will fail."
+  },
   "2701": {
    "comments": [
     {
@@ -2615,6 +2847,85 @@
    "description": "Please, take from this a relic of old. We no longer have a use for the item.\n\nMay it serve you well in your fight against the legion.",
    "name": "Heroes of Old",
    "objective": "Open the chest and claim your reward."
+  },
+  "2702": {
+   "comments": [
+    {
+     "body": "is right behind you when talking to the fallen hero.&nbsp; If you miss him, talk to the hero again, and select the \"i must talk to corporal splithoof\" chat option in his text window.&nbsp; This makes him appear, then go across the road and talk to him.&nbsp; \n\nThat is all",
+     "date": "2006-10-23",
+     "rating": 24,
+     "user": "Thottbot"
+    },
+    {
+     "body": "abandon the quest and retake it",
+     "date": "2007-01-04",
+     "rating": 8,
+     "user": "Thottbot"
+    },
+    {
+     "body": "U have 2 b quick 2 find him, as soon as u accept the quest 2 find him, turn around and he is beind u, but b quick he fades fast.",
+     "date": "2006-03-18",
+     "rating": 6,
+     "user": "Thottbot"
+    },
+    {
+     "body": "he will point toward the west and the guy you turn the quest into will spawn across the road from you, (towards the west) not behind you :)",
+     "date": "2006-09-16",
+     "rating": 3,
+     "user": "Thottbot"
+    },
+    {
+     "body": "The fallen hero spawns him in some fashion just to his right on the other side of the gate.",
+     "date": "2005-02-14",
+     "rating": 3,
+     "user": "Allakhazam"
+    },
+    {
+     "body": "Where is this guy?",
+     "date": "2005-02-11",
+     "rating": 3,
+     "user": "Allakhazam"
+    },
+    {
+     "body": "just worked fine for me. A nice chunk of xp - even at lvl 59",
+     "date": "2006-05-17",
+     "rating": 1,
+     "user": "Allakhazam"
+    },
+    {
+     "body": "I did this quest today (4/25/06) and when I went to \"speak\" to the other NPC, I got the music that you get when a quest finishes, the NPC disappeared and I still have the quest in my log. \n\nThe fallen hero offers no additional info or options, so Im just kind of stuck at that point. Anyone know if this is bugged or if there is something I'm missing?",
+     "date": "2006-04-26",
+     "rating": 1,
+     "user": "Allakhazam"
+    },
+    {
+     "body": "I just finished \"The Stones that bind us\" no problems&nbsp; as a lvl 56 rouge :P (ok i got this quest a lil late) and now i cant find this guy, try a Thottbot search of his name maybe they have sumthing on him.",
+     "date": "2006-02-09",
+     "rating": 0,
+     "user": "Thottbot"
+    },
+    {
+     "body": "Corporal Thund Splithoof appears on the other side of the road from the Fallen Hero of the Horde, just several steps away.  If you don't see him, talk to the Fallen Hero of the Horde again -- there should be an option to tell the Fallen Hero that you have urgent business with Corporal Thund Splithoof, which will cause the Corporal to reappear.",
+     "date": "2006-04-03",
+     "rating": 0,
+     "user": "Allakhazam"
+    },
+    {
+     "body": "I logged out right after this quest was given, thus missing the Corporal. What do I do?",
+     "date": "2007-01-04",
+     "rating": -5,
+     "user": "Thottbot"
+    },
+    {
+     "body": "ok lol hes right next to him. . . some how he just poped up i was like WTF how u do that and some priest was like. . . im a jedi. . . and yeah right next to him!",
+     "date": "2007-04-02",
+     "rating": -6,
+     "user": "Thottbot"
+    }
+   ],
+   "description": "You have honored me with your nobility and heroism, <name>.\n\nYou have also honored them...",
+   "name": "Heroes of Old",
+   "objective": "Speak to Corporal Thund Splithoof."
   },
   "271": {
    "comments": [
@@ -2700,26 +3011,32 @@
     {
      "body": "A good strat to do this and avoid the respawn rate is to avoid looting, I know its hard, but then the corpses will lay on the ground for about 12 mins before despawning which should give you PLENTY of time to finish Kirith and be out of there before the respans pop!",
      "date": "2005-09-28",
-     "rating": 41,
+     "rating": 43,
      "user": "Thottbot"
     },
     {
      "body": "The cave is on the eastern side of the Blasted Lands. After killing the 55 elite demon Kirith (https://www.wowhead.com/forever/npc=7728), his spirit will appear (https://www.wowhead.com/forever/npc=7729). Talk to the spirit to complete the quest.",
      "date": "2006-11-11",
-     "rating": 35,
+     "rating": 37,
      "user": "4021_"
+    },
+    {
+     "body": "location is in cave at blasted lands (serpent's coil)\n\n65,32\n\nso many comments but nobody tells you where it is",
+     "date": "2026-12-02",
+     "rating": 26,
+     "user": "cowmoogo"
+    },
+    {
+     "body": "Ok, here are the directions..\n1. Fly To Nethergarde Keep\n2. Go to The Seprents Coil, near where you kill ashmane boars/basilisks and above The Dark Portal.\n3. Clear all addons; remember Servant Of Allistarj cannot be killed.\n4. Enter The Cave.\n5. Kill Everything in the way.\n6. Follow the path.\n7. You will reach a place where you must turn left to continue.\n8. If it is the wrong place there will be 2 normal mobs.\n9. If it is the RIGHT place (second time it looks the same as the first) there will be 2 mobs and a GIANT felhunter.\n10. Kill the mob standing on the correct direction to continue walking into the cave.\n11. Kill the mob that can be pulled.\n12. If you are alone, there are 2 types of tactics:\n- Go allout against Kirith The Damned and either kill him and quickly talk to his spririt for the followup or..\n- Kill the adds and die then kill Kirith..\nWARNING- The mobs spawn VERY fast.\n13. If you are in a group 1 person takes out the addons and 1 goes againts Kirith. AS long as adds die",
+     "date": "2006-06-11",
+     "rating": 22,
+     "user": "Thottbot"
     },
     {
      "body": "Location is 65,34 end of the cave\r\n\r\nGood luck ;)",
      "date": "2006-12-18",
      "rating": 20,
      "user": "8825"
-    },
-    {
-     "body": "Ok, here are the directions..\n1. Fly To Nethergarde Keep\n2. Go to The Seprents Coil, near where you kill ashmane boars/basilisks and above The Dark Portal.\n3. Clear all addons; remember Servant Of Allistarj cannot be killed.\n4. Enter The Cave.\n5. Kill Everything in the way.\n6. Follow the path.\n7. You will reach a place where you must turn left to continue.\n8. If it is the wrong place there will be 2 normal mobs.\n9. If it is the RIGHT place (second time it looks the same as the first) there will be 2 mobs and a GIANT felhunter.\n10. Kill the mob standing on the correct direction to continue walking into the cave.\n11. Kill the mob that can be pulled.\n12. If you are alone, there are 2 types of tactics:\n- Go allout against Kirith The Damned and either kill him and quickly talk to his spririt for the followup or..\n- Kill the adds and die then kill Kirith..\nWARNING- The mobs spawn VERY fast.\n13. If you are in a group 1 person takes out the addons and 1 goes againts Kirith. AS long as adds die",
-     "date": "2006-06-11",
-     "rating": 20,
-     "user": "Thottbot"
     },
     {
      "body": "You don't have to be the one who kills Kirith to talk to his spirit. So long as someone kills him and his spirit appears, anyone with the quest can talk to him and turn in the quest regardless of whether you took part in the killing.\n\nSo if you see a bunch of peeps going for him, just tag along =)",
@@ -2746,12 +3063,6 @@
      "user": "Thottbot"
     },
     {
-     "body": "location is in cave at blasted lands (serpent's coil)\n\n65,32\n\nso many comments but nobody tells you where it is",
-     "date": "2026-12-02",
-     "rating": 7,
-     "user": "cowmoogo"
-    },
-    {
      "body": "This Huge Fel Hunter is in the cave at Serpents Coil.\n\nFight your way into the place and all the way through till you get to the big demon dog ;)\n\nJust before attacking it sacrifice voidy run in and enslave Kirith (55 Elite not 58). Then set Kirith onto the mobs that are left. Do [u]not[/u] fight the mobs. Let Kirith fight all the mobs that come along as you work your way back out of the cave until it is dead. If you have Fel Domination cast that then voidy.\n\nSacrifice voidy again and speak to the ghost of Kirith. Collect the quest. Fear/howl the mobs you have collected if you have any and Harth outta there. I did it at lvl 56 and had 80% health left.",
      "date": "2005-12-10",
      "rating": 6,
@@ -2764,10 +3075,10 @@
      "user": "Thottbot"
     },
     {
-     "body": "Actually, there are two elites in this cave, which might account for the confusion. A L58 Elite mage guards the chest. Kirith is the L55 Elite mentioned in the quest.",
-     "date": "2005-09-28",
-     "rating": 5,
-     "user": "Thottbot"
+     "body": "For Horde, to get to this quest you must first complete a series of quests that start at [url=https://www.wowhead.com/forever/quest=2784/fall-from-grace]Fall from Grace[/url]. It's the same quest giver.",
+     "date": "2026-12-01",
+     "rating": 6,
+     "user": "SleekHare"
     }
    ],
    "description": "As one chapter of your adventure closes, another one begins, <name>.\n\nOne of my men is still unaccounted for, lost somewhere in the Blasted Lands. I am talking about Lieutenant Kirith, of course.\n\nAs I had mentioned earlier, we were both imprisoned and tortured by Allistarj, but poor Kirith, his strength of will faltered. I could hear the experiments from my cage; the tortured screams rang through the halls of the cave. That was the last I saw or heard of Kirith.",
@@ -2868,6 +3179,12 @@
      "user": "Thottbot"
     },
     {
+     "body": "location is Azshara, /way 60, 66",
+     "date": "2026-12-10",
+     "rating": 4,
+     "user": "kk60"
+    },
+    {
      "body": "This aint a Glitch u have to do the thing under the quest and then after that it will go Yellow i found trouble at first but it does work",
      "date": "2006-09-20",
      "rating": 3,
@@ -2878,17 +3195,157 @@
      "date": "2006-10-27",
      "rating": 3,
      "user": "Thottbot"
-    },
-    {
-     "body": "For those too lazy to set up a map coordinates macro, he's on the island that looks like a cherry with the stem.",
-     "date": "2007-01-14",
-     "rating": 3,
-     "user": "Allakhazam"
     }
    ],
    "description": "The triad is protected by Razelikh.\n\nIn exchange for their servitude, Razelikh granted each of them nearly unlimited power within the Blasted Lands. The amulet pieces are each attuned to the lifeforce of their owner, granting them immortality. As long as they remain within the Blasted Lands, they cannot be slain, their life spans extended until the end of days.\n\nThere is one who may be able to assist you further, <name>. Travel to Azshara and find the demon hunter, Loramus Thalipedes. Search the islands.",
    "name": "The Demon Hunter",
    "objective": "Speak with Loramus Thalipedes in Azshara."
+  },
+  "2784": {
+   "comments": [
+    {
+     "body": "Here is the Horde chain of this quest series, since they are not fully linked here.&nbsp; If I missed any, or any prerequisites, please post after.\n\n1. [url=https://www.wowhead.com/forever/quest=2784]Fall From Grace[/url]\n2. [url=https://www.wowhead.com/forever/quest=2621]The Disgraced One[/url]\n3. [url=https://www.wowhead.com/forever/quest=2622]The Missing Orders[/url]\n4. [url=https://www.wowhead.com/forever/quest=2623]The Swamp Talker[/url]\n5. [url=https://www.wowhead.com/forever/quest=2801]A Tale of Sorrow[/url]\n6. [url=https://www.wowhead.com/forever/quest=2681]The Stones That Bind Us[/url]\n7. [url=https://www.wowhead.com/forever/quest=2702]Heroes of Old 1[/url]\n8. [url=https://www.wowhead.com/forever/quest=2701]Heroes of Old 2[/url] (The drop-if-you-want-to point.)\n9. [url=https://www.wowhead.com/forever/quest=2721]Kirith[/url]\n10. [url=https://www.wowhead.com/forever/quest=2743]The Cover of Darkness[/url]\n11. [url=https://www.wowhead.com/forever/quest=2744]The Demon Hunter[/url]\n",
+     "date": "2007-02-25",
+     "rating": 59,
+     "user": "Thottbot"
+    },
+    {
+     "body": "Just wait 5-10 second near him after accepting quest..then right click on him and a conversation baloon will appear under quest..after that let him tell his story..and now quest completed..Award-470 XP..",
+     "date": "2005-11-08",
+     "rating": 24,
+     "user": "Thottbot"
+    },
+    {
+     "body": "Alliance begins with the quest:\n\n[url=https://www.wowhead.com/forever/quest=2783]Petty Squabbles[/url]",
+     "date": "2006-06-15",
+     "rating": 4,
+     "user": "Thottbot"
+    },
+    {
+     "body": "Where did I get this quest?&nbsp; I cant remember :(",
+     "date": "2006-10-02",
+     "rating": 4,
+     "user": "Thottbot"
+    },
+    {
+     "body": "Before you start looking around. Save the time and click the Fallen Hero again. You'll notice an extra line \"Why are you here?\", or something alike.\nClick through to finish this quest.\nI received 470 experience for this quest at level 51.\n\n[i][small]Edited, Jul 21st  2006 at  8:30am EDT by Savorn[/small][/i]",
+     "date": "2006-07-21",
+     "rating": 3,
+     "user": "Allakhazam"
+    },
+    {
+     "body": "This quest is a little confusing, but i figured out.\n\n1. Travel to Swamp of Sorrows, and talk with \"Fallen Hero of the Horde\" at 34,66.\n\n2. When you have clicked on him DON'T select \"Fall From Grace\", instead click on \"Why are you Here?\".\n\n3. Just listen to him, and your done.",
+     "date": "2006-12-17",
+     "rating": 3,
+     "user": "Allakhazam"
+    },
+    {
+     "body": "If u take the quest (35,61 aprox), talk with the same guy, has a history to tell... easy.. like 500 xp, but gives u another quest to go to talk to other guy in stonard... its like a four step chain...",
+     "date": "2007-01-20",
+     "rating": 2,
+     "user": "Thottbot"
+    },
+    {
+     "body": "you have to click on the guy again where it says why are you here",
+     "date": "2007-04-03",
+     "rating": 2,
+     "user": "Thottbot"
+    },
+    {
+     "body": "Talk to him again after you get this quest.&nbsp; Listen to his story and then turn in the quest.&nbsp; You can find the guy who gives this to you (horde) in the Swamp of Sorrows at 34,66.",
+     "date": "2007-04-03",
+     "rating": 2,
+     "user": "Thottbot"
+    },
+    {
+     "body": "lol, Talk to him and select \"how did you get here\" and he tells you a story..... It's that easy",
+     "date": "2006-05-09",
+     "rating": 1,
+     "user": "Thottbot"
+    },
+    {
+     "body": "there is nothing I can click on to hear this guys story, he just says something about beings more powerful than me and the only option is goodbye. what's wrong? where the this quest really start for the alliance?",
+     "date": "2006-06-15",
+     "rating": 1,
+     "user": "Thottbot"
+    },
+    {
+     "body": "Took me forever but I finally found him at 34/65 in the swamp of sorrows.\n\nTricky.",
+     "date": "2006-11-14",
+     "rating": 1,
+     "user": "Allakhazam"
+    }
+   ],
+   "description": "Hear my story, <race>.",
+   "name": "Fall From Grace",
+   "objective": "Listen to the Fallen Hero of the Horde tell his story."
+  },
+  "2801": {
+   "comments": [
+    {
+     "body": "Here is the Horde chain of this quest series, since they are not fully linked here.&nbsp; If I missed any, or any prerequisites, please post after.\n\n1. [url=https://www.wowhead.com/forever/quest=2784]Fall From Grace[/url]\n2. [url=https://www.wowhead.com/forever/quest=2621]The Disgraced One[/url]\n3. [url=https://www.wowhead.com/forever/quest=2622]The Missing Orders[/url]\n4. [url=https://www.wowhead.com/forever/quest=2623]The Swamp Talker[/url]\n5. [url=https://www.wowhead.com/forever/quest=2801]A Tale of Sorrow[/url]\n6. [url=https://www.wowhead.com/forever/quest=2681]The Stones That Bind Us[/url]\n7. [url=https://www.wowhead.com/forever/quest=2702]Heroes of Old 1[/url]\n8. [url=https://www.wowhead.com/forever/quest=2701]Heroes of Old 2[/url] (The drop-if-you-want-to point.)\n9. [url=https://www.wowhead.com/forever/quest=2721]Kirith[/url]\n10. [url=https://www.wowhead.com/forever/quest=2743]The Cover of Darkness[/url]\n11. [url=https://www.wowhead.com/forever/quest=2744]The Demon Hunter[/url]\n",
+     "date": "2007-02-19",
+     "rating": 47,
+     "user": "Thottbot"
+    },
+    {
+     "body": "Just clik on the champion again and then click on a little white cloud (it is written \"Continue story...\" or something like that) after you read all pages quest will be completed !",
+     "date": "2006-03-28",
+     "rating": 6,
+     "user": "Thottbot"
+    },
+    {
+     "body": "I followed the co-ords and noted level 61 Elites guarding the path.\n\nThis is supposed to be a level 57 quest. Why is it not possible?",
+     "date": "2007-02-19",
+     "rating": 3,
+     "user": "Thottbot"
+    },
+    {
+     "body": "If he prereq for A Tale of Sorrow is Petty Squabbles and that is an alliance quest... how do horde manage to start this chain?",
+     "date": "2005-06-22",
+     "rating": 3,
+     "user": "Allakhazam"
+    },
+    {
+     "body": "For the Horde faction, this quest given after completing [url=/quest=2623]'The Swamp Talker'[/url].\n\nThe beginning of that quest string is [url=/quest=2784]'A Fall From Grace'[/url] given by the Fallen Hero of the Horde.",
+     "date": "2005-08-14",
+     "rating": 3,
+     "user": "Allakhazam"
+    },
+    {
+     "body": "Just goto the Fallen Hero and he will give u the quest. The quest will ask u to listen to his story. So right click on him and then listen what he says. Once u listened(read few sentences), the quests becomes completed and u will see the yellow \"?\"..\nThen follows the next step and on..",
+     "date": "2005-06-28",
+     "rating": 3,
+     "user": "Allakhazam"
+    },
+    {
+     "body": "His loc. are 34,64",
+     "date": "2006-06-09",
+     "rating": 2,
+     "user": "Thottbot"
+    },
+    {
+     "body": "I couldnt find this quest and discoved that is has a new name.&nbsp; Well i hope this helps out.",
+     "date": "2006-06-09",
+     "rating": 2,
+     "user": "Thottbot"
+    },
+    {
+     "body": "The NPC is actually located in Swamp of Sorrows, on the road to the blasted lands. (34,70)",
+     "date": "2007-01-24",
+     "rating": 1,
+     "user": "lunacy"
+    },
+    {
+     "body": "I can't even find him! ^^ anyone has the cords?",
+     "date": "2006-06-09",
+     "rating": 1,
+     "user": "Thottbot"
+    }
+   ],
+   "description": "Before we may continue, you must hear my story.",
+   "name": "A Tale of Sorrow",
+   "objective": "Listen to the Fallen Hero of the Horde tell his story."
   },
   "3141": {
    "comments": [
@@ -3100,10 +3557,22 @@
      "user": "Thottbot"
     },
     {
+     "body": "54,44 is the location.&nbsp; very easy if your 59+ may have difficulty if yourless than that.&nbsp; I solod him as a 59 lock and it died on top of the huge hill in the middle of the island.&nbsp; can't reach the lott and have to do it again : [",
+     "date": "2007-04-22",
+     "rating": 6,
+     "user": "Thottbot"
+    },
+    {
      "body": "Killed her at 56,48.\n\nNot that hard... and not that easy to kill...\nlvl 60 Rogue, \nMajor healing potion\nWhipper Root Tuber\nNight Dragon's Breath\nThistle Tea\nBandage\n\nNote: Im Seal Fate without Vigor.\n1.) Distract her where you think it's the best place to battle her.\n2.) Ambush (Didnt try to stun her since it was more of a DPS battle then stun.\n3.) Hit Evasion soon as possible and get 5p then Expose Armor.\n4.) Get 5p then Cold Blood-Evis. (If you dont have CB, I would go for Slice n' Dice or Rupture)\n5a.) Show her the true power of the rogue.... Sinister Strike spam until 4p then Evis.(And continue to do so until the battle ends). \n5b.) If your running low on HP, blind her and use a bandage, drink potions... potions potions...\n\n\nAnd I had around 2000hp left after the battle...\nIt's possible to solo... But I realy dont suggest it.. Make sure to have a healer.\n\nI think she's very easy if your 2 people, One damage and one healer.",
      "date": "2006-04-21",
      "rating": 5,
      "user": "Allakhazam"
+    },
+    {
+     "body": "Soloed as lvl60 Dpriest by pulling it to the island at 55, 48.5 and kiting with Shadow Word Pain dot, and wanding halfway thru the DoT duration to keep the aggro leash. I used shield when it caught up and just feared and healed and maybe nuke it if u have the mana or space. Important to be topped up and use PWS when it gets near as it stacks Thrash attack and will drop u down really fast from kiting.\r\n\r\nEamon, Whitemane UD priest",
+     "date": "2021-03-24",
+     "rating": 5,
+     "user": "OursPolar"
     },
     {
      "body": "just did this today solo. just me and felguard. fear and charge. and deathcoil. i walked away with 75% health but the felguard wasn't so lucky.",
@@ -3112,26 +3581,14 @@
      "user": "Thottbot"
     },
     {
-     "body": "54,44 is the location.&nbsp; very easy if your 59+ may have difficulty if yourless than that.&nbsp; I solod him as a 59 lock and it died on top of the huge hill in the middle of the island.&nbsp; can't reach the lott and have to do it again : [",
-     "date": "2007-04-22",
-     "rating": 4,
-     "user": "Thottbot"
-    },
-    {
-     "body": "Soloed as lvl60 Dpriest by pulling it to the island at 55, 48.5 and kiting with Shadow Word Pain dot, and wanding halfway thru the DoT duration to keep the aggro leash. I used shield when it caught up and just feared and healed and maybe nuke it if u have the mana or space. Important to be topped up and use PWS when it gets near as it stacks Thrash attack and will drop u down really fast from kiting.\r\n\r\nEamon, Whitemane UD priest",
-     "date": "2021-03-24",
+     "body": "insane quest, Hetaera hits for 450+ damage each hit, playing a Enhanc Shaman with 1800 armour, if you have less than that don't even try to solo, it's impossible.",
+     "date": "2026-12-03",
      "rating": 3,
-     "user": "OursPolar"
+     "user": "SkyAnyaWoW"
     },
     {
      "body": "as a warlock just CoS then keepping fear and shadow bolt,don't use DoTs because they can break fear,soloed without getting hit",
      "date": "2005-10-22",
-     "rating": 2,
-     "user": "Thottbot"
-    },
-    {
-     "body": "Retaliation, 5 sunder armor, 1 major healing.\nI left with 20% of health (arcanite reaper + defence gear)",
-     "date": "2005-11-27",
      "rating": 2,
      "user": "Thottbot"
     }
@@ -3240,22 +3697,22 @@
      "user": "Thottbot"
     },
     {
-     "body": "7750 xp",
-     "date": "2005-03-31",
-     "rating": 5,
-     "user": "Allakhazam"
-    },
-    {
      "body": "Ignore the Tracker Hound. He usually cannot find anything any more quickly than you can on your own.\r\n\r\nTravel to 56, 86. Run along the mountain's edge and pick them up as you go. 20 takes about 8-10 mins.",
      "date": "2019-11-06",
-     "rating": 5,
+     "rating": 7,
      "user": "ArxonHavenloft"
     },
     {
      "body": "The draw to come up from the beach to the cliffs starts at 50, 71",
      "date": "2019-12-08",
-     "rating": 5,
+     "rating": 7,
      "user": "Ranadicus"
+    },
+    {
+     "body": "7750 xp",
+     "date": "2005-03-31",
+     "rating": 5,
+     "user": "Allakhazam"
     }
    ],
    "description": "The ancient cliff giants of the southern region of Azshara consume the rock and buildings of the land for sustenance. The excrement from their consumption is a highly malleable and extremely strong crystal known as Azsharite.\n\nThe formations litter the southern arc, but few are ever recovered due to the extremely violent nature of the giants.\n\nYou are to venture south and recover enough of the Azsharite for the creation of the weapon's body. My felhounds will aid in the recovery of the crystal.",
@@ -3438,13 +3895,19 @@
     {
      "body": "If you sold your weapons from the prequest [quest=3625] simply go talk to the [npc=7572] (entry to blasted lands). He will provide you with [item=11582] it has 5 charges.\n\nUse it when the bosses are low hp and almost dead, otherwise the will be immune to damage after reaching 1 hp.\n\n[ins]Removed[/ins]",
      "date": "2019-09-17",
-     "rating": 23,
+     "rating": 25,
      "user": "dasbaum"
+    },
+    {
+     "body": "Level 60 warlock, finally reached the end of this chain, and the bosses are immune to fire, shadow, and frost. Great design, Blizzard. I'll just stand in the back and spam the Fel weapon while my friends do the work.",
+     "date": "2026-11-25",
+     "rating": 24,
+     "user": "ShanksXD"
     },
     {
      "body": "There's a lot of confusing/conflicting info on this page. Possibly the way the quest works was changed when BC came out? This is how it went in 7/20:\r\n\r\n- We killed all 3 elites with a warlock, mage, and warrior tank, all BWL geared.\r\n- All 3 were immune to frost, fire, and shadow. They could be damaged by arcane.\r\n- The infernals from Sevine could be banished but not enslaved. They were immune to fire damage, but not shadow and frost. \r\n- It wasn't super clear what exactly the weakness weapon you get from the previous quest does to them beyond making them killable (they stall out at 1% otherwise). Since I was a warlock and couldn't help much anyway I just spammed it. It definitely interrupted casting on Allistarj so he died with the least amount of hassle. Some of the info below says the item has a cooldown, but I can confirm at least that the sword does not.\r\n\r\nOverall was not bad at all! Easily doable with a couple friends, no healer required (especially if you pass out healthstones",
      "date": "2020-07-20",
-     "rating": 20,
+     "rating": 22,
      "user": "galacticwanderer"
     },
     {
@@ -3452,12 +3915,6 @@
      "date": "2006-10-16",
      "rating": 18,
      "user": "Thottbot"
-    },
-    {
-     "body": "Level 60 warlock, finally reached the end of this chain, and the bosses are immune to fire, shadow, and frost. Great design, Blizzard. I'll just stand in the back and spam the Fel weapon while my friends do the work.",
-     "date": "2026-11-25",
-     "rating": 15,
-     "user": "ShanksXD"
     },
     {
      "body": "Well the Allijstar guy is in the same cave as Kirith, Grol the Destroyer is up in the Ogre Fortress in the NW. And Forgot her name is by the Altar of the Storms just right outside of it. She summons lvl 54, 55 infernals. The rest of them are all 58 Elites, Grol was the hardest. He does massive dmg and is immune to most things.",
@@ -3470,6 +3927,12 @@
      "date": "2005-10-16",
      "rating": 12,
      "user": "Thottbot"
+    },
+    {
+     "body": "Is this quest bugged? I have used both the weapon and the Fel Salve and both of them only debuff the mobs for like 2 seconds before they go back to normal. The cast timer to use the Fel Salve was longer than the debuff lasts!",
+     "date": "2026-12-03",
+     "rating": 9,
+     "user": "Nuclearkite"
     },
     {
      "body": "i read the posts about how farmers pull him there so they can kill the other ogres easily, so before me and some guild members went to kill him i moved ahead to make sure he wasnt bugged.\n\nsure enough i show up and there is a farmer there who did exactly what you said. sooooo i killed him and then camped his corpse for a few more kills for being such a &*!@#$.",
@@ -3488,12 +3951,6 @@
      "date": "2005-10-16",
      "rating": 4,
      "user": "Thottbot"
-    },
-    {
-     "body": "lol,just talk to Fallen Hero,he will give u a pot,what work exactly like like weapon.u will miss only bonus +damage against demons,but&nbsp; this not really very importent.",
-     "date": "2006-12-28",
-     "rating": 4,
-     "user": "Thottbot"
     }
    ],
    "description": "To reach the Defiler, you must first destroy the triad of power and recover the amulet pieces. When you recover all three pieces, return to me and I shall give you further instruction.\n\nGo <name>! To the Blasted Lands! Sevine, Allistarj, and Grol must fall!",
@@ -3505,7 +3962,7 @@
     {
      "body": "It is strongly suggested that you bring a 5 man party for this quest.\r\n\r\nThere are serveral tactics to handle this quest, a good tactic would be to move everyone onto the lower part of the mountain. The tank should now pull him down there and turn his back towards the brick wall of the mountain (to avoid being knocked off) and the rest focus on DPS (some might have issues with the add spawn, if you wipe on the add, try focusing the dps towards them as a priority and then continue on the demon).\r\n\r\nI know many of you are highly interested in the 16 slot bag given by this quest - The chain is fairly long and starts in:\r\nHorde: Fallen Hero (Swamp of Sorrows, questname \"The Disgraced One\")\r\nAlliance: NPC in Nethergarde Keep (Blasted Lands - sends you to Fallen Hero)\r\n\r\nChain:\r\n1.The Disgraced One (Given by Fallen Hero)\r\n2.The Missing Orders\r\n3.The Swamp Talker\r\n4.The Stones That Bind Us (Given by Fallen Hero)\r\n5.Heroes of Old\r\n6.Heroes of Old (Reward: Shard of Afrasa)\r\n7.Kirith (level 55 e",
      "date": "2006-09-13",
-     "rating": 115,
+     "rating": 116,
      "user": "Sibachian"
     },
     {
@@ -3529,7 +3986,7 @@
     {
      "body": "Just took this guy down tonight with a 5 man group. He was pretty hard but not as hard as some people are saying. \r\n\r\nGroup composition - Me - 60 Warrior (prot spec), priest (shadow spec), warlock (using imp), mage, druid. Between us we had about 6 epics - all in pre-MC and in most cases pre-Tier 0 set gear. \r\n\r\nSo, how did we do it?: \r\n\r\n1) Preparation. All casters had a couple of mana pots, health pots. Priest was SS'd, warrior and druid healthstoned. I used dense sharpening stone, strength, agility, spirit scrolls, elixir of superior defense and the usual priest and druid buffs. My gear is reasonable for a non-MC warrior, 5k health unbuffed. \r\n\r\n2) Tactics. Summon Raz, warrior taunt him off whoever he goes for, everyone jumps down the hillside to the rune together, taking care to heal once down as the drop can take health off. Warrior tank him with back to hillside so that when he performs his knockback you don't get smacked off the side. \r\n\r\n3) Weaken. Use Fel Salve at the start of",
      "date": "2006-12-12",
-     "rating": 45,
+     "rating": 47,
      "user": "8825"
     },
     {
@@ -3553,7 +4010,7 @@
     {
      "body": "Everyone who has the quest, up to this point can go up top.  Those who do not have it can not get up top.\nIf your group is comprised of either I would suggest pulling him all the way down bottom.  He has a knockback effect that'll blow your tank off the mountain if your up top.\n\nTo Pull him down, run backwards (facing him) down the North slope hitting him all the way down (you maintain agro/kiting by doing this).\nRemember to send a healer with the person that is going down, 'cause those falls are 1500hp+ falls (3 falls), and he's hitting you too.\n\nStart pounding him.  At about 70%hp he spawns an add, kill it!  It's an Elite (hits like a lvl60 Elite, but has the hp of a regular mob).  After the add is killed, continue  on him until he dies.  Now another lvl60 Spawns from his corpse, kill it!\n\nLoot, return to quest giver and get rewards.\n\nOnce Quest is handed in you lose your Amulet to teleport up.",
      "date": "2005-06-05",
-     "rating": 16,
+     "rating": 18,
      "user": "Allakhazam"
     },
     {
@@ -3663,7 +4120,7 @@
     {
      "body": "To get old sooty (yes, coord: 37, 62)\n\n[u]Without coordinates:[/u]\n\nThe mountains directly SOUTH of Thelsamar is a cave, the entrance is on the east side. You'll see a little cave on the map...that's it. Grab a spot on the rock overlooking the entrance. i waited 20 minutes-yeah, long time. get ready for that long a wait. But he does come sauntering up the hill to the cave.&nbsp; He's got about 1400hit points. beat VERY easily at lvl 24 mage.",
      "date": "2007-01-16",
-     "rating": 24,
+     "rating": 26,
      "user": "Thottbot"
     },
     {
@@ -3979,7 +4436,7 @@
     {
      "body": "Found the riddle on one of the Captains boats during the last string on Bloodsail Bucaneers quest (going after the captains and fleet master).&nbsp; I suspect from other's comments (**THOTTBOT's maps on this are accurate, but not sync'd with the correct riddle), the first two riddles may swap, but for me it happened like this:\n\n1st riddle: Under the bridge in Swamp of Sorrows.&nbsp; An easy one, this bridge is just after the main fork in the road (/tloc 22,48).&nbsp; It's under the bridge and I found it by sweeping my cursor (too shallow to duck under water, yet not visible).&nbsp; No encounters, 3,600 XP (and I was a lvl 46 Hunter at the time!).\n\n2nd riddle: In a cave in Dustwallow Marsh.&nbsp; A little harder and the only one that required killing.&nbsp; The cave is in the SW portion of DM (/tloc 33,46) against the western mountain range.&nbsp; It is covered with quickly rezzing raptors (lvl 40-41) and they are thick, but doable with a pet or party.&nbsp; Go to the back of the cave, ",
      "date": "2006-06-24",
-     "rating": 156,
+     "rating": 158,
      "user": "Thottbot"
     },
     {
@@ -4003,7 +4460,7 @@
     {
      "body": "To start this quest chain, you need to pick up a scroll in one of the pirate ships to the South of Booty Bay. If you don't, then you can't interact with the scroll under the bridge.\n\n/way Stranglethorn Vale 33.7 88.2\n\nEnjoy your free bag.",
      "date": "2026-11-16",
-     "rating": 29,
+     "rating": 31,
      "user": "rangersix"
     },
     {
@@ -4031,6 +4488,12 @@
      "user": "Thottbot"
     },
     {
+     "body": "Don't do this at 35! Unless you have a group boosting or protecting you, you are not going to be able to pick up the riddle.",
+     "date": "2026-11-20",
+     "rating": 10,
+     "user": "aChillStep"
+    },
+    {
      "body": "The one under the bridge is in the zone \"SWAMP OF SORROWS\" 22,48 . Not dushwallow marsh.&nbsp; Thats where the third part is at 33, 66",
      "date": "2005-10-12",
      "rating": 9,
@@ -4041,12 +4504,6 @@
      "date": "2019-10-08",
      "rating": 9,
      "user": "Ranadicus"
-    },
-    {
-     "body": "When you're facing south, on the north side of the bridge, the scroll is on the 2nd to last gap on the left. It's not too far from the grass",
-     "date": "2006-10-13",
-     "rating": 8,
-     "user": "4940"
     }
    ],
    "description": "There is an ornate, well-traveled bridge\nEast of Deadwind and south of Redridge\nUnderneath there waits something for you\nSome call it a hint, others a clue\nThere it will lie for endless tomorrows\nBiding its time in the Swamp of Sorrows",
@@ -4137,7 +4594,7 @@
     {
      "body": "Here Are teh coords :o)\n\n- [b]81,47[/b] -\n\nhf",
      "date": "2005-11-03",
-     "rating": 64,
+     "rating": 60,
      "user": "Thottbot"
     },
     {
@@ -4147,10 +4604,10 @@
      "user": "Allakhazam"
     },
     {
-     "body": "More precise, it's at 81,47.",
-     "date": "2006-10-28",
-     "rating": 36,
-     "user": "190"
+     "body": "1.) Make your way to 'The Hintelands' (Eastern Kingdoms) island.\n\n2.) all the way east... River Meets the Sea....\n\n3.) River turns in to the waterfall.\n\n4.) Right there under the waterfall in the water the chest that you need to get to to complete the quest !\n\n��� screenshots above will help !\n\n(location of the chest is: (81,47)\n\nhope this helps ! gl and fh !\n\n:) see ya",
+     "date": "2007-02-21",
+     "rating": 35,
+     "user": "Thottbot"
     },
     {
      "body": "Follow the river out to the cliff waterfall, either jump from there into the water or travel south to the path down.  The chest is at the base of the waterfall.  There is a lvl 48 elite turtle that frequents the area so becareful.",
@@ -4159,10 +4616,10 @@
      "user": "4735"
     },
     {
-     "body": "1.) Make your way to 'The Hintelands' (Eastern Kingdoms) island.\n\n2.) all the way east... River Meets the Sea....\n\n3.) River turns in to the waterfall.\n\n4.) Right there under the waterfall in the water the chest that you need to get to to complete the quest !\n\n��� screenshots above will help !\n\n(location of the chest is: (81,47)\n\nhope this helps ! gl and fh !\n\n:) see ya",
-     "date": "2007-02-21",
-     "rating": 33,
-     "user": "Thottbot"
+     "body": "More precise, it's at 81,47.",
+     "date": "2006-10-28",
+     "rating": 34,
+     "user": "190"
     },
     {
      "body": "we jump for fun... why should we walk all the way long if we can jump down the waterfall ?",

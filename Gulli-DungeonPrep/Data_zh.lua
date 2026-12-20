@@ -1048,6 +1048,7 @@ tips[81790]={d="Felwood 的地狱火是精英，它们的火焰光环会推迟�
 tips[82062]={t="从 Ring of Law 走东边那座向北跨过熔岩的桥。在桥左侧的小火盆旁，从栏杆跳到下方的平台，沿着墙走到拐角，再跳到岩石平台上：Rugged Traveler 就在那里。平台上的门通往 Lord Incendius 上方，无法原路返回。"}
 tips[82084]={d="纸莎草由 Zul'Farrak 的僵尸掉落，羽毛笔由 Hinterlands 的枭兽掉落。树脂由 Feralas（约 75,65）的 Zukk'ash 虫子缓慢掉落；工虫和掘地虫似乎掉得最好。"}
 tips[84330]={t="亡灵圣骑士也能接。"}
+tips[84377]={h="交还头颅会让你的整个阵营获得 Might of Stormwind 增益。"}
 tips[92065]={t="对 Timbermaw 中立就够了；任务链从 Ursalan 南边的 Legashi Threat 开始。"}
 tips[92066]={d="找到 Totem of Ursoc 和 Totem of Ursol。"}
 tips[92070]={d="纪念品由熊怪随机掉落，入口外的也算。"}
@@ -1069,6 +1070,7 @@ tips[92749]={d="现在要求 Rough Dynamite，不是文字里说的 Coarse：拍
 tips[92752]={t="A Dynamite Plan 也完成后才会出现。"}
 tips[92753]={d="把炸药放在熔炉房间中央附近，Gilnid 站的地方。",h="从 Deadmines 后门离开：交任务的人在 Westfall 南出口外，不是任务开始的地方。"}
 tips[92819]={h="从 Deadmines 后门离开：交任务的人在 Westfall 南出口外。"}
+tips[93314]={h="Jereman 在团队副本里，位于通往 Council of Thorns 的螺旋坡道底部。"}
 tips[93404]={d="在 Princess Theradras 下方、Rotgrip 游动的水池里，找到东侧石桥下的小喷泉，在那里装满小瓶。",h="把水用在 Woodwyrd 旁燃烧的树上，不是 NPC 身上。"}
 tips[93604]={d="不用进去：传送门外的帐篷里有那个物件。传送门前走上坡道；点击物件会召来掉任务物品的怪。"}
 tips[93680]={d="箱子在山上有围墙营地西边的两层房子里（Alterac Mountains 约 16,89）：楼下第二个房间，后面楼梯旁。"}
@@ -1112,6 +1114,7 @@ tips[95791]={t="藏宝海湾旅店顶楼的 Krazek 给出此任务。"}
 tips[95810]={h="去另一个挖掘点交：Wetlands 西部的 Whelgar's Excavation Site（约 34,40），不是副本里。"}
 tips[95925]={d="在以下地点使用工具包：Pillar of Assimilation（最后首领区域，东边）、入口东边焦油坑里的 Achromatic Crystal、泰坦龙身后的 Western Gates、Regrowth Vestibule（Vitrix 北神庙），以及 Western Gates 东边的 Stone Watcher。"}
 tips[95926]={t="附近的 Anya Rince（52 级）可能会攻击你。"}
+tips[96088]={d="跳到下面的龙群处，留一组，其余全部杀掉，再杀掉 Shade 前面的两条大龙。把最后一组拉到他身上打：大约 30 秒后他会醒来。"}
 tips[96334]={d="掉率低；玩家刷了好几次。"}
 tips[96335]={t="在此之前不要杀 The Questioner，否则任务不会出现。",d="掉率低。",h="队伍将他解救后，Mason Connery 会在 Alcaz Prison 入口等候：在那里向他交任务。"}
 tips[96337]={h="Moonbrook 到处是 Defias。如果 Box 不提供任务，去问 Nazgrel。"}
@@ -1137,6 +1140,7 @@ tips[97185]={d="一个队伍里的多名圣骑士，在一次事件后都能使�
 tips[97196]={d="在第一位队员拾取后尽快拾取；玩家反映约 30 秒后就无法拾取了。"}
 tips[97197]={d="Blackrock Depths 尽头的 Magmus 掉落此物。"}
 tips[97198]={d="找到 Blackmaw Ritual Totem。"}
+tips[97267]={t="由团队副本里的小怪掉落，例如 Chillhowl 附近的冰元素。",h="Thera Duskwhisper 站在军需官旁边。这个任务只能做一次。"}
 tips[97287]={h="交给下水道入口外的 Archmage Modera 的影像；不要进城。"}
 tips[97288]={d="走右边楼梯到有管道和走道的绿色软泥池，在 Ganoosh 旁使用物品。"}
 tips[97289]={d="进食管在楼上，憎恶的上方，靠西边绿色泥浆路旁（约 44,62）。"}
@@ -1148,5 +1152,11 @@ tips[98423]={t="从最后首领房间里金库门后的一个石头物件开始�
 tips[98815]={t="先为 James Halloran 完成 Young Crocolisk Skins。",d="满队时在高草里跑动，引来更多迅猛龙。"}
 tips[98823]={h="Muln Earthfury 在 Skywatcher Plateau 上 Camp Grev'rek 最大的帐篷里；上去的路从 39.7,16.9 开始。"}
 tips[98824]={d="你需要副本最后首领掉的 Titan Relic，不是挖掘点那个。如果你的没了，放弃任务再接一次。"}
+tips[98969]={t="先和 Loren Ravenlock 对话，之后才会给出任务。",d="两个首领都在 Upper Blackrock Spire，眼睛必定掉落。"}
+tips[98970]={t="先和 Loren Ravenlock 对话，之后才会给出任务。",d="两个首领都在 Upper Blackrock Spire，眼睛必定掉落。"}
+tips[98974]={t="先和 Loren Ravenlock 对话，之后才会给出任务。",d="两个首领都在 Upper Blackrock Spire，眼睛必定掉落。"}
+tips[98979]={d="护肩由亡灵区的 Baron Rivendare 掉落，披肩由活人区的 Balnazzar 掉落。两件都必定掉落。"}
+tips[98981]={d="护肩由亡灵区的 Baron Rivendare 掉落，披肩由活人区的 Balnazzar 掉落。两件都必定掉落。"}
+tips[99004]={d="护肩由亡灵区的 Baron Rivendare 掉落，披肩由活人区的 Balnazzar 掉落。两件都必定掉落。"}
 tips[99156]={d="Riptear 约 20% 血量时激怒；留一个昏迷技能到那时。"}
 tips[99187]={d="首领只掉一个 Reliquary of Tyr。"}

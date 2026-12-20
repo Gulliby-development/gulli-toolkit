@@ -9,7 +9,11 @@ source, sourcemore].
 
 Run:  python tools/craftprofit/wowhead_collect.py
 
-Writes tools/craftprofit/wowhead-professions.json.
+Writes tools/craftprofit/wowhead-professions.json. Two things the pages get wrong are
+corrected against the snapshot it replaces (keep): on 2026-12-20 Wowhead had dropped
+the vendors of 159 recipes (Lokhtos Darkbargainer, Rin'wosho and ordinary pattern
+vendors alike), so a vendor once seen stays; and a trainer price 5 or 10 % under the
+old one is the reputation discount of the player who reported it, not a new price.
 """
 
 import datetime
@@ -97,10 +101,34 @@ def convert(page):
                                              if key(i[1]) not in {key(x[1]) for x in page["r"]})}
 
 
+VENDOR = 5
+
+
+def keep(old, new):
+    """Carry what the new page lost over from the old recipe: its vendors and the full price."""
+    was, now = old.get("trainingcost"), new.get("trainingcost")
+    if was and now and any(abs(was * part - now) <= 1 for part in (0.95, 0.9)):
+        new["trainingcost"] = was
+    if VENDOR in old["source"] and VENDOR not in new["source"]:
+        new["source"] = sorted(new["source"] + [VENDOR])
+    a, b = old["patternSource"], new["patternSource"]
+    if a and b and a["item"] == b["item"] and VENDOR in a["source"] and VENDOR not in b["source"]:
+        b["source"] = sorted(b["source"] + [VENDOR])
+        rows = b.get("from") or []
+        # what the old page named and the new one does not, when a vendor was among it
+        more = [r for r in a.get("from") or [] if r not in rows]
+        if rows or more:
+            b["from"] = rows + more
+
+
 def main():
     files = sorted(glob.glob(os.path.join(CACHE, "skill-*.json")))
     if not files:
         sys.exit("no saved pages in %s" % CACHE)
+    prev = {}
+    if os.path.exists(OUT):
+        with open(OUT, encoding="utf-8") as fh:
+            prev = json.load(fh)["skills"]
     out = {"generated": datetime.date.today().isoformat(), "site": SITE,
            "sourceNames": {str(k): v for k, v in SOURCE_NAMES.items()}, "skills": {}}
     for f in files:
@@ -109,6 +137,10 @@ def main():
         if not page.get("r"):
             continue
         sid, skill = convert(page)
+        before = {r["spell"]: r for r in prev.get(str(sid), {}).get("recipes", [])}
+        for r in skill["recipes"]:
+            if r["spell"] in before:
+                keep(before[r["spell"]], r)
         out["skills"][str(sid)] = skill
         rs = skill["recipes"]
         print("%-15s %4d recipes, %4d colours, %3d training cost, %3d patterns, %3d unavailable"

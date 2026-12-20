@@ -1,5 +1,5 @@
 {
-"collected": "2026-11-27",
+"collected": "2026-12-20",
 "quests": {
 "1013": {
 "classic": [
@@ -66678,6 +66678,140 @@
 }
 ]
 },
+"7490": {
+"forever": [
+{
+"body": "The world buff is cast by the follow-up to this quest, [quest=7491]. You can turn in [quest=7490] at any time without worrying about wasting the world buff cooldown.",
+"date": "2020-01-14",
+"rating": 28,
+"user": "Lindentree"
+},
+{
+"body": "[b]Horde version: [/b]\r\n[item=18422] gives [quest=7490] which leads to [quest=7491].\r\n\r\n[b]Alliance version:[/b]\r\n[item=18423] gives [quest=7495] which leads to [quest=7496].\r\n\r\n[b]Rewards are:[/b]\r\n[item=18406]\r\n[item=18403]\r\n[item=18404]\r\n\r\n[i]You'll only be able to select one of the rewards, so make sure you pick carefully.[/i]",
+"date": "2019-09-27",
+"rating": 18,
+"user": "QuickBASIC"
+},
+{
+"body": "Start cryin'...lol.",
+"date": "2005-04-05",
+"rating": 1,
+"user": "Allakhazam"
+},
+{
+"body": "That buff is amazing, and I do notice like 8-10 epic mounted undead.",
+"date": "2005-03-29",
+"rating": 1,
+"user": "Allakhazam"
+},
+{
+"body": "Updated? How, what and where?",
+"date": "2006-03-30",
+"rating": 1,
+"user": "Allakhazam"
+},
+{
+"body": "So Can you turn in the head multiple times?\n\n--Plack",
+"date": "2005-07-21",
+"rating": 1,
+"user": "Allakhazam"
+},
+{
+"body": "whats the other rewards for turning in this head?",
+"date": "2005-04-22",
+"rating": 1,
+"user": "Allakhazam"
+},
+{
+"body": "Since the reset of Onyxia is not on a 7 day cooldown, we killed her twice in a week and got two heads that we wanted to user for our ~3h MC run next Sunday. \r\nBut that did not work out. We placed the first head, ran MC till Ragnaros and went back to OG for the second buff which did not appear after turning in the quest. \r\n\r\nSo i there seems to be a cooldown as to how often a new Onyxia Buff is cast.",
+"date": "2019-11-12",
+"rating": 1,
+"user": "Drominius"
+},
+{
+"body": "huzzah! it has been updated!",
+"date": "2005-03-26",
+"rating": -1,
+"user": "Allakhazam"
+},
+{
+"body": "i have HEARD that only one head drops per run, is this true cause if it is i think i am gonna cry :(",
+"date": "2005-03-31",
+"rating": -1,
+"user": "Allakhazam"
+},
+{
+"body": "Where does the head hang for the horde? Pics please!",
+"date": "2005-03-27",
+"rating": -1,
+"user": "Allakhazam"
+},
+{
+"body": "Today was my first run with The Pride on Feathermoon. We downed her our first try. the head drops, Since we didn't have a looting system established, we just did /random 1000. I rolled 1000. The next thing was the Onyxia hide backpack. I roll a 998. I was happy.",
+"date": "2006-07-21",
+"rating": -4,
+"user": "Allakhazam"
+}
+]
+},
+"7491": {
+"forever": [
+{
+"body": "[b]Horde version: [/b]\r\n[item=18422] gives [quest=7490] which leads to [quest=7491].\r\n\r\n[b]Alliance version:[/b]\r\n[item=18423] gives [quest=7495] which leads to [quest=7496].\r\n\r\n[b]Rewards are:[/b]\r\n[item=18406]\r\n[item=18403]\r\n[item=18404]\r\n\r\n[i]You'll only be able to select one of the rewards, so make sure you pick carefully.[/i]",
+"date": "2019-09-27",
+"rating": 7,
+"user": "QuickBASIC"
+},
+{
+"body": "I received 500 reputation with Orgrimmar, not 125 with Horde and 200 with Orgrimmar.  Maybe this was a recent change?",
+"date": "2007-01-14",
+"rating": 2,
+"user": "3467"
+},
+{
+"body": "What is this for? Onyxia head turn-in?",
+"date": "2005-03-26",
+"rating": 1,
+"user": "Allakhazam"
+},
+{
+"body": "Since the reset of Onyxia is not on a 7 day cooldown, we killed her twice in a week and got two heads that we wanted to user for our ~3h MC run next Sunday. \r\nBut that did not work out. We placed the first head, ran MC till Ragnaros and went back to OG for the second buff which did not appear after turning in the quest. \r\n\r\nSo i there seems to be a cooldown as to how often a new Onyxia Buff is cast.",
+"date": "2019-11-12",
+"rating": 1,
+"user": "Drominius"
+},
+{
+"body": "Shaman buff no doubt.. but really, nothing :)",
+"date": "2006-11-29",
+"rating": -1,
+"user": "Allakhazam"
+},
+{
+"body": "Must be, you hang the head for all to see.",
+"date": "2005-03-27",
+"rating": -3,
+"user": "Allakhazam"
+},
+{
+"body": "Is this quest repeatable? Anyone know? I'm just wondering if down the road when my entire guild gets their quest items, maybe I could go get a second item.",
+"date": "2006-07-02",
+"rating": -3,
+"user": "Allakhazam"
+},
+{
+"body": "i dont find him >(",
+"date": "2005-08-27",
+"rating": -3,
+"user": "Allakhazam"
+},
+{
+"body": "cant wait to see this on warsong.",
+"date": "2005-03-26",
+"rating": -3,
+"user": "Allakhazam"
+}
+]
+},
 "7492": {
 "forever": [
 {
@@ -66792,6 +66926,28 @@
 }
 ]
 },
+"7493": {
+"forever": [
+{
+"body": "This is the quest for the recipe [item=15769]",
+"date": "2020-01-12",
+"rating": 8,
+"user": "Hoochie"
+},
+{
+"body": "This quest is followup of the [quest=7490] and [quest=7491], which means you have to turn in the [item=18422]\r\nThe reward for this quest is [item=15769] which is needed for Last boss of BWL - Nefarian.\r\nYou won't actually get the recipe to your bags, but you will learn it instantly",
+"date": "2020-07-05",
+"rating": 7,
+"user": "Yimbo"
+},
+{
+"body": "Not available yet.",
+"date": "2026-12-17",
+"rating": 1,
+"user": "Dontaz"
+}
+]
+},
 "7494": {
 "forever": [
 {
@@ -66867,6 +67023,174 @@
 "date": "2008-01-10",
 "rating": -1,
 "user": "104701"
+}
+]
+},
+"7495": {
+"forever": [
+{
+"body": "To complete the entire quest up to this point, you need to do the following:\r\n\r\n1.  You begin in the Burning Steppes with the quest Dragonkin Menace, which is pretty easy.\r\n\r\n2. \"The True Master\" chain comes right after step 1.  You:\r\na. Talk to Salomon in Lakeshire\r\nb. Talk to Highlord Bolvar Fordragon in Stormwind\r\nc. Talk to Lady Katrana Prestor who is just across from Fordragon\r\nd. Talk to Salomon in Lakeshire again\r\ne. Talk to Marshal Maxwell back in the Burning Steppes\r\nf. Talk to Ragged John at the Flame Crest\r\ng. Talk to Marshal Maxwell again\r\n\r\nFrom here you need to go to Blackrock Depths and talk to Marshal Windsor.  He will tell you to return to Marshal Maxwell again with the quest Abandoned Hope.\r\n\r\nAt this point, it seems the quest just runs into a dead end because Marshal Maxwell does not give you any further quests.  You need to go back to Blackrock Depths and kill mobs there for a random drop called A Crumpled Up Note.  Right-clicking the item will set you back on a que",
+"date": "2006-12-12",
+"rating": 25,
+"user": "9167"
+},
+{
+"body": "[b]Horde version: [/b]\r\n[item=18422] gives [quest=7490] which leads to [quest=7491].\r\n\r\n[b]Alliance version:[/b]\r\n[item=18423] gives [quest=7495] which leads to [quest=7496].\r\n\r\n[b]Rewards are:[/b]\r\n[item=18406]\r\n[item=18403]\r\n[item=18404]\r\n\r\n[i]You'll only be able to select one of the rewards, so make sure you pick carefully.[/i]",
+"date": "2019-09-27",
+"rating": 23,
+"user": "QuickBASIC"
+},
+{
+"body": "She's not level 500.&nbsp; Two things:\n\n1.&nbsp; If she were actually 500, skinning her would require 2500 skill.&nbsp; It doesn't.\n\n2.&nbsp; When something is labeled \"Boss\", its effective level for hit-chance and spell-chance purposes is defined as \"3 levels higher than you.\"&nbsp; That means your base chance for, say, a hunter, is 92% (95% for a 60 Hunter to hit a 60 mob, -3% for 3 levels difference).&nbsp; When the expansion comes out, and you hit 61, it'll still be 92%.&nbsp; (Yes, this means a 60 Hunter with +8% to-hit on his gear *cannot miss*.)&nbsp; Spell resistance works the same way -- so you see, even if Onyxia WERE actually level 500, it wouldn't make her invincible.&nbsp; It would just make her un-skinnable, because her Boss status overrides several level considerations.",
+"date": "2006-08-15",
+"rating": 5,
+"user": "Thottbot"
+},
+{
+"body": "i somehow doubt that this boss is lvl 62... much harder to kill than a lvl 62 elite, think blizz are right. its NOT technicaly 500 but class it as that!",
+"date": "2007-03-22",
+"rating": 2,
+"user": "Thottbot"
+},
+{
+"body": "The posts below saying this is repeatable should be deleted, also some of the information in them is complete rubbish. This is a one time only quest for which you choose one of 3 rewards so choose wisely.",
+"date": "2006-02-09",
+"rating": 1,
+"user": "Allakhazam"
+},
+{
+"body": "if we take&nbsp; an example of that fact that u can take all normal mobs solo, an elite in ZG u need to be atleast 4-5 man, for an boss you need to be 15 man\n\nin MC u can take one elite mob 10 man and Ragna on 30 if u got good gear.\n\nU can se that the increase of ppl needed is about the same so can't it be that Ony, Ragna etc are Elite Elite's at same lvl as the other mobs :P \n\nOnly a thought\n\n//Riezel MM Hunt at Shadowsong",
+"date": "2006-07-09",
+"rating": 0,
+"user": "Thottbot"
+},
+{
+"body": "[b]Onyxia isn't lvl 500[/b].. she's rly no lvl.. skull should be a mob that is 9lvls higher then u or more.. butif she was lvl 500 it would be impossible to solo her with 8ppl.. as I've done..\n\nEvery1 is calling her lvl 500 coz she's no lvl.. thats rly the answer..",
+"date": "2007-03-22",
+"rating": 0,
+"user": "Thottbot"
+},
+{
+"body": "Question,\nCan you turn in the head more then once to get more then 1 reward?",
+"date": "2005-11-12",
+"rating": -1,
+"user": "Allakhazam"
+},
+{
+"body": "[b]Victory for the Alliance[/b]\n\nBy Uther's beard!\n\n[Continue]\n\nFor so many years I was held under her \ncaptivating gaze. Finally, to see justice \nmeted and the honor of Stormwind \nrestored! Today, we celebrate this \nglorious victory!\n\n[Complete Quest]",
+"date": "2006-08-29",
+"rating": -1,
+"user": "Allakhazam"
+},
+{
+"body": "Does everyone get head or do you have to roll for it?",
+"date": "2005-06-30",
+"rating": -1,
+"user": "Allakhazam"
+},
+{
+"body": "When your turn in the head in the keep, do you get the buff?  Is there more too it than that?",
+"date": "2006-10-24",
+"rating": -1,
+"user": "Allakhazam"
+},
+{
+"body": "As a paladin I chose Talisman, mainly because I have worse or better replacement for other two:\n- Seal of Archmagus for Signet\n- Amulet of the Darkmoon for Pendant\n\nOf course you may do quest multiple times to get more FR items, but I'm sure there are better ways to attain high FR.",
+"date": "2005-10-08",
+"rating": -2,
+"user": "Allakhazam"
+}
+]
+},
+"7496": {
+"forever": [
+{
+"body": "Handing this in will only initiate the buff if another Head of Onyxia is not already being displayed.",
+"date": "2007-03-13",
+"rating": 19,
+"user": "Propane"
+},
+{
+"body": "[b]Horde version: [/b]\r\n[item=18422] gives [quest=7490] which leads to [quest=7491].\r\n\r\n[b]Alliance version:[/b]\r\n[item=18423] gives [quest=7495] which leads to [quest=7496].\r\n\r\n[b]Rewards are:[/b]\r\n[item=18406]\r\n[item=18403]\r\n[item=18404]\r\n\r\n[i]You'll only be able to select one of the rewards, so make sure you pick carefully.[/i]",
+"date": "2019-09-27",
+"rating": 9,
+"user": "QuickBASIC"
+},
+{
+"body": "the reward for casters is kind of crappy, +damage and healing would have been a lot better.",
+"date": "2006-10-01",
+"rating": 4,
+"user": "Thottbot"
+},
+{
+"body": "the onyxia head is used for a quest, part of the quest reward is the TWO hour buff, not one.&nbsp; can anyone else link the quest reward? i got it on my warrior, but i forgot what the caster one is.\n\nthanks\n\nLivid\n\nserver: Malygos\n\nguild: Eagles Pride",
+"date": "2006-05-08",
+"rating": 3,
+"user": "Thottbot"
+},
+{
+"body": "Can confirm the datamined rewards as I turned in the head today. Ring needs serious buff, should not be worse than gandling's ring",
+"date": "2026-12-09",
+"rating": 2,
+"user": "rockforce"
+},
+{
+"body": "I agree it is the best option for Paladins unless you are going 100% damage or something and want the crit and agility from the necklace.",
+"date": "2006-12-06",
+"rating": 1,
+"user": "munix"
+},
+{
+"body": "Take into mind that Pally's will also be needed Tanks in Burning Crusade.  With the new \"taunt\" like Righteous Defense ability, with Righteous fury, its not longer unrealistic for a Paladin to do some off tanking.  Just put on some +Defense Rating Gear like Deathbone Guardian https://www.wowhead.com/forever/itemset=124 and maybe the Ony trinket, go Protection spec, and step up to the plate.",
+"date": "2006-12-28",
+"rating": 1,
+"user": "9431"
+},
+{
+"body": "The other reward for casters is called:\nDragonslayer Signet\n\nReally awesome ring :)\n\n&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; GabrieloZ",
+"date": "2006-06-13",
+"rating": 1,
+"user": "Thottbot"
+},
+{
+"body": "is really better than Ring of Entropy, since stats are so tiny different, and you get the extra fr. When u actually need fr, it would be sad to change your Ring of Entropy out with some lame +20 only fr ring, sintead of just keeping your DS signet on :>\n\nBesides, what other revard of the 3 would u suggest for any caster? =)",
+"date": "2006-07-20",
+"rating": 1,
+"user": "Thottbot"
+},
+{
+"body": "Of course there is. Just check the second head dropped my Onyxia, the 1 with low drop rate. Same rewards",
+"date": "2005-11-22",
+"rating": 1,
+"user": "Allakhazam"
+},
+{
+"body": "So is there a horde quest similar to this or not cuz if so then what is it.",
+"date": "2005-11-08",
+"rating": 1,
+"user": "Allakhazam"
+},
+{
+"body": "sry to those that have read this on the pre-quest comments but really need to know for definite.\n\nCan you or can you not hand in the head multiple times (atleast more than once) and get another reward?\n\nAs someone has noted these items aren't Unique, but as to whether that is any indication if its poss to repeat the quest for another reward I am unsure.\n\nI have submitted a GM ticket about this but I fear all questions to them are rhetorical! will update if get a proper reply from them.",
+"date": "2005-12-02",
+"rating": 1,
+"user": "Allakhazam"
+}
+]
+},
+"7497": {
+"forever": [
+{
+"body": "This may be the quest to learn how to make an Onyxia's Scale Cloak. You can only get if you're a 300 leatherworker and turn in Onyxia's Head.",
+"date": "2005-04-01",
+"rating": 10,
+"user": "Allakhazam"
+},
+{
+"body": "Interesting",
+"date": "2005-04-01",
+"rating": 10,
+"user": "Allakhazam"
 }
 ]
 },
@@ -69045,6 +69369,82 @@
 "date": "2015-07-06",
 "rating": 5,
 "user": "nicholberry"
+}
+]
+},
+"7635": {
+"forever": [
+{
+"body": "This is a drop from Onyxia, and used in the completion of the Hunter epic weapon quest.  It has an approximately 20% drop rate, and can be looted even if you do not have the quest.  If you are in a guild that is able to successfully down Onyxia, but you have not yet reached Majordomo, make sure that you are still handing these out to your hunters.  This is a useless item for any other class.\r\n\r\n-Aeryn",
+"date": "2006-12-05",
+"rating": 27,
+"user": "6959"
+},
+{
+"body": "only one hunter can pick this up per onyxia kill",
+"date": "2005-10-19",
+"rating": 18,
+"user": "Thottbot"
+},
+{
+"body": "Check out this page for detailed information about the quest:\n\n[url=http://www.wowwiki.com/Hunter_Quests]http://www.wowwiki.com/Hunter_Quests[/url]\n\nYou can also find movies showing the fights on that page. I finished the quest today, and that guide really helped me doing it ;)",
+"date": "2006-02-05",
+"rating": 7,
+"user": "Thottbot"
+},
+{
+"body": "Haha... I think some people are misunderstanding the quests here.\n\nThere are really 2 separate quests we're talking about.&nbsp; One requires killing onyxia and the other involves killing 4 demons.&nbsp; The Onyxia quest simply requires you to get the black dragon sinew, you can fight her in a raid group and you'll probably have to go many times to get the sinew.&nbsp; The second quest involves 4 demons located in various parts of the world.&nbsp; You have to fight these demons 1 on 1, any help from other people or from your pet will cause the demon to despawn.",
+"date": "2005-10-19",
+"rating": 4,
+"user": "Thottbot"
+},
+{
+"body": "bow is rhok'delar&nbsp; and it pwns\n\n[url=http://i63.photobucket.com/albums/h152/pandusnex/tier2femalehunteredit.jpg]http://i63.photobucket.com/albums/h152/pandusnex/tier2femalehunteredit.jpg[/url]",
+"date": "2006-05-26",
+"rating": 4,
+"user": "Thottbot"
+},
+{
+"body": "For all those who can't seem to find the elders, simply go to felwood and look for a large, charred valley by the north end. Look for a ring-shaped lake, it has a small isle in the middle of it, this isle has a small hill. The most noticeable thing of this particular area is 3 petrified, human-like trees that seem to be in pain. That's the spot.\n\nTo talk to them, simply go to the isle and get to the top of the hill, 3 spirits will appear, you can talk to only one of them, for now.\n\nIf you are too far to talk to them, you can walk to them, they won't despawn too quickly.",
+"date": "2006-08-07",
+"rating": 4,
+"user": "Thottbot"
+},
+{
+"body": "I have finished killing the four demons yet I can only talk to one of the ancients. No other hunter that I have talked to is having this problem. I have the black sinew too - but because I can't turn in the sinew to make it enchanted I am stuck with a block of wood and some sinew. What gives?",
+"date": "2006-08-07",
+"rating": 2,
+"user": "Thottbot"
+},
+{
+"body": "i got the [Mature Black Dragon Sinew] but i dont know what to do with it.. shall i kill the demons first? were do i get the quest to kill demonds and what sides is it i can see the movie how i do it?",
+"date": "2006-08-07",
+"rating": 2,
+"user": "Thottbot"
+},
+{
+"body": "and were do i get the quest to kill the demons?",
+"date": "2006-08-07",
+"rating": 2,
+"user": "Thottbot"
+},
+{
+"body": "Where do u find this stoma plz...",
+"date": "2006-08-07",
+"rating": 2,
+"user": "Thottbot"
+},
+{
+"body": "Can any one say were i find all the 4 demons?",
+"date": "2006-08-07",
+"rating": 2,
+"user": "Thottbot"
+},
+{
+"body": "do u have to kill Onyxia or can it be any dragon?",
+"date": "2006-10-19",
+"rating": 2,
+"user": "Thottbot"
 }
 ]
 },
@@ -72206,6 +72606,9 @@
 "84184": {
 "forever": []
 },
+"84185": {
+"forever": []
+},
 "84186": {
 "forever": []
 },
@@ -72239,10 +72642,19 @@
 "84196": {
 "forever": []
 },
+"84197": {
+"forever": []
+},
 "84198": {
 "forever": []
 },
+"84199": {
+"forever": []
+},
 "84200": {
+"forever": []
+},
+"84201": {
 "forever": []
 },
 "84202": {
@@ -72251,7 +72663,22 @@
 "84203": {
 "forever": []
 },
+"84204": {
+"forever": []
+},
+"84205": {
+"forever": []
+},
+"84206": {
+"forever": []
+},
+"84207": {
+"forever": []
+},
 "84208": {
+"forever": []
+},
+"84209": {
 "forever": []
 },
 "84210": {
@@ -72636,6 +73063,16 @@
 "date": "2026-11-22",
 "rating": 3,
 "user": "Siggy2416"
+}
+]
+},
+"84377": {
+"forever": [
+{
+"body": "On turning in the Head, your faction (in this case Alliance) gets a world buff [url=https://www.wowhead.com/forever/spell=1304678/might-of-stormwind][Might of Stormwind][/url]\r\n\r\nPretty neat.",
+"date": "2026-11-13",
+"rating": 11,
+"user": "Hemipheistos"
 }
 ]
 },
@@ -78862,6 +79299,16 @@
 }
 ]
 },
+"92067": {
+"forever": [
+{
+"body": "In the new Forever dungeon [zone=16554] you can turn in [item=249695] to [npc=249717] via the repeatable quest [quest=92067] (located near the end of the dungeon).\r\n\r\nThis will give [item=249900], with a chance to contain [item=249898] (and some herbs otherwise).",
+"date": "2026-11-29",
+"rating": 5,
+"user": "Hoochie"
+}
+]
+},
 "92069": {
 "forever": []
 },
@@ -79679,6 +80126,22 @@
 "date": "2007-06-23",
 "rating": 0,
 "user": "9750"
+}
+]
+},
+"93314": {
+"forever": [
+{
+"body": "I can't seem to get Verdant Labrynth to get marked explored. I've been running around an empty instance for 20mins but nothing.",
+"date": "2026-12-17",
+"rating": 1,
+"user": "thedrifter2k"
+},
+{
+"body": "Quest is turned in to the NPC \"Jereman\".\r\nHe is inside the raid instance, at the bottom of the spiral ramp that leads to the Council of Thorns boss encounter.",
+"date": "2026-12-19",
+"rating": 1,
+"user": "Humboldt567"
 }
 ]
 },
@@ -81656,6 +82119,52 @@
 }
 ]
 },
+"96088": {
+"forever": [
+{
+"body": "Ysera's Tear in ST Worked perfectly as a commenter said. If you need a much more in depth comment. First walk straight from entrance, slightly to the right towards the staircase leading up, all the way up around a bend and down again door to the right, then find one of the 6 homies on top, kill him and jump down to the dragon pit. Kill all dragons (green dragons, the wyrms dont pull), but leave one group somewhere. Now go south and kill the two miniboss big green dragons. Then have tank and healer pull the dragons to his room, and when they are on top of his body, he will do the shout. After about 30 seconds he will be there and targetable.\r\n\r\nTook our competent group 15 minutes from entering to getting the tear.",
+"date": "2026-11-27",
+"rating": 17,
+"user": "soaringcrane"
+},
+{
+"body": "For Sunken Temple - Jump down to the Dragons, kill all the dragon trash except one pack. Kill the 2 drakes before Eranikus, then pull the leftover pack of adds into Eranikus to social agro him. This will bypass his inactive status, GG",
+"date": "2026-11-27",
+"rating": 14,
+"user": "Misdirections"
+},
+{
+"body": "Feels pretty lame doing all that, friends getting 100G and then you get 10G. Pretty good way to disincentive people",
+"date": "2026-11-29",
+"rating": 3,
+"user": "kovee87"
+},
+{
+"body": "May be obvious already but no comment about it. Blackmaw hold is super fast, only have to do behemoth boss and last boss. run to bridge, into cave, jump directly ahead into pool of water to get down to clawbert & behemoth. you'll spend more time looking for a healer than actually doing the dungeon haha",
+"date": "2026-12-06",
+"rating": 2,
+"user": "Xoveroathx"
+},
+{
+"body": "Mid left up  all the way to the Hall of the Cursed, defeat all 6 mini boss's, kill the prophet, kill all the green drakes, kill shade quest done",
+"date": "2026-11-26",
+"rating": -1,
+"user": "Valaukgaming"
+},
+{
+"body": "Two weeks 20gold not worth a silver for flying.",
+"date": "2026-12-08",
+"rating": -3,
+"user": "Hexaroid"
+},
+{
+"body": "Don't be like me and loot the bosses. \r\nHaving to redo shaper's terrace is ASS.",
+"date": "2026-11-25",
+"rating": -7,
+"user": "Roguezs"
+}
+]
+},
 "962": {
 "forever": [
 {
@@ -81839,6 +82348,16 @@
 "date": "2007-07-11",
 "rating": 0,
 "user": "68164"
+}
+]
+},
+"96246": {
+"forever": [
+{
+"body": "This quest is the repeatable version of the initial quest: [quest=97327], which also awards gold and XP.",
+"date": "2026-11-30",
+"rating": 10,
+"user": "spmaniato"
 }
 ]
 },
@@ -82834,6 +83353,46 @@
 "97198": {
 "forever": []
 },
+"97267": {
+"forever": [
+{
+"body": "for those of you wondering, NO, you can't spam this for a lot of rep\r\n\r\nafter turning it in you get the \"you already completed this quest\" msg when trying to use the owl\r\n\r\n=/",
+"date": "2026-12-10",
+"rating": 28,
+"user": "banhamito"
+},
+{
+"body": "Turn into Thera Duskwhisper located next to the Quartermaster in Winterspring.\r\n\r\nCords: 52.9, 40.4",
+"date": "2026-12-09",
+"rating": 16,
+"user": "Naani"
+},
+{
+"body": "Drops from [battle-pet=260152].\n\nAlso drops from Forlorn Sentinel [battle-pet=280918]/[battle-pet=260451].",
+"date": "2026-12-09",
+"rating": 2,
+"user": "Tyrvana"
+},
+{
+"body": "Is it better to wait some specific rep level to deliver this?",
+"date": "2026-12-11",
+"rating": 2,
+"user": "Crio2"
+},
+{
+"body": "It drop from trash [url=https://www.wowhead.com/forever/npc=274257/ice-elemental]Ice Elemental[/url]  inside raid near [url=https://www.wowhead.com/forever/npc=259867/chillhowl]Chillhowl[/url]",
+"date": "2026-12-09",
+"rating": 1,
+"user": "Gargot"
+},
+{
+"body": "can't repeat quest, best to use after you get friendly rep",
+"date": "2026-12-19",
+"rating": 1,
+"user": "kinark"
+}
+]
+},
 "97287": {
 "forever": [
 {
@@ -83098,10 +83657,22 @@
 "97412": {
 "forever": []
 },
+"97413": {
+"forever": []
+},
+"97414": {
+"forever": []
+},
 "97447": {
 "forever": []
 },
 "97448": {
+"forever": []
+},
+"97449": {
+"forever": []
+},
+"97450": {
 "forever": []
 },
 "97883": {
@@ -83150,6 +83721,9 @@
 "user": "Punie"
 }
 ]
+},
+"98685": {
+"forever": []
 },
 "98815": {
 "forever": [
@@ -83283,6 +83857,110 @@
 }
 ]
 },
+"98969": {
+"forever": [
+{
+"body": "It's kind of lore breaking that we need to kill Rend again. We had to kill him to get to Drakkisath, to get the Onyxia attunement done in the first place. \r\n\r\nIt would have been hilarious if instead we had to go to the respective capital cities and pluck the eyeball from Rend's head on a spike.",
+"date": "2026-12-11",
+"rating": 17,
+"user": "g0tadman"
+},
+{
+"body": "You have to talk to Loren Ravenlock before being offered the quest\r\n\r\nBoth bosses are located in Upper Blackrock Spire in Blackrock Mountain and the drop rate of the items seems to be 100%",
+"date": "2026-12-13",
+"rating": 1,
+"user": "ghostcaram"
+},
+{
+"body": "Seems like a good chance to send us to some other dungeons rather than just doing another UBRS.  But maybe you'll get the Spellweaver's turban anyway while you're there! It sims better anyways.",
+"date": "2026-12-14",
+"rating": 0,
+"user": "mrpoolman"
+}
+]
+},
+"98970": {
+"forever": [
+{
+"body": "It's kind of lore breaking that we need to kill Rend again. We had to kill him to get to Drakkisath, to get the Onyxia attunement done in the first place.\r\n\r\nIt would have been hilarious if instead we had to go to the respective capital cities and pluck the eyeball from Rend's head on a spike.",
+"date": "2026-12-11",
+"rating": 21,
+"user": "g0tadman"
+},
+{
+"body": "I wish you could buy the alternate spec items from Loren, similar to the D0.5 items, after doing the quest.",
+"date": "2026-12-12",
+"rating": 1,
+"user": "xLunacyx"
+},
+{
+"body": "had quest, and droprate sems to be 100%. if its not, dont hate me. got both parts in one run.",
+"date": "2026-12-16",
+"rating": 1,
+"user": "remotettl"
+}
+]
+},
+"98974": {
+"forever": [
+{
+"body": "It's kind of lore breaking that we need to kill Rend again. We had to kill him to get to Drakkisath, to get the Onyxia attunement done in the first place.\r\n\r\nIt would have been hilarious if instead we had to go to the respective capital cities and pluck the eyeball from Rend's head on a spike.",
+"date": "2026-12-11",
+"rating": 12,
+"user": "g0tadman"
+}
+]
+},
+"98979": {
+"forever": []
+},
+"98981": {
+"forever": []
+},
+"99004": {
+"forever": [
+{
+"body": "The last boss of both instance of stratholme drops an item. Shattered Pauldron of Rivendare comes from the undead side (service entrance requires Ket to the city) and the Matle of the grand Crusader comes from Balnazzar in the living side (main entrance). They are 100% drop rate",
+"date": "2026-12-20",
+"rating": 1,
+"user": "ghostcaram"
+}
+]
+},
+"99008": {
+"forever": []
+},
+"99010": {
+"forever": []
+},
+"99015": {
+"forever": []
+},
+"99019": {
+"forever": [
+{
+"body": "When you turn it in, Loren says he only wanted the direhorn's heart to see what it tasted like.\r\nFair enough I guess, you !@#$er.",
+"date": "2026-12-18",
+"rating": 1,
+"user": "Tassit"
+}
+]
+},
+"99020": {
+"forever": []
+},
+"99025": {
+"forever": []
+},
+"99036": {
+"forever": []
+},
+"99039": {
+"forever": []
+},
+"99042": {
+"forever": []
+},
 "99156": {
 "forever": [
 {
@@ -83318,6 +83996,19 @@
 "date": "2026-11-22",
 "rating": 1,
 "user": "Shadowbriar"
+}
+]
+},
+"99600": {
+"forever": []
+},
+"99602": {
+"forever": [
+{
+"body": "🗺️ Quick Overview\r\nQuest: The Wild King Must Die (quest=99602)\r\nZone / Instance: Hyjal Summit (20-player Raid)\r\nBoss Target: Valdrus Blackthorne (The Wild King — 13th / Final Boss)\r\nStart & End NPC: Jereman (inside Hyjal Summit)\r\n\r\nHotfix Reward: Big Bauble Bag + +200 Guardians of Hyjal Reputation\r\n\r\n1️⃣ Get to Hyjal Summit (Instance Entrance)\r\n📍 Start in: Winterspring → Darkwhisper Gorge (southern tip)\r\n\r\nRun south past the elite demons in Darkwhisper Gorge to reach the Hyjal Summit raid entrance portal.\r\n\r\n(Alternatively, take a Warlock summon directly to the meeting stone if your guild is already inside.)\r\n\r\n2️⃣ Progress Through the Raid & Pick Up the Quest\r\nClear your way through Hyjal Summit toward the final wing of the raid.\r\n\r\n👤 Find Jereman (standing alongside Nythus inside Hyjal Summit).\r\n\r\n💬 Speak to Jereman and accept [The Wild King Must Die]. He stays behind with Nythus while your raid pushes forward.\r\n\r\n3️⃣ Kill the Final Boss: Valdrus Blackthorne\r\n⚔️ Enter the Wild Ki",
+"date": "2026-12-16",
+"rating": -14,
+"user": "Colgates"
 }
 ]
 }

@@ -314,6 +314,15 @@
   "ru": "Задание даёт Borstan у учителя кулинарии в Drag в Orgrimmar.",
   "zh": "奥格瑞玛 Drag 区烹饪训练师旁的 Borstan 给出此任务。"
  },
+ "Both bosses are in Upper Blackrock Spire, and the eyes always drop.": {
+  "de": "Beide Bosse sind in Upper Blackrock Spire, und die Augen droppen immer.",
+  "es": "Los dos jefes están en Upper Blackrock Spire y los ojos caen siempre.",
+  "fr": "Les deux boss sont dans Upper Blackrock Spire, et les yeux tombent toujours.",
+  "pl": "Obaj bossowie są w Upper Blackrock Spire, a oczy wypadają zawsze.",
+  "pt": "Os dois chefes ficam em Upper Blackrock Spire, e os olhos sempre caem.",
+  "ru": "Оба босса в Upper Blackrock Spire, глаза падают всегда.",
+  "zh": "两个首领都在 Upper Blackrock Spire，眼睛必定掉落。"
+ },
  "Both mobs walk around the farm near the Bulwark, around 77,62 in Tirisfal.": {
   "de": "Beide Gegner laufen um den Hof beim Bulwark herum, bei etwa 77,62 in Tirisfal.",
   "es": "Ambos enemigos rondan la granja cerca del Bulwark, hacia 77,62 en Tirisfal.",
@@ -1070,6 +1079,15 @@
   "ru": "Отдайте книгу Lorekeeper Lydros в библиотеке: северное крыло, вниз в яму, запертая дверь слева. Нужен Crescent Key или отмычка.",
   "zh": "把书交给图书馆里的 Lorekeeper Lydros：北区，下到坑里，左边锁着的门。需要 Crescent Key 或开锁。"
  },
+ "Handing in the head gives your whole faction the buff Might of Stormwind.": {
+  "de": "Die Abgabe des Kopfes gibt deiner ganzen Fraktion den Buff Might of Stormwind.",
+  "es": "Entregar la cabeza da a toda tu facción el beneficio Might of Stormwind.",
+  "fr": "Rendre la tête donne à toute votre faction l'amélioration Might of Stormwind.",
+  "pl": "Oddanie głowy daje całej twojej frakcji wzmocnienie Might of Stormwind.",
+  "pt": "Entregar a cabeça dá a toda a sua facção o bônus Might of Stormwind.",
+  "ru": "Сдача головы даёт всей вашей фракции усиление Might of Stormwind.",
+  "zh": "交还头颅会让你的整个阵营获得 Might of Stormwind 增益。"
+ },
  "He cannot be shared; each player takes the escort.": {
   "de": "Sie kann nicht geteilt werden; jeder Spieler übernimmt die Eskorte selbst.",
   "es": "No se puede compartir; cada jugador hace la escolta.",
@@ -1322,6 +1340,15 @@
   "ru": "Этим нельзя поделиться: каждый игрок нажимает сам.",
   "zh": "无法共享；每位玩家各自点击。"
  },
+ "It drops from trash in the raid, such as the ice elementals near Chillhowl.": {
+  "de": "Sie droppt von Trash im Schlachtzug, etwa von den Eiselementaren bei Chillhowl.",
+  "es": "La sueltan los enemigos comunes de la banda, como los elementales de hielo cerca de Chillhowl.",
+  "fr": "Elle tombe sur les ennemis ordinaires du raid, comme les élémentaires de glace près de Chillhowl.",
+  "pl": "Wypada ze zwykłych wrogów w rajdzie, na przykład z lodowych żywiołaków koło Chillhowl.",
+  "pt": "Cai dos inimigos comuns da raide, como os elementais de gelo perto de Chillhowl.",
+  "ru": "Падает с обычных врагов рейда, например с ледяных элементалей рядом с Chillhowl.",
+  "zh": "由团队副本里的小怪掉落，例如 Chillhowl 附近的冰元素。"
+ },
  "It needs the Stranglethorn chain first: The Second Rebellion, Bad Medicine, Troll Witchery, then An Acquaintance in Southshore.": {
   "de": "Zuerst brauchst du die Kette in Stranglethorn: The Second Rebellion, Bad Medicine, Troll Witchery, dann An Acquaintance in Southshore.",
   "es": "Antes necesita la cadena de Stranglethorn: The Second Rebellion, Bad Medicine, Troll Witchery y luego An Acquaintance in Southshore.",
@@ -1384,6 +1411,24 @@
   "pt": "Jandice Barov está numa sala secreta perto da escada que desce ao Viewing Room. As cópias dela não recebem dano: só a verdadeira tem placa de nome.",
   "ru": "Jandice Barov в тайной комнате у лестницы вниз к Viewing Room. Её копии не получают урона: табличка с именем есть только у настоящей.",
   "zh": "Jandice Barov 在通往 Viewing Room 楼梯附近的密室里。她的分身不受伤害：只有真身有姓名板。"
+ },
+ "Jereman stands inside the raid, at the bottom of the spiral ramp to the Council of Thorns.": {
+  "de": "Jereman steht im Schlachtzug, unten an der Wendelrampe zum Council of Thorns.",
+  "es": "Jereman está dentro de la banda, al pie de la rampa en espiral que lleva al Council of Thorns.",
+  "fr": "Jereman se tient dans le raid, en bas de la rampe en spirale qui mène au Council of Thorns.",
+  "pl": "Jereman stoi w rajdzie, na dole spiralnej rampy do Council of Thorns.",
+  "pt": "Jereman fica dentro da raide, no fim da rampa em espiral que leva ao Council of Thorns.",
+  "ru": "Jereman стоит внутри рейда, внизу спирального спуска к Council of Thorns.",
+  "zh": "Jereman 在团队副本里，位于通往 Council of Thorns 的螺旋坡道底部。"
+ },
+ "Jump down to the dragons, kill them all but one pack, and kill the two big drakes before the Shade. Fight the last pack on top of him: he wakes after about 30 seconds.": {
+  "de": "Spring zu den Drachen hinunter, töte alle bis auf eine Gruppe und dann die zwei großen Drachen vor dem Shade. Bekämpfe die letzte Gruppe direkt auf ihm: Er erwacht nach etwa 30 Sekunden.",
+  "es": "Salta hasta los dragones, mátalos a todos menos un grupo y mata a los dos dracos grandes antes del Shade. Lucha contra el último grupo encima de él: despierta a los 30 segundos más o menos.",
+  "fr": "Sautez en bas vers les dragons, tuez-les tous sauf un groupe, puis les deux grands drakes avant le Shade. Combattez le dernier groupe sur lui : il se réveille après environ 30 secondes.",
+  "pl": "Zeskocz do smoków, zabij wszystkie poza jedną grupą, a potem dwa duże smoki przed Shade. Walcz z ostatnią grupą na nim: obudzi się po około 30 sekundach.",
+  "pt": "Pule até os dragões, mate todos menos um grupo e mate os dois dracos grandes antes do Shade. Lute com o último grupo em cima dele: ele acorda depois de uns 30 segundos.",
+  "ru": "Спрыгните к драконам, убейте всех, кроме одной группы, и двух больших драконов перед Shade. Последнюю группу бейте прямо на нём: он проснётся примерно через 30 секунд.",
+  "zh": "跳到下面的龙群处，留一组，其余全部杀掉，再杀掉 Shade 前面的两条大龙。把最后一组拉到他身上打：大约 30 秒后他会醒来。"
  },
  "Keep away from Jaina: she sees through the disguise. If you stay stuck after the quest completes, use the leave-vehicle button.": {
   "de": "Halte Abstand zu Jaina: Sie durchschaut die Verkleidung. Hängst du nach der Quest fest, nutze den Knopf zum Verlassen des Fahrzeugs.",
@@ -2465,6 +2510,15 @@
   "ru": "Берётся за Charlga Razorflank, в шатре рядом с сопровождением.",
   "zh": "在 Charlga Razorflank 身后、护送旁边的帐篷里接。"
  },
+ "Talk to Loren Ravenlock first, then the quest is offered.": {
+  "de": "Sprich zuerst mit Loren Ravenlock, dann wird die Quest angeboten.",
+  "es": "Habla primero con Loren Ravenlock y entonces te ofrece la misión.",
+  "fr": "Parlez d'abord à Loren Ravenlock, la quête est proposée ensuite.",
+  "pl": "Najpierw porozmawiaj z Loren Ravenlock, wtedy pojawi się zadanie.",
+  "pt": "Fale primeiro com Loren Ravenlock, e então a missão é oferecida.",
+  "ru": "Сначала поговорите с Loren Ravenlock, тогда появится задание.",
+  "zh": "先和 Loren Ravenlock 对话，之后才会给出任务。"
+ },
  "Talk to Warlord Goretooth and read all his words: he gives you his Command, which starts the quest.": {
   "de": "Sprich mit Warlord Goretooth und lies alle seine Zeilen: er gibt dir sein Command, das die Quest startet.",
   "es": "Habla con Warlord Goretooth y lee todas sus palabras: te da su Command, que inicia la misión.",
@@ -3203,6 +3257,15 @@
   "ru": "Тропа вверх к NPC начинается у 40.2,17.4 в Mulgore.",
   "zh": "去任务发布者那里的上山路从 Mulgore 40.2,17.4 开始。"
  },
+ "The pauldron drops from Baron Rivendare on the undead side, the mantle from Balnazzar on the living side. Both always drop.": {
+  "de": "Das Schulterstück droppt von Baron Rivendare auf der untoten Seite, der Mantel von Balnazzar auf der lebenden Seite. Beide droppen immer.",
+  "es": "La hombrera la suelta Baron Rivendare en el lado de los no-muertos y el manto, Balnazzar en el lado de los vivos. Los dos caen siempre.",
+  "fr": "L'épaulière tombe sur Baron Rivendare du côté des morts-vivants, le mantelet sur Balnazzar du côté des vivants. Les deux tombent toujours.",
+  "pl": "Naramiennik wypada z Baron Rivendare po stronie nieumarłych, a płaszcz z Balnazzar po stronie żywych. Oba wypadają zawsze.",
+  "pt": "A ombreira cai de Baron Rivendare no lado dos mortos-vivos, e o manto, de Balnazzar no lado dos vivos. Os dois sempre caem.",
+  "ru": "Наплечник падает с Baron Rivendare на стороне нежити, мантия с Balnazzar на стороне живых. Оба предмета падают всегда.",
+  "zh": "护肩由亡灵区的 Baron Rivendare 掉落，披肩由活人区的 Balnazzar 掉落。两件都必定掉落。"
+ },
  "The pendant is a random drop from the quilboar inside the instance.": {
   "de": "Der Anhänger fällt zufällig von den Stacheleber in der Instanz.",
   "es": "El colgante lo sueltan al azar los jabaespines dentro de la instancia.",
@@ -3481,6 +3544,15 @@
   "pt": "Depois viaje para Riverglades.",
   "ru": "Затем отправляйтесь в Riverglades.",
   "zh": "然后前往 Riverglades。"
+ },
+ "Thera Duskwhisper stands next to the quartermaster. The quest can be done only once.": {
+  "de": "Thera Duskwhisper steht neben dem Rüstmeister. Die Quest geht nur einmal.",
+  "es": "Thera Duskwhisper está junto al intendente. La misión solo se puede hacer una vez.",
+  "fr": "Thera Duskwhisper se tient à côté de l'intendant. La quête ne se fait qu'une fois.",
+  "pl": "Thera Duskwhisper stoi obok kwatermistrza. Zadanie można zrobić tylko raz.",
+  "pt": "Thera Duskwhisper fica ao lado do intendente. A missão só pode ser feita uma vez.",
+  "ru": "Thera Duskwhisper стоит рядом с интендантом. Задание можно выполнить только один раз.",
+  "zh": "Thera Duskwhisper 站在军需官旁边。这个任务只能做一次。"
  },
  "There may be too few convicts in one run when several players need them; stay till the end of the wings.": {
   "de": "Brauchen mehrere Spieler die Sträflinge, reichen sie in einem Lauf vielleicht nicht; bleib bis zum Ende der Flügel.",

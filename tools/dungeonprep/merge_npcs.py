@@ -73,6 +73,10 @@ def merge(snapshot, pages, walk, today=None):
             page = by_id.get(npc)
             part = by_id.get(PARTS.get(npc))
             if page is None:
+                # the weekly read asks only for the part's page (Tor'Rel): its drops and model
+                if part is not None and npc in have:
+                    have[npc].update({k: part[k] for k in ("displayId", "drops") if part.get(k)}, read=today)
+                    own_drops(part.get("drops"), npc)
                 continue
             entry = {k: page.get(k) for k in KEEP}
             entry["id"] = npc

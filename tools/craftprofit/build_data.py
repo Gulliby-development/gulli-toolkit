@@ -287,6 +287,12 @@ def wowhead(path, spell, item, src, out_gone, by_item, by_name, how=None):
         if r.get("item"):
             made[r["item"]] = made.get(r["item"], 0) + 1
     known = {r["spell"] for r in recipes}
+    # vendor name -> its faction; a name with two of them (or none) stays with both
+    sides = {}
+    for entry in by_item.values():
+        for v in (entry or [])[2:] if entry and entry[0] == "v" else []:
+            n, side = v.rsplit("|", 1)
+            sides[n] = side if sides.get(n, side) == side else "AH"
     train = {}
     for r in recipes:
         sid = r["spell"]
@@ -317,7 +323,7 @@ def wowhead(path, spell, item, src, out_gone, by_item, by_name, how=None):
         elif sid >= FOREVER_SPELL:
             continue
         if p and sid not in src:
-            entry = (by_item.get(p) or from_pattern(r.get("patternSource") or {}, p)
+            entry = (by_item.get(p) or from_pattern(r.get("patternSource") or {}, p, sides)
                      or from_pattern({"source": r.get("source")}, p))
             if entry:
                 src[sid] = entry
@@ -355,11 +361,13 @@ def supplies(path, sellers):
     return {i for i in reagents - made if sellers.get(i, 0) >= VENDOR_MIN}
 
 
-def from_pattern(ps, p):
+def from_pattern(ps, p, sides=None):
+    """A pattern's source from Wowhead, which names no faction: `sides` (vendor -> its faction in
+    the Questie data) gives it where another pattern of that vendor tells."""
     kinds = ps.get("source") or []
     if WH_VENDOR in kinds:
         who = [f["name"] for f in ps.get("from") or [] if f.get("kind") == "npc" and f.get("name")]
-        return ["v", p] + ["%s|AH" % n for n in who[:MAX_VENDORS]]
+        return ["v", p] + ["%s|%s" % (n, (sides or {}).get(n, "AH")) for n in who[:MAX_VENDORS]]
     if WH_QUEST in kinds:
         return ["q", p]
     if WH_DROP in kinds:
