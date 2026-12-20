@@ -16,7 +16,7 @@ for k, v in pairs(ns.Game or {}) do S[k] = v end
 -- checks the stamp). Modules released apart run copies of different ages side by side: copies
 -- of one version share their Media and font files and one font watcher, and each shared table
 -- of GulliHUD is laid out by the newest version.
-local SKIN_V = 202612201845 -- stamp 5c91e0007d97
+local SKIN_V = 202612202254 -- stamp 8fd8c5ace9fc
 S.VERSION = SKIN_V
 local function hudState()
     GulliHUD = GulliHUD or {}
@@ -3404,6 +3404,112 @@ function S.List(parent, rowHeight, make, fill, gap)
     end
     sf.rows = rows
     return sf
+end
+
+-- A long list that draws only the rows in sight (hundreds of auction lines): as many rows as
+-- fit, an offset that the mouse wheel moves (over a row and its buttons too) or the bar at the
+-- right edge, which the rows keep clear of (10 px). Filling it again keeps the place, so a list
+-- redrawn every second still scrolls. list:SetData(items), list:Scroll(delta), list:Top(),
+-- list.offset, list.rows.
+function S.VList(parent, rowHeight, make, fill, perNotch)
+    local f = CreateFrame("Frame", nil, parent)
+    local rows, items = {}, {}
+    local busy
+    f.offset = 0
+    local bar = CreateFrame("Slider", nil, f)
+    bar:SetWidth(6)
+    bar:SetPoint("TOPRIGHT")
+    bar:SetPoint("BOTTOMRIGHT")
+    bar:SetOrientation("VERTICAL")
+    S.Box(bar, { 1, 1, 1, 0.06 }, S.CLEAR, 3)
+    local thumb = bar:CreateTexture(nil, "OVERLAY")
+    thumb:SetTexture(WHITE)
+    thumb:SetVertexColor(1, 1, 1, 0.32)
+    thumb:SetSize(6, 40)
+    bar:SetThumbTexture(thumb)
+    bar:SetMinMaxValues(0, 0)
+    bar:SetValueStep(1)
+    bar:Hide()
+    local function fits()
+        return math.max(1, math.floor((tonumber((f:GetHeight())) or 0) / rowHeight))
+    end
+    local function wheel(_, delta) f:Scroll(delta) end
+    -- the wheel over a row or one of its buttons moves the list, whatever the client does with
+    -- a wheel over a frame that takes the mouse
+    local function catch(w)
+        if w.EnableMouseWheel then w:EnableMouseWheel(true) end
+        w:SetScript("OnMouseWheel", wheel)
+    end
+    function f:Draw()
+        local n = fits()
+        local max = math.max(0, #items - n)
+        local off = math.max(0, math.min(math.floor(tonumber(self.offset) or 0), max))
+        self.offset = off
+        for i = 1, n do
+            local r = rows[i]
+            if not r then
+                r = CreateFrame("Frame", nil, self)
+                S.Box(r, S.CLEAR, S.CLEAR, S.R_MD)
+                r.line = S.Divider(r)
+                r.line:SetPoint("BOTTOMLEFT")
+                r.line:SetPoint("BOTTOMRIGHT")
+                r.line:SetHeight(1)
+                r:SetHeight(rowHeight)
+                r:SetPoint("TOPLEFT", 0, -(i - 1) * rowHeight)
+                r:SetPoint("TOPRIGHT", -10, -(i - 1) * rowHeight)
+                make(r)
+                catch(r)
+                if r.GetChildren then
+                    for _, c in ipairs({ r:GetChildren() }) do
+                        if type(c) == "table" and c.SetScript and not (c.GetScript and c:GetScript("OnMouseWheel")) then catch(c) end
+                    end
+                end
+                rows[i] = r
+            end
+            local item = items[off + i]
+            if item then
+                fill(r, item, off + i)
+                r:Show()
+            else
+                r:Hide()
+            end
+        end
+        for i = n + 1, #rows do rows[i]:Hide() end
+        busy = true
+        bar:SetMinMaxValues(0, max)
+        bar:SetValue(off)
+        busy = false
+        bar:SetShown(max > 0)
+        if max > 0 then
+            local h = tonumber((self:GetHeight())) or 0
+            thumb:SetHeight(math.max(24, math.floor(h * n / #items)))
+        end
+    end
+    bar:SetScript("OnValueChanged", function(_, v)
+        if busy then return end
+        v = math.floor((tonumber(v) or 0) + 0.5)
+        if v ~= f.offset then
+            f.offset = v
+            f:Draw()
+        end
+    end)
+    function f:SetData(list)
+        items = list or {}
+        self:Draw()
+    end
+    function f:Scroll(delta)
+        self.offset = (self.offset or 0) - (delta or 0) * (perNotch or 3)
+        self:Draw()
+    end
+    function f:Top()
+        self.offset = 0
+        self:Draw()
+    end
+    catch(f)
+    f:SetScript("OnSizeChanged", function(self) self:Draw() end)
+    f:SetScript("OnShow", function(self) self:Draw() end)
+    f.rows, f.bar = rows, bar
+    return f
 end
 
 -- HUD: what sits on the game screen outside a window ----------------------------------------

@@ -2658,6 +2658,21 @@ S.vendorflip = { default = { spec = vfSpec(), open = vfOpen(1) },
         ns.Refresh()
     end },
     settings = { spec = vfSpec(), open = vfOpen(3) },
+    -- a long list: the scroll bar shows beside the rows
+    many = { spec = vfSpec(), open = function(ns, W)
+        vfOpen(1)(ns, W)
+        local base = {}
+        for _, line in ipairs(ns.lines) do base[#base + 1] = line end
+        for k = 1, 10 do
+            for _, line in ipairs(base) do
+                local copy = {}
+                for key, v in pairs(line) do copy[key] = v end
+                copy.state = nil
+                ns.lines[#ns.lines + 1] = copy
+            end
+        end
+        ns.Refresh()
+    end },
     filters = { spec = vfSpec(), open = function(ns, W)
         vfOpen(3)(ns, W)
         local sc = ns.Window().settingsPage.scroll

@@ -1527,4 +1527,36 @@ test("an empty realm keeps the same key and market; old name keys move once", fu
     eq(ns.MarketKey(), "Realm|Alliance", "the last realm seen stands in")
 end)
 
+test("a long deal list scrolls and keeps its place when it is filled again", function()
+    Fake({})
+    local ns = Load()
+    local S = ns.Skin
+    local list = S.VList(CreateFrame("Frame"), 24, function() end, function(r, item) r.item = item end)
+    local items = {}
+    for i = 1, 160 do items[i] = i end
+    list:SetData(items)
+    -- the fake frame is 300 high: 12 rows of 24
+    eq(list.offset, 0)
+    eq(list.bar:IsShown(), true, "the bar shows beside a list longer than its room")
+    eq(list.rows[1].item, 1)
+    list:Scroll(-1)
+    eq(list.offset, 3, "a notch of the wheel moves three rows")
+    eq(list.rows[1].item, 4)
+    list:SetData(items)
+    eq(list.offset, 3, "filled again, the list stays where it was")
+    -- the wheel over a row moves the list too
+    list.rows[2]:GetScript("OnMouseWheel")(list.rows[2], -1)
+    eq(list.offset, 6)
+    for _ = 1, 100 do list:Scroll(-1) end
+    eq(list.offset, 160 - 12, "never past the last row")
+    eq(list.rows[12].item, 160)
+    local few = { 1, 2, 3 }
+    list:SetData(few)
+    eq(list.offset, 0, "a shorter list goes back to its top")
+    eq(list.bar:IsShown(), false)
+    eq(list.rows[4]:IsShown(), false)
+    list:SetData(items); list:Scroll(-2); list:Top()
+    eq(list.offset, 0)
+end)
+
 W.finish()
