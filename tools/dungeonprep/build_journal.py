@@ -399,7 +399,7 @@ WT_LOOT, WT_ZONE, WT_QUALITY = wowtbc_loot()
 def att_boss(npc, name, loot, rare):
     """A boss known only from ATT: its loot without a chance (quality 0: the game says)."""
     return {"id": npc, "name": NAMES.get(npc, name), "classification": BOSS_RANK, "rare": rare,
-            "att": [{"id": i, "quality": 0, "pct": 0} for i in loot]}
+            "att": [{"id": i, "quality": WT_QUALITY.get(i, 0), "pct": 0} for i in loot]}
 
 
 def boss_row(b, rare, own, wing="", att_items=()):
@@ -507,6 +507,9 @@ def build(snapshot, walk=None):
                         b = w_b
                     else:
                         b = dict(w_b, att=b["att"])
+                # a boss ATT came to know after we named its abilities by hand (Umbrinoth)
+                if not b.get("abilities") and npc in HAND_ABILITIES:
+                    b["abilities"] = HAND_ABILITIES[npc]
                 if b["name"] in seen_names:
                     continue
                 seen_names.add(b["name"])

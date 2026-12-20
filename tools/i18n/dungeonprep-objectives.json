@@ -1082,6 +1082,15 @@
   ],
   "pl": "Zanieś Tooth of Morphaz do Ogtinca w Azsharze. Ogtinc mieszka na szczycie klifów na północny wschód od Ruins of Eldarath."
  },
+ "Bring the Unsullied Owl Statuette to someone interested.": {
+  "de": "Bringt die Unsullied Owl Statuette zu jemandem, der sich dafür interessiert.",
+  "es": "Lleva la Unsullied Owl Statuette a alguien interesado.",
+  "fr": "Apportez la Unsullied Owl Statuette à quelqu'un que cela intéresse.",
+  "pl": "Zanieś Unsullied Owl Statuette komuś, kogo to zainteresuje.",
+  "pt": "Leve a Unsullied Owl Statuette a alguém interessado.",
+  "ru": "Отнесите Unsullied Owl Statuette тому, кого она заинтересует.",
+  "zh": "把Unsullied Owl Statuette交给感兴趣的人。"
+ },
  "Bring the Voodoo Feathers from the trolls in the Sunken Temple to the Fallen Hero of the Horde.": {
   "_need": [
    "pl"
@@ -4316,6 +4325,15 @@
   ],
   "pl": "Udaj się do Dire Maul i odszukaj impa Pusillina. Przekonaj go, by dał ci Azj'Tordin's Book of Incantations, jakimkolwiek sposobem. Jeśli odzyskasz księgę, wróć do Azj'Tordina w Lariss Pavilion w Feralas."
  },
+ "Travel to Dire Maul and retrieve the Blood of Immol'thar.": {
+  "de": "Reist nach Dire Maul und beschafft das Blood of Immol'thar.",
+  "es": "Viaja a Dire Maul y recupera la Blood of Immol'thar.",
+  "fr": "Rendez-vous à Dire Maul et récupérez le Blood of Immol'thar.",
+  "pl": "Udaj się do Dire Maul i zdobądź Blood of Immol'thar.",
+  "pt": "Vá a Dire Maul e recupere o Blood of Immol'thar.",
+  "ru": "Отправляйтесь в Dire Maul и добудьте Blood of Immol'thar.",
+  "zh": "前往Dire Maul，取回Blood of Immol'thar。"
+ },
  "Travel to Dire Maul in Feralas and recover 15 Satyr Blood from the Wildspawn Satyr that inhabit the Warpwood Quarter. Return to Daio in the Tainted Scar when this is done.": {
   "_need": [
    "pl"
@@ -4388,6 +4406,15 @@
   ],
   "pl": "Udaj się do Ratchet i znajdź kogoś, kto powie ci więcej o świecącym odłamku. Potem dostarcz odłamek tam, gdzie ci każą."
  },
+ "Travel to Scholomance and retrieve an Everfrost Sample and Gandling's Signet Ring.": {
+  "de": "Reist nach Scholomance und beschafft ein Everfrost Sample und Gandling's Signet Ring.",
+  "es": "Viaja a Scholomance y recupera una Everfrost Sample y el Gandling's Signet Ring.",
+  "fr": "Rendez-vous à Scholomance et récupérez un Everfrost Sample et le Gandling's Signet Ring.",
+  "pl": "Udaj się do Scholomance i zdobądź Everfrost Sample oraz Gandling's Signet Ring.",
+  "pt": "Vá a Scholomance e recupere uma Everfrost Sample e o Gandling's Signet Ring.",
+  "ru": "Отправляйтесь в Scholomance и добудьте Everfrost Sample и Gandling's Signet Ring.",
+  "zh": "前往Scholomance，取回Everfrost Sample和Gandling's Signet Ring。"
+ },
  "Travel to Silithus and search for a Reliquary of Purity within the ruins of Southwind Village. If you are able to find it, return with it to Rabine Saturna in Nighthaven, Moonglade.": {
   "_need": [
    "pl"
@@ -4405,6 +4432,15 @@
    "pl"
   ],
   "pl": "Udaj się do Stormwind i dostarcz Solomon's Plea do Highlord Bolvar Fordragon. Bolvar przebywa w Stormwind Keep."
+ },
+ "Travel to Stratholme and collect the Mantle of The Grand Crusader and the Shattered Pauldron of Rivendare for Loren Ravenlock.": {
+  "de": "Reist nach Stratholme und sammelt für Loren Ravenlock den Mantle of The Grand Crusader und den Shattered Pauldron of Rivendare.",
+  "es": "Viaja a Stratholme y consigue el Mantle of The Grand Crusader y el Shattered Pauldron of Rivendare para Loren Ravenlock.",
+  "fr": "Rendez-vous à Stratholme et rapportez le Mantle of The Grand Crusader et le Shattered Pauldron of Rivendare à Loren Ravenlock.",
+  "pl": "Udaj się do Stratholme i zdobądź dla Loren Ravenlock Mantle of The Grand Crusader oraz Shattered Pauldron of Rivendare.",
+  "pt": "Vá a Stratholme e obtenha o Mantle of The Grand Crusader e o Shattered Pauldron of Rivendare para Loren Ravenlock.",
+  "ru": "Отправляйтесь в Stratholme и добудьте для Loren Ravenlock Mantle of The Grand Crusader и Shattered Pauldron of Rivendare.",
+  "zh": "前往Stratholme，为Loren Ravenlock收集Mantle of The Grand Crusader和Shattered Pauldron of Rivendare。"
  },
  "Travel to Stratholme and find Archivist Galford of the Scarlet Crusade. Destroy him and burn down the Scarlet Archive.": {
   "_need": [
@@ -4498,6 +4534,15 @@
    "pl"
   ],
   "pl": "Udaj się do Ring of the Law w Blackrock Depths i postaw Banner of Provocation na środku, gdy High Justice Grimstone będzie wydawał wyrok. Zabij Theldrena i jego gladiatorów i wróć do Anthiona Harmona w Eastern Plaguelands z pierwszą częścią amuletu Lorda Valthalaka."
+ },
+ "Travel to the Shaper's Terrace and collect the Matriarch's Beating Heart and the Stone Heart of the Watcher for Loren Ravenlock.": {
+  "de": "Reist zur Shaper's Terrace und sammelt für Loren Ravenlock das Matriarch's Beating Heart und das Stone Heart of the Watcher.",
+  "es": "Viaja a Shaper's Terrace y consigue el Matriarch's Beating Heart y el Stone Heart of the Watcher para Loren Ravenlock.",
+  "fr": "Rendez-vous à Shaper's Terrace et rapportez le Matriarch's Beating Heart et le Stone Heart of the Watcher à Loren Ravenlock.",
+  "pl": "Udaj się do Shaper's Terrace i zdobądź dla Loren Ravenlock Matriarch's Beating Heart oraz Stone Heart of the Watcher.",
+  "pt": "Vá a Shaper's Terrace e obtenha o Matriarch's Beating Heart e o Stone Heart of the Watcher para Loren Ravenlock.",
+  "ru": "Отправляйтесь на Shaper's Terrace и добудьте для Loren Ravenlock Matriarch's Beating Heart и Stone Heart of the Watcher.",
+  "zh": "前往Shaper's Terrace，为Loren Ravenlock收集Matriarch's Beating Heart和Stone Heart of the Watcher。"
  },
  "Travel to the Undercroft - at the southernmost section of the Eastern Plaguelands - and recover Taelan's Hammer. Return to Tirion Fordring upon completion of your objective.": {
   "_need": [

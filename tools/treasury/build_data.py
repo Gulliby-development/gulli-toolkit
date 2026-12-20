@@ -1409,6 +1409,13 @@ def build(att):
                 if kind == "other" and pattern in raid_places:
                     kind = "drop"
                     rdrop[pattern] = raid_places[pattern]
+                # a drop whose droppers the Forever data now names (the Legashi of Hyjal Summit):
+                # the raid's ordinary enemies still say where; a boss's list is left out, since a
+                # raid boss's page also lists world drops (Onyxia's)
+                elif kind == "drop" and pattern in raid_places:
+                    trash = [p for p in raid_places[pattern] if not p[1]]
+                    if trash:
+                        rdrop[pattern] = trash
                 if pattern:
                     by_pattern[pattern] = (line, spell)
             slot = slot_of(item, table) if item else enchant_slot(w.get("name"))
