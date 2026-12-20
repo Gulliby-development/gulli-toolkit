@@ -6,6 +6,12 @@ local _, ns = ...
 local T = {}
 
 T.en = {
+[99602] = {
+    "A level 60 quest chain inside the Hyjal Summit raid. After the first boss, Bandalar, talk to Jereman, the raven who lands in the room: The Gods of the Summit.",
+    "Kill the bosses of the Verdant Labyrinth, the Undergrove and the Southern Peaks. Jereman waits at the bottom of the stairs to the Council of Thorns: hand in, take The Darkness Below.",
+    "Kill Nythus the Dreambound and hand in to Jereman in front of Nythus. Take The Wild King Must Die.",
+    "Kill The Wild King, go back through the portal to Jereman for the Big Bauble Bag. Did the chain before the bag was added? Rix Xizzix, Lost and Found in Booty Bay, 28.5, 74.8, gives it.",
+},
 [97583] = {
     "Buy Nutritious Slime Sludge from Boyle by the canal in Undercity, 56, 64.",
     "Find an Excitable Slime that patrols the canals. Stand on the canal steps, not in the water, target it and type /dance.",
@@ -220,6 +226,12 @@ T.en = {
 }
 
 T.de = {
+[99602] = {
+    "Eine Questreihe ab Stufe 60 im Schlachtzug Hyjal Summit. Sprich nach dem ersten Boss, Bandalar, mit Jereman, dem Raben, der im Raum landet: The Gods of the Summit.",
+    "Besiege die Bosse im Verdant Labyrinth, im Undergrove und in den Southern Peaks. Jereman wartet unten an der Treppe zum Council of Thorns: abgeben, The Darkness Below annehmen.",
+    "Besiege Nythus the Dreambound und gib bei Jereman vor Nythus ab. Nimm The Wild King Must Die an.",
+    "Besiege The Wild King, geh durch das Portal zurück zu Jereman und hol dir die Big Bauble Bag. Reihe schon vor der Tasche erledigt? Rix Xizzix, Fundbüro in Booty Bay, 28.5, 74.8, gibt sie dir.",
+},
 [97583] = {
     "Kaufe Nutritious Slime Sludge bei Boyle am Kanal in Undercity, 56, 64.",
     "Suche einen Excitable Slime, der durch die Kanäle zieht. Stell dich auf die Kanalstufen, nicht ins Wasser, nimm ihn ins Ziel und tippe /dance.",
@@ -434,6 +446,12 @@ T.de = {
 }
 
 T.es = {
+[99602] = {
+    "Una cadena de misiones de nivel 60 dentro de la banda Hyjal Summit. Tras el primer jefe, Bandalar, habla con Jereman, el cuervo que aterriza en la sala: The Gods of the Summit.",
+    "Mata a los jefes del Verdant Labyrinth, el Undergrove y los Southern Peaks. Jereman espera al pie de la escalera hacia el Council of Thorns: entrega y acepta The Darkness Below.",
+    "Mata a Nythus the Dreambound y entrega a Jereman delante de Nythus. Acepta The Wild King Must Die.",
+    "Mata a The Wild King, vuelve por el portal a Jereman y recibe la Big Bauble Bag. ¿Hiciste la cadena antes de que se añadiera la bolsa? Rix Xizzix, objetos perdidos en Booty Bay, 28.5, 74.8, te la da.",
+},
 [97583] = {
     "Compra Nutritious Slime Sludge a Boyle junto al canal de Entrañas, 56, 64.",
     "Busca un Excitable Slime que patrulla los canales. Ponte en los escalones del canal, no en el agua, selecciónalo y escribe /dance.",
@@ -648,6 +666,12 @@ T.es = {
 }
 
 T.fr = {
+[99602] = {
+    "Une suite de quêtes de niveau 60 dans le raid Hyjal Summit. Après le premier boss, Bandalar, parlez à Jereman, le corbeau qui se pose dans la salle : The Gods of the Summit.",
+    "Tuez les boss du Verdant Labyrinth, de l'Undergrove et des Southern Peaks. Jereman attend au pied de l'escalier vers le Council of Thorns : rendez la quête, prenez The Darkness Below.",
+    "Tuez Nythus the Dreambound et rendez la quête à Jereman devant Nythus. Prenez The Wild King Must Die.",
+    "Tuez The Wild King, repassez le portail vers Jereman et recevez le Big Bauble Bag. Suite faite avant l'ajout du sac ? Rix Xizzix, objets trouvés à Booty Bay, 28.5, 74.8, vous le donne.",
+},
 [97583] = {
     "Achetez de la Nutritious Slime Sludge à Boyle près du canal de Fossoyeuse, 56, 64.",
     "Trouvez un Excitable Slime qui patrouille dans les canaux. Placez-vous sur les marches du canal, pas dans l'eau, ciblez-le et tapez /dance.",
@@ -862,6 +886,12 @@ T.fr = {
 }
 
 T.pl = {
+[99602] = {
+    "Łańcuch zadań od 60 poziomu w rajdzie Hyjal Summit. Po pierwszym bossie, Bandalarze, porozmawiaj z Jeremanem, krukiem, który ląduje w sali: The Gods of the Summit.",
+    "Zabij bossów Verdant Labyrinth, Undergrove i Southern Peaks. Jereman czeka u stóp schodów do Council of Thorns: oddaj zadanie, weź The Darkness Below.",
+    "Zabij Nythus the Dreambound i oddaj zadanie Jeremanowi przed Nythusem. Weź The Wild King Must Die.",
+    "Zabij The Wild King, wróć przez portal do Jeremana po Big Bauble Bag. Łańcuch zrobiony przed dodaniem torby? Daje ją Rix Xizzix, biuro rzeczy znalezionych w Booty Bay, 28.5, 74.8.",
+},
 [97583] = {
     "Kup Nutritious Slime Sludge u Boyle'a przy kanale w Undercity, 56, 64.",
     "Znajdź Excitable Slime, który krąży po kanałach. Stań na schodach kanału, nie w wodzie, wybierz go i wpisz /dance.",
@@ -1076,6 +1106,12 @@ T.pl = {
 }
 
 T.pt = {
+[99602] = {
+    "Uma cadeia de missões de nível 60 dentro da raide Hyjal Summit. Depois do primeiro chefe, Bandalar, fale com Jereman, o corvo que pousa na sala: The Gods of the Summit.",
+    "Mate os chefes do Verdant Labyrinth, do Undergrove e dos Southern Peaks. Jereman espera ao pé da escada para o Council of Thorns: entregue e aceite The Darkness Below.",
+    "Mate Nythus the Dreambound e entregue a Jereman diante de Nythus. Aceite The Wild King Must Die.",
+    "Mate The Wild King, volte pelo portal até Jereman e receba a Big Bauble Bag. Fez a cadeia antes de a bolsa ser adicionada? Rix Xizzix, achados e perdidos em Booty Bay, 28.5, 74.8, a entrega.",
+},
 [97583] = {
     "Compre Nutritious Slime Sludge com Boyle junto ao canal da Cidade Baixa, 56, 64.",
     "Encontre um Excitable Slime que patrulha os canais. Fique nos degraus do canal, não na água, selecione-o e digite /dance.",
@@ -1290,6 +1326,12 @@ T.pt = {
 }
 
 T.ru = {
+[99602] = {
+    "Цепочка заданий 60 уровня внутри рейда Hyjal Summit. После первого босса, Bandalar, поговорите с Jereman, вороном, который садится в зале: The Gods of the Summit.",
+    "Убейте боссов Verdant Labyrinth, Undergrove и Southern Peaks. Jereman ждёт внизу лестницы к Council of Thorns: сдайте задание, возьмите The Darkness Below.",
+    "Убейте Nythus the Dreambound и сдайте задание Jereman перед Nythus. Возьмите The Wild King Must Die.",
+    "Убейте The Wild King, вернитесь через портал к Jereman за Big Bauble Bag. Прошли цепочку до того, как добавили сумку? Её выдаёт Rix Xizzix, бюро находок в Booty Bay, 28.5, 74.8.",
+},
 [97583] = {
     "Купите Nutritious Slime Sludge у Boyle у канала в Подгороде, 56, 64.",
     "Найдите Excitable Slime, который ползает по каналам. Встаньте на ступени канала, не в воду, возьмите его в цель и наберите /dance.",
@@ -1504,6 +1546,12 @@ T.ru = {
 }
 
 T.zh = {
+[99602] = {
+    "Hyjal Summit 团队副本内的60级任务链。击败第一个首领 Bandalar 后，与落在房间里的乌鸦 Jereman 对话：The Gods of the Summit。",
+    "击败 Verdant Labyrinth、Undergrove 和 Southern Peaks 的首领。Jereman 在通往 Council of Thorns 的楼梯下等候：交任务，接 The Darkness Below。",
+    "击败 Nythus the Dreambound，在 Nythus 前向 Jereman 交任务。接 The Wild King Must Die。",
+    "击败 The Wild King，穿过传送门回到 Jereman 处领取 Big Bauble Bag。在加入背包前已完成任务链？去 Booty Bay 失物招领处的 Rix Xizzix，28.5, 74.8，领取。",
+},
 [97583] = {
     "在幽暗城运河边向 Boyle 购买 Nutritious Slime Sludge，56, 64。",
     "找一只在运河里游荡的 Excitable Slime。站在运河台阶上，不要站在水里，选中它并输入 /dance。",

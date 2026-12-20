@@ -50,6 +50,7 @@ D.rewards = {
 {260307,"bag",93269}, -- Hyjal Postal Satchel
 {10959,"bag",3628}, -- Demon Hide Sack
 {226697,"bag",84146}, -- Red Bag
+{294110,"bag",99602}, -- Big Bauble Bag
 {221315,"secret",-221315}, -- Traveler's Symbols
 {268109,"secret",-268109}, -- Musical Gustjumper
 {282047,"secret",-282047}, -- Baby Crocolisk
@@ -534,11 +535,11 @@ D.quest = {
 [8153]={"Courser Antlers",52,50,0,4,"","Ogtinc",16,42.4,42.6,"Ogtinc",16,42.4,42.6,16,52.1,35.4},
 [8231]={"Wavethrashing",52,50,0,4,"","Ogtinc",16,42.4,42.6,"Ogtinc",16,42.4,42.6,16,69.2,73},
 [8232]={"The Green Drake",52,50,0,4,"","Ogtinc",16,42.4,42.6,"Ogtinc",16,42.4,42.6,1477,0,0},
-[8234]={"Sealed Azure Bag",52,50,0,8,"","Lord Jorach Ravenholdt",36,86,78.9,"Archmage Xylem",16,29.2,40.2,16,44.4,25.4},
+[8234]={"Sealed Azure Bag",52,50,0,8,"","Lord Jorach Ravenholdt",36,86,78.9,"Archmage Xylem",16,29.2,40.2,16,44.1,24.9},
 [8235]={"Encoded Fragments",52,50,0,8,"","Archmage Xylem",16,29.2,40.2,"Archmage Xylem",16,29.2,40.2,16,51.8,38},
 [8236]={"The Azure Key",52,50,0,8,"","Archmage Xylem",16,29.2,40.2,"Lord Jorach Ravenholdt",36,86,78.9,1477,0,0},
 [8250]={"Magecraft",52,50,0,128,"","Thurston Xane",1638,25.2,21,"Sanath Lim-yo",16,28.1,50.1,0,0,0},
-[8251]={"Magic Dust",52,50,0,128,"","Archmage Xylem",16,29.2,40.2,"Archmage Xylem",16,29.2,40.2,16,65.9,28.8},
+[8251]={"Magic Dust",52,50,0,128,"","Archmage Xylem",16,29.2,40.2,"Archmage Xylem",16,29.2,40.2,16,65.9,28.7},
 [8252]={"The Siren's Coral",52,50,0,128,"","Archmage Xylem",16,29.2,40.2,"Archmage Xylem",16,29.2,40.2,16,44.4,53.9},
 [8253]={"Destroy Morphaz",52,50,0,128,"","Archmage Xylem",16,29.2,40.2,"Archmage Xylem",16,29.2,40.2,1477,0,0},
 [8255]={"Of Coursers We Know",52,50,0,16,"","Ogtinc",16,42.4,42.6,"Ogtinc",16,42.4,42.6,16,52.1,35.4},
@@ -612,9 +613,9 @@ D.quest = {
 [78091]={"Earning Your Salt",30,22,4294967373,2,"A","Ursula Deline",1519,39.9,84.2,"Ursula Deline",1519,39.9,84.2,44,55.5,43},
 [78092]={"It Must Be Destroyed",30,22,4294967373,2,"A","Ursula Deline",1519,39.9,84.2,"Spear of Mannoroth",331,89.5,77,331,81.3,79.5},
 [78093]={"Return to Delgren",30,22,4294967373,2,"A","Shattered Orb",331,89.4,77,"Delgren the Purifier",331,26.2,38.7,0,0,0},
-[78261]={"The Horn of Xelthos",23,1,0,8,"","Dead Drop",130,47.1,71,"Dead Drop",130,47.1,71,406,58.2,51.7},
+[78261]={"The Horn of Xelthos",23,1,0,8,"","Dead Drop",130,47.1,71,"Dead Drop",130,47.1,71,209,0,0},
 [78307]={"The Horn of Xelthos",23,1,0,8,"","Dead Drop",130,47.1,71,"Dead Drop",130,47.1,71,0,0,0},
-[78676]={"The Eye of Bhossca",35,25,0,8,"","Dead Drop",130,47.1,71,"Dead Drop",130,47.1,71,0,0,0},
+[78676]={"The Eye of Bhossca",35,25,0,8,"","Dead Drop",130,47.1,71,"Dead Drop",130,47.1,71,796,0,0},
 [78699]={"The Eye of Bhossca",35,25,0,8,"","Dead Drop",130,47.1,71,"Dead Drop",130,47.1,71,0,0,0},
 [79007]={"... and that note you found",22,14,8589934770,0,"H","Burned-Out Remains",17,46.4,73.9,"Burned-Out Remains",40,37.4,50.7,0,0,0},
 [79008]={"... and that note you found",22,14,4294967373,0,"A","Burned-Out Remains",40,37.4,50.7,"Burned-Out Remains",17,46.4,73.9,0,0,0},
@@ -629,11 +630,11 @@ D.quest = {
 [79946]={"A Brother In Need",40,35,4294967373,2,"A","Katherine the Pure",1519,48.5,49.1,"Aeonas",796,0,0,0,0,0},
 [79963]={"By The Light's Grace",40,35,4294967373,2,"A","Aeonas",796,0,0,"Aeonas",796,0,0,0,0,0},
 [79970]={"Aeonas the Vindicated",40,35,4294967373,2,"A","Aeonas",796,0,0,"Aeonas the Vindicated",1519,48.6,49.1,1519,48.6,49.1},
-[79974]={"Wet Job",32,14,0,0,"","Mound of Dirt",406,39.6,49.8,"Carved Figurine",38,49.4,12.9,0,0,0},
-[79975]={"Eagle's Fist",32,14,0,0,"","Carved Figurine",38,49.4,12.9,"Messenger Bag",45,22.5,24.1,0,0,0},
+[79974]={"Wet Job",32,14,0,0,"","Mound of Dirt",406,39.6,49.8,"Carved Figurine",38,49.5,12.9,0,0,0},
+[79975]={"Eagle's Fist",32,14,0,0,"","Carved Figurine",38,49.5,12.9,"Messenger Bag",45,22.5,24.1,0,0,0},
 [79976]={"This Must Be The Place",32,14,0,0,"","Messenger Bag",45,22.5,24.1,"Hastily Rolled-Up Satchel",45,22.5,24.1,0,0,0},
 [79980]={"Scramble",24,14,0,0,"","Pocket Litter",406,40.8,52.6,"Mound of Dirt",406,39.6,49.8,0,0,0},
-[80411]={"The Talisman of Kazdor",50,45,0,8,"","Fahrad",36,84.5,80.3,"Fahrad",36,84.5,80.3,0,0,0},
+[80411]={"The Talisman of Kazdor",50,45,0,8,"","Fahrad",36,84.5,80.3,"Fahrad",36,84.5,80.3,1176,0,0},
 [80453]={"Best Laid Plans",50,45,0,8,"","Fahrad",36,84.5,80.3,"Zan Shivsproket",36,86,80,0,0,0},
 [80454]={"One Last Drop",50,45,0,8,"","Zan Shivsproket",36,86,80,"Dead Drop",130,47.1,71,0,0,0},
 [80455]={"Biding Our Time",50,45,0,8,"","Dead Drop",130,47.1,71,"Fahrad",36,84.5,80.3,0,0,0},
@@ -711,14 +712,14 @@ D.quest = {
 [84208]={"Saving the Best for Last",60,58,8589934770,64,"H","Mokvar",1637,35,38.3,"Mokvar",1637,35,38.3,1583,0,0},
 [84209]={"Saving the Best for Last",60,58,8589934770,256,"H","Mokvar",1637,35,38.3,"Mokvar",1637,35,38.3,1583,0,0},
 [84210]={"Saving the Best for Last",60,58,8589934770,1,"H","Mokvar",1637,35,38.3,"Mokvar",1637,35,38.3,1583,0,0},
-[84318]={"Oi!",57,54,0,2,"","Orthas",139,53.5,58.5,"Orthas",139,53.5,58.5,139,53.5,58.6},
-[84319]={"Oh No Ye Don't!",58,54,0,2,"","Orthas",139,53.5,58.5,"Orthas",139,53.5,58.5,139,34.8,28.2},
-[84330]={"A Wee Bit O' Necromancy",59,54,0,2,"","Orthas",139,53.5,58.5,"Rotting Dwarf Corpse",139,23.1,73.5,2017,0,0},
+[84318]={"Oi!",57,54,0,2,"","Orthas",139,53.4,58.5,"Orthas",139,53.4,58.5,139,53.5,58.6},
+[84319]={"Oh No Ye Don't!",58,54,0,2,"","Orthas",139,53.4,58.5,"Orthas",139,53.4,58.5,139,34.8,28.2},
+[84330]={"A Wee Bit O' Necromancy",59,54,0,2,"","Orthas",139,53.4,58.5,"Rotting Dwarf Corpse",139,23.1,73.5,2017,0,0},
 [84332]={"A Thane's Gratitude",59,54,0,2,"","Mysterious Chest",139,23.1,73.5,"Mysterious Chest",139,23.1,73.5,0,0,0},
 [84414]={"Send Me On Me Way",59,54,0,2,"","Rotting Dwarf Corpse",139,23.1,73.5,"Mysterious Chest",139,23.1,73.5,139,23,73.5},
 [86784]={"Sticks and Bones",7,4,8589934770,0,"H","Deathguard Bartholomew",85,58.5,51.4,"Eleanor Shackleton",85,57.3,55.5,85,56.3,53.5},
 [87288]={"Soft Saber Pelts",7,4,4294967373,0,"A","Aldia",141,55.5,57.1,"Aldia",141,55.5,57.1,141,58.7,58.3},
-[91285]={"Murlocs at the Gates",11,7,8589934770,2,"H","Breton Samuels",85,21.9,45.2,"Breton Samuels",85,21.9,45.2,85,17.8,54},
+[91285]={"Murlocs at the Gates",11,7,8589934770,2,"H","Breton Samuels",85,21.9,45.2,"Breton Samuels",85,21.9,45.2,85,18.5,54.2},
 [91294]={"Touring the Grounds",11,8,8589934770,2,"H","Breton Samuels",85,21.9,45.2,"Danitha Morr",85,22.1,44.7,85,22,47.2},
 [91316]={"Making Repairs",11,8,8589934770,2,"H","Jorin Croge",85,22.7,44.7,"Jorin Croge",85,22.7,44.7,85,9.9,66.4},
 [91741]={"Nibbled-On Book",2,1,4294967373,0,"A","Nibbled-On Book (Kobold Worker)",12,51.5,38,"Brother Paxton",12,49.6,40.4,0,0,0},
@@ -734,15 +735,16 @@ D.quest = {
 [91861]={"Into Fenris Keep",22,18,8589934770,2,"H","Charred Remains",130,65,34.1,"Lumina Windsinger",130,65.5,23.3,0,0,0},
 [91862]={"Lumina Windsinger",22,18,8589934770,2,"H","Lumina Windsinger",130,65.5,23.3,"Lumina Windsinger",130,65.5,23.3,130,65.7,24},
 [92124]={"Book Inventory",2,1,4294967373,0,"A","Brother Paxton",12,49.6,40.4,"Daniel",12,49.5,40.7,0,0,0},
-[92466]={"Call of Earth",4,3,8589934770,64,"H","Windshaper Boro",16593,42.8,23.6,"Windshaper Boro",16593,42.8,23.6,16593,38.4,30.4},
+[92466]={"Call of Earth",4,3,8589934770,64,"H","Windshaper Boro",16593,42.8,23.6,"Windshaper Boro",16593,42.8,23.6,16593,38.1,30.6},
 [92467]={"Call of Earth",4,3,8589934770,64,"H","Windshaper Boro",16593,42.8,23.6,"Minor Manifestation of Earth",16593,49.7,23.8,0,0,0},
 [92468]={"Call of Earth",4,3,8589934770,64,"H","Minor Manifestation of Earth",16593,49.7,23.8,"Windshaper Boro",16593,42.8,23.6,0,0,0},
 [92514]={"Welcome to Shen'dar Village",6,4,8589934770,0,"H","Constable Aonda",16593,45.7,45.5,"Constable Aonda",16593,45.7,45.5,16593,43,43.2},
-[92515]={"The Problem With Prideclaws",6,4,0,0,"","Indari Sunseam",16593,44.7,44.5,"Indari Sunseam",16593,44.7,44.5,16593,43.2,49.3},
+[92515]={"The Problem With Prideclaws",6,4,0,0,"","Indari Sunseam",16593,44.7,44.5,"Indari Sunseam",16593,44.7,44.5,16593,43.7,49.7},
 [93161]={"The Ancient Hilt",14,1,0,0,"","Ancient Hilt",16593,58.2,24,"Ealaane Nimbuswalker",16593,66,74.3,0,0,0},
 [93176]={"My Little Friends",35,25,0,0,"","Amaryllis Webb",8,25.2,54,"Amaryllis Webb",8,25.2,54,405,52.5,58.3},
 [93197]={"Mending Communications",58,56,0,0,"","Sebelia",616,70.9,51.5,"Innkeeper Vizzie",618,61.4,38.8,0,0,0},
 [93269]={"Top of the Post",58,56,0,0,"","Innkeeper Vizzie",618,61.4,38.8,"Sebelia",616,70.9,51.5,0,0,0},
+[93314]={"The Gods of the Summit",60,60,0,0,"","Jereman",16597,0,0,"Jereman",16597,0,0,16597,0,0},
 [93406]={"Unfrozen Deliveries",56,56,0,0,"","Innkeeper Vizzie",618,61.4,38.8,"Innkeeper Vizzie",618,61.4,38.8,618,65.3,39.6},
 [93461]={"Welcome to Shen'dar Village",6,4,4294967373,0,"A","Constable Aonda",16593,45.7,45.5,"Constable Aonda",16593,45.7,45.5,16593,45,46.4},
 [93791]={"Speak with Belann",10,10,4294967373,128,"A","Anathamaas Aetherwind",16593,65.9,80.6,"Belann Windwood",16593,62.9,77.4,0,0,0},
@@ -804,6 +806,8 @@ D.quest = {
 [97926]={"Making Do",17,13,4294967373,0,"A","Baros Alexston",1519,57.7,47.9,"Thundris Windweaver",148,37.4,40.1,0,0,0},
 [99053]={"Escaping Ban'ethil",10,4,4294967373,0,"A","Sentinel Lynessa Duskblossom",141,44.7,58.9,"Sentinel Kyra Starsong",141,56,59.5,0,0,0},
 [99187]={"The Reliquary of Tyr",58,50,8589934770,2,"H","Knight of Mourning",85,17.6,67.6,"Knight of Mourning",85,17.6,67.6,16554,0,0},
+[99600]={"The Darkness Below",60,60,0,0,"","Jereman",16597,0,0,"Jereman",16597,0,0,16597,0,0},
+[99602]={"The Wild King Must Die",60,60,0,0,"","Jereman",16597,0,0,"Jereman",16597,0,0,16597,0,0},
 }
 
 -- Reward quest -> its chain, first step first (only chains of two steps or more).
@@ -967,6 +971,7 @@ D.chain = {
 [97449]={97447,8922,8921,8924,8925,8928,8977,97448,8929,8945,8946,8947,8948,8949,8950,9015,97449},
 [97450]={97447,8922,8921,8924,8925,8928,8977,97448,8929,8945,8946,8947,8948,8949,8950,9015,97449,8960,8961,8965,8986,8989,8994,8995,8996,8997,97450},
 [97926]={97914,97926},
+[99602]={93314,99600,99602},
 }
 
 -- Step -> the quests that may stand for it (an "any one of" earlier quest, one per side).
@@ -1500,4 +1505,5 @@ D.names = {
 [284042]="Eluvi'tor",
 [286408]="Sword of Mourning",
 [286734]="Ban'ethil Quiver",
+[294110]="Big Bauble Bag",
 }
