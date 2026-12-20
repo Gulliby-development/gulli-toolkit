@@ -1386,7 +1386,8 @@ test("the elixir block: never one stat twice, crit counted once, the plan's stat
         end
         -- with the folded ones (under the threshold) the block holds every elixir that stacks
         local folded = #(list.extra or {})
-        assert(#elixirs + folded >= 6 and #elixirs + folded <= #ns.ELIXIR_SLOTS, spec.class .. " fills the block")
+        -- five at least: the Stamina, Intellect and Spirit of elixirs count for nothing beside the raid's buffs
+        assert(#elixirs + folded >= 5 and #elixirs + folded <= #ns.ELIXIR_SLOTS, spec.class .. " fills the block")
     end
     -- Juju Might and Firewater are one place: never both
     for _, tabs in ipairs({ { 0, 31, 0 }, { 31, 0, 0 } }) do
@@ -1502,7 +1503,9 @@ test("Blasted Lands, chili and the zone flasks", function()
     Fake({ class = "MAGE", instance = "raid", tabs = { 0, 31, 0 } })
     ns = enter(Load())
     eq(entry(ns, "chili"), nil, "a caster does not melee")
-    eq(entry(ns, "blasted").pick, 8423, "Cerebral Cortex for a mage")
+    -- Cerebral Cortex is only Intellect, which Arcane Intellect gives more of: nothing for a mage
+    eq(entry(ns, "blasted"), nil, "no Blasted Lands buff for a mage")
+    for _, c in ipairs(ns.Kit()) do assert(c.pick ~= 8423 and c.pick ~= 8411, "no Cortex, no Lung Juice") end
     for _, c in ipairs(entry(ns, "flask").list) do assert(not c.it.melee, "no melee flask for a caster") end
     -- outside a raid a zone flask is only its stamina
     Fake({ class = "WARRIOR", instance = "party", tabs = { 0, 31, 0 } })
@@ -1537,7 +1540,7 @@ test("elixir places are named by the stat they aim for", function()
     for _, r in ipairs(ns.Kit()) do by[r.slot] = r end
     eq(by.elixir1.aim, "MP5"); eq(ns.SlotLabel(by.elixir1), "MP5")
     eq(by.elixir2.aim, "HEALING"); eq(ns.SlotLabel(by.elixir2), ns.L.STAT_HEALING)
-    eq(by.elixir3.aim, "INTELLECT")
+    eq(by.elixir3.aim, "CRIT", "the crit: Intellect is Arcane Intellect's")
     for slot, r in pairs(by) do
         if slot:match("^elixir") then assert(r.aim and ns.STAT_ICON[r.aim], slot .. " has a stat with a picture")
         else
@@ -1571,35 +1574,40 @@ test("crit once: one elixir carries the crit, the others give way to plain or ch
         end
         return by, crits
     end
-    -- a mage: plain Intellect and the Spirit elixir with the crit, never two crit elixirs
-    Fake({ class = "MAGE", instance = "raid", tabs = { 0, 31, 0 } })
+    -- a retribution paladin: the Grizzly carries the crit, Agility comes from a plain elixir, not the Mongoose
+    Fake({ class = "PALADIN", instance = "raid", tabs = { 0, 0, 31 } })
     local ns = enter(Load())
     local by, crits = block(ns)
     eq(crits, 1, "one crit elixir")
-    for id in pairs(ns.MAGE_INT) do assert(not by[id], "no plain Intellect elixir beside Arcane Intellect") end
-    assert(not by[250337], "no Owl")
-    assert(by[250338] or by[250348], "the Spirit elixir carries the crit")
+    assert(by[250351], "the Grizzly carries the crit")
+    assert(not by[13452], "no Mongoose beside it")
     local r
     for _, e in pairs(by) do if e.critOnce then r = e end end
-    assert(r, "the swap is noted")
-    assert(CRIT[r.critOnce] and by[r.critOnce], "and names the elixir that gives the crit")
-    local why = ns.Why(r, ns.Env())
-    assert(why:find(ns.ItemName(r.critOnce), 1, true), why)
-    eq(r.list[1].id, r.pick, "the pick heads its list")
-    -- only equals are swapped: every pick is as strong as the list's best once crit is counted once
+    if r then
+        assert(CRIT[r.critOnce] and by[r.critOnce], "a swap names the elixir that gives the crit")
+        local why = ns.Why(r, ns.Env())
+        assert(why:find(ns.ItemName(r.critOnce), 1, true), why)
+        eq(r.list[1].id, r.pick, "the pick heads its list")
+    end
     for id, e in pairs(by) do
         for _, o in pairs(by) do
             if o ~= e then assert(not ns.Shares(ns.Item(id), ns.Item(o.pick), true), "no stat twice") end
         end
     end
-    -- with prices, the cheaper of two equal elixirs wins (Sages and Whale are both 25 Spirit + crit)
-    for _, case in ipairs({ { 250338, 250348 }, { 250348, 250338 } }) do
-        Fake({ class = "MAGE", instance = "raid", tabs = { 0, 31, 0 }, auctionator = true,
-               prices = { [case[1]] = 50000, [case[2]] = 20000, [9179] = 8000, [250337] = 60000 } })
+    -- a caster: every crit elixir is only its crit (its Intellect or Spirit is the raid's), so one of them
+    Fake({ class = "MAGE", instance = "raid", tabs = { 0, 31, 0 } })
+    ns = enter(Load())
+    by, crits = block(ns)
+    eq(crits, 1, "one crit elixir for a mage")
+    -- with prices, the cheaper of two equal elixirs wins (Cunning's Intellect counts for nothing:
+    -- it is Greater Agility for a paladin)
+    for _, case in ipairs({ { 9187, 250328 }, { 250328, 9187 } }) do
+        Fake({ class = "PALADIN", instance = "raid", tabs = { 0, 0, 31 }, auctionator = true,
+               prices = { [case[1]] = 50000, [case[2]] = 20000 } })
         ns = enter(Load())
         by, crits = block(ns)
         eq(crits, 1)
-        assert(by[case[2]] and not by[case[1]], "the cheaper Spirit elixir")
+        assert(by[case[2]] and not by[case[1]], "the cheaper Agility elixir")
     end
     -- a spec with one crit elixir keeps it
     Fake({ class = "WARLOCK", instance = "raid", tabs = { 0, 0, 31 } })
@@ -1607,15 +1615,12 @@ test("crit once: one elixir carries the crit, the others give way to plain or ch
     by, crits = block(ns)
     eq(crits, 1, "a warlock keeps its one crit elixir")
     -- the player's own pick is never swapped, and it carries the crit
-    Fake({ class = "MAGE", instance = "raid", tabs = { 0, 31, 0 } })
+    Fake({ class = "PALADIN", instance = "raid", tabs = { 0, 0, 31 } })
     ns = enter(Load())
-    ns.PinItem("elixir2", 250337)
+    ns.PinItem("elixir2", 13452)
     by, crits = block(ns)
-    assert(by[250337] and by[250337].pinned, "the pinned Owl stays")
-    -- a second crit elixir stays only where nothing plain is as strong (25 Spirit against 18)
-    for id in pairs(by) do
-        if CRIT[id] and id ~= 250337 then assert(ns.Item(id).stats.SPIRIT == 25, "only the Spirit elixir") end
-    end
+    assert(by[13452] and by[13452].pinned, "the pinned Mongoose stays")
+    eq(crits, by[250351] and 2 or 1, "the Grizzly gives way unless nothing plain is as strong")
 end)
 
 test("prices: a Juju costs what its E'ko does, and the kit's one-time cost adds one of each", function()
@@ -1783,24 +1788,57 @@ test("the elixir places follow the threshold and the player's picks (owner's go 
     assert(n > 0)
 end)
 
-test("plain Intellect elixirs never stack with Arcane Intellect, so the kit leaves them out", function()
+test("Stamina, Intellect and Spirit come from the raid's buffs: elixirs count only for the rest", function()
+    -- the stats Power Word: Fortitude, Arcane Intellect and Divine Spirit give count for nothing in
+    -- an elixir or a Blasted Lands buff; the plain Intellect line gives nothing at all
+    Fake({})
+    local ns = Load()
+    local counted, lost = ns.Counted(ns.Item(13453))
+    eq(counted.STRENGTH, 18, "Brute Force keeps its Strength"); eq(counted.STAMINA, nil, "but not its Stamina")
+    eq(lost[1], "STAMINA")
+    eq(next((ns.Counted(ns.Item(9179)))), nil, "Greater Intellect gives nothing")
+    eq(next((ns.Counted(ns.Item(8411)))), nil, "Lung Juice gives nothing")
+    eq((ns.Counted(ns.Item(250338))).CRIT, 2, "the Elixir of Sages keeps its crit")
+    eq((ns.Counted(ns.Item(274274))).STAMINA, 30, "a flask is not an elixir")
+    eq(ns.Item(13453).stats.STAMINA, 18, "the data stays whole")
+    local PURE = { [3383] = true, [250353] = true, [250354] = true, [9179] = true, [13447] = true, [8411] = true, [8423] = true }
     for _, cls in ipairs({ { "MAGE", { 0, 31, 0 } }, { "PRIEST", { 31, 0, 0 } }, { "WARLOCK", { 0, 0, 31 } },
-                           { "DRUID", { 0, 0, 31 } }, { "PALADIN", { 31, 0, 0 } }, { "SHAMAN", { 0, 0, 31 } } }) do
+                           { "DRUID", { 0, 0, 31 } }, { "PALADIN", { 31, 0, 0 } }, { "SHAMAN", { 0, 0, 31 } },
+                           { "WARRIOR", { 0, 0, 31 } }, { "HUNTER", { 0, 31, 0 } } }) do
         for _, where in ipairs({ "raid", "party", "none" }) do
             Fake({ class = cls[1], instance = where, tabs = cls[2] })
-            local ns = enter(Load())
+            ns = enter(Load())
             local k = ns.Kit()
             for _, list in ipairs({ k, k.extra or {} }) do
                 for _, r in ipairs(list) do
-                    assert(not (r.pick and ns.MAGE_INT[r.pick]), cls[1] .. " " .. where .. " " .. r.slot)
-                    for _, o in ipairs(r.list or {}) do assert(not ns.MAGE_INT[o.id], "not offered either") end
+                    local tag = cls[1] .. " " .. where .. " " .. r.slot
+                    assert(not (r.pick and PURE[r.pick]), tag)
+                    for _, o in ipairs(r.list or {}) do assert(not PURE[o.id], "not offered either") end
+                    if r.slot:match("^elixir") then
+                        assert(not ns.COVERED[r.aim or ""], tag .. " aims for a stat the raid gives")
+                        -- the Brute Force is never there for its Stamina
+                        if r.pick == 13453 then eq(r.aim, "STRENGTH", tag) end
+                    end
                 end
             end
         end
     end
-    -- the Library still lists them
+    -- the why line says what the raid's buff takes away
+    Fake({ class = "WARRIOR", instance = "raid", tabs = { 0, 0, 31 } })
+    ns = enter(Load())
+    ns.PinItem("elixir3", 13453)
+    local r = entry(ns, "elixir3")
+    eq(r.pick, 13453)
+    local why = ns.Why(r, ns.Env())
+    assert(why:find(ns.L.STAT_STAMINA, 1, true) and why:find(ns.CoveredBy("STAMINA"), 1, true), why)
+    -- what the kit gives leaves out what the raid gives
+    local gives = ns.KitStats(ns.Kit(), ns.Env())
+    for _, st in ipairs(gives.stats) do
+        assert(not (st.stat == "INTELLECT" or st.stat == "SPIRIT"), "no Intellect or Spirit from the kit")
+    end
+    -- the Library still lists them whole
     Fake({ class = "MAGE", instance = "raid", tabs = { 0, 31, 0 } })
-    local ns = enter(Load())
+    ns = enter(Load())
     local seen = false
     for _, row in ipairs(ns.Library({ type = "all" })) do if row.id == 9179 then seen = true end end
     assert(seen, "Greater Intellect stays in the Library")

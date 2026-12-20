@@ -61,7 +61,7 @@ ns.ELIXIR_SLOTS = { "elixir1", "elixir2", "elixir3", "elixir4", "elixir5", "elix
 -- helps the spec and clashes with nothing is left (owner's word of 2026-12-16: as many buffs as
 -- stack, never cut by strength); the plan only sets the order.
 local MELEE3 = { "AGILITY", "STRENGTH", "ATTACK_POWER" }
-local HEALER3 = { "MP5", "HEALING", "INTELLECT" }
+local HEALER3 = { "MP5", "HEALING" }
 ns.ELIXIR_PLAN = {
     WARRIOR = MELEE3, ROGUE = MELEE3, DRUID = MELEE3,
     ["WARRIOR:PROTECTION"] = { "HEALTH", "AGILITY", "STRENGTH", "HP5" },
@@ -70,14 +70,14 @@ ns.ELIXIR_PLAN = {
     ["PALADIN:PROTECTION"] = { "HEALTH", "SPELL_DAMAGE", "HOLY_DAMAGE", "MP5" },
     ["PALADIN:HOLY"] = HEALER3, ["PRIEST:HOLY"] = HEALER3, ["PRIEST:DISCIPLINE"] = HEALER3,
     ["DRUID:RESTORATION"] = HEALER3, ["SHAMAN:RESTORATION"] = HEALER3,
-    PRIEST = { "SPELL_DAMAGE", "SHADOW_DAMAGE", "SPIRIT" },
-    WARLOCK = { "SPELL_DAMAGE", "SHADOW_DAMAGE", "INTELLECT" },
-    MAGE = { "SPELL_DAMAGE", "INTELLECT", "MP5" },
-    ["MAGE:FROST"] = { "SPELL_DAMAGE", "INTELLECT", "FROST_DAMAGE" },
-    ["MAGE:FIRE"] = { "SPELL_DAMAGE", "INTELLECT", "FIRE_DAMAGE" },
-    ["DRUID:BALANCE"] = { "SPELL_DAMAGE", "NATURE_DAMAGE", "INTELLECT" },
+    PRIEST = { "SPELL_DAMAGE", "SHADOW_DAMAGE" },
+    WARLOCK = { "SPELL_DAMAGE", "SHADOW_DAMAGE" },
+    MAGE = { "SPELL_DAMAGE", "MP5" },
+    ["MAGE:FROST"] = { "SPELL_DAMAGE", "FROST_DAMAGE" },
+    ["MAGE:FIRE"] = { "SPELL_DAMAGE", "FIRE_DAMAGE" },
+    ["DRUID:BALANCE"] = { "SPELL_DAMAGE", "NATURE_DAMAGE" },
     SHAMAN = { "STRENGTH", "AGILITY", "ATTACK_POWER" },
-    ["SHAMAN:ELEMENTAL"] = { "SPELL_DAMAGE", "NATURE_DAMAGE", "INTELLECT" },
+    ["SHAMAN:ELEMENTAL"] = { "SPELL_DAMAGE", "NATURE_DAMAGE" },
 }
 function ns.ElixirPlan(class, spec)
     return ns.ELIXIR_PLAN[(class or "") .. ":" .. (spec or "")] or ns.ELIXIR_PLAN[class or ""]
@@ -190,10 +190,41 @@ local POOL = {
     chili = { chili = true },
 }
 for i = 2, 8 do POOL["elixir" .. i] = POOL.elixir1 end
--- Elixirs of the plain Intellect line never stack with Arcane Intellect or Arcane Brilliance,
--- which a raid always has, so they are no part of the kit (owner, 2026-12-18: Greater Intellect
--- seen in the game, the lower ranks taken as the same line); the Library still lists them.
-ns.MAGE_INT = { [3383] = true, [250353] = true, [250354] = true, [9179] = true }
+-- WoW Forever counts each stat once, from its strongest elixir, Juju or raid buff, and three raid
+-- buffs give more than any consumable: Power Word: Fortitude (Stamina), Arcane Intellect
+-- (Intellect) and Divine Spirit (Spirit), with their group forms (Wowhead's Forever consumables
+-- guide, Raidfold's stacking table; owner's reports of 2026-12-18, Greater Intellect, and
+-- 2026-12-20, Elixir of the Brute Force beside Fortitude). A raid always has them, so in the kit
+-- an elixir's or Blasted Lands buff's share of these stats counts for nothing: the plain
+-- Intellect line gives nothing at all, the Brute Force only its Strength. The Library still lists
+-- them whole. The value is the spell the stat comes from; a stat of the kind gets a row here.
+ns.COVERED = { STAMINA = 1243, INTELLECT = 1459, SPIRIT = 14752 }
+ns.COVERED_NAME = { STAMINA = "Power Word: Fortitude", INTELLECT = "Arcane Intellect", SPIRIT = "Divine Spirit" }
+local COVERED_POOL = { elixir = true, familiar = true, misc = true, firewater = true, blasted = true }
+-- The stats of an item that count in the kit, and the covered stats it gives (nil when none).
+function ns.Counted(it)
+    if type(it) ~= "table" or type(it.stats) ~= "table" or not COVERED_POOL[it.slot] then
+        return it and it.stats, nil
+    end
+    local out, lost = {}, nil
+    for stat, v in pairs(it.stats) do
+        if ns.COVERED[stat] then
+            lost = lost or {}
+            lost[#lost + 1] = stat
+        else
+            out[stat] = v
+        end
+    end
+    if lost then table.sort(lost) end
+    return out, lost
+end
+-- The name of the raid buff that gives a covered stat, in the client's language.
+function ns.CoveredBy(stat)
+    local id = ns.COVERED[stat]
+    local n = id and C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(id)
+    if type(n) == "string" and n ~= "" then return n end
+    return ns.COVERED_NAME[stat] or stat
+end
 -- Weapon subclasses a stone or oil fits (the game's item subclass ids).
 local FITS = {
     edged = { [0] = true, [1] = true, [6] = true, [7] = true, [8] = true, [13] = true, [15] = true },
@@ -693,8 +724,8 @@ local function candidates(slot, env)
     else
         local pool = POOL[slot]
         for id, it in pairs(items) do
-            if pool[it.slot] and not (it.melee and env.spell) and not ns.MAGE_INT[id] then
-                local s = ns.Score(it, w)
+            if pool[it.slot] and not (it.melee and env.spell) then
+                local s = ns.Score({ stats = (ns.Counted(it)), pct = it.pct }, w)
                 -- Hyjal's and Barrow Deeps' flasks give their second stat only there
                 if it.zone and not env.zoneRaid then s = ns.Score({ stats = { STAMINA = (it.stats or {}).STAMINA } }, w) end
                 if slot == "food" and env.context == "farm" and level < 60 and it.xp and s > 0 then s = s * 1.05 end
@@ -781,9 +812,10 @@ local EPS = 1e-6
 local function settleElixirs(block, env)
     local price = type(env.price) == "function" and env.price or function() return nil end
     local function plain(it)
-        if not (it.stats and it.stats.CRIT) then return ns.Score(it, env.w) end
+        local stats = ns.Counted(it)
+        if not (stats and stats.CRIT) then return ns.Score({ stats = stats, pct = it.pct }, env.w) end
         local copy = {}
-        for k, v in pairs(it.stats) do if k ~= "CRIT" then copy[k] = v end end
+        for k, v in pairs(stats) do if k ~= "CRIT" then copy[k] = v end end
         return ns.Score({ stats = copy, pct = it.pct }, env.w)
     end
     local function hasCrit(c) return c.it.stats and c.it.stats.CRIT and true or false end
@@ -816,7 +848,7 @@ local function settleElixirs(block, env)
         if not b.e.pinned then
             local counts = carrier == nil or carrier == b
             -- scored afresh: a list of a later place already counts its crit as given
-            local function eff(c) return counts and ns.Score(c.it, env.w) or plain(c.it) end
+            local function eff(c) return counts and ns.Score({ stats = (ns.Counted(c.it)), pct = c.it.pct }, env.w) or plain(c.it) end
             local top, now = eff(b.pick), b.pick
             for _, c in ipairs(b.full) do
                 if c.id ~= b.pick.id and math.abs(eff(c) - top) <= EPS and fits(b, c) then
@@ -902,7 +934,7 @@ function ns.Picks(env)
                     local score = c.score
                     if crit and c.it.stats and c.it.stats.CRIT then
                         local copy = {}
-                        for k, v in pairs(c.it.stats) do if k ~= "CRIT" then copy[k] = v end end
+                        for k, v in pairs((ns.Counted(c.it))) do if k ~= "CRIT" then copy[k] = v end end
                         score = ns.Score({ stats = copy, pct = c.it.pct }, env.w)
                     end
                     local e = { id = c.id, it = c.it, score = score }
@@ -973,7 +1005,7 @@ end
 -- The stat an elixir place aims for: the plan's stat when the item gives it, else the stat of
 -- the item that weighs most for the spec. The 2% crit counts only on the place that carries it.
 function ns.Aim(it, want, w, critOnce)
-    local stats = it and it.stats
+    local stats = it and (ns.Counted(it))
     if type(stats) ~= "table" then return nil end
     if want and stats[want] then return want end
     local best, top = nil, 0
@@ -1338,8 +1370,14 @@ function ns.Why(r, env)
         local b = ns.Boss()
         return L.WHY_SLAYING:format(b and b[2] or "?", L["CTYPE_" .. it.vs] or "?", ns.Effect(it))
     end
-    if r.critOnce then return L.WHY_CRIT_ONCE:format(ns.Effect(it), ns.ItemName(r.critOnce)) end
-    return L.WHY_STATS:format(ns.Effect(it), spec)
+    local line
+    if r.critOnce then line = L.WHY_CRIT_ONCE:format(ns.Effect(it), ns.ItemName(r.critOnce))
+    else line = L.WHY_STATS:format(ns.Effect(it), spec) end
+    local _, lost = ns.Counted(it)
+    for _, stat in ipairs(lost or {}) do
+        line = line .. " " .. L.WHY_COVERED:format(L["STAT_" .. stat] or stat, ns.CoveredBy(stat))
+    end
+    return line
 end
 
 ---- The library ------------------------------------------------------------------------------------
