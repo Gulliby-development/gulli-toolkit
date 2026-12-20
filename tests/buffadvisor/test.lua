@@ -417,7 +417,8 @@ test("the Raid page follows the group while it shows: names that load late, aura
     eq(raid.status:GetText(), ns.L.RAID_CHECKED:format(1, 2))
     W.now = W.now + 4
     W.RunTimers()
-    eq(raid.status:GetText(), ns.L.RAID_STATUS:format(1, 2), "the plain status after a moment")
+    eq(raid.status:GetText(), ns.RaidStatus(ns.raid), "the plain status after a moment")
+    assert(raid.status:GetText():find("1/2", 1, true), "ready of total")
     ns.Toggle()
 end)
 
@@ -1068,7 +1069,7 @@ test("the library as blocks in columns; two items side by side", function()
     eq(ns.libPick, nil)
 end)
 
-test("the raid by groups: five marks a member, a hidden one has none", function()
+test("the raid by groups: a cell per buff, the odd groups left and the even right, a hidden one has none", function()
     Fake({ class = "WARRIOR", instance = "raid", raid = {
         { name = "Anna", class = "PRIEST", group = 2, me = true }, { name = "Bob", class = "MAGE", group = 1 },
         { name = "Cid", class = "ROGUE", group = 2 } } })
@@ -1079,17 +1080,121 @@ test("the raid by groups: five marks a member, a hidden one has none", function(
     local groups = ns.RaidGroups("all")
     eq(#groups, 2); eq(groups[1].group, 1); eq(groups[2].group, 2)
     eq(#groups[2].rows, 2); eq(groups[2].ready, 1); eq(groups[1].ready, 0)
-    local pips = ns.MemberPips({ food = true, elixirs = 1 }, nil, false)
-    eq(pips[1], "on"); eq(pips[2], "on"); eq(pips[3], "dim"); eq(pips[4], "dim"); eq(pips[5], nil)
-    pips = ns.MemberPips({ food = false, elixirs = 0 }, "fire", true)
-    eq(pips[1], "no"); eq(pips[2], "dim"); eq(pips[4], "no"); eq(pips[5], "no")
-    eq(ns.MemberPips({ food = false, elixirs = 0 }, nil, false)[2], "no")
-    eq(ns.MemberPips({ flask = true, elixirs = 0, food = true }, nil, false)[2], "dim", "a flask stands for the elixirs")
-    eq(ns.MemberPips({ hidden = true }, "fire", true), nil)
+    -- the fixed places come first, then the elixirs
+    eq(ns.RAID_FIXED[1], "food"); eq(ns.RAID_FIXED[2], "flask"); eq(ns.RAID_FIXED[3], "prot")
+    local cells = ns.MemberCells({ food = true, elixirs = 1 }, nil, false)
+    eq(cells[1].state, "on"); eq(cells[2].state, "dim"); eq(cells[3].state, "none")
+    eq(cells[4].kind, "elixir"); eq(cells[4].state, "on"); eq(#cells, 4)
+    cells = ns.MemberCells({ food = false, elixirs = 0 }, "fire", true)
+    eq(cells[1].state, "no"); eq(cells[2].state, "no"); eq(cells[3].state, "no")
+    eq(#cells, 3, "with a flask asked for, no elixir is asked for")
+    cells = ns.MemberCells({ food = false, elixirs = 0 }, nil, false)
+    eq(cells[4].kind, "elixir"); eq(cells[4].state, "no", "no elixir and no flask")
+    eq(#ns.MemberCells({ flask = true, elixirs = 0, food = true }, nil, false), 3, "a flask stands for the elixirs")
+    eq(ns.MemberCells({ hidden = true }, "fire", true), nil)
+    -- the columns: odd groups left, even right, each in order and without holes
+    local left, right = ns.RaidColumns({ { group = 1 }, { group = 2 }, { group = 4 }, { group = 5 }, { group = 7 }, { group = 8 } })
+    eq(#left, 3); eq(left[1].group, 1); eq(left[2].group, 5); eq(left[3].group, 7)
+    eq(#right, 3); eq(right[1].group, 2); eq(right[2].group, 4); eq(right[3].group, 8)
     ns.raidPick = "Bob"
     eq(ns.RaidPicked().name, "Bob")
     ns.raidPick = "Nobody"
     eq(ns.RaidPicked(), nil, "a member who left is not picked")
+end)
+
+test("the raid's exact buffs: which elixirs, flask and food each member has, what they give and how long", function()
+    Fake({ class = "WARRIOR", instance = "raid", raid = {
+        { name = "Anna", class = "PRIEST", group = 1, me = true }, { name = "Bob", class = "MAGE", group = 1 },
+        { name = "Cid", class = "ROGUE", group = 2 }, { name = "Dee", class = "DRUID", group = 2 } } })
+    local ns = enter(Load())
+    ns.db.soonMin = 2
+    local names = ns.AuraNames()
+    local items = ns.Data().items
+    -- a buff name leads to its item
+    local flaskName, flaskId = next(names.flask)
+    eq(type(flaskId), "number"); eq(items[flaskId].slot, "flask")
+    local elixirs = {}
+    for name, id in pairs(names.elixir) do elixirs[#elixirs + 1] = { name = name, id = id } end
+    table.sort(elixirs, function(a, b) return a.id < b.id end)
+    assert(#elixirs >= 10, "elixirs to drink")
+    local bob = { { name = names.food, left = 1500, icon = 136000 }, { name = flaskName, left = 3000 } }
+    for i = 1, 10 do bob[#bob + 1] = { name = elixirs[i].name, left = i == 2 and 60 or 900, icon = 1000 + i } end
+    W.auras.raid2 = bob
+    W.auras.raid3 = { { name = elixirs[1].name } }
+    W.auras.raid4 = { W.SECRET, { name = names.food, left = 600 } }
+    local raid = ns.RaidScan()
+    local row = {}
+    for _, r in ipairs(raid.rows) do row[r.name] = r end
+    eq(row.Bob.elixirs, 10); eq(#row.Bob.buffs, 12)
+    local cells = ns.MemberCells(row.Bob, nil, false)
+    eq(#cells, 3 + ns.RAID_ELIXIRS, "at most eight elixirs in a row")
+    eq(cells[1].buff.icon, 136000, "the game's own picture")
+    eq(cells[1].buff.id, nil, "the dish is not known")
+    eq(cells[2].buff.id, flaskId)
+    eq(cells[4].buff.id, elixirs[1].id); eq(cells[4].buff.icon, 1001)
+    eq(cells[4].soon, false); eq(cells[5].soon, true, "a minute left is about to end")
+    local left, soon = ns.BuffLeft(cells[2].buff)
+    eq(left, 3000); eq(soon, false)
+    -- a buff without an end never counts as about to end
+    local c = ns.MemberCells(row.Cid, nil, false)
+    eq(c[1].state, "no"); eq(c[4].state, "on"); eq(c[4].soon, false)
+    eq((ns.BuffLeft(c[4].buff)), nil)
+    -- what a buff gives: the item's stats, the biggest first
+    local gives = ns.BuffGives(elixirs[1].id)
+    local n = 0
+    for _ in pairs(items[elixirs[1].id].stats or {}) do n = n + 1 end
+    eq(#gives, n)
+    for i = 2, #gives do
+        assert(gives[i - 1].pct == gives[i].pct and gives[i - 1].value >= gives[i].value or (gives[i].pct and not gives[i - 1].pct), "sorted")
+    end
+    eq(#ns.BuffGives(nil), 0)
+    -- the card of the clicked member
+    local card = ns.MemberCard(row.Bob, nil, false)
+    eq(card.name, "Bob"); eq(card.group, 1); eq(card.elixirs, 10); eq(card.hidden, false)
+    eq(#card.cells, 2 + ns.RAID_ELIXIRS); eq(card.cells[1].kind, "food"); eq(card.cells[2].id, flaskId)
+    eq(card.cells[4].soon, true); eq(card.cells[4].left, 60)
+    -- a member the game hides has no cells and is never called missing
+    eq(row.Dee.verdict, "hidden"); eq(ns.MemberCells(row.Dee, nil, false), nil)
+    card = ns.MemberCard(row.Dee, nil, false)
+    eq(card.hidden, true); eq(#card.cells, 0)
+    -- the page draws it: the picked member's card, and the counters in the footer
+    ns.raidPick = "Bob"
+    ns.Toggle()
+    ns.ShowPage(2)
+    local _, page = ns.Parts()
+    assert(page.who:IsShown(), "the card shows")
+    assert(page.who.name:GetText():find("Bob", 1, true), "the card names the member")
+    eq(page.who.count:GetText(), ns.L.RAID_ELIXIRS:format(10))
+    W.now = W.now + 4
+    ns.Refresh()
+    local status = page.status:GetText()
+    assert(status:find(ns.L.R_HIDDEN, 1, true) and status:find(ns.L.R_NOFOOD, 1, true), "the counters: " .. status)
+    -- in a fight nothing is read again
+    local calls, last = W.calls, ns.raid
+    W.combat = true
+    W.auras.raid2 = {}
+    eq(ns.RaidScan(), last, "the last reading stays")
+    eq(W.calls, calls, "no aura is asked for in a fight")
+    W.combat = false
+    ns.Toggle()
+end)
+
+test("two items with one buff name: the name leads to the higher one", function()
+    Fake({ class = "WARRIOR" })
+    local ns = Load()
+    local a, b
+    for id, it in pairs(ns.Data().items) do
+        if it.slot == "elixir" then
+            if not a then a = id elseif (it.level or 0) ~= (ns.Data().items[a].level or 0) then b = id; break end
+        end
+    end
+    local orig = C_Item.GetItemSpell
+    C_Item.GetItemSpell = function(id) if id == a or id == b then return "Same Buff" end return orig(id) end
+    enter(ns)
+    local items = ns.Data().items
+    local want = ((items[a].level or 0) > (items[b].level or 0)) and a or b
+    eq(ns.AuraNames().elixir["Same Buff"], want)
+    C_Item.GetItemSpell = orig
 end)
 
 test("the satchel's flight: the icons fly out along the list's shape, land at their places, and never move in a fight", function()

@@ -1475,8 +1475,9 @@ end
 
 ---- The raid ---------------------------------------------------------------------------------------
 
--- The buff names the raid check looks for: flask, elixir (name -> true), food (one name) and
--- prot[school] (name -> true). Names the client has not told yet are left out.
+-- The buff names the raid check looks for: flask, elixir (name -> the item that gives it), food
+-- (one name) and prot[school] (name -> item). Names the client has not told yet are left out.
+-- Of two items with one buff name the higher one stands for it.
 function ns.AuraNames()
     return ns.Cached("names", function()
         local n = { flask = {}, elixir = {}, prot = {}, food = spellName(ns.WELL_FED), missing = 0, of = 0 }
@@ -1491,13 +1492,18 @@ function ns.AuraNames()
                 if ask then pcall(ask, id) end
             end
             if name then
-                if it.slot == "flask" then n.flask[name] = true
-                elseif it.slot == "elixir" then n.elixir[name] = true
+                local t
+                if it.slot == "flask" then t = n.flask
+                elseif it.slot == "elixir" then t = n.elixir
                 else
                     local s = it.school or "all"
                     n.prot[s] = n.prot[s] or {}
-                    n.prot[s][name] = true
+                    t = n.prot[s]
                 end
+                local was = t[name] and ns.Data().items[t[name]]
+                local higher = not was or (it.level or 0) > (was.level or 0)
+                    or ((it.level or 0) == (was.level or 0) and id < t[name])
+                if higher then t[name] = id end
             end
         end
         ns.namesPending = n.missing > 0 and n.missing or nil
@@ -1525,21 +1531,30 @@ function ns.RaidSoon()
     end)
 end
 
--- One member's buffs: { flask, elixirs, food, prot, hidden }.
+-- One member's buffs: { flask, elixirs, food, prot, hidden, buffs }. buffs lists each one found:
+-- { kind = food | flask | prot | elixir, id = the item that gives it (none for food), name,
+-- icon, ends = when it runs out by the game's clock (nil: it does not, or the game hides it) }.
 local function unitBuffs(unit, names, school)
-    local r = { flask = false, elixirs = 0, food = false, prot = false, hidden = false }
+    local r = { flask = false, elixirs = 0, food = false, prot = false, hidden = false, buffs = {} }
     if not (C_UnitAuras and C_UnitAuras.GetAuraDataByIndex) then r.hidden = true; return r end
+    local function add(kind, id, a, n)
+        local icon, ends = a.icon, a.expirationTime
+        if secret(icon) or (type(icon) ~= "string" and type(icon) ~= "number") then icon = nil end
+        if secret(ends) or type(ends) ~= "number" or ends <= 0 then ends = nil end
+        r.buffs[#r.buffs + 1] = { kind = kind, id = id, name = n, icon = icon, ends = ends }
+    end
     for i = 1, 40 do
         local ok, a = pcall(C_UnitAuras.GetAuraDataByIndex, unit, i, "HELPFUL")
         if ok and not a then break end
         local n = ok and a.name
         if not ok or not n or secret(n) then r.hidden = true
         else
-            if names.flask[n] then r.flask = true end
-            if names.elixir[n] then r.elixirs = r.elixirs + 1 end
-            if n == names.food then r.food = true end
+            if names.flask[n] then r.flask = true; add("flask", names.flask[n], a, n) end
+            if names.elixir[n] then r.elixirs = r.elixirs + 1; add("elixir", names.elixir[n], a, n) end
+            if n == names.food then r.food = true; add("food", nil, a, n) end
             local p = school and names.prot[school]
-            if (p and p[n]) or (names.prot.all and names.prot.all[n]) then r.prot = true end
+            local pid = (p and p[n]) or (names.prot.all and names.prot.all[n])
+            if pid then r.prot = true; add("prot", pid, a, n) end
         end
     end
     return r
@@ -1556,7 +1571,7 @@ function ns.MemberVerdict(r, school, needFlask)
     return "ready"
 end
 
--- Reads the group: { rows = { { name, class, group, me, flask, elixirs, food, prot, verdict } },
+-- Reads the group: { rows = { { name, class, group, me, flask, elixirs, food, prot, buffs, verdict } },
 -- ready, total, noFood, noProt, hidden, school, at }. Never in a fight (the last reading stays).
 function ns.RaidScan()
     if combat() or ns.AurasHidden() then return ns.raid end

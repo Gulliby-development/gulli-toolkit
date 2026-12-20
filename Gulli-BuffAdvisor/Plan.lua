@@ -250,21 +250,95 @@ end
 
 ---- The raid by groups ---------------------------------------------------------------------------
 
-ns.PIPS = { "food", "elixir1", "elixir2", "flask", "boss" }
--- A member's five marks, in the order of ns.PIPS: "on" has it, "no" lacks what is asked for,
--- "dim" lacks what nobody asks for. Nil for a member the game hides. Protection only with a
--- boss's school; a flask stands for both elixirs.
-function ns.MemberPips(r, school, needFlask)
+-- The places every member's row has, before the elixirs.
+ns.RAID_FIXED = { "food", "flask", "prot" }
+ns.RAID_ELIXIRS = 8
+
+-- A buff the raid scan found, in seconds: how long it still runs (nil: it does not run out, or
+-- the game does not say) and whether that is under the player's "about to end" minutes.
+function ns.BuffLeft(b)
+    if type(b) ~= "table" or type(b.ends) ~= "number" then return nil, false end
+    local left = math.max(0, b.ends - now())
+    local soon = left < (tonumber(ns.db and ns.db.soonMin) or 0) * 60
+    return left, soon
+end
+
+local function firstOf(buffs, kind)
+    for _, b in ipairs(buffs or {}) do if b.kind == kind then return b end end
+end
+
+-- A member's row as cells, for the Raid page: first the places of ns.RAID_FIXED, then one cell
+-- per elixir the member has (at most ns.RAID_ELIXIRS). A cell is { kind, state, buff, soon }:
+-- state "on" has it (buff is the scan's entry), "no" lacks what is asked for, "dim" lacks what
+-- nobody asks for, "none" a place with nothing to say (protection without a boss's school).
+-- A member with no elixir and no flask gets one elixir cell "no". Nil for a member the game hides.
+function ns.MemberCells(r, school, needFlask)
     if type(r) ~= "table" or r.hidden then return nil end
-    local e = r.elixirs or 0
-    local covered = r.flask and true or false
     local out = {}
-    out[1] = r.food and "on" or "no"
-    out[2] = e >= 1 and "on" or ((covered or needFlask) and "dim" or "no")
-    out[3] = e >= 2 and "on" or "dim"
-    out[4] = r.flask and "on" or (needFlask and "no" or "dim")
-    out[5] = school and (r.prot and "on" or "no") or nil
+    local function cell(kind, state, b)
+        local _, soon = ns.BuffLeft(b)
+        out[#out + 1] = { kind = kind, state = state, buff = b, soon = b ~= nil and soon or false }
+    end
+    cell("food", r.food and "on" or "no", r.food and firstOf(r.buffs, "food") or nil)
+    cell("flask", r.flask and "on" or (needFlask and "no" or "dim"), r.flask and firstOf(r.buffs, "flask") or nil)
+    cell("prot", r.prot and "on" or (school and "no" or "none"), r.prot and firstOf(r.buffs, "prot") or nil)
+    local n = 0
+    for _, b in ipairs(r.buffs or {}) do
+        if b.kind == "elixir" and n < ns.RAID_ELIXIRS then n = n + 1; cell("elixir", "on", b) end
+    end
+    -- elixirs counted but not listed (an older reading): still one cell each
+    for _ = n + 1, math.min(ns.RAID_ELIXIRS, tonumber(r.elixirs) or 0) do cell("elixir", "on") end
+    if (tonumber(r.elixirs) or 0) == 0 and not r.flask and not needFlask then cell("elixir", "no") end
     return out
+end
+
+-- What a buff's item gives, the biggest number first and a percent last: { { stat, value, pct } }
+-- (stat is a key of ns.STAT_ICON; a protection potion gives { stat = "absorb", value, school }).
+function ns.BuffGives(id)
+    local it = id and ns.Item(id)
+    local out = {}
+    if type(it) ~= "table" then return out end
+    for stat, v in pairs(type(it.stats) == "table" and it.stats or {}) do
+        if tonumber(v) then
+            out[#out + 1] = { stat = stat, value = tonumber(v),
+                              pct = (stat == "CRIT" or stat == "HIT" or stat == "HASTE" or stat == "EXPERTISE") or nil }
+        end
+    end
+    table.sort(out, function(a, b)
+        if (a.pct or false) ~= (b.pct or false) then return not a.pct end
+        if a.value ~= b.value then return a.value > b.value end
+        return a.stat < b.stat
+    end)
+    if tonumber(it.absorbs) then out[#out + 1] = { stat = "absorb", value = tonumber(it.absorbs), school = it.school } end
+    return out
+end
+
+-- The clicked member's card: { name, class, group, verdict, elixirs, hidden, cells }, where cells
+-- are the buffs the member has, in the row's order: { kind, id, name, icon, gives, left, soon }.
+function ns.MemberCard(r, school, needFlask)
+    if type(r) ~= "table" then return nil end
+    local card = { name = r.name, class = r.class, group = r.group, verdict = r.verdict,
+                   elixirs = tonumber(r.elixirs) or 0, hidden = r.hidden and true or false, cells = {} }
+    for _, c in ipairs(ns.MemberCells(r, school, needFlask) or {}) do
+        local b = c.buff
+        if c.state == "on" and b then
+            local left, soon = ns.BuffLeft(b)
+            card.cells[#card.cells + 1] = { kind = c.kind, id = b.id, name = b.name, icon = b.icon,
+                                            gives = ns.BuffGives(b.id), left = left, soon = soon }
+        end
+    end
+    return card
+end
+
+-- The groups of ns.RaidGroups in the page's two columns: the odd groups (1, 3, 5, 7) left and
+-- the even ones (2, 4, 6, 8) right, each column in order and without holes.
+function ns.RaidColumns(groups)
+    local left, right = {}, {}
+    for _, g in ipairs(groups or {}) do
+        local t = (tonumber(g.group) or 1) % 2 == 1 and left or right
+        t[#t + 1] = g
+    end
+    return left, right
 end
 -- The rows of ns.RaidRows cut by group: { { group, rows, ready } }, the groups in order.
 function ns.RaidGroups(filter)
@@ -303,4 +377,15 @@ function ns.KitCost(list, price)
     end
     if priced == 0 then return nil end
     return total, priced, unknown
+end
+
+-- The Raid page's footer line: who is ready and what the rest lacks, each with its word.
+function ns.RaidStatus(data)
+    if type(data) ~= "table" then return "" end
+    local L = ns.L
+    local parts = { L.R_READY .. ": " .. (data.ready or 0) .. "/" .. (data.total or 0) }
+    if (data.noFood or 0) > 0 then parts[#parts + 1] = L.R_NOFOOD .. ": " .. data.noFood end
+    if data.school and (data.noProt or 0) > 0 then parts[#parts + 1] = L.R_NOPROT .. ": " .. data.noProt end
+    if (data.hidden or 0) > 0 then parts[#parts + 1] = L.R_HIDDEN .. ": " .. data.hidden end
+    return table.concat(parts, ", ")
 end

@@ -230,7 +230,7 @@ function Fake(spec)
         local a = list[i]
         if a == nil then return nil end
         if a == W.SECRET then error("secret aura") end
-        return { name = a.name, expirationTime = a.left and (W.now + a.left) or 0 }
+        return { name = a.name, icon = a.icon, expirationTime = a.left and (W.now + a.left) or 0 }
     end }
     C_Secrets = { ShouldAurasBeSecret = function() return W.hiding and true or false end }
     IsInInstance = function() return W.instance ~= nil, W.instance or "none" end

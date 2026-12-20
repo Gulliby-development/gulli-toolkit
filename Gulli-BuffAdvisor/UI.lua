@@ -709,15 +709,26 @@ local function paintKit()
 end
 
 ---- Raid --------------------------------------------------------------------------------------
+-- Groups in two columns, the odd ones left and the even ones right (owner's pick of 2026-12-20).
+-- A member is one line: class, name, the places for food, flask and the boss's protection, then
+-- every elixir as its own icon, and the ready mark. A click shows the member's card at the bottom.
 
 local READY, NOT_READY = "Interface\\RaidFrame\\ReadyCheck-Ready", "Interface\\RaidFrame\\ReadyCheck-NotReady"
+local CLOCK = "Interface\\Icons\\INV_Misc_PocketWatch_01"
 local FILTERS = { "all", "no", "mine" }
-local MEMBER_H, PIP = 22, 14
+local MEMBER_H, CELL, CELL_GAP = 18, 16, 2
+local GUTTER, GROUP_PAD, GROUP_GAP, COL_GAP = 30, 2, 4, 8
+local GROUP_H = 5 * MEMBER_H + 2 * GROUP_PAD
+local WHO_H, WHO_LEFT, WHO_ICON, WHO_CELL = 70, 176, 28, 84
+-- a card cell this wide names two things its buff gives, a narrower one the first
+local WHO_TWO = 76
+local RAID_TOP_BOOK = 34
+local CELL_ICON = { food = "food", flask = "flask", prot = "boss", elixir = "elixir1" }
 
 local function classHex(class)
     local c = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
     if c and c.r then return ("%02x%02x%02x"):format(c.r * 255, c.g * 255, c.b * 255) end
-    return hex(S.TEXT)
+    return (hex(S.TEXT):gsub("^|cff", ""))
 end
 
 local function say(list, why)
@@ -726,20 +737,83 @@ local function say(list, why)
     ns.Refresh()
 end
 
+-- A buff's own picture: the game's, else its item's, else its place's.
+local function buffIcon(kind, b)
+    if b and b.icon then return b.icon end
+    if b and b.id then return ns.ItemIcon(b.id) end
+    return ns.SLOT_ICON[CELL_ICON[kind]] or ns.SLOT_ICON.elixir1
+end
+-- The time a buff has left, in minutes (seconds under one); "" when it does not run out.
+local function leftText(left)
+    if not left then return "" end
+    if left < 60 then return L.SPAN_S:format(math.floor(left)) end
+    return L.SPAN_M:format(math.floor(left / 60))
+end
+-- What a buff gives, short: "+25" and the stat's picture, for at most `most` of its stats.
+local function givesText(cell, most)
+    if cell.kind == "food" then return L.SLOT_food end
+    local parts = {}
+    for i, g in ipairs(cell.gives or {}) do
+        if i > most then break end
+        if g.stat == "absorb" then
+            parts[#parts + 1] = g.value .. " " .. S.IconTag(ns.SLOT_ICON.boss, 12)
+        else
+            parts[#parts + 1] = "+" .. g.value .. (g.pct and "%" or "") .. " "
+                .. S.IconTag(ns.STAT_ICON[g.stat] or ns.STAT_ICON_ANY, 12)
+        end
+    end
+    return table.concat(parts, "  ")
+end
+-- A member's buffs as tooltip lines: each one's name and the time it has left.
+local function buffLines(m)
+    local out = {}
+    for _, b in ipairs(m.buffs or {}) do
+        local left = ns.BuffLeft(b)
+        local name = (b.id and ns.ItemName(b.id)) or b.name or ""
+        out[#out + 1] = name .. (left and (" - " .. leftText(left)) or "")
+    end
+    return out
+end
+
+-- A small round mark with a clock: the buff is about to end.
+local function clockMark(owner, size)
+    local c = {}
+    c.back = S.Circle(owner, size + 2, S.WARN, "OVERLAY", 1)
+    c.tex = owner:CreateTexture(nil, "OVERLAY", nil, 2)
+    c.tex:SetSize(size, size)
+    c.tex:SetPoint("CENTER", c.back, "CENTER")
+    c.tex:SetTexture(CLOCK)
+    c.tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    S.RoundMask(owner, c.tex)
+    function c:SetShown(on) self.back:SetShown(on); self.tex:SetShown(on) end
+    return c
+end
+
 local function raidPage(body, width)
     local p = CreateFrame("Frame", nil, body)
     raid.page = p
-    raid.tiles = S.StatRow(p, { L.R_READY, L.R_NOFOOD, L.R_NOPROT, L.R_HIDDEN }, 58,
-        { READY, ns.SLOT_ICON.food, ns.SLOT_ICON.boss, "Interface\\Icons\\INV_Misc_QuestionMark" })
-    raid.tiles:SetPoint("TOPLEFT", 0, 0)
-    raid.tiles:SetPoint("TOPRIGHT", 0, 0)
-    raid.tiles:Layout(width)
-    raid.filter = S.Tabs(p, { L.F_ALL, L.F_NO, L.F_MINE }, 110, function(i) ns.raidFilter = FILTERS[i]; ns.Refresh() end, 28)
-    raid.filter.frame:ClearAllPoints()
-    raid.filter.frame:SetPoint("TOPLEFT", 0, -(58 + S.GAP))
+    raid.width = width
+    -- the filter and the flask switch: on the row of the page tabs, in the book on a row of their own
+    raid.filter = S.Tabs(p, { L.F_ALL, L.F_NO, L.F_MINE }, nil, function(i) ns.raidFilter = FILTERS[i]; ns.Refresh() end, 28)
+    raid.flask = S.SwitchLabel(p, L.OPT_NEEDFLASK, function() return ns.db.needFlask end,
+        function(v) ns.raidStale = true; ns.SetPref("needFlask", v and true or false) end, 10)
+    raid.flaskW = math.ceil(raid.flask.label:GetStringWidth() or 0) + 2
+    raid.flask.label:SetWidth(raid.flaskW)
+    raid.flask:SetScript("OnEnter", function(self) textTip(self, L.OPT_NEEDFLASK, L.TIP_NEEDFLASK) end)
+    raid.flask:SetScript("OnLeave", hideTip)
+    -- the strip
+    raid.tell = S.Primary(S.FitButton(p, L.BTN_TELL, STRIP, 120))
+    raid.tell:SetPoint("BOTTOMRIGHT", 0, 0)
+    raid.tell:SetScript("OnClick", function() say(ns.Post(true)) end)
+    raid.me = S.FitButton(p, L.BTN_ME, STRIP, 90)
+    raid.me:SetPoint("RIGHT", raid.tell, "LEFT", -8, 0)
+    raid.me:SetScript("OnClick", function() say(ns.Post(false)) end)
+    raid.check = S.FitButton(p, L.BTN_CHECK, STRIP, 90)
+    raid.check:SetPoint("RIGHT", raid.me, "LEFT", -8, 0)
+    raid.check:SetScript("OnClick", function() ns.RaidCheck() end)
     -- one line to the chosen player of what they lack
-    raid.whisper = S.FitButton(p, L.BTN_WHISPER, 28, 110)
-    raid.whisper:SetPoint("TOPRIGHT", 0, -(58 + S.GAP))
+    raid.whisper = S.FitButton(p, L.BTN_WHISPER, STRIP, 90)
+    raid.whisper:SetPoint("RIGHT", raid.check, "LEFT", -8, 0)
     raid.whisper:SetScript("OnClick", function()
         local r = ns.RaidPicked()
         local text, why = ns.Whisper(r)
@@ -749,45 +823,114 @@ local function raidPage(body, width)
     end)
     raid.whisper:SetScript("OnEnter", function(self) textTip(self, L.BTN_WHISPER, L.WHISPER_TIP) end)
     raid.whisper:SetScript("OnLeave", hideTip)
-    raid.flask = S.SwitchLabel(p, L.OPT_NEEDFLASK, function() return ns.db.needFlask end,
-        function(v) ns.raidStale = true; ns.SetPref("needFlask", v and true or false) end, 220)
-    raid.flask:SetPoint("LEFT", raid.filter.frame, "RIGHT", 14, 0)
-    -- the strip
-    raid.tell = S.Primary(S.FitButton(p, L.BTN_TELL, STRIP, 130))
-    raid.tell:SetPoint("BOTTOMRIGHT", 0, 0)
-    raid.tell:SetScript("OnClick", function() say(ns.Post(true)) end)
-    raid.me = S.FitButton(p, L.BTN_ME, STRIP, 100)
-    raid.me:SetPoint("RIGHT", raid.tell, "LEFT", -8, 0)
-    raid.me:SetScript("OnClick", function() say(ns.Post(false)) end)
-    raid.check = S.FitButton(p, L.BTN_CHECK, STRIP, 100)
-    raid.check:SetPoint("RIGHT", raid.me, "LEFT", -8, 0)
-    raid.check:SetScript("OnClick", function() ns.RaidCheck() end)
     raid.status = S.Text(p, 12, S.MUTED)
     raid.status:SetPoint("BOTTOMLEFT", 2, 0)
-    raid.status:SetPoint("RIGHT", raid.check, "LEFT", -10, 0)
+    raid.status:SetPoint("RIGHT", raid.whisper, "LEFT", -10, 0)
     raid.status:SetHeight(STRIP)
     raid.status:SetJustifyH("LEFT")
     raid.status:SetJustifyV("MIDDLE")
     raid.status:SetWordWrap(true)
     -- the groups
-    local card = S.Card(p)
-    card:SetPoint("TOPLEFT", 0, -(58 + S.GAP + 28 + S.GAP))
-    card:SetPoint("BOTTOMRIGHT", 0, STRIP + S.GAP)
-    ns.BookPage(card, S.SURFACE, S.CARD_EDGE)
-    raid.card = card
-    raid.cardW = width - 2 * S.INSET
-    raid.legend = S.Text(card.body, 12, S.FAINT)
-    raid.legend:SetPoint("BOTTOMLEFT", 2, 0)
-    raid.legend:SetPoint("BOTTOMRIGHT", -2, 0)
-    raid.legend:SetJustifyH("LEFT")
-    raid.legend:SetWordWrap(false)
-    raid.legend:SetText(L.RAID_LEGEND)
+    local area = CreateFrame("Frame", nil, p)
+    raid.area = area
     raid.groups = {}
-    raid.empty = S.Empty(card.body)
+    raid.empty = S.Empty(area)
+    -- the clicked member's card
+    local who = CreateFrame("Frame", nil, p)
+    who:SetHeight(WHO_H)
+    who:SetPoint("BOTTOMLEFT", 0, STRIP + 8)
+    who:SetPoint("BOTTOMRIGHT", 0, STRIP + 8)
+    S.Box(who, S.RAISED, S.CARD_EDGE, S.R_LG)
+    ns.BookPage(who, S.SURFACE, S.CARD_EDGE)
+    raid.who = who
+    who.name = S.Text(who, 14, nil, nil, "bold")
+    who.name:SetPoint("TOPLEFT", 10, -7)
+    who.name:SetWidth(WHO_LEFT - 14)
+    who.name:SetJustifyH("LEFT")
+    who.name:SetWordWrap(false)
+    who.line = S.Text(who, 12, S.MUTED)
+    who.line:SetPoint("TOPLEFT", 10, -28)
+    who.line:SetWidth(WHO_LEFT - 14)
+    who.line:SetJustifyH("LEFT")
+    who.line:SetWordWrap(false)
+    who.count = S.Text(who, 12, S.FAINT)
+    who.count:SetPoint("TOPLEFT", 10, -46)
+    who.count:SetWidth(WHO_LEFT - 14)
+    who.count:SetJustifyH("LEFT")
+    who.count:SetWordWrap(false)
+    who.hint = S.Text(who, 12, S.MUTED)
+    who.hint:SetPoint("TOPLEFT", 12, -6)
+    who.hint:SetPoint("BOTTOMRIGHT", -12, 6)
+    who.hint:SetJustifyH("LEFT")
+    who.hint:SetJustifyV("MIDDLE")
+    who.hint:SetWordWrap(true)
+    who.note = S.Text(who, 12, S.MUTED)
+    who.note:SetPoint("LEFT", WHO_LEFT + 6, 0)
+    who.note:SetPoint("RIGHT", -12, 0)
+    who.note:SetJustifyH("LEFT")
+    who.note:SetWordWrap(true)
+    who.cells = {}
     return p
 end
 
--- One member's row of a group card: class icon, name, five small icons.
+-- One cell of the member's card: a big icon, what it gives, the time left.
+local function whoCell(i)
+    local who = raid.who
+    local c = who.cells[i]
+    if c then return c end
+    c = CreateFrame("Frame", nil, who)
+    c:SetHeight(WHO_H - 8)
+    c.icon = S.IconBox(c, WHO_ICON)
+    c.icon:SetPoint("TOP", 0, -1)
+    c.clock = clockMark(c.icon, 10)
+    c.clock.back:SetPoint("BOTTOMRIGHT", c.icon, "BOTTOMRIGHT", 4, -3)
+    c.gives = S.Text(c, 12)
+    c.gives:SetPoint("TOPLEFT", 0, -(WHO_ICON + 3))
+    c.gives:SetPoint("TOPRIGHT", 0, -(WHO_ICON + 3))
+    c.gives:SetJustifyH("CENTER")
+    c.gives:SetWordWrap(false)
+    c.left = S.Text(c, 12, S.FAINT)
+    c.left:SetPoint("TOPLEFT", 0, -(WHO_ICON + 18))
+    c.left:SetPoint("TOPRIGHT", 0, -(WHO_ICON + 18))
+    c.left:SetJustifyH("CENTER")
+    c.left:SetWordWrap(false)
+    c:EnableMouse(true)
+    c:SetScript("OnEnter", function(self)
+        local d = self.data
+        if not d then return end
+        local left = d.left and L.ST_LEFT:format(ns.Span(d.left)) or nil
+        if d.id then itemTip(self, d.id, left)
+        else textTip(self, d.name or L.SLOT_food, (left and (left .. "\n") or "") .. L.RAID_FOOD_TIP) end
+    end)
+    c:SetScript("OnLeave", hideTip)
+    who.cells[i] = c
+    return c
+end
+
+-- One icon place of a member's row, made when the row first needs it.
+local function rowCell(r, i)
+    local c = r.cells[i]
+    if c then return c end
+    c = {}
+    c.ring = S.Circle(r, CELL, S.RING, "BORDER", 0)
+    c.bg = S.Circle(r, CELL - 2, S.INPUT, "BORDER", 1)
+    c.bg:SetPoint("CENTER", c.ring, "CENTER")
+    c.tex = r:CreateTexture(nil, "ARTWORK")
+    c.tex:SetSize(CELL - 2, CELL - 2)
+    c.tex:SetPoint("CENTER", c.ring, "CENTER")
+    c.tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    S.RoundMask(r, c.tex)
+    c.cross = r:CreateTexture(nil, "ARTWORK", nil, 1)
+    c.cross:SetSize(CELL - 6, CELL - 6)
+    c.cross:SetPoint("CENTER", c.ring, "CENTER")
+    c.cross:SetTexture(NOT_READY)
+    c.clock = clockMark(r, 7)
+    c.clock.back:SetPoint("BOTTOMRIGHT", c.ring, "BOTTOMRIGHT", 3, -2)
+    r.cells[i] = c
+    return c
+end
+
+-- One member's row of a group: class icon, name, the icon places, the ready mark.
 local function memberRow(parent)
     local r = CreateFrame("Button", nil, parent)
     r:SetHeight(MEMBER_H)
@@ -795,28 +938,21 @@ local function memberRow(parent)
     r.pickBg:SetAllPoints()
     r.pickBg:SetColorTexture(S.FILL[1], S.FILL[2], S.FILL[3], 0.34)
     r.class = r:CreateTexture(nil, "ARTWORK")
-    r.class:SetSize(16, 16)
+    r.class:SetSize(14, 14)
     r.class:SetPoint("LEFT", 3, 0)
     r.class:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    r.pips, r.cross = {}, {}
-    for i = #ns.PIPS, 1, -1 do
-        local t = r:CreateTexture(nil, "ARTWORK")
-        t:SetSize(PIP, PIP)
-        t:SetPoint("RIGHT", -(3 + (#ns.PIPS - i) * (PIP + 3)), 0)
-        t:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-        r.pips[i] = t
-        local x = r:CreateTexture(nil, "OVERLAY")
-        x:SetSize(PIP - 2, PIP - 2)
-        x:SetPoint("CENTER", t, "CENTER", 0, 0)
-        x:SetTexture(NOT_READY)
-        r.cross[i] = x
-    end
+    r.cells = {}
+    r.sep = r:CreateTexture(nil, "BORDER")
+    r.sep:SetSize(1, MEMBER_H - 6)
+    r.sep:SetColorTexture(S.EDGE[1], S.EDGE[2], S.EDGE[3], S.EDGE[4])
+    r.mark = r:CreateTexture(nil, "ARTWORK")
+    r.mark:SetSize(14, 14)
+    r.mark:SetPoint("RIGHT", -3, 0)
     r.word = S.Text(r, 12, S.MUTED)
-    r.word:SetPoint("RIGHT", -4, 0)
-    r.word:SetJustifyH("RIGHT")
+    r.word:SetJustifyH("LEFT")
+    r.word:SetWordWrap(false)
     r.name = S.Text(r, 12)
-    r.name:SetPoint("LEFT", 23, 0)
-    r.name:SetPoint("RIGHT", r.pips[1], "LEFT", -5, 0)
+    r.name:SetPoint("LEFT", 21, 0)
     r.name:SetJustifyH("LEFT")
     r.name:SetWordWrap(false)
     r:SetScript("OnClick", function(self)
@@ -830,7 +966,9 @@ local function memberRow(parent)
         if not m then return end
         local data = ns.raid
         local line = ns.WhisperLine(m, data and data.school, ns.db.needFlask)
-        textTip(self, m.name, m.hidden and L.V_HIDDEN or (line or L.V_READY))
+        local lines = buffLines(m)
+        table.insert(lines, 1, m.hidden and L.ROW_HIDDEN or (line or L.V_READY))
+        textTip(self, m.name, table.concat(lines, "\n"))
     end)
     r:SetScript("OnLeave", hideTip)
     return r
@@ -839,50 +977,137 @@ end
 local function groupCard(i)
     local g = raid.groups[i]
     if g then return g end
-    g = CreateFrame("Frame", nil, raid.card.body)
+    g = CreateFrame("Frame", nil, raid.area)
     S.Box(g, S.RAISED, S.CARD_EDGE, S.R_LG)
-    g.title = S.Text(g, 12, S.GOLD_DIM, nil, "bold")
-    g.title:SetPoint("TOPLEFT", 8, -6)
-    g.title:SetPoint("RIGHT", -44, 0)
-    g.title:SetJustifyH("LEFT")
-    g.title:SetWordWrap(false)
-    g.count = S.Text(g, 12, S.MUTED)
-    g.count:SetPoint("TOPRIGHT", -8, -6)
+    ns.BookPage(g, S.SURFACE, S.CARD_EDGE)
+    -- the group's number and how many of it are ready, at the left of its rows
+    g.head = CreateFrame("Frame", nil, g)
+    g.head:SetPoint("TOPLEFT")
+    g.head:SetPoint("BOTTOMLEFT")
+    g.head:SetWidth(GUTTER)
+    g.head:EnableMouse(true)
+    g.head:SetScript("OnEnter", function(self) textTip(self, self.tip or "", L.R_READY .. ": " .. (self.count or "")) end)
+    g.head:SetScript("OnLeave", hideTip)
+    g.title = S.Text(g.head, 20, S.GOLD_DIM, nil, "title")
+    g.title:SetPoint("TOP", 1, -22)
+    g.count = S.Text(g.head, 12, S.MUTED)
+    g.count:SetPoint("TOP", 1, -50)
     g.rows = {}
     for k = 1, 5 do
         local r = memberRow(g)
-        r:SetPoint("TOPLEFT", 4, -(24 + (k - 1) * MEMBER_H))
-        r:SetPoint("RIGHT", -4, 0)
+        r:SetPoint("TOPLEFT", GUTTER, -(GROUP_PAD + (k - 1) * MEMBER_H))
+        r:SetPoint("RIGHT", -3, 0)
         g.rows[k] = r
     end
     raid.groups[i] = g
     return g
 end
 
-local function paintMember(r, m, school)
+-- A row's cells start here: the name takes what the icons and the ready mark leave.
+local function cellsLeft(rowW)
+    local icons = #ns.RAID_FIXED * (CELL + CELL_GAP) + 7 + ns.RAID_ELIXIRS * (CELL + CELL_GAP)
+    return rowW - icons - 3 - 14 - 4
+end
+
+local function paintMember(r, m, school, rowW)
     raid.member[r] = m
     r:SetShown(m ~= nil)
     if not m then return end
     r.pickBg:SetShown(ns.raidPick == m.name)
     r.class:SetTexture(m.class and ns.ClassIcon(m.class) or "Interface\\Icons\\INV_Misc_QuestionMark")
     r.name:SetText("|cff" .. classHex(m.class) .. m.name .. "|r")
-    local pips = ns.MemberPips(m, school, ns.db.needFlask)
-    r.word:SetText(pips and "" or L.V_HIDDEN)
-    for i, slot in ipairs(ns.PIPS) do
-        local st = pips and pips[i]
-        local t, x = r.pips[i], r.cross[i]
-        t:SetShown(st ~= nil)
-        x:SetShown(st == "no")
-        if st then
-            t:SetTexture(ns.SLOT_ICON[slot])
-            t:SetDesaturated(st ~= "on")
-            t:SetAlpha(st == "on" and 1 or (st == "no" and 0.55 or 0.22))
+    local x0 = cellsLeft(rowW)
+    r.name:SetWidth(math.max(20, x0 - 21 - 4))
+    local cells = ns.MemberCells(m, school, ns.db.needFlask)
+    r.word:ClearAllPoints()
+    r.word:SetPoint("LEFT", x0, 0)
+    r.word:SetPoint("RIGHT", -4, 0)
+    r.word:SetText(cells and "" or L.ROW_HIDDEN)
+    r.mark:SetShown(cells ~= nil)
+    r.mark:SetTexture(m.verdict == "ready" and READY or NOT_READY)
+    r.sep:SetShown(cells ~= nil)
+    r.sep:ClearAllPoints()
+    r.sep:SetPoint("LEFT", x0 + #ns.RAID_FIXED * (CELL + CELL_GAP) + 2, 0)
+    local n = cells and #cells or 0
+    for i = 1, math.max(n, #r.cells) do
+        local d = cells and cells[i]
+        local c = (d or r.cells[i]) and rowCell(r, i)
+        if c then
+            local st = d and d.state
+            local shown = st ~= nil and st ~= "none"
+            c.ring:SetShown(shown)
+            c.bg:SetShown(shown and st ~= "on")
+            c.tex:SetShown(st == "on")
+            c.cross:SetShown(st == "no")
+            c.clock:SetShown(st == "on" and d.soon or false)
+            if shown then
+                local x = x0 + (i - 1) * (CELL + CELL_GAP) + (i > #ns.RAID_FIXED and 7 or 0)
+                c.ring:ClearAllPoints()
+                c.ring:SetPoint("LEFT", x, 0)
+                if st == "on" then
+                    c.tex:SetTexture(buffIcon(d.kind, d.buff))
+                    local col = d.soon and S.WARN or S.RING
+                    c.ring:SetVertexColor(col[1], col[2], col[3], 1)
+                elseif st == "no" then
+                    c.ring:SetVertexColor(S.BAD[1], S.BAD[2], S.BAD[3], 0.85)
+                else
+                    c.ring:SetVertexColor(S.FAINT[1], S.FAINT[2], S.FAINT[3], 0.35)
+                end
+            end
         end
     end
 end
 
 local function grouped()
     return (IsInGroup and IsInGroup()) and true or false
+end
+
+-- The clicked member's card, or how to read the page while nobody is picked.
+local function paintWho(pick, data)
+    local who = raid.who
+    local card = pick and ns.MemberCard(pick, data and data.school, ns.db.needFlask)
+    who.hint:SetShown(card == nil)
+    who.name:SetShown(card ~= nil)
+    who.line:SetShown(card ~= nil)
+    who.count:SetShown(card ~= nil)
+    local n = card and #card.cells or 0
+    if not card then
+        who.hint:SetText(L.RAID_HINT)
+        who.note:SetText("")
+    else
+        who.name:SetText("|cff" .. classHex(card.class) .. tostring(card.name) .. "|r")
+        local verdict = card.hidden and L.V_HIDDEN
+            or (card.verdict == "ready" and (L.V_READY .. " " .. S.IconTag(READY, 12)) or (L.V_NO .. " " .. S.IconTag(NOT_READY, 12)))
+        who.line:SetText(L.GROUP_N:format(tonumber(card.group) or 1) .. ", " .. verdict)
+        who.count:SetText(card.hidden and "" or L.RAID_ELIXIRS:format(card.elixirs))
+        who.note:SetText(card.hidden and L.ROW_HIDDEN or (n == 0 and L.RAID_NOTHING or ""))
+    end
+    local room = (raid.width or 0) - WHO_LEFT - 10
+    local w = n > 0 and math.min(WHO_CELL, math.floor(room / n)) or WHO_CELL
+    for i = 1, math.max(n, #who.cells) do
+        local d = card and card.cells[i]
+        local c = (d or who.cells[i]) and whoCell(i)
+        if c then
+            c.data = d
+            c:SetShown(d ~= nil)
+            if d then
+                c:ClearAllPoints()
+                c:SetWidth(w)
+                c:SetPoint("TOPLEFT", WHO_LEFT + (i - 1) * w, -4)
+                c.icon:SetIcon(buffIcon(d.kind, d))
+                c.icon:SetGlow(d.soon and S.WARN or nil)
+                c.clock:SetShown(d.soon and true or false)
+                c.gives:SetText(givesText(d, w >= WHO_TWO and 2 or 1))
+                if (c.gives:GetStringWidth() or 0) > w - 2 then
+                    -- a narrow cell: the first thing it gives, and food's picture for its word
+                    c.gives:SetText(d.kind == "food" and S.IconTag(ns.SLOT_ICON.food, 12) or givesText(d, 1))
+                end
+                c.left:SetText(leftText(d.left))
+                local col = d.soon and S.WARN or S.FAINT
+                c.left:SetTextColor(col[1], col[2], col[3], 1)
+            end
+        end
+    end
 end
 
 local function paintRaid()
@@ -894,43 +1119,56 @@ local function paintRaid()
     local data = ns.raid
     local in_group = grouped() and data ~= nil and data.total > 0
     for i, key in ipairs(FILTERS) do if key == (ns.raidFilter or "all") then raid.filter:Select(i, true) end end
-    local t = raid.tiles.tiles
-    t[1]:Set(data and (data.ready .. "/" .. data.total) or "-", S.GOOD)
-    t[2]:Set(data and tostring(data.noFood) or "-", data and data.noFood > 0 and S.BAD or S.TEXT)
-    t[3]:Set((data and data.school) and tostring(data.noProt) or "-", data and data.noProt > 0 and S.BAD or S.TEXT)
-    t[4]:Set(data and tostring(data.hidden) or "-", S.MUTED)
-    -- the group cards: four in a row, two while the group is small
+    -- the filter: on the row of the page tabs, lifted clear of its line; the book has no such row
+    local book = ns.IsBook()
+    local top = book and RAID_TOP_BOOK or 0
+    raid.filter.frame:ClearAllPoints()
+    raid.filter.frame:SetPoint("TOPRIGHT", raid.page, "TOPRIGHT", 0, book and 0 or (ns.PageTop() + 3))
+    -- beside the page tabs the switch keeps its words only while they fit (its tooltip has them)
+    local words = true
+    if not book and tabs and tabs.frame then
+        local page = raid.page:GetWidth() or 0
+        if page <= 0 then page = S.WIDE_W - 2 * S.PAD end
+        local room = page - (tabs.frame:GetWidth() or 0) - (raid.filter.frame:GetWidth() or 0) - 16 - (raid.flask:GetWidth() or 0) - 12
+        words = raid.flaskW <= room
+    end
+    raid.flask.label:SetShown(words)
+    raid.flask:ClearAllPoints()
+    raid.flask:SetPoint("RIGHT", raid.filter.frame, "LEFT", -((words and raid.flaskW or 0) + 16), 0)
+    raid.area:ClearAllPoints()
+    raid.area:SetPoint("TOPLEFT", 0, -top)
+    raid.area:SetPoint("BOTTOMRIGHT", 0, STRIP + 8 + WHO_H + 6)
+    -- the groups: the odd ones in the left column, the even ones in the right
     local groups = in_group and ns.RaidGroups(ns.raidFilter or "all") or {}
     raid.shown = groups
     raid.member = {}
-    local cols = #groups <= 2 and 2 or 4
-    local gap = 8
-    local w = math.floor((raid.cardW - (cols - 1) * gap) / cols)
-    local h = 24 + 5 * MEMBER_H + 6
-    for i = 1, math.max(#groups, #raid.groups) do
-        local g = groups[i] and groupCard(i) or raid.groups[i]
-        if g then
-            g:SetShown(groups[i] ~= nil)
-            if groups[i] then
-                local col, row = (i - 1) % cols, math.floor((i - 1) / cols)
-                g:ClearAllPoints()
-                g:SetSize(w, h)
-                g:SetPoint("TOPLEFT", col * (w + gap), -(row * (h + gap)))
-                g.title:SetText(S.Upper(L.GROUP_N:format(groups[i].group)))
-                g.count:SetText(groups[i].ready .. "/" .. #groups[i].rows)
-                for k = 1, 5 do paintMember(g.rows[k], groups[i].rows[k], data.school) end
-            end
+    local left, right = ns.RaidColumns(groups)
+    local w = math.floor(((raid.width or 0) - COL_GAP) / 2)
+    local rowW = w - GUTTER - 3
+    local used = 0
+    for col, list in ipairs({ left, right }) do
+        for k, grp in ipairs(list) do
+            used = used + 1
+            local g = groupCard(used)
+            g:Show()
+            g:ClearAllPoints()
+            g:SetSize(w, GROUP_H)
+            g:SetPoint("TOPLEFT", (col - 1) * (w + COL_GAP), -((k - 1) * (GROUP_H + GROUP_GAP)))
+            g.title:SetText(tostring(grp.group))
+            g.count:SetText(grp.ready .. "/" .. #grp.rows)
+            g.head.tip, g.head.count = L.GROUP_N:format(grp.group), grp.ready .. "/" .. #grp.rows
+            for i = 1, 5 do paintMember(g.rows[i], grp.rows[i], data.school, rowW) end
         end
     end
-    raid.legend:SetShown(in_group)
+    for i = used + 1, #raid.groups do raid.groups[i]:Hide() end
     raid.empty:SetShown(not in_group or #groups == 0)
     if not in_group then raid.empty:Set(L.RAID_EMPTY, L.RAID_EMPTY_SUB)
     elseif #groups == 0 then raid.empty:Set(L.V_READY, "") end
     local pick = ns.RaidPicked()
     if not pick then ns.raidPick = nil end
+    raid.who:SetShown(in_group)
+    paintWho(in_group and pick or nil, data)
     local can = pick and not pick.me and ns.WhisperLine(pick, data and data.school, ns.db.needFlask) ~= nil
-    raid.whisper:SetText(pick and L.BTN_WHISPER_TO:format(pick.name) or L.BTN_WHISPER)
-    raid.whisper:SetWidth(math.max(110, math.floor((raid.whisper.text:GetStringWidth() or 0) + 28)))
     raid.whisper:SetEnabled(can and not fight or false)
     raid.tell:SetEnabled(in_group and not fight)
     raid.me:SetEnabled(in_group and not fight)
@@ -942,7 +1180,7 @@ local function paintRaid()
     local checked = in_group and ns.raidCheckedAt and data and data.at and ((GetTime and GetTime() or 0) - ns.raidCheckedAt) < 3
         and L.RAID_CHECKED:format(data.ready, data.total) or nil
     local status = fight and L.FOOT_COMBAT or raid.note or loading or checked
-        or (in_group and L.RAID_STATUS:format(data.ready, data.total)) or ""
+        or (in_group and ns.RaidStatus(data)) or ""
     raid.note = nil
     raid.status:SetText(status)
 end
