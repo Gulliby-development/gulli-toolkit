@@ -1421,6 +1421,27 @@ test("attractor: the switch, outside a dungeon, no item in the bags and a hidden
     eq(ns.DEFAULTS.attractor, true, "on at first")
 end)
 
+test("the Buff Advisor kit: both drink places are drinks, under one switch", function()
+    local FakeApi = dofile("tests/fakeapis.lua")
+    Fake({ class = "PRIEST", db = { food = false, attractor = false } })
+    local ns = Load()
+    FakeApi.BuffAdvisor({
+        { slot = "drink", item = 18284, name = "Kreeg's Stout Beatdown", icon = "k", count = 2, optional = false },
+        { slot = "drink2", item = 21151, name = "Rumsey Rum Black Label", icon = "r", count = 4, optional = false },
+    })
+    W.instance = "raid"
+    eq(W.Keys(ns.Missing()), "KIT_DRINK,KIT_DRINK2")
+    eq(ns.Missing()[1].cap, ns.L.CAP_KIT_DRINK); eq(ns.Missing()[2].cap, ns.L.CAP_KIT_DRINK, "the second place is a drink too")
+    eq(ns.Missing()[2].act.item, "item:21151")
+    ns.SetKitKind("drink", false)
+    eq(W.Keys(ns.Missing()), "", "one switch for both places")
+    ns.SetKitKind("drink", true)
+    ns.SetKitItem(21151, false)
+    eq(W.Keys(ns.Missing()), "KIT_DRINK", "one drink without a reminder")
+    ns.SetKitItem(21151, true)
+    FakeApi.BuffAdvisor(nil)
+end)
+
 test("the Buff Advisor kit: in a raid its items in the bags are reminders, a click uses the item", function()
     local FakeApi = dofile("tests/fakeapis.lua")
     Fake({ class = "WARRIOR", db = { food = false, attractor = false } })

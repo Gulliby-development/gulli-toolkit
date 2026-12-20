@@ -1925,4 +1925,96 @@ test("only elixirs give way to the raid's buffs: Blasted Lands buffs and drinks 
     assert(strength, "a Strength elixir beside R.O.I.D.S.")
 end)
 
+test("two drink places: a Stamina drink beside Kreeg's, never two drinks of one stat (owner's choice of 2026-12-20)", function()
+    -- Raidfold's stack checker, Food and alcohol: one Stamina drink (Rumsey Rum or Gordok Green
+    -- Grog) and Kreeg's Stout Beatdown stack with each other; Rum beside Grog likely do not.
+    local RUM, GROG, KREEG = 21151, 18269, 18284
+    local function start(class, tabs, more)
+        local spec = { class = class, instance = "raid", tabs = tabs }
+        for k, v in pairs(more or {}) do spec[k] = v end
+        Fake(spec)
+        return enter(Load())
+    end
+    -- who had Kreeg's as the one drink keeps it and gets a Stamina drink on top
+    for _, c in ipairs({ { "PRIEST", { 0, 31, 0 } }, { "PRIEST", { 31, 0, 0 } }, { "PALADIN", { 31, 0, 0 } },
+                         { "SHAMAN", { 0, 0, 31 } }, { "DRUID", { 0, 0, 31 } } }) do
+        local ns = start(c[1], c[2])
+        local d, d2 = entry(ns, "drink"), entry(ns, "drink2")
+        eq(d and d.pick, KREEG, c[1] .. ": Kreeg's first")
+        eq(d2 and d2.pick, RUM, c[1] .. ": the strongest Stamina drink beside it")
+        eq(d.optional, false); eq(d2.optional, false, "asked for in a raid")
+        for _, x in ipairs(d2.list) do
+            assert(ns.Item(x.id).stats.STAMINA and x.id ~= KREEG, "the second place offers Stamina drinks only: " .. x.id)
+            assert(not ns.Shares(ns.Item(x.id), ns.Item(d.pick)), "nothing of the first drink's stats")
+        end
+        local has = {}
+        for _, x in ipairs(d2.list) do has[x.id] = true end
+        assert(has[GROG], "Grog can stand in for the Rum")
+        assert(ns.L["SLOT_" .. d2.slot] ~= ns.L.SLOT_drink, "its own name")
+        eq(ns.SlotGroup("drink2"), "table", "in the part of food and extras")
+    end
+    -- everybody else keeps the one Stamina drink: Kreeg's costs 5 Intellect and is never the second place by itself
+    for _, c in ipairs({ { "WARRIOR", { 0, 31, 0 } }, { "WARRIOR", { 0, 0, 31 } }, { "ROGUE", { 0, 31, 0 } }, { "HUNTER", { 0, 31, 0 } },
+                         { "MAGE", { 0, 31, 0 } }, { "WARLOCK", { 0, 0, 31 } }, { "PALADIN", { 0, 0, 31 } }, { "SHAMAN", { 0, 31, 0 } } }) do
+        local ns = start(c[1], c[2])
+        eq(entry(ns, "drink").pick, RUM, c[1] .. ": Rum")
+        eq(entry(ns, "drink2"), nil, c[1] .. ": no second drink")
+    end
+    -- never Rum and Grog together, whatever the player picks
+    local ns = start("WARRIOR", { 0, 0, 31 })
+    ns.PinItem("drink", GROG)
+    eq(entry(ns, "drink").pick, GROG); eq(entry(ns, "drink2"), nil, "no Rum beside the Grog")
+    ns.PinItem("drink", nil)
+    -- a player who wants Kreeg's picks it as the drink and keeps a Stamina drink
+    ns = start("MAGE", { 0, 31, 0 })
+    ns.PinItem("drink", KREEG)
+    eq(entry(ns, "drink").pick, KREEG); eq(entry(ns, "drink2").pick, RUM, "the Rum moves to the second place")
+    ns.PinItem("drink", nil)
+    eq(entry(ns, "drink").pick, RUM); eq(entry(ns, "drink2"), nil)
+    -- a healer's own pick of the second place: Grog, and a clashing pick counts for nothing
+    ns = start("PRIEST", { 0, 31, 0 })
+    ns.PinItem("drink2", GROG)
+    eq(entry(ns, "drink2").pick, GROG); eq(entry(ns, "drink2").pinned, true)
+    ns.PinItem("drink2", KREEG)
+    eq(entry(ns, "drink2").pick, RUM, "Kreeg's cannot be in both places")
+    ns.PinItem("drink2", nil)
+    -- a healer who picks the Rum as the drink has no Kreeg's place left, and never two Stamina drinks
+    ns.PinItem("drink", RUM)
+    eq(entry(ns, "drink").pick, RUM); eq(entry(ns, "drink2"), nil)
+    ns.PinItem("drink", nil)
+    -- one unit serves one place, and a buff of one place never marks the other as on
+    ns = start("PRIEST", { 0, 31, 0 }, { items = { [KREEG] = 1, [RUM] = 2 } })
+    eq(entry(ns, "drink").use, KREEG); eq(entry(ns, "drink2").use, RUM)
+    eq(entry(ns, "drink").state, "bag"); eq(entry(ns, "drink2").state, "bag")
+    W.auras.player = { { name = "Buff" .. RUM, left = 600 } }
+    W.Fire("UNIT_AURA", "player"); ns.Invalidate("auras")
+    eq(entry(ns, "drink").state, "bag", "the Rum's buff is not Kreeg's")
+    eq(entry(ns, "drink2").state, "on")
+    W.auras.player = { { name = "Buff" .. GROG, left = 600 } }
+    W.Fire("UNIT_AURA", "player"); ns.Invalidate("auras")
+    eq(entry(ns, "drink2").state, "on", "the Grog holds the Stamina place")
+    eq(entry(ns, "drink2").by, GROG)
+    W.auras.player = { { name = "Buff" .. KREEG, left = 600 }, { name = "Buff" .. RUM, left = 600 } }
+    W.Fire("UNIT_AURA", "player"); ns.Invalidate("auras")
+    eq(entry(ns, "drink").state, "on"); eq(entry(ns, "drink2").state, "on", "both at once")
+    -- hidden auras: unsure, never missing
+    W.auras.player = { W.SECRET }
+    W.Fire("UNIT_AURA", "player"); ns.Invalidate("auras")
+    eq(entry(ns, "drink2").state, "unsure")
+    -- other addons get both places, the satchel too
+    W.auras.player = {}
+    W.Fire("UNIT_AURA", "player"); ns.Invalidate("auras")
+    local got = {}
+    for _, m in ipairs(GulliBuffAdvisor.Missing()) do got[m.slot] = m.item end
+    eq(got.drink, KREEG); eq(got.drink2, RUM)
+    -- the farm profile asks for neither
+    ns.SetPref("context", "farm")
+    eq(entry(ns, "drink").optional, true); eq(entry(ns, "drink2").optional, true)
+    -- a broken save
+    ns.SetPref("context", "raid")
+    ns.cdb.profiles = { raid = { pins = { drink = "x", drink2 = {} } } }
+    ns.Invalidate("picks")
+    eq(entry(ns, "drink").pick, KREEG); eq(entry(ns, "drink2").pick, RUM)
+end)
+
 W.finish()
