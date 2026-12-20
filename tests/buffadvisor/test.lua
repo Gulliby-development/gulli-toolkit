@@ -687,15 +687,28 @@ test("the satchel: a plain button, its list flies out under the mouse and uses o
     ns.db.hudLayout = 7
     ns.ShowHud();                  eq(ns.HudLayout(), "line", "a broken save is a line")
     ns.SetPref("hudLayout", "line")
-    -- a fight: the list opens before it and stays; the elixir is drunk, only pictures change
+    -- a fight: the list never opens by itself at the pull (owner's report of 2026-12-20)
+    eq(hud.main:GetAttribute("gba-n"), 2, "the snippet knows there is something to show")
     W.Fire("PLAYER_REGEN_DISABLED")
     W.combat = true
-    eq(hud.list:IsShown(), true, "open for the whole fight")
-    ns.hudMouse = false
+    eq(hud.list:IsShown(), false, "closed at the pull")
     ns.HudTick(5)
-    eq(hud.list:IsShown(), true)
+    eq(hud.list:IsShown(), false)
+    -- the mouse on the satchel opens it through the secure snippet, as out of a fight
+    ns.hudMouse = true
+    W.Enter(hud.main)
+    eq(hud.list:IsShown(), true, "open under the mouse in a fight")
+    eq(rawget(hud.list, "_autohide"), 0.3, "on the game's auto hide")
+    eq(rawget(hud.list, "_autohideWith"), true, "with the satchel")
+    ns.HudTick(5)
+    eq(hud.list:IsShown(), true, "our own close stays out of a fight")
     ns.HudOpen(false)
-    eq(hud.list:IsShown(), true, "never closed in a fight")
+    eq(hud.list:IsShown(), true, "insecure code never closes it in a fight")
+    ns.hudMouse = false
+    W.AutoHide(hud.list)
+    eq(hud.list:IsShown(), false, "the game hides it once the mouse left")
+    W.Enter(hud.main)
+    eq(hud.list:IsShown(), true, "and the mouse opens it again")
     W.auras.player = { { name = "Buff" .. p.elixir1, left = 3000 } }
     W.Fire("UNIT_AURA", "player")
     ns.Invalidate("auras")
@@ -707,6 +720,7 @@ test("the satchel: a plain button, its list flies out under the mouse and uses o
     -- after it
     W.combat = false
     W.Fire("PLAYER_REGEN_ENABLED")
+    eq(rawget(hud.list, "_autohide"), nil, "back to our own close")
     eq(hud:IsShown(), false, "then the switch counts")
     ns.SetPref("hud", true)
     eq(hud.icons[1].state, "ok", "the elixir runs")
@@ -1135,6 +1149,8 @@ test("the satchel's flight: the icons fly out along the list's shape, land at th
     W.combat = true
     eq(ns.HudFlying(), false, "landed before the lockdown")
     eq(hud.icons[1].fade, 1)
+    eq(hud.list:IsShown(), true, "a list open under the mouse stays open")
+    eq(rawget(hud.list, "_autohide"), 0.3, "and goes on the game's auto hide")
     ns.HudTick(0.05)
     ns.HudFly(0.05)
     eq(#W.blocked, 0)

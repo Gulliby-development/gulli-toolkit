@@ -27,12 +27,49 @@ local function stub()
         if k == "SetAttribute" then return function(_, n, v) rawget(t, "_attr")[n] = v end end
         if k == "GetAttribute" then return function(_, n) return rawget(t, "_attr")[n] end end
         if k == "GetName" then return function() return rawget(t, "_name") end end
+        if k == "SetFrameRef" then return function(_, n, f) rawget(t, "_attr")["frameref-" .. n] = f end end
+        if k == "Execute" then return function(self, body) return W.Restricted(self, body) end end
         if k == "RegisterEvent" then return function(_, e) rawget(t, "_events")[e] = true end end
         if k == "UnregisterEvent" then return function(_, e) rawget(t, "_events")[e] = nil end end
         return function() return stub() end
     end })
 end
 W.stub = stub
+
+-- Runs a secure snippet the way the restricted environment does: frame handles with only the
+-- calls the game gives them, and PlayerInCombat. The game's auto hide is kept on the frame
+-- (_autohide) and runs through W.AutoHide.
+local function handle(f)
+    if type(f) ~= "table" then return nil end
+    local h = {}
+    function h:Show() f:Show() end
+    function h:Hide() f:Hide() end
+    function h:IsShown() return f:IsShown() end
+    function h:GetAttribute(n) return f:GetAttribute(n) end
+    function h:GetFrameRef(n) return handle(f:GetAttribute("frameref-" .. n)) end
+    function h:RegisterAutoHide(d) rawset(f, "_autohide", assert(tonumber(d))) end
+    function h:UnregisterAutoHide() rawset(f, "_autohide", nil) end
+    function h:AddToAutoHide(o) assert(o, "a handle"); rawset(f, "_autohideWith", true) end
+    return h
+end
+function W.Restricted(f, body, ...)
+    local fn = assert(loadstring("local self = ...\n" .. body))
+    setfenv(fn, { PlayerInCombat = function() return W.combat end })
+    return W.SecureRun(fn, handle(f), ...)
+end
+-- The mouse comes onto a frame: the template's secure _onenter first, then the hooked script.
+function W.Enter(f)
+    local body = f:GetAttribute("_onenter")
+    if body then W.Restricted(f, body) end
+    local on = f:GetScript("OnEnter")
+    if on then on(f, true) end
+end
+-- The game's auto hide: the mouse is off the frame (and what was added to it) long enough.
+function W.AutoHide(f)
+    if not rawget(f, "_autohide") then return end
+    rawset(f, "_autohide", nil)
+    W.SecureRun(function() f:Hide() end)
+end
 
 -- The globals every Gulli module uses. spec: locale, level, class, now, combat.
 function W.Base(spec)

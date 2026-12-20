@@ -2,8 +2,11 @@
 -- is on it: an icon per slot whose item is in the bags or whose buff runs. A click on an icon
 -- uses its item (a secure item button, so only the player's click uses anything); a running
 -- buff shows the time it has left. A click on the satchel itself does nothing, a right click
--- opens the window. The list has secure buttons, so it opens and closes only out of a fight:
--- it is opened when a fight starts and stays open until its end. How it unfolds is the
+-- opens the window. The list has secure buttons, which insecure code may not show in a fight:
+-- there the satchel opens it through the game's secure handler (its _onenter snippet) and the
+-- game's auto hide closes it once the mouse left the satchel and the list, so it works under
+-- the mouse as out of a fight and never opens by itself (owner's report of 2026-12-20: it
+-- opened at every pull). How it unfolds is the
 -- hudLayout setting (a line, a double list, a ring round the satchel, a fan), the side it
 -- flies out to hudDir. The time stands outside its icon, on the free side, never over it.
 -- With hudAnim the icons fly out of the satchel along the list's shape when it opens.
@@ -16,6 +19,28 @@ local S = ns.Skin
 local MAIN, SIZE, GAP = 40, 30, 4
 local CAP_SIDE, CAP_LOW, CAP_H = 46, 30, 14     -- the room of a time beside and under an icon
 local AWAY = 0.3     -- seconds off the satchel and its list before the list closes
+-- In a fight: the satchel's secure snippet shows the list and lets the game hide it again.
+-- Restricted code: only what the restricted environment has (PlayerInCombat, frame handles).
+ns.HUD_ENTER = [[
+    if not PlayerInCombat() then return end
+    local list = self:GetFrameRef("list")
+    if not list or (self:GetAttribute("gba-n") or 0) < 1 then return end
+    list:Show()
+    list:RegisterAutoHide(]] .. AWAY .. [[)
+    list:AddToAutoHide(self)
+]]
+-- A list open when the fight starts goes on the game's auto hide too; after it, back to ours.
+ns.HUD_KEEP = [[
+    local list = self:GetFrameRef("list")
+    if list and list:IsShown() then
+        list:RegisterAutoHide(]] .. AWAY .. [[)
+        list:AddToAutoHide(self)
+    end
+]]
+ns.HUD_FREE = [[
+    local list = self:GetFrameRef("list")
+    if list then list:UnregisterAutoHide() end
+]]
 local hud, main, fly, moving
 local icons = {}
 local v = { shown = false, n = 0, open = false, away = 0, since = 0, beat = 0, waiting = 0, pulse = {}, fly = nil, cells = nil, box = nil }
@@ -310,8 +335,8 @@ function ns.HudFrame()
     hud:SetSize(MAIN, MAIN)
     hud:SetFrameStrata("MEDIUM")
     place(hud)
-    -- a plain button: a click on the satchel uses nothing
-    main = CreateFrame("Button", "GulliBuffAdvisorHudMain", hud)
+    -- a click on the satchel uses nothing; its secure handler opens the list in a fight
+    main = CreateFrame("Button", "GulliBuffAdvisorHudMain", hud, "SecureHandlerEnterLeaveTemplate")
     main:RegisterForClicks("RightButtonUp")
     main:SetFrameLevel(hud:GetFrameLevel() + 5)
     dress(main, MAIN)
@@ -330,13 +355,18 @@ function ns.HudFrame()
         if moving or btn ~= "RightButton" then return end
         if ns.Toggle then ns.Toggle() end
     end)
-    main:SetScript("OnEnter", function(self)
+    -- hooked, so the template's secure OnEnter runs first
+    main:HookScript("OnEnter", function(self)
         ns.HudOpen(true)
         tip(self)
     end)
-    fly = CreateFrame("Frame", "GulliBuffAdvisorHudList", hud)
+    -- explicitly protected, so the secure snippet may show it in a fight
+    fly = CreateFrame("Frame", "GulliBuffAdvisorHudList", hud, "SecureFrameTemplate")
     fly:SetSize(SIZE, SIZE)
     fly:Hide()
+    main:SetFrameRef("list", fly)
+    main:SetAttribute("gba-n", 0)
+    main:SetAttribute("_onenter", ns.HUD_ENTER)
     hud.main = main
     hud.list = fly
     hud.icons = icons
@@ -519,6 +549,7 @@ local function layout()
         icons[i]:Hide()
     end
     v.n = #rows
+    main:SetAttribute("gba-n", not moving and v.n or 0)
     arrange(#rows)
     for i, r in ipairs(rows) do paint(icons[i], r) end
     hud:Show()
@@ -579,16 +610,20 @@ function ns.HudTick(elapsed)
     end
 end
 
--- A fight starts: the list cannot open in it, so it opens now and stays for the whole fight
--- (this runs before the lockdown). After the fight it closes again once the mouse is away.
+-- A fight starts (this runs before the lockdown): the flight lands, and a list that is open
+-- because the mouse is on it goes on the game's auto hide; a closed one stays closed, and the
+-- satchel's secure snippet opens it under the mouse. After the fight our own close takes over.
 function ns.HudCombat(on)
     if on then
         ns.HudLand()
-        if hud and v.shown and v.n > 0 and not moving then
-            fly:Show()
-            v.open, v.away = true, 0
-        end
+        v.away = 0
+        if hud and main.Execute and not inCombat() then main:Execute(ns.HUD_KEEP) end
         return
+    end
+    if hud then
+        if main.Execute then main:Execute(ns.HUD_FREE) end
+        v.open = fly:IsShown() and v.n > 0 or false
+        v.away = 0
     end
     if hud or (ns.db and ns.db.hud) then ns.ShowHud() end
 end
