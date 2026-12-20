@@ -8,17 +8,17 @@ local L = ns.L
 local secret = ns.Game.Secret
 
 -- WoW Forever: one flask; elixirs (and Juju) stack unless they give the same stat; one Blasted
--- Lands buff; one drink; one food plus Dragonbreath Chili; a weapon holds an imbue (poison,
+-- Lands buff; two drinks of different stats; one food plus Dragonbreath Chili; a weapon holds an imbue (poison,
 -- scroll) and an oil or stone at once; potions share one cooldown, runes and tea another, and
 -- explosives a third.
 ns.SLOTS = { "flask", "elixir1", "elixir2", "elixir3", "elixir4",
-             "elixir5", "elixir6", "elixir7", "elixir8", "blasted", "drink", "food", "chili",
+             "elixir5", "elixir6", "elixir7", "elixir8", "blasted", "drink", "drink2", "food", "chili",
              "imbue", "main", "imbue2", "off", "camp", "boss", "health", "resource", "rune", "prepot", "bomb" }
 -- The kit list's parts, in the order of ns.SLOTS: each starts with a head (KIT_GROUP_<KEY>).
 ns.KIT_GROUPS = {
     { key = "flask", slots = { "flask" } },
     { key = "elixirs", slots = { "elixir1", "elixir2", "elixir3", "elixir4", "elixir5", "elixir6", "elixir7", "elixir8" } },
-    { key = "table", slots = { "blasted", "drink", "food", "chili" } },
+    { key = "table", slots = { "blasted", "drink", "drink2", "food", "chili" } },
     { key = "weapon", slots = { "imbue", "main", "imbue2", "off" } },
     { key = "other", slots = { "camp", "boss" } },
     { key = "fight", slots = { "health", "resource", "rune", "prepot", "bomb" } },
@@ -94,7 +94,7 @@ ns.WELL_FED = 19705 -- any Well Fed buff has this spell's name
 ns.CAMP_SPELL = 1229741 -- Forever's Camp Benefits aura
 ns.POST_GAP = 10
 ns.CHAT_MAX = 255
-ns.HUD_MAX = 16
+ns.HUD_MAX = 17
 ns.DEFAULTS = {
     context = "auto", notify = true, tooltip = true, hud = false, soonMin = 2,
     needFlask = false, onlyNew = false, hudDir = "right", hudLayout = "line", hudAnim = true,
@@ -179,15 +179,18 @@ ns.SLOT_ICON = {
     blasted = "Interface\\Icons\\INV_Potion_61", chili = "Interface\\Icons\\Spell_Fire_Fireball02",
     imbue = "Interface\\Icons\\Ability_Poisons", imbue2 = "Interface\\Icons\\Ability_Rogue_DualWeild",
     rune = "Interface\\Icons\\INV_Misc_Rune_04", bomb = "Interface\\Icons\\INV_Misc_Bomb_08",
+    drink2 = "Interface\\Icons\\INV_Drink_03",
 }
 -- The pools the slots pick from: data slot names.
 -- Distilled Firewater gives attack power like Juju Might, so it is one of the elixirs (the two
 -- never stack); its attack power is melee only (Raidfold's stack checker), so a hunter or a caster
--- never gets it. The drink slot is alcohol only.
+-- never gets it. The drink slots are alcohol only: the second one holds a drink of another stat
+-- than the first (ns.Picks).
 local POOL = {
     -- no scrolls: they never stack with a priest's or mage's buff, which a raid always has (owner, 2026-12-17)
     flask = { flask = true }, elixir1 = { elixir = true, familiar = true, misc = true, firewater = true },
-    drink = { drink = true }, food = { food = true }, camp = { camp = true }, blasted = { blasted = true },
+    drink = { drink = true }, drink2 = { drink = true }, food = { food = true }, camp = { camp = true },
+    blasted = { blasted = true },
     chili = { chili = true },
 }
 for i = 2, 8 do POOL["elixir" .. i] = POOL.elixir1 end
@@ -806,7 +809,7 @@ end
 
 -- Is the slot only a suggestion here (never counted as missing)?
 -- Everything that stacks is asked for (owner's word of 2026-12-16); only farming goes light.
-local EXTRA = { elixir2 = true, elixir3 = true, elixir4 = true, elixir5 = true, elixir6 = true, elixir7 = true, elixir8 = true, blasted = true, chili = true, drink = true }
+local EXTRA = { elixir2 = true, elixir3 = true, elixir4 = true, elixir5 = true, elixir6 = true, elixir7 = true, elixir8 = true, blasted = true, chili = true, drink = true, drink2 = true }
 function ns.Optional(slot, context)
     if ns.FIGHT[slot] or slot == "camp" then return true end
     if slot == "flask" then return context ~= "raid" end
@@ -889,6 +892,23 @@ local function settleElixirs(block, env)
     end
 end
 
+-- The second drink place. Raidfold's stack checker (Food and alcohol): one Stamina drink, Rumsey
+-- Rum or Gordok Green Grog, and Kreeg's Stout Beatdown are apart buffs that stack with each other
+-- and with food, while Rum beside Grog is only "likely" no stack, both being Stamina. Wowhead's
+-- Forever guide allows one alcohol buff; the owner took Raidfold's reading (2026-12-20, #1326).
+-- So the second place takes a drink that shares no stat with the first place's. A drink that
+-- takes a stat away (Kreeg's: 5 Intellect) is never the second place by itself: it is in the kit
+-- only as the first place, where it is the spec's strongest drink or the player's own pick.
+local function secondDrinks(list, first)
+    local out = {}
+    for _, c in ipairs(first and list or {}) do
+        local loses = false
+        for _, v in pairs(c.it.stats or {}) do if v < 0 then loses = true; break end end
+        if c.id ~= first.id and not loses and not shares(c.it, first.it) then out[#out + 1] = c end
+    end
+    return out
+end
+
 -- The kit: one entry per slot that has a candidate, { slot, pick, best, list, optional }.
 -- pick is the item of the slot (the strongest, or the player's own), best the strongest. Plain
 -- rules: env is given, so the tests run it without a game.
@@ -903,6 +923,7 @@ function ns.Picks(env)
     local lists = {}
     for _, slot in ipairs(ns.SLOTS) do lists[slot] = candidates(slot, env) end
     local out, before, block = {}, {}, {}
+    local firstDrink
     local elixirAt = {}
     for i, slot in ipairs(ns.ELIXIR_SLOTS) do elixirAt[slot] = i end
     local plan = ns.ElixirPlan(env.class, env.spec)
@@ -968,6 +989,8 @@ function ns.Picks(env)
             end
             for _, c in ipairs(rest) do hit[#hit + 1] = c end
             list = hit
+        elseif slot == "drink2" then
+            list = secondDrinks(list, firstDrink)
         end
         if at and reserved[slot] then
             -- the own pick stays in its place's list, whatever came before it
@@ -987,6 +1010,7 @@ function ns.Picks(env)
                 before[#before + 1] = pick
                 block[#block + 1] = { pick = pick, full = lists[slot], want = plan and plan[at] }
             end
+            if slot == "drink" then firstDrink = pick end
             out[#out + 1] = { slot = slot, pick = pick.id, best = list[1].id, list = list, pinned = pinned,
                               optional = ns.Optional(slot, env.context) }
             if at then block[#block].e = out[#out] end
@@ -1194,8 +1218,9 @@ local function slotBuff(e, bySlot)
     local shown = ns.Item(e.pick)
     local unsure
     for _, c in ipairs(e.list) do
-        -- any flask, any drink, any potion of the school; for an elixir only what would clash
-        local same = slot == "flask" or slot == "drink" or slot == "boss" or slot == "blasted" or c.id == e.pick
+        -- any flask, any potion of the school; for an elixir or a drink only what would clash
+        -- (the other drink place holds a drink of another stat)
+        local same = slot == "flask" or slot == "boss" or slot == "blasted" or c.id == e.pick
             or shares(c.it, shown, true)
         if same then
             local left = look(itemSpell(c.id))
