@@ -342,6 +342,14 @@ test("the panel shows by itself once the session has income, and sales are not c
     W.Fire("MERCHANT_SHOW"); W.Loot(9, -2); W.Money(200); W.Fire("MERCHANT_CLOSED")
     eq(ns.s.money, 200, "the sale counts as gold")
     eq(ns.SessionValue(), 200, "but the worth counts the loot only once")
+    -- New on the panel: the player asked for the session, so the panel stays with its zeros
+    panel.btns.new:GetScript("OnClick")(panel.btns.new)
+    assert(not ns.HasIncome(), "a new session has no income")
+    assert(ns.PanelShown() and panel:IsShown(), "the panel stays after New")
+    -- a session the game started (a login after leaving) waits for income again
+    ns.Start()
+    assert(not ns.PanelShown(), "no panel before the first loot of a session nobody asked for")
+    ns.Start(nil, true)
     ns.SetPref("panel", false)
     assert(not ns.PanelShown(), "the hub's switch hides it")
 end)

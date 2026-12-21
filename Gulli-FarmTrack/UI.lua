@@ -260,7 +260,7 @@ local function buildPanel()
     btns:SetHeight(BTN_H)
     btns.new = S.FitButton(btns, L.NEW, BTN_H, 56)
     btns.new:SetPoint("RIGHT")
-    btns.new:SetScript("OnClick", function() ns.Start(); ns.Refresh() end)
+    btns.new:SetScript("OnClick", function() ns.Start(nil, true); ns.Refresh() end)
     tipOn(btns.new, L.NEW_SESSION)
     btns.pause = S.Button(btns, 100, BTN_H)
     btns.pause:SetPoint("LEFT")
@@ -320,11 +320,11 @@ local function buildPanel()
     ns.Place()
 end
 
--- The panel shows by itself once the farm brings something (or a target is picked), and in the
--- Unlock mode so it can be placed.
+-- The panel shows by itself once the farm brings something (or a target is picked, or the player
+-- started the session by hand), and in the Unlock mode so it can be placed.
 function ns.PanelShown()
     if ns.Unlocked() then return true end
-    return ns.db.panel and (#ns.Targets() > 0 or ns.HasIncome()) and true or false
+    return ns.db.panel and (#ns.Targets() > 0 or ns.HasIncome() or (ns.s and ns.s.byHand)) and true or false
 end
 
 -- "12g 34s" of the whole session after costs, with the items still loading counted beside it.
@@ -1191,7 +1191,7 @@ local function build()
     local body, width = frame.body, frame.inner[1]
     local ft = S.Footer(frame)
     local new = S.Primary(S.FitButton(frame, L.NEW_SESSION, 30, 120))
-    new:SetScript("OnClick", function() ns.Start(); ns.Refresh(); ft:SetStatus(L.NEW_SESSION_DONE) end)
+    new:SetScript("OnClick", function() ns.Start(nil, true); ns.Refresh(); ft:SetStatus(L.NEW_SESSION_DONE) end)
     ft:Add(new)
     frame.pause = S.FitButton(frame, L.CONTINUE, 30, 110)
     frame.pause:SetScript("OnClick", function() ns.TogglePause() end)
