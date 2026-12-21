@@ -249,6 +249,7 @@ local function buildPanel()
     limit:SetHeight(LIMIT_H)
     limit.label = S.Text(limit, 12, S.MUTED)
     limit.label:SetPoint("LEFT")
+    limit.label:SetWordWrap(false)
     limit.wait = S.Text(limit, 12, S.MUTED)
     limit.wait:SetPoint("RIGHT")
     limit.wait:SetJustifyH("RIGHT")
@@ -372,11 +373,11 @@ function ns.PanelTexts(v)
         out.limit = L.LIMIT:format(v.limit.used, v.limit.limit)
         out.wait = v.limit.wait and L.LIMIT_WAIT:format(ns.Clock(v.limit.wait)) or nil
     end
-    -- the folded row: total, run time, dungeons, bags
+    -- the folded row: total, run time, dungeons
     local rest = { signed(st.total) }
     if out.run then rest[#rest + 1] = out.run.time end
-    if v.limit then rest[#rest + 1] = v.limit.used .. "/" .. v.limit.limit end
-    if v.free then rest[#rest + 1] = L.BAGS_SHORT:format(v.free) end
+    -- the narrow line has room for three parts: a pause word takes the limit's place
+    if v.limit and not out.tag then rest[#rest + 1] = v.limit.used .. "/" .. v.limit.limit end
     out.mini = table.concat(rest, S.DOT)
     return out
 end
@@ -911,7 +912,7 @@ function ns.PlaceRow(z)
             out.typical, out.typicalSub = S.MoneyText(z.avgPerRun, true), ns.Clock(z.avgRunSec)
         end
     else
-        out.runs = ns.Span(z.elapsed or 0)
+        out.runs = ns.Clock(z.elapsed or 0)
     end
     return out
 end
@@ -1109,8 +1110,11 @@ local function paintPlaces()
     local lines = picked and ns.PlaceCard(picked) or {}
     ui.sideName:SetText(picked and picked.name or "")
     ui.sideEmpty:SetShown(not picked)
+    -- only the lines the card has room for (the oldest runs go first)
+    local h = ui.side.body:GetHeight() or 0
+    local room = h > 0 and math.floor((h - 24) / 20) or #ui.lines
     for i, r in ipairs(ui.lines) do
-        local d = lines[i]
+        local d = i <= room and lines[i] or nil
         r:SetShown(d ~= nil)
         if d then
             if d.head then
@@ -1209,6 +1213,10 @@ local function build()
             if old then old:Hide() end
         end
         for j, p in ipairs(pages) do p:SetShown(j == i) end
+        -- Places and Settings have no actions: the footer gives its room to them. The body's
+        -- bottom is set here too, since the footer's own hooks do not run while it is hidden.
+        frame.footer:SetShown(i <= 2)
+        body:SetPoint("BOTTOMRIGHT", -S.PAD, (i <= 2 and S.FOOTER_H or 0) + S.PAD)
         for _, x in ipairs(steppers) do x:Refresh() end
         ns.Refresh()
     end, nil, { S.TAB.recent, S.TAB.list, "Interface\\Icons\\INV_Misc_Map_01", S.TAB.settings })

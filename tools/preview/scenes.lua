@@ -2349,22 +2349,79 @@ S.crates.tabs = { spec = crSpec(), open = function(ns, W)
     ns.Refresh()
 end }
 
-S.farmtrack = { default = { spec = { now = 0 }, open = function(ns, W) ftPlay(ns, W); ns.Toggle() end },
-    farm = { spec = { now = 0 }, open = function(ns, W) ftPlay(ns, W); ns.Toggle(); select(3, ns.Parts()):Select(2) end },
-    settings = { spec = { now = 0 }, open = function(ns, W) ftPlay(ns, W); ns.Toggle(); select(3, ns.Parts()):Select(3) end },
-    panel = { spec = { now = 0 }, open = function(ns, W) ftPlay(ns, W); ns.AddTarget("item", 3858) ; ns.Refresh() end,
+-- Farm Tracker in a dungeon: the third run of Zul'Farrak, the hour's limit from Instance Limit,
+-- and the places farmed before.
+local ftSpec = { now = 0, zone = "Tanaris", ah = { [4338] = 1800, [10285] = 3500, [8838] = 900 },
+                 items = { [4338] = { class = 7, sell = 25 }, [4306] = { class = 7, sell = 38 },
+                           [10285] = { class = 7, sell = 120 }, [8838] = { class = 7, sell = 15 } } }
+local function ftLife()
+    local function runs(list)
+        local out = {}
+        for i, r in ipairs(list) do out[i] = { at = 1000 - i, copper = r[1], confirmed = r[2], sec = r[3] } end
+        return out
+    end
+    GulliFarmTrackDB = GulliFarmTrackDB or {}
+    GulliFarmTrackDB.life = { ["Player-1-0001"] = { name = "Tester", sec = 61200, repair = 84000, zones = {
+        ["inst:209"] = { name = "Zul'Farrak", inst = true, raw = 1420000, vendor = 980000, est = 1260000, runs = 14,
+            sec = 16200, runSec = 15800, measuredRuns = 14, measuredCopper = 3660000, measuredSec = 15800, best = 1012, bestAt = 900,
+            samples = runs({ { 262000, 171000, 1122 }, { 248000, 166000, 1087 }, { 301000, 170000, 1204 },
+                             { 239000, 158000, 1012 }, { 255000, 169000, 1140 } }) },
+        ["inst:429"] = { name = "Dire Maul", inst = true, raw = 690000, vendor = 410000, est = 880000, runs = 6,
+            sec = 9900, runSec = 9700, measuredRuns = 6, measuredCopper = 1980000, measuredSec = 9700, best = 1420, bestAt = 700,
+            samples = runs({ { 342000, 188000, 1630 }, { 318000, 179000, 1580 }, { 330000, 184000, 1420 },
+                             { 301000, 170000, 1702 }, { 352000, 190000, 1655 } }) },
+        ["inst:329"] = { name = "Stratholme", inst = true, raw = 310000, vendor = 150000, est = 420000, runs = 2,
+            sec = 5400, runSec = 5300, measuredRuns = 2, measuredCopper = 880000, measuredSec = 5300, best = 2510, bestAt = 500,
+            samples = runs({ { 450000, 230000, 2790 }, { 430000, 230000, 2510 } }) },
+        ["world:Tanaris"] = { name = "Tanaris", raw = 220000, vendor = 310000, est = 540000, runs = 0, sec = 14400 },
+        ["world:Winterspring"] = { name = "Winterspring", raw = 90000, vendor = 120000, est = 610000, runs = 0, sec = 10800 },
+        ["world:Felwood"] = { name = "Felwood", raw = 40000, vendor = 60000, est = 150000, runs = 0, sec = 4500 },
+    } } }
+end
+local function ftFarm(ns, W)
+    ftItems()
+    ftLife()
+    GulliFarmTrackDB.life["Player-1-0001"].zones["inst:209"].best = 1012
+    ns.s.done = { ["inst:209"] = 2 }
+    GulliInstanceLimit = { api = 1, Run = function() return { t = 10 } end,
+                           Status = function() return { hour = 3, limit = 5, nextFree = 754 } end }
+    W.Enter({ name = "Zul'Farrak", id = 209 })
+    ns.SetPref("panel", true)
+    for i = 1, 10 do
+        W.now = i * 110
+        W.Loot(4338, 3 + i % 3)
+        if i % 4 == 0 then W.Loot(4306, 2) end
+        if i % 7 == 0 then W.Loot(10285, 1) end
+        if i % 5 == 0 then W.Loot(8838, 1) end
+        W.Money(2150 + i * 37)
+    end
+    W.now = 1122
+    ns.s.repair = 3400
+    ns.Dirty()
+    ns.Refresh()
+end
+local function ftTab(i)
+    return function(ns, W) ftFarm(ns, W); ns.Toggle(); select(3, ns.Parts()):Select(i); ns.Refresh() end
+end
+S.farmtrack = { default = { spec = ftSpec, open = ftTab(1) },
+    farm = { spec = ftSpec, open = function(ns, W) ftFarm(ns, W); ns.AddTarget("item", 4338, 200); ns.AddTarget("gold", nil, 500000); ns.Toggle(); select(3, ns.Parts()):Select(2); ns.Refresh() end },
+    places = { spec = ftSpec, open = ftTab(3) },
+    placesempty = { spec = { now = 0 }, open = function(ns) ns.Toggle(); select(3, ns.Parts()):Select(3) end },
+    settings = { spec = ftSpec, open = ftTab(4) },
+    panel = { spec = ftSpec, open = function(ns, W) ftFarm(ns, W); ns.AddTarget("item", 4338, 200); ns.Refresh() end,
               crop = "GulliFarmTrackPanel" },
-    worth = { spec = { now = 0, ah = { [4338] = 1800, [4306] = 400, [10285] = 3500, [8838] = 900 },
-                       items = { [4338] = { class = 7 }, [4306] = { class = 7 }, [10285] = { class = 7 },
-                                 [8838] = { class = 7 } } },
-              open = function(ns, W) ftPlay(ns, W); ns.SetPref("panel", true); ns.SetPref("value", true) end,
+    -- no target, no dungeon: the money alone
+    worth = { spec = ftSpec, open = function(ns, W) ftItems(); ns.SetPref("panel", true); ftPlay(ns, W); ns.RemoveTarget(2); ns.RemoveTarget(1); ns.Refresh() end,
               crop = "GulliFarmTrackPanel" },
-    session = { spec = { now = 0, ah = { [4338] = 1800, [10285] = 3500, [8838] = 900 },
-                         items = { [4338] = { class = 7, sell = 25 }, [4306] = { class = 7, sell = 38 },
-                                   [10285] = { class = 7, sell = 120 }, [8838] = { class = 7, sell = 15 } } },
+    compact = { spec = ftSpec, open = function(ns, W) ftFarm(ns, W); ns.SetPref("compact", true) end,
+                crop = "GulliFarmTrackPanel" },
+    paused = { spec = ftSpec, open = function(ns, W) ftFarm(ns, W); ns.TogglePause() end,
+               crop = "GulliFarmTrackPanel" },
+    session = { spec = ftSpec,
                 open = function(ns, W)
-                    ftPlay(ns, W)
+                    ftFarm(ns, W)
                     W.Fire("MERCHANT_SHOW"); W.Money(20400); W.Fire("MERCHANT_CLOSED")
+                    ns.ToggleVendor(8838)
                     ns.Toggle()
                 end },
     empty = { spec = { now = 0 }, open = function(ns) ns.Toggle() end } }
