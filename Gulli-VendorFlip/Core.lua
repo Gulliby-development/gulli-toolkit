@@ -45,6 +45,7 @@ ns.HOLD = 8           -- seconds the scan sends nothing after a buy click, so th
 ns.QUEUE_HOLD = 20    -- seconds queued lines hold the scan after the last click; then the scan goes on
 ns.READY_WAIT = 20    -- seconds a commodity's price waits for its second click before it is let go
 ns.HOLD_STEP = 0.5    -- how often a held scan looks again
+ns.GATE_SHOW = 3      -- seconds a wait for the auction house lasts before the scan line names it
 ns.SIFT_STEP = 300    -- browse results looked at in one frame (a full market is tens of thousands)
 ns.LOAD_MAX = 200     -- unknown items a scan asks the client to load (cheapest first; the rest next time)
 ns.REDRAW = 0.25      -- the window redraws at most this often for the scan and item events
@@ -623,8 +624,12 @@ end
 
 nextSearch = function()
     -- a purchase goes first: one query at a time, so the scan sends nothing while the player buys
-    if ns.atAH and (ns.Holding() or (scan.queue[1] and not gateOpen())) then
-        scan.held = true
+    -- held says why it waits: "buy" (a purchase of the player), or "gate" (the auction house is
+    -- not ready: its throttle after our last search, or a query of the player or another addon)
+    local buying = ns.atAH and ns.Holding()
+    if buying or (ns.atAH and scan.queue[1] and not gateOpen()) then
+        local why = buying and "buy" or "gate"
+        if scan.held ~= why then scan.held, scan.heldAt = why, time() end
         C_Timer.After(ns.HOLD_STEP, function() if searching() and not scan.busy then nextSearch() end end)
         return refreshSoon()
     end
@@ -855,7 +860,7 @@ end
 local function morePage()
     local a = A()
     if ns.Holding() then
-        scan.held = true
+        if scan.held ~= "buy" then scan.held, scan.heldAt = "buy", time() end
         local page = scan.pages
         C_Timer.After(ns.HOLD_STEP, function() if scan.phase == "browse" and scan.pages == page then morePage() end end)
         return refreshSoon()
