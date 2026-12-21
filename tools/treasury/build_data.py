@@ -771,7 +771,8 @@ def faire(att, table, search, maps, slot_of):
     names, npc_names, spots = {}, {FAIR_DECK_NPC[0]: FAIR_DECK_NPC[1]}, {}
 
     def clean(s):
-        return FAIR_TAG.sub("", s).strip()
+        # a cost's comment may lead with its count ("-- 3x Embossed Leather Boots")
+        return re.sub(r"^\d+x\s+", "", FAIR_TAG.sub("", s).strip())
 
     def place(npc, line):
         m = re.search(r"\{\s*([\d.]+),\s*([\d.]+),\s*MAP\.([A-Z_0-9]+)", line)
