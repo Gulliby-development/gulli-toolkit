@@ -885,31 +885,78 @@ function ns.Places(opts, t)
              avgGph = (snap.elapsed >= 1) and math.floor(total * 3600 / math.max(60, snap.elapsed) + 0.5) or 0 }
 end
 
--- Forgets one place (of this character with `mine`, else of every character).
-function ns.RemovePlace(zk, mine)
-    local mineKey = ns.CharKey()
-    for key, lt in pairs(ns.db and type(ns.db.life) == "table" and ns.db.life or {}) do
-        if type(lt) == "table" and type(lt.zones) == "table" and (not mine or key == mineKey) then lt.zones[zk] = nil end
+-- What a removal takes away, for its Undo.
+local function keepSession(saved, zk, z)
+    if type(z) == "table" then
+        saved.ses[zk] = { sec = z.sec, money = z.money, items = z.items, snap = z.snap }
+        z.sec, z.money, z.items, z.snap = 0, 0, {}, nil
     end
-    local s = ns.s
-    local z = s and type(s.zones) == "table" and s.zones[zk]
-    if type(z) == "table" then z.sec, z.money, z.items, z.snap = 0, 0, {}, nil end
-    if ns.Refresh then ns.Refresh() end
 end
 
--- Forgets every place; the session's own numbers stay.
+-- Forgets one place (of this character with `mine`, else of every character). Returns what
+-- ns.RestorePlaces needs to bring it back.
+function ns.RemovePlace(zk, mine)
+    local saved = { zones = {}, ses = {} }
+    local mineKey = ns.CharKey()
+    for key, lt in pairs(ns.db and type(ns.db.life) == "table" and ns.db.life or {}) do
+        if type(lt) == "table" and type(lt.zones) == "table" and (not mine or key == mineKey) and lt.zones[zk] then
+            saved.zones[#saved.zones + 1] = { key, zk, lt.zones[zk] }
+            lt.zones[zk] = nil
+        end
+    end
+    local s = ns.s
+    keepSession(saved, zk, s and type(s.zones) == "table" and s.zones[zk])
+    if ns.Refresh then ns.Refresh() end
+    return saved
+end
+
+-- Forgets every place; the session's own numbers stay. Returns what ns.RestorePlaces needs.
 function ns.ClearPlaces(mine)
     local db = ns.db
     if not db then return end
+    local saved = { zones = {}, ses = {} }
     local mineKey = ns.CharKey()
     if mine then
-        if type(db.life) == "table" and mineKey then db.life[mineKey] = nil end
+        if type(db.life) == "table" and mineKey then
+            saved.char = { mineKey, db.life[mineKey] }
+            db.life[mineKey] = nil
+        end
     else
+        saved.life = db.life
         db.life = nil
     end
     local s = ns.s
-    for _, z in pairs(s and type(s.zones) == "table" and s.zones or {}) do
-        if type(z) == "table" then z.sec, z.money, z.items, z.snap = 0, 0, {}, nil end
+    for zk, z in pairs(s and type(s.zones) == "table" and s.zones or {}) do keepSession(saved, zk, z) end
+    if ns.Refresh then ns.Refresh() end
+    return saved
+end
+
+-- Undo of a removal: puts back what ns.RemovePlace or ns.ClearPlaces returned.
+function ns.RestorePlaces(saved)
+    local db = ns.db
+    if type(saved) ~= "table" or not db then return end
+    if saved.life then db.life = saved.life end
+    if type(db.life) ~= "table" then db.life = {} end
+    if saved.char and saved.char[2] then db.life[saved.char[1]] = saved.char[2] end
+    for _, row in ipairs(saved.zones or {}) do
+        local lt = db.life[row[1]]
+        if type(lt) == "table" then
+            if type(lt.zones) ~= "table" then lt.zones = {} end
+            lt.zones[row[2]] = row[3]
+        end
+    end
+    local s = ns.s
+    for zk, was in pairs(saved.ses or {}) do
+        local z = s and type(s.zones) == "table" and s.zones[zk]
+        if type(z) == "table" then z.sec, z.money, z.items, z.snap = was.sec, was.money, was.items, was.snap end
     end
     if ns.Refresh then ns.Refresh() end
+end
+
+-- "18:42", or "1:02:10" from an hour up.
+function ns.Clock(sec)
+    sec = math.max(0, math.floor(tonumber(sec) or 0))
+    local h, m, s2 = math.floor(sec / 3600), math.floor(sec % 3600 / 60), sec % 60
+    if h > 0 then return ("%d:%02d:%02d"):format(h, m, s2) end
+    return ("%d:%02d"):format(m, s2)
 end
