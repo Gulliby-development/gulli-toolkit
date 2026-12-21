@@ -16,7 +16,7 @@ for k, v in pairs(ns.Game or {}) do S[k] = v end
 -- checks the stamp). Modules released apart run copies of different ages side by side: copies
 -- of one version share their Media and font files and one font watcher, and each shared table
 -- of GulliHUD is laid out by the newest version.
-local SKIN_V = 202612202254 -- stamp 8fd8c5ace9fc
+local SKIN_V = 202612212056 -- stamp a106642c6fd9
 S.VERSION = SKIN_V
 local function hudState()
     GulliHUD = GulliHUD or {}
@@ -321,9 +321,42 @@ function S.BaseScale()
     local _, h = screen()
     return math.max(1, math.min(1.6, h / 768))
 end
+-- A module alone, without the hub, keeps what it shares with the skin (its minimap button's
+-- place `gulliMap`, its window size `gulliScale`) in its own first saved variable.
+local function aloneDB()
+    local get = (C_AddOns and C_AddOns.GetAddOnMetadata) or rawget(_G, "GetAddOnMetadata")
+    for _, field in ipairs({ "SavedVariables", "SavedVariablesPerCharacter" }) do
+        local list = get and get(addon, field)
+        local name = type(list) == "string" and list:match("^%s*([%w_]+)")
+        if name then
+            if type(_G[name]) ~= "table" then _G[name] = {} end
+            return _G[name]
+        end
+    end
+end
+
+-- The window size the player picked, 0.7 to 1.3: the hub's -/+ while the hub is there, else
+-- the size the module alone keeps (`gulliScale`, the size button in its window's header).
+S.SCALE_MIN, S.SCALE_MAX, S.SCALE_STEP = 0.7, 1.3, 0.1
+function S.UserScale()
+    local v
+    if rawget(_G, "GulliToolkit") then
+        v = type(GulliToolkitDB) == "table" and tonumber(GulliToolkitDB.scale)
+    else
+        local db = aloneDB()
+        v = db and tonumber(db.gulliScale)
+    end
+    if not v or v ~= v then return 1 end
+    return math.max(S.SCALE_MIN, math.min(S.SCALE_MAX, v))
+end
+function S.SetAloneScale(v)
+    local db = aloneDB()
+    v = tonumber(v)
+    if not db or not v or v ~= v then return end
+    db.gulliScale = math.max(S.SCALE_MIN, math.min(S.SCALE_MAX, math.floor(v * 10 + 0.5) / 10))
+end
 function S.UIScale()
-    local user = GulliToolkitDB and tonumber(GulliToolkitDB.scale) or 1
-    return S.BaseScale() * math.max(0.7, math.min(1.3, user))
+    return S.BaseScale() * S.UserScale()
 end
 -- The scale for a window w by h units: S.UIScale(), made smaller when it would not fit.
 function S.FitScale(w, h)
@@ -3153,6 +3186,47 @@ local function undock(f)
     end
 end
 
+-- The size button of a window that stands alone with no hub loaded (a player asked for it;
+-- with the hub the size is its -/+ on the Setup page): the size as a number in the header, a
+-- click picks 70% to 130% from S.PickMenu, kept as `gulliScale` (S.SetAloneScale).
+local SIZE_WORD = {
+    deDE = "Fenstergröße", esES = "Tamaño de la ventana", esMX = "Tamaño de la ventana",
+    frFR = "Taille de la fenêtre", ptBR = "Tamanho da janela", ptPT = "Tamanho da janela",
+    plPL = "Rozmiar okna", ruRU = "Размер окна", zhCN = "窗口大小", zhTW = "視窗大小",
+}
+function S.SizeWord()
+    local loc = GetLocale and GetLocale()
+    return SIZE_WORD[ns.lang or ""] or SIZE_WORD[loc or ""] or "Window size"
+end
+local function percent(v) return math.floor(v * 100 + 0.5) .. "%" end
+local function sizeButton(f)
+    local b = S.Ghost(S.Button(f.bar, 52, 28))
+    b:SetText(percent(S.UserScale()))
+    b:SetScript("OnEnter", function(self)
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetText(S.SizeWord())
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    b:SetScript("OnClick", function(self)
+        local items, now = {}, S.UserScale()
+        local steps = math.floor((S.SCALE_MAX - S.SCALE_MIN) / S.SCALE_STEP + 0.5)
+        for i = 0, steps do
+            local v = S.SCALE_MIN + i * S.SCALE_STEP
+            items[#items + 1] = { text = percent(v), on = math.abs(v - now) < 0.01, pick = function()
+                S.SetAloneScale(v)
+                self:SetText(percent(S.UserScale()))
+                S.ScaleWindow(f)
+            end }
+        end
+        S.PickMenu(self, items, 90)
+    end)
+    f:AddHeaderButton(b)
+    return b
+end
+S.SizeButton = sizeButton
+
 -- A movable window: a header with the addon icon, the title, a grey subtitle (the slash
 -- command) and a close button. frame.body is the padded area under the header; S.Footer adds
 -- a bar for the buttons at the bottom. opts: { sub = "/gmc", icon = path, strata, fullTitle }.
@@ -3227,6 +3301,10 @@ function S.Window(name, title, width, height, opts)
         self = self or f
         refitHeader(self)
         if self.docked then return end
+        -- no hub: the window carries its own size button (opts.noSize leaves it out)
+        if not opts.noSize and not rawget(_G, "GulliToolkit") and not rawget(self, "sizeButton") then
+            rawset(self, "sizeButton", sizeButton(self))
+        end
         scaleWindow(self)
         if self.Raise then self:Raise() end
         -- beside the auction house a window changes with its tab: it stands there at once
@@ -5406,18 +5484,6 @@ end
 -- only the hub has the switch for it. The module hands its Register table to ns.alone when
 -- the hub is not there (see AGENTS.md); its place is kept in the module's own saved variable
 -- (`gulliMap`), and the buttons of several modules alone take free places beside each other.
-local function aloneDB()
-    local get = (C_AddOns and C_AddOns.GetAddOnMetadata) or rawget(_G, "GetAddOnMetadata")
-    for _, field in ipairs({ "SavedVariables", "SavedVariablesPerCharacter" }) do
-        local list = get and get(addon, field)
-        local name = type(list) == "string" and list:match("^%s*([%w_]+)")
-        if name then
-            if type(_G[name]) ~= "table" then _G[name] = {} end
-            return _G[name]
-        end
-    end
-end
-
 -- The first angle from 200 degrees, down the left side, that no other button of a module
 -- alone holds; then the next ring.
 function S.AloneAngle(used, ring)
