@@ -2490,10 +2490,13 @@ local function dressBook()
         for j = 1, SETTINGS do if pages[j] then placePage(pages[j]) end end
     end
     if on then ns.BookTabs(TAB_LABELS, current, function(i) tabs:Select(i) end) end
-    if statBar and statBar.book ~= on then
-        statBar.book = on
+    -- the window size button of a window without the hub stands at the header's right
+    local size = rawget(frame, "sizeButton")
+    if statBar and (statBar.book ~= on or statBar.size ~= size) then
+        statBar.book, statBar.size = on, size
         statBar:ClearAllPoints()
-        if on then statBar:SetPoint("RIGHT", frame.bar, "RIGHT", -14, 0)
+        if on and size then statBar:SetPoint("RIGHT", size, "LEFT", -8, 0)
+        elseif on then statBar:SetPoint("RIGHT", frame.bar, "RIGHT", -14, 0)
         else statBar:SetPoint("TOPRIGHT", frame.body, "TOPRIGHT", 0, -1) end
         local host = on and frame.bar or frame.body
         statBar:SetFrameLevel((tonumber(host:GetFrameLevel()) or 1) + 2)
@@ -2538,6 +2541,8 @@ local function build()
         if ns.IsBook() then
             -- in the header: what the title and the command leave
             local used = 14 + 26 + 10 + (tonumber(frame.title:GetStringWidth()) or 0) + 8 + (tonumber(frame.sub:GetStringWidth()) or 0)
+            local size = rawget(frame, "sizeButton")
+            if size then used = used + (tonumber(size:GetWidth()) or 0) + 8 end
             return frame.size[1] - used - 14 - 24
         end
         local last = tabs.buttons[#tabs.buttons]

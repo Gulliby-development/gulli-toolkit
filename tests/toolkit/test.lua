@@ -2508,6 +2508,41 @@ test("a module without the hub shows its own minimap button, always", function()
     GulliToolkit = nil
 end)
 
+test("a module window without the hub has its own size, 70% to 130%", function()
+    W = Fake({ addons = { { name = "Gulli-VendorFlip", meta = { SavedVariables = "GulliVendorFlipDB" } } } })
+    GulliToolkit, GulliHUD, GulliVendorFlipDB = nil, nil, { gulliScale = "broken" }
+    GulliToolkitDB = { scale = 1.3 }
+    local S = loadAlone("Gulli-VendorFlip", { key = "VendorFlip", open = function() end }).Skin
+    eq(S.UserScale(), 1, "a broken save is the default, and the hub's size is not this module's")
+    local f = S.Window("GulliVFTestWin", "Vendor Flip", S.NARROW_W, 400)
+    f:Show()
+    f:GetScript("OnShow")(f)
+    local b = rawget(f, "sizeButton")
+    assert(b, "the window alone has a size button")
+    eq(b:GetText(), "100%")
+    local base = S.UIScale()
+    b:GetScript("OnClick")(b)
+    local m = S.pickMenu
+    assert(m and m:IsShown(), "a click opens the list of sizes")
+    eq(m.rows[1]:GetText(), "70%")
+    eq(m.rows[7]:GetText(), "130%")
+    m.rows[7]:GetScript("OnClick")(m.rows[7])
+    eq(GulliVendorFlipDB.gulliScale, 1.3, "kept in the module's own saved variable")
+    eq(b:GetText(), "130%")
+    eq(math.floor(S.UIScale() / base * 100 + 0.5), 130)
+    S.SetAloneScale(5)
+    eq(GulliVendorFlipDB.gulliScale, 1.3, "never past 130%")
+
+    GulliToolkit = { Register = function() return true end }
+    GulliToolkitDB = { scale = 0.8 }
+    eq(S.UserScale(), 0.8, "with the hub the hub's size counts")
+    local g = S.Window("GulliVFTestWin2", "Vendor Flip", S.NARROW_W, 400)
+    g:Show()
+    g:GetScript("OnShow")(g)
+    eq(rawget(g, "sizeButton"), nil, "with the hub the size is on its Setup page, not in each window")
+    GulliToolkit, GulliToolkitDB = nil, nil
+end)
+
 test("every module hands its Register table to ns.alone when the hub is not there", function()
     local p = io.popen("ls -d Gulli-*/")
     for d in p:lines() do
