@@ -387,7 +387,7 @@ test("a buy click in the middle of a scan buys at once; the scan waits and goes 
     w.AnswerSearches()
     w.RunTimers()
     eq(#w.searches, sent, "no new search while the purchase runs")
-    eq(ns.scan.held, true)
+    eq(ns.scan.held, "buy")
     w.Fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 901)
     eq(belt.state, "bought")
     w.now = w.now + ns.HOLD + 1
@@ -716,6 +716,27 @@ test("at the auction house its tab opens beside it, unless the switch is off", f
     ns = Load()
     w.Fire("AUCTION_HOUSE_SHOW")
     eq((ns.Skin.SideIs("VendorFlip")), false)
+end)
+
+test("a wait for the auction house's throttle is no purchase; only a long wait is named", function()
+    local w = Fake(market({ db = { minGain = 0 } }))
+    local ns = Load()
+    w.ScanAll(ns)
+    w.now = w.now + ns.INTERVAL + 1
+    ns.Tick()
+    w.Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+    eq(ns.scan.phase, "detail")
+    w.throttled = true
+    w.AnswerSearches()
+    w.RunTimers()
+    eq(ns.scan.held, "gate", "waits for the throttle, not for a purchase")
+    local text = ns.ScanLine()
+    assert(text ~= ns.L.SCAN_HELD and text ~= ns.L.SCAN_GATE, "a short wait shows the progress: " .. text)
+    w.now = w.now + ns.GATE_SHOW + 1
+    eq(ns.ScanLine(), ns.L.SCAN_GATE, "a long wait is named")
+    w.throttled = false
+    w.RunTimers()
+    assert(ns.scan.held ~= "gate", "goes on once the auction house is ready")
 end)
 
 test("the window builds and every tab draws", function()

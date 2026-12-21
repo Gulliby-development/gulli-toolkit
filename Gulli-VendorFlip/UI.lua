@@ -237,7 +237,9 @@ end
 function ns.ScanLine()
     local s = ns.scan
     if not ns.CanScan() then return L.NO_API, 0 end
-    if s.held and s.phase ~= "idle" then return L.SCAN_HELD, 0 end
+    if s.held == "buy" and s.phase ~= "idle" then return L.SCAN_HELD, 0 end
+    -- the throttle after each search is a moment: only a long wait (another addon's queries) shows
+    if s.held == "gate" and s.phase ~= "idle" and time() - (s.heldAt or 0) >= ns.GATE_SHOW then return L.SCAN_GATE, 0 end
     local browse = s.full and L.SCAN_FULL or L.SCAN_BROWSE
     -- nobody knows how many pages the whole market has: its bar fills with the lots looked at
     -- an enchanter's scan reads the cheapest pages, then a narrow browse per kind of gear: each
