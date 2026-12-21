@@ -287,14 +287,35 @@ end
 ns.CONVERT = { [13262] = true, [31252] = true, [51005] = true }
 local CRAFT_WAIT = 2
 
+-- Gathering is farming: skinning, mining, herb gathering and fishing are recipes to the game
+-- (isGatheringRecipe), but what they bring is loot. By the spell's ranks and by the skill line.
+ns.GATHER = { [8613] = true, [8617] = true, [8618] = true, [10768] = true, -- Skinning
+              [2575] = true, [2576] = true, [3564] = true, [10248] = true, -- Mining
+              [2366] = true, [2368] = true, [3570] = true, [11993] = true, -- Herb Gathering
+              [7620] = true, [7731] = true, [7732] = true, [18248] = true, [131474] = true } -- Fishing
+ns.GATHER_LINES = { [182] = true, [186] = true, [356] = true, [393] = true }
+
+function ns.IsGather(spell, info)
+    if ns.GATHER[spell] or (type(info) == "table" and info.isGatheringRecipe) then return true end
+    local T = C_TradeSkillUI
+    if T and T.GetProfessionInfoByRecipeID then
+        local ok, p = pcall(T.GetProfessionInfoByRecipeID, spell)
+        if ok and type(p) == "table" and (ns.GATHER_LINES[p.professionID] or ns.GATHER_LINES[p.parentProfessionID]) then
+            return true
+        end
+    end
+    return false
+end
+
 function ns.IsCraft(spell)
     if not spell or secret(spell) then return false end
     if ns.CONVERT[spell] then return true end
     local T = C_TradeSkillUI
     if T and T.GetRecipeInfo then
         local ok, info = pcall(T.GetRecipeInfo, spell)
-        if ok and info then return true end
+        if ok and info then return not ns.IsGather(spell, info) end
     end
+    if ns.IsGather(spell) then return false end
     for _, name in ipairs({ "ProfessionsFrame", "TradeSkillFrame" }) do
         local fr = _G[name]
         if type(fr) == "table" and fr.IsShown and fr:IsShown() then return true end
