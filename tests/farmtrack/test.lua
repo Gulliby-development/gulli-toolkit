@@ -242,6 +242,12 @@ test("the loot's worth: vendor, auction, disenchant, and the gold looted", funct
     ns = Load()
     near(ns.ItemValue(GREEN, true), 0.75 * 3.5 * 400 + 0.2 * 1.5 * 1000)
     eq(select(2, ns.ItemValue(GREEN, true)), "disenchant")
+    -- the player's switch: an enchanter who does not disenchant the loot
+    ns.SetPref("disenchant", false)
+    local off = select(2, ns.ItemValue(GREEN, true))
+    if off == "disenchant" then error("the switch stops the disenchant count") end
+    ns.SetPref("disenchant", true)
+    eq(select(2, ns.ItemValue(GREEN, true)), "disenchant")
     eq(select(2, ns.ItemValue(BLUE_BOP, true)), "vendor", "a bound blue with no shard price: the vendor")
     W.ah[11134] = 50; W.ah[11083] = 50
     eq(ns.ItemValue(GREEN, true), 300, "the vendor when it pays more")

@@ -840,6 +840,7 @@ local function settingsPage(body, width)
             sw("mail", L.OPT_MAIL, L.OPT_MAIL_TIP),
             sw("vendorOnly", L.OPT_VENDOR, L.OPT_VENDOR_TIP),
             sw("slow", L.OPT_SLOW, L.OPT_SLOW_TIP, function() return not ns.db.vendorOnly end),
+            sw("disenchant", L.OPT_DE, L.OPT_DE_TIP, function() return not ns.db.vendorOnly end),
             sw("deductRepairs", L.OPT_REPAIRS, L.OPT_REPAIRS_TIP),
             sw("deductConsumables", L.OPT_CONSUM, L.OPT_CONSUM_TIP),
         } },

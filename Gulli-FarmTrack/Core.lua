@@ -605,7 +605,9 @@ function ns.ItemValue(id, enchanter)
     -- the player's own word for this item (a click in the Session list)
     if ns.VendorForced and ns.VendorForced(id) then return vendor, "forced" end
     -- an enchanter may get more from gear as dust, shards or a Nexus Crystal
-    local de = GEAR[f.class] and f.quality >= 2 and enchanter and ns.DisenchantValue(f) or nil
+    -- (never with the player's switch off)
+    local de = GEAR[f.class] and f.quality >= 2 and enchanter and not (ns.db and ns.db.disenchant == false)
+        and ns.DisenchantValue(f) or nil
     if AUCTION[f.class] or (GEAR[f.class] and f.quality >= 3 and f.bind == 2) then
         local ah, age = ns.AuctionPrice(id)
         -- gear whose price is old sells slowly: its disenchant when that pays, else the vendor
@@ -795,7 +797,7 @@ end
 -- Settings -------------------------------------------------------------------------------------
 
 ns.DEFAULTS = { panel = false, sales = true, mail = false, alert = true, vendorOnly = false, alpha = 100, scale = 100,
-                autoPause = true, deductRepairs = true, deductConsumables = false, slow = true,
+                autoPause = true, deductRepairs = true, deductConsumables = false, slow = true, disenchant = true,
                 drop = true, dropGold = 20, compact = false, runLine = true, limitLine = true }
 ns.DROP_GOLD = { 10, 20, 50, 100 } -- the amounts a valuable drop can tell from
 -- Settings of an older version, dropped on load (the panel always shows the worth now).
@@ -810,6 +812,7 @@ ns.OPT_ICON = {
     deductRepairs = "Interface\\Icons\\Trade_BlackSmithing",
     deductConsumables = "Interface\\Icons\\INV_Potion_54",
     slow = "Interface\\Minimap\\Tracking\\Auctioneer",
+    disenchant = "Interface\\Icons\\INV_Enchant_Disenchant",
     drop = "Interface\\Icons\\INV_Misc_Gem_Pearl_04",
     compact = "Interface\\Icons\\INV_Misc_Note_01",
     runLine = "Interface\\Icons\\Spell_Nature_TimeStop",
