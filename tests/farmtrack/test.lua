@@ -436,6 +436,33 @@ test("a cast that is no craft changes nothing, and crafting needs no open window
     eq(ns.IsCraft(13262), false, "a secret spell id")
 end)
 
+test("gathering is loot: skinning, mining and herbs count, and so does the mob's loot after them", function()
+    local LEATHER, MEDIUM, TOOTH = 2318, 2319, 5470
+    local items = { [LEATHER] = { quality = 1, sell = 15, class = 7 }, [MEDIUM] = { quality = 1, sell = 25, class = 7 },
+                    [TOOTH] = { quality = 0, sell = 40, class = 15 } }
+    -- the game lists Skinning as a recipe that gathers; a Forever rank by its flag alone
+    Fake({ items = items, recipes = { [8617] = true, [990001] = { gather = true } } })
+    local ns = Load()
+    local function skin(spell, id, n)
+        W.Fire("UNIT_SPELLCAST_START", "player", "cast", spell)
+        W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", spell)
+        W.Fire("UNIT_SPELLCAST_STOP", "player", "cast", spell)
+        W.Fire("LOOT_READY")
+        W.Loot(id, n)
+        W.Fire("LOOT_CLOSED")
+    end
+    skin(8617, LEATHER, 2)
+    eq(ns.s.items[LEATHER], 2, "skinned leather is farmed")
+    eq(ns.s.made[LEATHER], nil, "and was not made")
+    eq(ns.Crafting(), false)
+    W.Loot(TOOTH, 1) -- the next mob's loot right after
+    eq(ns.s.items[TOOTH], 1)
+    skin(990001, MEDIUM, 1)
+    eq(ns.s.items[MEDIUM], 1, "a gathering recipe the list does not name")
+    eq(ns.IsCraft(2575), false, "mining")
+    eq(ns.IsCraft(2366), false, "herb gathering")
+end)
+
 test("with the mail switch, auction buys count as farmed and their cost goes off", function()
     Fake({ items = { [ORE] = { quality = 1, sell = 5, class = 7 } }, ah = { [ORE] = 150 }, money = 10000 })
     local ns = Load()
