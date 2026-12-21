@@ -840,6 +840,27 @@ end
 
 function GulliInstanceLimit_Toggle() ns.Toggle() end
 
+-- For other addons (Farm Tracker's panel and run clock): the hour's count and the entry of the
+-- dungeon the player is in. Copies; a new field is optional for readers, a breaking change
+-- raises `api`. Nothing before the saved variables are there.
+GulliInstanceLimit = {
+    api = 1,
+    -- { hour, leftHour, left, wait, limit, nextFree }
+    Status = function()
+        if type(ns.db) ~= "table" or type(ns.db.entries) ~= "table" then return nil end
+        local s = ns.Status()
+        return { hour = s.hour, leftHour = s.leftHour, left = s.left, wait = s.wait, limit = s.limit,
+                 nextFree = s.nextFree }
+    end,
+    -- { name, map, t } of the entry counted for the dungeon the player is in, nil outside one
+    Run = function()
+        if type(ns.db) ~= "table" or type(ns.db.entries) ~= "table" then return nil end
+        local e = current()
+        if type(e) ~= "table" then return nil end
+        return { name = e.name, map = e.map, t = e.t }
+    end,
+}
+
 -- The game icon of each switch the hub shows.
 ns.OPT_ICON = {
     freeAlert = "Interface\\Icons\\INV_Misc_Bell_01",

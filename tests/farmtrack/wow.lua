@@ -155,8 +155,26 @@ function Fake(spec)
         end,
     }
     W.items, W.ah = spec.items or {}, spec.ah or {}
+    -- spec.ahAge: id -> the age of its auction price in days
+    W.ahAge = spec.ahAge or {}
     Auctionator = spec.ah and { API = { v1 = { GetAuctionPriceByItemID = function(caller, id)
-        assert(caller == "Gulli-FarmTrack"); return W.ah[id] end } } } or nil
+        assert(caller == "Gulli-FarmTrack"); return W.ah[id] end,
+        GetAuctionAgeByItemID = function(_, id) return W.ahAge[id] end } } } or nil
+    -- Where the character is: W.zone (the zone's name), W.inst ({ name, id, kind } inside a
+    -- dungeon or raid), W.resting, W.afk, W.dead; W.repair is the vendor's repair quote.
+    W.zone, W.inst, W.resting, W.afk, W.dead, W.repair = spec.zone or "Tanaris", spec.inst, spec.resting or false, false, false, 0
+    UnitGUID = function(u) if u == "player" then return spec.guid or "Player-1-0001" end end
+    GetRealZoneText = function() return W.inst and W.inst.name or W.zone end
+    IsInInstance = function() if W.inst then return true, W.inst.kind or "party" end return false, "none" end
+    GetInstanceInfo = function()
+        if W.inst then return W.inst.name, W.inst.kind or "party", 1, "", 5, 0, false, W.inst.id end
+        return W.zone, "none", 0, "", 0, 0, false, 0
+    end
+    IsResting = function() return W.resting end
+    UnitIsAFK = function() return W.afk end
+    UnitIsDeadOrGhost = function() return W.dead end
+    GetRepairAllCost = function() return W.repair, W.repair > 0 end
+    GulliInstanceLimit = nil
     -- a slot without a profession is nil, as in the game: Enchanting is the second profession here
     GetProfessions = function() if spec.enchanter then return nil, 1 end end
     GetProfessionInfo = function() return "Enchanting", "icon", 100, 300, 0, 0, 333 end
@@ -193,13 +211,21 @@ function W.Craft(spell, used, made)
     W.Fire("BAG_UPDATE_DELAYED")
 end
 
+-- The character goes into a dungeon (W.Enter({ name, id })) or out into a zone (W.Enter(nil, zone)).
+function W.Enter(inst, zone)
+    W.inst = inst
+    if zone then W.zone = zone end
+    W.Fire("ZONE_CHANGED_NEW_AREA")
+    W.RunTimers()
+end
+
 function W.Money(n)
     W.money = W.money + n
     W.Fire("PLAYER_MONEY")
 end
 
 function Load()
-    return W.Load("Gulli-FarmTrack", { "Locales.lua", "Core.lua", "Skin.lua", "UI.lua" })
+    return W.Load("Gulli-FarmTrack", { "Locales.lua", "Core.lua", "Farm.lua", "Skin.lua", "UI.lua" })
 end
 
 dofile("tests/protected.lua")(W)
