@@ -81,11 +81,14 @@ local function newSession(t)
     return { t = t, active = 0, lastActive = t, items = {}, made = {}, used = {}, money = 0, reached = {} }
 end
 
-function ns.Start(t)
+-- byHand: the player asked for it (New on the panel, the window or /gft reset), so the panel
+-- stays on the screen with its zeros instead of going until the first loot.
+function ns.Start(t, byHand)
     t = t or time()
     -- what the session before farmed joins the numbers by place first
     if ns.s and ns.CommitSession then ns.CommitSession(t) end
     ns.s = newSession(t)
+    if byHand then ns.s.byHand = true end
     if ns.cdb then ns.cdb.s = ns.s end
     ns.last, ns.lastMoney = ns.CountBags(), money()
     if ns.Dirty then ns.Dirty() end
@@ -867,7 +870,7 @@ function ns.Slash(msg)
         ns.TogglePause()
         say(ns.Paused() and L.PAUSED_NOW or L.CONTINUED_NOW)
     elseif cmd == "reset" then
-        ns.Start()
+        ns.Start(nil, true)
         say(L.NEW_SESSION_DONE)
         if ns.Refresh then ns.Refresh() end
     elseif cmd == "debug" then
