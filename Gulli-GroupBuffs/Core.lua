@@ -548,8 +548,9 @@ end
 ---- Camp Benefits and other auras that block a weaker buff ------------------------
 
 -- Forever's camp gives stats in one aura (spell CAMP_SPELL, lines such as "First Aid Kit:
--- Stamina increased by 34."). The game refuses a weaker buff of the same stat ("A more
--- powerful spell is already active"), so such a buff is not missing.
+-- Stamina increased by 34."). Since the hotfix of 2026-12-18 a class buff of the same stat
+-- always lands and holds the camp's part at 0 until it ends, even a weaker rank, so a buff
+-- the camp already covers is not missing: casting it would only lower the stat.
 ns.CAMP_SPELL = 1229741
 -- Rank 1 id -> the stat it raises (1 Strength .. 5 Spirit) and { spell id, amount, level } per rank.
 ns.STAT_BUFFS = {
