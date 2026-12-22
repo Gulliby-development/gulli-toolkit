@@ -16,22 +16,24 @@ ns.DE_CUT = 0.95      -- what is left of a material's auction price after the au
 ns.DE_SHARE = 0.9     -- gear is bought to disenchant up to this share of what it gives on average
 ns.MAT_SHARE = 0.1    -- a material's price is the lot this share of the units on sale reaches
 ns.MAT_DAYS = 1       -- days a material price read from its lots counts
+ns.MAT_OLD = 3600     -- seconds it stands against a lowest buyout seen after it
 ns.SPIKE = 1.25       -- a material never counts for more than this times its usual price
 ns.SPIKE_DAYS = 3     -- days of prices it takes to know the usual one
 
 function ns.Today(now) return math.floor((now or time()) / 86400) end
 
 -- A market is { at = when the whole market was last read, n = items, items = { [id] = entry } },
--- an entry { day, price, quantity, "older,prices,newest,first" }.
+-- an entry { day, price, quantity, "older,prices,newest,first", when it was seen }; an entry of an
+-- older version has no time.
 function ns.NewMarket() return { n = 0, items = {} } end
 
 -- The lowest buyout of one unit seen now. A later look on the same day replaces the price (it is
 -- the market now); the first look of a new day moves the old price into the history.
-function ns.NotePrice(market, id, price, qty, day)
+function ns.NotePrice(market, id, price, qty, day, at)
     if not (market and id and price and price > 0) then return end
     local e = market.items[id]
     if not e then
-        market.items[id] = { day, price, qty or 0, "" }
+        market.items[id] = { day, price, qty or 0, "", at }
         market.n = (market.n or 0) + 1
         return
     end
@@ -45,7 +47,13 @@ function ns.NotePrice(market, id, price, qty, day)
         e[4] = table.concat(kept, ",")
         e[1] = day
     end
-    e[2], e[3] = price, qty or 0
+    e[2], e[3], e[5] = price, qty or 0, at
+end
+
+-- When a price was seen: its time, for an entry of an older version the start of its day.
+function ns.SeenAt(market, id)
+    local e = market and market.items[id]
+    return e and (tonumber(e[5]) or e[1] * 86400) or nil
 end
 
 -- The price of one and its age in days; nil when the item was never seen.
@@ -131,13 +139,16 @@ function ns.HeldPrice(list, id, price)
 end
 
 -- What one unit of a material sells for: the share price read from its lots in the last MAT_DAYS
--- days, else the lowest buyout the scans noted, each held at its usual level. Returns the price,
--- its age in days, whether it was held, and "lots" or "low".
+-- days, else the lowest buyout the scans noted, each held at its usual level. A lowest buyout seen
+-- more than MAT_OLD seconds after the lots wins: the lots were not read again since, and the price
+-- may have dropped (#1360). Returns the price, its age in days, whether it was held, and "lots" or
+-- "low".
 function ns.MatValue(market, id, day)
     if not market then return nil end
     local mats = type(market.mats) == "table" and type(market.mats.items) == "table" and market.mats or nil
     local price, age = ns.PriceOf(mats, id, day)
-    if price and age <= ns.MAT_DAYS then
+    local newer = price and (ns.SeenAt(market, id) or 0) - ns.SeenAt(mats, id) > ns.MAT_OLD
+    if price and age <= ns.MAT_DAYS and not newer then
         local held, was = ns.HeldPrice(mats, id, price)
         return held, age, was, "lots"
     end

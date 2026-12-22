@@ -1294,6 +1294,88 @@ test("a scan reads the materials' lots first and values gear with them, each mat
     eq(#w.searches, 0, "no material is read, and nothing sells to a vendor for more")
 end)
 
+test("a lowest buyout seen long after a material's lots wins over them (#1360)", function()
+    Fake({})
+    local ns = Load()
+    local m = ns.NewMarket()
+    local mats = ns.MatMarket(m)
+    local t = 100 * 86400
+    -- the shard of the report: yesterday's lots, today's browse at a third
+    ns.NotePrice(mats, 1, 24387, 436, 100, t)
+    ns.NotePrice(m, 1, 7959, 1889, 101, t + 90000)
+    local price, _, _, from = ns.MatValue(m, 1, 101)
+    eq(price, 7959); eq(from, "low")
+    -- the same without times, as an older version saved it
+    mats.items[1][5], m.items[1][5] = nil, nil
+    eq(ns.MatValue(m, 1, 101), 7959, "an old save goes by its days")
+    -- the same day, hours later
+    ns.NotePrice(mats, 2, 500, 10, 100, t)
+    ns.NotePrice(m, 2, 200, 10, 100, t + ns.MAT_OLD + 1)
+    eq(ns.MatValue(m, 2, 100), 200)
+    -- a bait lot in the scan that read the lots changes nothing
+    ns.NotePrice(m, 2, 1, 10, 100, t + 60)
+    eq(ns.MatValue(m, 2, 100), 500)
+end)
+
+test("Scan now reads every material that is due; a scan by itself the ones read longest ago", function()
+    local w = Fake(deMarket())
+    local ns = Load()
+    local all = ns.Skin.DE_MATERIALS
+    local m = ns.Market()
+    local mats = ns.MatMarket(m)
+    for i, id in ipairs(all) do
+        ns.NotePrice(m, id, 100, 1, ns.Today(), w.now)
+        ns.NotePrice(mats, id, 100, 1, ns.Today(), w.now - i * 1000)   -- the last of the table is the oldest
+    end
+    local first = ns.MatsToRead(w.now, ns.MAT_STEP)
+    eq(#first, ns.MAT_STEP)
+    for i = 1, ns.MAT_STEP do eq(first[i], all[#all + 1 - i]) end
+    w.ScanAll(ns)
+    local read = {}
+    for _, key in ipairs(w.searches) do read[key.itemID] = true end
+    for _, id in ipairs(all) do assert(read[id], "not read after Scan now: " .. id) end
+end)
+
+test("a line already found is valued again when its material gets cheaper, and a click checks it", function()
+    local w = Fake(deMarket())
+    local ns = Load()
+    w.ScanAll(ns)
+    ns.SetView("d")
+    local axe = ns.Shown("d")[1]
+    eq(axe.id, AXE); eq(axe.value, math.floor(3000 * ns.DE_CUT))
+    local mats = ns.MatMarket(ns.Market())
+    -- a little cheaper: the line stays with its new worth
+    ns.NotePrice(mats, GLIMMER, 2600, 4, ns.Today(), w.now)
+    ns.Revalue()
+    eq(axe.value, math.floor(2600 * ns.DE_CUT)); eq(axe.gain, axe.value - 2000)
+    eq(axe.cap, ns.DisenchantCap(axe.value)); eq(axe.sellEach, axe.value)
+    -- the price falls and nothing valued the list yet: the click buys nothing
+    ns.NotePrice(mats, GLIMMER, 1000, 4, ns.Today(), w.now)
+    local calls = #w.calls
+    ns.Click(axe)
+    eq(axe.state, "lose"); eq(#w.calls, calls, "no bid")
+    -- an open line that no longer pays leaves the list, the others stay
+    axe.state = nil
+    ns.Revalue()
+    for _, line in ipairs(ns.lines) do assert(line ~= axe, "a line at a loss stayed") end
+    assert(#ns.Shown("d") >= 1, "the vests still pay")
+end)
+
+test("the rest of a lot keeps the buying limit and the item level after a purchase", function()
+    local w = Fake(deMarket())
+    local ns = Load()
+    w.ScanAll(ns)
+    ns.SetView("d")
+    local vest
+    for _, line in ipairs(ns.Shown("d")) do if line.auction == 801 then vest = line end end
+    local cap, level = vest.cap, vest.level
+    assert(cap and level)
+    ns.Click(vest)
+    w.Fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 801)
+    local r = ns.refetchWant or ns.refetch
+    eq(r.cap, cap); eq(r.level, level)
+end)
+
 test("gear is bought to disenchant only up to nine tenths of what it gives", function()
     local worth = math.floor((0.8 * 1.5 * 400 + 0.2 * 1.5 * 900) * 0.95)   -- 712
     local w = Fake(deMarket({ browse = { { SDUST, 400 }, { LMAGIC, 900 }, { RING, 600 } },
