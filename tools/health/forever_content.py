@@ -1,6 +1,6 @@
 """Does every module keep up with the WoW Forever data in QuestieDB?
 
-    python3 tools/health/forever_content.py <questiedb> [--out report.md] [--update-seen]
+    python3 tools/health/forever_content.py <questiedb> [--att <AllTheThings>] [--out report.md] [--update-seen]
 
 1. Dungeons: the dungeons of DungeonPrep's generator (`DUNGEONS` in
    tools/dungeonprep/build_data.py) are the list. Bulletin (`ns.DUNGEONS`)
@@ -48,6 +48,11 @@
 11. Boss names: every boss of the Dungeon Journal has its name in every language
    (tools/dungeonprep/boss_names.py: Wowhead's WoW Forever pages, Polish ours).
 
+12. Atlas Treasury's reputations (only with --att): every faction the client's items ask a standing
+   with is in Gulli-Treasury/Data.lua, with every such item WoW Forever gives. A faction it lacks
+   gets its quartermaster in QUARTERMASTERS of tools/treasury/build_data.py; an item that was
+   looked at and is no faction's ware goes into REP_SEEN below with the reason.
+
 Prints the report (empty when all is well) and writes it to --out.
 """
 import ast
@@ -63,6 +68,7 @@ RECIPES_SEEN = os.path.join(HERE, "recipes_seen.txt")
 CRAFT_DATA = os.path.join(ROOT, "Gulli-CraftProfit", "Data.lua")
 WOWHEAD = os.path.join(ROOT, "tools", "craftprofit", "wowhead-professions.json")
 WOWHEAD_DAYS = 60
+TREASURY = os.path.join(ROOT, "Gulli-Treasury", "Data.lua")
 BIS = os.path.join(ROOT, "tools", "bislist", "wowtbc.json")
 BIS_DAYS = 21
 PATTERN = re.compile(r"^(Pattern|Plans|Recipe|Formula|Schematic|Manual): ")
@@ -360,6 +366,49 @@ def check_boss_names():
     return ["- %d bosses: %s" % (len(miss), " ".join(map(str, miss[:30])))] if miss else []
 
 
+def load_tool(name, *path):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(name, os.path.join(ROOT, "tools", *path))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+# Items the client ties to a standing that are no ware of the faction: item -> why.
+REP_SEEN = {
+    20310: "Flayed Demon Skin: a quest item of Desolace",
+    12698: "Plans: Dawnbringer Shoulders: a world drop",
+}
+
+
+def check_reputations(att, path=TREASURY):
+    """Factions and faction items of the client's item export that Atlas Treasury lacks."""
+    build = load_tool("treasury_data", "treasury", "build_data.py")
+    items = load_tool("items_check", "items", "check.py")
+    asked = build.rep_items(att)
+    if not asked:
+        return ["- No item export in the AllTheThings checkout (.config/exports/ItemDB.lua): "
+                "Atlas Treasury's reputations were not checked."]
+    src = open(path, encoding="utf-8").read()
+    have = {}
+    for m in re.finditer(r"^\[(\d+)\]=\{\n((?:\{.*\},\n)+)\}", src, re.M):
+        have[int(m.group(1))] = {int(x) for x in re.findall(r"^\{(\d+),", m.group(2), re.M)}
+    known = {int(x) for x in re.findall(r'^\{(\d+),"[^"]*","[AH]*","\w+"\}', src, re.M)}
+    lines = []
+    for fid, found in sorted(asked.items()):
+        wares = {i: v for i, v in found.items() if i not in REP_SEEN and i not in build.SOD_ITEMS}
+        if fid not in known:
+            # a faction so new that no source lists its wares yet still counts
+            wares = {i: v for i, v in wares.items() if items.status(i)[0] != "dead"}
+            if wares:
+                lines.append("- Faction %d is not in Atlas Treasury: %s" % (
+                    fid, ", ".join("%d %s" % (i, v[2]) for i, v in sorted(wares.items()))))
+            continue
+        lines += ["- %d %s of faction %d" % (i, v[2], fid) for i, v in sorted(wares.items())
+                  if i not in have.get(fid, ()) and items.given(i)]
+    return lines
+
+
 def main(argv):
     if not argv or argv[0].startswith("-"):
         print(__doc__)
@@ -367,6 +416,7 @@ def main(argv):
     qdb, out = argv[0], None
     if "--out" in argv:
         out = argv[argv.index("--out") + 1]
+    rep_lines = check_reputations(argv[argv.index("--att") + 1]) if "--att" in argv else []
     dungeon_lines, prep_areas = check_dungeons()
     area_lines, areas = check_areas(qdb, prep_areas)
     recipe_lines, recipes = check_recipes(qdb)
@@ -436,6 +486,12 @@ def main(argv):
                    "tools/dungeonprep/boss-names-pl.json and run `boss_names.py`.", ""] + name_lines + [""]
     if tip_lines:
         report += ["### Worth It: what to do", ""] + tip_lines + [""]
+    if rep_lines:
+        report += ["### Atlas Treasury reputations", "",
+                   "Give the faction its quartermaster (QUARTERMASTERS or FACTION_VENDORS in "
+                   "tools/treasury/build_data.py), its icon and level in Gulli-Treasury/Core.lua, and run the "
+                   "generator; an item that is no ware goes into REP_SEEN in "
+                   "tools/health/forever_content.py.", ""] + rep_lines + [""]
     if bis_lines:
         report += ["### My BiS List", ""] + bis_lines + [""]
     if real_lines:

@@ -1123,7 +1123,7 @@ ns.CRAFT_MIN = 3                                          -- recipes that make a
 -- The level a faction is worked on at, where the data cannot tell (an estimate, only for the order).
 ns.FACTION_LEVEL = { [609] = 60, [529] = 60, [576] = 60, [589] = 60, [2765] = 60, [2747] = 60, [2819] = 60,
                      [729] = 60, [730] = 60, [509] = 60, [510] = 60, [889] = 60, [890] = 60,
-                     [2827] = 45, [87] = 45, [21] = 45, [92] = 35, [93] = 35, [470] = 25, [630] = 55 }
+                     [2827] = 45, [87] = 45, [21] = 45, [92] = 35, [93] = 35, [470] = 25, [630] = 55, [369] = 45, [577] = 55 }
 -- A faction's picture. The game has none per faction, so each one gets a game icon that shows
 -- who they are: a city its crest, Timbermaw a furbolg, Booty Bay a goblin. Every icon is in the
 -- WoW Forever client (checked against the `forever` branch of wow-ui-textures). A new faction of
@@ -1146,7 +1146,8 @@ ns.FACTION_ICON = {
     [730] = FI .. "INV_Jewelry_StormPikeTrinket_05", [509] = FI .. "Achievement_BG_winAB",
     [510] = FI .. "Achievement_BG_winAB", [889] = FI .. "Achievement_BG_winWSG",
     [890] = FI .. "Achievement_BG_winWSG", [2798] = FI .. "INV_BannerPVP_01", [2799] = FI .. "INV_BannerPVP_02",
-    [2819] = FI .. "Ability_Hunter_Pet_Owl",
+    [2819] = FI .. "Ability_Hunter_Pet_Owl", [369] = FI .. "INV_Gizmo_GoblinBoomBox_01",
+    [577] = FI .. "INV_Ammo_Snowball",
 }
 ns.FACTION_ICON_OTHER = FI .. "INV_Misc_Note_02"
 function ns.FactionIcon(id) return ns.FACTION_ICON[id] or ns.FACTION_ICON_OTHER end

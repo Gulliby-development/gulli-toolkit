@@ -75,7 +75,7 @@ jobs:
 
       - name: Modules against the Forever data
         run: |
-          python3 tools/health/forever_content.py /tmp/questiedb --out /tmp/forever.md
+          python3 tools/health/forever_content.py /tmp/questiedb --att /tmp/att --out /tmp/forever.md
           cat /tmp/forever.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Tests on the new data
