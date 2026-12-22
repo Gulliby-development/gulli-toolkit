@@ -705,4 +705,118 @@ test("quest mob button: shows from the hub's switch while a quest needs a mob, c
     eq(holder:IsShown(), false, "paused from the hub")
 end)
 
+-- W.bag: a list of { id, name, quest, active } in the backpack; Look is one bag change.
+local function starters(bag, db)
+    W.bag = bag
+    Fake({ db = db })
+    C_Container = {
+        GetContainerNumSlots = function(b) return b == 0 and #W.bag or 0 end,
+        GetContainerNumFreeSlots = function() return 0, 0 end,
+        GetContainerItemInfo = function(b, s)
+            local it = b == 0 and W.bag[s]
+            return it and { itemID = it[1], stackCount = 1, quality = 1, hyperlink = it[2] and ("|Hitem:" .. it[1] .. "|h[" .. it[2] .. "]|h") }
+        end,
+        GetContainerItemQuestInfo = function(_, s)
+            local it = W.bag[s]
+            return { isQuestItem = it[3] ~= nil, questID = it[3], isActive = it[4] or false }
+        end,
+    }
+    W.doneQuests = {}
+    C_QuestLog.IsQuestFlaggedCompleted = function(id) return W.doneQuests[id] or false end
+    local reg
+    W.fed = {}
+    GulliToolkit = { Register = function(t) reg = t end, Notify = function(_, t) W.fed[#W.fed + 1] = t end }
+    GulliHUD = nil
+    local ns = Load()
+    W.toasts, W.closed = {}, 0
+    ns.Skin.Toast = function(o)
+        W.toasts[#W.toasts + 1] = o
+        return { IsShown = function() return true end, Dismiss = function() W.closed = W.closed + 1 end }
+    end
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    W.RunTimers()
+    return ns, reg
+end
+local function look(...)
+    W.now = W.now + 1
+    W.bag = { ... }
+    W.Fire("BAG_UPDATE_DELAYED")
+end
+local OLD, NOTE, CLOTH = { 1, "Old Letter", 50 }, { 2, "Torn Note", 60 }, { 3, "Linen Cloth" }
+
+test("quest starter item: a new one shows one card, never one the character came with", function()
+    local ns = starters({ OLD })
+    eq(#W.toasts, 0, "the first look only notes")
+    look(OLD, CLOTH)
+    eq(#W.toasts, 0, "plain loot")
+    look(OLD, CLOTH, NOTE)
+    eq(#W.toasts, 1)
+    assert(W.toasts[1].title:find("Torn Note", 1, true))
+    eq(#W.fed, 1, "and a line in the hub")
+    look(OLD, NOTE)
+    look(OLD)
+    look(OLD, NOTE)
+    eq(#W.toasts, 1, "once a session")
+    W.Fire("QUEST_ACCEPTED", 60)
+    eq(W.closed, 1, "the quest was taken: the card goes")
+    eq(#W.did, 0, "it never starts the quest itself")
+end)
+
+test("quest starter item: nothing for a quest in the log, done or ignored, or with the switch off", function()
+    local ns = starters({})
+    W.doneQuests[60] = true
+    ns.db.ignoreQuest[70] = "Ignored"
+    look(NOTE, { 4, "Known Letter", 65, true }, { 5, "Ignored Letter", 70 })
+    eq(#W.toasts, 0)
+    ns.db.starter = false
+    look(NOTE, OLD)
+    eq(#W.toasts, 0)
+    ns.db.starter = true
+    look(NOTE, OLD, { 6, "New Letter", 80 })
+    eq(#W.toasts, 1, "only the item that came after it was turned on")
+end)
+
+test("quest starter item: a fight holds the card, and a used item gets none", function()
+    starters({})
+    W.combat = true
+    look(NOTE)
+    eq(#W.toasts, 0)
+    W.combat = false
+    W.Fire("PLAYER_REGEN_ENABLED")
+    eq(#W.toasts, 1)
+    W.combat = true
+    look(NOTE, OLD)
+    look(NOTE)
+    W.combat = false
+    W.Fire("PLAYER_REGEN_ENABLED")
+    eq(#W.toasts, 1, "gone before the fight ended")
+end)
+
+test("quest starter item: an item the client still loads is looked at again; a secret answer is left alone", function()
+    starters({})
+    look({ 2, nil, 60 })
+    eq(#W.toasts, 0)
+    W.bag = { NOTE }
+    W.now = W.now + 1
+    W.Fire("BAG_UPDATE")
+    W.RunTimers()
+    eq(#W.toasts, 1)
+    issecretvalue = function(v) return v == 50 end
+    look(NOTE, OLD)
+    issecretvalue = nil
+    eq(#W.toasts, 1)
+end)
+
+test("quest starter item: a paused module does nothing, and tells nothing late", function()
+    local _, reg = starters({})
+    reg.pause(true)
+    look(NOTE)
+    eq(#W.toasts, 0)
+    reg.pause(false)
+    look(NOTE, CLOTH)
+    eq(#W.toasts, 0)
+    look(NOTE, CLOTH, OLD)
+    eq(#W.toasts, 1)
+end)
+
 W.finish()
