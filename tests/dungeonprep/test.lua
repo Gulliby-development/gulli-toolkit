@@ -5044,15 +5044,23 @@ end)
 test("boss health: the game's number wins over the data, a log's is about, a secret one is left alone", function()
     local W = Fake({})
     local ns = Load()
+    local bosses = ns.Data.boss
     journal(ns)
     table.insert(ns.Data.boss.DM, { 599, "Marisa du'Paige", "", 18, 18, 0, 1, {}, {} })
-    local tangle = ns.Data.health and ns.Data.health[259904]
-    eq(tangle and tangle[1], 514083, "the raid hotfixes of 2026-12-11 (20%) and 2026-12-16 (10%) are taken off a log made before them")
-    eq(tangle and tangle[6], 28, "and named as one share: two cuts multiply")
-    local ony = ns.Data.health and ns.Data.health[10184]
-    eq(ony and ony[1], 4049523, "Onyxia less the 33% of 2026-12-16")
-    local king = ns.Data.health and ns.Data.health[256409]
-    eq(king and king[6], 40, "the Wild King's 60% of 2026-12-16 was a typo: Blizzard meant 40% (2026-12-17)")
+    for _, key in ipairs({ "HYJAL", "BARROW", "ONYXIA" }) do
+        for _, b in ipairs(bosses[key]) do
+            local h = ns.Data.health[b[1]]
+            assert(h and h[1] > 0 and h[2] == "l", b[2] .. " has a health read from kills")
+            assert(ns.Data.ctype[b[1]], b[2] .. " has a creature type")
+            assert(not h[5] or ns.L["HP_NOTE_" .. h[5]], b[2] .. ": its note has a text")
+        end
+    end
+    eq(ns.Data.health[259904][1], 514058, "Tangleclaw from kills after the hotfix of 2026-12-16")
+    eq(ns.Data.health[259904][6], nil, "so no cut is taken off any more")
+    eq(ns.Data.health[257638][5], "SHARED", "Sylvestris and Stormwraith share one health")
+    eq(ns.Data.health[259905][5], "SHARED", "and so do Ravus and Darlissa")
+    eq(ns.Data.health[250078][5], "ENDS", "Nythus: the full bar, though the fight ends before it is empty")
+    eq(ns.L.CTYPE, "CTYPE", "the type line is its icon and the type, without the word Type")
     ns.Data.health = { [639] = { 4168, "w" }, [599] = { 1881199, "l", 20, 3, "VARIES" } }
     eq(ns.HealthText(ns.Health(639)), ns.L.HP:format("4,168"), "Wowhead's number as it is")
     local hp, src, row = ns.Health(599)

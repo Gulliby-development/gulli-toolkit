@@ -1943,7 +1943,7 @@ local function fillBossPage()
     local typeName = ns.CreatureTypeName(b.ctype)
     p.ctype:SetShown(typeName ~= nil)
     p.ctype:SetHeight(typeName and 18 or 1)
-    p.ctype.text:SetText(typeName and L.CTYPE:format(typeName) or "")
+    p.ctype.text:SetText(typeName or "")
     if typeName then p.ctype.icon:SetIcon(ns.CREATURE_ICON[b.ctype]) end
     p.ctype.tip = typeName and (b.ctypeSrc == "seen" and L.CT_SEEN or L.CT_WOWHEAD)
     for i, row in ipairs(p.spells) do
