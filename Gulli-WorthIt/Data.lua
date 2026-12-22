@@ -50,6 +50,7 @@ D.rewards = {
 {260307,"bag",93269}, -- Hyjal Postal Satchel
 {10959,"bag",3628}, -- Demon Hide Sack
 {226697,"bag",84146}, -- Red Bag
+{294110,"bag",99602}, -- Big Bauble Bag
 {221315,"secret",-221315}, -- Traveler's Symbols
 {268109,"secret",-268109}, -- Musical Gustjumper
 {282047,"secret",-282047}, -- Baby Crocolisk
@@ -743,6 +744,7 @@ D.quest = {
 [93176]={"My Little Friends",35,25,0,0,"","Amaryllis Webb",8,25.2,54,"Amaryllis Webb",8,25.2,54,405,52.5,58.3},
 [93197]={"Mending Communications",58,56,0,0,"","Sebelia",616,70.9,51.5,"Innkeeper Vizzie",618,61.4,38.8,0,0,0},
 [93269]={"Top of the Post",58,56,0,0,"","Innkeeper Vizzie",618,61.4,38.8,"Sebelia",616,70.9,51.5,0,0,0},
+[93314]={"The Gods of the Summit",60,60,0,0,"","Jereman",16597,0,0,"Jereman",16597,0,0,16597,0,0},
 [93406]={"Unfrozen Deliveries",56,56,0,0,"","Innkeeper Vizzie",618,61.4,38.8,"Innkeeper Vizzie",618,61.4,38.8,618,65.3,39.6},
 [93461]={"Welcome to Shen'dar Village",6,4,4294967373,0,"A","Constable Aonda",16593,45.7,45.5,"Constable Aonda",16593,45.7,45.5,16593,45,46.4},
 [93791]={"Speak with Belann",10,10,4294967373,128,"A","Anathamaas Aetherwind",16593,65.9,80.6,"Belann Windwood",16593,62.9,77.4,0,0,0},
@@ -804,6 +806,8 @@ D.quest = {
 [97926]={"Making Do",17,13,4294967373,0,"A","Baros Alexston",1519,57.7,47.9,"Thundris Windweaver",148,37.4,40.1,0,0,0},
 [99053]={"Escaping Ban'ethil",10,4,4294967373,0,"A","Sentinel Lynessa Duskblossom",141,44.7,58.9,"Sentinel Kyra Starsong",141,56,59.5,0,0,0},
 [99187]={"The Reliquary of Tyr",58,50,8589934770,2,"H","Knight of Mourning",85,17.6,67.6,"Knight of Mourning",85,17.6,67.6,16554,0,0},
+[99600]={"The Darkness Below",60,60,0,0,"","Jereman",16597,0,0,"Jereman",16597,0,0,16597,0,0},
+[99602]={"The Wild King Must Die",60,60,0,0,"","Jereman",16597,0,0,"Jereman",16597,0,0,16597,0,0},
 }
 
 -- Reward quest -> its chain, first step first (only chains of two steps or more).
@@ -967,6 +971,7 @@ D.chain = {
 [97449]={97447,8922,8921,8924,8925,8928,8977,97448,8929,8945,8946,8947,8948,8949,8950,9015,97449},
 [97450]={97447,8922,8921,8924,8925,8928,8977,97448,8929,8945,8946,8947,8948,8949,8950,9015,97449,8960,8961,8965,8986,8989,8994,8995,8996,8997,97450},
 [97926]={97914,97926},
+[99602]={93314,99600,99602},
 }
 
 -- Step -> the quests that may stand for it (an "any one of" earlier quest, one per side).
@@ -1500,4 +1505,5 @@ D.names = {
 [284042]="Eluvi'tor",
 [286408]="Sword of Mourning",
 [286734]="Ban'ethil Quiver",
+[294110]="Big Bauble Bag",
 }

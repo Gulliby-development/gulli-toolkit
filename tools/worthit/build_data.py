@@ -99,7 +99,16 @@ LEVEL_FIX = {97029: 14, 93161: 14}
 EXTRA = [
     (260307, 93269),  # Hyjal Postal Satchel: Top of the Post (wowhead.com/forever/quest=93269)
     (1652, 79192),    # Sturdy Lunchbox, the other choice of Stepping Stones (wowhead.com/forever/quest=79192)
+    # Big Bauble Bag, 22 slots, added to The Wild King Must Die by a hotfix
+    # (method.gg/wow-forever/how-to-get-the-big-bauble-bag-in-wow-forever)
+    (294110, 99602),
 ]
+
+# Items of EXTRA that QuestieDB does not have yet: item id -> (English name, item class, subclass).
+# Drop a row once QuestieDB has the item.
+ITEMS_HAND = {
+    294110: ("Big Bauble Bag", 1, 0),
+}
 
 # Quests that give such an item but are no one-time quest a levelling player can do.
 EXCLUDE = {
@@ -664,6 +673,8 @@ if __name__ == "__main__":
     if len(sys.argv) < 2:
         sys.exit(__doc__)
     quests, npcs, objects, items = questie.load_forever(sys.argv[1])
+    for iid, (name, cls, sub) in ITEMS_HAND.items():
+        items.setdefault(iid, {I_NAME: name, I_CLASS: cls, I_SUBCLASS: sub})
     if "--unlinked" in sys.argv:
         for iid, name, k in unlinked(items):
             print("%d # %s (%s)" % (iid, name, k))
