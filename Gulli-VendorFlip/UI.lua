@@ -237,7 +237,9 @@ end
 function ns.ScanLine()
     local s = ns.scan
     if not ns.CanScan() then return L.NO_API, 0 end
-    if s.held and s.phase ~= "idle" then return L.SCAN_HELD, 0 end
+    if s.held == "buy" and s.phase ~= "idle" then return L.SCAN_HELD, 0 end
+    -- the throttle after each search is a moment: only a long wait (another addon's queries) shows
+    if s.held == "gate" and s.phase ~= "idle" and time() - (s.heldAt or 0) >= ns.GATE_SHOW then return L.SCAN_GATE, 0 end
     local browse = s.full and L.SCAN_FULL or L.SCAN_BROWSE
     -- nobody knows how many pages the whole market has: its bar fills with the lots looked at
     -- an enchanter's scan reads the cheapest pages, then a narrow browse per kind of gear: each
@@ -304,7 +306,13 @@ local function refreshDeals()
     elseif de then dealEmpty:Set(L.EMPTY_DE)
     else dealEmpty:Set(L.EMPTY) end
     heads:SetShown(#shown > 0)
-    scanBtn:SetEnabled(ns.atAH == true and ns.CanScan() and not ns.Scanning())
+    -- while a scan runs the button stops it, so the player can buy at once
+    local running = ns.Scanning()
+    if scanBtn.running ~= running then
+        scanBtn.running = running
+        label(scanBtn, running and L.STOP_SCAN or L.REFRESH, 96)
+    end
+    scanBtn:SetEnabled(ns.atAH == true and ns.CanScan())
     bigButton()
     buyBtn:Show()
     local b = ns.buy
@@ -430,12 +438,15 @@ local function build()
     scanBtn = S.Button(dp, 120, 28)
     scanBtn:SetPoint("TOPRIGHT", 0, 0)
     label(scanBtn, L.REFRESH, 96)
-    scanBtn:SetScript("OnClick", function() ns.Scan(true) end)
+    scanBtn:SetScript("OnClick", function()
+        if ns.Scanning() then ns.CancelScan() else ns.Scan(true) end
+    end)
     scanBtn:HookScript("OnEnter", function(self)
         if not GameTooltip then return end
+        local running = ns.Scanning()
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
-        GameTooltip:SetText(L.REFRESH, 1, 1, 1)
-        GameTooltip:AddLine(L.REFRESH_TIP, nil, nil, nil, true)
+        GameTooltip:SetText(running and L.STOP_SCAN or L.REFRESH, 1, 1, 1)
+        GameTooltip:AddLine(running and L.STOP_SCAN_TIP or L.REFRESH_TIP, nil, nil, nil, true)
         GameTooltip:Show()
     end)
     scanBtn:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -479,7 +490,9 @@ local function build()
     local item = head(heads, L.COL_ITEM)
     item:SetPoint("BOTTOMLEFT", 28, 2)
     item:SetPoint("RIGHT", heads, "RIGHT", x, 0)
-    dealList = S.List(dealCard.body, ROW, makeDealRow, fillDealRow)
+    -- hundreds of lines after a scan: only the rows in sight are drawn, and the place holds
+    -- while the list is filled again
+    dealList = S.VList(dealCard.body, ROW, makeDealRow, fillDealRow)
     dealList:SetPoint("TOPLEFT", 0, -22)
     dealList:SetPoint("BOTTOMRIGHT")
     dealEmpty = S.Empty(dealCard.body)
@@ -513,7 +526,7 @@ local function build()
     head(hh, L.COL_GOT, 70, -2)
     head(hh, L.COL_PAID, 70, -2 - 70 - COL_GAP)
     head(hh, L.COL_N, W_N, -2 - 140 - 2 * COL_GAP)
-    histList = S.List(histCard.body, HIST_ROW, makeHistRow, fillHistRow)
+    histList = S.VList(histCard.body, HIST_ROW, makeHistRow, fillHistRow)
     histList:SetPoint("TOPLEFT", 0, -22)
     histList:SetPoint("BOTTOMRIGHT")
     histEmpty = S.Empty(histCard.body)

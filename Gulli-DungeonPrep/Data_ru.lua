@@ -694,6 +694,7 @@ text[97185]="Используйте Divination Scryer в центре подва
 text[97196]="Добудьте The Coldbringer's Eye в Razorfen Downs."
 text[97197]="Добудьте Fragment of the Firelands в Blackrock Depths для Alaana Stormwalker в Mulgore."
 text[97198]="Добудьте Blackmaw Ritual Totem в Blackmaw Hold."
+text[97267]="Отнесите Unsullied Owl Statuette тому, кого она заинтересует."
 text[97287]="Поговорите с Image of Archmage Modera у Dalaran."
 text[97288]="Доставьте Abominable Head Master Apothecary Faranell в Undercity."
 text[97289]="Принесите Head of the Baron к телу Othmar в Undercity."
@@ -718,6 +719,18 @@ text[98824]="Принесите Titan Relic High Explorer Magellas в Hall of Ex
 text[98969]="Отправляйтесь в Blackrock Spire и добудьте Eye of Blackhand и Eye of Drakkisath для Loren Ravenlock."
 text[98970]="Отправляйтесь в Blackrock Spire и добудьте Eye of Blackhand и Eye of Drakkisath для Loren Ravenlock."
 text[98974]="Отправляйтесь в Blackrock Spire и добудьте Eye of Blackhand и Eye of Drakkisath для Loren Ravenlock."
+text[98979]="Отправляйтесь в Stratholme и добудьте для Loren Ravenlock Mantle of The Grand Crusader и Shattered Pauldron of Rivendare."
+text[98981]="Отправляйтесь в Stratholme и добудьте для Loren Ravenlock Mantle of The Grand Crusader и Shattered Pauldron of Rivendare."
+text[99004]="Отправляйтесь в Stratholme и добудьте для Loren Ravenlock Mantle of The Grand Crusader и Shattered Pauldron of Rivendare."
+text[99008]="Отправляйтесь в Dire Maul и добудьте Blood of Immol'thar."
+text[99010]="Отправляйтесь в Dire Maul и добудьте Blood of Immol'thar."
+text[99015]="Отправляйтесь в Dire Maul и добудьте Blood of Immol'thar."
+text[99019]="Отправляйтесь на Shaper's Terrace и добудьте для Loren Ravenlock Matriarch's Beating Heart и Stone Heart of the Watcher."
+text[99020]="Отправляйтесь на Shaper's Terrace и добудьте для Loren Ravenlock Matriarch's Beating Heart и Stone Heart of the Watcher."
+text[99025]="Отправляйтесь на Shaper's Terrace и добудьте для Loren Ravenlock Matriarch's Beating Heart и Stone Heart of the Watcher."
+text[99036]="Отправляйтесь в Scholomance и добудьте Everfrost Sample и Gandling's Signet Ring."
+text[99039]="Отправляйтесь в Scholomance и добудьте Everfrost Sample и Gandling's Signet Ring."
+text[99042]="Отправляйтесь в Scholomance и добудьте Everfrost Sample и Gandling's Signet Ring."
 text[99156]="Принесите Riptear's Heart Deathguard Linnea."
 text[99187]="Отправляйтесь в Blackmaw Hold в Kalimdor и добудьте Reliquary of Tyr."
 text[99600]="Спуститесь в глубины под Hyjal и продолжите поиски Wild King."
@@ -1035,6 +1048,7 @@ tips[81790]={d="Инферналы в Felwood элитные, и их огнен
 tips[82062]={t="От Ring of Law идите на восточный мост, что ведёт на север над лавой. У маленькой жаровни слева на мосту спрыгните с перил на площадку внизу, идите вдоль стены до угла и спуститесь на каменный уступ: там стоит Rugged Traveler. Дверь на уступе ведёт дальше, к месту над Lord Incendius, обратного пути нет."}
 tips[82084]={d="Папирус падает с зомби в Zul'Farrak, перо — с совомедведей в Hinterlands. Смола медленно падает с насекомых Zukk'ash в Feralas (около 75,65); лучше всего, похоже, с рабочих и землероев."}
 tips[84330]={t="Паладины-нежить тоже могут его взять."}
+tips[84377]={h="Сдача головы даёт всей вашей фракции усиление Might of Stormwind."}
 tips[92065]={t="Достаточно нейтрального отношения с Timbermaw; цепочка начинается с Legashi Threat к югу от Ursalan."}
 tips[92066]={d="Найдите Totem of Ursoc и Totem of Ursol."}
 tips[92070]={d="Памятная вещь падает случайно с фурболгов, в том числе с тех, что у входа."}
@@ -1056,6 +1070,7 @@ tips[92749]={d="Теперь нужен Rough Dynamite, а не Coarse, как �
 tips[92752]={t="Появляется только после выполнения A Dynamite Plan."}
 tips[92753]={d="Заложите взрывчатку ближе к центру кузницы, где стоит Gilnid.",h="Выходите через чёрный ход Deadmines: сдача у южного выхода в Westfall, а не там, где задание началось."}
 tips[92819]={h="Выходите через чёрный ход Deadmines: сдача у южного выхода в Westfall."}
+tips[93314]={h="Jereman стоит внутри рейда, внизу спирального спуска к Council of Thorns."}
 tips[93404]={d="В пруду под Princess Theradras, где плавает Rotgrip, найдите маленький водяной гейзер под каменным мостом с восточной стороны и наполните флакон там.",h="Используйте воду на горящем дереве рядом с Woodwyrd, а не на NPC."}
 tips[93604]={d="Заходить не нужно: предмет в шатре перед порталом. Перед порталом поднимитесь по пандусу; щелчок по предмету вызывает противника, с которого падает предмет задания."}
 tips[93680]={d="Сундук в двухэтажном доме к западу от огороженного лагеря на холме (около 16,89 в Alterac Mountains): вторая комната на первом этаже, в глубине у лестницы."}
@@ -1099,6 +1114,7 @@ tips[95791]={t="Его даёт Krazek на верхнем этаже тавер
 tips[95810]={h="Сдавайте на другом раскопе, Whelgar's Excavation Site на западе Wetlands (около 34,40), а не в подземелье."}
 tips[95925]={d="Используйте набор у: Pillar of Assimilation (зона последнего босса, восток), Achromatic Crystal в смоляной яме к востоку от входа, Western Gates за титанозавром, Regrowth Vestibule (северный храм Vitrix) и Stone Watcher к востоку от Western Gates."}
 tips[95926]={t="Anya Rince (уровень 52) рядом может напасть."}
+tips[96088]={d="Спрыгните к драконам, убейте всех, кроме одной группы, и двух больших драконов перед Shade. Последнюю группу бейте прямо на нём: он проснётся примерно через 30 секунд."}
 tips[96334]={d="Шанс выпадения низкий; игрокам понадобилось несколько заходов."}
 tips[96335]={t="Не убивайте The Questioner до этого, иначе задание не появится.",d="Шанс выпадения низкий.",h="Когда группа его освободит, Mason Connery ждёт у входа в Alcaz Prison: сдайте задание ему там."}
 tips[96337]={h="Moonbrook полон Defias. Если Box ничего не предлагает, спросите Nazgrel."}
@@ -1124,6 +1140,7 @@ tips[97185]={d="Несколько паладинов в одной группе
 tips[97196]={d="Обыщите его вскоре после первого в группе: игроки пишут, что через 30 секунд его уже нельзя обыскать."}
 tips[97197]={d="Падает с Magmus в конце Blackrock Depths."}
 tips[97198]={d="Найдите Blackmaw Ritual Totem."}
+tips[97267]={t="Падает с обычных врагов рейда, например с ледяных элементалей рядом с Chillhowl.",h="Thera Duskwhisper стоит рядом с интендантом. Задание можно выполнить только один раз."}
 tips[97287]={h="Сдайте его образу Archmage Modera у входа в канализацию; в город не заходите."}
 tips[97288]={d="Поднимитесь по лестнице справа к зелёному пруду с трубами и мостками и используйте предмет рядом с Ganoosh."}
 tips[97289]={d="Питающая трубка наверху, над поганищем, у тропы с зелёной жижей на западе (около 44,62)."}
@@ -1135,5 +1152,11 @@ tips[98423]={t="Начинается с каменного предмета за
 tips[98815]={t="Сначала выполните Young Crocolisk Skins для James Halloran.",d="Полной группой бегайте по высокой траве, чтобы появилось больше ящеров."}
 tips[98823]={h="Muln Earthfury в самом большом шатре Camp Grev'rek на Skywatcher Plateau; подъём начинается у 39.7,16.9."}
 tips[98824]={d="Нужна Titan Relic с последнего босса подземелья, а не с раскопа. Если её нет, откажитесь от задания и возьмите снова."}
+tips[98969]={t="Сначала поговорите с Loren Ravenlock, тогда появится задание.",d="Оба босса в Upper Blackrock Spire, глаза падают всегда."}
+tips[98970]={t="Сначала поговорите с Loren Ravenlock, тогда появится задание.",d="Оба босса в Upper Blackrock Spire, глаза падают всегда."}
+tips[98974]={t="Сначала поговорите с Loren Ravenlock, тогда появится задание.",d="Оба босса в Upper Blackrock Spire, глаза падают всегда."}
+tips[98979]={d="Наплечник падает с Baron Rivendare на стороне нежити, мантия с Balnazzar на стороне живых. Оба предмета падают всегда."}
+tips[98981]={d="Наплечник падает с Baron Rivendare на стороне нежити, мантия с Balnazzar на стороне живых. Оба предмета падают всегда."}
+tips[99004]={d="Наплечник падает с Baron Rivendare на стороне нежити, мантия с Balnazzar на стороне живых. Оба предмета падают всегда."}
 tips[99156]={d="Riptear впадает в ярость примерно при 20% здоровья; оставьте оглушение на этот момент."}
 tips[99187]={d="С босса падает только один Reliquary of Tyr."}

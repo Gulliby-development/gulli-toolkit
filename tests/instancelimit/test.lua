@@ -647,6 +647,26 @@ test("the Runs page compares runs: best time, mean, gold per hour, best boss spl
     eq(#ns.RunItems(), 4)
 end)
 
+test("GulliInstanceLimit gives other addons the hour's count and the entry the player is in", function()
+    Fake({ now = 1000 })
+    local ns = Load()
+    eq(GulliInstanceLimit.api, 1)
+    eq(GulliInstanceLimit.Run(), nil, "outside a dungeon there is no entry")
+    local st = GulliInstanceLimit.Status()
+    eq(st.hour, 0); eq(st.limit, ns.db.limit); eq(st.nextFree, 0)
+    W.Go("Stratholme", "party", 329)
+    W.now = 1100
+    local run = GulliInstanceLimit.Run()
+    eq(run.name, "Stratholme"); eq(run.map, 329); eq(run.t, ns.db.entries[1].t)
+    run.t = 5
+    eq(GulliInstanceLimit.Run().t, ns.db.entries[1].t, "a copy: a reader cannot change the entry")
+    st = GulliInstanceLimit.Status()
+    eq(st.hour, 1); eq(st.nextFree, ns.db.entries[1].t + ns.HOUR - 1100)
+    W.Go("Eastern Plaguelands", "none", 0)
+    eq(GulliInstanceLimit.Run(), nil, "left the dungeon")
+    eq(GulliInstanceLimit.Status().hour, 1, "the entry still counts for its hour")
+end)
+
 test("every language has every key, with the same placeholders", function()
     Fake({})
     W.CheckLocales(Load())

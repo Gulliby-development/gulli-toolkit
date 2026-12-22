@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-11",
+ "generated": "2026-12-20",
  "site": "https://www.wowhead.com/forever",
  "sourceNames": {
   "1": "crafted",
@@ -84,7 +84,7 @@
       150
      ],
      "learnedat": 80,
-     "trainingcost": 250,
+     "trainingcost": 263,
      "source": [
       6
      ],
@@ -1140,6 +1140,7 @@
      "trainingcost": null,
      "source": [
       2,
+      16,
       21
      ],
      "pattern": 2881,
@@ -1484,7 +1485,7 @@
       55
      ],
      "learnedat": 40,
-     "trainingcost": 100,
+     "trainingcost": 105,
      "source": [
       6
      ],
@@ -2029,7 +2030,8 @@
      "learnedat": 125,
      "trainingcost": null,
      "source": [
-      2
+      2,
+      16
      ],
      "pattern": 3612,
      "patternSource": {
@@ -2148,7 +2150,8 @@
      "learnedat": 150,
      "trainingcost": null,
      "source": [
-      2
+      2,
+      16
      ],
      "pattern": 3866,
      "patternSource": {
@@ -2295,7 +2298,8 @@
      "learnedat": 175,
      "trainingcost": null,
      "source": [
-      2
+      2,
+      16
      ],
      "pattern": 3868,
      "patternSource": {
@@ -3808,10 +3812,32 @@
      "learnedat": 205,
      "trainingcost": null,
      "source": [
-      4
+      4,
+      5
      ],
-     "pattern": null,
-     "patternSource": null,
+     "pattern": 7994,
+     "patternSource": {
+      "item": 7994,
+      "name": "Plans: Orcish War Leggings",
+      "skill": 205,
+      "source": [
+       4,
+       5
+      ],
+      "from": [
+       {
+        "kind": "quest",
+        "id": 2756,
+        "name": "The Old Ways"
+       },
+       {
+        "kind": "npc",
+        "id": 3356,
+        "name": "Sumi",
+        "zone": 1637
+       }
+      ]
+     },
      "unavailable": false
     },
     {
@@ -3966,7 +3992,8 @@
      "learnedat": 220,
      "trainingcost": null,
      "source": [
-      2
+      2,
+      16
      ],
      "pattern": 7990,
      "patternSource": {
@@ -4765,7 +4792,9 @@
      ],
      "learnedat": 270,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 11614,
      "patternSource": {
       "item": 11614,
@@ -4878,13 +4907,25 @@
      ],
      "learnedat": 280,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 11615,
      "patternSource": {
       "item": 11615,
       "name": "Plans: Dark Iron Shoulders",
       "skill": 255,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "object",
+        "id": 173234,
+        "name": "Blacksmithing Plans",
+        "zone": 1584
+       }
+      ]
      },
      "unavailable": false
     },
@@ -5239,7 +5280,8 @@
      "learnedat": 245,
      "trainingcost": null,
      "source": [
-      2
+      2,
+      16
      ],
      "pattern": 12689,
      "patternSource": {
@@ -5476,7 +5518,8 @@
      "learnedat": 265,
      "trainingcost": null,
      "source": [
-      2
+      2,
+      16
      ],
      "pattern": 12697,
      "patternSource": {
@@ -5657,7 +5700,9 @@
      ],
      "learnedat": 270,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 12702,
      "patternSource": {
       "item": 12702,
@@ -5756,7 +5801,9 @@
      ],
      "learnedat": 275,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 12706,
      "patternSource": {
       "item": 12706,
@@ -5794,7 +5841,9 @@
      ],
      "learnedat": 275,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 12707,
      "patternSource": {
       "item": 12707,
@@ -5898,7 +5947,9 @@
      ],
      "learnedat": 280,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 12714,
      "patternSource": {
       "item": 12714,
@@ -6008,7 +6059,9 @@
      ],
      "learnedat": 285,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 12718,
      "patternSource": {
       "item": 12718,
@@ -6096,13 +6149,6 @@
       "skill": 300,
       "source": [
        2
-      ],
-      "from": [
-       {
-        "kind": "npc",
-        "id": 255347,
-        "name": "Legashi Slayer"
-       }
       ]
      },
      "unavailable": false
@@ -6528,7 +6574,9 @@
      ],
      "learnedat": 260,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 12827,
      "patternSource": {
       "item": 12827,
@@ -6610,7 +6658,9 @@
      ],
      "learnedat": 265,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 12830,
      "patternSource": {
       "item": 12830,
@@ -6819,7 +6869,9 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 12836,
      "patternSource": {
       "item": 12836,
@@ -7390,13 +7442,24 @@
      ],
      "learnedat": 165,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 17706,
      "patternSource": {
       "item": 17706,
       "name": "Plans: Edge of Winter",
       "skill": 165,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "item",
+        "id": 17726,
+        "name": "Smokywood Pastures Special Gift"
+       }
+      ]
      },
      "unavailable": false
     },
@@ -7427,14 +7490,6 @@
       "skill": 300,
       "source": [
        2
-      ],
-      "from": [
-       {
-        "kind": "npc",
-        "id": 11982,
-        "name": "Magmadar",
-        "zone": 2717
-       }
       ]
      },
      "unavailable": false
@@ -8096,7 +8151,9 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 20554,
      "patternSource": {
       "item": 20554,
@@ -8134,13 +8191,24 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 20553,
      "patternSource": {
       "item": 20553,
       "name": "Plans: Darkrune Gauntlets",
       "skill": 300,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "item",
+        "id": 20469,
+        "name": "Decoded True Believer Clippings"
+       }
+      ]
      },
      "unavailable": false
     },
@@ -8176,9 +8244,7 @@
       ],
       "from": [
        {
-        "kind": "npc",
-        "id": 15184,
-        "name": "Cenarion Hold Infantry",
+        "kind": "zone",
         "zone": 1377
        }
       ]
@@ -9135,9 +9201,7 @@
       ],
       "from": [
        {
-        "kind": "npc",
-        "id": 2261,
-        "name": "Syndicate Watchman",
+        "kind": "zone",
         "zone": 267
        }
       ]
@@ -12649,9 +12713,7 @@
       ],
       "from": [
        {
-        "kind": "npc",
-        "id": 6117,
-        "name": "Highborne Lichling",
+        "kind": "zone",
         "zone": 16
        }
       ]
@@ -12689,9 +12751,7 @@
       ],
       "from": [
        {
-        "kind": "npc",
-        "id": 8566,
-        "name": "Dark Iron Lookout",
+        "kind": "zone",
         "zone": 51
        }
       ]
@@ -12728,9 +12788,7 @@
       ],
       "from": [
        {
-        "kind": "npc",
-        "id": 7155,
-        "name": "Deadwood Pathfinder",
+        "kind": "zone",
         "zone": 361
        }
       ]
@@ -12806,9 +12864,7 @@
       ],
       "from": [
        {
-        "kind": "npc",
-        "id": 7108,
-        "name": "Jadefire Betrayer",
+        "kind": "zone",
         "zone": 361
        }
       ]
@@ -12845,9 +12901,7 @@
       ],
       "from": [
        {
-        "kind": "npc",
-        "id": 7451,
-        "name": "Raging Owlbeast",
+        "kind": "zone",
         "zone": 618
        }
       ]
@@ -12883,14 +12937,6 @@
       "skill": 270,
       "source": [
        2
-      ],
-      "from": [
-       {
-        "kind": "npc",
-        "id": 8600,
-        "name": "Plaguebat",
-        "zone": 139
-       }
       ]
      },
      "unavailable": false
@@ -12912,7 +12958,9 @@
      ],
      "learnedat": 275,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 251445,
      "patternSource": {
       "item": 251445,
@@ -14035,6 +14083,34 @@
         "zone": 1584
        }
       ]
+     },
+     "unavailable": false
+    },
+    {
+     "spell": 1277780,
+     "name": "Dark Iron Brazier",
+     "item": 266145,
+     "count": 1,
+     "reagents": {
+      "266139": 1,
+      "12360": 12,
+      "11371": 8
+     },
+     "colors": [
+      300,
+      315,
+      315,
+      315
+     ],
+     "learnedat": 300,
+     "trainingcost": null,
+     "source": [],
+     "pattern": 266133,
+     "patternSource": {
+      "item": 266133,
+      "name": "Plans: Dark Iron Brazier",
+      "skill": 300,
+      "source": []
      },
      "unavailable": false
     },
@@ -15677,8 +15753,7 @@
        {
         "kind": "npc",
         "id": 32287,
-        "name": "Archmage Alvareaux",
-        "zone": 36
+        "name": "Archmage Alvareaux"
        }
       ]
      },
@@ -15717,8 +15792,7 @@
        {
         "kind": "npc",
         "id": 32287,
-        "name": "Archmage Alvareaux",
-        "zone": 36
+        "name": "Archmage Alvareaux"
        }
       ]
      },
@@ -15772,13 +15846,17 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 279308,
      "patternSource": {
       "item": 279308,
       "name": "Plans: Ironwood Blade",
       "skill": 300,
-      "source": []
+      "source": [
+       2
+      ]
      },
      "unavailable": false
     },
@@ -15800,13 +15878,17 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 279309,
      "patternSource": {
       "item": 279309,
       "name": "Plans: Forest Defender's Axe",
       "skill": 300,
-      "source": []
+      "source": [
+       2
+      ]
      },
      "unavailable": false
     },
@@ -15828,13 +15910,17 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 279310,
      "patternSource": {
       "item": 279310,
       "name": "Plans: Greenhammer",
       "skill": 300,
-      "source": []
+      "source": [
+       2
+      ]
      },
      "unavailable": false
     },
@@ -15856,13 +15942,17 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 279311,
      "patternSource": {
       "item": 279311,
       "name": "Plans: Evergreen Shield",
       "skill": 300,
-      "source": []
+      "source": [
+       2
+      ]
      },
      "unavailable": false
     },
@@ -15884,13 +15974,17 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 279312,
      "patternSource": {
       "item": 279312,
       "name": "Plans: Depleted Thorium Sabatons",
       "skill": 300,
-      "source": []
+      "source": [
+       2
+      ]
      },
      "unavailable": false
     },
@@ -15912,13 +16006,17 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 279313,
      "patternSource": {
       "item": 279313,
       "name": "Plans: Heavy Thorium Gauntlets",
       "skill": 300,
-      "source": []
+      "source": [
+       2
+      ]
      },
      "unavailable": false
     },
@@ -15940,13 +16038,17 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 279314,
      "patternSource": {
       "item": 279314,
       "name": "Plans: Azerothium Legplates",
       "skill": 300,
-      "source": []
+      "source": [
+       2
+      ]
      },
      "unavailable": false
     },
@@ -16149,7 +16251,8 @@
      "learnedat": 65,
      "trainingcost": null,
      "source": [
-      2
+      2,
+      16
      ],
      "pattern": 2406,
      "patternSource": {
@@ -16279,6 +16382,7 @@
      "trainingcost": null,
      "source": [
       2,
+      16,
       21
      ],
      "pattern": 2407,
@@ -16624,7 +16728,7 @@
      "trainingcost": null,
      "source": [
       2,
-      16
+      21
      ],
      "pattern": 4293,
      "patternSource": {
@@ -16948,7 +17052,8 @@
      "learnedat": 150,
      "trainingcost": null,
      "source": [
-      2
+      2,
+      16
      ],
      "pattern": 4299,
      "patternSource": {
@@ -18048,6 +18153,7 @@
      "trainingcost": null,
      "source": [
       2,
+      16,
       21
      ],
      "pattern": 7288,
@@ -18478,7 +18584,8 @@
      "learnedat": 140,
      "trainingcost": null,
      "source": [
-      2
+      2,
+      16
      ],
      "pattern": 7449,
      "patternSource": {
@@ -18711,7 +18818,8 @@
      "learnedat": 175,
      "trainingcost": null,
      "source": [
-      2
+      2,
+      16
      ],
      "pattern": 7453,
      "patternSource": {
@@ -18719,7 +18827,8 @@
       "name": "Pattern: Swift Boots",
       "skill": 175,
       "source": [
-       2
+       2,
+       16
       ]
      },
      "unavailable": false
@@ -20640,6 +20749,7 @@
      "learnedat": 250,
      "trainingcost": null,
      "source": [
+      2,
       5
      ],
      "pattern": 15742,
@@ -21020,7 +21130,9 @@
      ],
      "learnedat": 260,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 15753,
      "patternSource": {
       "item": 15753,
@@ -21303,7 +21415,8 @@
      "learnedat": 265,
      "trainingcost": null,
      "source": [
-      2
+      2,
+      16
      ],
      "pattern": 15757,
      "patternSource": {
@@ -21459,7 +21572,9 @@
      ],
      "learnedat": 270,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 15764,
      "patternSource": {
       "item": 15764,
@@ -21580,7 +21695,9 @@
      ],
      "learnedat": 290,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 15771,
      "patternSource": {
       "item": 15771,
@@ -21617,7 +21734,9 @@
      ],
      "learnedat": 320,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      4
+     ],
      "pattern": null,
      "patternSource": null,
      "unavailable": false
@@ -21983,7 +22102,9 @@
      ],
      "learnedat": 285,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 15777,
      "patternSource": {
       "item": 15777,
@@ -22214,13 +22335,24 @@
      ],
      "learnedat": 165,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 17722,
      "patternSource": {
       "item": 17722,
       "name": "Pattern: Gloves of the Greatfather",
       "skill": 165,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "item",
+        "id": 17726,
+        "name": "Smokywood Pastures Special Gift"
+       }
+      ]
      },
      "unavailable": false
     },
@@ -22380,7 +22512,9 @@
      ],
      "learnedat": 290,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 18514,
      "patternSource": {
       "item": 18514,
@@ -22420,7 +22554,9 @@
      ],
      "learnedat": 290,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 18515,
      "patternSource": {
       "item": 18515,
@@ -22589,7 +22725,9 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 18519,
      "patternSource": {
       "item": 18519,
@@ -23496,7 +23634,9 @@
      ],
      "learnedat": 290,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 21548,
      "patternSource": {
       "item": 21548,
@@ -23504,14 +23644,6 @@
       "skill": 290,
       "source": [
        2
-      ],
-      "from": [
-       {
-        "kind": "npc",
-        "id": 14454,
-        "name": "The Windreaver",
-        "zone": 1377
-       }
       ]
      },
      "unavailable": false
@@ -23949,6 +24081,12 @@
       "skill": 300,
       "source": [
        2
+      ],
+      "from": [
+       {
+        "kind": "zone",
+        "zone": 16667
+       }
       ]
      },
      "unavailable": false
@@ -24734,7 +24872,9 @@
      ],
      "learnedat": 250,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 252917,
      "patternSource": {
       "item": 252917,
@@ -25656,7 +25796,9 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 252892,
      "patternSource": {
       "item": 252892,
@@ -25859,7 +26001,9 @@
      ],
      "learnedat": 275,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 252887,
      "patternSource": {
       "item": 252887,
@@ -25978,7 +26122,9 @@
      ],
      "learnedat": 270,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 252884,
      "patternSource": {
       "item": 252884,
@@ -26075,12 +26221,6 @@
       "skill": 265,
       "source": [
        2
-      ],
-      "from": [
-       {
-        "kind": "zone",
-        "zone": 490
-       }
       ]
      },
      "unavailable": false
@@ -30359,14 +30499,6 @@
       "skill": 290,
       "source": [
        2
-      ],
-      "from": [
-       {
-        "kind": "npc",
-        "id": 10391,
-        "name": "Skeletal Berserker",
-        "zone": 2017
-       }
       ]
      },
      "unavailable": false
@@ -30524,6 +30656,34 @@
         "zone": 2057
        }
       ]
+     },
+     "unavailable": false
+    },
+    {
+     "spell": 1277783,
+     "name": "Drums of Glory",
+     "item": 266149,
+     "count": 1,
+     "reagents": {
+      "266142": 1,
+      "15407": 12,
+      "8170": 48
+     },
+     "colors": [
+      300,
+      315,
+      315,
+      315
+     ],
+     "learnedat": 300,
+     "trainingcost": null,
+     "source": [],
+     "pattern": 266136,
+     "patternSource": {
+      "item": 266136,
+      "name": "Pattern: Drums of Glory",
+      "skill": 300,
+      "source": []
      },
      "unavailable": false
     },
@@ -33633,8 +33793,7 @@
        {
         "kind": "npc",
         "id": 32287,
-        "name": "Archmage Alvareaux",
-        "zone": 36
+        "name": "Archmage Alvareaux"
        }
       ]
      },
@@ -33674,8 +33833,7 @@
        {
         "kind": "npc",
         "id": 32287,
-        "name": "Archmage Alvareaux",
-        "zone": 36
+        "name": "Archmage Alvareaux"
        }
       ]
      },
@@ -33715,8 +33873,7 @@
        {
         "kind": "npc",
         "id": 32287,
-        "name": "Archmage Alvareaux",
-        "zone": 36
+        "name": "Archmage Alvareaux"
        }
       ]
      },
@@ -33756,8 +33913,7 @@
        {
         "kind": "npc",
         "id": 32287,
-        "name": "Archmage Alvareaux",
-        "zone": 36
+        "name": "Archmage Alvareaux"
        }
       ]
      },
@@ -33822,13 +33978,17 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 279301,
      "patternSource": {
       "item": 279301,
       "name": "Pattern: Elderwild Waistcord",
       "skill": 300,
-      "source": []
+      "source": [
+       2
+      ]
      },
      "unavailable": false
     },
@@ -33850,13 +34010,17 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 279302,
      "patternSource": {
       "item": 279302,
       "name": "Pattern: Outlaw's Collar",
       "skill": 300,
-      "source": []
+      "source": [
+       2
+      ]
      },
      "unavailable": false
     },
@@ -33878,13 +34042,17 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 279303,
      "patternSource": {
       "item": 279303,
       "name": "Pattern: Elderwild Pants",
       "skill": 300,
-      "source": []
+      "source": [
+       2
+      ]
      },
      "unavailable": false
     },
@@ -33906,13 +34074,17 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 279304,
      "patternSource": {
       "item": 279304,
       "name": "Pattern: Eternity Pauldrons",
       "skill": 300,
-      "source": []
+      "source": [
+       2
+      ]
      },
      "unavailable": false
     },
@@ -33934,13 +34106,17 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 279305,
      "patternSource": {
       "item": 279305,
       "name": "Pattern: Tranquil Wristguards",
       "skill": 300,
-      "source": []
+      "source": [
+       2
+      ]
      },
      "unavailable": false
     },
@@ -33962,13 +34138,17 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 279306,
      "patternSource": {
       "item": 279306,
       "name": "Pattern: Mourning Handguards",
       "skill": 300,
-      "source": []
+      "source": [
+       2
+      ]
      },
      "unavailable": false
     },
@@ -33989,13 +34169,17 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 279307,
      "patternSource": {
       "item": 279307,
       "name": "Pattern: Wild Leather Armor Kit",
       "skill": 300,
-      "source": []
+      "source": [
+       2
+      ]
      },
      "unavailable": false
     },
@@ -34013,13 +34197,17 @@
      "colors": null,
      "learnedat": 285,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      5
+     ],
      "pattern": 34262,
      "patternSource": {
       "item": 34262,
       "name": "Pattern: Winter Boots",
       "skill": 285,
-      "source": []
+      "source": [
+       5
+      ]
      },
      "unavailable": true
     },
@@ -34044,7 +34232,6 @@
       5
      ],
      "pattern": 274491,
-     "unavailable": false,
      "patternSource": {
       "item": 274491,
       "name": "Pattern: Centaur Hoofwarmers",
@@ -34058,7 +34245,8 @@
         "zone": 405
        }
       ]
-     }
+     },
+     "unavailable": false
     }
    ],
    "unmatchedPatterns": [
@@ -34503,7 +34691,6 @@
      "trainingcost": null,
      "source": [
       2,
-      16,
       21
      ],
      "pattern": 2553,
@@ -34513,7 +34700,6 @@
       "skill": 50,
       "source": [
        2,
-       16,
        21
       ]
      },
@@ -34685,7 +34871,8 @@
      "learnedat": 195,
      "trainingcost": null,
      "source": [
-      2
+      2,
+      16
      ],
      "pattern": null,
      "patternSource": null,
@@ -35233,12 +35420,6 @@
       "skill": 90,
       "source": [
        2
-      ],
-      "from": [
-       {
-        "kind": "zone",
-        "zone": 17
-       }
       ]
      },
      "unavailable": false
@@ -35264,13 +35445,6 @@
       "skill": 180,
       "source": [
        16
-      ],
-      "from": [
-       {
-        "kind": "zone",
-        "id": 616,
-        "name": "Mount Hyjal"
-       }
       ]
      },
      "unavailable": true
@@ -35763,7 +35937,8 @@
      "learnedat": 245,
      "trainingcost": null,
      "source": [
-      2
+      2,
+      16
      ],
      "pattern": null,
      "patternSource": null,
@@ -36198,7 +36373,9 @@
      ],
      "learnedat": 270,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 13479,
      "patternSource": {
       "item": 13479,
@@ -36515,14 +36692,6 @@
       "skill": 275,
       "source": [
        2
-      ],
-      "from": [
-       {
-        "kind": "npc",
-        "id": 255377,
-        "name": "Alcaz Jailer",
-        "zone": 16620
-       }
       ]
      },
      "unavailable": false
@@ -36637,7 +36806,9 @@
      ],
      "learnedat": 285,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 13493,
      "patternSource": {
       "item": 13493,
@@ -36745,7 +36916,9 @@
      ],
      "learnedat": 290,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 13496,
      "patternSource": {
       "item": 13496,
@@ -36815,7 +36988,9 @@
      ],
      "learnedat": 290,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 13499,
      "patternSource": {
       "item": 13499,
@@ -36968,6 +37143,7 @@
      "learnedat": 300,
      "trainingcost": null,
      "source": [
+      2,
       5
      ],
      "pattern": 13518,
@@ -37234,13 +37410,24 @@
      ],
      "learnedat": 190,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 17709,
      "patternSource": {
       "item": 17709,
       "name": "Recipe: Elixir of Frost Power",
       "skill": 190,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "item",
+        "id": 17726,
+        "name": "Smokywood Pastures Special Gift"
+       }
+      ]
      },
      "unavailable": false
     },
@@ -37289,14 +37476,6 @@
       "skill": 300,
       "source": [
        2
-      ],
-      "from": [
-       {
-        "kind": "npc",
-        "id": 11988,
-        "name": "Golemagg the Incinerator",
-        "zone": 2717
-       }
       ]
      },
      "unavailable": false
@@ -37795,7 +37974,8 @@
      "learnedat": 250,
      "trainingcost": null,
      "source": [
-      4
+      4,
+      5
      ],
      "pattern": 236754,
      "patternSource": {
@@ -39871,6 +40051,36 @@
      "unavailable": false
     },
     {
+     "spell": 1277779,
+     "name": "Blessed Moonwell Water",
+     "item": 266144,
+     "count": 1,
+     "reagents": {
+      "266138": 1,
+      "13468": 12,
+      "13463": 32
+     },
+     "colors": [
+      300,
+      315,
+      315,
+      315
+     ],
+     "learnedat": 300,
+     "trainingcost": null,
+     "source": [
+      4
+     ],
+     "pattern": 266132,
+     "patternSource": {
+      "item": 266132,
+      "name": "Recipe: Blessed Moonwell Water",
+      "skill": 300,
+      "source": []
+     },
+     "unavailable": false
+    },
+    {
      "spell": 1293559,
      "name": "Flask of Natural Accuracy",
      "item": 274273,
@@ -39889,13 +40099,24 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      4
+     ],
      "pattern": 274277,
      "patternSource": {
       "item": 274277,
       "name": "Recipe: Flask of Natural Accuracy",
       "skill": 300,
-      "source": []
+      "source": [
+       4
+      ],
+      "from": [
+       {
+        "kind": "quest",
+        "id": 96404,
+        "name": "A Useful Concoction"
+       }
+      ]
      },
      "unavailable": false
     },
@@ -39918,13 +40139,24 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      4
+     ],
      "pattern": 274278,
      "patternSource": {
       "item": 274278,
       "name": "Recipe: Flask of Natural Aggression",
       "skill": 300,
-      "source": []
+      "source": [
+       4
+      ],
+      "from": [
+       {
+        "kind": "quest",
+        "id": 96404,
+        "name": "A Useful Concoction"
+       }
+      ]
      },
      "unavailable": false
     },
@@ -39947,13 +40179,24 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      4
+     ],
      "pattern": 274279,
      "patternSource": {
       "item": 274279,
       "name": "Recipe: Flask of Natural Precision",
       "skill": 300,
-      "source": []
+      "source": [
+       4
+      ],
+      "from": [
+       {
+        "kind": "quest",
+        "id": 96404,
+        "name": "A Useful Concoction"
+       }
+      ]
      },
      "unavailable": false
     },
@@ -39976,13 +40219,24 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      4
+     ],
      "pattern": 274280,
      "patternSource": {
       "item": 274280,
       "name": "Recipe: Flask of Natural Swiftness",
       "skill": 300,
-      "source": []
+      "source": [
+       4
+      ],
+      "from": [
+       {
+        "kind": "quest",
+        "id": 96404,
+        "name": "A Useful Concoction"
+       }
+      ]
      },
      "unavailable": false
     },
@@ -41774,12 +42028,23 @@
       4,
       5
      ],
-     "pattern": 7678,
+     "pattern": 18160,
      "patternSource": {
-      "item": 7678,
+      "item": 18160,
       "name": "Recipe: Thistle Tea",
       "skill": 60,
-      "source": []
+      "source": [
+       4,
+       5
+      ],
+      "from": [
+       {
+        "kind": "npc",
+        "id": 6779,
+        "name": "Smudge Thunderwood",
+        "zone": 36
+       }
+      ]
      },
      "unavailable": false
     },
@@ -43356,7 +43621,9 @@
      ],
      "learnedat": 250,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 249884,
      "patternSource": {
       "item": 249884,
@@ -43768,7 +44035,9 @@
      ],
      "learnedat": 275,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 250178,
      "patternSource": {
       "item": 250178,
@@ -43968,6 +44237,12 @@
       "skill": 275,
       "source": [
        2
+      ],
+      "from": [
+       {
+        "kind": "zone",
+        "zone": 16667
+       }
       ]
      },
      "unavailable": false
@@ -44469,7 +44744,8 @@
        {
         "kind": "npc",
         "id": 258966,
-        "name": "Slavecrusher Grox"
+        "name": "Slavecrusher Grox",
+        "zone": 16842
        }
       ]
      },
@@ -45682,6 +45958,7 @@
      "trainingcost": null,
      "source": [
       2,
+      16,
       21
      ],
      "pattern": 4346,
@@ -45743,6 +46020,7 @@
      "trainingcost": null,
      "source": [
       2,
+      16,
       21
      ],
      "pattern": 4345,
@@ -45857,7 +46135,8 @@
      "learnedat": 100,
      "trainingcost": null,
      "source": [
-      2
+      2,
+      16
      ],
      "pattern": 4349,
      "patternSource": {
@@ -46558,7 +46837,6 @@
      "trainingcost": null,
      "source": [
       2,
-      16,
       21
      ],
      "pattern": 4292,
@@ -46937,6 +47215,7 @@
      "trainingcost": null,
      "source": [
       2,
+      16,
       21
      ],
      "pattern": 6271,
@@ -47086,7 +47365,8 @@
      "learnedat": 95,
      "trainingcost": null,
      "source": [
-      2
+      2,
+      16
      ],
      "pattern": 6390,
      "patternSource": {
@@ -47758,7 +48038,8 @@
      "learnedat": 160,
      "trainingcost": null,
      "source": [
-      2
+      2,
+      16
      ],
      "pattern": 7086,
      "patternSource": {
@@ -47766,7 +48047,8 @@
       "name": "Pattern: Earthen Silk Belt",
       "skill": 160,
       "source": [
-       2
+       2,
+       16
       ]
      },
      "unavailable": false
@@ -48686,7 +48968,8 @@
      "learnedat": 195,
      "trainingcost": null,
      "source": [
-      2
+      2,
+      16
      ],
      "pattern": 10315,
      "patternSource": {
@@ -49399,7 +49682,8 @@
      "learnedat": 215,
      "trainingcost": null,
      "source": [
-      2
+      2,
+      16
      ],
      "pattern": 14470,
      "patternSource": {
@@ -49512,7 +49796,9 @@
      ],
      "learnedat": 220,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 14473,
      "patternSource": {
       "item": 14473,
@@ -49665,14 +49951,6 @@
       "skill": 225,
       "source": [
        2
-      ],
-      "from": [
-       {
-        "kind": "npc",
-        "id": 7864,
-        "name": "Lingering Highborne",
-        "zone": 16
-       }
       ]
      },
      "unavailable": false
@@ -49808,7 +50086,9 @@
      ],
      "learnedat": 230,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 14482,
      "patternSource": {
       "item": 14482,
@@ -49918,7 +50198,9 @@
      ],
      "learnedat": 230,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 14485,
      "patternSource": {
       "item": 14485,
@@ -49973,8 +50255,7 @@
        {
         "kind": "npc",
         "id": 9026,
-        "name": "Overmaster Pyron",
-        "zone": 51
+        "name": "Overmaster Pyron"
        }
       ]
      },
@@ -50422,7 +50703,9 @@
      ],
      "learnedat": 255,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 14500,
      "patternSource": {
       "item": 14500,
@@ -50633,7 +50916,9 @@
      ],
      "learnedat": 280,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 14509,
      "patternSource": {
       "item": 14509,
@@ -50712,14 +50997,6 @@
       "skill": 295,
       "source": [
        2
-      ],
-      "from": [
-       {
-        "kind": "npc",
-        "id": 9819,
-        "name": "Blackhand Veteran",
-        "zone": 1583
-       }
       ]
      },
      "unavailable": false
@@ -51056,13 +51333,24 @@
      ],
      "learnedat": 155,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 17724,
      "patternSource": {
       "item": 17724,
       "name": "Pattern: Green Holiday Shirt",
       "skill": 155,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "item",
+        "id": 17726,
+        "name": "Smokywood Pastures Special Gift"
+       }
+      ]
      },
      "unavailable": false
     },
@@ -51143,7 +51431,9 @@
      ],
      "learnedat": 295,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 18414,
      "patternSource": {
       "item": 18414,
@@ -51348,6 +51638,7 @@
      "learnedat": 275,
      "trainingcost": null,
      "source": [
+      2,
       5
      ],
      "pattern": 18487,
@@ -51754,7 +52045,9 @@
      ],
      "learnedat": 285,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 20548,
      "patternSource": {
       "item": 20548,
@@ -51793,7 +52086,9 @@
      ],
      "learnedat": 285,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 20547,
      "patternSource": {
       "item": 20547,
@@ -51831,7 +52126,9 @@
      ],
      "learnedat": 285,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 20546,
      "patternSource": {
       "item": 20546,
@@ -52077,6 +52374,14 @@
       "skill": 230,
       "source": [
        5
+      ],
+      "from": [
+       {
+        "kind": "npc",
+        "id": 15419,
+        "name": "Kania",
+        "zone": 1377
+       }
       ]
      },
      "unavailable": false
@@ -56988,7 +57293,9 @@
      ],
      "learnedat": 250,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 254128,
      "patternSource": {
       "item": 254128,
@@ -57028,7 +57335,9 @@
      ],
      "learnedat": 255,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 254130,
      "patternSource": {
       "item": 254130,
@@ -57066,7 +57375,9 @@
      ],
      "learnedat": 255,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 254132,
      "patternSource": {
       "item": 254132,
@@ -57148,7 +57459,9 @@
      ],
      "learnedat": 260,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 254136,
      "patternSource": {
       "item": 254136,
@@ -57311,7 +57624,7 @@
         "kind": "npc",
         "id": 246017,
         "name": "Unstable Sentinel",
-        "zone": 36
+        "zone": 16544
        }
       ]
      },
@@ -57354,6 +57667,36 @@
         "zone": 2017
        }
       ]
+     },
+     "unavailable": false
+    },
+    {
+     "spell": 1277784,
+     "name": "Shroud of Stars",
+     "item": 266150,
+     "count": 1,
+     "reagents": {
+      "266143": 1,
+      "14342": 12,
+      "14048": 32
+     },
+     "colors": [
+      300,
+      315,
+      315,
+      315
+     ],
+     "learnedat": 300,
+     "trainingcost": null,
+     "source": [
+      4
+     ],
+     "pattern": 266137,
+     "patternSource": {
+      "item": 266137,
+      "name": "Pattern: Shroud of Stars",
+      "skill": 300,
+      "source": []
      },
      "unavailable": false
     },
@@ -58843,8 +59186,7 @@
        {
         "kind": "npc",
         "id": 32287,
-        "name": "Archmage Alvareaux",
-        "zone": 36
+        "name": "Archmage Alvareaux"
        }
       ]
      },
@@ -58884,8 +59226,7 @@
        {
         "kind": "npc",
         "id": 32287,
-        "name": "Archmage Alvareaux",
-        "zone": 36
+        "name": "Archmage Alvareaux"
        }
       ]
      },
@@ -58909,13 +59250,17 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 279315,
      "patternSource": {
       "item": 279315,
       "name": "Pattern: Robes of Fiery Devastation",
       "skill": 300,
-      "source": []
+      "source": [
+       2
+      ]
      },
      "unavailable": false
     },
@@ -58937,13 +59282,17 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 279316,
      "patternSource": {
       "item": 279316,
       "name": "Pattern: Mana-infused Cord",
       "skill": 300,
-      "source": []
+      "source": [
+       2
+      ]
      },
      "unavailable": false
     },
@@ -58965,13 +59314,17 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 279317,
      "patternSource": {
       "item": 279317,
       "name": "Pattern: Rime-encrusted Boots",
       "skill": 300,
-      "source": []
+      "source": [
+       2
+      ]
      },
      "unavailable": false
     },
@@ -58993,13 +59346,17 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 279318,
      "patternSource": {
       "item": 279318,
       "name": "Pattern: Fel Cape",
       "skill": 300,
-      "source": []
+      "source": [
+       2
+      ]
      },
      "unavailable": false
     },
@@ -59021,13 +59378,17 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 279319,
      "patternSource": {
       "item": 279319,
       "name": "Pattern: Cloak of Earth and Sky",
       "skill": 300,
-      "source": []
+      "source": [
+       2
+      ]
      },
      "unavailable": false
     },
@@ -59048,13 +59409,17 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 279320,
      "patternSource": {
       "item": 279320,
       "name": "Pattern: Felblood Soul Bag",
       "skill": 300,
-      "source": []
+      "source": [
+       2
+      ]
      },
      "unavailable": false
     },
@@ -59077,13 +59442,17 @@
      ],
      "learnedat": 250,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      5
+     ],
      "pattern": 34261,
      "patternSource": {
       "item": 34261,
       "name": "Pattern: Green Winter Clothes",
       "skill": 250,
-      "source": []
+      "source": [
+       5
+      ]
      },
      "unavailable": false
     },
@@ -59106,13 +59475,17 @@
      ],
      "learnedat": 250,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      5
+     ],
      "pattern": 34319,
      "patternSource": {
       "item": 34319,
       "name": "Pattern: Red Winter Clothes",
       "skill": 250,
-      "source": []
+      "source": [
+       5
+      ]
      },
      "unavailable": false
     }
@@ -59386,6 +59759,7 @@
      "trainingcost": null,
      "source": [
       2,
+      16,
       21
      ],
      "pattern": 4408,
@@ -59707,7 +60081,8 @@
      "learnedat": 120,
      "trainingcost": null,
      "source": [
-      2
+      2,
+      16
      ],
      "pattern": 4410,
      "patternSource": {
@@ -60697,7 +61072,8 @@
      "learnedat": 100,
      "trainingcost": null,
      "source": [
-      2
+      2,
+      21
      ],
      "pattern": 6716,
      "patternSource": {
@@ -60853,6 +61229,12 @@
         "id": 2371,
         "name": "Daggerspine Siren",
         "zone": 267
+       },
+       {
+        "kind": "npc",
+        "id": 12246,
+        "name": "Super-Seller 680",
+        "zone": 405
        }
       ]
      },
@@ -62404,12 +62786,6 @@
       "skill": 265,
       "source": [
        2
-      ],
-      "from": [
-       {
-        "kind": "zone",
-        "zone": 2100
-       }
       ]
      },
      "unavailable": false
@@ -62743,13 +63119,6 @@
       "skill": 300,
       "source": [
        2
-      ],
-      "from": [
-       {
-        "kind": "npc",
-        "id": 255247,
-        "name": "Swarming Imp"
-       }
       ]
      },
      "unavailable": false
@@ -62775,7 +63144,9 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 16054,
      "patternSource": {
       "item": 16054,
@@ -62813,7 +63184,9 @@
      ],
      "learnedat": 290,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 16053,
      "patternSource": {
       "item": 16053,
@@ -62895,13 +63268,24 @@
      ],
      "learnedat": 190,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 17720,
      "patternSource": {
       "item": 17720,
       "name": "Schematic: Snowmaster 9000",
       "skill": 190,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "item",
+        "id": 17726,
+        "name": "Smokywood Pastures Special Gift"
+       }
+      ]
      },
      "unavailable": false
     },
@@ -63015,13 +63399,17 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 18291,
      "patternSource": {
       "item": 18291,
       "name": "Schematic: Force Reactive Disk",
       "skill": 300,
-      "source": []
+      "source": [
+       2
+      ]
      },
      "unavailable": false
     },
@@ -63367,6 +63755,7 @@
      "learnedat": 275,
      "trainingcost": null,
      "source": [
+      2,
       5
      ],
      "pattern": 18656,
@@ -65612,7 +66001,9 @@
      ],
      "learnedat": 285,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 264225,
      "patternSource": {
       "item": 264225,
@@ -65694,7 +66085,9 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 264227,
      "patternSource": {
       "item": 264227,
@@ -65772,7 +66165,9 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 264229,
      "patternSource": {
       "item": 264229,
@@ -65809,7 +66204,9 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 264230,
      "patternSource": {
       "item": 264230,
@@ -65847,7 +66244,9 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 264231,
      "patternSource": {
       "item": 264231,
@@ -66211,6 +66610,35 @@
      "unavailable": false
     },
     {
+     "spell": 1277782,
+     "name": "Moongazer's Lens",
+     "item": 266147,
+     "count": 1,
+     "reagents": {
+      "266141": 1,
+      "16006": 12,
+      "16000": 4,
+      "7191": 5
+     },
+     "colors": [
+      300,
+      315,
+      315,
+      315
+     ],
+     "learnedat": 300,
+     "trainingcost": null,
+     "source": [],
+     "pattern": 266135,
+     "patternSource": {
+      "item": 266135,
+      "name": "Schematic: Moongazer's Lens",
+      "skill": 300,
+      "source": []
+     },
+     "unavailable": false
+    },
+    {
      "spell": 1286796,
      "name": "Hoof-Shaped Foot Pedal",
      "item": 269902,
@@ -66361,13 +66789,24 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      4
+     ],
      "pattern": 274389,
      "patternSource": {
       "item": 274389,
       "name": "Schematic: Swiftfeather Arrow",
       "skill": 300,
-      "source": []
+      "source": [
+       4
+      ],
+      "from": [
+       {
+        "kind": "quest",
+        "id": 96414,
+        "name": "Choice Ammunition"
+       }
+      ]
      },
      "unavailable": false
     },
@@ -66389,13 +66828,24 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      4
+     ],
      "pattern": 274390,
      "patternSource": {
       "item": 274390,
       "name": "Schematic: Swiftstrike Shot",
       "skill": 300,
-      "source": []
+      "source": [
+       4
+      ],
+      "from": [
+       {
+        "kind": "quest",
+        "id": 96414,
+        "name": "Choice Ammunition"
+       }
+      ]
      },
      "unavailable": false
     },
@@ -66463,13 +66913,17 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 279321,
      "patternSource": {
       "item": 279321,
       "name": "Schematic: SAF-T Ultra Precision Scope",
       "skill": 300,
-      "source": []
+      "source": [
+       2
+      ]
      },
      "unavailable": false
     },
@@ -66492,13 +66946,17 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 279322,
      "patternSource": {
       "item": 279322,
       "name": "Schematic: Hyper Deluxe Sniper Rifle Mk XVII",
       "skill": 300,
-      "source": []
+      "source": [
+       2
+      ]
      },
      "unavailable": false
     },
@@ -67490,7 +67948,8 @@
      "trainingcost": null,
      "source": [
       2,
-      16
+      16,
+      21
      ],
      "pattern": 6344,
      "patternSource": {
@@ -67971,7 +68430,8 @@
      "trainingcost": null,
      "source": [
       2,
-      5
+      5,
+      16
      ],
      "pattern": 11039,
      "patternSource": {
@@ -67980,7 +68440,8 @@
       "skill": 110,
       "source": [
        2,
-       5
+       5,
+       16
       ]
      },
      "unavailable": false
@@ -69166,7 +69627,8 @@
      "learnedat": 220,
      "trainingcost": null,
      "source": [
-      2
+      2,
+      16
      ],
      "pattern": 11204,
      "patternSource": {
@@ -70116,7 +70578,8 @@
      "learnedat": 275,
      "trainingcost": null,
      "source": [
-      2
+      2,
+      16
      ],
      "pattern": 16220,
      "patternSource": {
@@ -70148,6 +70611,7 @@
      "learnedat": 275,
      "trainingcost": null,
      "source": [
+      2,
       5
      ],
      "pattern": 16221,
@@ -70193,7 +70657,9 @@
      ],
      "learnedat": 280,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 16222,
      "patternSource": {
       "item": 16222,
@@ -70232,7 +70698,9 @@
      ],
      "learnedat": 285,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 16223,
      "patternSource": {
       "item": 16223,
@@ -70269,6 +70737,7 @@
      "learnedat": 285,
      "trainingcost": null,
      "source": [
+      2,
       5
      ],
      "pattern": 16224,
@@ -70314,7 +70783,9 @@
      ],
      "learnedat": 290,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 16242,
      "patternSource": {
       "item": 16242,
@@ -70463,7 +70934,9 @@
      ],
      "learnedat": 295,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 16246,
      "patternSource": {
       "item": 16246,
@@ -70539,7 +71012,9 @@
      ],
      "learnedat": 295,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 16248,
      "patternSource": {
       "item": 16248,
@@ -70836,13 +71311,24 @@
      ],
      "learnedat": 190,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 17725,
      "patternSource": {
       "item": 17725,
       "name": "Formula: Enchant Weapon - Winter's Might",
       "skill": 190,
-      "source": []
+      "source": [
+       2
+      ],
+      "from": [
+       {
+        "kind": "item",
+        "id": 17726,
+        "name": "Smokywood Pastures Special Gift"
+       }
+      ]
      },
      "unavailable": false
     },
@@ -70867,13 +71353,17 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 18259,
      "patternSource": {
       "item": 18259,
       "name": "Formula: Enchant Weapon - Spell Power",
       "skill": 300,
-      "source": []
+      "source": [
+       2
+      ]
      },
      "unavailable": false
     },
@@ -70907,14 +71397,6 @@
       "skill": 300,
       "source": [
        2
-      ],
-      "from": [
-       {
-        "kind": "npc",
-        "id": 11982,
-        "name": "Magmadar",
-        "zone": 2717
-       }
       ]
      },
      "unavailable": false
@@ -71641,6 +72123,14 @@
       "skill": 250,
       "source": [
        5
+      ],
+      "from": [
+       {
+        "kind": "npc",
+        "id": 15419,
+        "name": "Kania",
+        "zone": 1377
+       }
       ]
      },
      "unavailable": false
@@ -71673,6 +72163,14 @@
       "skill": 275,
       "source": [
        5
+      ],
+      "from": [
+       {
+        "kind": "npc",
+        "id": 15419,
+        "name": "Kania",
+        "zone": 1377
+       }
       ]
      },
      "unavailable": false
@@ -71955,13 +72453,24 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      4
+     ],
      "pattern": 274391,
      "patternSource": {
       "item": 274391,
       "name": "Formula: Enchant Off Hand - Superior Intellect",
       "skill": 300,
-      "source": []
+      "source": [
+       4
+      ],
+      "from": [
+       {
+        "kind": "quest",
+        "id": 96422,
+        "name": "Dust to Dust"
+       }
+      ]
      },
      "unavailable": false
     },
@@ -71983,13 +72492,24 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      4
+     ],
      "pattern": 274392,
      "patternSource": {
       "item": 274392,
       "name": "Formula: Enchant Off Hand - Excellent Spirit",
       "skill": 300,
-      "source": []
+      "source": [
+       4
+      ],
+      "from": [
+       {
+        "kind": "quest",
+        "id": 96422,
+        "name": "Dust to Dust"
+       }
+      ]
      },
      "unavailable": false
     },
@@ -72077,13 +72597,24 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      4
+     ],
      "pattern": 274395,
      "patternSource": {
       "item": 274395,
       "name": "Formula: Enchant Shield - Excellent Stamina",
       "skill": 300,
-      "source": []
+      "source": [
+       4
+      ],
+      "from": [
+       {
+        "kind": "quest",
+        "id": 96422,
+        "name": "Dust to Dust"
+       }
+      ]
      },
      "unavailable": false
     },
@@ -72105,13 +72636,24 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      4
+     ],
      "pattern": 274400,
      "patternSource": {
       "item": 274400,
       "name": "Formula: Enchant Shield - Critical Strike",
       "skill": 300,
-      "source": []
+      "source": [
+       4
+      ],
+      "from": [
+       {
+        "kind": "quest",
+        "id": 96422,
+        "name": "Dust to Dust"
+       }
+      ]
      },
      "unavailable": false
     },
@@ -73461,7 +74003,9 @@
      ],
      "learnedat": 265,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 249519,
      "patternSource": {
       "item": 249519,
@@ -73579,7 +74123,9 @@
      ],
      "learnedat": 275,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 249522,
      "patternSource": {
       "item": 249522,
@@ -74124,9 +74670,38 @@
        {
         "kind": "npc",
         "id": 261809,
-        "name": "Nanaya"
+        "name": "Nanaya",
+        "zone": 16667
        }
       ]
+     },
+     "unavailable": false
+    },
+    {
+     "spell": 1277781,
+     "name": "Wisplight Lantern",
+     "item": 266146,
+     "count": 1,
+     "reagents": {
+      "266140": 1,
+      "20725": 12,
+      "16203": 8
+     },
+     "colors": [
+      300,
+      315,
+      315,
+      315
+     ],
+     "learnedat": 300,
+     "trainingcost": null,
+     "source": [],
+     "pattern": 266134,
+     "patternSource": {
+      "item": 266134,
+      "name": "Formula: Wisplight Lantern",
+      "skill": 300,
+      "source": []
      },
      "unavailable": false
     },
@@ -74190,13 +74765,17 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 279295,
      "patternSource": {
       "item": 279295,
       "name": "Formula: Torch of Light",
       "skill": 300,
-      "source": []
+      "source": [
+       2
+      ]
      },
      "unavailable": false
     },
@@ -74219,13 +74798,17 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 279296,
      "patternSource": {
       "item": 279296,
       "name": "Formula: Steadfast Libram",
       "skill": 300,
-      "source": []
+      "source": [
+       2
+      ]
      },
      "unavailable": false
     },
@@ -74248,13 +74831,17 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 279297,
      "patternSource": {
       "item": 279297,
       "name": "Formula: Libram of Infusion",
       "skill": 300,
-      "source": []
+      "source": [
+       2
+      ]
      },
      "unavailable": false
     },
@@ -74277,13 +74864,17 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 279298,
      "patternSource": {
       "item": 279298,
       "name": "Formula: Totem of Urgency",
       "skill": 300,
-      "source": []
+      "source": [
+       2
+      ]
      },
      "unavailable": false
     },
@@ -74306,13 +74897,17 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 279299,
      "patternSource": {
       "item": 279299,
       "name": "Formula: Idol of Swiftness",
       "skill": 300,
-      "source": []
+      "source": [
+       2
+      ]
      },
      "unavailable": false
     },
@@ -74335,13 +74930,17 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      2
+     ],
      "pattern": 279300,
      "patternSource": {
       "item": 279300,
       "name": "Formula: Idol of the Ursine Twins",
       "skill": 300,
-      "source": []
+      "source": [
+       2
+      ]
      },
      "unavailable": false
     },

@@ -417,7 +417,8 @@ test("the Raid page follows the group while it shows: names that load late, aura
     eq(raid.status:GetText(), ns.L.RAID_CHECKED:format(1, 2))
     W.now = W.now + 4
     W.RunTimers()
-    eq(raid.status:GetText(), ns.L.RAID_STATUS:format(1, 2), "the plain status after a moment")
+    eq(raid.status:GetText(), ns.RaidStatus(ns.raid), "the plain status after a moment")
+    assert(raid.status:GetText():find("1/2", 1, true), "ready of total")
     ns.Toggle()
 end)
 
@@ -687,15 +688,28 @@ test("the satchel: a plain button, its list flies out under the mouse and uses o
     ns.db.hudLayout = 7
     ns.ShowHud();                  eq(ns.HudLayout(), "line", "a broken save is a line")
     ns.SetPref("hudLayout", "line")
-    -- a fight: the list opens before it and stays; the elixir is drunk, only pictures change
+    -- a fight: the list never opens by itself at the pull (owner's report of 2026-12-20)
+    eq(hud.main:GetAttribute("gba-n"), 2, "the snippet knows there is something to show")
     W.Fire("PLAYER_REGEN_DISABLED")
     W.combat = true
-    eq(hud.list:IsShown(), true, "open for the whole fight")
-    ns.hudMouse = false
+    eq(hud.list:IsShown(), false, "closed at the pull")
     ns.HudTick(5)
-    eq(hud.list:IsShown(), true)
+    eq(hud.list:IsShown(), false)
+    -- the mouse on the satchel opens it through the secure snippet, as out of a fight
+    ns.hudMouse = true
+    W.Enter(hud.main)
+    eq(hud.list:IsShown(), true, "open under the mouse in a fight")
+    eq(rawget(hud.list, "_autohide"), 0.3, "on the game's auto hide")
+    eq(rawget(hud.list, "_autohideWith"), true, "with the satchel")
+    ns.HudTick(5)
+    eq(hud.list:IsShown(), true, "our own close stays out of a fight")
     ns.HudOpen(false)
-    eq(hud.list:IsShown(), true, "never closed in a fight")
+    eq(hud.list:IsShown(), true, "insecure code never closes it in a fight")
+    ns.hudMouse = false
+    W.AutoHide(hud.list)
+    eq(hud.list:IsShown(), false, "the game hides it once the mouse left")
+    W.Enter(hud.main)
+    eq(hud.list:IsShown(), true, "and the mouse opens it again")
     W.auras.player = { { name = "Buff" .. p.elixir1, left = 3000 } }
     W.Fire("UNIT_AURA", "player")
     ns.Invalidate("auras")
@@ -707,6 +721,7 @@ test("the satchel: a plain button, its list flies out under the mouse and uses o
     -- after it
     W.combat = false
     W.Fire("PLAYER_REGEN_ENABLED")
+    eq(rawget(hud.list, "_autohide"), nil, "back to our own close")
     eq(hud:IsShown(), false, "then the switch counts")
     ns.SetPref("hud", true)
     eq(hud.icons[1].state, "ok", "the elixir runs")
@@ -1054,7 +1069,7 @@ test("the library as blocks in columns; two items side by side", function()
     eq(ns.libPick, nil)
 end)
 
-test("the raid by groups: five marks a member, a hidden one has none", function()
+test("the raid by groups: a cell per buff, the odd groups left and the even right, a hidden one has none", function()
     Fake({ class = "WARRIOR", instance = "raid", raid = {
         { name = "Anna", class = "PRIEST", group = 2, me = true }, { name = "Bob", class = "MAGE", group = 1 },
         { name = "Cid", class = "ROGUE", group = 2 } } })
@@ -1065,17 +1080,121 @@ test("the raid by groups: five marks a member, a hidden one has none", function(
     local groups = ns.RaidGroups("all")
     eq(#groups, 2); eq(groups[1].group, 1); eq(groups[2].group, 2)
     eq(#groups[2].rows, 2); eq(groups[2].ready, 1); eq(groups[1].ready, 0)
-    local pips = ns.MemberPips({ food = true, elixirs = 1 }, nil, false)
-    eq(pips[1], "on"); eq(pips[2], "on"); eq(pips[3], "dim"); eq(pips[4], "dim"); eq(pips[5], nil)
-    pips = ns.MemberPips({ food = false, elixirs = 0 }, "fire", true)
-    eq(pips[1], "no"); eq(pips[2], "dim"); eq(pips[4], "no"); eq(pips[5], "no")
-    eq(ns.MemberPips({ food = false, elixirs = 0 }, nil, false)[2], "no")
-    eq(ns.MemberPips({ flask = true, elixirs = 0, food = true }, nil, false)[2], "dim", "a flask stands for the elixirs")
-    eq(ns.MemberPips({ hidden = true }, "fire", true), nil)
+    -- the fixed places come first, then the elixirs
+    eq(ns.RAID_FIXED[1], "food"); eq(ns.RAID_FIXED[2], "flask"); eq(ns.RAID_FIXED[3], "prot")
+    local cells = ns.MemberCells({ food = true, elixirs = 1 }, nil, false)
+    eq(cells[1].state, "on"); eq(cells[2].state, "dim"); eq(cells[3].state, "none")
+    eq(cells[4].kind, "elixir"); eq(cells[4].state, "on"); eq(#cells, 4)
+    cells = ns.MemberCells({ food = false, elixirs = 0 }, "fire", true)
+    eq(cells[1].state, "no"); eq(cells[2].state, "no"); eq(cells[3].state, "no")
+    eq(#cells, 3, "with a flask asked for, no elixir is asked for")
+    cells = ns.MemberCells({ food = false, elixirs = 0 }, nil, false)
+    eq(cells[4].kind, "elixir"); eq(cells[4].state, "no", "no elixir and no flask")
+    eq(#ns.MemberCells({ flask = true, elixirs = 0, food = true }, nil, false), 3, "a flask stands for the elixirs")
+    eq(ns.MemberCells({ hidden = true }, "fire", true), nil)
+    -- the columns: odd groups left, even right, each in order and without holes
+    local left, right = ns.RaidColumns({ { group = 1 }, { group = 2 }, { group = 4 }, { group = 5 }, { group = 7 }, { group = 8 } })
+    eq(#left, 3); eq(left[1].group, 1); eq(left[2].group, 5); eq(left[3].group, 7)
+    eq(#right, 3); eq(right[1].group, 2); eq(right[2].group, 4); eq(right[3].group, 8)
     ns.raidPick = "Bob"
     eq(ns.RaidPicked().name, "Bob")
     ns.raidPick = "Nobody"
     eq(ns.RaidPicked(), nil, "a member who left is not picked")
+end)
+
+test("the raid's exact buffs: which elixirs, flask and food each member has, what they give and how long", function()
+    Fake({ class = "WARRIOR", instance = "raid", raid = {
+        { name = "Anna", class = "PRIEST", group = 1, me = true }, { name = "Bob", class = "MAGE", group = 1 },
+        { name = "Cid", class = "ROGUE", group = 2 }, { name = "Dee", class = "DRUID", group = 2 } } })
+    local ns = enter(Load())
+    ns.db.soonMin = 2
+    local names = ns.AuraNames()
+    local items = ns.Data().items
+    -- a buff name leads to its item
+    local flaskName, flaskId = next(names.flask)
+    eq(type(flaskId), "number"); eq(items[flaskId].slot, "flask")
+    local elixirs = {}
+    for name, id in pairs(names.elixir) do elixirs[#elixirs + 1] = { name = name, id = id } end
+    table.sort(elixirs, function(a, b) return a.id < b.id end)
+    assert(#elixirs >= 10, "elixirs to drink")
+    local bob = { { name = names.food, left = 1500, icon = 136000 }, { name = flaskName, left = 3000 } }
+    for i = 1, 10 do bob[#bob + 1] = { name = elixirs[i].name, left = i == 2 and 60 or 900, icon = 1000 + i } end
+    W.auras.raid2 = bob
+    W.auras.raid3 = { { name = elixirs[1].name } }
+    W.auras.raid4 = { W.SECRET, { name = names.food, left = 600 } }
+    local raid = ns.RaidScan()
+    local row = {}
+    for _, r in ipairs(raid.rows) do row[r.name] = r end
+    eq(row.Bob.elixirs, 10); eq(#row.Bob.buffs, 12)
+    local cells = ns.MemberCells(row.Bob, nil, false)
+    eq(#cells, 3 + ns.RAID_ELIXIRS, "at most eight elixirs in a row")
+    eq(cells[1].buff.icon, 136000, "the game's own picture")
+    eq(cells[1].buff.id, nil, "the dish is not known")
+    eq(cells[2].buff.id, flaskId)
+    eq(cells[4].buff.id, elixirs[1].id); eq(cells[4].buff.icon, 1001)
+    eq(cells[4].soon, false); eq(cells[5].soon, true, "a minute left is about to end")
+    local left, soon = ns.BuffLeft(cells[2].buff)
+    eq(left, 3000); eq(soon, false)
+    -- a buff without an end never counts as about to end
+    local c = ns.MemberCells(row.Cid, nil, false)
+    eq(c[1].state, "no"); eq(c[4].state, "on"); eq(c[4].soon, false)
+    eq((ns.BuffLeft(c[4].buff)), nil)
+    -- what a buff gives: the item's stats, the biggest first
+    local gives = ns.BuffGives(elixirs[1].id)
+    local n = 0
+    for _ in pairs(items[elixirs[1].id].stats or {}) do n = n + 1 end
+    eq(#gives, n)
+    for i = 2, #gives do
+        assert(gives[i - 1].pct == gives[i].pct and gives[i - 1].value >= gives[i].value or (gives[i].pct and not gives[i - 1].pct), "sorted")
+    end
+    eq(#ns.BuffGives(nil), 0)
+    -- the card of the clicked member
+    local card = ns.MemberCard(row.Bob, nil, false)
+    eq(card.name, "Bob"); eq(card.group, 1); eq(card.elixirs, 10); eq(card.hidden, false)
+    eq(#card.cells, 2 + ns.RAID_ELIXIRS); eq(card.cells[1].kind, "food"); eq(card.cells[2].id, flaskId)
+    eq(card.cells[4].soon, true); eq(card.cells[4].left, 60)
+    -- a member the game hides has no cells and is never called missing
+    eq(row.Dee.verdict, "hidden"); eq(ns.MemberCells(row.Dee, nil, false), nil)
+    card = ns.MemberCard(row.Dee, nil, false)
+    eq(card.hidden, true); eq(#card.cells, 0)
+    -- the page draws it: the picked member's card, and the counters in the footer
+    ns.raidPick = "Bob"
+    ns.Toggle()
+    ns.ShowPage(2)
+    local _, page = ns.Parts()
+    assert(page.who:IsShown(), "the card shows")
+    assert(page.who.name:GetText():find("Bob", 1, true), "the card names the member")
+    eq(page.who.count:GetText(), ns.L.RAID_ELIXIRS:format(10))
+    W.now = W.now + 4
+    ns.Refresh()
+    local status = page.status:GetText()
+    assert(status:find(ns.L.R_HIDDEN, 1, true) and status:find(ns.L.R_NOFOOD, 1, true), "the counters: " .. status)
+    -- in a fight nothing is read again
+    local calls, last = W.calls, ns.raid
+    W.combat = true
+    W.auras.raid2 = {}
+    eq(ns.RaidScan(), last, "the last reading stays")
+    eq(W.calls, calls, "no aura is asked for in a fight")
+    W.combat = false
+    ns.Toggle()
+end)
+
+test("two items with one buff name: the name leads to the higher one", function()
+    Fake({ class = "WARRIOR" })
+    local ns = Load()
+    local a, b
+    for id, it in pairs(ns.Data().items) do
+        if it.slot == "elixir" then
+            if not a then a = id elseif (it.level or 0) ~= (ns.Data().items[a].level or 0) then b = id; break end
+        end
+    end
+    local orig = C_Item.GetItemSpell
+    C_Item.GetItemSpell = function(id) if id == a or id == b then return "Same Buff" end return orig(id) end
+    enter(ns)
+    local items = ns.Data().items
+    local want = ((items[a].level or 0) > (items[b].level or 0)) and a or b
+    eq(ns.AuraNames().elixir["Same Buff"], want)
+    C_Item.GetItemSpell = orig
 end)
 
 test("the satchel's flight: the icons fly out along the list's shape, land at their places, and never move in a fight", function()
@@ -1135,6 +1254,8 @@ test("the satchel's flight: the icons fly out along the list's shape, land at th
     W.combat = true
     eq(ns.HudFlying(), false, "landed before the lockdown")
     eq(hud.icons[1].fade, 1)
+    eq(hud.list:IsShown(), true, "a list open under the mouse stays open")
+    eq(rawget(hud.list, "_autohide"), 0.3, "and goes on the game's auto hide")
     ns.HudTick(0.05)
     ns.HudFly(0.05)
     eq(#W.blocked, 0)
@@ -1370,7 +1491,8 @@ test("the elixir block: never one stat twice, crit counted once, the plan's stat
         end
         -- with the folded ones (under the threshold) the block holds every elixir that stacks
         local folded = #(list.extra or {})
-        assert(#elixirs + folded >= 6 and #elixirs + folded <= #ns.ELIXIR_SLOTS, spec.class .. " fills the block")
+        -- five at least: the Stamina, Intellect and Spirit of elixirs count for nothing beside the raid's buffs
+        assert(#elixirs + folded >= 5 and #elixirs + folded <= #ns.ELIXIR_SLOTS, spec.class .. " fills the block")
     end
     -- Juju Might and Firewater are one place: never both
     for _, tabs in ipairs({ { 0, 31, 0 }, { 31, 0, 0 } }) do
@@ -1486,7 +1608,10 @@ test("Blasted Lands, chili and the zone flasks", function()
     Fake({ class = "MAGE", instance = "raid", tabs = { 0, 31, 0 } })
     ns = enter(Load())
     eq(entry(ns, "chili"), nil, "a caster does not melee")
-    eq(entry(ns, "blasted").pick, 8423, "Cerebral Cortex for a mage")
+    -- a Blasted Lands buff stacks with the raid's buffs, so Cerebral Cortex keeps its Intellect
+    -- beside Arcane Intellect (Raidfold, Wowhead; 1.8.0 left the mage without one)
+    eq(entry(ns, "blasted").pick, 8423, "Cerebral Cortex Compound for a mage")
+    eq(entry(ns, "blasted").optional, false)
     for _, c in ipairs(entry(ns, "flask").list) do assert(not c.it.melee, "no melee flask for a caster") end
     -- outside a raid a zone flask is only its stamina
     Fake({ class = "WARRIOR", instance = "party", tabs = { 0, 31, 0 } })
@@ -1521,7 +1646,7 @@ test("elixir places are named by the stat they aim for", function()
     for _, r in ipairs(ns.Kit()) do by[r.slot] = r end
     eq(by.elixir1.aim, "MP5"); eq(ns.SlotLabel(by.elixir1), "MP5")
     eq(by.elixir2.aim, "HEALING"); eq(ns.SlotLabel(by.elixir2), ns.L.STAT_HEALING)
-    eq(by.elixir3.aim, "INTELLECT")
+    eq(by.elixir3.aim, "CRIT", "the crit: Intellect is Arcane Intellect's")
     for slot, r in pairs(by) do
         if slot:match("^elixir") then assert(r.aim and ns.STAT_ICON[r.aim], slot .. " has a stat with a picture")
         else
@@ -1555,35 +1680,40 @@ test("crit once: one elixir carries the crit, the others give way to plain or ch
         end
         return by, crits
     end
-    -- a mage: plain Intellect and the Spirit elixir with the crit, never two crit elixirs
-    Fake({ class = "MAGE", instance = "raid", tabs = { 0, 31, 0 } })
+    -- a retribution paladin: the Grizzly carries the crit, Agility comes from a plain elixir, not the Mongoose
+    Fake({ class = "PALADIN", instance = "raid", tabs = { 0, 0, 31 } })
     local ns = enter(Load())
     local by, crits = block(ns)
     eq(crits, 1, "one crit elixir")
-    for id in pairs(ns.MAGE_INT) do assert(not by[id], "no plain Intellect elixir beside Arcane Intellect") end
-    assert(not by[250337], "no Owl")
-    assert(by[250338] or by[250348], "the Spirit elixir carries the crit")
+    assert(by[250351], "the Grizzly carries the crit")
+    assert(not by[13452], "no Mongoose beside it")
     local r
     for _, e in pairs(by) do if e.critOnce then r = e end end
-    assert(r, "the swap is noted")
-    assert(CRIT[r.critOnce] and by[r.critOnce], "and names the elixir that gives the crit")
-    local why = ns.Why(r, ns.Env())
-    assert(why:find(ns.ItemName(r.critOnce), 1, true), why)
-    eq(r.list[1].id, r.pick, "the pick heads its list")
-    -- only equals are swapped: every pick is as strong as the list's best once crit is counted once
+    if r then
+        assert(CRIT[r.critOnce] and by[r.critOnce], "a swap names the elixir that gives the crit")
+        local why = ns.Why(r, ns.Env())
+        assert(why:find(ns.ItemName(r.critOnce), 1, true), why)
+        eq(r.list[1].id, r.pick, "the pick heads its list")
+    end
     for id, e in pairs(by) do
         for _, o in pairs(by) do
             if o ~= e then assert(not ns.Shares(ns.Item(id), ns.Item(o.pick), true), "no stat twice") end
         end
     end
-    -- with prices, the cheaper of two equal elixirs wins (Sages and Whale are both 25 Spirit + crit)
-    for _, case in ipairs({ { 250338, 250348 }, { 250348, 250338 } }) do
-        Fake({ class = "MAGE", instance = "raid", tabs = { 0, 31, 0 }, auctionator = true,
-               prices = { [case[1]] = 50000, [case[2]] = 20000, [9179] = 8000, [250337] = 60000 } })
+    -- a caster: every crit elixir is only its crit (its Intellect or Spirit is the raid's), so one of them
+    Fake({ class = "MAGE", instance = "raid", tabs = { 0, 31, 0 } })
+    ns = enter(Load())
+    by, crits = block(ns)
+    eq(crits, 1, "one crit elixir for a mage")
+    -- with prices, the cheaper of two equal elixirs wins (Cunning's Intellect counts for nothing:
+    -- it is Greater Agility for a paladin)
+    for _, case in ipairs({ { 9187, 250328 }, { 250328, 9187 } }) do
+        Fake({ class = "PALADIN", instance = "raid", tabs = { 0, 0, 31 }, auctionator = true,
+               prices = { [case[1]] = 50000, [case[2]] = 20000 } })
         ns = enter(Load())
         by, crits = block(ns)
         eq(crits, 1)
-        assert(by[case[2]] and not by[case[1]], "the cheaper Spirit elixir")
+        assert(by[case[2]] and not by[case[1]], "the cheaper Agility elixir")
     end
     -- a spec with one crit elixir keeps it
     Fake({ class = "WARLOCK", instance = "raid", tabs = { 0, 0, 31 } })
@@ -1591,15 +1721,12 @@ test("crit once: one elixir carries the crit, the others give way to plain or ch
     by, crits = block(ns)
     eq(crits, 1, "a warlock keeps its one crit elixir")
     -- the player's own pick is never swapped, and it carries the crit
-    Fake({ class = "MAGE", instance = "raid", tabs = { 0, 31, 0 } })
+    Fake({ class = "PALADIN", instance = "raid", tabs = { 0, 0, 31 } })
     ns = enter(Load())
-    ns.PinItem("elixir2", 250337)
+    ns.PinItem("elixir2", 13452)
     by, crits = block(ns)
-    assert(by[250337] and by[250337].pinned, "the pinned Owl stays")
-    -- a second crit elixir stays only where nothing plain is as strong (25 Spirit against 18)
-    for id in pairs(by) do
-        if CRIT[id] and id ~= 250337 then assert(ns.Item(id).stats.SPIRIT == 25, "only the Spirit elixir") end
-    end
+    assert(by[13452] and by[13452].pinned, "the pinned Mongoose stays")
+    eq(crits, by[250351] and 2 or 1, "the Grizzly gives way unless nothing plain is as strong")
 end)
 
 test("prices: a Juju costs what its E'ko does, and the kit's one-time cost adds one of each", function()
@@ -1767,27 +1894,232 @@ test("the elixir places follow the threshold and the player's picks (owner's go 
     assert(n > 0)
 end)
 
-test("plain Intellect elixirs never stack with Arcane Intellect, so the kit leaves them out", function()
+test("Stamina, Intellect and Spirit come from the raid's buffs: elixirs count only for the rest", function()
+    -- the stats Power Word: Fortitude, Arcane Intellect and Divine Spirit give count for nothing in
+    -- an elixir; the plain Intellect line gives nothing at all
+    Fake({})
+    local ns = Load()
+    local counted, lost = ns.Counted(ns.Item(13453))
+    eq(counted.STRENGTH, 18, "Brute Force keeps its Strength"); eq(counted.STAMINA, nil, "but not its Stamina")
+    eq(lost[1], "STAMINA")
+    eq(next((ns.Counted(ns.Item(9179)))), nil, "Greater Intellect gives nothing")
+    eq((ns.Counted(ns.Item(250338))).CRIT, 2, "the Elixir of Sages keeps its crit")
+    eq((ns.Counted(ns.Item(274274))).STAMINA, 30, "a flask is not an elixir")
+    eq(ns.Item(13453).stats.STAMINA, 18, "the data stays whole")
+    local PURE = { [3383] = true, [250353] = true, [250354] = true, [9179] = true, [13447] = true }
     for _, cls in ipairs({ { "MAGE", { 0, 31, 0 } }, { "PRIEST", { 31, 0, 0 } }, { "WARLOCK", { 0, 0, 31 } },
-                           { "DRUID", { 0, 0, 31 } }, { "PALADIN", { 31, 0, 0 } }, { "SHAMAN", { 0, 0, 31 } } }) do
+                           { "DRUID", { 0, 0, 31 } }, { "PALADIN", { 31, 0, 0 } }, { "SHAMAN", { 0, 0, 31 } },
+                           { "WARRIOR", { 0, 0, 31 } }, { "HUNTER", { 0, 31, 0 } } }) do
         for _, where in ipairs({ "raid", "party", "none" }) do
             Fake({ class = cls[1], instance = where, tabs = cls[2] })
-            local ns = enter(Load())
+            ns = enter(Load())
             local k = ns.Kit()
             for _, list in ipairs({ k, k.extra or {} }) do
                 for _, r in ipairs(list) do
-                    assert(not (r.pick and ns.MAGE_INT[r.pick]), cls[1] .. " " .. where .. " " .. r.slot)
-                    for _, o in ipairs(r.list or {}) do assert(not ns.MAGE_INT[o.id], "not offered either") end
+                    local tag = cls[1] .. " " .. where .. " " .. r.slot
+                    assert(not (r.pick and PURE[r.pick]), tag)
+                    for _, o in ipairs(r.list or {}) do assert(not PURE[o.id], "not offered either") end
+                    if r.slot:match("^elixir") then
+                        assert(not ns.COVERED[r.aim or ""], tag .. " aims for a stat the raid gives")
+                        -- the Brute Force is never there for its Stamina
+                        if r.pick == 13453 then eq(r.aim, "STRENGTH", tag) end
+                    end
                 end
             end
         end
     end
-    -- the Library still lists them
+    -- the why line says what the raid's buff takes away
+    Fake({ class = "WARRIOR", instance = "raid", tabs = { 0, 0, 31 } })
+    ns = enter(Load())
+    ns.PinItem("elixir3", 13453)
+    local r = entry(ns, "elixir3")
+    eq(r.pick, 13453)
+    local why = ns.Why(r, ns.Env())
+    assert(why:find(ns.L.STAT_STAMINA, 1, true) and why:find(ns.CoveredBy("STAMINA"), 1, true), why)
+    -- what the kit gives leaves out what the raid gives
+    local gives = ns.KitStats(ns.Kit(), ns.Env())
+    for _, st in ipairs(gives.stats) do
+        assert(not (st.stat == "INTELLECT" or st.stat == "SPIRIT"), "no Intellect or Spirit from the kit")
+    end
+    -- the Library still lists them whole
     Fake({ class = "MAGE", instance = "raid", tabs = { 0, 31, 0 } })
-    local ns = enter(Load())
+    ns = enter(Load())
     local seen = false
     for _, row in ipairs(ns.Library({ type = "all" })) do if row.id == 9179 then seen = true end end
     assert(seen, "Greater Intellect stays in the Library")
+end)
+
+
+test("Firewater is melee attack power: never for a shooting hunter (Raidfold's stack checker)", function()
+    for _, cls in ipairs({ { "HUNTER", { 0, 31, 0 } }, { "HUNTER", { 31, 0, 0 } } }) do
+        Fake({ class = cls[1], instance = "raid", tabs = cls[2] })
+        local ns = enter(Load())
+        local k = ns.Kit()
+        for _, list in ipairs({ k, k.extra or {} }) do
+            for _, r in ipairs(list) do
+                assert(not (r.pick and ns.Item(r.pick).slot == "firewater"), "no Firewater picked")
+                for _, o in ipairs(r.list or {}) do assert(ns.Item(o.id).slot ~= "firewater", "nor offered") end
+            end
+        end
+    end
+    -- a melee class still gets it offered
+    Fake({ class = "WARRIOR", instance = "raid", tabs = { 0, 31, 0 } })
+    local ns = enter(Load())
+    local seen = false
+    for _, r in ipairs(ns.Kit()) do
+        for _, o in ipairs(r.list or {}) do if ns.Item(o.id).slot == "firewater" then seen = true end end
+        if r.pick and ns.Item(r.pick).slot == "firewater" then seen = true end
+    end
+    assert(seen, "a warrior sees Firewater")
+    -- a Survival hunter fights in melee, so he sees it too
+    Fake({ class = "HUNTER", instance = "raid", tabs = { 0, 0, 31 } })
+    ns = enter(Load())
+    seen = false
+    for _, r in ipairs(ns.Kit()) do
+        for _, o in ipairs(r.list or {}) do if ns.Item(o.id).slot == "firewater" then seen = true end end
+        if r.pick and ns.Item(r.pick).slot == "firewater" then seen = true end
+    end
+    assert(seen, "a Survival hunter sees Firewater")
+end)
+
+test("only elixirs give way to the raid's buffs: Blasted Lands buffs and drinks keep every stat", function()
+    -- Raidfold: a Blasted Lands buff stacks with elixirs and Jujus of the same stat; Wowhead: it
+    -- stacks with every other category, and alcohol with raid buffs of the same stat. 1.8.0 counted
+    -- nothing of the Blasted Lands buffs' Stamina, Intellect and Spirit (#1325).
+    Fake({})
+    local ns = Load()
+    local function whole(id, stat, v, what)
+        local counted, lost = ns.Counted(ns.Item(id))
+        eq(counted[stat], v, what); eq(lost, nil, what .. ": nothing lost")
+    end
+    whole(8411, "STAMINA", 25, "Lung Juice Cocktail beside Fortitude")
+    whole(8423, "INTELLECT", 25, "Cerebral Cortex Compound beside Arcane Intellect")
+    whole(8424, "SPIRIT", 25, "Gizzard Gum beside Divine Spirit")
+    whole(21151, "STAMINA", 15, "Rumsey Rum Black Label")
+    whole(18269, "STAMINA", 10, "Gordok Green Grog")
+    whole(18284, "SPIRIT", 25, "Kreeg's Stout Beatdown")
+    -- every spec has a Blasted Lands buff and a drink in a raid, and the why line blames no raid buff
+    local want = { MAGE = 8423, PRIEST = 8423, WARLOCK = 8423 }
+    for _, cls in ipairs({ { "MAGE", { 0, 31, 0 } }, { "PRIEST", { 0, 31, 0 } }, { "WARLOCK", { 0, 0, 31 } },
+                           { "DRUID", { 0, 0, 31 } }, { "PALADIN", { 31, 0, 0 } }, { "SHAMAN", { 0, 0, 31 } },
+                           { "WARRIOR", { 0, 0, 31 } }, { "HUNTER", { 0, 31, 0 } }, { "ROGUE", { 0, 31, 0 } } }) do
+        Fake({ class = cls[1], instance = "raid", tabs = cls[2] })
+        ns = enter(Load())
+        local b, d = entry(ns, "blasted"), entry(ns, "drink")
+        assert(b and b.pick, cls[1] .. " has a Blasted Lands buff")
+        assert(d and d.pick, cls[1] .. " has a drink")
+        if want[cls[1]] then eq(b.pick, want[cls[1]], cls[1] .. " takes the Intellect one") end
+        for _, r in ipairs({ b, d }) do
+            local _, lost = ns.Counted(ns.Item(r.pick))
+            eq(lost, nil, cls[1] .. " " .. r.slot)
+            for stat in pairs(ns.COVERED) do
+                assert(not ns.Why(r):find(ns.CoveredBy(stat), 1, true), cls[1] .. " " .. r.slot .. ": no raid buff in the why line")
+            end
+        end
+    end
+    -- a tank's Blasted Lands buff is Stamina, on top of Fortitude
+    Fake({ class = "WARRIOR", instance = "raid", tabs = { 0, 0, 31 } })
+    ns = enter(Load())
+    eq(entry(ns, "blasted").pick, 8411, "Lung Juice Cocktail for a tank")
+    -- and the Blasted Lands buff does not push the same stat's elixir out: they stack
+    Fake({ class = "WARRIOR", instance = "raid", tabs = { 0, 31, 0 } })
+    ns = enter(Load())
+    eq(entry(ns, "blasted").pick, 8410, "R.O.I.D.S. for Fury")
+    local strength = false
+    for _, r in ipairs(ns.Kit()) do if r.slot:match("^elixir") and r.aim == "STRENGTH" then strength = true end end
+    assert(strength, "a Strength elixir beside R.O.I.D.S.")
+end)
+
+test("two drink places: a Stamina drink beside Kreeg's, never two drinks of one stat (owner's choice of 2026-12-20)", function()
+    -- Raidfold's stack checker, Food and alcohol: one Stamina drink (Rumsey Rum or Gordok Green
+    -- Grog) and Kreeg's Stout Beatdown stack with each other; Rum beside Grog likely do not.
+    local RUM, GROG, KREEG = 21151, 18269, 18284
+    local function start(class, tabs, more)
+        local spec = { class = class, instance = "raid", tabs = tabs }
+        for k, v in pairs(more or {}) do spec[k] = v end
+        Fake(spec)
+        return enter(Load())
+    end
+    -- who had Kreeg's as the one drink keeps it and gets a Stamina drink on top
+    for _, c in ipairs({ { "PRIEST", { 0, 31, 0 } }, { "PRIEST", { 31, 0, 0 } }, { "PALADIN", { 31, 0, 0 } },
+                         { "SHAMAN", { 0, 0, 31 } }, { "DRUID", { 0, 0, 31 } } }) do
+        local ns = start(c[1], c[2])
+        local d, d2 = entry(ns, "drink"), entry(ns, "drink2")
+        eq(d and d.pick, KREEG, c[1] .. ": Kreeg's first")
+        eq(d2 and d2.pick, RUM, c[1] .. ": the strongest Stamina drink beside it")
+        eq(d.optional, false); eq(d2.optional, false, "asked for in a raid")
+        for _, x in ipairs(d2.list) do
+            assert(ns.Item(x.id).stats.STAMINA and x.id ~= KREEG, "the second place offers Stamina drinks only: " .. x.id)
+            assert(not ns.Shares(ns.Item(x.id), ns.Item(d.pick)), "nothing of the first drink's stats")
+        end
+        local has = {}
+        for _, x in ipairs(d2.list) do has[x.id] = true end
+        assert(has[GROG], "Grog can stand in for the Rum")
+        assert(ns.L["SLOT_" .. d2.slot] ~= ns.L.SLOT_drink, "its own name")
+        eq(ns.SlotGroup("drink2"), "table", "in the part of food and extras")
+    end
+    -- everybody else keeps the one Stamina drink: Kreeg's costs 5 Intellect and is never the second place by itself
+    for _, c in ipairs({ { "WARRIOR", { 0, 31, 0 } }, { "WARRIOR", { 0, 0, 31 } }, { "ROGUE", { 0, 31, 0 } }, { "HUNTER", { 0, 31, 0 } },
+                         { "MAGE", { 0, 31, 0 } }, { "WARLOCK", { 0, 0, 31 } }, { "PALADIN", { 0, 0, 31 } }, { "SHAMAN", { 0, 31, 0 } } }) do
+        local ns = start(c[1], c[2])
+        eq(entry(ns, "drink").pick, RUM, c[1] .. ": Rum")
+        eq(entry(ns, "drink2"), nil, c[1] .. ": no second drink")
+    end
+    -- never Rum and Grog together, whatever the player picks
+    local ns = start("WARRIOR", { 0, 0, 31 })
+    ns.PinItem("drink", GROG)
+    eq(entry(ns, "drink").pick, GROG); eq(entry(ns, "drink2"), nil, "no Rum beside the Grog")
+    ns.PinItem("drink", nil)
+    -- a player who wants Kreeg's picks it as the drink and keeps a Stamina drink
+    ns = start("MAGE", { 0, 31, 0 })
+    ns.PinItem("drink", KREEG)
+    eq(entry(ns, "drink").pick, KREEG); eq(entry(ns, "drink2").pick, RUM, "the Rum moves to the second place")
+    ns.PinItem("drink", nil)
+    eq(entry(ns, "drink").pick, RUM); eq(entry(ns, "drink2"), nil)
+    -- a healer's own pick of the second place: Grog, and a clashing pick counts for nothing
+    ns = start("PRIEST", { 0, 31, 0 })
+    ns.PinItem("drink2", GROG)
+    eq(entry(ns, "drink2").pick, GROG); eq(entry(ns, "drink2").pinned, true)
+    ns.PinItem("drink2", KREEG)
+    eq(entry(ns, "drink2").pick, RUM, "Kreeg's cannot be in both places")
+    ns.PinItem("drink2", nil)
+    -- a healer who picks the Rum as the drink has no Kreeg's place left, and never two Stamina drinks
+    ns.PinItem("drink", RUM)
+    eq(entry(ns, "drink").pick, RUM); eq(entry(ns, "drink2"), nil)
+    ns.PinItem("drink", nil)
+    -- one unit serves one place, and a buff of one place never marks the other as on
+    ns = start("PRIEST", { 0, 31, 0 }, { items = { [KREEG] = 1, [RUM] = 2 } })
+    eq(entry(ns, "drink").use, KREEG); eq(entry(ns, "drink2").use, RUM)
+    eq(entry(ns, "drink").state, "bag"); eq(entry(ns, "drink2").state, "bag")
+    W.auras.player = { { name = "Buff" .. RUM, left = 600 } }
+    W.Fire("UNIT_AURA", "player"); ns.Invalidate("auras")
+    eq(entry(ns, "drink").state, "bag", "the Rum's buff is not Kreeg's")
+    eq(entry(ns, "drink2").state, "on")
+    W.auras.player = { { name = "Buff" .. GROG, left = 600 } }
+    W.Fire("UNIT_AURA", "player"); ns.Invalidate("auras")
+    eq(entry(ns, "drink2").state, "on", "the Grog holds the Stamina place")
+    eq(entry(ns, "drink2").by, GROG)
+    W.auras.player = { { name = "Buff" .. KREEG, left = 600 }, { name = "Buff" .. RUM, left = 600 } }
+    W.Fire("UNIT_AURA", "player"); ns.Invalidate("auras")
+    eq(entry(ns, "drink").state, "on"); eq(entry(ns, "drink2").state, "on", "both at once")
+    -- hidden auras: unsure, never missing
+    W.auras.player = { W.SECRET }
+    W.Fire("UNIT_AURA", "player"); ns.Invalidate("auras")
+    eq(entry(ns, "drink2").state, "unsure")
+    -- other addons get both places, the satchel too
+    W.auras.player = {}
+    W.Fire("UNIT_AURA", "player"); ns.Invalidate("auras")
+    local got = {}
+    for _, m in ipairs(GulliBuffAdvisor.Missing()) do got[m.slot] = m.item end
+    eq(got.drink, KREEG); eq(got.drink2, RUM)
+    -- the farm profile asks for neither
+    ns.SetPref("context", "farm")
+    eq(entry(ns, "drink").optional, true); eq(entry(ns, "drink2").optional, true)
+    -- a broken save
+    ns.SetPref("context", "raid")
+    ns.cdb.profiles = { raid = { pins = { drink = "x", drink2 = {} } } }
+    ns.Invalidate("picks")
+    eq(entry(ns, "drink").pick, KREEG); eq(entry(ns, "drink2").pick, RUM)
 end)
 
 W.finish()

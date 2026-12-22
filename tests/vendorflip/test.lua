@@ -342,6 +342,24 @@ test("an item lot is bought out with one click", function()
     eq(ns.Top().id, FANG, "the big button goes on with the next line")
 end)
 
+test("a bought line goes under the open ones and leaves when the next scan starts", function()
+    local w = Fake(market({ db = { minGain = 0 } }))
+    local ns = Load()
+    w.ScanAll(ns)
+    local belt = find(ns, BELT)
+    ns.Click(ns.Top())
+    w.Fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 901)
+    eq(belt.state, "bought")
+    local shown = ns.Shown()
+    eq(shown[1].id, FANG, "the open lines come first")
+    eq(shown[#shown], belt, "the bought belt is last")
+    ns.DropDone()
+    for _, line in ipairs(ns.lines) do
+        eq(line ~= belt, true, "a new scan clears the bought line; it is in the history")
+    end
+    eq(#ns.db.history, 1)
+end)
+
 test("a line without the gold for it buys nothing", function()
     local w = Fake(market())
     local ns = Load()
@@ -369,7 +387,7 @@ test("a buy click in the middle of a scan buys at once; the scan waits and goes 
     w.AnswerSearches()
     w.RunTimers()
     eq(#w.searches, sent, "no new search while the purchase runs")
-    eq(ns.scan.held, true)
+    eq(ns.scan.held, "buy")
     w.Fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 901)
     eq(belt.state, "bought")
     w.now = w.now + ns.HOLD + 1
@@ -489,6 +507,47 @@ test("a click while the auction house is still busy queues the line and says to 
     eq(w.calls[#w.calls], "bid 901 4800")
 end)
 
+test("a queue nobody clicks on and a price nobody confirms never hold the scan for good", function()
+    local w = Fake(market({ db = { minGain = 0 } }))
+    local ns = Load()
+    w.ScanAll(ns)
+    local belt = find(ns, BELT)
+    w.throttled = true
+    ns.Click(belt)
+    w.throttled = false
+    eq(ns.QueuePos(belt), 1)
+    eq(ns.Holding(), true, "a fresh click holds the scan")
+    w.now = w.now + ns.QUEUE_HOLD + 1
+    eq(ns.Holding(), false, "the queued line no longer stops the scan")
+    -- a commodity's price shown and never confirmed
+    local ore = find(ns, ORE)
+    ns.queue = {}
+    ns.Click(ore)
+    w.Fire("COMMODITY_PRICE_UPDATED", 5, 200)
+    eq(ns.buy.phase, "ready")
+    w.now = w.now + ns.READY_WAIT + 1
+    w.RunTimers()
+    eq(ns.buy.phase, "idle", "the price is let go")
+    eq(w.calls[#w.calls], "cancel", "and the game's purchase is cancelled")
+    eq(ns.Holding(), false)
+end)
+
+test("Stop scan ends a running scan; the deals found so far stay", function()
+    local w = Fake(market({ db = { minGain = 0 } }))
+    local ns = Load()
+    w.ScanAll(ns)
+    local n = #ns.lines
+    w.now = w.now + ns.INTERVAL + 1
+    ns.Tick()
+    eq(ns.Scanning(), true)
+    eq(ns.CancelScan(), true)
+    eq(ns.Scanning(), false)
+    eq(#ns.lines, n, "the lines stay")
+    ns.Tick()
+    eq(ns.Scanning(), false, "no new scan at once")
+    eq(ns.CancelScan(), false, "nothing to stop")
+end)
+
 test("the scan waits while the player searches the auction house", function()
     local w = Fake(market())
     local ns = Load()
@@ -559,7 +618,7 @@ test("the scan runs again every minute, and not with the switch off", function()
     eq(#w.queries, 2)
 end)
 
-test("a bought line keeps its state when the next scan finds it again", function()
+test("the next scan clears a bought line; the purchase stays in the history", function()
     local w = Fake(market())
     local ns = Load()
     w.ScanAll(ns)
@@ -570,7 +629,8 @@ test("a bought line keeps its state when the next scan finds it again", function
     ns.Tick()
     w.Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
     w.AnswerSearches()
-    eq(find(ns, BELT).state, "bought")
+    for _, line in ipairs(ns.lines) do eq(line.state, nil, "no bought line is left") end
+    eq(#ns.db.history, 1)
 end)
 
 test("only what was bought here is sold at a vendor, and only with the switch or a click", function()
@@ -656,6 +716,27 @@ test("at the auction house its tab opens beside it, unless the switch is off", f
     ns = Load()
     w.Fire("AUCTION_HOUSE_SHOW")
     eq((ns.Skin.SideIs("VendorFlip")), false)
+end)
+
+test("a wait for the auction house's throttle is no purchase; only a long wait is named", function()
+    local w = Fake(market({ db = { minGain = 0 } }))
+    local ns = Load()
+    w.ScanAll(ns)
+    w.now = w.now + ns.INTERVAL + 1
+    ns.Tick()
+    w.Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+    eq(ns.scan.phase, "detail")
+    w.throttled = true
+    w.AnswerSearches()
+    w.RunTimers()
+    eq(ns.scan.held, "gate", "waits for the throttle, not for a purchase")
+    local text = ns.ScanLine()
+    assert(text ~= ns.L.SCAN_HELD and text ~= ns.L.SCAN_GATE, "a short wait shows the progress: " .. text)
+    w.now = w.now + ns.GATE_SHOW + 1
+    eq(ns.ScanLine(), ns.L.SCAN_GATE, "a long wait is named")
+    w.throttled = false
+    w.RunTimers()
+    assert(ns.scan.held ~= "gate", "goes on once the auction house is ready")
 end)
 
 test("the window builds and every tab draws", function()
@@ -1525,6 +1606,38 @@ test("an empty realm keeps the same key and market; old name keys move once", fu
     eq(ns.CharKey(), key)
     eq(GulliVendorFlipDB.owed[key][ORE], 3, "moved once, not twice")
     eq(ns.MarketKey(), "Realm|Alliance", "the last realm seen stands in")
+end)
+
+test("a long deal list scrolls and keeps its place when it is filled again", function()
+    Fake({})
+    local ns = Load()
+    local S = ns.Skin
+    local list = S.VList(CreateFrame("Frame"), 24, function() end, function(r, item) r.item = item end)
+    local items = {}
+    for i = 1, 160 do items[i] = i end
+    list:SetData(items)
+    -- the fake frame is 300 high: 12 rows of 24
+    eq(list.offset, 0)
+    eq(list.bar:IsShown(), true, "the bar shows beside a list longer than its room")
+    eq(list.rows[1].item, 1)
+    list:Scroll(-1)
+    eq(list.offset, 3, "a notch of the wheel moves three rows")
+    eq(list.rows[1].item, 4)
+    list:SetData(items)
+    eq(list.offset, 3, "filled again, the list stays where it was")
+    -- the wheel over a row moves the list too
+    list.rows[2]:GetScript("OnMouseWheel")(list.rows[2], -1)
+    eq(list.offset, 6)
+    for _ = 1, 100 do list:Scroll(-1) end
+    eq(list.offset, 160 - 12, "never past the last row")
+    eq(list.rows[12].item, 160)
+    local few = { 1, 2, 3 }
+    list:SetData(few)
+    eq(list.offset, 0, "a shorter list goes back to its top")
+    eq(list.bar:IsShown(), false)
+    eq(list.rows[4]:IsShown(), false)
+    list:SetData(items); list:Scroll(-2); list:Top()
+    eq(list.offset, 0)
 end)
 
 W.finish()

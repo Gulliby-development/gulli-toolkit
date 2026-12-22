@@ -116,7 +116,7 @@ LEVELS = {
     249787: 63, 253861: 63, 250074: 63, 250078: 63,              # Hyjal Summit
     259904: 63, 259902: 63, 259907: 63, 259866: 63, 259867: 63,  # Barrow Deeps
     259905: 63, 259911: 63, 278397: 63, 259913: 63, 256409: 63,  # the raid bosses AllTheThings lacks (EXTRA)
-    250081: 63, 250079: 63, 250080: 63, 250082: 63, 250083: 63, 250084: 63,  # Hyjal's merged bosses
+    250081: 63, 250079: 63, 250080: 63, 250082: 63, 250083: 63, 250084: 63, 250085: 63,  # Hyjal's merged bosses
     10184: 63,                                                   # Onyxia's Lair
 }
 # Classic bosses and rares in the AllTheThings order that Wowhead's zone page does not rank
@@ -182,11 +182,12 @@ MERGE = {
            (8443, 8440, "Avatar of Hakkar"), (8443, 5708, "Avatar of Hakkar")],
     # Hyjal Summit (Wowhead's WoW Forever NPC pages, 2026-12-11): Vaelorian leads the Time-Lost
     # Battalion, whose Controller holds part of its loot; Valdrus Blackthorne rides with the Wild
-    # King and holds the tier 1 chest tokens; the Council of Thorns is four elders, Lady Starsong
-    # among them (she shares Rootbinder's Boots with Elder Sendariel).
+    # King and holds the tier 1 chest tokens; the Council of Thorns is five elders, Lady Starsong
+    # among them (she shares Rootbinder's Boots with Elder Sendariel), and Mave Whisperwind (Wowhead's
+    # zone page, 2026-12-22).
     "HYJAL": [(250081, 263564, "Time-Lost Battalion"), (256409, 250079, "The Wild King"),
               (250082, 250080, "Council of Thorns"), (250082, 250084, "Council of Thorns"),
-              (250082, 250083, "Council of Thorns")],
+              (250082, 250083, "Council of Thorns"), (250082, 250085, "Council of Thorns")],
 }
 # A boss fought with a partner that has no page of its own in the snapshot (owner's report of
 # 2026-12-04: Jarien died last, so her corpse held the loot, and the entry, named by Sothos only,
@@ -399,7 +400,7 @@ WT_LOOT, WT_ZONE, WT_QUALITY = wowtbc_loot()
 def att_boss(npc, name, loot, rare):
     """A boss known only from ATT: its loot without a chance (quality 0: the game says)."""
     return {"id": npc, "name": NAMES.get(npc, name), "classification": BOSS_RANK, "rare": rare,
-            "att": [{"id": i, "quality": 0, "pct": 0} for i in loot]}
+            "att": [{"id": i, "quality": WT_QUALITY.get(i, 0), "pct": 0} for i in loot]}
 
 
 def boss_row(b, rare, own, wing="", att_items=()):
@@ -507,6 +508,9 @@ def build(snapshot, walk=None):
                         b = w_b
                     else:
                         b = dict(w_b, att=b["att"])
+                # a boss ATT came to know after we named its abilities by hand (Umbrinoth)
+                if not b.get("abilities") and npc in HAND_ABILITIES:
+                    b["abilities"] = HAND_ABILITIES[npc]
                 if b["name"] in seen_names:
                     continue
                 seen_names.add(b["name"])

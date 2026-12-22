@@ -42,7 +42,10 @@ ns.SEARCH_WAIT = 4    -- seconds a search may take
 ns.SEARCH_GAP = 0.2
 ns.QUOTE_WAIT = 6     -- seconds the auction house has to answer a price or a purchase
 ns.HOLD = 8           -- seconds the scan sends nothing after a buy click, so the next click buys at once
+ns.QUEUE_HOLD = 20    -- seconds queued lines hold the scan after the last click; then the scan goes on
+ns.READY_WAIT = 20    -- seconds a commodity's price waits for its second click before it is let go
 ns.HOLD_STEP = 0.5    -- how often a held scan looks again
+ns.GATE_SHOW = 3      -- seconds a wait for the auction house lasts before the scan line names it
 ns.SIFT_STEP = 300    -- browse results looked at in one frame (a full market is tens of thousands)
 ns.LOAD_MAX = 200     -- unknown items a scan asks the client to load (cheapest first; the rest next time)
 ns.REDRAW = 0.25      -- the window redraws at most this often for the scan and item events
@@ -379,8 +382,9 @@ function ns.Fits(line, money, reserve, free, keepFree)
     return (line.slots or 1) <= free - (keepFree or 0)
 end
 
--- The list to show: lines worth at least minGain that fit, best gain first; bought and gone lines
--- stay where they are until the next scan.
+-- The list to show: lines worth at least minGain that fit, best gain first. Lines that are done
+-- (bought, gone, lost) go under the open ones, so they never hide a deal, and leave when the next
+-- scan starts (a purchase is in the history).
 function ns.Deals(lines, minGain, money, reserve, free, keepFree)
     local out = {}
     for _, line in ipairs(lines or {}) do
@@ -388,7 +392,11 @@ function ns.Deals(lines, minGain, money, reserve, free, keepFree)
             out[#out + 1] = line
         end
     end
-    table.sort(out, function(a, b) return a.gain > b.gain end)
+    table.sort(out, function(a, b)
+        local da, db = a.state ~= nil, b.state ~= nil
+        if da ~= db then return db end
+        return a.gain > b.gain
+    end)
     return out
 end
 
@@ -616,8 +624,12 @@ end
 
 nextSearch = function()
     -- a purchase goes first: one query at a time, so the scan sends nothing while the player buys
-    if ns.atAH and (ns.Holding() or (scan.queue[1] and not gateOpen())) then
-        scan.held = true
+    -- held says why it waits: "buy" (a purchase of the player), or "gate" (the auction house is
+    -- not ready: its throttle after our last search, or a query of the player or another addon)
+    local buying = ns.atAH and ns.Holding()
+    if buying or (ns.atAH and scan.queue[1] and not gateOpen()) then
+        local why = buying and "buy" or "gate"
+        if scan.held ~= why then scan.held, scan.heldAt = why, time() end
         C_Timer.After(ns.HOLD_STEP, function() if searching() and not scan.busy then nextSearch() end end)
         return refreshSoon()
     end
@@ -848,7 +860,7 @@ end
 local function morePage()
     local a = A()
     if ns.Holding() then
-        scan.held = true
+        if scan.held ~= "buy" then scan.held, scan.heldAt = "buy", time() end
         local page = scan.pages
         C_Timer.After(ns.HOLD_STEP, function() if scan.phase == "browse" and scan.pages == page then morePage() end end)
         return refreshSoon()
@@ -918,12 +930,25 @@ function ns.OnThrottleReady()
     if scan.phase == "browse" and scan.waitReady then morePage() end
 end
 
+-- A new scan clears the lines that are done: what was bought is in the history, what is gone or
+-- lost is no deal; the open lines stay until the scan finds them again or not.
+function ns.DropDone()
+    local keep = {}
+    for _, line in ipairs(ns.lines) do
+        if not (line.state == "bought" or line.state == "gone" or line.state == "lose") or line == ns.buy.line then
+            keep[#keep + 1] = line
+        end
+    end
+    ns.lines = keep
+end
+
 -- Starts a scan now, when nothing stands in the way. A scan reads the cheapest pages, for the
 -- deals; only `whole` (the Read the whole market button) reads every page, for the prices.
 function ns.Scan(force, whole)
     if not ns.atAH or ns.paused or not canScan() or scan.phase ~= "idle" then return false end
     if not force and (not ns.db.scan or time() < scan.quietUntil or ns.Holding()) then return false end
     if ns.Busy() or not ready() then return false end
+    ns.DropDone()
     scan.phase, scan.pages, scan.results, scan.done, scan.n = "browse", 1, {}, 0, 0
     scan.pass, scan.first, scan.gear, scan.known, scan.passes, scan.onSale = 1, nil, nil, nil, nil, nil
     scan.de = ns.db.de ~= false and ns.Enchanter()
@@ -972,6 +997,18 @@ end
 
 function ns.StopScan()
     scan.phase, scan.busy, scan.queue, scan.waitReady = "idle", nil, {}, nil
+end
+
+-- The player stops a running scan (to buy something at once): the lines found so far stay, and
+-- the next scan comes after the usual wait.
+function ns.CancelScan()
+    if scan.phase == "idle" then return false end
+    ns.StopScan()
+    scan.found, scan.ring, scan.rang, scan.held, scan.full = nil, nil, nil, nil, nil
+    scan.at = time()
+    scan.next = time() + ns.Interval()
+    refresh()
+    return true
 end
 
 function ns.Scanning() return scan.phase ~= "idle" end
@@ -1026,7 +1063,9 @@ end
 -- or a buy click came less than HOLD seconds ago.
 function ns.Holding()
     tidyQueue()
-    return ns.Busy() or #ns.queue > 0 or time() < (ns.holdUntil or 0)
+    if ns.Busy() or time() < (ns.holdUntil or 0) then return true end
+    -- queued lines wait for the player's clicks, but a queue nobody clicks on never stops the scan
+    return #ns.queue > 0 and time() < (ns.clickAt or 0) + ns.QUEUE_HOLD
 end
 
 -- The line the big button works on: the one in a purchase, else the first queued, else the best
@@ -1125,6 +1164,7 @@ function ns.Click(line)
     local b = ns.buy
     if not line or line.state or line.stale or not ns.atAH or ns.paused or not A() then return end
     ns.holdUntil = time() + ns.HOLD
+    ns.clickAt = time()
     if ns.Busy() and b.line ~= line then
         local pos = ns.QueuePos(line)
         if pos then table.remove(ns.queue, pos) else ns.queue[#ns.queue + 1] = line end
@@ -1187,6 +1227,15 @@ function ns.OnAuction(event, a1, a2)
             line.state = "lose"
         else
             b.phase, b.quote = "ready", { unit = a1 or 0, total = total }
+            -- a price nobody confirms lets the scan go on after a while
+            local token = b.token
+            C_Timer.After(ns.READY_WAIT, function()
+                if b.token == token and b.phase == "ready" then
+                    cancelQuote()
+                    b.phase, b.line, b.quote = "idle", nil, nil
+                    refresh()
+                end
+            end)
         end
     elseif event == "COMMODITY_PRICE_UNAVAILABLE" then
         if b.phase == "quote" and line then line.state = "gone"; b.phase, b.line = "idle", nil end

@@ -694,6 +694,7 @@ text[97185]="Użyj Divination Scryer w sercu podziemi Great Ossuary w Scholomanc
 text[97196]="Odzyskaj The Coldbringer's Eye z Razorfen Downs."
 text[97197]="Odzyskaj Fragment of the Firelands z Blackrock Depths dla Alaana Stormwalker w Mulgore."
 text[97198]="Odzyskaj Blackmaw Ritual Totem z Blackmaw Hold."
+text[97267]="Zanieś Unsullied Owl Statuette komuś, kogo to zainteresuje."
 text[97287]="Porozmawiaj z Image of Archmage Modera przy Dalaranie."
 text[97288]="Dostarcz Abominable Head do Master Apothecary Faranell w Undercity."
 text[97289]="Zanieś Head of the Baron do ciała Othmara w Undercity."
@@ -718,6 +719,18 @@ text[98824]="Zanieś Titan Relic do High Explorer Magellas w Hall of Explorers w
 text[98969]="Udaj się do Blackrock Spire i zdobądź Eye of Blackhand oraz Eye of Drakkisath dla Loren Ravenlock."
 text[98970]="Udaj się do Blackrock Spire i zdobądź Eye of Blackhand oraz Eye of Drakkisath dla Loren Ravenlock."
 text[98974]="Udaj się do Blackrock Spire i zdobądź Eye of Blackhand oraz Eye of Drakkisath dla Loren Ravenlock."
+text[98979]="Udaj się do Stratholme i zdobądź dla Loren Ravenlock Mantle of The Grand Crusader oraz Shattered Pauldron of Rivendare."
+text[98981]="Udaj się do Stratholme i zdobądź dla Loren Ravenlock Mantle of The Grand Crusader oraz Shattered Pauldron of Rivendare."
+text[99004]="Udaj się do Stratholme i zdobądź dla Loren Ravenlock Mantle of The Grand Crusader oraz Shattered Pauldron of Rivendare."
+text[99008]="Udaj się do Dire Maul i zdobądź Blood of Immol'thar."
+text[99010]="Udaj się do Dire Maul i zdobądź Blood of Immol'thar."
+text[99015]="Udaj się do Dire Maul i zdobądź Blood of Immol'thar."
+text[99019]="Udaj się do Shaper's Terrace i zdobądź dla Loren Ravenlock Matriarch's Beating Heart oraz Stone Heart of the Watcher."
+text[99020]="Udaj się do Shaper's Terrace i zdobądź dla Loren Ravenlock Matriarch's Beating Heart oraz Stone Heart of the Watcher."
+text[99025]="Udaj się do Shaper's Terrace i zdobądź dla Loren Ravenlock Matriarch's Beating Heart oraz Stone Heart of the Watcher."
+text[99036]="Udaj się do Scholomance i zdobądź Everfrost Sample oraz Gandling's Signet Ring."
+text[99039]="Udaj się do Scholomance i zdobądź Everfrost Sample oraz Gandling's Signet Ring."
+text[99042]="Udaj się do Scholomance i zdobądź Everfrost Sample oraz Gandling's Signet Ring."
 text[99156]="Przynieś Riptear's Heart do Deathguard Linnea."
 text[99187]="Udaj się do Blackmaw Hold w Kalimdorze i odzyskaj Reliquary of Tyr."
 text[99600]="Zejdź w głębiny pod Hyjal i kontynuuj poszukiwania Wild King."
@@ -1035,6 +1048,7 @@ tips[81790]={d="Infernale w Felwood są elitarne, a ich ognista aura opóźnia t
 tips[82062]={t="Z Ring of Law idź na wschodni most, który biegnie na północ nad lawą. Przy małym palenisku po jego lewej stronie zeskocz z poręczy na platformę poniżej, idź wzdłuż ściany do rogu i zeskocz na skalną półkę: stoi tam Rugged Traveler. Drzwi na półce prowadzą dalej nad Lord Incendius, bez drogi powrotnej."}
 tips[82084]={d="Papirus upuszczają zombie w Zul'Farrak, pióro sowiry w Hinterlands. Żywica wypada rzadko z owadów Zukk'ash w Feralas (około 75,65); robotnicy i drążacze wydają się upuszczać ją najlepiej."}
 tips[84330]={t="Nieumarli paladyni też mogą je wziąć."}
+tips[84377]={h="Oddanie głowy daje całej twojej frakcji wzmocnienie Might of Stormwind."}
 tips[92065]={t="Wystarczy neutralna reputacja u Timbermaw; łańcuch zaczyna się od Legashi Threat na południe od Ursalan."}
 tips[92066]={d="Znajdź Totem of Ursoc i Totem of Ursol."}
 tips[92070]={d="Pamiątkę losowo upuszczają furbolgi, także te przed wejściem."}
@@ -1056,6 +1070,7 @@ tips[92749]={d="Teraz wymaga Rough Dynamite, nie Coarse, jak pisze tekst: tani n
 tips[92752]={t="Pokazuje się dopiero, gdy A Dynamite Plan też jest zrobione."}
 tips[92753]={d="Podłóż ładunki blisko środka sali kuźni, tam gdzie stoi Gilnid.",h="Wyjdź tylnymi drzwiami Deadmines: oddanie czeka przed południowym wyjściem w Westfall, nie tam, gdzie zaczęło się zadanie."}
 tips[92819]={h="Wyjdź tylnymi drzwiami Deadmines: oddanie czeka przed południowym wyjściem w Westfall."}
+tips[93314]={h="Jereman stoi w rajdzie, na dole spiralnej rampy do Council of Thorns."}
 tips[93404]={d="W basenie pod Princess Theradras, gdzie pływa Rotgrip, znajdź mały gejzer pod kamiennym mostem po wschodniej stronie i tam napełnij fiolkę.",h="Użyj wody na płonącym drzewie obok Woodwyrd, nie na NPC."}
 tips[93604]={d="Nie trzeba wchodzić: namiot przed portalem ma obiekt. Przed portalem wejdź rampą w górę; kliknięcie obiektu przywołuje przeciwnika, który upuszcza przedmiot zadania."}
 tips[93680]={d="Skrzynia jest w dwupiętrowym domu na zachód od obozu za murem na wzgórzu (około 16,89 w Alterac Mountains): drugie pomieszczenie na dole, z tyłu przy schodach."}
@@ -1099,6 +1114,7 @@ tips[95791]={t="Daje je Krazek, na najwyższym piętrze karczmy w Booty Bay."}
 tips[95810]={h="Oddaj je na drugim wykopalisku, Whelgar's Excavation Site na zachodzie Wetlands (około 34,40), nie w lochu."}
 tips[95925]={d="Użyj zestawu przy: Pillar of Assimilation (strefa ostatniego bossa, wschód), Achromatic Crystal w smolistej jamie na wschód od wejścia, Western Gates za tytanozaurem, Regrowth Vestibule (północna świątynia Vitrixa) i Stone Watcher na wschód od Western Gates."}
 tips[95926]={t="Anya Rince (poziom 52) w pobliżu może zaatakować."}
+tips[96088]={d="Zeskocz do smoków, zabij wszystkie poza jedną grupą, a potem dwa duże smoki przed Shade. Walcz z ostatnią grupą na nim: obudzi się po około 30 sekundach."}
 tips[96334]={d="Niska szansa; gracze potrzebowali kilku przejść."}
 tips[96335]={t="Nie zabijaj The Questioner wcześniej, bo zadanie się nie pojawi.",d="Niska szansa.",h="Gdy grupa go uwolni, Mason Connery czeka przy wejściu do Alcaz Prison: tam oddaj mu zadanie."}
 tips[96337]={h="Moonbrook jest pełen Defias. Jeśli Box nic nie oferuje, zapytaj Nazgrela."}
@@ -1124,6 +1140,7 @@ tips[97185]={d="Kilku paladynów w jednej grupie może użyć Charger's Lost Sou
 tips[97196]={d="Przeszukaj go wkrótce po pierwszym członku grupy; gracze piszą, że po około 30 sekundach nie da się go już przeszukać."}
 tips[97197]={d="Upuszcza je Magmus na końcu Blackrock Depths."}
 tips[97198]={d="Znajdź Blackmaw Ritual Totem."}
+tips[97267]={t="Wypada ze zwykłych wrogów w rajdzie, na przykład z lodowych żywiołaków koło Chillhowl.",h="Thera Duskwhisper stoi obok kwatermistrza. Zadanie można zrobić tylko raz."}
 tips[97287]={h="Oddaj je wizerunkowi Archmage Modery przed wejściem do kanałów; nie wchodź do miasta."}
 tips[97288]={d="Wejdź schodami po prawej do zielonego basenu szlamu z rurami i kładką i użyj przedmiotu obok Ganoosha."}
 tips[97289]={d="Rura do karmienia jest na górze, nad plugastwem, przy ścieżce zielonego szlamu na zachód (około 44,62)."}
@@ -1135,5 +1152,11 @@ tips[98423]={t="Zaczyna się od kamiennego obiektu za jednymi z drzwi skarbca w 
 tips[98815]={t="Najpierw skończ Young Crocolisk Skins dla Jamesa Hallorana.",d="Z pełną grupą biegaj po wysokiej trawie, żeby przychodziło więcej raptorów."}
 tips[98823]={h="Muln Earthfury jest w największym namiocie Camp Grev'rek na Skywatcher Plateau; droga w górę zaczyna się na 39.7,16.9."}
 tips[98824]={d="Potrzebujesz Titan Relic od ostatniego bossa lochu, nie tej z wykopaliska. Jeśli twojej nie ma, porzuć zadanie i weź je znowu."}
+tips[98969]={t="Najpierw porozmawiaj z Loren Ravenlock, wtedy pojawi się zadanie.",d="Obaj bossowie są w Upper Blackrock Spire, a oczy wypadają zawsze."}
+tips[98970]={t="Najpierw porozmawiaj z Loren Ravenlock, wtedy pojawi się zadanie.",d="Obaj bossowie są w Upper Blackrock Spire, a oczy wypadają zawsze."}
+tips[98974]={t="Najpierw porozmawiaj z Loren Ravenlock, wtedy pojawi się zadanie.",d="Obaj bossowie są w Upper Blackrock Spire, a oczy wypadają zawsze."}
+tips[98979]={d="Naramiennik wypada z Baron Rivendare po stronie nieumarłych, a płaszcz z Balnazzar po stronie żywych. Oba wypadają zawsze."}
+tips[98981]={d="Naramiennik wypada z Baron Rivendare po stronie nieumarłych, a płaszcz z Balnazzar po stronie żywych. Oba wypadają zawsze."}
+tips[99004]={d="Naramiennik wypada z Baron Rivendare po stronie nieumarłych, a płaszcz z Balnazzar po stronie żywych. Oba wypadają zawsze."}
 tips[99156]={d="Riptear wpada w szał przy około 20% zdrowia; zachowaj ogłuszenie na ten moment."}
 tips[99187]={d="Z bossa wypada tylko jeden Reliquary of Tyr."}

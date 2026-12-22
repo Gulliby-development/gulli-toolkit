@@ -242,6 +242,12 @@ test("the loot's worth: vendor, auction, disenchant, and the gold looted", funct
     ns = Load()
     near(ns.ItemValue(GREEN, true), 0.75 * 3.5 * 400 + 0.2 * 1.5 * 1000)
     eq(select(2, ns.ItemValue(GREEN, true)), "disenchant")
+    -- the player's switch: an enchanter who does not disenchant the loot
+    ns.SetPref("disenchant", false)
+    local off = select(2, ns.ItemValue(GREEN, true))
+    if off == "disenchant" then error("the switch stops the disenchant count") end
+    ns.SetPref("disenchant", true)
+    eq(select(2, ns.ItemValue(GREEN, true)), "disenchant")
     eq(select(2, ns.ItemValue(BLUE_BOP, true)), "vendor", "a bound blue with no shard price: the vendor")
     W.ah[11134] = 50; W.ah[11083] = 50
     eq(ns.ItemValue(GREEN, true), 300, "the vendor when it pays more")
@@ -294,8 +300,8 @@ test("the Session tab shows how the estimate is made, item by item", function()
     eq(#ns.WorthItems(), 3, "items that add nothing are left off the list")
     ns.Toggle()
     local _, _, tabs, pages = ns.Parts()
-    eq(#pages, 3, "Session, Farm, Settings")
-    tabs:Select(2); tabs:Select(3); tabs:Select(1)
+    eq(#pages, 4, "Session, Farm, Places, Settings")
+    tabs:Select(2); tabs:Select(3); tabs:Select(4); tabs:Select(1)
     ns.Refresh()
 end)
 
@@ -327,23 +333,31 @@ test("other addons read the session's items and the worth of a list", function()
     eq(GulliFarmTrack.Worth("x"), nil)
 end)
 
-test("the worth line shows with its switch, and sales are not counted twice", function()
+test("the panel shows by itself once the session has income, and sales are not counted twice", function()
     Fake({ items = { [9] = { quality = 0, sell = 100 } } })
     local ns = Load()
     ns.SetPref("panel", true)
     ns.Refresh()
-    assert(not ns.Parts(), "no panel: no target and no worth line")
-    ns.SetPref("value", true)
-    local panel = ns.Parts()
-    assert(panel and panel:IsShown(), "the worth line alone shows the panel")
+    assert(not ns.Parts(), "no panel: no target and no income yet")
+    assert(not ns.PanelShown())
     W.Loot(9, 2)
     ns.Refresh()
+    local panel = ns.Parts()
+    assert(panel and panel:IsShown(), "income alone shows the panel")
     assert(ns.WorthText():find("2s"), ns.WorthText())
     W.Fire("MERCHANT_SHOW"); W.Loot(9, -2); W.Money(200); W.Fire("MERCHANT_CLOSED")
     eq(ns.s.money, 200, "the sale counts as gold")
     eq(ns.SessionValue(), 200, "but the worth counts the loot only once")
-    ns.SetPref("value", false)
-    eq(ns.WorthText(), nil)
+    -- New on the panel: the player asked for the session, so the panel stays with its zeros
+    panel.btns.new:GetScript("OnClick")(panel.btns.new)
+    assert(not ns.HasIncome(), "a new session has no income")
+    assert(ns.PanelShown() and panel:IsShown(), "the panel stays after New")
+    -- a session the game started (a login after leaving) waits for income again
+    ns.Start()
+    assert(not ns.PanelShown(), "no panel before the first loot of a session nobody asked for")
+    ns.Start(nil, true)
+    ns.SetPref("panel", false)
+    assert(not ns.PanelShown(), "the hub's switch hides it")
 end)
 
 test("crafting counts only the end product, less what the reagents cost at the auction", function()
@@ -434,6 +448,33 @@ test("a cast that is no craft changes nothing, and crafting needs no open window
     eq(ns.Crafting(), false, "another unit's cast")
     issecretvalue = function() return true end
     eq(ns.IsCraft(13262), false, "a secret spell id")
+end)
+
+test("gathering is loot: skinning, mining and herbs count, and so does the mob's loot after them", function()
+    local LEATHER, MEDIUM, TOOTH = 2318, 2319, 5470
+    local items = { [LEATHER] = { quality = 1, sell = 15, class = 7 }, [MEDIUM] = { quality = 1, sell = 25, class = 7 },
+                    [TOOTH] = { quality = 0, sell = 40, class = 15 } }
+    -- the game lists Skinning as a recipe that gathers; a Forever rank by its flag alone
+    Fake({ items = items, recipes = { [8617] = true, [990001] = { gather = true } } })
+    local ns = Load()
+    local function skin(spell, id, n)
+        W.Fire("UNIT_SPELLCAST_START", "player", "cast", spell)
+        W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", spell)
+        W.Fire("UNIT_SPELLCAST_STOP", "player", "cast", spell)
+        W.Fire("LOOT_READY")
+        W.Loot(id, n)
+        W.Fire("LOOT_CLOSED")
+    end
+    skin(8617, LEATHER, 2)
+    eq(ns.s.items[LEATHER], 2, "skinned leather is farmed")
+    eq(ns.s.made[LEATHER], nil, "and was not made")
+    eq(ns.Crafting(), false)
+    W.Loot(TOOTH, 1) -- the next mob's loot right after
+    eq(ns.s.items[TOOTH], 1)
+    skin(990001, MEDIUM, 1)
+    eq(ns.s.items[MEDIUM], 1, "a gathering recipe the list does not name")
+    eq(ns.IsCraft(2575), false, "mining")
+    eq(ns.IsCraft(2366), false, "herb gathering")
 end)
 
 test("with the mail switch, auction buys count as farmed and their cost goes off", function()
@@ -650,6 +691,402 @@ test("GulliFarmTrack.Goal gives what the session looted against the item's goal 
     local got, goal = GulliFarmTrack.Goal(CLOTH)
     eq(got, 3); eq(goal, 20)
     eq(GulliFarmTrack.Goal(ORE), nil, "no goal")
+end)
+
+-- The money side of a farm ----------------------------------------------------------------------
+
+local A = dofile("tests/fakeapis.lua")
+local JUNK, SWORD, POTION = 9, 50, 60
+local FARM = { [JUNK] = { quality = 0, sell = 100 }, [CLOTH] = { quality = 1, sell = 50, class = 7 },
+               [SWORD] = { quality = 3, sell = 5000, class = 2, bind = 2, ilvl = 40 },
+               [POTION] = { quality = 1, sell = 25, class = 0 } }
+
+test("a pause by hand stops the clock and the counting; away and resting pause by themselves", function()
+    Fake({ now = 0, items = FARM })
+    local ns = Load()
+    W.now = 100; W.Loot(JUNK, 1)
+    eq(ns.Active(), 100)
+    ns.TogglePause()
+    eq(ns.Paused(), "manual")
+    W.now = 400; W.Loot(JUNK, 5); W.Money(300)
+    eq(ns.s.items[JUNK], 1, "nothing counts while paused by hand")
+    eq(ns.s.money, 0)
+    eq(ns.Active(), 100, "the clock waits")
+    W.afk = true; W.Fire("PLAYER_FLAGS_CHANGED", "player")
+    eq(ns.Paused(), "manual", "an automatic reason never replaces the player's own pause")
+    W.afk = false
+    ns.TogglePause()
+    eq(ns.Paused(), nil)
+    W.now = 460; W.Loot(JUNK, 1)
+    eq(ns.s.items[JUNK], 2)
+    eq(ns.Active(), 160)
+    -- away: the clock waits, and loot means the player is back
+    W.afk = true; W.Fire("PLAYER_FLAGS_CHANGED", "player")
+    eq(ns.Paused(), "afk")
+    W.now = 1000
+    eq(ns.Active(), 160)
+    W.Loot(JUNK, 1)
+    eq(ns.Paused(), nil, "loot ends the away pause")
+    eq(ns.s.items[JUNK], 3)
+    W.afk = false
+    -- resting: a sale in town counts, the clock still waits
+    W.resting = true; W.Fire("PLAYER_UPDATE_RESTING")
+    eq(ns.Paused(), "resting")
+    W.Fire("MERCHANT_SHOW"); W.Loot(JUNK, -3); W.Money(300); W.Fire("MERCHANT_CLOSED")
+    eq(ns.s.money, 300)
+    eq(ns.Paused(), "resting")
+    W.resting = false; W.Fire("PLAYER_UPDATE_RESTING")
+    eq(ns.Paused(), nil)
+    -- the switch
+    ns.SetPref("autoPause", false)
+    W.resting = true; W.Fire("PLAYER_UPDATE_RESTING")
+    eq(ns.Paused(), nil, "auto pause is off")
+    ns.SetPref("autoPause", true)
+    eq(ns.Paused(), "resting")
+    ns.SetPref("autoPause", false)
+    eq(ns.Paused(), nil, "switching it off ends an automatic pause")
+end)
+
+test("a capital city pauses like an inn", function()
+    Fake({ now = 0, zone = "Tanaris" })
+    local ns = Load()
+    W.Enter(nil, "Orgrimmar")
+    eq(ns.Paused(), "resting")
+    W.Enter(nil, "Durotar")
+    eq(ns.Paused(), nil)
+end)
+
+test("time and loot belong to the place farmed, and join the numbers kept when the session ends", function()
+    Fake({ now = 0, zone = "Tanaris", items = FARM, ah = { [CLOTH] = 400 } })
+    local ns = Load()
+    W.now = 100; W.Loot(JUNK, 2); W.Money(500)
+    W.Enter(nil, "Un'Goro Crater")
+    W.now = 300; W.Loot(CLOTH, 3)
+    local p = ns.Places({}, 300)
+    eq(p.places, 2)
+    eq(#p.zones, 2)
+    eq(p.zones[1].name, "Un'Goro Crater", "the most gold first")
+    eq(p.zones[1].total, 1200); eq(p.zones[1].confirmed, 0, "an auction price is an estimate")
+    eq(p.zones[1].elapsed, 200)
+    eq(p.zones[2].total, 700); eq(p.zones[2].confirmed, 700, "coins and vendor prices are safe")
+    eq(p.zones[2].elapsed, 100)
+    eq(p.total, 1900); eq(p.confirmed, 700); eq(p.ahEst, 1200)
+    eq(p.zones[2].gph, math.floor(700 * 3600 / 100 + 0.5))
+    eq(#ns.Places({ filter = "inst" }, 300).zones, 0)
+    eq(#ns.Places({ filter = "zone" }, 300).zones, 2)
+    eq(ns.Places({ sort = "total", asc = true }, 300).zones[1].name, "Tanaris")
+    eq(GulliFarmTrackDB.life, nil, "nothing is kept before the session ends")
+    ns.Start(300)
+    local lt = GulliFarmTrackDB.life["Player-1-0001"]
+    eq(lt.zones["world:Tanaris"].raw, 500); eq(lt.zones["world:Tanaris"].vendor, 200)
+    eq(lt.zones["world:Un'Goro Crater"].est, 1200)
+    eq(lt.sec, 300)
+    local again = ns.Places({}, 300)
+    eq(again.total, 1900, "the same numbers after the commit")
+    ns.Start(300)
+    eq(ns.Places({}, 300).total, 1900, "a second commit adds nothing")
+end)
+
+test("a vendor sale is no coin of the place: its loot counted already", function()
+    Fake({ now = 0, items = FARM })
+    local ns = Load()
+    W.now = 60; W.Loot(JUNK, 2)
+    W.Fire("MERCHANT_SHOW"); W.Loot(JUNK, -2); W.Money(200); W.Fire("MERCHANT_CLOSED")
+    eq(ns.Places({}, 60).total, 200)
+end)
+
+test("a dungeon run is timed with Instance Limit's entry, a walk out and back goes on with it", function()
+    Fake({ now = 0, items = FARM })
+    local st = { run = nil, status = { hour = 2, limit = 5, nextFree = 600 } }
+    local ns = Load()
+    GulliInstanceLimit = A.InstanceLimit(st)
+    local ZF = { name = "Zul'Farrak", id = 209 }
+    W.now = 100; st.run = { t = 100 }; W.Enter(ZF)
+    eq(ns.s.run.key, "inst:209")
+    W.now = 400; W.Loot(JUNK, 3); W.Money(1000)
+    local r = ns.RunState(400)
+    eq(r.n, 1); eq(r.elapsed, 300); eq(r.pace, "first"); eq(r.copper, 1300); eq(r.name, "Zul'Farrak")
+    -- out and back into the same entry: the same run, the time outside not counted
+    W.now = 500; W.Enter(nil, "Tanaris")
+    eq(ns.RunState(500), nil, "outside there is no run to show")
+    assert(ns.s.run, "but it waits")
+    W.now = 560; W.Enter(ZF)
+    eq(ns.RunState(660).elapsed, 500)
+    eq(ns.RunState(660).n, 1)
+    -- a reset: Instance Limit counts a new entry
+    W.now = 700; W.Enter(nil, "Tanaris")
+    W.now = 720; st.run = { t = 720 }; W.Enter(ZF)
+    local lz = GulliFarmTrackDB.life["Player-1-0001"].zones["inst:209"]
+    eq(lz.runs, 1); eq(lz.best, 540); eq(lz.last, 540)
+    eq(#lz.samples, 1); eq(lz.samples[1].copper, 1300); eq(lz.samples[1].confirmed, 1300)
+    local r2 = ns.RunState(820)
+    eq(r2.n, 2); eq(r2.pb, 540); eq(r2.pace, "ahead"); eq(r2.delta, 100 - 540)
+    eq(ns.RunState(1400).pace, "behind")
+    -- a look inside without loot is no run
+    W.now = 1500; W.Enter(nil, "Tanaris")
+    W.now = 1520; st.run = { t = 1520 }; W.Enter(ZF)
+    eq(lz.runs, 1, "a run without loot does not count")
+    -- the limit line
+    local l = ns.LimitLine()
+    eq(l.used, 2); eq(l.limit, 5); eq(l.wait, 600)
+    -- a pause stops the run clock too
+    W.now = 1600; ns.TogglePause()
+    eq(ns.RunState(1900).elapsed, 80); assert(ns.RunState(1900).paused)
+    W.now = 2000; ns.TogglePause()
+    eq(ns.RunState(2010).elapsed, 90)
+    -- staying out longer than the wait ends the run
+    W.now = 2100; W.Loot(JUNK, 1)
+    W.now = 2200; W.Enter(nil, "Tanaris")
+    W.now = 2200 + ns.RUN_BACK + 5; W.Fire("ZONE_CHANGED_NEW_AREA")
+    eq(ns.s.run, nil)
+    eq(lz.runs, 2)
+end)
+
+test("without Instance Limit a run ends once the player is outside alive, a ghost goes on", function()
+    Fake({ now = 0, items = FARM })
+    local ns = Load()
+    local ZF = { name = "Zul'Farrak", id = 209 }
+    W.now = 100; W.Enter(ZF)
+    W.now = 200; W.Loot(JUNK, 1)
+    eq(ns.LimitLine(), nil)
+    W.dead = true; W.now = 300; W.Enter(nil, "Tanaris")
+    assert(ns.s.run, "a ghost runs back")
+    W.dead = false; W.now = 360; W.Enter(ZF)
+    eq(ns.RunState(400).elapsed, 240)
+    W.now = 500; W.Enter(nil, "Tanaris")
+    eq(ns.s.run, nil, "alive outside: over")
+    eq(GulliFarmTrackDB.life["Player-1-0001"].zones["inst:209"].runs, 1)
+    -- a /reload inside goes on with the run
+    W.now = 600; W.Enter(ZF)
+    W.now = 700; W.Loot(JUNK, 1)
+    W.Fire("PLAYER_LOGOUT")
+    W.now = 720; W.Fire("PLAYER_ENTERING_WORLD", false, true); W.RunTimers()
+    assert(ns.s.run and not ns.s.run.leftAt, "the same run")
+    eq(ns.RunState(820).elapsed, 200)
+    -- an answer that is broken counts as no Instance Limit
+    GulliInstanceLimit = { Run = function() error("x") end, Status = function() return "?" end }
+    eq(ns.LimitLine(), nil)
+    W.now = 900; W.Fire("ZONE_CHANGED_NEW_AREA")
+    assert(ns.s.run)
+end)
+
+test("the typical run is the median of the last runs, from three runs on", function()
+    Fake({})
+    local ns = Load()
+    eq(ns.Typical({}), nil)
+    local two = ns.Typical({ { copper = 100, confirmed = 50, sec = 60 }, { copper = 900, confirmed = 60, sec = 90 } })
+    eq(two.n, 2); eq(two.typical, nil, "two runs say nothing yet")
+    local five = ns.Typical({ { copper = 100, confirmed = 10, sec = 600 }, { copper = 90000, confirmed = 30, sec = 500 },
+                              { copper = 300, confirmed = 20, sec = 700 }, { copper = 200, confirmed = 40, sec = 400 },
+                              { copper = 250, confirmed = 25, sec = 650 } })
+    eq(five.typical, 250, "one expensive drop does not decide")
+    eq(five.confirmed, 25); eq(five.sec, 600); eq(five.low, 100); eq(five.high, 90000)
+    local four = ns.Typical({ { copper = 100 }, { copper = 200 }, { copper = 400 }, { copper = 800 } })
+    eq(four.typical, 300)
+    -- the places keep the newest runs only
+    local runs = {}
+    for i = 1, 7 do runs[i] = { at = i, copper = i * 100, confirmed = i * 10, sec = 60 } end
+    GulliFarmTrackDB.life = { ["Player-1-0001"] = { zones = { ["inst:1"] = { name = "Deadmines", inst = true, raw = 2800,
+        vendor = 0, est = 0, runs = 7, sec = 420, runSec = 420, measuredRuns = 7, measuredCopper = 2800, measuredSec = 420,
+        best = 55, samples = runs } } } }
+    local z = ns.Places({}).zones[1]
+    eq(#z.samples, ns.SAMPLE); eq(z.typical, 500); eq(z.avgPerRun, 400); eq(z.best, 55); eq(z.runs, 7)
+    assert(z.isInstance)
+end)
+
+test("repairs and used consumables are costs, each behind its switch", function()
+    Fake({ now = 0, money = 100000, items = FARM, bags = { [POTION] = 5 } })
+    local ns = Load()
+    W.now = 600; W.Loot(JUNK, 10)
+    eq(ns.Stats(600).total, 1000)
+    W.repair = 300
+    W.Fire("MERCHANT_SHOW")
+    W.repair = 0; W.Money(-300)
+    eq(ns.s.repair, 300)
+    W.Money(-5000) -- a purchase is no repair
+    W.RunTimers()
+    eq(ns.s.repair, 300)
+    W.Fire("MERCHANT_CLOSED")
+    ns.Dirty()
+    local st = ns.Stats(600)
+    eq(st.repair, 300); eq(st.costs, 300); eq(st.total, 700); eq(st.gross, 1000)
+    eq(st.gph, math.floor(700 * 3600 / 600 + 0.5))
+    ns.SetPref("deductRepairs", false)
+    eq(ns.Stats(600).total, 1000)
+    -- the durability told a moment after the money
+    ns.SetPref("deductRepairs", true)
+    W.repair = 200; W.Fire("MERCHANT_SHOW")
+    W.Money(-200)
+    eq(ns.s.repair, 300, "the quote has not fallen yet")
+    W.repair = 0; W.Fire("UPDATE_INVENTORY_DURABILITY")
+    eq(ns.s.repair, 500)
+    W.Fire("MERCHANT_CLOSED")
+    -- a potion drunk in the field
+    W.now = 700; W.Loot(POTION, -2)
+    eq(ns.s.consumable, 50)
+    eq(ns.Stats(700).consumable, 0, "off at first")
+    ns.SetPref("deductConsumables", true)
+    eq(ns.Stats(700).consumable, 50)
+    eq(ns.Stats(700).total, 1000 - 500 - 50)
+    W.Loot(JUNK, -1)
+    eq(ns.s.consumable, 50, "junk that left the bags is no consumable")
+end)
+
+test("a slow seller counts at the vendor, and a click counts any item at the vendor", function()
+    Fake({ now = 0, items = FARM, ah = { [SWORD] = 90000, [CLOTH] = 400 }, ahAge = { [SWORD] = 2.5 } })
+    local ns = Load()
+    local v, how = ns.ItemValue(SWORD)
+    eq(v, 5000); eq(how, "slow")
+    ns.SetPref("slow", false)
+    v, how = ns.ItemValue(SWORD)
+    eq(v, 90000); eq(how, "auction")
+    ns.SetPref("slow", true)
+    W.ahAge[SWORD] = 1
+    eq(select(2, ns.ItemValue(SWORD)), "auction", "a fresh price is believed")
+    -- the click
+    W.now = 60; W.Loot(CLOTH, 2)
+    eq(ns.Stats(60).est, 800); eq(ns.Stats(60).safe, 0)
+    local row = ns.WorthItems()[1]
+    assert(row.click, "an auction item can be counted at the vendor")
+    ns.ToggleVendor(CLOTH)
+    assert(ns.VendorForced(CLOTH))
+    v, how = ns.ItemValue(CLOTH)
+    eq(v, 50); eq(how, "forced")
+    local st = ns.Stats(60)
+    eq(st.safe, 100); eq(st.est, 0); eq(st.total, 100)
+    eq(ns.WorthItems()[1].how, "forced")
+    ns.ToggleVendor(CLOTH)
+    eq(select(2, ns.ItemValue(CLOTH)), "auction")
+    eq(GulliFarmTrackDB.vendorItems[CLOTH], nil)
+    -- the window's row takes the click
+    ns.Toggle()
+    local lines, note = ns.WorthLines()
+    assert(note:find(ns.L.NOTE_CLICK, 1, true), "the note says a click changes it")
+    assert(#lines > 0)
+end)
+
+test("a valuable drop tells once, from the amount the player set", function()
+    Fake({ now = 0, items = FARM, ah = { [SWORD] = 250000, [CLOTH] = 400 } })
+    local ns = Load()
+    ns.Skin.Toast = function(t) W.toasts[#W.toasts + 1] = t end
+    W.now = 10; W.Loot(CLOTH, 1)
+    eq(#W.toasts, 0)
+    W.Loot(SWORD, 1)
+    eq(#W.toasts, 1)
+    eq(W.toasts[1].key, "FarmTrack:drop")
+    ns.SetPref("dropGold", 50)
+    W.Loot(SWORD, 1)
+    eq(#W.toasts, 1, "under the amount")
+    ns.SetPref("dropGold", 20); ns.SetPref("drop", false)
+    W.Loot(SWORD, 1)
+    eq(#W.toasts, 1, "the switch stops it")
+end)
+
+test("the panel's numbers: safe and estimate, wallet and bags, the run and the limit", function()
+    Fake({ now = 0, items = FARM, ah = { [CLOTH] = 400 } })
+    local st = { run = { t = 0 }, status = { hour = 5, limit = 5, nextFree = 754 } }
+    local ns = Load()
+    GulliInstanceLimit = A.InstanceLimit(st)
+    ns.SetPref("panel", true)
+    W.Enter({ name = "Zul'Farrak", id = 209 })
+    W.now = 600; W.Loot(JUNK, 6); W.Loot(CLOTH, 1); W.Money(1000)
+    local v = ns.PanelView(600)
+    eq(v.stats.safe, 1600); eq(v.stats.est, 400); eq(v.stats.total, 2000)
+    eq(v.stats.received, 1000); eq(v.stats.left, 1000)
+    eq(v.safeShare, 0.8)
+    eq(v.run.elapsed, 600); eq(v.limit.used, 5)
+    assert(not v.compact)
+    local tx = ns.PanelTexts(v)
+    assert(tx.rate and tx.total and tx.safe and tx.est)
+    eq(tx.run.time, "10:00")
+    assert(tx.run.name:find("Zul'Farrak", 1, true))
+    assert(tx.limit:find("5/5", 1, true), tx.limit)
+    assert(tx.wait and tx.wait:find("12:34", 1, true), tostring(tx.wait))
+    assert(#tx.lines >= 2)
+    ns.Refresh()
+    local panel = ns.Parts()
+    assert(panel and panel:IsShown())
+    -- the switches of its lines
+    ns.SetPref("runLine", false); ns.SetPref("limitLine", false)
+    v = ns.PanelView(600)
+    eq(v.run, nil); eq(v.limit, nil)
+    eq(ns.PanelTexts(v).run, nil)
+    -- folded to one line, and paused
+    ns.SetPref("compact", true)
+    ns.TogglePause()
+    v = ns.PanelView(600)
+    assert(v.compact); eq(v.paused, "manual")
+    tx = ns.PanelTexts(v)
+    assert(tx.mini and tx.tag == ns.L.PAUSE_MANUAL)
+    ns.Refresh()
+    eq(ns.Clock(59), "0:59"); eq(ns.Clock(3730), "1:02:10")
+end)
+
+test("the Places tab: built when first shown, filtered, sorted, a place removed and brought back", function()
+    Fake({ now = 0, zone = "Tanaris", items = FARM })
+    local ns = Load()
+    GulliFarmTrackDB.life = {
+        ["Player-1-0001"] = { name = "Tester", sec = 7200, zones = {
+            ["inst:209"] = { name = "Zul'Farrak", inst = true, raw = 50000, vendor = 30000, est = 20000, runs = 4, sec = 3600,
+                runSec = 3600, measuredRuns = 4, measuredCopper = 100000, measuredSec = 3600, best = 800, bestAt = 5,
+                samples = { { at = 4, copper = 30000, confirmed = 20000, sec = 900 }, { at = 3, copper = 20000, confirmed = 20000, sec = 800 },
+                            { at = 2, copper = 25000, confirmed = 20000, sec = 950 }, { at = 1, copper = 25000, confirmed = 20000, sec = 950 } } },
+            ["world:Tanaris"] = { name = "Tanaris", raw = 1000, vendor = 2000, est = 0, runs = 0, sec = 3600 } } },
+        ["Player-1-0002"] = { name = "Alt", sec = 600, zones = {
+            ["world:Tanaris"] = { name = "Tanaris", raw = 500, vendor = 0, est = 0, runs = 0, sec = 600 } } },
+    }
+    ns.Skin.Toast = function(t) W.toasts[#W.toasts + 1] = t end
+    ns.Toggle()
+    local _, _, tabs, pages = ns.Parts()
+    local before = #W.frames
+    tabs:Select(3)
+    assert(#W.frames > before, "the page is built when its tab first shows")
+    local view = ns.PlaceView(0)
+    eq(#view.zones, 2); eq(view.zones[1].name, "Zul'Farrak")
+    eq(view.zones[2].total, 3500, "both characters' Tanaris")
+    local row = ns.PlaceRow(view.zones[1])
+    assert(row.runs and row.typical and row.gph and row.total)
+    assert(#ns.PlaceCard(view.zones[1]) > 0)
+    assert(#ns.PlaceCard(view.zones[2]) > 0)
+    ns.SortPlaces("runs")
+    eq(ns.PlaceState().sort, "runs")
+    ns.SortPlaces("runs")
+    assert(ns.PlaceState().asc, "a second click turns the order")
+    eq(ns.PlaceView(0).zones[1].name, "Tanaris")
+    ns.SortPlaces("total")
+    -- this character only
+    eq(ns.Places({ mine = true }).zones[2].total, 3000)
+    -- remove one, with Undo
+    local n = #W.toasts
+    ns.RemovePlaceRow(view.zones[2])
+    eq(#ns.PlaceView(0).zones, 1)
+    eq(#W.toasts, n + 1)
+    local undo = W.toasts[#W.toasts].buttons[1]
+    eq(undo.text, ns.L.UNDO)
+    undo.onClick()
+    eq(#ns.PlaceView(0).zones, 2)
+    eq(ns.PlaceView(0).zones[2].total, 3500)
+    -- clear all, with Undo
+    ns.ClearPlaceRows()
+    eq(#ns.PlaceView(0).zones, 0)
+    eq(GulliFarmTrackDB.life, nil)
+    W.toasts[#W.toasts].buttons[1].onClick()
+    eq(#ns.PlaceView(0).zones, 2)
+    tabs:Select(4); tabs:Select(3)
+    ns.Refresh()
+end)
+
+test("a broken save of the places and the vendor list is dropped, and the old worth switch goes", function()
+    Fake({ db = { life = "x", vendorItems = 5, value = true, hudHidden = true, panel = true },
+           cdb = { s = { t = 1, zones = "x", zone = 7, run = "x" } } })
+    local ns = Load()
+    eq(GulliFarmTrackDB.life, nil); eq(GulliFarmTrackDB.vendorItems, nil); eq(GulliFarmTrackDB.value, nil)
+    W.Fire("PLAYER_ENTERING_WORLD", false, true); W.RunTimers()
+    W.Loot(CLOTH, 1)
+    assert(ns.Places({}))
+    assert(ns.PanelView())
+    eq(ns.RunState(), nil)
+    ns.Refresh()
 end)
 
 W.finish()

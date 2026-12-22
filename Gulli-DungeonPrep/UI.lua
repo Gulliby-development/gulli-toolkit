@@ -4883,8 +4883,10 @@ local function build()
         if book then
             ns.BookTabs(tabLabels, tabs.selected, function(i) tabs:Select(i) end, raid and RAID_GONE or DUNGEON_GONE, TAB_ORDER)
         end
-        if area.book == book then return end
-        area.book = book
+        -- the window size button of a window without the hub stands at the header's right
+        local size = rawget(frame, "sizeButton")
+        if area.book == book and area.size == size then return end
+        area.book, area.size = book, size
         homeBtn:SetShown(not book)
         tabs.frame:SetShown(not book)
         local top = book and 0 or (-30 - S.GAP)
@@ -4897,7 +4899,8 @@ local function build()
         search:ClearAllPoints()
         if book then
             search:SetParent(frame.bar)
-            search:SetPoint("RIGHT", -12, 0)
+            if size then search:SetPoint("RIGHT", size, "LEFT", -8, 0)
+            else search:SetPoint("RIGHT", -12, 0) end
             search:SetWidth(200)
         else
             search:SetParent(area)

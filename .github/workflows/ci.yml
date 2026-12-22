@@ -37,6 +37,9 @@ jobs:
       - name: Timer callbacks are our own functions
         run: python3 tools/ci/timer_callbacks.py
 
+      - name: No walk over every frame outside the allowed files
+        run: python3 tools/ci/frame_walks.py
+
       - name: A module reads another one only through its public global
         run: python3 tools/ci/other_saves.py
 

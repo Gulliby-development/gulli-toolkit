@@ -111,4 +111,14 @@ function A.BagSpace(log)
     end }
 end
 
+-- Instance Limit: the hour's count and the entry of the dungeon the player is in. st: the
+-- table A.InstanceLimit keeps reading, so a test changes `status` and `run` as it goes.
+function A.InstanceLimit(st)
+    return {
+        api = 1,
+        Status = function() return st.status end,
+        Run = function() return st.run end,
+    }
+end
+
 return A

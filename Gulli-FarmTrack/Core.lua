@@ -81,11 +81,18 @@ local function newSession(t)
     return { t = t, active = 0, lastActive = t, items = {}, made = {}, used = {}, money = 0, reached = {} }
 end
 
-function ns.Start(t)
+-- byHand: the player asked for it (New on the panel, the window or /gft reset), so the panel
+-- stays on the screen with its zeros instead of going until the first loot.
+function ns.Start(t, byHand)
     t = t or time()
+    -- what the session before farmed joins the numbers by place first
+    if ns.s and ns.CommitSession then ns.CommitSession(t) end
     ns.s = newSession(t)
+    if byHand then ns.s.byHand = true end
     if ns.cdb then ns.cdb.s = ns.s end
     ns.last, ns.lastMoney = ns.CountBags(), money()
+    if ns.Dirty then ns.Dirty() end
+    if ns.CheckZone then ns.CheckZone(t); ns.CheckIdle(t) end
 end
 
 -- After a /reload the saved session goes on.
@@ -106,14 +113,22 @@ local function step(t, last) return math.min(math.max(0, t - (last or t)), ns.ID
 -- Seconds of farming in this session, a break counting only ns.IDLE.
 function ns.Active(t)
     t = t or time()
+    if ns.s.paused then return ns.s.active end -- the clock waits (Farm.lua)
     return ns.s.active + step(t, ns.s.lastActive)
 end
 
 local function played(t)
     local s = ns.s
-    s.active = s.active + step(t, s.lastActive)
+    if not s.paused then
+        local d = step(t, s.lastActive)
+        s.active = s.active + d
+        if d > 0 and ns.OnPlayed then ns.OnPlayed(s, d) end
+    end
     s.lastActive = t
 end
+
+-- The clock up to now, for the rules that cut it (a pause, another place).
+function ns.Touch(t) played(t or time()) end
 
 -- Vendors, the mailbox, the bank, the auction house and a trade move things without farming.
 -- A flag is set by the window's show event and cleared by its close event; since a close event can
@@ -271,12 +286,15 @@ local function toBank(id, d, bank)
 end
 
 -- A gain of n of an item (or of copper with id "gold").
-function ns.Gain(id, n, t)
+-- `sale`: a vendor's money.
+function ns.Gain(id, n, t, sale)
     if n <= 0 then return end
     t = t or time()
+    if ns.GainAllowed and not ns.GainAllowed(t) then return end -- paused by hand
     played(t)
     if id == "gold" then ns.s.money = ns.s.money + n
     else ns.s.items[id] = (ns.s.items[id] or 0) + n end
+    if ns.OnGain then ns.OnGain(id, n, t, sale) end
     ns.CheckGoals(t)
 end
 
@@ -287,14 +305,35 @@ end
 ns.CONVERT = { [13262] = true, [31252] = true, [51005] = true }
 local CRAFT_WAIT = 2
 
+-- Gathering is farming: skinning, mining, herb gathering and fishing are recipes to the game
+-- (isGatheringRecipe), but what they bring is loot. By the spell's ranks and by the skill line.
+ns.GATHER = { [8613] = true, [8617] = true, [8618] = true, [10768] = true, -- Skinning
+              [2575] = true, [2576] = true, [3564] = true, [10248] = true, -- Mining
+              [2366] = true, [2368] = true, [3570] = true, [11993] = true, -- Herb Gathering
+              [7620] = true, [7731] = true, [7732] = true, [18248] = true, [131474] = true } -- Fishing
+ns.GATHER_LINES = { [182] = true, [186] = true, [356] = true, [393] = true }
+
+function ns.IsGather(spell, info)
+    if ns.GATHER[spell] or (type(info) == "table" and info.isGatheringRecipe) then return true end
+    local T = C_TradeSkillUI
+    if T and T.GetProfessionInfoByRecipeID then
+        local ok, p = pcall(T.GetProfessionInfoByRecipeID, spell)
+        if ok and type(p) == "table" and (ns.GATHER_LINES[p.professionID] or ns.GATHER_LINES[p.parentProfessionID]) then
+            return true
+        end
+    end
+    return false
+end
+
 function ns.IsCraft(spell)
     if not spell or secret(spell) then return false end
     if ns.CONVERT[spell] then return true end
     local T = C_TradeSkillUI
     if T and T.GetRecipeInfo then
         local ok, info = pcall(T.GetRecipeInfo, spell)
-        if ok and info then return true end
+        if ok and info then return not ns.IsGather(spell, info) end
     end
+    if ns.IsGather(spell) then return false end
     for _, name in ipairs({ "ProfessionsFrame", "TradeSkillFrame" }) do
         local fr = _G[name]
         if type(fr) == "table" and fr.IsShown and fr:IsShown() then return true end
@@ -363,9 +402,18 @@ function ns.OnBags(t)
             if d > 0 then d = d - fromBank(id, d, bank) end
             if d > 0 then ns.Gain(id, d, t) end
         end
+        -- what left the bags away from every window was used (a potion, ammunition)
+        if ns.OnUsed and ns.last then
+            for id, n in pairs(ns.last) do
+                local d = n - (cur[id] or 0)
+                if d > 0 then d = d - toBank(id, d, bank) end
+                if d > 0 then ns.OnUsed(id, d) end
+            end
+        end
     end
     if bank then ns.bankWas = bank end
     ns.last = cur
+    if ns.Dirty then ns.Dirty() end
 end
 
 -- Money came in: looted gold counts, and a vendor's when the player wants (sales).
@@ -378,6 +426,8 @@ function ns.OnMoney(t)
         ns.Busy()
         if ns.busy.auction and not ns.Blocks("auction") then ns.s.spent = (ns.s.spent or 0) - d end
         if ns.busy.auction and ns.visit then ns.visit.paid = ns.visit.paid - d end
+        if ns.busy.merchant and ns.OnSpend then ns.OnSpend(-d) end -- a repair, maybe
+        if ns.Dirty then ns.Dirty() end
         return
     end
     if d == 0 then return end
@@ -388,7 +438,7 @@ function ns.OnMoney(t)
     if not other and (not ns.busy.merchant or ns.db.sales) then
         -- a sale's money is already in the worth of the loot it sold
         if ns.busy.merchant then ns.s.sold = (ns.s.sold or 0) + d end
-        ns.Gain("gold", d, t)
+        ns.Gain("gold", d, t, ns.busy.merchant and true or false)
     end
 end
 
@@ -509,8 +559,11 @@ function ns.ItemFacts(id)
 end
 
 -- From any price addon (Auctionator, auxForever, Naowh Forever, ...), through the shared reader.
+-- The price and its age in days.
 function ns.AuctionPrice(id)
-    return ns.Skin and ns.Skin.AuctionPrice and (ns.Skin.AuctionPrice(id)) or nil
+    if not (ns.Skin and ns.Skin.AuctionPrice) then return nil end
+    local price, age = ns.Skin.AuctionPrice(id)
+    return price or nil, age
 end
 
 -- The player knows Enchanting (skill line 333).
@@ -549,10 +602,19 @@ function ns.ItemValue(id, enchanter)
     if f.quality == 0 then return vendor, "vendor" end
     -- The player sells everything to a vendor: no auction and no disenchanting.
     if ns.db and ns.db.vendorOnly then return vendor, "vendor" end
+    -- the player's own word for this item (a click in the Session list)
+    if ns.VendorForced and ns.VendorForced(id) then return vendor, "forced" end
     -- an enchanter may get more from gear as dust, shards or a Nexus Crystal
-    local de = GEAR[f.class] and f.quality >= 2 and enchanter and ns.DisenchantValue(f) or nil
+    -- (never with the player's switch off)
+    local de = GEAR[f.class] and f.quality >= 2 and enchanter and not (ns.db and ns.db.disenchant == false)
+        and ns.DisenchantValue(f) or nil
     if AUCTION[f.class] or (GEAR[f.class] and f.quality >= 3 and f.bind == 2) then
-        local ah = ns.AuctionPrice(id)
+        local ah, age = ns.AuctionPrice(id)
+        -- gear whose price is old sells slowly: its disenchant when that pays, else the vendor
+        if ah and GEAR[f.class] and ns.SlowSeller and ns.SlowSeller(f, age) then
+            if ns.MeetsMinProfit(de, vendor) then return de, "disenchant" end
+            return vendor, "slow"
+        end
         if de and de > (ah or vendor) then return de, "disenchant" end
         if ah then return ah, "auction" end
         return vendor, "noprice"
@@ -654,8 +716,8 @@ function ns.WorthParts()
     local spent = ns.s.spent or 0
     local p = { gold = ns.s.money - (ns.s.sold or 0) - spent, sold = ns.s.sold or 0, spent = spent, items = 0,
                 craft = 0, unknown = 0,
-                by = { vendor = 0, auction = 0, disenchant = 0, noprice = 0, quest = 0, made = 0, used = 0 },
-                count = { vendor = 0, auction = 0, disenchant = 0, noprice = 0, quest = 0, made = 0, used = 0 } }
+                by = { vendor = 0, auction = 0, disenchant = 0, noprice = 0, slow = 0, forced = 0, quest = 0, made = 0, used = 0 },
+                count = { vendor = 0, auction = 0, disenchant = 0, noprice = 0, slow = 0, forced = 0, quest = 0, made = 0, used = 0 } }
     for _, r in ipairs(ns.WorthRows()) do
         if r.total then
             if r.how == "made" or r.how == "used" then p.craft = p.craft + r.total
@@ -734,26 +796,45 @@ end
 
 -- Settings -------------------------------------------------------------------------------------
 
-ns.DEFAULTS = { panel = false, sales = true, mail = false, alert = true, value = false, vendorOnly = false, alpha = 100, scale = 100 }
+ns.DEFAULTS = { panel = false, sales = true, mail = false, alert = true, vendorOnly = false, alpha = 100, scale = 100,
+                autoPause = true, deductRepairs = true, deductConsumables = false, slow = true, disenchant = true,
+                drop = true, dropGold = 20, compact = false, runLine = true, limitLine = true }
+ns.DROP_GOLD = { 10, 20, 50, 100 } -- the amounts a valuable drop can tell from
+-- Settings of an older version, dropped on load (the panel always shows the worth now).
+local GONE = { "value", "locked" }
 ns.OPT_ICON = {
     panel = "Interface\\Icons\\INV_Misc_Spyglass_02",
     sales = "Interface\\Icons\\INV_Misc_Coin_02",
     mail = "Interface\\Icons\\INV_Letter_15",
     alert = "Interface\\Icons\\INV_Misc_Bell_01",
-    value = "Interface\\Icons\\INV_Misc_Gem_Pearl_04",
     vendorOnly = "Interface\\Icons\\INV_Misc_Coin_01",
+    autoPause = "Interface\\Icons\\INV_Misc_PocketWatch_01",
+    deductRepairs = "Interface\\Icons\\Trade_BlackSmithing",
+    deductConsumables = "Interface\\Icons\\INV_Potion_54",
+    slow = "Interface\\Minimap\\Tracking\\Auctioneer",
+    disenchant = "Interface\\Icons\\INV_Enchant_Disenchant",
+    drop = "Interface\\Icons\\INV_Misc_Gem_Pearl_04",
+    compact = "Interface\\Icons\\INV_Misc_Note_01",
+    runLine = "Interface\\Icons\\Spell_Nature_TimeStop",
+    limitLine = "Interface\\Icons\\INV_Misc_Key_03",
 }
 
 function ns.SetPref(key, value)
     ns.db[key] = value
+    if ns.Dirty then ns.Dirty() end
+    if key == "autoPause" and ns.s and ns.CheckIdle then ns.CheckIdle() end
     if ns.Refresh then ns.Refresh() end
 end
 
 -- Back to the defaults: settings, place and targets; the session goes on.
 function ns.Reset()
+    -- the numbers by place and the realm noted for the character key are data, not settings
+    local keep = { life = ns.db.life, realm = ns.db.realm }
     for k in pairs(ns.db) do ns.db[k] = nil end
     for k, v in pairs(ns.DEFAULTS) do ns.db[k] = v end
+    for k, v in pairs(keep) do ns.db[k] = v end
     ns.db.hudHidden = true
+    if ns.Dirty then ns.Dirty() end
     if ns.Place then ns.Place() end
     if ns.Refresh then ns.Refresh() end
 end
@@ -788,8 +869,11 @@ function ns.Slash(msg)
     elseif cmd == "clear" then
         ns.cdb.targets = {}
         if ns.Refresh then ns.Refresh() end
+    elseif cmd == "pause" then
+        ns.TogglePause()
+        say(ns.Paused() and L.PAUSED_NOW or L.CONTINUED_NOW)
     elseif cmd == "reset" then
-        ns.Start()
+        ns.Start(nil, true)
         say(L.NEW_SESSION_DONE)
         if ns.Refresh then ns.Refresh() end
     elseif cmd == "debug" then
@@ -821,6 +905,23 @@ local CAST = {
     UNIT_SPELLCAST_CHANNEL_STOP = "end",
 }
 
+-- Where the player is and whether they rest: looked at a moment after the game says something
+-- changed, since the instance and its entry in Instance Limit are known only then.
+function ns.LookAround()
+    if not ns.s then return end
+    ns.CheckZone()
+    ns.CheckIdle()
+    if ns.lookWait or not (C_Timer and C_Timer.After) then return end
+    ns.lookWait = true
+    C_Timer.After(1, function()
+        ns.lookWait = nil
+        if not ns.s then return end
+        ns.CheckZone()
+        ns.CheckIdle()
+        if ns.Refresh then ns.Refresh() end
+    end)
+end
+
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
 ns.events = f -- the skin guards its start (S.GuardStart)
@@ -833,10 +934,13 @@ f:SetScript("OnEvent", function(self, event, a1, a2, ...)
         ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
         -- Frames on the screen start hidden: older saves hide the panel once.
         if not ns.db.hudHidden then ns.db.panel, ns.db.hudHidden = false, true end
-        ns.db.locked = nil
+        for _, k in ipairs(GONE) do ns.db[k] = nil end
+        if type(ns.db.vendorItems) ~= "table" then ns.db.vendorItems = nil end
+        if type(ns.db.life) ~= "table" then ns.db.life = nil end
         if type(ns.cdb.targets) ~= "table" then ns.cdb.targets = {} end
         local events = { "PLAYER_ENTERING_WORLD", "PLAYER_LOGOUT", "PLAYER_MONEY", "CURSOR_CHANGED",
-                         "LOOT_READY", "LOOT_CLOSED" }
+                         "LOOT_READY", "LOOT_CLOSED", "ZONE_CHANGED_NEW_AREA", "PLAYER_UPDATE_RESTING",
+                         "UPDATE_INVENTORY_DURABILITY", "PLAYER_ALIVE", "PLAYER_UNGHOST" }
         for e in pairs(BUSY) do events[#events + 1] = e end
         for _, e in ipairs(events) do self:RegisterEvent(e) end
         -- bag changes come through the skin, after its one reading of the bags
@@ -847,6 +951,8 @@ f:SetScript("OnEvent", function(self, event, a1, a2, ...)
         for e in pairs(CAST) do
             if self.RegisterUnitEvent then self:RegisterUnitEvent(e, "player") else self:RegisterEvent(e) end
         end
+        if self.RegisterUnitEvent then self:RegisterUnitEvent("PLAYER_FLAGS_CHANGED", "player")
+        else self:RegisterEvent("PLAYER_FLAGS_CHANGED") end
         if hooksecurefunc then
             for _, fn in ipairs({ "TakeInboxItem", "TakeInboxMoney", "AutoLootMailItem" }) do
                 if _G[fn] then hooksecurefunc(fn, ns.MailTake) end
@@ -874,14 +980,28 @@ f:SetScript("OnEvent", function(self, event, a1, a2, ...)
     if event == "PLAYER_ENTERING_WORLD" then
         -- a1: a real login; a2: a /reload. Only leaving the game ends the session.
         if ns.Skin.NewSession(a1, a2, ns.s.seen) then ns.Start() else ns.last, ns.lastMoney = ns.CountBags(), money() end
+        ns.LookAround()
     elseif event == "PLAYER_LOGOUT" then
         ns.s.seen = time()
+        ns.Snapshot()
+        ns.RunLogout(time())
+    elseif event == "ZONE_CHANGED_NEW_AREA" or event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST" then
+        ns.LookAround()
+    elseif event == "PLAYER_UPDATE_RESTING" then
+        ns.CheckIdle()
+    elseif event == "PLAYER_FLAGS_CHANGED" then
+        if a1 ~= "player" then return end
+        if not ns.CheckIdle() then return end -- most flag changes are not ours
+    elseif event == "UPDATE_INVENTORY_DURABILITY" then
+        if not ns.repairPend then return end
+        ns.OnDurability()
     elseif event == "CURSOR_CHANGED" then
         ns.OnBags()
     elseif event == "PLAYER_MONEY" then
         ns.OnMoney()
     elseif BUSY[event] then
         ns.SetBusy(BUSY[event][1], BUSY[event][2])
+        if BUSY[event][1] == "merchant" then ns.AtMerchant(BUSY[event][2]) end
     end
     if ns.Refresh then ns.Refresh() end
 end)
@@ -955,8 +1075,8 @@ do
               get = function() return ns.db ~= nil and ns.db.sales == true end, set = function(v) ns.SetPref("sales", v) end },
             { label = L.OPT_MAIL, icon = ns.OPT_ICON.mail, tip = L.OPT_MAIL_TIP,
               get = function() return ns.db ~= nil and ns.db.mail == true end, set = function(v) ns.SetPref("mail", v) end },
-            { label = L.OPT_VALUE, icon = ns.OPT_ICON.value, tip = L.OPT_VALUE_TIP,
-              get = function() return ns.db ~= nil and ns.db.value == true end, set = function(v) ns.SetPref("value", v) end },
+            { label = L.OPT_AUTOPAUSE, icon = ns.OPT_ICON.autoPause, tip = L.OPT_AUTOPAUSE_TIP,
+              get = function() return ns.db ~= nil and ns.db.autoPause == true end, set = function(v) ns.SetPref("autoPause", v) end },
             { label = L.OPT_VENDOR, icon = ns.OPT_ICON.vendorOnly, tip = L.OPT_VENDOR_TIP,
               get = function() return ns.db ~= nil and ns.db.vendorOnly == true end, set = function(v) ns.SetPref("vendorOnly", v) end },
         },

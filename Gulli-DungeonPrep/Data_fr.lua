@@ -694,6 +694,7 @@ text[97185]="Utilisez le Divination Scryer au cœur du sous-sol du Great Ossuary
 text[97196]="Récupérez The Coldbringer's Eye à Razorfen Downs."
 text[97197]="Récupérez un Fragment of the Firelands dans Blackrock Depths pour Alaana Stormwalker à Mulgore."
 text[97198]="Récupérez un Blackmaw Ritual Totem dans Blackmaw Hold."
+text[97267]="Apportez la Unsullied Owl Statuette à quelqu'un que cela intéresse."
 text[97287]="Parlez à l'Image of Archmage Modera près de Dalaran."
 text[97288]="Remettez l'Abominable Head à Master Apothecary Faranell à Undercity."
 text[97289]="Apportez la Head of the Baron au corps d'Othmar à Undercity."
@@ -718,6 +719,18 @@ text[98824]="Apportez la Titan Relic à High Explorer Magellas dans le Hall of E
 text[98969]="Rendez-vous au Blackrock Spire et récupérez l'Eye of Blackhand et l'Eye of Drakkisath pour Loren Ravenlock."
 text[98970]="Rendez-vous au Blackrock Spire et récupérez l'Eye of Blackhand et l'Eye of Drakkisath pour Loren Ravenlock."
 text[98974]="Rendez-vous au Blackrock Spire et récupérez l'Eye of Blackhand et l'Eye of Drakkisath pour Loren Ravenlock."
+text[98979]="Rendez-vous à Stratholme et rapportez le Mantle of The Grand Crusader et le Shattered Pauldron of Rivendare à Loren Ravenlock."
+text[98981]="Rendez-vous à Stratholme et rapportez le Mantle of The Grand Crusader et le Shattered Pauldron of Rivendare à Loren Ravenlock."
+text[99004]="Rendez-vous à Stratholme et rapportez le Mantle of The Grand Crusader et le Shattered Pauldron of Rivendare à Loren Ravenlock."
+text[99008]="Rendez-vous à Dire Maul et récupérez le Blood of Immol'thar."
+text[99010]="Rendez-vous à Dire Maul et récupérez le Blood of Immol'thar."
+text[99015]="Rendez-vous à Dire Maul et récupérez le Blood of Immol'thar."
+text[99019]="Rendez-vous à Shaper's Terrace et rapportez le Matriarch's Beating Heart et le Stone Heart of the Watcher à Loren Ravenlock."
+text[99020]="Rendez-vous à Shaper's Terrace et rapportez le Matriarch's Beating Heart et le Stone Heart of the Watcher à Loren Ravenlock."
+text[99025]="Rendez-vous à Shaper's Terrace et rapportez le Matriarch's Beating Heart et le Stone Heart of the Watcher à Loren Ravenlock."
+text[99036]="Rendez-vous à Scholomance et récupérez un Everfrost Sample et le Gandling's Signet Ring."
+text[99039]="Rendez-vous à Scholomance et récupérez un Everfrost Sample et le Gandling's Signet Ring."
+text[99042]="Rendez-vous à Scholomance et récupérez un Everfrost Sample et le Gandling's Signet Ring."
 text[99156]="Apportez Riptear's Heart à Deathguard Linnea."
 text[99187]="Rendez-vous à Blackmaw Hold, en Kalimdor, et récupérez le Reliquary of Tyr."
 text[99600]="Descendez dans les profondeurs sous Hyjal et poursuivez votre recherche du Wild King."
@@ -1035,6 +1048,7 @@ tips[81790]={d="Les infernaux de Felwood sont des élites et leur aura de feu ra
 tips[82062]={t="Depuis le Ring of Law, prenez le pont à l'est qui part vers le nord au-dessus de la lave. Près du petit brasero sur sa gauche, sautez de la rambarde sur la plateforme en dessous, longez le mur jusqu'au coin et laissez-vous tomber sur la corniche rocheuse : le Rugged Traveler s'y trouve. La porte de la corniche mène au-dessus de Lord Incendius, sans retour possible."}
 tips[82084]={d="Le papyrus tombe des zombies de Zul'Farrak, la plume des chouettards des Hinterlands. La résine tombe lentement des insectes Zukk'ash de Feralas (vers 75,65) ; les ouvriers et les creuseurs semblent la lâcher le mieux."}
 tips[84330]={t="Les paladins morts-vivants peuvent la prendre aussi."}
+tips[84377]={h="Rendre la tête donne à toute votre faction l'amélioration Might of Stormwind."}
 tips[92065]={t="Neutre avec les Timbermaw suffit ; la suite commence par Legashi Threat au sud d'Ursalan."}
 tips[92066]={d="Trouvez le Totem of Ursoc et le Totem of Ursol."}
 tips[92070]={d="Le souvenir tombe au hasard des furbolgs, aussi ceux devant l'entrée."}
@@ -1056,6 +1070,7 @@ tips[92749]={d="Elle demande maintenant de la Rough Dynamite, pas de la Coarse c
 tips[92752]={t="N'apparaît qu'une fois A Dynamite Plan faite aussi."}
 tips[92753]={d="Placez les explosifs près du centre de la salle de la forge, là où se tient Gilnid.",h="Sortez par la porte arrière des Deadmines : la remise attend dehors à la sortie sud dans Westfall, pas là où la quête a commencé."}
 tips[92819]={h="Sortez par la porte arrière des Deadmines : la remise attend dehors à la sortie sud dans Westfall."}
+tips[93314]={h="Jereman se tient dans le raid, en bas de la rampe en spirale qui mène au Council of Thorns."}
 tips[93404]={d="Dans le bassin sous Princess Theradras, où nage Rotgrip, trouvez le petit geyser sous le pont de pierre côté est et remplissez-y la fiole.",h="Utilisez l'eau sur l'arbre en feu près de Woodwyrd, pas sur le PNJ."}
 tips[93604]={d="Inutile d'entrer : la tente hors du portail a l'objet. Avant le portail, montez la rampe ; cliquer sur l'objet fait venir le monstre qui lâche l'objet de quête."}
 tips[93680]={d="Le coffre est dans la maison à étage à l'ouest du camp fortifié sur la colline (vers 16,89 dans les Alterac Mountains) : deuxième salle en bas, au fond près de l'escalier."}
@@ -1099,6 +1114,7 @@ tips[95791]={t="Krazek, au dernier étage de l'auberge de Booty Bay, la donne."}
 tips[95810]={h="Rendez-la à l'autre site de fouilles, Whelgar's Excavation Site à l'ouest des Wetlands (vers 34,40), pas dans le donjon."}
 tips[95925]={d="Utilisez le kit sur : le Pillar of Assimilation (zone du dernier boss, à l'est), l'Achromatic Crystal dans la fosse de goudron à l'est de l'entrée, les Western Gates derrière le titanosaure, le Regrowth Vestibule (temple nord de Vitrix) et le Stone Watcher à l'est des Western Gates."}
 tips[95926]={t="Anya Rince (niveau 52), tout près, peut attaquer."}
+tips[96088]={d="Sautez en bas vers les dragons, tuez-les tous sauf un groupe, puis les deux grands drakes avant le Shade. Combattez le dernier groupe sur lui : il se réveille après environ 30 secondes."}
 tips[96334]={d="Faibles chances ; des joueurs ont dû faire plusieurs passages."}
 tips[96335]={t="Ne tuez pas The Questioner avant, sinon la quête n'apparaît jamais.",d="Faibles chances.",h="Une fois libéré par le groupe, Mason Connery attend à l'entrée d'Alcaz Prison : rendez-lui la quête là-bas."}
 tips[96337]={h="Moonbrook est rempli de Defias. Si la Box ne propose rien, demandez à Nazgrel."}
@@ -1124,6 +1140,7 @@ tips[97185]={d="Plusieurs paladins d'un même groupe peuvent utiliser le Charger
 tips[97196]={d="Fouillez-le peu après le premier membre du groupe ; des joueurs disent qu'on ne peut plus le fouiller après environ 30 secondes."}
 tips[97197]={d="Magmus, au bout de Blackrock Depths, la lâche."}
 tips[97198]={d="Trouvez le Blackmaw Ritual Totem."}
+tips[97267]={t="Elle tombe sur les ennemis ordinaires du raid, comme les élémentaires de glace près de Chillhowl.",h="Thera Duskwhisper se tient à côté de l'intendant. La quête ne se fait qu'une fois."}
 tips[97287]={h="Rendez-la à l'image d'Archmage Modera devant l'entrée des égouts ; n'entrez pas dans la cité."}
 tips[97288]={d="Montez l'escalier de droite jusqu'au bassin de vase verte avec les tuyaux et la passerelle, et utilisez l'objet à côté de Ganoosh."}
 tips[97289]={d="Le tube d'alimentation est à l'étage, au-dessus de l'abomination, près du chemin de vase verte à l'ouest (vers 44,62)."}
@@ -1135,5 +1152,11 @@ tips[98423]={t="Elle commence par un objet de pierre derrière une des portes de
 tips[98815]={t="Terminez d'abord Young Crocolisk Skins pour James Halloran.",d="Avec un groupe complet, courez dans les hautes herbes pour faire venir plus de raptors."}
 tips[98823]={h="Muln Earthfury est dans la plus grande tente de Camp Grev'rek sur Skywatcher Plateau ; la montée commence en 39.7,16.9."}
 tips[98824]={d="Il vous faut la Titan Relic du dernier boss du donjon, pas celle du site de fouilles. Si la vôtre a disparu, abandonnez la quête et reprenez-la."}
+tips[98969]={t="Parlez d'abord à Loren Ravenlock, la quête est proposée ensuite.",d="Les deux boss sont dans Upper Blackrock Spire, et les yeux tombent toujours."}
+tips[98970]={t="Parlez d'abord à Loren Ravenlock, la quête est proposée ensuite.",d="Les deux boss sont dans Upper Blackrock Spire, et les yeux tombent toujours."}
+tips[98974]={t="Parlez d'abord à Loren Ravenlock, la quête est proposée ensuite.",d="Les deux boss sont dans Upper Blackrock Spire, et les yeux tombent toujours."}
+tips[98979]={d="L'épaulière tombe sur Baron Rivendare du côté des morts-vivants, le mantelet sur Balnazzar du côté des vivants. Les deux tombent toujours."}
+tips[98981]={d="L'épaulière tombe sur Baron Rivendare du côté des morts-vivants, le mantelet sur Balnazzar du côté des vivants. Les deux tombent toujours."}
+tips[99004]={d="L'épaulière tombe sur Baron Rivendare du côté des morts-vivants, le mantelet sur Balnazzar du côté des vivants. Les deux tombent toujours."}
 tips[99156]={d="Riptear enrage vers 20 % de vie ; gardez un étourdissement pour ce moment."}
 tips[99187]={d="Le boss ne lâche qu'un seul Reliquary of Tyr."}

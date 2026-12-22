@@ -8,17 +8,17 @@ local L = ns.L
 local secret = ns.Game.Secret
 
 -- WoW Forever: one flask; elixirs (and Juju) stack unless they give the same stat; one Blasted
--- Lands buff; one drink; one food plus Dragonbreath Chili; a weapon holds an imbue (poison,
+-- Lands buff; two drinks of different stats; one food plus Dragonbreath Chili; a weapon holds an imbue (poison,
 -- scroll) and an oil or stone at once; potions share one cooldown, runes and tea another, and
 -- explosives a third.
 ns.SLOTS = { "flask", "elixir1", "elixir2", "elixir3", "elixir4",
-             "elixir5", "elixir6", "elixir7", "elixir8", "blasted", "drink", "food", "chili",
+             "elixir5", "elixir6", "elixir7", "elixir8", "blasted", "drink", "drink2", "food", "chili",
              "imbue", "main", "imbue2", "off", "camp", "boss", "health", "resource", "rune", "prepot", "bomb" }
 -- The kit list's parts, in the order of ns.SLOTS: each starts with a head (KIT_GROUP_<KEY>).
 ns.KIT_GROUPS = {
     { key = "flask", slots = { "flask" } },
     { key = "elixirs", slots = { "elixir1", "elixir2", "elixir3", "elixir4", "elixir5", "elixir6", "elixir7", "elixir8" } },
-    { key = "table", slots = { "blasted", "drink", "food", "chili" } },
+    { key = "table", slots = { "blasted", "drink", "drink2", "food", "chili" } },
     { key = "weapon", slots = { "imbue", "main", "imbue2", "off" } },
     { key = "other", slots = { "camp", "boss" } },
     { key = "fight", slots = { "health", "resource", "rune", "prepot", "bomb" } },
@@ -61,7 +61,7 @@ ns.ELIXIR_SLOTS = { "elixir1", "elixir2", "elixir3", "elixir4", "elixir5", "elix
 -- helps the spec and clashes with nothing is left (owner's word of 2026-12-16: as many buffs as
 -- stack, never cut by strength); the plan only sets the order.
 local MELEE3 = { "AGILITY", "STRENGTH", "ATTACK_POWER" }
-local HEALER3 = { "MP5", "HEALING", "INTELLECT" }
+local HEALER3 = { "MP5", "HEALING" }
 ns.ELIXIR_PLAN = {
     WARRIOR = MELEE3, ROGUE = MELEE3, DRUID = MELEE3,
     ["WARRIOR:PROTECTION"] = { "HEALTH", "AGILITY", "STRENGTH", "HP5" },
@@ -70,14 +70,14 @@ ns.ELIXIR_PLAN = {
     ["PALADIN:PROTECTION"] = { "HEALTH", "SPELL_DAMAGE", "HOLY_DAMAGE", "MP5" },
     ["PALADIN:HOLY"] = HEALER3, ["PRIEST:HOLY"] = HEALER3, ["PRIEST:DISCIPLINE"] = HEALER3,
     ["DRUID:RESTORATION"] = HEALER3, ["SHAMAN:RESTORATION"] = HEALER3,
-    PRIEST = { "SPELL_DAMAGE", "SHADOW_DAMAGE", "SPIRIT" },
-    WARLOCK = { "SPELL_DAMAGE", "SHADOW_DAMAGE", "INTELLECT" },
-    MAGE = { "SPELL_DAMAGE", "INTELLECT", "MP5" },
-    ["MAGE:FROST"] = { "SPELL_DAMAGE", "INTELLECT", "FROST_DAMAGE" },
-    ["MAGE:FIRE"] = { "SPELL_DAMAGE", "INTELLECT", "FIRE_DAMAGE" },
-    ["DRUID:BALANCE"] = { "SPELL_DAMAGE", "NATURE_DAMAGE", "INTELLECT" },
+    PRIEST = { "SPELL_DAMAGE", "SHADOW_DAMAGE" },
+    WARLOCK = { "SPELL_DAMAGE", "SHADOW_DAMAGE" },
+    MAGE = { "SPELL_DAMAGE", "MP5" },
+    ["MAGE:FROST"] = { "SPELL_DAMAGE", "FROST_DAMAGE" },
+    ["MAGE:FIRE"] = { "SPELL_DAMAGE", "FIRE_DAMAGE" },
+    ["DRUID:BALANCE"] = { "SPELL_DAMAGE", "NATURE_DAMAGE" },
     SHAMAN = { "STRENGTH", "AGILITY", "ATTACK_POWER" },
-    ["SHAMAN:ELEMENTAL"] = { "SPELL_DAMAGE", "NATURE_DAMAGE", "INTELLECT" },
+    ["SHAMAN:ELEMENTAL"] = { "SPELL_DAMAGE", "NATURE_DAMAGE" },
 }
 function ns.ElixirPlan(class, spec)
     return ns.ELIXIR_PLAN[(class or "") .. ":" .. (spec or "")] or ns.ELIXIR_PLAN[class or ""]
@@ -94,7 +94,7 @@ ns.WELL_FED = 19705 -- any Well Fed buff has this spell's name
 ns.CAMP_SPELL = 1229741 -- Forever's Camp Benefits aura
 ns.POST_GAP = 10
 ns.CHAT_MAX = 255
-ns.HUD_MAX = 16
+ns.HUD_MAX = 17
 ns.DEFAULTS = {
     context = "auto", notify = true, tooltip = true, hud = false, soonMin = 2,
     needFlask = false, onlyNew = false, hudDir = "right", hudLayout = "line", hudAnim = true,
@@ -179,21 +179,61 @@ ns.SLOT_ICON = {
     blasted = "Interface\\Icons\\INV_Potion_61", chili = "Interface\\Icons\\Spell_Fire_Fireball02",
     imbue = "Interface\\Icons\\Ability_Poisons", imbue2 = "Interface\\Icons\\Ability_Rogue_DualWeild",
     rune = "Interface\\Icons\\INV_Misc_Rune_04", bomb = "Interface\\Icons\\INV_Misc_Bomb_08",
+    drink2 = "Interface\\Icons\\INV_Drink_03",
 }
 -- The pools the slots pick from: data slot names.
 -- Distilled Firewater gives attack power like Juju Might, so it is one of the elixirs (the two
--- never stack); the drink slot is alcohol only.
+-- never stack); its attack power is melee only (Raidfold's stack checker), so a hunter or a caster
+-- never gets it. The drink slots are alcohol only: the second one holds a drink of another stat
+-- than the first (ns.Picks).
 local POOL = {
     -- no scrolls: they never stack with a priest's or mage's buff, which a raid always has (owner, 2026-12-17)
     flask = { flask = true }, elixir1 = { elixir = true, familiar = true, misc = true, firewater = true },
-    drink = { drink = true }, food = { food = true }, camp = { camp = true }, blasted = { blasted = true },
+    drink = { drink = true }, drink2 = { drink = true }, food = { food = true }, camp = { camp = true },
+    blasted = { blasted = true },
     chili = { chili = true },
 }
 for i = 2, 8 do POOL["elixir" .. i] = POOL.elixir1 end
--- Elixirs of the plain Intellect line never stack with Arcane Intellect or Arcane Brilliance,
--- which a raid always has, so they are no part of the kit (owner, 2026-12-18: Greater Intellect
--- seen in the game, the lower ranks taken as the same line); the Library still lists them.
-ns.MAGE_INT = { [3383] = true, [250353] = true, [250354] = true, [9179] = true }
+-- WoW Forever counts each stat once among elixirs, Juju and class buffs, and three class buffs give
+-- more than any elixir: Power Word: Fortitude (Stamina), Arcane Intellect (Intellect) and Divine
+-- Spirit (Spirit), with their group forms. Sources: Wowhead's Forever consumables guide, whose
+-- table names all three for elixirs and Juju; Raidfold's stack checker, whose note on raid buffs
+-- is about elixirs and names only Arcane Intellect and Prayer of Spirit; and the owner's reports
+-- of 2026-12-18, Greater Intellect, and 2026-12-20, Elixir of the Brute Force beside Fortitude.
+-- A raid always has them, so in the kit an elixir's share of these stats counts for nothing: the
+-- plain Intellect line gives nothing at all, the Brute Force only its Strength. The Library still
+-- lists them whole. Only the elixir pool is covered. A Blasted Lands buff stacks with elixirs and
+-- Jujus of the same stat (Raidfold) and with every other category (Wowhead), alcohol with raid
+-- buffs of the same stat (Wowhead), and food and flasks were never in question, so they keep
+-- every stat: no other slot goes into COVERED_POOL without a source that says so (#1325). The
+-- value is the spell the stat comes from; a stat of the kind gets a row here.
+ns.COVERED = { STAMINA = 1243, INTELLECT = 1459, SPIRIT = 14752 }
+ns.COVERED_NAME = { STAMINA = "Power Word: Fortitude", INTELLECT = "Arcane Intellect", SPIRIT = "Divine Spirit" }
+local COVERED_POOL = { elixir = true, familiar = true, misc = true, firewater = true }
+-- The stats of an item that count in the kit, and the covered stats it gives (nil when none).
+function ns.Counted(it)
+    if type(it) ~= "table" or type(it.stats) ~= "table" or not COVERED_POOL[it.slot] then
+        return it and it.stats, nil
+    end
+    local out, lost = {}, nil
+    for stat, v in pairs(it.stats) do
+        if ns.COVERED[stat] then
+            lost = lost or {}
+            lost[#lost + 1] = stat
+        else
+            out[stat] = v
+        end
+    end
+    if lost then table.sort(lost) end
+    return out, lost
+end
+-- The name of the raid buff that gives a covered stat, in the client's language.
+function ns.CoveredBy(stat)
+    local id = ns.COVERED[stat]
+    local n = id and C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(id)
+    if type(n) == "string" and n ~= "" then return n end
+    return ns.COVERED_NAME[stat] or stat
+end
 -- Weapon subclasses a stone or oil fits (the game's item subclass ids).
 local FITS = {
     edged = { [0] = true, [1] = true, [6] = true, [7] = true, [8] = true, [13] = true, [15] = true },
@@ -693,8 +733,8 @@ local function candidates(slot, env)
     else
         local pool = POOL[slot]
         for id, it in pairs(items) do
-            if pool[it.slot] and not (it.melee and env.spell) and not ns.MAGE_INT[id] then
-                local s = ns.Score(it, w)
+            if pool[it.slot] and not (it.melee and env.spell) and not (it.slot == "firewater" and not env.melee) then
+                local s = ns.Score({ stats = (ns.Counted(it)), pct = it.pct }, w)
                 -- Hyjal's and Barrow Deeps' flasks give their second stat only there
                 if it.zone and not env.zoneRaid then s = ns.Score({ stats = { STAMINA = (it.stats or {}).STAMINA } }, w) end
                 if slot == "food" and env.context == "farm" and level < 60 and it.xp and s > 0 then s = s * 1.05 end
@@ -755,15 +795,21 @@ function ns.Env()
         ctype = boss and boss[5] or nil,
         role = ns.Role(spec.key), spell = spec.spell and true or false, eng = ns.Engineering(),
         zoneRaid = ns.ZoneRaid(boss), price = ns.Price,
-        melee = not spec.spell and class ~= "HUNTER",
+        melee = ns.Melee(class, spec),
         -- a cat's weapon does not swing (a shaman's imbue is a spell, but an oil or stone still goes on)
         noWeapon = spec.key == "FERAL",
     }
 end
 
+-- Does the spec fight in melee? Hunters shoot, but a Survival hunter fights in melee (owner, 2026-12-20).
+function ns.Melee(class, spec)
+    if spec.spell then return false end
+    return class ~= "HUNTER" or spec.key == "SURVIVAL"
+end
+
 -- Is the slot only a suggestion here (never counted as missing)?
 -- Everything that stacks is asked for (owner's word of 2026-12-16); only farming goes light.
-local EXTRA = { elixir2 = true, elixir3 = true, elixir4 = true, elixir5 = true, elixir6 = true, elixir7 = true, elixir8 = true, blasted = true, chili = true, drink = true }
+local EXTRA = { elixir2 = true, elixir3 = true, elixir4 = true, elixir5 = true, elixir6 = true, elixir7 = true, elixir8 = true, blasted = true, chili = true, drink = true, drink2 = true }
 function ns.Optional(slot, context)
     if ns.FIGHT[slot] or slot == "camp" then return true end
     if slot == "flask" then return context ~= "raid" end
@@ -781,9 +827,10 @@ local EPS = 1e-6
 local function settleElixirs(block, env)
     local price = type(env.price) == "function" and env.price or function() return nil end
     local function plain(it)
-        if not (it.stats and it.stats.CRIT) then return ns.Score(it, env.w) end
+        local stats = ns.Counted(it)
+        if not (stats and stats.CRIT) then return ns.Score({ stats = stats, pct = it.pct }, env.w) end
         local copy = {}
-        for k, v in pairs(it.stats) do if k ~= "CRIT" then copy[k] = v end end
+        for k, v in pairs(stats) do if k ~= "CRIT" then copy[k] = v end end
         return ns.Score({ stats = copy, pct = it.pct }, env.w)
     end
     local function hasCrit(c) return c.it.stats and c.it.stats.CRIT and true or false end
@@ -816,7 +863,7 @@ local function settleElixirs(block, env)
         if not b.e.pinned then
             local counts = carrier == nil or carrier == b
             -- scored afresh: a list of a later place already counts its crit as given
-            local function eff(c) return counts and ns.Score(c.it, env.w) or plain(c.it) end
+            local function eff(c) return counts and ns.Score({ stats = (ns.Counted(c.it)), pct = c.it.pct }, env.w) or plain(c.it) end
             local top, now = eff(b.pick), b.pick
             for _, c in ipairs(b.full) do
                 if c.id ~= b.pick.id and math.abs(eff(c) - top) <= EPS and fits(b, c) then
@@ -845,6 +892,23 @@ local function settleElixirs(block, env)
     end
 end
 
+-- The second drink place. Raidfold's stack checker (Food and alcohol): one Stamina drink, Rumsey
+-- Rum or Gordok Green Grog, and Kreeg's Stout Beatdown are apart buffs that stack with each other
+-- and with food, while Rum beside Grog is only "likely" no stack, both being Stamina. Wowhead's
+-- Forever guide allows one alcohol buff; the owner took Raidfold's reading (2026-12-20, #1326).
+-- So the second place takes a drink that shares no stat with the first place's. A drink that
+-- takes a stat away (Kreeg's: 5 Intellect) is never the second place by itself: it is in the kit
+-- only as the first place, where it is the spec's strongest drink or the player's own pick.
+local function secondDrinks(list, first)
+    local out = {}
+    for _, c in ipairs(first and list or {}) do
+        local loses = false
+        for _, v in pairs(c.it.stats or {}) do if v < 0 then loses = true; break end end
+        if c.id ~= first.id and not loses and not shares(c.it, first.it) then out[#out + 1] = c end
+    end
+    return out
+end
+
 -- The kit: one entry per slot that has a candidate, { slot, pick, best, list, optional }.
 -- pick is the item of the slot (the strongest, or the player's own), best the strongest. Plain
 -- rules: env is given, so the tests run it without a game.
@@ -859,6 +923,7 @@ function ns.Picks(env)
     local lists = {}
     for _, slot in ipairs(ns.SLOTS) do lists[slot] = candidates(slot, env) end
     local out, before, block = {}, {}, {}
+    local firstDrink
     local elixirAt = {}
     for i, slot in ipairs(ns.ELIXIR_SLOTS) do elixirAt[slot] = i end
     local plan = ns.ElixirPlan(env.class, env.spec)
@@ -902,7 +967,7 @@ function ns.Picks(env)
                     local score = c.score
                     if crit and c.it.stats and c.it.stats.CRIT then
                         local copy = {}
-                        for k, v in pairs(c.it.stats) do if k ~= "CRIT" then copy[k] = v end end
+                        for k, v in pairs((ns.Counted(c.it))) do if k ~= "CRIT" then copy[k] = v end end
                         score = ns.Score({ stats = copy, pct = c.it.pct }, env.w)
                     end
                     local e = { id = c.id, it = c.it, score = score }
@@ -924,6 +989,8 @@ function ns.Picks(env)
             end
             for _, c in ipairs(rest) do hit[#hit + 1] = c end
             list = hit
+        elseif slot == "drink2" then
+            list = secondDrinks(list, firstDrink)
         end
         if at and reserved[slot] then
             -- the own pick stays in its place's list, whatever came before it
@@ -943,6 +1010,7 @@ function ns.Picks(env)
                 before[#before + 1] = pick
                 block[#block + 1] = { pick = pick, full = lists[slot], want = plan and plan[at] }
             end
+            if slot == "drink" then firstDrink = pick end
             out[#out + 1] = { slot = slot, pick = pick.id, best = list[1].id, list = list, pinned = pinned,
                               optional = ns.Optional(slot, env.context) }
             if at then block[#block].e = out[#out] end
@@ -973,7 +1041,7 @@ end
 -- The stat an elixir place aims for: the plan's stat when the item gives it, else the stat of
 -- the item that weighs most for the spec. The 2% crit counts only on the place that carries it.
 function ns.Aim(it, want, w, critOnce)
-    local stats = it and it.stats
+    local stats = it and (ns.Counted(it))
     if type(stats) ~= "table" then return nil end
     if want and stats[want] then return want end
     local best, top = nil, 0
@@ -1150,8 +1218,9 @@ local function slotBuff(e, bySlot)
     local shown = ns.Item(e.pick)
     local unsure
     for _, c in ipairs(e.list) do
-        -- any flask, any drink, any potion of the school; for an elixir only what would clash
-        local same = slot == "flask" or slot == "drink" or slot == "boss" or slot == "blasted" or c.id == e.pick
+        -- any flask, any potion of the school; for an elixir or a drink only what would clash
+        -- (the other drink place holds a drink of another stat)
+        local same = slot == "flask" or slot == "boss" or slot == "blasted" or c.id == e.pick
             or shares(c.it, shown, true)
         if same then
             local left = look(itemSpell(c.id))
@@ -1234,7 +1303,7 @@ function ns.ShownKit()
             w = spec.w, spec = spec.key, class = view.class, level = ns.VIEW_LEVEL, context = own.context,
             main = hands[1], off = hands[2], school = own.school, ctype = own.ctype, pins = {},
             role = ns.Role(spec.key), spell = spec.spell and true or false, eng = ns.VIEW_ENG, zoneRaid = own.zoneRaid,
-            melee = not spec.spell and view.class ~= "HUNTER",
+            melee = ns.Melee(view.class, spec),
             noWeapon = spec.key == "FERAL", view = true,
         }
         local out = { extra = {} }
@@ -1338,8 +1407,14 @@ function ns.Why(r, env)
         local b = ns.Boss()
         return L.WHY_SLAYING:format(b and b[2] or "?", L["CTYPE_" .. it.vs] or "?", ns.Effect(it))
     end
-    if r.critOnce then return L.WHY_CRIT_ONCE:format(ns.Effect(it), ns.ItemName(r.critOnce)) end
-    return L.WHY_STATS:format(ns.Effect(it), spec)
+    local line
+    if r.critOnce then line = L.WHY_CRIT_ONCE:format(ns.Effect(it), ns.ItemName(r.critOnce))
+    else line = L.WHY_STATS:format(ns.Effect(it), spec) end
+    local _, lost = ns.Counted(it)
+    for _, stat in ipairs(lost or {}) do
+        line = line .. " " .. L.WHY_COVERED:format(L["STAT_" .. stat] or stat, ns.CoveredBy(stat))
+    end
+    return line
 end
 
 ---- The library ------------------------------------------------------------------------------------
@@ -1400,8 +1475,9 @@ end
 
 ---- The raid ---------------------------------------------------------------------------------------
 
--- The buff names the raid check looks for: flask, elixir (name -> true), food (one name) and
--- prot[school] (name -> true). Names the client has not told yet are left out.
+-- The buff names the raid check looks for: flask, elixir (name -> the item that gives it), food
+-- (one name) and prot[school] (name -> item). Names the client has not told yet are left out.
+-- Of two items with one buff name the higher one stands for it.
 function ns.AuraNames()
     return ns.Cached("names", function()
         local n = { flask = {}, elixir = {}, prot = {}, food = spellName(ns.WELL_FED), missing = 0, of = 0 }
@@ -1416,13 +1492,18 @@ function ns.AuraNames()
                 if ask then pcall(ask, id) end
             end
             if name then
-                if it.slot == "flask" then n.flask[name] = true
-                elseif it.slot == "elixir" then n.elixir[name] = true
+                local t
+                if it.slot == "flask" then t = n.flask
+                elseif it.slot == "elixir" then t = n.elixir
                 else
                     local s = it.school or "all"
                     n.prot[s] = n.prot[s] or {}
-                    n.prot[s][name] = true
+                    t = n.prot[s]
                 end
+                local was = t[name] and ns.Data().items[t[name]]
+                local higher = not was or (it.level or 0) > (was.level or 0)
+                    or ((it.level or 0) == (was.level or 0) and id < t[name])
+                if higher then t[name] = id end
             end
         end
         ns.namesPending = n.missing > 0 and n.missing or nil
@@ -1450,21 +1531,30 @@ function ns.RaidSoon()
     end)
 end
 
--- One member's buffs: { flask, elixirs, food, prot, hidden }.
+-- One member's buffs: { flask, elixirs, food, prot, hidden, buffs }. buffs lists each one found:
+-- { kind = food | flask | prot | elixir, id = the item that gives it (none for food), name,
+-- icon, ends = when it runs out by the game's clock (nil: it does not, or the game hides it) }.
 local function unitBuffs(unit, names, school)
-    local r = { flask = false, elixirs = 0, food = false, prot = false, hidden = false }
+    local r = { flask = false, elixirs = 0, food = false, prot = false, hidden = false, buffs = {} }
     if not (C_UnitAuras and C_UnitAuras.GetAuraDataByIndex) then r.hidden = true; return r end
+    local function add(kind, id, a, n)
+        local icon, ends = a.icon, a.expirationTime
+        if secret(icon) or (type(icon) ~= "string" and type(icon) ~= "number") then icon = nil end
+        if secret(ends) or type(ends) ~= "number" or ends <= 0 then ends = nil end
+        r.buffs[#r.buffs + 1] = { kind = kind, id = id, name = n, icon = icon, ends = ends }
+    end
     for i = 1, 40 do
         local ok, a = pcall(C_UnitAuras.GetAuraDataByIndex, unit, i, "HELPFUL")
         if ok and not a then break end
         local n = ok and a.name
         if not ok or not n or secret(n) then r.hidden = true
         else
-            if names.flask[n] then r.flask = true end
-            if names.elixir[n] then r.elixirs = r.elixirs + 1 end
-            if n == names.food then r.food = true end
+            if names.flask[n] then r.flask = true; add("flask", names.flask[n], a, n) end
+            if names.elixir[n] then r.elixirs = r.elixirs + 1; add("elixir", names.elixir[n], a, n) end
+            if n == names.food then r.food = true; add("food", nil, a, n) end
             local p = school and names.prot[school]
-            if (p and p[n]) or (names.prot.all and names.prot.all[n]) then r.prot = true end
+            local pid = (p and p[n]) or (names.prot.all and names.prot.all[n])
+            if pid then r.prot = true; add("prot", pid, a, n) end
         end
     end
     return r
@@ -1481,7 +1571,7 @@ function ns.MemberVerdict(r, school, needFlask)
     return "ready"
 end
 
--- Reads the group: { rows = { { name, class, group, me, flask, elixirs, food, prot, verdict } },
+-- Reads the group: { rows = { { name, class, group, me, flask, elixirs, food, prot, buffs, verdict } },
 -- ready, total, noFood, noProt, hidden, school, at }. Never in a fight (the last reading stays).
 function ns.RaidScan()
     if combat() or ns.AurasHidden() then return ns.raid end

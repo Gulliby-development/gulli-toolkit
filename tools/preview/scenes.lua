@@ -2349,22 +2349,79 @@ S.crates.tabs = { spec = crSpec(), open = function(ns, W)
     ns.Refresh()
 end }
 
-S.farmtrack = { default = { spec = { now = 0 }, open = function(ns, W) ftPlay(ns, W); ns.Toggle() end },
-    farm = { spec = { now = 0 }, open = function(ns, W) ftPlay(ns, W); ns.Toggle(); select(3, ns.Parts()):Select(2) end },
-    settings = { spec = { now = 0 }, open = function(ns, W) ftPlay(ns, W); ns.Toggle(); select(3, ns.Parts()):Select(3) end },
-    panel = { spec = { now = 0 }, open = function(ns, W) ftPlay(ns, W); ns.AddTarget("item", 3858) ; ns.Refresh() end,
+-- Farm Tracker in a dungeon: the third run of Zul'Farrak, the hour's limit from Instance Limit,
+-- and the places farmed before.
+local ftSpec = { now = 0, zone = "Tanaris", ah = { [4338] = 1800, [10285] = 3500, [8838] = 900 },
+                 items = { [4338] = { class = 7, sell = 25 }, [4306] = { class = 7, sell = 38 },
+                           [10285] = { class = 7, sell = 120 }, [8838] = { class = 7, sell = 15 } } }
+local function ftLife()
+    local function runs(list)
+        local out = {}
+        for i, r in ipairs(list) do out[i] = { at = 1000 - i, copper = r[1], confirmed = r[2], sec = r[3] } end
+        return out
+    end
+    GulliFarmTrackDB = GulliFarmTrackDB or {}
+    GulliFarmTrackDB.life = { ["Player-1-0001"] = { name = "Tester", sec = 61200, repair = 84000, zones = {
+        ["inst:209"] = { name = "Zul'Farrak", inst = true, raw = 1420000, vendor = 980000, est = 1260000, runs = 14,
+            sec = 16200, runSec = 15800, measuredRuns = 14, measuredCopper = 3660000, measuredSec = 15800, best = 1012, bestAt = 900,
+            samples = runs({ { 262000, 171000, 1122 }, { 248000, 166000, 1087 }, { 301000, 170000, 1204 },
+                             { 239000, 158000, 1012 }, { 255000, 169000, 1140 } }) },
+        ["inst:429"] = { name = "Dire Maul", inst = true, raw = 690000, vendor = 410000, est = 880000, runs = 6,
+            sec = 9900, runSec = 9700, measuredRuns = 6, measuredCopper = 1980000, measuredSec = 9700, best = 1420, bestAt = 700,
+            samples = runs({ { 342000, 188000, 1630 }, { 318000, 179000, 1580 }, { 330000, 184000, 1420 },
+                             { 301000, 170000, 1702 }, { 352000, 190000, 1655 } }) },
+        ["inst:329"] = { name = "Stratholme", inst = true, raw = 310000, vendor = 150000, est = 420000, runs = 2,
+            sec = 5400, runSec = 5300, measuredRuns = 2, measuredCopper = 880000, measuredSec = 5300, best = 2510, bestAt = 500,
+            samples = runs({ { 450000, 230000, 2790 }, { 430000, 230000, 2510 } }) },
+        ["world:Tanaris"] = { name = "Tanaris", raw = 220000, vendor = 310000, est = 540000, runs = 0, sec = 14400 },
+        ["world:Winterspring"] = { name = "Winterspring", raw = 90000, vendor = 120000, est = 610000, runs = 0, sec = 10800 },
+        ["world:Felwood"] = { name = "Felwood", raw = 40000, vendor = 60000, est = 150000, runs = 0, sec = 4500 },
+    } } }
+end
+local function ftFarm(ns, W)
+    ftItems()
+    ftLife()
+    GulliFarmTrackDB.life["Player-1-0001"].zones["inst:209"].best = 1012
+    ns.s.done = { ["inst:209"] = 2 }
+    GulliInstanceLimit = { api = 1, Run = function() return { t = 10 } end,
+                           Status = function() return { hour = 3, limit = 5, nextFree = 754 } end }
+    W.Enter({ name = "Zul'Farrak", id = 209 })
+    ns.SetPref("panel", true)
+    for i = 1, 10 do
+        W.now = i * 110
+        W.Loot(4338, 3 + i % 3)
+        if i % 4 == 0 then W.Loot(4306, 2) end
+        if i % 7 == 0 then W.Loot(10285, 1) end
+        if i % 5 == 0 then W.Loot(8838, 1) end
+        W.Money(2150 + i * 37)
+    end
+    W.now = 1122
+    ns.s.repair = 3400
+    ns.Dirty()
+    ns.Refresh()
+end
+local function ftTab(i)
+    return function(ns, W) ftFarm(ns, W); ns.Toggle(); select(3, ns.Parts()):Select(i); ns.Refresh() end
+end
+S.farmtrack = { default = { spec = ftSpec, open = ftTab(1) },
+    farm = { spec = ftSpec, open = function(ns, W) ftFarm(ns, W); ns.AddTarget("item", 4338, 200); ns.AddTarget("gold", nil, 500000); ns.Toggle(); select(3, ns.Parts()):Select(2); ns.Refresh() end },
+    places = { spec = ftSpec, open = ftTab(3) },
+    placesempty = { spec = { now = 0 }, open = function(ns) ns.Toggle(); select(3, ns.Parts()):Select(3) end },
+    settings = { spec = ftSpec, open = ftTab(4) },
+    panel = { spec = ftSpec, open = function(ns, W) ftFarm(ns, W); ns.AddTarget("item", 4338, 200); ns.Refresh() end,
               crop = "GulliFarmTrackPanel" },
-    worth = { spec = { now = 0, ah = { [4338] = 1800, [4306] = 400, [10285] = 3500, [8838] = 900 },
-                       items = { [4338] = { class = 7 }, [4306] = { class = 7 }, [10285] = { class = 7 },
-                                 [8838] = { class = 7 } } },
-              open = function(ns, W) ftPlay(ns, W); ns.SetPref("panel", true); ns.SetPref("value", true) end,
+    -- no target, no dungeon: the money alone
+    worth = { spec = ftSpec, open = function(ns, W) ftItems(); ns.SetPref("panel", true); ftPlay(ns, W); ns.RemoveTarget(2); ns.RemoveTarget(1); ns.Refresh() end,
               crop = "GulliFarmTrackPanel" },
-    session = { spec = { now = 0, ah = { [4338] = 1800, [10285] = 3500, [8838] = 900 },
-                         items = { [4338] = { class = 7, sell = 25 }, [4306] = { class = 7, sell = 38 },
-                                   [10285] = { class = 7, sell = 120 }, [8838] = { class = 7, sell = 15 } } },
+    compact = { spec = ftSpec, open = function(ns, W) ftFarm(ns, W); ns.SetPref("compact", true) end,
+                crop = "GulliFarmTrackPanel" },
+    paused = { spec = ftSpec, open = function(ns, W) ftFarm(ns, W); ns.TogglePause() end,
+               crop = "GulliFarmTrackPanel" },
+    session = { spec = ftSpec,
                 open = function(ns, W)
-                    ftPlay(ns, W)
+                    ftFarm(ns, W)
                     W.Fire("MERCHANT_SHOW"); W.Money(20400); W.Fire("MERCHANT_CLOSED")
+                    ns.ToggleVendor(8838)
                     ns.Toggle()
                 end },
     empty = { spec = { now = 0 }, open = function(ns) ns.Toggle() end } }
@@ -2658,6 +2715,21 @@ S.vendorflip = { default = { spec = vfSpec(), open = vfOpen(1) },
         ns.Refresh()
     end },
     settings = { spec = vfSpec(), open = vfOpen(3) },
+    -- a long list: the scroll bar shows beside the rows
+    many = { spec = vfSpec(), open = function(ns, W)
+        vfOpen(1)(ns, W)
+        local base = {}
+        for _, line in ipairs(ns.lines) do base[#base + 1] = line end
+        for k = 1, 10 do
+            for _, line in ipairs(base) do
+                local copy = {}
+                for key, v in pairs(line) do copy[key] = v end
+                copy.state = nil
+                ns.lines[#ns.lines + 1] = copy
+            end
+        end
+        ns.Refresh()
+    end },
     filters = { spec = vfSpec(), open = function(ns, W)
         vfOpen(3)(ns, W)
         local sc = ns.Window().settingsPage.scroll
@@ -2755,6 +2827,52 @@ local function baOpen(ns, W, page)
     ns.Toggle()
     if page then ns.ShowPage(page) end
 end
+-- Buff Advisor's Raid page: a raid of forty with what each member drank and ate.
+local function baRaid(ns, W, pick, flask)
+    baOpen(ns, W)
+    ns.SetBoss(256409)
+    local boss = ns.Boss()
+    local school = boss and boss[3]
+    local names = ns.AuraNames()
+    local flasks, elixirs = {}, {}
+    for n, id in pairs(names.flask) do flasks[#flasks + 1] = { n = n, id = id } end
+    for n, id in pairs(names.elixir) do elixirs[#elixirs + 1] = { n = n, id = id } end
+    table.sort(flasks, function(a, b) return a.id < b.id end)
+    table.sort(elixirs, function(a, b) return a.id < b.id end)
+    local prot = {}
+    for n, id in pairs((school and names.prot[school]) or names.prot.all or {}) do prot[#prot + 1] = { n = n, id = id } end
+    table.sort(prot, function(a, b) return a.id < b.id end)
+    local POTS = { "08", 12, 25, 30, 32, 41, 43, 44, 54, 61, 66, 92, 93, 94, 97, 32 }
+    local classes = { "WARRIOR", "PRIEST", "MAGE", "ROGUE", "DRUID", "HUNTER", "WARLOCK", "PALADIN", "SHAMAN" }
+    local who = { "Gulliby", "Aldana", "Brom", "Cassia", "Derwen", "Elric", "Fenna", "Garrick", "Hilde", "Ivo",
+        "Jorun", "Kestrel", "Lysa", "Morwen", "Nils", "Odalys", "Perrin", "Quill", "Rhosyn", "Sigrun",
+        "Tobias", "Ulrika", "Varek", "Wynne", "Xandre", "Ysolde", "Zoran", "Bartholomew", "Elowen", "Faramund",
+        "Gwendolyn", "Hadrian", "Isolde", "Jareth", "Katarina", "Leofric", "Mirabel", "Nikolai", "Ottoline", "Peregrine" }
+    W.raid = {}
+    for i, n in ipairs(who) do
+        W.raid[i] = { name = n, class = classes[(i * 7) % #classes + 1], group = math.floor((i - 1) / 5) + 1, me = i == 1 }
+        local a = {}
+        if i % 9 ~= 4 then a[#a + 1] = { name = names.food, left = i % 11 == 3 and 80 or 900 + i * 31, icon = "Interface\\Icons\\Spell_Misc_Food" } end
+        if i % 3 == 1 and flasks[1] then
+            local f = flasks[i % #flasks + 1]
+            a[#a + 1] = { name = f.n, left = 4200 + i * 40, icon = "Interface\\Icons\\INV_Potion_" .. (i % 2 == 0 and 62 or 79) }
+        end
+        if i % 4 ~= 0 and prot[1] then a[#a + 1] = { name = prot[1].n, left = 2400, icon = "Interface\\Icons\\INV_Potion_24" } end
+        local count = i == 3 and 8 or (i % 7 == 5 and 0 or (i * 5) % 6 + 1)
+        for k = 1, count do
+            local e = elixirs[(i * 3 + k * 5) % #elixirs + 1]
+            a[#a + 1] = { name = e.n, left = (k == 2 and i % 6 == 1) and 70 or 600 + k * 240,
+                          icon = "Interface\\Icons\\INV_Potion_" .. POTS[(e.id + k) % #POTS + 1] }
+        end
+        if i == 17 then a = { W.SECRET } end
+        W.auras["raid" .. i] = a
+    end
+    ns.db.needFlask = flask and true or false
+    ns.Invalidate()
+    ns.ShowPage(2)
+    ns.raidPick = pick
+    ns.Refresh()
+end
 -- sample auction prices: most items have one, every seventh none
 local baPrices = setmetatable({}, { __index = function(_, id)
     if type(id) ~= "number" or id % 7 == 0 then return nil end
@@ -2767,7 +2885,9 @@ local baMage = function() return baWith({ level = 60, class = "MAGE", tabs = { 0
 S.buffadvisor = { default = { spec = baSpec(), open = function(ns, W) baOpen(ns, W) end },
     boss = { spec = baSpec(), open = function(ns, W) baOpen(ns, W); ns.SetBoss(256409); ns.kitSlot = "boss"; ns.Refresh() end },
     slot = { spec = baSpec(), open = function(ns, W) baOpen(ns, W); ns.kitSlot = "elixir1"; ns.Refresh() end },
-    raid = { spec = baSpec(), open = function(ns, W) baOpen(ns, W, 2); ns.raidPick = "Brom"; ns.Refresh() end },
+    raid = { spec = baSpec(), open = function(ns, W) baRaid(ns, W, "Brom") end },
+    raidnone = { spec = baSpec(), open = function(ns, W) baRaid(ns, W, nil, true) end },
+    raidsmall = { spec = baSpec(), open = function(ns, W) baOpen(ns, W, 2); ns.raidPick = "Aldana"; ns.Refresh() end },
     compare = { spec = baSpec(), open = function(ns, W) baOpen(ns, W, 3); ns.libType = "elixir"; ns.libPick = { 13452, 9206 }; ns.Refresh() end },
     library = { spec = baSpec(), open = function(ns, W) baOpen(ns, W, 3) end },
     settings = { spec = baSpec(), open = function(ns, W) baOpen(ns, W, 4) end },
