@@ -5652,4 +5652,49 @@ test("rank stops: the window names them, a quest by the game's title else ours",
     eq(#c.RankItems(164), 0)
 end)
 
+-- A key the player would read as it is ("KIND_keep"): no language table has it.
+local function rawKeys(n)
+    local missed, mt = {}, getmetatable(n.L)
+    local index = mt.__index
+    mt.__index = function(t, key)
+        if n.T.en[key] == nil then missed[#missed + 1] = tostring(key) end
+        return index(t, key)
+    end
+    return missed
+end
+
+test("every kind of stop has its name, and a kept item's stop shows it", function()
+    local n = game()
+    for kind in pairs(n.STOPS) do
+        assert(n.T.en["KIND_" .. kind], "a name for the stop kind " .. kind)
+        assert(n.STOP_ICONS[kind], "an icon for the stop kind " .. kind)
+    end
+    n.Toggle(); n.Calculate()
+    local missed = rawKeys(n)
+    local id = next(n.view.state.items)
+    n.view.route = { { kind = "keep", title = "STOP_KEEP", index = 1, cost = 0,
+                       lines = { { id = id, name = "Bolt", n = 2, src = "keep", keepFor = 120 } } } }
+    n.Refresh()
+    assert(n.ui.nodes[1].head:GetText():find(n.L.KIND_keep, 1, true), "the stop's name in the list")
+    eq(table.concat(missed, " "), "", "no key shows as text")
+end)
+
+test("the simulation's payback names a reagent that is crafted, and one nobody sells", function()
+    local n = simGame()
+    n.Toggle()
+    local missed = rawKeys(n)
+    local res -- the result the window drew
+    local result = n.SimResult
+    n.SimResult = function(...) res = result(...); return res end
+    simRun(n, { line = 197, from = 1, to = 75 })
+    n.Refresh()
+    local p = res and res.pay
+    assert(p and #p.lines > 0, "a payback with reagents")
+    p.lines[1].how = "craft"
+    n.Refresh()
+    p.lines[1].how, p.lines[1].cost = nil, math.huge
+    n.Refresh()
+    eq(table.concat(missed, " "), "", "no key shows as text")
+end)
+
 W.finish()
