@@ -9,11 +9,12 @@ with "notFetched" is skipped). Only NPCs of build_journal.LEVELS are taken, thos
 as bosses. A boss the snapshot has gets the newer model, abilities and drops. A new one is added
 (to the rares when in RARES), and its own drops join the dungeon's zone drops so build_journal
 keeps them: the items AllTheThings lists in the dungeon, or uncommon or better at BOSS_PCT or more
-(a world drop never comes that often). PARTS gives an encounter the model and drops of the NPC
-that carries them. Any other boss or rare of the journal whose page was read again (the weekly
-read, see tools/wowhead/weekly.py) gets the newer model, abilities, drops and health too, and its drops at
-OWN_PCT or more join the zone drops, so an item WoW Forever added to a classic boss shows. Each
-read entry notes the day in "read". The input is untrusted text: it is only read as JSON, never run.
+(a world drop never comes that often). PARTS gives an encounter the model and drops of the NPC that
+carries them, JOIN adds the loot of the npcs fought with it. Any other boss or rare of the journal
+whose page was read again (the weekly read, see tools/wowhead/weekly.py) gets the newer model,
+abilities, drops and health too, and its drops at OWN_PCT or more join the zone drops, so an item
+WoW Forever added to a classic boss shows. Each read entry notes the day in "read". The input is
+untrusted text: it is only read as JSON, never run.
 """
 import datetime
 import json
@@ -27,6 +28,9 @@ import build_journal as bj  # noqa: E402
 SNAPSHOT = os.path.join(HERE, "wowhead-dungeons.json")
 # Encounter npc -> the npc whose page has its model and loot (Izha'Rel and Tor'Rel: Tor'Rel).
 PARTS = {253214: 261811}
+# Encounter npc -> the npcs fought with it whose pages hold the rest of its loot (Ravus and
+# Darlissa of Barrow Deeps: each page lists the items its own corpse gave).
+JOIN = {259905: [259906]}
 KEEP = ("name", "tag", "classification", "displayId", "abilities", "drops", "health", "type")
 # What a page read again never changes: the name, and the rank the snapshot gave it (an NPC page
 # may call a boss of the journal elite, as The Wild King's did, which would drop it).
@@ -35,6 +39,9 @@ OWN_PCT = bj.BOSS_PCT   # a world drop never comes this often from one boss
 # ... once enough kills back it: one Shadowgem in 16 kills of a rare is 6%, and luck
 OWN_OUTOF = 50
 OWN_COUNT = 3
+RAID_QUALITY = 4   # epic: a raid boss's page lists no world drop that good
+# ... but for a classic raid's, whose page lists the world's epic recipes too (Onyxia: 2026-12-22)
+CLASSIC_RAIDS = ("ONYXIA",)
 
 
 def merge(snapshot, pages, walk, today=None):
@@ -43,6 +50,13 @@ def merge(snapshot, pages, walk, today=None):
     added = []
     for key, npcs in pages.items():
         by_id = {bj.as_int(n.get("id")): n for n in npcs if not n.get("notFetched")}
+        for npc, others in JOIN.items():
+            if npc in by_id:
+                page = by_id[npc] = dict(by_id[npc])
+                seen = {bj.as_int(x.get("id")) for x in page.get("drops") or []}
+                page["drops"] = list(page.get("drops") or []) + [
+                    x for o in others for x in (by_id.get(o) or {}).get("drops") or []
+                    if bj.as_int(x.get("id")) not in seen and not seen.add(bj.as_int(x.get("id")))]
         d = data.setdefault(key, {})
         have = {bj.as_int(b.get("id")): b for b in (d.get("bosses") or []) + (d.get("rares") or [])}
         att_loot = {i for items in ((walk.get(key) or {}).get("loot") or {}).values() for i in items}
@@ -52,10 +66,13 @@ def merge(snapshot, pages, walk, today=None):
         def own_drops(drops, npc):
             for drop in drops or []:
                 did = bj.as_int(drop.get("id"))
+                seen = ((drop.get("outof") or 0) >= OWN_OUTOF and (drop.get("count") or 0) >= OWN_COUNT
+                        and bj.pct_of(drop) >= OWN_PCT)
+                # a raid boss is killed too seldom for that: its epics are the raid's own
+                raid_epic = (key in bj.RAIDS and key not in CLASSIC_RAIDS
+                             and (drop.get("quality") or 0) >= RAID_QUALITY)
                 if (did > 0 and did not in zone_ids and (drop.get("quality") or 0) >= bj.MIN_QUALITY
-                        and (drop.get("outof") or 0) >= OWN_OUTOF and (drop.get("count") or 0) >= OWN_COUNT
-                        and bj.pct_of(drop) >= OWN_PCT
-                        and drop.get("class") != bj.QUEST_CLASS):
+                        and (seen or raid_epic) and drop.get("class") != bj.QUEST_CLASS):
                     zone_ids.add(did)
                     zone.append({"id": did, "name": drop.get("name"), "quality": drop.get("quality"),
                                  "class": drop.get("class"), "npcId": npc})
@@ -89,6 +106,8 @@ def merge(snapshot, pages, walk, today=None):
                 own_drops(entry["drops"], npc)
                 continue
             entry["minLevel"] = entry["maxLevel"] = None
+            if key in bj.RAIDS:   # Wowhead calls a raid's boss elite; merge_raids.py ranks them bosses
+                entry["classification"] = bj.BOSS_RANK
             d.setdefault("rares" if npc in bj.RARES else "bosses", []).append(entry)
             added.append("%s %s" % (key, entry["name"]))
             for drop in entry["drops"] or []:
@@ -99,6 +118,7 @@ def merge(snapshot, pages, walk, today=None):
                     zone_ids.add(did)
                     zone.append({"id": did, "name": drop.get("name"), "quality": drop.get("quality"),
                                  "class": drop.get("class"), "npcId": npc})
+            own_drops(entry["drops"], npc)   # a new raid boss's rarer epics too
     return added
 
 

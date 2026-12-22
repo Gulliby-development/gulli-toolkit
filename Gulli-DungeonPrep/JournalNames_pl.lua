@@ -281,6 +281,7 @@ D.L.boss = {
 [250082] = "Rada Cierni",
 [250083] = "Lady Starsong",
 [250084] = "Baelin Ashleaf",
+[250085] = "Mave Whisperwind",
 [250483] = "Witherfang",
 [250631] = "Porzucony",
 [250657] = "Rath'mael",

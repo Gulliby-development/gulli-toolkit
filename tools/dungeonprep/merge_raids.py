@@ -8,6 +8,14 @@ the NPC page as collector.js reads it}}. Each raid of RAIDS gets its bosses (the
 raid bosses) and its zone drops, each with the boss whose page lists it; a zone drop no boss's
 page lists is what the raid's ordinary mobs drop (D.zone). Onyxia's classic zone page has no
 drops, so her own are AllTheThings' list (att-walk.json). The file is untrusted: JSON only.
+
+    python3 tools/dungeonprep/merge_raids.py --add <zones.json>
+
+reads a raid's zone page again: {zone id: {"zoneDrops": [{id, ..., "src": [npc ids]}]}}. The
+snapshot keeps everything it has (merge the bosses' pages with merge_npcs.py first); only the zone
+drops it lacks are added, each with its first source (SOURCE maps an encounter's other npc), or
+none for a mob's drop of rare quality or better. Their ids make the raid's own items, so a new
+item that a boss's page lists shows on that boss.
 """
 import json
 import os
@@ -20,10 +28,39 @@ TRASH_QUALITY = 3     # the green world drops Wowhead also lists for a raid's zo
 RAIDS = {
     "HYJAL": (16597, "Hyjal Summit", [249790, 263564, 250081, 250070, 250077, 253861, 256409, 250079,
                                       250076, 257638, 250075, 249787, 250074, 250078,
-                                      250080, 250082, 250083, 250084]),
+                                      250080, 250082, 250083, 250084, 250085]),
     "BARROW": (16871, "The Barrow Deeps", [259867, 259902, 259907, 259905, 259904, 259866, 259911, 278397, 259913]),
     "ONYXIA": (2159, "Onyxia's Lair", [10184]),
 }
+# A zone drop's source npc -> the encounter npc the snapshot has (Darlissa fights with Ravus;
+# Wowhead's zone page names Sonya by her second id).
+SOURCE = {259906: 259905, 259912: 278397}
+
+
+def add_zone_drops(snap, zones):
+    """Appends the zone drops the snapshot lacks; returns {raid: count}."""
+    added = {}
+    for key, (zone, _name, _npcs) in RAIDS.items():
+        d = snap["dungeons"].get(key)
+        z = zones.get(str(zone)) or {}
+        if not d:
+            continue
+        have = {int(x["id"]) for x in d.get("zoneDrops") or []}
+        names = {int(b["id"]): b.get("name") for b in d.get("bosses") or []}
+        for x in z.get("zoneDrops") or []:
+            if not isinstance(x, dict) or not isinstance(x.get("id"), int) or x["id"] in have:
+                continue
+            src = [s for s in x.get("src") or [] if isinstance(s, int)]
+            npc = SOURCE.get(src[0], src[0]) if src else None
+            if npc is None and (x.get("quality") or 0) < TRASH_QUALITY:
+                continue
+            have.add(x["id"])
+            d["zoneDrops"].append({"id": x["id"], "name": x.get("name"), "quality": x.get("quality"),
+                                   "class": x.get("class"), "subclass": x.get("subclass"), "slot": x.get("slot"),
+                                   "ilvl": x.get("ilvl"), "reqLevel": x.get("reqLevel"), "count": None,
+                                   "outof": None, "pct": None, "npcId": npc, "npcName": names.get(npc)})
+            added[key] = added.get(key, 0) + 1
+    return added
 
 
 def main(src):
@@ -76,5 +113,19 @@ def main(src):
         json.dump(snap, f, ensure_ascii=False, separators=(",", ":"))
 
 
+def add_main(src):
+    with open(src, encoding="utf-8") as f:
+        zones = json.load(f)
+    with open(SNAP, encoding="utf-8") as f:
+        snap = json.load(f)
+    for key, n in add_zone_drops(snap, zones).items():
+        print("%s: %d zone drops added" % (key, n))
+    with open(SNAP, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(snap, f, ensure_ascii=False, separators=(",", ":"))
+
+
 if __name__ == "__main__":
-    main(sys.argv[1])
+    if sys.argv[1] == "--add":
+        add_main(sys.argv[2])
+    else:
+        main(sys.argv[1])
