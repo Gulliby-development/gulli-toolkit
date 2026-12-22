@@ -660,6 +660,18 @@ test("the journal data: bosses in the order of the way, the skull boss at level 
     assert(umb[278678] and umb[278678][2] == 4, "Umbrinoth drops Drazhuul, an epic")
     assert(lootOf(259905)[279034] and lootOf(278397)[279037], "the gloves and leggings tokens of the prison")
     assert(lootOf(259911)[278940] and lootOf(259911)[279499], "Del'lynar: the Circlet and the rest of his table")
+    -- Wowhead's pages of 2026-12-22: Umbrinoth's epics of the 18 Dec hotfix, Darlissa's loot on
+    -- Ravus's entry with its chances, and Mave Whisperwind, the Council of Thorns' fifth elder.
+    assert(umb[278922] and umb[278922][2] == 4, "Umbrinoth drops the Legion Commander Mantle")
+    assert(lootOf(259905)[278966] and lootOf(259905)[278966][3] > 0, "Darlissa's loot on Ravus's entry, with a chance")
+    local council
+    for _, b in ipairs(ns.Data.boss.HYJAL) do if b[1] == 250082 then council = b end end
+    local ring
+    for _, l in ipairs(council[9]) do if l[1] == 278506 then ring = l end end
+    assert(ring, "the Council of Thorns drops Mave's Ring of Root and Star")
+    local mave
+    for _, o in ipairs(ns.Data.also[250082] or {}) do if o[1] == 250085 then mave = o end end
+    assert(mave, "Mave Whisperwind is one of the Council of Thorns")
     local buriza
     for _, z in ipairs(ns.Data.zone.BARROW or {}) do
         if z[1] == 278957 then buriza = z end
