@@ -91,6 +91,7 @@ local function rulesPage(body)
         row("skipElite", L.OPT_ELITE), row("skipDungeon", L.OPT_DUNGEON), row("skipGroup", L.OPT_GROUP),
         row("pickBest", L.OPT_BEST, L.OPT_BEST_D),
         row("gossip", L.OPT_GOSSIP, L.OPT_GOSSIP_D),
+        row("starter", L.OPT_STARTER, L.OPT_STARTER_D),
         row("chat", L.OPT_CHAT),
         { L.OPT_FREE, L.OPT_FREE_D, control = free, icon = ns.OPT_ICON.minFree, short = short("minFree") },
     } } })

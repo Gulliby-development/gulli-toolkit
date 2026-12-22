@@ -15,6 +15,7 @@ ns.DEFAULTS = {
     targetKey = nil,      -- the key that targets a mob the quest log needs (none: off)
     mobRows = 3,          -- rows of the mob list under the quest mob button (0: none)
     gossip = true,        -- pick the only talk line of an NPC (a quest talk step)
+    starter = true,       -- a card when an item that starts a quest comes into the bags
     chat = false,         -- a chat line for each quest taken or handed in
     paused = false, pauseUntil = 0, pauseKey = "SHIFT",
 }
@@ -322,6 +323,7 @@ function ns.OnEvent(event, ...)
     if event == "QUEST_ACCEPTED" then
         local a, b = ...
         local id = b or a -- classic sends (index, questID), retail (questID)
+        ns.StarterTaken(id)
         if ns.pendingAccept and (id == ns.pendingAccept.id or not ns.pendingAccept.id) then
             ns.last.accepted, ns.last.acceptedTitle = id, ns.pendingAccept.title
             ns.pendingAccept = nil
@@ -389,6 +391,108 @@ function ns.OnEvent(event, ...)
         count("done"); count("clicks")
         feed("done", detailTitle())
     end
+end
+
+-- Items that start a quest -------------------------------------------------------------------
+
+-- With fast loot such an item goes into the bags unseen, so a card names it once a session. Only
+-- an item that was not in the bags at the look before counts, never one the character came with.
+ns.STARTER_SECONDS = 20
+ns.STARTER_FIRST = 3 -- seconds after entering the game until the bags are looked at first
+local STARTER_TRIES = 5
+local held, told, cards = nil, {}, {} -- held: item ids at the last look, nil before the first
+local due, again, tries = {}, false, 0
+
+-- The quest an item in this slot starts, nil when it starts none the character can still take.
+function ns.StarterQuest(bag, slot)
+    local id, active
+    if C_Container and C_Container.GetContainerItemQuestInfo then
+        local q = C_Container.GetContainerItemQuestInfo(bag, slot)
+        if q then id, active = q.questID, q.isActive end
+    elseif GetContainerItemQuestInfo then
+        local _
+        _, id, active = GetContainerItemQuestInfo(bag, slot)
+    end
+    if ns.Game.Secret(id) or ns.Game.Secret(active) then return nil end
+    if not id or id == 0 or active or ns.db.ignoreQuest[id] then return nil end
+    local Q = C_QuestLog or {}
+    if Q.IsOnQuest and Q.IsOnQuest(id) then return nil end
+    local done = Q.IsQuestFlaggedCompleted or IsQuestFlaggedCompleted
+    if done and done(id) then return nil end
+    return id
+end
+
+local function showStarters()
+    local S, list = ns.Skin, due
+    due = {}
+    if ns.paused or not ns.db.starter then return end
+    local bags = S.Bags()
+    for _, item in ipairs(list) do
+        -- After a fight the item may be used or gone.
+        for _, it in ipairs(bags.slots) do
+            local quest = it.id == item.id and ns.StarterQuest(it.bag, it.slot)
+            if quest then
+                local icon = (C_Item and C_Item.GetItemIconByID) or GetItemIcon
+                cards[quest] = S.Toast({ key = "starter" .. item.id, icon = icon and icon(item.id) or ns.OPT_ICON.starter,
+                    title = S.QualityHex(it.quality or 1) .. item.name .. "|r", text = L.STARTER, kind = "good",
+                    seconds = ns.STARTER_SECONDS })
+                if GulliToolkit and GulliToolkit.Notify then
+                    GulliToolkit.Notify("AutoQuest", L.STARTER_FEED:format(item.name))
+                end
+                break
+            end
+        end
+    end
+end
+
+-- Looks at the bags for new items; the first look only notes what is there.
+function ns.LookForStarters()
+    if not ns.db or ns.paused then return end
+    local was, now, late = held, {}, false
+    for _, it in ipairs(ns.Skin.Bags().slots) do
+        local id = it.id
+        if not was or was[id] or told[id] then
+            now[id] = true
+        elseif not now[id] then
+            local name = type(it.link) == "string" and it.link:match("%[(.-)%]")
+            if name and name ~= "" then
+                now[id] = true
+                if ns.db.starter and ns.StarterQuest(it.bag, it.slot) then
+                    told[id] = true
+                    due[#due + 1] = { id = id, name = name }
+                end
+            else
+                late = true -- the client still loads the item: look again
+            end
+        end
+    end
+    held = now
+    if not late then tries = 0
+    elseif not again and tries < STARTER_TRIES then
+        again, tries = true, tries + 1
+        C_Timer.After(1, function() again = false; ns.LookForStarters() end)
+    end
+    if #due > 0 then ns.Skin.AfterCombat("starters", showStarters) end
+end
+
+-- Forgets the last look, so what comes in while the module is paused is never told later.
+function ns.ForgetBags() held, due = nil, {} end
+
+function ns.WatchStarters()
+    if ns.watching then return end
+    ns.watching = true
+    C_Timer.After(ns.STARTER_FIRST, function()
+        ns.Skin.OnBags("starters", ns.LookForStarters)
+        ns.LookForStarters()
+    end)
+end
+
+-- The quest was taken: its card has nothing more to say.
+function ns.StarterTaken(quest)
+    local card = quest and cards[quest]
+    if not card then return end
+    cards[quest] = nil
+    if card:IsShown() then card:Dismiss() end
 end
 
 -- Quest mob key ------------------------------------------------------------------------------
@@ -753,6 +857,7 @@ f:SetScript("OnEvent", function(self, event, a1, ...)
     if event == "PLAYER_ENTERING_WORLD" then
         -- Only leaving the game starts a new session; a /reload or a quick relog keeps it.
         if ns.Skin.NewSession(a1, select(1, ...), ns.db.seen) then ns.db.session = {} end
+        ns.WatchStarters()
         return
     end
     if event == "PLAYER_LOGOUT" then
@@ -795,6 +900,7 @@ ns.OPT_ICON = {
     minFree = "Interface\\Icons\\INV_Misc_Book_09",
     pickBest = "Interface\\Icons\\INV_Misc_Coin_02",
     gossip = "Interface\\Icons\\INV_Misc_Note_01",
+    starter = "Interface\\Icons\\INV_Misc_Note_02",
     chat = "Interface\\Icons\\INV_Letter_02",
     targetKey = "Interface\\Icons\\Ability_Hunter_SniperShot",
 }
@@ -813,7 +919,12 @@ do
     register({
         -- what Export / import of the hub carries: settings only, never data
         export = function() return { { db = "GulliAutoQuestDB", keys = ns.DEFAULTS, also = { "ignoreNpc", "ignoreQuest" } } } end,
-        pause = function(on) ns.paused = on; if ns.ApplyTargetKey then ns.ApplyTargetKey() end end,
+        pause = function(on)
+            ns.paused = on
+            ns.ForgetBags()
+            if not on and ns.watching then ns.LookForStarters() end
+            if ns.ApplyTargetKey then ns.ApplyTargetKey() end
+        end,
         move = function(on) if ns.MoveTarget then ns.MoveTarget(on) end end,
         frames = { { key = "target", label = ns.L.TARGET_BTN, icon = ns.OPT_ICON.targetKey,
                      get = function() return ns.db and ns.db.targetButton and true or false end,
