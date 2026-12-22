@@ -58,10 +58,10 @@ def parse(text):
         if m:
             cur["npc"] = int(m.group(1))
             npcs[cur["npc"]] = re.sub(r"\s*<.*?>\s*$", "", m.group(2)).strip()
-        m = re.search(r"coord = \{ ([\d.]+), ([\d.]+), MAP\.(\w+) \}", line)
+        m = re.search(r"coord\s*=\s*\{\s*([\d.]+),\s*([\d.]+),\s*MAP\.(\w+)\s*\}", line)
         if m:
             cur["x"], cur["y"], cur["map"] = float(m.group(1)), float(m.group(2)), MAPS[m.group(3)][0]
-        m = re.search(r'cost = \{ \{ "i", (\d+), (\d+) \} \}', line)
+        m = re.search(r'cost\s*=\s*\{\s*\{\s*"i",\s*(\d+),\s*(\d+)\s*\}\s*,?\s*\}', line)
         if m:
             cur["item"], cur["count"] = int(m.group(1)), int(m.group(2))
         if "HORDE_ONLY" in line:

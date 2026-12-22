@@ -61,6 +61,9 @@ jobs:
       - name: CurseForge upload rules
         run: python3 tools/curseforge/test_upload.py
 
+      - name: Craftsman's Writ generator reads AllTheThings' format
+        run: python3 tools/craftsmanswrit/test_build_data.py
+
       - name: Lint (luacheck, only the warnings that are bugs)
         run: python3 tools/lint/luacheck.py
 
