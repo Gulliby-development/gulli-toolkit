@@ -615,7 +615,8 @@ local function fillWay()
     for i, l in ipairs(p.lines) do
         if i <= PAY_LINES - 1 or #p.lines <= PAY_LINES then
             k = k + 1
-            local how = L["SRC_" .. tostring(l.how)]
+            -- a reagent nobody sells has no source, one that is crafted has the craft's word
+            local how = l.how == "craft" and L.HOW_craft or l.how and L["SRC_" .. l.how]
             w.payLines[k]:Set(((items[l.id] or {}).name or "?") .. " x" .. l.n .. (how and (S.DOT .. how) or ""),
                 l.cost < math.huge and money(l.cost) or "-")
         end
