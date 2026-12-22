@@ -1476,6 +1476,44 @@ test("every faction has a picture and, where it is known, a level; the menu cove
     eq(per[8], 5, "four signets and the Gray Warden Saber at Exalted")
     eq(spot and spot.who, "Nelanna Keeneye", "the quartermaster")
     eq(spot and spot.map, 1452, "she stands in Winterspring")
+    -- Gadgetzan and Everlook: ATT has their quartermasters' goods without a reputation, so the
+    -- standings are the client's and the places by hand too
+    for fid, want in pairs({ [369] = { "Rettrick", 1446, 6, { [5] = 3, [6] = 2, [7] = 1 } },
+                             [577] = { "Zippie Fizzbolt", 1452, 8, { [5] = 4, [6] = 3, [7] = 1 } } }) do
+        assert(by[fid], "a faction of the list: " .. fid)
+        local n = {}
+        eq(#ns.Data.rep[fid], want[3], "all goods of " .. fid)
+        for _, r in ipairs(ns.Data.rep[fid]) do
+            n[r[2]] = (n[r[2]] or 0) + 1
+            eq(ns.Spot(r[5]).who, want[1], "who sells " .. r[1])
+            eq(ns.Spot(r[5]).map, want[2], "where " .. r[1])
+            assert(ns.Data.names[r[1]], "a name for " .. r[1])
+        end
+        for standing, count in pairs(want[4]) do eq(n[standing], count, fid .. " at " .. standing) end
+    end
+    -- the supply officers' rations, bandages and potions (named by Wowhead's officer pages only),
+    -- each once and under the officer who sells the faction's other goods
+    for fid, items in pairs({ [509] = { 20225, 20226, 20227, 20237, 20243, 20244 },
+                              [510] = { 20222, 20223, 20224, 20232, 20234, 20235 },
+                              [889] = { 19060, 19061, 19062, 19066, 19067, 19068 },
+                              [890] = { 19060, 19061, 19062, 19066, 19067, 19068 },
+                              [2798] = {}, [2799] = {} }) do
+        local seen = {}
+        for _, r in ipairs(ns.Data.rep[fid]) do
+            assert(not seen[r[1]], "once: " .. r[1])
+            seen[r[1]] = r
+        end
+        for _, id in ipairs({ 17348, 17349, 17351, 17352 }) do items[#items + 1] = id end
+        for _, id in ipairs(items) do
+            local r = seen[id]
+            assert(r, id .. " is sold by " .. fid)
+            assert(r[2] >= 5 and ns.Spot(r[5]), "a standing and a place for " .. id)
+        end
+    end
+    -- Kania's two formulas ask for the Cenarion Circle (the generator's FACTION_ITEMS)
+    eq(ns.Entry(20732).faction, 609, "Greater Fire Resistance is the Circle's")
+    eq(ns.Entry(20732).standing, 5, "at Friendly")
+    eq(ns.Entry(20733).standing, 6, "Greater Nature Resistance at Honored")
     -- Guardians of Hyjal: Aisarra Nightmeadow sells the crafted tier patterns for the faction
     -- (the generator's FACTION_VENDORS); no source names a standing for a pattern, so it asks
     -- for none: Neutral, open to everyone (owner, 2026-12-09), never "standing not known"

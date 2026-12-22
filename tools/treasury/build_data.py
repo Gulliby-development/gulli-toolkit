@@ -104,6 +104,7 @@ Wowhead run reads their standings. A new slot gets its key in SLOTS (and its SLO
 addon), a new kind of reputation item its letter in ITEM_KINDS, a new effect of an enchant its
 words in EFFECTS (and its picture in the addon's ns.FX_ICON).
 """
+import collections
 import csv
 import glob
 import json
@@ -674,14 +675,22 @@ def item_db(att, wanted):
 # counts as Neutral, see NEUTRAL). Aisarra Nightmeadow,
 # the Guardians of Hyjal's pattern vendor (Method's guide of 2026-12-09; ATT has no standings).
 FACTION_VENDORS = {264797: 2765}
+# Single items a vendor of other goods too sells for a faction, with no reputation in ATT
+# (item -> npc): faction and standing are the client's. Kania's two formulas for the Cenarion Circle.
+FACTION_ITEMS = {20732: 15419, 20733: 15419}
 NEUTRAL = 4
-QUARTERMASTERS = {2819: ("Nelanna Keeneye", 1452, 52.9, 40.4, "")}
+# The goblins of Gadgetzan and Everlook stand in ATT with their goods, but no reputation on them.
+QUARTERMASTERS = {
+    2819: ("Nelanna Keeneye", 1452, 52.9, 40.4, ""),
+    369: ("Rettrick", 1446, 51.6, 28.6, ""),
+    577: ("Zippie Fizzbolt", 1452, 61.4, 38.4, ""),
+}
 REP_AMOUNT = {3000: 5, 9000: 6, 21000: 7, 42000: 8}
 
 
-def rep_items(att, fids):
+def rep_items(att, fids=None):
     """faction -> item -> (standing, required level, English name), from ATT's export of the
-    client's items, for the factions asked for."""
+    client's items, for the factions asked for (every faction without `fids`)."""
     out = {}
     path = os.path.join(att, ".contrib", ".db", "forever", ".config", "exports", "ItemDB.lua")
     if not os.path.exists(path):
@@ -690,13 +699,27 @@ def rep_items(att, fids):
         for line in f:
             m = re.match(r"\[(\d+)\]=\{(.*)\},?\s*$", line)
             rep = m and re.search(r"\bminReputation=\{(\d+),(\d+)\}", m.group(2))
-            if not rep or int(rep.group(1)) not in fids:
+            if not rep or (fids is not None and int(rep.group(1)) not in fids):
                 continue
             level = re.search(r"\blvl=(\d+)", m.group(2))
             name = re.search(r'\bname="((?:\\.|[^"\\])*)"', m.group(2))
             out.setdefault(int(rep.group(1)), {})[int(m.group(1))] = (
                 REP_AMOUNT.get(int(rep.group(2)), 0), int(level.group(1)) if level else 0,
                 name.group(1).replace('\\"', '"') if name else "")
+    return out
+
+
+def item_names(att, ids):
+    """item -> its English name in ATT's export of the client's items."""
+    out = {}
+    path = os.path.join(att, ".contrib", ".db", "forever", ".config", "exports", "ItemDB.lua")
+    if os.path.exists(path):
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                m = re.match(r"\[(\d+)\]=\{(.*)\},?\s*$", line)
+                name = m and int(m.group(1)) in ids and re.search(r'\bname="((?:\\.|[^"\\])*)"', m.group(2))
+                if name:
+                    out[int(m.group(1))] = name.group(1).replace('\\"', '"')
     return out
 
 
@@ -1260,13 +1283,18 @@ def recipe_places(att):
     return out
 
 
-def cp_generator():
-    """Craft Profit's generator as a module (its ATT pattern pairs and trainer lists)."""
+def load_tool(name, *path):
+    """Another tool of ours as a module."""
     import importlib.util
-    spec = importlib.util.spec_from_file_location("cp_build_data", os.path.join(HERE, "..", "craftprofit", "build_data.py"))
+    spec = importlib.util.spec_from_file_location(name, os.path.join(HERE, "..", *path))
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
+
+
+def cp_generator():
+    """Craft Profit's generator as a module (its ATT pattern pairs and trainer lists)."""
+    return load_tool("cp_build_data", "craftprofit", "build_data.py")
 
 
 def gone_content(att):
@@ -1335,6 +1363,29 @@ def build(att):
                 rows[item] = [item, standing, 0, 0, who[0], who[4]]
                 if name:
                     att_items.setdefault(item, name)
+
+    for fid, found in rep_items(att).items():
+        for item in sorted(set(found) & set(FACTION_ITEMS)):
+            standing, level, name = found[item]
+            hand_level[item] = level
+            walk.rows.setdefault(fid, {}).setdefault(item, [item, standing, 0, 0, FACTION_ITEMS[item], ""])
+            att_items.setdefault(item, name)
+
+    # What a battleground's supply officer asks a standing for on Wowhead's page and ATT does not
+    # list under him: the rations, bandages and potions. He is who sells the faction's other goods.
+    supplies = {(int(fid), int(item)): v for fid, found in officers.items() for item, v in found.items()
+                if v[0] and int(item) not in walk.rows.get(int(fid), {})}
+    given = load_tool("items_check", "items", "check.py").given
+    db_names = item_names(att, {item for _, item in supplies})
+    for (fid, item), (standing, level) in sorted(supplies.items()):
+        rows = walk.rows.get(fid)
+        if not rows or item not in db_names or not given(item):
+            continue
+        # the shared goods come under the officer of each side, so the seller names the side too
+        npc, side = collections.Counter((r[4], r[5]) for r in rows.values() if r[4]).most_common(1)[0][0]
+        rows[item] = [item, standing, 0, 0, npc, side]
+        hand_level[item] = level
+        att_items.setdefault(item, db_names[item])
 
     # a pattern's reputation: pattern item -> (faction, standing)
     rep_of = {}
