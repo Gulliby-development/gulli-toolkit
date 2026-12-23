@@ -30,7 +30,7 @@ ns.ICON = "Interface\\AddOns\\Gulli-Gathering\\icon"
 ns.DEFAULTS = {
     herb = true, ore = true,             -- which places show
     mode = "skill",                      -- what the zones are ranked by: ns.MODES
-    worldMap = true, pins = true,        -- places on the world map and at the minimap
+    worldMap = true, mapLoop = true, pins = true,        -- places on the world map and at the minimap
     high = false,                        -- also nodes the skill is too low for
     grey = true,                         -- also nodes that give no skill any more
     hideMin = 10,                        -- minutes a place gathered just now stays dim, 0 never
@@ -611,7 +611,7 @@ local EVENTS = { "PLAYER_ENTERING_WORLD", "SKILL_LINES_CHANGED", "PLAYER_LEVEL_U
     "ZONE_CHANGED_NEW_AREA", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_UPDATE_RESTING",
     "PLAYER_MOUNT_DISPLAY_CHANGED", "MINIMAP_UPDATE_TRACKING", "PLAYER_ALIVE", "PLAYER_UNGHOST", "PLAYER_DEAD",
     "UNIT_SPELLCAST_SUCCEEDED", "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN", "LEARNED_SPELL_IN_SKILL_LINE",
-    "PLAYER_LOGOUT" }
+    "MODIFIER_STATE_CHANGED" }
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
@@ -622,21 +622,20 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3)
         if type(GulliGatheringDB) ~= "table" then GulliGatheringDB = {} end
         if type(GulliGatheringCharDB) ~= "table" then GulliGatheringCharDB = {} end
         ns.db, ns.cdb = GulliGatheringDB, GulliGatheringCharDB
-        ns.Skin.SavedTables(ns.db, "taken", "found", "panelPoint", "farmPoint", "cvars")
+        ns.Skin.SavedTables(ns.db, "taken", "found", "panelPoint", "farmPoint")
         ns.Skin.SavedTables(ns.cdb, "loop", "trainer")
         ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
         ns.Mend()
         for _, e in ipairs(EVENTS) do self:RegisterEvent(e) end
         return
     end
-    if event == "PLAYER_LOGOUT" then
-        if ns.FarmLogout then ns.FarmLogout() end
-        return
-    end
     if ns.paused then return end
     if event == "PLAYER_ENTERING_WORLD" then
         ns.ForgetSkills()
         ns.Enter()
+        if ns.FarmEvent then ns.FarmEvent(event, a1 or a2) end
+    elseif event == "MODIFIER_STATE_CHANGED" then
+        if ns.FarmEvent then ns.FarmEvent(event) end
     elseif event == "LOOT_READY" then
         ns.OnLoot()
     elseif event == "LOOT_CLOSED" then
@@ -662,7 +661,7 @@ SlashCmdList.GULLIGATHERING = function(msg) ns.Slash(msg) end
 function GulliGathering_Toggle() ns.Toggle() end
 
 ns.OPT_ICON = {
-    worldMap = "Interface\\Icons\\INV_Misc_Map_01", pins = "Interface\\Icons\\INV_Misc_Map08",
+    worldMap = "Interface\\Icons\\INV_Misc_Map_01", mapLoop = "Interface\\Icons\\Ability_TownWatch", pins = "Interface\\Icons\\INV_Misc_Map08",
     high = "Interface\\Icons\\INV_Misc_Flower_02", grey = "Interface\\Icons\\INV_Misc_Herb_07",
     hideMin = "Interface\\Icons\\INV_Misc_PocketWatch_01", waypoint = "Interface\\Icons\\INV_Misc_Spyglass_03",
     farmKey = "Interface\\Icons\\INV_Misc_Key_04", farmMount = "Interface\\Icons\\Ability_Mount_RidingHorse",

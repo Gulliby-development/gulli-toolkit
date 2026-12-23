@@ -1,0 +1,672 @@
+-- The marks on the maps: the loop as a line with its stops and the other places as dots, on the world
+-- map and at the minimap, and the tooltips of nodes and creatures. It only shows what Core.lua and
+-- Loop.lua hold. The world map's frames and pins are never touched: ours lie on a layer over its canvas.
+-- Where a place shows at the minimap follows NodeRadar's SpawnRings.lua by ThPi (GNU GPL v3 or later,
+-- the licence of this repository).
+local _, ns = ...
+local L, S, G, R = ns.L, ns.Skin, ns.Game, ns.Routes
+local floor, max, min, sqrt = math.floor, math.max, math.min, math.sqrt
+
+local ART = "Interface\\AddOns\\Gulli-Gathering\\Art\\"
+local BLACK = { 0.03, 0.02, 0.01, 1 }
+local PASSED = { 0.42, 0.40, 0.37, 1 }
+
+-- What a node gives the skill, as a colour (the quest log's steps) and as a shape.
+local STEP = { high = 66, always = 63, often = 60, rare = 55, never = 40 }
+function ns.BandColor(band)
+    if not STEP[band] then return S.GOLD_DIM end
+    return S.LevelColor(STEP[band], 60)
+end
+ns.BAND_ART = { always = ART .. "Always", often = ART .. "Often", rare = ART .. "Rare" }
+ns.ARROW = ART .. "Arrow"
+function ns.BandText(band)
+    local text = ns.Text("BAND_" .. band:upper())
+    local c = ns.BandColor(band)
+    return ("|cff%02x%02x%02x%s|r"):format(c[1] * 255, c[2] * 255, c[3] * 255, text)
+end
+
+-- A stop ----------------------------------------------------------------------------------------------
+
+-- A node's icon in a ring of its colour, with the mark of what it gives: mark:Look(node, state), the
+-- state "next", "passed" or nil.
+function ns.StopMark(parent, kind)
+    local m = CreateFrame(kind or "Frame", nil, parent)
+    m.glow = m:CreateTexture(nil, "BACKGROUND", nil, 0)
+    m.glow:SetTexture(S.GLOW_TEX)
+    m.glow:SetPoint("CENTER")
+    m.edge = S.Circle(m, 10, BLACK, "BACKGROUND", 1)
+    m.ring = S.Circle(m, 10, BLACK, "BACKGROUND", 2)
+    m.fill = S.Circle(m, 10, BLACK, "BACKGROUND", 3)
+    m.tex = m:CreateTexture(nil, "ARTWORK")
+    m.tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    S.RoundMask(m, m.tex)
+    m.badge = S.Circle(m, 10, BLACK, "OVERLAY", 1)
+    m.mark = m:CreateTexture(nil, "OVERLAY", nil, 2)
+    for _, t in ipairs({ m.edge, m.ring, m.fill, m.tex }) do t:SetPoint("CENTER") end
+    m.badge:SetPoint("CENTER", m, "BOTTOMRIGHT", -2, 3)
+    m.mark:SetPoint("CENTER", m.badge, "CENTER")
+    function m:Size(size)
+        if self.size == size then return end
+        self.size = size
+        self:SetSize(size, size)
+        local thick = max(1.5, size * 0.09)
+        self.glow:SetSize(size * 1.9, size * 1.9)
+        self.edge:SetSize(size, size)
+        self.ring:SetSize(size - 2, size - 2)
+        self.fill:SetSize(size - 2 - 2 * thick, size - 2 - 2 * thick)
+        self.tex:SetSize(size - 3 - 2 * thick, size - 3 - 2 * thick)
+        local badge = max(9, size * 0.5)
+        self.badge:SetSize(badge, badge)
+        self.mark:SetSize(badge * 0.72, badge * 0.72)
+    end
+    function m:Look(node, state)
+        local band = ns.Band(node)
+        local c = state == "passed" and PASSED or ns.BandColor(band)
+        self.tex:SetTexture(ns.NodeIcon(node))
+        if self.tex.SetDesaturated then self.tex:SetDesaturated(state == "passed") end
+        self.tex:SetVertexColor(1, 1, 1, state == "passed" and 0.55 or 1)
+        self.ring:SetVertexColor(c[1], c[2], c[3], 1)
+        self.glow:SetShown(state == "next")
+        self.glow:SetVertexColor(1, 1, 1, 0.9)
+        local art = state ~= "passed" and ns.BAND_ART[band] or nil
+        self.badge:SetShown(art ~= nil)
+        self.mark:SetShown(art ~= nil)
+        if art then
+            self.mark:SetTexture(art)
+            self.mark:SetVertexColor(c[1], c[2], c[3], 1)
+        end
+    end
+    return m
+end
+
+-- Pools: pool(i) gives the i-th part, pool.rest(n) hides the ones after n.
+local function pooled(make)
+    local list = {}
+    return setmetatable({ list = list, rest = function(n) for i = n + 1, #list do list[i]:Hide() end end }, {
+        __call = function(_, i)
+            if not list[i] then list[i] = make() end
+            list[i]:Show()
+            return list[i]
+        end })
+end
+local function dotPool(layer)
+    return pooled(function()
+        local d = S.Circle(layer, 8, BLACK, "BORDER", 1)
+        d.core = S.Circle(layer, 6, BLACK, "BORDER", 2)
+        d.core:SetPoint("CENTER", d, "CENTER")
+        hooksecurefunc(d, "Hide", function() d.core:Hide() end)
+        hooksecurefunc(d, "Show", function() d.core:Show() end)
+        return d
+    end)
+end
+local function linePool(layer, thick, sub)
+    return pooled(function()
+        local l = layer:CreateLine(nil, "BACKGROUND", nil, sub)
+        l:SetThickness(thick)
+        return l
+    end)
+end
+local function dot(d, size, color, alpha)
+    d:SetSize(size, size)
+    d:SetVertexColor(BLACK[1], BLACK[2], BLACK[3], 0.85 * alpha)
+    d.core:SetSize(size - 2, size - 2)
+    d.core:SetVertexColor(color[1], color[2], color[3], alpha)
+end
+
+-- Which loop shows --------------------------------------------------------------------------------------
+
+-- The loop a map shows: the one that is followed, the one picked in the window (ns.PickLoop), else the
+-- zone's best one: { map, which, loop, off }, and whether it is followed. nil when there is none.
+function ns.PickLoop(map, which, index, off)
+    ns.picked = map and { map = map, which = which, loop = index, off = off or {} } or nil
+    if ns.PinsChanged then ns.PinsChanged() end
+end
+function ns.BestLoop(map)
+    local which = ns.Which(map)
+    local z, best, rate = R.Zone(map), nil, 0
+    for i, loop in ipairs(which and z[which] or {}) do
+        local sum = ns.LoopValue(loop, ns.db.mode)
+        local r = loop[2] > 0 and sum / loop[2] or 0
+        if r > rate then best, rate = i, r end
+    end
+    return best and { map = map, which = which, loop = best, off = {} } or nil
+end
+function ns.ShownLoop(map)
+    if ns.Following() and ns.cdb.loop.map == map then return ns.cdb.loop, true end
+    if ns.picked and ns.picked.map == map then return ns.picked, false end
+    if ns.db.mapLoop then return ns.BestLoop(map), false end
+end
+
+-- The loop with its stops: the followed one as Loop.lua has it, any other kept until something changes.
+local shown = {}
+local function loopOf(map)
+    local l, following = ns.ShownLoop(map)
+    if not l then return nil end
+    if following then return ns.Loop().route, ns.Loop().stops, true end
+    local key = l.map .. l.which .. l.loop
+    if shown.key ~= key or shown.off ~= l.off then
+        local route = R.Get(l.map, l.which, l.loop)
+        shown = { key = key, off = l.off, route = route, stops = route and ns.LoopStops(route, l) or {} }
+    end
+    return shown.route, shown.stops, false
+end
+ns.LoopOf = loopOf
+
+-- Is a stretch of the followed loop behind the player on this lap?
+local function behind(run, middle)
+    local walked = ns.LoopWalked()
+    return walked > 0 and (run.along - middle) * ns.cdb.loop.dir % run.route.len < walked
+end
+
+-- What a stop's or a place's tooltip says -----------------------------------------------------------------
+
+local function ago(at)
+    local days = floor((time() - at) / 86400)
+    if days < 1 then
+        local h = floor((time() - at) / 3600)
+        return h < 1 and L.AGO_NOW or L.AGO_H:format(h)
+    end
+    return L.AGO_D:format(days)
+end
+function ns.PlaceTip(p, stop, following)
+    local n = ns.NODES[p.node]
+    local s = ns.Skill(n[2])
+    GameTooltip:SetText(ns.NodeName(p.node), S.GOLD[1], S.GOLD[2], S.GOLD[3])
+    local m, t = S.MUTED, S.TEXT
+    local function row(left, right) GameTooltip:AddDoubleLine(left, right, m[1], m[2], m[3], t[1], t[2], t[3]) end
+    row(ns.KindName(n[2]), s and L.TIP_NEED:format(n[3], s.skill) or tostring(n[3]))
+    if s then row(L.TIP_SKILL, ns.BandText(ns.Band(p.node))) end
+    local price = ns.Price(p.node)
+    if price then row(L.TIP_AUCTION, S.MoneyText(price, true)) end
+    local need = ns.NodeNeed(p.node)
+    if need then row("Craft Profit", L.TIP_STILL:format(need)) end
+    local at, count = ns.TakenAt(p)
+    if at then row(L.TIP_LAST, (count or 0) > 0 and L.TIP_TOOK:format(ago(at), count) or ago(at)) end
+    if stop and #stop.places > 1 then
+        local by, order = {}, {}
+        for _, q in ipairs(stop.places) do
+            if not by[q.node] then by[q.node] = 0; order[#order + 1] = q.node end
+            by[q.node] = by[q.node] + 1
+        end
+        table.sort(order, function(a, b) return by[a] > by[b] end)
+        GameTooltip:AddLine(" ")
+        for i = 1, min(5, #order) do row(ns.NodeName(order[i]), L.TIP_PLACES:format(by[order[i]])) end
+    end
+    if following then GameTooltip:AddLine(L.TIP_SKIP, S.FAINT[1], S.FAINT[2], S.FAINT[3]) end
+    GameTooltip:Show()
+end
+
+-- The world map ----------------------------------------------------------------------------------------------
+
+local STOP, NEXT, DOT, HOVER = 24, 32, 7, 8
+local wm = { shown = 0 }
+
+local function build(map)
+    local canvas = map.ScrollContainer and map.ScrollContainer.Child
+    if not canvas then return false end
+    wm.map, wm.canvas = map, canvas
+    -- as big as the canvas, but at the screen's scale: marks and lines keep their size at every zoom
+    local layer = CreateFrame("Frame", nil, canvas)
+    layer:SetPoint("TOPLEFT")
+    layer:SetFrameLevel((tonumber(canvas:GetFrameLevel()) or 0) + 1900)
+    wm.layer = layer
+    wm.dark, wm.line, wm.dots = linePool(layer, 5, 1), linePool(layer, 2.5, 2), dotPool(layer)
+    wm.stops = pooled(function()
+        local b = ns.StopMark(layer, "Button")
+        b:RegisterForClicks("RightButtonUp")
+        b:SetScript("OnClick", function(self) if self.stop and self.lead then ns.SkipStop(self.stop) end end)
+        b:SetScript("OnEnter", function(self)
+            if not (GameTooltip and self.stop) then return end
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            ns.PlaceTip(self.stop.place, self.stop, self.lead)
+        end)
+        b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+        return b
+    end)
+    -- the map changes its zoom and zone without an event of ours: a light look while it shows
+    local wait = 0
+    layer:SetScript("OnUpdate", function(_, elapsed)
+        wait = wait - (elapsed or 0)
+        if wait > 0 then return end
+        wait = 0.1
+        ns.PaintMap()
+        ns.HoverMap()
+    end)
+    layer:SetScript("OnHide", function() ns.HoverMap(true) end)
+    return true
+end
+
+-- The two small panels over the map: what shows, and the loop with the way to follow it.
+local function panel(parent, width, height)
+    local p = CreateFrame("Frame", nil, parent)
+    p:SetSize(width, height)
+    p:SetFrameLevel(wm.layer:GetFrameLevel() + 60)
+    p:EnableMouse(true)
+    S.HudPanel(p)
+    return p
+end
+local SHOW = {
+    { key = "herb", icon = ns.KINDS.herb.icon, text = function() return L.MAP_HERBS end },
+    { key = "ore", icon = ns.KINDS.ore.icon, text = function() return L.MAP_ORE end },
+    { key = "mapLoop", icon = "Interface\\Icons\\INV_Misc_Map_01", text = function() return L.MAP_LOOP end },
+    { key = "high", icon = "Interface\\Icons\\INV_Misc_Flower_02", text = function() return L.MAP_HIGH end },
+}
+local function buildPanels()
+    local box = wm.map.ScrollContainer
+    local top = panel(box, 200, 12 + #SHOW * 30)
+    top:SetPoint("TOPRIGHT", box, "TOPRIGHT", -8, -44) -- under the game's own two buttons
+    top.rows = {}
+    for i, o in ipairs(SHOW) do
+        local r = CreateFrame("Frame", nil, top)
+        r:SetSize(184, 28)
+        r:SetPoint("TOPLEFT", 8, -6 - (i - 1) * 30)
+        r.icon = S.IconBox(r, 20, o.icon)
+        r.icon:SetPoint("LEFT", 2, 0)
+        r.text = S.Text(r, 13, S.TEXT)
+        r.text:SetPoint("LEFT", r.icon, "RIGHT", 8, 0)
+        r.text:SetText(o.text())
+        r.switch = S.MiniSwitch(r)
+        r.switch:SetPoint("RIGHT", 2, 0)
+        r.switch:SetScript("OnClick", function() ns.SetPref(o.key, not (ns.db[o.key] ~= false)) end)
+        r.key = o.key
+        top.rows[i] = r
+    end
+    local low = panel(box, 330, 48)
+    low:SetPoint("BOTTOMLEFT", box, "BOTTOMLEFT", 8, 8)
+    low.text = S.Text(low, 13, S.TEXT)
+    low.text:SetPoint("LEFT", 12, 0)
+    low.lead = S.Button(low, 90, 30)
+    low.lead:SetPoint("RIGHT", -9, 0)
+    low.turn = S.Button(low, 120, 30)
+    low.turn:SetPoint("RIGHT", low.lead, "LEFT", -8, 0)
+    low.lead:SetScript("OnClick", function()
+        if ns.Following() then return ns.StopLoop() end
+        local l = wm.id and ns.ShownLoop(wm.id)
+        if l then ns.StartLoop(l.map, l.which, l.loop, l.off) end
+    end)
+    low.turn:SetText(L.LOOP_TURN)
+    low.turn:SetScript("OnClick", function() ns.TurnLoop() end)
+    wm.top, wm.low = top, low
+end
+
+local function paintPanels(route, stops, following)
+    if not wm.top then buildPanels() end
+    local top, low = wm.top, wm.low
+    top:Show()
+    local width = 0
+    for _, r in ipairs(top.rows) do
+        r.switch:SetChecked(ns.db[r.key] ~= false)
+        width = max(width, r.text:GetStringWidth() or 0)
+    end
+    width = floor(width) + 90
+    top:SetWidth(width + 16)
+    for _, r in ipairs(top.rows) do r:SetWidth(width) end
+    low:SetShown(route ~= nil)
+    if not route then return end
+    low.text:SetText(S.Emph(L.LOOP_LINE:format(#stops, ns.LapMinutes(route.length))))
+    low.lead:SetText(following and L.LOOP_STOP or L.LOOP_LEAD)
+    if not following then
+        S.Primary(low.lead)
+    elseif low.lead.kind ~= "normal" then
+        low.lead.kind = "normal"
+        low.lead.text:SetTextColor(S.TEXT[1], S.TEXT[2], S.TEXT[3], 1)
+        low.lead.text:SetShadowColor(0, 0, 0, 1)
+        low.lead:GetScript("OnLeave")(low.lead)
+    end
+    local w = low.text:GetStringWidth() or 0
+    local lead = max(80, floor(low.lead.text and low.lead.text:GetStringWidth() or 50) + 28)
+    low.lead:SetWidth(lead)
+    local turn = following and max(80, floor(low.turn.text and low.turn.text:GetStringWidth() or 80) + 28) or 0
+    low.turn:SetShown(following)
+    if following then low.turn:SetWidth(turn) end
+    low:SetWidth(floor(w) + 12 + 16 + lead + 9 + (following and turn + 8 or 0))
+end
+
+local function hideAll()
+    wm.dots.rest(0); wm.dark.rest(0); wm.line.rest(0); wm.stops.rest(0)
+    wm.at = nil
+    if wm.top then wm.top:Hide(); wm.low:Hide() end
+end
+
+-- Draws the map's marks when the map, its zoom or what we show has changed.
+function ns.PaintMap()
+    local map = wm.map
+    if not (wm.layer and map and map:IsShown()) then return end
+    local id = map.GetMapID and map:GetMapID()
+    local scale = wm.canvas:GetScale() or 1
+    if scale <= 0 then scale = 1 end
+    local w, h = (wm.canvas:GetWidth() or 0) * scale, (wm.canvas:GetHeight() or 0) * scale
+    local key = ("%s:%.3f:%d:%d:%d"):format(tostring(id), scale, w, h, wm.shown)
+    if key == wm.key then return end
+    wm.key, wm.id = key, id
+    if ns.paused or not (ns.db.worldMap and id and R.Zone(id)) then return hideAll() end
+    wm.layer:SetScale(1 / scale)
+    wm.layer:SetSize(w, h)
+    local route, stops, following = loopOf(id)
+    local run, now = following and ns.Loop() or nil, time()
+    local at, onLoop = {}, {}
+    -- the line: gold ahead, thin grey where the player walked on this lap
+    local n = 0
+    if route then
+        local path = route.path
+        local x0, y0 = R.ToMap(id, path[#path][1], path[#path][2])
+        for i = 1, #path do
+            local x, y = R.ToMap(id, path[i][1], path[i][2])
+            local from = i == 1 and #path or i - 1
+            local past = run and run.along and behind(run, (route.along[from] + route.along[from + 1]) / 2)
+            n = n + 1
+            for _, line in ipairs({ wm.dark(n), wm.line(n) }) do
+                line:SetStartPoint("TOPLEFT", wm.layer, x0 * w, -y0 * h)
+                line:SetEndPoint("TOPLEFT", wm.layer, x * w, -y * h)
+            end
+            wm.dark(n):SetColorTexture(0.08, 0.05, 0.02, past and 0.25 or 0.85)
+            if past then wm.line(n):SetColorTexture(0.7, 0.68, 0.64, 0.45)
+            else wm.line(n):SetColorTexture(S.GOLD[1], S.GOLD[2], S.GOLD[3], 1) end
+            x0, y0 = x, y
+        end
+    end
+    wm.dark.rest(n); wm.line.rest(n)
+    -- the stops as icons where they have room (the next one first, then what counts most), else as dots
+    local order = {}
+    for i, s in ipairs(stops or {}) do order[i] = s end
+    local mode = ns.db.mode
+    local function rank(s)
+        if run and s == run.next then return math.huge end
+        return ns.Worth(s.place.node, mode) - (run and run.seen[s] and 1000000 or 0)
+    end
+    table.sort(order, function(a, b)
+        local x, y = rank(a), rank(b)
+        if x ~= y then return x > y end
+        if #a.places ~= #b.places then return #a.places > #b.places end
+        return a.along < b.along
+    end)
+    local icons = {}
+    n = 0
+    for _, s in ipairs(order) do
+        local p, room = s.place, true
+        local x, y = p.x * w, p.y * h
+        for _, o in ipairs(icons) do
+            if (o[1] - x) ^ 2 + (o[2] - y) ^ 2 < (STOP + 4) ^ 2 then room = false; break end
+        end
+        for _, q in ipairs(s.places) do onLoop[q] = true end
+        if room then
+            icons[#icons + 1] = { x, y }
+            n = n + 1
+            local b = wm.stops(n)
+            local next = run ~= nil and s == run.next
+            b.stop, b.lead = s, following
+            b:Size(next and NEXT or STOP)
+            b:Look(p.node, next and "next" or run and run.seen[s] and "passed" or nil)
+            b:SetFrameLevel(wm.layer:GetFrameLevel() + (next and 40 or 20))
+            b:ClearAllPoints()
+            b:SetPoint("CENTER", wm.layer, "TOPLEFT", x, -y)
+            for _, q in ipairs(s.places) do onLoop[q] = q == p and "icon" or true end
+        end
+    end
+    wm.stops.rest(n)
+    n = 0
+    for _, p in ipairs(R.Places(id)) do
+        if onLoop[p] ~= "icon" and ns.Shows(p.node) then
+            n = n + 1
+            local d, x, y = wm.dots(n), p.x * w, p.y * h
+            local taken = ns.JustTaken(p, now)
+            dot(d, DOT, taken and PASSED or ns.BandColor(ns.Band(p.node)), taken and 0.35 or onLoop[p] and 1 or 0.7)
+            d:ClearAllPoints()
+            d:SetPoint("CENTER", wm.layer, "TOPLEFT", x, -y)
+            at[n] = { x, y, p }
+        end
+    end
+    wm.dots.rest(n)
+    wm.at = at
+    paintPanels(route, stops, following)
+end
+
+-- The dot under the cursor names itself, unless the game or another addon shows a tooltip.
+function ns.HoverMap(off)
+    local tip = GameTooltip
+    if not tip then return end
+    local found
+    if not off and wm.at and wm.layer:IsVisible() and GetCursorPosition and wm.map.ScrollContainer:IsMouseOver() then
+        local s = wm.layer:GetEffectiveScale() or 1
+        local cx, cy = GetCursorPosition()
+        local left, top = wm.layer:GetLeft(), wm.layer:GetTop()
+        if left and top and s > 0 then
+            local x, y, best = cx / s - left, top - cy / s, HOVER * HOVER
+            for _, a in ipairs(wm.at) do
+                local d = (a[1] - x) ^ 2 + (a[2] - y) ^ 2
+                if d < best then best, found = d, a[3] end
+            end
+        end
+    end
+    if found == wm.hover then return end
+    local ours = tip:IsShown() and tip:GetOwner() == wm.layer
+    if found and (ours or not tip:IsShown()) then
+        wm.hover = found
+        tip:SetOwner(wm.layer, "ANCHOR_CURSOR_RIGHT", 12, 0)
+        ns.PlaceTip(found)
+    elseif not found then
+        wm.hover = nil
+        if ours then tip:Hide() end
+    end
+end
+
+function ns.HookWorldMap()
+    local map = rawget(_G, "WorldMapFrame")
+    if wm.hooked or not (map and map.HookScript) then return end
+    wm.hooked = true
+    map:HookScript("OnShow", function(self)
+        if ns.paused or not ns.db or not (wm.layer or build(self)) then return end
+        wm.key = nil
+        ns.PaintMap()
+    end)
+end
+
+-- The minimap ---------------------------------------------------------------------------------------------------
+
+local LOOK_FAR, EDGE = 60, 0.94
+local mm = { every = 0.05 }
+
+-- Where a place shows on the minimap, from its middle: x, y in the minimap's own units, and whether it lies
+-- inside. `half` is half its width, `view` the yards it shows from the middle to the edge.
+function ns.OnMinimap(dx, dy, half, view, facing, square)
+    if facing then
+        local s, c = math.sin(facing), math.cos(facing)
+        dx, dy = dx * c + dy * s, -dx * s + dy * c
+    end
+    local x, y, rim = dx * half / view, dy * half / view, half * EDGE
+    if square then return x, y, math.abs(x) <= rim and math.abs(y) <= rim end
+    return x, y, x * x + y * y <= rim * rim
+end
+-- The part of a line inside the round (or square) map: x1, y1, x2, y2, or nil.
+function ns.ClipLine(x1, y1, x2, y2, rim, square)
+    local dx, dy = x2 - x1, y2 - y1
+    local t0, t1 = 0, 1
+    if square then
+        for _, e in ipairs({ { -dx, x1 + rim }, { dx, rim - x1 }, { -dy, y1 + rim }, { dy, rim - y1 } }) do
+            if e[1] == 0 then if e[2] < 0 then return nil end
+            else
+                local t = e[2] / e[1]
+                if e[1] < 0 then t0 = max(t0, t) else t1 = min(t1, t) end
+            end
+        end
+    else
+        local a, b, c = dx * dx + dy * dy, x1 * dx + y1 * dy, x1 * x1 + y1 * y1 - rim * rim
+        local d = b * b - a * c
+        if a == 0 or d <= 0 then return nil end
+        d = sqrt(d)
+        t0, t1 = max(0, (-b - d) / a), min(1, (-b + d) / a)
+    end
+    if t0 >= t1 then return nil end
+    return x1 + dx * t0, y1 + dy * t0, x1 + dx * t1, y1 + dy * t1
+end
+
+local function mapSquare()
+    if ns.FarmOpen and ns.FarmOpen() then return ns.db.farmShape == "square" end
+    local shape = GetMinimapShape and GetMinimapShape()
+    return shape == "SQUARE"
+end
+
+-- The places and the stretches of the loop near the player, read again after a walk or a change.
+local function gather(map, east, north, view)
+    local reach, out, onLoop = view + LOOK_FAR, {}, {}
+    local route, stops, following = loopOf(map)
+    local run, now = following and ns.Loop() or nil, time()
+    if not following then route = nil end -- a loop nobody follows only shows on the world map
+    for _, s in ipairs(following and stops or {}) do
+        local p = s.place
+        if (p.east - east) ^ 2 + (p.north - north) ^ 2 < reach * reach then
+            onLoop[p] = true
+            local state = s == run.next and "next" or run.seen[s] and "passed" or nil
+            out[#out + 1] = { p = p, stop = s, state = state }
+        end
+    end
+    for _, p in ipairs(R.Places(map)) do
+        if not onLoop[p] and (p.east - east) ^ 2 + (p.north - north) ^ 2 < reach * reach and ns.Shows(p.node) then
+            out[#out + 1] = { p = p, taken = ns.JustTaken(p, now) }
+        end
+    end
+    local lines = {}
+    if route then
+        local path = route.path
+        for i = 1, #path do
+            local a, b = path[i], path[i % #path + 1]
+            if min(a[1], b[1]) < east + reach and max(a[1], b[1]) > east - reach
+                and min(a[2], b[2]) < north + reach and max(a[2], b[2]) > north - reach then
+                lines[#lines + 1] = { a, b, run.along and behind(run, (route.along[i] + route.along[i + 1]) / 2) }
+            end
+        end
+    end
+    mm.places, mm.lines, mm.map, mm.east, mm.north, mm.view = out, lines, map, east, north, view
+    mm.old = nil
+end
+
+local function hideMini()
+    if not mm.layer or mm.hidden then return end
+    mm.hidden = true
+    mm.stops.rest(0); mm.dots.rest(0); mm.dark.rest(0); mm.line.rest(0)
+end
+
+function ns.PaintMinimap()
+    local layer = mm.layer
+    if not layer then return end
+    if ns.paused or not ns.db.pins then return hideMini() end
+    local map, east, north = ns.Here()
+    local view = C_Minimap and C_Minimap.GetViewRadius and C_Minimap.GetViewRadius()
+    if not (map and east and G.Readable(view) and type(view) == "number" and view > 0) then return hideMini() end
+    if mm.old ~= nil or mm.map ~= map or mm.view ~= view or mm.hidden
+        or (mm.east - east) ^ 2 + (mm.north - north) ^ 2 > (LOOK_FAR / 2) ^ 2 then
+        gather(map, east, north, view)
+        mm.seen = nil
+    end
+    local facing
+    if GetCVar and GetCVar("rotateMinimap") == "1" then
+        facing = GetPlayerFacing and GetPlayerFacing()
+        if not (G.Readable(facing) and type(facing) == "number") then facing = nil end
+    end
+    local half, square = (Minimap:GetWidth() or 0) / 2, mapSquare()
+    -- a player who stands still costs nothing
+    local seen = ("%.1f:%.1f:%.3f:%.1f:%s"):format(east, north, facing or 9, half, tostring(square))
+    if seen == mm.seen then return end
+    mm.seen, mm.hidden = seen, nil
+    local farm = ns.FarmOpen and ns.FarmOpen()
+    local size, small = farm and 26 or 17, farm and 9 or 6
+    local stops, dots, lines = 0, 0, 0
+    for _, o in ipairs(mm.places) do
+        local x, y, inside = ns.OnMinimap(o.p.east - east, o.p.north - north, half, view, facing, square)
+        if inside and o.stop then
+            stops = stops + 1
+            local m = mm.stops(stops)
+            m:Size(o.state == "next" and size * 1.25 or size)
+            m:Look(o.p.node, o.state)
+            m:ClearAllPoints()
+            m:SetPoint("CENTER", Minimap, "CENTER", x, y)
+        elseif inside then
+            dots = dots + 1
+            local d = mm.dots(dots)
+            dot(d, small, o.taken and PASSED or ns.BandColor(ns.Band(o.p.node)), o.taken and 0.35 or 0.9)
+            d:ClearAllPoints()
+            d:SetPoint("CENTER", Minimap, "CENTER", x, y)
+        end
+    end
+    for _, l in ipairs(mm.lines) do
+        local x1, y1 = ns.OnMinimap(l[1][1] - east, l[1][2] - north, half, view, facing)
+        local x2, y2 = ns.OnMinimap(l[2][1] - east, l[2][2] - north, half, view, facing)
+        x1, y1, x2, y2 = ns.ClipLine(x1, y1, x2, y2, half * EDGE, square)
+        if x1 then
+            lines = lines + 1
+            for _, t in ipairs({ mm.dark(lines), mm.line(lines) }) do
+                t:SetStartPoint("CENTER", Minimap, x1, y1)
+                t:SetEndPoint("CENTER", Minimap, x2, y2)
+            end
+            mm.dark(lines):SetColorTexture(0.08, 0.05, 0.02, l[3] and 0.2 or 0.8)
+            if l[3] then mm.line(lines):SetColorTexture(0.7, 0.68, 0.64, 0.4)
+            else mm.line(lines):SetColorTexture(S.GOLD[1], S.GOLD[2], S.GOLD[3], 1) end
+        end
+    end
+    mm.stops.rest(stops); mm.dots.rest(dots); mm.dark.rest(lines); mm.line.rest(lines)
+end
+
+function ns.StartPins()
+    if mm.layer or ns.paused or not (ns.db and ns.db.pins and rawget(_G, "Minimap")) then return end
+    local layer = CreateFrame("Frame", nil, Minimap)
+    layer:SetAllPoints(Minimap)
+    layer:SetFrameLevel((tonumber(Minimap:GetFrameLevel()) or 0) + 3)
+    -- a see-through farm map keeps its marks bright
+    if layer.SetIgnoreParentAlpha then layer:SetIgnoreParentAlpha(true) end
+    mm.layer = layer
+    mm.dark, mm.line, mm.dots = linePool(layer, 3.5, 1), linePool(layer, 1.75, 2), dotPool(layer)
+    mm.stops = pooled(function() return ns.StopMark(layer) end)
+    local wait = 0
+    layer:SetScript("OnUpdate", function(_, elapsed)
+        wait = wait - (elapsed or 0)
+        if wait > 0 then return end
+        wait = mm.every
+        ns.PaintMinimap()
+    end)
+end
+
+-- What shows has changed: the marks are drawn again on the next look, nothing while no map shows.
+function ns.PinsChanged()
+    wm.shown, shown, mm.old = wm.shown + 1, {}, true
+    if ns.db and ns.db.pins and ns.entered then ns.StartPins() end
+end
+
+-- For the tests: the parts that show now.
+function ns.MapMarks()
+    local function count(pool) local n = 0; for _, t in ipairs(pool and pool.list or {}) do if t:IsShown() then n = n + 1 end end return n end
+    return { stops = count(wm.stops), dots = count(wm.dots), lines = count(wm.line), top = wm.top, low = wm.low, stop = wm.stops and wm.stops.list },
+        { stops = count(mm.stops), dots = count(mm.dots), lines = count(mm.line) }
+end
+
+-- Tooltips of the game world ---------------------------------------------------------------------------------------
+
+-- A herb or a vein: what it asks for and gives, from which skill it gives less, and its price.
+function ns.NodeTip(guid, name)
+    if ns.paused or not ns.db then return nil end
+    local node = ns.NodeOfGuid(guid) or ns.NodeByName(name)
+    if not node then return nil end
+    local n = ns.NODES[node]
+    local s = ns.Skill(n[2])
+    local out, band = {}, ns.Band(node)
+    out[1] = { group = "craft", icon = ns.KINDS[n[2]].icon, left = ns.KindName(n[2]) .. " " .. n[3],
+               right = s and L.TIP_YOU:format(s.skill) or nil, color = S.MUTED, rcolor = S.TEXT }
+    if s then
+        local _, yellow, green, grey = ns.Steps(n[3])
+        local til = band == "always" and yellow or band == "often" and green or band == "rare" and grey or nil
+        out[2] = { group = "craft", sub = true, left = L.TIP_SKILL, right = ns.BandText(band)
+                   .. (til and "  " .. L.TIP_UNTIL:format(til) or ""), color = S.MUTED, rcolor = S.TEXT }
+    end
+    local price = ns.Price(node)
+    if price then
+        out[#out + 1] = { group = "price", icon = "Interface\\Minimap\\Tracking\\Auctioneer", left = L.TIP_AUCTION,
+                          right = S.MoneyText(price, true), color = S.MUTED, rcolor = S.TEXT }
+    end
+    local need = ns.NodeNeed(node)
+    if need then
+        out[#out + 1] = { group = "craft", sub = true, left = "Craft Profit", right = L.TIP_STILL:format(need),
+                          color = S.MUTED, rcolor = S.GOOD }
+    end
+    return out
+end
+S.TipProvider("object", "Gathering", function(guid, name) return ns.NodeTip(guid, name) end)
+S.TipProvider("unit", "Gathering", function(_, _, unit) return ns.UnitTip(unit) end)
