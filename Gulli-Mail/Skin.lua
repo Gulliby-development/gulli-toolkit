@@ -17,7 +17,7 @@ S.UnitFullName = S.FullName -- S.FullName below is the player's, nil without a s
 -- checks the stamp). Modules released apart run copies of different ages side by side: copies
 -- of one version share their Media and font files and one font watcher, and each shared table
 -- of GulliHUD is laid out by the newest version.
-local SKIN_V = 202612230230 -- stamp 24f95b0d6117
+local SKIN_V = 202612230248 -- stamp 01daca83cb64
 S.VERSION = SKIN_V
 local function hudState()
     GulliHUD = GulliHUD or {}
@@ -6109,7 +6109,7 @@ function S.CVar(owner, name, value, store)
     value = tostring(value)
     local cur = S.GetCVar(name)
     if type(store[name]) ~= "table" then store[name] = { owner = owner, was = cur } end
-    store[name].owner, store[name].set = owner, value
+    store[name].owner, store[name].set, store[name].back = owner, value, nil
     if cur == value then return true, false end
     if S.InCombat() then
         S.AfterCombat("cvar:" .. name, function()
@@ -6121,15 +6121,21 @@ function S.CVar(owner, name, value, store)
     return true, cvarSet(name, value)
 end
 
--- Gives one setting back, unless the player changed it since we set it.
+-- Gives one setting back, unless the player changed it since we set it. The player's value stays
+-- in the store until it is back: a logout in a fight comes before the wait ends, and the next
+-- login gives it back then. A setting taken again meanwhile (S.CVar) stays taken.
 function S.CVarRestoreOne(name, store)
     local s = store and store[name]
     if s == nil then return end
-    store[name] = nil
-    if type(s) ~= "table" then return end   -- a broken save
-    if s.was == nil or not S.HasCVar(name) then return end
+    if type(s) ~= "table" or s.was == nil then store[name] = nil return end   -- a broken save
+    if not S.HasCVar(name) then store[name] = nil return end
+    s.back = true
     local function back()
-        if s.set == nil or S.GetCVar(name) == s.set then cvarSet(name, s.was) end
+        if store[name] ~= s or not s.back then return end
+        if s.set == nil or S.GetCVar(name) == s.set then
+            if not cvarSet(name, s.was) then return end
+        end
+        store[name] = nil
     end
     if S.InCombat() then S.AfterCombat("cvar:" .. name, back) else back() end
 end

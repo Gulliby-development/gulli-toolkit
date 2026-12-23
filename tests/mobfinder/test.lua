@@ -599,6 +599,23 @@ test("enemy plates come back as the player had them: off, pause, logout, a playe
     W.combat = false
     Fire("PLAYER_REGEN_ENABLED")
     eq(W.cvars.nameplateShowEnemies, "1", "after it")
+    -- a logout in a fight: the player's value stays saved until it is really back
+    W.combat = true
+    ns.SetEnabled(false)
+    eq(W.cvars.nameplateShowEnemies, "1", "still ours in the fight")
+    eq(ns.db.cvars.nameplateShowEnemies.was, "0", "and the player's value is kept meanwhile")
+    -- taken again before the fight ends: the wait gives nothing back
+    ns.SetEnabled(true)
+    W.combat = false
+    Fire("PLAYER_REGEN_ENABLED")
+    eq(W.cvars.nameplateShowEnemies, "1", "taken again")
+    eq(ns.db.cvars.nameplateShowEnemies.was, "0")
+    W.combat = true
+    ns.SetEnabled(false)
+    W.combat = false
+    Fire("PLAYER_REGEN_ENABLED")
+    eq(W.cvars.nameplateShowEnemies, "0", "back after the fight")
+    eq(next(ns.db.cvars), nil, "and only then forgotten")
 end)
 
 test("a crash with the plates still on: the next login with the search off gives them back", function()
