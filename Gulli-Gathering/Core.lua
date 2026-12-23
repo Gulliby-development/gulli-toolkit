@@ -585,6 +585,7 @@ function ns.Enter()
     ns.ApplySwap()
     -- the zone's places are read a moment after the loading screen, never in it
     C_Timer.After(2, function()
+        ns.entered = true
         if ns.paused then return end
         if ns.ResumeLoop then ns.ResumeLoop() end
         if ns.StartPins then ns.StartPins() end
