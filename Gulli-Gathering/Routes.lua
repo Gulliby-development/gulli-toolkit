@@ -12,6 +12,8 @@ ns.Routes = R
 local SAME_TRACK = 15
 -- a yard back along the loop counts as this many on
 local BACK = 1.5
+-- Yards the way back must fit better by, before it wins over the way on.
+local TURNED = 10
 local B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 -- A path's first point: 3 symbols for yards south of the zone's origin, 3 for yards east of it,
 -- in POINT_STEPs; every other: 2 and 2 for its steps from the one before, plus DELTA_LIMIT.
@@ -130,9 +132,10 @@ end
 -- Where the loop passes closest to east, north: yards along it, and how far off that is. A loop
 -- runs some ways out and back on the same track; where it passes about as close more than once,
 -- the place nearest `last` along it (the player's last) wins, so the player does not jump
--- between the way out and the way back. At the end of such a stretch both are as near: the way on
--- in the direction walked (dir, 1 or -1) wins over the way back.
-function R.Locate(route, east, north, last, dir)
+-- between the way out and the way back. At the end of such a stretch both are near: the one that lies
+-- as far on as the player moved since (moved, yards) in the direction walked (dir, 1 or -1) wins, and
+-- the way back only when that fits clearly better.
+function R.Locate(route, east, north, last, dir, moved)
     local path, loop = route.path, route.len
     local dists, alongs, best = {}, {}, math.huge
     for i = 1, #path do
@@ -151,7 +154,8 @@ function R.Locate(route, east, north, last, dir)
             if last then
                 off = (alongs[i] - last + loop / 2) % loop - loop / 2
                 if dir then off = off * dir end
-                off = off < 0 and -off * BACK or off
+                if moved then off = off < 0 and math.abs(-off - moved) + TURNED or math.abs(off - moved)
+                else off = off < 0 and -off * BACK or off end
             end
             if off < away then found, away = i, off end
         end

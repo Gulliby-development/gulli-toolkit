@@ -277,6 +277,11 @@ function ns.LoopValue(loop, mode, off)
     return sum, count
 end
 
+-- What a yard of a loop brings. A lap shorter than the nodes take to grow back finds them gone, so it
+-- counts as one of ten minutes on foot.
+local LAP_MIN = 4200
+function ns.Rate(loop, sum) return sum / max(loop[2], LAP_MIN) end
+
 -- The zones worth going to in a mode, best first: { map, name, lo, hi, which, loop (its best one),
 -- value, places, nodes = { up to five nodes, most places first }, far = above the character's level }.
 -- Ranked by what a yard of the loop brings, since a loop twice as long takes twice the time.
@@ -287,7 +292,7 @@ function ns.ZoneRows(mode)
         local best
         for i, loop in ipairs(which and z[which] or {}) do
             local sum, count = ns.LoopValue(loop, mode)
-            local rate = loop[2] > 0 and sum / loop[2] or 0
+            local rate = ns.Rate(loop, sum)
             if sum > 0 and (not best or rate > best.rate) then
                 best = { map = map, which = which, loop = i, rate = rate, value = sum, places = count, length = loop[2], stored = loop }
             end

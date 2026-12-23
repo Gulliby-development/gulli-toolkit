@@ -175,8 +175,9 @@ function ns.LoopStep()
     local away = not east or (world ~= nil and world ~= route.continent)
     if away ~= run.away then run.away = away; if away then run.east = nil; return true end end
     if away then return false end
+    local moved = run.east and math.sqrt((east - run.east) ^ 2 + (north - run.north) ^ 2)
     run.map, run.east, run.north = map, east, north
-    local along, off = R.Locate(route, east, north, run.along, run.along and l.dir)
+    local along, off = R.Locate(route, east, north, run.along, run.along and l.dir, moved)
     run.off = off
     local changed = false
     if not run.along then

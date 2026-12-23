@@ -126,7 +126,7 @@ function ns.BestLoop(map)
     local z, best, rate = R.Zone(map), nil, 0
     for i, loop in ipairs(which and z[which] or {}) do
         local sum = ns.LoopValue(loop, ns.db.mode)
-        local r = loop[2] > 0 and sum / loop[2] or 0
+        local r = ns.Rate(loop, sum)
         if r > rate then best, rate = i, r end
     end
     return best and { map = map, which = which, loop = best, off = {} } or nil

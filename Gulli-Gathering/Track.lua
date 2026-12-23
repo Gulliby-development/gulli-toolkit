@@ -69,13 +69,13 @@ local function casting()
     local cast = UnitCastingInfo and UnitCastingInfo("player")
     local channel = UnitChannelInfo and UnitChannelInfo("player")
     -- a hidden cast counts as one
-    if not (readable(cast) and readable(channel)) then return true end
+    if G.Secret(cast) or G.Secret(channel) then return true end
     return cast ~= nil or channel ~= nil
 end
 local function enemy(unit)
     if not (UnitCanAttack and UnitExists and UnitExists(unit)) then return false end
     local hostile, dead = UnitCanAttack("player", unit), UnitIsDead(unit)
-    if not (readable(hostile) and readable(dead)) then return true end
+    if G.Secret(hostile) or G.Secret(dead) then return true end
     return hostile and not dead
 end
 local function cooling(spell)
@@ -211,7 +211,7 @@ end
 function ns.Skinnable(unit)
     if not (UnitExists and UnitExists(unit)) then return nil end
     local player, owned = UnitIsPlayer(unit), UnitPlayerControlled(unit)
-    if not readable(player) or player or not readable(owned) or owned then return nil end
+    if G.Secret(player) or player or G.Secret(owned) or owned then return nil end
     local _, kind = UnitCreatureType(unit)
     if not readable(kind) or (kind ~= 1 and kind ~= 2) then return nil end -- beasts and dragonkin
     local level, name = UnitLevel(unit), UnitName(unit)
@@ -251,11 +251,15 @@ end
 
 local corpseTicker
 local function dropNearest()
+    for _, unit in ipairs({ "target", "softinteract", "mouseover" }) do
+        local guid = UnitGUID(unit)
+        if readable(guid) and guid and corpses[guid] then corpses[guid] = nil; return end
+    end
     local _, east, north = ns.Here()
     local best, found = math.huge, nil
     for guid, c in pairs(corpses) do
         local d = east and math.sqrt((c.east - east) ^ 2 + (c.north - north) ^ 2) or 0
-        if d < best then best, found = d, guid end
+        if not c.told and d < best then best, found = d, guid end
     end
     if found and best < 12 then corpses[found] = nil end
 end
@@ -351,7 +355,7 @@ function ns.CheckTrainer()
             ns.cdb.trainer[kind] = mark
             local t = ns.NearestTrainer(kind)
             local text = due == "cap" and L.TRAINER_CAP or L.TRAINER_SOON
-            if t then text = text .. ". " .. t[1] .. ", " .. ns.MapName(t[3]) end
+            if t then text = text .. " " .. t[1] .. ", " .. ns.MapName(t[3]) end
             ns.Skin.Toast({ key = "trainer-" .. kind, icon = ns.KINDS[kind].icon,
                 title = L.TRAINER_T:format(ns.KindName(kind), s.rank, s.cap), text = text, seconds = 20,
                 buttons = t and { { text = L.SHOW, primary = true, onClick = function() ns.ShowTrainer(t) end } } or nil })
