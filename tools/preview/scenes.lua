@@ -1302,7 +1302,41 @@ local function mailRoute(locale, n, second)
         crop = "GulliMailPanel" }
 end
 
-S.mail = { route = mailRoute("enUS", 4), route_long = mailRoute("enUS", 12, true),
+-- the list under a tile: `kind` one of the tiles, `n` more materials for a list that scrolls
+local function mailTake(locale, kind, n)
+    local names = { [14047] = "Runecloth", [4306] = "Silk Cloth", [4338] = "Mageweave Cloth", [2589] = "Linen Cloth",
+                    [2592] = "Wool Cloth", [765] = "Silverleaf", [785] = "Mageroyal", [2770] = "Copper Ore",
+                    [12808] = "Essence of Undeath", [2318] = "Light Leather" }
+    if locale == "ruRU" then names[14047], names[4306], names[4338] = "Руническая ткань", "Шёлк", "Магическая ткань" end
+    local icons = { [14047] = "INV_Fabric_PurpleFire_01", [4306] = "INV_Fabric_Silk_01", [4338] = "INV_Fabric_Mageweave_01",
+                    [2589] = "INV_Fabric_Linen_01", [2592] = "INV_Fabric_Wool_01", [765] = "INV_Misc_Flower_02",
+                    [785] = "INV_Misc_Flower_01", [2770] = "INV_Ore_Copper_01", [12808] = "INV_Stone_02", [2318] = "INV_Misc_LeatherScrap_03" }
+    local counts = { [14047] = 880, [4306] = 480, [4338] = 163, [2589] = 100, [2592] = 40, [765] = 20, [785] = 8, [2770] = 121,
+                     [2318] = 3 }
+    local cl = { [14047] = { 7, 5 }, [4306] = { 7, 5 }, [4338] = { 7, 5 }, [2589] = { 7, 5 }, [2592] = { 7, 5 },
+                 [765] = { 7, 9 }, [785] = { 7, 9 }, [2770] = { 7, 7 }, [2318] = { 7, 6 } }
+    for i = 1, n or 0 do cl[90000 + i] = { 7, 9 }; names[90000 + i] = "Herb number " .. i; counts[90000 + i] = 100 - i end
+    local inbox, letter = {}, nil
+    for id in pairs(cl) do
+        if not letter or #letter.items == 4 then letter = { sender = "Niviera Cheeky", items = {}, days = 27 }; inbox[#inbox + 1] = letter end
+        letter.items[#letter.items + 1] = id
+    end
+    return { spec = { locale = locale, inbox = inbox, classes = cl },
+        open = function(ns, W)
+            C_Item.GetItemIconByID = function(id) return "Interface\\Icons\\" .. (icons[id] or "INV_Misc_Flower_02") end
+            GetInboxItem = function(i, j)
+                local id = W.inbox[i].items and W.inbox[i].items[j]
+                if id then return names[id], id, 1, counts[id] or 1 end
+            end
+            W.Fire("PLAYER_LOGIN"); W.Fire("MAIL_SHOW"); ns.Refresh(); ns.ClickTake(kind)
+        end,
+        crop = "GulliMailPanel" }
+end
+
+S.mail = { take = mailTake("enUS", "cloth"), take_ru = mailTake("ruRU", "cloth"), take_de = mailTake("deDE", "cloth"),
+    take_fr = mailTake("frFR", "cloth"), take_es = mailTake("esES", "cloth"), take_pt = mailTake("ptBR", "cloth"),
+    take_zh = mailTake("zhCN", "cloth"), take_pl = mailTake("enUS", "cloth"),
+    take_all = mailTake("enUS", "all", 9), route = mailRoute("enUS", 4), route_long = mailRoute("enUS", 12, true),
     route_ru = mailRoute("ruRU", 12, true), route_de = mailRoute("deDE", 12, true), route_fr = mailRoute("frFR", 12, true),
     route_es = mailRoute("esES", 12, true), route_pt = mailRoute("ptBR", 12, true), route_pl = mailRoute("plPL", 12, true),
     route_zh = mailRoute("zhCN", 12, true),

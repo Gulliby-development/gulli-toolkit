@@ -19,7 +19,8 @@ Ten letters from the auction house mean ten taps per letter. Gulli Mail takes th
 ## Features
 
 - **Take all.** Money and items from every letter, one after the other.
-- **Take one kind.** Under **Take all**, the same tiles as for sending: cloth, herbs, ore, leather, elemental, dust, gems, consumables (potions, elixirs, flasks, scrolls, oils and stones, handy for what you bought at the auction) or all goods. Tap one and only those items come out of every letter, and no money. Each tile shows how many wait in the mail; hover it to see the list.
+- **Take one kind.** Under **Take all**, the same tiles as for sending: cloth, herbs, ore, leather, elemental, dust, gems, consumables (potions, elixirs, flasks, scrolls, oils and stones, handy for what you bought at the auction) or all goods. Each tile shows how many wait in the mail.
+- **Take one material.** Tap a tile, such as **Cloth**, and a list opens under it: all cloth first, then each cloth in your mail with its number, the most first. Tap **Runecloth** and only Runecloth comes out of every letter; tap the first line for the whole kind. No money is taken. When the mail holds only one material of a kind, the tile takes it at once.
 - **Craftsman's Writ plan.** With [Craftsman's Writ](../craftsmanswrit/README.md) installed and a plan pinned, a **Craftsman's Writs** card shows under the tiles while the letters hold things of the plan. **Take for today** takes only what today's writs need. The days of the plan are a row of buttons: tap a day to take that day's things (a tick: you have it all, a number: how much waits in the mail). **All** takes everything of the plan, or **What fits** takes whole days while your bags have room. A long plan (up to 31 days) shows a week at a time. A warning tells you when letters run out before their day (mail from the auction lasts 30 days). Without Craftsman's Writ, or without a plan and writs in the mail, the card is not there.
 - **Safe.** Letters with cash on delivery are left alone. It stops when your bags are full. An item the game will not give you (a unique item you already have) stays in its letter, and you are told how many.
 - **More than 50 letters.** The game shows 50 letters at a time. When more wait on the server, Take all asks for them and goes on (the server sends them about once a minute).
@@ -43,7 +44,7 @@ Ten letters from the auction house mean ten taps per letter. Gulli Mail takes th
 ## How to use it
 
 1. Open a mailbox. The panel opens next to it, and closes by itself when you close the mailbox or walk away.
-2. Tap **Take all**, a tile under it (such as **Herbs**) for only that kind, or **Take** on one letter.
+2. Tap **Take all**, a tile under it (such as **Herbs**) to pick one herb or all of them, or **Take** on one letter.
 3. To write, open **Write** and tap a name. Use the tiles under the names to fill the letter, then press **Send**.
 4. To send your goods to your crafters, tap **Fill** beside a line under **By rules**, then press **Send**. Tap **Fill** again for the next letter.
 5. Type `/gml` away from a mailbox for the panel's switch, the mailing rules and the log.
@@ -65,7 +66,7 @@ Type `/gml` away from a mailbox and switch off **Show the panel at the mailbox**
 <details>
 <summary><b>Where are the Take all switches?</b></summary>
 
-They are gone since 1.16.0. **Take all** takes everything but cash on delivery and GM letters. To take only some things, use the tiles under it or **Take** on one letter.
+They are gone since 1.16.0. **Take all** takes everything but cash on delivery and GM letters. To take only some things, tap a tile under it and pick a material or the whole kind, or use **Take** on one letter.
 </details>
 
 <details>
