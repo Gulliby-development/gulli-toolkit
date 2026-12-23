@@ -11,7 +11,6 @@ local craftTabs, profRow
 local feed
 local current = 1
 local query = ""
-local I = "Interface\\Icons\\"
 -- The board tabs, one per kind, then the setup page.
 local TAB_KEYS = { "TAB_GROUPS", "TAB_WTS", "TAB_WTB", "TAB_CRAFT", "TAB_GUILD", "TAB_OTHER", "TAB_SETUP" }
 local SETUP = #TAB_KEYS
@@ -447,8 +446,7 @@ function ns.FeedItems()
     for _, p in ipairs(ns.posts) do
         local hit
         if #words > 0 then
-            local text = ns.Normalize(p.text)
-            for _, w in ipairs(words) do if text:find(w, 1, true) then hit = true; break end end
+            hit = ns.AnyWord((ns.Normalize(p.text)), ns.db.watch)
         else
             hit = p.kind == "GROUP"
         end
@@ -495,7 +493,7 @@ function ns.Feed()
     if not o then return end
     -- In the hub's Unlock mode the feed shows even when it is off, to be placed.
     local moving = ns.movingFeed
-    if not o.show and not moving then
+    if (not o.show or ns.paused) and not moving then
         if feed then feed:SetMoving(false); feed:Hide() end
         return
     end

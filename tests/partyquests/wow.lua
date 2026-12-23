@@ -58,7 +58,7 @@ function W.Base(spec)
     SOUNDKIT = {}
     RAID_CLASS_COLORS = nil
     issecretvalue = nil
-    ChatFrame_OpenChat = function() end
+    ChatFrame_OpenChat = nil -- only behind loadDeprecationFallbacks on the real client
     print = function(...) W.printed[#W.printed + 1] = table.concat({ ... }, " ") end
     GulliToolkit = nil
 end
@@ -141,6 +141,7 @@ function Fake(spec)
         end,
         IsPushableQuest = function(id) return id ~= 999 end,
         IsComplete = function(id) return spec.complete and spec.complete[id] or false end,
+        GetSelectedQuest = function() return selected end,
         GetTitleForQuestID = function(id) return spec.titles and spec.titles[id] end,
         SetSelectedQuest = function(id) selected = id end,
         GetQuestObjectives = function(id) return spec.objectives and spec.objectives[id] or {} end,
@@ -160,6 +161,11 @@ function Fake(spec)
         if i then return W.party[i] ~= nil end
         return u == "player"
     end
+    Constants = { CharacterNameSeparatorConsts = { CHARACTERNAME_SURNAME_SEPARATOR = " " } }
+    IsInGroup = function(cat) if cat then return spec.instance == true end return #W.party > 0 end
+    IsInRaid = function() return spec.raid == true end
+    LE_PARTY_CATEGORY_INSTANCE = 2
+    QUEST_MONSTERS_KILLED = "%2$d/%3$d %1$s slain"
     GetRealZoneText = function() return spec.zone or "Westfall" end
     W.bags = spec.bags or {}
     C_Container = {
@@ -178,7 +184,7 @@ function Fake(spec)
     local base = UnitName
     UnitName = function(u)
         local i = tonumber((u or ""):match("^party(%d)$"))
-        if i then return W.party[i] and W.party[i].name end
+        if i then return W.party[i] and W.party[i].name, W.party[i] and W.party[i].last end
         return base(u)
     end
     C_ChatInfo = { RegisterAddonMessagePrefix = function() end,

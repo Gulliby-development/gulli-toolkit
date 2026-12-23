@@ -471,6 +471,74 @@ test("the feed starts hidden, and a feed shown before is hidden once", function(
     eq(ns.db.feed.show, true, "only once")
 end)
 
+test("words with punctuation match, and a word that is only punctuation is no word", function()
+    Fake({})
+    local ns = Load()
+    ns.db.watch = "Zul'Farrak, !!!"
+    eq(#ns.Words(ns.db.watch), 1)
+    ns.Add("LFM Zul'Farrak need tank", "Bob")
+    eq(ns.lastAlert, "Bob wrote about zul'farrak.")
+    eq(ns.WordCount("Zul'Farrak"), 1); eq(ns.WordCount("!!!"), 0)
+    eq(#ns.FeedItems(), 1)
+    eq(ns.AddWord("..."), false)
+    ns.db.blockWords = "g-old"
+    eq(ns.Blocked("cheap g-old here", "Spam"), true)
+end)
+
+test("my own posts never ring, with a surname too", function()
+    Fake({})
+    UnitName = function(u) if u == "player" then return "Bullet", "Rainy" end end
+    UnitGUID = function() return "Player-1-A" end
+    Constants = { CharacterNameSeparatorConsts = { CHARACTERNAME_SURNAME_SEPARATOR = " " } }
+    local ns = Load()
+    ns.db.watch = "black lotus"
+    ns.Add("WTS Black Lotus", "Bullet Rainy-Realm", "Trade")
+    eq(ns.lastAlert, nil, "by the whole name")
+    ns.posts[1] = nil
+    ns.Add("WTS Black Lotus", "Somebody", "Trade", "Player-1-A")
+    eq(ns.lastAlert, nil, "by the GUID")
+    ns.Add("WTS Black Lotus", "Bullet Storm", "Trade", "Player-1-B")
+    eq(ns.lastAlert, "Bullet Storm wrote about black lotus.")
+    UnitGUID, Constants = nil, nil
+end)
+
+test("Whisper opens the chat box through the retail call", function()
+    Fake({})
+    local ns = Load()
+    ns.Whisper("Bullet Rainy")
+    eq(W.opened[1], "/w Bullet Rainy ")
+end)
+
+test("a broken save is mended and the good posts stay", function()
+    Fake({})
+    GulliBulletinDB = { sessionV = 1, minutes = "x", watch = 5, blockWords = {}, role = "KING", craftMode = 3,
+        sound = {}, feed = { alpha = {}, point = { 1 }, hudHidden = true },
+        posts = { "junk", { t = 1, text = "a" }, { t = W.now, text = "LFM BRD", kind = "GROUP", author = "Bob", short = "Bob" } } }
+    local db = GulliBulletinDB
+    local ns = Load()
+    eq(ns.db, db)
+    eq(db.minutes, 0); eq(db.watch, ""); eq(db.blockWords, ""); eq(db.role, "DPS"); eq(db.craftMode, "ALL")
+    eq(db.sound, true); eq(db.feed.alpha, 80); eq(db.feed.point, nil)
+    eq(#ns.posts, 1); eq(ns.posts[1].short, "Bob")
+end)
+
+test("paused: the chat is not read, nothing rings or shows; reset keeps the lists", function()
+    Fake({})
+    local got
+    GulliToolkit = { Register = function(info) got = info end }
+    local ns = Load()
+    ns.db.watch = "black lotus"
+    got.pause(true)
+    W.Fire("CHAT_MSG_CHANNEL", "WTS Black Lotus", "Bob")
+    eq(#ns.posts, 0); eq(ns.lastAlert, nil); eq(got.summary(), nil)
+    got.pause(false)
+    W.Fire("CHAT_MSG_CHANNEL", "WTS Black Lotus", "Bob")
+    eq(#ns.posts, 1)
+    ns.db.sound, ns.db.role = false, "TANK"
+    got.reset()
+    eq(ns.db.sound, true); eq(ns.db.role, "DPS"); eq(ns.db.watch, "black lotus")
+end)
+
 test("it registers with the toolkit", function()
     Fake({})
     local got

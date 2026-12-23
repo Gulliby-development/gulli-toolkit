@@ -8,55 +8,62 @@ local L = ns.L
 
 local secret = ns.Game.Secret
 local function say(msg) print("|cff9ad0ffGulli Social|r: " .. msg) end
-local function short(name) return (name or ""):gsub("%-.*$", ""):lower() end
+-- Names come whole ("Bullet Rainy"), so they are compared through the game layer: a list entry with
+-- the first name alone means anybody with that name, two surnames must be the same.
+local sameName, fullName, lower = ns.Game.SameName, ns.Game.FullName, ns.Game.Lower
+local plain = ns.Game.Plain
+local function noRealm(name) return (name:gsub("%-.*$", "")) end
 local function hide(which) if StaticPopup_Hide then StaticPopup_Hide(which) end end
+
+-- Takes the game's invite window away after AcceptGroup: hidden without this mark it declines the
+-- invite it just took.
+local function hideAccepted()
+    local _, popup
+    if StaticPopup_FindVisible then popup = StaticPopup_FindVisible("PARTY_INVITE")
+    elseif StaticPopup_Visible then _, popup = StaticPopup_Visible("PARTY_INVITE") end
+    if popup then popup.inviteAccepted = 1 end
+    hide("PARTY_INVITE")
+end
 local inCombat = ns.Game.InCombat
 local function notify(msg)
     if GulliToolkit and GulliToolkit.Notify then GulliToolkit.Notify("Social", msg) end
 end
 
--- Comma lists of names (always allow, always turn away), by name without the realm.
-function ns.NameSet(text)
-    local out = {}
-    for w in (text or ""):gmatch("[^,]+") do
-        w = short(strtrim(w))
-        if w ~= "" then out[w] = true end
-    end
-    return out
-end
-
+-- Whether a name is on a comma list (always allow, always turn away).
 function ns.Listed(key, name)
-    return ns.NameSet(ns.db[key])[short(name)] == true
+    for w in (ns.db[key] or ""):gmatch("[^,]+") do
+        if sameName(strtrim(w), name) then return true end
+    end
+    return false
 end
 
 -- Adds a name to the allow or deny list (and takes it off the other one).
 function ns.AddTo(key, name)
     local other = key == "allow" and "deny" or "allow"
-    local function without(text, n)
+    local function without(text, n, any)
         local keep = {}
         for w in (text or ""):gmatch("[^,]+") do
             w = strtrim(w)
-            if w ~= "" and short(w) ~= short(n) then keep[#keep + 1] = w end
+            local same = lower(noRealm(w)) == lower(noRealm(n)) or any and sameName(w, n)
+            if w ~= "" and not same then keep[#keep + 1] = w end
         end
         return keep
     end
     local list = without(ns.db[key], name)
-    list[#list + 1] = (name:gsub("%-.*$", ""))
+    list[#list + 1] = noRealm(name)
     ns.db[key] = table.concat(list, ", ")
-    ns.db[other] = table.concat(without(ns.db[other], name), ", ")
+    ns.db[other] = table.concat(without(ns.db[other], name, true), ", ")
     if ns.Refresh then ns.Refresh() end
 end
 
-local function bnetFriend(want)
+local function bnetFriend(name)
     local B = C_BattleNet
     if not (B and B.GetFriendNumGameAccounts and B.GetFriendGameAccountInfo) then return false end
     local n = (BNGetNumFriends and BNGetNumFriends()) or 0
     for i = 1, n do
         for j = 1, (B.GetFriendNumGameAccounts(i) or 0) do
             local g = B.GetFriendGameAccountInfo(i, j)
-            if g and g.characterName and not secret(g.characterName) and short(g.characterName) == want then
-                return true
-            end
+            if g and sameName(g.characterName, name) then return true end
         end
     end
     return false
@@ -66,18 +73,17 @@ end
 -- the realm. A name on the deny list is never known.
 function ns.Known(name)
     if not name or secret(name) then return false end
-    local want = short(name)
-    if ns.Listed("deny", want) then return false end
-    if ns.Listed("allow", want) then return true end
+    if ns.Listed("deny", name) then return false end
+    if ns.Listed("allow", name) then return true end
     local F = C_FriendList
     for i = 1, (F and F.GetNumFriends and F.GetNumFriends() or 0) do
         local info = F.GetFriendInfoByIndex(i)
-        if info and short(info.name) == want then return true end
+        if info and sameName(info.name, name) then return true end
     end
-    if ns.db.bnet and bnetFriend(want) then return true end
+    if ns.db.bnet and bnetFriend(name) then return true end
     if IsInGuild and IsInGuild() and GetGuildRosterInfo then
         for i = 1, (GetNumGuildMembers and GetNumGuildMembers() or 0) do
-            if short((GetGuildRosterInfo(i))) == want then return true end
+            if sameName((GetGuildRosterInfo(i)), name) then return true end
         end
     end
     return false
@@ -124,9 +130,9 @@ end
 -- with one.
 function ns.IsAsk(msg)
     if not msg or secret(msg) then return false end
-    msg = strtrim(msg):lower()
+    msg = lower(strtrim(msg))
     for word in (ns.db.words or ""):gmatch("[^,]+") do
-        word = strtrim(word):lower()
+        word = lower(strtrim(word))
         if word ~= "" then
             if msg == word then return true end
             if ns.db.match == "START" and msg:sub(1, #word + 1) == word .. " " then return true end
@@ -182,16 +188,17 @@ function ns.OnWhisper(msg, sender)
 end
 
 function ns.OnInvite(name)
+    if not plain(name) then return nil end -- nobody to judge: the player answers
     if ns.Listed("deny", name) then
         DeclineGroup()
         hide("PARTY_INVITE")
-        away("invite", L.BLOCKED:format(name or "?"), name)
+        away("invite", L.BLOCKED:format(name), name)
         return "decline"
     end
     if ns.Known(name) then
         if ns.db.acceptKnown then
             AcceptGroup()
-            hide("PARTY_INVITE")
+            hideAccepted()
             say(L.ACCEPTED:format(name))
             ns.Log("joined", name)
             return "accept"
@@ -201,7 +208,7 @@ function ns.OnInvite(name)
     if ns.db.blockStrangers then
         DeclineGroup()
         hide("PARTY_INVITE")
-        away("invite", L.BLOCKED:format(name or "?"), name)
+        away("invite", L.BLOCKED:format(name), name)
         return "decline"
     end
 end
@@ -233,7 +240,9 @@ end
 ---- Duels, guilds, trades, charters ---------------------------------------------------------
 
 function ns.OnDuel(name)
-    if not ns.db.noDuels or (ns.db.duelKnown and ns.Known(name)) then return nil end
+    if not ns.db.noDuels then return nil end
+    name = plain(name)
+    if ns.db.duelKnown and (not name or ns.Known(name)) then return nil end
     CancelDuel()
     hide("DUEL_REQUESTED")
     away("duel", L.NO_DUEL:format(name or "?"), name)
@@ -242,8 +251,11 @@ end
 
 function ns.OnGuild(name)
     if not ns.db.noGuildInvites then return nil end
+    name = plain(name)
     DeclineGuild()
     hide("GUILD_INVITE")
+    -- WoW Forever shows a frame of its own in place of that window
+    if GuildInviteFrame and GuildInviteFrame.IsShown and GuildInviteFrame:IsShown() then GuildInviteFrame:Hide() end
     away("guild", L.NO_GUILD:format(name or "?"), name)
     return true
 end
@@ -251,8 +263,8 @@ end
 -- A trade window opened by a stranger closes at once.
 function ns.OnTrade()
     if not ns.db.noTrade then return nil end
-    local name = UnitName("NPC")
-    if not name or secret(name) or ns.Known(name) then return nil end
+    local name = fullName("NPC")
+    if not name or ns.Known(name) then return nil end
     CancelTrade()
     away("trade", L.NO_TRADE:format(name), name)
     return true
@@ -261,8 +273,9 @@ end
 -- A guild charter or arena petition from a stranger closes at once.
 function ns.OnPetition()
     if not ns.db.noPetition or not GetPetitionInfo then return nil end
-    local _, _, _, _, originator = GetPetitionInfo()
-    if not originator or secret(originator) or ns.Known(originator) or short(originator) == short(UnitName("player")) then
+    local _, _, _, _, originator, mine = GetPetitionInfo()
+    if not plain(originator) or plain(mine) == true or sameName(originator, fullName("player"))
+        or ns.Known(originator) then
         return nil
     end
     ClosePetition()
@@ -275,7 +288,7 @@ end
 function ns.OnSummon()
     if not ns.db.summon or inCombat() then return nil end
     local S = C_SummonInfo
-    local who = S and S.GetSummonConfirmSummoner and S.GetSummonConfirmSummoner()
+    local who = plain(S and S.GetSummonConfirmSummoner and S.GetSummonConfirmSummoner())
     if S and S.ConfirmSummon then S.ConfirmSummon() elseif ConfirmSummon then ConfirmSummon() end
     hide("CONFIRM_SUMMON")
     say(L.SUMMONED:format(who or "?"))
@@ -285,6 +298,7 @@ end
 
 function ns.OnResurrect(name)
     if not ns.db.res or inCombat() then return nil end
+    name = plain(name)
     AcceptResurrect()
     hide("RESURRECT"); hide("RESURRECT_NO_SICKNESS"); hide("RESURRECT_NO_TIMER")
     say(L.RESSED:format(name or "?"))
@@ -323,12 +337,11 @@ function ns.CheckJoin()
     if not invite or secret(invite) or invite == ns.answered then return nil end
     local name
     if GetInviteConfirmationInfo then name = select(2, GetInviteConfirmationInfo(invite)) end
-    if secret(name) then name = nil end
-    if name and ns.Known(name) then return nil end
+    if not plain(name) or ns.Known(name) then return nil end -- no name to judge: the player answers
     ns.answered = invite
     RespondToInviteConfirmation(invite, false)
     hide("GROUP_INVITE_CONFIRMATION")
-    away("join", L.NO_JOIN:format(name or "?"), name)
+    away("join", L.NO_JOIN:format(name), name)
     -- The next request shows once this popup is gone.
     if C_Timer then C_Timer.After(0, function() if not ns.paused then ns.CheckJoin() end end) end
     return true
@@ -346,9 +359,7 @@ end
 local function sharer()
     local ok, isPlayer = pcall(UnitIsPlayer, "questnpc")
     if not ok or secret(isPlayer) or not isPlayer then return nil end
-    local name = UnitName("questnpc")
-    if not name or secret(name) then return nil end
-    return name
+    return fullName("questnpc")
 end
 ns.Sharer = sharer
 
@@ -422,7 +433,7 @@ ns.SPAM = { "www", "http", ".com", ".net", "%d+%s*g%s*=", "gold", "cheap", "disc
 function ns.IsSpam(msg, sender)
     if not ns.db.spam or secret(msg) or secret(sender) or type(msg) ~= "string" then return false end
     if ns.Known(sender) then return false end
-    local low = msg:lower()
+    local low = lower(msg)
     for _, p in ipairs(ns.SPAM) do
         if low:find(p, 1, not p:find("%%")) then return true end
     end
@@ -454,6 +465,16 @@ function ns.Defaults()
     ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
     if type(ns.db.log) ~= "table" then ns.db.log = {} end
     if type(ns.db.stats) ~= "table" then ns.db.stats = {} end
+    for i = #ns.db.log, 1, -1 do
+        local e = ns.db.log[i]
+        if type(e) ~= "table" or type(e.t) ~= "number" or type(e.what) ~= "string"
+            or (e.who ~= nil and type(e.who) ~= "string") then
+            table.remove(ns.db.log, i)
+        end
+    end
+    for k, v in pairs(ns.db.stats) do
+        if k ~= "day" and type(v) ~= "number" then ns.db.stats[k] = nil end
+    end
 end
 
 function ns.ResetSettings()
@@ -475,10 +496,18 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
                              "TRADE_SHOW", "PETITION_SHOW", "CONFIRM_SUMMON", "RESURRECT_REQUEST",
                              "BN_FRIEND_INVITE_ADDED", "BN_FRIEND_INVITE_LIST_INITIALIZED", "GROUP_INVITE_CONFIRMATION",
                              "QUEST_DETAIL", "QUEST_ACCEPT_CONFIRM", "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST",
-                             "AREA_SPIRIT_HEALER_IN_RANGE" }) do
+                             "AREA_SPIRIT_HEALER_IN_RANGE", "PLAYER_ENTERING_WORLD" }) do
             self:RegisterEvent(e)
         end
-        if ChatFrame_AddMessageEventFilter then ChatFrame_AddMessageEventFilter("CHAT_MSG_WHISPER", spamFilter) end
+        -- the old global is only a fallback a client may leave out (WoW Forever does)
+        local filter = (ChatFrameUtil and ChatFrameUtil.AddMessageEventFilter) or ChatFrame_AddMessageEventFilter
+        if filter then filter("CHAT_MSG_WHISPER", spamFilter) end
+        return
+    end
+    if event == "PLAYER_ENTERING_WORLD" then
+        -- without the roster a guild member counts as a stranger until the guild window was open
+        local ask = (C_GuildInfo and C_GuildInfo.GuildRoster) or GuildRoster
+        if ask and IsInGuild and IsInGuild() then ask() end
         return
     end
     if ns.paused then return end

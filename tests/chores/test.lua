@@ -2087,4 +2087,88 @@ test("while something waits, a reminder of it comes every nagMin minutes", funct
     PlaySound, GulliToolkit = nil, nil
 end)
 
+test("switched on after a login with it paused, it starts: the clock, the tooltips, no old news", function()
+    Fake({ level = 20 })
+    GulliToolkit = nil
+    local ns = Load()
+    local kinds, tickers = {}, 0
+    ns.Skin.TipProvider = function(kind) kinds[#kinds + 1] = kind end
+    ns.db.chars["Alt-Realm"] = { name = "Alt", level = 60, t = W.now, trainer = 60, cooldowns = { CD_MOONCLOTH = W.now - 10 } }
+    local real = C_Timer.NewTicker
+    C_Timer.NewTicker = function(...) tickers = tickers + 1; return real(...) end
+    ns.Pause(true) -- the hub pauses it while it registers
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    eq(tickers, 0); eq(#kinds, 0)
+    W.printed = {}
+    ns.Pause(false)
+    eq(tickers, 1, "the minute's clock runs"); eq(#kinds, 2)
+    eq(ns.db.chars[ns.CharKey()].trainer, 20)
+    eq(#W.printed, 0, "what waited before is not told as news")
+    eq(#ns.CheckAlerts(), 0)
+    ns.Pause(true); ns.Pause(false)
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    eq(tickers, 1, "once a session")
+    C_Timer.NewTicker = real
+end)
+
+test("the bank: the client's tabs, never the keyring, and only what was read at the bank", function()
+    Fake({})
+    Enum = Enum or {}
+    local was = Enum.BagIndex
+    Enum.BagIndex = { Keyring = -1 }
+    for i = 1, 9 do Enum.BagIndex["CharacterBankTab_" .. i] = 5 + i end
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", false, true)
+    W.char.bank[-1] = { { 5, 1 } }  -- a key
+    W.char.bank[6] = { { 7, 10 } }
+    W.char.bank[14] = { { 8, 2 } }  -- the ninth tab
+    W.Fire("BANKFRAME_OPENED")
+    local c = ns.db.chars[ns.CharKey()]
+    eq(c.bank[7], 10); eq(c.bank[8], 2); eq(c.bank[5], nil, "the keyring is no bank")
+    W.char.bank[6] = { { 7, 4 } } -- some taken out
+    W.Fire("BAG_UPDATE_DELAYED")
+    eq(ns.db.chars[ns.CharKey()].bank[7], 4, "a change at the bank is read")
+    W.Fire("BANKFRAME_CLOSED")
+    W.char.bank = {} -- away from the bank the game shows nothing
+    W.Fire("PLAYERBANKSLOTS_CHANGED"); W.Fire("BAG_UPDATE_DELAYED")
+    eq(ns.db.chars[ns.CharKey()].bank[7], 4, "and what was read stays")
+    Enum.BagIndex = was
+end)
+
+test("a note is cut between letters", function()
+    Fake({})
+    local ns = Load()
+    ns.Snapshot()
+    local key = ns.CharKey()
+    ns.SetNote(key, ("я"):rep(70))
+    eq(ns.db.chars[key].note, ("я"):rep(60))
+    ns.SetNote(key, "  short ")
+    eq(ns.db.chars[key].note, "short")
+    ns.SetNote(key, " ")
+    eq(ns.db.chars[key].note, nil)
+end)
+
+test("broken saves: every page and alert still works and no character is lost", function()
+    Fake({})
+    GulliChoresDB = {
+        off = 5, hidden = "x", alerted = { ["Alt-Realm:RESTED"] = "x", [3] = 4 }, quiet = 1, mute = "m", skip = { [7] = true },
+        soonMin = "ten", cardGap = {}, filter = 3, hudPoint = { "TOP" },
+        chars = { [5] = {}, Bad = 7, ["Alt-Realm"] = {
+            name = "Alt", realm = "Realm", level = "x", t = "x", money = {}, note = 4, cooldowns = { CD_SALT = "x" }, cdTrade = 5,
+            profs = { 3, { name = "Tailoring", skill = 5, cap = 75 } }, lockouts = { {} }, items = "x", bank = { [4] = "x" },
+            reps = { [1] = 5, [2] = { n = "City" } }, auctions = { active = "x", endsAll = 5 }, mailUntil = "x", hearth = {} } } }
+    local kept = GulliChoresDB
+    local ns = Load(true)
+    if ns.db ~= kept then GulliChoresDB = kept; W.Fire("ADDON_LOADED", "Gulli-Chores") end
+    eq(ns.db, kept)
+    eq(ns.db.soonMin, ns.DEFAULTS.soonMin); eq(ns.db.hudPoint, nil); eq(ns.db.filter, "all")
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    W.RunTimers()
+    local alt = ns.db.chars["Alt-Realm"]
+    eq(alt.name, "Alt"); eq(#alt.profs, 1)
+    ns.CheckAlerts(); ns.PruneAlerted(); ns.RepTable(); ns.RealmGold(); ns.Overview("name", false); ns.CardInfo(alt)
+    ns.TipLines()
+    eq(#ns.Chars(true), 2)
+end)
+
 W.finish()

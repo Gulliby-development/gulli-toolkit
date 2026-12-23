@@ -40,8 +40,8 @@ end
 local function db()
     if type(GulliQuestCleanerDB) ~= "table" then GulliQuestCleanerDB = {} end
     local d = GulliQuestCleanerDB
-    d.keep = d.keep or {}
-    d.keepQuests = d.keepQuests or {} -- quest id -> title: quests the player unticked
+    if type(d.keep) ~= "table" then d.keep = {} end
+    if type(d.keepQuests) ~= "table" then d.keepQuests = {} end -- quest id -> title: quests the player unticked
     return d
 end
 ns.db = db
@@ -51,7 +51,16 @@ ns.db = db
 local function charDB()
     if type(GulliQuestCleanerCharDB) ~= "table" then GulliQuestCleanerCharDB = {} end
     local c = GulliQuestCleanerCharDB
-    if c.level == nil then c.level = db().level end
+    if type(c.level) ~= "number" then
+        local old = db().level
+        c.level = type(old) == "number" and old or nil
+    end
+    local last = c.last
+    if last ~= nil and not (type(last) == "table" and type(last.quests) == "table" and type(last.items) == "table") then
+        c.last = nil
+    elseif last and type(last.where) ~= "table" then
+        last.where = nil
+    end
     return c
 end
 ns.charDB = charDB
@@ -59,6 +68,8 @@ ns.charDB = charDB
 function ns.Print(msg)
     print("|cff9ad0ffGulli-QuestCleaner|r: " .. msg)
 end
+
+local lower = ns.Game.Lower -- Cyrillic too: a quest may write an item's name with a small letter
 
 ---- Quests --------------------------------------------------------------------
 
@@ -87,21 +98,23 @@ local function questState(questID, index)
         return nil
     end
     if GetQuestLogTitle then
-        local c = select(7, GetQuestLogTitle(index))
+        local c = select(6, GetQuestLogTitle(index))
         if c == 1 then return "complete" elseif c == -1 then return "failed" end
     end
 end
 
 -- Every quest in the log: { questID, title, level, index, zone, zoneOrder }. The zone is
 -- the quest log header above the quest (in Vanilla content, the zone or a category).
-function ns.Quests()
+-- A quest the game hides is left out unless `hidden`: it is never planned, but what it
+-- needs stays.
+function ns.Quests(hidden)
     local out = {}
     local zone, zoneOrder = nil, 0
     for i = 1, numEntries() do
         local title, level, isHeader, isHidden, questID, group = entry(i)
         if isHeader then
             zone, zoneOrder = title, zoneOrder + 1
-        elseif title and not isHidden and questID and questID > 0 then
+        elseif title and (hidden or not isHidden) and questID and questID > 0 then
             out[#out + 1] = { questID = questID, title = title, level = level or 0, index = i,
                               zone = zone or "", zoneOrder = zoneOrder, group = group or 0,
                               state = questState(questID, i) }
@@ -203,12 +216,12 @@ end
 local function needsOf(quests)
     local text, ids = {}, {}
     for _, q in ipairs(quests) do questNeeds(q, text, ids) end
-    return table.concat(text, "\n"):lower(), ids
+    return lower(table.concat(text, "\n")), ids
 end
 
 local function needed(item, blob, ids)
     if ids[item.itemID] then return true end
-    return item.name ~= "" and blob:find(item.name:lower(), 1, true) ~= nil
+    return item.name ~= "" and blob:find(lower(item.name), 1, true) ~= nil
 end
 
 ---- Bags ----------------------------------------------------------------------
@@ -257,14 +270,13 @@ local function questDone(questID)
     return IsQuestFlaggedCompleted and IsQuestFlaggedCompleted(questID)
 end
 
+-- Free slots every item fits in: a quiver or a soul bag takes no quest item.
 local function freeSlots()
+    local get = (C_Container and C_Container.GetContainerNumFreeSlots) or GetContainerNumFreeSlots
     local free = 0
     for bag = 0, lastBag() do
-        if C_Container and C_Container.GetContainerNumFreeSlots then
-            free = free + (C_Container.GetContainerNumFreeSlots(bag) or 0)
-        elseif GetContainerNumFreeSlots then
-            free = free + (GetContainerNumFreeSlots(bag) or 0)
-        end
+        local n, family = get(bag)
+        if (family or 0) == 0 then free = free + (n or 0) end
     end
     return free
 end
@@ -316,7 +328,7 @@ local function bankBags()
     local B = Enum and Enum.BagIndex
     if B and B.CharacterBankTab_1 then
         local out = {}
-        for i = 1, 6 do
+        for i = 1, 9 do -- as many as the client counts; one not bought has no slots
             local b = B["CharacterBankTab_" .. i]
             if b then out[#out + 1] = b end
         end
@@ -429,11 +441,11 @@ function ns.PlanItems(planned, maxLevel)
     for _, q in ipairs(planned or {}) do
         local text, ids = {}, {}
         questNeeds(q, text, ids)
-        q.blob, q.ids = table.concat(text, "\n"):lower(), ids
+        q.blob, q.ids = lower(table.concat(text, "\n")), ids
         inPlan[q.questID] = true
     end
     local staying, logged = {}, {}
-    for _, q in ipairs(ns.Quests()) do
+    for _, q in ipairs(ns.Quests(true)) do
         logged[q.questID] = true
         if not inPlan[q.questID] then staying[#staying + 1] = q end
     end
@@ -446,7 +458,8 @@ function ns.PlanItems(planned, maxLevel)
                 if not inPlan[qid] then return "stays" end
             elseif not future then
                 local q = D.quest[qid]
-                if q and q[1] > maxLevel and canTake(qid) then future = qid end
+                -- a quest without a level of its own (0 or less) goes by the player's
+                if q and (q[1] > maxLevel or q[1] <= 0) and canTake(qid) then future = qid end
             end
         end
         return future and "future"
@@ -457,7 +470,10 @@ function ns.PlanItems(planned, maxLevel)
     local out, future = {}, {}
     for _, it in ipairs(bagQuestItems()) do
         local protected = GulliToolkit and GulliToolkit.IsProtected and GulliToolkit.IsProtected(it.itemID)
-        if not PERMANENT[it.itemID] and not D.keep[it.itemID] and not keep[it.itemID] and not protected then
+        -- Without its name (not loaded yet) nothing can say that no quest needs it.
+        if it.name == "" and not it.starts then
+            if C_Item and C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(it.itemID) end
+        elseif not PERMANENT[it.itemID] and not D.keep[it.itemID] and not keep[it.itemID] and not protected then
             it.links = {}
             local known = not it.starts and fromData(it)
             if known == "future" then
@@ -494,17 +510,47 @@ end
 
 ---- Run -----------------------------------------------------------------------
 
+-- False when the game will not let this quest go, or aims at another one.
 local function abandon(q)
     if C_QuestLog and C_QuestLog.SetAbandonQuest then
+        if C_QuestLog.CanAbandonQuest and not C_QuestLog.CanAbandonQuest(q.questID) then return false end
+        local prev = C_QuestLog.GetSelectedQuest and C_QuestLog.GetSelectedQuest()
         C_QuestLog.SetSelectedQuest(q.questID)
         C_QuestLog.SetAbandonQuest()
-        C_QuestLog.AbandonQuest()
+        local aimed = not C_QuestLog.GetAbandonQuest or C_QuestLog.GetAbandonQuest() == q.questID
+        if aimed then C_QuestLog.AbandonQuest() end
+        if prev and prev ~= q.questID then C_QuestLog.SetSelectedQuest(prev) end
+        return aimed
     elseif AbandonQuest then
         local now = inLog(q.questID)
-        if not now then return end
+        if not now then return false end
         SelectQuestLogEntry(now.index)
         SetAbandonQuest()
         AbandonQuest()
+        return true
+    end
+    return false
+end
+
+-- The preview may be minutes old. What still goes of its items now: ticked, not protected
+-- since, and not needed by a quest that stays, also one taken after the preview.
+local function stillGoes(quests, items)
+    local going, staying, logged = {}, {}, {}
+    for _, q in ipairs(quests or {}) do if q.checked then going[q.questID] = true end end
+    for _, q in ipairs(ns.Quests(true)) do
+        if not going[q.questID] then
+            staying[#staying + 1] = q
+            logged[q.questID] = true
+        end
+    end
+    local blob, ids = needsOf(staying)
+    local need = data().need
+    return function(it)
+        if not ns.ItemGoes(it) then return false end
+        if GulliToolkit and GulliToolkit.IsProtected and GulliToolkit.IsProtected(it.itemID) then return false end
+        if it.starts then return true end
+        for _, qid in ipairs(need[it.itemID] or {}) do if logged[qid] then return false end end
+        return not needed(it, blob, ids)
     end
 end
 
@@ -552,18 +598,26 @@ function ns.Run(quests, items)
         or { quests = {}, items = {} }
     last.time = now
     local before = #last.quests + #last.items
+    local goes = stillGoes(quests, items)
+    local stuck = {} -- quests the game keeps: their items stay with them
     for _, q in ipairs(quests or {}) do
-        if q.checked and inLog(q.questID) then
-            abandon(q)
+        local there = q.checked and inLog(q.questID)
+        if there and not abandon(q) then
+            stuck[q.questID] = true
+        elseif there then
             abandoned = abandoned + 1
             last.quests[#last.quests + 1] = q.title
             last.where = last.where or {}
             last.where[#last.quests] = ns.WhereToTake(q.questID)
         end
     end
+    local function free(it)
+        for _, q in ipairs(it.links or {}) do if stuck[q.questID] then return false end end
+        return true
+    end
     local first, fresh
     for _, it in ipairs(items or {}) do
-        if ns.ItemGoes(it) then
+        if goes(it) and free(it) then
             local id, _, _, locked = slotInfo(it.bag, it.slot)
             local here = id == it.itemID and not locked
             if here and ns.atMerchant and not it.bank and sellPrice(it.itemID) > 0 then
@@ -607,11 +661,12 @@ end
 -- ticked items still in their slot.
 function ns.Leftover(quests, items)
     local q2, i2 = {}, {}
+    local goes = stillGoes(quests, items)
     for _, q in ipairs(quests or {}) do
         if q.checked and inLog(q.questID) then q2[#q2 + 1] = q end
     end
     for _, it in ipairs(items or {}) do
-        if ns.ItemGoes(it) and slotInfo(it.bag, it.slot) == it.itemID then i2[#i2 + 1] = it end
+        if goes(it) and slotInfo(it.bag, it.slot) == it.itemID then i2[#i2 + 1] = it end
     end
     return q2, i2
 end
@@ -644,18 +699,14 @@ local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
 ns.events = f -- the skin guards its start (S.GuardStart)
 f:RegisterEvent("MERCHANT_SHOW")
-f:RegisterEvent("MERCHANT_CLOSED")
 f:RegisterEvent("QUEST_ACCEPTED")
 f:RegisterEvent("BANKFRAME_OPENED")
-f:RegisterEvent("BANKFRAME_CLOSED")
 f:RegisterEvent("QUEST_LOG_UPDATE")
 f:RegisterEvent("BAG_UPDATE_DELAYED")
 f:RegisterEvent("PLAYER_LOGIN")
 f:SetScript("OnEvent", function(_, event, name)
     if event == "BANKFRAME_OPENED" then
         ns.atBank = true
-    elseif event == "BANKFRAME_CLOSED" then
-        ns.atBank = false
     elseif event == "QUEST_LOG_UPDATE" or event == "BAG_UPDATE_DELAYED" then
         ns.verdicts = nil
     elseif event == "PLAYER_LOGIN" then
@@ -663,8 +714,6 @@ f:SetScript("OnEvent", function(_, event, name)
         ns.AddQuestLogButton()
     elseif event == "MERCHANT_SHOW" then
         ns.atMerchant = true
-    elseif event == "MERCHANT_CLOSED" then
-        ns.atMerchant = false
     elseif event == "QUEST_ACCEPTED" then
         logHint()
     elseif name == ADDON then
@@ -673,6 +722,9 @@ f:SetScript("OnEvent", function(_, event, name)
         if d.quests == nil then d.quests = true end
         if d.items == nil then d.items = true end
         d.key = nil -- the key to open the window is gone (1.17.0)
+        -- Also when the player only walks away: a click then would use the item, not sell it.
+        ns.Skin.ClosesWith("merchant", function() ns.atMerchant = false end)
+        ns.Skin.ClosesWith("bank", function() ns.atBank = false end)
         charDB()
     end
 end)
@@ -721,14 +773,14 @@ end
 -- an item that is not a quest item. Built once per quest log or bag change.
 local function buildVerdicts()
     local D = data()
-    local quests = ns.Quests()
+    local quests = ns.Quests(true)
     local logged = {}
     for _, q in ipairs(quests) do logged[q.questID] = q end
     local per = {}
     for _, q in ipairs(quests) do
         local text, ids = {}, {}
         questNeeds(q, text, ids)
-        per[#per + 1] = { q = q, blob = table.concat(text, "\n"):lower(), ids = ids }
+        per[#per + 1] = { q = q, blob = lower(table.concat(text, "\n")), ids = ids }
     end
     ns.verdicts = { per = per, logged = logged, D = D }
     return ns.verdicts
@@ -756,6 +808,7 @@ function ns.ItemVerdict(itemID, name)
             return { "TT_LATER", t or ("#" .. qid) }
         end
     end
+    if it.name == "" then return nil end -- not loaded yet, so nobody knows
     return { "TT_OFFER" }
 end
 
