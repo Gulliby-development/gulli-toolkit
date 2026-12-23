@@ -302,6 +302,16 @@ function ns.ResetRun()
     return true
 end
 
+-- "Reset all instances", ours or the leader's: it opens the dungeons anew and never a raid, so a
+-- raid's run and its numbers stay until its lockout ends (ns.RaidSync).
+function ns.DungeonReset()
+    local r = db().run
+    if not (r and isRaid(r.key)) then return ns.ResetRun() end
+    local s = db().runStat
+    if s and s.map ~= (r.inst or raidMap(r.key)) and ns.RunStatReset then ns.RunStatReset() end
+    return false
+end
+
 -- Which copy of an instance a creature stands in, from its GUID:
 -- "Creature-0-<server>-<map>-<copy>-<npc>-<spawn>" (the same reading as Instance Limit's).
 function ns.CopyOf(guid)
@@ -490,7 +500,8 @@ function ns.TellKill(npc)
     local send = (C_ChatInfo and C_ChatInfo.SendAddonMessage) or SendAddonMessage
     if not send then return false end
     told[npc] = now
-    local channel = (IsInRaid and IsInRaid()) and "RAID" or "PARTY"
+    local channel = ns.Game.GroupChannel()
+    if not channel then return false end
     pcall(send, ns.KILL_PREFIX, ("K\t%d\t%d"):format(npc, inst), channel)
     return true
 end

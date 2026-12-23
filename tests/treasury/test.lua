@@ -2961,4 +2961,157 @@ test("an item's colour comes once the client has the item, also with no event fo
     eq(#W.timers, 0, "the looks end by themselves")
 end)
 
+-- the review of 2026-12-23: each case failed before its fix
+test("a broken save: what no code can read is dropped, the rest stays", function()
+    local db = {
+        filter = "nonsense", fav = "x", seen = { [1] = 5, [2] = { "a", 1 }, [3] = { 400, 10 }, x = { 1, 1 } }, realm = 7,
+        chars = { [G] = { skills = "x", known = 3, name = 5 }, bad = 5, [12] = {},
+                  Alt = { name = "Alt", class = "MAGE", skills = { [TAILORING] = "300", [ENCHANTING] = 200 },
+                          known = { [12086] = true, x = true } },
+                  NoTables = { name = {}, class = {} } },
+    }
+    local cdb = { want = { [5] = 1, junk = 2, i123x = 3, s12086 = "now", i19019 = 5 } }
+    Fake({ db = db, cdb = cdb, profs = { [TAILORING] = 300 } })
+    local ns = Load()
+    eq(ns.db.filter, "all", "an unknown filter")
+    eq(ns.db.fav, nil, "no favourites")
+    eq(ns.db.chars.bad, nil); eq(ns.db.chars[12], nil)
+    eq(ns.db.chars.Alt.skills[TAILORING], nil, "a rank that is no number")
+    eq(ns.db.chars.Alt.skills[ENCHANTING], 200, "a good rank stays")
+    eq(ns.db.chars.Alt.known[12086], true, "a good recipe stays")
+    eq(ns.db.chars.NoTables.name, nil)
+    eq(ns.db.seen[3][1], 400, "a good price stays")
+    eq(ns.db.seen[1], nil); eq(ns.db.seen[2], nil)
+    eq(ns.cdb.want.i19019, 5, "a good wish stays")
+    local n = 0
+    for _ in pairs(ns.cdb.want) do n = n + 1 end
+    eq(n, 1, "the broken wishes are gone")
+    ns.Wishes(); ns.WishTotals(); ns.Summary(); ns.IsFav(890)
+    ns.AltKnows(12086)
+    W.merchant = { { 12345, 10 } }
+    W.Fire("MERCHANT_SHOW")
+    for key in pairs(ns.PAGES) do ns.ShowPage(key) end
+    W.Fire("MERCHANT_CLOSED")
+end)
+
+test("an empty answer about the professions never wipes what is saved for the other characters", function()
+    local db = {}
+    Fake({ db = db, profs = { [TAILORING] = 300, [ENCHANTING] = 200 } })
+    local ns = Load()
+    ns.Professions()
+    eq(ns.Me().skills[TAILORING], 300)
+    -- the client tells nothing for a moment (a loading screen)
+    local all = W.profs
+    W.profs = {}
+    GetProfessions = function() end
+    ns.Invalidate("skills")
+    ns.Professions()
+    eq(ns.Me().skills[TAILORING], 300, "kept")
+    -- a profession dropped while the other is there is really gone
+    W.profs = all
+    GetProfessions = function() return ENCHANTING end
+    ns.Invalidate("skills")
+    ns.Professions()
+    eq(ns.Me().skills[TAILORING], nil, "unlearned")
+    eq(ns.Me().skills[ENCHANTING], 200)
+end)
+
+test("Buy pressed twice before the bags answer buys once", function()
+    Fake({})
+    local d = Load().Data.world[1][1]
+    Fake({ faction = "Alliance", money = 5000 })
+    local ns = Load()
+    ns.SetWish(ns.Drop(d), true)
+    W.merchant = { { d, 300 } }
+    W.Fire("MERCHANT_SHOW")
+    eq(ns.BuyAllHere(), 1, "bought")
+    eq(ns.BuyAllHere(), 0, "the same click again")
+    ns.BuyWish(ns.WishKey(ns.Drop(d)))
+    W.Fire("BAG_UPDATE_DELAYED") -- some other bag change
+    ns.BuyWish(ns.WishKey(ns.Drop(d)))
+    eq(#W.bought, 1, "one item")
+    -- the game never gave it: a while later the player may try again
+    W.now = W.now + 10
+    ns.BuyWish(ns.WishKey(ns.Drop(d)))
+    eq(#W.bought, 2, "a new try")
+    -- and so at the next visit
+    W.Fire("MERCHANT_CLOSED")
+    W.Fire("MERCHANT_SHOW")
+    ns.BuyWish(ns.WishKey(ns.Drop(d)))
+    eq(#W.bought, 3)
+end)
+
+test("Buy all counts the money of the wishes and of the recipes together", function()
+    Fake({})
+    local ns = Load()
+    local r
+    for i = #ns.lineRows[TAILORING], 1, -1 do
+        local x = ns.lineRows[TAILORING][i]
+        if x.kind == "vendor" and ns.PatternOf(x) and not ns.Gone(x) then r = x break end
+    end
+    local d = ns.Data.world[1][1]
+    Fake({ faction = "Alliance", money = 500, profs = { [TAILORING] = 300 } })
+    ns = Load()
+    -- the game takes the money only once the server answered
+    BuyMerchantItem = function(i) W.bought[#W.bought + 1] = { W.merchant[i][1], 1 } end
+    ns.SetWish(ns.Drop(d), true)
+    W.merchant = { { d, 300 }, { ns.PatternOf(r), 300 } }
+    W.Fire("MERCHANT_SHOW")
+    eq(ns.BuyAllHere(), 1, "the money is there for one")
+    eq(#W.bought, 1)
+end)
+
+test("a PvP piece is bought only when its marks are there too", function()
+    pvpFake({ rank = 0, currency = { [HONOR] = 60000 }, items = { [AV_MARK] = 3 } })
+    local ns = Load()
+    local e = ns.Pvp(PRIEST_HEAD)
+    ns.SetWish(e, true)
+    W.merchant = { { PRIEST_HEAD, 0, true } }
+    W.Fire("MERCHANT_SHOW")
+    eq(ns.BuyAllWishes(), 0, "honor alone does not pay for it")
+    eq(#W.bought, 0)
+    W.items[e.mark] = e.marks
+    W.Fire("BAG_UPDATE_DELAYED")
+    eq(ns.BuyAllWishes(), 1, "with its marks")
+    -- two pieces for the marks of one
+    W.bought = {}
+    local other
+    for _, set in ipairs(ns.PvpSets()) do
+        for _, p in ipairs(set.pieces) do
+            if p.rare.item ~= PRIEST_HEAD and p.rare.side == e.side and p.rare.mark == e.mark then other = p.rare end
+        end
+    end
+    assert(other, "another piece for the same marks")
+    W.items[e.mark] = math.max(e.marks, other.marks)
+    W.Fire("MERCHANT_CLOSED")
+    ns.SetWish(other, true)
+    W.merchant = { { PRIEST_HEAD, 0, true }, { other.item, 0, true } }
+    W.Fire("MERCHANT_SHOW")
+    eq(ns.BuyAllWishes(), 1, "the marks pay for one of them")
+end)
+
+test("a search finds accented letters in any case", function()
+    Fake({})
+    local ns = Load()
+    eq(ns.Fold("RÜSTUNG ÉPÉE ŁUK ŻÓŁTY ЁЛКА ×"), "rüstung épée łuk żółty ёлка ×")
+end)
+
+test("a level gained is read anew by the Faire's turn-ins", function()
+    Fake({ faction = "Alliance" })
+    local ns = Load()
+    local e
+    for _, raw in ipairs(select(1, ns.FairList({ part = "turnin", filter = "all" }))) do
+        local x = raw.entry or raw
+        if (x.ql or 0) > 1 then e = x break end
+    end
+    assert(e, "a turn-in with a level")
+    local level = e.ql - 1
+    UnitLevel = function() return level end
+    ns.Invalidate()
+    eq(ns.FairState(e), "low")
+    level = e.ql
+    W.Fire("PLAYER_LEVEL_UP", level)
+    assert(ns.FairState(e) ~= "low", "the new level counts")
+end)
+
 W.finish()

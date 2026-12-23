@@ -340,10 +340,8 @@ function ns.TacticChannel()
             or (UnitIsGroupAssistant and UnitIsGroupAssistant("player"))) then
             return "RAID_WARNING"
         end
-        return "RAID"
     end
-    if IsInGroup and IsInGroup() then return "PARTY" end
-    return nil
+    return ns.Game.GroupChannel()
 end
 
 local function send(text, channel)

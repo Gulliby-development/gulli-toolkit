@@ -466,6 +466,7 @@ test("the Writs search finds by every word: name, item, trade and zone", functio
     end
     eq(ns.WritMatches(w, "alchemy"), true)
     eq(ns.WritMatches(w, "alchemy nothinglikethis"), false)
+    eq(ns.Fold("RÜSTUNG ÉPÉE ŁUK ŻÓŁTY ЁЛКА ×"), "rüstung épée łuk żółty ёлка ×", "accented letters in any case")
     local all, some = #ns.WritRows(nil, "prof", ""), #ns.WritRows(nil, "prof", "alchemy")
     assert(some > 0 and some < all, "the search narrows the list")
     eq(ns.Fold("ХИНТЕРЛАНД"), "хинтерланд")

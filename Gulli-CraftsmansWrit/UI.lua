@@ -396,16 +396,8 @@ end
 
 -- ---------- Writs ----------
 
--- sort "gain" (the default): the best gain first, the dearest last, writs without a price at
--- the end; "prof": the data's order, by profession.
--- Lower case, Cyrillic too, so a search finds "Хинтерланд" by "хинтерланд".
-function ns.Fold(text)
-    local s = tostring(text or ""):lower()
-    s = s:gsub("\208([\144-\159])", function(c) return "\208" .. string.char(c:byte() + 32) end)
-    s = s:gsub("\208([\160-\175])", function(c) return "\209" .. string.char(c:byte() - 32) end)
-    s = s:gsub("\208\129", "\209\145")
-    return s
-end
+-- Lower case for a search in every language of the addon (the game layer).
+ns.Fold = ns.Game.Fold
 
 -- Does a writ match the search? Every word of it must be in the writ's name, the item it asks
 -- for, its trade, its rank, the customer or the zone the customer stands in.
@@ -422,6 +414,8 @@ function ns.WritMatches(w, text)
     return true
 end
 
+-- sort "gain" (the default): the best gain first, the dearest last, writs without a price at
+-- the end; "prof": the data's order, by profession.
 function ns.WritRows(rank, sort, text)
     local rows = {}
     for _, w in ipairs(ns.Writs()) do
