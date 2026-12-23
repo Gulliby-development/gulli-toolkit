@@ -376,17 +376,20 @@ local function arrived(c)
 end
 
 -- Taking ends while the last take is still on its way: it counts once its thing is here, now or
--- a moment later. `after` runs when that is known.
-local function settleLast(t, after)
-    local c, visit = t and t.last, ns.visit
-    after = after or function() end
-    if not c then return after() end
+-- a moment later. ns.settling is such a take; its `after` runs when it is known.
+local function settleLast(t)
+    local c = t and t.last
+    if not c then return end
     t.last = nil
-    if arrived(c) then done(t, c, visit) return after() end
-    C_Timer.After(TIMEOUT, function()
-        if arrived(c) then done(t, c, visit) end
-        after()
-    end)
+    local s = { visit = ns.visit }
+    function s.finish()
+        if ns.settling ~= s then return end
+        ns.settling = nil
+        if arrived(c) then done(t, c, s.visit) end
+        if s.after then s.after() end
+    end
+    ns.settling = s
+    if arrived(c) then s.finish() else C_Timer.After(TIMEOUT, s.finish) end
 end
 
 -- Take all, one thing per step, the next step when the inbox says it changed (or after
@@ -400,6 +403,8 @@ end
 -- to `want` (it returns true then), so that taking further things makes room for those letters.
 function ns.TakeAll(letters, kind, want, more)
     if ns.taking then return end
+    -- a take still on its way may be asked for again now: one arrival counts once
+    if ns.settling then ns.settling.finish() end
     local t = { items = 0, failed = 0, skip = {}, refused = {}, start = money(), tries = 0, kind = kind,
                 want = want, more = more }
     if letters then
@@ -519,11 +524,14 @@ function ns.Closed()
     local t, visit, was = ns.taking, ns.visit, ns.open
     ns.open, ns.taking = false, nil
     if was then
-        settleLast(t, function()
+        local function tell()
             if visit.money > 0 or visit.items > 0 then
                 notify(L.VISIT:format(visit.items, ns.Money(visit.money), ns.Money(visit.sold)))
             end
-        end)
+        end
+        settleLast(t)
+        -- also a take a pause ended a moment ago
+        if ns.settling and ns.settling.visit == visit then ns.settling.after = tell else tell() end
     end
     if ns.HidePanel then ns.HidePanel() end
 end

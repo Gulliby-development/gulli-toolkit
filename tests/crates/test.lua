@@ -589,7 +589,43 @@ test("a crate put into the bank or a letter with its items is not a fill", funct
     W.bags = {}
     W.Fire("BAG_UPDATE_DELAYED")
     eq(#ns.db.history, 1, "a refused letter took nothing")
+
+    -- the letter took what nobody watched: its note never eats a later fill
+    letter = { { WB, 10 } }
+    ns = start({ [WB] = 10 })
+    ns.NoteSent()
+    W.bags = {}
+    W.Fire("BAG_UPDATE_DELAYED")
+    W.bags = { [FLOWER] = 1, [WB] = 10 }
+    W.Fire("BAG_UPDATE_DELAYED")
+    W.bags = {}
+    W.Fire("BAG_UPDATE_DELAYED")
+    eq(#ns.db.history, 1, "a fill after a letter without a crate in the bags")
+
+    -- the bags got as many as the letter took: once it is sent, the note runs out soon
+    ns = start({ [FLOWER] = 1, [WB] = 10 })
+    ns.NoteSent()
+    W.Fire("MAIL_SEND_SUCCESS")
+    W.now = W.now + 3
+    W.bags = {}
+    W.Fire("BAG_UPDATE_DELAYED")
+    eq(#ns.db.history, 1, "the note of a sent letter runs out")
     GetSendMailItem = nil
+end)
+
+test("what leaves the bags during a pause is never a fill", function()
+    Fake({ bags = { [FLOWER] = 1, [WB] = 10 }, names = names() })
+    local reg
+    GulliToolkit = { Register = function(t) reg = t end }
+    local ns = Load()
+    GulliToolkit = nil
+    W.Fire("PLAYER_ENTERING_WORLD")
+    reg.pause(true)
+    W.bags = {}
+    W.Fire("BAG_UPDATE_DELAYED")
+    reg.pause(false)
+    W.Fire("BAG_UPDATE_DELAYED")
+    eq(#ns.db.history, 0)
 end)
 
 test("the history knows what the auction house got for a crate", function()

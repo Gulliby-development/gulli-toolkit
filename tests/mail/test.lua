@@ -306,6 +306,40 @@ test("the take on its way when the mailbox closes counts for that visit", functi
     eq(ns.visit.items, 0, "and the new one starts at nothing")
 end)
 
+test("a take on its way at a pause or a quick reopening counts once", function()
+    local function start()
+        Fake({ inbox = { { sender = "Bob", items = { 5 } } } })
+        local reg
+        local fed = {}
+        GulliToolkit = { Register = function(t) reg = t end, Notify = function(_, text) fed[#fed + 1] = text end }
+        local ns = Load()
+        W.Fire("MAIL_SHOW")
+        W.slow = {}
+        ns.TakeAll()
+        return ns, reg, fed
+    end
+    local ns, reg, fed = start()
+    reg.pause(true)
+    W.Fire("MAIL_CLOSED")
+    W.Answer()
+    W.RunTimers()
+    eq(ns.visit.items, 1)
+    eq(#fed, 1, "paused, then closed: the visit is told with its last take")
+    ns, reg, fed = start()
+    W.Fire("MAIL_CLOSED")
+    W.Fire("MAIL_SHOW")
+    ns.TakeAll() -- asks for the same thing again
+    W.slow[2] = nil -- the server answers only the first
+    W.Answer()
+    W.slow = nil
+    W.Drain()
+    GulliToolkit = nil
+    local n = 0
+    for _, e in ipairs(ns.db.log) do n = n + e.items end
+    eq(n, 1, "one arrival, one take")
+    eq(ns.visit.items, 1)
+end)
+
 test("letters that run out soon: a warning here, and on the other characters at login", function()
     Fake({ name = "Bank", inbox = { { sender = "Bob", items = { 1 }, days = 1.5 }, { sender = "Ann", money = 5, days = 20 } } })
     local ns = Load()
