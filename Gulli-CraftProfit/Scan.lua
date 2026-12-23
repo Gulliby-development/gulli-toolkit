@@ -2134,7 +2134,10 @@ local function mendPin(p)
     return true
 end
 local function mendRun(e)
-    return type(e) == "table" and num(e.from) and num(e.to) and num(e.net)
+    if type(e) ~= "table" or not (num(e.from) and num(e.to) and num(e.net)) then return false end
+    numsOr(e, "real", "skill")
+    if type(e.prof) ~= "string" then e.prof = nil end
+    return true
 end
 function ns.MendData(db, char)
     for _, k in ipairs({ "prefs", "vendor", "trainer", "trainerReq", "tools", "gather", "skip", "lots", "pins" }) do tableIn(db, k) end

@@ -21,7 +21,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CODES = ("W111", "W112", "W121", "W122", "W221", "W314", "W511", "W571")
-READ = ("W113", "W143")
+READ = ("W113",)
 GLOBALS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "globals.txt")
 OURS = re.compile(r"^(Gulli\w*|SLASH_GULLI\w*|BINDING_\w+)$")
 GAME_TABLES = {"SlashCmdList", "StaticPopupDialogs", "ChatFrame_DisplayTimePlayed"}
@@ -60,6 +60,9 @@ def main():
     for line in out:
         m = re.search(r"\((W\d+)\)", line)
         code = m and m.group(1)
+        if code == "W143":  # string.fnd: the libraries of Lua are known whole
+            bad.append(line)
+            continue
         g = re.search(r"variable '?([\w.]+)'?", line) if code else None
         name = g and g.group(1).split(".")[0]
         if code in READ and name and OURS.match(name):

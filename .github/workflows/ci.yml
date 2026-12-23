@@ -193,14 +193,22 @@ jobs:
   fix-has-test:
     if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'bugfix/')
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
+          fetch-depth: 2
 
+      # The checkout is the merge with main, so its first parent is main as it is now. The
+      # description is read anew, so a line added to it counts when the job runs again.
       - name: The bug cannot come back unseen
         env:
-          PR_BODY: ${{ github.event.pull_request.body }}
-          BASE: ${{ github.event.pull_request.base.sha }}
-        run: python3 tools/review/places.py --fix "$BASE"
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          PR_BODY="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER" --jq '.body // ""')"
+          export PR_BODY
+          python3 tools/review/places.py --fix HEAD^1

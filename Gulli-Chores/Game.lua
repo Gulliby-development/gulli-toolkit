@@ -292,6 +292,11 @@ function G.SpecId()
     local C = C_SpecializationInfo
     local active, info = C and C.GetSpecialization or GetSpecialization, C and C.GetSpecializationInfo or GetSpecializationInfo
     if not (active and info) then return nil end
+    -- a class that picks no specialization still has a default one there, which says nothing
+    if C and C.IsSpecSelectionEnabled and UnitClass then
+        local fine, on = pcall(C.IsSpecSelectionEnabled, (select(3, UnitClass("player"))))
+        if fine and on == false then return nil end
+    end
     local ok, i = pcall(active)
     if not ok or type(i) ~= "number" then return nil end
     local fine, id = pcall(info, i)

@@ -39,7 +39,7 @@ Take each new or changed function and ask only the lines that fit it.
 
 ## 3. Is it tested, and does the test tell the truth
 
-- The new case fails without the change. Try it: `git stash push -- Gulli-<Name>`, run the test, `git stash pop`.
+- The new case fails without the change. Try it in a copy, so nobody's work is moved: `git worktree add /tmp/review-old origin/main`, copy the new test there, run it, then `git worktree remove --force /tmp/review-old`.
 - The fake client does what the game does: it answers later, refuses, has items it does not know. A fake that offers a call the client lacks hides the bug (`python3 tools/apicheck/check.py`).
 - A bug fix has its guard (step 5 of the [file-issue skill](../file-issue/SKILL.md)).
 - Run `sh tools/ci/tests.sh -q`, `python3 tools/ci/patterns.py` and `python3 tools/ci/texts.py`.

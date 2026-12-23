@@ -1231,6 +1231,13 @@ local function mendSaves(db)
     if not text(db.realm) then db.realm = nil end
     tables(db.alts, 2)
     tables(db.profs, 3)
+    for _, sides in pairs(db.profs) do
+        for _, chars in pairs(sides) do
+            for _, ranks in pairs(chars) do
+                for line, rank in pairs(ranks) do if not number(rank) then ranks[line] = nil end end
+            end
+        end
+    end
     tables(db.chars, 2)
     for _, chars in pairs(db.chars) do
         for _, c in pairs(chars) do

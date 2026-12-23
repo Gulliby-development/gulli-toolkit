@@ -78,17 +78,20 @@ jobs:
           python3 tools/health/forever_content.py /tmp/questiedb --att /tmp/att --out /tmp/forever.md
           cat /tmp/forever.md >> "$GITHUB_STEP_SUMMARY"
 
+      # a failure is told at the end: the pull request is where it gets fixed
       - name: Tests on the new data
+        id: tests
         run: |
           sudo apt-get install -y lua5.1 > /dev/null
           rc=0
           sh tools/ci/tests.sh -q || rc=1
           python3 tools/items/check.py || { echo "::error::an item list names an item WoW Forever does not give"; rc=1; }
-          exit $rc
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
 
       - name: Pull request when the data changed
         env:
           GH_TOKEN: ${{ github.token }}
+          TESTS: ${{ steps.tests.outputs.rc }}
         run: |
           if git diff --quiet; then echo "The data did not change."; exit 0; fi
           changed=$(git diff --name-only | tr '\n' ' ')
@@ -100,6 +103,7 @@ jobs:
           git commit -qam "Game data from QuestieDB $QUESTIEDB"
           git push -q origin "$branch"
           body="The weekly data job rebuilt Data.lua from QuestieDB $QUESTIEDB and Skillet-Classic. Changed: $changed. Bump the version of each changed module in this pull request before you merge, then release them."
+          if [ "$TESTS" != 0 ]; then body="$body The tests fail on the new data: fix that here first."; fi
           if ! gh pr create --base main --head "$branch" --title "Game data from QuestieDB $QUESTIEDB" --body "$body"; then
             gh issue create --title "Game data changed (QuestieDB $QUESTIEDB)" --body "Priority: P1
 
@@ -131,3 +135,7 @@ jobs:
           elif [ -n "$num" ]; then
             gh issue close "$num" --reason completed --comment "Every module keeps up with the Forever data again."
           fi
+
+      - name: The tests passed
+        if: steps.tests.outputs.rc != '0'
+        run: echo "::error::the tests fail on the new data, see the step Tests on the new data"; exit 1

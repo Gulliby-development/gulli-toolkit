@@ -280,7 +280,7 @@ function ns.CardInfo(c, key, now)
         -- "93% / 180%": what is there, then what it can hold, both as a share of a level
         local have, cap = math.floor(r * 100), math.floor(max * 100 + 0.5)
         info.rested = { have .. "%" .. S.Hex(S.MUTED) .. " / " .. cap .. "%|r", tone and S[tone] or S.TEXT, sub, r / max }
-        info.restedOf = L.TIP_RESTED:format(have, cap)
+        info.restedOf = L.TIP_RESTED_NOW:format(have, cap)
     end
     local well
     info.restedLabel, well, info.restedBuff = ns.RestedLabel(c)

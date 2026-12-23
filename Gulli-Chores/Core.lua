@@ -1941,7 +1941,13 @@ function ns.CleanSaved()
         for _, k in ipairs({ "cooldowns", "cdTrade" }) do if c[k] then keepKind(c[k], "number") end end
         for _, k in ipairs({ "items", "bank" }) do if c[k] then keepKind(c[k], "number", "number") end end
         for _, k in ipairs({ "cdProf", "cdNames" }) do if c[k] then keepKind(c[k], "string") end end
-        if c.cdOther then keepKind(c.cdOther, "table", "number") end
+        if c.cdOther then
+            keepKind(c.cdOther, "table", "number")
+            for rid, o in pairs(c.cdOther) do
+                if type(o.prof) ~= "string" then o.prof = nil end
+                if type(o.name) ~= "string" then c.cdOther[rid] = nil end -- its name is all the player sees
+            end
+        end
         if c.reps then
             keepKind(c.reps, "table")
             for k, r in pairs(c.reps) do if type(r.r) ~= "number" then c.reps[k] = nil end end

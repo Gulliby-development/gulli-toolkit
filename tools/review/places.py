@@ -46,6 +46,8 @@ def changes(base):
         elif name and line[:1] in "+-" and not line.startswith(("+++", "---")):
             out[name].append(line)
     for f in git("ls-files", "--others", "--exclude-standard").splitlines():
+        if f.endswith("/"):  # another repository inside this one
+            continue
         with open(os.path.join(ROOT, f), encoding="utf-8", errors="replace") as h:
             out[f] = ["+" + x for x in h.read().splitlines()]
     return {f: v for f, v in out.items() if not COPIES.match(f)}
@@ -89,7 +91,7 @@ def fix(base):
         return 0
     if any(f.startswith(("tests/", "tools/")) for f in changed):
         return 0
-    why = re.search(r"^No test:\s*(\S.{9,})", os.environ.get("PR_BODY", ""), re.M)
+    why = re.search(r"^[-*\s]*No test:\s*(\S.{9,})", os.environ.get("PR_BODY", ""), re.M)
     if why:
         print("No test: " + why.group(1))
         return 0

@@ -410,10 +410,7 @@ function ns.SendState(channel, target)
     return send("S\t" .. ns.Short(c), channel, target)
 end
 
-local function groupChannel()
-    if IsInRaid and IsInRaid() then return "RAID" end
-    if IsInGroup and IsInGroup() then return "PARTY" end
-end
+local groupChannel = ns.Game.GroupChannel
 
 -- Asks the guild (or the group) for their attunements.
 function ns.AskGuild()

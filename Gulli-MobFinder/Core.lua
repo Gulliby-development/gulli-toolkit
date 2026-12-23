@@ -681,7 +681,14 @@ function ns.Mend(d)
         if type(e.who) ~= "string" then e.who = nil end
     end
     for k, info in pairs(d.mobs) do
-        if type(k) ~= "string" or type(info) ~= "table" then d.mobs[k] = nil end
+        if type(k) ~= "string" or type(info) ~= "table" then
+            d.mobs[k] = nil
+        else
+            for _, n in ipairs({ "npc", "count", "at" }) do
+                if type(info[n]) ~= "number" or info[n] ~= info[n] then info[n] = nil end
+            end
+            if type(info.zone) ~= "string" then info.zone = nil end
+        end
     end
     -- Until 2026-12-23 a key kept its capital letters with accents ("Ä"): it moves to its new form.
     local moved = {}

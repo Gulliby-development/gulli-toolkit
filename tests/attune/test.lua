@@ -429,4 +429,14 @@ test("group and guild only: a stranger's whisper gets no answer and is not kept"
     eq(n, ns.OTHERS_MAX, "at most OTHERS_MAX players are kept")
 end)
 
+test("a group the game made is asked on its own channel", function()
+    local W = Fake({ party = { "Bob" } })
+    local ns = Load()
+    ns.Scan()
+    W.finder = true
+    W.Fire("CHAT_MSG_ADDON", "GulliAT", "H", "INSTANCE_CHAT", "Bob-Realm")
+    for _, a in ipairs(W.addon) do assert(a.channel ~= "PARTY" and a.channel ~= "RAID", "sent on " .. tostring(a.channel)) end
+    eq(#W.addon > 0, true)
+end)
+
 W.finish()

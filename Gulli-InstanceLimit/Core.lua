@@ -914,7 +914,14 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4, ...)
     elseif event == "GROUP_LEFT" or event == "GROUP_JOINED" then
         ns.Reopen()
         wipe(ns.group)
-        if event == "GROUP_JOINED" and ns.db.sync then sendAddon("HELLO", groupChannel()); ns.Share() end
+        if event == "GROUP_JOINED" and ns.db.sync then
+            -- a moment later: the event may come before the client counts us as grouped
+            C_Timer.After(1, function()
+                if ns.paused or not groupChannel() then return end
+                sendAddon("HELLO", groupChannel())
+                ns.Share()
+            end)
+        end
     else
         -- a1: a real login, a2: a /reload. Only leaving the game starts a new session for the
         -- hub's card.

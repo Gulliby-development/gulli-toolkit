@@ -107,7 +107,7 @@ SHARED = re.compile(r"/(Skin\.lua|Game\.lua|Media/.*)$")
 
 
 def unreleased(folder, tag):
-    """The module's own files that differ from its released tag, and when the last one changed."""
+    """The module's own files that differ from its released tag, and when the first change after it came to main."""
     def git(*args):
         return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True)
     diff = git("diff", "--name-only", tag, "HEAD", "--", folder)
@@ -116,8 +116,8 @@ def unreleased(folder, tag):
     files = [f for f in diff.stdout.splitlines() if folder == "Gulli-Toolkit" or not SHARED.search(f)]
     if not files:
         return [], None
-    at = git("log", "-1", "--format=%ct", "--", *files).stdout.strip()
-    return files, datetime.datetime.fromtimestamp(int(at), datetime.timezone.utc) if at else None
+    at = git("log", "--first-parent", "--format=%ct", tag + "..HEAD", "--", *files).stdout.split()
+    return files, datetime.datetime.fromtimestamp(int(at[-1]), datetime.timezone.utc) if at else None
 
 
 def main():

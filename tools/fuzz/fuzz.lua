@@ -274,6 +274,7 @@ do
     fh:close()
 end
 local BASE = { class = "MAGE" }
+local loadError
 local function start(spec, saves)
     math.randomseed(1)
     issecretvalue = nil
@@ -288,7 +289,8 @@ local function start(spec, saves)
         GulliToolkit = { Register = function(a, b) info = b or a end, IsProtected = function() return false end, Notify = function() end }
     end
     local ns
-    try("load", function() ns = Load() end)
+    local ok, err = try("load", function() ns = Load() end)
+    if not ok and not saves then loadError = loadError or (realType(err) == "table" and err.e or err or "error") end
     if not LOADED then fire("ADDON_LOADED", ADDON) end
     return ns, info
 end
@@ -393,13 +395,30 @@ end
 -- what the game hides of other units, laid over the fake client's own answers
 local function hideUnits()
     for name, back in pairs(API.secret) do
-        local orig = _G[name]
+        local space, fn = name:match("^([%w_]+)%.([%w_]+)$")
+        local home = space and _G[space] or not space and _G
+        fn = fn or name
+        local orig = realType(home) == "table" and rawget(home, fn)
         if realType(orig) == "function" then
-            _G[name] = function(unit, ...)
+            home[fn] = function(unit, ...)
                 local r = { orig(unit, ...) }
                 if unit == "player" and name:find("^Unit") then return unpack(r, 1, 12) end
                 for i = 1, #back do if back:sub(i, i) == "1" and r[i] ~= nil then r[i] = hide(r[i]) end end
                 return unpack(r, 1, 12)
+            end
+        end
+    end
+    -- an aura is a table: the client's list names no fields, so they are hidden here
+    local A = realType(C_UnitAuras) == "table" and C_UnitAuras or {}
+    for _, fn in ipairs({ "GetAuraDataByIndex", "GetAuraDataBySpellName", "GetBuffDataByIndex", "GetPlayerAuraBySpellID" }) do
+        local orig = rawget(A, fn)
+        if realType(orig) == "function" then
+            A[fn] = function(...)
+                local a = orig(...)
+                if realType(a) ~= "table" then return a end
+                local out = {}
+                for k, v in pairs(a) do out[k] = (k == "auraInstanceID" or realType(v) == "table") and v or hide(v) end
+                return out
             end
         end
     end
@@ -502,7 +521,14 @@ if LIST then
     realExit(0)
 end
 for p in pairs(knownPlace) do
-    if not hit[p] then write("  ", ONE, " ", p, " does not break any more: take its line out of tools/fuzz/known.txt\n") end
+    if not hit[p] then write("  ", ONE, " ", p, " does not break any more: take its line out of tools/fuzz/known.txt\n"); count = count + 1 end
+end
+if loadError then
+    write("  ", ONE, " does not load here, so nothing was checked: ", tostring(loadError), "\n")
+    count = count + 1
+elseif #events == 0 or (#samples == 0 and #SAVED > 0) then
+    write("  ", ONE, " nothing was checked: ", #events, " events, ", #samples, " saves\n")
+    count = count + 1
 end
 write(realFormat("%-14s %3d events, %3d broken saves, %d problems\n", ONE, #events, #todo, count))
 realExit(count == 0 and 0 or 1)

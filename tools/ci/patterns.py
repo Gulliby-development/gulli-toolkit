@@ -23,7 +23,7 @@ ALLOW = "tools/ci/patterns.txt"
 RULES = [
     ("own-name", r'[=~]=\s*UnitName\("player"\)|UnitName\("player"\)\s*[=~]=',
      "a WoW Forever name can have a surname that UnitName leaves out: ns.Game.IsMe(name)"),
-    ("group-channel", r'"RAID"\s*\)?\s+or\s+"PARTY"|"PARTY"\s*\)?\s+or\s+"RAID"',
+    ("group-channel", r'"RAID"\s*\)?\s+or\s+"PARTY"|"PARTY"\s*\)?\s+or\s+"RAID"|return\s+"(?:RAID|PARTY)"',
      "a group of the group finder has INSTANCE_CHAT only: ns.Game.GroupChannel()"),
     ("and-nil-or", r'\band\s+(?:nil|false)\s+or\b',
      "'x and nil or y' is always y: write 'not x and y or nil'"),
@@ -49,6 +49,10 @@ RULES = [
 ]
 
 
+# a comment, but not two dashes inside a text
+COMMENT = re.compile(r'("(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\')|--.*')
+
+
 def files():
     for path in sorted(glob.glob("Gulli-*/**/*.lua", recursive=True)):
         base = os.path.basename(path)
@@ -64,7 +68,7 @@ def find():
     found = {}
     for path in files():
         with open(path, encoding="utf-8", errors="replace") as f:
-            lines = [line.split("--", 1)[0] for line in f]
+            lines = [COMMENT.sub(lambda m: m.group(1) or "", line) for line in f]
         whole = None
         for rule in RULES:
             name, look, message = rule[:3]

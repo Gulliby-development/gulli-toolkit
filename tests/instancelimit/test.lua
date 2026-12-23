@@ -373,6 +373,7 @@ test("in a group of the group finder the module talks on its own channel, and al
     local n = #W.addon
     W.group, W.finder = false, false
     W.Fire("GROUP_JOINED")
+    W.RunTimers()
     eq(#W.addon, n, "nothing goes out without a group")
 end)
 
