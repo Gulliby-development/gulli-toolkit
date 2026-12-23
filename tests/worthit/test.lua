@@ -362,7 +362,9 @@ test("the list: groups in order, and the three switches", function()
     ns.SetHidden(2, true)
     eq(select(2, ns.List()), 2, "a hidden reward")
     eq(select(2, ns.List("ammo")), 0, "a kind with nothing")
+    ns.db.trackerMax = 700
     ns.Reset()
+    eq(ns.db.trackerMax, nil, "the tracker's height too")
     eq(select(2, ns.List()), 3, "the defaults are back")
 end)
 
@@ -377,6 +379,15 @@ test("what the open rewards add together, for the hub's line", function()
     eq(line, "+8 slots, rewards: 2"); eq(tile.value, "+8")
     W.bags = { 14, 14, 14, 14 }
     eq(ns.Summary(), nil, "nothing beats the bags")
+end)
+
+test("a waypoint the player set since stays when the guide stops", function()
+    Fake({ level = 20, zone = WESTFALL, x = 50, y = 50, slots = { [POUCH] = 10 } })
+    local ns = Load()
+    assert(ns.StartGuide({ BLANCHY }))
+    C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(WESTFALL, 0.1, 0.2))
+    ns.StopGuide()
+    eq(W.cleared, 0); eq(W.way.x, 0.1)
 end)
 
 test("the guide pins who gives the quest, then its work, then who takes it back", function()

@@ -1220,6 +1220,29 @@ test("every module gives its window to the hub, in a size the hub has room for",
     assert(n > 0, "found the modules")
 end)
 
+test("the game layer: a guide clears the map waypoint only while it is its own", function()
+    Fake({ addons = {} })
+    local G = Load().Game
+    local saved, way, hidden = C_Map, nil, nil
+    C_Map = { GetUserWaypoint = function() return way end, ClearUserWaypoint = function() way = nil end }
+    local function set(m, x, y) way = { uiMapID = m, position = { x = x, y = y } } end
+    set(1411, 0.5003, 0.4)
+    eq(G.ClearWaypoint(1411, 0.5, 0.4), true); eq(way, nil)
+    eq(G.ClearWaypoint(1411, 0.5, 0.4), false, "none there")
+    set(1411, 0.52, 0.4)
+    eq(G.ClearWaypoint(1411, 0.5, 0.4), false, "the player's, on the same map"); assert(way)
+    set(1412, 0.5, 0.4)
+    eq(G.ClearWaypoint(1411, 0.5, 0.4), false, "another map"); assert(way)
+    set(1411, 0.5, 0.4)
+    hidden = way.position
+    issecretvalue = function(v) return v == hidden end
+    eq(G.ClearWaypoint(1411, 0.5, 0.4), false, "a hidden place"); assert(way)
+    issecretvalue = nil
+    C_Map.GetUserWaypoint = nil
+    eq(G.ClearWaypoint(1411, 0.5, 0.4), false, "a client that cannot tell"); assert(way)
+    C_Map = saved
+end)
+
 test("the game layer: secret values, combat, money, and every module loads it first", function()
     Fake({ addons = {} })
     local ns = Load()

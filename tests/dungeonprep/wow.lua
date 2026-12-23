@@ -191,7 +191,9 @@ function Fake(spec)
             end
             return out
         end,
-        SetUserWaypoint = function(p) W.pins[#W.pins + 1] = p end,
+        SetUserWaypoint = function(p) W.pins[#W.pins + 1] = p; W.way = p end,
+        ClearUserWaypoint = function() W.way = nil end,
+        GetUserWaypoint = function() return W.way and { uiMapID = W.way.map, position = { x = W.way.x, y = W.way.y } } end,
     }
     UiMapPoint = { CreateFromCoordinates = function(id, x, y) return { map = id, x = x, y = y } end }
     C_SuperTrack = { SetSuperTrackedUserWaypoint = function() end }

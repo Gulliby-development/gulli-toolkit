@@ -399,6 +399,44 @@ test("group: who else has the quest, share it, the TomTom arrow", function()
     TomTom = nil
 end)
 
+test("the guide takes only its own map pin away when it stops", function()
+    local W = Fake({ areas = AREAS, map = { maps = MAPS } })
+    local ns = Load()
+    local nogg = { who = "Nogg", zone = "Orgrimmar", x = 76, y = 25 }
+    ns.SetPin(nogg)
+    ns.StopGuide()
+    eq(W.way, nil, "its own pin goes")
+    ns.SetPin(nogg)
+    C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(1454, 0.1, 0.2))
+    ns.StopGuide()
+    eq(W.way.x, 0.1, "one the player set since stays")
+    ns.SetPin(nogg, true)
+    ns.StopGuide()
+    eq(W.way.x, 0.76, "and so does one the player clicked for")
+end)
+
+test("after a /reload inside, leaving the dungeon still reminds", function()
+    local W = Fake({ active = { [168] = true }, complete = { [168] = true }, instance = "party",
+                     areas = { [1519] = "Stormwind City" }, map = { maps = MAPS } })
+    Load()
+    W.Fire("PLAYER_ENTERING_WORLD", false, true)
+    eq(#W.printed, 0)
+    W.instance = "none"
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    eq(#W.printed, 1, "the hand-in line")
+end)
+
+test("a zone list the game gave empty is asked for again", function()
+    local W = Fake({ areas = AREAS, map = { maps = MAPS } })
+    local ns = Load()
+    local get = C_Map.GetMapChildrenInfo
+    C_Map.GetMapChildrenInfo = function() return {} end
+    local nogg = { who = "Nogg", zone = "Orgrimmar", x = 76, y = 25 }
+    eq(ns.SetPin(nogg), false)
+    C_Map.GetMapChildrenInfo = get
+    eq(ns.SetPin(nogg), true)
+end)
+
 test("hub: a summary line, reset and the switches", function()
     local reg
     Fake({ level = 18, active = { [168] = true } })

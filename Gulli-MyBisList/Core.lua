@@ -1556,7 +1556,8 @@ local function toast(o)
     if S and S.Toast then S.Toast(o) end
 end
 
--- A list item that came into the bags and beats what is worn, told once per item.
+-- The items that came into the bags and beat what is worn, each told once.
+local NEW_NAMES = 2 -- the names one notice has room for
 function ns.CheckBags(first)
     if not ns.cdb or ns.paused then return 0 end
     local lists = ns.NoticeLists()
@@ -1571,9 +1572,17 @@ function ns.CheckBags(first)
         end
     end
     if first or #fresh == 0 then return 0 end
-    local r = fresh[1]
-    local text = L.NEW_BAG:format(ns.ItemName(r.have), r.haveRank, L["SLOT_" .. r.slot])
-    if GulliToolkit and GulliToolkit.Notify then GulliToolkit.Notify("MyBisList", text) end
+    -- several at once (a quest's rewards, the mail): a line each in the hub, one notice for all
+    local r, names, text = fresh[1], {}, nil
+    for i, f in ipairs(fresh) do
+        local line = L.NEW_BAG:format(ns.ItemName(f.have), f.haveRank, L["SLOT_" .. f.slot])
+        text = text or line
+        if i <= NEW_NAMES then names[i] = ns.ItemName(f.have) end
+        if GulliToolkit and GulliToolkit.Notify then GulliToolkit.Notify("MyBisList", line) end
+    end
+    if #fresh > 1 then
+        text = L.NEW_BAGS:format(table.concat(names, ", ") .. (#fresh > NEW_NAMES and ", ..." or ""))
+    end
     if ns.db.notify then
         toast({ key = "bag", icon = ns.ItemIcon(r.have), title = L.TITLE, text = text, seconds = 10,
                 buttons = { { text = L.OPEN, onClick = function() ns.Show(r.slot) end } } })

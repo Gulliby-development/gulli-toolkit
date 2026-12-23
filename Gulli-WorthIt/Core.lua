@@ -807,7 +807,16 @@ function ns.MapOfZone(name)
             end
         end
     end
-    return mapOfZone[name]
+    local id = mapOfZone[name]
+    if not next(mapOfZone) then mapOfZone = nil end -- the game told no maps yet: ask again
+    return id
+end
+
+-- Takes our map pin away when the guide lets go of it; one the player set since stays.
+local function unpin()
+    local p = ns.pinned
+    ns.pinned = nil
+    if p then ns.Game.ClearWaypoint(p[1], p[2], p[3]) end
 end
 
 function ns.SetPin(stop, open)
@@ -823,7 +832,7 @@ function ns.SetPin(stop, open)
             { title = stop.who, from = "Gulli-WorthIt" })
         if ok then ns.tomtom = uid end
     end
-    ns.pinned = true
+    ns.pinned = { id, stop.x / 100, stop.y / 100 }
     if open then ns.OpenMap(id) end
     return true
 end
@@ -869,8 +878,7 @@ end
 function ns.StopGuide()
     if ns.cdb then ns.cdb.guide = nil end
     if GulliHUD and GulliHUD.guide and GulliHUD.guide.owner == "WorthIt" then GulliHUD.guide = nil end
-    if ns.pinned and MAP.ClearUserWaypoint then MAP.ClearUserWaypoint() end
-    ns.pinned = nil
+    unpin()
     ns.ClearTomTom()
     ns.stop = nil
     if ns.RefreshTracker then ns.RefreshTracker() end
@@ -1346,8 +1354,9 @@ end
 function ns.Reset()
     for k, v in pairs(ns.DEFAULTS) do ns.db[k] = v end
     ns.db.hidden = {}
-    ns.db.trackerPoint = nil
+    ns.db.trackerPoint, ns.db.trackerMax = nil, nil
     if ns.PlaceTracker then ns.PlaceTracker() end
+    if ns.RefreshTracker then ns.RefreshTracker() end
     if ns.Refresh then ns.Refresh() end
 end
 
