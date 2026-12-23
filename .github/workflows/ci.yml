@@ -43,14 +43,20 @@ jobs:
       - name: A module reads another one only through its public global
         run: python3 tools/ci/other_saves.py
 
+      - name: Every text a module asks for exists
+        run: python3 tools/ci/texts.py
+
+      - name: No bug the addons already had (tools/ci/patterns.py)
+        run: python3 tools/ci/patterns.py
+
+      - name: The impact map names places that exist
+        run: python3 tools/review/places.py --check
+
       - name: Every hand-made item list names only items WoW Forever gives
         run: python3 tools/items/check.py
 
       - name: Tests on a fake WoW client
-        run: |
-          rc=0
-          for t in tests/*/test.lua; do echo "== $t"; lua5.1 "$t" || rc=1; done
-          exit $rc
+        run: sh tools/ci/tests.sh
 
       - name: Nothing heavy before the player opens anything (file load, login)
         run: lua5.1 tools/ci/load_cost.lua
@@ -70,7 +76,7 @@ jobs:
       - name: Client API (events and functions the WoW Forever client has)
         run: |
           git clone -q --depth 1 --branch forever --filter=blob:none --sparse https://github.com/Gethe/wow-ui-source /tmp/wus
-          git -C /tmp/wus sparse-checkout set Interface/AddOns/Blizzard_APIDocumentationGenerated
+          git -C /tmp/wus sparse-checkout set --no-cone '/Interface/AddOns/Blizzard_APIDocumentationGenerated/' '/Interface/AddOns/Blizzard_Deprecated*/'
           echo "Client build: $(git -C /tmp/wus log -1 --format=%s)"
           python3 tools/apicheck/check.py /tmp/wus/Interface/AddOns/Blizzard_APIDocumentationGenerated
 
@@ -151,6 +157,20 @@ jobs:
             done
           done
 
+  # Hidden (secret) values in every event, and saved variables with values of another kind.
+  fuzz:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Lua 5.1
+        run: sudo apt-get install -y lua5.1 > /dev/null
+
+      - name: Every module on hidden values and broken saves
+        run: lua5.1 tools/fuzz/fuzz.lua
+
   # Branch names follow AGENTS.md: feature/<name> or bugfix/<name>.
   branch-name:
     if: github.event_name == 'pull_request'
@@ -168,3 +188,27 @@ jobs:
           case "$HEAD_REF" in
             */patch|*/update|*/project-thread) echo "::error::Branch '$HEAD_REF' has a generic name. Name the task."; exit 1 ;;
           esac
+
+  # A bug fix brings a test or a check, or says in its description why it cannot.
+  fix-has-test:
+    if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'bugfix/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      # The checkout is the merge with main, so its first parent is main as it is now. The
+      # description is read anew, so a line added to it counts when the job runs again.
+      - name: The bug cannot come back unseen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          PR_BODY="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER" --jq '.body // ""')"
+          export PR_BODY
+          python3 tools/review/places.py --fix HEAD^1

@@ -395,7 +395,7 @@ test("Legacy's Well Rested makes rested XP grow faster and hold more, per charac
     -- the tile says what it can hold, and the talent's percent shines as a buff
     eq(info.restedBuff, 120)
     assert(info.rested[1]:find(" / 180%", 1, true), "value with its cap: " .. info.rested[1])
-    assert(info.restedTip:find(ns.L.TIP_RESTED:format(math.floor(ns.RestedNow(alt, 100000) * 100), 180), 1, true), "tip says the cap")
+    assert(info.restedTip:find(ns.L.TIP_RESTED_NOW:format(math.floor(ns.RestedNow(alt, 100000) * 100), 180), 1, true), "tip says the cap")
     local lit = ns.RestedLabelText(info.restedLabel, info.restedBuff)
     assert(lit:find(ns.Skin.Hex(ns.BUFF_COLOR) .. "120%|r", 1, true), "lit label: " .. lit)
     eq(ns.RestedLabelText(ns.L.TILE_RESTED, nil), ns.Skin.Upper(ns.L.TILE_RESTED))
@@ -2169,6 +2169,15 @@ test("broken saves: every page and alert still works and no character is lost", 
     ns.CheckAlerts(); ns.PruneAlerted(); ns.RepTable(); ns.RealmGold(); ns.Overview("name", false); ns.CardInfo(alt)
     ns.TipLines()
     eq(#ns.Chars(true), 2)
+end)
+
+test("a switch's tooltip is a plain sentence, never a line waiting for its numbers", function()
+    Fake({})
+    local ns = Load()
+    for _, key in ipairs(ns.TASKS) do
+        local tip = ns.Option(key, true).tip
+        assert(tip == nil or not tip:find("%d", 1, true), key .. ": " .. tostring(tip))
+    end
 end)
 
 W.finish()

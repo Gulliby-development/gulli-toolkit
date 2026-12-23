@@ -37,7 +37,7 @@ local function classHex(class)
 end
 ns.ClassHex = classHex
 
-local function goalName(pin) return L["STAND_" .. (pin.goal or 5)] or "" end
+local function goalName(pin) return L["STAND_" .. (pin.goal or 5)] end
 local function rep(n) return L.TIP_REP:format(n or 0) end
 
 local function tip(owner, head, text)
@@ -659,7 +659,7 @@ function ns.RefreshPin()
     refreshStrip(pin, v)
     refreshBanner(pin, v)
     local buys = ns.PinBuys(pin, ns.pinMode == "buys" and (ns.db.pinScope or "today") or "all")
-    P.allBuys = ns.pinMode == "buys" and nil or buys
+    P.allBuys = ns.pinMode ~= "buys" and buys or nil
     P.buys = buys
     place(pin, v)
     P.modes:Select(ns.pinMode == "buys" and 2 or 1, true)

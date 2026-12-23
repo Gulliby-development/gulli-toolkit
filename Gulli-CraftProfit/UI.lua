@@ -200,10 +200,7 @@ local function st_width(key) return LIMITED[key] and LIMIT_W or STEP_W end
 
 -- What a setting does, for its cell's tooltip.
 local function tipOf(key)
-    for _, k in ipairs({ "D_" .. key, "TIP_" .. key }) do
-        local t = L[k]
-        if t ~= k then return t end
-    end
+    return ns.Text("D_" .. key) or ns.Text("TIP_" .. key)
 end
 
 -- A stepper setting for a card of settings; the cell is built by rowsCard.
@@ -223,8 +220,8 @@ local function rowsCard(parent, title, rows)
     local y = 0
     ui.rows = ui.rows or {}
     for _, r in ipairs(rows) do
-        local short, tip = L["S_" .. r.key], tipOf(r.key)
-        if short == "S_" .. r.key or short == r[1] then short = nil end
+        local short, tip = ns.Text("S_" .. r.key), tipOf(r.key)
+        if short == r[1] then short = nil end
         if short then tip = tip and (r[1] .. "\n" .. tip) or r[1] end
         local o = { label = short or r[1], tip = tip, icon = r.icon, control = r.control }
         if not r.control then o.get, o.set = r[3], r[4] end
@@ -576,7 +573,7 @@ end
 local function stopKind(n)
     if n.title == "STOP_RANK_BOOK" then return L.KIND_vendor end
     if n.title == "STOP_RANK_QUEST" then return L.KIND_quest end
-    return L["KIND_" .. n.kind] or n.kind
+    return L["KIND_" .. n.kind]
 end
 
 local function stopTitle(n)
@@ -1047,7 +1044,7 @@ local function detailRows(n, i, a)
         local icon, q = lineIcon(l)
         local name = (l.rank and not l.id) and L.STOP_RANK:format(l.rank) or l.name
         if l.quest then name = ns.QuestName(l) end
-        local note = l.over and L.SRC_OVER:format(ns.view.prefs.maxSell) or L[SRC[l.src] or ""] or ""
+        local note = l.over and L.SRC_OVER:format(ns.view.prefs.maxSell) or (SRC[l.src] and L[SRC[l.src]]) or ""
         if l.src == "alts" then note = L.SRC_alts:format(l.who or "?") end
         -- kept in the bags for a later run of the way
         if l.src == "keep" and l.keepFor then note = L.SRC_KEEP_AT:format(l.keepFor) end
@@ -1155,7 +1152,7 @@ local function makeLine(r)
             ns.WhyTip(e.seg)
         elseif e.pin then
             GameTooltip:SetText(e.pin.label, 1, 1, 1, 1, true)
-            GameTooltip:AddLine(L.PIN_TIP, 0.6, 0.6, 0.6, true)
+            GameTooltip:AddLine(L.PIN_MAP_TIP, 0.6, 0.6, 0.6, true)
         else
             return
         end
@@ -1510,7 +1507,7 @@ local function listRows(which)
     else
         for _, x in ipairs(ns.Recipes(st, P, ns.db.onlyMine)) do
             local r = st.recipes[x.recipe]
-            local where = (x.src == "text" and (ns.SourceLabel(x.text) or "-")) or L["WHERE_" .. x.src] or "-"
+            local where = (x.src == "text" and (ns.SourceLabel(x.text) or "-")) or L["WHERE_" .. x.src]
             local price = x.cost and ns.Brief(x.cost) or (x.src == "trainer" and "?" or "-")
             local tip = recipeTip(r)
             if x.who then

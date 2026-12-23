@@ -7,6 +7,7 @@ local _, ns = ...
 
 local frame, ticker, get, hooked
 local hidden = false
+local alphaWas   -- the alpha the tracker had before we hid it
 
 local function tracker()
     return rawget(_G, "ObjectiveTrackerFrame") or rawget(_G, "QuestWatchFrame") or rawget(_G, "WatchFrame")
@@ -112,11 +113,12 @@ local function apply()
     if not f then return end
     local want = get ~= nil and ns.TrackerHidden(get, state())
     if want then
+        if not hidden then alphaWas = f:GetAlpha() end
         f:SetAlpha(0)
         if not combat() and f:IsShown() then f:Hide() end
     elseif hidden then
         -- Only what we hid comes back; the game may hide its tracker for its own reasons.
-        f:SetAlpha(1)
+        f:SetAlpha(alphaWas or 1)
         if combat() then return end   -- shown again after the fight
         if not f:IsShown() then f:Show() end
     end

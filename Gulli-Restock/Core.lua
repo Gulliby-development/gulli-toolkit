@@ -41,11 +41,7 @@ ns.PRESET_AMOUNT = {
 }
 
 -- Whether the character knows a spell: true, false, or nil when the client cannot tell.
-local function knows(id)
-    if C_SpellBook and C_SpellBook.IsSpellKnown then return C_SpellBook.IsSpellKnown(id) and true or false end
-    if IsPlayerSpell then return IsPlayerSpell(id) and true or false end
-    if IsSpellKnown then return IsSpellKnown(id) and true or false end
-end
+local knows = ns.Game.KnowsSpell
 
 -- The reagent items a class needs now, in the order of its families, each once.
 function ns.ClassReagents(class, level)
@@ -163,20 +159,8 @@ local function notify(msg) if GulliToolkit and GulliToolkit.Notify then GulliToo
 ns.BAGS = {}
 for bag = 0, (NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4) do ns.BAGS[#ns.BAGS + 1] = bag end
 local function normal(bag) return bag < 0 or bag > (NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4) or bag <= (NUM_BAG_SLOTS or 4) end
--- The bank: WoW Forever's bank tabs (up to nine; there -1 is the keyring), else the old bank's own
--- slots (-1) and the bank bags, which sit after the bags the player wears.
-function ns.BankBags()
-    local B = Enum and Enum.BagIndex
-    if B and B.CharacterBankTab_1 then
-        local tabs = {}
-        for i = 1, 9 do tabs[#tabs + 1] = B["CharacterBankTab_" .. i] end
-        return tabs
-    end
-    local out = { BANK_CONTAINER or -1 }
-    local first = (NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4) + 1
-    for b = first, first + (NUM_BANKBAGSLOTS or 7) - 1 do out[#out + 1] = b end
-    return out
-end
+-- The bank's containers.
+ns.BankBags = ns.Game.BankBags
 
 -- Entries ------------------------------------------------------------------------------------
 
@@ -267,7 +251,7 @@ function ns.AddFromText(text, amount)
     local id = tonumber(text) or tonumber(text:match("item:(%d+)"))
     local key = id
     if not id then
-        local word = text:lower()
+        local word = ns.Game.Fold(text)
         for _, kind in ipairs(ns.BEST_ORDER) do if word == kind then key = "best:" .. kind end end
     end
     if not key then return nil end

@@ -1,0 +1,143 @@
+-- One rule or list that two modules keep a copy of stays the same in both. A module works alone,
+-- so it cannot read the other's list; this test loads both and compares them instead. A new pair
+-- (AGENTS.md or a comment says "the same list as ...") gets its case here.
+-- Run from the repository root: lua5.1 tests/shared/test.lua
+local realPrint = print
+local pass, fail = 0, 0
+
+-- Each fake client replaces the globals, so one module loads after another and only its ns stays.
+local loaded = {}
+local function module(name)
+    if not loaded[name] then
+        dofile("tests/" .. name .. "/wow.lua")
+        if Fake then pcall(Fake, {}) end
+        loaded[name] = Load()
+        print = realPrint
+    end
+    return loaded[name]
+end
+local function test(name, fn)
+    local ok, err = pcall(fn)
+    if ok then pass = pass + 1 else fail = fail + 1; realPrint("FAIL " .. name .. ": " .. tostring(err)) end
+end
+local function sorted(t)
+    local out = {}
+    for k in pairs(t) do out[#out + 1] = tostring(k) end
+    table.sort(out)
+    return table.concat(out, " ")
+end
+local function size(t) local n = 0 for _ in pairs(t) do n = n + 1 end return n end
+local CLASSES = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
+
+test("the bosses that give a Real: Loot and Dungeon Journal", function()
+    local loot, dj = module("loot"), module("dungeonprep")
+    assert(size(loot.REAL_BOSSES) > 50, "Loot's list is empty")
+    for npc in pairs(loot.REAL_BOSSES) do
+        assert(dj.REAL_BOSSES[npc] or dj.REAL_AS[npc], "only in Loot: " .. npc)
+    end
+    for npc in pairs(dj.REAL_BOSSES) do assert(loot.REAL_BOSSES[npc], "only in Dungeon Journal: " .. npc) end
+end)
+
+-- weapon subclass -> My BiS List's word and whether it is two-handed
+local WORD = { [0] = { "axe" }, [1] = { "axe", true }, [2] = { "bow" }, [3] = { "gun" }, [4] = { "mace" },
+    [5] = { "mace", true }, [6] = { "polearm", true }, [7] = { "sword" }, [8] = { "sword", true },
+    [10] = { "staff", true }, [13] = { "fist weapon" }, [15] = { "dagger" }, [16] = { "thrown" },
+    [18] = { "crossbow" }, [19] = { "wand" } }
+
+test("the weapons a class can learn: Merchant, Dungeon Journal and My BiS List", function()
+    local J, dj, bis = module("merchant").J, module("dungeonprep"), module("mybislist")
+    for _, class in ipairs(CLASSES) do
+        for sub, w in pairs(WORD) do
+            local can = J.CAN_USE[class].weapon[sub] == true
+            local where = class .. " " .. (w[2] and "two-handed " or "") .. w[1]
+            assert(dj.Fits(2, sub, "", class, 60) == can, "Dungeon Journal differs: " .. where)
+            local b
+            if w[2] then
+                b = bis.TWO_HAND[class][w[1]] == true
+            else
+                b = bis.WEAPON[class][w[1]] == true
+                -- a kind with both forms is listed when either can be used
+                local two = w[1] == "axe" and 1 or w[1] == "mace" and 5 or w[1] == "sword" and 8
+                if two and J.CAN_USE[class].weapon[two] then can = b and can or b end
+            end
+            assert(b == can, "My BiS List differs: " .. where)
+        end
+    end
+end)
+
+test("the class reagents: the hub's Ready card and Restock", function()
+    local core, restock = module("toolkit"), module("restock")
+    local function key(ranks)
+        local out = {}
+        for i, r in ipairs(ranks) do out[i] = tostring(r[1]) .. ":" .. r[2] .. ":" .. tostring(r[3]) end
+        return table.concat(out, ",")
+    end
+    local function families(entry)
+        local out = {}
+        if type(entry[1]) == "table" and type(entry[1][1]) == "number" then return { key(entry) } end
+        for _, f in ipairs(entry) do if type(f) == "table" and type(f[1]) == "table" then out[#out + 1] = key(f) end end
+        return out
+    end
+    local n = 0
+    for class, list in pairs(core.READY_CLASS_ITEMS) do
+        local have = {}
+        for _, k in ipairs(families(restock.PRESETS[class] or {})) do have[k] = true end
+        for _, k in ipairs(list.key == "SHARDS" and {} or families(list)) do -- nobody buys a Soul Shard
+            n = n + 1
+            assert(have[k], class .. ": Restock lacks " .. k)
+        end
+    end
+    assert(n > 3, "no reagent family was compared")
+end)
+
+test("the raid bosses: Buff Advisor and Dungeon Journal", function()
+    local ba, dj = module("buffadvisor"), module("dungeonprep")
+    local D, seen = dj.Data, {}
+    for _, raid in ipairs(ba.RAIDS) do
+        assert(D.raids[raid.key], "Dungeon Journal has no raid " .. raid.key)
+        seen[raid.key] = true
+        local rows = {}
+        for _, b in ipairs(D.boss[raid.key]) do rows[b[1]] = b end
+        for _, b in ipairs(raid.bosses) do
+            local row = rows[b[1]]
+            assert(row, raid.key .. ": Dungeon Journal has no boss " .. b[1])
+            assert(D.ctype[b[1]] == b[5], b[2] .. ": another creature type")
+            if (row[6] or 0) ~= 0 then assert(row[6] == b[4], b[2] .. ": another picture, " .. row[6]) end
+            rows[b[1]] = nil
+        end
+        for npc, b in pairs(rows) do
+            assert((b[7] or 0) ~= 0, raid.key .. ": Buff Advisor lacks " .. npc .. " " .. b[2])
+        end
+    end
+    for key in pairs(D.raids) do assert(seen[key], "Buff Advisor lacks the raid " .. key) end
+end)
+
+test("the recipes the game does not give yet: Craft Profit and Atlas Treasury", function()
+    local cp, tr = module("craftprofit"), module("treasury")
+    for spell in pairs(tr.Data.gone.s) do
+        assert(cp.Data.gone[spell], "Craft Profit still plans recipe " .. spell .. ", Treasury hides it")
+    end
+end)
+
+test("every module with tooltip lines has its place in the block", function()
+    local S = module("toolkit").Skin
+    local order = {}
+    for _, k in ipairs(S.TIP_ORDER) do order[k] = true end
+    local missing, found = {}, 0
+    for file in io.popen("ls Gulli-*/*.lua Gulli-*/Tweaks/*.lua"):lines() do
+        if not file:find("Skin.lua", 1, true) then
+            for line in io.lines(file) do
+                local key = line:match('TipProvider%("%a+",%s*"(%w+)"')
+                if key then
+                    found = found + 1
+                    if not order[key] then missing[key] = true end
+                end
+            end
+        end
+    end
+    assert(found > 10, "no provider found")
+    assert(not next(missing), "not in S.TIP_ORDER: " .. sorted(missing))
+end)
+
+realPrint(("shared: %d passed, %d failed"):format(pass, fail))
+os.exit(fail == 0 and 0 or 1)

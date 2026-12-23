@@ -255,7 +255,7 @@ function ns.LockIcon(l)
     local name = type(l.name) == "string" and l.name or ""
     local path = l.id and ns.LOCK_ICONS[l.id]
     if not path then
-        local low = name:lower()
+        local low = ns.Game.Fold(name)
         for _, w in ipairs(ns.LOCK_WORDS) do
             for i = 2, #w do
                 if low:find(w[i], 1, true) or name:find(w[i], 1, true) then path = w[1]; break end
@@ -280,7 +280,7 @@ function ns.CardInfo(c, key, now)
         -- "93% / 180%": what is there, then what it can hold, both as a share of a level
         local have, cap = math.floor(r * 100), math.floor(max * 100 + 0.5)
         info.rested = { have .. "%" .. S.Hex(S.MUTED) .. " / " .. cap .. "%|r", tone and S[tone] or S.TEXT, sub, r / max }
-        info.restedOf = L.TIP_RESTED:format(have, cap)
+        info.restedOf = L.TIP_RESTED_NOW:format(have, cap)
     end
     local well
     info.restedLabel, well, info.restedBuff = ns.RestedLabel(c)
@@ -547,7 +547,7 @@ local function refreshChars()
         local parts = {}
         if c.ilvl then parts[#parts + 1] = L.ILVL:format(c.ilvl) end
         if ns.Region(c.realm) then parts[#parts + 1] = ns.Region(c.realm) end
-        if fac then parts[#parts + 1] = fac .. (L["FACTION_" .. c.faction] or c.faction) .. "|r" end
+        if fac then parts[#parts + 1] = fac .. (ns.Text("FACTION_" .. c.faction) or c.faction) .. "|r" end
         sub:SetText(table.concat(parts, S.DOT))
         if not note:HasFocus() then note:SetText(c.note or "") end
         fillCard(c)
@@ -972,7 +972,7 @@ local function fillOver(r, e)
     cell[2]:SetText(tostring(e.level))
     tint(cell[2])
     cell[3]:SetText(e.ilvl > 0 and tostring(e.ilvl) or "-")
-    tint(cell[3], e.ilvl > 0 and nil or "MUTED")
+    tint(cell[3], e.ilvl <= 0 and "MUTED" or nil)
     cell[4]:SetText(e.rested < 0 and "-" or (math.floor(e.rested * 100) .. "%"))
     tint(cell[4], e.rested < 0 and "MUTED" or ns.Tone("rested", e.rested, e.restedMax))
     cell[5]:SetText(S.MoneyText(e.money))

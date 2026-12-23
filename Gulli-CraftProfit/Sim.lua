@@ -56,7 +56,7 @@ function ns.SimProfName(line)
         local ok, n = pcall(T.GetTradeSkillDisplayName, line)
         if ok and type(n) == "string" and n ~= "" then return n end
     end
-    return ns.L["PROF_" .. line] or tostring(line)
+    return ns.Text("PROF_" .. line) or tostring(line)
 end
 
 -- The character's own profession of that line (name, skill, cap), or nil.

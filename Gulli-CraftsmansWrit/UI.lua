@@ -59,7 +59,7 @@ local function itemTip(owner, id)
 end
 local function hideTip() if GameTooltip then GameTooltip:Hide() end end
 
-local function profName(code) return L["PROF_" .. (code or "")] or code or "" end
+local function profName(code) return code and L["PROF_" .. code] or "" end
 
 -- A row of an item list: an icon, a name, a note under it, a value at the right and a word
 -- under that. Reused by every list of the window.
@@ -407,7 +407,7 @@ function ns.WritMatches(w, text)
     if #words == 0 then return true end
     local spot = ns.Spot(w)
     local hay = ns.Fold(table.concat({ ns.WritName(w), ns.DisplayName(w.item), profName(w.prof),
-        L["RANK_" .. w.rank] or "", ns.Customer(w) or "", spot and ns.ZoneName(spot.map) or "" }, "\n"))
+        L["RANK_" .. w.rank], ns.Customer(w) or "", spot and ns.ZoneName(spot.map) or "" }, "\n"))
     for _, word in ipairs(words) do
         if not hay:find(word, 1, true) then return false end
     end
@@ -699,10 +699,10 @@ local function refreshToday()
         local from = ns.REACTION_AT[goal - 1] or 0
         local to = ns.REACTION_AT[goal] or from
         local frac = to > from and (rep.value - from) / (to - from) or 1
-        repCard:SetTitle(rep.name or L.CAMP, L["STAND_" .. (rep.reaction or 4)] or "")
+        repCard:SetTitle(rep.name or L.CAMP, L["STAND_" .. (rep.reaction or 4)])
         repBar:Set(math.max(0, math.min(1, frac)))
         repText:SetText(rep.reaction >= 8 and L.EXALTED_DONE
-            or L.REP_TO:format(S.Emph(tostring(need)), L["STAND_" .. goal] or ""))
+            or L.REP_TO:format(S.Emph(tostring(need)), L["STAND_" .. goal]))
     else
         repCard:SetTitle(L.CAMP, "")
         repBar:Set(0)

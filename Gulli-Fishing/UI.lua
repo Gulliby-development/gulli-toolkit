@@ -294,9 +294,8 @@ local function settingsPage(body, width)
             local k = ns.InteractKey()
             tip = tip .. " " .. (k and L.INTERACT_IS:format(k) or L.INTERACT_UNSET)
         end
-        local short = L["S_" .. up]
         return { L["OPT_" .. up], tip, function() return ns.db[key] end,
-                 function(v) ns.SetPref(key, v) end, icon = ns.OPT_ICON[key], short = short ~= "S_" .. up and short or nil }
+                 function(v) ns.SetPref(key, v) end, icon = ns.OPT_ICON[key], short = ns.Text("S_" .. up) }
     end
     local sections = {}
     for _, sec in ipairs({ { L.SEC_CAST, { "cast", "castKey", "lure" } }, { L.SEC_CATCH, { "interact", "loot" } },

@@ -294,10 +294,10 @@ end
 -- The item rules as a list sorted by name: { { id, rule } }; filter: part of the name.
 function ns.Items(filter)
     local out = {}
-    filter = filter and filter ~= "" and filter:lower() or nil
+    filter = filter and filter ~= "" and ns.Game.Fold(filter) or nil
     for id, rule in pairs(ns.db.items) do
         local name = ns.ItemName(id)
-        if not filter or name:lower():find(filter, 1, true) then
+        if not filter or ns.Game.Fold(name):find(filter, 1, true) then
             out[#out + 1] = { id = id, rule = rule, name = name }
         end
     end

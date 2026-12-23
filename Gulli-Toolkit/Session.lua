@@ -352,7 +352,7 @@ function ns.SesLoot(msg, who, guid)
     if type(guid) == "string" and not secret(guid) and guid ~= "" then
         mine = guid == UnitGUID("player")
     elseif type(who) == "string" and not secret(who) then
-        mine = who:match("^[^%-]+") == UnitName("player")
+        mine = ns.Game.IsMe(who)
     end
     if not mine then return end
     local link = lootLink(msg)

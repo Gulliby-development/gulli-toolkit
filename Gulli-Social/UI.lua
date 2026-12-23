@@ -11,9 +11,8 @@ local page = 1
 local I = "Interface\\Icons\\"
 
 local function switch(key, label, desc)
-    local short = L["S_" .. key]
     return { label, desc, function() return ns.db[key] end, function(v) ns.db[key] = v; ns.Refresh() end,
-             icon = ns.OPT_ICON[key], short = short ~= "S_" .. key and short or nil }
+             icon = ns.OPT_ICON[key], short = ns.Text("S_" .. key) }
 end
 
 local function textEdit(parent, width, key, onSet)

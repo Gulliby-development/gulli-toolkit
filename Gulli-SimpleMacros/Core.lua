@@ -121,10 +121,8 @@ end
 -- This very id is learned. The spellbook also lists the spells still to learn, so being in it
 -- proves nothing: the last question leaves those out (includeFutureSpells false).
 local function knownId(id)
-    if IsPlayerSpell and IsPlayerSpell(id) then return true end
-    if IsSpellKnown and IsSpellKnown(id) then return true end
+    if ns.Game.KnowsSpell(id) then return true end
     local book = C_SpellBook
-    if book and book.IsSpellKnown and book.IsSpellKnown(id) then return true end
     if book and book.FindSpellBookSlotForSpell then
         local ok, slot = pcall(book.FindSpellBookSlotForSpell, id, false, true, false, false)
         if ok and slot then return true end
@@ -190,15 +188,7 @@ end
 function ns.Roles()
     local class = ns.Class()
     local roles = ns.TAB_ROLES[class]
-    if not (roles and GetNumTalentTabs and GetTalentTabInfo) then return "d" end
-    local best, most = nil, 9
-    for i = 1, GetNumTalentTabs() or 0 do
-        local r = { pcall(GetTalentTabInfo, i) }
-        if r[1] then
-            local points = type(r[6]) == "number" and r[6] or (type(r[4]) == "number" and r[4]) or 0
-            if points > most then best, most = i, points end
-        end
-    end
+    local best = roles and ns.Game.MainTalentTab(10)
     return best and roles[best] or "d"
 end
 
@@ -1098,14 +1088,7 @@ function ns.ClassRoles(class)
     return out
 end
 
--- Lower case, Cyrillic too (string.lower knows only Latin letters).
-function ns.Fold(text)
-    local s = tostring(text or ""):lower()
-    s = s:gsub("\208([\144-\159])", function(c) return "\208" .. string.char(c:byte() + 32) end)
-    s = s:gsub("\208([\160-\175])", function(c) return "\209" .. string.char(c:byte() - 32) end)
-    s = s:gsub("\208\129", "\209\145")
-    return s
-end
+ns.Fold = ns.Game.Fold
 
 -- What the window shows of another class's template: what the macro would be, to look at.
 function ns.ViewInfo(def)

@@ -568,14 +568,8 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
         ns.Defaults()
         self:RegisterEvent("CHAT_MSG_WHISPER")
         -- Shift-click on an item: {item} keeps it, and while the phrase box has the focus its
-        -- {item:ID} goes into the box. The retail client links through ChatFrameUtil.InsertLink;
-        -- an older one through ChatEdit_InsertLink. One click may pass both, so a repeat is skipped.
-        if hooksecurefunc then
-            if ChatFrameUtil and ChatFrameUtil.InsertLink then
-                hooksecurefunc(ChatFrameUtil, "InsertLink", ns.OnLink)
-            end
-            if ChatEdit_InsertLink then hooksecurefunc("ChatEdit_InsertLink", ns.OnLink) end
-        end
+        -- {item:ID} goes into the box.
+        ns.Game.OnLink(ns.OnLink)
         self:RegisterEvent("GET_ITEM_INFO_RECEIVED")
         for _, p in ipairs(ns.Phrases()) do ns.RequestItems(p) end
         if ns.Setup then ns.Setup() end

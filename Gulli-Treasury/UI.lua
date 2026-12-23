@@ -391,7 +391,7 @@ local function decorate(v)
         if e.world then v.lineIcon = ns.TYPE_ICON[e.type] end
         -- a piece of a PvP set: its block names the set, the row its slot
         if e.pvp and e.set then
-            name = L["SLOT_" .. e.slot:upper()] or name
+            name = L["SLOT_" .. e.slot:upper()]
             extra = e.role == "epic" and L.PVP_EPIC or L.PVP_RARE
         end
         -- an item of one class shows that class's picture while the list mixes classes
@@ -1901,7 +1901,7 @@ local function paintInspector(v, P)
         d.map.tip2 = L.BUY_TIP
     else
         d.map.tip = spot and L.SHOW_MAP_TIP:format(spot.who) or L.NO_PLACE
-        d.map.tip2 = word and nil or L.MAP
+        d.map.tip2 = not word and L.MAP or nil
     end
     -- the reagents: one column up to five, two above
     -- a deck's cards and what a turn-in takes stand where a recipe's reagents do

@@ -372,7 +372,7 @@ local function inBagFrame(f)
         if not f then return false end
         local name = f.GetName and f:GetName()
         if type(name) == "string" then
-            name = name:lower()
+            name = ns.Game.Fold(name)
             for _, w in ipairs(BAG_FRAMES) do if name:find(w, 1, true) then return true end end
         end
         f = f.GetParent and f:GetParent()
@@ -402,10 +402,7 @@ end
 -- (UI.lua), since only a hardware event may cast.
 ns.DISENCHANT = 13262
 function ns.KnowsDisenchant()
-    local id = ns.DISENCHANT
-    if C_SpellBook and C_SpellBook.IsSpellKnown then return C_SpellBook.IsSpellKnown(id) and true or false end
-    if IsPlayerSpell then return IsPlayerSpell(id) and true or false end
-    return false
+    return ns.Game.KnowsSpell(ns.DISENCHANT) == true
 end
 
 -- The item level of an item (the retail call first), nil while the client does not know it.

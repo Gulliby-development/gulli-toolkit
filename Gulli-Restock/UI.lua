@@ -177,16 +177,10 @@ local function build()
     end
     addEdit:SetScript("OnEnterPressed", add)
     addBtn:SetScript("OnClick", add)
-    -- Shift+click on an item while the box has the focus puts its link in. The Forever client
-    -- links through ChatFrameUtil.InsertLink; its ChatEdit_InsertLink is a copy nobody calls.
-    local function onLink(link)
+    -- Shift+click on an item while the box has the focus puts its link in.
+    ns.Game.OnLink(function(link)
         if addEdit:HasFocus() and link then addEdit:SetText(link) end
-    end
-    if ChatFrameUtil and ChatFrameUtil.InsertLink then
-        hooksecurefunc(ChatFrameUtil, "InsertLink", onLink)
-    elseif ChatEdit_InsertLink then
-        hooksecurefunc("ChatEdit_InsertLink", onLink)
-    end
+    end)
 
     card = S.Card(p, L.SEC_KEEP)
     card:SetPoint("TOPLEFT", setBtn, "BOTTOMLEFT", 0, -8)

@@ -24,9 +24,9 @@ local function xp() return UnitXP and UnitXP("player") or 0, UnitXPMax and UnitX
 local secret = ns.Game.Secret
 local function sendAddon(text, channel, target)
     local send = (C_ChatInfo and C_ChatInfo.SendAddonMessage) or SendAddonMessage
-    if send then send(ns.PREFIX, text, channel, target) end
+    if send and channel then send(ns.PREFIX, text, channel, target) end
 end
-local function groupChannel() return (IsInRaid and IsInRaid()) and "RAID" or "PARTY" end
+local groupChannel = ns.Game.GroupChannel
 
 local function say(msg) print("|cff9ad0ffGulli Instance Limit|r: " .. msg) end
 local function notify(msg)
@@ -914,7 +914,14 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4, ...)
     elseif event == "GROUP_LEFT" or event == "GROUP_JOINED" then
         ns.Reopen()
         wipe(ns.group)
-        if event == "GROUP_JOINED" and ns.db.sync then sendAddon("HELLO", groupChannel()); ns.Share() end
+        if event == "GROUP_JOINED" and ns.db.sync then
+            -- a moment later: the event may come before the client counts us as grouped
+            C_Timer.After(1, function()
+                if ns.paused or not groupChannel() then return end
+                sendAddon("HELLO", groupChannel())
+                ns.Share()
+            end)
+        end
     else
         -- a1: a real login, a2: a /reload. Only leaving the game starts a new session for the
         -- hub's card.

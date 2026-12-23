@@ -197,10 +197,7 @@ end
 -- keeping such items out of a sale is DustFlip's (koenma-studio/DustFlip, MIT; see Skin.lua).
 J.DISENCHANT, J.DE_CUT = 13262, 0.05
 function J.Enchanter()
-    local id = J.DISENCHANT
-    if C_SpellBook and C_SpellBook.IsSpellKnown then return C_SpellBook.IsSpellKnown(id) and true or false end
-    if IsPlayerSpell then return IsPlayerSpell(id) and true or false end
-    return false
+    return ns.Game.KnowsSpell(J.DISENCHANT) == true
 end
 function J.DisenchantWorth(it)
     local S = ns.Skin

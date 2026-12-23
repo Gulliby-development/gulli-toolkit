@@ -214,7 +214,7 @@ end
 -- true, picked }. A query keeps the names that hold it (the client's or the English one).
 function ns.EnchantChoices(list, slot, query)
     if not list then return {} end
-    local q = tostring(query or ""):lower()
+    local q = ns.Game.Fold(tostring(query or ""))
     local class = SPEC_CLASS(list.spec)
     local now = ns.Enchant(list, slot)
     local seen, rec, cls, all = {}, {}, {}, {}
@@ -224,7 +224,7 @@ function ns.EnchantChoices(list, slot, query)
             it = enchantOf(e)
             it.raw, it.specs, it.who = e, {}, ""
             seen[e[1]] = it
-            if q == "" or it.name:lower():find(q, 1, true) or tostring(e[2]):lower():find(q, 1, true) then
+            if q == "" or ns.Game.Fold(it.name):find(q, 1, true) or ns.Game.Fold(tostring(e[2])):find(q, 1, true) then
                 to[#to + 1] = it
             end
         end
@@ -315,23 +315,11 @@ end
 -- points, else the class's first. A feral druid is a cat until the player picks the bear.
 function ns.DetectSpec()
     local class = playerClass()
-    if GetSpecialization and GetSpecializationInfo then
-        local i = GetSpecialization()
-        local id = i and GetSpecializationInfo(i)
-        if id and ns.SPEC_ID[id] then return ns.SPEC_ID[id] end
-    end
+    local id = ns.Game.SpecId()
+    if id and ns.SPEC_ID[id] then return ns.SPEC_ID[id] end
     local tabs = ns.TABS[class]
-    if tabs and GetTalentTabInfo then
-        local best, most = nil, 0
-        for i = 1, #tabs do
-            local r = { pcall(GetTalentTabInfo, i) }
-            if r[1] then
-                local points = type(r[6]) == "number" and r[6] or (type(r[4]) == "number" and r[4]) or 0
-                if points > most then best, most = tabs[i], points end
-            end
-        end
-        if best then return best end
-    end
+    local best = tabs and tabs[ns.Game.MainTalentTab() or 0]
+    if best then return best end
     local first = ns.Specs(class)[1]
     return first and first[1] or D.specs[1][1]
 end
@@ -656,7 +644,7 @@ function ns.RenameOwn(ref, name)
     local o = ownOf(ref)
     name = name and strtrim(name) or ""
     if not o or name == "" then return false end
-    o.name = name:sub(1, 48)
+    o.name = ns.Game.Cut(name, 48)
     if ns.Refresh then ns.Refresh() end
     return true
 end
@@ -882,12 +870,9 @@ function ns.Fits(class, slot, id)
     return ns.WEAPON[class][kind] == true
 end
 
--- Lower case, Cyrillic too (a Russian client's names), without spaces at the ends.
+-- Lower case in every language, without spaces at the ends.
 local function fold(t)
-    t = tostring(t or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
-    t = t:gsub("\208([\144-\159])", function(c) return "\208" .. string.char(c:byte() + 32) end)
-    t = t:gsub("\208([\160-\175])", function(c) return "\209" .. string.char(c:byte() - 32) end)
-    return t
+    return (ns.Game.Fold(t):gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
 -- The items that fit a slot of a list, for its search (what the slot has only for a search, with its

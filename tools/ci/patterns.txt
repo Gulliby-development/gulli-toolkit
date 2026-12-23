@@ -1,0 +1,18 @@
+# Places tools/ci/patterns.py lets stay: <rule> <file or folder> <how many lines> <why>.
+# The list only shrinks. After you fixed one: python3 tools/ci/patterns.py --lower
+byte-cut Gulli-Toolkit/Core.lua 1 an error's stack, shown to copy
+lower Gulli-DungeonPrep/Run.lua 1 the key of saved rooms: changing it needs a move of the saves
+lower Gulli-Toolkit/Core.lua 3 module keys and folder names, plain ASCII
+lower Gulli-Toolkit/Tweaks/MinimapList.lua 2 folder and frame names, plain ASCII
+lower Gulli-Toolkit/Tweaks/SkipGossip.lua 1 the game's gossip type token
+macro-by-name Gulli-SimpleMacros/Core.lua 3 a fallback without GetMacroInfo, and a name no macro of either kind has yet
+no-pause Gulli-BagSpace 1 only shows things or acts on a click, the game's switch turns it off
+no-pause Gulli-CraftProfit 1 only shows things or acts on a click, the game's switch turns it off
+no-pause Gulli-GroupBuffs 1 only shows things or acts on a click, the game's switch turns it off
+no-pause Gulli-QuestCleaner 1 only shows things or acts on a click, the game's switch turns it off
+no-pause Gulli-Reminders 1 only shows things or acts on a click, the game's switch turns it off
+no-pause Gulli-Tooltip 1 only shows things or acts on a click, the game's switch turns it off
+no-pause Gulli-Treasury 1 only shows things or acts on a click, the game's switch turns it off
+no-pause Gulli-XP 1 only shows things or acts on a click, the game's switch turns it off
+own-name Gulli-Loot/Core.lua 1 the name came from UnitName itself
+group-channel Gulli-PartyQuests/Core.lua 1 a raid shares no quests on purpose: only its own party hears them

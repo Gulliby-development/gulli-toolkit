@@ -320,9 +320,7 @@ function ns.DungeonName(d)
     end
     if not (d and d.key) then return "" end
     -- a wing of an instance (ns.WINGS) by its own name: the game's area names the whole instance
-    -- ns.L is a proxy that gives the key back for a missing text, so rawget never finds one
-    local own = L["DG_" .. d.key]
-    if own == "DG_" .. d.key then own = nil end
+    local own = ns.Text("DG_" .. d.key)
     if ns.WINGS[d.key] and own then return own end
     return areaName(d.areas and d.areas[1]) or own or d.en
 end
@@ -357,8 +355,8 @@ end
 
 local function matches(entry, text)
     if not text or text == "" then return true end
-    text = text:lower()
-    local function has(s) return s and s ~= "" and s:lower():find(text, 1, true) ~= nil end
+    text = ns.Game.Fold(text)
+    local function has(s) return s and s ~= "" and ns.Game.Fold(s):find(text, 1, true) ~= nil end
     if has(entry.name) or has(entry.who) or has(entry.turnin and entry.turnin.who) then return true end
     for _, t in ipairs(entry.targets or {}) do if has(t) then return true end end
     return false

@@ -39,14 +39,7 @@ ns.PREFIX = "GulliMF"
 
 ---- Text ----------------------------------------------------------------------
 
--- Lower case that also covers Cyrillic, which string.lower leaves alone.
-function ns.Lower(s)
-    s = s:lower()
-    s = s:gsub("\208([\144-\159])", function(c) return "\208" .. string.char(c:byte() + 32) end)
-    s = s:gsub("\208([\160-\175])", function(c) return "\209" .. string.char(c:byte() - 32) end)
-    s = s:gsub("\208\129", "\209\145") -- Ё
-    return s
-end
+ns.Lower = ns.Game.Fold
 
 local function trim(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
 
@@ -387,13 +380,7 @@ function ns.HiddenTellName(hit)
     return same and "%t" or hit.name
 end
 
--- The group's chat channel: a group the game made (a battleground, the group finder) has its own.
-local function groupChannel()
-    local instance = LE_PARTY_CATEGORY_INSTANCE or 2
-    if IsInGroup and IsInGroup(instance) then return "INSTANCE_CHAT" end
-    if IsInRaid and IsInRaid() then return "RAID" end
-    return IsInGroup and IsInGroup() and "PARTY" or nil
-end
+local groupChannel = ns.Game.GroupChannel
 
 function ns.TellGroup(name, hit)
     local channel = groupChannel()
@@ -694,7 +681,21 @@ function ns.Mend(d)
         if type(e.who) ~= "string" then e.who = nil end
     end
     for k, info in pairs(d.mobs) do
-        if type(k) ~= "string" or type(info) ~= "table" then d.mobs[k] = nil end
+        if type(k) ~= "string" or type(info) ~= "table" then
+            d.mobs[k] = nil
+        else
+            for _, n in ipairs({ "npc", "count", "at" }) do
+                if type(info[n]) ~= "number" or info[n] ~= info[n] then info[n] = nil end
+            end
+            if type(info.zone) ~= "string" then info.zone = nil end
+        end
+    end
+    -- Until 2026-12-23 a key kept its capital letters with accents ("Ä"): it moves to its new form.
+    local moved = {}
+    for k in pairs(d.mobs) do if ns.Lower(k) ~= k then moved[#moved + 1] = k end end
+    for _, k in ipairs(moved) do
+        d.mobs[ns.Lower(k)] = d.mobs[ns.Lower(k)] or d.mobs[k]
+        d.mobs[k] = nil
     end
     for id, name in pairs(d.ids) do
         if type(id) ~= "number" or type(name) ~= "string" then d.ids[id] = nil end

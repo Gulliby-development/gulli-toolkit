@@ -92,7 +92,7 @@ function Fake(spec)
             return true
         end,
     }
-    IsPlayerSpell = function(id) return spec.known and spec.known[id] == true end
+    C_SpellBook = { IsSpellKnown = function(id) return spec.known and spec.known[id] == true end }
     C_UnitAuras = {
         GetAuraDataByIndex = function(unit, i)
             local x = u(unit)

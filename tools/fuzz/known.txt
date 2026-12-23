@@ -1,0 +1,2 @@
+# Places inside saved variables whose module does not check their kind yet (see tools/fuzz/fuzz.lua).
+# This list only gets shorter: new code checks what it reads back.

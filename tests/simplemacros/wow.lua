@@ -194,8 +194,9 @@ function Fake(spec)
     }
     GetNumShapeshiftForms = function() return #W.forms end
     GetShapeshiftFormInfo = function(i) return "icon", false, true, W.forms[i] end
-    GetNumTalentTabs = function() return 3 end
-    GetTalentTabInfo = function(i) return i, "Tab" .. i, "", "icon", W.points[i] or 0 end
+    C_SpecializationInfo = {
+        GetSpecializationInfo = function(i) return i, "Tab" .. i, "", "icon", "DAMAGER", 1, W.points[i] or 0 end,
+    }
     MAX_CHARACTER_MACROS, MAX_ACCOUNT_MACROS, MacroFrame = 30, 120, nil
     W.general = spec.general or {} -- the account's macros ({ name =, body = }), found first by name
     local BASE = 120

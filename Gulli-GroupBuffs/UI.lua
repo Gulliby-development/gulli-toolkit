@@ -582,13 +582,13 @@ local grids = {}
 -- refill: the other cells show something else after a change of this one.
 -- label: a key of the texts (then the cell has its short name and its tooltip), or a text.
 local function option(label, get, values, text, icon, refill)
-    return { key = L[label] ~= label and label or nil, label = L[label], get = function() return get() end, set = function(v) get(v) end, values = values,
+    return { key = ns.Text(label) and label, label = ns.Text(label) or label, get = function() return get() end, set = function(v) get(v) end, values = values,
              text = text, icon = icon, valueIcon = type(icon) == "function" and icon or nil, refill = refill }
 end
 
 -- An on/off setting: a switch, never a Yes/No button.
 local function toggle(label, get, icon, refill)
-    return { key = L[label] ~= label and label or nil, label = L[label], get = function() return get() end, set = function(v) get(v) end, icon = icon,
+    return { key = ns.Text(label) and label, label = ns.Text(label) or label, get = function() return get() end, set = function(v) get(v) end, icon = icon,
              refill = refill }
 end
 
@@ -850,8 +850,7 @@ end
 
 -- A cell's short name (S_<KEY>, when the full one is long) and what the setting does (TIP_<KEY>).
 local function words(key)
-    local short, tip = L["S_" .. key], L["TIP_" .. key]
-    return short ~= "S_" .. key and short or L[key], tip ~= "TIP_" .. key and tip or nil
+    return ns.Text("S_" .. key) or L[key], ns.Text("TIP_" .. key)
 end
 
 -- Every setting in one grid of small cells, section by section; the class does not change, so

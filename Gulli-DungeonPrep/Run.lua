@@ -841,10 +841,10 @@ function ns.RunFightStart(enc, name)
         end
     end
     if not npc and type(name) == "string" and not secret(name) then
-        local low = name:lower()
+        local low = ns.Game.Fold(name)
         for _, b in ipairs(rows) do
             local own = ns.BossTargetName and ns.BossTargetName(b[1], b[2])
-            if (type(b[2]) == "string" and b[2]:lower() == low) or (type(own) == "string" and own:lower() == low) then
+            if (type(b[2]) == "string" and ns.Game.Fold(b[2]) == low) or (type(own) == "string" and ns.Game.Fold(own) == low) then
                 npc = b[1]
                 break
             end
@@ -877,7 +877,7 @@ function ns.RunWings(bosses, fight)
         local w = c.wing or ""
         local r = by[w]
         if not r then
-            r = { wing = w, name = w ~= "" and (ns.L["WING_" .. w] or w) or "", list = {}, dead = 0, total = 0 }
+            r = { wing = w, name = w ~= "" and (ns.L["WING_" .. w]) or "", list = {}, dead = 0, total = 0 }
             by[w] = r
             rows[#rows + 1] = r
         end
@@ -1000,7 +1000,7 @@ function ns.RunTip(c, total, raid)
     -- in a raid: its part, the fight in short and what the player's role does
     if raid and not c.rare then
         local w = c.wing or ""
-        if w ~= "" then out[#out + 1] = { L["WING_" .. w] or w, "muted" } end
+        if w ~= "" then out[#out + 1] = { L["WING_" .. w], "muted" } end
         local role = ns.NoteRole()
         local note
         for _, npc in ipairs(c.npcs) do note = note or ns.TacticNote(npc, role) end

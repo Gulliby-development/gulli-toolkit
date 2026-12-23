@@ -153,7 +153,8 @@ function Fake(spec)
     TomTom = nil
     -- spec.party: names in the group; spec.guild: in a guild.
     local party = spec.party or {}
-    IsInGroup = function() return #party > 0 end
+    LE_PARTY_CATEGORY_INSTANCE = 2
+    IsInGroup = function(kind) if kind == 2 then return W.finder or false end return #party > 0 end
     IsInRaid = function() return false end
     IsInGuild = function() return spec.guild == true end
     UnitExists = function(u) return party[tonumber(u:match("party(%d)") or 0)] ~= nil end

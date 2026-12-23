@@ -893,7 +893,7 @@ end
 -- Which guide a challenge gets on its detail page.
 local EXPLORE_WORDS = { "xplor", "rkund", "сслед", "探索", "badaj", "xplora" }
 function ns.GuideKind(ch)
-    local lower = (ch.name or ""):lower()
+    local lower = ns.Game.Fold(ch.name or "")
     if lower:find("valthalak", 1, true) or (ch.name or ""):find("Валтхалак", 1, true) then return "valthalak" end
     if ch.kind == "level" or ch.kind == "skill" then return ch.kind end
     if ch.activity == "dungeon" or ch.activity == "raid" or ch.activity == "pvp" then return ch.activity end

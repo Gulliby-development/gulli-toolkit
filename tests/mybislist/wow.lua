@@ -221,9 +221,12 @@ function Fake(spec)
         return { lines = lines }
     end }
     ITEM_SET_BONUS_GRAY, ITEM_SET_BONUS = "(%d) Set: %s", "Set: %s"
-    GetSpecialization = spec.spec and function() return 1 end or nil
-    GetSpecializationInfo = spec.spec and function() return spec.spec end or nil
-    GetTalentTabInfo = spec.tabs and function(i) return i, "Tab", "", "", spec.tabs[i] or 0 end or nil
+    C_SpecializationInfo = {
+        GetSpecialization = function() return spec.spec and 1 or nil end,
+        GetSpecializationInfo = function(i)
+            return spec.spec or i, "Tab", "", "", "DAMAGER", 1, spec.tabs and spec.tabs[i] or 0
+        end,
+    }
     GulliHUD = nil
     GulliDungeonJournal = nil
     GulliMyBisListDB = spec.db

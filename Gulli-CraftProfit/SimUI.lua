@@ -628,7 +628,7 @@ local function fillWay()
         w.payLines[k]:Set(L.SIM_MORE:format(#p.lines - PAY_LINES + 1), money(rest))
     end
     k = k + 1
-    w.payLines[k]:Set(r.name .. S.DOT .. (L["HOW_" .. tostring(p.how)] or ""), hex(S.GOOD) .. "+|r" .. money(p.value))
+    w.payLines[k]:Set(r.name .. S.DOT .. (p.how and L["HOW_" .. p.how] or ""), hex(S.GOOD) .. "+|r" .. money(p.value))
     local left, right = ns.SimPayText(res)
     w.payBack:Set(left, right)
     -- why the goal is not simply there at the end of the way

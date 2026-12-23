@@ -1767,7 +1767,9 @@ events:SetScript("OnEvent", function(self, event, a, b, c, d)
     -- No saved settings yet: the toolkit runs for the first time, so the setup window opens.
     ns.firstRun = GulliToolkitDB == nil
     if type(GulliToolkitDB) ~= "table" then GulliToolkitDB = {} end
-    if type(GulliToolkitDB.seen) ~= "table" then GulliToolkitDB.seen = {} end
+    ns.Skin.SavedTables(GulliToolkitDB, "seen", "minimap", "pins", "pinRings", "protected", "tweaks", "feed", "errors",
+        "paused", "ready", "toastAt", "tweakCVars", "sparkleSaved", "sparkleLoot", "unlock", "pendingImport")
+    if not GulliToolkitDB.seen then GulliToolkitDB.seen = {} end
     -- The hub sizes itself to the screen since Gulli Hearth: a scale saved before would now
     -- push it past the screen, so it starts from 100% once.
     ns.MendDB(GulliToolkitDB)

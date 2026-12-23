@@ -80,7 +80,7 @@ ns.FILTERS = { "all", "realm", "faction" }
 
 -- Game API wrappers.
 local secret = ns.Game.Secret
-local function knows(spell) return IsPlayerSpell and IsPlayerSpell(spell) or false end
+local function knows(spell) return ns.Game.KnowsSpell(spell) == true end
 -- The start and length of a spell's cooldown; nil while the game hides them (in a fight the
 -- client gives secret values, which must not be tested or counted with).
 local function spellCooldown(spell)
@@ -188,20 +188,7 @@ local function lockouts(now)
     table.sort(out, function(a, b) return a.til < b.til end)
     return out
 end
--- Bag slots in the bank: the character's bank tabs where the client has them (container -1 is
--- the keyring there), else the bank itself and its bags.
-local function bankBags()
-    local B = Enum and Enum.BagIndex
-    if B and B.CharacterBankTab_1 then
-        local tabs = {}
-        for i = 1, 9 do tabs[#tabs + 1] = B["CharacterBankTab_" .. i] end
-        return tabs
-    end
-    local out = { BANK_CONTAINER or -1 }
-    local first = (NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4) + 1
-    for b = first, first + (NUM_BANKBAGSLOTS or 7) - 1 do out[#out + 1] = b end
-    return out
-end
+local bankBags = ns.Game.BankBags
 local function countItems(bags)
     local out = {}
     for _, bag in ipairs(bags) do
@@ -453,7 +440,7 @@ function ns.TalentKnown(spell)
     freshTalents()
     local tree = talents.known[spell]
     if tree ~= nil then return tree end
-    if knows(spell) or call(C_SpellBook and C_SpellBook.IsSpellKnown, spell) then return true end
+    if knows(spell) then return true end
     return nil
 end
 function ns.ForgetTalents() talents.at = -100 end
@@ -465,7 +452,7 @@ function ns.WellRestedRank()
     freshTalents()
     local rank = talents.ranks[ns.WELL_RESTED]
     if rank then return math.max(0, math.min(rank, ns.WELL_RESTED_RANKS)) end
-    if knows(ns.WELL_RESTED) or call(C_SpellBook and C_SpellBook.IsSpellKnown, ns.WELL_RESTED) then return 1, "guess" end
+    if knows(ns.WELL_RESTED) then return 1, "guess" end
     return nil
 end
 
@@ -1831,7 +1818,7 @@ end
 function ns.AskPlayed()
     if not RequestTimePlayed or playedWait or ns.paused then return end
     playedWait = {}
-    for i = 1, NUM_CHAT_WINDOWS or 10 do
+    for i = 1, ns.Game.CHAT_WINDOWS do
         local cf = _G["ChatFrame" .. i]
         if type(cf) == "table" and cf.IsEventRegistered and cf.UnregisterEvent and cf:IsEventRegistered("TIME_PLAYED_MSG") then
             cf:UnregisterEvent("TIME_PLAYED_MSG")
@@ -1954,7 +1941,13 @@ function ns.CleanSaved()
         for _, k in ipairs({ "cooldowns", "cdTrade" }) do if c[k] then keepKind(c[k], "number") end end
         for _, k in ipairs({ "items", "bank" }) do if c[k] then keepKind(c[k], "number", "number") end end
         for _, k in ipairs({ "cdProf", "cdNames" }) do if c[k] then keepKind(c[k], "string") end end
-        if c.cdOther then keepKind(c.cdOther, "table", "number") end
+        if c.cdOther then
+            keepKind(c.cdOther, "table", "number")
+            for rid, o in pairs(c.cdOther) do
+                if type(o.prof) ~= "string" then o.prof = nil end
+                if type(o.name) ~= "string" then c.cdOther[rid] = nil end -- its name is all the player sees
+            end
+        end
         if c.reps then
             keepKind(c.reps, "table")
             for k, r in pairs(c.reps) do if type(r.r) ~= "number" then c.reps[k] = nil end end

@@ -486,6 +486,21 @@ test("the session's gold is what was earned: loot, quests, vendors, less repairs
     eq(ns.ses.gold.loot, 560)
 end)
 
+test("the session's loot is told by the whole name of the character", function()
+    local ns, w = sessionWorld()
+    w.quality = { ["2"] = 3, ["3"] = 4 }
+    local nameUtil = NameUtil
+    NameUtil = { GetUnmodifiedUnitFullName = function() return "Tester Rainy" end }
+    local function loot(id, name, who)
+        ns.SesEvent("CHAT_MSG_LOOT", "You receive loot: |cff0070dd|Hitem:" .. id .. "::::|h[" .. name .. "]|h|r.", who)
+    end
+    loot(3, "Epic Blade", "Tester Storm")
+    eq(ns.ses.best, nil, "someone else with our first name")
+    loot(2, "Blue Staff", "Tester Rainy")
+    eq(ns.ses.best and ns.ses.best.name, "Blue Staff")
+    NameUtil = nameUtil
+end)
+
 test("the session keeps kills, deaths and the best loot, and a reload keeps the session", function()
     local ns, w = sessionWorld()
     ns.SesEvent("CHAT_MSG_COMBAT_XP_GAIN", "Boar dies, you gain 45 experience.")
@@ -1266,6 +1281,17 @@ test("the game layer: secret values, combat, money, and every module loads it fi
     eq(G.ChatMoney(0), "0c")
     eq(G.ChatMoney(-12345), "-1g 23s", "a loss with a minus")
     GetCoinTextureString = coins
+    eq(G.Cut("Zażółć", 3), "Za", "never inside a letter"); eq(G.Cut("Zażółć", 4), "Zaż")
+    eq(G.Cut("abc", 3), "abc"); eq(G.Cut("ż", 1), "")
+    local enum, bank = Enum, BANK_CONTAINER
+    Enum = { BagIndex = {} }
+    BANK_CONTAINER = nil
+    eq(G.BankBags()[1], -1, "a client with the old bank")
+    eq(#G.BankBags(), 1 + (NUM_BANKBAGSLOTS or 7))
+    for i = 1, 9 do Enum.BagIndex["CharacterBankTab_" .. i] = 5 + i end
+    local tabs = G.BankBags()
+    eq(#tabs, 9, "nine tabs on WoW Forever, and never -1, the keyring"); eq(tabs[1], 6); eq(tabs[9], 14)
+    Enum, BANK_CONTAINER = enum, bank
     local money = GetMoney
     GetMoney = nil
     eq(G.PlayerMoney(), 0)
@@ -1289,6 +1315,43 @@ test("the game layer: secret values, combat, money, and every module loads it fi
     C_PetInfo = { GetPetHappiness = function() end }
     eq(G.PetHappiness(), nil, "no hunter pet")
     C_PetInfo, C_Container, C_Item, UnitLevel = saved[1], saved[2], saved[3], saved[4]
+    -- spells, talents and links: only through what the client has today
+    local savedSpells = { C_SpellBook, IsPlayerSpell, C_SpecializationInfo, ChatFrameUtil, hooksecurefunc, ChatEdit_InsertLink }
+    C_SpellBook = { IsSpellKnown = function(id) return id == 133 end }
+    IsPlayerSpell = function() error("a name the client lacks") end
+    eq(G.KnowsSpell(133), true); eq(G.KnowsSpell(134), false, "in the book or not: not known"); eq(G.KnowsSpell(nil), false)
+    C_SpellBook, IsPlayerSpell = nil, function(id) return id == 5 end
+    eq(G.KnowsSpell(5), true, "an older client")
+    IsPlayerSpell = nil
+    eq(G.KnowsSpell(5), nil, "a client that cannot tell")
+    local points, playing = { 3, 21, 0 }, nil
+    C_SpecializationInfo = {
+        GetSpecialization = function() return playing end,
+        GetSpecializationInfo = function(i)
+            if points[i] then return 260 + i, "Tab" .. i, "", 1, i == 2 and "HEALER" or "DAMAGER", 1, points[i] end
+        end,
+    }
+    local tab, most, role = G.MainTalentTab()
+    eq(tab, 2); eq(most, 21); eq(role, "HEALER")
+    eq(G.MainTalentTab(22), nil, "not that many points in any tab")
+    eq(select(2, G.TalentTab(1)), "Tab1"); eq(G.TalentTab(4), nil)
+    eq(G.SpecId(), nil); playing = 3; eq(G.SpecId(), 263)
+    points = { 0, 0, 0 }
+    eq(G.MainTalentTab(), nil, "no point spent yet")
+    C_SpecializationInfo = nil
+    eq(G.MainTalentTab(), nil); eq(G.SpecId(), nil)
+    local linked, hooked = {}, nil
+    ChatEdit_InsertLink = nil
+    ChatFrameUtil = { InsertLink = function(l) linked[#linked + 1] = l; return true end }
+    hooksecurefunc = function(t, name) hooked = t == ChatFrameUtil and name end
+    eq(G.InsertLink("|Hitem:1|h[A]|h"), true); eq(#linked, 1); eq(G.InsertLink(nil), false)
+    eq(G.OnLink(function() end), true); eq(hooked, "InsertLink")
+    ChatFrameUtil = nil
+    eq(G.InsertLink("x"), false); eq(G.OnLink(function() end), false)
+    C_SpellBook, IsPlayerSpell, C_SpecializationInfo, ChatFrameUtil, hooksecurefunc, ChatEdit_InsertLink =
+        savedSpells[1], savedSpells[2], savedSpells[3], savedSpells[4], savedSpells[5], savedSpells[6]
+    -- a text by a key made at run time: nil when no language has it, never the key
+    eq(ns.Text("M_Mail"), ns.L.M_Mail); eq(ns.Text("NO_SUCH_KEY"), nil); eq(ns.Text(nil), nil)
     -- chat: sent at once, or into the chat box for a click while the game refuses addon chat
     local savedChat = { C_ChatInfo, SendChatMessage, ChatFrame_OpenChat, ChatFrameUtil }
     local sent, box = {}, {}
@@ -2152,7 +2215,7 @@ test("Ready: repairs, bags, food and drink apart, the hearthstone and class supp
     eq(GulliToolkitCharDB.reagentEconomy, nil)
     -- the highest rank the priest knows says which candle: Shadow Protection takes Sacred Candles
     local known = { [21562] = true, [27683] = true }
-    IsPlayerSpell = function(id) return known[id] == true end
+    C_SpellBook = { IsSpellKnown = function(id) return known[id] == true end }
     local items = {}
     for _, c in ipairs(ns.Readiness()) do if c.key == "REAGENT" then items[#items + 1] = c.item end end
     eq(table.concat(items, ","), "17028,17029", "Holy Candle for Fortitude 1, Sacred Candle for Shadow Protection")
@@ -2167,7 +2230,7 @@ test("Ready: repairs, bags, food and drink apart, the hearthstone and class supp
     UnitClass = function() return "Druid", "DRUID" end
     known = { [20484] = true, [20739] = true, [21849] = true }
     eq(table.concat(ns.ClassReagents("DRUID", 60), ","), "17035,17021", "the seed of the highest Rebirth")
-    IsPlayerSpell = nil
+    C_SpellBook = nil
     UnitClass = function() return "Priest", "PRIEST" end
     ns.ReadySet("durMin", 30)
     ns.ReadySet("bagsMin", 5)
@@ -3479,12 +3542,16 @@ test("hide quest tracker: always, or only in the places that are on", function()
     eq(ns.TrackerHidden(g, { instance = "none" }), true)
     local tracker = CreateFrame("Frame")
     tracker:Show()
+    local alpha = 0.6
+    tracker.SetAlpha = function(_, a) alpha = a end
+    tracker.GetAlpha = function() return alpha end
     ObjectiveTrackerFrame = tracker
     IsInInstance = function() return true, "party" end
     ns.SetTweak("hideTracker", true)
     eq(tracker:IsShown(), false, "hidden in a dungeon")
     ns.SetTweak("hideTracker", false)
     eq(tracker:IsShown(), true, "back when the tweak goes off")
+    eq(alpha, 0.6, "with the alpha another addon gave it")
     ObjectiveTrackerFrame, IsInInstance = nil, nil
 end)
 
@@ -3877,8 +3944,11 @@ test("consumable macros: mage food first, and buff food by class and talents", f
     local class, tabs = "MAGE", { 0, 0, 0 }
     local unitClass = UnitClass
     UnitClass = function() return "x", class end
-    GetNumTalentTabs = function() return 3 end
-    GetTalentTabInfo = function(i) return i, "tab", "", "", tabs[i], "", tabs[i] end
+    local active
+    C_SpecializationInfo = {
+        GetSpecialization = function() return active end,
+        GetSpecializationInfo = function(i) return active and 104 or i, "tab", "", "", "DAMAGER", 1, tabs[i] end,
+    }
     C_Item.GetItemCount = function(id) return bags[id] or 0 end
     local F = ns.MACRO_LISTS
     bags[8952], bags[8075] = 3, 4 -- bought level 45 food, conjured level 35
@@ -3905,10 +3975,9 @@ test("consumable macros: mage food first, and buff food by class and talents", f
     bags[18254] = nil
     eq(ns.BestBuffFood(50), 12218, "then stamina")
     class = "DRUID"
-    GetSpecialization = function() return 3 end
-    GetSpecializationInfo = function() return 104 end
+    active = 3
     eq(ns.BestBuffFood(50), 250072, "a guardian druid (the game's specialization) eats for agility")
-    GetSpecialization, GetSpecializationInfo = nil, nil
+    active = nil
     class, tabs = "PALADIN", { 31, 0, 0 }
     bags = {}
     eq(ns.BestBuffFood(50), nil)
@@ -3918,7 +3987,7 @@ test("consumable macros: mage food first, and buff food by class and talents", f
     eq(M.body(ns.L.TWM_BUFF), "#showtooltip item:2680\n/use item:2680")
     ns.SetTweak("macros", false)
     C_Item.GetItemCount, InCombatLockdown, UnitLevel, UnitClass = nil, nil, nil, unitClass
-    GetNumTalentTabs, GetTalentTabInfo = nil, nil
+    C_SpecializationInfo = nil
     M.clear()
 end)
 
@@ -4506,11 +4575,17 @@ test("saved variables: broken values take their defaults, a broken start stops o
     eq(#W.handled, 0, "and the start does not fail")
     local S = ns.Skin
     local list = { 1 }
-    local db = { a = 5, b = "x", c = {}, d = 0 / 0, e = true, g = 1 / 0, i = false }
-    S.FillDefaults(db, { a = {}, b = 1, c = 2, d = 3, e = false, f = { list = list }, g = 4, h = "auto", i = 5 })
+    local db = { a = 5, b = "x", c = {}, d = 0 / 0, e = true, g = 1 / 0, i = false, j = 7 }
+    S.FillDefaults(db, { a = {}, b = 1, c = 2, d = 3, e = false, f = { list = list }, g = 4, h = "auto",
+                         i = 5, j = "word" })
     eq(type(db.a), "table", "a value where a table belongs")
-    eq(db.b, 1, "a text where a number belongs")
-    eq(db.i, false, "false stays (off, no limit)")
+    eq(db.b, 1, "a word where a number belongs (a stepper would do arithmetic on it)")
+    eq(db.i, false, "false stays: it is off for some of them")
+    eq(db.j, "word", "a number where a word belongs")
+    local saved = { hidden = 5, off = { x = true } }
+    S.SavedTables(saved, "hidden", "off", "missing")
+    eq(saved.hidden, nil, "a saved table of another kind is dropped, its module starts it anew")
+    eq(saved.off.x, true, "a good one stays")
     eq(db.c, 2, "a table where a value belongs")
     eq(db.d, 3, "NaN")
     eq(db.g, 4, "infinity")

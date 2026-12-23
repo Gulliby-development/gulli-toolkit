@@ -9,10 +9,15 @@ It fails when
 - a `C_Namespace.Function` the client documentation lacks is called without a check
   (the documentation misses a few real functions, so a checked call passes),
 - a classic-only global (CLASSIC_ONLY) is called in a file that never checks it
-  (`if X then`, `X and X(`, `elseif X then`).
+  (`if X then`, `X and X(`, `elseif X then`),
+- a file uses a deprecated global and never its replacement: the client defines those of its
+  Blizzard_Deprecated* folders only while the player has the setting loadDeprecationFallbacks
+  on, so `if ChatFrame_OpenChat then` is simply never true,
+- an `Enum.Name.Value` the client does not have (always nil).
 
 Exceptions that were looked at go into tools/apicheck/allow.txt.
 """
+import glob
 import os
 import re
 import sys
@@ -59,6 +64,35 @@ def load_docs(folder):
                 if e:
                     events.add(e.group(1))
     return functions, events
+
+
+def load_enums(folder):
+    """Enum name -> its values, from the documentation's Enumeration tables."""
+    enums = {}
+    for name in os.listdir(folder):
+        if not name.endswith(".lua"):
+            continue
+        text = open(os.path.join(folder, name), encoding="utf-8", errors="replace").read()
+        for m in re.finditer(r'Name = "(\w+)",\s*Type = "Enumeration",(.*?)\n\t\t\},\n', text, re.S):
+            enums.setdefault(m.group(1), set()).update(re.findall(r'\{ Name = "(\w+)"', m.group(2)))
+    return enums
+
+
+def load_deprecated(folder, functions):
+    """Old global -> the last names of what replaces it, from the Blizzard_Deprecated* folders
+    beside the documentation; only the files the setting loadDeprecationFallbacks switches."""
+    old = {}
+    for path in glob.glob(os.path.join(os.path.dirname(os.path.abspath(folder)), "Blizzard_Deprecated*", "*.lua")):
+        text = open(path, encoding="utf-8", errors="replace").read()
+        if "loadDeprecationFallbacks" not in text or re.search(r"_(Cata|Mists|TBC|Wrath)\.lua$", path):
+            continue
+        for m in re.finditer(r'^\t?(\w+) = ([A-Z]\w*(?:\.\w+)+);?\s*$', text, re.M):
+            old.setdefault(m.group(1), set()).add(m.group(2).split(".")[-1])
+        for m in re.finditer(r'^(\t?)(?:function (\w+)\(|(\w+) = function\()(.*?)^\1end', text, re.M | re.S):
+            new = set(re.findall(r'\b(?:C_\w+|\w+Util)\.(\w+)', m.group(4)))
+            if new:
+                old.setdefault(m.group(2) or m.group(3), set()).update(new)
+    return {k: v for k, v in old.items() if k not in functions}
 
 
 def load_allow():
@@ -128,6 +162,11 @@ def main():
     if len(functions) < 1000 or len(events) < 500:
         print("The API documentation looks incomplete: %d functions, %d events." % (len(functions), len(events)))
         return 2
+    enums, old = load_enums(sys.argv[1]), load_deprecated(sys.argv[1], functions)
+    if len(enums) < 300 or len(old) < 100:
+        print("The client's code looks incomplete: %d enums, %d deprecated names (are its Blizzard_Deprecated* folders there?)."
+              % (len(enums), len(old)))
+        return 2
     allow = load_allow()
     problems = []
     for path in addon_files():
@@ -162,12 +201,23 @@ def main():
             if not guarded and g not in allow:
                 line = text.count("\n", 0, calls[0].start()) + 1
                 problems.append("%s:%d: %s is not in the retail client; call it only after a check (elseif %s then)" % (path, line, g, g))
+        code = re.sub(r'"[^"\n]*"', '""', text)
+        for g, new in old.items():
+            m = re.search(r'(?<![\w.:])' + g + r'\b', code)
+            if m and g not in allow and not any(re.search(r'\.' + n + r'\b', code) for n in new):
+                problems.append("%s:%d: %s is gone from the client unless the player switches the old names on; "
+                                "use %s first" % (path, code.count("\n", 0, m.start()) + 1, g, " or ".join(sorted(new))))
+        for m in re.finditer(r'\bEnum\.(\w+)\.(\w+)', code):
+            if m.group(1) in enums and m.group(2) not in enums[m.group(1)] and m.group(0) not in allow:
+                problems.append("%s:%d: %s is not in the client (it reads as nil)"
+                                % (path, code.count("\n", 0, m.start()) + 1, m.group(0)))
     seen = set()
     for p in problems:
         if p not in seen:
             seen.add(p)
             print("::error::" + p if os.environ.get("GITHUB_ACTIONS") else p)
-    print("Checked against %d functions and %d events: %d problems." % (len(functions), len(events), len(seen)))
+    print("Checked against %d functions, %d events, %d enums and %d deprecated names: %d problems."
+          % (len(functions), len(events), len(enums), len(old), len(seen)))
     return 1 if seen else 0
 
 

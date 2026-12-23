@@ -213,10 +213,7 @@ function ns.TacticRole()
         local ok, r = pcall(UnitGroupRolesAssigned, "player")
         if ok and type(r) == "string" and not ns.Game.Secret(r) then role = r end
     end
-    if (not role or role == "NONE") and GetSpecialization and GetSpecializationRole then
-        local ok, r = pcall(function() return GetSpecializationRole(GetSpecialization()) end)
-        if ok and type(r) == "string" then role = r end
-    end
+    if not role or role == "NONE" then role = select(3, ns.Game.MainTalentTab()) end
     if role == "TANK" then return "tank" end
     if role == "HEALER" then return "heal" end
     if role == "DAMAGER" then return "dps" end

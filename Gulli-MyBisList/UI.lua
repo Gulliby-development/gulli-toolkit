@@ -167,8 +167,7 @@ local function linkItem(id)
     local info = C_Item and C_Item.GetItemInfo
     local _, link
     if info then _, link = info(id) elseif GetItemInfo then _, link = GetItemInfo(id) end
-    local insert = ChatFrameUtil and ChatFrameUtil.InsertLink or ChatEdit_InsertLink
-    if link and insert then insert(link) end
+    if link then ns.Game.InsertLink(link) end
     return true
 end
 
@@ -908,14 +907,7 @@ function ns.OnLink(link)
     local id = ns.ParseId(link)
     if id then adder.search:SetText(tostring(id)) end
 end
-do
-    local util = ChatFrameUtil
-    if hooksecurefunc and util and util.InsertLink then
-        hooksecurefunc(util, "InsertLink", function(link) ns.OnLink(link) end)
-    elseif hooksecurefunc and ChatEdit_InsertLink then
-        hooksecurefunc("ChatEdit_InsertLink", function(link) ns.OnLink(link) end)
-    end
-end
+ns.Game.OnLink(function(link) ns.OnLink(link) end)
 
 function ns.OpenAdd(anchor)
     adder = adder or buildAdder()
@@ -1660,7 +1652,7 @@ function ns.SetClass()
     return ns.setClass or mine
 end
 
-local function codeName(code) return L["SLOT_" .. (ns.CODE_SLOT[code] or code)] or code end
+local function codeName(code) return ns.Text("SLOT_" .. (ns.CODE_SLOT[code] or code)) or code end
 
 -- Where a set piece comes from: the data's line, else the boss Dungeon Journal knows.
 function ns.PieceSource(id)

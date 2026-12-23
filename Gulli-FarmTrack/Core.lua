@@ -227,14 +227,7 @@ local secret = ns.Game.Secret
 local BANK_TABS = 9 -- the most tabs a bank has (WoW Forever); a client with fewer has no more names
 
 local function bankBags()
-    local out, B = {}, Enum and Enum.BagIndex
-    if B and B.CharacterBankTab_1 then
-        for i = 1, BANK_TABS do out[#out + 1] = B["CharacterBankTab_" .. i] end
-    else
-        out[#out + 1] = (B and B.Bank) or BANK_CONTAINER or -1
-        local first = (NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4) + 1
-        for b = first, first + (NUM_BANKBAGSLOTS or 7) - 1 do out[#out + 1] = b end
-    end
+    local out, B = ns.Game.BankBags(), Enum and Enum.BagIndex
     if B and B.Reagentbank then out[#out + 1] = B.Reagentbank end
     if B and B.AccountBankTab_1 then
         for i = 1, BANK_TABS do out[#out + 1] = B["AccountBankTab_" .. i] end

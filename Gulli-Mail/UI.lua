@@ -311,7 +311,7 @@ local function fillName(r, e)
     r.entry = e
     local g = GROUP[e.group]
     -- the picked name: a dot and the chosen fill, never colour alone
-    r.picked = e.name:lower() == picked
+    r.picked = ns.Game.Fold(e.name) == picked
     r.dot:SetShown(r.picked)
     S.Fill(r, r.picked and SELECTED or S.CLEAR)
     r.text:SetText((r.picked and S.Hex(S.Accent()) .. e.name .. "|r" or e.name)
@@ -336,7 +336,7 @@ function ns.RefreshSend()
     local text, can, st = ns.SendLine()
     sendLine:SetText(text)
     sendBtn:SetEnabled(can and not ns.paused)
-    local now = st.to:lower()
+    local now = ns.Game.Fold(st.to)
     if now ~= picked then
         picked = now
         names:SetData(ns.Names(search and search:GetText()))
@@ -379,7 +379,7 @@ end
 -- Why a profession rule sends there: "By profession: Alchemy 250".
 function ns.RuleWhy(rule)
     if not rule.auto then return nil end
-    local prof = L["PROF_" .. tostring(rule.line)] or ""
+    local prof = rule.line and L["PROF_" .. rule.line] or ""
     return L.RULE_AUTO:format(prof .. (rule.rank and rule.rank > 0 and (" " .. rule.rank) or ""))
 end
 
@@ -887,7 +887,7 @@ function ns.Refresh()
     takeSel:SetText(L.TAKE_SELECTED:format(n))
     takeSel:SetEnabled(n > 0 and not ns.taking)
 
-    picked = ns.SendState().to:lower()
+    picked = ns.Game.Fold(ns.SendState().to)
     local nm = ns.Names(search and search:GetText())
     names:SetData(nm)
     noNames:SetShown(#nm == 0)

@@ -57,11 +57,7 @@ local function spellName(id)
     return GetSpellInfo and (GetSpellInfo(id))
 end
 
-local function knows(id)
-    if C_SpellBook and C_SpellBook.IsSpellKnown then return C_SpellBook.IsSpellKnown(id) end
-    if IsPlayerSpell then return IsPlayerSpell(id) end
-    return IsSpellKnown and IsSpellKnown(id)
-end
+local knows = ns.Game.KnowsSpell
 
 function ns.ItemName(id)
     local n = CI.GetItemNameByID and CI.GetItemNameByID(id)
@@ -613,6 +609,8 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3)
         if type(GulliFishingDB) ~= "table" then GulliFishingDB = {} end
         if type(GulliFishingCharDB) ~= "table" then GulliFishingCharDB = {} end
         ns.db, ns.cdb = GulliFishingDB, GulliFishingCharDB
+        ns.Skin.SavedTables(ns.db, "saved")
+        if type(ns.db.castKey) ~= "string" then ns.db.castKey = nil end
         ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
         if type(ns.db.castKey) ~= "string" then ns.db.castKey = nil end
         -- the game closed while fishing: the player's own sound comes back

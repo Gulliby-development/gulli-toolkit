@@ -153,7 +153,7 @@ local function nameIndex()
     for _, c in pairs(ns.CRATES) do
         for _, b in ipairs(c[2]) do
             local n = itemName(b[1])
-            if n then idx[n:lower()] = b[1]
+            if n then idx[ns.Game.Fold(n)] = b[1]
             else
                 missing = true
                 if not asked[b[1]] then asked[b[1]] = true; requestItem(b[1]) end
@@ -176,7 +176,7 @@ function ns.ReadBundles(id)
             -- The game may write "10 × Name": the sign is two bytes, so it becomes an x first.
             local n, name = line:gsub("\195\151", "x"):match("^%s*%-%s*(%d+)%s*[xX]?%s+(.-)%s*$")
             if n and name and name ~= "" then
-                local item = idx[name:lower()]
+                local item = idx[ns.Game.Fold(name)]
                 if not item then return nil end
                 out[#out + 1] = { item, tonumber(n) }
             end

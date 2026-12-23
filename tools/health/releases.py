@@ -8,7 +8,10 @@ For each Gulli-<Name> folder it compares the TOC version on main with
 2. the bundle (the `bundle` pre-release lists the tag of every addon in its notes);
 3. the index (runeloader-index index.json): a release older than INDEX_HOURS that the index
    does not show yet means the nightly index missed it;
-4. CurseForge: a Release (or CurseForge) run of the last UPLOAD_HOURS whose upload to CurseForge
+4. the files: a folder changed on main more than RELEASE_HOURS ago while its version is the one
+   already released is a fix nobody gets (the shared Skin.lua, Game.lua and Media wait for the
+   module's next release and do not count);
+5. CurseForge: a Release (or CurseForge) run of the last UPLOAD_HOURS whose upload to CurseForge
    failed. Re-running its failed jobs clears it.
 Exits 1 and writes the problems as Markdown when there are any.
 """
@@ -100,6 +103,23 @@ def bumped_at(toc):
     return datetime.datetime.fromtimestamp(int(out), datetime.timezone.utc) if out else None
 
 
+SHARED = re.compile(r"/(Skin\.lua|Game\.lua|Media/.*)$")
+
+
+def unreleased(folder, tag):
+    """The module's own files that differ from its released tag, and when the first change after it came to main."""
+    def git(*args):
+        return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True)
+    diff = git("diff", "--name-only", tag, "HEAD", "--", folder)
+    if diff.returncode:  # a clone without the tags
+        return [], None
+    files = [f for f in diff.stdout.splitlines() if folder == "Gulli-Toolkit" or not SHARED.search(f)]
+    if not files:
+        return [], None
+    at = git("log", "--first-parent", "--format=%ct", tag + "..HEAD", "--", *files).stdout.split()
+    return files, datetime.datetime.fromtimestamp(int(at[-1]), datetime.timezone.utc) if at else None
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--repo", default="Gulliby-development/gulli-toolkit")
@@ -150,6 +170,11 @@ def main():
                                 % (folder, version, at.strftime("%Y-%m-%d %H:%M UTC"), rel["version"], group))
         elif vkey(version) < vkey(rel["version"]):
             problems.append("**%s**: main says %s, but %s is released. The TOC went back?" % (folder, version, rel["tag"]))
+        else:
+            files, at = unreleased(folder, rel["tag"])
+            if at and t - at > datetime.timedelta(hours=RELEASE_HOURS):
+                problems.append("**%s** changed on main since %s but its version is still %s (%s): bump it and release."
+                                % (folder, rel["tag"], version, ", ".join(files[:4]) + (" ..." if len(files) > 4 else "")))
         if rel["tag"] not in bundle_tags and t - rel["at"] > datetime.timedelta(hours=BUNDLE_HOURS):
             problems.append("**%s**: the all-in-one zip does not have %s yet: run **All-in-one zip**." % (folder, rel["tag"]))
         idx = in_index.get(group)

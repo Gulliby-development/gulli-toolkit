@@ -197,8 +197,7 @@ end
 local function knowsId(id)
     local book = bookSlot(id)
     if book == "future" then return false end
-    if IsPlayerSpell and IsPlayerSpell(id) then return true end
-    if IsSpellKnown and IsSpellKnown(id) then return true end
+    if ns.Game.KnowsSpell(id) then return true end
     return book == "known"
 end
 -- WoW Forever keeps the ranks apart: once rank 2 is learned, rank 1's id is no longer known
@@ -288,10 +287,10 @@ local STAT_EN = { "Strength", "Agility", "Stamina", "Intellect", "Spirit" }
 local BLOCK_SECONDS = 600
 
 local function statOf(text)
-    local low = text:lower()
+    local low = ns.Game.Fold(text)
     for i = 1, 5 do
         for _, n in ipairs({ _G["SPELL_STAT" .. i .. "_NAME"], STAT_EN[i] }) do
-            if type(n) == "string" and n ~= "" and (text:find(n, 1, true) or low:find(n:lower(), 1, true)) then
+            if type(n) == "string" and n ~= "" and (text:find(n, 1, true) or low:find(ns.Game.Fold(n), 1, true)) then
                 return i
             end
         end
@@ -334,7 +333,7 @@ function ns.BuffAmount(id)
     if not e then return nil end
     local best
     for _, r in ipairs(e.ranks) do
-        if IsPlayerSpell and IsPlayerSpell(r[1]) then best = r[2] end
+        if ns.Game.KnowsSpell(r[1]) then best = r[2] end
     end
     if not best then
         local level = UnitLevel and UnitLevel("player") or 60
@@ -685,7 +684,7 @@ function ns.KitMissing()
             and not (m.slot == "food" and ns.db.food) and not (m.optional and m.slot ~= "boss")
             and ns.KitKindOn(KIT_KIND[m.slot] or m.slot) and ns.KitItemOn(m.item) then
             local name = type(m.name) == "string" and m.name or ("item:" .. m.item)
-            out[#out + 1] = { key = "KIT_" .. m.slot:upper(), text = L.KIT:format(name), cap = L[KIT_CAP[m.slot] or "CAP_KIT"] or L.CAP_KIT,
+            out[#out + 1] = { key = "KIT_" .. m.slot:upper(), text = L.KIT:format(name), cap = L[KIT_CAP[m.slot] or "CAP_KIT"],
                               icon = type(m.icon) == "string" and m.icon or itemIcon(m.item),
                               left = type(m.left) == "number" and m.left or nil,
                               act = { type = "item", item = "item:" .. m.item }, unsure = m.unsure == true,
@@ -1475,7 +1474,7 @@ local function migrate(db)
                 if class ~= "ROGUE" and class ~= "SHAMAN" then set(class, "weapon", true) end
             end
         end
-        if db.imbue then set("SHAMAN", "imbue", db.imbue) end
+        if type(db.imbue) == "number" or type(db.imbue) == "string" then set("SHAMAN", "imbue", db.imbue) end
         db.weapon, db.anyWeapon, db.imbue = nil, nil, nil
     end
 end

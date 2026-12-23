@@ -130,10 +130,11 @@ end
 function Fake(spec)
     W.Base(spec)
     W.where = { "Elwynn Forest", "none", 0 }
-    W.group, W.leader, W.resets = false, false, 0
+    W.group, W.leader, W.resets, W.finder = false, false, 0, false
     IsInInstance = function() return W.where[2] ~= "none", W.where[2] end
     GetInstanceInfo = function() return W.where[1], W.where[2], 0, "", 5, 0, false, W.where[3] end
-    IsInGroup = function() return W.group end
+    LE_PARTY_CATEGORY_INSTANCE = 2
+    IsInGroup = function(kind) if kind == 2 then return W.finder or false end return W.group end
     UnitIsGroupLeader = function() return W.leader end
     ResetInstances = function() W.resets = W.resets + 1 end
     INSTANCE_RESET_SUCCESS = "%s has been reset."

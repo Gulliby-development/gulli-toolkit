@@ -2121,21 +2121,7 @@ function ns.Skipped(state, set)
     return rows
 end
 
--- Polish capitals (and French OE), each with its small letter.
-local ACCENTS = { ["\196\132"] = "\196\133", ["\196\134"] = "\196\135", ["\196\152"] = "\196\153",
-                  ["\197\129"] = "\197\130", ["\197\131"] = "\197\132", ["\197\146"] = "\197\147",
-                  ["\197\154"] = "\197\155", ["\197\185"] = "\197\186", ["\197\187"] = "\197\188" }
--- Lower case for a search, Cyrillic too (string.lower knows only A to Z): А-П, Р-Я and Ё.
-function ns.Fold(text)
-    local s = tostring(text or ""):lower()
-    s = s:gsub("\208([\144-\159])", function(c) return "\208" .. string.char(c:byte() + 32) end)
-    s = s:gsub("\208([\160-\175])", function(c) return "\209" .. string.char(c:byte() - 32) end)
-    s = s:gsub("\208\129", "\209\145")
-    -- Latin letters with accents (German, French, Spanish, Portuguese), then the Polish ones
-    s = s:gsub("\195([\128-\150\152-\158])", function(c) return "\195" .. string.char(c:byte() + 32) end)
-    s = s:gsub("[\196\197][\128-\191]", ACCENTS)
-    return s
-end
+ns.Fold = ns.Game.Fold
 
 -- Does a name have the search text in it (any case)? An empty search finds everything.
 function ns.Matches(name, text)

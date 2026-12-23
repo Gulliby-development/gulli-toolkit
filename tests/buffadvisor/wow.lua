@@ -291,8 +291,10 @@ function Fake(spec)
         if member(u).sight ~= nil then return member(u).sight end
         return true
     end
-    GetNumTalentTabs = function() return 3 end
-    GetTalentTabInfo = function(i) return "Tab" .. i, "", (spec.tabs or {})[i] or 0 end
+    C_SpecializationInfo = {
+        GetSpecialization = function() return nil end,
+        GetSpecializationInfo = function(i) return i, "Tab" .. i, "", "icon", "DAMAGER", 1, (spec.tabs or {})[i] or 0 end,
+    }
     -- professions: spec.eng is the Engineering rank (slot 2; slot 1 is empty, as for a character
     -- with one profession)
     GetProfessions = function() return nil, spec.eng and 2 or nil end
@@ -308,7 +310,6 @@ function Fake(spec)
         for _, n in ipairs(list) do lines[#lines + 1] = { leftText = n .. " (25 min)" } end
         return { lines = lines }
     end }
-    GetSpecialization, GetSpecializationInfo = nil, nil
     GetCVarBool = function() return false end
     SendChatMessage = function(text, channel, _, to) W.chat[#W.chat + 1] = { text, channel, to } end
     C_ChatInfo = nil

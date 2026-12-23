@@ -124,7 +124,7 @@ local function isCapitalCityZone(inFarm)
     if z == lastCityRaw then return lastCityResult end
     local trimmed = z:match("^%s*(.-)%s*$")
     local res = false
-    if trimmed and trimmed ~= "" then res = CAPITAL_CITIES[trimmed:lower()] == true end
+    if trimmed and trimmed ~= "" then res = CAPITAL_CITIES[ns.Game.Fold(trimmed)] == true end
     lastCityRaw, lastCityResult = z, res
     return res
 end

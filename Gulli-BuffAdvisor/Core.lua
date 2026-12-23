@@ -257,10 +257,12 @@ ns.RAIDS = {
     { key = "BARROW", bosses = {
         { 259867, "Chillhowl", nil, 141938, 1 }, { 259904, "Elder Tangleclaw", nil, 145087, 7 }, { 259902, "Khalith the Dreadspinner", nil, 144154, 1 },
         { 259866, "Well of Sorrow", nil, 144287, 4 }, { 259907, "Amethrax", nil, 144670, 5 },
+        -- the prison: no guide names one school to protect against for the first three
+        { 259911, "Del'lynar Songwood", nil, 142070, 7 }, { 259905, "Ravus and Darlissa", nil, 105317, 3 },
+        { 278397, "Sonya Darkhallow", nil, 142071, 7 },
         -- Umbrinoth, the hidden pit lord behind Sonya's door: fire (Infernal Slash, Rain of Chaos,
-        -- Hellfire; Icy Veins and Wowhead's news advise fire protection). No source has his
-        -- display id yet, so his row shows the plain boss icon.
-        { 259913, "Umbrinoth", "fire", nil, 3 } } },
+        -- Hellfire; Icy Veins and Wowhead's news advise fire protection).
+        { 259913, "Umbrinoth", "fire", 144614, 3 } } },
 }
 ns.SCHOOLS = { "fire", "frost", "nature", "shadow", "arcane", "holy" }
 
@@ -427,21 +429,9 @@ end
 -- the class's levelling one.
 function ns.DetectSpec()
     local specs = ns.Specs()
-    if GetSpecialization and GetSpecializationInfo then
-        local ok, i = pcall(GetSpecialization)
-        local id = ok and i and select(2, pcall(GetSpecializationInfo, i))
-        if SPEC_TAB[id] then return SPEC_TAB[id] end
-    end
-    local tab, most = nil, 0
-    if GetNumTalentTabs and GetTalentTabInfo then
-        for i = 1, math.min(tonumber((GetNumTalentTabs())) or 0, 3) do
-            local r = { pcall(GetTalentTabInfo, i) }
-            if r[1] then
-                local points = type(r[6]) == "number" and r[6] or (type(r[4]) == "number" and r[4]) or 0
-                if points > most then tab, most = i, points end
-            end
-        end
-    end
+    local id = ns.Game.SpecId()
+    if id and SPEC_TAB[id] then return SPEC_TAB[id] end
+    local tab = ns.Game.MainTalentTab()
     if tab then return tab end
     for i, s in ipairs(specs) do if s.start then return i end end
     return 1
@@ -463,11 +453,9 @@ local function specInfo(class, i)
 end
 function ns.SpecName(i, class)
     local mine = not class or class == playerClass()
-    if mine and GetTalentTabInfo then
-        local r = { pcall(GetTalentTabInfo, i) }
-        -- classic gives the name first, the retail engine an id first
-        local n = r[1] and (type(r[2]) == "string" and r[2] or (type(r[3]) == "string" and r[3]))
-        if n and n ~= "" then return n end
+    if mine then
+        local _, n = ns.Game.TalentTab(i)
+        if n then return n end
     end
     local n = specInfo(class or playerClass() or "", i)
     if n then return n end
@@ -1057,7 +1045,7 @@ local AIM_SHORT = { MP5 = true, HP5 = true }
 function ns.SlotLabel(r)
     local L = ns.L
     if r and r.aim then return L[(AIM_SHORT[r.aim] and "AIM_" or "STAT_") .. r.aim] end
-    return L["SLOT_" .. (r and r.slot or "")] or ""
+    return r and r.slot and L["SLOT_" .. r.slot] or ""
 end
 
 ---- The player's buffs ---------------------------------------------------------------------------
@@ -1147,10 +1135,10 @@ ns.EnchantNames = enchantNames
 -- Does an enchant line name an item of the list (its name in the client's language, else the
 -- data's English one)?
 local function names(list, line)
-    local low = line:lower()
+    local low = ns.Game.Fold(line)
     for _, c in ipairs(list or {}) do
         for _, n in ipairs({ ns.ItemName(c.id), c.it and c.it.name }) do
-            if type(n) == "string" and n ~= "" and low:find(n:lower(), 1, true) then return c.id end
+            if type(n) == "string" and n ~= "" and low:find(ns.Game.Fold(n), 1, true) then return c.id end
         end
     end
 end
@@ -1381,7 +1369,7 @@ function ns.Effect(it)
         else parts[#parts + 1] = "+" .. v .. " " .. name end
     end
     if it.pct then parts[#parts + 1] = L.FX_PCT end
-    if it.vs and #parts > 0 then parts[#parts] = parts[#parts] .. " " .. (L["VS_" .. it.vs] or "") end
+    if it.vs and #parts > 0 then parts[#parts] = parts[#parts] .. " " .. L["VS_" .. it.vs] end
     if it.absorbs then parts[#parts + 1] = L.FX_ABSORB:format(it.absorbs, L["SCHOOL_" .. (it.school or "all")]) end
     if it.restores then
         if it.restores.health then parts[#parts + 1] = L.FX_HEALTH:format(it.restores.health) end
@@ -1393,7 +1381,7 @@ function ns.Effect(it)
     if it.zone then parts[#parts + 1] = L.FX_ZONE end
     if it.heals then parts[#parts + 1] = L.FX_HEALTH:format(it.heals) end
     if it.family then parts[#parts + 1] = it.family end
-    if #parts == 0 then return L["KIND_" .. (it.kind or it.slot)] or "" end
+    if #parts == 0 then return ns.Text("KIND_" .. tostring(it.kind or it.slot)) or "" end
     return table.concat(parts, ", ")
 end
 
@@ -1412,14 +1400,14 @@ function ns.Why(r, env)
     end
     if it.kind == "slaying" then
         local b = ns.Boss()
-        return L.WHY_SLAYING:format(b and b[2] or "?", L["CTYPE_" .. it.vs] or "?", ns.Effect(it))
+        return L.WHY_SLAYING:format(b and b[2] or "?", L["CTYPE_" .. it.vs], ns.Effect(it))
     end
     local line
     if r.critOnce then line = L.WHY_CRIT_ONCE:format(ns.Effect(it), ns.ItemName(r.critOnce))
     else line = L.WHY_STATS:format(ns.Effect(it), spec) end
     local _, lost = ns.Counted(it)
     for _, stat in ipairs(lost or {}) do
-        line = line .. " " .. L.WHY_COVERED:format(L["STAT_" .. stat] or stat, ns.CoveredBy(stat))
+        line = line .. " " .. L.WHY_COVERED:format(L["STAT_" .. stat], ns.CoveredBy(stat))
     end
     return line
 end
@@ -1429,10 +1417,7 @@ end
 ns.TYPES = { "all", "elixir", "flask", "food", "weapon", "potion", "scroll", "camp" }
 local TYPE_OF = { familiar = "scroll", misc = "elixir", firewater = "elixir", drink = "food", blasted = "elixir",
                   rune = "potion", chili = "food", bomb = "potion" }
-local function fold(s)
-    s = tostring(s or ""):lower()
-    return s
-end
+local fold = ns.Game.Fold
 -- The items of a type as rows under heads by effect: { head = text, n } then { id, it }.
 -- opts: type, new (only what Forever added), find. Also the count per type before the type
 -- filter and the total.
@@ -1464,7 +1449,7 @@ function ns.Library(opts)
         end
     end
     local function title(key)
-        return rawget(ns.T.en, "STAT_" .. key) and L["STAT_" .. key] or L["KIND_" .. key] or key
+        return ns.Text("STAT_" .. key) or ns.Text("KIND_" .. key) or key
     end
     table.sort(order, function(a, b) return title(a) < title(b) end)
     local rows = {}
@@ -1729,9 +1714,7 @@ function ns.Post(toGroup)
     if not (IsInGroup and IsInGroup()) then return nil, "alone" end
     if ns.postAt and now() - ns.postAt < ns.POST_GAP then return nil, "wait" end
     ns.postAt = now()
-    local channel = (IsInRaid and IsInRaid()) and "RAID" or "PARTY"
-    -- a group the game put together (a battleground, a queued dungeon) talks on its own channel
-    if IsInGroup(LE_PARTY_CATEGORY_INSTANCE or 2) then channel = "INSTANCE_CHAT" end
+    local channel = ns.Game.GroupChannel()
     for _, t in ipairs(list) do ns.Game.Chat(t, channel, nil, true) end
     return list
 end

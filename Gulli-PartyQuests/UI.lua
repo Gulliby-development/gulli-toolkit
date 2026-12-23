@@ -66,7 +66,7 @@ local function cellTip(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     local who = self.who
     GameTooltip:AddLine(who and (classHex(who.class) .. who.name .. "|r") or L.ME)
-    GameTooltip:AddLine(L[CELL_TEXT[s.state]] or s.state, 1, 1, 1)
+    GameTooltip:AddLine(L[CELL_TEXT[s.state]], 1, 1, 1)
     if s.need then GameTooltip:AddLine(s.have .. "/" .. s.need, 0.77, 0.72, 0.65) end
     GameTooltip:Show()
 end
@@ -220,7 +220,7 @@ local function fillDetail(rows, inGroup)
             for i, x in ipairs(d.obj) do o[i] = x[1] .. "/" .. x[2] end
             s = table.concat(o, ", ")
         else
-            s = L["CELL_" .. d.state:upper()] or d.state
+            s = L["CELL_" .. d.state:upper()]
         end
         parts[#parts + 1] = d.name .. ": " .. s
     end
@@ -232,7 +232,7 @@ local function footerStatus(rows, party)
     local last = ns.lastShare
     if last and time() - last.t < 30 and next(last.replies) then
         local out = {}
-        for name, what in pairs(last.replies) do out[#out + 1] = name .. ": " .. (L["SH_" .. what:upper()] or what) end
+        for name, what in pairs(last.replies) do out[#out + 1] = name .. ": " .. (ns.Text("SH_" .. what:upper()) or what) end
         footer:SetStatus(last.title .. ": " .. table.concat(out, ", "), S.MUTED)
         return
     end

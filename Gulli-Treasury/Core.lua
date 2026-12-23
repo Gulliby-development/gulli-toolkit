@@ -157,9 +157,7 @@ local function recipeLearned(spell)
         local ok, info = pcall(T.GetRecipeInfo, spell)
         if ok and type(info) == "table" and info.learned == true then return true end
     end
-    if IsPlayerSpell then return IsPlayerSpell(spell) == true end
-    if IsSpellKnown then return IsSpellKnown(spell) == true end
-    return false
+    return ns.Game.KnowsSpell(spell) == true
 end
 -- reaction (1..8), reputation earned, name; nil for a faction the character never met.
 local function faction(id)
@@ -811,14 +809,11 @@ function ns.LinkOf(x)
     end
     return itemLink(x.item)
 end
--- Puts the link into the open chat box (Shift-click on a row). The retail client links through
--- ChatFrameUtil.InsertLink, an older one through ChatEdit_InsertLink.
+-- Puts the link into the open chat box (Shift-click on a row).
 function ns.LinkToChat(x)
     local link = ns.LinkOf(x)
     if not link then return false end
-    if ChatFrameUtil and ChatFrameUtil.InsertLink then return ChatFrameUtil.InsertLink(link) ~= false end
-    if ChatEdit_InsertLink then return ChatEdit_InsertLink(link) ~= false end
-    return false
+    return ns.Game.InsertLink(link)
 end
 
 -- Lower case for a search in every language of the addon (the game layer).

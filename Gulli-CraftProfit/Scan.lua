@@ -74,8 +74,7 @@ function ns.BarterRank()
     if now - barter.at < 5 and barter.rank then return barter.rank end
     local rank = barterFromTrees()
     if not rank then
-        local known = pc(C_SpellBook and C_SpellBook.IsSpellKnown, ns.BARTER_SPELL)
-            or pc(IsPlayerSpell, ns.BARTER_SPELL)
+        local known = ns.Game.KnowsSpell(ns.BARTER_SPELL)
         rank = known and 1 or 0
     end
     barter.at, barter.rank = now, math.max(0, math.min(rank, 2))
@@ -331,16 +330,16 @@ ns.TOOL_ITEMS = {
 -- The item of a tool the game names; nil, and whether every tool's name could be compared.
 local function toolId(name)
     if type(name) ~= "string" or (issecretvalue and issecretvalue(name)) then return nil, false end
-    local key, sure = name:lower(), true
+    local key, sure = ns.Game.Fold(name), true
     for _, t in ipairs(ns.TOOL_ITEMS) do
         local n = itemName(t[1])
         if type(n) == "string" and n ~= "" then
-            if n:lower() == key then return t[1], true end
+            if ns.Game.Fold(n) == key then return t[1], true end
         else
             sure = false
             if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, t[1]) end
         end
-        if t[2]:lower() == key then return t[1], true end
+        if ns.Game.Fold(t[2]) == key then return t[1], true end
     end
     return nil, sure
 end
@@ -740,17 +739,7 @@ ns.SPECS = {
 ns.SPEC_OF = {}
 for spec, list in pairs(ns.SPECS) do for _, rid in ipairs(list) do ns.SPEC_OF[rid] = spec end end
 
-local function knowsSpell(id)
-    if C_SpellBook and C_SpellBook.IsSpellKnown then
-        local ok, yes = pcall(C_SpellBook.IsSpellKnown, id)
-        if ok and yes then return true end
-    end
-    if IsPlayerSpell then
-        local ok, yes = pcall(IsPlayerSpell, id)
-        if ok and yes then return true end
-    end
-    return false
-end
+local function knowsSpell(id) return ns.Game.KnowsSpell(id) == true end
 
 -- Whether this character has the specialization: the game knows its spell, or the character
 -- already knows one of its recipes (a client that names the spell otherwise still shows that).
@@ -2145,7 +2134,10 @@ local function mendPin(p)
     return true
 end
 local function mendRun(e)
-    return type(e) == "table" and num(e.from) and num(e.to) and num(e.net)
+    if type(e) ~= "table" or not (num(e.from) and num(e.to) and num(e.net)) then return false end
+    numsOr(e, "real", "skill")
+    if type(e.prof) ~= "string" then e.prof = nil end
+    return true
 end
 function ns.MendData(db, char)
     for _, k in ipairs({ "prefs", "vendor", "trainer", "trainerReq", "tools", "gather", "skip", "lots", "pins" }) do tableIn(db, k) end

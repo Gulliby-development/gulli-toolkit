@@ -122,8 +122,7 @@ local function knownRank(key, n)
     local c = ns.cdb
     if c and c.petKnown[key] and c.petKnown[key][n] then return true end
     local id = ns.PetData().skills[key][n][1]
-    if IsPlayerSpell and IsPlayerSpell(id) then return true end
-    return false
+    return ns.Game.KnowsSpell(id) == true
 end
 
 -- The trainer window: Beast Training lists what the hunter can teach (every row is known), a

@@ -17,7 +17,7 @@ S.UnitFullName = S.FullName -- S.FullName below is the player's, nil without a s
 -- checks the stamp). Modules released apart run copies of different ages side by side: copies
 -- of one version share their Media and font files and one font watcher, and each shared table
 -- of GulliHUD is laid out by the newest version.
-local SKIN_V = 202612230248 -- stamp 01daca83cb64
+local SKIN_V = 202612230259 -- stamp 0b1d36c86efa
 S.VERSION = SKIN_V
 local function hudState()
     GulliHUD = GulliHUD or {}
@@ -4610,7 +4610,8 @@ S.TIP_GROUPS = { "state", "quest", "stock", "price", "craft", "source", "note", 
 -- The groups that start under a gold line of their own instead of a faint one.
 S.TIP_STRONG = { enchant = true }
 -- The modules in the order their lines stand inside a group; any other comes after, by name.
-S.TIP_ORDER = { "Tooltip", "QuestCleaner", "Junk", "PartyQuests", "CraftProfit", "CraftsmansWrit", "Attune", "BuffAdvisor" }
+S.TIP_ORDER = { "Tooltip", "QuestCleaner", "Junk", "PartyQuests", "CraftProfit", "CraftsmansWrit", "Attune", "BuffAdvisor",
+                "MyBisList", "Appearances", "Chores", "BagSpace" }
 local TIP_V = 3
 local TIP_RULE, TIP_RULE_FAINT = { 1, 0.82, 0, 0.34 }, { 1, 0.925, 0.784, 0.13 }
 -- An empty picture as wide as an icon (a clear corner of a game texture), for lines under one.
@@ -5533,7 +5534,7 @@ function S.AloneButton(info)
     end
     GulliHUD.alone[addon] = place
     local L = ns.L or {}
-    local title = info.title or L.TITLE or tostring(addon):gsub("^Gulli%-", "")
+    local title = info.title or (ns.Text and ns.Text("TITLE")) or tostring(addon):gsub("^Gulli%-", "")
     local b
     local function put()
         local x, y = S.MapOffset(place.angle, S.MapRadius(place.ring), S.MapSquare())
@@ -6054,15 +6055,7 @@ end
 function S.Plain(text, max)
     if type(text) ~= "string" or hidden(text) then return "" end
     text = text:gsub("[%c]", " ")
-    if max and #text > max then
-        local cut = max
-        while cut > 0 do
-            local b = text:byte(cut + 1)
-            if not b or b < 0x80 or b >= 0xC0 then break end
-            cut = cut - 1
-        end
-        text = text:sub(1, cut)
-    end
+    if max then text = ns.Game.Cut(text, max) end
     return (text:gsub("|", "||"))
 end
 
@@ -6314,8 +6307,9 @@ end
 -- Saved variables are read back as the player's file has them, and that file can be broken or
 -- old: a number where a table belongs, a word where a switch belongs, a NaN. S.FillDefaults puts each
 -- setting of `defaults` in `db`: a missing one, one of another kind (a table for a value, a
--- value for a table, a text for a number) and a number that is no number (NaN, infinity) take the default. A false
--- default takes any value; a value default takes any value that is not a table or function.
+-- value for a table, a word for a number, a number for a word) and a number that is no number
+-- (NaN, infinity) take the default. A false default takes any value; a number or word default
+-- also takes a switch (false is "off" for some of them).
 local function copyDeep(v)
     if type(v) ~= "table" then return v end
     local t = {}
@@ -6334,10 +6328,21 @@ function S.FillDefaults(db, defaults)
         local bad = have == nil or badNumber(have)
         if not bad and v ~= false then
             if type(v) == "table" then bad = type(have) ~= "table"
-            elseif type(v) == "number" and type(have) == "string" then bad = true
-            else bad = type(have) == "table" or type(have) == "function" end
+            elseif type(v) == "boolean" then bad = type(have) == "table" or type(have) == "function"
+            else bad = type(have) ~= type(v) and type(have) ~= "boolean" end
         end
         if bad then db[k] = copyDeep(v) end
+    end
+    return db
+end
+
+-- The saved tables of `db` that are no settings (made macros, hidden entries): one that is not a
+-- table is dropped, so the module's own `if not db.x` starts it anew. One that is missing stays so.
+function S.SavedTables(db, ...)
+    if type(db) ~= "table" then return db end
+    for i = 1, select("#", ...) do
+        local k = select(i, ...)
+        if db[k] ~= nil and type(db[k]) ~= "table" then db[k] = nil end
     end
     return db
 end

@@ -321,24 +321,8 @@ local function canTake(questID)
     return true
 end
 
--- The bank's containers while the bank is open: the bank tabs of the newer client, else
--- the old bank (-1) and its bag slots.
-local function bankBags()
-    if not ns.atBank then return {} end
-    local B = Enum and Enum.BagIndex
-    if B and B.CharacterBankTab_1 then
-        local out = {}
-        for i = 1, 9 do -- as many as the client counts; one not bought has no slots
-            local b = B["CharacterBankTab_" .. i]
-            if b then out[#out + 1] = b end
-        end
-        return out
-    end
-    local out = { BANK_CONTAINER or -1 }
-    local first = lastBag() + 1
-    for b = first, first + (NUM_BANKBAGSLOTS or 7) - 1 do out[#out + 1] = b end
-    return out
-end
+-- The bank's containers while the bank is open.
+local function bankBags() return ns.atBank and ns.Game.BankBags() or {} end
 ns.BankBags = bankBags
 
 -- Quest items in the bags (and the bank while it is open):
