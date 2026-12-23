@@ -242,12 +242,51 @@ function ns.Me()
     return c, key
 end
 
+-- What the player's file holds may be broken or old: an entry no code can read goes, the rest
+-- stays. Runs once, before anything reads the saves.
+local function num(v) return type(v) == "number" and v == v and math.abs(v) < math.huge end
+local function keep(t, fits)
+    for k, v in pairs(t) do
+        if not fits(k, v) then t[k] = nil end
+    end
+    return t
+end
+function ns.MendData(db, cdb)
+    local function sub(t, key)
+        if type(t[key]) ~= "table" then t[key] = {} end
+        return t[key]
+    end
+    local known
+    for _, f in ipairs(ns.FILTERS) do known = known or f == db.filter end
+    if not known then db.filter = ns.DEFAULTS.filter end
+    keep(sub(db, "chars"), function(key, c)
+        if type(key) ~= "string" or type(c) ~= "table" then return false end
+        for _, field in ipairs({ "name", "realm", "class" }) do
+            local v = c[field]
+            -- an older version kept the class by its number
+            if type(v) ~= "string" and not (field == "class" and num(v)) then c[field] = nil end
+        end
+        keep(sub(c, "skills"), function(line, rank) return num(line) and num(rank) end)
+        keep(sub(c, "known"), function(spell, on) return num(spell) and on == true end)
+        return true
+    end)
+    keep(sub(db, "seen"), function(id, v) return num(id) and type(v) == "table" and num(v[1]) and num(v[2]) end)
+    if type(db.fav) == "table" then
+        keep(db.fav, function(id, on) return num(id) and type(on) == "boolean" end)
+    else
+        db.fav = nil
+    end
+    keep(sub(cdb, "want"), function(key, at)
+        return type(key) == "string" and key:find("^%a%d+$") ~= nil and num(at)
+    end)
+end
+
 -- What the game says now, kept until an event says it changed -------------------------------------
 
 -- Each value names the topics that change it (ns.TOPICS: the events of that kind), so a bag
 -- update never throws away what was read about recipes. ns.version counts the changes: the
 -- window keeps what it built while the number stands.
-ns.TOPICS = { "skills", "rep", "currency", "bags", "names" }
+ns.TOPICS = { "skills", "rep", "currency", "bags", "names", "level" }
 ns.cache, ns.version = {}, 0
 local topicKeys = {}   -- topic -> the cached keys it changes
 -- topic: one of ns.TOPICS, or nil for everything (a setting, a wish, a reset).
@@ -311,7 +350,8 @@ function ns.Professions()
         local p = professions()
         if ns.db then
             local me = ns.Me()
-            me.skills = {}
+            -- no answer at all (a loading screen) says nothing about what was saved
+            if next(p) then me.skills = {} end
             for line, v in pairs(p) do me.skills[line] = v[1] end
         end
         return p
@@ -781,13 +821,8 @@ function ns.LinkToChat(x)
     return false
 end
 
--- Lowercase for a search, Cyrillic too (string.lower knows only Latin).
-function ns.Fold(s)
-    s = tostring(s or ""):lower()
-    s = s:gsub("\208([\144-\159])", function(c) return "\208" .. string.char(c:byte() + 32) end)
-    s = s:gsub("\208([\160-\175])", function(c) return "\209" .. string.char(c:byte() - 32) end)
-    return s
-end
+-- Lower case for a search in every language of the addon (the game layer).
+ns.Fold = ns.Game.Fold
 -- The words of a search, folded: nil for an empty one.
 function ns.Words(find)
     if not find or find == "" then return nil end
@@ -1717,7 +1752,7 @@ end
 -- for a turn-in `closed` (the reputation passed its tier), `low` (the level it asks for),
 -- `can` (the things are in the bags) or `hunt` (how many are there); anything else `can`.
 function ns.FairState(e)
-    local states = ns.Cached("fairStates", function() return {} end, "currency", "bags", "rep")
+    local states = ns.Cached("fairStates", function() return {} end, "currency", "bags", "rep", "level")
     local s = states[e.item]
     if not s then
         if e.part == "turnin" then
@@ -2513,7 +2548,6 @@ function ns.MerchantOffers()
         if item then want[item] = key end
     end
     local out = {}
-    if type(ns.db.seen) ~= "table" then ns.db.seen = {} end
     for i = 1, merchantCount() do
         local id, price, can, extended = merchantItem(i)
         local key = id and want[id]
@@ -2571,7 +2605,8 @@ end
 -- Buys every recipe of the open vendor this character can learn, and every wish he sells.
 -- Only from a click. Returns how many.
 function ns.BuyAllHere()
-    local n, spent = ns.BuyAllWishes(), {}
+    local spent = {}
+    local n = ns.BuyAllWishes(spent)
     for _, o in ipairs(ns.VendorRecipes()) do
         if o.mine and ns.BuyOffer(o, spent) then n = n + 1 end
     end
@@ -2585,15 +2620,28 @@ function ns.OfferOf(key)
     end
 end
 
--- Can the character pay for an offer now: money, or the currency the data names.
-local function affords(o, spent)
-    if o.price > (money() - (spent[0] or 0)) then return false end
+-- What an offer takes: 0 -> copper, a currency id -> how many, minus an item id -> how many (the
+-- marks of a PvP piece). Every part of a price joins here, so the check and Buy all count alike.
+local function priceOf(o)
+    local out = { [0] = o.price }
     local e = o.wish.entry or (o.wish.recipe and ns.RecipeRep(o.wish.recipe))
-    if o.extended and e and e.cur and e.cur > 0 then
-        return (e.cost or 0) <= ns.Currency(e.cur).have - (spent[e.cur] or 0)
+    if o.extended and e then
+        if (e.cur or 0) > 0 then out[e.cur] = e.cost or 0 end
+        if (e.mark or 0) > 0 then out[-e.mark] = e.marks or 0 end
+    end
+    return out
+end
+-- Can the character pay for it now, with what this click has spent already.
+local function affords(price, spent)
+    for cur, n in pairs(price) do
+        local have = (cur == 0 and money()) or (cur < 0 and ns.Marks(-cur)) or ns.Currency(cur).have
+        if n > have - (spent[cur] or 0) then return false end
     end
     return true
 end
+-- The bags answer a moment after a purchase: until then the same item is not bought again.
+ns.BUY_WAIT = 5
+local askedFor = {}   -- item -> when it was asked for
 
 -- Buys one offer at the open vendor. Only from a click. Returns true when it was asked for.
 function ns.BuyOffer(o, spent)
@@ -2601,21 +2649,24 @@ function ns.BuyOffer(o, spent)
     if not (o and ns.merchant and BuyMerchantItem) then return false end
     -- the vendor's list may have moved since
     if GetMerchantItemID and GetMerchantItemID(o.index) ~= o.item then return false end
-    if not affords(o, spent) then
+    local asked = askedFor[o.item]
+    if asked and now() - asked < ns.BUY_WAIT then return false end
+    local price = priceOf(o)
+    if not affords(price, spent) then
         print(L.CHAT_NO_MONEY:format(o.wish.name))
         return false
     end
     BuyMerchantItem(o.index, 1)
-    spent[0] = (spent[0] or 0) + o.price
-    local e = o.wish.entry or (o.wish.recipe and ns.RecipeRep(o.wish.recipe))
-    if o.extended and e and e.cur and e.cur > 0 then spent[e.cur] = (spent[e.cur] or 0) + (e.cost or 0) end
+    askedFor[o.item] = now()
+    for cur, n in pairs(price) do spent[cur] = (spent[cur] or 0) + n end
     print(L.CHAT_BOUGHT:format(o.wish.name))
     return true
 end
 function ns.BuyWish(key) return ns.BuyOffer(ns.OfferOf(key)) end
 -- Buys every wish the open vendor sells that the character can pay for. Returns how many.
-function ns.BuyAllWishes()
-    local n, spent = 0, {}
+function ns.BuyAllWishes(spent)
+    local n = 0
+    spent = spent or {}
     for _, o in ipairs(ns.MerchantOffers()) do
         if ns.BuyOffer(o, spent) then n = n + 1 end
     end
@@ -2663,6 +2714,7 @@ function ns.OnMerchant()
 end
 function ns.OnMerchantClosed()
     ns.merchant = nil
+    askedFor = {}
     closeOffer()
     if ns.Shown and ns.Shown() and ns.Refresh then ns.Refresh() end
 end
@@ -2710,7 +2762,7 @@ end
 -- What each event changes (ns.TOPICS). Events come in bursts: one redraw, a moment after the
 -- last one, and only while the window shows; a closed window reads again when it opens.
 local TOPIC = { SKILL_LINES_CHANGED = "skills", NEW_RECIPE_LEARNED = "skills", TRADE_SKILL_LIST_UPDATE = "skills",
-                LEARNED_SPELL_IN_SKILL_LINE = "skills",
+                LEARNED_SPELL_IN_SKILL_LINE = "skills", PLAYER_LEVEL_UP = "level",
                 BAG_UPDATE_DELAYED = "bags", GET_ITEM_INFO_RECEIVED = "names" }
 local UNSURE = { UPDATE_FACTION = "rep", CURRENCY_DISPLAY_UPDATE = "currency" }
 local function later(event)
@@ -2740,7 +2792,7 @@ ns.Later = later
 
 local EVENTS = { "PLAYER_ENTERING_WORLD", "SKILL_LINES_CHANGED", "NEW_RECIPE_LEARNED", "TRADE_SKILL_LIST_UPDATE",
                  "UPDATE_FACTION", "CURRENCY_DISPLAY_UPDATE", "BAG_UPDATE_DELAYED", "GET_ITEM_INFO_RECEIVED",
-                 "MERCHANT_SHOW", "LEARNED_SPELL_IN_SKILL_LINE" }
+                 "MERCHANT_SHOW", "LEARNED_SPELL_IN_SKILL_LINE", "PLAYER_LEVEL_UP" }
 
 -- A wish the character got (a pattern bought, a recipe learned, an item looted) leaves the list
 -- at once, also while the window is closed; at a vendor his offers follow. Nothing to do without
@@ -2768,8 +2820,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
         if type(GulliTreasuryCharDB) ~= "table" then GulliTreasuryCharDB = {} end
         ns.db, ns.cdb = GulliTreasuryDB, GulliTreasuryCharDB
         ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
-        if type(ns.db.chars) ~= "table" then ns.db.chars = {} end
-        if type(ns.cdb.want) ~= "table" then ns.cdb.want = {} end
+        ns.MendData(ns.db, ns.cdb)
         for _, e in ipairs(EVENTS) do
             local ok = not (C_EventUtils and C_EventUtils.IsEventValid) or C_EventUtils.IsEventValid(e)
             if ok then pcall(self.RegisterEvent, self, e) end
