@@ -12,7 +12,7 @@ Toolkit.api = 1
 -- Modules we make, shown in the hub even before they are installed.
 ns.KNOWN = { "QuestCleaner", "MobFinder", "Attune", "GroupBuffs", "Bulletin", "PartyQuests", "InstanceLimit",
              "BagSpace", "DungeonPrep", "QuickChat", "Chores", "Restock", "Merchant", "Mail",
-             "AutoQuest", "Tooltip", "XP", "Loot", "Social", "Reminders", "CraftProfit", "Legacy", "Crates", "FarmTrack", "Fishing", "WorthIt", "VendorFlip", "MyBisList", "CraftsmansWrit", "SimpleMacros", "Treasury", "BuffAdvisor" }
+             "AutoQuest", "Tooltip", "XP", "Loot", "Social", "Reminders", "CraftProfit", "Legacy", "Crates", "FarmTrack", "Fishing", "WorthIt", "VendorFlip", "MyBisList", "CraftsmansWrit", "SimpleMacros", "Treasury", "BuffAdvisor", "Gathering" }
 
 -- The hub's categories in sidebar order. A known module has its category here; another module
 -- names one of these keys in Register (category = "Items") or in its TOC (## X-Gulli-Category).
@@ -21,7 +21,7 @@ ns.CATEGORY_OF = {
     QuestCleaner = "Quests", AutoQuest = "Quests", PartyQuests = "Quests", WorthIt = "Quests",
     GroupBuffs = "Group", DungeonPrep = "Group", InstanceLimit = "Group", Attune = "Group", Loot = "Group", MyBisList = "Group", BuffAdvisor = "Group",
     BagSpace = "Items", Restock = "Items", Merchant = "Items", Mail = "Items", Crates = "Items", FarmTrack = "Items", VendorFlip = "Items",
-    CraftProfit = "Crafts", CraftsmansWrit = "Crafts", Treasury = "Crafts", Fishing = "Crafts",
+    CraftProfit = "Crafts", CraftsmansWrit = "Crafts", Treasury = "Crafts", Fishing = "Crafts", Gathering = "Crafts",
     Bulletin = "Social", QuickChat = "Social", Social = "Social",
     XP = "Info", Legacy = "Info", Tooltip = "Info", MobFinder = "Info", Reminders = "Info", Chores = "Info", SimpleMacros = "Info",
 }
