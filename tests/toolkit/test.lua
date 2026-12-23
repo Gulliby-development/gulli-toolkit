@@ -4750,5 +4750,292 @@ test("disenchanting: the item lists are built once and shared by every copy of t
     eq(n, 212)
 end)
 
+test("a search finds every letter in any case: Cyrillic, accents, Polish", function()
+    Fake({})
+    local ns = Load()
+    local fold = ns.Game.Fold
+    eq(fold("ПОЧТА Ёлка ЯР"), "почта ёлка яр")
+    eq(fold("ÉPÉE ÜBER ÑU 3×4"), "épée über ñu 3×4")
+    eq(fold("ŁÓDŹ ĄĘĆŃŚŻ"), "łódź ąęćńśż")
+    eq(fold(nil), "")
+    local rows = { { key = "Mail", title = "Почта", category = "Items", on = true } }
+    eq(#ns.Filter(rows, "All", "all", "ПОЧ"), 1)
+    eq(#ns.Filter(rows, "All", "all", "поч"), 1)
+    eq(#ns.TweakFilter({ { label = "Искать значок", group = "ui" } }, "all", "искать"), 1)
+end)
+
+test("an item the server refuses is asked for once, not again on every redraw", function()
+    Fake({})
+    local ns = Load()
+    local asked, drawn = 0, 0
+    C_Item = { GetItemNameByID = function() end, RequestLoadItemDataByID = function() asked = asked + 1 end }
+    ns.Refresh = function() drawn = drawn + 1; ns.ItemName(77) end
+    ns.Refresh()
+    for _ = 1, 5 do
+        if ns.itemWaiting[77] then ns.events:GetScript("OnEvent")(ns.events, "GET_ITEM_INFO_RECEIVED", 77, false) end
+    end
+    eq(asked, 1)
+    eq(drawn, 2)
+    C_Item = nil
+end)
+
+test("a broken saved table of the hub is mended at the start, field by field", function()
+    Fake({ db = false })
+    local ns = Load()
+    local inf = math.huge
+    local db = { protected = { [5] = true, x = true }, feed = { { t = "x", text = "a" }, 7, { key = "XP" }, { t = 5, text = "b" } },
+                 errors = { { msg = "m", addon = "Gulli-XP", at = {}, count = "2" }, { msg = 1 } }, paused = 3, pins = "x",
+                 minimap = 5, scale = "big", scaleV = {}, toastAt = 1, ready = { durMin = "x", bagsMin = inf, foodMin = 3, show = 1 },
+                 unlock = 4, tweaks = { macros = 1, camera = { on = true } }, tweakCVars = { a = 1, b = {}, c = { owner = "z" } },
+                 tweakMacros = { food = 2 }, sparkleSaved = 1, pendingImport = 1 }
+    ns.MendDB(db)
+    eq(db.protected[5], true); eq(db.protected.x, nil)
+    eq(#db.feed, 2); eq(db.feed[1].t, nil); eq(db.feed[2].text, "b")
+    eq(#db.errors, 1); eq(db.errors[1].at, nil); eq(db.errors[1].count, nil)
+    for _, k in ipairs({ "paused", "pins", "minimap", "scale", "scaleV", "toastAt", "unlock", "sparkleSaved", "pendingImport" }) do
+        eq(db[k], nil, k)
+    end
+    eq(db.ready.durMin, nil); eq(db.ready.bagsMin, nil); eq(db.ready.foodMin, 3); eq(db.ready.show, nil)
+    eq(db.tweaks.macros, nil); eq(db.tweaks.camera.on, true)
+    eq(db.tweakCVars.a, nil); eq(db.tweakCVars.b, nil); eq(db.tweakCVars.c.owner, "z")
+    eq(db.tweakMacros.food, nil)
+    GulliToolkitDB = db
+    assert(#ns.Errors() == 1 and ns.ErrorsText():find("Gulli-XP", 1, true))
+    ns.MendDB({})
+end)
+
+test("a tweak's saved option of another kind takes the default", function()
+    Fake({})
+    local ns = Load()
+    ns.AddTweak({ key = "zz", group = "ui", defaults = { size = 5, on2 = true, list = false } })
+    GulliToolkitDB = { tweaks = { zz = { size = "x", on2 = false, list = { 1 } } } }
+    eq(ns.TweakGet("zz", "size"), 5)
+    eq(ns.TweakGet("zz", "on2"), false)
+    eq(type(ns.TweakGet("zz", "list")), "table", "a false default takes any value")
+end)
+
+test("an error of a module's own function reaches the error log, and the hub goes on", function()
+    Fake({})
+    local ns = Load()
+    GulliToolkitDB = {}
+    eq((ns.Try("XP", function() error("boom") end)), false)
+    eq(ns.Errors()[1].addon, "Gulli-XP")
+    assert(ns.Errors()[1].msg:find("boom", 1, true))
+    local ok, a, b, c = ns.Try("XP", function(x, y) return x, nil, y end, 1, 3)
+    eq(ok, true); eq(a, 1); eq(b, nil); eq(c, 3)
+    eq(#ns.Errors(), 1)
+    eq(ns.SummaryOf({ key = "Mail", info = { summary = function() local x; return x.y end } }), nil)
+    eq(#ns.Errors(), 2)
+    eq(ns.ErrorSource("Interface/AddOns/Gulli-Toolkit/Tweaks/Macros.lua:12: x"), "Gulli-Toolkit", "a file in a subfolder")
+    eq(ns.ErrorSource("Interface/AddOns/Other/Tweaks/Macros.lua:12: x"), nil)
+end)
+
+test("only what was looted counts as the session's best loot, not what was rolled on", function()
+    local ns, w = sessionWorld()
+    w.quality = { ["3"] = 4, ["2"] = 3 }
+    LOOT_ITEM_SELF, LOOT_ITEM_PUSHED_SELF = "You receive loot: %s.", "You receive item: %s."
+    local function line(text, id)
+        ns.SesEvent("CHAT_MSG_LOOT", text:format("|cff0070dd|Hitem:" .. id .. "::::|h[Item " .. id .. "]|h|r"), "Tester",
+            nil, nil, nil, nil, nil, nil, nil, nil, nil, w.GUID)
+    end
+    line("You have selected Need for: %s", 3)
+    line("You create: %s.", 3)
+    eq(ns.ses.best, nil)
+    line("You receive item: %s.", 2)
+    eq(ns.ses.best.name, "Item 2")
+    line("You receive loot: %s.", 3)
+    eq(ns.ses.best.name, "Item 3")
+    LOOT_ITEM_SELF, LOOT_ITEM_PUSHED_SELF = nil, nil
+end)
+
+test("group messages: the instance channel, our own echo, and a joiner within the minute", function()
+    Fake({})
+    local ns = Load()
+    local S, G = ns.Skin, ns.Game
+    local home, inst, raid = false, false, false
+    LE_PARTY_CATEGORY_INSTANCE = 2
+    IsInGroup = function(c) if c == 2 then return inst end return home or inst end
+    IsInRaid = function() return raid end
+    eq(G.GroupChannel(), nil)
+    home = true; eq(G.GroupChannel(), "PARTY")
+    raid = true; eq(G.GroupChannel(), "RAID")
+    inst = true; eq(G.GroupChannel(), "INSTANCE_CHAT")
+
+    -- the versions: nothing sent alone starts no minute, a change inside the minute is told after it
+    home, inst, raid = false, false, false
+    local sent, timers, now, oldTime, oldTimer = {}, {}, 1000, time, C_Timer
+    time = function() return now end
+    C_Timer = { After = function(s, fn) timers[#timers + 1] = { s, fn } end }
+    C_ChatInfo = { SendAddonMessage = function(_, _, ch) sent[#sent + 1] = ch end }
+    ns.SendVersions(); eq(#sent, 0)
+    home = true
+    ns.SendVersions(); eq(#sent, 1)
+    now = 1010; ns.SendVersions(); ns.SendVersions()
+    eq(#sent, 1); eq(#timers, 1); eq(timers[1][1], 50)
+    now = 1060; timers[1][2](); eq(#sent, 2)
+    time, C_Timer, C_ChatInfo, LE_PARTY_CATEGORY_INSTANCE, IsInGroup = oldTime, oldTimer, nil, nil, nil
+
+    local oldName = UnitName
+    UnitName = function(u) return u == "player" and "Bullet" or u == "party1" and "Ann" or nil end
+    NameUtil = { GetUnmodifiedUnitFullName = function(u) return u == "player" and "Bullet Rainy" or u == "party1" and "Ann Stone" or nil end }
+    UnitExists = function(u) return u == "party1" end
+    raid = false
+    eq(S.IsMe("Bullet Rainy-Realm"), true); eq(S.IsMe("Bullet"), true)
+    eq(S.IsMe("Bullet Storm"), false, "a namesake"); eq(S.IsMe(nil), false)
+    eq(S.InGroup("Ann Stone-Realm"), true); eq(S.InGroup("Ann"), true); eq(S.InGroup("Ann Smith"), false, "a namesake outside the group")
+    NameUtil = nil
+    eq(S.IsMe("Bullet Rainy"), true, "a client that does not tell the surname")
+    UnitName, UnitExists, IsInRaid = oldName, nil, nil
+end)
+
+test("Restock's answer is checked: a broken one never spoils the Ready card", function()
+    Fake({})
+    local ns = Load()
+    GulliRestock = { Missing = function() error("x") end, ReagentEconomy = function() error("y") end }
+    local list = ns.Readiness()
+    for _, c in ipairs(list) do assert(c.key ~= "RESTOCK") end
+    eq(ns.ReagentEconomy(), false)
+    GulliRestock = { Missing = function() return { { name = "Arrow", have = 1, want = 4 }, 5, { name = 3 } } end }
+    local got
+    for _, c in ipairs(ns.Readiness()) do if c.key == "RESTOCK" then got = c end end
+    eq(got.value, "1/4")
+    GulliRestock = nil
+end)
+
+test("names with a surname: the whole name, one character or two", function()
+    Fake({})
+    local G = Load().Game
+    local oldName, oldConst = UnitName, Constants
+    Constants = nil
+    UnitName = function(u) if u == "player" then return "Bullet", "Rainy" end if u == "party1" then return "", nil end end
+    eq(G.FullName("player"), "Bullet", "without the client's separator the second value may be a realm")
+    Constants = { CharacterNameSeparatorConsts = { CHARACTERNAME_SURNAME_SEPARATOR = " " } }
+    eq(G.FullName("player"), "Bullet Rainy"); eq(G.FullName(), "Bullet Rainy")
+    eq(G.FullName("party1"), nil); eq(G.FullName("party9"), nil)
+    issecretvalue = function(v) return v == "Rainy" end
+    eq(G.FullName("player"), "Bullet", "a hidden surname")
+    issecretvalue = function(v) return v == "Bullet" end
+    eq(G.FullName("player"), nil, "a hidden name")
+    issecretvalue = nil
+    UnitName = function() error("no unit") end
+    eq(G.FullName("player"), nil)
+    UnitName, Constants = oldName, oldConst
+    eq(G.SameName("Bullet Rainy-Realm", "bullet rainy"), true)
+    eq(G.SameName("Пуля Дождь", "ПУЛЯ"), true)
+    eq(G.SameName("Bullet Rainy", "Bullet Storm"), false)
+    eq(G.SameName("Bulletin", "Bullet"), false); eq(G.SameName(nil, "x"), false); eq(G.SameName("", ""), false)
+    eq(G.Lower("ИНВ"), "инв")
+end)
+
+test("equip new bags: a bag that was moved or taken off is not a new one", function()
+    local ns = tweakNs()
+    local bags = { [0] = {}, [1] = {}, [2] = {}, [3] = {}, [4] = {} }
+    local worn, loaded, put = { [31] = 150 }, false, 0
+    local was = C_Container
+    C_Container = {
+        GetContainerNumSlots = function(b) return loaded and ((b == 0 and 16) or (worn[30 + b] and 6)) or 0 end,
+        GetContainerItemID = function(b, s) return loaded and bags[b] and bags[b][s] end,
+        ContainerIDToInventoryID = function(b) return 30 + b end,
+        PickupContainerItem = function() end,
+    }
+    GetInventoryItemID = function(_, inv) return worn[inv] end
+    C_Item.GetItemInfoInstant = function(id) return id, nil, nil, nil, nil, 1, 0 end
+    PutItemInBag = function() put = put + 1 end
+    bags[0][1] = 101
+    ns.SetTweak("autoBags", true)
+    eq(ns.EquipNewBags(), 0, "the bags are not loaded yet")
+    loaded = true
+    eq(ns.EquipNewBags(), 0, "what they hold once loaded is not new")
+    bags[0][1], bags[0][5] = nil, 101
+    eq(ns.EquipNewBags(), 0, "sorting moved it")
+    worn[31], bags[0][2] = nil, 150
+    eq(ns.EquipNewBags(), 0, "the player took it off: it stays off")
+    bags[0][3] = 101
+    eq(ns.EquipNewBags(), 1, "a second one of a kind is new")
+    eq(put, 1)
+    C_Container, GetInventoryItemID, PutItemInBag = was, nil, nil
+end)
+
+test("reward value: a stack is worth the whole stack", function()
+    local ns = tweakNs()
+    local price = { a = 40, b = 100 }
+    GetNumQuestChoices = function() return 2 end
+    GetQuestItemLink = function(_, i) return i == 1 and "a" or "b" end
+    GetQuestItemInfo = function(_, i) return "x", 1, i == 1 and 5 or 1 end
+    local was = C_Item.GetItemInfo
+    C_Item.GetItemInfo = function(l) return l, l, 1, 1, 1, "", "", 1, "", 1, price[l] end
+    eq(ns.MarkReward(), 1, "five at 40 beat one at 100")
+    C_Item.GetItemInfo = was
+    GetNumQuestChoices, GetQuestItemLink, GetQuestItemInfo = nil, nil, nil
+end)
+
+test("guild message of the day: the retail call at login, a secret text never compared", function()
+    local ns = tweakNs()
+    local shown = {}
+    ns.Skin.Toast = function(o) shown[#shown + 1] = o.text end
+    IsInGuild = function() return true end
+    C_GuildInfo = { GetMOTD = function() return "Raid at 8" end }
+    ns.SetTweak("guildMotd", true)
+    eq(shown[1], "Raid at 8")
+    local secret = setmetatable({}, { __eq = function() error("compared") end })
+    issecretvalue = function(v) return rawequal(v, secret) end
+    ns.GuildMotdEvent(nil, "GUILD_MOTD", secret)
+    eq(#shown, 1)
+    issecretvalue, IsInGuild, C_GuildInfo = nil, nil, nil
+end)
+
+test("right-click guild invite: the whole name with its surname, and only the player is the player", function()
+    local ns = tweakNs()
+    local was = UnitName
+    Constants = { CharacterNameSeparatorConsts = { CHARACTERNAME_SURNAME_SEPARATOR = " " } }
+    UnitIsPlayer = function() return true end
+    UnitName = function(u) if u == "player" then return "Bullet", "Rainy" end return "Bullet", "Storm" end
+    eq(ns.InviteName({ unit = "target", name = "Bullet" }), "Bullet Storm", "another Bullet is not me")
+    eq(ns.InviteName({ unit = "player", name = "Bullet" }), nil)
+    UnitPopupSharedUtil = { GetFullPlayerName = function(c) return c.name .. " " .. c.surname end }
+    eq(ns.InviteName({ name = "Anna", surname = "Gray" }), "Anna Gray", "from the chat")
+    UnitName, Constants, UnitIsPlayer, UnitPopupSharedUtil = was, nil, nil, nil
+end)
+
+test("a broken save of a tweak's game settings or macros never stops it", function()
+    local ns = tweakNs()
+    GulliToolkitDB.tweakCVars = { someSetting = 5, other = "x" }
+    ns.TweakCVarsCleanup()
+    eq(next(GulliToolkitDB.tweakCVars), nil, "the broken entries are gone")
+    GulliToolkitDB.tweakCVars.nameplateShowAll = 7
+    ns.TweakCVarsRestore("quiet")
+    ns.TweakCVarRestore("nameplateShowAll")
+    eq(GulliToolkitDB.tweakCVars.nameplateShowAll, nil)
+end)
+
+test("plate marks: a star after a quest mark is not cut like the atlas", function()
+    local ns = tweakNs()
+    local coords, atlas, tex
+    local icon = { SetVertexColor = function() end, SetTexture = function(_, t) tex, atlas = t, nil end,
+        SetTexCoord = function(_, a, b, c, d) coords = table.concat({ a, b, c, d }, ",") end,
+        SetAtlas = function(_, a) atlas, coords = a, "cut" end }
+    ns.PaintPlateIcon(icon, "quest")
+    eq(atlas, nil, "a client without the atlas gets the picture"); eq(coords, "0,1,0,1")
+    C_Texture = { GetAtlasInfo = function() return {} end }
+    ns.PaintPlateIcon(icon, "quest")
+    assert(atlas, "the atlas stays")
+    ns.PaintPlateIcon(icon, "rare")
+    eq(atlas, nil); eq(coords, "0,1,0,1", "the star whole")
+    C_Texture = nil
+end)
+
+test("appearance marks follow the bag window's own updates", function()
+    local ns = tweakNs()
+    local was, hooks = hooksecurefunc, {}
+    hooksecurefunc = function(a, b, c) if type(a) == "table" then hooks[b] = a else hooks[a] = b end end
+    ContainerFrameCombinedBags = { UpdateItems = function() end }
+    local wipeWas = wipe
+    wipe = wipe or function(t) for k in pairs(t) do t[k] = nil end return t end
+    ns.SetTweak("appearances", true)
+    eq(hooks.UpdateItems, ContainerFrameCombinedBags)
+    ns.SetTweak("appearances", false)
+    hooksecurefunc, ContainerFrameCombinedBags, wipe = was, nil, wipeWas
+end)
+
 io.write(string.format("%d/%d passed\n", count - failed, count))
 os.exit(failed == 0 and 0 or 1)

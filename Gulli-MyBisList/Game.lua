@@ -143,6 +143,77 @@ function G.PetHappiness()
     return h, dmg
 end
 
+---- Names ---------------------------------------------------------------------------------
+-- A WoW Forever name can have a surname ("Bullet Rainy"). UnitName gives the first name alone
+-- (the surname, or on another client the realm, is its second value), while senders of chat and
+-- addon messages, friends and guild lists carry the whole name, often with "-Realm".
+
+local function text(v) return type(v) == "string" and v ~= "" and not G.Secret(v) end
+
+-- The unit's whole name, "Bullet Rainy", or its first name when it has no surname or the client
+-- does not tell one. nil when the name is hidden or there is no such unit.
+function G.FullName(unit)
+    if not UnitName then return nil end
+    local ok, first, surname = pcall(UnitName, unit or "player")
+    if not ok or not text(first) then return nil end
+    if NameUtil and NameUtil.GetUnmodifiedUnitFullName then
+        local okFull, full = pcall(NameUtil.GetUnmodifiedUnitFullName, unit or "player")
+        if okFull and text(full) then return full end
+    end
+    local consts = Constants and Constants.CharacterNameSeparatorConsts
+    local sep = consts and consts.CHARACTERNAME_SURNAME_SEPARATOR
+    if type(sep) == "string" and text(surname) then return first .. sep .. surname end
+    return first
+end
+
+-- Do two names mean one character? The realm and the case do not matter. A name without a
+-- surname is the first name of the other; with both surnames there the whole names must match,
+-- so "Bullet Storm" is not "Bullet Rainy".
+function G.SameName(a, b)
+    if not text(a) or not text(b) then return false end
+    a, b = G.Fold(a:match("^[^%-]+") or a), G.Fold(b:match("^[^%-]+") or b)
+    return a == b or a:sub(1, #b + 1) == b .. " " or b:sub(1, #a + 1) == a .. " "
+end
+
+-- Is this name, such as the sender of a message, the player? The game sends our own group and
+-- guild messages back to us.
+function G.IsMe(name)
+    return G.SameName(name, G.FullName("player"))
+end
+
+---- Group ---------------------------------------------------------------------------------
+-- The channel a message to the group goes to: INSTANCE_CHAT in a group the game made (a
+-- battleground, the dungeon finder), where it refuses RAID and PARTY, else RAID or PARTY.
+-- nil outside a group.
+function G.GroupChannel()
+    if not IsInGroup then return nil end
+    if LE_PARTY_CATEGORY_INSTANCE and IsInGroup(LE_PARTY_CATEGORY_INSTANCE) then return "INSTANCE_CHAT" end
+    if IsInRaid and IsInRaid() then return "RAID" end
+    return IsInGroup() and "PARTY" or nil
+end
+
+---- Text ----------------------------------------------------------------------------------
+-- Lower case for a search in every language of the addons: string.lower knows only A to Z, so
+-- Cyrillic, the accents of Western Europe and the Polish letters are done here.
+local FOLD = {}
+do
+    local from = "\196\132\196\134\196\152\197\129\197\131\197\146\197\154\197\185\197\187" -- ĄĆĘŁŃŒŚŹŻ
+    for c in from:gmatch("[\196\197].") do FOLD[c] = c:sub(1, 1) .. string.char(c:byte(2) + 1) end
+    for b = 128, 158 do -- À to Þ, without the sign ×
+        if b ~= 151 then FOLD["\195" .. string.char(b)] = "\195" .. string.char(b + 32) end
+    end
+    for b = 144, 159 do FOLD["\208" .. string.char(b)] = "\208" .. string.char(b + 32) end -- А to П
+    for b = 160, 175 do FOLD["\208" .. string.char(b)] = "\209" .. string.char(b - 32) end -- Р to Я
+    FOLD["\208\129"] = "\209\145" -- Ё
+end
+
+function G.Fold(s)
+    if type(s) == "number" then s = tostring(s) end
+    if type(s) ~= "string" or G.Secret(s) then return "" end
+    return (s:lower():gsub("[\195\196\197\208][\128-\191]", FOLD))
+end
+G.Lower = G.Fold
+
 ---- Chat ----------------------------------------------------------------------------------
 -- The game refuses an addon's chat message while its chat lockdown is on (in an instance in a
 -- fight; ADDON_ACTION_BLOCKED, nothing a pcall sees), so every message to the chat goes through

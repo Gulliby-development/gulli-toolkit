@@ -11,12 +11,13 @@ local S = {}
 ns.Skin = S
 -- The game layer (Game.lua, loaded first) is offered here too: S.Secret, S.ChatMoney, ...
 for k, v in pairs(ns.Game or {}) do S[k] = v end
+S.UnitFullName = S.FullName -- S.FullName below is the player's, nil without a surname
 
 -- The skin's version, stamped by tools/skin/sync.sh whenever this file or Media changes (CI
 -- checks the stamp). Modules released apart run copies of different ages side by side: copies
 -- of one version share their Media and font files and one font watcher, and each shared table
 -- of GulliHUD is laid out by the newest version.
-local SKIN_V = 202612230220 -- stamp 188d245ab462
+local SKIN_V = 202612230231 -- stamp b4058df213e0
 S.VERSION = SKIN_V
 local function hudState()
     GulliHUD = GulliHUD or {}
@@ -6001,29 +6002,14 @@ local function hidden(v)
     return issecretvalue and issecretvalue(v) and true or false
 end
 
--- "Name-Realm" -> "Name"; a WoW Forever name may have a surname ("Bullet Rainy").
-local function baseName(s)
-    return (s:match("^([^%-]+)") or s)
-end
-
-local function sameName(sender, name)
-    if type(name) ~= "string" or hidden(name) or name == "" then return false end
-    name = baseName(name)
-    return sender == name or sender:sub(1, #name + 1) == name .. " " or name:sub(1, #sender + 1) == sender .. " "
-end
-
 -- Whether the sender of a message is in the player's party or raid.
 function S.InGroup(sender)
     if type(sender) ~= "string" or hidden(sender) or not UnitExists then return false end
-    local who = baseName(sender)
     local raid = IsInRaid and IsInRaid()
     local n = raid and 40 or 4
     for i = 1, n do
         local unit = (raid and "raid" or "party") .. i
-        if UnitExists(unit) then
-            local ok, name = pcall(UnitName, unit)
-            if ok and sameName(who, name) then return true end
-        end
+        if UnitExists(unit) and S.SameName(sender, S.UnitFullName(unit)) then return true end
     end
     return false
 end
@@ -6032,10 +6018,9 @@ end
 function S.InGuild(sender)
     if type(sender) ~= "string" or hidden(sender) then return false end
     if not (IsInGuild and IsInGuild() and GetNumGuildMembers and GetGuildRosterInfo) then return false end
-    local who = baseName(sender)
     for i = 1, (tonumber((GetNumGuildMembers())) or 0) do
         local ok, name = pcall(GetGuildRosterInfo, i)
-        if ok and sameName(who, name) then return true end
+        if ok and S.SameName(sender, name) then return true end
     end
     return false
 end
@@ -6110,7 +6095,7 @@ function S.CVar(owner, name, value, store)
     if not store or not S.HasCVar(name) then return false end
     value = tostring(value)
     local cur = S.GetCVar(name)
-    if not store[name] then store[name] = { owner = owner, was = cur } end
+    if type(store[name]) ~= "table" then store[name] = { owner = owner, was = cur } end
     store[name].owner, store[name].set = owner, value
     if cur == value then return true, false end
     if S.InCombat() then
@@ -6126,8 +6111,9 @@ end
 -- Gives one setting back, unless the player changed it since we set it.
 function S.CVarRestoreOne(name, store)
     local s = store and store[name]
-    if not s then return end
+    if s == nil then return end
     store[name] = nil
+    if type(s) ~= "table" then return end   -- a broken save
     if s.was == nil or not S.HasCVar(name) then return end
     local function back()
         if s.set == nil or S.GetCVar(name) == s.set then cvarSet(name, s.was) end
@@ -6139,7 +6125,7 @@ end
 function S.CVarRestore(owner, store)
     if not store then return end
     for name, s in pairs(store) do
-        if s.owner == owner then S.CVarRestoreOne(name, store) end
+        if type(s) == "table" and s.owner == owner then S.CVarRestoreOne(name, store) end
     end
 end
 
@@ -6214,19 +6200,11 @@ local function plainText(v)
     return type(v) == "string" and v ~= "" and not (issecretvalue and issecretvalue(v))
 end
 
--- The whole name, "Bullet Rainy", or nil when the game does not tell a surname.
+-- The player's whole name, "Bullet Rainy", or nil when the game does not tell a surname (the game
+-- layer's G.FullName gives the first name then).
 function S.FullName()
-    local first = UnitName and UnitName("player")
-    if NameUtil and NameUtil.GetUnmodifiedUnitFullName then
-        local ok, full = pcall(NameUtil.GetUnmodifiedUnitFullName, "player")
-        if ok and plainText(full) and full ~= first then return full end
-    end
-    local consts = Constants and Constants.CharacterNameSeparatorConsts
-    local sep = consts and consts.CHARACTERNAME_SURNAME_SEPARATOR
-    if plainText(first) and type(sep) == "string" then
-        local _, surname = UnitName("player")
-        if plainText(surname) then return first .. sep .. surname end
-    end
+    local full = S.UnitFullName("player")
+    if full and full ~= (UnitName("player")) then return full end
 end
 
 -- { id = GUID, key, name, full, realm, faction, class }. `key` is the GUID; only before the game

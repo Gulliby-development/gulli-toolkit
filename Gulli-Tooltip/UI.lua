@@ -31,7 +31,7 @@ local function exampleLines()
     end
     if d.alts then
         add({ group = "stock", icon = I.alts, left = L.YOU_HAVE, right = "34", color = S.MUTED })
-        add({ group = "stock", sub = true, left = (UnitName("player")) or "", right = "12" .. faint(S.DOT .. L.BANK_N:format(5)) })
+        add({ group = "stock", sub = true, left = ns.Game.FullName("player") or "", right = "12" .. faint(S.DOT .. L.BANK_N:format(5)) })
         add({ group = "stock", sub = true, left = "|cff3fc7eb" .. L.EX_ALT .. "|r", right = "17" })
     end
     if d.stack then

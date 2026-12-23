@@ -253,6 +253,74 @@ test("group: state goes out on the prefix, comes back in, fills tooltips and who
     eq(#ns.TooltipLines("Bob"), 0)
 end)
 
+test("surnames: a message from a whole name finds its member, and our own is never another player", function()
+    local W = Fake({ name = "Bullet", surname = "Rainy", party = { "Bullet Storm", "Ann Frost" }, guild = true })
+    local ns = Load()
+    ns.Scan()
+    ns.Receive("GulliAT", "S\tONY=R", "GUILD", "Bullet Rainy-Realm")
+    eq(#ns.Heard(), 0, "our own guild message")
+    ns.Receive("GulliAT", "S\tONY=9/16", "PARTY", "Bullet Storm")
+    ns.Receive("GulliAT", "S\tONY=R", "PARTY", "Ann Frost-Realm")
+    local g = ns.Group()
+    eq(#g, 2); eq(g[1].name, "Bullet Storm"); eq(g[1].raids.ONY.done, 9)
+    eq(g[2].raids.ONY.ready, true)
+    eq(#ns.UnitTip("party2"), 1, "the tooltip of a member")
+    eq(ns.TooltipLines("Ann")[1], "Onyxia's Lair: Ready", "a first name alone that fits one player")
+    ns.Receive("GulliAT", "S\tONY=R", "GUILD", "Ann Snow")
+    eq(#ns.TooltipLines("Ann"), 0, "a first name that fits two players says nothing")
+    eq(#ns.TooltipLines("Ann Frost"), 1)
+end)
+
+test("a question is answered once in a while, not once per question", function()
+    local W = Fake({ guild = true })
+    local ns = Load()
+    ns.Scan()
+    for i = 1, 5 do ns.Receive("GulliAT", "H", "GUILD", "Guildie" .. i) end
+    eq(#W.addon, 1)
+    W.now = W.now + ns.ANSWER_GAP
+    ns.Receive("GulliAT", "H", "GUILD", "Guildie1")
+    eq(#W.addon, 2)
+end)
+
+test("a paused module tells nobody, answers nobody and shows no tooltip line", function()
+    local W = Fake({ party = { "Bob" }, guild = true })
+    local ns = Load()
+    ns.Scan()
+    ns.Receive("GulliAT", "S\tONY=R", "PARTY", "Bob")
+    eq(#ns.UnitTip("party1"), 1)
+    ns.Pause(true)
+    W.Fire("CHAT_MSG_ADDON", "GulliAT", "H", "PARTY", "Bob")
+    W.Fire("GROUP_ROSTER_UPDATE")
+    W.Fire("BAG_UPDATE_DELAYED")
+    eq(#W.addon, 0); eq(#ns.UnitTip("party1"), 0)
+    ns.Pause(false)
+    W.Fire("CHAT_MSG_ADDON", "GulliAT", "H", "PARTY", "Bob")
+    eq(#W.addon, 1)
+end)
+
+test("a broken save: odd characters and settings never stop the window", function()
+    Fake({ db = { chars = { ["Ann-R"] = 5, [3] = {}, ["Zed-R"] = { level = "x", done = 7 } },
+                  settings = { groupMsg = "yes", tooltip = 3 } } })
+    local ns = Load()
+    ns.Scan()
+    eq(ns.Get("groupMsg"), true); eq(ns.Get("tooltip"), true)
+    eq(#ns.Chars(), 2, "the odd entries go, Zed and this character stay")
+    for i = 1, 4 do ns.ShowTab(i) end
+    assert(ns.Export():find("Zed"))
+end)
+
+test("one TomTom waypoint of ours at a time", function()
+    Fake({ areas = { [46] = "Burning Steppes" }, maps = { [1428] = { "Burning Steppes", 1415 } } })
+    local ns = Load()
+    local live, n = {}, 0
+    TomTom = { AddWaypoint = function() n = n + 1; live[n] = true; return n end,
+               RemoveWaypoint = function(_, uid) live[uid] = nil end }
+    ns.SetPin(def(ns, "ONY", "Alliance").steps[1])
+    ns.SetPin(def(ns, "ONY", "Alliance").steps[1])
+    eq(n, 2); eq(live[1], nil); eq(live[2], true)
+    TomTom = nil
+end)
+
 test("ask the guild only in a guild", function()
     local W = Fake({ guild = true })
     local ns = Load()

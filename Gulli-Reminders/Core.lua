@@ -164,7 +164,7 @@ ns.DEFAULTS = {
     kit = true,
     -- Of that kit: the kinds of slot (ns.KIT_KINDS) and the single items the player wants no reminder for.
     kitOff = {}, kitItemOff = {},
-    gear = true, swapBack = {},
+    gear = true,
     -- A hunter's hawk bar (Hawks.lua): how many hawks fly and their time left. A frame on the
     -- screen, so off at first; the hub's Unlock mode shows and places it.
     hawks = false,
@@ -308,8 +308,12 @@ function ns.CampStats(unit)
             local e = a.expirationTime
             local left = (e and not secret(e) and e > 0) and (e - now()) or math.huge
             local stats = {}
-            local tip = C_TooltipInfo and C_TooltipInfo.GetUnitBuffByAuraInstanceID and a.auraInstanceID
-                and C_TooltipInfo.GetUnitBuffByAuraInstanceID(unit, a.auraInstanceID)
+            -- the game may refuse the tooltip or hide the aura's number: then no stat is known
+            local tip
+            if C_TooltipInfo and C_TooltipInfo.GetUnitBuffByAuraInstanceID and ns.Game.Readable(a.auraInstanceID) then
+                local fine, t = pcall(C_TooltipInfo.GetUnitBuffByAuraInstanceID, unit, a.auraInstanceID)
+                if fine and type(t) == "table" and not secret(t) then tip = t end
+            end
             for _, line in ipairs(tip and tip.lines or {}) do
                 local t = line.leftText
                 if type(t) == "string" and not secret(t) then
@@ -902,11 +906,35 @@ function ns.SwapItem(w)
     return nil, false
 end
 
+-- What this character's swaps took the place of: swap key -> { slot, item }. The saves are
+-- account-wide, so it is kept per character: another one's login never drops it. What an older
+-- version kept for the whole account goes to the first character that asks.
+local function swapBack()
+    local db = ns.db
+    if type(db.swapBack) ~= "table" then db.swapBack = {} end
+    local all = db.swapBack
+    local guid = ns.Game.Plain(UnitGUID and UnitGUID("player") or nil) or "?"
+    if type(all[guid]) ~= "table" then all[guid] = {} end
+    local mine = all[guid]
+    for _, w in ipairs(ns.SWAPS) do
+        if all[w.key] ~= nil then
+            if mine[w.key] == nil then mine[w.key] = all[w.key] end
+            all[w.key] = nil
+        end
+        local b = mine[w.key]
+        if b ~= nil and not (type(b) == "table" and type(b.item) == "number" and type(b.slot) == "number") then
+            mine[w.key] = nil
+        end
+    end
+    return mine
+end
+ns.SwapBack = swapBack
+
 -- The swap entries: put the item on while its moment lasts, and what it took the place of back
 -- after. The slot's item is noted when the icon shows, and kept once the swap item is worn.
 function ns.Swaps()
     local out = {}
-    local back = ns.db.swapBack
+    local back = swapBack()
     for _, w in ipairs(ns.SWAPS) do
         local item, wearing = ns.SwapItem(w)
         local on = ns.SwapMoment(w)
@@ -960,7 +988,8 @@ function ns.Missing()
     local hiding = fight and true
     if C_Secrets and C_Secrets.ShouldAurasBeSecret then
         local ok, v = pcall(C_Secrets.ShouldAurasBeSecret)
-        if ok and v == true then hiding = true
+        if ok and secret(v) then hiding = true
+        elseif ok and v == true then hiding = true
         elseif ok and v == false and fight then hiding = false end
     end
     local told = hiding and C_Secrets and C_Secrets.ShouldAurasBeSecret and true
@@ -1000,7 +1029,11 @@ function ns.Missing()
     end
     local hasMain, mainLeft, _, _, hasOff, offLeft = GetWeaponEnchantInfo()
     local limit = math.max(60, soon) * 1000
-    local function weak(has, left) return not has or (left or 0) < limit end
+    -- An answer the game hides is not a missing buff.
+    local function weak(has, left)
+        if secret(has) or secret(left) then return false end
+        return not has or (left or 0) < limit
+    end
     local kit = ns.KITS[class]
     if kit and ns.ClassPref("weapon", class) and here then
         local hands = { { "main", MAIN_HAND, hasMain, mainLeft, "WEAPON" } }
@@ -1189,9 +1222,9 @@ function ns.GroupMember(class)
         local unit = (raid and "raid" or "party") .. i
         local _, c = UnitClass(unit)
         local name = UnitName(unit)
-        if not (issecretvalue and (issecretvalue(c) or issecretvalue(name))) and c == class
-            and not UnitIsUnit(unit, "player") and UnitIsConnected(unit) and not UnitIsDeadOrGhost(unit) then
-            return name
+        if name and not (secret(c) or secret(name)) and c == class then
+            local me, there, dead = UnitIsUnit(unit, "player"), UnitIsConnected(unit), UnitIsDeadOrGhost(unit)
+            if not (secret(me) or secret(there) or secret(dead)) and there and not me and not dead then return name end
         end
     end
 end
@@ -1241,25 +1274,31 @@ function ns.SetCustom(i, field, value)
     if ns.Refresh then ns.Refresh() end
 end
 
--- At an open vendor, buys what a count reminder lacks (whole stacks, never more than the money).
--- Returns how many it bought.
+-- At an open vendor, buys what a count reminder lacks: only for money, never more than the money
+-- pays or the vendor has. Something sold in fixed stacks (arrows) goes by whole stacks, one per
+-- call. Returns how many it bought.
 function ns.Buy(m)
     if not (m and m.buy and m.want and m.want > 0) then return 0 end
     if not (MerchantFrame and MerchantFrame:IsShown()) or not GetMerchantNumItems then return 0 end
     for i = 1, GetMerchantNumItems() do
         if GetMerchantItemID(i) == m.buy then
-            local price, per
+            local price, per, has, other
             if C_MerchantFrame and C_MerchantFrame.GetItemInfo then
                 local t = C_MerchantFrame.GetItemInfo(i)
-                price, per = t and t.price, t and t.stackCount
+                if t then price, per, has, other = t.price, t.stackCount, t.numAvailable, t.hasExtendedCost end
             elseif GetMerchantItemInfo then
                 local _
-                _, _, price, per = GetMerchantItemInfo(i)
+                _, _, price, per, has, _, _, other = GetMerchantItemInfo(i)
             end
-            per = per or 1
-            local each = (price or 0) / per
-            local want = m.want
-            if each > 0 then want = math.min(want, math.floor(GetMoney() / each)) end
+            if other or not price or price <= 0 then return 0 end -- another currency: the player's own click
+            per = math.max(1, per or 1)
+            local lots = math.min(math.ceil(m.want / per), math.floor(ns.Game.PlayerMoney() / price))
+            if has and has >= 0 then lots = math.min(lots, has) end
+            if per > 1 then
+                for _ = 1, lots do BuyMerchantItem(i) end
+                return math.max(0, lots) * per
+            end
+            local want = lots
             local stack = GetMerchantItemMaxStack and GetMerchantItemMaxStack(i) or want
             local bought = 0
             while want > 0 do
@@ -1364,6 +1403,53 @@ local function atOnce()
     end)
 end
 
+-- What a broken or an older save may hold where the code reads it as something else (the skin's
+-- FillDefaults looks only at the top of the table): a setting of another kind is its default
+-- again, an entry nothing can use goes, the rest stays.
+local ANCHOR = { TOPLEFT = true, TOP = true, TOPRIGHT = true, LEFT = true, CENTER = true, RIGHT = true,
+                 BOTTOMLEFT = true, BOTTOM = true, BOTTOMRIGHT = true }
+local function number(v) return type(v) == "number" and v == v and v < math.huge and v > -math.huge end
+local function keepOnly(t, fits)
+    for k, v in pairs(t) do if not fits(v, k) then t[k] = nil end end
+end
+local HAND_PICK = { main = true, off = true, imbue = true }
+function ns.Mend(db)
+    for k, v in pairs(ns.DEFAULTS) do
+        if type(db[k]) ~= type(v) then db[k] = type(v) == "table" and {} or v end
+    end
+    for _, k in ipairs({ "track", "petOff", "kitOff", "kitItemOff" }) do
+        keepOnly(db[k], function(v) return type(v) == "boolean" end)
+    end
+    keepOnly(db.classes, function(t) return type(t) == "table" end)
+    for _, t in pairs(db.classes) do
+        keepOnly(t, function(v, k)
+            if HAND_PICK[k] then return number(v) end
+            return type(v) == "boolean"
+        end)
+    end
+    local list = {}
+    for _, c in ipairs(db.custom) do
+        if type(c) == "table" and (number(c.spell) or number(c.id)) then
+            if not number(c.spell) then
+                c.spell = nil
+                if c.kind ~= "count" then c.kind = "buff" end
+                if not number(c.min) then c.min = c.kind == "count" and 5 or nil end
+            end
+            list[#list + 1] = c
+        end
+    end
+    db.custom = list
+    if not number(db.foodItem) then db.foodItem = nil end
+    local p = db.point
+    if not (type(p) == "table" and ANCHOR[p[1]] and number(p[2]) and number(p[3]) and (p[4] == nil or ANCHOR[p[4]])) then
+        db.point = nil
+    end
+    local h = db.hawkPoint
+    if not (type(h) == "table" and ANCHOR[h[1]] and ANCHOR[h[2]] and number(h[3]) and number(h[4])) then
+        db.hawkPoint = nil
+    end
+end
+
 local function migrate(db)
     if db.buffs == false and next(db.track) == nil then
         for _, list in pairs(ns.BUFFS) do
@@ -1418,6 +1504,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3)
         ns.db = GulliRemindersDB
         ns.MigratePlaces(ns.db)
         ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
+        ns.Mend(ns.db)
         migrate(ns.db)
         if ns.PetInit then ns.PetInit() end
         for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "UNIT_AURA", "UNIT_INVENTORY_CHANGED", "BAG_UPDATE_DELAYED",

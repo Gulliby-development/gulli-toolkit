@@ -75,20 +75,39 @@ local function put(bag, slot, inv)
     if ClearCursor and CursorHasItem and CursorHasItem() then ClearCursor() end
 end
 
--- The bags of any kind that came into the bags since the last look: { bag, slot, id }.
+-- The bags of any kind that came into the bags since the last look: { bag, slot, id }. Only a
+-- bag item there are more of than before (worn ones counted) is new: one that sorting moved, or
+-- that the player took off, is not.
 local function arrivals()
-    local now, out = {}, {}
+    if numSlots(0) == 0 then return {} end   -- the client has not loaded the bags yet
+    local at, count, out = {}, {}, {}
     for bag = 0, bagCount() do
         for slot = 1, numSlots(bag) do
             local id = itemID(bag, slot)
             if ns.BagKind(id) then
-                local key = bag * 100 + slot
-                now[key] = id
-                if seen and seen[key] ~= id then out[#out + 1] = { bag = bag, slot = slot, id = id } end
+                at[bag * 100 + slot] = id
+                count[id] = (count[id] or 0) + 1
             end
         end
     end
-    seen = now
+    for _, w in ipairs(ns.WornBags()) do
+        if w.id then count[w.id] = (count[w.id] or 0) + 1 end
+    end
+    if seen then
+        local more = {}
+        for id, n in pairs(count) do more[id] = n - (seen.count[id] or 0) end
+        for bag = 0, bagCount() do
+            for slot = 1, numSlots(bag) do
+                local key = bag * 100 + slot
+                local id = at[key]
+                if id and more[id] > 0 and seen.at[key] ~= id then
+                    more[id] = more[id] - 1
+                    out[#out + 1] = { bag = bag, slot = slot, id = id }
+                end
+            end
+        end
+    end
+    seen = { at = at, count = count }
     return out
 end
 

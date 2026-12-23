@@ -386,12 +386,16 @@ function ns.PetShowOnMap(e)
     local MAP = C_Map
     if e.x and e.x > 0 and MAP and MAP.SetUserWaypoint and UiMapPoint and UiMapPoint.CreateFromCoordinates
         and (not MAP.CanSetUserWaypointOnMap or MAP.CanSetUserWaypointOnMap(e.map)) then
-        MAP.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(e.map, e.x / 100, e.y / 100))
+        pcall(MAP.SetUserWaypoint, UiMapPoint.CreateFromCoordinates(e.map, e.x / 100, e.y / 100))
         if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then
             C_SuperTrack.SetSuperTrackedUserWaypoint(true)
         end
         if TomTom and TomTom.AddWaypoint then
-            TomTom:AddWaypoint(e.map, e.x / 100, e.y / 100, { title = e.who, from = "Gulli-Reminders" })
+            -- one arrow of ours at a time, so TomTom's map never fills up
+            if ns.tomtom and TomTom.RemoveWaypoint then pcall(TomTom.RemoveWaypoint, TomTom, ns.tomtom) end
+            local ok, uid = pcall(TomTom.AddWaypoint, TomTom, e.map, e.x / 100, e.y / 100,
+                { title = e.who, from = "Gulli-Reminders" })
+            ns.tomtom = ok and uid or nil
         end
     end
     return ns.OpenMap(e.map)
@@ -510,9 +514,17 @@ function ns.PetInit()
     if not UnitClass or select(2, UnitClass("player")) ~= "HUNTER" then return end
     if type(GulliRemindersCharDB) ~= "table" then GulliRemindersCharDB = {} end
     ns.cdb = GulliRemindersCharDB
-    ns.Skin.SavedTables(ns.cdb, "petKnown", "petTold")
-    ns.cdb.petKnown = ns.cdb.petKnown or {} -- skill -> rank -> true: what the hunter can teach
-    ns.cdb.petTold = ns.cdb.petTold or {}   -- pet name -> skill -> the rank told (and a half once told as teachable)
+    -- petKnown: skill -> rank -> true, what the hunter can teach
+    -- petTold: pet name -> skill -> the rank told (and a half once told as teachable)
+    for _, k in ipairs({ "petKnown", "petTold" }) do
+        if type(ns.cdb[k]) ~= "table" then ns.cdb[k] = {} end
+        for key, t in pairs(ns.cdb[k]) do
+            if type(t) ~= "table" then ns.cdb[k][key] = nil end
+        end
+    end
+    for _, t in pairs(ns.cdb.petTold) do
+        for skill, rank in pairs(t) do if type(rank) ~= "number" then t[skill] = nil end end
+    end
     local f = CreateFrame("Frame")
     for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "UNIT_PET", "UNIT_LEVEL", "PLAYER_LEVEL_UP", "SPELLS_CHANGED",
                          "ZONE_CHANGED_NEW_AREA", "PLAYER_REGEN_ENABLED", "CHAT_MSG_SYSTEM",
