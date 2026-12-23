@@ -654,7 +654,7 @@ test("gear for the moment: carrot while mounted, the commission in the Plaguelan
     eq(list[1].act.macrotext, "/equipslot 14 item:500")
     equip(14, 500)
     eq(W.Keys(ns.Missing()), "", "back on: done")
-    eq(ns.db.swapBack.CARROT, nil)
+    eq(ns.SwapBack().CARROT, nil)
     -- The commission in a Plaguelands zone, and in Stratholme by its instance id.
     map = 1423
     eq(W.Keys(ns.Missing()), "SWAP_COMMISSION")
@@ -669,10 +669,10 @@ test("gear for the moment: carrot while mounted, the commission in the Plaguelan
     W.items[12846] = 1
     inst = 0; map = 1423
     ns.Missing(); equip(14, 12846); ns.Missing()
-    assert(ns.db.swapBack.COMMISSION, "noted")
+    assert(ns.SwapBack().COMMISSION, "noted")
     equip(14, 500); map = 1429
     eq(W.Keys(ns.Missing()), "")
-    eq(ns.db.swapBack.COMMISSION, nil)
+    eq(ns.SwapBack().COMMISSION, nil)
     -- The Seal and the Rune of the Dawn do the same job: the best one in the bags is offered,
     -- and none while any of the three is worn.
     map = 1423
@@ -1799,6 +1799,109 @@ test("a column higher than its limit goes on in a second column beside it", func
     ns.COLUMN_HEIGHT.set(nil)
     eq(ns.db.columnMax, nil)
     ns.Move(false)
+end)
+
+test("a broken or old save loads: what nothing can use goes, the rest stays", function()
+    local db = { show = true, hudHidden = true, track = { FORTITUDE = "yes", INNER_FIRE = false }, classes = { PRIEST = 5, ROGUE = { main = "x", weapon = true, off = 7 } },
+        custom = { 7, { id = "6451", kind = "count" }, { id = 13452 }, { id = 6451, kind = "count", min = "many" }, { spell = 6673 }, {} },
+        petOff = { GROWL = 3 }, kitOff = "no", kitItemOff = { [5] = true, [6] = "x" }, swapBack = { CARROT = "x" }, size = "40",
+        soonMin = "3", ammoMin = {}, foodItem = "bread", point = { "MIDDLE", 1, 2 }, hawkPoint = { "CENTER", 5 } }
+    Fake({ class = "PRIEST", known = { 1243, 588, 6673 }, db = db, instance = "party" })
+    local ns = Load()
+    eq(W.Keys(ns.Missing()), "FORTITUDE,FOOD,CUSTOM1,CUSTOM2,CUSTOM3")
+    eq(ns.db.track.INNER_FIRE, false, "a good setting stays")
+    eq(#ns.db.custom, 3)
+    eq(ns.db.custom[2].min, 5)
+    eq(ns.db.classes.PRIEST, nil)
+    eq(ns.db.classes.ROGUE.main, nil); eq(ns.db.classes.ROGUE.off, 7); eq(ns.db.classes.ROGUE.weapon, true)
+    eq(ns.db.size, 40); eq(ns.db.soonMin, 3); eq(ns.db.ammoMin, 200)
+    eq(ns.db.foodItem, nil); eq(ns.db.point, nil); eq(ns.db.hawkPoint, nil)
+    eq(ns.db.kitItemOff[5], true); eq(ns.db.kitItemOff[6], nil)
+    eq(ns.SwapBack().CARROT, nil)
+    ns.Refresh(); ns.Toggle(); ns.HawkFrame()
+    -- places that are good stay
+    Fake({ db = { show = true, hudHidden = true, point = { "TOP", 1, -2 }, hawkPoint = { "CENTER", "CENTER", 3, 4 } } })
+    ns = Load()
+    eq(ns.db.point[3], -2); eq(ns.db.hawkPoint[4], 4)
+    -- a hunter's own notes
+    Fake({ class = "HUNTER" })
+    GulliRemindersCharDB = { petKnown = { GROWL = 4 }, petTold = { Rex = { GROWL = "x", BITE = 2 }, Fang = 1 } }
+    ns = Load()
+    eq(ns.cdb.petKnown.GROWL, nil); eq(ns.cdb.petTold.Fang, nil)
+    eq(ns.cdb.petTold.Rex.GROWL, nil); eq(ns.cdb.petTold.Rex.BITE, 2)
+    GulliRemindersCharDB = nil
+end)
+
+test("what a swap took the place of is each character's own", function()
+    Fake({ class = "WARRIOR", items = { [500] = 1 }, db = { show = true, hudHidden = true, swapBack = { CARROT = { slot = 14, item = 500 } } } })
+    W.trinkets = { [14] = 11122 }
+    local guid = "Player-1-A"
+    UnitGUID = function() return guid end
+    IsMounted = function() return false end
+    C_Item.IsEquippedItem = function(id) return W.trinkets[13] == id or W.trinkets[14] == id end
+    local ns = Load()
+    eq(W.Keys(ns.Missing()), "BACK_CARROT", "an older save's note still counts")
+    -- another character of the account, without the carrot
+    guid = "Player-1-B"
+    W.trinkets = {}
+    eq(W.Keys(ns.Missing()), "")
+    guid = "Player-1-A"
+    W.trinkets = { [14] = 11122 }
+    eq(W.Keys(ns.Missing()), "BACK_CARROT", "the first one's trinket is not forgotten")
+    eq(ns.DEFAULTS.swapBack, nil, "no setting, so never exported")
+    UnitGUID = nil
+end)
+
+test("answers the game hides: no error, and nothing hidden is called missing", function()
+    local SECRET = {}
+    Fake({ class = "ROGUE", level = 30 })
+    issecretvalue = function(v) return rawequal(v, SECRET) end
+    local ns = Load()
+    W.weapon = { SECRET, SECRET, SECRET, SECRET }
+    eq(W.Keys(ns.Missing()), "", "a hidden weapon buff is not a missing one")
+    Fake({ class = "PRIEST", known = { 1243 } })
+    issecretvalue = function(v) return rawequal(v, SECRET) end
+    C_Secrets = { ShouldAurasBeSecret = function() return SECRET end }
+    ns = Load()
+    ns.SetTracked("INNER_FIRE", false)
+    eq(W.Keys(ns.Missing()), "", "a secret answer means the auras are hidden")
+    C_Secrets = nil
+    -- the camp's tooltip refused
+    Fake({ class = "PRIEST", known = { 1243 }, auras = { "Camp Benefits" }, camp = {} })
+    ns = Load()
+    ns.SetTracked("INNER_FIRE", false)
+    C_TooltipInfo.GetUnitBuffByAuraInstanceID = function() error("refused") end
+    eq(W.Keys(ns.Missing()), "FORTITUDE")
+    -- a group member the game says nothing about is not named
+    W.group = { { class = "MAGE", name = "Mo" } }
+    issecretvalue = function(v) return rawequal(v, SECRET) end
+    local was = UnitIsConnected
+    UnitIsConnected = function() return SECRET end
+    eq(ns.GroupMember("MAGE"), nil)
+    UnitIsConnected = was
+    eq(ns.GroupMember("MAGE"), "Mo")
+    issecretvalue = nil
+end)
+
+test("a click at a vendor buys whole stacks, only for money and no more than there is", function()
+    Fake({ class = "HUNTER" })
+    local ns = Load()
+    local info
+    C_MerchantFrame.GetItemInfo = function() return info end
+    W.merchant = { { 2512, 10, 200, 1 } }
+    W.money = 100000
+    info = { price = 10, stackCount = 200, numAvailable = -1 }
+    eq(ns.Buy({ buy = 2512, want = 250 }), 400, "arrows by the 200")
+    eq(#W.bought, 2)
+    eq(W.bought[1][2], nil, "one stack a call")
+    info.numAvailable = 1
+    eq(ns.Buy({ buy = 2512, want = 250 }), 200, "the vendor has one")
+    W.money = 9
+    eq(ns.Buy({ buy = 2512, want = 250 }), 0, "too poor")
+    W.money, W.bought = 100000, {}
+    info = { price = 0, stackCount = 1, numAvailable = -1, hasExtendedCost = true }
+    eq(ns.Buy({ buy = 2512, want = 5 }), 0, "never for another currency")
+    eq(#W.bought, 0)
 end)
 
 W.finish()

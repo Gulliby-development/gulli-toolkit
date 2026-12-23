@@ -2504,6 +2504,7 @@ local function dressBook()
     return on
 end
 
+function ns.WindowOpen() return frame ~= nil and frame:IsShown() end
 function ns.SetsShown() return frame ~= nil and frame:IsShown() and current == SETS end
 
 function ns.Refresh()
