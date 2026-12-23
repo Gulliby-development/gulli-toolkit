@@ -386,7 +386,7 @@ test("quest mob key: the macro follows the quest log, waits for the end of a fig
     eq(b:GetAttribute("macrotext"), mac(false, "Kobold Vermin"))
     W.combat = true
     W.qlog[2].obj = { { type = "monster", text = "Murloc slain: 1/10" } }
-    W.Fire("QUEST_LOG_UPDATE")
+    W.Fire("QUEST_LOG_UPDATE"); W.RunTimers()
     eq(b:GetAttribute("macrotext"), mac(false, "Kobold Vermin"), "no secure change in a fight")
     W.combat = false
     W.Fire("PLAYER_REGEN_ENABLED")
@@ -468,7 +468,7 @@ test("quest mob list: a row per kind with its count, a click targets that kind, 
     -- A kind done in a fight keeps its row, dimmed; after the fight the rows follow the log.
     W.combat = true
     W.qlog[2].obj[2].finished = true
-    W.Fire("QUEST_LOG_UPDATE")
+    W.Fire("QUEST_LOG_UPDATE"); W.RunTimers()
     eq(rows[2]:IsShown(), true, "a secure row waits for the end of the fight")
     W.combat = false
     W.Fire("PLAYER_REGEN_ENABLED")
@@ -507,7 +507,7 @@ test("quest mob list: the kinds worked on last come first, the faces are models 
     eq(mobs(), "Kobold Vermin,Young Wolf,Forest Spider", "the log's order at first")
     W.now = W.now + 10
     W.qlog[2].obj[4].text = "Murloc slain: 1/6"
-    W.Fire("QUEST_LOG_UPDATE")
+    W.Fire("QUEST_LOG_UPDATE"); W.RunTimers()
     eq(mobs(), "Murloc,Kobold Vermin,Young Wolf", "a murloc killed: its row comes first")
     eq(rows[1]:GetAttribute("macrotext"), mac(false, "Murloc"))
     eq(btn:GetAttribute("macrotext"), mac(false, "Murloc", "Kobold Vermin", "Young Wolf", "Forest Spider"),
@@ -522,7 +522,7 @@ test("quest mob list: the kinds worked on last come first, the faces are models 
     W.combat = true
     W.now = W.now + 10
     W.qlog[2].obj[3].text = "Forest Spider slain: 2/4"
-    W.Fire("QUEST_LOG_UPDATE")
+    W.Fire("QUEST_LOG_UPDATE"); W.RunTimers()
     eq(mobs(), "Young Wolf,Murloc,Kobold Vermin", "no secure change in a fight")
     W.combat = false
     W.Fire("PLAYER_REGEN_ENABLED")
@@ -685,14 +685,14 @@ test("quest mob button: shows from the hub's switch while a quest needs a mob, c
     eq(holder:IsShown(), true, "on, and a quest needs a mob")
     eq(W.bindings.F, nil, "no key needed")
     W.qlog[2].obj = {}
-    W.Fire("QUEST_LOG_UPDATE")
+    W.Fire("QUEST_LOG_UPDATE"); W.RunTimers()
     eq(holder:IsShown(), false, "nothing to kill")
     reg.move(true)
     eq(holder:IsShown(), true, "the Unlock mode shows it")
     reg.move(false)
     eq(holder:IsShown(), false)
     W.qlog[2].obj = { { type = "monster", text = "Murloc slain: 1/10" } }
-    W.Fire("QUEST_LOG_UPDATE")
+    W.Fire("QUEST_LOG_UPDATE"); W.RunTimers()
     eq(holder:IsShown(), true)
     W.combat = true
     fr.set(false)
@@ -817,6 +817,113 @@ test("quest starter item: a paused module does nothing, and tells nothing late",
     eq(#W.toasts, 0)
     look(NOTE, CLOTH, OLD)
     eq(#W.toasts, 1)
+end)
+
+test("the vendor price counts the whole stack; a reward still loading is waited for", function()
+    Fake({ db = { pickBest = true } })
+    local ns = Load()
+    W.choices, W.prices = 2, { 30, 10 }
+    GetQuestItemInfo = function(_, i) return "Item", 1, i == 2 and 20 or 1, 2, true, 100 + i end
+    W.Fire("QUEST_COMPLETE")
+    eq(W.did[1], "reward:2", "twenty at 10 bring more than one at 30")
+    local real, loaded = C_Item.GetItemInfo, false
+    C_Item.GetItemInfo = function(l) if loaded or l ~= "item:1" then return real(l) end end
+    W.did, W.prices = {}, { 900, 10 }
+    W.Fire("QUEST_COMPLETE"); eq(#W.did, 0, "the first one is not loaded yet")
+    loaded = true
+    W.RunTimers(); eq(W.did[1], "reward:1")
+    loaded, W.did = false, {}
+    W.Fire("QUEST_COMPLETE"); W.Fire("QUEST_FINISHED"); loaded = true
+    W.RunTimers(); eq(#W.did, 0, "the window was closed meanwhile")
+    loaded = false
+    W.Fire("QUEST_COMPLETE")
+    for _ = 1, 10 do W.RunTimers() end
+    eq(#W.did, 0, "never a guess: the player chooses")
+    eq(ns.db.session.done, 2)
+    GetQuestItemInfo = nil
+end)
+
+test("a required item the client cannot tell, or a currency, is left to the player", function()
+    Fake({})
+    Load()
+    W.required = { "item:2589" }
+    C_Item.GetItemInfoInstant = function() end
+    W.Fire("QUEST_PROGRESS"); eq(#W.did, 0, "an unknown item")
+    W.required = {}
+    GetNumQuestCurrencies = function() return 1 end
+    C_QuestOffer = { GetQuestRequiredCurrencyInfo = function() return { name = "Mark" } end }
+    W.Fire("QUEST_PROGRESS"); eq(#W.did, 0, "a currency")
+    GetNumQuestCurrencies, C_QuestOffer = nil, nil
+    W.Fire("QUEST_PROGRESS"); eq(W.did[1], "complete")
+end)
+
+test("a quest left to the player is not opened again on the next talk", function()
+    Fake({ npc = { active = { { 101, true } }, available = { { 202, false } } } })
+    local ns = Load()
+    W.required, W.classes = { "item:2589" }, { ["item:2589"] = 7 }
+    W.Fire("GOSSIP_SHOW"); W.Fire("QUEST_PROGRESS")
+    W.did = {}
+    W.Fire("GOSSIP_SHOW"); eq(W.did[1], "available:202", "the NPC's new quest comes in reach")
+    W.npc.available, W.did = {}, {}
+    W.Fire("GOSSIP_SHOW"); eq(#W.did, 0, "and then its window stays open")
+    W.now = W.now + ns.WAIT_SECONDS + 1
+    W.Fire("GOSSIP_SHOW"); eq(W.did[1], "active:101", "later it is tried again")
+end)
+
+test("a gray quest an NPC shows at once is left; one the player picked from the list is taken", function()
+    Fake({ npc = { active = {}, available = { { 101, true } } } })
+    Load()
+    C_QuestLog.IsQuestTrivial = function(id) return id == 101 end
+    W.Fire("QUEST_DETAIL"); eq(#W.did, 0, "no list: the switch holds")
+    W.Fire("GOSSIP_SHOW"); eq(#W.did, 0)
+    W.Fire("QUEST_DETAIL"); eq(W.did[1], "accept", "picked by hand")
+end)
+
+test("the ignored NPC is the one that talks now, and the greeting knows its quest ids", function()
+    Fake({ npcID = 500, db = { ignoreNpc = { [500] = "Bob" } } })
+    local ns = Load()
+    W.Fire("GOSSIP_SHOW")
+    W.npcGuid = nil
+    W.Fire("QUEST_DETAIL"); eq(W.did[1], "accept", "a quest from an item, after the ignored NPC")
+    eq(ns.last.npc, 500, "the Ignore button keeps the NPC")
+    W.npcGuid = "Creature-0-1-2-3-700-0000"
+    W.npc = { active = {}, available = { { 303, false } } }
+    GetAvailableQuestInfo = function() return false, 0, false, false, 303 end
+    ns.db.ignoreQuest[303], W.did = "Q", {}
+    W.Fire("QUEST_GREETING"); eq(#W.did, 0, "an ignored quest of the old greeting")
+end)
+
+test("undo leaves a quest that is no longer in the log, and never aims at another", function()
+    Fake({})
+    local ns = Load()
+    local on, aimed = false, 101
+    C_QuestLog.IsOnQuest = function() return on end
+    C_QuestLog.GetAbandonQuest = function() return aimed end
+    ns.last.accepted, W.did = 101, {}
+    eq(ns.Undo(), false); eq(#W.did, 0, "handed in since")
+    on, aimed, ns.last.accepted = true, 7, 101
+    eq(ns.Undo(), false); eq(W.did[#W.did], "select:101", "nothing abandoned")
+    aimed, ns.last.accepted = 101, 101
+    eq(ns.Undo(), true); eq(W.did[#W.did], "abandon")
+end)
+
+test("a player whose name is hidden is no NPC; a broken save loads; reset clears the key", function()
+    local reg
+    GulliToolkit = { Register = function(t) reg = t end }
+    Fake({ db = { mobRows = "x", minFree = {}, pauseUntil = "y", targetKey = 5, buttonPoint = { 1 }, targetButton = true } })
+    GulliToolkit = { Register = function(t) reg = t end }
+    local ns = Load()
+    GulliToolkit = nil
+    eq(ns.db.mobRows, 3); eq(ns.db.minFree, 0); eq(ns.db.targetKey, nil)
+    ns.ApplyTargetKey()
+    UnitIsPlayer = function() return true end
+    local name = UnitName
+    UnitName = function(u) if u == "questnpc" then return nil end return name(u) end
+    W.Fire("QUEST_DETAIL"); eq(#W.did, 0, "shared quests are off")
+    UnitName, UnitIsPlayer = name, nil
+    ns.SetTargetKey("F"); eq(W.bindings.F, "GulliAutoQuestTarget")
+    reg.reset()
+    eq(ns.db.targetKey, nil); eq(W.bindings.F, nil)
 end)
 
 W.finish()

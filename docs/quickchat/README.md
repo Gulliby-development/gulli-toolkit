@@ -40,7 +40,7 @@ The busy auto-reply is now in Gulli Social.
 ## How to use it
 
 1. Type `/gqk`, or open it from `/gulli`.
-2. In **Setup**, pick the wheel key and the order of the channels.
+2. In **Setup**, pick the wheel key (a key, a mouse button or the mouse wheel, also with Shift, Ctrl or Alt) and the order of the channels.
 3. On **Phrases**, put the phrases you want on the ring.
 4. In the game, hold the key, point at a phrase and let go. `/gqk wheel` opens the ring too.
 

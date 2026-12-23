@@ -48,8 +48,10 @@ function Fake(spec)
         end,
         GetSelectedQuest = function() return W.selected end,
         SetSelectedQuest = function(id) W.selected = id end,
-        SetAbandonQuest = function() end,
-        AbandonQuest = function() W.abandoned[W.selected] = true end,
+        SetAbandonQuest = function() W.aimed = spec.aimed or W.selected end,
+        GetAbandonQuest = function() return W.aimed end,
+        CanAbandonQuest = function(id) return not (spec.stuck and spec.stuck[id]) end,
+        AbandonQuest = function() W.abandoned[W.aimed] = true end,
         IsQuestFlaggedCompleted = function(id) return W.done[id] == true end,
         GetQuestTagInfo = function(id) return W.tags[id] end,
         GetMaxNumQuestsCanAccept = function() return spec.maxQuests or 20 end,
@@ -87,7 +89,7 @@ function Fake(spec)
         end,
         PickupContainerItem = function(b, s) W.cursor, W.cursorBag = s, b end,
         UseContainerItem = function(b, s) W.sold[W.bag[s].name] = true; W.bag[s].gone = true end,
-        GetContainerNumFreeSlots = function(b) return b == 0 and (spec.free or 0) or 0 end,
+        GetContainerNumFreeSlots = function(b) if b == 1 and spec.quiver then return spec.quiver, 1 end return b == 0 and (spec.free or 0) or 0, 0 end,
     }
     C_Item = {
         GetItemInfoInstant = function(id)
@@ -97,6 +99,9 @@ function Fake(spec)
             for _, it in ipairs(W.bank) do
                 if it.id == id then return id, nil, nil, nil, nil, it.class end
             end
+        end,
+        GetItemNameByID = function(id)
+            for _, it in ipairs(W.bag) do if it.id == id and it.name ~= "" then return it.name end end
         end,
         GetItemInfo = function(id)
             for _, it in ipairs(W.bag) do

@@ -22,19 +22,6 @@ local CHANNEL_NAMES = {
 
 local secret = ns.Game.Secret
 
--- Lower case for Latin-1 and Cyrillic too (string.lower knows only A-Z).
-local function lowerUtf8(s)
-    s = s:lower()
-    s = s:gsub("\208([\144-\159])", function(c) return "\208" .. string.char(c:byte() + 32) end)
-    s = s:gsub("\208([\160-\175])", function(c) return "\209" .. string.char(c:byte() - 32) end)
-    s = s:gsub("\208\129", "\209\145")
-    s = s:gsub("\195([\128-\158])", function(c)
-        if c == "\151" then return "\195\151" end
-        return "\195" .. string.char(c:byte() + 32)
-    end)
-    return s
-end
-
 ---- Phrases ------------------------------------------------------------------------------------
 
 -- The phrases: the player's own list, or the defaults of their language.
@@ -224,7 +211,7 @@ function ns.ChannelId(key)
     for i = 1, #list, 3 do
         local id, name = list[i], list[i + 1]
         if type(name) == "string" and not secret(name) then
-            local n = lowerUtf8(name):gsub("%s", "")
+            local n = ns.Game.Lower(name):gsub("%s", "")
             for _, want in ipairs(names) do
                 if n:find(want, 1, true) then return id end
             end
@@ -233,17 +220,22 @@ function ns.ChannelId(key)
 end
 
 local function whisperTarget()
-    local who = UnitName("target")
-    if who and not secret(who) and UnitIsPlayer and UnitIsPlayer("target") then return who end
+    -- the whole name: a whisper to a first name alone reaches nobody with a surname
+    local who = ns.Game.FullName("target")
+    if who and UnitIsPlayer and UnitIsPlayer("target") then return who end
     return ns.lastWhisper
 end
 
 -- Whether the player can write in a channel now: the kind for SendChatMessage and its target.
 function ns.CanUse(key)
     if key == "RAID" then
-        if IsInRaid and IsInRaid() then return "RAID" end
+        -- a raid or party the game made (a battleground, the dungeon finder) talks in its own channel
+        if IsInRaid and IsInRaid() then return ns.Game.GroupChannel() end
     elseif key == "PARTY" then
-        if IsInGroup and IsInGroup() then return "PARTY" end
+        if IsInGroup and IsInGroup() then
+            local channel = ns.Game.GroupChannel()
+            return channel == "INSTANCE_CHAT" and channel or "PARTY"
+        end
     elseif key == "GUILD" then
         if IsInGuild and IsInGuild() then return "GUILD" end
     elseif key == "SAY" or key == "YELL" then
@@ -275,7 +267,7 @@ local SLASH = { SAY = "/s ", YELL = "/y " }
 
 -- Opens the chat box with the message and the command of its channel (/s, /y, /2).
 function ns.ToChatBox(msg, kind, to)
-    local open = (ChatFrameUtil and ChatFrameUtil.OpenChat) or ChatFrame_OpenChat
+    local open = (ChatFrameUtil and ChatFrameUtil.OpenChat) or ChatFrame_OpenChat -- the old name is gone on the retail client
     if not open then return false end
     open((SLASH[kind] or ("/" .. tostring(to) .. " ")) .. msg)
     return true
@@ -382,13 +374,33 @@ function ns.Fill(text)
     return (text:gsub("{(%a+)}", function(k) return values[k:lower()] end):gsub("%s+", " "):gsub("^ ", ""):gsub(" $", ""))
 end
 
+-- The game takes at most 255 bytes a message: a longer one ends before the item link or the
+-- letter the cut would fall into.
+ns.CHAT_MAX = 255
+function ns.Cut(msg)
+    if #msg <= ns.CHAT_MAX then return msg end
+    local cut = ns.CHAT_MAX
+    local from = 1
+    while true do
+        local a, b = msg:find("|c%x+|H.-|h.-|h|r", from)
+        if not a or a > cut then break end
+        if b > cut then cut = a - 1; break end
+        from = b + 1
+    end
+    while cut > 0 do
+        local c = msg:byte(cut + 1)
+        if not c or c < 0x80 or c >= 0xC0 then break end
+        cut = cut - 1
+    end
+    return (msg:sub(1, cut):gsub("%s+$", ""))
+end
+
 -- A double tap sends a message once: the same text to the same place is held for 3 seconds.
 ns.REPEAT_GAP = 3
 local function tooSoon(key)
     local now = GetTime and GetTime() or time()
     if ns.lastSent and ns.lastSent.key == key and now - ns.lastSent.t < ns.REPEAT_GAP then return true end
-    ns.lastSent = { key = key, t = now }
-    return false
+    return false, now
 end
 
 -- Sends a phrase to the first channel of its order that works now. Returns the channel key.
@@ -421,7 +433,7 @@ function ns.Say(text, loaded)
         C_Timer.After(ns.ITEM_WAIT, function() if ns.waiting == text then ns.FlushWaiting(true) end end)
         return key
     end
-    local msg = ns.Fill(text)
+    local msg = ns.Cut(ns.Fill(text))
     if msg == "" then return false end
     local key, kind, to = ns.Route(text)
     if not key then
@@ -429,8 +441,11 @@ function ns.Say(text, loaded)
         return false
     end
     if ns.ToBox(kind) then return ns.ToChatBox(msg, kind, to) and key or false end
-    if tooSoon(kind .. "|" .. tostring(to) .. "|" .. msg) then return false end
+    local id = kind .. "|" .. tostring(to) .. "|" .. msg
+    local soon, now = tooSoon(id)
+    if soon then return false end
     if not ns.Game.Chat(msg, kind, to, true) then return false end
+    ns.lastSent = { key = id, t = now }
     return key
 end
 
@@ -449,13 +464,55 @@ local function copy(t)
     return out
 end
 
+-- What the player wrote, as the file has it (it may be broken): a list of phrases, of ring places
+-- or of channels without what does not belong there; nil when it is no list at all.
+local function phrases(t)
+    if type(t) ~= "table" then return nil end
+    local out, seen = {}, {}
+    for _, v in ipairs(t) do
+        if type(v) == "string" and v ~= "" and not seen[v] then seen[v] = true; out[#out + 1] = v end
+    end
+    return out
+end
+
+local function places(t)
+    if type(t) ~= "table" then return nil end
+    local out = {}
+    for i = 1, ns.RING_MAX do out[i] = type(t[i]) == "string" and t[i] ~= "" and t[i] or false end
+    return out
+end
+
+local function channels(t)
+    if type(t) ~= "table" then return nil end
+    local out = {}
+    for _, k in ipairs(t) do
+        if ns.IndexOf(ns.CHANNELS, k) and not ns.IndexOf(out, k) then out[#out + 1] = k end
+    end
+    return out
+end
+
+function ns.CleanSaved(db)
+    db.phrases, db.ring, db.order = phrases(db.phrases), places(db.ring), channels(db.order)
+    for k, v in pairs(ns.DEFAULTS) do if type(db[k]) ~= type(v) then db[k] = nil end end
+    for _, k in ipairs({ "fav", "orderOf", "chan" }) do if type(db[k]) ~= "table" then db[k] = nil end end
+    for text, on in pairs(db.fav or {}) do if on ~= true or type(text) ~= "string" then db.fav[text] = nil end end
+    for text, list in pairs(db.orderOf or {}) do db.orderOf[text] = channels(list) end
+    if type(db.wheelKey) ~= "string" or db.wheelKey == "" then db.wheelKey = nil end
+    local p = db.panelPoint
+    if p ~= nil and not (type(p) == "table" and type(p[1]) == "string" and type(p[2] or p[1]) == "string"
+        and type(p[3] or 0) == "number" and type(p[4] or 0) == "number") then db.panelPoint = nil end
+end
+
 function ns.Defaults()
     local db = ns.db
+    ns.CleanSaved(db)
     ns.Skin.FillDefaults(db, ns.DEFAULTS)
     -- Frames on the screen start hidden (owner's decision): a panel shown before is hidden once;
     -- the hub's Unlock mode or the switch shows it again. The panel has no lock of its own.
     if not db.hudHidden then db.panelShow, db.hudHidden = false, true end
     db.panelLocked = nil
+    db.panelCount = math.min(math.max(math.floor(db.panelCount), 1), 10)
+    db.panelScale = math.min(math.max(db.panelScale, 60), 150)
     if type(db.fav) ~= "table" then db.fav = {} end
     if type(db.orderOf) ~= "table" then db.orderOf = {} end
     if not db.order then
@@ -471,11 +528,21 @@ end
 
 function ns.ResetSettings()
     for k in pairs(ns.DEFAULTS) do ns.db[k] = nil end
-    ns.db.panelPoint, ns.db.order = nil, nil
+    ns.db.panelPoint, ns.db.order, ns.db.wheelKey = nil, nil, nil
     ns.Defaults()
     if ns.ApplyKey then ns.ApplyKey() end
     if ns.Panel then ns.Panel() end
     if ns.Refresh then ns.Refresh() end
+end
+
+-- The hub's switch: the key is free and the ring and the panel are gone until it is on again.
+function ns.Pause(on)
+    ns.paused = on and true or nil
+    ns.waiting = nil
+    if not ns.db then return end
+    if ns.CloseWheel then ns.CloseWheel() end
+    if ns.ApplyKey then ns.ApplyKey() end
+    if ns.Panel then ns.Panel() end
 end
 
 function ns.OnLink(link)
@@ -500,7 +567,6 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
         ns.db = GulliQuickChatDB
         ns.Defaults()
         self:RegisterEvent("CHAT_MSG_WHISPER")
-        self:RegisterEvent("PLAYER_REGEN_ENABLED")
         -- Shift-click on an item: {item} keeps it, and while the phrase box has the focus its
         -- {item:ID} goes into the box. The retail client links through ChatFrameUtil.InsertLink;
         -- an older one through ChatEdit_InsertLink. One click may pass both, so a repeat is skipped.
@@ -530,8 +596,6 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
     if event == "CHAT_MSG_WHISPER" then
         -- The Whisper channel answers the last player who whispered when no player is targeted.
         if not secret(a2) and type(a2) == "string" then ns.lastWhisper = a2 end
-    elseif event == "PLAYER_REGEN_ENABLED" then
-        if ns.ApplyKey then ns.ApplyKey() end
     end
 end)
 
@@ -583,5 +647,6 @@ do
                      set = function(on) if ns.db then ns.db.panelShow = on and true or false; if ns.Panel then ns.Panel() end end end,
                      frame = function() return ns.PanelFrame and ns.PanelFrame() end } },
         reset = function() ns.ResetSettings() end,
+        pause = function(on) ns.Pause(on) end,
     })
 end

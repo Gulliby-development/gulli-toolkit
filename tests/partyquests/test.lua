@@ -306,6 +306,106 @@ test("the window opens and draws both tabs", function()
     ns.Refresh()
 end)
 
+-- Two members with one first name, and me with a surname that shares it with nobody.
+local function surnames(more)
+    local spec = { name = "Tester", quests = { { questID = 155, title = "Escort", level = 10 } },
+                   party = { { name = "Bullet", last = "Rainy", quests = { [155] = true } },
+                             { name = "Bullet", last = "Storm", quests = {} }, { name = "Ann", last = "Lee", quests = {} } } }
+    for k, v in pairs(more or {}) do spec[k] = v end
+    return Fake(spec)
+end
+
+local function list(ns, who, ids)
+    for _, p in ipairs({ "B", "Q" .. ids, "E" }) do ns.Receive(p, who) end
+end
+
+test("surnames: a message belongs to the member with the whole name, namesakes stay apart", function()
+    surnames()
+    local ns = Load()
+    list(ns, "Bullet Rainy-Realm", "155*,64")
+    local m = ns.Members()
+    eq(m[1].name, "Bullet Rainy"); eq(m[1].show, "Bullet Rainy", "two Bullets: the whole name shows")
+    eq(m[3].show, "Ann")
+    eq(ns.Status(m[1]), "fresh"); eq(ns.Status(m[2]), "none")
+    eq(ns.Theirs()[1].who[1], "Bullet Rainy")
+    W.Fire("GROUP_ROSTER_UPDATE")
+    eq(ns.remote["Bullet Rainy"] ~= nil, true, "a roster update keeps what they sent")
+    -- a request to one of the two names them whole, to Ann by the first name older versions know
+    ns.Request(64, "Q", "Bullet Rainy")
+    eq(W.sent[#W.sent][2], "R64:Bullet Rainy")
+    list(ns, "Ann Lee", "70")
+    ns.Request(70, "Q", "Ann Lee")
+    eq(W.sent[#W.sent][2], "R70:Ann")
+    ns.Request(1, "Q", "Bullet Storm")
+    eq(W.chat[#W.chat][3], "Bullet Storm", "the whisper goes to the whole name")
+end)
+
+test("surnames: my own echo is ignored and a request finds me by either name", function()
+    surnames()
+    local base = UnitName
+    UnitName = function(u) if u == "player" then return "Tester", "Gray" end return base(u) end
+    local ns = Load()
+    list(ns, "Tester Gray", "64")
+    eq(next(ns.remote), nil)
+    ns.Receive("R155:Tester", "Ann Lee"); ns.Receive("R155:Tester Gray", "Ann Lee")
+    eq(#ns.requests, 2); eq(ns.requests[1].from, "Ann Lee")
+    ns.Receive("R155:Tester Black", "Ann Lee")
+    eq(#ns.requests, 2, "a namesake's request")
+    for _ = 1, 50 do ns.Receive("R155:Tester", "Ann Lee") end
+    eq(#ns.requests, 20)
+end)
+
+test("objective names in the retail and the classic form", function()
+    surnames()
+    local ns = Load()
+    eq(ns.ObjectiveName("3/8 Defias Pillager slain"), "Defias Pillager")
+    eq(ns.ObjectiveName("Defias Pillager slain: 3/8"), "Defias Pillager")
+    eq(ns.ObjectiveName("3/8 Wolf Pelt", true), "Wolf Pelt")
+    eq(ns.ObjectiveName("Wolf Pelt: 3/8", true), "Wolf Pelt")
+    QUEST_MONSTERS_KILLED = "Убито (%1$s): %2$d/%3$d"
+    ns = Load()
+    eq(ns.ObjectiveName("Убито (Волк): 3/8"):gsub("[()]", ""), "Волк")
+end)
+
+test("a group the game made hears us in its own channel, a battleground raid not at all", function()
+    surnames({ instance = true })
+    local ns = Load()
+    ns.Broadcast()
+    eq(W.sent[1][3], "INSTANCE_CHAT")
+    surnames({ instance = true, raid = true })
+    ns = Load()
+    ns.Broadcast()
+    eq(#W.sent, 0)
+end)
+
+test("paused: nothing is sent, read or shared; a broken save falls back to the defaults", function()
+    surnames()
+    local got
+    GulliToolkit = { Register = function(info) got = info end }
+    GulliPartyQuestsDB = { autoShare = {}, track = 0 / 0, zoneOnly = false }
+    local ns = Load()
+    eq(ns.Get("track"), true); eq(ns.Get("zoneOnly"), false)
+    got.pause(true)
+    ns.Broadcast()
+    W.Fire("CHAT_MSG_ADDON", "GulliPQ", "R155:Tester", "PARTY", "Ann Lee")
+    eq(#W.sent, 0); eq(#ns.requests, 0)
+    ns.ShareAll()
+    eq(#W.pushed, 0)
+    got.pause(false)
+    W.RunTimers()
+    eq(#W.sent > 0, true, "the list goes out again")
+    got.reset()
+    eq(ns.Get("zoneOnly"), true)
+end)
+
+test("sharing gives the quest log its selected quest back", function()
+    surnames()
+    local ns = Load()
+    C_QuestLog.SetSelectedQuest(42)
+    ns.Share(155)
+    eq(W.pushed[1], 155); eq(C_QuestLog.GetSelectedQuest(), 42)
+end)
+
 test("every language has every key, with the same placeholders", function()
     Fake({})
     W.CheckLocales(Load())

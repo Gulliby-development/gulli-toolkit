@@ -156,15 +156,38 @@ function Fake(spec)
     }
     SendChatMessage = function(msg, kind, _, to) W.said[#W.said + 1] = kind .. ":" .. tostring(to) .. ":" .. msg end
     C_PartyInfo.ConvertToRaid = function() did("raid") end
-    W.trader, W.petition = nil, nil
+    W.trader, W.petition, W.myPetition = nil, nil, nil
     local baseName = UnitName
-    UnitName = function(u) if u == "NPC" then return W.trader end return baseName(u) end
+    local function split(name) -- as the game: the first name and the surname apart
+        if type(name) ~= "string" then return name end
+        local first, last = name:match("^(%S+) (%S+)$")
+        if first then return first, last end
+        return name
+    end
+    UnitName = function(u)
+        if u == "NPC" then return split(W.trader) end
+        if u == "player" then return split(spec.name or "Tester") end
+        return baseName(u)
+    end
     CancelTrade = function() did("notrade") end
-    GetPetitionInfo = function() return "guild", "Charter", "", 9, W.petition end
+    GetPetitionInfo = function() return "guild", "Charter", "", 9, W.petition, W.myPetition end
     ClosePetition = function() did("nopetition") end
     C_SummonInfo = { ConfirmSummon = function() did("summon") end, GetSummonConfirmSummoner = function() return "Mage" end }
     AcceptResurrect = function() did("res") end
-    ChatFrame_AddMessageEventFilter = function(event, fn) W.filters[event] = fn end
+    -- WoW Forever has only the new call; the old global is a fallback its client leaves out.
+    ChatFrameUtil = { AddMessageEventFilter = function(event, fn) W.filters[event] = fn end }
+    -- The game's invite window declines when it hides without inviteAccepted.
+    W.popup = nil
+    StaticPopup_FindVisible = function(which) if W.popup and W.popup.which == which then return W.popup end end
+    StaticPopup_Hide = function(which)
+        if W.popup and W.popup.which == which then
+            if which == "PARTY_INVITE" and not W.popup.inviteAccepted then did("decline") end
+            W.popup = nil
+        end
+    end
+    Constants = { CharacterNameSeparatorConsts = { CHARACTERNAME_SURNAME_SEPARATOR = " " } }
+    C_GuildInfo = { GuildRoster = function() did("roster") end }
+    GuildInviteFrame = nil
     -- Battle.net invites, join requests, shared quests and battlegrounds.
     W.bnetInvites = spec.bnetInvites or {}
     BNGetNumFriendInvites = function() return #W.bnetInvites end
@@ -186,7 +209,7 @@ function Fake(spec)
     W.sharer = nil
     UnitIsPlayer = function(u) return u == "questnpc" and W.sharer ~= nil end
     local nameOf = UnitName
-    UnitName = function(u) if u == "questnpc" then return W.sharer end return nameOf(u) end
+    UnitName = function(u) if u == "questnpc" then return split(W.sharer) end return nameOf(u) end
     DeclineQuest = function() did("noquest") end
     W.instance, W.dead, W.ghost, W.shift, W.selfRes = "none", false, false, false, nil
     IsInInstance = function() return W.instance ~= "none", W.instance end
