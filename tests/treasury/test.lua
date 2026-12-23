@@ -686,6 +686,21 @@ test("where a recipe comes from, and the pin on the map", function()
     assert(ns.WowheadURL("spell", 5):find("forever/spell=5", 1, true), "wowhead link")
 end)
 
+test("one TomTom waypoint of ours at a time", function()
+    Fake({})
+    local ns = Load()
+    W.zoneName = "Orgrimmar"
+    local live, n = {}, 0
+    TomTom = { AddWaypoint = function() n = n + 1; live[n] = true; return n end,
+               RemoveWaypoint = function(_, uid) live[uid] = nil end }
+    for i = 1, 3 do assert(ns.SetPin({ who = "Someone", zone = "Orgrimmar", x = 10 * i, y = 20 }), "pin set") end
+    eq(n, 3, "each click sets one")
+    assert(live[3] and not live[1] and not live[2], "only the last one stays")
+    TomTom.AddWaypoint = function() error("TomTom is not ready") end
+    assert(ns.SetPin({ who = "Someone", zone = "Orgrimmar", x = 5, y = 5 }), "the game's own pin is set all the same")
+    TomTom = nil
+end)
+
 test("an item name: the client's, else the data's while it loads, else its id once refused", function()
     Fake({})
     local ns = Load()
