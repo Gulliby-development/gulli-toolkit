@@ -574,6 +574,10 @@ function picture(path)
     -- texture's own coordinates
     local ej = path:match("interface\\encounterjournal\\ui%-ej%-dungeonbutton%-([%w_]+)")
     if ej and exists(CACHE .. "ej/" .. ej .. ".png") then return CACHE .. "ej/" .. ej .. ".png", true end
+    local zone, tile = path:match("interface\\worldmap\\(%w+)\\(%w+)$")
+    if zone and exists(CACHE .. "worldmap/" .. zone .. "/" .. tile .. ".png") then
+        return CACHE .. "worldmap/" .. zone .. "/" .. tile .. ".png", true
+    end
     local own, dir, name = path:match("interface\\addons\\([%w%-]+)\\(%a+)\\([%w_]+)$")
     if own and (dir == "art" or dir == "banners") then
         local f = CACHE .. "art/" .. own .. "/" .. (dir == "banners" and "banners-" or "") .. name .. ".png"

@@ -2499,6 +2499,52 @@ S.fishing = { default = { spec = { interact = "F", skill = { 187, 225 } },
     steps = { spec = { interact = "F", skill = { 187, 225 } },
               open = function(ns, W) ns.Toggle(); fiPlay(ns, W); ns.howto = true; ns.Refresh() end } }
 
+-- Gathering: a herbalist and miner in Arathi Highlands. The zones carry their English names, or the
+-- names of tools/preview/gathering.lua in the preview's language.
+local gaData = dofile("tools/preview/gathering.lua")
+local function gaSpec(t)
+    t = t or {}
+    t.level, t.map, t.levels = t.level or 37, t.map or 1417, gaData.levels
+    if t.herb == nil then t.herb = { 187, 225 } end
+    if t.ore == nil then t.ore = { 142, 150 } end
+    t.prices = t.prices or gaData.prices
+    return t
+end
+local function gaNames()
+    local zones = (gaData.names or {})[os.getenv("LOCALE") or "enUS"] or gaData.zones
+    local info = C_Map.GetMapInfo
+    C_Map.GetMapInfo = function(id)
+        local m = info(id)
+        m.name = zones[id] or gaData.zones[id] or m.name
+        return m
+    end
+    C_Item.GetItemIconByID = function(id) return "Interface\\Icons\\" .. (gaData.icons[id] or "INV_Misc_QuestionMark") end
+    C_Map.GetMapArtLayers = function() return { { layerWidth = 1002, layerHeight = 668, tileWidth = 256, tileHeight = 256 } } end
+    C_Map.GetMapArtLayerTextures = function(id)
+        local z, files = gaData.art[id], {}
+        for i = 1, z and 12 or 0 do files[i] = "Interface\\WorldMap\\" .. z .. "\\" .. z .. i end
+        return files
+    end
+end
+local function gaScene(page, spec, fn)
+    return { spec = gaSpec(spec), before = gaNames, open = function(ns, W, R)
+        ns.Enter()
+        ns.Toggle()
+        if page ~= "go" then ns.ShowPage(page) end
+        if fn then fn(ns, W, R) end
+        ns.Refresh()
+    end }
+end
+S.gathering = {
+    default = gaScene("go", { skin = { 168, 225 } }),
+    gold = gaScene("go", nil, function(ns) ns.SetPref("mode", "gold") end),
+    craft = gaScene("go", { needs = { [3356] = 20, [2772] = 40, [3821] = 10 } }, function(ns) ns.SetPref("mode", "craft") end),
+    none = gaScene("go", { herb = false, ore = false }),
+    lead = gaScene("go", nil, function(ns) ns.Lead() end),
+    book = gaScene("book"),
+    settings = gaScene("settings"),
+}
+
 -- Simple Macros: the one panel. Every spell of the templates has a name and an icon from
 -- tools/preview/simplemacros.lua, in the preview's language. A shadow priest who lacks a few
 -- spells and changed one macro; another class to look at; one kind, one state, the text of a

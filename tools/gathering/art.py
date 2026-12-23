@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Draws the marks of Gulli-Gathering into Gulli-Gathering/Art: what a node gives the skill as a shape,
 so it never shows by colour alone (Always: two chevrons, Often: one, Rare: a dash), and Arrow, the way to
-the next stop. White on clear, tinted by the addon. Also writes tools/preview/gathering-<name>.png for
-the window previews. Standard library only. Run from the repository root:
+the next stop. White on clear, tinted by the addon. Standard library only. Run from the repository root:
 
     python3 tools/gathering/art.py
 """
@@ -76,4 +75,3 @@ if __name__ == "__main__":
     for name, (size, inside) in SHAPES.items():
         px = draw(size, inside)
         write_tga("Gulli-Gathering/Art/%s.tga" % name, size, px)
-        write_png("tools/preview/gathering-%s.png" % name.lower(), size, px)

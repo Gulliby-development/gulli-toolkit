@@ -30,7 +30,7 @@ grep -ohE 'Interface\\\\+Buttons\\\\+UI-(GroupLoot-[A-Za-z-]+|RefreshButton)' Gu
     { rm -f "$dir/buttons/$low.png"; echo "no button: $n" >&2; }
 done
 { grep -ohE 'Interface\\\\+Icons\\\\+[A-Za-z0-9_]+' Gulli-*/*.lua tools/preview/scenes.lua | sed -E 's/.*\\//'
-  grep -ohE '"(INV|Inv|Spell|Ability|Trade|Racial|Achievement|achievement)_[A-Za-z0-9_]+"' Gulli-*/*.lua tools/preview/simplemacros.lua | tr -d '"'; } | sort -u | while read -r n; do
+  grep -ohE '"(INV|Inv|Spell|Ability|Trade|Racial|Achievement|achievement)_[A-Za-z0-9_]+"' Gulli-*/*.lua tools/preview/simplemacros.lua tools/preview/gathering.lua | tr -d '"'; } | sort -u | while read -r n; do
   low=$(echo "$n" | tr 'A-Z' 'a-z')
   [ -s "$dir/icons/$low.png" ] && continue
   # the WoW Forever client has the whole retail icon set: an icon the classic branch lacks
@@ -47,6 +47,17 @@ grep -ohE '\{ [0-9]+, "[A-Za-z]+"' Gulli-DungeonPrep/Core.lua | sed -E 's/.*"([A
   curl -fsS -o "$dir/ej/$low.png" "https://raw.githubusercontent.com/Gethe/wow-ui-textures/classic/EncounterJournal/UI-EJ-DUNGEONBUTTON-$n.PNG" 2>/dev/null ||
     curl -fsS -o "$dir/ej/$low.png" "https://raw.githubusercontent.com/Gethe/wow-ui-textures/forever/EncounterJournal/UI-EJ-DUNGEONBUTTON-$n.PNG" ||
     { rm -f "$dir/ej/$low.png"; echo "no dungeon picture: $n" >&2; }
+done
+# the zone maps the Gathering previews show, in the game's own twelve tiles
+grep -oE '^D.art = .*' tools/preview/gathering.lua | grep -oE '"[A-Za-z]+"' | tr -d '"' | while read -r z; do
+  low=$(echo "$z" | tr 'A-Z' 'a-z')
+  mkdir -p "$dir/worldmap/$low"
+  for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    f="$dir/worldmap/$low/$low$i.png"
+    [ -s "$f" ] && continue
+    curl -fsS -o "$f" "https://raw.githubusercontent.com/Gethe/wow-ui-textures/classic/WorldMap/$z/$z$i.PNG" ||
+      { rm -f "$f"; echo "no map tile: $z$i" >&2; }
+  done
 done
 python3 - "$dir/art" <<'P'
 import sys, glob, os
