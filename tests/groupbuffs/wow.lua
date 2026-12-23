@@ -31,6 +31,7 @@ local function frame()
         if k == "SetAttribute" then return function(self, n, v) self.attrs[n] = v end end
         if k == "GetAttribute" then return function(self, n) return self.attrs[n] end end
         if k == "SetScript" then return function(self, n, fn) self.scripts[n] = fn end end
+        if k == "GetScript" then return function(self, n) return self.scripts[n] end end
         if k == "HookScript" then return function(self, n, fn) self.hooks[n] = fn end end
         if k == "WrapScript" then return function(_, target, n, pre) target.wrapped = pre end end
         if k == "Show" then return function(self) self.shown = true end end
