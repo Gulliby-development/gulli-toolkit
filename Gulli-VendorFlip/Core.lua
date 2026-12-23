@@ -170,6 +170,33 @@ local function me() return ns.Skin.Char(ns.db) end
 local function charKey() return me().key end
 ns.CharKey = charKey
 
+local function num(v) return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge end
+
+-- The saved lists as the file has them, which may be broken: a purchase, an owed count or a
+-- market that cannot be read is dropped, so one bad entry never stops the module.
+function ns.MendData(db)
+    for _, k in ipairs({ "history", "owed", "markets" }) do
+        if type(db[k]) ~= "table" then db[k] = {} end
+    end
+    local last, keep = 0, {}
+    for i in pairs(db.history) do if num(i) and i > last then last = i end end
+    for i = 1, math.min(last, ns.HISTORY_MAX) do
+        local e = db.history[i]
+        if type(e) == "table" and num(e.id) and num(e.at) and num(e.n) and e.n > 0 and num(e.paid) and num(e.value) then
+            if not num(e.sold) then e.sold = 0 end
+            keep[#keep + 1] = e
+        end
+    end
+    db.history = keep
+    for who, o in pairs(db.owed) do
+        if type(o) ~= "table" then db.owed[who] = nil
+        else
+            for id, n in pairs(o) do if not (num(id) and num(n) and n > 0) then o[id] = nil end end
+        end
+    end
+    for k, m in pairs(db.markets) do if not ns.MendMarket(m) then db.markets[k] = nil end end
+end
+
 -- Moves what an older version saved under this character's name ("Bullet-Realm", "Bullet-",
 -- "Bullet-?") to its GUID, once, and drops the empty entries an unknown realm left behind.
 function ns.MoveOldKeys()
@@ -225,7 +252,6 @@ end
 
 function ns.Market(home)
     if not ns.db then return nil end
-    if type(ns.db.markets) ~= "table" then ns.db.markets = {} end
     local key = ns.MarketKey(home)
     local m = ns.db.markets[key]
     if not m then
@@ -600,7 +626,8 @@ local function finish()
     -- what this scan did not find again is gone from the market or the top of the list
     local fresh = {}
     for _, line in ipairs(ns.lines) do
-        if scan.found and scan.found[line.uid] then fresh[#fresh + 1] = line end
+        -- (a line in a purchase, or done during this scan, stays: DropDone clears it later)
+        if (scan.found and scan.found[line.uid]) or line.state or (ns.Busy() and line == ns.buy.line) then fresh[#fresh + 1] = line end
     end
     ns.lines = fresh
     scan.found, scan.ring, scan.rang = nil, nil, nil
@@ -705,6 +732,7 @@ function ns.OnSearch(event, arg)
     if r and r.id == id then
         ns.refetch = nil
         if event == "COMMODITY_SEARCH_RESULTS_UPDATED" then readCommodity(r) else readItems(r) end
+        ns.RefetchNext()
         refreshSoon()
     end
     local c = scan.busy
@@ -1168,12 +1196,19 @@ end
 
 -- Purchases sent and not yet confirmed: item lots by auction id, commodities in the order sent.
 -- A confirmation that comes after the wait gave up (a lag) is still written to the history.
+-- One that never got an answer is forgotten after PENDING_MAX seconds: else the next purchase's
+-- confirmation would log it in place of what was really bought.
+ns.PENDING_MAX = 60
 ns.pending, ns.pendingC = {}, {}
+
+local function takePendingC()
+    while ns.pendingC[1] and time() - ns.pendingC[1].at > ns.PENDING_MAX do table.remove(ns.pendingC, 1) end
+    return table.remove(ns.pendingC, 1)
+end
 
 local function bought(line, paid)
     local b = ns.buy
     if b.line == line then b.phase, b.line, b.quote, b.err = "idle", nil, nil, nil end
-    if line.state == "bought" then return refresh() end
     ns.Log(line.id, line.n, paid, line.value, line.mode)
     ns.session = (ns.session or 0) + (line.value - paid)
     if (line.left or 1) > 1 then
@@ -1187,24 +1222,59 @@ local function bought(line, paid)
     refresh()
 end
 
--- Search one item again after a purchase, so the rest of its lot can be bought: the auction id
--- just bought is gone. It waits while a purchase or a scan search runs.
-function ns.Refetch(line)
-    ns.refetchWant = { id = line.id, key = line.key, sell = line.sellEach, mode = line.mode,
-                       cap = line.cap, level = line.level }
-    local function try()
-        local c = ns.refetchWant
-        if not c or not ns.atAH or ns.refetch then return end
-        local a = A()
-        if ns.Busy() or scan.busy or not ready() or not (a and a.SendSearchQuery) then
-            return C_Timer.After(ns.HOLD_STEP, try)
+-- Search an item again after a purchase, so the rest of its lot can be bought: the auction id
+-- just bought is gone. The items wait in line while a purchase or a scan search runs; one that
+-- got no answer is asked for again, REFETCH_TRIES times, then its line goes (the next scan finds
+-- it anew).
+ns.REFETCH_TRIES = 3
+ns.refetchWants = {}
+
+local function sameItem(a, b)
+    return a.id == b.id and a.mode == b.mode and (a.key and a.key.itemSuffix) == (b.key and b.key.itemSuffix)
+        and (a.key and a.key.itemLevel) == (b.key and b.key.itemLevel)
+end
+
+local refetchTimer
+local function refetchAgain(c)
+    c.tries = (c.tries or 0) + 1
+    if c.tries < ns.REFETCH_TRIES then ns.refetchWants[#ns.refetchWants + 1] = c
+    else
+        for i = #ns.lines, 1, -1 do
+            if ns.lines[i].stale and sameItem(ns.lines[i], c) then table.remove(ns.lines, i) end
         end
-        ns.refetchWant, ns.refetch = nil, c
-        local ok = send(a.SendSearchQuery, c.key, { { sortOrder = 0, reverseSort = false } }, true)
-        if not ok then ns.refetch = nil; return end
-        C_Timer.After(ns.SEARCH_WAIT, function() if ns.refetch == c then ns.refetch = nil end end)
+        refresh()
     end
-    try()
+end
+
+function ns.RefetchNext()
+    local c = ns.refetchWants[1]
+    if not c or not ns.atAH or ns.paused or ns.refetch then return end
+    local a = A()
+    if ns.Busy() or scan.busy or not ready() or not (a and a.SendSearchQuery) then
+        if refetchTimer then return end
+        refetchTimer = true
+        C_Timer.After(ns.HOLD_STEP, function() refetchTimer = nil; ns.RefetchNext() end)
+        return
+    end
+    table.remove(ns.refetchWants, 1)
+    ns.refetch = c
+    local function again()
+        if ns.refetch ~= c then return end
+        ns.refetch = nil
+        refetchAgain(c)
+        ns.RefetchNext()
+    end
+    if not send(a.SendSearchQuery, c.key, { { sortOrder = 0, reverseSort = false } }, true) then return again() end
+    C_Timer.After(ns.SEARCH_WAIT, again)
+end
+
+function ns.Refetch(line)
+    local want = { id = line.id, key = line.key, sell = line.sellEach, mode = line.mode, cap = line.cap, level = line.level }
+    for i, c in ipairs(ns.refetchWants) do
+        if sameItem(c, want) then ns.refetchWants[i] = want; return ns.RefetchNext() end
+    end
+    ns.refetchWants[#ns.refetchWants + 1] = want
+    ns.RefetchNext()
 end
 
 -- A click on a line (or the big button on the top line). While another purchase runs or waits
@@ -1252,7 +1322,7 @@ function ns.Click(line)
         b.phase = "buying"
         if not pcall(A().ConfirmCommoditiesPurchase, line.id, line.n) then b.phase, b.err = "idle", "ERR_BUY"
         else
-            ns.pendingC[#ns.pendingC + 1] = { line = line, total = b.quote and b.quote.total or line.cost }
+            ns.pendingC[#ns.pendingC + 1] = { line = line, total = b.quote and b.quote.total or line.cost, at = time() }
             wait(token)
         end
     else
@@ -1290,10 +1360,10 @@ function ns.OnAuction(event, a1, a2)
     elseif event == "COMMODITY_PRICE_UNAVAILABLE" then
         if b.phase == "quote" and line then line.state = "gone"; b.phase, b.line = "idle", nil end
     elseif event == "COMMODITY_PURCHASE_SUCCEEDED" then
-        local p = table.remove(ns.pendingC, 1)
+        local p = takePendingC()
         if p then bought(p.line, p.total) end
     elseif event == "COMMODITY_PURCHASE_FAILED" then
-        local p = table.remove(ns.pendingC, 1)
+        local p = takePendingC()
         if p and b.phase == "buying" and line == p.line then b.phase, b.err, b.errLine = "idle", "ERR_BUY", line end
     elseif event == "AUCTION_HOUSE_PURCHASE_COMPLETED" then
         local l = a1 and ns.pending[a1]
@@ -1380,10 +1450,10 @@ end
 ns.SELL_TRIES, ns.SELL_STALL = 5, 24
 local sale
 function ns.Sell()
-    if not ns.atVendor or sale then return end
+    if not ns.atVendor or ns.paused or sale then return end
     sale = { tried = {}, gaveUp = {}, idle = 0 }
     local function step()
-        if not ns.atVendor then sale = nil; refresh(); return end
+        -- what went before the vendor closed is counted too
         local o, moved = ns.Owed(), false
         for key, p in pairs(sale.tried) do
             local id, _, locked = slotItem(p.bag, p.slot)
@@ -1396,6 +1466,7 @@ function ns.Sell()
                 sale.tried[key], sale.gaveUp[key] = nil, true
             end
         end
+        if not ns.atVendor or ns.paused then sale = nil; refresh(); return end
         local used = 0
         for _, s in ipairs((ns.ToSell())) do
             if used >= ns.SELL_STEP then break end
@@ -1648,18 +1719,53 @@ local function hookQueries()
 end
 
 local ticker
+local function letGo()
+    local b = ns.buy
+    b.phase, b.line, b.quote = "idle", nil, nil
+    ns.queue, ns.holdUntil = {}, 0
+end
+
+-- The auction house or a vendor opened; also when the hub's switch starts the module there.
+function ns.AuctionOpened()
+    ns.atAH, ns.wasAH = true, nil
+    ns.neutral = ns.NeutralHouse() or nil
+    hookQueries()
+    scan.next = time() + 1 -- a moment for the auction window to settle
+    if not ticker and C_Timer.NewTicker then ticker = C_Timer.NewTicker(1, ns.Tick) end
+    if ns.db.auto and ns.ShowAtAH then ns.ShowAtAH() end
+    refresh()
+end
+
+function ns.VendorOpened()
+    ns.atVendor, ns.wasVendor = true, nil
+    ns.OfferSale()
+end
+
+-- The hub's switch: everything stops at once, and starts again where the player stands.
+function ns.Pause(on)
+    ns.paused = on and true or false
+    if on then
+        ns.StopScan()
+        cancelQuote()
+        letGo()
+        ns.refetch = nil
+        if ns.HideAtAH then ns.HideAtAH() end
+    elseif ns.db then
+        if ns.wasAH then ns.AuctionOpened() elseif ns.atAH then ns.RefetchNext() end
+        if ns.wasVendor then ns.VendorOpened() end
+    end
+end
+
 -- The auction house closed (or the player walked away): scanning and buying stop, the window goes.
 function ns.AuctionClosed()
-    ns.atAH = false
+    ns.atAH, ns.wasAH = false, nil
     ns.neutral = nil
     ns.extra = nil
     ns.noDeal = {}
     ns.StopScan()
     if ticker then ticker:Cancel(); ticker = nil end
-    local b = ns.buy
-    b.phase, b.line, b.quote = "idle", nil, nil
-    ns.queue, ns.holdUntil = {}, 0
-    ns.refetch, ns.refetchWant = nil, nil
+    letGo()
+    ns.refetch, ns.refetchWants = nil, {}
     if ns.HideAtAH then ns.HideAtAH() end
 end
 
@@ -1674,9 +1780,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
         ns.Migrate(ns.db)
         ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
         if ns.Skin.AuctionWatch then ns.Skin.AuctionWatch() end -- our searches wait for the game's own
-        if type(ns.db.history) ~= "table" then ns.db.history = {} end
-        if type(ns.db.owed) ~= "table" then ns.db.owed = {} end
-        if type(ns.db.markets) ~= "table" then ns.db.markets = {} end
+        ns.MendData(ns.db)
         for _, m in pairs(ns.db.markets) do ns.PrunePrices(m, ns.Today()) end
         -- the old name keys move to the GUID once the game gives it
         ns.MoveOldKeys()
@@ -1692,7 +1796,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
         -- every way a place closes, walking away too; also while paused
         if ns.Skin and ns.Skin.ClosesWith then
             ns.Skin.ClosesWith("auction", ns.AuctionClosed)
-            ns.Skin.ClosesWith("merchant", function() ns.atVendor = false end)
+            ns.Skin.ClosesWith("merchant", function() ns.atVendor, ns.wasVendor = false, nil end)
         end
         return
     end
@@ -1706,18 +1810,18 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
         end
         return
     end
-    if ns.paused then return end
+    if ns.paused then
+        -- a purchase already sent is still written down, and the place is remembered
+        if event == "AUCTION_HOUSE_SHOW" then ns.wasAH = true
+        elseif event == "MERCHANT_SHOW" then ns.wasVendor = true
+        elseif event == "COMMODITY_PURCHASE_SUCCEEDED" or event == "COMMODITY_PURCHASE_FAILED"
+            or event == "AUCTION_HOUSE_PURCHASE_COMPLETED" then ns.OnAuction(event, a1, a2) end
+        return
+    end
     if event == "AUCTION_HOUSE_SHOW" then
-        ns.atAH = true
-        ns.neutral = ns.NeutralHouse() or nil
-        hookQueries()
-        scan.next = time() + 1 -- a moment for the auction window to settle
-        if not ticker and C_Timer.NewTicker then ticker = C_Timer.NewTicker(1, ns.Tick) end
-        if ns.db.auto and ns.ShowAtAH then ns.ShowAtAH() end
-        refresh()
+        ns.AuctionOpened()
     elseif event == "MERCHANT_SHOW" then
-        ns.atVendor = true
-        ns.OfferSale()
+        ns.VendorOpened()
     elseif event == "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" then
         ns.OnBrowse()
     elseif event == "AUCTION_HOUSE_BROWSE_RESULTS_ADDED" then
@@ -1778,13 +1882,7 @@ do
         open = function() if ns.Toggle then ns.Toggle() end end,
         window = function() return ns.Window and ns.Window() end,
         options = { option("scan"), option("auto"), option("sell") },
-        pause = function(on)
-            ns.paused = on
-            if on then
-                ns.StopScan()
-                if ns.HideAtAH then ns.HideAtAH() end
-            end
-        end,
+        pause = ns.Pause,
         summary = function()
             if not ns.db then return nil end
             local _, sum = ns.History("day")
