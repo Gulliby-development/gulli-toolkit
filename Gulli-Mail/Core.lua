@@ -385,7 +385,8 @@ function ns.TakeAll(letters, kind, want, more)
         if why == "full" then msg = msg .. " " .. L.FULL end
         if t.want then
             local left = 0
-            for _, n in pairs(t.want) do if n > 0 then left = left + n end end
+            -- a take of all there is (ns.TakeItem) misses nothing
+            for _, n in pairs(t.want) do if n > 0 and n < math.huge then left = left + n end end
             if (t.extra or 0) > 0 then msg = msg .. " " .. L[t.also or "WRIT_ALSO"]:format(t.extra) end
             if left > 0 and why ~= "full" then msg = msg .. " " .. L.WRIT_LEFT:format(left) end
         end
@@ -831,6 +832,27 @@ function ns.InboxKindInfo(key)
     info.top = top and top.name
     info.icon = k.icon or (top and itemIcon(top.id)) or ns.KindIcon(key)
     return info
+end
+
+-- The list under a take-by-kind tile: all of the kind first ({ kind, name, count, icon }), then
+-- each material ({ id, name, count, icon }), most first. One material alone is the only row.
+function ns.TakeRows(key)
+    local info = ns.InboxKindInfo(key)
+    local rows = {}
+    if #info.items > 1 then
+        local name = L["KIND_" .. key:upper()]
+        rows[1] = { kind = key, name = key == "all" and name or L.TAKE_KIND_ALL:format(name), count = info.total,
+                    icon = kindOf("all").icon or info.icon }
+    end
+    for _, it in ipairs(info.items) do
+        rows[#rows + 1] = { id = it.id, name = it.name, count = it.count, icon = itemIcon(it.id) }
+    end
+    return rows
+end
+
+-- Take one material from every letter, also from the ones the server still holds.
+function ns.TakeItem(id)
+    if id then ns.TakeAll(nil, nil, { [id] = math.huge }) end
 end
 
 -- Bag items of one quick-attach kind that can go by mail: not bound, not protected, not

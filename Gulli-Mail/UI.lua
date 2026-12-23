@@ -57,7 +57,7 @@ local function takeTip(self)
             if i > 10 then break end
             GameTooltip:AddDoubleLine(it.name, "x" .. it.count, 1, 1, 1, 1, 1, 1)
         end
-        GameTooltip:AddLine(L.TILE_MAIL_TAKE, 1, 0.82, 0)
+        GameTooltip:AddLine(#info.items > 1 and L.TILE_MAIL_PICK or L.TILE_MAIL_TAKE, 1, 0.82, 0)
     end
     GameTooltip:Show()
 end
@@ -77,13 +77,149 @@ local function kindTiles(parent, onClick, tip, sending)
         local b = S.IconTile(row, bw, TILE_H, true)
         local r, col = math.floor((k - 1) / 4), (k - 1) % 4
         b:SetPoint("TOPLEFT", col * (bw + 6), -r * (TILE_H + 6))
-        b.kind = kind.key
-        b:SetScript("OnClick", function() onClick(kind.key); ns.Refresh() end)
+        b.kind, b.col = kind.key, col
+        b:SetScript("OnClick", function() onClick(kind.key, b); ns.Refresh() end)
         b:HookScript("OnEnter", tip)
         b:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
         row.buttons[#row.buttons + 1] = b
     end
     return row
+end
+
+-- The list under a take-by-kind tile --------------------------------------------------------------
+
+-- A click on a tile opens what the letters hold of that kind under it: all of it first, then each
+-- material, most first; a click on one takes only that one. It is a frame of UIParent in TOOLTIP,
+-- the one strata over every window, and a click anywhere else closes it.
+local MENU_W, MENU_ROW, MENU_PAD, MENU_MAX, MENU_MIN = 262, 34, 6, 10, 4
+local takeMenu
+
+-- The tile of the open list is lit; another look of the tile (hover, enabled) is painted over it.
+local function lightTile(b)
+    if not (takeMenu and takeMenu:IsShown() and takeMenu.owner == b) then return end
+    local c = S.Accent()
+    S.Fill(b, { c[1], c[2], c[3], 0.34 })
+    S.SetBorder(b, S.GOLD)
+end
+
+local function makeTakeRow(r)
+    r.line:Hide()
+    r.hit = S.Ghost(S.Button(r, 1, MENU_ROW - 2))
+    r.hit:SetPoint("TOPLEFT", 0, -1)
+    r.hit:SetPoint("BOTTOMRIGHT", 0, 1)
+    r.icon = S.IconBox(r.hit, 24)
+    r.icon:SetPoint("LEFT", 6, 0)
+    r.count = S.Text(r.hit, 13)
+    r.count:SetPoint("RIGHT", -8, 0)
+    r.count:SetJustifyH("RIGHT")
+    r.name = S.Text(r.hit, 13)
+    r.name:SetPoint("LEFT", r.icon, "RIGHT", 9, 0)
+    r.name:SetPoint("RIGHT", r.count, "LEFT", -8, 0)
+    r.name:SetJustifyH("LEFT")
+    r.name:SetWordWrap(false)
+    r.hit:SetScript("OnClick", function() ns.PickTake(r.row) end)
+    r.hit:HookScript("OnEnter", function(self)
+        if not (r.row and r.row.id and GameTooltip and GameTooltip.SetItemByID) then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetItemByID(r.row.id)
+        GameTooltip:Show()
+        -- the game's tooltip lives in the same strata
+        GameTooltip:SetFrameLevel(takeMenu:GetFrameLevel() + 100)
+    end)
+    r.hit:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+end
+
+local function fillTakeRow(r, row)
+    r.row = row
+    r.icon:SetIcon(row.icon)
+    r.name:SetText(row.name)
+    local c = row.id and S.TEXT or S.GOLD
+    r.name:SetTextColor(c[1], c[2], c[3], 1)
+    r.count:SetText(tostring(row.count))
+end
+
+local function closeTakeMenu() if takeMenu then takeMenu:Hide() end end
+
+local function drawTakeMenu()
+    local m = takeMenu
+    if not (m and m:IsShown()) then return end
+    local rows = ns.TakeRows(m.kind)
+    if ns.taking or #rows == 0 then m:Hide() return end
+    -- as many rows as there is room for under the tile; the rest scrolls
+    local room = tonumber((m.owner:GetBottom()))
+    local fit = room and math.floor((room - 12 - 2 * MENU_PAD) / MENU_ROW) or MENU_MAX
+    local n = math.min(#rows, math.max(MENU_MIN, math.min(MENU_MAX, fit)))
+    m:SetHeight(n * MENU_ROW + 2 * MENU_PAD)
+    m.list:SetHeight(n * MENU_ROW)
+    -- the list keeps 10 at its right for the bar, which only a longer list has
+    m.list:SetPoint("TOPRIGHT", #rows > n and -MENU_PAD or 10 - MENU_PAD, -MENU_PAD)
+    m.list:SetData(rows)
+    lightTile(m.owner)
+end
+
+local function buildTakeMenu()
+    local m = CreateFrame("Frame", nil, UIParent)
+    m:SetFrameStrata("TOOLTIP")
+    m:SetFrameLevel(10)
+    m:SetWidth(MENU_W)
+    m:EnableMouse(true)
+    S.Box(m, S.SOLID, S.GOLD_DIM, S.R_MD)
+    m.list = S.VList(m, MENU_ROW, makeTakeRow, fillTakeRow, 1)
+    m.list:SetPoint("TOPLEFT", MENU_PAD, -MENU_PAD)
+    m.catch = CreateFrame("Button", nil, UIParent)
+    m.catch:SetFrameStrata("TOOLTIP")
+    m.catch:SetFrameLevel(1)
+    m.catch:SetAllPoints(UIParent)
+    m.catch:SetScript("OnClick", closeTakeMenu)
+    m.catch:Hide()
+    m:Hide()
+    m:SetScript("OnHide", function(self)
+        self.catch:Hide()
+        local b = self.owner
+        self.owner = nil
+        -- the tile paints its own look again
+        if b then b:SetEnabled(b:IsEnabled() and true or false) end
+    end)
+    panel:HookScript("OnHide", closeTakeMenu)
+    pages[1]:HookScript("OnHide", closeTakeMenu)
+    return m
+end
+
+-- A row of the list was clicked: all of the kind, or the one material.
+function ns.PickTake(row)
+    if not row then return end
+    closeTakeMenu()
+    if GameTooltip then GameTooltip:Hide() end
+    if row.id then ns.TakeItem(row.id) else ns.TakeAll(nil, row.kind) end
+    ns.Refresh()
+end
+
+-- A click on a take-by-kind tile. One material alone needs no list: it is taken at once.
+local function clickTake(kind, b)
+    if ns.taking then return end
+    if takeMenu and takeMenu:IsShown() and takeMenu.owner == b then closeTakeMenu() return end
+    local rows = ns.TakeRows(kind)
+    if #rows == 0 then return end
+    if #rows == 1 then return ns.PickTake(rows[1]) end
+    takeMenu = takeMenu or buildTakeMenu()
+    local m = takeMenu
+    closeTakeMenu()
+    m.kind, m.owner, m.list.offset = kind, b, 0
+    local a, base = b:GetEffectiveScale(), UIParent:GetEffectiveScale()
+    if type(a) == "number" and type(base) == "number" and base > 0 then S.ApplyScale(m, a / base) end
+    m:ClearAllPoints()
+    -- the right half of the tiles opens to the left, so the list stays inside the panel
+    if b.col >= 2 then m:SetPoint("TOPRIGHT", b, "BOTTOMRIGHT", 0, -4)
+    else m:SetPoint("TOPLEFT", b, "BOTTOMLEFT", 0, -4) end
+    if GameTooltip then GameTooltip:Hide() end
+    m.catch:Show()
+    m:Show()
+    drawTakeMenu()
+end
+-- For the tests and previews: the list, once it was opened, and a click on a tile.
+function ns.TakeMenu() return takeMenu end
+function ns.ClickTake(kind)
+    for _, b in ipairs(takeRow.buttons) do if b.kind == kind then clickTake(kind, b) end end
 end
 
 -- Letters tab ---------------------------------------------------------------------------------
@@ -730,6 +866,7 @@ function ns.Refresh()
         b:Set({ icon = info.icon, title = L["KIND_" .. b.kind:upper()], count = info.total })
         b:SetEnabled(not ns.taking and info.stacks > 0)
     end
+    drawTakeMenu()
 
     refreshWrits()
     -- the route's card stands under the writs' card, and the stats under both
@@ -789,7 +926,8 @@ local function buildPanel()
     takeBtn:SetPoint("TOPLEFT")
     takeBtn:SetPoint("TOPRIGHT")
     takeBtn:SetScript("OnClick", function() ns.TakeAll(); ns.Refresh() end)
-    takeRow = kindTiles(p, function(key) ns.TakeAll(nil, key) end, takeTip)
+    takeRow = kindTiles(p, clickTake, takeTip)
+    for _, b in ipairs(takeRow.buttons) do b:HookScript("OnLeave", lightTile) end
     takeRow:SetPoint("TOPLEFT", takeBtn, "BOTTOMLEFT", 0, -6)
     takeRow:SetPoint("TOPRIGHT", takeBtn, "BOTTOMRIGHT", 0, -6)
     stats = S.StatRow(p, { "", "" }, 56, { "Interface\\Icons\\INV_Letter_15", "Interface\\Icons\\INV_Misc_Coin_01" })
