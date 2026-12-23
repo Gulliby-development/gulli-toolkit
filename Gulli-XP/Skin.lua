@@ -17,7 +17,7 @@ S.UnitFullName = S.FullName -- S.FullName below is the player's, nil without a s
 -- checks the stamp). Modules released apart run copies of different ages side by side: copies
 -- of one version share their Media and font files and one font watcher, and each shared table
 -- of GulliHUD is laid out by the newest version.
-local SKIN_V = 202612230255 -- stamp 55e09cbdc864
+local SKIN_V = 202612230259 -- stamp 0b1d36c86efa
 S.VERSION = SKIN_V
 local function hudState()
     GulliHUD = GulliHUD or {}
@@ -4610,7 +4610,8 @@ S.TIP_GROUPS = { "state", "quest", "stock", "price", "craft", "source", "note", 
 -- The groups that start under a gold line of their own instead of a faint one.
 S.TIP_STRONG = { enchant = true }
 -- The modules in the order their lines stand inside a group; any other comes after, by name.
-S.TIP_ORDER = { "Tooltip", "QuestCleaner", "Junk", "PartyQuests", "CraftProfit", "CraftsmansWrit", "Attune", "BuffAdvisor" }
+S.TIP_ORDER = { "Tooltip", "QuestCleaner", "Junk", "PartyQuests", "CraftProfit", "CraftsmansWrit", "Attune", "BuffAdvisor",
+                "MyBisList", "Appearances", "Chores", "BagSpace" }
 local TIP_V = 3
 local TIP_RULE, TIP_RULE_FAINT = { 1, 0.82, 0, 0.34 }, { 1, 0.925, 0.784, 0.13 }
 -- An empty picture as wide as an icon (a clear corner of a game texture), for lines under one.
@@ -6101,7 +6102,7 @@ function S.CVar(owner, name, value, store)
     value = tostring(value)
     local cur = S.GetCVar(name)
     if type(store[name]) ~= "table" then store[name] = { owner = owner, was = cur } end
-    store[name].owner, store[name].set = owner, value
+    store[name].owner, store[name].set, store[name].back = owner, value, nil
     if cur == value then return true, false end
     if S.InCombat() then
         S.AfterCombat("cvar:" .. name, function()
@@ -6113,15 +6114,21 @@ function S.CVar(owner, name, value, store)
     return true, cvarSet(name, value)
 end
 
--- Gives one setting back, unless the player changed it since we set it.
+-- Gives one setting back, unless the player changed it since we set it. The player's value stays
+-- in the store until it is back: a logout in a fight comes before the wait ends, and the next
+-- login gives it back then. A setting taken again meanwhile (S.CVar) stays taken.
 function S.CVarRestoreOne(name, store)
     local s = store and store[name]
     if s == nil then return end
-    store[name] = nil
-    if type(s) ~= "table" then return end   -- a broken save
-    if s.was == nil or not S.HasCVar(name) then return end
+    if type(s) ~= "table" or s.was == nil then store[name] = nil return end   -- a broken save
+    if not S.HasCVar(name) then store[name] = nil return end
+    s.back = true
     local function back()
-        if s.set == nil or S.GetCVar(name) == s.set then cvarSet(name, s.was) end
+        if store[name] ~= s or not s.back then return end
+        if s.set == nil or S.GetCVar(name) == s.set then
+            if not cvarSet(name, s.was) then return end
+        end
+        store[name] = nil
     end
     if S.InCombat() then S.AfterCombat("cvar:" .. name, back) else back() end
 end

@@ -257,10 +257,12 @@ ns.RAIDS = {
     { key = "BARROW", bosses = {
         { 259867, "Chillhowl", nil, 141938, 1 }, { 259904, "Elder Tangleclaw", nil, 145087, 7 }, { 259902, "Khalith the Dreadspinner", nil, 144154, 1 },
         { 259866, "Well of Sorrow", nil, 144287, 4 }, { 259907, "Amethrax", nil, 144670, 5 },
+        -- the prison: no guide names one school to protect against for the first three
+        { 259911, "Del'lynar Songwood", nil, 142070, 7 }, { 259905, "Ravus and Darlissa", nil, 105317, 3 },
+        { 278397, "Sonya Darkhallow", nil, 142071, 7 },
         -- Umbrinoth, the hidden pit lord behind Sonya's door: fire (Infernal Slash, Rain of Chaos,
-        -- Hellfire; Icy Veins and Wowhead's news advise fire protection). No source has his
-        -- display id yet, so his row shows the plain boss icon.
-        { 259913, "Umbrinoth", "fire", nil, 3 } } },
+        -- Hellfire; Icy Veins and Wowhead's news advise fire protection).
+        { 259913, "Umbrinoth", "fire", 144614, 3 } } },
 }
 ns.SCHOOLS = { "fire", "frost", "nature", "shadow", "arcane", "holy" }
 
