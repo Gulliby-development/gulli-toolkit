@@ -1017,3 +1017,10 @@ function Dots.Stop()
 	cam.yaw = nil
 	Dots.shown, Dots.rings = 0, 0
 end
+
+-- The pictures of the loop's dots on the screen now.
+function Dots.Shown()
+	local out = {}
+	for i = 1, Dots.shown or 0 do out[i] = pool[i] end
+	return out
+end

@@ -335,5 +335,13 @@ function ns.GroundLeave()
 	K.GroundMarker.Release()
 end
 
+-- For the settings: is the ground of the continent the player is on there (Ground.State); in a dungeon the first one's.
+function ns.GroundState()
+	local _, _, instance = GroundRoute.Position()
+	local state = instance and K.Ground.State(instance)
+	if not state or state == "none" then state = K.Ground.State(0) end
+	return state
+end
+
 function ns.GroundRunning() return running == true end
 K.Tick = tick

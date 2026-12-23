@@ -642,6 +642,7 @@ local function later()
         if ns.paused then return end
         ns.CheckTrainer()
         ns.Changed(true)
+        if ns.entered and ns.GroundApply then ns.GroundApply() end -- a profession learned or dropped
     end)
 end
 
@@ -705,6 +706,9 @@ ns.OPT_ICON = {
     worldMap = "Interface\\Icons\\INV_Misc_Map_01", mapLoop = "Interface\\Icons\\Ability_TownWatch", pins = "Interface\\Icons\\INV_Misc_Map08",
     high = "Interface\\Icons\\INV_Misc_Flower_02", grey = "Interface\\Icons\\INV_Misc_Herb_07",
     hideMin = "Interface\\Icons\\INV_Misc_PocketWatch_01", waypoint = "Interface\\Icons\\INV_Misc_Spyglass_03",
+    groundLoop = "Interface\\Icons\\Ability_TownWatch", groundRings = "Interface\\Icons\\INV_Misc_Flower_02",
+    groundPath = "Interface\\Icons\\Ability_Rogue_Sprint", groundPrice = "Interface\\Icons\\INV_Misc_Coin_02",
+    groundData = "Interface\\Icons\\INV_Misc_Map_01",
     farmKey = "Interface\\Icons\\INV_Misc_Key_04", farmMount = "Interface\\Icons\\Ability_Mount_RidingHorse",
     farmSize = "Interface\\Icons\\INV_Misc_Map_01", farmAlpha = "Interface\\Icons\\Spell_Nature_Invisibilty",
     farmShape = "Interface\\Icons\\INV_Misc_Gem_Pearl_04", farmCombat = "Interface\\Icons\\Ability_DualWield",

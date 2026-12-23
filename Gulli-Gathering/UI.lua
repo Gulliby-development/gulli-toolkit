@@ -713,11 +713,30 @@ local function buildSettings(p, h)
     local function fmt(f) return function(v) return f:format(v) end end
     local function word(prefix) return function(v) return ns.Text(prefix .. v:upper()) end end
     local percent = function(v) return v .. "%" end
+    -- is the ground of this continent installed: a word and a colour at the row's right
+    local function ground() local s = ns.GroundState() return s == "ready" or s == "there" end
+    local data = CreateFrame("Frame", nil, sheet.inner)
+    data:SetSize(170, S.CELL_H)
+    data.text = S.Text(data, 13)
+    data.text:SetPoint("RIGHT", -4, 0)
+    data.Look = function(self)
+        local s = ns.GroundState()
+        local c = ground() and S.GOOD or S.WARN
+        self.text:SetText(ground() and L.DATA_THERE or s == "off" and L.DATA_OFF or L.DATA_NONE)
+        self.text:SetTextColor(c[1], c[2], c[3])
+    end
+    p.data = data
     local card, ch = S.CompactCard(sheet.inner, W - 10, {
         { L.SET_MAP, {
             row("worldMap"), row("mapLoop"), row("pins"), row("waypoint"), row("high"), row("grey"),
             values("hideMin", { 0, 5, 10, 15, 20, 30, 60 },
                 function(v) return v == 0 and L.NEVER or L.MINUTES:format(v) end),
+        } },
+        { L.SET_GROUND, {
+            row("groundLoop", { when = ground }), row("groundRings", { when = ground }),
+            row("groundPath", { when = ground }),
+            row("groundPrice", { when = function() return ground() and ns.db.groundRings end }),
+            { L.OPT_GROUNDDATA, L.TIP_GROUNDDATA, control = data, icon = ns.OPT_ICON.groundData, wide = true },
         } },
         { L.SET_FARM, {
             { L.OPT_FARMKEY, L.TIP_FARMKEY, control = p.key, icon = ns.OPT_ICON.farmKey }, row("farmMount"),
@@ -739,6 +758,7 @@ end
 local function refreshSettings(p)
     p.grid:Refresh()
     p.key:Look()
+    p.data:Look()
 end
 
 -- The window -------------------------------------------------------------------------------------------------

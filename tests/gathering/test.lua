@@ -625,4 +625,233 @@ test("a unit without a name is nothing to skin", function()
     eq(ns.Skinnable(nil), nil, "no unit")
 end)
 
+-- The ground --------------------------------------------------------------------------------------------------------
+
+-- Follows a loop with the ground of its continent installed: flat, ten yards high, all round the player.
+local function onGround(spec, along)
+    spec = spec or {}
+    if spec.ground == nil then spec.ground = function() return W.Flat(-W.east, W.north, W.height, 20) end end
+    local ns, route, best = nil, nil, nil
+    spec.herb, spec.ore, spec.level = spec.herb or 120, spec.ore or 120, spec.level or 25
+    Fake(spec)
+    -- the best loop is known only once the module runs: stand there before the character enters the world
+    local probe = Load()
+    W.Fire("PLAYER_LOGIN")
+    best = probe.ZoneRows("skill")[1]
+    route = probe.Routes.Get(best.map, best.which, best.loop)
+    Fake(spec)
+    W.map, W.world = best.map, route.continent
+    stand(probe, route, along or 0)
+    face(probe, route, along or 0)
+    ns = Load()
+    W.zone = ns.Routes.Zone
+    W.Fire("PLAYER_LOGIN")
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    W.Pass(3)
+    route = ns.Routes.Get(best.map, best.which, best.loop)
+    W.camera.yaw = W.facing
+    return ns, route, best
+end
+-- The game's own pictures: the waypoint moves, and says so.
+local function play(ns, seconds, move)
+    local seen
+    for i = 1, math.floor(seconds / 0.05) do
+        if move then move(i) end
+        W.Frames(1)
+        if W.way ~= seen then seen = W.way; W.Fire("USER_WAYPOINT_UPDATED") end
+    end
+end
+-- The pictures of the ground that show: { x, y } on the screen, by the file of the texture.
+local function drawn(ns)
+    local out = {}
+    for _, t in ipairs(ns.Kit.GroundDots.Shown()) do out[#out + 1] = t end
+    return out
+end
+
+test("no ground installed: nothing is asked, built or drawn, and the loop keeps its pin", function()
+    local ns, _, best = onGround({ ground = false })
+    ns.StartLoop(best.map, best.which, best.loop)
+    eq(ns.GroundRunning(), false, "nothing runs")
+    eq(#W.loaded, 0, "nothing loaded")
+    ok(W.way, "the loop's own pin")
+    eq(ns.GroundState(), "none", "for the settings")
+    W.ground = "off"
+    eq(ns.GroundState(), "off", "switched off in the game's list")
+end)
+
+test("the ground is loaded only when something is to be drawn", function()
+    local off = { groundLoop = false, groundRings = false, groundPath = false }
+    local ns, _, best = onGround({ db = off })
+    eq(#W.loaded, 0, "every switch off")
+    ns.StartLoop(best.map, best.which, best.loop)
+    eq(#W.loaded, 0, "with a loop too")
+    ns.SetPref("groundLoop", true)
+    play(ns, 0.5)
+    eq(#W.loaded, 1, "loaded once")
+    eq(ns.GroundRunning(), true, "runs")
+    -- a character without the professions loads nothing until it learns one
+    Fake({ level = 25, map = best.map, east = W.east, north = W.north, world = W.world,
+           ground = function() return W.Flat(-W.east, W.north, W.height, 20) end })
+    ns = Enter()
+    eq(#W.loaded, 0, "no profession")
+    W.skill[182] = { 1, 75, 0 }
+    W.Fire("SKILL_LINES_CHANGED")
+    W.Pass(1)
+    eq(ns.GroundRunning(), true, "learned")
+end)
+
+test("the dots of the loop lie on the ground where the game's camera shows it", function()
+    local ns, route, best = onGround(nil, 40)
+    ns.StartLoop(best.map, best.which, best.loop)
+    play(ns, 2)
+    eq(W.errors[1], nil, "no error")
+    local Dots = ns.Kit.GroundDots
+    eq(Dots.why, nil, "it draws")
+    ok(Dots.shown > 5, "dots: " .. Dots.shown)
+    -- every dot is the picture of a spot of the loop, by the fake game's own camera
+    local spots = {}
+    for d = -80, 80, 0.1 do
+        local e, n = ns.Routes.PointAt(route, (40 + d) % route.len)
+        local x, y = W.Project(e, n, W.height)
+        if x then spots[#spots + 1] = { x, y } end
+    end
+    local list = drawn(ns)
+    ok(#list > 5, "pictures")
+    for _, t in ipairs(list) do
+        local x, y, near = t._point[4], t._point[5], math.huge
+        for _, p in ipairs(spots) do near = math.min(near, math.sqrt((p[1] - x) ^ 2 + (p[2] - y) ^ 2)) end
+        if x > 0 and x < 1600 and y > 0 and y < 900 then ok(near < 6, "a dot " .. near .. " pixels off the loop") end
+    end
+end)
+
+test("the dots stay on the loop while the player walks it and the camera turns", function()
+    local ns, route, best = onGround(nil, 40)
+    ns.StartLoop(best.map, best.which, best.loop)
+    play(ns, 1)
+    local drew, total = 0, 0
+    play(ns, 6, function(i)
+        local at = 40 + i * 0.35
+        stand(ns, route, at)
+        face(ns, route, at)
+        W.camera.yaw = W.camera.yaw + math.max(-0.02, math.min(0.02, (W.facing - W.camera.yaw + math.pi) % (2 * math.pi) - math.pi))
+        if i % 10 == 0 then ns.LoopStep() end
+        total = total + 1
+        if ns.Kit.GroundDots.shown > 0 then drew = drew + 1 end
+    end)
+    eq(W.errors[1], nil, "no error")
+    ok(drew > total * 0.7, "drawn in " .. drew .. " of " .. total .. " pictures")
+end)
+
+test("the loop's pin stands back for the drawing and comes back after it", function()
+    local ns, _, best = onGround()
+    ns.StartLoop(best.map, best.which, best.loop)
+    local pin = ns.Pinned()
+    ok(pin == nil or W.way, "a pin")
+    play(ns, 1)
+    ok(ns.GroundHolds(), "ours is the camera's point")
+    ok(W.way, "a waypoint")
+    ns.SetPref("groundLoop", false)
+    ns.SetPref("groundRings", false)
+    ns.SetPref("groundPath", false)
+    eq(ns.GroundRunning(), false, "stopped")
+    pin = ns.Pinned()
+    ok(pin and W.way and W.way.x == pin[2], "the loop's own pin again")
+    ns.StopLoop()
+    eq(W.way, nil, "nothing of ours stays")
+end)
+
+test("the player's waypoint and quest come back, at a logout and after a crash", function()
+    local ns, _, best = onGround({ quest = 77, db = { groundRings = false, groundPath = false } })
+    W.way = { map = 1411, x = 0.25, y = 0.75 }
+    ns.StartLoop(best.map, best.which, best.loop)
+    W.way = { map = 1411, x = 0.25, y = 0.75 }
+    play(ns, 1)
+    local kept = GulliGatheringCharDB.ground.kept
+    if W.quest == 0 then
+        ok(kept, "noted for a crash")
+        W.Fire("PLAYER_LOGOUT")
+        eq(W.quest, 77, "the quest")
+        eq(GulliGatheringCharDB.ground.kept, nil, "nothing left over")
+    end
+    -- a crash: what was noted is given back as the character enters
+    Fake({ herb = 60, cdb = { ground = { kept = { own = { m = 1415, x = 0.5, y = 0.5 }, m = 1411, x = 0.25, y = 0.75, tracked = true } } } })
+    W.way = { map = 1415, x = 0.5, y = 0.5 }
+    ns = Enter()
+    ok(W.way and W.way.map == 1411 and W.way.x == 0.25, "the player's marker")
+    eq(GulliGatheringCharDB.ground.kept, nil, "once")
+end)
+
+test("a pause ends the drawing at once", function()
+    local ns, _, best = onGround({ hub = true })
+    ns.StartLoop(best.map, best.which, best.loop)
+    play(ns, 1)
+    eq(ns.GroundRunning(), true, "runs")
+    W.registered.pause(true)
+    eq(ns.GroundRunning(), false, "stopped")
+    eq(ns.Kit.GroundDots.shown, 0, "nothing shown")
+    W.registered.pause(false)
+    W.Pass(3)
+    eq(ns.GroundRunning(), true, "goes on")
+end)
+
+test("a fight that hides the position holds the drawing still, without an error", function()
+    local ns, _, best = onGround()
+    ns.StartLoop(best.map, best.which, best.loop)
+    play(ns, 1)
+    local secret = {}
+    local was, facing, zoom = UnitPosition, GetPlayerFacing, GetCameraZoom
+    issecretvalue = function(v) return v == secret end
+    UnitPosition = function() return secret, secret, secret, secret end
+    GetPlayerFacing = function() return secret end
+    GetCameraZoom = function() return secret end
+    W.combat = true
+    play(ns, 2)
+    eq(W.errors[1], nil, "no error")
+    eq(ns.Kit.GroundDots.shown, 0, "nothing is drawn on a guess")
+    UnitPosition, GetPlayerFacing, GetCameraZoom, issecretvalue, W.combat = was, facing, zoom, nil, false
+    play(ns, 2)
+    ok(ns.Kit.GroundDots.shown > 0, "back after it")
+end)
+
+test("the ground is never loaded in a fight", function()
+    local ns, _, best = onGround({ db = { groundLoop = false, groundRings = false, groundPath = false } })
+    ns.StartLoop(best.map, best.which, best.loop)
+    W.combat = true
+    ns.SetPref("groundLoop", true)
+    play(ns, 1)
+    eq(#W.loaded, 0, "waits")
+    W.combat = false
+    play(ns, 1)
+    eq(#W.loaded, 1, "after it")
+end)
+
+test("rings stand on the known places near the player, without a loop too", function()
+    local ns = onGround()
+    play(ns, 2)
+    eq(W.errors[1], nil, "no error")
+    ok(ns.Kit.nearCount > 0, "places near")
+    ok(ns.Kit.GroundDots.rings > 0, "rings")
+    -- a place just gathered has no ring
+    local p, key = ns.Kit.near[1].place, ns.Kit.near[1].key
+    ns.NoteGathered(p.node, 1, W.map, p.east, p.north)
+    play(ns, 1.5)
+    for i = 1, ns.Kit.nearCount do ok(ns.Kit.near[i].key ~= key, "no ring at the place gathered") end
+    ns.SetPref("groundRings", false)
+    play(ns, 0.5)
+    eq(ns.Kit.GroundDots.rings, 0, "the switch")
+end)
+
+test("broken saves of the ground are mended", function()
+    for _, odd in ipairs({ 5, "x", { navSense = 3, feet = { "a" }, kept = { m = "x", own = 4 } },
+                           { navSense = { ok = {}, miss = { a = "b" }, off = {}, lies = 1 }, feet = { 0, 1, 2, 0 / 0 }, kept = 7 } }) do
+        Fake({ herb = 60, cdb = { ground = odd } })
+        local ns = Enter()
+        local g = GulliGatheringCharDB.ground
+        eq(type(g), "table", "a table")
+        eq(g.kept, nil, "kept")
+        eq(g.feet, nil, "feet")
+        ok(ns.GroundRunning() == false, "does nothing")
+    end
+end)
+
 W.finish()
