@@ -273,7 +273,7 @@ def names(root, wanted):
 
 
 def main(root, att):
-    _, _, objects, items = questie.load_forever(root)
+    _, npcs, objects, items = questie.load_forever(root)
     by_name = {}
     for oid, o in objects.items():
         if isinstance(o, dict) and o.get(O_NAME):
@@ -406,10 +406,38 @@ def main(root, att):
                 print("%s has no %s name" % (key, loc))
         lines.append("    %s = function() return { %s } end," % (loc, ", ".join(row)))
     lines.append("}")
+    lines += trainers(npcs, zone_of)
     write("Nodes.lua", lines)
     print("%d nodes, %d places in %d zones, %d loops" % (len(NODES), total, len(points), n_loops))
     print("zones with loops and no places: %s" % sorted(set(src) - set(points)))
     print("spawns with no zone map (dungeons, cities): %s" % lost)
+
+
+# The profession trainers by side: the plain "<Profession> Trainer" of the NPC data, who teaches every
+# rank. The Junior ones of WoW Forever teach only the first.
+TRAINERS = {"herb": "Herbalism Trainer", "ore": "Mining Trainer", "skin": "Skinning Trainer"}
+N_SPAWNS, N_ZONE, N_SIDE, N_SUB = 7, 9, 13, 14
+
+
+def trainers(npcs, zone_of):
+    lines = ["-- Who teaches the professions: { name, side (A, H or AH), uiMapID, x, y (0..1) }.", "ns.TRAINERS = {"]
+    for kind, title in TRAINERS.items():
+        rows = []
+        for _, npc in sorted(npcs.items()):
+            if npc.get(N_SUB) != title:
+                continue
+            spawns = npc.get(N_SPAWNS) or {}
+            for area in sorted(spawns, key=lambda a: a != npc.get(N_ZONE)):
+                frame, spots = zone_of.get(area), seq(spawns[area])
+                if frame and spots:
+                    x, y = seq(spots[0])[:2]
+                    if x > 0:
+                        rows.append('        { %s, "%s", %d, %.4f, %.4f },' % (
+                            lua_str(npc[1]), npc.get(N_SIDE) or "AH", frame[0], x / 100, y / 100))
+                        break
+        print("%s: %d" % (title, len(rows)))
+        lines += ["    %s = {" % kind] + rows + ["    },"]
+    return lines + ["}"]
 
 
 def write(name, lines):

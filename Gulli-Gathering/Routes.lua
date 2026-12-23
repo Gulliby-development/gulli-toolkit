@@ -66,6 +66,11 @@ function R.Places(map)
             out[#out + 1] = { node = node, x = x, y = y, east = east, north = north, map = map }
         end
     end
+    -- the places the player found where the data has none
+    for _, f in ipairs(ns.FoundPlaces and ns.FoundPlaces(map) or {}) do
+        local east, north = R.ToWorld(map, f[2], f[3])
+        out[#out + 1] = { node = f[1], x = f[2], y = f[3], east = east, north = north, map = map, found = true }
+    end
     table.sort(out, function(a, b)
         if a.node ~= b.node then return a.node < b.node end
         if a.x ~= b.x then return a.x < b.x end
@@ -73,6 +78,13 @@ function R.Places(map)
     end)
     places[map] = out
     return out
+end
+-- A place found just now joins its zone's list.
+function R.AddPlace(p)
+    p.east, p.north = R.ToWorld(p.map, p.x, p.y)
+    p.found = true
+    if places[p.map] then table.insert(places[p.map], p) end
+    return p
 end
 
 -- How many places of a node a zone has.
@@ -94,8 +106,8 @@ local function measure(route)
 end
 
 -- Loop number `loop` of a zone for `which` (ore, herb or both): { map, which, loop, loops, path = { { east,
--- north }, ... }, length, places, nodes = { [node] = places } }, or nil. `back` walks it the other way.
-function R.Get(map, which, loop, back)
+-- north }, ... }, length, places, nodes = { [node] = places } }, or nil.
+function R.Get(map, which, loop)
     local z = R.Zone(map)
     local stored = z and z[which] and z[which][loop]
     if not stored then return nil end
@@ -107,10 +119,7 @@ function R.Get(map, which, loop, back)
         east = east + decode2(text, at + 2) - DELTA_LIMIT
         path[#path + 1] = { -(z.ox - east * POINT_STEP), z.oy - south * POINT_STEP }
     end
-    if back then
-        for i = 1, math.floor(#path / 2) do path[i], path[#path + 1 - i] = path[#path + 1 - i], path[i] end
-    end
-    local route = { map = map, which = which, loop = loop, loops = #z[which], path = path, back = back and true or nil,
+    local route = { map = map, which = which, loop = loop, loops = #z[which], path = path,
         length = stored[2], places = stored[3], nodes = stored[4], continent = z[1] }
     measure(route)
     return route
