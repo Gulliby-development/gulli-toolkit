@@ -160,19 +160,24 @@ local function build()
     label = S.HudCaption(bar, MAIN)
     label:SetPoint("TOPLEFT", main, "TOPRIGHT", -1, 0)
 
-    for i = 1, MINIS do
-        local m = CreateFrame("Button", BUTTON .. "Mini" .. i, bar, "SecureActionButtonTemplate")
-        iconOn(m, MINI)
-        m:SetPoint("TOPLEFT", main, "BOTTOMLEFT", (i - 1) * (MINI + GAP), -GAP - 1)
-        m:RegisterForClicks("AnyUp", "AnyDown")
-        m:SetAttribute("type", "spell")
-        m:HookScript("OnClick", function(self) dirty = true; noteCast(self) end)
-        m:SetScript("OnEnter", function(self) tooltip(self, self.entry and who(self.entry)) end)
-        m:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
-        m:Hide()
-        minis[i] = m
-    end
     built = true
+end
+
+-- One small button, built when a buff first needs it (layout() runs only out of combat).
+local function mini(i)
+    local m = minis[i]
+    if m then return m end
+    m = CreateFrame("Button", BUTTON .. "Mini" .. i, bar, "SecureActionButtonTemplate")
+    iconOn(m, MINI)
+    m:SetPoint("TOPLEFT", main, "BOTTOMLEFT", (i - 1) * (MINI + GAP), -GAP - 1)
+    m:RegisterForClicks("AnyUp", "AnyDown")
+    m:SetAttribute("type", "spell")
+    m:HookScript("OnClick", function(self) dirty = true; noteCast(self) end)
+    m:SetScript("OnEnter", function(self) tooltip(self, self.entry and who(self.entry)) end)
+    m:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    m:Hide()
+    minis[i] = m
+    return m
 end
 
 -- The hub's Unlock mode: the mover over the bar, and the bar shows so it can be placed. The
@@ -221,17 +226,20 @@ end
 local marks = setmetatable({}, { __mode = "k" })
 
 -- Party and raid frames of other addons (HealKit, ElvUI, ...): any frame whose "unit"
--- attribute is a party or raid unit. Found by walking every frame, so only now and then.
-local others, scannedAt, SCAN_SECONDS = setmetatable({}, { __mode = "k" }), nil, 15
+-- attribute is a party or raid unit. Finding them walks every frame of the game, so it runs
+-- only in a group: a second after the group changed or the world loaded, and once more
+-- SCAN_GAP seconds later for frames built late. Never on a clock.
+local others, SCAN_GAP = setmetatable({}, { __mode = "k" }), 5
+local scannedAt, scanAt, scanAgain
 
 local function groupUnit(unit)
     return type(unit) == "string" and (unit:match("^party%d+$") or unit:match("^raid%d+$")) and true or false
 end
 
 local function scanFrames()
-    scannedAt = GetTime and GetTime() or 0
-    if not EnumerateFrames then return end
     for k in pairs(others) do others[k] = nil end
+    if not EnumerateFrames or ns.Size() == "solo" then return end
+    scannedAt = now()
     local f, n = EnumerateFrames(), 0
     while f and n < 50000 do
         n = n + 1
@@ -247,7 +255,8 @@ ns.ScanFrames = scanFrames
 
 -- Look again in a second: after a roster change the other addons build or reuse their frames.
 function ns.RescanFrames()
-    scannedAt = (GetTime and GetTime() or 0) - SCAN_SECONDS + 1
+    scanAt = math.max(now() + 1, (scannedAt or -SCAN_GAP) + SCAN_GAP)
+    scanAgain = true
 end
 
 local function eachGroupFrame(fn)
@@ -269,8 +278,11 @@ end
 
 local function paintMarks()
     local on = ns.DB().marks
-    local t0 = GetTime and GetTime() or 0
-    if on and not InCombatLockdown() and (not scannedAt or t0 - scannedAt >= SCAN_SECONDS) then scanFrames() end
+    if on and scanAt and now() >= scanAt and not InCombatLockdown() then
+        scanFrames()
+        scanAt, scanAgain = scanAgain and now() + SCAN_GAP or nil, false
+    end
+    on = on and next(byUnit) ~= nil
     eachGroupFrame(function(f, unit, corner)
         local icon
         if on and type(unit) == "string" and ns.Ask(UnitExists, unit) then
@@ -310,12 +322,14 @@ function layout()
     local shown = 0
     for i = 1, MINIS do
         local e = d.show ~= "never" and plan[i + 1] or nil
-        aim(minis[i], e)
         if e then
+            local m = mini(i)
             shown = i
-            paint(minis[i], e)
-            minis[i]:Show()
-        else
+            aim(m, e)
+            paint(m, e)
+            m:Show()
+        elseif minis[i] then
+            aim(minis[i], nil)
             minis[i]:Hide()
         end
     end
@@ -471,6 +485,7 @@ if driver.RegisterUnitEvent then driver:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEE
 else driver:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED") end
 
 driver:SetScript("OnEvent", function(_, event, unit, ...)
+    if ns.broken then return end
     if event == "PLAYER_LOGIN" then
         if InCombatLockdown() then return end
         build()
@@ -776,6 +791,8 @@ local MODIFIER = { LSHIFT = true, RSHIFT = true, LCTRL = true, RCTRL = true, LAL
 local MOUSE_KEY = { MiddleButton = "BUTTON3", Button4 = "BUTTON4", Button5 = "BUTTON5" }
 
 local function capture(b, on)
+    -- In a fight the game refuses SetPropagateKeyboardInput, so the button would swallow every key.
+    if on and InCombatLockdown() then return end
     b.capturing = on
     b:EnableKeyboard(on)
     if b.EnableMouseWheel then b:EnableMouseWheel(on) end
@@ -819,6 +836,8 @@ local function makeKeyButton(parent)
         if not self.capturing or MODIFIER[key] then return end
         if key ~= "ESCAPE" then takeKey(self, key) else capture(self, false) end
     end)
+    b:RegisterEvent("PLAYER_REGEN_DISABLED")
+    b:SetScript("OnEvent", function(self) if self.capturing then capture(self, false) end end)
     ns.keyButton = b
     return b
 end

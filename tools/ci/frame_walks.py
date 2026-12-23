@@ -15,7 +15,7 @@ ALLOWED = {
     "Gulli-BagSpace/Bank.lua": "the bank window, once per bank visit",
     "Gulli-CraftProfit/BarUI.lua": "the cast bars of other addons, once a session",
     "Gulli-Crates/Strip.lua": "a bag addon's window, once after the bags opened, then followed by its hooks",
-    "Gulli-GroupBuffs/UI.lua": "other addons' unit frames, every 15 seconds out of combat",
+    "Gulli-GroupBuffs/UI.lua": "other addons' unit frames, only in a group, twice after the group or the world changed",
 }
 
 CALL = re.compile(r"\bEnumerateFrames\s*\(")
