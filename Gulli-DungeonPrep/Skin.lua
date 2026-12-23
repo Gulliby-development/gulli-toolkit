@@ -17,7 +17,7 @@ S.UnitFullName = S.FullName -- S.FullName below is the player's, nil without a s
 -- checks the stamp). Modules released apart run copies of different ages side by side: copies
 -- of one version share their Media and font files and one font watcher, and each shared table
 -- of GulliHUD is laid out by the newest version.
-local SKIN_V = 202612230217 -- stamp ea7f6ca0936e
+local SKIN_V = 202612230230 -- stamp 24f95b0d6117
 S.VERSION = SKIN_V
 local function hudState()
     GulliHUD = GulliHUD or {}
@@ -2984,8 +2984,14 @@ function S.MoneyStepper(parent, get, set, min, max)
             put(S.MoneyJoin(g, s, c))
         end
         box:SetScript("OnEnterPressed", function(self) typed(self); self:ClearFocus() end)
-        box:SetScript("OnEditFocusLost", function(self) S.SetBorder(self, S.EDGE); typed(self) end)
-        box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+        -- Escape keeps the amount as it was, like the box of S.Stepper.
+        box:SetScript("OnEditFocusLost", function(self)
+            S.SetBorder(self, S.EDGE)
+            local cancel = rawget(self, "cancel")
+            rawset(self, "cancel", nil)
+            if cancel then f:Refresh() else typed(self) end
+        end)
+        box:SetScript("OnEscapePressed", function(self) rawset(self, "cancel", true); self:ClearFocus() end)
         minus:SetScript("OnClick", function() put(get() - unit) end)
         plus:SetScript("OnClick", function() put(get() + unit) end)
         f.fields[4 - i] = { box = box, minus = minus, plus = plus, unit = unit }
@@ -4150,6 +4156,7 @@ function S.ShiftGrips(fight)
         if fight and rawget(g, "dragging") then
             rawset(g, "dragging", nil)
             g.frame:StopMovingOrSizing()
+            saveMover(g.mover)     -- it stands where the fight stopped the drag
         end
         g:SetShown(want and true or false)
     end
@@ -4347,7 +4354,10 @@ function S.MoversRestore()
         if isMover(m) and type(at) == "table" then
             setPoint(m.frame, at)
             local save = type(m.opts) == "table" and m.opts.save
-            if type(save) == "function" then save(at[1], at[3], at[4], at[5]) end
+            if type(save) == "function" then
+                local ok, err = pcall(save, at[1], at[3], at[4], at[5])
+                if not ok and geterrorhandler then geterrorhandler()(err) end
+            end
         end
     end
     H.touched = {}
@@ -5244,7 +5254,8 @@ function S.AuctionWatch()
     safeEvent(f, "PLAYER_INTERACTION_MANAGER_FRAME_HIDE")
     f:SetScript("OnEvent", function(_, event, kind)
         if event == "AUCTION_HOUSE_SHOW" then
-            if not T.open then ahStart(T) end
+            -- a look after the last visit may have opened the gate: only one of this very moment counts
+            if not T.open or ahNow() - (T.openAt or 0) > 1 then ahStart(T) end
         elseif event == "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" then
             T.answered = true
         elseif event == "AUCTION_HOUSE_CLOSED"
@@ -5284,12 +5295,14 @@ end
 
 -- Sends one of our own queries: fn(...) in a pcall, which the hooks do not count as somebody
 -- else's. Returns what pcall returns.
+local function ahSent(T, ...)
+    T.ours = false
+    return ...
+end
 function S.AuctionSend(fn, ...)
     local T = ahGate(true)
     T.ours = true
-    local res = { pcall(fn, ...) }
-    T.ours = false
-    return unpack(res)
+    return ahSent(T, pcall(fn, ...))
 end
 
 -- Runs fn once the gate is open, looking again every S.AH_RETRY seconds while the auction house
@@ -6295,7 +6308,7 @@ end
 -- Saved variables are read back as the player's file has them, and that file can be broken or
 -- old: a number where a table belongs, a word where a switch belongs, a NaN. S.FillDefaults puts each
 -- setting of `defaults` in `db`: a missing one, one of another kind (a table for a value, a
--- value for a table) and a number that is no number (NaN, infinity) take the default. A false
+-- value for a table, a text for a number) and a number that is no number (NaN, infinity) take the default. A false
 -- default takes any value; a value default takes any value that is not a table or function.
 local function copyDeep(v)
     if type(v) ~= "table" then return v end
@@ -6315,6 +6328,7 @@ function S.FillDefaults(db, defaults)
         local bad = have == nil or badNumber(have)
         if not bad and v ~= false then
             if type(v) == "table" then bad = type(have) ~= "table"
+            elseif type(v) == "number" and type(have) == "string" then bad = true
             else bad = type(have) == "table" or type(have) == "function" end
         end
         if bad then db[k] = copyDeep(v) end

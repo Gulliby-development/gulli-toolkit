@@ -711,6 +711,103 @@ W.test("nothing before the game gave the macros", function()
     assert(ns.Count() > 0)
 end)
 
+local FILES = { "Locales.lua", "Data.lua", "Core.lua", "Skin.lua", "UI.lua" }
+
+W.test("macros the game has not loaded yet are not taken for deleted", function()
+    local made = { PRI_PAIN = { name = "Spell 589", body = "/cast old" } }
+    Fake({ class = "PRIEST", known = { 589 }, points = { 0, 0, 21 }, macros = { { "Spell 589", "/cast old" } },
+           cdb = { on = { PRI_PAIN = true }, seen = { PRI_PAIN = true }, made = made } })
+    W.unloaded = true
+    local ns = W.Load("Gulli-SimpleMacros", FILES)
+    W.Fire("PLAYER_ENTERING_WORLD"); W.RunTimers()
+    W.eq(ns.cdb.on.PRI_PAIN, true, "still on")
+    assert(ns.cdb.made.PRI_PAIN, "still ours")
+    W.eq(W.writes, 0, "nothing written meanwhile")
+    W.unloaded = nil
+    W.Fire("UPDATE_MACROS"); W.Drain()
+    local same = 0
+    for _, m in ipairs(W.macros) do if m.name:find("Spell 589", 1, true) then same = same + 1 end end
+    W.eq(same, 1, "no second one")
+    assert(W.macros[1].body ~= "/cast old", "brought up to date")
+    -- the player really deleted them all in another session: that shows after a while
+    Fake({ class = "PRIEST", known = { 589 }, points = { 0, 0, 21 },
+           cdb = { on = { PRI_PAIN = true }, seen = { PRI_PAIN = true }, made = { PRI_PAIN = { name = "Spell 589", body = "x" } } } })
+    ns = Load()
+    W.eq(ns.cdb.on.PRI_PAIN, false, "off after the wait")
+    W.eq(W.Macro("Spell 589"), nil)
+    W.unloaded = nil
+end)
+
+W.test("a general macro of the same name is never taken for ours", function()
+    Fake({ class = "PRIEST", known = { 589 }, points = { 0, 0, 21 } })
+    local ns = Load()
+    W.general = { { name = "Spell 589", body = "/say general" } }
+    ns.SetOpt("PRI_PAIN", "mouse", false)
+    local idx, edited = ns.Find("PRI_PAIN")
+    W.eq(idx, 121, "the character's own")
+    W.eq(edited, false, "and not changed by the player")
+    assert(not W.Macro("Spell 589").body:find("mouseover", 1, true), "ours is written")
+    W.eq(W.general[1].body, "/say general")
+end)
+
+W.test("while the player types in the game's macro window nothing moves the list", function()
+    Fake({ class = "PRIEST", known = { 589 }, points = { 0, 0, 21 } })
+    local ns = Load()
+    local n, writes = #W.macros, W.writes
+    local shown, hide = true, nil
+    MacroFrame = { textChanged = true, IsShown = function() return shown end,
+                   HookScript = function(_, what, fn) W.eq(what, "OnHide"); hide = fn end }
+    W.known[2944] = true
+    W.Fire("SPELLS_CHANGED"); W.Drain()
+    ns.SetOn("PRI_PAIN", false)
+    W.eq(#W.macros, n); W.eq(W.writes, writes, "waits")
+    -- the window closes: what waited is done
+    shown = false
+    hide(); W.Drain()
+    W.eq(W.Macro("Spell 589"), nil, "turned off then")
+    assert(W.Macro("Spell 2944"), "made then")
+    -- an open window with nothing typed holds nothing back
+    shown, MacroFrame.textChanged = true, nil
+    ns.SetOn("PRI_PAIN", true)
+    assert(W.Macro("Spell 589"), "made at once")
+    MacroFrame = nil
+end)
+
+W.test("a spell the book only lists to learn is not known", function()
+    Fake({ class = "PRIEST", known = { 589 }, future = { [2944] = true }, points = { 0, 0, 21 } })
+    C_Spell.GetSpellInfo = function(name) return { spellID = tonumber(name:match("%d+")), name = name } end
+    local ns = Load()
+    W.eq(ns.Known(589), true)
+    W.eq(ns.Known(2944), false)
+    W.eq(ns.KnownRank(2944), false)
+    assert(not W.Macro("Spell 2944"), "no macro for it")
+end)
+
+W.test("the attack macro gives its picture back once it casts", function()
+    Fake({ class = "PRIEST", known = { 589 }, points = { 0, 0, 21 } })
+    local ns = Load()
+    ns.SetOn("PRI_PAIN", true)
+    local m = W.Macro("Spell 589")
+    m.icon, ns.cdb.made.PRI_PAIN.icon = "INV_Sword_04", "INV_Sword_04"
+    ns.SetOpt("PRI_PAIN", "mouse", false)
+    W.eq(m.icon, ns.ICON)
+end)
+
+W.test("a broken save loses only what is broken", function()
+    Fake({ class = "PRIEST", known = { 589 }, points = { 0, 0, 21 },
+           cdb = { on = 5, seen = "x", optsV = 2, petFood = "meat",
+                   made = { PRI_PAIN = true, PRI_FLASH = { name = 7 }, PRI_X = { name = "a" } },
+                   opts = { PRI_PAIN = "no", PRI_FLASH = { mouse = "yes", mod = {} } },
+                   picks = { PRI_FOCUS = {}, PRI_PAIN = "2" } } })
+    local ns = Load()
+    W.eq(type(ns.cdb.on), "table"); W.eq(type(ns.cdb.seen), "table")
+    W.eq(ns.cdb.made.PRI_FLASH, nil); W.eq(ns.cdb.made.PRI_X, nil)
+    W.eq(ns.cdb.opts.PRI_PAIN, nil); W.eq(ns.cdb.petFood, nil)
+    W.eq(next(ns.cdb.picks), nil)
+    assert(W.Macro("Spell 589"), "and the macros are made")
+    ns.Toggle(); ns.ClearOwn()
+end)
+
 W.test("a paused module writes nothing", function()
     Fake({ class = "PRIEST", known = { 589 }, points = { 0, 0, 21 } })
     GulliToolkit = { Register = function(info) W.info = info end }
