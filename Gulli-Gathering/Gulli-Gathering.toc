@@ -1,0 +1,35 @@
+## Interface: 16001
+## Title: |cff9ad0ffGulli|r-Gathering
+## Notes: Herbs and ore by your skill on the maps, with loops to follow in every zone, a big see-through farm map and reminders to skin, to search and to train. /ggt
+## Notes-ruRU: Травы и руда по вашему навыку на картах, круги по каждой зоне, большая прозрачная фарм-карта и напоминания: снять шкуру, включить поиск, сходить к тренеру. /ggt
+## Notes-deDE: Kräuter und Erz nach deiner Fertigkeit auf den Karten, Runden in jedem Gebiet, eine große durchsichtige Farmkarte und Hinweise zum Häuten, Suchen und Lernen. /ggt
+## Notes-esES: Hierbas y mineral según tu habilidad en los mapas, rutas en cada zona, un gran mapa de farmeo transparente y avisos para desollar, buscar y aprender. /ggt
+## Notes-esMX: Hierbas y mineral según tu habilidad en los mapas, rutas en cada zona, un gran mapa de farmeo transparente y avisos para desollar, buscar y aprender. /ggt
+## Notes-frFR: Herbes et minerai selon votre compétence sur les cartes, des circuits dans chaque zone, une grande carte de récolte transparente et des rappels pour dépecer, chercher et apprendre. /ggt
+## Notes-ptBR: Ervas e minérios pela sua perícia nos mapas, rotas em cada zona, um grande mapa de farm transparente e avisos para esfolar, localizar e aprender. /ggt
+## Notes-zhCN: 按你的技能在地图上显示草药和矿石，每个区域的采集路线，大型半透明采集地图，以及剥皮、寻找和训练提醒。 /ggt
+## Notes-zhTW: 按你的技能在地图上显示草药和矿石，每个区域的采集路线，大型半透明采集地图，以及剥皮、寻找和训练提醒。 /ggt
+## Author: Gulliby
+## Version: 1.0.0
+## IconTexture: Interface\AddOns\Gulli-Gathering\icon
+## OptionalDeps: Gulli-Toolkit, Gulli-CraftProfit, Gulli-VendorFlip, Auctionator, auxForever, NaowhForever, TradeSkillMaster, Hammerprice
+## X-Gulli-Module: Gathering
+## SavedVariables: GulliGatheringDB
+## SavedVariablesPerCharacter: GulliGatheringCharDB
+## AddonCompartmentFunc: GulliGathering_Toggle
+## Category: Gulli
+## X-License: GPL-3.0
+
+Game.lua
+Locales.lua
+Nodes.lua
+Data.lua
+Routes.lua
+Core.lua
+Loop.lua
+Track.lua
+Skin.lua
+FarmMap.lua
+Pins.lua
+Panel.lua
+UI.lua

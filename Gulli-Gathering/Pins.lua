@@ -152,6 +152,8 @@ local function loopOf(map)
 end
 ns.LoopOf = loopOf
 
+ns.LinePool, ns.DotPool, ns.Dot = linePool, dotPool, dot
+
 -- Is a stretch of the followed loop behind the player on this lap?
 local function behind(run, middle)
     local walked = ns.LoopWalked()
