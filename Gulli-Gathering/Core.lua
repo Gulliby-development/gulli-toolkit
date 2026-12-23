@@ -265,36 +265,41 @@ function ns.Which(map)
     return herb and z.herb and "herb" or ore and z.ore and "ore" or nil
 end
 
--- What a loop brings in a mode: the sum over its places, and how many places count.
+-- What a loop brings in a mode when something grows at every place: the sum, and how many places count.
+-- One place grows one of several nodes, so the nodes of a loop count more than its places do: each
+-- node gets its share of them.
 function ns.LoopValue(loop, mode, off)
-    local sum, count = 0, 0
+    local sum, count, all = 0, 0, 0
     for node, places in pairs(loop[4]) do
+        all = all + places
         if not (off and off[node]) then
             local one = ns.Worth(node, mode)
             if one > 0 then sum, count = sum + one * places, count + places end
         end
     end
-    return sum, count
+    local share = all > loop[3] and loop[3] / all or 1
+    return sum * share, count * share
 end
 
 -- What a yard of a loop brings. A lap shorter than the nodes take to grow back finds them gone, so it
 -- counts as one of ten minutes on foot.
 local LAP_MIN = 4200
+ns.VALUE_MIN = 10
 function ns.Rate(loop, sum) return sum / max(loop[2], LAP_MIN) end
 
 -- The zones worth going to in a mode, best first: { map, name, lo, hi, which, loop (its best one),
--- value, places, nodes = { up to five nodes, most places first }, far = above the character's level }.
--- Ranked by what a yard of the loop brings, since a loop twice as long takes twice the time.
+-- value = what it brings in ns.VALUE_MIN minutes, nodes = { up to five nodes, most places first }, far =
+-- above the character's level }.
 function ns.ZoneRows(mode)
     local out, level = {}, UnitLevel and UnitLevel("player") or 60
+    local yards = ns.Speed() * 60 * ns.VALUE_MIN
     for map, z in pairs(R.Zones()) do
         local which = ns.Which(map)
         local best
         for i, loop in ipairs(which and z[which] or {}) do
-            local sum, count = ns.LoopValue(loop, mode)
-            local rate = ns.Rate(loop, sum)
-            if sum > 0 and (not best or rate > best.rate) then
-                best = { map = map, which = which, loop = i, rate = rate, value = sum, places = count, length = loop[2], stored = loop }
+            local rate = ns.Rate(loop, (ns.LoopValue(loop, mode)))
+            if rate > 0 and (not best or rate > best.rate) then
+                best = { map = map, which = which, loop = i, rate = rate, value = rate * yards, stored = loop }
             end
         end
         if best then

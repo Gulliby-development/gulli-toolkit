@@ -2541,6 +2541,16 @@ S.gathering = {
     craft = gaScene("go", { needs = { [3356] = 20, [2772] = 40, [3821] = 10 } }, function(ns) ns.SetPref("mode", "craft") end),
     none = gaScene("go", { herb = false, ore = false }),
     lead = gaScene("go", nil, function(ns) ns.Lead() end),
+    -- the panel that leads round a loop
+    next = { spec = gaSpec(), crop = "GulliGatheringNext", margin = 12, before = gaNames, open = function(ns, W)
+        ns.Enter()
+        ns.LeadBest()
+        local route = ns.Loop().route
+        W.map, W.world = route.map, route.continent
+        W.east, W.north = ns.Routes.PointAt(route, 40)
+        W.facing = 0.6
+        W.Pass(2)
+    end },
     book = gaScene("book"),
     settings = gaScene("settings"),
 }

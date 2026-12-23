@@ -127,20 +127,19 @@ local function buildPreview(parent, width, height)
     view:SetPoint("BOTTOMRIGHT", -1, 1)
     if view.SetClipsChildren then view:SetClipsChildren(true) end
     local sheet = CreateFrame("Frame", nil, view)
+    sheet:SetAllPoints()
     local over = CreateFrame("Frame", nil, view)
     over:SetAllPoints()
     over:SetFrameLevel((tonumber(sheet:GetFrameLevel()) or 0) + 5)
     local tiles = {}
-    local dark, line, dots = ns.LinePool(over, 5, 1), ns.LinePool(over, 2.5, 2), ns.DotPool(over)
+    local dark, line, dots = ns.LinePool(over, 4.5, 1), ns.LinePool(over, 2.5, 2), ns.DotPool(over)
     local function tile(n, file, x, y, w, h, fw, fh, layer)
         local t = tiles[n]
         if not t then t = sheet:CreateTexture(nil, "BACKGROUND"); tiles[n] = t end
         t:SetDrawLayer("BACKGROUND", layer)
         t:SetTexture(file)
         t:SetTexCoord(0, w / fw, 0, h / fh)
-        t:SetSize(w, h)
-        t:ClearAllPoints()
-        t:SetPoint("TOPLEFT", sheet, "TOPLEFT", x, -y)
+        t.at = { x, y, w, h }
         t:Show()
         return n + 1
     end
@@ -181,7 +180,7 @@ local function buildPreview(parent, width, height)
             end
         end
         for i = n, #tiles do tiles[i]:Hide() end
-        sheet:SetSize(p.size[1], p.size[2])
+        p.tiles = n - 1
         return p.size
     end
     function p:Draw(route, stops)
@@ -204,10 +203,18 @@ local function buildPreview(parent, width, height)
             return max(view1 - full * k, min(0, at))
         end
         local ox, oy = place(x0, x1, vw, size[1]), place(y0, y1, vh, size[2])
-        S.ApplyScale(sheet, k)
-        sheet:ClearAllPoints()
-        sheet:SetPoint("TOPLEFT", view, "TOPLEFT", ox / k, -oy / k)
+        for i = 1, p.tiles do
+            local t, at = tiles[i], tiles[i].at
+            t:SetSize(at[3] * k, at[4] * k)
+            t:ClearAllPoints()
+            t:SetPoint("TOPLEFT", sheet, "TOPLEFT", ox + at[1] * k, -(oy + at[2] * k))
+        end
+        -- a little past both ends, so the stretches of a bend meet
         local function put(l, a, b)
+            local dx, dy = (b[1] - a[1]) * k, (b[2] - a[2]) * k
+            local len = math.sqrt(dx * dx + dy * dy)
+            if len > 0 then dx, dy = dx / len / k, dy / len / k end
+            a, b = { a[1] - dx, a[2] - dy }, { b[1] + dx, b[2] + dy }
             l:SetStartPoint("TOPLEFT", over, ox + a[1] * k, -(oy + a[2] * k))
             l:SetEndPoint("TOPLEFT", over, ox + b[1] * k, -(oy + b[2] * k))
         end
@@ -263,6 +270,8 @@ local function zoneRow(r)
                 GameTooltip:AddDoubleLine(ns.NodeName(n.node), L.TIP_PLACES:format(n.places), m[1], m[2], m[3], t[1], t[2], t[3])
             end
         end
+        GameTooltip:AddLine(L.TIP_VALUE, m[1], m[2], m[3], true)
+        if ns.db.mode == "skill" and ns.Gathers() then GameTooltip:AddLine(L.TIP_VALUE_SKILL, m[1], m[2], m[3], true) end
         GameTooltip:Show()
     end
     b:SetScript("OnClick", function(self) ns.ChooseLoop(self.zone.map, self.zone.which, self.zone.loop) end)
@@ -279,7 +288,7 @@ local function fillZone(r, z)
     b.levels:ClearAllPoints()
     b.levels:SetPoint("BOTTOMLEFT", 14 + #z.nodes * 22, 8)
     b.levels:SetText(z.lo and (z.lo == z.hi and tostring(z.lo) or z.lo .. "-" .. z.hi) or "")
-    b.value:SetText(ns.db.mode == "gold" and S.MoneyText(floor(z.value / max(1, z.places)), true) or tostring(z.places))
+    b.value:SetText(ns.db.mode == "gold" and S.MoneyText(floor(z.value), true) or tostring(max(1, floor(z.value + 0.5))))
     light(b, pick ~= nil and pick.map == z.map)
 end
 
@@ -297,7 +306,7 @@ local function nodeRow(r)
     b.mark:SetSize(11, 11)
     b.mark:SetPoint("RIGHT", b.word, "LEFT", -5, 0)
     b.bar = S.Progress(b, 6)
-    b.bar:SetWidth(60)
+    b.bar:SetWidth(46)
     b.bar:SetPoint("RIGHT", -138, 0)
     b.name = S.Text(b, 13)
     b.name:SetPoint("LEFT", 58, 0)
@@ -321,7 +330,7 @@ local function fillNode(r, n)
     b.icon:SetIcon(ns.NodeIcon(n.node))
     b.name:SetText(ns.NodeName(n.node))
     b:SetAlpha(off and 0.5 or 1)
-    b.bar:Set(n.places / max(1, parts.most or 1), ns.BandColor(n.band))
+    b.bar:Set(n.places / max(1, parts.most or 1), S.FILL)
     local price = ns.db.mode == "gold" and ns.Price(n.node)
     if price then
         b.mark:Hide()
@@ -390,7 +399,11 @@ local function buildGo(p, h)
     p.title:SetWordWrap(false)
     p.loops = S.Button(c.body, 120, 28)
     p.loops:SetPoint("TOPRIGHT", 0, -(mapH + 4))
-    p.title:SetPoint("RIGHT", p.loops, "LEFT", -8, 0)
+    p.pair = S.Tabs(c.body, { L.LOOP_N:format(1), L.LOOP_N:format(2) }, nil, function(i)
+        ns.ChooseLoop(pick.map, pick.which, i)
+    end, 28)
+    p.pair.frame:ClearAllPoints()
+    p.pair.frame:SetPoint("TOPRIGHT", 0, -(mapH + 4))
     p.loops:SetScript("OnClick", function(self)
         local items, z = {}, R.Zone(pick.map)
         for i, loop in ipairs(z[pick.which]) do
@@ -459,8 +472,13 @@ local function refreshGo(p)
     for _, n in ipairs(nodes) do parts.most = max(parts.most, n.places) end
     local z = R.Zone(pick.map)
     p.title:SetText(ns.MapName(pick.map))
-    p.loops:SetShown(#z[pick.which] > 1)
-    p.loops:SetText(L.LOOP_OF:format(pick.loop, #z[pick.which]))
+    -- two loops are two tabs, more are a list
+    local loops = #z[pick.which]
+    p.pair.frame:SetShown(loops == 2)
+    p.loops:SetShown(loops > 2)
+    if loops == 2 and p.pair.selected ~= pick.loop then p.pair:Select(pick.loop, true) end
+    p.loops:SetText(L.LOOP_OF:format(pick.loop, loops))
+    p.title:SetPoint("RIGHT", loops == 2 and p.pair.frame or p.loops, "LEFT", -8, 0)
     p.nodes:SetData(nodes)
     local on = followed()
     local route = R.Get(pick.map, pick.which, pick.loop)
@@ -548,6 +566,9 @@ local function buildBook(p, h)
     d.line:SetWordWrap(false)
     d.head = S.Text(d.body, 12, S.GOLD_DIM, nil, "bold")
     d.head:SetPoint("TOPLEFT", 0, -48)
+    d.head:SetPoint("RIGHT", -4, 0)
+    d.head:SetJustifyH("LEFT")
+    d.head:SetWordWrap(false)
     d.head:SetText(S.Upper(L.BOOK_WHERE))
     d.rows = {}
     for i = 1, 3 do
@@ -685,7 +706,7 @@ local function buildSettings(p, h)
     local function fmt(f) return function(v) return f:format(v) end end
     local function word(prefix) return function(v) return ns.Text(prefix .. v:upper()) end end
     local percent = function(v) return v .. "%" end
-    local card, ch = S.CompactCard(sheet.inner, W, {
+    local card, ch = S.CompactCard(sheet.inner, W - 10, {
         { L.SET_MAP, {
             row("worldMap"), row("mapLoop"), row("pins"), row("waypoint"), row("high"), row("grey"),
             values("hideMin", { 0, 5, 10, 15, 20, 30, 60 },

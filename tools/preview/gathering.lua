@@ -42,5 +42,6 @@ D.prices = { [2447] = 90, [765] = 80, [2449] = 240, [785] = 310, [2450] = 420, [
     [13463] = 3400, [13465] = 3900, [13466] = 3100, [13467] = 3600, [13468] = 98000, [2770] = 150, [2771] = 420,
     [2775] = 900, [2772] = 800, [2776] = 1600, [3858] = 1400, [7911] = 3500, [11370] = 2500, [10620] = 3300 }
 -- The zones whose map the previews draw (icons.sh fetches their tiles).
-D.art = { [1417] = "Arathi", [1424] = "Hilsbrad", [1434] = "Stranglethorn", [1413] = "Barrens", [1437] = "Wetlands", [1443] = "Desolace" }
+D.art = { [1417] = "Arathi", [1424] = "Hilsbrad", [1434] = "Stranglethorn", [1413] = "Barrens", [1437] = "Wetlands", [1443] = "Desolace",
+    [1416] = "Alterac", [1435] = "SwampOfSorrows" }
 return D

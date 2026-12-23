@@ -49,7 +49,7 @@ grep -ohE '\{ [0-9]+, "[A-Za-z]+"' Gulli-DungeonPrep/Core.lua | sed -E 's/.*"([A
     { rm -f "$dir/ej/$low.png"; echo "no dungeon picture: $n" >&2; }
 done
 # the zone maps the Gathering previews show, in the game's own twelve tiles
-grep -oE '^D.art = .*' tools/preview/gathering.lua | grep -oE '"[A-Za-z]+"' | tr -d '"' | while read -r z; do
+sed -n '/^D.art = /,/}/p' tools/preview/gathering.lua | grep -oE '"[A-Za-z]+"' | tr -d '"' | while read -r z; do
   low=$(echo "$z" | tr 'A-Z' 'a-z')
   mkdir -p "$dir/worldmap/$low"
   for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
