@@ -131,6 +131,7 @@ local function hook()
     -- The game shows the tracker again on its own updates.
     f:HookScript("OnShow", function(self)
         if get and ns.TrackerHidden(get, state()) then
+            hidden = true   -- ours now, so switching the tweak off shows it again
             self:SetAlpha(0)
             if not combat() then self:Hide() end
         end

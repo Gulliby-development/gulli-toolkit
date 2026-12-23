@@ -14,15 +14,7 @@ local running, hooked = false, {}
 local items, dirty = nil, true
 local list, active -- the list frame and { box, start, rows }
 
--- string.lower for Latin and Cyrillic, so a Russian name matches whatever case is typed.
-local function lower(s)
-    s = s:lower():gsub("\208\129", "\209\145") -- Ё
-    return (s:gsub("\208([\144-\175])", function(c)
-        local b = c:byte()
-        if b < 160 then return "\208" .. string.char(b + 32) end
-        return "\209" .. string.char(b - 32)
-    end))
-end
+local lower = ns.Game.Fold
 ns.ChatLower = lower
 
 local function letters(s) return #(s:gsub("[\128-\191]", "")) end

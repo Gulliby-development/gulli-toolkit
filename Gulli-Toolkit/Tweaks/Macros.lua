@@ -280,12 +280,13 @@ end
 -- The macro text for a macro: its picks now, else the item it used last (the button then shows
 -- that item greyed out), else the first of its list.
 function ns.MacroBody(m, level, have)
-    local last = db()[m.key] or {}
+    local last = db()[m.key]
+    last = type(last) == "table" and type(last.ids) == "table" and last.ids or {}
     local ids = {}
     for i, list in ipairs(m.lists) do
         local id
         if m.pick then id = m.pick(level, have) else id = ns.BestConsumable(list, level, have) end
-        ids[i] = id or (last.ids and last.ids[i]) or list[1][1]
+        ids[i] = id or tonumber(last[i]) or list[1][1]
     end
     local use = m.use or "/use item:%d"
     local lines = { "#showtooltip item:" .. ids[1] }

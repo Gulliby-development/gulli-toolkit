@@ -28,13 +28,18 @@ end
 -- vendor sells (`vendor` above). The game gives no way to read it yet, so the player says so; Gulli
 -- Restock keeps the same switch, and the two follow each other.
 function ns.ReagentEconomy()
-    if GulliRestock and GulliRestock.ReagentEconomy then return GulliRestock.ReagentEconomy() end
+    if type(GulliRestock) == "table" and type(GulliRestock.ReagentEconomy) == "function" then
+        local ok, on = ns.Try("Restock", GulliRestock.ReagentEconomy)
+        if ok then return on == true end
+    end
     return GulliToolkitCharDB ~= nil and GulliToolkitCharDB.reagentEconomy == true
 end
 function ns.SetReagentEconomy(on, quiet)
     if type(GulliToolkitCharDB) ~= "table" then GulliToolkitCharDB = {} end
     GulliToolkitCharDB.reagentEconomy = on and true or nil
-    if not quiet and GulliRestock and GulliRestock.SetReagentEconomy then GulliRestock.SetReagentEconomy(on, true) end
+    if not quiet and type(GulliRestock) == "table" and type(GulliRestock.SetReagentEconomy) == "function" then
+        ns.Try("Restock", GulliRestock.SetReagentEconomy, on, true)
+    end
     if ns.Refresh then ns.Refresh() end
 end
 GulliToolkit.ReagentEconomy = function() return ns.ReagentEconomy() end
@@ -276,8 +281,17 @@ function ns.Readiness()
     end
 
     -- Gulli Restock, when it runs: what its keep list misses.
-    if GulliRestock and GulliRestock.Missing then
-        local miss = GulliRestock.Missing() or {}
+    local okMiss, list
+    if type(GulliRestock) == "table" and type(GulliRestock.Missing) == "function" then
+        okMiss, list = ns.Try("Restock", GulliRestock.Missing)
+    end
+    if okMiss and (list == nil or type(list) == "table") then
+        local miss = {}
+        for _, m in ipairs(list or {}) do
+            if type(m) == "table" and type(m.name) == "string" and tonumber(m.have) and tonumber(m.want) then
+                miss[#miss + 1] = m
+            end
+        end
         local names = {}
         local have, want = 0, 0
         for i, m in ipairs(miss) do

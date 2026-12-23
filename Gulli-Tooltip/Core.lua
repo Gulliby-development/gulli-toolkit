@@ -123,11 +123,13 @@ end
 local reagentOf
 function ns.ReagentFor(id)
     if not reagentOf then
-        reagentOf = {}
-        local api = GulliCraftProfit and GulliCraftProfit.Learned
+        local api = type(GulliCraftProfit) == "table" and GulliCraftProfit.Learned
         local ok, learned = false, nil
         if type(api) == "function" then ok, learned = pcall(api) end
-        for _, r in pairs(ok and type(learned) == "table" and learned or {}) do
+        -- not there yet or broken this time: nothing to keep, the next tooltip asks again
+        if not ok or type(learned) ~= "table" or not next(learned) then return {}, nil end
+        reagentOf = {}
+        for _, r in pairs(learned) do
             if type(r) == "table" and type(r.prof) == "string" and type(r.reagents) == "table" then
                 for id in pairs(r.reagents) do
                     reagentOf[id] = reagentOf[id] or {}
@@ -174,7 +176,7 @@ function ns.StockLines(id, maxStack)
     local rows = {}
     if bags + bank > 0 then
         local _, class = UnitClass("player")
-        rows[1] = { name = UnitName("player"), class = class, bags = bags, bank = bank }
+        rows[1] = { name = ns.Game.FullName("player") or L.YOU_HAVE, class = class, bags = bags, bank = bank }
     end
     for _, a in ipairs(alts) do rows[#rows + 1] = a end
     for i, a in ipairs(rows) do
@@ -196,13 +198,17 @@ function ns.DropLines(id)
     if type(J) ~= "table" or not J.DropsOf then return {} end
     local ok, drops = pcall(J.DropsOf, id)
     local d = ok and type(drops) == "table" and drops[1]
-    local wished = J.Wished and J.Wished(id) == true
+    local function ask(fn, arg)
+        local okAsk, v = pcall(fn or function() end, arg)
+        return okAsk and v or nil
+    end
+    local wished = ask(J.Wished, id) == true
     local out = {}
-    if d then
+    if type(d) == "table" and d.boss then
         local pct = tonumber(d.pct) or 0
         out[1] = { group = "source", icon = ns.OPT_ICON.drops, left = tostring(d.boss), color = C("GOLD"),
                    right = pct > 0 and (pct .. hex("FAINT", "%")) or nil }
-        local where = J.Name and J.Name(d.key)
+        local where = ask(J.Name, d.key)
         if where or wished then
             local text = where or ""
             if wished then text = text .. (where and hex("FAINT", ns.Dot()) or "") .. hex("GOOD", where and L.WISHED or ns.Skin.Cap(L.WISHED)) end
@@ -221,7 +227,8 @@ function ns.ItemLines(id)
     if not id or secret(id) then return out end
     local name, maxStack, price = itemInfo(id)
     local function add(l) out[#out + 1] = l end
-    if ns.db.protect and GulliToolkit and GulliToolkit.IsProtected and GulliToolkit.IsProtected(id) then
+    if ns.db.protect and GulliToolkit and GulliToolkit.IsProtected
+        and select(2, pcall(GulliToolkit.IsProtected, id)) == true then
         add({ group = "state", icon = ns.OPT_ICON.protect, left = L.PROTECTED, color = C("GOOD") })
     end
     if ns.db.quest then
@@ -297,15 +304,31 @@ function ns.SpellLines(id)
     return { { group = "id", left = L.ID:format(id), color = C("FAINT") } }
 end
 
--- The tooltip's border in the item's quality colour.
+-- The tooltip's border in the item's quality colour. The game never takes the colour back itself,
+-- so the next thing the tooltip shows (a spell, a player) starts with a plain border again.
+local bordered = setmetatable({}, { __mode = "k" })   -- tooltip -> "on" while coloured, else "off"
+
+local function border(tt, r, g, b)
+    if tt.NineSlice and tt.NineSlice.SetBorderColor then tt.NineSlice:SetBorderColor(r, g, b)
+    elseif tt.SetBackdropBorderColor then tt:SetBackdropBorderColor(r, g, b) end
+end
+
+local function plainBorder(tt)
+    if bordered[tt] ~= "on" then return end
+    bordered[tt] = "off"
+    border(tt, 1, 1, 1)
+end
+
 local function paintBorder(tt, id)
     if not ns.db.quality or not id then return end
     local _, _, q = ((C_Item and C_Item.GetItemInfo) or GetItemInfo)(id)
     local c = q and q >= 2 and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[q]
-    if not c then return end
-    if tt.NineSlice and tt.NineSlice.SetBorderColor then tt.NineSlice:SetBorderColor(c.r, c.g, c.b)
-    elseif tt.SetBackdropBorderColor then tt:SetBackdropBorderColor(c.r, c.g, c.b) end
+    if not c then return plainBorder(tt) end
+    if not bordered[tt] and tt.HookScript then tt:HookScript("OnTooltipCleared", plainBorder) end
+    bordered[tt] = "on"
+    border(tt, c.r, c.g, c.b)
 end
+ns.PaintBorder = paintBorder
 
 -- Our lines go into the shared Gulli block of the skin, with every other module's.
 local function hook()
@@ -319,7 +342,9 @@ local function hook()
     -- At the cursor instead of the corner of the screen, when the player wants it.
     if hooksecurefunc and GameTooltip_SetDefaultAnchor then
         hooksecurefunc("GameTooltip_SetDefaultAnchor", function(tt, parent)
-            if ns.db.cursor and tt and tt.SetOwner then tt:SetOwner(parent, "ANCHOR_CURSOR") end
+            -- a forbidden tooltip (name plates) may not even be read by an addon
+            if not ns.db.cursor or not tt or (tt.IsForbidden and tt:IsForbidden()) then return end
+            if tt.SetOwner then tt:SetOwner(parent, "ANCHOR_CURSOR") end
         end)
     end
 end

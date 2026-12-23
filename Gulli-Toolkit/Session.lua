@@ -335,6 +335,16 @@ function ns.SesDeath()
 end
 
 -- The best thing looted: the highest quality from rare up, the newer one of two alike.
+-- The item of a line that says we got it, nil for any other line: the loot chat also tells which
+-- roll somebody chose, who won and what was crafted, each with the item's link.
+local GOT = { "LOOT_ITEM_SELF_MULTIPLE", "LOOT_ITEM_SELF", "LOOT_ITEM_PUSHED_SELF_MULTIPLE", "LOOT_ITEM_PUSHED_SELF",
+              "LOOT_ITEM_BONUS_ROLL_SELF_MULTIPLE", "LOOT_ITEM_BONUS_ROLL_SELF" }
+local function lootLink(msg)
+    local got = LOOT_ITEM_SELF == nil and msg or nil
+    for _, name in ipairs(GOT) do got = got or ns.Skin.FormatMatch(_G[name], msg, true) end
+    return got and (got:match("|c%x+|Hitem:.-|h%[.-%]|h|r") or got:match("|Hitem:.-|h%[.-%]|h"))
+end
+
 function ns.SesLoot(msg, who, guid)
     local s = ns.ses
     if not s or type(msg) ~= "string" or secret(msg) then return end
@@ -345,7 +355,7 @@ function ns.SesLoot(msg, who, guid)
         mine = who:match("^[^%-]+") == UnitName("player")
     end
     if not mine then return end
-    local link = msg:match("|c%x+|Hitem:.-|h%[.-%]|h|r") or msg:match("|Hitem:.-|h%[.-%]|h")
+    local link = lootLink(msg)
     local name = link and link:match("%[(.-)%]")
     if not name then return end
     local q = itemQuality(link)

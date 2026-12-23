@@ -70,6 +70,24 @@ local function markFor(plate)
     return m
 end
 
+-- The mark's picture: the game's quest icon, or a silver star for a rare.
+function ns.PaintPlateIcon(icon, kind)
+    if kind == "quest" then
+        icon:SetVertexColor(1, 1, 1)
+        -- SetAtlas says nothing about a missing atlas, so the client is asked first.
+        if icon.SetAtlas and C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(QUEST_ATLAS) then
+            icon:SetAtlas(QUEST_ATLAS)
+        else
+            icon:SetTexture(QUEST_TEX)
+            icon:SetTexCoord(0, 1, 0, 1)
+        end
+    else
+        icon:SetTexture(STAR)
+        icon:SetTexCoord(0, 1, 0, 1)   -- an atlas shown before left its cut
+        icon:SetVertexColor(0.85, 0.88, 0.95)
+    end
+end
+
 local function update(unit)
     local plate = plateOf(unit)
     if not plate then return end
@@ -80,13 +98,7 @@ local function update(unit)
         return
     end
     m = markFor(plate)
-    if kind == "quest" then
-        m.icon:SetVertexColor(1, 1, 1)
-        if not (m.icon.SetAtlas and m.icon:SetAtlas(QUEST_ATLAS)) then m.icon:SetTexture(QUEST_TEX) end
-    else
-        m.icon:SetTexture(STAR)
-        m.icon:SetVertexColor(0.85, 0.88, 0.95)
-    end
+    ns.PaintPlateIcon(m.icon, kind)
     m:Show()
 end
 
