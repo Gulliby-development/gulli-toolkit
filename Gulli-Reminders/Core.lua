@@ -287,10 +287,10 @@ local STAT_EN = { "Strength", "Agility", "Stamina", "Intellect", "Spirit" }
 local BLOCK_SECONDS = 600
 
 local function statOf(text)
-    local low = text:lower()
+    local low = ns.Game.Fold(text)
     for i = 1, 5 do
         for _, n in ipairs({ _G["SPELL_STAT" .. i .. "_NAME"], STAT_EN[i] }) do
-            if type(n) == "string" and n ~= "" and (text:find(n, 1, true) or low:find(n:lower(), 1, true)) then
+            if type(n) == "string" and n ~= "" and (text:find(n, 1, true) or low:find(ns.Game.Fold(n), 1, true)) then
                 return i
             end
         end

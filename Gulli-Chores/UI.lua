@@ -255,7 +255,7 @@ function ns.LockIcon(l)
     local name = type(l.name) == "string" and l.name or ""
     local path = l.id and ns.LOCK_ICONS[l.id]
     if not path then
-        local low = name:lower()
+        local low = ns.Game.Fold(name)
         for _, w in ipairs(ns.LOCK_WORDS) do
             for i = 2, #w do
                 if low:find(w[i], 1, true) or name:find(w[i], 1, true) then path = w[1]; break end

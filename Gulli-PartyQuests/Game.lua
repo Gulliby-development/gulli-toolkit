@@ -143,6 +143,35 @@ function G.PetHappiness()
     return h, dmg
 end
 
+---- Text ----------------------------------------------------------------------------------
+-- At most `max` bytes of a text, cut before a whole UTF-8 character (string.sub cuts inside one).
+function G.Cut(text, max)
+    if #text <= max then return text end
+    while max > 0 do
+        local b = text:byte(max + 1)
+        if b < 0x80 or b >= 0xC0 then break end
+        max = max - 1
+    end
+    return text:sub(1, max)
+end
+
+---- Bank ----------------------------------------------------------------------------------
+-- The containers of the character's bank: its tabs where the client has them (container -1 is
+-- the keyring there, and BANK_CONTAINER is nil), else the old bank and its bag slots. A tab the
+-- character did not buy has no slots. They can be read only while the bank is open.
+function G.BankBags()
+    local out = {}
+    local ids = Enum and Enum.BagIndex
+    if ids and ids.CharacterBankTab_1 then
+        for i = 1, 9 do out[#out + 1] = ids["CharacterBankTab_" .. i] end
+        return out
+    end
+    out[1] = BANK_CONTAINER or -1
+    local first = (NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4) + 1
+    for b = first, first + (NUM_BANKBAGSLOTS or 7) - 1 do out[#out + 1] = b end
+    return out
+end
+
 ---- Names ---------------------------------------------------------------------------------
 -- A WoW Forever name can have a surname ("Bullet Rainy"). UnitName gives the first name alone
 -- (the surname, or on another client the realm, is its second value), while senders of chat and

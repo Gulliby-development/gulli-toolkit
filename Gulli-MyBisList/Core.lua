@@ -214,7 +214,7 @@ end
 -- true, picked }. A query keeps the names that hold it (the client's or the English one).
 function ns.EnchantChoices(list, slot, query)
     if not list then return {} end
-    local q = tostring(query or ""):lower()
+    local q = ns.Game.Fold(tostring(query or ""))
     local class = SPEC_CLASS(list.spec)
     local now = ns.Enchant(list, slot)
     local seen, rec, cls, all = {}, {}, {}, {}
@@ -224,7 +224,7 @@ function ns.EnchantChoices(list, slot, query)
             it = enchantOf(e)
             it.raw, it.specs, it.who = e, {}, ""
             seen[e[1]] = it
-            if q == "" or it.name:lower():find(q, 1, true) or tostring(e[2]):lower():find(q, 1, true) then
+            if q == "" or ns.Game.Fold(it.name):find(q, 1, true) or ns.Game.Fold(tostring(e[2])):find(q, 1, true) then
                 to[#to + 1] = it
             end
         end
@@ -644,7 +644,7 @@ function ns.RenameOwn(ref, name)
     local o = ownOf(ref)
     name = name and strtrim(name) or ""
     if not o or name == "" then return false end
-    o.name = name:sub(1, 48)
+    o.name = ns.Game.Cut(name, 48)
     if ns.Refresh then ns.Refresh() end
     return true
 end

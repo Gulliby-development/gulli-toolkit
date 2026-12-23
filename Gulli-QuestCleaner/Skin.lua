@@ -17,7 +17,7 @@ S.UnitFullName = S.FullName -- S.FullName below is the player's, nil without a s
 -- checks the stamp). Modules released apart run copies of different ages side by side: copies
 -- of one version share their Media and font files and one font watcher, and each shared table
 -- of GulliHUD is laid out by the newest version.
-local SKIN_V = 202612230247 -- stamp 11b60b909287
+local SKIN_V = 202612230255 -- stamp 55e09cbdc864
 S.VERSION = SKIN_V
 local function hudState()
     GulliHUD = GulliHUD or {}
@@ -6054,15 +6054,7 @@ end
 function S.Plain(text, max)
     if type(text) ~= "string" or hidden(text) then return "" end
     text = text:gsub("[%c]", " ")
-    if max and #text > max then
-        local cut = max
-        while cut > 0 do
-            local b = text:byte(cut + 1)
-            if not b or b < 0x80 or b >= 0xC0 then break end
-            cut = cut - 1
-        end
-        text = text:sub(1, cut)
-    end
+    if max then text = ns.Game.Cut(text, max) end
     return (text:gsub("|", "||"))
 end
 

@@ -149,9 +149,9 @@ local function lockNames(key)
     local byName = {}
     for _, b in ipairs((data().boss or {})[key] or {}) do
         if (b[7] or 0) == 0 then
-            if type(b[2]) == "string" then byName[b[2]:lower()] = b[1] end
+            if type(b[2]) == "string" then byName[ns.Game.Fold(b[2])] = b[1] end
             local own = ns.BossTargetName and ns.BossTargetName(b[1], b[2])
-            if type(own) == "string" then byName[own:lower()] = b[1] end
+            if type(own) == "string" then byName[ns.Game.Fold(own)] = b[1] end
         end
     end
     return byName
@@ -164,7 +164,7 @@ local function lockDead(key, index)
         local ok, name, _, dead = pcall(GetSavedInstanceEncounterInfo, index, j)
         if not ok or type(name) ~= "string" or (issecretvalue and issecretvalue(name)) then break end
         if dead then
-            local low = name:lower()
+            local low = ns.Game.Fold(name)
             local npc = byName[low] or byName[low:match("^([^,]+),") or ""]
             if npc then out[npc] = true end
         end

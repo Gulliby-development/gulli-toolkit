@@ -1258,6 +1258,17 @@ test("the game layer: secret values, combat, money, and every module loads it fi
     eq(G.ChatMoney(0), "0c")
     eq(G.ChatMoney(-12345), "-1g 23s", "a loss with a minus")
     GetCoinTextureString = coins
+    eq(G.Cut("Zażółć", 3), "Za", "never inside a letter"); eq(G.Cut("Zażółć", 4), "Zaż")
+    eq(G.Cut("abc", 3), "abc"); eq(G.Cut("ż", 1), "")
+    local enum, bank = Enum, BANK_CONTAINER
+    Enum = { BagIndex = {} }
+    BANK_CONTAINER = nil
+    eq(G.BankBags()[1], -1, "a client with the old bank")
+    eq(#G.BankBags(), 1 + (NUM_BANKBAGSLOTS or 7))
+    for i = 1, 9 do Enum.BagIndex["CharacterBankTab_" .. i] = 5 + i end
+    local tabs = G.BankBags()
+    eq(#tabs, 9, "nine tabs on WoW Forever, and never -1, the keyring"); eq(tabs[1], 6); eq(tabs[9], 14)
+    Enum, BANK_CONTAINER = enum, bank
     local money = GetMoney
     GetMoney = nil
     eq(G.PlayerMoney(), 0)

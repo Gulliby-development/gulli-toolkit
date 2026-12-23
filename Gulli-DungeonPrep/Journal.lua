@@ -439,7 +439,7 @@ end
 function ns.Note(key) return db("notes")[key] or "" end
 function ns.SetNote(key, text)
     text = text and text:gsub("^%s+", ""):gsub("%s+$", "") or ""
-    db("notes")[key] = text ~= "" and text:sub(1, 300) or nil
+    db("notes")[key] = text ~= "" and ns.Game.Cut(text, 300) or nil
 end
 
 -- One loot line: { item, npc, boss, pct, quality, name, link, icon, fits, better,
@@ -639,13 +639,13 @@ end
 -- then the best chance. `text` finds a name or a boss.
 function ns.Loot(key, filter, text)
     local out = {}
-    text = text and text ~= "" and text:lower() or nil
+    text = text and text ~= "" and ns.Game.Fold(text) or nil
     local function add(l, boss)
         local keep = true
         if filter == "mine" then keep = l.fits ~= false end
         if filter == "wish" then keep = l.wish end
         if keep and text then
-            keep = ((l.name or ""):lower():find(text, 1, true) or boss:lower():find(text, 1, true)) ~= nil
+            keep = (ns.Game.Fold(l.name or ""):find(text, 1, true) or ns.Game.Fold(boss):find(text, 1, true)) ~= nil
         end
         if keep then out[#out + 1] = l end
     end
@@ -832,14 +832,14 @@ end
 -- The dungeon whose bosses or name match a search text, for the search box: the first match.
 function ns.FindDungeon(text)
     if not text or text == "" then return nil end
-    text = text:lower()
+    text = ns.Game.Fold(text)
     for key, list in pairs(data().boss or {}) do
         for _, b in ipairs(list) do
             local own = ns.BossName(b[1], b[2])
-            if b[2]:lower():find(text, 1, true) or own:lower():find(text, 1, true) then return key, b[1] end
+            if ns.Game.Fold(b[2]):find(text, 1, true) or ns.Game.Fold(own):find(text, 1, true) then return key, b[1] end
             for _, l in ipairs(b[9] or {}) do
                 local name = itemInfo(l[1])
-                if name and name:lower():find(text, 1, true) then return key, b[1], l[1] end
+                if name and ns.Game.Fold(name):find(text, 1, true) then return key, b[1], l[1] end
             end
         end
     end

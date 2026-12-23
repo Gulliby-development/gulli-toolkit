@@ -188,20 +188,7 @@ local function lockouts(now)
     table.sort(out, function(a, b) return a.til < b.til end)
     return out
 end
--- Bag slots in the bank: the character's bank tabs where the client has them (container -1 is
--- the keyring there), else the bank itself and its bags.
-local function bankBags()
-    local B = Enum and Enum.BagIndex
-    if B and B.CharacterBankTab_1 then
-        local tabs = {}
-        for i = 1, 9 do tabs[#tabs + 1] = B["CharacterBankTab_" .. i] end
-        return tabs
-    end
-    local out = { BANK_CONTAINER or -1 }
-    local first = (NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4) + 1
-    for b = first, first + (NUM_BANKBAGSLOTS or 7) - 1 do out[#out + 1] = b end
-    return out
-end
+local bankBags = ns.Game.BankBags
 local function countItems(bags)
     local out = {}
     for _, bag in ipairs(bags) do

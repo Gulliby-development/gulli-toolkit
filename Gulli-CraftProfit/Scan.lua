@@ -330,16 +330,16 @@ ns.TOOL_ITEMS = {
 -- The item of a tool the game names; nil, and whether every tool's name could be compared.
 local function toolId(name)
     if type(name) ~= "string" or (issecretvalue and issecretvalue(name)) then return nil, false end
-    local key, sure = name:lower(), true
+    local key, sure = ns.Game.Fold(name), true
     for _, t in ipairs(ns.TOOL_ITEMS) do
         local n = itemName(t[1])
         if type(n) == "string" and n ~= "" then
-            if n:lower() == key then return t[1], true end
+            if ns.Game.Fold(n) == key then return t[1], true end
         else
             sure = false
             if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, t[1]) end
         end
-        if t[2]:lower() == key then return t[1], true end
+        if ns.Game.Fold(t[2]) == key then return t[1], true end
     end
     return nil, sure
 end

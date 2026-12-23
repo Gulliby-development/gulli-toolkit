@@ -335,7 +335,7 @@ function ns.MinimapEntries()
         local ok, shown = pcall(f.IsShown, f)
         if ok and shown then out[#out + 1] = f end
     end
-    table.sort(out, function(a, b) return ns.MinimapButtonName(a):lower() < ns.MinimapButtonName(b):lower() end)
+    table.sort(out, function(a, b) return ns.Game.Fold(ns.MinimapButtonName(a)) < ns.Game.Fold(ns.MinimapButtonName(b)) end)
     return out
 end
 

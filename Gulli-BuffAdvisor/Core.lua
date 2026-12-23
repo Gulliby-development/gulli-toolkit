@@ -1133,10 +1133,10 @@ ns.EnchantNames = enchantNames
 -- Does an enchant line name an item of the list (its name in the client's language, else the
 -- data's English one)?
 local function names(list, line)
-    local low = line:lower()
+    local low = ns.Game.Fold(line)
     for _, c in ipairs(list or {}) do
         for _, n in ipairs({ ns.ItemName(c.id), c.it and c.it.name }) do
-            if type(n) == "string" and n ~= "" and low:find(n:lower(), 1, true) then return c.id end
+            if type(n) == "string" and n ~= "" and low:find(ns.Game.Fold(n), 1, true) then return c.id end
         end
     end
 end

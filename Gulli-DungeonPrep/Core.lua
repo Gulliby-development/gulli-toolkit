@@ -355,8 +355,8 @@ end
 
 local function matches(entry, text)
     if not text or text == "" then return true end
-    text = text:lower()
-    local function has(s) return s and s ~= "" and s:lower():find(text, 1, true) ~= nil end
+    text = ns.Game.Fold(text)
+    local function has(s) return s and s ~= "" and ns.Game.Fold(s):find(text, 1, true) ~= nil end
     if has(entry.name) or has(entry.who) or has(entry.turnin and entry.turnin.who) then return true end
     for _, t in ipairs(entry.targets or {}) do if has(t) then return true end end
     return false

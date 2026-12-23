@@ -1769,7 +1769,7 @@ events:SetScript("OnEvent", function(self, event, a, b, c, d)
     if type(GulliToolkitDB) ~= "table" then GulliToolkitDB = {} end
     ns.Skin.SavedTables(GulliToolkitDB, "seen", "minimap", "pins", "pinRings", "protected", "tweaks", "feed", "errors",
         "paused", "ready", "toastAt", "tweakCVars", "sparkleSaved", "sparkleLoot", "unlock", "pendingImport")
-    GulliToolkitDB.seen = GulliToolkitDB.seen or {}
+    if not GulliToolkitDB.seen then GulliToolkitDB.seen = {} end
     -- The hub sizes itself to the screen since Gulli Hearth: a scale saved before would now
     -- push it past the screen, so it starts from 100% once.
     ns.MendDB(GulliToolkitDB)

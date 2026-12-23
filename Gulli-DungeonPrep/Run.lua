@@ -841,10 +841,10 @@ function ns.RunFightStart(enc, name)
         end
     end
     if not npc and type(name) == "string" and not secret(name) then
-        local low = name:lower()
+        local low = ns.Game.Fold(name)
         for _, b in ipairs(rows) do
             local own = ns.BossTargetName and ns.BossTargetName(b[1], b[2])
-            if (type(b[2]) == "string" and b[2]:lower() == low) or (type(own) == "string" and own:lower() == low) then
+            if (type(b[2]) == "string" and ns.Game.Fold(b[2]) == low) or (type(own) == "string" and ns.Game.Fold(own) == low) then
                 npc = b[1]
                 break
             end
