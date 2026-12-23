@@ -175,7 +175,7 @@ local function num(v) return type(v) == "number" and v == v and v ~= math.huge a
 -- The saved lists as the file has them, which may be broken: a purchase, an owed count or a
 -- market that cannot be read is dropped, so one bad entry never stops the module.
 function ns.MendData(db)
-    for _, k in ipairs({ "history", "owed", "markets" }) do
+    for _, k in ipairs({ "history", "owed", "came", "markets" }) do
         if type(db[k]) ~= "table" then db[k] = {} end
     end
     local last, keep = 0, {}
@@ -192,6 +192,14 @@ function ns.MendData(db)
         if type(o) ~= "table" then db.owed[who] = nil
         else
             for id, n in pairs(o) do if not (num(id) and num(n) and n > 0) then o[id] = nil end end
+        end
+    end
+    for who, c in pairs(db.came) do
+        if type(c) ~= "table" then db.came[who] = nil
+        else
+            for id, e in pairs(c) do
+                if not (num(id) and type(e) == "table" and num(e.have) and e.have >= 0 and num(e.seen) and e.seen >= 0) then c[id] = nil end
+            end
         end
     end
     for k, m in pairs(db.markets) do if not ns.MendMarket(m) then db.markets[k] = nil end end
@@ -216,6 +224,9 @@ function ns.MoveOldKeys()
     end
     for k, o in pairs(db.owed) do
         if type(o) ~= "table" or next(o) == nil then db.owed[k] = nil end
+    end
+    for k, c in pairs(db.came or {}) do
+        if type(c) ~= "table" or next(c) == nil then db.came[k] = nil end
     end
     for k, m in pairs(db.markets or {}) do
         if type(k) == "string" and k:match("^%??|") and not (type(m) == "table" and type(m.items) == "table" and next(m.items)) then
@@ -1390,7 +1401,8 @@ end
 
 -- ---------- history and selling ----------
 -- db.history: { at, id, n, paid, value, sold, keep }, newest first. db.owed[char][id]: units
--- bought here to sell to a vendor.
+-- bought here to sell to a vendor. db.came[char][id] = { have, seen }: how many of them came into the
+-- bags and are still there, and what the bags held of the item at the last look.
 
 -- A purchase goes into the history. One bought to sell to a vendor is owed to the next vendor;
 -- one bought to disenchant (mode "d") is the player's to disenchant, never sold by the module.
@@ -1410,6 +1422,100 @@ function ns.Owed()
     return ns.db.owed[key]
 end
 
+local function came()
+    local key = charKey()
+    ns.db.came[key] = ns.db.came[key] or {}
+    return ns.db.came[key]
+end
+
+local function lower(t, id, n)
+    if not t[id] then return end
+    t[id] = t[id] - n
+    if t[id] <= 0 then t[id] = nil end
+end
+
+-- What was bought here can be sold only once it is in the bags: until then the bags hold the
+-- player's own units of the same item. So an arrival counts only when the player took an auction
+-- purchase out of the mailbox and the bags gained the item right after; whatever leaves the bags
+-- other than by our sale (used, mailed, banked, sold by hand) counts as ours. In doubt nothing is
+-- offered.
+ns.ARRIVE = 10 -- seconds between the take from the letter and the bags
+local coming = {} -- item id -> { n, at }: taken from auction letters, not yet seen in the bags
+
+local settleSale -- below, with the sale
+
+function ns.SyncBags(fresh)
+    if not ns.db then return end
+    settleSale()
+    local o, c = ns.Owed(), came()
+    for id in pairs(c) do if not o[id] then c[id] = nil end end
+    if next(o) == nil then return end
+    local count, now = ns.Skin.Bags(fresh).count, time()
+    if next(count) == nil then return end -- the bags are not loaded yet, or not any more
+    for id, owed in pairs(o) do
+        local n, e = count[id] or 0, c[id]
+        if not e then e = { have = 0, seen = n }; c[id] = e end
+        local gain, w = n - e.seen, coming[id]
+        e.seen = n
+        if gain > 0 and w and now - w.at <= ns.ARRIVE then
+            e.have = e.have + math.min(gain, w.n)
+            w.n = w.n - gain
+            if w.n <= 0 then coming[id] = nil end
+        elseif gain < 0 then
+            local lost = math.min(-gain, e.have)
+            e.have, owed = e.have - lost, owed - lost
+            o[id] = owed > 0 and owed or nil
+        end
+        e.have = math.min(e.have, math.max(0, owed))
+    end
+end
+
+-- A letter that brings an auction purchase, told by its invoice or its subject; the letter of an
+-- auction that ended without a buyer brings the player's own item back.
+local function isPurchase(index)
+    if GetInboxHeaderInfo then
+        local ok, _, _, _, subject, _, _, _, _, _, _, _, canReply = pcall(GetInboxHeaderInfo, index)
+        if ok and not secret(canReply) and canReply then return false end
+        if ok and AUCTION_WON_MAIL_SUBJECT and ns.Skin.FormatMatch(AUCTION_WON_MAIL_SUBJECT, subject, true) then return true end
+    end
+    if not GetInboxInvoiceInfo then return false end
+    if GetInboxText then pcall(GetInboxText, index) end -- the invoice is read once the letter was opened
+    local ok, kind = pcall(GetInboxInvoiceInfo, index)
+    return ok and not secret(kind) and kind == "buyer"
+end
+
+-- The player took one attachment of a letter, or (attach nil) all of them.
+function ns.MailArrive(index, attach)
+    if ns.paused or not ns.db or type(index) ~= "number" or not GetInboxItem then return end
+    local o = ns.Owed()
+    if next(o) == nil or not isPurchase(index) then return end
+    ns.SyncBags(true) -- what the bags hold before it comes
+    for i = attach or 1, attach or ATTACHMENTS_MAX_RECEIVE or 16 do
+        local ok, _, id, _, n = pcall(GetInboxItem, index, i)
+        if ok and not secret(id) and not secret(n) and id and o[id] and num(n) and n > 0 then
+            local w = coming[id]
+            if w and time() - w.at > ns.ARRIVE then w = nil end
+            coming[id] = { n = (w and w.n or 0) + n, at = time() }
+        end
+    end
+end
+
+-- A letter lives 30 days: a purchase that neither came into the bags nor was sold by then never
+-- will, so it stops being owed.
+ns.OWED_KEEP = 31 * 86400
+function ns.PruneOwed()
+    local o, c, key, open = ns.Owed(), came(), charKey(), {}
+    for _, e in ipairs(ns.db.history) do
+        if e.who == key and not e.keep and not e.de and time() - e.at < ns.OWED_KEEP then
+            open[e.id] = (open[e.id] or 0) + math.max(0, e.n - e.sold)
+        end
+    end
+    for id, n in pairs(o) do
+        n = math.min(n, (open[id] or 0) + (c[id] and c[id].have or 0))
+        o[id] = n > 0 and n or nil
+    end
+end
+
 -- n units of id were sold to a vendor: the oldest entries of this character count them.
 local function markSold(id, n)
     local h, key = ns.db.history, charKey()
@@ -1427,17 +1533,18 @@ end
 function ns.Keep(e)
     if not e or e.keep or e.de or e.who ~= charKey() then return end
     e.keep = true
-    local o, left = ns.Owed(), e.n - e.sold
-    o[e.id] = math.max(0, (o[e.id] or 0) - left)
-    if o[e.id] == 0 then o[e.id] = nil end
+    local c = came()[e.id]
+    if c then c.have = math.max(0, c.have - (e.n - e.sold)) end
+    lower(ns.Owed(), e.id, e.n - e.sold)
     refresh()
 end
 
 -- The bag slots holding what this character bought to sell: { bag, slot, id, n }, and the copper
 -- a vendor pays for them.
 function ns.ToSell()
-    local o, out, worth, left = ns.Owed(), {}, 0, {}
-    for id, n in pairs(o) do left[id] = n end
+    ns.SyncBags(true)
+    local out, worth, left = {}, 0, {}
+    for id, e in pairs(came()) do left[id] = e.have end
     for bag = 0, (NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4) do
         for slot = 1, numSlots(bag) do
             local id, count = slotItem(bag, slot)
@@ -1466,6 +1573,22 @@ local function endSale()
     if shared then shared.sales = math.max(0, (tonumber(shared.sales) or 0) - 1) end
 end
 
+-- The slots of the running sale that emptied: sold, and no longer owed.
+function settleSale()
+    if not sale then return false end
+    local o, c, moved = ns.Owed(), came(), false
+    for key, p in pairs(sale.tried) do
+        if slotItem(p.bag, p.slot) ~= p.id then
+            lower(o, p.id, p.n)
+            local e = c[p.id]
+            if e then e.have, e.seen = math.max(0, e.have - p.n), math.max(0, e.seen - p.n) end
+            markSold(p.id, p.n)
+            sale.tried[key], sale.moved, moved = nil, true, true
+        end
+    end
+    return moved
+end
+
 function ns.Sell()
     if not ns.atVendor or ns.paused or sale then return end
     local shared = type(GulliJunkShared) == "table" and GulliJunkShared or nil
@@ -1473,15 +1596,12 @@ function ns.Sell()
     sale = { tried = {}, gaveUp = {}, idle = 0, shared = shared }
     local function step()
         -- what went before the vendor closed is counted too
-        local o, moved = ns.Owed(), false
+        settleSale()
+        local moved = sale.moved -- also what a bag event settled since the last step
+        sale.moved = nil
         for key, p in pairs(sale.tried) do
-            local id, _, locked = slotItem(p.bag, p.slot)
-            if id ~= p.id then
-                o[p.id] = (o[p.id] or 0) - p.n
-                if o[p.id] <= 0 then o[p.id] = nil end
-                markSold(p.id, p.n)
-                sale.tried[key], moved = nil, true
-            elseif not locked and p.tries >= ns.SELL_TRIES then
+            local _, _, locked = slotItem(p.bag, p.slot)
+            if not locked and p.tries >= ns.SELL_TRIES then
                 sale.tried[key], sale.gaveUp[key] = nil, true
             end
         end
@@ -1821,10 +1941,17 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
     end
     if event == "PLAYER_LOGIN" then
         ns.MoveOldKeys()
+        ns.PruneOwed()
+        ns.Skin.OnBags("VendorFlip", function() if not ns.paused then ns.SyncBags() end end)
         if hooksecurefunc and not ns.mailHooked then
             ns.mailHooked = true
             for _, fn in ipairs({ "TakeInboxItem", "AutoLootMailItem" }) do
-                if _G[fn] then pcall(hooksecurefunc, fn, function(i, a) ns.MailTake(i, a) end) end
+                if _G[fn] then
+                    pcall(hooksecurefunc, fn, function(i, a)
+                        ns.MailTake(i, a)
+                        ns.MailArrive(i, fn == "TakeInboxItem" and (tonumber(a) or 1) or nil)
+                    end)
+                end
             end
         end
         return
