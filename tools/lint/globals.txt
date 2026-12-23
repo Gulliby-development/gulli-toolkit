@@ -69,6 +69,7 @@ C_TransmogCollection
 C_UnitAuras
 C_VignetteInfo
 C_VoiceChat
+CanDualWield
 CanGuildBankRepair
 CanGuildInvite
 CanMerchantRepair
@@ -176,6 +177,7 @@ GetCursorInfo
 GetCursorPosition
 GetFactionInfo
 GetFactionInfoByID
+GetGuildBankMoney
 GetGuildBankWithdrawMoney
 GetGuildRosterInfo
 GetGuildRosterMOTD
