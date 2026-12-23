@@ -1,5 +1,6 @@
 -- A fake WoW client for the Gulli-Gathering tests: the shared basics plus the professions, the maps, the
 -- player's place, the minimap and its tracking, loot, corpses and the map's waypoint.
+local FakeApi = dofile("tests/fakeapis.lua")
 local W = {}
 
 local function stub()
@@ -307,7 +308,8 @@ function Fake(spec)
     ClearOverrideBindings = function(owner)
         for k, b in pairs(W.bindings) do if b.owner == owner then W.bindings[k] = nil end end
     end
-    GulliCraftProfit = spec.needs and { api = 1, Needs = function() return spec.needs end } or nil
+    FakeApi.CraftProfit(type(spec.needs) == "table" and { needs = spec.needs } or nil)
+    if spec.needs and not GulliCraftProfit then GulliCraftProfit = { api = 1, Needs = function() return spec.needs end } end
     GulliGatheringDB, GulliGatheringCharDB = spec.db, spec.cdb
     if spec.hub then
         GulliToolkit = { Register = function(t) W.registered = t end,

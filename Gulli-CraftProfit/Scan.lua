@@ -2333,4 +2333,11 @@ GulliCraftProfit = {
         end
         return out
     end,
+    -- item id -> units the run shown needs (Gathering picks the loop that brings them); nil without
+    -- a run, for a simulation and while paused.
+    Needs = function()
+        local v = ns.view
+        if ns.paused or not v or not v.route or not v.state or v.state.sim or #v.route == 0 then return nil end
+        return ns.RunNeeds(v.state, v.route)
+    end,
 }

@@ -5285,6 +5285,24 @@ test("GulliCraftProfit gives the professions and learned recipes as copies (audi
     eq(ns.char.profs.Alchemy.recipes[11].r[7], 2, "a copy")
 end)
 
+test("GulliCraftProfit.Needs gives what the run shown needs, as a copy, and nothing without one", function()
+    local n = twoStages()
+    eq(GulliCraftProfit.Needs(), nil, "no run calculated")
+    n.db.prefs.target = 225
+    n.Toggle(); n.Calculate()
+    local needs = GulliCraftProfit.Needs()
+    assert(needs and next(needs), "the run's reagents")
+    for id, k in pairs(n.RunNeeds(n.view.state, n.view.route)) do eq(needs[id], k) end
+    local id = next(needs)
+    needs[id] = -1
+    assert(GulliCraftProfit.Needs()[id] > 0, "a copy")
+    n.paused = true
+    eq(GulliCraftProfit.Needs(), nil, "paused")
+    n.paused = false
+    n.view.state.sim = true
+    eq(GulliCraftProfit.Needs(), nil, "a simulation is no plan")
+end)
+
 -- ---------- the route's things in the mailbox, stage by stage ----------
 
 local function stageGame()

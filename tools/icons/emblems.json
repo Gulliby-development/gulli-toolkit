@@ -60,6 +60,11 @@
   "ref": null
  },
  {
+  "key": "gathering",
+  "emblem": "a golden sunlit herb with broad cream and gold leaves crossed with a miner's pickaxe with a bright steel-cream head over one chunk of golden ore",
+  "ref": null
+ },
+ {
   "key": "groupbuffs",
   "emblem": "three round portrait frames in an arc with glowing gold buff symbols above them, a sun and a shield",
   "ref": "tools/icons/refs/groupbuffs.png"
