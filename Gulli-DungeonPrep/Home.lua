@@ -48,7 +48,7 @@ local function itemInfo(id)
     local get = (C_Item and C_Item.GetItemInfo) or GetItemInfo
     if not get then return nil end
     local name, _, quality, _, _, _, _, _, _, icon = get(id)
-    if not name and C_Item and C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(id) end
+    if not name then ns.AskItem(id) end
     return name, quality, icon
 end
 

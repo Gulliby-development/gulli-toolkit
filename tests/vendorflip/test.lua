@@ -274,6 +274,15 @@ test("the auction house's query gate: our searches wait for the favorites, other
     eq(S.AuctionReady(), false)
     w.now = w.now + S.AH_FAV_WAIT + 0.1
     eq(S.AuctionReady(), true)
+    -- a late look between two visits does not use up the next visit's wait
+    w.Fire("AUCTION_HOUSE_CLOSED")
+    S.AuctionReady()
+    w.now = w.now + 60
+    w.Fire("AUCTION_HOUSE_SHOW")
+    eq(S.AuctionReady(), false, "the favorites of the new visit")
+    -- what our query returns comes back whole, nils too
+    local ok, x, y, z = S.AuctionSend(function() return nil, nil, 3 end)
+    assert(ok and x == nil and y == nil and z == 3, "the results of a query")
 end)
 
 test("the least gain setting hides small lines", function()
@@ -776,6 +785,17 @@ test("money fields: gold, silver and copper each step by one coin and take a typ
     g.box:GetScript("OnEditFocusLost")(g.box)
     assert(v == 4502, "an empty gold box is no gold: " .. v)
     assert(g.box:GetText() == "0" and s.box:GetText() == "45" and c.box:GetText() == "2", "the boxes show the amount")
+    -- Escape keeps the amount, the next focus lost saves again
+    s.box:SetText("77")
+    s.box:GetScript("OnEscapePressed")(s.box)
+    s.box:GetScript("OnEditFocusLost")(s.box)
+    if v ~= 4502 then error("Escape saved what was typed: " .. v) end
+    assert(s.box:GetText() == "45", "the box shows the kept amount")
+    s.box:GetScript("OnEnterPressed")(s.box)
+    assert(v == 4502, "Enter after Escape: " .. v)
+    s.box:SetText("46")
+    s.box:GetScript("OnEditFocusLost")(s.box)
+    assert(v == 4602, "a later edit is saved: " .. v)
 end)
 
 test("a least gain of one copper shows the smallest lines", function()

@@ -1765,6 +1765,18 @@ test("height limits: kept in the module's save, a grip in the Unlock mode, Cance
     S.MoversCommit()
     S.MoversRestore()
     eq(db.max, 250, "Save keeps it")
+    -- one module's broken save never keeps Cancel from giving the others their place back
+    local put = 0
+    for i = 1, 3 do
+        local x = CreateFrame("Frame")
+        x:SetSize(50, 50)
+        x:SetPoint("CENTER", UIParent, "CENTER", i, i)
+        S.Mover(x, { label = "F" .. i, save = function() put = put + 1; if put == 1 then error("broken save") end end })
+        GulliHUD.touched[x.mover] = { "CENTER", UIParent, "CENTER", 0, 0 }
+    end
+    S.MoversRestore()
+    eq(put, 3, "every frame's save ran")
+    eq(next(GulliHUD.touched), nil, "the places are forgotten")
     _G.InCombatLockdown = function() return true end
     S.SetMoverHeight(f.mover, 500)
     eq(db.max, 250, "nothing changes in a fight")

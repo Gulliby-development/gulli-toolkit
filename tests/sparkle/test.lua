@@ -139,6 +139,39 @@ test("enable sets the interact settings and disable puts the player's values bac
     assert(GulliToolkitDB.sparkleSaved == nil, "saved values left")
 end)
 
+test("a change in a fight waits for its end and never forgets the player's values", function()
+    local Q = reset()
+    local waiting
+    ns.Skin.AfterCombat = function(_, fn) waiting = fn end
+    Q.Enable(Q.Get)
+    InCombatLockdown = function() return true end
+    -- the game refuses the change in a fight
+    C_CVar.SetCVar = function() end
+    Q.Disable()
+    assert(GulliToolkitDB.sparkleSaved.SoftTargetInteract == "1", "the player's value is forgotten")
+    InCombatLockdown = nil
+    C_CVar.SetCVar = function(n, v) W.cvars[n] = v end
+    waiting()
+    assert(W.cvars.SoftTargetInteract == "1", "not put back after the fight")
+    assert(GulliToolkitDB.sparkleSaved == nil, "saved values left")
+end)
+
+test("a broken store of saved settings is treated as empty", function()
+    local Q = reset()
+    GulliToolkitDB.sparkleSaved = "broken"
+    Q.Enable(Q.Get)
+    assert(GulliToolkitDB.sparkleSaved.SoftTargetInteract == "1")
+    Q.Disable()
+end)
+
+test("tooltip lines the game hides say nothing", function()
+    local Q = reset()
+    local hidden = {}
+    issecretvalue = function(v) return v == hidden end
+    assert(not Q.TooltipNeeds({ lines = { { type = hidden, completed = false }, { type = 8, completed = hidden } } }), "a hidden line counted")
+    issecretvalue = nil
+end)
+
 test("with all around off the game looks only ahead, as the player had it", function()
     local Q = reset()
     W.opts.around = false

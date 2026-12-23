@@ -4329,7 +4329,7 @@ end
 -- What the world map should show now: the dungeon key for our map, or nil for the game's.
 -- shown: the world map's map now; opened: the one it opened on; key: the dungeon then.
 function ns.WorldMapWants(shown, opened, key, shut)
-    if not ns.Get("worldMap") or shut or not key then return nil end
+    if ns.paused or not ns.Get("worldMap") or shut or not key then return nil end
     if opened and shown ~= opened then return nil end
     if not ns.MapView(key) then return nil end
     return key

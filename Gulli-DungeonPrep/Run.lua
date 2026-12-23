@@ -148,6 +148,9 @@ local function forget()
     ns.manualWing, ns.manualAt = nil, nil
     ns.runFight, ns.runPick = nil, nil
 end
+-- The module is paused: the visit is found again when it goes on, so nothing that came
+-- meanwhile is counted.
+function ns.RunLeave() forget() end
 function ns.RunEnter(loading)
     if not ns.db then return end
     if not inside() then
@@ -245,7 +248,7 @@ end
 local function learned(inst)
     local all = ns.db and ns.db.rooms
     local loc = (GetLocale and GetLocale()) or "enUS"
-    return all and all[loc] and all[loc][inst] or nil
+    return type(all) == "table" and all[loc] and all[loc][inst] or nil
 end
 
 -- The wing the player's room belongs to, or nil: a known room, else one learned from a kill.
@@ -961,7 +964,7 @@ function ns.ToggleRun()
 end
 
 function ns.RunTrackerOn()
-    return ns.db ~= nil and ns.Get("runTracker") == true and ns.RunEnsure() and not ns.runClosed
+    return ns.db ~= nil and not ns.paused and ns.Get("runTracker") == true and ns.RunEnsure() and not ns.runClosed
 end
 
 -- The rares of a dungeon go into Gulli Mob Finder's list once the tracker shows it (behind

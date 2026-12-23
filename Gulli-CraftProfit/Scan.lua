@@ -575,8 +575,9 @@ ns.SnapshotMail = snapshotMail
 -- never asks to buy it again. GulliCraftProfitCharDB.onWay: item id -> { { n, seq, at } },
 -- `seq` counts purchases (a plan or a mailbox read notes the count it saw), `at` is time().
 local ARRIVE_WAIT = 30 -- seconds a letter may take before the mailbox read counts against it
-function ns.NoteOnWay(id, n)
-    if not id or not n or n <= 0 or ns.sim then return end
+-- `real`: a purchase clicked before the simulation started, confirmed while it runs.
+function ns.NoteOnWay(id, n, real)
+    if not id or not n or n <= 0 or (ns.sim and not real) then return end
     local c = ns.char
     if not c then return end
     c.onWay = c.onWay or {}
@@ -1280,9 +1281,10 @@ local function nextSearch()
     C_Timer.After(5, function() if scan.busy == id then nextSearch() end end)
 end
 
-function ns.OnLots()
+-- `item` is whose results came (nil on the classic event): an answer to another search is not ours.
+function ns.OnLots(item)
     local id = scan.busy
-    if not id then return end
+    if not id or (type(item) == "number" and item ~= id) then return end
     saveLots(id, readLots(id))
     C_Timer.After(0.5, function() if scan.busy == id then nextSearch() end end)
 end
@@ -1461,16 +1463,19 @@ function ns.BatchHalted()
         C_Timer.After(ns.BAR_GAP + 0.2, function() if ns.Refresh then ns.Refresh() end end)
     end
 end
--- A cast started or stopped: `event` UNIT_SPELLCAST_START, _INTERRUPTED or _FAILED.
-function ns.OnBatchCast(event, spell)
+-- A cast started or stopped: `event` UNIT_SPELLCAST_START, _INTERRUPTED or _FAILED, `cast` its
+-- cast id. Another press of the same recipe while a craft runs fails with an id of its own and
+-- ends nothing.
+function ns.OnBatchCast(event, spell, cast)
     local b = ns.batch
     if not b or ns.CastRecipe(spell) ~= b.rid then return false end
+    if event ~= "UNIT_SPELLCAST_START" and b.cast and b.castId and cast and cast ~= b.castId then return false end
     b.at = GetTime and GetTime() or 0
     if event == "UNIT_SPELLCAST_START" then
         local from, to
         if UnitCastingInfo then from, to = select(4, UnitCastingInfo("player")) end
         b.cast = (from and to and to > from) and { from = from, to = to } or nil
-        b.closedAt, b.haltAt, b.started = nil, nil, true
+        b.closedAt, b.haltAt, b.started, b.castId = nil, nil, true, cast
     else
         ns.batch = nil
     end
@@ -1485,6 +1490,32 @@ end
 -- not a commodity (a pattern) takes two clicks too: the first searches its auctions
 -- (SendSearchQuery), the second buys the cheapest one out (PlaceBid with its buyout).
 local QUOTE_WAIT = 8
+-- Purchases a click sent and the game has not answered yet. The answer may come after the wait
+-- gave up, the auction house closed or the queue was built anew, and still counts: { id, n,
+-- total, line, sim, at }. A commodity's answer names no item, so they are answered in order and
+-- one older than PENDING_MAX never is; an item's names its auction.
+ns.pendingC, ns.pending = {}, {}
+ns.PENDING_MAX = 60
+local function clock() return GetTime and GetTime() or 0 end
+local function takeCommodity()
+    while ns.pendingC[1] do
+        local p = table.remove(ns.pendingC, 1)
+        if clock() - p.at <= ns.PENDING_MAX then return p end
+    end
+end
+local function auctionSent(id)
+    local p = ns.pending[id]
+    return p ~= nil and clock() - p.at <= ns.PENDING_MAX
+end
+-- Errors that say nothing about the lot: too little money, a busy auction house.
+local LOT_STAYS = { "NotEnoughMoney", "IsBusy", "Unavailable", "DatabaseError" }
+local function lotStays(err)
+    local kinds = Enum and Enum.AuctionHouseError
+    if err == nil or type(kinds) ~= "table" then return false end
+    for _, k in ipairs(LOT_STAYS) do if kinds[k] == err then return true end end
+    return false
+end
+-- `sent` is the purchase the phase "buying" waits for.
 ns.buy = { queue = {}, i = 1, phase = "done", byHand = 0, bought = 0, spent = 0 }
 
 local function AH() return C_AuctionHouse end
@@ -1505,7 +1536,8 @@ function ns.BuyReset(node, p)
     if ns.BuyMode then for _, line in ipairs(b.queue) do ns.BuyMode(line) end end
     b.sig, b.plan = node and node.sig, ns.view.plan
     b.i, b.quote, b.err, b.spent, b.bought, b.token = 1, nil, nil, 0, 0, nil
-    b.phase = #b.queue > 0 and "idle" or "done"
+    -- a purchase on its way: nothing else is bought until the game answers it or the wait is over
+    b.phase = #b.queue > 0 and (b.sent and "buying" or "idle") or "done"
 end
 -- The queue for this stop, built when it is another stop or another plan than before.
 function ns.BuyFor(node, p)
@@ -1524,7 +1556,8 @@ end
 
 local function nextLine()
     local b = ns.buy
-    b.i, b.quote = b.i + 1, nil
+    b.quote = nil
+    repeat b.i = b.i + 1 until not (ns.BuyLine() and ns.BuyLine().done)
     b.phase = ns.BuyLine() and "idle" or "done"
 end
 
@@ -1563,7 +1596,7 @@ function ns.ItemQuote(line)
     for i = 1, ok and tonumber(num) or 0 do
         local okr, r = pcall(a.GetItemSearchResultInfo, line.key, i)
         if okr and type(r) == "table" and r.auctionID and (r.buyoutAmount or 0) > 0 and not r.containsOwnerItem
-            and not (line.gone and line.gone[r.auctionID]) then
+            and not (line.gone and line.gone[r.auctionID]) and not auctionSent(r.auctionID) then
             if not best or r.buyoutAmount < best.total then
                 best = { auction = r.auctionID, total = r.buyoutAmount, qty = 1, unit = r.buyoutAmount }
             end
@@ -1587,6 +1620,16 @@ local function wait()
             b.phase, b.err = "idle", "BUY_ERR_SILENT"
             if ns.Refresh then ns.Refresh() end
         end
+    end)
+end
+local function waitBought(p)
+    local b = ns.buy
+    b.sent = p
+    C_Timer.After(QUOTE_WAIT, function()
+        if b.sent ~= p then return end
+        b.sent = nil
+        if b.phase == "buying" then b.phase, b.quote, b.err = "idle", nil, "BUY_ERR_SILENT" end
+        if ns.Refresh then ns.Refresh() end
     end)
 end
 
@@ -1648,12 +1691,18 @@ function ns.BuyClick()
     if not ns.atAH or not ns.CanBuy() then return end
     if b.phase == "idle" then ask()
     elseif b.phase == "ready" then
-        local line = ns.BuyLine()
+        local line, q = ns.BuyLine(), b.quote
         b.phase = "buying"
-        local ok
-        if line.mode == "i" then ok = pcall(AH().PlaceBid, b.quote.auction, b.quote.total)
+        local item, ok = line.mode == "i", nil
+        if item then ok = pcall(AH().PlaceBid, q.auction, q.total)
         else ok = pcall(AH().ConfirmCommoditiesPurchase, line.id, line.n) end
-        if not ok then b.phase, b.err = "idle", "BUY_ERR_BUY" end
+        if ok then
+            -- what it is bought for is known now, not when the answer comes
+            local p = { id = line.id, n = item and 1 or line.n, total = q.total, line = line, at = clock(),
+                        sim = ns.SimShopOn() and ns.sim or nil }
+            if item then ns.pending[q.auction] = p else ns.pendingC[#ns.pendingC + 1] = p end
+            waitBought(p)
+        else b.phase, b.err = "idle", "BUY_ERR_BUY" end
     end
     if ns.Refresh then ns.Refresh() end
 end
@@ -1669,10 +1718,51 @@ function ns.BuySkip()
     if ns.Refresh then ns.Refresh() end
 end
 
+-- The game confirmed a purchase: noted for where it was bought, and taken off the queue shown,
+-- which may be a new one by now. `auction` is the lot of an item bought one auction at a time.
+local function gotUnits(p, auction)
+    local b = ns.buy
+    if p.sim then
+        if p.sim == ns.sim then ns.SimNoteBought(p.id, p.n)
+        else p.sim.bought = p.sim.bought or {}; p.sim.bought[p.id] = (p.sim.bought[p.id] or 0) + p.n end
+    else ns.NoteOnWay(p.id, p.n, true) end
+    b.spent = b.spent + (p.total or 0)
+    if b.sent == p then b.sent = nil end
+    local line
+    for _, l in ipairs(b.queue) do
+        if l == p.line then line = l; break end
+        if not line and l.id == p.id and not l.done then line = l end
+    end
+    local cur = ns.BuyLine()
+    if line and not line.done then
+        if auction then line.gone = line.gone or {}; line.gone[auction] = true end
+        line.n = line.n - p.n
+        if line.n <= 0 then b.bought, line.done = b.bought + 1, true end
+    end
+    if line and line == cur then
+        if line.done then
+            cancelQuote()
+            b.err = nil
+            nextLine()
+        elseif b.phase == "buying" and auction then
+            -- the next unit: the next auction of the same results, else the item searched again
+            -- at once (the auction just bought is gone from a grouped row), so each click buys one
+            local q = ns.ItemQuote(line)
+            if q then b.phase, b.quote = "ready", q
+            else line.searched = nil; askItem(line) end
+        elseif not auction then
+            cancelQuote() -- it was asked for more units than are left now
+            b.phase, b.quote = "idle", nil
+        end
+    elseif b.phase == "buying" and not b.sent then b.phase, b.quote = "idle", nil end
+    ns.AutoPin()
+end
+
 function ns.OnBuy(event, a1, a2)
     local b = ns.buy
     if event == "COMMODITY_PRICE_UPDATED" then
-        if b.phase == "quote" then b.phase, b.quote = "ready", { unit = a1 or 0, total = a2 or 0 } end
+        local line = ns.BuyLine()
+        if b.phase == "quote" and line and line.mode ~= "i" then b.phase, b.quote = "ready", { unit = a1 or 0, total = a2 or 0 } end
     elseif event == "COMMODITY_PRICE_UNAVAILABLE" then
         local line = ns.BuyLine()
         if b.phase == "quote" and line and line.mode ~= "i" then
@@ -1681,47 +1771,29 @@ function ns.OnBuy(event, a1, a2)
             else b.phase, b.err = "idle", "BUY_ERR_SOLD" end
         end
     elseif event == "COMMODITY_PURCHASE_SUCCEEDED" then
-        if b.phase == "buying" then
-            local line = ns.BuyLine()
-            b.spent = b.spent + (b.quote and b.quote.total or (line.unit or 0) * line.n)
-            b.bought = b.bought + 1
-            if ns.SimShopOn() then ns.SimNoteBought(line.id, line.n) else ns.NoteOnWay(line.id, line.n) end
-            line.done = true
-            nextLine()
-            ns.AutoPin()
-        end
+        local p = takeCommodity()
+        if p then gotUnits(p) end
     elseif event == "COMMODITY_PURCHASE_FAILED" then
-        if b.phase == "buying" then b.phase, b.err = "idle", "BUY_ERR_BUY" end
+        local p = takeCommodity()
+        if p and b.sent == p then b.sent = nil end
+        if b.phase == "buying" and not b.sent then b.phase, b.quote, b.err = "idle", nil, "BUY_ERR_BUY" end
     elseif event == "ITEM_SEARCH_RESULTS_UPDATED" or event == "ITEM_SEARCH_RESULTS_ADDED" then
         itemAnswer(true)
     elseif event == "AUCTION_HOUSE_PURCHASE_COMPLETED" then
-        local line = ns.BuyLine()
-        if b.phase == "buying" and line and line.mode == "i" and b.quote and a1 == b.quote.auction then
-            b.spent = b.spent + b.quote.total
-            if ns.SimShopOn() then ns.SimNoteBought(line.id, 1) else ns.NoteOnWay(line.id, 1) end
-            line.gone = line.gone or {}
-            line.gone[a1] = true
-            line.n = line.n - 1
-            if line.n > 0 then
-                -- the next unit: the next auction of the same results, else the item searched again
-                -- at once (the auction just bought is gone from a grouped row), so each click buys one
-                local q = ns.ItemQuote(line)
-                if q then b.phase, b.quote = "ready", q
-                else line.searched = nil; askItem(line) end
-            else
-                b.bought = b.bought + 1
-                line.done = true
-                nextLine()
-            end
-            ns.AutoPin()
+        local p = a1 and ns.pending[a1]
+        if p then
+            ns.pending[a1] = nil
+            gotUnits(p, a1)
         end
     elseif event == "AUCTION_HOUSE_SHOW_ERROR" then
-        -- the auction is gone or the game refused the bid
-        local line = ns.BuyLine()
-        if b.phase == "buying" and line and line.mode == "i" and b.quote then
-            line.gone = line.gone or {}
-            line.gone[b.quote.auction] = true
-            b.phase, b.quote, b.err = "idle", nil, "BUY_ERR_BUY"
+        -- the auction is gone or the game refused the bid; a commodity has its own event for that
+        for id, p in pairs(ns.pending) do
+            if p == b.sent then
+                ns.pending[id], b.sent = nil, nil
+                if not lotStays(a1) then p.line.gone = p.line.gone or {}; p.line.gone[id] = true end
+                if b.phase == "buying" then b.phase, b.quote, b.err = "idle", nil, "BUY_ERR_BUY" end
+                break
+            end
         end
     end
     if ns.Refresh then ns.Refresh() end
@@ -1746,11 +1818,28 @@ function ns.VendorNow(node, p)
     return ns.VendorPlan(node, p, goods(), GetMoney and GetMoney() or 0)
 end
 
+-- What the last click bought and the bags do not show yet: item id -> the count to wait for. A
+-- second click before that would buy it all again, so it does nothing (at most VENDOR_WAIT seconds:
+-- the game may refuse a purchase).
+local VENDOR_WAIT = 3
+local vendorSent
+local function vendorWaits()
+    if not vendorSent then return false end
+    if clock() - vendorSent.at < VENDOR_WAIT then
+        for id, n in pairs(vendorSent.want) do if count(id) < n then return true end end
+    end
+    vendorSent = nil
+    return false
+end
+
 -- Buys it: everything of the stop this vendor sells, in whole stacks. Runs from the click.
 function ns.BuyVendor(node, p)
-    if not ns.atVendor or not BuyMerchantItem then return nil end
+    if not ns.atVendor or not BuyMerchantItem or vendorWaits() then return nil end
     local plan = ns.VendorNow(node, p)
     local shop = ns.SimShopOn()
+    local want = {}
+    for _, e in ipairs(plan.buys) do want[e.id] = (want[e.id] or count(e.id)) + e.units end
+    vendorSent = next(want) and { want = want, at = clock() } or nil
     for _, e in ipairs(plan.buys) do
         if shop then ns.SimNoteBought(e.id, e.units) end
         if e.stack > 1 then
@@ -1986,11 +2075,102 @@ ns.PLACE_CLOSED = {
     mail = function() ns.atMail = false; ns.mailBags, ns.takeFor, ns.mailPartial = nil, nil, nil; ns.Arrive(nil) end,
     auction = function()
         cancelQuote()
-        if ns.buy.phase ~= "done" then ns.buy.phase, ns.buy.quote = "idle", nil end
+        -- a purchase the game has not answered yet stays: its answer may come after the close
+        if ns.buy.phase ~= "done" and not (ns.buy.phase == "buying" and ns.buy.sent) then
+            ns.buy.phase, ns.buy.quote = "idle", nil
+        end
         ns.atAH, scan.queue, scan.busy = false, {}, nil
         ns.Arrive(nil)
     end,
 }
+
+-- In a fight the game may hide the player's own casts: a secret value is no recipe of ours.
+local function plain(v)
+    if ns.Game.Secret(v) then return nil end
+    return v
+end
+
+-- A broken or old file may hold anything inside the saved tables: what is not of the kind the code
+-- reads is dropped here, once, so the module starts and only the broken entry is lost.
+local function num(v) return type(v) == "number" and v == v and v > -math.huge and v < math.huge end
+local function tableIn(t, key)
+    if type(t[key]) ~= "table" then t[key] = {} end
+    return t[key]
+end
+local function keepList(list, ok)
+    local out = {}
+    for i = 1, #list do if ok(list[i]) then out[#out + 1] = list[i] end end
+    for k in pairs(list) do list[k] = nil end
+    for i, e in ipairs(out) do list[i] = e end
+end
+local function keepMap(map, ok) for k, v in pairs(map) do if not ok(k, v) then map[k] = nil end end end
+local function numbers(map) keepMap(map, function(_, v) return num(v) end) end
+local function numsOr(e, ...) for _, k in ipairs({ ... }) do if not num(e[k]) then e[k] = nil end end end
+
+local function mendRecipe(_, r)
+    if type(r) ~= "table" then return false end
+    numsOr(r, "grey", "count", "out", "cdReady", "cd")
+    if type(r.name) ~= "string" then r.name = nil end
+    if r.r ~= nil then numbers(tableIn(r, "r")) end
+    if r.obs ~= nil then keepMap(tableIn(r, "obs"), function(k, v) return num(k) and num(v) end) end
+    if r.tools ~= nil then keepList(tableIn(r, "tools"), num) end
+    return r.name ~= nil
+end
+local function mendPin(p)
+    if type(p) ~= "table" or type(p.key) ~= "string" or not num(p.from) or not num(p.to) or type(p.segs) ~= "table" then return false end
+    for _, sg in ipairs(p.segs) do
+        if type(sg) ~= "table" or not num(sg.from) or not num(sg.to) or sg.rid == nil then return false end
+    end
+    if p.sim ~= nil and (type(p.sim) ~= "table" or not num(p.sim.line) or not num(p.sim.from) or not num(p.sim.to)) then return false end
+    numsOr(p, "at", "done", "skill", "w")
+    for _, k in ipairs({ "how", "rids", "buys", "prefs" }) do tableIn(p, k) end
+    keepMap(p.buys, function(_, e) return type(e) == "table" end)
+    if p.bought ~= nil then numbers(tableIn(p, "bought")) end
+    return true
+end
+local function mendRun(e)
+    return type(e) == "table" and num(e.from) and num(e.to) and num(e.net)
+end
+function ns.MendData(db, char)
+    for _, k in ipairs({ "prefs", "vendor", "trainer", "trainerReq", "tools", "gather", "skip", "lots", "pins" }) do tableIn(db, k) end
+    numbers(db.vendor)
+    numbers(db.trainer)
+    numbers(db.trainerReq)
+    keepMap(db.tools, function(_, v)
+        if type(v) == "table" then keepList(v, num) end
+        return v == false or type(v) == "table"
+    end)
+    keepMap(db.lots, function(_, e)
+        if type(e) ~= "table" or not num(e.t) or type(e.l) ~= "table" then return false end
+        keepList(e.l, function(l) return type(l) == "table" and num(l[1]) and num(l[2]) end)
+        return true
+    end)
+    keepList(db.pins, mendPin)
+    for _, k in ipairs({ "profs", "log", "vendor" }) do tableIn(char, k) end
+    numbers(char.vendor)
+    keepMap(char.profs, function(name, p)
+        if type(name) ~= "string" or type(p) ~= "table" then return false end
+        numsOr(p, "skill", "cap", "line")
+        keepMap(tableIn(p, "recipes"), mendRecipe)
+        return true
+    end)
+    if type(char.current) ~= "string" then char.current = nil end
+    keepList(char.log, mendRun)
+    if not mendRun(char.run) or not num(char.run.money) or not num(char.run.t) then char.run = nil end
+    for _, k in ipairs({ "rep", "mail" }) do if char[k] ~= nil then numbers(tableIn(char, k)) end end
+    numsOr(char, "waySeq", "mailSeq")
+    if char.onWay ~= nil then
+        keepMap(tableIn(char, "onWay"), function(_, list)
+            if type(list) ~= "table" then return false end
+            keepList(list, function(e)
+                if type(e) ~= "table" or not num(e.n) then return false end
+                numsOr(e, "seq", "at")
+                return true
+            end)
+            return #list > 0
+        end)
+    end
+end
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
@@ -2002,21 +2182,10 @@ local function onEvent(self, event, a1, a2, a3)
         ns.db = GulliCraftProfitDB
         -- the craft bar became smaller and starts in the middle: a place saved for the big one goes
         if ns.db.barV ~= 2 then ns.db.barV = 2; ns.db.barPoint = nil end
-        if type(ns.db.prefs) ~= "table" then ns.db.prefs = {} end
-        if type(ns.db.vendor) ~= "table" then ns.db.vendor = {} end
-        if type(ns.db.trainer) ~= "table" then ns.db.trainer = {} end
-        if type(ns.db.trainerReq) ~= "table" then ns.db.trainerReq = {} end
-        if type(ns.db.tools) ~= "table" then ns.db.tools = {} end
-        if type(ns.db.gather) ~= "table" then ns.db.gather = {} end
-        if type(ns.db.skip) ~= "table" then ns.db.skip = {} end
-        if type(ns.db.lots) ~= "table" then ns.db.lots = {} end
-        if type(ns.db.pins) ~= "table" then ns.db.pins = {} end
         if type(GulliCraftProfitCharDB) ~= "table" then GulliCraftProfitCharDB = {} end
         ns.char = GulliCraftProfitCharDB
-        if type(ns.char.profs) ~= "table" then ns.char.profs = {} end
+        ns.MendData(ns.db, ns.char)
         ns.TidyGather()
-        if type(ns.char.log) ~= "table" then ns.char.log = {} end
-        if type(ns.char.vendor) ~= "table" then ns.char.vendor = {} end
         for name, p in pairs(ns.char.profs) do if empty(p) then ns.char.profs[name] = nil end end
         if ns.Skin and ns.Skin.AuctionWatch then ns.Skin.AuctionWatch() end -- our searches wait for the game's own
         ns.Listen(self, { "TRADE_SKILL_SHOW", "TRADE_SKILL_CLOSE", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_UPDATE",
@@ -2058,12 +2227,12 @@ local function onEvent(self, event, a1, a2, a3)
     end
     if event == "UNIT_SPELLCAST_SUCCEEDED" then
         if a1 == "player" then ns.OnBarEvent(event, a2, a3) end
-        if a1 == "player" and ns.OnCast(a3) and ns.Refresh then ns.Refresh() end
+        if a1 == "player" and ns.OnCast(plain(a3)) and ns.Refresh then ns.Refresh() end
         return
     end
     if event == "UNIT_SPELLCAST_START" or event == "UNIT_SPELLCAST_INTERRUPTED" or event == "UNIT_SPELLCAST_FAILED" then
         if a1 == "player" then ns.OnBarEvent(event, a2, a3) end
-        if a1 == "player" and ns.OnBatchCast(event, a3) and ns.Refresh then ns.Refresh() end
+        if a1 == "player" and ns.OnBatchCast(event, plain(a3), plain(a2)) and ns.Refresh then ns.Refresh() end
         return
     end
     if event == "UPDATE_FACTION" or event == "PLAYER_ENTERING_WORLD" then
@@ -2093,7 +2262,10 @@ local function onEvent(self, event, a1, a2, a3)
     if event:sub(1, 10) == "COMMODITY_" and event ~= "COMMODITY_SEARCH_RESULTS_UPDATED" then ns.OnBuy(event, a1, a2); return end
     if event == "ITEM_SEARCH_RESULTS_UPDATED" or event == "ITEM_SEARCH_RESULTS_ADDED" or event == "AUCTION_HOUSE_PURCHASE_COMPLETED"
         or event == "AUCTION_HOUSE_SHOW_ERROR" then ns.OnBuy(event, a1, a2); return end
-    if event == "COMMODITY_SEARCH_RESULTS_UPDATED" or event == "AUCTION_ITEM_LIST_UPDATE" then ns.OnLots(); return end
+    if event == "COMMODITY_SEARCH_RESULTS_UPDATED" or event == "AUCTION_ITEM_LIST_UPDATE" then
+        ns.OnLots(event == "COMMODITY_SEARCH_RESULTS_UPDATED" and a1 or nil)
+        return
+    end
     -- the run's progress follows the bags at once; the plan itself only goes stale
     if event == "BAG_UPDATE_DELAYED" and ns.atMail and ns.MailBags then ns.MailBags() end
     if event == "BAG_UPDATE_DELAYED" and ns.Refresh then ns.Refresh() end
