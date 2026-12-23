@@ -170,7 +170,7 @@ end
 ns.ENCH_ITEM = {
     [22844] = 18330, [22840] = 18329, [15389] = 11642,
     [15397] = 11645, [15400] = 11645, [15402] = 11645, [15404] = 11645, [15406] = 11645,
-    [19057] = 15564,
+    [19057] = 15564, [22599] = 18182,
 }
 -- Enchants the game gives one name: what tells them apart, as the number of the game's stat
 -- name (SPELL_STAT<n>_NAME: Strength, Agility, Stamina, Intellect, Spirit).
