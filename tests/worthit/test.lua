@@ -1345,12 +1345,16 @@ end)
 
 test("every item the window shows is asked for at login, of every class, the books and the milestones too", function()
     Fake({ level = 10, zone = WESTFALL })
-    local asks = {}
+    local asks, n = {}, 0
     C_Item.GetItemNameByID = function() return nil end
-    C_Item.RequestLoadItemDataByID = function(id) asks[id] = true end
+    C_Item.RequestLoadItemDataByID = function(id) asks[id] = true; n = n + 1 end
     local ns = Load()
     W.Fire("PLAYER_ENTERING_WORLD", true, false)
-    W.now = W.now + 5; W.RunTimers()
+    for _ = 1, 200 do
+        n = 0
+        W.now = W.now + 3; W.RunTimers()
+        assert(n <= 30, "a few at a time, not " .. n)
+    end
     for _, r in ipairs(ns.Data.rewards) do assert(asks[r[1]], "reward " .. r[1]) end
     for _, c in ipairs(ns.Data.class) do for _, id in ipairs(c[3]) do assert(asks[id], "class item " .. id) end end
     for _, b in ipairs(ns.Data.books) do assert(asks[b[2]], "book " .. b[2]) end
@@ -1465,6 +1469,55 @@ test("the tracker stays under its height limit and scrolls the rest; alone the l
     eq(tr.scroll.max, 0, "a limit that holds every book shows them all")
     ns.TRACK_HEIGHT.set(nil)
     eq(ns.db.trackerMax, nil)
+end)
+
+test("a broken save: a guide, marks and slots of another shape never stop the module", function()
+    for _, guide in ipairs({ "x", {}, { targets = 5 }, { targets = { "a", {} } }, { library = true, targets = "x" } }) do
+        Fake({ level = 30, zone = LOCH })
+        GulliWorthItDB = { hidden = 1, slots = { [POUCH] = "many" }, trackerPoint = { 1, 2 } }
+        GulliWorthItCharDB = { guide = guide, told = "x", bookTold = 7, libGoal = {} }
+        local ns = Load()
+        W.Fire("PLAYER_ENTERING_WORLD", false, true)
+        W.now = W.now + 5; W.RunTimers()
+        ns.Show(BLANCHY)
+        ns.RefreshTracker()
+        ns.Summary()
+        eq(ns.Leads(BLANCHY), false)
+        eq(#W.toasts, 0, "a lost list of what was told is a first look, not news")
+        eq(ns.StartGuide({ BLANCHY }), true, "a new guide leads")
+    end
+end)
+
+test("a module paused at login does what entering the world does once it is switched on", function()
+    Fake({ level = 30, zone = LOCH })
+    local ns = Load()
+    local canvas, map = W.stub(), W.stub()
+    rawset(canvas, "GetScale", function() return 1 end)
+    rawset(map, "ScrollContainer", { Child = canvas })
+    rawset(map, "GetMapID", function() return 10000 + LOCH end)
+    WorldMapFrame = map
+    ns.paused = true
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    ns.Pause(false)
+    map:Show()
+    assert(rawget(map, "_OnShow"), "the world map is hooked")
+    rawget(map, "_OnShow")(map)
+    assert(#ns.MapPins() > 0, "the books show on the map")
+end)
+
+test("item names that come in draw what shows again and count no quests", function()
+    Fake({ level = 30, zone = LOCH })
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    W.now = W.now + 5; W.RunTimers()
+    W.now = W.now + 5; W.RunTimers()
+    local looks = 0
+    local rewards = ns.Rewards
+    ns.Rewards = function(...) looks = looks + 1; return rewards(...) end
+    ns.asked[POUCH] = 1
+    W.Fire("GET_ITEM_INFO_RECEIVED", POUCH, true)
+    W.now = W.now + 1; W.RunTimers()
+    eq(looks, 0, "with the window closed nothing is read")
 end)
 
 W.finish()

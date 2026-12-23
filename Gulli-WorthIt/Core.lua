@@ -107,16 +107,38 @@ function ns.ItemName(id)
     return "..."
 end
 -- Every item the window can show, of every class, so a page is ready when it opens.
+-- A few at a time (ns.PREFETCH_STEP), only the ones the client does not have yet.
+ns.PREFETCH_STEP, ns.PREFETCH_WAIT = 20, 0.3
 function ns.Prefetch()
-    local D = ns.Data or {}
-    for _, r in ipairs(D.rewards or {}) do ns.Ask(r[1]) end
+    if ns.prefetching then return end
+    local D, queue, seen = ns.Data or {}, {}, {}
+    local function add(id)
+        if id and not seen[id] and not ns.failed[id] and not ns.Known(id) then
+            seen[id] = true
+            queue[#queue + 1] = id
+        end
+    end
+    for _, r in ipairs(D.rewards or {}) do add(r[1]) end
     for _, c in ipairs(D.class or {}) do
-        for _, id in ipairs(c[3] or {}) do ns.Ask(id) end
+        for _, id in ipairs(c[3] or {}) do add(id) end
     end
-    for _, b in ipairs(D.books or {}) do ns.Ask(b[2]) end
+    for _, b in ipairs(D.books or {}) do add(b[2]) end
     for _, t in ipairs(D.tiers or {}) do
-        for _, id in ipairs(t[4] or {}) do ns.Ask(id) end
+        for _, id in ipairs(t[4] or {}) do add(id) end
     end
+    local at = 0
+    local function step()
+        ns.prefetching = nil
+        if ns.paused then return end
+        for _ = 1, ns.PREFETCH_STEP do
+            at = at + 1
+            if not queue[at] then return end
+            ns.Ask(queue[at])
+        end
+        ns.prefetching = true
+        C_Timer.After(ns.PREFETCH_WAIT, step)
+    end
+    step()
 end
 -- An item the client loaded (or refused): repaint only for the items we asked for.
 function ns.OnItemInfo(id, success)
@@ -1219,7 +1241,7 @@ end
 -- a character only notes what is there.
 function ns.CheckBooks()
     if not ns.cdb or ns.paused then return 0 end
-    local first = ns.cdb.bookTold == nil
+    local first = type(ns.cdb.bookTold) ~= "table"
     if type(ns.cdb.bookTold) ~= "table" then ns.cdb.bookTold = {} end
     local told, news = ns.cdb.bookTold, {}
     local lib = ns.Library()
@@ -1270,7 +1292,7 @@ end
 -- time on a character only notes what is open, so a new install tells nothing.
 function ns.CheckNew()
     if not ns.cdb or ns.paused then return 0 end
-    local first = ns.cdb.told == nil
+    local first = type(ns.cdb.told) ~= "table"
     if type(ns.cdb.told) ~= "table" then ns.cdb.told = {} end
     local fresh = {}
     for _, e in ipairs(ns.Targets()) do
@@ -1340,6 +1362,8 @@ end
 function ns.Pause(on)
     ns.paused = on and true or false
     if on and ns.Guiding() then ns.StopGuide() end
+    -- paused since the login: what entering the world does was left out until now
+    if not on and ns.db then ns.Enter() end
     if ns.RefreshTracker then ns.RefreshTracker() end
     if ns.MapChanged then ns.MapChanged() end
     if ns.Refresh then ns.Refresh() end
@@ -1380,6 +1404,51 @@ local function later()
 end
 ns.Later = later
 
+-- An item name came in: only what shows is drawn again. The quests, the bags and the news of
+-- both do not change with it, and a login brings hundreds of names.
+local function repaint()
+    if ns.pending or ns.repainting then return end
+    ns.repainting = true
+    C_Timer.After(0.5, function()
+        ns.repainting = nil
+        if ns.paused then return end
+        if ns.RefreshTracker then ns.RefreshTracker() end
+        if ns.Refresh then ns.Refresh() end
+        if ns.MapChanged then ns.MapChanged() end
+    end)
+end
+
+function ns.Enter()
+    -- a guide kept over a reload leads on
+    if ns.Guiding() then claim() end
+    ns.ApplyMinimap()
+    if ns.HookWorldMap then ns.HookWorldMap() end
+    if not ns.prefetched then
+        ns.prefetched = true
+        C_Timer.After(3, function() ns.Prefetch() end)
+    end
+    later()
+end
+
+-- A saved guide of another shape would stop every refresh: only its quest ids are kept, and a
+-- guide without any (and not of the library) is none.
+function ns.Mend()
+    local g = ns.cdb.guide
+    if g ~= nil then
+        local ids = {}
+        if type(g) == "table" and type(g.targets) == "table" then
+            for _, id in ipairs(g.targets) do if type(id) == "number" then ids[#ids + 1] = id end end
+        end
+        if type(g) ~= "table" or (g.library ~= true and #ids == 0) then ns.cdb.guide = nil
+        else g.targets = ids end
+    end
+    if type(ns.cdb.libGoal) ~= "number" then ns.cdb.libGoal = nil end
+    for id, n in pairs(ns.db.slots) do if type(n) ~= "number" then ns.db.slots[id] = nil end end
+    local p = ns.db.trackerPoint
+    if p ~= nil and not (type(p) == "table" and type(p[1]) == "string" and (p[2] == nil or type(p[2]) == "string")
+        and type(p[3] or 0) == "number" and type(p[4] or 0) == "number") then ns.db.trackerPoint = nil end
+end
+
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
 ns.events = f -- the skin guards its start (S.GuardStart)
@@ -1392,6 +1461,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
         ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
         if type(ns.db.hidden) ~= "table" then ns.db.hidden = {} end
         if type(ns.db.slots) ~= "table" then ns.db.slots = {} end
+        ns.Mend()
         for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "QUEST_ACCEPTED", "QUEST_TURNED_IN", "QUEST_LOG_UPDATE",
                              "PLAYER_LEVEL_UP", "BAG_UPDATE_DELAYED", "ZONE_CHANGED_NEW_AREA",
                              "GET_ITEM_INFO_RECEIVED" }) do
@@ -1401,17 +1471,9 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
     end
     if ns.paused then return end
     if event == "PLAYER_ENTERING_WORLD" then
-        -- a guide kept over a reload leads on
-        if ns.Guiding() then claim() end
-        ns.ApplyMinimap()
-        if ns.HookWorldMap then ns.HookWorldMap() end
-        if not ns.prefetched then
-            ns.prefetched = true
-            C_Timer.After(3, ns.Prefetch)
-        end
-        later()
+        ns.Enter()
     elseif event == "GET_ITEM_INFO_RECEIVED" then
-        if ns.OnItemInfo(a1, a2) then later() end
+        if ns.OnItemInfo(a1, a2) then repaint() end
     elseif event == "QUEST_TURNED_IN" then
         ns.OnTurnedIn(a1)
     else

@@ -918,4 +918,42 @@ test("a goal of few steps still shows more ideas to pick from", function()
     eq(#c.ideas, 0, "without a goal the list is the fastest steps already")
 end)
 
+test("while nothing of ours shows, progress never reads the achievements again", function()
+    Fake(world())
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD")
+    W.RunTimers()
+    assert(#ns.list > 0, "read once after the login")
+    local reads, was = 0, GetAchievementInfo
+    GetAchievementInfo = function(...) reads = reads + 1; return was(...) end
+    W.Fire("CRITERIA_UPDATE")
+    W.RunTimers()
+    eq(reads, 0, "closed: only marked old")
+    eq(ns.ScanFresh(), false)
+    ns.db.tracker = true
+    W.Fire("CRITERIA_UPDATE")
+    W.RunTimers()
+    assert(reads > 0, "the tracker shows: read again")
+    ns.db.tracker, reads = false, 0
+    W.Fire("CRITERIA_UPDATE")
+    W.RunTimers()
+    assert(ns.Summary())
+    assert(reads > 0, "the hub's line asks for it")
+end)
+
+test("a broken save never stops the plan", function()
+    local w = world()
+    w.db = { chars = { a = 5, b = { level = "x", skills = 3, foh = 1, name = {}, class = "MAGE" }, [7] = {},
+        c = { level = 20, class = "ROGUE", name = "Ok", skills = { [197] = "x" } } }, skillNames = { [197] = {} }, point = "x", pins = 1 }
+    Fake(w)
+    local ns = Load()
+    ns.Scan(); ns.Snapshot()
+    eq(ns.db.chars.a, nil); eq(ns.db.chars.b.skills, nil); eq(ns.db.chars.c.level, 20)
+    eq(ns.db.point, nil)
+    ns.Steps()
+    ns.db.tracker = true
+    ns.Toggle(); ns.Refresh()
+    for _, k in ipairs({ "chars" }) do assert(ns.db[k]) end
+end)
+
 W.finish()
