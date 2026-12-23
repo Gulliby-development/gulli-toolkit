@@ -74,6 +74,14 @@ test("the data: every enchant has a spell, a name, a known kind and a slot", fun
     assert(n > 100, "the lists have enchants")
 end)
 
+test("the shoulder enchant of the lists shows its item's picture", function()
+    Fake({})
+    local ns = Load()
+    local e = ns.Enchant(ns.Resolve("site:WARRIOR_ARMS:PRE"), "shoulder")
+    eq(e.id, 22599, "Chromatic Mantle of the Dawn")
+    eq(e.icon, "icon18182", "the item's picture, not the spell's plain one")
+end)
+
 test("a slot's enchant: the client's name, else English, and whether the worn item has one", function()
     Fake({ worn = { [1] = 101, [16] = 301 }, enchanted = { [16] = 1900 }, spells = { [20034] = "Рыцарь" } })
     local ns = Load()
