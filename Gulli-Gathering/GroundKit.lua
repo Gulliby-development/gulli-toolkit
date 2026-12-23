@@ -1,0 +1,172 @@
+-- Drawing on the ground: what the files after this one ask of the rest of the module. They are taken from
+-- NodeRadar 3.25.1, Copyright (C) 2026 ThPi (GNU GPL v3 or later, the licence of this repository), and speak to the
+-- tables of that addon; here those questions get our answers: the loop followed (Loop.lua), the known places near
+-- the player (Routes.lua), our settings and saves. Nothing here builds a frame before something is to be drawn.
+local _, ns = ...
+local G, R = ns.Game, ns.Routes
+local sqrt = math.sqrt
+
+local K = { Farm = {} }
+ns.Kit = K
+
+K.IsSecret = G.Secret
+K.SEE = 190          -- yards: as far as the game shows a node at the minimap
+K.PATH_RANGE = 190   -- yards: as far as the blue way to a place goes
+K.RINGS_MAX = 24     -- places at once, the nearest first
+
+-- The key of the floor signals tested on this version of the game: a new client tests them again.
+function K.Version()
+    if not K.version then K.version = tostring((select(4, GetBuildInfo()))) .. "." .. tostring((select(2, GetBuildInfo()))) end
+    return K.version
+end
+
+-- An error while drawing: told once to the game's error handler (so /gulli errors has it), then quiet.
+local told = {}
+function K.Error(err)
+    err = tostring(err)
+    if told[err] then return end
+    told[err] = true
+    local handler = geterrorhandler and geterrorhandler()
+    if handler then handler(err) end
+end
+
+local function set(key) return ns.db ~= nil and ns.db[key] == true end
+function K.LoopOn() return set("groundLoop") end
+function K.RingsOn() return set("groundRings") end
+function K.PathOn() return set("groundPath") end
+function K.PriceOn() return set("groundPrice") end
+
+-- What the character remembers: the game's floor signals tested, the height at the last logout, the player's own
+-- marker on the world map while ours stands in its place.
+function K.Saved()
+    if not ns.cdb then return nil end
+    if type(ns.cdb.ground) ~= "table" then ns.cdb.ground = {} end
+    return ns.cdb.ground
+end
+
+-- Is it a moment to draw at all: the module runs, the character gathers, it stands in the open world of a continent
+-- and flies on nobody's back.
+function K.IsScanning()
+    if ns.paused or not ns.db then return false end
+    if UnitOnTaxi and UnitOnTaxi("player") then return false end
+    local inside = IsInInstance and IsInInstance()
+    return not (inside and true or false)
+end
+
+-- The loop followed, or nil. The answer is one table, filled anew on each call.
+local active, route = {}, {}
+function K.Farm:Active()
+    local run, l = ns.Loop and ns.Loop(), ns.cdb and ns.cdb.loop
+    if not (run and l and run.route) then return nil end
+    local r = run.route
+    route.path, route.along, route.loop, route.zone, route.which, route.continent = r.path, r.along, r.len, r.map, r.which, r.continent
+    route.number = r.loop
+    active.route, active.along, active.direction, active.off = route, run.along, l.dir, run.off
+    active.zone, active.which, active.loop = r.map, r.which, r.loop
+    return active
+end
+
+-- The places round the player: K.near[1..K.nearCount], the nearest first, each { east, north, key, name, node }.
+-- Read again every NEAR_FRESH seconds, or when the places or the settings changed (K.NearStale).
+K.near, K.nearCount = {}, 0
+local NEAR_FRESH = 1
+local readAt, readMap
+function K.NearStale() readAt = nil end
+
+local function sooner(a, b) return a.d < b.d end
+function K.ReadNear(now)
+    local map, east, north = ns.Here()
+    if readAt and map == readMap and now - readAt < NEAR_FRESH and now >= readAt then return end
+    readAt, readMap = now, map
+    local list, n = K.near, 0
+    if map and east and north then
+        local places, t = R.Places(map), time()
+        for i = 1, #places do
+            local p = places[i]
+            local dx, dy = p.east - east, p.north - north
+            local d = dx * dx + dy * dy
+            if d <= K.SEE * K.SEE and ns.Shows(p.node) and not ns.JustTaken(p, t) then
+                n = n + 1
+                local e = list[n]
+                if not e then e = {} list[n] = e end
+                e.east, e.north, e.node, e.d, e.place = p.east, p.north, p.node, sqrt(d), p
+                e.key = ns.PlaceKey(p)
+            end
+        end
+    end
+    for i = #list, n + 1, -1 do list[i] = nil end
+    table.sort(list, sooner)
+    for i = #list, K.RINGS_MAX + 1, -1 do list[i] = nil end
+    K.nearCount = #list
+end
+
+-- Where the blue way leads: with no loop to the nearest known place, and it stays with the one chosen until another
+-- is nearer by a good stretch, so the line does not jump; with a loop only back to it, once the player strayed off.
+-- East, north and a key of the target, or nil.
+local OFF_LOOP, STAY = 40, 25
+local chosen
+function K.WayTo()
+    local run = ns.Loop and ns.Loop()
+    if run then
+        chosen = nil
+        local p = run.next and run.next.place
+        if not (p and (run.off or 0) > OFF_LOOP) then return nil end
+        return p.east, p.north, "stop:" .. ns.PlaceKey(p)
+    end
+    local best = K.near[1]
+    if K.nearCount == 0 or not best then chosen = nil return nil end
+    for i = 1, K.nearCount do
+        local e = K.near[i]
+        if e.key == chosen and e.d <= best.d + STAY then best = e break end
+    end
+    chosen = best.key
+    return best.east, best.north, best.key
+end
+
+-- The colour of a place's ring and light: what it gives the skill.
+function K.ColorOf(e) return ns.BandColor and ns.BandColor(ns.Band(e.node)) end
+
+-- What a node there would bring at the auction, short, or nil without prices.
+function K.PriceText(e)
+    local each = ns.Price(e.node)
+    if not each or each <= 0 then return nil end
+    return ns.Skin.MoneyText(each, true)
+end
+
+-- What an older version or a broken file left (ns.Mend).
+function ns.GroundMend()
+    local saved = K.Saved()
+    local s = saved.navSense
+    if s ~= nil then
+        local ok = type(s) == "table" and type(s.ok) == "table" and type(s.miss) == "table" and type(s.off) == "table"
+        for _, name in ipairs(ok and { "ok", "miss" } or {}) do
+            for kind, n in pairs(s[name]) do if type(n) ~= "number" or n ~= n then s[name][kind] = nil end end
+        end
+        if ok and s.lies ~= nil and type(s.lies) ~= "table" then s.lies = nil end
+        if not ok then saved.navSense = nil end
+    end
+    local f = saved.feet
+    if f ~= nil then
+        local ok = type(f) == "table"
+        for i = 1, 4 do ok = ok and type(f[i]) == "number" and f[i] == f[i] end
+        if not ok then saved.feet = nil end
+    end
+    local k = saved.kept
+    if k ~= nil then
+        local ok = type(k) == "table" and (k.own == nil or type(k.own) == "table")
+        for _, spot in ipairs(ok and { k, k.own } or {}) do
+            for _, v in ipairs({ "m", "x", "y" }) do
+                if type(spot[v]) ~= "number" then spot.m, spot.x, spot.y = nil, nil, nil end
+            end
+        end
+        if ok and type(k.quest) ~= "number" then k.quest = nil end
+        if not ok then saved.kept = nil end
+    end
+end
+
+-- The corners of a zone's map in yards: top, left, bottom, right.
+function K.ZoneFrame(map)
+    local z = R.Zone(map)
+    if z then return z[2], z[3], z[4], z[5] end
+end
+

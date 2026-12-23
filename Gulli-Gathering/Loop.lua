@@ -77,15 +77,19 @@ local function unpin()
 end
 function ns.Pinned() return pinned end
 
+ns.DropPin = unpin
+
 function ns.LoopPin()
     local stop = run and run.next
+    -- drawn on the ground, the loop needs the game's marker for the camera
+    if ns.GroundHolds and ns.GroundHolds() then return end
     if not (stop and ns.db.waypoint) then return unpin() end
     local p = stop.place
     if pinned and pinned[1] == p.map and pinned[2] == p.x and pinned[3] == p.y then return end
     if not (C_Map and C_Map.SetUserWaypoint and UiMapPoint) then return end
+    pinned = { p.map, p.x, p.y } -- (before the game tells of it)
     C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(p.map, p.x, p.y))
     if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
-    pinned = { p.map, p.x, p.y }
 end
 
 -- The world map on a zone, out of a fight only. An addon's own OpenWorldMap would taint its pins.
@@ -253,6 +257,7 @@ function ns.StartLoop(map, which, index, off)
     unpin()
     ns.cdb.loop = { map = map, which = which, loop = index, dir = 1, off = off or {}, skip = {} }
     if not begin() then return false end
+    if ns.GroundApply then ns.GroundApply() end
     ns.Changed()
     return true
 end
@@ -264,6 +269,7 @@ function ns.StopLoop()
     if ns.cdb then ns.cdb.loop = nil end
     unpin()
     if GulliHUD and GulliHUD.guide and GulliHUD.guide.owner == "Gathering" then GulliHUD.guide = nil end
+    if ns.GroundApply then ns.GroundApply() end
     if was then ns.Changed() end
 end
 

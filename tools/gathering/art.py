@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Draws the marks of Gulli-Gathering into Gulli-Gathering/Art: what a node gives the skill as a shape,
 so it never shows by colour alone (Always: two chevrons, Often: one, Rare: a dash), and Arrow, the way to
-the next stop. White on clear, tinted by the addon. Standard library only. Run from the repository root:
+the next stop. GroundDot, GroundRing and GroundBeam are drawn on the ground (GroundDots.lua): a dot with a
+dark rim, a ring that glows a little, a column of light that fades upward. White on clear, tinted by the addon. Standard library only. Run from the repository root:
 
     python3 tools/gathering/art.py
 """
@@ -45,6 +46,47 @@ SHAPES = {
 }
 
 
+def smooth(a, b, v):
+    t = max(0.0, min(1.0, (v - a) / (b - a)))
+    return t * t * (3 - 2 * t)
+
+
+def ground_dot(x, y):
+    r = ((x - 0.5) ** 2 + (y - 0.5) ** 2) ** 0.5
+    white = 1 - smooth(0.33, 0.37, r)
+    return round(255 * white), (1 - smooth(0.45, 0.49, r)) * (0.75 + 0.25 * white)
+
+
+def ground_ring(x, y):
+    r = ((x - 0.5) ** 2 + (y - 0.5) ** 2) ** 0.5
+    line = 1 - smooth(0.022, 0.034, abs(r - 0.42))
+    glow = 0.42 * max(0.0, 1 - abs(r - 0.42) / 0.075) ** 2
+    return 255, max(line, glow)
+
+
+def ground_beam(x, y):
+    """The foot of the column is at the bottom of the picture."""
+    side = abs(x - 0.5) * 2
+    core = 1 - smooth(0.05, 0.22, side)
+    return 255, y ** 1.4 * max(0.9 * core, 0.35 * max(0.0, 1 - side) ** 2)
+
+
+GROUND = {
+    "GroundDot": (64, 64, ground_dot),
+    "GroundRing": (128, 128, ground_ring),
+    "GroundBeam": (32, 256, ground_beam),
+}
+
+
+def paint(width, height, shade):
+    out = []
+    for py in range(height):
+        for px in range(width):
+            grey, alpha = shade((px + 0.5) / width, (py + 0.5) / height)
+            out.append((grey, grey, grey, round(alpha * 255)))
+    return out
+
+
 def draw(size, inside):
     out = []
     for py in range(size):
@@ -55,8 +97,8 @@ def draw(size, inside):
     return out
 
 
-def write_tga(path, size, px):
-    head = struct.pack("<BBBHHBHHHHBB", 0, 0, 2, 0, 0, 0, 0, 0, size, size, 32, 0x28)
+def write_tga(path, size, px, height=None):
+    head = struct.pack("<BBBHHBHHHHBB", 0, 0, 2, 0, 0, 0, 0, 0, size, height or size, 32, 0x28)
     with open(path, "wb") as f:
         f.write(head + b"".join(bytes((b, g, r, a)) for r, g, b, a in px))
 
@@ -75,3 +117,5 @@ if __name__ == "__main__":
     for name, (size, inside) in SHAPES.items():
         px = draw(size, inside)
         write_tga("Gulli-Gathering/Art/%s.tga" % name, size, px)
+    for name, (width, height, shade) in GROUND.items():
+        write_tga("Gulli-Gathering/Art/%s.tga" % name, width, paint(width, height, shade), height)
