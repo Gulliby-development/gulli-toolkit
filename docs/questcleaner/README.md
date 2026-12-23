@@ -84,7 +84,7 @@ The game lets an addon delete only one item per click; a second delete in the sa
 <details>
 <summary><b>It says "Press OK again"</b></summary>
 
-The game refused to remove something, for example because the item was busy. The list shows what is left; press **OK** again.
+The game refused to remove something, for example because the item was busy. The list shows what is left; press **OK** again. In a fight **OK** does nothing: press it after the fight.
 </details>
 
 <details>

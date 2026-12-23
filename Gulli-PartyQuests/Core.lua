@@ -61,21 +61,21 @@ local function watch(id)
 end
 local function online(unit) return not UnitIsConnected or UnitIsConnected(unit) ~= false end
 local function zoneName() return GetRealZoneText and GetRealZoneText() or nil end
-local function sendAddon(msg, channel, target)
-    local send = (C_ChatInfo and C_ChatInfo.SendAddonMessage) or SendAddonMessage
-    if send then send(PREFIX, msg, channel, target) end
+local G = ns.Game
+local secret = G.Secret
+
+-- Where the group listens: its own party, INSTANCE_CHAT in a party the game made. A battleground
+-- raid shares no quests, so nothing goes out there.
+local function groupChannel()
+    local channel = G.GroupChannel()
+    if channel ~= "INSTANCE_CHAT" then return "PARTY" end
+    if IsInRaid and IsInRaid() then return nil end
+    return channel
 end
-local CB = C_Container or {}
-local function numSlots(b) return (CB.GetContainerNumSlots or GetContainerNumSlots or function() return 0 end)(b) end
-local function slotItem(b, s)
-    if CB.GetContainerItemInfo then
-        local i = CB.GetContainerItemInfo(b, s)
-        return i and i.itemID, i and i.stackCount
-    end
-    if GetContainerItemInfo then
-        local _, count, _, _, _, _, link = GetContainerItemInfo(b, s)
-        return link and tonumber(link:match("item:(%d+)")), count
-    end
+local function sendGroup(msg)
+    local send = (C_ChatInfo and C_ChatInfo.SendAddonMessage) or SendAddonMessage
+    local channel = groupChannel()
+    if send and channel then send(PREFIX, msg, channel) end
 end
 local function itemName(id)
     local n = (C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(id)) or (GetItemInfo and GetItemInfo(id))
@@ -83,28 +83,55 @@ local function itemName(id)
 end
 
 local function short(name) return (name or ""):match("^[^-]+") or name end
+local function myName() return G.FullName("player") or UnitName("player") end
+local function firstName(name) return name:match("^(%S+)%s") or name end
 
+-- The others of the group. `name` is the whole name ("Bullet Rainy"), the key of everything kept
+-- per member; `show` the first name alone while nobody else in the group has it.
 local function members()
     local n = (GetNumSubgroupMembers and GetNumSubgroupMembers()) or 0
-    local out = {}
+    local out, seen = {}, {}
     for i = 1, math.min(n, 4) do
         local unit = "party" .. i
-        local name = UnitName(unit)
-        if issecretvalue and issecretvalue(name) then name = nil end
+        local name = G.FullName(unit)
         if name then
             local _, class = UnitClass(unit)
-            out[#out + 1] = { unit = unit, name = name, class = class, level = UnitLevel(unit),
+            local guid, level = UnitGUID and UnitGUID(unit), UnitLevel(unit)
+            out[#out + 1] = { unit = unit, name = name, class = class,
+                              guid = not secret(guid) and guid or nil, level = not secret(level) and level or nil,
                               leader = UnitIsGroupLeader and UnitIsGroupLeader(unit) or false,
                               online = online(unit) }
+            seen[firstName(name)] = (seen[firstName(name)] or 0) + 1
         end
+    end
+    if #out > 0 then
+        local mine = firstName(myName() or "")
+        seen[mine] = (seen[mine] or 0) + 1
+    end
+    for _, m in ipairs(out) do
+        local first = firstName(m.name)
+        m.show = seen[first] > 1 and m.name or first
     end
     return out
 end
 ns.Members = members
 
-local function remoteFor(name)
-    return ns.remote[name] or ns.remote[short(name)]
+-- The member a name of a message, a system line or a click means, by the name members() gives;
+-- somebody who is not in the group keeps the name itself.
+local function memberName(name)
+    name = short(name)
+    local party = members()
+    for _, m in ipairs(party) do if m.name == name then return m.name end end
+    for _, m in ipairs(party) do if G.SameName(m.name, name) then return m.name end end
+    return name
 end
+
+local function isMe(name)
+    for _, m in ipairs(members()) do if m.name == short(name) then return false end end
+    return G.SameName(name, myName())
+end
+
+local function remoteFor(name) return ns.remote[name] end
 
 -- How much we know about a member: "fresh" (the module answered lately), "stale" (it
 -- answered, but long ago), "none" (no module) or "offline".
@@ -116,11 +143,19 @@ function ns.Status(m)
     return "fresh"
 end
 
--- "Wolf Pelt: 3/8" or "Defias Pillager slain: 3/8" -> "Wolf Pelt", "Defias Pillager".
-local function objectiveName(text)
-    local name = (text or ""):match("^(.-):%s*%d+%s*/%s*%d+") or text or ""
-    name = name:gsub("%s+slain$", "")
-    return name
+-- "3/8 Wolf Pelt" or "Wolf Pelt: 3/8" -> "Wolf Pelt"; "3/8 Defias Pillager slain" -> "Defias
+-- Pillager". The words around a mob's name come from the client's own QUEST_MONSTERS_KILLED.
+local function escape(w) return (w:gsub("([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1")) end
+local function objectiveName(text, item)
+    if type(text) ~= "string" or secret(text) then return "" end
+    local name = strtrim((text:gsub("[:：]?%s*%d+%s*/%s*%d+", " ")))
+    if item then return name end
+    local tpl = type(QUEST_MONSTERS_KILLED) == "string" and QUEST_MONSTERS_KILLED or "%s slain: %d/%d"
+    name = " " .. name .. " "
+    for w in tpl:gsub("%%%d*%$?[sd]", " "):gsub("[:：/]", " "):gmatch("%S+") do
+        name = name:gsub("^%s*" .. escape(w) .. "%s", " "):gsub("%s" .. escape(w) .. "%s*$", " ")
+    end
+    return strtrim(name)
 end
 ns.ObjectiveName = objectiveName
 
@@ -139,14 +174,9 @@ end
 -- Quest items in the bags above what my objectives need: { [objective name] = extra }.
 local function bagCounts()
     local counts = {}
-    for b = 0, (NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4) do
-        for s = 1, numSlots(b) do
-            local id, count = slotItem(b, s)
-            if id then
-                local n = itemName(id)
-                if n then counts[n] = (counts[n] or 0) + (count or 1) end
-            end
-        end
+    for id, count in pairs(ns.Skin.Bags().count) do
+        local n = itemName(id)
+        if n then counts[n] = (counts[n] or 0) + count end
     end
     return counts
 end
@@ -169,8 +199,8 @@ function ns.MyQuests(withSpare)
                 if bags then
                     q.spare = 0
                     for _, o in ipairs(q.obj) do
-                        local n = bags[objectiveName(o.text)]
-                        if o.item and n and n > o.need then q.spare = q.spare + n - o.need end
+                        local n = o.item and bags[objectiveName(o.text, true)]
+                        if n and n > o.need then q.spare = q.spare + n - o.need end
                     end
                 end
                 out[#out + 1] = q
@@ -195,7 +225,7 @@ local function cell(m, id)
     local r = remoteFor(m.name)
     local has = onQuest(m.unit, id)
     if not has then
-        local by = ns.turnedByShare[short(m.name)]
+        local by = ns.turnedByShare[m.name]
         if (r and r.turned[id]) or (by and by[id]) then return { state = "turned" } end
         return { state = "no" }
     end
@@ -207,16 +237,22 @@ local function cell(m, id)
     return c
 end
 
+-- What the player typed in the search box, lowered (Cyrillic too), or nil.
+local function searchText(text)
+    text = strtrim(G.Lower(text))
+    return text ~= "" and text or nil
+end
+
 -- One row per quest of mine with a cell per member. Rows the whole group can do together
 -- come first, then by how many have it. filter: { zone = name, text = "words" }.
 function ns.Ours(filter)
     filter = filter or {}
     local party = members()
     local rows = {}
-    local text = filter.text and filter.text ~= "" and filter.text:lower() or nil
+    local text = searchText(filter.text)
     for i, q in ipairs(ns.MyQuests(true)) do
         local keep = (not filter.zone or q.zone == filter.zone)
-            and (not text or (q.title or ""):lower():find(text, 1, true) ~= nil)
+            and (not text or G.Lower(q.title):find(text, 1, true) ~= nil)
         if keep then
             local row = { quest = q, cells = {}, have = 1, order = i, missing = 0, done = q.done and 1 or 0 }
             row.mine = { state = q.done and "done" or "has" }
@@ -258,7 +294,7 @@ end
 -- Quests members have that I do not, from their messages: { id, title, who = { names } }.
 function ns.Theirs(filter)
     filter = filter or {}
-    local text = filter.text and filter.text ~= "" and filter.text:lower() or nil
+    local text = searchText(filter.text)
     local mine = {}
     for _, q in ipairs(ns.MyQuests()) do mine[q.id] = true end
     local found, list = {}, {}
@@ -284,7 +320,7 @@ function ns.Theirs(filter)
     end
     local out = {}
     for _, item in ipairs(list) do
-        if not text or item.title:lower():find(text, 1, true) then out[#out + 1] = item end
+        if not text or G.Lower(item.title):find(text, 1, true) then out[#out + 1] = item end
     end
     table.sort(out, function(a, b)
         if #a.who ~= #b.who then return #a.who > #b.who end
@@ -439,7 +475,7 @@ end
 local function titleOf(id) return questTitle(id) or L.QUEST_N:format(id) end
 
 -- After a member's list arrives: one line per change, and "the whole group finished".
-function ns.Announce(name, events)
+function ns.Announce(name, events, first)
     for _, e in ipairs(events) do
         say(e[1], L[TEXT[e[1]]]:format(name, titleOf(e[2])))
     end
@@ -449,7 +485,8 @@ function ns.Announce(name, events)
         local id = r.quest.id
         if r.allDone and not ns.allNotified[id] then
             ns.allNotified[id] = true
-            say("all", L.EV_ALL:format(r.quest.title))
+            -- the first list after a reload tells what was finished before: only noted
+            if not first then say("all", L.EV_ALL:format(r.quest.title)) end
         elseif not r.allDone then
             ns.allNotified[id] = nil
         end
@@ -459,8 +496,8 @@ end
 local incoming = {}
 function ns.Receive(msg, sender)
     if type(msg) ~= "string" or type(sender) ~= "string" then return end
-    local who = short(sender)
-    if who == UnitName("player") then return end
+    if isMe(sender) then return end
+    local who = memberName(sender)
     local kind, rest = msg:sub(1, 1), msg:sub(2)
     local cur = incoming[who]
     if kind == "B" then
@@ -504,11 +541,11 @@ function ns.Receive(msg, sender)
         for id in pairs(cur.ids) do if not (old and old.ids[id]) then fresh = true end end
         -- New quests of theirs may be ones I did before: tell them.
         if fresh then ns.SoonBroadcast() end
-        ns.Announce(who, ns.Diff(old, cur))
+        ns.Announce(who, ns.Diff(old, cur), old == nil)
         if ns.Refresh then ns.Refresh() end
     elseif kind == "R" then
         local id, target = rest:match("^(%d+):(.+)$")
-        if id and short(target) == UnitName("player") then ns.OnRequest(who, tonumber(id)) end
+        if id and isMe(target) then ns.OnRequest(who, tonumber(id)) end
     elseif kind == "X" then
         local id, title = rest:match("^(%d+):(.*)$")
         if id then ns.OnEscortAsk(who, tonumber(id), ns.Skin.Plain(title, 120)) end
@@ -524,8 +561,8 @@ function ns.Receive(msg, sender)
 end
 
 function ns.Broadcast()
-    if #members() == 0 then return end
-    for _, part in ipairs(ns.Encode(ns.MyQuests(), ns.TurnedForOthers())) do sendAddon(part, "PARTY") end
+    if ns.paused or #members() == 0 or not groupChannel() then return end
+    for _, part in ipairs(ns.Encode(ns.MyQuests(), ns.TurnedForOthers())) do sendGroup(part) end
 end
 
 -- One broadcast at most every 3 seconds, however many quest updates come in.
@@ -553,7 +590,7 @@ function ns.EscortState(id)
     for _, m in ipairs(members()) do
         if m.online then
             local c = cell(m, id)
-            local said = answers[short(m.name)]
+            local said = answers[m.name]
             if c.state == "has" or c.state == "done" or c.state == "turned" or said == true then
                 st.ready[#st.ready + 1] = m.name
             elseif said == false then
@@ -583,16 +620,16 @@ end
 function ns.AskEscort()
     local e = ns.escort
     if not e then return end
-    local title = (e.title or ""):gsub("[\r\n|]", ""):sub(1, 200)
-    sendAddon("X" .. e.id .. ":" .. title, "PARTY")
+    local title = ns.Skin.Plain((e.title or ""):gsub("|", ""), 200)
+    sendGroup("X" .. e.id .. ":" .. title)
     if ns.EscortState(e.id).noAddon > 0 then
-        ns.Game.Chat(L.ESC_CHAT:format(title), "PARTY", nil, true)
+        ns.Game.Chat(L.ESC_CHAT:format(title), groupChannel(), nil, true)
     end
     e.asked = true
 end
 
 function ns.AnswerEscort(id, yes)
-    sendAddon("Y" .. id .. ":" .. (yes and "1" or "0"), "PARTY")
+    sendGroup("Y" .. id .. ":" .. (yes and "1" or "0"))
 end
 
 -- A member asks: with the quest in my log the answer is ready at once, else a card asks me.
@@ -610,7 +647,7 @@ end
 function ns.OnEscortAnswer(from, id, yes)
     local e = ns.escort
     if not e or e.id ~= id then return end
-    e.answers[short(from)] = yes and true or false
+    e.answers[memberName(from)] = yes and true or false
     if ns.ShowEscort then ns.ShowEscort() end
 end
 
@@ -628,17 +665,24 @@ end
 
 ns.lastShare = nil -- { id, title, t } for the game's reply
 function ns.Share(id)
+    -- the game shares the selected quest: the one the player had picked in the quest log comes back
+    local was = Q.GetSelectedQuest and Q.GetSelectedQuest()
     if Q.SetSelectedQuest then Q.SetSelectedQuest(id) end
     if QuestLogPushQuest then QuestLogPushQuest() end
+    if was and was ~= 0 and was ~= id and Q.SetSelectedQuest then Q.SetSelectedQuest(was) end
     ns.lastShare = { id = id, title = titleOf(id), t = time(), replies = {} }
 end
 
--- Shares every quest someone lacks, one per second.
+-- Shares every quest someone lacks, one per second. A new call takes over from one that still
+-- runs, and it stops when the group is gone or the module is paused.
+local shareRun = 0
 function ns.ShareAll()
     local ids = {}
     for _, r in ipairs(ns.Ours()) do if r.canShare then ids[#ids + 1] = r.quest.id end end
+    shareRun = shareRun + 1
+    local run = shareRun
     local function step(i)
-        if not ids[i] then return end
+        if not ids[i] or run ~= shareRun or ns.paused or #members() == 0 then return end
         ns.Share(ids[i])
         if ids[i + 1] then C_Timer.After(SHARE_GAP, function() step(i + 1) end) end
     end
@@ -657,13 +701,13 @@ local SHARE_REPLIES = {
 
 -- Reads one system message; returns the member and what happened when it is a share reply.
 function ns.ShareReply(msg)
-    if type(msg) ~= "string" or (issecretvalue and issecretvalue(msg)) then return end
+    if type(msg) ~= "string" or secret(msg) then return end
     for _, r in ipairs(SHARE_REPLIES) do
         local g = _G[r[1]]
         if type(g) == "string" then
             local name = ns.Skin.FormatMatch(g, msg)
             if name then
-                name = short(name)
+                name = memberName(name)
                 if r[2] == "turned" and ns.lastShare then
                     ns.turnedByShare[name] = ns.turnedByShare[name] or {}
                     ns.turnedByShare[name][ns.lastShare.id] = true
@@ -681,7 +725,10 @@ end
 -- a whisper.
 function ns.Request(id, title, owner)
     if remoteFor(owner) then
-        sendAddon("R" .. id .. ":" .. short(owner), "PARTY")
+        -- the first name alone while it is enough: older versions know no other
+        local to = owner
+        for _, m in ipairs(members()) do if m.name == owner then to = m.show end end
+        sendGroup("R" .. id .. ":" .. to)
         return "addon"
     end
     ns.Game.Chat(L.ASK_TEXT:format(title), "WHISPER", owner, true)
@@ -690,12 +737,14 @@ end
 
 -- The old Ask: one line in the group chat.
 function ns.Ask(title)
-    ns.Game.Chat(L.ASK_TEXT:format(title), "PARTY", nil, true)
+    ns.Game.Chat(L.ASK_TEXT:format(title), groupChannel(), nil, true)
 end
 
 ns.requests = {} -- { { from, id, title } }, newest last
+local REQUESTS_MAX = 20
 function ns.OnRequest(from, id)
     local title = titleOf(id)
+    while #ns.requests >= REQUESTS_MAX do table.remove(ns.requests, 1) end
     ns.requests[#ns.requests + 1] = { from = from, id = id, title = title }
     local text = L.REQUEST:format(from, title)
     print("|cff9ad0ffParty Quests|r: " .. text)
@@ -705,20 +754,19 @@ end
 
 function ns.TrackForAll(id)
     watch(id)
-    if #members() > 0 then sendAddon("T" .. id, "PARTY") end
+    if #members() > 0 then sendGroup("T" .. id) end
 end
 
 -- The tooltip: what the group has of a mob or an item that one of my quests asks for.
-local secret = ns.Game.Secret
-
 function ns.TooltipLines(name)
+    if ns.paused then return {} end
     if not name or secret(name) or type(name) ~= "string" or name == "" or not ns.Get("tooltip") then return {} end
     local party = members()
     if #party == 0 then return {} end
     local out = {}
     for _, q in ipairs(ns.MyQuests()) do
         for i, o in ipairs(q.obj) do
-            if objectiveName(o.text) == name then
+            if objectiveName(o.text, o.item) == name then
                 for _, m in ipairs(party) do
                     local r = remoteFor(m.name)
                     local x = r and r.obj[q.id] and r.obj[q.id][i]
@@ -766,14 +814,34 @@ end
 
 -- Events -------------------------------------------------------------------------------------
 
-local known = nil -- names in the group at the last roster update
+local known = nil -- the members (by GUID) at the last roster update
+
+-- The hub's switch: nothing is sent, shown or shared until it is on again.
+function ns.Pause(on)
+    ns.paused = on and true or nil
+    known = nil
+    if not on then ns.SoonBroadcast() end
+end
+
+function ns.Reset()
+    for k, v in pairs(ns.DEFAULTS) do db()[k] = v end
+    if ns.Refresh then ns.Refresh() end
+end
+
+-- Quest updates come in bursts: an open window draws once, a moment after the first.
+local drawing = false
+local function refreshSoon()
+    if drawing or not (ns.Refresh and ns.Shown and ns.Shown()) then return end
+    drawing = true
+    C_Timer.After(0.2, function() drawing = false; ns.Refresh() end)
+end
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
 ns.events = f -- the skin guards its start (S.GuardStart)
 f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
-        db()
+        ns.Skin.FillDefaults(db(), ns.DEFAULTS)
         if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then C_ChatInfo.RegisterAddonMessagePrefix(PREFIX) end
         for _, e in ipairs({ "CHAT_MSG_ADDON", "GROUP_ROSTER_UPDATE", "QUEST_LOG_UPDATE", "UNIT_QUEST_LOG_CHANGED",
                              "CHAT_MSG_SYSTEM", "QUEST_DATA_LOAD_RESULT", "ZONE_CHANGED_NEW_AREA",
@@ -784,6 +852,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4)
         if C_Timer.NewTicker then C_Timer.NewTicker(HEARTBEAT, function() ns.Broadcast() end) end
         return
     end
+    if ns.paused then return end
     if event == "CHAT_MSG_ADDON" then
         -- Only the group shares its quests: anyone can whisper an addon message.
         if a1 == PREFIX and ns.Skin.CommAccept(a2, a3, a4) then ns.Receive(a2, a4) end
@@ -806,22 +875,23 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4)
         return
     end
     if event == "QUEST_DATA_LOAD_RESULT" or event == "ZONE_CHANGED_NEW_AREA" then
-        if ns.Refresh then ns.Refresh() end
+        refreshSoon()
         return
     end
     if event == "GROUP_ROSTER_UPDATE" then
-        local here, joined = {}, false
+        local here, now, joined = {}, {}, false
         for _, m in ipairs(members()) do
             here[m.name] = true
-            if known and not known[m.name] then joined = true end
+            now[m.guid or m.name] = true
+            if known and not known[m.guid or m.name] then joined = true end
         end
         for name in pairs(ns.remote) do if not here[name] then ns.remote[name] = nil end end
         for name in pairs(incoming) do if not here[name] then incoming[name] = nil end end
-        known = here
+        known = now
         if joined and ns.Get("autoShare") then C_Timer.After(3, function() ns.ShareAll() end) end
     end
     if event ~= "UNIT_QUEST_LOG_CHANGED" then ns.SoonBroadcast() end
-    if ns.Refresh then ns.Refresh() end
+    refreshSoon()
 end)
 
 SLASH_GULLIPARTYQUESTS1 = "/gpq"
@@ -852,6 +922,8 @@ do
         key = "PartyQuests",
         icon = "Interface\\AddOns\\Gulli-PartyQuests\\icon",
         slash = "/gpq",
+        pause = function(on) ns.Pause(on) end,
+        reset = function() ns.Reset() end,
         open = function() ns.Toggle() end,
         window = function() return ns.Window and ns.Window() end,
         summary = function()

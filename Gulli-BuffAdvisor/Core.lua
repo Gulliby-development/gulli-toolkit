@@ -95,6 +95,7 @@ ns.CAMP_SPELL = 1229741 -- Forever's Camp Benefits aura
 ns.POST_GAP = 10
 ns.CHAT_MAX = 255
 ns.HUD_MAX = 17
+ns.SOON_MAX = 15 -- minutes, the most of the "about to end" setting
 ns.DEFAULTS = {
     context = "auto", notify = true, tooltip = true, hud = false, soonMin = 2,
     needFlask = false, onlyNew = false, hudDir = "right", hudLayout = "line", hudAnim = true,
@@ -111,10 +112,6 @@ ns.OPT_ICON = {
     hud = "Interface\\Icons\\INV_Misc_Bag_10",
     soonMin = "Interface\\Icons\\INV_Misc_PocketWatch_01",
     needFlask = "Interface\\Icons\\INV_Potion_62",
-    autoBoss = "Interface\\Icons\\Ability_Hunter_SniperShot",
-    readyCard = "Interface\\RaidFrame\\ReadyCheck-Ready",
-    readyPost = "Interface\\Icons\\INV_Misc_Note_01",
-    deathNote = "Interface\\Icons\\Ability_Rogue_FeignDeath",
     hudDir = "Interface\\Icons\\Ability_Hunter_Pathfinding",
     hudLayout = "Interface\\Icons\\INV_Misc_Bag_10",
     hudAnim = "Interface\\Icons\\Ability_Rogue_Sprint",
@@ -1091,7 +1088,10 @@ function ns.AurasHidden()
     local hiding = combat()
     if C_Secrets and C_Secrets.ShouldAurasBeSecret then
         local ok, v = pcall(C_Secrets.ShouldAurasBeSecret)
-        if ok and v == true then hiding = true elseif ok and v == false then hiding = false end
+        -- an answer the game hides counts as hiding
+        if ok and secret(v) then hiding = true
+        elseif ok and v == true then hiding = true
+        elseif ok and v == false then hiding = false end
     end
     return hiding
 end
@@ -1108,12 +1108,16 @@ local function look(name)
 end
 ns.Look = look
 
--- The weapon buffs: seconds left per hand, or nil.
+-- The weapon buffs: seconds left per hand, nil (none) or "?" (the game hides it).
 local function weaponLeft(slot)
     if not GetWeaponEnchantInfo then return nil end
     local hasMain, mainLeft, _, _, hasOff, offLeft = GetWeaponEnchantInfo()
-    if slot == "main" then return hasMain and (tonumber(mainLeft) or 0) / 1000 or nil end
-    return hasOff and (tonumber(offLeft) or 0) / 1000 or nil
+    local has, left = hasOff, offLeft
+    if slot == "main" then has, left = hasMain, mainLeft end
+    if secret(has) then return ns.UNSURE end
+    if not has then return nil end
+    if secret(left) then return ns.UNSURE end
+    return (tonumber(left) or 0) / 1000
 end
 
 -- The temporary enchants a weapon's tooltip names ("Instant Poison VI (30 min)"): their names,
@@ -1183,7 +1187,7 @@ ns.AssignUse = assignUse
 local function weaponBuff(e, bySlot)
     local hand = ns.HAND_OF[e.slot]
     local left = weaponLeft(hand)
-    if not left then return nil end
+    if not left or left == ns.UNSURE then return left end
     local imbue = e.slot == "imbue" or e.slot == "imbue2"
     local partner = bySlot[imbue and hand or (hand == "main" and "imbue" or "imbue2")]
     -- one thing on the hand, or a shaman's spell beside the oil or stone: read the tooltip
@@ -1282,7 +1286,10 @@ function ns.Kit()
         if not (UnitIsDeadOrGhost and UnitIsDeadOrGhost("player")) then
             local was = {}
             for _, r in ipairs(out) do
-                if (r.state == "on" or r.state == "soon") and not r.fight and r.slot ~= "camp" then was[r.slot] = r.by or r.use or r.pick end
+                if r.fight or r.slot == "camp" then -- nothing a death note names
+                elseif r.state == "on" or r.state == "soon" then was[r.slot] = r.by or r.use or r.pick
+                -- a boss fight hides the buffs: what was on before it still counts
+                elseif r.state == "unsure" then was[r.slot] = ns.wasOn and ns.wasOn[r.slot] end
             end
             ns.wasOn = was
         end
@@ -1531,6 +1538,26 @@ function ns.RaidSoon()
     end)
 end
 
+-- Can the client know this member's buffs? One who is offline or out of sight has an empty list,
+-- which says nothing: false. nil: the game hides the answer, so only a list with buffs counts.
+local function inSight(unit)
+    local sure = true
+    for _, ask in ipairs({ UnitIsConnected or false, UnitIsVisible or false }) do
+        if ask then
+            local ok, v = pcall(ask, unit)
+            if not ok or secret(v) then sure = nil
+            elseif not v then return false end
+        end
+    end
+    return sure
+end
+local function isPlayer(unit)
+    if unit == "player" then return true end
+    if not UnitIsUnit then return false end
+    local ok, same = pcall(UnitIsUnit, unit, "player")
+    return ok and not secret(same) and same and true or false
+end
+
 -- One member's buffs: { flask, elixirs, food, prot, hidden, buffs }. buffs lists each one found:
 -- { kind = food | flask | prot | elixir, id = the item that gives it (none for food), name,
 -- icon, ends = when it runs out by the game's clock (nil: it does not, or the game hides it) }.
@@ -1543,9 +1570,14 @@ local function unitBuffs(unit, names, school)
         if secret(ends) or type(ends) ~= "number" or ends <= 0 then ends = nil end
         r.buffs[#r.buffs + 1] = { kind = kind, id = id, name = n, icon = icon, ends = ends }
     end
+    local sight = isPlayer(unit) or inSight(unit)
+    if sight == false then r.hidden = true; return r end
     for i = 1, 40 do
         local ok, a = pcall(C_UnitAuras.GetAuraDataByIndex, unit, i, "HELPFUL")
-        if ok and not a then break end
+        if ok and not a then
+            if i == 1 and not sight then r.hidden = true end
+            break
+        end
         local n = ok and a.name
         if not ok or not n or secret(n) then r.hidden = true
         else
@@ -1572,7 +1604,8 @@ function ns.MemberVerdict(r, school, needFlask)
 end
 
 -- Reads the group: { rows = { { name, class, group, me, flask, elixirs, food, prot, buffs, verdict } },
--- ready, total, noFood, noProt, hidden, school, at }. Never in a fight (the last reading stays).
+-- ready, total, noFood, noProt, hidden, school, at }. Never in a fight (the last reading stays,
+-- and so does ns.raidStale: the page reads the group again once it can).
 function ns.RaidScan()
     if combat() or ns.AurasHidden() then return ns.raid end
     local names = ns.AuraNames()
@@ -1597,6 +1630,7 @@ function ns.RaidScan()
             if un and not secret(un) then name = un end
             class = select(2, UnitClass(u.unit))
         end
+        if secret(group) then group = 1 end
         if name and (not UnitExists or UnitExists(u.unit)) then
             local r = unitBuffs(u.unit, names, school)
             r.name, r.class, r.group = name, (not secret(class)) and class or nil, group
@@ -1606,7 +1640,7 @@ function ns.RaidScan()
                 local ok, full = pcall(nu.GetUnmodifiedUnitFullName, u.unit)
                 if ok and type(full) == "string" and not secret(full) and full ~= "" then r.whisper = full end
             end
-            r.me = UnitIsUnit and UnitIsUnit(u.unit, "player") or u.unit == "player"
+            r.me = isPlayer(u.unit)
             r.verdict = ns.MemberVerdict(r, school, ns.db.needFlask)
             out.total = out.total + 1
             if r.verdict == "ready" then out.ready = out.ready + 1 end
@@ -1622,7 +1656,7 @@ function ns.RaidScan()
         if a.group ~= b.group then return a.group < b.group end
         return a.name < b.name
     end)
-    ns.raid = out
+    ns.raid, ns.raidStale = out, nil
     return out
 end
 
@@ -1696,6 +1730,8 @@ function ns.Post(toGroup)
     if ns.postAt and now() - ns.postAt < ns.POST_GAP then return nil, "wait" end
     ns.postAt = now()
     local channel = (IsInRaid and IsInRaid()) and "RAID" or "PARTY"
+    -- a group the game put together (a battleground, a queued dungeon) talks on its own channel
+    if IsInGroup(LE_PARTY_CATEGORY_INSTANCE or 2) then channel = "INSTANCE_CHAT" end
     for _, t in ipairs(list) do ns.Game.Chat(t, channel, nil, true) end
     return list
 end
@@ -1792,11 +1828,27 @@ function ns.PlanCheck()
     if wait then
         C_Timer.After(wait, function()
             if mine ~= ns.planned then return end
+            -- in a fight nothing is told: the end of the fight looks again (ns.WatchSoon)
+            if combat() then return end
             ns.Invalidate("auras")
             ns.CheckSoon()
+            ns.PlanCheck()
             ns.RefreshSoon()
         end)
     end
+end
+-- Looks at the buffs that end soon once, a moment after a burst of aura events; in a fight not at
+-- all (the end of the fight looks).
+function ns.WatchSoon()
+    if ns.watchWait or ns.paused or not ns.db or not ns.db.notify or combat() or not inInstance() then return end
+    if not C_Timer then ns.CheckSoon(); return end
+    ns.watchWait = true
+    C_Timer.After(0.5, function()
+        ns.watchWait = nil
+        if combat() then return end
+        ns.CheckSoon()
+        ns.PlanCheck()
+    end)
 end
 
 ---- Tooltip -------------------------------------------------------------------------------------------
@@ -1822,6 +1874,25 @@ function ns.TipLines(id)
 end
 
 ---- Settings, events, the hub -----------------------------------------------------------------------
+
+-- What a broken save may hold where the code reads something else: a setting of another kind is
+-- its default again, a place nothing can stand at goes.
+local ANCHOR = { TOPLEFT = true, TOP = true, TOPRIGHT = true, LEFT = true, CENTER = true, RIGHT = true,
+                 BOTTOMLEFT = true, BOTTOM = true, BOTTOMRIGHT = true }
+local function number(v) return type(v) == "number" and v == v and v < math.huge and v > -math.huge end
+function ns.Mend(db)
+    for k, v in pairs(ns.DEFAULTS) do
+        if type(db[k]) ~= type(v) then db[k] = v end
+    end
+    local known = false
+    for _, c in ipairs(ns.CONTEXTS) do if db.context == c then known = true end end
+    if not known then db.context = ns.DEFAULTS.context end
+    if not number(db.soonMin) or db.soonMin < 0 or db.soonMin > ns.SOON_MAX then db.soonMin = ns.DEFAULTS.soonMin end
+    local p = db.hudPoint
+    if not (type(p) == "table" and ANCHOR[p[1]] and ANCHOR[p[2]] and number(p[3]) and number(p[4])) then
+        db.hudPoint = nil
+    end
+end
 
 function ns.SetPref(key, value)
     ns.db[key] = value
@@ -1891,18 +1962,10 @@ f:SetScript("OnEvent", function(_, event, a, ...)
         if type(GulliBuffAdvisorCharDB) ~= "table" then GulliBuffAdvisorCharDB = {} end
         ns.db, ns.cdb = GulliBuffAdvisorDB, GulliBuffAdvisorCharDB
         ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
-        -- a save may be broken: a setting of another kind goes back to its default
         if ns.db.context == "level" then ns.db.context = "farm" end -- the Levelling kit of 0.3
-        local known = false
-        for _, c in ipairs(ns.CONTEXTS) do if ns.db.context == c then known = true end end
-        if not known then ns.db.context = ns.DEFAULTS.context end
-        if type(ns.db.soonMin) ~= "number" then ns.db.soonMin = ns.DEFAULTS.soonMin end
         for _, k in ipairs(ns.GONE) do ns.db[k] = nil end
         if type(ns.cdb.profiles) ~= "table" then ns.cdb.profiles = {} end
-        for k, v in pairs(ns.DEFAULTS) do
-            if type(v) == "boolean" and type(ns.db[k]) ~= "boolean" then ns.db[k] = v end
-        end
-        if type(ns.db.hudPoint) ~= "table" then ns.db.hudPoint = nil end
+        ns.Mend(ns.db)
         for _, e in ipairs(EVENTS) do listen(e) end
         local S = ns.Skin
         if S.OnBags then
@@ -1922,7 +1985,7 @@ f:SetScript("OnEvent", function(_, event, a, ...)
             return
         end
         ns.Invalidate("auras")
-        if ns.db.notify and inInstance() then ns.CheckSoon(); ns.PlanCheck() end
+        ns.WatchSoon()
         ns.RefreshSoon()
     elseif event == "UNIT_INVENTORY_CHANGED" then
         if a ~= "player" then return end
@@ -1966,11 +2029,14 @@ f:SetScript("OnEvent", function(_, event, a, ...)
     elseif event == "PLAYER_REGEN_ENABLED" then
         ns.Invalidate("auras")
         if ns.HudCombat then ns.HudCombat(false) end
+        ns.raidStale = true
+        ns.WatchSoon()
+        ns.OnAlive()
         ns.RefreshSoon()
     elseif event == "PLAYER_ENTERING_WORLD" then
         ns.Invalidate()
         if ns.ShowHud then ns.ShowHud() end
-        if ns.db.notify and inInstance() then ns.PlanCheck() end
+        ns.WatchSoon()
         ns.RefreshSoon()
     else
         ns.Invalidate()

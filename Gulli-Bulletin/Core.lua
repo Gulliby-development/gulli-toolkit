@@ -116,18 +116,7 @@ local ASK_WORDS = { "lf crafter", "need crafter", "ищу крафтера", "и
 local RECIPE_WORDS = { "recipe", "formula", "pattern", "schematic", "plans", "рецепт", "формула", "выкройка",
                        "чертеж", "чертёж", "rezept", "receta", "recette", "przepis", "receita", "配方", "图纸" }
 
--- string.lower only knows ASCII: Cyrillic and Latin-1 capitals are lowered by hand.
-local function lowerUtf8(s)
-    s = s:lower()
-    s = s:gsub("\208([\144-\159])", function(c) return "\208" .. string.char(c:byte() + 32) end)
-    s = s:gsub("\208([\160-\175])", function(c) return "\209" .. string.char(c:byte() - 32) end)
-    s = s:gsub("\208\129", "\209\145")
-    s = s:gsub("\195([\128-\158])", function(c)
-        if c == "\151" then return "\195\151" end
-        return "\195" .. string.char(c:byte() + 32)
-    end)
-    return s
-end
+local lowerUtf8 = ns.Game.Lower
 ns.Lower = lowerUtf8
 
 -- Lower case, punctuation as spaces, padded with spaces so " word " matches whole words.
@@ -239,21 +228,29 @@ function ns.ItemOf(msg)
     return tonumber(msg:match("|Hitem:(%d+)"))
 end
 
+-- A word as it stands in a normalized post: lower case, punctuation as spaces ("Jed'hi" is
+-- "jed hi" there); "" when nothing is left.
+local function wordKey(word)
+    return strtrim((select(2, ns.Normalize(tostring(word or "")))))
+end
+
 -- Comma lists the player types (blocked words, watched words), lowered.
 function ns.Words(text)
     local out = {}
     for w in (text or ""):gmatch("[^,]+") do
         w = lowerUtf8(strtrim(w))
-        if w ~= "" then out[#out + 1] = w end
+        if wordKey(w) ~= "" then out[#out + 1] = w end
     end
     return out
 end
 
+-- The first word of a comma list a normalized post has.
 local function anyWord(padded, text)
     for _, w in ipairs(ns.Words(text)) do
-        if padded:find(w, 1, true) then return w end
+        if padded:find(wordKey(w), 1, true) then return w end
     end
 end
+ns.AnyWord = anyWord
 
 -- Players and words the player hid.
 function ns.Blocked(msg, short)
@@ -292,6 +289,7 @@ end
 
 function ns.Add(msg, author, channel, guid)
     if secret(msg) or secret(author) then return end
+    if secret(channel) then channel = nil end
     if type(msg) ~= "string" or type(author) ~= "string" or author == "" then return end
     local kind, dungeon, role, prof = ns.Classify(msg)
     local craft
@@ -314,7 +312,8 @@ function ns.Add(msg, author, channel, guid)
                    needs = role == "LFM" and ns.Needs(msg) or nil }
     table.insert(ns.posts, 1, post)
     while #ns.posts > ns.MAX_POSTS do table.remove(ns.posts) end
-    if not repost then ns.Watch(post) end
+    local mine = type(guid) == "string" and not secret(guid) and UnitGUID and guid == UnitGUID("player")
+    if not repost and not mine then ns.Watch(post) end
     ns.RedrawSoon()
     return post
 end
@@ -350,7 +349,7 @@ end
 -- A post that has a word the player watches (an item, a dungeon, a profession...): a sound, a
 -- chat line, a line in the hub and a notice. The same poster posting again is not new.
 function ns.Watch(post)
-    if post.short == UnitName("player") then return false end
+    if post.short == (ns.Game.FullName("player") or UnitName("player")) then return false end
     local w = anyWord(ns.Normalize(post.text), ns.db.watch)
     if not w then return false end
     local rang = ns.Ring(L.WATCHED:format(post.short, w))
@@ -362,7 +361,7 @@ end
 function ns.AddWord(word)
     word = strtrim(word or ""):gsub(",", " ")
     word = strtrim(word)
-    if word == "" then return false end
+    if wordKey(word) == "" then return false end
     local low = lowerUtf8(word)
     for _, w in ipairs(ns.Words(ns.db.watch)) do if w == low then return false end end
     ns.db.watch = (ns.db.watch ~= "" and (ns.db.watch .. ", ") or "") .. word
@@ -389,7 +388,8 @@ end
 
 -- The posts on the board now that have the word.
 function ns.WordCount(word)
-    local low, n = lowerUtf8(word), 0
+    local low, n = wordKey(word), 0
+    if low == "" then return 0 end
     for _, p in ipairs(ns.posts) do
         if ns.Normalize(p.text):find(low, 1, true) then n = n + 1 end
     end
@@ -428,7 +428,8 @@ ns.collapsed = {}
 function ns.View(kind, onlyMyLevel, level, query)
     ns.Expire()
     local out = {}
-    query = query and query ~= "" and lowerUtf8(query) or nil
+    query = query and lowerUtf8(strtrim(query)) or nil
+    if query == "" then query = nil end
     local function match(p)
         return not query or lowerUtf8(p.text):find(query, 1, true) or lowerUtf8(p.short):find(query, 1, true)
             or (p.dungeon and lowerUtf8(ns.DungeonName(p.dungeon)):find(query, 1, true))
@@ -537,12 +538,71 @@ end
 
 -- Game calls.
 function ns.Whisper(name)
-    if ChatFrame_OpenChat then ChatFrame_OpenChat("/w " .. name .. " ") end
+    return ns.Game.ChatBox("", "WHISPER", name)
 end
 
 function ns.Invite(name)
     local invite = (C_PartyInfo and C_PartyInfo.InviteUnit) or InviteUnit
     if invite then invite(name) end
+end
+
+-- The settings of the hub's Export and of Reset to defaults.
+ns.DEFAULTS = { minutes = 0, popup = true, myLevel = true, other = false, craftProfs = {}, craftMode = "ALL",
+                sound = true, chat = true, blockNames = {}, blockWords = "", watch = "", role = "DPS" }
+local FEED = { alpha = 80, show = false, through = false }
+local ROLE = { TANK = true, HEALER = true, DPS = true }
+local CRAFT_MODE = { ALL = true, LF = true, OFFER = true }
+
+-- What the saved file holds may be broken or old: only what the module can use stays.
+function ns.CleanSaved(db)
+    ns.Skin.FillDefaults(db, ns.DEFAULTS)
+    if type(db.minutes) ~= "number" or db.minutes < 0 then db.minutes = 0 end
+    if type(db.watch) ~= "string" then db.watch = "" end
+    if type(db.blockWords) ~= "string" then db.blockWords = "" end
+    if not CRAFT_MODE[db.craftMode] then db.craftMode = "ALL" end
+    if not ROLE[db.role] then db.role = "DPS" end
+    if type(db.feed) ~= "table" then db.feed = {} end
+    ns.Skin.FillDefaults(db.feed, FEED)
+    if type(db.feed.alpha) ~= "number" then db.feed.alpha = FEED.alpha end
+    local p = db.feed.point
+    if p ~= nil and not (type(p) == "table" and type(p[1]) == "string"
+        and (p[2] == nil or type(p[2]) == "string") and type(p[3] or 0) == "number" and type(p[4] or 0) == "number") then
+        db.feed.point = nil
+    end
+    if type(db.posts) ~= "table" then db.posts = {} end
+    local posts, n = db.posts, 0
+    local keep = {}
+    for _, q in pairs(posts) do
+        if type(q) == "table" and type(q.t) == "number" and type(q.text) == "string" and type(q.kind) == "string"
+            and type(q.author) == "string" and type(q.short) == "string" then
+            keep[#keep + 1] = q
+            if type(q.needs) ~= "table" then q.needs = nil end
+        end
+        n = n + 1
+    end
+    if #keep ~= n or #keep ~= #posts then
+        table.sort(keep, function(a, b) return a.t > b.t end)
+        db.posts = keep
+    end
+end
+
+-- Reset to defaults of the hub: the switches, not the board and not the words and players the
+-- player listed; where the feed stands and whether
+-- it shows belong to the Unlock mode.
+local LISTS = { blockNames = true, blockWords = true, watch = true }
+function ns.Reset()
+    for k, v in pairs(ns.DEFAULTS) do
+        if LISTS[k] then -- stays
+        elseif type(v) == "table" then ns.db[k] = {} else ns.db[k] = v end
+    end
+    ns.db.feed.alpha, ns.db.feed.through = FEED.alpha, FEED.through
+    ns.Redraw()
+end
+
+-- The hub's switch: the chat is not read and nothing rings or shows until it is on again.
+function ns.Pause(on)
+    ns.paused = on and true or nil
+    if ns.db and ns.Feed then ns.Feed() end
 end
 
 local f = CreateFrame("Frame")
@@ -555,27 +615,13 @@ f:SetScript("OnEvent", function(self, event, a1, a2, _, _, _, _, _, _, a9, _, _,
         ns.db = GulliBulletinDB
         -- 2.0: the board lasts the session unless the player picked minutes.
         if not ns.db.sessionV then ns.db.minutes, ns.db.sessionV = 0, 1 end
-        if ns.db.minutes == nil then ns.db.minutes = 0 end
-        if ns.db.popup == nil then ns.db.popup = true end
-        if ns.db.myLevel == nil then ns.db.myLevel = true end
-        if ns.db.other == nil then ns.db.other = false end
         ns.db.only, ns.db.alert = nil, nil
-        if type(ns.db.craftProfs) ~= "table" then ns.db.craftProfs = {} end
-        ns.db.craftMode = ns.db.craftMode or "ALL"
-        if ns.db.sound == nil then ns.db.sound = true end
-        if ns.db.chat == nil then ns.db.chat = true end
-        if type(ns.db.blockNames) ~= "table" then ns.db.blockNames = {} end
-        ns.db.blockWords = ns.db.blockWords or ""
-        ns.db.watch = ns.db.watch or ""
-        ns.db.role = ns.db.role or "DPS"
-        if type(ns.db.feed) ~= "table" then ns.db.feed = {} end
+        ns.CleanSaved(ns.db)
         local feed = ns.db.feed
-        if feed.alpha == nil then feed.alpha = 80 end
         -- Frames on the screen start hidden (owner's decision): hidden once by this update; the
         -- hub's Unlock mode or the switch shows it again. The per-frame lock is gone.
         if not feed.hudHidden then feed.show, feed.hudHidden = false, true end
         feed.locked = nil
-        if type(ns.db.posts) ~= "table" then ns.db.posts = {} end
         ns.posts = ns.db.posts
         ns.Expire()
         if ns.SetupFeed then ns.SetupFeed() end
@@ -588,6 +634,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2, _, _, _, _, _, _, a9, _, _,
         return
     end
     if event == "PLAYER_REGEN_ENABLED" then
+        if ns.paused then return end
         if ns.redrawAfterFight then ns.Redraw() end
         return
     end
@@ -603,6 +650,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2, _, _, _, _, _, _, a9, _, _,
         end
         return
     end
+    if ns.paused then return end
     ns.Add(a1, a2, event == "CHAT_MSG_CHANNEL" and a9 or event, a12)
 end)
 
@@ -624,7 +672,7 @@ end
 
 -- The hub's home line: groups and trade posts on the board now.
 function ns.HubSummary()
-    if not ns.db then return nil end
+    if not ns.db or ns.paused then return nil end
     ns.Expire()
     local groups, trade = 0, 0
     for _, p in ipairs(ns.posts) do
@@ -651,6 +699,8 @@ do
                      get = function() return ns.db ~= nil and ns.db.feed ~= nil and ns.db.feed.show == true end,
                      set = function(v) if ns.db then ns.db.feed.show = v; if ns.Feed then ns.Feed() end end end,
                      frame = function() return ns.FeedFrame and ns.FeedFrame() end } },
+        pause = function(on) ns.Pause(on) end,
+        reset = function() ns.Reset() end,
         open = function() ns.Toggle() end,
         window = function() return ns.Window and ns.Window() end,
         summary = function() return ns.HubSummary() end,
