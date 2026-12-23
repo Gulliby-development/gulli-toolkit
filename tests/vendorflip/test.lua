@@ -1846,6 +1846,45 @@ test("the switch lets a purchase go, writes down a late confirmation and stops a
     eq(ns.Owed()[ORE], 40 - used, "what went before it is counted")
 end)
 
+test("while it sells, the counter Merchant reads is up, and it comes down at every end", function()
+    GulliJunkShared = { lists = {}, sales = 0 }
+    local function start()
+        local w = Fake(market({ bags = { { ORE, 20 }, { ORE, 20 } } }))
+        local ns = Load()
+        ns.Log(ORE, 40, 180, 400)
+        w.Fire("MERCHANT_SHOW")
+        local use, seen = C_Container.UseContainerItem, {}
+        C_Container.UseContainerItem = function(b, s) seen[#seen + 1] = GulliJunkShared.sales; use(b, s) end
+        ns.Sell()
+        ns.Sell()
+        eq(#seen, 2)
+        for _, n in ipairs(seen) do eq(n, 1, "the game sells while the counter is up") end
+        eq(GulliJunkShared.sales, 1, "a second press starts no second sale")
+        return w
+    end
+    local w = start()
+    for _ = 1, 3 do w.RunTimers() end
+    eq(GulliJunkShared.sales, 0, "all sold")
+    w = start()
+    w.Fire("MERCHANT_CLOSED")
+    w.RunTimers()
+    eq(GulliJunkShared.sales, 0, "the vendor closed")
+    w = start()
+    W.reg.pause(true)
+    w.RunTimers()
+    eq(GulliJunkShared.sales, 0, "switched off")
+    -- a vendor that never takes the items: the sale gives up
+    w = Fake(market({ bags = { { ORE, 20 } } }))
+    local ns = Load()
+    ns.Log(ORE, 20, 80, 200)
+    w.Fire("MERCHANT_SHOW")
+    C_Container.UseContainerItem = function() end
+    ns.Sell()
+    for _ = 1, 40 do w.RunTimers() end
+    eq(GulliJunkShared.sales, 0, "given up")
+    GulliJunkShared = nil
+end)
+
 test("a sale counts what went before the vendor closed", function()
     local w = Fake(market({ bags = { { ORE, 20 } } }))
     local ns = Load()

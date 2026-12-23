@@ -1458,9 +1458,19 @@ end
 -- ns.SELL_TRIES times, and a locked one waits.
 ns.SELL_TRIES, ns.SELL_STALL = 5, 24
 local sale
+-- Merchant learns from what the player sells by hand: while the counter it shares is above 0, a
+-- sale is an addon's own.
+local function endSale()
+    local shared = sale.shared
+    sale = nil
+    if shared then shared.sales = math.max(0, (tonumber(shared.sales) or 0) - 1) end
+end
+
 function ns.Sell()
     if not ns.atVendor or ns.paused or sale then return end
-    sale = { tried = {}, gaveUp = {}, idle = 0 }
+    local shared = type(GulliJunkShared) == "table" and GulliJunkShared or nil
+    if shared then shared.sales = (tonumber(shared.sales) or 0) + 1 end
+    sale = { tried = {}, gaveUp = {}, idle = 0, shared = shared }
     local function step()
         -- what went before the vendor closed is counted too
         local o, moved = ns.Owed(), false
@@ -1475,7 +1485,7 @@ function ns.Sell()
                 sale.tried[key], sale.gaveUp[key] = nil, true
             end
         end
-        if not ns.atVendor or ns.paused then sale = nil; refresh(); return end
+        if not ns.atVendor or ns.paused then endSale(); refresh(); return end
         local used = 0
         for _, s in ipairs((ns.ToSell())) do
             if used >= ns.SELL_STEP then break end
@@ -1492,9 +1502,9 @@ function ns.Sell()
             end
         end
         refresh()
-        if used == 0 and next(sale.tried) == nil then sale = nil; return end
+        if used == 0 and next(sale.tried) == nil then endSale(); return end
         sale.idle = moved and 0 or sale.idle + 1
-        if sale.idle >= ns.SELL_STALL then sale = nil; return end
+        if sale.idle >= ns.SELL_STALL then endSale(); return end
         C_Timer.After(0.3, step)
     end
     step()
