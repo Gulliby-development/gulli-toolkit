@@ -42,7 +42,9 @@ C_Item
 C_LootHistory
 C_MajorFactions
 C_Map
+C_MapExplorationInfo
 C_MerchantFrame
+C_Minimap
 C_MountJournal
 C_NamePlate
 C_PartyInfo
@@ -249,6 +251,7 @@ GetPVPRankInfo
 GetPartyAssignment
 GetPetHappiness
 GetPetitionInfo
+GetPlayerFacing
 GetPlayerInfoByGUID
 GetProfessionInfo
 GetProfessions
@@ -310,6 +313,7 @@ GetTrainerServiceCost
 GetTrainerServiceInfo
 GetTrainerServiceSkillReq
 GetTrainerServiceStepIndex
+GetUnitSpeed
 GetWatchedFactionInfo
 GetWeaponEnchantInfo
 GetXPExhaustion
@@ -344,6 +348,8 @@ IsInInstance
 IsInRaid
 IsModifiedClick
 IsMounted
+IsMouseButtonDown
+IsPlayerMoving
 IsPlayerSpell
 IsQuestCompletable
 IsQuestFlaggedCompleted
@@ -379,6 +385,7 @@ Menu
 MerchantFrame
 MerchantItemButton_OnModifiedClick
 Minimap
+MinimapCluster
 MoneyInputFrame_GetCopper
 MoneyInputFrame_SetCopper
 MuteSoundFile
@@ -514,6 +521,7 @@ UnitOnTaxi
 UnitPVPRank
 UnitPlayerControlled
 UnitPopupSharedUtil
+UnitPosition
 UnitPower
 UnitPowerMax
 UnitPowerType

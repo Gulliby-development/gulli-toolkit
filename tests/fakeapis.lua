@@ -48,6 +48,13 @@ function A.CraftProfit(char)
             table.sort(routes, function(a, b) return a.prof < b.prof end)
             return #routes > 0 and { routes = routes } or nil
         end,
+        -- the units the run shown needs (char.needs)
+        Needs = function()
+            if type(char.needs) ~= "table" then return nil end
+            local out = {}
+            for id, n in pairs(char.needs) do out[id] = n end
+            return next(out) and out or nil
+        end,
         MailTaking = function(prof, stages) char.takeFor = { prof = prof, stages = stages } end,
     }
 end

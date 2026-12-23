@@ -96,6 +96,7 @@ LISTS = [
     ("Gulli-Toolkit/Tweaks/Macros.lua", r"local CONJURED\s*=", "keys"),
     ("Gulli-Toolkit/Tweaks/Macros.lua", r"local BUFF\s*=", "first"),
     ("Gulli-Fishing/Core.lua", r"ns\.LURES\s*=", "nth:1"),
+    ("Gulli-Gathering/Nodes.lua", r"ns\.NODES\s*=", "nth:2"),
     ("Gulli-SimpleMacros/Data.lua", r"ns\.ITEMS\s*=", "nth:1"),
     ("Gulli-CraftProfit/Scan.lua", r"ns\.TOOL_ITEMS\s*=", "nth:1"),
     ("Gulli-MyBisList/Core.lua", r"ns\.ENCH_ITEM\s*=", "values"),

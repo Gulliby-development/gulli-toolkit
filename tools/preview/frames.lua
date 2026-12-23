@@ -263,9 +263,9 @@ function Region:CreateTexture(name, layer, _, sub)
     t.__layer, t.__sub = layer or "ARTWORK", sub or 0
     return t
 end
-function Region:CreateLine(name, layer)
+function Region:CreateLine(name, layer, _, sub)
     local t = new("Line", self, name)
-    t.__layer, t.__sub = layer or "ARTWORK", 0
+    t.__layer, t.__sub = layer or "ARTWORK", sub or 0
     return t
 end
 function Region:CreateFontString(name, layer)
@@ -553,6 +553,25 @@ end
 -- A real picture for a texture path, when tools/preview/icons.sh has fetched it.
 local CACHE = (os.getenv("PWD") or ".") .. "/tools/preview/.cache/"
 local function exists(f) local h = io.open(f, "rb"); if h then h:close() return true end end
+-- A picture as a data URL: the browser takes no mask from another file.
+local urls = {}
+local function dataUrl(path)
+    if urls[path] then return urls[path] end
+    local f = io.open(path, "rb")
+    local raw = f and f:read("*a") or ""
+    if f then f:close() end
+    local abc = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    local out = {}
+    for i = 1, #raw, 3 do
+        local a, b, c = raw:byte(i, i + 2)
+        local n = a * 65536 + (b or 0) * 256 + (c or 0)
+        local function sym(shift) local v = math.floor(n / shift) % 64 return abc:sub(v + 1, v + 1) end
+        out[#out + 1] = sym(262144) .. sym(4096) .. (b and sym(64) or "=") .. (c and sym(1) or "=")
+    end
+    urls[path] = "data:image/png;base64," .. table.concat(out)
+    return urls[path]
+end
+
 function picture(path)
     path = tostring(path or ""):lower():gsub("/", "\\")
     local icon = path:match("interface\\icons\\([%w_]+)")
@@ -574,6 +593,10 @@ function picture(path)
     -- texture's own coordinates
     local ej = path:match("interface\\encounterjournal\\ui%-ej%-dungeonbutton%-([%w_]+)")
     if ej and exists(CACHE .. "ej/" .. ej .. ".png") then return CACHE .. "ej/" .. ej .. ".png", true end
+    local zone, tile = path:match("interface\\worldmap\\(%w+)\\(%w+)$")
+    if zone and exists(CACHE .. "worldmap/" .. zone .. "/" .. tile .. ".png") then
+        return CACHE .. "worldmap/" .. zone .. "/" .. tile .. ".png", true
+    end
     local own, dir, name = path:match("interface\\addons\\([%w%-]+)\\(%a+)\\([%w_]+)$")
     if own and (dir == "art" or dir == "banners") then
         local f = CACHE .. "art/" .. own .. "/" .. (dir == "banners" and "banners-" or "") .. name .. ".png"
@@ -697,7 +720,7 @@ local function texHtml(t, rect, prect)
                 box(rect, prect), round, pic, place, c[4] or 1)
         elseif c[1] ~= 1 or c[2] ~= 1 or c[3] ~= 1 or (c[4] or 1) ~= 1 then
             -- the tint multiplies the picture, as in the game; its alpha stays the shape
-            local m = string.format("url('file://%s') %s", pic, place)
+            local m = string.format("url('%s') %s", dataUrl(pic), place)
             return string.format('<div class="tx" style="%s%sbackground:%s, %s;background-blend-mode:multiply;-webkit-mask:%s;mask:%s;opacity:%.3f"></div>',
                 box(rect, prect), round, m, css({ c[1], c[2], c[3], 1 }), m, m, c[4] or 1)
         end

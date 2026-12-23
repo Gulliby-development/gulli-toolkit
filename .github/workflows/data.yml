@@ -48,6 +48,7 @@ jobs:
           python3 tools/partyquests/build_events.py /tmp/questiedb
           python3 tools/autoquest/build_drops.py /tmp/questiedb
           python3 tools/craftsmanswrit/build_data.py /tmp/att
+          python3 tools/gathering/build_data.py /tmp/questiedb /tmp/att
           python3 tools/reminders/build_pets.py /tmp/questiedb /tmp/att /tmp/epm
           if [ -d /tmp/eaf ]; then python3 tools/legacy/build_explore.py /tmp/eaf; fi
           # after craftprofit: it reads Craft Profit's Book.lua and Data.lua

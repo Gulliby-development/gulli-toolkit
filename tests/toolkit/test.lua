@@ -4404,6 +4404,29 @@ test("the newest skin lays out the notices; entries of any copy are read with ca
     assert(angle ~= 200, "a place of another copy still counts, a broken one is skipped")
 end)
 
+test("tooltips of world objects take lines through the Gulli block", function()
+    Fake({})
+    GulliHUD = nil
+    local calls = {}
+    TooltipDataProcessor = { AddTooltipPostCall = function(kind, fn) calls[kind] = fn end }
+    Enum = Enum or {}
+    local old = Enum.TooltipDataType
+    Enum.TooltipDataType = { Item = 0, Spell = 1, Unit = 2, Object = 8 }
+    local S = loadSkin("Gulli-A")
+    S.TipProvider("item", "A", function() end)
+    eq(calls[8], nil, "no hook on objects before a module asks for them")
+    local guid, name
+    S.TipProvider("object", "Gathering", function(g, n) guid, name = g, n; return { { left = "Herbalism 115" } } end)
+    local lines = {}
+    local tt = { AddLine = function(_, s) lines[#lines + 1] = s end, NumLines = function() return 1 end }
+    calls[8](tt, { guid = "GameObject-0-1", lines = { { leftText = "Kingsblood" } } })
+    eq(guid, "GameObject-0-1"); eq(name, "Kingsblood"); eq(lines[1], "Herbalism 115")
+    calls[8] = nil
+    S.TipProvider("object", "Other", function() end)
+    eq(calls[8], nil, "hooked once")
+    TooltipDataProcessor, Enum.TooltipDataType = nil, old
+end)
+
 test("the tooltip block sorts its providers when one comes, not on each show", function()
     Fake({})
     GulliHUD = nil

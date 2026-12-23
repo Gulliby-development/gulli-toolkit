@@ -1,0 +1,358 @@
+-- A fake WoW client for the Gulli-Gathering tests: the shared basics plus the professions, the maps, the
+-- player's place, the minimap and its tracking, loot, corpses and the map's waypoint.
+local FakeApi = dofile("tests/fakeapis.lua")
+local W = {}
+
+local function stub()
+    return setmetatable({}, { __index = function(t, k)
+        if k == "GetWidth" then return function() return rawget(t, "_w") or 400 end end
+        if k == "GetHeight" then return function() return rawget(t, "_h") or 300 end end
+        if k == "SetWidth" then return function(_, v) rawset(t, "_w", v) end end
+        if k == "SetHeight" then return function(_, v) rawset(t, "_h", v) end end
+        if k == "SetSize" then return function(_, w, h) rawset(t, "_w", w); rawset(t, "_h", h or w) end end
+        if k == "SetScale" then return function(_, v) rawset(t, "_scale", v) end end
+        if k == "GetScale" or k == "GetEffectiveScale" then return function() return rawget(t, "_scale") or 1 end end
+        if k == "SetAlpha" then return function(_, v) rawset(t, "_alpha", v) end end
+        if k == "GetAlpha" then return function() return rawget(t, "_alpha") or 1 end end
+        if k == "SetPoint" then return function(_, ...) rawset(t, "_point", { ... }) end end
+        if k == "GetPoint" then return function() return unpack(rawget(t, "_point") or {}) end end
+        if k == "GetNumPoints" then return function() return rawget(t, "_point") and 1 or 0 end end
+        if k == "GetFrameLevel" then return function() return 1 end end
+        if k == "GetCenter" then return function() return 500, 400 end end
+        if k == "GetChildren" or k == "GetRegions" then return function() end end
+        if k == "GetParent" then return function() return rawget(t, "_parent") end end
+        if k == "SetParent" then return function(_, p) rawset(t, "_parent", p) end end
+        if k == "IsForbidden" or k == "IsProtected" or k == "IsMouseOver" then return function() return false end end
+        if k == "IsVisible" then return function() return rawget(t, "_shown") == true end end
+        if k == "GetStringWidth" or k == "GetValue" then return function() return 0 end end
+        if k == "IsShown" then return function() return rawget(t, "_shown") == true end end
+        if k == "Show" then return function() rawset(t, "_shown", true) end end
+        if k == "Hide" then return function() rawset(t, "_shown", false) end end
+        if k == "SetShown" then return function(_, v) rawset(t, "_shown", v and true or false) end end
+        if k == "IsEnabled" then return function() return rawget(t, "_enabled") ~= false end end
+        if k == "SetEnabled" then return function(_, v) rawset(t, "_enabled", v and true or false) end end
+        if k == "GetText" then return function() return rawget(t, "_text") end end
+        if k == "SetText" then return function(_, v) rawset(t, "_text", v) end end
+        if k == "GetNumber" then return function() return tonumber(rawget(t, "_text")) or 0 end end
+        if k == "SetScript" then return function(_, n, f) rawset(t, "_" .. n, f) end end
+        if k == "HookScript" then return function(_, n, f) rawset(t, "_" .. n, f) end end
+        if k == "GetScript" then return function(_, n) return rawget(t, "_" .. n) end end
+        if k == "SetAttribute" then return function(_, n, v) rawget(t, "_attr")[n] = v end end
+        if k == "GetAttribute" then return function(_, n) return rawget(t, "_attr")[n] end end
+        if k == "GetName" then return function() return rawget(t, "_name") end end
+        if k == "RegisterEvent" then return function(_, e) rawget(t, "_events")[e] = true end end
+        if k == "UnregisterEvent" then return function(_, e) rawget(t, "_events")[e] = nil end end
+        return function() return stub() end
+    end })
+end
+W.stub = stub
+
+-- The globals every Gulli module uses. spec: locale, level, class, now, combat.
+function W.Base(spec)
+    W.frames, W.printed, W.timers, W.tickers = {}, {}, {}, {}
+    W.now = spec.now or 100000
+    W.combat = spec.combat or false
+    W.level = spec.level or 60
+    GetLocale = function() return spec.locale or "enUS" end
+    UnitName = function(u) if u == "player" then return spec.name or "Tester" end end
+    UnitClass = function() return "Priest", spec.class or "PRIEST", 5 end
+    UnitLevel = function(u) if u == "player" then return W.level end return 60 end
+    UnitRace = function() return "Human", spec.race or "Human" end
+    UnitFactionGroup = function() return spec.faction or "Alliance" end
+    GetRealmName = function() return "Realm" end
+    InCombatLockdown = function() return W.combat end
+    time = function() return W.now end
+    GetTime = function() return W.now end
+    SlashCmdList = {}
+    CreateFrame = function(_, name)
+        local f = stub()
+        rawset(f, "_events", {})
+        rawset(f, "_attr", {})
+        rawset(f, "_name", name)
+        W.frames[#W.frames + 1] = f
+        return f
+    end
+    UIParent, GameTooltip, UISpecialFrames = stub(), stub(), {}
+    tinsert, tremove, wipe = table.insert, table.remove, function(t) for k in pairs(t) do t[k] = nil end return t end
+    strtrim = function(s) return (s or ""):match("^%s*(.-)%s*$") end
+    C_Timer = { After = function(d, fn) W.timers[#W.timers + 1] = { at = W.now + (d or 0), fn = fn } end,
+                NewTicker = function(every, fn)
+                    local t = { every = every, fn = fn }
+                    t.Cancel = function() t.gone = true end
+                    W.tickers[#W.tickers + 1] = t
+                    return t
+                end }
+    W.hooks = {}
+    hooksecurefunc = function(t, name, fn)
+        if type(t) == "string" then W.hooks[t] = name return end
+        local was = t[name]
+        rawset(t, name, function(...)
+            local out = { was(...) }
+            fn(...)
+            return unpack(out)
+        end)
+    end
+    PlaySound = function() end
+    SOUNDKIT = {}
+    RAID_CLASS_COLORS = nil
+    issecretvalue = nil
+    ChatFrame_OpenChat = function() end
+    print = function(...) W.printed[#W.printed + 1] = table.concat({ ... }, " ") end
+    GulliToolkit = nil
+end
+
+-- Runs the addon files in TOC order with one shared addon table, then ADDON_LOADED.
+function W.Load(addon, files)
+    local ns = {}
+    -- the game layer loads first, as in every TOC
+    if files[1] ~= "Game.lua" and io.open(addon .. "/Game.lua") then
+        assert(loadfile(addon .. "/Game.lua"))(addon, ns)
+    end
+    for _, f in ipairs(files) do
+        assert(loadfile(addon .. "/" .. f))(addon, ns)
+    end
+    W.Fire("ADDON_LOADED", addon)
+    return ns
+end
+
+-- Sends an event to every frame that registered it (ADDON_LOADED always).
+function W.Fire(event, ...)
+    for _, f in ipairs(W.frames) do
+        local on = rawget(f, "_OnEvent")
+        if on and (event == "ADDON_LOADED" or rawget(f, "_events")[event]) then on(f, event, ...) end
+    end
+end
+
+-- Runs the timers that are due by now.
+function W.RunTimers()
+    local t = W.timers
+    W.timers = {}
+    for _, x in ipairs(t) do
+        if x.at <= W.now then x.fn() else W.timers[#W.timers + 1] = x end
+    end
+end
+
+-- Every language has every English key, with the same placeholders, and no extra key.
+function W.CheckLocales(ns)
+    for _, tag in ipairs(ns.TAGS) do
+        local t = ns.T[tag]
+        assert(t, "no table for " .. tag)
+        for key, text in pairs(ns.T.en) do
+            assert(t[key], tag .. " misses " .. key)
+            for _, p in ipairs({ "%%d", "%%s" }) do
+                local _, a = text:gsub(p, "")
+                local _, b = t[key]:gsub(p, "")
+                assert(a == b, tag .. "." .. key .. " placeholders differ")
+            end
+        end
+        for key in pairs(t) do assert(ns.T.en[key], tag .. " has an extra key " .. key) end
+    end
+end
+
+-- A tiny test runner: W.test(name, fn), W.eq(a, b, what), W.finish().
+local failed, count = 0, 0
+function W.test(name, fn)
+    count = count + 1
+    local ok, err = pcall(fn)
+    if ok then io.write("ok   ", name, "\n")
+    else failed = failed + 1; io.write("FAIL ", name, "\n     ", tostring(err), "\n") end
+end
+function W.eq(a, b, what)
+    if a ~= b then error((what or "value") .. ": expected " .. tostring(b) .. ", got " .. tostring(a), 2) end
+end
+function W.finish()
+    io.write(string.format("%d/%d passed\n", count - failed, count))
+    os.exit(failed == 0 and 0 or 1)
+end
+
+-- spec: herb, ore, skin (rank, or { rank, cap, bonus }), map (the uiMapID the player is on), east, north,
+-- world (continent), facing, items, prices (item id -> copper), tracking ("herb", "ore" or an other's name),
+-- finders ({ herb = true, ore = true }), mounted, dead, resting, instance, moving, casting, db, cdb, hub.
+local LINE = { herb = 182, ore = 186, skin = 393 }
+W.LINE_NAME = { [182] = "Herbalism", [186] = "Mining", [393] = "Skinning" }
+function Fake(spec)
+    spec = spec or {}
+    W.Base(spec)
+    W.map, W.east, W.north, W.world, W.facing = spec.map or 1411, spec.east, spec.north, spec.world or 1, spec.facing or 0
+    W.mounted, W.dead, W.resting, W.instance = spec.mounted or false, spec.dead or false, spec.resting or false, spec.instance or false
+    W.moving, W.casting, W.taxi = spec.moving or false, spec.casting, false
+    W.pins, W.cleared, W.toasts, W.notes, W.maps, W.way = {}, 0, {}, {}, {}, nil
+    W.skill = {}
+    for kind, line in pairs(LINE) do
+        local s = spec[kind]
+        if s then W.skill[line] = type(s) == "table" and s or { s, 300, 0 } end
+    end
+    C_SkillInfo = { GetSkillLineInfoByID = function(line)
+        local s = W.skill[line]
+        return s and { rank = s[1], maxRank = s[2], modifier = s[3] or 0, name = W.LINE_NAME[line] } or nil
+    end }
+    C_Item = {
+        GetItemNameByID = function(id) return "Item" .. id end,
+        GetItemIconByID = function(id) return "icon" .. id end,
+        GetItemQualityByID = function() return 1 end,
+        RequestLoadItemDataByID = function() end,
+        GetItemCount = function() return 0 end,
+    }
+    W.prices = spec.prices
+    Auctionator = spec.prices and { API = { v1 = {
+        GetAuctionPriceByItemID = function(_, id) return W.prices[id] end,
+        GetAuctionAgeByItemID = function() return 0 end,
+    } } } or nil
+    -- the zone names are the ids; a city or a cave says its zone as its parent
+    W.parents = spec.parents or {}
+    C_Map = {
+        GetBestMapForUnit = function() return W.map end,
+        GetMapInfo = function(id)
+            if id == 1414 or id == 1415 then return { mapType = 2, name = "Continent", mapID = id, parentMapID = 947 } end
+            if id == 947 then return { mapType = 1, name = "Azeroth", mapID = id, parentMapID = 0 } end
+            return { mapType = 3, name = "Zone" .. id, mapID = id, parentMapID = W.parents[id] or 1414 }
+        end,
+        GetMapLevels = function(id) local t = (spec.levels or {})[id] if t then return t[1], t[2] end return 0, 0 end,
+        GetWorldPosFromMapPos = function() return nil end,
+        GetPlayerMapPosition = function() return nil end,
+        GetAreaInfo = function(id) return "Area" .. id end,
+        SetUserWaypoint = function(p) W.pins[#W.pins + 1] = p; W.way = p end,
+        GetUserWaypoint = function() return W.way and { uiMapID = W.way.map, position = { x = W.way.x, y = W.way.y } } end,
+        ClearUserWaypoint = function() W.cleared = W.cleared + 1; W.way = nil end,
+        OpenWorldMap = function(id) W.maps[#W.maps + 1] = id end,
+    }
+    UiMapPoint = { CreateFromCoordinates = function(id, x, y) return { map = id, x = x, y = y } end }
+    C_SuperTrack = { SetSuperTrackedUserWaypoint = function() end }
+    OpenWorldMap = function(id) W.tainted = id end
+    -- the game gives north, then west
+    UnitPosition = function(u) if u == "player" and W.north then return W.north, -W.east, 0, W.world end end
+    GetPlayerFacing = function() return W.facing end
+    GetUnitSpeed = function() return W.moving and 7 or 0, 7, 0, 0 end
+    IsPlayerMoving = function() return W.moving end
+    IsMounted = function() return W.mounted end
+    IsResting = function() return W.resting end
+    IsInInstance = function() return W.instance, W.instance and "party" or "none" end
+    IsShiftKeyDown = function() return false end
+    UnitIsDeadOrGhost = function(u) if u == "player" then return W.dead end local n = W.units[u] return n ~= nil and n.dead == true end
+    UnitIsDead = function(u) local n = W.units[u] return n ~= nil and n.dead == true end
+    UnitOnTaxi = function() return W.taxi end
+    UnitAffectingCombat = function() return W.combat end
+    UnitCastingInfo = function() return W.casting end
+    UnitChannelInfo = function() return nil end
+    -- units: token -> { guid, name, level, dead, skin (the game's tooltip says so), hostile }
+    W.units = spec.units or {}
+    UnitExists = function(u) return u == "player" or W.units[u] ~= nil end
+    UnitGUID = function(u) if u == "player" then return "Player-1-00000001" end return W.units[u] and W.units[u].guid end
+    UnitCanAttack = function(_, u) return W.units[u] ~= nil and W.units[u].hostile == true end
+    UnitName = function(u) if u == "player" then return spec.name or "Tester" end return W.units[u] and W.units[u].name end
+    UnitLevel = function(u) if u == "player" then return W.level end return W.units[u] and W.units[u].level or 0 end
+    UnitIsPlayer = function(u) return u == "player" end
+    CheckInteractDistance = function(u) return not (W.units[u] and W.units[u].far) end
+    UnitCreatureType = function() return "Beast", 1 end
+    UnitPlayerControlled = function() return false end
+    IsAltKeyDown = function() return W.alt == true end
+    IsMouseButtonDown = function() return false end
+    GetCursorPosition = function() return 0, 0 end
+    CreateVector2D = function(x, y) return { x = x, y = y } end
+    UNIT_SKINNABLE_LEATHER = "Skinnable"
+    C_TooltipInfo = { GetUnit = function(u)
+        local n = W.units[u]
+        return n and { lines = { { leftText = n.name }, { leftText = n.skin and UNIT_SKINNABLE_LEATHER or "Corpse" } } } or nil
+    end }
+    -- the game's finder: one active at a time
+    W.finders = {}
+    local have = spec.finders or { herb = spec.herb ~= nil, ore = spec.ore ~= nil }
+    W.finders[1] = { name = "Repair", type = "other", texture = 1 }
+    if have.herb then W.finders[#W.finders + 1] = { name = "Find Herbs", type = "spell", spellID = 2383, texture = 2, kind = "herb" } end
+    if have.ore then W.finders[#W.finders + 1] = { name = "Find Minerals", type = "spell", spellID = 2580, texture = 3, kind = "ore" } end
+    W.tracking, W.swaps = spec.tracking, {}
+    C_Minimap = {
+        GetNumTrackingTypes = function() return #W.finders end,
+        GetTrackingInfo = function(i)
+            local t = W.finders[i]
+            return t and { name = t.name, texture = t.texture, type = t.type, spellID = t.spellID, active = t.kind ~= nil and t.kind == W.tracking }
+        end,
+        SetTracking = function(i, on)
+            local t = W.finders[i]
+            W.swaps[#W.swaps + 1] = t.kind
+            if not W.refuse then W.tracking = on and t.kind or nil end
+        end,
+        GetViewRadius = function() return 233 end,
+    }
+    C_Spell = {
+        GetSpellCooldown = function() return { isActive = W.cooling == true, startTime = 0, duration = 0 } end,
+        GetSpellName = function(id) return "Spell" .. id end,
+        GetSpellInfo = function(id) return { name = "Spell" .. id, spellID = id } end,
+        GetSpellTexture = function(id) return "spell" .. id end,
+    }
+    IsPlayerSpell = function(id) return (id == 2383 and have.herb) or (id == 2580 and have.ore) or false end
+    -- loot: a list of source GUIDs, one per slot
+    W.loot = {}
+    GetNumLootItems = function() return #W.loot end
+    GetLootSourceInfo = function(i) return W.loot[i], 1 end
+    GetLootSlotLink = function(i) return "|Hitem:765|h[Silverleaf]|h" end
+    GetLootSlotInfo = function() return "icon", "Silverleaf", 2, nil, 1 end
+    IsFishingLoot = function() return false end
+    Minimap = W.stub()
+    rawset(Minimap, "_w", 140); rawset(Minimap, "_h", 140); rawset(Minimap, "_shown", true)
+    rawset(Minimap, "_point", { "TOPRIGHT", UIParent, "TOPRIGHT", -10, -10 })
+    rawset(Minimap, "_zoom", 0)
+    rawset(Minimap, "GetZoom", function(m) return rawget(m, "_zoom") end)
+    rawset(Minimap, "SetZoom", function(m, z) rawset(m, "_zoom", z) end)
+    rawset(Minimap, "GetZoomLevels", function() return 6 end)
+    rawset(Minimap, "IsMouseEnabled", function() return true end)
+    rawset(Minimap, "IsMouseWheelEnabled", function() return true end)
+    for _, key in ipairs({ "ZoomIn", "ZoomOut", "ZoomHitArea" }) do rawset(Minimap, key, W.stub()) end
+    MinimapCluster, MinimapBackdrop = W.stub(), W.stub()
+    rawset(MinimapCluster, "ZoneTextButton", W.stub())
+    rawset(MinimapCluster, "Tracking", W.stub())
+    rawset(MinimapBackdrop, "ExternalEventURLButton", W.stub())
+    WorldMapFrame, TomTom, GulliHUD = nil, nil, nil
+    W.bindings = {}
+    SetOverrideBindingClick = function(owner, _, key, name) W.bindings[key] = { owner = owner, name = name } end
+    ClearOverrideBindings = function(owner)
+        for k, b in pairs(W.bindings) do if b.owner == owner then W.bindings[k] = nil end end
+    end
+    FakeApi.CraftProfit(type(spec.needs) == "table" and { needs = spec.needs } or nil)
+    if spec.needs and not GulliCraftProfit then GulliCraftProfit = { api = 1, Needs = function() return spec.needs end } end
+    GulliGatheringDB, GulliGatheringCharDB = spec.db, spec.cdb
+    if spec.hub then
+        GulliToolkit = { Register = function(t)
+            W.registered = t
+            if spec.hubPaused then t.pause(true) end -- paused before the reload: told while the files still load
+        end,
+                         Notify = function(key, text) W.notes[#W.notes + 1] = { key, text } end }
+    end
+    return W
+end
+
+-- Let the clock run: the timers that come due and every ticker's steps.
+function W.Pass(seconds, step)
+    step = step or 0.5
+    local stop = W.now + seconds
+    while W.now < stop do
+        W.now = W.now + step
+        W.RunTimers()
+        for _, t in ipairs(W.tickers) do
+            if not t.gone then
+                t.at = t.at or (W.now - step + t.every)
+                if W.now >= t.at - 1e-6 then t.at = W.now + t.every; t.fn(t) end
+            end
+        end
+    end
+end
+
+W.FILES = { "Locales.lua", "Nodes.lua", "Data.lua", "Routes.lua", "Core.lua", "Loop.lua", "Track.lua", "Skin.lua",
+    "FarmMap.lua", "Pins.lua", "Panel.lua", "UI.lua" }
+function Load()
+    local ns = W.Load("Gulli-Gathering", W.FILES)
+    ns.Skin.Toast = function(o) W.toasts[#W.toasts + 1] = o return o end
+    return ns
+end
+-- Loaded, in the world, and the moment after the loading screen has passed.
+function Enter()
+    local ns = Load()
+    W.Fire("PLAYER_LOGIN")
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    W.Pass(3)
+    return ns
+end
+
+dofile("tests/protected.lua")(W)
+
+return W

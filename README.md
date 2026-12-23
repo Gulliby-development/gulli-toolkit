@@ -53,6 +53,7 @@
 | [Simple Macros](docs/simplemacros/README.md) | Ready macros for your class, made for you and kept up to date: heals and DoTs under the mouse, kicks and control on the focus, channels that are not cut, with options for each macro. | `/gsm` |
 | [Atlas Treasury](docs/treasury/README.md) | A catalog of what the game gives outside the dungeons: every recipe of every profession in blocks by slot or skill tier (also where an enchant goes), with where it comes from; what each reputation gives at each standing, the trade camp's patterns by profession; what the Undermine Trader sells for Reals; the rare and epic world drops by slot, type and level, with the tier 0 pieces you can buy; the PvP gear by rank; the Darkmoon Faire's deck trinkets, ticket goods and hand-ins; and a wish list of them all, with what it costs and a Buy button at the vendor. | `/gtr` |
 | [Buff Advisor](docs/buffadvisor/README.md) | What to drink and eat for your class, spec and raid boss: the kit slot by slot with what your bags hold and where to get the rest, who in the raid lacks food or elixirs, every consumable by effect, and a button on the screen that uses the next thing. | `/gba` |
+| [Gathering](docs/gathering/README.md) | Herbs, ore and skins: every place on your maps, a loop through each zone picked by skill, gold or what your crafts need, the next stop on the screen, a big see-through farm map, and a word when tracking switched off or a body can be skinned. | `/ggt` |
 
 ## Features
 

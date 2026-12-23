@@ -5285,6 +5285,41 @@ test("GulliCraftProfit gives the professions and learned recipes as copies (audi
     eq(ns.char.profs.Alchemy.recipes[11].r[7], 2, "a copy")
 end)
 
+test("GulliCraftProfit.Needs gives what the run shown needs, as a copy, and nothing without one", function()
+    local n = twoStages()
+    eq(GulliCraftProfit.Needs(), nil, "no run calculated")
+    n.db.prefs.target = 225
+    n.Toggle(); n.Calculate()
+    local needs = GulliCraftProfit.Needs()
+    assert(needs and next(needs), "the run's reagents")
+    -- still to get: without what the bags hold and what the crafts made used up
+    local all, have = n.RunNeeds(n.view.state, n.view.route), n.HaveFor(n.view.state)
+    for id, k in pairs(all) do
+        local left = math.ceil(k - have(id))
+        eq(needs[id], left > 0 and left or nil)
+    end
+    local rid, r
+    for k, x in pairs(n.view.state.recipes) do
+        for reagent in pairs(x.r or {}) do if needs[reagent] and needs[reagent] > x.r[reagent] then rid, r = k, reagent end end
+    end
+    assert(rid, "a recipe of the run")
+    n.view.made = { [rid] = 1 }
+    eq(GulliCraftProfit.Needs()[r], needs[r] - n.view.state.recipes[rid].r[r], "a craft made used its reagents")
+    n.view.made = nil
+    local old = n.HaveFor
+    n.HaveFor = function() return function(id) return id == r and 100000 or 0 end end
+    eq(GulliCraftProfit.Needs()[r], nil, "all there: nothing left to get")
+    n.HaveFor = old
+    local id = next(needs)
+    needs[id] = -1
+    assert(GulliCraftProfit.Needs()[id] > 0, "a copy")
+    n.paused = true
+    eq(GulliCraftProfit.Needs(), nil, "paused")
+    n.paused = false
+    n.view.state.sim = true
+    eq(GulliCraftProfit.Needs(), nil, "a simulation is no plan")
+end)
+
 -- ---------- the route's things in the mailbox, stage by stage ----------
 
 local function stageGame()

@@ -1,0 +1,86 @@
+<p align="center"><img src="icon.png" alt="" width="96"></p>
+
+<h1 align="center">Gulli-Gathering</h1>
+
+<p align="center"><b>Herbs, ore and skins: where to go at your skill, and a loop that takes you there.</b></p>
+
+<p align="center">
+  <a href="https://github.com/Gulliby-development/gulli-toolkit/releases"><img src="https://img.shields.io/github/v/release/Gulliby-development/gulli-toolkit?filter=Gathering-*&label=download&color=d9a441&style=for-the-badge" alt="Download the latest release"></a>
+  <img src="https://img.shields.io/badge/WoW-Forever-17302d?style=for-the-badge" alt="For WoW Forever">
+  <img src="https://img.shields.io/badge/languages-8-17302d?style=for-the-badge" alt="8 languages">
+</p>
+
+<p align="center"><img src="window.png" alt="The window: zones on the left, the loop of the chosen zone on the right" width="760"></p>
+
+---
+
+You ride through a zone and hope for a yellow dot. Gathering knows where herbs and ore grow. It picks the zone that is best for you now and leads you from place to place.
+
+## Features
+
+- **Where to go.** All zones in one list, the best one first. Pick what counts: skill points, gold from the auction house, or what your route in Craft Profit still needs.
+- **A loop for every zone.** Each zone has ready loops for herbs, for ore and for both. You see how many places a loop has and how long one round takes. Untick a herb or an ore you do not want, and the loop leaves its places out.
+- **Lead me.** The addon starts at the nearest point of the loop. A small panel shows the next place, how far it is and what grows there. The game's own waypoint stands on it. You can turn the loop around, skip a place, and leave the loop for a while: the panel shows the way back.
+- **Your skill in colours.** Every place shows if it gives skill always, often, rarely or never. The mark has a shape too, not only a colour. What you cannot gather yet stays hidden until you ask for it.
+- **On both maps.** The places and the loop are on the zone map and at the minimap. A place you gathered a moment ago stays pale and out of the loop for ten minutes.
+- **Farm map.** A key you set in Settings makes the minimap big and see-through, in the middle of the screen, so you see the road and the dots at once. It can open by itself when you mount. In a fight it hides or fades. A small cross closes it.
+- **Find Herbs and Find Minerals in turn.** The game can only search for one of them at a time. If you have both professions, the addon can change between them while you ride. This is off at first, because each change takes a global cooldown.
+- **Short reminders.** The search went off after a death. A looted body near you can be skinned. A trainer can teach you the next rank. Each one has its own switch.
+- **A guide book.** Every herb and ore with the skill it needs, its price and the zones where it grows most.
+- **Tooltips.** A herb, an ore or a beast in the world shows the skill it needs and how many of its items you still want.
+
+<p align="center"><img src="book.png" alt="The guide book: every herb and ore, and where it grows most" width="760"></p>
+
+<p align="center"><img src="next.png" alt="The panel with the next places on the loop" width="300"></p>
+
+## Install
+
+**With [Runeloader](https://github.com/Gulliby-development/runeloader)** (Android): install **Gulli Toolkit**. Gathering comes with it.
+
+**By hand:** download `Gulli-Gathering-<version>-forever.zip` from the [releases](https://github.com/Gulliby-development/gulli-toolkit/releases) and unpack it into `Interface/AddOns`. Then type `/reload`.
+
+## How to use it
+
+1. Type `/ggt`. The zones that suit your skill are on the left.
+2. Click a zone. The map shows its loop.
+3. Press **Lead me** and follow the panel. **Stop** ends it.
+
+Commands: `/ggt` opens the window, `/ggt lead` leads along the best loop of your zone, `/ggt stop` ends it, `/ggt farm` opens the farm map.
+
+## FAQ
+
+<details>
+<summary><b>I am at the place and nothing is there.</b></summary>
+
+The map shows places where a herb or an ore can grow. Not all of them have something at the same moment, and another player may have been faster. The game's yellow dot on the minimap shows what stands there now.
+</details>
+
+<details>
+<summary><b>Some herbs do not show.</b></summary>
+
+What needs more skill than you have is hidden at first. Open **Settings** and turn on **Above my skill**.
+</details>
+
+<details>
+<summary><b>The Gold list is empty.</b></summary>
+
+Prices come from an addon that reads the auction house, such as Gulli Vendor Flip or Auctionator. Read the auction house once with it.
+</details>
+
+<details>
+<summary><b>What does "For crafting" show?</b></summary>
+
+Zones with the herbs and ores your route in Gulli Craft Profit still needs. Calculate a route there first.
+</details>
+
+<details>
+<summary><b>Is there a list of zones for skinning?</b></summary>
+
+Not yet. For skinning there is the reminder about bodies near you and the line in the tooltip of a beast.
+</details>
+
+<details>
+<summary><b>Is it tested in the game?</b></summary>
+
+Not yet in WoW Forever itself. It is tested on a fake game client. If something does not work, tell us on GitHub.
+</details>
