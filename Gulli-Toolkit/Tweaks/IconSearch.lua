@@ -12,7 +12,7 @@ local running, hooked = false, false
 local states = {} -- picker frame -> { orig, filtered, box, empty }
 local hay -- icon -> lower-case names, built when a picker shows
 
-local function lower(s) return type(s) == "string" and s:lower() or nil end
+local function lower(s) return type(s) == "string" and ns.Game.Fold(s) or nil end
 
 local function add(t, icon, name)
     name = lower(name)

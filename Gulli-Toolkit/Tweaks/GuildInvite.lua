@@ -17,15 +17,17 @@ end
 -- The name a menu is about, or nil when it is no player, the player, or not readable.
 function ns.InviteName(context)
     if type(context) ~= "table" then return nil end
-    local name = context.name
-    if not readable(name) and context.unit and UnitIsPlayer and UnitIsPlayer(context.unit) then
-        local n, realm = UnitName(context.unit)
-        if readable(n) then name = (readable(realm) and (n .. "-" .. realm)) or n end
-    end
-    if not readable(name) then return nil end
     if context.unit and UnitIsPlayer and not UnitIsPlayer(context.unit) then return nil end
-    local me = UnitName("player")
-    if name:match("^([^%-]+)") == me then return nil end
+    -- The whole name with its surname: the first name alone may be another player's.
+    local name = context.unit and ns.Game.FullName(context.unit)
+    if not readable(name) then
+        -- A name from the chat or a list: the game itself knows how it goes with its surname.
+        local whole = UnitPopupSharedUtil and UnitPopupSharedUtil.GetFullPlayerName
+        local ok, full = false, nil
+        if whole and readable(context.name) then ok, full = pcall(whole, context) end
+        name = ok and readable(full) and full or context.name
+    end
+    if not readable(name) or ns.Game.IsMe(name) then return nil end
     return name
 end
 

@@ -16,6 +16,14 @@ local function sellPrice(link)
     return tonumber(price)
 end
 
+-- What a vendor pays for reward i as the quest gives it: a stack counts whole.
+local function rewardPrice(i)
+    local price = sellPrice(GetQuestItemLink and GetQuestItemLink("choice", i))
+    if not price then return nil end
+    local n = GetQuestItemInfo and select(3, GetQuestItemInfo("choice", i))
+    return price * math.max(tonumber(n) or 1, 1)
+end
+
 -- The index of the dearest reward, or nil when there is no choice, a price is not known yet or
 -- every reward sells for nothing.
 function ns.BestReward(prices, n)
@@ -43,7 +51,7 @@ local function mark()
     clear()
     local n = GetNumQuestChoices and GetNumQuestChoices() or 0
     local prices = {}
-    for i = 1, n do prices[i] = sellPrice(GetQuestItemLink and GetQuestItemLink("choice", i)) end
+    for i = 1, n do prices[i] = rewardPrice(i) end
     local at, waiting = ns.BestReward(prices, n)
     if not at then return nil, waiting end
     local b = button(at)

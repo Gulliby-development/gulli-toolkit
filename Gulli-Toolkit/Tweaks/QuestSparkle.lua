@@ -170,7 +170,7 @@ end
 
 -- Objective text without its counter and edges: "0/6 Untainted Soil" -> "untainted soil".
 function Q.Normalize(text)
-    text = text:lower():gsub("\194\160", " "):gsub("\226\128\153", "'")
+    text = ns.Game.Fold(text):gsub("\194\160", " "):gsub("\226\128\153", "'")
     text = text:gsub("%d+%s*/%s*%d+", "")
     text = text:gsub("^[%s:%-]+", ""):gsub("[%s:%-]+$", "")
     return text
@@ -284,22 +284,7 @@ end
 
 Q.LOOT_WORDS_EN = "chest,crate,box,coffer,strongbox,footlocker,lockbox,cache,trunk,treasure,-mailbox"
 
--- Lower case for Latin-1 and Cyrillic letters too, which string.lower leaves alone.
-function Q.Fold(text)
-    text = text:lower()
-    text = text:gsub("\195([\128-\158])", function(c)
-        local b = c:byte()
-        if b == 151 then return "\195" .. c end
-        return "\195" .. string.char(b + 32)
-    end)
-    text = text:gsub("\208([\144-\175])", function(c)
-        local b = c:byte()
-        if b < 160 then return "\208" .. string.char(b + 32) end
-        return "\209" .. string.char(b - 32)
-    end)
-    text = text:gsub("\208\129", "\209\145")
-    return text
-end
+Q.Fold = ns.Game.Fold
 
 local function wordList(text)
     local list = {}

@@ -146,7 +146,7 @@ end
 local function moduleWindow(row)
     local fn = row.info and row.info.window
     if type(fn) ~= "function" then return nil end
-    local ok, win = pcall(fn)
+    local ok, win = ns.Try(row.key, fn)
     if not ok or type(win) ~= "table" or type(win.Dock) ~= "function" then return nil end
     local size = win.size or {}
     if (size[1] or 0) > HOST_W or (size[2] or 0) > HOST_H then return nil end
@@ -1141,7 +1141,7 @@ end
 
 local function nudgeScale(step)
     if type(GulliToolkitDB) ~= "table" then GulliToolkitDB = {} end
-    local v = (GulliToolkitDB.scale or 1) + step
+    local v = (tonumber(GulliToolkitDB.scale) or 1) + step
     GulliToolkitDB.scale = math.max(0.7, math.min(1.3, math.floor(v * 10 + 0.5) / 10))
     applyScale()
 end
@@ -2713,7 +2713,7 @@ function ns.PinTip(row)
     -- a module's own lines (Chores: what is ready on which character), at most ten
     local info = row.info
     if info and type(info.tip) == "function" then
-        local ok, more = pcall(info.tip)
+        local ok, more = ns.Try(row.key, info.tip)
         if ok and type(more) == "table" then
             for i, l in ipairs(more) do
                 if i > 10 then break end
@@ -2745,7 +2745,7 @@ local function pinButton(key)
             local info = self.row and self.row.info
             if not info then return end
             if mouse == "RightButton" and type(info.alt) == "table" and type(info.alt.run) == "function" then
-                pcall(info.alt.run)
+                ns.Try(self.row.key, info.alt.run)
             else
                 info.open()
             end
@@ -2822,7 +2822,9 @@ local function unlockDB()
     if type(GulliToolkitDB.unlock) ~= "table" then GulliToolkitDB.unlock = {} end
     local u = GulliToolkitDB.unlock
     if u.snap == nil then u.snap = true end
-    if not u.step then u.step = 32 end
+    local known
+    for _, s in ipairs(STEPS) do known = known or u.step == s end
+    if not known then u.step = 32 end
     return u
 end
 
@@ -2876,7 +2878,7 @@ local function moverOf(fr)
     local list = info and info.frames
     for _, d in ipairs(type(list) == "table" and list or {}) do
         if (d.key or fr.module) == fr.key and type(d.frame) == "function" then
-            local ok, f = pcall(d.frame)
+            local ok, f = ns.Try(fr.module, d.frame)
             return ok and type(f) == "table" and rawget(f, "mover") or nil
         end
     end

@@ -56,8 +56,9 @@ end
 -- goes back.
 function ns.TweakCVarsCleanup()
     for name, s in pairs(store()) do
-        local t = ns.Tweak and ns.Tweak(s.owner)
-        if not (t and t.running) then ns.TweakCVarRestore(name) end
+        local t = type(s) == "table" and ns.Tweak and ns.Tweak(s.owner)
+        if type(s) ~= "table" then store()[name] = nil   -- a broken save
+        elseif not (t and t.running) then ns.TweakCVarRestore(name) end
     end
 end
 

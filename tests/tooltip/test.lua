@@ -408,4 +408,39 @@ test("Max stack: how many fit in one slot, only for items that stack, behind its
     assert(not find(1), "the switch takes it away")
 end)
 
+test("another module that is not ready or breaks never costs a line for good", function()
+    Fake({ items = { [1] = { "Linen", 20, 13 } } })
+    local ns = Load(true)
+    local oldC, oldJ = GulliCraftProfit, GulliDungeonJournal
+    GulliCraftProfit = { Learned = function() error("not ready") end }
+    eq(#ns.ReagentFor(1), 0)
+    GulliCraftProfit = { Learned = function() return { { reagents = { { 1, 2 } }, name = "Bolt", prof = "Tailoring" } } end }
+    local n = 0
+    for _ in pairs(ns.ReagentFor(1)) do n = n + 1 end
+    assert(n > 0, "asked again")
+    GulliDungeonJournal = { DropsOf = function() return { { boss = "Rag", key = "X", pct = 1 } } end,
+                            Name = function() error("x") end, Wished = function() error("y") end }
+    assert(#ns.DropLines(1) > 0, "the drop shows without the name of its dungeon")
+    GulliCraftProfit, GulliDungeonJournal = oldC, oldJ
+end)
+
+test("the quality border goes when the tooltip shows something else", function()
+    Fake({ items = { [1] = { "Sword", 1, 100 }, [2] = { "Rag", 1, 1 } } })
+    local ns = Load(true)
+    ns.db.quality = true
+    local was, colors = C_Item.GetItemInfo, ITEM_QUALITY_COLORS
+    ITEM_QUALITY_COLORS = { [4] = { r = 0.6, g = 0.2, b = 0.9 } }
+    C_Item.GetItemInfo = function(id) return "x", "x", id == 1 and 4 or 0 end
+    local r, cleared
+    local tt = { NineSlice = { SetBorderColor = function(_, x) r = x end },
+                 HookScript = function(_, what, fn) assert(what == "OnTooltipCleared" and not cleared); cleared = fn end }
+    ns.PaintBorder(tt, 1)
+    eq(r, 0.6)
+    cleared(tt)
+    eq(r, 1, "a spell after the epic has a plain border")
+    ns.PaintBorder(tt, 1); ns.PaintBorder(tt, 2)
+    eq(r, 1, "a grey item too")
+    C_Item.GetItemInfo, ITEM_QUALITY_COLORS = was, colors
+end)
+
 W.finish()
