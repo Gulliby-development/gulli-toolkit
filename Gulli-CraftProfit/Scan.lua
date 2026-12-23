@@ -2333,11 +2333,21 @@ GulliCraftProfit = {
         end
         return out
     end,
-    -- item id -> units the run shown needs (Gathering picks the loop that brings them); nil without
-    -- a run, for a simulation and while paused.
+    -- item id -> units the run shown still has to get (Gathering picks the loop that brings them): what
+    -- the bags, the bank and the mail hold, and what its crafts used up already, is off. nil without a
+    -- run, for a simulation and while paused.
     Needs = function()
         local v = ns.view
         if ns.paused or not v or not v.route or not v.state or v.state.sim or #v.route == 0 then return nil end
-        return ns.RunNeeds(v.state, v.route)
+        local out, have = ns.RunNeeds(v.state, v.route), ns.HaveFor(v.state)
+        for rid, n in pairs(v.made or {}) do
+            local r = v.state.recipes[rid]
+            for id, k in pairs(r and r.r or {}) do if out[id] then out[id] = out[id] - k * n end end
+        end
+        for id, n in pairs(out) do
+            n = math.ceil(n - have(id))
+            out[id] = n > 0 and n or nil
+        end
+        return out
     end,
 }

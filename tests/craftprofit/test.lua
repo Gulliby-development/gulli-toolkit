@@ -5292,7 +5292,24 @@ test("GulliCraftProfit.Needs gives what the run shown needs, as a copy, and noth
     n.Toggle(); n.Calculate()
     local needs = GulliCraftProfit.Needs()
     assert(needs and next(needs), "the run's reagents")
-    for id, k in pairs(n.RunNeeds(n.view.state, n.view.route)) do eq(needs[id], k) end
+    -- still to get: without what the bags hold and what the crafts made used up
+    local all, have = n.RunNeeds(n.view.state, n.view.route), n.HaveFor(n.view.state)
+    for id, k in pairs(all) do
+        local left = math.ceil(k - have(id))
+        eq(needs[id], left > 0 and left or nil)
+    end
+    local rid, r
+    for k, x in pairs(n.view.state.recipes) do
+        for reagent in pairs(x.r or {}) do if needs[reagent] and needs[reagent] > x.r[reagent] then rid, r = k, reagent end end
+    end
+    assert(rid, "a recipe of the run")
+    n.view.made = { [rid] = 1 }
+    eq(GulliCraftProfit.Needs()[r], needs[r] - n.view.state.recipes[rid].r[r], "a craft made used its reagents")
+    n.view.made = nil
+    local old = n.HaveFor
+    n.HaveFor = function() return function(id) return id == r and 100000 or 0 end end
+    eq(GulliCraftProfit.Needs()[r], nil, "all there: nothing left to get")
+    n.HaveFor = old
     local id = next(needs)
     needs[id] = -1
     assert(GulliCraftProfit.Needs()[id] > 0, "a copy")

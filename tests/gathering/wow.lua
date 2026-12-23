@@ -312,7 +312,10 @@ function Fake(spec)
     if spec.needs and not GulliCraftProfit then GulliCraftProfit = { api = 1, Needs = function() return spec.needs end } end
     GulliGatheringDB, GulliGatheringCharDB = spec.db, spec.cdb
     if spec.hub then
-        GulliToolkit = { Register = function(t) W.registered = t end,
+        GulliToolkit = { Register = function(t)
+            W.registered = t
+            if spec.hubPaused then t.pause(true) end -- paused before the reload: told while the files still load
+        end,
                          Notify = function(key, text) W.notes[#W.notes + 1] = { key, text } end }
     end
     return W

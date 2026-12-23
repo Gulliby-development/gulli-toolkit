@@ -42,7 +42,7 @@ local open, wanted, forced = false, false, false -- forced: asked for by hand in
 local fight, faded, applying, masked = false, false, false, false
 local snap                 -- the minimap as it was
 local hidden = {}          -- what we hid; only these show again
-local border, mover, scripts, place, mounted
+local border, mover, scripts, place, mounted, cross
 local ready = false        -- the game has laid out its minimap
 
 local function resolve(path)
@@ -168,13 +168,14 @@ end
 
 -- The mouse: clicks go through to the world, Alt holds the map ------------------------------------------------
 
+local function setMouse(on)
+    Minimap:EnableMouse(on)
+    Minimap:EnableMouseWheel(on)
+    if Minimap.ZoomHitArea then Minimap.ZoomHitArea:EnableMouse(on) end
+end
 local function applyMouse()
-    local on
     if open then
-        on = (IsAltKeyDown() or mover and mover:IsShown()) and true or false
-        Minimap:EnableMouse(on)
-        Minimap:EnableMouseWheel(on)
-        if Minimap.ZoomHitArea then Minimap.ZoomHitArea:EnableMouse(on) end
+        setMouse((IsAltKeyDown() or mover and mover:IsShown()) and true or false)
     elseif snap then
         Minimap:EnableMouse(snap.mouse)
         Minimap:EnableMouseWheel(snap.wheel)
@@ -248,6 +249,24 @@ local function showButtons()
     wipe(hidden)
 end
 
+-- The way out by mouse, since the big map lets every click through: a cross at its top right corner, on the
+-- round map where the circle passes.
+local function placeCross()
+    if not cross then
+        cross = CreateFrame("Button", "GulliGatheringFarmClose", UIParent)
+        cross:SetSize(28, 28)
+        cross:SetFrameStrata("MEDIUM")
+        cross:SetClampedToScreen(true)
+        cross.x = S.Close(cross, function() ns.CloseFarm() end)
+        cross.x:SetAllPoints()
+    end
+    local half = Minimap:GetWidth() / units() / 2
+    local off = ns.db.farmShape == "square" and half or half * 0.707
+    cross:ClearAllPoints()
+    cross:SetPoint("CENTER", Minimap, "CENTER", off, off)
+    cross:Show()
+end
+
 -- On and off ---------------------------------------------------------------------------------------------------------------
 
 local hooked
@@ -279,8 +298,10 @@ local function farmOn()
     takeDrag()
     hideButtons()
     applyMouse()
+    placeCross()
 end
 local function farmOff()
+    if cross then cross:Hide() end
     giveDrag()
     showButtons()
     restoreLook()
@@ -307,14 +328,25 @@ end
 function ns.FarmOpen() return open end
 function ns.FarmWanted() return wanted end
 
-local function want(on)
+-- `mount`: the mount opened it, so it goes with it, after a reload too.
+local function want(on, mount)
     wanted = on and true or false
-    if ns.cdb then ns.cdb.farm = wanted or nil end
+    ns.farmByMount = wanted and mount or nil
+    if ns.cdb then ns.cdb.farm = wanted and (mount and "mount" or true) or nil end
 end
 -- By hand (the key, a right click on the minimap button, /ggt farm): also in a dungeon. In a fight the map
 -- comes or goes once the fight ends.
 function ns.ToggleFarm()
-    if open then want(false) else want(not wanted); forced = wanted end
+    if ns.paused then return end
+    if not open and wanted and blocked() == "instance" then
+        want(true) -- it waited outside the dungeon: now it is wanted inside
+        forced = true
+    elseif open then
+        want(false)
+    else
+        want(not wanted)
+        forced = wanted
+    end
     ready = true
     reconcile()
 end
@@ -329,6 +361,7 @@ function ns.FarmChanged()
     if G.InCombat() then return S.AfterCombat("gatheringFarm", ns.FarmChanged) end
     applyLook()
     put()
+    placeCross()
     if ns.PinsChanged then ns.PinsChanged() end
 end
 
@@ -362,7 +395,11 @@ function ns.FarmEvent(event, first)
     if event == "PLAYER_ENTERING_WORLD" then
         mounted = IsMounted() and true or false
         fight = G.InCombat() and true or false
-        if first and ns.cdb.farm then wanted = true end
+        faded = faded and fight
+        if first and ns.cdb.farm then
+            local mount = ns.cdb.farm == "mount"
+            want(not mount or mounted, mount)
+        end
         -- the game lays out its minimap first
         C_Timer.After(1, function()
             ready, place = true, nil
@@ -377,6 +414,8 @@ function ns.FarmEvent(event, first)
             Minimap:SetAlpha(alpha())
         end
         if mover then mover:Hide() end
+        -- Alt let go in the fight cannot free the mouse any more
+        if open then setMouse(false) end
         reconcile()
     elseif event == "PLAYER_REGEN_ENABLED" then
         fight = false
@@ -384,19 +423,15 @@ function ns.FarmEvent(event, first)
             faded = false
             if open then Minimap:SetAlpha(alpha()) end
         end
+        if open then applyMouse() end
         reconcile()
     elseif event == "MODIFIER_STATE_CHANGED" then
         if open and not G.InCombat() then applyMouse() end
     elseif event == "PLAYER_MOUNT_DISPLAY_CHANGED" then
         local now = IsMounted() and true or false
         if ns.db.farmMount and now ~= mounted then
-            if now and not wanted then
-                want(true)
-                ns.farmByMount = true
-            elseif not now and ns.farmByMount then
-                want(false)
-                ns.farmByMount = nil
-            end
+            if now and not wanted then want(true, true)
+            elseif not now and ns.farmByMount then want(false) end
             reconcile()
         end
         mounted = now

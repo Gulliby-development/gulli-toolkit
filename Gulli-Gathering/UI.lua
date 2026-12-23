@@ -439,8 +439,15 @@ local function emptyText(mode)
     if not (ns.db.herb or ns.db.ore) then return L.EMPTY_KIND, L.EMPTY_KIND_D end
     if mode == "gold" then return L.EMPTY_GOLD, L.EMPTY_GOLD_D end
     if mode == "craft" then return L.EMPTY_CRAFT, L.EMPTY_CRAFT_D end
+    local full = ns.Gathers()
+    for _, kind in ipairs({ "herb", "ore" }) do
+        local s = ns.Skill(kind)
+        if s and s.rank < 300 then full = false end
+    end
+    if full then return L.EMPTY_TOP, L.EMPTY_TOP_D end
     return L.EMPTY_SKILL, L.EMPTY_SKILL_D
 end
+ns.EmptyText = emptyText
 
 local function refreshGo(p)
     local mode = ns.db.mode

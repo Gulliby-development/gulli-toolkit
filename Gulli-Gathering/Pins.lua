@@ -201,6 +201,14 @@ end
 -- The world map ----------------------------------------------------------------------------------------------
 
 local STOP, NEXT, DOT, HOVER = 24, 32, 7, 8
+-- A mark takes only the right click that skips it, and only on the loop followed: every other click is
+-- the map's own (a waypoint, a zone, one step out).
+local function passClicks(b, following)
+    if not b.SetPassThroughButtons or b.passes == following or G.InCombat() then return end
+    b.passes = following
+    if following then b:SetPassThroughButtons("LeftButton", "MiddleButton")
+    else b:SetPassThroughButtons("LeftButton", "MiddleButton", "RightButton") end
+end
 local wm = { shown = 0 }
 
 local function build(map)
@@ -282,8 +290,10 @@ local function buildPanels()
     low.turn = S.Button(low, 120, 30)
     low.turn:SetPoint("RIGHT", low.lead, "LEFT", -8, 0)
     low.lead:SetScript("OnClick", function()
-        if ns.Following() then return ns.StopLoop() end
-        local l = wm.id and ns.ShownLoop(wm.id)
+        if not wm.id then return end
+        -- the button ends only the loop this map shows, never the one of another zone
+        local l, following = ns.ShownLoop(wm.id)
+        if following then return ns.StopLoop() end
         if l then ns.StartLoop(l.map, l.which, l.loop, l.off) end
     end)
     low.turn:SetText(L.LOOP_TURN)
@@ -397,6 +407,7 @@ function ns.PaintMap()
             local b = wm.stops(n)
             local next = run ~= nil and s == run.next
             b.stop, b.lead = s, following
+            passClicks(b, following)
             b:Size(next and NEXT or STOP)
             b:Look(p.node, next and "next" or run and run.seen[s] and "passed" or nil)
             b:SetFrameLevel(wm.layer:GetFrameLevel() + (next and 40 or 20))

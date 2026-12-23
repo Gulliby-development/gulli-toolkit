@@ -463,4 +463,166 @@ test("the slash command", function()
     ok(ns.Window():IsShown(), "the window")
 end)
 
+-- Found in review -------------------------------------------------------------
+
+test("a row of the loop's materials has a tooltip, also with places gathered", function()
+    local ns, route = follow()
+    local p = ns.Routes.Places(route.map)[1]
+    ns.db.taken[route.map] = { [ns.PlaceKey(p)] = { time(), 2 } }
+    ok(ns.TakenAt(p), "gathered")
+    eq(ns.TakenAt({ node = p.node, map = route.map }), nil, "no place, no time")
+    ns.PlaceTip({ node = p.node, map = route.map }, nil, false)
+end)
+
+test("a node that does not show counts for nothing, and no loop leads to nothing", function()
+    Fake({ herb = 300 })
+    local ns, prices, grey = Load(), {}, nil
+    for _, n in ipairs(ns.NODES) do if n[4] then prices[n[4]] = 100 end end
+    Fake({ herb = 300, prices = prices })
+    ns = Enter()
+    for i, n in ipairs(ns.NODES) do if n[2] == "herb" and ns.Band(i) == "never" then grey = i; break end end
+    ok(grey and ns.Worth(grey, "gold") > 0, "grey ones sell")
+    local map = ns.ZoneRows("gold")[1].map
+    ns.SetPref("grey", false)
+    eq(ns.Worth(grey, "gold"), 0, "hidden ones do not count")
+    local off = {}
+    for i in ipairs(ns.NODES) do off[i] = true end
+    eq(ns.StartLoop(map, "herb", 1, off), false, "nothing to stop at")
+    eq(ns.Following(), false, "no loop")
+end)
+
+test("the world map's button ends only the loop of its own zone", function()
+    local ns, route = follow()
+    local other
+    for _, r in ipairs(ns.ZoneRows("skill")) do if r.map ~= route.map then other = r.map; break end end
+    ok(other, "another zone")
+    local _, here = ns.ShownLoop(route.map)
+    ok(here, "the loop's own zone")
+    local _, there = ns.ShownLoop(other)
+    ok(not there, "not the other one's")
+end)
+
+test("a fight frees the mouse of the farm map, also with Alt held", function()
+    Fake({ herb = 60 })
+    local ns = Enter()
+    ns.SetPref("farmCombat", "stay")
+    local mouse
+    Minimap.EnableMouse = function(_, on) mouse = on end
+    ns.ToggleFarm()
+    eq(mouse, false, "clicks go through")
+    IsAltKeyDown = function() return true end
+    W.Fire("MODIFIER_STATE_CHANGED", "LALT", 1)
+    eq(mouse, true, "Alt takes them")
+    W.Fire("PLAYER_REGEN_DISABLED"); W.combat = true
+    eq(mouse, false, "free before the fight")
+    IsAltKeyDown = function() return false end
+    W.combat = false; W.Fire("PLAYER_REGEN_ENABLED")
+    eq(mouse, false, "and after it")
+end)
+
+test("the farm map after a pause knows the fight and the mount of now", function()
+    Fake({ herb = 60 })
+    local ns = Enter()
+    W.Fire("PLAYER_REGEN_DISABLED"); W.combat = true
+    ns.Pause(true)
+    W.combat = false; W.Fire("PLAYER_REGEN_ENABLED")
+    ns.Pause(false)
+    ns.ToggleFarm()
+    ok(ns.FarmOpen(), "no fight any more")
+end)
+
+test("a farm map the mount opened is not left open by a reload", function()
+    Fake({ herb = 60 })
+    local ns = Enter()
+    ns.SetPref("farmMount", true)
+    W.mounted = true; W.Fire("PLAYER_MOUNT_DISPLAY_CHANGED")
+    ok(ns.FarmOpen(), "open")
+    local db, cdb = GulliGatheringDB, GulliGatheringCharDB
+    Fake({ herb = 60, db = db, cdb = cdb })
+    W.mounted = true
+    ns = Enter()
+    ok(ns.FarmOpen(), "still mounted: open")
+    W.mounted = false; W.Fire("PLAYER_MOUNT_DISPLAY_CHANGED")
+    eq(ns.FarmOpen(), false, "goes with the mount")
+    cdb.farm = "mount"
+    Fake({ herb = 60, db = db, cdb = cdb })
+    ns = Enter()
+    eq(ns.FarmOpen(), false, "on foot: closed")
+    eq(GulliGatheringCharDB.farm, nil, "and forgotten")
+end)
+
+test("paused before the reload: loads quietly and starts later", function()
+    Fake({ herb = 60, hub = true, hubPaused = true })
+    local ns = Enter()
+    ok(ns.paused, "paused")
+    ns.ToggleFarm()
+    eq(ns.FarmOpen(), false, "does nothing")
+    W.registered.pause(false)
+    ns.ToggleFarm()
+    ok(ns.FarmOpen(), "works")
+end)
+
+test("in a dungeon the key opens the waiting farm map, and closes it", function()
+    Fake({ herb = 60 })
+    local ns = Enter()
+    ns.ToggleFarm()
+    W.instance = true
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    W.Pass(2)
+    eq(ns.FarmOpen(), false, "closed inside")
+    ns.ToggleFarm()
+    ok(ns.FarmOpen(), "the key opens it")
+    ns.ToggleFarm()
+    eq(ns.FarmOpen(), false, "and closes it")
+end)
+
+test("the farm map has a cross while it is open", function()
+    Fake({ herb = 60 })
+    local ns = Enter()
+    ns.ToggleFarm()
+    local cross
+    for _, f in ipairs(W.frames) do if rawget(f, "_name") == "GulliGatheringFarmClose" then cross = f end end
+    ok(cross and cross:IsShown(), "there")
+    cross.x:GetScript("OnClick")(cross.x)
+    eq(ns.FarmOpen(), false, "closes the map")
+    eq(cross:IsShown(), false, "and goes")
+end)
+
+test("the skill mode says when there is nothing left to learn", function()
+    Fake({ herb = 300 })
+    local ns = Enter()
+    eq((ns.EmptyText("skill")), ns.L.EMPTY_TOP, "complete")
+    Fake({ herb = 300, ore = 40 })
+    ns = Enter()
+    ok(ns.EmptyText("skill") ~= ns.L.EMPTY_TOP, "Mining is not")
+end)
+
+test("a refused swap is said once", function()
+    Fake({ herb = 60, ore = 60, tracking = "herb", moving = true, map = 1411, east = 0, north = 0 })
+    local ns = Enter()
+    ns.SetPref("swap", true)
+    ns.SwapRefused()
+    eq(#W.toasts, 0, "nothing of ours was refused")
+    local set = C_Minimap.SetTracking
+    C_Minimap.SetTracking = function() ns.SwapRefused() end
+    W.Pass(20)
+    eq(#W.toasts, 1, "told")
+    eq(W.toasts[1].text, ns.L.SWAP_KEYS_D, "with the player's keys")
+    C_Minimap.SetTracking = set
+end)
+
+test("the learned places of a zone have a limit", function()
+    local many = {}
+    for i = 1, 900 do many[i] = { 1, 0.1 + i / 2000, 0.2 } end
+    Fake({ herb = 60, db = { found = { [1411] = many } } })
+    local ns = Enter()
+    ok(#ns.db.found[1411] <= 500, "cut")
+end)
+
+test("a unit without a name is nothing to skin", function()
+    Fake({ skin = 60 })
+    local ns = Enter()
+    eq(ns.Skinnable(nil), nil, "no unit")
+end)
+
 W.finish()

@@ -244,10 +244,12 @@ local function begin()
     return true
 end
 
--- Leads along a loop; `off` are the nodes the player unticked. False when there is none.
+-- Leads along a loop; `off` are the nodes the player unticked. False when there is none, or nothing on
+-- it to stop at.
 function ns.StartLoop(map, which, index, off)
     if ns.paused or not ns.cdb then return false end
-    if not R.Get(map, which, index) then return false end
+    local route = R.Get(map, which, index)
+    if not route or #ns.LoopStops(route, { off = off or {}, skip = {} }) == 0 then return false end
     unpin()
     ns.cdb.loop = { map = map, which = which, loop = index, dir = 1, off = off or {}, skip = {} }
     if not begin() then return false end

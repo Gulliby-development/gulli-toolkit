@@ -166,9 +166,16 @@ function ns.ItemIcon(id)
     return id and get and get(id) or "Interface\\Icons\\INV_Misc_QuestionMark"
 end
 function ns.NodeIcon(node) return ns.ItemIcon(ns.NODES[node] and ns.NODES[node][5]) end
+-- What a node's item brings at the auction. Kept for a few seconds: the zone list asks for every node
+-- of every loop.
+local prices, pricesAt
 function ns.Price(node)
     local item = ns.NODES[node] and ns.NODES[node][4]
-    return item and ns.Skin.AuctionPrice(item) or nil
+    if not item then return nil end
+    local now = GetTime and GetTime() or 0
+    if not prices or now - pricesAt >= 10 then prices, pricesAt = {}, now end
+    if prices[item] == nil then prices[item] = ns.Skin.AuctionPrice(item) or false end
+    return prices[item] or nil
 end
 
 -- What the character's Craft Profit route still needs: item -> count; empty without it. Kept for a
@@ -206,9 +213,10 @@ end
 -- Can the character gather it (or has no profession, and only looks).
 function ns.CanGather(node) return ns.Band(node) ~= "high" end
 
--- What one place of a node counts for in a mode, 0 when nothing.
+-- What one place of a node counts for in a mode, 0 when nothing: also for a node that does not show,
+-- since a loop has no stops at its places.
 function ns.Worth(node, mode)
-    if not ns.CanGather(node) then return 0 end
+    if not (ns.Shows(node) and ns.CanGather(node)) then return 0 end
     if mode == "gold" then return ns.Price(node) or 0 end
     if mode == "craft" then return ns.NodeNeed(node) and 1 or 0 end
     if not ns.Gathers() then return 1 end
@@ -371,9 +379,12 @@ end
 -- Gathered places ----------------------------------------------------------------------------------
 
 local KEEP_DAYS, TAKEN_NEAR = 30, 40
+local FOUND_MAX = 500 -- learned places of one zone; the oldest go first
 function ns.PlaceKey(p) return p.node .. ":" .. floor(p.x * 1000 + 0.5) .. ":" .. floor(p.y * 1000 + 0.5) end
--- When a place was last gathered and how much it gave: time, count; nil when never.
+-- When a place was last gathered and how much it gave: time, count; nil when never, and for a node
+-- without a place (a row of the loop's materials).
 function ns.TakenAt(p)
+    if not (p.x and p.y) then return nil end
     local t = ns.db and ns.db.taken[p.map]
     t = t and t[ns.PlaceKey(p)]
     if t then return t[1], t[2] end
@@ -406,8 +417,10 @@ function ns.NoteGathered(node, count, map, east, north)
         local x, y = R.ToMap(map, east, north)
         if not x or x < 0 or x > 1 or y < 0 or y > 1 then return nil end
         place = { node = node, x = floor(x * 10000 + 0.5) / 10000, y = floor(y * 10000 + 0.5) / 10000, map = map }
-        ns.db.found[map] = ns.db.found[map] or {}
-        table.insert(ns.db.found[map], { node, place.x, place.y })
+        local known = ns.db.found[map] or {}
+        ns.db.found[map] = known
+        if #known >= FOUND_MAX then table.remove(known, 1) end
+        known[#known + 1] = { node, place.x, place.y }
         place = R.AddPlace(place)
         ns.learned = (ns.learned or 0) + 1
     end
@@ -508,7 +521,7 @@ function ns.Mend()
         else
             local good = {}
             for _, p in ipairs(list) do
-                if type(p) == "table" and ns.NODES[p[1]] and type(p[2]) == "number" and type(p[3]) == "number" then good[#good + 1] = p end
+                if #good < FOUND_MAX and type(p) == "table" and ns.NODES[p[1]] and type(p[2]) == "number" and type(p[3]) == "number" then good[#good + 1] = p end
             end
             db.found[map] = good
         end
@@ -548,14 +561,21 @@ function ns.Summary()
     end
 end
 
+-- The hub also calls it while this file still loads, for a module that was paused before: the files
+-- after this one are not there yet then.
 function ns.Pause(on)
     ns.paused = on and true or false
     if on then
         if ns.StopLoop then ns.StopLoop() end
         if ns.CloseFarm then ns.CloseFarm() end
     end
-    ns.ApplySwap()
-    if not on and ns.db then ns.Enter() end
+    if ns.ApplySwap then ns.ApplySwap() end
+    if not on and ns.db then
+        ns.ForgetSkills()
+        ns.Enter()
+        -- mounted, in a fight or in a dungeon: nobody listened meanwhile
+        if ns.FarmEvent then ns.FarmEvent("PLAYER_ENTERING_WORLD") end
+    end
     if ns.ApplyFarmKey then ns.ApplyFarmKey() end
     ns.Changed(true)
 end

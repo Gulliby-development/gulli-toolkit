@@ -84,7 +84,7 @@ local function cooling(spell)
     return type(info) == "table" and readable(info.isActive) and info.isActive == true
 end
 
--- Why the swap waits now, as the end of an SW_ text; nil when it can go, and the spell to go to.
+-- Why the swap waits now, in a word; nil when it can go, and the spell to go to.
 function ns.SwapWait(moving)
     local found, active = ns.ReadTracking()
     local to = found[active and active.kind == "herb" and "ore" or "herb"]
@@ -117,9 +117,14 @@ local function trySwap(moving)
     swapping = false
 end
 
+-- The game takes no swap of ours any more, or none by itself: said once, since the switch stays on.
+local function tellSwap(text)
+    ns.Skin.Toast({ key = "swap", icon = ns.OPT_ICON.swap, kind = "warn", title = L.OPT_SWAP, text = text, seconds = 12 })
+end
 -- The game refused a timed swap: from now on it goes with the player's own keys.
 local function onInput()
     input, pending = true, nil
+    tellSwap(L.SWAP_KEYS_D)
     if ticker then ticker:Cancel(); ticker = nil end
     for _, i in ipairs(INPUTS) do
         if type(_G[i[1]]) == "function" then hooksecurefunc(i[1], function() trySwap(i[2]) end) end
@@ -146,16 +151,12 @@ function ns.ApplySwap()
         ticker = nil
     end
 end
--- How the swap runs: "timer", "input" (with the player's keys), "blocked", or nil while it is off.
-function ns.SwapMode()
-    if not (ns.db and ns.db.swap) then return nil end
-    return blocked and "blocked" or input and "input" or "timer"
-end
-
 -- The game said no to something of ours; only a swap that runs right now is meant.
 function ns.SwapRefused()
     if not swapping then return end
-    if not input then onInput() else blocked = true end
+    if not input then return onInput() end
+    if not blocked then tellSwap(L.SWAP_BLOCKED_D) end
+    blocked = true
 end
 
 -- The player's own click on "Switch on".
@@ -209,7 +210,7 @@ end
 -- The level of a dead or living beast that can be skinned, and its name; nil for anything else, and
 -- for what the game hides.
 function ns.Skinnable(unit)
-    if not (UnitExists and UnitExists(unit)) then return nil end
+    if G.Secret(unit) or not unit or not (UnitExists and UnitExists(unit)) then return nil end
     local player, owned = UnitIsPlayer(unit), UnitPlayerControlled(unit)
     if G.Secret(player) or player or G.Secret(owned) or owned then return nil end
     local _, kind = UnitCreatureType(unit)
