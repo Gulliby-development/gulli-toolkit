@@ -621,11 +621,9 @@ local function farmPage(body, width)
     addBtn:SetScript("OnClick", function() ns.AddTyped(box) end)
     targetCard.box, targetCard.addBtn = box, addBtn
     -- Shift+click on an item puts its link into the box while it has the focus.
-    if hooksecurefunc and ChatEdit_InsertLink then
-        hooksecurefunc("ChatEdit_InsertLink", function(link)
-            if box:HasFocus() and type(link) == "string" and link:find("item:") then box:SetText(link) end
-        end)
-    end
+    ns.Game.OnLink(function(link)
+        if box:HasFocus() and type(link) == "string" and link:find("item:") then box:SetText(link) end
+    end)
     targetCard:SetPoint("TOPLEFT")
     targetCard:SetWidth(leftWidth(width, FARM_SHARE))
     targetCard:Fit(ns.MAX_TARGETS * 38 + 84)

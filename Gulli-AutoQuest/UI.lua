@@ -323,7 +323,9 @@ local function targetButton()
     if target then return target end
     holder = CreateFrame("Frame", BUTTON .. "Frame", UIParent)
     holder:SetSize(SIZE, SIZE)
-    local p = ns.db and ns.db.buttonPoint or { "CENTER", 0, -120 }
+    local p = ns.db and ns.db.buttonPoint
+    if type(p) ~= "table" or type(p[1]) ~= "string" or type(p[2]) ~= "number" or type(p[3]) ~= "number"
+        or (p[4] ~= nil and type(p[4]) ~= "string") then p = { "CENTER", 0, -120 } end
     holder:SetPoint(p[1], UIParent, p[4] or p[1], p[2], p[3])
     holder:Hide()
     S.Mover(holder, { label = L.TARGET_BTN,
@@ -586,6 +588,16 @@ for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISAB
                      "ZONE_CHANGED_NEW_AREA", "PLAYER_TARGET_CHANGED", "UPDATE_MOUSEOVER_UNIT", "NAME_PLATE_UNIT_ADDED" }) do
     ev:RegisterEvent(e)
 end
+-- The quest log tells of one change several times: the macros are written once, a moment later.
+local due
+local function soon()
+    if due then return end
+    due = true
+    C_Timer.After(0.2, function()
+        due = nil
+        if ns.db and not ns.paused then ns.UpdateTargetMacro() end
+    end)
+end
 local SEE = { PLAYER_TARGET_CHANGED = "target", UPDATE_MOUSEOVER_UNIT = "mouseover" }
 ev:SetScript("OnEvent", function(_, event, unit)
     if event == "PLAYER_REGEN_ENABLED" and waiting and ns.db then return ns.ApplyTargetKey() end
@@ -595,6 +607,7 @@ ev:SetScript("OnEvent", function(_, event, unit)
     elseif SEE[event] or event == "NAME_PLATE_UNIT_ADDED" then
         if not ns.paused then ns.SeeMob(SEE[event] or unit) end
     elseif not ns.paused then
+        if event == "QUEST_LOG_UPDATE" then return soon() end
         if event == "PLAYER_REGEN_DISABLED" then ns.NoteFight() end
         -- PLAYER_REGEN_DISABLED comes just before the lockdown: the last chance to set the macros.
         ns.UpdateTargetMacro()

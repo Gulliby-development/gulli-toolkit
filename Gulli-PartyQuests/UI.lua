@@ -188,7 +188,7 @@ local function fillHead(party)
             if #party == 0 then col.name:SetPoint("LEFT"); col.name:SetPoint("RIGHT")
             else col.name:SetPoint("TOPLEFT"); col.name:SetPoint("TOPRIGHT") end
         elseif m then
-            col.name:SetText((m.leader and LEADER or "") .. classHex(m.class) .. m.name .. "|r")
+            col.name:SetText((m.leader and LEADER or "") .. classHex(m.class) .. m.show .. "|r")
             local st = STATUS[ns.Status(m)]
             col.status:SetText(L[st[1]]); col.status:SetTextColor(st[2][1], st[2][2], st[2][3], 1)
         else
@@ -232,14 +232,16 @@ local function footerStatus(rows, party)
     local last = ns.lastShare
     if last and time() - last.t < 30 and next(last.replies) then
         local out = {}
-        for name, what in pairs(last.replies) do out[#out + 1] = name .. ": " .. L["SH_" .. what:upper()] end
-        footer:SetStatus(last.title .. " — " .. table.concat(out, ", "), S.MUTED)
+        for name, what in pairs(last.replies) do out[#out + 1] = name .. ": " .. (ns.Text("SH_" .. what:upper()) or what) end
+        footer:SetStatus(last.title .. ": " .. table.concat(out, ", "), S.MUTED)
         return
     end
     if #party == 0 then footer:SetStatus(L.NO_GROUP, S.MUTED); return end
     local text, synced = ns.Summary(rows, party)
     footer:SetStatus(text or "", synced and S.GOOD or S.MUTED)
 end
+
+function ns.Shown() return frame ~= nil and frame:IsShown() == true end
 
 function ns.Refresh()
     if not frame or not frame:IsShown() then return end

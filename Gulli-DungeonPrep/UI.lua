@@ -796,8 +796,8 @@ end
 function ns.LootAction(l, button)
     if not l then return end
     local link = l.link or select(2, ((C_Item and C_Item.GetItemInfo) or GetItemInfo)(l.item))
-    if IsShiftKeyDown and IsShiftKeyDown() and link and ChatEdit_InsertLink then
-        ChatEdit_InsertLink(link)
+    if IsShiftKeyDown and IsShiftKeyDown() and link then
+        ns.Game.InsertLink(link)
     elseif IsControlKeyDown and IsControlKeyDown() and link and DressUpItemLink then
         DressUpItemLink(link)
     elseif button == "RightButton" then

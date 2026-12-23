@@ -137,11 +137,7 @@ ns.READY_CLASS_ITEMS = {
 }
 
 -- Whether the character knows a spell: true, false, or nil when the client cannot tell.
-local function knows(id)
-    if C_SpellBook and C_SpellBook.IsSpellKnown then return C_SpellBook.IsSpellKnown(id) and true or false end
-    if IsPlayerSpell then return IsPlayerSpell(id) and true or false end
-    if IsSpellKnown then return IsSpellKnown(id) and true or false end
-end
+local knows = ns.Game.KnowsSpell
 
 -- The reagent items a class needs now, in the order of its families, each once.
 function ns.ClassReagents(class, level)

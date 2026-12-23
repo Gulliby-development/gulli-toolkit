@@ -208,7 +208,7 @@ local function hook(box)
 end
 
 local function hookAll()
-    for i = 1, (NUM_CHAT_WINDOWS or 10) do hook(_G["ChatFrame" .. i .. "EditBox"]) end
+    for i = 1, ns.Game.CHAT_WINDOWS do hook(_G["ChatFrame" .. i .. "EditBox"]) end
 end
 
 local events

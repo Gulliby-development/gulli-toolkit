@@ -178,11 +178,9 @@ local function build()
     addEdit:SetScript("OnEnterPressed", add)
     addBtn:SetScript("OnClick", add)
     -- Shift+click on an item while the box has the focus puts its link in.
-    if ChatEdit_InsertLink then
-        hooksecurefunc("ChatEdit_InsertLink", function(link)
-            if addEdit:HasFocus() and link then addEdit:SetText(link) end
-        end)
-    end
+    ns.Game.OnLink(function(link)
+        if addEdit:HasFocus() and link then addEdit:SetText(link) end
+    end)
 
     card = S.Card(p, L.SEC_KEEP)
     card:SetPoint("TOPLEFT", setBtn, "BOTTOMLEFT", 0, -8)

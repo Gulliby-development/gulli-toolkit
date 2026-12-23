@@ -80,7 +80,7 @@ ns.FILTERS = { "all", "realm", "faction" }
 
 -- Game API wrappers.
 local secret = ns.Game.Secret
-local function knows(spell) return IsPlayerSpell and IsPlayerSpell(spell) or false end
+local function knows(spell) return ns.Game.KnowsSpell(spell) == true end
 -- The start and length of a spell's cooldown; nil while the game hides them (in a fight the
 -- client gives secret values, which must not be tested or counted with).
 local function spellCooldown(spell)
@@ -188,8 +188,15 @@ local function lockouts(now)
     table.sort(out, function(a, b) return a.til < b.til end)
     return out
 end
--- Bag slots in the bank: the bank itself and its bags.
+-- Bag slots in the bank: the character's bank tabs where the client has them (container -1 is
+-- the keyring there), else the bank itself and its bags.
 local function bankBags()
+    local B = Enum and Enum.BagIndex
+    if B and B.CharacterBankTab_1 then
+        local tabs = {}
+        for i = 1, 9 do tabs[#tabs + 1] = B["CharacterBankTab_" .. i] end
+        return tabs
+    end
     local out = { BANK_CONTAINER or -1 }
     local first = (NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4) + 1
     for b = first, first + (NUM_BANKBAGSLOTS or 7) - 1 do out[#out + 1] = b end
@@ -446,7 +453,7 @@ function ns.TalentKnown(spell)
     freshTalents()
     local tree = talents.known[spell]
     if tree ~= nil then return tree end
-    if knows(spell) or call(C_SpellBook and C_SpellBook.IsSpellKnown, spell) then return true end
+    if knows(spell) then return true end
     return nil
 end
 function ns.ForgetTalents() talents.at = -100 end
@@ -458,7 +465,7 @@ function ns.WellRestedRank()
     freshTalents()
     local rank = talents.ranks[ns.WELL_RESTED]
     if rank then return math.max(0, math.min(rank, ns.WELL_RESTED_RANKS)) end
-    if knows(ns.WELL_RESTED) or call(C_SpellBook and C_SpellBook.IsSpellKnown, ns.WELL_RESTED) then return 1, "guess" end
+    if knows(ns.WELL_RESTED) then return 1, "guess" end
     return nil
 end
 
@@ -1064,7 +1071,8 @@ local function restRate(c) return RESTED_PER_8H / 8 * (c.resting and 1 or 0.25) 
 
 -- Rested XP now, as a share of a level, counting the time since the snapshot.
 function ns.RestedNow(c, now)
-    local hours = math.max(0, (now or time()) - c.t) / 3600
+    now = now or time()
+    local hours = math.max(0, now - (c.t or now)) / 3600
     return math.min(ns.RestedMax(c), (c.rested or 0) + hours * restRate(c))
 end
 
@@ -1280,13 +1288,7 @@ function ns.Reps()
 end
 
 -- Lower case for a search, Cyrillic too (string.lower knows only ASCII).
-function ns.Fold(s)
-    s = tostring(s or ""):lower()
-    s = s:gsub("\208([\144-\159])", function(c) return "\208" .. string.char(c:byte() + 32) end)
-    s = s:gsub("\208([\160-\175])", function(c) return "\209" .. string.char(c:byte() - 32) end)
-    s = s:gsub("\208\129", "\209\145")
-    return s
-end
+ns.Fold = ns.Game.Lower
 
 -- The Reputation tab as a table: the factions (ns.Reps, only those whose name has `find`) with
 -- cells[i] = the standing of the i-th character of cols, or false. cols are the first `max`
@@ -1364,11 +1366,18 @@ function ns.Forget(key)
     return true
 end
 
+-- A note keeps at most this many letters (letters, not bytes: a Cyrillic one takes two).
+ns.NOTE_MAX = 60
 function ns.SetNote(key, text)
     local c = ns.db.chars[key]
     if not c then return end
     text = strtrim(text or "")
-    c.note = text ~= "" and text:sub(1, 60) or nil
+    local n = 0
+    for at in text:gmatch("()[^\128-\191]") do
+        n = n + 1
+        if n > ns.NOTE_MAX then text = strtrim(text:sub(1, at - 1)); break end
+    end
+    c.note = text ~= "" and text or nil
     if ns.Refresh then ns.Refresh() end
 end
 
@@ -1822,7 +1831,7 @@ end
 function ns.AskPlayed()
     if not RequestTimePlayed or playedWait or ns.paused then return end
     playedWait = {}
-    for i = 1, NUM_CHAT_WINDOWS or 10 do
+    for i = 1, ns.Game.CHAT_WINDOWS do
         local cf = _G["ChatFrame" .. i]
         if type(cf) == "table" and cf.IsEventRegistered and cf.UnregisterEvent and cf:IsEventRegistered("TIME_PLAYED_MSG") then
             cf:UnregisterEvent("TIME_PLAYED_MSG")
@@ -1857,12 +1866,117 @@ local function soon()
     end)
 end
 
+-- Once a session: the first look at this character, the tooltips and the minute's clock. first
+-- is the game's word that this is a login. A module that was off then starts here when it is
+-- switched on: nothing is said about what waited before, it is only marked.
+function ns.Greet(first)
+    if ns.greeted then return end
+    ns.greeted = true
+    local c = ns.db.chars[ns.CharKey()]
+    if not c or not c.trainer then
+        -- First time: count the trainer as visited now, so only new levels ask for it.
+        c = ns.Snapshot()
+        if c then c.trainer = UnitLevel("player") end
+    end
+    if first then
+        ns.LoginSummary()
+        -- What waits at login was just said; from here on only what changes is told.
+        local _, found = ns.CheckAlerts(nil, true)
+        C_Timer.After(5, function()
+            ns.AskPlayed()
+            ns.LoginNotice(found)
+        end)
+    elseif not (c and c.played) then
+        -- a reload says nothing again; played time is asked only when it is not known
+        C_Timer.After(5, function() ns.AskPlayed() end)
+    end
+    if RequestRaidInfo then RequestRaidInfo() end
+    local S = ns.Skin
+    if S and S.TipProvider then
+        S.TipProvider("item", "Chores", function(id) return ns.TipSync("item", id) end)
+        S.TipProvider("spell", "Chores", function(id) return ns.TipSync("spell", id) end)
+    end
+    local pruned
+    C_Timer.NewTicker(60, function()
+        if ns.paused then return end
+        if not pruned then pruned = true; ns.PruneAlerted() end
+        ns.CheckAlerts()
+        ns.CheckNag()
+        if ns.UpdateHud then ns.UpdateHud() end
+    end)
+    ns.nagAt = time()
+    if ns.UpdateHud then ns.UpdateHud() end
+end
+
 -- The hub's switch stops the module at once: no snapshot, no alert, no icon on the screen.
 function ns.Pause(on)
     ns.paused = on and true or false
     if ns.paused then ns.held = nil end
     if ns.UpdateHud then ns.UpdateHud() end
-    if not ns.paused and ns.db then soon() end
+    if ns.paused or not ns.db then return end
+    if ns.inWorld and not ns.greeted then
+        ns.Snapshot()
+        ns.Greet(false)
+        ns.CheckAlerts(nil, true)
+    end
+    if ns.atBank then ns.ReadBank() end
+    soon()
+end
+
+-- The saved variables may be broken or old: what is of another kind than the module writes goes
+-- before anything reads it. A character stays whatever its fields are.
+local CHAR_KIND = {
+    table = { "cooldowns", "cdSpells", "cdProf", "cdNames", "cdTrade", "cdOther", "profs", "items", "bank",
+              "reps", "auctions", "lockouts" },
+    number = { "t", "level", "money", "free", "durability", "rested", "trainer", "hearth", "mailUntil",
+               "mailItems", "cod", "played", "playedAt", "ilvl", "wk", "wkMoney", "wellRested" },
+    string = { "name", "full", "realm", "faction", "class", "bind", "note" },
+}
+local function keepKind(t, kind, keyKind)
+    for k, v in pairs(t) do
+        if type(v) ~= kind or v ~= v or (keyKind and type(k) ~= keyKind) then t[k] = nil end
+    end
+end
+function ns.CleanSaved()
+    local db = ns.db
+    for _, set in ipairs({ "chars", "off", "hidden", "alerted", "quiet", "mute", "skip" }) do
+        if type(db[set]) ~= "table" then db[set] = {} end
+    end
+    keepKind(db.chars, "table", "string")
+    keepKind(db.alerted, "number", "string")
+    for _, set in ipairs({ "off", "hidden", "quiet", "mute", "skip" }) do keepKind(db[set], "boolean", "string") end
+    for _, c in pairs(db.chars) do
+        for kind, fields in pairs(CHAR_KIND) do
+            for _, k in ipairs(fields) do
+                if c[k] ~= nil and (type(c[k]) ~= kind or c[k] ~= c[k]) then c[k] = nil end
+            end
+        end
+        for _, k in ipairs({ "cooldowns", "cdTrade" }) do if c[k] then keepKind(c[k], "number") end end
+        for _, k in ipairs({ "items", "bank" }) do if c[k] then keepKind(c[k], "number", "number") end end
+        for _, k in ipairs({ "cdProf", "cdNames" }) do if c[k] then keepKind(c[k], "string") end end
+        if c.cdOther then keepKind(c.cdOther, "table", "number") end
+        if c.reps then
+            keepKind(c.reps, "table")
+            for k, r in pairs(c.reps) do if type(r.r) ~= "number" then c.reps[k] = nil end end
+        end
+        for _, k in ipairs({ "profs", "lockouts" }) do
+            local list = {}
+            for _, x in ipairs(c[k] or {}) do
+                if type(x) == "table" and type(x.name) == "string" then list[#list + 1] = x end
+            end
+            if c[k] then c[k] = list end
+        end
+        local a = c.auctions
+        if a then
+            for _, k in ipairs({ "active", "sold", "money", "t" }) do a[k] = tonumber(a[k]) or 0 end
+            if type(a.ends) ~= "number" then a.ends = nil end
+            if type(a.endsAll) ~= "table" then a.endsAll = nil else keepKind(a.endsAll, "number", "number") end
+        end
+    end
+    local p = db.hudPoint
+    if p ~= nil and not (type(p) == "table" and type(p[1]) == "string" and type(p[2]) == "string"
+        and type(p[3]) == "number" and type(p[4]) == "number") then db.hudPoint = nil end
+    for k, v in pairs(ns.DEFAULTS) do if type(db[k]) ~= type(v) then db[k] = nil end end
 end
 
 local f = CreateFrame("Frame")
@@ -1873,10 +1987,7 @@ f:SetScript("OnEvent", function(self, event, a1, ...)
         if a1 ~= ADDON then return end
         if type(GulliChoresDB) ~= "table" then GulliChoresDB = {} end
         ns.db = GulliChoresDB
-        if type(ns.db.chars) ~= "table" then ns.db.chars = {} end
-        ns.Skin.SavedTables(ns.db, "off", "hidden", "alerted", "skip", "quiet", "mute")
-        ns.db.off, ns.db.hidden, ns.db.alerted = ns.db.off or {}, ns.db.hidden or {}, ns.db.alerted or {}
-        ns.db.skip = ns.db.skip or {}
+        ns.CleanSaved()
         ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
         if ns.Skin.AuctionWatch then ns.Skin.AuctionWatch() end -- our searches wait for the game's own
         ns.MergeRealmless()
@@ -1898,10 +2009,13 @@ f:SetScript("OnEvent", function(self, event, a1, ...)
         else
             self:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED")
         end
+        ns.Skin.ClosesWith("bank", function() ns.atBank = false end)
         return
     end
     if event == "TRADE_SKILL_SHOW" then ns.tradeOpen = true end
     if event == "TRADE_SKILL_CLOSE" then ns.tradeOpen = false end
+    if event == "BANKFRAME_OPENED" then ns.atBank = true end
+    if event == "PLAYER_ENTERING_WORLD" then ns.inWorld = true; ns.atBank = false end
     if ns.paused then return end
     if event == "PLAYER_LOGOUT" then
         -- the game has already let go of money and bags: keep the last snapshot as it is
@@ -1918,8 +2032,15 @@ f:SetScript("OnEvent", function(self, event, a1, ...)
     if event == "AUCTION_HOUSE_SHOW" then ns.AskAuctions(); return end
     if event == "OWNED_AUCTIONS_UPDATED" then ns.ReadAuctions(); if ns.Refresh then ns.Refresh() end; return end
     if event == "MAIL_INBOX_UPDATE" then ns.ReadMail(); if ns.Refresh then ns.Refresh() end; return end
-    if event == "BANKFRAME_OPENED" or event == "PLAYERBANKSLOTS_CHANGED" then ns.ReadBank(); return end
-    if event == "BAG_UPDATE_DELAYED" then ns.dirty.bags = true end
+    if event == "BANKFRAME_OPENED" or event == "PLAYERBANKSLOTS_CHANGED" then
+        -- away from the bank its slots read as empty: what was read there stays
+        if ns.atBank then ns.ReadBank() end
+        return
+    end
+    if event == "BAG_UPDATE_DELAYED" then
+        ns.dirty.bags = true
+        if ns.atBank then ns.ReadBank() end -- a stack put into the bank or taken out
+    end
     if event == "UPDATE_FACTION" then ns.dirty.reps = true end
     if event == "TRAIT_CONFIG_UPDATED" then ns.ForgetTalents() end -- a Legacy talent taken or given back
     if event == "PLAYER_MONEY" or event == "BAG_UPDATE_DELAYED" or event == "UPDATE_INVENTORY_DURABILITY" then
@@ -1940,44 +2061,7 @@ f:SetScript("OnEvent", function(self, event, a1, ...)
     end
     if event == "PLAYER_ENTERING_WORLD" then
         ns.dirty.bags, ns.dirty.reps = true, true
-        if not ns.greeted then
-            ns.greeted = true
-            local c = ns.db.chars[ns.CharKey()]
-            if not c or not c.trainer then
-                -- First time: count the trainer as visited now, so only new levels ask for it.
-                c = ns.Snapshot()
-                if c then c.trainer = UnitLevel("player") end
-            end
-            -- a1 is isInitialLogin, the next one isReloadingUi
-            local reloading = (...) == true
-            if not reloading then
-                ns.LoginSummary()
-                -- What waits at login was just said; from here on only what changes is told.
-                local _, found = ns.CheckAlerts(nil, true)
-                C_Timer.After(5, function()
-                    ns.AskPlayed()
-                    ns.LoginNotice(found)
-                end)
-            elseif not (c and c.played) then
-                -- a reload says nothing again; played time is asked only when it is not known
-                C_Timer.After(5, function() ns.AskPlayed() end)
-            end
-            if RequestRaidInfo then RequestRaidInfo() end
-            local S = ns.Skin
-            if S and S.TipProvider then
-                S.TipProvider("item", "Chores", function(id) return ns.TipSync("item", id) end)
-                S.TipProvider("spell", "Chores", function(id) return ns.TipSync("spell", id) end)
-            end
-            local pruned
-            C_Timer.NewTicker(60, function()
-                if not pruned then pruned = true; ns.PruneAlerted() end
-                ns.CheckAlerts()
-                ns.CheckNag()
-                if ns.UpdateHud then ns.UpdateHud() end
-            end)
-            ns.nagAt = time()
-            if ns.UpdateHud then ns.UpdateHud() end
-        end
+        ns.Greet((...) ~= true) -- a1 is isInitialLogin, the next one isReloadingUi
     end
     soon()
 end)

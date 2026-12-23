@@ -50,9 +50,11 @@ C_PetJournal
 C_PlayerInfo
 C_PlayerInteractionManager
 C_QuestLog
+C_QuestOffer
 C_Reputation
 C_Secrets
 C_SkillInfo
+C_SpecializationInfo
 C_Spell
 C_SpellBook
 C_SummonInfo
@@ -135,6 +137,7 @@ GetAchievementCriteriaInfo
 GetAchievementInfo
 GetAchievementNumCriteria
 GetActionInfo
+GetActiveQuestID
 GetActiveTitle
 GetAddOnEnableState
 GetAddOnInfo
@@ -229,12 +232,12 @@ GetNumGuildMembers
 GetNumLootItems
 GetNumMacros
 GetNumQuestChoices
+GetNumQuestCurrencies
 GetNumQuestItems
 GetNumQuestLogEntries
 GetNumSavedInstances
 GetNumShapeshiftForms
 GetNumSubgroupMembers
-GetNumTalentTabs
 GetNumTotemSlots
 GetNumTradeSkills
 GetNumTrainerServices
@@ -275,7 +278,6 @@ GetShapeshiftForm
 GetShapeshiftFormInfo
 GetSpecialization
 GetSpecializationInfo
-GetSpecializationRole
 GetSpellBonusDamage
 GetSpellBonusHealing
 GetSpellCooldown
@@ -310,6 +312,8 @@ GetWeaponEnchantInfo
 GetXPExhaustion
 GetZoneText
 GroupLootContainer
+GuildInviteFrame
+GuildRoster
 Hammerprice
 HandleModifiedItemClick
 HasNewMail
@@ -343,7 +347,6 @@ IsQuestFlaggedCompleted
 IsResting
 IsShiftKeyDown
 IsSpellInRange
-IsSpellKnown
 IsTradeskillTrainer
 IsUsableSpell
 IsXPUserDisabled
@@ -365,6 +368,7 @@ MAX_ACCOUNT_MACROS
 MAX_CHARACTER_MACROS
 MAX_QUESTS
 MAX_TOTEMS
+MacroFrame
 MailFrame
 MailFrameTab2
 MainMenuBarBackpackButton
@@ -377,7 +381,6 @@ MoneyInputFrame_SetCopper
 MuteSoundFile
 NUM_BAG_SLOTS
 NUM_BANKBAGSLOTS
-NUM_CHAT_WINDOWS
 NUM_CONTAINER_FRAMES
 NUM_TOTAL_EQUIPPED_BAG_SLOTS
 NameUtil
@@ -451,7 +454,9 @@ Sound_GameSystem_GetNumOutputDrivers
 Sound_GameSystem_GetOutputDriverNameByIndex
 Sound_GameSystem_RestartSoundSystem
 SplitContainerItem
+StaticPopup_FindVisible
 StaticPopup_Hide
+StaticPopup_Visible
 TRANSFER_ABORT_TOO_MANY_INSTANCES
 TSM_API
 TakeInboxItem

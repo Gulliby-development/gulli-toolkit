@@ -167,8 +167,7 @@ local function linkItem(id)
     local info = C_Item and C_Item.GetItemInfo
     local _, link
     if info then _, link = info(id) elseif GetItemInfo then _, link = GetItemInfo(id) end
-    local insert = ChatFrameUtil and ChatFrameUtil.InsertLink or ChatEdit_InsertLink
-    if link and insert then insert(link) end
+    if link then ns.Game.InsertLink(link) end
     return true
 end
 
@@ -908,14 +907,7 @@ function ns.OnLink(link)
     local id = ns.ParseId(link)
     if id then adder.search:SetText(tostring(id)) end
 end
-do
-    local util = ChatFrameUtil
-    if hooksecurefunc and util and util.InsertLink then
-        hooksecurefunc(util, "InsertLink", function(link) ns.OnLink(link) end)
-    elseif hooksecurefunc and ChatEdit_InsertLink then
-        hooksecurefunc("ChatEdit_InsertLink", function(link) ns.OnLink(link) end)
-    end
-end
+ns.Game.OnLink(function(link) ns.OnLink(link) end)
 
 function ns.OpenAdd(anchor)
     adder = adder or buildAdder()

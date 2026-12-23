@@ -175,7 +175,7 @@ function Fake(spec)
         local d = W.char.durability[slot]
         if d then return d, 100 end
     end
-    IsPlayerSpell = function(id) return W.char.spells[id] == true end
+    C_SpellBook = { IsSpellKnown = function(id) return W.char.spells[id] == true end }
     -- W.char.secretCd: the game hides spell cooldowns (a fight); the values then are W.SECRET,
     -- which issecretvalue knows and which no comparison or arithmetic accepts.
     W.SECRET = {}

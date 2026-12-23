@@ -60,7 +60,6 @@ function W.Base(spec)
     SOUNDKIT = {}
     RAID_CLASS_COLORS = nil
     issecretvalue = nil
-    ChatFrame_OpenChat = function() end
     print = function(...) W.printed[#W.printed + 1] = table.concat({ ... }, " ") end
     GulliToolkit = nil
 end
@@ -131,18 +130,20 @@ function Fake(spec)
     W.chat, W.opened = {}, {}
     W.target, W.raid, W.group, W.afk = spec.target, false, false, false
     local base = UnitName
-    UnitName = function(u) if u == "target" then return W.target end return base(u) end
+    UnitName = function(u) if u == "target" then return W.target, spec.targetLast end return base(u) end
+    Constants = { CharacterNameSeparatorConsts = { CHARACTERNAME_SURNAME_SEPARATOR = " " } }
+    LE_PARTY_CATEGORY_INSTANCE = 2
     UnitIsPlayer = function(u) return u == "target" and W.target ~= nil end
     UnitIsAFK = function() return W.afk end
     IsInRaid = function() return W.raid end
-    IsInGroup = function() return W.group end
+    IsInGroup = function(cat) if cat then return spec.finder == true end return W.group end
     W.instance = false
     IsInInstance = function() return W.instance end
     W.guild = spec.guild or false
     IsInGuild = function() return W.guild end
     GetZoneText = function() return spec.zone or "Westfall" end
     SendChatMessage = function(m, kind, _, to) W.chat[#W.chat + 1] = { m, kind, to } end
-    ChatFrame_OpenChat = function(t) W.opened[#W.opened + 1] = t end
+    ChatFrame_OpenChat = nil -- only behind loadDeprecationFallbacks on the real client
     GetChannelList = function() return unpack(spec.channels or { 1, "General", false, 2, "Trade", false }) end
     local quests = spec.quests or {}
     C_QuestLog = {
@@ -168,7 +169,8 @@ function Fake(spec)
     W.hooks = {}
     -- The retail client links through ChatFrameUtil.InsertLink; ChatEdit_InsertLink is gone.
     ChatEdit_InsertLink = nil
-    ChatFrameUtil = { InsertLink = function() return false end }
+    ChatFrameUtil = { InsertLink = function() return false end,
+                      OpenChat = function(t) W.opened[#W.opened + 1] = t end }
     hooksecurefunc = function(a, b, c)
         if type(a) == "table" then W.hooks[b] = c else W.hooks[a] = b end
     end

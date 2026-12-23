@@ -74,8 +74,7 @@ function ns.BarterRank()
     if now - barter.at < 5 and barter.rank then return barter.rank end
     local rank = barterFromTrees()
     if not rank then
-        local known = pc(C_SpellBook and C_SpellBook.IsSpellKnown, ns.BARTER_SPELL)
-            or pc(IsPlayerSpell, ns.BARTER_SPELL)
+        local known = ns.Game.KnowsSpell(ns.BARTER_SPELL)
         rank = known and 1 or 0
     end
     barter.at, barter.rank = now, math.max(0, math.min(rank, 2))
@@ -739,17 +738,7 @@ ns.SPECS = {
 ns.SPEC_OF = {}
 for spec, list in pairs(ns.SPECS) do for _, rid in ipairs(list) do ns.SPEC_OF[rid] = spec end end
 
-local function knowsSpell(id)
-    if C_SpellBook and C_SpellBook.IsSpellKnown then
-        local ok, yes = pcall(C_SpellBook.IsSpellKnown, id)
-        if ok and yes then return true end
-    end
-    if IsPlayerSpell then
-        local ok, yes = pcall(IsPlayerSpell, id)
-        if ok and yes then return true end
-    end
-    return false
-end
+local function knowsSpell(id) return ns.Game.KnowsSpell(id) == true end
 
 -- Whether this character has the specialization: the game knows its spell, or the character
 -- already knows one of its recipes (a client that names the spell otherwise still shows that).

@@ -413,6 +413,91 @@ test("the window draws every page", function()
     ns.Panel()
 end)
 
+test("a whisper goes to the target's whole name; a group the game made has its own channel", function()
+    Fake({ target = "Bullet", targetLast = "Rainy", finder = true })
+    local ns = Load()
+    local kind, to = ns.CanUse("WHISPER")
+    eq(kind, "WHISPER"); eq(to, "Bullet Rainy")
+    W.group = true
+    eq(ns.CanUse("PARTY"), "INSTANCE_CHAT")
+    W.raid = true
+    eq(ns.CanUse("RAID"), "INSTANCE_CHAT")
+    Fake({}); ns = Load(); W.group, W.raid = true, true
+    eq(ns.CanUse("RAID"), "RAID"); eq(ns.CanUse("PARTY"), "PARTY")
+end)
+
+test("a long message is cut before a letter or a link, never inside", function()
+    Fake({})
+    local ns = Load()
+    eq(#ns.Cut(("я"):rep(200)), 254)
+    local link = "|cffffffff|Hitem:2589::|h[Linen Cloth]|h|r"
+    local msg = ("a"):rep(230) .. " " .. link
+    eq(ns.Cut(msg), ("a"):rep(230))
+    eq(ns.Cut(link .. " x"), link .. " x")
+end)
+
+test("a message the game did not take may go again at once", function()
+    Fake({ guild = true })
+    local ns = Load()
+    ns.db.order = { "GUILD" }
+    local chat = ns.Game.Chat
+    ns.Game.Chat = function() return false end
+    eq(ns.Say("Hello"), false)
+    ns.Game.Chat = chat
+    eq(ns.Say("Hello"), "GUILD")
+    eq(ns.Say("Hello"), false, "a double tap is still held")
+end)
+
+test("a broken save loads: what does not belong is dropped, the rest stays", function()
+    Fake({ db = { phrases = { "Hi", 5, "Hi", "Bye" }, ring = { "Hi", 7, {} }, order = { "GUILD", "NOPE", "GUILD", {} },
+                  orderOf = { Hi = { "SAY" }, Bye = "SAY" }, fav = { Hi = true, Bye = 3 }, wheelKey = 12,
+                  panelPoint = { 1 }, panelCount = "x", panelScale = 0 / 0, chan = "x" } })
+    local ns = Load()
+    eq(table.concat(ns.Phrases(), ","), "Hi,Bye")
+    eq(ns.Ring()[1], "Hi"); eq(ns.Ring()[2], false)
+    eq(table.concat(ns.db.order, ","), "GUILD")
+    eq(ns.Order("Hi")[1], "SAY"); eq(ns.db.orderOf.Bye, nil)
+    eq(ns.db.fav.Bye, nil); eq(ns.db.wheelKey, nil); eq(ns.db.panelPoint, nil)
+    eq(ns.db.panelCount, 6); eq(ns.db.panelScale, 100)
+    ns.db.panelShow = true; ns.Panel(); ns.OpenWheel(false)
+end)
+
+test("paused: the key is free and nothing shows; a key set in a fight waits for its end", function()
+    local reg
+    Fake({ db = { hudHidden = true, panelShow = true, wheelKey = "F5" } })
+    GulliToolkit = { Register = function(t) reg = t end }
+    local ns = Load()
+    eq(W.bindings.F5, "GulliQuickChatWheelButton")
+    ns.OpenWheel(false)
+    reg.pause(true)
+    eq(next(W.bindings), nil); eq((ns.WheelInfo()), false); eq(ns.OpenWheel(false), false)
+    eq(ns.PanelFrame():IsShown(), false)
+    reg.pause(false)
+    eq(W.bindings.F5, "GulliQuickChatWheelButton"); eq(ns.PanelFrame():IsShown(), true)
+    W.combat = true
+    ns.db.wheelKey = "F6"; ns.ApplyKey()
+    eq(W.bindings.F6, nil)
+    W.combat = false
+    W.Fire("PLAYER_REGEN_ENABLED")
+    eq(W.bindings.F6, "GulliQuickChatWheelButton")
+    reg.reset()
+    eq(ns.db.wheelKey, nil); eq(next(W.bindings), nil)
+end)
+
+test("the key button takes mouse buttons and the wheel, and forgets a wait when it hides", function()
+    Fake({})
+    IsAltKeyDown, IsControlKeyDown, IsShiftKeyDown = function() return false end, function() return false end, function() return true end
+    local ns = Load()
+    ns.Toggle()
+    local b = ns.keyButton
+    local function run(what, ...) b:GetScript(what)(b, ...) end
+    run("OnMouseWheel", 1); eq(ns.db.wheelKey, nil, "not waiting: the page scrolls")
+    run("OnClick", "LeftButton"); run("OnMouseWheel", 1); eq(ns.db.wheelKey, "SHIFT-MOUSEWHEELUP")
+    run("OnClick", "LeftButton"); run("OnClick", "Button4"); eq(ns.db.wheelKey, "SHIFT-BUTTON4")
+    run("OnClick", "LeftButton"); run("OnShow"); run("OnKeyDown", "G"); eq(ns.db.wheelKey, "SHIFT-BUTTON4")
+    run("OnClick", "RightButton"); eq(ns.db.wheelKey, nil)
+end)
+
 test("every language has every key, with the same placeholders", function()
     Fake({})
     W.CheckLocales(Load())

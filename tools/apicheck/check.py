@@ -84,7 +84,7 @@ def load_deprecated(folder, functions):
     old = {}
     for path in glob.glob(os.path.join(os.path.dirname(os.path.abspath(folder)), "Blizzard_Deprecated*", "*.lua")):
         text = open(path, encoding="utf-8", errors="replace").read()
-        if "loadDeprecationFallbacks" not in text or re.search(r"_(Cata|Mists|TBC|Wrath|Standard)\.lua$", path):
+        if "loadDeprecationFallbacks" not in text or re.search(r"_(Cata|Mists|TBC|Wrath)\.lua$", path):
             continue
         for m in re.finditer(r'^\t?(\w+) = ([A-Z]\w*(?:\.\w+)+);?\s*$', text, re.M):
             old.setdefault(m.group(1), set()).add(m.group(2).split(".")[-1])

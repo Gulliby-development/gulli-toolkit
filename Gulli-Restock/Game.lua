@@ -214,6 +214,86 @@ function G.Fold(s)
 end
 G.Lower = G.Fold
 
+---- Spells and talents ----------------------------------------------------------------------
+-- The old globals (IsPlayerSpell, GetTalentTabInfo, ChatEdit_InsertLink, ...) are
+-- gone from WoW Forever unless the player switches them on (Blizzard_Deprecated*), so each is
+-- only the fallback behind its C_ call, here and nowhere else.
+
+-- Does the character know this very spell id: true, false, or nil when the client cannot tell.
+-- Being in the spellbook is no sign: it also lists the spells still to learn.
+function G.KnowsSpell(id)
+    if not id then return false end
+    local ask = (C_SpellBook and C_SpellBook.IsSpellKnown) or IsPlayerSpell
+    if not ask then return nil end
+    local ok, yes = pcall(ask, id)
+    return ok and not G.Secret(yes) and yes == true
+end
+
+-- The points in a talent tab, its name and its role ("TANK", "HEALER", "DAMAGER", when the game
+-- says one); nil for a tab the character does not have.
+function G.TalentTab(i)
+    local C = C_SpecializationInfo
+    if C and C.GetSpecializationInfo then
+        local ok, _, name, _, _, role, _, points = pcall(C.GetSpecializationInfo, i)
+        if not ok or not text(name) then return nil end
+        return type(points) == "number" and not G.Secret(points) and points or 0, name, text(role) and role or nil
+    end
+    if not GetTalentTabInfo then return nil end
+    -- an older client gives the name first, or an id before it
+    local r = { pcall(GetTalentTabInfo, i) }
+    if not r[1] then return nil end
+    local first = type(r[2]) == "string" and 2 or 3
+    if type(r[first]) ~= "string" then return nil end
+    local points = first == 2 and r[4] or r[6]
+    return type(points) == "number" and points or 0, r[first], nil
+end
+
+-- The talent tab with the most points (at least `least`, 1 when left out), its points and role.
+function G.MainTalentTab(least)
+    local tab, most, role = nil, (least or 1) - 1, nil
+    for i = 1, 3 do
+        local points, _, r = G.TalentTab(i)
+        if points and points > most then tab, most, role = i, points, r end
+    end
+    if tab then return tab, most, role end
+end
+
+-- The id of the specialization the game says the character plays; nil when it says none.
+function G.SpecId()
+    local C = C_SpecializationInfo
+    local active, info = C and C.GetSpecialization or GetSpecialization, C and C.GetSpecializationInfo or GetSpecializationInfo
+    if not (active and info) then return nil end
+    local ok, i = pcall(active)
+    if not ok or type(i) ~= "number" then return nil end
+    local fine, id = pcall(info, i)
+    return fine and type(id) == "number" and not G.Secret(id) and id or nil
+end
+
+---- Chat windows --------------------------------------------------------------------------
+G.CHAT_WINDOWS = Constants and Constants.ChatFrameConstants and Constants.ChatFrameConstants.MaxChatWindows or 10
+
+---- Links ---------------------------------------------------------------------------------
+-- Puts a link into the open chat box, as a Shift-click does. True when the game took it.
+function G.InsertLink(link)
+    local insert = (ChatFrameUtil and ChatFrameUtil.InsertLink) or ChatEdit_InsertLink
+    if not insert or not text(link) then return false end
+    return insert(link) ~= false
+end
+
+-- Calls fn(link) after each Shift-click on something that has a link. False on a client that
+-- offers no such call.
+function G.OnLink(fn)
+    if not hooksecurefunc then return false end
+    if ChatFrameUtil and ChatFrameUtil.InsertLink then
+        hooksecurefunc(ChatFrameUtil, "InsertLink", fn)
+    elseif ChatEdit_InsertLink then
+        hooksecurefunc("ChatEdit_InsertLink", fn)
+    else
+        return false
+    end
+    return true
+end
+
 ---- Chat ----------------------------------------------------------------------------------
 -- The game refuses an addon's chat message while its chat lockdown is on (in an instance in a
 -- fight; ADDON_ACTION_BLOCKED, nothing a pcall sees), so every message to the chat goes through

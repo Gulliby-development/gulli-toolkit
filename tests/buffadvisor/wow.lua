@@ -208,6 +208,7 @@ function Fake(spec)
     GetInventoryItemID = function(_, slot) return W.worn[slot] end
     GetWeaponEnchantInfo = function()
         local m, o = W.weapon.main, W.weapon.off
+        if m == W.SECRET then return W.SECRET, W.SECRET, nil, nil, W.SECRET, W.SECRET end
         return m ~= nil, m and m * 1000 or nil, nil, nil, o ~= nil, o and o * 1000 or nil
     end
     C_Spell = { GetSpellName = function(id) return "Spell" .. id end }
@@ -232,10 +233,14 @@ function Fake(spec)
         if a == W.SECRET then error("secret aura") end
         return { name = a.name, icon = a.icon, expirationTime = a.left and (W.now + a.left) or 0 }
     end }
-    C_Secrets = { ShouldAurasBeSecret = function() return W.hiding and true or false end }
+    C_Secrets = { ShouldAurasBeSecret = function() if W.hiding == W.SECRET then return W.SECRET end return W.hiding and true or false end }
     IsInInstance = function() return W.instance ~= nil, W.instance or "none" end
     IsInRaid = function() return W.raid ~= nil end
-    IsInGroup = function() return W.raid ~= nil or W.party ~= nil end
+    LE_PARTY_CATEGORY_INSTANCE = 2
+    IsInGroup = function(category)
+        if category == 2 then return W.queued == true end
+        return W.raid ~= nil or W.party ~= nil
+    end
     GetNumGroupMembers = function() return W.raid and #W.raid or (W.party and #W.party + 1) or 0 end
     GetRaidRosterInfo = function(i)
         local m = W.raid and W.raid[i]
@@ -277,9 +282,19 @@ function Fake(spec)
     end }
     GulliRestock = spec.restock and { api = 1, Add = function(id, n) W.restock[#W.restock + 1] = { id, n }; return true end } or nil
     UnitIsDeadOrGhost = function() return W.dead end
-    UnitIsConnected = function() return true end
-    GetNumTalentTabs = function() return 3 end
-    GetTalentTabInfo = function(i) return "Tab" .. i, "", (spec.tabs or {})[i] or 0 end
+    local function member(u)
+        local i = type(u) == "string" and tonumber(u:match("^raid(%d+)$"))
+        return i and W.raid and W.raid[i] or {}
+    end
+    UnitIsConnected = function(u) return not member(u).offline end
+    UnitIsVisible = function(u)
+        if member(u).sight ~= nil then return member(u).sight end
+        return true
+    end
+    C_SpecializationInfo = {
+        GetSpecialization = function() return nil end,
+        GetSpecializationInfo = function(i) return i, "Tab" .. i, "", "icon", "DAMAGER", 1, (spec.tabs or {})[i] or 0 end,
+    }
     -- professions: spec.eng is the Engineering rank (slot 2; slot 1 is empty, as for a character
     -- with one profession)
     GetProfessions = function() return nil, spec.eng and 2 or nil end
@@ -295,7 +310,6 @@ function Fake(spec)
         for _, n in ipairs(list) do lines[#lines + 1] = { leftText = n .. " (25 min)" } end
         return { lines = lines }
     end }
-    GetSpecialization, GetSpecializationInfo = nil, nil
     GetCVarBool = function() return false end
     SendChatMessage = function(text, channel, _, to) W.chat[#W.chat + 1] = { text, channel, to } end
     C_ChatInfo = nil

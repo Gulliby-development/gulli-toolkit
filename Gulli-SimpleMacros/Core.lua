@@ -118,25 +118,26 @@ function ns.Pretend(fn, ...)
     return r[2], r[3], r[4]
 end
 
+-- This very id is learned. The spellbook also lists the spells still to learn, so being in it
+-- proves nothing: the last question leaves those out (includeFutureSpells false).
+local function knownId(id)
+    if ns.Game.KnowsSpell(id) then return true end
+    local book = C_SpellBook
+    if book and book.FindSpellBookSlotForSpell then
+        local ok, slot = pcall(book.FindSpellBookSlotForSpell, id, false, true, false, false)
+        if ok and slot then return true end
+    end
+    return false
+end
+
 -- Known by its id, or another rank of it known by name (Forever keeps the ranks apart).
 function ns.Known(id)
     if pretend then return ns.SpellName(id) ~= nil end
-    if C_SpellBook and C_SpellBook.IsSpellKnownOrInSpellBook then
-        if C_SpellBook.IsSpellKnownOrInSpellBook(id) then return true end
-    elseif C_SpellBook and C_SpellBook.IsSpellKnown then
-        if C_SpellBook.IsSpellKnown(id) then return true end
-    end
-    if IsPlayerSpell and IsPlayerSpell(id) then return true end
-    if IsSpellKnown and IsSpellKnown(id) then return true end
+    if knownId(id) then return true end
     local name = ns.SpellName(id)
     if name and C_Spell and C_Spell.GetSpellInfo then
         local ok, info = pcall(C_Spell.GetSpellInfo, name)
-        if ok and type(info) == "table" and info.spellID then
-            if C_SpellBook and C_SpellBook.IsSpellKnownOrInSpellBook then
-                return C_SpellBook.IsSpellKnownOrInSpellBook(info.spellID) and true or false
-            end
-            return true
-        end
+        if ok and type(info) == "table" and info.spellID then return knownId(info.spellID) end
     end
     return false
 end
@@ -144,9 +145,7 @@ end
 -- This very rank, by its id alone.
 function ns.KnownRank(id)
     if pretend then return ns.SpellName(id) ~= nil end
-    if C_SpellBook and C_SpellBook.IsSpellKnownOrInSpellBook and C_SpellBook.IsSpellKnownOrInSpellBook(id) then return true end
-    if IsPlayerSpell and IsPlayerSpell(id) then return true end
-    return false
+    return knownId(id)
 end
 
 local function itemCount(id)
@@ -189,15 +188,7 @@ end
 function ns.Roles()
     local class = ns.Class()
     local roles = ns.TAB_ROLES[class]
-    if not (roles and GetNumTalentTabs and GetTalentTabInfo) then return "d" end
-    local best, most = nil, 9
-    for i = 1, GetNumTalentTabs() or 0 do
-        local r = { pcall(GetTalentTabInfo, i) }
-        if r[1] then
-            local points = type(r[6]) == "number" and r[6] or (type(r[4]) == "number" and r[4]) or 0
-            if points > most then best, most = i, points end
-        end
-    end
+    local best = roles and ns.Game.MainTalentTab(10)
     return best and roles[best] or "d"
 end
 
@@ -737,6 +728,20 @@ function ns.ClearOwn()
     if ns.Refresh then ns.Refresh() end
 end
 
+-- The character's saves as the player's file has them, which may be broken or old: what is not
+-- of its kind goes, so nothing below has to ask again.
+function ns.Mend(cdb)
+    for _, k in ipairs({ "on", "made", "seen", "opts", "picks" }) do
+        if type(cdb[k]) ~= "table" then cdb[k] = {} end
+    end
+    for key, m in pairs(cdb.made) do
+        if type(m) ~= "table" or type(m.name) ~= "string" or type(m.body) ~= "string" then cdb.made[key] = nil end
+    end
+    for key, own in pairs(cdb.opts) do if type(own) ~= "table" then cdb.opts[key] = nil end end
+    for key, i in pairs(cdb.picks) do if type(i) ~= "number" then cdb.picks[key] = nil end end
+    if type(cdb.petFood) ~= "number" then cdb.petFood = nil end
+end
+
 -- Until 1.2.0 a switch always wrote the macro's own value. One that says the same as the
 -- general setting was never a choice against it: it follows the general one from now on.
 function ns.Migrate()
@@ -744,13 +749,10 @@ function ns.Migrate()
     if cdb.optsV == 2 then return end
     cdb.optsV = 2
     for key, own in pairs(cdb.opts) do
-        if type(own) ~= "table" then cdb.opts[key] = nil
-        else
-            for o in pairs(ns.GLOBAL_OPTS) do
-                if own[o] ~= nil and own[o] == ns.General(o) then own[o] = nil end
-            end
-            if next(own) == nil then cdb.opts[key] = nil end
+        for o in pairs(ns.GLOBAL_OPTS) do
+            if own[o] ~= nil and own[o] == ns.General(o) then own[o] = nil end
         end
+        if next(own) == nil then cdb.opts[key] = nil end
     end
 end
 
@@ -819,12 +821,29 @@ ns.CharMacros = charMacros
 
 function ns.MaxChar() return MAX_CHARACTER_MACROS or 30 end
 
+-- The index of the character's own macro of this name: a general macro may have the same name,
+-- and the game's search by name would give that one. Of two alike the one with our text wins.
+local function charMacro(name, body)
+    if not GetMacroInfo then
+        local idx = GetMacroIndexByName and GetMacroIndexByName(name) or 0
+        return idx and idx > 0 and idx or nil
+    end
+    local base, first = MAX_ACCOUNT_MACROS or 120, nil
+    for i = base + 1, base + charMacros() do
+        if GetMacroInfo(i) == name then
+            if trim(GetMacroBody and GetMacroBody(i)) == trim(body) then return i end
+            first = first or i
+        end
+    end
+    return first
+end
+
 -- Our macro of a template: its index, and whether the player changed it.
 function ns.Find(key)
     local made = ns.cdb.made[key]
     if not made then return nil end
-    local idx = GetMacroIndexByName and GetMacroIndexByName(made.name) or 0
-    if not idx or idx == 0 then return nil end
+    local idx = charMacro(made.name, made.body)
+    if not idx then return nil end
     if made.edited then return idx, true end
     local body = GetMacroBody and GetMacroBody(idx)
     if body and trim(body) ~= trim(made.body) then
@@ -857,7 +876,8 @@ local function write(def)
         end
         local icon = ns.BarIcon(key, body)
         if edited or not body or (body == made.body and made.icon == icon) then return end
-        EditMacro(idx, made.name, icon, body)
+        -- a macro that casts a spell again takes the question mark back, which shows that spell
+        EditMacro(idx, made.name, icon or (made.icon and ns.ICON) or nil, body)
         made.body, made.icon = body, icon
         return "edit"
     end
@@ -878,13 +898,42 @@ local function deleteOurs(key)
     ns.cdb.made[key] = nil
 end
 
+-- The player types in the game's macro window: it saves the text to the place the macro had in
+-- the list, and a macro of ours made or deleted meanwhile moves the places, so the text would
+-- land in another macro. The save itself (UPDATE_MACROS) and the window's close sync again.
+local function typing()
+    local m = MacroFrame
+    if not (m and m.IsShown and m:IsShown() and rawget(m, "textChanged")) then return false end
+    if not ns.macroHook and m.HookScript then
+        ns.macroHook = true
+        m:HookScript("OnHide", function() ns.Soon() end)
+    end
+    return true
+end
+
+-- Right after a login the game may not have the character's macros yet. None at all while we
+-- made some reads as "the player deleted them" and would turn every one off for good, so that
+-- answer counts only once macros were seen, or it stayed so for a while.
+ns.LOAD_WAIT = 10
+local function loading()
+    if charMacros() > 0 then ns.macrosSeen = true end
+    if ns.macrosSeen or next(ns.cdb.made) == nil then return false end
+    if not ns.loadWait and C_Timer and C_Timer.After then
+        ns.loadWait = true
+        C_Timer.After(ns.LOAD_WAIT, function() ns.macrosSeen = true; ns.Sync() end)
+    end
+    return true
+end
+
+function ns.MustWait() return typing() or loading() end
+
 -- Turns a macro on or off by the player's hand.
 function ns.SetOn(key, on)
     if not ns.Mine(key) then return end
     ns.cdb.on[key] = on and true or false
     ns.cdb.seen[key] = true
     if not on then
-        if InCombatLockdown() then ns.pendingOff = ns.pendingOff or {}; ns.pendingOff[key] = true
+        if InCombatLockdown() or ns.MustWait() then ns.pendingOff = ns.pendingOff or {}; ns.pendingOff[key] = true
         else deleteOurs(key) end
     end
     ns.Sync()
@@ -919,6 +968,7 @@ function ns.Sync()
     if ns.paused or not ns.cdb or not ns.ready then return end
     if InCombatLockdown() then ns.pending = true return end
     ns.pending = nil
+    if ns.MustWait() then return end
     for key in pairs(ns.pendingOff or {}) do if not ns.cdb.on[key] then deleteOurs(key) end end
     ns.pendingOff = nil
     for _, d in ipairs(ns.AutoPicks()) do
@@ -1315,8 +1365,7 @@ f:SetScript("OnEvent", function(self, event, a1)
         if type(GulliSimpleMacrosCharDB) ~= "table" then GulliSimpleMacrosCharDB = {} end
         ns.db, ns.cdb = GulliSimpleMacrosDB, GulliSimpleMacrosCharDB
         ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
-        ns.Skin.SavedTables(ns.cdb, "on", "made", "seen", "opts", "picks")
-        for _, k in ipairs({ "on", "made", "seen", "opts", "picks" }) do ns.cdb[k] = ns.cdb[k] or {} end
+        ns.Mend(ns.cdb)
         ns.Migrate()
         ns.fresh = {}
         for _, e in ipairs(SYNC) do
@@ -1344,7 +1393,7 @@ SLASH_GULLISIMPLEMACROS2 = "/gullisimplemacros"
 SlashCmdList.GULLISIMPLEMACROS = function(msg)
     local cmd = strtrim(msg or ""):lower()
     if cmd == "update" then
-        ns.ready = true
+        ns.ready, ns.macrosSeen = true, true
         if InCombatLockdown() then say(L.COMBAT_WAIT) end
         ns.Sync()
         if not InCombatLockdown() then say(L.UPDATED) end

@@ -385,10 +385,7 @@ end
 -- (UI.lua), since only a hardware event may cast.
 ns.DISENCHANT = 13262
 function ns.KnowsDisenchant()
-    local id = ns.DISENCHANT
-    if C_SpellBook and C_SpellBook.IsSpellKnown then return C_SpellBook.IsSpellKnown(id) and true or false end
-    if IsPlayerSpell then return IsPlayerSpell(id) and true or false end
-    return false
+    return ns.Game.KnowsSpell(ns.DISENCHANT) == true
 end
 
 -- The item level of an item (the retail call first), nil while the client does not know it.

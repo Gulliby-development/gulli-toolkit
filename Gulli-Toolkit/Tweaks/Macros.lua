@@ -229,21 +229,9 @@ function ns.BuffStats()
     if UnitClass then class = select(2, UnitClass("player")) end
     local lists = ns.BUFF_STATS[class or ""]
     if not lists then return { "sta", "spi" } end
-    if #lists > 1 and GetSpecialization and GetSpecializationInfo then
-        local ok, i = pcall(GetSpecialization)
-        local id = ok and i and select(2, pcall(GetSpecializationInfo, i))
-        if SPEC_TAB[id] then return lists[SPEC_TAB[id]] or lists[1] end
-    end
-    local tab, most = 1, 0
-    if #lists > 1 and GetNumTalentTabs and GetTalentTabInfo then
-        for i = 1, math.min(GetNumTalentTabs() or 0, #lists) do
-            local r = { pcall(GetTalentTabInfo, i) }
-            if r[1] then
-                local points = type(r[6]) == "number" and r[6] or (type(r[4]) == "number" and r[4]) or 0
-                if points > most then tab, most = i, points end
-            end
-        end
-    end
+    local id = #lists > 1 and ns.Game.SpecId()
+    if id and SPEC_TAB[id] then return lists[SPEC_TAB[id]] or lists[1] end
+    local tab = #lists > 1 and ns.Game.MainTalentTab() or 1
     return lists[tab] or lists[1]
 end
 

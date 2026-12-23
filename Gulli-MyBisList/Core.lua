@@ -315,23 +315,11 @@ end
 -- points, else the class's first. A feral druid is a cat until the player picks the bear.
 function ns.DetectSpec()
     local class = playerClass()
-    if GetSpecialization and GetSpecializationInfo then
-        local i = GetSpecialization()
-        local id = i and GetSpecializationInfo(i)
-        if id and ns.SPEC_ID[id] then return ns.SPEC_ID[id] end
-    end
+    local id = ns.Game.SpecId()
+    if id and ns.SPEC_ID[id] then return ns.SPEC_ID[id] end
     local tabs = ns.TABS[class]
-    if tabs and GetTalentTabInfo then
-        local best, most = nil, 0
-        for i = 1, #tabs do
-            local r = { pcall(GetTalentTabInfo, i) }
-            if r[1] then
-                local points = type(r[6]) == "number" and r[6] or (type(r[4]) == "number" and r[4]) or 0
-                if points > most then best, most = tabs[i], points end
-            end
-        end
-        if best then return best end
-    end
+    local best = tabs and tabs[ns.Game.MainTalentTab() or 0]
+    if best then return best end
     local first = ns.Specs(class)[1]
     return first and first[1] or D.specs[1][1]
 end

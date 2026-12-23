@@ -25,9 +25,11 @@ local TAG_GROUP, TAG_RAID, TAG_DUNGEON, TAG_RAID10, TAG_RAID25 = 1, 62, 81, 88, 
 local QUEST_CLASS = 12
 
 local function say(msg) print("|cff9ad0ffGulli AutoQuest|r: " .. msg) end
+-- What a vendor pays for one, nil while the client does not have the item.
 local function sellPrice(link)
-    if not link then return 0 end
-    return select(11, ((C_Item and C_Item.GetItemInfo) or GetItemInfo)(link)) or 0
+    if not link then return nil end
+    local name, _, _, _, _, _, _, _, _, _, price = ((C_Item and C_Item.GetItemInfo) or GetItemInfo)(link)
+    return name and (price or 0) or nil
 end
 local function itemClass(link)
     local f = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
@@ -39,9 +41,8 @@ function ns.Sharer()
     if not UnitIsPlayer then return nil end
     local ok, isPlayer = pcall(UnitIsPlayer, "questnpc")
     if not ok or (issecretvalue and issecretvalue(isPlayer)) or not isPlayer then return nil end
-    local name = UnitName("questnpc")
-    if not name or (issecretvalue and issecretvalue(name)) then return nil end
-    return name
+    -- A player whose name the game hides is still a player, never an NPC.
+    return ns.Game.FullName("questnpc") or "?"
 end
 
 -- Gulli Social may turn away quests strangers share; Auto Quest then never takes them.
@@ -53,6 +54,17 @@ local function npcID()
     local guid = UnitGUID and UnitGUID("npc")
     if issecretvalue and issecretvalue(guid) then return nil end
     return guid and tonumber(guid:match("^%a+%-%d+%-%d+%-%d+%-%d+%-(%d+)%-"))
+end
+-- The NPC the player talks to; a quest an item or a player offers has none, and the one talked to
+-- before stays in ns.last for the Ignore button.
+local function noteNpc()
+    local id = npcID()
+    if id then
+        local name = UnitName and UnitName("npc")
+        if issecretvalue and issecretvalue(name) then name = nil end
+        ns.last.npc, ns.last.npcName = id, name
+    end
+    return id
 end
 local function questTag(id)
     if id and C_QuestLog and C_QuestLog.GetQuestTagInfo then
@@ -164,11 +176,12 @@ function ns.Offered(event)
     elseif event == "QUEST_GREETING" then
         for i = 1, (GetNumActiveQuests and GetNumActiveQuests() or 0) do
             local _, complete = GetActiveTitle(i)
-            out[#out + 1] = { kind = "active", ref = i, complete = complete }
+            out[#out + 1] = { kind = "active", ref = i, id = GetActiveQuestID and GetActiveQuestID(i), complete = complete }
         end
         for i = 1, (GetNumAvailableQuests and GetNumAvailableQuests() or 0) do
-            local trivial = GetAvailableQuestInfo and GetAvailableQuestInfo(i)
-            out[#out + 1] = { kind = "available", ref = i, trivial = trivial }
+            local trivial, id, _
+            if GetAvailableQuestInfo then trivial, _, _, _, id = GetAvailableQuestInfo(i) end
+            out[#out + 1] = { kind = "available", ref = i, id = id, trivial = trivial }
         end
     end
     return out
@@ -197,15 +210,26 @@ function ns.SkipNew(id, trivial, group)
     if db.skipGroup and (tag == TAG_GROUP or (group or 0) > 1) then return "WHY_GROUP" end
 end
 
+-- A quest that was opened and left to the player (it takes cloth or gold, a choice of rewards,
+-- a group quest) is not opened again for a while: the NPC's other quests and lines stay in reach.
+ns.WAIT_SECONDS = 60
+ns.waits = {}
+local function leave(id) if id then ns.waits[id] = GetTime() end end
+local function waits(q)
+    local at = q.id and ns.waits[q.id]
+    return at ~= nil and GetTime() - at < ns.WAIT_SECONDS
+end
+
 -- What to open at an NPC: a finished quest first, then a new one. nil leaves the NPC alone.
 function ns.Choose(offered)
     if ns.db.turnIn then
         for _, q in ipairs(offered) do
-            if q.kind == "active" and q.complete and not (q.id and ns.db.ignoreQuest[q.id]) then return q end
+            if q.kind == "active" and q.complete and not waits(q)
+                and not (q.id and ns.db.ignoreQuest[q.id]) then return q end
         end
     end
     for _, q in ipairs(offered) do
-        if q.kind == "available" and not ns.SkipNew(q.id, q.trivial) then return q end
+        if q.kind == "available" and not waits(q) and not ns.SkipNew(q.id, q.trivial) then return q end
     end
 end
 
@@ -219,24 +243,37 @@ local function open(event, q)
     count("clicks")
 end
 
--- The reward with the best vendor price, to point at it when the player must choose.
+-- The reward a vendor pays most for (the whole stack), to point at it when the player must
+-- choose. The fourth value is true while the client still loads one of them.
 function ns.BestChoice(n)
-    local best, bestPrice, bestLink = nil, -1, nil
+    local best, bestPrice, bestLink, late = nil, -1, nil, false
     for i = 1, n do
         local link = GetQuestItemLink("choice", i)
         local price = sellPrice(link)
+        if not price then price, late = 0, true end
+        local num = GetQuestItemInfo and select(3, GetQuestItemInfo("choice", i))
+        price = price * math.max(1, tonumber(num) or 1)
         if price > bestPrice then best, bestPrice, bestLink = i, price, link end
     end
-    return best, bestPrice, bestLink
+    return best, bestPrice, bestLink, late
 end
 
--- The required items that are not quest items (cloth, ore...), as links.
+-- What the quest takes that is no quest item (cloth, ore, a currency...), as links or names. An
+-- item the client cannot tell counts too, so the player decides.
 function ns.TakesItems()
     local out = {}
     for i = 1, (GetNumQuestItems and GetNumQuestItems() or 0) do
         local link = GetQuestItemLink("required", i)
-        local class = itemClass(link)
-        if link and class and class ~= QUEST_CLASS then out[#out + 1] = link end
+        local name, id, _
+        if GetQuestItemInfo then name, _, _, _, _, id = GetQuestItemInfo("required", i) end
+        if itemClass(link or id) ~= QUEST_CLASS then
+            out[#out + 1] = link or (name and name ~= "" and name) or "?"
+        end
+    end
+    for i = 1, (GetNumQuestCurrencies and GetNumQuestCurrencies() or 0) do
+        local info = C_QuestOffer and C_QuestOffer.GetQuestRequiredCurrencyInfo
+            and C_QuestOffer.GetQuestRequiredCurrencyInfo(i)
+        out[#out + 1] = info and info.name or "?"
     end
     return out
 end
@@ -308,15 +345,45 @@ local function gossipOnly()
     return true
 end
 
+-- A choice of rewards: pointed at, or taken with pickBest. An item the client still loads is
+-- looked at again a few times while the same quest is open, then the player chooses alone.
+ns.CHOICE_TRIES, ns.CHOICE_WAIT = 6, 0.5
+local rewardOf -- the quest whose rewards are on the screen
+local function chooseReward(id, n, try)
+    local best, price, link, late = ns.BestChoice(n)
+    if late and try < ns.CHOICE_TRIES then
+        C_Timer.After(ns.CHOICE_WAIT, function()
+            if rewardOf ~= id or detailID() ~= id or ns.paused or ns.Paused() then return end
+            chooseReward(id, n, try + 1)
+        end)
+        return
+    end
+    if ns.db.pickBest and best and price > 0 and not late then
+        GetQuestReward(best)
+        say(L.PICKED:format(link))
+        count("done"); count("clicks")
+        feed("done", detailTitle())
+        return
+    end
+    leave(id)
+    if best and price > 0 and not late then
+        ns.MarkBest(best)
+        say(L.CHOOSE:format(link))
+    else
+        say(L.CHOOSE_ANY)
+    end
+end
+
 function ns.OnEvent(event, ...)
     local db = ns.db
+    if event == "QUEST_FINISHED" then rewardOf = nil; return end
+    local npc
     if event == "GOSSIP_CLOSED" then ns.talk = { picks = 0 }; return end
     if event == "GOSSIP_SHOW" or event == "QUEST_GREETING" then
-        local npcName = UnitName and UnitName("npc")
-        if issecretvalue and issecretvalue(npcName) then npcName = nil end
-        ns.last.npc, ns.last.npcName = npcID(), npcName
+        npc = noteNpc()
         if ns.Refresh then ns.Refresh() end
     elseif event == "QUEST_DETAIL" or event == "QUEST_PROGRESS" or event == "QUEST_COMPLETE" then
+        npc = noteNpc()
         ns.last.quest, ns.last.questTitle = detailID(), detailTitle()
         if ns.Refresh then ns.Refresh() end
     end
@@ -332,9 +399,11 @@ function ns.OnEvent(event, ...)
         return
     end
     if ns.Paused() then return end
-    if ns.last.npc and db.ignoreNpc[ns.last.npc] and event ~= "QUEST_ACCEPT_CONFIRM" then return end
+    if npc and db.ignoreNpc[npc] then return end
     if event == "GOSSIP_SHOW" or event == "QUEST_GREETING" then
         local offered = ns.Offered(event)
+        ns.listed = { npc = npc }
+        for _, q in ipairs(offered) do if q.id then ns.listed[q.id] = true end end
         local q = ns.Choose(offered)
         if q then open(event, q)
         elseif event == "GOSSIP_SHOW" and #offered == 0 then gossipOnly() end
@@ -343,8 +412,13 @@ function ns.OnEvent(event, ...)
         local from = ns.Sharer()
         if from and (not db.shared or ns.SocialDeclines(from)) then return end
         local id = detailID()
-        local why = ns.SkipNew(id, nil, GetSuggestedGroupNum and GetSuggestedGroupNum())
+        -- An NPC with one quest shows it at once, with no list: a gray one is told apart here. One
+        -- from this NPC's list was picked by the player.
+        local picked = npc and id and ns.listed and ns.listed.npc == npc and ns.listed[id]
+        local trivial = id and not picked and C_QuestLog and C_QuestLog.IsQuestTrivial and C_QuestLog.IsQuestTrivial(id)
+        local why = ns.SkipNew(id, trivial, GetSuggestedGroupNum and GetSuggestedGroupNum())
         if why then
+            leave(id)
             if why ~= "OFF" then say(L.SKIPPED:format(detailTitle() or "?", L[why])) end
             return
         end
@@ -358,16 +432,17 @@ function ns.OnEvent(event, ...)
         feed("taken", detailTitle())
     elseif event == "QUEST_ACCEPT_CONFIRM" then
         local starter = ...
+        if ns.Game.Secret(starter) then return end
         if db.accept and db.shared and ConfirmAcceptQuest and not ns.SocialDeclines(starter) then
             ConfirmAcceptQuest(); count("clicks")
         end
     elseif event == "QUEST_PROGRESS" then
         local id = detailID()
         if not db.turnIn or (id and db.ignoreQuest[id]) then return end
-        if not IsQuestCompletable() or (GetQuestMoneyToGet and GetQuestMoneyToGet() or 0) > 0 then return end
+        if not IsQuestCompletable() or (GetQuestMoneyToGet and GetQuestMoneyToGet() or 0) > 0 then leave(id); return end
         if not db.itemQuests then
             local items = ns.TakesItems()
-            if #items > 0 then say(L.TAKES_ITEMS:format(items[1])); return end
+            if #items > 0 then leave(id); say(L.TAKES_ITEMS:format(items[1])); return end
         end
         CompleteQuest()
         count("clicks")
@@ -375,19 +450,9 @@ function ns.OnEvent(event, ...)
         local id = detailID()
         if not db.turnIn or (id and db.ignoreQuest[id]) then return end
         local n = GetNumQuestChoices() or 0
-        if n <= 1 then
-            GetQuestReward(n)
-        else
-            local best, price, link = ns.BestChoice(n)
-            if db.pickBest and best and price > 0 then
-                GetQuestReward(best)
-                say(L.PICKED:format(link))
-            else
-                if best and price > 0 then ns.MarkBest(best) end
-                if link and price > 0 then say(L.CHOOSE:format(link)) else say(L.CHOOSE_ANY) end
-                return
-            end
-        end
+        rewardOf = id
+        if n > 1 then return chooseReward(id, n, 1) end
+        GetQuestReward(n)
         count("done"); count("clicks")
         feed("done", detailTitle())
     end
@@ -816,6 +881,8 @@ end
 -- Every setting back to its default; the ignore lists and the counters stay.
 function ns.Reset()
     for k, v in pairs(ns.DEFAULTS) do ns.db[k] = v end
+    ns.db.targetKey = nil -- its default is no key, which the table above cannot hold
+    if ns.ApplyTargetKey then ns.ApplyTargetKey() end
     if ns.Refresh then ns.Refresh() end
 end
 
@@ -823,11 +890,22 @@ end
 function ns.Undo()
     local id = ns.last.accepted
     if not id or not C_QuestLog then return false end
+    local title = ns.last.acceptedTitle or tostring(id)
+    ns.last.accepted, ns.last.acceptedTitle = nil, nil
+    -- Handed in or abandoned since: nothing to undo, and the game would take another quest.
+    if C_QuestLog.IsOnQuest and not C_QuestLog.IsOnQuest(id) then
+        if ns.Refresh then ns.Refresh() end
+        return false
+    end
     if C_QuestLog.SetSelectedQuest then C_QuestLog.SetSelectedQuest(id) end
     if C_QuestLog.SetAbandonQuest then C_QuestLog.SetAbandonQuest() end
+    local aimed = C_QuestLog.GetAbandonQuest and C_QuestLog.GetAbandonQuest()
+    if aimed and aimed ~= id then
+        if ns.Refresh then ns.Refresh() end
+        return false
+    end
     if C_QuestLog.AbandonQuest then C_QuestLog.AbandonQuest() end
-    say(L.UNDONE:format(ns.last.acceptedTitle or tostring(id)))
-    ns.last.accepted, ns.last.acceptedTitle = nil, nil
+    say(L.UNDONE:format(title))
     if ns.Refresh then ns.Refresh() end
     return true
 end
@@ -840,6 +918,8 @@ f:SetScript("OnEvent", function(self, event, a1, ...)
         if a1 ~= ADDON then return end
         if type(GulliAutoQuestDB) ~= "table" then GulliAutoQuestDB = {} end
         ns.db = GulliAutoQuestDB
+        for k, v in pairs(ns.DEFAULTS) do if type(ns.db[k]) ~= type(v) then ns.db[k] = nil end end
+        if ns.db.targetKey ~= nil and type(ns.db.targetKey) ~= "string" then ns.db.targetKey = nil end
         ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
         if type(ns.db.ignoreNpc) ~= "table" then ns.db.ignoreNpc = {} end
         if type(ns.db.ignoreQuest) ~= "table" then ns.db.ignoreQuest = {} end
@@ -848,7 +928,7 @@ f:SetScript("OnEvent", function(self, event, a1, ...)
         -- 1.23.0 picks talk lines by default; older saves had the switch off by default.
         if not ns.db.talkOn then ns.db.gossip, ns.db.talkOn = true, true end
         for _, e in ipairs({ "GOSSIP_SHOW", "GOSSIP_CLOSED", "QUEST_GREETING", "QUEST_DETAIL", "QUEST_ACCEPT_CONFIRM",
-                             "QUEST_PROGRESS", "QUEST_COMPLETE", "QUEST_ACCEPTED", "PLAYER_ENTERING_WORLD",
+                             "QUEST_PROGRESS", "QUEST_COMPLETE", "QUEST_FINISHED", "QUEST_ACCEPTED", "PLAYER_ENTERING_WORLD",
                              "PLAYER_LOGOUT" }) do
             self:RegisterEvent(e)
         end
@@ -918,7 +998,7 @@ do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
         -- what Export / import of the hub carries: settings only, never data
-        export = function() return { { db = "GulliAutoQuestDB", keys = ns.DEFAULTS, also = { "ignoreNpc", "ignoreQuest" } } } end,
+        export = function() return { { db = "GulliAutoQuestDB", keys = ns.DEFAULTS, also = { "ignoreNpc", "ignoreQuest", "targetKey" } } } end,
         pause = function(on)
             ns.paused = on
             ns.ForgetBags()

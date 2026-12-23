@@ -58,7 +58,9 @@ function W.Base(spec)
     SOUNDKIT = {}
     RAID_CLASS_COLORS = nil
     issecretvalue = nil
-    ChatFrame_OpenChat = function() end
+    ChatFrame_OpenChat = nil -- only behind loadDeprecationFallbacks on the real client
+    W.opened = {}
+    ChatFrameUtil = { OpenChat = function(t) W.opened[#W.opened + 1] = t end }
     print = function(...) W.printed[#W.printed + 1] = table.concat({ ... }, " ") end
     GulliToolkit = nil
 end
@@ -129,7 +131,6 @@ function Fake(spec)
     W.invited, W.opened = {}, {}
     C_Map = { GetAreaInfo = function(id) return spec.areas and spec.areas[id] end }
     C_PartyInfo = { InviteUnit = function(n) W.invited[#W.invited + 1] = n end }
-    ChatFrame_OpenChat = function(t) W.opened[#W.opened + 1] = t end
     W.said = {}
     SendChatMessage = function(msg, kind, _, target) W.said[#W.said + 1] = kind .. ":" .. tostring(target) .. ":" .. msg end
     GetPlayerInfoByGUID = function(guid) if spec.guids and spec.guids[guid] then return "Priest", spec.guids[guid] end end

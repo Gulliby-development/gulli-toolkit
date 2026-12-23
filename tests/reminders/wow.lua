@@ -146,10 +146,10 @@ function Fake(spec)
         if not id then return nil end
         return 1, W.form == i, true, id
     end
-    IsPlayerSpell = function(id) for _, k in ipairs(W.known) do if k == id then return true end end return false end
     -- W.book[id]: "spell" or "future" (the spellbook lists a spell still to learn too).
     W.book = spec.book or {}
     C_SpellBook = {
+        IsSpellKnown = function(id) for _, k in ipairs(W.known) do if k == id then return true end end return false end,
         FindSpellBookSlotForSpell = function(id, _, _, future)
             local kind = W.book[id]
             if kind == "spell" or (kind == "future" and future) then return id, 0 end

@@ -56,11 +56,7 @@ local function spellName(id)
     return GetSpellInfo and (GetSpellInfo(id))
 end
 
-local function knows(id)
-    if C_SpellBook and C_SpellBook.IsSpellKnown then return C_SpellBook.IsSpellKnown(id) end
-    if IsPlayerSpell then return IsPlayerSpell(id) end
-    return IsSpellKnown and IsSpellKnown(id)
-end
+local knows = ns.Game.KnowsSpell
 
 function ns.ItemName(id)
     local n = CI.GetItemNameByID and CI.GetItemNameByID(id)

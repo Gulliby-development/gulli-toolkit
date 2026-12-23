@@ -197,8 +197,7 @@ end
 local function knowsId(id)
     local book = bookSlot(id)
     if book == "future" then return false end
-    if IsPlayerSpell and IsPlayerSpell(id) then return true end
-    if IsSpellKnown and IsSpellKnown(id) then return true end
+    if ns.Game.KnowsSpell(id) then return true end
     return book == "known"
 end
 -- WoW Forever keeps the ranks apart: once rank 2 is learned, rank 1's id is no longer known
@@ -334,7 +333,7 @@ function ns.BuffAmount(id)
     if not e then return nil end
     local best
     for _, r in ipairs(e.ranks) do
-        if IsPlayerSpell and IsPlayerSpell(r[1]) then best = r[2] end
+        if ns.Game.KnowsSpell(r[1]) then best = r[2] end
     end
     if not best then
         local level = UnitLevel and UnitLevel("player") or 60

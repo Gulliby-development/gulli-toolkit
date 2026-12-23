@@ -98,10 +98,13 @@ local function isMe(who)
     if type(who) ~= "string" or secret(who) then return false end
     if UnitIsUnit then
         local ok, same = pcall(UnitIsUnit, who, "player")
-        if ok and same == true then return true end
+        if ok and not secret(same) and same == true then return true end
     end
-    local me = UnitName("player")
-    return me ~= nil and (who == me or who:sub(1, #me + 1) == me .. "-" or who:sub(1, #me + 1) == me .. " ")
+    -- the whole name: two WoW Forever characters may share the first one ("Bullet Rainy")
+    local S = ns.Skin
+    local me = S and S.FullName and S.FullName() or UnitName("player")
+    if type(me) ~= "string" or secret(me) then return false end
+    return who == me or who:sub(1, #me + 1) == me .. "-"
 end
 -- A ready check: a card with what the character lacks, the Raid page reads again, and, by the
 -- player's own setting, the leader who started it tells the group what it lacks.
@@ -158,7 +161,8 @@ end
 
 function ns.OnDeath()
     if ns.paused or not ns.db then return end
-    local was = {}
+    -- a death whose note still waits (revived in the fight) is told together with this one
+    local was = ns.fell or {}
     for slot, id in pairs(ns.wasOn or {}) do was[slot] = id end
     ns.fell = was
 end
@@ -182,11 +186,13 @@ end
 function ns.OnAlive()
     if UnitIsDeadOrGhost and UnitIsDeadOrGhost("player") then return end
     local was = ns.fell
-    if not was then return end
+    -- revived in the fight: the note waits for its end (PLAYER_REGEN_ENABLED comes here again)
+    if not was or combat() then return end
     ns.fell = nil
     if not C_Timer then ns.DeathNote(was); return end
     -- the game drops the buffs a moment after the character stands up
     C_Timer.After(1.5, function()
+        if combat() then ns.fell = ns.fell or was; return end
         ns.Invalidate("auras")
         ns.DeathNote(was)
         ns.RefreshSoon()
