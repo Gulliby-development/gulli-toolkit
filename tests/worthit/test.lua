@@ -221,6 +221,24 @@ test("secrets: every one has what it gives, with its texts, and a place to go", 
     assert(secrets >= 8, "the sleeping bag, the pets, the toy, the cloak and the sword")
 end)
 
+test("the Scarlet Hearthstone: both sides are led to Abbendis, done once the toy is known", function()
+    local TOY = 284164
+    for _, side in ipairs({ "Alliance", "Horde" }) do
+        Fake({ level = 60, faction = side, raceId = side == "Horde" and 2 or 1 })
+        local ns = Load()
+        local e = find((ns.Rewards()), -TOY)
+        assert(e, side .. " sees it")
+        eq(e.state, "take")
+        eq(ns.IsBetter(e), true, "worth it until it is known")
+        local q = ns.Data.quest[-TOY]
+        eq(q[7], "High General Abbendis")
+        eq(q[8], 139, "Eastern Plaguelands")
+        eq(math.floor(q[9] + 0.5) .. ", " .. math.floor(q[10] + 0.5), "78, 74", "the place the steps name")
+        W.toys = { [TOY] = true }
+        eq(find((ns.Rewards()), -TOY).state, "done")
+    end
+end)
+
 test("a secret no quest gives: led to its place, done once the toy is known", function()
     -- Traveler's Symbols lies on a ledge in Blackrock Depths; the pin is the dungeon's entrance.
     local TOY = 221315

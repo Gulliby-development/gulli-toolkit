@@ -56,6 +56,7 @@ D.rewards = {
 {282047,"secret",-282047}, -- Baby Crocolisk
 {284042,"secret",-284042}, -- Eluvi'tor
 {282291,"secret",-282291}, -- Shen'dorei Wisp
+{284164,"secret",-284164}, -- Scarlet Hearthstone
 }
 
 -- What a reward that is no bag gives: item -> xp, pet, toy or gear. A negative quest id of
@@ -71,6 +72,7 @@ D.perk = {
 [282047]="pet",
 [282291]="pet",
 [284042]="gear",
+[284164]="toy",
 }
 
 -- Quest -> who takes it back on each side, when the sides have their own: { A = { name, area, x, y }, H = ... }.
@@ -262,6 +264,7 @@ D.class = {
 --   giver, its area, x, y, who takes it back, area, x, y, the area of its work, x, y }.
 -- x, y are map percent; 0, 0 is a place with no map (a dungeon) or one the data lacks.
 D.quest = {
+[-284164]={"Scarlet Hearthstone",60,55,0,0,"","High General Abbendis",139,78,74.1,"High General Abbendis",139,78,74.1,139,78,74.1},
 [-284042]={"Eluvi'tor",60,54,0,0,"","Altairus",16593,57.2,28.5,"Altairus",16593,57.2,28.5,16593,57.2,28.5},
 [-282291]={"Shen'dorei Wisp",60,54,0,0,"","Altairus",16593,57.2,28.5,"Altairus",16593,57.2,28.5,16593,57.2,28.5},
 [-282047]={"Baby Crocolisk",50,45,0,0,"A","Sewer Beast",1519,71.2,48.8,"Sewer Beast",1519,71.2,48.8,1519,71.2,48.8},
@@ -1503,6 +1506,7 @@ D.names = {
 [282286]="Shipwright's Satchel",
 [282291]="Shen'dorei Wisp",
 [284042]="Eluvi'tor",
+[284164]="Scarlet Hearthstone",
 [286408]="Sword of Mourning",
 [286734]="Ban'ethil Quiver",
 [294110]="Big Bauble Bag",

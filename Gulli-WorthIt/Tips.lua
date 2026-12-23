@@ -59,6 +59,11 @@ T.en = {
     "The Shen'dorei Wisp comes into your bags a little after you get Eluvi'tor: follow the steps of Eluvi'tor.",
     "Its Ancient Wisdom wakes at night elf places. Where it leads is not solved yet.",
 },
+[-284164] = {
+    "High General Abbendis, a rare elite, stands in Tyr's Hand in the Eastern Plaguelands: in the cathedral, 78, 74, or in the barracks. Bring a group.",
+    "Clear the guards around her first: when she is low on health she calls the ones nearby.",
+    "The toy Scarlet Hearthstone does not drop every time: look for her again when she comes back. Using it puts a hearthstone with a cast of scarlet fire into your bags.",
+},
 [95805] = {
     "Do both parts of A Humble Task first: the chief's mother stands at the water well, 50, 81.",
     "Seer Graytongue is in the hills south of Camp Narache, 42, 92. Any Horde race can take the quest.",
@@ -278,6 +283,11 @@ T.de = {
 [-282291] = {
     "Der Shen'dorei Wisp kommt kurz nach Eluvi'tor in die Taschen: folge den Schritten für Eluvi'tor.",
     "Seine Ancient Wisdom erwacht an Orten der Nachtelfen. Wohin sie führt, ist noch ungelöst.",
+},
+[-284164] = {
+    "High General Abbendis, eine seltene Elite, steht in Tyr's Hand in den Östlichen Pestländern: in der Kathedrale, 78, 74, oder in der Kaserne. Komm mit einer Gruppe.",
+    "Töte zuerst die Wachen um sie herum: Mit wenig Gesundheit ruft sie die in der Nähe.",
+    "Das Spielzeug Scarlet Hearthstone fällt nicht jedes Mal: Such sie wieder, wenn sie zurückkommt. Benutzt legt es dir einen Ruhestein in die Taschen, der mit scharlachrotem Feuer zaubert.",
 },
 [95805] = {
     "Erledige zuerst beide Teile von A Humble Task: Die Mutter des Häuptlings steht am Brunnen, 50, 81.",
@@ -499,6 +509,11 @@ T.es = {
     "El Shen'dorei Wisp llega a tus bolsas poco después de Eluvi'tor: sigue los pasos de Eluvi'tor.",
     "Su Ancient Wisdom despierta en lugares de los elfos de la noche. Adónde lleva aún no se ha resuelto.",
 },
+[-284164] = {
+    "High General Abbendis, una élite rara, está en Tyr's Hand, en las Tierras de la Peste del Este: en la catedral, 78, 74, o en el cuartel. Ve en grupo.",
+    "Mata primero a los guardias que la rodean: con poca salud llama a los que están cerca.",
+    "El juguete Scarlet Hearthstone no cae siempre: búscala otra vez cuando vuelva. Al usarlo te pone en las bolsas una piedra de hogar que se lanza con fuego escarlata.",
+},
 [95805] = {
     "Haz primero las dos partes de A Humble Task: la madre del jefe está junto al pozo, 50, 81.",
     "Seer Graytongue vive en las colinas al sur de Campamento Narache, 42, 92. Cualquier raza de la Horda puede aceptar la misión.",
@@ -718,6 +733,11 @@ T.fr = {
 [-282291] = {
     "Le Shen'dorei Wisp arrive dans vos sacs peu après Eluvi'tor : suivez les étapes d'Eluvi'tor.",
     "Son Ancient Wisdom s'éveille dans des lieux elfes de la nuit. Où il mène n'est pas encore résolu.",
+},
+[-284164] = {
+    "High General Abbendis, une élite rare, se tient à Tyr's Hand, dans les Maleterres de l'est : dans la cathédrale, 78, 74, ou dans la caserne. Venez en groupe.",
+    "Tuez d'abord les gardes autour d'elle : quand elle a peu de vie, elle appelle ceux qui sont proches.",
+    "Le jouet Scarlet Hearthstone ne tombe pas à chaque fois : cherchez-la encore quand elle revient. L'utiliser met dans vos sacs une pierre de foyer dont l'incantation est de feu écarlate.",
 },
 [95805] = {
     "Faites d'abord les deux parties de A Humble Task : la mère du chef se tient près du puits, 50, 81.",
@@ -939,6 +959,11 @@ T.pl = {
     "Shen'dorei Wisp trafia do toreb chwilę po Eluvi'tor: wykonaj kroki dla Eluvi'tor.",
     "Jego Ancient Wisdom budzi się w miejscach nocnych elfów. Dokąd prowadzi, nie wiadomo jeszcze.",
 },
+[-284164] = {
+    "High General Abbendis, rzadka elita, stoi w Tyr's Hand we Eastern Plaguelands: w katedrze, 78, 74, albo w koszarach. Idź z grupą.",
+    "Najpierw zabij strażników wokół niej: gdy ma mało zdrowia, woła tych w pobliżu.",
+    "Zabawka Scarlet Hearthstone nie wypada za każdym razem: szukaj jej znowu, gdy wróci. Użyta wkłada do toreb kamień powrotu ze szkarłatnym ogniem podczas rzucania.",
+},
 [95805] = {
     "Najpierw zrób obie części A Humble Task: matka wodza stoi przy studni, 50, 81.",
     "Seer Graytongue mieszka na wzgórzach na południe od Camp Narache, 42, 92. Zadanie może wziąć każda rasa Hordy.",
@@ -1158,6 +1183,11 @@ T.pt = {
 [-282291] = {
     "O Shen'dorei Wisp chega às bolsas pouco depois de Eluvi'tor: siga os passos de Eluvi'tor.",
     "Seu Ancient Wisdom desperta em lugares dos elfos noturnos. Para onde leva ainda não foi resolvido.",
+},
+[-284164] = {
+    "High General Abbendis, uma elite rara, fica em Tyr's Hand, nas Terras Pestilentas Orientais: na catedral, 78, 74, ou no quartel. Vá em grupo.",
+    "Mate primeiro os guardas em volta dela: com pouca vida, ela chama os que estão perto.",
+    "O brinquedo Scarlet Hearthstone não cai sempre: procure-a de novo quando ela voltar. Ao usá-lo, uma pedra de regresso que lança com fogo escarlate vai para as suas bolsas.",
 },
 [95805] = {
     "Faça antes as duas partes de A Humble Task: a mãe do chefe fica junto ao poço, 50, 81.",
@@ -1379,6 +1409,11 @@ T.ru = {
     "Shen'dorei Wisp приходит в сумки вскоре после Eluvi'tor: пройдите шаги Eluvi'tor.",
     "Его Ancient Wisdom просыпается в местах ночных эльфов. Куда он ведёт, пока не разгадано.",
 },
+[-284164] = {
+    "High General Abbendis, редкий элитный противник, стоит в Tyr's Hand в Восточных Чумных землях: в соборе, 78, 74, или в казармах. Идите группой.",
+    "Сначала убейте стражу вокруг: когда у неё мало здоровья, она зовёт тех, кто рядом.",
+    "Игрушка Scarlet Hearthstone падает не каждый раз: ищите Abbendis снова, когда она вернётся. При использовании кладёт в сумки камень возвращения с алым пламенем при чтении заклинания.",
+},
 [95805] = {
     "Сначала сделайте обе части A Humble Task: мать вождя стоит у колодца, 50, 81.",
     "Seer Graytongue живёт в холмах к югу от Лагеря Нараче, 42, 92. Задание берёт любая раса Орды.",
@@ -1598,6 +1633,11 @@ T.zh = {
 [-282291] = {
     "拿到 Eluvi'tor 后不久，Shen'dorei Wisp 会进入背包：按 Eluvi'tor 的步骤做。",
     "它的 Ancient Wisdom 会在暗夜精灵的地方苏醒。它通向哪里还没人解开。",
+},
+[-284164] = {
+    "High General Abbendis 是稀有精英，在东瘟疫之地的 Tyr's Hand：大教堂里，78, 74，或兵营里。请组队前往。",
+    "先清掉她周围的守卫：她血量低时会呼叫附近的守卫。",
+    "玩具 Scarlet Hearthstone 不是每次都掉：她刷新后再来找她。使用后会在背包里放入一块施法时带有血色火焰的炉石。",
 },
 [95805] = {
     "先完成 A Humble Task 的两个部分：酋长的母亲在水井旁，50, 81。",
