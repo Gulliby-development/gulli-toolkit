@@ -8,6 +8,8 @@ local L = ns.L
 
 local CALLER = "Gulli-Crates"
 local QUOTE_WAIT = 6 -- seconds the auction house has to answer a price request
+local CONFIRM_WAIT = 15 -- seconds it has to confirm a purchase
+local LATE_WAIT = 60 -- a confirmation later than this is not of our click
 
 ns.DEFAULTS = { auto = true, bank = true, live = true, goal = 30, strip = true }
 
@@ -144,13 +146,18 @@ end
 -- Every item the table knows as a bundle item, by its name in the client's language, so a
 -- tooltip line ("- 10 Wintersbite") finds its item.
 local byName
+local asked = {} -- a name the server refuses is asked for once, not on every look
 local function nameIndex()
     if byName then return byName end
     local idx, missing = {}, false
     for _, c in pairs(ns.CRATES) do
         for _, b in ipairs(c[2]) do
             local n = itemName(b[1])
-            if n then idx[n:lower()] = b[1] else missing = true; requestItem(b[1]) end
+            if n then idx[n:lower()] = b[1]
+            else
+                missing = true
+                if not asked[b[1]] then asked[b[1]] = true; requestItem(b[1]) end
+            end
         end
     end
     if not missing then byName = idx end -- keep it only once every name has loaded
@@ -213,16 +220,73 @@ function ns.Crates()
 end
 ns.notCrate = {}
 
--- How many of an item are in the bags and in the bank.
+-- How many of an item are in the bags, in the bank and on the way by mail.
 function ns.Stock(id)
     local bags = itemCount(id, false)
     local all = itemCount(id, true)
-    return bags, math.max(0, all - bags)
+    return bags, math.max(0, all - bags), ns.OnTheWay(id)
+end
+
+-- What the Buy button bought comes by mail, so it is neither in the bags nor in the bank until
+-- the letter is opened: db.way[char][item] = { n, at }. Without it the next visit would offer
+-- the same items again. A gain in the bags right after an item was taken from a letter ends it;
+-- so do an empty mailbox and the month a letter is kept.
+ns.WAY_KEEP = 30 * 86400
+local TAKE_WAIT = 10 -- seconds a taken letter item may need to reach the bags
+local waySeen, takeAt = {}, nil
+local function wayOf()
+    local all = ns.db and ns.db.way
+    return all and all[ns.CharKey()]
+end
+function ns.NoteWay(id, n)
+    if not ns.db or not id or not n or n <= 0 then return end
+    local key = ns.CharKey()
+    ns.db.way[key] = ns.db.way[key] or {}
+    local mine = ns.db.way[key]
+    mine[id] = { ns.OnTheWay(id) + n, time() }
+    waySeen[id] = itemCount(id, true)
+end
+function ns.OnTheWay(id)
+    local mine = wayOf()
+    local e = mine and mine[id]
+    if not e then return 0 end
+    if e[1] <= 0 or time() - e[2] > ns.WAY_KEEP then mine[id] = nil return 0 end
+    return e[1]
+end
+-- After a bag change: what came out of the letters is no longer on the way.
+function ns.SettleWay()
+    local mine = wayOf()
+    if not mine then return end
+    local taking = takeAt and time() - takeAt <= TAKE_WAIT
+    for id, e in pairs(mine) do
+        local now = itemCount(id, true)
+        local gain = now - (waySeen[id] or now)
+        waySeen[id] = now
+        if taking and gain > 0 then
+            e[1] = e[1] - gain
+            if e[1] <= 0 then mine[id] = nil end
+        end
+    end
+end
+-- An empty mailbox: nothing is on the way but what was bought a moment ago.
+function ns.InboxRead()
+    local mine = wayOf()
+    if not mine or not GetInboxNumItems then return end
+    local shown, total = GetInboxNumItems()
+    if (shown or 0) > 0 or (total or 0) > 0 then return end
+    if takeAt and time() - takeAt <= TAKE_WAIT then return end
+    for id, e in pairs(mine) do if time() - e[2] > 60 then mine[id] = nil end end
+end
+local function hookTakes()
+    if type(hooksecurefunc) ~= "function" then return end
+    for _, name in ipairs({ "TakeInboxItem", "AutoLootMailItem" }) do
+        if type(_G[name]) == "function" then hooksecurefunc(name, function() takeAt = time() end) end
+    end
 end
 
 -- ---------- the plan (no game calls) ----------
 
--- picks: { { id = crate id, count = n } }; bundles(id) -> list; stock(item) -> bags, bank;
+-- picks: { { id = crate id, count = n } }; bundles(id) -> list; stock(item) -> bags, bank, mail;
 -- price(item, n, skip) -> the mean unit price (copper) of n units after skip already bought, or
 -- nil (a plain price(item) works too); useBank: bank items count too.
 -- Each crate copy gets the bundle that costs least to complete; items the bags and the bank
@@ -235,8 +299,8 @@ local function stockPool(stock, price, useBank)
     local pool, bought = {}, {}
     local function have(id)
         if not pool[id] then
-            local b, k = stock(id)
-            pool[id] = { b or 0, useBank and (k or 0) or 0 }
+            local b, k, m = stock(id)
+            pool[id] = { b or 0, useBank and (k or 0) or 0, m or 0 }
         end
         return pool[id]
     end
@@ -247,11 +311,12 @@ local function stockPool(stock, price, useBank)
             local h = have(id)
             local fromBags = math.min(n, h[1])
             local fromBank = math.min(n - fromBags, h[2])
-            local need = n - fromBags - fromBank
+            local fromMail = math.min(n - fromBags - fromBank, h[3])
+            local need = n - fromBags - fromBank - fromMail
             local unit = need > 0 and price(id, need, bought[id] or 0) or nil
             if need > 0 and not unit then return nil, rows end
             local c = math.floor(need * (unit or 0) + 0.5)
-            rows[#rows + 1] = { id = id, n = n, bags = fromBags, bank = fromBank, buy = need, unit = unit, cost = c }
+            rows[#rows + 1] = { id = id, n = n, bags = fromBags, bank = fromBank, mail = fromMail, buy = need, unit = unit, cost = c }
             total, buy = total + c, buy + need
         end
         return total, rows, buy
@@ -260,7 +325,7 @@ local function stockPool(stock, price, useBank)
         for _, r in ipairs(rows) do
             if not r.crate then
                 local h = have(r.id)
-                h[1], h[2] = h[1] - r.bags, h[2] - r.bank
+                h[1], h[2], h[3] = h[1] - r.bags, h[2] - r.bank, h[3] - r.mail
                 bought[r.id] = (bought[r.id] or 0) + r.buy
             end
         end
@@ -472,6 +537,8 @@ function ns.TokenPlan(goal, ids, favorOf, bundles, stock, price, useBank, crateS
         result.total = result.total + best.cost
         result.favor = result.favor + f
     end
+    -- the types were priced one by one: together they may need more of an item than is on sale
+    result.short = math.max(result.short, U * UNIT - result.favor)
     return result
 end
 
@@ -484,7 +551,7 @@ function ns.TokenGroups(plan)
         local g = at[key]
         if not g then
             g = { crate = e.crate, bundle = e.bundle, n = 0, own = 0, buy = 0, crateCost = 0, cost = 0, favor = e.favor,
-                  item = { id = e.bundle[1], n = 0, bags = 0, bank = 0, buy = 0, cost = 0 } }
+                  item = { id = e.bundle[1], n = 0, bags = 0, bank = 0, mail = 0, buy = 0, cost = 0 } }
             at[key] = g
             out[#out + 1] = g
         end
@@ -494,7 +561,8 @@ function ns.TokenGroups(plan)
                 if r.buy > 0 then g.buy, g.crateCost = g.buy + 1, g.crateCost + r.cost else g.own = g.own + 1 end
             else
                 local x = g.item
-                x.n, x.bags, x.bank, x.buy, x.cost = x.n + r.n, x.bags + r.bags, x.bank + r.bank, x.buy + r.buy, x.cost + r.cost
+                x.n, x.bags, x.bank, x.mail = x.n + r.n, x.bags + r.bags, x.bank + r.bank, x.mail + r.mail
+                x.buy, x.cost = x.buy + r.buy, x.cost + r.cost
             end
         end
     end
@@ -607,7 +675,7 @@ end
 local function planTokens(round)
     ns.ClearCache()
     ns.flat = {}
-    local function crateStock(id) return itemCount(id, false) end
+    local function crateStock(id) return itemCount(id, false) + ns.OnTheWay(id) end
     ns.tokenPlan = ns.TokenPlan(ns.db.goal, ns.TokenCrates(), ns.FavorOf, ns.Bundles, ns.Stock,
                                 ns.Price, ns.db.bank, crateStock)
     ns.tokenPlan.at = time()
@@ -684,7 +752,7 @@ nextSearch = function()
         return
     end
     local id = table.remove(scan.queue, 1)
-    scan.busy = id
+    scan.busy, scan.got = id, nil
     if not id or not ns.atAH then
         scan.busy, scan.queue = nil, {}
         local after = scan.after
@@ -698,7 +766,7 @@ nextSearch = function()
         return nextSearch()
     end
     C_Timer.After(SEARCH_WAIT, function()
-        if scan.busy == id then scan.done = scan.done + 1; nextSearch() end
+        if scan.busy == id and not scan.got then scan.done = scan.done + 1; nextSearch() end
     end)
     if ns.Refresh then ns.Refresh() end
 end
@@ -711,6 +779,8 @@ function ns.OnSearch(arg)
     local got = type(arg) == "table" and arg.itemID or arg
     if got ~= nil and got ~= id then return end -- the player's own search
     ns.lots[id] = { t = time(), l = readLots(id) }
+    if scan.got then return end -- the same answer in parts counts once
+    scan.got = true
     scan.done = scan.done + 1
     C_Timer.After(SEARCH_GAP, function() if scan.busy == id then nextSearch() end end)
 end
@@ -808,19 +878,30 @@ function ns.BuyClick()
     if b.phase == "idle" then ask()
     elseif b.phase == "ready" then
         local line = ns.Current()
-        b.phase = "buying"
+        b.phase, b.err = "buying", nil
+        -- kept apart from the phase: the confirmation may come after the wait gave up or after
+        -- the auction house closed, and the purchase still counts
+        local paid = { line = line, id = line.id, n = line.n, total = b.quote and b.quote.total or line.cost, at = GetTime() }
+        b.pending = paid
         local ok = pcall(A().ConfirmCommoditiesPurchase, line.id, line.n)
-        if not ok then b.phase, b.err = "idle", "ERR_BUY" end
+        if not ok then b.phase, b.err, b.pending = "idle", "ERR_BUY", nil end
+        C_Timer.After(CONFIRM_WAIT, function()
+            if b.pending == paid and b.phase == "buying" then
+                b.phase, b.err = "idle", "ERR_NO_ANSWER"
+                if ns.Refresh then ns.Refresh() end
+            end
+        end)
     end
     if ns.Refresh then ns.Refresh() end
 end
 
--- Skip the current line (sold out, too dear) and go on with the next.
+-- Skip the current line (sold out, too dear) and go on with the next; not while it is bought.
 function ns.Skip()
     local b = ns.buy
+    if b.phase == "buying" then return end
     if b.phase == "ready" and A().CancelCommoditiesPurchase then pcall(A().CancelCommoditiesPurchase) end
     if ns.Current() then b.failed[#b.failed + 1] = ns.Current() end
-    b.phase = "idle"
+    b.phase, b.quote, b.err = "idle", nil, nil
     b.i = b.i + 1
     if not ns.Current() then b.phase = "done" end
     if ns.Refresh then ns.Refresh() end
@@ -840,15 +921,19 @@ function ns.OnAuction(event, a1, a2)
     elseif event == "COMMODITY_PRICE_UNAVAILABLE" then
         if b.phase == "quote" then b.phase, b.err = "idle", "ERR_SOLD_OUT" end
     elseif event == "COMMODITY_PURCHASE_SUCCEEDED" then
-        if b.phase == "buying" then
-            local line = ns.Current()
-            b.spent = b.spent + (b.quote and b.quote.total or line.cost)
-            ns.AddLot(line.id, line.n, b.quote and b.quote.total or line.cost)
-            b.bought = b.bought + 1
-            line.done = true
-            nextLine()
+        local paid = b.pending
+        if paid and GetTime() - paid.at <= LATE_WAIT then
+            b.pending = nil
+            ns.AddLot(paid.id, paid.n, paid.total)
+            ns.NoteWay(paid.id, paid.n)
+            if ns.Current() == paid.line then
+                b.spent, b.bought = b.spent + paid.total, b.bought + 1
+                paid.line.done = true
+                nextLine()
+            end
         end
     elseif event == "COMMODITY_PURCHASE_FAILED" then
+        b.pending = nil
         if b.phase == "buying" then b.phase, b.err = "idle", "ERR_BUY" end
     end
     if ns.Refresh then ns.Refresh() end
@@ -953,7 +1038,8 @@ function ns.Ready()
     if not ns.db then return {} end
     local picks = {}
     for _, c in ipairs(ns.Crates()) do picks[#picks + 1] = { id = c.id, count = c.count } end
-    local plan = ns.Plan(picks, ns.Bundles, ns.Stock, function() return nil end, ns.db.bank)
+    local function here(id) local b, k = ns.Stock(id) return b, k end -- not what is still in the mail
+    local plan = ns.Plan(picks, ns.Bundles, here, function() return nil end, ns.db.bank)
     local out, used = {}, {}
     for _, e in ipairs(plan.crates) do
         if not e.none then
@@ -1198,6 +1284,46 @@ function ns.AuctionClosed()
     if ns.HideAtAH then ns.HideAtAH() end
 end
 
+-- The player's file may be broken or old: every entry the module reads is a table of its shape.
+local function mendSaves(db)
+    for _, k in ipairs({ "picked", "history", "lots", "way" }) do
+        if type(db[k]) ~= "table" then db[k] = {} end
+    end
+    db.goal = math.max(1, math.min(ns.GOAL_MAX, math.floor(db.goal)))
+    local p = db.stripPoint
+    if p ~= nil and not (type(p) == "table" and type(p[1]) == "string" and type(p[2]) == "string"
+        and type(p[3]) == "number" and type(p[4]) == "number") then db.stripPoint = nil end
+    local function num(v) return type(v) == "number" and v == v end
+    for i = #db.history, 1, -1 do
+        local e = db.history[i]
+        if type(e) ~= "table" or not (num(e.at) and num(e.crate) and num(e.item) and num(e.n)) then
+            table.remove(db.history, i)
+        else
+            for _, k in ipairs({ "paid", "bought", "worth" }) do if not num(e[k]) then e[k] = nil end end
+            if type(e.who) ~= "string" then e.who = nil end
+        end
+    end
+    for key, items in pairs(db.lots) do
+        if type(items) ~= "table" then db.lots[key] = nil else
+            for id, list in pairs(items) do
+                if type(list) ~= "table" then items[id] = nil else
+                    for i = #list, 1, -1 do
+                        local l = list[i]
+                        if type(l) ~= "table" or not (num(l[1]) and num(l[2]) and l[1] > 0) then table.remove(list, i) end
+                    end
+                end
+            end
+        end
+    end
+    for key, items in pairs(db.way) do
+        if type(items) ~= "table" then db.way[key] = nil else
+            for id, e in pairs(items) do
+                if type(e) ~= "table" or not (num(e[1]) and num(e[2])) then items[id] = nil end
+            end
+        end
+    end
+end
+
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
 ns.events = f -- the skin guards its start (S.GuardStart)
@@ -1209,18 +1335,18 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
         ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
         if ns.Skin.AuctionWatch then ns.Skin.AuctionWatch() end -- our searches wait for the game's own
         ns.db.favor = nil -- 1.4.0 asked for it; the table knows it now
-        if type(ns.db.picked) ~= "table" then ns.db.picked = {} end
+        mendSaves(ns.db)
         ns.picked = ns.db.picked
-        if type(ns.db.history) ~= "table" then ns.db.history = {} end
-        if type(ns.db.lots) ~= "table" then ns.db.lots = {} end
+        hookTakes()
         ns.MoveOldKeys()
         listen(self, { "AUCTION_HOUSE_SHOW", "GET_ITEM_INFO_RECEIVED",
-                       "PLAYER_ENTERING_WORLD",
+                       "PLAYER_ENTERING_WORLD", "MAIL_INBOX_UPDATE",
                        "COMMODITY_PRICE_UPDATED", "COMMODITY_PRICE_UNAVAILABLE",
                        "COMMODITY_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_UPDATED",
                        "COMMODITY_PURCHASE_SUCCEEDED", "COMMODITY_PURCHASE_FAILED" })
         -- bag changes come through the skin, after its one reading of the bags
         ns.Skin.OnBags("Crates", function()
+            ns.SettleWay() -- also while paused: a letter opened then is taken all the same
             if ns.paused then return end
             ns.Track()
             ns.Tidy()
@@ -1236,10 +1362,15 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
     if event == "PLAYER_ENTERING_WORLD" then
         ns.MoveOldKeys()
         if ns.HookBags then ns.HookBags() end
+        ns.SettleWay()
+    elseif event == "AUCTION_HOUSE_SHOW" then ns.atAH = true -- known also when the pause ends here
+    elseif event == "MAIL_INBOX_UPDATE" then ns.InboxRead() return
+    elseif event == "COMMODITY_PURCHASE_SUCCEEDED" or event == "COMMODITY_PURCHASE_FAILED" then
+        ns.OnAuction(event, a1, a2) -- a purchase that was on its way counts, whatever came after
+        return
     end
     if ns.paused then return end
     if event == "AUCTION_HOUSE_SHOW" then
-        ns.atAH = true
         ns.staleClosed = false -- the price warning shows again on each visit
         ns.ClearCache()
         -- what was bought on an earlier visit is in the bags now: plan anew, so it is not offered again
@@ -1252,7 +1383,8 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
     elseif event == "COMMODITY_SEARCH_RESULTS_UPDATED" or event == "ITEM_SEARCH_RESULTS_UPDATED" then
         ns.OnSearch(a1)
     elseif event == "GET_ITEM_INFO_RECEIVED" then
-        ns.notCrate = {}
+        -- only what this answer can change: a bundle's name (while some are missing) or the item itself
+        if not byName then ns.notCrate = {} elseif a1 then ns.notCrate[a1] = nil end
         -- a burst of item answers redraws the names once
         if not ns.namesPending and C_Timer and ns.Refresh then
             ns.namesPending = true
@@ -1291,7 +1423,9 @@ local function option(key)
              set = function(on)
                  if not ns.db then return end
                  ns.db[key] = on and true or false
-                 if key == "strip" and ns.RefreshStrip then ns.RefreshStrip() end
+                 if key == "strip" then
+                     if ns.RefreshStrip then ns.RefreshStrip() end
+                 elseif key ~= "auto" then ns.Replan() end
              end }
 end
 
@@ -1318,7 +1452,11 @@ do
                      frame = function() return ns.StripFrame and ns.StripFrame() end } },
         pause = function(on)
             ns.paused = on
-            if on and ns.HideAtAH then ns.HideAtAH(true) end
+            if on then
+                ns.StopScan()
+                if ns.buy.phase == "quote" or ns.buy.phase == "ready" then ns.buy.phase, ns.buy.quote = "idle", nil end
+                if ns.HideAtAH then ns.HideAtAH(true) end
+            end
             if ns.RefreshStrip then ns.RefreshStrip() end
         end,
         summary = function()

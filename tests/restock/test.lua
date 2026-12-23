@@ -428,4 +428,166 @@ test("GulliRestock.Add only ever raises an item's amount", function()
     eq(ns.char.list[100], 9)
 end)
 
+test("a level up, another set, a pause and the auction house are no use of the stock", function()
+    Fake({ level = 34, bags = { [1708] = 40, [3] = 20 } })
+    local reg
+    GulliToolkit = { Register = function(t) reg = t end }
+    local ns = Load()
+    GulliToolkit = nil
+    ns.Set("best:water", 40)
+    ns.Set(3, 20)
+    W.Fire("BAG_UPDATE_DELAYED")
+    W.now = W.now + 1800
+    W.level = 35 -- the best water is another one now
+    W.Fire("BAG_UPDATE_DELAYED")
+    eq(ns.Lasts("best:water"), nil, "a level up drinks nothing")
+    -- off the list and back
+    ns.Set(3, 0)
+    W.bags[3] = 5
+    W.Fire("BAG_UPDATE_DELAYED")
+    ns.Set(3, 20)
+    W.Fire("BAG_UPDATE_DELAYED")
+    eq(ns.Lasts(3), nil, "off the list nobody watched it")
+    reg.pause(true)
+    W.bags[3] = 2
+    W.Fire("BAG_UPDATE_DELAYED")
+    reg.pause(false)
+    W.Fire("BAG_UPDATE_DELAYED")
+    eq(ns.Lasts(3), nil, "nor while paused")
+    W.Fire("AUCTION_HOUSE_SHOW")
+    W.bags[3] = 1
+    W.Fire("BAG_UPDATE_DELAYED")
+    W.Fire("AUCTION_HOUSE_CLOSED")
+    eq(ns.Lasts(3), nil, "put up for sale")
+    W.bags[3] = 0
+    W.Fire("BAG_UPDATE_DELAYED")
+    assert(ns.Lasts(3), "really used")
+end)
+
+test("leaving while paused keeps the time played", function()
+    Fake({ bags = {} })
+    local reg
+    GulliToolkit = { Register = function(t) reg = t end }
+    local ns = Load()
+    GulliToolkit = nil
+    reg.pause(true)
+    W.now = W.now + 500
+    W.Fire("PLAYER_LOGOUT")
+    eq(ns.char.played, 500)
+end)
+
+test("a broken save never stops the module and keeps what is whole", function()
+    for _, char in ipairs({
+        { sets = 5, set = {}, list = 7, use = 3, warned = 1, played = "x" },
+        { sets = {}, set = "gone" },
+        { sets = { a = 3, b = { [10] = 5, [11] = "many", ["best:beer"] = 2, ["best:water"] = 20, [12] = -1 } }, set = "a",
+          use = { [10] = 5, [11] = { 3, { 1, 2 } }, [12] = { { "x", 1 } } }, played = 0 / 0 },
+    }) do
+        Fake({ bags = { [10] = 1 }, char = char, vendor = { { 10, 1 } } })
+        local ns = Load()
+        assert(not ns.broken, "started")
+        ns.List(); ns.Plan(); ns.BankPlan(); ns.CheckLow()
+        W.Fire("BAG_UPDATE_DELAYED")
+        W.Fire("PLAYER_LOGOUT")
+        eq(type(ns.char.list), "table")
+        eq(ns.char.sets[ns.char.set], ns.char.list)
+    end
+    local list = GulliRestockCharDB.sets.b
+    eq(list[10], 5); eq(list["best:water"], 20); eq(list[11], nil); eq(list["best:beer"], nil); eq(list[12], nil)
+end)
+
+test("ammo counts its own bag, never a herb bag, and leaves the plain slots to the rest", function()
+    Fake({ items = { [2512] = { stack = 200, classID = 6, subclassID = 2 }, [2516] = { stack = 200, classID = 6, subclassID = 3 },
+                     [7] = { stack = 10 } },
+           containers = { [0] = { size = 1 }, [1] = { size = 2, family = 1 }, [2] = { size = 8, family = 32 } },
+           vendor = { { 2512, 10, 200 }, { 7, 1 } } })
+    local ns = Load()
+    eq((ns.Room(2512)), 600, "the quiver and one plain slot")
+    eq((ns.Room(2516)), 200, "bullets do not go into a quiver")
+    ns.Set(2512, 400)
+    ns.Set(7, 10)
+    local got = {}
+    for _, e in ipairs((ns.Plan())) do got[e.id] = e.buy end
+    eq(got[2512], 400); eq(got[7], 10, "the plain slot is still free")
+end)
+
+test("an item the client has not loaded yet still counts by the vendor's stack size", function()
+    Fake({ items = { [5] = { unloaded = true, classID = 0 } }, containers = { [0] = { size = 2 } }, vendor = { { 5, 1 } } })
+    local ns = Load()
+    ns.Set(5, 40)
+    local plan = ns.Plan()
+    eq(plan[1].buy, 40); eq(plan[1].cut, nil)
+    ns.Set(5, 0)
+    eq(#ns.VendorOffers(), 1, "its class is known")
+end)
+
+test("an item on the list twice, by itself and as the best of its kind, is bought once", function()
+    Fake({ level = 60, vendor = { { 8766, 1 } } })
+    local ns = Load()
+    ns.Set(8766, 20)
+    ns.Set("best:water", 20)
+    local n = 0
+    for _, e in ipairs((ns.Plan())) do n = n + e.buy end
+    eq(n, 20)
+end)
+
+test("the bank's moves end with the visit, and a stack that grew is split", function()
+    Fake({ containers = { [0] = { size = 4 }, [-1] = { size = 8, { id = 7, n = 5 }, { id = 7, n = 5 }, { id = 7, n = 5 } } },
+           items = { [7] = { stack = 20 } } })
+    local ns = Load()
+    ns.Set(7, 15)
+    W.Fire("BANKFRAME_OPENED")
+    local moves = ns.BankPlan()
+    eq(#moves, 3)
+    W.cont[-1][1].n = 9
+    ns.RunBank(moves)
+    eq(W.moved[1][1], "split", "only the planned part"); eq(W.moved[1][4], 5)
+    local n = #W.moved
+    W.Fire("BANKFRAME_CLOSED")
+    W.Fire("BANKFRAME_OPENED")
+    for _ = 1, 5 do W.RunTimers() end
+    eq(#W.moved, n, "nothing of the last visit runs on")
+end)
+
+test("Shift+click puts the link into the box through the call the Forever client uses", function()
+    Fake({ bags = {} })
+    local hooked
+    ChatFrameUtil = { InsertLink = function() end }
+    ChatEdit_InsertLink = ChatFrameUtil.InsertLink
+    hooksecurefunc = function(t, name) if name == "InsertLink" and t == ChatFrameUtil then hooked = true end end
+    local ns = Load()
+    ns.Window()
+    ChatEdit_InsertLink, ChatFrameUtil = nil, nil
+    eq(hooked, true)
+end)
+
+test("Alt+click on the buyback tab opens no quick buy", function()
+    Fake({ vendor = { { 5, 10 } } })
+    local click
+    MerchantItemButton_OnModifiedClick = function() end
+    hooksecurefunc = function(name, fn) if name == "MerchantItemButton_OnModifiedClick" then click = fn end end
+    local ns = Load()
+    MerchantItemButton_OnModifiedClick = nil
+    local shown = 0
+    ns.ShowQuick = function() shown = shown + 1 end
+    W.alt = true
+    local btn = { GetID = function() return 1 end }
+    MerchantFrame = { selectedTab = 2 }
+    click(btn); eq(shown, 0)
+    MerchantFrame.selectedTab = 1
+    click(btn); eq(shown, 1)
+    MerchantFrame = nil
+end)
+
+test("the bank is every tab WoW Forever has, never the keyring", function()
+    Fake({})
+    local ns = Load()
+    local enum, idx = Enum, { Keyring = -1 }
+    for i = 1, 9 do idx["CharacterBankTab_" .. i] = 5 + i end
+    Enum = setmetatable({ BagIndex = idx }, { __index = enum })
+    local out = ns.BankBags()
+    Enum = enum
+    eq(table.concat(out, " "), "6 7 8 9 10 11 12 13 14")
+end)
+
 W.finish()

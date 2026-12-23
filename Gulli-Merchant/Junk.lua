@@ -247,27 +247,45 @@ ev:SetScript("OnEvent", function(_, event) J.atVendor = event == "MERCHANT_SHOW"
 -- longer holds it, and one the game refused is tried again, up to J.TRIES times. A slot that is
 -- locked waits (its sale is on the way). Stops when the vendor closes (open() false, by default
 -- J.atVendor) or when nothing moved for J.STALL steps. done(sold, value, stopped) runs at the end.
--- Called while a sale runs, the items join it.
+-- Called while a sale runs, the items join it, a slot already on its way only once. While any
+-- copy of these rules sells, GulliJunkShared.sales is above 0, so a sale by a module never counts
+-- as one by hand (J.Selling).
 J.TRIES, J.STALL = 5, 24
 J.selling = false
 local queue
+
+function J.Selling() return (shared.sales or 0) > 0 end
 function J.Sell(items, done, open)
     if J.selling and queue then
-        for _, it in ipairs(items) do queue.items[#queue.items + 1] = { it = it, tries = 0 } end
+        local has = {}
+        for _, e in ipairs(queue.items) do has[e.it.bag .. ":" .. e.it.slot] = e.it.id end
+        for _, it in ipairs(items) do
+            if has[it.bag .. ":" .. it.slot] ~= it.id then queue.items[#queue.items + 1] = { it = it, tries = 0 } end
+        end
         return
     end
     local q = { items = {}, sold = 0, value = 0, idle = 0 }
     for _, it in ipairs(items) do q.items[#q.items + 1] = { it = it, tries = 0 } end
     queue = q
     J.selling = true
+    shared.sales = (shared.sales or 0) + 1
     local function finish(stopped)
         J.selling, queue = false, nil
+        shared.sales = math.max(0, shared.sales - 1)
         if done then done(q.sold, q.value, stopped) end
     end
     local function step()
         local isOpen
         if open then isOpen = open() else isOpen = J.atVendor end
-        if not isOpen then return finish(true) end
+        if not isOpen then
+            -- The last batch was sold before the player left: it counts.
+            for _, e in ipairs(q.items) do
+                if e.tries > 0 and slotInfo(e.it.bag, e.it.slot) ~= e.it.id then
+                    q.sold, q.value = q.sold + 1, q.value + (e.it.value or 0)
+                end
+            end
+            return finish(true)
+        end
         local left, used, moved = {}, 0, false
         for _, e in ipairs(q.items) do
             local it = e.it

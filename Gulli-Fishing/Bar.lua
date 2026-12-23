@@ -23,17 +23,21 @@ end
 -- The game's own cast bar comes back (the switch went off, the cast ended).
 function ns.ShowGameBar()
     local g = gameBar()
-    if g and ns.hidGame then
+    local was = ns.hidGame
+    if g and was then
         ns.hidGame = nil
-        if g.SetAlpha then g:SetAlpha(1) end
+        if g.SetAlpha then g:SetAlpha(was) end
     end
 end
 
 local function hideGameBar()
     local g = gameBar()
     if not (g and g.SetAlpha and g.GetAlpha) then return end
-    ns.hidGame = true
-    if (tonumber(g:GetAlpha()) or 0) > 0 then g:SetAlpha(0) end
+    local a = tonumber(g:GetAlpha()) or 0
+    -- a bar at 0 already is one the player's interface addon keeps away: it stays its own
+    if not ns.hidGame and a == 0 then return end
+    ns.hidGame = ns.hidGame or a
+    if a > 0 then g:SetAlpha(0) end
 end
 
 function ns.PlaceBar()
@@ -41,7 +45,8 @@ function ns.PlaceBar()
     if InCombatLockdown and InCombatLockdown() then return end
     bar:ClearAllPoints()
     local p = ns.db and ns.db.barPoint
-    if p then bar:SetPoint(p[1], UIParent, p[2], p[3], p[4])
+    if type(p) == "table" and type(p[1]) == "string" and type(p[2]) == "string"
+        and type(p[3]) == "number" and type(p[4]) == "number" then bar:SetPoint(p[1], UIParent, p[2], p[3], p[4])
     else bar:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 190) end
 end
 
@@ -141,13 +146,19 @@ function ns.BarView(state, t)
              frac = SAMPLE.frac, color = WATER }
 end
 
-local function paint(state)
+-- The water moves every frame; the texts under it change slowly (the lure, the skill), so they
+-- are read twice a second and on every event.
+local slowAt
+local function paint(state, quick)
     local v = ns.BarView(state)
     bar.icon:SetIcon(v.icon)
     bar.name:SetText(v.name)
     bar.right:SetText(v.right)
     bar.right:SetTextColor(v.rcolor[1], v.rcolor[2], v.rcolor[3], 1)
     setFill(v.frac, v.color)
+    local t = now()
+    if quick and slowAt and t >= slowAt and t - slowAt < 0.5 then return end
+    slowAt = t
     local lure, lc = ns.LureText()
     bar.chips[1].text:SetText(lure)
     bar.chips[1].text:SetTextColor(lc[1], lc[2], lc[3], 1)
@@ -161,7 +172,7 @@ function ns.TickBar()
     local state = ns.BarState()
     if state ~= bar.state and not ns.moving then return ns.RefreshBar() end
     if state == "cast" and ns.db.hideCast then hideGameBar() end
-    paint(state)
+    paint(state, true)
 end
 
 -- Shows, hides and repaints the bar; called on every cast, catch and setting.

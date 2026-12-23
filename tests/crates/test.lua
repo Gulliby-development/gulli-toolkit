@@ -477,12 +477,16 @@ end)
 
 test("a paused module does nothing at the auction house", function()
     local reg
-    Fake({ bags = { [FLOWER] = 1 }, names = names() })
+    Fake({ bags = { [FLOWER] = 1 }, names = names(), prices = { [WB] = 300 } })
     GulliToolkit = { Register = function(m) reg = m end }
     local ns = Load()
     reg.pause(true)
     W.Fire("AUCTION_HOUSE_SHOW")
-    assert(not ns.atAH and not ns.Window():IsShown())
+    assert(not ns.plan and not ns.Window():IsShown())
+    reg.pause(false)
+    ns.Calculate()
+    ns.BuyClick()
+    eq(W.calls[1], "start 3819 10", "the pause ended at the auction house: buying works at once")
 end)
 
 test("a filled crate goes into the history: crate and bundle leave the bags together", function()
@@ -1311,6 +1315,135 @@ test("Esc and bags without a crate never walk every frame", function()
     hooks.ToggleAllBags(); W.RunTimers()
     eq(walks, 0, "no crate, no walk")
     EnumerateFrames, ToggleAllBags, CloseAllWindows = nil, nil, nil
+end)
+
+-- Buys the line at hand for `total` copper.
+local function buyLine(ns, total)
+    ns.BuyClick()
+    W.Fire("COMMODITY_PRICE_UPDATED", 1, total)
+    ns.BuyClick()
+end
+
+test("what was bought waits in the mail: the next visit does not buy it again", function()
+    Fake({ bags = { [FLOWER] = 1 }, names = names(), prices = { [WB] = 300 } })
+    TakeInboxItem = function() end
+    local hooked = {}
+    local realHook = hooksecurefunc
+    hooksecurefunc = function(a, b, c) if type(a) == "string" then hooked[a] = b end end
+    local ns = Load()
+    hooksecurefunc = realHook
+    W.Fire("AUCTION_HOUSE_SHOW")
+    buyLine(ns, 3000)
+    W.Fire("COMMODITY_PURCHASE_SUCCEEDED")
+    eq(ns.OnTheWay(WB), 10)
+    W.Fire("AUCTION_HOUSE_CLOSED")
+    W.Fire("AUCTION_HOUSE_SHOW")
+    eq(#ns.buy.queue, 0, "it is in the mail, not to be bought again")
+    eq(ns.plan.crates[1].rows[1].mail, 10)
+    ns.Window():Show(); ns.Refresh()
+    eq(#ns.Ready(), 0, "a crate is ready only with the items at hand")
+    -- the same item looted elsewhere is not the letter
+    W.bags[WB] = 3
+    W.Fire("BAG_UPDATE_DELAYED")
+    eq(ns.OnTheWay(WB), 10)
+    hooked.TakeInboxItem()
+    W.bags[WB] = 13
+    W.Fire("BAG_UPDATE_DELAYED")
+    eq(ns.OnTheWay(WB), 0, "taken from the letter")
+    eq(#ns.Ready(), 1)
+    -- an empty mailbox ends what an older purchase left
+    ns.NoteWay(WB, 5)
+    GetInboxNumItems = function() return 0, 0 end
+    W.Fire("MAIL_INBOX_UPDATE")
+    eq(ns.OnTheWay(WB), 5, "the letter of a purchase just made may still be on its way")
+    W.now = W.now + 3600
+    W.Fire("MAIL_INBOX_UPDATE")
+    eq(ns.OnTheWay(WB), 0)
+    ns.NoteWay(WB, 5)
+    ns.db.way[ns.CharKey()][WB][2] = time() - ns.WAY_KEEP - 1
+    eq(ns.OnTheWay(WB), 0, "letters do not live longer")
+    TakeInboxItem, GetInboxNumItems = nil, nil
+end)
+
+test("a purchase confirmed late is still written down", function()
+    Fake({ bags = { [FLOWER] = 1 }, names = names(), prices = { [WB] = 300 } })
+    local ns = Load()
+    W.Fire("AUCTION_HOUSE_SHOW")
+    buyLine(ns, 3000)
+    eq(ns.buy.phase, "buying")
+    ns.Skip()
+    eq(ns.buy.phase, "buying", "no skip while the auction house buys")
+    W.Fire("AUCTION_HOUSE_CLOSED")
+    W.Fire("COMMODITY_PURCHASE_SUCCEEDED")
+    eq(ns.TakeLots(WB, 10), 3000, "what it cost is known")
+    eq(ns.OnTheWay(WB), 10)
+    -- a purchase nobody confirms lets the button go
+    Fake({ bags = { [FLOWER] = 1 }, names = names(), prices = { [WB] = 300 } })
+    ns = Load()
+    W.Fire("AUCTION_HOUSE_SHOW")
+    buyLine(ns, 3000)
+    W.RunTimers()
+    eq(ns.buy.phase, "idle"); eq(ns.buy.err, "ERR_NO_ANSWER")
+    W.now = W.now + 300
+    W.Fire("COMMODITY_PURCHASE_SUCCEEDED")
+    eq(ns.OnTheWay(WB), 0, "the player's own purchase later is not ours")
+end)
+
+test("a broken save never breaks the module", function()
+    Fake({ bags = { [FLOWER] = 1 }, names = names(), prices = { [WB] = 300 }, db = {
+        goal = 1e12, stripPoint = { "CENTER" }, picked = 5,
+        history = { 1, { at = "x" }, { at = 5, crate = FLOWER, item = WB, n = 10, paid = "a" } },
+        lots = { a = 1, [""] = { [WB] = { 3, { "a", 1 }, { 5, 100 } }, [FB] = 7 } },
+        way = { a = 3, b = { [WB] = 4, [FB] = { 1, "x" } } } } })
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD")
+    eq(ns.db.goal, ns.GOAL_MAX); eq(ns.db.stripPoint, nil)
+    eq(#ns.db.history, 1); eq(ns.db.history[1].paid, nil)
+    eq(ns.db.way.a, nil); eq(next(ns.db.way.b), nil)
+    W.Fire("AUCTION_HOUSE_SHOW")
+    ns.Window():Show(); ns.Refresh()
+    ns.History("all")
+end)
+
+test("the Favor goal says what is missing when one lot is not enough for every crate", function()
+    Fake({})
+    local ns = Load()
+    -- 10 units on sale: enough for one crate, while each type alone could be filled
+    local price = function(id, n, skip) if id == WB and (skip or 0) + n <= 10 then return 1 end end
+    local plan = ns.TokenPlan(200, { 1, 2 }, function() return 100 end, function() return { { WB, 10 } } end,
+                              function() return 0, 0 end, price, true, function() return 1 end)
+    eq(plan.favor, 100)
+    assert(plan.short >= 100, "short " .. tostring(plan.short))
+end)
+
+test("a name the server refuses is asked for once", function()
+    Fake({ bags = { [FLOWER] = 1 } })
+    local n = 0
+    C_Item.RequestLoadItemDataByID = function() n = n + 1 end
+    local ns = Load()
+    ns.ReadBundles(FLOWER)
+    ns.ReadBundles(FLOWER)
+    local first = n
+    for _ = 1, 5 do W.Fire("GET_ITEM_INFO_RECEIVED", 1, false); ns.ReadBundles(FLOWER) end
+    eq(n, first)
+end)
+
+test("a search answered in parts counts once", function()
+    Fake({ bags = { [FLOWER] = 1 } })
+    local ns = Load()
+    W.Fire("AUCTION_HOUSE_SHOW")
+    ns.scan.busy, ns.scan.got, ns.scan.n, ns.scan.done = WB, nil, 3, 0
+    ns.OnSearch(WB); ns.OnSearch(WB)
+    eq(ns.scan.done, 1)
+end)
+
+test("a switch on the hub's card plans again like the one in the window", function()
+    Fake({ bags = { [FLOWER] = 1 } })
+    local ns = Load()
+    local n, info = 0, ns.alone
+    ns.Replan = function() n = n + 1 end
+    for _, o in ipairs(info.options) do o.set(o.get()) end
+    eq(n, 2) -- the bank and the listings; not the opening nor the strip
 end)
 
 W.finish()

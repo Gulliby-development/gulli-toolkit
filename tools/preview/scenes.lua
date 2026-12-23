@@ -2258,6 +2258,11 @@ S.crates = { default = { spec = crSpec(), open = crOpen(true) },
         ns.Refresh()
     end }, plan = { spec = crSpec(), open = crOpen(false) },
     ru = { spec = crSpec("ruRU"), open = crOpen(true) },
+    -- Herbs bought before that still wait in the mailbox.
+    way = { spec = crSpec(), open = function(ns, W)
+        ns.NoteWay(3819, 6); ns.NoteWay(2447, 20)
+        crOpen(false)(ns, W)
+    end },
     stale = { spec = (function() local sp = crSpec(); sp.now = 1000000; return sp end)(), open = function(ns, W)
         Auctionator.SavedState = { TimeOfLastReplicateScan = W.now - 6 * 3600 }
         crOpen(false)(ns, W)

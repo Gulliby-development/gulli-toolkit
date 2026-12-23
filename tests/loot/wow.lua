@@ -130,7 +130,7 @@ function Fake(spec)
     W.rolls, W.rolled, W.confirmed = spec.rolls or {}, {}, {}
     GetLootRollItemInfo = function(r)
         local x = W.rolls[r]
-        return 1, "Item" .. x[1], 1, x[2], x[3], x[4] ~= false, x[5] ~= false
+        return 1, "Item" .. x[1], 1, x[2], x[3], x[4] ~= false, x[5] ~= false, false, 0, 0, 0, 0, x[6] or false
     end
     GetLootRollItemLink = function(r) return "|Hitem:" .. W.rolls[r][1] .. "|h[Item]|h" end
     RollOnLoot = function(r, t) W.rolled[r] = t end
@@ -157,6 +157,7 @@ function Fake(spec)
         GetItemQualityByID = function(id) return (W.items[id] or {})[4] end,
     }
     GetInventoryItemLink = function(_, slot) if W.worn[slot] then return "worn:" .. slot end end
+    CanDualWield = function() return spec.dual ~= false end
     IsShiftKeyDown = function() return W.shift end
     IsAltKeyDown = function() return false end
     IsInRaid = function() return W.raid end
@@ -204,6 +205,7 @@ function Fake(spec)
     UISpecialFrames = {}
     LootFrame = { events = { LOOT_OPENED = true }, shown = false }
     function LootFrame:RegisterEvent(e) self.events[e] = true end
+    function LootFrame:IsEventRegistered(e) return self.events[e] == true end
     function LootFrame:UnregisterEvent(e) self.events[e] = nil end
     function LootFrame:IsShown() return self.shown end
     function LootFrame:Hide() self.shown = false end

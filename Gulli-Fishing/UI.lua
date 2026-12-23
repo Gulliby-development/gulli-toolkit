@@ -20,6 +20,13 @@ function ns.CastButton()
     castBtn:SetSize(1, 1)
     castBtn:SetPoint("TOPLEFT", UIParent, "BOTTOMRIGHT", 10, -10)
     castBtn:RegisterForClicks("AnyUp", "AnyDown")
+    -- The game may give this button the press, the release or both, and acts on only one of them
+    -- (ActionButtonUseKeyDown): the first that comes after the double-click counts, the other not.
+    castBtn:SetScript("PreClick", function(self, _, down)
+        if InCombatLockdown and InCombatLockdown() then return end
+        self:SetAttribute("useOnKeyDown", down and true or false)
+        if not ns.armed then self:SetAttribute("type", nil) end
+    end)
     castBtn:SetScript("PostClick", function() ns.Disarm() end)
     castBtn:Show()
     return castBtn

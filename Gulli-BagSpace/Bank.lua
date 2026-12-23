@@ -34,7 +34,7 @@ function ns.BankContainers()
     local B = Enum and Enum.BagIndex
     if B and B.CharacterBankTab_1 then
         local out = {}
-        for i = 1, 6 do if B["CharacterBankTab_" .. i] then out[#out + 1] = B["CharacterBankTab_" .. i] end end
+        for i = 1, 9 do out[#out + 1] = B["CharacterBankTab_" .. i] end -- as many as the client has
         return out
     end
     local out = { BANK_CONTAINER or -1 }

@@ -48,11 +48,19 @@ function ns.OwnWindow()
     return ns.db ~= nil and ns.db.window == true and not ns.paused
 end
 
--- The game's loot window shows from its own LOOT_OPENED: on = it hears the event.
+-- The game's loot window shows from its own LOOT_OPENED: on = it hears the event. Another loot
+-- addon may have taken the event away: only what we took is given back.
+local taken = false
 local function gameWindow(on)
     local f = LootFrame
     if not f or not f.RegisterEvent then return end
-    if on then f:RegisterEvent("LOOT_OPENED") else f:UnregisterEvent("LOOT_OPENED") end
+    if on then
+        if taken then f:RegisterEvent("LOOT_OPENED") end
+        taken = false
+    elseif not taken and (not f.IsEventRegistered or f:IsEventRegistered("LOOT_OPENED")) then
+        f:UnregisterEvent("LOOT_OPENED")
+        taken = true
+    end
 end
 
 -- The game's loot window opens only when ours does not.
@@ -179,6 +187,8 @@ local function place()
     else win:SetPoint("LEFT", UIParent, "LEFT", 260, 80) end
 end
 
+ns.PlaceLoot = place
+
 local function build()
     win = CreateFrame("Frame", "GulliLootWindow", UIParent)
     win:SetFrameStrata("HIGH")
@@ -245,6 +255,13 @@ function ns.ShowLoot(autoLoot)
         if C_Timer then
             C_Timer.After(ns.PICKED_SECONDS, function()
                 if ns.pickedToken == token and win and picked then win:Hide(); picked = false end
+            end)
+            -- What auto loot could not take (full bags, a locked slot, master loot) is still in the
+            -- loot, and the game's window is off: the list turns into rows to click.
+            C_Timer.After(ns.QUIET_WAIT, function()
+                if ns.pickedToken ~= token or not ns.lootOpen or not ns.OwnWindow() then return end
+                local left = ns.LootRows()
+                if #left > 0 then paint(left, false) end
             end)
         end
         return
@@ -319,14 +336,19 @@ local function placeAnchor()
     else a:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 220) end
 end
 
--- Puts the game's roll container on our anchor (only with `rollMove`) at its scale.
+-- Puts the game's roll container on our anchor (only with `rollMove`) at its scale. A scale we
+-- did not set (another addon's) stays.
+local scaled = false
 function ns.PlaceRolls()
-    placeAnchor()
+    if anchor then placeAnchor() end
     local c = GroupLootContainer
     if not c then return false end
     if InCombatLockdown and InCombatLockdown() and c.IsProtected and c:IsProtected() then return false end
-    S.ApplyScale(c, (ns.db and ns.db.rollScale or 100) / 100)
+    local k = not ns.paused and ns.db and ns.db.rollScale or 100
+    if k ~= 100 or scaled then S.ApplyScale(c, k / 100) end
+    scaled = k ~= 100
     if not (ns.db and ns.db.rollMove) or ns.paused then return false end
+    placeAnchor()
     busy = true
     c:ClearAllPoints()
     c:SetPoint("BOTTOM", anchor, "BOTTOM", 0, 0)

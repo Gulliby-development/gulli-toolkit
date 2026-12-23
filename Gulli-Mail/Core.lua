@@ -911,7 +911,7 @@ function ns.SubjectFor(copper)
     copper = math.floor(copper or 0)
     if GetCoinText then
         local t = GetCoinText(copper >= 10000 and copper - copper % 100 or copper, " ")
-        if type(t) == "string" and t ~= "" then return t:sub(1, 64) end
+        if type(t) == "string" and t ~= "" then return ns.Skin.Plain(t, 64) end
     end
     local g, sv, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
     local parts = {}
@@ -928,7 +928,7 @@ function ns.ItemSubject()
         local name, _, _, count = GetSendMailItem(j)
         if type(name) == "string" and name ~= "" then
             if type(count) == "number" and count > 1 then name = name .. " (" .. count .. ")" end
-            return name:sub(1, 64)
+            return ns.Skin.Plain(name, 64)
         end
     end
     return ""
@@ -1212,6 +1212,40 @@ ns.DEFAULTS = { panel = true }
 -- on load.
 local GONE = { "money", "sold", "bought", "expired", "player", "keepFree", "keepGold", "subject" }
 
+-- What is kept inside the saved tables, as the player's file has it: an entry of another kind is
+-- dropped, so one broken line never stops the mailbox.
+local function mendSaves(db)
+    local function keep(list, fits)
+        local out = {}
+        for _, v in ipairs(list) do if fits(v) then out[#out + 1] = v end end
+        return out
+    end
+    local function number(v) return type(v) == "number" and v == v end
+    local function text(v) return type(v) == "string" end
+    -- drops what is no table, `depth` levels deep
+    local function tables(t, depth)
+        for k, v in pairs(t) do
+            if type(v) ~= "table" then t[k] = nil elseif depth > 1 then tables(v, depth - 1) end
+        end
+    end
+    if not text(db.realm) then db.realm = nil end
+    tables(db.alts, 2)
+    tables(db.profs, 3)
+    tables(db.chars, 2)
+    for _, chars in pairs(db.chars) do
+        for _, c in pairs(chars) do
+            c.ends = keep(type(c.ends) == "table" and c.ends or {}, number)
+            if not number(c.seen) then c.seen = 0 end
+        end
+    end
+    tables(db.recent, 1)
+    for r, list in pairs(db.recent) do db.recent[r] = keep(list, text) end
+    db.log = keep(db.log, function(e)
+        return type(e) == "table" and number(e.t) and number(e.money) and number(e.items) and text(e.sender)
+    end)
+    db.rules = keep(db.rules, function(r) return type(r) == "table" and text(r.kind) and (r.to == nil or text(r.to)) end)
+end
+
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
 ns.events = f -- the skin guards its start (S.GuardStart)
@@ -1227,6 +1261,7 @@ f:SetScript("OnEvent", function(self, event, a1)
         if type(ns.db.rules) ~= "table" then ns.db.rules = {} end
         if type(ns.db.ruleOff) ~= "table" then ns.db.ruleOff = {} end
         if type(ns.db.profs) ~= "table" then ns.db.profs = {} end
+        mendSaves(ns.db)
         for _, k in ipairs(GONE) do ns.db[k] = nil end
         ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
         ns.MergeRealmless()
