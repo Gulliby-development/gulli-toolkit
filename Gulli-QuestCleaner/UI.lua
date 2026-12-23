@@ -303,7 +303,9 @@ refresh = function()
     itemHead:SetText(S.Upper(L.ITEMS_N:format(ni, #plan.items)))
     summary:SetText(L.SUMMARY:format(nq, ni))
     local inLog, freeNow = #ns.Quests(), ns.FreeSlots()
-    frees:SetText(L.FREES:format(inLog, inLog - nq, ns.MaxQuests(), freeNow, freeNow + ni))
+    local fromBags = 0 -- an item in the bank frees no place in the bags
+    for _, it in ipairs(plan.items) do if ns.ItemGoes(it) and not it.bank then fromBags = fromBags + 1 end end
+    frees:SetText(L.FREES:format(inLog, inLog - nq, ns.MaxQuests(), freeNow, freeNow + fromBags))
     okButton:SetEnabled(nq + ni > 0)
 end
 
@@ -342,7 +344,18 @@ local function showPreview()
     refresh()
 end
 
+local runs = 0 -- a new preview or Back ends the wait of the OK before it
+
+local function goBack()
+    runs = runs + 1
+    if backButton then backButton:Enable() end
+    showSetup()
+    setStatus("")
+end
+
 local function onClear()
+    runs = runs + 1
+    if backButton then backButton:Enable() end
     local level = tonumber(edit:GetText())
     if not level or level < 1 or level > 99 then
         setStatus(L.BAD_LEVEL)
@@ -368,6 +381,10 @@ local function onClear()
 end
 
 local function onOK()
+    if InCombatLockdown() then
+        ns.Print(L.IN_COMBAT)
+        return
+    end
     local keep, keepQuests = ns.db().keep, ns.db().keepQuests
     for _, it in ipairs(plan.items) do
         if not it.checked then keep[it.itemID] = true end
@@ -380,9 +397,12 @@ local function onOK()
     local a, _, sold = ns.Run(plan.quests, plan.items)
     okButton:Disable()
     backButton:Disable()
+    runs = runs + 1
+    local mine = runs
     -- Abandons and deletes land a moment later; then count what really went and show
     -- what the game refused.
     C_Timer.After(a + sold > 0 and 1 or 0.5, function()
+        if mine ~= runs then return end
         backButton:Enable()
         local q, i = ns.Leftover(plan.quests, plan.items)
         totals.quests = totals.quests + #beforeQ - #q
@@ -426,10 +446,7 @@ local function build()
     okButton:SetScript("OnClick", onOK)
     backButton = S.Ghost(button(footer, "BACK", 110))
     footer:Add(backButton)
-    backButton:SetScript("OnClick", function()
-        showSetup()
-        setStatus("")
-    end)
+    backButton:SetScript("OnClick", goBack)
     clearButton = S.Primary(button(footer, "CLEAR", 150))
     clearButton:SetParent(footer)
     clearButton:SetPoint("RIGHT", -S.PAD, 0)
@@ -563,7 +580,7 @@ function ns.Pad(b)
     elseif b == "PAD3" then
         if inPreview then if okButton:IsEnabled() then onOK() end else onClear() end
     elseif b == "PAD2" then
-        if inPreview then showSetup(); setStatus("") else frame:Hide() end
+        if inPreview then goBack() else frame:Hide() end
     else
         return false
     end

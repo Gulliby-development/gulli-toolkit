@@ -534,6 +534,88 @@ test("registers with Gulli Toolkit when it is loaded, works without it", functio
     assert(Load().PlanQuests, "loads without the toolkit")
 end)
 
+test("an item is not offered while its name is not loaded, or a hidden quest needs it", function()
+    local quests = { { title = "Zone", isHeader = true },
+                     { title = "Hidden", level = 5, questID = 201, isHidden = true, objectives = { { text = "Odd Rune: 0/1" } } } }
+    Fake { quests = quests, bag = { { id = 21, name = "Odd Rune", class = 12 }, { id = 22, name = "", class = 12 } } }
+    local ns = Load()
+    fakeData(ns, {})
+    local quest, items = planned(ns, 10)
+    eq(#quest, 0, "a hidden quest is never planned")
+    eq(#items, 0)
+    eq(ns.ItemVerdict(22, nil), nil, "the tooltip says nothing about an item without a name")
+end)
+
+test("a Cyrillic item name is found whatever its first letter", function()
+    Fake { quests = { { title = "Q", level = 40, questID = 202, description = "Принеси мне волчий клык." } },
+           bag = { { id = 23, name = "Волчий клык", class = 12 } } }
+    local ns = Load()
+    fakeData(ns, {})
+    eq(#select(2, planned(ns, 10)), 0)
+end)
+
+test("an item for a quest with no level of its own stays", function()
+    Fake { quests = {}, bag = { { id = 24, name = "Coin", class = 12 } } }
+    local ns = Load()
+    fakeData(ns, { need = { [24] = { 203 } }, quest = { [203] = { -1, 0, 0, 0 } } })
+    local _, items, future = planned(ns, 10)
+    eq(#items, 0); eq(#future, 1)
+end)
+
+test("OK looks again: a quest taken or an item protected since the preview keeps its item", function()
+    local w = Fake { quests = {}, bag = { { id = 4, name = "Old Note", class = 12 } } }
+    local ns = Load()
+    fakeData(ns, {})
+    local quests, items = planned(ns, 10)
+    eq(#items, 1)
+    w.quests = { { title = "New", level = 30, questID = 204, objectives = { { text = "Old Note: 1/1" } } } }
+    eq(select(2, ns.Run(quests, items)), 0)
+    eq(#select(2, ns.Leftover(quests, items)), 0, "nothing left to ask for")
+    w.quests = {}
+    GulliToolkit = { IsProtected = function(id) return id == 4 end }
+    eq(select(2, ns.Run(quests, items)), 0)
+    GulliToolkit = nil
+    eq(select(2, ns.Run(quests, items)), 1)
+end)
+
+test("a quest the game will not abandon keeps its items, and never another quest goes", function()
+    local w = Fake { quests = { QUESTS[1], QUESTS[2] }, bag = { { id = 1, name = "Wolf Pelt", class = 12 } }, stuck = { [101] = true } }
+    local ns = Load()
+    fakeData(ns, {})
+    local quests, items = planned(ns, 10)
+    local a, d = ns.Run(quests, items)
+    eq(a, 0); eq(d, 0); eq(next(w.abandoned), nil)
+    w = Fake { quests = QUESTS, bag = {}, aimed = 103 }
+    ns = Load()
+    fakeData(ns, {})
+    eq((ns.Run(ns.PlanQuests(5), {})), 0)
+    eq(next(w.abandoned), nil, "the game aimed at another quest")
+end)
+
+test("walking away from a vendor or the bank counts as closed", function()
+    local w = Fake { quests = {}, bag = { { id = 4, name = "Old Note", class = 12, price = 5 } } }
+    local ns = Load()
+    fakeData(ns, {})
+    Fire("MERCHANT_SHOW"); Fire("BANKFRAME_OPENED")
+    eq(ns.atMerchant, true); eq(ns.atBank, true)
+    Fire("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", ns.Skin.PlaceKind("merchant"))
+    Fire("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", ns.Skin.PlaceKind("bank"))
+    eq(ns.atMerchant, false); eq(ns.atBank, false)
+    ns.Run(planned(ns, 10))
+    eq(w.sold["Old Note"], nil, "never used by hand")
+end)
+
+test("a quiver's free slots do not count, and a broken save opens", function()
+    Fake { quests = QUESTS, bag = bag(), free = 3, quiver = 10,
+           db = { keep = "x", keepQuests = 5, level = {} }, charDB = { level = "a", last = { quests = 1 } } }
+    local ns = Load()
+    eq(ns.FreeSlots(), 3)
+    eq(type(ns.db().keep), "table"); eq(type(ns.db().keepQuests), "table")
+    eq(ns.charDB().level, nil); eq(ns.charDB().last, nil)
+    SlashCmdList.GULLIQUESTCLEANER("last")
+    ns.PlanItems(ns.PlanQuests(10))
+end)
+
 -- Random quest logs and bags: whatever the plan, an item a staying quest names is never offered,
 -- a protected item never is, and an item goes only when every quest linked to it goes.
 test("random logs: never offer an item a quest that stays needs", function()

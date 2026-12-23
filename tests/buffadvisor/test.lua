@@ -1345,6 +1345,122 @@ test("broken saved variables start clean", function()
     eq(ns.Boss(), nil)
     ns.SetPref("hud", true)
     eq(ns.HudShown(), true, "a broken place falls back to the default one")
+    -- the right kind with nonsense inside
+    Fake({ class = "WARRIOR", db = { context = "nowhere", soonMin = 0 / 0, hudPoint = { "MIDDLE", "CENTER", 1, 2 }, notify = "yes" } })
+    ns = enter(Load())
+    eq(ns.db.context, "auto"); eq(ns.db.soonMin, 2); eq(ns.db.hudPoint, nil); eq(ns.db.notify, true)
+    Fake({ class = "WARRIOR", db = { soonMin = 5, hudPoint = { "TOP", "CENTER", 10, -20 }, notify = false } })
+    ns = enter(Load())
+    eq(ns.db.soonMin, 5); eq(ns.db.hudPoint[4], -20); eq(ns.db.notify, false, "a good save stays")
+end)
+
+test("the raid: a member out of sight or offline is hidden, never without food", function()
+    Fake({ class = "WARRIOR", instance = "raid", raid = {
+        { name = "Anna", me = true, sight = false }, { name = "Far", sight = false }, { name = "Off", offline = true },
+        { name = "Odd", sight = W.SECRET }, { name = "Near" } } })
+    local ns = enter(Load())
+    local raid = ns.RaidScan()
+    local by = {}
+    for _, r in ipairs(raid.rows) do by[r.name] = r.verdict end
+    eq(by.Far, "hidden"); eq(by.Off, "hidden"); eq(by.Odd, "hidden", "an empty list the game cannot vouch for")
+    eq(by.Near, "no"); eq(by.Anna, "no", "the player is always in sight")
+    local text = table.concat(ns.RaidLines(raid, false), "\n")
+    assert(not text:find("Far", 1, true) and not text:find("Off", 1, true) and not text:find("Odd", 1, true), text)
+    W.auras.raid4 = { { name = ns.AuraNames().food, left = 600 } }
+    for _, r in ipairs(ns.RaidScan().rows) do if r.name == "Odd" then eq(r.verdict, "no", "buffs that show count") end end
+end)
+
+test("the raid page: a change in a fight is read after it, and a queued group is told on its channel", function()
+    Fake({ class = "WARRIOR", instance = "raid", raid = { { name = "Anna", me = true }, { name = "Bob" } } })
+    local ns = enter(Load())
+    ns.Toggle(); ns.ShowPage(2)
+    local before = ns.raid
+    W.combat = true
+    W.raid[3] = { name = "Cid" }
+    W.Fire("GROUP_ROSTER_UPDATE")
+    W.now = W.now + 2; W.RunTimers()
+    eq(ns.raid, before, "not in the fight")
+    W.combat = false
+    W.Fire("PLAYER_REGEN_ENABLED")
+    W.now = W.now + 2; W.RunTimers()
+    eq(ns.raid.total, 3, "read after it")
+    ns.Toggle()
+    W.queued = true
+    assert(ns.Post(true))
+    W.queued = nil
+    eq(W.chat[1][2], "INSTANCE_CHAT")
+end)
+
+test("another character with my first name does not start my ready check", function()
+    Fake({ class = "WARRIOR", instance = "raid", name = "Bullet", db = { readyPost = true },
+           raid = { { name = "Bullet Rainy", me = true }, { name = "Bullet Storm" } } })
+    NameUtil = { GetUnmodifiedUnitFullName = function(u) return u == "player" and "Bullet Rainy" or nil end }
+    local ns = enter(Load())
+    W.Fire("READY_CHECK", "Bullet Storm", 30)
+    eq(#W.chat, 0, "someone else's")
+    W.Fire("READY_CHECK", "Bullet Rainy", 30)
+    NameUtil = nil
+    assert(#W.chat >= 1, "mine")
+end)
+
+test("secret weapon buffs and a secret answer about hiding are unsure, never an error", function()
+    Fake({ class = "WARRIOR", instance = "raid", worn = { [16] = 1 }, weapon = { main = 100 } })
+    local ns = enter(Load())
+    W.weapon.main = W.SECRET
+    ns.Invalidate()
+    eq(entry(ns, "main").state, "unsure")
+    W.hiding = W.SECRET
+    eq(ns.AurasHidden(), true)
+    W.hiding = nil
+end)
+
+test("buffs that end soon: a burst looks once, a fight not at all, its end does, and the next buff is planned", function()
+    local p = picks({ instance = "raid" })
+    Fake({ class = "WARRIOR", items = { [p.food] = 4, [p.elixir1] = 4 }, instance = "raid",
+           auras = { player = { { name = p.fed, left = 300 }, { name = "Buff" .. p.elixir1, left = 600 } } } })
+    local ns = enter(Load())
+    W.now = W.now + 1; W.RunTimers()
+    local looks, check = 0, ns.CheckSoon
+    ns.CheckSoon = function() looks = looks + 1; check() end
+    for _ = 1, 20 do W.Fire("UNIT_AURA", "player") end
+    W.now = W.now + 1; W.RunTimers()
+    eq(looks, 1, "one look for the burst")
+    W.combat = true
+    local timers = #W.timers
+    for _ = 1, 20 do W.Fire("UNIT_AURA", "player") end
+    eq(#W.timers, timers, "no timer in a fight")
+    -- the food enters its last minutes in the fight
+    W.auras.player = { { name = p.fed, left = 60 }, { name = "Buff" .. p.elixir1, left = 360 } }
+    W.now = W.now + 240; W.RunTimers()
+    eq(#W.toasts, 0)
+    W.combat = false
+    W.Fire("PLAYER_REGEN_ENABLED")
+    W.now = W.now + 1; W.RunTimers()
+    eq(#W.toasts, 1, "told after the fight")
+    W.auras.player = { { name = "Buff" .. p.elixir1, left = 110 } }
+    W.now = W.now + 250; W.RunTimers()
+    eq(#W.toasts, 2, "the next buff without another event")
+end)
+
+test("after a death: buffs a boss fight hid, and a revive in the fight", function()
+    local p = picks({ instance = "raid" })
+    Fake({ class = "WARRIOR", instance = "raid", items = { [p.food] = 5 },
+           auras = { player = { { name = p.fed, left = 1500 } } } })
+    local ns = enter(Load())
+    ns.Kit()
+    -- the boss hides the buffs, the kit is read again
+    W.combat, W.hiding = true, true
+    W.auras.player = {}
+    W.Fire("UNIT_AURA", "player")
+    eq(ns.KitEntry("food").state, "unsure")
+    W.dead = true; W.Fire("PLAYER_DEAD")
+    W.dead = false; W.Fire("PLAYER_ALIVE")
+    W.now = W.now + 2; W.RunTimers()
+    eq(#W.toasts, 0, "nothing in the fight")
+    W.combat, W.hiding = false, nil
+    W.Fire("PLAYER_REGEN_ENABLED")
+    W.now = W.now + 2; W.RunTimers()
+    eq(#W.toasts, 1, "told after it"); eq(W.toasts[1].key, "death")
 end)
 
 test("the book: alone the window wears its cover, in the hub it looks like every module", function()

@@ -63,7 +63,7 @@ Commands: `/gba` opens the window, `/gba raid` opens the Raid page, `/gba hud` s
 No. An item is used only when you click.
 
 **Why does a place say "not sure"?**
-In a boss fight the game hides some buffs from addons. Buff Advisor then says so and never calls a buff missing.
+In a boss fight the game hides some buffs from addons. Buff Advisor then says so and never calls a buff missing. The same goes for a member of your raid who is offline or too far away.
 
 **Where do the picks come from?**
 From stat weights for each spec. They are a model, not a simulation. If you know better, click the place and take another item from the list.

@@ -153,7 +153,15 @@ function Fake(spec)
         GetSpellTexture = function(id) return (spec.icons and spec.icons[id]) or ("tex" .. id) end,
         GetSpellSubtext = function() return "Rank 1" end,
     }
-    C_SpellBook = { IsSpellKnownOrInSpellBook = function(id) return W.known[id] == true end }
+    -- W.future: spells the book lists as still to learn (id -> true)
+    W.future = spec.future or {}
+    C_SpellBook = {
+        IsSpellKnownOrInSpellBook = function(id) return W.known[id] == true or W.future[id] == true end,
+        IsSpellKnown = function(id) return W.known[id] == true end,
+        FindSpellBookSlotForSpell = function(id, _, _, future)
+            if W.known[id] or (future and W.future[id]) then return 1, 0 end
+        end,
+    }
     -- the pet: spec.pet = { level, eats = { id = true } }, spec.itemLevels = { id = level }
     W.pet = spec.pet
     W.itemLevels = spec.itemLevels or {}
@@ -188,18 +196,27 @@ function Fake(spec)
     GetShapeshiftFormInfo = function(i) return "icon", false, true, W.forms[i] end
     GetNumTalentTabs = function() return 3 end
     GetTalentTabInfo = function(i) return i, "Tab" .. i, "", "icon", W.points[i] or 0 end
-    MAX_CHARACTER_MACROS = 30
+    MAX_CHARACTER_MACROS, MAX_ACCOUNT_MACROS, MacroFrame = 30, 120, nil
+    W.general = spec.general or {} -- the account's macros ({ name =, body = }), found first by name
     local BASE = 120
     local function write()
         assert(not W.combat, "a macro was written in combat")
         W.writes = W.writes + 1
     end
-    GetNumMacros = function() return 0, #W.macros end
+    -- W.unloaded: the game does not have the character's macros yet
+    GetNumMacros = function() return #W.general, W.unloaded and 0 or #W.macros end
+    local function at(idx)
+        if idx <= BASE then return W.general[idx] end
+        return not W.unloaded and W.macros[idx - BASE] or nil
+    end
+    GetMacroInfo = function(idx) local m = at(idx); if m then return m.name, m.icon, m.body end end
     GetMacroIndexByName = function(n)
+        for i, m in ipairs(W.general) do if m.name == n then return i end end
+        if W.unloaded then return 0 end
         for i, m in ipairs(W.macros) do if m.name == n then return BASE + i end end
         return 0
     end
-    GetMacroBody = function(idx) local m = W.macros[idx - BASE]; return m and m.body end
+    GetMacroBody = function(idx) local m = at(idx); return m and m.body end
     CreateMacro = function(n, icon, body, perChar)
         write()
         assert(perChar, "only character macros")
@@ -211,6 +228,7 @@ function Fake(spec)
     end
     EditMacro = function(idx, n, icon, body)
         write()
+        assert(idx > BASE, "a general macro was written")
         local m = W.macros[idx - BASE]
         if n then m.name = n end
         if icon then m.icon = icon end

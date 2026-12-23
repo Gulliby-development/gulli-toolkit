@@ -366,6 +366,7 @@ local function makePhrase(r)
     r.del:SetScript("OnClick", function(self)
         local text = self:GetParent().phrase
         ns.RemovePhrase(text)
+        if renaming == text then renaming = nil; pages[1].add:SetText("") end
         if held == text then held = nil end
         ns.Refresh()
         if ns.Panel then ns.Panel() end
@@ -551,12 +552,11 @@ end
 
 ---- Setup ----------------------------------------------------------------------
 
-local capture
-
 local function keyText()
     return ns.db.wheelKey and (S.Hex(S.Accent()) .. ns.db.wheelKey .. "|r") or L.NO_KEY
 end
 
+local MOUSE = { MiddleButton = "BUTTON3", Button4 = "BUTTON4", Button5 = "BUTTON5" }
 local MODIFIERS = { LSHIFT = true, RSHIFT = true, LCTRL = true, RCTRL = true, LALT = true, RALT = true }
 
 -- The key (or gamepad button) that opens the wheel, with Shift, Ctrl or Alt.
@@ -593,24 +593,32 @@ local function buildSetup(page, width)
     st:Add(orderCard, orderCard:Fit(36 + #ns.CHANNELS * ORDER_ROW))
 
     local keyBtn = S.Button(c, 150, 28)
-    keyBtn:SetScript("OnShow", function(self) self:SetText(keyText()) end)
-    keyBtn:SetText(keyText())
-    keyBtn:SetScript("OnClick", function(self)
-        if InCombatLockdown and InCombatLockdown() then return end
-        capture = self
-        self:SetText(L.PRESS_KEY)
-        self:EnableKeyboard(true)
-        if self.SetPropagateKeyboardInput then self:SetPropagateKeyboardInput(false) end
-        if self.EnableGamePadButton then self:EnableGamePadButton(true) end
-    end)
-    local function done(self, key)
-        if capture ~= self or MODIFIERS[key] then return end
-        capture = nil
-        self:EnableKeyboard(false)
-        if self.EnableGamePadButton then self:EnableGamePadButton(false) end
-        ns.SetKey(key)
-        self:SetText(keyText())
+    ns.keyButton = keyBtn -- for the tests
+    keyBtn:RegisterForClicks("AnyUp")
+    -- It hears the wheel only while it waits for a key, so the page still scrolls over it.
+    local function capture(self, on)
+        self.capturing = on
+        self:EnableKeyboard(on)
+        self:EnableMouseWheel(on)
+        if self.SetPropagateKeyboardInput and not S.InCombat() then self:SetPropagateKeyboardInput(not on) end
+        if self.EnableGamePadButton then self:EnableGamePadButton(on) end
+        self:SetText(on and L.PRESS_KEY or keyText())
     end
+    keyBtn:SetScript("OnShow", function(self) capture(self, false) end)
+    capture(keyBtn, false)
+    local function done(self, key)
+        if not self.capturing or MODIFIERS[key] then return end
+        ns.SetKey(key)
+        capture(self, false)
+    end
+    keyBtn:SetScript("OnClick", function(self, mouse)
+        if self.capturing and MOUSE[mouse] then done(self, MOUSE[mouse])
+        elseif mouse == "RightButton" then ns.SetKey(nil); capture(self, false)
+        elseif mouse == "LeftButton" and not S.InCombat() then capture(self, not self.capturing) end
+    end)
+    keyBtn:SetScript("OnMouseWheel", function(self, delta)
+        done(self, delta > 0 and "MOUSEWHEELUP" or "MOUSEWHEELDOWN")
+    end)
     keyBtn:SetScript("OnKeyDown", done)
     keyBtn:SetScript("OnGamePadButtonDown", done)
     local open = S.Button(c, 110, 28)
@@ -830,6 +838,7 @@ end
 
 -- Opens the ring at the cursor. hold: it closes when the key is let go.
 function ns.OpenWheel(hold)
+    if ns.paused then return false end
     if not wheel then buildWheel() end
     local list = ns.Ring()
     local any = false
@@ -872,6 +881,8 @@ function ns.WheelRelease()
     return false
 end
 
+function ns.CloseWheel() if wheel then wheel:Hide() end end
+
 -- Opens the ring, or on an open ring sends the lit phrase (the slash command and Try).
 function ns.ToggleWheel()
     if wheel and wheel:IsShown() then
@@ -883,7 +894,9 @@ end
 
 -- The key press (down) and release (up) of the wheel key.
 function ns.WheelKey(down)
-    if down == nil or not ns.db.wheelHold then
+    -- the mouse wheel cannot be held: with it a turn opens the ring and the next one sends
+    local turn = (ns.db.wheelKey or ""):find("MOUSEWHEEL", 1, true)
+    if down == nil or turn or not ns.db.wheelHold then
         if down ~= false then ns.ToggleWheel() end
         return
     end
@@ -902,10 +915,12 @@ function ns.ApplyKey()
         wheelButton:RegisterForClicks("AnyDown", "AnyUp")
         wheelButton:SetScript("OnClick", function(_, _, down) ns.WheelKey(down) end)
     end
-    if InCombatLockdown and InCombatLockdown() then return false end
-    if ClearOverrideBindings then ClearOverrideBindings(wheelButton) end
-    if ns.db.wheelKey then S.BindKey(wheelButton, true, ns.db.wheelKey, "GulliQuickChatWheelButton") end
-    return true
+    return S.AfterCombat("quickChatKey", function()
+        if ClearOverrideBindings then ClearOverrideBindings(wheelButton) end
+        if ns.db.wheelKey and not ns.paused then
+            S.BindKey(wheelButton, true, ns.db.wheelKey, "GulliQuickChatWheelButton")
+        end
+    end)
 end
 
 ---- The panel of favourites -------------------------------------------------------
@@ -950,7 +965,7 @@ end
 
 function ns.Panel()
     if not ns.db then return end
-    if not ns.db.panelShow and not ns.movingPanel then
+    if not (ns.db.panelShow and not ns.paused) and not ns.movingPanel then
         if panel then panel:Hide() end
         return
     end
