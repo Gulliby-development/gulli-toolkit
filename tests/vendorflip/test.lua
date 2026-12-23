@@ -642,12 +642,160 @@ test("the next scan clears a bought line; the purchase stays in the history", fu
     eq(#ns.db.history, 1)
 end)
 
+-- A letter of the auction house: what was paid for one item (taken from DustFlip).
+local function letters(list)
+    GetInboxText = function() end
+    GetInboxInvoiceInfo = function(i) local m = list[i]; if m then return m.kind or "buyer", "x", "seller", m.bid or 0, m.paid end end
+    GetInboxItem = function(i) local m = list[i]; if m then return "x", m.id, nil, m.n or 1 end end
+    GetInboxItemLink = function() return nil end
+end
+
+-- n units of id come out of an auction letter into the bags: the first slots that hold them stand
+-- for the goods, empty until the letter was taken.
+local function arrive(ns, id, n, letter)
+    local slots, left = {}, n
+    for _, e in ipairs(W.bags) do
+        if e[1] == id and left > 0 and e[2] > 0 then slots[#slots + 1] = { e, e[2] }; left = left - e[2]; e[2] = 0 end
+    end
+    eq(left, 0, "the goods are whole stacks")
+    W.bags[#W.bags + 1] = { 6948, 1 }
+    letter = letter or {}
+    GetInboxHeaderInfo = function() return nil, nil, "Auction House", letter.subject or "", 0, 0, 29, 1, false, false, false, letter.reply end
+    GetInboxInvoiceInfo = function() return letter.kind or (not letter.subject and "buyer" or nil) end
+    GetInboxItem = function(_, i) if i == 1 then return "x", id, nil, n end end
+    ns.MailArrive(1, 1)
+    for _, e in ipairs(slots) do e[1][2] = e[2] end
+    W.Fire("BAG_UPDATE_DELAYED")
+end
+
+test("goods still in the mail or used up never make it offer the player's own (#1417)", function()
+    local own = { ORE, 15 }
+    local w = Fake(market({ bags = { own } }))
+    local ns = Load()
+    W.Fire("PLAYER_LOGIN")
+    ns.Log(ORE, 20, 80, 200)
+    eq(#ns.ToSell(), 0, "the 20 bought are still in the mailbox")
+    -- looted ore is the player's own too
+    w.bags[2] = { ORE, 5 }
+    W.Fire("BAG_UPDATE_DELAYED")
+    eq(#ns.ToSell(), 0, "a gain without a letter is not ours")
+    -- 15 of them come (the first stack stands for them): no more than that is offered
+    w.bags[3] = { ORE, 20 }
+    arrive(ns, ORE, 15)
+    local list = ns.ToSell()
+    eq(#list, 1); eq(list[1].n, 15, "as many as came, not the 20 beside them")
+    -- used at the forge: no longer owed, and the rest of the bags is the player's
+    for _, e in ipairs(w.bags) do if e[1] == ORE then e[2] = 0 end end
+    W.Fire("BAG_UPDATE_DELAYED")
+    eq(ns.Owed()[ORE], 5, "15 were used, 5 never came")
+    own[2] = 15
+    W.Fire("BAG_UPDATE_DELAYED")
+    eq(#ns.ToSell(), 0)
+end)
+
+test("the letter is told by its invoice or its subject; an expired auction brings the player's own", function()
+    local function run(letter)
+        local w = Fake(market({ bags = { { ORE, 20 } } }))
+        AUCTION_WON_MAIL_SUBJECT = "Auction won: %s"
+        local ns = Load()
+        ns.Log(ORE, 20, 80, 200)
+        issecretvalue = letter and letter.secret and function(v) return v == letter.subject end or nil
+        arrive(ns, ORE, 20, letter)
+        issecretvalue = nil
+        AUCTION_WON_MAIL_SUBJECT = nil
+        return #ns.ToSell()
+    end
+    eq(run(), 1, "the invoice")
+    eq(run({ subject = "Auction won: Copper Ore (20)" }), 1, "the subject alone")
+    eq(run({ subject = "Auction expired: Copper Ore (20)" }), 0)
+    eq(run({ subject = "Copper Ore", kind = "seller" }), 0)
+    eq(run({ subject = "Auction won: Copper Ore (20)", reply = true }), 0, "a player wrote that")
+    eq(run({ subject = "Auction won: Copper Ore (20)", secret = true }), 0, "a hidden subject tells nothing")
+end)
+
+test("a letter emptied in one call counts every stack of it", function()
+    local w = Fake(market({ bags = { { 6948, 1 }, { ORE, 0 }, { ORE, 0 } } }))
+    local hooks = {}
+    TakeInboxItem, AutoLootMailItem = function() end, function() end
+    hooksecurefunc = function(name, fn) hooks[name] = fn end
+    local ns = Load()
+    W.Fire("PLAYER_LOGIN")
+    ns.Log(ORE, 40, 160, 400)
+    letters({})
+    GetInboxHeaderInfo = nil
+    GetInboxInvoiceInfo = function() return "buyer" end
+    GetInboxItem = function(_, i) if i <= 2 then return "x", ORE, nil, 20 end end
+    hooks.AutoLootMailItem(1)
+    w.bags[2][2] = 20
+    W.Fire("BAG_UPDATE_DELAYED")
+    w.bags[3][2] = 20
+    W.Fire("BAG_UPDATE_DELAYED")
+    eq(#ns.ToSell(), 2)
+    TakeInboxItem, AutoLootMailItem = nil, nil
+end)
+
+test("a reload between the mailbox and the vendor keeps what came; a loss meanwhile counts", function()
+    Fake(market({ bags = { { ORE, 20 }, { ORE, 15 } } }))
+    local ns = Load()
+    W.Fire("PLAYER_LOGIN")
+    ns.Log(ORE, 20, 80, 200)
+    arrive(ns, ORE, 20)
+    local bags = W.bags
+    Fake(market({ bags = bags, db = GulliVendorFlipDB }))
+    ns = Load()
+    W.Fire("PLAYER_LOGIN")
+    local list = ns.ToSell()
+    eq(#list, 1); eq(list[1].n, 20)
+    -- the bags are not loaded: nothing is lost
+    W.bags = {}
+    W.Fire("BAG_UPDATE_DELAYED")
+    W.bags = bags
+    eq(#ns.ToSell(), 1)
+    -- mailed to another character while the module was off
+    bags[1][2] = 0
+    Fake(market({ bags = bags, db = GulliVendorFlipDB }))
+    ns = Load()
+    W.Fire("PLAYER_LOGIN")
+    eq(#ns.ToSell(), 0, "the 15 are the player's own")
+    eq(ns.Owed()[ORE], nil)
+end)
+
+test("a sale is counted once, also when the bags tell of it before the next step", function()
+    local w = Fake(market({ bags = { { ORE, 20 }, { ORE, 20 }, { ORE, 20 } } }))
+    local ns = Load()
+    W.Fire("PLAYER_LOGIN")
+    ns.Log(ORE, 60, 240, 600)
+    arrive(ns, ORE, 40)
+    w.Fire("MERCHANT_SHOW")
+    ns.Sell()
+    W.Fire("BAG_UPDATE_DELAYED")
+    W.Fire("BAG_UPDATE_DELAYED")
+    for _ = 1, 3 do w.RunTimers() end
+    eq(#w.used, 2, "20 are still in the mail, the third stack is the player's")
+    eq(ns.Owed()[ORE], 20); eq(ns.db.history[1].sold, 40)
+end)
+
+test("a purchase that never came stops being owed after its letter is gone", function()
+    local key = "Player-1-0000000A"
+    local old = { at = 100000 - 32 * 86400, id = ORE, n = 20, paid = 80, value = 200, sold = 0, who = key }
+    local new = { at = 99000, id = FANG, n = 3, paid = 80, value = 200, sold = 1, who = key }
+    Fake(market({ db = { history = { new, old }, owed = { [key] = { [ORE] = 20, [FANG] = 5 } },
+                         came = { [key] = { [FANG] = { have = 1, seen = 1 }, [BELT] = "x", [ROCK] = { have = -1, seen = 0 } }, x = 5 } } }))
+    local ns = Load()
+    eq(ns.db.came.x, nil); eq(ns.db.came[key][BELT], nil); eq(ns.db.came[key][ROCK], nil)
+    W.Fire("PLAYER_LOGIN")
+    eq(ns.CharKey(), key)
+    eq(ns.Owed()[ORE], nil); eq(ns.Owed()[FANG], 3)
+end)
+
 test("only what was bought here is sold at a vendor, and only with the switch or a click", function()
     local w = Fake(market({ bags = { { ORE, 20 }, { ORE, 20 }, { ORE, 15 }, { FANG, 3 }, { ROCK, 5 } } }))
     local ns = Load()
     w.ScanAll(ns)
     ns.Log(ORE, 40, 180, 400)
     ns.Log(FANG, 3, 225, 690)
+    arrive(ns, ORE, 40)
+    arrive(ns, FANG, 3)
     GulliToolkit = { IsProtected = function(id) return id == FANG end }
     w.Fire("MERCHANT_SHOW")
     eq(#w.used, 0, "with the switch off a notice asks first")
@@ -666,6 +814,7 @@ test("a sale the server drops is tried again and counted only once it went", fun
     local ns = Load()
     w.ScanAll(ns)
     ns.Log(ORE, 40, 180, 400)
+    arrive(ns, ORE, 40)
     w.Fire("MERCHANT_SHOW")
     local use, drop = C_Container.UseContainerItem, true
     C_Container.UseContainerItem = function(b, s)
@@ -686,6 +835,8 @@ test("the sell switch sells at once; a kept line is not sold", function()
     local ns = Load()
     ns.Log(ORE, 20, 80, 200)
     ns.Log(BELT, 1, 4800, 11200)
+    arrive(ns, ORE, 20)
+    arrive(ns, BELT, 1)
     ns.Keep(ns.db.history[1])
     w.Fire("MERCHANT_SHOW")
     eq(#w.used, 1)
@@ -1576,14 +1727,6 @@ test("the lot's own item level counts when the auction house names it", function
     assert(high.sell > plain.sell, "level 18 is the next band: more dust")
 end)
 
--- A letter of the auction house: what was paid for one item (taken from DustFlip).
-local function letters(list)
-    GetInboxText = function() end
-    GetInboxInvoiceInfo = function(i) local m = list[i]; if m then return m.kind or "buyer", "x", "seller", m.bid or 0, m.paid end end
-    GetInboxItem = function(i) local m = list[i]; if m then return "x", m.id, nil, m.n or 1 end end
-    GetInboxItemLink = function() return nil end
-end
-
 test("gear taken from an auction letter: ours is only counted, a cheap one bought elsewhere joins the history", function()
     local w = Fake(deMarket())
     local ns = Load()
@@ -1689,7 +1832,8 @@ test("an empty realm keeps the same key and market; old name keys move once", fu
     Fake({ name = "Bullet", guid = "Player-1-000000B1", db = { owed = { ["Bullet-Realm"] = { [ORE] = 3 }, ["Bullet-?"] = { [FANG] = 2 },
                                    ["Other-?"] = {} },
                           markets = { ["?|Alliance"] = { items = {} } },
-                          history = { { at = 1, id = ORE, n = 3, paid = 1, value = 30, sold = 0, who = "Bullet-Realm" } } } })
+                          history = { { at = 1, id = ORE, n = 3, paid = 1, value = 30, sold = 0, who = "Bullet-Realm" },
+                                      { at = 1, id = FANG, n = 2, paid = 1, value = 30, sold = 0, who = "Bullet-?" } } } })
     local ns = Load()
     W.Fire("PLAYER_LOGIN")
     local key = "Player-1-000000B1"
@@ -1836,6 +1980,7 @@ test("the switch lets a purchase go, writes down a late confirmation and stops a
     eq(ns.atAH, true)
     w.Fire("AUCTION_HOUSE_CLOSED")
     ns.Log(ORE, 40, 100, 400)
+    arrive(ns, ORE, 40)
     w.Fire("MERCHANT_SHOW")
     ns.Sell()
     local used = #w.used
@@ -1852,6 +1997,7 @@ test("while it sells, the counter Merchant reads is up, and it comes down at eve
         local w = Fake(market({ bags = { { ORE, 20 }, { ORE, 20 } } }))
         local ns = Load()
         ns.Log(ORE, 40, 180, 400)
+        arrive(ns, ORE, 40)
         w.Fire("MERCHANT_SHOW")
         local use, seen = C_Container.UseContainerItem, {}
         C_Container.UseContainerItem = function(b, s) seen[#seen + 1] = GulliJunkShared.sales; use(b, s) end
@@ -1877,6 +2023,7 @@ test("while it sells, the counter Merchant reads is up, and it comes down at eve
     w = Fake(market({ bags = { { ORE, 20 } } }))
     local ns = Load()
     ns.Log(ORE, 20, 80, 200)
+    arrive(ns, ORE, 20)
     w.Fire("MERCHANT_SHOW")
     C_Container.UseContainerItem = function() end
     ns.Sell()
@@ -1889,6 +2036,7 @@ test("a sale counts what went before the vendor closed", function()
     local w = Fake(market({ bags = { { ORE, 20 } } }))
     local ns = Load()
     ns.Log(ORE, 20, 80, 200)
+    arrive(ns, ORE, 20)
     w.Fire("MERCHANT_SHOW")
     ns.Sell()
     eq(#w.used, 1)
