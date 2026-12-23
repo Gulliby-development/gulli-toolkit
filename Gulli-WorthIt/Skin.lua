@@ -17,7 +17,7 @@ S.UnitFullName = S.FullName -- S.FullName below is the player's, nil without a s
 -- checks the stamp). Modules released apart run copies of different ages side by side: copies
 -- of one version share their Media and font files and one font watcher, and each shared table
 -- of GulliHUD is laid out by the newest version.
-local SKIN_V = 202612230259 -- stamp 0b1d36c86efa
+local SKIN_V = 202612231736 -- stamp bcead029af8f
 S.VERSION = SKIN_V
 local function hudState()
     GulliHUD = GulliHUD or {}
@@ -4610,9 +4610,9 @@ S.TIP_GROUPS = { "state", "quest", "stock", "price", "craft", "source", "note", 
 -- The groups that start under a gold line of their own instead of a faint one.
 S.TIP_STRONG = { enchant = true }
 -- The modules in the order their lines stand inside a group; any other comes after, by name.
-S.TIP_ORDER = { "Tooltip", "QuestCleaner", "Junk", "PartyQuests", "CraftProfit", "CraftsmansWrit", "Attune", "BuffAdvisor",
+S.TIP_ORDER = { "Tooltip", "QuestCleaner", "Junk", "PartyQuests", "CraftProfit", "CraftsmansWrit", "Attune", "BuffAdvisor", "Gathering",
                 "MyBisList", "Appearances", "Chores", "BagSpace" }
-local TIP_V = 3
+local TIP_V = 4
 local TIP_RULE, TIP_RULE_FAINT = { 1, 0.82, 0, 0.34 }, { 1, 0.925, 0.784, 0.13 }
 -- An empty picture as wide as an icon (a clear corner of a game texture), for lines under one.
 local TIP_BLANK = "|TInterface\\RaidFrame\\ReadyCheck-Ready:0:0:0:0:64:64:0:2:0:2|t "
@@ -4798,6 +4798,19 @@ local function tipRun(kind, tt, ...)
     return S.TipDraw(tt, S.TipCollect(kind, unpack(args, 1, n + 1)))
 end
 
+-- World objects (a herb, a vein, a chest): a hook of its own, since an older copy of the skin set
+-- T.hooked without it.
+local function tipHookObject(T)
+    local K = Enum and Enum.TooltipDataType
+    if T.hookedObject or not (K and K.Object and TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall) then return end
+    T.hookedObject = true
+    TooltipDataProcessor.AddTooltipPostCall(K.Object, function(tt, data)
+        if not data then return end
+        local first = data.lines and data.lines[1]
+        GulliHUD.tip.run("object", tt, data.guid, first and first.leftText)
+    end)
+end
+
 local function tipHook(T)
     if T.hooked then return end
     T.hooked = true
@@ -4843,9 +4856,10 @@ local function tipHook(T)
     end
 end
 
--- A module's lines for a kind of tooltip ("item", "unit" or "spell"). fn gets (itemID, tooltip),
--- (guid, name, unit, tooltip) or (spellID, tooltip) and returns its lines or nil; the name, the
--- guid and the unit of another unit can be secret values, which fn must check before use.
+-- A module's lines for a kind of tooltip ("item", "unit", "spell" or "object"). fn gets (itemID,
+-- tooltip), (guid, name, unit, tooltip), (spellID, tooltip) or (guid, name, tooltip) and returns its
+-- lines or nil; the name, the guid and the unit of another unit, and an object's, can be secret
+-- values, which fn must check before use.
 function S.TipProvider(kind, key, fn)
     local T = tipState()
     T.fns[kind] = T.fns[kind] or {}
@@ -4855,6 +4869,7 @@ function S.TipProvider(kind, key, fn)
     -- The newest copy of the skin draws for every module.
     if (T.v or 0) < TIP_V then T.v, T.run = TIP_V, tipRun end
     tipHook(T)
+    if kind == "object" then tipHookObject(T) end
 end
 
 -- Side tabs ------------------------------------------------------------------------------------
