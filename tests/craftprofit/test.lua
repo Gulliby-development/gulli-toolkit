@@ -3713,6 +3713,8 @@ test("the lists' search keeps the rows whose name has the text, and a row shows 
     eq(n.Matches("Bolt of Silk Cloth", " silk "), true)
     eq(n.Matches("Bolt of Silk Cloth", "wool"), false)
     eq(n.Matches("Шёлковая повязка", "ШЁЛК"), true, "Cyrillic in any case")
+    eq(n.Matches("Rüstung des Bären", "RÜSTUNG"), true, "German in any case")
+    eq(n.Matches("Élixir", "élix"), true, "French"); eq(n.Matches("Łuk ŻAR", "łuk żar"), true, "Polish")
     eq(n.Matches("Anything", ""), true)
     n.Toggle(); n.Calculate()
     n.Tab(4)

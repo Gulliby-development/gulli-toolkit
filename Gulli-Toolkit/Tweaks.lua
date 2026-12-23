@@ -70,7 +70,7 @@ end
 
 local function saved(key)
     local all = db()
-    all[key] = all[key] or {}
+    if type(all[key]) ~= "table" then all[key] = {} end
     return all[key]
 end
 
@@ -82,9 +82,11 @@ end
 -- A setting of a tweak: the saved one, else its default.
 function ns.TweakGet(key, opt)
     local s = GulliToolkitDB and GulliToolkitDB.tweaks and GulliToolkitDB.tweaks[key]
-    if s and s[opt] ~= nil then return s[opt] end
     local t = byKey[key]
-    return t and t.defaults and t.defaults[opt]
+    local d = t and t.defaults and t.defaults[opt]
+    -- a saved value of another kind than the default is a broken or an old save
+    if s and s[opt] ~= nil and (not d or type(s[opt]) == type(d)) then return s[opt] end
+    return d
 end
 
 local function getter(key) return function(opt) return ns.TweakGet(key, opt) end end
@@ -187,7 +189,7 @@ function ns.TweakRows(list)
     for _, row in ipairs(list or ns.List()) do
         for _, o in ipairs(moduleTweaks(row.info)) do
             local live = row.state == "ready" and not row.paused
-            local ok, on = pcall(o.get)
+            local ok, on = ns.Try(row.key, o.get)
             out[#out + 1] = {
                 kind = "module", key = row.key .. ":" .. o.key, group = o.group, icon = o.icon or row.icon,
                 label = o.label, desc = o.desc or "", tip = o.tip, shift = o.shift == true,
@@ -206,6 +208,7 @@ function ns.TweakPanelAccess(r)
     if r.kind == "own" then
         return ns.TweakGetter(r.key), function(opt, value) return ns.SetTweakOpt(r.key, opt, value) end
     end
+    local owner = r.module and r.module.key
     local parts = {}
     for _, part in ipairs(r.panel or {}) do
         if type(part) == "table" and part.key then parts[part.key] = part end
@@ -213,13 +216,13 @@ function ns.TweakPanelAccess(r)
     local function get(opt)
         local part = parts[opt]
         if not part or type(part.get) ~= "function" then return nil end
-        local ok, v = pcall(part.get)
+        local ok, v = ns.Try(owner, part.get)
         if ok then return v end
     end
     local function set(opt, value)
         local part = parts[opt]
         if not part or type(part.set) ~= "function" then return false end
-        return (pcall(part.set, value))
+        return (ns.Try(owner, part.set, value))
     end
     return get, set
 end
@@ -227,13 +230,13 @@ end
 -- The rows one filter shows: "all", "on" or a group, and a search over the name, the line,
 -- the tooltip and the module's name.
 function ns.TweakFilter(rows, filter, query)
-    query = (query or ""):lower():match("^%s*(.-)%s*$")
+    query = ns.Game.Fold(query or ""):match("^%s*(.-)%s*$")
     local out = {}
     for _, r in ipairs(rows) do
         local ok = filter == "all" or (filter == "on" and r.on) or r.group == filter
         if ok and query ~= "" then
-            local text = table.concat({ r.label or "", r.desc or "", r.tip or "",
-                r.module and r.module.title or "" }, "\n"):lower()
+            local text = ns.Game.Fold(table.concat({ r.label or "", r.desc or "", r.tip or "",
+                r.module and r.module.title or "" }, "\n"))
             ok = text:find(query, 1, true) ~= nil
         end
         if ok then out[#out + 1] = r end

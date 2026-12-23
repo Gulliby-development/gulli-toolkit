@@ -77,15 +77,19 @@ local function containerItem(bag, slot)
     return GetContainerItemID and GetContainerItemID(bag, slot)
 end
 
--- Each item button of the open bags (the game's combined bag and its single bag frames).
-local function eachButton(fn)
+-- The game's combined bag and its single bag frames.
+local function bagFrames()
     local frames = {}
     if ContainerFrameCombinedBags then frames[#frames + 1] = ContainerFrameCombinedBags end
     for i = 1, 13 do
         local f = _G["ContainerFrame" .. i]
         if f then frames[#frames + 1] = f end
     end
-    for _, f in ipairs(frames) do
+    return frames
+end
+
+local function eachButton(fn)
+    for _, f in ipairs(bagFrames()) do
         if f.IsShown and f:IsShown() and f.EnumerateValidItems then
             for _, b in f:EnumerateValidItems() do fn(b) end
         end
@@ -145,6 +149,10 @@ ns.AddTweak({
             hooked = true
             if S and S.TipProvider then
                 S.TipProvider("item", "Appearances", function(id) return ns.AppearanceTip(id) end)
+            end
+            -- The game hands its buttons to other slots when a bag opens or changes.
+            for _, f in ipairs(bagFrames()) do
+                if f.UpdateItems then hooksecurefunc(f, "UpdateItems", queue) end
             end
             if ContainerFrame_Update then hooksecurefunc("ContainerFrame_Update", queue) end
         end

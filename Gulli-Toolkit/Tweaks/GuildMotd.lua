@@ -6,8 +6,7 @@ local _, ns = ...
 local frame, last
 
 local function show(text)
-    if type(text) ~= "string" or text == "" or text == last then return end
-    if issecretvalue and issecretvalue(text) then return end
+    if ns.Game.Secret(text) or type(text) ~= "string" or text == "" or text == last then return end
     last = text
     local S = ns.Skin
     if not S or not S.Toast then return end
@@ -17,6 +16,7 @@ end
 
 local function current()
     if IsInGuild and not IsInGuild() then return nil end
+    if C_GuildInfo and C_GuildInfo.GetMOTD then return C_GuildInfo.GetMOTD() end
     return GetGuildRosterMOTD and GetGuildRosterMOTD() or nil
 end
 

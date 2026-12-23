@@ -255,7 +255,7 @@ local function scan(tick)
     end
     -- the window keeps the last list until the new one is whole
     ns.list, ns.byID = list, byID
-    ns.scannedAt = GetTime and GetTime() or 0
+    ns.scannedAt, ns.old = GetTime and GetTime() or 0, nil
     return list
 end
 function ns.Scan() return scan() end
@@ -336,6 +336,28 @@ function ns.MeasuredRate()
     if ok and type(s) == "table" and (tonumber(s.active) or 0) >= ns.SAMPLE and (tonumber(s.gained) or 0) > 0 then
         return s.gained * 3600 / s.active
     end
+end
+
+-- What a broken or old save holds instead of a character or a name goes.
+function ns.Mend()
+    local db = ns.db
+    for _, k in ipairs({ "chars", "pins", "skillNames" }) do
+        if type(db[k]) ~= "table" then db[k] = {} end
+    end
+    for key, c in pairs(db.chars) do
+        if type(key) ~= "string" or type(c) ~= "table" then
+            db.chars[key] = nil
+        else
+            for _, k in ipairs({ "level", "xp", "rate", "avail", "spent", "pvpRank", "t" }) do
+                if type(c[k]) ~= "number" then c[k] = nil end
+            end
+            for _, k in ipairs({ "skills", "foh" }) do if type(c[k]) ~= "table" then c[k] = nil end end
+            for line, rank in pairs(c.skills or {}) do if type(rank) ~= "number" then c.skills[line] = nil end end
+            for _, k in ipairs({ "name", "realm", "class" }) do if type(c[k]) ~= "string" then c[k] = nil end end
+        end
+    end
+    for id, name in pairs(db.skillNames) do if type(name) ~= "string" then db.skillNames[id] = nil end end
+    if type(db.point) ~= "table" or type(db.point[1]) ~= "string" then db.point = nil end
 end
 
 -- Saves this character: class, level, XP, skills, pace and points.
@@ -969,6 +991,7 @@ end
 -- One line for the hub's home page.
 function ns.Summary()
     if not ns.list or #ns.list == 0 then return nil end
+    if ns.old and not ns.paused and not ns.Scanning() then ns.ScanJob() end
     local p = ns.Points()
     local r = ns.NextReward(p.earned)
     local line = r and L.SUM:format(p.earned, ns.TOTAL, r.level - p.earned, r.name) or L.SUM_ALL:format(p.earned, ns.TOTAL)
@@ -1046,13 +1069,20 @@ function ns.Earned(id)
     return true
 end
 
--- Reads everything again a moment later, so a burst of events reads once.
+-- Reads everything again a moment later, so a burst of events reads once. While neither a window
+-- nor the tracker shows, the hundreds of achievements are only marked old: a window reads them when
+-- it shows (ns.ScanFresh), the hub's line through ns.Summary. This character is always noted.
 function ns.Later()
     if ns.waiting then return end
     ns.waiting = true
     C_Timer.After(1, function()
         ns.waiting = nil
         if ns.paused then return end
+        if ns.list and #ns.list > 0 and ns.Shown and not ns.Shown() then
+            ns.scannedAt, ns.old = nil, true
+            ns.Snapshot()
+            return
+        end
         ns.ScanJob(function()
             ns.Snapshot()
             if ns.Refresh then ns.Refresh() end
@@ -1081,10 +1111,8 @@ f:SetScript("OnEvent", function(self, event, a1)
         ns.db.locked = nil
         -- PvP was off at first until 1.14.0; the owner asked for it (2026-12-08): on once.
         if not ns.db.pvpOn then ns.db.pvp, ns.db.pvpOn = true, true end
-        if type(ns.db.chars) ~= "table" then ns.db.chars = {} end
+        ns.Mend()
         ns.MergeRealmless()
-        if type(ns.db.pins) ~= "table" then ns.db.pins = {} end
-        if type(ns.db.skillNames) ~= "table" then ns.db.skillNames = {} end
         -- An event the client does not know must not stop the rest.
         local ok = C_EventUtils and C_EventUtils.IsEventValid
         for _, e in ipairs(EVENTS) do

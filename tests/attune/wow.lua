@@ -159,7 +159,11 @@ function Fake(spec)
     UnitExists = function(u) return party[tonumber(u:match("party(%d)") or 0)] ~= nil end
     UnitName = function(u)
         if u == "player" then return spec.name or "Tester", spec.surname end
-        return party[tonumber((u or ""):match("party(%d)") or 0)]
+        -- a party name "Bullet Rainy" is a first name and a surname, as WoW Forever gives them
+        local name = party[tonumber((u or ""):match("party(%d)") or 0)]
+        if not name then return nil end
+        local first, surname = name:match("^(%S+) (.+)$")
+        return first or name, surname
     end
     UnitIsPlayer = function() return true end
     C_ChatInfo = {

@@ -43,6 +43,83 @@ function ns.Clock(sec)
     return string.format("%d:%02d", f(sec / 60), sec % 60)
 end
 
+---- Who is who ------------------------------------------------------------------------------------
+-- WoW Forever names have a surname, which UnitName gives as its second value: a message comes
+-- from "Bullet Rainy", and two characters of one account may both be a Bullet. So an entry keeps
+-- its character's GUID (`who`, the skin's S.Char), and `char` is only the name to show.
+local function plain(v) return type(v) == "string" and v ~= "" and not secret(v) end
+local function noRealm(name) return name:match("^([^%-]+)") or name end
+
+-- The whole name of a unit, or the first name when the game tells no surname; nil when hidden.
+function ns.WholeName(unit)
+    local ok, first, surname = pcall(UnitName, unit)
+    if not ok or not plain(first) then return nil end
+    if NameUtil and NameUtil.GetUnmodifiedUnitFullName then
+        local good, full = pcall(NameUtil.GetUnmodifiedUnitFullName, unit)
+        if good and plain(full) then return noRealm(full) end
+    end
+    local consts = Constants and Constants.CharacterNameSeparatorConsts
+    local sep = consts and consts.CHARACTERNAME_SURNAME_SEPARATOR
+    if type(sep) == "string" and plain(surname) then return first .. sep .. surname end
+    return first
+end
+
+-- Two names of one player: the same, or one is the first name of the other.
+local function same(a, b)
+    return a == b or a:sub(1, #b + 1) == b .. " " or b:sub(1, #a + 1) == a .. " "
+end
+
+-- This character's GUID (nil until the game gives one), and its key: the GUID, else the name.
+local guid
+local function myId()
+    if guid then return guid, guid end
+    local c = ns.Skin.Char(ns.db)
+    guid = c.id
+    return c.id, c.key
+end
+
+-- Whether an entry is this character's; one of an older version has only the first name.
+function ns.Mine(e)
+    if e.who then return e.who == (myId()) end
+    local first = UnitName("player")
+    if not e.char or e.char ~= first and e.char ~= ns.WholeName("player") then return false end
+    local _, class = UnitClass("player")
+    return not e.class or not class or e.class == class
+end
+
+-- When this character's copy of a dungeon was counted (db.open): nil once it was reset. A plain
+-- map id is an older version's note, for every character.
+local function openKey(mapID) return select(2, myId()) .. ":" .. tostring(mapID) end
+local function opened(mapID) return ns.db.open[openKey(mapID)] or ns.db.open[mapID] end
+local function setOpen(mapID, at)
+    ns.db.open[mapID] = nil
+    ns.db.open[openKey(mapID)] = at
+end
+
+-- What a broken or old save holds instead of an entry goes.
+function ns.Mend()
+    local db, list = ns.db, {}
+    local number = { "out", "secs", "xp", "money", "kills", "xpBase", "moneyBase", "money0", "xp0", "xpMax0" }
+    for _, e in ipairs(db.entries) do
+        if type(e) == "table" and type(e.t) == "number" then
+            for _, k in ipairs(number) do if type(e[k]) ~= "number" then e[k] = nil end end
+            for _, k in ipairs({ "name", "char", "class", "who" }) do if type(e[k]) ~= "string" then e[k] = nil end end
+            for _, k in ipairs({ "bosses", "died", "drops", "copies", "last" }) do
+                if type(e[k]) ~= "table" then e[k] = nil end
+            end
+            list[#list + 1] = e
+        end
+    end
+    db.entries = list
+    local now = time()
+    for k, at in pairs(db.open) do
+        if at ~= true and (type(at) ~= "number" or now - at >= ns.HOUR) then db.open[k] = nil end
+    end
+    if type(db.limit) ~= "number" or db.limit < 1 then db.limit = ns.DEFAULT_LIMIT end
+    if type(db.sessionAt) ~= "number" then db.sessionAt = nil end
+    if type(db.seenAt) ~= "number" then db.seenAt = nil end
+end
+
 -- The run journal keeps the newest RUNS_MAX entries of every character together; an entry of
 -- the last hour always stays, since it holds a slot.
 ns.RUNS_MAX = 100
@@ -122,16 +199,21 @@ local function startRun(e, goesOn)
     end
 end
 
+-- XP and money of a run so far.
+local function soFar(e)
+    local gold = money()
+    local cur = xp()
+    local gained = cur - (e.xp0 or cur)
+    if gained < 0 then gained = gained + (e.xpMax0 or 0) end -- a level up inside
+    return gained + (e.xpBase or 0), gold - (e.money0 or gold) + (e.moneyBase or 0)
+end
+
 local function endRun(e, now)
     if e.out then return end
     e.out = now
     e.secs = now - e.t
-    e.money = money() - (e.money0 or money())
-    local cur = xp()
-    local gained = cur - (e.xp0 or cur)
-    if gained < 0 then gained = gained + (e.xpMax0 or 0) end -- a level up inside
-    e.xp = gained + (e.xpBase or 0)
-    e.money = e.money + (e.moneyBase or 0)
+    e.xp, e.money = soFar(e)
+    e.last = nil
     e.money0, e.xp0, e.xpMax0, e.xpBase, e.moneyBase = nil, nil, nil, nil, nil
     if ns.db.summary then say(L.SUMMARY:format(e.name or "?", ns.RunText(e))) end
 end
@@ -158,7 +240,30 @@ local function current()
     if not ns.inside then return nil end
     for i = #ns.db.entries, 1, -1 do
         local e = ns.db.entries[i]
-        if e.map == ns.inside then return e end
+        if e.map == ns.inside and ns.Mine(e) then return e end
+    end
+end
+
+-- The game goes away (a logout, a pause) while a run goes on: where it stands is noted, so it
+-- can still end there when this character does not come back into it.
+function ns.Mark(now)
+    local e = current()
+    if not e or e.out then return end
+    local gained, gold = soFar(e)
+    e.last = { t = now or time(), xp = gained, money = gold }
+end
+
+-- A run of this character that never ended, though it is not in there any more, ended where it
+-- was last seen.
+local function closeLeft(keep)
+    for _, e in ipairs(ns.db.entries) do
+        if e ~= keep and not e.out and ns.Mine(e) then
+            local last = e.last or {}
+            e.out = math.max(e.t, tonumber(last.t) or e.t)
+            e.secs = e.out - e.t
+            e.xp, e.money = tonumber(last.xp) or e.xpBase or 0, tonumber(last.money) or e.moneyBase or 0
+            e.last, e.money0, e.xp0, e.xpMax0, e.xpBase, e.moneyBase = nil, nil, nil, nil, nil, nil
+        end
     end
 end
 
@@ -281,13 +386,14 @@ local function moveAll(from, to)
     end
 end
 
--- The runs of the journal for the Runs page: this character's (char), of one dungeon (name, or
+-- The runs of the journal for the Runs page: this character's (or char's, by its name), of one dungeon (name, or
 -- nil for all), newest first.
 function ns.Runs(name, char)
-    char = char or UnitName("player")
     local out = {}
     for _, e in ipairs(ns.db.entries) do
-        if (e.char or "?") == char and (not name or e.name == name) then out[#out + 1] = e end
+        local mine
+        if char then mine = (e.char or "?") == char else mine = ns.Mine(e) end
+        if mine and (not name or e.name == name) then out[#out + 1] = e end
     end
     table.sort(out, function(a, b) return a.t > b.t end)
     return out
@@ -365,11 +471,11 @@ function ns.Entered(name, kind, mapID, now)
         local e = current()
         if e then endRun(e, now) end
         ns.inside, ns.pending, ns.back = nil, nil, nil
+        closeLeft()
         if ns.Listen then ns.Listen(false) end
-        ns.Share()
+        if e then ns.Share() end
         return false
     end
-    local db = ns.db
     if ns.inside == mapID then return false end
     ns.inside = mapID
     -- Which copy of the dungeon this is shows only in the GUIDs of its creatures (ns.SawGUID):
@@ -377,11 +483,12 @@ function ns.Entered(name, kind, mapID, now)
     ns.pending = { map = mapID, t = now, name = name }
     if ns.Listen then ns.Listen(true) end
     -- An unused copy of a dungeon goes away after a while; after an hour we count it again.
-    local opened = db.open[mapID]
-    if opened and (opened == true or now - opened < ns.HOUR) then
+    local at = opened(mapID)
+    local e = at and (at == true or now - at < ns.HOUR) and current()
+    closeLeft(e)
+    if e then
         -- Back in the same copy: the run goes on. After a /reload inside it never stopped,
         -- so its kills and the start values stay as they are.
-        local e = current()
         if e and e.out then
             ns.pending.snap = { out = e.out, secs = e.secs, xp = e.xp, money = e.money, kills = e.kills or 0 }
             e.out = nil
@@ -395,9 +502,9 @@ function ns.Entered(name, kind, mapID, now)
         return false
     end
     ns.back = nil
-    db.open[mapID] = now
+    setOpen(mapID, now)
     local _, class = UnitClass("player")
-    local e = { t = now, name = name, map = mapID, char = UnitName("player"), class = class }
+    e = { t = now, name = name, map = mapID, who = (myId()), char = ns.WholeName("player"), class = class }
     startRun(e)
     ns.pending.e, ns.pending.new = e, true
     count(e, now)
@@ -439,7 +546,7 @@ function ns.SawGUID(guid, now)
     if p.new then
         for i = #db.entries, 1, -1 do
             local o = db.entries[i]
-            if o ~= e and o.map == p.map and knows(o, copy) and p.t - o.t < ns.HOUR then
+            if o ~= e and o.map == p.map and ns.Mine(o) and knows(o, copy) and p.t - o.t < ns.HOUR then
                 -- The same copy: the old run goes on, with what was done since the entry.
                 for j = #db.entries, 1, -1 do if db.entries[j] == e then table.remove(db.entries, j) end end
                 o.xpBase, o.moneyBase = o.xp or 0, o.money or 0
@@ -447,7 +554,7 @@ function ns.SawGUID(guid, now)
                 o.kills = (o.kills or 0) + (e.kills or 0)
                 moveAll(e, o)
                 o.out, o.secs, o.xp, o.money = nil, nil, nil, nil
-                db.open[p.map] = o.t
+                setOpen(p.map, o.t)
                 ns.Share()
                 if ns.Refresh then ns.Refresh() end
                 return "same"
@@ -464,11 +571,11 @@ end
 -- word to us. The old run ends where it ended, and a new entry counts from the moment we
 -- came in. Returns the new entry.
 function ns.SplitRun(k, now)
-    local e, db, s = k.e, ns.db, k.snap or {}
+    local e, s = k.e, k.snap or {}
     now = now or time()
     ns.back = nil
     local _, class = UnitClass("player")
-    local n = { t = k.t, name = k.name or e.name, map = k.map, char = UnitName("player"), class = class,
+    local n = { t = k.t, name = k.name or e.name, map = k.map, who = (myId()), char = ns.WholeName("player"), class = class,
                 money0 = e.money0, xp0 = e.xp0, xpMax0 = e.xpMax0, kills = k.snap and (e.kills or 0) - (s.kills or 0) or 0 }
     moveAfter(e, n, k.t)
     if s.open or not k.snap then
@@ -478,18 +585,24 @@ function ns.SplitRun(k, now)
         e.out, e.secs, e.xp, e.money, e.kills = s.out, s.secs, s.xp, s.money, s.kills
         e.money0, e.xp0, e.xpMax0, e.xpBase, e.moneyBase = nil, nil, nil, nil, nil
     end
-    db.open[k.map] = k.t
+    setOpen(k.map, k.t)
     count(n, now)
     ns.Share()
     if ns.Refresh then ns.Refresh() end
     return n
 end
 
--- A reset or a new group gives a new copy of the dungeon: entering it counts again.
+-- A reset or a new group gives this character a new copy of the dungeon: entering it counts again.
 function ns.Reopen(name)
-    if not name then wipe(ns.db.open); return end
+    local mine = select(2, myId()) .. ":"
+    if not name then
+        for k in pairs(ns.db.open) do
+            if type(k) ~= "string" or k:sub(1, #mine) == mine then ns.db.open[k] = nil end
+        end
+        return
+    end
     for _, e in ipairs(ns.db.entries) do
-        if e.name == name then ns.db.open[e.map] = nil end
+        if e.name == name and e.map then setOpen(e.map, nil) end
     end
 end
 
@@ -529,6 +642,7 @@ function ns.Watching() return ticker ~= nil end
 -- Watches the counter: when no entry was free and one frees, says so once.
 function ns.Tick(now)
     local s = ns.Status(now)
+    if ns.paused then return s end
     if ns.lastLeft == 0 and s.left > 0 and ns.db.freeAlert then
         say(L.FREE); notify(L.FREE); ring()
         if ns.ShowFree then ns.ShowFree(s) end
@@ -565,7 +679,7 @@ end
 -- "HELLO" (asks the others for their STATE). New types may come; old ones never change: the
 -- day field stays in STATE, sent as NO_DAY (no day limit) and not read.
 function ns.Share()
-    if not ns.db or not ns.db.sync or not inGroup() then return end
+    if not ns.db or ns.paused or not ns.db.sync or not inGroup() then return end
     local s = ns.Status()
     sendAddon(string.format("STATE\t%d\t%d\t%d", s.leftHour, ns.NO_DAY, math.floor(s.wait)), groupChannel())
 end
@@ -575,8 +689,9 @@ ns.group = {}
 function ns.Receive(prefix, text, sender, now)
     if prefix ~= ns.PREFIX or not ns.db.sync or secret(text) or secret(sender) or type(text) ~= "string" then return end
     now = now or time()
-    local who = (sender or ""):match("^[^-]+") or sender
-    if who == UnitName("player") then return end
+    if not plain(sender) then return end
+    local who, me = noRealm(sender), ns.WholeName("player")
+    if me and same(who, me) then return end
     local kind, a, _, c = strsplit("\t", text)
     if kind == "RESET" and a then
         a = ns.Skin.Plain(a, 80)
@@ -586,9 +701,19 @@ function ns.Receive(prefix, text, sender, now)
     elseif kind == "STATE" then
         ns.group[who] = { leftHour = tonumber(a) or 0, wait = tonumber(c) or 0, t = now }
     elseif kind == "HELLO" then
-        ns.Share()
+        ns.ShareSoon()
     end
     if ns.Refresh then ns.Refresh() end
+end
+
+-- An answer to HELLO: several who join at once (a raid that forms) get one.
+function ns.ShareSoon()
+    if ns.sharing then return end
+    ns.sharing = true
+    C_Timer.After(1, function()
+        ns.sharing = nil
+        if not ns.paused then ns.Share() end
+    end)
 end
 
 -- Forgets what a player who left the group shared.
@@ -607,6 +732,10 @@ function ns.GroupList(now)
     local function add(name, class)
         local g = ns.group[name]
         seen[name] = true
+        -- the roster may know only the first name of who sent it, or the other way round
+        for who, told in pairs(ns.group) do
+            if not g and not seen[who] and same(who, name) then g = told; seen[who] = true end
+        end
         if not g then out[#out + 1] = { name = name, class = class, none = true }; return end
         local wait = math.max(0, g.wait - (now - g.t))
         local left = g.leftHour
@@ -619,8 +748,8 @@ function ns.GroupList(now)
         for i = 1, raid and n or n - 1 do
             local unit = (raid and "raid" or "party") .. i
             if UnitExists(unit) and not UnitIsUnit(unit, "player") then
-                local name = UnitName(unit)
-                if name and not secret(name) then
+                local name = ns.WholeName(unit)
+                if name then
                     local _, class = UnitClass(unit)
                     add(name, not secret(class) and class or nil)
                 end
@@ -733,7 +862,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4, ...)
         local db = ns.db
         if type(db.entries) ~= "table" then db.entries = {} end
         if type(db.open) ~= "table" then db.open = {} end
-        db.limit = db.limit or ns.DEFAULT_LIMIT
+        ns.Mend()
         -- The old on/off counter switch becomes a mode.
         if db.badgeMode == nil then db.badgeMode = (db.badge == false) and "HIDDEN" or "ALWAYS" end
         db.badge = nil
@@ -752,8 +881,10 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4, ...)
     end
     if event == "PLAYER_LOGOUT" then
         ns.db.seenAt = time()
+        if not ns.paused then ns.Mark() end
         return
     end
+    if ns.paused then return end
     if event == "CHAT_MSG_SYSTEM" then
         ns.System(a1)
     elseif event == "UI_ERROR_MESSAGE" then
@@ -804,10 +935,9 @@ function ns.Session(now)
     local db = ns.db
     if not db or not db.sessionAt then return nil end
     now = now or time()
-    local me = UnitName("player")
     local runs, bars, rows, sum, done, last, open = 0, {}, {}, 0, 0, nil, nil
     for _, e in ipairs(db.entries) do
-        if e.t >= db.sessionAt and e.char == me then
+        if e.t >= db.sessionAt and ns.Mine(e) then
             runs = runs + 1
             local secs = e.out and (e.secs or 0) or math.max(0, now - e.t)
             bars[#bars + 1] = secs
@@ -847,14 +977,14 @@ GulliInstanceLimit = {
     api = 1,
     -- { hour, leftHour, left, wait, limit, nextFree }
     Status = function()
-        if type(ns.db) ~= "table" or type(ns.db.entries) ~= "table" then return nil end
+        if ns.paused or type(ns.db) ~= "table" or type(ns.db.entries) ~= "table" then return nil end
         local s = ns.Status()
         return { hour = s.hour, leftHour = s.leftHour, left = s.left, wait = s.wait, limit = s.limit,
                  nextFree = s.nextFree }
     end,
     -- { name, map, t } of the entry counted for the dungeon the player is in, nil outside one
     Run = function()
-        if type(ns.db) ~= "table" or type(ns.db.entries) ~= "table" then return nil end
+        if ns.paused or type(ns.db) ~= "table" or type(ns.db.entries) ~= "table" then return nil end
         local e = current()
         if type(e) ~= "table" then return nil end
         return { name = e.name, map = e.map, t = e.t }
@@ -872,6 +1002,25 @@ local function option(key, label)
              set = function(on) if ns.db then ns.db[key] = on and true or false end end }
 end
 
+-- The hub's switch: a paused module counts nothing, tells nobody and shows no counter. Back on, it
+-- looks at once where the player is.
+function ns.Pause(on)
+    on = on and true or false
+    if on == (ns.paused or false) then return end
+    if on and ns.db then ns.Mark() end
+    ns.paused = on
+    if ns.db then
+        if on then
+            ns.inside, ns.pending, ns.back = nil, nil, nil
+            ns.Listen(false)
+        else
+            ns.lastLeft = ns.Status().left
+            ns.Entered(instanceInfo())
+        end
+    end
+    if ns.Refresh then ns.Refresh() end
+end
+
 -- With the hub: its row and button there; alone: its own minimap button (Skin.lua).
 do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
@@ -886,7 +1035,7 @@ do
         options = { option("freeAlert", ns.L.OPT_FREE), option("sync", ns.L.OPT_SYNC) },
         -- The hub's home page: entries left, or when the next one frees.
         summary = function()
-            if not ns.db then return nil end
+            if not ns.db or ns.paused then return nil end
             local s = ns.Status()
             -- the third value is for the hub's tile: a pip per entry of the hour, red when none is left
             if s.left == 0 then
@@ -900,6 +1049,7 @@ do
         frames = { { key = "badge", label = ns.L.TITLE, icon = "Interface\\Icons\\INV_Misc_PocketWatch_01",
                      get = function() return ns.BadgeOn() end, set = function(v) ns.SetBadgeOn(v) end,
                      frame = function() return ns.BadgeFrame and ns.BadgeFrame() end } },
+        pause = function(on) ns.Pause(on) end,
         reset = function() ns.ResetSettings() end,
     })
 end

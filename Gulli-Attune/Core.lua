@@ -169,7 +169,7 @@ ns.DEFAULTS = { groupMsg = true, tooltip = true, announce = false, onlyAvail = f
 
 function ns.Get(key)
     local v = ns.db and ns.db.settings and ns.db.settings[key]
-    if v == nil then return ns.DEFAULTS[key] end
+    if type(v) ~= type(ns.DEFAULTS[key]) then return ns.DEFAULTS[key] end
     return v
 end
 
@@ -246,6 +246,24 @@ function ns.CharKey() return ns.Skin.Char(ns.db).key end
 function ns.MergeRealmless()
     if not (ns.db and ns.db.chars) then return end
     ns.Skin.CharMove(ns.db.chars, ns.Skin.Char(ns.db))
+end
+
+-- What a broken or old save holds instead of a character goes; a field of another kind is put right.
+function ns.MendChars()
+    for key, c in pairs(ns.db.chars) do
+        if type(key) ~= "string" or type(c) ~= "table" then
+            ns.db.chars[key] = nil
+        else
+            for _, field in ipairs({ "done", "active", "items" }) do
+                if type(c[field]) ~= "table" then c[field] = {} end
+            end
+            if type(c.name) ~= "string" then c.name = key:match("^[^-]+") or key end
+            for _, field in ipairs({ "full", "realm", "class", "faction" }) do
+                if c[field] ~= nil and type(c[field]) ~= "string" then c[field] = nil end
+            end
+            if type(c.level) ~= "number" then c.level = 0 end
+        end
+    end
 end
 
 -- Saves this character's progress.
@@ -334,7 +352,12 @@ function ns.SetPin(step)
     if not id then return false end
     MAP.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(id, n.x / 100, n.y / 100))
     if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
-    if TomTom and TomTom.AddWaypoint then TomTom:AddWaypoint(id, n.x / 100, n.y / 100, { title = step[3] }) end
+    -- one TomTom waypoint of ours at a time, so its map never fills up
+    if TomTom and ns.tomtom and TomTom.RemoveWaypoint then pcall(TomTom.RemoveWaypoint, TomTom, ns.tomtom) end
+    ns.tomtom = nil
+    if TomTom and TomTom.AddWaypoint then
+        ns.tomtom = TomTom:AddWaypoint(id, n.x / 100, n.y / 100, { title = step[3] })
+    end
     print("|cff9ad0ffGulli Attune|r: " .. L.PIN_SET:format(ns.Where(step)))
     return true
 end
@@ -398,6 +421,49 @@ function ns.AskGuild()
     return send("H", "GUILD")
 end
 
+-- WoW Forever names have a surname: a message comes from "Bullet Rainy" (or with "-Realm" behind
+-- it), while UnitName gives "Bullet" and the surname as its second value.
+local function plain(v)
+    return type(v) == "string" and v ~= "" and not ns.Game.Secret(v)
+end
+
+local function noRealm(name) return name:match("^([^%-]+)") or name end
+
+-- The whole name of a unit, or the first name when the game tells no surname; nil when hidden.
+function ns.WholeName(unit)
+    local ok, first, surname = pcall(UnitName, unit)
+    if not ok or not plain(first) then return nil end
+    if NameUtil and NameUtil.GetUnmodifiedUnitFullName then
+        local good, full = pcall(NameUtil.GetUnmodifiedUnitFullName, unit)
+        if good and plain(full) then return noRealm(full) end
+    end
+    local consts = Constants and Constants.CharacterNameSeparatorConsts
+    local sep = consts and consts.CHARACTERNAME_SURNAME_SEPARATOR
+    if type(sep) == "string" and plain(surname) then return first .. sep .. surname end
+    return first
+end
+
+-- Two names of one player: the same, or one is the first name of the other. Two whole names must
+-- be the same, so "Bullet Rainy" is never "Bullet Storm".
+local function same(a, b)
+    return a == b or a:sub(1, #b + 1) == b .. " " or b:sub(1, #a + 1) == a .. " "
+end
+
+-- What a player told, by any form of the name; nothing when a first name alone fits two players.
+function ns.Told(name)
+    if not plain(name) then return nil end
+    name = noRealm(name)
+    if ns.others[name] then return ns.others[name] end
+    local found
+    for other, o in pairs(ns.others) do
+        if same(other, name) then
+            if found then return nil end
+            found = o
+        end
+    end
+    return found
+end
+
 -- What others told is kept for at most OTHERS_MAX players, the newest.
 ns.OTHERS_MAX = 300
 
@@ -409,13 +475,28 @@ function ns.PruneOthers()
     for i = ns.OTHERS_MAX + 1, #list do ns.others[list[i][1]] = nil end
 end
 
+-- Answers a question, at most once per ANSWER_GAP seconds in a channel (or to one player): every
+-- member of a guild answers each question, and one answer reaches the whole channel.
+ns.ANSWER_GAP = 10
+local answered = {}
+function ns.Answer(channel, sender)
+    local to = channel == "WHISPER" and sender or nil
+    local key, now = to or channel, GetTime()
+    for k, at in pairs(answered) do if now - at >= ns.ANSWER_GAP then answered[k] = nil end end
+    if answered[key] then return false end
+    if not ns.SendState(channel, to) then return false end
+    answered[key] = now
+    return true
+end
+
 function ns.Receive(prefix, msg, channel, sender)
     if prefix ~= ns.PREFIX or not ns.Get("groupMsg") or type(msg) ~= "string" or type(sender) ~= "string" then return end
     if issecretvalue and (issecretvalue(msg) or issecretvalue(sender)) then return end
-    local name = (sender or ""):match("^[^-]+") or sender
-    if name == UnitName("player") then return end
+    local name = noRealm(sender)
+    local me = ns.WholeName("player")
+    if me and same(name, me) then return end
     if msg == "H" then
-        ns.SendState(channel == "WHISPER" and "WHISPER" or channel, channel == "WHISPER" and sender or nil)
+        ns.Answer(channel, sender)
         return
     end
     local short = msg:match("^S\t(.*)$")
@@ -428,16 +509,16 @@ end
 
 -- Group members with what they told (or nil when they have no module): { name, raids }.
 function ns.Group()
-    local out = {}
+    local out, me = {}, ns.WholeName("player")
     local n = (IsInRaid and IsInRaid()) and 40 or 4
     local prefix = (IsInRaid and IsInRaid()) and "raid" or "party"
     for i = 1, n do
         local unit = prefix .. i
         if UnitExists and UnitExists(unit) then
-            local name = UnitName(unit)
-            if issecretvalue and issecretvalue(name) then name = nil end
-            if name and name ~= UnitName("player") then
-                out[#out + 1] = { name = name, raids = ns.others[name] and ns.others[name].raids }
+            local name = ns.WholeName(unit)
+            if name and not (UnitIsUnit and UnitIsUnit(unit, "player")) and name ~= me then
+                local told = ns.Told(name)
+                out[#out + 1] = { name = name, raids = told and told.raids }
             end
         end
     end
@@ -447,7 +528,7 @@ end
 -- Everyone heard from (group and guild), by name.
 function ns.Heard()
     local out = {}
-    for name, o in pairs(ns.others) do out[#out + 1] = { name = name, raids = o.raids, channel = o.channel } end
+    for name, o in pairs(ns.others) do out[#out + 1] = { name = name, raids = o.raids, channel = o.channel, told = o } end
     table.sort(out, function(a, b) return a.name < b.name end)
     return out
 end
@@ -462,7 +543,7 @@ function ns.Missing(key)
     local c = myChar()
     if c then
         for _, r in ipairs(ns.RaidsFor(c)) do
-            if r.key == key and not ns.Progress(c, r).ready then table.insert(out, 1, (UnitName("player"))) end
+            if r.key == key and not ns.Progress(c, r).ready then table.insert(out, 1, ns.WholeName("player")) end
         end
     end
     return out
@@ -480,7 +561,7 @@ end
 
 -- Lines for a player's tooltip: one per raid they started or finished.
 function ns.TooltipLines(name)
-    local o = name and ns.others[name]
+    local o = name and ns.Told(name)
     if not (o and ns.Get("tooltip")) then return {} end
     local out, seen = {}, {}
     for _, r in ipairs(ns.RAIDS) do
@@ -584,7 +665,17 @@ local pending = false
 local function soonScan()
     if pending then return end
     pending = true
-    C_Timer.After(2, function() pending = false; ns.Scan() end)
+    C_Timer.After(2, function()
+        pending = false
+        if not ns.paused then ns.Scan() end
+    end)
+end
+
+-- The hub's switch: a paused module reads nothing, tells nobody and answers nobody.
+function ns.Pause(on)
+    ns.paused = on and true or false
+    if not on and ns.db then soonScan() end
+    if ns.Refresh then ns.Refresh() end
 end
 
 local f = CreateFrame("Frame")
@@ -598,6 +689,7 @@ f:SetScript("OnEvent", function(self, event, a1, ...)
         ns.db = GulliAttuneDB
         if type(ns.db.chars) ~= "table" then ns.db.chars = {} end
         if type(ns.db.settings) ~= "table" then ns.db.settings = {} end
+        ns.MendChars()
         ns.MergeRealmless()
         for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "QUEST_TURNED_IN", "QUEST_ACCEPTED", "BAG_UPDATE_DELAYED",
                              "PLAYER_LEVEL_UP", "CHAT_MSG_ADDON", "GROUP_ROSTER_UPDATE", "PLAYER_LOGIN" }) do
@@ -608,22 +700,23 @@ f:SetScript("OnEvent", function(self, event, a1, ...)
         if reg then reg(ns.PREFIX) end
         return
     end
+    if event == "PLAYER_LOGIN" then return ns.HookTooltip() end
+    if ns.paused then return end
     if event == "CHAT_MSG_ADDON" then
         -- The group and the guild share: anyone else can whisper an addon message.
         local msg, channel, sender = ...
         if a1 ~= ns.PREFIX or not ns.Skin.CommAccept(msg, channel, sender, { guild = true }) then return end
         return ns.Receive(a1, msg, channel, sender)
     end
-    if event == "PLAYER_LOGIN" then return ns.HookTooltip() end
     if event == "GROUP_ROSTER_UPDATE" then
         local channel = groupChannel()
         if channel and not sentTo[channel] then
             sentTo[channel] = true
-            C_Timer.After(3, function() sentTo[channel] = nil; ns.SendState(channel) end)
+            C_Timer.After(3, function() sentTo[channel] = nil; if not ns.paused then ns.SendState(channel) end end)
         end
         return
     end
-    if event == "QUEST_ACCEPTED" then ns.OnAccepted(select(2, ...) or a1) end
+    if event == "QUEST_ACCEPTED" then ns.OnAccepted((...) or a1) end
     soonScan()
 end)
 
@@ -637,8 +730,8 @@ local function safe(fn, ...)
 end
 -- The lines for the Gulli block (see S.TipCollect in the skin), under the module's icon.
 function ns.UnitTip(unit)
-    if not unit or secret(unit) or not safe(UnitIsPlayer, unit) then return {} end
-    local name = safe(UnitName, unit)
+    if ns.paused or not unit or secret(unit) or not safe(UnitIsPlayer, unit) then return {} end
+    local name = ns.WholeName(unit)
     if not name then return {} end
     local out = {}
     for _, line in ipairs(ns.TooltipLines(name)) do
@@ -679,6 +772,7 @@ do
         open = function() ns.Toggle() end,
         window = function() return ns.Window and ns.Window() end,
         summary = function() return ns.Summary() end,
+        pause = function(on) ns.Pause(on) end,
         reset = function() ns.Reset() end,
         options = {
             { label = L.OPT_GROUP, tip = L.OPT_GROUP_D, icon = ns.OPT_ICON.groupMsg,

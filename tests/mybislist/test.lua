@@ -1774,4 +1774,91 @@ test("the data: raid drops point at Dungeon Journal's raids, tier 1 pieces name 
     eq(ns.DungeonOf(piece), "BARROW", "a gloves piece opens the journal on Barrow Deeps")
 end)
 
+test("an imported list is never written over: the next number is past every list there is", function()
+    -- the hub's import brings `own` without the counter
+    local mine = { name = "Mine", spec = "WARRIOR_ARMS", stage = "L40", slots = { head = { 103 } }, snap = {} }
+    Fake({ db = { own = { [1] = mine, [4] = { name = "Four", spec = "WARRIOR_ARMS", stage = "L40", slots = {}, snap = {} } } } })
+    local ns = Load()
+    fakeData(ns)
+    eq(ns.CopyList(REF), "own:5", "a copy gets a free number")
+    eq(ns.NewList("WARRIOR_ARMS"), "own:6", "a new list too")
+    eq(ns.db.own[1].name, "Mine", "the imported list is still there")
+    eq(ns.db.own[4].name, "Four", "and the other one")
+end)
+
+test("an item the server refuses is asked for once and never keeps the window redrawing", function()
+    Fake({})
+    local ns = Load()
+    fakeData(ns)
+    local asks = {}
+    C_Item.GetItemNameByID = function() return nil end
+    C_Item.RequestLoadItemDataByID = function(id)
+        asks[id] = (asks[id] or 0) + 1
+        W.Fire("GET_ITEM_INFO_RECEIVED", id, false)
+    end
+    ns.SetMain(REF)
+    ns.Window():Show()
+    for _ = 1, 20 do W.now = W.now + 1; W.RunTimers() end
+    for _ = 1, 20 do W.now = W.now + 60; ns.Refresh(); W.RunTimers() end
+    local n = 0
+    for id, c in pairs(asks) do n = n + 1; assert(c == 1, "item " .. id .. " asked for " .. c .. " times") end
+    assert(n > 0, "the window asked for names")
+end)
+
+test("another addon's item names never make the module look through the bags", function()
+    Fake({})
+    local ns = Load()
+    fakeData(ns)
+    local looks, draws = 0, 0
+    ns.CheckBags = function() looks = looks + 1 end
+    W.RunTimers()
+    looks = 0
+    for id = 1, 50 do W.Fire("GET_ITEM_INFO_RECEIVED", id, true) end
+    eq(#W.timers, 0, "nothing waits while the window is closed")
+    ns.Window():Show()
+    W.RunTimers()
+    looks = 0
+    local refresh = ns.Refresh
+    ns.Refresh = function() draws = draws + 1; refresh() end
+    for id = 1, 50 do W.Fire("GET_ITEM_INFO_RECEIVED", id, true) end
+    W.now = W.now + 1; W.RunTimers()
+    eq(draws, 1, "an open window draws once for all of them")
+    eq(looks, 0, "and the bags are left alone")
+end)
+
+test("a broken save: every entry of another kind goes and the window still opens", function()
+    Fake({ db = { fav = { [5] = true, [REF] = true }, ownNext = "x", bonusLang = "enUS",
+                  bonus = { [1] = 5, [2] = { 7 }, [3] = { { 2, "text" } } },
+                  own = { a = {}, [1] = { spec = {}, name = 5 },
+                          [2] = { name = {}, spec = "WARRIOR_ARMS", stage = 7, from = 5, slots = { head = 5, main = { "x", 301 } },
+                                  real = 5, snap = { head = {} }, realSnap = 7, ench = { head = 5, main = { "x" }, off = false } } } },
+           cdb = { main = {}, spec = 5, told = 7 } })
+    local ns = Load()
+    fakeData(ns)
+    eq(ns.cdb.main, "auto", "the main list"); eq(ns.cdb.spec, nil, "the spec")
+    eq(ns.db.own.a, nil, "a list with an odd key")
+    eq(#ns.OwnLists(), 1, "a list without a spec is not listed")
+    eq(#ns.Favs(), 1, "the good star stays")
+    eq(ns.db.bonus[1], nil); eq(ns.db.bonus[2], nil); eq(#ns.db.bonus[3], 1, "a good text stays")
+    eq(table.concat(ns.Resolve("own:2").slots.main, ","), "301", "its good item stays")
+    eq(ns.db.own[2].ench.off, false, "no enchant is a pick and stays")
+    ns.Window():Show()
+    ns.OpenList("own:2")
+    for t = 1, 3 do ns.ShowTab(t) end
+    eq(ns.CopyList(REF), "own:3", "a copy still works")
+end)
+
+test("an own list copied by the other faction's character has no news", function()
+    Fake({ faction = "Horde" })
+    local ns = Load()
+    fakeData(ns)
+    ns.Data.lists.WARRIOR_ARMS.L40.head = { 102, 101, 103 } -- 102 is Horde only
+    local ref = ns.CopyList(REF)
+    eq(ns.db.own[1].snap.head, 102, "the Horde's first item")
+    UnitFactionGroup = function() return "Alliance" end
+    eq(#ns.SiteNews(ref), 0, "the Alliance's first item is no change of the site")
+    ns.Data.lists.WARRIOR_ARMS.L40.head = { 103, 102, 101 }
+    eq(#ns.SiteNews(ref), 1, "a real change is still told")
+end)
+
 W.finish()

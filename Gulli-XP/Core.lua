@@ -53,8 +53,10 @@ local function watchedFaction()
         local d = R.GetWatchedFactionData()
         if d and d.name and d.name ~= "" then
             local lo, hi = d.currentReactionThreshold or 0, d.nextReactionThreshold or 0
+            -- the last standing has no next one: the bar is full
+            if hi <= lo then lo, hi = 0, 1; d = { name = d.name, reaction = d.reaction, currentStanding = 1 } end
             return d.name, _G["FACTION_STANDING_LABEL" .. tostring(d.reaction)] or "",
-                (d.currentStanding or 0) - lo, math.max(1, hi - lo)
+                (d.currentStanding or 0) - lo, hi - lo
         end
     end
     if GetWatchedFactionInfo then
@@ -70,9 +72,55 @@ ns.WatchedFaction = watchedFaction
 -- The session -----------------------------------------------------------------------------------
 
 -- Each part of `gained` belongs to one source: killXP + questXP + otherXP == gained (v = 2).
+-- What the bar of the game says now: the XP and the size of the level, nil when it is hidden.
+local function barNow()
+    local cur, max = UnitXP("player"), UnitXPMax("player")
+    if secret(cur) or secret(max) then return nil end
+    return tonumber(cur) or 0, tonumber(max) or 0
+end
+
+-- From here the next gain is measured.
+local function mark()
+    local cur, max = barNow()
+    if cur then ns.lastXP, ns.lastMax = cur, max end
+end
+
 local function newSession(now)
     return { t = now, gained = 0, kills = 0, killXP = 0, quests = 0, questXP = 0, otherXP = 0, v = 2,
              events = {}, active = 0, lastActive = now, buckets = {} }
+end
+
+-- The numbers of a saved session: one a broken save lacks starts at 0, a list of another kind is
+-- dropped, so the bar never stops on it.
+local function mended(s)
+    for _, k in ipairs({ "gained", "kills", "killXP", "quests", "questXP", "otherXP", "active" }) do
+        s[k] = tonumber(s[k]) or 0
+    end
+    s.lastActive = tonumber(s.lastActive) or s.t
+    s.seen = tonumber(s.seen)
+    local events, buckets = {}, {}
+    for _, e in ipairs(type(s.events) == "table" and s.events or {}) do
+        if type(e) == "table" and tonumber(e[1]) and tonumber(e[2]) then events[#events + 1] = e end
+    end
+    for k, v in pairs(type(s.buckets) == "table" and s.buckets or {}) do
+        if type(k) == "number" and tonumber(v) then buckets[k] = tonumber(v) end
+    end
+    s.events, s.buckets = events, buckets
+end
+
+-- The same for the level now and the level history.
+local function mendLevels(cdb)
+    local function ok(e) return type(e) == "table" and tonumber(e.level) ~= nil end
+    local levels = {}
+    for _, e in ipairs(type(cdb.levels) == "table" and cdb.levels or {}) do
+        if ok(e) then
+            for _, k in ipairs({ "time", "kills", "killXP", "questXP" }) do e[k] = tonumber(e[k]) or 0 end
+            levels[#levels + 1] = e
+        end
+    end
+    cdb.levels = levels
+    if not ok(cdb.cur) then cdb.cur = nil; return end
+    for _, k in ipairs({ "active", "kills", "killXP", "questXP" }) do cdb.cur[k] = tonumber(cdb.cur[k]) or 0 end
 end
 
 -- A session saved before the sources were measured: the counts of the messages could add up to
@@ -87,9 +135,9 @@ end
 
 -- The level the character is on now: its play time and XP sources, for the level history.
 local function newLevel(now)
-    local cur = UnitXP("player")
+    local cur = barNow()
     return { level = UnitLevel("player"), active = 0, kills = 0, killXP = 0, questXP = 0, t = now,
-             partial = not secret(cur) and (cur or 0) > 0 }
+             partial = (cur or 0) > 0 }
 end
 
 function ns.Start(now)
@@ -97,7 +145,7 @@ function ns.Start(now)
     ns.s = newSession(now)
     ns.pend, ns.loose = {}, nil
     if ns.cdb then ns.cdb.s = ns.s end
-    ns.lastXP, ns.lastMax = UnitXP("player"), UnitXPMax("player")
+    mark()
 end
 
 -- The saved session goes on after a /reload, however long the break was; only a new login
@@ -105,12 +153,11 @@ end
 function ns.Resume(now)
     now = now or time()
     local s = ns.cdb and ns.cdb.s
-    if type(s) == "table" and s.t then
+    if type(s) == "table" and type(s.t) == "number" then
         ns.s = s
-        s.events, s.buckets = s.events or {}, s.buckets or {}
-        s.active, s.lastActive = s.active or 0, s.lastActive or s.t
+        mended(s)
         measured(s)
-        ns.lastXP, ns.lastMax = UnitXP("player"), UnitXPMax("player")
+        mark()
     else
         ns.Start(now)
     end
@@ -187,10 +234,15 @@ end
 -- Counts what changed since the last update; a level up adds the rest of the old level.
 function ns.Update(now)
     now = now or time()
-    local cur, max = UnitXP("player"), UnitXPMax("player")
-    if secret(cur) or secret(max) then return end
+    local cur, max = barNow()
+    if not cur then return end
+    if not ns.lastXP then mark(); return end
+    -- A new size of the level is a level up, also when the bar then stands higher than before
+    -- (a big quest at a low level). The size can come before the XP: wait for both.
+    local up = max ~= ns.lastMax and ns.lastMax > 0
+    if up and cur == ns.lastXP then return end
     local delta = cur - ns.lastXP
-    if delta < 0 then delta = (ns.lastMax - ns.lastXP) + cur end
+    if delta < 0 or up then delta = (ns.lastMax - ns.lastXP) + cur end
     ns.lastXP, ns.lastMax = cur, max
     if delta > 0 then
         local s = ns.s
@@ -243,7 +295,8 @@ end
 -- Everything the bar and the window show.
 function ns.Stats(now)
     now = now or time()
-    local cur, max = UnitXP("player"), UnitXPMax("player")
+    local cur, max = barNow()
+    if not cur then cur, max = ns.lastXP or 0, ns.lastMax or 0 end -- hidden: what was read last
     local left = math.max(0, max - cur)
     local rate = ns.Rate(now)
     local s = ns.s
@@ -262,7 +315,7 @@ function ns.Stats(now)
         kills = s.kills, quests = s.quests, killXP = s.killXP, questXP = s.questXP,
         otherXP = s.otherXP or math.max(0, s.gained - s.killXP - s.questXP),
         gained = s.gained, session = ns.Active(now),
-        rested = GetXPExhaustion and GetXPExhaustion() or 0,
+        rested = tonumber(GetXPExhaustion and ns.Game.Plain(GetXPExhaustion())) or 0,
         percent = max > 0 and math.floor(cur * 100 / max) or 0,
         ready = ready, readyN = readyN,
         -- the session as it stands once the finished quests are handed in
@@ -294,6 +347,21 @@ function ns.LevelUp(newLevel_, now)
     return entry
 end
 
+-- Keeps the entry of the level now, and starts one for a level it does not have. At
+-- ADDON_LOADED of a login the game may not know the level or the XP yet: a level of 0 never
+-- drops the time of the real one, and an entry made then is made again on entering the world.
+local early
+function ns.CheckLevel(entered)
+    local level = tonumber(UnitLevel("player")) or 0
+    if level <= 0 then return end
+    local cur = ns.cdb.cur
+    if not cur or cur.level ~= level or (entered and early == cur) then
+        ns.cdb.cur = newLevel(time())
+        early = not entered and ns.cdb.cur or nil
+    end
+    if entered then early = nil end
+end
+
 -- The last levels, newest first.
 function ns.Levels()
     return (ns.cdb and ns.cdb.levels) or {}
@@ -313,6 +381,22 @@ ns.OPT_ICON = {
     bar = "Interface\\Icons\\INV_Misc_Spyglass_02",
     rep = "Interface\\Icons\\INV_Misc_Note_02",
 }
+
+-- A look, a text or a place the bar does not know (a broken or newer save) takes the default.
+function ns.MendPrefs(db)
+    local function one(key, list)
+        for _, v in ipairs(list) do if db[key] == v then return end end
+        db[key] = ns.DEFAULTS[key]
+    end
+    one("text", ns.TEXTS)
+    one("style", ns.STYLES)
+    db.alpha = math.min(100, math.max(0, db.alpha))
+    db.scale = math.min(200, math.max(60, db.scale))
+    local p = db.point
+    if p ~= nil and not (type(p) == "table" and type(p[1]) == "string" and tonumber(p[2]) and tonumber(p[3])) then
+        db.point = nil
+    end
+end
 
 -- Changes one setting and redraws the bar. key "point" with nil puts the bar back in its place.
 function ns.SetPref(key, value)
@@ -443,7 +527,7 @@ end
 function ns.Share()
     local text = ns.ShareText()
     if IsInGroup and IsInGroup() then
-        ns.Game.Chat(text, (IsInRaid and IsInRaid()) and "RAID" or "PARTY", nil, true)
+        ns.Game.Chat(text, ns.Game.GroupChannel(), nil, true)
     else
         print(text)
     end
@@ -462,17 +546,20 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
         -- Frames on the screen start hidden: older saves hide the bar once.
         if not ns.db.hudHidden then ns.db.bar, ns.db.hudHidden = false, true end
         ns.db.locked = nil
+        ns.MendPrefs(ns.db)
         for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_LOGOUT", "PLAYER_XP_UPDATE", "CHAT_MSG_COMBAT_XP_GAIN",
                              "QUEST_TURNED_IN", "PLAYER_LEVEL_UP", "QUEST_LOG_UPDATE", "UPDATE_FACTION" }) do
             self:RegisterEvent(e)
         end
+        mendLevels(ns.cdb)
         ns.Resume()
-        if not ns.cdb.cur or ns.cdb.cur.level ~= UnitLevel("player") then ns.cdb.cur = newLevel(time()) end
+        ns.CheckLevel()
         return
     end
     if event == "PLAYER_ENTERING_WORLD" then
         -- a1: a real login; a2: a /reload. Only leaving the game ends the session.
-        if ns.Skin.NewSession(a1, a2, ns.s.seen) then ns.Start() else ns.lastXP, ns.lastMax = UnitXP("player"), UnitXPMax("player") end
+        if ns.Skin.NewSession(a1, a2, ns.s.seen) then ns.Start() else mark() end
+        ns.CheckLevel(true)
         ns.ready = nil
     elseif event == "PLAYER_LOGOUT" then
         ns.s.seen = time()

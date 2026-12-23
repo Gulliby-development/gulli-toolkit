@@ -32,7 +32,9 @@ function W.Base(spec)
     W.combat = spec.combat or false
     W.level = spec.level or 60
     GetLocale = function() return spec.locale or "enUS" end
-    UnitName = function(u) if u == "player" then return spec.name or "Tester" end end
+    -- spec.surname: WoW Forever's second value of UnitName; spec.guid: the character's own GUID
+    UnitName = function(u) if u == "player" then return spec.name or "Tester", spec.surname end end
+    Constants = { CharacterNameSeparatorConsts = { CHARACTERNAME_SURNAME_SEPARATOR = " " } }
     UnitClass = function() return "Priest", spec.class or "PRIEST" end
     UnitLevel = function(u) if u == "player" then return W.level end return 60 end
     UnitRace = function() return "Human", spec.race or "Human" end
@@ -152,9 +154,12 @@ function Fake(spec)
         return 0, 0, 0, 0
     end
     UnitName = function(u)
-        if u == "player" then return spec.name or "Tester" end
+        if u == "player" then return spec.name or "Tester", spec.surname end
         local m = W.members[tonumber((u or ""):match("%d+") or 0)]
-        return m and m[1]
+        -- "Bullet Storm" is a first name and a surname, as WoW Forever gives them
+        if not m or type(m[1]) ~= "string" then return m and m[1] end
+        local first, surname = m[1]:match("^(%S+) (.+)$")
+        return first or m[1], surname
     end
     strsplit = function(sep, s)
         local out = {}
@@ -165,7 +170,7 @@ function Fake(spec)
     C_ChatInfo = { RegisterAddonMessagePrefix = function() end,
                    SendAddonMessage = function(_, text, kind) W.addon[#W.addon + 1] = kind .. ":" .. text end }
     W.guids = {}
-    UnitGUID = function(u) return W.guids[u] end
+    UnitGUID = function(u) return u == "player" and spec.guid or W.guids[u] end
     GulliInstanceLimitDB = spec.db
     return W
 end

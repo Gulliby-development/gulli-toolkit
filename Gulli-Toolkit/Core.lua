@@ -148,10 +148,29 @@ function Toolkit.Register(a, b)
     local info = (a == Toolkit) and b or a
     if type(info) ~= "table" or type(info.key) ~= "string" or info.key == "" then return false end
     Toolkit.modules[info.key] = info
-    if Toolkit.IsPaused(info.key) and type(info.pause) == "function" then pcall(info.pause, true) end
+    if Toolkit.IsPaused(info.key) and type(info.pause) == "function" then ns.Try(info.key, info.pause, true) end
     if ns.PlacePins then ns.PlacePins() end
     if ns.Refresh then ns.Refresh() end
     return true
+end
+
+-- Calls a function a module gave us. A module that breaks never stops the hub, and its error is
+-- not lost: it goes to the error log (/gulli errors) under the module's name. Returns what pcall
+-- returns.
+function ns.Try(key, fn, ...)
+    local n, args = select("#", ...), { ... }
+    local function run() return fn(unpack(args, 1, n)) end
+    return (function(ok, err, ...)
+        if not ok and ns.RecordError then
+            local addon = ns.ErrorSource(err) or (type(key) == "string" and "Gulli-" .. key) or nil
+            pcall(ns.RecordError, err, ns.tryStack, "error", addon)
+        end
+        ns.tryStack = nil
+        return ok, err, ...
+    end)(xpcall(run, function(e)
+        ns.tryStack = debugstack and debugstack(2) or nil
+        return e
+    end))
 end
 
 -- Paused modules: GulliToolkitDB.paused[key] = true. A paused module is loaded but does nothing.
@@ -164,7 +183,7 @@ local function setPaused(info, key, on)
     if type(GulliToolkitDB) ~= "table" then GulliToolkitDB = {} end
     if type(GulliToolkitDB.paused) ~= "table" then GulliToolkitDB.paused = {} end
     GulliToolkitDB.paused[key] = on or nil
-    if info and type(info.pause) == "function" then pcall(info.pause, on) end
+    if info and type(info.pause) == "function" then ns.Try(info.key, info.pause, on) end
 end
 
 -- Items no module may sell, delete or move: GulliToolkitDB.protected[itemID] = true.
@@ -192,7 +211,9 @@ end
 
 -- An item's name the client may not have loaded yet: kept once known, and asked for while
 -- not, so a page shows its name, never "item:123", and redraws when the game sends it.
-ns.itemNames, ns.itemWaiting = {}, {}
+-- An item the server refused (GET_ITEM_INFO_RECEIVED without success) is not asked for again:
+-- each refusal would redraw the page, which would ask once more, without end.
+ns.itemNames, ns.itemWaiting, ns.itemFailed = {}, {}, {}
 function ns.ItemName(id)
     id = tonumber(id)
     if not id then return nil end
@@ -204,16 +225,18 @@ function ns.ItemName(id)
         ns.itemNames[id] = name
         return name
     end
+    if ns.itemFailed[id] then return nil end
     ns.itemWaiting[id] = true
     if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
     return nil
 end
 
 -- GET_ITEM_INFO_RECEIVED for an item a page waits for: one redraw for a burst of them.
-function ns.OnItemInfo(id)
+function ns.OnItemInfo(id, success)
     id = tonumber(id)
     if not id or not ns.itemWaiting[id] then return end
     ns.itemWaiting[id] = nil
+    if success == false then ns.itemFailed[id] = true end
     if ns.itemRedraw then return end
     ns.itemRedraw = true
     local function redraw()
@@ -233,10 +256,10 @@ end
 -- A short line from a module for the hub ("2 dungeon entries left"). The newest come first.
 ns.FEED_MAX = 20
 function Toolkit.Notify(key, text)
-    if type(text) ~= "string" or text == "" then return false end
+    if type(text) ~= "string" or ns.Game.Secret(text) or text == "" then return false end
     if type(GulliToolkitDB) ~= "table" then GulliToolkitDB = {} end
-    local feed = GulliToolkitDB.feed or {}
-    GulliToolkitDB.feed = feed
+    if type(GulliToolkitDB.feed) ~= "table" then GulliToolkitDB.feed = {} end
+    local feed = GulliToolkitDB.feed
     table.insert(feed, 1, { t = time(), key = key, text = text })
     while #feed > ns.FEED_MAX do table.remove(feed) end
     if ns.Refresh then ns.Refresh() end
@@ -424,7 +447,7 @@ end
 -- The rows the hub shows: category ("All" or a key), state ("all", "on", "off") and a search
 -- over the name, the line about it, the key, the slash command and the module's switches.
 function ns.Filter(rows, category, state, query)
-    query = (query or ""):lower():match("^%s*(.-)%s*$")
+    query = ns.Game.Fold(query or ""):match("^%s*(.-)%s*$")
     local out = {}
     for _, r in ipairs(rows) do
         local ok = (query ~= "" or category == "All" or r.category == category)
@@ -435,7 +458,7 @@ function ns.Filter(rows, category, state, query)
                 parts[#parts + 1] = o.label
                 if type(o.tip) == "string" then parts[#parts + 1] = o.tip end
             end
-            local text = table.concat(parts, "\n"):lower()
+            local text = ns.Game.Fold(table.concat(parts, "\n"))
             ok = text:find(query, 1, true) ~= nil
         end
         if ok then out[#out + 1] = r end
@@ -623,7 +646,7 @@ end
 function ns.SummaryOf(row)
     local fn = row and not row.paused and row.info and row.info.summary
     if type(fn) ~= "function" then return nil end
-    local ok, text = pcall(fn)
+    local ok, text = ns.Try(row.key, fn)
     if ok and type(text) == "string" and text ~= "" then return text end
 end
 
@@ -750,7 +773,7 @@ end
 -- yield across it in Lua 5.1.
 local function callModule(r, what, fn)
     local t0 = ns.perfRec and clock()
-    local ok, a, b, c = pcall(fn)
+    local ok, a, b, c = ns.Try(r.key, fn)
     if t0 then ns.PerfAdd(r.title or r.key, clock() - t0) end
     local S = ns.Skin
     if S and S.JobTick then S.JobTick() end
@@ -1034,7 +1057,7 @@ end
 
 local function shown(fr)
     if not fr.get then return nil end
-    local ok, v = pcall(fr.get)
+    local ok, v = ns.Try(fr.module, fr.get)
     return ok and v and true or false
 end
 ns.FrameShown = shown
@@ -1053,7 +1076,7 @@ end
 
 -- Shows or hides one frame through its module.
 function ns.SetFrameShown(fr, on)
-    if fr.set then pcall(fr.set, on and true or false) end
+    if fr.set then ns.Try(fr.module, fr.set, on and true or false) end
     if ns.RefreshUnlock then ns.RefreshUnlock() end
 end
 
@@ -1089,7 +1112,7 @@ function ns.SetMoving(on, cancel)
         if cancel then
             if S and S.MoversRestore then S.MoversRestore() end
             for _, b in pairs(ns.before or {}) do
-                if shown(b.fr) ~= b.on then pcall(b.fr.set, b.on) end
+                if shown(b.fr) ~= b.on then ns.Try(b.fr.module, b.fr.set, b.on) end
             end
             if ns.toastBefore ~= nil then
                 if type(GulliToolkitDB) ~= "table" then GulliToolkitDB = {} end
@@ -1104,7 +1127,7 @@ function ns.SetMoving(on, cancel)
     ns.moving = on
     local n = 0
     for _, info in pairs(Toolkit.modules) do
-        if type(info.move) == "function" and pcall(info.move, ns.moving) then n = n + 1 end
+        if type(info.move) == "function" and ns.Try(info.key, info.move, ns.moving) then n = n + 1 end
     end
     if ns.MoveOverlay then ns.MoveOverlay(ns.moving) end
     if ns.Refresh then ns.Refresh() end
@@ -1121,7 +1144,7 @@ end
 function ns.Reset(row)
     local fn = row and row.info and row.info.reset
     if type(fn) ~= "function" then return false end
-    local ok = pcall(fn)
+    local ok = ns.Try(row.key, fn)
     if ns.Refresh then ns.Refresh() end
     return ok
 end
@@ -1293,7 +1316,7 @@ function ns.ExportSpecs()
     local specs = { CORE_EXPORT }
     for key, info in pairs(Toolkit.modules) do
         if type(info.export) == "function" then
-            local ok, list = pcall(info.export)
+            local ok, list = ns.Try(key, info.export)
             if ok and type(list) == "table" then
                 for _, e in ipairs(list) do
                     if type(e) == "table" and type(e.db) == "string" and e.db:match("^Gulli[%w_]*DB$") then
@@ -1418,7 +1441,7 @@ function ns.Import(text)
     for _, x in ipairs(list) do
         if not dbs[x.db] then dbs[x.db] = true; n = n + 1 end
     end
-    GulliToolkitDB = GulliToolkitDB or {}
+    if type(GulliToolkitDB) ~= "table" then GulliToolkitDB = {} end
     GulliToolkitDB.pendingImport = #list > 0 and { at = time and time() or 0, list = list } or nil
     return n
 end
@@ -1511,9 +1534,25 @@ end
 
 local function sendVersions()
     local C = C_ChatInfo
-    if not (C and C.SendAddonMessage) or not IsInGroup or not IsInGroup() then return end
-    local channel = (IsInRaid and IsInRaid()) and "RAID" or "PARTY"
+    local channel = ns.Game.GroupChannel()
+    if not (C and C.SendAddonMessage) or not channel then return false end
     for _, m in ipairs(ns.VersionMessages()) do pcall(C.SendAddonMessage, ns.VERSION_PREFIX, m, channel) end
+    return true
+end
+
+-- At most once a minute, so a busy raid roster does not flood the channel. A change that comes
+-- sooner is told when the minute is over, so somebody who joined then hears of it too; a look
+-- outside a group sends nothing and starts no minute.
+ns.VERSION_GAP = 60
+local lastSent, sendWaits = 0, false
+function ns.SendVersions()
+    local wait = ns.VERSION_GAP - (time() - lastSent)
+    if wait <= 0 then
+        if sendVersions() then lastSent = time() end
+    elseif not sendWaits and C_Timer and C_Timer.After then
+        sendWaits = true
+        C_Timer.After(wait, function() sendWaits = false; ns.SendVersions() end)
+    end
 end
 
 function ns.OnVersions(msg)
@@ -1545,7 +1584,7 @@ end
 -- The Gulli addon a message or stack points at, such as "Gulli-XP" for ".../Gulli-XP/Core.lua:12".
 function ns.ErrorSource(msg, stack)
     local text = tostring(msg or "") .. "\n" .. tostring(stack or "")
-    return text:match("(Gulli%-%w+)[\\/][%w_]+%.lua")
+    return text:match("(Gulli%-%w+)[\\/][%w_\\/]+%.lua")
 end
 
 -- addon is given for the game's blocked calls, which name it; else it is read from the text.
@@ -1582,7 +1621,7 @@ function ns.ErrorsText()
     for _, e in ipairs(ns.Errors()) do
         out[#out + 1] = ""
         out[#out + 1] = string.format("[%s] %s %s, %dx, %s", e.kind or "error", e.addon, e.version or "?",
-            e.count or 1, date and date("%Y-%m-%d %H:%M", e.at) or tostring(e.at))
+            e.count or 1, date and date("%Y-%m-%d %H:%M", e.at or 0) or tostring(e.at))
         out[#out + 1] = e.msg
         local n = 0
         for l in tostring(e.stack or ""):gmatch("[^\n]+") do
@@ -1619,6 +1658,58 @@ function ns.HelpLines()
     return lines
 end
 
+-- The hub's own saved table as the player's file has it may be broken or old: what is not of its
+-- kind is dropped here, once at the start, so no reader has to check it again. A new saved field
+-- of the hub gets its row in one of these lists.
+local DB_TABLES = { "protected", "feed", "errors", "seen", "paused", "minimap", "pins", "pinRings", "ready",
+                    "unlock", "toastAt", "tweaks", "tweakCVars", "tweakMacros", "sparkleSaved", "sparkleLoot",
+                    "pendingImport" }
+local DB_NUMBERS = { "scale", "scaleV" }
+local DB_ROWS = { "feed", "errors", "tweaks", "tweakCVars", "tweakMacros" } -- tables of tables
+
+local function goodNumber(v) return type(v) == "number" and v == v and v < math.huge and v > -math.huge end
+
+function ns.MendDB(db)
+    for _, k in ipairs(DB_TABLES) do
+        if db[k] ~= nil and type(db[k]) ~= "table" then db[k] = nil end
+    end
+    for _, k in ipairs(DB_NUMBERS) do
+        if db[k] ~= nil and not goodNumber(db[k]) then db[k] = nil end
+    end
+    for _, k in ipairs(DB_ROWS) do
+        for id, row in pairs(db[k] or {}) do
+            if type(row) ~= "table" then db[k][id] = nil end
+        end
+    end
+    -- the two lists stay without gaps, newest first, each line with what the hub shows of it
+    local function lines(name, text, more)
+        if not db[name] then return end
+        local out = {}
+        for i = 1, table.maxn(db[name]) do
+            local e = db[name][i]
+            if e and type(e[text]) == "string" and (not more or type(e[more]) == "string") then
+                for _, k in ipairs({ "t", "at", "count" }) do
+                    if e[k] ~= nil and not goodNumber(e[k]) then e[k] = nil end
+                end
+                out[#out + 1] = e
+            end
+        end
+        db[name] = out
+    end
+    lines("feed", "text")
+    lines("errors", "msg", "addon")
+    for id in pairs(db.protected or {}) do
+        if type(id) ~= "number" then db.protected[id] = nil end
+    end
+    for k, v in pairs(db.ready or {}) do
+        local d = ns.READY_DEFAULTS and ns.READY_DEFAULTS[k]
+        if d ~= nil and (type(v) ~= type(d) or (type(v) == "number" and not goodNumber(v))) then db.ready[k] = nil end
+    end
+    for name, s in pairs(db.tweakCVars or {}) do
+        if type(s.owner) ~= "string" then db.tweakCVars[name] = nil end
+    end
+end
+
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
 ns.events = events -- the skin guards its start (S.GuardStart)
@@ -1629,10 +1720,9 @@ events:RegisterEvent("CHAT_MSG_ADDON")
 events:RegisterEvent("PLAYER_REGEN_DISABLED")
 events:RegisterEvent("ADDON_ACTION_BLOCKED")
 events:RegisterEvent("ADDON_ACTION_FORBIDDEN")
-local lastSent = 0
 events:SetScript("OnEvent", function(self, event, a, b, c, d)
     if event == "GET_ITEM_INFO_RECEIVED" then
-        ns.OnItemInfo(a)
+        ns.OnItemInfo(a, b)
         return
     end
     if event == "ADDON_ACTION_BLOCKED" or event == "ADDON_ACTION_FORBIDDEN" then
@@ -1649,8 +1739,7 @@ events:SetScript("OnEvent", function(self, event, a, b, c, d)
     if event == "CHAT_MSG_ADDON" then
         -- Only a member of the group tells us of a newer version (anyone can whisper one).
         if a ~= ns.VERSION_PREFIX or not ns.Skin.CommAccept(b, c, d) then return end
-        local who = d:match("^[^%-]+")
-        if who and who ~= player() then ns.OnVersions(b) end
+        if not ns.Skin.IsMe(d) then ns.OnVersions(b) end
         return
     end
     if event == "PLAYER_ENTERING_WORLD" then
@@ -1667,8 +1756,7 @@ events:SetScript("OnEvent", function(self, event, a, b, c, d)
         end
     end
     if event ~= "ADDON_LOADED" then
-        -- At most once a minute, so a busy raid roster does not flood the channel.
-        if time() - lastSent >= 60 then lastSent = time(); sendVersions() end
+        ns.SendVersions()
         return
     end
     if a ~= ADDON then
@@ -1682,13 +1770,14 @@ events:SetScript("OnEvent", function(self, event, a, b, c, d)
     if type(GulliToolkitDB.seen) ~= "table" then GulliToolkitDB.seen = {} end
     -- The hub sizes itself to the screen since Gulli Hearth: a scale saved before would now
     -- push it past the screen, so it starts from 100% once.
+    ns.MendDB(GulliToolkitDB)
     if (GulliToolkitDB.scaleV or 0) < 1 then GulliToolkitDB.scale, GulliToolkitDB.scaleV = nil, 1 end
     ns.ApplyImport()
     if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then
         pcall(C_ChatInfo.RegisterAddonMessagePrefix, ns.VERSION_PREFIX)
     end
     for key, info in pairs(Toolkit.modules) do
-        if Toolkit.IsPaused(key) and type(info.pause) == "function" then pcall(info.pause, true) end
+        if Toolkit.IsPaused(key) and type(info.pause) == "function" then ns.Try(key, info.pause, true) end
     end
     if ns.RegisterSettings then ns.RegisterSettings() end
     if ns.BuildMinimap then ns.BuildMinimap() end

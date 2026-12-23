@@ -97,7 +97,7 @@ local function makeRow(i)
         local r = self:GetParent().data
         if not r then return end
         if r.kind == "own" then ns.SetTweak(r.key, not r.on)
-        else pcall(r.set, not r.on); ns.Refresh() end
+        else ns.Try(r.module and r.module.key, r.set, not r.on); ns.Refresh() end
     end)
     f.switch:HookScript("OnEnter", function(self) rowTip(self:GetParent()) end)
     f.switch:HookScript("OnLeave", function() api.hideTip() end)

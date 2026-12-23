@@ -719,8 +719,13 @@ end
 
 -- The window --------------------------------------------------------------------------------
 
+-- Whether anything of ours is on the screen now: a window or the tracker.
+function ns.Shown()
+    return (ns.db.tracker or ns.moving or frame and frame:IsVisible() or compact and compact:IsVisible()) and true or false
+end
+
 function ns.Refresh()
-    if ns.paused then ns.Tracker(); return end
+    if ns.paused or not ns.Shown() then ns.Tracker(); return end
     local steps, hidden = ns.Steps()
     local p = ns.Points()
     ns.Tracker(steps, p)

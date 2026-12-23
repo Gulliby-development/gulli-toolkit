@@ -454,4 +454,57 @@ test("without the hub, Shift and a drag on its head move the bar and save the pl
     GulliToolkit, IsShiftKeyDown = nil, nil
 end)
 
+test("a level the game does not know yet at login never drops the time of the real one", function()
+    Fake({ level = 0, xp = 0, xpMax = 0, now = 5000,
+           cdb = { cur = { level = 20, active = 900, kills = 3, killXP = 30, questXP = 0, t = 1 } } })
+    local ns = Load()
+    eq(ns.cdb.cur.active, 900)
+    W.level, W.xp, W.xpMax = 20, 100, 1000
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    eq(ns.cdb.cur.active, 900)
+    eq(ns.lastXP, 100)
+end)
+
+test("a big gain that ends above the old XP still counts the rest of the old level", function()
+    Fake({ level = 2, xp = 100, xpMax = 1000, now = 0 })
+    local ns = Load()
+    W.now = 60
+    W.level, W.xpMax = 3, 1400
+    W.Fire("PLAYER_LEVEL_UP", 3) -- the size of the level came before the XP
+    eq(ns.s.gained, 0)
+    W.xp = 150
+    W.Fire("PLAYER_XP_UPDATE")
+    eq(ns.s.gained, 1050)
+end)
+
+test("a hidden XP bar and a broken save never stop the module", function()
+    Fake({ level = 20, xp = 100, xpMax = 1000, now = 1000,
+           db = { alpha = 500, scale = 0, text = "zz", style = "zz", point = { 1 } },
+           cdb = { s = { t = 10, gained = "x", events = { 1, { "a" }, { 900, 50 } }, buckets = { x = 1, [2] = 50 }, v = 2 },
+                   cur = { level = 20 }, levels = { 5, { level = 19 }, { time = 5 } } } })
+    local ns = Load()
+    eq(ns.db.text, "all"); eq(ns.db.style, "fill"); eq(ns.db.alpha, 100); eq(ns.db.scale, 60); eq(ns.db.point, nil)
+    eq(#ns.s.events, 1); eq(ns.s.gained, 0); eq(#ns.Levels(), 1); eq(ns.Levels()[1].time, 0)
+    ns.Toggle(); ns.Stats(); ns.Session()
+    local old = W.xp
+    issecretvalue = function(v) return v == 777 end
+    W.xp = 777
+    W.Fire("PLAYER_ENTERING_WORLD", false, true)
+    W.Fire("PLAYER_XP_UPDATE")
+    eq(ns.Stats().cur, 100, "what was read last")
+    issecretvalue = nil
+    W.xp = old
+end)
+
+test("the last standing of a reputation is a full bar", function()
+    Fake({ level = 60 })
+    local ns = Load()
+    local oldR = C_Reputation
+    C_Reputation = { GetWatchedFactionData = function()
+        return { name = "X", reaction = 8, currentReactionThreshold = 42000, nextReactionThreshold = 42000, currentStanding = 42999 } end }
+    local _, _, v, size = ns.WatchedFaction()
+    eq(v, 1); eq(size, 1)
+    C_Reputation = oldR
+end)
+
 W.finish()
