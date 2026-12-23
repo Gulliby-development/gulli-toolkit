@@ -1342,6 +1342,7 @@ function ns.SetPin(stop, open)
         end
     end
     local id = mapOfZone[stop.zone]
+    if not next(mapOfZone) then mapOfZone = nil end -- the game told no maps yet: ask again
     if not id then return false end
     MAP.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(id, stop.x / 100, stop.y / 100))
     if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
@@ -1353,6 +1354,8 @@ function ns.SetPin(stop, open)
             { title = stop.who, from = "Gulli-DungeonPrep" })
         if ok then ns.tomtom = uid end
     end
+    -- the guide's own pin, which goes with it (ns.StopGuide); one the player clicked for stays
+    ns.pinned = not open and { id, stop.x / 100, stop.y / 100 } or nil
     if open then ns.OpenMap(id) end
     return true
 end

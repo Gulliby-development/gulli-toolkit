@@ -323,6 +323,23 @@ function G.OnLink(fn)
     return true
 end
 
+---- The map ------------------------------------------------------------------------------
+-- The player has one waypoint on the world map, so a guide that ends takes it away only while
+-- it is still the guide's own. map, x and y (0 to 1) are what it was set with. Returns true when
+-- it is gone; a client that cannot tell whose it is keeps it.
+function G.ClearWaypoint(map, x, y)
+    local M = C_Map
+    if not (map and x and y and M and M.GetUserWaypoint and M.ClearUserWaypoint) then return false end
+    local ok, p = pcall(M.GetUserWaypoint)
+    if not ok or G.Secret(p) or type(p) ~= "table" then return false end
+    local id, at = p.uiMapID, p.position
+    if G.Secret(id) or id ~= map or G.Secret(at) or type(at) ~= "table" then return false end
+    local px, py = at.x, at.y
+    if G.Secret(px) or G.Secret(py) or type(px) ~= "number" or type(py) ~= "number" then return false end
+    if math.abs(px - x) > 0.001 or math.abs(py - y) > 0.001 then return false end
+    return (pcall(M.ClearUserWaypoint))
+end
+
 ---- Chat ----------------------------------------------------------------------------------
 -- The game refuses an addon's chat message while its chat lockdown is on (in an instance in a
 -- fight; ADDON_ACTION_BLOCKED, nothing a pcall sees), so every message to the chat goes through

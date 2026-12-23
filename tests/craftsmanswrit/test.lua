@@ -646,6 +646,11 @@ test("the guide pins the nearest customer and takes over another module's guide"
     eq(#ns.TrackerItems(), 2)
     ns.StopGuide()
     eq(GulliHUD.guide, nil)
+    eq(W.way, nil, "its own pin goes with it")
+    assert(ns.StartGuide())
+    C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(1416, 0.1, 0.2))
+    ns.StopGuide()
+    eq(W.way.x, 0.1, "a waypoint the player set since stays")
 end)
 
 test("the guide walks the customers in a route from the player, one after another", function()

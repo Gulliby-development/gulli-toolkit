@@ -1049,6 +1049,10 @@ end
 
 function ns.StopGuide()
     ns.guide = nil
+    -- the guide's pin goes too, but never one the player set since
+    local p = ns.pinned
+    ns.pinned = nil
+    if p then ns.Game.ClearWaypoint(p[1], p[2], p[3]) end
     if ns.ClearTomTom then ns.ClearTomTom() end
     if GulliHUD and GulliHUD.guide and GulliHUD.guide.owner == "DungeonPrep" then GulliHUD.guide = nil end
     if ns.Refresh then ns.Refresh() end

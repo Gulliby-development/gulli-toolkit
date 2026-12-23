@@ -152,6 +152,7 @@ function Fake(spec)
         GetPetInfoByItemID = function(id) return "Pet", nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, 100000 + id end,
         GetNumCollectedInfo = function(species) return W.pets[species - 100000] and 1 or 0, 3 end,
     }
+    W.way = nil
     W.pins, W.cleared, W.toasts, W.notes, W.maps = {}, 0, {}, {}, {}
     UnitRace = function() return "Race", "Race", spec.raceId or 1 end
     UnitClass = function() return "Class", spec.class or "PRIEST", CLASS_ID[spec.class or "PRIEST"] end
@@ -210,8 +211,9 @@ function Fake(spec)
             end
             return out
         end,
-        SetUserWaypoint = function(p) W.pins[#W.pins + 1] = p end,
-        ClearUserWaypoint = function() W.cleared = W.cleared + 1 end,
+        SetUserWaypoint = function(p) W.pins[#W.pins + 1] = p; W.way = p end,
+        GetUserWaypoint = function() return W.way and { uiMapID = W.way.map, position = { x = W.way.x, y = W.way.y } } end,
+        ClearUserWaypoint = function() W.cleared = W.cleared + 1; W.way = nil end,
         OpenWorldMap = function(id) W.maps[#W.maps + 1] = id end,
     }
     UiMapPoint = { CreateFromCoordinates = function(id, x, y) return { map = id, x = x, y = y } end }

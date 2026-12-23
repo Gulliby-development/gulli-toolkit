@@ -1860,6 +1860,13 @@ function ns.ClearTomTom()
     ns.tomtom = nil
 end
 
+-- Takes our map pin away when the guide lets go of it; one the player set since stays.
+local function unpin()
+    local p = ns.pinned
+    ns.pinned = nil
+    if p then ns.Game.ClearWaypoint(p[1], p[2], p[3]) end
+end
+
 -- A map pin on a stop (the world map's waypoint, and TomTom's arrow when it is loaded).
 function ns.SetPin(stop, open)
     local spot = stop and stop.spot
@@ -1873,7 +1880,7 @@ function ns.SetPin(stop, open)
             { title = stop.who, from = CALLER })
         if ok then ns.tomtom = uid end
     end
-    ns.pinned = true
+    ns.pinned = { spot.map, spot.x / 100, spot.y / 100 }
     if open then ns.OpenMap(spot.map) end
     return true
 end
@@ -1964,8 +1971,8 @@ end
 function ns.StopGuide()
     ns.guide = nil
     if GulliHUD and GulliHUD.guide and GulliHUD.guide.owner == "CraftsmansWrit" then GulliHUD.guide = nil end
-    if ns.pinned and MAP.ClearUserWaypoint then MAP.ClearUserWaypoint() end
-    ns.pinned, ns.stop, ns.stops = nil, nil, nil
+    unpin()
+    ns.stop, ns.stops = nil, nil
     ns.ClearTomTom()
     if ns.RefreshTracker then ns.RefreshTracker() end
     if ns.Refresh then ns.Refresh() end
@@ -2013,8 +2020,8 @@ function ns.StepGuide()
     g.stage = stage
     local pick = known[1]
     if stage ~= "route" then
-        if ns.pinned and MAP.ClearUserWaypoint then MAP.ClearUserWaypoint() end
-        ns.pinned, g.last, pick = nil, nil, nil
+        unpin()
+        g.last, pick = nil, nil
         ns.ClearTomTom()
     elseif pick.key ~= g.last then
         g.last = pick.key
@@ -2356,8 +2363,10 @@ do
         reset = function()
             if not ns.db then return end
             for k, v in pairs(ns.DEFAULTS) do ns.db[k] = v end
+            ns.db.trackerMax = nil
             ns.plan, ns.compare, ns.fresh = nil, nil, nil
             ns.ResetBuy()
+            if ns.RefreshTracker then ns.RefreshTracker() end
             if ns.Refresh then ns.Refresh() end
         end,
     })

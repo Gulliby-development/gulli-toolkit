@@ -3631,6 +3631,13 @@ test("a vendor or trainer line names who to go to, and Show on map pins the map 
     local bare = n.PickNpc({ "Nobody At All" })
     eq(bare.label, "Nobody At All"); eq(bare.zone, nil)
     eq(n.SetPin(bare, true), false, "no place, no pin"); eq(#W.pins, 0)
+    -- one TomTom waypoint of ours at a time
+    local live, count = {}, 0
+    TomTom = { AddWaypoint = function() count = count + 1; live[count] = true; return count end,
+               RemoveWaypoint = function(_, uid) live[uid] = nil end }
+    for _ = 1, 3 do assert(n.SetPin(n.NpcSpot("Narkk")), "pin set") end
+    eq(count, 3); assert(live[3] and not live[1] and not live[2], "only the last waypoint stays")
+    TomTom, W.pins = nil, {}
     -- the stops: a tool with the pin of the first open line; the auction stop has none
     n.Toggle(); n.Calculate()
     n.view.route = {

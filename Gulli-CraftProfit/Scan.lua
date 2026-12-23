@@ -821,8 +821,13 @@ function ns.SetPin(spot, open)
     if not id then return false end
     MAP.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(id, spot.x / 100, spot.y / 100))
     if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
+    -- one TomTom waypoint of ours at a time: the one before goes, so its map never fills up
+    if ns.tomtom and TomTom and TomTom.RemoveWaypoint then pcall(TomTom.RemoveWaypoint, TomTom, ns.tomtom) end
+    ns.tomtom = nil
     if TomTom and TomTom.AddWaypoint then
-        TomTom:AddWaypoint(id, spot.x / 100, spot.y / 100, { title = spot.who, from = CALLER })
+        local ok, uid = pcall(TomTom.AddWaypoint, TomTom, id, spot.x / 100, spot.y / 100,
+            { title = spot.who, from = CALLER })
+        if ok then ns.tomtom = uid end
     end
     if open then ns.OpenMap(id) end
     return true
