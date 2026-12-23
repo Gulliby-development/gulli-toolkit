@@ -6,7 +6,7 @@ name: Release
 # with "Run workflow" on main and pick the module (it tags the commit it built), or push the tag.
 on:
   push:
-    tags: ["*-v*"]
+    tags: ["*-v*", "!GatheringGround-v*"] # (the ground data has no folder here: tools/gathering/ground.py)
   workflow_dispatch:
     inputs:
       module:

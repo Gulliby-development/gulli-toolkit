@@ -53,9 +53,15 @@ class Targets(unittest.TestCase):
     def test_the_real_config_reads_and_has_the_separate_projects(self):
         with open(U.CONFIG) as f:
             config = json.load(f)
-        self.assertEqual(sorted(config["separate"]), ["BuffAdvisor", "CraftProfit", "CraftsmansWrit", "Crates", "DungeonPrep", "GroupBuffs", "MyBisList", "SimpleMacros", "Treasury", "VendorFlip", "WorthIt"])
+        self.assertEqual(sorted(config["separate"]), ["BuffAdvisor", "CraftProfit", "CraftsmansWrit", "Crates", "DungeonPrep", "GatheringGround", "GroupBuffs", "MyBisList", "SimpleMacros", "Treasury", "VendorFlip", "WorthIt"])
         for name in config["separate"]:
-            self.assertTrue(os.path.isdir("Gulli-" + name), name)
+            self.assertTrue(os.path.isdir("Gulli-" + name) or name in U.B.DATA_GROUPS, name)
+
+    def test_the_ground_data_never_joins_a_shared_zip(self):
+        with open(U.CONFIG) as f:
+            config = json.load(f)
+        for group in U.B.DATA_GROUPS:
+            self.assertEqual(U.targets(group + "-v1.0.0", config), [group])  # so never the toolkit's zip
 
 
 class Hourly(unittest.TestCase):

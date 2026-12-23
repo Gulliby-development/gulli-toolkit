@@ -36,6 +36,8 @@ ns.DEFAULTS = {
     hideMin = 10,                        -- minutes a place gathered just now stays dim, 0 never
     waypoint = true,                     -- the game's own marker on the loop's next place
     farmMount = false, farmSize = 65, farmAlpha = 30, farmShape = "round", farmCombat = "close",
+    -- drawn on the ground, once the ground data is installed (Ground.lua)
+    groundLoop = true, groundRings = true, groundPath = true, groundPrice = true,
     swap = false, swapEvery = 5,         -- Find Herbs and Find Minerals in turn
     tellTrack = true, tellSkin = true, tellTrainer = true,
 }
@@ -178,8 +180,8 @@ function ns.Price(node)
     return prices[item] or nil
 end
 
--- What the character's Craft Profit route still needs: item -> count; empty without it. Kept for a
--- few seconds, since the window asks for every zone.
+-- What the character still needs: item -> count, of its Craft Profit route and its goals in Farm Tracker (the
+-- larger of the two); empty without both. Kept for a few seconds, since the window asks for every zone.
 local needs, needsAt
 function ns.Needs()
     local now = GetTime and GetTime() or 0
@@ -191,6 +193,17 @@ function ns.Needs()
         if ok and type(list) == "table" then
             for id, n in pairs(list) do
                 if type(id) == "number" and type(n) == "number" and n > 0 then needs[id] = n end
+            end
+        end
+    end
+    local ft = rawget(_G, "GulliFarmTrack")
+    if type(ft) == "table" and type(ft.Goal) == "function" then
+        for _, node in ipairs(ns.NODES) do
+            local id = node[4]
+            if id then
+                local ok, got, goal = pcall(ft.Goal, id)
+                local left = ok and type(got) == "number" and type(goal) == "number" and goal - got or 0
+                if left > (needs[id] or 0) then needs[id] = left end
             end
         end
     end
@@ -464,6 +477,7 @@ function ns.SetPref(key, value)
     if not ns.db then return end
     ns.db[key] = value
     if key == "waypoint" and ns.LoopPin then ns.LoopPin() end
+    if key:sub(1, 6) == "ground" and ns.GroundApply then ns.GroundApply() end
     if key == "swap" or key == "swapEvery" then ns.ApplySwap() end
     if key:sub(1, 4) == "farm" and ns.FarmChanged then ns.FarmChanged(key) end
     ns.Changed(true)
@@ -472,6 +486,7 @@ end
 -- What shows has changed: the loop's places, the maps' marks, the panel and the window.
 function ns.Changed(places)
     if places and ns.LoopChanged then ns.LoopChanged() end
+    if places and ns.Kit then ns.Kit.NearStale() end
     if ns.PinsChanged then ns.PinsChanged() end
     if ns.RefreshPanel then ns.RefreshPanel() end
     if ns.Refresh then ns.Refresh() end
@@ -485,6 +500,7 @@ function ns.Reset()
     if ns.ApplyFarmKey then ns.ApplyFarmKey() end
     if ns.FarmChanged then ns.FarmChanged("farmSize") end
     if ns.PlacePanel then ns.PlacePanel() end
+    if ns.GroundApply then ns.GroundApply() end
     ns.Changed(true)
 end
 
@@ -535,6 +551,7 @@ function ns.Mend()
         if l.dir ~= -1 then l.dir = 1 end
     end
     if type(cdb.trainer) ~= "table" then cdb.trainer = {} end
+    if ns.GroundMend then ns.GroundMend() end
 end
 
 -- The places learned in a zone, for ns.Routes.
@@ -570,6 +587,7 @@ function ns.Pause(on)
         if ns.CloseFarm then ns.CloseFarm() end
     end
     if ns.ApplySwap then ns.ApplySwap() end
+    if on and ns.GroundApply then ns.GroundApply() end
     if not on and ns.db then
         ns.ForgetSkills()
         ns.Enter()
@@ -619,6 +637,7 @@ function ns.Enter()
         if ns.paused then return end
         if ns.ResumeLoop then ns.ResumeLoop() end
         if ns.StartPins then ns.StartPins() end
+        if ns.GroundApply then ns.GroundApply() end
         ns.StartTracking()
         ns.CheckTrainer()
     end)
@@ -635,6 +654,7 @@ local function later()
         if ns.paused then return end
         ns.CheckTrainer()
         ns.Changed(true)
+        if ns.entered and ns.GroundApply then ns.GroundApply() end -- a profession learned or dropped
     end)
 end
 
@@ -642,7 +662,7 @@ local EVENTS = { "PLAYER_ENTERING_WORLD", "SKILL_LINES_CHANGED", "PLAYER_LEVEL_U
     "ZONE_CHANGED_NEW_AREA", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_UPDATE_RESTING",
     "PLAYER_MOUNT_DISPLAY_CHANGED", "MINIMAP_UPDATE_TRACKING", "PLAYER_ALIVE", "PLAYER_UNGHOST", "PLAYER_DEAD",
     "UNIT_SPELLCAST_SUCCEEDED", "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN", "LEARNED_SPELL_IN_SKILL_LINE",
-    "MODIFIER_STATE_CHANGED" }
+    "MODIFIER_STATE_CHANGED", "PLAYER_LOGOUT" }
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
@@ -654,7 +674,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3)
         if type(GulliGatheringCharDB) ~= "table" then GulliGatheringCharDB = {} end
         ns.db, ns.cdb = GulliGatheringDB, GulliGatheringCharDB
         ns.Skin.SavedTables(ns.db, "taken", "found", "panelPoint", "farmPoint")
-        ns.Skin.SavedTables(ns.cdb, "loop", "trainer")
+        ns.Skin.SavedTables(ns.cdb, "loop", "trainer", "ground")
         ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
         ns.Mend()
         for _, e in ipairs(EVENTS) do self:RegisterEvent(e) end
@@ -663,8 +683,11 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3)
     if ns.paused then return end
     if event == "PLAYER_ENTERING_WORLD" then
         ns.ForgetSkills()
+        if ns.GroundEnter then ns.GroundEnter() end
         ns.Enter()
         if ns.FarmEvent then ns.FarmEvent(event, a1 or a2) end
+    elseif event == "PLAYER_LOGOUT" then
+        if ns.GroundLeave then ns.GroundLeave() end
     elseif event == "MODIFIER_STATE_CHANGED" then
         if ns.FarmEvent then ns.FarmEvent(event) end
     elseif event == "LOOT_READY" then
@@ -682,6 +705,8 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3)
         if ns.TrackEvent then ns.TrackEvent(event) end
         if ns.FarmEvent then ns.FarmEvent(event) end
         if event == "ZONE_CHANGED_NEW_AREA" then ns.Changed() end
+        if event == "PLAYER_REGEN_ENABLED" and ns.entered and ns.GroundApply then ns.GroundApply() end
+        if (event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST") and ns.LoopPin then ns.LoopPin() end
     end
 end)
 
@@ -695,6 +720,9 @@ ns.OPT_ICON = {
     worldMap = "Interface\\Icons\\INV_Misc_Map_01", mapLoop = "Interface\\Icons\\Ability_TownWatch", pins = "Interface\\Icons\\INV_Misc_Map08",
     high = "Interface\\Icons\\INV_Misc_Flower_02", grey = "Interface\\Icons\\INV_Misc_Herb_07",
     hideMin = "Interface\\Icons\\INV_Misc_PocketWatch_01", waypoint = "Interface\\Icons\\INV_Misc_Spyglass_03",
+    groundLoop = "Interface\\Icons\\Ability_TownWatch", groundRings = "Interface\\Icons\\INV_Misc_Flower_02",
+    groundPath = "Interface\\Icons\\Ability_Rogue_Sprint", groundPrice = "Interface\\Icons\\INV_Misc_Coin_02",
+    groundData = "Interface\\Icons\\INV_Misc_Map_01",
     farmKey = "Interface\\Icons\\INV_Misc_Key_04", farmMount = "Interface\\Icons\\Ability_Mount_RidingHorse",
     farmSize = "Interface\\Icons\\INV_Misc_Map_01", farmAlpha = "Interface\\Icons\\Spell_Nature_Invisibilty",
     farmShape = "Interface\\Icons\\INV_Misc_Gem_Pearl_04", farmCombat = "Interface\\Icons\\Ability_DualWield",

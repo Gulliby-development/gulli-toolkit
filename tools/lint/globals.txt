@@ -47,6 +47,7 @@ C_MerchantFrame
 C_Minimap
 C_MountJournal
 C_NamePlate
+C_Navigation
 C_PartyInfo
 C_PetInfo
 C_PetJournal
@@ -157,6 +158,7 @@ GetBindingText
 GetBuildInfo
 GetCVar
 GetCVarBool
+GetCameraZoom
 GetCategoryInfo
 GetCategoryList
 GetCategoryNumAchievements
@@ -340,12 +342,14 @@ IsAddOnLoaded
 IsAltKeyDown
 IsControlKeyDown
 IsEquippedItem
+IsFalling
 IsFishingLoot
 IsFlying
 IsInGroup
 IsInGuild
 IsInInstance
 IsInRaid
+IsIndoors
 IsModifiedClick
 IsMounted
 IsMouseButtonDown
@@ -356,11 +360,13 @@ IsQuestFlaggedCompleted
 IsResting
 IsShiftKeyDown
 IsSpellInRange
+IsSwimming
 IsTradeskillTrainer
 IsUsableSpell
 IsXPUserDisabled
 ItemLocation
 ItemRefTooltip
+JumpOrAscendStart
 LE_PARTY_CATEGORY_INSTANCE
 LOCALIZED_CLASS_NAMES_MALE
 LOOT_ITEM_SELF
@@ -467,6 +473,7 @@ SplitContainerItem
 StaticPopup_FindVisible
 StaticPopup_Hide
 StaticPopup_Visible
+SuperTrackedFrame
 TRANSFER_ABORT_TOO_MANY_INSTANCES
 TSM_API
 TakeInboxItem

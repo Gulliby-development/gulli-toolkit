@@ -20,6 +20,8 @@ import zipfile
 API = "https://api.github.com"
 TAG = re.compile(r"^([A-Za-z][A-Za-z0-9]*)-v(\d.*)$")
 BUNDLE_NAME = "Gulli-Toolkit-All.zip"
+# Tag groups that are data, not an addon folder of this repository: too big for the all-in-one zip.
+DATA_GROUPS = ("GatheringGround",)
 
 
 def get(url, token, accept="application/vnd.github+json"):
@@ -128,6 +130,8 @@ def main(repo, out_dir):
     groups = newest_releases(repo, token)
     if "Core" not in groups:
         raise SystemExit("no Core-v release yet")
+    for group in DATA_GROUPS:
+        groups.pop(group, None)
 
     os.makedirs(out_dir, exist_ok=True)
     seen, lines = set(), []

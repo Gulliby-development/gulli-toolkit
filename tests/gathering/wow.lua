@@ -216,8 +216,23 @@ function Fake(spec)
         ClearUserWaypoint = function() W.cleared = W.cleared + 1; W.way = nil end,
         OpenWorldMap = function(id) W.maps[#W.maps + 1] = id end,
     }
+    C_Map.CanSetUserWaypointOnMap = function() return true end
     UiMapPoint = { CreateFromCoordinates = function(id, x, y) return { map = id, x = x, y = y } end }
-    C_SuperTrack = { SetSuperTrackedUserWaypoint = function() end }
+    -- what the game navigates to: a tracked quest goes before the waypoint
+    W.quest, W.onWaypoint, W.flight = spec.quest or 0, false, nil
+    C_SuperTrack = {
+        SetSuperTrackedUserWaypoint = function(on)
+            W.onWaypoint = on and true or false
+            if on then W.flight = nil end
+        end,
+        IsSuperTrackingUserWaypoint = function() return W.onWaypoint and W.way ~= nil and W.quest == 0 end,
+        GetSuperTrackedQuestID = function() return W.quest end,
+        SetSuperTrackedQuestID = function(id) W.quest = id end,
+        GetSuperTrackedMapPin = function() if W.flight then return 2, W.flight end end,
+        SetSuperTrackedMapPin = function(_, id) W.flight, W.onWaypoint = id, false end,
+        ClearSuperTrackedMapPin = function() W.flight = nil end,
+    }
+    W.Ground(spec)
     OpenWorldMap = function(id) W.tainted = id end
     -- the game gives north, then west
     UnitPosition = function(u) if u == "player" and W.north then return W.north, -W.east, 0, W.world end end
@@ -321,6 +336,130 @@ function Fake(spec)
     return W
 end
 
+-- The ground --------------------------------------------------------------------------------------------------------
+
+-- A flat piece of ground for a continent in the format of the data folders (Ground.lua): every cell for `cells` cells
+-- round (west, north) lies `height` yards high, and all of it may be drawn on.
+local ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+local function digits(v, n)
+    local out = ""
+    for _ = 1, n do
+        local d = v % 64
+        out, v = ALPHABET:sub(d + 1, d + 1) .. out, (v - d) / 64
+    end
+    return out
+end
+function W.Flat(west, north, height, cells, taxi)
+    local cx, cy = math.floor((west + 17100) / 64), math.floor((north + 17100) / 64)
+    local keys = {}
+    for y = cy - cells, cy + cells do
+        for x = cx - cells, cx + cells do keys[#keys + 1] = digits(x + y * 1024, 4) .. digits(0, 5) end
+    end
+    local list = table.concat(keys)
+    -- a height for the first corner, the 63 others level with it; no block in full, no other layer, no edge
+    local walk = "/" .. digits((height + 4000) * 4, 3) .. ("Y"):rep(31) .. "0" .. ("A"):rep(11) .. "AAA" .. "AAA"
+    -- eight runs of 128 points tagged 4 (drawable)
+    local tags = digits(8, 2) .. ("J/"):rep(8)
+    return { complete = true, wc = #keys, wcells = list, walk = walk, sc = 0, scells = "", steep = "",
+             tc = #keys, tb = 5, tcells = list, tags = tags, taxi = taxi or {} }
+end
+
+-- The camera of the fake game, and the frame it puts at the waypoint: always at the height of the player's feet.
+-- W.camera: yaw (0 north, anticlockwise), pitch (down is above 0), zoom in yards.
+local SCREEN_W, SCREEN_H, FOV = 1600, 900, 90
+function W.Project(east, north, up)
+    local c = W.camera
+    local cy, sy, cp, sp = math.cos(c.yaw), math.sin(c.yaw), math.cos(c.pitch), math.sin(c.pitch)
+    local f = { -sy * cp, cy * cp, -sp }
+    local right = { cy, sy, 0 }
+    local top = { right[2] * f[3], -right[1] * f[3], right[1] * f[2] - right[2] * f[1] }
+    local v = { east - (W.east - c.zoom * f[1]), north - (W.north - c.zoom * f[2]),
+                up - (W.height + 1.9 - c.zoom * f[3]) }
+    local function dot(a) return a[1] * v[1] + a[2] * v[2] + a[3] * v[3] end
+    local depth = dot(f)
+    if depth <= 0.3 then return nil end
+    local focal = SCREEN_H / 2 / math.tan(math.rad(FOV * 0.6) / 2)
+    return SCREEN_W / 2 + focal * dot(right) / depth, SCREEN_H / 2 + focal * dot(top) / depth
+end
+-- where what the game navigates to is in the world: east, north, height (a waypoint lies as high as the player's
+-- feet, a flight point where it is)
+function W.WayAt()
+    if W.quest ~= 0 then return nil end
+    if W.flight then
+        local t = GulliGroundData[W.world].taxi
+        for i = 1, #t, 4 do if t[i] == W.flight then return -t[i + 1], t[i + 2], t[i + 3] end end
+    end
+    if not W.onWaypoint then return nil end
+    local z = W.way and W.zone and W.zone(W.way.map)
+    if not z then return nil end
+    return -(z[3] - W.way.x * (z[3] - z[5])), z[2] - W.way.y * (z[2] - z[4]), W.height
+end
+function W.Ground(spec)
+    W.ground, W.loaded, W.errors, W.textures = spec.ground, {}, {}, {}
+    W.height, W.camera, W.zone = spec.height or 10, { yaw = 0, pitch = 0.35, zoom = 12 }, nil
+    GulliGroundData = nil
+    local folder = { ["Gulli-GatheringGround_Azeroth"] = 0, ["Gulli-GatheringGround_Kalimdor"] = 1, ["Gulli-GatheringGround_Zephras"] = 2991 }
+    C_AddOns = {
+        IsAddOnLoadable = function(name)
+            if W.ground == "off" then return false, "DISABLED" end
+            if W.ground and folder[name] then return true end
+            return false, "MISSING"
+        end,
+        LoadAddOn = function(name)
+            W.loaded[#W.loaded + 1] = name
+            if type(W.ground) ~= "function" then return false, "MISSING" end
+            GulliGroundData = GulliGroundData or {}
+            GulliGroundData[folder[name]] = W.ground()
+            return true
+        end,
+    }
+    local nav = W.stub()
+    rawset(nav, "GetCenter", function()
+        local e, n, up = W.WayAt()
+        if e then return W.Project(e, n, up) end
+    end)
+    local function shows()
+        local e, n, up = W.WayAt()
+        local x, y = nil, nil
+        if e then x, y = W.Project(e, n, up) end
+        return x ~= nil and x > 0 and x < SCREEN_W and y > 0 and y < SCREEN_H
+    end
+    C_Navigation = {
+        GetFrame = function() return nav end,
+        HasValidScreenPosition = shows,
+        WasClampedToScreen = function() return not shows() end,
+        GetDistance = function()
+            local e, n, up = W.WayAt()
+            return e and math.sqrt((e - W.east) ^ 2 + (n - W.north) ^ 2 + (up - W.height) ^ 2) or 0
+        end,
+    }
+    WorldFrame = W.stub()
+    rawset(WorldFrame, "_w", SCREEN_W); rawset(WorldFrame, "_h", SCREEN_H)
+    rawset(WorldFrame, "GetCenter", function() return SCREEN_W / 2, SCREEN_H / 2 end)
+    GetCameraZoom = function() return W.camera.zoom end
+    C_CVar = { GetCVar = function(name) return name == "cameraFov" and tostring(FOV) or nil end }
+    GetBuildInfo = function() return "1.16.1", "70990", "Dec 1 2026", 16001 end
+    geterrorhandler = function() return function(e) W.errors[#W.errors + 1] = e end end
+    Enum = { SuperTrackingMapPinType = { TaxiNode = 2 } }
+    debugprofilestop = function() return 0 end
+    IsIndoors, IsSwimming, IsFalling = function() return false end, function() return false end, function() return false end
+    UnitOnTaxi = function() return false end
+    IsMouseButtonDown = function() return false end
+    JumpOrAscendStart = function() end
+end
+-- n pictures of the screen: every shown frame's OnUpdate
+function W.Frames(n, dt)
+    dt = dt or 0.05
+    for _ = 1, n do
+        W.now = W.now + dt
+        for i = 1, #W.frames do
+            local f = W.frames[i]
+            local fn = rawget(f, "_OnUpdate")
+            if fn and rawget(f, "_shown") then fn(f, dt) end
+        end
+    end
+end
+
 -- Let the clock run: the timers that come due and every ticker's steps.
 function W.Pass(seconds, step)
     step = step or 0.5
@@ -338,6 +477,7 @@ function W.Pass(seconds, step)
 end
 
 W.FILES = { "Locales.lua", "Nodes.lua", "Data.lua", "Routes.lua", "Core.lua", "Loop.lua", "Track.lua", "Skin.lua",
+    "GroundKit.lua", "Ground.lua", "GroundTrack.lua", "GroundPath.lua", "GroundRoute.lua", "GroundMarker.lua", "GroundDots.lua",
     "FarmMap.lua", "Pins.lua", "Panel.lua", "UI.lua" }
 function Load()
     local ns = W.Load("Gulli-Gathering", W.FILES)
