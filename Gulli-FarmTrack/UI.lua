@@ -531,9 +531,19 @@ local function targetRow(parent, k)
     r.goal:SetPoint("RIGHT", r.remove, "LEFT", -6, 0)
     r.goal:SetNumeric(true)
     r.goal.hint = S.Placeholder(r.goal, L.GOAL)
+    -- The box belongs to the target it was entered for: a target removed above moves the rows. A
+    -- box left as it was changes nothing (gold shows whole gold, the goal may hold silver).
+    r.goal:HookScript("OnEditFocusGained", function(self)
+        self.target, self.was = ns.Targets()[k], self:GetText()
+    end)
     local function save(self)
-        local t = ns.Targets()[k]
-        if t then ns.SetGoal(k, goalOf(t, self)) end
+        local target = self.target
+        self.target = nil
+        if self:GetText() == self.was then return end
+        for i, t in ipairs(ns.Targets()) do
+            if t == target then ns.SetGoal(i, goalOf(t, self)) return end
+        end
+        if ns.Refresh then ns.Refresh() end
     end
     r.goal:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
     r.goal:HookScript("OnEditFocusLost", save)

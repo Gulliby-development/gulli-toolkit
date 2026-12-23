@@ -62,13 +62,14 @@ function ns.ParseItem(text)
     if text == "" then return end
     local id = tonumber(text:match("item:(%d+)") or text:match("^#?(%d+)$"))
     if id then return id end
-    local want = text:lower()
+    local fold = ns.Game.Fold -- Cyrillic too
+    local want = fold(text)
     local seen = {}
     for i in pairs(ns.CountBags()) do seen[i] = true end
     for i in pairs(ns.s and ns.s.items or {}) do seen[i] = true end
     for i in pairs(seen) do
         local n = CI.GetItemNameByID and CI.GetItemNameByID(i)
-        if n and n:lower() == want then return i end
+        if n and fold(n) == want then return i end
     end
     local info = CI.GetItemInfo or GetItemInfo
     local link = info and select(2, info(text))
@@ -214,7 +215,7 @@ function ns.SetBusy(what, on)
     ns.busy[what] = on and true or nil
     if what == "bank" then ns.AtBank(on) end
     if not on then
-        if ns.Blocks(what) then ns.quietUntil = now() + QUIET end
+        if ns.Blocks(what) then ns.quietUntil, ns.quietWhat = now() + QUIET, what end
         ns.last, ns.lastMoney = ns.CountBags(), money()
     end
 end
@@ -223,18 +224,13 @@ local secret = ns.Game.Secret
 
 -- The bank's containers: the character's bank tabs (or the old bank and its bag slots), the
 -- reagent bank and the account bank tabs, whatever this client has.
+local BANK_TABS = 9 -- the most tabs a bank has (WoW Forever); a client with fewer has no more names
+
 local function bankBags()
-    local out, B = {}, Enum and Enum.BagIndex
-    if B and B.CharacterBankTab_1 then
-        for i = 1, 6 do out[#out + 1] = B["CharacterBankTab_" .. i] end
-    else
-        out[#out + 1] = (B and B.Bank) or BANK_CONTAINER or -1
-        local first = (NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4) + 1
-        for b = first, first + (NUM_BANKBAGSLOTS or 7) - 1 do out[#out + 1] = b end
-    end
+    local out, B = ns.Game.BankBags(), Enum and Enum.BagIndex
     if B and B.Reagentbank then out[#out + 1] = B.Reagentbank end
     if B and B.AccountBankTab_1 then
-        for i = 1, 5 do out[#out + 1] = B["AccountBankTab_" .. i] end
+        for i = 1, BANK_TABS do out[#out + 1] = B["AccountBankTab_" .. i] end
     end
     return out
 end
@@ -376,7 +372,9 @@ function ns.OnBags(t)
     local bank = ns.bankWas and ns.ReadBank()
     if ns.bankWas and not bank then ns.bankWas = nil end -- the game no longer gives the bank
     if ns.Crafting() then
-        local s, last = ns.s, ns.last or {}
+        -- a pause by hand takes nothing: neither what was made nor what it used
+        local s = ns.s.paused ~= "manual" and ns.s or { made = {}, used = {} }
+        local last = ns.last or {}
         for id, n in pairs(cur) do
             local d = n - (last[id] or 0)
             if d > 0 then d = d - fromBank(id, d, bank) end
@@ -424,7 +422,9 @@ function ns.OnMoney(t)
     if d < 0 then
         -- with the mail switch the auction's buys count as farmed, so what they cost goes off
         ns.Busy()
-        if ns.busy.auction and not ns.Blocks("auction") then ns.s.spent = (ns.s.spent or 0) - d end
+        if ns.busy.auction and not ns.Blocks("auction") and ns.s.paused ~= "manual" then
+            ns.s.spent = (ns.s.spent or 0) - d
+        end
         if ns.busy.auction and ns.visit then ns.visit.paid = ns.visit.paid - d end
         if ns.busy.merchant and ns.OnSpend then ns.OnSpend(-d) end -- a repair, maybe
         if ns.Dirty then ns.Dirty() end
@@ -433,12 +433,15 @@ function ns.OnMoney(t)
     if d == 0 then return end
     if fromMail() then return end
     ns.Busy()
-    local other = false
+    -- the server's money may come a moment after its window closed: it is still that window's
+    local late = now() < (ns.quietUntil or 0) and ns.quietWhat or nil
+    local sale = ns.busy.merchant or late == "merchant"
+    local other = late ~= nil and late ~= "merchant"
     for what in pairs(ns.busy) do if what ~= "merchant" and ns.Blocks(what) then other = true end end
-    if not other and (not ns.busy.merchant or ns.db.sales) then
+    if not other and (not sale or ns.db.sales) then
         -- a sale's money is already in the worth of the loot it sold
-        if ns.busy.merchant then ns.s.sold = (ns.s.sold or 0) + d end
-        ns.Gain("gold", d, t, ns.busy.merchant and true or false)
+        if sale and ns.GainAllowed(t) then ns.s.sold = (ns.s.sold or 0) + d end
+        ns.Gain("gold", d, t, sale and true or false)
     end
 end
 
@@ -702,7 +705,8 @@ function ns.WorthRows()
         out[#out + 1] = { id = id, n = n, unit = c and c / n, total = c and -c, how = c and "used" or "unknown" }
     end
     table.sort(out, function(a, b)
-        local x, y = a.total or -1, b.total or -1
+        if (a.total == nil) ~= (b.total == nil) then return a.total ~= nil end -- no price: last
+        local x, y = a.total or 0, b.total or 0
         if x ~= y then return x > y end
         if a.n ~= b.n then return a.n > b.n end
         return a.id < b.id
@@ -826,7 +830,7 @@ function ns.SetPref(key, value)
     if ns.Refresh then ns.Refresh() end
 end
 
--- Back to the defaults: settings, place and targets; the session goes on.
+-- Back to the defaults: the settings and the panel's place; the targets and the session stay.
 function ns.Reset()
     -- the numbers by place and the realm noted for the character key are data, not settings
     local keep = { life = ns.db.life, realm = ns.db.realm }
@@ -835,6 +839,7 @@ function ns.Reset()
     for k, v in pairs(keep) do ns.db[k] = v end
     ns.db.hudHidden = true
     if ns.Dirty then ns.Dirty() end
+    if ns.s and ns.CheckIdle then ns.CheckIdle() end -- the pause by itself may be back on
     if ns.Place then ns.Place() end
     if ns.Refresh then ns.Refresh() end
 end
@@ -922,6 +927,60 @@ function ns.LookAround()
     end)
 end
 
+-- The saved variables as the rules expect them: what a broken or half-written file holds in the
+-- wrong shape is dropped, the rest stays.
+local function number(v) return type(v) == "number" and v == v and v < math.huge and v > -math.huge end
+
+local function counts(t) -- item id -> count
+    if type(t) ~= "table" then return {} end
+    for id, n in pairs(t) do if not (number(id) and number(n)) then t[id] = nil end end
+    return t
+end
+
+local function mendSaves(db, cdb)
+    if type(db.vendorItems) ~= "table" then db.vendorItems = nil end
+    if type(db.life) ~= "table" then db.life = nil end
+    local p = db.point
+    if p ~= nil and not (type(p) == "table" and type(p[1]) == "string" and type(p[2]) == "string"
+        and number(p[3]) and number(p[4])) then db.point = nil end
+    for _, lt in pairs(db.life or {}) do
+        for _, z in pairs(type(lt) == "table" and type(lt.zones) == "table" and lt.zones or {}) do
+            if type(z) == "table" and z.samples ~= nil then
+                local list = {}
+                for _, sample in ipairs(type(z.samples) == "table" and z.samples or {}) do
+                    if type(sample) == "table" and number(sample.at) then list[#list + 1] = sample end
+                end
+                z.samples = list
+            end
+        end
+    end
+    local targets = {}
+    for _, t in ipairs(type(cdb.targets) == "table" and cdb.targets or {}) do
+        if type(t) == "table" and ns.KINDS[t.kind] and (t.kind ~= "item" or number(t.id)) and #targets < ns.MAX_TARGETS then
+            if t.goal ~= nil and not (number(t.goal) and t.goal > 0) then t.goal = nil end
+            targets[#targets + 1] = t
+        end
+    end
+    cdb.targets = targets
+    local s = cdb.s
+    if type(s) ~= "table" or not number(s.t) then cdb.s = nil return end
+    s.items, s.made, s.used = counts(s.items), counts(s.made), counts(s.used)
+    if type(s.reached) ~= "table" then s.reached = {} end
+    for _, k in ipairs({ "money", "active" }) do if not number(s[k]) then s[k] = 0 end end
+    if not number(s.lastActive) then s.lastActive = s.t end
+    for _, k in ipairs({ "sold", "spent", "repair", "consumable", "seen" }) do if not number(s[k]) then s[k] = nil end end
+    if type(s.zones) ~= "table" then s.zones = nil end
+    for _, z in pairs(s.zones or {}) do if type(z) == "table" then z.items = counts(z.items) end end
+    if type(s.lots) ~= "table" then s.lots = nil end
+    for id, l in pairs(s.lots or {}) do
+        if not (type(l) == "table" and number(l.n) and number(l.copper)) then s.lots[id] = nil end
+    end
+    local r = s.run
+    if type(r) ~= "table" or r.key == nil then s.run = nil return end
+    r.items = counts(r.items)
+    for _, k in ipairs({ "elapsed", "resumedAt", "leftAt", "il" }) do if not number(r[k]) then r[k] = nil end end
+end
+
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
 ns.events = f -- the skin guards its start (S.GuardStart)
@@ -935,9 +994,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2, ...)
         -- Frames on the screen start hidden: older saves hide the panel once.
         if not ns.db.hudHidden then ns.db.panel, ns.db.hudHidden = false, true end
         for _, k in ipairs(GONE) do ns.db[k] = nil end
-        if type(ns.db.vendorItems) ~= "table" then ns.db.vendorItems = nil end
-        if type(ns.db.life) ~= "table" then ns.db.life = nil end
-        if type(ns.cdb.targets) ~= "table" then ns.cdb.targets = {} end
+        mendSaves(ns.db, ns.cdb)
         local events = { "PLAYER_ENTERING_WORLD", "PLAYER_LOGOUT", "PLAYER_MONEY", "CURSOR_CHANGED",
                          "LOOT_READY", "LOOT_CLOSED", "ZONE_CHANGED_NEW_AREA", "PLAYER_UPDATE_RESTING",
                          "UPDATE_INVENTORY_DURABILITY", "PLAYER_ALIVE", "PLAYER_UNGHOST" }
@@ -993,7 +1050,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2, ...)
         if a1 ~= "player" then return end
         if not ns.CheckIdle() then return end -- most flag changes are not ours
     elseif event == "UPDATE_INVENTORY_DURABILITY" then
-        if not ns.repairPend then return end
+        if not (ns.repairPend or ns.repairQuote) then return end
         ns.OnDurability()
     elseif event == "CURSOR_CHANGED" then
         ns.OnBags()

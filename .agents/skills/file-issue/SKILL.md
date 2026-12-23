@@ -15,16 +15,18 @@ Read the code at the point of failure until you can say in one sentence which ru
 
 ## 2. Sweep for every occurrence
 
-Search current `main` for each kind of sibling below. Search for the function, the constant, the text key and the field names involved.
+Start with the machine: `python3 tools/ci/patterns.py` (the bugs we already had), `grep -rn` over `Gulli-*/` for the function, the constant, the text key and the field, and `python3 tools/review/places.py` once you changed something. Then search current `main` for each kind of sibling that fits the bug:
 
-- **Copies of the rule.** Other places that decide the same thing their own way instead of through `PlanQuests`, `PlanItems` or `ItemGoes`.
-- **Kinds of quest items.** Quest-class items, items the game marks as quest items, items that start a quest, a quest's usable item, items in `PERMANENT` and items in `keep`.
-- **Quest log entries.** Headers, hidden quests, quests without a level, collapsed headers, quests abandoned during the run.
-- **Bags.** The backpack, the other bags and the reagent bag (`NUM_TOTAL_EQUIPPED_BAG_SLOTS`), locked slots, stacks.
-- **API paths.** The `C_` function and the old global fallback in each wrapper of `Core.lua`.
-- **The run.** The first OK, a refused delete, the second OK after `Leftover`, combat.
-- **Views and input.** The setup view, the preview, the language menu; mouse, touch and a small screen.
-- **Languages.** Every table in `Locales.lua`, texts saved by key, the TOC notes.
+- **The same call in every module.** 33 folders were written from each other: a wrong game call, name comparison, bag or bank list or string cut in one is often in five more. Search all of them, not the module of the report.
+- **Copies of the rule.** Other places that decide the same thing their own way (`tests/shared/test.lua` names the known ones), and the generator that writes the data again next week.
+- **API paths.** The `C_` function, the old global behind it, and whether the WoW Forever client has either (`tools/apicheck`). Does the fake client give something the real one lacks?
+- **States of the module.** Paused, paused at the login and switched on later, alone without the hub, docked in the hub, its window never opened.
+- **States of the game.** In a fight (hidden values, protected frames), at the login before data is loaded, an item the client does not know yet or never will, a place left by walking away, a `/reload`, a logout inside a dungeon.
+- **Answers.** Late, for another click, twice, or never.
+- **Saves.** Empty, older, broken, of another character, imported from another account.
+- **Players.** A name with a surname, an empty realm, a group of the group finder, a sender outside the group.
+- **Languages.** Every table in `Locales.lua`, Cyrillic and accented letters in a search or a cut, keys made from a state (`L["KIND_" .. x]`).
+- **Views and input.** Every page of the window, the hub, a frame on the screen, the hub's Setup and Tweaks pages; mouse, touch and a small 4:3 screen.
 - **Edge cases of earlier fixes.** Check `git log -S<symbol>` and recent `bugfix/` merges on the same code for an empty list, a first-match-wins lookup or a name that is part of another name.
 
 Sort each place you check into one of three groups:
@@ -47,9 +49,23 @@ Follow the rules in `AGENTS.md`: the issue type, the labels and the `Priority: P
 - **Sweep:** what you searched, the same-defect places, the linked related issues, and the places checked and not affected.
 - **Suggested fix:** prefer one shared rule that all places use over a separate patch at each place.
 - **Tests:** a case in `tests/<name>/test.lua` that fails without the fix, or the steps in the game for a window bug.
+- **Guard:** the check that would have caught the whole class, see step 5.
 - **Maintainability:** when the fix adds a shared rule or a table that later code must use or extend, name the rule for `AGENTS.md`. Otherwise write `None`.
 
-## 5. When you fix an issue filed this way
+## 5. Choose the guard
+
+A test stops this bug; a guard stops the next one like it. Take the first that fits:
+
+1. **The code cannot be written wrong any more:** one shared function (`Game.lua`, `Skin.lua`) that every place uses.
+2. **A line that is always wrong** (a call the client lacks, a hand-made bank list): a row in `RULES` of `tools/ci/patterns.py`, or in `CLASSIC_ONLY` of `tools/apicheck/check.py`.
+3. **Two places that must say the same:** a case in `tests/shared/test.lua`.
+4. **A kind of input** (hidden values, a broken save, a missing answer): `tools/fuzz/fuzz.lua`, so every module gets it.
+5. **The fake client was kinder than the game:** make the fake refuse, delay or leave out the same thing (`tests/protected.lua`, `tests/<name>/wow.lua`).
+6. **Only a reader can tell:** a row in `tools/review/impact.json` (a second place to look at) or a line in the `review-change` skill.
+
+Try the guard on the code before the fix: it must fail there. Write `None` and the reason when none fits, such as a wrong number in the data.
+
+## 6. When you fix an issue filed this way
 
 Fix every place listed under **Where**. If the issue names a rule under **Maintainability**, add it to `AGENTS.md` in the same pull request. Before you open the pull request, run the sweep searches again on the branch. Fix a new place in the same pull request, or open its own issue and link it.
 

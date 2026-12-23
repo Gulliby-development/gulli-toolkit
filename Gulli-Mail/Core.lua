@@ -546,8 +546,8 @@ function ns.MergeRealmless()
         local list, have = {}, {}
         for _, part in ipairs({ recent, ns.db.recent[r] or {} }) do
             for _, name in ipairs(part) do
-                if not have[name:lower()] and #list < RECENT_MAX then
-                    list[#list + 1] = name; have[name:lower()] = true
+                if not have[ns.Game.Fold(name)] and #list < RECENT_MAX then
+                    list[#list + 1] = name; have[ns.Game.Fold(name)] = true
                 end
             end
         end
@@ -630,17 +630,17 @@ end
 function ns.FixAltNames(alts)
     local single = {}
     for name in pairs(alts) do
-        if type(name) == "string" and not name:find(" ", 1, true) then single[name:lower()] = name end
+        if type(name) == "string" and not name:find(" ", 1, true) then single[ns.Game.Fold(name)] = name end
     end
     if not next(single) then return end
     local found, many = {}, {}
     for _, full in ipairs(knownNames()) do
         local first = full and full:match("^(%S+) %S")
-        local alt = first and single[first:lower()]
+        local alt = first and single[ns.Game.Fold(first)]
         if alt then
             local prev = found[alt]
             if not prev then found[alt] = full
-            elseif prev:lower() ~= full:lower() then many[alt] = true end
+            elseif ns.Game.Fold(prev) ~= ns.Game.Fold(full) then many[alt] = true end
         end
     end
     for alt, full in pairs(found) do
@@ -656,11 +656,11 @@ end
 -- Names for a new letter: the player's other characters on this realm and faction, then the
 -- recent recipients, friends and guild members. `filter` keeps the names that contain it.
 function ns.Names(filter)
-    local out, seen = {}, { [me():lower()] = true }
-    filter = filter and filter ~= "" and filter:lower() or nil
+    local out, seen = {}, { [ns.Game.Fold(me())] = true }
+    filter = filter and filter ~= "" and ns.Game.Fold(filter) or nil
     local function add(name, group)
         name = short(name)
-        local key = name and name:lower()
+        local key = name and ns.Game.Fold(name)
         if not name or name == "" or seen[key] then return end
         if filter and not key:find(filter, 1, true) then return end
         seen[key] = true
@@ -703,7 +703,7 @@ function ns.Remember(name)
     if not name or name == "" then return end
     local list = ns.db.recent[realm()] or {}
     ns.db.recent[realm()] = list
-    for i = #list, 1, -1 do if list[i]:lower() == name:lower() then table.remove(list, i) end end
+    for i = #list, 1, -1 do if ns.Game.Fold(list[i]) == ns.Game.Fold(name) then table.remove(list, i) end end
     table.insert(list, 1, name)
     while #list > RECENT_MAX do table.remove(list) end
 end
@@ -911,7 +911,7 @@ function ns.SubjectFor(copper)
     copper = math.floor(copper or 0)
     if GetCoinText then
         local t = GetCoinText(copper >= 10000 and copper - copper % 100 or copper, " ")
-        if type(t) == "string" and t ~= "" then return t:sub(1, 64) end
+        if type(t) == "string" and t ~= "" then return ns.Skin.Plain(t, 64) end
     end
     local g, sv, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
     local parts = {}
@@ -928,7 +928,7 @@ function ns.ItemSubject()
         local name, _, _, count = GetSendMailItem(j)
         if type(name) == "string" and name ~= "" then
             if type(count) == "number" and count > 1 then name = name .. " (" .. count .. ")" end
-            return name:sub(1, 64)
+            return ns.Skin.Plain(name, 64)
         end
     end
     return ""
@@ -1080,7 +1080,7 @@ function ns.ProfAlt(key)
     for name in pairs(alts) do names[#names + 1] = name end
     table.sort(names)
     for _, name in ipairs(names) do
-        if name:lower() ~= me():lower() then
+        if ns.Game.Fold(name) ~= ns.Game.Fold(me()) then
             local p = ns.ProfsOf(name)
             for _, line in ipairs(lines) do
                 local rank = p[line]
@@ -1117,7 +1117,7 @@ end
 function ns.RuleLetters()
     local out, claimed = {}, {}
     for _, r in ipairs(ns.Rules()) do
-        if not r.off and r.to ~= "" and r.to:lower() ~= me():lower() and r.to:lower() ~= (UnitName("player") or ""):lower() then
+        if not r.off and r.to ~= "" and ns.Game.Fold(r.to) ~= ns.Game.Fold(me()) and ns.Game.Fold(r.to) ~= ns.Game.Fold(UnitName("player") or "") then
             local e = { rule = r, to = r.to, kind = r.kind, items = {}, stacks = 0, total = 0 }
             for _, it in ipairs(ns.ItemsOfKind(r.kind)) do
                 local key = it.bag .. ":" .. it.slot
@@ -1201,7 +1201,7 @@ function ns.CycleRuleTo(r)
     local names = ns.OwnNames()
     if #names == 0 then return end
     local at = 0
-    for k, n in ipairs(names) do if n:lower() == (r.to or ""):lower() then at = k end end
+    for k, n in ipairs(names) do if ns.Game.Fold(n) == ns.Game.Fold(r.to or "") then at = k end end
     ns.SetRuleTo(r, names[at % #names + 1])
 end
 
@@ -1211,6 +1211,40 @@ ns.DEFAULTS = { panel = true }
 -- Settings of older versions: Take all takes everything, the subject is always filled. Dropped
 -- on load.
 local GONE = { "money", "sold", "bought", "expired", "player", "keepFree", "keepGold", "subject" }
+
+-- What is kept inside the saved tables, as the player's file has it: an entry of another kind is
+-- dropped, so one broken line never stops the mailbox.
+local function mendSaves(db)
+    local function keep(list, fits)
+        local out = {}
+        for _, v in ipairs(list) do if fits(v) then out[#out + 1] = v end end
+        return out
+    end
+    local function number(v) return type(v) == "number" and v == v end
+    local function text(v) return type(v) == "string" end
+    -- drops what is no table, `depth` levels deep
+    local function tables(t, depth)
+        for k, v in pairs(t) do
+            if type(v) ~= "table" then t[k] = nil elseif depth > 1 then tables(v, depth - 1) end
+        end
+    end
+    if not text(db.realm) then db.realm = nil end
+    tables(db.alts, 2)
+    tables(db.profs, 3)
+    tables(db.chars, 2)
+    for _, chars in pairs(db.chars) do
+        for _, c in pairs(chars) do
+            c.ends = keep(type(c.ends) == "table" and c.ends or {}, number)
+            if not number(c.seen) then c.seen = 0 end
+        end
+    end
+    tables(db.recent, 1)
+    for r, list in pairs(db.recent) do db.recent[r] = keep(list, text) end
+    db.log = keep(db.log, function(e)
+        return type(e) == "table" and number(e.t) and number(e.money) and number(e.items) and text(e.sender)
+    end)
+    db.rules = keep(db.rules, function(r) return type(r) == "table" and text(r.kind) and (r.to == nil or text(r.to)) end)
+end
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
@@ -1227,6 +1261,7 @@ f:SetScript("OnEvent", function(self, event, a1)
         if type(ns.db.rules) ~= "table" then ns.db.rules = {} end
         if type(ns.db.ruleOff) ~= "table" then ns.db.ruleOff = {} end
         if type(ns.db.profs) ~= "table" then ns.db.profs = {} end
+        mendSaves(ns.db)
         for _, k in ipairs(GONE) do ns.db[k] = nil end
         ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
         ns.MergeRealmless()

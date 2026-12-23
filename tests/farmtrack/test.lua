@@ -1089,4 +1089,123 @@ test("a broken save of the places and the vendor list is dropped, and the old wo
     ns.Refresh()
 end)
 
+test("a sale's money that comes just after the vendor closed is still the sale's", function()
+    Fake({ now = 0, money = 1000, items = FARM })
+    local ns = Load()
+    ns.SetPref("sales", false)
+    W.Loot(JUNK, 3)
+    W.Fire("MERCHANT_SHOW"); W.Loot(JUNK, -3); W.Fire("MERCHANT_CLOSED")
+    W.Money(300)
+    eq(ns.s.money, 0, "sales are off: no looted gold")
+    W.now = 10; W.Money(40)
+    eq(ns.s.money, 40, "a corpse later")
+    ns.SetPref("sales", true)
+    W.Fire("MERCHANT_SHOW"); W.Fire("MERCHANT_CLOSED")
+    W.Money(200)
+    eq(ns.s.money, 240); eq(ns.s.sold, 200, "counted as a sale")
+    W.now = 20
+    W.Fire("TRADE_SHOW"); W.Fire("TRADE_CLOSED")
+    W.Money(500)
+    eq(ns.s.money, 240, "a trade's gold is never farmed")
+end)
+
+test("a pause by hand stops crafting and what the auction costs too", function()
+    Fake({ now = 0, money = 10000, items = FARM, recipes = { [1001] = true }, bags = { [ORE] = 4 } })
+    local ns = Load()
+    ns.SetPref("mail", true)
+    ns.Pause()
+    W.Fire("UNIT_SPELLCAST_START", "player", "g", 1001)
+    W.Loot(ORE, -2); W.Loot(3860, 2)
+    eq(next(ns.s.made), nil); eq(next(ns.s.used), nil)
+    W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "g", 1001)
+    W.Fire("AUCTION_HOUSE_SHOW"); W.Money(-700); W.Fire("AUCTION_HOUSE_CLOSED")
+    eq(ns.s.spent, nil)
+    ns.Continue()
+    W.Fire("UNIT_SPELLCAST_START", "player", "g", 1001)
+    W.Loot(ORE, -2); W.Loot(3860, 2)
+    eq(ns.s.made[3860], 2); eq(ns.s.used[ORE], 2)
+end)
+
+test("a repair the guild paid is not taken from the next purchase", function()
+    Fake({ now = 0, money = 100000, items = FARM })
+    local ns = Load()
+    W.repair = 300; W.Fire("MERCHANT_SHOW")
+    W.repair = 0; W.Fire("UPDATE_INVENTORY_DURABILITY")
+    W.now = 30; W.Money(-5000)
+    W.RunTimers()
+    eq(ns.s.repair or 0, 0)
+    W.Fire("MERCHANT_CLOSED")
+    -- our own money, told just after the durability
+    W.repair = 200; W.Fire("MERCHANT_SHOW")
+    W.repair = 0; W.Fire("UPDATE_INVENTORY_DURABILITY")
+    W.Money(-200)
+    eq(ns.s.repair, 200)
+end)
+
+test("every bank tab WoW Forever has is read", function()
+    Fake({ now = 0 })
+    local ns = Load()
+    local idx = {}
+    for i = 1, 9 do idx["CharacterBankTab_" .. i], idx["AccountBankTab_" .. i] = 5 + i, 14 + i end
+    local enum, bags = Enum, C_Container
+    Enum = setmetatable({ BagIndex = idx }, { __index = enum })
+    C_Container = { GetContainerNumSlots = function(b) return b >= 6 and 1 or 0 end,
+                    GetContainerItemInfo = function(b) return { itemID = 1000 + b, stackCount = 1 } end }
+    local got = ns.ReadBank()
+    Enum, C_Container = enum, bags
+    for b = 6, 23 do eq(got[1000 + b], 1, "container " .. b) end
+end)
+
+test("saved numbers of the wrong shape are mended, the good ones stay", function()
+    Fake({ db = { hudHidden = true, panel = true, point = { 1, {}, "x" } },
+           cdb = { targets = { "x", { kind = "honor" }, { kind = "item" }, { kind = "item", id = CLOTH, goal = "y" } },
+                   s = { t = 1, items = { [CLOTH] = 3, [ORE] = "x", y = 1 }, made = 5, used = { [1] = {} }, money = "a",
+                         active = 0 / 0, lots = { [ORE] = 4 }, zones = { a = { items = 6 }, b = 7 }, reached = 1, sold = {},
+                         run = { key = "inst:1", items = "z", elapsed = {}, resumedAt = "q" } } } })
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", false, true); W.RunTimers()
+    eq(#ns.Targets(), 1); eq(ns.Targets()[1].id, CLOTH); eq(ns.Targets()[1].goal, nil)
+    eq(ns.s.items[CLOTH], 3); eq(ns.s.items[ORE], nil); eq(ns.s.money, 0)
+    eq(ns.db.point, nil)
+    W.Loot(CLOTH, 1); W.Money(5)
+    ns.Window():Show(); ns.Refresh()
+    assert(ns.Stats()); assert(ns.Summary()); assert(ns.WorthParts())
+end)
+
+test("a goal typed into a row goes to its own target when the row moves", function()
+    Fake({ now = 0 })
+    local ns = Load()
+    local edits, edit = {}, ns.Skin.Edit
+    ns.Skin.Edit = function(...) local e = edit(...); edits[#edits + 1] = e; return e end
+    ns.AddTarget("item", ORE); ns.AddTarget("item", CLOTH); ns.AddTarget("gold", nil, 12345)
+    ns.Window():Show(); ns.Refresh()
+    local goals = {}
+    for _, e in ipairs(edits) do if rawget(e, "hint") and rawget(e, "_OnEditFocusGained") and #goals < 3 then goals[#goals + 1] = e end end
+    local second = goals[2]
+    second:GetScript("OnEditFocusGained")(second)
+    second:SetText("40")
+    ns.RemoveTarget(1)
+    second:GetScript("OnEditFocusLost")(second)
+    eq(ns.Targets()[1].id, CLOTH); eq(ns.Targets()[1].goal, 40)
+    eq(ns.Targets()[2].goal, 12345, "gold keeps its own goal")
+    -- a look into the gold box and out changes nothing
+    ns.Refresh()
+    second:SetText("1")
+    second:GetScript("OnEditFocusGained")(second)
+    second:GetScript("OnEditFocusLost")(second)
+    eq(ns.Targets()[2].goal, 12345)
+end)
+
+test("Shift+click on an item reaches the box through the client's own link call", function()
+    Fake({})
+    local hooked
+    ChatFrameUtil = { InsertLink = function() end }
+    ChatEdit_InsertLink = ChatFrameUtil.InsertLink
+    hooksecurefunc = function(t, name) if t == ChatFrameUtil and name == "InsertLink" then hooked = true end end
+    local ns = Load()
+    ns.Window()
+    ChatEdit_InsertLink, ChatFrameUtil = nil, nil
+    eq(hooked, true)
+end)
+
 W.finish()

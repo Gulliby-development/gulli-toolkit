@@ -93,10 +93,12 @@ function ns.Tier(it)
 end
 
 -- The plan for `want` free slots: { merges, freedByMerges, items (ticked or not), free, total }.
-function ns.Plan(want)
+-- `noMerge` plans without merging stacks, for a caller that only sells or deletes.
+function ns.Plan(want, noMerge)
     local items = ns.Items()
     local free, total = ns.Space()
-    local merges, merged = ns.Merges(items)
+    local merges, merged = {}, 0
+    if not noMerge then merges, merged = ns.Merges(items) end
     local need = math.max(0, want - free - merged)
     local cands = {}
     for _, it in ipairs(items) do
@@ -160,10 +162,13 @@ function ns.Run(plan)
     local sold, deleted = 0, 0
     local selling = {}
     local first, fresh
+    local going = {}
     for _, it in ipairs(plan.items) do
         if it.checked then
-            local id, _, locked = slotInfo(it.bag, it.slot)
-            if id == it.id and not locked then
+            local id, count, locked = slotInfo(it.bag, it.slot)
+            going[it.bag .. ":" .. it.slot] = true
+            -- a stack that grew since the player saw it stays
+            if id == it.id and not locked and (count or 1) <= (it.count or count or 1) then
                 if ns.atMerchant and it.price > 0 then
                     selling[#selling + 1] = it
                     sold = sold + 1
@@ -186,7 +191,14 @@ function ns.Run(plan)
         if GetCursorInfo() then ClearCursor() end
     end
     if #selling > 0 then J.Sell(selling, nil, atMerchant) end
-    ns.StartMerges(plan.merges)
+    -- Never into or out of a stack that goes: what the player kept would go with it.
+    local moves = {}
+    for _, m in ipairs(plan.merges) do
+        if not going[m.from.bag .. ":" .. m.from.slot] and not going[m.to.bag .. ":" .. m.to.slot] then
+            moves[#moves + 1] = m
+        end
+    end
+    ns.StartMerges(moves)
     return sold, deleted
 end
 
@@ -209,9 +221,12 @@ function ns.ToSell(plan)
 end
 
 -- Moving items is not instant, so merges run one at a time on a short timer.
-local queue = {}
+-- A move whose slot is still locked (the one before it is on its way) is tried again.
+local MERGE_TRIES = 5
+local queue, merging = {}, false
 local function step()
     local m = table.remove(queue, 1)
+    merging = m ~= nil
     if not m then
         if ns.Refresh then ns.Refresh(true) end
         return
@@ -223,14 +238,16 @@ local function step()
         split(m.from.bag, m.from.slot, math.min(m.n, count or m.n))
         pickup(m.to.bag, m.to.slot)
         if GetCursorInfo() then ClearCursor() end
+    elseif id == m.id and toID == m.id and (locked or toLocked) and (m.tries or 0) < MERGE_TRIES then
+        m.tries = (m.tries or 0) + 1
+        table.insert(queue, 1, m)
     end
     C_Timer.After(0.3, step)
 end
 
 function ns.StartMerges(moves)
-    local idle = #queue == 0
     for _, m in ipairs(moves) do queue[#queue + 1] = m end
-    if idle and #queue > 0 then step() end
+    if not merging and #queue > 0 then step() end
 end
 
 -- Money for chat lines: the game layer's one rule (Game.lua), no copper from 1 gold up.
@@ -252,7 +269,7 @@ end
 -- candidates of a plan for n more slots (gray items first, else white gear).
 function ns.FreeItems(n)
     n = math.max(1, n or 1)
-    local plan, out = ns.Plan(ns.Space() + n), {}
+    local plan, out = ns.Plan(ns.Space() + n, true), {}
     for _, it in ipairs(plan.items) do
         if #out >= n then break end
         if it.checked and not it.ah then out[#out + 1] = it end
@@ -333,7 +350,7 @@ end
 function ns.FreeSome(items)
     local list = {}
     for _, it in ipairs(items) do
-        list[#list + 1] = { bag = it.bag, slot = it.slot, id = it.id, price = it.price, checked = true }
+        list[#list + 1] = { bag = it.bag, slot = it.slot, id = it.id, count = it.count, price = it.price, checked = true }
     end
     if #list == 0 then return 0, 0 end
     return ns.Run({ items = list, merges = {} })
@@ -355,7 +372,7 @@ local function inBagFrame(f)
         if not f then return false end
         local name = f.GetName and f:GetName()
         if type(name) == "string" then
-            name = name:lower()
+            name = ns.Game.Fold(name)
             for _, w in ipairs(BAG_FRAMES) do if name:find(w, 1, true) then return true end end
         end
         f = f.GetParent and f:GetParent()
@@ -488,6 +505,12 @@ function ns.OnBags()
     if ns.RefreshBank then ns.RefreshBank() end
 end
 
+-- The vendor closed, also when the player walked away and the client sent no MERCHANT_CLOSED.
+local function vendorClosed()
+    ns.atMerchant, J.atVendor = false, false
+    if ns.Refresh then ns.Refresh(false) end
+end
+
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
 ns.events = f -- the skin guards its start (S.GuardStart)
@@ -508,7 +531,7 @@ f:SetScript("OnEvent", function(self, event, a1, ...)
         self:RegisterEvent("UI_ERROR_MESSAGE")
         self:RegisterEvent("PLAYER_REGEN_DISABLED")
         self:RegisterEvent("MERCHANT_SHOW")
-        self:RegisterEvent("MERCHANT_CLOSED")
+        ns.Skin.ClosesWith("merchant", vendorClosed)
         -- bag changes come through the skin, after its one reading of the bags
         if ns.Skin and ns.Skin.OnBags then ns.Skin.OnBags("BagSpace", function() ns.OnBags() end) end
         self:RegisterEvent("LOOT_CLOSED")
@@ -558,7 +581,7 @@ f:SetScript("OnEvent", function(self, event, a1, ...)
         if ns.HideNext then ns.HideNext() end
         return
     end
-    ns.atMerchant = event == "MERCHANT_SHOW"
+    ns.atMerchant = true
     if ns.Refresh then ns.Refresh(false) end
 end)
 

@@ -311,7 +311,7 @@ local function fillName(r, e)
     r.entry = e
     local g = GROUP[e.group]
     -- the picked name: a dot and the chosen fill, never colour alone
-    r.picked = e.name:lower() == picked
+    r.picked = ns.Game.Fold(e.name) == picked
     r.dot:SetShown(r.picked)
     S.Fill(r, r.picked and SELECTED or S.CLEAR)
     r.text:SetText((r.picked and S.Hex(S.Accent()) .. e.name .. "|r" or e.name)
@@ -336,7 +336,7 @@ function ns.RefreshSend()
     local text, can, st = ns.SendLine()
     sendLine:SetText(text)
     sendBtn:SetEnabled(can and not ns.paused)
-    local now = st.to:lower()
+    local now = ns.Game.Fold(st.to)
     if now ~= picked then
         picked = now
         names:SetData(ns.Names(search and search:GetText()))
@@ -876,6 +876,9 @@ function ns.Refresh()
     stats:SetPoint("TOPRIGHT", under, "BOTTOMRIGHT", 0, -8)
 
     local list = ns.Letters()
+    -- a letter that came or went moves the numbers the ticks are kept by
+    if ns.lettersShown ~= #list then wipe(selected) end
+    ns.lettersShown = #list
     local n, keep = 0, {}
     for _, h in ipairs(list) do if selected[h.i] then n = n + 1; keep[h.i] = true end end
     for i in pairs(selected) do if not keep[i] then selected[i] = nil end end
@@ -884,7 +887,7 @@ function ns.Refresh()
     takeSel:SetText(L.TAKE_SELECTED:format(n))
     takeSel:SetEnabled(n > 0 and not ns.taking)
 
-    picked = ns.SendState().to:lower()
+    picked = ns.Game.Fold(ns.SendState().to)
     local nm = ns.Names(search and search:GetText())
     names:SetData(nm)
     noNames:SetShown(#nm == 0)
@@ -1071,6 +1074,21 @@ local function fillLog(r, e)
     r.text:SetText(S.Hex(S.FAINT) .. when .. "|r  " .. e.sender .. "  " .. table.concat(what, ", "))
 end
 
+-- A name being typed is saved before a click changes the list: the row may hold another rule after it.
+local function settle()
+    for _, r in ipairs(rulesList and rulesList.rows or {}) do
+        if r.to.HasFocus and r.to:HasFocus() then r.to:ClearFocus() end
+    end
+end
+-- A button of a row: its rule as it was clicked, once the typing is saved.
+local function ruleClick(fn)
+    return function(self, button)
+        local rule = self:GetParent().rule
+        settle()
+        if rule then fn(rule, button); ns.Refresh() end
+    end
+end
+
 -- A mailing rule: the kind (a click turns to the next, a right-click back), the recipient
 -- (typed, or the next own character from the button beside it), an on/off switch, and Remove
 -- for the player's own rules. The line under it says where a rule comes from.
@@ -1078,27 +1096,22 @@ local function makeRule(r)
     r.kind = S.Button(r, 150, 30)
     r.kind:SetPoint("TOPLEFT", 4, -6)
     r.kind:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    r.kind:SetScript("OnClick", function(self, button)
-        local rule = self:GetParent().rule
-        if rule and not rule.auto then ns.CycleRuleKind(rule.index, button == "RightButton"); ns.Refresh() end
-    end)
+    r.kind:SetScript("OnClick", ruleClick(function(rule, button)
+        if not rule.auto then ns.CycleRuleKind(rule.index, button == "RightButton") end
+    end))
     r.arrow = S.Text(r, 14, S.FAINT)
     r.arrow:SetPoint("LEFT", r.kind, "RIGHT", 6, 0)
     r.arrow:SetText("»")
     r.on = S.Switch(r)
     r.on:SetPoint("RIGHT", -4, 0)
-    r.on:SetScript("OnClick", function(self)
-        local rule = self:GetParent().rule
-        ns.SetRuleOn(rule, rule.off and true or false)
-        ns.Refresh()
-    end)
+    r.on:SetScript("OnClick", ruleClick(function(rule) ns.SetRuleOn(rule, rule.off and true or false) end))
     r.pick = S.Button(r, 30, 30)
     r.pick:SetPoint("RIGHT", r.on, "LEFT", -10, 0)
     r.pick:SetPoint("TOP", r.kind, "TOP")
     S.SetButtonIcon(r.pick, S.TAB.char)
     r.pick.btnIcon:ClearAllPoints()
     r.pick.btnIcon:SetPoint("CENTER")
-    r.pick:SetScript("OnClick", function(self) ns.CycleRuleTo(self:GetParent().rule); ns.Refresh() end)
+    r.pick:SetScript("OnClick", ruleClick(ns.CycleRuleTo))
     r.pick:SetScript("OnEnter", function(self)
         if GameTooltip and GameTooltip.SetOwner then
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -1116,7 +1129,7 @@ local function makeRule(r)
         local rule = self:GetParent().rule
         if rule and strtrim(self:GetText() or "") ~= (rule.to or "") then ns.SetRuleTo(rule, self:GetText()); ns.Refresh() end
     end
-    r.to:SetScript("OnEnterPressed", function(self) save(self); self:ClearFocus() end)
+    r.to:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
     r.to:SetScript("OnEditFocusLost", save)
     r.to:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
     r.why = S.Text(r, 12, S.FAINT)
@@ -1124,7 +1137,7 @@ local function makeRule(r)
     r.why:SetWordWrap(false)
     r.del = S.Ghost(S.FitButton(r, L.REMOVE, 20, 40))
     r.del:SetPoint("TOPRIGHT", r.pick, "BOTTOMRIGHT", 0, -2)
-    r.del:SetScript("OnClick", function(self) ns.RemoveRule(self:GetParent().rule.index); ns.Refresh() end)
+    r.del:SetScript("OnClick", ruleClick(function(rule) ns.RemoveRule(rule.index) end))
     r.why:SetPoint("RIGHT", r.del, "LEFT", -6, 0)
 end
 
@@ -1167,7 +1180,7 @@ local function buildSettings()
     card:SetHeight(h)
     local footer = S.Footer(settings)
     addBtn = footer:Add(S.Primary(S.FitButton(footer, L.ADD_RULE, 32, 140)))
-    addBtn:SetScript("OnClick", function() ns.AddRule(); ns.Refresh() end)
+    addBtn:SetScript("OnClick", function() settle(); ns.AddRule(); ns.Refresh() end)
     setPages = {}
     setTabs = S.PageTabs(body, { L.TAB_RULES, L.TAB_LOG }, math.floor((width - 4) / 2), function(i)
         for j, pg in ipairs(setPages) do pg:SetShown(i == j) end

@@ -83,6 +83,7 @@ local function fillPlanRow(r, row)
         r.name:SetPoint("LEFT", r.icon, "RIGHT", 8, 0)
         r.name:SetText(ns.ShortName(ns.DisplayName(row.e.crate)) .. (row.e.k > 1 and ("  #" .. row.e.k) or ""))
         if row.e.none then r.value:SetText(S.Hex(S.BAD) .. L.NO_PRICE .. "|r")
+        elseif row.e.buy == 0 then r.value:SetText(S.Hex(S.WARN) .. L.ON_WAY .. "|r")
         elseif row.e.cost == 0 then r.value:SetText(S.Hex(S.GOOD) .. L.FILLED .. "|r")
         else r.value:SetText(S.MoneyText(row.e.cost)) end
     elseif row.kind == "item" then
@@ -98,6 +99,7 @@ local function fillPlanRow(r, row)
         local parts = {}
         if x.bags > 0 then parts[#parts + 1] = L.FROM_BAGS:format(x.bags) end
         if x.bank > 0 then parts[#parts + 1] = S.Hex(S.WARN) .. L.FROM_BANK:format(x.bank) .. "|r" end
+        if x.mail > 0 then parts[#parts + 1] = S.Hex(S.WARN) .. L.FROM_MAIL:format(x.mail) .. "|r" end
         if x.buy > 0 then parts[#parts + 1] = L.TO_BUY:format(x.buy) end
         r.note:SetPoint("LEFT", r.name, "RIGHT", 8, 0)
         r.note:SetPoint("RIGHT", r.value, "LEFT", -8, 0)
@@ -125,7 +127,9 @@ function ns.PlanRows(plan)
     local rows, lines, ready = {}, {}, 0
     for _, line in ipairs(ns.source == "fill" and ns.buy.queue or {}) do lines[line.id] = line end
     for _, e in ipairs(plan and plan.crates or {}) do
-        local owned = not e.none and e.cost == 0
+        -- filled from the bags or the bank; what is still in the mail keeps its row
+        local owned = not e.none and e.buy == 0
+        for _, x in ipairs(owned and e.rows or {}) do if x.mail > 0 then owned = false end end
         if owned then ready = ready + 1 else rows[#rows + 1] = { kind = "crate", e = e } end
         if owned then -- nothing to show
         elseif
@@ -272,6 +276,7 @@ local function setBuyButton(plan, mine)
     label(buyBtn, mine and buyText() or (ns.CanBuy() and L.BUY_ASK or L.LIST), 160)
     buyBtn:SetEnabled(mine and plan ~= nil and #queue > 0 and b.phase ~= "done" and not busy
         and (not ns.CanBuy() and ns.HasAuctionator() or ns.atAH))
+    skipBtn:SetEnabled(b.phase ~= "buying")
     skipBtn:SetShown(mine and plan ~= nil and ns.CanBuy() and ns.Current() ~= nil and b.phase ~= "done")
 end
 

@@ -124,7 +124,7 @@ local function isCapitalCityZone(inFarm)
     if z == lastCityRaw then return lastCityResult end
     local trimmed = z:match("^%s*(.-)%s*$")
     local res = false
-    if trimmed and trimmed ~= "" then res = CAPITAL_CITIES[trimmed:lower()] == true end
+    if trimmed and trimmed ~= "" then res = CAPITAL_CITIES[ns.Game.Fold(trimmed)] == true end
     lastCityRaw, lastCityResult = z, res
     return res
 end
@@ -600,7 +600,7 @@ end
 
 -- A vendor opened or closed: the repair quote to compare a spend with.
 function ns.AtMerchant(on)
-    ns.repairPend = nil
+    ns.repairPend, ns.repairFell = nil, nil
     if not on then ns.repairQuote = nil return end
     local cost, ok = readRepairCost()
     ns.repairQuote = ok and cost or nil
@@ -621,6 +621,13 @@ end
 -- may tell of the durability a moment after the money.
 function ns.OnSpend(amount)
     if not ns.repairQuote then return end
+    local fell = ns.repairFell
+    ns.repairFell = nil
+    -- the durability came first: the quote fell already
+    if fell and mono() - fell.at <= ns.REPAIR_WAIT and fell.amount <= amount then
+        addRepair(fell.amount)
+        return
+    end
     local paid = repairPaid(amount)
     if paid > 0 then addRepair(paid)
     else ns.repairPend = { amount = amount, at = mono() } end
@@ -628,8 +635,14 @@ end
 
 function ns.OnDurability()
     local p = ns.repairPend
-    if not p then return end
-    if mono() - p.at > ns.REPAIR_WAIT then ns.repairPend = nil return end
+    if p and mono() - p.at > ns.REPAIR_WAIT then p, ns.repairPend = nil, nil end
+    if not p then
+        -- no money of ours went out: the guild paid, or its money comes a moment later. The quote
+        -- follows, so the next thing bought here is not taken for this repair.
+        local paid = repairPaid(math.huge)
+        if paid > 0 then ns.repairFell = { amount = paid, at = mono() } end
+        return
+    end
     local paid = repairPaid(p.amount)
     if paid > 0 then
         ns.repairPend = nil

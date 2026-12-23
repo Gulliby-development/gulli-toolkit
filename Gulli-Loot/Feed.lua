@@ -16,7 +16,6 @@ ns.FEED_KEEP = 20       -- lines kept for the total while they are not too old
 ns.FEED_SECONDS = 6     -- how long a line stays
 ns.FEED_FADE = 1.5      -- the last part of that it fades
 ns.FEED_MONEY_WAIT = 2  -- money that comes in this long after the loot closed still counts
-ns.FEED_STALE = 0.5     -- the facts of a line are read again this long after the bags or the log changed
 local ROW_H, ROW_H2, FOOT_H, PAD = 26, 40, 24, 6
 -- The panel keeps one width, the player's `feedWidth`: a longer line is cut with "...", and the
 -- row's tooltip has it whole.
@@ -300,7 +299,7 @@ function ns.FeedMoney(copper)
 end
 
 function ns.FeedEntries() trim(); return entries end
-function ns.FeedClear() wipe(entries); ns.FeedPaint() end
+function ns.FeedClear() wipe(entries); if frame then ns.FeedPaint() end end
 
 ---- Events --------------------------------------------------------------------------------
 
@@ -337,6 +336,8 @@ local function place()
     if p then frame:SetPoint(p[1], UIParent, p[2], p[3], p[4])
     else frame:SetPoint("RIGHT", UIParent, "CENTER", -180, -40) end
 end
+
+ns.PlaceFeed = place
 
 local function compact() return ns.db ~= nil and ns.db.feedCompact == true end
 

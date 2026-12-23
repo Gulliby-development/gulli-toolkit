@@ -29,19 +29,8 @@ local function minLevel(id)
     return req or 0
 end
 
--- The bank's containers: the bank tabs of the newer client, else the old bank and its bags.
-function ns.BankContainers()
-    local B = Enum and Enum.BagIndex
-    if B and B.CharacterBankTab_1 then
-        local out = {}
-        for i = 1, 6 do if B["CharacterBankTab_" .. i] then out[#out + 1] = B["CharacterBankTab_" .. i] end end
-        return out
-    end
-    local out = { BANK_CONTAINER or -1 }
-    local first = (NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4) + 1
-    for b = first, first + (NUM_BANKBAGSLOTS or 7) - 1 do out[#out + 1] = b end
-    return out
-end
+-- The bank's containers.
+ns.BankContainers = ns.Game.BankBags
 
 -- What Gulli Restock keeps in the bags (its list for this character), item id -> true.
 local function restocked()
