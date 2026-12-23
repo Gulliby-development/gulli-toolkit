@@ -36,6 +36,7 @@ C_DeathInfo
 C_EventUtils
 C_FriendList
 C_GossipInfo
+C_GuildInfo
 C_Item
 C_LootHistory
 C_MajorFactions
@@ -248,6 +249,7 @@ GetProfessions
 GetQuestDifficultyColor
 GetQuestGreenRange
 GetQuestID
+GetQuestItemInfo
 GetQuestItemLink
 GetQuestLogQuestText
 GetQuestLogRewardMoney
@@ -347,6 +349,7 @@ IsUsableSpell
 IsXPUserDisabled
 ItemLocation
 ItemRefTooltip
+LE_PARTY_CATEGORY_INSTANCE
 LOCALIZED_CLASS_NAMES_MALE
 LOOT_ITEM_SELF
 LOOT_ITEM_SELF_MULTIPLE
@@ -502,6 +505,7 @@ UnitName
 UnitOnTaxi
 UnitPVPRank
 UnitPlayerControlled
+UnitPopupSharedUtil
 UnitPower
 UnitPowerMax
 UnitPowerType
