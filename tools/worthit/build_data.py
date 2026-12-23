@@ -86,6 +86,10 @@ SPOTS = [
     # has the items.
     {"item": 284042, "what": "gear", "level": 60, "req": 54, "npc": 251461, "name": "Eluvi'tor"},
     {"item": 282291, "what": "pet", "level": 60, "req": 54, "npc": 251461, "name": "Shen'dorei Wisp"},
+    # Scarlet Hearthstone: a drop of High General Abbendis, a rare elite in Tyr's Hand (AllTheThings;
+    # umbralmarket.com/forever/secrets/scarlet-hearthstone). Wowhead has her as npc 243893 too,
+    # which QuestieDB has without a spawn.
+    {"item": 284164, "what": "toy", "level": 60, "req": 55, "npc": 10828},
 ]
 
 # Where a quest's work is when its objectives do not say (area, x, y): the Strahnbrad forge.
