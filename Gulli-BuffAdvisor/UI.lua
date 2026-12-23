@@ -1113,8 +1113,7 @@ end
 local function paintRaid()
     local fight = InCombatLockdown and InCombatLockdown()
     if not ns.raid or ns.raidStale then
-        ns.raidStale = nil
-        ns.RaidScan()
+        ns.RaidScan() -- clears raidStale once it really read the group
     end
     local data = ns.raid
     local in_group = grouped() and data ~= nil and data.total > 0
@@ -1560,7 +1559,7 @@ local function settingsPage(body, width)
     for i, c in ipairs(ns.CONTEXTS) do values[i] = c end
     local half = math.floor((width - S.GAP) / 2)
     conf.soon = S.Stepper(page.inner, function() return ns.db.soonMin end,
-        function(v) ns.SetPref("soonMin", v) end, 1, 0, 15, nil, 100)
+        function(v) ns.SetPref("soonMin", v) end, 1, 0, ns.SOON_MAX, nil, 100)
     local readyPost = sw("readyPost")
     readyPost.when = function() return ns.db.readyCard and true or false end
     local left, lh, lgrid = S.CompactCard(page.inner, half, {
