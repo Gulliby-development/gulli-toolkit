@@ -4,7 +4,7 @@ local _, ns = ...
 local L, S = ns.L, ns.Skin
 local floor = math.floor
 
-local W, PAD = 244, 12
+local W, PAD = 276, 12
 local THEN = 4          -- the stops shown after the next one
 local SKILL_H = 28
 local TURN_EVERY = 0.05 -- the arrow turns this often
