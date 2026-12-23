@@ -15,5 +15,3 @@ no-pause Gulli-Tooltip 1 only shows things or acts on a click, the game's switch
 no-pause Gulli-Treasury 1 only shows things or acts on a click, the game's switch turns it off
 no-pause Gulli-XP 1 only shows things or acts on a click, the game's switch turns it off
 own-name Gulli-Loot/Core.lua 1 the name came from UnitName itself
-waypoint-pile Gulli-CraftProfit/Scan.lua 2 only from the player's own click on a place, kept on purpose
-waypoint-pile Gulli-Treasury/Core.lua 2 only from the player's own click on a place, kept on purpose
