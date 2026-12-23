@@ -5760,4 +5760,142 @@ test("boss names: the game's own in every language of the client, ours in Polish
     eq(ns.Data.L, nil, "no other language in memory")
 end)
 
+test("the hub's switch: a paused journal shows, counts and leads nothing, and goes on where it was", function()
+    local reg
+    Fake({ level = 20, db = { tracker = "DM" } })
+    GulliToolkit = { Register = function(t) reg = t end }
+    local ns = Load()
+    GulliToolkit = nil
+    assert(type(reg.pause) == "function", "the hub gets a pause")
+    local money = 1000
+    GetMoney = function() return money end
+    GetInstanceInfo = function() return "The Deadmines", "party", 1, "", 5, 0, false, 36 end
+    W.instance = "party"
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    ns.db.tracker = "DM"
+    ns.RefreshTracker()
+    assert(ns.RunFrame():IsShown() and ns.TrackerFrame():IsShown(), "both trackers show")
+    local function loot(n) W.Fire("CHAT_MSG_MONEY", "x"); money = money + n; W.Fire("PLAYER_MONEY") end
+    loot(40)
+    eq(ns.RunTrackerView().money, 40)
+    ns.StartGuide("DM")
+    reg.pause(true)
+    assert(not ns.RunFrame():IsShown(), "paused: the run tracker hides")
+    assert(not ns.TrackerFrame():IsShown(), "and the quest tracker")
+    eq(ns.guide, nil, "nothing leads")
+    loot(500)
+    W.Fire("CHAT_MSG_SYSTEM", "The Deadmines has been reset.")
+    W.Fire("PLAYER_ENTERING_WORLD", false, true)
+    W.RunTimers()
+    assert(not ns.RunFrame():IsShown(), "still hidden after a reload's event")
+    reg.pause(false)
+    assert(ns.RunFrame():IsShown() and ns.TrackerFrame():IsShown(), "both are back")
+    eq(ns.RunTrackerView().money, 40, "what came meanwhile is not counted, what was counted stays")
+    loot(5)
+    eq(ns.RunTrackerView().money, 45)
+    GetMoney, GetInstanceInfo, W.instance = nil, nil, "none"
+end)
+
+test("broken saves: only what cannot be read is dropped, the journal opens", function()
+    Fake({ level = 60 })
+    local guid = UnitGUID("player")
+    GulliDungeonPrepDB = {
+        keys = "yes", mainOnly = 1, runHeight = "tall", hidden = 5, wish = { [1] = true, [2] = "x" },
+        notes = { n1 = "mine", n2 = {} }, kills = "x", slain = { [639] = 3, [640] = {} }, slainSeen = 7,
+        drops = { [639] = { [1] = 2, [3] = "x" }, [640] = 1 }, models = { [1] = "x" }, health = false,
+        ctype = 1, names = { [639] = 4 }, wing = "DME", rooms = { enUS = { ["Dire Maul"] = 3 }, deDE = 1 },
+        gates = { ["Dire Maul"] = "x" }, reals = { [guid] = 3 }, copies = { map = 1 }, tacAssign = { 5 },
+        tacOpen = "x", raidMaps = "x", inDemand = 4, tracker = {}, trackerPoint = { 1, 2 }, runPoint = "x",
+        trackerMax = {}, sort = {}, run = { key = "DM" }, runStat = { money = "x" },
+    }
+    local ns = Load()
+    local d = ns.db
+    eq(d.wish[1], true); eq(d.wish[2], nil)
+    eq(d.notes.n1, "mine"); eq(d.notes.n2, nil)
+    eq(d.slain[639], 3, "a good entry stays"); eq(d.slain[640], nil)
+    eq(d.drops[639][1], 2); eq(d.drops[639][3], nil); eq(d.drops[640], nil)
+    eq(d.run, nil); eq(d.runStat, nil); eq(d.tracker, nil); eq(d.trackerPoint, nil)
+    eq(ns.Get("mainOnly"), true, "a setting of another kind is its default again")
+    W.instance = "party"
+    GetInstanceInfo = function() return "The Deadmines", "party", 1, "", 5, 0, false, 36 end
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    ns.Toggle()
+    ns.NoteRunKill(ns.Bosses("DM")[1].npc)
+    ns.Reals("STRATU"); ns.Contents(ns.Dungeons(60), "level", 60)
+    W.RunTimers()
+    -- a sound save is untouched
+    Fake({ level = 60, db = { run = { key = "DM", at = 5, killed = { [644] = true }, each = { [644] = true } },
+                              trackerPoint = { "CENTER", "CENTER", 1, 2 }, runHeight = 300, keys = false } })
+    ns = Load()
+    eq(ns.db.run.killed[644], true); eq(ns.db.trackerPoint[3], 1); eq(ns.db.runHeight, 300); eq(ns.db.keys, false)
+    GetInstanceInfo, W.instance = nil, "none"
+end)
+
+test("a dungeon's reset never ends a raid's run: its kills go only with the lockout", function()
+    Fake({ level = 60 })
+    local ns = Load()
+    W.instance = "raid"
+    GetInstanceInfo = function() return "Hyjal Summit", "raid", 0, "", 20, 0, false, 9001 end
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    local first = ns.Bosses("HYJAL")[1]
+    assert(ns.NoteRunKill(first.npc), "a raid boss dies")
+    W.instance = "none"
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    W.Fire("CHAT_MSG_SYSTEM", "The Deadmines has been reset.")
+    assert(ns.RunKilled("HYJAL", first.npc), "the raid boss is still dead")
+    -- a dungeon's own run still goes
+    W.instance = "party"
+    GetInstanceInfo = function() return "The Deadmines", "party", 1, "", 5, 0, false, 36 end
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    local van = ns.Bosses("DM")[1]
+    ns.NoteRunKill(van.npc)
+    assert(ns.RunKilled("DM", van.npc))
+    W.Fire("CHAT_MSG_SYSTEM", "The Deadmines has been reset.")
+    assert(not ns.RunKilled("DM", van.npc), "the dungeon's marks go")
+    GetInstanceInfo, W.instance = nil, "none"
+end)
+
+test("an item is asked for once in a while, and never again once the server refused it", function()
+    Fake({ level = 20 })
+    local ns = Load()
+    local asked = {}
+    C_Item.RequestLoadItemDataByID = function(id) asked[id] = (asked[id] or 0) + 1 end
+    for _ = 1, 5 do ns.Loot("DM", {}) end
+    local id = next(asked)
+    assert(id, "the loot asks for its names")
+    for item, n in pairs(asked) do eq(n, 1, "item " .. item .. " asked once") end
+    W.Fire("GET_ITEM_INFO_RECEIVED", id, false)
+    W.now = W.now + ns.ASK_AGAIN + 1
+    ns.Loot("DM", {})
+    eq(asked[id], 1, "a refused item is left alone")
+    local again
+    for item, n in pairs(asked) do if item ~= id and n == 2 then again = true end end
+    assert(again, "the others are asked for again")
+end)
+
+test("a group the game made: a kill is told and a tactic posted on the instance channel", function()
+    Fake({ level = 60 })
+    local ns = Load()
+    LE_PARTY_CATEGORY_INSTANCE = 2
+    local grouped, raid = IsInGroup, IsInRaid
+    IsInGroup = function() return true end
+    IsInRaid = function() return true end
+    eq(ns.TacticChannel(), "INSTANCE_CHAT")
+    IsInGroup = function(kind) return kind == nil end
+    eq(ns.TacticChannel(), "RAID", "an ordinary raid")
+    LE_PARTY_CATEGORY_INSTANCE, IsInGroup, IsInRaid = nil, grouped, raid
+end)
+
+test("a burst of quest log and bag events draws the journal once", function()
+    Fake({ level = 20 })
+    local ns = Load()
+    W.RunTimers()
+    local draws = 0
+    ns.Refresh = function() draws = draws + 1 end
+    for _ = 1, 20 do W.Fire("QUEST_LOG_UPDATE"); W.Fire("BAG_UPDATE_DELAYED") end
+    eq(draws, 0)
+    W.RunTimers()
+    eq(draws, 1)
+end)
+
 W.finish()

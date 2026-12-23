@@ -46,7 +46,10 @@ function ns.Reset()
     if not ns.db then return end
     for k in pairs(ns.DEFAULTS) do ns.db[k] = nil end
     ns.db.hidden = {}
+    ns.db.sort, ns.db.raidSort, ns.db.trackerMax = nil, nil, nil
     if ns.Refresh then ns.Refresh() end
+    if ns.RefreshTracker then ns.RefreshTracker() end
+    if ns.RefreshRun then ns.RefreshRun(true) end
 end
 
 function ns.Hidden(id) return ns.db and ns.db.hidden and ns.db.hidden[id] == true end
@@ -76,11 +79,23 @@ ns.AreaName = areaName
 local function itemCount(id)
     return ((C_Item and C_Item.GetItemCount) or GetItemCount or function() return 0 end)(id) or 0
 end
+-- Asks the client for an item once per ASK_AGAIN seconds, and never again for one the server
+-- refused: each answer redraws the page, and a page that asks again on every draw never rests.
+ns.ASK_AGAIN = 30
+local askedAt = {}
+function ns.AskItem(id)
+    if not (id and C_Item and C_Item.RequestLoadItemDataByID) then return end
+    if ns.ItemRefused and ns.ItemRefused(id) then return end
+    local t = (GetTime and GetTime()) or 0
+    if askedAt[id] and t - askedAt[id] < ns.ASK_AGAIN then return end
+    askedAt[id] = t
+    C_Item.RequestLoadItemDataByID(id)
+end
 local function itemInfo(id)
     local get = (C_Item and C_Item.GetItemInfo) or GetItemInfo
     if not get then return nil end
     local name, link, quality, ilvl, _, _, _, _, equipLoc, icon, _, classID, subclassID = get(id)
-    if not name and C_Item and C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(id) end
+    if not name then ns.AskItem(id) end
     return name, link, quality, ilvl, equipLoc, icon, classID, subclassID
 end
 
@@ -1446,7 +1461,95 @@ function ns.Summary()
     return L.SUMMARY:format(ns.DungeonName(d), #q.log, #q.take), ns.Icon(d.key), stat
 end
 
-ns.ITEM_REFRESH = 0.5
+-- What entering the world or a zone asks for: the visit's numbers, the raid's lockout, the
+-- world map's page and the notices. ns.Pause runs it too when the module starts again.
+local function arrive(world)
+    if ns.RunEnter then ns.RunEnter(world == "loading") end
+    -- a raid's run follows its lockout (Map.lua): ask the game for the lockouts
+    if world and ns.AskRaidInfo then
+        if ns.RaidSync then ns.RaidSync() end
+        ns.AskRaidInfo()
+    end
+    if ns.Get("worldMap") and ns.HookWorldMap then ns.HookWorldMap() end
+    checkLeave()
+    if ns.CheckEnter then ns.CheckEnter() end
+end
+
+-- The hub's switch: a paused module notes nothing, tells nothing, leads nowhere, and its
+-- frames on the screen hide; the dungeon tracked and every number stay for when it goes on.
+function ns.Pause(on)
+    ns.paused = on and true or nil
+    if not ns.db then return end -- paused while loading: nothing runs yet
+    if on then
+        if ns.guide and ns.StopGuide then ns.StopGuide() end
+        if ns.WorldMapOff then ns.WorldMapOff() end
+        if ns.FillAssign then ns.FillAssign(nil) end
+        if ns.RunLeave then ns.RunLeave() end
+    else
+        wasInside = false -- a dungeon left meanwhile is no news
+        arrive("again")
+        if ns.Refresh then ns.Refresh() end
+    end
+    if ns.RefreshTracker then ns.RefreshTracker() end
+    if ns.RefreshRun then ns.RefreshRun(true) end
+end
+
+-- What a broken or an older save may hold in a place we read as something else: only that entry
+-- is dropped, everything else stays.
+local SAVED = {
+    -- every value of these tables is of one kind
+    values = { wish = "boolean", hidden = "boolean", notes = "string", kills = "number", slain = "number",
+               models = "number", health = "number", ctype = "number", names = "string", raidMaps = "number",
+               wing = "string", tacOpen = "boolean", drops = "table", reals = "table", rooms = "table",
+               gates = "table", tacAssign = "table", slainSeen = "string" },
+    -- and what the inner tables hold
+    inner = { drops = "number", reals = "number", rooms = "table", gates = "table", tacAssign = "string" },
+    plain = { tracker = "string", sort = "string", raidSort = "string", shelf = "string",
+              trackerMax = "number", inDemand = "table" },
+    points = { "trackerPoint", "runPoint" },
+}
+local function only(t, kind)
+    for k, v in pairs(t) do if type(v) ~= kind then t[k] = nil end end
+end
+function ns.Mend()
+    local d = ns.db
+    for k, v in pairs(ns.DEFAULTS) do
+        if d[k] ~= nil and type(d[k]) ~= type(v) then d[k] = nil end
+    end
+    for k, kind in pairs(SAVED.plain) do if type(d[k]) ~= kind then d[k] = nil end end
+    for k, kind in pairs(SAVED.values) do
+        if type(d[k]) ~= "table" then d[k] = nil
+        else
+            only(d[k], kind)
+            if SAVED.inner[k] then for _, t in pairs(d[k]) do only(t, SAVED.inner[k]) end end
+        end
+    end
+    for _, k in ipairs(SAVED.points) do
+        local p = d[k]
+        if not (type(p) == "table" and type(p[1]) == "string" and type(p[2] or "") == "string"
+            and type(p[3] or 0) == "number" and type(p[4] or 0) == "number") then d[k] = nil end
+    end
+    -- the run and its numbers: one without its dungeon, its time or its kills tells nothing
+    local r = d.run
+    if not (type(r) == "table" and type(r.key) == "string" and type(r.at) == "number"
+        and type(r.killed) == "table") then d.run = nil
+    else
+        if type(r.each) ~= "table" then r.each = nil end
+        if type(r.till) ~= "number" then r.till = nil end
+        if type(r.wingAt) ~= "number" then r.wing, r.wingAt = nil, nil end
+    end
+    local s = d.runStat
+    if not (type(s) == "table" and type(s.money) == "number" and type(s.xp) == "number"
+        and type(s.at) == "number") then d.runStat = nil
+    else
+        if type(s.last) ~= "number" then s.last = nil end
+        if type(s.items) ~= "table" then s.items = nil else only(s.items, "number") end
+    end
+    local c = d.copies
+    if not (type(c) == "table" and type(c.set) == "table") then d.copies = nil end
+end
+
+ns.ITEM_REFRESH, ns.REDRAW_WAIT = 0.5, 0.2
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
 ns.events = f -- the skin guards its start (S.GuardStart)
@@ -1455,6 +1558,7 @@ local function onEvent(self, event, a1, ...)
         if a1 ~= ADDON then return end
         if type(GulliDungeonPrepDB) ~= "table" then GulliDungeonPrepDB = {} end
         ns.db = GulliDungeonPrepDB
+        ns.Mend()
         if type(ns.db.hidden) ~= "table" then ns.db.hidden = {} end
         -- Frames on the screen start hidden: older saves hide the tracker once. The hub's
         -- Unlock mode places it, so it has no lock of its own.
@@ -1530,15 +1634,7 @@ local function onEvent(self, event, a1, ...)
     end
     if event == "ZONE_CHANGED_NEW_AREA" or event == "PLAYER_ENTERING_WORLD" then
         if event == "PLAYER_ENTERING_WORLD" then ns.here, ns.reloading = nil, (...) == true end
-        if ns.RunEnter then ns.RunEnter(event == "PLAYER_ENTERING_WORLD") end
-        -- a raid's run follows its lockout (Map.lua): ask the game for the lockouts
-        if event == "PLAYER_ENTERING_WORLD" and ns.AskRaidInfo then
-            if ns.RaidSync then ns.RaidSync() end
-            ns.AskRaidInfo()
-        end
-        if ns.Get("worldMap") and ns.HookWorldMap then ns.HookWorldMap() end
-        checkLeave()
-        if ns.CheckEnter then ns.CheckEnter() end
+        arrive(event == "PLAYER_ENTERING_WORLD" and "loading" or nil)
     end
     if event == "UPDATE_INSTANCE_INFO" then
         -- the lockouts were read again (ns.RaidSync forgets the old reading): the raid's
@@ -1583,12 +1679,12 @@ local function onEvent(self, event, a1, ...)
     end
     -- "<Instance> has been reset.": the run's marks go with the instance's bosses.
     if event == "CHAT_MSG_SYSTEM" then
-        if ns.IsResetText and ns.IsResetText(a1) and ns.ResetRun() and ns.Refresh then ns.Refresh() end
+        if ns.IsResetText and ns.IsResetText(a1) and ns.DungeonReset() and ns.Refresh then ns.Refresh() end
         return
     end
     -- The leader reset the instances: the game tells only the leader, Instance Limit tells us.
     if event == "CHAT_MSG_ADDON" then
-        if ns.IsGroupReset and ns.IsGroupReset(a1, ...) and ns.ResetRun() and ns.Refresh then ns.Refresh() end
+        if ns.IsGroupReset and ns.IsGroupReset(a1, ...) and ns.DungeonReset() and ns.Refresh then ns.Refresh() end
         -- a member killed a boss of this instance: it is dead in our run too
         if ns.OnGroupKill and ns.OnGroupKill(a1, ...) and ns.Refresh then ns.Refresh() end
         return
@@ -1642,11 +1738,24 @@ local function onEvent(self, event, a1, ...)
         end
         return
     end
+    -- These come in bursts (a login, a loot, a hand-in): one redraw for all of them.
+    if (event == "QUEST_LOG_UPDATE" or event == "BAG_UPDATE_DELAYED") and C_Timer and C_Timer.After then
+        if ns.redrawWaiting then return end
+        ns.redrawWaiting = true
+        C_Timer.After(ns.REDRAW_WAIT, function()
+            ns.redrawWaiting = nil
+            if ns.paused then return end
+            if ns.Refresh then ns.Refresh() end
+            if ns.RefreshTracker then ns.RefreshTracker() end
+        end)
+        return
+    end
     if ns.Refresh then ns.Refresh() end
     if ns.RefreshTracker then ns.RefreshTracker() end
 end
 -- Whatever the event changed, the run tracker draws once, a moment later (RunTracker.lua).
 f:SetScript("OnEvent", function(self, event, ...)
+    if ns.paused and event ~= "ADDON_LOADED" then return end
     onEvent(self, event, ...)
     if event ~= "ADDON_LOADED" and ns.RefreshRun then ns.RefreshRun() end
 end)
@@ -1756,6 +1865,7 @@ do
                      set = function(on) ns.Set("runTracker", on and true or false) end,
                      frame = function() return ns.RunFrame and ns.RunFrame() end } },
         reset = function() ns.Reset() end,
+        pause = function(on) ns.Pause(on) end,
         options = {
             { label = L.OPT_REMIND, tip = L.OPT_REMIND_D, icon = ns.OPT_ICON.remind,
               get = function() return ns.Get("remind") end, set = function(v) ns.Set("remind", v) end },

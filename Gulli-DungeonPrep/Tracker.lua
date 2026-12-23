@@ -618,7 +618,7 @@ end
 function ns.RefreshTracker()
     if not ns.db then return end
     local moving = ns.movingTracker
-    local key = ns.db.tracker
+    local key = not (ns.paused and not moving) and ns.db.tracker or nil
     -- In the Unlock mode with nothing to track, it shows the dungeon for the level, to be placed.
     if not key and moving then
         local s = ns.Suggest(UnitLevel("player") or 1)
