@@ -23,6 +23,7 @@ You ride through a zone and hope for a yellow dot. Gathering knows where herbs a
 - **Lead me.** The addon starts at the nearest point of the loop. A small panel shows the next place, how far it is and what grows there. The game's own waypoint stands on it. You can turn the loop around, skip a place, and leave the loop for a while: the panel shows the way back.
 - **Your skill in colours.** Every place shows if it gives skill always, often, rarely or never. The mark has a shape too, not only a colour. What you cannot gather yet stays hidden until you ask for it.
 - **On both maps.** The places and the loop are on the zone map and at the minimap. A place you gathered a moment ago stays pale and out of the loop for ten minutes.
+- **On the ground.** With the extra download **Gulli Gathering Ground**, the loop is a line of gold dots on the ground in front of you. Places near you get a ring and a light in the colour of your skill, with the price above. A blue way leads to the nearest one. Each part has its own switch.
 - **Farm map.** A key you set in Settings makes the minimap big and see-through, in the middle of the screen, so you see the road and the dots at once. It can open by itself when you mount. In a fight it hides or fades. A small cross closes it.
 - **Find Herbs and Find Minerals in turn.** The game can only search for one of them at a time. If you have both professions, the addon can change between them while you ride. This is off at first, because each change takes a global cooldown.
 - **Short reminders.** The search went off after a death. A looted body near you can be skinned. A trainer can teach you the next rank. Each one has its own switch.
@@ -39,6 +40,8 @@ You ride through a zone and hope for a yellow dot. Gathering knows where herbs a
 
 **By hand:** download `Gulli-Gathering-<version>-forever.zip` from the [releases](https://github.com/Gulliby-development/gulli-toolkit/releases) and unpack it into `Interface/AddOns`. Then type `/reload`.
 
+**Drawing on the ground** needs one more download, `Gulli-GatheringGround-<version>-forever.zip`, from the same page. It is about 54 MB, and 105 MB on the disk, because it holds the height of the land. It rarely changes. Runeloader installs it with the toolkit. Everything else works without it.
+
 ## How to use it
 
 1. Type `/ggt`. The zones that suit your skill are on the left.
@@ -53,6 +56,18 @@ Commands: `/ggt` opens the window, `/ggt lead` leads along the best loop of your
 <summary><b>I am at the place and nothing is there.</b></summary>
 
 The map shows places where a herb or an ore can grow. Not all of them have something at the same moment, and another player may have been faster. The game's yellow dot on the minimap shows what stands there now.
+</details>
+
+<details>
+<summary><b>Nothing is drawn on the ground.</b></summary>
+
+Open **Settings** and look at **Ground data**. If it says **Not installed**, you need the extra download. In caves, dungeons and on some steep places nothing is drawn, because the addon is not sure how high the ground is. While it draws, it uses the game's own waypoint. Your waypoint and your tracked quest come back when it stops.
+</details>
+
+<details>
+<summary><b>Does the ground data slow the game down?</b></summary>
+
+The game loads only the continent you are on, and only when something is drawn. That takes about 45 to 60 MB of memory. Without Herbalism, Mining or a loop nothing is loaded. If your device is slow, turn off **Loop**, **Places** and **Way to a place** in **Settings**.
 </details>
 
 <details>

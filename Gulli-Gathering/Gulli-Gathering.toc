@@ -10,7 +10,7 @@
 ## Notes-zhCN: 按你的技能在地图上显示草药和矿石，每个区域的采集路线，大型半透明采集地图，以及剥皮、寻找和训练提醒。 /ggt
 ## Notes-zhTW: 按你的技能在地图上显示草药和矿石，每个区域的采集路线，大型半透明采集地图，以及剥皮、寻找和训练提醒。 /ggt
 ## Author: Gulliby
-## Version: 1.0.0
+## Version: 1.1.0
 ## IconTexture: Interface\AddOns\Gulli-Gathering\icon
 ## OptionalDeps: Gulli-Toolkit, Gulli-CraftProfit, Gulli-VendorFlip, Auctionator, auxForever, NaowhForever, TradeSkillMaster, Hammerprice
 ## X-Gulli-Module: Gathering

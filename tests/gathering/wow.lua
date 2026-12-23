@@ -219,15 +219,18 @@ function Fake(spec)
     C_Map.CanSetUserWaypointOnMap = function() return true end
     UiMapPoint = { CreateFromCoordinates = function(id, x, y) return { map = id, x = x, y = y } end }
     -- what the game navigates to: a tracked quest goes before the waypoint
-    W.quest, W.onWaypoint = spec.quest or 0, false
+    W.quest, W.onWaypoint, W.flight = spec.quest or 0, false, nil
     C_SuperTrack = {
-        SetSuperTrackedUserWaypoint = function(on) W.onWaypoint = on and true or false end,
+        SetSuperTrackedUserWaypoint = function(on)
+            W.onWaypoint = on and true or false
+            if on then W.flight = nil end
+        end,
         IsSuperTrackingUserWaypoint = function() return W.onWaypoint and W.way ~= nil and W.quest == 0 end,
         GetSuperTrackedQuestID = function() return W.quest end,
         SetSuperTrackedQuestID = function(id) W.quest = id end,
-        GetSuperTrackedMapPin = function() return nil end,
-        SetSuperTrackedMapPin = function() end,
-        ClearSuperTrackedMapPin = function() end,
+        GetSuperTrackedMapPin = function() if W.flight then return 2, W.flight end end,
+        SetSuperTrackedMapPin = function(_, id) W.flight, W.onWaypoint = id, false end,
+        ClearSuperTrackedMapPin = function() W.flight = nil end,
     }
     W.Ground(spec)
     OpenWorldMap = function(id) W.tainted = id end
@@ -346,7 +349,7 @@ local function digits(v, n)
     end
     return out
 end
-function W.Flat(west, north, height, cells)
+function W.Flat(west, north, height, cells, taxi)
     local cx, cy = math.floor((west + 17100) / 64), math.floor((north + 17100) / 64)
     local keys = {}
     for y = cy - cells, cy + cells do
@@ -358,7 +361,7 @@ function W.Flat(west, north, height, cells)
     -- eight runs of 128 points tagged 4 (drawable)
     local tags = digits(8, 2) .. ("J/"):rep(8)
     return { complete = true, wc = #keys, wcells = list, walk = walk, sc = 0, scells = "", steep = "",
-             tc = #keys, tb = 5, tcells = list, tags = tags, taxi = {} }
+             tc = #keys, tb = 5, tcells = list, tags = tags, taxi = taxi or {} }
 end
 
 -- The camera of the fake game, and the frame it puts at the waypoint: always at the height of the player's feet.
@@ -378,11 +381,18 @@ function W.Project(east, north, up)
     local focal = SCREEN_H / 2 / math.tan(math.rad(FOV * 0.6) / 2)
     return SCREEN_W / 2 + focal * dot(right) / depth, SCREEN_H / 2 + focal * dot(top) / depth
 end
--- where the waypoint is in the world: east, north
+-- where what the game navigates to is in the world: east, north, height (a waypoint lies as high as the player's
+-- feet, a flight point where it is)
 function W.WayAt()
+    if W.quest ~= 0 then return nil end
+    if W.flight then
+        local t = GulliGroundData[W.world].taxi
+        for i = 1, #t, 4 do if t[i] == W.flight then return -t[i + 1], t[i + 2], t[i + 3] end end
+    end
+    if not W.onWaypoint then return nil end
     local z = W.way and W.zone and W.zone(W.way.map)
     if not z then return nil end
-    return -(z[3] - W.way.x * (z[3] - z[5])), z[2] - W.way.y * (z[2] - z[4])
+    return -(z[3] - W.way.x * (z[3] - z[5])), z[2] - W.way.y * (z[2] - z[4]), W.height
 end
 function W.Ground(spec)
     W.ground, W.loaded, W.errors, W.textures = spec.ground, {}, {}, {}
@@ -405,13 +415,13 @@ function W.Ground(spec)
     }
     local nav = W.stub()
     rawset(nav, "GetCenter", function()
-        local e, n = W.WayAt()
-        if e then return W.Project(e, n, W.height) end
+        local e, n, up = W.WayAt()
+        if e then return W.Project(e, n, up) end
     end)
     local function shows()
-        local e, n = W.WayAt()
+        local e, n, up = W.WayAt()
         local x, y = nil, nil
-        if e and W.quest == 0 and W.onWaypoint then x, y = W.Project(e, n, W.height) end
+        if e then x, y = W.Project(e, n, up) end
         return x ~= nil and x > 0 and x < SCREEN_W and y > 0 and y < SCREEN_H
     end
     C_Navigation = {
@@ -419,8 +429,8 @@ function W.Ground(spec)
         HasValidScreenPosition = shows,
         WasClampedToScreen = function() return not shows() end,
         GetDistance = function()
-            local e, n = W.WayAt()
-            return e and math.sqrt((e - W.east) ^ 2 + (n - W.north) ^ 2) or 0
+            local e, n, up = W.WayAt()
+            return e and math.sqrt((e - W.east) ^ 2 + (n - W.north) ^ 2 + (up - W.height) ^ 2) or 0
         end,
     }
     WorldFrame = W.stub()
