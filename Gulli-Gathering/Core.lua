@@ -180,8 +180,8 @@ function ns.Price(node)
     return prices[item] or nil
 end
 
--- What the character's Craft Profit route still needs: item -> count; empty without it. Kept for a
--- few seconds, since the window asks for every zone.
+-- What the character still needs: item -> count, of its Craft Profit route and its goals in Farm Tracker (the
+-- larger of the two); empty without both. Kept for a few seconds, since the window asks for every zone.
 local needs, needsAt
 function ns.Needs()
     local now = GetTime and GetTime() or 0
@@ -193,6 +193,17 @@ function ns.Needs()
         if ok and type(list) == "table" then
             for id, n in pairs(list) do
                 if type(id) == "number" and type(n) == "number" and n > 0 then needs[id] = n end
+            end
+        end
+    end
+    local ft = rawget(_G, "GulliFarmTrack")
+    if type(ft) == "table" and type(ft.Goal) == "function" then
+        for _, node in ipairs(ns.NODES) do
+            local id = node[4]
+            if id then
+                local ok, got, goal = pcall(ft.Goal, id)
+                local left = ok and type(got) == "number" and type(goal) == "number" and goal - got or 0
+                if left > (needs[id] or 0) then needs[id] = left end
             end
         end
     end

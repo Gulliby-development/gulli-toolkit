@@ -18,7 +18,7 @@ You ride through a zone and hope for a yellow dot. Gathering knows where herbs a
 
 ## Features
 
-- **Where to go.** All zones in one list, the best one first. Pick what counts: skill points, gold from the auction house, or what your route in Craft Profit still needs.
+- **Where to go.** All zones in one list, the best one first. Pick what counts: skill points, gold from the auction house, or what your route in Craft Profit and your goals in Farm Tracker still need.
 - **A loop for every zone.** Each zone has ready loops for herbs, for ore and for both. You see how many places a loop has and how long one round takes. Untick a herb or an ore you do not want, and the loop leaves its places out.
 - **Lead me.** The addon starts at the nearest point of the loop. A small panel shows the next place, how far it is and what grows there. The game's own waypoint stands on it. You can turn the loop around, skip a place, and leave the loop for a while: the panel shows the way back.
 - **Your skill in colours.** Every place shows if it gives skill always, often, rarely or never. The mark has a shape too, not only a colour. What you cannot gather yet stays hidden until you ask for it.
@@ -85,7 +85,7 @@ Prices come from an addon that reads the auction house, such as Gulli Vendor Fli
 <details>
 <summary><b>What does "For crafting" show?</b></summary>
 
-Zones with the herbs and ores your route in Gulli Craft Profit still needs. Calculate a route there first.
+Zones with the herbs and ores you still need: for your route in Gulli Craft Profit, or for a goal you set in Gulli Farm Tracker. Calculate a route or set a goal there first.
 </details>
 
 <details>

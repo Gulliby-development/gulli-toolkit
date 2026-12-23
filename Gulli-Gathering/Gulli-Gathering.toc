@@ -12,7 +12,7 @@
 ## Author: Gulliby
 ## Version: 1.1.0
 ## IconTexture: Interface\AddOns\Gulli-Gathering\icon
-## OptionalDeps: Gulli-Toolkit, Gulli-CraftProfit, Gulli-VendorFlip, Auctionator, auxForever, NaowhForever, TradeSkillMaster, Hammerprice
+## OptionalDeps: Gulli-Toolkit, Gulli-CraftProfit, Gulli-FarmTrack, Gulli-VendorFlip, Auctionator, auxForever, NaowhForever, TradeSkillMaster, Hammerprice
 ## X-Gulli-Module: Gathering
 ## SavedVariables: GulliGatheringDB
 ## SavedVariablesPerCharacter: GulliGatheringCharDB

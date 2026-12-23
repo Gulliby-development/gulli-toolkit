@@ -93,6 +93,22 @@ test("the zones for gold need prices, for crafting the plan", function()
     for _, r in ipairs(craft) do ok(ns.Routes.Count(r.map, node) > 0, r.name .. " has it") end
 end)
 
+test("a goal of Farm Tracker counts like a need, until it is reached", function()
+    local FakeApi = dofile("tests/fakeapis.lua")
+    Fake({ herb = 300 })
+    FakeApi.FarmTrack({ targets = { { kind = "item", id = 765, goal = 40 } }, s = { items = { [765] = 15 } } })
+    local ns = Enter()
+    eq(ns.Needs()[765], 25, "what is left")
+    ok(#ns.ZoneRows("craft") > 0, "zones")
+    FakeApi.FarmTrack({ targets = { { kind = "item", id = 765, goal = 40 } }, s = { items = { [765] = 40 } } })
+    W.Pass(6)
+    eq(ns.Needs()[765], nil, "reached")
+    GulliFarmTrack = { api = 1, Goal = function() error("boom") end }
+    W.Pass(6)
+    eq(next(ns.Needs()), nil, "it broke")
+    GulliFarmTrack = nil
+end)
+
 test("an odd answer of Craft Profit is no plan", function()
     for _, odd in ipairs({ "x", 5, { "a" }, { [765] = "many" }, { x = 1 } }) do
         Fake({ herb = 300, needs = odd })
