@@ -326,7 +326,10 @@ end
 local function result(pin)
     local r = { days = ns.PinDay(pin), n = 0, spent = 0, pouch = 0, rep = (pin.rep or 0) - (pin.repStart or 0) }
     for _, e in ipairs(ns.db and ns.db.history or {}) do
-        if e.at >= pin.at and (not pin.who or e.who == pin.who) then
+        -- by the character's GUID: two may share a first name (older entries have only the name)
+        local his
+        if e.key then his = e.key == pin.key else his = not pin.who or e.who == pin.who end
+        if e.at >= pin.at and his then
             r.n, r.spent, r.pouch = r.n + 1, r.spent + (e.paid or 0), r.pouch + (e.pouch or 0)
         end
     end
@@ -456,11 +459,15 @@ function ns.PinBuys(pin, scope)
     local function held(id)
         if stock[id] == nil then
             local b, k = ns.Stock(id)
-            stock[id] = b + (useBank and k or 0)
+            -- what waits in the mailbox is bought already
+            stock[id] = b + (useBank and k or 0) + (mine and ns.OnTheWay(id) or 0)
         end
         return stock[id]
     end
     local sealedHeld = ns.SealedHeld(useBank)
+    if mine then
+        for _, r in ipairs(ns.RANKS) do sealedHeld[r] = (sealedHeld[r] or 0) + ns.OnTheWay(ns.SealedOf(r)) end
+    end
     local logged = {}
     local out = { lines = {}, left = 0, planLeft = 0, pouch = 0, missing = 0, buy = { lines = {} } }
     local at = {}
