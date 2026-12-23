@@ -267,6 +267,16 @@ test("an item sold by hand twice is suggested, and can be added or dismissed", f
     eq(ns.db.manual[31], nil, "away from a vendor a right-click uses the item")
 end)
 
+test("a quest item sold at a vendor is never suggested", function()
+    Fake({ slots = { { 0, 1, 30, 1, 1 } }, prices = { [30] = 5 }, info = { [30] = { classID = 12, subclassID = 0 } },
+        db = { manual = { [30] = 5 } } })
+    local ns = Load()
+    eq(#ns.Suggestions(), 0, "also one an older version counted")
+    W.Fire("MERCHANT_SHOW")
+    W.hooks.UseContainerItem(0, 1)
+    eq(ns.db.manual[30], 5, "not counted")
+end)
+
 test("an unticked row is kept this session", function()
     Fake({ slots = { { 0, 1, 10, 1, 0 }, { 0, 2, 11, 1, 0 } }, prices = { [10] = 5, [11] = 5 } })
     local ns = Load()

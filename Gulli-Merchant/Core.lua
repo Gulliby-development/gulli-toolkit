@@ -219,8 +219,15 @@ end
 
 -- Learning: an item the player sells by hand at a vendor, LEARN times, is suggested for the
 -- "always sell" list. Only a suggestion: the player adds it in the window.
+-- What a sale never takes (quest items, keys, tools) is no suggestion either: Quest Cleaner sells
+-- quest items at a vendor by itself.
+local function neverSold(id)
+    local _, _, _, _, _, class, sub = ((C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant)(id)
+    return J.Never({ id = id, classID = class, subclassID = sub })
+end
+
 function ns.SoldByHand(id)
-    if not id or J.Selling() or J.IsAlways(id) or J.Protected(id) then return end
+    if not id or J.Selling() or J.IsAlways(id) or neverSold(id) then return end
     local _, _, quality = ((C_Item and C_Item.GetItemInfo) or GetItemInfo)(id)
     if quality == 0 then return end
     ns.db.manual[id] = (ns.db.manual[id] or 0) + 1
@@ -229,7 +236,7 @@ end
 function ns.Suggestions()
     local out = {}
     for id, n in pairs(ns.db.manual) do
-        if n >= LEARN and not J.IsAlways(id) and not ns.db.dismissed[id] and not J.Protected(id) then
+        if n >= LEARN and not J.IsAlways(id) and not ns.db.dismissed[id] and not neverSold(id) then
             out[#out + 1] = id
         end
     end

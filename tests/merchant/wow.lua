@@ -162,6 +162,10 @@ function Fake(spec)
         return "Item" .. id, nil, i.quality, i.ilvl, nil, nil, nil, 1, i.equipLoc, nil, W.prices[id] or 0, i.classID,
             i.subclassID
     end }
+    C_Item.GetItemInfoInstant = function(id)
+        local i = W.info[id] or {}
+        return id, nil, nil, i.equipLoc, nil, i.classID, i.subclassID
+    end
     W.bound = spec.bound or {}
     C_Item.IsBound = function(loc) return W.bound[loc.slot] or false end
     ItemLocation = { CreateFromBagAndSlot = function(_, b, s) return { bag = b, slot = s } end }
