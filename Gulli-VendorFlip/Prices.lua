@@ -88,6 +88,24 @@ function ns.NormalOf(market, id)
     return math.floor((days[mid] + days[mid + 1]) / 2)
 end
 
+-- A saved market as the file has it: entries that cannot be read are dropped. False when it is no
+-- market at all.
+function ns.MendMarket(market)
+    if type(market) ~= "table" or type(market.items) ~= "table" then return false end
+    if market.mats ~= nil and not ns.MendMarket(market.mats) then market.mats = nil end
+    if type(market.n) ~= "number" then market.n = 0 end
+    if type(market.at) ~= "number" then market.at = nil end
+    for id, e in pairs(market.items) do
+        if type(e) ~= "table" or type(e[1]) ~= "number" or type(e[2]) ~= "number" or not (e[2] > 0) then
+            market.items[id] = nil
+        else
+            if type(e[3]) ~= "number" then e[3] = 0 end
+            if type(e[4]) ~= "string" then e[4] = "" end
+        end
+    end
+    return true
+end
+
 -- Items nobody listed for PRICE_DROP days leave, so the saved list does not grow for ever.
 function ns.PrunePrices(market, day)
     if not market then return 0 end

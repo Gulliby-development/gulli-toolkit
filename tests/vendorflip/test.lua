@@ -1722,4 +1722,159 @@ test("a long deal list scrolls and keeps its place when it is filled again", fun
     eq(list.offset, 0)
 end)
 
+test("a scan that ends keeps the line bought meanwhile", function()
+    local w = Fake(market({ db = { minGain = 0 } }))
+    local ns = Load()
+    w.ScanAll(ns)
+    local belt = find(ns, BELT)
+    -- the next scan runs and finds neither of them
+    w.browse = { { FANG, 75 } }
+    w.searches = {}
+    assert(ns.Scan(true))
+    w.Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+    ns.Click(belt)
+    w.Fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 901)
+    w.now = w.now + ns.HOLD + 1
+    w.AnswerSearches()
+    for _ = 1, 3 do w.RunTimers() end
+    eq(ns.Scanning(), false, "the scan ended")
+    eq(find(ns, BELT), belt, "bought during the scan: shown as bought until the next one")
+    eq(find(ns, ORE), nil, "what it did not find is gone")
+end)
+
+test("two lots bought one after another are both searched again", function()
+    local PACK, SACK = 4245, 4246
+    local items = { [PACK] = { "Small Silk Pack", 1, 2000, 1, 1 }, [SACK] = { "Small Sack", 1, 3000, 1, 1 } }
+    local w = Fake({ items = items, money = 1000000, free = 10, browse = { { PACK, 1500 }, { SACK, 1600 } },
+                     lots = { [PACK] = { { 501, 3, 1500 } }, [SACK] = { { 601, 3, 1600 } } }, db = { minGain = 0 } })
+    local ns = Load()
+    w.ScanAll(ns)
+    local pack, sack = find(ns, PACK), find(ns, SACK)
+    ns.Click(pack)
+    w.Fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 501)   -- its search is on the way
+    ns.Click(sack)
+    w.Fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 601)
+    eq(pack.stale and sack.stale, true)
+    w.lots = { [PACK] = { { 502, 2, 1500 } }, [SACK] = { { 602, 2, 1600 } } }
+    w.Fire("ITEM_SEARCH_RESULTS_UPDATED", w.searches[#w.searches])
+    eq(w.searches[#w.searches].itemID, SACK, "the second one is asked after the first answer")
+    w.Fire("ITEM_SEARCH_RESULTS_UPDATED", w.searches[#w.searches])
+    eq(find(ns, PACK).auction, 502); eq(find(ns, PACK).stale, nil)
+    eq(find(ns, SACK).auction, 602); eq(find(ns, SACK).stale, nil)
+end)
+
+test("a search again that gets no answer is repeated, then the line leaves", function()
+    local PACK = 4245
+    local w = Fake({ items = { [PACK] = { "Small Silk Pack", 1, 2000, 1, 1 } }, money = 1000000, free = 10,
+                     browse = { { PACK, 1500 } }, lots = { [PACK] = { { 501, 3, 1500 } } }, db = { minGain = 0, scan = false } })
+    local ns = Load()
+    w.ScanAll(ns)
+    local sent = #w.searches
+    ns.Click(find(ns, PACK))
+    w.Fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 501)
+    for _ = 1, 10 do w.RunTimers() end
+    eq(#w.searches - sent, ns.REFETCH_TRIES)
+    eq(find(ns, PACK), nil, "no line that can never be clicked stays")
+end)
+
+test("a purchase never answered does not take the next one's confirmation", function()
+    local w = Fake(market({ db = { minGain = 0 } }))
+    local ns = Load()
+    w.ScanAll(ns)
+    local ore, fang = find(ns, ORE), find(ns, FANG)
+    ns.Click(ore); w.Fire("COMMODITY_PRICE_UPDATED", 5, 200); ns.Click(ore)
+    w.RunTimers() -- no answer, and none ever comes
+    w.now = w.now + ns.PENDING_MAX + 1
+    ns.Click(fang); w.Fire("COMMODITY_PRICE_UPDATED", 75, 900); ns.Click(fang)
+    w.Fire("COMMODITY_PURCHASE_SUCCEEDED")
+    eq(#ns.db.history, 1)
+    eq(ns.db.history[1].id, FANG, "what was bought is what is written down")
+    eq(ns.Owed()[ORE], nil)
+    eq(ns.Owed()[FANG], 12)
+end)
+
+test("the switch lets a purchase go, writes down a late confirmation and stops a sale", function()
+    local bags = {}
+    for i = 1, 40 do bags[i] = { ORE, 1 } end
+    local w = Fake(market({ db = { minGain = 0 }, bags = bags }))
+    GulliToolkit = { Register = function(o) W.reg = o end }
+    local ns = Load()
+    GulliToolkit = nil
+    w.ScanAll(ns)
+    local belt = find(ns, BELT)
+    ns.Click(belt)
+    W.reg.pause(true)
+    eq(ns.Busy(), false)
+    w.Fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 901)
+    eq(#ns.db.history, 1, "bought before the switch, so it is written down")
+    eq(ns.Owed()[BELT], 1)
+    w.Fire("AUCTION_HOUSE_CLOSED")
+    -- switched on at an open auction house and at an open vendor, it starts there
+    w.Fire("AUCTION_HOUSE_SHOW")
+    eq(ns.atAH, false)
+    W.reg.pause(false)
+    eq(ns.atAH, true)
+    w.Fire("AUCTION_HOUSE_CLOSED")
+    ns.Log(ORE, 40, 100, 400)
+    w.Fire("MERCHANT_SHOW")
+    ns.Sell()
+    local used = #w.used
+    assert(used > 0 and used < 40, "the sale runs in steps")
+    W.reg.pause(true)
+    for _ = 1, 5 do w.RunTimers() end
+    eq(#w.used, used, "nothing is sold after the switch")
+    eq(ns.Owed()[ORE], 40 - used, "what went before it is counted")
+end)
+
+test("a sale counts what went before the vendor closed", function()
+    local w = Fake(market({ bags = { { ORE, 20 } } }))
+    local ns = Load()
+    ns.Log(ORE, 20, 80, 200)
+    w.Fire("MERCHANT_SHOW")
+    ns.Sell()
+    eq(#w.used, 1)
+    w.Fire("MERCHANT_CLOSED")
+    w.RunTimers()
+    eq(ns.Owed()[ORE], nil, "else the player's own ore would be offered next time")
+    eq(ns.db.history[1].sold, 20)
+end)
+
+test("broken saved lists are mended and never stop the module", function()
+    local good = { at = 99000, id = ORE, n = 5, paid = 20, value = 50, who = "Player-1-0000000A" }
+    local w = Fake(market({ db = {
+        history = { good, "odd", { id = ORE }, { at = "x", id = ORE, n = 1, paid = 1, value = 1 }, { at = 1, id = ORE, n = 0, paid = 0, value = 0 } },
+        owed = { ["Player-1-0000000A"] = { [ORE] = 5, [FANG] = "x", odd = 2 }, x = 5 },
+        markets = { a = 5, b = {}, ["Realm|Alliance"] = { at = "x", items = { [ORE] = { 10, 4, 1, "" }, [FANG] = 7, [ROCK] = { "x" }, [BELT] = { 1157, 9 } },
+                    mats = { items = 3 } } } } }))
+    local ns = Load()
+    eq(ns.broken, nil)
+    w.Fire("PLAYER_LOGIN")
+    eq(#ns.db.history, 1)
+    eq(good.sold, 0)
+    eq(ns.db.markets.a, nil); eq(ns.db.markets.b, nil)
+    eq(ns.Market().items[FANG], nil); eq(ns.Market().items[ROCK], nil)
+    eq(ns.Market().mats, nil); eq(ns.Market().at, nil)
+    eq(ns.Owed()[ORE], 5); eq(ns.Owed()[FANG], nil)
+    ns.History("day"); ns.RealGain(ns.History("all")); ns.ToSell(); ns.Yields()
+    ns.Window(); ns.Toggle()
+    w.ScanAll(ns)
+end)
+
+test("too little money or a busy auction house does not take the deal off the list", function()
+    local PACK = 4245
+    local w = Fake({ items = { [PACK] = { "Small Silk Pack", 1, 2000, 1, 1 } }, money = 1000000, free = 10,
+                     browse = { { PACK, 1500 } }, lots = { [PACK] = { { 501, 1, 1500 } } }, db = { minGain = 0 } })
+    local ns = Load()
+    w.ScanAll(ns)
+    local line = find(ns, PACK)
+    Enum = Enum or {}
+    local old = Enum.AuctionHouseError
+    Enum.AuctionHouseError = { NotEnoughMoney = 0, ItemNotFound = 4 }
+    ns.Click(line); w.Fire("AUCTION_HOUSE_SHOW_ERROR", 0)
+    eq(line.state, nil); eq(ns.buy.err, "ERR_BUY")
+    ns.Click(line); w.Fire("AUCTION_HOUSE_SHOW_ERROR", 4)
+    eq(line.state, "gone")
+    Enum.AuctionHouseError = old
+end)
+
 W.finish()
