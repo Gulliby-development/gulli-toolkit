@@ -315,6 +315,7 @@ local function place()
     if p then frame:SetPoint(p[1], UIParent, p[2], p[3], p[4])
     else frame:SetPoint("TOP", UIParent, "TOP", 0, -180) end
 end
+ns.PlaceReal = place
 
 local function build()
     frame = CreateFrame("Frame", "GulliLootReal", UIParent)

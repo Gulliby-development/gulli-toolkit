@@ -968,4 +968,67 @@ test("junk rules keep gear whose look the player still collects", function()
     GulliToolkit = nil
 end)
 
+test("full bags with stacks to merge still offer an item for each slot the loot needs", function()
+    local b = { [0] = { size = 4, slots = { [1] = { id = 1, count = 3 }, [2] = { id = 2, count = 1 },
+        [3] = { id = 4, count = 5 }, [4] = { id = 4, count = 5 } } } }
+    Fake({ bags = b, items = ITEMS })
+    local ns = Load()
+    b[0].slots[1] = { id = 3, count = 1 } -- white gear goes only while slots are short
+    b[0].slots[2] = { id = 7, count = 1 }
+    eq(#ns.FreeItems(1), 1, "the notice does not merge, so the merge frees nothing for it")
+end)
+
+test("what the player kept is never merged into a stack that goes", function()
+    local b = { [0] = { size = 4, slots = { [1] = { id = 2, count = 1 }, [2] = { id = 4, count = 12 },
+        [3] = { id = 4, count = 5 } } } }
+    Fake({ bags = b, items = ITEMS })
+    local ns = Load()
+    local plan = ns.Plan(4)
+    for _, it in ipairs(plan.items) do it.checked = it.id == 2 or (it.id == 4 and it.count == 12) end
+    ns.Run(plan)
+    for _ = 1, 10 do W.RunTimers() end
+    eq(b[0].slots[3].count, 5, "the 5 cloth stay apart")
+    W.Click()
+    b[0].slots[2].count = 14 -- more was looted onto it since the preview
+    local _, deleted = ns.Run(plan)
+    eq(deleted, 0, "a stack that grew is not deleted")
+end)
+
+test("a merge waits for a locked slot", function()
+    local b = { [0] = { size = 4, slots = { [1] = { id = 4, count = 12 }, [2] = { id = 4, count = 5 } } } }
+    Fake({ bags = b, items = ITEMS })
+    local ns = Load()
+    local info, locked = C_Container.GetContainerItemInfo, true
+    C_Container.GetContainerItemInfo = function(...)
+        local i = info(...)
+        if i then i.isLocked = locked end
+        return i
+    end
+    ns.StartMerges((ns.Merges(ns.Items())))
+    eq(b[0].slots[1].count, 12)
+    locked = false
+    W.RunTimers()
+    eq(b[0].slots[1].count, 17)
+end)
+
+test("a vendor left without MERCHANT_CLOSED is closed", function()
+    Fake({ bags = bags(), items = ITEMS })
+    local ns = Load()
+    W.Fire("MERCHANT_SHOW")
+    eq(ns.atMerchant, true)
+    W.Fire("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", ns.Skin.PlaceKind("merchant"))
+    eq(ns.atMerchant, false); eq(ns.J.atVendor, false)
+end)
+
+test("the bank is every tab WoW Forever has, never the keyring", function()
+    Fake({})
+    local ns = Load()
+    local enum, idx = Enum, { Keyring = -1 }
+    for i = 1, 9 do idx["CharacterBankTab_" .. i] = 5 + i end
+    Enum = setmetatable({ BagIndex = idx }, { __index = enum })
+    local out = ns.BankContainers()
+    Enum = enum
+    eq(table.concat(out, " "), "6 7 8 9 10 11 12 13 14")
+end)
+
 W.finish()

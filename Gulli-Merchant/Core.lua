@@ -151,7 +151,9 @@ function ns.Repair(quiet)
     if not can or (cost or 0) <= 0 then return nil end
     if ns.db.guild and IsInGuild and IsInGuild() and CanGuildBankRepair and CanGuildBankRepair() then
         local limit = GetGuildBankWithdrawMoney and GetGuildBankWithdrawMoney() or 0
-        if limit == -1 or limit >= cost then
+        -- The rank's limit says nothing about what the guild bank holds.
+        local held = GetGuildBankMoney and GetGuildBankMoney()
+        if (limit == -1 or limit >= cost) and (not held or held >= cost) then
             RepairAllItems(true)
             ns.session.repair = ns.session.repair + cost
             ns.CountVisit("repair", 1, cost)
@@ -205,7 +207,7 @@ function ns.Visit()
         ns.SellJunk(function(sold, value)
             if short and sold > 0 then
                 -- The money of the sale comes a moment later.
-                C_Timer.After(STEP * 2, function() if J.atVendor then report(sold, value) end end)
+                C_Timer.After(STEP * 2, function() report(sold, value) end)
             else
                 report(sold, value)
             end
@@ -218,7 +220,7 @@ end
 -- Learning: an item the player sells by hand at a vendor, LEARN times, is suggested for the
 -- "always sell" list. Only a suggestion: the player adds it in the window.
 function ns.SoldByHand(id)
-    if not id or J.selling or J.IsAlways(id) or J.Protected(id) then return end
+    if not id or J.Selling() or J.IsAlways(id) or J.Protected(id) then return end
     local _, _, quality = ((C_Item and C_Item.GetItemInfo) or GetItemInfo)(id)
     if quality == 0 then return end
     ns.db.manual[id] = (ns.db.manual[id] or 0) + 1
@@ -249,11 +251,40 @@ end
 
 local function hookManualSales()
     local function onUse(bag, slot)
-        if ns.paused or not J.atVendor or J.selling then return end
+        if ns.paused or not J.atVendor or J.Selling() then return end
         ns.SoldByHand((J.SlotInfo(bag, slot)))
     end
     if C_Container and C_Container.UseContainerItem then hooksecurefunc(C_Container, "UseContainerItem", onUse)
     elseif UseContainerItem then hooksecurefunc("UseContainerItem", onUse) end
+end
+
+-- A saved number, or 0 when the save holds something else.
+local function num(v) return type(v) == "number" and v == v and math.abs(v) < math.huge and v or 0 end
+
+-- The visits, the totals and the counts of sales by hand, as the player's file has them.
+local function mendCounts(db)
+    if type(db.manual) ~= "table" then db.manual = {} end
+    for id, n in pairs(db.manual) do
+        if type(id) ~= "number" or type(n) ~= "number" then db.manual[id] = nil end
+    end
+    local visits = {}
+    if type(db.visits) == "table" then
+        for _, v in ipairs(db.visits) do
+            if type(v) == "table" then
+                visits[#visits + 1] = { at = num(v.at), who = type(v.who) == "string" and v.who or nil,
+                    sold = num(v.sold), value = num(v.value), repair = num(v.repair) }
+            end
+        end
+    end
+    db.visits = visits
+    local t = type(db.total) == "table" and db.total or {}
+    db.total = { sold = num(t.sold), value = num(t.value), repair = num(t.repair), visits = num(t.visits) }
+end
+
+-- The vendor closed, also when the player walked away and the client sent no MERCHANT_CLOSED.
+local function vendorClosed()
+    ns.atVendor, J.atVendor = false, false
+    if ns.Refresh then ns.Refresh() end
 end
 
 local f = CreateFrame("Frame")
@@ -266,23 +297,19 @@ f:SetScript("OnEvent", function(self, event, a1)
         ns.db = GulliMerchantDB
         ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
         if type(ns.db.junk) ~= "table" then ns.db.junk = {} end
-        if type(ns.db.manual) ~= "table" then ns.db.manual = {} end
         if type(ns.db.dismissed) ~= "table" then ns.db.dismissed = {} end
-        if type(ns.db.visits) ~= "table" then ns.db.visits = {} end
-        local t = ns.db.total or {}
-        ns.db.total = { sold = t.sold or 0, value = t.value or 0, repair = t.repair or 0, visits = t.visits or 0 }
+        mendCounts(ns.db)
         J.Attach(ns.db.junk)
         J.OnChange(function() if ns.Refresh then ns.Refresh() end end)
         J.InstallMarks({ JUNK_TIP = L.JUNK_TIP, ALWAYS_TIP = L.ALWAYS_TIP, MARKED = L.MARKED, UNMARKED = L.UNMARKED })
         hookManualSales()
         self:RegisterEvent("MERCHANT_SHOW")
-        self:RegisterEvent("MERCHANT_CLOSED")
+        ns.Skin.ClosesWith("merchant", vendorClosed)
         self:RegisterEvent("BAG_UPDATE_DELAYED")
         self:RegisterEvent("UPDATE_INVENTORY_DURABILITY")
         return
     end
-    -- Paused from the hub: only the closing events still run, so nothing stays open.
-    if ns.paused and not event:find("_CLOSED$") then return end
+    if ns.paused then return end
     if event == "MERCHANT_SHOW" then
         ns.atVendor = true
         J.atVendor = true
@@ -290,9 +317,6 @@ f:SetScript("OnEvent", function(self, event, a1)
         if ns.ShowVendorButton then ns.ShowVendorButton() end
         -- Shift skips everything once.
         if not (IsShiftKeyDown and IsShiftKeyDown()) then ns.Visit() end
-    elseif event == "MERCHANT_CLOSED" then
-        ns.atVendor = false
-        J.atVendor = false
     end
     if ns.Refresh then ns.Refresh() end
 end)

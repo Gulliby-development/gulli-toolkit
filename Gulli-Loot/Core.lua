@@ -7,6 +7,8 @@ local ADDON, ns = ...
 local L = ns.L
 
 ns.ROLL = { pass = 0, need = 1, greed = 2 }
+-- For an item whose look the player can collect the game shows this in place of Greed.
+ns.TRANSMOG = 4
 ns.ROLL_NAME = { [0] = "pass", [1] = "need", [2] = "greed" }
 -- For a quality or a type. "safe" is Need when the item fits you (you can need it and, for
 -- gear, it beats what you wear), else Greed. Need on everything is only an item's own rule.
@@ -40,7 +42,7 @@ local SLOTS = {
     INVTYPE_WRIST = { 9 }, INVTYPE_HAND = { 10 }, INVTYPE_FINGER = { 11, 12 }, INVTYPE_TRINKET = { 13, 14 },
     INVTYPE_CLOAK = { 15 }, INVTYPE_WEAPON = { 16, 17 }, INVTYPE_2HWEAPON = { 16 }, INVTYPE_WEAPONMAINHAND = { 16 },
     INVTYPE_WEAPONOFFHAND = { 17 }, INVTYPE_SHIELD = { 17 }, INVTYPE_HOLDABLE = { 17 }, INVTYPE_RANGED = { 18 },
-    INVTYPE_RANGEDRIGHT = { 18 }, INVTYPE_THROWN = { 18 },
+    INVTYPE_RANGEDRIGHT = { 18 }, INVTYPE_THROWN = { 18 }, INVTYPE_RELIC = { 18 },
 }
 
 local function protected(id)
@@ -77,13 +79,63 @@ function ns.Upgrade(item, id)
     local slots = equip and SLOTS[equip]
     local lvl = itemLevel(item)
     if not slots or not lvl then return false end
+    local main = GetInventoryItemLink and GetInventoryItemLink("player", 16)
+    local mainEquip = main and select(2, itemClass(main))
+    -- a weapon for the off hand is of use only to a character that can hold two
+    local oneHand = CanDualWield and not CanDualWield() and (equip == "INVTYPE_WEAPON" or equip == "INVTYPE_WEAPONOFFHAND")
     for _, slot in ipairs(slots) do
-        local worn = GetInventoryItemLink and GetInventoryItemLink("player", slot)
-        if not worn then return true end
-        local w = itemLevel(worn)
-        if w and lvl > w then return true end
+        if not (slot == 17 and oneHand) then
+            local worn = GetInventoryItemLink and GetInventoryItemLink("player", slot)
+            -- the off hand is empty beside a two-hander: the item has to beat that weapon
+            if slot == 17 and not worn and mainEquip == "INVTYPE_2HWEAPON" then worn = main end
+            if not worn then return true end
+            local w = itemLevel(worn)
+            if w and lvl > w then return true end
+        end
     end
     return false
+end
+
+local QUALITY = { [0] = "pass", [1] = "ask", [2] = "ask" }
+local POINT = { TOPLEFT = true, TOP = true, TOPRIGHT = true, LEFT = true, CENTER = true, RIGHT = true,
+                BOTTOMLEFT = true, BOTTOM = true, BOTTOMRIGHT = true }
+local function validPoint(p)
+    return type(p) == "table" and POINT[p[1]] and POINT[p[2]] and type(p[3]) == "number" and type(p[4]) == "number"
+end
+
+-- The player's file may be broken: what the rules cannot read goes, the rest stays.
+local function mendSaves(db, cdb)
+    local known = { ask = true, need = true, safe = true, greed = true, pass = true }
+    if type(db.quality) ~= "table" then
+        db.quality = {}
+        for q, rule in pairs(QUALITY) do db.quality[q] = rule end
+    end
+    for _, key in ipairs({ "quality", "types", "items" }) do
+        if type(db[key]) ~= "table" then db[key] = {} end
+        for id, rule in pairs(db[key]) do
+            if type(id) ~= "number" or not known[rule] or (key == "items" and rule == "safe") then db[key][id] = nil end
+        end
+    end
+    local log = {}
+    for _, e in ipairs(type(db.log) == "table" and db.log or {}) do
+        if type(e) == "table" and #log < ns.LOG_MAX then
+            if type(e.id) ~= "number" then e.id = nil end
+            if type(e.link) ~= "string" then e.link = nil end
+            if type(e.quality) ~= "number" then e.quality = nil end
+            if not known[e.rule] then e.rule = nil end
+            if type(e.reason) ~= "string" then e.reason = nil end
+            if type(e.winner) ~= "string" then e.winner = nil end
+            if type(e.t) ~= "number" then e.t = 0 end
+            log[#log + 1] = e
+        end
+    end
+    db.log = log
+    for _, key in ipairs({ "lootPoint", "rollPoint", "feedPoint", "realPoint" }) do
+        if not validPoint(db[key]) then db[key] = nil end
+    end
+    if type(db.realLearned) ~= "table" then db.realLearned = nil end
+    if type(cdb.realGot) ~= "table" then cdb.realGot = {} end
+    for id, t in pairs(cdb.realGot) do if type(t) ~= "number" then cdb.realGot[id] = nil end end
 end
 
 -- Older saves: the two green switches became the "safe" rule for green, "need" for a whole
@@ -157,19 +209,22 @@ end
 local pending = {}
 
 function ns.OnRoll(rollID)
-    local _, name, _, quality, bop, canNeed, canGreed = GetLootRollItemInfo(rollID)
+    pending[rollID] = nil -- the game uses the numbers again: an older roll answers nothing here
+    local _, name, _, quality, bop, canNeed, canGreed, _, _, _, _, _, canTransmog = GetLootRollItemInfo(rollID)
     local link = GetLootRollItemLink(rollID)
     local id = link and tonumber(link:match("item:(%d+)"))
     local rule, reason
     if IsShiftKeyDown and IsShiftKeyDown() then
         reason = "shift"
     else
-        rule, reason = ns.Decide(id, quality, bop, canNeed, canGreed, link)
+        rule, reason = ns.Decide(id, quality, bop, canNeed, canGreed or canTransmog, link)
     end
     log({ id = id, link = link or name, quality = quality, rule = rule, reason = reason, t = time and time() or 0 })
     if not rule then return nil end
-    pending[rollID] = ns.ROLL[rule]
-    RollOnLoot(rollID, ns.ROLL[rule])
+    local roll = ns.ROLL[rule]
+    if rule == "greed" and canTransmog then roll = ns.TRANSMOG end
+    pending[rollID] = roll
+    RollOnLoot(rollID, roll)
     report(rule, link or name or "?")
     return rule
 end
@@ -318,12 +373,9 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
         if a1 ~= ADDON then return end
         if type(GulliLootDB) ~= "table" then GulliLootDB = {} end
         ns.db = GulliLootDB
-        ns.db.quality = ns.db.quality or { [0] = "pass", [1] = "ask", [2] = "ask" }
-        if type(ns.db.items) ~= "table" then ns.db.items = {} end
-        if type(ns.db.types) ~= "table" then ns.db.types = {} end
-        if type(ns.db.log) ~= "table" then ns.db.log = {} end
         if type(GulliLootCharDB) ~= "table" then GulliLootCharDB = {} end
         ns.cdb = GulliLootCharDB
+        mendSaves(ns.db, ns.cdb)
         -- Before the switch, a placed roll frame was moved: it stays so.
         if ns.db.rollMove == nil and ns.db.rollPoint then ns.db.rollMove = true end
         ns.Migrate(ns.db)
@@ -521,9 +573,15 @@ do
         reset = function()
             if not ns.db then return end
             for k in pairs(ns.db) do ns.db[k] = nil end
-            ns.db.quality = { [0] = "pass", [1] = "ask", [2] = "ask" }
-            ns.db.items, ns.db.types, ns.db.log = {}, {}, {}
+            mendSaves(ns.db, ns.cdb)
             for k, v in pairs(ns.DEFAULTS) do ns.db[k] = v end
+            -- what is on the screen follows at once, not after the next reload
+            if ns.ApplyWindow then ns.ApplyWindow() end
+            if ns.PlaceRolls then ns.PlaceRolls() end
+            if ns.SetFeed then ns.SetFeed(ns.db.feed) end
+            if ns.SetRollers then ns.SetRollers(ns.db.rollers) end
+            if ns.SetReal then ns.SetReal(ns.db.real) end
+            for _, place in ipairs({ "PlaceLoot", "PlaceFeed", "PlaceReal" }) do if ns[place] then ns[place]() end end
             if ns.Refresh then ns.Refresh() end
         end,
     })

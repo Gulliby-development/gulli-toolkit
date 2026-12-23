@@ -149,10 +149,16 @@ function Fake(spec)
         GetItemIconByID = function() return 1 end,
         GetItemInfo = function(id)
             local it = W.items[id] or {}
+            if it.unloaded then return nil end
             return "Item" .. id, nil, 1, nil, it.minLevel or 0, nil, nil, it.stack or 20, nil, nil, 1,
                 it.classID or 0, it.subclassID or 0
         end,
     }
+    C_Item.GetItemInfoInstant = function(id)
+        local it = W.items[id] or {}
+        return id, nil, nil, nil, 1, it.classID or 0, it.subclassID or 0
+    end
+    ChatFrameUtil = nil
     BANK_CONTAINER, NUM_BAG_SLOTS, NUM_BANKBAGSLOTS = -1, 4, 1
     C_Container = {
         GetContainerNumSlots = function(bag)

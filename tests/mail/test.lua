@@ -790,6 +790,32 @@ test("the player's rules come first, a default can go off and comes back", funct
     eq(#ns.RuleLetters(), 0, "nothing goes to the character playing, and the default stays behind the own rule")
 end)
 
+test("a name typed in one rule never lands in another when the list changes under it", function()
+    Fake({ db = { rules = { { kind = "cloth", to = "Amy" }, { kind = "herb", to = "Bob" }, { kind = "ore", to = "Cy" } } } })
+    local ns = Load()
+    ns.Toggle()
+    local rows = {}
+    for _, fr in ipairs(W.frames) do
+        local rule = rawget(fr, "rule")
+        if type(rule) == "table" and rule.index then rows[rule.index] = fr end
+    end
+    -- the box of the second rule has the keyboard
+    local box, text, focus = rows[2].to, "Dora", true
+    for _, r in ipairs(rows) do
+        local function row() return r end
+        r.to.GetParent, r.del.GetParent = row, row
+    end
+    box.HasFocus = function() return focus end
+    box.GetText = function() return text end
+    box.SetText = function(_, t) text = t end
+    box.ClearFocus = function(self) if focus then focus = false; self:GetScript("OnEditFocusLost")(self) end end
+    rows[1].del:GetScript("OnClick")(rows[1].del)
+    eq(#ns.db.rules, 2)
+    eq(ns.db.rules[1].kind, "herb"); eq(ns.db.rules[1].to, "Dora", "the rule it was typed for")
+    eq(ns.db.rules[2].to, "Cy", "the rule that took the row keeps its name")
+    eq(text, "Cy", "and the box shows it")
+end)
+
 test("fill puts one letter of a rule together, up to twelve; the player sends it", function()
     local bag = {}
     for i = 1, 14 do bag[i] = { id = 10 } end
@@ -1214,6 +1240,61 @@ test("a profession slot the character lacks hides none of the others", function(
     local mine = ns.db.profs.Realm.Alliance.Tester
     eq(mine[197], 210)
     eq(mine[356], 40)
+end)
+
+test("broken entries inside the saved tables never stop the mailbox", function()
+    Fake({ inbox = { { sender = "A", money = 500 } }, db = { realm = {},
+        alts = { TestRealm = 5, Other = { Alliance = "x" } },
+        chars = { TestRealm = { Alt = { ends = { "soon", 100000 + 86400 } }, Bad = 7, Odd = { ends = 3 } } },
+        recent = { TestRealm = { 5, "Bob", {} }, Other = 1 },
+        rules = { 3, { kind = 5 }, { kind = "cloth", to = "Alt" } }, profs = { TestRealm = 1 },
+        log = { 1, { sender = "A" }, { t = 1, sender = "B", kind = "player", items = 1, money = 0 } } } })
+    GetRealmName = function() return "TestRealm" end
+    local ns = Load()
+    W.Fire("PLAYER_LOGIN")
+    W.Fire("MAIL_SHOW")
+    ns.TakeAll()
+    W.Drain()
+    eq(#ns.db.rules, 1); eq(#ns.db.log, 2); eq(ns.db.log[2].sender, "B")
+    eq(ns.OthersExpiring()[1].name, "Alt")
+    ns.Remember("bob")
+    eq(#ns.db.recent.TestRealm, 2) -- the letter's sender and Bob, once
+    ns.Names(); ns.Rules(); ns.RuleLetters()
+    ns.Toggle()
+end)
+
+test("a long subject is cut between letters, never inside one", function()
+    Fake({})
+    local ns = Load()
+    GetSendMailItem = function(j) if j == 1 then return "a" .. ("\208\182"):rep(40), 1, 1, 1 end end
+    local s = ns.ItemSubject()
+    eq(#s, 63)
+    eq(s:byte(#s), 182)
+end)
+
+test("a new letter moves the numbers, so the ticks go instead of ticking another letter", function()
+    Fake({ inbox = { { sender = "A", money = 100 }, { sender = "B", money = 200 } } })
+    local ns = Load()
+    local rows, list = {}, ns.Skin.List
+    ns.Skin.List = function(parent, h, make, fill, gap)
+        return list(parent, h, function(r)
+            rawset(r, "GetParent", nil)
+            make(r)
+            if rawget(r, "check") then rawset(r.check, "GetParent", function() return r end); rows[#rows + 1] = r end
+        end, fill, gap)
+    end
+    W.Fire("MAIL_SHOW")
+    ns.Refresh()
+    ns.Skin.List = list
+    local ticked = {}
+    for _, r in ipairs(rows) do rawset(r.check, "SetChecked", function(_, on) ticked[r] = on end) end
+    local row
+    for _, r in ipairs(rows) do if r.letter and r.letter.sender == "A" then row = r end end
+    row.check:GetScript("OnClick")(row.check)
+    eq(ticked[row], true)
+    table.insert(W.inbox, 1, { sender = "C", money = 300 })
+    ns.Refresh()
+    for r, on in pairs(ticked) do assert(not on, "ticked: " .. tostring(r.letter.sender)) end
 end)
 
 W.finish()

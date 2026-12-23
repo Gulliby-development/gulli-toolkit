@@ -40,6 +40,7 @@ ns.BOOST = {
 local CI = C_Item or {}
 local function now() return GetTime and GetTime() or time() end
 local combat = ns.Game.InCombat
+local secret = ns.Game.Secret
 
 local function getCVar(name)
     if C_CVar and C_CVar.GetCVar then return C_CVar.GetCVar(name) end
@@ -134,6 +135,7 @@ function ns.FishingSpell()
 end
 
 function ns.IsFishing(spellID)
+    if spellID == nil or secret(spellID) then return false end
     for _, id in ipairs(ns.SPELLS) do if id == spellID then return true end end
     return false
 end
@@ -282,32 +284,58 @@ end
 
 -- Sound while fishing ---------------------------------------------------------------------------
 
--- Sets what the switches ask for and keeps the player's own values to put back.
+local function same(a, b)
+    if a == b then return true end
+    local x, y = tonumber(a), tonumber(b)
+    return x ~= nil and y ~= nil and math.abs(x - y) < 0.001
+end
+
+-- Sets what the switches ask for and keeps the player's own values to put back (db.saved) beside
+-- what was set (db.set): a value the player changed since is theirs, now and when it ends.
 function ns.Boost()
     if ns.paused then return end
     if type(ns.db.saved) ~= "table" then ns.db.saved = {} end
+    if type(ns.db.set) ~= "table" then ns.db.set = {} end
+    local mine = ns.db.set
     for key, set in pairs(ns.BOOST) do
         if ns.db[key] then
             for cvar, v in pairs(set) do
                 local old = getCVar(cvar)
-                if old ~= nil then
+                if old ~= nil and (mine[cvar] == nil or same(old, mine[cvar])) then
                     if ns.db.saved[cvar] == nil then ns.db.saved[cvar] = old end
                     if type(v) == "function" then v = v(tonumber(ns.db.saved[cvar])) end
+                    mine[cvar] = tostring(v)
                     setCVar(cvar, v)
                 end
             end
         end
     end
-    if next(ns.db.saved) == nil then ns.db.saved = nil end
+    if next(ns.db.saved) == nil then ns.db.saved, ns.db.set = nil, nil end
     ns.boosted = ns.db.saved ~= nil
 end
 
 -- Puts every value the module changed back; in a fight it waits for the fight to end.
 function ns.Restore()
-    if not (ns.db and ns.db.saved) then ns.boosted = false return end
+    if not ns.db then return end
+    if type(ns.db.saved) ~= "table" then ns.db.saved, ns.db.set, ns.boosted, ns.restoreLater = nil, nil, false, nil return end
     if combat() then ns.restoreLater = true return end
-    for cvar, v in pairs(ns.db.saved) do setCVar(cvar, v) end
-    ns.db.saved, ns.boosted, ns.restoreLater = nil, false, nil
+    local mine = type(ns.db.set) == "table" and ns.db.set or {}
+    for cvar, v in pairs(ns.db.saved) do
+        if mine[cvar] == nil or same(getCVar(cvar), mine[cvar]) then setCVar(cvar, v) end
+    end
+    ns.db.saved, ns.db.set, ns.boosted, ns.restoreLater = nil, false, nil
+end
+
+-- The sound goes back once the last cast is over and RESTORE seconds old; while the bobber is
+-- out it stays loud, however long a cast lasts.
+function ns.RestoreWhenDone()
+    if not ns.lastCast then return end
+    local t = now()
+    if ns.cast and t < ns.cast.finish then
+        if C_Timer then C_Timer.After(ns.cast.finish - t + 1, ns.RestoreWhenDone) end
+        return
+    end
+    if t - ns.lastCast >= ns.RESTORE then ns.Restore() end
 end
 
 -- A cast of Fishing started.
@@ -321,9 +349,7 @@ function ns.OnCast(t)
     ns.Boost()
     ns.CheckLure()
     if C_Timer then
-        C_Timer.After(ns.RESTORE + 1, function()
-            if ns.lastCast and now() - ns.lastCast >= ns.RESTORE then ns.Restore() end
-        end)
+        C_Timer.After(ns.RESTORE + 1, function() ns.RestoreWhenDone() end)
         -- the cast key lets go once the player stopped fishing
         C_Timer.After(ns.RECENT + 1, function() ns.ApplyKey() end)
     end
@@ -433,8 +459,13 @@ end
 
 function ns.Resume(t)
     local s = ns.cdb and ns.cdb.s
-    if type(s) == "table" and s.t then
-        s.catches, s.items, s.secs = s.catches or 0, s.items or {}, s.secs or 0
+    if type(s) == "table" and tonumber(s.t) then
+        s.catches, s.secs = tonumber(s.catches) or 0, tonumber(s.secs) or 0
+        s.lastAt = tonumber(s.lastAt)
+        if type(s.items) ~= "table" then s.items = {} end
+        for id, n in pairs(s.items) do
+            if type(id) ~= "number" or type(n) ~= "number" then s.items[id] = nil end
+        end
         ns.s = s
     else
         ns.Start(t)
@@ -524,7 +555,10 @@ end
 function ns.SetPref(key, value)
     ns.db[key] = value
     -- a sound switch turned while fishing takes effect now
-    if ns.BOOST[key] and ns.boosted then ns.Restore(); ns.Boost() end
+    if ns.BOOST[key] and (ns.boosted or ns.cast) then
+        ns.Restore()
+        if ns.restoreLater then ns.boostAgain = true else ns.Boost() end
+    end
     if key == "hideCast" and not value and ns.ShowGameBar then ns.ShowGameBar() end
     if ns.Refresh then ns.Refresh() end
 end
@@ -580,6 +614,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3)
         if type(GulliFishingCharDB) ~= "table" then GulliFishingCharDB = {} end
         ns.db, ns.cdb = GulliFishingDB, GulliFishingCharDB
         ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
+        if type(ns.db.castKey) ~= "string" then ns.db.castKey = nil end
         -- the game closed while fishing: the player's own sound comes back
         ns.Restore()
         for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_STOP", "LOOT_READY", "LOOT_CLOSED",
@@ -605,7 +640,11 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3)
     elseif event == "LOOT_CLOSED" then
         ns.looting = nil
     elseif event == "PLAYER_REGEN_ENABLED" then
-        if ns.restoreLater then ns.Restore() end
+        if ns.restoreLater then
+            ns.Restore()
+            if ns.boostAgain and ns.cast then ns.Boost() end -- a switch changed in the fight
+            ns.boostAgain = nil
+        end
         if ns.disarmLater then ns.Disarm() end
         if ns.keyLater then ns.ApplyKey() end
     elseif event == "PLAYER_LOGOUT" then

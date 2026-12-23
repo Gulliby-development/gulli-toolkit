@@ -531,9 +531,19 @@ local function targetRow(parent, k)
     r.goal:SetPoint("RIGHT", r.remove, "LEFT", -6, 0)
     r.goal:SetNumeric(true)
     r.goal.hint = S.Placeholder(r.goal, L.GOAL)
+    -- The box belongs to the target it was entered for: a target removed above moves the rows. A
+    -- box left as it was changes nothing (gold shows whole gold, the goal may hold silver).
+    r.goal:HookScript("OnEditFocusGained", function(self)
+        self.target, self.was = ns.Targets()[k], self:GetText()
+    end)
     local function save(self)
-        local t = ns.Targets()[k]
-        if t then ns.SetGoal(k, goalOf(t, self)) end
+        local target = self.target
+        self.target = nil
+        if self:GetText() == self.was then return end
+        for i, t in ipairs(ns.Targets()) do
+            if t == target then ns.SetGoal(i, goalOf(t, self)) return end
+        end
+        if ns.Refresh then ns.Refresh() end
     end
     r.goal:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
     r.goal:HookScript("OnEditFocusLost", save)
@@ -621,10 +631,15 @@ local function farmPage(body, width)
     addBtn:SetScript("OnClick", function() ns.AddTyped(box) end)
     targetCard.box, targetCard.addBtn = box, addBtn
     -- Shift+click on an item puts its link into the box while it has the focus.
-    if hooksecurefunc and ChatEdit_InsertLink then
-        hooksecurefunc("ChatEdit_InsertLink", function(link)
-            if box:HasFocus() and type(link) == "string" and link:find("item:") then box:SetText(link) end
-        end)
+    -- The Forever client links through ChatFrameUtil.InsertLink; its ChatEdit_InsertLink is a copy
+    -- nobody calls.
+    local function onLink(link)
+        if box:HasFocus() and type(link) == "string" and link:find("item:") then box:SetText(link) end
+    end
+    if hooksecurefunc and ChatFrameUtil and ChatFrameUtil.InsertLink then
+        hooksecurefunc(ChatFrameUtil, "InsertLink", onLink)
+    elseif hooksecurefunc and ChatEdit_InsertLink then
+        hooksecurefunc("ChatEdit_InsertLink", onLink)
     end
     targetCard:SetPoint("TOPLEFT")
     targetCard:SetWidth(leftWidth(width, FARM_SHARE))

@@ -362,6 +362,8 @@ test("the window opens with the loot, closes with it, and shows auto loot for a 
     eq(w:IsShown(), false)
     W.Fire("LOOT_OPENED", true)
     eq(w:IsShown(), true); eq(ns.LootPicked(), true)
+    W.Fire("LOOT_CLOSED") -- everything went into the bags
+    eq(w:IsShown(), true)
     W.RunTimers()
     eq(w:IsShown(), false, "the list of what auto loot took goes away")
     ns.SetPref("window", false)
@@ -1078,6 +1080,96 @@ test("a big loot scrolls inside the window instead of a line of more", function(
     ns.LOOT_HEIGHT.set(900)
     assert(win.scroll.max == 0, "a limit that holds all shows all")
     ns.LOOT_HEIGHT.set(nil)
+end)
+
+test("what auto loot could not take turns into rows to click in our window", function()
+    Fake({ slots = { { "i1", "Sword", 1, 2 }, { "i2", "Cloth", 3, 1 } }, db = { window = true } })
+    W.lootN = 2
+    local ns = Load()
+    W.Fire("LOOT_READY"); W.Fire("LOOT_OPENED", true)
+    eq(ns.LootPicked(), true, "the list of what was taken")
+    W.slots[2] = nil -- the bags took the cloth, the sword stays
+    W.RunTimers()
+    local win = ns.LootWindowFrame()
+    eq(ns.LootPicked(), false); eq(win:IsShown(), true)
+    eq(win.rows[1].row.name, "Sword"); eq(win.rows[2]:IsShown(), false)
+    W.looted = {}
+    win.rows[1]:GetScript("OnClick")(win.rows[1])
+    eq(W.looted[1], 1, "a click takes it")
+end)
+
+test("a two-hander's empty off hand is no reason to need, nor is a hand that cannot hold a weapon", function()
+    local items = { [1] = { 2, "INVTYPE_WEAPON", 40, 2 }, [2] = { 4, "INVTYPE_SHIELD", 70, 2 }, [3] = { 4, "INVTYPE_HOLDABLE", 50, 2 },
+                    [4] = { 4, "INVTYPE_RELIC", 30, 2 }, ["worn:16"] = { 2, "INVTYPE_2HWEAPON", 60 } }
+    Fake({ items = items, worn = { [16] = 60 } })
+    local ns = Load()
+    eq(ns.Upgrade("item:1", 1), false); eq(ns.Upgrade("item:3", 3), false)
+    eq(ns.Upgrade("item:2", 2), true, "a shield above the two-hander")
+    eq(ns.Upgrade("item:4", 4), true, "an empty relic slot")
+    W.worn[18] = 35
+    eq(ns.Upgrade("item:4", 4), false, "a relic is gear like any other")
+    items["worn:16"][2] = "INVTYPE_WEAPON"; W.worn[16] = 45
+    eq(ns.Upgrade("item:1", 1), true, "a free off hand of a character with two weapons")
+    CanDualWield = function() return false end
+    eq(ns.Upgrade("item:1", 1), false, "no second weapon for this one")
+    eq(ns.Upgrade("item:3", 3), true, "a held item still goes there")
+end)
+
+test("Greed is Transmog where the game shows that instead", function()
+    Fake({ rolls = { { 1, 2, false, true, false, true } }, db = { quality = { [2] = "greed" } } })
+    Load()
+    W.Fire("START_LOOT_ROLL", 1)
+    eq(W.rolled[1], 4)
+end)
+
+test("a roll number the game uses again answers nothing for the player", function()
+    Fake({ rolls = { { 1, 2 } }, db = { quality = { [2] = "greed" } } })
+    local ns = Load()
+    W.Fire("START_LOOT_ROLL", 1)
+    W.rolls[1] = { 9, 3, true }
+    W.Fire("START_LOOT_ROLL", 1)
+    W.Fire("CONFIRM_LOOT_ROLL", 1, 2)
+    eq(W.confirmed[1], nil)
+end)
+
+test("an event or a scale another addon took from the game stays its own", function()
+    Fake({ db = { fastLoot = true } })
+    LootFrame.events.LOOT_OPENED = nil; GroupLootContainer.scale = 0.7
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD"); W.Fire("LOOT_READY"); W.Fire("LOOT_CLOSED")
+    ns.SetPref("window", true); ns.SetPref("window", false)
+    eq(LootFrame.events.LOOT_OPENED, nil, "the game's window stays off")
+    eq(GroupLootContainer.scale, 0.7)
+    ns.SetPref("rollScale", 120); eq(GroupLootContainer.scale, 1.2)
+    ns.SetPref("rollScale", 100); eq(GroupLootContainer.scale, 1, "what we set we take back")
+end)
+
+test("Reset to defaults acts at once", function()
+    Fake({ db = { window = true, rollScale = 130, feed = true, lootPoint = { "LEFT", "LEFT", 1, 2 } } })
+    local info
+    GulliToolkit = { Register = function(i) info = i end }
+    Load()
+    W.Fire("PLAYER_ENTERING_WORLD")
+    eq(LootFrame.events.LOOT_OPENED, nil); eq(GroupLootContainer.scale, 1.3)
+    info.reset()
+    eq(LootFrame.events.LOOT_OPENED, true, "the game's window is back")
+    eq(GroupLootContainer.scale, 1)
+    eq(GulliLootDB.quality[0], "pass"); eq(GulliLootDB.lootPoint, nil)
+end)
+
+test("a broken save loads, and what can be read stays", function()
+    for _, bad in ipairs({ 5, "x", true, { [2] = 7, x = "greed", [1] = "greed" } }) do
+        Fake({ rolls = { { 1, 1 } }, db = { quality = bad, types = { [9] = {}, a = 1 }, items = { [3] = "safe", [4] = "need" }, log = { 1, { id = {}, link = 5 }, "x" },
+            lootPoint = 3, rollPoint = { "NOWHERE", 1 }, feedPoint = {}, realPoint = { "TOP", "TOP", "a", 1 }, realLearned = 4 } })
+        GulliLootCharDB = { realGot = { [5] = "soon", [6] = 1e12 } }
+        local ns = Load()
+        W.Fire("PLAYER_LOGIN"); W.Fire("PLAYER_ENTERING_WORLD"); W.Fire("START_LOOT_ROLL", 1)
+        ns.Toggle(); ns.LootWindowFrame(); ns.FeedFrame(); ns.RealFrame()
+        eq(ns.db.items[3], nil); eq(ns.db.items[4], "need")
+        eq(ns.db.lootPoint, nil); eq(ns.db.realPoint, nil); eq(ns.cdb.realGot[5], nil); eq(ns.cdb.realGot[6], 1e12)
+        if type(bad) == "table" then eq(ns.db.quality[1], "greed"); eq(ns.db.quality[2], nil) else eq(ns.db.quality[0], "pass") end
+    end
+    GulliLootCharDB = nil
 end)
 
 W.finish()

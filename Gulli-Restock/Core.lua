@@ -109,6 +109,10 @@ local function count(id, bank) return ((C_Item and C_Item.GetItemCount) or GetIt
 local function itemInfo(id)
     local name, _, _, _, minLevel, _, _, stack, _, _, _, classID, subclassID =
         ((C_Item and C_Item.GetItemInfo) or GetItemInfo)(id)
+    -- the client has not loaded the item yet: its class is known all the same
+    if not classID and C_Item and C_Item.GetItemInfoInstant then
+        classID, subclassID = select(6, C_Item.GetItemInfoInstant(id))
+    end
     return name, minLevel or 0, stack or 1, classID, subclassID
 end
 function ns.ItemName(id)
@@ -159,8 +163,15 @@ local function notify(msg) if GulliToolkit and GulliToolkit.Notify then GulliToo
 ns.BAGS = {}
 for bag = 0, (NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4) do ns.BAGS[#ns.BAGS + 1] = bag end
 local function normal(bag) return bag < 0 or bag > (NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4) or bag <= (NUM_BAG_SLOTS or 4) end
--- The bank: its own slots (-1) and the bank bags, which sit after the bags the player wears.
+-- The bank: WoW Forever's bank tabs (up to nine; there -1 is the keyring), else the old bank's own
+-- slots (-1) and the bank bags, which sit after the bags the player wears.
 function ns.BankBags()
+    local B = Enum and Enum.BagIndex
+    if B and B.CharacterBankTab_1 then
+        local tabs = {}
+        for i = 1, 9 do tabs[#tabs + 1] = B["CharacterBankTab_" .. i] end
+        return tabs
+    end
     local out = { BANK_CONTAINER or -1 }
     local first = (NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4) + 1
     for b = first, first + (NUM_BANKBAGSLOTS or 7) - 1 do out[#out + 1] = b end
@@ -325,21 +336,29 @@ end
 -- Vendor -------------------------------------------------------------------------------------
 
 -- Room in the bags for `id`: free slots times the stack size, plus the room in its partial
--- stacks. Ammo also fits a quiver or ammo pouch. Also returns the partial room, the free slots
--- and the stack size, so a plan can share the free slots between items.
-function ns.Room(id)
-    local _, _, stack, classID = itemInfo(id)
-    stack = math.max(1, stack or 1)
-    local free, partial = 0, 0
+-- stacks. Arrows also fit a quiver, bullets an ammo pouch. Also returns the partial room, the
+-- free slots any item can take, the stack size, and the free slots of the quiver or pouch, so a
+-- plan can share the slots between items. `known` is the stack size the vendor tells, for an item
+-- the client has not loaded yet.
+local ARROW, BULLET = 2, 3 -- subclasses of ammo; their bags' families are 1 and 2
+function ns.Room(id, known)
+    local name, _, stack, classID, subclassID = itemInfo(id)
+    stack = math.max(1, not name and known or stack or 1)
+    local ammo = classID == PROJECTILE and (subclassID == BULLET and 2 or (subclassID == ARROW and 1)) or nil
+    local free, partial, own = 0, 0, 0
     for _, bag in ipairs(ns.BAGS) do
         local n, family = freeSlots(bag)
-        if (family == 0 and normal(bag)) or classID == PROJECTILE then free = free + n end
+        if family == 0 and normal(bag) then
+            free = free + n
+        elseif ammo and family % (2 * ammo) >= ammo then
+            own = own + n
+        end
         for slot = 1, numSlots(bag) do
             local sid, c = slotInfo(bag, slot)
             if sid == id and c < stack then partial = partial + stack - c end
         end
     end
-    return partial + free * stack, partial, free, stack
+    return partial + (free + own) * stack, partial, free, stack, own, ammo
 end
 
 -- The vendor's items: { [i] = { id, price, stack, available } } without token prices, and
@@ -365,7 +384,8 @@ function ns.Plan()
     local offer = {}
     for _, v in ipairs(list) do offer[v.id] = true end
     local budget = money() - (ns.db.reserve or 0) * 10000
-    local usedSlots = 0
+    local usedSlots, usedOwn = 0, {} -- slots the entries before take: any item's, and the quiver's
+    local planned = {} -- an item that is on the list by itself and as the best of its kind
     local keys = {}
     for key in pairs(ns.char.list) do keys[#keys + 1] = key end
     table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
@@ -375,20 +395,25 @@ function ns.Plan()
         local id = kind and ns.BestItem(kind, offer) or key
         local v = id and index[id] and list[index[id]]
         if v and not ns.NotNeeded(key) then
-            local need = want - ns.Have(key)
+            local need = want - ns.Have(key) - (planned[id] or 0)
             if need > 0 then
                 local purchases = math.ceil(need / v.stack)
                 if v.available >= 0 then purchases = math.min(purchases, v.available) end
                 local cut
-                local _, partial, free, size = ns.Room(id)
-                local fit = math.floor((partial + math.max(0, free - usedSlots) * size) / v.stack)
+                local _, partial, free, size, own, ammo = ns.Room(id, maxStack(v.i))
+                local ownLeft = math.max(0, own - (ammo and usedOwn[ammo] or 0))
+                local fit = math.floor((partial + (math.max(0, free - usedSlots) + ownLeft) * size) / v.stack)
                 if purchases > fit then purchases, cut = fit, "bags" end
                 if v.price > 0 and purchases * v.price > budget then
                     purchases, cut = math.max(0, math.floor(budget / v.price)), "money"
                 end
                 local e = { index = v.i, id = id, key = key, buy = purchases * v.stack, cost = purchases * v.price,
                             purchases = purchases, stack = v.stack, price = v.price, cut = cut, on = true }
-                usedSlots = usedSlots + math.max(0, math.ceil((purchases * v.stack - partial) / size))
+                local slots = math.max(0, math.ceil((purchases * v.stack - partial) / size))
+                local inOwn = math.min(slots, ownLeft)
+                if ammo then usedOwn[ammo] = (usedOwn[ammo] or 0) + inOwn end
+                usedSlots = usedSlots + slots - inOwn
+                planned[id] = (planned[id] or 0) + e.buy
                 if purchases > 0 or cut then
                     plan[#plan + 1] = e
                     total = total + e.cost
@@ -465,7 +490,7 @@ function ns.QuickMax(i)
     local id, price, stack, available = merchantItem(i)
     if not id then return 0 end
     stack = math.max(1, stack)
-    local n = math.floor(ns.Room(id) / stack)
+    local n = math.floor((ns.Room(id, maxStack(i))) / stack)
     if price > 0 then n = math.min(n, math.floor(money() / price)) end
     if available >= 0 then n = math.min(n, available) end
     return math.max(0, n) * stack, price, stack
@@ -536,7 +561,7 @@ end
 function ns.Move(m)
     local id, n = slotInfo(m.from[1], m.from[2])
     if id ~= m.id then return false end
-    if m.whole or m.n >= n then
+    if m.n >= n then -- a stack that grew since the plan is split, not taken whole
         useItem(m.from[1], m.from[2])
         return true
     end
@@ -549,41 +574,59 @@ function ns.Move(m)
     return true
 end
 
--- Runs the bank plan from the OK click, one move per short step.
-local queue = {}
+-- Runs the bank plan from the OK click, one move per short step. What is left when the bank
+-- closes is dropped: the next visit plans anew.
+local queue, running = {}, false
 local function bankStep()
     local m = table.remove(queue, 1)
-    if not m then if ns.Refresh then ns.Refresh() end return end
+    if not m then
+        running = false
+        if ns.Refresh then ns.Refresh() end
+        return
+    end
+    running = true
     if ns.atBank and not InCombatLockdown() then ns.Move(m) end
     C_Timer.After(0.3, bankStep)
 end
 function ns.RunBank(moves)
-    local idle = #queue == 0
     for _, m in ipairs(moves) do queue[#queue + 1] = m end
-    if idle and #queue > 0 then bankStep() end
+    if not running and #queue > 0 then bankStep() end
     return #moves
 end
+function ns.StopBank() wipe(queue) end
 
 -- Low stock and the forecast ------------------------------------------------------------------
 
--- Use per item: amounts that left the bags away from a vendor, the bank and the mailbox, with
--- the play time when they left. use[key] = { { played, n } }.
-local last = {}
+-- Use per item: amounts that left the bags away from a vendor, the bank, the mailbox and the
+-- auction house, with the play time when they left. use[key] = { { played, n } }.
+-- `last` is the count at the last look; `lastIds` says which items it counted, since a level up
+-- or the "one tier lower" switch changes what a "best" entry counts, and that is no use.
+local last, lastIds = {}, {}
+local function countedIds(key)
+    local kind = isBest(key)
+    if not kind then return key end
+    local ids = {}
+    for id in pairs(ns.BestIds(kind)) do ids[#ids + 1] = id end
+    table.sort(ids)
+    return table.concat(ids, ",")
+end
+function ns.ForgetCounts() wipe(last); wipe(lastIds) end
 function ns.TrackUse()
-    if ns.atVendor or ns.atBank or ns.atMail then
-        for key in pairs(ns.char.list) do last[key] = ns.Have(key) end
-        return
-    end
+    -- an entry that is off the list now starts anew when it comes back
+    for key in pairs(last) do if not ns.char.list[key] then last[key] = nil end end
+    local away = not (ns.atVendor or ns.atBank or ns.atMail or ns.atAuction)
     for key in pairs(ns.char.list) do
-        local have = ns.Have(key)
-        -- The first entry marks when watching began, so the rate has a real time span.
-        if not ns.char.use[key] then ns.char.use[key] = { { ns.Played(), 0 } } end
-        if last[key] and have < last[key] then
-            local u = ns.char.use[key]
-            u[#u + 1] = { ns.Played(), last[key] - have }
-            while #u > 200 do table.remove(u, 1) end
+        local have, ids = ns.Have(key), countedIds(key)
+        if away then
+            -- The first entry marks when watching began, so the rate has a real time span.
+            if not ns.char.use[key] then ns.char.use[key] = { { ns.Played(), 0 } } end
+            if last[key] and lastIds[key] == ids and have < last[key] then
+                local u = ns.char.use[key]
+                u[#u + 1] = { ns.Played(), last[key] - have }
+                while #u > 200 do table.remove(u, 1) end
+            end
         end
-        last[key] = have
+        last[key], lastIds[key] = have, ids
     end
 end
 
@@ -676,7 +719,49 @@ function ns.VendorClosed()
 end
 function ns.BankClosed()
     ns.atBank = false
+    ns.StopBank()
     if ns.HideBank then ns.HideBank() end
+end
+
+-- The character's save as the file has it: what is broken inside goes, the rest stays.
+local function mendChar(char)
+    local function list(t)
+        local out = {}
+        for key, want in pairs(type(t) == "table" and t or {}) do
+            local kind = isBest(key)
+            if (type(key) == "number" or (kind and ns.BEST[kind])) and type(want) == "number" and want > 0 and want < math.huge then
+                out[key] = want
+            end
+        end
+        return out
+    end
+    local sets = {}
+    for name, t in pairs(type(char.sets) == "table" and char.sets or {}) do
+        if type(name) == "string" and type(t) == "table" then sets[name] = list(t) end
+    end
+    -- Lists come in sets; an older save's one list becomes the first set.
+    if not next(sets) then
+        sets[L.SET_FIRST] = list(char.list)
+        char.set = L.SET_FIRST
+    end
+    char.sets = sets
+    if type(char.set) ~= "string" or not sets[char.set] then
+        local names = {}
+        for name in pairs(sets) do names[#names + 1] = name end
+        table.sort(names)
+        char.set = names[1]
+    end
+    char.list = sets[char.set]
+    if type(char.warned) ~= "table" then char.warned = {} end
+    if type(char.played) ~= "number" or not (char.played >= 0 and char.played < math.huge) then char.played = 0 end
+    if type(char.use) ~= "table" then char.use = {} end
+    for key, u in pairs(char.use) do
+        local good = {}
+        for _, e in ipairs(type(u) == "table" and u or {}) do
+            if type(e) == "table" and type(e[1]) == "number" and type(e[2]) == "number" then good[#good + 1] = e end
+        end
+        char.use[key] = #good > 0 and good or nil
+    end
 end
 
 local f = CreateFrame("Frame")
@@ -690,40 +775,39 @@ f:SetScript("OnEvent", function(self, event, a1)
         ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
         if type(GulliRestockCharDB) ~= "table" then GulliRestockCharDB = {} end
         ns.char = GulliRestockCharDB
-        -- Lists come in sets; an older save's one list becomes the first set.
-        if not ns.char.sets then
-            ns.char.sets = { [L.SET_FIRST] = ns.char.list or {} }
-            ns.char.set = L.SET_FIRST
-        end
-        if not ns.char.sets[ns.char.set or ""] then ns.char.set = ns.SetNames()[1] end
-        ns.char.list = ns.char.sets[ns.char.set]
-        if type(ns.char.warned) ~= "table" then ns.char.warned = {} end
-        if type(ns.char.use) ~= "table" then ns.char.use = {} end
-        ns.char.played = ns.char.played or 0
+        mendChar(ns.char)
         self:RegisterEvent("MERCHANT_SHOW")
         self:RegisterEvent("BANKFRAME_OPENED")
         self:RegisterEvent("MAIL_SHOW")
+        self:RegisterEvent("AUCTION_HOUSE_SHOW")
         -- every way a place closes, walking away too: its windows go with it
         local S = ns.Skin
         if S and S.ClosesWith then
             S.ClosesWith("merchant", ns.VendorClosed)
             S.ClosesWith("bank", ns.BankClosed)
             S.ClosesWith("mail", function() ns.atMail = false end)
+            S.ClosesWith("auction", function() ns.atAuction = false end)
         end
         -- bag changes come through the skin, after its one reading of the bags
         if S and S.OnBags then S.OnBags("Restock", function() if not ns.paused then ns.OnBags() end end) end
         self:RegisterEvent("PLAYER_LOGOUT")
         if MerchantItemButton_OnModifiedClick then
             hooksecurefunc("MerchantItemButton_OnModifiedClick", function(btn)
+                -- the buyback tab's buttons have the same ids as the vendor's
+                if MerchantFrame and MerchantFrame.selectedTab == 2 then return end
                 if not ns.paused and IsAltKeyDown and IsAltKeyDown() and ns.ShowQuick then ns.ShowQuick(btn and btn.GetID and btn:GetID()) end
             end)
         end
         return
     end
-    -- Paused from the hub: only the closing events still run, so nothing stays open.
-    if ns.paused and not event:find("_CLOSED$") then return end
+    if event == "PLAYER_LOGOUT" then ns.char.played = ns.Played() return end
+    -- where the player stands is noted all the same, so a pause that ends there knows it
+    if event == "MERCHANT_SHOW" then ns.atVendor = true
+    elseif event == "BANKFRAME_OPENED" then ns.atBank = true
+    elseif event == "MAIL_SHOW" then ns.atMail = true
+    elseif event == "AUCTION_HOUSE_SHOW" then ns.atAuction = true end
+    if ns.paused then return end
     if event == "MERCHANT_SHOW" then
-        ns.atVendor = true
         if ns.Refresh then ns.Refresh() end
         -- Shift skips this visit.
         if IsShiftKeyDown and IsShiftKeyDown() then return end
@@ -737,14 +821,9 @@ f:SetScript("OnEvent", function(self, event, a1)
             ns.ShowPlan(plan, total)
         end
     elseif event == "BANKFRAME_OPENED" then
-        ns.atBank = true
         if IsShiftKeyDown and IsShiftKeyDown() then return end
         local moves, sum = ns.BankPlan()
         if #moves > 0 and ns.ShowBank then ns.ShowBank(moves, sum) end
-    elseif event == "MAIL_SHOW" then
-        ns.atMail = true
-    elseif event == "PLAYER_LOGOUT" then
-        ns.char.played = ns.Played()
     end
 end)
 
@@ -755,6 +834,7 @@ function ns.OnBags()
     pending = true
     C_Timer.After(1, function()
         pending = false
+        if ns.paused then return end
         ns.CheckLow()
         if ns.Refresh then ns.Refresh() end
     end)
@@ -804,7 +884,9 @@ do
         export = function() return { { db = "GulliRestockDB", keys = ns.DEFAULTS } } end,
         pause = function(on)
             ns.paused = on
+            ns.ForgetCounts() -- what went while paused is not known as use
             if on then
+                ns.StopBank()
                 if ns.HidePlan then ns.HidePlan() end
                 if ns.HideQuick then ns.HideQuick() end
                 if ns.HideBank then ns.HideBank() end

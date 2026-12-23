@@ -539,4 +539,73 @@ test("the window shows the gear, the visits and their times", function()
     GetInventoryItemDurability = nil
 end)
 
+test("walking away without MERCHANT_CLOSED ends the visit: nothing is used outside", function()
+    local slots, prices = {}, {}
+    for i = 1, 16 do slots[i] = { 0, i, 100 + i, 1, 0 }; prices[100 + i] = 1 end
+    Fake({ slots = slots, prices = prices })
+    local ns = Load()
+    W.Fire("MERCHANT_SHOW")
+    eq(#W.sold, 12)
+    W.Fire("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", ns.Skin.PlaceKind("merchant"))
+    eq(ns.atVendor, false); eq(ns.J.atVendor, false)
+    W.Drain()
+    eq(#W.sold, 12, "the rest stays in the bags")
+    assert(W.printed[#W.printed]:find("sold 12 junk", 1, true), "what was sold is still told")
+end)
+
+test("a second Sell while a sale runs counts each item once", function()
+    local slots, prices = {}, {}
+    for i = 1, 16 do slots[i] = { 0, i, 100 + i, 1, 0 }; prices[100 + i] = 1 end
+    Fake({ slots = slots, prices = prices })
+    local ns = Load()
+    W.Fire("MERCHANT_SHOW")
+    ns.SellJunk()
+    W.Drain()
+    eq(#W.sold, 16)
+    eq(ns.db.total.sold, 16)
+end)
+
+test("a sale another Gulli addon makes is not one by hand", function()
+    Fake({ slots = { { 0, 1, 10, 1, 1 } }, prices = { [10] = 5 }, db = { sell = false } })
+    local ns = Load()
+    W.Fire("MERCHANT_SHOW")
+    local byUse = W.hooks.UseContainerItem
+    GulliJunkShared.sales = 1
+    byUse(0, 1)
+    eq(ns.db.manual[10], nil)
+    GulliJunkShared.sales = 0
+    byUse(0, 1)
+    eq(ns.db.manual[10], 1)
+    -- our own sale gives the mark back
+    ns.J.Sell({ { bag = 0, slot = 1, id = 10, value = 5 } })
+    eq(ns.J.Selling(), true)
+    W.Drain()
+    eq(ns.J.Selling(), false)
+end)
+
+test("an empty guild bank does not repair: the own money does", function()
+    Fake({ repair = { 50, guild = true }, money = 1000 })
+    local ns = Load()
+    GetGuildBankMoney = function() return 10 end
+    local cost, from = ns.Repair(true)
+    eq(cost, 50); eq(from, "own"); eq(W.repaired, "own")
+    GetGuildBankMoney = function() return 50 end
+    cost, from = ns.Repair(true)
+    eq(from, "guild")
+    GetGuildBankMoney = nil
+end)
+
+test("broken visits, totals and counts of a save do not stop the addon", function()
+    Fake({ db = { visits = { "x", { at = "y", value = {}, sold = 2 }, 5 }, total = { sold = "a", value = 0 / 0 },
+                  manual = { [10] = "often", x = 4, [11] = 9 } } })
+    local ns = Load()
+    eq(#ns.db.visits, 1); eq(ns.db.visits[1].sold, 2); eq(ns.db.visits[1].value, 0)
+    eq(ns.db.total.sold, 0); eq(ns.db.total.value, 0)
+    eq(#ns.Suggestions(), 1)
+    ns.CountVisit("sold", 1, 5)
+    ns.Toggle()
+    Fake({ db = { total = 7, visits = 3 } })
+    eq(Load().db.total.visits, 0)
+end)
+
 W.finish()
