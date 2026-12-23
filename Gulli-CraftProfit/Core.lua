@@ -167,7 +167,8 @@ ns.Ceil = ceil
 function ns.Prefs(saved)
     local p = {}
     for k, v in pairs(ns.DEFAULTS) do p[k] = v end
-    for k, v in pairs(saved or {}) do if ns.DEFAULTS[k] ~= nil then p[k] = v end end
+    -- a value of another kind (a broken save) is the default
+    for k, v in pairs(saved or {}) do if type(v) == type(ns.DEFAULTS[k]) and v == v then p[k] = v end end
     -- the simulation's own copy: the settings that mean nothing for a new character are fixed
     if ns.sim and saved == ns.sim.prefs and ns.SIM_FIXED then
         for k, v in pairs(ns.SIM_FIXED) do p[k] = v end

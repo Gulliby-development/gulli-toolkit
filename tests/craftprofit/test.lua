@@ -5697,4 +5697,182 @@ test("the simulation's payback names a reagent that is crafted, and one nobody s
     eq(table.concat(missed, " "), "", "no key shows as text")
 end)
 
+-- ---------- purchases the game answers late, and broken saves ----------
+
+-- A run with one auction stop of the given lines, at the auction house.
+local function buyGame(lines, extra)
+    local n = game(extra or {})
+    n.Toggle(); n.Calculate()
+    n.db.prefs.autoPin = false
+    W.Fire("AUCTION_HOUSE_SHOW")
+    n.view.route = { { kind = "ah", title = "STOP_AH_BUY", index = 1, sig = "late", cost = 1, lines = lines } }
+    n.Select(1)
+    W.calls = {}
+    return n
+end
+local function cloth(k) return { id = 1, name = "Silk Cloth", n = k, src = "ah", price = 160 } end
+local function buy(n, k)
+    W.Click(n.ui.act1)
+    W.Fire("COMMODITY_PRICE_UPDATED", 160, 160 * k)
+    W.Click(n.ui.act1)
+end
+
+test("late answers: a purchase confirmed after the auction house closed is counted, not bought again", function()
+    local n = buyGame({ cloth(10), { id = 5, name = "Fine Thread", n = 4, src = "ah", price = 25 } })
+    buy(n, 10)
+    eq(W.calls[2][1], "confirm")
+    W.Fire("AUCTION_HOUSE_CLOSED")
+    W.Fire("COMMODITY_PURCHASE_SUCCEEDED")
+    eq(n.OnWay(1, 0), 10, "on its way by mail")
+    W.Fire("AUCTION_HOUSE_SHOW")
+    n.view.route = { { kind = "ah", title = "STOP_AH_BUY", index = 1, sig = "late", cost = 1, lines = { cloth(10) } } }
+    eq(n.RunProgress()[1].lines[1].done, true)
+end)
+
+test("late answers: a queue built anew waits for the purchase on its way, then leaves its item out", function()
+    local n = buyGame({ cloth(10), { id = 5, name = "Fine Thread", n = 4, src = "ah", price = 25 } })
+    buy(n, 10)
+    n.BuyReset(n.view.route[1], n.RunProgress()[1])
+    eq(n.buy.phase, "buying")
+    W.Click(n.ui.act1)
+    eq(#W.calls, 2, "nothing is bought twice meanwhile")
+    W.Fire("COMMODITY_PURCHASE_SUCCEEDED")
+    eq(n.OnWay(1, 0), 10)
+    eq(n.buy.phase, "idle"); eq(n.BuyLine().id, 5)
+end)
+
+test("late answers: the wait ends without one, and an answer after it still counts once", function()
+    local n = buyGame({ cloth(10) })
+    buy(n, 10)
+    W.RunTimers()
+    eq(n.buy.phase, "idle"); eq(n.buy.err, "BUY_ERR_SILENT")
+    W.Fire("COMMODITY_PURCHASE_SUCCEEDED")
+    eq(n.OnWay(1, 0), 10); eq(n.buy.phase, "done"); eq(n.buy.bought, 1)
+    W.Fire("COMMODITY_PURCHASE_SUCCEEDED") -- somebody else's
+    eq(n.OnWay(1, 0), 10)
+    -- one the game never answered is not taken for a later purchase
+    n = buyGame({ cloth(10) })
+    buy(n, 10)
+    W.now = W.now + n.PENDING_MAX + 1
+    W.Fire("COMMODITY_PURCHASE_SUCCEEDED")
+    eq(n.OnWay(1, 0), 0)
+end)
+
+test("late answers: an item's auction is counted by its id, and never bid on twice", function()
+    local n = buyGame({ { id = 6, name = "Silk Headband", n = 2, src = "ah", price = 500 } }, { itemAH = true })
+    W.itemLots[6] = { { auctionID = 21, buyoutAmount = 400, quantity = 1 }, { auctionID = 22, buyoutAmount = 450, quantity = 1 } }
+    n.BuyLine().mode = "i"
+    W.Click(n.ui.act1)
+    W.Fire("ITEM_SEARCH_RESULTS_UPDATED")
+    W.Click(n.ui.act1)
+    eq(W.calls[#W.calls][1], "bid"); eq(W.calls[#W.calls][2], 21)
+    W.RunTimers()
+    W.Click(n.ui.act1)
+    eq(n.buy.quote.auction, 22, "the one on its way is no offer")
+    W.Fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 21)
+    eq(n.OnWay(6, 0), 1); eq(n.BuyLine().n, 1)
+    W.Fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 21)
+    eq(n.OnWay(6, 0), 1)
+end)
+
+test("an auction error about the money or a busy house keeps the lot; any other takes it away", function()
+    Enum = Enum or {}
+    local was = Enum.AuctionHouseError
+    Enum.AuctionHouseError = { NotEnoughMoney = 0, ItemNotFound = 5, IsBusy = 7 }
+    local n = buyGame({ { id = 6, name = "Silk Headband", n = 1, src = "ah", price = 500 } }, { itemAH = true })
+    W.itemLots[6] = { { auctionID = 21, buyoutAmount = 400, quantity = 1 } }
+    n.BuyLine().mode = "i"
+    W.Click(n.ui.act1); W.Fire("ITEM_SEARCH_RESULTS_UPDATED"); W.Click(n.ui.act1)
+    W.Fire("AUCTION_HOUSE_SHOW_ERROR", 0)
+    eq(n.buy.phase, "idle")
+    W.Click(n.ui.act1)
+    eq(n.buy.quote and n.buy.quote.auction, 21, "still there")
+    W.Click(n.ui.act1)
+    W.Fire("AUCTION_HOUSE_SHOW_ERROR", 5)
+    eq(n.ItemQuote(n.BuyLine()), nil, "gone")
+    Enum.AuctionHouseError = was
+end)
+
+test("a purchase for the simulation's shopping list stays its own when the simulation ends first", function()
+    local n = buyGame({ cloth(10) })
+    buy(n, 10)
+    local sim = { bought = {} }
+    n.pendingC[1].sim = sim
+    W.Fire("COMMODITY_PURCHASE_SUCCEEDED")
+    eq(sim.bought[1], 10); eq(n.OnWay(1, 0), 0)
+end)
+
+test("the lots of another addon's search are not read as ours", function()
+    local n = game()
+    n.atAH = true
+    local asked
+    C_AuctionHouse = C_AuctionHouse or {}
+    C_AuctionHouse.GetNumCommoditySearchResults = function(id) asked = id; return 0 end
+    n.scan.busy = 1
+    W.Fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2)
+    eq(asked, nil); eq(n.db.lots[1], nil)
+    W.Fire("COMMODITY_SEARCH_RESULTS_UPDATED", 1)
+    eq(asked, 1); assert(n.db.lots[1])
+end)
+
+test("a second click at the vendor before the bags show the first buys nothing twice", function()
+    local n = game()
+    n.Toggle(); n.Calculate()
+    n.db.prefs.autoPin = false
+    n.view.route = { { kind = "vendor", title = "STOP_VENDOR_BUY", index = 1, sig = "v", cost = 1,
+                       lines = { { id = 3, name = "Blue Dye", n = 6, src = "vendor", price = 50 } } } }
+    local calls, bought = 0, 0
+    BuyMerchantItem = function(_, k) calls = calls + 1; bought = bought + k end
+    local node = n.view.route[1]
+    n.BuyVendor(node, n.RunProgress()[1])
+    eq(calls, 1); eq(bought, 6)
+    n.BuyVendor(node, n.RunProgress()[1])
+    eq(calls, 1, "the bags are not there yet")
+    W.now = W.now + 5
+    n.BuyVendor(node, n.RunProgress()[1])
+    eq(calls, 2, "the game refused the first: a click works again")
+end)
+
+test("a craft in a fight with a hidden spell id counts nothing and breaks nothing; another press ends no batch", function()
+    local n = game()
+    n.Toggle(); n.Calculate()
+    local hidden = setmetatable({}, { __eq = function() error("compared a secret") end })
+    issecretvalue = function(v) return rawequal(v, hidden) end
+    for _, e in ipairs({ "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_FAILED" }) do
+        W.Fire(e, "player", hidden, hidden)
+    end
+    issecretvalue = nil
+    n.BatchStart(101, 3)
+    UnitCastingInfo = function() return "Bolt", nil, nil, 1000, 3000 end
+    W.Fire("UNIT_SPELLCAST_START", "player", "cast-1", 101)
+    W.Fire("UNIT_SPELLCAST_FAILED", "player", "cast-2", 101)
+    assert(n.batch, "the batch goes on")
+    W.Fire("UNIT_SPELLCAST_FAILED", "player", "cast-1", 101)
+    eq(n.batch, nil)
+end)
+
+test("broken saves: every wrong entry is dropped, the good ones stay and the window opens", function()
+    local bad = "x"
+    local n = game({
+        db = { prefs = { budget = bad, guard = {}, mode = 5, maxSell = 7 }, vendor = { [3] = bad, [5] = 90 }, trainer = { A = bad },
+               trainerReq = { A = {} }, tools = { [1] = bad, [2] = { 5, bad } }, gather = 4, skip = bad,
+               lots = { [1] = bad, [2] = { t = 1, l = { bad, { 5, 6 } } }, [4] = { t = 1 } },
+               pins = { bad, { key = "k" }, { key = "k", from = 1, to = 5, segs = { bad } },
+                        { key = "k", prof = "Other", from = 1, to = 5, segs = { { rid = 1, from = 1, to = 5 } }, buys = bad, how = 1 } } },
+        char = { profs = { Alchemy = bad, Cooking = { skill = bad, cap = 75, recipes = { [9] = bad, [10] = { name = "Soup", learned = true, r = bad, obs = bad } } } },
+                 current = {}, log = { bad, { from = 1 } }, run = { from = 1, to = 2 }, rep = { X = bad }, mail = { [1] = bad },
+                 onWay = { [1] = bad, [2] = { bad, { n = 3 } } }, waySeq = bad, vendor = bad, stages = { Tailoring = bad } },
+    })
+    n.Toggle(); n.Calculate()
+    assert(n.view.plan, "it plans")
+    eq(n.Prefs(n.db.prefs).budget, n.DEFAULTS.budget); eq(n.Prefs(n.db.prefs).maxSell, 7)
+    eq(n.db.vendor[3] == bad, false); eq(#n.db.lots[2].l, 1); eq(n.db.lots[1], nil)
+    eq(#n.db.pins, 1); eq(type(n.db.pins[1].buys), "table")
+    eq(n.char.profs.Alchemy, nil); eq(n.char.profs.Cooking.recipes[9], nil); assert(n.char.profs.Cooking.recipes[10])
+    eq(n.char.run, nil); eq(#n.char.log, 0); eq(n.OnWay(2, -1), 3)
+    n.NoteOnWay(2, 1)
+    n.PinRows()
+    n.Refresh()
+end)
+
 W.finish()
