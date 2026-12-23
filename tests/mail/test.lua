@@ -275,6 +275,71 @@ test("the visit total goes to the hub feed, the takes to the log", function()
     GulliToolkit = nil
 end)
 
+test("the take on its way when the mailbox closes counts for that visit", function()
+    local function visit(inbox, refuse, answer, reopen)
+        Fake({ inbox = inbox, refuse = refuse })
+        local ns = Load()
+        local fed = {}
+        GulliToolkit = { Notify = function(_, text) fed[#fed + 1] = text end }
+        W.Fire("MAIL_SHOW")
+        W.slow = {}
+        ns.TakeAll()
+        W.Fire("MAIL_CLOSED")
+        eq(#fed, 0, "nothing is known yet")
+        if reopen then W.Fire("MAIL_SHOW") end
+        if answer then W.Answer() end
+        W.RunTimers()
+        GulliToolkit = nil
+        return fed, ns
+    end
+    local fed, ns = visit({ { sender = "Bob", items = { 5 } } }, nil, true)
+    eq(#fed, 1); assert(fed[1]:find("1 items", 1, true), fed[1])
+    eq(#ns.db.log, 1); eq(ns.db.log[1].items, 1)
+    fed, ns = visit({ { sender = "AH", invoice = "seller", money = 300 } }, nil, true)
+    eq(#fed, 1); eq(ns.visit.money, 300); eq(ns.visit.sold, 300)
+    fed, ns = visit({ { sender = "Bob", items = { 5 } } }, { [5] = true }, true)
+    eq(#fed, 0, "refused: nothing to tell"); eq(#ns.db.log, 0)
+    fed, ns = visit({ { sender = "Bob", items = { 5 } } }, nil, false)
+    eq(#fed, 0, "no answer: nothing counted")
+    fed, ns = visit({ { sender = "Bob", items = { 5 } } }, nil, true, true)
+    eq(#fed, 1, "opened again at once: the old visit is told")
+    eq(ns.visit.items, 0, "and the new one starts at nothing")
+end)
+
+test("a take on its way at a pause or a quick reopening counts once", function()
+    local function start()
+        Fake({ inbox = { { sender = "Bob", items = { 5 } } } })
+        local reg
+        local fed = {}
+        GulliToolkit = { Register = function(t) reg = t end, Notify = function(_, text) fed[#fed + 1] = text end }
+        local ns = Load()
+        W.Fire("MAIL_SHOW")
+        W.slow = {}
+        ns.TakeAll()
+        return ns, reg, fed
+    end
+    local ns, reg, fed = start()
+    reg.pause(true)
+    W.Fire("MAIL_CLOSED")
+    W.Answer()
+    W.RunTimers()
+    eq(ns.visit.items, 1)
+    eq(#fed, 1, "paused, then closed: the visit is told with its last take")
+    ns, reg, fed = start()
+    W.Fire("MAIL_CLOSED")
+    W.Fire("MAIL_SHOW")
+    ns.TakeAll() -- asks for the same thing again
+    W.slow[2] = nil -- the server answers only the first
+    W.Answer()
+    W.slow = nil
+    W.Drain()
+    GulliToolkit = nil
+    local n = 0
+    for _, e in ipairs(ns.db.log) do n = n + e.items end
+    eq(n, 1, "one arrival, one take")
+    eq(ns.visit.items, 1)
+end)
+
 test("letters that run out soon: a warning here, and on the other characters at login", function()
     Fake({ name = "Bank", inbox = { { sender = "Bob", items = { 1 }, days = 1.5 }, { sender = "Ann", money = 5, days = 20 } } })
     local ns = Load()

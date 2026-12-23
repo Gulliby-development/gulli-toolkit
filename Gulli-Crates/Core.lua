@@ -282,6 +282,7 @@ local function hookTakes()
     for _, name in ipairs({ "TakeInboxItem", "AutoLootMailItem" }) do
         if type(_G[name]) == "function" then hooksecurefunc(name, function() takeAt = time() end) end
     end
+    if type(SendMail) == "function" then hooksecurefunc("SendMail", function() ns.NoteSent() end) end
 end
 
 -- ---------- the plan (no game calls) ----------
@@ -966,7 +967,8 @@ ns.Money = ns.Game.ChatMoney
 -- ---------- history ----------
 -- A crate is filled when it leaves the bags together with the items of one of its bundles (the
 -- game may report the two in separate bag updates, so drops wait a few seconds for each other).
--- A crate that leaves alone (sold, mailed, banked) is not logged. What the auction house sold
+-- A crate that leaves alone (sold, mailed, banked) is not logged, nor is what went into the bank
+-- or into a letter, even when the crate and its items went there together. What the auction house sold
 -- for it comes from the lots bought here, oldest first; the rest came from the player's stock.
 
 ns.HISTORY_MAX = 300
@@ -1145,6 +1147,52 @@ end
 
 local snap, pendCrates, pendItems = nil, {}, {}
 
+-- How many of an item every bank of the character holds, the account's too.
+local function bankCount(id)
+    local f = I.GetItemCount or GetItemCount
+    return f and math.max(0, (f(id, true, false, true, true) or 0) - (f(id) or 0)) or 0
+end
+
+-- What a letter took along: item -> { n, until }, noted when the letter is sent, before the bags
+-- change; only items Track watches, since nothing else would use the note up. A letter the game
+-- refused took nothing.
+local SEND_WAIT = 10 -- seconds the game may need to answer a sent letter
+local SENT_WAIT = 2  -- and the bags to change after its answer
+local sent = {}
+function ns.NoteSent()
+    if not GetSendMailItem then return end
+    sent = {}
+    for j = 1, ATTACHMENTS_MAX_SEND or 12 do
+        local _, id, _, n = GetSendMailItem(j)
+        if id and snap and snap.counts[id] then
+            sent[id] = { (sent[id] and sent[id][1] or 0) + (n or 1), time() + SEND_WAIT }
+        end
+    end
+end
+function ns.SendDone()
+    for _, e in pairs(sent) do e[2] = math.min(e[2], time() + SENT_WAIT) end
+end
+function ns.SendFailed() sent = {} end
+
+-- Of `left` units that left the bags, the ones that did not go into the last letter.
+local function notSent(id, left, now)
+    local e = sent[id]
+    if not e then return left end
+    if now > e[2] then sent[id] = nil return left end
+    local n = math.min(left, e[1])
+    e[1] = e[1] - n
+    if e[1] <= 0 then sent[id] = nil end
+    return left - n
+end
+
+-- The bank got n units whose leaving was noted already: they were not used.
+local function unpend(id, n)
+    for i = #pendCrates, 1, -1 do
+        if n > 0 and pendCrates[i].id == id then table.remove(pendCrates, i); n = n - 1 end
+    end
+    if pendItems[id] then pendItems[id].n = pendItems[id].n - n end
+end
+
 -- Bag counts of every crate in the bags and of every item their bundles name, and which are crates.
 local function snapshot()
     local counts, crates = {}, {}
@@ -1152,7 +1200,7 @@ local function snapshot()
         counts[c.id], crates[c.id] = c.count, true
         for _, b in ipairs(ns.Bundles(c.id) or {}) do counts[b[1]] = counts[b[1]] or itemCount(b[1], false) end
     end
-    return { counts = counts, crates = crates }
+    return { counts = counts, crates = crates, banks = {} }
 end
 
 local function logFill(crate, bundle)
@@ -1195,7 +1243,15 @@ function ns.Track()
         for id, was in pairs(snap.counts) do
             local now_n = cur.counts[id]
             if now_n == nil then now_n = snap.crates[id] and 0 or itemCount(id, false); cur.counts[id] = now_n end
+            local bank = bankCount(id)
+            cur.banks[id] = bank
             local left = was - now_n
+            local banked = bank - (snap.banks[id] or bank)
+            if banked > 0 then
+                if banked > math.max(0, left) then unpend(id, banked - math.max(0, left)) end
+                left = left - banked
+            end
+            if left > 0 then left = notSent(id, left, now) end
             if left > 0 and snap.crates[id] then
                 for _ = 1, left do pendCrates[#pendCrates + 1] = { id = id, t = now } end
             elseif left > 0 then
@@ -1204,16 +1260,31 @@ function ns.Track()
                 pendItems[id] = d
             end
         end
+        -- a crate no longer in the bags: the bank may show it an update later
+        for id, was in pairs(snap.banks) do
+            if snap.counts[id] == nil then
+                local n = bankCount(id) - was
+                if n > 0 then unpend(id, n) end
+            end
+        end
         match(now)
     end
-    -- the items of a crate that left and waits for its match stay watched
+    -- a crate that left and waits for its match stays watched in the bank, its items in the bags
     for _, c in ipairs(pendCrates) do
+        cur.banks[c.id] = cur.banks[c.id] or bankCount(c.id)
         for _, b in ipairs(ns.Bundles(c.id) or {}) do
             cur.counts[b[1]] = cur.counts[b[1]] or itemCount(b[1], false)
         end
     end
+    for id in pairs(cur.counts) do cur.banks[id] = cur.banks[id] or bankCount(id) end
     for id in pairs(snap and snap.crates or {}) do if not cur.crates[id] and cur.counts[id] == 0 then cur.counts[id] = nil end end
     snap = cur
+end
+
+-- After a pause: what left meanwhile is not known, so the watch starts anew.
+function ns.Retrack()
+    snap, pendCrates, pendItems, sent = nil, {}, {}, {}
+    ns.Track()
 end
 
 -- The history, newest first, filtered: period "day", "week" or "all"; and the totals.
@@ -1340,7 +1411,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
         hookTakes()
         ns.MoveOldKeys()
         listen(self, { "AUCTION_HOUSE_SHOW", "GET_ITEM_INFO_RECEIVED",
-                       "PLAYER_ENTERING_WORLD", "MAIL_INBOX_UPDATE",
+                       "PLAYER_ENTERING_WORLD", "MAIL_INBOX_UPDATE", "MAIL_FAILED", "MAIL_SEND_SUCCESS",
                        "COMMODITY_PRICE_UPDATED", "COMMODITY_PRICE_UNAVAILABLE",
                        "COMMODITY_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_UPDATED",
                        "COMMODITY_PURCHASE_SUCCEEDED", "COMMODITY_PURCHASE_FAILED" })
@@ -1365,6 +1436,8 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
         ns.SettleWay()
     elseif event == "AUCTION_HOUSE_SHOW" then ns.atAH = true -- known also when the pause ends here
     elseif event == "MAIL_INBOX_UPDATE" then ns.InboxRead() return
+    elseif event == "MAIL_FAILED" then ns.SendFailed() return
+    elseif event == "MAIL_SEND_SUCCESS" then ns.SendDone() return
     elseif event == "COMMODITY_PURCHASE_SUCCEEDED" or event == "COMMODITY_PURCHASE_FAILED" then
         ns.OnAuction(event, a1, a2) -- a purchase that was on its way counts, whatever came after
         return
@@ -1456,7 +1529,7 @@ do
                 ns.StopScan()
                 if ns.buy.phase == "quote" or ns.buy.phase == "ready" then ns.buy.phase, ns.buy.quote = "idle", nil end
                 if ns.HideAtAH then ns.HideAtAH(true) end
-            end
+            else ns.Retrack() end
             if ns.RefreshStrip then ns.RefreshStrip() end
         end,
         summary = function()
