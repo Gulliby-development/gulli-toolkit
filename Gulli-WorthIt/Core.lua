@@ -1389,6 +1389,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
         if type(GulliWorthItDB) ~= "table" then GulliWorthItDB = {} end
         if type(GulliWorthItCharDB) ~= "table" then GulliWorthItCharDB = {} end
         ns.db, ns.cdb = GulliWorthItDB, GulliWorthItCharDB
+        ns.Skin.SavedTables(ns.cdb, "guide")
         ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
         if type(ns.db.hidden) ~= "table" then ns.db.hidden = {} end
         if type(ns.db.slots) ~= "table" then ns.db.slots = {} end

@@ -2176,6 +2176,8 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
         if not GulliCraftsmansWritDB.sealedOff then
             GulliCraftsmansWritDB.sealed, GulliCraftsmansWritDB.sealedOff = false, true
         end
+        ns.Skin.SavedTables(ns.db, "mail")
+        ns.Skin.SavedTables(ns.cdb, "pouchDay")
         ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
         if ns.Skin.AuctionWatch then ns.Skin.AuctionWatch() end -- our searches wait for the game's own
         -- pouches noted before the hotfix of 2026-12-08 held far less: start again once

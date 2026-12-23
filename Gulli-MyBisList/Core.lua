@@ -2160,7 +2160,7 @@ f:SetScript("OnEvent", function(self, event, a1)
         if type(ns.db.fav) ~= "table" then ns.db.fav = {} end
         if type(ns.db.own) ~= "table" then ns.db.own = {} end
         if type(ns.cdb.told) ~= "table" then ns.cdb.told = {} end
-        ns.cdb.main = ns.cdb.main or "auto"
+        if type(ns.cdb.main) ~= "string" then ns.cdb.main = "auto" end
         for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED",
                              "PLAYER_EQUIPMENT_CHANGED", "PLAYER_LEVEL_UP", "GET_ITEM_INFO_RECEIVED", "LOOT_READY",
                              "START_LOOT_ROLL" }) do

@@ -1453,6 +1453,7 @@ local function onEvent(self, event, a1, ...)
         if a1 ~= ADDON then return end
         if type(GulliDungeonPrepDB) ~= "table" then GulliDungeonPrepDB = {} end
         ns.db = GulliDungeonPrepDB
+        ns.Skin.SavedTables(ns.db, "run", "runStat", "slain", "slainSeen", "kills", "drops")
         if type(ns.db.hidden) ~= "table" then ns.db.hidden = {} end
         -- Frames on the screen start hidden: older saves hide the tracker once. The hub's
         -- Unlock mode places it, so it has no lock of its own.

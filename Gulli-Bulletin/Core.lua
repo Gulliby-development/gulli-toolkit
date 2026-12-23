@@ -555,19 +555,11 @@ f:SetScript("OnEvent", function(self, event, a1, a2, _, _, _, _, _, _, a9, _, _,
         ns.db = GulliBulletinDB
         -- 2.0: the board lasts the session unless the player picked minutes.
         if not ns.db.sessionV then ns.db.minutes, ns.db.sessionV = 0, 1 end
-        if ns.db.minutes == nil then ns.db.minutes = 0 end
-        if ns.db.popup == nil then ns.db.popup = true end
-        if ns.db.myLevel == nil then ns.db.myLevel = true end
-        if ns.db.other == nil then ns.db.other = false end
+        ns.Skin.FillDefaults(ns.db, { minutes = 0, popup = true, myLevel = true, other = false, craftMode = "ALL",
+                                      sound = true, chat = true, blockWords = "", watch = "", role = "DPS" })
         ns.db.only, ns.db.alert = nil, nil
         if type(ns.db.craftProfs) ~= "table" then ns.db.craftProfs = {} end
-        ns.db.craftMode = ns.db.craftMode or "ALL"
-        if ns.db.sound == nil then ns.db.sound = true end
-        if ns.db.chat == nil then ns.db.chat = true end
         if type(ns.db.blockNames) ~= "table" then ns.db.blockNames = {} end
-        ns.db.blockWords = ns.db.blockWords or ""
-        ns.db.watch = ns.db.watch or ""
-        ns.db.role = ns.db.role or "DPS"
         if type(ns.db.feed) ~= "table" then ns.db.feed = {} end
         local feed = ns.db.feed
         if feed.alpha == nil then feed.alpha = 80 end

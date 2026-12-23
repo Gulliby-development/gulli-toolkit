@@ -10,16 +10,22 @@
 --   lua5.1 tools/fuzz/fuzz.lua                      every module, four at a time
 --   lua5.1 tools/fuzz/fuzz.lua <test folder> [-v]   one module (-v: with the stack of each error)
 --
+-- A value of the top level of a saved variable must be checked by every module. For the values
+-- deeper in (an entry of a list), tools/fuzz/known.txt names the places that were not checked when
+-- this harness came: "<test folder> <place>". A place that is not there fails, and a place
+-- that got its check leaves the list (the run names it). Never add a line for new code.
+--   lua5.1 tools/fuzz/fuzz.lua <test folder> -list  prints the places of one module that break
+--
 -- tools/fuzz/allow.txt has findings that were looked at and are fine: "<test folder> <file>:<text>".
 -- tools/fuzz/api.lua is written by tools/fuzz/build_api.py from the client's documentation.
 
-local ONE, VERBOSE = arg[1], arg[2] == "-v"
+local ONE, VERBOSE, LIST = arg[1], arg[2] == "-v", arg[2] == "-list"
 local SAMPLES = 6       -- saves taken from the module's tests, the ones that add the most new places
-local MUTANTS = 260     -- broken saves per module; past it they are spread evenly over the places
 
 if not ONE then
     local out = os.tmpname()
-    local rc = os.execute("ls tests/*/wow.lua | cut -d/ -f2 | xargs -P 4 -I{} sh -c 'lua5.1 tools/fuzz/fuzz.lua {} 2>&1 || echo \"FAILED {}\"' > " .. out)
+    -- the slowest first, so four at a time end together
+    local rc = os.execute("(echo craftprofit; echo dungeonprep; ls tests/*/wow.lua | cut -d/ -f2 | grep -vx -e craftprofit -e dungeonprep) | xargs -P 4 -I{} sh -c 'lua5.1 tools/fuzz/fuzz.lua {} 2>&1 || echo \"FAILED {}\"' > " .. out)
     local failed = rc ~= 0
     for line in io.lines(out) do
         if line:find("^FAILED ") then failed = true end
@@ -33,6 +39,8 @@ if not ONE then
     end
     os.exit(0)
 end
+
+collectgarbage("setpause", 400) -- memory is cheap here, time is not
 
 local API = dofile("tools/fuzz/api.lua")
 local write, realType, realFormat, realExit, realPrint, realDofile = io.write, type, string.format, os.exit, print, dofile
@@ -177,8 +185,9 @@ if not fake then error("tests/" .. ONE .. "/test.lua makes no fake client") end
 
 ---- places in a save: a list index or an id counts as one place, so one entry stands for all ----
 local function place(path, k)
+    if path == "" then return tostring(k) end
     if realType(k) ~= "string" or not k:find("^%l[%a_]*$") then return path .. ".#" end
-    return path .. "." .. tostring(k)
+    return path .. "." .. k
 end
 local function places(t, path, keys, out, depth)
     if depth > 7 then return out end
@@ -208,6 +217,7 @@ local function gap(text)   -- the fake client has no such function: says nothing
     return text:find("attempt to call global") or text:find("attempt to call field") or text:find("ADDON_ACTION_BLOCKED")
 end
 
+io.stderr = { write = function() end } -- tests/texts.lua names each missing text there
 os.exit = function() error("a text is missing in Locales.lua, or os.exit was called") end
 local errors
 local function try(what, fn, ...)
@@ -329,8 +339,27 @@ do
         fh:close()
     end
 end
+local knownPlace, hit = {}, {}
+do
+    local fh = io.open("tools/fuzz/known.txt")
+    if fh then
+        for line in fh:lines() do
+            local name, p = line:match("^(%S+)%s+(%S+)%s*$")
+            if name == ONE then knownPlace[p] = true end
+        end
+        fh:close()
+    end
+end
 local found, count = {}, 0
-local function report(base, errs, what)
+local function report(base, errs, what, p)
+    if p then
+        for _, k in ipairs(errs) do
+            local fine = base[k] ~= nil
+            for _, a in ipairs(allow) do if k:gsub(":%d+:", ":", 1):find(a, 1, true) then fine = true end end
+            if not fine then hit[p] = true end
+        end
+        if knownPlace[p] or LIST then return end
+    end
     for _, k in ipairs(errs) do
         if not base[k] and not found[k] then
             local text = k:gsub(":%d+:", ":", 1)
@@ -454,10 +483,8 @@ for _, smp in ipairs(samples) do
         for _, bad in ipairs(WRONG[realType(v)] or {}) do todo[#todo + 1] = { smp = smp, p = p, bad = bad } end
     end
 end
-local step = math.max(1, #todo / MUTANTS)
-local ran = 0
-for i = 1, #todo, step do
-    local m = todo[math.floor(i)]
+for i = 1, #todo do
+    local m = todo[i]
     local s = m.smp.s
     m.smp.base = m.smp.base or collectErrors(function() use(start(s.spec, s.saves)) end)
     local broken = copy(s.saves)
@@ -465,8 +492,17 @@ for i = 1, #todo, step do
     for j = 1, #keys - 1 do t = t[keys[j]] end
     t[keys[#keys]] = copy(m.bad)
     local errs = collectErrors(function() use(start(s.spec, broken)) end)
-    report(m.smp.base, errs, "saved" .. m.p .. " is " .. (realType(m.bad) == "table" and "a table" or "'" .. tostring(m.bad) .. "'"))
-    ran = ran + 1
+    report(m.smp.base, errs, m.p .. " is " .. (realType(m.bad) == "table" and "a table" or "'" .. tostring(m.bad) .. "'"), m.p)
 end
-write(string.format("%-14s %3d events, %3d broken saves of %d, %d problems\n", ONE, #events, ran, #todo, count))
+if LIST then
+    local list = {}
+    for p in pairs(hit) do list[#list + 1] = p end
+    table.sort(list)
+    for _, p in ipairs(list) do write(ONE, " ", p, "\n") end
+    realExit(0)
+end
+for p in pairs(knownPlace) do
+    if not hit[p] then write("  ", ONE, " ", p, " does not break any more: take its line out of tools/fuzz/known.txt\n") end
+end
+write(realFormat("%-14s %3d events, %3d broken saves, %d problems\n", ONE, #events, #todo, count))
 realExit(count == 0 and 0 or 1)

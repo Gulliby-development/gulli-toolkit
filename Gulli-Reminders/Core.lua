@@ -1389,7 +1389,7 @@ local function migrate(db)
                 if class ~= "ROGUE" and class ~= "SHAMAN" then set(class, "weapon", true) end
             end
         end
-        if db.imbue then set("SHAMAN", "imbue", db.imbue) end
+        if type(db.imbue) == "number" or type(db.imbue) == "string" then set("SHAMAN", "imbue", db.imbue) end
         db.weapon, db.anyWeapon, db.imbue = nil, nil, nil
     end
 end

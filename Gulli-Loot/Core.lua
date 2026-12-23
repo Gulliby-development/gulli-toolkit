@@ -318,12 +318,14 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
         if a1 ~= ADDON then return end
         if type(GulliLootDB) ~= "table" then GulliLootDB = {} end
         ns.db = GulliLootDB
+        ns.Skin.SavedTables(ns.db, "quality", "rollPoint", "lootPoint", "realPoint", "realLearned")
         ns.db.quality = ns.db.quality or { [0] = "pass", [1] = "ask", [2] = "ask" }
         if type(ns.db.items) ~= "table" then ns.db.items = {} end
         if type(ns.db.types) ~= "table" then ns.db.types = {} end
         if type(ns.db.log) ~= "table" then ns.db.log = {} end
         if type(GulliLootCharDB) ~= "table" then GulliLootCharDB = {} end
         ns.cdb = GulliLootCharDB
+        ns.Skin.SavedTables(ns.cdb, "realGot")
         -- Before the switch, a placed roll frame was moved: it stays so.
         if ns.db.rollMove == nil and ns.db.rollPoint then ns.db.rollMove = true end
         ns.Migrate(ns.db)

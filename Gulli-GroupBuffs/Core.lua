@@ -45,6 +45,7 @@ function ns.DB()
         if type(GulliGroupBuffsCharDB) ~= "table" then GulliGroupBuffsCharDB = {} end
         db = GulliGroupBuffsCharDB
         ns.Skin.FillDefaults(db, ns.DEFAULTS)
+        if type(db.showWas) ~= "string" then db.showWas = nil end
         -- Frames on the screen start hidden: older saves hide the bar once and keep their
         -- choice for the hub's switch. The hub's Unlock mode places it, so no lock of its own.
         if not db.hudHidden then

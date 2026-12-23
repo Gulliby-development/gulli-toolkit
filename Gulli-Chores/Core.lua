@@ -1874,8 +1874,9 @@ f:SetScript("OnEvent", function(self, event, a1, ...)
         if type(GulliChoresDB) ~= "table" then GulliChoresDB = {} end
         ns.db = GulliChoresDB
         if type(ns.db.chars) ~= "table" then ns.db.chars = {} end
+        ns.Skin.SavedTables(ns.db, "off", "hidden", "alerted", "skip", "quiet", "mute")
         ns.db.off, ns.db.hidden, ns.db.alerted = ns.db.off or {}, ns.db.hidden or {}, ns.db.alerted or {}
-        if type(ns.db.skip) ~= "table" then ns.db.skip = {} end
+        ns.db.skip = ns.db.skip or {}
         ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
         if ns.Skin.AuctionWatch then ns.Skin.AuctionWatch() end -- our searches wait for the game's own
         ns.MergeRealmless()

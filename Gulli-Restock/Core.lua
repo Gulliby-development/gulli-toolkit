@@ -691,6 +691,7 @@ f:SetScript("OnEvent", function(self, event, a1)
         if type(GulliRestockCharDB) ~= "table" then GulliRestockCharDB = {} end
         ns.char = GulliRestockCharDB
         -- Lists come in sets; an older save's one list becomes the first set.
+        ns.Skin.SavedTables(ns.char, "sets", "list")
         if not ns.char.sets then
             ns.char.sets = { [L.SET_FIRST] = ns.char.list or {} }
             ns.char.set = L.SET_FIRST
@@ -699,7 +700,7 @@ f:SetScript("OnEvent", function(self, event, a1)
         ns.char.list = ns.char.sets[ns.char.set]
         if type(ns.char.warned) ~= "table" then ns.char.warned = {} end
         if type(ns.char.use) ~= "table" then ns.char.use = {} end
-        ns.char.played = ns.char.played or 0
+        ns.char.played = tonumber(ns.char.played) or 0
         self:RegisterEvent("MERCHANT_SHOW")
         self:RegisterEvent("BANKFRAME_OPENED")
         self:RegisterEvent("MAIL_SHOW")

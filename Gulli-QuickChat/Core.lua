@@ -451,6 +451,8 @@ end
 
 function ns.Defaults()
     local db = ns.db
+    ns.Skin.SavedTables(db, "phrases", "ring", "order", "chan")
+    if type(db.wheelKey) ~= "string" then db.wheelKey = nil end
     ns.Skin.FillDefaults(db, ns.DEFAULTS)
     -- Frames on the screen start hidden (owner's decision): a panel shown before is hidden once;
     -- the hub's Unlock mode or the switch shows it again. The panel has no lock of its own.

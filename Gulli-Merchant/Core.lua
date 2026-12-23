@@ -269,6 +269,7 @@ f:SetScript("OnEvent", function(self, event, a1)
         if type(ns.db.manual) ~= "table" then ns.db.manual = {} end
         if type(ns.db.dismissed) ~= "table" then ns.db.dismissed = {} end
         if type(ns.db.visits) ~= "table" then ns.db.visits = {} end
+        ns.Skin.SavedTables(ns.db, "total")
         local t = ns.db.total or {}
         ns.db.total = { sold = t.sold or 0, value = t.value or 0, repair = t.repair or 0, visits = t.visits or 0 }
         J.Attach(ns.db.junk)

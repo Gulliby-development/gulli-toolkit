@@ -510,6 +510,7 @@ function ns.PetInit()
     if not UnitClass or select(2, UnitClass("player")) ~= "HUNTER" then return end
     if type(GulliRemindersCharDB) ~= "table" then GulliRemindersCharDB = {} end
     ns.cdb = GulliRemindersCharDB
+    ns.Skin.SavedTables(ns.cdb, "petKnown", "petTold")
     ns.cdb.petKnown = ns.cdb.petKnown or {} -- skill -> rank -> true: what the hunter can teach
     ns.cdb.petTold = ns.cdb.petTold or {}   -- pet name -> skill -> the rank told (and a half once told as teachable)
     local f = CreateFrame("Frame")

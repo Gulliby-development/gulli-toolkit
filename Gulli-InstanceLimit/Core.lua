@@ -733,7 +733,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4, ...)
         local db = ns.db
         if type(db.entries) ~= "table" then db.entries = {} end
         if type(db.open) ~= "table" then db.open = {} end
-        db.limit = db.limit or ns.DEFAULT_LIMIT
+        db.limit = tonumber(db.limit) or ns.DEFAULT_LIMIT
         -- The old on/off counter switch becomes a mode.
         if db.badgeMode == nil then db.badgeMode = (db.badge == false) and "HIDDEN" or "ALWAYS" end
         db.badge = nil
