@@ -652,8 +652,9 @@ local function exploreWorld()
         end,
         GetBestMapForUnit = function() return W.pos and 1411 or 1429 end,
         GetMapInfo = function(id) return { mapID = id, parentMapID = id == 1411 and 1414 or nil } end,
-        SetUserWaypoint = function(p) W.waypoints[#W.waypoints + 1] = p end,
-        ClearUserWaypoint = function() W.waypoints[#W.waypoints + 1] = "clear" end,
+        SetUserWaypoint = function(p) W.waypoints[#W.waypoints + 1] = p; W.way = p end,
+        ClearUserWaypoint = function() W.waypoints[#W.waypoints + 1] = "clear"; W.way = nil end,
+        GetUserWaypoint = function() return W.way and { uiMapID = W.way.m, position = { x = W.way.x, y = W.way.y } } end,
     }
     UiMapPoint = { CreateFromCoordinates = function(m, x, y) return { m = m, x = x, y = y } end }
     DEFAULT_CHAT_FRAME = { AddMessage = function(_, t) W.chat[#W.chat + 1] = t end }
@@ -719,6 +720,19 @@ test("explore guide: another module's guide gives way, a paused module stops lea
     ns.Pause(true)
     eq(ns.explore, nil, "paused: no pin")
     eq(ns.ExploreLead(728), nil, "a paused module leads nowhere")
+end)
+
+test("explore guide: a waypoint the player set since stays when the guide stops", function()
+    exploreWorld()
+    local ns = Load()
+    ns.ExploreLead(728)
+    assert(W.way, "pinned")
+    ns.ExploreStop()
+    eq(W.way, nil, "our own goes with the guide")
+    ns.ExploreLead(728)
+    C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(1411, 0.1, 0.2))
+    ns.ExploreStop()
+    eq(W.way.x, 0.1, "the player's stays")
 end)
 
 test("/glg explore leads in the player's zone and says where; elsewhere it says nothing is known", function()

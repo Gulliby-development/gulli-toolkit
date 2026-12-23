@@ -226,13 +226,14 @@ function Fake(spec)
         return { name = "Camp " .. id, reaction = W.rep[1], currentStanding = W.rep[2] }
     end }
     C_DateAndTime = { GetSecondsUntilDailyReset = function() return spec.reset or 3600 end }
-    W.waypoints, W.opened = {}, {}
+    W.waypoints, W.opened, W.way = {}, {}, nil
     C_Map = {
         GetMapInfo = function(id) return { name = "Zone" .. id } end,
         GetBestMapForUnit = function() return spec.map end,
         GetPlayerMapPosition = function() if spec.map then return { GetXY = function() return spec.x or 0.5, spec.y or 0.5 end } end end,
-        SetUserWaypoint = function(p) W.waypoints[#W.waypoints + 1] = p end,
-        ClearUserWaypoint = function() W.waypoints = {} end,
+        SetUserWaypoint = function(p) W.waypoints[#W.waypoints + 1] = p; W.way = p end,
+        GetUserWaypoint = function() return W.way and { uiMapID = W.way.map, position = { x = W.way.x, y = W.way.y } } end,
+        ClearUserWaypoint = function() W.waypoints, W.way = {}, nil end,
         OpenWorldMap = function(id) W.opened[#W.opened + 1] = id end,
     }
     UiMapPoint = { CreateFromCoordinates = function(m, x, y) return { map = m, x = x, y = y } end }

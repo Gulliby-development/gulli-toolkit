@@ -97,8 +97,10 @@ end
 local function unpin()
     if ns.exploreTomTom and TomTom and TomTom.RemoveWaypoint then pcall(TomTom.RemoveWaypoint, TomTom, ns.exploreTomTom) end
     ns.exploreTomTom = nil
-    if ns.explorePinned and C_Map and C_Map.ClearUserWaypoint then pcall(C_Map.ClearUserWaypoint) end
+    -- only while it is still ours: a waypoint the player set since stays
+    local p = ns.explorePinned
     ns.explorePinned = nil
+    if p then ns.Game.ClearWaypoint(p.map, p.x / 100, p.y / 100) end
 end
 
 local function pin(s)
@@ -106,7 +108,7 @@ local function pin(s)
     local M = C_Map
     if M and M.SetUserWaypoint and UiMapPoint and UiMapPoint.CreateFromCoordinates then
         local ok = pcall(M.SetUserWaypoint, UiMapPoint.CreateFromCoordinates(s.map, s.x / 100, s.y / 100))
-        ns.explorePinned = ok or nil
+        ns.explorePinned = ok and s or nil
         if ok and C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then
             pcall(C_SuperTrack.SetSuperTrackedUserWaypoint, true)
         end

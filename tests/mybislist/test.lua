@@ -328,6 +328,25 @@ test("a better list item in the bags is told once, never on the first look", fun
     eq(ns.CheckBags(false), 0, "paused")
 end)
 
+test("several better items at once: a line each in the hub, one notice that names them", function()
+    Fake({ hub = true, worn = { [1] = 103 }, items = { [103] = 1 }, cdb = { main = REF } })
+    local ns = Load()
+    fakeData(ns)
+    ns.CheckBags(true)
+    local rows = {}
+    for i, id in ipairs({ 101, 201, 202 }) do
+        rows[i] = { counted = true, state = "bag", have = id, haveRank = i, slot = "head", ids = {} }
+    end
+    ns.SlotRows = function() return rows end
+    eq(ns.CheckBags(false), 3, "all three are news")
+    eq(#W.notes, 3, "a line each")
+    eq(#W.toasts, 1, "one notice")
+    eq(W.toasts[1].text, ns.L.NEW_BAGS:format(ns.ItemName(101) .. ", " .. ns.ItemName(201) .. ", ..."))
+    rows[3].have = 102
+    eq(ns.CheckBags(false), 1)
+    eq(W.toasts[2].text, ns.L.NEW_BAG:format(ns.ItemName(102), 3, ns.L.SLOT_head), "one alone keeps its sentence")
+end)
+
 test("the hub: summary, options, pause and reset", function()
     Fake({ hub = true, worn = { [1] = 101 }, cdb = { main = REF } })
     local ns = Load()
