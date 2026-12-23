@@ -1860,4 +1860,21 @@ test("broken saved lists are mended and never stop the module", function()
     w.ScanAll(ns)
 end)
 
+test("too little money or a busy auction house does not take the deal off the list", function()
+    local PACK = 4245
+    local w = Fake({ items = { [PACK] = { "Small Silk Pack", 1, 2000, 1, 1 } }, money = 1000000, free = 10,
+                     browse = { { PACK, 1500 } }, lots = { [PACK] = { { 501, 1, 1500 } } }, db = { minGain = 0 } })
+    local ns = Load()
+    w.ScanAll(ns)
+    local line = find(ns, PACK)
+    Enum = Enum or {}
+    local old = Enum.AuctionHouseError
+    Enum.AuctionHouseError = { NotEnoughMoney = 0, ItemNotFound = 4 }
+    ns.Click(line); w.Fire("AUCTION_HOUSE_SHOW_ERROR", 0)
+    eq(line.state, nil); eq(ns.buy.err, "ERR_BUY")
+    ns.Click(line); w.Fire("AUCTION_HOUSE_SHOW_ERROR", 4)
+    eq(line.state, "gone")
+    Enum.AuctionHouseError = old
+end)
+
 W.finish()

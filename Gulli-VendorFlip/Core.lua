@@ -1334,6 +1334,15 @@ function ns.Click(line)
     refresh()
 end
 
+-- Errors that say nothing about the lot: too little money, a busy auction house.
+local LOT_STAYS = { "NotEnoughMoney", "IsBusy", "Unavailable", "DatabaseError" }
+local function lotStays(err)
+    local kinds = Enum and Enum.AuctionHouseError
+    if err == nil or type(kinds) ~= "table" then return false end
+    for _, k in ipairs(LOT_STAYS) do if kinds[k] == err then return true end end
+    return false
+end
+
 function ns.OnAuction(event, a1, a2)
     local b, line = ns.buy, ns.buy.line
     if event == "COMMODITY_PRICE_UPDATED" then
@@ -1372,7 +1381,7 @@ function ns.OnAuction(event, a1, a2)
         -- the lot is gone or cannot be bought
         if b.phase == "buying" and line and line.kind == "i" then
             ns.pending[line.auction] = nil
-            line.state = "gone"
+            if lotStays(a1) then b.err, b.errLine = "ERR_BUY", line else line.state = "gone" end
             b.phase, b.line = "idle", nil
         end
     end
