@@ -10,6 +10,8 @@ ns.Routes = R
 -- two stretches of a loop this much farther than its closest are as close as it: the same
 -- track, out and back
 local SAME_TRACK = 15
+-- a yard back along the loop counts as this many on
+local BACK = 1.5
 local B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 -- A path's first point: 3 symbols for yards south of the zone's origin, 3 for yards east of it,
 -- in POINT_STEPs; every other: 2 and 2 for its steps from the one before, plus DELTA_LIMIT.
@@ -128,8 +130,9 @@ end
 -- Where the loop passes closest to east, north: yards along it, and how far off that is. A loop
 -- runs some ways out and back on the same track; where it passes about as close more than once,
 -- the place nearest `last` along it (the player's last) wins, so the player does not jump
--- between the way out and the way back.
-function R.Locate(route, east, north, last)
+-- between the way out and the way back. At the end of such a stretch both are as near: the way on
+-- in the direction walked (dir, 1 or -1) wins over the way back.
+function R.Locate(route, east, north, last, dir)
     local path, loop = route.path, route.len
     local dists, alongs, best = {}, {}, math.huge
     for i = 1, #path do
@@ -144,7 +147,12 @@ function R.Locate(route, east, north, last)
     local found, away = 1, math.huge
     for i = 1, #path do
         if dists[i] <= best + SAME_TRACK then
-            local off = last and math.abs((alongs[i] - last + loop / 2) % loop - loop / 2) or dists[i]
+            local off = dists[i]
+            if last then
+                off = (alongs[i] - last + loop / 2) % loop - loop / 2
+                if dir then off = off * dir end
+                off = off < 0 and -off * BACK or off
+            end
             if off < away then found, away = i, off end
         end
     end
