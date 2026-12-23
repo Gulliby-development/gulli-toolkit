@@ -124,10 +124,17 @@ function Q.CVars(g)
 end
 
 -- Sets what `want` names and puts back what we set before and no longer want. The player's own
--- value is saved the first time, so a reload or a crash never saves our value as theirs.
+-- value is saved the first time, so a reload or a crash never saves our value as theirs. The
+-- game refuses some settings in a fight, so a change there waits for its end: the player's
+-- value is never forgotten before the game took it back.
 function Q.ApplyCVars(want)
+    if ns.Game.InCombat() then
+        ns.Skin.AfterCombat("sparkleCVars", function() Q.ApplyCVars(want) end)
+        return
+    end
     if type(GulliToolkitDB) ~= "table" then GulliToolkitDB = {} end
-    local saved = GulliToolkitDB.sparkleSaved or {}
+    local saved = GulliToolkitDB.sparkleSaved
+    if type(saved) ~= "table" then saved = {} end
     for name, value in pairs(want) do
         local cur = getCVar(name)
         if cur ~= nil then
@@ -157,10 +164,12 @@ function Q.TooltipNeeds(data)
     if type(lines) ~= "table" then return false end
     local title, objective = false, false
     for _, line in ipairs(lines) do
-        local t = line.type
-        if t == OBJECTIVE then
+        local t, done = line.type, line.completed
+        if secret(t) or secret(done) then
+            -- hidden in a fight: says nothing
+        elseif t == OBJECTIVE then
             objective = true
-            if not line.completed then return true end
+            if not done then return true end
         elseif t == TITLE or t == PLAYER then
             title = true
         end

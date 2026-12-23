@@ -440,12 +440,21 @@ test("without the hub, Shift and a drag on its head move the bar and save the pl
     g:GetScript("OnDragStop")(g)
     assert(ns.db.point, "the place is saved")
     eq(g:IsShown(), false, "Shift let go hides the grip")
+    -- a fight that ends the drag saves the place the bar stands at
+    shift = true
+    W.Fire("MODIFIER_STATE_CHANGED", "LSHIFT", 1)
+    ns.db.point = nil
+    g:GetScript("OnDragStart")(g)
+    eq(moved, 2)
+    W.Fire("PLAYER_REGEN_DISABLED")
+    assert(ns.db.point, "the place of a drag a fight ended is saved")
+    eq(g:IsShown(), false, "the fight hides the grip")
     -- in a fight nothing moves
     shift, W.combat = true, true
     W.Fire("MODIFIER_STATE_CHANGED", "LSHIFT", 1)
     eq(g:IsShown(), false, "no grip in a fight")
     g:GetScript("OnDragStart")(g)
-    eq(moved, 1, "no move in a fight")
+    eq(moved, 2, "no move in a fight")
     -- with the hub the Unlock mode is the way
     W.combat = false
     GulliToolkit = { Register = function() end }
