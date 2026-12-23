@@ -10,6 +10,7 @@ local CLIENT = { enUS = "en", enGB = "en", deDE = "de", esES = "es", esMX = "es"
 local T = {}
 
 T.en = {
+    TITLE = "Quest Cleaner",
     LEVEL = "Abandon quests of level",
     OR_LOWER = "and lower",
     YOUR_LEVEL = "Your level: %d",
@@ -76,6 +77,7 @@ T.en = {
 }
 
 T.de = {
+    TITLE = "Quest Cleaner",
     LEVEL = "Quests bis Stufe",
     OR_LOWER = "abbrechen",
     YOUR_LEVEL = "Deine Stufe: %d",
@@ -142,6 +144,7 @@ T.de = {
 }
 
 T.es = {
+    TITLE = "Quest Cleaner",
     LEVEL = "Abandonar misiones de nivel",
     OR_LOWER = "o menos",
     YOUR_LEVEL = "Tu nivel: %d",
@@ -208,6 +211,7 @@ T.es = {
 }
 
 T.fr = {
+    TITLE = "Quest Cleaner",
     LEVEL = "Abandonner les quêtes de niveau",
     OR_LOWER = "et moins",
     YOUR_LEVEL = "Votre niveau : %d",
@@ -274,6 +278,7 @@ T.fr = {
 }
 
 T.pl = {
+    TITLE = "Quest Cleaner",
     LEVEL = "Porzuć zadania z poziomu",
     OR_LOWER = "i niższe",
     YOUR_LEVEL = "Twój poziom: %d",
@@ -340,6 +345,7 @@ T.pl = {
 }
 
 T.pt = {
+    TITLE = "Quest Cleaner",
     LEVEL = "Abandonar missões de nível",
     OR_LOWER = "ou menos",
     YOUR_LEVEL = "Seu nível: %d",
@@ -406,6 +412,7 @@ T.pt = {
 }
 
 T.ru = {
+    TITLE = "Quest Cleaner",
     LEVEL = "Бросить квесты уровня",
     OR_LOWER = "и ниже",
     YOUR_LEVEL = "Ваш уровень: %d",
@@ -472,6 +479,7 @@ T.ru = {
 }
 
 T.zh = {
+    TITLE = "Quest Cleaner",
     LEVEL = "放弃等级不高于",
     OR_LOWER = "的任务",
     YOUR_LEVEL = "你的等级：%d",

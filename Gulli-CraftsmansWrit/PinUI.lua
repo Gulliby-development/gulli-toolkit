@@ -37,7 +37,7 @@ local function classHex(class)
 end
 ns.ClassHex = classHex
 
-local function goalName(pin) return L["STAND_" .. (pin.goal or 5)] or "" end
+local function goalName(pin) return L["STAND_" .. (pin.goal or 5)] end
 local function rep(n) return L.TIP_REP:format(n or 0) end
 
 local function tip(owner, head, text)

@@ -12,6 +12,7 @@ local PARENT = { "Show", "Hide", "SetShown", "SetPoint", "ClearAllPoints", "SetA
                  "SetHeight", "SetScale", "SetParent" }
 
 return function(W)
+    dofile("tests/texts.lua")()
     local fake = Fake
     if type(fake) ~= "function" then return end
 

@@ -391,7 +391,7 @@ local function decorate(v)
         if e.world then v.lineIcon = ns.TYPE_ICON[e.type] end
         -- a piece of a PvP set: its block names the set, the row its slot
         if e.pvp and e.set then
-            name = L["SLOT_" .. e.slot:upper()] or name
+            name = L["SLOT_" .. e.slot:upper()]
             extra = e.role == "epic" and L.PVP_EPIC or L.PVP_RARE
         end
         -- an item of one class shows that class's picture while the list mixes classes

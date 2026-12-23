@@ -2596,7 +2596,7 @@ function ns.FillDetail(level)
     sub[#sub + 1] = ns.XPText(q.id, level)
     d.sub:SetText(table.concat(sub, S.DOT))
     local state = q.state == "later" and q.why == "WHY_LEVEL" and "later" or q.state
-    d.state:Set(L["STATE_" .. (state == "hidden" and "TAKE" or state):upper()] or "", STATE_COLOR[state] or S.MUTED)
+    d.state:Set(L["STATE_" .. (state == "hidden" and "TAKE" or state):upper()], STATE_COLOR[state] or S.MUTED)
     d.side:SetShown(SIDE_ICON[q.side] ~= nil)
     if SIDE_ICON[q.side] then d.side:SetIcon(SIDE_ICON[q.side]) end
 

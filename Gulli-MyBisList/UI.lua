@@ -1660,7 +1660,7 @@ function ns.SetClass()
     return ns.setClass or mine
 end
 
-local function codeName(code) return L["SLOT_" .. (ns.CODE_SLOT[code] or code)] or code end
+local function codeName(code) return ns.Text("SLOT_" .. (ns.CODE_SLOT[code] or code)) or code end
 
 -- Where a set piece comes from: the data's line, else the boss Dungeon Journal knows.
 function ns.PieceSource(id)

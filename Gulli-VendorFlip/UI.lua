@@ -540,8 +540,7 @@ local function build()
     local inner = page.inner
     local stack = S.Stack(inner)
     local function short(key)
-        local t = L["S_" .. key]
-        return t ~= "S_" .. key and t or nil
+        return ns.Text("S_" .. key)
     end
     local function switch(key)
         return { L["OPT_" .. key], L["TIP_" .. key], function() return ns.db[key] ~= false and ns.db[key] ~= nil end,

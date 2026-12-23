@@ -29,6 +29,17 @@ function G.Plain(v)
     return v
 end
 
+---- Texts ---------------------------------------------------------------------------------
+
+-- A text that may be missing (a short name some settings have, a name only some ids have): the
+-- client's language, else English, else nil. ns.L gives a missing key back as it is, so
+-- `L["S_" .. key] or label` never reaches its fallback and the player sees the key. Ask ns.L for
+-- a text that must be there: the tests stop when it is not (tests/texts.lua).
+function ns.Text(key)
+    if key == nil or not (ns.T and ns.T.en and ns.T.en[key] ~= nil) then return nil end
+    return ns.L[key]
+end
+
 ---- Combat --------------------------------------------------------------------------------
 
 -- Does the game refuse changes to secure frames now (a fight)?

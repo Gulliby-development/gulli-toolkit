@@ -111,10 +111,6 @@ ns.OPT_ICON = {
     hud = "Interface\\Icons\\INV_Misc_Bag_10",
     soonMin = "Interface\\Icons\\INV_Misc_PocketWatch_01",
     needFlask = "Interface\\Icons\\INV_Potion_62",
-    autoBoss = "Interface\\Icons\\Ability_Hunter_SniperShot",
-    readyCard = "Interface\\RaidFrame\\ReadyCheck-Ready",
-    readyPost = "Interface\\Icons\\INV_Misc_Note_01",
-    deathNote = "Interface\\Icons\\Ability_Rogue_FeignDeath",
     hudDir = "Interface\\Icons\\Ability_Hunter_Pathfinding",
     hudLayout = "Interface\\Icons\\INV_Misc_Bag_10",
     hudAnim = "Interface\\Icons\\Ability_Rogue_Sprint",
@@ -1060,7 +1056,7 @@ local AIM_SHORT = { MP5 = true, HP5 = true }
 function ns.SlotLabel(r)
     local L = ns.L
     if r and r.aim then return L[(AIM_SHORT[r.aim] and "AIM_" or "STAT_") .. r.aim] end
-    return L["SLOT_" .. (r and r.slot or "")] or ""
+    return r and r.slot and L["SLOT_" .. r.slot] or ""
 end
 
 ---- The player's buffs ---------------------------------------------------------------------------
@@ -1374,7 +1370,7 @@ function ns.Effect(it)
         else parts[#parts + 1] = "+" .. v .. " " .. name end
     end
     if it.pct then parts[#parts + 1] = L.FX_PCT end
-    if it.vs and #parts > 0 then parts[#parts] = parts[#parts] .. " " .. (L["VS_" .. it.vs] or "") end
+    if it.vs and #parts > 0 then parts[#parts] = parts[#parts] .. " " .. L["VS_" .. it.vs] end
     if it.absorbs then parts[#parts + 1] = L.FX_ABSORB:format(it.absorbs, L["SCHOOL_" .. (it.school or "all")]) end
     if it.restores then
         if it.restores.health then parts[#parts + 1] = L.FX_HEALTH:format(it.restores.health) end
@@ -1386,7 +1382,7 @@ function ns.Effect(it)
     if it.zone then parts[#parts + 1] = L.FX_ZONE end
     if it.heals then parts[#parts + 1] = L.FX_HEALTH:format(it.heals) end
     if it.family then parts[#parts + 1] = it.family end
-    if #parts == 0 then return L["KIND_" .. (it.kind or it.slot)] or "" end
+    if #parts == 0 then return ns.Text("KIND_" .. tostring(it.kind or it.slot)) or "" end
     return table.concat(parts, ", ")
 end
 
@@ -1405,14 +1401,14 @@ function ns.Why(r, env)
     end
     if it.kind == "slaying" then
         local b = ns.Boss()
-        return L.WHY_SLAYING:format(b and b[2] or "?", L["CTYPE_" .. it.vs] or "?", ns.Effect(it))
+        return L.WHY_SLAYING:format(b and b[2] or "?", L["CTYPE_" .. it.vs], ns.Effect(it))
     end
     local line
     if r.critOnce then line = L.WHY_CRIT_ONCE:format(ns.Effect(it), ns.ItemName(r.critOnce))
     else line = L.WHY_STATS:format(ns.Effect(it), spec) end
     local _, lost = ns.Counted(it)
     for _, stat in ipairs(lost or {}) do
-        line = line .. " " .. L.WHY_COVERED:format(L["STAT_" .. stat] or stat, ns.CoveredBy(stat))
+        line = line .. " " .. L.WHY_COVERED:format(L["STAT_" .. stat], ns.CoveredBy(stat))
     end
     return line
 end
@@ -1457,7 +1453,7 @@ function ns.Library(opts)
         end
     end
     local function title(key)
-        return rawget(ns.T.en, "STAT_" .. key) and L["STAT_" .. key] or L["KIND_" .. key] or key
+        return ns.Text("STAT_" .. key) or ns.Text("KIND_" .. key) or key
     end
     table.sort(order, function(a, b) return title(a) < title(b) end)
     local rows = {}

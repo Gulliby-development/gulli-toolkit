@@ -305,9 +305,7 @@ function ns.DungeonName(d)
     end
     if not (d and d.key) then return "" end
     -- a wing of an instance (ns.WINGS) by its own name: the game's area names the whole instance
-    -- ns.L is a proxy that gives the key back for a missing text, so rawget never finds one
-    local own = L["DG_" .. d.key]
-    if own == "DG_" .. d.key then own = nil end
+    local own = ns.Text("DG_" .. d.key)
     if ns.WINGS[d.key] and own then return own end
     return areaName(d.areas and d.areas[1]) or own or d.en
 end

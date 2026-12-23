@@ -16,7 +16,7 @@ for k, v in pairs(ns.Game or {}) do S[k] = v end
 -- checks the stamp). Modules released apart run copies of different ages side by side: copies
 -- of one version share their Media and font files and one font watcher, and each shared table
 -- of GulliHUD is laid out by the newest version.
-local SKIN_V = 202612212056 -- stamp a106642c6fd9
+local SKIN_V = 202612230210 -- stamp da998e5209d2
 S.VERSION = SKIN_V
 local function hudState()
     GulliHUD = GulliHUD or {}
@@ -5519,7 +5519,7 @@ function S.AloneButton(info)
     end
     GulliHUD.alone[addon] = place
     local L = ns.L or {}
-    local title = info.title or L.TITLE or tostring(addon):gsub("^Gulli%-", "")
+    local title = info.title or (ns.Text and ns.Text("TITLE")) or tostring(addon):gsub("^Gulli%-", "")
     local b
     local function put()
         local x, y = S.MapOffset(place.angle, S.MapRadius(place.ring), S.MapSquare())

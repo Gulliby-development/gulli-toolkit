@@ -9,8 +9,7 @@ local current = 1
 local H = S.DOCK_H
 
 local function short(key)
-    local s = L["S_" .. key]
-    return s ~= "S_" .. key and s or nil
+    return ns.Text("S_" .. key)
 end
 
 local function row(key, label, desc)

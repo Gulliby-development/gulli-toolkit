@@ -658,7 +658,7 @@ function ns.Loot(key, filter, text)
         end
     end
     if filter == "chest" or filter == "wish" then
-        for _, l in ipairs(ns.ChestLoot(key)) do add(l, L["CHEST_" .. l.chest] or "") end
+        for _, l in ipairs(ns.ChestLoot(key)) do add(l, L["CHEST_" .. l.chest]) end
     end
     if filter == "mobs" or filter == "wish" then
         for _, l in ipairs(ns.ZoneLoot(key)) do add(l, "") end

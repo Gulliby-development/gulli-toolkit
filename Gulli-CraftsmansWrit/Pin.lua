@@ -343,7 +343,7 @@ function ns.PinCheckEnd(pin)
     pin.finished = time()
     pin.result = result(pin)
     local reached = (pin.rep or 0) >= (pin.goalAt or 0)
-    local msg = reached and L.PIN_REACHED:format(L["STAND_" .. (pin.goal or 5)] or "", pin.result.days)
+    local msg = reached and L.PIN_REACHED:format(L["STAND_" .. (pin.goal or 5)], pin.result.days)
         or L.PIN_ENDED
     ns.Say(msg)
     if GulliToolkit and GulliToolkit.Notify then GulliToolkit.Notify("CraftsmansWrit", msg) end

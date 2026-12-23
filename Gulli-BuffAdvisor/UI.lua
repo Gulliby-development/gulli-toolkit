@@ -242,7 +242,7 @@ function ns.OverviewRows(list, env, view)
     rows[#rows + 1] = { head = L.SEC_GIVES, pic = SEC_ICON.gives }
     for i, st in ipairs(gives.stats) do
         if i > 6 then break end
-        rows[#rows + 1] = { kv = L["STAT_" .. st.stat] or st.stat, value = "+" .. tostring(math.floor(st.value + 0.5)),
+        rows[#rows + 1] = { kv = L["STAT_" .. st.stat], value = "+" .. tostring(math.floor(st.value + 0.5)),
                             pic = ns.STAT_ICON[st.stat] or ns.STAT_ICON_ANY }
     end
     rows[#rows + 1] = { note = L.GIVES_NOTE }

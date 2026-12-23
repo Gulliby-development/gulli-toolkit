@@ -356,8 +356,7 @@ end
 
 -- The short name of a setting for its cell, when the language has one.
 local function short(key)
-    local s = L["S_" .. key]
-    return s ~= "S_" .. key and s or nil
+    return ns.Text("S_" .. key)
 end
 
 local function switch(key, label, desc, extra)

@@ -419,7 +419,7 @@ local function setting(key, label, icon)
 end
 
 local function build()
-    frame = S.Window("GulliQuestCleanerFrame", "Quest Cleaner", W, PREVIEW_H)
+    frame = S.Window("GulliQuestCleanerFrame", L.TITLE, W, PREVIEW_H)
     footer = S.Footer(frame)
     okButton = S.Danger(button(footer, "OK", 150))
     footer:Add(okButton)

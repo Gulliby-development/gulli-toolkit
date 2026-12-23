@@ -379,7 +379,7 @@ end
 -- Why a profession rule sends there: "By profession: Alchemy 250".
 function ns.RuleWhy(rule)
     if not rule.auto then return nil end
-    local prof = L["PROF_" .. tostring(rule.line)] or ""
+    local prof = rule.line and L["PROF_" .. rule.line] or ""
     return L.RULE_AUTO:format(prof .. (rule.rank and rule.rank > 0 and (" " .. rule.rank) or ""))
 end
 

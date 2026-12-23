@@ -206,7 +206,7 @@ function ns.Readiness()
     local out = {}
     local function add(key, ok, value, text, icon, frac, mark, label)
         out[#out + 1] = { key = key, ok = ok, value = value, text = text, icon = icon or ns.READY_ICON[key],
-                          frac = frac or (ok and 1 or 0), mark = mark, label = label or L["RD_L_" .. key] or text }
+                          frac = frac or (ok and 1 or 0), mark = mark, label = label or ns.Text("RD_L_" .. key) or text }
     end
     local lowest = 100
     if GetInventoryItemDurability then

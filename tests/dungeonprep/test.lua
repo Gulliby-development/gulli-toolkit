@@ -2130,7 +2130,7 @@ test("the tracker and the Chains tab: a fork, groups that add up, paging at a fi
         end
     end
     assert(takes > 0, "the list has quests to take")
-    assert(ns.L.TR_TAKE == nil or ns.L.TR_TAKE == "TR_TAKE", "the words are gone")
+    assert(ns.T.en.TR_TAKE == nil, "the words are gone")
     eq(fork.fork, 3)
     eq(fork.at, 1)
     assert(fork.goal and fork.goal ~= fork.name, "and names the chain's last quest as its goal")
@@ -5060,7 +5060,7 @@ test("boss health: the game's number wins over the data, a log's is about, a sec
     eq(ns.Data.health[257638][5], "SHARED", "Sylvestris and Stormwraith share one health")
     eq(ns.Data.health[259905][5], "SHARED", "and so do Ravus and Darlissa")
     eq(ns.Data.health[250078][5], "ENDS", "Nythus: the full bar, though the fight ends before it is empty")
-    eq(ns.L.CTYPE, "CTYPE", "the type line is its icon and the type, without the word Type")
+    eq(ns.T.en.CTYPE, nil, "the type line is its icon and the type, without the word Type")
     ns.Data.health = { [639] = { 4168, "w" }, [599] = { 1881199, "l", 20, 3, "VARIES" } }
     eq(ns.HealthText(ns.Health(639)), ns.L.HP:format("4,168"), "Wowhead's number as it is")
     local hp, src, row = ns.Health(599)

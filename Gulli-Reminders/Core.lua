@@ -681,7 +681,7 @@ function ns.KitMissing()
             and not (m.slot == "food" and ns.db.food) and not (m.optional and m.slot ~= "boss")
             and ns.KitKindOn(KIT_KIND[m.slot] or m.slot) and ns.KitItemOn(m.item) then
             local name = type(m.name) == "string" and m.name or ("item:" .. m.item)
-            out[#out + 1] = { key = "KIT_" .. m.slot:upper(), text = L.KIT:format(name), cap = L[KIT_CAP[m.slot] or "CAP_KIT"] or L.CAP_KIT,
+            out[#out + 1] = { key = "KIT_" .. m.slot:upper(), text = L.KIT:format(name), cap = L[KIT_CAP[m.slot] or "CAP_KIT"],
                               icon = type(m.icon) == "string" and m.icon or itemIcon(m.item),
                               left = type(m.left) == "number" and m.left or nil,
                               act = { type = "item", item = "item:" .. m.item }, unsure = m.unsure == true,

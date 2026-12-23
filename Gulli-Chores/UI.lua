@@ -547,7 +547,7 @@ local function refreshChars()
         local parts = {}
         if c.ilvl then parts[#parts + 1] = L.ILVL:format(c.ilvl) end
         if ns.Region(c.realm) then parts[#parts + 1] = ns.Region(c.realm) end
-        if fac then parts[#parts + 1] = fac .. (L["FACTION_" .. c.faction] or c.faction) .. "|r" end
+        if fac then parts[#parts + 1] = fac .. (ns.Text("FACTION_" .. c.faction) or c.faction) .. "|r" end
         sub:SetText(table.concat(parts, S.DOT))
         if not note:HasFocus() then note:SetText(c.note or "") end
         fillCard(c)
