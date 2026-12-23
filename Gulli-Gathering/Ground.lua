@@ -73,9 +73,14 @@ function Ground.State(instance)
 	if not name then return "none" end
 	local able = C_AddOns and C_AddOns.IsAddOnLoadable
 	if not able then return "none" end
-	local ok, can, reason = pcall(able, name, UnitName("player"), true)
-	if ok and can then return "there" end
-	return ok and reason == "DISABLED" and "off" or "none"
+	-- (a character is asked for by its GUID and by its name, since clients differ; one of them may say it is off)
+	local there = false
+	for _, who in ipairs({ UnitGUID("player") or "", UnitName("player") or "" }) do
+		local ok, can, reason = pcall(able, name, who, true)
+		if ok and reason == "DISABLED" then return "off" end
+		there = there or ok and can
+	end
+	return there and "there" or "none"
 end
 
 local layersAt -- every walkable layer's height at a spot, from the walk grid (below)

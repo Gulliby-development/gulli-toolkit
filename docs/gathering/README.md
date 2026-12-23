@@ -61,7 +61,7 @@ The map shows places where a herb or an ore can grow. Not all of them have somet
 <details>
 <summary><b>Nothing is drawn on the ground.</b></summary>
 
-Open **Settings** and look at **Ground data**. If it says **Not installed**, you need the extra download. In caves, dungeons and on some steep places nothing is drawn, because the addon is not sure how high the ground is. While it draws, it uses the game's own waypoint. Your waypoint and your tracked quest come back when it stops.
+Open **Settings** and look at **Ground data**. If it says **Not installed**, you need the extra download. If it says **Waits**, you track a quest or a marker on the map: without a loop the addon leaves them alone, so stop tracking them or press **Lead me**. In caves, dungeons and on some steep places nothing is drawn, because the addon is not sure how high the ground is. While it draws, it uses the game's own waypoint. Your waypoint and your tracked quest come back when it stops.
 </details>
 
 <details>

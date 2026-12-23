@@ -760,25 +760,137 @@ test("the loop's pin stands back for the drawing and comes back after it", funct
     eq(W.way, nil, "nothing of ours stays")
 end)
 
-test("the player's waypoint and quest come back, at a logout and after a crash", function()
-    local ns, _, best = onGround({ quest = 77, db = { groundRings = false, groundPath = false } })
-    W.way = { map = 1411, x = 0.25, y = 0.75 }
-    ns.StartLoop(best.map, best.which, best.loop)
-    W.way = { map = 1411, x = 0.25, y = 0.75 }
-    play(ns, 1)
-    local kept = GulliGatheringCharDB.ground.kept
-    if W.quest == 0 then
-        ok(kept, "noted for a crash")
-        W.Fire("PLAYER_LOGOUT")
+local MINE = { map = 1411, x = 0.25, y = 0.75 }
+local function mine() return W.way ~= nil and W.way.map == 1411 and W.way.x == 0.25 end
+
+test("the player's waypoint and quest come back when the loop ends, with the rings on and off", function()
+    for _, rings in ipairs({ true, false }) do
+        local ns, _, best = onGround({ quest = 77, db = { groundRings = rings, groundPath = rings } })
+        W.way = MINE
+        ns.StartLoop(best.map, best.which, best.loop)
+        play(ns, 1)
+        ok(not mine(), "ours leads")
+        eq(W.quest, 0, "the quest steps aside")
+        ns.StopLoop()
+        play(ns, 3)
+        ok(mine(), "the marker, rings " .. tostring(rings))
         eq(W.quest, 77, "the quest")
         eq(GulliGatheringCharDB.ground.kept, nil, "nothing left over")
     end
-    -- a crash: what was noted is given back as the character enters
+end)
+
+test("without the ground data the loop gives the player's waypoint back too", function()
+    local ns, _, best = onGround({ ground = false })
+    W.way = MINE
+    ns.StartLoop(best.map, best.which, best.loop)
+    ok(not mine(), "the loop's")
+    ns.StopLoop()
+    ok(mine(), "back")
+end)
+
+test("a flight or a switch in the middle of a loop does not lose the player's waypoint", function()
+    local ns, _, best = onGround()
+    W.way = MINE
+    ns.StartLoop(best.map, best.which, best.loop)
+    play(ns, 1)
+    UnitOnTaxi = function() return true end
+    play(ns, 1)
+    ok(ns.Pinned() and W.way.x == ns.Pinned()[2], "in the air the loop's own pin leads")
+    UnitOnTaxi = function() return false end
+    play(ns, 1)
+    ns.SetPref("groundLoop", false)
+    play(ns, 1)
+    ns.StopLoop()
+    ok(mine(), "back")
+end)
+
+test("a logout gives everything back, and what a crash left over is put right", function()
+    local ns, _, best = onGround({ quest = 77 })
+    W.way = MINE
+    ns.StartLoop(best.map, best.which, best.loop)
+    play(ns, 1)
+    W.Fire("PLAYER_LOGOUT")
+    ok(mine(), "the marker")
+    eq(W.quest, 77, "the quest")
+    eq(GulliGatheringCharDB.ground.kept, nil, "nothing left over")
     Fake({ herb = 60, cdb = { ground = { kept = { own = { m = 1415, x = 0.5, y = 0.5 }, m = 1411, x = 0.25, y = 0.75, tracked = true } } } })
     W.way = { map = 1415, x = 0.5, y = 0.5 }
-    ns = Enter()
-    ok(W.way and W.way.map == 1411 and W.way.x == 0.25, "the player's marker")
+    Enter()
+    ok(mine(), "after a crash")
     eq(GulliGatheringCharDB.ground.kept, nil, "once")
+end)
+
+test("a waypoint the player sets while the loop is drawn wins, and the quest from before stays away", function()
+    local ns, _, best = onGround({ quest = 77 })
+    ns.StartLoop(best.map, best.which, best.loop)
+    play(ns, 1)
+    W.way, W.onWaypoint = MINE, true
+    W.Fire("USER_WAYPOINT_UPDATED")
+    play(ns, 1)
+    ok(mine(), "theirs")
+    eq(W.quest, 0, "the way to it is not covered by the quest")
+    eq(ns.GroundWaits(), "pin", "the settings say why")
+end)
+
+test("the rings alone wait for a quest, a marker or a flight point of the player, and say so", function()
+    local ns = onGround({ quest = 77 })
+    play(ns, 1)
+    eq(ns.Kit.GroundDots.rings, 0, "no rings")
+    eq(W.quest, 77, "the quest is left alone")
+    eq(ns.GroundWaits(), "quest", "why")
+    W.quest = 0
+    play(ns, 2)
+    ok(ns.Kit.GroundDots.rings > 0, "rings")
+    eq(ns.GroundWaits(), nil, "no reason")
+    ns = onGround()
+    W.flight = 5
+    play(ns, 1)
+    eq(W.flight, 5, "the flight point is left alone")
+    eq(ns.GroundWaits(), "pin", "why")
+end)
+
+test("far from the loop its own pin leads, near it the drawing", function()
+    local ns, _, best = onGround({ ground = function() return W.Flat(-W.east, W.north, W.height, 40) end })
+    ns.StartLoop(best.map, best.which, best.loop)
+    play(ns, 1)
+    ok(ns.GroundHolds(), "drawn")
+    local east, north = W.east, W.north
+    ns.Loop().off = 400
+    play(ns, 0.5)
+    eq(ns.GroundHolds(), false, "too far")
+    ok(ns.Pinned() and W.way.x == ns.Pinned()[2], "the loop's pin")
+    ns.Loop().off = 0
+    W.east, W.north = east, north
+    play(ns, 1)
+    ok(ns.GroundHolds(), "drawn again")
+end)
+
+test("with the loop not drawn its pin stays while the rings are on", function()
+    local ns, _, best = onGround({ db = { groundLoop = false } })
+    ns.StartLoop(best.map, best.which, best.loop)
+    play(ns, 1)
+    eq(ns.GroundHolds(), false, "the pin leads")
+    ok(ns.Pinned() and W.way.x == ns.Pinned()[2], "on the stop")
+end)
+
+test("a dead player is led to the body, and the loop goes on after it", function()
+    local ns, _, best = onGround()
+    ns.StartLoop(best.map, best.which, best.loop)
+    play(ns, 1)
+    W.dead = true
+    play(ns, 1)
+    eq(W.way, nil, "no waypoint of ours")
+    W.dead = false
+    W.Fire("PLAYER_UNGHOST")
+    play(ns, 1)
+    ok(ns.GroundHolds() and W.way, "again")
+end)
+
+test("a reset starts the drawing again", function()
+    local ns = onGround({ db = { groundLoop = false, groundRings = false, groundPath = false } })
+    eq(ns.GroundRunning(), false, "off")
+    ns.Reset()
+    eq(ns.GroundRunning(), true, "on")
 end)
 
 test("a pause ends the drawing at once", function()
@@ -805,7 +917,11 @@ test("a fight that hides the position holds the drawing still, without an error"
     GetPlayerFacing = function() return secret end
     GetCameraZoom = function() return secret end
     W.combat = true
-    play(ns, 2)
+    play(ns, 1)
+    W.Fire("SKILL_LINES_CHANGED") -- a weapon skill gained in the fight
+    W.Pass(1)
+    play(ns, 1)
+    eq(ns.GroundRunning(), true, "a skill gained does not end it")
     eq(W.errors[1], nil, "no error")
     eq(ns.Kit.GroundDots.shown, 0, "nothing is drawn on a guess")
     UnitPosition, GetPlayerFacing, GetCameraZoom, issecretvalue, W.combat = was, facing, zoom, nil, false

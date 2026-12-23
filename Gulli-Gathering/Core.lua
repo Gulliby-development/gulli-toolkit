@@ -489,6 +489,7 @@ function ns.Reset()
     if ns.ApplyFarmKey then ns.ApplyFarmKey() end
     if ns.FarmChanged then ns.FarmChanged("farmSize") end
     if ns.PlacePanel then ns.PlacePanel() end
+    if ns.GroundApply then ns.GroundApply() end
     ns.Changed(true)
 end
 
@@ -693,6 +694,8 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3)
         if ns.TrackEvent then ns.TrackEvent(event) end
         if ns.FarmEvent then ns.FarmEvent(event) end
         if event == "ZONE_CHANGED_NEW_AREA" then ns.Changed() end
+        if event == "PLAYER_REGEN_ENABLED" and ns.entered and ns.GroundApply then ns.GroundApply() end
+        if (event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST") and ns.LoopPin then ns.LoopPin() end
     end
 end)
 

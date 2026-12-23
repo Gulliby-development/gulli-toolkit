@@ -4,8 +4,9 @@ local K = ns.Kit
 -- Drives the game's own in-world navigation marker (a super-tracked user waypoint) for what is drawn on the ground.
 -- Taken from NodeRadar 3.25.1, Copyright (C) 2026 ThPi, GPL-3.0-or-later, after Guidelime Pathfinder's Nav/Marker.lua
 -- (Guidelime Pathfinder 0.8.0 by Jag, GPL-3.0-or-later); changed by us: no chat lines (Marker.Why says who took over),
--- a pin is taken away only while it is ours, and the rings alone never take the game's navigation from a pin or a
--- quest of the player's. The game draws
+-- a pin is taken away only while it is ours, the rings alone never take the game's navigation from a pin or a quest,
+-- and what the player had is noted once for the loop's own pin (Loop.lua) and this marker together (note) and given
+-- back when the last of them is done. The game draws
 -- the waypoint at the player's own height whatever height it is given, and says where on the screen: the one world
 -- point the game projects for an add-on. The ground dots (K.GroundDots) solve the camera from it, so its picture
 -- (the diamond and its distance) is hidden while it is ours, and it is only an anchor: a point of the route ahead of
@@ -128,22 +129,49 @@ local function trackedQuest()
 	return plain(q) and q ~= 0 and q or nil
 end
 
--- Before the marker first takes the game's navigation: the player's map pin, whether it was navigated to, and the
--- tracked quest.
-local function take()
-	if ns.DropPin then -- (the loop's own pin is not the player's)
-		restoring = true
-		ns.DropPin()
-		restoring = false
-	end
-	if kept then return end
-	kept = { own = {}, quest = trackedQuest(), tracked = C_SuperTrack.IsSuperTrackingUserWaypoint() == true }
+-- a pin of the world map the player navigates to (a flight point, a place): its kind and id; nil for none or our own
+-- far flight point
+local function trackedPin()
+	if not C_SuperTrack.GetSuperTrackedMapPin then return end
+	local kind, id = C_SuperTrack.GetSuperTrackedMapPin()
+	if not plain(kind) or not plain(id) then return end
+	if Marker.far and kind == TAXI_PIN and id == Marker.far.id then return end
+	return kind, id
+end
+
+local function forget()
+	kept = nil
+	local saved = K.Saved()
+	if saved then saved.kept = nil end
+end
+
+-- Before a waypoint of ours goes on the map, the loop's own or the marker's: the player's map pin, whether it was
+-- navigated to, the tracked quest and map pin. A pin the player set since is noted in place of the one before.
+local function note()
 	local wp = C_Map.GetUserWaypoint()
-	if wp and plain(wp.uiMapID) and plain(wp.position.x) and plain(wp.position.y) then
+	local theirs = wp and plain(wp.uiMapID) and plain(wp.position.x) and plain(wp.position.y) and not isOwn(wp)
+		and not isLoopPin(wp) and not ns.IsStopPin(wp.uiMapID, wp.position.x, wp.position.y)
+	if kept and not theirs then return end
+	if not kept then
+		kept = { own = {}, quest = trackedQuest() }
+		kept.pinKind, kept.pinId = trackedPin()
+	end
+	if theirs then
 		kept.m, kept.x, kept.y = wp.uiMapID, wp.position.x, wp.position.y
+		kept.tracked = C_SuperTrack.IsSuperTrackingUserWaypoint and C_SuperTrack.IsSuperTrackingUserWaypoint() == true
 	end
 	local saved = K.Saved()
 	if saved then saved.kept = kept end
+end
+function ns.NoteWaypoint()
+	if C_Map and C_Map.GetUserWaypoint and C_SuperTrack then note() end
+end
+
+local function take()
+	note()
+	restoring = true
+	ns.DropPin() -- the loop's own pin makes room
+	restoring = false
 end
 
 -- A quest the game would navigate to before ours (a quest outranks a waypoint): no longer tracked. steered: the quest
@@ -158,9 +186,7 @@ end
 -- that ended without a logout), navigated to as before, and the quest unless the player tracks another now.
 local function giveBack(replace)
 	local k = kept
-	kept = nil
-	local saved = K.Saved()
-	if saved then saved.kept = nil end
+	forget()
 	if not k then return end
 	restoring = true
 	if replace and k.own then ns.Game.ClearWaypoint(k.own.m, k.own.x, k.own.y) end
@@ -168,9 +194,11 @@ local function giveBack(replace)
 		C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(k.m, k.x, k.y))
 	end
 	restoring = false
-	if trackedQuest() then return end
-	if k.quest then
+	if trackedQuest() or trackedPin() then return end
+	if k.quest and (not (C_QuestLog and C_QuestLog.IsOnQuest) or C_QuestLog.IsOnQuest(k.quest)) then
 		C_SuperTrack.SetSuperTrackedQuestID(k.quest)
+	elseif k.pinKind and C_SuperTrack.SetSuperTrackedMapPin then
+		C_SuperTrack.SetSuperTrackedMapPin(k.pinKind, k.pinId)
 	elseif k.tracked and k.m then
 		C_SuperTrack.SetSuperTrackedUserWaypoint(true)
 	end
@@ -277,7 +305,8 @@ local function unseen()
 end
 
 -- Who has the game's navigation while the marker stands back: "pin" (the player's own map pin or another guide's),
--- "quest" (a tracked quest), "removed" (the player took ours away); nil while it draws.
+-- "quest" (a tracked quest), "flight" (a pin of the world map the player tracks), "removed" (the player took ours
+-- away); nil while it draws.
 function Marker.Why()
 	if not override then return nil end
 	return override:match("^%a+")
@@ -345,13 +374,24 @@ end
 local function update(p)
 	if (override == "quest" or override == "quest before") and not trackedQuest() then override = false end
 	if override == "pin before" and not C_Map.GetUserWaypoint() then override = false end
-	-- the rings alone never take a pin or a tracked quest that was there before them
+	if (override == "flight" or override == "flight before") and not trackedPin() then override = false end
+	-- the rings alone never take a pin (the loop's own neither) or a tracked quest that was there before them
 	if p and not p.route and not own and not Marker.far and not override then
-		if C_Map.GetUserWaypoint() and not isLoopPin(C_Map.GetUserWaypoint()) then override = "pin before" elseif trackedQuest() then override = "quest before" end
+		if C_Map.GetUserWaypoint() then
+			override = "pin before"
+		elseif trackedQuest() then
+			override = "quest before"
+		elseif trackedPin() then
+			override = "flight before"
+		end
 	end
 	if (own or Marker.far) and trackedQuest() and trackedQuest() ~= steered then
 		override = "quest"
+	elseif (own or Marker.far) and trackedPin() then
+		override = "flight"
 	end
+	-- the player picked something else to go to: that stays, and what was before is not brought back over it
+	if (own or Marker.far) and (override == "quest" or override == "flight") then forget() end
 	if not p or override then return Marker.Release() end
 	local k, now = p.k, GetTime()
 	if farStep(now) then return end
@@ -422,14 +462,15 @@ function Marker.Update(p)
 	gameVisual(not Marker.IsActive())
 end
 
-function Marker.Release()
+-- Ours goes; what the player had comes back once no loop needs the game's navigation any more, or at once with `all`.
+function Marker.Release(all)
 	gameVisual(true)
 	farStop()
 	local mine = own
 	own = nil
 	if mine then ns.Game.ClearWaypoint(mine.m, mine.x, mine.y) end
 	Marker.pathId, Marker.k = nil, nil
-	giveBack()
+	if all or not ns.Following() then giveBack() end
 end
 
 function Marker.ResetOverride()
@@ -444,6 +485,7 @@ function Marker.OnWaypointUpdated()
 	if restoring or isOwn(wp) then return end
 	if isLoopPin(wp) then own = nil return end -- ours too: the marker takes it over when it needs it
 	if wp then
+		if own or Marker.far then forget() end -- (the player wants to go there now)
 		own, override = nil, "pin"
 		Marker.pathId, Marker.k = nil, nil
 		gameVisual(true)

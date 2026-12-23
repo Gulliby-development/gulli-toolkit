@@ -716,7 +716,7 @@ local function buildSettings(p, h)
     -- is the ground of this continent installed: a word and a colour at the row's right
     local function ground() local s = ns.GroundState() return s == "ready" or s == "there" end
     local data = CreateFrame("Frame", nil, sheet.inner)
-    data:SetSize(170, S.CELL_H)
+    data:SetSize(260, S.CELL_H)
     data.text = S.Text(data, 13)
     data.text:SetPoint("LEFT")
     data.text:SetPoint("RIGHT", -4, 0)
@@ -724,8 +724,9 @@ local function buildSettings(p, h)
     data.text:SetWordWrap(false)
     data.Look = function(self)
         local s = ns.GroundState()
-        local c = ground() and S.GOOD or S.WARN
-        self.text:SetText(ground() and L.DATA_THERE or s == "off" and L.DATA_OFF or L.DATA_NONE)
+        local waits = ground() and ns.GroundWaits()
+        local c = ground() and not waits and S.GOOD or S.WARN
+        self.text:SetText(waits == "quest" and L.DATA_QUEST or waits and L.DATA_PIN or ground() and L.DATA_THERE or s == "off" and L.DATA_OFF or L.DATA_NONE)
         self.text:SetTextColor(c[1], c[2], c[3])
     end
     p.data = data

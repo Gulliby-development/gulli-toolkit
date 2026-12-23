@@ -234,8 +234,12 @@ local running
 -- While a loop is followed and something is drawn, the game's waypoint is ours for the camera: the loop's own pin
 -- stands back.
 function ns.GroundHolds()
-	return running == true and GroundRoute.path ~= nil and ns.Following()
+	return running == true and GroundRoute.path ~= nil and GroundRoute.path.route == true and ns.Following()
 end
+
+-- yards from the loop within which it is drawn, and those it is drawn on to once it is: farther off, the loop's own pin
+-- on the world map and in the game's marker leads there
+local DRAW_LOOP, KEEP_LOOP = 150, 200
 
 local followed
 local function step()
@@ -246,12 +250,19 @@ local function step()
 	at.x, at.y, at.instance = px, py, instance
 	local scanning = px ~= nil and K.IsScanning()
 	local route = active and active.route
+	local wasOn = followed ~= nil and followed ~= "rings"
 	local onRoute = scanning and route and active.along and instance == route.continent
+		and (active.off or 0) <= (wasOn and KEEP_LOOP or DRAW_LOOP)
 	if scanning and (K.RingsOn() or K.PathOn()) then K.ReadNear(GetTime()) else K.nearCount = 0 K.NearStale() end
 	local rings = not onRoute and K.nearCount > 0
 	local key = scanning and (onRoute and active.zone .. ":" .. active.which .. ":" .. active.loop or "rings") or nil
 	if key ~= followed then
 		followed = key
+		if wasOn then -- the loop is drawn no more: its own pin is back, or what the player had
+			GroundRoute.path = nil
+			K.GroundMarker.Release()
+			if ns.Following() then ns.LoopPin() end
+		end
 		K.GroundMarker.ResetOverride()
 	end
 	if not ((onRoute or rings) and K.Ground.Preload(instance)) then
@@ -280,7 +291,8 @@ local function wanted()
 	if ns.paused or not ns.db or not ns.entered then return false end
 	local loop = K.LoopOn() and ns.Following()
 	if not (loop or (K.RingsOn() or K.PathOn()) and ns.Gathers()) then return false end
-	local _, _, instance = GroundRoute.Position()
+	local _, _, instance, hidden = GroundRoute.Position()
+	if hidden then return running == true end -- (a fight hides the place: as it was, asked again after it)
 	local state = instance and K.Ground.State(instance)
 	return state == "ready" or state == "there"
 end
@@ -330,9 +342,24 @@ function ns.GroundEnter()
 	if instance and K.Ground.State(instance) == "there" then K.Ground.Preload(instance) end
 end
 
+-- The game keeps a waypoint over a logout: ours go, the player's stays there.
 function ns.GroundLeave()
 	K.GroundTrack.Save()
-	K.GroundMarker.Release()
+	ns.DropPin()
+	K.GroundMarker.Release(true)
+end
+
+-- A loop ended: what the player had before it comes back.
+function ns.GroundDone()
+	K.GroundMarker.Release(true)
+	K.GroundMarker.ResetOverride()
+end
+
+-- For the settings: what of the player's the drawing waits for, "quest" or "pin"; nil when it does not wait.
+function ns.GroundWaits()
+	local why = running and K.GroundMarker.Why()
+	if why == "quest" then return "quest" end
+	return (why == "pin" or why == "flight") and not ns.Pinned() and "pin" or nil
 end
 
 -- For the settings: is the ground of the continent the player is on there (Ground.State); in a dungeon the first one's.

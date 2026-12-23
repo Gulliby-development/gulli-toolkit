@@ -49,6 +49,7 @@ end
 function K.IsScanning()
     if ns.paused or not ns.db then return false end
     if UnitOnTaxi and UnitOnTaxi("player") then return false end
+    if UnitIsDeadOrGhost and UnitIsDeadOrGhost("player") then return false end -- (the game leads to the body)
     local inside = IsInInstance and IsInInstance()
     return not (inside and true or false)
 end
@@ -160,6 +161,7 @@ function ns.GroundMend()
             end
         end
         if ok and type(k.quest) ~= "number" then k.quest = nil end
+        if ok and (type(k.pinKind) ~= "number" or type(k.pinId) ~= "number") then k.pinKind, k.pinId = nil, nil end
         if not ok then saved.kept = nil end
     end
 end

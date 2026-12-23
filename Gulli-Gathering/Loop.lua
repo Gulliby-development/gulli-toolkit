@@ -79,6 +79,16 @@ function ns.Pinned() return pinned end
 
 ns.DropPin = unpin
 
+-- Is a waypoint of the map one of the loop's stops (ours, left from before a reload).
+function ns.IsStopPin(map, x, y)
+    for _, s in ipairs(run and run.stops or {}) do
+        for _, p in ipairs(s.places) do
+            if p.map == map and math.abs(p.x - x) < 0.002 and math.abs(p.y - y) < 0.002 then return true end
+        end
+    end
+    return false
+end
+
 function ns.LoopPin()
     local stop = run and run.next
     -- drawn on the ground, the loop needs the game's marker for the camera
@@ -87,6 +97,8 @@ function ns.LoopPin()
     local p = stop.place
     if pinned and pinned[1] == p.map and pinned[2] == p.x and pinned[3] == p.y then return end
     if not (C_Map and C_Map.SetUserWaypoint and UiMapPoint) then return end
+    if UnitIsDeadOrGhost("player") then return end -- the game leads to the body; back on our feet it is set
+    if ns.NoteWaypoint then ns.NoteWaypoint() end -- what the player had comes back when the loop ends
     pinned = { p.map, p.x, p.y } -- (before the game tells of it)
     C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(p.map, p.x, p.y))
     if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
@@ -268,6 +280,7 @@ function ns.StopLoop()
     run = nil
     if ns.cdb then ns.cdb.loop = nil end
     unpin()
+    if was and ns.GroundDone then ns.GroundDone() end
     if GulliHUD and GulliHUD.guide and GulliHUD.guide.owner == "Gathering" then GulliHUD.guide = nil end
     if ns.GroundApply then ns.GroundApply() end
     if was then ns.Changed() end
