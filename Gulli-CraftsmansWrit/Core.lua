@@ -227,9 +227,11 @@ function ns.Stock(id)
 end
 
 -- What was bought at the auction house and waits in the mailbox: db.mail[char][id] =
--- { n = units bought, base = bags and bank when the first of them was bought, at }. The units
--- that came into the bags since are no longer on the way; an entry goes once they all did, or
--- after the mail's 30 days. The guide counts them as owned: it never waits for the mailbox.
+-- { n = units still on the way, base = bags and bank when that was counted, at }. The units that
+-- came into the bags since are no longer on the way (ns.SettleMail takes them off at every bag
+-- change, so one handed in later is not on the way again); an entry goes once they all did, or
+-- after the mail's 30 days. The guide and the planner count them as owned: neither waits for
+-- the mailbox.
 ns.MAIL_DAYS = 30
 function ns.NoteMailed(id, n)
     if not (ns.db and id and n and n > 0) then return end
@@ -244,6 +246,15 @@ function ns.NoteMailed(id, n)
         mine[id] = { n = n, base = b + k, at = time() }
     end
     ns.Invalidate()
+end
+function ns.SettleMail()
+    local mine = ns.db and ns.db.mail and ns.db.mail[ns.CharKey()]
+    if not mine or ns.leaving then return end -- the bags count as empty while the character leaves
+    for id, e in pairs(mine) do
+        local b, k = ns.Stock(id)
+        e.n, e.base = e.n - math.max(0, b + k - (e.base or 0)), b + k
+        if e.n <= 0 then mine[id] = nil end
+    end
 end
 function ns.OnTheWay(id)
     local mine = ns.db and ns.db.mail and ns.db.mail[ns.CharKey()]
@@ -398,6 +409,8 @@ local function pouchCounts()
 end
 function ns.PouchMoney(delta)
     if delta > 0 and ns.looting and not ns.atVendor then
+        -- gold of an older loot window (a mob's) is no part of this pouch
+        if time() - pouchWatch.at > POUCH_WAIT then pouchWatch.gain = 0 end
         pouchWatch.gain, pouchWatch.at = pouchWatch.gain + delta, time()
         ns.PouchCheck()
     end
@@ -431,8 +444,11 @@ function ns.NoteRep(value)
     local p = ns.pendingRep
     if p and repWas and value and value > repWas then
         local m = (value - repWas) / p.base
-        if m >= 1 and m <= 1.25 and ns.cdb then ns.cdb.mult = math.floor(m * 100 + 0.5) / 100 end
-        if p.entry then p.entry.rep = value - repWas end
+        -- a gain that is not this writ's (another quest's) says nothing about it
+        if m >= 1 and m <= 1.25 then
+            if ns.cdb then ns.cdb.mult = math.floor(m * 100 + 0.5) / 100 end
+            if p.entry then p.entry.rep = value - repWas end
+        end
         ns.pendingRep = nil
     end
     repWas = value
@@ -497,6 +513,73 @@ end
 -- name; an empty realm name changes nothing. The name is a field for showing.
 local function charKey() return ns.Skin.Char(ns.db).key end
 ns.CharKey = charKey
+
+-- The saved lists as the player's file has them: an entry of a wrong kind is dropped, so nothing
+-- that reads them later stops the module.
+local function num(v) return type(v) == "number" and v == v and v > -math.huge and v < math.huge end
+local function tableIn(db, k) if type(db[k]) ~= "table" then db[k] = {} end return db[k] end
+local function keepList(t, ok)
+    local out = {}
+    for i = 1, table.maxn(t) do if t[i] ~= nil and ok(t[i]) then out[#out + 1] = t[i] end end
+    return out
+end
+local function keepMap(t, ok) for k, v in pairs(t) do if not ok(v, k) then t[k] = nil end end end
+local function numOr(t, ...)
+    for _, k in ipairs({ ... }) do if t[k] ~= nil and not num(t[k]) then t[k] = nil end end
+end
+local function counts(t) keepMap(t, function(n, id) return num(id) and num(n) end) end
+function ns.MendData(db, cdb)
+    db.history = keepList(tableIn(db, "history"), function(e)
+        if type(e) ~= "table" or not num(e.at) or not num(e.writ) then return false end
+        numOr(e, "paid", "rep", "pouch")
+        if type(e.who) ~= "string" then e.who = nil end
+        return true
+    end)
+    keepMap(tableIn(db, "lots"), function(mine)
+        if type(mine) ~= "table" then return false end
+        for id, list in pairs(mine) do
+            mine[id] = type(list) == "table" and keepList(list, function(l)
+                return type(l) == "table" and num(l[1]) and l[1] > 0 and num(l[2])
+            end) or nil
+        end
+        return true
+    end)
+    keepMap(tableIn(db, "mail"), function(mine)
+        if type(mine) ~= "table" then return false end
+        keepMap(mine, function(e) return type(e) == "table" and num(e.n) and num(e.at) and (e.base == nil or num(e.base)) end)
+        return true
+    end)
+    keepMap(tableIn(db, "spots"), function(s) return type(s) == "table" and num(s.map) and num(s.x) and num(s.y) end)
+    keepMap(tableIn(db, "chars"), function(c)
+        if type(c) ~= "table" then return false end
+        counts(tableIn(c, "writs")); counts(tableIn(c, "items"))
+        return true
+    end)
+    keepMap(tableIn(db, "pouches"), function(r)
+        if type(r) ~= "table" or not num(r.n) or not num(r.total) then return false end
+        numOr(r, "min", "max")
+        return true
+    end)
+    db.plans = keepList(tableIn(db, "plans"), ns.MendPin)
+    if cdb and not (type(cdb.pouchDay) == "table" and num(cdb.pouchDay.gold)) then cdb.pouchDay = nil end
+end
+-- A pinned plan: false when what every place reads of it is broken.
+function ns.MendPin(p)
+    if type(p) ~= "table" or type(p.key) ~= "string" or not num(p.at) or not num(p.day1)
+        or type(p.copies) ~= "table" then return false end
+    p.copies = keepList(p.copies, function(c)
+        return type(c) == "table" and (c.kind == "writ" or c.kind == "sealed") and num(c.id) and num(c.k)
+            and num(c.p) and num(c.day) and ns.REP[c.rank] ~= nil
+            and (c.done == nil or type(c.done) == "table" and num(c.done.day))
+    end)
+    if #p.copies == 0 then return false end
+    keepMap(tableIn(p, "days"), function(d) return type(d) == "table" and num(d.n) and num(d.done) and type(d.miss) == "table" end)
+    if not num(p.rolled) then p.rolled = 0 end
+    numOr(p, "goal", "goalAt", "repStart", "rep", "mult", "total", "buy", "pouch", "finished", "seenMiss")
+    if p.who ~= nil and type(p.who) ~= "string" then p.who = nil end
+    if p.result ~= nil and type(p.result) ~= "table" then p.result = nil end
+    return true
+end
 
 -- What an older version saved under this character's name ("Bullet-Realm", "Bullet-") moves to
 -- its GUID once: the snapshot (when its class fits) and the lots.
@@ -606,9 +689,9 @@ function ns.CostOf(w, useBank)
 end
 function ns.CostNow(w, useBank)
     local bags, bank = ns.Stock(w.id)
-    local own = bags + (useBank and bank or 0)
+    local own = bags + (useBank and bank or 0) + ns.OnTheWay(w.id)
     local have, haveBank = ns.Stock(w.item)
-    local items = have + (useBank and haveBank or 0)
+    local items = have + (useBank and haveBank or 0) + ns.OnTheWay(w.item)
     local c = { pouch = ns.PouchOf(w.rank) }
     c.writ = own > 0 and 0 or ns.Price(w.id, 1, 0)
     local need = math.max(0, w.count - items)
@@ -1030,7 +1113,8 @@ function ns.PlanInput(over)
     local left = {}
     for _, w in ipairs(ns.Writs()) do
         local bags, bank = ns.Stock(w.id)
-        local own = bags + (useBank and bank or 0)
+        -- what was bought and waits in the mailbox is owned too: a plan never buys it again
+        local own = bags + (useBank and bank or 0) + ns.OnTheWay(w.id)
         local done = doneToday(w.quest)
         if not done then left[w.rank] = (left[w.rank] or 0) + 1 end
         if inLog(w.quest) then own = own + 1 end -- a taken writ needs no writ item
@@ -1048,7 +1132,7 @@ function ns.PlanInput(over)
         for _, r in ipairs(ns.RANKS) do
             -- a Sealed Writ holds a random writ of its rank: at most as many as are left to hand in
             if ns.LevelOK(r) and (left[r] or 0) > 0 then
-                sealed[#sealed + 1] = { id = ns.SealedOf(r), rank = r, own = held[r] or 0, left = left[r] }
+                sealed[#sealed + 1] = { id = ns.SealedOf(r), rank = r, own = (held[r] or 0) + ns.OnTheWay(ns.SealedOf(r)), left = left[r] }
             end
         end
     end
@@ -1057,7 +1141,7 @@ function ns.PlanInput(over)
              price = ns.Price, pouch = ns.PouchOf,
              near = ns.db.near and true or false, oneCont = ns.db.oneCont and true or false,
              dist = function(a, b) return ns.SpotDist(a.spot, b.spot) end,
-             stock = function(id) local b, k = ns.Stock(id); return b + (useBank and k or 0) end }
+             stock = function(id) local b, k = ns.Stock(id); return b + (useBank and k or 0) + ns.OnTheWay(id) end }
 end
 
 -- The writs in Plan.lines keep their own w; give them back the full writ.
@@ -1279,7 +1363,17 @@ end
 -- calls from an event or a timer.
 
 ns.buy = { queue = {}, steps = {}, i = 1, phase = "done", bought = 0, spent = 0 }
-ns.pending = {} -- auction id -> line: item purchases sent and not confirmed yet
+ns.pending = {} -- auction id -> { line, total }: item purchases sent and not confirmed yet
+-- Commodity purchases confirmed by a click and not by the game yet, in order: { line, n, total,
+-- at }. The game's answer names no item, so one older than PENDING_MAX is never answered.
+ns.pendingC = {}
+ns.PENDING_MAX = 60
+local function takeCommodity()
+    while ns.pendingC[1] do
+        local p = table.remove(ns.pendingC, 1)
+        if time() - p.at <= ns.PENDING_MAX then return p end
+    end
+end
 
 local function AH() return C_AuctionHouse end
 function ns.CanBuy()
@@ -1437,6 +1531,12 @@ local function wait()
     b.token = token
     C_Timer.After(QUOTE_WAIT, function()
         if b.token == token and (b.phase == "quote" or b.phase == "buying") then
+            local line = ns.Current()
+            if b.phase == "buying" and line and b.quote and b.quote.auction then
+                -- maybe bought all the same: the next click never bids on that lot again
+                line.gone = line.gone or {}
+                line.gone[b.quote.auction] = true
+            end
             b.phase, b.err = "idle", "ERR_NO_ANSWER"
             if ns.Refresh then ns.Refresh() end
         end
@@ -1502,9 +1602,11 @@ function ns.BuyClick()
         local ok
         if q.auction then
             ok = pcall(AH().PlaceBid, q.auction, q.total)
-            if ok then ns.pending[q.auction] = line end
+            if ok then ns.pending[q.auction] = { line = line, total = q.total } end
         else
-            ok = pcall(AH().ConfirmCommoditiesPurchase, line.id, q.n or left(line))
+            local n = q.n or left(line)
+            ok = pcall(AH().ConfirmCommoditiesPurchase, line.id, n)
+            if ok then ns.pendingC[#ns.pendingC + 1] = { line = line, n = n, total = q.total, at = time() } end
         end
         if ok then wait() else b.phase, b.err = "idle", "ERR_BUY" end
     end
@@ -1520,14 +1622,41 @@ function ns.Skip()
     if ns.Refresh then ns.Refresh() end
 end
 
--- n units of a line were bought for paid copper.
+-- n units of a line were bought for paid copper. The answer may come after the queue was built
+-- anew (the auction house closed, a plan calculated): then the new line of that item has them.
 local function gotUnits(line, n, paid)
     local b = ns.buy
+    local listed
+    for _, l in ipairs(b.queue) do if l == line then listed = true end end
+    if not listed then
+        for _, l in ipairs(b.queue) do
+            if l.id == line.id and left(l) > 0 then l.got = math.min(l.n, l.got + n); break end
+        end
+    end
     b.spent, b.bought = b.spent + paid, b.bought + n
     line.got = math.min(line.n, line.got + n)
     ns.AddLot(line.id, n, paid)
     ns.NoteMailed(line.id, n)
-    if ns.AutoPin then ns.AutoPin("buy") end
+    if ns.AutoPin and not ns.paused then ns.AutoPin("buy") end
+end
+-- After a purchase of `line`: the next line when the current one has all its units.
+local function goOn()
+    local b, line = ns.buy, ns.Current()
+    if line and left(line) <= 0 and b.phase ~= "done" then
+        if b.phase == "quote" or b.phase == "ready" then cancelQuote() end
+        b.err = nil
+        nextLine()
+        return true
+    end
+end
+
+-- Errors that say nothing about the lot: too little money, a busy auction house.
+local LOT_STAYS = { "NotEnoughMoney", "IsBusy", "Unavailable", "DatabaseError" }
+local function lotStays(err)
+    local kinds = Enum and Enum.AuctionHouseError
+    if err == nil or type(kinds) ~= "table" then return false end
+    for _, k in ipairs(LOT_STAYS) do if kinds[k] == err then return true end end
+    return false
 end
 
 function ns.OnAuction(event, a1, a2)
@@ -1545,38 +1674,41 @@ function ns.OnAuction(event, a1, a2)
             else b.phase, b.err = "idle", "ERR_SOLD_OUT" end
         end
     elseif event == "COMMODITY_PURCHASE_SUCCEEDED" then
-        if b.phase == "buying" and line and line.mode ~= "i" then
-            gotUnits(line, b.quote and b.quote.n or left(line), b.quote and b.quote.total or line.cost)
-            if left(line) > 0 then b.phase, b.quote = "idle", nil else nextLine() end
+        -- also after the wait gave up, the auction house closed or the module was paused: it is bought
+        local p = takeCommodity()
+        if p then
+            gotUnits(p.line, p.n, p.total or 0)
+            if not goOn() and p.line == line and b.phase == "buying" then b.phase, b.quote = "idle", nil end
         end
     elseif event == "COMMODITY_PURCHASE_FAILED" then
+        takeCommodity()
         if b.phase == "buying" then b.phase, b.quote, b.err = "idle", nil, "ERR_BUY" end
     elseif event == "ITEM_SEARCH_RESULTS_UPDATED" or event == "ITEM_SEARCH_RESULTS_ADDED" then
         itemAnswer()
     elseif event == "AUCTION_HOUSE_PURCHASE_COMPLETED" then
-        local l = a1 and ns.pending[a1]
-        if l then
+        local p = a1 and ns.pending[a1]
+        if p then
+            local l = p.line
             ns.pending[a1] = nil
             l.gone = l.gone or {}
             l.gone[a1] = true
-            local paid = (b.quote and b.quote.auction == a1) and b.quote.total or l.unit or 0
-            gotUnits(l, 1, paid)
-            if l == line and (b.phase == "buying" or b.phase == "idle") then
+            gotUnits(l, 1, p.total or 0)
+            if not goOn() and l == line and (b.phase == "idle" or b.phase == "buying" and b.quote and b.quote.auction == a1) then
                 b.err = nil
-                if left(line) > 0 then
-                    -- the next unit: the next lot of the same results, one click
-                    local q = ns.ItemQuote(line)
-                    if q then b.phase, b.quote = "ready", q else b.phase, b.quote = "idle", nil end
-                else nextLine() end
+                -- the next unit: the next lot of the same results, one click
+                local q = ns.ItemQuote(line)
+                if q then b.phase, b.quote = "ready", q else b.phase, b.quote = "idle", nil end
             end
         end
     elseif event == "AUCTION_HOUSE_SHOW_ERROR" then
         if b.phase == "buying" and line and b.quote and b.quote.auction then
-            -- that lot is gone (sold to someone else): the next click takes the next one
             ns.pending[b.quote.auction] = nil
-            line.gone = line.gone or {}
-            line.gone[b.quote.auction] = true
-            b.phase, b.quote, b.err = "idle", nil, "ERR_GONE"
+            if lotStays(a1) then b.phase, b.quote, b.err = "idle", nil, "ERR_BUY" else
+                -- that lot is gone (sold to someone else): the next click takes the next one
+                line.gone = line.gone or {}
+                line.gone[b.quote.auction] = true
+                b.phase, b.quote, b.err = "idle", nil, "ERR_GONE"
+            end
         end
     end
     if ns.Refresh then ns.Refresh() end
@@ -1620,7 +1752,7 @@ function ns.TurnedIn(quest)
     if not w or not ns.db then return nil end
     local paid = ns.TakeLots(w.id, 1) + ns.TakeLots(w.item, w.count)
     local e = { at = time(), writ = w.id, rep = math.floor(w.rep * ns.Mult() + 0.5), paid = paid,
-                pouch = ns.PouchAvg(w.rank), who = UnitName and UnitName("player") or nil }
+                pouch = ns.PouchAvg(w.rank), key = charKey(), who = UnitName and UnitName("player") or nil }
     local h = ns.db.history
     table.insert(h, 1, e)
     while #h > ns.HISTORY_MAX do table.remove(h) end
@@ -1986,6 +2118,30 @@ local function listen(frame, events)
     end
 end
 
+-- The hub's switch: on stops the lot scan, the guide and an asked price at once; off goes on where
+-- the player stands.
+function ns.Pause(on)
+    ns.paused = on
+    if on then
+        if ns.guide then ns.StopGuide() end
+        ns.StopScan()
+        cancelQuote()
+        if ns.buy.phase ~= "done" then ns.buy.phase, ns.buy.quote = "idle", nil end
+        if ns.HideAtAH then ns.HideAtAH() end
+    elseif ns.db then
+        ns.PouchReset()
+        if ns.atAH then ns.AuctionOpened() end
+    end
+end
+
+function ns.AuctionOpened()
+    ns.Invalidate()
+    if not busy() then
+        if ns.PinFor() then ns.PinRecalc() elseif ns.plan then ns.Calculate() end
+    end
+    if ns.db.auto and ns.WorkAtAH() and ns.ShowAtAH then ns.ShowAtAH() end
+    if ns.Refresh then ns.Refresh() end
+end
 function ns.AuctionClosed()
     ns.atAH = false
     ns.Invalidate()
@@ -2003,6 +2159,10 @@ function ns.WorkAtAH()
 end
 
 local money
+local lootAt = 0
+-- The game's answers to purchases sent before: taken also while the module is paused.
+local ANSWERS = { COMMODITY_PURCHASE_SUCCEEDED = true, COMMODITY_PURCHASE_FAILED = true,
+                  AUCTION_HOUSE_PURCHASE_COMPLETED = true }
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
 ns.events = f -- the skin guards its start (S.GuardStart)
@@ -2018,16 +2178,12 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
         end
         ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
         if ns.Skin.AuctionWatch then ns.Skin.AuctionWatch() end -- our searches wait for the game's own
-        if type(ns.db.history) ~= "table" then ns.db.history = {} end
-        if type(ns.db.lots) ~= "table" then ns.db.lots = {} end
-        if type(ns.db.spots) ~= "table" then ns.db.spots = {} end
-        if type(ns.db.chars) ~= "table" then ns.db.chars = {} end
-        if type(ns.db.pouches) ~= "table" then ns.db.pouches = {} end
         -- pouches noted before the hotfix of 2026-12-08 held far less: start again once
         if ns.db.pouchV ~= ns.POUCH_V then ns.db.pouches, ns.db.pouchV = {}, ns.POUCH_V end
+        ns.MendData(ns.db, ns.cdb)
         ns.MergeRealmless()
         listen(self, { "AUCTION_HOUSE_SHOW", "BAG_UPDATE_DELAYED", "GET_ITEM_INFO_RECEIVED",
-                       "PLAYER_ENTERING_WORLD", "QUEST_TURNED_IN", "QUEST_ACCEPTED", "QUEST_LOG_UPDATE",
+                       "PLAYER_ENTERING_WORLD", "PLAYER_LEAVING_WORLD", "QUEST_TURNED_IN", "QUEST_ACCEPTED", "QUEST_LOG_UPDATE",
                        "UPDATE_FACTION", "PLAYER_MONEY", "LOOT_OPENED", "LOOT_CLOSED", "MERCHANT_SHOW",
                        "MERCHANT_CLOSED", "ZONE_CHANGED_NEW_AREA", "BANKFRAME_OPENED",
                        "QUEST_DETAIL", "MAIL_SHOW", "MAIL_INBOX_UPDATE",
@@ -2051,10 +2207,13 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
         money = now
         ns.PouchMoney(delta)
         return
-    elseif event == "LOOT_OPENED" then ns.looting = true; return
+    elseif event == "LOOT_OPENED" then ns.looting = true; lootAt = lootAt + 1; return
     elseif event == "LOOT_CLOSED" then
-        C_Timer.After(POUCH_WAIT, function() ns.looting = false end)
+        -- the gold may come a moment later; a window opened meanwhile keeps the mark
+        local at = lootAt
+        C_Timer.After(POUCH_WAIT, function() if lootAt == at then ns.looting = false end end)
         return
+    elseif event == "PLAYER_LEAVING_WORLD" then ns.leaving = true; return
     elseif event == "MERCHANT_SHOW" then ns.atVendor = true; return
     elseif event == "MERCHANT_CLOSED" then ns.atVendor = false; return
     end
@@ -2062,6 +2221,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
         local r = ns.Rep()
         ns.NoteRep(r and r.value)
         if event == "PLAYER_ENTERING_WORLD" then
+            ns.leaving = nil
             ns.MergeRealmless(); ns.PouchReset(); ns.Snapshot(); ns.Prefetch()
             -- the plan's day, once a game day, after the loading screen
             if C_Timer and C_Timer.After then C_Timer.After(6, ns.PinLoginNote) else ns.PinLoginNote() end
@@ -2092,15 +2252,12 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
         if ns.guide and ns.RefreshTracker then ns.RefreshTracker() end
         return
     end
+    if event == "BAG_UPDATE_DELAYED" then ns.SettleMail() end
+    if ANSWERS[event] then ns.OnAuction(event, a1, a2); return end
+    if event == "AUCTION_HOUSE_SHOW" then ns.atAH = true end
     if ns.paused then return end
     if event == "AUCTION_HOUSE_SHOW" then
-        ns.atAH = true
-        ns.Invalidate()
-        if not busy() then
-            if ns.PinFor() then ns.PinRecalc() elseif ns.plan then ns.Calculate() end
-        end
-        if ns.db.auto and ns.WorkAtAH() and ns.ShowAtAH then ns.ShowAtAH() end
-        if ns.Refresh then ns.Refresh() end
+        ns.AuctionOpened()
     elseif event == "COMMODITY_SEARCH_RESULTS_UPDATED" or event == "ITEM_SEARCH_RESULTS_UPDATED" then
         ns.OnSearch(a1)
         if event == "ITEM_SEARCH_RESULTS_UPDATED" then ns.OnAuction(event, a1, a2) end
@@ -2185,13 +2342,7 @@ do
         move = function(on) if ns.MoveTracker then ns.MoveTracker(on) end end,
         frames = { { key = "tracker", icon = "Interface\\Icons\\INV_Misc_Map08",
                      frame = function() return ns.TrackerFrame and ns.TrackerFrame() end } },
-        pause = function(on)
-            ns.paused = on
-            if on then
-                if ns.guide then ns.StopGuide() end
-                if ns.HideAtAH then ns.HideAtAH() end
-            end
-        end,
+        pause = function(on) ns.Pause(on) end,
         summary = function()
             if not ns.db then return nil end
             local line, tile = ns.PinSummary()

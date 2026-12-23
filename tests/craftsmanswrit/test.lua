@@ -496,8 +496,10 @@ test("a paused module does not react to the auction house", function()
     Fake({ bags = { [OGRE] = 1 } })
     local ns = Load()
     ns.alone.pause(true)
+    local calls, searches = #W.calls, #(W.searches or {})
     W.Fire("AUCTION_HOUSE_SHOW")
-    assert(not ns.atAH, "paused")
+    eq(#W.calls, calls, "paused: nothing asked"); eq(#(W.searches or {}), searches)
+    assert(not (ns.Shown and ns.Shown()), "paused: no window")
     eq(ns.TipLines(OGRE), nil, "no tooltip lines while paused")
 end)
 
@@ -1346,6 +1348,162 @@ test("the tracker has a height limit that its Unlock grip and, alone, its settin
     eq(ns.db.trackerMax, ns.TRACK_HEIGHT.min, "never under a few rows")
     ns.TRACK_HEIGHT.set(nil)
     ns.MoveTracker(false)
+end)
+
+-- ---------- purchases, the mailbox and broken saves (bug sweep of 2026-12-23) ----------
+
+-- A plan that buys the Wisdom writ and its three elixirs as commodities, at the auction house.
+local function commodities(extra)
+    local spec = { status = { [WISDOM] = 2, [WISDOM_ITEM] = 2 } }
+    for k, v in pairs(extra or {}) do spec[k] = v end
+    return threeDays(spec)
+end
+
+test("a purchase confirmed late still counts: after the wait gave up and after the auction house closed", function()
+    local ns = commodities()
+    local line = ns.Current()
+    eq(line.id, WISDOM)
+    ns.BuyClick(); W.Fire("COMMODITY_PRICE_UPDATED", 120, 120)
+    ns.BuyClick()
+    W.RunTimers()
+    eq(ns.buy.err, "ERR_NO_ANSWER")
+    W.Fire("COMMODITY_PURCHASE_SUCCEEDED")
+    eq(line.got, 1); eq(ns.Current().id, WISDOM_ITEM, "on to the next line")
+    eq(ns.OnTheWay(WISDOM), 1)
+    -- and the next one is confirmed after the player walked away
+    ns.BuyClick(); W.Fire("COMMODITY_PRICE_UPDATED", 200, 600)
+    ns.BuyClick()
+    W.Fire("AUCTION_HOUSE_CLOSED")
+    W.Fire("COMMODITY_PURCHASE_SUCCEEDED")
+    eq(ns.OnTheWay(WISDOM_ITEM), 3)
+    eq((ns.TakeLots(WISDOM_ITEM, 3)), 600)
+end)
+
+test("pausing stops the lot scan and the asked price; a purchase sent before it is still noted", function()
+    local ns = commodities()
+    ns.BuyClick(); W.Fire("COMMODITY_PRICE_UPDATED", 120, 120)
+    ns.BuyClick()
+    ns.alone.pause(true)
+    W.Fire("COMMODITY_PURCHASE_SUCCEEDED")
+    eq(ns.OnTheWay(WISDOM), 1)
+    assert(ns.buy.phase ~= "buying")
+    ns.alone.pause(false)
+    eq(ns.atAH, true, "the auction house is still open")
+    -- opened while paused: the switch goes on where the player stands
+    ns.alone.pause(true)
+    W.Fire("AUCTION_HOUSE_CLOSED"); W.Fire("AUCTION_HOUSE_SHOW")
+    ns.alone.pause(false)
+    eq(ns.atAH, true)
+end)
+
+test("what waits in the mailbox is never planned or bought twice", function()
+    local ns = threeDays()
+    ns.NoteMailed(WISDOM, 1); ns.NoteMailed(WISDOM_ITEM, 3)
+    ns.Calculate()
+    for _, l in ipairs(ns.ShoppingList(ns.plan)) do
+        assert(l.id ~= WISDOM and l.id ~= WISDOM_ITEM, "bought already: " .. l.id)
+    end
+    -- the same for a pinned plan
+    ns = threeDays()
+    local pin = ns.PinNow()
+    assert(pin)
+    ns.NoteMailed(WISDOM, 1); ns.NoteMailed(WISDOM_ITEM, 2)
+    local left = {}
+    for _, l in ipairs(ns.PinBuys(pin, "all").lines) do left[l.id] = l.left end
+    eq(left[WISDOM], 0); eq(left[WISDOM_ITEM], 1)
+end)
+
+test("a writ taken from the mail and handed in is not on the way again", function()
+    Fake({ bags = {} })
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD")
+    ns.NoteMailed(OGRE, 1)
+    W.bags[OGRE] = 1; W.Fire("BAG_UPDATE_DELAYED")
+    W.bags[OGRE] = nil; W.Fire("BAG_UPDATE_DELAYED")
+    eq(ns.OnTheWay(OGRE), 0)
+    -- the bags count as empty while the character leaves: nothing changes then
+    W.bags[FROST] = 2
+    ns.NoteMailed(FROST, 1)
+    W.Fire("PLAYER_LEAVING_WORLD")
+    W.bags[FROST] = nil; W.Fire("BAG_UPDATE_DELAYED")
+    W.bags[FROST] = 2; W.Fire("PLAYER_ENTERING_WORLD"); W.Fire("BAG_UPDATE_DELAYED")
+    eq(ns.OnTheWay(FROST), 1)
+end)
+
+test("gold of a mob looted before is no part of the next pouch", function()
+    Fake({ bags = { [POUCH_J] = 1 } })
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD")
+    W.Fire("LOOT_OPENED"); W.money = W.money + 700; W.Fire("PLAYER_MONEY"); W.Fire("LOOT_CLOSED")
+    W.now = W.now + 60
+    W.Fire("LOOT_OPENED")
+    W.RunTimers() -- the timer of the window before does not end this one
+    W.bags[POUCH_J] = nil; W.money = W.money + 5000; W.Fire("PLAYER_MONEY")
+    eq(ns.db.pouches.J.total, 5000)
+end)
+
+test("a reputation gain that is not the writ's own never goes into the history", function()
+    Fake({ rep = { 5, 4000 }, bags = {} })
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD")
+    local e = ns.TurnedIn(OGRE_Q)
+    local was = e.rep
+    W.rep = { 5, 4000 + 4175 }; W.Fire("UPDATE_FACTION")
+    eq(e.rep, was); eq(ns.Mult(), 1)
+end)
+
+test("too little money or a busy auction house does not burn the lot", function()
+    local ns = threeDays({ status = { [WISDOM] = 1, [WISDOM_ITEM] = 1 } })
+    Enum = Enum or {}
+    local old = Enum.AuctionHouseError
+    Enum.AuctionHouseError = { NotEnoughMoney = 0, ItemNotFound = 4, IsBusy = 7 }
+    ns.BuyClick(); W.Fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = WISDOM })
+    ns.BuyClick(); W.Fire("AUCTION_HOUSE_SHOW_ERROR", 0)
+    eq(ns.buy.err, "ERR_BUY")
+    ns.BuyClick()
+    eq(ns.buy.quote.auction, 11, "the same lot is still the cheapest")
+    ns.BuyClick(); W.Fire("AUCTION_HOUSE_SHOW_ERROR", 4)
+    eq(ns.buy.err, "ERR_GONE")
+    -- no answer at all: maybe bought, so that lot is never bid on again
+    ns.BuyClick(); eq(ns.buy.quote.auction, 12)
+    ns.BuyClick(); W.RunTimers(); eq(ns.buy.err, "ERR_NO_ANSWER")
+    ns.BuyClick(); eq(ns.buy.quote.auction, 13)
+    W.Fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 12)
+    eq(ns.Current().id, WISDOM_ITEM, "the late answer ends the line")
+    eq((ns.TakeLots(WISDOM, 1)), 130, "at the price it was bought for")
+    Enum.AuctionHouseError = old
+end)
+
+test("broken saved lists never stop the module", function()
+    local bad = { 5, "x", false, {}, { at = "x" } }
+    Fake({ bags = { [OGRE] = 1 }, db = { history = { 1, { at = 5, writ = OGRE, paid = "x" }, {}, "y" },
+           lots = { ["Player-1"] = { [OGRE] = { { 1, 5 }, 7, { "a" } }, [5] = 3 }, x = 1 },
+           mail = { a = 1, b = { [OGRE] = 2 } }, spots = { [OGRE_Q] = { map = "x" }, [5] = 1 },
+           chars = { a = 1, b = { writs = 5, items = { x = "y" } } }, pouches = { J = { n = "x" }, E = 1 },
+           pouchV = 99, plans = bad } })
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD"); W.RunTimers()
+    eq(ns.broken, nil)
+    eq(#ns.db.history, 1); eq(ns.db.history[1].paid, nil)
+    eq(#ns.db.plans, 0)
+    W.Fire("AUCTION_HOUSE_SHOW")
+    ns.Toggle()
+    for i = 1, 5 do ns.ShowTab(i) end
+    ns.TurnedIn(OGRE_Q)
+    ns.TipLines(OGRE)
+end)
+
+test("a finished plan counts the hand-ins of its own character, not of a namesake", function()
+    Fake({ rep = { 5, 8825 }, prices = { [WISDOM] = 100, [WISDOM_ITEM] = 200 }, db = { sealed = false, live = false } })
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD")
+    ns.Calculate()
+    local pin = assert(ns.PinNow())
+    ns.db.history = { { at = W.now, writ = OGRE, key = "Player-other", who = UnitName("player"), paid = 999 },
+                      { at = W.now, writ = OGRE, key = ns.CharKey(), who = UnitName("player"), paid = 5 } }
+    pin.rep = pin.goalAt
+    ns.PinCheckEnd(pin)
+    eq(pin.result.n, 1); eq(pin.result.spent, 5)
 end)
 
 W.finish()

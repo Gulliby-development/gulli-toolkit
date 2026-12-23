@@ -822,9 +822,28 @@ test("marks also go on other addons' party frames, found by their unit attribute
         if not f then return theirs[1] end
         for i, x in ipairs(theirs) do if x == f then return theirs[i + 1] end end
     end
+    local walks, walk = 0, EnumerateFrames
+    EnumerateFrames = function(f) if not f then walks = walks + 1 end return walk(f) end
     local ns = Load()
     Fire("PLAYER_LOGIN")
+    Fire("PLAYER_ENTERING_WORLD")
+    eq(walks, 0, "never during the loading screen")
+    local function at(t) W.spec.time = t; ns.Refresh() end
+    at(101.5)
     assert(made[1] and made[1].shown, "mark on party1's frame of another addon")
+    eq(walks, 1)
+    at(107)
+    eq(walks, 2, "once more for frames built late")
+    for t = 110, 400, 10 do at(t) end
+    eq(walks, 2, "never again on a clock")
+    for _ = 1, 20 do Fire("GROUP_ROSTER_UPDATE") end
+    at(401.5)
+    eq(walks, 3, "a burst of roster changes is one walk")
+    -- Alone there is nobody to mark: no walk at all.
+    units.party1, units.party2, units.party3 = nil, nil, nil
+    Fire("GROUP_ROSTER_UPDATE")
+    for t = 410, 500, 10 do at(t) end
+    eq(walks, 3, "no walk while alone")
     eq(made[2], nil, "no mark on the buffed one")
     eq(made[3], nil, "nameplates are not group frames")
     EnumerateFrames = nil
@@ -1202,6 +1221,88 @@ test("return the buff: the target passer-by keeps the target's buffs, noted once
     local ns = Load()
     Fire("UNIT_AURA", "player", { addedAuras = { { name = "X", isHelpful = true, sourceUnit = "target" } } })
     eq(show(ns.Plan()), "Power Word: Fortitude@target,Divine Spirit@target", "no second entry")
+end)
+
+test("a broken save: wrong values are dropped, the bar still builds and plans", function()
+    Fake { known = { [1243] = true }, units = party(), db = {
+        perSize = true, low = "x", point = { 5 }, key = 12, who = false,
+        watch = { fort = "yes", spirit = false, [3] = true }, bless = { PRIEST = 4, MAGE = "kings" },
+        size = { party = 7, raid = { low = "much", groupMin = 2 } } } }
+    local ns = Load()
+    Fire("ADDON_LOADED", "Gulli-GroupBuffs")
+    local d = ns.DB()
+    eq(d.point, nil); eq(d.key, nil); eq(d.low, 60); eq(d.who, "target")
+    eq(d.watch.fort, nil); eq(d.watch.spirit, false); eq(d.bless.PRIEST, nil); eq(d.bless.MAGE, "kings")
+    eq(type(d.size.party), "table"); eq(d.size.raid.low, nil); eq(d.size.raid.groupMin, 2)
+    Fire("PLAYER_LOGIN")
+    assert(#ns.Plan() > 0, "a plan")
+end)
+
+test("a start that fails stops only this module, with one error", function()
+    Fake { known = { [1243] = true }, units = party() }
+    local ns = Load()
+    local told = 0
+    geterrorhandler = function() return function() told = told + 1 end end
+    ns.DB = function() error("broken") end
+    Fire("ADDON_LOADED", "Gulli-GroupBuffs")
+    Fire("PLAYER_LOGIN")
+    Fire("GROUP_ROSTER_UPDATE")
+    geterrorhandler = nil
+    eq(ns.broken, true)
+    eq(told, 1, "one error")
+end)
+
+test("answers the game hides about a member never stop the plan", function()
+    local units = party()
+    units.player = { name = "Me", class = "PALADIN", auras = {} }
+    units.partypet1 = { name = "Cat", auras = {} }
+    Fake { known = { [20217] = true }, units = units, db = { bless = { WARRIOR = "kings" } } }
+    local ns = Load()
+    local class, exists = UnitClass, UnitExists
+    UnitClass = function(u) if u == "party1" then return W.SECRET, W.SECRET end return class(u) end
+    UnitExists = function(u) if u == "partypet1" then error("secret unit") end return exists(u) end
+    eq(ns.BlessingFor("party2") ~= nil, true)
+    units.party1.role = nil
+    eq(ns.BlessingFor("party1"), nil, "a hidden class has no blessing")
+    assert(type(ns.Plan()) == "table")
+    -- Hidden says hidden: a secret answer is not "false".
+    C_Secrets.ShouldAurasBeSecret = function() return W.SECRET end
+    eq(ns.AurasHidden(), true)
+end)
+
+test("a hidden subgroup in a raid leaves the plan whole", function()
+    local units = { player = { name = "Me", class = "PRIEST", auras = {} },
+        raid1 = { name = "Two", class = "MAGE", auras = {} } }
+    Fake { known = { [1243] = true }, units = units, raid = { { name = "Two", group = W.SECRET } },
+           db = { raidGroups = "1-2", groupMin = 0 } }
+    local ns = Load()
+    -- The fake's secret is a table; the client's cannot be compared, so neither may ours.
+    eq(show(ns.Plan()), "Power Word: Fortitude@player,Power Word: Fortitude@raid1")
+end)
+
+test("a weapon enchant the game hides is not a missing one", function()
+    Fake { known = { [8017] = true }, units = { player = { name = "Me", class = "SHAMAN", auras = {} } },
+           db = { weapon = "rockbiter" } }
+    local ns = Load()
+    eq(show(ns.Plan()), "Rockbiter Weapon@player")
+    GetWeaponEnchantInfo = function() return W.SECRET, W.SECRET end
+    eq(show(ns.Plan()), "")
+end)
+
+test("the key button never captures in a fight, where it would swallow every key", function()
+    Fake { units = party() }
+    local ns = Load()
+    Fire("PLAYER_LOGIN")
+    ns.Toggle()
+    local b = ns.keyButton
+    b.scripts.OnClick(b, "LeftButton")
+    eq(b.capturing, true)
+    Fire("PLAYER_REGEN_DISABLED")
+    eq(b.capturing, false, "a fight ends the capture")
+    W.combat = true
+    b.scripts.OnClick(b, "LeftButton")
+    eq(b.capturing, false, "and none starts in it")
+    W.combat = false
 end)
 
 test("every language has every key with the same placeholders", function()

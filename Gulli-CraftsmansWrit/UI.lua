@@ -1110,7 +1110,7 @@ end
 -- The lines the Buy button still has to buy: the number on the tab.
 function ns.LinesLeft()
     local b = ns.buy
-    if not ns.plan or not b or not b.queue or b.phase == "done" then return 0 end
+    if not b or not b.queue or b.phase == "done" then return 0 end
     return math.max(0, #b.queue - (b.i or 1) + 1)
 end
 
