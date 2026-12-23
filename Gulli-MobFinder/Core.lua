@@ -298,11 +298,14 @@ local function alert(hits)
     print("|cff9ad0ffGulli-MobFinder|r: " .. text)
     local map, x, y, zone = ns.Here()
     for _, h in ipairs(hits) do
-        if h.entry and not h.auto then
+        -- A rare of the zone preset has no row of its own: it is not on the player's list.
+        if h.entry and not h.auto and ns.OnList(h.entry) then
             local info = ns.Info(h.entry)
-            info.count = (info.count or 0) + 1
+            info.count = (tonumber(info.count) or 0) + 1
             info.zone, info.at = zone, time and time() or 0
         end
+        -- The card's Pin button leads to this find, whatever comes into the history after it.
+        h.map, h.x, h.y = map, x, y
         ns.Remember(h.name, map, x, y, zone)
         if not h.hidden then ns.Share(h.name, map, x, y) end
     end
@@ -326,7 +329,13 @@ function ns.Tick()
         end
     end
     seen = inSight
-    if #fresh > 0 then alert(fresh) end
+    if #fresh > 0 then
+        -- What may alert again anyway need not be kept: a long session meets thousands of mobs.
+        for key, at in pairs(alerted) do
+            if t - at >= ns.COOLDOWN then alerted[key] = nil end
+        end
+        alert(fresh)
+    end
     return found
 end
 
@@ -337,10 +346,22 @@ function ns.TargetMacro(name)
     return "/targetexact " .. name
 end
 
+-- A spot the map can show: a map id and x and y from 0 to 1, else nil. A shared find and the
+-- saved history bring numbers that may be anything (also NaN, which no comparison holds for).
+function ns.Spot(map, x, y)
+    map, x, y = tonumber(map), tonumber(x), tonumber(y)
+    if not (map and map > 0 and map < 2 ^ 31 and map % 1 == 0) then return nil end
+    if not (x and y and x >= 0 and x <= 1 and y >= 0 and y <= 1) then return map end
+    return map, x, y
+end
+
 -- Puts a map pin on a history entry (or a find) and tracks it.
 function ns.Pin(e)
-    if not (e and e.map and e.x and C_Map and C_Map.SetUserWaypoint and UiMapPoint) then return false end
-    C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(e.map, e.x, e.y))
+    if not (e and C_Map and C_Map.SetUserWaypoint and UiMapPoint) then return false end
+    local map, x, y = ns.Spot(e.map, e.x, e.y)
+    if not x then return false end
+    -- The game refuses a map that takes no waypoint with an error.
+    if not pcall(function() C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(map, x, y)) end) then return false end
     if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
     return true
 end
@@ -366,8 +387,16 @@ function ns.HiddenTellName(hit)
     return same and "%t" or hit.name
 end
 
+-- The group's chat channel: a group the game made (a battleground, the group finder) has its own.
+local function groupChannel()
+    local instance = LE_PARTY_CATEGORY_INSTANCE or 2
+    if IsInGroup and IsInGroup(instance) then return "INSTANCE_CHAT" end
+    if IsInRaid and IsInRaid() then return "RAID" end
+    return IsInGroup and IsInGroup() and "PARTY" or nil
+end
+
 function ns.TellGroup(name, hit)
-    local channel = (IsInRaid and IsInRaid()) and "RAID" or ((IsInGroup and IsInGroup()) and "PARTY") or nil
+    local channel = groupChannel()
     if not channel then return false end
     if hit and hit.hidden then name = ns.HiddenTellName(hit) end
     -- From a click: in the game's chat lockdown the line waits in the chat box for Enter.
@@ -378,7 +407,7 @@ end
 -- The format is a contract between versions: add a new type, never change this one.
 function ns.Share(name, map, x, y)
     if not (C_ChatInfo and C_ChatInfo.SendAddonMessage) then return end
-    local channel = (IsInRaid and IsInRaid()) and "RAID" or ((IsInGroup and IsInGroup()) and "PARTY") or nil
+    local channel = groupChannel()
     if not channel then return end
     local msg = table.concat({ "F1", name, tostring(map or ""), x and ("%.4f"):format(x) or "", y and ("%.4f"):format(y) or "" }, "\t")
     C_ChatInfo.SendAddonMessage(ns.PREFIX, msg:sub(1, 250), channel)
@@ -387,18 +416,23 @@ end
 -- The longest mob name a shared find may carry.
 ns.NAME_MAX = 60
 
+-- Whether a message is our own echo: the sender may carry the surname, UnitName does not.
+local function isMe(who)
+    return who ~= nil and (who == (UnitName and UnitName("player")) or who == ns.Skin.FullName())
+end
+
 function ns.Receive(prefix, msg, sender)
     if ns.paused or prefix ~= ns.PREFIX or type(msg) ~= "string" then return nil end
-    local me = UnitName and UnitName("player")
     local who = sender and sender:match("^[^%-]+") or sender
-    if who == me then return nil end
+    if isMe(who) then return nil end
     local kind, name, map, x, y = msg:match("^(%w+)\t([^\t]*)\t([^\t]*)\t([^\t]*)\t([^\t]*)$")
     -- The name is someone else's text: shown as plain text, never as codes.
     if kind ~= "F1" or not name then return nil end
     name = ns.Skin.Plain(name, ns.NAME_MAX)
     if name == "" then return nil end
-    map, x, y = tonumber(map), tonumber(x), tonumber(y)
-    local zone = map and C_Map and C_Map.GetMapInfo and (C_Map.GetMapInfo(map) or {}).name or ""
+    map, x, y = ns.Spot(map, x, y)
+    local ok, info = pcall(function() return map and C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(map) end)
+    local zone = ok and type(info) == "table" and info.name or ""
     ns.Remember(name, map, x, y, zone, who)
     local text = L.SHARED:format(who or "?", name)
     print("|cff9ad0ffGulli-MobFinder|r: " .. text)
@@ -540,12 +574,11 @@ end
 
 -- A unit that can go on the list (a mob, alive or dead; not a player or a pet): its name and GUID.
 function ns.Addable(unit)
-    if not UnitExists(unit) or UnitIsPlayer(unit) then return nil end
-    if UnitPlayerControlled and UnitPlayerControlled(unit) then return nil end
+    if not UnitExists(unit) or flag(UnitIsPlayer, unit) or flag(UnitPlayerControlled, unit) then return nil end
     local ok, name = pcall(UnitName, unit)
     if not ok or not readable(name) or name == "" then return nil end
-    local guid = UnitGUID and UnitGUID(unit)
-    return name, readable(guid) and guid or nil
+    local okG, guid = pcall(UnitGUID or function() end, unit)
+    return name, okG and readable(guid) and guid or nil
 end
 
 -- The list entry with exactly this name, any case: its place in the list, or nil.
@@ -637,10 +670,56 @@ local function loadDB()
     local d = GulliMobFinderDB
     ns.Skin.FillDefaults(d, DEFAULTS)
     for _, k in ipairs(GONE) do d[k] = nil end
+    ns.Mend(d)
     ns.db = d
 end
 
+local function keep(list, fits)
+    local out = {}
+    for i = 1, #list do
+        if fits(list[i]) then out[#out + 1] = list[i] end
+    end
+    return out
+end
+
+-- What stands inside the saved tables is checked too: one broken row would stop every scan or
+-- the window's list.
+function ns.Mend(d)
+    d.names = keep(d.names, function(n) return type(n) == "string" and n ~= "" end)
+    d.history = keep(d.history, function(e) return type(e) == "table" and type(e.name) == "string" end)
+    for _, e in ipairs(d.history) do
+        e.map, e.x, e.y = ns.Spot(e.map, e.x, e.y)
+        e.t = tonumber(e.t) or 0
+        if type(e.zone) ~= "string" then e.zone = "" end
+        if type(e.who) ~= "string" then e.who = nil end
+    end
+    for k, info in pairs(d.mobs) do
+        if type(k) ~= "string" or type(info) ~= "table" then d.mobs[k] = nil end
+    end
+    for id, name in pairs(d.ids) do
+        if type(id) ~= "number" or type(name) ~= "string" then d.ids[id] = nil end
+    end
+    if type(d.key) ~= "string" then d.key = nil end
+    local p = d.cardPoint
+    if type(p) ~= "table" or type(p[1]) ~= "string" or type(p[2]) ~= "number" or type(p[3]) ~= "number" then
+        d.cardPoint = nil
+    end
+end
+
+-- The events that show a mob come in bursts (forty nameplates at once on a pull): one scan in
+-- the next frame sees them all.
+local tickSoon
+local function scanSoon()
+    if not ticker or tickSoon then return end
+    tickSoon = true
+    C_Timer.After(0, function()
+        tickSoon = nil
+        if ticker then ns.Tick() end
+    end)
+end
+
 local f = CreateFrame("Frame")
+ns.events = f -- Skin.lua guards its ADDON_LOADED
 for _, e in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "NAME_PLATE_UNIT_ADDED", "UPDATE_MOUSEOVER_UNIT",
                      "PLAYER_TARGET_CHANGED", "VIGNETTE_MINIMAP_UPDATED", "CHAT_MSG_ADDON", "PLAYER_LOGOUT" }) do
     f:RegisterEvent(e)
@@ -665,10 +744,10 @@ f:SetScript("OnEvent", function(self, event, a1, ...)
         if a1 == ns.PREFIX and ns.Skin.CommAccept(msg, channel, sender) then ns.Receive(a1, msg, sender) end
     elseif event == "NAME_PLATE_UNIT_ADDED" then
         -- A plate that appears between two polls alerts at once.
-        if ticker then ns.Tick() end
+        scanSoon()
     else
         if event == "PLAYER_TARGET_CHANGED" then ns.AltClick() end
-        if ticker then ns.Tick() end
+        scanSoon()
     end
 end)
 
@@ -698,7 +777,7 @@ function ns.Slash(msg)
     elseif cmd == "clear" then
         ns.SetNames({})
         for k in pairs(ns.db.ids) do ns.db.ids[k] = nil end
-        ns.db.given = {}
+        ns.db.given, ns.db.mobs = {}, {}
         say(L.LIST_EMPTY)
     elseif cmd == "rares" then
         say(L.RARES_ADDED:format(ns.AddZoneRares()))

@@ -81,7 +81,11 @@ function Fake(spec)
         return name and { lines = { { leftText = name } } } or nil
     end }
     issecretvalue = function(v) return type(v) == "table" and v.secret == SECRET end
+    -- The player: the first name, and the whole one with the surname (WoW Forever).
+    W.me, W.fullName = spec.me or "Bullet", spec.fullName
+    NameUtil = { GetUnmodifiedUnitFullName = function() return W.fullName end }
     UnitName = function(unit)
+        if unit == "player" then return W.me end
         if unit == "target" then return W.target and W.target.name end
         local p = plate(unit)
         if not p then return nil end
@@ -100,7 +104,10 @@ function Fake(spec)
         if unit == "mouseover" then return W.mouseover ~= nil end
         return plate(unit) ~= nil
     end
-    UnitIsPlayer = function(unit) return unit == "target" and W.target and W.target.player or false end
+    UnitIsPlayer = function(unit)
+        if unit == "target" and W.target and W.target.secretKind then return { secret = SECRET } end
+        return unit == "target" and W.target and W.target.player or false
+    end
     UnitPlayerControlled = function(unit) local p = plate(unit); return p and p.pet or false end
     UnitIsTapDenied = function(unit) local p = plate(unit); return p and p.tapped or false end
     UnitLevel = function(unit) local p = plate(unit); return p and p.level or 10 end
@@ -113,7 +120,11 @@ function Fake(spec)
     SetRaidTarget = function(unit, i) W.marks[unit] = i end
     W.resting, W.combat, W.group = spec.resting or false, spec.combat or false, spec.group or false
     IsResting = function() return W.resting end
-    IsInGroup = function() return W.group end
+    -- W.group = true a party, "instance" a group the game made (a battleground).
+    IsInGroup = function(kind)
+        if kind == 2 then return W.group == "instance" end
+        return W.group and true or false
+    end
     IsInRaid = function() return false end
     W.said, W.addon = {}, {}
     SendChatMessage = function(text, channel) W.said[#W.said + 1] = { text, channel } end
@@ -131,7 +142,10 @@ function Fake(spec)
         end,
         GetAreaInfo = function(id) return W.areas[id] end,
         GetMapInfo = function(id) return { name = id == 1431 and "Duskwood" or "Map" .. id } end,
-        SetUserWaypoint = function(p) W.pins[#W.pins + 1] = p end,
+        SetUserWaypoint = function(p)
+            if p.map ~= 1431 then error("bad map") end
+            W.pins[#W.pins + 1] = p
+        end,
     }
     UiMapPoint = { CreateFromCoordinates = function(m, x, y) return { map = m, x = x, y = y } end }
     GetRealZoneText = function() return "Duskwood" end

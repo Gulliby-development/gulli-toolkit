@@ -696,5 +696,130 @@ test("the Target key takes the mouse wheel and the middle and side buttons", fun
     eq(ns.db.key, nil, "a right click clears it")
 end)
 
+test("our own shared find is no news, also when the sender carries our surname", function()
+    Fake { me = "Bullet", fullName = "Bullet Rainy" }
+    local ns = Load()
+    eq(ns.Receive("GulliMF", "F1\tBob\t1431\t0.5\t0.5", "Bullet Rainy-Realm"), nil, "the whole name")
+    eq(ns.Receive("GulliMF", "F1\tBob\t1431\t0.5\t0.5", "Bullet"), nil, "the first name")
+    eq(ns.Receive("GulliMF", "F1\tBob\t1431\t0.5\t0.5", "Bullet Storm"), "Bob", "a namesake is somebody else")
+    eq(#ns.db.history, 1)
+end)
+
+test("a shared find with a bad spot is told but never pinned", function()
+    Fake {}
+    local ns = Load()
+    for _, spot in ipairs({ "1431\t7\t0.5", "1431\t0.5\t", "-3\t0.5\t0.5", "1.5\t0.5\t0.5", "1431\tnan\t0.5",
+                            "1e99\t0.5\t0.5", "\t\t" }) do
+        eq(ns.Receive("GulliMF", "F1\tBob\t" .. spot, "Ann"), "Bob", spot)
+        eq(ns.Pin(ns.db.history[1]), false, "no pin for " .. spot)
+    end
+    -- A map the game takes no waypoint on.
+    ns.Receive("GulliMF", "F1\tBob\t99\t0.5\t0.5", "Ann")
+    eq(ns.Pin(ns.db.history[1]), false, "the game's refusal is no error")
+    eq(#W.pins, 0)
+end)
+
+test("a group the game made is told on its own channel", function()
+    Fake { group = "instance", db = { names = { "Bob" } }, plates = { { name = "Bob", guid = "G" } } }
+    local ns = Load()
+    Fire("PLAYER_LOGIN")
+    eq(W.addon[1][3], "INSTANCE_CHAT", "the find is shared there")
+    ns.TellGroup("Bob")
+    eq(W.said[1][2], "INSTANCE_CHAT")
+end)
+
+test("broken rows in the saved variables neither stop the search nor stay", function()
+    Fake { plates = { { name = "Bob", guid = "G" } }, db = {
+        names = { "Bob", 5, false, { "x" }, "" }, mobs = { bob = true, [3] = {} },
+        ids = { [12] = {}, x = "Y", [13] = "Rare" }, history = { "x", { name = 7 }, { name = "Old", x = "a", t = "b", zone = 3 } },
+        cardPoint = "TOP", key = 7 } }
+    local ns = Load()
+    Fire("PLAYER_LOGIN")
+    eq(table.concat(ns.db.names, ","), "Bob")
+    eq(ns.db.history[1].name, "Bob", "the search runs")
+    eq(#ns.db.history, 2, "the broken entries are gone")
+    eq(ns.db.history[2].t, 0)
+    eq(ns.db.cardPoint, nil)
+    eq(ns.db.key, nil)
+    eq(ns.db.ids[13], "Rare")
+    eq(ns.db.ids[12] or ns.db.ids.x, nil)
+    ns.Toggle()
+end)
+
+test("the saved variables are guarded by the skin", function()
+    Fake {}
+    local ns = Load()
+    assert(ns.events, "no ns.events")
+    eq(ns.gulliGuard, true)
+end)
+
+test("the card's Pin leads to its own find, not to the newest one in the history", function()
+    Fake { group = true, db = { names = { "Bob" } }, plates = { { name = "Bob", guid = "G" } } }
+    local ns = Load()
+    Fire("PLAYER_LOGIN")
+    ns.Receive("GulliMF", "F1\tFar\t1431\t0.9\t0.9", "Ann")
+    local pin
+    for _, b in ipairs(ns.CardFrame().buttons) do
+        if b:GetText() == ns.L.PIN then pin = b end
+    end
+    assert(pin, "no Pin button")
+    pin:GetScript("OnClick")(pin)
+    eq(W.pins[1].x, 0.405, "where this find was")
+end)
+
+test("a burst of nameplates is one scan", function()
+    Fake { db = { names = { "Bob" } } }
+    local ns = Load()
+    Fire("PLAYER_LOGIN")
+    local later, scans = {}, 0
+    C_Timer.After = function(_, fn) later[#later + 1] = fn end
+    local tick = ns.Tick
+    ns.Tick = function() scans = scans + 1; return tick() end
+    for i = 1, 40 do Fire("NAME_PLATE_UNIT_ADDED", "nameplate" .. i) end
+    Fire("PLAYER_TARGET_CHANGED")
+    eq(#later, 1)
+    later[1]()
+    eq(scans, 1)
+    Fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+    eq(#later, 2, "the next plate looks again")
+end)
+
+test("a rare of the zone preset gets no row in the list's switches, and clear empties them all", function()
+    local G = "Creature-0-1-2-3-522-0000"
+    Fake { db = { names = {}, ids = { [522] = "Mor'Ladim" } }, plates = { { name = "Mor'Ladim", guid = G } } }
+    local ns = Load()
+    Fire("PLAYER_LOGIN")
+    eq(ns.db.history[1].name, "Mor'Ladim")
+    eq(next(ns.db.mobs), nil, "no row")
+    ns.AddName("Bob")
+    ns.Info("Bob").off = true
+    ns.Slash("clear")
+    eq(next(ns.db.mobs), nil)
+    ns.Slash("add Bob")
+    eq(ns.Match("Bob the Mob", ns.db.names), "Bob", "added again it is on, and matches as a part")
+end)
+
+test("a unit the game hides the kind of is no error", function()
+    Fake { target = { name = "Bob", secretKind = true } }
+    local ns = Load()
+    eq(ns.Addable("target"), "Bob")
+end)
+
+test("the key button takes no key in a fight and lets go when one starts", function()
+    Fake { db = { names = { "Bob" } } }
+    local ns = Load()
+    ns.Toggle()
+    for i = 1, 3 do if ns.ShowPage then ns.ShowPage(i) end end
+    local b = ns.keyButton
+    W.combat = true
+    b:GetScript("OnClick")(b, "LeftButton")
+    eq(b.capturing and true or false, false, "not in a fight")
+    W.combat = false
+    b:GetScript("OnClick")(b, "LeftButton")
+    eq(b.capturing, true)
+    Fire("PLAYER_REGEN_DISABLED")
+    eq(b.capturing, false, "the fight ends it")
+end)
+
 io.write(string.format("\n%d tests, %d failed\n", count, failed))
 os.exit(failed == 0 and 0 or 1)
