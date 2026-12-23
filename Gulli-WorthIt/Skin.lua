@@ -16,7 +16,7 @@ for k, v in pairs(ns.Game or {}) do S[k] = v end
 -- checks the stamp). Modules released apart run copies of different ages side by side: copies
 -- of one version share their Media and font files and one font watcher, and each shared table
 -- of GulliHUD is laid out by the newest version.
-local SKIN_V = 202612230210 -- stamp da998e5209d2
+local SKIN_V = 202612230220 -- stamp 188d245ab462
 S.VERSION = SKIN_V
 local function hudState()
     GulliHUD = GulliHUD or {}
@@ -6317,8 +6317,9 @@ end
 -- Saved variables are read back as the player's file has them, and that file can be broken or
 -- old: a number where a table belongs, a word where a switch belongs, a NaN. S.FillDefaults puts each
 -- setting of `defaults` in `db`: a missing one, one of another kind (a table for a value, a
--- value for a table) and a number that is no number (NaN, infinity) take the default. A false
--- default takes any value; a value default takes any value that is not a table or function.
+-- value for a table, a word for a number, a number for a word) and a number that is no number
+-- (NaN, infinity) take the default. A false default takes any value; a number or word default
+-- also takes a switch (false is "off" for some of them).
 local function copyDeep(v)
     if type(v) ~= "table" then return v end
     local t = {}
@@ -6337,9 +6338,21 @@ function S.FillDefaults(db, defaults)
         local bad = have == nil or badNumber(have)
         if not bad and v ~= false then
             if type(v) == "table" then bad = type(have) ~= "table"
-            else bad = type(have) == "table" or type(have) == "function" end
+            elseif type(v) == "boolean" then bad = type(have) == "table" or type(have) == "function"
+            else bad = type(have) ~= type(v) and type(have) ~= "boolean" end
         end
         if bad then db[k] = copyDeep(v) end
+    end
+    return db
+end
+
+-- The saved tables of `db` that are no settings (made macros, hidden entries): one that is not a
+-- table is dropped, so the module's own `if not db.x` starts it anew. One that is missing stays so.
+function S.SavedTables(db, ...)
+    if type(db) ~= "table" then return db end
+    for i = 1, select("#", ...) do
+        local k = select(i, ...)
+        if db[k] ~= nil and type(db[k]) ~= "table" then db[k] = nil end
     end
     return db
 end

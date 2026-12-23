@@ -4471,10 +4471,17 @@ test("saved variables: broken values take their defaults, a broken start stops o
     eq(#W.handled, 0, "and the start does not fail")
     local S = ns.Skin
     local list = { 1 }
-    local db = { a = 5, b = "x", c = {}, d = 0 / 0, e = true, g = 1 / 0 }
-    S.FillDefaults(db, { a = {}, b = 1, c = 2, d = 3, e = false, f = { list = list }, g = 4, h = "auto" })
+    local db = { a = 5, b = "x", c = {}, d = 0 / 0, e = true, g = 1 / 0, i = false, j = 7 }
+    S.FillDefaults(db, { a = {}, b = 1, c = 2, d = 3, e = false, f = { list = list }, g = 4, h = "auto",
+                         i = 5, j = "word" })
     eq(type(db.a), "table", "a value where a table belongs")
-    eq(db.b, "x", "another kind of value stays (special values such as auto)")
+    eq(db.b, 1, "a word where a number belongs (a stepper would do arithmetic on it)")
+    eq(db.i, false, "false stays: it is off for some of them")
+    eq(db.j, "word", "a number where a word belongs")
+    local saved = { hidden = 5, off = { x = true } }
+    S.SavedTables(saved, "hidden", "off", "missing")
+    eq(saved.hidden, nil, "a saved table of another kind is dropped, its module starts it anew")
+    eq(saved.off.x, true, "a good one stays")
     eq(db.c, 2, "a table where a value belongs")
     eq(db.d, 3, "NaN")
     eq(db.g, 4, "infinity")
