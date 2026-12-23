@@ -541,6 +541,57 @@ test("a crate that leaves the bags alone is not a fill", function()
     eq(#ns.db.history, 0, "items that left long before do not make a fill")
 end)
 
+test("a crate put into the bank or a letter with its items is not a fill", function()
+    local function start(bags, bank)
+        Fake({ bags = bags, bank = bank, names = names() })
+        local ns = Load()
+        W.Fire("PLAYER_ENTERING_WORLD")
+        return ns
+    end
+    local ns = start({ [FLOWER] = 2, [WB] = 20 })
+    W.bags, W.bank = { [FLOWER] = 1, [WB] = 10 }, { [FLOWER] = 1, [WB] = 10 }
+    W.Fire("BAG_UPDATE_DELAYED")
+    eq(#ns.db.history, 0, "banked together")
+    W.bags = {}
+    W.Fire("BAG_UPDATE_DELAYED")
+    eq(#ns.db.history, 1, "the next one is filled, whatever the bank holds")
+
+    ns = start({ [FLOWER] = 1, [WB] = 10 })
+    W.bags = { [WB] = 10 }
+    W.Fire("BAG_UPDATE_DELAYED")
+    W.bank = { [FLOWER] = 1 } -- the bank shows it an update later
+    W.Fire("BAG_UPDATE_DELAYED")
+    W.bags = {}
+    W.Fire("BAG_UPDATE_DELAYED")
+    eq(#ns.db.history, 0, "the bank showed the crate later")
+
+    ns = start({ [FLOWER] = 1 }, { [WB] = 10 })
+    W.bags, W.bank = { [FLOWER] = 1, [WB] = 10 }, {}
+    W.Fire("BAG_UPDATE_DELAYED")
+    W.bags = {}
+    W.Fire("BAG_UPDATE_DELAYED")
+    eq(#ns.db.history, 1, "taken from the bank, then filled")
+
+    local letter = { { FLOWER, 1 }, { WB, 10 } }
+    GetSendMailItem = function(j) local a = letter[j] if a then return "x", a[1], "icon", a[2] end end
+    ns = start({ [FLOWER] = 2, [WB] = 20 })
+    ns.NoteSent()
+    W.bags = { [FLOWER] = 1, [WB] = 10 }
+    W.Fire("BAG_UPDATE_DELAYED")
+    eq(#ns.db.history, 0, "mailed together")
+    W.bags = {}
+    W.Fire("BAG_UPDATE_DELAYED")
+    eq(#ns.db.history, 1, "the next one is filled")
+
+    ns = start({ [FLOWER] = 1, [WB] = 10 })
+    ns.NoteSent()
+    W.Fire("MAIL_FAILED")
+    W.bags = {}
+    W.Fire("BAG_UPDATE_DELAYED")
+    eq(#ns.db.history, 1, "a refused letter took nothing")
+    GetSendMailItem = nil
+end)
+
 test("the history knows what the auction house got for a crate", function()
     Fake({ bags = { [FLOWER] = 1, [WB] = 4 }, names = names(), prices = { [WB] = 300, [FB] = 900, [PL] = 900, [AT] = 900 } })
     local ns = Load()

@@ -66,6 +66,10 @@ local function invoice(i)
     if not GetInboxInvoiceInfo then return nil end
     return (GetInboxInvoiceInfo(i))
 end
+local function itemCount(id)
+    local f = (C_Item and C_Item.GetItemCount) or GetItemCount
+    return f and tonumber(f(id)) or 0
+end
 local function freeSlots()
     local free = 0
     for bag = 0, (NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4) do
@@ -293,7 +297,7 @@ function ns.Next(skip, only, kind, items)
                         k, what = takeKey(i, h, j .. ":" .. tostring(id or name))
                         if not skip[k] then
                             if freeSlots() <= 0 then return "full" end
-                            return { i = i, j = j, kind = "item", key = k, what = what, letter = kind,
+                            return { i = i, j = j, kind = "item", key = k, what = what, letter = kind, id = id,
                                      sender = h.sender, name = name, count = count or 1 }
                         end
                     end
@@ -344,17 +348,45 @@ local function logTake(c)
     while #log > LOG_MAX do table.remove(log) end
 end
 
--- A take worked: count it.
-local function done(t, c)
+-- A take worked: count it, for the visit it was made in.
+local function done(t, c, visit)
+    visit = visit or ns.visit
     if t.want and c.id then t.want[c.id] = (t.want[c.id] or 0) - (c.count or 1) end
     if c.kind == "item" then
         t.items = t.items + 1
-        ns.visit.items = ns.visit.items + 1
+        visit.items = visit.items + 1
     else
-        ns.visit.money = ns.visit.money + (c.amount or 0)
-        if c.letter == "sold" then ns.visit.sold = ns.visit.sold + (c.amount or 0) end
+        visit.money = visit.money + (c.amount or 0)
+        if c.letter == "sold" then visit.sold = visit.sold + (c.amount or 0) end
     end
     logTake(c)
+end
+
+-- What a take adds to: the money, or how many of its item the bags hold.
+local function holds(c)
+    if c.kind == "money" then return money() end
+    return c.id and itemCount(c.id) or 0
+end
+
+-- Did the thing of a take reach the character? Asked of the bags and the money, since a closed
+-- mailbox no longer tells what its letters hold.
+local function arrived(c)
+    local amount = c.kind == "money" and c.amount or c.count or 1
+    return c.before ~= nil and amount > 0 and holds(c) >= c.before + amount
+end
+
+-- Taking ends while the last take is still on its way: it counts once its thing is here, now or
+-- a moment later. `after` runs when that is known.
+local function settleLast(t, after)
+    local c, visit = t and t.last, ns.visit
+    after = after or function() end
+    if not c then return after() end
+    t.last = nil
+    if arrived(c) then done(t, c, visit) return after() end
+    C_Timer.After(TIMEOUT, function()
+        if arrived(c) then done(t, c, visit) end
+        after()
+    end)
 end
 
 -- Take all, one thing per step, the next step when the inbox says it changed (or after
@@ -446,6 +478,8 @@ function ns.TakeAll(letters, kind, want, more)
         end
         if type(c) == "table" then
             t.waitSince = nil
+            -- a second try of the same thing keeps what was there before the first
+            c.before = t.last and t.last.before or holds(c)
             if c.kind == "money" then TakeInboxMoney(c.i) else TakeInboxItem(c.i, c.j) end
             t.last = c
             if ns.Refresh then ns.Refresh() end
@@ -480,11 +514,17 @@ end
 
 -- The mailbox closed (left, walked away, or its frame hid): tell the visit once, stop taking
 -- and hide the panel. Every way of closing comes here; a second call does nothing new.
+-- A take that was still on its way belongs to the visit too, so the telling waits for it.
 function ns.Closed()
-    if ns.open and ns.visit and (ns.visit.money > 0 or ns.visit.items > 0) then
-        notify(L.VISIT:format(ns.visit.items, ns.Money(ns.visit.money), ns.Money(ns.visit.sold)))
-    end
+    local t, visit, was = ns.taking, ns.visit, ns.open
     ns.open, ns.taking = false, nil
+    if was then
+        settleLast(t, function()
+            if visit.money > 0 or visit.items > 0 then
+                notify(L.VISIT:format(visit.items, ns.Money(visit.money), ns.Money(visit.sold)))
+            end
+        end)
+    end
     if ns.HidePanel then ns.HidePanel() end
 end
 
@@ -1355,6 +1395,7 @@ do
         pause = function(on)
             ns.paused = on
             if on then
+                settleLast(ns.taking)
                 ns.taking = nil
                 if ns.HidePanel then ns.HidePanel() end
             elseif ns.open and ns.db and ns.db.panel and ns.ShowPanel then

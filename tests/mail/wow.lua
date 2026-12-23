@@ -132,6 +132,8 @@ end
 function Fake(spec)
     W.Base(spec)
     W.inbox, W.free, W.taken, W.money = spec.inbox or {}, spec.free or 20, {}, 0
+    W.held = {} -- item id -> how many a take brought into the bags
+    W.slow = nil -- a list: takes wait there until the server answers (W.Answer)
     W.server, W.refuse, W.checks = spec.server or {}, spec.refuse or {}, 0
     GetInboxNumItems = function() return #W.inbox, #W.inbox + #W.server end
     GetMoney = function() return W.money end
@@ -157,14 +159,25 @@ function Fake(spec)
         if m.text or (m.money or 0) > 0 or next(m.items or {}) then return end
         table.remove(W.inbox, i)
     end
-    TakeInboxMoney = function(i) W.money = W.money + W.inbox[i].money; W.inbox[i].money = 0; gone(i) end
-    TakeInboxItem = function(i, j)
+    local function takeMoney(i) W.money = W.money + W.inbox[i].money; W.inbox[i].money = 0; gone(i) end
+    TakeInboxMoney = function(i)
+        if W.slow then W.slow[#W.slow + 1] = function() takeMoney(i) end return end
+        takeMoney(i)
+    end
+    local function takeItem(i, j)
         if W.refuse[W.inbox[i].items[j]] then return end
         W.taken[#W.taken + 1] = W.inbox[i].items[j]
+        local id = W.inbox[i].items[j]
+        W.held[id] = (W.held[id] or 0) + 1
         W.inbox[i].items[j] = nil
         W.free = W.free - 1
         gone(i)
     end
+    TakeInboxItem = function(i, j)
+        if W.slow then W.slow[#W.slow + 1] = function() takeItem(i, j) end return end
+        takeItem(i, j)
+    end
+    W.Answer = function() local s = W.slow; W.slow = {}; for _, fn in ipairs(s) do fn() end end
     -- spec.bags = { [bag] = { [slot] = { id, bound } } }, spec.classes = { [id] = { class, subclass } }
     W.bags, W.classes, W.used = spec.bags or {}, spec.classes or {}, {}
     C_Container = {
@@ -182,7 +195,7 @@ function Fake(spec)
     end, GetItemInfoInstant = function(id)
         local c = W.classes[id] or {}
         return id, nil, nil, nil, "icon" .. id, c[1], c[2]
-    end, GetItemIconByID = function(id) return "icon" .. id end, IsBound = function(loc) local x = W.bags[loc.bag][loc.slot] return x and x.bound end }
+    end, GetItemIconByID = function(id) return "icon" .. id end, GetItemCount = function(id) return W.held[id] or 0 end, IsBound = function(loc) local x = W.bags[loc.bag][loc.slot] return x and x.bound end }
     ItemLocation = { CreateFromBagAndSlot = function(_, b, s) return { bag = b, slot = s } end }
     SendMailFrame = W.stub()
     W.sendItems = 0
