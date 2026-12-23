@@ -1,6 +1,7 @@
 """Builds the ground data of Gulli-Gathering: three load-on-demand folders and their release zip.
 
     python3 -I tools/gathering/ground.py <folder with the ground packs> <out dir> <version>
+    python3 -I tools/gathering/ground.py --check <release zip> <version>
 
 The packs are the three ground folders of the addon that Gulli-Gathering/Ground.lua names (GPL-3.0-or-later), as they
 are installed in Interface/AddOns. They are read as text and never run: a line that is not one of the known forms stops
@@ -9,6 +10,8 @@ become ours.
 
 Writes <out dir>/Gulli-GatheringGround_<Continent>/ (never committed: about 105 MB), and next to them
 Gulli-GatheringGround-<version>-forever.zip and release.json, the two files of the release GatheringGround-v<version>.
+The zip goes to GitHub on a branch of its own and .github/workflows/ground.yml checks and releases it (AGENTS.md,
+Releases). --check reads a zip and stops at anything that is not the three folders with ground data in them.
 Release a new version only when the packs change or a new game version asks for a new Interface line: every player
 downloads all of it again.
 """
@@ -123,7 +126,45 @@ def build(source, out, version):
     print("%s: %.1f MB" % (asset, os.path.getsize(os.path.join(out, asset)) / 1e6))
 
 
+def check(path, version):
+    """Stops unless the zip holds exactly what build() writes: known files, known lines, our TOCs."""
+    left = {name: 0 for name, _, _ in PACKS}
+    with zipfile.ZipFile(path) as z:
+        if z.testzip():
+            raise SystemExit("%s is damaged at %s" % (path, z.testzip()))
+        names = z.namelist()
+        if len(names) != len(set(names)):
+            raise SystemExit("%s has a file twice" % path)
+        with open(os.path.join(ROOT, "LICENSE"), encoding="utf-8") as f:
+            licence = f.read()
+        for name, instance, title in PACKS:
+            folder = "Gulli-GatheringGround_" + name
+            files = []
+            while "%s/%s_%d.lua" % (folder, name, len(files) + 1) in names:
+                files.append("%s_%d.lua" % (name, len(files) + 1))
+            ours = [now % instance if "%d" in now else now for _, now in GLOBALS]
+            text = ""
+            for f in files:
+                text = z.read(folder + "/" + f).decode("ascii")
+                for n, line in enumerate(text.split("\n"), 1):
+                    if line not in ours and not any(p.match(line) for p in LINES):
+                        raise SystemExit("%s line %d is not ground data: %s" % (f, n, line[:80]))
+            if not files or "g.complete = g.files == %d\n" % len(files) not in text:
+                raise SystemExit("%s: the last file does not close the data" % folder)
+            if z.read("%s/%s.toc" % (folder, folder)).decode("ascii") != TOC % (INTERFACE, title, title, version, "\n".join(files)):
+                raise SystemExit("%s: the TOC is not ours for version %s" % (folder, version))
+            if z.read(folder + "/LICENSE.txt").decode("utf-8") != licence:
+                raise SystemExit("%s: LICENSE.txt is not the repository's" % folder)
+            left[name] = len(files) + 2
+        if sum(left.values()) != len(names):
+            raise SystemExit("%s holds other files too" % path)
+    print("%s: %d files, all ground data" % (os.path.basename(path), len(names)))
+
+
 if __name__ == "__main__":
     if len(sys.argv) != 4:
         raise SystemExit(__doc__)
+    if sys.argv[1] == "--check":
+        check(sys.argv[2], sys.argv[3])
+        sys.exit()
     build(sys.argv[1], sys.argv[2], sys.argv[3])
