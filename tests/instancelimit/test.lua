@@ -454,7 +454,11 @@ test("the group shares what is left; every member shows", function()
     eq(ns.group.Ann, nil, "who left the group is forgotten")
     eq(ns.group.Bob ~= nil, true)
     W.addon = {}
-    W.Fire("CHAT_MSG_ADDON", "GulliIL", "HELLO", "PARTY", "Bob")
+    W.timers = {}
+    for _ = 1, 3 do W.Fire("CHAT_MSG_ADDON", "GulliIL", "HELLO", "PARTY", "Bob") end
+    eq(#W.timers, 1, "several who join at once get one answer")
+    W.timers[1]()
+    eq(#W.addon, 1)
     eq(W.addon[1], "PARTY:STATE\t5\t99\t0", "the old message keeps its day field")
 end)
 
@@ -684,6 +688,95 @@ test("the five second ticker runs only while an entry of the hour is counted", f
     W.now = W.now + 3700
     W.RunTimers()
     eq(ns.Watching(), false, "the hour is over: it stops")
+end)
+
+test("surnames: a member's message finds the member, our own is nobody else's", function()
+    Fake({ name = "Bullet", surname = "Rainy" })
+    local ns = Load()
+    W.group = true
+    W.members = { { "Bullet Storm" }, { "Ann Frost" } }
+    ns.Receive("GulliIL", "STATE\t2\t99\t0", "Bullet Rainy-Realm")
+    eq(next(ns.group), nil, "our own raid message")
+    ns.Receive("GulliIL", "STATE\t3\t99\t0", "Bullet Storm")
+    ns.Receive("GulliIL", "STATE\t4\t99\t0", "Ann Frost-Realm")
+    local list = ns.GroupList()
+    eq(#list, 2, "each member once")
+    eq(list[1].name, "Bullet Storm"); eq(list[1].left, 3); eq(list[2].left, 4)
+    ns.group = { Ann = { leftHour = 1, wait = 0, t = W.now } }
+    list = ns.GroupList()
+    eq(#list, 2); eq(list[1].name, "Ann Frost"); eq(list[1].left, 1)
+end)
+
+test("two characters with one first name keep their own runs", function()
+    local db = {}
+    Fake({ name = "Bullet", surname = "Rainy", guid = "Player-1-AA", now = 1000, db = db })
+    local ns = Load()
+    W.Go("Out", "none", 0)
+    W.Go("Scholomance", "party", 1007)
+    W.now = 1600; W.Go("Out", "none", 0)
+    W.Fire("PLAYER_LOGOUT")
+    -- the other Bullet goes into the same dungeon within the hour: a copy of its own
+    Fake({ name = "Bullet", surname = "Storm", guid = "Player-1-BB", now = 2000, db = db })
+    ns = Load()
+    W.Go("Out", "none", 0)
+    eq(#ns.Runs(), 0, "nothing of the first one's")
+    W.Go("Scholomance", "party", 1007)
+    eq(#db.entries, 2); eq(ns.Status().hour, 2, "the hour is the account's")
+    eq(#ns.Runs(), 1); eq(db.entries[1].out, 1600, "the first one's run stays ended")
+    local heads = {}
+    for _, x in ipairs(ns.ListItems()) do if x.header then heads[#heads + 1] = x.char end end
+    eq(table.concat(heads, ","), "Bullet Storm,Bullet Rainy")
+    -- its reset is not the first one's
+    W.now = 2100; W.Go("Out", "none", 0)
+    ns.Reopen()
+    Fake({ name = "Bullet", surname = "Rainy", guid = "Player-1-AA", now = 2200, db = db })
+    ns = Load()
+    W.Go("Scholomance", "party", 1007)
+    eq(#db.entries, 2, "back in the copy it left"); eq(ns.Runs()[1].out, nil)
+end)
+
+test("a run left by leaving the game ends where it was last seen", function()
+    local db = {}
+    Fake({ now = 1000, db = db })
+    local ns = Load()
+    W.money = 100
+    W.Go("Scholomance", "party", 1007)
+    W.now, W.money = 1500, 350
+    W.Fire("PLAYER_LOGOUT")
+    Fake({ now = 90000, db = db })
+    W.money = 9999
+    ns = Load()
+    W.Go("Out", "none", 0)
+    local e = db.entries[1]
+    eq(e.out, 1500); eq(e.secs, 500); eq(e.money, 250); eq(e.last, nil)
+end)
+
+test("a paused module counts nothing, says nothing and shows no counter", function()
+    Fake({})
+    local got
+    GulliToolkit = { Register = function(m) got = m end }
+    local ns = Load()
+    W.group = true
+    ns.db.badgeMode = "ALWAYS"
+    W.addon = {}
+    got.pause(true)
+    W.Go("Scholomance", "party", 1007)
+    W.Fire("CHAT_MSG_ADDON", "GulliIL", "HELLO", "PARTY", "Bob")
+    W.Fire("CHAT_MSG_SYSTEM", "Scholomance has been reset.")
+    eq(#ns.db.entries, 0); eq(#W.addon, 0); eq(#W.said, 0)
+    eq(ns.BadgeShown(ns.Status()), false); eq(got.summary(), nil); eq(GulliInstanceLimit.Status(), nil)
+    got.pause(false)
+    eq(#ns.db.entries, 1, "back on, it counts the dungeon the player is in")
+end)
+
+test("a broken save never stops the counter", function()
+    Fake({ now = 5000, db = { limit = "five", sessionAt = "x", seenAt = {}, open = { [1] = "x", [2] = {} },
+        entries = { 5, { name = "No time" }, { t = 4000, name = 7, char = {}, bosses = 3, out = "x" }, { t = 4500, name = "Good", char = "Tester" } } } })
+    local ns = Load()
+    W.Go("Out", "none", 0)
+    eq(ns.db.limit, 5); eq(#ns.db.entries, 2); eq(ns.Status().hour, 2)
+    for i = 1, 3 do ns.ShowPage(i) end
+    ns.Session()
 end)
 
 W.finish()

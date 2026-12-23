@@ -282,16 +282,16 @@ function ns.Refresh()
         local rows, seen = {}, {}
         local me = ns.db.chars[ns.CharKey()]
         if me then
-            rows[#rows + 1] = { label = UnitName("player"), raids = charRaids(me) }
-            seen[UnitName("player")] = true
+            rows[#rows + 1] = { label = ns.WholeName("player") or me.name, raids = charRaids(me) }
         end
         for _, m in ipairs(ns.Group()) do
-            seen[m.name] = true
+            local told = ns.Told(m.name)
+            if told then seen[told] = true end
             rows[#rows + 1] = { label = m.name .. (m.raids and "" or (" " .. S.Hex(S.FAINT) .. L.NO_MODULE .. "|r")), raids = m.raids }
         end
         local guild = {}
         for _, m in ipairs(ns.Heard()) do
-            if not seen[m.name] then guild[#guild + 1] = { label = m.name, raids = m.raids } end
+            if not seen[m.told] then guild[#guild + 1] = { label = m.name, raids = m.raids } end
         end
         if #guild > 0 then
             rows[#rows + 1] = { label = S.Hex(S.FAINT) .. L.HEARD .. "|r", section = true }

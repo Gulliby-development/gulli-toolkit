@@ -100,10 +100,25 @@ local function playerSide()
     return f == "Horde" and "H" or (f == "Alliance" and "A" or nil)
 end
 
+-- Asks the client to load an item: once, then again only after ns.ASK_AGAIN seconds. Every redraw
+-- asks for what it still lacks and every answer redraws, so an item the server refuses would keep
+-- the window redrawing for good; a refused one (ns.failed) is not asked for again.
+ns.ASK_AGAIN = 30
+ns.asked, ns.failed = {}, {}
+function ns.Ask(id)
+    if not id or ns.failed[id] then return end
+    local ask = C_Item and C_Item.RequestLoadItemDataByID
+    if not ask then return end
+    local now = GetTime and GetTime() or 0
+    if ns.asked[id] and now - ns.asked[id] < ns.ASK_AGAIN then return end
+    ns.asked[id] = now
+    pcall(ask, id)
+end
+
 function ns.ItemName(id)
     local name = CI.GetItemNameByID and CI.GetItemNameByID(id)
     if name then return name end
-    if CI.RequestLoadItemDataByID then CI.RequestLoadItemDataByID(id) end
+    ns.Ask(id)
     local it = D.item[id]
     return it and it[7] or (D.names and D.names[id]) or "..."
 end
@@ -526,14 +541,22 @@ local function copySlots(slots, max)
     return out
 end
 
+-- The number of a new own list: past the counter and past every list there is, since an imported
+-- profile brings lists without the counter and a new list must never replace one of them.
+local function nextOwn()
+    local n = ns.db.ownNext or 1
+    for k in pairs(ns.db.own) do if type(k) == "number" and k >= n then n = k + 1 end end
+    ns.db.ownNext = n + 1
+    return n
+end
+
 -- Copies a list (a site list or an own one) into a new own list and returns its ref. A copy of a
 -- site's pre-raid or Realistic list takes both versions (owner's decision of 2026-12-12): `slots`
 -- the pre-raid one, `real` the Realistic one, `onReal` which of them its switch shows.
 function ns.CopyList(ref)
     local list = ns.Resolve(ref)
     if not (list and ns.db) then return nil end
-    local n = ns.db.ownNext or 1
-    ns.db.ownNext = n + 1
+    local n = nextOwn()
     local o
     if list.own then
         local src = ns.db.own[list.own]
@@ -570,8 +593,7 @@ end
 function ns.NewList(spec)
     spec = SPEC[spec] and spec or ns.MySpec()
     if not (ns.db and spec) then return nil end
-    local n = ns.db.ownNext or 1
-    ns.db.ownNext = n + 1
+    local n = nextOwn()
     local stage = ns.AutoStage()
     ns.db.own[n] = { name = L.OWN_NEW:format(ns.SpecName(spec)), spec = spec, stage = stage, slots = {}, snap = {} }
     if ns.Refresh then ns.Refresh() end
@@ -772,9 +794,13 @@ function ns.SiteChanges(ref)
     local function look(site, snap, stage)
         if not site then return end
         snap = type(snap) == "table" and snap or {}
+        local raw = (D.lists[site.spec] or {})[site.stage] or {}
         for _, slot in ipairs(D.slots) do
-            local now = (site.slots[slot] or {})[1]
-            if now and now ~= snap[slot] then out[#out + 1] = { slot = slot, stage = stage, was = snap[slot], now = now } end
+            local now, was = (site.slots[slot] or {})[1], snap[slot]
+            -- own lists are the account's, and a copy made by a character of the other faction
+            -- noted that faction's first item: the same list, so no change
+            local same = now == was or (was and (was == ns.Filter(raw[slot], "A")[1] or was == ns.Filter(raw[slot], "H")[1]))
+            if now and not same then out[#out + 1] = { slot = slot, stage = stage, was = snap[slot], now = now } end
         end
     end
     local spec, stage = ns.ParseRef(o.from)
@@ -1375,10 +1401,7 @@ function ns.SetBonuses(info)
         -- still unknown: ask the client for the pieces; TOOLTIP_DATA_UPDATE, GET_ITEM_INFO_RECEIVED
         -- or the mouse on a piece draw the page again
         ns.bonusWait = info.id
-        local ask = C_Item and C_Item.RequestLoadItemDataByID
-        if ask then
-            for _, g in ipairs(info.groups) do pcall(ask, g.id) end
-        end
+        for _, g in ipairs(info.groups) do ns.Ask(g.id) end
     end
     if ns.ListenTips then ns.ListenTips(ns.bonusWait ~= nil) end
     if #out == 0 then
@@ -1939,7 +1962,7 @@ function ns.ItemStats(id)
     -- an item the client has not loaded gives an empty table: keeping that counted the item as
     -- nothing until a reload, so the sums jumped from one look to the next
     if not loaded then
-        if C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+        ns.Ask(id)
         return nil
     end
     local ok, t = pcall(get, "item:" .. id)
@@ -2133,6 +2156,72 @@ local function later()
 end
 ns.Later = later
 
+-- An item's data came (for any addon's question): only what the open window shows can change, so a
+-- burst of them (an auction scan) never looks through the bags and the list.
+local function repaintSoon()
+    if ns.repaint or not (ns.WindowOpen and ns.WindowOpen()) then return end
+    ns.repaint = true
+    C_Timer.After(0.5, function()
+        ns.repaint = nil
+        if not ns.paused and ns.Refresh then ns.Refresh() end
+    end)
+end
+
+-- What the player's file holds may be broken, old or edited by hand: an entry of another kind than
+-- it should be goes, so one bad list never stops the window.
+local function idList(ids)
+    local out = {}
+    for _, id in ipairs(type(ids) == "table" and ids or {}) do if type(id) == "number" then out[#out + 1] = id end end
+    return out
+end
+local function mendSlots(slots)
+    local out = {}
+    for slot, ids in pairs(type(slots) == "table" and slots or {}) do
+        if type(slot) == "string" and type(ids) == "table" then out[slot] = idList(ids) end
+    end
+    return out
+end
+local function mendSnap(snap)
+    if type(snap) ~= "table" then return nil end
+    for slot, id in pairs(snap) do if type(id) ~= "number" then snap[slot] = nil end end
+    return snap
+end
+function ns.Mend()
+    local db, cdb = ns.db, ns.cdb
+    if type(db.fav) ~= "table" then db.fav = {} end
+    for ref in pairs(db.fav) do if type(ref) ~= "string" then db.fav[ref] = nil end end
+    if type(db.own) ~= "table" then db.own = {} end
+    if type(db.ownNext) ~= "number" or not (db.ownNext >= 1 and db.ownNext < 1e9) or db.ownNext % 1 ~= 0 then
+        db.ownNext = nil
+    end
+    for n, o in pairs(db.own) do
+        if type(n) ~= "number" or type(o) ~= "table" then
+            db.own[n] = nil
+        else
+            if type(o.name) ~= "string" then o.name = nil end
+            if type(o.spec) ~= "string" then o.spec = nil end -- a list without its spec is not listed
+            if type(o.stage) ~= "string" then o.stage = "PRE" end
+            if type(o.from) ~= "string" then o.from = nil end
+            o.slots = mendSlots(o.slots)
+            if o.real ~= nil then o.real = mendSlots(o.real) end
+            o.snap, o.realSnap = mendSnap(o.snap), mendSnap(o.realSnap)
+            if type(o.ench) ~= "table" then o.ench = nil end
+            for slot, e in pairs(o.ench or {}) do
+                if e ~= false and not (type(e) == "table" and type(e[1]) == "number") then o.ench[slot] = nil end
+            end
+        end
+    end
+    if type(db.bonus) ~= "table" then db.bonus = nil end
+    for id, rows in pairs(db.bonus or {}) do
+        local ok = type(rows) == "table"
+        for _, b in pairs(ok and rows or {}) do ok = ok and type(b) == "table" and type(b[2]) == "string" end
+        if not ok then db.bonus[id] = nil end
+    end
+    if type(cdb.told) ~= "table" then cdb.told = {} end
+    if type(cdb.main) ~= "string" then cdb.main = "auto" end
+    if type(cdb.spec) ~= "string" then cdb.spec = nil end
+end
+
 local f = CreateFrame("Frame")
 
 -- TOOLTIP_DATA_UPDATE comes for every tooltip the game draws, so the module listens only while a
@@ -2150,17 +2239,19 @@ end
 function ns.ListeningTips() return tipsOn end
 f:RegisterEvent("ADDON_LOADED")
 ns.events = f -- the skin guards its start (S.GuardStart)
-f:SetScript("OnEvent", function(self, event, a1)
+f:SetScript("OnEvent", function(self, event, a1, a2)
+    if event == "GET_ITEM_INFO_RECEIVED" then
+        if a1 and a2 == false then ns.failed[a1] = true end
+        if not ns.paused then repaintSoon() end
+        return
+    end
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
         if type(GulliMyBisListDB) ~= "table" then GulliMyBisListDB = {} end
         if type(GulliMyBisListCharDB) ~= "table" then GulliMyBisListCharDB = {} end
         ns.db, ns.cdb = GulliMyBisListDB, GulliMyBisListCharDB
         ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
-        if type(ns.db.fav) ~= "table" then ns.db.fav = {} end
-        if type(ns.db.own) ~= "table" then ns.db.own = {} end
-        if type(ns.cdb.told) ~= "table" then ns.cdb.told = {} end
-        ns.cdb.main = ns.cdb.main or "auto"
+        ns.Mend()
         for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED",
                              "PLAYER_EQUIPMENT_CHANGED", "PLAYER_LEVEL_UP", "GET_ITEM_INFO_RECEIVED", "LOOT_READY",
                              "START_LOOT_ROLL" }) do

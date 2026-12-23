@@ -68,25 +68,27 @@ end
 -- The runs of the last day, grouped by character (the player's first), the newest first.
 function ns.ListItems(now)
     now = now or time()
-    local byChar, chars = {}, {}
+    local byChar, chars, names, me = {}, {}, {}, {}
     for _, e in ipairs(ns.db.entries) do
         if now - e.t < ns.DAY then
-            local c = e.char or "?"
-            if not byChar[c] then byChar[c] = {}; chars[#chars + 1] = c end
+            -- an entry of an older version has no `who`: this character's own goes with its new ones
+            local c = ns.Mine(e) and me or e.who or e.char or "?"
+            if not byChar[c] then byChar[c] = {}; names[c] = e.char or "?"; chars[#chars + 1] = c end
+            if e.who then names[c] = e.char or names[c] end
             table.insert(byChar[c], e)
         end
     end
-    local me = UnitName("player")
     table.sort(chars, function(a, b)
         if a == me then return b ~= me end
         if b == me then return false end
+        if names[a] ~= names[b] then return names[a] < names[b] end
         return a < b
     end)
     local out = {}
     for _, c in ipairs(chars) do
         local runs = byChar[c]
         table.sort(runs, function(a, b) return a.t > b.t end)
-        if #chars > 1 then out[#out + 1] = { header = true, char = c, class = runs[1].class, count = #runs } end
+        if #chars > 1 then out[#out + 1] = { header = true, char = names[c], class = runs[1].class, count = #runs } end
         for _, e in ipairs(runs) do out[#out + 1] = e end
     end
     return out
@@ -291,6 +293,7 @@ local function unlocked() return ns.moving end
 
 function ns.BadgeShown(s)
     if unlocked() then return true end
+    if ns.paused then return false end
     local mode = ns.db.badgeMode
     if mode == "HIDDEN" then return false end
     if mode == "GROUP" then
