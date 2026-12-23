@@ -363,6 +363,19 @@ test("the old counter switch becomes a mode", function()
     eq(ns.db.badgeMode, "HIDDEN"); eq(ns.db.badge, nil)
 end)
 
+test("in a group of the group finder the module talks on its own channel, and alone on none", function()
+    Fake({})
+    local ns = Load()
+    W.group, W.finder = true, true
+    W.Fire("GROUP_JOINED")
+    W.RunTimers()
+    eq(W.addon[1], "INSTANCE_CHAT:HELLO")
+    local n = #W.addon
+    W.group, W.finder = false, false
+    W.Fire("GROUP_JOINED")
+    eq(#W.addon, n, "nothing goes out without a group")
+end)
+
 test("a reset tells the group and the leader's reset reaches us", function()
     Fake({})
     local ns = Load()

@@ -486,6 +486,21 @@ test("the session's gold is what was earned: loot, quests, vendors, less repairs
     eq(ns.ses.gold.loot, 560)
 end)
 
+test("the session's loot is told by the whole name of the character", function()
+    local ns, w = sessionWorld()
+    w.quality = { ["2"] = 3, ["3"] = 4 }
+    local nameUtil = NameUtil
+    NameUtil = { GetUnmodifiedUnitFullName = function() return "Tester Rainy" end }
+    local function loot(id, name, who)
+        ns.SesEvent("CHAT_MSG_LOOT", "You receive loot: |cff0070dd|Hitem:" .. id .. "::::|h[" .. name .. "]|h|r.", who)
+    end
+    loot(3, "Epic Blade", "Tester Storm")
+    eq(ns.ses.best, nil, "someone else with our first name")
+    loot(2, "Blue Staff", "Tester Rainy")
+    eq(ns.ses.best and ns.ses.best.name, "Blue Staff")
+    NameUtil = nameUtil
+end)
+
 test("the session keeps kills, deaths and the best loot, and a reload keeps the session", function()
     local ns, w = sessionWorld()
     ns.SesEvent("CHAT_MSG_COMBAT_XP_GAIN", "Boar dies, you gain 45 experience.")
@@ -3493,12 +3508,16 @@ test("hide quest tracker: always, or only in the places that are on", function()
     eq(ns.TrackerHidden(g, { instance = "none" }), true)
     local tracker = CreateFrame("Frame")
     tracker:Show()
+    local alpha = 0.6
+    tracker.SetAlpha = function(_, a) alpha = a end
+    tracker.GetAlpha = function() return alpha end
     ObjectiveTrackerFrame = tracker
     IsInInstance = function() return true, "party" end
     ns.SetTweak("hideTracker", true)
     eq(tracker:IsShown(), false, "hidden in a dungeon")
     ns.SetTweak("hideTracker", false)
     eq(tracker:IsShown(), true, "back when the tweak goes off")
+    eq(alpha, 0.6, "with the alpha another addon gave it")
     ObjectiveTrackerFrame, IsInInstance = nil, nil
 end)
 

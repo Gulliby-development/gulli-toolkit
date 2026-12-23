@@ -121,6 +121,7 @@ function Fake(spec)
     W.resting, W.combat, W.group = spec.resting or false, spec.combat or false, spec.group or false
     IsResting = function() return W.resting end
     -- W.group = true a party, "instance" a group the game made (a battleground).
+    LE_PARTY_CATEGORY_INSTANCE = 2
     IsInGroup = function(kind)
         if kind == 2 then return W.group == "instance" end
         return W.group and true or false

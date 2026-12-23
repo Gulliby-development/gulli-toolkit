@@ -1901,7 +1901,7 @@ local function paintInspector(v, P)
         d.map.tip2 = L.BUY_TIP
     else
         d.map.tip = spot and L.SHOW_MAP_TIP:format(spot.who) or L.NO_PLACE
-        d.map.tip2 = word and nil or L.MAP
+        d.map.tip2 = not word and L.MAP or nil
     end
     -- the reagents: one column up to five, two above
     -- a deck's cards and what a turn-in takes stand where a recipe's reagents do

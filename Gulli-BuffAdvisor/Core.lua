@@ -1415,10 +1415,7 @@ end
 ns.TYPES = { "all", "elixir", "flask", "food", "weapon", "potion", "scroll", "camp" }
 local TYPE_OF = { familiar = "scroll", misc = "elixir", firewater = "elixir", drink = "food", blasted = "elixir",
                   rune = "potion", chili = "food", bomb = "potion" }
-local function fold(s)
-    s = tostring(s or ""):lower()
-    return s
-end
+local fold = ns.Game.Fold
 -- The items of a type as rows under heads by effect: { head = text, n } then { id, it }.
 -- opts: type, new (only what Forever added), find. Also the count per type before the type
 -- filter and the total.
@@ -1715,9 +1712,7 @@ function ns.Post(toGroup)
     if not (IsInGroup and IsInGroup()) then return nil, "alone" end
     if ns.postAt and now() - ns.postAt < ns.POST_GAP then return nil, "wait" end
     ns.postAt = now()
-    local channel = (IsInRaid and IsInRaid()) and "RAID" or "PARTY"
-    -- a group the game put together (a battleground, a queued dungeon) talks on its own channel
-    if IsInGroup(LE_PARTY_CATEGORY_INSTANCE or 2) then channel = "INSTANCE_CHAT" end
+    local channel = ns.Game.GroupChannel()
     for _, t in ipairs(list) do ns.Game.Chat(t, channel, nil, true) end
     return list
 end

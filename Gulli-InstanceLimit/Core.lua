@@ -24,9 +24,9 @@ local function xp() return UnitXP and UnitXP("player") or 0, UnitXPMax and UnitX
 local secret = ns.Game.Secret
 local function sendAddon(text, channel, target)
     local send = (C_ChatInfo and C_ChatInfo.SendAddonMessage) or SendAddonMessage
-    if send then send(ns.PREFIX, text, channel, target) end
+    if send and channel then send(ns.PREFIX, text, channel, target) end
 end
-local function groupChannel() return (IsInRaid and IsInRaid()) and "RAID" or "PARTY" end
+local groupChannel = ns.Game.GroupChannel
 
 local function say(msg) print("|cff9ad0ffGulli Instance Limit|r: " .. msg) end
 local function notify(msg)

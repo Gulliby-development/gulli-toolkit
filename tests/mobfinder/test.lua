@@ -805,6 +805,12 @@ test("a unit the game hides the kind of is no error", function()
     eq(ns.Addable("target"), "Bob")
 end)
 
+test("a mob switched off under its old key with an accented capital stays off", function()
+    Fake { db = { names = { "Ältester Bob" }, mobs = { ["Ältester bob"] = { off = true } } } }
+    local ns = Load()
+    eq(ns.Info("Ältester Bob").off, true)
+end)
+
 test("the key button takes no key in a fight and lets go when one starts", function()
     Fake { db = { names = { "Bob" } } }
     local ns = Load()

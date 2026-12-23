@@ -1088,14 +1088,7 @@ function ns.ClassRoles(class)
     return out
 end
 
--- Lower case, Cyrillic too (string.lower knows only Latin letters).
-function ns.Fold(text)
-    local s = tostring(text or ""):lower()
-    s = s:gsub("\208([\144-\159])", function(c) return "\208" .. string.char(c:byte() + 32) end)
-    s = s:gsub("\208([\160-\175])", function(c) return "\209" .. string.char(c:byte() - 32) end)
-    s = s:gsub("\208\129", "\209\145")
-    return s
-end
+ns.Fold = ns.Game.Fold
 
 -- What the window shows of another class's template: what the macro would be, to look at.
 function ns.ViewInfo(def)

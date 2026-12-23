@@ -870,12 +870,9 @@ function ns.Fits(class, slot, id)
     return ns.WEAPON[class][kind] == true
 end
 
--- Lower case, Cyrillic too (a Russian client's names), without spaces at the ends.
+-- Lower case in every language, without spaces at the ends.
 local function fold(t)
-    t = tostring(t or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
-    t = t:gsub("\208([\144-\159])", function(c) return "\208" .. string.char(c:byte() + 32) end)
-    t = t:gsub("\208([\160-\175])", function(c) return "\209" .. string.char(c:byte() - 32) end)
-    return t
+    return (ns.Game.Fold(t):gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
 -- The items that fit a slot of a list, for its search (what the slot has only for a search, with its
