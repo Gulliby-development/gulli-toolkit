@@ -224,10 +224,10 @@ local function walkCell(g, key, grid)
 		s, p = cellData(g[grid.data], off)
 		local z, full, more = {}, {}, {}
 		p = chain(s, p, CORNERS, z, nil)
-		for c = 0, 10 do
-			local v = DEC[byte(s, p + c)]
-			for b = 0, 5 do
-				if floor(v / 2 ^ (5 - b)) % 2 == 1 then full[c * 6 + b] = true end
+		for k = 0, 10 do
+			local v = DEC[byte(s, p + k)]
+			for n = 0, 5 do
+				if floor(v / 2 ^ (5 - n)) % 2 == 1 then full[k * 6 + n] = true end
 			end
 		end
 		p = p + 11
@@ -381,8 +381,8 @@ local function gridZ(g, grid, x, y, ref, reach, below, edge)
 	local fx, fy = gx - ix, gy - iy
 	local slope = grid.slope and STEEP_SLOPE or SLOPE
 	local sum, wsum, any, anyW, inside = 0, 0, 0, 0, not edge
-	for c = 0, 3 do
-		local dx, dy = c % 2, floor(c / 2)
+	for k = 0, 3 do
+		local dx, dy = k % 2, floor(k / 2)
 		local w = (dx == 1 and fx or 1 - fx) * (dy == 1 and fy or 1 - fy)
 		if w > 0 then
 			local first, more = walkPoint(g, ix + dx, iy + dy, grid)
@@ -501,8 +501,8 @@ function Ground.Floors(instance, x, y, zs, ps, cut)
 		zs[n] = h
 	end
 	local nx, ny = floor(gx + 0.5) - ix, floor(gy + 0.5) - iy -- the nearest grid point first: its heights are kept
-	for c = 0, 3 do
-		local first, more = walkPoint(g, ix + (c % 2 == 0 and nx or 1 - nx), iy + (c < 2 and ny or 1 - ny))
+	for k = 0, 3 do
+		local first, more = walkPoint(g, ix + (k % 2 == 0 and nx or 1 - nx), iy + (k < 2 and ny or 1 - ny))
 		if first then
 			local h = gridZ(g, WALK, x, y, first / WQ - OFFSET_Z, 0)
 			add(h or first / WQ - OFFSET_Z)
@@ -655,8 +655,8 @@ function Ground.LayerTag(instance, x, y, z)
 	local tag = pointTag(g, floor(gx + 0.5), floor(gy + 0.5), q)
 	if not tag then
 		local ix, iy = floor(gx), floor(gy)
-		for c = 0, 3 do
-			tag = tag or pointTag(g, ix + c % 2, iy + floor(c / 2), q)
+		for k = 0, 3 do
+			tag = tag or pointTag(g, ix + k % 2, iy + floor(k / 2), q)
 		end
 	end
 	if tag then return tag % 2 == 1, floor(tag / 2) % 2 == 1, floor(tag / 16) % 2 == 1 end
