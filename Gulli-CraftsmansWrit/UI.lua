@@ -396,23 +396,8 @@ end
 
 -- ---------- Writs ----------
 
--- Polish capitals (and French OE), each with its small letter.
-local ACCENTS = { ["\196\132"] = "\196\133", ["\196\134"] = "\196\135", ["\196\152"] = "\196\153",
-                  ["\197\129"] = "\197\130", ["\197\131"] = "\197\132", ["\197\146"] = "\197\147",
-                  ["\197\154"] = "\197\155", ["\197\185"] = "\197\186", ["\197\187"] = "\197\188" }
--- sort "gain" (the default): the best gain first, the dearest last, writs without a price at
--- the end; "prof": the data's order, by profession.
--- Lower case, Cyrillic too, so a search finds "Хинтерланд" by "хинтерланд".
-function ns.Fold(text)
-    local s = tostring(text or ""):lower()
-    s = s:gsub("\208([\144-\159])", function(c) return "\208" .. string.char(c:byte() + 32) end)
-    s = s:gsub("\208([\160-\175])", function(c) return "\209" .. string.char(c:byte() - 32) end)
-    s = s:gsub("\208\129", "\209\145")
-    -- Latin letters with accents (German, French, Spanish, Portuguese), then the Polish ones
-    s = s:gsub("\195([\128-\150\152-\158])", function(c) return "\195" .. string.char(c:byte() + 32) end)
-    s = s:gsub("[\196\197][\128-\191]", ACCENTS)
-    return s
-end
+-- Lower case for a search in every language of the addon (the game layer).
+ns.Fold = ns.Game.Fold
 
 -- Does a writ match the search? Every word of it must be in the writ's name, the item it asks
 -- for, its trade, its rank, the customer or the zone the customer stands in.
@@ -429,6 +414,8 @@ function ns.WritMatches(w, text)
     return true
 end
 
+-- sort "gain" (the default): the best gain first, the dearest last, writs without a price at
+-- the end; "prof": the data's order, by profession.
 function ns.WritRows(rank, sort, text)
     local rows = {}
     for _, w in ipairs(ns.Writs()) do
