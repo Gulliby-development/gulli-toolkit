@@ -57,12 +57,29 @@ function ns.DB()
             db.whoTarget = true
             if db.who == "group" then db.who = "target" end
         end
-        if type(db.watch) ~= "table" then db.watch = {} end
-        if type(db.bless) ~= "table" then db.bless = {} end
-        if type(db.size) ~= "table" then db.size = {} end
-        for _, k in ipairs(ns.SIZES) do db.size[k] = db.size[k] or {} end
+        ns.Mend(db)
     end
     return db
+end
+
+-- The saved tables as the rest reads them: a broken value is dropped, so its default counts.
+function ns.Mend(d)
+    local function only(t, kind)
+        if type(t) ~= "table" then return {} end
+        for k, v in pairs(t) do if type(k) ~= "string" or type(v) ~= kind then t[k] = nil end end
+        return t
+    end
+    -- A setting of another kind than its default.
+    for k, v in pairs(ns.DEFAULTS) do if type(d[k]) ~= type(v) then d[k] = v end end
+    d.watch, d.bless = only(d.watch, "boolean"), only(d.bless, "string")
+    if type(d.size) ~= "table" then d.size = {} end
+    for _, k in ipairs(ns.SIZES) do d.size[k] = only(d.size[k], "number") end
+    if type(d.key) ~= "string" then d.key = nil end
+    local p = d.point
+    if type(p) ~= "table" or type(p[1]) ~= "string" or type(p[2]) ~= "number" or type(p[3]) ~= "number"
+        or (p[4] ~= nil and type(p[4]) ~= "string") then
+        d.point = nil
+    end
 end
 
 -- The group size now: solo, party or raid.
@@ -233,6 +250,7 @@ end
 function ns.AurasHidden()
     if C_Secrets and C_Secrets.ShouldAurasBeSecret then
         local ok, v = pcall(C_Secrets.ShouldAurasBeSecret)
+        if ok and secret(v) then return true end
         if ok and v ~= nil then return v and true or false end
     end
     return (InCombatLockdown and InCombatLockdown())
@@ -297,7 +315,7 @@ function ns.Units()
     if d.who == "off" then return list end
     local function add(unit, group, petUnit)
         list[#list + 1] = { unit = unit, group = group }
-        if d.pets and petUnit and UnitExists(petUnit) then
+        if d.pets and petUnit and ask(UnitExists, petUnit) then
             list[#list + 1] = { unit = petUnit, group = group, pet = true }
         end
     end
@@ -309,6 +327,7 @@ function ns.Units()
         for i = 1, n do
             local unit = "raid" .. i
             local _, _, sub = GetRaidRosterInfo(i)
+            sub = val(sub)
             if ask(UnitIsUnit, unit, "player") then mine = sub or 1
             elseif ns.InRaidGroups(sub or 1) then rest[#rest + 1] = { unit = unit, group = sub or 1, i = i } end
         end
@@ -463,7 +482,8 @@ function ns.BlessingFor(unit)
     local key = r and d.bless[r]
     if key == nil and r then key = B.BLESS_DEFAULT[r] end
     if key == "class" or key == nil then
-        local _, class = UnitClass(unit)
+        local _, class = ask(UnitClass, unit)
+        if not class then return nil end
         key = d.bless[class]
         if key == nil then key = B.BLESS_DEFAULT[class] end
     end
@@ -541,6 +561,7 @@ end
 local function weaponMissing(low)
     if not GetWeaponEnchantInfo then return false end
     local has, ms = GetWeaponEnchantInfo()
+    if secret(has) or secret(ms) then return false end -- not known is not missing
     if not has then return true end
     return (ms or 0) / 1000 <= low
 end
@@ -1053,3 +1074,14 @@ do
         end,
     })
 end
+
+-- The saved variables are there: read and mended under the skin's guard (Skin.lua wraps this
+-- frame), so a start that fails stops only this module.
+local f = CreateFrame("Frame")
+ns.events = f
+f:RegisterEvent("ADDON_LOADED")
+f:SetScript("OnEvent", function(self, _, name)
+    if name ~= addonName then return end
+    self:UnregisterEvent("ADDON_LOADED")
+    ns.DB()
+end)

@@ -95,7 +95,7 @@ Not yet. Set **Raid groups** to the groups the raid leader gives you. Sharing jo
 <details>
 <summary><b>The key does nothing</b></summary>
 
-A key set in combat works after the fight. If another addon uses the same key, pick another one. Right-click the key button to clear it.
+You can only set a key out of combat. If another addon uses the same key, pick another one. Right-click the key button to clear it.
 </details>
 
 <details>
