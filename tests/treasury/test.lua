@@ -1532,15 +1532,33 @@ test("every faction has a picture and, where it is known, a level; the menu cove
     -- Guardians of Hyjal: Aisarra Nightmeadow sells the crafted tier patterns for the faction
     -- (the generator's FACTION_VENDORS); no source names a standing for a pattern, so it asks
     -- for none: Neutral, open to everyone (owner, 2026-12-09), never "standing not known"
-    local hyjal, sold = 0, 0
+    -- (her quests' rewards, at cost 0 and Friendly, are looked at below)
+    local quest = {}
+    for _, id in ipairs({ 274020, 274277, 274278, 274279, 274280, 274389, 274390, 274391, 274392, 274395, 274400 }) do
+        quest[id] = true
+    end
+    local hyjal, sold, given = 0, 0, 0
     for _, r in ipairs(ns.Data.rep[2765]) do
-        if r[5] == 264797 then
+        if quest[r[1]] then
+            given = given + 1
+            eq(r[2], 5, "a quest reward asks for the quest's standing: " .. r[1])
+            eq(r[5], 264797, "and names who gives the quest: " .. r[1])
+        elseif r[5] == 264797 then
             hyjal = hyjal + 1
             if r[2] == 4 then sold = sold + 1 end
         end
     end
     assert(hyjal >= 56, "the 56 tier patterns of Method's guide are the Guardians': " .. hyjal)
     eq(sold, hyjal, "each at Neutral")
+    eq(given, 11, "the rewards of Aisarra's quests")
+    local giver = ns.Spot(ns.Entry(274277).npc)
+    assert(giver and giver.who:find("Aisarra"), "a flask recipe from a quest leads to its giver")
+    for _, rows in pairs(ns.Data.rep) do
+        for _, r in ipairs(rows) do
+            local n = ns.Data.npc[r[5]]
+            assert(r[5] == 0 or (n and n[1] ~= ""), "a place with a name for " .. r[1])
+        end
+    end
     for fid, rows in pairs(ns.Data.rep) do
         for _, r in ipairs(rows) do
             assert(not (r[6] == "r" and r[2] == 0), "no pattern without a standing: " .. fid .. " " .. r[1])

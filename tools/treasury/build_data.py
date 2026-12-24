@@ -319,6 +319,7 @@ def roots(text):
 
 COMMENT_ITEM = re.compile(r"\bi\((\d+)[^\n]*?--\s*([^\n]+)")
 COMMENT_NPC = re.compile(r"\bn\((\d+),\s*\{\s*--\s*([^\n]+)")
+COMMENT_GIVER = re.compile(r"\bqg = (\d+),[ \t]*--[ \t]*([^\n]+)")   # who gives a quest
 COMMENT_FACTION = re.compile(r"\bfaction\((\d+),\s*\{\s*--\s*([^\n]+)")
 TAG = re.compile(r"\s*\(([A-Z ]+!?)\)\s*$")
 
@@ -332,7 +333,7 @@ def comment_names(text, items, npcs, tags, faction_names):
             name = name[:t.start()]
             t = TAG.search(name)
         items.setdefault(int(m.group(1)), NOTE.sub("", ATT_NOTE.sub("", name)).strip())
-    for m in COMMENT_NPC.finditer(text):
+    for m in list(COMMENT_NPC.finditer(text)) + list(COMMENT_GIVER.finditer(text)):
         # "Jorek Ironside <...> [CATA+] / Jekyll Flandring <...>": the name a later game gave goes
         parts = m.group(2).split(" / ")
         names = [re.sub(r"\s*[<\[].*$", "", n).strip() for n in parts if not LATER.search(n)]
@@ -376,6 +377,7 @@ class Walk:
         self.factions, self.maps, self.cur = factions, maps, currencies
         self.rows = {}   # faction -> item -> row
         self.npcs = {}   # npc id -> (map, x, y, side)
+        self.givers = {}   # a quest giver's npc id -> the same
         self.subs = {}   # a supply officer -> the one who sells the same outside the battleground
         self.arena = False   # is the file read now a battleground's
         self.sides = {}      # in a battleground's file: side -> its faction there
@@ -476,10 +478,16 @@ class Walk:
             ctx["quest"] = first
             # a quest's cost is what it asks for, not the price of its reward
             ctx["cost"] = None
+            # who gives it: the one to go to for a reward no vendor sells (self.givers)
+            giver = table.get("qg") if table is not None else None
+            ctx["giver"] = giver if isinstance(giver, int) else 0
+            if ctx["giver"] and isinstance(table.get("coord"), dict) and ctx.get("coord"):
+                self.givers[giver] = self.givers.get(giver) or ctx["coord"] + (ctx.get("side", ""),)
         elif fn == "i" and isinstance(first, int) and ctx.get("faction"):
             row = self.rows.setdefault(ctx["faction"], {})
             cost = ctx.get("cost") or (0, 0)
-            new = [first, ctx["standing"], cost[1], cost[0], ctx.get("npc") or 0, ctx.get("side", "")]
+            new = [first, ctx["standing"], cost[1], cost[0], ctx.get("npc") or 0, ctx.get("side", ""),
+                   ctx.get("giver") or 0]
             old = row.get(first)
             # the lowest standing wins (a known one over 0); at the same one, the entry with a price,
             # then the one a vendor sells (a quest reward the vendor also sells names no vendor)
@@ -1479,12 +1487,15 @@ def build(att):
     rep, names = {}, {}
     for fid, rows in walk.rows.items():
         out = []
-        for item, (_, standing, cost, cur, npc, side) in rows.items():
+        for item, (_, standing, cost, cur, npc, side, *giver) in rows.items():
             standing, level = standing_of(item, fid, standing, search, officers)
             level = level or hand_level.get(item, 0)
             # the officer outside the battleground is the one a player can walk to
             if walk.subs.get(npc) in walk.npcs:
                 npc = walk.subs[npc]
+            # a quest reward no vendor sells names the quest's giver
+            if not npc and giver and giver[0] and (giver[0] in walk.npcs or giver[0] in walk.givers):
+                npc = giver[0]
             c = table.get(item)
             tag = tags.get(item, "")
             if item in by_pattern or (c and c[0] == 9) or tag == "RECIPE!":
@@ -1512,8 +1523,8 @@ def build(att):
                 names[item] = att_items[item]
             if isinstance(npc, str) and fid in QUARTERMASTERS:
                 npcs[npc] = QUARTERMASTERS[fid]
-            elif npc and npc in walk.npcs:
-                m, x, y, s = walk.npcs[npc]
+            elif npc and (npc in walk.npcs or npc in walk.givers):
+                m, x, y, s = walk.npcs.get(npc) or walk.givers[npc]
                 npcs[npc] = (att_npcs.get(npc, ""), m, x, y, s or side)
         rep[fid] = sorted(out, key=lambda r: (r[1] or 99, r[5], r[7], names.get(r[0], ""), r[9], r[0]))
 

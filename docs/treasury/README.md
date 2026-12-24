@@ -44,7 +44,7 @@ Atlas Treasury is a catalog for WoW Forever. It shows what the game gives outsid
 - **Buy at the vendor.** Open a vendor who sells something from your wish list. A notice says so, with **Buy all**. On the wish list the row says "Sold here", the button in its panel turns into **Buy**, and the strip has **Buy all here**. It buys only when you press the button.
 - **Link in chat.** Shift-click a row to put its link into the chat box.
 - **Recipes for you at any vendor.** Open a vendor who sells a recipe that you can learn now and do not know yet, or that another of your characters with that profession can learn. A notice names them, says "limited" when the vendor has only a few, and **Buy all** buys yours. Each recipe is told once a session. Switch it off in the state list, under "At a vendor".
-- **Show on map.** For a vendor with a known place, **Map** in the panel puts a pin on the world map.
+- **Show on map.** For a vendor, or someone who gives a quest for the reward, with a known place, **Map** in the panel puts a pin on the world map.
 - **Wowhead.** A button shows the link to the Wowhead page, ready to copy.
 
 Atlas Treasury only reads the game. It buys only what you press **Buy** for at an open vendor, and it never learns or crafts anything. It also does nothing until you open its window, so it does not slow down your login.
