@@ -119,6 +119,29 @@ test("the recipes the game does not give yet: Craft Profit and Atlas Treasury", 
     end
 end)
 
+test("which quest items go to the auction: Farm Tracker and Loot's feed", function()
+    local item = {}
+    local function facts() return "Item", nil, 1, 1, nil, nil, nil, nil, nil, nil, item.sell, 12, 0, item.bind end
+    local farm, loot = module("farmtrack"), module("loot")
+    for _, ns in ipairs({ farm, loot }) do ns.Skin.AuctionPrice = function() return 5000 end end
+    local old = C_Item
+    C_Item = { GetItemInfo = facts }
+    farm.ItemFacts = function(id) return { id = id, quality = 1, ilvl = 1, sell = item.sell, class = 12, sub = 0, bind = item.bind } end
+    for bind = 0, 4 do
+        item.bind, item.sell = bind, 0
+        local a, b = farm.ItemValue(1) or 0, loot.FeedValue(1) or 0
+        assert(a == b, "bind " .. bind .. ": Farm Tracker " .. a .. ", Loot " .. b)
+        assert((a > 0) == (bind ~= 1 and bind ~= 4), "bind " .. bind)
+    end
+    item.bind = 0
+    for _, sell in ipairs({ 30, 6000 }) do -- the vendor less, the vendor more
+        item.sell = sell
+        local a, b = farm.ItemValue(1), loot.FeedValue(1)
+        assert(a == b, "sell " .. sell .. ": Farm Tracker " .. a .. ", Loot " .. b)
+    end
+    C_Item = old
+end)
+
 test("every module with tooltip lines has its place in the block", function()
     local S = module("toolkit").Skin
     local order = {}
