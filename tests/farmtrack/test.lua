@@ -135,6 +135,124 @@ test("what comes out of the bank is never farmed, also when the bank window look
     C_Container = bags
 end)
 
+test("gear that is put on and taken off is never farmed", function()
+    local GLOVES, OTHER, BAG, KNIFE = 501, 502, 503, 504
+    local items = { [GLOVES] = { quality = 2, sell = 900, class = 4 }, [OTHER] = { quality = 2, sell = 700, class = 4 } }
+    Fake({ now = 100, items = items, worn = { [10] = GLOVES, [31] = BAG, [18] = KNIFE }, bags = { [OTHER] = 1 } })
+    W.wornCount[18] = 80
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", false, true)
+    for _ = 1, 3 do -- off and on again, right away and after a while
+        W.now = W.now + 1; W.Wear(10, nil)
+        W.now = W.now + 1; W.Wear(10, GLOVES)
+        W.now = W.now + 60
+    end
+    W.Wear(10, OTHER); W.Wear(10, GLOVES) -- one for the other
+    W.Wear(31, nil); W.Wear(18, nil)      -- a bag out of its slot, a stack of throwing knives
+    eq(next(ns.s.items), nil, "nothing was looted")
+    eq(ns.SessionValue(), 0)
+    -- the game tells of the slot first and of the bag a moment later
+    W.now = W.now + 60
+    W.worn[10] = nil; W.Fire("BAG_UPDATE_DELAYED")
+    W.now = W.now + 1; W.Loot(GLOVES, 1)
+    eq(ns.s.items[GLOVES], nil, "a late bag")
+    -- the same gloves from a mob count, also with a pair on and right after a change
+    W.now = W.now + 60; W.Loot(GLOVES, 1)
+    eq(ns.s.items[GLOVES], 1, "a second pair is loot")
+    W.Wear(10, GLOVES)
+    W.Wear(10, nil, true); W.Loot(GLOVES, 1)
+    eq(ns.s.items[GLOVES], 2, "one came off, one is loot")
+    W.Wear(10, GLOVES); W.Wear(10, nil)
+    eq(ns.s.items[GLOVES], 2, "looted, then worn and taken off: still once")
+    -- off at a vendor whose window closes before the bags are looked at: nothing is owed any more
+    W.Wear(10, GLOVES)
+    W.now = W.now + 60
+    W.Fire("MERCHANT_SHOW"); W.Wear(10, nil, true); W.Fire("MERCHANT_CLOSED")
+    W.now = W.now + 1.5; W.Loot(GLOVES, 1)
+    eq(ns.s.items[GLOVES], 3, "loot right after a vendor")
+end)
+
+test("throwing weapons used up are not owed to the bags", function()
+    local KNIFE = 504
+    Fake({ now = 100, worn = { [18] = KNIFE } })
+    W.wornCount[18] = 80
+    local ns = Load()
+    W.wornCount[18] = 60 -- thrown, without a bag event
+    W.now = 110; W.Loot(KNIFE, 20)
+    eq(ns.s.items[KNIFE], 20)
+end)
+
+test("changing gear at the auction house or while crafting is no buy and no craft", function()
+    local GLOVES, RING = 501, 505
+    Fake({ now = 100, worn = { [10] = GLOVES }, bags = { [RING] = 1, [CLOTH] = 5 }, recipes = { [3275] = true } })
+    local ns = Load()
+    W.Fire("UNIT_SPELLCAST_START", "player", "cast", 3275)
+    W.Wear(10, nil); W.Wear(11, RING)
+    eq(next(ns.s.made), nil, "taken off, not made")
+    eq(next(ns.s.used), nil, "put on, not used up")
+    W.Fire("UNIT_SPELLCAST_STOP", "player", "cast", 3275)
+    W.now = 200
+    W.Fire("AUCTION_HOUSE_SHOW")
+    W.Wear(11, nil)
+    eq(ns.visit.got[RING], nil, "not bought")
+end)
+
+test("worn gear the client does not tell, or hides, changes nothing", function()
+    local GLOVES = 501
+    Fake({ now = 100, worn = {} })
+    local ns = Load() -- at the login the slots may still be empty
+    W.worn[10] = GLOVES; W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    W.now = 110; W.Wear(10, nil)
+    eq(ns.s.items[GLOVES], nil)
+    W.now = 120
+    local HIDDEN = {}
+    issecretvalue = function(v) return v == HIDDEN end
+    W.worn[10] = HIDDEN; W.Loot(ORE, 1)
+    W.worn[10] = nil; W.Loot(ORE, 1)
+    issecretvalue = nil
+    eq(ns.s.items[ORE], 2)
+    GetInventoryItemID = nil
+    W.now = 130; W.Loot(ORE, 1)
+    eq(ns.s.items[ORE], 3)
+end)
+
+test("a quest item players trade counts at the auction, a bound one at nothing", function()
+    local LUNG, BOUND, QUESTBOUND, NOPRICE = 8392, 602, 603, 604
+    local items = { [LUNG] = { class = 12, bind = 0 }, [BOUND] = { class = 12, bind = 1 },
+                    [QUESTBOUND] = { class = 12, bind = 4 }, [NOPRICE] = { class = 12, bind = 0, sell = 20 } }
+    Fake({ now = 0, items = items, ah = { [LUNG] = 5000, [BOUND] = 9000, [QUESTBOUND] = 9000 } })
+    local ns = Load()
+    W.now = 60
+    W.Loot(LUNG, 3); W.Loot(BOUND, 1); W.Loot(QUESTBOUND, 1); W.Loot(NOPRICE, 1)
+    local v, how = ns.ItemValue(LUNG)
+    eq(v, 5000); eq(how, "auction")
+    for _, id in ipairs({ BOUND, QUESTBOUND, NOPRICE }) do
+        v, how = ns.ItemValue(id)
+        eq(v, 0, id); eq(how, "quest", id)
+    end
+    eq(ns.SessionValue(), 15000)
+    eq(ns.Stats(60).est, 15000)
+    eq((GulliFarmTrack.Worth({ [LUNG] = 2 })), 10000, "for Dungeon Journal too")
+    -- a click counts it at the vendor's price, which is nothing, and a second one gives it back
+    eq(#ns.WorthItems(), 1)
+    ns.ToggleVendor(LUNG)
+    eq(ns.SessionValue(), 0)
+    local rows = ns.WorthItems()
+    eq(#rows, 1, "the row stays, so the click can be taken back"); eq(rows[1].how, "forced"); assert(rows[1].click)
+    ns.ToggleVendor(LUNG)
+    eq(ns.SessionValue(), 15000)
+    ns.SetPref("vendorOnly", true)
+    eq(ns.SessionValue(), 0, "a vendor pays nothing for it")
+    items[LUNG].sell = 30
+    ns.Dirty()
+    v, how = ns.ItemValue(LUNG)
+    eq(v, 30); eq(how, "vendor")
+    ns.SetPref("vendorOnly", false)
+    items[LUNG].sell = 6000 -- a vendor that pays more wins
+    v, how = ns.ItemValue(LUNG)
+    eq(v, 6000); eq(how, "vendor")
+end)
+
 test("the bank read ends with a loot or a loading screen", function()
     Fake({ now = 100 })
     local ns = Load()

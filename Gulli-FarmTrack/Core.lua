@@ -91,7 +91,7 @@ function ns.Start(t, byHand)
     ns.s = newSession(t)
     if byHand then ns.s.byHand = true end
     if ns.cdb then ns.cdb.s = ns.s end
-    ns.last, ns.lastMoney = ns.CountBags(), money()
+    ns.Mark()
     if ns.Dirty then ns.Dirty() end
     if ns.CheckZone then ns.CheckZone(t); ns.CheckIdle(t) end
 end
@@ -103,7 +103,7 @@ function ns.Resume(t)
         s.items, s.reached, s.made, s.used = s.items or {}, s.reached or {}, s.made or {}, s.used or {}
         s.money, s.active, s.lastActive = s.money or 0, s.active or 0, s.lastActive or s.t
         ns.s = s
-        ns.last, ns.lastMoney = ns.CountBags(), money()
+        ns.Mark()
     else
         ns.Start(t)
     end
@@ -216,7 +216,7 @@ function ns.SetBusy(what, on)
     if what == "bank" then ns.AtBank(on) end
     if not on then
         if ns.Blocks(what) then ns.quietUntil, ns.quietWhat = now() + QUIET, what end
-        ns.last, ns.lastMoney = ns.CountBags(), money()
+        ns.Mark()
     end
 end
 
@@ -279,6 +279,103 @@ local function toBank(id, d, bank)
     if not (was and bank) then return 0 end
     local put = (bank[id] or 0) - (was[id] or 0)
     return put > 0 and math.min(put, d) or 0
+end
+
+-- The worn gear: slots 1 to 19 and the bags in their slots (the ammunition stays in the bags).
+local WORN_SLOTS, THROWN = 19, 18
+local WORN_WAIT = 3 -- seconds after a piece came off in which it may reach the bags
+
+-- What is worn, slot -> { id, n }; nil while the client cannot tell.
+function ns.ReadWorn()
+    if not GetInventoryItemID then return nil end
+    local out = {}
+    local function add(slot)
+        local id = GetInventoryItemID("player", slot)
+        if secret(id) or not id then return end
+        local n = 1
+        if slot == THROWN and GetInventoryItemCount then -- a stack of throwing weapons
+            local k = GetInventoryItemCount("player", slot)
+            if not secret(k) and k then n = math.max(1, tonumber(k) or 1) end
+        end
+        out[slot] = { id = id, n = n }
+    end
+    for slot = 1, WORN_SLOTS do add(slot) end
+    local C = C_Container
+    if C and C.ContainerIDToInventoryID then
+        for bag = 1, ns.Skin.LastBag() do
+            local ok, slot = pcall(C.ContainerIDToInventoryID, bag)
+            if ok and type(slot) == "number" then add(slot) end
+        end
+    end
+    return out
+end
+
+-- The worn gear set beside the last look: what came off is owed to the bags for a moment (the
+-- game may tell of the slot before the bag). Returns what was put on since, item id -> count.
+function ns.LookWorn()
+    local worn, was = ns.ReadWorn(), ns.wornWas
+    ns.wornWas = worn
+    local on = {}
+    if not (worn and was) then return on end
+    local diff = {} -- item id -> how many more are worn now
+    for slot, w in pairs(was) do
+        local n, new = w.n, worn[slot]
+        if new and new.id == w.id then n = math.min(n, new.n) end -- the rest was thrown
+        diff[w.id] = (diff[w.id] or 0) - n
+    end
+    for _, w in pairs(worn) do diff[w.id] = (diff[w.id] or 0) + w.n end
+    for id, d in pairs(diff) do
+        if d > 0 then
+            on[id] = d
+        elseif d < 0 then
+            local o = ns.off[id]
+            ns.off[id] = { n = -d + (o and now() < o.till and o.n or 0), till = now() + WORN_WAIT }
+        end
+    end
+    return on
+end
+ns.off = {}
+
+-- How much of a gain of d of an item came off the character (and is no gain).
+local function fromWorn(id, d)
+    local o = ns.off[id]
+    if not o then return 0 end
+    local k = now() < o.till and math.min(o.n, d) or 0
+    o.n = o.n - k
+    if o.n <= 0 or now() >= o.till then ns.off[id] = nil end
+    return k
+end
+
+-- What the bags, the worn gear and the purse hold now: the next look is set beside it. Gear that
+-- is in the bags already is owed no more.
+function ns.Mark()
+    local was = ns.last
+    ns.last, ns.lastMoney = ns.CountBags(), money()
+    ns.LookWorn()
+    for id, n in pairs(was and ns.last or {}) do
+        local d = n - (was[id] or 0)
+        if d > 0 then fromWorn(id, d) end
+    end
+end
+
+-- What came into the bags since the last look and what left them, item id -> count, without what
+-- only moved between the bags, the bank and the character.
+local function changes(cur, bank)
+    local last, on = ns.last or cur, ns.LookWorn()
+    local came, left = {}, {}
+    for id, n in pairs(cur) do
+        local d = n - (last[id] or 0)
+        if d > 0 then d = d - fromBank(id, d, bank) end
+        if d > 0 then d = d - fromWorn(id, d) end
+        if d > 0 then came[id] = d end
+    end
+    for id, n in pairs(last) do
+        local d = n - (cur[id] or 0)
+        if d > 0 then d = d - toBank(id, d, bank) end
+        if d > 0 then d = d - math.min(on[id] or 0, d) end
+        if d > 0 then left[id] = d end
+    end
+    return came, left
 end
 
 -- A gain of n of an item (or of copper with id "gold").
@@ -371,42 +468,23 @@ function ns.OnBags(t)
     local cur = ns.CountBags()
     local bank = ns.bankWas and ns.ReadBank()
     if ns.bankWas and not bank then ns.bankWas = nil end -- the game no longer gives the bank
+    local came, left = changes(cur, bank)
     if ns.Crafting() then
         -- a pause by hand takes nothing: neither what was made nor what it used
         local s = ns.s.paused ~= "manual" and ns.s or { made = {}, used = {} }
-        local last = ns.last or {}
-        for id, n in pairs(cur) do
-            local d = n - (last[id] or 0)
-            if d > 0 then d = d - fromBank(id, d, bank) end
-            if d > 0 then s.made[id] = (s.made[id] or 0) + d end
-        end
-        for id, n in pairs(last) do
-            local d = n - (cur[id] or 0)
-            if d > 0 then d = d - toBank(id, d, bank) end
-            if d > 0 then s.used[id] = (s.used[id] or 0) + d end
-        end
+        for id, d in pairs(came) do s.made[id] = (s.made[id] or 0) + d end
+        for id, d in pairs(left) do s.used[id] = (s.used[id] or 0) + d end
     elseif ns.Busy() then
         -- the auction's buys, for what crafting uses: what came in and (OnMoney) what it cost
         local v = ns.visit
         if v and ns.busy.auction then
-            for id, n in pairs(cur) do
-                local d = n - ((ns.last or {})[id] or 0)
-                if d > 0 then v.got[id] = (v.got[id] or 0) + d end
-            end
+            for id, d in pairs(came) do v.got[id] = (v.got[id] or 0) + d end
         end
     elseif now() >= (ns.quietUntil or 0) then
-        for id, n in pairs(cur) do
-            local d = n - ((ns.last or {})[id] or 0)
-            if d > 0 then d = d - fromBank(id, d, bank) end
-            if d > 0 then ns.Gain(id, d, t) end
-        end
+        for id, d in pairs(came) do ns.Gain(id, d, t) end
         -- what left the bags away from every window was used (a potion, ammunition)
-        if ns.OnUsed and ns.last then
-            for id, n in pairs(ns.last) do
-                local d = n - (cur[id] or 0)
-                if d > 0 then d = d - toBank(id, d, bank) end
-                if d > 0 then ns.OnUsed(id, d) end
-            end
+        if ns.OnUsed then
+            for id, d in pairs(left) do ns.OnUsed(id, d) end
         end
     end
     if bank then ns.bankWas = bank end
@@ -595,13 +673,21 @@ function ns.DisenchantValue(f)
 end
 
 -- The worth of one item and how it was judged: "vendor", "auction", "disenchant", "quest" (a
--- quest item, worth nothing) or "noprice" (an auction item without a price, at the vendor's);
+-- quest item nobody buys, worth nothing) or "noprice" (an auction item without a price, at the vendor's);
 -- nil, nil while the client has no data for it.
 function ns.ItemValue(id, enchanter)
     local f = ns.ItemFacts(id)
     if not f then return nil end
-    if f.class == ns.QUEST_CLASS then return 0, "quest" end
     local vendor = f.sell
+    if f.class == ns.QUEST_CLASS then
+        -- players trade some of them (the organs of the Blasted Lands beasts); a bound one is
+        -- only for its quest
+        local ah = f.bind ~= 1 and f.bind ~= 4 and ns.AuctionPrice(id)
+        if not ah or ah <= 0 then return 0, "quest" end
+        if ns.db and ns.db.vendorOnly or vendor >= ah then return vendor, "vendor" end
+        if ns.VendorForced and ns.VendorForced(id) then return vendor, "forced" end
+        return ah, "auction"
+    end
     if f.quality == 0 then return vendor, "vendor" end
     -- The player sells everything to a vendor: no auction and no disenchanting.
     if ns.db and ns.db.vendorOnly then return vendor, "vendor" end
@@ -1036,7 +1122,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2, ...)
     end
     if event == "PLAYER_ENTERING_WORLD" then
         -- a1: a real login; a2: a /reload. Only leaving the game ends the session.
-        if ns.Skin.NewSession(a1, a2, ns.s.seen) then ns.Start() else ns.last, ns.lastMoney = ns.CountBags(), money() end
+        if ns.Skin.NewSession(a1, a2, ns.s.seen) then ns.Start() else ns.Mark() end
         ns.LookAround()
     elseif event == "PLAYER_LOGOUT" then
         ns.s.seen = time()

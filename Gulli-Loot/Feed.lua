@@ -125,7 +125,8 @@ end
 
 -- What one of the item brings and where: "vendor", "auction" or "disenchant", the most of them.
 -- Grey things and bound gear only go to a vendor; cloth, leather, ore, reagents, recipes and gear
--- that binds when equipped may go to the auction; an enchanter's gear may be worth more as dust,
+-- that binds when equipped may go to the auction, and so may a quest item that is not bound (the
+-- organs of the Blasted Lands beasts); an enchanter's gear may be worth more as dust,
 -- shards or a Nexus Crystal. nil when it brings nothing or the client does not know the item yet.
 function ns.FeedValue(id)
     local f = id and info(id)
@@ -135,7 +136,7 @@ function ns.FeedValue(id)
         local gear = GEAR[f.class]
         local tradeable = f.bind ~= 1 and f.bind ~= 4
         if AUCTION[f.class] or (gear and f.quality >= 2 and f.bind == 2)
-            or (not gear and tradeable and f.class ~= QUEST_CLASS and f.sell <= 1) then
+            or (not gear and tradeable and (f.class == QUEST_CLASS or f.sell <= 1)) then
             local ah = auction(id)
             if ah and ah > best then best, how = ah, "auction" end
         end

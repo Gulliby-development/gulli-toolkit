@@ -515,11 +515,13 @@ local function link(id, name) return "|cffffffff|Hitem:" .. id .. "|h[" .. name 
 local function loot(id, n) W.Fire("CHAT_MSG_LOOT", "You receive loot: " .. link(id, "Item" .. id) .. (n and ("x" .. n) or "") .. ".") end
 
 -- items: 1 grey junk, 2 cloth (trade goods), 3 green BoE chest, 4 quest item a quest asks for,
--- 5 quest item nobody asks for that a vendor buys, 6 a bound white thing, 10940 strange dust
+-- 5 quest item nobody asks for that a vendor buys, 6 a bound white thing, 7 a quest item
+-- players trade, 10940 strange dust
 local FEED_ITEMS = {
     [1] = { 15, nil, 1, 0, 0, 375 }, [2] = { 7, nil, 50, 1, 0, 100 },
     [3] = { 4, "INVTYPE_CHEST", 40, 2, 2, 2000 }, [4] = { 12, nil, 1, 1, 4, 0 },
     [5] = { 12, nil, 1, 1, 4, 250 }, [6] = { 15, nil, 1, 1, 1, 80 },
+    [7] = { 12, nil, 1, 1, 0, 30 },
 }
 
 test("a feed line prices its item at a vendor or the auction, whichever pays more", function()
@@ -533,6 +535,10 @@ test("a feed line prices its item at a vendor or the auction, whichever pays mor
     v, how = ns.FeedValue(3); eq(v, 18500); eq(how, "auction")
     v, how = ns.FeedValue(6); eq(v, 80); eq(how, "vendor", "a plain white thing a vendor buys stays there")
     eq(ns.FeedValue(4), nil, "nothing to say about an item worth nothing")
+    -- 7: a quest item players trade; a bound one never sells there
+    prices[5], prices[7] = 9000, 5000
+    v, how = ns.FeedValue(7); eq(v, 5000); eq(how, "auction")
+    v, how = ns.FeedValue(5); eq(v, 250); eq(how, "vendor")
     prices[2] = 60
     v, how = ns.FeedValue(2); eq(v, 100); eq(how, "vendor", "the vendor pays more than the auction")
     S.AuctionPrice = function() error("broken price addon") end

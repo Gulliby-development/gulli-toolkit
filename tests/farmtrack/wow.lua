@@ -143,6 +143,12 @@ function Fake(spec)
             return id and { itemID = id, stackCount = W.bags[id] } or nil
         end,
     }
+    -- W.worn: equipment slot -> item id (a bag in its slot: 31 for bag 1 and so on), and
+    -- W.wornCount: slot -> how many (a stack of throwing weapons)
+    W.worn, W.wornCount = spec.worn or {}, {}
+    C_Container.ContainerIDToInventoryID = function(bag) return 30 + bag end
+    GetInventoryItemID = function(unit, slot) assert(unit == "player"); return W.worn[slot] end
+    GetInventoryItemCount = function(_, slot) return W.wornCount[slot] or (W.worn[slot] and 1 or 0) end
     C_Item = {
         GetItemNameByID = function(id) return "Item" .. id end,
         GetItemIconByID = function(id) return "icon" .. id end,
@@ -199,6 +205,16 @@ end
 function W.Loot(id, n)
     W.bags[id] = (W.bags[id] or 0) + n
     W.Fire("BAG_UPDATE_DELAYED")
+end
+
+-- Puts an item of the bags into an equipment slot (nil: only takes off what is there); what was
+-- worn goes into the bags in the same change, as in the game. `quiet`: without the bag event.
+function W.Wear(slot, id, quiet)
+    local was = W.worn[slot]
+    if id then W.bags[id] = W.bags[id] - 1 end
+    if was then W.bags[was] = (W.bags[was] or 0) + (W.wornCount[slot] or 1) end
+    W.worn[slot], W.wornCount[slot] = id, nil
+    if not quiet then W.Fire("BAG_UPDATE_DELAYED") end
 end
 
 -- A craft of a recipe: the reagents go, the product comes, with the cast's events around it.
