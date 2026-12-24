@@ -105,7 +105,7 @@ function Fake(spec)
         end,
         GetItemInfo = function(id)
             for _, it in ipairs(W.bag) do
-                if it.id == id then return it.name, nil, nil, nil, nil, nil, nil, nil, nil, nil, it.price or 0 end
+                if it.id == id then return it.name, nil, nil, nil, nil, nil, nil, nil, nil, nil, it.price or 0, it.class, 0, it.bind or 0 end
             end
         end,
     }

@@ -357,6 +357,38 @@ test("finished quests stay by default; failed quests are offered at any level", 
     eq(names(ns.PlanQuests(10)), "Deliver Letter,Wolf Pelts")
 end)
 
+test("a quest item that sells at the auction is offered unticked and kept", function()
+    Fake { quests = QUESTS, bag = {
+        { id = 8393, name = "Scorpok Pincer", class = 12, count = 9 },
+        { id = 21, name = "Bound Thing", class = 12, bind = 1 },
+        { id = 22, name = "Quest Bound", class = 12, bind = 4 },
+        { id = 23, name = "Unpriced", class = 12 },
+        { id = 24, name = "Vendor More", class = 12, price = 900 },
+        { id = 1, name = "Wolf Pelt", class = 12 },
+    } }
+    local ns = Load()
+    fakeData(ns, {})
+    local prices = { [8393] = 5000, [21] = 5000, [22] = 5000, [24] = 940, [1] = 700 }
+    ns.Skin.AuctionPrice = function(id) return prices[id] end
+    local by = {}
+    for _, it in ipairs((ns.PlanItems(ns.PlanQuests(10)))) do by[it.name] = it end
+    for _, n in ipairs({ "Scorpok Pincer", "Wolf Pelt" }) do
+        eq(by[n].checked, false, n); eq(by[n].why, "WHY_AUCTION", n); eq(ns.ItemGoes(by[n]), false, n)
+    end
+    for _, n in ipairs({ "Bound Thing", "Quest Bound", "Unpriced", "Vendor More" }) do eq(by[n].checked, true, n) end
+    eq(ns.ItemVerdict(8393, "Scorpok Pincer")[1], "WHY_AUCTION", "the tooltip says the same")
+    eq(ns.ItemVerdict(23, "Unpriced")[1], "TT_OFFER")
+    -- OK leaves it and remembers it, so it stays also when the price is gone
+    ns.Toggle()
+    Find(function(f) return rawget(f, "_OnShow") end)._OnShow()
+    Find(function(f) return TextOf(f) == ns.L.CLEAR and rawget(f, "_OnClick") end)._OnClick()
+    local ok = Find(function(f) return TextOf(f) == ns.L.OK and rawget(f, "_OnClick") end)
+    for _ = 1, 8 do W.Click(); ok._OnClick() end
+    eq(W.bag[1].gone, nil, "the organs stay"); eq(W.bag[2].gone, true, "the bound one goes")
+    prices = {}
+    for _, it in ipairs((ns.PlanItems(ns.PlanQuests(10)))) do assert(it.itemID ~= 8393, "offered again") end
+end)
+
 test("an unticked quest stays locked after OK until /gqc reset", function()
     Fake { quests = QUESTS, bag = bag() }
     local ns = Load()

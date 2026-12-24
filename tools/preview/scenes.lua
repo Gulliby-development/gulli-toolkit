@@ -691,6 +691,7 @@ local QC = {
 S.questcleaner = {
     default = { spec = QC, open = function(ns) ns.Toggle() end },
     preview = { spec = QC, open = function(ns, W, R)
+        ns.Skin.AuctionPrice = function(id) return id == 4 and 5000 or nil end -- one that sells
         ns.Toggle()
         ns.charDB().level = 16
         GulliQuestCleanerFrame:GetScript("OnShow")()

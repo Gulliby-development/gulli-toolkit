@@ -288,6 +288,17 @@ local function sellPrice(itemID)
     return select(11, getInfo(itemID)) or 0
 end
 
+-- A quest item players trade (the organs of the Blasted Lands beasts): not bound, and the
+-- auction brings more than a vendor pays.
+local AH_CUT = 0.05
+local function sellsAtAuction(itemID)
+    local price = ns.Skin and ns.Skin.AuctionPrice and ns.Skin.AuctionPrice(itemID)
+    if not price or price * (1 - AH_CUT) <= sellPrice(itemID) then return false end
+    local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+    local bind = getInfo and select(14, getInfo(itemID))
+    return bind ~= 1 and bind ~= 4
+end
+
 -- Whether bit `id` (1-based) is set in a race or class mask; 0 means everyone. Masks pass
 -- 2^32 on Forever, past what bit.band takes, so this uses plain arithmetic.
 local function hasBit(mask, id)
@@ -476,7 +487,8 @@ function ns.PlanItems(planned, maxLevel)
                 it.why = #it.links > 0 and "WHY_ABANDONED" or "WHY_NO_QUEST"
                 out[#out + 1] = it
             end
-            it.checked = true
+            it.checked = not (it.why and sellsAtAuction(it.itemID))
+            if not it.checked then it.why = "WHY_AUCTION" end
         end
     end
     table.sort(out, function(a, b) return a.name < b.name end)
@@ -793,7 +805,7 @@ function ns.ItemVerdict(itemID, name)
         end
     end
     if it.name == "" then return nil end -- not loaded yet, so nobody knows
-    return { "TT_OFFER" }
+    return { sellsAtAuction(itemID) and "WHY_AUCTION" or "TT_OFFER" }
 end
 
 -- The line for the Gulli block (see S.TipCollect in the skin). "Needed for <quest>" steps back

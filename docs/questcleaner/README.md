@@ -34,6 +34,7 @@ After a few zones, your quest log is full of grey quests, and your bags are full
 - **Explains itself.** The tooltip of a quest item says which quest needs it, or that no quest does and it will be offered.
 - **The bank too.** With the bank open, leftover quest items in the bank are listed as well.
 - **Where to take it again.** The list and `/gqc last` show the quest giver and the zone of an abandoned quest.
+- **Leaves what sells.** A quest item that players buy at the auction house starts unticked. This needs an auction price addon, such as Auctionator.
 - **Warns you.** A quest that started from an item is unticked, because it is hard to get again. A quest from a chain gets a mark.
 - **Sells when it can.** With a merchant open, items that have a price are sold instead of deleted.
 - **Shows what you get.** The list says how many places the quest log and the bags will have after **OK**.
