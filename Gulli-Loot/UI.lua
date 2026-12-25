@@ -177,12 +177,7 @@ local function buildSample(parent)
     panel.rows = {}
     for i = 1, 3 do
         local r = CreateFrame("Frame", nil, panel)
-        r.icon = S.IconBox(r, 20)
-        r.icon:SetPoint("LEFT", 2, 0)
-        r.price = S.Text(r, 12); r.price:SetJustifyH("RIGHT")
-        r.text = S.Text(r, 12); r.text:SetWordWrap(false)
-        r.src = S.Text(r, 12, S.FAINT); r.src:SetJustifyH("RIGHT")
-        r.note = S.Text(r, 12, S.MUTED); r.note:SetWordWrap(false)
+        ns.FeedRowParts(r)
         panel.rows[i] = r
     end
     panel.foot = CreateFrame("Frame", nil, panel)
@@ -212,19 +207,7 @@ local function buildSample(parent)
                 r:SetPoint("TOPLEFT", S_PAD, -y)
                 r:SetPoint("RIGHT", -S_PAD, 0)
                 y = y + h
-                r.icon:SetIcon(e.icon)
-                r.price:ClearAllPoints(); r.text:ClearAllPoints(); r.note:ClearAllPoints(); r.src:ClearAllPoints()
-                r.price:SetPoint("RIGHT", -4, two and 8 or 0)
-                r.text:SetPoint("LEFT", r.icon, "RIGHT", 6, two and 8 or 0)
-                r.text:SetPoint("RIGHT", r.price, "LEFT", -6, 0)
-                r.src:SetPoint("RIGHT", -4, -8)
-                r.note:SetPoint("LEFT", r.icon, "RIGHT", 6, -8)
-                r.note:SetPoint("RIGHT", r.src, "LEFT", -6, 0)
-                r.text:SetText(ln.left)
-                r.price:SetText(ln.right or "")
-                r.note:SetShown(two); r.src:SetShown(two)
-                r.note:SetText(ln.note or "")
-                r.src:SetText(ln.src or "")
+                ns.FeedRowFill(r, e, ln)
             end
         end
         local total, parts = ns.FeedTotal(shown)

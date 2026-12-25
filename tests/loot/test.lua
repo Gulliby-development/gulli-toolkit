@@ -590,6 +590,25 @@ test("a feed line names the quest, the count in the bags, better gear and a farm
     issecretvalue = nil
 end)
 
+test("the feed: how many were looted is a text of its own, so a long name never cuts it away", function()
+    Fake({ db = { feed = true }, items = FEED_ITEMS })
+    local ns = Load()
+    ns.Skin.AuctionPrice = function(id) return ({ [2] = 480 })[id] end
+    loot(2, 5); loot(2); loot(1)
+    ns.FeedPaint()
+    local row, one
+    for _, fr in ipairs(W.frames) do
+        local e = rawget(fr, "entry")
+        if e and e.id == 2 then row = fr elseif e and e.id == 1 then one = fr end
+    end
+    eq(rawget(row, "count"):GetText(), "x6", "five from one stack and one more")
+    assert(not row.text:GetText():find("x6", 1, true), "the count is not at the end of the name")
+    eq(rawget(one, "count"):GetText(), "", "one item has no count")
+    ns.SetPref("feedCompact", true)
+    ns.FeedPaint()
+    eq(row.count:GetText(), "x6", "the compact look too")
+end)
+
 test("the feed's two looks: a second line only when there is a note, a total of the lines", function()
     Fake({ db = { feed = true }, items = FEED_ITEMS, bags = { [2] = 43 },
            quests = { { 77, "Hope for Hatchlings", { { "7/12 Item4", 7, 12 } } } } })
