@@ -136,8 +136,13 @@ NPCS = {
             9537, 9541],  # Hurley Blackbreath and his cronies, called in the Grim Guzzler (no spawns)
     # Bosses the data has no spawns for: they come by an event or a summon inside.
     "ZF": [7273, 7796],  # Gahz'rilla, Nekrum Gutchewer
-    "SCHOLO": [1853],  # Darkmaster Gandling, who comes once his six teachers are dead
-    "UBRS": [10339, 10442, 10447],  # Gyth, the Chromatic Whelps and Dragonspawn of Upper Blackrock Spire
+    # Darkmaster Gandling, who comes once his six teachers are dead; Kirtonos, Death Knight Darkreaver
+    "SCHOLO": [1853, 10506, 14516],
+    "STRATU": [10439],  # Ramstein the Gorger, let out before Baron Rivendare
+    "STRATL": [10808],  # Timmy the Cruel
+    "LBRS": [10268],  # Gizrul the Slavener, who comes once Halycon is dead
+    # Gyth, the Chromatic Whelps and Dragonspawn, Rend Blackhand and Solakar Flamewreath
+    "UBRS": [10339, 10442, 10447, 10429, 10264],
     "DMW": [14502],  # the Xorothian Dreadsteed, summoned in Dire Maul West
 }
 # Givers the data does not name, by npc id: Mason Connery, chained at the end of Alcaz Prison,

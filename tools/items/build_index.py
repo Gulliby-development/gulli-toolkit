@@ -99,7 +99,10 @@ def build(att, questiedb):
                 with open(os.path.join(dp, fn), encoding="utf-8", errors="replace") as f:
                     code, comments = split(f.read())
                 # .nyi: what the game does not give ("Sold during the beta only")
+                # and, in unsorted.lua, what nobody has placed yet: that says neither.
                 if os.path.relpath(dp, root).split(os.sep)[0] == ".nyi":
+                    if fn == "unsorted.lua":
+                        continue
                     dead |= ids(code)
                 else:
                     live |= ids(code)
