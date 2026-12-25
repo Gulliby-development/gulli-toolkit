@@ -446,6 +446,7 @@ function ns.BuildPin(arg)
     pb:SetPoint("BOTTOMLEFT", S.PAD, 12)
     pb:SetScript("OnClick", function() ns.PinClick() end)
     P.pinBtn = pb
+    ns.pinUI = P
 end
 
 -- ---------- refresh ----------
@@ -638,12 +639,17 @@ local function refreshCompare(pin)
     P.chgEmpty:Set(L.CMP_NO_CHANGE, "")
 end
 
--- Draws the Plan tab's pin parts; returns true when a pinned plan (or the list) took the page.
-function ns.RefreshPin()
-    if not P.view then return false end
+-- The header chip stands over every tab, so every refresh asks it: without a plan there is none.
+function ns.RefreshPinChip()
+    if not P.chip then return end
     local n = #ns.Plans()
     P.chip:SetShown(n > 0)
     if n > 0 then P.chip:SetText(L.LIST_CHIP:format(n)) end
+end
+
+-- Draws the Plan tab's pin parts; returns true when a pinned plan (or the list) took the page.
+function ns.RefreshPin()
+    if not P.view then return false end
     if ns.pinPage == "list" then
         P.view:Hide()
         P.listView:Show()

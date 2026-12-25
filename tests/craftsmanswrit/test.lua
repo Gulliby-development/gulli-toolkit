@@ -1515,4 +1515,44 @@ test("a finished plan counts the hand-ins of its own character, not of a namesak
     eq(pin.result.n, 1); eq(pin.result.spent, 5)
 end)
 
+-- The chip and the pin button are drawn shown, and only the Plan tab's refresh hid them: a player
+-- without a plan saw both on the Today tab, the chip without a word.
+test("without a plan no tab shows a mark of one, alone and in the hub", function()
+    Fake({})
+    local ns = Load()
+    local w = ns.Window()
+    w:Show()
+    local P = ns.pinUI
+    local function none(where)
+        for tab = 1, 5 do
+            ns.ShowTab(tab)
+            assert(not P.chip:IsShown(), where .. ": the header chip on tab " .. tab)
+            assert(not P.pinBtn:IsShown(), where .. ": the pin button on tab " .. tab)
+        end
+    end
+    assert(not P.chip:IsShown() and not P.pinBtn:IsShown(), "as the window opens")
+    none("alone")
+    w:Hide()
+    w:Dock(CreateFrame("Frame", nil, UIParent), {})
+    ns.Refresh()
+    none("in the hub")
+end)
+
+test("a plan's chip shows on every tab as it comes and goes; its pin button only on the Plan tab", function()
+    local ns = threeWrits()
+    ns.Window():Show()
+    local P = ns.pinUI
+    ns.ShowTab(2)
+    assert(P.pinBtn:IsShown() and not P.chip:IsShown(), "calculated, not pinned")
+    ns.ShowTab(1)
+    assert(not P.pinBtn:IsShown(), "the button stays on the Plan tab")
+    local pin = ns.PinNow()
+    ns.Refresh()
+    assert(P.chip:IsShown(), "pinned while the Today tab shows")
+    eq(P.chip:GetText(), ns.L.LIST_CHIP:format(1))
+    ns.Unpin(pin)
+    ns.Refresh()
+    assert(not P.chip:IsShown(), "and gone with the plan")
+end)
+
 W.finish()

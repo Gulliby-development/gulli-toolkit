@@ -929,7 +929,9 @@ end
 
 -- Room a window wastes at its bottom: a footer that shows with nothing in it (a page that has no
 -- action hides it, S.Footer gives its height back to the body), and a list that has more rows
--- than it shows while it ends above the bottom of the window's body. Returns texts to report.
+-- than it shows while it ends above the bottom of the window's body. Also a header button made
+-- for words that has none: nobody filled it, so it looks like a mark of something that is not
+-- there (the plans of Craftsman's Writ). Returns texts to report.
 function R.Empty(root)
     local found = {}
     local function hasContent(f)
@@ -965,6 +967,13 @@ function R.Empty(root)
         local ft = rawget(f, "footer")
         if ft and rawget(f, "body") and ft.__shown and not hasContent(ft) then
             found[#found + 1] = "empty footer (hide it on this page)"
+        end
+        for _, b in ipairs(rawget(f, "headerItems") or {}) do
+            local words = rawget(b, "text")
+            if b.__shown and type(words) == "table" and words.__kind == "FontString"
+                and (words.__text or "") == "" and not rawget(b, "btnIcon") then
+                found[#found + 1] = "a header button without its words (hide it until it has something to say)"
+            end
         end
         local child = rawget(f, "child")
         if f.__kind == "ScrollFrame" and child and rawget(f, "rows") then

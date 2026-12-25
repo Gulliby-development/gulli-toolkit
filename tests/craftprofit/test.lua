@@ -4540,15 +4540,32 @@ test("is there a better route: both counted from the stock as it is, the verdict
     eq(n.view.compare, nil)
 end)
 
+test("nothing calculated and nothing pinned: no lock and no chip of a route", function()
+    Fake({})
+    local n = Load()
+    n.Toggle()
+    -- in the game a new frame is shown until something hides it
+    n.pinUI.button:Show(); n.pinUI.chip:Show()
+    n.Refresh()
+    assert(n.pinUI.button and not n.pinUI.button:IsShown(), "no lock without a route")
+    assert(not n.pinUI.chip:IsShown(), "no chip without a route")
+end)
+
 test("the window of a pinned route: button, strip, tiles, have N of M, no Outdated tag", function()
     local n = pinGame()
     n.Toggle()
     local w = n.pinUI
     assert(w.button:IsShown() and not w.strip:IsShown() and not w.tiles:IsShown())
     eq(w.button:GetText(), n.L.PIN)
-    eq(w.chip:GetText(), n.L.PINS_CHIP:format(0))
+    assert(not w.chip:IsShown(), "no route kept: no chip that looks like one")
     assert(n.ui.varTiles[1]:IsShown(), "the routes to choose from")
     local need = lineOf(n, "STOP_AH_BUY", 1).n
+    -- a profit route cannot be pinned, so it shows no lock
+    local mode = n.view.mode
+    n.view.mode = "own"; n.Refresh()
+    assert(not w.button:IsShown(), "no lock on a profit route")
+    n.view.mode = mode; n.Refresh()
+    assert(w.button:IsShown())
     -- the pin button
     W.Click(w.button)
     local pin = n.view.pin
@@ -4556,6 +4573,7 @@ test("the window of a pinned route: button, strip, tiles, have N of M, no Outdat
     assert(w.strip:IsShown() and w.tiles:IsShown())
     assert(not n.ui.varTiles[1]:IsShown(), "the tiles of the pinned route stand in their place")
     eq(w.button:GetText(), n.L.PIN_OFF)
+    assert(w.chip:IsShown())
     eq(w.chip:GetText(), n.L.PINS_CHIP:format(1))
     eq(n.ui.calc:GetText(), n.L.PIN_REFRESH)
     assert(w.strip.text:GetText():find(n.L.PIN_STRIP_TEXT:format(""):sub(1, 5), 1, true))
@@ -4609,7 +4627,7 @@ test("the window of a pinned route: button, strip, tiles, have N of M, no Outdat
     assert(not w.strip:IsShown() and not w.tiles:IsShown() and n.ui.varTiles[1]:IsShown())
     assert(n.ui.stale:IsShown())
     eq(n.ui.calc:GetText(), n.L.RECALC)
-    eq(w.chip:GetText(), n.L.PINS_CHIP:format(0))
+    assert(not w.chip:IsShown(), "the last route is gone, and its chip with it")
 end)
 
 test("the comparison page and the list of routes in the window", function()
