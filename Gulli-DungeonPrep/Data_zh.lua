@@ -660,6 +660,7 @@ text[95928]="从 Shaper's Terrace 带回 Moist Crystal、Charged Crystal、Noxio
 text[96075]="从 Blackrock Spire 的 General Drakkisath 处取得 Nefarian's Remit，从 Blackrock Spire 的 Overlord Wyrmthalak 处取得 Overseer's License，从 Blackrock Depths 的 Emperor Thaurissan 处取得 Bronzebeard Wedding Contract，交给 Booty Bay 的 Pix Xizzix。"
 text[96076]="前往 Dire Maul，从 Alzzin the Wildshaper 处取得 Felvine Seed，从 Prince Tortheldrin 处取得 Ancient Memento，从 King Gordok 处取得 Earthstone Diamond Pinky Ring，交给 Booty Bay 的 Pix Xizzix。"
 text[96078]="把石板拓印交给 Durotar 的 Sen'jin Village 的 Master Gadrin。"
+text[96087]="从 Darkmaster Gandling 处取得 Headmaster's Records，从 Baron Rivendare 处取得 Grain Shipment Orders，从 Grand Crusader Saidan Dathrohan 处取得 Dathrohan's Correspondence，交给 Booty Bay 的 Pix Xizzix。"
 text[96088]="从Sunken Temple的Shade of Eranikus处取得Ysera's Tear，从Blackmaw Hold的Varrox Bleakhoof处取得Mark of Xavius，从Shaper's Terrace的Nanaya处取得Freya's Sigil，然后把它们交给Booty Bay的Pix Xizzix。"
 text[96264]="在 Razorfen Kraul 击败 Charlga Razorflank，查明野猪人的计划。"
 text[96332]="进入 Alcaz Prison，杀死 15 个 Strashasz Soldiers 和 8 个 Strashaz Enchantresses，并把 Tidemistress Ca'zass 的头颅交给 Sergeant Ulka。"

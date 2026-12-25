@@ -660,6 +660,7 @@ text[95928]="Bringt Mayena Earthseeker einen Moist Crystal, einen Charged Crysta
 text[96075]="Besorgt Nefarian's Remit von General Drakkisath in der Blackrock Spire, Overseer's License von Overlord Wyrmthalak in der Blackrock Spire und den Bronzebeard Wedding Contract von Emperor Thaurissan in den Blackrock Depths und bringt sie zu Pix Xizzix in Booty Bay."
 text[96076]="Reist nach Dire Maul, besorgt einen Felvine Seed von Alzzin the Wildshaper, ein Ancient Memento von Prince Tortheldrin und einen Earthstone Diamond Pinky Ring von King Gordok und bringt sie zu Pix Xizzix in Booty Bay."
 text[96078]="Bringt die Tafelabdrücke zu Master Gadrin in Sen'jin Village in Durotar."
+text[96087]="Besorgt Headmaster's Records von Darkmaster Gandling, Grain Shipment Orders von Baron Rivendare und Dathrohan's Correspondence von Grand Crusader Saidan Dathrohan und bringt sie zu Pix Xizzix in Booty Bay."
 text[96088]="Beschafft Ysera's Tear vom Shade of Eranikus im Sunken Temple, ein Mark of Xavius von Varrox Bleakhoof in Blackmaw Hold und Freya's Sigil von Nanaya auf der Shaper's Terrace und bringt sie zu Pix Xizzix in Booty Bay."
 text[96264]="Besiegt Charlga Razorflank in Razorfen Kraul und findet die Pläne der Stacheleber heraus."
 text[96332]="Betretet Alcaz Prison, tötet 15 Strashasz Soldiers und 8 Strashaz Enchantresses und bringt den Kopf von Tidemistress Ca'zass zu Sergeant Ulka."

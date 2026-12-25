@@ -8,7 +8,8 @@ From AllTheThings' WoW Forever data (MIT):
   id outside it does not exist in the game at all.
 - `live`: every item AllTheThings names in its live WoW Forever code (zones, dungeons, vendors,
   quests, crafted items, holidays...), so the game gives it today. `dead`: items it names only
-  in code it keeps commented out (Zul'Gurub, Molten Core, the Season of Discovery recipes...):
+  in its .nyi folder (never given, or during the beta only) or in code it keeps commented
+  out (Zul'Gurub, Molten Core, the Season of Discovery recipes...):
   the client has them, the game does not give them yet.
 The catalogs (the item db, the profession db) list everything the client has and say nothing
 about what the game gives, so they are left out.
@@ -97,7 +98,11 @@ def build(att, questiedb):
             if fn.endswith(".lua"):
                 with open(os.path.join(dp, fn), encoding="utf-8", errors="replace") as f:
                     code, comments = split(f.read())
-                live |= ids(code)
+                # .nyi: what the game does not give ("Sold during the beta only")
+                if os.path.relpath(dp, root).split(os.sep)[0] == ".nyi":
+                    dead |= ids(code)
+                else:
+                    live |= ids(code)
                 dead |= ids(comments)
     if len(live) < 5000:
         raise SystemExit("only %d live items in AllTheThings: wrong checkout?" % len(live))

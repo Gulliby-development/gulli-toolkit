@@ -660,6 +660,7 @@ text[95928]="Принесите Mayena Earthseeker Moist Crystal, Charged Crysta
 text[96075]="Добудьте Nefarian's Remit у General Drakkisath в Blackrock Spire, Overseer's License у Overlord Wyrmthalak в Blackrock Spire и Bronzebeard Wedding Contract у Emperor Thaurissan в Blackrock Depths и принесите их Pix Xizzix в Booty Bay."
 text[96076]="Отправляйтесь в Dire Maul, добудьте Felvine Seed у Alzzin the Wildshaper, Ancient Memento у Prince Tortheldrin и Earthstone Diamond Pinky Ring у King Gordok и принесите их Pix Xizzix в Booty Bay."
 text[96078]="Отнесите оттиски табличек Master Gadrin в Sen'jin Village в Durotar."
+text[96087]="Добудьте Headmaster's Records у Darkmaster Gandling, Grain Shipment Orders у Baron Rivendare и Dathrohan's Correspondence у Grand Crusader Saidan Dathrohan и принесите их Pix Xizzix в Booty Bay."
 text[96088]="Добудьте Ysera's Tear у Shade of Eranikus в Sunken Temple, Mark of Xavius у Varrox Bleakhoof в Blackmaw Hold и Freya's Sigil у Nanaya на Shaper's Terrace и отнесите их Pix Xizzix в Booty Bay."
 text[96264]="Победите Charlga Razorflank в Razorfen Kraul и узнайте о планах свинобразов."
 text[96332]="Войдите в Alcaz Prison, убейте 15 Strashasz Soldiers и 8 Strashaz Enchantresses и принесите голову Tidemistress Ca'zass Sergeant Ulka."
