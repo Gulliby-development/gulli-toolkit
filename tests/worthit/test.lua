@@ -408,6 +408,23 @@ test("a waypoint the player set since stays when the guide stops", function()
     eq(W.cleared, 0); eq(W.way.x, 0.1)
 end)
 
+test("a stop with no place on a map takes the pin of the stop before away", function()
+    Fake({ level = 60, zone = WESTFALL, x = 50, y = 50, class = "ROGUE", slots = { [POUCH] = 10 } })
+    local ns = Load()
+    local live, n = {}, 0
+    TomTom = { AddWaypoint = function() n = n + 1; live[n] = true; return n end,
+               RemoveWaypoint = function(_, uid) live[uid] = nil end }
+    assert(ns.StartGuide({ BLANCHY }))
+    assert(W.Pin() and next(live), "Westfall is pinned")
+    assert(ns.StartGuide({ 7498 }))
+    eq(ns.stop.quest, 7498); eq(W.way, nil, "the pin in Westfall is gone"); eq(next(live), nil)
+    assert(ns.StartGuide({ BLANCHY }))
+    C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(WESTFALL, 0.1, 0.2))
+    assert(ns.StartGuide({ 7498 }))
+    eq(W.way.x, 0.1, "a waypoint the player set stays")
+    TomTom = nil
+end)
+
 test("the guide pins who gives the quest, then its work, then who takes it back", function()
     Fake({ level = 20, zone = WESTFALL, x = 50, y = 50, slots = { [POUCH] = 10 } })
     local ns = Load()
@@ -710,6 +727,39 @@ test("the data: class quests of every class, each with its quest, items and a ch
     for _, gone in ipairs({ 8079, 8557, 9037, 8711, 84213 }) do eq(ids[gone], nil, "no quest " .. gone) end
     eq(#ids[FORGED][3], 4, "Forged Steel offers four weapons")
     eq(ids[1792][3][1], 6975, "Whirlwind Weapon gives the Whirlwind Axe")
+end)
+
+test("the class books of Dire Maul: one trinket for every class, found in and handed in at Dire Maul", function()
+    local DIRE_MAUL = 2557
+    local BOOKS = { ROGUE = { 7498, 18465 }, WARRIOR = { 7499, 18466 }, MAGE = { 7500, 18468 },
+        PALADIN = { 7501, 18472 }, WARLOCK = { 7502, 18467 }, HUNTER = { 7503, 18473 },
+        PRIEST = { 7504, 18469 }, SHAMAN = { 7505, 18471 }, DRUID = { 7506, 18470 } }
+    for class, bit in pairs(CLASS_BITS) do
+        local quest, trinket = BOOKS[class][1], BOOKS[class][2]
+        for _, side in ipairs({ { "Horde", 2 }, { "Alliance", 1 } }) do
+            Fake({ level = 60, class = class, faction = side[1], raceId = side[2] })
+            local ns = Load()
+            local q = ns.Data.quest[quest]
+            assert(q, "the quest of the " .. class)
+            eq(q[5], bit, class)
+            eq(q[8], DIRE_MAUL, "the book is from Dire Maul: " .. class)
+            eq(q[12], DIRE_MAUL, "handed in at Dire Maul: " .. class)
+            local e = find(ns.ClassQuests(), quest)
+            assert(e, class .. " of the " .. side[1] .. " sees its book")
+            eq(e.state, "take")
+            eq(e.options[1].item, trinket, class)
+            for other, row in pairs(BOOKS) do
+                if other ~= class then eq(find(ns.ClassQuests(), row[1]), nil, class .. " does not see the book of the " .. other) end
+            end
+            local stop = ns.Stop(e)
+            eq(stop.area, DIRE_MAUL)
+            eq(stop.pin, false, "a dungeon has no spot on the world map")
+            local _, where = ns.StopText(stop)
+            eq(where, stop.zone or "", "only the place: the book has the quest's own name")
+        end
+    end
+    Fake({ level = 53, class = "MAGE", faction = "Horde", raceId = 2 })
+    eq(find(Load().ClassQuests(), 7500).state, "later", "from level 54")
 end)
 
 test("class quests are only the ones of the character's class and side", function()

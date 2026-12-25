@@ -182,6 +182,15 @@ D.class = {
 {7603,256,{18762}}, -- Kroshius' Infernal Core
 {99187,2,{286408}}, -- The Reliquary of Tyr
 {84332,2,{227935}}, -- A Thane's Gratitude
+{7498,8,{18465}}, -- Garona: A Study on Stealth and Treachery
+{7499,1,{18466}}, -- Codex of Defense
+{7500,128,{18468}}, -- The Arcanist's Cookbook
+{7501,2,{18472}}, -- The Light and How To Swing It
+{7502,256,{18467}}, -- Harnessing Shadows
+{7503,4,{18473}}, -- The Greatest Race of Hunters
+{7504,16,{18469}}, -- Holy Bologna: What the Light Won't Tell You
+{7505,64,{18471}}, -- Frost Shock and You
+{7506,1024,{18470}}, -- The Emerald Dream...
 {7583,256,{18602}}, -- Suppression
 {8258,64,{20134,20133}}, -- The Darkreaver Menace
 {84124,1,{208222}}, -- Legacy of Valor
@@ -528,6 +537,15 @@ D.quest = {
 [6127]={"The Principal Source",14,14,32,1024,"H","Dendrite Starblaze",493,56.2,30.6,"Tonga Runetotem",17,52.3,31.9,0,0,0},
 [6128]={"Gathering the Cure",14,14,32,1024,"H","Tonga Runetotem",17,52.3,31.9,"Tonga Runetotem",17,52.3,31.9,141,53.9,66.1},
 [6129]={"Curing the Sick",14,14,32,1024,"H","Tonga Runetotem",17,52.3,31.9,"Dendrite Starblaze",493,56.2,30.6,0,0,0},
+[7498]={"Garona: A Study on Stealth and Treachery",60,54,0,8,"","",2557,0,0,"Lorekeeper Kildrath",2557,0,0,0,0,0},
+[7499]={"Codex of Defense",60,54,0,1,"","",2557,0,0,"Lorekeeper Kildrath",2557,0,0,0,0,0},
+[7500]={"The Arcanist's Cookbook",60,54,0,128,"","",2557,0,0,"Lorekeeper Kildrath",2557,0,0,0,0,0},
+[7501]={"The Light and How To Swing It",60,54,0,2,"","",2557,0,0,"Lorekeeper Mykos",2557,0,0,0,0,0},
+[7502]={"Harnessing Shadows",60,54,0,256,"","",2557,0,0,"Lorekeeper Mykos",2557,0,0,0,0,0},
+[7503]={"The Greatest Race of Hunters",60,54,0,4,"","",2557,0,0,"Lorekeeper Mykos",2557,0,0,0,0,0},
+[7504]={"Holy Bologna: What the Light Won't Tell You",60,54,0,16,"","",2557,0,0,"Lorekeeper Javon",2557,0,0,0,0,0},
+[7505]={"Frost Shock and You",60,54,0,64,"","",2557,0,0,"Lorekeeper Javon",2557,0,0,0,0,0},
+[7506]={"The Emerald Dream...",60,54,0,1024,"","",2557,0,0,"Lorekeeper Javon",2557,0,0,0,0,0},
 [7581]={"The Prison's Bindings",60,60,0,256,"","Daio the Decrepit",4,34.1,50.1,"Daio the Decrepit",4,34.1,50.1,2557,0,0},
 [7583]={"Suppression",60,60,0,256,"","Daio the Decrepit",4,34.1,50.1,"Daio the Decrepit",4,34.1,50.1,0,0,0},
 [7601]={"What Niby Commands",50,50,0,256,"","Niby the Almighty",361,41.4,44.9,"Impsy",361,41.4,45,0,0,0},
@@ -579,7 +597,7 @@ D.quest = {
 [8960]={"Bodley's Unfortunate Fate",60,58,0,0,"","Mokvar",1637,35,38.3,"Bodley",0,0,0,0,0,0},
 [8961]={"Three Kings of Flame",60,58,0,0,"","Bodley",0,0,0,"Bodley",0,0,0,46,73.1,67.9},
 [8962]={"Components of Importance",60,58,0,129,"","Bodley",0,0,0,"Bodley",0,0,0,1377,58.3,84.1},
-[8963]={"Components of Importance",60,58,0,1280,"","Bodley",0,0,0,"Bodley",0,0,0,618,65.6,60},
+[8963]={"Components of Importance",60,58,0,1280,"","Bodley",0,0,0,"Bodley",0,0,0,618,61.9,68.5},
 [8964]={"Components of Importance",60,58,0,12,"","Bodley",0,0,0,"Bodley",0,0,0,139,76.1,72.5},
 [8965]={"Components of Importance",60,58,0,82,"","Bodley",0,0,0,"Bodley",0,0,0,267,15.6,80.3},
 [8966]={"The Left Piece of Lord Valthalak's Amulet",60,58,0,129,"","Bodley",0,0,0,"Bodley",0,0,0,0,0,0},
@@ -589,7 +607,7 @@ D.quest = {
 [8970]={"I See Alcaz Island In Your Future...",60,58,0,0,"","Bodley",0,0,0,"Bodley",0,0,0,15,75.7,18.5},
 [8977]={"Return to Deliana",60,58,4294967373,0,"A","Mux Manascrambler",440,52.5,27.2,"Deliana",1537,43.6,52.6,0,0,0},
 [8978]={"Return to Mokvar",60,58,8589934770,0,"H","Mux Manascrambler",440,52.5,27.2,"Mokvar",1637,35,38.3,0,0,0},
-[8985]={"More Components of Importance",60,58,0,9,"","Bodley",0,0,0,"Bodley",0,0,0,618,65.6,60},
+[8985]={"More Components of Importance",60,58,0,9,"","Bodley",0,0,0,"Bodley",0,0,0,618,61.9,68.5},
 [8986]={"More Components of Importance",60,58,0,1090,"","Bodley",0,0,0,"Bodley",0,0,0,1377,58.3,84.1},
 [8987]={"More Components of Importance",60,58,0,144,"","Bodley",0,0,0,"Bodley",0,0,0,139,76.1,72.5},
 [8988]={"More Components of Importance",60,58,0,260,"","Bodley",0,0,0,"Bodley",0,0,0,267,15.6,80.3},
@@ -651,14 +669,14 @@ D.quest = {
 [84137]={"Mechanical Romance",60,55,0,0,"","Half-Buried Mech",440,59.3,91.5,"Sebastian Jurgens",10073,59.2,99.6,0,0,0},
 [84138]={"Frosty Favors",60,55,0,0,"","Sebastian Jurgens",10073,59.2,99.6,"Nami",618,61.3,36.9,0,0,0},
 [84146]={"Red Bag Blues",60,55,0,0,"","Nami",618,61.3,36.9,"Red Bag",46,53,24.4,0,0,0},
-[84147]={"An Earnest Proposition",60,58,4294967373,1024,"A","Deliana",1537,43.6,52.6,"Deliana",1537,43.6,52.6,618,56.6,26.4},
-[84148]={"An Earnest Proposition",60,58,4294967373,4,"A","Deliana",1537,43.6,52.6,"Deliana",1537,43.6,52.6,618,56.6,26.4},
-[84149]={"An Earnest Proposition",60,58,4294967373,128,"A","Deliana",1537,43.6,52.6,"Deliana",1537,43.6,52.6,618,56.6,26.4},
-[84150]={"An Earnest Proposition",60,58,4294967373,2,"A","Deliana",1537,43.6,52.6,"Deliana",1537,43.6,52.6,618,56.6,26.4},
-[84151]={"An Earnest Proposition",60,58,4294967373,16,"A","Deliana",1537,43.6,52.6,"Deliana",1537,43.6,52.6,618,56.6,26.4},
-[84152]={"An Earnest Proposition",60,58,4294967373,8,"A","Deliana",1537,43.6,52.6,"Deliana",1537,43.6,52.6,618,56.6,26.4},
-[84153]={"An Earnest Proposition",60,58,4294967373,256,"A","Deliana",1537,43.6,52.6,"Deliana",1537,43.6,52.6,618,56.6,26.4},
-[84154]={"An Earnest Proposition",60,58,4294967373,1,"A","Deliana",1537,43.6,52.6,"Deliana",1537,43.6,52.6,618,56.6,26.4},
+[84147]={"An Earnest Proposition",60,58,4294967373,1024,"A","Deliana",1537,43.6,52.6,"Deliana",1537,43.6,52.6,618,57.4,28.5},
+[84148]={"An Earnest Proposition",60,58,4294967373,4,"A","Deliana",1537,43.6,52.6,"Deliana",1537,43.6,52.6,618,57.4,28.5},
+[84149]={"An Earnest Proposition",60,58,4294967373,128,"A","Deliana",1537,43.6,52.6,"Deliana",1537,43.6,52.6,618,57.4,28.5},
+[84150]={"An Earnest Proposition",60,58,4294967373,2,"A","Deliana",1537,43.6,52.6,"Deliana",1537,43.6,52.6,618,57.4,28.5},
+[84151]={"An Earnest Proposition",60,58,4294967373,16,"A","Deliana",1537,43.6,52.6,"Deliana",1537,43.6,52.6,618,57.4,28.5},
+[84152]={"An Earnest Proposition",60,58,4294967373,8,"A","Deliana",1537,43.6,52.6,"Deliana",1537,43.6,52.6,618,57.4,28.5},
+[84153]={"An Earnest Proposition",60,58,4294967373,256,"A","Deliana",1537,43.6,52.6,"Deliana",1537,43.6,52.6,618,57.4,28.5},
+[84154]={"An Earnest Proposition",60,58,4294967373,1,"A","Deliana",1537,43.6,52.6,"Deliana",1537,43.6,52.6,618,57.4,28.5},
 [84155]={"An Earnest Proposition",60,58,8589934770,1024,"H","Mokvar",1637,35,38.3,"Mokvar",1637,35,38.3,1377,46.9,52.8},
 [84156]={"An Earnest Proposition",60,58,8589934770,4,"H","Mokvar",1637,35,38.3,"Mokvar",1637,35,38.3,1377,46.9,52.8},
 [84157]={"An Earnest Proposition",60,58,8589934770,128,"H","Mokvar",1637,35,38.3,"Mokvar",1637,35,38.3,1377,46.9,52.8},
@@ -800,7 +818,7 @@ D.quest = {
 [97412]={"Just Compensation",60,58,8589934770,2,"H","Mokvar",1637,35,38.3,"Mokvar",1637,35,38.3,2017,0,0},
 [97413]={"Anthion's Parting Words",60,58,8589934770,2,"H","Anthion Harmon",139,26.1,11.3,"Mokvar",1637,35,38.3,1583,0,0},
 [97414]={"Saving the Best for Last",60,58,8589934770,2,"H","Mokvar",1637,35,38.3,"Mokvar",1637,35,38.3,1583,0,0},
-[97447]={"An Earnest Proposition",60,58,4294967373,64,"A","Deliana",1537,43.6,52.6,"Deliana",1537,43.6,52.6,618,56.6,26.4},
+[97447]={"An Earnest Proposition",60,58,4294967373,64,"A","Deliana",1537,43.6,52.6,"Deliana",1537,43.6,52.6,618,57.4,28.5},
 [97448]={"Just Compensation",60,58,4294967373,64,"A","Deliana",1537,43.6,52.6,"Deliana",1537,43.6,52.6,1583,0,0},
 [97449]={"Anthion's Parting Words",60,58,4294967373,64,"A","Anthion Harmon",139,26.1,11.3,"Deliana",1537,43.6,52.6,1583,0,0},
 [97450]={"Saving the Best for Last",60,58,4294967373,64,"A","Deliana",1537,43.6,52.6,"Deliana",1537,43.6,52.6,1583,0,0},
@@ -1233,6 +1251,15 @@ D.names = {
 [16606]="Juju Hex Robes",
 [16607]="Acolyte's Sacrificial Robes",
 [16608]="Aquarius Belt",
+[18465]="Royal Seal of Eldre'Thalas",
+[18466]="Royal Seal of Eldre'Thalas",
+[18467]="Royal Seal of Eldre'Thalas",
+[18468]="Royal Seal of Eldre'Thalas",
+[18469]="Royal Seal of Eldre'Thalas",
+[18470]="Royal Seal of Eldre'Thalas",
+[18471]="Royal Seal of Eldre'Thalas",
+[18472]="Royal Seal of Eldre'Thalas",
+[18473]="Royal Seal of Eldre'Thalas",
 [18602]="Tome of Sacrifice",
 [18762]="Shard of the Green Flame",
 [19982]="Duskbat Drape",

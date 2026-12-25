@@ -678,7 +678,10 @@ test("the guide walks the customers in a route from the player, one after anothe
     -- walking somewhere else does not change the order
     W.Fire("ZONE_CHANGED_NEW_AREA")
     eq(ns.stop.spot.map, 1417)
-    for _, q in ipairs({ WISDOM_Q, ASH_Q, 94223 }) do W.done[q] = true; W.Fire("QUEST_TURNED_IN", q) end
+    for _, q in ipairs({ WISDOM_Q, ASH_Q }) do W.done[q] = true; W.Fire("QUEST_TURNED_IN", q) end
+    eq(ns.stop.spot, nil, "only the customer with no known spot is left")
+    eq(W.way, nil, "the pin of the customer before is gone")
+    W.done[94223] = true; W.Fire("QUEST_TURNED_IN", 94223)
     eq(ns.Guiding(), false, "the guide ends with the last customer")
 end)
 
