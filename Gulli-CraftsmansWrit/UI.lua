@@ -625,6 +625,7 @@ local function refreshFooter()
     calcBtn:SetShown(onPlan)
     buyBtn:SetShown(onPlan)
     leadBtn:SetShown(tab == 1)
+    if ns.RefreshPinButton then ns.RefreshPinButton(onPlan) end
     skipBtn:SetShown(onPlan and plan ~= nil and ns.Current() ~= nil and b.phase ~= "done" and ns.atAH)
     if tab == 1 then
         local n = #ns.Stops()
@@ -645,7 +646,6 @@ local function refreshFooter()
     end
     if not onPlan then frame.footer:SetStatus(""); return end
     local calculating, share = ns.Calculating()
-    if ns.RefreshPinButton then ns.RefreshPinButton(onPlan) end
     if ns.pinPage == "list" then
         calcBtn:Hide(); buyBtn:Hide(); skipBtn:Hide()
         frame.footer:SetStatus(L.LIST_STATUS)
@@ -782,6 +782,7 @@ local function refreshTab()
     elseif tab == 3 then refreshWrits()
     elseif tab == 4 then refreshHistory()
     else refreshSettings() end
+    if ns.RefreshPinChip then ns.RefreshPinChip() end
     refreshFooter()
 end
 

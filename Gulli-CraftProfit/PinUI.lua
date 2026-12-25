@@ -142,6 +142,8 @@ function ns.PinChrome()
     if not w.chip then return end
     local v = ns.view
     local n = #ns.Pins()
+    -- no route kept, no chip: it would look like a pinned one (the list still open keeps it)
+    w.chip:SetShown(n > 0 or page == "list")
     -- inside the hub the header is narrower: the number alone, the name in the tooltip
     w.chip:SetText(frame.docked and tostring(n) or L.PINS_CHIP:format(n))
     w.chip:SetWidth(math.floor(strw(w.chip.text)) + 4 + 18 + 6 + 12)
@@ -150,7 +152,9 @@ function ns.PinChrome()
     local pin = not sim and ns.PinHere() or nil
     -- the same button in the simulation: it saves the route calculated there
     local saved = sim and sim.pin and not sim.pin.gone
-    w.button:SetShown(not sim or (sim.prof ~= nil and v.plan ~= nil and v.legs ~= nil))
+    -- only with a route ns.PinNow would take, or a pinned one: never on the empty page or a profit route
+    local can = v.plan ~= nil and v.legs ~= nil and not v.plan.earn and not ns.EARN[v.mode or ""]
+    w.button:SetShown(pin ~= nil or (can and (not sim or sim.prof ~= nil)))
     if sim then
         w.button:SetText(saved and L.SIM_SAVED or L.SIM_SAVE)
         w.button.tip = L.SIM_SAVE_TIP
