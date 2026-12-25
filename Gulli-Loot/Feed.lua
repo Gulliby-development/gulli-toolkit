@@ -342,20 +342,54 @@ ns.PlaceFeed = place
 
 local function compact() return ns.db ~= nil and ns.db.feedCompact == true end
 
-local function makeRow()
-    local r = CreateFrame("Frame", nil, frame)
-    r:SetHeight(ROW_H)
-    r:SetPoint("RIGHT", -PAD, 0)
+-- The parts of a line and what they say, the same for the feed and its example in the window.
+function ns.FeedRowParts(r)
     r.icon = S.IconBox(r, 20)
     r.icon:SetPoint("LEFT", 2, 0)
     r.price = S.Text(r, 12)
     r.price:SetJustifyH("RIGHT")
+    -- a text of its own: a long name is cut, how many were looted never is
+    r.count = S.Text(r, 12, { 1, 1, 1, 1 })
+    r.count:SetJustifyH("RIGHT")
     r.text = S.Text(r, 12)
     r.text:SetWordWrap(false)
     r.src = S.Text(r, 12, S.FAINT)
     r.src:SetJustifyH("RIGHT")
     r.note = S.Text(r, 12, S.MUTED)
     r.note:SetWordWrap(false)
+end
+
+function ns.FeedRowFill(r, e, ln)
+    local two = ln.note ~= nil
+    local y = two and 8 or 0
+    r.icon:SetIcon(e.icon)
+    r.price:ClearAllPoints(); r.count:ClearAllPoints(); r.text:ClearAllPoints()
+    r.note:ClearAllPoints(); r.src:ClearAllPoints()
+    r.price:SetPoint("RIGHT", -4, y)
+    if ln.right then r.count:SetPoint("RIGHT", r.price, "LEFT", -8, 0)
+    else r.count:SetPoint("RIGHT", -4, y) end
+    r.text:SetPoint("LEFT", r.icon, "RIGHT", 6, y)
+    r.text:SetPoint("RIGHT", ln.count and r.count or r.price, "LEFT", -6, 0)
+    r.src:SetPoint("RIGHT", -4, -8)
+    r.note:SetPoint("LEFT", r.icon, "RIGHT", 6, -8)
+    r.note:SetPoint("RIGHT", r.src, "LEFT", -6, 0)
+    r.text:SetText(ln.left)
+    r.count:SetText(ln.count or "")
+    r.price:SetText(ln.right or "")
+    r.note:SetShown(two); r.src:SetShown(two)
+    if two then
+        local c = ln.noteColor or S.MUTED
+        r.note:SetTextColor(c[1], c[2], c[3], 1)
+        r.note:SetText(ln.note)
+        r.src:SetText(ln.src or "")
+    end
+end
+
+local function makeRow()
+    local r = CreateFrame("Frame", nil, frame)
+    r:SetHeight(ROW_H)
+    r:SetPoint("RIGHT", -PAD, 0)
+    ns.FeedRowParts(r)
     -- the mouse only reads: clicks go through to the game world
     if r.SetMouseClickEnabled then
         r:EnableMouse(true)
@@ -431,23 +465,18 @@ local function build()
     frame:Hide()
 end
 
-local function nameText(e)
-    local text = S.QualityHex(e.quality) .. (e.name or "?") .. "|r"
-    if (e.count or 1) > 1 then text = text .. " |cffffffffx" .. e.count .. "|r" end
-    return text
-end
-
 local function priceText(f)
     return S.IconTag(ns.FEED_SRC_ICON[f.how], 12) .. " " .. S.MoneyText(f.total)
 end
 
--- What a line shows: `left` and `right` of its first line and, in the detailed look, `note` and
+-- What a line shows: `left`, `count` (nil for one item) and `right` of its first line and, in the detailed look, `note` and
 -- `src` of its second (nil: the line is one line high). The compact look puts a quest's count on
 -- the right of the first line instead of a price.
 function ns.FeedLine(e)
     if e.kind == "money" then return { left = S.MoneyText(e.copper) } end
     local f = factsOf(e) or { notes = {} }
-    local out = { left = nameText(e) }
+    local out = { left = S.QualityHex(e.quality) .. (e.name or "?") .. "|r",
+                  count = (e.count or 1) > 1 and "x" .. e.count or nil }
     local n = f.notes[1]
     if f.total then out.right = priceText(f) end
     if compact() then
@@ -494,23 +523,7 @@ function ns.FeedPaint()
             r:SetPoint("TOPLEFT", PAD, -y)
             r:SetPoint("RIGHT", -PAD, 0)
             y = y + h
-            r.icon:SetIcon(e.icon)
-            r.price:ClearAllPoints(); r.text:ClearAllPoints(); r.note:ClearAllPoints(); r.src:ClearAllPoints()
-            r.price:SetPoint("RIGHT", -4, two and 8 or 0)
-            r.text:SetPoint("LEFT", r.icon, "RIGHT", 6, two and 8 or 0)
-            r.text:SetPoint("RIGHT", r.price, "LEFT", -6, 0)
-            r.src:SetPoint("RIGHT", -4, -8)
-            r.note:SetPoint("LEFT", r.icon, "RIGHT", 6, -8)
-            r.note:SetPoint("RIGHT", r.src, "LEFT", -6, 0)
-            r.text:SetText(ln.left)
-            r.price:SetText(ln.right or "")
-            r.note:SetShown(two); r.src:SetShown(two)
-            if two then
-                local c = ln.noteColor or S.MUTED
-                r.note:SetTextColor(c[1], c[2], c[3], 1)
-                r.note:SetText(ln.note)
-                r.src:SetText(ln.src or "")
-            end
+            ns.FeedRowFill(r, e, ln)
             local left = sample and ns.FEED_SECONDS or (e.at + ns.FEED_SECONDS - t)
             r:SetAlpha(math.max(0, math.min(1, left / ns.FEED_FADE)))
         end

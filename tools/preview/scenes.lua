@@ -537,6 +537,14 @@ for _, k in ipairs({ "pickup", "items", "history" }) do
     S.loot[k].spec, S.loot[k].before = S.loot.default.spec, S.loot.default.before
 end
 
+-- The same potion from three slots: a long name is cut, the count beside the price stays.
+S.loot.feedstack = { spec = { db = { feed = true }, bags = { [13446] = 12 }, items = { [13446] = { 0, nil, 1, 1, 0, 250 } } }, crop = "GulliLootFeed",
+    open = function(ns, W)
+        for _, c in ipairs({ "x5", "", "" }) do
+            local name = ns.lang == "ru" and "Крупный флакон с лечебным зельем" or "Major Healing Potion"
+            W.Fire("CHAT_MSG_LOOT", "You receive loot: |cffffffff|Hitem:13446|h[" .. name .. "]|h|r" .. c .. ".")
+        end
+    end }
 S.loot.feedcompact = { spec = { db = { feed = true, feedCompact = true }, worn = S.loot.feed.spec.worn, bags = S.loot.feed.spec.bags,
     items = S.loot.feed.spec.items, quests = S.loot.feed.spec.quests }, crop = "GulliLootFeed",
     before = S.loot.feed.before, open = S.loot.feed.open }
