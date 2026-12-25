@@ -17,7 +17,7 @@ Each id gets one state:
 
 - `live`: AllTheThings names it in its live WoW Forever code. Fine.
 - `questie`: QuestieDB's Forever data has a source for it (a drop, a vendor, a quest). Fine.
-- `dead`: AllTheThings keeps it only commented out, or Atlas Treasury's `Data.gone` marks every recipe that makes it. **Never add it.** Tell the owner it is not in the game.
+- `dead`: AllTheThings keeps it only commented out or in its `.nyi` folder, or Atlas Treasury's `Data.gone` marks every recipe that makes it. **Never add it.** Tell the owner it is not in the game.
 - `unlisted`: the client has it and no source says where it comes from. Do not add it yet: find where it comes from (Wowhead's WoW Forever page of the item and its comments, the owner's screenshot from the game). Only with a source does it go into `ALLOW` of `tools/items/check.py`, with that source in words. Conjured and class-made items (mage food, healthstones) go there too.
 - `missing`: the client does not have it: a wrong id. Find the right one.
 

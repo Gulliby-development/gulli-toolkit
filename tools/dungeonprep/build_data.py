@@ -136,7 +136,13 @@ NPCS = {
             9537, 9541],  # Hurley Blackbreath and his cronies, called in the Grim Guzzler (no spawns)
     # Bosses the data has no spawns for: they come by an event or a summon inside.
     "ZF": [7273, 7796],  # Gahz'rilla, Nekrum Gutchewer
-    "UBRS": [10339, 10442, 10447],  # Gyth, the Chromatic Whelps and Dragonspawn of Upper Blackrock Spire
+    # Darkmaster Gandling, who comes once his six teachers are dead; Kirtonos, Death Knight Darkreaver
+    "SCHOLO": [1853, 10506, 14516],
+    "STRATU": [10439],  # Ramstein the Gorger, let out before Baron Rivendare
+    "STRATL": [10808],  # Timmy the Cruel
+    "LBRS": [10268],  # Gizrul the Slavener, who comes once Halycon is dead
+    # Gyth, the Chromatic Whelps and Dragonspawn, Rend Blackhand and Solakar Flamewreath
+    "UBRS": [10339, 10442, 10447, 10429, 10264],
     "DMW": [14502],  # the Xorothian Dreadsteed, summoned in Dire Maul West
 }
 # Givers the data does not name, by npc id: Mason Connery, chained at the end of Alcaz Prison,
@@ -806,16 +812,17 @@ def main(root, att_root=None, gdq_root=None):
         for qid in seq(it.get(I_QUEST_REWARDS) or {}):
             rewards.setdefault(qid, []).append(iid)
 
-    # The dungeon mobs a quest needs: kill targets and what drops its items, inside the dungeon.
-    def targets(q, key):
+    # The dungeon mobs a quest needs: kill targets and what drops its items, inside `keys`, the
+    # dungeons that list it (Pix Xizzix's sets send to two or three).
+    def targets(q, keys):
         found = {}
         obj = q.get(Q_OBJECTIVES) or {}
         for o in seq(obj.get(1) or {}):
-            if npc_key(o.get(1)) == key:
+            if npc_key(o.get(1)) in keys:
                 found[o.get(1)] = True
         for o in seq(obj.get(3) or {}):
             it = items.get(o.get(1)) or {}
-            drops = [n for n in seq(it.get(I_NPC_DROPS) or {}) if npc_key(n) == key]
+            drops = [n for n in seq(it.get(I_NPC_DROPS) or {}) if npc_key(n) in keys]
             if 0 < len(drops) <= 2:
                 for n in drops:
                     found[n] = True
@@ -823,7 +830,7 @@ def main(root, att_root=None, gdq_root=None):
         # "[DNT] Kill Credit: ..." are the game's hidden credit dummies, nobody a player meets.
         out = [n for n in out if n.get(N_NAME) and not n[N_NAME].startswith("[DNT]")]
         out.sort(key=lambda n: (n.get(N_MAX_LEVEL) or 0, n.get(N_NAME)))
-        return [n[N_NAME] for n in out][:4]
+        return list(dict.fromkeys(n[N_NAME] for n in out))[:4]
 
     # Where a dungeon quest happens: "t" when it is taken inside the dungeon, "d" when its
     # work is done there, "h" when it is handed in there. Taken or handed in inside: the NPC or
@@ -1066,7 +1073,7 @@ def main(root, att_root=None, gdq_root=None):
     key_of = {}
     for key in by_dungeon:
         for qid in by_dungeon[key]:
-            key_of.setdefault(qid, key)
+            key_of.setdefault(qid, set()).add(key)
     for qid in sorted(used):
         q = quests[qid]
         who, area, x, y = starter(q)

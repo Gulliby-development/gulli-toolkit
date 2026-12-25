@@ -5680,6 +5680,16 @@ test("In Demand: the week's set is learned, the others wait, its dungeons come f
     eq((stateIn("ST", 96088)), "take")
     eq((stateIn("LBRS", 96075)), "take")
     eq(#ns.InDemandKeys(60), 0)
+    -- each set is in the list of every dungeon it sends to
+    for id, keys in pairs(ns.IN_DEMAND) do
+        for _, key in ipairs(keys) do eq((stateIn(key, id)), "take", id .. " in " .. key) end
+    end
+    -- and its page names the boss of the dungeon it is looked at from
+    for key, boss in pairs({ SCHOLO = "Darkmaster Gandling", STRATU = "Baron Rivendare", STRATL = "Grand Crusader Dathrohan" }) do
+        local _, e = stateIn(key, 96087)
+        local b = ns.QuestBosses(e, key)
+        eq(#b, 1, key); eq(b[1].name, boss)
+    end
     -- the quest page of another quest notes nothing
     GetQuestID = function() return 168 end
     W.Fire("QUEST_DETAIL")

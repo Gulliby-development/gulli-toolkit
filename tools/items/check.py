@@ -153,7 +153,7 @@ def status(item):
         spells = ", ".join(str(s) for s in sorted(gone_made()[item]))
         return "dead", "Atlas Treasury: every recipe that makes it is not in WoW Forever (%s)" % spells
     if item in ix["dead"]:
-        return "dead", "AllTheThings keeps it only commented out (not in WoW Forever yet)"
+        return "dead", "AllTheThings keeps it only commented out or as never given (not in WoW Forever yet)"
     if item in ix["questie"]:
         return "questie", "QuestieDB has a source for it"
     if item in ix["client"]:
