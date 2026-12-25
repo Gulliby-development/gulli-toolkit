@@ -729,7 +729,7 @@ end
 function ns.StopText(stop)
     if stop.book then return ns.BookStopText(stop) end
     local what = L["DO_" .. stop.kind:upper()]:format(questTitle(stop.quest))
-    local where = (stop.kind == "work" and not stop.at) and (stop.zone or "") or
+    local where = ((stop.kind == "work" and not stop.at) or stop.who == "") and (stop.zone or "") or
         (stop.zone and L.WHERE:format(stop.who, stop.zone) or stop.who)
     return what, where
 end
@@ -959,7 +959,11 @@ function ns.StepGuide()
     local key = stop and (stop.kind .. "@" .. stop.quest) or ""
     if key ~= ns.cdb.guide.last then
         ns.cdb.guide.last = key
-        if stop and stop.pin and pick.tier < 5 then ns.SetPin(stop) end
+        -- a stop with no place on a map: the pin of the stop before would lead astray
+        if not (stop and pick.tier < 5 and ns.SetPin(stop)) then
+            unpin()
+            ns.ClearTomTom()
+        end
     end
     ns.stop = stop
     if ns.RefreshTracker then ns.RefreshTracker() end

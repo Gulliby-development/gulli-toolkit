@@ -2025,7 +2025,11 @@ function ns.StepGuide()
         ns.ClearTomTom()
     elseif pick.key ~= g.last then
         g.last = pick.key
-        if pick.spot then ns.SetPin(pick) end
+        -- a customer with no known spot: the pin of the stop before would lead astray
+        if not (pick.spot and ns.SetPin(pick)) then
+            unpin()
+            ns.ClearTomTom()
+        end
     end
     ns.stop, ns.stops = pick, known
     if ns.RefreshTracker then ns.RefreshTracker() end

@@ -70,7 +70,7 @@ The game loads items from the server a moment after it is asked. Worth It asks f
 <details>
 <summary><b>Where does the list of class quests come from?</b></summary>
 
-From Wowhead's WoW Forever quest list (every class quest that gives an item), joined with the quest data of QuestieDB for the chains and the places. A few WoW Forever class quests Wowhead's list misses are added by hand (Furen's Armor, the Forever Call of Fire). The pieces of the tier 0.5 set that each of its four hand-ins gives come from the same list of sets as My BiS List (wowtbc.gg), since the quest data does not link WoW Forever's copies of these quests to their rewards. A quest that trainers of both sides give (such as Cenarion Aid, the start of the Sunken Temple quests) shows on both sides. Quests of raids WoW Forever has not opened yet (Zul'Gurub, Ahn'Qiraj, Molten Core, Blackwing Lair, Naxxramas) are left out until they open.
+From Wowhead's WoW Forever quest list (every class quest that gives an item), joined with the quest data of QuestieDB for the chains and the places. A few WoW Forever class quests Wowhead's list misses are added by hand (Furen's Armor, the Forever Call of Fire, the nine class books of Dire Maul for a Royal Seal of Eldre'Thalas). The pieces of the tier 0.5 set that each of its four hand-ins gives come from the same list of sets as My BiS List (wowtbc.gg), since the quest data does not link WoW Forever's copies of these quests to their rewards. A quest that trainers of both sides give (such as Cenarion Aid, the start of the Sunken Temple quests) shows on both sides. Quests of raids WoW Forever has not opened yet (Zul'Gurub, Ahn'Qiraj, Molten Core, Blackwing Lair, Naxxramas) are left out until they open.
 </details>
 
 <details>

@@ -134,7 +134,14 @@ MAX_LEVEL = 60
 CLASS_EXTRA = {
     97257: "Call of Fire for the Forever Horde shamans of Olariaan Swiftburn: Fire Totem",
     1782: "Furen's Armor, the warriors' Fire Hardened Mail chain: Fire Hardened Hauberk",
+    # The class books of Dire Maul, handed in at its library: a Royal Seal of Eldre'Thalas each
+    7498: "Garona: A Study on Stealth and Treachery, rogue", 7499: "Codex of Defense, warrior",
+    7500: "The Arcanist's Cookbook, mage", 7501: "The Light and How To Swing It, paladin",
+    7502: "Harnessing Shadows, warlock", 7503: "The Greatest Race of Hunters, hunter",
+    7504: "Holy Bologna, priest", 7505: "Frost Shock and You, shaman", 7506: "The Emerald Dream..., druid",
 }
+# A quest whose starting item drops in a dungeon that the data gives no spot for: quest -> area id
+START_ZONES = {q: 2557 for q in range(7498, 7507)}  # Dire Maul: any wing's bosses, the Dusty Tomes
 
 # Library books. Who takes the books back, Alliance then Horde: the librarians (Garion Wendell in
 # Stormwind, Owen Thadd in Undercity) and, for the level 60 books, the mage trainers beside them
@@ -300,6 +307,10 @@ def build(quests, npcs, objects, items, classq=()):
         pts = points(rec, spawns_key).get(zone) or []
         x, y = pts[0] if pts else (0, 0)
         return rec.get(name_key) or "", zone, x, y
+
+    def starter(qid, q):
+        # only the dungeon: the item that starts it has the quest's own name
+        return ("", START_ZONES[qid], 0, 0) if qid in START_ZONES else who(q, Q_STARTED_BY)
 
     def who(q, key):
         by = q.get(key) or {}
@@ -486,7 +497,7 @@ def build(quests, npcs, objects, items, classq=()):
         if len(by_side) > 1:
             sides[qid] = by_side
         rows[qid] = (q.get(Q_NAME) or "", LEVEL_FIX.get(qid, q.get(Q_LEVEL) or 0), q.get(Q_REQ_LEVEL) or 0, q.get(Q_RACES) or 0,
-                     q.get(Q_CLASSES) or 0, faction(q)) + who(q, Q_STARTED_BY) + who(q, Q_FINISHED_BY) + work(q, qid)
+                     q.get(Q_CLASSES) or 0, faction(q)) + starter(qid, q) + who(q, Q_FINISHED_BY) + work(q, qid)
     for spot in SPOTS:
         iid = spot["item"]
         if "npc" in spot:
