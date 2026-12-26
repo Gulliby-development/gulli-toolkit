@@ -64,6 +64,13 @@ def ground_ring(x, y):
     return 255, max(line, glow)
 
 
+def spot(x, y):
+    """A place at the minimap: a thin ring with a dark rim, nothing in the middle, where the game's own dot shows."""
+    r = ((x - 0.5) ** 2 + (y - 0.5) ** 2) ** 0.5
+    white = 1 - smooth(0.035, 0.055, abs(r - 0.42))
+    return round(255 * white), max(white, 0.7 * (1 - smooth(0.06, 0.08, abs(r - 0.42))))
+
+
 def ground_beam(x, y):
     """The foot of the column is at the bottom of the picture."""
     side = abs(x - 0.5) * 2
@@ -74,6 +81,7 @@ def ground_beam(x, y):
 GROUND = {
     "GroundDot": (64, 64, ground_dot),
     "GroundRing": (128, 128, ground_ring),
+    "Spot": (64, 64, spot),
     "GroundBeam": (32, 256, ground_beam),
 }
 

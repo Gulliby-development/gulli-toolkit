@@ -34,6 +34,10 @@ local function stub()
         if k == "GetText" then return function() return rawget(t, "_text") end end
         if k == "SetText" then return function(_, v) rawset(t, "_text", v) end end
         if k == "GetNumber" then return function() return tonumber(rawget(t, "_text")) or 0 end end
+        if k == "GetTexture" then return function() return rawget(t, "_tex") end end
+        if k == "SetTexture" then return function(_, v) rawset(t, "_tex", v) return true end end
+        if k == "GetVertexColor" then return function() return unpack(rawget(t, "_color") or { 1, 1, 1, 1 }) end end
+        if k == "SetVertexColor" then return function(_, ...) rawset(t, "_color", { ... }) end end
         if k == "SetScript" then return function(_, n, f) rawset(t, "_" .. n, f) end end
         if k == "HookScript" then return function(_, n, f) rawset(t, "_" .. n, f) end end
         if k == "GetScript" then return function(_, n) return rawget(t, "_" .. n) end end

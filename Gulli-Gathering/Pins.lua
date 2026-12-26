@@ -19,6 +19,7 @@ function ns.BandColor(band)
 end
 ns.BAND_ART = { always = ART .. "Always", often = ART .. "Often", rare = ART .. "Rare" }
 ns.ARROW = ART .. "Arrow"
+local SPOT = ART .. "Spot"
 function ns.BandText(band)
     local text = ns.Text("BAND_" .. band:upper())
     local c = ns.BandColor(band)
@@ -111,6 +112,51 @@ local function dot(d, size, color, alpha)
     d:SetVertexColor(BLACK[1], BLACK[2], BLACK[3], 0.85 * alpha)
     d.core:SetSize(size - 2, size - 2)
     d.core:SetVertexColor(color[1], color[2], color[3], alpha)
+end
+
+-- At the minimap a mark is only a ring: the game draws its yellow dot for what stands there now, and that dot must
+-- show inside. A stop of the loop is a bigger ring with the mark of what it gives; the next one has a gold ring round it.
+local function ringPool(layer)
+    return pooled(function()
+        local d = layer:CreateTexture(nil, "BORDER", nil, 1)
+        d:SetTexture(SPOT)
+        return d
+    end)
+end
+local function ring(d, size, color, alpha)
+    d:SetSize(size, size)
+    d:SetVertexColor(color[1], color[2], color[3], alpha)
+end
+local function stopRing(layer)
+    local m = CreateFrame("Frame", nil, layer)
+    m.ring, m.gold = m:CreateTexture(nil, "BORDER", nil, 2), m:CreateTexture(nil, "BORDER", nil, 1)
+    m.ring:SetTexture(SPOT)
+    m.gold:SetTexture(SPOT)
+    m.ring:SetPoint("CENTER")
+    m.gold:SetPoint("CENTER")
+    m.badge = S.Circle(m, 9, BLACK, "OVERLAY", 1)
+    m.badge:SetPoint("CENTER", m, "BOTTOMRIGHT", -2, 2)
+    m.mark = m:CreateTexture(nil, "OVERLAY", nil, 2)
+    m.mark:SetPoint("CENTER", m.badge, "CENTER")
+    function m:Look(node, state, size)
+        local band = ns.Band(node)
+        local c = state == "passed" and PASSED or ns.BandColor(band)
+        self:SetSize(size, size)
+        ring(self.ring, size, c, state == "passed" and 0.6 or 1)
+        ring(self.gold, size + 7, S.GOLD, 1)
+        self.gold:SetShown(state == "next")
+        local art = state ~= "passed" and ns.BAND_ART[band] or nil
+        self.badge:SetShown(art ~= nil)
+        self.mark:SetShown(art ~= nil)
+        if art then
+            local badge = max(9, size * 0.42)
+            self.badge:SetSize(badge, badge)
+            self.mark:SetSize(badge * 0.72, badge * 0.72)
+            self.mark:SetTexture(art)
+            self.mark:SetVertexColor(c[1], c[2], c[3], 1)
+        end
+    end
+    return m
 end
 
 -- Which loop shows --------------------------------------------------------------------------------------
@@ -519,11 +565,28 @@ local function mapSquare()
     return shape == "SQUARE"
 end
 
+-- Places closer than this on the minimap share one ring, in the colour of the best of them: many places near each
+-- other, or several herbs that take turns on one spot, would else lie over each other until nothing shows through.
+-- A stop takes them in too, but not one the player rode past while a place beside it is still open.
+local JOIN = 9
+local GIVES = { always = 6, often = 5, rare = 4, high = 3, never = 2, none = 1 }
+local function joined(out, p, band, taken, near)
+    for _, o in ipairs(out) do
+        if (o.p.east - p.east) ^ 2 + (o.p.north - p.north) ^ 2 < near * near and (o.state ~= "passed" or taken) then
+            if not o.stop and (o.taken and not taken or o.taken == taken and GIVES[band] > GIVES[o.band]) then
+                o.band, o.taken = band, taken
+            end
+            return true
+        end
+    end
+end
+
 -- The places and the stretches of the loop near the player, read again after a walk or a change.
-local function gather(map, east, north, view)
+local function gather(map, east, north, view, half)
     local reach, out, onLoop = view + LOOK_FAR, {}, {}
     local route, stops, following = loopOf(map)
     local run, now = following and ns.Loop() or nil, time()
+    local near = half > 0 and JOIN * view / half or 0 -- in yards
     if not following then route = nil end -- a loop nobody follows only shows on the world map
     for _, s in ipairs(following and stops or {}) do
         local p = s.place
@@ -535,7 +598,8 @@ local function gather(map, east, north, view)
     end
     for _, p in ipairs(R.Places(map)) do
         if not onLoop[p] and (p.east - east) ^ 2 + (p.north - north) ^ 2 < reach * reach and ns.Shows(p.node) then
-            out[#out + 1] = { p = p, taken = ns.JustTaken(p, now) }
+            local band, taken = ns.Band(p.node), ns.JustTaken(p, now) and true or false
+            if not joined(out, p, band, taken, near) then out[#out + 1] = { p = p, band = band, taken = taken } end
         end
     end
     local lines = {}
@@ -549,8 +613,32 @@ local function gather(map, east, north, view)
             end
         end
     end
-    mm.places, mm.lines, mm.map, mm.east, mm.north, mm.view = out, lines, map, east, north, view
+    mm.places, mm.lines, mm.map, mm.east, mm.north, mm.view, mm.half = out, lines, map, east, north, view, half
     mm.old = nil
+end
+
+-- What is left of a line outside the rings (spots: { x, y }, r their radius): a list of { x1, y1, x2, y2 }.
+function ns.CutLine(x1, y1, x2, y2, spots, r)
+    local dx, dy = x2 - x1, y2 - y1
+    local long = dx * dx + dy * dy
+    if long == 0 then return {} end
+    local gaps = {}
+    for _, s in ipairs(spots) do
+        local t = ((s[1] - x1) * dx + (s[2] - y1) * dy) / long
+        local off = (x1 + t * dx - s[1]) ^ 2 + (y1 + t * dy - s[2]) ^ 2
+        if off < r * r then
+            local side = ((r * r - off) / long) ^ 0.5
+            if t + side > 0 and t - side < 1 then gaps[#gaps + 1] = { t - side, t + side } end
+        end
+    end
+    table.sort(gaps, function(a, b) return a[1] < b[1] end)
+    local out, at = {}, 0
+    gaps[#gaps + 1] = { 1, 1 }
+    for _, g in ipairs(gaps) do
+        if g[1] > at then out[#out + 1] = { x1 + at * dx, y1 + at * dy, x1 + g[1] * dx, y1 + g[1] * dy } end
+        at = max(at, g[2])
+    end
+    return out
 end
 
 local function hideMini()
@@ -566,9 +654,10 @@ function ns.PaintMinimap()
     local map, east, north = ns.Here()
     local view = C_Minimap and C_Minimap.GetViewRadius and C_Minimap.GetViewRadius()
     if not (map and east and G.Readable(view) and type(view) == "number" and view > 0) then return hideMini() end
-    if mm.old ~= nil or mm.map ~= map or mm.view ~= view or mm.hidden
+    local half, square = (Minimap:GetWidth() or 0) / 2, mapSquare()
+    if mm.old ~= nil or mm.map ~= map or mm.view ~= view or mm.half ~= half or mm.hidden
         or (mm.east - east) ^ 2 + (mm.north - north) ^ 2 > (LOOK_FAR / 2) ^ 2 then
-        gather(map, east, north, view)
+        gather(map, east, north, view, half)
         mm.seen = nil
     end
     local facing
@@ -576,27 +665,26 @@ function ns.PaintMinimap()
         facing = GetPlayerFacing and GetPlayerFacing()
         if not (G.Readable(facing) and type(facing) == "number") then facing = nil end
     end
-    local half, square = (Minimap:GetWidth() or 0) / 2, mapSquare()
     -- a player who stands still costs nothing
     local seen = ("%.1f:%.1f:%.3f:%.1f:%s"):format(east, north, facing or 9, half, tostring(square))
     if seen == mm.seen then return end
     mm.seen, mm.hidden = seen, nil
     local farm = ns.FarmOpen and ns.FarmOpen()
-    local size, small = farm and 26 or 17, farm and 9 or 6
-    local stops, dots, lines = 0, 0, 0
+    local size, small = farm and 30 or 20, farm and 22 or 15
+    local stops, dots, lines, spots = 0, 0, 0, {}
     for _, o in ipairs(mm.places) do
         local x, y, inside = ns.OnMinimap(o.p.east - east, o.p.north - north, half, view, facing, square)
         if inside and o.stop then
             stops = stops + 1
+            spots[stops] = { x, y }
             local m = mm.stops(stops)
-            m:Size(o.state == "next" and size * 1.25 or size)
-            m:Look(o.p.node, o.state)
+            m:Look(o.p.node, o.state, size)
             m:ClearAllPoints()
             m:SetPoint("CENTER", Minimap, "CENTER", x, y)
         elseif inside then
             dots = dots + 1
             local d = mm.dots(dots)
-            dot(d, small, o.taken and PASSED or ns.BandColor(ns.Band(o.p.node)), o.taken and 0.35 or 0.9)
+            ring(d, small, o.taken and PASSED or ns.BandColor(o.band), o.taken and 0.3 or 0.8)
             d:ClearAllPoints()
             d:SetPoint("CENTER", Minimap, "CENTER", x, y)
         end
@@ -605,11 +693,11 @@ function ns.PaintMinimap()
         local x1, y1 = ns.OnMinimap(l[1][1] - east, l[1][2] - north, half, view, facing)
         local x2, y2 = ns.OnMinimap(l[2][1] - east, l[2][2] - north, half, view, facing)
         x1, y1, x2, y2 = ns.ClipLine(x1, y1, x2, y2, half * EDGE, square)
-        if x1 then
+        for _, c in ipairs(x1 and ns.CutLine(x1, y1, x2, y2, spots, size * 0.45) or {}) do
             lines = lines + 1
             for _, t in ipairs({ mm.dark(lines), mm.line(lines) }) do
-                t:SetStartPoint("CENTER", Minimap, x1, y1)
-                t:SetEndPoint("CENTER", Minimap, x2, y2)
+                t:SetStartPoint("CENTER", Minimap, c[1], c[2])
+                t:SetEndPoint("CENTER", Minimap, c[3], c[4])
             end
             mm.dark(lines):SetColorTexture(0.08, 0.05, 0.02, l[3] and 0.2 or 0.8)
             if l[3] then mm.line(lines):SetColorTexture(0.7, 0.68, 0.64, 0.4)
@@ -627,8 +715,8 @@ function ns.StartPins()
     -- a see-through farm map keeps its marks bright
     if layer.SetIgnoreParentAlpha then layer:SetIgnoreParentAlpha(true) end
     mm.layer = layer
-    mm.dark, mm.line, mm.dots = linePool(layer, 3.5, 1), linePool(layer, 1.75, 2), dotPool(layer)
-    mm.stops = pooled(function() return ns.StopMark(layer) end)
+    mm.dark, mm.line, mm.dots = linePool(layer, 3.5, 1), linePool(layer, 1.75, 2), ringPool(layer)
+    mm.stops = pooled(function() return stopRing(layer) end)
     local wait = 0
     layer:SetScript("OnUpdate", function(_, elapsed)
         wait = wait - (elapsed or 0)
@@ -648,7 +736,8 @@ end
 function ns.MapMarks()
     local function count(pool) local n = 0; for _, t in ipairs(pool and pool.list or {}) do if t:IsShown() then n = n + 1 end end return n end
     return { stops = count(wm.stops), dots = count(wm.dots), lines = count(wm.line), top = wm.top, low = wm.low, stop = wm.stops and wm.stops.list },
-        { stops = count(mm.stops), dots = count(mm.dots), lines = count(mm.line) }
+        { stops = count(mm.stops), dots = count(mm.dots), lines = count(mm.line), stop = mm.stops and mm.stops.list, dot = mm.dots and mm.dots.list,
+          line = mm.line and mm.line.list }
 end
 
 -- Tooltips of the game world ---------------------------------------------------------------------------------------
