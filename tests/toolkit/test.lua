@@ -3072,6 +3072,123 @@ test("sound follows the device: one restart per change, only on the system defau
     Sound_GameSystem_RestartSoundSystem, C_VoiceChat, C_Timer = nil, nil, nil
 end)
 
+test("combat log by itself: on in a raid, off outside, only a log of ours, and a word when advanced is off", function()
+    local ns = tweakNs()
+    local CL = ns.CombatLog
+    local cv, inside, kind, logging, ghost, refuse, calls = { advancedCombatLogging = "1" }, false, "none", false, false, false, 0
+    local timers, toasts = {}, {}
+    GetCVar = function(k) return cv[k] end
+    SetCVar = function(k, v) cv[k] = tostring(v) return true end
+    IsInInstance = function() return inside, kind end
+    UnitIsGhost = function() return ghost end
+    C_ChatInfo = { IsLoggingCombat = function() return logging, true end }
+    LoggingCombat = function(on)
+        calls = calls + 1
+        if refuse then return nil end
+        if on ~= nil then logging = on end
+        return logging
+    end
+    C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end }
+    ns.Skin.Toast = function(o) toasts[#toasts + 1] = o end
+    local function settle() local list = timers; timers = {}; for _, fn in ipairs(list) do fn() end end
+    local function go(k)
+        inside, kind = k ~= "none", k
+        CL.OnEvent(nil, "PLAYER_ENTERING_WORLD"); settle()
+    end
+    -- in, out, in again
+    ns.SetTweak("combatLog", true)
+    eq(logging, false, "nothing outside"); eq(#toasts, 0, "advanced is on: no word")
+    go("raid"); eq(logging, true, "a raid starts it")
+    go("none"); eq(logging, false, "leaving stops it")
+    go("raid"); eq(logging, true, "and in again")
+    -- a loading screen inside changes nothing
+    local n = calls
+    go("raid"); eq(calls, n)
+    -- a wipe: the ghost outside keeps the log, alive outside ends it
+    ghost = true; go("none"); eq(logging, true, "a ghost runs back")
+    ghost = false; CL.OnEvent(nil, "PLAYER_UNGHOST"); settle(); eq(logging, false)
+    -- dungeons and raids by their own switches
+    go("party"); eq(logging, false, "dungeons are off at first")
+    ns.SetTweakOpt("combatLog", "dungeon", true); eq(logging, true, "at once, inside")
+    ns.SetTweakOpt("combatLog", "dungeon", false); eq(logging, false)
+    go("raid"); ns.SetTweakOpt("combatLog", "raid", false); eq(logging, false)
+    ns.SetTweakOpt("combatLog", "raid", true); eq(logging, true)
+    go("pvp"); eq(logging, false, "a battleground is neither")
+    -- a log the player started stays
+    logging = true
+    go("raid"); go("none"); eq(logging, true, "not ours to stop")
+    ns.SetTweak("combatLog", false); eq(logging, true)
+    logging = false
+    ns.SetTweak("combatLog", true)
+    -- stopped by hand inside: nothing to stop later, and the player's next own log stays
+    go("raid"); logging = false; go("none"); logging = true; go("none"); eq(logging, true)
+    logging = false
+    -- the game refuses a call that comes too soon: tried again, but not for ever
+    refuse = true; go("raid"); eq(logging, false)
+    refuse = false; settle(); eq(logging, true, "the second try")
+    refuse = true; go("none"); for _ = 1, 20 do settle() end
+    eq(#timers, 0, "it gives up"); eq(logging, true)
+    refuse = false; go("none"); eq(logging, false, "the next loading screen does it")
+    -- a /reload inside: a new start of the tweaks still knows the log is ours
+    go("raid")
+    local t = ns.Tweak("combatLog")
+    t.running = false
+    inside, kind = false, "none"          -- the login does not know the place yet
+    ns.StartTweaks(); eq(logging, true, "no look at login")
+    go("raid"); eq(logging, true)
+    go("none"); eq(logging, false, "still ours after the reload")
+    -- switched off inside
+    go("raid"); ns.SetTweak("combatLog", false); eq(logging, false)
+    -- advanced logging off: a word at the switch, once more a session at most, none at login
+    go("none"); cv.advancedCombatLogging = "0"
+    ns.SetTweak("combatLog", true); eq(#toasts, 1, "at the switch")
+    go("raid"); eq(#toasts, 1, "not twice")
+    t.running, CL.state.told = false, false
+    ns.StartTweaks(); eq(#toasts, 1, "not at login")
+    go("raid"); eq(#toasts, 2, "but in the raid"); go("none"); go("raid"); eq(#toasts, 2)
+    -- its button turns the setting on, and our log starts anew with it
+    n = calls
+    toasts[2].buttons[1].onClick()
+    eq(cv.advancedCombatLogging, "1")
+    CL.OnEvent(nil, "CVAR_UPDATE", "advancedCombatLogging", "1")
+    eq(calls, n + 2, "off and on"); eq(logging, true)
+    -- the player's own value comes back with the tweak off
+    ns.SetTweak("combatLog", false)
+    eq(cv.advancedCombatLogging, "0"); eq(logging, false)
+    -- the player's own /combatlog inside: the running log is theirs, a stopped one stays off
+    cv.advancedCombatLogging = "1"
+    local function hand(on) LoggingCombat(on); CL.OnOther(on) end
+    ns.SetTweak("combatLog", true); go("raid"); eq(logging, true)
+    hand(false); hand(true); go("none"); eq(logging, true, "theirs is never stopped")
+    hand(false); go("raid"); eq(logging, true)
+    hand(false); go("raid"); eq(logging, false, "stopped by hand: a reload keeps it off")
+    ghost = true; go("none"); ghost = false; go("raid"); eq(logging, false, "a wipe too")
+    go("none"); go("raid"); eq(logging, true, "until the player leaves")
+    refuse = true; hand(false); refuse = false
+    go("none"); eq(logging, false, "a refused call of theirs changes nothing")
+    -- the game refuses the new start after the setting went on: it is tried again
+    go("raid"); refuse = true
+    CL.OnEvent(nil, "CVAR_UPDATE", "advancedCombatLogging", "1")
+    refuse = false; n = calls; settle()
+    eq(calls, n + 2, "off and on after the wait"); eq(logging, true)
+    -- a login after the game was left drops an old mark
+    logging = false; inside, kind = false, "none"
+    CL.OnEvent(nil, "PLAYER_ENTERING_WORLD", true); logging = true; settle()
+    eq(logging, true, "started before our look: not ours"); logging = false
+    -- the notice goes with the tweak, and its button does nothing then
+    cv.advancedCombatLogging = "0"
+    local gone = false
+    ns.Skin.Toast = function(o) toasts[#toasts + 1] = o; return { Dismiss = function() gone = true end } end
+    ns.SetTweak("combatLog", false); ns.SetTweak("combatLog", true); ns.SetTweak("combatLog", false)
+    eq(gone, true); toasts[#toasts].buttons[1].onClick(); eq(cv.advancedCombatLogging, "0")
+    n = #toasts
+    -- a client without the setting or the function: no word, no error
+    cv.advancedCombatLogging, LoggingCombat, C_ChatInfo = nil, nil, nil
+    ns.SetTweak("combatLog", true); go("raid"); eq(#toasts, n)
+    ns.SetTweak("combatLog", false)
+    GetCVar, SetCVar, IsInInstance, UnitIsGhost, C_Timer = nil, nil, nil, nil, nil
+end)
+
 test("appearance collector: new looks get a line and keep junk selling away, by its switches", function()
     local ns = tweakNs()
     -- item 1: new look; 2: a known look from another item; 3: another class's; 4: known
