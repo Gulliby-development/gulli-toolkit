@@ -9,6 +9,7 @@ local floor, max, min, sqrt = math.floor, math.max, math.min, math.sqrt
 
 local ART = "Interface\\AddOns\\Gulli-Gathering\\Art\\"
 local BLACK = { 0.03, 0.02, 0.01, 1 }
+local PLAIN = { 1, 1, 1 }
 local PASSED = { 0.42, 0.40, 0.37, 1 }
 
 -- What a node gives the skill, as a colour (the quest log's steps) and as a shape.
@@ -292,45 +293,91 @@ local function build(map)
     return true
 end
 
--- The two small panels over the map: what shows, and the loop with the way to follow it.
-local function panel(parent, width, height)
+-- Over the map: the bar of what shows, and the loop with the way to follow it.
+local function over(parent, width, height)
     local p = CreateFrame("Frame", nil, parent)
     p:SetSize(width, height)
     p:SetFrameLevel(wm.layer:GetFrameLevel() + 60)
     p:EnableMouse(true)
-    S.HudPanel(p)
     return p
 end
+-- The bar has no words: each switch is an icon, and its tooltip says the rest. A mark of ours (glyph) is tinted.
+local BAR, CELL, ICON = 34, 32, 26
 local SHOW = {
-    { key = "herb", kind = true, icon = ns.KINDS.herb.icon, text = function() return L.MAP_HERBS end },
-    { key = "ore", kind = true, icon = ns.KINDS.ore.icon, text = function() return L.MAP_ORE end },
-    { key = "mapLoop", icon = "Interface\\Icons\\INV_Misc_Map_01", text = function() return L.MAP_LOOP end },
-    { key = "high", icon = "Interface\\Icons\\INV_Misc_Flower_02", text = function() return L.MAP_HIGH end },
+    { key = "herb", kind = true, icon = "Interface\\Icons\\INV_Misc_Flower_02", text = "MAP_HERBS", tip = "TIP_MAP_KIND" },
+    { key = "ore", kind = true, icon = "Interface\\Icons\\INV_Ore_Copper_01", text = "MAP_ORE", tip = "TIP_MAP_KIND" },
+    { key = "mapLoop", icon = ART .. "Loop", glyph = true, text = "MAP_LOOP", tip = "TIP_MAPLOOP" },
+    { key = "high", icon = ART .. "Lock", glyph = true, text = "MAP_HIGH", tip = "TIP_HIGH" },
 }
+local function isOn(o)
+    if o.kind then return ns.MapKind(o.key) end
+    return ns.db[o.key] ~= false
+end
+local function showTip(b)
+    if not GameTooltip then return end
+    local g, m, t = S.GOLD, S.MUTED, S.TEXT
+    GameTooltip:SetOwner(b, "ANCHOR_BOTTOMLEFT")
+    GameTooltip:SetText(ns.Text(b.show.text), g[1], g[2], g[3])
+    GameTooltip:AddLine(ns.Text(b.show.tip), m[1], m[2], m[3], true)
+    GameTooltip:AddLine(isOn(b.show) and L.MAP_ON or L.MAP_OFF, t[1], t[2], t[3], true)
+    -- a loop the player follows or picked is on the map whatever the switch says
+    local map = wm.map:GetMapID()
+    if b.show.key == "mapLoop" and (ns.Following() and ns.cdb.loop.map == map or ns.picked and ns.picked.map == map) then
+        GameTooltip:AddLine(L.MAP_LOOP_STAYS, m[1], m[2], m[3], true)
+    end
+    GameTooltip:Show()
+end
+local function showButton(parent, o)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(CELL, BAR)
+    b.show = o
+    b.light = b:CreateTexture(nil, "BACKGROUND", nil, 1)
+    b.light:SetPoint("TOPLEFT", 1, -1)
+    b.light:SetPoint("BOTTOMRIGHT", -1, 1)
+    b.light:SetColorTexture(1, 0.925, 0.784, 0.10)
+    b.light:Hide()
+    b.icon = S.IconBox(b, ICON, o.icon)
+    b.icon:SetPoint("CENTER")
+    b.off = b.icon:CreateTexture(nil, "OVERLAY")
+    b.off:SetTexture(ART .. "Off")
+    b.off:SetAllPoints()
+    b.off:SetVertexColor(S.MUTED[1], S.MUTED[2], S.MUTED[3], 1)
+    -- on: in full colour in a gold rim; off: grey with a slash over it
+    function b:Look()
+        local on = isOn(o)
+        local c, tex = o.glyph and S.TEXT or PLAIN, self.icon.tex
+        self.icon:SetRim(on)
+        self.off:SetShown(not on)
+        if tex.SetDesaturated then tex:SetDesaturated(not on) end
+        tex:SetVertexColor(c[1], c[2], c[3], on and 1 or 0.45)
+    end
+    b:SetScript("OnClick", function(self)
+        if o.kind then ns.ToggleMapKind(o.key) else ns.SetPref(o.key, not isOn(o)) end
+        self:Look()
+        if self:IsMouseOver() then showTip(self) end
+    end)
+    b:SetScript("OnEnter", function(self) self.light:Show(); showTip(self) end)
+    b:SetScript("OnLeave", function(self)
+        self.light:Hide()
+        if GameTooltip then GameTooltip:Hide() end
+    end)
+    return b
+end
 local function buildPanels()
     local box = wm.map.ScrollContainer
-    local top = panel(box, 200, 12 + #SHOW * 30)
-    top:SetPoint("TOPRIGHT", box, "TOPRIGHT", -8, -44) -- under the game's own two buttons
-    top.rows = {}
-    for i, o in ipairs(SHOW) do
-        local r = CreateFrame("Frame", nil, top)
-        r:SetSize(184, 28)
-        r:SetPoint("TOPLEFT", 8, -6 - (i - 1) * 30)
-        r.icon = S.IconBox(r, 20, o.icon)
-        r.icon:SetPoint("LEFT", 2, 0)
-        r.text = S.Text(r, 13, S.TEXT)
-        r.text:SetPoint("LEFT", r.icon, "RIGHT", 8, 0)
-        r.text:SetText(o.text())
-        r.switch = S.MiniSwitch(r)
-        r.switch:SetPoint("RIGHT", 2, 0)
-        r.switch:SetScript("OnClick", function()
-            if o.kind then return ns.ToggleMapKind(o.key) end
-            ns.SetPref(o.key, ns.db[o.key] == false)
-        end)
-        r.key, r.kind = o.key, o.kind == true
-        top.rows[i] = r
-    end
-    local low = panel(box, 330, 48)
+    -- in the very corner of the map, so only the corner that lies on the map is round
+    local top = over(box, 0, BAR)
+    top:SetPoint("TOPRIGHT", box, "TOPRIGHT", 0, 0)
+    S.Box(top, S.HUD_GLASS, S.GLASS_EDGE, S.R_LG, "bottomleft")
+    S.HeadArt(top)
+    top.buttons = {}
+    for i, o in ipairs(SHOW) do top.buttons[i] = showButton(top, o) end
+    -- what grows here on the left of it, how it shows on the right
+    top.line = top:CreateTexture(nil, "ARTWORK")
+    top.line:SetColorTexture(1, 0.925, 0.784, 0.16)
+    top.line:SetSize(1, BAR - 14)
+    local low = over(box, 330, 48)
+    S.HudPanel(low)
     low:SetPoint("BOTTOMLEFT", box, "BOTTOMLEFT", 8, 8)
     low.text = S.Text(low, 13, S.TEXT)
     low.text:SetPoint("LEFT", 12, 0)
@@ -354,22 +401,25 @@ local function paintPanels(route, stops, following)
     if not wm.top then buildPanels() end
     local top, low = wm.top, wm.low
     top:Show()
-    local width, y = 0, -6
-    for _, r in ipairs(top.rows) do
+    local x, kinds = 4, false
+    top.line:Hide()
+    for _, b in ipairs(top.buttons) do
         -- a kind the character does not gather has no marks to switch
-        local there = not r.kind or ns.KindThere(r.key)
-        r:SetShown(there)
+        local there = not b.show.kind or ns.KindThere(b.show.key)
+        b:SetShown(there)
         if there then
-            if r.kind then r.switch:SetChecked(ns.MapKind(r.key)) else r.switch:SetChecked(ns.db[r.key] ~= false) end
-            r:SetPoint("TOPLEFT", 8, y)
-            y = y - 30
-            width = max(width, r.text:GetStringWidth() or 0)
+            if kinds and not b.show.kind then
+                top.line:SetPoint("LEFT", x + 3, 0)
+                top.line:Show()
+                x = x + 7
+            end
+            kinds = b.show.kind == true
+            b:SetPoint("LEFT", x, 0)
+            b:Look()
+            x = x + CELL
         end
     end
-    top:SetHeight(6 - y)
-    width = floor(width) + 90
-    top:SetWidth(width + 16)
-    for _, r in ipairs(top.rows) do r:SetWidth(width) end
+    top:SetWidth(x + 4)
     low:SetShown(route ~= nil)
     if not route then return end
     low.text:SetText(S.Emph(L.LOOP_LINE:format(#stops, ns.LapMinutes(route.length))))
