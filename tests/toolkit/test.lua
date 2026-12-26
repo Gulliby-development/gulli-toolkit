@@ -3155,9 +3155,36 @@ test("combat log by itself: on in a raid, off outside, only a log of ours, and a
     -- the player's own value comes back with the tweak off
     ns.SetTweak("combatLog", false)
     eq(cv.advancedCombatLogging, "0"); eq(logging, false)
+    -- the player's own /combatlog inside: the running log is theirs, a stopped one stays off
+    cv.advancedCombatLogging = "1"
+    local function hand(on) LoggingCombat(on); CL.OnOther(on) end
+    ns.SetTweak("combatLog", true); go("raid"); eq(logging, true)
+    hand(false); hand(true); go("none"); eq(logging, true, "theirs is never stopped")
+    hand(false); go("raid"); eq(logging, true)
+    hand(false); go("raid"); eq(logging, false, "stopped by hand: a reload keeps it off")
+    ghost = true; go("none"); ghost = false; go("raid"); eq(logging, false, "a wipe too")
+    go("none"); go("raid"); eq(logging, true, "until the player leaves")
+    refuse = true; hand(false); refuse = false
+    go("none"); eq(logging, false, "a refused call of theirs changes nothing")
+    -- the game refuses the new start after the setting went on: it is tried again
+    go("raid"); refuse = true
+    CL.OnEvent(nil, "CVAR_UPDATE", "advancedCombatLogging", "1")
+    refuse = false; n = calls; settle()
+    eq(calls, n + 2, "off and on after the wait"); eq(logging, true)
+    -- a login after the game was left drops an old mark
+    logging = false; inside, kind = false, "none"
+    CL.OnEvent(nil, "PLAYER_ENTERING_WORLD", true); logging = true; settle()
+    eq(logging, true, "started before our look: not ours"); logging = false
+    -- the notice goes with the tweak, and its button does nothing then
+    cv.advancedCombatLogging = "0"
+    local gone = false
+    ns.Skin.Toast = function(o) toasts[#toasts + 1] = o; return { Dismiss = function() gone = true end } end
+    ns.SetTweak("combatLog", false); ns.SetTweak("combatLog", true); ns.SetTweak("combatLog", false)
+    eq(gone, true); toasts[#toasts].buttons[1].onClick(); eq(cv.advancedCombatLogging, "0")
+    n = #toasts
     -- a client without the setting or the function: no word, no error
     cv.advancedCombatLogging, LoggingCombat, C_ChatInfo = nil, nil, nil
-    ns.SetTweak("combatLog", true); go("raid"); eq(#toasts, 2)
+    ns.SetTweak("combatLog", true); go("raid"); eq(#toasts, n)
     ns.SetTweak("combatLog", false)
     GetCVar, SetCVar, IsInInstance, UnitIsGhost, C_Timer = nil, nil, nil, nil, nil
 end)
