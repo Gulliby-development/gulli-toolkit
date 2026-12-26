@@ -115,6 +115,12 @@ local function sw(key)
              function(on) ns.SetPref(key, on and true or false) end, icon = ns.OPT_ICON[key], key = key }
 end
 
+-- The same for the game's profession window (Window.lua): on by itself, on or off by the player.
+local function windowSwitch(key)
+    return { L["P_" .. key], nil, function() return ns.WindowOn(key) end,
+             function(on) ns.SetWindowPref(key, on) end, icon = ns.OPT_ICON[key], key = key }
+end
+
 -- The place of a value in a list of steps: the last one not above it.
 local function listAt(list, v, fallback)
     local at = nil
@@ -226,6 +232,8 @@ local function rowsCard(parent, title, rows)
         local o = { label = short or r[1], tip = tip, icon = r.icon, control = r.control }
         if not r.control then o.get, o.set = r[3], r[4] end
         local cell = S.SettingCell(card.body, o)
+        -- why a switch is off by itself, under what it does
+        function cell.Explain(why) o.tip = why and (tip .. "\n" .. why) or tip end
         local switch = not r.control and cell.switch or nil
         cell.Refresh = function() if switch then switch:SetChecked(o.get() == true) end end
         cell:SetPoint("TOPLEFT", 0, -y)
@@ -378,6 +386,8 @@ local function buildSettings(box)
     add(2, rowsCard(cols[2], L.SIDE_DE, { sw("disenchant") }))
     -- the craft bar on the screen while a batch of crafts runs
     add(2, rowsCard(cols[2], L.SIDE_BAR, { sw("bar"), sw("barHide"), sw("barOne") }))
+    -- the figures in the game's own profession window
+    add(2, rowsCard(cols[2], L.SIDE_WINDOW, { windowSwitch("winList"), windowSwitch("winBlock") }))
 
     -- the run log: what the plan promised against what the run really did
     local log = S.Card(cols[1], L.SIDE_LOG)
@@ -405,7 +415,7 @@ local function buildSettings(box)
 end
 
 -- The settings that need auction prices.
-local AH_SWITCH = { buyAH = true, sellAH = true, neutral = true, freshOnly = true, disenchant = true }
+local AH_SWITCH = { buyAH = true, sellAH = true, neutral = true, freshOnly = true, disenchant = true, winList = true, winBlock = true }
 local AH_STEP = { maxBuy = true, chance = true, maxSell = true, minGain = true }
 
 local function refreshSettings()
@@ -418,6 +428,11 @@ local function refreshSettings()
         local ah = idle(k)
         local on = P[k]
         if ns.BAR_KEYS[k] then on = ns.BarPref(k) end
+        if ns.WIN_KEYS[k] then
+            local why
+            on, why = ns.WindowOn(k)
+            ui.rows[k].Explain(why)
+        end
         c:SetChecked(not ah and on and true or false)
         c:SetEnabled(not ah)
     end
@@ -2552,6 +2567,8 @@ end
 -- player's own changes recalculate in steps, and bags or prices only mark the result outdated.
 function ns.Rebuild(flash, why)
     local v = ns.view
+    -- the figures in the game's profession window follow the same bags, prices and settings
+    ns.WindowDirty()
     if why == "open" then
         -- nothing new: the last result stays
     elseif why == "event" then

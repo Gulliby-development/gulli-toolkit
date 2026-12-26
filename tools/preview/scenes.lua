@@ -899,6 +899,50 @@ S.craftprofit.barlong = cpBar(63, 200, 36)
 S.craftprofit.barstop = cpBar(12, 40, 3, "stop")
 S.craftprofit.bardone = cpBar(40, 40, 3, "done")
 
+-- The game's own profession window with our figures in it: a rough stand-in for its frame, its
+-- recipe list and the chosen recipe's page, with the sizes of the client's.
+local function cpWindow(restyled)
+    return { spec = S.craftprofit.default.spec, before = S.craftprofit.default.before, crop = "ProfessionsFrame",
+        open = function(ns, W)
+            local K = ns.Skin
+            local pf = CreateFrame("Frame", "ProfessionsFrame", UIParent)
+            ProfessionsFrame = pf
+            pf:SetSize(690, 420); pf:SetPoint("CENTER")
+            K.Box(pf, { 0.13, 0.11, 0.09, 1 }, K.EDGE)
+            local page = CreateFrame("Frame", nil, pf)
+            page:SetAllPoints()
+            pf.CraftingPage = page
+            local rows, nodes = {}, {}
+            local names = { { 101, "Bolt of Silk Cloth" }, { 102, "Azure Silk Hood" }, { 103, "Silk Headband with a Long Name" }, { 104, "Crimson Silk Vest" } }
+            for i, r in ipairs(names) do
+                local row = CreateFrame("Button", nil, page)
+                row:SetSize(250, 20); row:SetPoint("TOPLEFT", 14, -40 - i * 20)
+                row.Label = K.Text(row, 12)
+                row.Label:SetWordWrap(false); row.Label:SetPoint("LEFT", 30, 0)
+                row.Label:SetText(r[2]); row.Label:SetWidth(math.min(210, row.Label:GetStringWidth()))
+                row.Count = K.Text(row, 12); row.Count:SetPoint("LEFT", row.Label, "RIGHT", 0, 0)
+                row.Count:SetText(i == 1 and " [50] " or "")
+                row.LockedIcon = CreateFrame("Frame", nil, row); row.LockedIcon:Hide()
+                rows[i], nodes[i] = row, { GetData = function() return { recipeInfo = { recipeID = r[1] } } end }
+            end
+            page.RecipeList = { ScrollBox = { ForEachFrame = function(_, fn) for i, row in ipairs(rows) do fn(row, nodes[i]) end end } }
+            local form = CreateFrame("Frame", nil, page)
+            form:SetSize(360, 380); form:SetPoint("TOPLEFT", 300, -30)
+            K.Box(form, { 0.2, 0.17, 0.13, 1 }, K.EDGE)
+            form.Reagents = CreateFrame("Frame", nil, form)
+            form.Reagents:SetSize(300, 130); form.Reagents:SetPoint("TOPLEFT", 20, -70)
+            local t = K.Text(form, 16); t:SetPoint("TOPLEFT", 20, -20); t:SetText("Bolt of Silk Cloth")
+            local g = K.Text(form.Reagents, 12); g:SetPoint("TOPLEFT"); g:SetText("200/4 Silk Cloth")
+            form.GetRecipeInfo = function() return { recipeID = 101 } end
+            page.SchematicForm = form
+            if restyled then ns.WindowRestyled = function() return true end end
+            W.Fire("MERCHANT_SHOW"); W.Fire("TRADE_SKILL_SHOW"); W.RunTimers()
+            ns.WindowDirty(); W.RunTimers(); W.RunTimers()
+        end }
+end
+S.craftprofit.window = cpWindow()
+S.craftprofit.windowellesmere = cpWindow(true)
+
 S.craftprofit.prompt = { spec = S.craftprofit.default.spec, before = S.craftprofit.default.before,
     open = function(ns, W) W.Fire("MERCHANT_SHOW"); W.Fire("TRADE_SKILL_SHOW"); W.RunTimers(); ns.Toggle() end }
 S.craftprofit.busy = { spec = S.craftprofit.default.spec, before = S.craftprofit.default.before,

@@ -149,6 +149,7 @@ function Fake(spec)
         GetItemIconByID = function(id) return W.items[id] and W.items[id].icon or ("icon" .. id) end,
         GetItemInfo = function(id)
             local it = W.items[id] or {}
+            if it.pending then return nil end
             return it.name or ("Item" .. id), nil, it.quality or 1, it.ilvl, nil, nil, nil, nil, nil, nil, it.sell or 0, it.class, nil, it.bind or 0
         end,
         GetItemInfoInstant = function(id)
@@ -359,7 +360,7 @@ function Fake(spec)
 end
 
 function Load()
-    return W.Load("Gulli-CraftProfit", { "Locales.lua", "Data.lua", "Book.lua", "Core.lua", "Scan.lua", "Sim.lua", "Pin.lua", "Mail.lua", "Bar.lua", "Skin.lua", "UI.lua", "SimUI.lua", "PinUI.lua", "BarUI.lua" })
+    return W.Load("Gulli-CraftProfit", { "Locales.lua", "Data.lua", "Book.lua", "Core.lua", "Scan.lua", "Sim.lua", "Pin.lua", "Mail.lua", "Bar.lua", "Window.lua", "Skin.lua", "UI.lua", "SimUI.lua", "PinUI.lua", "BarUI.lua", "WindowUI.lua" })
 end
 
 -- Calls a frame's script as a click or a press would.

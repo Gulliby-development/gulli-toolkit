@@ -40,9 +40,13 @@ ns.DEFAULTS = {
     bar = false, -- the craft bar shows a batch of crafts on the screen (Bar.lua)
     barHide = true, -- the game's own cast bar hides while it does
     barOne = false, -- one craft alone gets the bar too
+    -- in the game's profession window: "auto" (on while no other addon shows the same), "on", "off"
+    winList = "auto", -- the profit of each recipe in the list
+    winBlock = "auto", -- cost, profit and ROI of the chosen recipe
 }
 -- Settings that change no plan: the window only redraws.
-ns.NO_PLAN = { guard = true, side = true, ahead = true, autoPin = true, bar = true, barHide = true, barOne = true }
+ns.NO_PLAN = { guard = true, side = true, ahead = true, autoPin = true, bar = true, barHide = true, barOne = true,
+              winList = true, winBlock = true }
 
 ns.CUT, ns.NEUTRAL_CUT = 0.05, 0.15
 ns.FRESH_DAYS = 3
@@ -2014,35 +2018,40 @@ local function learnedSet(state)
     return k
 end
 
+-- One craft of a recipe now: what its reagents cost, what it sells for and where, the profit, and
+-- how many the own stock makes. nil when a reagent is not to be had. `known`: the recipes that may
+-- make reagents (ns.LearnedSet), `st`: the own stock (ns.Stock).
+local function craftRow(state, P, st, known, rid)
+    local r = state.recipes[rid]
+    local cost = reagentCost(state, P, st, known, rid)
+    -- another profession's recipe only makes reagents here; it is no craft of this one
+    if cost >= math.huge or r.other then return nil end
+    local value, how = 0, "vendor"
+    if r.out then value, how = ns.SellValue(state, P, r.out, 0) end
+    value = value * (r.count or 1)
+    local can = math.huge
+    for id, n in pairs(r.r) do can = math.min(can, math.floor(left(st, id) / n)) end
+    can = math.min(can, ns.CdLeft(state, r))
+    -- a tool the bags do not hold: the game crafts none
+    local tool
+    for _, id in ipairs(r.tools or {}) do
+        local s = st[id]
+        if not (s and s.bags > 0) then tool = tool or {}; tool[#tool + 1] = id end
+    end
+    if r.toolBlocked then tool = tool or {} end
+    if tool then can = 0 end
+    return { recipe = rid, name = r.name, cost = cost, value = value, how = how,
+             profit = value - cost, can = can == math.huge and 0 or can, cd = r.cd, cdReady = r.cdReady,
+             tool = tool,
+             color = ns.Color(r, state.skill), stale = ((state.items[r.out] or {}).age or 0) > ns.FRESH_DAYS }
+end
+ns.CraftRow, ns.LearnedSet = craftRow, learnedSet
+
 -- Learned recipes by profit per craft, with how many the own stock makes.
 function ns.Crafts(state, P)
     local known, st = learnedSet(state), ns.Stock(state, P)
     local rows = {}
-    for rid in pairs(known) do
-        local r = state.recipes[rid]
-        local cost = reagentCost(state, P, st, known, rid)
-        local value, how = 0, "vendor"
-        if r.out then value, how = ns.SellValue(state, P, r.out, 0) end
-        value = value * (r.count or 1)
-        local can = math.huge
-        for id, n in pairs(r.r) do can = math.min(can, math.floor(left(st, id) / n)) end
-        can = math.min(can, ns.CdLeft(state, r))
-        -- a tool the bags do not hold: the game crafts none
-        local tool
-        for _, id in ipairs(r.tools or {}) do
-            local s = st[id]
-            if not (s and s.bags > 0) then tool = tool or {}; tool[#tool + 1] = id end
-        end
-        if r.toolBlocked then tool = tool or {} end
-        if tool then can = 0 end
-        -- another profession's recipe only makes reagents here; it is no row of this list
-        if cost < math.huge and not r.other then
-            rows[#rows + 1] = { recipe = rid, name = r.name, cost = cost, value = value, how = how,
-                                profit = value - cost, can = can == math.huge and 0 or can, cd = r.cd, cdReady = r.cdReady,
-                                tool = tool,
-                                color = ns.Color(r, state.skill), stale = ((state.items[r.out] or {}).age or 0) > ns.FRESH_DAYS }
-        end
-    end
+    for rid in pairs(known) do rows[#rows + 1] = craftRow(state, P, st, known, rid) end
     table.sort(rows, function(a, b) if a.profit ~= b.profit then return a.profit > b.profit end return a.name < b.name end)
     return rows
 end
@@ -2374,6 +2383,8 @@ function ns.BusyKind() return job and jobKind or nil end
 function ns.Rebuild(flash, why)
     ns.Recalc(flash)
     if ns.Refresh then ns.Refresh() end
+    -- the figures in the game's profession window follow the same bags, prices and settings
+    if ns.WindowDirty then ns.WindowDirty() end
 end
 
 -- The stops of the chosen leg (the current run for the first one); none for an unknown leg.
@@ -2428,6 +2439,8 @@ function ns.SetPref(key, value)
     if ns.sim and ns.SIM_FIXED[key] ~= nil then return end
     -- the craft bar's switches are the player's own, in the simulation too
     if ns.BAR_KEYS[key] then return ns.SetBarPref(key, value) end
+    -- the switches of the game's profession window are the player's own too
+    if ns.WIN_KEYS[key] then return ns.SetWindowPref(key, value) end
     -- a pinned route keeps its target
     if key == "target" and ns.view.pin and not ns.sim then return end
     ns.SavedPrefs()[key] = value
@@ -2507,6 +2520,7 @@ ns.OPT_ICON = {
     autoPin = "Interface\\Icons\\INV_Misc_Map_01", disenchant = "Interface\\Icons\\INV_Enchant_Disenchant",
     bar = "Interface\\Icons\\INV_Hammer_20", barHide = "Interface\\Icons\\Spell_Nature_TimeStop",
     barOne = "Interface\\Icons\\INV_Misc_Note_01",
+    winList = "Interface\\Icons\\INV_Misc_Coin_02", winBlock = "Interface\\Icons\\INV_Misc_Note_05",
 }
 
 local function option(key)
@@ -2517,6 +2531,21 @@ local function option(key)
                  return ns.Prefs(ns.SavedPrefs())[key] == true
              end,
              set = function(on) if ns.db then ns.SetPref(key, on and true or false) end end }
+end
+
+-- A switch of the game's profession window (Window.lua) as a row of the hub's Tweaks page. The hub
+-- asks get() first and then reads the texts, so the row says why it is off (no prices, or the
+-- addon that shows the same).
+local function windowTweak(key)
+    local row = { key = key, group = "ui", label = ns.L["P_" .. key], desc = ns.L["TWK_" .. key .. "_D"], icon = ns.OPT_ICON[key] }
+    row.get = function()
+        local on, why = ns.WindowOn(key)
+        row.desc = why or ns.L["TWK_" .. key .. "_D"]
+        row.tip = ns.L["D_" .. key] .. (why and ("\n" .. why) or "")
+        return on
+    end
+    row.set = function(v) ns.SetWindowPref(key, v) end
+    return row
 end
 
 -- With the hub: its row and button there; alone: its own minimap button (Skin.lua).
@@ -2557,6 +2586,7 @@ do
         tweaks = {
             { key = "bar", group = "ui", label = ns.L.P_bar, desc = ns.L.TWK_bar_D, icon = ns.OPT_ICON.bar,
               get = function() return ns.BarPref("bar") end, set = function(v) ns.SetBarPref("bar", v) end },
+            windowTweak("winList"), windowTweak("winBlock"),
         },
     })
 end
