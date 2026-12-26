@@ -1,3 +1,4 @@
+ADVANCED_COMBAT_LOGGING
 ATTACHMENTS_MAX_RECEIVE
 ATTACHMENTS_MAX_SEND
 AUCTIONATOR_SAVEDVARS
@@ -21,6 +22,8 @@ BankFrame
 BreakUpLargeNumbers
 BuyMerchantItem
 BuyTrainerService
+COMBATLOGDISABLED
+COMBATLOGENABLED
 COMBATLOG_XPGAIN_FIRSTPERSON
 CONTAINER_SLOTS
 C_AddOns
@@ -377,6 +380,7 @@ LegacySystemFrame
 LegacySystemFrame_LoadUI
 LibStub
 LoadAddOn
+LoggingCombat
 LootFrame
 LootSlot
 MAX_ACCOUNT_MACROS
@@ -395,6 +399,7 @@ MinimapCluster
 MoneyInputFrame_GetCopper
 MoneyInputFrame_SetCopper
 MuteSoundFile
+NETWORK_LABEL
 NUM_BAG_SLOTS
 NUM_BANKBAGSLOTS
 NUM_CONTAINER_FRAMES

@@ -194,6 +194,18 @@ S.toolkit.tweaksquests = { spec = S.toolkit.default.spec,
     end,
 }
 
+-- The Combat group with the combat log's settings open and Advanced Combat Logging off.
+S.toolkit.tweakscombat = { spec = S.toolkit.default.spec,
+    open = function(ns, W, R)
+        S.toolkit.tweaks.open(ns, W, R)
+        ns.CombatLog.AdvancedOff = function() return true end
+        ns.TweaksView().filter = "combat"
+        ns.TweaksPage().track:Select(5, true)
+        ns.TweaksView().open.combatLog = true
+        ns.Refresh()
+    end,
+}
+
 -- The Tweaks page on its Loot & bags group: rows that modules lend, one of a paused module.
 S.toolkit.tweaksloot = { spec = S.toolkit.default.spec,
     open = function(ns, W, R)

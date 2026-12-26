@@ -27,7 +27,7 @@ ns.TWEAK_GROUP_ICON = {
 ns.TWEAK_ORDER = {
     "levelShot", "spellRanks", "trainAll",
     "skipGossip", "questSparkle", "questLevel", "questXP", "rewardValue", "hideTracker", "plateMarks", "questSounds",
-    "macros", "swingStyle", "errorFilter",
+    "macros", "combatLog", "swingStyle", "errorFilter",
     "appearances", "autoBags",
     "guildInvite", "guildMotd",
     "chatItems", "gameSettings", "cdNumbers", "minimapList", "muteSounds", "soundDevice", "iconSearch",
@@ -151,9 +151,11 @@ end
 -- Starts the tweaks that are on, once the game has loaded the player.
 function ns.StartTweaks()
     ns.tweaksStarted = true
+    ns.tweaksStarting = true   -- a tweak can tell the login from the player's click
     for _, t in ipairs(ns.TWEAKS) do
         if ns.TweakOn(t.key) then ns.StartTweak(t) end
     end
+    ns.tweaksStarting = nil
 end
 
 -- The settings a module lends the page: { key, group, label, desc, icon, tip, get, set, panel }.
