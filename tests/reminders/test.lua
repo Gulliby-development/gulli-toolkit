@@ -283,8 +283,23 @@ test("Shadowform on a boss: hidden auras and a hidden form answer never show it 
     C_Secrets = nil
 end)
 
+test("a passive is never asked for: a druid's Omen of Clarity, or any spell the client calls passive", function()
+    Fake({ class = "DRUID", known = { 1126, 16864 } })
+    local ns = Load()
+    ns.SetPref("show", true)
+    ns.db.track.OMEN = true -- an older save
+    eq(W.Keys(ns.Missing()), "WILD")
+    eq(ns.Knows(16864), false)
+    eq(ns.AddSpell(16864), false, "nor as a spell of the player's own")
+    eq(#ns.db.custom, 0)
+    Fake({ class = "DRUID", known = { 1126 }, passive = { [1126] = true } })
+    ns = Load()
+    ns.SetPref("show", true)
+    eq(W.Keys(ns.Missing()), "")
+end)
+
 test("a shaman with Water Shield is not asked for Lightning Shield", function()
-    Fake({ class = "SHAMAN", known = { 324, 24398 }, auras = { "Spell24398" } })
+    Fake({ class = "SHAMAN", known = { 324, 408510 }, auras = { "Spell408510" } })
     local ns = Load()
     ns.SetPref("show", true)
     eq(W.Keys(ns.Missing()), "")

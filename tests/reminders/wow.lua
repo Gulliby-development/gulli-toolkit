@@ -161,6 +161,7 @@ function Fake(spec)
     C_Spell = {
         GetSpellName = function(id) return W.names[id] or ("Spell" .. id) end,
         GetSpellTexture = function() return 1 end,
+        IsSpellPassive = function(id) return id == 16864 or (spec.passive and spec.passive[id]) == true end,
         GetSpellInfo = function(id)
             if type(id) ~= "string" then return { name = W.names[id] or ("Spell" .. id), spellID = id } end
             for _, k in ipairs(W.known) do

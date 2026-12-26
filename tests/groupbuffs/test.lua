@@ -410,7 +410,7 @@ test("a friendly target outside the group is offered by default, also for older 
     eq(show(ns.Plan()), "", "a later pick of Group stays")
 end)
 
-test("other classes: Battle Shout, the best armor known, an aura, Omen of Clarity; Righteous Fury starts off", function()
+test("other classes: Battle Shout, the best armor known, an aura, never a passive; Righteous Fury starts off", function()
     Fake { known = { [6673] = true }, units = { player = { name = "Me", class = "WARRIOR", auras = {} } } }
     local ns = Load()
     eq(show(ns.Plan()), "Battle Shout@player")
@@ -438,7 +438,16 @@ test("other classes: Battle Shout, the best armor known, an aura, Omen of Clarit
     eq(show(ns.Plan()), "Blessing of Might@player,Devotion Aura@player,Righteous Fury@player")
     Fake { known = { [1126] = true, [16864] = true }, units = { player = { name = "Me", class = "DRUID", auras = {} } } }
     ns = Load()
-    eq(show(ns.Plan()), "Mark of the Wild@player,Omen of Clarity@player")
+    eq(show(ns.Plan()), "Mark of the Wild@player", "Omen of Clarity is passive in WoW Forever")
+    ns.DB().watch.omen = true
+    eq(show(ns.Plan()), "Mark of the Wild@player", "nor from an older save")
+    Fake { known = { [1126] = true, [467] = true }, passive = { [1126] = true },
+        units = { player = { name = "Me", class = "DRUID", auras = {} } } }
+    ns = Load()
+    eq(show(ns.Plan()):find("Mark of the Wild", 1, true), nil, "a buff the client calls passive is never offered")
+    for class, list in pairs(ns.Buffs.CLASS) do
+        for _, f in ipairs(list) do eq(f.id == 16864, false, class .. " lists a passive") end
+    end
     Fake { known = { [13165] = true }, units = { player = { name = "Me", class = "HUNTER", auras = {} } } }
     ns = Load()
     eq(show(ns.Plan()), "", "no aspect until one is picked")
@@ -460,7 +469,7 @@ test("a paladin aura or a shaman shield of the moment counts: never asked to swa
     ns = Load()
     eq(show(ns.Plan()), "Devotion Aura@player", "no aura: the picked one")
     local sham = { player = { name = "Me", class = "SHAMAN", auras = { ["Water Shield"] = 0 } } }
-    Fake { known = { [324] = true, [24398] = true }, units = sham }
+    Fake { known = { [324] = true, [408510] = true }, units = sham }
     ns = Load()
     eq(show(ns.Plan()), "", "Water Shield on, Lightning picked")
 end)

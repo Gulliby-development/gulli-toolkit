@@ -28,7 +28,7 @@ Before a pull, somebody always misses Fortitude or Intellect. Gulli-GroupBuffs l
 - **Every class.**
   - Priest: Power Word: Fortitude, Divine Spirit, Shadow Protection (off by default), Inner Fire, and the racial Touch of Weakness (Undead) and Shadowguard (Troll), only on yourself.
   - Mage: Arcane Intellect, and your armor (the best one you know, or the one you pick).
-  - Druid: Mark of the Wild, Thorns on you, on your tanks or on everyone, and Omen of Clarity.
+  - Druid: Mark of the Wild, and Thorns on you, on your tanks or on everyone. Omen of Clarity is passive in WoW Forever, so it is not here.
   - Paladin: **Your blessings**, on top of the settings: the blessing you give each class (as your raid assigned you, or None for a class another paladin covers), one for tanks and one for healers, your aura (any aura you run counts, so it never asks you to swap), and Righteous Fury (off by default).
   - Shaman: your shield (Lightning or Water, whichever is on) and a weapon imbue you choose.
   - Warrior: Battle Shout. Warlock: Demon Skin or Demon Armor. Hunter: the aspect you pick.
