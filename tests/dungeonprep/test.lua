@@ -2850,6 +2850,14 @@ test("Blackrock Spire, Dire Maul and Stratholme are wings of their own", functio
         seen[name], pics[pic] = true, true
     end
     eq(ns.L.DG_STRATL, "Stratholme: Living")
+    -- the armorsmith's three books of the library are Dire Maul West's alone
+    for _, id in ipairs({ 7649, 7650, 7651 }) do
+        for _, key in ipairs({ "DME", "DMW", "DMN" }) do
+            local has = false
+            for _, q in ipairs(ns.Data.byDungeon[key]) do if q == id then has = true end end
+            eq(has, key == "DMW", id .. " in " .. key)
+        end
+    end
     -- inside: the wing whose floors hold the player's map, by id or by the floor's name
     GetInstanceInfo = function() return "Blackrock Spire" end
     eq(ns.CurrentDungeon().key, "LBRS", "a map we cannot place: the first wing")
